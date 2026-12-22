@@ -49,6 +49,7 @@ func _run() -> void:
 	_test_gates()
 	_test_tie()
 	_test_claims()
+	_test_claims_combat()
 	_test_replay()
 	_test_separation()
 	_test_human_respite()
@@ -94,6 +95,18 @@ func _give(f: Fighter, weapon: String, arrows := 0) -> void:
 	f.active_slot = 0
 	f.arrows = arrows
 	f.cooldown = 0.0
+	f.swing = ""
+	f.windup_left = 0.0
+	f.recover_left = 0.0
+	f.stamina = Rules.MAX_STAMINA
+
+
+## Tics entre le départ d'un coup et son impact.
+func _windup(f: Fighter) -> int:
+	var key := f.weapon()
+	if Rules.WEAPONS[key].speed > 0.0 and f.arrows <= 0:
+		key = "fists"
+	return roundi(Rules.WEAPONS[key].windup / Rules.TICK)
 
 
 ## Une attaque de a, puis on laisse voler les flèches. Rend les dégâts subis par b.
@@ -101,9 +114,10 @@ func _strike(sim: MatchSim, a: Fighter, b: Fighter, aim: Vector3, ticks := 50) -
 	var before := b.hp
 	a.intent.aim = aim.normalized()
 	a.intent.attack = true
+	var windup := _windup(a)
 	sim.step()
 	a.intent.attack = false
-	for k in ticks:
+	for k in ticks + windup:
 		sim.step()
 	return before - b.hp
 
@@ -435,6 +449,10 @@ func _duel(hp_a: float, hp_b: float, kills_b: int) -> int:
 	a.intent.attack = true
 	b.intent.attack = true
 	sim.step()
+	a.intent.attack = false
+	b.intent.attack = false
+	for k in _windup(a):
+		sim.step()
 	var alive := sim.fighters.filter(func(f: Fighter) -> bool: return f.alive)
 	_check(alive.size() == 1 and sim.alive_count == 1 and alive[0].id == sim.winner_id
 			and alive[0].rank == 1 and sim.fighters[2 - sim.winner_id].rank == 2,
@@ -493,6 +511,38 @@ func _test_claims() -> void:
 	_check(not _claim(sim, a, a.pos + Vector3(0.3, 0, 0)), "sortie du monde acceptée")
 
 
+## Une roulade acceptée n'est pas corrigée ; courir garde levée l'est.
+func _test_claims_combat() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	_put(sim, a, -30.0, LINE_Z)
+	for k in 20:
+		sim.step()
+	a.intent.roll = true
+	a.intent.roll_dir = Vector3.RIGHT
+	var accepted := 0
+	for k in 9:
+		accepted += int(_claim(sim, a, a.pos + Vector3(Rules.ROLL_SPEED * Rules.TICK, 0, 0)))
+	_check(accepted == 9, "roulade d'un humain : %d pas sur 9 acceptés" % accepted)
+	_put(sim, a, -30.0, LINE_Z)
+	a.intent.block = true
+	var refusals := 0
+	for k in 40:
+		_claim(sim, a, a.pos + Vector3(Rules.RUN_SPEED * Rules.TICK, 0, 0))
+		refusals += int(1 in sim.refused)
+	_check(refusals > 10, "course garde levée : %d refus sur 40" % refusals)
+	a.intent.block = false
+	_put(sim, a, -30.0, LINE_Z)
+	for k in 20:
+		sim.step()
+	a.intent.block = true
+	refusals = 0
+	for k in 40:
+		_claim(sim, a, a.pos + Vector3(Rules.GUARD_SPEED * Rules.TICK, 0, 0))
+		refusals += int(1 in sim.refused)
+	_check(refusals == 0, "marche garde levée : %d refus" % refusals)
+
+
 ## Même île et même numéro de partie, sans humain : même gagnant, même durée.
 func _test_replay() -> void:
 	var runs: Array = []
@@ -548,7 +598,11 @@ func _test_human_respite() -> void:
 	bot.awake = true
 	bot.intent.aim = Vector3.LEFT
 	bot.intent.attack = true
+	var windup := _windup(bot)
 	sim.step()
+	bot.intent.attack = false
+	for k in windup:
+		sim.step()
 	_check(is_equal_approx(Rules.MAX_HP - h.hp, 28.0 * Rules.BOT_VS_HUMAN),
 			"coup d'un bot sur un humain : %.1f dégâts" % (Rules.MAX_HP - h.hp))
 	# Conduit par son cerveau, pendant et après la trêve.

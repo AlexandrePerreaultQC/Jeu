@@ -31,6 +31,7 @@ func update() -> void:
 			brain.on_gates_opened()
 	nav.advance(FIELD_BUDGET)
 	paths_left = PATHS_PER_TICK
+	_hear()
 	for f in sim.fighters:
 		if not f.alive or f.human:
 			continue
@@ -47,3 +48,25 @@ func update() -> void:
 		var dt: float = sim.step_dt(f)
 		if dt > 0.0:
 			brain.steer(sim, nav, dt)
+
+
+## Transmet aux bots les coups et les tirs partis au tic précédent.
+func _hear() -> void:
+	for e: Dictionary in sim.events:
+		if e.t == "attack":
+			var other := sim.fighters[e.id - 1]
+			var own: BotBrain = brains.get(e.id)
+			if own != null and not other.human:
+				own.on_own_attack(sim, e.weapon)
+			var reach: float = Rules.WEAPONS[e.weapon].range
+			if Rules.WEAPONS[e.weapon].speed > 0.0:
+				continue
+			for near in sim.fighters_near(other.pos, reach + 0.5):
+				var brain: BotBrain = brains.get(near.id)
+				if brain != null and not near.human:
+					brain.on_attack(sim, other, e.weapon)
+		elif e.t == "arrow":
+			for f in sim.fighters:
+				var brain: BotBrain = brains.get(f.id)
+				if brain != null and f.alive and not f.human:
+					brain.on_arrow(sim, sim.fighters[e.by - 1], e.from, e.dir, e.speed)

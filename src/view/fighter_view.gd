@@ -3,6 +3,8 @@ extends Node3D
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
+const CombatAnim := preload("res://src/view/combat_anim.gd")
+const Rules := preload("res://src/game/rules.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
@@ -21,6 +23,7 @@ static var _cache := {}
 var delay := 0.15         ## retard d'interpolation, en secondes
 var weapon := "fists"
 var armor := 0
+var anim := CombatAnim.new()
 var dying := false
 
 var _variant := 0
@@ -40,8 +43,11 @@ var _samples: Array[Dictionary] = [] ## {t, pos, heading}
 var _clock := 0.0
 var _speed := 0.0
 var _phase := 0.0
-var _attack := -1.0
-var _attack_kind := "fists"
+var _shield: MeshInstance3D
+var _shield_level := 0
+var _sparks: MeshInstance3D
+var _spark_time := -1.0
+var _spark_parry := false
 var _hurt := 0.0
 var _dead_time := 0.0
 
@@ -63,9 +69,11 @@ func apply(info: Dictionary) -> void:
 	if dying:
 		return
 	_speed = info.get("speed", 0.0)
-	var held: String = info.get("weapon", "fists")
-	if held != weapon:
-		_set_weapon(held)
+	anim.equip(info.get("weapon", "fists"))
+	anim.guard = info.get("guard", false)
+	anim.stagger = info.get("stagger", false)
+	_set_shield(info.get("shield", 0))
+	_set_weapon(anim.shown)
 	var level: int = info.get("armor", 0)
 	if level != armor:
 		_set_armor(level)
@@ -87,10 +95,24 @@ func apply(info: Dictionary) -> void:
 func play_attack(attack_weapon: String) -> void:
 	if dying:
 		return
-	if attack_weapon != weapon:
-		_set_weapon(attack_weapon)
-	_attack_kind = attack_weapon
-	_attack = 0.0
+	anim.play_attack(attack_weapon)
+	_set_weapon(attack_weapon)
+
+
+## Coup arrêté par la garde : recul du bras et étincelles, plus vives pour une parade.
+func play_block(parry: bool, broken: bool) -> void:
+	if dying:
+		return
+	anim.play_block()
+	_spark_time = 0.0
+	_spark_parry = parry
+	_sparks.mesh = spark_mesh(parry, broken)
+	_sparks.visible = true
+
+
+func play_roll(dir: Vector3) -> void:
+	if not dying:
+		anim.play_roll(dir)
 
 
 func play_hurt() -> void:
@@ -108,13 +130,19 @@ func play_death() -> void:
 		return
 	dying = true
 	_dead_time = 0.0
-	_attack = -1.0
+	anim.stop()
 	_swoosh.visible = false
+	_sparks.visible = false
+	_arms[0].rotation = Vector3.ZERO
+	_arms[1].rotation = Vector3.ZERO
+	_legs[0].rotation = Vector3.ZERO
+	_legs[1].rotation = Vector3.ZERO
 	_body.collision_layer = 0
 	for m in _meshes:
 		m.material_overlay = null
 	if _weapon_node != null:
 		_weapon_node.visible = false # elle tombe : le butin la montre
+	_shield.visible = false
 
 
 func _process(delta: float) -> void:
@@ -148,58 +176,45 @@ func _animate(delta: float) -> void:
 	var swing := sin(_phase) * clampf(_speed / 7.5, 0.0, 1.0)
 	_legs[0].rotation.x = swing
 	_legs[1].rotation.x = -swing
+	anim.advance(delta)
+	_set_weapon(anim.shown)
 	var left := swing * 0.8
 	var right := -swing * 0.8
-	var twist := 0.0
-	var lunge := 0.0
-	var tilt := 0.0
-	_swoosh.visible = false
-	if _attack >= 0.0:
-		_attack += delta
-		var length := 0.55 if _attack_kind in ["bow", "crossbow", "axe"] else 0.42
-		var k := _attack / length
-		if k >= 1.0:
-			_attack = -1.0
-		else:
-			match _attack_kind:
-				"bow", "crossbow":
-					right = 1.57
-					left = 1.57 if k < 0.7 else 0.8
-				"spear":
-					right = 1.57
-					tilt = -1.57
-					lunge = sin(k * PI) * 0.6
-					twist = -0.2
-				"fists":
-					right = sin(minf(k * 1.6, 1.0) * PI) * 1.7
-					twist = sin(k * PI) * 0.35
-					lunge = sin(k * PI) * 0.25
-				_:
-					# Armé au-dessus de la tête, puis coup vers l'avant.
-					right = chop_angle(k)
-					twist = lerpf(0.0, -0.45, k / 0.3) if k < 0.3 else lerpf(-0.45, 0.4, minf((k - 0.3) / 0.35, 1.0))
-					lunge = sin(k * PI) * 0.3
-					_swoosh.visible = k > 0.3 and k < 0.75
-					_swoosh.rotation.y = lerpf(-0.6, 0.6, clampf((k - 0.3) / 0.45, 0.0, 1.0))
-	elif weapon != "fists":
+	if anim.shown != "fists":
 		right = right * 0.35 + 0.35 # arme tenue un peu en avant, bien visible
-	_arms[0].rotation.x = left
-	_arms[1].rotation.x = right
-	_hand.rotation.x = tilt
-	_rig.rotation.y = twist
-	_rig.position.z = -lunge
+	var p := anim.pose(left, right, 0.0)
+	_arms[0].rotation = p.la
+	_arms[1].rotation = p.ra
+	_hand.basis = CombatAnim.hand_basis(p, _arms[1].basis)
+	if not is_nan(p.legs):
+		_legs[0].rotation.x = p.legs
+		_legs[1].rotation.x = p.legs
+	if _shield_level > 0:
+		_shield.transform = _arms[0].transform.affine_inverse() * (p.shield as Transform3D)
+	if anim.rolling():
+		# La vue porte déjà l'orientation : on la retire de la rotation d'ensemble.
+		_rig.transform = Transform3D(Basis(Vector3.UP, -rotation.y)) * anim.roll_transform(rotation.y)
+	else:
+		_rig.rotation = Vector3(p.lean, p.twist, 0)
+		_rig.position = Vector3(0, 0, -p.lunge)
+	var trail := anim.swoosh()
+	_swoosh.visible = trail.visible
+	_swoosh.rotation.y = trail.yaw
+	if _spark_time >= 0.0:
+		_spark_time += delta
+		var length := 0.32 if _spark_parry else 0.22
+		var k := _spark_time / length
+		_sparks.scale = Vector3.ONE * lerpf(0.5, 1.25, sqrt(minf(k, 1.0)))
+		_sparks.visible = k < 1.0
+		if k >= 1.0:
+			_spark_time = -1.0
 	if _hurt > 0.0:
 		_hurt -= delta
-		_rig.rotation.x = sin(maxf(_hurt, 0.0) / 0.18 * PI) * 0.25
+		if not anim.rolling():
+			_rig.rotation.x += sin(maxf(_hurt, 0.0) / 0.18 * PI) * 0.25
 		if _hurt <= 0.0:
-			_rig.rotation.x = 0.0
 			for m in _meshes:
 				m.material_overlay = null
-
-
-## Angle du bras pour un coup de taille, k de 0 à 1.
-static func chop_angle(k: float) -> float:
-	return lerpf(0.3, 2.9, k / 0.3) if k < 0.3 else lerpf(2.9, 0.4, minf((k - 0.3) / 0.35, 1.0))
 
 
 func _animate_death(delta: float) -> void:
@@ -240,6 +255,14 @@ func _build() -> void:
 	_hand.position = Vector3(0, -0.52, 0)
 	_arms[1].add_child(_hand)
 	_weapon_node = _part(_hand, Vector3.ZERO)
+	_shield = _part(_arms[0], Vector3.ZERO)
+	_shield.visible = false
+	_sparks = MeshInstance3D.new()
+	_sparks.position = Vector3(-0.05, 1.3, -0.66)
+	_sparks.visible = false
+	_sparks.visibility_range_end = DETAIL
+	_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_sparks)
 	_swoosh = MeshInstance3D.new()
 	_swoosh.mesh = swoosh_mesh()
 	_swoosh.position.y = 1.2
@@ -271,7 +294,19 @@ func _part(parent: Node3D, pos: Vector3) -> MeshInstance3D:
 	return node
 
 
+func _set_shield(level: int) -> void:
+	anim.shield = level
+	if level == _shield_level:
+		return
+	_shield_level = level
+	_shield.visible = level > 0
+	if level > 0:
+		_shield.mesh = LootView.shield_mesh(level)
+
+
 func _set_weapon(value: String) -> void:
+	if value == weapon:
+		return
 	weapon = value
 	_weapon_node.mesh = LootView.weapon_mesh(value)
 
@@ -396,6 +431,37 @@ static func swoosh_mesh() -> ArrayMesh:
 	mat.vertex_color_use_as_albedo = true
 	_cache["swoosh"] = mb.mesh(mat)
 	return _cache["swoosh"]
+
+
+## Gerbe d'étincelles : éclats rayonnants, jaune vif pour une parade, orange sinon,
+## rouge et plus large pour une garde brisée.
+static func spark_mesh(parry: bool, broken: bool) -> ArrayMesh:
+	var key := "spark%d%d" % [int(parry), int(broken)]
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	var color := Color(1.0, 0.55, 0.15)
+	if parry:
+		color = Color(1.0, 0.97, 0.55)
+	elif broken:
+		color = Color(1.0, 0.22, 0.1)
+	var count := 14 if parry or broken else 8
+	var reach := 0.7 if parry else (0.6 if broken else 0.4)
+	for k in count:
+		var a := k * TAU / count
+		var far := reach * (1.0 if k % 2 == 0 else 0.6)
+		var dir := Vector3(cos(a), sin(a), 0.25 * sin(a * 3.0))
+		var side := Vector3(-sin(a), cos(a), 0) * (0.05 if parry or broken else 0.035)
+		mb.tri(dir * 0.1 + side, dir * far, dir * 0.1 - side, color)
+	if parry:
+		mb.blob(Vector3.ZERO, Vector3.ONE * 0.13, Color(1, 1, 1))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	_cache[key] = mb.mesh(mat)
+	return _cache[key]
 
 
 static func _flash_material() -> StandardMaterial3D:

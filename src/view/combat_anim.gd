@@ -1,0 +1,263 @@
+extends RefCounted
+## État et poses de combat d'une silhouette, communs au joueur et aux autres.
+## Aucun nœud : FighterView et MatchView appliquent la pose rendue par pose().
+## Les durées viennent de Rules : la pose d'impact tombe à la fin de l'élan.
+
+const Rules := preload("res://src/game/rules.gd")
+
+const RAISE := 0.7          ## part de l'élan passée à armer, le reste à frapper
+const RECOIL_SECONDS := 0.22
+const HIPS := Vector3(0, 0.9, 0)
+
+var equipped := ""          ## arme de l'ensemble en main ("fists" si la case est vide)
+var shown := "fists"        ## arme dessinée en ce moment
+var shield := 0
+var guard := false
+var stagger := false
+var back_z := 0.28          ## profondeur du bouclier porté au dos
+var guard_x := -0.17        ## décalage du bouclier en garde (le joueur est vu de dos)
+
+var attack := -1.0          ## secondes depuis le départ du coup, -1 sinon
+var attack_weapon := "fists"
+var _swap := -1.0
+var _old := "fists"
+var _guard_k := 0.0
+var _stagger_k := 0.0
+var _clock := 0.0
+var _recoil := -1.0
+var _roll := -1.0
+var _roll_dir := Vector3.FORWARD ## dans le monde
+
+
+func equip(weapon: String) -> void:
+	if weapon == equipped:
+		return
+	if equipped != "":
+		_old = equipped
+		_swap = 0.0
+	else:
+		shown = weapon
+	equipped = weapon
+
+
+func play_attack(weapon: String) -> void:
+	attack = 0.0
+	attack_weapon = weapon
+	shown = weapon
+	_swap = -1.0
+
+
+func play_block() -> void:
+	_recoil = 0.0
+
+
+func play_roll(dir: Vector3) -> void:
+	var flat := Vector3(dir.x, 0, dir.z)
+	if flat.length_squared() < 0.0001:
+		return
+	_roll = 0.0
+	_roll_dir = flat.normalized()
+	attack = -1.0
+
+
+func rolling() -> bool:
+	return _roll >= 0.0
+
+
+func stop() -> void:
+	attack = -1.0
+	_recoil = -1.0
+	_roll = -1.0
+	_swap = -1.0
+	_guard_k = 0.0
+	_stagger_k = 0.0
+
+
+func advance(delta: float) -> void:
+	_clock += delta
+	_guard_k = move_toward(_guard_k, 1.0 if guard and not stagger else 0.0, delta / 0.08)
+	_stagger_k = move_toward(_stagger_k, 1.0 if stagger else 0.0, delta / 0.1)
+	if stagger:
+		attack = -1.0 # un vacillement annule le coup
+	if attack >= 0.0:
+		attack += delta
+		if attack >= float(Rules.WEAPONS[attack_weapon].windup) + Rules.RECOVERY:
+			attack = -1.0
+	if _recoil >= 0.0:
+		_recoil += delta
+		if _recoil >= RECOIL_SECONDS:
+			_recoil = -1.0
+	if _roll >= 0.0:
+		_roll += delta
+		if _roll >= Rules.ROLL_SECONDS:
+			_roll = -1.0
+	if _swap >= 0.0:
+		_swap += delta
+		if _swap >= Rules.SWAP_SECONDS:
+			_swap = -1.0
+	if attack >= 0.0:
+		shown = attack_weapon
+	elif _swap >= 0.0 and _swap < Rules.SWAP_SECONDS * 0.5:
+		shown = _old
+	else:
+		shown = equipped if equipped != "" else "fists"
+
+
+## Traînée d'un coup de taille : { "visible", "yaw" }, autour de l'instant de l'impact.
+func swoosh() -> Dictionary:
+	if attack < 0.0 or attack_weapon in ["bow", "crossbow", "spear", "fists"]:
+		return {"visible": false, "yaw": 0.0}
+	var from := float(Rules.WEAPONS[attack_weapon].windup) - 0.04
+	var k := (attack - from) / 0.16
+	return {"visible": k >= 0.0 and k <= 1.0, "yaw": lerpf(-0.6, 0.6, clampf(k, 0.0, 1.0))}
+
+
+## Rotation d'ensemble d'une roulade, autour des hanches : un tour dans la vraie
+## direction. `yaw` est l'orientation du modèle. Rend une transformation identité hors roulade.
+func roll_transform(yaw: float) -> Transform3D:
+	var facing := Basis(Vector3.UP, yaw)
+	if _roll < 0.0:
+		return Transform3D(facing, Vector3.ZERO)
+	var k := clampf(_roll / Rules.ROLL_SECONDS, 0.0, 1.0)
+	var local := facing.inverse() * _roll_dir
+	var turn := facing * Basis(Vector3.UP.cross(local).normalized(), TAU * k)
+	return Transform3D(turn, HIPS - turn * HIPS + Vector3.DOWN * 0.12 * sin(k * PI))
+
+
+## Pose voulue. base_l, base_r : rotation x des bras donnée par la marche ; rest_hand :
+## inclinaison de l'arme au repos. Rend {la, ra, hand, aim, shield, twist, lean, lunge, legs}.
+## « aim » non nul : direction de l'arme, qui remplace « hand » ; « legs » NAN : marche.
+func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
+	var p := {"la": Vector3(base_l, 0, 0), "ra": Vector3(base_r, 0, 0), "hand": rest_hand,
+			"aim": Vector3.ZERO, "shield": _rest_shield(base_l), "twist": 0.0, "lean": 0.0,
+			"lunge": 0.0, "legs": NAN}
+	if _roll >= 0.0:
+		p.la = Vector3(1.3, -0.4, 0)
+		p.ra = Vector3(1.3, 0.4, 0)
+		p.legs = 1.5
+		return p
+	if _swap >= 0.0 and attack < 0.0:
+		var down := 1.0 - absf(_swap / Rules.SWAP_SECONDS * 2.0 - 1.0)
+		p.ra = Vector3(lerpf(base_r, -0.35, down), 0, 0.25 * down)
+		p.hand = lerpf(rest_hand, -1.4, down)
+	if _guard_k > 0.0 and attack < 0.0:
+		_guard_pose(p, _guard_k)
+	if attack >= 0.0:
+		_attack_pose(p)
+	if _recoil >= 0.0:
+		var s := sin(_recoil / RECOIL_SECONDS * PI)
+		p.lean += 0.16 * s
+		p.la.x += 0.45 * s
+		p.ra.x += 0.55 * s
+		p.shield.origin += Vector3(0, 0.05, 0.14) * s
+	if _stagger_k > 0.0:
+		var w := sin(_clock * 13.0) * 0.09
+		var k := _stagger_k
+		p.la = (p.la as Vector3).lerp(Vector3(0.45 + w, 0, -1.35), k)
+		p.ra = (p.ra as Vector3).lerp(Vector3(0.45 - w, 0, 1.35), k)
+		p.hand = lerpf(p.hand, -0.5, k)
+		p.aim = Vector3.ZERO
+		p.lean = lerpf(p.lean, 0.42 + w, k)
+		p.twist = lerpf(p.twist, w * 2.0, k)
+		p.shield = (p.shield as Transform3D).interpolate_with(_rest_shield_at(p.la), k)
+	return p
+
+
+func _on_arm() -> bool:
+	var weapon := shown if attack < 0.0 else equipped
+	if weapon == "":
+		weapon = "fists"
+	return Rules.usable_shield(weapon, maxi(shield, 1)) > 0
+
+
+func _rest_shield(base_l: float) -> Transform3D:
+	if _on_arm():
+		return _rest_shield_at(Vector3(base_l, 0, 0))
+	return Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.16, back_z))
+
+
+## Bouclier sanglé à l'avant-bras gauche, tourné à demi vers l'extérieur.
+func _rest_shield_at(arm: Vector3) -> Transform3D:
+	if not _on_arm():
+		return Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.16, back_z))
+	var bone := Transform3D(Basis.from_euler(arm), Vector3(-0.37, 1.38, 0))
+	return bone * Transform3D(Basis(Vector3.UP, 1.15), Vector3(-0.14, -0.4, -0.02))
+
+
+func _guard_pose(p: Dictionary, k: float) -> void:
+	var la := Vector3(1.15, -0.6, 0)
+	if _on_arm() and shield > 0:
+		p.la = (p.la as Vector3).lerp(la, k)
+		p.ra = (p.ra as Vector3).lerp(Vector3(0.55, 0, 0.3), k)
+		p.hand = lerpf(p.hand, 0.2, k)
+		p.shield = (p.shield as Transform3D).interpolate_with(
+				Transform3D(Basis(Vector3.UP, -0.1), Vector3(guard_x, 1.2, -0.48)), k)
+	else:
+		# Arme en travers du buste.
+		p.la = (p.la as Vector3).lerp(la, k)
+		p.ra = (p.ra as Vector3).lerp(Vector3(1.25, 0.5, 0), k)
+		if k > 0.5:
+			p.aim = Vector3(-1.0, 0.55, -0.1).normalized()
+	p.lean -= 0.08 * k
+	p.twist += 0.12 * k
+
+
+## Une clé de coup : bras droit, bras gauche, arme, torsion, buste, avancée.
+static func _key(ra: Vector3, la: Vector3, hand: float, twist: float, lean: float,
+		lunge: float) -> Array:
+	return [ra, la, hand, twist, lean, lunge]
+
+
+static func _mix(a: Array, b: Array, k: float) -> Array:
+	return [(a[0] as Vector3).lerp(b[0], k), (a[1] as Vector3).lerp(b[1], k), lerpf(a[2], b[2], k),
+			lerpf(a[3], b[3], k), lerpf(a[4], b[4], k), lerpf(a[5], b[5], k)]
+
+
+## Poses armée et d'impact d'une arme.
+static func strike_keys(weapon: String) -> Array:
+	match weapon:
+		"spear":
+			return [_key(Vector3(-0.85, 0, 0.2), Vector3(1.1, -0.55, 0), 0.85, -0.6, 0.1, -0.1),
+					_key(Vector3(1.57, 0, 0), Vector3(1.4, -0.45, 0), -1.57, 0.2, -0.22, 0.6)]
+		"fists":
+			return [_key(Vector3(-0.85, 0, 0.3), Vector3(0.9, -0.3, 0), 0.0, -0.55, 0.08, -0.05),
+					_key(Vector3(1.65, -0.2, 0), Vector3(0.2, 0, 0), 0.0, 0.45, -0.15, 0.3)]
+		"bow", "crossbow":
+			var aimed := _key(Vector3(1.57, 0, 0), Vector3(1.57, -0.4, 0), 0.0, 0.0, 0.0, 0.0)
+			return [aimed, aimed]
+	var high := 2.2 if weapon == "dagger" else (3.05 if weapon == "axe" else 2.75)
+	return [_key(Vector3(high, 0.1, 0.5), Vector3(0.7, 0, -0.35), -0.6, -0.45,
+					0.26 if weapon == "axe" else 0.14, -0.05),
+			_key(Vector3(1.05, -0.3, 0), Vector3(-0.3, 0, -0.2), -1.15, 0.4, -0.26, 0.32)]
+
+
+func _attack_pose(p: Dictionary) -> void:
+	var windup: float = Rules.WEAPONS[attack_weapon].windup
+	var keys := strike_keys(attack_weapon)
+	var rest := _key(p.ra, p.la, p.hand, p.twist, p.lean, p.lunge)
+	if attack_weapon in ["bow", "crossbow"]:
+		rest[2] = 0.0
+	var now: Array
+	if attack < windup:
+		var k := attack / windup
+		if k < RAISE:
+			now = _mix(rest, keys[0], ease(k / RAISE, 0.5))
+		else:
+			var fall := (k - RAISE) / (1.0 - RAISE)
+			now = _mix(keys[0], keys[1], fall * fall)
+	else:
+		now = _mix(keys[1], rest, smoothstep(0.0, 1.0, (attack - windup) / Rules.RECOVERY))
+	p.ra = now[0]
+	p.la = now[1]
+	p.hand = now[2]
+	p.twist = now[3]
+	p.lean = now[4]
+	p.lunge = now[5]
+	p.shield = _rest_shield_at(p.la)
+
+
+## Rotation de l'arme par rapport au bras qui la tient.
+static func hand_basis(p: Dictionary, arm: Basis) -> Basis:
+	if p.aim == Vector3.ZERO:
+		return Basis(Vector3.RIGHT, p.hand)
+	return arm.orthonormalized().inverse() * Basis.looking_at(p.aim, Vector3.UP)

@@ -1,0 +1,591 @@
+extends SceneTree
+## Combat : endurance, élan, garde, parade, roulade, deux ensembles (docs/combat.md).
+## godot --headless --path . -s tests/combat_test.gd -- --seed=1 --match=7
+
+const IslandData := preload("res://src/world/island_data.gd")
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const Rules := preload("res://src/game/rules.gd")
+const Fighter := preload("res://src/game/fighter.gd")
+const MatchSim := preload("res://src/game/match_sim.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const LINE_Z := 35.0 ## bande dégagée de la cour, entre le donjon et le mur
+const MELEE := ["fists", "dagger", "axe", "sword", "spear"]
+
+var _errors := ErrorCounter.new()
+var _data: IslandData
+var _island_seed := 1
+var _match_seed := 7
+var _checks := 0
+var _failures := 0
+var _started := false
+var _events: Array[Dictionary] = [] ## événements depuis la dernière remise à zéro
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		quit(1) # _run s'est interrompu : erreur de script
+		return true
+	_started = true
+	_run()
+	return false
+
+
+func _run() -> void:
+	OS.add_logger(_errors)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			_island_seed = arg.substr(7).to_int()
+		elif arg.begins_with("--match="):
+			_match_seed = arg.substr(8).to_int()
+	_data = IslandGenerator.generate(_island_seed)
+	_test_stamina()
+	_test_impact()
+	_test_guard()
+	_test_parry()
+	_test_stagger()
+	_test_roll()
+	_test_swap()
+	_test_shield_loot()
+	_test_engaged()
+	print("RÉSUMÉ : île %d, partie %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
+			_island_seed, _match_seed, _checks, _failures, _errors.count])
+	quit(0 if _failures == 0 and _errors.count == 0 else 1)
+
+
+func _check(ok: bool, message: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		print("ÉCHEC île %d partie %d : %s" % [_island_seed, _match_seed, message])
+
+
+## Partie sans butin, après la trêve. Les 4 premiers combattants sont humains
+## (ils avancent à chaque tic).
+func _arena() -> MatchSim:
+	var sim := MatchSim.new()
+	sim.setup(_data, _match_seed, 4)
+	for id in sim.loot.keys():
+		sim.remove_loot(id)
+	for f in sim.fighters:
+		f.alive = f.id <= 16
+		if f.id > 4:
+			_put(sim, f, -40.0 + (f.id - 5) * 6.0, -40.0)
+		else:
+			_put(sim, f, -40.0 + f.id * 3.0, -30.0)
+	sim.alive_count = 16
+	sim.tick = 400
+	sim.time = 400 * Rules.TICK
+	_events.clear()
+	return sim
+
+
+func _put(sim: MatchSim, f: Fighter, x: float, z: float) -> void:
+	f.pos = Vector3(x, sim.ground.ground_y(x, z), z)
+
+
+func _give(f: Fighter, weapon: String, arrows := 0, shield := 0) -> void:
+	f.weapons = [weapon if weapon != "fists" else "", ""]
+	f.active_slot = 0
+	f.arrows = arrows
+	f.shield = shield
+
+
+func _step(sim: MatchSim, ticks := 1) -> void:
+	for k in ticks:
+		sim.step()
+		_events.append_array(sim.events.duplicate(true))
+
+
+func _count(type: String, id := 0) -> int:
+	return _events.filter(func(e: Dictionary) -> bool:
+			return e.t == type and (id == 0 or e.id == id)).size()
+
+
+func _ticks_of(seconds: float) -> int:
+	return roundi(seconds / Rules.TICK)
+
+
+## Attaquant a, défenseur b à `dist` mètres, face à face, angle de garde en degrés.
+func _pair(weapon: String, guard_weapon := "sword", shield := 0, angle := 0.0,
+		dist := 1.2) -> MatchSim:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	_give(a, weapon, 10)
+	_give(b, guard_weapon, 0, shield)
+	_put(sim, a, 30.0, LINE_Z)
+	_put(sim, b, 30.0 + dist, LINE_Z)
+	a.intent.aim = Vector3.RIGHT
+	b.intent.aim = Vector3.LEFT.rotated(Vector3.UP, deg_to_rad(angle))
+	return sim
+
+
+## Un coup de a, départ puis impact (flèches : le temps du vol).
+func _swing(sim: MatchSim) -> void:
+	var a := sim.fighters[0]
+	a.cooldown = 0.0
+	a.recover_left = 0.0
+	a.stamina = Rules.MAX_STAMINA
+	a.intent.attack = true
+	var ticks := _ticks_of(Rules.WEAPONS[a.weapon()].windup)
+	_step(sim)
+	a.intent.attack = false
+	_step(sim, ticks + (4 if Rules.WEAPONS[a.weapon()].speed > 0.0 else 0))
+
+
+func _test_stamina() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	_give(a, "axe")
+	_put(sim, a, 30.0, LINE_Z)
+	a.intent.attack = true
+	_step(sim)
+	a.intent.attack = false
+	_check(is_equal_approx(a.stamina, 78.0), "coût de la hache, sans cible : %.1f" % a.stamina)
+	_step(sim, 15)
+	_check(is_equal_approx(a.stamina, 78.0), "retour avant 0,8 s : %.2f" % a.stamina)
+	_step(sim)
+	_check(is_equal_approx(a.stamina, 79.25), "retour à 25/s : %.2f" % a.stamina)
+	# En courant, puis garde levée.
+	for case: Array in [[true, false, Rules.STAMINA_REGEN_RUN], [false, true, Rules.STAMINA_REGEN_GUARD],
+			[false, false, Rules.STAMINA_REGEN]]:
+		a.stamina = 50.0
+		a.intent.run = case[0]
+		a.intent.move_dir = Vector3.RIGHT if case[0] else Vector3.ZERO
+		a.intent.block = case[1]
+		_step(sim, 20)
+		_check(is_equal_approx(a.stamina, 50.0 + case[2]), "retour : %.1f au lieu de %.1f" % [
+				a.stamina - 50.0, case[2]])
+	a.intent.run = false
+	a.intent.block = false
+	# Aucun retour pendant l'élan ni la roulade.
+	for field: String in ["swing", "roll_left"]:
+		a.stamina = 50.0
+		a.stamina_wait = 0.0
+		if field == "swing":
+			a.swing = "axe"
+			a.windup_left = 0.3
+		else:
+			a.roll_left = 0.3
+		_step(sim, 4)
+		_check(a.stamina == 50.0, "retour pendant %s" % field)
+		a.swing = ""
+		a.roll_left = 0.0
+	# Geste refusé sans endurance, signalé au plus toutes les 0,5 s.
+	_step(sim, 20)
+	_events.clear()
+	a.stamina = 5.0
+	a.stamina_wait = 10.0
+	a.cooldown = 0.0
+	a.intent.attack = true
+	_step(sim, 9)
+	_check(_count("attack") == 0 and _count("tired", a.id) == 1 and a.stamina == 5.0,
+			"attaque sans endurance : %d coup(s), %d « tired »" % [_count("attack"), _count("tired")])
+	_step(sim, 2)
+	_check(_count("tired", a.id) == 2, "« tired » après 0,5 s : %d" % _count("tired"))
+	a.intent.attack = false
+	a.intent.roll = true
+	_step(sim)
+	_check(_count("roll") == 0 and a.stamina == 5.0, "roulade sans endurance acceptée")
+
+
+func _test_impact() -> void:
+	for key: String in MELEE:
+		var sim := _pair(key, "fists")
+		var a := sim.fighters[0]
+		var b := sim.fighters[1]
+		var windup := _ticks_of(Rules.WEAPONS[key].windup)
+		a.intent.attack = true
+		_step(sim)
+		a.intent.attack = false
+		_check(_count("attack", a.id) == 1 and b.hp == 100.0, "%s : départ sans dégât" % key)
+		_step(sim, windup - 1)
+		_check(b.hp == 100.0, "%s : impact avant la fin de l'élan" % key)
+		_step(sim)
+		_check(is_equal_approx(b.hp, 100.0 - Rules.WEAPONS[key].damage),
+				"%s : pas d'impact au tic %d (%.1f PV)" % [key, windup, b.hp])
+		_check(a.recover_left > 0.0 and a.busy(), "%s : pas de reprise" % key)
+		_step(sim, _ticks_of(Rules.RECOVERY))
+		_check(not a.busy(), "%s : reprise trop longue" % key)
+		# Cible sortie de portée pendant l'élan.
+		sim = _pair(key, "fists")
+		a = sim.fighters[0]
+		b = sim.fighters[1]
+		a.intent.attack = true
+		_step(sim)
+		a.intent.attack = false
+		_put(sim, b, 30.0 + Rules.WEAPONS[key].range + 0.1, LINE_Z)
+		_step(sim, windup + 2)
+		_check(b.hp == 100.0, "%s : touché hors de portée à l'impact" % key)
+
+
+func _test_guard() -> void:
+	for key: String in MELEE:
+		var stats: Dictionary = Rules.WEAPONS[key]
+		# [arme du défenseur, bouclier, part qui passe, facteur de perte]
+		var guards: Array = [["sword", 1, 0.2, 0.7], ["sword", 2, 0.1, 0.5], ["spear", 2,
+				Rules.WEAPONS.spear.leak, 1.0]]
+		for own: String in MELEE:
+			guards.append([own, 0, Rules.WEAPONS[own].leak, 1.0])
+		for g: Array in guards:
+			var sim := _pair(key, g[0], g[1])
+			var b := sim.fighters[1]
+			b.intent.block = true
+			_step(sim, 10)
+			_swing(sim)
+			var passing: float = stats.damage * g[2]
+			var lost: float = stats.damage * stats.crush * g[3]
+			_check(is_equal_approx(100.0 - b.hp, passing) and is_equal_approx(100.0 - b.stamina, lost),
+					"%s contre %s/%d : %.2f dégâts, %.2f d'endurance (au lieu de %.2f, %.2f)" % [
+					key, g[0], g[1], 100.0 - b.hp, 100.0 - b.stamina, passing, lost])
+	for angle: float in [59.0, -59.0, 61.0, -61.0]:
+		var sim := _pair("sword", "sword", 1, angle)
+		var b := sim.fighters[1]
+		b.intent.block = true
+		_step(sim, 10)
+		_swing(sim)
+		var covered := absf(angle) < 60.0
+		_check(is_equal_approx(100.0 - b.hp, 28.0 * (0.2 if covered else 1.0)),
+				"garde à %.0f° : %.1f dégâts" % [angle, 100.0 - b.hp])
+	# Flèches : arrêtées par un bouclier seulement.
+	for key: String in ["bow", "crossbow"]:
+		for shield in 3:
+			var sim := _pair(key, "sword", shield, 0.0, 6.0)
+			var b := sim.fighters[1]
+			b.intent.block = true
+			_step(sim, 10)
+			_swing(sim)
+			var passing: float = Rules.WEAPONS[key].damage if shield == 0 else 0.0
+			_check(is_equal_approx(100.0 - b.hp, passing),
+					"%s contre bouclier %d : %.1f dégâts" % [key, shield, 100.0 - b.hp])
+			_check((b.stamina < 100.0) == (shield > 0), "%s contre bouclier %d : %.1f d'endurance" % [
+					key, shield, b.stamina])
+	# L'arc ne garde pas, et le bouclier est alors au dos.
+	var sim := _pair("sword", "bow", 2)
+	sim.fighters[1].intent.block = true
+	_step(sim, 10)
+	_swing(sim)
+	_check(not sim.fighters[1].guard and sim.fighters[1].hp == 72.0, "garde avec un arc")
+	# L'armure réduit ce qui passe.
+	sim = _pair("sword", "sword", 1)
+	sim.fighters[1].armor = 3
+	sim.fighters[1].intent.block = true
+	_step(sim, 10)
+	_swing(sim)
+	_check(is_equal_approx(100.0 - sim.fighters[1].hp, 28.0 * 0.2 * 0.5), "garde et armure : %.2f" % [
+			100.0 - sim.fighters[1].hp])
+	# Bris au 3e coup de hache, au 6e d'épée.
+	for case: Array in [["axe", 3], ["sword", 6]]:
+		sim = _pair(case[0], "sword", 1)
+		var b := sim.fighters[1]
+		b.intent.block = true
+		_step(sim, 10)
+		var broke_at := 0
+		for n in range(1, 8):
+			var hp := b.hp
+			_events.clear()
+			_swing(sim)
+			if _events.any(func(e: Dictionary) -> bool: return e.t == "blocked" and e.broken):
+				broke_at = n
+				_check(is_equal_approx(hp - b.hp, Rules.WEAPONS[case[0]].damage) and b.stamina == 0.0
+						and b.stagger_left > 0.9 and not b.guard, "%s : effet du bris" % case[0])
+				break
+			_step(sim, _ticks_of(Rules.WEAPONS[case[0]].cooldown) - 12)
+		_check(broke_at == case[1], "%s : garde brisée au coup %d" % [case[0], broke_at])
+	# Trêve : ni dégât, ni perte.
+	sim = _pair("sword", "sword", 1)
+	sim.tick = 100
+	sim.fighters[1].intent.block = true
+	_step(sim, 10)
+	_swing(sim)
+	_check(sim.fighters[1].hp == 100.0 and sim.fighters[1].stamina == 100.0
+			and _count("blocked") == 0, "garde pendant la trêve")
+
+
+## Impact `delay` secondes après l'appui ; `rest` : durée du relâchement d'avant.
+func _parry_case(delay: float, rest: float, weapon := "axe", shield := 1) -> Array:
+	var ranged: bool = Rules.WEAPONS[weapon].speed > 0.0
+	var sim := _pair(weapon, "sword", shield, 0.0, 1.2 if not ranged else 2.0)
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	b.intent.block = true
+	_step(sim, 2)
+	b.intent.block = false
+	var windup := _ticks_of(Rules.WEAPONS[weapon].windup)
+	var before := _ticks_of(delay)
+	var released := _ticks_of(rest)
+	# L'appui tombe `before` tics avant l'impact, après `released` tics relâché.
+	var lead := maxi(windup - before, released)
+	var depart := lead - (windup - before)
+	b.stamina = 50.0
+	b.stamina_wait = 10.0
+	for t in lead + before + 1:
+		b.intent.block = t < lead - released or t >= lead
+		a.intent.attack = t == depart
+		_step(sim)
+	var parried := _events.any(func(e: Dictionary) -> bool: return e.t == "blocked" and e.parry)
+	return [parried, b.hp, b.stamina, a.stagger_left]
+
+
+func _test_parry() -> void:
+	var r := _parry_case(0.2, 0.5)
+	_check(r[0] and r[1] == 100.0 and r[2] == 65.0 and r[3] > 0.7, "parade à 0,20 s : %s" % [r])
+	r = _parry_case(0.0, 0.6)
+	_check(r[0], "parade à l'appui : %s" % [r])
+	r = _parry_case(0.25, 0.5)
+	_check(not r[0] and r[1] < 100.0 and r[3] == 0.0, "parade à 0,25 s : %s" % [r])
+	r = _parry_case(0.1, 0.45)
+	_check(not r[0], "parade après 0,45 s relâché : %s" % [r])
+	# Flèche : parée avec un bouclier, sans faire vaciller le tireur.
+	var sim := _pair("crossbow", "sword", 1, 0.0, 2.0)
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	b.stamina = 50.0
+	b.stamina_wait = 10.0
+	a.intent.attack = true
+	b.intent.block = true
+	_step(sim)
+	a.intent.attack = false
+	_step(sim, 2)
+	_check(_events.any(func(e: Dictionary) -> bool: return e.t == "blocked" and e.parry)
+			and b.hp == 100.0 and b.stamina == 65.0 and a.stagger_left == 0.0,
+			"flèche parée : %.0f PV, %.0f, vacillement %.2f" % [b.hp, b.stamina, a.stagger_left])
+	# Deux coups au même tic : même résultat en inversant les numéros.
+	var results := []
+	for order: Array in [[0, 1], [1, 0]]:
+		sim = _arena()
+		a = sim.fighters[order[0]]
+		b = sim.fighters[order[1]]
+		for f: Fighter in [a, b]:
+			_give(f, "sword", 0, 1)
+		_put(sim, a, 30.0, LINE_Z)
+		_put(sim, b, 31.2, LINE_Z)
+		a.intent.aim = Vector3.RIGHT
+		b.intent.aim = Vector3.LEFT
+		a.intent.attack = true
+		b.intent.attack = true
+		_step(sim)
+		a.intent.attack = false
+		b.intent.attack = false
+		_step(sim, 5)
+		results.append([a.hp, b.hp, a.stamina, b.stamina])
+	_check(results[0] == results[1] and results[0][0] == 72.0 and results[0][1] == 72.0,
+			"coups simultanés : %s / %s" % [results[0], results[1]])
+
+
+func _test_stagger() -> void:
+	var sim := _pair("sword", "sword")
+	var a := sim.fighters[0]
+	a.stagger_left = 0.8
+	a.bandages = 1
+	a.hp = 50.0
+	a.intent.attack = true
+	a.intent.block = true
+	a.intent.roll = true
+	a.intent.heal = true
+	a.intent.slot = 1
+	_step(sim, 10)
+	_check(_count("attack") + _count("roll") == 0 and not a.guard and a.heal_left == 0.0
+			and a.active_slot == 0 and a.bandages == 1, "geste accepté en vacillant")
+	a.intent.attack = false
+	_step(sim, 8)
+	_check(a.active_slot == 1, "l'échange demandé n'attend pas la fin du vacillement")
+
+
+func _test_roll() -> void:
+	var sim := _arena()
+	var bot := sim.fighters[4]
+	bot.awake = true
+	_put(sim, bot, 0.0, LINE_Z)
+	bot.intent.roll = true
+	bot.intent.roll_dir = Vector3.RIGHT
+	sim.fighters[0].pos = bot.pos + Vector3(-20, 0, 0) # reste éveillé
+	bot.hp = 50.0
+	bot.bandages = 1
+	bot.heal_left = 2.0
+	_step(sim, 15)
+	_check(absf(bot.pos.x - 4.05) < 0.01, "roulade : %.2f m" % bot.pos.x)
+	_check(bot.heal_left == 0.0 and bot.bandages == 1 and is_equal_approx(bot.stamina, 75.0),
+			"roulade : soin ou coût (%.1f)" % bot.stamina)
+	# Sans direction : en arrière de la visée.
+	_put(sim, bot, 0.0, LINE_Z)
+	bot.stamina = 100.0
+	bot.intent.aim = Vector3.RIGHT
+	bot.intent.roll = true
+	bot.intent.roll_dir = Vector3.ZERO
+	_step(sim, 12)
+	_check(bot.pos.x < -3.9, "roulade en arrière : %.2f m" % bot.pos.x)
+	# Un mur l'arrête.
+	bot.stamina = 100.0
+	_put(sim, bot, 52.0, 30.0)
+	bot.intent.roll = true
+	bot.intent.roll_dir = Vector3.RIGHT
+	_step(sim, 12)
+	_check(sim.ground.is_free(bot.pos.x, bot.pos.z) and bot.pos.x < 54.0 and bot.pos.z == 30.0,
+			"roulade à travers le mur : %s" % bot.pos)
+	# Intouchable à 0,25 s, touché à 0,35 s.
+	for case: Array in [[0.25, false], [0.35, true]]:
+		sim = _pair("sword", "fists")
+		var a := sim.fighters[0]
+		var b := sim.fighters[1]
+		var impact := _ticks_of(case[0])
+		var windup := _ticks_of(Rules.WEAPONS.sword.windup)
+		for t in impact + 1:
+			b.intent.roll = t == 0
+			b.intent.roll_dir = Vector3.BACK
+			a.intent.attack = t == impact - windup
+			_put(sim, b, 31.2, LINE_Z) # sur place : seule l'invulnérabilité est jugée
+			_step(sim)
+		_check((b.hp < 100.0) == case[1], "roulade, impact à %.2f s : %.0f PV" % [case[0], b.hp])
+	# La flèche continue à travers ; la brume touche.
+	sim = _pair("bow", "fists", 0, 0.0, 5.0)
+	var target := sim.fighters[1]
+	var behind := sim.fighters[2]
+	_put(sim, behind, 37.0, LINE_Z)
+	target.roll_left = Rules.ROLL_SECONDS
+	target.roll_dir = Vector3.ZERO
+	sim.fighters[0].intent.attack = true
+	_step(sim)
+	sim.fighters[0].intent.attack = false
+	_step(sim, 4)
+	_check(target.hp == 100.0 and behind.hp == 70.0, "flèche et roulade : %.0f et %.0f PV" % [
+			target.hp, behind.hp])
+	sim = _arena()
+	var lost := sim.fighters[0]
+	lost.pos = Vector3(0, 0, 1100)
+	lost.roll_left = Rules.ROLL_SECONDS
+	_step(sim, 3)
+	_check(lost.hp < 100.0, "la brume épargne une roulade")
+	# Demandée trop tôt : gardée 0,25 s, puis oubliée.
+	for case: Array in [[0.2, 1], [0.3, 0]]:
+		sim = _arena()
+		var a := sim.fighters[0]
+		a.recover_left = case[0] + Rules.TICK
+		a.intent.roll = true
+		_step(sim, 12)
+		_check(_count("roll") == case[1], "roulade gardée, geste de %.1f s : %d" % [case[0], _count("roll")])
+	# Impossible en l'air.
+	sim = _arena()
+	sim.fighters[0].pos.y += 3.0
+	sim.fighters[0].intent.roll = true
+	_step(sim)
+	_check(_count("roll") == 0, "roulade en l'air")
+
+
+func _test_swap() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	a.weapons = ["crossbow", "sword"]
+	a.arrows = 5
+	_put(sim, a, 30.0, LINE_Z)
+	a.intent.attack = true
+	_step(sim)
+	a.intent.attack = false
+	_step(sim, 4)
+	a.intent.slot = 1
+	_step(sim)
+	_check(a.weapon() == "sword" and a.cooldown == 0.0 and a.stowed_cooldown > 2.0,
+			"délais séparés : %.2f et %.2f" % [a.cooldown, a.stowed_cooldown])
+	a.intent.attack = true
+	a.intent.block = true
+	_step(sim, 5)
+	_check(_count("attack") == 1 and not a.guard, "attaque ou garde pendant l'échange")
+	_step(sim)
+	_check(_count("attack") == 2, "échange de plus de 0,3 s")
+	a.intent.attack = false
+	a.intent.block = false
+	# Demandé pendant un élan : après la reprise, et le coup part.
+	a.intent.slot = 0
+	_step(sim)
+	_check(a.weapon() == "sword", "échange pendant un élan")
+	_step(sim, 12)
+	_check(a.weapon() == "crossbow", "échange oublié")
+	var left := a.cooldown
+	_check(left > 0.0 and left < 2.6 - 1.0, "délai rangé non écoulé : %.2f" % left)
+	# Deux arbalètes partagent le plus long des délais.
+	sim = _arena()
+	a = sim.fighters[0]
+	a.weapons = ["crossbow", "crossbow"]
+	a.arrows = 5
+	a.intent.attack = true
+	_step(sim)
+	a.intent.attack = false
+	_step(sim, 4)
+	a.intent.slot = 1
+	_step(sim)
+	a.intent.attack = true
+	_step(sim, 20)
+	_check(_count("attack") == 1 and a.arrows == 4, "deux arbalètes : %d tirs" % _count("attack"))
+
+
+func _test_shield_loot() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	_put(sim, a, 30.0, LINE_Z)
+	var take := func(level: int) -> int:
+		var id := sim.add_loot("shield", "", level, a.pos + Vector3(1, 0, 0))
+		a.intent.pickup = id
+		sim.step()
+		return id
+	take.call(1)
+	_check(a.shield == 1 and sim.loot.is_empty(), "bouclier non ramassé")
+	take.call(2)
+	_check(a.shield == 2 and sim.loot.size() == 1 and sim.loot.values()[0].amount == 1,
+			"bouclier non remplacé")
+	for id in sim.loot.keys():
+		sim.remove_loot(id)
+	var weak: int = take.call(1)
+	_check(a.shield == 2 and sim.loot.has(weak), "bouclier moins bon pris")
+	sim.remove_loot(weak)
+	var b := sim.fighters[1]
+	_give(b, "sword")
+	_put(sim, b, 31.0, LINE_Z)
+	b.intent.aim = Vector3.LEFT
+	a.hp = 1.0
+	b.intent.attack = true
+	_step(sim, 8)
+	_check(not a.alive and a.shield == 0 and sim.loot.values().any(func(l: Dictionary) -> bool:
+			return l.kind == "shield" and l.amount == 2), "bouclier non lâché à la mort")
+	# Dans la partie : aucun bouclier près d'un départ, fer seul dans la cour.
+	var full := MatchSim.new()
+	full.setup(_data, _match_seed, 0)
+	var shields := 0
+	for item: Dictionary in full.loot.values():
+		if item.kind != "shield":
+			continue
+		shields += 1
+		_check(item.amount == 1 or item.amount == 2, "niveau de bouclier %d" % item.amount)
+		if Vector2(item.pos.x, item.pos.z).length() < 46.0:
+			_check(item.amount == 2, "bouclier de bois dans la cour")
+	_check(shields > 0, "aucun bouclier sur l'île")
+
+
+## Un bot endormi qui se bat avance à chaque tic.
+func _test_engaged() -> void:
+	var sim := _arena()
+	var a := sim.fighters[4]
+	var b := sim.fighters[5]
+	_put(sim, a, 30.0, LINE_Z)
+	_put(sim, b, 33.0, LINE_Z)
+	for f in sim.fighters:
+		if f.human:
+			f.pos = Vector3(900, 0, 900)
+			f.hp = 100000.0
+	_step(sim, 2)
+	_check(not a.awake, "bot resté éveillé")
+	_give(a, "sword")
+	a.intent.attack = true
+	_step(sim, 4)
+	a.intent.attack = false
+	var full := 0
+	for k in 20:
+		full += int(sim.step_dt(a) == Rules.TICK and sim.step_dt(b) == Rules.TICK)
+		_step(sim)
+	_check(full == 20, "bots engagés : %d tics pleins sur 20" % full)
+	_step(sim, 60)
+	full = 0
+	for k in 20:
+		full += int(sim.step_dt(a) > 0.0)
+		_step(sim)
+	_check(full == 5, "bot toujours engagé après 3 s : %d tours sur 20" % full)

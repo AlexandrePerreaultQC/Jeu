@@ -7,6 +7,8 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
+const CombatAnim := preload("res://src/view/combat_anim.gd")
+const Rules := preload("res://src/game/rules.gd")
 
 const GRACE := 0.25        ## avant de retirer un disparu : le message de mort peut suivre
 const STUCK_SECONDS := 4.0 ## flèche plantée
@@ -26,8 +28,13 @@ var _arrows := {}    ## numéro -> {node, dir, speed, age, end, left, gone}
 var _held: MeshInstance3D
 var _held_weapon := ""
 var _swoosh: MeshInstance3D
-var _attack := -1.0
-var _attack_weapon := "fists"
+var _anim := CombatAnim.new()
+var _shield: MeshInstance3D
+var _shield_level := 0
+var _sparks: MeshInstance3D
+var _spark_time := -1.0
+var _spark_parry := false
+var _predicted := 0.0 ## roulade déjà montrée sans attendre le serveur (secondes restantes)
 
 
 func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
@@ -42,6 +49,16 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	_swoosh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_swoosh.visible = false
 	add_child(_swoosh)
+	_sparks = MeshInstance3D.new()
+	_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_sparks.visible = false
+	add_child(_sparks)
+	_anim.back_z = 0.36 # le sac du joueur
+	_anim.guard_x = -0.3 # sinon le corps le cache à la caméra
+	client.fighter_blocked.connect(_on_blocked)
+	client.fighter_rolled.connect(_on_rolled)
+	if player.has_signal("action_requested"):
+		player.action_requested.connect(_on_action)
 	client.fighter_attacked.connect(_on_attacked)
 	client.fighter_hurt.connect(_on_hurt)
 	client.fighter_died.connect(_on_died)
@@ -57,7 +74,7 @@ func _process(delta: float) -> void:
 	_move_arrows(delta)
 	if is_instance_valid(_player) and _player.is_inside_tree():
 		mist.set_viewer(_player.global_position)
-		_update_held(delta)
+		_update_player(delta)
 
 
 func _sync_fighters(delta: float) -> void:
@@ -101,10 +118,35 @@ func _sync_loot() -> void:
 
 func _on_attacked(id: int, weapon: String) -> void:
 	if id == _client.my_id:
-		_attack = 0.0
-		_attack_weapon = weapon
+		_anim.play_attack(weapon)
 	elif _fighters.has(id):
 		_fighters[id].play_attack(weapon)
+
+
+func _on_blocked(id: int, _by: int, parry: bool, broken: bool) -> void:
+	if id == _client.my_id:
+		_anim.play_block()
+		_spark_time = 0.0
+		_spark_parry = parry
+		_sparks.mesh = FighterView.spark_mesh(parry, broken)
+	elif _fighters.has(id):
+		_fighters[id].play_block(parry, broken)
+
+
+## La roulade part tout de suite chez le joueur : son animation aussi. « v » est l'angle
+## en degrés ; sans assez d'endurance, la demande ne sert qu'à signaler la fatigue.
+func _on_action(action: String, value: int) -> void:
+	if action == "roll" and _client.me.get("stamina", 0.0) >= Rules.ROLL_COST:
+		_anim.play_roll(Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(value)))
+		_predicted = Rules.ROLL_SECONDS + 0.3
+
+
+func _on_rolled(id: int, dir: Vector3) -> void:
+	if id == _client.my_id:
+		if _predicted <= 0.0:
+			_anim.play_roll(dir)
+	elif _fighters.has(id):
+		_fighters[id].play_roll(dir)
 
 
 func _on_hurt(id: int, _by: int, _amount: float) -> void:
@@ -135,7 +177,11 @@ func _fall_player() -> void:
 			"heading": 0.0 if heading == null else heading, "armor": _client.me.armor,
 			"tunic": PLAYER_TUNIC})
 	corpse.play_death()
+	_anim.stop()
+	_reset_player()
 	_player.visible = false
+	_sparks.visible = false
+	_swoosh.visible = false
 	if _held != null:
 		_held.visible = false
 
@@ -192,10 +238,11 @@ func _free_arrow(id: int) -> void:
 		_arrows.erase(id)
 
 
-# --- Arme du joueur ---------------------------------------------------------
+# --- Combat du joueur -------------------------------------------------------
 
-## L'arme est accrochée à la main du joueur ; player.gd anime la marche, le coup est animé ici.
-func _update_held(delta: float) -> void:
+## L'arme est accrochée à la main du joueur et le bouclier à son avant-bras ; player.gd
+## anime la marche, les poses de combat sont imposées ici.
+func _update_player(delta: float) -> void:
 	var anchor: Node3D = _player.hand_anchor() if _player.has_method("hand_anchor") else null
 	if anchor == null:
 		return
@@ -204,43 +251,103 @@ func _update_held(delta: float) -> void:
 		anchor.add_child(_held)
 		_held_weapon = ""
 	var me: Dictionary = _client.me
+	if not me.alive:
+		_held.visible = false
+		if is_instance_valid(_shield):
+			_shield.visible = false
+		return
 	var weapons: Array = me.weapons
 	var weapon: String = weapons[clampi(me.slot, 0, weapons.size() - 1)]
-	if _attack >= 0.0:
-		weapon = _attack_weapon if _attack_weapon != "fists" else ""
-	if weapon != _held_weapon:
-		_held_weapon = weapon
-		_held.mesh = LootView.weapon_mesh(weapon)
-	_held.visible = me.alive
-	# Au repos, l'arme est dressée : sinon le corps la cache à la caméra.
-	_held.rotation = Vector3(1.57 if weapon == "bow" else (0.0 if weapon == "crossbow" else 1.15), 0, 0)
-	_held.position = Vector3.ZERO
-	_swoosh.visible = false
-	if _attack < 0.0:
-		return
-	_attack += delta
-	var k := _attack / 0.4
-	if k >= 1.0 or not me.alive:
-		_attack = -1.0
-		return
-	# Passé après la physique, on impose la pose du bras le temps du coup.
+	_anim.equip(weapon if weapon != "" else "fists")
+	_anim.shield = me.get("shield", 0)
+	_anim.guard = me.get("guard", false)
+	_anim.stagger = float(me.get("stagger", 0.0)) > 0.0
+	_predicted = maxf(_predicted - delta, 0.0)
+	_anim.advance(delta)
+	if _anim.shown != _held_weapon:
+		_held_weapon = _anim.shown
+		_held.mesh = LootView.weapon_mesh(_held_weapon)
+	_held.visible = true
+
 	var arm := anchor.get_parent() as Node3D
-	match _attack_weapon:
-		"bow", "crossbow":
-			arm.rotation.x = 1.57
-			_held.rotation.x = 0.0
-		"spear":
-			arm.rotation.x = 1.57
-			_held.rotation.x = -1.57
-			_held.position.y = -sin(k * PI) * 0.5
-		"fists":
-			arm.rotation.x = sin(minf(k * 1.6, 1.0) * PI) * 1.7
-		_:
-			arm.rotation.x = FighterView.chop_angle(k)
-			_held.rotation.x = 0.0
-	if _attack_weapon not in ["bow", "crossbow", "spear"] and k > 0.15 and k < 0.75:
-		var heading: Variant = _player.get("heading")
-		_swoosh.visible = true
+	var shield_hold: Node3D = _player.shield_anchor() if _player.has_method("shield_anchor") else null
+	var other := shield_hold.get_parent() as Node3D if shield_hold != null else null
+	# Au repos, l'arme est dressée : sinon le corps la cache à la caméra.
+	var rest := 1.57 if _anim.shown == "bow" else (0.0 if _anim.shown == "crossbow" else 1.15)
+	var pose := _anim.pose(other.rotation.x if other != null else 0.0, arm.rotation.x, rest)
+	arm.rotation = pose.ra
+	if other != null:
+		other.rotation = pose.la
+	_held.basis = CombatAnim.hand_basis(pose, arm.basis)
+	_update_shield(shield_hold, pose)
+	_update_body(pose)
+
+	var trail := _anim.swoosh()
+	_swoosh.visible = trail.visible
+	if trail.visible:
 		_swoosh.global_position = _player.global_position + Vector3.UP * 1.2
-		_swoosh.rotation.y = (0.0 if heading == null else float(heading)) \
-				+ lerpf(-0.6, 0.6, clampf((k - 0.15) / 0.6, 0.0, 1.0))
+		_swoosh.rotation.y = _player_yaw() + float(trail.yaw)
+	_update_sparks(delta)
+
+
+func _player_yaw() -> float:
+	var heading: Variant = _player.get("heading")
+	return 0.0 if heading == null else float(heading)
+
+
+func _update_shield(hold: Node3D, pose: Dictionary) -> void:
+	if hold == null:
+		return
+	if not is_instance_valid(_shield):
+		_shield = MeshInstance3D.new()
+		hold.add_child(_shield)
+		_shield_level = 0
+	if _anim.shield != _shield_level and _anim.shield > 0:
+		_shield.mesh = LootView.shield_mesh(_anim.shield)
+	_shield_level = _anim.shield
+	_shield.visible = _shield_level > 0
+	var parent := (hold.get_parent() as Node3D).transform * hold.transform
+	_shield.transform = parent.affine_inverse() * (pose.shield as Transform3D)
+
+
+## Buste penché et roulade. L'orientation (rotation.y) reste à player.gd.
+func _update_body(pose: Dictionary) -> void:
+	var body: Node3D = _player.body() if _player.has_method("body") else null
+	if body == null:
+		return
+	if _anim.rolling():
+		body.transform = _anim.roll_transform(_player_yaw())
+		for part in body.get_children():
+			# Les jambes pivotent aux hanches : on les replie.
+			if part is Node3D and not part is MeshInstance3D and absf(part.position.y - 0.82) < 0.05:
+				part.rotation.x = pose.legs
+		return
+	_reset_player()
+	body.rotation.x = pose.lean
+
+
+## Remet le modèle debout, sans toucher à son orientation au-delà de celle du joueur.
+func _reset_player() -> void:
+	var body: Node3D = _player.body() if _player.has_method("body") else null
+	if body == null:
+		return
+	if not body.position.is_zero_approx() or absf(body.rotation.z) > 0.001 \
+			or not is_zero_approx(body.rotation.x):
+		body.position = Vector3.ZERO
+		body.rotation = Vector3(0, _player_yaw(), 0)
+
+
+func _update_sparks(delta: float) -> void:
+	if _spark_time < 0.0:
+		_sparks.visible = false
+		return
+	_spark_time += delta
+	var k := _spark_time / (0.32 if _spark_parry else 0.22)
+	var yaw := _player_yaw()
+	_sparks.visible = k < 1.0
+	_sparks.global_position = _player.global_position + Vector3.UP * 1.3 \
+			+ Vector3.FORWARD.rotated(Vector3.UP, yaw) * 0.66
+	_sparks.rotation.y = yaw
+	_sparks.scale = Vector3.ONE * lerpf(0.5, 1.25, sqrt(minf(k, 1.0)))
+	if k >= 1.0:
+		_spark_time = -1.0

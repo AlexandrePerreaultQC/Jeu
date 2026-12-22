@@ -60,6 +60,9 @@ func setup(info: Dictionary) -> void:
 			body = _instance(armor_mesh(amount))
 		"bandage":
 			body = _instance(_bandage_mesh())
+		"shield":
+			body = _instance(shield_mesh(amount))
+			body.scale = Vector3.ONE * 1.1
 		_:
 			body = _instance(_arrows_mesh())
 	_model.add_child(body)
@@ -74,6 +77,8 @@ func tier() -> int:
 			return clampi(amount, 1, 3)
 		"bandage":
 			return 1
+		"shield":
+			return clampi(amount, 1, 2)
 	return 0
 
 
@@ -227,6 +232,48 @@ static func armor_mesh(level: int) -> ArrayMesh:
 		mb.box(id, Vector3(-0.13, -0.16 + k * 0.12, -0.19), Vector3(0.13, -0.1 + k * 0.12, 0.19), c.darkened(0.45))
 	_cache[key] = mb.mesh(material())
 	return _cache[key]
+
+
+## Bouclier debout, face vers -Z, centré à l'origine. 1 : rond de bois ; 2 : écu de fer.
+static func shield_mesh(level: int) -> ArrayMesh:
+	var lv := clampi(level, 1, 2)
+	var key := "shield%d" % lv
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	var outline: Array[Vector2] = []
+	if lv == 1:
+		for k in 8:
+			var a := (k + 0.5) * TAU / 8.0
+			outline.append(Vector2(cos(a), sin(a)) * 0.33)
+		_plate(mb, outline, 1.0, -0.02, 0.035, WOOD.darkened(0.35))
+		_plate(mb, outline, 0.82, -0.045, -0.02, WOOD.lightened(0.12))
+		# Joints des planches et umbo de fer.
+		for x: float in [-0.1, 0.1]:
+			mb.box(Transform3D.IDENTITY, Vector3(x - 0.009, -0.25, -0.052), Vector3(x + 0.009, 0.25, -0.045), LEATHER)
+		mb.box(Transform3D.IDENTITY, Vector3(-0.08, -0.08, -0.09), Vector3(0.08, 0.08, -0.045), IRON)
+	else:
+		outline = [Vector2(-0.32, 0.36), Vector2(-0.33, 0.02), Vector2(-0.2, -0.27), Vector2(0, -0.45),
+				Vector2(0.2, -0.27), Vector2(0.33, 0.02), Vector2(0.32, 0.36)]
+		_plate(mb, outline, 1.0, -0.02, 0.035, STEEL)
+		_plate(mb, outline, 0.82, -0.045, -0.02, IRON.darkened(0.12))
+		mb.box(Transform3D.IDENTITY, Vector3(-0.045, -0.3, -0.065), Vector3(0.045, 0.27, -0.045), GOLD)
+		mb.box(Transform3D.IDENTITY, Vector3(-0.22, 0.05, -0.067), Vector3(0.22, 0.14, -0.045), GOLD)
+	_cache[key] = mb.mesh(material())
+	return _cache[key]
+
+
+## Plaque convexe : contour mis à l'échelle, extrudé entre les profondeurs z0 (devant) et z1.
+static func _plate(mb: MeshBuilder, outline: Array[Vector2], k: float, z0: float, z1: float,
+		color: Color) -> void:
+	var n := outline.size()
+	for i in n:
+		var a := outline[i] * k
+		var b := outline[(i + 1) % n] * k
+		mb.tri(Vector3(0, 0, z0), Vector3(b.x, b.y, z0), Vector3(a.x, a.y, z0), color)
+		mb.tri(Vector3(0, 0, z1), Vector3(a.x, a.y, z1), Vector3(b.x, b.y, z1), color)
+		mb.quad(Vector3(a.x, a.y, z0), Vector3(b.x, b.y, z0), Vector3(b.x, b.y, z1), Vector3(a.x, a.y, z1),
+				color.darkened(0.2))
 
 
 static func _bandage_mesh() -> ArrayMesh:

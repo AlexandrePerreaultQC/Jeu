@@ -164,6 +164,8 @@ func _run() -> void:
 	a.send_action("slot", 1)
 	_check(_wait(func() -> bool: return fa.active_slot == 1 and a.me.slot == 1, true), "changement d'arme")
 
+	_test_combat(fa, fb)
+
 	# Messages invalides : rien ne bouge, rien ne plante.
 	var before := [fa.pos, fa.active_slot, fa.intent.move_dir, fa.intent.attack, fa.intent.pickup]
 	for msg: Dictionary in [{}, {"k": 3}, {"k": "move"}, {"k": "act", "a": "slot", "v": 7},
@@ -171,10 +173,14 @@ func _run() -> void:
 			{"k": "move", "dir": "nord", "run": true, "aim": Vector3.FORWARD, "attack": true, "pos": Vector3.ZERO},
 			{"k": "move", "dir": Vector3(NAN, 0, 0), "run": true, "aim": Vector3.FORWARD, "attack": true, "pos": fa.pos},
 			{"k": "move", "dir": Vector3.RIGHT, "run": true, "aim": Vector3.ZERO, "attack": true, "pos": fa.pos},
-			{"k": "welcome", "id": 2}]:
+			{"k": "welcome", "id": 2}, {"k": "act", "a": "roll", "v": 360},
+			{"k": "act", "a": "roll", "v": -1}, {"k": "act", "a": "roll", "v": 90.0},
+			{"k": "move", "dir": Vector3.RIGHT, "run": true, "aim": Vector3.FORWARD, "attack": true,
+					"pos": fa.pos, "block": 1}]:
 		_links[0].send(msg)
 	_ticks(20)
-	_check(before == [fa.pos, fa.active_slot, fa.intent.move_dir, fa.intent.attack, fa.intent.pickup],
+	_check(before == [fa.pos, fa.active_slot, fa.intent.move_dir, fa.intent.attack, fa.intent.pickup]
+			and not fa.intent.block and fa.roll_left == 0.0,
 			"un message invalide a eu un effet")
 
 	# Le joueur 2 part : un bot le remplace et la partie continue.
@@ -185,3 +191,41 @@ func _run() -> void:
 	_ticks(30)
 	_check(sim.tick == tick + 30 and fa.human and _host.humans() == 1, "la partie ne continue pas")
 	_finish()
+
+
+## Garde, roulade, échange et « tired » par ENet.
+func _test_combat(fa: RefCounted, fb: RefCounted) -> void:
+	var sim := _server.sim
+	var a := _clients[0]
+	var b := _clients[1]
+	var rolls := []
+	var tired := [0, 0]
+	b.fighter_rolled.connect(func(id: int, dir: Vector3) -> void: rolls.append([id, dir]))
+	a.too_tired.connect(func() -> void: tired[0] += 1)
+	b.too_tired.connect(func() -> void: tired[1] += 1)
+	_ticks(30)
+	a.send_move(Vector3.ZERO, false, Vector3.RIGHT, false, fa.pos, true)
+	_check(_wait(func() -> bool: return fa.guard and a.me.guard and b.fighters[a.my_id].guard, true),
+			"garde non levée par le réseau")
+	a.send_move(Vector3.ZERO, false, Vector3.RIGHT, false, fa.pos)
+	_check(_wait(func() -> bool: return not fa.guard and not a.me.guard, true), "garde non baissée")
+	var stamina: float = fa.stamina
+	a.send_action("roll", 90)
+	_check(_wait(func() -> bool: return not rolls.is_empty(), true), "roulade non vue")
+	_check(not rolls.is_empty() and rolls[0][0] == a.my_id
+			and (rolls[0][1] as Vector3).is_equal_approx(Vector3.LEFT)
+			and fa.stamina < stamina, "roulade : %s" % [rolls])
+	_ticks(20)
+	a.send_action("swap", 0)
+	_check(_wait(func() -> bool: return fa.active_slot == 0 and a.me.slot == 0, true), "échange")
+	_ticks(20)
+	fa.stamina = 0.0
+	fa.stamina_wait = 5.0
+	a.send_action("roll", 0)
+	_check(_wait(func() -> bool: return tired[0] > 0, true), "« tired » non reçu")
+	_ticks(5)
+	_check(tired == [1, 0] and fb.alive, "« tired » reçu : %s" % [tired])
+	fa.stamina = Rules.MAX_STAMINA
+	fa.stamina_wait = 0.0
+	a.send_action("swap", 0)
+	_check(_wait(func() -> bool: return fa.active_slot == 1 and a.me.slot == 1, true), "second échange")

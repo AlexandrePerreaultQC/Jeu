@@ -15,6 +15,8 @@ const CLAIM_SPEED := Rules.RUN_SPEED * 1.15
 const CLAIM_MARGIN := 1.0
 const CLAIM_BANK := 0.5      ## secondes d'avance au plus, pour les paquets groupés
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
+const AIR_HEIGHT := 1.5      ## au-dessus du sol : en l'air, pas de roulade
+const TIRED_EVERY := 0.5     ## secondes entre deux événements « tired »
 
 var data: IslandData
 var ground: SimGround
@@ -29,6 +31,8 @@ var loot: Dictionary = {}
 var winner_id := 0
 var events: Array[Dictionary] = []
 var refused: Array[int] = [] ## humains dont la position proposée a été refusée à ce tic
+## Compteurs de la partie, pour les tests et le lot.
+var counts := {"melee": 0, "guards": 0, "parries": 0, "breaks": 0, "rolls": 0, "swaps": 0}
 
 var _next_loot := 1
 var _next_arrow := 1
@@ -36,6 +40,9 @@ var _arrows: Array[Dictionary] = []
 var _loot_cells := {}        ## Vector2i -> Array des numéros d'objets
 var _budget := {}            ## id humain -> mètres qu'il peut encore parcourir
 var _damage: Array[Dictionary] = []
+var _hits: Array[Dictionary] = [] ## coups reçus ce tic, avant la garde
+var _tired_at := {}          ## id -> instant du dernier « tired »
+var _roll_wanted := {}       ## id -> direction de la roulade demandée
 
 
 func setup(island: IslandData, match_seed: int, humans: int) -> void:
@@ -54,6 +61,11 @@ func setup(island: IslandData, match_seed: int, humans: int) -> void:
 	_loot_cells.clear()
 	_arrows.clear()
 	_budget.clear()
+	_tired_at.clear()
+	_roll_wanted.clear()
+	_hits.clear()
+	for key: String in counts:
+		counts[key] = 0
 	_next_loot = 1
 	_next_arrow = 1
 	fighters.clear()
@@ -80,7 +92,7 @@ func setup(island: IslandData, match_seed: int, humans: int) -> void:
 func step_dt(f: Fighter) -> float:
 	if not f.alive or winner_id != 0:
 		return 0.0
-	if f.awake or f.human:
+	if f.awake or f.human or time < f.engaged_until:
 		return Rules.TICK
 	if (tick + 1 + f.id) % Rules.SLEEP_TICKS == 0:
 		return Rules.TICK * Rules.SLEEP_TICKS
@@ -107,22 +119,22 @@ func step() -> void:
 	time = tick * Rules.TICK
 	mist = Rules.mist_at(time, gate_time)
 	_damage.clear()
+	_hits.clear()
 	for k in turns.size():
 		_act(turns[k], spans[k])
 	for k in turns.size():
 		_move(turns[k], spans[k])
 	_separate()
+	# D'abord les impacts des coups déjà lancés, puis les nouveaux départs : la
+	# garde jugée à l'impact ne dépend pas de l'ordre des numéros.
+	for f in turns:
+		if f.swing != "" and f.windup_left < 0.001:
+			_impact(f)
+	for f in turns:
+		if f.intent.attack and f.cooldown < 0.001 and not f.busy():
+			_start_attack(f)
 	for k in turns.size():
-		var f := turns[k]
-		f.cooldown = maxf(f.cooldown - spans[k], 0.0)
-		if f.intent.attack and f.cooldown < 0.001:
-			_attack(f)
-		elif f.heal_left > 0.0:
-			f.heal_left -= spans[k]
-			if f.heal_left < 0.001:
-				f.heal_left = 0.0
-				f.hp = minf(f.hp + Rules.HEAL_AMOUNT, Rules.MAX_HP)
-				f.bandages -= 1
+		_recover(turns[k], spans[k])
 	_move_arrows()
 	for k in turns.size():
 		_mist_damage(turns[k], spans[k])
@@ -153,19 +165,128 @@ func _update_awake() -> void:
 
 # --- Gestes -----------------------------------------------------------------
 
-func _act(f: Fighter, _dt: float) -> void:
+func _act(f: Fighter, dt: float) -> void:
+	_count_down(f, dt)
 	var i := f.intent
+	_read_block(f, dt)
+	# L'échange attend la fin du geste en cours.
 	if i.slot >= 0:
-		if i.slot < 2:
-			f.active_slot = i.slot
-		i.slot = -1
+		if i.slot > 1 or i.slot == f.active_slot:
+			i.slot = -1
+		elif not f.busy():
+			_swap(f)
+			i.slot = -1
+	if i.roll:
+		i.roll = false
+		f.roll_wait = Rules.ROLL_BUFFER
+		_roll_wanted[f.id] = i.roll_dir
+	if f.roll_wait > 0.0 and not f.busy():
+		_start_roll(f)
 	if i.pickup >= 0:
 		_pickup(f, i.pickup)
 		i.pickup = -1
 	if i.heal:
-		if f.bandages > 0 and f.hp < Rules.MAX_HP and f.heal_left <= 0.0:
+		if f.bandages > 0 and f.hp < Rules.MAX_HP and f.heal_left <= 0.0 and f.swing == "" \
+				and f.stagger_left <= 0.0 and f.roll_left <= 0.0:
 			f.heal_left = Rules.HEAL_SECONDS
 		i.heal = false
+	f.guard = i.block and f.stamina > 0.0 and not f.busy() \
+			and Rules.can_guard(f.weapon(), f.shield)
+	if f.guard:
+		f.heal_left = 0.0 # lever la garde annule le soin, sans consommer le bandage
+
+
+func _count_down(f: Fighter, dt: float) -> void:
+	f.cooldown = _less(f.cooldown, dt)
+	f.stowed_cooldown = _less(f.stowed_cooldown, dt)
+	f.windup_left = _less(f.windup_left, dt)
+	f.recover_left = _less(f.recover_left, dt)
+	f.stagger_left = _less(f.stagger_left, dt)
+	f.roll_left = _less(f.roll_left, dt)
+	f.roll_wait = _less(f.roll_wait, dt)
+	f.stamina_wait = _less(f.stamina_wait, dt)
+
+
+## Minuterie diminuée de dt ; les restes d'arrondi valent zéro.
+static func _less(left: float, dt: float) -> float:
+	var out := left - dt
+	return out if out > 0.001 else 0.0
+
+
+## Appui et relâchement du bouton de garde, dont dépend la parade.
+func _read_block(f: Fighter, dt: float) -> void:
+	if f.intent.block:
+		if f.block_age < 0.0:
+			f.block_age = 0.0
+			f.parry_ready = f.block_rest + dt >= Rules.PARRY_REST - 0.001
+			if f.stamina <= 0.0:
+				_tired(f)
+		else:
+			f.block_age += dt
+	elif f.block_age >= 0.0:
+		f.block_age = -1.0
+		f.block_rest = 0.0
+		f.parry_ready = false
+	else:
+		f.block_rest = minf(f.block_rest + dt, 10.0)
+
+
+## Prend l'autre ensemble. Chacun garde son délai, sauf deux armes de tir.
+func _swap(f: Fighter) -> void:
+	f.active_slot = 1 - f.active_slot
+	var left := f.cooldown
+	f.cooldown = f.stowed_cooldown
+	f.stowed_cooldown = left
+	if _is_ranged(f.weapons[0]) and _is_ranged(f.weapons[1]):
+		f.cooldown = maxf(f.cooldown, f.stowed_cooldown)
+		f.stowed_cooldown = f.cooldown
+	f.recover_left = Rules.SWAP_SECONDS
+	f.guard = false
+	counts.swaps += 1
+
+
+static func _is_ranged(key: String) -> bool:
+	return key != "" and Rules.WEAPONS[key].speed > 0.0
+
+
+## Paie un geste, ou le refuse faute d'endurance.
+func _spend(f: Fighter, cost: float) -> bool:
+	if f.stamina < cost - 0.001:
+		_tired(f)
+		return false
+	f.stamina = maxf(f.stamina - cost, 0.0)
+	f.stamina_wait = Rules.STAMINA_DELAY
+	return true
+
+
+func _tired(f: Fighter) -> void:
+	if time - _tired_at.get(f.id, -1000.0) < TIRED_EVERY - 0.001:
+		return
+	_tired_at[f.id] = time
+	events.append({"t": "tired", "id": f.id})
+
+
+## Roulade demandée et possible : refusée dans la mer profonde ou en l'air.
+func _start_roll(f: Fighter) -> void:
+	var floor_y := ground.ground_y(f.pos.x, f.pos.z)
+	var deep := data.height_at(f.pos.x, f.pos.z) < SWIM_Y and f.pos.y <= SWIM_Y + 0.15
+	if deep or f.pos.y > floor_y + AIR_HEIGHT:
+		return
+	f.roll_wait = 0.0
+	if not _spend(f, Rules.ROLL_COST):
+		return
+	var wanted: Vector3 = _roll_wanted.get(f.id, Vector3.ZERO)
+	var dir := Vector3(wanted.x, 0.0, wanted.z)
+	if dir.length_squared() < 0.0001:
+		dir = Vector3(-f.intent.aim.x, 0.0, -f.intent.aim.z)
+	if dir.length_squared() < 0.0001:
+		dir = Vector3.BACK.rotated(Vector3.UP, f.heading)
+	f.roll_dir = dir.normalized()
+	f.roll_left = Rules.ROLL_SECONDS
+	f.heal_left = 0.0
+	f.guard = false
+	counts.rolls += 1
+	events.append({"t": "roll", "id": f.id, "dir": f.roll_dir})
 
 
 func _move(f: Fighter, dt: float) -> void:
@@ -175,18 +296,29 @@ func _move(f: Fighter, dt: float) -> void:
 		if i.has_claim:
 			i.has_claim = false
 			_apply_claim(f, i.claim)
-		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + CLAIM_SPEED * dt,
-				CLAIM_MARGIN + CLAIM_SPEED * CLAIM_BANK)
+		var rate := CLAIM_SPEED
+		if f.roll_left > 0.0:
+			rate = Rules.ROLL_SPEED * 1.15
+		elif f.guard:
+			rate = Rules.GUARD_SPEED * 1.15
+		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,
+				CLAIM_MARGIN + rate * CLAIM_BANK)
 	else:
 		var dir := Vector3(i.move_dir.x, 0.0, i.move_dir.z).limit_length(1.0)
+		var rolling := f.roll_left > 0.0
+		if rolling:
+			dir = f.roll_dir
 		if dir != Vector3.ZERO:
-			var speed := Rules.RUN_SPEED if i.run and f.heal_left <= 0.0 else Rules.WALK_SPEED
-			var step := dir * speed * dt
+			var step := dir * (Rules.ROLL_SPEED * minf(dt, f.roll_left) if rolling
+					else Rules.move_speed(i.run, f.heal_left > 0.0, f.guard, f.swing != "",
+					f.stagger_left > 0.0) * dt)
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir.
 			var stuck := not ground.is_free(f.pos.x, f.pos.z)
 			var to := f.pos + step
 			if not stuck and not ground.is_free(to.x, to.z):
-				if step.x != 0.0 and ground.is_free(to.x, f.pos.z):
+				if rolling: # la roulade s'arrête à l'obstacle
+					to = f.pos
+				elif step.x != 0.0 and ground.is_free(to.x, f.pos.z):
 					to = Vector3(to.x, f.pos.y, f.pos.z)
 				elif step.z != 0.0 and ground.is_free(f.pos.x, to.z):
 					to = Vector3(f.pos.x, f.pos.y, to.z)
@@ -201,7 +333,7 @@ func _move(f: Fighter, dt: float) -> void:
 	f.speed = moved.length() / dt
 	if moved.length_squared() > 0.0001:
 		f.heading = atan2(-moved.x, -moved.y)
-	if i.attack and (i.aim.x != 0.0 or i.aim.z != 0.0):
+	if (i.attack or f.guard or f.swing != "") and (i.aim.x != 0.0 or i.aim.z != 0.0):
 		f.heading = atan2(-i.aim.x, -i.aim.z)
 
 
@@ -272,19 +404,41 @@ func _apply_claim(f: Fighter, claim: Vector3) -> void:
 		refused.append(f.id)
 
 
-func _attack(f: Fighter) -> void:
-	f.heal_left = 0.0 # attaquer annule le soin sans consommer le bandage
+## Départ d'un coup : coût payé, puis élan.
+func _start_attack(f: Fighter) -> void:
 	var key := f.weapon()
-	var stats: Dictionary = Rules.WEAPONS[key]
-	if stats.speed > 0.0 and f.arrows <= 0:
+	if Rules.WEAPONS[key].speed > 0.0 and f.arrows <= 0:
 		key = "fists"
-		stats = Rules.WEAPONS[key]
+	var stats: Dictionary = Rules.WEAPONS[key]
+	if not _spend(f, stats.cost):
+		return
+	f.heal_left = 0.0 # attaquer annule le soin sans consommer le bandage
+	f.guard = false
 	f.cooldown = stats.cooldown
+	f.swing = key
+	f.windup_left = stats.windup
 	events.append({"t": "attack", "id": f.id, "weapon": key})
+	if stats.speed > 0.0:
+		f.engaged_until = time + Rules.ENGAGED_SECONDS
+	else:
+		for other in fighters_near(f.pos, Rules.ENGAGE_RADIUS):
+			other.engaged_until = time + Rules.ENGAGED_SECONDS
+	if f.windup_left <= 0.0:
+		_impact(f)
+
+
+## Fin de l'élan : cible, portée, angle et murs sont jugés maintenant.
+func _impact(f: Fighter) -> void:
+	var key := f.swing
+	var stats: Dictionary = Rules.WEAPONS[key]
+	f.swing = ""
+	f.windup_left = 0.0
+	f.recover_left = Rules.RECOVERY
 	var aim := f.intent.aim.normalized() if f.intent.aim.length_squared() > 0.0001 \
 			else Vector3.FORWARD.rotated(Vector3.UP, f.heading)
 	if stats.speed > 0.0:
-		_shoot(f, key, stats, aim)
+		if f.arrows > 0:
+			_shoot(f, key, stats, aim)
 		return
 	var flat := Vector2(aim.x, aim.z)
 	if flat.length_squared() < 0.0001:
@@ -292,7 +446,7 @@ func _attack(f: Fighter) -> void:
 	var best: Fighter = null
 	var best_dist: float = stats.range + 0.001
 	for other in fighters:
-		if other == f or not other.alive:
+		if other == f or not other.alive or other.rolling_safe():
 			continue
 		var to := Vector2(other.pos.x - f.pos.x, other.pos.z - f.pos.z)
 		var dist := to.length()
@@ -305,7 +459,27 @@ func _attack(f: Fighter) -> void:
 		best = other
 		best_dist = dist
 	if best != null:
-		_hit(best, f.id, stats.damage, key)
+		_hit(best, f.id, stats.damage, key,
+				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z))
+
+
+## Soin en cours et retour de l'endurance.
+func _recover(f: Fighter, dt: float) -> void:
+	if f.heal_left > 0.0:
+		f.heal_left -= dt
+		if f.heal_left < 0.001:
+			f.heal_left = 0.0
+			f.hp = minf(f.hp + Rules.HEAL_AMOUNT, Rules.MAX_HP)
+			f.bandages -= 1
+	if f.stamina_wait > 0.0 or f.swing != "" or f.roll_left > 0.0 or f.stamina >= Rules.MAX_STAMINA:
+		return
+	var rate := Rules.STAMINA_REGEN
+	if f.guard:
+		rate = Rules.STAMINA_REGEN_GUARD
+	elif f.intent.run and f.intent.move_dir.length_squared() > 0.01 and f.heal_left <= 0.0 \
+			and f.stagger_left <= 0.0:
+		rate = Rules.STAMINA_REGEN_RUN
+	f.stamina = minf(f.stamina + rate * dt, Rules.MAX_STAMINA)
 
 
 func _shoot(f: Fighter, key: String, stats: Dictionary, aim: Vector3) -> void:
@@ -331,7 +505,8 @@ func _move_arrows() -> void:
 		var middle := (from + to) * 0.5
 		var near := from.distance_to(to) * 0.5 + 3.0
 		for f in fighters:
-			if not f.alive or f.id == a.by or f.pos.distance_squared_to(middle) > near * near:
+			if not f.alive or f.id == a.by or f.pos.distance_squared_to(middle) > near * near \
+					or f.rolling_safe():
 				continue
 			var pair := Geometry3D.get_closest_points_between_segments(from, to,
 					f.pos + Vector3.UP * BODY_LOW, f.pos + Vector3.UP * BODY_HIGH)
@@ -342,7 +517,8 @@ func _move_arrows() -> void:
 					hit_at = along
 					hit_pos = pair[0]
 		if hit != null:
-			_hit(hit, a.by, Rules.WEAPONS[a.weapon].damage, a.weapon)
+			hit.engaged_until = time + Rules.ENGAGED_SECONDS
+			_hit(hit, a.by, Rules.WEAPONS[a.weapon].damage, a.weapon, Vector2(-a.dir.x, -a.dir.z))
 			events.append({"t": "arrow_end", "arrow": a.id, "pos": hit_pos})
 		elif done >= a.reach:
 			events.append({"t": "arrow_end", "arrow": a.id, "pos": to})
@@ -352,14 +528,101 @@ func _move_arrows() -> void:
 	_arrows = kept
 
 
-## Coup d'arme : les dégâts sont appliqués à la fin du tic, tous ensemble.
-func _hit(target: Fighter, by: int, damage: float, cause: String) -> void:
+## Coup d'arme : la garde puis les dégâts sont appliqués à la fin du tic, tous
+## ensemble. from : direction d'où vient le coup, vue de la cible.
+func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2) -> void:
 	if time <= Rules.TRUCE:
 		return
 	if target.human and not fighters[by - 1].human:
 		damage *= Rules.BOT_VS_HUMAN
-	_damage.append({"to": target, "by": by, "amount": damage * Rules.ARMOR_FACTOR[target.armor],
-			"cause": cause})
+	_hits.append({"to": target, "by": by, "damage": damage, "cause": cause, "from": from})
+
+
+## La garde de la cible couvre-t-elle ce coup ?
+func _guards(f: Fighter, hit: Dictionary) -> bool:
+	if not f.guard:
+		return false
+	# L'arme seule n'arrête pas les flèches.
+	if _is_ranged(hit.cause) and Rules.usable_shield(f.weapon(), f.shield) == 0:
+		return false
+	var aim := Vector2(f.intent.aim.x, f.intent.aim.z)
+	if aim.length_squared() < 0.0001:
+		aim = Vector2(0, -1).rotated(-f.heading)
+	var from: Vector2 = hit.from
+	return from.length_squared() < 0.0025 \
+			or absf(aim.angle_to(from)) <= deg_to_rad(Rules.GUARD_ANGLE) + 0.001
+
+
+## Parades, pertes de garde et dégâts qui passent. Les coups d'un même tic sur une
+## même cible sont jugés ensemble : leur ordre ne change rien.
+func _guard_hits(staggers: Dictionary) -> void:
+	var drains := {} ## id de la cible -> endurance demandée par ses coups gardés
+	var passed: Array[Dictionary] = []
+	for hit in _hits:
+		var f: Fighter = hit.to
+		var melee: bool = not _is_ranged(hit.cause)
+		counts.melee += int(melee)
+		hit.blocked = _guards(f, hit)
+		hit.parry = false
+		hit.drain = 0.0
+		if not hit.blocked:
+			continue
+		var shield := Rules.usable_shield(f.weapon(), f.shield)
+		hit.shield = shield
+		hit.parry = f.parry_ready and f.block_age <= Rules.PARRY_WINDOW + 0.001
+		if not hit.parry:
+			hit.drain = hit.damage * float(Rules.WEAPONS[hit.cause].crush) * Rules.SHIELD_DRAIN[shield]
+			drains[f.id] = drains.get(f.id, 0.0) + hit.drain
+	for hit in _hits:
+		var f: Fighter = hit.to
+		if hit.parry:
+			f.stamina = minf(f.stamina + Rules.PARRY_GAIN, Rules.MAX_STAMINA)
+	var broken := {}
+	for id: int in drains:
+		var f := fighters[id - 1]
+		if drains[id] >= f.stamina - 0.001:
+			broken[id] = true
+			f.stamina = 0.0
+			staggers[id] = maxf(staggers.get(id, 0.0), Rules.BREAK_STAGGER)
+		else:
+			f.stamina -= drains[id]
+		f.stamina_wait = Rules.STAMINA_DELAY
+	for hit in _hits:
+		var f: Fighter = hit.to
+		var passing: float = hit.damage
+		if hit.blocked:
+			var melee: bool = not _is_ranged(hit.cause)
+			var broke: bool = not hit.parry and broken.has(f.id)
+			if hit.parry:
+				passing = 0.0
+				counts.parries += int(melee)
+				if melee:
+					staggers[hit.by] = maxf(staggers.get(hit.by, 0.0), Rules.PARRY_STAGGER)
+			elif broke:
+				counts.breaks += int(melee)
+			else:
+				counts.guards += int(melee)
+				if hit.shield > 0:
+					passing *= Rules.SHIELD_LEAK[hit.shield] if melee else 0.0
+				else:
+					passing *= float(Rules.WEAPONS[f.weapon()].leak)
+			events.append({"t": "blocked", "id": f.id, "by": hit.by, "amount": hit.drain,
+					"parry": hit.parry, "broken": broke})
+		if passing > 0.0:
+			passed.append({"to": f, "by": hit.by, "cause": hit.cause,
+					"amount": passing * Rules.ARMOR_FACTOR[f.armor]})
+	# Les coups d'armes avant la brume, pour l'attribution d'une mort.
+	_damage = passed + _damage
+
+
+## Vacillement : le coup lancé, la garde et le soin sont perdus.
+func _stagger(f: Fighter, seconds: float) -> void:
+	f.stagger_left = maxf(f.stagger_left, seconds)
+	f.swing = ""
+	f.windup_left = 0.0
+	f.recover_left = 0.0
+	f.heal_left = 0.0
+	f.guard = false
 
 
 func _mist_damage(f: Fighter, dt: float) -> void:
@@ -374,6 +637,8 @@ func _mist_damage(f: Fighter, dt: float) -> void:
 func _resolve(hp_before: Dictionary) -> void:
 	var dead: Array[Fighter] = []
 	var killer := {}
+	var staggers := {} ## id -> durée du vacillement
+	_guard_hits(staggers)
 	for d in _damage:
 		var f: Fighter = d.to
 		if f.hp <= 0.0001:
@@ -389,6 +654,9 @@ func _resolve(hp_before: Dictionary) -> void:
 			f.hp = 0.0
 			dead.append(f)
 			killer[f.id] = d
+	for id: int in staggers:
+		if fighters[id - 1].hp > 0.0:
+			_stagger(fighters[id - 1], staggers[id])
 	if not dead.is_empty():
 		for f in dead:
 			var by: int = killer[f.id].by
@@ -424,18 +692,28 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	f.alive = false
 	f.speed = 0.0
 	f.heal_left = 0.0
+	f.swing = ""
+	f.windup_left = 0.0
+	f.recover_left = 0.0
+	f.stagger_left = 0.0
+	f.roll_left = 0.0
+	f.roll_wait = 0.0
+	f.guard = false
 	events.append({"t": "died", "id": f.id, "by": by, "cause": cause, "rank": f.rank})
 	for key in f.weapons:
 		if key != "":
 			_drop(f.pos, "weapon", key, 0)
 	if f.armor > 0:
 		_drop(f.pos, "armor", "", f.armor)
+	if f.shield > 0:
+		_drop(f.pos, "shield", "", f.shield)
 	if f.bandages > 0:
 		_drop(f.pos, "bandage", "", f.bandages)
 	if f.arrows > 0:
 		_drop(f.pos, "arrows", "", f.arrows)
 	f.weapons = ["", ""]
 	f.armor = 0
+	f.shield = 0
 	f.bandages = 0
 	f.arrows = 0
 
@@ -499,6 +777,11 @@ func _pickup(f: Fighter, id: int) -> void:
 			if f.armor > 0:
 				_drop(f.pos, "armor", "", f.armor)
 			f.armor = item.amount
+		"shield":
+			remove_loot(item.id)
+			if f.shield > 0:
+				_drop(f.pos, "shield", "", f.shield)
+			f.shield = item.amount
 		"bandage", "arrows":
 			var most := Rules.MAX_BANDAGES if item.kind == "bandage" else Rules.MAX_ARROWS
 			var have := f.bandages if item.kind == "bandage" else f.arrows

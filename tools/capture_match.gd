@@ -56,6 +56,14 @@ func _run() -> void:
 	_find_spot()
 
 	await _combat()
+	await _windup()
+	await _guard("garde", 0)
+	await _guard("garde_epee", 1)
+	await _parry()
+	await _stagger()
+	await _roll()
+	await _back()
+	await _tired()
 	await _loot()
 	await _wall()
 	await _inside()
@@ -174,6 +182,160 @@ func _combat() -> void:
 	_client.fighter_hurt.emit(2, 1, 28.0)
 	await _frames(6)
 	await _save("combat")
+	_stop()
+
+
+func _state(id: int, shield: int, guard := false, stagger := false) -> void:
+	_client.fighters[id].shield = shield
+	_client.fighters[id].guard = guard
+	_client.fighters[id].stagger = stagger
+
+
+## Élans : hache près, de face et de côté, puis à 10 m ; lance et poings tirés en arrière.
+func _windup() -> void:
+	if not _wanted("elan"):
+		return
+	_start(_spot, _forward)
+	_client.me.weapons = ["axe", "bow"]
+	var back := -_forward
+	var side := _forward.cross(Vector3.UP)
+	_fighter(2, _at(3.0, -1.6), back, "axe", 1)
+	_fighter(3, _at(3.2, 1.7), -side, "axe", 0)
+	_fighter(4, _at(10.0, -2.0), back, "axe", 2)
+	_fighter(5, _at(5.5, 3.6), -side, "spear", 0)
+	_fighter(6, _at(6.0, -4.0), side, "fists", 0)
+	await _frames(12)
+	for id in [1, 2, 3, 4]:
+		_client.fighter_attacked.emit(id, "axe")
+	await _frames(2)
+	_client.fighter_attacked.emit(5, "spear")
+	_client.fighter_attacked.emit(6, "fists")
+	await _frames(4)
+	await _save("elan")
+	_stop()
+
+
+## Gardes au bouclier (bois, fer) puis arme en travers ; lv 0 : le joueur garde au bouclier.
+func _guard(shot: String, bare: int) -> void:
+	if not _wanted(shot):
+		return
+	_start(_spot, _forward)
+	var back := -_forward
+	var side := _forward.cross(Vector3.UP)
+	_client.me.shield = 0 if bare == 1 else 2
+	_client.me.guard = true
+	_fighter(2, _at(3.0, -1.7), back, "sword", 1)
+	_fighter(3, _at(3.0, 1.7), back, "sword" if bare == 1 else "axe", 0)
+	_fighter(4, _at(4.5, 3.6), -side, "sword" if bare == 1 else "dagger", 2)
+	_fighter(5, _at(8.0, 0.0), back, "spear" if bare == 1 else "sword", 0)
+	_state(2, 0 if bare == 1 else 1, true)
+	_state(3, 0 if bare == 1 else 2, true)
+	_state(4, 0 if bare == 1 else 2, true)
+	_state(5, 0 if bare == 1 else 1, true)
+	await _frames(20)
+	await _save(shot)
+	_stop()
+
+
+func _parry() -> void:
+	if not _wanted("parade"):
+		return
+	_start(_spot, _forward)
+	var back := -_forward
+	_client.me.shield = 2
+	_client.me.guard = true
+	_fighter(2, _at(1.9, -0.3), back, "sword", 1)
+	_fighter(3, _at(5.0, 2.6), back, "sword", 0)
+	_fighter(4, _at(3.2, 3.2), -_forward.cross(Vector3.UP), "axe", 0)
+	_state(3, 1, true)
+	await _frames(12)
+	_client.fighter_attacked.emit(2, "sword")
+	_client.fighter_attacked.emit(4, "axe")
+	await _frames(8)
+	_client.fighter_blocked.emit(1, 2, true, false)
+	_client.fighter_blocked.emit(3, 4, false, false)
+	await _frames(3)
+	await _save("parade")
+	_stop()
+
+
+func _stagger() -> void:
+	if not _wanted("vacillement"):
+		return
+	_start(_spot, _forward)
+	var back := -_forward
+	var side := _forward.cross(Vector3.UP)
+	_client.me.shield = 1
+	_fighter(2, _at(2.6, -1.2), back, "sword", 1)
+	_fighter(3, _at(3.6, 2.0), -side, "axe", 0)
+	_fighter(4, _at(8.0, 0.5), back, "spear", 2)
+	for id in [2, 3, 4]:
+		_state(id, 1 if id == 2 else 0, false, true)
+	await _frames(12)
+	_client.fighter_blocked.emit(2, 1, false, true)
+	await _frames(3)
+	await _save("vacillement")
+	_stop()
+
+
+func _roll() -> void:
+	if not _wanted("roulade"):
+		return
+	_start(_spot, _forward)
+	var back := -_forward
+	var side := _forward.cross(Vector3.UP)
+	_client.me.shield = 1
+	_fighter(2, _at(3.0, -2.2), back, "sword", 1)
+	_fighter(3, _at(4.5, 1.6), back, "axe", 0)
+	_fighter(4, _at(7.0, -0.8), back, "dagger", 0)
+	await _frames(12)
+	_client.fighter_rolled.emit(3, side)
+	_client.fighter_rolled.emit(4, side)
+	await _frames(3)
+	_client.fighter_rolled.emit(2, back)
+	_client.fighter_rolled.emit(1, _forward)
+	await _frames(4)
+	await _save("roulade")
+	_stop()
+
+
+## Bouclier au dos avec une arme à deux mains.
+func _back() -> void:
+	if not _wanted("dos"):
+		return
+	_start(_spot, _forward)
+	var side := _forward.cross(Vector3.UP)
+	_client.me.weapons = ["sword", "bow"]
+	_client.me.slot = 1
+	_client.me.shield = 2
+	_client.me.stowed_cooldown = 0.6
+	_fighter(2, _at(2.5, -1.8), _forward, "bow", 0)
+	_fighter(3, _at(3.0, 2.0), side, "crossbow", 1)
+	_fighter(4, _at(5.0, 0.6), _forward, "spear", 0)
+	_fighter(5, _at(3.5, -3.6), -_forward, "sword", 0)
+	_state(2, 1)
+	_state(3, 2)
+	_state(4, 2)
+	_state(5, 2)
+	await _frames(20)
+	await _save("dos")
+	_stop()
+
+
+func _tired() -> void:
+	if not _wanted("endurance"):
+		return
+	_start(_spot, _forward)
+	_client.me.stamina = 12.0
+	_client.me.shield = 1
+	_client.me.stowed_cooldown = 1.8
+	_fighter(2, _at(2.4, 0.3), -_forward, "axe", 1)
+	_item(1, "shield", "", 2, _at(0.9, 0.9))
+	_item(2, "shield", "", 1, _at(2.2, -2.0))
+	await _frames(12)
+	_client.too_tired.emit()
+	await _frames(5)
+	await _save("endurance")
 	_stop()
 
 

@@ -11,7 +11,9 @@ const HELP := "ZQSD / WASD ou flèches : marcher — Maj : courir — Espace : s
 		+ "Souris : regarder — molette : distance — Échap : libérer la souris\n" \
 		+ "M : carte — F : vol libre (Espace : monter, C : descendre) — R : nouvelle île"
 const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter — Clic gauche : attaquer\n" \
-		+ "E : ramasser — 1 et 2 : armes — H : se soigner — molette : distance de caméra\n" \
+		+ "Clic droit (maintenu) : bloquer, parer — Ctrl gauche ou bouton latéral : rouler\n" \
+		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \
+		+ "E : ramasser — H : se soigner — molette : distance de caméra\n" \
 		+ "M : carte — R : nouvelle partie — Échap : libérer la souris"
 const FEED_SECONDS := 7.0
 const FEED_LINES := 5
@@ -22,6 +24,10 @@ const MIST_TEXT := Color(0.82, 0.70, 1.0)
 const DANGER := Color(1.0, 0.45, 0.35)
 const GOLD := Color(1.0, 0.82, 0.30)
 const HEALTH := Color(0.35, 0.80, 0.35)
+const STAMINA := Color(0.96, 0.82, 0.18)
+const STAMINA_LOW := Color(0.88, 0.50, 0.12) ## plus assez pour une roulade
+const TIRED_SECONDS := 0.8
+const CALL_SECONDS := 1.2
 
 var _data: IslandData
 var _player: Node3D
@@ -43,6 +49,13 @@ var _gates_label: Label
 var _health_bar: ProgressBar
 var _health_label: Label
 var _armor_label: Label
+var _stamina_bar: ProgressBar
+var _stamina_label: Label
+var _tired := 0.0
+var _call_label: Label
+var _call_time := 0.0
+var _slot_bars: Array[ProgressBar] = []
+var _stowed_total := 0.0   ## plus long délai vu pour l'ensemble rangé
 var _slot_panels: Array[PanelContainer] = []
 var _slot_labels: Array[Label] = []
 var _ammo_label: Label
@@ -86,6 +99,8 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.fighter_hurt.connect(_on_hurt)
 		client.gates_opened.connect(_on_gates)
 		client.match_over.connect(_on_over)
+		client.fighter_blocked.connect(_on_blocked)
+		client.too_tired.connect(_on_tired)
 
 
 func _label(font_size: int, color := Color.WHITE) -> Label:
@@ -193,6 +208,14 @@ func _build_game() -> void:
 	_health_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_health_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_full(_health_label, _health_bar)
+	_stamina_bar = _bar(STAMINA, Vector2(300, 18))
+	_stamina_bar.max_value = Rules.MAX_STAMINA
+	left.add_child(_stamina_bar)
+	_stamina_label = _label(14, TEXT)
+	_stamina_label.text = "Endurance"
+	_stamina_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stamina_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_full(_stamina_label, _stamina_bar)
 
 	var arms := _box(_game)
 	_anchor(arms, Vector2(1, 1), Vector2(-20, -20))
@@ -201,10 +224,15 @@ func _build_game() -> void:
 		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		panel.custom_minimum_size = Vector2(280, 0)
 		arms.add_child(panel)
+		var content := _box(panel, 2)
 		var label := _label(22, TEXT)
-		panel.add_child(label)
+		content.add_child(label)
+		var wait := _bar(Color(0.55, 0.72, 0.95), Vector2(0, 6))
+		wait.visible = false
+		content.add_child(wait)
 		_slot_panels.append(panel)
 		_slot_labels.append(label)
+		_slot_bars.append(wait)
 	_ammo_label = _label(20, TEXT)
 	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	arms.add_child(_ammo_label)
@@ -215,6 +243,13 @@ func _build_game() -> void:
 	_heal_bar = _bar(Color(0.95, 0.93, 0.85), Vector2(320, 14))
 	_heal_bar.max_value = Rules.HEAL_SECONDS
 	_heal_box.add_child(_heal_bar)
+
+	_call_label = _label(44, GOLD)
+	_call_label.add_theme_constant_override("outline_size", 10)
+	_call_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_call_label.visible = false
+	_game.add_child(_call_label)
+	_anchor(_call_label, Vector2(0.5, 0.5), Vector2(0, -170))
 
 	_pickup_label = _label(24, GOLD)
 	_pickup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -347,6 +382,26 @@ func _on_hurt(id: int, by: int, amount: float) -> void:
 		_hit_marker = 0.25
 
 
+func _on_blocked(id: int, by: int, parry: bool, broken: bool) -> void:
+	var mine := id == _client.my_id
+	if not mine and by != _client.my_id:
+		return
+	if parry:
+		_call("Parade !" if mine else "Votre coup est paré !", GOLD if mine else DANGER)
+	elif broken:
+		_call("Garde brisée !", DANGER if mine else GOLD)
+
+
+func _on_tired() -> void:
+	_tired = TIRED_SECONDS
+
+
+func _call(text: String, color: Color) -> void:
+	_call_label.text = text
+	_call_label.add_theme_color_override("font_color", color)
+	_call_time = CALL_SECONDS
+
+
 func _on_gates() -> void:
 	_announce("Les portes du château s'ouvrent !", GOLD)
 
@@ -447,6 +502,10 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_game.visible = not _map_root.visible
 	_update_status(p)
 	_update_gear(me)
+	_update_stamina(delta, me)
+	_call_time = maxf(_call_time - delta, 0.0)
+	_call_label.visible = _call_time > 0.0
+	_call_label.modulate.a = clampf(_call_time * 3.0, 0.0, 1.0)
 	_update_pickup(me, p)
 	_crosshair.queue_redraw()
 
@@ -496,26 +555,61 @@ func _update_gear(me: Dictionary) -> void:
 	_armor_label.text = "Armure : aucune" if armor <= 0 else "Armure : niveau %d (-%d %% de dégâts)" \
 			% [armor, roundi((1.0 - Rules.ARMOR_FACTOR[clampi(armor, 0, 3)]) * 100.0)]
 	var weapons: Array = me.weapons
+	var shield: int = me.get("shield", 0)
+	var stowed: float = me.get("stowed_cooldown", 0.0)
+	_stowed_total = 0.0 if stowed <= 0.0 else maxf(_stowed_total, stowed)
+	var shield_shown := shield <= 0
 	for i in 2:
 		var held: String = weapons[i]
 		var active: bool = me.slot == i
-		_slot_labels[i].text = "%d · %s" % [i + 1, Rules.WEAPONS[held].name if held != "" else
+		var title: String = "%d · %s" % [i + 1, Rules.WEAPONS[held].name if held != "" else
 				("Poings" if active else "vide")]
+		if shield > 0 and (held != "" or active) \
+				and Rules.usable_shield(held if held != "" else "fists", shield) > 0:
+			title += "\n+ %s" % Rules.SHIELD_NAMES[shield]
+			shield_shown = true
+		var waiting := not active and held != "" and stowed > 0.05
+		if waiting:
+			title += "\nprêt dans %s s" % ("%.1f" % stowed).replace(".", ",")
+		_slot_labels[i].text = title
 		_slot_labels[i].add_theme_color_override("font_color", GOLD if active else TEXT)
+		_slot_bars[i].visible = waiting
+		if waiting:
+			_slot_bars[i].max_value = _stowed_total
+			_slot_bars[i].value = _stowed_total - stowed
 		_slot_panels[i].add_theme_stylebox_override("panel",
 				_style(PANEL, GOLD if active else Color(0, 0, 0, 0)))
 	_ammo_label.text = "Flèches : %d    Bandages : %d (H)" % [me.arrows, me.bandages]
 	var current: String = weapons[clampi(me.slot, 0, 1)]
 	if current != "" and float(Rules.WEAPONS[current].speed) > 0.0 and int(me.arrows) == 0:
 		_ammo_label.text = "Sans flèche : coups de poing !\n" + _ammo_label.text
+	if not shield_shown:
+		_ammo_label.text = "%s au dos\n%s" % [Rules.SHIELD_NAMES[shield], _ammo_label.text]
 	_heal_box.visible = me.heal_left > 0.0
 	_heal_bar.value = Rules.HEAL_SECONDS - float(me.heal_left)
+
+
+## Jaune, orange quand une roulade n'est plus possible, clignotante après un geste refusé.
+func _update_stamina(delta: float, me: Dictionary) -> void:
+	var value: float = me.get("stamina", Rules.MAX_STAMINA)
+	_stamina_bar.value = value
+	_tired = maxf(_tired - delta, 0.0)
+	var fill := STAMINA if value >= Rules.ROLL_COST else STAMINA_LOW
+	var back := Color(0, 0, 0, 0.6)
+	if _tired > 0.0 and int(_tired * 10.0) % 2 == 1:
+		fill = Color.WHITE
+		back = Color(0.85, 0.15, 0.1)
+	(_stamina_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = fill
+	(_stamina_bar.get_theme_stylebox("background") as StyleBoxFlat).bg_color = back
+	_stamina_label.text = "Trop fatigué !" if _tired > 0.0 else "Endurance"
 
 
 ## L'objet que la touche E prendra ; à défaut, le plus proche à portée et pourquoi
 ## il reste au sol.
 func _update_pickup(me: Dictionary, p: Vector3) -> void:
-	var best := Rules.nearest_pickup(p, _client.loot.values(), me.armor, me.bandages, me.arrows)
+	var shield: int = me.get("shield", 0)
+	var best := Rules.nearest_pickup(p, _client.loot.values(), me.armor, me.bandages, me.arrows,
+			shield)
 	var takes := not best.is_empty()
 	if not takes:
 		var near := INF
@@ -541,6 +635,10 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 			name_text = "Armure niveau %d" % best.amount
 			if int(best.amount) <= int(me.armor):
 				note = " — pas meilleure que la vôtre"
+		"shield":
+			name_text = Rules.SHIELD_NAMES[clampi(best.amount, 1, 2)]
+			if int(best.amount) <= shield:
+				note = " — pas meilleur que le vôtre"
 		"bandage":
 			name_text = "Bandage" if int(best.amount) <= 1 else "Bandages (%d)" % best.amount
 			if int(me.bandages) >= Rules.MAX_BANDAGES:

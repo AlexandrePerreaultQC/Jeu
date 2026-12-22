@@ -8,6 +8,7 @@ const Rules := preload("res://src/game/rules.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
+const BotBrain := preload("res://src/bots/bot_brain.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const SETUP_LIMIT := 1.5      ## secondes
@@ -45,6 +46,9 @@ func _run() -> void:
 		var data := IslandGenerator.generate(s)
 		_check_navigation(s, data)
 		_check_kill(s, data)
+	var first := IslandGenerator.generate(seeds[0])
+	_check_defence(first)
+	_check_duels(first)
 	for s in seeds.slice(0, matches):
 		_check_match(s, IslandGenerator.generate(s))
 	print("RÉSUMÉ : %d île(s), %d échec(s), %d erreur(s) de script" % [
@@ -142,6 +146,160 @@ func _check_kill(s: int, data: IslandData) -> void:
 				break
 		if target.alive:
 			_fail("île %d : cible immobile encore à %.0f PV après 60 s (%s)" % [s, target.hp, weapon])
+
+
+## Partie réduite à deux combattants face à face, sur une plage dégagée.
+func _arena(data: IslandData, match_seed: int, humans: int, gap: float,
+		from := Vector3.INF) -> Dictionary:
+	var sim := MatchSim.new()
+	sim.setup(data, match_seed, humans)
+	var nav := NavGrid.new()
+	nav.setup(data)
+	var director := BotDirector.new()
+	director.setup(sim, nav)
+	for f in sim.fighters:
+		if f.id > 2:
+			f.alive = false
+	sim.alive_count = 2
+	for id: int in sim.loot.keys():
+		sim.remove_loot(id)
+	if from == Vector3.INF:
+		from = data.spawns[0]
+	var to := from
+	for k in 16:
+		var p := from + Vector3(gap, 0, 0).rotated(Vector3.UP, k * TAU / 16.0)
+		if nav.straight_clear(Vector2(from.x, from.z), Vector2(p.x, p.z)) \
+				and sim.ground.line_clear(from + Vector3.UP * 1.4,
+						Vector3(p.x, sim.ground.ground_y(p.x, p.z) + 1.4, p.z)):
+			to = Vector3(p.x, sim.ground.ground_y(p.x, p.z), p.z)
+			break
+	sim.fighters[0].pos = from
+	sim.fighters[1].pos = to
+	# La trêve est passée.
+	sim.tick = 400
+	sim.time = 20.0
+	return {"sim": sim, "director": director, "from": from, "to": to}
+
+
+## Un attaquant fictif répète ses coups : les bots gardent, roulent et parent dans
+## les fourchettes, et arrêtent la dague moins souvent que la hache.
+func _check_defence(data: IslandData) -> void:
+	var stopped := {}
+	for weapon: String in ["dagger", "sword", "axe"]:
+		var total := {"swings": 0, "guard": 0, "roll": 0, "parry": 0}
+		var seen := {"attacks": 0, "guard": 0, "roll": 0, "parry": 0}
+		for duel in 40:
+			var arena := _arena(data, duel + 1, 1, 1.5)
+			var sim: MatchSim = arena.sim
+			var attacker := sim.fighters[0]
+			var bot := sim.fighters[1]
+			attacker.weapons[0] = weapon
+			bot.weapons[0] = "sword"
+			bot.shield = 1
+			for swing in 8:
+				for f: MatchSim.Fighter in [attacker, bot]:
+					f.pos = arena.from if f == attacker else arena.to
+					f.hp = 100.0
+					f.stamina = 100.0
+					f.stagger_left = 0.0
+					f.roll_left = 0.0
+				attacker.intent.aim = (arena.to - arena.from).normalized()
+				var started := false
+				var outcome := ""
+				var hurt := false
+				for i in 40:
+					attacker.intent.attack = not started
+					attacker.stamina = 100.0
+					bot.hp = 100.0
+					attacker.hp = 100.0
+					arena.director.update()
+					# Le bot ne riposte pas : on ne mesure que sa défense.
+					bot.intent.attack = false
+					sim.step()
+					for e: Dictionary in sim.events:
+						if e.t == "attack" and e.id == attacker.id:
+							started = true
+							seen.attacks += 1
+						elif e.t == "roll" and e.id == bot.id:
+							outcome = "roll"
+						elif e.t == "hurt" and e.id == bot.id:
+							hurt = true
+						elif e.t == "blocked" and e.id == bot.id:
+							outcome = "parry" if e.parry else "guard"
+				# Une roulade partie trop tard n'a rien arrêté.
+				if outcome != "" and not (outcome == "roll" and hurt):
+					seen[outcome] += 1
+			var brain: RefCounted = arena.director.brains[bot.id]
+			for key: String in total:
+				total[key] += brain.decisions[key]
+		if total.swings < 200 or seen.attacks < 200:
+			_fail("défense contre %s : %d coups vus, %d partis" % [weapon, total.swings, seen.attacks])
+			continue
+		var share := func(n: int) -> float: return float(n) / total.swings
+		var guard: float = share.call(total.guard)
+		var roll: float = share.call(total.roll)
+		var parry: float = share.call(total.parry)
+		if guard < 0.30 or guard > 0.55 or roll < 0.10 or roll > 0.25 or parry > 0.10:
+			_fail("décisions contre %s hors fourchettes : garde %.2f, roulade %.2f, parade %.2f"
+					% [weapon, guard, roll, parry])
+		var parried: float = float(seen.parry) / seen.attacks
+		if parried > 0.12:
+			_fail("parades réussies contre %s : %.2f" % [weapon, parried])
+		stopped[weapon] = float(seen.guard + seen.roll + seen.parry) / seen.attacks
+		print("défense contre %s : décisions %.2f/%.2f/%.2f, effets garde %d, roulade %d, parade %d sur %d"
+				% [weapon, guard, roll, parry, seen.guard, seen.roll, seen.parry, seen.attacks])
+	# Le socle seul ne garde ni ne roule : la comparaison attend les règles.
+	if stopped.get("axe", 0.0) > 0.0 and stopped.get("dagger", 1.0) >= stopped.axe:
+		_fail("la dague est arrêtée aussi souvent que la hache")
+
+
+## Un point dégagé à 250 m du centre, loin de la brume.
+func _open_ground(data: IslandData) -> Vector3:
+	var sim := MatchSim.new()
+	sim.setup(data, 1, 0)
+	var nav := NavGrid.new()
+	nav.setup(data)
+	for k in 64:
+		var p := Vector2.from_angle(k * TAU / 64.0) * 250.0
+		var clear := true
+		for side in 8:
+			clear = clear and nav.straight_clear(p, p + Vector2.from_angle(side * TAU / 8.0) * 12.0)
+		if clear:
+			return Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)
+	return data.spawns[0]
+
+
+## Deux bots armés : aucun duel de plus de 90 s.
+func _check_duels(data: IslandData) -> void:
+	var sets := [["sword", "bow"], ["axe", ""], ["spear", ""], ["dagger", "crossbow"], ["sword", ""]]
+	var longest := 0.0
+	var ground := _open_ground(data)
+	for duel in 20:
+		var arena := _arena(data, duel + 1, 0, 8.0, ground)
+		var sim: MatchSim = arena.sim
+		for f: MatchSim.Fighter in [sim.fighters[0], sim.fighters[1]]:
+			var kit: Array = sets[(duel + f.id * (1 + duel / 5)) % sets.size()]
+			f.weapons[0] = kit[0]
+			f.weapons[1] = kit[1]
+			f.shield = duel % 3
+			f.arrows = 12
+		# Passé le début de partie, où un bot blessé rompt le combat.
+		sim.tick = roundi((BotBrain.BOLD_AFTER + 20.0) / Rules.TICK)
+		sim.time = sim.tick * Rules.TICK
+		# À deux, les portes s'ouvriraient et la brume finale chasserait les bots :
+		# la partie croit qu'ils sont encore cinquante.
+		sim.alive_count = Rules.FIGHTERS
+		var start := sim.time
+		var over := false
+		while not over and sim.time - start < 90.0:
+			arena.director.update()
+			sim.step()
+			over = not sim.fighters[0].alive or not sim.fighters[1].alive
+		longest = maxf(longest, sim.time - start)
+		if not over:
+			_fail("duel %d sans vainqueur après 90 s (%.0f et %.0f PV)"
+					% [duel, sim.fighters[0].hp, sim.fighters[1].hp])
+	print("duels : 20 joués, le plus long %.0f s" % longest)
 
 
 func _check_match(s: int, data: IslandData) -> void:

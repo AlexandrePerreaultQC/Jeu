@@ -88,7 +88,7 @@ const LOOT := {
 	3: {"count": 16, "weapons": ["sword", "spear", "bow", "crossbow"], "armor": [2, 3], "shield": [1, 2]},
 	4: {"count": 16, "weapons": ["sword", "crossbow"], "armor": [3], "shield": [2]},
 }
-const LOOT_CHANCES := {"weapon": 0.40, "armor": 0.20, "shield": 0.0, "bandage": 0.25, "arrows": 0.15}
+const LOOT_CHANCES := {"weapon": 0.36, "armor": 0.18, "shield": 0.12, "bandage": 0.22, "arrows": 0.12}
 
 ## [fin en secondes, rayon au début, rayon à la fin, dégâts par seconde]
 const MIST: Array[Array] = [

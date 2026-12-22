@@ -12,6 +12,12 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 const MAX_GAME := 28.0 * 60.0
 const MAX_REAL := 30.0       ## secondes, génération comprise
 const HUMAN_EVERY := 5
+const MAX_TICK_MEAN := 4.0    ## ms, server.tick()
+const MAX_TICK_WORST := 12.0
+const GUARDED_LOW := 0.10     ## part des impacts de mêlée gardés ou parés, sur le lot
+const GUARDED_HIGH := 0.50
+const GESTURES := {"guards": "coups gardés", "parries": "parades", "breaks": "gardes brisées",
+		"rolls": "roulades", "swaps": "échanges"}
 
 var _errors := ErrorCounter.new()
 var _started := false
@@ -23,6 +29,8 @@ var _ticks := 0
 var _worst_ms := 0.0
 var _goal := 0               ## destination du humain fictif
 var _goal_since := 0.0
+var _counts := {}            ## compteurs de combat du lot
+var _human := {}             ## gestes du humain fictif, sur la partie
 
 
 func _process(_delta: float) -> bool:
@@ -70,6 +78,15 @@ func _run() -> void:
 	if _ticks > 0:
 		print("Fluidité (avec un humain) : server.tick() %.2f ms en moyenne, %.1f ms au pire, %d tics" % [
 				_ticks_ms / _ticks, _worst_ms, _ticks])
+	var guarded: int = _counts.get("guards", 0) + _counts.get("parries", 0)
+	var melee: int = _counts.get("melee", 0)
+	var share := float(guarded) / maxi(melee, 1)
+	print("Combat : %d impacts de mêlée, %.1f %% gardés ou parés, %s" % [melee, share * 100.0, _counts])
+	if share < GUARDED_LOW or share > GUARDED_HIGH:
+		_fail("%.1f %% des impacts de mêlée gardés ou parés" % (share * 100.0))
+	if _ticks > 0 and (_ticks_ms / _ticks > MAX_TICK_MEAN or _worst_ms > MAX_TICK_WORST):
+		_fail("server.tick() trop lent : %.2f ms en moyenne, %.1f ms au pire" % [
+				_ticks_ms / _ticks, _worst_ms])
 	print("Morts par cause : %s" % [_causes])
 	print("RÉSUMÉ : %d partie(s), %d en échec, %d échec(s), %d erreur(s) de script, %d/%d morts par arme, plus longue %s, plus lente %.1f s, total %.0f s" % [
 			matches, failed, _failures, _errors.count, weapon_deaths, total, _clock(longest), slowest,
@@ -92,6 +109,7 @@ func _play(number: int, with_human: bool) -> Dictionary:
 	_seed = number
 	_goal = number
 	_goal_since = 0.0
+	_human = {"guard": 0, "roll": 0, "swap": 0}
 	var errors := _errors.count
 	var start := Time.get_ticks_msec()
 	var server := MatchServer.new()
@@ -157,23 +175,32 @@ func _play(number: int, with_human: bool) -> Dictionary:
 	for cause: String in causes:
 		if cause != "mist":
 			weapon_dead += causes[cause]
+	var gestures := []
+	for key: String in GESTURES:
+		gestures.append("%s %d" % [GESTURES[key], sim.counts[key]])
+		if sim.counts[key] == 0 and key != "breaks":
+			_fail("aucun geste : %s" % GESTURES[key])
+	for key: String in sim.counts:
+		_counts[key] = _counts.get(key, 0) + sim.counts[key]
 	var extra := ""
 	if with_human:
 		var h := sim.fighters[0]
-		extra = ", humain : rang %d, %d élim., %d position(s) refusée(s) sur %d" % [h.rank, h.kills,
-				fixes, moves]
+		extra = ", humain : rang %d, %d élim., %d position(s) refusée(s) sur %d, %d garde(s), %d roulade(s), %d échange(s)" % [
+				h.rank, h.kills, fixes, moves, _human.guard, _human.roll, _human.swap]
 		if fixes > moves / 20:
 			_fail("trop de positions refusées au humain fictif (%d sur %d)" % [fixes, moves])
 	print("Partie %2d : île %2d, gagnant %2d, durée %s, portes %s, morts %d par arme et %d par brume, %.1f s%s" % [
 			number, number, sim.winner_id, _clock(sim.time),
 			("à %s (%d vivants)" % [_clock(sim.gate_time), gate_alive]) if sim.gate_time >= 0.0 else "fermées",
 			weapon_dead, mist_dead, real, extra])
+	print("           %s" % ", ".join(gestures))
 	return {"real": real, "time": sim.time}
 
 
 # --- Humain fictif ----------------------------------------------------------
 
-## Attaque ce qui est près, ramasse une arme, sinon visite les villages puis le château.
+## Attaque ce qui est près, garde ou roule contre un coup, change d'ensemble,
+## ramasse une arme, sinon visite les villages puis le château.
 func _drive(server: MatchServer) -> void:
 	var sim := server.sim
 	var f := sim.fighters[0]
@@ -198,6 +225,23 @@ func _drive(server: MatchServer) -> void:
 		attack = nearest <= stats.range
 		if nearest > reach:
 			target = Vector2(enemy.pos.x, enemy.pos.z)
+	# Contre un coup qui part : deux fois sur trois la garde, sinon la roulade.
+	var block := false
+	if enemy != null and nearest < 5.0:
+		@warning_ignore("integer_division")
+		var turn := (sim.tick / 40) % 3
+		var threatened := enemy.swing != "" or (turn == 0 and f.cooldown > 0.0)
+		block = threatened and turn != 2 and Rules.can_guard(f.weapon(), f.shield)
+		if enemy.swing != "" and turn == 2 and not f.busy() and f.stamina >= Rules.ROLL_COST:
+			var side := Vector3(-aim.z, 0.0, aim.x)
+			server.receive(f.id, {"k": "act", "a": "roll",
+					"v": posmod(roundi(rad_to_deg(atan2(-side.x, -side.z))), 360)})
+			_human.roll += 1
+		attack = attack and not block
+	# Change d'ensemble de temps en temps, quand les deux sont remplis.
+	if sim.tick % 200 == 0 and not f.weapons.has(""):
+		server.receive(f.id, {"k": "act", "a": "swap", "v": 0})
+		_human.swap += 1
 	if f.hp < 60.0 and f.bandages > 0 and f.heal_left <= 0.0 and nearest > 8.0:
 		server.receive(f.id, {"k": "act", "a": "heal", "v": 0})
 
@@ -239,8 +283,12 @@ func _drive(server: MatchServer) -> void:
 		dir = Vector3(d.x, 0.0, d.y)
 		if enemy == null:
 			aim = dir
-	var speed := Rules.WALK_SPEED if f.heal_left > 0.0 else Rules.RUN_SPEED
-	var step := dir * speed * Rules.TICK
+	var guarding := block and f.stamina > 0.0
+	_human.guard += int(f.guard)
+	var step := dir * Rules.move_speed(true, f.heal_left > 0.0, guarding, f.swing != "",
+			f.stagger_left > 0.0) * Rules.TICK
+	if f.roll_left > 0.0:
+		step = f.roll_dir * Rules.ROLL_SPEED * Rules.TICK
 	var to := f.pos + step
 	if not sim.ground.is_free(to.x, to.z) and sim.ground.is_free(f.pos.x, f.pos.z):
 		if sim.ground.is_free(to.x, f.pos.z):
@@ -250,4 +298,5 @@ func _drive(server: MatchServer) -> void:
 		else:
 			to = f.pos
 	to.y = sim.ground.ground_y(to.x, to.z)
-	server.receive(f.id, {"k": "move", "dir": dir, "run": true, "aim": aim, "attack": attack, "pos": to})
+	server.receive(f.id, {"k": "move", "dir": dir, "run": true, "aim": aim, "attack": attack, "pos": to,
+			"block": block})

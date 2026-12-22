@@ -30,6 +30,9 @@ jobs:
       - name: Règles de la partie
         run: '"$GODOT" --headless --path . -s tests/rules_test.gd'
 
+      - name: Combat
+        run: '"$GODOT" --headless --path . -s tests/combat_test.gd'
+
       - name: Serveur et deux clients réseau
         run: '"$GODOT" --headless --path . -s tests/net_test.gd'
 

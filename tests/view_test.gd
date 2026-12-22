@@ -10,10 +10,28 @@ class FakePlayer extends Node3D:
 	var heading := 0.0
 	var flying := false
 	var swimming := false
+	signal action_requested(action: String, value: int)
+
+	var _body := Node3D.new()
+	var _left := Node3D.new()
+	var _right := Node3D.new()
 	var _hand := Node3D.new()
+	var _shield := Node3D.new()
 
 	func _init() -> void:
-		add_child(_hand)
+		add_child(_body)
+		_body.add_child(_left)
+		_body.add_child(_right)
+		_left.position = Vector3(-0.35, 1.38, 0)
+		_right.position = Vector3(0.35, 1.38, 0)
+		_left.add_child(_shield)
+		_right.add_child(_hand)
+
+	func body() -> Node3D:
+		return _body
+
+	func shield_anchor() -> Node3D:
+		return _shield
 
 	func hand_anchor() -> Node3D:
 		return _hand
@@ -112,6 +130,16 @@ func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDS
 	client.position_fixed.emit(Vector3.ZERO)
 	await _wait(0.5)
 	_check(view.mist.inside, "le joueur hors du cercle est dans la brume")
+	await _combat(client, view, hud, player)
+
+	# Mort pendant une roulade ou une garde.
+	for id in range(2, 27):
+		client.fighters[id].guard = id % 4 == 0
+		if id % 4 != 0:
+			client.fighter_rolled.emit(id, Vector3.RIGHT)
+	client.me.guard = true
+	client.fighter_rolled.emit(1, Vector3.RIGHT)
+	await _wait(0.15)
 
 	# La moitié meurt (message avant le retrait, puis après), l'autre sort de vue.
 	for id in range(2, 27):
@@ -138,9 +166,64 @@ func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDS
 	_check(hud._end.visible, "écran de fin affiché")
 	_check(hud._end_title.text == ("VICTOIRE" if won else "DÉFAITE"), "titre de fin")
 	_check(won or not player.visible, "le joueur mort est remplacé par son corps")
+	await _wait(0.6)
+	_check(player.body().transform.is_equal_approx(Transform3D.IDENTITY) if not won
+			else player.body().position.is_zero_approx(), "modèle du joueur remis à zéro")
 	await _wait(6.0) # corps, flèches plantées
 	_check(view.get_child_count() == base, "aucun nœud restant dans l'affichage (%d de trop)"
 			% (view.get_child_count() - base))
 	scene.queue_free()
 	await _wait(0.1)
 	_check(root.get_child_count() == before, "scène entièrement libérée")
+
+
+## Nouveaux états et signaux pour les cinquante combattants.
+func _combat(client, view: Node3D, hud: CanvasLayer, player: FakePlayer) -> void:
+	for id in range(2, 52):
+		client.fighters[id].shield = id % 3
+		client.fighters[id].guard = id % 2 == 0
+		client.fighters[id].stagger = id % 5 == 0
+	client.me.shield = 2
+	client.me.guard = true
+	client.me.stamina = 12.0
+	await _wait(0.3)
+	for id in range(1, 52):
+		client.fighter_blocked.emit(id, 1 if id != 1 else 2, id % 3 == 0, id % 7 == 0)
+		client.fighter_rolled.emit(id, Vector3(sin(id), 0, cos(id)))
+	client.too_tired.emit()
+	await _wait(0.2)
+	_check(not player.body().transform.is_equal_approx(Transform3D.IDENTITY), "le joueur roule")
+	_check(hud._stamina_bar.value == 12.0, "barre d'endurance")
+	await _wait(0.5)
+	_check(player.body().position.is_zero_approx()
+			and absf(player.body().rotation.z) < 0.001, "roulade finie, modèle remis debout")
+	client.me.guard = false
+	client.me.stagger = 1.0
+	await _wait(0.2)
+	client.me.stagger = 0.0
+	client.me.slot = 1
+	client.me.stowed_cooldown = 1.4
+	for id in range(2, 52):
+		client.fighters[id].guard = false
+		client.fighters[id].stagger = false
+		client.fighters[id].weapon = "bow"
+	player.action_requested.emit("roll", 90)
+	await _wait(0.6)
+	_check(player.body().position.is_zero_approx(), "roulade annoncée par le joueur finie")
+	_check(view.get_child_count() > 0, "affichage en place")
+	client.me.slot = 0
+
+	# La pose d'impact tombe à la fin de l'élan.
+	var anim_script: GDScript = load("res://src/view/combat_anim.gd")
+	var rules: GDScript = load("res://src/game/rules.gd")
+	for weapon: String in rules.WEAPONS:
+		var anim = anim_script.new()
+		anim.equip(weapon)
+		anim.play_attack(weapon)
+		var windup: float = rules.WEAPONS[weapon].windup
+		anim.advance(windup)
+		var pose: Dictionary = anim.pose(0.0, 0.0, 0.0)
+		var impact: Vector3 = anim_script.strike_keys(weapon)[1][0]
+		_check((pose.ra as Vector3).is_equal_approx(impact), "impact à la fin de l'élan : %s" % weapon)
+		anim.advance(rules.RECOVERY + 0.001)
+		_check(anim.attack < 0.0, "retour en %.1f s : %s" % [rules.RECOVERY, weapon])

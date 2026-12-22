@@ -63,7 +63,8 @@ static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2) -> void:
 	var rng: RandomNumberGenerator = sim.rng
 	var table: Dictionary = Rules.LOOT[zone]
 	var armors: Array = table.armor
-	if kind == "armor" and armors.is_empty():
+	var shields: Array = table.shield
+	if (kind == "armor" and armors.is_empty()) or (kind == "shield" and shields.is_empty()):
 		kind = "weapon"
 	var item := ""
 	var amount := 1
@@ -74,6 +75,8 @@ static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2) -> void:
 			amount = Rules.WEAPON_ARROWS if item in RANGED_WEAPONS else 0
 		"armor":
 			amount = armors[rng.randi_range(0, armors.size() - 1)]
+		"shield":
+			amount = shields[rng.randi_range(0, shields.size() - 1)]
 		"arrows":
 			amount = Rules.ARROW_BUNDLE
 	sim.add_loot(kind, item, amount, Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y))

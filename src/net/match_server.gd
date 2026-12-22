@@ -8,7 +8,7 @@ const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
 
-const ACTIONS := ["pickup", "slot", "heal"]
+const ACTIONS := ["pickup", "slot", "heal", "roll", "swap"]
 const PUBLIC_EVENTS := ["died", "gates", "over"]
 
 var sim: MatchSim
@@ -66,6 +66,8 @@ func tick() -> void:
 
 
 func _concerns(e: Dictionary, f: Fighter) -> bool:
+	if e.t == "tired":
+		return e.id == f.id
 	if e.t in PUBLIC_EVENTS or e.get("id", 0) == f.id or e.get("by", 0) == f.id:
 		return true
 	var pos: Vector3
@@ -122,13 +124,20 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 			f.intent.slot = v
 		elif a == "heal":
 			f.intent.heal = true
+		elif a == "roll" and v >= 0 and v < 360:
+			f.intent.roll = true
+			f.intent.roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(v))
+		elif a == "swap":
+			# Depuis l'ensemble déjà demandé : un double clic revient au départ.
+			f.intent.slot = 1 - (f.intent.slot if f.intent.slot >= 0 else f.active_slot)
 
 
 func _receive_move(f: Fighter, msg: Dictionary) -> void:
 	for key: String in ["dir", "aim", "pos"]:
 		if typeof(msg.get(key)) != TYPE_VECTOR3 or not (msg[key] as Vector3).is_finite():
 			return
-	if typeof(msg.get("run")) != TYPE_BOOL or typeof(msg.get("attack")) != TYPE_BOOL:
+	if typeof(msg.get("run")) != TYPE_BOOL or typeof(msg.get("attack")) != TYPE_BOOL \
+			or typeof(msg.get("block", false)) != TYPE_BOOL:
 		return
 	var aim: Vector3 = msg.aim
 	if aim.length_squared() < 0.0001 or aim.length_squared() > 4.0:
@@ -136,6 +145,7 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 	var dir: Vector3 = msg.dir
 	f.intent.move_dir = Vector3(dir.x, 0.0, dir.z).limit_length(1.0)
 	f.intent.run = msg.run
+	f.intent.block = msg.get("block", false)
 	f.intent.aim = aim.normalized()
 	_held[f.id] = msg.attack
 	if msg.attack:

@@ -9,6 +9,7 @@ const NavGrid := preload("res://src/bots/nav_grid.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT }
 enum Move { NONE, DIRECT, PATH, FIELD }
+enum Defence { NONE, GUARD, ROLL, PARRY }
 
 const SIGHT := 60.0
 const UNARMED_SIGHT := 8.0
@@ -24,6 +25,19 @@ const STUCK_TIME := 5.0
 const STUCK_DIST := 3.0
 const VILLAGE_STAY := 40.0  ## temps passé au plus dans un village
 const GATE_PATROL := 70.0   ## demi-côté de la ronde autour du château fermé
+const REACT_MIN := 0.12      ## délai de réaction à un coup ou à une flèche
+const REACT_MAX := 0.25
+const GUARD_MAX := 1.2       ## une garde ne se tient pas plus longtemps
+const GUARD_TAIL := 0.1      ## garde encore tenue après l'impact prévu
+const VIEW_ANGLE := 100.0    ## au-delà, un coup d'un autre que l'ennemi n'est pas vu
+const ARROW_SEEN := 15.0     ## tir de plus près : trop tard pour réagir
+const WINDED_UNDER := 25.0   ## essoufflé : on recule jusqu'à RESTED
+const RESTED := 50.0
+const FINISH_HP := 25.0      ## ennemi si bas qu'on y met ses dernières forces
+const CLOSE_SWAP := 9.0      ## après un carreau, l'épée si l'ennemi est plus près
+const STALE_DUEL := 20.0     ## sans dégât : ni garde ni recul pendant NO_GUARD
+const NO_GUARD := 5.0
+const FLEE_ROLL := 0.5
 const RUN_PACE := 6.0       ## vitesse moyenne comptée pour fuir la brume
 const VALUES := {"": 0.0, "fists": 0.0, "dagger": 1.0, "axe": 3.0, "spear": 3.2,
 		"sword": 4.0, "bow": 3.0, "crossbow": 4.0}
@@ -66,6 +80,27 @@ var _anchor_time := 0.0
 var _detour_until := 0.0
 var _stuck_count := 0
 
+var _skill := 0.5           ## 0 à 1 : place les chances dans leurs fourchettes
+var _defence := Defence.NONE
+var _threat := 0            ## id de celui dont on pare le coup
+var _act_at := 0.0          ## instant du geste, après le délai de réaction
+var _defence_end := 0.0
+var _tap := false           ## appui bref qui ôte la parade à une simple garde
+var _winded := false
+var _combo := 0             ## coups donnés depuis le dernier dégagement
+var _combo_max := 3
+var _break_until := 0.0     ## dégagement en cours
+var _melee_until := 0.0     ## après un carreau de près : on garde la mêlée
+var _wary_until := 0.0      ## choix fait face à une garde, et sa durée
+var _circle := false
+var _duel_since := 0.0
+var _duel_id := 0
+var _duel_seen := -1000.0
+var _reckless_until := 0.0
+
+## Décisions prises, pour les tests.
+var decisions := {"swings": 0, "guard": 0, "roll": 0, "parry": 0}
+
 
 func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
 	f = fighter
@@ -74,6 +109,8 @@ func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
 	_error = deg_to_rad(sim.rng.randf_range(3.0, 7.0))
 	_strafe = 1.0 if sim.rng.randf() < 0.5 else -1.0
 	_patrol = sim.rng.randi_range(0, 7)
+	_skill = sim.rng.randf()
+	_combo_max = sim.rng.randi_range(2, 4)
 	_anchor = _flat(f.pos)
 	_anchor_time = sim.time
 
@@ -91,6 +128,168 @@ func on_gates_opened() -> void:
 
 static func _flat(p: Vector3) -> Vector2:
 	return Vector2(p.x, p.z)
+
+
+# --- Réactions --------------------------------------------------------------
+
+## Un coup de mêlée part (événement « attack » du tic précédent) : une seule
+## décision, prise tout de suite, exécutée après le délai de réaction.
+func on_attack(sim: MatchSim, other: Fighter, weapon: String) -> void:
+	var stats: Dictionary = Rules.WEAPONS[weapon]
+	if stats.speed > 0.0 or other == f or _defence != Defence.NONE:
+		return
+	var to := _flat(f.pos) - _flat(other.pos)
+	if to.length() > float(stats.range) + 0.5 or absf(f.pos.y - other.pos.y) >= Rules.MELEE_HEIGHT:
+		return
+	var aim := _flat(other.intent.aim)
+	if to.length() > 0.05 and aim.length() > 0.01 \
+			and absf(aim.angle_to(to)) > deg_to_rad(float(stats.angle) + 15.0):
+		return
+	if not _sees(other) or sim.time < Rules.TRUCE:
+		return
+	decisions.swings += 1
+	var guard := lerpf(0.30, 0.55, _skill)
+	var roll := lerpf(0.10, 0.25, _skill)
+	var parry := lerpf(0.0, 0.10, _skill)
+	var draw := sim.rng.randf()
+	var choice := Defence.NONE
+	if draw < guard:
+		choice = Defence.GUARD
+	elif draw < guard + roll:
+		choice = Defence.ROLL
+	elif draw < guard + roll + parry:
+		choice = Defence.PARRY
+	_plan(sim, choice, other, sim.time + float(stats.windup))
+
+
+## Une flèche part (événement « arrow ») : on ne réagit qu'à celles qui viennent
+## de loin, droit sur soi.
+func on_arrow(sim: MatchSim, other: Fighter, from: Vector3, dir: Vector3, speed: float) -> void:
+	if other == f or _defence != Defence.NONE or sim.time < Rules.TRUCE:
+		return
+	var chest := f.pos + Vector3.UP * 1.0
+	var along := (chest - from).dot(dir)
+	if along < ARROW_SEEN or (from + dir * along).distance_to(chest) > 1.5 or not _sees(other):
+		return
+	var roll := lerpf(0.15, 0.30, _skill)
+	var draw := sim.rng.randf()
+	var choice := Defence.NONE
+	if draw < roll:
+		choice = Defence.ROLL
+	elif draw < roll + 0.4 and Rules.usable_shield(f.weapon(), f.shield) > 0:
+		choice = Defence.GUARD
+	_plan(sim, choice, other, sim.time + along / speed)
+
+
+## Un coup à soi vient de partir.
+func on_own_attack(sim: MatchSim, weapon: String) -> void:
+	if Rules.WEAPONS[weapon].speed == 0.0:
+		_combo += 1
+		if _combo >= _combo_max:
+			_combo = 0
+			_combo_max = sim.rng.randi_range(2, 4)
+			_break_until = sim.time + float(Rules.WEAPONS[weapon].cooldown) * 0.5 \
+					+ sim.rng.randf_range(0.6, 1.2)
+	elif weapon == "crossbow" and _enemy != null \
+			and _flat(f.pos).distance_to(_flat(_enemy.pos)) < CLOSE_SWAP:
+		var melee := _melee_slot()
+		if melee >= 0 and f.weapons[melee] != "":
+			f.intent.slot = melee
+			_melee_until = sim.time + 4.0
+
+
+## L'ennemi suivi, ou quelqu'un devant soi.
+func _sees(other: Fighter) -> bool:
+	if other == _enemy:
+		return true
+	var to := _flat(other.pos) - _flat(f.pos)
+	var aim := _flat(f.intent.aim)
+	return aim.length() < 0.01 or absf(aim.angle_to(to)) <= deg_to_rad(VIEW_ANGLE)
+
+
+func _plan(sim: MatchSim, choice: Defence, other: Fighter, impact: float) -> void:
+	if choice == Defence.NONE or mode == Mode.HEAL:
+		return
+	if choice != Defence.ROLL and (_winded or sim.time < _reckless_until
+			or not Rules.can_guard(f.weapon(), f.shield)):
+		return
+	_defence = choice
+	_threat = other.id
+	_act_at = sim.time + sim.rng.randf_range(REACT_MIN, REACT_MAX)
+	_tap = choice == Defence.GUARD
+	match choice:
+		Defence.GUARD:
+			decisions.guard += 1
+			_defence_end = minf(impact + GUARD_TAIL, _act_at + GUARD_MAX)
+		Defence.PARRY:
+			decisions.parry += 1
+			# Lever au dernier moment, jamais avant d'avoir pu réagir.
+			_act_at = maxf(_act_at, impact - 0.1)
+			_defence_end = impact + GUARD_TAIL
+		Defence.ROLL:
+			decisions.roll += 1
+
+
+## Écrit la garde ou la roulade décidée.
+func _defend(sim: MatchSim, nav: NavGrid) -> void:
+	var intent := f.intent
+	intent.block = false
+	if _defence == Defence.NONE:
+		return
+	var other: Fighter = sim.fighters[_threat - 1]
+	var to := other.pos - f.pos
+	to.y = 0.0
+	if _defence == Defence.ROLL:
+		if sim.time >= _act_at - 0.001:
+			_defence = Defence.NONE
+			if f.stamina >= Rules.ROLL_COST:
+				_roll_away(sim, nav, _flat(other.pos), [PI * 0.5, -PI * 0.5, 0.0])
+		return
+	if sim.time > _defence_end + 0.001:
+		_defence = Defence.NONE
+		return
+	var up := sim.time >= _act_at - 0.001
+	# Une garde simple : un appui bref dès le départ du coup, relâché avant le
+	# vrai. Sans lui, presque tout appui réagi serait une parade parfaite.
+	if _tap:
+		_tap = false
+		up = up or _act_at - sim.time > Rules.TICK * 1.5
+	if up:
+		intent.block = true
+	if to.length() > 0.05:
+		intent.aim = to.normalized()
+	intent.attack = false
+
+
+## Roulade loin de threat : les angles sont comptés depuis « droit en arrière ».
+func _roll_away(sim: MatchSim, nav: NavGrid, threat: Vector2, turns: Array) -> void:
+	var pos := _flat(f.pos)
+	var away := threat.direction_to(pos)
+	if away == Vector2.ZERO:
+		away = Vector2.RIGHT
+	var first := sim.rng.randi_range(0, turns.size() - 1)
+	for k in turns.size():
+		var turn: float = turns[(first + k) % turns.size()]
+		var dir := away.rotated(turn)
+		var target := pos + dir * 4.0
+		if nav.straight_clear(pos, target) and target.length() < float(sim.mist.radius):
+			f.intent.roll = true
+			f.intent.roll_dir = Vector3(dir.x, 0, dir.y)
+			return
+
+
+## Au-delà de 20 s de duel sans dégât, on cesse de se garder et de reculer.
+func _watch_duel(sim: MatchSim, gap: float) -> void:
+	if gap > 12.0:
+		return
+	if _enemy.id != _duel_id or sim.time - _duel_seen > 3.0:
+		_duel_id = _enemy.id
+		_duel_since = sim.time
+	_duel_seen = sim.time
+	var blood := maxf(_duel_since, maxf(f.last_hurt_time, _enemy.last_hurt_time))
+	if sim.time - blood > STALE_DUEL:
+		_duel_since = sim.time
+		_reckless_until = sim.time + NO_GUARD
 
 
 # --- Réflexion --------------------------------------------------------------
@@ -232,7 +431,10 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 	var ranged := _ranged_slot()
 	var melee := _melee_slot()
 	var slot := f.active_slot
-	if ranged >= 0 and f.arrows > 0 and (gap > 7.0 or melee < 0 or f.weapons[melee] == ""):
+	# Un échange coûte 0,3 s : on ne change pas au moindre pas.
+	var far := 7.0 if f.active_slot == ranged else 9.0
+	if ranged >= 0 and f.arrows > 0 and (melee < 0 or f.weapons[melee] == ""
+			or (gap > far and sim.time >= _melee_until)):
 		slot = ranged
 	elif melee >= 0:
 		slot = melee
@@ -245,6 +447,7 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 	var weapon: String = f.weapons[slot] if f.weapons[slot] != "" else "fists"
 	var stats: Dictionary = Rules.WEAPONS[weapon]
 	_run = true
+	_watch_duel(sim, gap)
 	if stats.speed > 0.0 and f.arrows > 0:
 		var away := (pos - target).normalized()
 		if gap > 45.0:
@@ -261,6 +464,27 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 				_move = Move.NONE
 			_run = gap < 14.0
 		return
+	var reckless := sim.time < _reckless_until
+	var opening := _enemy.stagger_left > 0.0
+	if not reckless and not opening and gap < 8.0:
+		var away := target.direction_to(pos)
+		if _winded or sim.time < _break_until:
+			# Reculer au pas : courir retarde le retour de l'endurance.
+			_run = not _winded
+			if gap < 4.5:
+				_step(sim, nav, pos, [away, away.rotated(0.9 * _strafe), away.rotated(-0.9 * _strafe)])
+			else:
+				_move = Move.NONE
+			return
+		if _enemy.guard and weapon != "axe" and gap < 4.0:
+			if sim.time >= _wary_until:
+				_wary_until = sim.time + 0.8
+				_circle = sim.rng.randf() < 0.5
+			if _circle:
+				_run = false
+				var side := away.orthogonal() * _strafe
+				_step(sim, nav, pos, [side, -side])
+				return
 	if gap <= float(stats.range) * 0.8:
 		_move = Move.NONE
 		return
@@ -269,6 +493,15 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 		_ignored[-_enemy.id] = sim.time + 8.0
 		_enemy = null
 		_move = Move.NONE
+
+
+## Un pas de côté ou en arrière : la première direction libre.
+func _step(_sim: MatchSim, nav: NavGrid, pos: Vector2, directions: Array) -> void:
+	for dir: Vector2 in directions:
+		if nav.straight_clear(pos, pos + dir * 3.0):
+			_direct(pos + dir * 3.0)
+			return
+	_move = Move.NONE
 
 
 ## Marche vers un point proche. Faux s'il n'y a pas de chemin court.
@@ -320,6 +553,9 @@ func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
 	_run = true
 	if sim.time >= _flee_until:
 		_flee_until = sim.time + 6.0
+		if pos.distance_to(threat) < 6.0 and f.stamina >= Rules.ROLL_COST \
+				and sim.rng.randf() < FLEE_ROLL:
+			_roll_away(sim, nav, threat, [0.0, 0.6, -0.6])
 	var away := (pos - threat).normalized()
 	for turn: float in [0.0, 0.6, -0.6, 1.3, -1.3, 2.0, -2.0]:
 		var target := pos + away.rotated(turn * _strafe) * 14.0
@@ -335,6 +571,14 @@ func _worth(item: Dictionary) -> float:
 	match item.kind:
 		"armor":
 			return 3.0 * (int(item.amount) - f.armor) if int(item.amount) > f.armor else 0.0
+		"shield":
+			var gain := int(item.amount) - f.shield
+			if gain <= 0:
+				return 0.0
+			for w in f.weapons:
+				if w != "" and Rules.WEAPONS[w].hands == 1:
+					return 3.0 * gain
+			return 1.0 * gain
 		"bandage":
 			if f.bandages >= Rules.MAX_BANDAGES:
 				return 0.0
@@ -589,10 +833,15 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	intent.move_dir = Vector3(dir.x, 0, dir.y)
 	intent.run = _run
 	intent.attack = false
+	if f.stamina < WINDED_UNDER:
+		_winded = true
+	elif f.stamina >= RESTED:
+		_winded = false
 	if _enemy != null and _enemy.alive and mode != Mode.HEAL:
 		_shoot(sim, dt)
 	elif dir != Vector2.ZERO:
 		intent.aim = Vector3(dir.x, 0, dir.y).normalized()
+	_defend(sim, nav)
 
 
 func _shoot(sim: MatchSim, dt: float) -> void:
@@ -634,4 +883,23 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 			_engaged = sim.time
 		_in_reach_at = sim.time
 		can = sim.time - _engaged >= maxf(_reaction, Rules.HUMAN_GRACE) - 0.001
-	intent.attack = can
+	intent.attack = can and _spends(sim, "fists" if shot and f.arrows <= 0 else weapon)
+
+
+## L'endurance et la prudence permettent-elles de frapper ?
+func _spends(sim: MatchSim, weapon: String) -> bool:
+	var stats: Dictionary = Rules.WEAPONS[weapon]
+	var cost := float(stats.cost)
+	if f.stamina < cost:
+		return false
+	# Ouverture : un ennemi qui vacille, frappé aussitôt.
+	if _enemy.stagger_left > 0.0 or _enemy.hp < FINISH_HP:
+		return true
+	# Toujours garder de quoi rouler.
+	if f.stamina - cost < Rules.ROLL_COST - 0.001:
+		return false
+	if stats.speed > 0.0 or sim.time < _reckless_until:
+		return true
+	if _winded or sim.time < _break_until:
+		return false
+	return not (_enemy.guard and weapon != "axe" and _circle and sim.time < _wary_until)

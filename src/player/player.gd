@@ -56,6 +56,9 @@ var _phase := 0.0
 var _hand: Node3D
 var _shield: Node3D
 var _capture_click := false ## le clic qui reprend la souris n'attaque pas
+var _roll_wait := 0.0    ## roulade demandée, encore valable
+var _roll_left := 0.0    ## roulade en cours, chez le joueur
+var _roll_dir := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -145,11 +148,14 @@ func _read_keyboard() -> void:
 	if not controls_enabled:
 		set_intent(Vector3.ZERO, false, false)
 		wants_attack = false
+		wants_block = false
 		wants_descend = false
 		return
 	var pressed := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	_capture_click = _capture_click and pressed
 	wants_attack = pressed and not _capture_click and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	wants_block = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+			and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	# Touches physiques : WASD en QWERTY, ZQSD en AZERTY, valable sur clavier canadien.
 	var x := float(_key(KEY_D) or _key(KEY_RIGHT)) - float(_key(KEY_A) or _key(KEY_LEFT))
 	var z := float(_key(KEY_S) or _key(KEY_DOWN)) - float(_key(KEY_W) or _key(KEY_UP))
@@ -175,6 +181,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT and not captured:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			_capture_click = true
+		elif captured and controls_enabled:
+			match event.button_index:
+				MOUSE_BUTTON_MIDDLE:
+					action_requested.emit("swap", 0)
+				MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2:
+					request_roll()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -190,6 +202,70 @@ func _unhandled_input(event: InputEvent) -> void:
 					action_requested.emit("slot", 1)
 				KEY_H:
 					action_requested.emit("heal", 0)
+				KEY_Q:
+					if captured:
+						action_requested.emit("swap", 0)
+				KEY_CTRL:
+					if captured and event.location != KEY_LOCATION_RIGHT:
+						request_roll()
+
+
+## Demande de roulade, gardée un court instant si un geste est en cours.
+func request_roll() -> void:
+	if controls_enabled and not flying:
+		_roll_wait = Rules.ROLL_BUFFER
+
+
+## Direction de la roulade : celle du déplacement voulu, sinon en arrière de la
+## visée. En degrés, 0 vers -Z, comme « heading ».
+func _roll_angle() -> int:
+	var dir := Vector3(move_dir.x, 0.0, move_dir.z)
+	if dir.length_squared() < 0.0001:
+		var aim := aim_direction()
+		dir = Vector3(-aim.x, 0.0, -aim.z)
+	if dir.length_squared() < 0.0001:
+		dir = Vector3.BACK.rotated(Vector3.UP, heading)
+	return posmod(roundi(rad_to_deg(atan2(-dir.x, -dir.z))), 360)
+
+
+## La roulade part tout de suite, sans attendre le serveur.
+func _start_roll(delta: float) -> void:
+	_roll_left = maxf(_roll_left - delta, 0.0)
+	if _roll_left < 0.001:
+		_roll_left = 0.0
+	if _roll_wait <= 0.0:
+		return
+	_roll_wait -= delta
+	if not controls_enabled or flying or swimming or not is_on_floor() or _roll_left > 0.0:
+		return
+	if not combat.is_empty():
+		if combat.stamina < Rules.ROLL_COST:
+			# Le serveur refuse et le signale (« tired »).
+			_roll_wait = 0.0
+			action_requested.emit("roll", _roll_angle())
+			return
+		if combat.windup > 0.0 or combat.recover > 0.0 or combat.stagger > 0.0 \
+				or combat.roll_left > 0.0:
+			return
+	var angle := _roll_angle()
+	_roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(angle))
+	_roll_left = Rules.ROLL_SECONDS
+	_roll_wait = 0.0
+	action_requested.emit("roll", angle)
+
+
+## Vitesse au sol : mêmes ralentis que ceux du serveur.
+func _ground_speed() -> float:
+	var guarding := false
+	var swinging := false
+	var staggered := false
+	if not combat.is_empty():
+		var weapon: String = combat.weapons[combat.slot]
+		guarding = wants_block and combat.stamina > 0.0 \
+				and Rules.can_guard(weapon if weapon != "" else "fists", combat.shield)
+		swinging = combat.windup > 0.0
+		staggered = combat.stagger > 0.0
+	return Rules.move_speed(wants_run, healing, guarding, swinging, staggered)
 
 
 # --- Mouvement ---------------------------------------------------------------
@@ -198,8 +274,11 @@ func _physics_process(delta: float) -> void:
 	if local_control:
 		_read_keyboard()
 	if flying:
+		_roll_wait = 0.0
+		_roll_left = 0.0
 		_fly(delta)
 	else:
+		_start_roll(delta)
 		_walk_or_swim(delta)
 		_keep_apart(delta)
 	_keep_in_world()
@@ -218,16 +297,25 @@ func _walk_or_swim(delta: float) -> void:
 	# Seule la mer est profonde : les rivières se traversent à gué.
 	swimming = data != null and p.y <= SWIM_Y + 0.15 and data.height_at(p.x, p.z) < SWIM_Y
 	var flat := Vector3(move_dir.x, 0.0, move_dir.z).limit_length(1.0)
-	var speed := RUN_SPEED if wants_run and not healing else WALK_SPEED
+	var speed := _ground_speed()
 	if swimming:
-		speed = SWIM_RUN_SPEED if wants_run else SWIM_SPEED
+		speed = minf(SWIM_RUN_SPEED if wants_run else SWIM_SPEED, speed)
+	if _roll_left > 0.0:
+		flat = _roll_dir
+		speed = Rules.ROLL_SPEED
+		# On ne traverse pas un combattant.
+		for other in blockers:
+			var to := Vector2(other.x - p.x, other.z - p.z)
+			if to.length() < MIN_GAP + speed * delta and to.dot(Vector2(flat.x, flat.z)) > 0.0 \
+					and absf(other.y - p.y) < Rules.MELEE_HEIGHT:
+				speed = 0.0
 	velocity.x = flat.x * speed
 	velocity.z = flat.z * speed
 	if swimming:
 		velocity.y = move_toward(velocity.y, clampf((SWIM_Y - p.y) * 4.0, -3.0, 3.0), 30.0 * delta)
 	elif not is_on_floor():
 		velocity.y = maxf(velocity.y - GRAVITY * delta, -50.0)
-	elif wants_jump:
+	elif wants_jump and _roll_left <= 0.0:
 		velocity.y = JUMP_SPEED
 	var grounded := is_on_floor()
 	var before := global_transform
@@ -298,11 +386,12 @@ func _keep_in_world() -> void:
 func _animate(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z)
 	var speed := flat.length()
-	if speed > 0.3:
+	if speed > 0.3 and _roll_left <= 0.0:
 		heading = lerp_angle(heading, atan2(-velocity.x, -velocity.z), minf(delta * 12.0, 1.0))
 		_model.rotation.y = heading
 		_phase += delta * (4.0 + speed * 1.1)
-	if wants_attack and _yaw != null:
+	var swinging: bool = not combat.is_empty() and combat.windup > 0.0
+	if (wants_attack or wants_block or swinging) and _yaw != null and _roll_left <= 0.0:
 		heading = _yaw.rotation.y
 		_model.rotation.y = heading
 	var swing := sin(_phase) * clampf(speed / RUN_SPEED, 0.0, 1.0) * 1.0
