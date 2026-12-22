@@ -262,6 +262,8 @@ func _update_player(delta: float) -> void:
 	_anim.shield = me.get("shield", 0)
 	_anim.guard = me.get("guard", false)
 	_anim.stagger = float(me.get("stagger", 0.0)) > 0.0
+	_anim.aiming = _player.get("aiming") == true
+	_anim.elevation = float(_player.get("aim_pitch")) if _anim.aiming else 0.0
 	_predicted = maxf(_predicted - delta, 0.0)
 	_anim.advance(delta)
 	if _anim.shown != _held_weapon:

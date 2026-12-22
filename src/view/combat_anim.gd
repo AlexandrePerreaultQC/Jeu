@@ -17,6 +17,9 @@ var stagger := false
 var back_z := 0.28          ## profondeur du bouclier porté au dos
 var guard_x := -0.17        ## décalage du bouclier en garde (le joueur est vu de dos)
 
+var aiming := false         ## arc ou arbalète épaulés
+var elevation := 0.0        ## hauteur de la visée, en radians
+var _aim_k := 0.0
 var attack := -1.0          ## secondes depuis le départ du coup, -1 sinon
 var attack_weapon := "fists"
 var _swap := -1.0
@@ -71,10 +74,12 @@ func stop() -> void:
 	_swap = -1.0
 	_guard_k = 0.0
 	_stagger_k = 0.0
+	_aim_k = 0.0
 
 
 func advance(delta: float) -> void:
 	_clock += delta
+	_aim_k = move_toward(_aim_k, 1.0 if aiming and not stagger else 0.0, delta / 0.12)
 	_guard_k = move_toward(_guard_k, 1.0 if guard and not stagger else 0.0, delta / 0.08)
 	_stagger_k = move_toward(_stagger_k, 1.0 if stagger else 0.0, delta / 0.1)
 	if stagger:
@@ -162,7 +167,14 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 		p.hand = lerpf(rest_hand, -1.4, down)
 	if _guard_k > 0.0 and attack < 0.0:
 		_guard_pose(p, _guard_k)
-	if attack >= 0.0:
+	var shouldered := _aim_k > 0.0 and shown in ["bow", "crossbow"]
+	if shouldered:
+		# Bras tendus vers la cible.
+		var up := 1.57 + elevation
+		p.ra = (p.ra as Vector3).lerp(Vector3(up, 0, 0), _aim_k)
+		p.la = (p.la as Vector3).lerp(Vector3(up, -0.4, 0), _aim_k)
+		p.hand = lerpf(p.hand, 0.0, _aim_k)
+	if attack >= 0.0 and not shouldered:
 		_attack_pose(p)
 	if _recoil >= 0.0:
 		var s := sin(_recoil / RECOIL_SECONDS * PI)

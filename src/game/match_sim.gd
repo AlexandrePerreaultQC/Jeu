@@ -200,6 +200,9 @@ func _act(f: Fighter, dt: float) -> void:
 				and f.stagger_left <= 0.0 and f.roll_left <= 0.0:
 			f.heal_left = Rules.HEAL_SECONDS
 		i.heal = false
+	# Les bots ont leur propre erreur de visée : seuls les humains « visent ».
+	f.aiming = f.human and i.block and Rules.can_aim(f.weapon()) \
+			and f.stagger_left <= 0.0 and f.roll_left <= 0.0
 	var able := Rules.can_guard(f.weapon(), f.shield)
 	if i.block and able and f.stamina <= 0.0:
 		f.guard_lock = 1
@@ -235,7 +238,8 @@ func _read_block(f: Fighter, dt: float) -> void:
 		if f.block_age < 0.0:
 			f.block_age = 0.0
 			f.parry_ready = f.block_rest + dt >= Rules.PARRY_REST - 0.001
-			if f.stamina <= 0.0 or (f.guard_lock != 0 and f.stamina < Rules.GUARD_REARM):
+			if not Rules.can_aim(f.weapon()) \
+					and (f.stamina <= 0.0 or (f.guard_lock != 0 and f.stamina < Rules.GUARD_REARM)):
 				_tired(f)
 		else:
 			f.block_age += dt
@@ -317,6 +321,8 @@ func _move(f: Fighter, dt: float) -> void:
 			rate = Rules.ROLL_SPEED * 1.15
 		elif f.guard:
 			rate = Rules.GUARD_SPEED * 1.15
+		elif f.aiming:
+			rate = Rules.AIM_SPEED * 1.15
 		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,
 				CLAIM_MARGIN + rate * CLAIM_BANK)
 	else:
@@ -349,7 +355,7 @@ func _move(f: Fighter, dt: float) -> void:
 	f.speed = moved.length() / dt
 	if moved.length_squared() > 0.0001:
 		f.heading = atan2(-moved.x, -moved.y)
-	if (i.attack or f.guard or f.swing != "") and (i.aim.x != 0.0 or i.aim.z != 0.0):
+	if (i.attack or f.guard or f.aiming or f.swing != "") and (i.aim.x != 0.0 or i.aim.z != 0.0):
 		f.heading = atan2(-i.aim.x, -i.aim.z)
 
 
@@ -476,8 +482,14 @@ func _impact(f: Fighter) -> void:
 		best = other
 		best_dist = dist
 	if best != null:
+		# Hauteur du coup au droit de la cible, selon la visée verticale.
+		var head := false
+		var level := Vector2(aim.x, aim.z).length()
+		if level > 0.1:
+			head = Rules.is_head(Rules.SHOT_HEIGHT + aim.y / level * best_dist
+					- (best.pos.y - f.pos.y))
 		_hit(best, f.id, stats.damage, key,
-				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z))
+				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head)
 
 
 ## Soin en cours et retour de l'endurance.
@@ -506,6 +518,13 @@ func _recover(f: Fighter, dt: float) -> void:
 
 func _shoot(f: Fighter, key: String, stats: Dictionary, aim: Vector3) -> void:
 	f.arrows -= 1
+	# En marchant sans viser, la flèche s'écarte.
+	if f.human and not f.aiming and f.intent.move_dir.length_squared() > 0.01:
+		var spread := deg_to_rad(Rules.HIP_SPREAD)
+		var side := aim.cross(Vector3.UP)
+		aim = aim.rotated(Vector3.UP, rng.randf_range(-spread, spread))
+		if side.length_squared() > 0.0001:
+			aim = aim.rotated(side.normalized(), rng.randf_range(-spread, spread)).normalized()
 	var from := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
 	var reach: float = stats.range * ground.ray_hit(from, from + aim * stats.range)
 	_arrows.append({"id": _next_arrow, "by": f.id, "weapon": key, "from": from, "dir": aim,
@@ -540,7 +559,8 @@ func _move_arrows() -> void:
 					hit_pos = pair[0]
 		if hit != null:
 			hit.engaged_until = time + Rules.ENGAGED_SECONDS
-			_hit(hit, a.by, Rules.WEAPONS[a.weapon].damage, a.weapon, Vector2(-a.dir.x, -a.dir.z))
+			_hit(hit, a.by, Rules.WEAPONS[a.weapon].damage, a.weapon, Vector2(-a.dir.x, -a.dir.z),
+					_head_shot(a, hit))
 			events.append({"t": "arrow_end", "arrow": a.id, "pos": hit_pos})
 		elif done >= a.reach:
 			events.append({"t": "arrow_end", "arrow": a.id, "pos": to})
@@ -550,14 +570,28 @@ func _move_arrows() -> void:
 	_arrows = kept
 
 
+## La trajectoire passe-t-elle par la tête ? Jugé au plus près de l'axe du corps,
+## sur toute la ligne de la flèche : le découpage en tics ne change rien.
+func _head_shot(a: Dictionary, target: Fighter) -> bool:
+	var flat := Vector2(a.dir.x, a.dir.z)
+	if flat.length_squared() < 0.0001:
+		return false
+	var to := Vector2(target.pos.x - a.from.x, target.pos.z - a.from.z)
+	var t := maxf(to.dot(flat) / flat.length_squared(), 0.0)
+	return (flat * t).distance_to(to) <= Rules.HEAD_RADIUS \
+			and Rules.is_head(a.from.y + a.dir.y * t - target.pos.y)
+
+
 ## Coup d'arme : la garde puis les dégâts sont appliqués à la fin du tic, tous
 ## ensemble. from : direction d'où vient le coup, vue de la cible.
-func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2) -> void:
+func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
+		head := false) -> void:
 	if time <= Rules.TRUCE:
 		return
 	if target.human and not fighters[by - 1].human:
 		damage *= Rules.BOT_VS_HUMAN
-	_hits.append({"to": target, "by": by, "damage": damage, "cause": cause, "from": from})
+	_hits.append({"to": target, "by": by, "damage": damage, "cause": cause, "from": from,
+			"head": head})
 
 
 ## La garde de la cible couvre-t-elle ce coup ?
@@ -633,7 +667,10 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 			events.append({"t": "blocked", "id": f.id, "by": hit.by, "amount": hit.drain,
 					"parry": hit.parry, "broken": broke})
 		if passing > 0.0:
-			passed.append({"to": f, "by": hit.by, "cause": hit.cause,
+			# La tête ne pèse pas sur la garde, seulement sur ce qui passe.
+			if hit.head:
+				passing *= Rules.HEAD_ARROW if _is_ranged(hit.cause) else Rules.HEAD_MELEE
+			passed.append({"to": f, "by": hit.by, "cause": hit.cause, "head": hit.head,
 					"amount": passing * Rules.ARMOR_FACTOR[f.armor]})
 	# Les coups d'armes avant la brume, pour l'attribution d'une mort.
 	_damage = passed + _damage
@@ -673,8 +710,11 @@ func _resolve(hp_before: Dictionary) -> void:
 			f.last_hurt_by = d.by
 			f.last_hurt_time = time
 		if not d.get("silent", false):
-			events.append({"t": "hurt", "id": f.id, "by": d.by,
-					"amount": mist.damage if d.cause == "mist" else d.amount})
+			var hurt := {"t": "hurt", "id": f.id, "by": d.by,
+					"amount": mist.damage if d.cause == "mist" else d.amount}
+			if d.get("head", false):
+				hurt["head"] = true
+			events.append(hurt)
 		if f.hp <= 0.0001:
 			f.hp = 0.0
 			dead.append(f)
@@ -727,6 +767,7 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	f.roll_left = 0.0
 	f.roll_wait = 0.0
 	f.guard = false
+	f.aiming = false
 	events.append({"t": "died", "id": f.id, "by": by, "cause": cause, "rank": f.rank})
 	for key in f.weapons:
 		if key != "":

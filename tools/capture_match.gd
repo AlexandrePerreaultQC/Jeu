@@ -68,6 +68,8 @@ func _run() -> void:
 	await _back()
 	await _tired()
 	await _loot()
+	await _aiming("visee", "bow", 6.0)
+	await _aiming("visee_arbalete", "crossbow", 22.0)
 	await _wall()
 	await _inside()
 	await _minimap()
@@ -117,9 +119,9 @@ func _heading(dir: Vector3) -> float:
 	return atan2(-dir.x, -dir.z)
 
 
-func _start(pos: Vector3, facing: Vector3) -> void:
+func _start(pos: Vector3, facing: Vector3, own_camera := false) -> void:
 	_player = Player.new()
-	_player.local_control = false
+	_player.local_control = own_camera
 	_player.data = _data
 	_viewport.add_child(_player)
 	_player.set_physics_process(false)
@@ -143,6 +145,8 @@ func _start(pos: Vector3, facing: Vector3) -> void:
 	var pitch := Transform3D(Basis(Vector3.RIGHT, -0.25), Vector3.ZERO)
 	_camera.transform = yaw * pitch * Transform3D(Basis.IDENTITY, Vector3(0, 0, 5.0))
 	_camera.make_current()
+	if own_camera:
+		_player._camera.make_current()
 
 
 func _stop() -> void:
@@ -299,6 +303,38 @@ func _roll() -> void:
 	_client.fighter_rolled.emit(1, _forward)
 	await _frames(4)
 	await _save("roulade")
+	_stop()
+
+
+## Visée : la vraie caméra du joueur, réticule sur la tête d'un combattant.
+func _aiming(shot: String, weapon: String, distance: float) -> void:
+	if not _wanted(shot):
+		return
+	_start(_spot, _forward)
+	_stop()
+	# Le joueur a ici son clavier et sa caméra ; sa physique reste figée.
+	_start(_spot, _forward, true)
+	_client.me.merge({"weapons": [weapon, ""], "stagger": 0.0, "roll_left": 0.0, "windup": 0.0,
+			"recover": 0.0, "stamina": 100.0, "shield": 0, "cooldown": 0.0}, true)
+	var target := _at(distance, 0.0)
+	_fighter(2, target, -_forward, "sword", 1)
+	await _frames(12)
+	_player.combat = _client.me.duplicate()
+	_player.wants_block = true
+	for i in 12:
+		_player._update_aim(1.0 / 30.0)
+		# Tourne la caméra jusqu'à poser le réticule sur la tête.
+		var cam: Camera3D = _player._camera
+		var to := target + Vector3.UP * 1.65 - cam.global_position
+		var now := -cam.global_basis.z
+		_player._yaw.rotation.y += atan2(-to.x, -to.z) - atan2(-now.x, -now.z)
+		_player._pitch.rotation.x += asin(to.normalized().y) - asin(now.y)
+		await process_frame
+		_player._animate(1.0 / 30.0)
+	_client.fighter_hurt.emit(2, 1, 52.0)
+	_client.headshot.emit(2, 1)
+	await _frames(3)
+	await _save(shot)
 	_stop()
 
 

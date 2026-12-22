@@ -6,6 +6,7 @@ const Rules := preload("res://src/game/rules.gd")
 
 signal fighter_attacked(id: int, weapon: String)
 signal fighter_hurt(id: int, by: int, amount: float)
+signal headshot(id: int, by: int) ## suit fighter_hurt quand le coup a touché la tête
 signal fighter_died(id: int, by: int, cause: String, rank: int)
 signal arrow_fired(arrow: int, by: int, from: Vector3, dir: Vector3, speed: float, weapon: String)
 signal arrow_ended(arrow: int, pos: Vector3)
@@ -16,8 +17,6 @@ signal position_fixed(pos: Vector3)
 signal fighter_blocked(id: int, by: int, parry: bool, broken: bool)
 signal fighter_rolled(id: int, dir: Vector3)
 signal too_tired
-## Appui sur la garde avec un arc ou une arbalète en main (le HUD l'explique).
-signal guard_refused
 
 var data: IslandData
 var my_id := 0
@@ -52,7 +51,6 @@ const SEND_EVERY := 0.05
 
 var _link: RefCounted
 var _move := {}
-var _block_held := false
 var _attacked := false ## un clic plus court qu'un envoi ne doit pas se perdre
 var _since := SEND_EVERY
 var _gone := {}        ## morts : un instantané en retard ne les ramène pas
@@ -80,11 +78,6 @@ func update(delta: float) -> void:
 
 func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3,
 		block := false) -> void:
-	if block and not _block_held:
-		var held: String = me.weapons[me.slot]
-		if not Rules.can_guard(held if held != "" else "fists", me.shield):
-			guard_refused.emit()
-	_block_held = block
 	_attacked = _attacked or attack
 	_move = {"k": "move", "dir": dir, "run": run, "aim": aim, "attack": attack, "pos": pos,
 			"block": block}
@@ -148,6 +141,8 @@ func _read_event(e: Dictionary) -> void:
 			too_tired.emit()
 		"hurt":
 			fighter_hurt.emit(e.id, e.by, e.amount)
+			if e.get("head", false):
+				headshot.emit(e.id, e.by)
 		"died":
 			_gone[e.id] = true
 			fighters.erase(e.id)

@@ -12,6 +12,7 @@ const HELP := "ZQSD / WASD ou flèches : marcher — Maj : courir — Espace : s
 		+ "M : carte — F : vol libre (Espace : monter, C : descendre) — R : nouvelle île"
 const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter — Clic gauche : attaquer\n" \
 		+ "Clic droit ou V (maintenu) : bloquer, parer — Ctrl gauche ou bouton latéral : rouler\n" \
+		+ "Clic droit ou V avec l'arc ou l'arbalète : viser\n" \
 		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \
 		+ "E : ramasser — H : se soigner — molette : distance de caméra\n" \
 		+ "M : carte — R : nouvelle partie — Échap : libérer la souris"
@@ -71,6 +72,7 @@ var _end_detail: Label
 var _death_rank := 0
 var _killer := ""
 var _hit_marker := 0.0
+var _head_sound: AudioStreamPlayer
 
 
 ## `map` peut être null si la vue de l'île n'est pas disponible ; `client` null = promenade.
@@ -101,8 +103,11 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.match_over.connect(_on_over)
 		client.fighter_blocked.connect(_on_blocked)
 		client.too_tired.connect(_on_tired)
-		if client.has_signal("guard_refused"):
-			client.connect("guard_refused", _on_guard_refused)
+		client.headshot.connect(_on_headshot)
+		_head_sound = AudioStreamPlayer.new()
+		_head_sound.stream = _ding()
+		_head_sound.volume_db = -8.0
+		add_child(_head_sound)
 
 
 func _label(font_size: int, color := Color.WHITE) -> Label:
@@ -339,7 +344,13 @@ func _draw_circles() -> void:
 
 func _draw_crosshair() -> void:
 	var centre := _crosshair.size * 0.5
-	for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+	var aiming: bool = is_instance_valid(_player) and _player.get("aiming") == true
+	if aiming: # réticule fin : un point cerclé
+		_crosshair.draw_circle(centre, 2.6, Color(0, 0, 0, 0.8))
+		_crosshair.draw_circle(centre, 1.4, Color.WHITE)
+		_crosshair.draw_arc(centre, 13.0, 0.0, TAU, 40, Color(0, 0, 0, 0.6), 3.0, true)
+		_crosshair.draw_arc(centre, 13.0, 0.0, TAU, 40, Color.WHITE, 1.2, true)
+	for dir: Vector2 in ([] if aiming else [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]):
 		_crosshair.draw_line(centre + dir * 4.0, centre + dir * 12.0, Color(0, 0, 0, 0.7), 4.0)
 		_crosshair.draw_line(centre + dir * 5.0, centre + dir * 11.0, Color.WHITE, 2.0)
 	if _hit_marker > 0.0:
@@ -398,9 +409,29 @@ func _on_tired() -> void:
 	_tired = TIRED_SECONDS
 
 
-## Les arguments éventuels du signal ne servent pas.
-func _on_guard_refused(_a: Variant = null, _b: Variant = null) -> void:
-	_call("Pas de garde avec un arc", DANGER)
+func _on_headshot(id: int, by: int) -> void:
+	var mine := id == _client.my_id
+	if not mine and by != _client.my_id:
+		return
+	_call("Tête !", DANGER if mine else GOLD)
+	_head_sound.play()
+
+
+## Tintement bref, fabriqué ici : aucun fichier son.
+static func _ding() -> AudioStreamWAV:
+	const MIX := 22050
+	var data := PackedByteArray()
+	data.resize(int(MIX * 0.22) * 2)
+	@warning_ignore("integer_division")
+	for i in data.size() / 2:
+		var t := float(i) / MIX
+		var wave := sin(TAU * 1318.0 * t) * 0.6 + sin(TAU * 1976.0 * t) * 0.4
+		data.encode_s16(i * 2, int(wave * exp(-t * 18.0) * minf(t * 400.0, 1.0) * 28000.0))
+	var sound := AudioStreamWAV.new()
+	sound.format = AudioStreamWAV.FORMAT_16_BITS
+	sound.mix_rate = MIX
+	sound.data = data
+	return sound
 
 
 func _call(text: String, color: Color) -> void:

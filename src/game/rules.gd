@@ -25,6 +25,15 @@ const ARMOR_FACTOR: Array[float] = [1.0, 0.8, 0.65, 0.5]
 const MELEE_HEIGHT := 2.0
 const SHOT_HEIGHT := 1.4
 const ARROW_HIT_RADIUS := 0.6
+## Visée à l'arc et à l'arbalète (humains).
+const AIM_SPEED := 2.6         ## m/s en visant
+const HIP_SPREAD := 2.0        ## écart maximal, en degrés, d'un tir en marchant sans viser
+## Coup à la tête : facteurs de dégâts et zone, en mètres depuis les pieds et l'axe.
+const HEAD_ARROW := 1.75
+const HEAD_MELEE := 1.4
+const HEAD_LOW := 1.5
+const HEAD_HIGH := 1.95
+const HEAD_RADIUS := 0.35      ## flèches : distance horizontale à l'axe du corps
 
 const MIN_SEPARATION := 0.8   ## écart horizontal minimal entre deux combattants vivants
 const BOT_VS_HUMAN := 0.6     ## part des dégâts d'un bot qui atteint un humain
@@ -125,15 +134,26 @@ static func can_guard(weapon: String, _shield: int) -> bool:
 
 ## La plus lente des vitesses qui s'appliquent (serveur, bots et joueur).
 static func move_speed(run: bool, healing: bool, guarding: bool, swinging: bool,
-		staggered: bool) -> float:
+		staggered: bool, aiming := false) -> float:
 	var speed := RUN_SPEED if run else WALK_SPEED
 	if healing or swinging:
 		speed = minf(speed, WALK_SPEED)
 	if guarding:
 		speed = minf(speed, GUARD_SPEED)
+	if aiming:
+		speed = minf(speed, AIM_SPEED)
 	if staggered:
 		speed = minf(speed, STAGGER_SPEED)
 	return speed
+
+
+## Le clic droit vise (au lieu de garder) avec une arme de tir.
+static func can_aim(weapon: String) -> bool:
+	return WEAPONS[weapon].speed > 0.0
+
+
+static func is_head(height: float) -> bool:
+	return height >= HEAD_LOW and height <= HEAD_HIGH
 
 
 ## Objet utile à qui porte cette armure, ces bandages, ces flèches et ce bouclier.

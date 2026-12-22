@@ -21,6 +21,13 @@ const MAX_FLOOR_ANGLE := 48.0 ## degrés
 const STEP_HEIGHT := 0.4      ## marche franchie sans sauter (bord de pont, pierre)
 const SWIM_Y := -1.25         ## hauteur des pieds à la nage (mer à y = 0)
 const MIN_GAP := Rules.MIN_SEPARATION
+const AIM_BLEND := 0.15       ## secondes pour passer en visée
+const AIM_DISTANCE := 2.6     ## recul de la caméra en visée
+const AIM_SHOULDER := 0.85     ## décalage vers l'épaule droite
+const FOV := 70.0
+const AIM_FOV := 48.0
+const PIVOT_HEIGHT := 2.25    ## la visée, au centre de l'écran, passe au-dessus de la tête
+const AIM_PIVOT_HEIGHT := 2.0
 const RESCUE_DEPTH := 3.0     ## sous le relief de plus que cela : on replace le joueur
 
 ## À fixer avant add_child : clavier, souris et caméra.
@@ -37,6 +44,8 @@ var wants_block := false     ## maintenu
 var combat: Dictionary = {}  ## copie de client.me ; vide en promenade
 var controls_enabled := true ## faux après la mort
 var healing := false         ## un soin en cours empêche de courir
+var aiming := false          ## visée à l'arc ou à l'arbalète
+var aim_pitch := 0.0         ## hauteur de la visée (radians), pour la pose
 var allow_fly := false       ## vol libre, en promenade seulement
 var blockers := PackedVector3Array() ## pieds des combattants proches, à ne pas traverser
 
@@ -55,6 +64,8 @@ var _arms: Array[Node3D] = []
 var _phase := 0.0
 var _hand: Node3D
 var _shield: Node3D
+var _distance := 5.0     ## recul choisi à la molette
+var _aim_blend := 0.0
 var _capture_click := false ## le clic qui reprend la souris n'attaque pas
 var _roll_wait := 0.0    ## roulade demandée, encore valable
 var _roll_left := 0.0    ## roulade en cours, chez le joueur
@@ -176,13 +187,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and captured:
 		var motion: Vector2 = event.screen_relative * 0.0025
+		motion *= _camera.fov / FOV # plus fin en visée
 		_yaw.rotation.y -= motion.x
 		_pitch.rotation.x = clampf(_pitch.rotation.x - motion.y, -1.35, 1.0)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_arm.spring_length = maxf(_arm.spring_length - 0.8, 2.0)
+			_distance = maxf(_distance - 0.8, 2.0)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_arm.spring_length = minf(_arm.spring_length + 0.8, 16.0)
+			_distance = minf(_distance + 0.8, 16.0)
 		elif event.button_index == MOUSE_BUTTON_LEFT and not captured:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			_capture_click = true
@@ -290,7 +302,26 @@ func _ground_speed() -> float:
 				and Rules.can_guard(weapon if weapon != "" else "fists", combat.shield)
 		swinging = combat.windup > 0.0
 		staggered = combat.stagger > 0.0
-	return Rules.move_speed(wants_run, healing, guarding, swinging, staggered)
+	return Rules.move_speed(wants_run, healing, guarding, swinging, staggered, aiming)
+
+
+# --- Visée -------------------------------------------------------------------
+
+## Mêmes conditions que le serveur : bouton de garde tenu avec une arme de tir.
+func _update_aim(delta: float) -> void:
+	aiming = false
+	if wants_block and controls_enabled and not flying and _roll_left <= 0.0 \
+			and not combat.is_empty() and combat.stagger <= 0.0 and combat.roll_left <= 0.0:
+		var held: String = combat.weapons[combat.slot]
+		aiming = held != "" and Rules.can_aim(held)
+	_aim_blend = move_toward(_aim_blend, 1.0 if aiming else 0.0, delta / AIM_BLEND)
+	if _camera == null:
+		return
+	var k := smoothstep(0.0, 1.0, _aim_blend)
+	_camera.fov = lerpf(FOV, AIM_FOV, k)
+	_arm.spring_length = lerpf(_distance, AIM_DISTANCE, k)
+	_arm.position.x = AIM_SHOULDER * k
+	_yaw.position.y = lerpf(PIVOT_HEIGHT, AIM_PIVOT_HEIGHT, k)
 
 
 # --- Mouvement ---------------------------------------------------------------
@@ -298,6 +329,7 @@ func _ground_speed() -> float:
 func _physics_process(delta: float) -> void:
 	if local_control:
 		_read_keyboard()
+	_update_aim(delta)
 	if flying:
 		_roll_wait = 0.0
 		_roll_left = 0.0
@@ -420,6 +452,12 @@ func _animate(delta: float) -> void:
 	if (wants_attack or wants_block or swinging) and _yaw != null and _roll_left <= 0.0:
 		heading = _yaw.rotation.y
 		_model.rotation.y = heading
+	aim_pitch = 0.0
+	if aiming and _camera != null: # regarde la cible, pas l'axe de la caméra
+		var aim := aim_direction()
+		heading = atan2(-aim.x, -aim.z)
+		_model.rotation.y = heading
+		aim_pitch = asin(clampf(aim.y, -1.0, 1.0))
 	var swing := sin(_phase) * clampf(speed / RUN_SPEED, 0.0, 1.0) * 1.0
 	if flying:
 		swing = 0.0
@@ -487,7 +525,7 @@ func _build_model() -> void:
 
 func _build_camera() -> void:
 	_yaw = Node3D.new()
-	_yaw.position.y = 2.25 # la visée, au centre de l'écran, passe au-dessus de la tête
+	_yaw.position.y = PIVOT_HEIGHT
 	add_child(_yaw)
 	_pitch = Node3D.new()
 	_pitch.rotation.x = -0.25
@@ -496,12 +534,12 @@ func _build_camera() -> void:
 	var probe := SphereShape3D.new()
 	probe.radius = 0.25
 	_arm.shape = probe
-	_arm.spring_length = 5.0
+	_arm.spring_length = _distance
 	_arm.collision_mask = 1
 	_arm.add_excluded_object(get_rid())
 	_pitch.add_child(_arm)
 	_camera = Camera3D.new()
 	_camera.far = 4000.0
-	_camera.fov = 70.0
+	_camera.fov = FOV
 	_arm.add_child(_camera)
 	_camera.make_current()
