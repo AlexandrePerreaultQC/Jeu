@@ -143,17 +143,33 @@ func _test_paths() -> void:
 					failed += 1
 			# Et le champ de déplacement fait sortir.
 			var next := _nav.follow(_nav.gate_field(), goal)
-			if next == Vector2.INF or not (homes.walk_clear(goal, next) or next == home.inside):
+			if next == Vector2.INF or not homes.walk_clear(goal, next):
 				_check(false, "le champ ne fait pas sortir de la maison %d" % home.id)
+	# De n'importe où dans une maison, meubles compris, le champ ramène dehors.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var trapped := 0
+	for home in homes.list:
+		for k in 12:
+			var p: Vector3 = home.xf * Vector3(rng.randf_range(-1, 1) * home.half.x, 0, rng.randf_range(-1, 1) * home.half.y)
+			var pos := Vector2(p.x, p.z)
+			if not homes.is_free(pos.x, pos.y):
+				continue
+			for n in 200:
+				if homes.at(pos.x, pos.y).is_empty():
+					break
+				pos = _follow(pos, PackedVector2Array([_nav.follow(_nav.gate_field(), pos)]), 1, 0.01)
+			trapped += int(not homes.at(pos.x, pos.y).is_empty())
+	_check(trapped == 0, "%d bot(s) coincés dans une maison" % trapped)
 	_check(failed * 50 <= legs, "%d trajets manqués sur %d" % [failed, legs])
 
 
 ## Suit un chemin comme un bot éveillé, murs compris.
-func _follow(pos: Vector2, path: PackedVector2Array) -> Vector2:
+func _follow(pos: Vector2, path: PackedVector2Array, steps := 3000, near := 0.8) -> Vector2:
 	var pace := Rules.RUN_SPEED * Rules.TICK
 	var at := 0
-	for n in 3000:
-		while at < path.size() and pos.distance_to(path[at]) <= 0.8:
+	for n in steps:
+		while at < path.size() and pos.distance_to(path[at]) <= near:
 			at += 1
 		if at >= path.size():
 			break

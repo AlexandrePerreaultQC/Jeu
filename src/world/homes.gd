@@ -144,10 +144,20 @@ func open_cell(data: IslandData, p: Vector2, field: PackedInt32Array) -> int:
 				continue
 			var q := data.cell_pos(n)
 			var dist := q.distance_squared_to(p)
-			if dist < best_d and walk_clear(p, q):
+			if dist < best_d and walk_clear(p, q) and not _across_wall(data, p, q):
 				best_d = dist
 				best = n
 	return best
+
+
+## Une case pleine (rempart, puits) sépare-t-elle ces deux points proches ?
+static func _across_wall(data: IslandData, a: Vector2, b: Vector2) -> bool:
+	var steps := ceili(a.distance_to(b))
+	for k in range(1, steps):
+		var p := a.lerp(b, float(k) / steps)
+		if data.blocked[data.index_at(p.x, p.y)] == 1:
+			return true
+	return false
 
 
 ## Fraction du segment avant un mur, un meuble ou un toit ; 1 s'il n'y en a pas.

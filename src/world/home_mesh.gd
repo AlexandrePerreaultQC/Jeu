@@ -66,7 +66,7 @@ static func _corners(mb: MeshBuilder, xf: Transform3D, style: Dictionary, hx: fl
 		for z: float in [-hz, hz]:
 			# Le montant dépasse surtout vers le dehors.
 			var c := Vector3(x - signf(x) * r * 0.6, 0, z - signf(z) * r * 0.6)
-			mb.box(xf, c + Vector3(-r, -0.3, -r), c + Vector3(r, height, r), trim)
+			mb.box(xf, c + Vector3(-r, -0.3, -r), c + Vector3(r, height - 0.15, r), trim)
 
 
 ## Soubassement, bandeaux, encadrements et volets d'un mur.

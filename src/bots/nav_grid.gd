@@ -182,7 +182,7 @@ func follow(field: PackedInt32Array, p: Vector2) -> Vector2:
 	if homes.touch[c] == 1:
 		var home := homes.at(p.x, p.y)
 		if not home.is_empty(): # d'abord sortir
-			return home.outside if homes.walk_clear(p, home.outside) else home.inside
+			return _way_out(home, p)[0]
 		if field[c] >= 0 and not homes.walk_clear(p, data.cell_pos(field[c])):
 			var beside := homes.open_cell(data, p, field)
 			if beside >= 0 and (beside != c or p.distance_to(data.cell_pos(c)) > 0.5):
@@ -302,13 +302,13 @@ func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
 	if out.is_empty() and into.is_empty():
 		return _cell_path(from, to, max_cells)
 	if not out.is_empty() and not into.is_empty() and out.id == into.id:
-		return PackedVector2Array([to])
+		if homes.walk_clear(from, to):
+			return PackedVector2Array([to])
+		return PackedVector2Array([home_middle(out), to]) # contourner un meuble
 	var points := PackedVector2Array()
 	var start := from
 	if not out.is_empty():
-		if not homes.walk_clear(from, out.outside):
-			points.append(out.inside)
-		points.append(out.outside)
+		points = _way_out(out, from)
 		start = out.outside
 	var goal := to
 	if not into.is_empty():
@@ -327,6 +327,29 @@ func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
 		points.append(into.inside)
 		points.append(to)
 	return points
+
+
+## Milieu d'une maison, toujours libre de meubles.
+static func home_middle(home: Dictionary) -> Vector2:
+	var xf: Transform3D = home.xf
+	return Vector2(xf.origin.x, xf.origin.z)
+
+
+## Points à suivre pour sortir d'une maison, le dernier étant devant sa porte.
+func _way_out(home: Dictionary, p: Vector2) -> PackedVector2Array:
+	if homes.walk_clear(p, home.outside):
+		return PackedVector2Array([home.outside])
+	if homes.walk_clear(p, home.inside):
+		return PackedVector2Array([home.inside, home.outside])
+	var middle := home_middle(home)
+	if not homes.walk_clear(p, middle):
+		# Recoin entre deux meubles : un petit pas de côté d'où l'on voit le milieu.
+		for step: float in [0.4, 0.8, 1.2, 1.8]:
+			for k in 16:
+				var q := p + Vector2.from_angle(k * TAU / 16.0) * step
+				if homes.walk_clear(p, q) and homes.walk_clear(q, middle):
+					return PackedVector2Array([q, middle, home.inside, home.outside])
+	return PackedVector2Array([middle, home.inside, home.outside])
 
 
 func _home_at(p: Vector2) -> Dictionary:

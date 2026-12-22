@@ -41,7 +41,7 @@ const HOMES := {
 		"furniture": [
 			["hearth", Vector2(1, -1), Vector2(-2.3, 0), Vector3(1.5, 1.3, 0.8)],
 			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(1.1, 0.55, 2.1)],
-			["table", Vector2(1, 0), Vector2(-1.0, -0.9), Vector3(1.0, 0.8, 1.8)],
+			["table", Vector2(1, 0), Vector2(-1.0, -0.5), Vector3(1.0, 0.8, 1.8)],
 			["chest", Vector2(-1, 1), Vector2(0, -0.7), Vector3(1.1, 0.6, 0.7)],
 			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7)],
 		],
