@@ -43,6 +43,7 @@ Ajouts du 2026-12-22 (après-midi) :
 - **Viser** à l'arc et à l'arbalète, et **coups à la tête** plus forts (3, juste après le combat).
 - **Entrer dans les bâtiments** (fait pour les maisons, voir `monde.md` ; le donjon viendra avec le boss du château).
 - **Buissons** pour se cacher (fait, voir `monde.md` ; s'accroupir viendra avec la discrétion).
+- À corriger (rare) : un bot né dans un recoin derrière un meuble peut y rester 15 à 45 s. Pistes : tolérance plus courte que 0,8 m pour les points de recoin (`bot_brain.gd`, mode PATH) et `_to_middle` aussi pour un trajet dans la même maison (`nav_grid.gd`, `path`).
 - **Blocage** (3, fait dans le combat) : bloquer use doucement l'endurance ; sans bouclier, les dégâts sont réduits et l'endurance baisse ; une flèche arrêtée par un bouclier ne coûte presque rien.
 - **Lobby et serveur hébergé par un joueur** (5). Aucun hébergement payant n'est approuvé.
 
