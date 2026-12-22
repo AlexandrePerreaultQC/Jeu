@@ -59,6 +59,9 @@ var _capture_click := false ## le clic qui reprend la souris n'attaque pas
 var _roll_wait := 0.0    ## roulade demandée, encore valable
 var _roll_left := 0.0    ## roulade en cours, chez le joueur
 var _roll_dir := Vector3.ZERO
+## Coup ou échange parti d'ici, pas encore visible dans « combat » : une roulade
+## demandée entre-temps serait refusée par le serveur, on ne l'anime pas.
+var _busy_left := 0.0
 
 
 func _ready() -> void:
@@ -74,6 +77,7 @@ func _ready() -> void:
 	shape.position.y = 0.9
 	add_child(shape)
 	_build_model()
+	action_requested.connect(_note_swap)
 	if local_control:
 		_build_camera()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -154,8 +158,9 @@ func _read_keyboard() -> void:
 	var pressed := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	_capture_click = _capture_click and pressed
 	wants_attack = pressed and not _capture_click and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	# V : secours pour les pavés tactiles, sans clic droit maintenu facile.
 	wants_block = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
-			and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+			and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or _key(KEY_V))
 	# Touches physiques : WASD en QWERTY, ZQSD en AZERTY, valable sur clavier canadien.
 	var x := float(_key(KEY_D) or _key(KEY_RIGHT)) - float(_key(KEY_A) or _key(KEY_LEFT))
 	var z := float(_key(KEY_S) or _key(KEY_DOWN)) - float(_key(KEY_W) or _key(KEY_UP))
@@ -244,7 +249,7 @@ func _start_roll(delta: float) -> void:
 			_roll_wait = 0.0
 			action_requested.emit("roll", _roll_angle())
 			return
-		if combat.windup > 0.0 or combat.recover > 0.0 or combat.stagger > 0.0 \
+		if _busy_left > 0.0 or combat.windup > 0.0 or combat.recover > 0.0 or combat.stagger > 0.0 \
 				or combat.roll_left > 0.0:
 			return
 	var angle := _roll_angle()
@@ -254,6 +259,26 @@ func _start_roll(delta: float) -> void:
 	action_requested.emit("roll", angle)
 
 
+## Retient un coup qui part (à appeler à chaque pas physique).
+func _note_attack(delta: float) -> void:
+	_busy_left = maxf(_busy_left - delta, 0.0)
+	if not wants_attack or combat.is_empty() or _busy_left > 0.0 or _roll_left > 0.0 \
+			or combat.cooldown > 0.0 or combat.windup > 0.0 or combat.recover > 0.0 \
+			or combat.stagger > 0.0 or combat.roll_left > 0.0:
+		return
+	var held: String = combat.weapons[combat.slot]
+	if held == "" or (Rules.WEAPONS[held].speed > 0.0 and combat.arrows <= 0):
+		held = "fists"
+	var stats: Dictionary = Rules.WEAPONS[held]
+	if combat.stamina >= stats.cost:
+		_busy_left = stats.windup + Rules.RECOVERY
+
+
+func _note_swap(action: String, value: int) -> void:
+	if not combat.is_empty() and (action == "swap" or (action == "slot" and value != combat.slot)):
+		_busy_left += Rules.SWAP_SECONDS
+
+
 ## Vitesse au sol : mêmes ralentis que ceux du serveur.
 func _ground_speed() -> float:
 	var guarding := false
@@ -261,7 +286,7 @@ func _ground_speed() -> float:
 	var staggered := false
 	if not combat.is_empty():
 		var weapon: String = combat.weapons[combat.slot]
-		guarding = wants_block and combat.stamina > 0.0 \
+		guarding = wants_block and combat.stamina > 0.0 and not combat.get("guard_lock", false) \
 				and Rules.can_guard(weapon if weapon != "" else "fists", combat.shield)
 		swinging = combat.windup > 0.0
 		staggered = combat.stagger > 0.0
@@ -278,6 +303,7 @@ func _physics_process(delta: float) -> void:
 		_roll_left = 0.0
 		_fly(delta)
 	else:
+		_note_attack(delta)
 		_start_roll(delta)
 		_walk_or_swim(delta)
 		_keep_apart(delta)

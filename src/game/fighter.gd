@@ -54,6 +54,10 @@ var guard := false                 ## garde réellement levée
 var block_age := -1.0              ## depuis l'appui ; -1 bouton relâché
 var block_rest := 1.0              ## durée du dernier relâchement
 var parry_ready := false
+## Garde tombée à bout d'endurance ou brisée : 1 = bouton à relâcher, 2 = nouvel
+## appui attendu avec assez d'endurance, 0 = libre.
+var guard_lock := 0
+var steady_until := 0.0            ## pas de vacillement avant cet instant
 var stowed_cooldown := 0.0         ## délai de l'ensemble rangé
 var engaged_until := -1.0
 

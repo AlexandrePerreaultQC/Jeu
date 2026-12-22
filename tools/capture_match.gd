@@ -5,6 +5,7 @@ extends SceneTree
 ## (--fixed-fps rend les animations identiques d'une machine à l'autre)
 
 const Player := preload("res://src/player/player.gd")
+const Rules := preload("res://src/game/rules.gd")
 const SIZE := Vector2i(1600, 900)
 
 var _viewport: SubViewport
@@ -55,6 +56,8 @@ func _run() -> void:
 	_viewport.add_child(_camera)
 	_find_spot()
 
+	if "mains" in _only:
+		await _hands()
 	await _combat()
 	await _windup()
 	await _guard("garde", 0)
@@ -425,6 +428,73 @@ func _end(won: bool) -> void:
 	await _frames(30)
 	await _save(shot)
 	_stop()
+
+
+## Gros plans des armes en main (seulement avec --only=mains). Une image par état ;
+## colonnes : dague, épée, lance, hache, arc, arbalète ; lignes : joueur de face et de
+## profil, puis un autre combattant de face et de profil.
+func _hands() -> void:
+	const CELL := Vector2i(300, 360)
+	var weapons := ["dagger", "sword", "spear", "axe", "bow", "crossbow"]
+	_viewport.size = CELL
+	for state: String in ["repos", "marche_avant", "marche_arriere", "elan", "impact", "garde", "garde_bouclier"]:
+		var sheet := Image.create_empty(CELL.x * weapons.size(), CELL.y * 4, false, Image.FORMAT_RGB8)
+		for col in weapons.size():
+			var weapon: String = weapons[col]
+			for who in 2:
+				_start(_spot, _forward)
+				_hud.visible = false
+				_client.me.weapons = [weapon, ""]
+				_client.me.shield = 2 if state == "garde_bouclier" else 0
+				var target := _player
+				var guard: bool = state.begins_with("garde") and Rules.can_guard(weapon, 0)
+				if who == 0:
+					_client.me.guard = guard
+				else:
+					_player.visible = false
+					_client.me.weapons = ["", ""]
+					_fighter(2, _spot + Vector3.UP * 0.0, _forward, weapon, 0,
+							4.2 if state.begins_with("marche") else 0.0)
+					_state(2, _client.me.shield, guard)
+				await _frames(10)
+				if who == 1:
+					target = _view._fighters[2]
+				var id := 1 if who == 0 else 2
+				var step := 0.7 if state == "marche_avant" else -0.7
+				if state.begins_with("marche"):
+					if who == 0:
+						_player._arms[1].rotation.x = step
+						_player._arms[0].rotation.x = -step
+						_player._legs[1].rotation.x = -step
+						_player._legs[0].rotation.x = step
+					else:
+						target._phase = -signf(step) * PI * 0.5 - (4.0 + 4.2 * 1.1) / 30.0
+					await _frames(1)
+				elif state == "elan" or state == "impact":
+					var windup: float = Rules.WEAPONS[weapon].windup
+					_client.fighter_attacked.emit(id, weapon)
+					var seconds := windup * 0.7 if state == "elan" else windup
+					await _frames(maxi(roundi(seconds * 30.0), 1))
+				var right := _forward.cross(Vector3.UP)
+				for view in 2:
+					var from := _forward if view == 0 else right
+					_camera.fov = 40.0
+					_camera.look_at_from_position(_spot + from * 4.2 + Vector3.UP * 1.45,
+							_spot + Vector3.UP * 1.1)
+					# Une seule image de plus : la pose bouge à peine.
+					await RenderingServer.frame_post_draw
+					await process_frame
+					await RenderingServer.frame_post_draw
+					var shot := _viewport.get_texture().get_image()
+					shot.convert(Image.FORMAT_RGB8)
+					sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, CELL), Vector2i(col * CELL.x, (who * 2 + view) * CELL.y))
+				_client.fighters.clear()
+				_stop()
+				await _frames(1)
+		sheet.save_png("%s/mains_%s.png" % [_out, state])
+		print("image mains ", state)
+	_viewport.size = SIZE
+	_camera.fov = 70.0
 
 
 func _wanted(shot: String) -> bool:

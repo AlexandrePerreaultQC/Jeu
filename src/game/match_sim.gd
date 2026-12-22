@@ -190,8 +190,12 @@ func _act(f: Fighter, dt: float) -> void:
 				and f.stagger_left <= 0.0 and f.roll_left <= 0.0:
 			f.heal_left = Rules.HEAL_SECONDS
 		i.heal = false
-	f.guard = i.block and f.stamina > 0.0 and not f.busy() \
-			and Rules.can_guard(f.weapon(), f.shield)
+	var able := Rules.can_guard(f.weapon(), f.shield)
+	if i.block and able and f.stamina <= 0.0:
+		f.guard_lock = 1
+	elif f.guard_lock == 2 and i.block and f.stamina >= Rules.GUARD_REARM - 0.001:
+		f.guard_lock = 0
+	f.guard = i.block and able and f.guard_lock == 0 and f.stamina > 0.0 and not f.busy()
 	if f.guard:
 		f.heal_left = 0.0 # lever la garde annule le soin, sans consommer le bandage
 
@@ -215,11 +219,13 @@ static func _less(left: float, dt: float) -> float:
 
 ## Appui et relâchement du bouton de garde, dont dépend la parade.
 func _read_block(f: Fighter, dt: float) -> void:
+	if not f.intent.block and f.guard_lock == 1:
+		f.guard_lock = 2
 	if f.intent.block:
 		if f.block_age < 0.0:
 			f.block_age = 0.0
 			f.parry_ready = f.block_rest + dt >= Rules.PARRY_REST - 0.001
-			if f.stamina <= 0.0:
+			if f.stamina <= 0.0 or (f.guard_lock != 0 and f.stamina < Rules.GUARD_REARM):
 				_tired(f)
 		else:
 			f.block_age += dt
@@ -471,12 +477,17 @@ func _recover(f: Fighter, dt: float) -> void:
 			f.heal_left = 0.0
 			f.hp = minf(f.hp + Rules.HEAL_AMOUNT, Rules.MAX_HP)
 			f.bandages -= 1
+	if f.guard: # tenir la garde use, et rien ne revient
+		f.stamina = maxf(f.stamina - Rules.GUARD_UPKEEP * dt, 0.0)
+		if f.stamina < 0.001:
+			f.stamina = 0.0
+			f.guard = false
+			f.guard_lock = 1
+		return
 	if f.stamina_wait > 0.0 or f.swing != "" or f.roll_left > 0.0 or f.stamina >= Rules.MAX_STAMINA:
 		return
 	var rate := Rules.STAMINA_REGEN
-	if f.guard:
-		rate = Rules.STAMINA_REGEN_GUARD
-	elif f.intent.run and f.intent.move_dir.length_squared() > 0.01 and f.heal_left <= 0.0 \
+	if f.intent.run and f.intent.move_dir.length_squared() > 0.01 and f.heal_left <= 0.0 \
 			and f.stagger_left <= 0.0:
 		rate = Rules.STAMINA_REGEN_RUN
 	f.stamina = minf(f.stamina + rate * dt, Rules.MAX_STAMINA)
@@ -555,7 +566,7 @@ func _guards(f: Fighter, hit: Dictionary) -> bool:
 
 ## Parades, pertes de garde et dégâts qui passent. Les coups d'un même tic sur une
 ## même cible sont jugés ensemble : leur ordre ne change rien.
-func _guard_hits(staggers: Dictionary) -> void:
+func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 	var drains := {} ## id de la cible -> endurance demandée par ses coups gardés
 	var passed: Array[Dictionary] = []
 	for hit in _hits:
@@ -571,18 +582,20 @@ func _guard_hits(staggers: Dictionary) -> void:
 		hit.shield = shield
 		hit.parry = f.parry_ready and f.block_age <= Rules.PARRY_WINDOW + 0.001
 		if not hit.parry:
-			hit.drain = hit.damage * float(Rules.WEAPONS[hit.cause].crush) * Rules.SHIELD_DRAIN[shield]
+			hit.drain = Rules.ARROW_SHIELD_DRAIN if not melee else \
+					hit.damage * float(Rules.WEAPONS[hit.cause].crush) * Rules.SHIELD_DRAIN[shield]
 			drains[f.id] = drains.get(f.id, 0.0) + hit.drain
 	for hit in _hits:
 		var f: Fighter = hit.to
 		if hit.parry:
 			f.stamina = minf(f.stamina + Rules.PARRY_GAIN, Rules.MAX_STAMINA)
-	var broken := {}
 	for id: int in drains:
 		var f := fighters[id - 1]
 		if drains[id] >= f.stamina - 0.001:
 			broken[id] = true
 			f.stamina = 0.0
+			f.guard = false
+			f.guard_lock = 1
 			staggers[id] = maxf(staggers.get(id, 0.0), Rules.BREAK_STAGGER)
 		else:
 			f.stamina -= drains[id]
@@ -638,7 +651,8 @@ func _resolve(hp_before: Dictionary) -> void:
 	var dead: Array[Fighter] = []
 	var killer := {}
 	var staggers := {} ## id -> durée du vacillement
-	_guard_hits(staggers)
+	var broken := {} ## id -> garde brisée à ce tic
+	_guard_hits(staggers, broken)
 	for d in _damage:
 		var f: Fighter = d.to
 		if f.hp <= 0.0001:
@@ -655,8 +669,11 @@ func _resolve(hp_before: Dictionary) -> void:
 			dead.append(f)
 			killer[f.id] = d
 	for id: int in staggers:
-		if fighters[id - 1].hp > 0.0:
-			_stagger(fighters[id - 1], staggers[id])
+		var f := fighters[id - 1]
+		if f.hp > 0.0 and time >= f.steady_until - 0.001:
+			_stagger(f, staggers[id])
+	for id: int in broken:
+		fighters[id - 1].steady_until = time + Rules.STAGGER_REST
 	if not dead.is_empty():
 		for f in dead:
 			var by: int = killer[f.id].by

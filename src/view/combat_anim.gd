@@ -124,6 +124,26 @@ func roll_transform(yaw: float) -> Transform3D:
 	return Transform3D(turn, HIPS - turn * HIPS + Vector3.DOWN * 0.12 * sin(k * PI))
 
 
+## Port d'une arme au repos et à la marche : [rotation x du bras droit, inclinaison de
+## l'arme]. L'arc et l'arbalète se tiennent l'avant-bras avancé. Sans effet cumulé : on
+## peut redonner au bras la valeur rendue (le joueur la relit à chaque image).
+static func carry(weapon: String, base_r: float) -> Vector2:
+	match weapon:
+		"bow":
+			var x := clampf(base_r, 0.6, 0.85)
+			return Vector2(x, PI * 0.5 - x) # arc vertical
+		"crossbow":
+			var x := clampf(base_r, 0.45, 0.7)
+			return Vector2(x, 1.2 - x) # pointée devant, un peu vers le sol
+		"spear":
+			var back := maxf(base_r, -0.1)
+			return Vector2(back, 1.3 - maxf(back, 0.0))
+	# Lame ou fer dressés vers l'avant. Le bras armé balance peu en arrière : sinon
+	# l'arme traverse l'avant-bras pendant la marche.
+	var arm := maxf(base_r, -0.1)
+	return Vector2(arm, 1.15 - maxf(arm, 0.0) * 0.6)
+
+
 ## Pose voulue. base_l, base_r : rotation x des bras donnée par la marche ; rest_hand :
 ## inclinaison de l'arme au repos. Rend {la, ra, hand, aim, shield, twist, lean, lunge, legs}.
 ## « aim » non nul : direction de l'arme, qui remplace « hand » ; « legs » NAN : marche.
@@ -235,8 +255,6 @@ func _attack_pose(p: Dictionary) -> void:
 	var windup: float = Rules.WEAPONS[attack_weapon].windup
 	var keys := strike_keys(attack_weapon)
 	var rest := _key(p.ra, p.la, p.hand, p.twist, p.lean, p.lunge)
-	if attack_weapon in ["bow", "crossbow"]:
-		rest[2] = 0.0
 	var now: Array
 	if attack < windup:
 		var k := attack / windup
@@ -257,7 +275,16 @@ func _attack_pose(p: Dictionary) -> void:
 
 
 ## Rotation de l'arme par rapport au bras qui la tient.
-static func hand_basis(p: Dictionary, arm: Basis) -> Basis:
-	if p.aim == Vector3.ZERO:
-		return Basis(Vector3.RIGHT, p.hand)
-	return arm.orthonormalized().inverse() * Basis.looking_at(p.aim, Vector3.UP)
+static func hand_basis(p: Dictionary, arm: Basis, weapon: String) -> Basis:
+	if p.aim != Vector3.ZERO:
+		var across := arm.orthonormalized().inverse() * Basis.looking_at(p.aim, Vector3.UP)
+		if weapon == "axe":
+			across = across * Basis(Vector3.BACK, PI * 0.75) # fer devant et vers le haut
+		return across
+	var held := Basis(Vector3.RIGHT, p.hand)
+	if weapon == "bow":
+		# La corde passe à côté de l'avant-bras : vers l'extérieur au repos, vers la main
+		# gauche quand le bras est tendu pour tirer.
+		var drawn := clampf(((p.ra as Vector3).x - 0.85) / 0.72, 0.0, 1.0)
+		held = held * Basis(Vector3.BACK, lerpf(-1.05, 0.8, drawn))
+	return held

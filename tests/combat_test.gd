@@ -43,6 +43,7 @@ func _run() -> void:
 	_test_impact()
 	_test_guard()
 	_test_parry()
+	_test_held_guard()
 	_test_stagger()
 	_test_roll()
 	_test_swap()
@@ -148,7 +149,7 @@ func _test_stamina() -> void:
 	_step(sim)
 	_check(is_equal_approx(a.stamina, 79.25), "retour à 25/s : %.2f" % a.stamina)
 	# En courant, puis garde levée.
-	for case: Array in [[true, false, Rules.STAMINA_REGEN_RUN], [false, true, Rules.STAMINA_REGEN_GUARD],
+	for case: Array in [[true, false, Rules.STAMINA_REGEN_RUN], [false, true, -Rules.GUARD_UPKEEP],
 			[false, false, Rules.STAMINA_REGEN]]:
 		a.stamina = 50.0
 		a.intent.run = case[0]
@@ -233,9 +234,10 @@ func _test_guard() -> void:
 			var b := sim.fighters[1]
 			b.intent.block = true
 			_step(sim, 10)
+			b.stamina = 100.0
 			_swing(sim)
 			var passing: float = stats.damage * g[2]
-			var lost: float = stats.damage * stats.crush * g[3]
+			var lost: float = stats.damage * stats.crush * g[3] + _upkeep(key)
 			_check(is_equal_approx(100.0 - b.hp, passing) and is_equal_approx(100.0 - b.stamina, lost),
 					"%s contre %s/%d : %.2f dégâts, %.2f d'endurance (au lieu de %.2f, %.2f)" % [
 					key, g[0], g[1], 100.0 - b.hp, 100.0 - b.stamina, passing, lost])
@@ -255,11 +257,13 @@ func _test_guard() -> void:
 			var b := sim.fighters[1]
 			b.intent.block = true
 			_step(sim, 10)
+			b.stamina = 100.0
 			_swing(sim)
 			var passing: float = Rules.WEAPONS[key].damage if shield == 0 else 0.0
 			_check(is_equal_approx(100.0 - b.hp, passing),
 					"%s contre bouclier %d : %.1f dégâts" % [key, shield, 100.0 - b.hp])
-			_check((b.stamina < 100.0) == (shield > 0), "%s contre bouclier %d : %.1f d'endurance" % [
+			var lost: float = _upkeep(key) + (Rules.ARROW_SHIELD_DRAIN if shield > 0 else 0.0)
+			_check(is_equal_approx(100.0 - b.stamina, lost), "%s contre bouclier %d : %.1f d'endurance" % [
 					key, shield, b.stamina])
 	# L'arc ne garde pas, et le bouclier est alors au dos.
 	var sim := _pair("sword", "bow", 2)
@@ -276,7 +280,7 @@ func _test_guard() -> void:
 	_check(is_equal_approx(100.0 - sim.fighters[1].hp, 28.0 * 0.2 * 0.5), "garde et armure : %.2f" % [
 			100.0 - sim.fighters[1].hp])
 	# Bris au 3e coup de hache, au 6e d'épée.
-	for case: Array in [["axe", 3], ["sword", 6]]:
+	for case: Array in [["axe", 3], ["sword", 5]]:
 		sim = _pair(case[0], "sword", 1)
 		var b := sim.fighters[1]
 		b.intent.block = true
@@ -298,8 +302,10 @@ func _test_guard() -> void:
 	sim.tick = 100
 	sim.fighters[1].intent.block = true
 	_step(sim, 10)
+	sim.fighters[1].stamina = 100.0
 	_swing(sim)
-	_check(sim.fighters[1].hp == 100.0 and sim.fighters[1].stamina == 100.0
+	_check(sim.fighters[1].hp == 100.0
+			and is_equal_approx(sim.fighters[1].stamina, 100.0 - _upkeep("sword"))
 			and _count("blocked") == 0, "garde pendant la trêve")
 
 
@@ -320,21 +326,24 @@ func _parry_case(delay: float, rest: float, weapon := "axe", shield := 1) -> Arr
 	var depart := lead - (windup - before)
 	b.stamina = 50.0
 	b.stamina_wait = 10.0
+	var held := 0 # tics de garde, chacun usant un peu d'endurance
 	for t in lead + before + 1:
 		b.intent.block = t < lead - released or t >= lead
+		held += int(b.intent.block)
 		a.intent.attack = t == depart
 		_step(sim)
 	var parried := _events.any(func(e: Dictionary) -> bool: return e.t == "blocked" and e.parry)
-	return [parried, b.hp, b.stamina, a.stagger_left]
+	return [parried, b.hp, b.stamina + held * Rules.GUARD_UPKEEP * Rules.TICK, a.stagger_left]
 
 
 func _test_parry() -> void:
-	var r := _parry_case(0.2, 0.5)
-	_check(r[0] and r[1] == 100.0 and r[2] == 65.0 and r[3] > 0.7, "parade à 0,20 s : %s" % [r])
+	var r := _parry_case(0.1, 0.5)
+	_check(r[0] and r[1] == 100.0 and is_equal_approx(r[2], 65.0) and r[3] > 0.7,
+			"parade à 0,10 s : %s" % [r])
 	r = _parry_case(0.0, 0.6)
 	_check(r[0], "parade à l'appui : %s" % [r])
-	r = _parry_case(0.25, 0.5)
-	_check(not r[0] and r[1] < 100.0 and r[3] == 0.0, "parade à 0,25 s : %s" % [r])
+	r = _parry_case(0.15, 0.5)
+	_check(not r[0] and r[1] < 100.0 and r[3] == 0.0, "parade à 0,15 s : %s" % [r])
 	r = _parry_case(0.1, 0.45)
 	_check(not r[0], "parade après 0,45 s relâché : %s" % [r])
 	# Flèche : parée avec un bouclier, sans faire vaciller le tireur.
@@ -349,7 +358,8 @@ func _test_parry() -> void:
 	a.intent.attack = false
 	_step(sim, 2)
 	_check(_events.any(func(e: Dictionary) -> bool: return e.t == "blocked" and e.parry)
-			and b.hp == 100.0 and b.stamina == 65.0 and a.stagger_left == 0.0,
+			and b.hp == 100.0 and is_equal_approx(b.stamina, 65.0 - 3.0 * Rules.GUARD_UPKEEP * Rules.TICK)
+			and a.stagger_left == 0.0,
 			"flèche parée : %.0f PV, %.0f, vacillement %.2f" % [b.hp, b.stamina, a.stagger_left])
 	# Deux coups au même tic : même résultat en inversant les numéros.
 	var results := []
@@ -372,6 +382,67 @@ func _test_parry() -> void:
 		results.append([a.hp, b.hp, a.stamina, b.stamina])
 	_check(results[0] == results[1] and results[0][0] == 72.0 and results[0][1] == 72.0,
 			"coups simultanés : %s / %s" % [results[0], results[1]])
+
+
+## Endurance usée par la garde pendant un _swing avec cette arme.
+func _upkeep(weapon: String) -> float:
+	var stats: Dictionary = Rules.WEAPONS[weapon]
+	var ticks := 1 + _ticks_of(stats.windup) + (4 if stats.speed > 0.0 else 0)
+	return ticks * Rules.GUARD_UPKEEP * Rules.TICK
+
+
+## Garde tenue : pas de vacillement en boucle, ni de garde relevée sans nouvel appui.
+func _test_held_guard() -> void:
+	# Hache répétée contre une garde jamais relâchée.
+	var sim := _pair("axe", "sword", 1)
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	b.intent.block = true
+	a.intent.attack = true
+	var breaks := 0
+	var staggers := 0
+	var was := false
+	for t in 200:
+		a.stamina = Rules.MAX_STAMINA
+		b.hp = 100.0
+		_events.clear()
+		_step(sim)
+		breaks += int(_events.any(func(e: Dictionary) -> bool: return e.t == "blocked" and e.broken))
+		staggers += int(b.stagger_left > 0.0 and not was)
+		was = b.stagger_left > 0.0
+	_check(breaks == 1 and staggers == 1 and not b.guard,
+			"garde tenue, hache répétée : %d bris, %d vacillement(s)" % [breaks, staggers])
+	# Nouvel appui avec trop peu d'endurance : la garde reste basse.
+	a.intent.attack = false
+	_step(sim, 20)
+	b.intent.block = false
+	_step(sim)
+	b.stamina = Rules.GUARD_REARM - 5.0
+	b.stamina_wait = 10.0
+	b.intent.block = true
+	_step(sim, 2)
+	_check(not b.guard, "garde relevée sous le seuil")
+	b.stamina = Rules.GUARD_REARM
+	_step(sim)
+	_check(b.guard, "garde non relevée après un nouvel appui")
+	# Tenue à bout d'endurance : elle tombe et ne remonte pas seule.
+	b.stamina = 0.3
+	b.stamina_wait = 0.0
+	_step(sim, 2)
+	_check(not b.guard and b.stagger_left == 0.0, "garde tenue sans endurance")
+	_step(sim, 60)
+	_check(not b.guard and b.stamina > Rules.GUARD_REARM, "garde remontée sans nouvel appui")
+	# Second bris dans les 1,5 s : la garde tombe, sans vacillement.
+	sim = _pair("axe", "sword", 1)
+	b = sim.fighters[1]
+	b.intent.block = true
+	_step(sim, 10)
+	b.steady_until = sim.time + Rules.STAGGER_REST
+	b.stamina = 25.0
+	_events.clear()
+	_swing(sim)
+	_check(_events.any(func(e: Dictionary) -> bool: return e.t == "blocked" and e.broken)
+			and b.stagger_left == 0.0 and not b.guard, "second vacillement avant 1,5 s")
 
 
 func _test_stagger() -> void:

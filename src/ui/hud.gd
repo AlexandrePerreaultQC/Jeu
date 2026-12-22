@@ -11,7 +11,7 @@ const HELP := "ZQSD / WASD ou flèches : marcher — Maj : courir — Espace : s
 		+ "Souris : regarder — molette : distance — Échap : libérer la souris\n" \
 		+ "M : carte — F : vol libre (Espace : monter, C : descendre) — R : nouvelle île"
 const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter — Clic gauche : attaquer\n" \
-		+ "Clic droit (maintenu) : bloquer, parer — Ctrl gauche ou bouton latéral : rouler\n" \
+		+ "Clic droit ou V (maintenu) : bloquer, parer — Ctrl gauche ou bouton latéral : rouler\n" \
 		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \
 		+ "E : ramasser — H : se soigner — molette : distance de caméra\n" \
 		+ "M : carte — R : nouvelle partie — Échap : libérer la souris"
@@ -101,6 +101,8 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.match_over.connect(_on_over)
 		client.fighter_blocked.connect(_on_blocked)
 		client.too_tired.connect(_on_tired)
+		if client.has_signal("guard_refused"):
+			client.connect("guard_refused", _on_guard_refused)
 
 
 func _label(font_size: int, color := Color.WHITE) -> Label:
@@ -396,6 +398,11 @@ func _on_tired() -> void:
 	_tired = TIRED_SECONDS
 
 
+## Les arguments éventuels du signal ne servent pas.
+func _on_guard_refused(_a: Variant = null, _b: Variant = null) -> void:
+	_call("Pas de garde avec un arc", DANGER)
+
+
 func _call(text: String, color: Color) -> void:
 	_call_label.text = text
 	_call_label.add_theme_color_override("font_color", color)
@@ -459,7 +466,8 @@ func _process(delta: float) -> void:
 	if _data == null or not is_instance_valid(_player):
 		return
 	_age += delta
-	_help.modulate.a = clampf(HELP_SECONDS - _age, 0.0, 1.0)
+	# Le rappel s'efface après quelques secondes et revient avec la carte.
+	_help.modulate.a = 1.0 if _map_root.visible else clampf(HELP_SECONDS - _age, 0.0, 1.0)
 	var p := _player.global_position
 	var text := "%s\nChâteau : %d m\nÎle n° %d" % [_data.zone_name(p.x, p.z),
 			roundi(Vector2(p.x, p.z).length()), _data.seed_value]

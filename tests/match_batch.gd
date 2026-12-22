@@ -178,7 +178,7 @@ func _play(number: int, with_human: bool) -> Dictionary:
 	var gestures := []
 	for key: String in GESTURES:
 		gestures.append("%s %d" % [GESTURES[key], sim.counts[key]])
-		if sim.counts[key] == 0 and key != "breaks":
+		if sim.counts[key] == 0:
 			_fail("aucun geste : %s" % GESTURES[key])
 	for key: String in sim.counts:
 		_counts[key] = _counts.get(key, 0) + sim.counts[key]

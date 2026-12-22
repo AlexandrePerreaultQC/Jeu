@@ -15,6 +15,8 @@ const PROP_CHUNK := 256.0      ## côté des morceaux de bâtiments et d'arbres
 const TREE_DETAIL := 450.0     ## au-delà, les arbres sont simplifiés
 const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
 const DOOR_ANGLE := 1.54
+const PALM_HEIGHT := 5.8
+const PALM_LEAN := 1.3
 
 const SAND := Color(0.83, 0.72, 0.49)
 const SEABED := Color(0.62, 0.62, 0.45)
@@ -716,6 +718,89 @@ func _build_bridges() -> void:
 
 # --- Végétation et rochers --------------------------------------------------
 
+## Axe du tronc du palmier : droit au pied (comme sa collision), puis courbé vers +x.
+static func _palm_axis(y: float) -> Vector3:
+	var u := maxf(y, 0.0) / PALM_HEIGHT
+	return Vector3(PALM_LEAN * u * u, y, 0)
+
+
+static func _palm(mb: MeshBuilder, detail: bool) -> void:
+	var bark := Color(0.56, 0.40, 0.24)
+	var sides := 7 if detail else 4
+	var count := 9 if detail else 3
+	# Chaque anneau s'évase puis le suivant repart plus étroit ; un rebord les raccorde.
+	var ys := PackedFloat32Array([-0.6]) # le pied s'enfonce dans le sol
+	for k in count + 1:
+		ys.append(PALM_HEIGHT * k / count)
+	var last: Array[Vector3] = []
+	for k in ys.size() - 1:
+		var narrow := lerpf(0.33, 0.18, maxf(ys[k], 0.0) / PALM_HEIGHT)
+		var wide := lerpf(0.33, 0.18, ys[k + 1] / PALM_HEIGHT) * 1.09
+		var low := _palm_ring(ys[k], 0.44 if k == 0 else narrow, sides)
+		var high := _palm_ring(ys[k + 1], 0.40 if k == 0 else wide, sides)
+		var tone := bark.darkened(0.12 * (k % 2))
+		for j in sides:
+			var l := (j + 1) % sides
+			mb.quad(low[j], low[l], high[l], high[j], tone)
+			if not last.is_empty():
+				mb.quad(last[j], last[l], low[l], low[j], tone)
+		last = high
+	var top := _palm_axis(PALM_HEIGHT)
+	for j in sides:
+		mb.tri(last[j], last[(j + 1) % sides], top + Vector3(0, 0.15, 0), bark.darkened(0.2))
+	var leaf := Color(0.27, 0.58, 0.20)
+	var fronds := 8 if detail else 6
+	for k in fronds:
+		var high := k % 2 == 1
+		_frond(mb, top, k * TAU / fronds + 0.3, 2.9 if high else 3.4, 1.5 if high else 0.6,
+				leaf.lightened(0.10) if high else leaf, 5 if detail else 3)
+	if not detail:
+		return
+	mb.blob(top + Vector3(0, 0.08, 0), Vector3(0.3, 0.36, 0.3), Color(0.40, 0.50, 0.18))
+	for k in 4:
+		var a := k * TAU / 4.0 + 0.7
+		mb.blob(top + Vector3(cos(a) * 0.28, -0.3 - 0.08 * (k % 2), sin(a) * 0.28), Vector3.ONE * 0.2,
+				Color(0.36, 0.23, 0.12).lightened(0.08 * (k % 2)))
+
+
+static func _palm_ring(y: float, radius: float, sides: int) -> Array[Vector3]:
+	var centre := _palm_axis(y)
+	var up := (_palm_axis(y + 0.05) - _palm_axis(y - 0.05)).normalized()
+	var u := up.cross(Vector3.BACK).normalized()
+	var v := up.cross(u)
+	var ring: Array[Vector3] = []
+	for j in sides:
+		var a := j * TAU / sides
+		ring.append(centre + (u * cos(a) + v * sin(a)) * radius)
+	return ring
+
+
+## Palme : nervure arquée qui part du sommet, folioles en dents de scie, visible des deux côtés.
+static func _frond(mb: MeshBuilder, top: Vector3, angle: float, length: float, rise: float, color: Color, steps: int) -> void:
+	var out := Vector3(cos(angle), 0, sin(angle))
+	var side := Vector3(-out.z, 0, out.x)
+	var spine: Array[Vector3] = []
+	for k in steps + 1:
+		var u := float(k) / steps
+		spine.append(top + out * length * u + Vector3(0, rise * 2.0 * u - (rise + 1.3) * u * u, 0))
+	for k in steps:
+		var a := spine[k]
+		var b := spine[k + 1]
+		var w := 0.7 * (1.0 - 0.55 * float(k) / steps)
+		var end := 1.0 - float(k + 1) / (steps + 1)
+		for s: float in [-1.0, 1.0]:
+			# Limbe continu, en dents de scie : chaque dent dépasse vers le bout et retombe.
+			var inner := a + side * s * w * 0.45 * (1.0 if k > 0 else 0.0) - Vector3(0, w * 0.15, 0)
+			var point := a.lerp(b, 1.15) + side * s * w * (0.5 + end * 0.6) - Vector3(0, w * 0.4, 0)
+			# Dessus clair, dessous sombre : le sens des triangles dépend du côté.
+			var under := color.darkened(0.15)
+			for t: Array in [[a, b, point], [a, point, inner]]:
+				var p1: Vector3 = t[1] if s < 0.0 else t[2]
+				var p2: Vector3 = t[2] if s < 0.0 else t[1]
+				mb.tri(t[0], p1, p2, color if s > 0.0 else color.darkened(0.07))
+				mb.tri(t[0], p2, p1, under)
+
+
 func _tree_mesh(kind: String, detail: bool) -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var id := Transform3D.IDENTITY
@@ -740,22 +825,7 @@ func _tree_mesh(kind: String, detail: bool) -> ArrayMesh:
 			else:
 				mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4, leaf)
 		"palm":
-			var leaf := Color(0.30, 0.62, 0.22)
-			var top := Vector3(0.9, 6.0, 0)
-			var mid := Vector3(0.3, 3.0, 0)
-			mb.cone(id, Vector3.ZERO, 0.34, 0.26, 3.0, 5, bark.lightened(0.15))
-			var lean := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0.2, 1, 0), Vector3(0, 0, 1)), mid)
-			mb.cone(lean, Vector3.ZERO, 0.28, 0.20, 3.0, 5, bark.lightened(0.15))
-			var fronds := 7 if detail else 4
-			for k in fronds:
-				var a := k * TAU / fronds
-				var out := Vector3(cos(a), 0, sin(a))
-				var side := Vector3(-out.z, 0, out.x) * 0.65
-				var elbow := top + out * 1.7 + Vector3(0, 0.45, 0)
-				var tip := top + out * 3.4 - Vector3(0, 0.9, 0)
-				for pts: Array in [[top, elbow + side, elbow - side], [elbow + side, tip, elbow - side]]:
-					mb.tri(pts[0], pts[1], pts[2], leaf)
-					mb.tri(pts[0], pts[2], pts[1], leaf.darkened(0.1))
+			_palm(mb, detail)
 		"rock":
 			var grey := Color(0.54, 0.51, 0.48)
 			mb.blob(Vector3(0, 0.5, 0), Vector3(1.6, 1.1, 1.3), grey, 0.28, 11)

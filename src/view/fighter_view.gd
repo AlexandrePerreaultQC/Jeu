@@ -180,12 +180,16 @@ func _animate(delta: float) -> void:
 	_set_weapon(anim.shown)
 	var left := swing * 0.8
 	var right := -swing * 0.8
+	var rest := 0.0
 	if anim.shown != "fists":
 		right = right * 0.35 + 0.35 # arme tenue un peu en avant, bien visible
-	var p := anim.pose(left, right, 0.0)
+		var held := CombatAnim.carry(anim.shown, right)
+		right = held.x
+		rest = held.y
+	var p := anim.pose(left, right, rest)
 	_arms[0].rotation = p.la
 	_arms[1].rotation = p.ra
-	_hand.basis = CombatAnim.hand_basis(p, _arms[1].basis)
+	_hand.basis = CombatAnim.hand_basis(p, _arms[1].basis, anim.shown)
 	if not is_nan(p.legs):
 		_legs[0].rotation.x = p.legs
 		_legs[1].rotation.x = p.legs

@@ -129,7 +129,8 @@ static func _halo_mesh(value: int) -> ArrayMesh:
 
 
 ## Arme tenue en main : poignée à l'origine, pointée vers -Z.
-## Arc : branches le long de Z, ventre vers -Y. Arbalète : fût le long de -Y.
+## Arc : branches le long de Z, poignée à l'origine, corde vers +Y. Arbalète : fût le long
+## de -Y. Hache : tranchant vers -Y (devant quand le manche est dressé).
 static func weapon_mesh(weapon: String) -> ArrayMesh:
 	var key := "w_" + weapon
 	if _cache.has(key):
@@ -149,20 +150,22 @@ static func weapon_mesh(weapon: String) -> ArrayMesh:
 		"axe":
 			mb.box(id, Vector3(-0.04, -0.04, -0.85), Vector3(0.04, 0.04, 0.2), WOOD)
 			# Fer : large tranchant d'un seul côté.
-			mb.hexa(id, [Vector3(-0.04, 0.0, -0.82), Vector3(0.04, 0.0, -0.82), Vector3(0.04, 0.0, -0.62), Vector3(-0.04, 0.0, -0.62)],
+			# Demi-tour autour du manche : le fer est dessiné vers +Y puis retourné.
+			var flip := Transform3D(Basis(Vector3.BACK, PI), Vector3.ZERO)
+			mb.hexa(flip, [Vector3(-0.04, 0.0, -0.82), Vector3(0.04, 0.0, -0.82), Vector3(0.04, 0.0, -0.62), Vector3(-0.04, 0.0, -0.62)],
 					[Vector3(-0.012, 0.36, -0.95), Vector3(0.012, 0.36, -0.95), Vector3(0.012, 0.36, -0.52), Vector3(-0.012, 0.36, -0.52)], STEEL)
-			mb.box(id, Vector3(-0.055, -0.13, -0.81), Vector3(0.055, 0.04, -0.63), IRON)
+			mb.box(flip, Vector3(-0.055, -0.13, -0.81), Vector3(0.055, 0.04, -0.63), IRON)
 		"spear":
 			mb.box(id, Vector3(-0.03, -0.03, -1.5), Vector3(0.03, 0.03, 0.8), WOOD)
 			mb.box(id, Vector3(-0.05, -0.05, -1.55), Vector3(0.05, 0.05, -1.42), RED)
 			_blade(mb, -1.55, -2.0, 0.09, STEEL)
 		"bow":
-			var pts := [Vector3(0, 0.14, -0.75), Vector3(0, -0.08, -0.45), Vector3(0, -0.16, 0),
-					Vector3(0, -0.08, 0.45), Vector3(0, 0.14, 0.75)]
+			var pts := [Vector3(0, 0.30, -0.75), Vector3(0, 0.08, -0.45), Vector3(0, 0.0, 0),
+					Vector3(0, 0.08, 0.45), Vector3(0, 0.30, 0.75)]
 			for k in 4:
 				_bar(mb, pts[k], pts[k + 1], 0.035, WOOD)
 			_bar(mb, pts[0], pts[4], 0.008, WHITE)
-			mb.box(id, Vector3(-0.045, -0.2, -0.09), Vector3(0.045, -0.11, 0.09), LEATHER)
+			mb.box(id, Vector3(-0.045, -0.045, -0.09), Vector3(0.045, 0.045, 0.09), LEATHER)
 		"crossbow":
 			mb.box(id, Vector3(-0.055, -0.62, -0.08), Vector3(0.055, 0.14, 0.04), WOOD)
 			_bar(mb, Vector3(-0.42, -0.42, -0.03), Vector3(0, -0.6, -0.03), 0.038, IRON)

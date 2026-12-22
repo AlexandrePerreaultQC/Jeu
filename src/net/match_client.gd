@@ -2,6 +2,7 @@ extends RefCounted
 ## Ce que ce joueur sait de la partie, hors ligne comme en réseau.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const Rules := preload("res://src/game/rules.gd")
 
 signal fighter_attacked(id: int, weapon: String)
 signal fighter_hurt(id: int, by: int, amount: float)
@@ -15,6 +16,8 @@ signal position_fixed(pos: Vector3)
 signal fighter_blocked(id: int, by: int, parry: bool, broken: bool)
 signal fighter_rolled(id: int, dir: Vector3)
 signal too_tired
+## Appui sur la garde avec un arc ou une arbalète en main (le HUD l'explique).
+signal guard_refused
 
 var data: IslandData
 var my_id := 0
@@ -24,11 +27,11 @@ var gates_open := false
 var winner_id := 0
 var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking": false, "damage": 1.0}
 ## Moi : {hp, armor, weapons: Array, slot, arrows, bandages, heal_left, cooldown, kills, rank, alive,
-## shield, stamina, windup, recover, stagger, roll_left, guard, stowed_cooldown}
+## shield, stamina, windup, recover, stagger, roll_left, guard, guard_lock, stowed_cooldown}
 var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
 		"heal_left": 0.0, "cooldown": 0.0, "kills": 0, "rank": 0, "alive": true,
 		"shield": 0, "stamina": 100.0, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
-		"roll_left": 0.0, "guard": false, "stowed_cooldown": 0.0}
+		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0}
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
 ## shield, guard, stagger}
 var fighters := {}
@@ -47,6 +50,7 @@ const SEND_EVERY := 0.05
 
 var _link: RefCounted
 var _move := {}
+var _block_held := false
 var _attacked := false ## un clic plus court qu'un envoi ne doit pas se perdre
 var _since := SEND_EVERY
 var _gone := {}        ## morts : un instantané en retard ne les ramène pas
@@ -74,6 +78,11 @@ func update(delta: float) -> void:
 
 func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3,
 		block := false) -> void:
+	if block and not _block_held:
+		var held: String = me.weapons[me.slot]
+		if not Rules.can_guard(held if held != "" else "fists", me.shield):
+			guard_refused.emit()
+	_block_held = block
 	_attacked = _attacked or attack
 	_move = {"k": "move", "dir": dir, "run": run, "aim": aim, "attack": attack, "pos": pos,
 			"block": block}

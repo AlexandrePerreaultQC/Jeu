@@ -11,7 +11,8 @@ Demande d'Alexandre : barre d'endurance, roulade, blocage, deux ensembles d'arme
 ### Endurance
 
 - Maximum 100, pleine au départ. Un geste exige son coût entier, payé au départ du geste, même s'il manque sa cible.
-- Retour après 0,8 s sans dépense ni coup bloqué : 25/s, 12/s en courant, 8/s garde levée. Aucun retour pendant l'élan d'un coup ou une roulade.
+- Retour après 0,8 s sans dépense ni coup bloqué : 25/s, 12/s en courant. Aucun retour garde levée, pendant l'élan d'un coup ou une roulade.
+- **Tenir la garde use** 4/s.
 - **Courir et sauter ne coûtent rien** : l'île fait 2 km et la brume presse. Courir ralentit seulement le retour.
 
 ### Armes
@@ -35,17 +36,18 @@ Demande d'Alexandre : barre d'endurance, roulade, blocage, deux ensembles d'arme
 ### Bouclier et garde
 
 - **Bouclier** : nouvel objet, un seul par combattant, niveau 1 (bois) ou 2 (fer). Il sert avec toute arme à une main, reste au dos avec une arme à deux mains, se ramasse seulement s'il est meilleur (l'ancien tombe) et tombe à la mort. L'ensemble typique est donc épée et bouclier d'un côté, arc de l'autre.
-- **Garde** : clic droit maintenu. Elle couvre 60° de chaque côté de la visée, à 3 m/s au plus, et annule un soin en cours sans consommer le bandage. Attaquer baisse la garde jusqu'à la fin de la reprise ; elle remonte seule si le bouton est encore tenu.
+- **Garde** : clic droit (ou V) maintenu. Elle couvre 60° de chaque côté de la visée, à 3 m/s au plus, et annule un soin en cours sans consommer le bandage. Attaquer baisse la garde jusqu'à la fin de la reprise ; elle remonte seule si le bouton est encore tenu. Tombée à bout d'endurance ou brisée, elle exige en revanche un **nouvel appui** et 20 d'endurance. Avec un arc ou une arbalète, l'appui est refusé et signalé au joueur.
 
 | Garde | Dégâts qui passent | Endurance perdue par coup | Flèches |
 |---|---|---|---|
-| Arme seule | selon l'arme | dégâts × poids | non arrêtées |
+| Arme seule | selon l'arme (réduits, jamais annulés) | dégâts × poids | non arrêtées |
 | Bouclier de bois | 20 % | dégâts × poids × 0,7 | arrêtées |
 | Bouclier de fer | 10 % | dégâts × poids × 0,5 | arrêtées |
 
 - Les dégâts pris ici sont ceux de l'arme après `BOT_VS_HUMAN` et avant l'armure ; l'armure réduit ensuite ce qui passe.
-- **Garde brisée** : si la perte atteint l'endurance restante, elle tombe à 0, le coup passe en entier et le défenseur vacille 1 s. Repère : contre un bouclier de bois, la 3e attaque de hache ou la 6e d'épée brise une garde pleine.
-- **Parade** : l'impact arrive au plus 0,2 s après l'appui sur le bouton, garde levée et bouton relâché depuis au moins 0,5 s avant cet appui. Aucun dégât, aucune perte, +15 d'endurance, et l'attaquant de mêlée vacille 0,8 s. Une flèche se pare avec un bouclier, sans faire vaciller le tireur.
+- Une flèche ou un carreau arrêté par un bouclier ne coûte que 2 d'endurance.
+- **Garde brisée** : si la perte atteint l'endurance restante, elle tombe à 0, le coup passe en entier et le défenseur vacille 1 s. Repère : garde tenue avec un bouclier de bois, la 3e attaque de hache ou la 5e d'épée brise une garde pleine. Après un bris, pas de nouveau vacillement pendant 1,5 s.
+- **Parade** : l'impact arrive au plus 0,12 s après l'appui sur le bouton, garde levée et bouton relâché depuis au moins 0,5 s avant cet appui. Aucun dégât, aucune perte, +15 d'endurance, et l'attaquant de mêlée vacille 0,8 s. Une flèche se pare avec un bouclier, sans faire vaciller le tireur.
 - **Vacillement** : ni attaque, ni garde, ni roulade, ni échange, ni début de soin ; 2 m/s au plus ; le soin en cours est perdu, pas le bandage.
 
 ### Roulade
@@ -71,7 +73,7 @@ Trêve : ni dégâts, ni perte de garde, ni parade.
 | Geste | Touche |
 |---|---|
 | Attaquer | clic gauche (maintenu : répète) |
-| Bloquer, parer | clic droit maintenu |
+| Bloquer, parer | clic droit maintenu, ou touche physique V |
 | Rouler | Ctrl gauche, ou bouton latéral de la souris |
 | Échanger d'ensemble | clic de molette, ou touche physique Q (A en AZERTY) |
 | Prendre l'ensemble 1 ou 2 | 1 et 2, comme avant |
@@ -87,7 +89,6 @@ const MAX_STAMINA := 100.0
 const STAMINA_DELAY := 0.8
 const STAMINA_REGEN := 25.0
 const STAMINA_REGEN_RUN := 12.0
-const STAMINA_REGEN_GUARD := 8.0
 const RECOVERY := 0.2          ## après l'impact
 const SWAP_SECONDS := 0.3
 const ROLL_COST := 25.0
@@ -97,12 +98,16 @@ const ROLL_SPEED := 9.0
 const ROLL_BUFFER := 0.25
 const GUARD_ANGLE := 60.0      ## demi-angle en degrés
 const GUARD_SPEED := 3.0
-const PARRY_WINDOW := 0.2
+const PARRY_WINDOW := 0.12
 const PARRY_REST := 0.5
 const PARRY_GAIN := 15.0
 const PARRY_STAGGER := 0.8
 const BREAK_STAGGER := 1.0
 const STAGGER_SPEED := 2.0
+const GUARD_UPKEEP := 4.0
+const GUARD_REARM := 20.0
+const STAGGER_REST := 1.5
+const ARROW_SHIELD_DRAIN := 2.0
 const ENGAGED_SECONDS := 3.0
 const ENGAGE_RADIUS := 6.0
 ## Indice : niveau du bouclier ; 0 = arme seule (« leak » vient alors de l'arme).
@@ -140,6 +145,8 @@ var guard := false           ## garde réellement levée
 var block_age := -1.0        ## depuis l'appui ; -1 bouton relâché
 var block_rest := 1.0        ## durée du dernier relâchement
 var parry_ready := false
+var guard_lock := 0          ## 1 bouton à relâcher, 2 nouvel appui attendu
+var steady_until := 0.0      ## pas de vacillement avant
 var stowed_cooldown := 0.0   ## délai de l'ensemble rangé
 var engaged_until := -1.0
 ```
@@ -174,9 +181,9 @@ Ordre du tour d'un combattant, `dt` étant sa durée :
 
 - `move` gagne `block: bool`, **facultatif**, faux par défaut ; un autre type rend le message invalide.
 - `act` gagne `roll` (`v` : angle entier de 0 à 359 degrés, même convention que `heading` : 0 vers -Z) et `swap` (`v` ignoré). Le serveur calcule l'échange depuis l'ensemble actif ou déjà demandé, pour qu'un double clic revienne au point de départ.
-- `snap.me` gagne `shield`, `stamina`, `windup` (restant), `recover`, `stagger`, `roll_left`, `guard`, `stowed_cooldown`.
+- `snap.me` gagne `shield`, `stamina`, `windup` (restant), `recover`, `stagger`, `roll_left`, `guard`, `guard_lock` (bool), `stowed_cooldown`.
 - `snap.fighters[]` gagne `shield` (niveau porté), `guard: bool`, `stagger: bool`.
-- `match_client.gd` : mêmes champs, valeurs neutres au départ (`stamina` 100) ; signaux `fighter_blocked(id: int, by: int, parry: bool, broken: bool)`, `fighter_rolled(id: int, dir: Vector3)`, `too_tired` ; `send_move(dir, run, aim, attack, pos, block := false)`.
+- `match_client.gd` : mêmes champs, valeurs neutres au départ (`stamina` 100) ; signaux `fighter_blocked(id: int, by: int, parry: bool, broken: bool)`, `fighter_rolled(id: int, dir: Vector3)`, `too_tired`, `guard_refused` (émis chez le client, à l'appui sur la garde avec une arme de tir : le HUD affiche « Pas de garde avec un arc ») ; `send_move(dir, run, aim, attack, pos, block := false)`.
 
 ### Joueur (développeur-jeu)
 
@@ -243,8 +250,8 @@ Mêmes conventions que l'étape 2. **Adaptations permises des tests actuels, et 
 | Test (auteur) | Vérifie |
 |---|---|
 | `combat_test.gd` (jeu) | coût, attente et retour d'endurance dans chaque état ; geste refusé sans endurance ; impact au tic exact de chaque arme, et cible sortie de portée pendant l'élan épargnée |
-| | garde : chaque arme et bouclier, 59° et 61°, flèche avec et sans bouclier, armure, bris au 3e coup de hache et au 6e d'épée |
-| | parade : 0,20 s et 0,25 s après l'appui, bouton relâché trop peu, flèche ; deux coups au même tic, même résultat en inversant les numéros |
+| | garde : chaque arme et bouclier, 59° et 61°, flèche avec et sans bouclier, armure, bris au 3e coup de hache et au 5e d'épée ; garde tenue sous la hache répétée : un seul vacillement |
+| | parade : 0,10 s et 0,15 s après l'appui, bouton relâché trop peu, flèche ; deux coups au même tic, même résultat en inversant les numéros |
 | | roulade : distance, 0,25 s intouchable et 0,35 s touché, brume, mur, demande gardée 0,25 s, soin annulé |
 | | échange : 0,3 s, délais séparés, deux arbalètes, demande pendant un élan ; bouclier ramassé, remplacé et lâché ; bot endormi engagé à 20 tics/s |
 | `rules_test.gd` (jeu) | tout l'existant ; rejeu identique ; humain : roulade acceptée sans correction, course garde levée corrigée |

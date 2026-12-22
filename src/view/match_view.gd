@@ -273,12 +273,14 @@ func _update_player(delta: float) -> void:
 	var shield_hold: Node3D = _player.shield_anchor() if _player.has_method("shield_anchor") else null
 	var other := shield_hold.get_parent() as Node3D if shield_hold != null else null
 	# Au repos, l'arme est dressée : sinon le corps la cache à la caméra.
-	var rest := 1.57 if _anim.shown == "bow" else (0.0 if _anim.shown == "crossbow" else 1.15)
-	var pose := _anim.pose(other.rotation.x if other != null else 0.0, arm.rotation.x, rest)
+	var held := Vector2(arm.rotation.x, 0.0)
+	if _anim.shown != "fists":
+		held = CombatAnim.carry(_anim.shown, arm.rotation.x)
+	var pose := _anim.pose(other.rotation.x if other != null else 0.0, held.x, held.y)
 	arm.rotation = pose.ra
 	if other != null:
 		other.rotation = pose.la
-	_held.basis = CombatAnim.hand_basis(pose, arm.basis)
+	_held.basis = CombatAnim.hand_basis(pose, arm.basis, _anim.shown)
 	_update_shield(shield_hold, pose)
 	_update_body(pose)
 
