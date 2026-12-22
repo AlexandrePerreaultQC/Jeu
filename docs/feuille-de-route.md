@@ -10,7 +10,7 @@
 ## Étapes
 
 1. **Fondations et île** (livrée, essai d'Alexandre en cours). Réussi quand 100 îles ont un chemin à pied de chaque départ au château, et qu'on peut s'y promener sur Windows.
-2. **Partie complète, version brute** (en cours, détails dans `etape-2.md`) : serveur, 50 bots, combat, butin, brume, portes, gagnant. Réussi quand 20 parties de suite se terminent sans plantage.
+2. **Partie complète, version brute** (livrée, détails dans `etape-2.md`) : serveur, 50 bots, combat, butin, brume, portes, gagnant. Réussi quand 20 parties de suite se terminent sans plantage.
 3. **Île vivante** : animaux, humains, pillage. Réussi quand les mesures montrent danger et butin croissants vers le centre.
 4. **Beau et agréable** : modèles, animations, sons, menus. Réussi quand Alexandre a envie de rejouer.
 5. **Vrais joueurs** : serveur en ligne, connexion, protection contre la triche.
@@ -37,6 +37,28 @@
 - **Personnalisation** (4) : tenues, blasons, couleurs de cheval, sans avantage au combat.
 - **Défis** (4) : simple liste à accomplir, sans classement.
 - **Couronne** (4) : le gagnant commence la partie suivante avec une couronne visible de tous.
+
+Ajouts du 2026-12-22 (après-midi) :
+
+- **Viser** à l'arc et à l'arbalète, et **coups à la tête** plus forts (3, juste après le combat).
+- **Entrer dans les bâtiments** (3).
+- **Buissons** pour se cacher (3, avec la discrétion).
+- **Blocage** (3, fait dans le combat) : bloquer use doucement l'endurance ; sans bouclier, les dégâts sont réduits et l'endurance baisse ; une flèche arrêtée par un bouclier ne coûte presque rien.
+- **Lobby et serveur hébergé par un joueur** (5). Aucun hébergement payant n'est approuvé.
+
+## Amélioration continue (après les tâches principales)
+
+À faire tourner dans cet ordre, avec une version à essayer après chaque tour. Les retours d'Alexandre passent en premier.
+
+1. Chasse aux bogues.
+2. Beauté : captures partout, refaire ce qui est le plus laid.
+3. Fluidité.
+4. Bots plus humains (fuite, embuscades, roulade et blocage).
+5. Nouveau contenu (armes, animaux, bâtiments, défis).
+6. Lieux uniques (ruines, grottes, épaves, camps de bandits).
+7. Sons et ambiance.
+8. Tests de performance.
+9. Tests de sécurité.
 
 Non retenus pour l'instant : équipes, artisanat, pièges, clés du château, mercenaires, convois, barques.
 
