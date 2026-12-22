@@ -46,6 +46,7 @@ func _run() -> void:
 	_nav = NavGrid.new()
 	_nav.setup(_data)
 	_test_weather()
+	_test_walls()
 	_test_paths()
 	_test_reach()
 	_test_hiding()
@@ -89,6 +90,36 @@ func _test_weather() -> void:
 			last = now
 		_check(dark, "pas de nuit dans la partie %d" % s)
 	_check(seen.size() == Weather.KINDS.size(), "temps jamais vus : %s" % [seen.keys()])
+
+
+## Aucun combattant ne traverse un mur, éveillé (pas de 0,05 s) ou endormi (0,2 s).
+func _test_walls() -> void:
+	var ground := _sim.ground
+	var open := 0
+	for home in ground.homes.list:
+		for box: AABB in home.solids:
+			if box.position.y > 0.5 or box.end.y < 1.0:
+				continue
+			for u: float in [0.1, 0.5, 0.9]:
+				var p: Vector3 = home.xf * (box.position + box.size * Vector3(u, 0, 1.0 - u))
+				open += int(ground.is_free(p.x, p.z))
+	_check(open == 0, "%d points de mur ou de meuble libres" % open)
+	var bot := _sim.fighters[1]
+	var crossed := 0
+	for home in ground.homes.list:
+		for k in 8:
+			var way := Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 8.0 + home.id)
+			for dt: float in [Rules.TICK, Rules.TICK * Rules.SLEEP_TICKS]:
+				bot.pos = home.xf * Vector3(0, 0, 0)
+				bot.intent.move_dir = way
+				bot.intent.run = true
+				for n in ceili(3.0 / dt):
+					var before := Vector2(bot.pos.x, bot.pos.z)
+					_sim._move(bot, dt)
+					var after := Vector2(bot.pos.x, bot.pos.z)
+					crossed += int(before != after and not ground.homes.walk_clear(before, after))
+	bot.intent.move_dir = Vector3.ZERO
+	_check(crossed == 0, "%d pas à travers un mur" % crossed)
 
 
 ## Les bots savent aller à chaque point de butin et en ressortir.

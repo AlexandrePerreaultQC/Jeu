@@ -331,12 +331,12 @@ func _move(f: Fighter, dt: float) -> void:
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir.
 			var stuck := not ground.is_free(f.pos.x, f.pos.z)
 			var to := f.pos + step
-			if not stuck and not ground.is_free(to.x, to.z):
+			if not stuck and not ground.can_move(f.pos, to):
 				if rolling: # la roulade s'arrête à l'obstacle
 					to = f.pos
-				elif step.x != 0.0 and ground.is_free(to.x, f.pos.z):
+				elif step.x != 0.0 and ground.can_move(f.pos, Vector3(to.x, 0.0, f.pos.z)):
 					to = Vector3(to.x, f.pos.y, f.pos.z)
-				elif step.z != 0.0 and ground.is_free(f.pos.x, to.z):
+				elif step.z != 0.0 and ground.can_move(f.pos, Vector3(f.pos.x, 0.0, to.z)):
 					to = Vector3(f.pos.x, f.pos.y, to.z)
 				else:
 					to = f.pos

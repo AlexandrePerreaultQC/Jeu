@@ -26,6 +26,7 @@ const TIERS := {
 
 var d: IslandData
 var rng := RandomNumberGenerator.new()
+var _levels := {}             ## point de grille -> altitude imposée par une maison
 var _coarse_river := PackedByteArray()
 
 
@@ -556,14 +557,15 @@ func _place_houses() -> void:
 					or homes.any(func(q: Vector3) -> bool:
 							return Vector2(q.x, q.y).distance_to(porch) < q.z + 2.0):
 				continue
+			var turn := atan2(centre.x - p.x, centre.y - p.y)
+			if not _level_site(p, size, turn):
+				continue
 			homes.append(Vector3(p.x, p.y, r))
 			placed.append(Vector3(p.x, p.y, r))
 			placed.append(Vector3(porch.x, porch.y, 0.4))
-			var to_centre := centre - p
 			var kind: String = ["hut", "house", "manor"][tier - 1]
-			_add_building(kind, p, atan2(to_centre.x, to_centre.y), size)
+			_add_building(kind, p, turn, size)
 			d.buildings[-1].village = index
-			_level_site(d.buildings[-1])
 		if tier == 1:
 			_place_fields(centre, radius)
 
@@ -601,13 +603,24 @@ func _place_fields(centre: Vector2, radius: float) -> void:
 
 
 ## Aplanit le sol sous une maison et devant sa porte : le relief ne perce pas le plancher.
-func _level_site(b: Dictionary) -> void:
-	var p := Vector2(b.pos.x, b.pos.z)
-	var half := Vector2(b.size.x, b.size.z) * 0.5
-	_for_cells(p, half.length() + 6.0, func(i: int, _dist: float) -> void:
-		var local := (d.cell_pos(i) - p).rotated(b.rot)
-		if absf(local.x) <= half.x + CELL and absf(local.y) <= half.y + CELL:
-			d.heights[i] = b.pos.y)
+## Faux, sans rien changer, si une maison voisine a déjà fixé une autre altitude.
+func _level_site(p: Vector2, size: Vector3, rot: float) -> bool:
+	var y := d.height_at(p.x, p.y)
+	var half := Vector2(size.x, size.z) * 0.5
+	var margin := CELL * 1.42 # aussi les cases que la maison touche en biais
+	var cells := PackedInt32Array()
+	_for_cells(p, half.length() + 10.0, func(i: int, _dist: float) -> void:
+		var local := (d.cell_pos(i) - p).rotated(rot)
+		if absf(local.x) <= half.x + margin and local.y >= -half.y - margin \
+				and local.y <= half.y + BuildingPlan.DOOR_OUT + margin:
+			cells.append(i))
+	for i in cells:
+		if absf(_levels.get(i, y) - y) > 0.02:
+			return false
+	for i in cells:
+		_levels[i] = _levels.get(i, y)
+		d.heights[i] = _levels[i]
+	return true
 
 
 func _mark_blocked() -> void:

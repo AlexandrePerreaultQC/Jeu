@@ -45,6 +45,7 @@ func setup(island: IslandData) -> void:
 	_building = false
 	_steep = data._steep_faces()
 	_closed = data._closed_steps()
+	homes.setup(data)
 	_blocked = data.blocked.duplicate()
 	_walk.resize(N * N)
 	_walk.fill(0)
@@ -63,7 +64,6 @@ func setup(island: IslandData) -> void:
 	_expand(N * N)
 	_gate_field = _next.duplicate()
 	_building = false
-	homes.setup(data)
 	for home in homes.list:
 		home.cell = homes.open_cell(data, home.outside, _gate_field)
 
@@ -74,23 +74,29 @@ func _link(c: int) -> void:
 	var flat := IslandData.MAX_WALK_SLOPE * CELL
 	var slant := flat * 1.41421
 	var n := c + 1
-	if _walk[n] == 1 and not _closed[c] & 1 and absf(data.heights[n] - hc) <= flat:
+	if _walk[n] == 1 and not _closed[c] & 1 and absf(data.heights[n] - hc) <= flat and _beside_ok(c, n):
 		_moves[c] |= 1
 		_moves[n] |= 2
 	n = c + N
-	if _walk[n] == 1 and not _closed[c] & 2 and absf(data.heights[n] - hc) <= flat:
+	if _walk[n] == 1 and not _closed[c] & 2 and absf(data.heights[n] - hc) <= flat and _beside_ok(c, n):
 		_moves[c] |= 4
 		_moves[n] |= 8
 	n = c + N + 1
 	if _walk[n] == 1 and not _closed[c] & 4 and absf(data.heights[n] - hc) <= slant \
-			and _blocked[c + 1] == 0 and _blocked[c + N] == 0:
+			and _blocked[c + 1] == 0 and _blocked[c + N] == 0 and _beside_ok(c, n):
 		_moves[c] |= 16
 		_moves[n] |= 128
 	n = c + N - 1
 	if _walk[n] == 1 and not _closed[c - 1] & 8 and absf(data.heights[n] - hc) <= slant \
-			and _blocked[c - 1] == 0 and _blocked[c + N] == 0:
+			and _blocked[c - 1] == 0 and _blocked[c + N] == 0 and _beside_ok(c, n):
 		_moves[c] |= 32
 		_moves[n] |= 64
+
+
+## Un pas entre deux cases ne coupe pas le coin d'une maison.
+func _beside_ok(a: int, b: int) -> bool:
+	return (homes.touch[a] == 0 and homes.touch[b] == 0) \
+			or homes.walk_clear(data.cell_pos(a), data.cell_pos(b))
 
 
 ## Ajoute le passage des quatre portes (la cour est déjà praticable, mais close).
@@ -134,7 +140,7 @@ func can_step(from: int, to: int) -> bool:
 ## Dans une maison, c'est celle devant sa porte.
 func nearest_walkable(p: Vector2, field := PackedInt32Array()) -> int:
 	var c := data.index_at(p.x, p.y)
-	if _blocked[c] == 2:
+	if homes.touch[c] == 1:
 		var home := homes.at(p.x, p.y)
 		var near: int = home.cell if not home.is_empty() \
 				else homes.open_cell(data, p, _gate_field if field.is_empty() else field)
@@ -173,10 +179,14 @@ func follow(field: PackedInt32Array, p: Vector2) -> Vector2:
 	if field.is_empty():
 		return Vector2.INF
 	var c := data.index_at(p.x, p.y)
-	if _blocked[c] == 2:
+	if homes.touch[c] == 1:
 		var home := homes.at(p.x, p.y)
 		if not home.is_empty(): # d'abord sortir
 			return home.outside if homes.walk_clear(p, home.outside) else home.inside
+		if field[c] >= 0 and not homes.walk_clear(p, data.cell_pos(field[c])):
+			var beside := homes.open_cell(data, p, field)
+			if beside >= 0 and (beside != c or p.distance_to(data.cell_pos(c)) > 0.5):
+				return data.cell_pos(beside)
 	if field[c] >= 0:
 		return data.cell_pos(field[c])
 	var near := nearest_walkable(p, field)
@@ -320,7 +330,7 @@ func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
 
 
 func _home_at(p: Vector2) -> Dictionary:
-	return homes.at(p.x, p.y) if _blocked[data.index_at(p.x, p.y)] == 2 else {}
+	return homes.at(p.x, p.y) if homes.touch[data.index_at(p.x, p.y)] == 1 else {}
 
 
 ## A* sur la grille. Rend les centres de cases à suivre puis `to`.
@@ -410,8 +420,8 @@ func _pop(heap: Array[Vector2]) -> Vector2:
 ## les murs exacts remplacent la grille.
 func straight_clear(from: Vector2, to: Vector2) -> bool:
 	var cell := data.index_at(from.x, from.y)
-	var beside := _blocked[cell] == 2
-	if _walk[cell] == 0 and not beside:
+	var beside := homes.touch[cell] == 1
+	if _walk[cell] == 0 and _blocked[cell] != 2:
 		return false
 	var count := ceili(from.distance_to(to))
 	for i in range(1, count + 1):
@@ -419,8 +429,10 @@ func straight_clear(from: Vector2, to: Vector2) -> bool:
 		var n := data.index_at(p.x, p.y)
 		if n == cell:
 			continue
+		beside = beside or homes.touch[n] == 1
 		if _blocked[n] == 2:
-			beside = true
+			if _walk[cell] == 0 and _blocked[cell] != 2:
+				return false
 		elif _blocked[cell] == 2:
 			if _walk[n] == 0:
 				return false

@@ -14,12 +14,18 @@ const HEAD := 1.8
 ## outside, inside: Vector2 (de part et d'autre de la porte), floor_y, radius}
 var list: Array[Dictionary] = []
 
+## Par case de la grille : 1 si une maison (élargie du corps) déborde dedans, même quand
+## le centre de la case est dehors. Là, les murs exacts comptent.
+var touch := PackedByteArray()
+
 var _cells := {}             ## Vector2i -> Array des bâtiments proches
 
 
 func setup(data: IslandData) -> void:
 	list.clear()
 	_cells.clear()
+	touch.resize(IslandData.N * IslandData.N)
+	touch.fill(0)
 	for k in data.buildings.size():
 		var b := data.buildings[k]
 		if not BuildingPlan.enterable(b.kind):
@@ -44,6 +50,7 @@ func setup(data: IslandData) -> void:
 				"inside": Vector2(inner.x, inner.z), "floor_y": b.pos.y + BuildingPlan.FLOOR,
 				"village": b.get("village", -1), "id": list.size()}
 		list.append(home)
+		_mark(data, home)
 		var radius := half.length() + BODY
 		for cx in range(floori((b.pos.x - radius) / HASH), floori((b.pos.x + radius) / HASH) + 1):
 			for cz in range(floori((b.pos.z - radius) / HASH), floori((b.pos.z + radius) / HASH) + 1):
@@ -51,6 +58,24 @@ func setup(data: IslandData) -> void:
 				if not _cells.has(key):
 					_cells[key] = []
 				_cells[key].append(home)
+
+
+func _mark(data: IslandData, home: Dictionary) -> void:
+	const N := IslandData.N
+	# Demi-diagonale d'une case : au-delà, elle ne peut pas toucher la maison.
+	var reach: Vector2 = home.half + Vector2.ONE * (BODY + IslandData.CELL * 0.7072)
+	var origin: Vector3 = home.xf.origin
+	var c := data.index_at(origin.x, origin.z)
+	var span := ceili(reach.length() / IslandData.CELL) + 1
+	for dz in range(-span, span + 1):
+		for dx in range(-span, span + 1):
+			var n := c + dz * N + dx
+			if n < 0 or n >= N * N:
+				continue
+			var p := data.cell_pos(n)
+			var local: Vector3 = home.inv * Vector3(p.x, 0, p.y)
+			if absf(local.x) <= reach.x and absf(local.z) <= reach.y:
+				touch[n] = 1
 
 
 ## Bâtiments dont l'emprise touche le rectangle ab.

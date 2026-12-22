@@ -51,11 +51,7 @@ func setup(data: IslandData, view: IslandView, weather: Weather) -> void:
 	_homes.setup(data)
 	_sky = ShaderMaterial.new()
 	_sky.shader = SkyShader
-	var sky := Sky.new()
-	sky.sky_material = _sky
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
-	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
-	view.environment.sky = sky
+	view.environment.sky.sky_material = _sky
 	view.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	_rain_material = ShaderMaterial.new()
 	_rain_material.shader = RainShader
@@ -69,7 +65,7 @@ func setup(data: IslandData, view: IslandView, weather: Weather) -> void:
 	for k in LAMPS:
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color(1.0, 0.62, 0.28)
-		lamp.omni_range = 9.0
+		lamp.omni_range = 11.0
 		lamp.omni_attenuation = 1.2
 		lamp.light_specular = 0.0
 		lamp.visible = false
@@ -97,7 +93,7 @@ func update(time: float, delta: float, viewer: Vector3, eye: Vector3, hidden := 
 	_flicker += delta
 	var night: float = sky_now.night
 	for k in _lamps.size():
-		_lamps[k].light_energy = lerpf(0.9, 1.7, night) \
+		_lamps[k].light_energy = lerpf(0.9, 2.2, night) \
 				* (1.0 + 0.10 * sin(_flicker * 9.0 + k * 2.1) + 0.06 * sin(_flicker * 23.0 + k))
 	_view.bush_material.set_shader_parameter("viewer", viewer)
 	_label.visible = hidden

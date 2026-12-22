@@ -76,7 +76,7 @@ func in_bush(pos: Vector3) -> bool:
 ## Relief, plancher d'une maison, ou tablier et rampes de pont.
 func ground_y(x: float, z: float) -> float:
 	var h := _data.height_at(x, z)
-	if _data.blocked[_data.index_at(x, z)] == 2:
+	if homes.touch[_data.index_at(x, z)] == 1:
 		var home := homes.at(x, z)
 		if not home.is_empty():
 			return maxf(h, home.floor_y)
@@ -110,9 +110,19 @@ func is_free(x: float, z: float) -> bool:
 	if not is_nan(_bridge_y(x, z)):
 		return true
 	var i := _data.index_at(x, z)
-	if _data.blocked[i] == 2:
-		return homes.is_free(x, z)
-	return _data.blocked[i] == 0 and _data.height_at(x, z) >= -IslandData.MAX_WADE
+	if _data.blocked[i] == 1 or (homes.touch[i] == 1 and not homes.is_free(x, z)):
+		return false
+	return _data.height_at(x, z) >= -IslandData.MAX_WADE
+
+
+## Pas de `from` à `to` : arrivée libre, et aucun mur de maison enjambé (le pas d'un
+## bot endormi fait 1,5 m).
+func can_move(from: Vector3, to: Vector3) -> bool:
+	if not is_free(to.x, to.z):
+		return false
+	if homes.touch[_data.index_at(from.x, from.z)] == 0 and homes.touch[_data.index_at(to.x, to.z)] == 0:
+		return true
+	return homes.walk_clear(Vector2(from.x, from.z), Vector2(to.x, to.z))
 
 
 ## Passage d'une des quatre portes.
