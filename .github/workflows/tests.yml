@@ -10,7 +10,7 @@ permissions:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -26,3 +26,18 @@ jobs:
 
       - name: Traverser des îles à pied
         run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/walk_test.gd'
+
+      - name: Règles de la partie
+        run: '"$GODOT" --headless --path . -s tests/rules_test.gd'
+
+      - name: Serveur et deux clients réseau
+        run: '"$GODOT" --headless --path . -s tests/net_test.gd'
+
+      - name: Bots
+        run: '"$GODOT" --headless --path . -s tests/bots_test.gd'
+
+      - name: Affichage de la partie
+        run: '"$GODOT" --headless --path . -s tests/view_test.gd'
+
+      - name: Lot de 20 parties
+        run: '"$GODOT" --headless --path . -s tests/match_batch.gd -- --matches=20 --first=1'

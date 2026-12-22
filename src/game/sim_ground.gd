@@ -1,0 +1,137 @@
+extends RefCounted
+## Sol de la simulation : hauteurs, cases libres, lignes de vue.
+
+const IslandData := preload("res://src/world/island_data.gd")
+
+const HASH := 64.0           ## côté des cases de recherche des bâtiments
+const DEPTH := 6.0           ## fondations sous le pied d'un bâtiment
+const SIGHT_STEP := 2.0      ## pas d'échantillonnage du relief
+const GATE_OPEN_X := 3.2     ## demi-ouverture des portes, comme à l'affichage
+const GATE_OPEN_H := 8.0
+
+var gates_open := false
+
+var _data: IslandData
+var _bridges: Array[Dictionary] = []
+var _boxes := {}             ## Vector2i -> Array des bâtiments proches
+
+
+func setup(data: IslandData) -> void:
+	_data = data
+	_bridges.clear()
+	_boxes.clear()
+	for b in data.bridges:
+		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+		var low: Vector2 = data.bridge_ramp(b, -1.0)
+		var high: Vector2 = data.bridge_ramp(b, 1.0)
+		_bridges.append({"inv": xf.affine_inverse(), "half": b.length * 0.5, "low": low,
+				"high": high, "y": b.pos.y, "x": b.pos.x, "z": b.pos.z,
+				"reach": b.length * 0.5 + maxf(low.x, high.x) + IslandData.BRIDGE_HALF_WIDTH})
+	for b in data.buildings:
+		if b.kind == "field":
+			continue
+		var box := {"inv": Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse(),
+				"size": b.size, "gate": b.kind == "castle_gate"}
+		var radius: float = Vector2(b.size.x, b.size.z).length() * 0.5
+		for cx in range(floori((b.pos.x - radius) / HASH), floori((b.pos.x + radius) / HASH) + 1):
+			for cz in range(floori((b.pos.z - radius) / HASH), floori((b.pos.z + radius) / HASH) + 1):
+				var key := Vector2i(cx, cz)
+				if not _boxes.has(key):
+					_boxes[key] = []
+				_boxes[key].append(box)
+
+
+## Relief, ou tablier et rampes de pont.
+func ground_y(x: float, z: float) -> float:
+	var h := _data.height_at(x, z)
+	var deck := _bridge_y(x, z)
+	return h if is_nan(deck) else maxf(h, deck)
+
+
+## Hauteur du pont en (x, z), NAN hors des ponts.
+func _bridge_y(x: float, z: float) -> float:
+	for b in _bridges:
+		if absf(x - b.x) > b.reach or absf(z - b.z) > b.reach:
+			continue
+		var local: Vector3 = b.inv * Vector3(x, b.y, z)
+		if absf(local.z) > IslandData.BRIDGE_HALF_WIDTH:
+			continue
+		var over: float = absf(local.x) - b.half
+		if over <= 0.0:
+			return b.y
+		var ramp: Vector2 = b.low if local.x < 0.0 else b.high
+		if over <= ramp.x:
+			return b.y + ramp.y * over / ramp.x
+	return NAN
+
+
+func is_free(x: float, z: float) -> bool:
+	var limit := IslandData.HALF - 4.0
+	if absf(x) > limit or absf(z) > limit:
+		return false
+	if gates_open and _in_gateway(x, z):
+		return true
+	if not is_nan(_bridge_y(x, z)):
+		return true
+	var i := _data.index_at(x, z)
+	return _data.blocked[i] == 0 and _data.height_at(x, z) >= -IslandData.MAX_WADE
+
+
+## Passage d'une des quatre portes.
+func _in_gateway(x: float, z: float) -> bool:
+	var across := minf(absf(x), absf(z))
+	var out := maxf(absf(x), absf(z))
+	return across <= GATE_OPEN_X and out >= 49.0 and out <= 61.0
+
+
+## Ni relief ni boîte exacte de bâtiment entre les deux ; les arbres ne comptent pas.
+func line_clear(a: Vector3, b: Vector3) -> bool:
+	return ray_hit(a, b) >= 1.0
+
+
+## Fraction du segment parcourue avant le premier obstacle ; 1 s'il n'y en a pas.
+func ray_hit(a: Vector3, b: Vector3) -> float:
+	var length := a.distance_to(b)
+	if length < 0.001:
+		return 1.0
+	var best := 1.0
+	var steps := ceili(length / SIGHT_STEP)
+	for k in range(1, steps + 1):
+		var t := float(k) / steps
+		var p := a.lerp(b, t)
+		if _data.height_at(p.x, p.z) > p.y:
+			best = float(k - 1) / steps
+			break
+	var end := a.lerp(b, best)
+	for cx in range(floori(minf(a.x, end.x) / HASH), floori(maxf(a.x, end.x) / HASH) + 1):
+		for cz in range(floori(minf(a.z, end.z) / HASH), floori(maxf(a.z, end.z) / HASH) + 1):
+			var list: Variant = _boxes.get(Vector2i(cx, cz))
+			if list == null:
+				continue
+			for box: Dictionary in list:
+				var inv: Transform3D = box.inv
+				var from := inv * a
+				var to := inv * b
+				var size: Vector3 = box.size
+				if box.gate and gates_open:
+					# Deux piédroits et le linteau ; le passage est libre.
+					var side := size.x * 0.5 - GATE_OPEN_X
+					for s: float in [-size.x * 0.5, GATE_OPEN_X]:
+						best = minf(best, _hit_box(AABB(Vector3(s, -DEPTH, -size.z * 0.5),
+								Vector3(side, size.y + DEPTH, size.z)), from, to))
+					best = minf(best, _hit_box(AABB(Vector3(-GATE_OPEN_X, GATE_OPEN_H, -size.z * 0.5),
+							Vector3(GATE_OPEN_X * 2.0, size.y - GATE_OPEN_H, size.z)), from, to))
+				else:
+					best = minf(best, _hit_box(AABB(
+							Vector3(-size.x * 0.5, -DEPTH, -size.z * 0.5),
+							Vector3(size.x, size.y + DEPTH, size.z)), from, to))
+	return best
+
+
+func _hit_box(box: AABB, from: Vector3, to: Vector3) -> float:
+	if box.has_point(from):
+		return 0.0
+	var hit: Variant = box.intersects_segment(from, to)
+	if hit == null:
+		return 1.0
+	return from.distance_to(hit) / from.distance_to(to)

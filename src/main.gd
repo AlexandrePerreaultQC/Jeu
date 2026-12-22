@@ -1,15 +1,32 @@
 extends Node3D
-## Point d'entrée : génère une île dans un fil à part, puis y place le joueur.
-## Options après « -- » : --seed=N
+## Point d'entrée : génère une île dans un fil à part, puis y lance la partie.
+## Sans option : partie hors ligne contre 49 bots. Options après « -- » :
+## --seed=N, --promenade (l'île seule), --connect=adresse:port (en réseau).
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Player := preload("res://src/player/player.gd")
 const Hud := preload("res://src/ui/hud.gd")
+const Rules := preload("res://src/game/rules.gd")
+const MatchServer := preload("res://src/net/match_server.gd")
+const MatchClient := preload("res://src/net/match_client.gd")
+const LocalLink := preload("res://src/net/local_link.gd")
+const EnetLink := preload("res://src/net/enet_link.gd")
+const MatchView := preload("res://src/view/match_view.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
+const MAX_TICKS := 3 ## tics de serveur par image, au plus
+
+enum Mode { OFFLINE, WALK, ONLINE }
 
 var data: IslandData
 var player: Player
+var mode := Mode.OFFLINE
+var server: MatchServer ## hors ligne seulement
+var client: MatchClient
+var _link: RefCounted
+var _match_view: Node3D
+var _late := 0.0
+var _loading_label: Label
 var _view: Node3D
 var _hud: CanvasLayer
 var _loading: CanvasLayer
@@ -26,10 +43,33 @@ func _ready() -> void:
 			_view_script = script
 	_build_loading_screen()
 	var seed_value := _random_seed()
+	var address := ""
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed=") and arg.substr(7).is_valid_int():
 			seed_value = arg.substr(7).to_int()
-	new_island(seed_value)
+		elif arg == "--promenade":
+			mode = Mode.WALK
+		elif arg.begins_with("--connect="):
+			mode = Mode.ONLINE
+			address = arg.substr(10)
+	if mode == Mode.ONLINE:
+		_connect(address)
+	else:
+		new_island(seed_value)
+
+
+func _connect(address: String) -> void:
+	var cut := address.rfind(":")
+	var host := address.substr(0, cut) if cut >= 0 else address
+	var port := address.substr(cut + 1).to_int() if cut >= 0 else 7777
+	var link := EnetLink.new()
+	_link = link
+	client = MatchClient.new()
+	client.setup(link, null)
+	_loading.visible = true
+	_loading_label.text = "Connexion à %s:%d…" % [host, port]
+	if link.connect_to(host, port) != OK:
+		_loading_label.text = "Connexion impossible"
 
 
 func _random_seed() -> int:
@@ -42,26 +82,62 @@ func new_island(seed_value: int) -> void:
 		return
 	_free_island()
 	_loading.visible = true
+	_loading_label.text = "Génération de l'île…"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
 	_thread = Thread.new()
-	_thread.start(_generate.bind(seed_value))
+	_thread.start(_generate.bind(seed_value, match_seed))
 
 
 ## Exécuté dans le fil : aucune manipulation de la scène ici.
-func _generate(seed_value: int) -> Dictionary:
+func _generate(seed_value: int, match_seed: int) -> Dictionary:
 	var island := IslandGenerator.generate(seed_value)
 	var map: Image = null
 	if _view_script != null:
 		map = _view_script.map_image(island)
-	return {"data": island, "map": map}
+	var host: MatchServer = null
+	if match_seed != 0:
+		host = MatchServer.new()
+		host.start(island, match_seed, 1)
+	return {"data": island, "map": map, "server": host}
 
 
-func _process(_delta: float) -> void:
-	if _thread == null or _thread.is_alive():
+func _process(delta: float) -> void:
+	if _thread != null:
+		if not _thread.is_alive():
+			var result: Dictionary = _thread.wait_to_finish()
+			_thread = null
+			server = result.server
+			_show_island(result.data, result.map)
+		elif mode == Mode.ONLINE:
+			client.update(delta) # la partie a commencé : on vide la file
 		return
-	var result: Dictionary = _thread.wait_to_finish()
-	_thread = null
-	_show_island(result.data, result.map)
+	if mode == Mode.ONLINE and data == null:
+		client.update(delta)
+		if client.my_id != 0:
+			new_island(client.island_seed)
+		elif (_link as EnetLink).failed:
+			_loading_label.text = "Connexion impossible"
+	if server != null:
+		_late = minf(_late + delta, Rules.TICK * MAX_TICKS)
+		while _late >= Rules.TICK:
+			_late -= Rules.TICK
+			server.tick()
+
+
+func _physics_process(delta: float) -> void:
+	if client == null or player == null:
+		return
+	var me: Dictionary = client.me
+	player.controls_enabled = me.alive and client.winner_id == 0
+	player.healing = me.heal_left > 0.0
+	if player.controls_enabled:
+		client.send_move(player.move_dir, player.wants_run, player.aim_direction(),
+				player.wants_attack, player.global_position)
+	client.update(delta)
+	if mode == Mode.ONLINE and (_link as EnetLink).failed and client.winner_id == 0:
+		_loading.visible = true
+		_loading_label.text = "Connexion perdue"
 
 
 func _show_island(island: IslandData, map: Image) -> void:
@@ -76,16 +152,50 @@ func _show_island(island: IslandData, map: Image) -> void:
 		add_child(_view)
 	_add_missing_lights()
 
+	if mode == Mode.OFFLINE:
+		_link = LocalLink.new(server, 1)
+		client = MatchClient.new()
+		client.setup(_link, data)
+	if client != null:
+		client.data = data
+		client.update(0.0) # accueil et position de départ
+
 	player = Player.new()
 	player.data = data
+	player.allow_fly = mode == Mode.WALK
 	add_child(player)
-	var spawn := data.spawns[_rng.randi_range(0, data.spawns.size() - 1)]
-	player.place(spawn + Vector3.UP * 0.3, Vector3(0, data.castle_y, 0))
+	var start := data.spawns[_rng.randi_range(0, data.spawns.size() - 1)]
+	if client != null and client.fix_pos != null:
+		start = client.fix_pos
+	player.place(start + Vector3.UP * 0.3, Vector3(0, data.castle_y, 0))
+
+	if client != null:
+		_match_view = MatchView.new()
+		add_child(_match_view)
+		_match_view.setup(data, client, player)
+		player.action_requested.connect(client.send_action)
+		client.position_fixed.connect(_on_position_fixed)
+		client.gates_opened.connect(_on_gates_opened)
+		if client.gates_open:
+			_on_gates_opened()
 
 	_hud = Hud.new()
 	add_child(_hud)
-	_hud.setup(data, player, map)
+	_hud.setup(data, player, map, client)
+	_late = 0.0
 	_loading.visible = false
+
+
+## Position refusée par le serveur : on replace le joueur sans tourner sa caméra.
+func _on_position_fixed(pos: Vector3) -> void:
+	player.global_position = pos + Vector3.UP * 0.1
+	player.velocity = Vector3.ZERO
+	player.reset_physics_interpolation()
+
+
+func _on_gates_opened() -> void:
+	if _view.has_method("open_gates"):
+		_view.open_gates()
 
 
 ## Éclairage de secours, seulement si la vue n'en fournit pas. Libéré avec l'île.
@@ -107,11 +217,17 @@ func _add_missing_lights() -> void:
 
 
 func _free_island() -> void:
-	for node: Node in [_hud, player, _view]:
+	for node: Node in [_hud, _match_view, player, _view]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
 	_hud = null
+	_match_view = null
+	# Hors ligne, la partie disparaît avec l'île ; en réseau, le client reste.
+	if mode != Mode.ONLINE:
+		client = null
+		server = null
+		_link = null
 	player = null
 	_view = null
 	data = null
@@ -126,6 +242,7 @@ func _build_loading_screen() -> void:
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_loading.add_child(back)
 	var label := Label.new()
+	_loading_label = label
 	label.text = "Génération de l'île…"
 	label.add_theme_font_size_override("font_size", 42)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -136,7 +253,8 @@ func _build_loading_screen() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo \
-			and (event.keycode == KEY_R or event.physical_keycode == KEY_R):
+			and (event.keycode == KEY_R or event.physical_keycode == KEY_R) \
+			and mode != Mode.ONLINE:
 		new_island(_random_seed())
 
 
@@ -144,3 +262,5 @@ func _exit_tree() -> void:
 	if _thread != null:
 		_thread.wait_to_finish()
 		_thread = null
+	if _link != null:
+		_link.close()

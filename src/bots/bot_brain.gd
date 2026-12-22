@@ -1,0 +1,625 @@
+extends RefCounted
+## Cerveau d'un bot. think() choisit quoi faire ; steer() remplit les intentions
+## juste avant le pas du combattant.
+
+const Rules := preload("res://src/game/rules.gd")
+const Fighter := preload("res://src/game/fighter.gd")
+const MatchSim := preload("res://src/game/match_sim.gd")
+const NavGrid := preload("res://src/bots/nav_grid.gd")
+
+enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT }
+enum Move { NONE, DIRECT, PATH, FIELD }
+
+const SIGHT := 60.0
+const UNARMED_SIGHT := 8.0
+const CALM_SIGHT := 10.0    ## portée d'engagement en début de partie
+const BOLD_AFTER := 600.0   ## secondes pour passer de CALM_SIGHT à SIGHT
+const HEAL_UNDER := 50.0
+const FLEE_UNDER := 25.0
+const EARLY_FLEE := 30.0      ## rupture du combat en début de partie, même sans bandage
+const SAFE_GAP := 15.0      ## aucun ennemi à moins : on peut se soigner
+const LOOT_REACH := 40.0
+const HUNT_REACH := 180.0
+const STUCK_TIME := 5.0
+const STUCK_DIST := 3.0
+const VILLAGE_STAY := 40.0  ## temps passé au plus dans un village
+const GATE_PATROL := 70.0   ## demi-côté de la ronde autour du château fermé
+const RUN_PACE := 6.0       ## vitesse moyenne comptée pour fuir la brume
+const VALUES := {"": 0.0, "fists": 0.0, "dagger": 1.0, "axe": 3.0, "spear": 3.2,
+		"sword": 4.0, "bow": 3.0, "crossbow": 4.0}
+
+var f: Fighter
+var director: RefCounted
+var mode := Mode.IDLE
+
+var _reaction := 0.6
+var _error := 0.08          ## erreur de visée en radians
+var _move := Move.NONE
+var _goal := Vector2.ZERO   ## arrivée (ligne droite, A*) ou destination du champ
+var _path := PackedVector2Array()
+var _path_at := 0
+var _path_goal := Vector2.INF
+var _to_gates := false      ## champ des portes plutôt qu'un champ de destination
+var _run := true
+
+var _enemy: Fighter = null
+var _enemy_seen := false
+var _spotted := 0.0         ## instant où l'ennemi a été aperçu
+var _aim_noise := Vector2.ZERO
+var _strafe := 1.0
+var _flee_until := 0.0
+var _last_threat := Vector2.INF
+
+var _loot := -1
+var _loot_since := 0.0
+var _ignored := {}          ## id d'objet ou de combattant (négatif) -> instant d'oubli
+
+var _village := -1
+var _village_since := -1.0
+var _visited := {}
+var _patrol := 0
+
+var _anchor := Vector2.ZERO
+var _anchor_time := 0.0
+var _detour_until := 0.0
+var _stuck_count := 0
+
+
+func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
+	f = fighter
+	director = boss
+	_reaction = sim.rng.randf_range(0.4, 0.9)
+	_error = deg_to_rad(sim.rng.randf_range(3.0, 7.0))
+	_strafe = 1.0 if sim.rng.randf() < 0.5 else -1.0
+	_patrol = sim.rng.randi_range(0, 7)
+	_anchor = _flat(f.pos)
+	_anchor_time = sim.time
+
+
+func in_combat() -> bool:
+	return mode == Mode.FIGHT or mode == Mode.FLEE
+
+
+func on_gates_opened() -> void:
+	_ignored.clear()
+	_village = -1
+	_move = Move.NONE
+	_detour_until = 0.0
+
+
+static func _flat(p: Vector3) -> Vector2:
+	return Vector2(p.x, p.z)
+
+
+# --- Réflexion --------------------------------------------------------------
+
+func think(sim: MatchSim, nav: NavGrid) -> void:
+	var pos := _flat(f.pos)
+	_check_stuck(sim, nav, pos)
+	_look(sim, pos)
+	var gap := pos.distance_to(_flat(_enemy.pos)) if _enemy != null else INF
+	if _enemy != null:
+		_last_threat = _flat(_enemy.pos)
+
+	# 1. La brume, en partant assez tôt.
+	var safe := _safe_radius(sim, pos)
+	if pos.length() > safe:
+		if _enemy != null and gap < 8.0:
+			_fight(sim, nav, pos, gap)
+			return
+		mode = Mode.MIST
+		_run = true
+		_go_center(sim, nav, pos)
+		return
+
+	# 2. Soin et fuite.
+	if f.heal_left > 0.0 and gap >= SAFE_GAP:
+		mode = Mode.HEAL
+		_move = Move.NONE
+		return
+	if f.hp < HEAL_UNDER and f.bandages > 0 and gap >= SAFE_GAP:
+		mode = Mode.HEAL
+		_move = Move.NONE
+		f.intent.heal = true
+		return
+	# Fuir sous 25 PV avec un bandage ; en début de partie, rompre le combat plus
+	# tôt, même sans bandage.
+	var early := sim.gate_time < 0.0 and sim.time < BOLD_AFTER
+	if _enemy != null and ((f.bandages > 0 and (f.hp < FLEE_UNDER
+			or (f.hp < HEAL_UNDER and sim.time < _flee_until)))
+			or (early and f.hp < EARLY_FLEE)):
+		_flee(sim, nav, pos, _flat(_enemy.pos))
+		return
+
+	# 3. Le combat.
+	if _enemy != null and sim.time >= Rules.TRUCE - 1.0:
+		_fight(sim, nav, pos, gap)
+		return
+
+	# Touché sans voir le tireur : on va voir de son côté.
+	if sim.time - f.last_hurt_time < 4.0 and f.last_hurt_by > 0 and _armed():
+		var shooter: Fighter = sim.fighters[f.last_hurt_by - 1]
+		if shooter.alive and pos.distance_to(_flat(shooter.pos)) < 90.0:
+			mode = Mode.HUNT
+			_run = true
+			if _approach(nav, pos, _flat(shooter.pos)):
+				return
+
+	# 4. Le butin utile.
+	if _pick_loot(sim, nav, pos):
+		return
+
+	# 5. Voyager.
+	_travel(sim, nav, pos, safe)
+
+
+## Rayon à l'intérieur duquel il est prudent d'être maintenant : celui que la
+## brume aura le temps qu'il faut pour le rejoindre, marge comprise.
+func _safe_radius(sim: MatchSim, pos: Vector2) -> float:
+	var lead := clampf((pos.length() - float(sim.mist.next_radius)) / RUN_PACE + 20.0, 20.0, 220.0)
+	var future: Dictionary = Rules.mist_at(sim.time + lead, sim.gate_time)
+	var radius: float = minf(future.radius, sim.mist.radius)
+	return maxf(radius - 25.0, 30.0)
+
+
+func _armed() -> bool:
+	for w in f.weapons:
+		if w != "" and (Rules.WEAPONS[w].speed == 0.0 or f.arrows > 0):
+			return true
+	return false
+
+
+## Choisit l'ennemi visible le plus proche (l'ancien garde un avantage).
+func _look(sim: MatchSim, pos: Vector2) -> void:
+	var reach := UNARMED_SIGHT
+	if _armed():
+		# Prudents au début, pour que la partie dure : ils ne cherchent querelle de
+		# loin qu'au fil du temps, à la fin, ou quand on les frappe.
+		reach = lerpf(CALM_SIGHT, SIGHT, clampf((sim.time - 60.0) / BOLD_AFTER, 0.0, 1.0))
+		if sim.gate_time >= 0.0:
+			reach = SIGHT
+	if sim.time - f.last_hurt_time < 6.0:
+		# Frappé : on riposte, sans pour autant voir toute la mêlée.
+		reach = maxf(reach, 30.0)
+	var near := sim.fighters_near(f.pos, reach)
+	var found: Fighter = null
+	var best := INF
+	var eye := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
+	for other in near:
+		if other == f or not other.alive:
+			continue
+		var score := pos.distance_to(_flat(other.pos))
+		if other == _enemy:
+			score *= 0.7
+		if other.id == f.last_hurt_by:
+			score *= 0.6
+		if score >= best or _ignored.get(-other.id, 0.0) > sim.time:
+			continue
+		if not sim.ground.line_clear(eye, other.pos + Vector3.UP * Rules.SHOT_HEIGHT):
+			continue
+		best = score
+		found = other
+	if found != _enemy:
+		_enemy = found
+		_spotted = sim.time
+	_enemy_seen = found != null
+
+
+func _ranged_slot() -> int:
+	for i in 2:
+		var w: String = f.weapons[i]
+		if w != "" and Rules.WEAPONS[w].speed > 0.0:
+			return i
+	return -1
+
+
+func _melee_slot() -> int:
+	var best := -1
+	for i in 2:
+		var w: String = f.weapons[i]
+		if (w == "" or Rules.WEAPONS[w].speed == 0.0) \
+				and (best < 0 or VALUES[w] > VALUES[f.weapons[best]]):
+			best = i
+	return best
+
+
+func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
+	mode = Mode.FIGHT
+	var target := _flat(_enemy.pos)
+	var ranged := _ranged_slot()
+	var melee := _melee_slot()
+	var slot := f.active_slot
+	if ranged >= 0 and f.arrows > 0 and (gap > 7.0 or melee < 0 or f.weapons[melee] == ""):
+		slot = ranged
+	elif melee >= 0:
+		slot = melee
+	if slot != f.active_slot:
+		f.intent.slot = slot
+	_aim_noise = Vector2(sim.rng.randfn(0.0, 0.6), sim.rng.randfn(0.0, 0.6)).limit_length(1.0) * _error
+	if sim.rng.randf() < 0.12:
+		_strafe = -_strafe
+
+	var weapon: String = f.weapons[slot] if f.weapons[slot] != "" else "fists"
+	var stats: Dictionary = Rules.WEAPONS[weapon]
+	_run = true
+	if stats.speed > 0.0 and f.arrows > 0:
+		var away := (pos - target).normalized()
+		if gap > 45.0:
+			_approach(nav, pos, target)
+		else:
+			var side := away.orthogonal() * _strafe
+			var dir := side if gap > 14.0 else (away + side * 0.5).normalized()
+			if not nav.straight_clear(pos, pos + dir * 5.0):
+				_strafe = -_strafe
+				dir = -side
+			if nav.straight_clear(pos, pos + dir * 5.0):
+				_direct(pos + dir * 5.0)
+			else:
+				_move = Move.NONE
+			_run = gap < 14.0
+		return
+	if gap <= float(stats.range) * 0.8:
+		_move = Move.NONE
+		return
+	if not _approach(nav, pos, target):
+		# Impossible à atteindre : on l'oublie un moment.
+		_ignored[-_enemy.id] = sim.time + 8.0
+		_enemy = null
+		_move = Move.NONE
+
+
+## Marche vers un point proche. Faux s'il n'y a pas de chemin court.
+func _approach(nav: NavGrid, pos: Vector2, target: Vector2) -> bool:
+	if nav.straight_clear(pos, target):
+		_direct(target)
+		return true
+	if _move == Move.PATH and _path_goal.distance_to(target) < 6.0 and _path_at < _path.size():
+		return true
+	if director.paths_left <= 0:
+		return true
+	director.paths_left -= 1
+	var found := nav.path(pos, target)
+	if found.is_empty():
+		return false
+	_path = found
+	_path_at = 0
+	_path_goal = target
+	_move = Move.PATH
+	return true
+
+
+func _direct(target: Vector2) -> void:
+	_move = Move.DIRECT
+	_goal = target
+
+
+func _field(target: Vector2) -> void:
+	_move = Move.FIELD
+	_to_gates = false
+	_goal = target
+
+
+## Vers le centre : la cour une fois les portes ouvertes, sinon les portes.
+func _go_center(_sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
+	if nav.gates_open:
+		_field(Vector2.ZERO)
+		# Dans la cour, la brume presse : droit vers le milieu.
+		if maxf(absf(pos.x), absf(pos.y)) < 45.0 and nav.straight_clear(pos, pos * 0.7):
+			_direct(pos * 0.7)
+	else:
+		_move = Move.FIELD
+		_to_gates = true
+
+
+func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
+	mode = Mode.FLEE
+	_run = true
+	if sim.time >= _flee_until:
+		_flee_until = sim.time + 6.0
+	var away := (pos - threat).normalized()
+	for turn: float in [0.0, 0.6, -0.6, 1.3, -1.3, 2.0, -2.0]:
+		var target := pos + away.rotated(turn * _strafe) * 14.0
+		if target.length() < float(sim.mist.radius) and nav.straight_clear(pos, target):
+			_direct(target)
+			return
+	# Acculé : on se bat.
+	_fight(sim, nav, pos, pos.distance_to(threat))
+
+
+## Intérêt d'un objet, 0 s'il est inutile.
+func _worth(item: Dictionary) -> float:
+	match item.kind:
+		"armor":
+			return 3.0 * (int(item.amount) - f.armor) if int(item.amount) > f.armor else 0.0
+		"bandage":
+			if f.bandages >= Rules.MAX_BANDAGES:
+				return 0.0
+			return 2.5 if f.bandages < 2 else 1.0
+		"arrows":
+			return 2.0 if _ranged_slot() >= 0 and f.arrows < 25 else 0.0
+		"weapon":
+			var slot := _slot_for(item.item)
+			if slot < 0:
+				return 0.0
+			var gain: float = VALUES[item.item] - VALUES[f.weapons[slot]]
+			var ranged: bool = Rules.WEAPONS[item.item].speed > 0.0
+			# Manque-t-on d'une arme de cette sorte ?
+			var lacking := true
+			for w in f.weapons:
+				if w != "" and (Rules.WEAPONS[w].speed > 0.0) == ranged:
+					lacking = false
+			if f.weapons[0] == "" and f.weapons[1] == "":
+				return 12.0
+			return maxf(gain, 2.0) if lacking else maxf(gain, 0.0)
+	return 0.0
+
+
+## Case d'arme qu'occupera l'objet : une de tir et une de mêlée au mieux.
+## -1 si l'on n'en veut pas.
+func _slot_for(weapon: String) -> int:
+	var ranged: bool = Rules.WEAPONS[weapon].speed > 0.0
+	var same := -1
+	var empty := -1
+	for i in 2:
+		var w: String = f.weapons[i]
+		if w == "":
+			empty = i
+		elif (Rules.WEAPONS[w].speed > 0.0) == ranged:
+			if same < 0 or VALUES[w] < VALUES[f.weapons[same]]:
+				same = i
+	if same >= 0 and VALUES[weapon] <= VALUES[f.weapons[same]]:
+		return -1
+	if empty >= 0:
+		return empty
+	if same >= 0:
+		return same
+	# Deux armes de l'autre sorte : on lâche la moins bonne.
+	return 0 if VALUES[f.weapons[0]] <= VALUES[f.weapons[1]] else 1
+
+
+func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
+	var item: Dictionary = sim.loot.get(_loot, {})
+	if not item.is_empty() and (_worth(item) <= 0.0 or _ignored.get(_loot, 0.0) > sim.time):
+		item = {}
+	if not item.is_empty() and sim.time - _loot_since > 15.0:
+		_ignored[_loot] = sim.time + 60.0
+		item = {}
+	if item.is_empty():
+		_loot = -1
+		var best := 0.0
+		for candidate in sim.loot_near(f.pos, LOOT_REACH):
+			if _ignored.get(candidate.id, 0.0) > sim.time:
+				continue
+			var p := _flat(candidate.pos)
+			if p.length() > float(sim.mist.radius):
+				continue
+			var score := _worth(candidate) / (pos.distance_to(p) + 6.0)
+			if score > best:
+				best = score
+				item = candidate
+		if item.is_empty():
+			return false
+		_loot = item.id
+		_loot_since = sim.time
+		_move = Move.NONE
+	mode = Mode.LOOT
+	_run = true
+	var target := _flat(item.pos)
+	if pos.distance_to(target) <= Rules.PICKUP_RANGE - 0.3:
+		_move = Move.NONE
+		if item.kind == "weapon":
+			var slot := _slot_for(item.item)
+			# Mains pleines : d'abord prendre en main l'arme à lâcher.
+			if f.weapons[0] != "" and f.weapons[1] != "" and slot != f.active_slot:
+				f.intent.slot = slot
+				return true
+		f.intent.pickup = _loot
+		return true
+	if not _approach(nav, pos, target):
+		_ignored[_loot] = sim.time + 90.0
+		_loot = -1
+		return false
+	return true
+
+
+func _travel(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> void:
+	_run = true
+	mode = Mode.TRAVEL
+	if nav.gates_open:
+		if _hunt(sim, nav, pos, 80.0):
+			return
+		var court := Vector2(0, NavGrid.COURT).rotated(_patrol % 4 * PI * 0.5)
+		if maxf(absf(pos.x), absf(pos.y)) >= 50.0:
+			_field(Vector2.ZERO)
+			return
+		# Ronde autour du donjon, pour trouver les autres.
+		if pos.distance_to(court) < 8.0:
+			_patrol = (_patrol + 1) % 8
+		elif not _approach(nav, pos, court):
+			_field(Vector2.ZERO)
+		return
+
+	var villages := sim.data.villages
+	if _village >= 0:
+		var v: Dictionary = villages[_village]
+		var centre: Vector2 = v.pos
+		if _village_since < 0.0 and pos.distance_to(centre) < float(v.radius) * 0.6:
+			_village_since = sim.time
+		if pos.distance_to(centre) < 7.0 or centre.length() > safe \
+				or (_village_since >= 0.0 and sim.time - _village_since > VILLAGE_STAY):
+			_visited[_village] = true
+			_village = -1
+	if _village < 0 and _visited.size() < 4:
+		var best := INF
+		for i in villages.size():
+			var centre: Vector2 = villages[i].pos
+			var dist := pos.distance_to(centre)
+			if not _visited.has(i) and dist < best and centre.length() < safe - 40.0:
+				best = dist
+				_village = i
+				_village_since = -1.0
+	var equipped := _armed() and f.hp > 60.0
+	if equipped and (sim.time > 480.0 or (_village < 0 and sim.time > 240.0)) \
+			and _hunt(sim, nav, pos, HUNT_REACH):
+		return
+	if _village >= 0:
+		var centre: Vector2 = villages[_village].pos
+		if pos.distance_to(centre) < 30.0 and _approach(nav, pos, centre):
+			return
+		_field(centre)
+		return
+	# Plus de village : ronde autour de l'enceinte, côté après côté.
+	if pos.length() < 130.0:
+		var front := _ring_point(_patrol)
+		if pos.distance_to(front) > 90.0:
+			_patrol = posmod(roundi(pos.angle() / (PI * 0.25)), 8)
+			front = _ring_point(_patrol)
+		if pos.distance_to(front) < 10.0:
+			_patrol = (_patrol + 1) % 8
+			front = _ring_point(_patrol)
+		if _approach(nav, pos, front):
+			return
+		_patrol = (_patrol + 1) % 8
+	_move = Move.FIELD
+	_to_gates = true
+
+
+## Huit points en carré autour du château fermé.
+static func _ring_point(i: int) -> Vector2:
+	var p := Vector2.from_angle(i * PI * 0.25)
+	return (p / maxf(absf(p.x), absf(p.y)) * GATE_PATROL).round()
+
+
+## Va vers le combattant le plus proche, pour ne pas attendre la brume.
+func _hunt(sim: MatchSim, nav: NavGrid, pos: Vector2, reach: float) -> bool:
+	if not _armed() or f.hp <= 40.0 or sim.time < 60.0:
+		return false
+	var prey: Fighter = null
+	var best := INF
+	for other in sim.fighters_near(f.pos, reach):
+		if other == f or _ignored.get(-other.id, 0.0) > sim.time:
+			continue
+		var dist := pos.distance_to(_flat(other.pos))
+		if dist < best and _flat(other.pos).length() < float(sim.mist.radius):
+			best = dist
+			prey = other
+	if prey == null or best < 3.0:
+		return false
+	mode = Mode.HUNT
+	var target := _flat(prey.pos)
+	if best < 50.0 and _approach(nav, pos, target):
+		return true
+	# Loin : par petits bonds en ligne droite, sinon par un chemin court.
+	if _approach(nav, pos, pos + pos.direction_to(target) * 30.0):
+		return true
+	_ignored[-prey.id] = sim.time + 20.0
+	return false
+
+
+## Sans progrès depuis 5 s alors qu'on veut avancer : on change de chemin.
+func _check_stuck(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
+	if _move == Move.NONE or mode == Mode.FIGHT or pos.distance_to(_anchor) > STUCK_DIST:
+		_anchor = pos
+		_anchor_time = sim.time
+		return
+	if sim.time - _anchor_time < STUCK_TIME:
+		return
+	_anchor = pos
+	_anchor_time = sim.time
+	_stuck_count += 1
+	if _loot >= 0:
+		_ignored[_loot] = sim.time + 60.0
+		_loot = -1
+	if _village >= 0 and _stuck_count % 3 == 0:
+		_visited[_village] = true
+		_village = -1
+	_path_goal = Vector2.INF
+	_move = Move.NONE
+	# Peu d'essais : un A* qui échoue explore ses 400 cases.
+	for attempt in 3:
+		var target := pos + Vector2.from_angle(sim.rng.randf() * TAU) * sim.rng.randf_range(8.0, 20.0)
+		var found := nav.path(pos, target)
+		if found.size() > 1:
+			_path = found
+			_path_at = 0
+			_move = Move.PATH
+			_detour_until = sim.time + 3.0
+			return
+	# Aucune case praticable autour : droit sur la plus proche.
+	var near := nav.nearest_walkable(pos)
+	if near >= 0:
+		_direct(sim.data.cell_pos(near))
+		_detour_until = sim.time + 2.0
+
+
+# --- Conduite ---------------------------------------------------------------
+
+func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
+	var intent := f.intent
+	var pos := _flat(f.pos)
+	var pace := (Rules.RUN_SPEED if _run else Rules.WALK_SPEED) * dt
+	var target := pos
+	match _move:
+		Move.DIRECT:
+			target = _goal
+		Move.PATH:
+			while _path_at < _path.size() and pos.distance_to(_path[_path_at]) <= maxf(pace * 0.6, 0.8):
+				_path_at += 1
+			if _path_at < _path.size():
+				target = _path[_path_at]
+			else:
+				_move = Move.NONE
+				_detour_until = 0.0
+		Move.FIELD:
+			var field := nav.gate_field() if _to_gates else nav.ready_field(_goal)
+			# Champ pas encore prêt : vers le centre en attendant.
+			if field.is_empty():
+				field = nav.gate_field()
+			var next := nav.follow(field, pos)
+			if next != Vector2.INF:
+				target = next
+	var to := target - pos
+	var dir := Vector2.ZERO
+	if to.length() > 0.05:
+		dir = to.normalized() * minf(1.0, to.length() / maxf(pace, 0.01))
+	intent.move_dir = Vector3(dir.x, 0, dir.y)
+	intent.run = _run
+	intent.attack = false
+	if _enemy != null and _enemy.alive and mode != Mode.HEAL:
+		_shoot(sim, dt)
+	elif dir != Vector2.ZERO:
+		intent.aim = Vector3(dir.x, 0, dir.y).normalized()
+
+
+func _shoot(sim: MatchSim, dt: float) -> void:
+	var intent := f.intent
+	var weapon := f.weapon()
+	var stats: Dictionary = Rules.WEAPONS[weapon]
+	var from := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
+	var at := _enemy.pos + Vector3.UP * 1.0
+	var dist := Vector2(at.x - from.x, at.z - from.z).length()
+	var shot: bool = stats.speed > 0.0
+	if shot:
+		# Devance un peu la cible qui court.
+		var ahead := Vector3(-sin(_enemy.heading), 0, -cos(_enemy.heading)) * _enemy.speed
+		at += ahead * (dist / float(stats.speed)) * 0.8
+	var aim := at - from
+	if aim.length() < 0.01:
+		return
+	aim = aim.normalized()
+	if shot:
+		aim = aim.rotated(Vector3.UP, _aim_noise.x)
+		var side := aim.cross(Vector3.UP)
+		if side.length() > 0.01:
+			aim = aim.rotated(side.normalized(), _aim_noise.y * 0.3)
+	else:
+		aim = Vector3(aim.x, 0, aim.z).rotated(Vector3.UP, _aim_noise.x).normalized()
+	intent.aim = aim
+	if sim.time - _spotted < _reaction or sim.time < Rules.TRUCE:
+		return
+	if shot:
+		intent.attack = f.arrows > 0 and dist < float(stats.range) * 0.7 \
+				and sim.ground.line_clear(from, _enemy.pos + Vector3.UP * Rules.SHOT_HEIGHT)
+	else:
+		# La portée est jugée après le pas de ce tic.
+		intent.attack = dist <= float(stats.range) + minf(dt * Rules.RUN_SPEED * 0.5, 0.4)

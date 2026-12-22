@@ -1,0 +1,143 @@
+extends RefCounted
+## Ce que ce joueur sait de la partie, hors ligne comme en réseau.
+
+const IslandData := preload("res://src/world/island_data.gd")
+
+signal fighter_attacked(id: int, weapon: String)
+signal fighter_hurt(id: int, by: int, amount: float)
+signal fighter_died(id: int, by: int, cause: String, rank: int)
+signal arrow_fired(arrow: int, by: int, from: Vector3, dir: Vector3, speed: float, weapon: String)
+signal arrow_ended(arrow: int, pos: Vector3)
+signal item_picked(id: int, loot_id: int)
+signal gates_opened
+signal match_over(winner_id: int)
+signal position_fixed(pos: Vector3)
+
+var data: IslandData
+var my_id := 0
+var time := 0.0
+var alive := 50
+var gates_open := false
+var winner_id := 0
+var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking": false, "damage": 1.0}
+## Moi : {hp, armor, weapons: Array, slot, arrows, bandages, heal_left, cooldown, kills, rank, alive}
+var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
+		"heal_left": 0.0, "cooldown": 0.0, "kills": 0, "rank": 0, "alive": true}
+## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human}
+var fighters := {}
+## Objets proches : id -> {id, kind, item, amount, pos}
+var loot := {}
+
+## Numéro de l'île et de la partie, reçus à l'accueil.
+var island_seed := 0
+var match_seed := 0
+## Dernière position imposée par le serveur (null tant qu'aucune n'est arrivée).
+var fix_pos: Variant = null
+
+const SEND_EVERY := 0.05
+
+var _link: RefCounted
+var _move := {}
+var _attacked := false ## un clic plus court qu'un envoi ne doit pas se perdre
+var _since := SEND_EVERY
+var _gone := {}        ## morts : un instantané en retard ne les ramène pas
+
+
+func setup(link: RefCounted, island: IslandData) -> void:
+	_link = link
+	data = island
+
+
+## À appeler à chaque image physique : envoie les intentions, lit les messages.
+func update(delta: float) -> void:
+	if _link == null:
+		return
+	_since = minf(_since + delta, SEND_EVERY * 2.0)
+	if not _move.is_empty() and _since >= SEND_EVERY - 0.001:
+		_since -= SEND_EVERY
+		_move.attack = _move.attack or _attacked
+		_attacked = false
+		_link.send(_move)
+		_move = {}
+	for msg: Dictionary in _link.poll():
+		_read(msg)
+
+
+func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3) -> void:
+	_attacked = _attacked or attack
+	_move = {"k": "move", "dir": dir, "run": run, "aim": aim, "attack": attack, "pos": pos}
+
+
+## action : « pickup », « slot » ou « heal ».
+func send_action(action: String, value: int) -> void:
+	if _link != null:
+		_link.send({"k": "act", "a": action, "v": value})
+
+
+func _read(msg: Dictionary) -> void:
+	match msg.get("k"):
+		"welcome":
+			my_id = msg.id
+			island_seed = msg.seed
+			match_seed = msg.match_seed
+		"fix":
+			fix_pos = msg.pos
+			_move = {} # la position en attente est périmée
+			position_fixed.emit(msg.pos)
+		"snap":
+			_read_snapshot(msg)
+		"event":
+			_read_event(msg.e)
+
+
+func _read_snapshot(msg: Dictionary) -> void:
+	if msg.time < time:
+		return # arrivé dans le désordre
+	time = msg.time
+	alive = msg.alive
+	mist = msg.mist
+	me = msg.me
+	fighters.clear()
+	for info: Dictionary in msg.fighters:
+		if not _gone.has(info.id):
+			fighters[info.id] = info
+	loot.clear()
+	for item: Dictionary in msg.loot:
+		loot[item.id] = item
+	if msg.gates:
+		_open_gates()
+
+
+func _open_gates() -> void:
+	if not gates_open:
+		gates_open = true
+		gates_opened.emit()
+
+
+func _read_event(e: Dictionary) -> void:
+	match e.t:
+		"attack":
+			fighter_attacked.emit(e.id, e.weapon)
+		"hurt":
+			fighter_hurt.emit(e.id, e.by, e.amount)
+		"died":
+			_gone[e.id] = true
+			fighters.erase(e.id)
+			if e.id == my_id:
+				me.alive = false
+				me.hp = 0.0
+				me.rank = e.rank
+			fighter_died.emit(e.id, e.by, e.cause, e.rank)
+		"arrow":
+			arrow_fired.emit(e.arrow, e.by, e.from, e.dir, e.speed, e.weapon)
+		"arrow_end":
+			arrow_ended.emit(e.arrow, e.pos)
+		"picked":
+			item_picked.emit(e.id, e.loot)
+		"gates":
+			_open_gates()
+		"over":
+			winner_id = e.winner
+			if winner_id == my_id:
+				me.rank = 1
+			match_over.emit(winner_id)

@@ -1,0 +1,255 @@
+extends Node3D
+## Un objet au sol : forme selon le type, halo selon la valeur.
+## Fournit aussi les maillages d'armes, partagés avec les combattants.
+
+const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const Rules := preload("res://src/game/rules.gd")
+
+const SEE := 130.0 ## au-delà, l'objet n'est plus dessiné
+
+const WOOD := Color(0.47, 0.30, 0.16)
+const LEATHER := Color(0.30, 0.19, 0.11)
+const IRON := Color(0.55, 0.57, 0.62)
+const STEEL := Color(0.84, 0.87, 0.92)
+const GOLD := Color(0.95, 0.74, 0.22)
+const WHITE := Color(0.95, 0.94, 0.88)
+const RED := Color(0.82, 0.14, 0.12)
+
+## Couleur du halo par valeur : commun, correct, bon, rare.
+const TIERS: Array[Color] = [Color(0.85, 0.87, 0.85), Color(0.35, 0.90, 0.35),
+		Color(0.30, 0.62, 1.0), Color(1.0, 0.72, 0.15)]
+const WEAPON_TIER := {"dagger": 0, "axe": 1, "spear": 1, "bow": 1, "sword": 2, "crossbow": 3}
+const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0.66), Color(0.90, 0.80, 0.45)]
+
+static var _cache := {}
+
+var kind := ""
+var item := ""
+var amount := 0
+var _model: Node3D
+var _phase := 0.0
+
+
+func setup(info: Dictionary) -> void:
+	kind = info.get("kind", "weapon")
+	item = info.get("item", "")
+	amount = info.get("amount", 0)
+	position = info.get("pos", Vector3.ZERO)
+	_phase = float(info.get("id", 0)) * 1.7
+	var halo := _instance(_halo_mesh(tier()))
+	halo.position.y = 0.06
+	add_child(halo)
+	_model = Node3D.new()
+	_model.position.y = 0.75
+	add_child(_model)
+	var body: MeshInstance3D
+	match kind:
+		"weapon":
+			body = _instance(weapon_mesh(item))
+			# Debout et un peu penchée : la silhouette se lit de loin.
+			body.rotation.x = PI * 0.5 - 0.35
+			body.position.y = -0.3 if item != "spear" else -0.1
+			if item == "bow":
+				body.rotation = Vector3(PI * 0.5, 0, 0)
+				body.position.y = 0.0
+			elif item == "crossbow":
+				body.rotation = Vector3(-PI * 0.6, 0, 0)
+				body.position.y = -0.2
+			body.scale = Vector3.ONE * 1.15
+		"armor":
+			body = _instance(armor_mesh(amount))
+		"bandage":
+			body = _instance(_bandage_mesh())
+		_:
+			body = _instance(_arrows_mesh())
+	_model.add_child(body)
+
+
+## Valeur de l'objet, 0 à 3.
+func tier() -> int:
+	match kind:
+		"weapon":
+			return WEAPON_TIER.get(item, 0)
+		"armor":
+			return clampi(amount, 1, 3)
+		"bandage":
+			return 1
+	return 0
+
+
+func _process(delta: float) -> void:
+	if _model == null:
+		return
+	_phase += delta
+	_model.rotation.y = _phase * 1.2
+	_model.position.y = 0.75 + sin(_phase * 2.0) * 0.08
+
+
+static func _instance(mesh: ArrayMesh) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.visibility_range_end = SEE
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+## Matière facettée commune (couleurs par sommet).
+static func material() -> StandardMaterial3D:
+	if not _cache.has("mat"):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.roughness = 0.9
+		m.metallic_specular = 0.1
+		_cache["mat"] = m
+	return _cache["mat"]
+
+
+static func _halo_mesh(value: int) -> ArrayMesh:
+	var key := "halo%d" % value
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	var n := 8
+	for k in n:
+		var a := Vector3(cos(k * TAU / n), 0, -sin(k * TAU / n))
+		var b := Vector3(cos((k + 1) * TAU / n), 0, -sin((k + 1) * TAU / n))
+		mb.quad(a * 0.45, a * 0.65, b * 0.65, b * 0.45, TIERS[value])
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	_cache[key] = mb.mesh(mat)
+	return _cache[key]
+
+
+## Arme tenue en main : poignée à l'origine, pointée vers -Z.
+## Arc : branches le long de Z, ventre vers -Y. Arbalète : fût le long de -Y.
+static func weapon_mesh(weapon: String) -> ArrayMesh:
+	var key := "w_" + weapon
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	var id := Transform3D.IDENTITY
+	match weapon:
+		"dagger":
+			mb.box(id, Vector3(-0.035, -0.035, -0.08), Vector3(0.035, 0.035, 0.14), LEATHER)
+			mb.box(id, Vector3(-0.12, -0.04, -0.12), Vector3(0.12, 0.04, -0.07), GOLD)
+			_blade(mb, -0.12, -0.55, 0.065, STEEL)
+		"sword":
+			mb.box(id, Vector3(-0.04, -0.04, -0.08), Vector3(0.04, 0.04, 0.2), LEATHER)
+			mb.box(id, Vector3(-0.07, -0.07, 0.2), Vector3(0.07, 0.07, 0.3), GOLD)
+			mb.box(id, Vector3(-0.22, -0.045, -0.14), Vector3(0.22, 0.045, -0.07), GOLD)
+			_blade(mb, -0.14, -1.15, 0.085, STEEL)
+		"axe":
+			mb.box(id, Vector3(-0.04, -0.04, -0.85), Vector3(0.04, 0.04, 0.2), WOOD)
+			# Fer : large tranchant d'un seul côté.
+			mb.hexa(id, [Vector3(-0.04, 0.0, -0.82), Vector3(0.04, 0.0, -0.82), Vector3(0.04, 0.0, -0.62), Vector3(-0.04, 0.0, -0.62)],
+					[Vector3(-0.012, 0.36, -0.95), Vector3(0.012, 0.36, -0.95), Vector3(0.012, 0.36, -0.52), Vector3(-0.012, 0.36, -0.52)], STEEL)
+			mb.box(id, Vector3(-0.055, -0.13, -0.81), Vector3(0.055, 0.04, -0.63), IRON)
+		"spear":
+			mb.box(id, Vector3(-0.03, -0.03, -1.5), Vector3(0.03, 0.03, 0.8), WOOD)
+			mb.box(id, Vector3(-0.05, -0.05, -1.55), Vector3(0.05, 0.05, -1.42), RED)
+			_blade(mb, -1.55, -2.0, 0.09, STEEL)
+		"bow":
+			var pts := [Vector3(0, 0.14, -0.75), Vector3(0, -0.08, -0.45), Vector3(0, -0.16, 0),
+					Vector3(0, -0.08, 0.45), Vector3(0, 0.14, 0.75)]
+			for k in 4:
+				_bar(mb, pts[k], pts[k + 1], 0.035, WOOD)
+			_bar(mb, pts[0], pts[4], 0.008, WHITE)
+			mb.box(id, Vector3(-0.045, -0.2, -0.09), Vector3(0.045, -0.11, 0.09), LEATHER)
+		"crossbow":
+			mb.box(id, Vector3(-0.055, -0.62, -0.08), Vector3(0.055, 0.14, 0.04), WOOD)
+			_bar(mb, Vector3(-0.42, -0.42, -0.03), Vector3(0, -0.6, -0.03), 0.038, IRON)
+			_bar(mb, Vector3(0.42, -0.42, -0.03), Vector3(0, -0.6, -0.03), 0.038, IRON)
+			_bar(mb, Vector3(-0.42, -0.42, -0.03), Vector3(0, -0.2, -0.09), 0.008, WHITE)
+			_bar(mb, Vector3(0.42, -0.42, -0.03), Vector3(0, -0.2, -0.09), 0.008, WHITE)
+			mb.box(id, Vector3(-0.015, -0.7, -0.115), Vector3(0.015, -0.18, -0.085), STEEL)
+		_:
+			return null
+	_cache[key] = mb.mesh(material())
+	return _cache[key]
+
+
+## Flèche ou carreau, pointe vers -Z, centre à l'origine.
+static func arrow_mesh(weapon: String) -> ArrayMesh:
+	var bolt := weapon == "crossbow"
+	var key := "bolt" if bolt else "arrow"
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	var half := 0.28 if bolt else 0.45
+	_arrow(mb, Transform3D.IDENTITY, half, 0.028 if bolt else 0.018, IRON if bolt else WOOD)
+	_cache[key] = mb.mesh(material())
+	return _cache[key]
+
+
+static func _arrow(mb: MeshBuilder, xf: Transform3D, half: float, thick: float, shaft: Color) -> void:
+	mb.box(xf, Vector3(-thick, -thick, -half), Vector3(thick, thick, half), shaft)
+	mb.box(xf, Vector3(-0.05, -0.05, -half - 0.12), Vector3(0.05, 0.05, -half), STEEL)
+	mb.box(xf, Vector3(-0.07, -0.008, half - 0.16), Vector3(0.07, 0.008, half), WHITE)
+	mb.box(xf, Vector3(-0.008, -0.07, half - 0.16), Vector3(0.008, 0.07, half), RED)
+
+
+## Lame plate à pointe, entre la garde (z0) et la pointe (z1 < z0).
+static func _blade(mb: MeshBuilder, z0: float, z1: float, w: float, color: Color) -> void:
+	var shoulder := z1 + (z0 - z1) * 0.2
+	mb.box(Transform3D.IDENTITY, Vector3(-w, -0.018, shoulder), Vector3(w, 0.018, z0), color)
+	mb.hexa(Transform3D.IDENTITY,
+			[Vector3(-0.005, -0.006, z1), Vector3(0.005, -0.006, z1), Vector3(w, -0.018, shoulder), Vector3(-w, -0.018, shoulder)],
+			[Vector3(-0.005, 0.006, z1), Vector3(0.005, 0.006, z1), Vector3(w, 0.018, shoulder), Vector3(-w, 0.018, shoulder)], color)
+
+
+## Barre carrée entre deux points.
+static func _bar(mb: MeshBuilder, a: Vector3, b: Vector3, r: float, color: Color) -> void:
+	var dir := (b - a).normalized()
+	var up := Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT
+	var xf := Transform3D(Basis.looking_at(dir, up), (a + b) * 0.5)
+	var half := a.distance_to(b) * 0.5
+	mb.box(xf, Vector3(-r, -r, -half), Vector3(r, r, half), color)
+
+
+static func armor_mesh(level: int) -> ArrayMesh:
+	var lv := clampi(level, 1, 3)
+	var key := "armor%d" % lv
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	var id := Transform3D.IDENTITY
+	var c: Color = ARMOR_COLORS[lv - 1]
+	mb.hexa(id, [Vector3(-0.22, -0.32, -0.14), Vector3(0.22, -0.32, -0.14), Vector3(0.22, -0.32, 0.14), Vector3(-0.22, -0.32, 0.14)],
+			[Vector3(-0.32, 0.22, -0.17), Vector3(0.32, 0.22, -0.17), Vector3(0.32, 0.22, 0.17), Vector3(-0.32, 0.22, 0.17)], c)
+	for side: float in [-1.0, 1.0]:
+		mb.box(id, Vector3(side * 0.34 - 0.13, 0.14, -0.19), Vector3(side * 0.34 + 0.13, 0.34, 0.19), c.darkened(0.2))
+	mb.box(id, Vector3(-0.24, -0.36, -0.16), Vector3(0.24, -0.27, 0.16), LEATHER)
+	# Un chevron par niveau.
+	for k in lv:
+		mb.box(id, Vector3(-0.13, -0.16 + k * 0.12, -0.19), Vector3(0.13, -0.1 + k * 0.12, 0.19), c.darkened(0.45))
+	_cache[key] = mb.mesh(material())
+	return _cache[key]
+
+
+static func _bandage_mesh() -> ArrayMesh:
+	if _cache.has("bandage"):
+		return _cache["bandage"]
+	var mb := MeshBuilder.new()
+	var id := Transform3D.IDENTITY
+	mb.box(id, Vector3(-0.3, -0.22, -0.17), Vector3(0.3, 0.22, 0.17), WHITE)
+	for z: float in [-0.18, 0.18]:
+		mb.box(id, Vector3(-0.05, -0.15, z - 0.01), Vector3(0.05, 0.15, z + 0.01), RED)
+		mb.box(id, Vector3(-0.15, -0.05, z - 0.012), Vector3(0.15, 0.05, z + 0.012), RED)
+	_cache["bandage"] = mb.mesh(material())
+	return _cache["bandage"]
+
+
+static func _arrows_mesh() -> ArrayMesh:
+	if _cache.has("arrows"):
+		return _cache["arrows"]
+	var mb := MeshBuilder.new()
+	var upright := Basis(Vector3.RIGHT, PI * 0.5)
+	for k in 5:
+		var off := Vector3((k - 2) * 0.09, 0.0, 0.06 if k % 2 == 0 else -0.06)
+		_arrow(mb, Transform3D(upright, off), 0.4, 0.018, WOOD)
+	mb.box(Transform3D.IDENTITY, Vector3(-0.23, -0.07, -0.11), Vector3(0.23, 0.07, 0.11), LEATHER)
+	_cache["arrows"] = mb.mesh(material())
+	return _cache["arrows"]

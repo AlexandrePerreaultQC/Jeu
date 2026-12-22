@@ -1,0 +1,148 @@
+extends RefCounted
+## Fait tourner une partie et parle aux joueurs.
+
+const IslandData := preload("res://src/world/island_data.gd")
+const Rules := preload("res://src/game/rules.gd")
+const Fighter := preload("res://src/game/fighter.gd")
+const MatchSim := preload("res://src/game/match_sim.gd")
+const NavGrid := preload("res://src/bots/nav_grid.gd")
+const BotDirector := preload("res://src/bots/bot_director.gd")
+
+const ACTIONS := ["pickup", "slot", "heal"]
+const PUBLIC_EVENTS := ["died", "gates", "over"]
+
+var sim: MatchSim
+var bots: BotDirector
+var nav: NavGrid
+
+var _queues := {}  ## id -> Array[Dictionary]
+var _held := {}    ## id -> attaque maintenue selon le dernier message
+var _clicked := {} ## id -> attaque vue depuis le dernier tic (un clic bref compte)
+
+
+func start(data: IslandData, match_seed: int, humans: int) -> void:
+	sim = MatchSim.new()
+	sim.setup(data, match_seed, humans)
+	nav = NavGrid.new()
+	nav.setup(data)
+	bots = BotDirector.new()
+	bots.setup(sim, nav)
+	_queues.clear()
+	_held.clear()
+	_clicked.clear()
+	for f in sim.fighters:
+		if f.human:
+			_queues[f.id] = [{"k": "welcome", "id": f.id, "seed": data.seed_value,
+					"match_seed": match_seed}, {"k": "fix", "pos": f.pos}, _snapshot(f)]
+
+
+func tick() -> void:
+	if sim.winner_id != 0:
+		return
+	bots.update()
+	sim.step()
+	for id: int in _clicked.keys():
+		sim.fighters[id - 1].intent.attack = _held.get(id, false)
+	_clicked.clear()
+	for id: int in _queues.keys():
+		var f := sim.fighters[id - 1]
+		if not f.human:
+			_queues.erase(id) # parti : un bot l'a remplacé
+			continue
+		var events: Array[Dictionary] = []
+		var urgent := sim.winner_id != 0
+		for e in sim.events:
+			if _concerns(e, f):
+				events.append({"k": "event", "e": e.duplicate()})
+				urgent = urgent or e.t == "died" or e.t == "picked"
+		var queue: Array = _queues[id]
+		if id in sim.refused:
+			queue.append({"k": "fix", "pos": f.pos})
+		# L'instantané d'abord : l'interface lit « me » quand les signaux partent.
+		if urgent or sim.tick % Rules.SNAPSHOT_TICKS == 0:
+			queue.append(_snapshot(f))
+		queue.append_array(events)
+
+
+func _concerns(e: Dictionary, f: Fighter) -> bool:
+	if e.t in PUBLIC_EVENTS or e.get("id", 0) == f.id or e.get("by", 0) == f.id:
+		return true
+	var pos: Vector3
+	match e.t:
+		"arrow":
+			pos = e.from
+		"arrow_end":
+			pos = e.pos
+		_:
+			pos = sim.fighters[e.id - 1].pos
+	return Vector2(pos.x - f.pos.x, pos.z - f.pos.z).length() <= Rules.SEE_FIGHTERS
+
+
+func _snapshot(f: Fighter) -> Dictionary:
+	var others: Array[Dictionary] = []
+	for o in sim.fighters_near(f.pos, Rules.SEE_FIGHTERS):
+		if o != f:
+			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
+					"weapon": o.weapon(), "armor": o.armor, "human": o.human})
+	var loot: Array[Dictionary] = []
+	for item in sim.loot_near(f.pos, Rules.SEE_LOOT):
+		loot.append(item.duplicate())
+	var me := {"hp": f.hp, "armor": f.armor, "weapons": f.weapons.duplicate(), "slot": f.active_slot,
+			"arrows": f.arrows, "bandages": f.bandages, "heal_left": f.heal_left,
+			"cooldown": f.cooldown, "kills": f.kills, "rank": f.rank, "alive": f.alive}
+	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
+			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot}
+
+
+## Message d'un joueur : types et valeurs vérifiés, tout le reste est ignoré.
+func receive(fighter_id: int, msg: Dictionary) -> void:
+	if sim == null or fighter_id < 1 or fighter_id > sim.fighters.size():
+		return
+	var f := sim.fighters[fighter_id - 1]
+	if not f.human or not f.alive:
+		return
+	var kind: Variant = msg.get("k")
+	if typeof(kind) != TYPE_STRING:
+		return
+	if kind == "move":
+		_receive_move(f, msg)
+	elif kind == "act":
+		var a: Variant = msg.get("a")
+		var v: Variant = msg.get("v")
+		if typeof(a) != TYPE_STRING or typeof(v) != TYPE_INT or not a in ACTIONS:
+			return
+		if a == "pickup" and v >= 0:
+			f.intent.pickup = v
+		elif a == "slot" and (v == 0 or v == 1):
+			f.intent.slot = v
+		elif a == "heal":
+			f.intent.heal = true
+
+
+func _receive_move(f: Fighter, msg: Dictionary) -> void:
+	for key: String in ["dir", "aim", "pos"]:
+		if typeof(msg.get(key)) != TYPE_VECTOR3 or not (msg[key] as Vector3).is_finite():
+			return
+	if typeof(msg.get("run")) != TYPE_BOOL or typeof(msg.get("attack")) != TYPE_BOOL:
+		return
+	var aim: Vector3 = msg.aim
+	if aim.length_squared() < 0.0001 or aim.length_squared() > 4.0:
+		return
+	var dir: Vector3 = msg.dir
+	f.intent.move_dir = Vector3(dir.x, 0.0, dir.z).limit_length(1.0)
+	f.intent.run = msg.run
+	f.intent.aim = aim.normalized()
+	_held[f.id] = msg.attack
+	if msg.attack:
+		_clicked[f.id] = true
+	f.intent.attack = msg.attack or _clicked.has(f.id)
+	f.intent.has_claim = true
+	f.intent.claim = msg.pos
+
+
+func take_messages(fighter_id: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if _queues.has(fighter_id):
+		out.assign(_queues[fighter_id])
+		_queues[fighter_id].clear()
+	return out

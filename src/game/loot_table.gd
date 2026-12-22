@@ -1,0 +1,79 @@
+extends RefCounted
+## Répartition du butin au début de la partie. Tout le hasard vient de sim.rng.
+
+const Rules := preload("res://src/game/rules.gd")
+const IslandData := preload("res://src/world/island_data.gd")
+
+const RANGED_WEAPONS := ["bow", "crossbow"]
+
+
+## sim : MatchSim (non préchargé ici pour éviter une boucle).
+static func fill(sim: RefCounted) -> void:
+	var data: IslandData = sim.data
+	var rng: RandomNumberGenerator = sim.rng
+	var reach: PackedInt32Array = data.walk_field()
+	for spawn in data.spawns:
+		var centre := Vector2(spawn.x, spawn.z)
+		var at := _pick_ring(data, rng, reach, centre, 15.0, 40.0)
+		_add(sim, -1, "weapon", at)
+	for v in data.villages:
+		var table: Dictionary = Rules.LOOT[v.tier]
+		for k in int(table.count):
+			var at := _pick_ring(data, rng, reach, v.pos, 3.0, v.radius * 0.9)
+			_add(sim, v.tier, _roll(rng), at)
+	# Cour du château : fermée, donc hors de walk_field ; il suffit d'une case libre.
+	for k in int(Rules.LOOT[4].count):
+		var at := Vector2.ZERO
+		for attempt in 200:
+			var p := Vector2(rng.randf_range(-45.0, 45.0), rng.randf_range(-45.0, 45.0))
+			var cell := data.cell_pos(data.index_at(p.x, p.y))
+			if cell.length() < 21.5 or cell.length() > 43.5 or data.blocked[data.index_at(p.x, p.y)] == 1:
+				continue
+			at = cell + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
+			break
+		_add(sim, 4, _roll(rng), at)
+
+
+static func _roll(rng: RandomNumberGenerator) -> String:
+	var r := rng.randf()
+	var sum := 0.0
+	for kind: String in Rules.LOOT_CHANCES:
+		sum += Rules.LOOT_CHANCES[kind]
+		if r < sum:
+			return kind
+	return "arrows"
+
+
+## Point d'une case atteignable à pied, entre near et far mètres du centre.
+static func _pick_ring(data: IslandData, rng: RandomNumberGenerator, reach: PackedInt32Array,
+		centre: Vector2, near: float, far: float) -> Vector2:
+	for attempt in 300:
+		var p := centre + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(near, far)
+		var i := data.index_at(p.x, p.y)
+		if reach[i] < 0:
+			continue
+		var at := data.cell_pos(i) + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
+		var d := at.distance_to(centre)
+		if d >= near and d <= far:
+			return at
+	return data.cell_pos(data.index_at(centre.x, centre.y))
+
+
+static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2) -> void:
+	var rng: RandomNumberGenerator = sim.rng
+	var table: Dictionary = Rules.LOOT[zone]
+	var armors: Array = table.armor
+	if kind == "armor" and armors.is_empty():
+		kind = "weapon"
+	var item := ""
+	var amount := 1
+	match kind:
+		"weapon":
+			var weapons: Array = table.weapons
+			item = weapons[rng.randi_range(0, weapons.size() - 1)]
+			amount = Rules.WEAPON_ARROWS if item in RANGED_WEAPONS else 0
+		"armor":
+			amount = armors[rng.randi_range(0, armors.size() - 1)]
+		"arrows":
+			amount = Rules.ARROW_BUNDLE
+	sim.add_loot(kind, item, amount, Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y))

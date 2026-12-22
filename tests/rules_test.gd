@@ -1,0 +1,507 @@
+extends SceneTree
+## Règles de la partie : combat, butin, brume, portes, égalité, position, rejeu.
+## godot --headless --path . -s tests/rules_test.gd -- --seed=1 --match=7
+
+const IslandData := preload("res://src/world/island_data.gd")
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const Rules := preload("res://src/game/rules.gd")
+const Fighter := preload("res://src/game/fighter.gd")
+const MatchSim := preload("res://src/game/match_sim.gd")
+const MatchServer := preload("res://src/net/match_server.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const LINE_Z := 35.0 ## bande dégagée de la cour, entre le donjon et le mur
+
+var _errors := ErrorCounter.new()
+var _data: IslandData
+var _island_seed := 1
+var _match_seed := 7
+var _checks := 0
+var _failures := 0
+var _started := false
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		quit(1) # _run s'est interrompu : erreur de script
+		return true
+	_started = true
+	_run()
+	return false
+
+
+func _run() -> void:
+	OS.add_logger(_errors)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			_island_seed = arg.substr(7).to_int()
+		elif arg.begins_with("--match="):
+			_match_seed = arg.substr(8).to_int()
+	_data = IslandGenerator.generate(_island_seed)
+	_test_weapons()
+	_test_armor_and_truce()
+	_test_walls()
+	_test_heal()
+	_test_pickup()
+	_test_death_drops()
+	_test_loot()
+	_test_mist()
+	_test_gates()
+	_test_tie()
+	_test_claims()
+	_test_replay()
+	print("RÉSUMÉ : île %d, partie %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
+			_island_seed, _match_seed, _checks, _failures, _errors.count])
+	quit(0 if _failures == 0 and _errors.count == 0 else 1)
+
+
+func _check(ok: bool, message: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		print("ÉCHEC île %d partie %d : %s" % [_island_seed, _match_seed, message])
+
+
+## Partie sans butin, après la trêve. Les 4 premiers combattants sont humains
+## (ils avancent à chaque tic) ; douze autres restent en vie, loin de là.
+func _arena() -> MatchSim:
+	var sim := MatchSim.new()
+	sim.setup(_data, _match_seed, 4)
+	for id in sim.loot.keys():
+		sim.remove_loot(id)
+	for f in sim.fighters:
+		f.alive = f.id <= 16
+		if f.id > 4:
+			_put(sim, f, -40.0 + (f.id - 5) * 6.0, -40.0)
+		else:
+			_put(sim, f, -40.0 + f.id * 3.0, -30.0)
+	sim.alive_count = 16
+	sim.tick = 400
+	sim.time = 400 * Rules.TICK
+	return sim
+
+
+func _put(sim: MatchSim, f: Fighter, x: float, z: float) -> void:
+	f.pos = Vector3(x, sim.ground.ground_y(x, z), z)
+
+
+func _give(f: Fighter, weapon: String, arrows := 0) -> void:
+	f.weapons = [weapon if weapon != "fists" else "", ""]
+	f.active_slot = 0
+	f.arrows = arrows
+	f.cooldown = 0.0
+
+
+## Une attaque de a, puis on laisse voler les flèches. Rend les dégâts subis par b.
+func _strike(sim: MatchSim, a: Fighter, b: Fighter, aim: Vector3, ticks := 50) -> float:
+	var before := b.hp
+	a.intent.aim = aim.normalized()
+	a.intent.attack = true
+	sim.step()
+	a.intent.attack = false
+	for k in ticks:
+		sim.step()
+	return before - b.hp
+
+
+func _test_weapons() -> void:
+	for key: String in Rules.WEAPONS:
+		var stats: Dictionary = Rules.WEAPONS[key]
+		var ranged: bool = stats.speed > 0.0
+		var reach: float = stats.range
+		for offset: float in [-0.5 if ranged else -0.05, 3.0 if ranged else 0.05]:
+			var sim := _arena()
+			var a := sim.fighters[0]
+			var b := sim.fighters[1]
+			_give(a, key, 10)
+			var start := -reach * 0.5 - 1.0 if ranged else 30.0
+			_put(sim, a, start, LINE_Z)
+			_put(sim, b, start + reach + offset, LINE_Z)
+			var hurt := _strike(sim, a, b, Vector3.RIGHT, 80 if ranged else 0)
+			var expected: float = stats.damage if offset < 0.0 else 0.0
+			_check(is_equal_approx(hurt, expected), "%s à %.2f m : %.1f dégâts au lieu de %.1f" % [
+					key, reach + offset, hurt, expected])
+		# Angle : demi-angle en mêlée, écart à la trajectoire pour les tirs.
+		for k in 2:
+			var sim := _arena()
+			var a := sim.fighters[0]
+			var b := sim.fighters[1]
+			_give(a, key, 10)
+			_put(sim, a, 0.0, LINE_Z)
+			if ranged:
+				_put(sim, b, 20.0, LINE_Z + (0.5 if k == 0 else 0.75))
+			else:
+				var angle: float = deg_to_rad(stats.angle + (-2.0 if k == 0 else 2.0))
+				var at := Vector2(1.2, 0).rotated(angle)
+				_put(sim, b, at.x, LINE_Z + at.y)
+			var hurt := _strike(sim, a, b, Vector3.RIGHT, 30 if ranged else 0)
+			_check((hurt > 0.0) == (k == 0), "%s : angle ou largeur, cas %d, %.1f dégâts" % [key, k, hurt])
+		# Délai entre deux attaques, bouton maintenu.
+		var sim := _arena()
+		var a := sim.fighters[0]
+		_give(a, key, 10)
+		a.intent.attack = true
+		var at_ticks: Array[int] = []
+		for t in 130:
+			sim.step()
+			for e in sim.events:
+				if e.t == "attack" and e.id == a.id:
+					at_ticks.append(sim.tick)
+		var gap := roundi(stats.cooldown / Rules.TICK)
+		_check(at_ticks.size() >= 2 and at_ticks[1] - at_ticks[0] == gap,
+				"%s : délai de %s tics au lieu de %d" % [key,
+				at_ticks[1] - at_ticks[0] if at_ticks.size() >= 2 else -1, gap])
+	# Dénivelé, et poings quand les flèches manquent.
+	var sim := _arena()
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	_give(a, "spear")
+	_put(sim, a, 30.0, LINE_Z)
+	_put(sim, b, 32.0, LINE_Z)
+	b.pos.y += 2.1
+	_check(_strike(sim, a, b, Vector3.RIGHT, 0) == 0.0, "coup porté malgré 2,1 m de dénivelé")
+	_put(sim, b, 31.0, LINE_Z)
+	_give(a, "bow", 0)
+	_check(is_equal_approx(_strike(sim, a, b, Vector3.RIGHT, 0), 8.0), "arc sans flèche : pas un coup de poing")
+	_give(a, "crossbow", 3)
+	_strike(sim, a, b, Vector3.RIGHT, 0)
+	_check(a.arrows == 2, "un tir ne consomme pas une flèche")
+
+
+func _test_armor_and_truce() -> void:
+	for level in 4:
+		for key: String in ["sword", "bow"]:
+			var sim := _arena()
+			var a := sim.fighters[0]
+			var b := sim.fighters[1]
+			_give(a, key, 5)
+			b.armor = level
+			_put(sim, a, 30.0, LINE_Z)
+			_put(sim, b, 32.0, LINE_Z)
+			var expected: float = Rules.WEAPONS[key].damage * Rules.ARMOR_FACTOR[level]
+			var hurt := _strike(sim, a, b, Vector3.RIGHT, 10)
+			_check(is_equal_approx(hurt, expected), "armure %d contre %s : %.2f au lieu de %.2f" % [
+					level, key, hurt, expected])
+	var sim := _arena()
+	sim.tick = 100
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	_give(a, "sword")
+	_put(sim, a, 30.0, LINE_Z)
+	_put(sim, b, 32.0, LINE_Z)
+	_check(_strike(sim, a, b, Vector3.RIGHT, 0) == 0.0, "dégâts pendant la trêve")
+
+
+func _test_walls() -> void:
+	# Le donjon entre le tireur et la cible.
+	var sim := _arena()
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	_give(a, "bow", 5)
+	_put(sim, a, -30.0, 0.0)
+	_put(sim, b, 30.0, 0.0)
+	_check(_strike(sim, a, b, Vector3.RIGHT) == 0.0, "une flèche traverse le donjon")
+	_check(not sim.ground.line_clear(a.pos + Vector3.UP, b.pos + Vector3.UP), "vue à travers le donjon")
+	# Un rempart de village, mince, entre deux combattants à portée de lance.
+	var walls := _data.buildings.filter(func(w: Dictionary) -> bool: return w.kind == "town_wall")
+	_check(not walls.is_empty(), "aucun rempart sur l'île")
+	var tried := 0
+	for wall: Dictionary in walls:
+		var out := Vector3(0, 0, 1).rotated(Vector3.UP, wall.rot)
+		var from: Vector3 = wall.pos + out * 1.3
+		var to: Vector3 = wall.pos - out * 1.3
+		if absf(sim.ground.ground_y(from.x, from.z) - sim.ground.ground_y(to.x, to.z)) > 1.0:
+			continue
+		sim = _arena()
+		a = sim.fighters[0]
+		b = sim.fighters[1]
+		_put(sim, a, from.x, from.z)
+		_put(sim, b, to.x, to.z)
+		_give(a, "spear")
+		_check(_strike(sim, a, b, -out, 0) == 0.0, "un coup de lance traverse un rempart")
+		_give(a, "bow", 5)
+		_check(_strike(sim, a, b, -out, 10) == 0.0, "une flèche traverse un rempart")
+		tried += 1
+		if tried == 3:
+			break
+	_check(tried > 0, "aucun rempart à terrain égal")
+
+
+func _test_heal() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	a.hp = 50.0
+	a.bandages = 2
+	a.intent.heal = true
+	for k in 59:
+		sim.step()
+	_check(a.hp == 50.0 and a.bandages == 2, "soin rendu avant 3 s")
+	sim.step()
+	sim.step()
+	_check(a.hp == 90.0 and a.bandages == 1, "soin : %.0f PV, %d bandage(s)" % [a.hp, a.bandages])
+	a.intent.heal = true
+	sim.step()
+	a.intent.attack = true
+	sim.step()
+	a.intent.attack = false
+	for k in 70:
+		sim.step()
+	_check(a.hp == 90.0 and a.bandages == 1, "attaquer n'annule pas le soin")
+	a.intent.heal = true
+	for k in 62:
+		sim.step()
+	_check(a.hp == 100.0 and a.bandages == 0, "les PV dépassent 100 ou le bandage reste")
+	# On marche sans courir pendant le soin (mouvement d'un bot).
+	var bot := sim.fighters[4]
+	_put(sim, bot, 0.0, LINE_Z)
+	bot.hp = 50.0
+	bot.bandages = 1
+	bot.intent.heal = true
+	bot.intent.run = true
+	bot.intent.move_dir = Vector3.RIGHT
+	for k in 40:
+		sim.step()
+	_check(bot.pos.x > 0.0 and bot.pos.x <= Rules.WALK_SPEED * 2.0 + 0.01,
+			"bot en soin : %.1f m en 2 s" % bot.pos.x)
+
+
+func _test_pickup() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	_put(sim, a, 30.0, LINE_Z)
+	var take := func(kind: String, item: String, amount: int, away := 1.0) -> int:
+		var id := sim.add_loot(kind, item, amount, a.pos + Vector3(away, 0, 0))
+		a.intent.pickup = id
+		sim.step()
+		return id
+	take.call("weapon", "dagger", 0)
+	take.call("weapon", "bow", 12)
+	_check(a.weapons == ["dagger", "bow"] and a.arrows == 12, "deux cases : %s, %d" % [a.weapons, a.arrows])
+	take.call("weapon", "axe", 0)
+	var dropped := sim.loot.values().filter(func(l: Dictionary) -> bool: return l.item == "dagger")
+	_check(a.weapons == ["axe", "bow"] and dropped.size() == 1, "échange de l'arme active : %s" % [a.weapons])
+	a.intent.slot = 1
+	sim.step()
+	_check(a.weapon() == "bow", "changement de case")
+	for id in sim.loot.keys():
+		sim.remove_loot(id)
+	var far: int = take.call("weapon", "sword", 0, 2.6)
+	_check(sim.loot.has(far), "objet pris à plus de 2,5 m")
+	take.call("armor", "", 2)
+	var weak: int = take.call("armor", "", 1)
+	_check(a.armor == 2 and sim.loot.has(weak), "armure moins bonne prise")
+	take.call("bandage", "", 4)
+	var rest: int = take.call("bandage", "", 3)
+	_check(a.bandages == 5 and sim.loot[rest].amount == 2, "maximum de bandages")
+	a.arrows = 35
+	rest = take.call("arrows", "", 10)
+	_check(a.arrows == 40 and sim.loot[rest].amount == 5, "maximum de flèches")
+	for id in sim.loot.keys():
+		sim.remove_loot(id)
+	sim.add_loot("armor", "", 1, a.pos + Vector3(0.2, 0, 0)) # pas meilleure : à ignorer
+	sim.add_loot("armor", "", 3, a.pos + Vector3(1.5, 0, 0))
+	a.intent.pickup = Rules.PICK_NEAREST
+	sim.step()
+	_check(a.armor == 3, "le plus proche objet utile n'est pas pris")
+
+
+func _test_death_drops() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	_give(a, "sword")
+	_put(sim, a, 30.0, LINE_Z)
+	_put(sim, b, 32.0, LINE_Z)
+	b.hp = 5.0
+	b.weapons = ["bow", "axe"]
+	b.armor = 1
+	b.bandages = 3
+	b.arrows = 9
+	_strike(sim, a, b, Vector3.RIGHT, 0)
+	_check(not b.alive and a.kills == 1 and b.rank == 16 and sim.alive_count == 15,
+			"mort : rang %d, %d vivant(s)" % [b.rank, sim.alive_count])
+	var found := {}
+	for item: Dictionary in sim.loot_near(b.pos, 3.0):
+		found[item.kind + item.item] = item.amount
+	_check(found == {"weaponbow": 0, "weaponaxe": 0, "armor": 1, "bandage": 3, "arrows": 9},
+			"objets du corps : %s" % [found])
+
+
+func _test_loot() -> void:
+	var sim := MatchSim.new()
+	sim.setup(_data, _match_seed, 0)
+	var reach := _data.walk_field()
+	var total := 0
+	for v in _data.villages:
+		total += Rules.LOOT[v.tier].count
+	total += Rules.LOOT[-1].count * _data.spawns.size() + Rules.LOOT[4].count
+	_check(sim.loot.size() == total, "%d objets au lieu de %d" % [sim.loot.size(), total])
+	var courtyard := 0
+	var unreachable := 0
+	for item: Dictionary in sim.loot.values():
+		var p: Vector3 = item.pos
+		var cell := _data.index_at(p.x, p.z)
+		var from_centre := Vector2(p.x, p.z).length()
+		if from_centre < 46.0:
+			courtyard += 1
+			if _data.blocked[cell] == 1 or from_centre < 20.0 or from_centre > 45.0:
+				unreachable += 1
+		elif reach[cell] < 0:
+			unreachable += 1
+	_check(courtyard == Rules.LOOT[4].count, "%d objets dans la cour" % courtyard)
+	_check(unreachable == 0, "%d objet(s) inaccessible(s)" % unreachable)
+	for v in _data.villages:
+		var near := sim.loot_near(Vector3(v.pos.x, 0, v.pos.y), v.radius)
+		_check(near.size() >= Rules.LOOT[v.tier].count, "village de niveau %d : %d objets" % [v.tier, near.size()])
+	var armed := 0
+	for spawn in _data.spawns:
+		if sim.loot_near(spawn, 40.5).any(func(l: Dictionary) -> bool:
+				return (l.item in Rules.LOOT[-1].weapons
+						and Vector2(l.pos.x - spawn.x, l.pos.z - spawn.z).length() >= 14.5)):
+			armed += 1
+	_check(armed == _data.spawns.size(), "%d départs avec une arme à 15-40 m" % armed)
+
+
+func _test_mist() -> void:
+	# [temps, ouverture, rayon, dégâts]
+	var cases := [
+		[0.0, -1.0, 1000.0, 1.0], [179.9, -1.0, 1000.0, 1.0], [270.0, -1.0, 900.0, 1.0],
+		[360.0, -1.0, 800.0, 2.0], [480.0, -1.0, 800.0, 2.0], [660.0, -1.0, 550.0, 3.0],
+		[780.0, -1.0, 550.0, 4.0], [960.0, -1.0, 320.0, 5.0], [1050.0, -1.0, 320.0, 6.0],
+		[1199.999, -1.0, 150.0, 6.0],
+		[1200.0, 1200.0, 150.0, 8.0], [1380.0, 1200.0, 60.0, 10.0], [1440.0, 1200.0, 60.0, 12.0],
+		[1500.0, 1200.0, 30.0, 12.0], [1560.0, 1200.0, 0.0, 12.0], [600.0, 600.0, 633.33, 8.0],
+	]
+	for c: Array in cases:
+		var mist := Rules.mist_at(c[0], c[1])
+		_check(absf(mist.radius - c[2]) < 0.1 and mist.damage == c[3],
+				"brume à %.1f s (portes %.0f) : rayon %.1f, %.0f PV/s" % [c[0], c[1], mist.radius, mist.damage])
+	var sim := _arena()
+	var a := sim.fighters[0]
+	a.armor = 3
+	sim.tick = 3600 * 2
+	a.pos = Vector3(0, 0, 900) # hors du disque de 800 m
+	for k in 20:
+		sim.step()
+	_check(is_equal_approx(a.hp, 98.0), "brume : %.2f PV après 1 s à 2 PV/s, armure 3" % a.hp)
+
+
+func _test_gates() -> void:
+	var sim := _arena()
+	for f in sim.fighters:
+		f.alive = f.id <= 11
+	sim.alive_count = 11
+	sim.step()
+	_check(sim.gate_time < 0.0 and not sim.ground.gates_open, "portes ouvertes à 11 vivants")
+	sim.fighters[10].pos = Vector3(2000, 0, 0)
+	sim.fighters[10].hp = 0.01
+	var opened := false
+	for k in 8:
+		sim.step()
+		opened = opened or sim.events.any(func(e: Dictionary) -> bool: return e.t == "gates")
+	_check(opened and sim.alive_count == 10 and sim.ground.gates_open, "portes fermées à 10 vivants")
+	_check(sim.ground.is_free(0.0, 55.0) and sim.ground.is_free(-52.0, 3.0), "passage des portes bloqué")
+	_check(not sim.ground.is_free(8.0, 55.0), "le mur à côté de la porte est libre")
+	sim = _arena()
+	_check(not sim.ground.is_free(0.0, 55.0), "passage libre portes fermées")
+	sim.tick = roundi(Rules.GATE_TIME / Rules.TICK) - 2
+	sim.step()
+	_check(sim.gate_time < 0.0, "portes ouvertes avant 20 min")
+	sim.step()
+	_check(absf(sim.gate_time - Rules.GATE_TIME) < 0.001, "portes à 20 min : %.2f" % sim.gate_time)
+
+
+## Deux derniers combattants qui se tuent au même tic.
+func _duel(hp_a: float, hp_b: float, kills_b: int) -> int:
+	var sim := _arena()
+	for f in sim.fighters:
+		f.alive = f.id <= 2
+	sim.alive_count = 2
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	_give(a, "sword")
+	_give(b, "sword")
+	a.hp = hp_a
+	b.hp = hp_b
+	b.kills = kills_b
+	_put(sim, a, 30.0, LINE_Z)
+	_put(sim, b, 32.0, LINE_Z)
+	a.intent.aim = Vector3.RIGHT
+	b.intent.aim = Vector3.LEFT
+	a.intent.attack = true
+	b.intent.attack = true
+	sim.step()
+	var alive := sim.fighters.filter(func(f: Fighter) -> bool: return f.alive)
+	_check(alive.size() == 1 and sim.alive_count == 1 and alive[0].id == sim.winner_id
+			and alive[0].rank == 1 and sim.fighters[2 - sim.winner_id].rank == 2,
+			"égalité : pas un gagnant et un seul")
+	return sim.winner_id
+
+
+func _test_tie() -> void:
+	_check(_duel(10.0, 20.0, 0) == 2, "égalité : les PV d'avant le tic")
+	_check(_duel(10.0, 10.0, 3) == 2, "égalité : puis les éliminations")
+	_check(_duel(10.0, 10.0, 0) == 1, "égalité : puis le plus petit numéro")
+	# Rayon nul : la brume tue tout le monde, il reste un gagnant.
+	var sim := _arena()
+	sim.gate_time = 0.0
+	sim.tick = 7300
+	for f in sim.fighters:
+		f.pos = Vector3(30, 0, 30)
+		f.hp = 0.05 if f.id != 9 else 0.3
+		f.awake = true
+	sim.step()
+	_check(sim.winner_id == 9 and sim.alive_count == 1, "brume finale : gagnant %d, %d vivant(s)" % [
+			sim.winner_id, sim.alive_count])
+
+
+func _claim(sim: MatchSim, f: Fighter, to: Vector3) -> bool:
+	f.intent.has_claim = true
+	f.intent.claim = to
+	sim.step()
+	return f.pos == to
+
+
+func _test_claims() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	_put(sim, a, -30.0, LINE_Z)
+	var step := Rules.RUN_SPEED * Rules.TICK
+	var accepted := 0
+	for k in 60:
+		accepted += int(_claim(sim, a, a.pos + Vector3(step, 0, 0)))
+	_check(accepted == 60, "course normale : %d pas sur 60 acceptés" % accepted)
+	var before := a.pos
+	_check(not _claim(sim, a, a.pos + Vector3(8, 0, 0)) and a.pos == before and 1 in sim.refused,
+			"saut de 8 m accepté")
+	# Un tricheur qui court deux fois trop vite finit refusé.
+	var refusals := 0
+	for k in 60:
+		_claim(sim, a, a.pos - Vector3(step * 2.0, 0, 0))
+		refusals += int(1 in sim.refused)
+	_check(refusals > 10, "vitesse double : %d refus sur 60" % refusals)
+	_put(sim, a, -30.0, LINE_Z)
+	_check(not _claim(sim, a, a.pos + Vector3(0.1, 20, 0)), "20 m au-dessus du sol accepté")
+	_check(not _claim(sim, a, a.pos + Vector3(0.1, -3, 0)), "3 m sous le sol accepté")
+	_put(sim, a, 54.8, 30.0)
+	_check(not _claim(sim, a, a.pos + Vector3(0.4, 0, 0)), "enceinte fermée franchie")
+	a.pos = Vector3(IslandData.HALF - 4.0, 0, 0)
+	_check(not _claim(sim, a, a.pos + Vector3(0.3, 0, 0)), "sortie du monde acceptée")
+
+
+## Même île et même numéro de partie, sans humain : même gagnant, même durée.
+func _test_replay() -> void:
+	var runs: Array = []
+	for k in 2:
+		var server := MatchServer.new()
+		server.start(_data, _match_seed, 0)
+		var sim := server.sim
+		while sim.winner_id == 0 and sim.time < 1700.0:
+			server.tick()
+		var state := []
+		for f in sim.fighters:
+			state.append([f.rank, f.kills, f.pos])
+		runs.append([sim.winner_id, sim.tick, hash(state)])
+	print("Rejeu : gagnant %d, %d tics puis gagnant %d, %d tics" % [runs[0][0], runs[0][1],
+			runs[1][0], runs[1][1]])
+	_check(runs[0][0] != 0 and runs[0] == runs[1], "la même partie rejouée diffère : %s / %s" % [runs[0], runs[1]])

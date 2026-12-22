@@ -1,48 +1,245 @@
 extends CanvasLayer
-## Affichage en jeu : zone, distance au château, numéro d'île, touches et carte (M).
+## Affichage en jeu. Sans client (promenade) : zone, distance au château, touches et carte (M).
+## Avec un client : vie, armes, survivants, temps, brume, butin à portée et fin de partie.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const MatchClient := preload("res://src/net/match_client.gd")
+const Rules := preload("res://src/game/rules.gd")
+
 const HELP_SECONDS := 12.0
 const HELP := "ZQSD / WASD ou flèches : marcher — Maj : courir — Espace : sauter\n" \
 		+ "Souris : regarder — molette : distance — Échap : libérer la souris\n" \
 		+ "M : carte — F : vol libre (Espace : monter, C : descendre) — R : nouvelle île"
+const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter — Clic gauche : attaquer\n" \
+		+ "E : ramasser — 1 et 2 : armes — H : se soigner — molette : distance de caméra\n" \
+		+ "M : carte — R : nouvelle partie — Échap : libérer la souris"
+const FEED_SECONDS := 7.0
+const FEED_LINES := 5
+
+const PANEL := Color(0.06, 0.08, 0.11, 0.72)
+const TEXT := Color(0.96, 0.95, 0.90)
+const MIST_TEXT := Color(0.82, 0.70, 1.0)
+const DANGER := Color(1.0, 0.45, 0.35)
+const GOLD := Color(1.0, 0.82, 0.30)
+const HEALTH := Color(0.35, 0.80, 0.35)
 
 var _data: IslandData
 var _player: Node3D
+var _client: MatchClient
 var _info: Label
 var _help: Label
 var _map_root: Control
 var _map: TextureRect
+var _circles: Control
 var _marker: Polygon2D
 var _age := 0.0
 
+# Partie
+var _game: Control          ## tout ce qui disparaît à la fin
+var _status: Label
+var _mist_label: Label
+var _edge_label: Label
+var _gates_label: Label
+var _health_bar: ProgressBar
+var _health_label: Label
+var _armor_label: Label
+var _slot_panels: Array[PanelContainer] = []
+var _slot_labels: Array[Label] = []
+var _ammo_label: Label
+var _heal_box: VBoxContainer
+var _heal_bar: ProgressBar
+var _pickup_label: Label
+var _crosshair: Control
+var _feed: VBoxContainer
+var _flash: ColorRect
+var _end: ColorRect
+var _end_title: Label
+var _end_detail: Label
+var _death_rank := 0
+var _killer := ""
+var _hit_marker := 0.0
 
-## `map` peut être null si la vue de l'île n'est pas disponible.
-func setup(data: IslandData, player: Node3D, map: Image) -> void:
+
+## `map` peut être null si la vue de l'île n'est pas disponible ; `client` null = promenade.
+func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = null) -> void:
 	_data = data
 	_player = player
+	_client = client
 	_info = _label(22)
 	_info.position = Vector2(20, 16)
 	add_child(_info)
 	_help = _label(18)
-	_help.text = HELP
+	_help.text = HELP if client == null else MATCH_HELP
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_help.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_help.position.y -= 20
 	add_child(_help)
+	if client != null:
+		_build_game()
 	_build_map(map)
 	move_child(_help, -1) # le rappel des touches reste lisible par-dessus la carte
+	if client != null:
+		_build_end()
+		client.fighter_died.connect(_on_died)
+		client.fighter_hurt.connect(_on_hurt)
+		client.gates_opened.connect(_on_gates)
+		client.match_over.connect(_on_over)
 
 
-func _label(font_size: int) -> Label:
+func _label(font_size: int, color := Color.WHITE) -> Label:
 	var label := Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	label.add_theme_constant_override("outline_size", 6)
 	return label
+
+
+# --- Construction ------------------------------------------------------------
+
+func _style(color: Color, border := Color(0, 0, 0, 0)) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_content_margin_all(10)
+	if border.a > 0.0:
+		style.border_color = border
+		style.set_border_width_all(3)
+	# Coins coupés : même esprit que les facettes.
+	style.set_corner_radius_all(8)
+	style.corner_detail = 1
+	return style
+
+
+func _bar(color: Color, size: Vector2) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.show_percentage = false
+	bar.step = 0.0
+	bar.custom_minimum_size = size
+	var back := _style(Color(0, 0, 0, 0.6))
+	var fill := _style(color)
+	back.set_content_margin_all(0)
+	fill.set_content_margin_all(0)
+	bar.add_theme_stylebox_override("background", back)
+	bar.add_theme_stylebox_override("fill", fill)
+	return bar
+
+
+## Ancre un bloc à un bord de l'écran ; il grandit vers l'intérieur.
+func _anchor(node: Control, anchor: Vector2, offset: Vector2) -> void:
+	node.anchor_left = anchor.x
+	node.anchor_right = anchor.x
+	node.anchor_top = anchor.y
+	node.anchor_bottom = anchor.y
+	node.offset_left = offset.x
+	node.offset_right = offset.x
+	node.offset_top = offset.y
+	node.offset_bottom = offset.y
+	const GROW := [Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN]
+	node.grow_horizontal = GROW[roundi(anchor.x * 2.0)]
+	node.grow_vertical = GROW[roundi(anchor.y * 2.0)]
+
+
+func _box(parent: Control, separation := 4) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", separation)
+	parent.add_child(box)
+	return box
+
+
+func _centered(parent: Control, font_size: int, color := TEXT) -> Label:
+	var label := _label(font_size, color)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	parent.add_child(label)
+	return label
+
+
+func _full(node: Control, parent: Node) -> void:
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(node)
+
+
+func _build_game() -> void:
+	_flash = ColorRect.new()
+	_flash.color = Color(0.8, 0.05, 0.02, 0.0)
+	_full(_flash, self)
+	move_child(_flash, 0)
+	_game = Control.new()
+	_full(_game, self)
+
+	var top := _box(_game, 0)
+	_anchor(top, Vector2(0.5, 0), Vector2(0, 10))
+	_status = _centered(top, 30)
+	_mist_label = _centered(top, 21, MIST_TEXT)
+	_edge_label = _centered(top, 21)
+	_gates_label = _centered(top, 17)
+
+	var vitals := PanelContainer.new()
+	vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vitals.add_theme_stylebox_override("panel", _style(PANEL))
+	_game.add_child(vitals)
+	_anchor(vitals, Vector2(0, 1), Vector2(20, -20))
+	var left := _box(vitals)
+	_armor_label = _label(19, TEXT)
+	left.add_child(_armor_label)
+	_health_bar = _bar(HEALTH, Vector2(300, 30))
+	left.add_child(_health_bar)
+	_health_label = _label(20, TEXT)
+	_health_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_health_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_full(_health_label, _health_bar)
+
+	var arms := _box(_game)
+	_anchor(arms, Vector2(1, 1), Vector2(-20, -20))
+	for i in 2:
+		var panel := PanelContainer.new()
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.custom_minimum_size = Vector2(280, 0)
+		arms.add_child(panel)
+		var label := _label(22, TEXT)
+		panel.add_child(label)
+		_slot_panels.append(panel)
+		_slot_labels.append(label)
+	_ammo_label = _label(20, TEXT)
+	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	arms.add_child(_ammo_label)
+
+	_heal_box = _box(_game)
+	_anchor(_heal_box, Vector2(0.5, 0.5), Vector2(0, 150))
+	_centered(_heal_box, 20).text = "Soin en cours… (attaquer annule)"
+	_heal_bar = _bar(Color(0.95, 0.93, 0.85), Vector2(320, 14))
+	_heal_bar.max_value = Rules.HEAL_SECONDS
+	_heal_box.add_child(_heal_bar)
+
+	_pickup_label = _label(24, GOLD)
+	_pickup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_game.add_child(_pickup_label)
+	_anchor(_pickup_label, Vector2(0.5, 0.5), Vector2(0, 100))
+
+	_crosshair = Control.new()
+	_full(_crosshair, _game)
+	_crosshair.draw.connect(_draw_crosshair)
+
+	_feed = _box(_game, 2)
+	_anchor(_feed, Vector2(1, 0), Vector2(-20, 14))
+
+
+func _build_end() -> void:
+	_end = ColorRect.new()
+	_end.color = Color(0.03, 0.04, 0.07, 0.55)
+	_full(_end, self)
+	_end.visible = false
+	var box := _box(_end, 14)
+	_anchor(box, Vector2(0.5, 0.5), Vector2(0, -40))
+	_end_title = _centered(box, 110)
+	_end_title.add_theme_constant_override("outline_size", 16)
+	_end_detail = _centered(box, 30)
+	_centered(box, 26, GOLD).text = "R : rejouer"
 
 
 func _build_map(map: Image) -> void:
@@ -63,7 +260,16 @@ func _build_map(map: Image) -> void:
 	_map.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_map.stretch_mode = TextureRect.STRETCH_SCALE
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map.clip_contents = true
 	_map_root.add_child(_map)
+	if _client != null:
+		_circles = Control.new()
+		_full(_circles, _map)
+		_circles.draw.connect(_draw_circles)
+		var legend := _label(18, MIST_TEXT)
+		legend.text = "Trait plein : bord de la brume — pointillés : prochain cercle"
+		_map_root.add_child(legend)
+		_anchor(legend, Vector2(0.5, 0), Vector2(0, 4))
 	_marker = Polygon2D.new()
 	# Flèche pointant vers le haut (nord, -Z).
 	_marker.polygon = PackedVector2Array([Vector2(0, -13), Vector2(9, 10),
@@ -77,6 +283,115 @@ func _build_map(map: Image) -> void:
 	_marker.add_child(outline)
 	_map.add_child(_marker)
 
+
+func _draw_circles() -> void:
+	var side := _circles.size.x
+	var centre := _circles.size * 0.5
+	var scale_px := side / (IslandData.HALF * 2.0)
+	var radius: float = float(_client.mist.radius) * scale_px
+	var next: float = float(_client.mist.next_radius) * scale_px
+	# Voile violet sur tout ce qui est dans la brume : un anneau très épais.
+	_circles.draw_arc(centre, radius + side * 0.5, 0.0, TAU, 128, Color(0.42, 0.25, 0.62, 0.55), side)
+	_circles.draw_arc(centre, maxf(radius, 1.0), 0.0, TAU, 128, Color(0.85, 0.70, 1.0), 3.0, true)
+	if absf(next - radius) > 1.0:
+		var dashes := 48
+		for k in dashes:
+			var a := k * TAU / dashes
+			_circles.draw_arc(centre, maxf(next, 1.0), a, a + TAU / dashes * 0.6, 4, Color.WHITE, 2.5, true)
+
+
+func _draw_crosshair() -> void:
+	var centre := _crosshair.size * 0.5
+	for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		_crosshair.draw_line(centre + dir * 4.0, centre + dir * 12.0, Color(0, 0, 0, 0.7), 4.0)
+		_crosshair.draw_line(centre + dir * 5.0, centre + dir * 11.0, Color.WHITE, 2.0)
+	if _hit_marker > 0.0:
+		for dir: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
+			_crosshair.draw_line(centre + dir * 7.0, centre + dir * 16.0, DANGER, 3.0, true)
+
+
+# --- Événements --------------------------------------------------------------
+
+func _who(id: int) -> String:
+	return "Vous" if id == _client.my_id else "Combattant %d" % id
+
+
+func _cause_name(cause: String) -> String:
+	return Rules.WEAPONS[cause].name if Rules.WEAPONS.has(cause) else cause
+
+
+func _on_died(id: int, by: int, cause: String, rank: int) -> void:
+	var text: String
+	var color := TEXT
+	if cause == "mist" or by == 0:
+		text = "Vous avez péri dans la brume" if id == _client.my_id \
+				else "Combattant %d a péri dans la brume" % id
+	elif id == _client.my_id:
+		text = "Combattant %d vous a éliminé (%s)" % [by, _cause_name(cause)]
+	elif by == _client.my_id:
+		text = "Vous avez éliminé le combattant %d (%s)" % [id, _cause_name(cause)]
+		color = GOLD
+	else:
+		text = "%s a éliminé le combattant %d (%s)" % [_who(by), id, _cause_name(cause)]
+	if id == _client.my_id:
+		_death_rank = rank
+		_killer = text
+		color = DANGER
+	_announce(text, color)
+
+
+func _on_hurt(id: int, by: int, amount: float) -> void:
+	if id == _client.my_id:
+		_flash.color.a = clampf(0.08 + amount / 150.0, _flash.color.a, 0.35)
+	elif by == _client.my_id:
+		_hit_marker = 0.25
+
+
+func _on_gates() -> void:
+	_announce("Les portes du château s'ouvrent !", GOLD)
+
+
+func _on_over(_winner_id: int) -> void:
+	_show_end()
+
+
+func _announce(text: String, color: Color) -> void:
+	var label := _label(19, color)
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.set_meta("age", 0.0)
+	_feed.add_child(label)
+	while _feed.get_child_count() > FEED_LINES:
+		var old := _feed.get_child(0)
+		_feed.remove_child(old)
+		old.queue_free()
+
+
+func _show_end() -> void:
+	var won := _client.winner_id == _client.my_id and _client.my_id != 0
+	var rank: int = _client.me.rank
+	if rank <= 0:
+		rank = 1 if won else _death_rank
+	if rank <= 0:
+		rank = _client.alive + 1
+	_end_title.text = "VICTOIRE" if won else "DÉFAITE"
+	_end_title.add_theme_color_override("font_color", GOLD if won else DANGER)
+	var kills: int = _client.me.kills
+	var lines := "Rang %d sur %d — %d %s" % [rank, Rules.FIGHTERS, kills,
+			"élimination" if kills < 2 else "éliminations"]
+	if not won:
+		if _killer != "":
+			lines += "\n" + _killer
+		if _client.winner_id != 0:
+			lines += "\nGagnant : combattant %d" % _client.winner_id
+	_end_detail.text = lines
+	_end.visible = true
+	_help.visible = false
+	_game.visible = false
+	_map_root.visible = false
+
+
+# --- Mise à jour -------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
 	# M selon le caractère ou la position, pour AZERTY comme QWERTY.
@@ -98,6 +413,8 @@ func _process(delta: float) -> void:
 	elif _player.swimming:
 		text += "\nÀ la nage"
 	_info.text = text
+	if _client != null:
+		_update_game(delta, p)
 	if _map_root.visible and _map != null:
 		var view := _map_root.size
 		# Tant que le rappel des touches est affiché, la carte lui laisse le bas de l'écran.
@@ -108,3 +425,125 @@ func _process(delta: float) -> void:
 		var rel := (Vector2(p.x, p.z) + Vector2.ONE * IslandData.HALF) / (IslandData.HALF * 2.0)
 		_marker.position = rel * side
 		_marker.rotation = -float(_player.heading)
+		if _circles != null:
+			_circles.queue_redraw()
+
+
+func _update_game(delta: float, p: Vector3) -> void:
+	_flash.color.a = move_toward(_flash.color.a, 0.0, delta * 0.9)
+	_hit_marker = maxf(_hit_marker - delta, 0.0)
+	for label: Label in _feed.get_children():
+		var age: float = label.get_meta("age") + delta
+		label.set_meta("age", age)
+		label.modulate.a = clampf(FEED_SECONDS - age, 0.0, 1.0)
+		if age >= FEED_SECONDS:
+			label.queue_free()
+	var me: Dictionary = _client.me
+	if not me.alive or _client.winner_id != 0:
+		_show_end() # rang et gagnant peuvent arriver après la mort
+		return
+	_end.visible = false
+	_help.visible = true
+	_game.visible = not _map_root.visible
+	_update_status(p)
+	_update_gear(me)
+	_update_pickup(me, p)
+	_crosshair.queue_redraw()
+
+
+static func _clock(seconds: float) -> String:
+	var s := maxi(ceili(seconds), 0)
+	@warning_ignore("integer_division")
+	return "%d:%02d" % [s / 60, s % 60]
+
+
+func _update_status(p: Vector3) -> void:
+	_status.text = "Survivants : %d    %s" % [_client.alive, _clock(floorf(_client.time))]
+	var mist: Dictionary = _client.mist
+	var line: String
+	if _client.time < Rules.TRUCE:
+		line = "Trêve : %d s — aucun dégât entre combattants" % ceili(Rules.TRUCE - _client.time)
+	elif mist.shrinking:
+		line = "La brume avance — encore %s" % _clock(mist.left)
+	elif mist.left > 0.0:
+		line = "Brume immobile — prochaine phase dans %s" % _clock(mist.left)
+	else:
+		line = "La brume a tout recouvert"
+	_mist_label.text = line
+	var out: float = Vector2(p.x, p.z).length() - float(mist.radius)
+	if out > 0.0:
+		_edge_label.text = "DANS LA BRUME — zone sûre à %d m (%d PV/s)" % [ceili(out), roundi(mist.damage)]
+		_edge_label.add_theme_color_override("font_color", DANGER)
+	else:
+		_edge_label.text = "Bord de la brume à %d m" % floori(-out)
+		_edge_label.add_theme_color_override("font_color", TEXT)
+	if _client.gates_open:
+		_gates_label.text = "Portes du château : OUVERTES"
+		_gates_label.add_theme_color_override("font_color", GOLD)
+	else:
+		_gates_label.text = "Portes fermées — ouverture à %d survivants ou à %s de jeu" \
+				% [Rules.GATE_SURVIVORS, _clock(Rules.GATE_TIME)]
+
+
+func _update_gear(me: Dictionary) -> void:
+	var hp: float = me.hp
+	_health_bar.max_value = Rules.MAX_HP
+	_health_bar.value = hp
+	_health_label.text = "Vie : %d / %d" % [ceili(hp), roundi(Rules.MAX_HP)]
+	var fill := HEALTH if hp > 50.0 else (Color(0.90, 0.62, 0.15) if hp > 25.0 else Color(0.85, 0.18, 0.12))
+	(_health_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = fill
+	var armor: int = me.armor
+	_armor_label.text = "Armure : aucune" if armor <= 0 else "Armure : niveau %d (-%d %% de dégâts)" \
+			% [armor, roundi((1.0 - Rules.ARMOR_FACTOR[clampi(armor, 0, 3)]) * 100.0)]
+	var weapons: Array = me.weapons
+	for i in 2:
+		var held: String = weapons[i]
+		var active: bool = me.slot == i
+		_slot_labels[i].text = "%d · %s" % [i + 1, Rules.WEAPONS[held].name if held != "" else
+				("Poings" if active else "vide")]
+		_slot_labels[i].add_theme_color_override("font_color", GOLD if active else TEXT)
+		_slot_panels[i].add_theme_stylebox_override("panel",
+				_style(PANEL, GOLD if active else Color(0, 0, 0, 0)))
+	_ammo_label.text = "Flèches : %d    Bandages : %d (H)" % [me.arrows, me.bandages]
+	var current: String = weapons[clampi(me.slot, 0, 1)]
+	if current != "" and float(Rules.WEAPONS[current].speed) > 0.0 and int(me.arrows) == 0:
+		_ammo_label.text = "Sans flèche : coups de poing !\n" + _ammo_label.text
+	_heal_box.visible = me.heal_left > 0.0
+	_heal_bar.value = Rules.HEAL_SECONDS - float(me.heal_left)
+
+
+## L'objet le plus proche à portée de la touche E.
+func _update_pickup(me: Dictionary, p: Vector3) -> void:
+	var best: Dictionary = {}
+	var near := Rules.PICKUP_RANGE
+	for item: Dictionary in _client.loot.values():
+		var d := p.distance_to(item.pos)
+		if d <= near:
+			near = d
+			best = item
+	_pickup_label.visible = not best.is_empty()
+	if best.is_empty():
+		return
+	var name_text: String
+	var note := ""
+	match best.kind:
+		"weapon":
+			name_text = Rules.WEAPONS[best.item].name
+			if int(best.amount) > 0:
+				name_text += " (+%d flèches)" % best.amount
+			var weapons: Array = me.weapons
+			if weapons[0] != "" and weapons[1] != "" and weapons[me.slot] != best.item:
+				note = " — remplace %s" % Rules.WEAPONS[weapons[me.slot]].name
+		"armor":
+			name_text = "Armure niveau %d" % best.amount
+			if int(best.amount) <= int(me.armor):
+				note = " — pas meilleure que la vôtre"
+		"bandage":
+			name_text = "Bandage" if int(best.amount) <= 1 else "Bandages (%d)" % best.amount
+			if int(me.bandages) >= Rules.MAX_BANDAGES:
+				note = " — sac plein"
+		_:
+			name_text = "Flèches (%d)" % best.amount
+			if int(me.arrows) >= Rules.MAX_ARROWS:
+				note = " — carquois plein"
+	_pickup_label.text = "E : prendre %s%s" % [name_text, note]

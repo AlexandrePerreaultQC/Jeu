@@ -1,0 +1,280 @@
+extends SceneTree
+## Images 1600x900 de l'affichage d'une partie, avec un client rempli à la main.
+## xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --fixed-fps 30 --path . \
+##     -s tools/capture_match.gd -- --seed=1 --out=captures [--only=combat,butin]
+## (--fixed-fps rend les animations identiques d'une machine à l'autre)
+
+const Player := preload("res://src/player/player.gd")
+const SIZE := Vector2i(1600, 900)
+
+var _viewport: SubViewport
+var _camera: Camera3D
+var _out := "captures"
+var _seed := 1
+var _only := PackedStringArray()
+
+var _data
+var _map: Image
+var _player: Node3D
+var _client
+var _view: Node3D
+var _hud: CanvasLayer
+var _spot := Vector3.ZERO   ## lieu de la scène : bord d'un village
+var _forward := Vector3.FORWARD
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _run() -> void:
+	await process_frame
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			_seed = arg.get_slice("=", 1).to_int()
+		elif arg.begins_with("--out="):
+			_out = arg.get_slice("=", 1)
+		elif arg.begins_with("--only="):
+			_only = arg.get_slice("=", 1).split(",")
+	DirAccess.make_dir_recursive_absolute(_out)
+	var generator: GDScript = load("res://src/world/island_generator.gd")
+	var island_view: GDScript = load("res://src/world/island_view.gd")
+	_data = generator.generate(_seed)
+	_map = island_view.map_image(_data)
+	_viewport = SubViewport.new()
+	_viewport.size = SIZE
+	_viewport.msaa_3d = Viewport.MSAA_2X
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(_viewport)
+	var island: Node3D = island_view.new()
+	_viewport.add_child(island)
+	island.build(_data)
+	_camera = Camera3D.new()
+	_camera.fov = 70.0
+	_camera.far = 4000.0
+	_viewport.add_child(_camera)
+	_find_spot()
+
+	await _combat()
+	await _loot()
+	await _wall()
+	await _inside()
+	await _minimap()
+	await _end(true)
+	await _end(false)
+	quit()
+
+
+## Un terrain dégagé à côté d'un village de niveau 2, face au village.
+func _find_spot() -> void:
+	for v in _data.villages:
+		if v.tier != 2:
+			continue
+		for step in 32:
+			var angle := step * TAU / 32.0
+			var out := Vector3(cos(angle), 0, sin(angle))
+			var p: Vector3 = Vector3(v.pos.x, 0, v.pos.y) + out * (v.radius + 8.0)
+			if not _clear(p, -out):
+				continue
+			p.y = _data.height_at(p.x, p.z)
+			_spot = p
+			_forward = -out
+			return
+	_spot = _data.spawns[0]
+	_forward = Vector3(-_spot.x, 0, -_spot.z).normalized()
+
+
+func _clear(p: Vector3, forward: Vector3) -> bool:
+	for k in range(-6, 13):
+		var q := p + forward * k
+		if _data.blocked[_data.index_at(q.x, q.z)] == 1 \
+				or absf(_data.height_at(q.x, q.z) - _data.height_at(p.x, p.z)) > 2.0:
+			return false
+	for t in _data.trees:
+		if Vector2(t.pos.x - p.x, t.pos.z - p.z).length() < 11.0:
+			return false
+	return true
+
+
+func _at(ahead: float, side: float) -> Vector3:
+	var p := _spot + _forward * ahead + _forward.cross(Vector3.UP) * side
+	p.y = _data.height_at(p.x, p.z)
+	return p
+
+
+func _heading(dir: Vector3) -> float:
+	return atan2(-dir.x, -dir.z)
+
+
+func _start(pos: Vector3, facing: Vector3) -> void:
+	_player = Player.new()
+	_player.local_control = false
+	_player.data = _data
+	_viewport.add_child(_player)
+	_player.set_physics_process(false)
+	_player.place(pos, pos + facing * 10.0)
+	_client = load("res://src/net/match_client.gd").new()
+	_client.data = _data
+	_client.my_id = 1
+	_client.time = 312.0
+	_client.alive = 34
+	_client.mist = {"radius": 900.0, "next_radius": 800.0, "left": 48.0, "shrinking": true, "damage": 1.0}
+	_client.me = {"hp": 63.0, "armor": 1, "weapons": ["sword", "bow"], "slot": 0, "arrows": 17,
+			"bandages": 2, "heal_left": 0.0, "cooldown": 0.0, "kills": 2, "rank": 0, "alive": true}
+	_view = load("res://src/view/match_view.gd").new()
+	_viewport.add_child(_view)
+	_view.setup(_data, _client, _player)
+	_hud = load("res://src/ui/hud.gd").new()
+	_viewport.add_child(_hud)
+	_hud.setup(_data, _player, _map, _client)
+	# Caméra placée comme celle du joueur.
+	var yaw := Transform3D(Basis(Vector3.UP, _heading(facing)), pos + Vector3.UP * 1.7)
+	var pitch := Transform3D(Basis(Vector3.RIGHT, -0.25), Vector3.ZERO)
+	_camera.transform = yaw * pitch * Transform3D(Basis.IDENTITY, Vector3(0, 0, 5.0))
+	_camera.make_current()
+
+
+func _stop() -> void:
+	for node: Node in [_hud, _view, _player]:
+		_viewport.remove_child(node)
+		node.queue_free()
+
+
+func _fighter(id: int, pos: Vector3, facing: Vector3, weapon: String, armor: int, speed := 0.0) -> void:
+	_client.fighters[id] = {"id": id, "pos": pos, "heading": _heading(facing), "speed": speed,
+			"weapon": weapon, "armor": armor, "human": false}
+
+
+func _item(id: int, kind: String, item: String, amount: int, pos: Vector3) -> void:
+	_client.loot[id] = {"id": id, "kind": kind, "item": item, "amount": amount, "pos": pos}
+
+
+func _combat() -> void:
+	if not _wanted("combat"):
+		return
+	_start(_spot, _forward)
+	var back := -_forward
+	var side := _forward.cross(Vector3.UP)
+	_fighter(2, _at(2.6, -0.4), back, "axe", 2)
+	_fighter(3, _at(5.0, 2.8), -side, "spear", 0, 4.2)
+	_fighter(4, _at(6.0, -3.5), side, "bow", 1)
+	_fighter(5, _at(11.0, 0.5), back, "sword", 3)
+	_fighter(6, _at(8.0, 4.5), back, "dagger", 0)
+	_fighter(7, _at(17.0, -5.0), back, "crossbow", 2)
+	_fighter(8, _at(4.0, -2.2), side, "fists", 0)
+	await _frames(20)
+	_view.mist.set_viewer(_player.global_position)
+	_client.fighter_died.emit(8, 1, "sword", 35)
+	_client.fighters.erase(8)
+	await _frames(14)
+	_client.fighter_attacked.emit(1, "sword")
+	_client.fighter_attacked.emit(2, "axe")
+	_client.fighter_attacked.emit(3, "spear")
+	_client.arrow_fired.emit(1, 4, _at(6.0, -3.5) + Vector3.UP * 1.4, side, 4.0, "bow")
+	_client.fighter_hurt.emit(2, 1, 28.0)
+	await _frames(6)
+	await _save("combat")
+	_stop()
+
+
+func _loot() -> void:
+	if not _wanted("butin"):
+		return
+	_start(_spot, _forward)
+	_item(1, "weapon", "dagger", 0, _at(5.5, -4.2))
+	_item(2, "weapon", "axe", 0, _at(6.0, -2.8))
+	_item(3, "weapon", "sword", 0, _at(1.8, 0.4))
+	_item(4, "weapon", "spear", 0, _at(6.0, -1.3))
+	_item(5, "weapon", "bow", 12, _at(6.0, 0.2))
+	_item(6, "weapon", "crossbow", 12, _at(6.0, 1.7))
+	_item(7, "armor", "", 1, _at(3.8, -2.6))
+	_item(8, "armor", "", 2, _at(3.8, -1.3))
+	_item(9, "armor", "", 3, _at(3.8, 1.6))
+	_item(10, "bandage", "", 1, _at(3.8, 2.9))
+	_item(11, "arrows", "", 10, _at(6.0, 3.2))
+	_client.me.heal_left = 1.2
+	await _frames(12)
+	await _save("butin")
+	_stop()
+
+
+func _wall() -> void:
+	if not _wanted("mur"):
+		return
+	_start(_spot, _forward)
+	# Le bord passe à 70 m devant le joueur, qui est dans la zone sûre côté centre.
+	var radius := Vector2(_spot.x, _spot.z).length() + 70.0
+	var facing := Vector3(_spot.x, 0, _spot.z).normalized()
+	_stop()
+	_start(_spot, facing)
+	_client.mist = {"radius": radius, "next_radius": radius * 0.7, "left": 65.0, "shrinking": true, "damage": 2.0}
+	_fighter(2, _spot + facing * 14.0, -facing, "spear", 1)
+	await _frames(12)
+	await _save("mur")
+	_stop()
+
+
+func _inside() -> void:
+	if not _wanted("brume"):
+		return
+	_start(_spot, _forward)
+	_client.mist = {"radius": Vector2(_spot.x, _spot.z).length() - 25.0, "next_radius": 150.0,
+			"left": 90.0, "shrinking": true, "damage": 4.0}
+	_client.me.hp = 22.0
+	_fighter(2, _at(7.0, 1.0), -_forward, "axe", 0, 7.5)
+	await _frames(30)
+	await _save("brume")
+	_stop()
+
+
+func _minimap() -> void:
+	if not _wanted("carte"):
+		return
+	_start(_spot, _forward)
+	_client.mist = {"radius": 800.0, "next_radius": 550.0, "left": 100.0, "shrinking": false, "damage": 2.0}
+	var key := InputEventKey.new()
+	key.keycode = KEY_M
+	key.pressed = true
+	_hud._unhandled_input(key)
+	await _frames(12)
+	await _save("carte")
+	_stop()
+
+
+func _end(won: bool) -> void:
+	var shot := "victoire" if won else "defaite"
+	if not _wanted(shot):
+		return
+	_start(_spot, _forward)
+	await _frames(6)
+	if won:
+		_client.alive = 1
+		_client.me.rank = 1
+		_client.me.kills = 6
+		_client.winner_id = 1
+		_client.match_over.emit(1)
+	else:
+		_client.alive = 12
+		_client.me.alive = false
+		_client.me.hp = 0.0
+		_client.me.rank = 13
+		_client.fighter_died.emit(1, 7, "crossbow", 13)
+		_fighter(7, _at(9.0, 2.0), -_forward, "crossbow", 2)
+	await _frames(30)
+	await _save(shot)
+	_stop()
+
+
+func _wanted(shot: String) -> bool:
+	return _only.is_empty() or shot in _only
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await process_frame
+
+
+func _save(shot: String) -> void:
+	await RenderingServer.frame_post_draw
+	_viewport.get_texture().get_image().save_png("%s/ile%d_partie_%s.png" % [_out, _seed, shot])
+	print("image ", shot)

@@ -16,6 +16,30 @@
 5. **Vrais joueurs** : serveur en ligne, connexion, protection contre la triche.
 6. **Amélioration continue**.
 
+## Liste de tâches ajoutées par Alexandre (2026-12-22)
+
+À placer après l'étape 2, sans l'interrompre. Ordre proposé entre parenthèses (étape).
+
+- **Système de combat** (3, en premier) : barre d'endurance, roulade, blocage, deux ensembles d'armes changés en un clic.
+- **Chevaux** (3) : près des plages, plus lents et moins résistants ; dans les hautes terres, meilleurs, parfois en armure.
+- **Marchands** (3) : échange d'objets.
+- **Habitants reconnaissables** (3) : fermiers, gardes, marchands visiblement différents des joueurs. Les bots qui remplacent des joueurs leur ressemblent.
+- **Réputation** (3) : les gardes n'attaquent pas les joueurs par défaut ; pris à voler, tous les gardes te cherchent pour te tuer. Tuer un autre joueur n'est pas un crime.
+- **Soins** (3) : bandages, nourriture, potions, avec un temps d'utilisation vulnérable.
+- **Inventaire limité** (3) : nombre maximal d'objets, sans notion de poids.
+- **Repères** (3) : boussole, brume sur la carte, survivants, annonce d'ouverture du château.
+- **Discrétion** (3) : s'accroupir, se cacher dans les herbes, voler sans être vu.
+- **Météo, jour et nuit** (4) : la nuit cache les joueurs et rend les loups plus dangereux ; la pluie efface les traces.
+- **Pistage** (4) : joueurs, chevaux et blessés laissent des traces.
+- **Boss du château** (4) : seigneur et garde qui protègent le meilleur butin ; peut être un défi.
+- **Après la mort** (4) : regarder la partie, statistiques, relancer vite.
+- **Apprentissage** (4) : courte zone d'entraînement (combat, chevaux, vol).
+- **Personnalisation** (4) : tenues, blasons, couleurs de cheval, sans avantage au combat.
+- **Défis** (4) : simple liste à accomplir, sans classement.
+- **Couronne** (4) : le gagnant commence la partie suivante avec une couronne visible de tous.
+
+Non retenus pour l'instant : équipes, artisanat, pièges, clés du château, mercenaires, convois, barques.
+
 ## Tâches mises de côté
 
 Aucune.

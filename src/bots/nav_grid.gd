@@ -1,0 +1,368 @@
+extends RefCounted
+## Grille de navigation des bots : les pas permis (mêmes critères que walk_field(),
+## dans les deux sens), des champs partagés par destination et un A* court.
+##
+## Un champ donne, pour chaque case, la case suivante vers l'arrivée (-1 :
+## inaccessible). Il est calculé par tranches (advance) pour ne pas geler un tic.
+
+const IslandData := preload("res://src/world/island_data.gd")
+const N := IslandData.N
+const CELL := IslandData.CELL
+const HALF := IslandData.HALF
+
+const MAX_FIELDS := 24
+const COURT := 24.0      ## points de la cour visés, sur les axes, hors du donjon
+const KEY_COURT := -2    ## champ vers la cour du château (4 sources)
+const KEY_GATES := -3    ## champ vers les quatre portes, gardé hors des 24
+
+var data: IslandData
+var gates_open := false
+
+var _walk := PackedByteArray()     ## 1 : case praticable
+var _moves := PackedByteArray()    ## bit k : le pas dans la direction k est permis
+var _offsets := PackedInt32Array([1, -1, N, -N, N + 1, N - 1, -N + 1, -N - 1])
+var _steep := PackedByteArray()
+var _closed := PackedByteArray()
+var _blocked := PackedByteArray()
+var _fields := {}                  ## clé -> PackedInt32Array
+var _gate_field := PackedInt32Array()
+var _pending: Array[int] = []      ## clés à calculer, la première est en cours
+var _next := PackedInt32Array()
+var _queue := PackedInt32Array()
+var _head := 0
+var _tail := 0
+var _building := false
+
+
+func setup(island: IslandData) -> void:
+	data = island
+	gates_open = false
+	_fields.clear()
+	_pending.clear()
+	_building = false
+	_steep = data._steep_faces()
+	_closed = data._closed_steps()
+	_blocked = data.blocked.duplicate()
+	_walk.resize(N * N)
+	_walk.fill(0)
+	_moves.resize(N * N)
+	_moves.fill(0)
+	var heights := data.heights
+	for iz in range(1, N - 1):
+		for n in range(iz * N + 1, iz * N + N - 1):
+			if _blocked[n] == 0 and heights[n] >= -IslandData.MAX_WADE and not (_steep[n] & 1
+					or _steep[n - 1] or _steep[n - N] or _steep[n - N - 1] & 2):
+				_walk[n] = 1
+	for c in range(N, N * (N - 1)):
+		if _walk[c] == 1:
+			_link(c)
+	_start(KEY_GATES)
+	_expand(N * N)
+	_gate_field = _next.duplicate()
+	_building = false
+
+
+## Relie la case c à ses voisines « en avant » (+x, +z et les deux diagonales +z).
+func _link(c: int) -> void:
+	var hc := data.heights[c]
+	var flat := IslandData.MAX_WALK_SLOPE * CELL
+	var slant := flat * 1.41421
+	var n := c + 1
+	if _walk[n] == 1 and not _closed[c] & 1 and absf(data.heights[n] - hc) <= flat:
+		_moves[c] |= 1
+		_moves[n] |= 2
+	n = c + N
+	if _walk[n] == 1 and not _closed[c] & 2 and absf(data.heights[n] - hc) <= flat:
+		_moves[c] |= 4
+		_moves[n] |= 8
+	n = c + N + 1
+	if _walk[n] == 1 and not _closed[c] & 4 and absf(data.heights[n] - hc) <= slant \
+			and _blocked[c + 1] == 0 and _blocked[c + N] == 0:
+		_moves[c] |= 16
+		_moves[n] |= 128
+	n = c + N - 1
+	if _walk[n] == 1 and not _closed[c - 1] & 8 and absf(data.heights[n] - hc) <= slant \
+			and _blocked[c - 1] == 0 and _blocked[c + N] == 0:
+		_moves[c] |= 32
+		_moves[n] |= 64
+
+
+## Ajoute le passage des quatre portes (la cour est déjà praticable, mais close).
+func open_gates() -> void:
+	if gates_open:
+		return
+	gates_open = true
+	var passage := PackedInt32Array()
+	for d: float in [52.0, 56.0]:
+		for p: Vector2 in [Vector2(0, d), Vector2(d, 0), Vector2(0, -d), Vector2(-d, 0)]:
+			passage.append(data.index_at(p.x, p.y))
+	for c in passage:
+		_blocked[c] = 0
+		_walk[c] = 1
+	for c in passage:
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var n := c + dz * N + dx
+				if _walk[n] == 1:
+					_link(n)
+	# Le champ de la cour (et tout champ visant le château) est à refaire.
+	for key: int in _fields.keys():
+		if key < 0 or _in_castle(data.cell_pos(key)):
+			_fields.erase(key)
+	_building = false
+	_pending.erase(KEY_COURT)
+
+
+func is_walkable(cell: int) -> bool:
+	return cell >= 0 and cell < N * N and _walk[cell] == 1
+
+
+func can_step(from: int, to: int) -> bool:
+	if from < 0 or from >= N * N:
+		return false
+	var k := _offsets.find(to - from)
+	return k >= 0 and _moves[from] & (1 << k) != 0
+
+
+## Case praticable la plus proche du point (-1 si aucune à 5 cases à la ronde).
+func nearest_walkable(p: Vector2, field := PackedInt32Array()) -> int:
+	var c := data.index_at(p.x, p.y)
+	if _walk[c] == 1 and (field.is_empty() or field[c] >= 0):
+		return c
+	var cx := c % N
+	@warning_ignore("integer_division")
+	var cz := c / N
+	for ring in range(1, 6):
+		var best := -1
+		var best_d := INF
+		for dz in range(-ring, ring + 1):
+			for dx in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dz)) != ring:
+					continue
+				var x := cx + dx
+				var z := cz + dz
+				if x < 0 or z < 0 or x >= N or z >= N:
+					continue
+				var n := z * N + x
+				if _walk[n] == 0 or (not field.is_empty() and field[n] < 0):
+					continue
+				var dist := data.cell_pos(n).distance_squared_to(p)
+				if dist < best_d:
+					best_d = dist
+					best = n
+		if best >= 0:
+			return best
+	return -1
+
+
+## Point à viser depuis `p` en suivant le champ ; Vector2.INF si le champ n'aide pas.
+func follow(field: PackedInt32Array, p: Vector2) -> Vector2:
+	if field.is_empty():
+		return Vector2.INF
+	var c := data.index_at(p.x, p.y)
+	if field[c] >= 0:
+		return data.cell_pos(field[c])
+	var near := nearest_walkable(p, field)
+	return data.cell_pos(near) if near >= 0 else Vector2.INF
+
+
+func gate_field() -> PackedInt32Array:
+	return _gate_field
+
+
+## Champ complet vers `target`, calculé tout de suite s'il le faut.
+func field_to(target: Vector2) -> PackedInt32Array:
+	var key := _key(target)
+	if not _fields.has(key):
+		if _pending.is_empty() or _pending[0] != key:
+			_building = false
+			_pending.erase(key)
+			_pending.push_front(key)
+		while not _fields.has(key):
+			advance(N * N)
+	return _fields[key]
+
+
+## Comme field_to, sans bloquer : rend un tableau vide tant que le champ n'est
+## pas prêt, et le met en file d'attente.
+func ready_field(target: Vector2) -> PackedInt32Array:
+	var key := _key(target)
+	if _fields.has(key):
+		return _fields[key]
+	if not _pending.has(key):
+		if key == KEY_COURT:
+			# La cour passe devant : à l'ouverture, tout le monde l'attend.
+			_building = false
+			_pending.push_front(key)
+		else:
+			_pending.append(key)
+	return PackedInt32Array()
+
+
+## Avance le calcul du champ en attente d'au plus `budget` cases.
+func advance(budget: int) -> void:
+	if _pending.is_empty():
+		return
+	if not _building:
+		_start(_pending[0])
+	if not _expand(budget):
+		return
+	if _fields.size() >= MAX_FIELDS:
+		_fields.erase(_fields.keys()[0])
+	_fields[_pending.pop_front()] = _next.duplicate()
+	_building = false
+
+
+func _key(target: Vector2) -> int:
+	if _in_castle(target):
+		return KEY_COURT
+	var c := nearest_walkable(target)
+	return c if c >= 0 else data.index_at(target.x, target.y)
+
+
+func _in_castle(p: Vector2) -> bool:
+	return maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF
+
+
+func _start(key: int) -> void:
+	_building = true
+	_next.resize(N * N)
+	_next.fill(-1)
+	_queue.resize(N * N)
+	_head = 0
+	_tail = 0
+	var seeds: PackedVector2Array
+	if key == KEY_GATES:
+		seeds = data.gate_fronts()
+	elif key == KEY_COURT:
+		seeds = PackedVector2Array([Vector2(0, COURT), Vector2(COURT, 0),
+				Vector2(0, -COURT), Vector2(-COURT, 0)])
+	else:
+		seeds = PackedVector2Array([data.cell_pos(key)])
+	for p in seeds:
+		var c := data.index_at(p.x, p.y)
+		_next[c] = c
+		_queue[_tail] = c
+		_tail += 1
+
+
+## Parcours en largeur ; vrai quand le champ est terminé.
+func _expand(budget: int) -> bool:
+	var head := _head
+	var tail := _tail
+	var stop := head + budget
+	while head < tail and head < stop:
+		var c := _queue[head]
+		head += 1
+		var m := _moves[c]
+		for k in 8:
+			if m & (1 << k):
+				var n := c + _offsets[k]
+				if _next[n] == -1:
+					_next[n] = c
+					_queue[tail] = n
+					tail += 1
+	_head = head
+	_tail = tail
+	return head >= tail
+
+
+## A* court. Rend les centres de cases à suivre puis `to` ; vide si inaccessible
+## avec `max_cells` cases explorées au plus.
+func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
+	var start := nearest_walkable(from)
+	var goal := nearest_walkable(to)
+	if start < 0 or goal < 0:
+		return PackedVector2Array()
+	var goal_x := goal % N
+	@warning_ignore("integer_division")
+	var goal_z := goal / N
+	var came := {start: start}
+	var cost := {start: 0.0}
+	var heap: Array[Vector2] = [Vector2(0.0, start)]   # (estimation, case)
+	var done := {}
+	var expanded := 0
+	while not heap.is_empty() and expanded < max_cells:
+		var c := int(_pop(heap).y)
+		if done.has(c):
+			continue
+		if c == goal:
+			var cells := PackedInt32Array([c])
+			while c != start:
+				c = came[c]
+				cells.append(c)
+			var out := PackedVector2Array()
+			# La case de départ est gardée si l'on en est loin du centre et qu'elle
+			# n'est pas derrière nous.
+			for i in range(cells.size() - 1, -1, -1):
+				out.append(data.cell_pos(cells[i]))
+			if out.size() > 1 and (out[1] - from).dot(out[0] - from) <= 0.0:
+				out.remove_at(0)
+			out.append(to if data.index_at(to.x, to.y) == goal else data.cell_pos(goal))
+			return out
+		done[c] = true
+		expanded += 1
+		var m := _moves[c]
+		for k in 8:
+			if not m & (1 << k):
+				continue
+			var n := c + _offsets[k]
+			var g: float = cost[c] + (1.0 if k < 4 else 1.41421)
+			if done.has(n) or g >= cost.get(n, INF):
+				continue
+			cost[n] = g
+			came[n] = c
+			var dx := absi(n % N - goal_x)
+			@warning_ignore("integer_division")
+			var dz := absi(n / N - goal_z)
+			_push(heap, Vector2(g + maxi(dx, dz) + 0.41421 * mini(dx, dz), n))
+	return PackedVector2Array()
+
+
+func _push(heap: Array[Vector2], item: Vector2) -> void:
+	var i := heap.size()
+	heap.append(item)
+	while i > 0:
+		var up := (i - 1) >> 1
+		if heap[up].x <= item.x:
+			break
+		heap[i] = heap[up]
+		i = up
+	heap[i] = item
+
+
+func _pop(heap: Array[Vector2]) -> Vector2:
+	var top := heap[0]
+	var last: Vector2 = heap.pop_back()
+	var size := heap.size()
+	if size > 0:
+		var i := 0
+		while true:
+			var child := i * 2 + 1
+			if child >= size:
+				break
+			if child + 1 < size and heap[child + 1].x < heap[child].x:
+				child += 1
+			if heap[child].x >= last.x:
+				break
+			heap[i] = heap[child]
+			i = child
+		heap[i] = last
+	return top
+
+
+## Vrai si la ligne droite ne traverse que des pas permis.
+func straight_clear(from: Vector2, to: Vector2) -> bool:
+	var cell := data.index_at(from.x, from.y)
+	if _walk[cell] == 0:
+		return false
+	var count := ceili(from.distance_to(to))
+	for i in range(1, count + 1):
+		var p := from.lerp(to, float(i) / count)
+		var n := data.index_at(p.x, p.y)
+		if n == cell:
+			continue
+		if not can_step(cell, n):
+			return false
+		cell = n
+	return true

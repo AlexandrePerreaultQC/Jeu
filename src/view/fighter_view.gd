@@ -1,0 +1,408 @@
+extends Node3D
+## Un autre combattant : silhouette facettée, arme, attaque, coup reçu et mort.
+
+const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const LootView := preload("res://src/view/loot_view.gd")
+
+const DELAY := 0.15       ## retard d'interpolation, en secondes
+const DETAIL := 120.0     ## au-delà : une seule maille
+const AIM_LAYER := 8      ## couche 4 : visée seulement
+const DEATH_SECONDS := 5.0
+const SNAP_DISTANCE := 8.0
+
+const SKIN := Color(0.87, 0.68, 0.53)
+const LEATHER := Color(0.30, 0.19, 0.11)
+const CLOTH := Color(0.22, 0.22, 0.27)
+## Tuniques : jamais le rouge sombre du joueur.
+const TUNICS: Array[Color] = [Color(0.16, 0.38, 0.78), Color(0.90, 0.68, 0.14), Color(0.46, 0.22, 0.62),
+		Color(0.10, 0.56, 0.55), Color(0.90, 0.89, 0.82), Color(0.86, 0.44, 0.10)]
+
+static var _cache := {}
+
+var weapon := "fists"
+var armor := 0
+var dying := false
+
+var _variant := 0
+var _tunic := Color.WHITE
+var _rig: Node3D
+var _arms: Array[Node3D] = []
+var _legs: Array[Node3D] = []
+var _torso: MeshInstance3D
+var _head: MeshInstance3D
+var _far: MeshInstance3D
+var _hand: Node3D
+var _weapon_node: MeshInstance3D
+var _swoosh: MeshInstance3D
+var _body: StaticBody3D
+var _meshes: Array[MeshInstance3D] = []
+var _samples: Array[Dictionary] = [] ## {t, pos, heading}
+var _clock := 0.0
+var _speed := 0.0
+var _phase := 0.0
+var _attack := -1.0
+var _attack_kind := "fists"
+var _hurt := 0.0
+var _dead_time := 0.0
+
+
+## info : {id, pos, heading, speed, weapon, armor, human} ; « tunic » (Color) facultatif.
+func setup(info: Dictionary) -> void:
+	_variant = int(info.get("id", 0)) % TUNICS.size()
+	_tunic = info.get("tunic", TUNICS[_variant])
+	armor = -1
+	weapon = ""
+	_build()
+	position = info.get("pos", Vector3.ZERO)
+	rotation.y = info.get("heading", 0.0)
+	_samples = [{"t": _clock, "pos": position, "heading": rotation.y}]
+	apply(info)
+
+
+func apply(info: Dictionary) -> void:
+	if dying:
+		return
+	_speed = info.get("speed", 0.0)
+	var held: String = info.get("weapon", "fists")
+	if held != weapon:
+		_set_weapon(held)
+	var level: int = info.get("armor", 0)
+	if level != armor:
+		_set_armor(level)
+	var pos: Vector3 = info.get("pos", position)
+	var heading: float = info.get("heading", rotation.y)
+	var last: Dictionary = _samples[-1]
+	if pos == last.pos and heading == last.heading:
+		return
+	if pos.distance_to(last.pos) > SNAP_DISTANCE:
+		position = pos
+		rotation.y = heading
+		_samples.clear()
+	elif _clock - float(last.t) > DELAY:
+		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement.
+		_samples.append({"t": _clock - 0.1, "pos": last.pos, "heading": last.heading})
+	_samples.append({"t": _clock, "pos": pos, "heading": heading})
+
+
+func play_attack(attack_weapon: String) -> void:
+	if dying:
+		return
+	if attack_weapon != weapon:
+		_set_weapon(attack_weapon)
+	_attack_kind = attack_weapon
+	_attack = 0.0
+
+
+func play_hurt() -> void:
+	if dying:
+		return
+	_hurt = 0.18
+	var flash := _flash_material()
+	for m in _meshes:
+		m.material_overlay = flash
+
+
+## Tombe, reste au sol un moment, s'enfonce puis se supprime.
+func play_death() -> void:
+	if dying:
+		return
+	dying = true
+	_dead_time = 0.0
+	_attack = -1.0
+	_swoosh.visible = false
+	_body.collision_layer = 0
+	for m in _meshes:
+		m.material_overlay = null
+	if _weapon_node != null:
+		_weapon_node.visible = false # elle tombe : le butin la montre
+
+
+func _process(delta: float) -> void:
+	if _rig == null:
+		return
+	_clock += delta
+	if dying:
+		_animate_death(delta)
+		return
+	_interpolate()
+	_animate(delta)
+
+
+func _interpolate() -> void:
+	var t := _clock - DELAY
+	while _samples.size() > 2 and float(_samples[1].t) <= t:
+		_samples.pop_front()
+	if _samples.is_empty():
+		return
+	var a: Dictionary = _samples[0]
+	var b: Dictionary = _samples[mini(1, _samples.size() - 1)]
+	var span: float = b.t - a.t
+	var k := clampf((t - float(a.t)) / span, 0.0, 1.0) if span > 0.0001 else 1.0
+	position = (a.pos as Vector3).lerp(b.pos, k)
+	rotation.y = lerp_angle(a.heading, b.heading, k)
+
+
+func _animate(delta: float) -> void:
+	if _speed > 0.3:
+		_phase += delta * (4.0 + _speed * 1.1)
+	var swing := sin(_phase) * clampf(_speed / 7.5, 0.0, 1.0)
+	_legs[0].rotation.x = swing
+	_legs[1].rotation.x = -swing
+	var left := swing * 0.8
+	var right := -swing * 0.8
+	var twist := 0.0
+	var lunge := 0.0
+	var tilt := 0.0
+	_swoosh.visible = false
+	if _attack >= 0.0:
+		_attack += delta
+		var length := 0.55 if _attack_kind in ["bow", "crossbow", "axe"] else 0.42
+		var k := _attack / length
+		if k >= 1.0:
+			_attack = -1.0
+		else:
+			match _attack_kind:
+				"bow", "crossbow":
+					right = 1.57
+					left = 1.57 if k < 0.7 else 0.8
+				"spear":
+					right = 1.57
+					tilt = -1.57
+					lunge = sin(k * PI) * 0.6
+					twist = -0.2
+				"fists":
+					right = sin(minf(k * 1.6, 1.0) * PI) * 1.7
+					twist = sin(k * PI) * 0.35
+					lunge = sin(k * PI) * 0.25
+				_:
+					# Armé au-dessus de la tête, puis coup vers l'avant.
+					right = chop_angle(k)
+					twist = lerpf(0.0, -0.45, k / 0.3) if k < 0.3 else lerpf(-0.45, 0.4, minf((k - 0.3) / 0.35, 1.0))
+					lunge = sin(k * PI) * 0.3
+					_swoosh.visible = k > 0.3 and k < 0.75
+					_swoosh.rotation.y = lerpf(-0.6, 0.6, clampf((k - 0.3) / 0.45, 0.0, 1.0))
+	elif weapon != "fists":
+		right = right * 0.35 + 0.35 # arme tenue un peu en avant, bien visible
+	_arms[0].rotation.x = left
+	_arms[1].rotation.x = right
+	_hand.rotation.x = tilt
+	_rig.rotation.y = twist
+	_rig.position.z = -lunge
+	if _hurt > 0.0:
+		_hurt -= delta
+		_rig.rotation.x = sin(maxf(_hurt, 0.0) / 0.18 * PI) * 0.25
+		if _hurt <= 0.0:
+			_rig.rotation.x = 0.0
+			for m in _meshes:
+				m.material_overlay = null
+
+
+## Angle du bras pour un coup de taille, k de 0 à 1.
+static func chop_angle(k: float) -> float:
+	return lerpf(0.3, 2.9, k / 0.3) if k < 0.3 else lerpf(2.9, 0.4, minf((k - 0.3) / 0.35, 1.0))
+
+
+func _animate_death(delta: float) -> void:
+	_dead_time += delta
+	var k := minf(_dead_time / 0.6, 1.0)
+	_rig.rotation = Vector3(k * k * PI * 0.5, 0, 0) # bascule sur le dos
+	_rig.position = Vector3(0, 0.18 * k, 0)
+	_arms[0].rotation = Vector3(2.4 * k, 0, -0.5 * k)
+	_arms[1].rotation = Vector3(2.0 * k, 0, 0.6 * k)
+	_legs[0].rotation.x = 0.15 * k
+	_legs[1].rotation.x = -0.1 * k
+	var sink := _dead_time - (DEATH_SECONDS - 1.0)
+	if sink > 0.0:
+		_rig.position.y -= sink * 0.6
+	if _dead_time >= DEATH_SECONDS:
+		queue_free()
+
+
+# --- Construction ------------------------------------------------------------
+
+func _build() -> void:
+	_rig = Node3D.new()
+	add_child(_rig)
+	_torso = _part(_rig, Vector3.ZERO)
+	_head = _part(_rig, Vector3.ZERO)
+	for side: float in [-1.0, 1.0]:
+		var leg := Node3D.new()
+		leg.position = Vector3(side * 0.14, 0.82, 0)
+		_rig.add_child(leg)
+		_part(leg, Vector3.ZERO).mesh = _leg_mesh()
+		_legs.append(leg)
+		var arm := Node3D.new()
+		arm.position = Vector3(side * 0.37, 1.38, 0)
+		_rig.add_child(arm)
+		_part(arm, Vector3.ZERO).mesh = _arm_mesh(_tunic)
+		_arms.append(arm)
+	_hand = Node3D.new()
+	_hand.position = Vector3(0, -0.52, 0)
+	_arms[1].add_child(_hand)
+	_weapon_node = _part(_hand, Vector3.ZERO)
+	_swoosh = MeshInstance3D.new()
+	_swoosh.mesh = swoosh_mesh()
+	_swoosh.position.y = 1.2
+	_swoosh.visible = false
+	_swoosh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_swoosh)
+	_far = MeshInstance3D.new()
+	_far.visibility_range_begin = DETAIL
+	add_child(_far)
+	_body = StaticBody3D.new()
+	_body.collision_layer = AIM_LAYER
+	_body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.4
+	capsule.height = 1.85
+	shape.shape = capsule
+	shape.position.y = 0.92
+	_body.add_child(shape)
+	add_child(_body)
+
+
+func _part(parent: Node3D, pos: Vector3) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.position = pos
+	node.visibility_range_end = DETAIL
+	parent.add_child(node)
+	_meshes.append(node)
+	return node
+
+
+func _set_weapon(value: String) -> void:
+	weapon = value
+	_weapon_node.mesh = LootView.weapon_mesh(value)
+
+
+func _set_armor(level: int) -> void:
+	armor = level
+	_torso.mesh = _torso_mesh(_tunic, level)
+	_head.mesh = _head_mesh(_tunic, level)
+	_far.mesh = _far_mesh(_tunic, level)
+
+
+static func _keep(key: String, mb: MeshBuilder) -> ArrayMesh:
+	_cache[key] = mb.mesh(LootView.material())
+	return _cache[key]
+
+
+static func _add_torso(mb: MeshBuilder, tunic: Color, level: int) -> void:
+	var id := Transform3D.IDENTITY
+	# Buste en trapèze, épaules larges, et jupe de tunique.
+	mb.hexa(id, [Vector3(-0.23, 0.86, -0.15), Vector3(0.23, 0.86, -0.15), Vector3(0.23, 0.86, 0.15), Vector3(-0.23, 0.86, 0.15)],
+			[Vector3(-0.29, 1.45, -0.17), Vector3(0.29, 1.45, -0.17), Vector3(0.29, 1.45, 0.17), Vector3(-0.29, 1.45, 0.17)], tunic)
+	mb.hexa(id, [Vector3(-0.30, 0.68, -0.19), Vector3(0.30, 0.68, -0.19), Vector3(0.30, 0.68, 0.19), Vector3(-0.30, 0.68, 0.19)],
+			[Vector3(-0.23, 0.86, -0.15), Vector3(0.23, 0.86, -0.15), Vector3(0.23, 0.86, 0.15), Vector3(-0.23, 0.86, 0.15)], tunic.darkened(0.18))
+	mb.box(id, Vector3(-0.25, 0.84, -0.17), Vector3(0.25, 0.93, 0.17), LEATHER)
+	if level <= 0:
+		return
+	var plate: Color = LootView.ARMOR_COLORS[clampi(level, 1, 3) - 1]
+	mb.box(id, Vector3(-0.24, 0.98, -0.205), Vector3(0.24, 1.40, 0.205), plate)
+	for side: float in [-1.0, 1.0]:
+		mb.box(id, Vector3(side * 0.36 - 0.14, 1.36, -0.18), Vector3(side * 0.36 + 0.14, 1.52, 0.18), plate.darkened(0.15))
+
+
+static func _add_head(mb: MeshBuilder, tunic: Color, level: int) -> void:
+	var id := Transform3D.IDENTITY
+	mb.box(id, Vector3(-0.16, 1.45, -0.15), Vector3(0.16, 1.77, 0.15), SKIN)
+	mb.box(id, Vector3(-0.1, 1.62, -0.158), Vector3(-0.045, 1.66, -0.14), LEATHER)
+	mb.box(id, Vector3(0.045, 1.62, -0.158), Vector3(0.1, 1.66, -0.14), LEATHER)
+	if level >= 2:
+		# Casque de métal avec cimier à la couleur du combattant.
+		var metal: Color = LootView.ARMOR_COLORS[clampi(level, 1, 3) - 1]
+		mb.cone(id, Vector3(0, 1.70, 0), 0.24, 0.07, 0.22, 6, metal)
+		mb.box(id, Vector3(-0.03, 1.88, -0.14), Vector3(0.03, 2.0, 0.16), tunic)
+	else:
+		# Bonnet pointu à la couleur du combattant : se repère de loin.
+		mb.cone(id, Vector3(0, 1.72, 0.02), 0.23, 0.0, 0.28, 6, tunic.darkened(0.1))
+
+
+static func _add_limb(mb: MeshBuilder, xf: Transform3D, tunic: Color) -> void:
+	mb.box(xf, Vector3(-0.085, -0.42, -0.095), Vector3(0.085, 0.04, 0.095), tunic)
+	mb.box(xf, Vector3(-0.07, -0.63, -0.075), Vector3(0.07, -0.42, 0.075), SKIN)
+
+
+static func _add_leg(mb: MeshBuilder, xf: Transform3D) -> void:
+	mb.box(xf, Vector3(-0.1, -0.56, -0.11), Vector3(0.1, 0.0, 0.11), CLOTH)
+	mb.box(xf, Vector3(-0.11, -0.82, -0.18), Vector3(0.11, -0.54, 0.12), LEATHER)
+
+
+static func _torso_mesh(tunic: Color, level: int) -> ArrayMesh:
+	var key := "t%s%d" % [tunic.to_html(), level]
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	_add_torso(mb, tunic, level)
+	return _keep(key, mb)
+
+
+static func _head_mesh(tunic: Color, level: int) -> ArrayMesh:
+	var key := "h%s%d" % [tunic.to_html(), level]
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	_add_head(mb, tunic, level)
+	return _keep(key, mb)
+
+
+static func _arm_mesh(tunic: Color) -> ArrayMesh:
+	var key := "a" + tunic.to_html()
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	_add_limb(mb, Transform3D.IDENTITY, tunic)
+	return _keep(key, mb)
+
+
+static func _leg_mesh() -> ArrayMesh:
+	if _cache.has("leg"):
+		return _cache["leg"]
+	var mb := MeshBuilder.new()
+	_add_leg(mb, Transform3D.IDENTITY)
+	return _keep("leg", mb)
+
+
+static func _far_mesh(tunic: Color, level: int) -> ArrayMesh:
+	var key := "f%s%d" % [tunic.to_html(), level]
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	_add_torso(mb, tunic, level)
+	_add_head(mb, tunic, level)
+	for side: float in [-1.0, 1.0]:
+		_add_leg(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.14, 0.82, 0)))
+		_add_limb(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.37, 1.38, 0)), tunic)
+	return _keep(key, mb)
+
+
+## Traînée claire d'un coup de mêlée, devant le combattant.
+static func swoosh_mesh() -> ArrayMesh:
+	if _cache.has("swoosh"):
+		return _cache["swoosh"]
+	var mb := MeshBuilder.new()
+	for k in 6:
+		var a := -0.9 + k * 0.3
+		var b := a + 0.3
+		var u := Vector3(sin(a), 0, -cos(a))
+		var v := Vector3(sin(b), 0, -cos(b))
+		var w := 0.08 + 0.1 * k
+		mb.quad(u * (1.45 - w), u * 1.45, v * 1.45, v * (1.45 - w - 0.1), Color(1, 1, 1, 0.55))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
+	_cache["swoosh"] = mb.mesh(mat)
+	return _cache["swoosh"]
+
+
+static func _flash_material() -> StandardMaterial3D:
+	if not _cache.has("flash"):
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(1.0, 0.25, 0.2, 0.7)
+		_cache["flash"] = mat
+	return _cache["flash"]

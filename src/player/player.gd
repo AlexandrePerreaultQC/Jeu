@@ -5,6 +5,9 @@ extends CharacterBody3D
 
 const IslandData := preload("res://src/world/island_data.gd")
 
+## Geste demandé au clavier : « pickup », « slot » ou « heal ».
+signal action_requested(action: String, value: int)
+
 const WALK_SPEED := 4.2
 const RUN_SPEED := 7.5
 const SWIM_SPEED := 2.6
@@ -27,6 +30,10 @@ var move_dir := Vector3.ZERO ## direction voulue dans le monde, longueur <= 1
 var wants_jump := false
 var wants_run := false
 var wants_descend := false   ## vol libre seulement
+var wants_attack := false    ## maintenu
+var controls_enabled := true ## faux après la mort
+var healing := false         ## un soin en cours empêche de courir
+var allow_fly := false       ## vol libre, en promenade seulement
 
 var flying := false
 var swimming := false
@@ -41,6 +48,8 @@ var _model: Node3D
 var _legs: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _phase := 0.0
+var _hand: Node3D
+var _capture_click := false ## le clic qui reprend la souris n'attaque pas
 
 
 func _ready() -> void:
@@ -79,6 +88,31 @@ func place(pos: Vector3, look_at_point: Vector3) -> void:
 	reset_physics_interpolation()
 
 
+## Direction de frappe ou de tir : vers ce qui est au centre de l'écran.
+func aim_direction() -> Vector3:
+	if _camera == null or not is_inside_tree():
+		return Vector3.FORWARD.rotated(Vector3.UP, heading)
+	var dir := -_camera.global_basis.z
+	var from := _camera.global_position
+	var origin := global_position + Vector3.UP * 1.4
+	# On part de la hauteur du personnage, pour ignorer ce qui est derrière lui.
+	var start := from + dir * maxf((origin - from).dot(dir), 0.0)
+	var target := start + dir * 90.0
+	var query := PhysicsRayQueryParameters3D.create(start, target, 1 | 8, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		target = hit.position
+	var aim := target - origin
+	if aim.length() < 0.5 or aim.dot(dir) <= 0.0:
+		return dir
+	return aim.normalized()
+
+
+## Main droite : l'arme y est accrochée par l'affichage.
+func hand_anchor() -> Node3D:
+	return _hand
+
+
 func set_flying(value: bool) -> void:
 	flying = value
 	velocity = Vector3.ZERO
@@ -92,6 +126,14 @@ func _key(code: Key) -> bool:
 
 
 func _read_keyboard() -> void:
+	if not controls_enabled:
+		set_intent(Vector3.ZERO, false, false)
+		wants_attack = false
+		wants_descend = false
+		return
+	var pressed := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	_capture_click = _capture_click and pressed
+	wants_attack = pressed and not _capture_click and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	# Touches physiques : WASD en QWERTY, ZQSD en AZERTY, valable sur clavier canadien.
 	var x := float(_key(KEY_D) or _key(KEY_RIGHT)) - float(_key(KEY_A) or _key(KEY_LEFT))
 	var z := float(_key(KEY_S) or _key(KEY_DOWN)) - float(_key(KEY_W) or _key(KEY_UP))
@@ -116,11 +158,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			_arm.spring_length = minf(_arm.spring_length + 0.8, 16.0)
 		elif event.button_index == MOUSE_BUTTON_LEFT and not captured:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			_capture_click = true
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		elif event.physical_keycode == KEY_F:
+		elif event.physical_keycode == KEY_F and allow_fly:
 			set_flying(not flying)
+		elif controls_enabled:
+			match event.physical_keycode:
+				KEY_E:
+					action_requested.emit("pickup", 0)
+				KEY_1:
+					action_requested.emit("slot", 0)
+				KEY_2:
+					action_requested.emit("slot", 1)
+				KEY_H:
+					action_requested.emit("heal", 0)
 
 
 # --- Mouvement ---------------------------------------------------------------
@@ -148,7 +201,7 @@ func _walk_or_swim(delta: float) -> void:
 	# Seule la mer est profonde : les rivières se traversent à gué.
 	swimming = data != null and p.y <= SWIM_Y + 0.15 and data.height_at(p.x, p.z) < SWIM_Y
 	var flat := Vector3(move_dir.x, 0.0, move_dir.z).limit_length(1.0)
-	var speed := RUN_SPEED if wants_run else WALK_SPEED
+	var speed := RUN_SPEED if wants_run and not healing else WALK_SPEED
 	if swimming:
 		speed = SWIM_RUN_SPEED if wants_run else SWIM_SPEED
 	velocity.x = flat.x * speed
@@ -215,6 +268,9 @@ func _animate(delta: float) -> void:
 		heading = lerp_angle(heading, atan2(-velocity.x, -velocity.z), minf(delta * 12.0, 1.0))
 		_model.rotation.y = heading
 		_phase += delta * (4.0 + speed * 1.1)
+	if wants_attack and _yaw != null:
+		heading = _yaw.rotation.y
+		_model.rotation.y = heading
 	var swing := sin(_phase) * clampf(speed / RUN_SPEED, 0.0, 1.0) * 1.0
 	if flying:
 		swing = 0.0
@@ -272,11 +328,14 @@ func _build_model() -> void:
 		_box(arm, Vector3(0.17, 0.46, 0.19), Vector3(0, -0.19, 0), tunic)
 		_box(arm, Vector3(0.14, 0.22, 0.15), Vector3(0, -0.52, 0), skin)
 		_arms.append(arm)
+	_hand = Node3D.new()
+	_hand.position = Vector3(0, -0.55, -0.05)
+	_arms[1].add_child(_hand)
 
 
 func _build_camera() -> void:
 	_yaw = Node3D.new()
-	_yaw.position.y = 1.7
+	_yaw.position.y = 2.25 # la visée, au centre de l'écran, passe au-dessus de la tête
 	add_child(_yaw)
 	_pitch = Node3D.new()
 	_pitch.rotation.x = -0.25
