@@ -19,6 +19,8 @@ var guard_x := -0.17        ## décalage du bouclier en garde (le joueur est vu 
 
 var aiming := false         ## arc ou arbalète épaulés
 var elevation := 0.0        ## hauteur de la visée, en radians
+var draw := -1.0             ## puissance de l'arc bandé (0 à 1), -1 sinon
+var stowed := ""             ## arme de l'ensemble rangé, portée au dos
 var _aim_k := 0.0
 var attack := -1.0          ## secondes depuis le départ du coup, -1 sinon
 var attack_weapon := "fists"
@@ -79,7 +81,7 @@ func stop() -> void:
 
 func advance(delta: float) -> void:
 	_clock += delta
-	_aim_k = move_toward(_aim_k, 1.0 if aiming and not stagger else 0.0, delta / 0.12)
+	_aim_k = move_toward(_aim_k, 1.0 if (aiming or draw >= 0.0) and not stagger else 0.0, delta / 0.12)
 	_guard_k = move_toward(_guard_k, 1.0 if guard and not stagger else 0.0, delta / 0.08)
 	_stagger_k = move_toward(_stagger_k, 1.0 if stagger else 0.0, delta / 0.1)
 	if stagger:
@@ -174,6 +176,10 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 		p.ra = (p.ra as Vector3).lerp(Vector3(up, 0, 0), _aim_k)
 		p.la = (p.la as Vector3).lerp(Vector3(up, -0.4, 0), _aim_k)
 		p.hand = lerpf(p.hand, 0.0, _aim_k)
+		if draw >= 0.0 and shown == "bow":
+			# La main de la corde revient vers la joue, les épaules tournent.
+			p.la = Vector3(up - 0.3 * draw, -0.4 - 0.6 * draw, 0)
+			p.twist -= 0.3 * draw
 	if attack >= 0.0 and not shouldered:
 		_attack_pose(p)
 	if _recoil >= 0.0:
@@ -205,13 +211,58 @@ func _on_arm() -> bool:
 func _rest_shield(base_l: float) -> Transform3D:
 	if _on_arm():
 		return _rest_shield_at(Vector3(base_l, 0, 0))
-	return Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.16, back_z))
+	return _on_back()
+
+
+## Bouclier au dos : par-dessus l'arme rangée, s'il y en a une.
+func _on_back() -> Transform3D:
+	var z := back_z + (0.09 if back_weapon() != "" else 0.0)
+	return Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.16, z))
+
+
+## Arme à dessiner au dos, "" s'il n'y en a pas. Au début d'un échange, l'ancienne
+## arme est encore en main : c'est la nouvelle qu'on voit au dos.
+func back_weapon() -> String:
+	var out := stowed
+	if _swap >= 0.0 and _swap < Rules.SWAP_SECONDS * 0.5:
+		out = equipped
+	return "" if out == "fists" else out
+
+
+## Place de l'arme rangée, en travers du dos, dans le repère du modèle.
+func back_transform() -> Transform3D:
+	var weapon := back_weapon()
+	var center := Vector3(0, 1.18, back_z - 0.02)
+	if weapon == "crossbow": # déjà à plat : crosse vers le bas
+		var flat := Basis(Vector3.BACK, 0.45)
+		return Transform3D(flat, center - flat * Vector3(0, -0.28, 0))
+	# Lames : poignée à l'épaule droite, pointe en bas ; les autres, tête en haut.
+	var dir := Vector3(-0.5, -1, 0) if weapon in ["sword", "dagger"] else Vector3(0.45, 1, 0)
+	var z := -dir.normalized() # image de l'axe Z de la maille, pointée vers -Z
+	var basis: Basis
+	if weapon in ["bow", "axe"]: # minces selon X
+		basis = Basis(Vector3.BACK, z.cross(Vector3.BACK), z)
+	else: # lames minces selon Y
+		basis = Basis(Vector3.BACK.cross(z), Vector3.BACK, z)
+	var middle: float = {"sword": -0.43, "dagger": -0.2, "spear": -0.6, "axe": -0.35}.get(weapon, 0.0)
+	var belly := 0.12 if weapon == "bow" else 0.0
+	return Transform3D(basis, center - basis * Vector3(0, belly, middle))
+
+
+## Flèche encochée, dans le repère du modèle : elle recule avec la corde.
+func nock_transform() -> Transform3D:
+	var tilt := Basis(Vector3.RIGHT, elevation)
+	return Transform3D(tilt, Vector3(0.33, 1.38, 0) + tilt * Vector3(0, 0, -0.92 + 0.4 * maxf(draw, 0.0)))
+
+
+func nocked() -> bool:
+	return draw >= 0.0 and shown == "bow" and _roll < 0.0 and not stagger
 
 
 ## Bouclier sanglé à l'avant-bras gauche, tourné à demi vers l'extérieur.
 func _rest_shield_at(arm: Vector3) -> Transform3D:
 	if not _on_arm():
-		return Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.16, back_z))
+		return _on_back()
 	var bone := Transform3D(Basis.from_euler(arm), Vector3(-0.37, 1.38, 0))
 	return bone * Transform3D(Basis(Vector3.UP, 1.15), Vector3(-0.14, -0.4, -0.02))
 

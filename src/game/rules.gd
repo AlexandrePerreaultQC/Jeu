@@ -28,6 +28,23 @@ const ARROW_HIT_RADIUS := 0.6
 ## Visée à l'arc et à l'arbalète (humains).
 const AIM_SPEED := 2.6         ## m/s en visant
 const HIP_SPREAD := 2.0        ## écart maximal, en degrés, d'un tir en marchant sans viser
+## Flèches et carreaux : ils tombent. La visée est réglée (« zéro ») à ARROW_ZERO
+## mètres : la ligne de départ est relevée d'au plus ARROW_ZERO_MAX degrés, si bien
+## qu'une flèche peu bandée, lente, tombe plus court.
+const ARROW_GRAVITY := 9.8
+const ARROW_ZERO := 10.0
+const ARROW_ZERO_MAX := 2.0
+## Bander l'arc : puissance nulle sous DRAW_MIN, pleine à DRAW_FULL secondes. Les
+## chiffres de WEAPONS.bow valent à pleine puissance, BOW_WEAK à puissance nulle.
+const DRAW_MIN := 0.2
+const DRAW_FULL := 1.0
+const DRAW_SPEED := 3.0        ## m/s au plus, arc bandé
+const DRAW_UPKEEP := 6.0       ## endurance par seconde au-delà de la pleine puissance
+const BOW_WEAK := {"damage": 10.0, "speed": 25.0, "range": 35.0}
+## Part de la vitesse gardée selon l'angle entre la marche et la visée.
+const SIDE_FACTOR := 0.85
+const BACK_FACTOR := 0.6
+
 ## Coup à la tête : facteurs de dégâts et zone, en mètres depuis les pieds et l'axe.
 const HEAD_ARROW := 1.75
 const HEAD_MELEE := 1.4
@@ -134,17 +151,88 @@ static func can_guard(weapon: String, _shield: int) -> bool:
 
 ## La plus lente des vitesses qui s'appliquent (serveur, bots et joueur).
 static func move_speed(run: bool, healing: bool, guarding: bool, swinging: bool,
-		staggered: bool, aiming := false) -> float:
+		staggered: bool, aiming := false, drawing := false) -> float:
 	var speed := RUN_SPEED if run else WALK_SPEED
 	if healing or swinging:
 		speed = minf(speed, WALK_SPEED)
 	if guarding:
 		speed = minf(speed, GUARD_SPEED)
+	if drawing:
+		speed = minf(speed, DRAW_SPEED)
 	if aiming:
 		speed = minf(speed, AIM_SPEED)
 	if staggered:
 		speed = minf(speed, STAGGER_SPEED)
 	return speed
+
+
+## Reculer est plus lent qu'avancer : facteur de vitesse d'une marche vers « move »
+## quand on regarde vers « look ». 1 devant (45 degrés), SIDE_FACTOR de côté,
+## BACK_FACTOR en arrière (dès 135 degrés).
+static func pace_factor(move: Vector3, look: Vector3) -> float:
+	var a := Vector2(move.x, move.z)
+	var b := Vector2(look.x, look.z)
+	if a.length_squared() < 0.000001 or b.length_squared() < 0.000001:
+		return 1.0
+	var dot := a.normalized().dot(b.normalized())
+	if dot >= 0.0:
+		return lerpf(SIDE_FACTOR, 1.0, minf(dot / 0.7, 1.0))
+	return lerpf(SIDE_FACTOR, BACK_FACTOR, minf(-dot / 0.7, 1.0))
+
+
+## Puissance (0 à 1) d'un arc bandé depuis « draw » secondes.
+static func draw_power(draw: float) -> float:
+	return clampf((draw - DRAW_MIN) / (DRAW_FULL - DRAW_MIN), 0.0, 1.0)
+
+
+## {damage, speed, range} d'un tir ; « power » ne compte que pour l'arc.
+static func shot(weapon: String, power := 1.0) -> Dictionary:
+	var full: Dictionary = WEAPONS[weapon]
+	var out := {}
+	for key: String in BOW_WEAK:
+		out[key] = lerpf(BOW_WEAK[key], full[key], power) if weapon == "bow" else full[key]
+	return out
+
+
+static func zero_angle(speed: float) -> float:
+	return minf(0.5 * asin(minf(ARROW_GRAVITY * ARROW_ZERO / (speed * speed), 1.0)),
+			deg_to_rad(ARROW_ZERO_MAX))
+
+
+## Direction de départ d'une flèche pour une ligne de visée.
+static func zeroed(aim: Vector3, speed: float) -> Vector3:
+	var side := aim.cross(Vector3.UP)
+	if side.length_squared() < 0.000001:
+		return aim
+	var level := Vector2(aim.x, aim.z).length()
+	return aim.rotated(side.normalized(), zero_angle(speed) * level).normalized()
+
+
+## L'inverse, à très peu près : la ligne de visée pour une direction de départ voulue.
+static func unzeroed(dir: Vector3, speed: float) -> Vector3:
+	var side := dir.cross(Vector3.UP)
+	if side.length_squared() < 0.000001:
+		return dir
+	var level := Vector2(dir.x, dir.z).length()
+	return dir.rotated(side.normalized(), -zero_angle(speed) * level).normalized()
+
+
+## Position d'une flèche « t » secondes après son départ.
+static func arrow_point(from: Vector3, dir: Vector3, speed: float, t: float) -> Vector3:
+	return from + dir * speed * t + Vector3.DOWN * (0.5 * ARROW_GRAVITY * t * t)
+
+
+## Hauteur de départ (radians) qui atteint un point à « dist » mètres et « up » mètres
+## plus haut ; 45 degrés s'il est hors de portée.
+static func launch_pitch(dist: float, up: float, speed: float) -> float:
+	if dist < 0.01:
+		return PI * 0.5 * signf(up)
+	var v := speed * speed
+	var g := ARROW_GRAVITY
+	var disc := v * v - g * (g * dist * dist + 2.0 * up * v)
+	if disc < 0.0:
+		return PI * 0.25
+	return atan((v - sqrt(disc)) / (g * dist))
 
 
 ## Le clic droit vise (au lieu de garder) avec une arme de tir.

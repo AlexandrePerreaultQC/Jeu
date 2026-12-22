@@ -197,7 +197,24 @@ func _combat(client, view: Node3D, hud: CanvasLayer, player: FakePlayer) -> void
 	await _wait(0.5)
 	_check(player.body().position.is_zero_approx()
 			and absf(player.body().rotation.z) < 0.001, "roulade finie, modèle remis debout")
+	# Arc bandé et arme au dos, pour le joueur et les autres.
 	client.me.guard = false
+	client.me.slot = 1
+	client.me.draw = 0.8
+	client.fighters[2].weapon = "bow"
+	client.fighters[2].stowed = "sword"
+	client.fighters[2].draw = 0.8
+	client.fighters[2].stagger = false
+	await _wait(0.6)
+	var other: Node3D = view._fighters[2]
+	_check(other._back.mesh != null and other._nock.visible, "arme au dos et flèche d'un combattant")
+	_check(view._back.visible and view._nock.visible and view._back.get_parent() == player.body(),
+			"arme au dos et flèche du joueur")
+	client.me.draw = -1.0
+	client.me.slot = 0
+	client.fighters[2].draw = -1.0
+	await _wait(0.4)
+	_check(not view._nock.visible and not other._nock.visible, "flèche encore encochée")
 	client.me.stagger = 1.0
 	await _wait(0.2)
 	client.me.stagger = 0.0

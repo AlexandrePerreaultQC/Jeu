@@ -140,9 +140,13 @@ func step() -> void:
 	for f in turns:
 		if f.swing != "" and f.windup_left < 0.001:
 			_impact(f)
-	for f in turns:
-		if f.intent.attack and f.cooldown < 0.001 and not f.busy():
+	for k in turns.size():
+		var f := turns[k]
+		if f.draw >= 0.0:
+			_hold_bow(f, spans[k])
+		elif f.intent.attack and f.cooldown < 0.001 and not f.busy():
 			_start_attack(f)
+		f.intent.lower = false
 	for k in turns.size():
 		_recover(turns[k], spans[k])
 	_move_arrows()
@@ -199,6 +203,7 @@ func _act(f: Fighter, dt: float) -> void:
 		if f.bandages > 0 and f.hp < Rules.MAX_HP and f.heal_left <= 0.0 and f.swing == "" \
 				and f.stagger_left <= 0.0 and f.roll_left <= 0.0:
 			f.heal_left = Rules.HEAL_SECONDS
+			f.draw = -1.0
 		i.heal = false
 	# Les bots ont leur propre erreur de visée : seuls les humains « visent ».
 	f.aiming = f.human and i.block and Rules.can_aim(f.weapon()) \
@@ -262,6 +267,7 @@ func _swap(f: Fighter) -> void:
 		f.stowed_cooldown = f.cooldown
 	f.recover_left = Rules.SWAP_SECONDS
 	f.guard = false
+	f.draw = -1.0
 	counts.swaps += 1
 
 
@@ -304,6 +310,7 @@ func _start_roll(f: Fighter) -> void:
 	f.roll_dir = dir.normalized()
 	f.roll_left = Rules.ROLL_SECONDS
 	f.heal_left = 0.0
+	f.draw = -1.0
 	f.guard = false
 	counts.rolls += 1
 	events.append({"t": "roll", "id": f.id, "dir": f.roll_dir})
@@ -323,6 +330,8 @@ func _move(f: Fighter, dt: float) -> void:
 			rate = Rules.GUARD_SPEED * 1.15
 		elif f.aiming:
 			rate = Rules.AIM_SPEED * 1.15
+		elif f.draw >= 0.0:
+			rate = Rules.DRAW_SPEED * 1.15
 		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,
 				CLAIM_MARGIN + rate * CLAIM_BANK)
 	else:
@@ -333,7 +342,8 @@ func _move(f: Fighter, dt: float) -> void:
 		if dir != Vector3.ZERO:
 			var step := dir * (Rules.ROLL_SPEED * minf(dt, f.roll_left) if rolling
 					else Rules.move_speed(i.run, f.heal_left > 0.0, f.guard, f.swing != "",
-					f.stagger_left > 0.0) * dt)
+					f.stagger_left > 0.0, false, f.draw >= 0.0)
+					* Rules.pace_factor(dir, i.aim) * dt)
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir.
 			var stuck := not ground.is_free(f.pos.x, f.pos.z)
 			var to := f.pos + step
@@ -355,7 +365,11 @@ func _move(f: Fighter, dt: float) -> void:
 	f.speed = moved.length() / dt
 	if moved.length_squared() > 0.0001:
 		f.heading = atan2(-moved.x, -moved.y)
-	if (i.attack or f.guard or f.aiming or f.swing != "") and (i.aim.x != 0.0 or i.aim.z != 0.0):
+	# À reculons, on reste tourné vers ce qu'on regarde.
+	var backing := f.roll_left <= 0.0 and moved.length_squared() > 0.0001 \
+			and moved.dot(Vector2(i.aim.x, i.aim.z)) < -0.1 * moved.length()
+	if (i.attack or f.guard or f.aiming or f.swing != "" or f.draw >= 0.0 or backing) \
+			and (i.aim.x != 0.0 or i.aim.z != 0.0):
 		f.heading = atan2(-i.aim.x, -i.aim.z)
 
 
@@ -410,6 +424,9 @@ func _push(f: Fighter, offset: Vector2) -> bool:
 func _apply_claim(f: Fighter, claim: Vector3) -> void:
 	var dist := Vector2(claim.x - f.pos.x, claim.z - f.pos.z).length()
 	var budget: float = _budget.get(f.id, CLAIM_MARGIN)
+	# À reculons ou de côté, chaque mètre coûte davantage (la roulade exceptée).
+	if f.roll_left <= 0.0 and dist > 0.02:
+		dist /= Rules.pace_factor(claim - f.pos, f.intent.aim)
 	var limit := IslandData.HALF - 3.9
 	var ok := claim.is_finite() and dist <= budget + 0.001 \
 			and absf(claim.x) <= limit and absf(claim.z) <= limit
@@ -437,6 +454,10 @@ func _start_attack(f: Fighter) -> void:
 	f.heal_left = 0.0 # attaquer annule le soin sans consommer le bandage
 	f.guard = false
 	f.cooldown = stats.cooldown
+	if key == "bow": # on bande ; le trait part au relâchement
+		f.draw = 0.0
+		f.engaged_until = time + Rules.ENGAGED_SECONDS
+		return
 	f.swing = key
 	f.windup_left = stats.windup
 	_struck_at[f.id] = time
@@ -448,6 +469,31 @@ func _start_attack(f: Fighter) -> void:
 			other.engaged_until = time + Rules.ENGAGED_SECONDS
 	if f.windup_left <= 0.0:
 		_impact(f)
+
+
+## Arc bandé : la puissance monte tant que l'attaque est tenue, le relâchement tire.
+## La tenir à pleine puissance use ; à bout d'endurance, l'arc retombe sans tirer.
+func _hold_bow(f: Fighter, dt: float) -> void:
+	if f.weapon() != "bow" or f.arrows <= 0 or f.intent.lower:
+		f.draw = -1.0
+		return
+	if not f.intent.attack:
+		var power := Rules.draw_power(f.draw)
+		f.draw = -1.0
+		f.recover_left = Rules.RECOVERY
+		f.engaged_until = time + Rules.ENGAGED_SECONDS
+		_struck_at[f.id] = time
+		events.append({"t": "attack", "id": f.id, "weapon": "bow"})
+		var aim := f.intent.aim.normalized() if f.intent.aim.length_squared() > 0.0001 \
+				else Vector3.FORWARD.rotated(Vector3.UP, f.heading)
+		_shoot(f, "bow", Rules.shot("bow", power), aim)
+		return
+	f.draw += dt
+	if f.draw > Rules.DRAW_FULL + 0.001:
+		f.stamina = maxf(f.stamina - Rules.DRAW_UPKEEP * dt, 0.0)
+		f.stamina_wait = Rules.STAMINA_DELAY
+		if f.stamina <= 0.0:
+			f.draw = -1.0
 
 
 ## Fin de l'élan : cible, portée, angle et murs sont jugés maintenant.
@@ -507,7 +553,7 @@ func _recover(f: Fighter, dt: float) -> void:
 			f.guard = false
 			f.guard_lock = 1
 		return
-	if f.stamina_wait > 0.0 or f.swing != "" or f.roll_left > 0.0 or f.stamina >= Rules.MAX_STAMINA:
+	if f.stamina_wait > 0.0 or f.draw >= 0.0 or f.swing != "" or f.roll_left > 0.0 or f.stamina >= Rules.MAX_STAMINA:
 		return
 	var rate := Rules.STAMINA_REGEN
 	if f.intent.run and f.intent.move_dir.length_squared() > 0.01 and f.heal_left <= 0.0 \
@@ -526,20 +572,31 @@ func _shoot(f: Fighter, key: String, stats: Dictionary, aim: Vector3) -> void:
 		if side.length_squared() > 0.0001:
 			aim = aim.rotated(side.normalized(), rng.randf_range(-spread, spread)).normalized()
 	var from := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
-	var reach: float = stats.range * ground.ray_hit(from, from + aim * stats.range)
-	_arrows.append({"id": _next_arrow, "by": f.id, "weapon": key, "from": from, "dir": aim,
-			"speed": stats.speed, "done": 0.0, "reach": reach})
-	events.append({"t": "arrow", "arrow": _next_arrow, "by": f.id, "from": from, "dir": aim,
+	var dir := Rules.zeroed(aim, stats.speed)
+	_arrows.append({"id": _next_arrow, "by": f.id, "weapon": key, "from": from, "dir": dir,
+			"speed": stats.speed, "damage": stats.damage, "range": stats.range, "t": 0.0,
+			"done": 0.0})
+	events.append({"t": "arrow", "arrow": _next_arrow, "by": f.id, "from": from, "dir": dir,
 			"speed": stats.speed, "weapon": key})
 	_next_arrow += 1
 
 
+## La trajectoire est une parabole, suivie par petits segments d'un tic.
 func _move_arrows() -> void:
 	var kept: Array[Dictionary] = []
 	for a in _arrows:
-		var from: Vector3 = a.from + a.dir * a.done
-		var done: float = minf(a.done + a.speed * Rules.TICK, a.reach)
-		var to: Vector3 = a.from + a.dir * done
+		var t: float = a.t + Rules.TICK
+		var from := Rules.arrow_point(a.from, a.dir, a.speed, a.t)
+		var to := Rules.arrow_point(a.from, a.dir, a.speed, t)
+		var length := from.distance_to(to)
+		# La portée se compte le long du vol.
+		var share := minf((float(a.range) - float(a.done)) / maxf(length, 0.001), 1.0)
+		var stop := share < 1.0
+		to = from.lerp(to, share)
+		var clear := ground.ray_hit(from, to)
+		if clear < 1.0:
+			to = from.lerp(to, clear)
+			stop = true
 		var hit: Fighter = null
 		var hit_at := INF
 		var hit_pos := to
@@ -559,27 +616,28 @@ func _move_arrows() -> void:
 					hit_pos = pair[0]
 		if hit != null:
 			hit.engaged_until = time + Rules.ENGAGED_SECONDS
-			_hit(hit, a.by, Rules.WEAPONS[a.weapon].damage, a.weapon, Vector2(-a.dir.x, -a.dir.z),
-					_head_shot(a, hit))
+			var flying: Vector3 = a.dir
+			_hit(hit, a.by, a.damage, a.weapon, Vector2(-flying.x, -flying.z), _head_shot(a, hit))
 			events.append({"t": "arrow_end", "arrow": a.id, "pos": hit_pos})
-		elif done >= a.reach:
+		elif stop:
 			events.append({"t": "arrow_end", "arrow": a.id, "pos": to})
 		else:
-			a.done = done
+			a.t = t
+			a.done += length
 			kept.append(a)
 	_arrows = kept
 
 
 ## La trajectoire passe-t-elle par la tête ? Jugé au plus près de l'axe du corps,
-## sur toute la ligne de la flèche : le découpage en tics ne change rien.
+## sur toute la courbe de la flèche : le découpage en tics ne change rien.
 func _head_shot(a: Dictionary, target: Fighter) -> bool:
-	var flat := Vector2(a.dir.x, a.dir.z)
+	var flat := Vector2(a.dir.x, a.dir.z) * float(a.speed)
 	if flat.length_squared() < 0.0001:
 		return false
 	var to := Vector2(target.pos.x - a.from.x, target.pos.z - a.from.z)
 	var t := maxf(to.dot(flat) / flat.length_squared(), 0.0)
 	return (flat * t).distance_to(to) <= Rules.HEAD_RADIUS \
-			and Rules.is_head(a.from.y + a.dir.y * t - target.pos.y)
+			and Rules.is_head(Rules.arrow_point(a.from, a.dir, a.speed, t).y - target.pos.y)
 
 
 ## Coup d'arme : la garde puis les dégâts sont appliqués à la fin du tic, tous
@@ -680,6 +738,7 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 func _stagger(f: Fighter, seconds: float) -> void:
 	f.stagger_left = maxf(f.stagger_left, seconds)
 	f.swing = ""
+	f.draw = -1.0
 	f.windup_left = 0.0
 	f.recover_left = 0.0
 	f.heal_left = 0.0
@@ -768,6 +827,7 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	f.roll_wait = 0.0
 	f.guard = false
 	f.aiming = false
+	f.draw = -1.0
 	events.append({"t": "died", "id": f.id, "by": by, "cause": cause, "rank": f.rank})
 	for key in f.weapons:
 		if key != "":

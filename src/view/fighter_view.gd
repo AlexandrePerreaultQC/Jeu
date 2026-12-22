@@ -45,6 +45,9 @@ var _speed := 0.0
 var _phase := 0.0
 var _shield: MeshInstance3D
 var _shield_level := 0
+var _back: MeshInstance3D
+var _back_weapon := ""
+var _nock: MeshInstance3D
 var _sparks: MeshInstance3D
 var _spark_time := -1.0
 var _spark_parry := false
@@ -72,6 +75,9 @@ func apply(info: Dictionary) -> void:
 	anim.equip(info.get("weapon", "fists"))
 	anim.guard = info.get("guard", false)
 	anim.stagger = info.get("stagger", false)
+	var draw: float = info.get("draw", -1.0)
+	anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
+	anim.stowed = info.get("stowed", "")
 	_set_shield(info.get("shield", 0))
 	_set_weapon(anim.shown)
 	var level: int = info.get("armor", 0)
@@ -143,6 +149,8 @@ func play_death() -> void:
 	if _weapon_node != null:
 		_weapon_node.visible = false # elle tombe : le butin la montre
 	_shield.visible = false
+	_back.visible = false
+	_nock.visible = false
 
 
 func _process(delta: float) -> void:
@@ -193,6 +201,15 @@ func _animate(delta: float) -> void:
 	if not is_nan(p.legs):
 		_legs[0].rotation.x = p.legs
 		_legs[1].rotation.x = p.legs
+	var stowed := anim.back_weapon()
+	if stowed != _back_weapon:
+		_back_weapon = stowed
+		_back.mesh = LootView.weapon_mesh(stowed) if stowed != "" else null
+	if stowed != "":
+		_back.transform = anim.back_transform()
+	_nock.visible = anim.nocked()
+	if _nock.visible:
+		_nock.transform = anim.nock_transform()
 	if _shield_level > 0:
 		_shield.transform = _arms[0].transform.affine_inverse() * (p.shield as Transform3D)
 	if anim.rolling():
@@ -261,6 +278,10 @@ func _build() -> void:
 	_weapon_node = _part(_hand, Vector3.ZERO)
 	_shield = _part(_arms[0], Vector3.ZERO)
 	_shield.visible = false
+	_back = _part(_rig, Vector3.ZERO)
+	_nock = _part(_rig, Vector3.ZERO)
+	_nock.mesh = LootView.arrow_mesh("bow")
+	_nock.visible = false
 	_sparks = MeshInstance3D.new()
 	_sparks.position = Vector3(-0.05, 1.3, -0.66)
 	_sparks.visible = false

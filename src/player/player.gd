@@ -282,6 +282,8 @@ func _note_attack(delta: float) -> void:
 	if held == "" or (Rules.WEAPONS[held].speed > 0.0 and combat.arrows <= 0):
 		held = "fists"
 	var stats: Dictionary = Rules.WEAPONS[held]
+	if held == "bow": # bander n'empêche pas de rouler
+		return
 	if combat.stamina >= stats.cost:
 		_busy_left = stats.windup + Rules.RECOVERY
 
@@ -302,7 +304,17 @@ func _ground_speed() -> float:
 				and Rules.can_guard(weapon if weapon != "" else "fists", combat.shield)
 		swinging = combat.windup > 0.0
 		staggered = combat.stagger > 0.0
-	return Rules.move_speed(wants_run, healing, guarding, swinging, staggered, aiming)
+	return Rules.move_speed(wants_run, healing, guarding, swinging, staggered, aiming,
+			_drawing())
+
+
+## L'arc est bandé, ou va l'être : sans attendre le serveur.
+func _drawing() -> bool:
+	if combat.is_empty() or _roll_left > 0.0 or combat.weapons[combat.slot] != "bow" \
+			or combat.arrows <= 0:
+		return false
+	return combat.get("draw", -1.0) >= 0.0 or (wants_attack and combat.cooldown <= 0.0
+			and combat.stamina >= Rules.WEAPONS.bow.cost)
 
 
 # --- Visée -------------------------------------------------------------------
@@ -367,6 +379,8 @@ func _walk_or_swim(delta: float) -> void:
 			if to.length() < MIN_GAP + speed * delta and to.dot(Vector2(flat.x, flat.z)) > 0.0 \
 					and absf(other.y - p.y) < Rules.MELEE_HEIGHT:
 				speed = 0.0
+	elif _camera != null and flat != Vector3.ZERO: # reculer est plus lent
+		speed *= Rules.pace_factor(flat, aim_direction())
 	velocity.x = flat.x * speed
 	velocity.z = flat.z * speed
 	if swimming:
@@ -449,11 +463,16 @@ func _animate(delta: float) -> void:
 		_model.rotation.y = heading
 		_phase += delta * (4.0 + speed * 1.1)
 	var swinging: bool = not combat.is_empty() and combat.windup > 0.0
-	if (wants_attack or wants_block or swinging) and _yaw != null and _roll_left <= 0.0:
+	# À reculons, on reste tourné vers ce qu'on regarde.
+	var backing: bool = _yaw != null and speed > 0.3 and Vector2(velocity.x, velocity.z).normalized().dot(
+			Vector2.UP.rotated(-_yaw.rotation.y)) < -0.1
+	var drawing: bool = not combat.is_empty() and combat.get("draw", -1.0) >= 0.0
+	if (wants_attack or wants_block or swinging or drawing or backing) and _yaw != null \
+			and _roll_left <= 0.0:
 		heading = _yaw.rotation.y
 		_model.rotation.y = heading
 	aim_pitch = 0.0
-	if aiming and _camera != null: # regarde la cible, pas l'axe de la caméra
+	if (aiming or drawing) and _camera != null and _roll_left <= 0.0: # regarde la cible, pas l'axe de la caméra
 		var aim := aim_direction()
 		heading = atan2(-aim.x, -aim.z)
 		_model.rotation.y = heading

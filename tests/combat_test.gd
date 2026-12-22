@@ -51,6 +51,9 @@ func _run() -> void:
 	_test_engaged()
 	_test_aim()
 	_test_head()
+	_test_ballistics()
+	_test_charge()
+	_test_backpedal()
 	print("RÉSUMÉ : île %d, partie %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_island_seed, _match_seed, _checks, _failures, _errors.count])
 	quit(0 if _failures == 0 and _errors.count == 0 else 1)
@@ -105,6 +108,11 @@ func _count(type: String, id := 0) -> int:
 			return e.t == type and (id == 0 or e.id == id)).size()
 
 
+## Tics d'attaque tenue avant de relâcher : un arc avec des flèches se bande à fond.
+func _hold_ticks(f: Fighter) -> int:
+	return _ticks_of(Rules.DRAW_FULL) if f.weapon() == "bow" and f.arrows > 0 else 0
+
+
 func _ticks_of(seconds: float) -> int:
 	return roundi(seconds / Rules.TICK)
 
@@ -132,7 +140,7 @@ func _swing(sim: MatchSim) -> void:
 	a.stamina = Rules.MAX_STAMINA
 	a.intent.attack = true
 	var ticks := _ticks_of(Rules.WEAPONS[a.weapon()].windup)
-	_step(sim)
+	_step(sim, 1 + _hold_ticks(a))
 	a.intent.attack = false
 	_step(sim, ticks + (4 if Rules.WEAPONS[a.weapon()].speed > 0.0 else 0))
 
@@ -389,7 +397,8 @@ func _test_parry() -> void:
 ## Endurance usée par la garde pendant un _swing avec cette arme.
 func _upkeep(weapon: String) -> float:
 	var stats: Dictionary = Rules.WEAPONS[weapon]
-	var ticks := 1 + _ticks_of(stats.windup) + (4 if stats.speed > 0.0 else 0)
+	var ticks := 1 + _ticks_of(stats.windup) + (4 if stats.speed > 0.0 else 0) \
+			+ (_ticks_of(Rules.DRAW_FULL) if weapon == "bow" else 0)
 	return ticks * Rules.GUARD_UPKEEP * Rules.TICK
 
 
@@ -519,8 +528,9 @@ func _test_roll() -> void:
 	target.roll_left = Rules.ROLL_SECONDS
 	target.roll_dir = Vector3.ZERO
 	sim.fighters[0].intent.attack = true
-	_step(sim)
+	_step(sim, 1 + _hold_ticks(sim.fighters[0]))
 	sim.fighters[0].intent.attack = false
+	target.roll_left = Rules.ROLL_SECONDS # encore en roulade quand la flèche passe
 	_step(sim, 4)
 	_check(target.hp == 100.0 and behind.hp == 70.0, "flèche et roulade : %.0f et %.0f PV" % [
 			target.hp, behind.hp])
@@ -671,8 +681,10 @@ func _shot_dir(moving: bool, aiming: bool) -> Vector3:
 	a.intent.move_dir = Vector3.BACK if moving else Vector3.ZERO
 	a.intent.block = aiming
 	a.intent.attack = true
-	_step(sim)
+	_step(sim, 1 + _hold_ticks(a))
 	_check(a.aiming == aiming and not a.guard, "visée : %s, garde %s" % [a.aiming, a.guard])
+	a.intent.attack = false
+	_step(sim)
 	for e in _events:
 		if e.t == "arrow":
 			return e.dir
@@ -681,11 +693,12 @@ func _shot_dir(moving: bool, aiming: bool) -> Vector3:
 
 
 func _test_aim() -> void:
-	_check(_shot_dir(false, false).is_equal_approx(Vector3.RIGHT), "tir à l'arrêt dévié")
-	_check(_shot_dir(true, true).is_equal_approx(Vector3.RIGHT), "tir visé en marchant dévié")
+	var true_dir := Rules.zeroed(Vector3.RIGHT, Rules.WEAPONS.bow.speed)
+	_check(_shot_dir(false, false).is_equal_approx(true_dir), "tir à l'arrêt dévié")
+	_check(_shot_dir(true, true).is_equal_approx(true_dir), "tir visé en marchant dévié")
 	var loose := _shot_dir(true, false)
-	_check(not loose.is_equal_approx(Vector3.RIGHT)
-			and loose.angle_to(Vector3.RIGHT) <= deg_to_rad(Rules.HIP_SPREAD) * 1.5,
+	_check(not loose.is_equal_approx(true_dir)
+			and loose.angle_to(true_dir) <= deg_to_rad(Rules.HIP_SPREAD) * 1.5,
 			"écart en marchant : %s" % loose)
 	_check(Rules.move_speed(true, false, false, false, false, true) == Rules.AIM_SPEED,
 			"vitesse en visée")
@@ -726,3 +739,138 @@ func _test_head() -> void:
 		_check(not over[1], "%s au-dessus de la tête : %s" % [weapon, over])
 	var beside := _head_case("bow", 1.7, 0.5, 6.0)
 	_check(beside[0] > 0.0 and not beside[1], "flèche à côté de la tête : %s" % [beside])
+
+
+## Tir de a vers l'est, à vide : la flèche suit la courbe et le zéro tient à 15 m.
+func _test_ballistics() -> void:
+	for key: String in ["bow", "crossbow"]:
+		var speed: float = Rules.WEAPONS[key].speed
+		var dir := Rules.zeroed(Vector3.RIGHT, speed)
+		var t := Rules.ARROW_ZERO / (dir.x * speed)
+		_check(absf(Rules.arrow_point(Vector3.ZERO, dir, speed, t).y) < 0.02, "zéro : %s" % key)
+		t = 40.0 / (dir.x * speed)
+		var drop := Rules.arrow_point(Vector3.ZERO, dir, speed, t).y
+		_check(drop < -0.5, "chute à 40 m : %s, %.2f m" % [key, drop])
+		_check(Rules.unzeroed(dir, speed).angle_to(Vector3.RIGHT) < 0.002, "zéro inverse : %s" % key)
+		var pitch := Rules.launch_pitch(40.0, 1.0, speed)
+		t = 40.0 / (cos(pitch) * speed)
+		var up := Rules.arrow_point(Vector3.ZERO, Vector3(cos(pitch), sin(pitch), 0), speed, t).y
+		_check(absf(up - 1.0) < 0.01, "hauteur de départ : %s, %.2f" % [key, up])
+	# Une cible à 40 m : manquée en visant droit sur elle, touchée en visant plus haut.
+	for raise: bool in [false, true]:
+		var sim := _pair("crossbow", "fists", 0, 0.0, 22.0)
+		var a := sim.fighters[0]
+		var b := sim.fighters[1]
+		_put(sim, a, -20.0, LINE_Z)
+		_put(sim, b, 20.0, LINE_Z)
+		var aim := b.pos + Vector3.UP * (0.8 if not raise else 2.7) - a.pos - Vector3.UP * Rules.SHOT_HEIGHT
+		a.intent.aim = aim.normalized()
+		_swing(sim)
+		_step(sim, 30)
+		_check((b.hp < 100.0) == raise, "carreau à 40 m, visée %s : %.0f PV" % [
+				"relevée" if raise else "droite", b.hp])
+
+
+## Arc bandé « ticks » tics puis relâché : [vitesse de la flèche, dégâts à 4 m].
+func _charge_case(ticks: int) -> Array:
+	_events.clear()
+	var sim := _pair("bow", "fists", 0, 0.0, 4.0)
+	var a := sim.fighters[0]
+	a.intent.attack = true
+	_step(sim, ticks)
+	_check(_count("arrow") == 0 and a.draw >= 0.0, "flèche partie avant le relâchement")
+	a.intent.attack = false
+	_step(sim, 8)
+	var speed := 0.0
+	for e in _events:
+		if e.t == "arrow":
+			speed = e.speed
+	return [speed, Rules.MAX_HP - sim.fighters[1].hp]
+
+
+func _test_charge() -> void:
+	var weak := _charge_case(1)
+	var half := _charge_case(1 + _ticks_of((Rules.DRAW_MIN + Rules.DRAW_FULL) * 0.5))
+	var full := _charge_case(1 + _ticks_of(Rules.DRAW_FULL))
+	var over := _charge_case(1 + _ticks_of(Rules.DRAW_FULL * 2.0))
+	_check(is_equal_approx(weak[0], Rules.BOW_WEAK.speed)
+			and is_equal_approx(weak[1], Rules.BOW_WEAK.damage), "tir sans bander : %s" % [weak])
+	_check(half[0] > weak[0] and half[0] < full[0] and half[1] > weak[1] and half[1] < full[1],
+			"demi-puissance : %s" % [half])
+	_check(is_equal_approx(full[0], Rules.WEAPONS.bow.speed)
+			and is_equal_approx(full[1], Rules.WEAPONS.bow.damage) and over == full,
+			"pleine puissance : %s puis %s" % [full, over])
+	# L'arbalète part au clic.
+	var sim := _pair("crossbow")
+	sim.fighters[0].intent.attack = true
+	_step(sim)
+	_check(_count("arrow") == 1 and sim.fighters[0].draw < 0.0, "l'arbalète se bande")
+	# Roulade, échange et vacillement : l'arc retombe sans tirer.
+	for cause: String in ["roll", "swap", "stagger", "lower"]:
+		sim = _pair("bow")
+		var a := sim.fighters[0]
+		a.intent.attack = true
+		_step(sim, 10)
+		match cause:
+			"roll":
+				a.intent.roll = true
+			"swap":
+				a.intent.slot = 1
+			"stagger":
+				sim._stagger(a, 0.5)
+			"lower":
+				a.intent.lower = true
+		a.intent.attack = cause != "lower"
+		_step(sim)
+		_check(a.draw < 0.0 and a.arrows == 10 and _count("arrow") == 0, "arc bandé et %s" % cause)
+	# Tenir trop longtemps épuise et fait retomber l'arc.
+	sim = _pair("bow")
+	var tired := sim.fighters[0]
+	tired.intent.attack = true
+	_step(sim, 1)
+	tired.stamina = 3.0
+	_step(sim, _ticks_of(Rules.DRAW_FULL) + 15)
+	_check(tired.draw < 0.0 and tired.arrows == 10 and _count("arrow") == 0, "arc tenu sans endurance")
+
+
+## Distance parcourue en 1 s par un bot qui regarde « look » et marche vers l'est.
+func _walk_case(look: Vector3, run: bool, weapon := "sword", attack := false) -> float:
+	var sim := _arena()
+	var bot := sim.fighters[4]
+	bot.awake = true
+	_give(bot, weapon, 5)
+	_put(sim, bot, 0.0, LINE_Z)
+	bot.intent.move_dir = Vector3.RIGHT
+	bot.intent.aim = look
+	bot.intent.run = run
+	bot.intent.attack = attack
+	_step(sim, 20)
+	return bot.pos.x
+
+
+func _test_backpedal() -> void:
+	for run: bool in [false, true]:
+		var full := _walk_case(Vector3.RIGHT, run)
+		var side := _walk_case(Vector3.FORWARD, run)
+		var back := _walk_case(Vector3.LEFT, run)
+		_check(absf(side / full - Rules.SIDE_FACTOR) < 0.01 and absf(back / full - Rules.BACK_FACTOR) < 0.01,
+				"recul : devant %.2f, côté %.2f, arrière %.2f" % [full, side, back])
+	var drawn := _walk_case(Vector3.LEFT, true, "bow", true)
+	# Le premier tic, arc pas encore bandé, se fait à la course.
+	drawn -= (Rules.RUN_SPEED - Rules.DRAW_SPEED) * Rules.BACK_FACTOR * Rules.TICK
+	_check(absf(drawn - Rules.DRAW_SPEED * Rules.BACK_FACTOR) < 0.1, "recul arc bandé : %.2f m" % drawn)
+	# Qui court après un archer qui recule le rattrape vite.
+	_check(Rules.RUN_SPEED - Rules.DRAW_SPEED * Rules.BACK_FACTOR > 5.0, "l'archer n'est pas rattrapé")
+	# Le serveur le vérifie pour les humains : reculer à pleine course est refusé.
+	for case: Array in [[1.0, true], [Rules.BACK_FACTOR, false]]:
+		var sim := _arena()
+		var a := sim.fighters[0]
+		_put(sim, a, -30.0, LINE_Z)
+		a.intent.aim = Vector3.LEFT
+		var refusals := 0
+		for k in 60:
+			a.intent.has_claim = true
+			a.intent.claim = a.pos + Vector3(Rules.RUN_SPEED * Rules.TICK * float(case[0]), 0, 0)
+			_step(sim)
+			refusals += int(1 in sim.refused)
+		_check((refusals > 10) == case[1], "recul à %.1f fois la course : %d refus" % [case[0], refusals])

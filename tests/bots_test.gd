@@ -110,7 +110,10 @@ func _check_navigation(s: int, data: IslandData) -> void:
 
 ## Un bot armé tue une cible immobile à 12 m, en terrain dégagé.
 func _check_kill(s: int, data: IslandData) -> void:
-	for weapon: String in ["sword", "bow"]:
+	# La dernière : un arc de loin, où il faut bander et compenser la chute.
+	for case: Array in [["sword", 12.0], ["bow", 12.0], ["bow", 35.0]]:
+		var weapon: String = case[0]
+		var gap: float = case[1]
 		var sim := MatchSim.new()
 		sim.setup(data, s, 1)
 		var nav := NavGrid.new()
@@ -127,7 +130,7 @@ func _check_kill(s: int, data: IslandData) -> void:
 		var from := data.spawns[0]
 		var to := from
 		for k in 16:
-			var p := from + Vector3(12, 0, 0).rotated(Vector3.UP, k * TAU / 16.0)
+			var p := from + Vector3(gap, 0, 0).rotated(Vector3.UP, k * TAU / 16.0)
 			if nav.straight_clear(Vector2(from.x, from.z), Vector2(p.x, p.z)) \
 					and sim.ground.line_clear(from + Vector3.UP * 1.4, Vector3(p.x, sim.ground.ground_y(p.x, p.z) + 1.4, p.z)):
 				to = Vector3(p.x, sim.ground.ground_y(p.x, p.z), p.z)
@@ -145,7 +148,8 @@ func _check_kill(s: int, data: IslandData) -> void:
 			if not target.alive:
 				break
 		if target.alive:
-			_fail("île %d : cible immobile encore à %.0f PV après 60 s (%s)" % [s, target.hp, weapon])
+			_fail("île %d : cible immobile à %.0f m encore à %.0f PV après 60 s (%s)" % [
+					s, gap, target.hp, weapon])
 
 
 ## Partie réduite à deux combattants face à face, sur une plage dégagée.

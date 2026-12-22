@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Tests du jeu, lancés en parallèle.
+#   tools/test.sh            rapide : seulement ce que touchent les changements non commités
+#   tools/test.sh rapide REF rapide : changements depuis le commit REF
+#   tools/test.sh complet    tout, avant une livraison
+set -u
+cd "$(dirname "$0")/.."
+GODOT=${GODOT:-godot}
+MODE=${1:-rapide}
+BASE=${2:-HEAD}
+LOGS=$(mktemp -d)
+start=$(date +%s)
+
+declare -A CMD=(
+	[combat]="-s tests/combat_test.gd"
+	[rules]="-s tests/rules_test.gd"
+	[net]="-s tests/net_test.gd"
+	[view]="-s tests/view_test.gd"
+)
+want=()
+late=()
+
+if [ "$MODE" = complet ]; then
+	CMD[iles]="-s tests/run_tests.gd -- --count=100"
+	CMD[walk]="--fixed-fps 60 -s tests/walk_test.gd"
+	CMD[bots]="-s tests/bots_test.gd"
+	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
+	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
+	want=(iles bots monde monde2 rules combat net view walk)
+	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
+	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
+	late=(parties)
+elif [ "$MODE" = rapide ]; then
+	CMD[iles]="-s tests/run_tests.gd -- --count=10"
+	CMD[walk]="--fixed-fps 60 -s tests/walk_test.gd -- --seeds=1"
+	CMD[bots]="-s tests/bots_test.gd -- --seeds=1 --matches=1"
+	CMD[parties]="-s tests/match_batch.gd -- --matches=2 --first=1"
+	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
+	changed=$( (git diff --name-only "$BASE"; git ls-files --others --exclude-standard) | sort -u)
+	declare -A sel=()
+	for f in $changed; do
+		case $f in
+			*.md|*.uid) ;;
+			src/world/*) sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
+			src/game/*|src/net/*) sel[combat]=1; sel[rules]=1; sel[net]=1; sel[parties]=1 ;;
+			src/bots/*) sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
+			src/view/*|src/ui/*|shaders/*) sel[view]=1 ;;
+			src/player/*|src/main.*) sel[combat]=1; sel[walk]=1; sel[view]=1 ;;
+			tests/combat_test.gd) sel[combat]=1 ;;
+			tests/world_test.gd) sel[monde]=1 ;;
+			tests/rules_test.gd) sel[rules]=1 ;;
+			tests/net_test.gd) sel[net]=1 ;;
+			tests/view_test.gd) sel[view]=1 ;;
+			tests/bots_test.gd) sel[bots]=1 ;;
+			tests/walk_test.gd) sel[walk]=1 ;;
+			tests/run_tests.gd) sel[iles]=1 ;;
+			tests/match_batch.gd) sel[parties]=1 ;;
+			*) sel[combat]=1; sel[view]=1 ;;
+		esac
+	done
+	# Le lot mesure des temps de calcul : il passe seul.
+	[ -z "${sel[parties]:-}" ] || { unset 'sel[parties]'; late=(parties); }
+	want=("${!sel[@]}")
+else
+	echo "Usage : tools/test.sh [rapide [REF] | complet]"; exit 2
+fi
+
+if [ $(( ${#want[@]} + ${#late[@]} )) -eq 0 ]; then echo "Rien à tester."; exit 0; fi
+
+fail=0
+run_group() {
+	local -A pid=()
+	for name in "$@"; do
+		# shellcheck disable=SC2086
+		( s=$(date +%s); timeout 900 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1
+		  code=$?; echo "$(( $(date +%s) - s ))" >"$LOGS/$name.time"; exit $code ) &
+		pid[$name]=$!
+		while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n 2>/dev/null || break; done
+	done
+	for name in "$@"; do
+		if wait "${pid[$name]}"; then r=OK; else r=ÉCHEC; fail=1; fi
+		printf '%-10s %-6s %4ss  %s\n' "$name" "$r" "$(cat "$LOGS/$name.time")" \
+			"$(grep -E 'RÉSUMÉ|view_test :' "$LOGS/$name.log" | tail -1 | cut -c1-150)"
+		[ $r = OK ] || grep -E 'ÉCHEC|SCRIPT ERROR' "$LOGS/$name.log" | head -5
+	done
+}
+
+[ ${#want[@]} -eq 0 ] || run_group "${want[@]}"
+[ ${#late[@]} -eq 0 ] || run_group "${late[@]}"
+echo "Total : $(( $(date +%s) - start )) s. Journaux : $LOGS"
+exit $fail

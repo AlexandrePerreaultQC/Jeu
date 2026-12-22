@@ -234,6 +234,16 @@ func _test_hiding() -> void:
 	_sim._struck_at[prey.id] = 698.0
 	_check(not _sim.is_hidden(prey), "caché juste après un coup donné")
 	_sim._struck_at.clear()
+	prey.weapons[prey.active_slot] = "bow"
+	prey.arrows = 1
+	prey.draw = 0.5
+	prey.intent.attack = false
+	_check(_sim.is_hidden(prey), "bander l'arc sans tirer révèle le joueur")
+	_sim._hold_bow(prey, Rules.TICK)
+	_check(prey.arrows == 0 and not _sim.is_hidden(prey), "caché juste après un tir à l'arc")
+	_sim._struck_at.clear()
+	_sim._arrows.clear()
+	prey.weapons[prey.active_slot] = ""
 
 	bot.weapons[0] = "sword"
 	var spotted := func(gap: float, hidden: bool, night := 0.0) -> bool:

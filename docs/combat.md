@@ -4,7 +4,7 @@ Demande d'Alexandre : barre d'endurance, roulade, blocage, deux ensembles d'arme
 
 **Idée** : chaque coup s'annonce, coûte de l'endurance et se punit. La hache casse les gardes, l'épée est polyvalente, la dague est trop rapide pour être lue, la lance tient à distance, le bouclier arrête les flèches.
 
-**Hors de cette tâche** : attaque chargée, coup dans le dos, verrouillage de cible, sons, combat à cheval, soins et inventaire limité (tâches suivantes).
+**Hors de cette tâche** : attaque chargée en mêlée (l'arc, lui, se bande), coup dans le dos, verrouillage de cible, sons, combat à cheval, soins et inventaire limité (tâches suivantes).
 
 ## 1. Règles
 
@@ -26,12 +26,12 @@ Demande d'Alexandre : barre d'endurance, roulade, blocage, deux ensembles d'arme
 | Hache | 1 | 0,40 | 22 | 1,6 | 50 % |
 | Épée | 1 | 0,25 | 14 | 1,0 | 40 % |
 | Lance | 2 | 0,25 | 14 | 0,9 | 45 % |
-| Arc | 2 | 0 | 10 | 0,8 | garde impossible |
+| Arc | 2 | 0 (se bande) | 10 | 0,8 | garde impossible |
 | Arbalète | 2 | 0 | 6 | 1,2 | garde impossible |
 
 - **Déroulement** : départ (coût payé, événement `attack`), élan, impact, puis 0,2 s de reprise. La cible, la portée, l'angle et les murs sont jugés **à l'impact**, avec la visée de cet instant. Un coup lancé ne s'annule pas ; un coup reçu ne l'interrompt pas, un vacillement oui.
 - Pendant l'élan, on marche sans courir. Pendant l'élan et la reprise : ni garde, ni roulade, ni échange.
-- L'arc et l'arbalète tirent toujours au clic. Sans flèche, on frappe avec les poings, élan et coût des poings compris.
+- L'arbalète tire au clic ; l'arc se bande (voir « Bander l'arc »). Sans flèche, on frappe avec les poings, élan et coût des poings compris.
 
 ### Bouclier et garde
 
@@ -71,13 +71,44 @@ Trêve : ni dégâts, ni perte de garde, ni parade.
 ### Visée (arc et arbalète)
 
 - Clic droit ou V tenu avec une arme de tir : caméra par-dessus l'épaule droite (recul 2,6 m, champ 48° au lieu de 70°, souris plus fine), réticule fin, marche à 2,6 m/s (`AIM_SPEED`), personnage et bras tournés vers la cible. Impossible en roulade ou en vacillant. Ce n'est pas une garde : rien n'est arrêté.
-- La flèche part de 1,4 m au-dessus des pieds vers le point visé au centre de l'écran (le rayon de la caméra s'arrête sur le décor et les combattants : pas de parallaxe).
-- Précision : un humain qui tire **en marchant sans viser** subit un écart de 2° au plus (`HIP_SPREAD`). À l'arrêt ou en visant, la flèche va exactement au réticule. Les bots gardent leur propre erreur.
+- La flèche part de 1,4 m au-dessus des pieds vers le point visé au centre de l'écran, puis tombe (voir « Chute des flèches ») (le rayon de la caméra s'arrête sur le décor et les combattants : pas de parallaxe).
+- Précision : un humain qui tire **en marchant sans viser** subit un écart de 2° au plus (`HIP_SPREAD`). À l'arrêt ou en visant, la flèche suit exactement la ligne de visée, réglage et chute compris. Les bots gardent leur propre erreur.
 - Le serveur déduit la visée de `move.block` et de l'arme (`Fighter.aiming`) : aucun nouveau message.
+
+### Bander l'arc
+
+- Maintenir l'attaque bande l'arc, relâcher tire. L'arbalète ne se charge pas.
+- Puissance nulle jusqu'à 0,2 s (`DRAW_MIN`), pleine à 1 s (`DRAW_FULL`), puis plafonnée.
+
+| Puissance | Dégâts | Vitesse | Portée |
+|---|---|---|---|
+| nulle (simple clic) | 10 | 25 m/s | 35 m |
+| pleine | 30 | 45 m/s | 70 m |
+
+- Coût payé au début ; délai de 1,2 s compté depuis ce début ; reprise de 0,2 s après le tir. Aucun retour d'endurance arc bandé ; au-delà de la pleine puissance il use 6/s et retombe sans tirer à bout d'endurance.
+- Roulade, échange, soin et vacillement abaissent l'arc sans perdre la flèche. Une roulade ou un échange reste permis arc bandé.
+- Arc bandé, 3 m/s au plus (2,6 en visant), facteur de recul compris en plus.
+- À l'écran : jauge en arc de cercle à gauche du réticule, dorée à pleine puissance. Sur le personnage : arc épaulé, main de la corde qui recule, flèche encochée (visible aussi sur les autres).
+
+### Chute des flèches
+
+- Flèches et carreaux suivent une parabole (`ARROW_GRAVITY` 9,8). La portée se compte le long du vol, et murs, relief, combattants et têtes sont jugés sur la courbe.
+- Le tir est réglé à 10 m (`ARROW_ZERO`) : la ligne de départ est relevée d'au plus 2 degrés. Un arc peu bandé tombe donc plus court.
+- Arme de tir visée ou arc bandé : repères de chute à 30 et 50 m sous le réticule, selon la puissance du moment.
+
+### Reculer
+
+- Vitesse multipliée selon l'angle entre la marche et la visée : 1 devant (jusqu'à 45 degrés), 0,85 de côté, 0,6 en arrière (dès 135 degrés). La roulade est exceptée.
+- Le personnage qui recule reste tourné vers ce qu'il regarde ; pour fuir vite, on tourne le dos.
+- Le serveur le vérifie pour les humains : un mètre à reculons ou de côté coûte davantage sur le budget de déplacement (direction jugée sur la position proposée et la visée reçue).
+
+### Arme rangée
+
+L'arme de l'autre ensemble est visible dans le dos, en travers ; un bouclier porté au dos passe par-dessus.
 
 ### Coup à la tête
 
-- Tête : de 1,5 à 1,95 m au-dessus des pieds. Flèche : hauteur de la trajectoire au plus près de l'axe du corps, à 0,35 m au plus de celui-ci. Mêlée : hauteur donnée par la visée verticale à la distance de la cible.
+- Tête : de 1,5 à 1,95 m au-dessus des pieds. Flèche : hauteur de la courbe au plus près de l'axe du corps, à 0,35 m au plus de celui-ci. Mêlée : hauteur donnée par la visée verticale à la distance de la cible.
 - Dégâts × 1,75 (flèche) ou × 1,4 (mêlée), sur ce qui passe la garde : la perte d'endurance du défenseur ne change pas. Le serveur décide ; `hurt` gagne `head: true`, signal client `headshot(id, by)`, texte « Tête ! » et tintement.
 - Bots : ils visent la tête 2 à 6 % du temps (selon leur niveau), et à la hauteur réelle de la cible, pour qu'un talus ne donne pas de coups à la tête.
 
@@ -241,6 +272,10 @@ Chaque bot reçoit à sa création, avec `sim.rng`, un niveau `_skill` entre 0 e
 | Butin | bouclier meilleur : intérêt 3 par niveau gagné s'il a une arme à une main, 1 sinon |
 
 `HUMAN_GRACE`, `BOT_VS_HUMAN`, l'erreur de visée et les priorités de `etape-2.md` ne changent pas. Une garde se tient au plus 1,2 s. Une fuite peut commencer par une roulade. `intent.block` est réécrit à chaque `steer`. Éviter que des bots tournent en rond : au-delà de 20 s de duel sans dégât, garde et recul sont interdits 5 s.
+
+**Arc et chute (bots)** : un bot bande selon la distance (35 à 100 %), lâche quand la puissance voulue est atteinte, abaisse l'arc s'il perd sa cible ou ne peut plus tirer. Il compense la chute avec une erreur d'appréciation de la distance (écart type de 12 à 30 % selon son niveau). En fuite il tourne le dos ; au combat, reculer le ralentit comme un humain.
+
+**Réseau** : `snap.me.draw` et `snap.fighters[].draw` (secondes d'arc bandé, -1 sinon), `snap.fighters[].stowed` (arme rangée). `move` est inchangé : le relâchement de `attack` tire. `attack {weapon: "bow"}` est émis au relâchement.
 
 ## 6. Partage des fichiers
 
