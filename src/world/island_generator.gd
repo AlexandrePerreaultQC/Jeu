@@ -1,0 +1,618 @@
+extends RefCounted
+## Génère une île à partir d'un numéro. Le même numéro donne toujours la même île.
+
+const IslandData := preload("res://src/world/island_data.gd")
+const N := IslandData.N
+const CELL := IslandData.CELL
+const HALF := IslandData.HALF
+const FAR := IslandData.FAR
+
+const STEP := 4                       ## la grille grossière saute 4 points (16 m)
+const CN := (N - 1) / STEP + 1
+const CASTLE_FLAT := 85.0
+const SPAWN_COUNT := 50
+const RIVER_DEPTH := 1.0
+const BANK_SLOPE := 0.55
+
+## Par niveau : nombre de villages, rayon, bande de distance au rivage, maisons.
+const TIERS := {
+	3: {"count": 3, "radius": 58.0, "from": 0.56, "to": 0.70, "houses": 16},
+	2: {"count": 5, "radius": 46.0, "from": 0.30, "to": 0.50, "houses": 12},
+	1: {"count": 7, "radius": 34.0, "from": 0.10, "to": 0.22, "houses": 7},
+}
+
+var d: IslandData
+var rng := RandomNumberGenerator.new()
+var _coarse_river := PackedByteArray()
+
+
+static func generate(seed_value: int) -> IslandData:
+	return new()._run(seed_value)
+
+
+func _run(seed_value: int) -> IslandData:
+	d = IslandData.new()
+	d.seed_value = seed_value
+	rng.seed = hash(seed_value)
+	_shape_terrain()
+	_carve_rivers()
+	_place_villages()
+	_build_roads()
+	_place_castle()
+	_place_houses()
+	_mark_blocked()
+	_place_spawns()
+	_grow_trees()
+	return d
+
+
+func _noise(offset: int, period: float, octaves := 1) -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = (hash(d.seed_value) + offset * 7919) & 0x7fffffff
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 1.0 / period
+	n.fractal_type = FastNoiseLite.FRACTAL_FBM if octaves > 1 else FastNoiseLite.FRACTAL_NONE
+	n.fractal_octaves = octaves
+	return n
+
+
+# --- Relief -----------------------------------------------------------------
+
+func _shape_terrain() -> void:
+	var total := N * N
+	d.heights.resize(total)
+	d.inland.resize(total)
+	d.river_dist.resize(total)
+	d.river_dist.fill(FAR)
+	d.road_dist.resize(total)
+	d.road_dist.fill(FAR)
+	d.blocked.resize(total)
+	var coast := _noise(1, 1.0, 3)
+	var detail := _noise(2, 130.0, 2)
+	var hills := _noise(3, 210.0, 3)
+	var ranges := _noise(4, 560.0)
+	var ridges := _noise(5, 300.0, 3)
+	d.castle_y = 50.0
+	for iz in N:
+		var z := iz * CELL - HALF
+		for ix in N:
+			var x := ix * CELL - HALF
+			var r := sqrt(x * x + z * z)
+			var inv := 1.0 / maxf(r, 1.0)
+			var shore := 850.0 + 150.0 * coast.get_noise_2d(x * inv, z * inv)
+			var e := (shore - r) / shore + 0.03 * detail.get_noise_2d(x, z)
+			var h: float
+			if e <= 0.0:
+				h = maxf(e * 130.0, -16.0)
+			elif e < 0.07:
+				h = e / 0.07 * 3.0
+			else:
+				var up := (e - 0.07) / 0.93
+				h = 3.0 + 36.0 * up
+				h += hills.get_noise_2d(x, z) * 14.0 * minf(up * 5.0, 1.0)
+				var belt := smoothstep(0.16, 0.40, e) * (1.0 - smoothstep(0.62, 0.82, e))
+				if belt > 0.0:
+					var mask := smoothstep(-0.02, 0.42, ranges.get_noise_2d(x, z))
+					var ridge := 1.0 - absf(ridges.get_noise_2d(x, z)) * 1.5
+					h += belt * mask * (25.0 + 95.0 * ridge * ridge)
+				h = maxf(h, 2.2)
+			if r < 210.0:
+				h = lerpf(d.castle_y, h, smoothstep(CASTLE_FLAT, 210.0, r))
+			d.heights[iz * N + ix] = h
+			d.inland[iz * N + ix] = e
+
+
+# --- Rivières ---------------------------------------------------------------
+
+func _coarse_to_fine(c: int) -> int:
+	@warning_ignore("integer_division")
+	return (c / CN) * STEP * N + (c % CN) * STEP
+
+
+func _coarse_pos(c: int) -> Vector2:
+	return d.cell_pos(_coarse_to_fine(c))
+
+
+func _coarse_neighbours(c: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var cx := c % CN
+	@warning_ignore("integer_division")
+	var cz := c / CN
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var x := cx + dx
+			var z := cz + dz
+			if (dx != 0 or dz != 0) and x >= 0 and z >= 0 and x < CN and z < CN:
+				out.append(z * CN + x)
+	return out
+
+
+## Remonte depuis la mer par ordre d'altitude : chaque case connaît alors
+## sa voisine en aval, et tout chemin finit à la mer.
+func _drainage() -> PackedInt32Array:
+	var down := PackedInt32Array()
+	down.resize(CN * CN)
+	down.fill(-1)
+	var buckets: Array[Array] = []
+	for i in 1200:
+		buckets.append([])
+	for c in CN * CN:
+		if d.heights[_coarse_to_fine(c)] < -3.0:
+			down[c] = c
+			buckets[0].append(c)
+	for b in buckets.size():
+		var bucket: Array = buckets[b]
+		var k := 0
+		while k < bucket.size():
+			var c: int = bucket[k]
+			k += 1
+			for n in _coarse_neighbours(c):
+				if down[n] == -1:
+					down[n] = c
+					var h := d.heights[_coarse_to_fine(n)]
+					buckets[clampi(int((h + 3.0) * 5.0), b, 1199)].append(n)
+	return down
+
+
+func _carve_rivers() -> void:
+	var down := _drainage()
+	_coarse_river.resize(CN * CN)
+	var level := {}
+	var sources: Array[Vector2] = []
+	var paths: Array[PackedInt32Array] = []
+	for attempt in 600:
+		if sources.size() >= 6:
+			break
+		var a := rng.randf() * TAU
+		var p := Vector2.from_angle(a) * rng.randf_range(260.0, 560.0)
+		var i := d.index_at(p.x, p.y)
+		if d.heights[i] < (38.0 if attempt < 300 else 18.0):
+			continue
+		if sources.any(func(s: Vector2) -> bool: return s.distance_to(p) < 260.0):
+			continue
+		var c := roundi((p.y + HALF) / (CELL * STEP)) * CN + roundi((p.x + HALF) / (CELL * STEP))
+		var path := PackedInt32Array()
+		var near_castle := false
+		while true:
+			path.append(c)
+			near_castle = near_castle or _coarse_pos(c).length() < 200.0
+			if down[c] == c:
+				break
+			c = down[c]
+		if near_castle or path.size() < 14:
+			continue
+		sources.append(p)
+		paths.append(path)
+		# La surface ne remonte jamais vers l'aval.
+		var surface := INF
+		for pc in path:
+			surface = minf(surface, d.heights[_coarse_to_fine(pc)] - 0.6)
+			surface = maxf(minf(surface, level.get(pc, INF)), 0.05)
+			level[pc] = surface
+	var nearest_surface := PackedFloat32Array()
+	nearest_surface.resize(N * N)
+	for path in paths:
+		var pts := PackedVector3Array()
+		for c in path:
+			var p := _coarse_pos(c)
+			pts.append(Vector3(p.x, level[c], p.y))
+			if _coarse_river[c] == 1:
+				break
+			_coarse_river[c] = 1
+		var line := _smooth(pts)
+		var width := rng.randf_range(8.0, 12.0)
+		d.rivers.append({"points": line, "width": width})
+		for p in line:
+			_stamp_river(p, width * 0.5, nearest_surface)
+	for i in N * N:
+		var dist := d.river_dist[i]
+		if dist >= 60.0:
+			continue
+		var bed := nearest_surface[i] - RIVER_DEPTH
+		var h := d.heights[i]
+		if dist <= 0.0:
+			h = minf(h, bed)
+		else:
+			h = minf(h, bed + dist * BANK_SLOPE)
+			# Une berge basse retient l'eau quand le terrain voisin est plus bas.
+			if dist > 2.0 and dist < 9.0 and h > -0.5:
+				h = maxf(h, minf(nearest_surface[i] + 0.4, bed + dist * BANK_SLOPE))
+		d.heights[i] = h
+
+
+func _stamp_river(p: Vector3, half_width: float, nearest_surface: PackedFloat32Array) -> void:
+	const REACH := 60.0
+	var x0 := maxi(ceili((p.x - REACH + HALF) / CELL), 0)
+	var x1 := mini(floori((p.x + REACH + HALF) / CELL), N - 1)
+	var z0 := maxi(ceili((p.z - REACH + HALF) / CELL), 0)
+	var z1 := mini(floori((p.z + REACH + HALF) / CELL), N - 1)
+	for iz in range(z0, z1 + 1):
+		var dz := iz * CELL - HALF - p.z
+		for ix in range(x0, x1 + 1):
+			var dx := ix * CELL - HALF - p.x
+			var dist := sqrt(dx * dx + dz * dz) - half_width
+			var i := iz * N + ix
+			if dist < d.river_dist[i]:
+				d.river_dist[i] = dist
+				nearest_surface[i] = p.y
+
+
+## Arrondit une ligne brisée puis la découpe en pas d'environ 6 m.
+func _smooth(pts: PackedVector3Array) -> PackedVector3Array:
+	for pass_i in 2:
+		if pts.size() < 3:
+			break
+		var out := PackedVector3Array([pts[0]])
+		for i in pts.size() - 1:
+			out.append(pts[i].lerp(pts[i + 1], 0.25))
+			out.append(pts[i].lerp(pts[i + 1], 0.75))
+		out.append(pts[-1])
+		pts = out
+	var res := PackedVector3Array([pts[0]])
+	for p in pts:
+		if Vector2(p.x - res[-1].x, p.z - res[-1].z).length() >= 6.0:
+			res.append(p)
+	if res[-1] != pts[-1]:
+		res.append(pts[-1])
+	return res
+
+
+# --- Villages ---------------------------------------------------------------
+
+func _place_villages() -> void:
+	for tier: int in [3, 2, 1]:
+		var t: Dictionary = TIERS[tier]
+		for k in int(t.count):
+			var site := _find_site(t)
+			if site == Vector2.INF:
+				continue
+			_flatten(site, t.radius, tier)
+			d.villages.append({"pos": site, "y": d.height_at(site.x, site.y),
+					"tier": tier, "radius": t.radius})
+
+
+func _find_site(t: Dictionary) -> Vector2:
+	var best := Vector2.INF
+	var best_score := INF
+	var found := 0
+	var radius: float = t.radius
+	for attempt in 1500:
+		if found >= 24:
+			break
+		var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(200.0, 900.0)
+		var i := d.index_at(p.x, p.y)
+		if d.inland[i] < t.from or d.inland[i] > t.to or d.river_dist[i] < radius + 12.0:
+			continue
+		if p.length() < 175.0 + radius:
+			continue
+		var crowded := false
+		for v in d.villages:
+			var gap: float = p.distance_to(v.pos) - radius - v.radius
+			if gap < (120.0 if attempt < 900 else 45.0):
+				crowded = true
+				break
+		if crowded:
+			continue
+		found += 1
+		var lo := INF
+		var hi := -INF
+		for s in 12:
+			var q := p + Vector2.from_angle(s * TAU / 12.0) * radius * (1.0 if s % 2 == 0 else 1.6)
+			var h := d.height_at(q.x, q.y)
+			lo = minf(lo, h)
+			hi = maxf(hi, h)
+		var score := hi - lo + (100.0 if lo < 1.5 else 0.0)
+		if score < best_score:
+			best_score = score
+			best = p
+	return best
+
+
+func _flatten(p: Vector2, radius: float, tier: int) -> void:
+	var sum := 0.0
+	for s in 16:
+		var q := p + Vector2.from_angle(s * TAU / 16.0) * radius * 0.6
+		sum += d.height_at(q.x, q.y)
+	var target := maxf(sum / 16.0, 2.6 + tier * 0.4)
+	var reach := radius * 2.1
+	_for_cells(p, reach, func(i: int, dist: float) -> void:
+		var w := 1.0 - smoothstep(radius * 1.05, reach, dist)
+		w *= smoothstep(4.0, 16.0, d.river_dist[i])
+		d.heights[i] = lerpf(d.heights[i], target, w))
+
+
+func _for_cells(p: Vector2, reach: float, action: Callable) -> void:
+	for iz in range(maxi(ceili((p.y - reach + HALF) / CELL), 0),
+			mini(floori((p.y + reach + HALF) / CELL), N - 1) + 1):
+		for ix in range(maxi(ceili((p.x - reach + HALF) / CELL), 0),
+				mini(floori((p.x + reach + HALF) / CELL), N - 1) + 1):
+			var dist := Vector2(ix * CELL - HALF, iz * CELL - HALF).distance_to(p)
+			if dist <= reach:
+				action.call(iz * N + ix, dist)
+
+
+# --- Routes -----------------------------------------------------------------
+
+## Plus court chemin depuis le château, en évitant pentes et rivières.
+func _road_tree() -> PackedInt32Array:
+	var prev := PackedInt32Array()
+	prev.resize(CN * CN)
+	prev.fill(-1)
+	var cost := PackedFloat32Array()
+	cost.resize(CN * CN)
+	cost.fill(INF)
+	var buckets: Array[Array] = []
+	for i in 4000:
+		buckets.append([])
+	for g in d.gate_fronts():
+		var c := roundi((g.y + HALF) / 16.0) * CN + roundi((g.x + HALF) / 16.0)
+		cost[c] = 0.0
+		prev[c] = c
+		buckets[0].append(c)
+	for b in buckets.size():
+		var bucket: Array = buckets[b]
+		var k := 0
+		while k < bucket.size():
+			var c: int = bucket[k]
+			k += 1
+			if int(cost[c] / 4.0) < b:
+				continue
+			var fc := _coarse_to_fine(c)
+			var pc := d.cell_pos(fc)
+			for n in _coarse_neighbours(c):
+				var fn := _coarse_to_fine(n)
+				var pn := d.cell_pos(fn)
+				if d.heights[fn] < 1.0 and d.river_dist[fn] > 0.0:
+					continue
+				if maxf(absf(pn.x), absf(pn.y)) < IslandData.CASTLE_HALF + 6.0:
+					continue
+				var run := pc.distance_to(pn)
+				var slope := absf(d.heights[fn] - d.heights[fc]) / run
+				var step := run * (1.0 + 40.0 * slope * slope)
+				if d.river_dist[fn] < 6.0:
+					step += 70.0
+				var total := cost[c] + step
+				if total < cost[n]:
+					cost[n] = total
+					prev[n] = c
+					buckets[clampi(int(total / 4.0), b, 3999)].append(n)
+	return prev
+
+
+func _build_roads() -> void:
+	var prev := _road_tree()
+	var used := {}
+	var road_y := PackedFloat32Array()
+	road_y.resize(N * N)
+	for v in d.villages:
+		var c := roundi((v.pos.y + HALF) / 16.0) * CN + roundi((v.pos.x + HALF) / 16.0)
+		if prev[c] == -1:
+			continue
+		var pts := PackedVector3Array([Vector3(v.pos.x, v.y, v.pos.y)])
+		while true:
+			var p := _coarse_pos(c)
+			pts.append(Vector3(p.x, d.height_at(p.x, p.y), p.y))
+			if used.has(c) or prev[c] == c:
+				break
+			used[c] = true
+			c = prev[c]
+		var line := _smooth(pts)
+		var flat := PackedVector2Array()
+		for p in line:
+			flat.append(Vector2(p.x, p.z))
+		d.roads.append(flat)
+		_find_bridges(flat)
+		for k in line.size() - 1:
+			for s in 2:
+				var p := line[k].lerp(line[k + 1], s * 0.5)
+				_stamp_road(p, road_y)
+	for i in N * N:
+		var dist := d.road_dist[i]
+		if dist >= 24.0 or d.river_dist[i] < 9.0:
+			continue
+		var give := maxf(dist - 3.0, 0.0) * 0.5
+		d.heights[i] = clampf(d.heights[i], road_y[i] - give, road_y[i] + give)
+
+
+func _stamp_road(p: Vector3, road_y: PackedFloat32Array) -> void:
+	const REACH := 24.0
+	for iz in range(maxi(ceili((p.z - REACH + HALF) / CELL), 0),
+			mini(floori((p.z + REACH + HALF) / CELL), N - 1) + 1):
+		var dz := iz * CELL - HALF - p.z
+		for ix in range(maxi(ceili((p.x - REACH + HALF) / CELL), 0),
+				mini(floori((p.x + REACH + HALF) / CELL), N - 1) + 1):
+			var dx := ix * CELL - HALF - p.x
+			var dist := sqrt(dx * dx + dz * dz)
+			var i := iz * N + ix
+			if dist < d.road_dist[i]:
+				d.road_dist[i] = dist
+				road_y[i] = p.y
+
+
+## Un pont à chaque endroit où la route traverse l'eau.
+func _find_bridges(road: PackedVector2Array) -> void:
+	for k in road.size() - 1:
+		var a := road[k]
+		var b := road[k + 1]
+		for river in d.rivers:
+			var line: PackedVector3Array = river.points
+			for m in line.size() - 1:
+				var hit: Variant = Geometry2D.segment_intersects_segment(a, b,
+						Vector2(line[m].x, line[m].z), Vector2(line[m + 1].x, line[m + 1].z))
+				if hit == null:
+					continue
+				var p: Vector2 = hit
+				if d.bridges.any(func(o: Dictionary) -> bool:
+						return Vector2(o.pos.x, o.pos.z).distance_to(p) < 20.0):
+					continue
+				# Le pont coupe la rivière à angle droit : la travée reste courte.
+				var flow := Vector2(line[m + 1].x - line[m].x, line[m + 1].z - line[m].z)
+				d.bridges.append({"pos": Vector3(p.x, line[m].y + 0.9, p.y),
+						"rot": -flow.orthogonal().angle(), "length": river.width + 9.0})
+
+
+# --- Château et maisons -----------------------------------------------------
+
+func _add_building(kind: String, p: Vector2, rot: float, size: Vector3, y := NAN) -> void:
+	d.buildings.append({"kind": kind, "rot": rot, "size": size, "tint": rng.randf(),
+			"pos": Vector3(p.x, d.height_at(p.x, p.y) if is_nan(y) else y, p.y)})
+
+
+func _place_castle() -> void:
+	var half := IslandData.CASTLE_HALF
+	var y := d.castle_y
+	for side in 4:
+		var rot := side * PI * 0.5
+		var out := Vector2(0, 1).rotated(-rot)
+		var along := Vector2(1, 0).rotated(-rot)
+		var wing := half - 7.0
+		for s: float in [-1.0, 1.0]:
+			_add_building("castle_wall", out * half + along * s * (7.0 + wing * 0.5), rot,
+					Vector3(wing, 11, 4), y)
+		_add_building("castle_gate", out * half, rot, Vector3(14, 14, 6), y)
+		_add_building("castle_tower", (out + along) * half, rot, Vector3(12, 18, 12), y)
+	_add_building("castle_keep", Vector2.ZERO, 0.0, Vector3(30, 26, 30), y)
+
+
+func _place_houses() -> void:
+	for v in d.villages:
+		var tier: int = v.tier
+		var centre: Vector2 = v.pos
+		var radius: float = v.radius
+		_add_building("well", centre + Vector2(5.5, 5.5), 0.0, Vector3(2.4, 2.4, 2.4))
+		if tier == 3:
+			_place_town_wall(centre, radius)
+		var placed: Array[Vector3] = []
+		for attempt in 400:
+			if placed.size() >= int(TIERS[tier].houses):
+				break
+			var a := rng.randf() * TAU
+			var p := centre + Vector2.from_angle(a) * rng.randf_range(12.0, radius * 0.84)
+			var size: Vector3
+			match tier:
+				1: size = Vector3(rng.randf_range(5, 7), 2.6, rng.randf_range(4, 5))
+				2: size = Vector3(rng.randf_range(7, 9), rng.randf_range(3.2, 4.4), rng.randf_range(5.5, 7))
+				_: size = Vector3(rng.randf_range(8, 11), rng.randf_range(5.5, 8), rng.randf_range(7, 8.5))
+			var r := Vector2(size.x, size.z).length() * 0.5
+			var i := d.index_at(p.x, p.y)
+			if d.road_dist[i] < r + 3.0 or d.river_dist[i] < r + 6.0 or d.heights[i] < 1.2:
+				continue
+			if p.distance_to(centre + Vector2(5.5, 5.5)) < r + 3.5:
+				continue
+			if placed.any(func(q: Vector3) -> bool:
+					return Vector2(q.x, q.y).distance_to(p) < q.z + r + 1.8):
+				continue
+			placed.append(Vector3(p.x, p.y, r))
+			var to_centre := centre - p
+			var kind: String = ["hut", "house", "manor"][tier - 1]
+			_add_building(kind, p, atan2(to_centre.x, to_centre.y), size)
+		if tier == 1:
+			_place_fields(centre, radius)
+
+
+func _place_town_wall(centre: Vector2, radius: float) -> void:
+	const SIDES := 20
+	for s in SIDES:
+		var a := (s + 0.5) * TAU / SIDES
+		var p := centre + Vector2.from_angle(a) * radius
+		var length := 2.0 * radius * tan(PI / SIDES) + 0.6
+		var i := d.index_at(p.x, p.y)
+		# Une ouverture par route, plus quatre passages fixes.
+		if d.road_dist[i] < length * 0.5 + 4.0 or s % 5 == 0 or d.river_dist[i] < 6.0:
+			continue
+		_add_building("town_wall", p, PI * 0.5 - a, Vector3(length, 4.5, 1.6))
+		if s % 5 == 2:
+			_add_building("town_tower", p, PI * 0.5 - a, Vector3(5.5, 8.5, 5.5))
+
+
+func _place_fields(centre: Vector2, radius: float) -> void:
+	var count := 0
+	for attempt in 60:
+		if count >= 3:
+			return
+		var p := centre + Vector2.from_angle(rng.randf() * TAU) * (radius + rng.randf_range(12.0, 24.0))
+		var i := d.index_at(p.x, p.y)
+		if d.slope_at(p.x, p.y) > 0.12 or d.heights[i] < 2.0 or d.road_dist[i] < 14.0 \
+				or d.river_dist[i] < 16.0:
+			continue
+		if d.buildings.any(func(b: Dictionary) -> bool:
+				return b.kind == "field" and Vector2(b.pos.x, b.pos.z).distance_to(p) < 24.0):
+			continue
+		count += 1
+		_add_building("field", p, rng.randf() * TAU, Vector3(18, 0.3, 12))
+
+
+func _mark_blocked() -> void:
+	for b in d.buildings:
+		if b.kind == "field":
+			continue
+		var p := Vector2(b.pos.x, b.pos.z)
+		var half := Vector2(b.size.x, b.size.z) * 0.5 + Vector2(0.6, 0.6)
+		_for_cells(p, half.length() + CELL, func(i: int, _dist: float) -> void:
+			var local := (d.cell_pos(i) - p).rotated(b.rot)
+			# Un mur mince entre deux points doit quand même bloquer la case la plus proche.
+			if absf(local.x) <= maxf(half.x, 2.1) and absf(local.y) <= maxf(half.y, 2.1):
+				d.blocked[i] = 1)
+
+
+# --- Départs et végétation --------------------------------------------------
+
+func _place_spawns() -> void:
+	var turn := rng.randf() * TAU
+	for k in SPAWN_COUNT:
+		var base := turn + k * TAU / SPAWN_COUNT
+		for attempt in 40:
+			# Si une rivière ou un hameau occupe la plage, on se décale un peu.
+			var a := base + (attempt % 2 * 2 - 1) * attempt * 0.0025
+			var dir := Vector2.from_angle(a)
+			var r := HALF - 8.0
+			while r > 300.0 and d.height_at(dir.x * r, dir.y * r) < 1.0:
+				r -= 2.0
+			var p := dir * r
+			var i := d.index_at(p.x, p.y)
+			if attempt < 39 and (d.river_dist[i] < 8.0 or d.blocked[i] == 1
+					or d.slope_at(p.x, p.y) > 0.5):
+				continue
+			d.spawns.append(Vector3(p.x, d.height_at(p.x, p.y), p.y))
+			break
+
+
+func _grow_trees() -> void:
+	var forest := _noise(6, 170.0, 2)
+	const GAP := 9.0
+	var count := int(2.0 * HALF / GAP)
+	for iz in count:
+		for ix in count:
+			var x := (ix + rng.randf()) * GAP - HALF
+			var z := (iz + rng.randf()) * GAP - HALF
+			var roll := rng.randf()
+			var i := d.index_at(x, z)
+			var h := d.heights[i]
+			var e := d.inland[i]
+			if h < 1.4 or d.blocked[i] == 1 or d.river_dist[i] < 4.0 or d.road_dist[i] < 5.5:
+				continue
+			if maxf(absf(x), absf(z)) < IslandData.CASTLE_HALF + 22.0:
+				continue
+			var kind := ""
+			var slope := d.slope_at(x, z)
+			if slope > 0.75 or h > 88.0:
+				kind = "rock" if roll < 0.10 else ""
+			elif e < 0.085:
+				kind = "palm" if roll < 0.10 else ""
+			else:
+				var f := forest.get_noise_2d(x, z)
+				if roll < clampf(0.05 + f * 2.2, 0.03, 0.72):
+					kind = "pine" if h + rng.randf_range(-12.0, 12.0) > 42.0 else "oak"
+				elif roll > 0.99:
+					kind = "rock"
+			if kind == "" or _in_village(Vector2(x, z)):
+				continue
+			d.trees.append({"kind": kind, "pos": Vector3(x, d.height_at(x, z) - 0.15, z),
+					"rot": rng.randf() * TAU, "scale": rng.randf_range(0.75, 1.35)})
+
+
+func _in_village(p: Vector2) -> bool:
+	for v in d.villages:
+		if p.distance_to(v.pos) < v.radius + (28.0 if v.tier == 1 else 5.0):
+			return true
+	return false
