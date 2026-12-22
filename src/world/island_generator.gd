@@ -200,6 +200,7 @@ func _carve_rivers() -> void:
 				break
 			_coarse_river[c] = 1
 		var line := _smooth(pts)
+		_ease_surface(line)
 		var width := rng.randf_range(8.0, 12.0)
 		d.rivers.append({"points": line, "width": width})
 		for p in line:
@@ -235,6 +236,16 @@ func _stamp_river(p: Vector3, half_width: float, nearest_surface: PackedFloat32A
 			if dist < d.river_dist[i]:
 				d.river_dist[i] = dist
 				nearest_surface[i] = p.y
+
+
+## Adoucit les marches de la surface en ne faisant que l'abaisser : elle ne monte
+## jamais au-dessus du terrain et reste toujours descendante.
+func _ease_surface(line: PackedVector3Array) -> void:
+	for pass_i in 8:
+		var before := line.duplicate()
+		for i in range(1, line.size() - 1):
+			line[i].y = minf(before[i].y,
+					before[i - 1].y * 0.25 + before[i].y * 0.5 + before[i + 1].y * 0.25)
 
 
 ## Arrondit une ligne brisée puis la découpe en pas d'environ 6 m.

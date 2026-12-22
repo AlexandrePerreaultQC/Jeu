@@ -1,0 +1,28 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Godot 4.8
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" \
+            https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+
+      - name: Vérifier 100 îles
+        run: '"$GODOT" --headless --path . -s tests/run_tests.gd -- --count=100'
+
+      - name: Traverser des îles à pied
+        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/walk_test.gd'

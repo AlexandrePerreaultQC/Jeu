@@ -1,0 +1,296 @@
+extends CharacterBody3D
+## Personnage à la troisième personne.
+## Le mouvement ne lit que « l'intention » (set_intent) : le clavier l'écrit pour
+## le joueur local, les bots et le réseau l'écriront de la même façon.
+
+const IslandData := preload("res://src/world/island_data.gd")
+
+const WALK_SPEED := 4.2
+const RUN_SPEED := 7.5
+const SWIM_SPEED := 2.6
+const SWIM_RUN_SPEED := 3.6
+const FLY_SPEED := 30.0
+const FLY_FAST_SPEED := 120.0
+const JUMP_SPEED := 6.5
+const GRAVITY := 18.0
+const MAX_FLOOR_ANGLE := 48.0 ## degrés
+const STEP_HEIGHT := 0.4      ## marche franchie sans sauter (bord de pont, pierre)
+const SWIM_Y := -1.25         ## hauteur des pieds à la nage (mer à y = 0)
+const RESCUE_DEPTH := 3.0     ## sous le relief de plus que cela : on replace le joueur
+
+## À fixer avant add_child : clavier, souris et caméra.
+var local_control := true
+var data: IslandData
+
+# Intention
+var move_dir := Vector3.ZERO ## direction voulue dans le monde, longueur <= 1
+var wants_jump := false
+var wants_run := false
+var wants_descend := false   ## vol libre seulement
+
+var flying := false
+var swimming := false
+var heading := 0.0 ## rotation Y du personnage ; l'avant est -Z
+var rescue_count := 0
+
+var _yaw: Node3D
+var _pitch: Node3D
+var _arm: SpringArm3D
+var _camera: Camera3D
+var _model: Node3D
+var _legs: Array[Node3D] = []
+var _arms: Array[Node3D] = []
+var _phase := 0.0
+
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 1
+	floor_max_angle = deg_to_rad(MAX_FLOOR_ANGLE)
+	floor_snap_length = 0.5
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.35
+	capsule.height = 1.8
+	shape.shape = capsule
+	shape.position.y = 0.9
+	add_child(shape)
+	_build_model()
+	if local_control:
+		_build_camera()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func set_intent(direction: Vector3, jump: bool, run: bool) -> void:
+	move_dir = direction.limit_length(1.0)
+	wants_jump = jump
+	wants_run = run
+
+
+## Pose le personnage et le tourne (avec la caméra) vers un point.
+func place(pos: Vector3, look_at_point: Vector3) -> void:
+	global_position = pos
+	velocity = Vector3.ZERO
+	var to := look_at_point - pos
+	heading = atan2(-to.x, -to.z)
+	_model.rotation.y = heading
+	if _yaw:
+		_yaw.rotation.y = heading
+	reset_physics_interpolation()
+
+
+func set_flying(value: bool) -> void:
+	flying = value
+	velocity = Vector3.ZERO
+	collision_mask = 0 if value else 1
+
+
+# --- Clavier et souris -------------------------------------------------------
+
+func _key(code: Key) -> bool:
+	return Input.is_physical_key_pressed(code)
+
+
+func _read_keyboard() -> void:
+	# Touches physiques : WASD en QWERTY, ZQSD en AZERTY, valable sur clavier canadien.
+	var x := float(_key(KEY_D) or _key(KEY_RIGHT)) - float(_key(KEY_A) or _key(KEY_LEFT))
+	var z := float(_key(KEY_S) or _key(KEY_DOWN)) - float(_key(KEY_W) or _key(KEY_UP))
+	var local := Vector3(x, 0.0, z).limit_length(1.0)
+	var basis_used := _camera.global_basis if flying else _yaw.global_basis
+	set_intent(basis_used * local, _key(KEY_SPACE), _key(KEY_SHIFT))
+	wants_descend = _key(KEY_C) or _key(KEY_CTRL)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not local_control:
+		return
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if event is InputEventMouseMotion and captured:
+		var motion: Vector2 = event.screen_relative * 0.0025
+		_yaw.rotation.y -= motion.x
+		_pitch.rotation.x = clampf(_pitch.rotation.x - motion.y, -1.35, 1.0)
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_arm.spring_length = maxf(_arm.spring_length - 0.8, 2.0)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_arm.spring_length = minf(_arm.spring_length + 0.8, 16.0)
+		elif event.button_index == MOUSE_BUTTON_LEFT and not captured:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_ESCAPE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		elif event.physical_keycode == KEY_F:
+			set_flying(not flying)
+
+
+# --- Mouvement ---------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if local_control:
+		_read_keyboard()
+	if flying:
+		_fly(delta)
+	else:
+		_walk_or_swim(delta)
+	_keep_in_world()
+	_animate(delta)
+
+
+func _fly(delta: float) -> void:
+	var dir := move_dir + Vector3.UP * (float(wants_jump) - float(wants_descend))
+	velocity = dir.limit_length(1.0) * (FLY_FAST_SPEED if wants_run else FLY_SPEED)
+	global_position += velocity * delta
+	swimming = false
+
+
+func _walk_or_swim(delta: float) -> void:
+	var p := global_position
+	# Seule la mer est profonde : les rivières se traversent à gué.
+	swimming = data != null and p.y <= SWIM_Y + 0.15 and data.height_at(p.x, p.z) < SWIM_Y
+	var flat := Vector3(move_dir.x, 0.0, move_dir.z).limit_length(1.0)
+	var speed := RUN_SPEED if wants_run else WALK_SPEED
+	if swimming:
+		speed = SWIM_RUN_SPEED if wants_run else SWIM_SPEED
+	velocity.x = flat.x * speed
+	velocity.z = flat.z * speed
+	if swimming:
+		velocity.y = move_toward(velocity.y, clampf((SWIM_Y - p.y) * 4.0, -3.0, 3.0), 30.0 * delta)
+	elif not is_on_floor():
+		velocity.y = maxf(velocity.y - GRAVITY * delta, -50.0)
+	elif wants_jump:
+		velocity.y = JUMP_SPEED
+	var grounded := is_on_floor()
+	var before := global_transform
+	var wanted := Vector3(velocity.x, 0.0, velocity.z) * delta
+	move_and_slide()
+	if grounded and velocity.y <= 0.0 and is_on_wall() and flat.length() > 0.1:
+		_try_step(before, wanted)
+
+
+## Monte une petite marche : on essaie plus haut, on avance, puis on redescend.
+func _try_step(before: Transform3D, wanted: Vector3) -> void:
+	var gained := (global_position - before.origin).dot(wanted.normalized())
+	if gained > wanted.length() * 0.5:
+		return
+	var up := Vector3.UP * STEP_HEIGHT
+	if test_move(before, up):
+		return
+	var raised := before.translated(up)
+	# Un peu plus loin que le pas normal, pour que la capsule dépasse le rebord.
+	var ahead := wanted.normalized() * maxf(wanted.length(), 0.2)
+	if test_move(raised, ahead):
+		return
+	var landed := KinematicCollision3D.new()
+	if not test_move(raised.translated(ahead), -up, landed):
+		return
+	if landed.get_normal().angle_to(Vector3.UP) > floor_max_angle:
+		return
+	global_position = raised.origin + ahead + landed.get_travel()
+	apply_floor_snap()
+
+
+func _keep_in_world() -> void:
+	var p := global_position
+	var limit := IslandData.HALF - 4.0
+	p.x = clampf(p.x, -limit, limit)
+	p.z = clampf(p.z, -limit, limit)
+	if data != null:
+		var ground := data.height_at(p.x, p.z)
+		if flying:
+			p.y = maxf(p.y, maxf(ground, 0.0) + 0.5)
+		elif p.y < ground - RESCUE_DEPTH:
+			p.y = ground + 0.5
+			velocity = Vector3.ZERO
+			rescue_count += 1
+	if p != global_position:
+		global_position = p
+
+
+# --- Apparence ---------------------------------------------------------------
+
+func _animate(delta: float) -> void:
+	var flat := Vector2(velocity.x, velocity.z)
+	var speed := flat.length()
+	if speed > 0.3:
+		heading = lerp_angle(heading, atan2(-velocity.x, -velocity.z), minf(delta * 12.0, 1.0))
+		_model.rotation.y = heading
+		_phase += delta * (4.0 + speed * 1.1)
+	var swing := sin(_phase) * clampf(speed / RUN_SPEED, 0.0, 1.0) * 1.0
+	if flying:
+		swing = 0.0
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		if swimming:
+			# Brasse : bras devant, jambes qui battent.
+			_arms[i].rotation.x = 1.9 + sin(_phase + i * PI) * 0.8
+			_legs[i].rotation.x = -0.4 + sin(_phase * 1.6 + i * PI) * 0.3
+		elif not is_on_floor() and not flying:
+			_arms[i].rotation.x = 0.5
+			_legs[i].rotation.x = 0.35 * side
+		else:
+			_arms[i].rotation.x = -swing * side * 0.8
+			_legs[i].rotation.x = swing * side
+
+
+func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.9
+	mesh.material = mat
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.position = pos
+	parent.add_child(node)
+
+
+func _build_model() -> void:
+	_model = Node3D.new()
+	add_child(_model)
+	var skin := Color(0.87, 0.68, 0.53)
+	var tunic := Color(0.55, 0.16, 0.13)
+	var leather := Color(0.30, 0.19, 0.11)
+	var cloth := Color(0.33, 0.30, 0.24)
+	_box(_model, Vector3(0.52, 0.66, 0.30), Vector3(0, 1.10, 0), tunic)
+	_box(_model, Vector3(0.54, 0.09, 0.32), Vector3(0, 0.86, 0), leather) # ceinture
+	_box(_model, Vector3(0.32, 0.32, 0.30), Vector3(0, 1.60, 0), skin)
+	_box(_model, Vector3(0.36, 0.14, 0.36), Vector3(0, 1.75, 0.01), leather) # capuchon
+	_box(_model, Vector3(0.36, 0.30, 0.08), Vector3(0, 1.57, 0.17), leather)
+	_box(_model, Vector3(0.07, 0.06, 0.06), Vector3(0, 1.57, -0.17), skin) # nez
+	_box(_model, Vector3(0.40, 0.50, 0.14), Vector3(0, 1.14, 0.23), Color(0.42, 0.31, 0.18)) # sac
+	for side: float in [-1.0, 1.0]:
+		var leg := Node3D.new()
+		leg.position = Vector3(side * 0.14, 0.82, 0)
+		_model.add_child(leg)
+		_box(leg, Vector3(0.20, 0.56, 0.22), Vector3(0, -0.28, 0), cloth)
+		_box(leg, Vector3(0.22, 0.28, 0.30), Vector3(0, -0.68, -0.03), leather) # botte
+		_legs.append(leg)
+		var arm := Node3D.new()
+		arm.position = Vector3(side * 0.35, 1.38, 0)
+		_model.add_child(arm)
+		_box(arm, Vector3(0.17, 0.46, 0.19), Vector3(0, -0.19, 0), tunic)
+		_box(arm, Vector3(0.14, 0.22, 0.15), Vector3(0, -0.52, 0), skin)
+		_arms.append(arm)
+
+
+func _build_camera() -> void:
+	_yaw = Node3D.new()
+	_yaw.position.y = 1.7
+	add_child(_yaw)
+	_pitch = Node3D.new()
+	_pitch.rotation.x = -0.25
+	_yaw.add_child(_pitch)
+	_arm = SpringArm3D.new()
+	var probe := SphereShape3D.new()
+	probe.radius = 0.25
+	_arm.shape = probe
+	_arm.spring_length = 5.0
+	_arm.collision_mask = 1
+	_arm.add_excluded_object(get_rid())
+	_pitch.add_child(_arm)
+	_camera = Camera3D.new()
+	_camera.far = 4000.0
+	_camera.fov = 70.0
+	_arm.add_child(_camera)
+	_camera.make_current()

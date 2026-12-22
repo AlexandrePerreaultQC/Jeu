@@ -1,0 +1,877 @@
+extends Node3D
+## Affichage et collisions d'une île, entièrement dérivés de l'IslandData.
+
+const IslandData := preload("res://src/world/island_data.gd")
+const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const SeaShader := preload("res://shaders/sea.gdshader")
+const RiverShader := preload("res://shaders/river.gdshader")
+
+const N := IslandData.N
+const CELL := IslandData.CELL
+const HALF := IslandData.HALF
+
+const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
+const PROP_CHUNK := 256.0      ## côté des morceaux de bâtiments et d'arbres
+const TREE_DETAIL := 450.0     ## au-delà, les arbres sont simplifiés
+const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
+const DOOR_ANGLE := 1.54
+
+const SAND := Color(0.83, 0.72, 0.49)
+const SEABED := Color(0.62, 0.62, 0.45)
+const GRASS := Color(0.43, 0.61, 0.25)
+const GRASS_HIGH := Color(0.55, 0.62, 0.30)
+const FOREST := Color(0.27, 0.47, 0.22)
+const ROCK := Color(0.54, 0.49, 0.44)
+const SNOW := Color(0.93, 0.95, 0.97)
+const DIRT := Color(0.66, 0.51, 0.33)
+const BANK := Color(0.55, 0.47, 0.31)
+const PAVING := Color(0.62, 0.58, 0.51)
+const SOIL := Color(0.48, 0.33, 0.20)
+
+const STONE := Color(0.66, 0.63, 0.58)
+const STONE_DARK := Color(0.50, 0.47, 0.45)
+const WOOD := Color(0.45, 0.29, 0.16)
+const WOOD_DARK := Color(0.29, 0.18, 0.10)
+const THATCH := Color(0.80, 0.63, 0.29)
+const PLASTER := Color(0.91, 0.84, 0.68)
+const TILE := Color(0.72, 0.31, 0.19)
+const SLATE := Color(0.26, 0.31, 0.41)
+const GLASS := Color(0.16, 0.19, 0.24)
+const BANNER := Color(0.70, 0.13, 0.13)
+
+var data: IslandData
+var _solid: StandardMaterial3D
+var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
+var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
+var _door_shapes: Array[CollisionShape3D] = []
+var _gates_open := false
+
+
+func build(island) -> void:
+	data = island
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	_chunks.clear()
+	_doors.clear()
+	_door_shapes.clear()
+	_gates_open = false
+	_solid = _material()
+	_build_sky()
+	_build_terrain()
+	_build_water()
+	_build_buildings()
+	_build_bridges()
+	_build_vegetation()
+	_flush_chunks()
+
+
+func open_gates() -> void:
+	if _gates_open:
+		return
+	_gates_open = true
+	for shape in _door_shapes:
+		shape.set_deferred("disabled", true)
+	for door in _doors:
+		var angle: float = door.get_meta("open")
+		if is_inside_tree():
+			create_tween().tween_property(door, "rotation:y", angle, 2.5).set_trans(Tween.TRANS_SINE)
+		else:
+			door.rotation.y = angle
+
+
+static func _material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 1.0
+	m.metallic_specular = 0.0
+	return m
+
+
+# --- Ciel et lumière --------------------------------------------------------
+
+func _build_sky() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.name = "Soleil"
+	sun.rotation_degrees = Vector3(-46, 38, 0)
+	sun.light_color = Color(1.0, 0.94, 0.82)
+	sun.light_energy = 0.78
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.15
+	sun.shadow_normal_bias = 3.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 220.0
+	add_child(sun)
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.30, 0.55, 0.86)
+	sky_material.sky_horizon_color = Color(0.74, 0.84, 0.91)
+	sky_material.ground_horizon_color = Color(0.74, 0.84, 0.91)
+	sky_material.ground_bottom_color = Color(0.55, 0.68, 0.78)
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.68, 0.74, 0.86)
+	env.ambient_light_energy = 0.64
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.73, 0.83, 0.91)
+	env.fog_density = 0.0001
+	env.fog_sky_affect = 0.0
+	var world_env := WorldEnvironment.new()
+	world_env.name = "Ciel"
+	world_env.environment = env
+	add_child(world_env)
+
+
+# --- Couleur du sol ---------------------------------------------------------
+
+## Par point : 0 à 200 selon la densité de chênes et de pins, 255 dans un champ.
+static func _ground_marks(island: IslandData) -> PackedByteArray:
+	var marks := PackedByteArray()
+	marks.resize(N * N)
+	for t in island.trees:
+		if t.kind != "oak" and t.kind != "pine":
+			continue
+		var i: int = island.index_at(t.pos.x, t.pos.z)
+		for dz in range(-2, 3):
+			for dx in range(-2, 3):
+				var j := i + dz * N + dx
+				if j >= 0 and j < N * N:
+					marks[j] = mini(marks[j] + maxi(70 - 22 * (absi(dx) + absi(dz)), 0), 200)
+	for b in island.buildings:
+		if b.kind != "field":
+			continue
+		var c := Vector2(b.pos.x, b.pos.z)
+		for dz in range(-4, 5):
+			for dx in range(-4, 5):
+				var p := c + Vector2(dx, dz) * CELL
+				var i: int = island.index_at(p.x, p.y)
+				var local: Vector2 = (island.cell_pos(i) - c).rotated(b.rot)
+				if absf(local.x) <= b.size.x * 0.5 + 1.0 and absf(local.y) <= b.size.z * 0.5 + 1.0:
+					marks[i] = 255
+	return marks
+
+
+## Couleur du sol au point de grille i ; up = composante verticale de la normale.
+static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h: float, up: float) -> Color:
+	var p: Vector2 = island.cell_pos(i)
+	var noise := fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
+	var patch := sin(p.x * 0.031 + sin(p.y * 0.017) * 2.0) * sin(p.y * 0.027)
+	var c: Color
+	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 3.0:
+		c = PAVING
+	elif h < -0.3:
+		c = SAND.lerp(SEABED, clampf(-h / 8.0, 0.0, 1.0))
+	elif island.road_dist[i] < 3.3 and island.river_dist[i] > 0.0:
+		c = DIRT
+	elif marks[i] == 255:
+		c = SOIL
+	elif island.river_dist[i] < 2.5:
+		c = BANK
+	elif island.inland[i] < 0.075 and h < 4.5:
+		c = SAND
+	elif h > 100.0 + 14.0 * patch and up > 0.55:
+		c = SNOW
+	elif up < 0.76:
+		c = ROCK.darkened(0.08 * noise)
+	elif h > 82.0 + 10.0 * patch:
+		c = ROCK.lerp(GRASS_HIGH, 0.25)
+	else:
+		c = GRASS.lerp(GRASS_HIGH, clampf((h - 15.0) / 55.0 + patch * 0.35, 0.0, 1.0))
+		for v in island.villages:
+			if v.tier == 3 and p.distance_to(v.pos) < v.radius - 3.0:
+				c = PAVING.lerp(DIRT, 0.25)
+				break
+			elif v.tier == 2 and p.distance_to(v.pos) < v.radius * 0.45:
+				c = DIRT.lerp(c, 0.35)
+				break
+		c = c.lerp(FOREST, marks[i] / 255.0)
+	var k := 0.96 + noise * 0.07
+	return Color(c.r * k, c.g * k, c.b * k)
+
+
+## Composante verticale de la normale au point de grille i.
+static func _up(island: IslandData, i: int) -> float:
+	var h := island.heights
+	var dx := h[mini(i + 1, N * N - 1)] - h[maxi(i - 1, 0)]
+	var dz := h[mini(i + N, N * N - 1)] - h[maxi(i - N, 0)]
+	return Vector3(-dx, 2.0 * CELL, -dz).normalized().y
+
+
+# --- Relief -----------------------------------------------------------------
+
+func _build_terrain() -> void:
+	var marks := _ground_marks(data)
+	var h := data.heights
+	var tones := PackedColorArray()
+	tones.resize(N * N)
+	for i in N * N:
+		if h[i] >= -12.0:
+			tones[i] = _ground_color(data, marks, i, h[i], _up(data, i))
+	var root := Node3D.new()
+	root.name = "Relief"
+	add_child(root)
+	@warning_ignore("integer_division")
+	var chunks := (N - 1) / TERRAIN_CHUNK
+	for cz in chunks:
+		for cx in chunks:
+			var mb := MeshBuilder.new()
+			var centre := Vector3((cx + 0.5) * TERRAIN_CHUNK * CELL - HALF, 0, (cz + 0.5) * TERRAIN_CHUNK * CELL - HALF)
+			for iz in range(cz * TERRAIN_CHUNK, (cz + 1) * TERRAIN_CHUNK):
+				for ix in range(cx * TERRAIN_CHUNK, (cx + 1) * TERRAIN_CHUNK):
+					var i := iz * N + ix
+					var h00 := h[i]
+					var h10 := h[i + 1]
+					var h01 := h[i + N]
+					var h11 := h[i + N + 1]
+					# Le fond profond est caché par la mer.
+					if maxf(maxf(h00, h10), maxf(h01, h11)) < -9.0:
+						continue
+					var x := ix * CELL - HALF - centre.x
+					var z := iz * CELL - HALF - centre.z
+					var p00 := Vector3(x, h00, z)
+					var p10 := Vector3(x + CELL, h10, z)
+					var p01 := Vector3(x, h01, z + CELL)
+					var p11 := Vector3(x + CELL, h11, z + CELL)
+					# Même diagonale (10-01) que la collision de Jolt.
+					mb.shaded_tri(p00, p01, p10, tones[i], tones[i + N], tones[i + 1])
+					mb.shaded_tri(p10, p01, p11, tones[i + 1], tones[i + N], tones[i + N + 1])
+			if mb.is_empty():
+				continue
+			var node := MeshInstance3D.new()
+			node.mesh = mb.mesh(_solid)
+			node.position = centre
+			root.add_child(node)
+	var shape := HeightMapShape3D.new()
+	shape.map_width = N
+	shape.map_depth = N
+	var scaled := h.duplicate()
+	for i in scaled.size():
+		scaled[i] /= HEIGHT_SCALE
+	shape.map_data = scaled
+	var body := _body(root)
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	collision.scale = Vector3.ONE * HEIGHT_SCALE
+	body.add_child(collision)
+
+
+func _body(parent: Node) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	parent.add_child(body)
+	return body
+
+
+# --- Eau --------------------------------------------------------------------
+
+func _build_water() -> void:
+	var image := Image.create_from_data(N, N, false, Image.FORMAT_RF, data.heights.to_byte_array())
+	var sea_material := ShaderMaterial.new()
+	sea_material.shader = SeaShader
+	sea_material.set_shader_parameter("height_map", ImageTexture.create_from_image(image))
+	sea_material.set_shader_parameter("half_size", HALF)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(40000, 40000)
+	plane.material = sea_material
+	var sea := MeshInstance3D.new()
+	sea.name = "Mer"
+	sea.mesh = plane
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sea)
+	var river_material := ShaderMaterial.new()
+	river_material.shader = RiverShader
+	for river in data.rivers:
+		var ribbon := river_ribbon(data, river)
+		var mb := MeshBuilder.new()
+		for k in range(0, ribbon.size() - 3, 3):
+			for s in 2:
+				mb.quad(ribbon[k + s], ribbon[k + s + 1], ribbon[k + s + 4], ribbon[k + s + 3], Color.WHITE)
+		if mb.is_empty():
+			continue
+		var node := MeshInstance3D.new()
+		node.mesh = mb.mesh(river_material)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+
+
+## Trois points par tranche (rive gauche, milieu, rive droite), tous les 2 m environ.
+## Une rive plus basse que la surface est rabattue sur le sol pour que l'eau ne flotte
+## jamais ; dans les fortes pentes, le milieu épouse le sol pour ne pas y disparaître.
+static func river_ribbon(island: IslandData, river: Dictionary) -> PackedVector3Array:
+	var pts: PackedVector3Array = river.points
+	var half: float = river.width * 0.5 + 2.4
+	var out := PackedVector3Array()
+	for k in pts.size() - 1:
+		for part in 3:
+			var p := pts[k].lerp(pts[k + 1], part / 3.0)
+			if p.y < 0.2 and island.height_at(p.x, p.z) < -1.5:
+				return out
+			var before := pts[maxi(k - 1, 0)].lerp(pts[k], part / 3.0)
+			var after := pts[k + 1].lerp(pts[mini(k + 2, pts.size() - 1)], part / 3.0)
+			var t := after - before
+			var side := Vector3(t.z, 0, -t.x).normalized()
+			for s: float in [-1.0, 0.0, 1.0]:
+				var q := p + side * half * s
+				var ground := _surface_height(island, q.x, q.z)
+				q.y = maxf(p.y, ground + 0.12) if s == 0.0 else minf(p.y, maxf(ground - 0.1, -0.1))
+				out.append(q)
+	return out
+
+
+## Hauteur exacte des triangles affichés (diagonale 10-01).
+static func _surface_height(island: IslandData, x: float, z: float) -> float:
+	var fx := clampf((x + HALF) / CELL, 0.0, N - 1.001)
+	var fz := clampf((z + HALF) / CELL, 0.0, N - 1.001)
+	var i := int(fz) * N + int(fx)
+	var tx := fx - int(fx)
+	var tz := fz - int(fz)
+	var h := island.heights
+	if tx + tz <= 1.0:
+		return h[i] + (h[i + 1] - h[i]) * tx + (h[i + N] - h[i]) * tz
+	return h[i + N + 1] + (h[i + N] - h[i + N + 1]) * (1.0 - tx) + (h[i + 1] - h[i + N + 1]) * (1.0 - tz)
+
+
+# --- Bâtiments --------------------------------------------------------------
+
+func _chunk(p: Vector3) -> Dictionary:
+	var key := Vector2i(floori(p.x / PROP_CHUNK), floori(p.z / PROP_CHUNK))
+	if not _chunks.has(key):
+		var centre := Vector3((key.x + 0.5) * PROP_CHUNK, 0, (key.y + 0.5) * PROP_CHUNK)
+		var holder := Node3D.new()
+		holder.name = "Bloc_%d_%d" % [key.x, key.y]
+		add_child(holder)
+		_chunks[key] = {"mb": MeshBuilder.new(), "body": _body(holder), "node": holder, "centre": centre}
+	return _chunks[key]
+
+
+func _flush_chunks() -> void:
+	for chunk in _chunks.values():
+		var mb: MeshBuilder = chunk.mb
+		if mb.is_empty():
+			continue
+		for i in mb.verts.size():
+			mb.verts[i] -= chunk.centre
+		var node := MeshInstance3D.new()
+		node.mesh = mb.mesh(_solid)
+		node.position = chunk.centre
+		chunk.node.add_child(node)
+
+
+func _collide(body: StaticBody3D, shape: Shape3D, xf: Transform3D) -> CollisionShape3D:
+	var node := CollisionShape3D.new()
+	node.shape = shape
+	node.transform = xf
+	body.add_child(node)
+	return node
+
+
+func _collide_box(body: StaticBody3D, xf: Transform3D, lo: Vector3, hi: Vector3) -> CollisionShape3D:
+	var shape := BoxShape3D.new()
+	shape.size = hi - lo
+	return _collide(body, shape, xf * Transform3D(Basis.IDENTITY, (lo + hi) * 0.5))
+
+
+## Profondeur des fondations : jusque sous le point le plus bas de l'emprise.
+func _foundation(xf: Transform3D, hx: float, hz: float) -> float:
+	var low := xf.origin.y
+	for i in 5:
+		for j in 5:
+			var p := xf * Vector3(hx * (i - 2) * 0.5, 0, hz * (j - 2) * 0.5)
+			low = minf(low, data.height_at(p.x, p.z))
+	return xf.origin.y - low + 0.8
+
+
+func _build_buildings() -> void:
+	for b in data.buildings:
+		var pos: Vector3 = b.pos
+		var xf := Transform3D(Basis(Vector3.UP, b.rot), pos)
+		var chunk := _chunk(pos)
+		var mb: MeshBuilder = chunk.mb
+		var body: StaticBody3D = chunk.body
+		var s: Vector3 = b.size
+		var depth := _foundation(xf, s.x * 0.5, s.z * 0.5)
+		match b.kind:
+			"hut": _hut(mb, body, xf, s, depth, b.tint)
+			"house": _house(mb, body, xf, s, depth, b.tint)
+			"manor": _manor(mb, body, xf, s, depth, b.tint)
+			"well": _well(mb, body, xf, depth)
+			"field": _field(mb, xf, s)
+			"castle_wall", "town_wall": _wall(mb, body, xf, s, depth, b.tint)
+			"castle_tower": _castle_tower(mb, body, xf, s, depth)
+			"town_tower": _town_tower(mb, body, xf, s, depth)
+			"castle_gate": _gate(mb, body, xf, s, depth)
+			"castle_keep": _keep(mb, body, xf, s, depth)
+
+
+func _door(mb: MeshBuilder, xf: Transform3D, x: float, z: float, w: float, h: float, frame: Color) -> void:
+	mb.box(xf, Vector3(x - w * 0.5 - 0.15, 0, z - 0.1), Vector3(x + w * 0.5 + 0.15, h + 0.15, z + 0.06), frame)
+	mb.box(xf, Vector3(x - w * 0.5, 0, z - 0.1), Vector3(x + w * 0.5, h, z + 0.1), WOOD_DARK)
+
+
+func _window(mb: MeshBuilder, xf: Transform3D, x: float, y: float, z: float, frame: Color) -> void:
+	var out := signf(z)
+	mb.box(xf, Vector3(x - 0.55, y - 0.55, minf(z, z + out * 0.06) - 0.05), Vector3(x + 0.55, y + 0.55, maxf(z, z + out * 0.06) + 0.01), frame)
+	mb.box(xf, Vector3(x - 0.4, y - 0.4, minf(z, z + out * 0.1)), Vector3(x + 0.4, y + 0.4, maxf(z, z + out * 0.1)), GLASS)
+
+
+func _roof_shape(body: StaticBody3D, xf: Transform3D, hx: float, hz: float, y: float, rise: float) -> void:
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = PackedVector3Array([Vector3(-hx, y, -hz), Vector3(hx, y, -hz), Vector3(hx, y, hz),
+			Vector3(-hx, y, hz), Vector3(-hx, y + rise, 0), Vector3(hx, y + rise, 0)])
+	_collide(body, shape, xf)
+
+
+func _hut(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, tint: float) -> void:
+	var hx := s.x * 0.5
+	var hz := s.z * 0.5
+	var wall := WOOD.lerp(Color(0.62, 0.47, 0.30), tint)
+	var roof := THATCH.darkened(tint * 0.2)
+	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), wall)
+	for x: float in [-hx, hx]:
+		for z: float in [-hz, hz]:
+			mb.box(xf, Vector3(x - 0.18, -depth, z - 0.18), Vector3(x + 0.18, s.y, z + 0.18), WOOD_DARK)
+	mb.gable(xf, hx, hz, s.y, hz * 0.95, roof, wall.darkened(0.15), 0.6)
+	_door(mb, xf, -hx * 0.25, hz, 1.1, 1.9, WOOD_DARK)
+	_window(mb, xf, hx * 0.5, 1.4, hz, WOOD_DARK)
+	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
+	_roof_shape(body, xf, hx, hz, s.y, hz * 0.95)
+
+
+func _house(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, tint: float) -> void:
+	var hx := s.x * 0.5
+	var hz := s.z * 0.5
+	var wall := PLASTER.lerp(Color(0.86, 0.69, 0.50), tint)
+	var roof := TILE.lerp(Color(0.55, 0.30, 0.22), tint)
+	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, 0.5, hz), STONE_DARK)
+	mb.box(xf, Vector3(-hx + 0.08, 0.5, -hz + 0.08), Vector3(hx - 0.08, s.y, hz - 0.08), wall)
+	for z: float in [-hz, hz]:
+		mb.box(xf, Vector3(-hx, s.y - 0.22, z - 0.1), Vector3(hx, s.y, z + 0.1), WOOD)
+		for x: float in [-hx, 0.0, hx]:
+			if x == 0.0 and z > 0.0:
+				continue
+			mb.box(xf, Vector3(x - 0.13, 0.5, z - 0.1), Vector3(x + 0.13, s.y, z + 0.1), WOOD)
+	mb.gable(xf, hx, hz, s.y, hz * 0.85, roof, wall.darkened(0.06))
+	mb.box(xf, Vector3(hx * 0.45, s.y, -hz * 0.55), Vector3(hx * 0.45 + 0.8, s.y + hz * 0.95, -hz * 0.55 + 0.8), STONE_DARK)
+	_door(mb, xf, 0.0, hz, 1.2, 2.2, WOOD)
+	for x: float in [-hx * 0.55, hx * 0.55]:
+		_window(mb, xf, x, 1.7, hz, WOOD)
+		_window(mb, xf, x, 1.7, -hz, WOOD)
+	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
+	_roof_shape(body, xf, hx, hz, s.y, hz * 0.85)
+
+
+func _manor(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, tint: float) -> void:
+	var hx := s.x * 0.5
+	var hz := s.z * 0.5
+	var wall := Color(0.80, 0.76, 0.66).lerp(Color(0.68, 0.68, 0.70), tint)
+	var roof := SLATE.lerp(Color(0.34, 0.27, 0.38), tint)
+	var trim := STONE_DARK
+	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), wall)
+	mb.box(xf, Vector3(-hx - 0.15, -depth, -hz - 0.15), Vector3(hx + 0.15, 0.6, hz + 0.15), trim)
+	mb.box(xf, Vector3(-hx - 0.12, s.y * 0.5, -hz - 0.12), Vector3(hx + 0.12, s.y * 0.5 + 0.25, hz + 0.12), trim)
+	mb.box(xf, Vector3(-hx - 0.2, s.y - 0.3, -hz - 0.2), Vector3(hx + 0.2, s.y, hz + 0.2), trim)
+	for x: float in [-hx, hx]:
+		for z: float in [-hz, hz]:
+			mb.box(xf, Vector3(x - 0.3, -depth, z - 0.3), Vector3(x + 0.3, s.y, z + 0.3), trim)
+		mb.box(xf, Vector3(x * 0.7 - 0.45, s.y, -0.45), Vector3(x * 0.7 + 0.45, s.y + hz * 0.95 + 1.0, 0.45), trim)
+	mb.gable(xf, hx, hz, s.y, hz * 0.95, roof, wall)
+	_door(mb, xf, 0.0, hz, 1.6, 2.5, trim)
+	for x: float in [-hx * 0.62, 0.0, hx * 0.62]:
+		for floor_i in 2:
+			var y := s.y * (0.28 if floor_i == 0 else 0.74)
+			if x != 0.0 or floor_i == 1:
+				_window(mb, xf, x, y, hz, trim)
+			_window(mb, xf, x, y, -hz, trim)
+	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
+	_roof_shape(body, xf, hx, hz, s.y, hz * 0.95)
+
+
+func _well(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, depth: float) -> void:
+	mb.cone(xf, Vector3(0, -depth, 0), 1.2, 1.2, depth + 0.9, 8, STONE)
+	mb.cone(xf, Vector3(0, 0.9, 0), 0.85, 0.85, 0.02, 8, Color(0.10, 0.20, 0.28))
+	for x: float in [-1.05, 1.05]:
+		mb.box(xf, Vector3(x - 0.1, 0, -0.1), Vector3(x + 0.1, 2.4, 0.1), WOOD)
+	mb.gable(xf, 1.3, 0.8, 2.3, 0.7, TILE, WOOD, 0.2)
+	var shape := CylinderShape3D.new()
+	shape.radius = 1.2
+	shape.height = depth + 0.9
+	_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(0, (0.9 - depth) * 0.5, 0)))
+
+
+## Rangées de cultures qui suivent le sol (sans collision).
+func _field(mb: MeshBuilder, xf: Transform3D, s: Vector3) -> void:
+	var rows := 6
+	for r in rows:
+		var z := (r + 0.5) / rows * s.z - s.z * 0.5
+		var crop := Color(0.86, 0.72, 0.28) if r % 3 != 2 else Color(0.40, 0.62, 0.22)
+		for k in 9:
+			var x := (k + 0.5) / 9.0 * s.x - s.x * 0.5
+			var p := xf * Vector3(x, 0, z)
+			p.y = data.height_at(p.x, p.z) - 0.1
+			var local := Transform3D(xf.basis, p)
+			mb.hexa(local, [Vector3(-1.0, 0, -0.45), Vector3(1.0, 0, -0.45), Vector3(1.0, 0, 0.45), Vector3(-1.0, 0, 0.45)],
+					[Vector3(-0.95, 0.75, -0.1), Vector3(0.95, 0.75, -0.1), Vector3(0.95, 0.75, 0.1), Vector3(-0.95, 0.75, 0.1)], crop)
+
+
+## Créneaux le long de x, au bord z.
+func _merlons(mb: MeshBuilder, xf: Transform3D, hx: float, z: float, y: float, color: Color, size := 1.0) -> void:
+	var count := maxi(int(2.0 * hx / (size * 2.0)), 1)
+	var step := 2.0 * hx / count
+	for k in count:
+		var x := -hx + (k + 0.5) * step
+		mb.box(xf, Vector3(x - size * 0.5, y, z - 0.35), Vector3(x + size * 0.5, y + size * 1.1, z + 0.35), color)
+
+
+func _wall(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, tint: float) -> void:
+	var hx := s.x * 0.5
+	var hz := s.z * 0.5
+	var color := STONE.darkened(tint * 0.1)
+	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), color)
+	mb.box(xf, Vector3(-hx, -depth, -hz - 0.25), Vector3(hx, 0.9, hz + 0.25), STONE_DARK)
+	mb.box(xf, Vector3(-hx, s.y - 0.35, -hz - 0.2), Vector3(hx, s.y - 0.05, hz + 0.2), STONE_DARK)
+	for k in int(s.x / 8.0):
+		var x: float = -hx + (k + 0.5) * s.x / int(s.x / 8.0)
+		mb.box(xf, Vector3(x - 0.15, s.y * 0.45, -hz - 0.04), Vector3(x + 0.15, s.y * 0.7, hz + 0.04), GLASS)
+	var merlon := 1.2 if s.y > 8.0 else 0.75
+	_merlons(mb, xf, hx, hz - 0.2, s.y, color, merlon)
+	if s.z > 3.0:
+		_merlons(mb, xf, hx, -hz + 0.2, s.y, color, merlon)
+	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
+
+
+func _crown(mb: MeshBuilder, xf: Transform3D, hx: float, hz: float, y: float, size: float) -> void:
+	for side in 4:
+		var turned := xf * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO)
+		_merlons(mb, turned, hx if side % 2 == 0 else hz, (hz if side % 2 == 0 else hx) - 0.35, y, STONE, size)
+
+
+func _flag(mb: MeshBuilder, xf: Transform3D, base: Vector3, height: float) -> void:
+	mb.box(xf, base + Vector3(-0.12, 0, -0.12), base + Vector3(0.12, height, 0.12), WOOD_DARK)
+	mb.box(xf, base + Vector3(0.12, height - 1.6, -0.05), base + Vector3(2.8, height, 0.05), BANNER)
+
+
+func _castle_tower(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float) -> void:
+	var hx := s.x * 0.5
+	var hz := s.z * 0.5
+	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), STONE)
+	mb.box(xf, Vector3(-hx - 0.4, -depth, -hz - 0.4), Vector3(hx + 0.4, 1.4, hz + 0.4), STONE_DARK)
+	mb.box(xf, Vector3(-hx - 0.5, s.y - 1.2, -hz - 0.5), Vector3(hx + 0.5, s.y, hz + 0.5), STONE_DARK)
+	_crown(mb, xf, hx + 0.5, hz + 0.5, s.y, 1.3)
+	mb.cone(xf, Vector3(0, s.y, 0), hx * 0.95, 0.0, 8.0, 4, SLATE, PI * 0.25)
+	_flag(mb, xf, Vector3(0, s.y + 7.0, 0), 4.5)
+	for side in 4:
+		var turned := xf * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO)
+		for y: float in [6.0, 12.0]:
+			mb.box(turned, Vector3(-0.25, y, hz - 0.1), Vector3(0.25, y + 1.8, hz + 0.08), GLASS)
+	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
+
+
+func _town_tower(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float) -> void:
+	var hx := s.x * 0.5
+	var hz := s.z * 0.5
+	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), STONE)
+	mb.box(xf, Vector3(-hx - 0.3, s.y - 0.6, -hz - 0.3), Vector3(hx + 0.3, s.y, hz + 0.3), STONE_DARK)
+	mb.cone(xf, Vector3(0, s.y, 0), hx * 1.6, 0.0, 4.2, 4, TILE, PI * 0.25)
+	mb.box(xf, Vector3(-0.2, s.y - 2.6, hz - 0.1), Vector3(0.2, s.y - 1.4, hz + 0.08), GLASS)
+	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
+
+
+func _gate(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float) -> void:
+	var hx := s.x * 0.5
+	var hz := s.z * 0.5
+	const OPEN_X := 3.2
+	const OPEN_H := 8.0
+	for side: float in [-1.0, 1.0]:
+		var lo := Vector3(minf(side * OPEN_X, side * hx), -depth, -hz)
+		var hi := Vector3(maxf(side * OPEN_X, side * hx), s.y, hz)
+		mb.box(xf, lo, hi, STONE)
+		_collide_box(body, xf, lo, hi)
+		# Pilastres et bannières côté extérieur.
+		mb.box(xf, Vector3(side * 5.3 - 1.4, -depth, hz), Vector3(side * 5.3 + 1.4, 2.0, hz + 0.6), STONE_DARK)
+		mb.box(xf, Vector3(side * 5.2 - 0.8, 5.0, hz), Vector3(side * 5.2 + 0.8, 11.0, hz + 0.15), BANNER)
+	mb.box(xf, Vector3(-OPEN_X, OPEN_H, -hz), Vector3(OPEN_X, s.y, hz), STONE)
+	_collide_box(body, xf, Vector3(-OPEN_X, OPEN_H, -hz), Vector3(OPEN_X, s.y, hz))
+	# Encadrement de l'arche.
+	for side: float in [-1.0, 1.0]:
+		mb.box(xf, Vector3(side * OPEN_X - 0.45, 0, hz - 0.1), Vector3(side * OPEN_X + 0.45, OPEN_H, hz + 0.3), STONE_DARK)
+		# Corbeaux qui adoucissent les coins de l'arche.
+		mb.hexa(xf, _ordered(side * OPEN_X, side * (OPEN_X - 0.05), 6.4, hz),
+				_ordered(side * OPEN_X, side * (OPEN_X - 1.6), OPEN_H, hz), STONE_DARK)
+	mb.box(xf, Vector3(-OPEN_X - 0.45, OPEN_H, hz - 0.1), Vector3(OPEN_X + 0.45, OPEN_H + 0.8, hz + 0.3), STONE_DARK)
+	mb.box(xf, Vector3(-hx - 0.3, s.y - 0.8, -hz - 0.3), Vector3(hx + 0.3, s.y, hz + 0.3), STONE_DARK)
+	_crown(mb, xf, hx + 0.3, hz + 0.3, s.y, 1.1)
+	# Les deux battants, chacun sur son pivot.
+	for side: float in [-1.0, 1.0]:
+		var pivot := Node3D.new()
+		pivot.name = "Battant"
+		pivot.transform = xf * Transform3D(Basis.IDENTITY, Vector3(side * OPEN_X, 0, 1.6))
+		pivot.set_meta("open", pivot.rotation.y - side * DOOR_ANGLE)
+		var leaf := MeshBuilder.new()
+		var inner := -side * OPEN_X
+		var x0 := minf(0.0, inner)
+		var x1 := maxf(0.0, inner)
+		leaf.box(Transform3D.IDENTITY, Vector3(x0 + 0.02, 0.05, -0.25), Vector3(x1 - 0.02, OPEN_H, 0.25), WOOD)
+		for k in range(1, 5):
+			var x := x0 + k * (x1 - x0) / 5.0
+			leaf.box(Transform3D.IDENTITY, Vector3(x - 0.04, 0.05, 0.25), Vector3(x + 0.04, OPEN_H, 0.28), WOOD_DARK)
+		for y: float in [1.0, 4.0, 6.8]:
+			leaf.box(Transform3D.IDENTITY, Vector3(x0 + 0.02, y, -0.33), Vector3(x1 - 0.02, y + 0.35, 0.35), Color(0.22, 0.22, 0.25))
+		var node := MeshInstance3D.new()
+		node.mesh = leaf.mesh(_solid)
+		pivot.add_child(node)
+		add_child(pivot)
+		_doors.append(pivot)
+	_door_shapes.append(_collide_box(body, xf, Vector3(-OPEN_X, -depth, 1.35), Vector3(OPEN_X, OPEN_H, 1.85)))
+
+
+## Quatre coins (-x-z, +x-z, +x+z, -x+z) d'un rectangle entre a et b.
+func _ordered(a: float, b: float, y: float, hz: float) -> Array:
+	var x0 := minf(a, b)
+	var x1 := maxf(a, b)
+	return [Vector3(x0, y, hz - 0.3), Vector3(x1, y, hz - 0.3), Vector3(x1, y, hz + 0.2), Vector3(x0, y, hz + 0.2)]
+
+
+func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float) -> void:
+	var hx := s.x * 0.5
+	var hz := s.z * 0.5
+	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), STONE)
+	mb.box(xf, Vector3(-hx - 0.6, -depth, -hz - 0.6), Vector3(hx + 0.6, 1.8, hz + 0.6), STONE_DARK)
+	mb.box(xf, Vector3(-hx - 0.5, s.y - 1.4, -hz - 0.5), Vector3(hx + 0.5, s.y, hz + 0.5), STONE_DARK)
+	_crown(mb, xf, hx + 0.5, hz + 0.5, s.y, 1.4)
+	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
+	# Donjon central et tourelles.
+	mb.box(xf, Vector3(-8, s.y, -8), Vector3(8, s.y + 11, 8), STONE)
+	mb.cone(xf, Vector3(0, s.y + 11, 0), 12.5, 0.0, 13.0, 4, SLATE, PI * 0.25)
+	_flag(mb, xf, Vector3(0, s.y + 23, 0), 6.0)
+	_collide_box(body, xf, Vector3(-8, s.y, -8), Vector3(8, s.y + 11, 8))
+	for x: float in [-hx, hx]:
+		for z: float in [-hz, hz]:
+			mb.cone(xf, Vector3(x, -depth, z), 4.0, 4.0, depth + s.y + 4.0, 8, STONE)
+			mb.cone(xf, Vector3(x, s.y + 4.0, z), 5.0, 0.0, 9.0, 8, SLATE)
+			var shape := CylinderShape3D.new()
+			shape.radius = 4.0
+			shape.height = s.y + 4.0 + depth
+			_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(x, (s.y + 4.0 - depth) * 0.5, z)))
+	for side in 4:
+		var turned := xf * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO)
+		for x: float in [-7.0, 0.0, 7.0]:
+			for y: float in [9.0, 17.0]:
+				mb.box(turned, Vector3(x - 0.8, y, hz - 0.1), Vector3(x + 0.8, y + 3.0, hz + 0.12), GLASS)
+	mb.box(xf, Vector3(-3.0, 0, hz), Vector3(3.0, 6.5, hz + 0.35), STONE_DARK)
+	mb.box(xf, Vector3(-2.2, 0, hz), Vector3(2.2, 5.6, hz + 0.45), WOOD_DARK)
+
+
+# --- Ponts ------------------------------------------------------------------
+
+func _build_bridges() -> void:
+	for bridge in data.bridges:
+		var pos: Vector3 = bridge.pos
+		var xf := Transform3D(Basis(Vector3.UP, bridge.rot), pos)
+		var chunk := _chunk(pos)
+		var mb: MeshBuilder = chunk.mb
+		var body: StaticBody3D = chunk.body
+		var half: float = bridge.length * 0.5
+		const W := 3.0
+		mb.box(xf, Vector3(-half, -0.45, -W), Vector3(half, 0, W), WOOD)
+		_collide_box(body, xf, Vector3(-half, -0.45, -W), Vector3(half, 0, W))
+		for k in int(bridge.length / 1.6):
+			var x := -half + 0.8 + k * 1.6
+			mb.box(xf, Vector3(x - 0.06, 0, -W), Vector3(x + 0.06, 0.025, W), WOOD_DARK)
+		for z: float in [-W + 0.12, W - 0.12]:
+			mb.box(xf, Vector3(-half, 0.95, z - 0.1), Vector3(half, 1.15, z + 0.1), WOOD_DARK)
+			var posts := maxi(int(bridge.length / 3.5), 2)
+			for k in posts + 1:
+				var x: float = -half + k * bridge.length / posts
+				mb.box(xf, Vector3(x - 0.14, -0.4, z - 0.14), Vector3(x + 0.14, 1.15, z + 0.14), WOOD_DARK)
+			_collide_box(body, xf, Vector3(-half, 0, z - 0.12), Vector3(half, 1.15, z + 0.12))
+		for x: float in [-half * 0.55, half * 0.55]:
+			var p := xf * Vector3(x, 0, 0)
+			var low := data.height_at(p.x, p.z) - pos.y - 0.6
+			if low < -0.5:
+				mb.box(xf, Vector3(x - 0.3, low, -W + 0.2), Vector3(x + 0.3, -0.4, W - 0.2), STONE_DARK)
+		# Rampes aux deux bouts, jusqu'au sol.
+		for side: float in [-1.0, 1.0]:
+			var run := 3.0
+			var rise := 0.0
+			for attempt in 5:
+				var p := xf * Vector3(side * (half + run), 0, 0)
+				rise = data.height_at(p.x, p.z) - pos.y - 0.05
+				if absf(rise) <= run * 0.5:
+					break
+				run += 2.0
+			var x0 := side * half
+			var x1 := side * (half + run)
+			var bottom := [Vector3(minf(x0, x1), (rise if side < 0 else 0.0) - 1.2, -W), Vector3(maxf(x0, x1), (rise if side > 0 else 0.0) - 1.2, -W),
+					Vector3(maxf(x0, x1), (rise if side > 0 else 0.0) - 1.2, W), Vector3(minf(x0, x1), (rise if side < 0 else 0.0) - 1.2, W)]
+			var top: Array = []
+			for v: Vector3 in bottom:
+				top.append(v + Vector3(0, 1.2, 0))
+			mb.hexa(xf, bottom, top, DIRT.darkened(0.1))
+			var shape := ConvexPolygonShape3D.new()
+			shape.points = PackedVector3Array(bottom + top)
+			_collide(body, shape, xf)
+
+
+# --- Végétation et rochers --------------------------------------------------
+
+func _tree_mesh(kind: String, detail: bool) -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	var id := Transform3D.IDENTITY
+	var bark := Color(0.43, 0.29, 0.17)
+	match kind:
+		"oak":
+			var leaf := Color(0.34, 0.55, 0.20)
+			if detail:
+				mb.cone(id, Vector3.ZERO, 0.42, 0.28, 3.0, 5, bark)
+				mb.blob(Vector3(0, 4.3, 0), Vector3(2.7, 2.1, 2.7), leaf, 0.12, 3)
+				mb.blob(Vector3(1.0, 5.6, 0.4), Vector3(1.8, 1.5, 1.8), leaf.lightened(0.08), 0.12, 5)
+			else:
+				mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, leaf)
+				mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, leaf.lightened(0.08))
+		"pine":
+			var leaf := Color(0.17, 0.40, 0.27)
+			if detail:
+				mb.cone(id, Vector3.ZERO, 0.35, 0.2, 2.0, 5, bark)
+				mb.cone(id, Vector3(0, 1.6, 0), 2.4, 0.0, 3.4, 6, leaf)
+				mb.cone(id, Vector3(0, 3.4, 0), 1.9, 0.0, 3.0, 6, leaf.lightened(0.05), 0.5)
+				mb.cone(id, Vector3(0, 5.2, 0), 1.35, 0.0, 2.8, 6, leaf.lightened(0.10), 1.0)
+			else:
+				mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4, leaf)
+		"palm":
+			var leaf := Color(0.30, 0.62, 0.22)
+			var top := Vector3(0.9, 6.0, 0)
+			var mid := Vector3(0.3, 3.0, 0)
+			mb.cone(id, Vector3.ZERO, 0.34, 0.26, 3.0, 5, bark.lightened(0.15))
+			var lean := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0.2, 1, 0), Vector3(0, 0, 1)), mid)
+			mb.cone(lean, Vector3.ZERO, 0.28, 0.20, 3.0, 5, bark.lightened(0.15))
+			var fronds := 7 if detail else 4
+			for k in fronds:
+				var a := k * TAU / fronds
+				var out := Vector3(cos(a), 0, sin(a))
+				var side := Vector3(-out.z, 0, out.x) * 0.65
+				var elbow := top + out * 1.7 + Vector3(0, 0.45, 0)
+				var tip := top + out * 3.4 - Vector3(0, 0.9, 0)
+				for pts: Array in [[top, elbow + side, elbow - side], [elbow + side, tip, elbow - side]]:
+					mb.tri(pts[0], pts[1], pts[2], leaf)
+					mb.tri(pts[0], pts[2], pts[1], leaf.darkened(0.1))
+		"rock":
+			var grey := Color(0.54, 0.51, 0.48)
+			mb.blob(Vector3(0, 0.5, 0), Vector3(1.6, 1.1, 1.3), grey, 0.28, 11)
+			if detail:
+				mb.blob(Vector3(1.2, 0.2, 0.5), Vector3(0.7, 0.55, 0.7), grey.darkened(0.08), 0.3, 12)
+	return mb.mesh(_solid)
+
+
+func _build_vegetation() -> void:
+	var root := Node3D.new()
+	root.name = "Vegetation"
+	add_child(root)
+	var groups := {} # [kind, Vector2i] -> liste d'arbres
+	for t in data.trees:
+		var key := [t.kind, Vector2i(floori(t.pos.x / PROP_CHUNK), floori(t.pos.z / PROP_CHUNK))]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(t)
+	var near := {}
+	var far := {}
+	for kind: String in ["oak", "pine", "palm", "rock"]:
+		near[kind] = _tree_mesh(kind, true)
+		far[kind] = _tree_mesh(kind, false)
+	var trunk_shapes := {}
+	for key: Array in groups:
+		var kind: String = key[0]
+		var cell: Vector2i = key[1]
+		var list: Array = groups[key]
+		var centre := Vector3((cell.x + 0.5) * PROP_CHUNK, 0, (cell.y + 0.5) * PROP_CHUNK)
+		for t: Dictionary in list:
+			centre.y += t.pos.y / list.size()
+		for detail: bool in [true, false]:
+			var multi := MultiMesh.new()
+			multi.transform_format = MultiMesh.TRANSFORM_3D
+			multi.use_colors = true
+			multi.mesh = near[kind] if detail else far[kind]
+			multi.instance_count = list.size()
+			for k in list.size():
+				var t: Dictionary = list[k]
+				var basis := Basis(Vector3.UP, t.rot).scaled(Vector3.ONE * t.scale)
+				multi.set_instance_transform(k, Transform3D(basis, t.pos - centre))
+				var shade := 0.88 + 0.24 * fposmod(t.rot * 7.31, 1.0)
+				multi.set_instance_color(k, Color(shade, shade, shade * 0.95))
+			var node := MultiMeshInstance3D.new()
+			node.multimesh = multi
+			node.position = centre
+			if detail:
+				node.visibility_range_end = TREE_DETAIL
+			else:
+				node.visibility_range_begin = TREE_DETAIL
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(node)
+		for t: Dictionary in list:
+			# Une forme par type et par taille arrondie : l'échelle est dans la forme.
+			var size := snappedf(t.scale, 0.1)
+			var id := [kind, size]
+			if not trunk_shapes.has(id):
+				var shape := CylinderShape3D.new()
+				shape.radius = (1.25 if kind == "rock" else 0.38) * size
+				shape.height = (2.0 if kind == "rock" else 4.0) * size
+				trunk_shapes[id] = shape
+			var shape: CylinderShape3D = trunk_shapes[id]
+			var lift := 0.35 * size if kind == "rock" else shape.height * 0.5
+			_collide(_chunk(t.pos).body, shape, Transform3D(Basis.IDENTITY, t.pos + Vector3(0, lift, 0)))
+
+
+# --- Carte ------------------------------------------------------------------
+
+## Carte vue de dessus : un pixel par point de grille.
+static func map_image(island) -> Image:
+	var d: IslandData = island
+	var marks := _ground_marks(d)
+	var img := Image.create_empty(N, N, false, Image.FORMAT_RGB8)
+	var light := Vector3(-0.6, 0.7, -0.4).normalized()
+	for iz in N:
+		for ix in N:
+			var i := iz * N + ix
+			var h := d.heights[i]
+			var dx := d.heights[iz * N + mini(ix + 1, N - 1)] - d.heights[iz * N + maxi(ix - 1, 0)]
+			var dz := d.heights[mini(iz + 1, N - 1) * N + ix] - d.heights[maxi(iz - 1, 0) * N + ix]
+			var normal := Vector3(-dx, 2.0 * CELL, -dz).normalized()
+			var c: Color
+			if h < 0.0:
+				c = Color(0.36, 0.73, 0.74).lerp(Color(0.10, 0.30, 0.50), clampf(-h / 10.0, 0.0, 1.0))
+			else:
+				c = _ground_color(d, marks, i, h, normal.y)
+				var shade := clampf(1.0 + (normal.dot(light) - light.y) * 0.9, 0.6, 1.3)
+				c = Color(c.r * shade, c.g * shade, c.b * shade)
+				if marks[i] > 40 and marks[i] < 255:
+					c = c.darkened(0.12)
+				if d.road_dist[i] < 3.3:
+					c = Color(0.78, 0.62, 0.40)
+			if d.river_dist[i] < 1.0 and h > -1.0:
+				c = Color(0.22, 0.56, 0.74)
+			img.set_pixel(ix, iz, c)
+	for b in d.bridges:
+		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, Vector2(b.length + 4.0, 8), WOOD_DARK)
+	for b in d.buildings:
+		var colors := {"hut": THATCH.darkened(0.25), "house": TILE, "manor": SLATE, "well": GLASS,
+				"field": Color(0.85, 0.72, 0.30), "town_wall": Color(0.32, 0.30, 0.30), "town_tower": Color(0.25, 0.22, 0.22),
+				"castle_wall": Color(0.30, 0.28, 0.30), "castle_tower": SLATE.darkened(0.2),
+				"castle_gate": WOOD_DARK, "castle_keep": Color(0.42, 0.40, 0.45)}
+		var size := Vector2(maxf(b.size.x, 6.0), maxf(b.size.z, 6.0))
+		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, size, colors[b.kind])
+	return img
+
+
+static func _map_rect(img: Image, centre: Vector2, rot: float, size: Vector2, color: Color) -> void:
+	var reach := int(size.length() * 0.5 / CELL) + 1
+	var cx := roundi((centre.x + HALF) / CELL)
+	var cz := roundi((centre.y + HALF) / CELL)
+	for z in range(maxi(cz - reach, 0), mini(cz + reach, N - 1) + 1):
+		for x in range(maxi(cx - reach, 0), mini(cx + reach, N - 1) + 1):
+			var local := (Vector2(x * CELL - HALF, z * CELL - HALF) - centre).rotated(rot)
+			if absf(local.x) <= size.x * 0.5 and absf(local.y) <= size.y * 0.5:
+				img.set_pixel(x, z, color)

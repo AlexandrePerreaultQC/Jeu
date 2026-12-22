@@ -1,0 +1,248 @@
+extends SceneTree
+## Vérifie les données de nombreuses îles. Options après « -- » : --count=100 --first=1
+
+const IslandData := preload("res://src/world/island_data.gd")
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const SPAWN_COUNT := 50
+const SPAWN_GAP := 30.0
+const SEA_REACH := 60.0      ## un départ doit avoir la mer à moins de cette distance
+const SHORE_INLAND := 0.12   ## et rester dans la bande côtière
+const FLAT_TOLERANCE := 0.5  ## dénivelé permis sous le château et devant ses portes
+const VILLAGES := {1: 7, 2: 5, 3: 3}
+
+var _errors := ErrorCounter.new()
+var _started := false
+var _failures := 0
+var _failed_islands := {}
+var _seed := 0
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		# _run s'est interrompu sans appeler quit : erreur de script.
+		quit(1)
+		return true
+	_started = true
+	_run()
+	return false
+
+
+func _run() -> void:
+	OS.add_logger(_errors)
+	var count := 100
+	var first := 1
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--count="):
+			count = arg.substr(8).to_int()
+		elif arg.begins_with("--first="):
+			first = arg.substr(8).to_int()
+	if count < 1:
+		printerr("ÉCHEC : --count doit être au moins 1")
+		quit(1)
+		return
+
+	var start := Time.get_ticks_msec()
+	var prints := {}
+	var again := [first, first + count / 2, first + count - 1]
+	for s in range(first, first + count):
+		_seed = s
+		var d := IslandGenerator.generate(s)
+		_check_island(d)
+		var print_now := _fingerprint(d)
+		var relief := hash(d.heights)
+		if prints.has(relief):
+			_fail("relief identique à celui de l'île %d" % prints[relief])
+		prints[relief] = s
+		if s in again and _fingerprint(IslandGenerator.generate(s)) != print_now:
+			_fail("le même numéro ne redonne pas les mêmes données")
+		if (s - first + 1) % 10 == 0:
+			print("… %d/%d" % [s - first + 1, count])
+
+	var errors := _errors.count
+	print("RÉSUMÉ : %d île(s), %d en échec, %d échec(s), %d erreur(s) de script, %.0f s" % [
+			count, _failed_islands.size(), _failures, errors,
+			(Time.get_ticks_msec() - start) / 1000.0])
+	quit(0 if _failures == 0 and errors == 0 else 1)
+
+
+func _fail(message: String) -> void:
+	_failures += 1
+	_failed_islands[_seed] = true
+	print("ÉCHEC île %d : %s" % [_seed, message])
+
+
+func _fingerprint(d: IslandData) -> int:
+	var all := [d.heights, d.inland, d.river_dist, d.road_dist, d.blocked, d.castle_y,
+			d.rivers, d.roads, d.villages, d.buildings, d.bridges, d.trees, d.spawns]
+	return hash(var_to_bytes(all))
+
+
+func _check_island(d: IslandData) -> void:
+	var next := d.walk_field()
+	_check_spawns(d, next)
+	_check_castle(d)
+	_check_border(d)
+	_check_rivers(d)
+	_check_villages(d, next)
+
+
+## Vrai si le chemin partant de la case i finit à une porte.
+func _reaches_gate(d: IslandData, next: PackedInt32Array, i: int) -> bool:
+	var gates := {}
+	for g in d.gate_fronts():
+		gates[d.index_at(g.x, g.y)] = true
+	for step in IslandData.N * IslandData.N:
+		if i < 0 or next[i] < 0:
+			return false
+		if gates.has(i):
+			return true
+		i = next[i]
+	return false
+
+
+func _near_sea(d: IslandData, p: Vector3) -> bool:
+	var cells := ceili(SEA_REACH / IslandData.CELL)
+	for dz in range(-cells, cells + 1):
+		for dx in range(-cells, cells + 1):
+			var offset := Vector2(dx, dz) * IslandData.CELL
+			if offset.length() <= SEA_REACH \
+					and d.height_at(p.x + offset.x, p.z + offset.y) < 0.0:
+				return true
+	return false
+
+
+func _check_spawns(d: IslandData, next: PackedInt32Array) -> void:
+	if d.spawns.size() != SPAWN_COUNT:
+		_fail("%d départs au lieu de %d" % [d.spawns.size(), SPAWN_COUNT])
+	var dry := 0
+	var far := 0
+	var stuck := 0
+	for p in d.spawns:
+		if d.height_at(p.x, p.z) <= 0.0 or absf(p.y - d.height_at(p.x, p.z)) > 0.01:
+			dry += 1
+		if d.inland[d.index_at(p.x, p.z)] > SHORE_INLAND or not _near_sea(d, p):
+			far += 1
+		if not _reaches_gate(d, next, d.index_at(p.x, p.z)):
+			stuck += 1
+	if dry > 0:
+		_fail("%d départ(s) hors de la terre ferme" % dry)
+	if far > 0:
+		_fail("%d départ(s) loin du rivage" % far)
+	if stuck > 0:
+		_fail("%d départ(s) sans chemin à pied jusqu'à une porte" % stuck)
+	var closest := INF
+	for a in d.spawns.size():
+		for b in range(a + 1, d.spawns.size()):
+			var pa := d.spawns[a]
+			var pb := d.spawns[b]
+			closest = minf(closest, Vector2(pa.x - pb.x, pa.z - pb.z).length())
+	if closest < SPAWN_GAP:
+		_fail("deux départs à %.1f m l'un de l'autre" % closest)
+
+
+func _check_castle(d: IslandData) -> void:
+	var keeps := d.buildings.filter(func(b: Dictionary) -> bool: return b.kind == "castle_keep")
+	if keeps.size() != 1 or Vector2(keeps[0].pos.x, keeps[0].pos.z).length() > 1.0:
+		_fail("pas de donjon unique au centre")
+	var reach := IslandData.CASTLE_HALF + 10.0
+	var lo := INF
+	var hi := -INF
+	var x := -reach
+	while x <= reach:
+		var z := -reach
+		while z <= reach:
+			var h := d.height_at(x, z)
+			lo = minf(lo, h)
+			hi = maxf(hi, h)
+			z += IslandData.CELL * 0.5
+		x += IslandData.CELL * 0.5
+	if hi - lo > FLAT_TOLERANCE or lo <= 0.0:
+		_fail("terrain du château non plat (de %.2f à %.2f m)" % [lo, hi])
+
+
+func _check_border(d: IslandData) -> void:
+	var n := IslandData.N
+	var land := 0
+	for k in n:
+		for i: int in [k, n * (n - 1) + k, k * n, k * n + n - 1]:
+			if d.heights[i] >= 0.0:
+				land += 1
+	if land > 0:
+		_fail("%d point(s) du bord hors de la mer" % land)
+
+
+## Une rivière atteint la mer si elle y finit, ou rejoint une rivière qui l'atteint.
+func _check_rivers(d: IslandData) -> void:
+	var reaching := {}
+	for k in d.rivers.size():
+		var points: PackedVector3Array = d.rivers[k].points
+		var end := points[points.size() - 1]
+		if d.height_at(end.x, end.z) < 0.0:
+			reaching[k] = true
+		for m in points.size() - 1:
+			if points[m + 1].y > points[m].y + 0.001:
+				_fail("la surface de la rivière %d remonte" % k)
+				break
+	var changed := true
+	while changed:
+		changed = false
+		for k in d.rivers.size():
+			if reaching.has(k):
+				continue
+			var points: PackedVector3Array = d.rivers[k].points
+			var end := points[points.size() - 1]
+			for other: int in reaching.keys():
+				if _distance_to_line(d.rivers[other].points, end) <= d.rivers[other].width:
+					reaching[k] = true
+					changed = true
+					break
+	if reaching.size() < 3:
+		_fail("%d rivière(s) jusqu'à la mer (%d tracées), 3 attendues" % [
+				reaching.size(), d.rivers.size()])
+
+
+func _distance_to_line(line: PackedVector3Array, p: Vector3) -> float:
+	var best := INF
+	var q := Vector2(p.x, p.z)
+	for m in line.size() - 1:
+		var near := Geometry2D.get_closest_point_to_segment(q,
+				Vector2(line[m].x, line[m].z), Vector2(line[m + 1].x, line[m + 1].z))
+		best = minf(best, near.distance_to(q))
+	return best
+
+
+func _check_villages(d: IslandData, next: PackedInt32Array) -> void:
+	var found := {1: 0, 2: 0, 3: 0}
+	var lo := {1: INF, 2: INF, 3: INF}
+	var hi := {1: -INF, 2: -INF, 3: -INF}
+	var radius_sum := {1: 0.0, 2: 0.0, 3: 0.0}
+	for k in d.villages.size():
+		var v: Dictionary = d.villages[k]
+		var pos: Vector2 = v.pos
+		var i := d.index_at(pos.x, pos.y)
+		found[v.tier] += 1
+		lo[v.tier] = minf(lo[v.tier], d.inland[i])
+		hi[v.tier] = maxf(hi[v.tier], d.inland[i])
+		radius_sum[v.tier] += pos.length()
+		if d.height_at(pos.x, pos.y) <= 0.0 or d.river_dist[i] <= 0.0:
+			_fail("village %d (niveau %d) dans l'eau" % [k, v.tier])
+		if not _reaches_gate(d, next, i):
+			_fail("village %d (niveau %d) non relié à pied au château" % [k, v.tier])
+	for b in d.buildings:
+		if b.kind.begins_with("castle"):
+			continue
+		var i := d.index_at(b.pos.x, b.pos.z)
+		if d.height_at(b.pos.x, b.pos.z) <= 0.0 or d.river_dist[i] <= 0.0:
+			_fail("bâtiment %s dans l'eau en (%.0f, %.0f)" % [b.kind, b.pos.x, b.pos.z])
+	if found != VILLAGES:
+		_fail("villages par niveau %s au lieu de %s" % [found, VILLAGES])
+		return
+	for tier: int in [1, 2]:
+		if hi[tier] >= lo[tier + 1]:
+			_fail("un village de niveau %d est aussi loin du rivage qu'un de niveau %d" % [
+					tier, tier + 1])
+		if radius_sum[tier] / found[tier] <= radius_sum[tier + 1] / found[tier + 1]:
+			_fail("les villages de niveau %d ne sont pas plus près du centre que ceux de niveau %d" % [
+					tier + 1, tier])
