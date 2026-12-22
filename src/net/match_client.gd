@@ -135,6 +135,15 @@ func _read_snapshot(msg: Dictionary) -> void:
 		_open_gates()
 
 
+## Pieds de tous les corps visibles, sauf moi : combattants, animaux et habitants.
+func bodies() -> PackedVector3Array:
+	var found := PackedVector3Array()
+	for group: Dictionary in [fighters, creatures]:
+		for info: Dictionary in group.values():
+			found.append(info.pos)
+	return found
+
+
 ## « Un loup », ou "" si ce numéro est celui d'un combattant.
 func creature_title(id: int) -> String:
 	return Catalog.title(_kinds[id]) if _kinds.has(id) else ""

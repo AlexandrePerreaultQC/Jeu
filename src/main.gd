@@ -159,9 +159,7 @@ func _physics_process(delta: float) -> void:
 	player.controls_enabled = me.alive and client.winner_id == 0
 	player.healing = me.heal_left > 0.0
 	player.combat = me.duplicate()
-	var seen := PackedVector3Array()
-	for info: Dictionary in client.fighters.values():
-		seen.append(info.pos)
+	var seen := client.bodies()
 	player.targets = seen # avant aim_direction() : la visée s'y règle
 	if player.controls_enabled:
 		client.send_move(player.move_dir, player.wants_run, player.aim_direction(),
@@ -169,12 +167,9 @@ func _physics_process(delta: float) -> void:
 				player.wants_block)
 	var near := PackedVector3Array()
 	if player.controls_enabled:
-		for info: Dictionary in client.fighters.values():
-			if player.global_position.distance_squared_to(info.pos) < 9.0:
-				near.append(info.pos)
-		for info: Dictionary in client.creatures.values():
-			if player.global_position.distance_squared_to(info.pos) < 9.0:
-				near.append(info.pos)
+		for at in seen:
+			if player.global_position.distance_squared_to(at) < 9.0:
+				near.append(at)
 	player.blockers = near
 	client.update(delta)
 	if mode == Mode.ONLINE and (_link as EnetLink).failed and client.winner_id == 0:

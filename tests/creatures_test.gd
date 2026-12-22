@@ -6,6 +6,7 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
+const MatchClient := preload("res://src/net/match_client.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const Creature := preload("res://src/creatures/creature.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
@@ -395,6 +396,11 @@ func _test_messages() -> void:
 	var seen: Array = snaps[-1].creatures
 	_check(seen.size() == 1 and seen[0].id == near.id and seen[0].kind == "deer", "créature absente de l'instantané")
 	_check(snaps[-1].me.wanted, "le joueur ne sait pas qu'il est recherché")
+	# La visée et les collisions du joueur en tiennent compte.
+	var client := MatchClient.new()
+	client._read(snaps[-1])
+	_check(near.pos in client.bodies(), "on ne peut pas viser le cerf")
+	_check(client.creature_title(near.id) == "Un cerf", "nom du cerf : %s" % client.creature_title(near.id))
 	# Tué par une bête : le message dit laquelle.
 	var wolf := _spawn("wolf", Vector2(1.0, 0))
 	f.hp = 1.0
