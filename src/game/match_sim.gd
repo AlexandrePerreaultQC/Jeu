@@ -477,10 +477,10 @@ func _pickup(f: Fighter, id: int) -> void:
 	var item: Dictionary
 	if id == Rules.PICK_NEAREST:
 		item = Rules.nearest_pickup(f.pos, loot_near(f.pos, Rules.PICKUP_RANGE),
-				f.armor, f.bandages, f.arrows)
+				f.armor, f.bandages, f.arrows, f.shield)
 	elif loot.has(id) and Rules.in_reach(f.pos, loot[id].pos):
 		item = loot[id]
-	if item.is_empty() or not Rules.wants(item, f.armor, f.bandages, f.arrows):
+	if item.is_empty() or not Rules.wants(item, f.armor, f.bandages, f.arrows, f.shield):
 		return
 	events.append({"t": "picked", "id": f.id, "loot": item.id})
 	match item.kind:

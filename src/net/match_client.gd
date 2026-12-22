@@ -12,6 +12,9 @@ signal item_picked(id: int, loot_id: int)
 signal gates_opened
 signal match_over(winner_id: int)
 signal position_fixed(pos: Vector3)
+signal fighter_blocked(id: int, by: int, parry: bool, broken: bool)
+signal fighter_rolled(id: int, dir: Vector3)
+signal too_tired
 
 var data: IslandData
 var my_id := 0
@@ -20,10 +23,14 @@ var alive := 50
 var gates_open := false
 var winner_id := 0
 var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking": false, "damage": 1.0}
-## Moi : {hp, armor, weapons: Array, slot, arrows, bandages, heal_left, cooldown, kills, rank, alive}
+## Moi : {hp, armor, weapons: Array, slot, arrows, bandages, heal_left, cooldown, kills, rank, alive,
+## shield, stamina, windup, recover, stagger, roll_left, guard, stowed_cooldown}
 var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
-		"heal_left": 0.0, "cooldown": 0.0, "kills": 0, "rank": 0, "alive": true}
-## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human}
+		"heal_left": 0.0, "cooldown": 0.0, "kills": 0, "rank": 0, "alive": true,
+		"shield": 0, "stamina": 100.0, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
+		"roll_left": 0.0, "guard": false, "stowed_cooldown": 0.0}
+## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
+## shield, guard, stagger}
 var fighters := {}
 ## Objets proches : id -> {id, kind, item, amount, pos}
 var loot := {}
@@ -65,12 +72,14 @@ func update(delta: float) -> void:
 		_read(msg)
 
 
-func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3) -> void:
+func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3,
+		block := false) -> void:
 	_attacked = _attacked or attack
-	_move = {"k": "move", "dir": dir, "run": run, "aim": aim, "attack": attack, "pos": pos}
+	_move = {"k": "move", "dir": dir, "run": run, "aim": aim, "attack": attack, "pos": pos,
+			"block": block}
 
 
-## action : « pickup », « slot » ou « heal ».
+## action : « pickup », « slot », « heal », « roll » ou « swap ».
 func send_action(action: String, value: int) -> void:
 	if _link != null:
 		_link.send({"k": "act", "a": action, "v": value})
@@ -120,6 +129,12 @@ func _read_event(e: Dictionary) -> void:
 	match e.t:
 		"attack":
 			fighter_attacked.emit(e.id, e.weapon)
+		"blocked":
+			fighter_blocked.emit(e.id, e.by, e.parry, e.broken)
+		"roll":
+			fighter_rolled.emit(e.id, e.dir)
+		"tired":
+			too_tired.emit()
 		"hurt":
 			fighter_hurt.emit(e.id, e.by, e.amount)
 		"died":

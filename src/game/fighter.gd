@@ -1,11 +1,16 @@
 extends RefCounted
 ## État d'un combattant sur le serveur. Seul MatchSim le modifie, sauf `intent`.
 
+const Rules := preload("res://src/game/rules.gd")
+
 class Intent extends RefCounted:
 	var move_dir := Vector3.ZERO   ## horizontal, longueur <= 1
 	var run := false
 	var aim := Vector3.FORWARD     ## direction de frappe ou de tir, normalisée
 	var attack := false            ## maintenu
+	var block := false             ## maintenu
+	var roll := false              ## geste unique
+	var roll_dir := Vector3.ZERO
 	# Gestes uniques : MatchSim les remet à -1 ou false après usage.
 	var pickup := -1               ## numéro d'objet, ou Rules.PICK_NEAREST
 	var slot := -1                 ## 0 ou 1 : arme à prendre en main
@@ -34,8 +39,35 @@ var rank := 0                      ## 0 tant que la partie continue pour lui
 var last_hurt_by := 0              ## 0 : personne ou la brume
 var last_hurt_time := -1000.0
 var intent := Intent.new()
+# Combat (docs/combat.md, § 3).
+var shield := 0
+var stamina := 100.0
+var stamina_wait := 0.0
+var swing := ""                    ## arme du coup en élan, "" sinon
+var windup_left := 0.0
+var recover_left := 0.0            ## reprise ou échange
+var stagger_left := 0.0
+var roll_left := 0.0
+var roll_dir := Vector3.ZERO
+var roll_wait := 0.0               ## roulade demandée, encore valable
+var guard := false                 ## garde réellement levée
+var block_age := -1.0              ## depuis l'appui ; -1 bouton relâché
+var block_rest := 1.0              ## durée du dernier relâchement
+var parry_ready := false
+var stowed_cooldown := 0.0         ## délai de l'ensemble rangé
+var engaged_until := -1.0
 
 
 ## Arme réellement en main ; « fists » si la case est vide.
 func weapon() -> String:
 	return weapons[active_slot] if weapons[active_slot] != "" else "fists"
+
+
+## Un geste est en cours : élan, reprise, vacillement ou roulade.
+func busy() -> bool:
+	return swing != "" or recover_left > 0.0 or stagger_left > 0.0 or roll_left > 0.0
+
+
+## Intouchable au début de la roulade.
+func rolling_safe() -> bool:
+	return roll_left > Rules.ROLL_SECONDS - Rules.ROLL_SAFE + 0.001

@@ -84,13 +84,17 @@ func _snapshot(f: Fighter) -> Dictionary:
 	for o in sim.fighters_near(f.pos, Rules.SEE_FIGHTERS):
 		if o != f:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
-					"weapon": o.weapon(), "armor": o.armor, "human": o.human})
+					"weapon": o.weapon(), "armor": o.armor, "human": o.human, "shield": o.shield,
+					"guard": o.guard, "stagger": o.stagger_left > 0.0})
 	var loot: Array[Dictionary] = []
 	for item in sim.loot_near(f.pos, Rules.SEE_LOOT):
 		loot.append(item.duplicate())
 	var me := {"hp": f.hp, "armor": f.armor, "weapons": f.weapons.duplicate(), "slot": f.active_slot,
 			"arrows": f.arrows, "bandages": f.bandages, "heal_left": f.heal_left,
-			"cooldown": f.cooldown, "kills": f.kills, "rank": f.rank, "alive": f.alive}
+			"cooldown": f.cooldown, "kills": f.kills, "rank": f.rank, "alive": f.alive,
+			"shield": f.shield, "stamina": f.stamina, "windup": f.windup_left,
+			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
+			"guard": f.guard, "stowed_cooldown": f.stowed_cooldown}
 	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot}
 

@@ -6,7 +6,7 @@ extends CharacterBody3D
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 
-## Geste demandé au clavier : « pickup », « slot » ou « heal ».
+## Geste demandé au clavier : « pickup », « slot », « heal », « roll » ou « swap ».
 signal action_requested(action: String, value: int)
 
 const WALK_SPEED := 4.2
@@ -33,6 +33,8 @@ var wants_jump := false
 var wants_run := false
 var wants_descend := false   ## vol libre seulement
 var wants_attack := false    ## maintenu
+var wants_block := false     ## maintenu
+var combat: Dictionary = {}  ## copie de client.me ; vide en promenade
 var controls_enabled := true ## faux après la mort
 var healing := false         ## un soin en cours empêche de courir
 var allow_fly := false       ## vol libre, en promenade seulement
@@ -52,6 +54,7 @@ var _legs: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _phase := 0.0
 var _hand: Node3D
+var _shield: Node3D
 var _capture_click := false ## le clic qui reprend la souris n'attaque pas
 
 
@@ -114,6 +117,16 @@ func aim_direction() -> Vector3:
 ## Main droite : l'arme y est accrochée par l'affichage.
 func hand_anchor() -> Node3D:
 	return _hand
+
+
+## Modèle entier : l'affichage y pose les animations de combat.
+func body() -> Node3D:
+	return _model
+
+
+## Avant-bras gauche : le bouclier y est accroché par l'affichage.
+func shield_anchor() -> Node3D:
+	return _shield
 
 
 func set_flying(value: bool) -> void:
@@ -352,6 +365,9 @@ func _build_model() -> void:
 	_hand = Node3D.new()
 	_hand.position = Vector3(0, -0.55, -0.05)
 	_arms[1].add_child(_hand)
+	_shield = Node3D.new()
+	_shield.position = Vector3(0, -0.45, 0)
+	_arms[0].add_child(_shield)
 
 
 func _build_camera() -> void:
