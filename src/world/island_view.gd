@@ -4,6 +4,7 @@ extends Node3D
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const SeaShader := preload("res://shaders/sea.gdshader")
 const RiverShader := preload("res://shaders/river.gdshader")
@@ -40,8 +41,6 @@ const STONE := Color(0.66, 0.63, 0.58)
 const STONE_DARK := Color(0.50, 0.47, 0.45)
 const WOOD := Color(0.45, 0.29, 0.16)
 const WOOD_DARK := Color(0.29, 0.18, 0.10)
-const THATCH := Color(0.80, 0.63, 0.29)
-const PLASTER := Color(0.91, 0.84, 0.68)
 const TILE := Color(0.72, 0.31, 0.19)
 const SLATE := Color(0.26, 0.31, 0.41)
 const GLASS := Color(0.16, 0.19, 0.24)
@@ -419,7 +418,7 @@ func _build_buildings() -> void:
 		var s: Vector3 = b.size
 		var depth := _foundation(xf, s.x * 0.5, s.z * 0.5)
 		match b.kind:
-			"hut", "house", "manor": _home(chunk, xf, b, depth)
+			_ when BuildingPlan.enterable(b.kind): _home(chunk, xf, b, depth)
 			"well": _well(mb, body, xf, depth)
 			"field": _field(mb, xf, s)
 			"castle_wall", "town_wall": _wall(mb, body, xf, s, depth, b.tint)
@@ -955,12 +954,13 @@ static func map_image(island) -> Image:
 	for b in d.bridges:
 		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, Vector2(b.length + 4.0, 8), WOOD_DARK)
 	for b in d.buildings:
-		var colors := {"hut": THATCH.darkened(0.25), "house": TILE, "manor": SLATE, "well": GLASS,
+		var colors := {"well": GLASS,
 				"field": Color(0.85, 0.72, 0.30), "town_wall": Color(0.32, 0.30, 0.30), "town_tower": Color(0.25, 0.22, 0.22),
 				"castle_wall": Color(0.30, 0.28, 0.30), "castle_tower": SLATE.darkened(0.2),
 				"castle_gate": WOOD_DARK, "castle_keep": Color(0.42, 0.40, 0.45)}
 		var size := Vector2(maxf(b.size.x, 6.0), maxf(b.size.z, 6.0))
-		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, size, colors[b.kind])
+		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, size, HomeCatalog.HOMES[b.kind].map_color
+				if BuildingPlan.enterable(b.kind) else colors[b.kind])
 	return img
 
 

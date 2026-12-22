@@ -3,6 +3,7 @@ extends RefCounted
 ## l'on voit correspond aux murs que la simulation connaît.
 
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 
 const FLOOR := BuildingPlan.FLOOR
@@ -11,10 +12,7 @@ const STONE_DARK := Color(0.50, 0.47, 0.45)
 const WOOD := Color(0.45, 0.29, 0.16)
 const WOOD_DARK := Color(0.29, 0.18, 0.10)
 const PLANK := Color(0.55, 0.39, 0.24)
-const THATCH := Color(0.80, 0.63, 0.29)
-const PLASTER := Color(0.91, 0.84, 0.68)
 const TILE := Color(0.72, 0.31, 0.19)
-const SLATE := Color(0.26, 0.31, 0.41)
 const GLASS := Color(0.16, 0.19, 0.24)
 const LINEN := Color(0.85, 0.80, 0.70)
 const FLAME := Color(1.0, 0.55, 0.15)
@@ -28,22 +26,10 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
 	var tint: float = b.tint
-	var wall: Color
-	var roof: Color
-	var trim: Color
-	match b.kind:
-		"hut":
-			wall = WOOD.lerp(Color(0.62, 0.47, 0.30), tint)
-			roof = THATCH.darkened(tint * 0.2)
-			trim = WOOD_DARK
-		"house":
-			wall = PLASTER.lerp(Color(0.86, 0.69, 0.50), tint)
-			roof = TILE.lerp(Color(0.55, 0.30, 0.22), tint)
-			trim = WOOD
-		_:
-			wall = Color(0.80, 0.76, 0.66).lerp(Color(0.68, 0.68, 0.70), tint)
-			roof = SLATE.lerp(Color(0.34, 0.27, 0.38), tint)
-			trim = STONE_DARK
+	var style: Dictionary = HomeCatalog.HOMES[b.kind]
+	var wall: Color = (style.wall_colors[0] as Color).lerp(style.wall_colors[1], tint)
+	var roof: Color = (style.roof_colors[0] as Color).lerp(style.roof_colors[1], tint)
+	var trim: Color = style.trim
 	# Fondations et plancher.
 	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, FLOOR - 0.03, hz), STONE_DARK)
 	mb.box(xf, Vector3(-hx + 0.02, FLOOR - 0.03, -hz + 0.02), Vector3(hx - 0.02, FLOOR, hz - 0.02), PLANK)
@@ -53,10 +39,10 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		mb.box(xf, Vector3(x - 0.02, FLOOR, -hz + 0.1), Vector3(x + 0.02, FLOOR + 0.006, hz - 0.1), WOOD)
 	for box: AABB in plan.walls:
 		mb.box(xf, box.position, box.end, wall)
-	_corners(mb, xf, b.kind, hx, hz, s.y, trim)
+	_corners(mb, xf, style, hx, hz, s.y, trim)
 	for side in 4:
-		_side(mb, xf, b.kind, plan, side, hx, hz, s.y, trim)
-	_roof(mb, xf, b.kind, plan, hx, hz, s.y, roof, wall)
+		_side(mb, xf, style, plan, side, hx, hz, s.y, trim)
+	_roof(mb, xf, style, plan, hx, hz, s.y, roof, wall)
 	_door(mb, glow, xf, plan, hz, trim)
 	for item: Dictionary in plan.furniture:
 		_furniture(mb, glow, xf, item.kind, item.box, plan, tint)
@@ -73,9 +59,9 @@ static func _face(xf: Transform3D, side: int, hx: float, hz: float) -> Array:
 	return [xf * Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-hx, 0, 0)), 1.0, hz]
 
 
-static func _corners(mb: MeshBuilder, xf: Transform3D, kind: String, hx: float, hz: float,
+static func _corners(mb: MeshBuilder, xf: Transform3D, style: Dictionary, hx: float, hz: float,
 		height: float, trim: Color) -> void:
-	var r: float = {"hut": 0.16, "house": 0.13, "manor": 0.28}[kind]
+	var r: float = style.post
 	for x: float in [-hx, hx]:
 		for z: float in [-hz, hz]:
 			# Le montant dépasse surtout vers le dehors.
@@ -84,7 +70,7 @@ static func _corners(mb: MeshBuilder, xf: Transform3D, kind: String, hx: float, 
 
 
 ## Soubassement, bandeaux, encadrements et volets d'un mur.
-static func _side(mb: MeshBuilder, xf: Transform3D, kind: String, plan: Dictionary, side: int,
+static func _side(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dictionary, side: int,
 		hx: float, hz: float, height: float, trim: Color) -> void:
 	var face := _face(xf, side, hx, hz)
 	var f: Transform3D = face[0]
@@ -95,11 +81,11 @@ static func _side(mb: MeshBuilder, xf: Transform3D, kind: String, plan: Dictiona
 	if side == 0:
 		var d: float = plan.door_w * 0.5 + 0.12
 		spans = [[-half, plan.door_x - d], [plan.door_x + d, half]]
-	if kind != "hut":
+	if style.plinth:
 		for span: Array in spans:
 			mb.box(f, Vector3(span[0], -0.2, 0), Vector3(span[1], 0.5, 0.08), STONE_DARK)
 	mb.box(f, Vector3(-half, height - 0.38, -0.04), Vector3(half, height - 0.12, 0.09), trim)
-	if kind == "manor":
+	if style.upper_windows:
 		mb.box(f, Vector3(-half, height * 0.55, 0), Vector3(half, height * 0.55 + 0.22, 0.1), trim)
 		# Fenêtres hautes, vitrées : décor seulement.
 		for x: float in ([-0.6, 0.0, 0.6] if side < 2 else [0.0]):
@@ -125,17 +111,17 @@ static func _side(mb: MeshBuilder, xf: Transform3D, kind: String, plan: Dictiona
 		mb.box(f, Vector3(x - r - 0.07, hi, -t - 0.05), Vector3(x + r + 0.07, hi + 0.1, 0.07), trim)
 
 
-static func _roof(mb: MeshBuilder, xf: Transform3D, kind: String, plan: Dictionary, hx: float,
+static func _roof(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dictionary, hx: float,
 		hz: float, y: float, roof: Color, wall: Color) -> void:
 	var rise: float = plan.rise
-	mb.gable(xf, hx, hz, y, rise, roof, wall.darkened(0.1), 0.6 if kind == "hut" else 0.45)
+	mb.gable(xf, hx, hz, y, rise, roof, wall.darkened(0.1), style.overhang)
 	# Pignons vus de l'intérieur.
 	var inner := wall.darkened(0.2)
 	mb.tri(xf * Vector3(hx, y, -hz), xf * Vector3(hx, y, hz), xf * Vector3(hx, y + rise, 0), inner)
 	mb.tri(xf * Vector3(-hx, y, hz), xf * Vector3(-hx, y, -hz), xf * Vector3(-hx, y + rise, 0), inner)
 	# Charpente : entraits, poinçons et panne faîtière.
 	var frames := maxi(int(hx * 2.0 / 2.6), 2)
-	var r := 0.09 if kind == "hut" else 0.13
+	var r: float = style.beam
 	for k in range(1, frames):
 		var x := -hx + k * hx * 2.0 / frames
 		mb.box(xf, Vector3(x - r, y - 0.26, -hz + 0.05), Vector3(x + r, y - 0.02, hz - 0.05), WOOD_DARK)

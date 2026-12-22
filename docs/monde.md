@@ -1,5 +1,17 @@
 # Monde : maisons, buissons, heure et météo
 
+## Où changer quoi
+
+| Pour changer | Modifier |
+|---|---|
+| Tailles, couleurs, portes, fenêtres, meubles, nouvelle sorte de maison | `HOMES` dans `src/world/home_catalog.gd` |
+| Nombre et sorte de maisons par village | `TIERS` dans `src/world/island_generator.gd` |
+| Nombre et emplacement des buissons | `BUSHES` dans `src/world/island_generator.gd` |
+| Conditions pour être caché | `HIDE_*` dans `match_sim.gd`, `HIDDEN_*` dans `bot_brain.gd` |
+| Durée du jour, heures, sortes de temps et leurs chances, effet sur la vue | constantes en tête de `src/world/weather.gd` |
+| Couleurs du ciel, force des lumières, pluie | constantes en tête de `src/view/ambience.gd` |
+| Part du butin dans les maisons | `INDOORS` dans `src/game/loot_table.gd` |
+
 ## Entrer dans les maisons
 
 - Cabanes, maisons et manoirs ont une porte ouverte, des fenêtres, des meubles et un feu. Le donjon, les tours et les murs restent pleins.

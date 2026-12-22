@@ -2,6 +2,7 @@ extends RefCounted
 ## Génère une île à partir d'un numéro. Le même numéro donne toujours la même île.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -17,12 +18,16 @@ const BANK_SLOPE := 0.55
 const ROAD_GRADE_REACH := 14.0       ## demi-largeur adoucie autour d'une route
 const ROAD_MAX_GRADE := 0.65         ## dénivelé par mètre entre deux points de route
 
-## Par niveau : nombre de villages, rayon, bande de distance au rivage, maisons.
+## Par niveau : nombre de villages, rayon, bande de distance au rivage, maisons (nombre, sorte).
 const TIERS := {
-	3: {"count": 3, "radius": 58.0, "from": 0.56, "to": 0.70, "houses": 16},
-	2: {"count": 5, "radius": 46.0, "from": 0.30, "to": 0.50, "houses": 12},
-	1: {"count": 7, "radius": 34.0, "from": 0.10, "to": 0.22, "houses": 7},
+	3: {"count": 3, "radius": 58.0, "from": 0.56, "to": 0.70, "houses": 16, "home": "manor"},
+	2: {"count": 5, "radius": 46.0, "from": 0.30, "to": 0.50, "houses": 12, "home": "house"},
+	1: {"count": 7, "radius": 34.0, "from": 0.10, "to": 0.22, "houses": 7, "home": "hut"},
 }
+
+## Buissons : un essai tous les `gap` mètres, chance selon le lieu, `group` au plus.
+const BUSHES := {"gap": 16.0, "group": 3, "anywhere": 0.10, "forest_edge": 0.24,
+		"road": 0.34, "road_reach": 14.0, "village": 0.45, "village_reach": 16.0}
 
 var d: IslandData
 var rng := RandomNumberGenerator.new()
@@ -537,11 +542,11 @@ func _place_houses() -> void:
 				break
 			var a := rng.randf() * TAU
 			var p := centre + Vector2.from_angle(a) * rng.randf_range(12.0, radius * 0.84)
-			var size: Vector3
-			match tier:
-				1: size = Vector3(rng.randf_range(6.4, 7.8), 2.8, rng.randf_range(5.8, 6.6))
-				2: size = Vector3(rng.randf_range(8.5, 10.5), rng.randf_range(3.2, 4.2), rng.randf_range(7, 8.2))
-				_: size = Vector3(rng.randf_range(11, 13), rng.randf_range(5.5, 7.5), rng.randf_range(9, 10.2))
+			var kind: String = TIERS[tier].home
+			var style: Dictionary = HomeCatalog.HOMES[kind]
+			var size: Vector3 = style.size_min
+			for axis in 3: # toujours trois tirages : le reste de l'île n'en dépend pas
+				size[axis] = rng.randf_range(style.size_min[axis], style.size_max[axis])
 			var r := Vector2(size.x, size.z).length() * 0.5
 			var i := d.index_at(p.x, p.y)
 			if d.road_dist[i] < r + 3.0 or d.river_dist[i] < r + 6.0 or d.heights[i] < 1.2:
@@ -563,7 +568,6 @@ func _place_houses() -> void:
 			homes.append(Vector3(p.x, p.y, r))
 			placed.append(Vector3(p.x, p.y, r))
 			placed.append(Vector3(porch.x, porch.y, 0.4))
-			var kind: String = ["hut", "house", "manor"][tier - 1]
 			_add_building(kind, p, turn, size)
 			d.buildings[-1].village = index
 		if tier == 1:
@@ -710,27 +714,27 @@ func _grow_trees() -> void:
 ## routes et autour des villages.
 func _grow_bushes() -> void:
 	var forest := _noise(6, 170.0, 2)
-	const GAP := 16.0
-	var count := int(2.0 * HALF / GAP)
+	var gap: float = BUSHES.gap
+	var count := int(2.0 * HALF / gap)
 	for iz in count:
 		for ix in count:
-			var p := Vector2(ix + rng.randf(), iz + rng.randf()) * GAP - Vector2.ONE * HALF
+			var p := Vector2(ix + rng.randf(), iz + rng.randf()) * gap - Vector2.ONE * HALF
 			var roll := rng.randf()
 			var turn := rng.randf() * TAU
 			var i := d.index_at(p.x, p.y)
 			if d.heights[i] < 2.0 or d.inland[i] < 0.08:
 				continue
-			var chance := 0.10
+			var chance: float = BUSHES.anywhere
 			if absf(forest.get_noise_2d(p.x, p.y)) < 0.10:
-				chance = 0.24
-			if d.road_dist[i] < 14.0:
-				chance = 0.34
+				chance = BUSHES.forest_edge
+			if d.road_dist[i] < BUSHES.road_reach:
+				chance = BUSHES.road
 			for v in d.villages:
-				if absf(p.distance_to(v.pos) - v.radius) < 16.0:
-					chance = 0.45
+				if absf(p.distance_to(v.pos) - v.radius) < BUSHES.village_reach:
+					chance = BUSHES.village
 			if roll > chance:
 				continue
-			for k in 1 + int(roll / chance * 3.0):
+			for k in 1 + int(roll / chance * BUSHES.group):
 				var q := p + Vector2.from_angle(turn + k * 2.2) * (1.5 * k)
 				var size := 0.9 + 0.35 * fposmod(turn * 3.7 + k * 0.41, 1.0)
 				if _bush_fits(q, size):
