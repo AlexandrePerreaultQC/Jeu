@@ -29,6 +29,8 @@ const REACT_MIN := 0.12      ## délai de réaction à un coup ou à une flèche
 const REACT_MAX := 0.25
 const GUARD_MAX := 1.2       ## une garde ne se tient pas plus longtemps
 const GUARD_TAIL := 0.1      ## garde encore tenue après l'impact prévu
+const HEAD_CHANCE := 0.04      ## part des visées à la tête, selon le niveau
+const HEAD_AIM := 1.68
 const VIEW_ANGLE := 100.0    ## au-delà, un coup d'un autre que l'ennemi n'est pas vu
 const ARROW_SEEN := 15.0     ## tir de plus près : trop tard pour réagir
 const WINDED_UNDER := 25.0   ## essoufflé : on recule jusqu'à RESTED
@@ -62,6 +64,7 @@ var _spotted := 0.0         ## instant où l'ennemi a été aperçu, au plus tô
 var _engaged := -1.0        ## instant où un humain est devenu frappable
 var _in_reach_at := 0.0     ## dernière fois qu'il l'était
 var _aim_noise := Vector2.ZERO
+var _aim_head := false        ## vise la tête, rarement
 var _strafe := 1.0
 var _flee_until := 0.0
 var _last_threat := Vector2.INF
@@ -150,7 +153,7 @@ func on_attack(sim: MatchSim, other: Fighter, weapon: String) -> void:
 	decisions.swings += 1
 	var guard := lerpf(0.30, 0.55, _skill)
 	var roll := lerpf(0.10, 0.25, _skill)
-	var parry := lerpf(0.0, 0.10, _skill)
+	var parry := lerpf(0.04, 0.10, _skill)
 	var draw := sim.rng.randf()
 	var choice := Defence.NONE
 	if draw < guard:
@@ -441,6 +444,7 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 	if slot != f.active_slot:
 		f.intent.slot = slot
 	_aim_noise = Vector2(sim.rng.randfn(0.0, 0.6), sim.rng.randfn(0.0, 0.6)).limit_length(1.0) * _error
+	_aim_head = sim.rng.randf() < HEAD_CHANCE * (0.5 + _skill)
 	if sim.rng.randf() < 0.12:
 		_strafe = -_strafe
 
@@ -849,7 +853,7 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 	var weapon := f.weapon()
 	var stats: Dictionary = Rules.WEAPONS[weapon]
 	var from := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
-	var at := _enemy.pos + Vector3.UP * 1.0
+	var at := _enemy.pos + Vector3.UP * (HEAD_AIM if _aim_head else 1.0)
 	var dist := Vector2(at.x - from.x, at.z - from.z).length()
 	var shot: bool = stats.speed > 0.0
 	if shot:
@@ -866,7 +870,8 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 		if side.length() > 0.01:
 			aim = aim.rotated(side.normalized(), _aim_noise.y * 0.3)
 	else:
-		aim = Vector3(aim.x, 0, aim.z).rotated(Vector3.UP, _aim_noise.x).normalized()
+		# La hauteur compte : un coup à plat depuis un talus toucherait la tête.
+		aim = aim.rotated(Vector3.UP, _aim_noise.x)
 	intent.aim = aim
 	if sim.time < Rules.TRUCE or sim.time - _spotted < _reaction:
 		return

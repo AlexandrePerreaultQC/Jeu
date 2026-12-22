@@ -36,7 +36,7 @@ Demande d'Alexandre : barre d'endurance, roulade, blocage, deux ensembles d'arme
 ### Bouclier et garde
 
 - **Bouclier** : nouvel objet, un seul par combattant, niveau 1 (bois) ou 2 (fer). Il sert avec toute arme à une main, reste au dos avec une arme à deux mains, se ramasse seulement s'il est meilleur (l'ancien tombe) et tombe à la mort. L'ensemble typique est donc épée et bouclier d'un côté, arc de l'autre.
-- **Garde** : clic droit (ou V) maintenu. Elle couvre 60° de chaque côté de la visée, à 3 m/s au plus, et annule un soin en cours sans consommer le bandage. Attaquer baisse la garde jusqu'à la fin de la reprise ; elle remonte seule si le bouton est encore tenu. Tombée à bout d'endurance ou brisée, elle exige en revanche un **nouvel appui** et 20 d'endurance. Avec un arc ou une arbalète, l'appui est refusé et signalé au joueur.
+- **Garde** : clic droit (ou V) maintenu. Elle couvre 60° de chaque côté de la visée, à 3 m/s au plus, et annule un soin en cours sans consommer le bandage. Attaquer baisse la garde jusqu'à la fin de la reprise ; elle remonte seule si le bouton est encore tenu. Tombée à bout d'endurance ou brisée, elle exige en revanche un **nouvel appui** et 20 d'endurance. Avec un arc ou une arbalète, le même bouton **vise** (voir « Visée »).
 
 | Garde | Dégâts qui passent | Endurance perdue par coup | Flèches |
 |---|---|---|---|
@@ -68,12 +68,25 @@ Demande d'Alexandre : barre d'endurance, roulade, blocage, deux ensembles d'arme
 
 Trêve : ni dégâts, ni perte de garde, ni parade.
 
+### Visée (arc et arbalète)
+
+- Clic droit ou V tenu avec une arme de tir : caméra par-dessus l'épaule droite (recul 2,6 m, champ 48° au lieu de 70°, souris plus fine), réticule fin, marche à 2,6 m/s (`AIM_SPEED`), personnage et bras tournés vers la cible. Impossible en roulade ou en vacillant. Ce n'est pas une garde : rien n'est arrêté.
+- La flèche part de 1,4 m au-dessus des pieds vers le point visé au centre de l'écran (le rayon de la caméra s'arrête sur le décor et les combattants : pas de parallaxe).
+- Précision : un humain qui tire **en marchant sans viser** subit un écart de 2° au plus (`HIP_SPREAD`). À l'arrêt ou en visant, la flèche va exactement au réticule. Les bots gardent leur propre erreur.
+- Le serveur déduit la visée de `move.block` et de l'arme (`Fighter.aiming`) : aucun nouveau message.
+
+### Coup à la tête
+
+- Tête : de 1,5 à 1,95 m au-dessus des pieds. Flèche : hauteur de la trajectoire au plus près de l'axe du corps, à 0,35 m au plus de celui-ci. Mêlée : hauteur donnée par la visée verticale à la distance de la cible.
+- Dégâts × 1,75 (flèche) ou × 1,4 (mêlée), sur ce qui passe la garde : la perte d'endurance du défenseur ne change pas. Le serveur décide ; `hurt` gagne `head: true`, signal client `headshot(id, by)`, texte « Tête ! » et tintement.
+- Bots : ils visent la tête 2 à 6 % du temps (selon leur niveau), et à la hauteur réelle de la cible, pour qu'un talus ne donne pas de coups à la tête.
+
 ## 2. Touches
 
 | Geste | Touche |
 |---|---|
 | Attaquer | clic gauche (maintenu : répète) |
-| Bloquer, parer | clic droit maintenu, ou touche physique V |
+| Bloquer, parer ; viser (arc, arbalète) | clic droit maintenu, ou touche physique V |
 | Rouler | Ctrl gauche, ou bouton latéral de la souris |
 | Échanger d'ensemble | clic de molette, ou touche physique Q (A en AZERTY) |
 | Prendre l'ensemble 1 ou 2 | 1 et 2, comme avant |
@@ -183,7 +196,7 @@ Ordre du tour d'un combattant, `dt` étant sa durée :
 - `act` gagne `roll` (`v` : angle entier de 0 à 359 degrés, même convention que `heading` : 0 vers -Z) et `swap` (`v` ignoré). Le serveur calcule l'échange depuis l'ensemble actif ou déjà demandé, pour qu'un double clic revienne au point de départ.
 - `snap.me` gagne `shield`, `stamina`, `windup` (restant), `recover`, `stagger`, `roll_left`, `guard`, `guard_lock` (bool), `stowed_cooldown`.
 - `snap.fighters[]` gagne `shield` (niveau porté), `guard: bool`, `stagger: bool`.
-- `match_client.gd` : mêmes champs, valeurs neutres au départ (`stamina` 100) ; signaux `fighter_blocked(id: int, by: int, parry: bool, broken: bool)`, `fighter_rolled(id: int, dir: Vector3)`, `too_tired`, `guard_refused` (émis chez le client, à l'appui sur la garde avec une arme de tir : le HUD affiche « Pas de garde avec un arc ») ; `send_move(dir, run, aim, attack, pos, block := false)`.
+- `match_client.gd` : mêmes champs, valeurs neutres au départ (`stamina` 100) ; signaux `fighter_blocked(id: int, by: int, parry: bool, broken: bool)`, `fighter_rolled(id: int, dir: Vector3)`, `too_tired`  ; `send_move(dir, run, aim, attack, pos, block := false)`.
 
 ### Joueur (développeur-jeu)
 
@@ -218,7 +231,7 @@ Chaque bot reçoit à sa création, avec `sim.rng`, un niveau `_skill` entre 0 e
 
 | Situation | Comportement |
 |---|---|
-| Un ennemi à portée commence un coup vers lui | une seule décision par coup, 0,12 à 0,25 s après le départ : garde 30 à 55 %, roulade de côté ou en arrière 10 à 25 %, parade 0 à 10 %, sinon rien. La dague passe donc presque toujours, la hache rarement |
+| Un ennemi à portée commence un coup vers lui | une seule décision par coup, 0,12 à 0,25 s après le départ : garde 30 à 55 %, roulade de côté ou en arrière 10 à 25 %, parade 4 à 10 %, sinon rien. La dague passe donc presque toujours, la hache rarement |
 | Flèche tirée vers lui de plus de 15 m (événement `arrow` du tic précédent) | roulade de côté 15 à 30 %, ou bouclier levé 40 % |
 | Endurance | n'attaque que s'il lui reste ensuite de quoi rouler (25), sauf si l'ennemi a moins de 25 PV ; sous 25, recule garde baissée jusqu'à 50 |
 | Rythme | après 2 à 4 coups, se dégage 0,6 à 1,2 s |

@@ -49,6 +49,8 @@ func _run() -> void:
 	_test_swap()
 	_test_shield_loot()
 	_test_engaged()
+	_test_aim()
+	_test_head()
 	print("RÉSUMÉ : île %d, partie %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_island_seed, _match_seed, _checks, _failures, _errors.count])
 	quit(0 if _failures == 0 and _errors.count == 0 else 1)
@@ -660,3 +662,67 @@ func _test_engaged() -> void:
 		full += int(sim.step_dt(a) > 0.0)
 		_step(sim)
 	_check(full == 5, "bot toujours engagé après 3 s : %d tours sur 20" % full)
+
+
+## Direction de flèche d'un tir de a, visée horizontale, en marchant ou non.
+func _shot_dir(moving: bool, aiming: bool) -> Vector3:
+	var sim := _pair("bow", "fists", 0, 0.0, 5.0)
+	var a := sim.fighters[0]
+	a.intent.move_dir = Vector3.BACK if moving else Vector3.ZERO
+	a.intent.block = aiming
+	a.intent.attack = true
+	_step(sim)
+	_check(a.aiming == aiming and not a.guard, "visée : %s, garde %s" % [a.aiming, a.guard])
+	for e in _events:
+		if e.t == "arrow":
+			return e.dir
+	_check(false, "aucune flèche")
+	return Vector3.ZERO
+
+
+func _test_aim() -> void:
+	_check(_shot_dir(false, false).is_equal_approx(Vector3.RIGHT), "tir à l'arrêt dévié")
+	_check(_shot_dir(true, true).is_equal_approx(Vector3.RIGHT), "tir visé en marchant dévié")
+	var loose := _shot_dir(true, false)
+	_check(not loose.is_equal_approx(Vector3.RIGHT)
+			and loose.angle_to(Vector3.RIGHT) <= deg_to_rad(Rules.HIP_SPREAD) * 1.5,
+			"écart en marchant : %s" % loose)
+	_check(Rules.move_speed(true, false, false, false, false, true) == Rules.AIM_SPEED,
+			"vitesse en visée")
+	var sim := _pair("sword")
+	var a := sim.fighters[0]
+	a.intent.block = true
+	_step(sim)
+	_check(a.guard and not a.aiming, "l'épée doit garder, pas viser")
+
+
+## Dégâts d'un coup de a vers un point à `height` des pieds de la cible, et drapeau tête.
+func _head_case(weapon: String, height: float, side := 0.0, dist := 1.5) -> Array:
+	_events.clear()
+	var sim := _pair(weapon, "fists", 0, 0.0, dist)
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	var from := a.pos + Vector3.UP * Rules.SHOT_HEIGHT
+	a.intent.aim = (b.pos + Vector3(0, height, side) - from).normalized()
+	_swing(sim)
+	var head := false
+	for e in _events:
+		if e.t == "hurt":
+			head = e.get("head", false)
+	return [Rules.MAX_HP - b.hp, head]
+
+
+func _test_head() -> void:
+	for weapon: String in ["sword", "bow"]:
+		var damage: float = Rules.WEAPONS[weapon].damage
+		var factor: float = Rules.HEAD_ARROW if weapon == "bow" else Rules.HEAD_MELEE
+		var dist := 6.0 if weapon == "bow" else 1.5
+		var body := _head_case(weapon, 1.1, 0.0, dist)
+		var head := _head_case(weapon, 1.7, 0.0, dist)
+		_check(is_equal_approx(body[0], damage) and not body[1], "%s au corps : %s" % [weapon, body])
+		_check(is_equal_approx(head[0], damage * factor) and head[1],
+				"%s à la tête : %s" % [weapon, head])
+		var over := _head_case(weapon, 2.15, 0.0, dist)
+		_check(not over[1], "%s au-dessus de la tête : %s" % [weapon, over])
+	var beside := _head_case("bow", 1.7, 0.5, 6.0)
+	_check(beside[0] > 0.0 and not beside[1], "flèche à côté de la tête : %s" % [beside])

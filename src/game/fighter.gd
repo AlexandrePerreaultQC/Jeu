@@ -60,6 +60,7 @@ var guard_lock := 0
 var steady_until := 0.0            ## pas de vacillement avant cet instant
 var stowed_cooldown := 0.0         ## délai de l'ensemble rangé
 var engaged_until := -1.0
+var aiming := false                ## humain qui vise (bouton de garde, arme de tir)
 
 
 ## Arme réellement en main ; « fists » si la case est vide.
