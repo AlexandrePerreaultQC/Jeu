@@ -111,6 +111,7 @@ func step() -> void:
 		_act(turns[k], spans[k])
 	for k in turns.size():
 		_move(turns[k], spans[k])
+	_separate()
 	for k in turns.size():
 		var f := turns[k]
 		f.cooldown = maxf(f.cooldown - spans[k], 0.0)
@@ -202,6 +203,54 @@ func _move(f: Fighter, dt: float) -> void:
 		f.heading = atan2(-moved.x, -moved.y)
 	if i.attack and (i.aim.x != 0.0 or i.aim.z != 0.0):
 		f.heading = atan2(-i.aim.x, -i.aim.z)
+
+
+## Écarte les vivants qui se chevauchent. Le serveur ne déplace jamais un humain
+## (sa position serait ensuite refusée) : c'est le bot qui cède, et deux humains
+## s'écartent chacun chez soi (player.gd).
+func _separate() -> void:
+	var gap := Rules.MIN_SEPARATION
+	for i in fighters.size():
+		var a := fighters[i]
+		if not a.alive:
+			continue
+		for j in range(i + 1, fighters.size()):
+			var b := fighters[j]
+			if not b.alive or (a.human and b.human):
+				continue
+			var dx := b.pos.x - a.pos.x
+			var dz := b.pos.z - a.pos.z
+			if dx * dx + dz * dz >= gap * gap or absf(b.pos.y - a.pos.y) >= Rules.MELEE_HEIGHT:
+				continue
+			var dist := sqrt(dx * dx + dz * dz)
+			# Exactement au même point : une direction tirée des numéros.
+			var away := Vector2(dx, dz) / dist if dist > 0.001 \
+					else Vector2.from_angle(a.id * 2.4 + b.id)
+			var push := away * (gap - dist + 0.001)
+			if a.human:
+				_push(b, push)
+			elif b.human:
+				_push(a, -push)
+			else:
+				# Si l'un est contre un mur, l'autre fait tout le chemin.
+				var moved_a := _push(a, -push * 0.5)
+				var moved_b := _push(b, push * (0.5 if moved_a else 1.0))
+				if moved_a and not moved_b:
+					_push(a, -push * 0.5)
+
+
+## Pousse un bot sans l'enfoncer dans un obstacle : au besoin le long du mur.
+func _push(f: Fighter, offset: Vector2) -> bool:
+	var free := ground.is_free(f.pos.x, f.pos.z)
+	var side := offset.orthogonal()
+	for step: Vector2 in [offset, Vector2(offset.x, 0.0), Vector2(0.0, offset.y), side, -side]:
+		var x := f.pos.x + step.x
+		var z := f.pos.z + step.y
+		if step.length_squared() < 0.0001 or (free and not ground.is_free(x, z)):
+			continue
+		f.pos = Vector3(x, ground.ground_y(x, z), z)
+		return true
+	return false
 
 
 func _apply_claim(f: Fighter, claim: Vector3) -> void:
@@ -307,6 +356,8 @@ func _move_arrows() -> void:
 func _hit(target: Fighter, by: int, damage: float, cause: String) -> void:
 	if time <= Rules.TRUCE:
 		return
+	if target.human and not fighters[by - 1].human:
+		damage *= Rules.BOT_VS_HUMAN
 	_damage.append({"to": target, "by": by, "amount": damage * Rules.ARMOR_FACTOR[target.armor],
 			"cause": cause})
 
@@ -422,35 +473,14 @@ func _drop(around: Vector3, kind: String, item: String, amount: int) -> void:
 	add_loot(kind, item, amount, at)
 
 
-func _in_reach(f: Fighter, item: Dictionary) -> bool:
-	var pos: Vector3 = item.pos
-	return Vector2(pos.x - f.pos.x, pos.z - f.pos.z).length() <= Rules.PICKUP_RANGE \
-			and absf(pos.y - f.pos.y) < Rules.MELEE_HEIGHT
-
-
-func _wanted(f: Fighter, item: Dictionary) -> bool:
-	match item.kind:
-		"armor":
-			return item.amount > f.armor
-		"bandage":
-			return f.bandages < Rules.MAX_BANDAGES
-		"arrows":
-			return f.arrows < Rules.MAX_ARROWS
-	return true
-
-
 func _pickup(f: Fighter, id: int) -> void:
 	var item: Dictionary
 	if id == Rules.PICK_NEAREST:
-		var best := INF
-		for other in loot_near(f.pos, Rules.PICKUP_RANGE):
-			var dist: float = f.pos.distance_squared_to(other.pos)
-			if dist < best and _in_reach(f, other) and _wanted(f, other):
-				best = dist
-				item = other
-	elif loot.has(id) and _in_reach(f, loot[id]):
+		item = Rules.nearest_pickup(f.pos, loot_near(f.pos, Rules.PICKUP_RANGE),
+				f.armor, f.bandages, f.arrows)
+	elif loot.has(id) and Rules.in_reach(f.pos, loot[id].pos):
 		item = loot[id]
-	if item.is_empty() or not _wanted(f, item):
+	if item.is_empty() or not Rules.wants(item, f.armor, f.bandages, f.arrows):
 		return
 	events.append({"t": "picked", "id": f.id, "loot": item.id})
 	match item.kind:

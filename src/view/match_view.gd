@@ -70,6 +70,7 @@ func _sync_fighters(delta: float) -> void:
 			_fighters[id].apply(info)
 		else:
 			var view := FighterView.new()
+			view.delay = _client.view_delay
 			add_child(view)
 			view.setup(info)
 			_fighters[id] = view

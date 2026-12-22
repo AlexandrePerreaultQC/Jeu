@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## le joueur local, les bots et le réseau l'écriront de la même façon.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const Rules := preload("res://src/game/rules.gd")
 
 ## Geste demandé au clavier : « pickup », « slot » ou « heal ».
 signal action_requested(action: String, value: int)
@@ -19,6 +20,7 @@ const GRAVITY := 18.0
 const MAX_FLOOR_ANGLE := 48.0 ## degrés
 const STEP_HEIGHT := 0.4      ## marche franchie sans sauter (bord de pont, pierre)
 const SWIM_Y := -1.25         ## hauteur des pieds à la nage (mer à y = 0)
+const MIN_GAP := Rules.MIN_SEPARATION
 const RESCUE_DEPTH := 3.0     ## sous le relief de plus que cela : on replace le joueur
 
 ## À fixer avant add_child : clavier, souris et caméra.
@@ -34,6 +36,7 @@ var wants_attack := false    ## maintenu
 var controls_enabled := true ## faux après la mort
 var healing := false         ## un soin en cours empêche de courir
 var allow_fly := false       ## vol libre, en promenade seulement
+var blockers := PackedVector3Array() ## pieds des combattants proches, à ne pas traverser
 
 var flying := false
 var swimming := false
@@ -185,6 +188,7 @@ func _physics_process(delta: float) -> void:
 		_fly(delta)
 	else:
 		_walk_or_swim(delta)
+		_keep_apart(delta)
 	_keep_in_world()
 	_animate(delta)
 
@@ -218,6 +222,23 @@ func _walk_or_swim(delta: float) -> void:
 	move_and_slide()
 	if grounded and velocity.y <= 0.0 and is_on_wall() and flat.length() > 0.1:
 		_try_step(before, wanted)
+
+
+## S'écarte des autres combattants, sans entrer dans les murs. Fait chez le joueur :
+## le serveur n'a ainsi jamais à corriger sa position.
+func _keep_apart(delta: float) -> void:
+	for other in blockers:
+		if absf(other.y - global_position.y) >= Rules.MELEE_HEIGHT:
+			continue
+		var away := Vector2(global_position.x - other.x, global_position.z - other.z)
+		var gap := away.length()
+		if gap >= MIN_GAP:
+			continue
+		var dir := away / gap if gap > 0.001 else Vector2.DOWN.rotated(-heading)
+		var push := minf(MIN_GAP - gap, RUN_SPEED * delta)
+		var hit := move_and_collide(Vector3(dir.x, 0.0, dir.y) * push)
+		if hit != null: # pente ou mur : on glisse le long
+			move_and_collide(hit.get_remainder().slide(hit.get_normal()))
 
 
 ## Monte une petite marche : on essaie plus haut, on avance, puis on redescend.

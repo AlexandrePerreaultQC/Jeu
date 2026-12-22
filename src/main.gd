@@ -15,6 +15,8 @@ const EnetLink := preload("res://src/net/enet_link.gd")
 const MatchView := preload("res://src/view/match_view.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
+const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
+const OFFLINE_DELAY := 0.07 ## retard d'affichage hors ligne : un peu plus d'un tic
 
 enum Mode { OFFLINE, WALK, ONLINE }
 
@@ -33,6 +35,8 @@ var _loading: CanvasLayer
 var _thread: Thread
 var _view_script: GDScript
 var _rng := RandomNumberGenerator.new()
+var _notice: Label
+var _confirm_until := 0
 
 
 func _ready() -> void:
@@ -42,6 +46,7 @@ func _ready() -> void:
 		if script.can_instantiate():
 			_view_script = script
 	_build_loading_screen()
+	_build_notice()
 	var seed_value := _random_seed()
 	var address := ""
 	for arg in OS.get_cmdline_user_args():
@@ -103,6 +108,8 @@ func _generate(seed_value: int, match_seed: int) -> Dictionary:
 
 
 func _process(delta: float) -> void:
+	if _notice.visible and Time.get_ticks_msec() > _confirm_until:
+		_notice.visible = false
 	if _thread != null:
 		if not _thread.is_alive():
 			var result: Dictionary = _thread.wait_to_finish()
@@ -134,6 +141,12 @@ func _physics_process(delta: float) -> void:
 	if player.controls_enabled:
 		client.send_move(player.move_dir, player.wants_run, player.aim_direction(),
 				player.wants_attack, player.global_position)
+	var near := PackedVector3Array()
+	if player.controls_enabled:
+		for info: Dictionary in client.fighters.values():
+			if player.global_position.distance_squared_to(info.pos) < 9.0:
+				near.append(info.pos)
+	player.blockers = near
 	client.update(delta)
 	if mode == Mode.ONLINE and (_link as EnetLink).failed and client.winner_id == 0:
 		_loading.visible = true
@@ -156,6 +169,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_link = LocalLink.new(server, 1)
 		client = MatchClient.new()
 		client.setup(_link, data)
+		server.snapshot_ticks = 1
+		client.view_delay = OFFLINE_DELAY
 	if client != null:
 		client.data = data
 		client.update(0.0) # accueil et position de départ
@@ -217,6 +232,8 @@ func _add_missing_lights() -> void:
 
 
 func _free_island() -> void:
+	_confirm_until = 0
+	_notice.visible = false
 	for node: Node in [_hud, _match_view, player, _view]:
 		if node != null:
 			remove_child(node)
@@ -251,11 +268,42 @@ func _build_loading_screen() -> void:
 	_loading.add_child(label)
 
 
+func _build_notice() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	_notice = Label.new()
+	_notice.text = "Partie en cours : appuyez encore sur R pour l'abandonner"
+	_notice.visible = false
+	_notice.add_theme_font_size_override("font_size", 28)
+	_notice.add_theme_color_override("font_outline_color", Color.BLACK)
+	_notice.add_theme_constant_override("outline_size", 6)
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_notice.offset_top = 160.0
+	_notice.offset_bottom = 200.0
+	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_notice)
+
+
+## R : en pleine partie (vivant, pas de gagnant), il faut appuyer deux fois.
+func _restart_pressed() -> void:
+	if _thread != null:
+		return
+	var playing: bool = mode == Mode.OFFLINE and client != null and client.me.alive \
+			and client.winner_id == 0
+	if playing and Time.get_ticks_msec() > _confirm_until:
+		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
+		_notice.visible = true
+		return
+	new_island(_random_seed())
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo \
 			and (event.keycode == KEY_R or event.physical_keycode == KEY_R) \
 			and mode != Mode.ONLINE:
-		new_island(_random_seed())
+		_restart_pressed()
 
 
 func _exit_tree() -> void:

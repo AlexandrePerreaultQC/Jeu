@@ -597,6 +597,13 @@ func _mark_blocked() -> void:
 			# Un mur mince entre deux points doit quand même bloquer la case la plus proche.
 			if absf(local.x) <= maxf(half.x, 2.1) and absf(local.y) <= maxf(half.y, 2.1):
 				d.blocked[i] = 1)
+	# Tourelles du donjon : toute case qui touche le disque est pleine.
+	for turret in d.keep_turrets():
+		var centre: Vector2 = turret.pos
+		var reach := IslandData.TURRET_RADIUS + CELL * 0.71
+		_for_cells(centre, reach + CELL, func(i: int, _dist: float) -> void:
+			if d.cell_pos(i).distance_to(centre) < reach:
+				d.blocked[i] = 1)
 
 
 # --- Départs et végétation --------------------------------------------------

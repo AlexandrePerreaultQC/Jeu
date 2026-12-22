@@ -512,15 +512,18 @@ func _update_gear(me: Dictionary) -> void:
 	_heal_bar.value = Rules.HEAL_SECONDS - float(me.heal_left)
 
 
-## L'objet le plus proche à portée de la touche E.
+## L'objet que la touche E prendra ; à défaut, le plus proche à portée et pourquoi
+## il reste au sol.
 func _update_pickup(me: Dictionary, p: Vector3) -> void:
-	var best: Dictionary = {}
-	var near := Rules.PICKUP_RANGE
-	for item: Dictionary in _client.loot.values():
-		var d := p.distance_to(item.pos)
-		if d <= near:
-			near = d
-			best = item
+	var best := Rules.nearest_pickup(p, _client.loot.values(), me.armor, me.bandages, me.arrows)
+	var takes := not best.is_empty()
+	if not takes:
+		var near := INF
+		for item: Dictionary in _client.loot.values():
+			var d := p.distance_squared_to(item.pos)
+			if d < near and Rules.in_reach(p, item.pos):
+				near = d
+				best = item
 	_pickup_label.visible = not best.is_empty()
 	if best.is_empty():
 		return
@@ -546,4 +549,4 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 			name_text = "Flèches (%d)" % best.amount
 			if int(me.arrows) >= Rules.MAX_ARROWS:
 				note = " — carquois plein"
-	_pickup_label.text = "E : prendre %s%s" % [name_text, note]
+	_pickup_label.text = "%s%s%s" % ["E : prendre " if takes else "", name_text, note]

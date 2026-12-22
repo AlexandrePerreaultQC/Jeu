@@ -26,6 +26,10 @@ const MELEE_HEIGHT := 2.0
 const SHOT_HEIGHT := 1.4
 const ARROW_HIT_RADIUS := 0.6
 
+const MIN_SEPARATION := 0.8   ## écart horizontal minimal entre deux combattants vivants
+const BOT_VS_HUMAN := 0.6     ## part des dégâts d'un bot qui atteint un humain
+const HUMAN_GRACE := 1.0      ## secondes au moins avant le premier coup d'un bot sur un humain
+
 const GATE_SURVIVORS := 10
 const GATE_TIME := 1200.0
 
@@ -61,6 +65,38 @@ const MIST: Array[Array] = [
 const FINALE: Array[Array] = [
 	[180.0, -1.0, 60.0, 8.0], [240.0, 60.0, 60.0, 10.0], [360.0, 60.0, 0.0, 12.0],
 ]
+
+
+## Objet assez près pour être ramassé.
+static func in_reach(pos: Vector3, item_pos: Vector3) -> bool:
+	return Vector2(item_pos.x - pos.x, item_pos.z - pos.z).length() <= PICKUP_RANGE \
+			and absf(item_pos.y - pos.y) < MELEE_HEIGHT
+
+
+## Objet utile à qui porte cette armure, ces bandages et ces flèches.
+static func wants(item: Dictionary, armor: int, bandages: int, arrows: int) -> bool:
+	match item.kind:
+		"armor":
+			return item.amount > armor
+		"bandage":
+			return bandages < MAX_BANDAGES
+		"arrows":
+			return arrows < MAX_ARROWS
+	return true
+
+
+## L'objet que prend la touche E : le plus proche des objets utiles à portée ({} s'il
+## n'y en a pas). Sert au serveur comme à l'affichage.
+static func nearest_pickup(pos: Vector3, items: Array, armor: int, bandages: int,
+		arrows: int) -> Dictionary:
+	var found := {}
+	var best := INF
+	for item: Dictionary in items:
+		var dist: float = pos.distance_squared_to(item.pos)
+		if dist < best and in_reach(pos, item.pos) and wants(item, armor, bandages, arrows):
+			best = dist
+			found = item
+	return found
 
 
 ## État de la brume. gate_time : instant de l'ouverture, ou -1 si les portes sont fermées.

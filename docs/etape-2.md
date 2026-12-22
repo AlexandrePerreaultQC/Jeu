@@ -10,6 +10,9 @@ Les chiffres font foi dans `src/game/rules.gd` (texte exact au § 4).
 - **Vie** : 100 PV, sans régénération. Un bandage rend 40 PV après 3 s ; pendant ce temps, on marche sans courir, et attaquer annule le soin sans consommer le bandage. Maximum : 5 bandages.
 - **Armure** : niveaux 0 à 3, dégâts des armes réduits de 0, 20, 35 ou 50 %. Elle ne protège pas de la brume.
 - **Inventaire** : 2 armes, 1 armure, bandages, 40 flèches. Les poings servent si la case active est vide. Une arme ramassée remplit une case vide, sinon remplace l'arme active, qui tombe au sol. Une armure est prise seulement si elle est meilleure.
+- **Corps à corps** : deux vivants restent à 0,8 m au moins (`MIN_SEPARATION`). Le serveur pousse les bots, jamais un humain (sa position serait refusée) ; le client écarte lui-même le joueur.
+- **Répit du joueur** : un bot n'inflige à un humain que 0,6 fois les dégâts (`BOT_VS_HUMAN`) et attend au moins 1 s après l'avoir à portée avant le premier coup (`HUMAN_GRACE`). La réaction des bots commence au plus tôt à la fin de la trêve.
+- **Tourelles du donjon** : pleines pour la simulation et les bots (déplacement, vue, flèches), sans butin.
 - **Mort** : armes, armure, bandages et flèches tombent en objets séparés autour du corps.
 
 | Arme | Dégâts | Portée (m) | Délai (s) | Demi-angle |
@@ -122,6 +125,10 @@ const ARMOR_FACTOR: Array[float] = [1.0, 0.8, 0.65, 0.5]
 const MELEE_HEIGHT := 2.0
 const SHOT_HEIGHT := 1.4
 const ARROW_HIT_RADIUS := 0.6
+
+const MIN_SEPARATION := 0.8   ## écart horizontal minimal entre deux combattants vivants
+const BOT_VS_HUMAN := 0.6     ## part des dégâts d'un bot qui atteint un humain
+const HUMAN_GRACE := 1.0      ## secondes au moins avant le premier coup d'un bot sur un humain
 
 const GATE_SURVIVORS := 10
 const GATE_TIME := 1200.0
@@ -330,7 +337,7 @@ Les corps vides sont à remplir, et `setup(link, data)` à ajouter.
 
 `src/player/player.gd` : ajouter `signal action_requested(action: String, value: int)`, `wants_attack: bool`, `aim_direction() -> Vector3` (vise ce qui est au centre de l'écran, couches 1 et 4, à 90 m au plus), `hand_anchor() -> Node3D` (main droite, l'arme y est accrochée par l'artiste) et `controls_enabled: bool` (faux après la mort). La marche existante et `walk_test.gd` ne changent pas.
 
-`src/main.gd` : sans option, partie hors ligne avec 1 humain et 49 bots ; `--promenade` : l'île seule, comme à l'étape 1 (vol libre permis seulement là) ; `--connect=adresse:port` : partie en réseau. `main.gd` accumule le temps et appelle `server.tick()` à 20/s, au plus 3 tics par image. Il relie `gates_opened` à `IslandView.open_gates()` et `position_fixed` à la position du joueur, sans tourner sa caméra. R relance une île et une partie.
+`src/main.gd` : sans option, partie hors ligne avec 1 humain et 49 bots ; `--promenade` : l'île seule, comme à l'étape 1 (vol libre permis seulement là) ; `--connect=adresse:port` : partie en réseau. `main.gd` accumule le temps et appelle `server.tick()` à 20/s, au plus 3 tics par image. Il relie `gates_opened` à `IslandView.open_gates()` et `position_fixed` à la position du joueur, sans tourner sa caméra. R relance une île et une partie ; en pleine partie (vivant, sans gagnant), il faut un second appui dans les 2 s. Hors ligne, un instantané part à chaque tic et les autres combattants sont affichés avec 0,07 s de retard (0,15 s en réseau).
 
 ### `src/bots/` (créatures)
 

@@ -4,7 +4,6 @@ extends Node3D
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 
-const DELAY := 0.15       ## retard d'interpolation, en secondes
 const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
 const DEATH_SECONDS := 5.0
@@ -19,6 +18,7 @@ const TUNICS: Array[Color] = [Color(0.16, 0.38, 0.78), Color(0.90, 0.68, 0.14), 
 
 static var _cache := {}
 
+var delay := 0.15         ## retard d'interpolation, en secondes
 var weapon := "fists"
 var armor := 0
 var dying := false
@@ -78,9 +78,9 @@ func apply(info: Dictionary) -> void:
 		position = pos
 		rotation.y = heading
 		_samples.clear()
-	elif _clock - float(last.t) > DELAY:
+	elif _clock - float(last.t) > delay:
 		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement.
-		_samples.append({"t": _clock - 0.1, "pos": last.pos, "heading": last.heading})
+		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
 	_samples.append({"t": _clock, "pos": pos, "heading": heading})
 
 
@@ -129,7 +129,7 @@ func _process(delta: float) -> void:
 
 
 func _interpolate() -> void:
-	var t := _clock - DELAY
+	var t := _clock - delay
 	while _samples.size() > 2 and float(_samples[1].t) <= t:
 		_samples.pop_front()
 	if _samples.is_empty():

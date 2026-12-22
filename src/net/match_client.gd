@@ -33,6 +33,8 @@ var island_seed := 0
 var match_seed := 0
 ## Dernière position imposée par le serveur (null tant qu'aucune n'est arrivée).
 var fix_pos: Variant = null
+## Retard d'affichage des autres combattants, en secondes (réduit hors ligne).
+var view_delay := 0.15
 
 const SEND_EVERY := 0.05
 

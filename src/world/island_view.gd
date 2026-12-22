@@ -651,12 +651,14 @@ func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 	_collide_box(body, xf, Vector3(-8, s.y, -8), Vector3(8, s.y + 11, 8))
 	for x: float in [-hx, hx]:
 		for z: float in [-hz, hz]:
-			mb.cone(xf, Vector3(x, -depth, z), 4.0, 4.0, depth + s.y + 4.0, 8, STONE)
-			mb.cone(xf, Vector3(x, s.y + 4.0, z), 5.0, 0.0, 9.0, 8, SLATE)
+			const R := IslandData.TURRET_RADIUS
+			const RISE := IslandData.TURRET_RISE
+			mb.cone(xf, Vector3(x, -depth, z), R, R, depth + s.y + RISE, 8, STONE)
+			mb.cone(xf, Vector3(x, s.y + RISE, z), R + 1.0, 0.0, 9.0, 8, SLATE)
 			var shape := CylinderShape3D.new()
-			shape.radius = 4.0
-			shape.height = s.y + 4.0 + depth
-			_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(x, (s.y + 4.0 - depth) * 0.5, z)))
+			shape.radius = R
+			shape.height = s.y + RISE + depth
+			_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(x, (s.y + RISE - depth) * 0.5, z)))
 	for side in 4:
 		var turned := xf * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO)
 		for x: float in [-7.0, 0.0, 7.0]:

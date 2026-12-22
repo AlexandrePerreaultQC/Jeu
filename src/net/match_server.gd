@@ -14,6 +14,7 @@ const PUBLIC_EVENTS := ["died", "gates", "over"]
 var sim: MatchSim
 var bots: BotDirector
 var nav: NavGrid
+var snapshot_ticks := Rules.SNAPSHOT_TICKS ## 1 hors ligne, où rien n'est à économiser
 
 var _queues := {}  ## id -> Array[Dictionary]
 var _held := {}    ## id -> attaque maintenue selon le dernier message
@@ -59,7 +60,7 @@ func tick() -> void:
 		if id in sim.refused:
 			queue.append({"k": "fix", "pos": f.pos})
 		# L'instantané d'abord : l'interface lit « me » quand les signaux partent.
-		if urgent or sim.tick % Rules.SNAPSHOT_TICKS == 0:
+		if urgent or sim.tick % snapshot_ticks == 0:
 			queue.append(_snapshot(f))
 		queue.append_array(events)
 

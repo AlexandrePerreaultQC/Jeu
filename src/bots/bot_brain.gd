@@ -29,7 +29,7 @@ const VALUES := {"": 0.0, "fists": 0.0, "dagger": 1.0, "axe": 3.0, "spear": 3.2,
 		"sword": 4.0, "bow": 3.0, "crossbow": 4.0}
 
 var f: Fighter
-var director: RefCounted
+var director: WeakRef  ## référence faible : le directeur détient déjà ses cerveaux
 var mode := Mode.IDLE
 
 var _reaction := 0.6
@@ -44,7 +44,9 @@ var _run := true
 
 var _enemy: Fighter = null
 var _enemy_seen := false
-var _spotted := 0.0         ## instant où l'ennemi a été aperçu
+var _spotted := 0.0         ## instant où l'ennemi a été aperçu, au plus tôt à la fin de la trêve
+var _engaged := -1.0        ## instant où un humain est devenu frappable
+var _in_reach_at := 0.0     ## dernière fois qu'il l'était
 var _aim_noise := Vector2.ZERO
 var _strafe := 1.0
 var _flee_until := 0.0
@@ -67,7 +69,7 @@ var _stuck_count := 0
 
 func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
 	f = fighter
-	director = boss
+	director = weakref(boss)
 	_reaction = sim.rng.randf_range(0.4, 0.9)
 	_error = deg_to_rad(sim.rng.randf_range(3.0, 7.0))
 	_strafe = 1.0 if sim.rng.randf() < 0.5 else -1.0
@@ -201,7 +203,8 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 		found = other
 	if found != _enemy:
 		_enemy = found
-		_spotted = sim.time
+		_spotted = maxf(sim.time, Rules.TRUCE)
+		_engaged = -1.0
 	_enemy_seen = found != null
 
 
@@ -275,9 +278,10 @@ func _approach(nav: NavGrid, pos: Vector2, target: Vector2) -> bool:
 		return true
 	if _move == Move.PATH and _path_goal.distance_to(target) < 6.0 and _path_at < _path.size():
 		return true
-	if director.paths_left <= 0:
+	var boss: RefCounted = director.get_ref()
+	if boss.paths_left <= 0:
 		return true
-	director.paths_left -= 1
+	boss.paths_left -= 1
 	var found := nav.path(pos, target)
 	if found.is_empty():
 		return false
@@ -615,11 +619,19 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 	else:
 		aim = Vector3(aim.x, 0, aim.z).rotated(Vector3.UP, _aim_noise.x).normalized()
 	intent.aim = aim
-	if sim.time - _spotted < _reaction or sim.time < Rules.TRUCE:
+	if sim.time < Rules.TRUCE or sim.time - _spotted < _reaction:
 		return
+	var can: bool
 	if shot:
-		intent.attack = f.arrows > 0 and dist < float(stats.range) * 0.7 \
+		can = f.arrows > 0 and dist < float(stats.range) * 0.7 \
 				and sim.ground.line_clear(from, _enemy.pos + Vector3.UP * Rules.SHOT_HEIGHT)
 	else:
 		# La portée est jugée après le pas de ce tic.
-		intent.attack = dist <= float(stats.range) + minf(dt * Rules.RUN_SPEED * 0.5, 0.4)
+		can = dist <= float(stats.range) + minf(dt * Rules.RUN_SPEED * 0.5, 0.4)
+	# Répit du joueur : le premier coup ne part pas dès qu'il est à portée.
+	if can and _enemy.human:
+		if _engaged < 0.0 or sim.time - _in_reach_at > 3.0:
+			_engaged = sim.time
+		_in_reach_at = sim.time
+		can = sim.time - _engaged >= maxf(_reaction, Rules.HUMAN_GRACE) - 0.001
+	intent.attack = can

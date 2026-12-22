@@ -6,6 +6,8 @@ const N := 513            ## points par côté de la grille
 const CELL := 4.0         ## mètres entre deux points
 const HALF := (N - 1) * CELL * 0.5
 const CASTLE_HALF := 55.0 ## demi-côté de l'enceinte du château
+const TURRET_RADIUS := 4.0 ## tourelles rondes aux quatre coins du donjon
+const TURRET_RISE := 4.0   ## leur mur dépasse le donjon d'autant
 const MAX_WALK_SLOPE := 0.9 ## pente (tangente) franchissable à pied, environ 42 degrés
 const MAX_FACE_SLOPE := 1.05 ## plus forte pente d'un triangle longé ou traversé (le personnage cale à 48 degrés)
 const MAX_WADE := 1.4     ## profondeur d'eau où l'on marche encore
@@ -57,6 +59,20 @@ func slope_at(x: float, z: float) -> float:
 	var dx := height_at(x + CELL, z) - height_at(x - CELL, z)
 	var dz := height_at(x, z + CELL) - height_at(x, z - CELL)
 	return Vector2(dx, dz).length() / (2.0 * CELL)
+
+
+## Tourelles du donjon : {pos: Vector2 (centre), top: altitude du haut du mur}.
+func keep_turrets() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for b in buildings:
+		if b.kind != "castle_keep":
+			continue
+		for x: float in [-0.5, 0.5]:
+			for z: float in [-0.5, 0.5]:
+				var at: Vector3 = Transform3D(Basis(Vector3.UP, b.rot), b.pos) \
+						* Vector3(x * b.size.x, 0.0, z * b.size.z)
+				found.append({"pos": Vector2(at.x, at.z), "top": b.pos.y + b.size.y + TURRET_RISE})
+	return found
 
 
 ## Points devant les quatre portes du château, à l'extérieur.

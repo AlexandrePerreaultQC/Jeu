@@ -50,6 +50,10 @@ func _run() -> void:
 	_test_tie()
 	_test_claims()
 	_test_replay()
+	_test_separation()
+	_test_human_respite()
+	_test_turrets()
+	_test_release()
 	print("RÉSUMÉ : île %d, partie %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_island_seed, _match_seed, _checks, _failures, _errors.count])
 	quit(0 if _failures == 0 and _errors.count == 0 else 1)
@@ -505,3 +509,115 @@ func _test_replay() -> void:
 	print("Rejeu : gagnant %d, %d tics puis gagnant %d, %d tics" % [runs[0][0], runs[0][1],
 			runs[1][0], runs[1][1]])
 	_check(runs[0][0] != 0 and runs[0] == runs[1], "la même partie rejouée diffère : %s / %s" % [runs[0], runs[1]])
+
+
+func _test_separation() -> void:
+	# Deux bots au même point s'écartent.
+	var sim := _arena()
+	var a := sim.fighters[4]
+	var b := sim.fighters[5]
+	a.awake = true
+	b.awake = true
+	_put(sim, a, 0.0, LINE_Z)
+	_put(sim, b, 0.0, LINE_Z)
+	for k in 8:
+		sim.step()
+	var gap := Vector2(a.pos.x - b.pos.x, a.pos.z - b.pos.z).length()
+	_check(gap >= Rules.MIN_SEPARATION - 0.01, "deux bots à %.2f m" % gap)
+	# Contre un humain, seul le bot bouge, et pas dans un mur.
+	sim = _arena()
+	var h := sim.fighters[0]
+	a = sim.fighters[4]
+	_put(sim, h, 30.0, LINE_Z)
+	_put(sim, a, 30.3, LINE_Z)
+	var before := h.pos
+	for k in 8:
+		sim.step()
+	gap = Vector2(a.pos.x - h.pos.x, a.pos.z - h.pos.z).length()
+	_check(h.pos == before and gap >= Rules.MIN_SEPARATION - 0.01 and sim.ground.is_free(a.pos.x, a.pos.z),
+			"humain et bot à %.2f m, humain déplacé de %.2f m" % [gap, h.pos.distance_to(before)])
+
+
+func _test_human_respite() -> void:
+	var sim := _arena()
+	var h := sim.fighters[0]
+	var bot := sim.fighters[4]
+	_give(bot, "sword")
+	_put(sim, h, 30.0, LINE_Z)
+	_put(sim, bot, 32.0, LINE_Z)
+	bot.awake = true
+	bot.intent.aim = Vector3.LEFT
+	bot.intent.attack = true
+	sim.step()
+	_check(is_equal_approx(Rules.MAX_HP - h.hp, 28.0 * Rules.BOT_VS_HUMAN),
+			"coup d'un bot sur un humain : %.1f dégâts" % (Rules.MAX_HP - h.hp))
+	# Conduit par son cerveau, pendant et après la trêve.
+	for start: float in [0.0, 30.0]:
+		var server := MatchServer.new()
+		server.start(_data, _match_seed, 1)
+		sim = server.sim
+		for id in sim.loot.keys():
+			sim.remove_loot(id)
+		for f in sim.fighters:
+			f.alive = f.id <= 2
+		sim.alive_count = 2
+		sim.tick = roundi(start / Rules.TICK)
+		sim.time = start
+		h = sim.fighters[0]
+		bot = sim.fighters[1]
+		_give(bot, "sword")
+		_put(sim, h, 30.0, LINE_Z)
+		_put(sim, bot, 31.5, LINE_Z)
+		bot.last_hurt_time = start + Rules.TRUCE
+		var first := -1.0
+		while first < 0.0 and sim.time < start + 40.0:
+			server.tick()
+			if h.hp < Rules.MAX_HP:
+				first = sim.time
+		var earliest := maxf(start, Rules.TRUCE) + Rules.HUMAN_GRACE
+		_check(first >= earliest - 0.001, "premier coup sur l'humain à %.2f s, avant %.2f" % [first, earliest])
+
+
+func _test_turrets() -> void:
+	var sim := _arena()
+	var turrets := _data.keep_turrets()
+	_check(turrets.size() == 4, "%d tourelle(s)" % turrets.size())
+	var radius := IslandData.TURRET_RADIUS
+	for turret in turrets:
+		var c: Vector2 = turret.pos
+		var out := c.normalized()
+		for k in 24:
+			var p := c + Vector2.from_angle(k * TAU / 24.0) * (radius - 0.05)
+			_check(not sim.ground.is_free(p.x, p.y), "tourelle traversable en %s" % p)
+		# Une ligne de vue qui frôle le donjon sans toucher sa boîte carrée.
+		var side := out.orthogonal()
+		var middle := c + out * 2.0
+		var from := middle + side * 8.0
+		var to := middle - side * 8.0
+		var y := _data.castle_y + 1.4
+		_check(not sim.ground.line_clear(Vector3(from.x, y, from.y), Vector3(to.x, y, to.y)),
+				"vue à travers une tourelle")
+	for match_number in 20:
+		var full := MatchSim.new()
+		full.setup(_data, match_number, 0)
+		for item: Dictionary in full.loot.values():
+			for turret in turrets:
+				var d := Vector2(item.pos.x, item.pos.z).distance_to(turret.pos)
+				_check(d > radius, "objet à %.1f m du centre d'une tourelle" % d)
+
+
+## Une partie abandonnée se libère, île comprise (aucun cycle de références).
+func _test_release() -> void:
+	var refs := _abandoned_match()
+	for k in refs.size():
+		_check(refs[k].get_ref() == null, "partie abandonnée : référence %d toujours en mémoire" % k)
+
+
+func _abandoned_match() -> Array[WeakRef]:
+	var island := IslandGenerator.generate(_island_seed)
+	var server := MatchServer.new()
+	server.start(island, _match_seed, 0)
+	for k in 40:
+		server.tick()
+	return [weakref(island), weakref(server), weakref(server.sim), weakref(server.bots),
+			weakref(server.nav)]

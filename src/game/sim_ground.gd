@@ -14,12 +14,14 @@ var gates_open := false
 var _data: IslandData
 var _bridges: Array[Dictionary] = []
 var _boxes := {}             ## Vector2i -> Array des bâtiments proches
+var _turrets: Array[Dictionary] = [] ## tourelles rondes du donjon
 
 
 func setup(data: IslandData) -> void:
 	_data = data
 	_bridges.clear()
 	_boxes.clear()
+	_turrets = data.keep_turrets()
 	for b in data.bridges:
 		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
 		var low: Vector2 = data.bridge_ramp(b, -1.0)
@@ -102,6 +104,8 @@ func ray_hit(a: Vector3, b: Vector3) -> float:
 		if _data.height_at(p.x, p.z) > p.y:
 			best = float(k - 1) / steps
 			break
+	for turret in _turrets:
+		best = minf(best, _hit_turret(turret, a, b))
 	var end := a.lerp(b, best)
 	for cx in range(floori(minf(a.x, end.x) / HASH), floori(maxf(a.x, end.x) / HASH) + 1):
 		for cz in range(floori(minf(a.z, end.z) / HASH), floori(maxf(a.z, end.z) / HASH) + 1):
@@ -126,6 +130,31 @@ func ray_hit(a: Vector3, b: Vector3) -> float:
 							Vector3(-size.x * 0.5, -DEPTH, -size.z * 0.5),
 							Vector3(size.x, size.y + DEPTH, size.z)), from, to))
 	return best
+
+
+## Comme _hit_box, pour un cylindre vertical.
+func _hit_turret(turret: Dictionary, a: Vector3, b: Vector3) -> float:
+	var m: Vector2 = Vector2(a.x, a.z) - turret.pos
+	var d := Vector2(b.x - a.x, b.z - a.z)
+	var top: float = turret.top
+	var c := m.length_squared() - IslandData.TURRET_RADIUS * IslandData.TURRET_RADIUS
+	var enter := 0.0
+	var leave := 1.0
+	if d.length_squared() > 0.000001:
+		var half := m.dot(d)
+		var disc := half * half - d.length_squared() * c
+		if disc < 0.0:
+			return 1.0
+		enter = maxf((-half - sqrt(disc)) / d.length_squared(), 0.0)
+		leave = minf((-half + sqrt(disc)) / d.length_squared(), 1.0)
+	elif c > 0.0:
+		return 1.0
+	if enter > leave:
+		return 1.0
+	if lerpf(a.y, b.y, enter) <= top:
+		return enter
+	# Passe au-dessus du mur, mais peut plonger dedans avant de ressortir.
+	return (top - a.y) / (b.y - a.y) if lerpf(a.y, b.y, leave) < top else 1.0
 
 
 func _hit_box(box: AABB, from: Vector3, to: Vector3) -> float:
