@@ -14,6 +14,7 @@ const HALF := IslandData.HALF
 const MAX_FIELDS := 24
 const COURT := 24.0      ## points de la cour visés, sur les axes, hors du donjon
 const DOOR_REACH := 9.0  ## au plus près, on vise la porte sans repasser par la grille
+const NOOK_STEP := 0.2    ## pas de recherche pour sortir d'un recoin de maison
 const KEY_COURT := -2    ## champ vers la cour du château (4 sources)
 const KEY_GATES := -3    ## champ vers les quatre portes, gardé hors des 24
 
@@ -341,15 +342,37 @@ func _way_out(home: Dictionary, p: Vector2) -> PackedVector2Array:
 		return PackedVector2Array([home.outside])
 	if homes.walk_clear(p, home.inside):
 		return PackedVector2Array([home.inside, home.outside])
+	var points := _to_middle(home, p)
+	points.append_array([home.inside, home.outside])
+	return points
+
+
+## Du recoin p au milieu de la pièce : parcours en largeur par petits pas, jusqu'au
+## premier point d'où l'on voit le milieu. Rare : seulement derrière un meuble.
+func _to_middle(home: Dictionary, p: Vector2) -> PackedVector2Array:
 	var middle := home_middle(home)
-	if not homes.walk_clear(p, middle):
-		# Recoin entre deux meubles : un petit pas de côté d'où l'on voit le milieu.
-		for step: float in [0.4, 0.8, 1.2, 1.8]:
-			for k in 16:
-				var q := p + Vector2.from_angle(k * TAU / 16.0) * step
-				if homes.walk_clear(p, q) and homes.walk_clear(q, middle):
-					return PackedVector2Array([q, middle, home.inside, home.outside])
-	return PackedVector2Array([middle, home.inside, home.outside])
+	# Pas alignés sur les murs : les fentes entre meubles le sont aussi.
+	var side: Vector3 = home.xf.basis.x * NOOK_STEP
+	var turn := Transform2D(Vector2(side.x, side.z), Vector2(-side.z, side.x), p)
+	var came := {Vector2i.ZERO: Vector2i.ZERO}
+	var queue: Array[Vector2i] = [Vector2i.ZERO]
+	var head := 0
+	while head < queue.size() and head < 600:
+		var c := queue[head]
+		head += 1
+		var at := turn * Vector2(c)
+		if homes.walk_clear(at, middle):
+			var points := PackedVector2Array([middle])
+			while c != Vector2i.ZERO:
+				points.insert(0, turn * Vector2(c))
+				c = came[c]
+			return points
+		for way: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+			var n := c + way
+			if not came.has(n) and homes.walk_clear(at, turn * Vector2(n)):
+				came[n] = c
+				queue.append(n)
+	return PackedVector2Array([middle])
 
 
 func _home_at(p: Vector2) -> Dictionary:
