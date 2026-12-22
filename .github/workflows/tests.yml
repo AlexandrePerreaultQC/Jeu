@@ -39,6 +39,9 @@ jobs:
       - name: Bots
         run: '"$GODOT" --headless --path . -s tests/bots_test.gd'
 
+      - name: Maisons, buissons et météo
+        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/world_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 

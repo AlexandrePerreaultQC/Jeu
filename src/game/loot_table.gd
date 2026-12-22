@@ -5,6 +5,7 @@ const Rules := preload("res://src/game/rules.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 
 const RANGED_WEAPONS := ["bow", "crossbow"]
+const INDOORS := 0.6          ## part du butin d'un village rangée dans ses maisons
 
 
 ## sim : MatchSim (non préchargé ici pour éviter une boucle).
@@ -16,10 +17,18 @@ static func fill(sim: RefCounted) -> void:
 		var centre := Vector2(spawn.x, spawn.z)
 		var at := _pick_ring(data, rng, reach, centre, 15.0, 40.0)
 		_add(sim, -1, "weapon", at)
-	for v in data.villages:
+	for index in data.villages.size():
+		var v := data.villages[index]
 		var table: Dictionary = Rules.LOOT[v.tier]
+		var spots := _indoor_spots(sim, index, reach)
 		for k in int(table.count):
-			var at := _pick_ring(data, rng, reach, v.pos, 3.0, v.radius * 0.9)
+			var at: Vector2
+			if k < int(table.count * INDOORS) and not spots.is_empty():
+				# Une maison différente à chaque fois, tant qu'il en reste.
+				var home: PackedVector2Array = spots.pop_at(rng.randi_range(0, spots.size() - 1))
+				at = home[rng.randi_range(0, home.size() - 1)]
+			else:
+				at = _pick_ring(data, rng, reach, v.pos, 3.0, v.radius * 0.9)
 			_add(sim, v.tier, _roll(rng), at)
 	# Cour du château : fermée, donc hors de walk_field ; il suffit d'une case libre.
 	for k in int(Rules.LOOT[4].count):
@@ -32,6 +41,20 @@ static func fill(sim: RefCounted) -> void:
 			at = cell + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
 			break
 		_add(sim, 4, _roll(rng), at)
+
+
+## Points de butin des maisons d'un village dont la porte est accessible à pied.
+static func _indoor_spots(sim: RefCounted, village: int, reach: PackedInt32Array) -> Array[PackedVector2Array]:
+	var found: Array[PackedVector2Array] = []
+	for home: Dictionary in sim.ground.homes.list:
+		if home.village != village or sim.ground.homes.open_cell(sim.data, home.outside, reach) < 0:
+			continue
+		var points := PackedVector2Array()
+		for spot: Vector2 in home.plan.spots:
+			var p: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
+			points.append(Vector2(p.x, p.z))
+		found.append(points)
+	return found
 
 
 static func _roll(rng: RandomNumberGenerator) -> String:

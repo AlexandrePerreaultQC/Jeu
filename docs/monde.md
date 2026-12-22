@@ -1,0 +1,26 @@
+# Monde : maisons, buissons, heure et météo
+
+## Entrer dans les maisons
+
+- Cabanes, maisons et manoirs ont une porte ouverte, des fenêtres, des meubles et un feu. Le donjon, les tours et les murs restent pleins.
+- `building_plan.gd` décrit chaque maison (murs, trous, meubles, points de butin). La simulation (`homes.gd`), la collision et l'affichage (`home_mesh.gd`) en découlent : ne jamais ajouter un mur à un seul endroit.
+- Dans `IslandData.blocked`, 1 = plein, 2 = près ou dans une maison : `SimGround.is_free` et `NavGrid` y utilisent les murs exacts.
+- On tire par les portes et les fenêtres, on ne passe que par la porte.
+- Les meubles longent les murs : le milieu reste libre, ce qui permet aux bots de marcher droit une fois entrés.
+- 60 % du butin d'un village est dans ses maisons, à plus de 2,5 m du dehors : il faut entrer pour le prendre.
+
+## Se cacher dans un buisson
+
+`MatchSim.is_hidden(f)` : dans un buisson, vitesse d'au plus 2,1 m/s, sans coup donné ni reçu depuis 3 s. Un bot ne remarque alors le combattant qu'à moins de 4 m, ou 10 m s'il le suivait déjà. Le joueur caché voit « Caché » et son buisson devient à moitié transparent, chez lui seulement. L'accroupissement s'ajoutera ici.
+
+## Heure et météo
+
+`weather.gd` calcule tout à partir du numéro de l'île, du numéro de partie et du temps : aucun message réseau.
+
+- Un jour dure 14 minutes. La partie commence entre 8 h et 11 h, la nuit tombe vers la 5e à la 7e minute et dure environ 5 minutes.
+- Le temps change toutes les 100 à 220 secondes : clair, nuages, pluie, averse, brouillard. On débarque toujours au sec.
+- Portée de vue des bots : moitié moins la nuit, 40 % de moins dans le brouillard, 20 % de moins sous l'averse, jamais sous 35 %.
+
+`ambience.gd` applique l'état au ciel, au soleil ou à la lune, au brouillard, à la pluie et aux feux des quatre maisons les plus proches.
+
+Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_world.gd -- --seed=1 --out=captures`

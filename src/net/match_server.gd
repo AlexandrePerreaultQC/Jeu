@@ -96,7 +96,8 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"cooldown": f.cooldown, "kills": f.kills, "rank": f.rank, "alive": f.alive,
 			"shield": f.shield, "stamina": f.stamina, "windup": f.windup_left,
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
-			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown}
+			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
+			"hidden": sim.is_hidden(f)}
 	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot}
 

@@ -1,0 +1,171 @@
+extends RefCounted
+## Bâtiments où l'on entre, vus par la simulation et les bots : où sont les murs, les
+## portes, le plancher et les toits. Aucun nœud de scène.
+
+const IslandData := preload("res://src/world/island_data.gd")
+const BuildingPlan := preload("res://src/world/building_plan.gd")
+
+const HASH := 32.0
+const BODY := 0.35           ## rayon d'un combattant
+const KNEE := 0.5            ## un obstacle plus bas ne gêne pas la marche
+const HEAD := 1.8
+
+## {index, xf, inv, size, plan, half: Vector2, solids: Array[AABB], feet: Array[AABB],
+## outside, inside: Vector2 (de part et d'autre de la porte), floor_y, radius}
+var list: Array[Dictionary] = []
+
+var _cells := {}             ## Vector2i -> Array des bâtiments proches
+
+
+func setup(data: IslandData) -> void:
+	list.clear()
+	_cells.clear()
+	for k in data.buildings.size():
+		var b := data.buildings[k]
+		if not BuildingPlan.enterable(b.kind):
+			continue
+		var plan := BuildingPlan.make(b)
+		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+		var solids: Array[AABB] = []
+		solids.append_array(plan.walls)
+		for item: Dictionary in plan.furniture:
+			solids.append(item.box)
+		# Emprise au sol, élargie du rayon du corps.
+		var feet: Array[AABB] = []
+		for box in solids:
+			if box.position.y < HEAD and box.end.y > KNEE:
+				feet.append(AABB(Vector3(box.position.x - BODY, -1, box.position.z - BODY),
+						Vector3(box.size.x + BODY * 2.0, 2, box.size.z + BODY * 2.0)))
+		var half := Vector2(b.size.x, b.size.z) * 0.5
+		var out: Vector3 = xf * Vector3(plan.door_x, 0, half.y + BuildingPlan.DOOR_OUT)
+		var inner: Vector3 = xf * Vector3(plan.door_x, 0, half.y - plan.wall - BuildingPlan.DOOR_IN)
+		var home := {"index": k, "xf": xf, "inv": xf.affine_inverse(), "size": b.size, "plan": plan,
+				"half": half, "solids": solids, "feet": feet, "outside": Vector2(out.x, out.z),
+				"inside": Vector2(inner.x, inner.z), "floor_y": b.pos.y + BuildingPlan.FLOOR,
+				"village": b.get("village", -1), "id": list.size()}
+		list.append(home)
+		var radius := half.length() + BODY
+		for cx in range(floori((b.pos.x - radius) / HASH), floori((b.pos.x + radius) / HASH) + 1):
+			for cz in range(floori((b.pos.z - radius) / HASH), floori((b.pos.z + radius) / HASH) + 1):
+				var key := Vector2i(cx, cz)
+				if not _cells.has(key):
+					_cells[key] = []
+				_cells[key].append(home)
+
+
+## Bâtiments dont l'emprise touche le rectangle ab.
+func _near(ax: float, az: float, bx: float, bz: float) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var seen := {}
+	var x0 := floori(minf(ax, bx) / HASH)
+	var x1 := floori(maxf(ax, bx) / HASH)
+	var z0 := floori(minf(az, bz) / HASH)
+	var z1 := floori(maxf(az, bz) / HASH)
+	for cx in range(x0, x1 + 1):
+		for cz in range(z0, z1 + 1):
+			var here: Variant = _cells.get(Vector2i(cx, cz))
+			if here == null:
+				continue
+			for home: Dictionary in here:
+				if not seen.has(home.id):
+					seen[home.id] = true
+					found.append(home)
+	return found
+
+
+## Le bâtiment dont l'emprise contient ce point (embrasure comprise) ; {} dehors.
+func at(x: float, z: float) -> Dictionary:
+	for home in _near(x, z, x, z):
+		var local: Vector3 = home.inv * Vector3(x, 0, z)
+		if absf(local.x) <= home.half.x and absf(local.z) <= home.half.y:
+			return home
+	return {}
+
+
+## Un combattant tient-il debout ici ? Murs et meubles exacts.
+func is_free(x: float, z: float) -> bool:
+	for home in _near(x, z, x, z):
+		var local: Vector3 = home.inv * Vector3(x, 0, z)
+		local.y = 0.0
+		for box: AABB in home.feet:
+			if box.has_point(local):
+				return false
+	return true
+
+
+## Peut-on marcher en ligne droite de a à b sans toucher un mur ni un meuble ?
+func walk_clear(a: Vector2, b: Vector2) -> bool:
+	for home in _near(a.x, a.y, b.x, b.y):
+		var from: Vector3 = home.inv * Vector3(a.x, 0, a.y)
+		var to: Vector3 = home.inv * Vector3(b.x, 0, b.y)
+		from.y = 0.0
+		to.y = 0.0
+		for box: AABB in home.feet:
+			if box.has_point(from) or box.has_point(to) or box.intersects_segment(from, to) != null:
+				return false
+	return true
+
+
+## Case de la grille la plus proche de p, atteinte par `field` (walk_field ou champ des
+## bots) et rejointe en ligne droite sans toucher une maison ; -1 à plus de 3 cases.
+func open_cell(data: IslandData, p: Vector2, field: PackedInt32Array) -> int:
+	var c := data.index_at(p.x, p.y)
+	var best := -1
+	var best_d := INF
+	for dz in range(-3, 4):
+		for dx in range(-3, 4):
+			var n := c + dz * IslandData.N + dx
+			if n < 0 or n >= field.size() or field[n] < 0:
+				continue
+			var q := data.cell_pos(n)
+			var dist := q.distance_squared_to(p)
+			if dist < best_d and walk_clear(p, q):
+				best_d = dist
+				best = n
+	return best
+
+
+## Fraction du segment avant un mur, un meuble ou un toit ; 1 s'il n'y en a pas.
+func ray_hit(a: Vector3, b: Vector3) -> float:
+	var best := 1.0
+	for home in _near(a.x, a.z, b.x, b.z):
+		var from: Vector3 = home.inv * a
+		var to: Vector3 = home.inv * b
+		var half: Vector2 = home.half
+		var top: float = home.size.y + home.plan.rise
+		var hull := AABB(Vector3(-half.x, -1.0, -half.y), Vector3(half.x * 2.0, top + 1.0, half.y * 2.0))
+		if not hull.has_point(from) and hull.intersects_segment(from, to) == null:
+			continue
+		for box: AABB in home.solids:
+			if box.has_point(from):
+				return 0.0
+			var hit: Variant = box.intersects_segment(from, to)
+			if hit != null:
+				best = minf(best, from.distance_to(hit) / from.distance_to(to))
+		best = minf(best, _hit_roof(home, from, to))
+	return best
+
+
+## Les deux pans du toit et les deux pignons.
+func _hit_roof(home: Dictionary, from: Vector3, to: Vector3) -> float:
+	var half: Vector2 = home.half
+	var base: float = home.size.y
+	var rise: float = home.plan.rise
+	var best := 1.0
+	for side: float in [-1.0, 1.0]:
+		# Pan : y = base + rise * (1 - side * z / half.y)
+		var d0 := from.y - base - rise * (1.0 - side * from.z / half.y)
+		var d1 := to.y - base - rise * (1.0 - side * to.z / half.y)
+		if d0 * d1 < 0.0:
+			var t := d0 / (d0 - d1)
+			var p := from.lerp(to, t)
+			if p.z * side >= 0.0 and p.z * side <= half.y and absf(p.x) <= half.x:
+				best = minf(best, t)
+		d0 = from.x - side * half.x
+		d1 = to.x - side * half.x
+		if d0 * d1 < 0.0:
+			var t := d0 / (d0 - d1)
+			var p := from.lerp(to, t)
+			if p.y >= base and p.y <= base + rise * (1.0 - absf(p.z) / half.y):
+				best = minf(best, t)
+	return best

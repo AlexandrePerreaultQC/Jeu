@@ -5,6 +5,7 @@ extends RefCounted
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
+const Weather := preload("res://src/world/weather.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT }
@@ -15,6 +16,8 @@ const SIGHT := 60.0
 const UNARMED_SIGHT := 8.0
 const CALM_SIGHT := 10.0    ## portée d'engagement en début de partie
 const BOLD_AFTER := 600.0   ## secondes pour passer de CALM_SIGHT à SIGHT
+const HIDDEN_SIGHT := 4.0   ## quelqu'un de caché n'est vu que de tout près
+const HIDDEN_TRACK := 10.0  ## ou d'un peu plus loin par celui qui le suivait
 const HEAL_UNDER := 50.0
 const FLEE_UNDER := 25.0
 const EARLY_FLEE := 30.0      ## rupture du combat en début de partie, même sans bandage
@@ -379,6 +382,7 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 		reach = lerpf(CALM_SIGHT, SIGHT, clampf((sim.time - 60.0) / BOLD_AFTER, 0.0, 1.0))
 		if sim.gate_time >= 0.0:
 			reach = SIGHT
+	reach = maxf(reach * Weather.sight(sim.sky), UNARMED_SIGHT)
 	if sim.time - f.last_hurt_time < 6.0:
 		# Frappé : on riposte, sans pour autant voir toute la mêlée.
 		reach = maxf(reach, 30.0)
@@ -396,6 +400,8 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 			score *= 0.6
 		if score >= best or _ignored.get(-other.id, 0.0) > sim.time:
 			continue
+		if _overlooks(sim, other, pos.distance_to(_flat(other.pos))):
+			continue
 		if not sim.ground.line_clear(eye, other.pos + Vector3.UP * Rules.SHOT_HEIGHT):
 			continue
 		best = score
@@ -405,6 +411,11 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 		_spotted = maxf(sim.time, Rules.TRUCE)
 		_engaged = -1.0
 	_enemy_seen = found != null
+
+
+## Ne remarque pas quelqu'un de caché dans un buisson.
+func _overlooks(sim: MatchSim, other: Fighter, dist: float) -> bool:
+	return dist > (HIDDEN_TRACK if other == _enemy else HIDDEN_SIGHT) and sim.is_hidden(other)
 
 
 func _ranged_slot() -> int:
@@ -748,7 +759,8 @@ func _hunt(sim: MatchSim, nav: NavGrid, pos: Vector2, reach: float) -> bool:
 		if other == f or _ignored.get(-other.id, 0.0) > sim.time:
 			continue
 		var dist := pos.distance_to(_flat(other.pos))
-		if dist < best and _flat(other.pos).length() < float(sim.mist.radius):
+		if dist < best and _flat(other.pos).length() < float(sim.mist.radius) \
+				and not _overlooks(sim, other, dist):
 			best = dist
 			prey = other
 	if prey == null or best < 3.0:

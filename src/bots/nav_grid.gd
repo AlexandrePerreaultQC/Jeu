@@ -6,17 +6,20 @@ extends RefCounted
 ## inaccessible). Il est calculé par tranches (advance) pour ne pas geler un tic.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const Homes := preload("res://src/world/homes.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
 
 const MAX_FIELDS := 24
 const COURT := 24.0      ## points de la cour visés, sur les axes, hors du donjon
+const DOOR_REACH := 9.0  ## au plus près, on vise la porte sans repasser par la grille
 const KEY_COURT := -2    ## champ vers la cour du château (4 sources)
 const KEY_GATES := -3    ## champ vers les quatre portes, gardé hors des 24
 
 var data: IslandData
 var gates_open := false
+var homes := Homes.new()
 
 var _walk := PackedByteArray()     ## 1 : case praticable
 var _moves := PackedByteArray()    ## bit k : le pas dans la direction k est permis
@@ -60,6 +63,9 @@ func setup(island: IslandData) -> void:
 	_expand(N * N)
 	_gate_field = _next.duplicate()
 	_building = false
+	homes.setup(data)
+	for home in homes.list:
+		home.cell = homes.open_cell(data, home.outside, _gate_field)
 
 
 ## Relie la case c à ses voisines « en avant » (+x, +z et les deux diagonales +z).
@@ -125,8 +131,15 @@ func can_step(from: int, to: int) -> bool:
 
 
 ## Case praticable la plus proche du point (-1 si aucune à 5 cases à la ronde).
+## Dans une maison, c'est celle devant sa porte.
 func nearest_walkable(p: Vector2, field := PackedInt32Array()) -> int:
 	var c := data.index_at(p.x, p.y)
+	if _blocked[c] == 2:
+		var home := homes.at(p.x, p.y)
+		var near: int = home.cell if not home.is_empty() \
+				else homes.open_cell(data, p, _gate_field if field.is_empty() else field)
+		if near >= 0 and (field.is_empty() or field[near] >= 0):
+			return near
 	if _walk[c] == 1 and (field.is_empty() or field[c] >= 0):
 		return c
 	var cx := c % N
@@ -160,6 +173,10 @@ func follow(field: PackedInt32Array, p: Vector2) -> Vector2:
 	if field.is_empty():
 		return Vector2.INF
 	var c := data.index_at(p.x, p.y)
+	if _blocked[c] == 2:
+		var home := homes.at(p.x, p.y)
+		if not home.is_empty(): # d'abord sortir
+			return home.outside if homes.walk_clear(p, home.outside) else home.inside
 	if field[c] >= 0:
 		return data.cell_pos(field[c])
 	var near := nearest_walkable(p, field)
@@ -267,9 +284,47 @@ func _expand(budget: int) -> bool:
 	return head >= tail
 
 
-## A* court. Rend les centres de cases à suivre puis `to` ; vide si inaccessible
-## avec `max_cells` cases explorées au plus.
+## Chemin court, portes des maisons comprises : points à suivre puis `to` ; vide si
+## inaccessible avec `max_cells` cases explorées au plus.
 func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
+	var out := _home_at(from)
+	var into := _home_at(to)
+	if out.is_empty() and into.is_empty():
+		return _cell_path(from, to, max_cells)
+	if not out.is_empty() and not into.is_empty() and out.id == into.id:
+		return PackedVector2Array([to])
+	var points := PackedVector2Array()
+	var start := from
+	if not out.is_empty():
+		if not homes.walk_clear(from, out.outside):
+			points.append(out.inside)
+		points.append(out.outside)
+		start = out.outside
+	var goal := to
+	if not into.is_empty():
+		goal = into.outside
+		# Déjà devant la porte : on entre.
+		if start.distance_to(into.inside) < DOOR_REACH and homes.walk_clear(start, into.inside):
+			points.append(into.inside)
+			points.append(to)
+			return points
+	var middle := _cell_path(start, goal, max_cells)
+	if middle.is_empty():
+		return middle
+	points.append_array(middle)
+	if not into.is_empty():
+		points.append(into.outside)
+		points.append(into.inside)
+		points.append(to)
+	return points
+
+
+func _home_at(p: Vector2) -> Dictionary:
+	return homes.at(p.x, p.y) if _blocked[data.index_at(p.x, p.y)] == 2 else {}
+
+
+## A* sur la grille. Rend les centres de cases à suivre puis `to`.
+func _cell_path(from: Vector2, to: Vector2, max_cells: int) -> PackedVector2Array:
 	var start := nearest_walkable(from)
 	var goal := nearest_walkable(to)
 	if start < 0 or goal < 0:
@@ -351,10 +406,12 @@ func _pop(heap: Array[Vector2]) -> Vector2:
 	return top
 
 
-## Vrai si la ligne droite ne traverse que des pas permis.
+## Vrai si la ligne droite ne traverse que des pas permis. Contre une maison ou dedans,
+## les murs exacts remplacent la grille.
 func straight_clear(from: Vector2, to: Vector2) -> bool:
 	var cell := data.index_at(from.x, from.y)
-	if _walk[cell] == 0:
+	var beside := _blocked[cell] == 2
+	if _walk[cell] == 0 and not beside:
 		return false
 	var count := ceili(from.distance_to(to))
 	for i in range(1, count + 1):
@@ -362,7 +419,12 @@ func straight_clear(from: Vector2, to: Vector2) -> bool:
 		var n := data.index_at(p.x, p.y)
 		if n == cell:
 			continue
-		if not can_step(cell, n):
+		if _blocked[n] == 2:
+			beside = true
+		elif _blocked[cell] == 2:
+			if _walk[n] == 0:
+				return false
+		elif not can_step(cell, n):
 			return false
 		cell = n
-	return true
+	return not beside or homes.walk_clear(from, to)

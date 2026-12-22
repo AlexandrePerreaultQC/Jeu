@@ -3,6 +3,7 @@ extends SceneTree
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
+const Homes := preload("res://src/world/homes.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const SPAWN_COUNT := 50
@@ -75,7 +76,7 @@ func _fail(message: String) -> void:
 
 func _fingerprint(d: IslandData) -> int:
 	var all := [d.heights, d.inland, d.river_dist, d.road_dist, d.blocked, d.castle_y,
-			d.rivers, d.roads, d.villages, d.buildings, d.bridges, d.trees, d.spawns]
+			d.rivers, d.roads, d.villages, d.buildings, d.bridges, d.trees, d.bushes, d.spawns]
 	return hash(var_to_bytes(all))
 
 
@@ -86,6 +87,7 @@ func _check_island(d: IslandData) -> void:
 	_check_border(d)
 	_check_rivers(d)
 	_check_villages(d, next)
+	_check_homes(d, next)
 
 
 ## Vrai si le chemin partant de la case i finit à une porte.
@@ -201,6 +203,31 @@ func _check_rivers(d: IslandData) -> void:
 	if reaching.size() < 3:
 		_fail("%d rivière(s) jusqu'à la mer (%d tracées), 3 attendues" % [
 				reaching.size(), d.rivers.size()])
+
+
+## Chaque maison s'ouvre sur un sol accessible, et son plancher n'est pas percé.
+func _check_homes(d: IslandData, next: PackedInt32Array) -> void:
+	var homes := Homes.new()
+	homes.setup(d)
+	var shut := 0
+	var pierced := 0
+	for home in homes.list:
+		if homes.open_cell(d, home.outside, next) < 0 or not homes.walk_clear(home.outside, home.inside):
+			shut += 1
+		var high := absf(d.height_at(home.outside.x, home.outside.y) - home.floor_y) > 0.35
+		for i in 5:
+			for j in 5:
+				var p: Vector3 = home.xf * Vector3((i - 2) * 0.5 * home.half.x, 0, (j - 2) * 0.5 * home.half.y)
+				high = high or d.height_at(p.x, p.z) > home.floor_y - 0.05
+		pierced += int(high)
+	if homes.list.size() < 130:
+		_fail("%d maisons seulement" % homes.list.size())
+	if shut > 0:
+		_fail("%d maison(s) à la porte bouchée" % shut)
+	if pierced > 0:
+		_fail("%d maison(s) au plancher percé ou trop haut" % pierced)
+	if d.bushes.size() < 800:
+		_fail("%d buissons seulement" % d.bushes.size())
 
 
 func _distance_to_line(line: PackedVector3Array, p: Vector3) -> float:

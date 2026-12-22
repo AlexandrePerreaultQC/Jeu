@@ -2,6 +2,8 @@ extends RefCounted
 ## Sol de la simulation : hauteurs, cases libres, lignes de vue.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const BuildingPlan := preload("res://src/world/building_plan.gd")
+const Homes := preload("res://src/world/homes.gd")
 
 const HASH := 64.0           ## côté des cases de recherche des bâtiments
 const DEPTH := 6.0           ## fondations sous le pied d'un bâtiment
@@ -9,12 +11,17 @@ const SIGHT_STEP := 2.0      ## pas d'échantillonnage du relief
 const GATE_OPEN_X := 3.2     ## demi-ouverture des portes, comme à l'affichage
 const GATE_OPEN_H := 8.0
 
+const BUSH_HASH := 16.0
+const BUSH_COVER := 0.8       ## part du rayon d'un buisson où l'on est bien caché
+
 var gates_open := false
+var homes := Homes.new()     ## bâtiments où l'on entre
 
 var _data: IslandData
 var _bridges: Array[Dictionary] = []
 var _boxes := {}             ## Vector2i -> Array des bâtiments proches
 var _turrets: Array[Dictionary] = [] ## tourelles rondes du donjon
+var _bushes := {}            ## Vector2i -> Array des buissons proches (Vector3 : x, z, rayon)
 
 
 func setup(data: IslandData) -> void:
@@ -22,6 +29,16 @@ func setup(data: IslandData) -> void:
 	_bridges.clear()
 	_boxes.clear()
 	_turrets = data.keep_turrets()
+	homes.setup(data)
+	_bushes.clear()
+	for bush in data.bushes:
+		var r: float = IslandData.BUSH_RADIUS * bush.scale * BUSH_COVER
+		for cx in range(floori((bush.pos.x - r) / BUSH_HASH), floori((bush.pos.x + r) / BUSH_HASH) + 1):
+			for cz in range(floori((bush.pos.z - r) / BUSH_HASH), floori((bush.pos.z + r) / BUSH_HASH) + 1):
+				var key := Vector2i(cx, cz)
+				if not _bushes.has(key):
+					_bushes[key] = []
+				_bushes[key].append(Vector3(bush.pos.x, bush.pos.z, r))
 	for b in data.bridges:
 		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
 		var low: Vector2 = data.bridge_ramp(b, -1.0)
@@ -30,7 +47,7 @@ func setup(data: IslandData) -> void:
 				"high": high, "y": b.pos.y, "x": b.pos.x, "z": b.pos.z,
 				"reach": b.length * 0.5 + maxf(low.x, high.x) + IslandData.BRIDGE_HALF_WIDTH})
 	for b in data.buildings:
-		if b.kind == "field":
+		if b.kind == "field" or BuildingPlan.enterable(b.kind):
 			continue
 		var box := {"inv": Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse(),
 				"size": b.size, "gate": b.kind == "castle_gate"}
@@ -43,9 +60,26 @@ func setup(data: IslandData) -> void:
 				_boxes[key].append(box)
 
 
-## Relief, ou tablier et rampes de pont.
+## Dans le feuillage d'un buisson ?
+func in_bush(pos: Vector3) -> bool:
+	var near: Variant = _bushes.get(Vector2i(floori(pos.x / BUSH_HASH), floori(pos.z / BUSH_HASH)))
+	if near == null:
+		return false
+	for bush: Vector3 in near:
+		var dx := pos.x - bush.x
+		var dz := pos.z - bush.y
+		if dx * dx + dz * dz < bush.z * bush.z:
+			return absf(pos.y - _data.height_at(pos.x, pos.z)) < 1.0
+	return false
+
+
+## Relief, plancher d'une maison, ou tablier et rampes de pont.
 func ground_y(x: float, z: float) -> float:
 	var h := _data.height_at(x, z)
+	if _data.blocked[_data.index_at(x, z)] == 2:
+		var home := homes.at(x, z)
+		if not home.is_empty():
+			return maxf(h, home.floor_y)
 	var deck := _bridge_y(x, z)
 	return h if is_nan(deck) else maxf(h, deck)
 
@@ -76,6 +110,8 @@ func is_free(x: float, z: float) -> bool:
 	if not is_nan(_bridge_y(x, z)):
 		return true
 	var i := _data.index_at(x, z)
+	if _data.blocked[i] == 2:
+		return homes.is_free(x, z)
 	return _data.blocked[i] == 0 and _data.height_at(x, z) >= -IslandData.MAX_WADE
 
 
@@ -106,6 +142,7 @@ func ray_hit(a: Vector3, b: Vector3) -> float:
 			break
 	for turret in _turrets:
 		best = minf(best, _hit_turret(turret, a, b))
+	best = minf(best, homes.ray_hit(a, b))
 	var end := a.lerp(b, best)
 	for cx in range(floori(minf(a.x, end.x) / HASH), floori(maxf(a.x, end.x) / HASH) + 1):
 		for cz in range(floori(minf(a.z, end.z) / HASH), floori(maxf(a.z, end.z) / HASH) + 1):

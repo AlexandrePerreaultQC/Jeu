@@ -6,6 +6,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const SimGround := preload("res://src/game/sim_ground.gd")
 const LootTable := preload("res://src/game/loot_table.gd")
+const Weather := preload("res://src/world/weather.gd")
 
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas et haut de l'axe du corps, pour les flèches
@@ -16,10 +17,14 @@ const CLAIM_MARGIN := 1.0
 const CLAIM_BANK := 0.5      ## secondes d'avance au plus, pour les paquets groupés
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const AIR_HEIGHT := 1.5      ## au-dessus du sol : en l'air, pas de roulade
+const HIDE_SPEED := Rules.WALK_SPEED * 0.5 ## plus vite, un buisson remue et trahit
+const HIDE_AGAIN := 3.0      ## secondes sans coup donné ni reçu avant d'être de nouveau caché
 const TIRED_EVERY := 0.5     ## secondes entre deux événements « tired »
 
 var data: IslandData
 var ground: SimGround
+var weather := Weather.new()
+var sky := {}                ## temps qu'il fait à ce tic (Weather.at)
 var rng := RandomNumberGenerator.new()
 var tick := 0
 var time := 0.0
@@ -41,6 +46,7 @@ var _loot_cells := {}        ## Vector2i -> Array des numéros d'objets
 var _budget := {}            ## id humain -> mètres qu'il peut encore parcourir
 var _damage: Array[Dictionary] = []
 var _hits: Array[Dictionary] = [] ## coups reçus ce tic, avant la garde
+var _struck_at := {}         ## id -> instant du dernier coup donné
 var _tired_at := {}          ## id -> instant du dernier « tired »
 var _roll_wanted := {}       ## id -> direction de la roulade demandée
 
@@ -50,6 +56,9 @@ func setup(island: IslandData, match_seed: int, humans: int) -> void:
 	ground = SimGround.new()
 	ground.setup(data)
 	rng.seed = hash([data.seed_value, match_seed])
+	weather.setup(data.seed_value, match_seed)
+	sky = weather.at(0.0)
+	_struck_at.clear()
 	tick = 0
 	time = 0.0
 	gate_time = -1.0
@@ -118,6 +127,7 @@ func step() -> void:
 	tick += 1
 	time = tick * Rules.TICK
 	mist = Rules.mist_at(time, gate_time)
+	sky = weather.at(time)
 	_damage.clear()
 	_hits.clear()
 	for k in turns.size():
@@ -423,6 +433,7 @@ func _start_attack(f: Fighter) -> void:
 	f.cooldown = stats.cooldown
 	f.swing = key
 	f.windup_left = stats.windup
+	_struck_at[f.id] = time
 	events.append({"t": "attack", "id": f.id, "weapon": key})
 	if stats.speed > 0.0:
 		f.engaged_until = time + Rules.ENGAGED_SECONDS
@@ -813,6 +824,14 @@ func _pickup(f: Fighter, id: int) -> void:
 
 
 # --- Recherche --------------------------------------------------------------
+
+## Caché : dans un buisson, presque immobile, sans coup récent donné ni reçu.
+func is_hidden(f: Fighter) -> bool:
+	return f.speed <= HIDE_SPEED and f.roll_left <= 0.0 \
+			and time - f.last_hurt_time >= HIDE_AGAIN \
+			and time - _struck_at.get(f.id, -1000.0) >= HIDE_AGAIN \
+			and ground.in_bush(f.pos)
+
 
 ## Vivants à moins de radius (distance horizontale). Cinquante combattants :
 ## les parcourir tous coûte moins qu'entretenir une grille.
