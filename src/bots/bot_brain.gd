@@ -35,6 +35,14 @@ const GUARD_MAX := 1.2       ## une garde ne se tient pas plus longtemps
 const GUARD_TAIL := 0.1      ## garde encore tenue après l'impact prévu
 const HEAD_CHANCE := 0.04      ## part des visées à la tête, selon le niveau
 const HEAD_AIM := 1.68
+const DRAW_FULL_DIST := 35.0 ## à cette distance et au-delà, l'arc est bandé à fond
+const DRAW_LEAST := 0.35     ## puissance minimale voulue
+const DRAW_JITTER := 0.1     ## écart type de la puissance voulue
+## Appréciation de la distance pour la chute : écart type selon le niveau, et bornes.
+const DROP_ERROR_WEAK := 0.3
+const DROP_ERROR_SKILLED := 0.12
+const DROP_GUESS_MIN := 0.5
+const DROP_GUESS_MAX := 1.5
 const VIEW_ANGLE := 100.0    ## au-delà, un coup d'un autre que l'ennemi n'est pas vu
 const ARROW_SEEN := 15.0     ## tir de plus près : trop tard pour réagir
 const WINDED_UNDER := 25.0   ## essoufflé : on recule jusqu'à RESTED
@@ -469,7 +477,8 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 		f.intent.slot = slot
 	_aim_noise = Vector2(sim.rng.randfn(0.0, 0.6), sim.rng.randfn(0.0, 0.6)).limit_length(1.0) * _error
 	_aim_head = sim.rng.randf() < HEAD_CHANCE * (0.5 + _skill)
-	_aim_drop = clampf(sim.rng.randfn(1.0, lerpf(0.3, 0.12, _skill)), 0.5, 1.5)
+	_aim_drop = clampf(sim.rng.randfn(1.0, lerpf(DROP_ERROR_WEAK, DROP_ERROR_SKILLED, _skill)),
+			DROP_GUESS_MIN, DROP_GUESS_MAX)
 	if sim.rng.randf() < 0.12:
 		_strafe = -_strafe
 
@@ -910,7 +919,7 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 	aim = aim.normalized()
 	if shot:
 		# Compense la chute, avec une erreur sur la distance.
-		var bow := weapon == "bow" and f.arrows > 0
+		var bow := Rules.can_draw(weapon) and f.arrows > 0
 		var power := 1.0
 		if bow:
 			power = Rules.draw_power(f.draw) if f.draw >= 0.0 else _draw_goal
@@ -950,9 +959,10 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 		intent.attack = can and Rules.draw_power(f.draw) < _draw_goal - 0.001
 		return
 	intent.attack = can and _spends(sim, "fists" if shot and f.arrows <= 0 else weapon)
-	if intent.attack and weapon == "bow":
+	if intent.attack and Rules.can_draw(weapon):
 		# Plus la cible est loin, plus on bande.
-		_draw_goal = clampf(dist / 35.0 + sim.rng.randfn(0.0, 0.1), 0.35, 1.0)
+		_draw_goal = clampf(dist / DRAW_FULL_DIST + sim.rng.randfn(0.0, DRAW_JITTER),
+				DRAW_LEAST, 1.0)
 
 
 ## L'endurance et la prudence permettent-elles de frapper ?
