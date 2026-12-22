@@ -18,6 +18,11 @@ const LOSE_FACTOR := 1.8      ## il perd de vue à `notice` fois ceci
 const GIVE_UP_SECONDS := 8.0  ## après avoir abandonné, il laisse tranquille
 const HIDDEN_SIGHT := 4.0     ## quelqu'un de caché n'est vu que de tout près
 const BLOCK_SECONDS := 0.6
+const KEEP_MIN := 12.0        ## portée de vue au moins aussi grande pour garder un adversaire
+const GRUDGE_SECONDS := 6.0   ## temps pendant lequel un coup reçu appelle une riposte
+const BLOCK_REACH := 4.0      ## il lève sa garde contre un coup parti de moins loin
+const STRAY_FACTOR := 1.5     ## à plus de `roam` fois ceci de chez lui, il rentre
+const HOP := 15.0             ## bond vers la maison quand aucun chemin court n'y mène
 const PATH_REFRESH := 4.0     ## la cible a bougé d'autant : nouveau chemin
 
 var paths_left := 0
@@ -66,13 +71,23 @@ func _keep_foe(c: Creature) -> Fighter:
 	var foe := _sim.being(c.foe)
 	if foe.alive:
 		var gap := c.pos.distance_to(foe.pos)
-		var sight: float = maxf(_notice(c), 12.0) * LOSE_FACTOR
-		if gap < sight and _flat(c.pos).distance_to(c.home) < float(c.stats.leash) \
-				and not (gap > HIDDEN_SIGHT and _sim.is_hidden(foe)):
+		var sight: float = maxf(_notice(c), KEEP_MIN) * LOSE_FACTOR
+		var leash: float = c.stats.leash
+		if _seeks(c, foe):
+			sight = maxf(sight, Catalog.ALARM_RADIUS)
+			leash *= Catalog.SEEK_LEASH
+		# Même loin de chez lui, on rend les coups.
+		var near_home := _flat(c.pos).distance_to(c.home) < leash or _recent_hitter(c) == foe
+		if gap < sight and near_home and not (gap > HIDDEN_SIGHT and _sim.is_hidden(foe)):
 			return foe
 		c.given_up[c.foe] = _sim.time + GIVE_UP_SECONDS
 	_calm(c)
 	return null
+
+
+## Un garde et un hors-la-loi : il le cherche sans avoir besoin de le voir.
+func _seeks(c: Creature, f: Fighter) -> bool:
+	return f.wanted and c.stats.temper == "guard"
 
 
 func _calm(c: Creature) -> void:
@@ -104,13 +119,14 @@ func _find_foe(c: Creature) -> Fighter:
 	var hitter := _recent_hitter(c)
 	if hitter != null:
 		return hitter
-	var reach: float = c.stats.close if temper == "defend" else _notice(c)
-	return _nearest(c, reach, temper == "guard")
+	if temper == "guard":
+		return _nearest(c, Catalog.SEEK_RADIUS, true)
+	return _nearest(c, c.stats.close if temper == "defend" else _notice(c))
 
 
 ## Celui qui vient de le frapper.
 func _recent_hitter(c: Creature) -> Fighter:
-	if c.last_hurt_by == 0 or _sim.time - c.last_hurt_time > 6.0:
+	if c.last_hurt_by == 0 or _sim.time - c.last_hurt_time > GRUDGE_SECONDS:
 		return null
 	var by := _sim.being(c.last_hurt_by)
 	return by if by.alive else null
@@ -124,9 +140,13 @@ func _nearest(c: Creature, reach: float, only_wanted := false) -> Fighter:
 		var gap := c.pos.distance_to(f.pos)
 		if gap >= best or (only_wanted and not f.wanted) or c.given_up.get(f.id, 0.0) > _sim.time:
 			continue
-		if f.speed < Rules.WALK_SPEED + 0.5 and gap > reach * Catalog.SNEAK_NOTICE:
-			continue
 		if gap > HIDDEN_SIGHT and _sim.is_hidden(f):
+			continue
+		if _seeks(c, f):
+			best = gap
+			found = f
+			continue
+		if f.speed < Rules.WALK_SPEED + 0.5 and gap > reach * Catalog.SNEAK_NOTICE:
 			continue
 		if not _sim.ground.line_clear(c.pos + Vector3.UP * minf(c.tall, Rules.SHOT_HEIGHT),
 				f.pos + Vector3.UP * Rules.SHOT_HEIGHT):
@@ -162,7 +182,7 @@ func _chase(c: Creature, foe: Fighter) -> void:
 	c.hurry = true
 	c.fear_until = 0.0
 	if c.shield > 0 or c.stats.has("block"):
-		if foe.swing != "" and c.pos.distance_to(foe.pos) < 4.0 and _sim.time >= c.block_until \
+		if foe.swing != "" and c.pos.distance_to(foe.pos) < BLOCK_REACH and _sim.time >= c.block_until \
 				and _rng.randf() < float(c.stats.get("block", 0.0)):
 			c.block_until = _sim.time + BLOCK_SECONDS
 	if c.pos.distance_to(foe.pos) < _reach(c, foe):
@@ -206,10 +226,10 @@ func _stroll(c: Creature) -> void:
 		return
 	c.rest_until = _sim.time + _rng.randf_range(REST_MIN, REST_MAX)
 	var pos := _flat(c.pos)
-	if pos.distance_to(c.home) > float(c.stats.roam) * 1.5:
+	if pos.distance_to(c.home) > float(c.stats.roam) * STRAY_FACTOR:
 		if not _go(c, c.home):
 			# Aucun chemin court : par bonds, sinon il s'installe ici.
-			var hop := pos + pos.direction_to(c.home) * 15.0
+			var hop := pos + pos.direction_to(c.home) * HOP
 			if _nav.straight_clear(pos, hop):
 				_set_path(c, PackedVector2Array([hop]))
 			else:

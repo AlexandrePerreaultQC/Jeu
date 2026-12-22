@@ -43,6 +43,7 @@ func _run() -> void:
 	_test_placement()
 	_test_shy()
 	_test_hunter()
+	_test_far_from_home()
 	_test_defender()
 	_test_guards()
 	_test_theft()
@@ -206,6 +207,19 @@ func _test_hunter() -> void:
 	_check(wolf.foe == 0, "le loup poursuit sans fin")
 
 
+## Frappé loin de chez lui, il se défend quand même.
+func _test_far_from_home() -> void:
+	for kind: String in ["wolf", "bear", "boar", "soldier"]:
+		var f := _arena()
+		_put(f, Vector2.ZERO)
+		var c := _spawn(kind, Vector2(1.5, 0))
+		c.home += Vector2(float(c.stats.leash) + 6.0, 0)
+		c.last_hurt_by = f.id
+		c.last_hurt_time = _server.sim.time
+		_run_for(4.0)
+		_check(f.hp < Rules.MAX_HP, "%s ne riposte pas loin de chez lui" % kind)
+
+
 func _test_defender() -> void:
 	var f := _arena()
 	_put(f, Vector2.ZERO)
@@ -228,6 +242,14 @@ func _test_guards() -> void:
 		f.wanted = true
 		_run_for(4.0)
 		_check(f.hp < Rules.MAX_HP, "%s n'attaque pas un hors-la-loi" % kind)
+	# Hors de vue, il cherche le hors-la-loi ; dans un buisson, il le perd.
+	var outlaw := _arena()
+	_put(outlaw, Vector2.ZERO)
+	outlaw.wanted = true
+	var seeker := _spawn("soldier", Vector2(27, 0))
+	seeker.heading += PI
+	_run_for(6.0)
+	_check(outlaw.hp < Rules.MAX_HP, "le soldat ne cherche pas le hors-la-loi")
 	# Frapper un habitant devant un garde.
 	var thug := _arena()
 	_put(thug, Vector2.ZERO)

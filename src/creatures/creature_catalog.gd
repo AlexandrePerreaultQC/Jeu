@@ -87,6 +87,11 @@ const ASSAULT_SIGHT := 28.0     ## coup porté à un habitant
 const WITNESS_ANGLE := 100.0    ## demi-angle de vue, en degrés
 const WITNESS_NEAR := 3.0       ## plus près, il remarque même de dos
 
+## Hors-la-loi : les gardes le cherchent, même sans le voir, et le suivent plus loin.
+const ALARM_RADIUS := 90.0      ## au moment du crime, les gardes à cette distance accourent
+const SEEK_RADIUS := 60.0       ## ensuite, un garde part à sa recherche dès cette distance
+const SEEK_LEASH := 2.0         ## facteur de `leash` pendant cette recherche
+
 
 static func is_resident(kind: String) -> bool:
 	return KINDS[kind].get("resident", false)

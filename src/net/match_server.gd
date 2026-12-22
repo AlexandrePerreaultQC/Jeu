@@ -104,14 +104,9 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
 			"hidden": sim.is_hidden(f), "wanted": f.wanted}
-	var creatures_seen: Array[Dictionary] = []
-	for c in sim.population.near(f.pos, Rules.SEE_CREATURES):
-		creatures_seen.append({"id": c.id, "kind": c.kind, "pos": c.pos, "heading": c.heading,
-				"speed": c.speed, "weapon": c.weapon(), "armor": c.armor, "shield": c.shield,
-				"guard": c.guard, "stagger": c.stagger_left > 0.0, "angry": c.foe == f.id})
 	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
-			"creatures": creatures_seen}
+			"creatures": sim.population.infos(f.pos, Rules.SEE_CREATURES)}
 
 
 ## Message d'un joueur : types et valeurs vérifiés, tout le reste est ignoré.

@@ -40,7 +40,7 @@ var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0,
 ## shield, guard, stagger, draw, stowed (arme rangée, "" sinon)}
 var fighters := {}
 ## Animaux et habitants proches : id -> {id, kind, pos, heading, speed, weapon, armor,
-## shield, guard, stagger, angry (il m'en veut)}
+## shield, guard, stagger}
 var creatures := {}
 ## Objets proches : id -> {id, kind, item, amount, pos, owner (village volé, -1 sinon)}
 var loot := {}

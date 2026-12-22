@@ -9,7 +9,7 @@ const Creature := preload("res://src/creatures/creature.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
 const FIRST_ID := 1001
-const HASH := 32.0
+const HASH := 64.0
 const HUMAN_WAKE := 140.0     ## un humain à cette distance : il vit à chaque tic
 const BOT_WAKE := 55.0        ## un bot : un tic sur Rules.SLEEP_TICKS
 const WAKE_EVERY := 10        ## tics entre deux vérifications
@@ -19,6 +19,8 @@ var rng := RandomNumberGenerator.new()
 
 var _sim: WeakRef                ## MatchSim, qui nous détient
 var _cells := {}                 ## Vector2i -> Array des vivants
+var _infos := {}                 ## numéro -> ce que voient les clients, pour ce tic
+var _infos_tick := -1
 var _assaults: Array[Array] = [] ## [victime, coupable] du tic
 
 
@@ -140,6 +142,23 @@ func near(pos: Vector3, radius: float) -> Array[Creature]:
 	return found
 
 
+## Ce qu'un joueur voit des créatures autour de lui. Le même dictionnaire sert à tous les
+## joueurs d'un tic : le lire seulement.
+func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
+	var tick: int = _sim.get_ref().tick
+	if tick != _infos_tick:
+		_infos_tick = tick
+		_infos = {}
+	var out: Array[Dictionary] = []
+	for c in near(pos, radius):
+		if not _infos.has(c.id):
+			_infos[c.id] = {"id": c.id, "kind": c.kind, "pos": c.pos, "heading": c.heading,
+					"speed": c.speed, "weapon": c.weapon(), "armor": c.armor, "shield": c.shield,
+					"guard": c.guard, "stagger": c.stagger_left > 0.0}
+		out.append(_infos[c.id])
+	return out
+
+
 static func _key(pos: Vector3) -> Vector2i:
 	return Vector2i(floori(pos.x / HASH), floori(pos.z / HASH))
 
@@ -243,6 +262,10 @@ func judge() -> void:
 ## Recherché jusqu'à la fin de la partie, par tous les gardes de l'île.
 func _accuse(f: Fighter, crime: String) -> void:
 	f.wanted = true
+	for c in near(f.pos, Catalog.ALARM_RADIUS):
+		if c.stats.temper == "guard" and c.foe == 0:
+			c.foe = f.id
+			c.in_reach_since = -1.0
 	_sim.get_ref().events.append({"t": "crime", "id": f.id, "crime": crime})
 
 

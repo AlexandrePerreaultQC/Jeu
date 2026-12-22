@@ -204,7 +204,7 @@ func _build_game() -> void:
 	_edge_label = _centered(top, 21)
 	_gates_label = _centered(top, 17)
 	_wanted_label = _centered(top, 21, DANGER)
-	_wanted_label.text = "RECHERCHÉ — tous les gardes vous attaquent à vue"
+	_wanted_label.text = "RECHERCHÉ — tous les gardes veulent votre mort"
 
 	var vitals := PanelContainer.new()
 	vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
