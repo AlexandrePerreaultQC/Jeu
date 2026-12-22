@@ -46,6 +46,7 @@ func _run() -> void:
 	_test_far_from_home()
 	_test_defender()
 	_test_guards()
+	_test_wall()
 	_test_theft()
 	_test_player_kill_is_no_crime()
 	_test_death_and_food()
@@ -242,7 +243,7 @@ func _test_guards() -> void:
 		f.wanted = true
 		_run_for(4.0)
 		_check(f.hp < Rules.MAX_HP, "%s n'attaque pas un hors-la-loi" % kind)
-	# Hors de vue, il cherche le hors-la-loi ; dans un buisson, il le perd.
+	# Hors de vue, il cherche le hors-la-loi.
 	var outlaw := _arena()
 	_put(outlaw, Vector2.ZERO)
 	outlaw.wanted = true
@@ -250,6 +251,15 @@ func _test_guards() -> void:
 	seeker.heading += PI
 	_run_for(6.0)
 	_check(outlaw.hp < Rules.MAX_HP, "le soldat ne cherche pas le hors-la-loi")
+	# Dans un buisson, il le perd.
+	var hider := _arena()
+	_put(hider, Vector2.ZERO)
+	hider.wanted = true
+	_server.sim.ground._bushes[Vector2i((_place / 16.0).floor())] = [Vector3(_place.x, _place.y, 2.0)]
+	var tracker := _spawn("soldier", Vector2(15, 0))
+	tracker.foe = hider.id
+	_run_for(2.0)
+	_check(tracker.foe == 0 and hider.hp == Rules.MAX_HP, "le soldat trouve un hors-la-loi caché")
 	# Frapper un habitant devant un garde.
 	var thug := _arena()
 	_put(thug, Vector2.ZERO)
@@ -266,6 +276,34 @@ func _test_guards() -> void:
 	_check(witness.foe == thug.id, "le soldat laisse faire")
 	_run_for(2.0)
 	_check(farmer.foe == 0 and farmer.pos.distance_to(thug.pos) > 5.0, "le fermier ne fuit pas")
+
+
+## Voleur collé au mur dans une maison, garde de l'autre côté : il passe par la porte.
+func _test_wall() -> void:
+	var tried := 0
+	for kind: String in ["soldier", "militia"]:
+		var f := _arena()
+		var sim := _server.sim
+		for home: Dictionary in sim.ground.homes.list:
+			var xf: Transform3D = home.xf
+			var spots := []
+			for z: float in [0.0, 0.8, -0.8, 1.6, -1.6]:
+				for side: float in [-1.0, 1.0]:
+					var into: Vector3 = xf * Vector3(side * (home.half.x - 0.75), 0, z)
+					var out: Vector3 = xf * Vector3(side * (home.half.x + 0.6), 0, z)
+					if spots.is_empty() and sim.ground.is_free(into.x, into.z) and sim.ground.is_free(out.x, out.z) \
+							and into.distance_to(out) < 1.6 and not sim.ground.line_clear(into + Vector3.UP, out + Vector3.UP):
+						spots = [Vector2(into.x, into.z), Vector2(out.x, out.z)]
+			if spots.is_empty() or _server.nav.path(spots[1], spots[0]).is_empty():
+				continue
+			tried += 1
+			f.pos = _at(spots[0])
+			f.wanted = true
+			var guard := _spawn(kind, spots[1] - _place)
+			_run_for(12.0)
+			_check(f.hp < Rules.MAX_HP, "%s reste derrière le mur (%.1f m)" % [kind, guard.pos.distance_to(f.pos)])
+			break
+	_check(tried == 2, "aucune maison pour l'essai du mur")
 
 
 func _test_theft() -> void:

@@ -208,6 +208,8 @@ func _wake(c: Creature, sim: RefCounted) -> void:
 			return
 		if gap < BOT_WAKE * BOT_WAKE:
 			c.span_ticks = Rules.SLEEP_TICKS
+	if c.foe != 0: # en chasse, même loin de tous
+		c.span_ticks = Rules.SLEEP_TICKS
 
 
 # --- Crimes ------------------------------------------------------------------
@@ -266,6 +268,7 @@ func _accuse(f: Fighter, crime: String) -> void:
 		if c.stats.temper == "guard" and c.foe == 0:
 			c.foe = f.id
 			c.in_reach_since = -1.0
+			c.span_ticks = maxi(c.span_ticks, 1)
 	_sim.get_ref().events.append({"t": "crime", "id": f.id, "crime": crime})
 
 

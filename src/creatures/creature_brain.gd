@@ -185,7 +185,7 @@ func _chase(c: Creature, foe: Fighter) -> void:
 		if foe.swing != "" and c.pos.distance_to(foe.pos) < BLOCK_REACH and _sim.time >= c.block_until \
 				and _rng.randf() < float(c.stats.get("block", 0.0)):
 			c.block_until = _sim.time + BLOCK_SECONDS
-	if c.pos.distance_to(foe.pos) < _reach(c, foe):
+	if _can_strike(c, foe):
 		c.path = PackedVector2Array()
 	elif not _go(c, _flat(foe.pos)):
 		c.given_up[foe.id] = _sim.time + GIVE_UP_SECONDS
@@ -195,6 +195,12 @@ func _chase(c: Creature, foe: Fighter) -> void:
 ## Distance d'où il frappe.
 func _reach(c: Creature, foe: Fighter) -> float:
 	return float(Rules.WEAPONS[c.weapon()].range) * 0.85 + foe.girth
+
+
+## À portée, et sans mur entre les deux : sinon il faut passer par la porte.
+func _can_strike(c: Creature, foe: Fighter) -> bool:
+	return c.pos.distance_to(foe.pos) <= _reach(c, foe) and _sim.ground.line_clear(
+			c.pos + Vector3.UP * MatchSim.CHEST, foe.pos + Vector3.UP * MatchSim.CHEST)
 
 
 func _flee(c: Creature) -> void:
@@ -289,7 +295,7 @@ func steer(c: Creature, dt: float) -> void:
 		var foe := _sim.being(c.foe)
 		var to := foe.pos - c.pos
 		if foe.alive and to.length() > 0.05:
-			var ready := to.length() <= _reach(c, foe)
+			var ready := _can_strike(c, foe)
 			if ready:
 				dir = Vector2.ZERO
 				intent.aim = Vector3(to.x, 0.0, to.z).normalized()
