@@ -6,6 +6,10 @@ const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
 
+## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
+const DROP_MARKS := {30: 7.0, 50: 5.0}
+const DROP_MARK_MIN := 6.0 ## pixels : plus près du réticule, on ne dessine rien
+
 const HELP_SECONDS := 12.0
 const HELP := "ZQSD / WASD ou flèches : marcher — Maj : courir — Espace : sauter\n" \
 		+ "Souris : regarder — molette : distance — Échap : libérer la souris\n" \
@@ -374,9 +378,12 @@ func _draw_bow(centre: Vector2, aiming: bool) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var fov := camera.fov if camera != null else 70.0
 	var focal := _crosshair.size.y * 0.5 / tan(deg_to_rad(fov) * 0.5)
-	for mark: Array in drop_marks(weapon, power, focal):
+	var back := 0.0
+	if camera != null and is_instance_valid(_player):
+		back = camera_setback(camera, _player.global_position)
+	for mark: Array in drop_marks(weapon, power, focal, back):
 		var at := centre + Vector2(0, mark[1])
-		var half := 7.0 if mark[0] == 30 else 5.0
+		var half: float = DROP_MARKS[mark[0]]
 		_crosshair.draw_line(at - Vector2(half + 1.0, 0), at + Vector2(half + 1.0, 0),
 				Color(0, 0, 0, 0.75), 4.0)
 		_crosshair.draw_line(at - Vector2(half, 0), at + Vector2(half, 0), Color.WHITE, 2.0)
@@ -384,7 +391,7 @@ func _draw_bow(centre: Vector2, aiming: bool) -> void:
 				"%d m" % mark[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.8))
 		_crosshair.draw_string(ThemeDB.fallback_font, at + Vector2(half + 5.0, 5.0),
 				"%d m" % mark[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
-	if draw >= 0.0 and weapon == "bow":
+	if draw >= 0.0 and Rules.can_draw(weapon):
 		# Arc de cercle à gauche, qui monte ; doré à pleine puissance.
 		var color := GOLD if power >= 1.0 else Color.WHITE
 		_crosshair.draw_arc(centre, 26.0, PI * 0.7, PI * 1.3, 24, Color(0, 0, 0, 0.6), 7.0, true)
@@ -393,19 +400,32 @@ func _draw_bow(centre: Vector2, aiming: bool) -> void:
 					5.0 if power >= 1.0 else 4.0, true)
 
 
-## [[distance, pixels sous le réticule]] : où tombe le trait à 30 et 50 m.
-static func drop_marks(weapon: String, power: float, focal: float) -> Array:
+## [[distance, pixels sous le réticule]] : où tombe le trait aux distances repérées.
+static func drop_marks(weapon: String, power: float, focal: float, back := 0.0) -> Array:
 	var shot := Rules.shot(weapon, power)
-	var speed: float = shot.speed
 	var out := []
-	for dist: int in [30, 50]:
+	for dist: int in DROP_MARKS:
 		if dist > float(shot.range):
 			continue
-		var below := Rules.ARROW_GRAVITY * dist / (2.0 * speed * speed) - Rules.zero_angle(speed)
-		var pixels := tan(below) * focal
-		if pixels > 6.0:
+		var pixels := mark_pixels(dist, shot.speed, focal, back)
+		if pixels > DROP_MARK_MIN:
 			out.append([dist, pixels])
 	return out
+
+
+## Écart à l'écran entre le réticule et le point qu'atteint le trait à « dist » mètres
+## du tireur, vu d'une caméra placée « back » mètres derrière lui.
+static func mark_pixels(dist: float, speed: float, focal: float, back: float) -> float:
+	var below := Rules.ARROW_GRAVITY * dist / (2.0 * speed * speed) - Rules.zero_angle(speed)
+	return tan(below) * focal * dist / (dist + back)
+
+
+## Recul horizontal de la caméra derrière le tireur, le long de son regard.
+static func camera_setback(camera: Camera3D, feet: Vector3) -> float:
+	var forward := -camera.global_basis.z
+	var flat := Vector2(forward.x, forward.z).normalized()
+	var to := feet - camera.global_position
+	return maxf(Vector2(to.x, to.z).dot(flat), 0.0)
 
 
 # --- Événements --------------------------------------------------------------

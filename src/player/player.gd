@@ -24,6 +24,10 @@ const MIN_GAP := Rules.MIN_SEPARATION
 const AIM_BLEND := 0.15       ## secondes pour passer en visée
 const AIM_DISTANCE := 2.6     ## recul de la caméra en visée
 const AIM_SHOULDER := 0.85     ## décalage vers l'épaule droite
+## Un combattant à moins de cet angle de la verticale du réticule donne la distance
+## où la flèche rejoint la visée (assez large pour devancer une cible qui court).
+const AIM_CONVERGE_ANGLE := 12.0 ## degrés
+const AIM_CONVERGE_MIN := 1.0    ## mètres devant le personnage
 const FOV := 70.0
 const AIM_FOV := 48.0
 const PIVOT_HEIGHT := 2.25    ## la visée, au centre de l'écran, passe au-dessus de la tête
@@ -48,6 +52,7 @@ var aiming := false          ## visée à l'arc ou à l'arbalète
 var aim_pitch := 0.0         ## hauteur de la visée (radians), pour la pose
 var allow_fly := false       ## vol libre, en promenade seulement
 var blockers := PackedVector3Array() ## pieds des combattants proches, à ne pas traverser
+var targets := PackedVector3Array()  ## pieds des combattants vus, pour la visée
 
 var flying := false
 var swimming := false
@@ -118,7 +123,13 @@ func aim_direction() -> Vector3:
 		return Vector3.FORWARD.rotated(Vector3.UP, heading)
 	var dir := -_camera.global_basis.z
 	var from := _camera.global_position
-	var origin := global_position + Vector3.UP * 1.4
+	var origin := global_position + Vector3.UP * Rules.SHOT_HEIGHT
+	# Arme de tir : la caméra est sur le côté et la flèche tombe, le décor derrière
+	# la cible ne dit donc rien. On rejoint le réticule à la distance du combattant.
+	if _holds_ranged():
+		var dist := _target_distance(from, origin, dir)
+		if dist > 0.0:
+			return (from + dir * dist - origin).normalized()
 	# On part de la hauteur du personnage, pour ignorer ce qui est derrière lui.
 	var start := from + dir * maxf((origin - from).dot(dir), 0.0)
 	var target := start + dir * 90.0
@@ -130,6 +141,35 @@ func aim_direction() -> Vector3:
 	if aim.length() < 0.5 or aim.dot(dir) <= 0.0:
 		return dir
 	return aim.normalized()
+
+
+func _holds_ranged() -> bool:
+	if combat.is_empty() or combat.arrows <= 0:
+		return false
+	var held: String = combat.weapons[combat.slot]
+	return held != "" and Rules.can_aim(held)
+
+
+## Longueur, le long de la visée, jusqu'à l'aplomb du combattant le plus proche de
+## la verticale du réticule ; -1 s'il n'y en a pas.
+func _target_distance(from: Vector3, origin: Vector3, dir: Vector3) -> float:
+	var level := Vector2(dir.x, dir.z).length()
+	if level < 0.1:
+		return -1.0
+	var forward := Vector2(dir.x, dir.z) / level
+	var near := Vector2(origin.x - from.x, origin.z - from.z).dot(forward) + AIM_CONVERGE_MIN
+	var best := deg_to_rad(AIM_CONVERGE_ANGLE)
+	var found := -1.0
+	for target in targets:
+		var to := Vector2(target.x - from.x, target.z - from.z)
+		var ahead := to.dot(forward)
+		if ahead < near:
+			continue
+		var angle := atan2(absf(forward.cross(to)), ahead)
+		if angle < best:
+			best = angle
+			found = ahead / level
+	return found
 
 
 ## Main droite : l'arme y est accrochée par l'affichage.
@@ -282,7 +322,7 @@ func _note_attack(delta: float) -> void:
 	if held == "" or (Rules.WEAPONS[held].speed > 0.0 and combat.arrows <= 0):
 		held = "fists"
 	var stats: Dictionary = Rules.WEAPONS[held]
-	if held == "bow": # bander n'empêche pas de rouler
+	if Rules.can_draw(held): # bander n'empêche pas de rouler
 		return
 	if combat.stamina >= stats.cost:
 		_busy_left = stats.windup + Rules.RECOVERY
@@ -310,11 +350,11 @@ func _ground_speed() -> float:
 
 ## L'arc est bandé, ou va l'être : sans attendre le serveur.
 func _drawing() -> bool:
-	if combat.is_empty() or _roll_left > 0.0 or combat.weapons[combat.slot] != "bow" \
+	if combat.is_empty() or _roll_left > 0.0 or not Rules.can_draw(combat.weapons[combat.slot]) \
 			or combat.arrows <= 0:
 		return false
 	return combat.get("draw", -1.0) >= 0.0 or (wants_attack and combat.cooldown <= 0.0
-			and combat.stamina >= Rules.WEAPONS.bow.cost)
+			and combat.stamina >= Rules.WEAPONS[combat.weapons[combat.slot]].cost)
 
 
 # --- Visée -------------------------------------------------------------------

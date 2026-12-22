@@ -169,14 +169,14 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 		p.hand = lerpf(rest_hand, -1.4, down)
 	if _guard_k > 0.0 and attack < 0.0:
 		_guard_pose(p, _guard_k)
-	var shouldered := _aim_k > 0.0 and shown in ["bow", "crossbow"]
+	var shouldered: bool = _aim_k > 0.0 and Rules.WEAPONS.get(shown, {}).get("speed", 0.0) > 0.0
 	if shouldered:
 		# Bras tendus vers la cible.
 		var up := 1.57 + elevation
 		p.ra = (p.ra as Vector3).lerp(Vector3(up, 0, 0), _aim_k)
 		p.la = (p.la as Vector3).lerp(Vector3(up, -0.4, 0), _aim_k)
 		p.hand = lerpf(p.hand, 0.0, _aim_k)
-		if draw >= 0.0 and shown == "bow":
+		if draw >= 0.0 and Rules.can_draw(shown):
 			# La main de la corde revient vers la joue, les épaules tournent.
 			p.la = Vector3(up - 0.3 * draw, -0.4 - 0.6 * draw, 0)
 			p.twist -= 0.3 * draw
@@ -256,7 +256,7 @@ func nock_transform() -> Transform3D:
 
 
 func nocked() -> bool:
-	return draw >= 0.0 and shown == "bow" and _roll < 0.0 and not stagger
+	return draw >= 0.0 and Rules.can_draw(shown) and _roll < 0.0 and not stagger
 
 
 ## Bouclier sanglé à l'avant-bras gauche, tourné à demi vers l'extérieur.

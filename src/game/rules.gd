@@ -34,8 +34,9 @@ const HIP_SPREAD := 2.0        ## écart maximal, en degrés, d'un tir en marcha
 const ARROW_GRAVITY := 9.8
 const ARROW_ZERO := 10.0
 const ARROW_ZERO_MAX := 2.0
-## Bander l'arc : puissance nulle sous DRAW_MIN, pleine à DRAW_FULL secondes. Les
-## chiffres de WEAPONS.bow valent à pleine puissance, BOW_WEAK à puissance nulle.
+## Arme à bander : celle qui porte une entrée « draw » dans WEAPONS. Puissance nulle
+## sous DRAW_MIN, pleine à DRAW_FULL secondes. Les chiffres de l'arme valent à pleine
+## puissance, ceux de « draw » (BOW_WEAK pour l'arc) à puissance nulle.
 const DRAW_MIN := 0.2
 const DRAW_FULL := 1.0
 const DRAW_SPEED := 3.0        ## m/s au plus, arc bandé
@@ -44,6 +45,7 @@ const BOW_WEAK := {"damage": 10.0, "speed": 25.0, "range": 35.0}
 ## Part de la vitesse gardée selon l'angle entre la marche et la visée.
 const SIDE_FACTOR := 0.85
 const BACK_FACTOR := 0.6
+const PACE_CONE := 0.7          ## cosinus de 45 degrés : « devant » et « en arrière »
 
 ## Coup à la tête : facteurs de dégâts et zone, en mètres depuis les pieds et l'axe.
 const HEAD_ARROW := 1.75
@@ -104,7 +106,8 @@ const WEAPONS := {
 	"spear": {"name": "Lance", "damage": 26.0, "range": 3.2, "cooldown": 0.9, "angle": 25.0, "speed": 0.0,
 			"hands": 2, "windup": 0.25, "cost": 14.0, "crush": 0.9, "leak": 0.45},
 	"bow": {"name": "Arc", "damage": 30.0, "range": 70.0, "cooldown": 1.2, "angle": 0.0, "speed": 45.0,
-			"hands": 2, "windup": 0.0, "cost": 10.0, "crush": 0.8, "leak": 1.0},
+			"hands": 2, "windup": 0.0, "cost": 10.0, "crush": 0.8, "leak": 1.0,
+			"draw": BOW_WEAK},
 	"crossbow": {"name": "Arbalète", "damage": 55.0, "range": 90.0, "cooldown": 2.6, "angle": 0.0, "speed": 60.0,
 			"hands": 2, "windup": 0.0, "cost": 6.0, "crush": 1.2, "leak": 1.0},
 }
@@ -176,8 +179,8 @@ static func pace_factor(move: Vector3, look: Vector3) -> float:
 		return 1.0
 	var dot := a.normalized().dot(b.normalized())
 	if dot >= 0.0:
-		return lerpf(SIDE_FACTOR, 1.0, minf(dot / 0.7, 1.0))
-	return lerpf(SIDE_FACTOR, BACK_FACTOR, minf(-dot / 0.7, 1.0))
+		return lerpf(SIDE_FACTOR, 1.0, minf(dot / PACE_CONE, 1.0))
+	return lerpf(SIDE_FACTOR, BACK_FACTOR, minf(-dot / PACE_CONE, 1.0))
 
 
 ## Puissance (0 à 1) d'un arc bandé depuis « draw » secondes.
@@ -185,12 +188,18 @@ static func draw_power(draw: float) -> float:
 	return clampf((draw - DRAW_MIN) / (DRAW_FULL - DRAW_MIN), 0.0, 1.0)
 
 
-## {damage, speed, range} d'un tir ; « power » ne compte que pour l'arc.
+## Cette arme se bande-t-elle avant de tirer ?
+static func can_draw(weapon: String) -> bool:
+	return WEAPONS.get(weapon, {}).has("draw")
+
+
+## {damage, speed, range} d'un tir ; « power » ne compte que pour une arme à bander.
 static func shot(weapon: String, power := 1.0) -> Dictionary:
 	var full: Dictionary = WEAPONS[weapon]
 	var out := {}
-	for key: String in BOW_WEAK:
-		out[key] = lerpf(BOW_WEAK[key], full[key], power) if weapon == "bow" else full[key]
+	var weak: Dictionary = full.get("draw", {})
+	for key: String in ["damage", "speed", "range"]:
+		out[key] = lerpf(weak[key], full[key], power) if weak.has(key) else full[key]
 	return out
 
 

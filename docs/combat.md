@@ -71,13 +71,13 @@ Trêve : ni dégâts, ni perte de garde, ni parade.
 ### Visée (arc et arbalète)
 
 - Clic droit ou V tenu avec une arme de tir : caméra par-dessus l'épaule droite (recul 2,6 m, champ 48° au lieu de 70°, souris plus fine), réticule fin, marche à 2,6 m/s (`AIM_SPEED`), personnage et bras tournés vers la cible. Impossible en roulade ou en vacillant. Ce n'est pas une garde : rien n'est arrêté.
-- La flèche part de 1,4 m au-dessus des pieds vers le point visé au centre de l'écran, puis tombe (voir « Chute des flèches ») (le rayon de la caméra s'arrête sur le décor et les combattants : pas de parallaxe).
+- La flèche part de 1,4 m au-dessus des pieds vers le point visé au centre de l'écran, puis tombe (voir « Chute des flèches ») (le rayon de la caméra s'arrête sur le décor et les combattants). Arme de tir en main, la flèche rejoint le réticule à la distance du combattant le plus proche de sa verticale (moins de 12 degrés, `AIM_CONVERGE_ANGLE`), sans tenir compte du décor derrière : un repère de chute posé sur la cible touche. Sans combattant dans cet angle, on garde le point touché par le rayon (au plus 90 m).
 - Précision : un humain qui tire **en marchant sans viser** subit un écart de 2° au plus (`HIP_SPREAD`). À l'arrêt ou en visant, la flèche suit exactement la ligne de visée, réglage et chute compris. Les bots gardent leur propre erreur.
 - Le serveur déduit la visée de `move.block` et de l'arme (`Fighter.aiming`) : aucun nouveau message.
 
 ### Bander l'arc
 
-- Maintenir l'attaque bande l'arc, relâcher tire. L'arbalète ne se charge pas.
+- Maintenir l'attaque bande l'arc, relâcher tire. L'arbalète ne se charge pas. Une arme se bande si elle porte la donnée `draw` dans `WEAPONS` (ses chiffres à puissance nulle) ; le code demande `Rules.can_draw`, jamais le nom de l'arme.
 - Puissance nulle jusqu'à 0,2 s (`DRAW_MIN`), pleine à 1 s (`DRAW_FULL`), puis plafonnée.
 
 | Puissance | Dégâts | Vitesse | Portée |
@@ -293,7 +293,19 @@ Personne ne modifie un fichier d'un autre, ni `src/world/`.
 
 ## 7. Tests exigés
 
-Mêmes conventions que l'étape 2. **Adaptations permises des tests actuels, et aucune autre** : attendre l'élan avant de mesurer les dégâts (`_strike`, `_duel`, `_test_human_respite`), et passer les nouveaux champs. Les valeurs attendues, portées, angles et délais restent.
+Mêmes conventions que l'étape 2. **Adaptations permises des tests actuels, et aucune autre.** Les portées, angles et délais des armes restent.
+
+| Test | Adaptation |
+|---|---|
+| `rules_test.gd`, `combat_test.gd` | attendre l'élan avant de mesurer les dégâts (`_strike`, `_swing`, `_duel`, `_test_human_respite`) ; passer les nouveaux champs |
+| arc bandé : `_strike`, `_swing`, `_upkeep`, `_shot_dir`, `_test_roll` | bander à fond puis relâcher ; l'usure de garde attendue compte ce temps ; `_test_roll` relance la roulade au relâchement |
+| chute : `_test_weapons` | les armes de tir visent assez haut pour toucher la poitrine à la portée mesurée |
+| chute : `_test_aim` | la direction attendue est la visée réglée (`Rules.zeroed`), non plus la visée brute |
+| cadence : `_test_weapons` | l'arc est relâché une fois bandé ; son délai attendu est le plus long entre `cooldown` et bander puis reprendre |
+| recul : `_test_claims` | le coureur regarde où il court |
+| `match_batch.gd` | l'humain fictif relâche l'arc bandé et applique les ralentis de l'arc et du recul |
+
+`bots_test.gd`, `net_test.gd` et `view_test.gd` n'ont reçu que des ajouts. `aim_test.gd` (nouveau) passe par la vraie `aim_direction()` à 15, 30, 40 et 50 m, corps et tête.
 
 | Test (auteur) | Vérifie |
 |---|---|
@@ -316,7 +328,7 @@ Mêmes conventions que l'étape 2. **Adaptations permises des tests actuels, et 
 
 Repère mesuré avant la tâche (parties 1 à 5, 4 cœurs) : 10 min 24 à 12 min 40 par partie, 243 morts par arme sur 245, 9 à 12 s réelles, 0,60 ms par tic en moyenne et 5,5 ms au pire. Une durée moyenne au-delà de 16 min est à signaler au directeur.
 
-**Images** de `capture_match.gd`, regardées par l'artiste et le relecteur : élan de hache, garde au bouclier, garde à l'épée, parade, vacillement, milieu de roulade, bouclier au dos avec un arc, barre d'endurance basse.
+**Images** de `capture_match.gd`, regardées par l'artiste et le relecteur : élan de hache, garde au bouclier, garde à l'épée, parade, vacillement, milieu de roulade, bouclier au dos avec un arc, barre d'endurance basse, visée lointaine, arc bandé en visée.
 
 ## 8. Fin de la tâche
 

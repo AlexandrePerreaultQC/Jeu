@@ -6,7 +6,9 @@ extends SceneTree
 
 const Player := preload("res://src/player/player.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Hud := preload("res://src/ui/hud.gd")
 const SIZE := Vector2i(1600, 900)
+const FAR_SHOT := 30.0 ## distance de la cible des visées lointaines
 
 var _viewport: SubViewport
 var _camera: Camera3D
@@ -72,7 +74,13 @@ func _run() -> void:
 	await _loot()
 	await _aiming("visee", "bow", 6.0)
 	await _aiming("visee_arbalete", "crossbow", 22.0)
-	await _aiming("visee_loin", "bow", 30.0)
+	# Loin : il faut un terrain dégagé jusqu'à la cible et au-delà.
+	var near := [_spot, _forward]
+	_find_open(FAR_SHOT + 10.0)
+	await _aiming("visee_loin", "bow", FAR_SHOT)
+	await _aiming("visee_bandee", "bow", FAR_SHOT, Rules.DRAW_FULL)
+	_spot = near[0]
+	_forward = near[1]
 	await _wall()
 	await _inside()
 	await _minimap()
@@ -108,6 +116,36 @@ func _clear(p: Vector3, forward: Vector3) -> bool:
 			return false
 	for t in _data.trees:
 		if Vector2(t.pos.x - p.x, t.pos.z - p.z).length() < 11.0:
+			return false
+	return true
+
+
+## Un terrain plat, sans arbre ni mur sur « length » mètres : près d'un départ, face
+## à l'intérieur des terres ou dans une autre direction.
+func _find_open(length: float) -> void:
+	for start: Vector3 in _data.spawns:
+		for step in 16:
+			var forward := Vector3(-start.x, 0, -start.z).normalized().rotated(Vector3.UP, step * TAU / 16.0)
+			var p := start + forward * 8.0
+			p.y = _data.height_at(p.x, p.z)
+			if _open(p, forward, length):
+				_spot = p
+				_forward = forward
+				return
+	push_warning("aucun terrain dégagé : lieu inchangé")
+
+
+func _open(p: Vector3, forward: Vector3, length: float) -> bool:
+	for k in range(-6, int(length) + 1):
+		var q := p + forward * k
+		var up: float = _data.height_at(q.x, q.z) - p.y
+		if _data.blocked[_data.index_at(q.x, q.z)] == 1 or up < -1.0 or up > 0.6 \
+				or _data.height_at(q.x, q.z) < 0.5:
+			return false
+	for t in _data.trees:
+		var to := Vector2(t.pos.x - p.x, t.pos.z - p.z)
+		var ahead := to.dot(Vector2(forward.x, forward.z))
+		if ahead > -8.0 and ahead < length and absf(to.dot(Vector2(-forward.z, forward.x))) < 6.0:
 			return false
 	return true
 
@@ -309,8 +347,9 @@ func _roll() -> void:
 	_stop()
 
 
-## Visée : la vraie caméra du joueur, réticule sur la tête d'un combattant.
-func _aiming(shot: String, weapon: String, distance: float) -> void:
+## Visée : la vraie caméra du joueur, réticule sur la tête d'un combattant. Arc
+## bandé (draw >= 0) : c'est le repère de chute de la distance qu'on pose sur lui.
+func _aiming(shot: String, weapon: String, distance: float, draw := -1.0) -> void:
 	if not _wanted(shot):
 		return
 	_start(_spot, _forward)
@@ -318,7 +357,7 @@ func _aiming(shot: String, weapon: String, distance: float) -> void:
 	# Le joueur a ici son clavier et sa caméra ; sa physique reste figée.
 	_start(_spot, _forward, true)
 	_client.me.merge({"weapons": [weapon, ""], "stagger": 0.0, "roll_left": 0.0, "windup": 0.0,
-			"recover": 0.0, "stamina": 100.0, "shield": 0, "cooldown": 0.0}, true)
+			"recover": 0.0, "stamina": 100.0, "shield": 0, "cooldown": 0.0, "draw": draw}, true)
 	var target := _at(distance, 0.0)
 	_fighter(2, target, -_forward, "sword", 1)
 	await _frames(12)
@@ -330,9 +369,15 @@ func _aiming(shot: String, weapon: String, distance: float) -> void:
 		var cam: Camera3D = _player._camera
 		var to := target + Vector3.UP * 1.65 - cam.global_position
 		var now := -cam.global_basis.z
+		var below := 0.0 # angle du repère sous le réticule
+		if draw >= 0.0:
+			var focal := SIZE.y * 0.5 / tan(deg_to_rad(cam.fov) * 0.5)
+			below = atan(Hud.mark_pixels(distance, Rules.shot(weapon, Rules.draw_power(draw)).speed,
+					focal, Hud.camera_setback(cam, _player.global_position)) / focal)
 		_player._yaw.rotation.y += atan2(-to.x, -to.z) - atan2(-now.x, -now.z)
-		_player._pitch.rotation.x += asin(to.normalized().y) - asin(now.y)
+		_player._pitch.rotation.x += asin(to.normalized().y) + below - asin(now.y)
 		await process_frame
+		_player.targets = PackedVector3Array([target])
 		_player._animate(1.0 / 30.0)
 	_client.fighter_hurt.emit(2, 1, 52.0)
 	_client.headshot.emit(2, 1)

@@ -444,7 +444,7 @@ func _start_attack(f: Fighter) -> void:
 	f.heal_left = 0.0 # attaquer annule le soin sans consommer le bandage
 	f.guard = false
 	f.cooldown = stats.cooldown
-	if key == "bow": # on bande ; le trait part au relâchement
+	if Rules.can_draw(key): # on bande ; le trait part au relâchement
 		f.draw = 0.0
 		f.engaged_until = time + Rules.ENGAGED_SECONDS
 		return
@@ -463,7 +463,7 @@ func _start_attack(f: Fighter) -> void:
 ## Arc bandé : la puissance monte tant que l'attaque est tenue, le relâchement tire.
 ## La tenir à pleine puissance use ; à bout d'endurance, l'arc retombe sans tirer.
 func _hold_bow(f: Fighter, dt: float) -> void:
-	if f.weapon() != "bow" or f.arrows <= 0 or f.intent.lower:
+	if not Rules.can_draw(f.weapon()) or f.arrows <= 0 or f.intent.lower:
 		f.draw = -1.0
 		return
 	if not f.intent.attack:
@@ -471,10 +471,10 @@ func _hold_bow(f: Fighter, dt: float) -> void:
 		f.draw = -1.0
 		f.recover_left = Rules.RECOVERY
 		f.engaged_until = time + Rules.ENGAGED_SECONDS
-		events.append({"t": "attack", "id": f.id, "weapon": "bow"})
+		events.append({"t": "attack", "id": f.id, "weapon": f.weapon()})
 		var aim := f.intent.aim.normalized() if f.intent.aim.length_squared() > 0.0001 \
 				else Vector3.FORWARD.rotated(Vector3.UP, f.heading)
-		_shoot(f, "bow", Rules.shot("bow", power), aim)
+		_shoot(f, f.weapon(), Rules.shot(f.weapon(), power), aim)
 		return
 	f.draw += dt
 	if f.draw > Rules.DRAW_FULL + 0.001:

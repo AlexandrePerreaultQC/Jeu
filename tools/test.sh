@@ -16,6 +16,7 @@ declare -A CMD=(
 	[rules]="-s tests/rules_test.gd"
 	[net]="-s tests/net_test.gd"
 	[view]="-s tests/view_test.gd"
+	[aim]="--fixed-fps 60 -s tests/aim_test.gd"
 )
 want=()
 late=()
@@ -24,7 +25,7 @@ if [ "$MODE" = complet ]; then
 	CMD[iles]="-s tests/run_tests.gd -- --count=100"
 	CMD[walk]="--fixed-fps 60 -s tests/walk_test.gd"
 	CMD[bots]="-s tests/bots_test.gd"
-	want=(iles bots rules combat net view walk)
+	want=(iles bots rules combat net view aim walk)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -39,19 +40,21 @@ elif [ "$MODE" = rapide ]; then
 		case $f in
 			*.md|*.uid) ;;
 			src/world/*) sel[iles]=1; sel[walk]=1 ;;
-			src/game/*|src/net/*) sel[combat]=1; sel[rules]=1; sel[net]=1; sel[parties]=1 ;;
+			src/game/*|src/net/*) sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[net]=1; sel[parties]=1 ;;
 			src/bots/*) sel[bots]=1; sel[parties]=1 ;;
-			src/view/*|src/ui/*|shaders/*) sel[view]=1 ;;
-			src/player/*|src/main.*) sel[combat]=1; sel[walk]=1; sel[view]=1 ;;
+			src/ui/*) sel[view]=1; sel[aim]=1 ;;
+			src/view/*|shaders/*) sel[view]=1 ;;
+			src/player/*|src/main.*) sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1 ;;
 			tests/combat_test.gd) sel[combat]=1 ;;
 			tests/rules_test.gd) sel[rules]=1 ;;
 			tests/net_test.gd) sel[net]=1 ;;
 			tests/view_test.gd) sel[view]=1 ;;
+			tests/aim_test.gd) sel[aim]=1 ;;
 			tests/bots_test.gd) sel[bots]=1 ;;
 			tests/walk_test.gd) sel[walk]=1 ;;
 			tests/run_tests.gd) sel[iles]=1 ;;
 			tests/match_batch.gd) sel[parties]=1 ;;
-			*) sel[combat]=1; sel[view]=1 ;;
+			*) sel[aim]=1; sel[combat]=1; sel[view]=1 ;;
 		esac
 	done
 	# Le lot mesure des temps de calcul : il passe seul.
