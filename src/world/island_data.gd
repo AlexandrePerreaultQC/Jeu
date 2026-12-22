@@ -7,8 +7,14 @@ const CELL := 4.0         ## mètres entre deux points
 const HALF := (N - 1) * CELL * 0.5
 const CASTLE_HALF := 55.0 ## demi-côté de l'enceinte du château
 const MAX_WALK_SLOPE := 0.9 ## pente (tangente) franchissable à pied, environ 42 degrés
+const MAX_FACE_SLOPE := 1.05 ## plus forte pente d'un triangle longé ou traversé (le personnage cale à 48 degrés)
 const MAX_WADE := 1.4     ## profondeur d'eau où l'on marche encore
 const FAR := 1000.0
+## Rayons de collision à l'échelle 1, et largeur d'un demi-pont (garde-corps).
+const TRUNK_RADIUS := 0.38
+const ROCK_RADIUS := 1.25
+const BRIDGE_HALF_WIDTH := 3.0
+const BODY_CLEARANCE := 0.85 ## rayon du personnage (0,35) plus l'écart qu'il prend en suivant le chemin
 
 var seed_value := 0
 var heights := PackedFloat32Array()
@@ -80,6 +86,8 @@ func walk_field() -> PackedInt32Array:
 	var next := PackedInt32Array()
 	next.resize(N * N)
 	next.fill(-1)
+	var steep := _steep_faces()
+	var closed := _closed_steps()
 	var queue := PackedInt32Array()
 	for g in gate_fronts():
 		var start := index_at(g.x, g.y)
@@ -105,6 +113,14 @@ func walk_field() -> PackedInt32Array:
 			var run := CELL if k < 4 else CELL * 1.41421
 			if absf(hn - hc) > MAX_WALK_SLOPE * run:
 				continue
+			# Aucun des six triangles autour de la case d'arrivée ne doit être trop raide :
+			# le personnage les frôle en coupant les virages.
+			if steep[n] & 1 or steep[n - 1] or steep[n - N] or steep[n - N - 1] & 2:
+				continue
+			var bit: int = [1, 1, 2, 2, 4, 8, 8, 4][k]
+			var key := mini(c, n) - (1 if bit == 8 else 0)
+			if closed[key] & bit:
+				continue
 			if k >= 4:
 				# Pas de passage en diagonale entre deux coins de mur.
 				var dx := 1 if (o == N + 1 or o == -N + 1) else -1
@@ -113,3 +129,97 @@ func walk_field() -> PackedInt32Array:
 			next[n] = c
 			queue.append(n)
 	return next
+
+
+## Par case (indice de son coin -x -z) : bit 1 si le triangle 00-10-01 est trop
+## raide pour y marcher, bit 2 pour le triangle 10-01-11. Ce sont les faces de la
+## collision et de l'affichage (diagonale 10-01).
+func _steep_faces() -> PackedByteArray:
+	var steep := PackedByteArray()
+	steep.resize(N * N)
+	var limit := pow(MAX_FACE_SLOPE * CELL, 2.0)
+	for iz in N - 1:
+		for i in range(iz * N, iz * N + N - 1):
+			var h00 := heights[i]
+			var h10 := heights[i + 1]
+			var h01 := heights[i + N]
+			var h11 := heights[i + N + 1]
+			var bits := 0
+			if (h10 - h00) * (h10 - h00) + (h01 - h00) * (h01 - h00) > limit:
+				bits = 1
+			if (h11 - h01) * (h11 - h01) + (h11 - h10) * (h11 - h10) > limit:
+				bits |= 2
+			steep[i] = bits
+	return steep
+
+
+## Rampe à un bout de pont (end = -1 ou 1) : x = longueur, y = dénivelé
+## depuis le tablier jusqu'au sol.
+func bridge_ramp(bridge: Dictionary, end: float) -> Vector2:
+	var xf := Transform3D(Basis(Vector3.UP, bridge.rot), bridge.pos)
+	var run := 3.0
+	var rise := 0.0
+	for attempt in 5:
+		var p := xf * Vector3(end * (bridge.length * 0.5 + run), 0, 0)
+		rise = height_at(p.x, p.z) - bridge.pos.y - 0.05
+		if absf(rise) <= run * 0.5:
+			break
+		run += 2.0
+	return Vector2(run, rise)
+
+
+## Pas coupés par un tronc, un rocher ou un garde-corps de pont. Par case (indice
+## de son coin -x -z) : bit 1 pour le pas vers +x, 2 vers +z, 4 pour la diagonale
+## 00-11, 8 pour la diagonale 10-01.
+func _closed_steps() -> PackedByteArray:
+	var closed := PackedByteArray()
+	closed.resize(N * N)
+	for t in trees:
+		var radius: float = (ROCK_RADIUS if t.kind == "rock" else TRUNK_RADIUS) * snappedf(t.scale, 0.1)
+		var p := Vector2(t.pos.x, t.pos.z)
+		closed = _close_near(closed, p, p, radius + BODY_CLEARANCE)
+	for b in bridges:
+		var centre := Vector2(b.pos.x, b.pos.z)
+		var along: Vector2 = Vector2.RIGHT.rotated(-b.rot) * (b.length * 0.5)
+		var side: Vector2 = Vector2.DOWN.rotated(-b.rot) * (BRIDGE_HALF_WIDTH - 0.12)
+		for s: float in [-1.0, 1.0]:
+			closed = _close_near(closed, centre + side * s - along, centre + side * s + along, BODY_CLEARANCE)
+		# Flancs des rampes, là où ils dépassent le sol de plus d'une petite marche.
+		var out := along.normalized()
+		for end: float in [-1.0, 1.0]:
+			var ramp := bridge_ramp(b, end)
+			for s: float in [-1.0, 1.0]:
+				var edge := centre + out.orthogonal() * s * BRIDGE_HALF_WIDTH + along * end
+				for k in ceili(ramp.x):
+					var q := edge + out * end * (k + 0.5)
+					var top: float = b.pos.y + ramp.y * (k + 0.5) / ramp.x
+					if top - height_at(q.x, q.y) > 0.35:
+						closed = _close_near(closed, q, q, BODY_CLEARANCE)
+	return closed
+
+
+## Ferme les pas qui passent à moins de `gap` du segment ab (un point si a = b).
+func _close_near(closed: PackedByteArray, a: Vector2, b: Vector2, gap: float) -> PackedByteArray:
+	var corner := Vector2.ONE * HALF
+	var lo := (a.min(b) - Vector2.ONE * gap + corner) / CELL
+	var hi := (a.max(b) + Vector2.ONE * gap + corner) / CELL
+	const STARTS := [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(1, 0)]
+	const ENDS := [Vector2(1, 0), Vector2(0, 1), Vector2(1, 1), Vector2(0, 1)]
+	for iz in range(maxi(floori(lo.y), 0), mini(floori(hi.y), N - 2) + 1):
+		for ix in range(maxi(floori(lo.x), 0), mini(floori(hi.x), N - 2) + 1):
+			var i := iz * N + ix
+			var origin := Vector2(ix, iz) * CELL - corner
+			for k in 4:
+				var from: Vector2 = origin + STARTS[k] * CELL
+				var to: Vector2 = origin + ENDS[k] * CELL
+				var near: float
+				if a == b:
+					near = Geometry2D.get_closest_point_to_segment(a, from, to).distance_to(a)
+				elif Geometry2D.segment_intersects_segment(a, b, from, to) != null:
+					near = 0.0
+				else:
+					var pair := Geometry2D.get_closest_points_between_segments(a, b, from, to)
+					near = pair[0].distance_to(pair[1])
+				if near < gap:
+					closed[i] |= 1 << k
+	return closed

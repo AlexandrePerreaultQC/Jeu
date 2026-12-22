@@ -13,6 +13,8 @@ const CASTLE_FLAT := 85.0
 const SPAWN_COUNT := 50
 const RIVER_DEPTH := 1.0
 const BANK_SLOPE := 0.55
+const ROAD_GRADE_REACH := 14.0       ## demi-largeur adoucie autour d'une route
+const ROAD_MAX_GRADE := 0.65         ## dénivelé par mètre entre deux points de route
 
 ## Par niveau : nombre de villages, rayon, bande de distance au rivage, maisons.
 const TIERS := {
@@ -423,6 +425,37 @@ func _build_roads() -> void:
 			continue
 		var give := maxf(dist - 3.0, 0.0) * 0.5
 		d.heights[i] = clampf(d.heights[i], road_y[i] - give, road_y[i] + give)
+	_grade_roads()
+
+
+## Adoucit les routes à flanc de montagne : entre deux points voisins proches
+## d'une route, le dénivelé en trop est partagé (déblai en haut, remblai en bas).
+func _grade_roads() -> void:
+	var movable := PackedByteArray()
+	movable.resize(N * N)
+	var cells := PackedInt32Array()
+	for i in N * N:
+		if d.road_dist[i] < ROAD_GRADE_REACH and d.river_dist[i] >= 9.0 \
+				and d.cell_pos(i).length() > CASTLE_FLAT:
+			movable[i] = 1
+			cells.append(i)
+	var max_step := ROAD_MAX_GRADE * CELL
+	for pass_i in 24:
+		var changed := false
+		for i in cells:
+			for o: int in [1, -1, N, -N]:
+				var j := i + o
+				var excess := absf(d.heights[i] - d.heights[j]) - max_step
+				if excess <= 0.08:
+					continue
+				var move := excess * signf(d.heights[j] - d.heights[i])
+				if movable[j] == 1:
+					move *= 0.5
+					d.heights[j] -= move
+				d.heights[i] += move
+				changed = true
+		if not changed:
+			break
 
 
 func _stamp_road(p: Vector3, road_y: PackedFloat32Array) -> void:
@@ -618,8 +651,18 @@ func _grow_trees() -> void:
 					kind = "rock"
 			if kind == "" or _in_village(Vector2(x, z)):
 				continue
+			# Les départs restent dégagés.
+			if _near_spawn(Vector2(x, z)):
+				continue
 			d.trees.append({"kind": kind, "pos": Vector3(x, d.height_at(x, z) - 0.15, z),
 					"rot": rng.randf() * TAU, "scale": rng.randf_range(0.75, 1.35)})
+
+
+func _near_spawn(p: Vector2) -> bool:
+	for s in d.spawns:
+		if Vector2(s.x, s.z).distance_squared_to(p) < 36.0:
+			return true
+	return false
 
 
 func _in_village(p: Vector2) -> bool:

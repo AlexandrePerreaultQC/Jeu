@@ -33,6 +33,7 @@ func setup(data: IslandData, player: Node3D, map: Image) -> void:
 	_help.position.y -= 20
 	add_child(_help)
 	_build_map(map)
+	move_child(_help, -1) # le rappel des touches reste lisible par-dessus la carte
 
 
 func _label(font_size: int) -> Label:
@@ -99,9 +100,11 @@ func _process(delta: float) -> void:
 	_info.text = text
 	if _map_root.visible and _map != null:
 		var view := _map_root.size
-		var side := minf(view.x, view.y) - 60.0
+		# Tant que le rappel des touches est affiché, la carte lui laisse le bas de l'écran.
+		var reserved := _help.size.y + 20.0 if _help.modulate.a > 0.0 else 0.0
+		var side := minf(view.x, view.y - reserved) - 60.0
 		_map.size = Vector2(side, side)
-		_map.position = (view - _map.size) * 0.5
+		_map.position = (view - Vector2(side, side + reserved)) * 0.5
 		var rel := (Vector2(p.x, p.z) + Vector2.ONE * IslandData.HALF) / (IslandData.HALF * 2.0)
 		_marker.position = rel * side
 		_marker.rotation = -float(_player.heading)

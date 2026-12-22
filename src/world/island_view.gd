@@ -676,7 +676,7 @@ func _build_bridges() -> void:
 		var mb: MeshBuilder = chunk.mb
 		var body: StaticBody3D = chunk.body
 		var half: float = bridge.length * 0.5
-		const W := 3.0
+		const W := IslandData.BRIDGE_HALF_WIDTH
 		mb.box(xf, Vector3(-half, -0.45, -W), Vector3(half, 0, W), WOOD)
 		_collide_box(body, xf, Vector3(-half, -0.45, -W), Vector3(half, 0, W))
 		for k in int(bridge.length / 1.6):
@@ -696,14 +696,9 @@ func _build_bridges() -> void:
 				mb.box(xf, Vector3(x - 0.3, low, -W + 0.2), Vector3(x + 0.3, -0.4, W - 0.2), STONE_DARK)
 		# Rampes aux deux bouts, jusqu'au sol.
 		for side: float in [-1.0, 1.0]:
-			var run := 3.0
-			var rise := 0.0
-			for attempt in 5:
-				var p := xf * Vector3(side * (half + run), 0, 0)
-				rise = data.height_at(p.x, p.z) - pos.y - 0.05
-				if absf(rise) <= run * 0.5:
-					break
-				run += 2.0
+			var ramp := data.bridge_ramp(bridge, side)
+			var run := ramp.x
+			var rise := ramp.y
 			var x0 := side * half
 			var x1 := side * (half + run)
 			var bottom := [Vector3(minf(x0, x1), (rise if side < 0 else 0.0) - 1.2, -W), Vector3(maxf(x0, x1), (rise if side > 0 else 0.0) - 1.2, -W),
@@ -817,7 +812,7 @@ func _build_vegetation() -> void:
 			var id := [kind, size]
 			if not trunk_shapes.has(id):
 				var shape := CylinderShape3D.new()
-				shape.radius = (1.25 if kind == "rock" else 0.38) * size
+				shape.radius = (IslandData.ROCK_RADIUS if kind == "rock" else IslandData.TRUNK_RADIUS) * size
 				shape.height = (2.0 if kind == "rock" else 4.0) * size
 				trunk_shapes[id] = shape
 			var shape: CylinderShape3D = trunk_shapes[id]
