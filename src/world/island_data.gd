@@ -16,6 +16,7 @@ const FAR := 1000.0
 const TRUNK_RADIUS := 0.38
 const ROCK_RADIUS := 1.25
 const BRIDGE_HALF_WIDTH := 3.0
+const BUSH_RADIUS := 1.6   ## feuillage à l'échelle 1
 const BODY_CLEARANCE := 0.85 ## rayon du personnage (0,35) plus l'écart qu'il prend en suivant le chemin
 
 var seed_value := 0
@@ -23,14 +24,15 @@ var heights := PackedFloat32Array()
 var inland := PackedFloat32Array()     ## 0 au rivage, 1 au centre, négatif en mer
 var river_dist := PackedFloat32Array() ## distance au bord du lit de rivière
 var road_dist := PackedFloat32Array()
-var blocked := PackedByteArray()       ## 1 si un bâtiment occupe la case
+var blocked := PackedByteArray()       ## 1 : case pleine ; 2 : bâtiment où l'on entre (détail dans homes.gd)
 var castle_y := 0.0
 var rivers: Array[Dictionary] = []     ## {points: PackedVector3Array (y = surface), width}
 var roads: Array[PackedVector2Array] = []
 var villages: Array[Dictionary] = []   ## {pos: Vector2, y, tier: 1..3, radius}
-var buildings: Array[Dictionary] = []  ## {kind, pos: Vector3, rot, size: Vector3, tint}
+var buildings: Array[Dictionary] = []  ## {kind, pos: Vector3, rot, size: Vector3, tint}, et village (indice) pour une maison
 var bridges: Array[Dictionary] = []    ## {pos: Vector3, rot, length}
 var trees: Array[Dictionary] = []      ## {kind, pos: Vector3, rot, scale}
+var bushes: Array[Dictionary] = []     ## {pos: Vector3, rot, scale} ; on s'y cache, sans collision
 var spawns := PackedVector3Array()
 
 
@@ -121,7 +123,7 @@ func walk_field() -> PackedInt32Array:
 		for k in 8:
 			var o: int = offsets[k]
 			var n := c + o
-			if next[n] != -1 or blocked[n] == 1:
+			if next[n] != -1 or blocked[n] != 0:
 				continue
 			var hn := heights[n]
 			if hn < -MAX_WADE:
@@ -140,7 +142,7 @@ func walk_field() -> PackedInt32Array:
 			if k >= 4:
 				# Pas de passage en diagonale entre deux coins de mur.
 				var dx := 1 if (o == N + 1 or o == -N + 1) else -1
-				if blocked[c + dx] == 1 or blocked[c + o - dx] == 1:
+				if blocked[c + dx] != 0 or blocked[c + o - dx] != 0:
 					continue
 			next[n] = c
 			queue.append(n)

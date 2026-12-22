@@ -25,7 +25,9 @@ if [ "$MODE" = complet ]; then
 	CMD[iles]="-s tests/run_tests.gd -- --count=100"
 	CMD[walk]="--fixed-fps 60 -s tests/walk_test.gd"
 	CMD[bots]="-s tests/bots_test.gd"
-	want=(iles bots rules combat net view aim walk)
+	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
+	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
+	want=(iles bots monde monde2 rules combat net view aim walk)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -34,18 +36,20 @@ elif [ "$MODE" = rapide ]; then
 	CMD[walk]="--fixed-fps 60 -s tests/walk_test.gd -- --seeds=1"
 	CMD[bots]="-s tests/bots_test.gd -- --seeds=1 --matches=1"
 	CMD[parties]="-s tests/match_batch.gd -- --matches=2 --first=1"
+	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	changed=$( (git diff --name-only "$BASE"; git ls-files --others --exclude-standard) | sort -u)
 	declare -A sel=()
 	for f in $changed; do
 		case $f in
 			*.md|*.uid) ;;
-			src/world/*) sel[iles]=1; sel[walk]=1 ;;
+			src/world/*) sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
 			src/game/*|src/net/*) sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[net]=1; sel[parties]=1 ;;
-			src/bots/*) sel[bots]=1; sel[parties]=1 ;;
+			src/bots/*) sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
 			src/ui/*) sel[view]=1; sel[aim]=1 ;;
 			src/view/*|shaders/*) sel[view]=1 ;;
 			src/player/*|src/main.*) sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1 ;;
 			tests/combat_test.gd) sel[combat]=1 ;;
+			tests/world_test.gd) sel[monde]=1 ;;
 			tests/rules_test.gd) sel[rules]=1 ;;
 			tests/net_test.gd) sel[net]=1 ;;
 			tests/view_test.gd) sel[view]=1 ;;

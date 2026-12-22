@@ -13,6 +13,8 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const LocalLink := preload("res://src/net/local_link.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
 const MatchView := preload("res://src/view/match_view.gd")
+const Ambience := preload("res://src/view/ambience.gd")
+const Weather := preload("res://src/world/weather.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -27,6 +29,8 @@ var server: MatchServer ## hors ligne seulement
 var client: MatchClient
 var _link: RefCounted
 var _match_view: Node3D
+var _ambience: Ambience
+var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
 var _loading_label: Label
 var _view: Node3D
@@ -108,6 +112,7 @@ func _generate(seed_value: int, match_seed: int) -> Dictionary:
 
 
 func _process(delta: float) -> void:
+	_update_ambience(delta)
 	if _notice.visible and Time.get_ticks_msec() > _confirm_until:
 		_notice.visible = false
 	if _thread != null:
@@ -130,6 +135,21 @@ func _process(delta: float) -> void:
 		while _late >= Rules.TICK:
 			_late -= Rules.TICK
 			server.tick()
+
+
+## Heure et météo suivent le temps du serveur, sans à-coups entre deux instantanés.
+func _update_ambience(delta: float) -> void:
+	if _ambience == null or player == null:
+		return
+	_clock += delta
+	var hidden := false
+	if client != null:
+		if client.winner_id == 0 and absf(client.time - _clock) > 0.5:
+			_clock = client.time
+		hidden = client.me.alive and client.me.get("hidden", false)
+	var camera := get_viewport().get_camera_3d()
+	_ambience.update(_clock, delta, player.global_position,
+			camera.global_position if camera != null else player.global_position, hidden)
 
 
 func _physics_process(delta: float) -> void:
@@ -200,6 +220,14 @@ func _show_island(island: IslandData, map: Image) -> void:
 		if client.gates_open:
 			_on_gates_opened()
 
+	if _view_script != null:
+		var weather := Weather.new()
+		weather.setup(data.seed_value, client.match_seed if client != null else 0)
+		_clock = client.time if client != null else 0.0
+		_ambience = Ambience.new()
+		add_child(_ambience)
+		_ambience.setup(data, _view, weather)
+
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.setup(data, player, map, client)
@@ -240,12 +268,13 @@ func _add_missing_lights() -> void:
 func _free_island() -> void:
 	_confirm_until = 0
 	_notice.visible = false
-	for node: Node in [_hud, _match_view, player, _view]:
+	for node: Node in [_hud, _ambience, _match_view, player, _view]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
 	_hud = null
 	_match_view = null
+	_ambience = null
 	# Hors ligne, la partie disparaît avec l'île ; en réseau, le client reste.
 	if mode != Mode.ONLINE:
 		client = null

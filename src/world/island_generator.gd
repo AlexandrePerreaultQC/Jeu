@@ -2,6 +2,8 @@ extends RefCounted
 ## Génère une île à partir d'un numéro. Le même numéro donne toujours la même île.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const BuildingPlan := preload("res://src/world/building_plan.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
@@ -16,15 +18,20 @@ const BANK_SLOPE := 0.55
 const ROAD_GRADE_REACH := 14.0       ## demi-largeur adoucie autour d'une route
 const ROAD_MAX_GRADE := 0.65         ## dénivelé par mètre entre deux points de route
 
-## Par niveau : nombre de villages, rayon, bande de distance au rivage, maisons.
+## Par niveau : nombre de villages, rayon, bande de distance au rivage, maisons (nombre, sorte).
 const TIERS := {
-	3: {"count": 3, "radius": 58.0, "from": 0.56, "to": 0.70, "houses": 16},
-	2: {"count": 5, "radius": 46.0, "from": 0.30, "to": 0.50, "houses": 12},
-	1: {"count": 7, "radius": 34.0, "from": 0.10, "to": 0.22, "houses": 7},
+	3: {"count": 3, "radius": 58.0, "from": 0.56, "to": 0.70, "houses": 16, "home": "manor"},
+	2: {"count": 5, "radius": 46.0, "from": 0.30, "to": 0.50, "houses": 12, "home": "house"},
+	1: {"count": 7, "radius": 34.0, "from": 0.10, "to": 0.22, "houses": 7, "home": "hut"},
 }
+
+## Buissons : un essai tous les `gap` mètres, chance selon le lieu, `group` au plus.
+const BUSHES := {"gap": 16.0, "group": 3, "anywhere": 0.10, "forest_edge": 0.24,
+		"road": 0.34, "road_reach": 14.0, "village": 0.45, "village_reach": 16.0}
 
 var d: IslandData
 var rng := RandomNumberGenerator.new()
+var _levels := {}             ## point de grille -> altitude imposée par une maison
 var _coarse_river := PackedByteArray()
 
 
@@ -45,6 +52,7 @@ func _run(seed_value: int) -> IslandData:
 	_mark_blocked()
 	_place_spawns()
 	_grow_trees()
+	_grow_bushes()
 	return d
 
 
@@ -519,24 +527,26 @@ func _place_castle() -> void:
 
 
 func _place_houses() -> void:
-	for v in d.villages:
+	for index in d.villages.size():
+		var v := d.villages[index]
 		var tier: int = v.tier
 		var centre: Vector2 = v.pos
 		var radius: float = v.radius
 		_add_building("well", centre + Vector2(5.5, 5.5), 0.0, Vector3(2.4, 2.4, 2.4))
 		if tier == 3:
 			_place_town_wall(centre, radius)
-		var placed: Array[Vector3] = []
+		var placed: Array[Vector3] = [] # maisons et devants de porte
+		var homes: Array[Vector3] = []
 		for attempt in 400:
-			if placed.size() >= int(TIERS[tier].houses):
+			if homes.size() >= int(TIERS[tier].houses):
 				break
 			var a := rng.randf() * TAU
 			var p := centre + Vector2.from_angle(a) * rng.randf_range(12.0, radius * 0.84)
-			var size: Vector3
-			match tier:
-				1: size = Vector3(rng.randf_range(5, 7), 2.6, rng.randf_range(4, 5))
-				2: size = Vector3(rng.randf_range(7, 9), rng.randf_range(3.2, 4.4), rng.randf_range(5.5, 7))
-				_: size = Vector3(rng.randf_range(8, 11), rng.randf_range(5.5, 8), rng.randf_range(7, 8.5))
+			var kind: String = TIERS[tier].home
+			var style: Dictionary = HomeCatalog.HOMES[kind]
+			var size: Vector3 = style.size_min
+			for axis in 3: # toujours trois tirages : le reste de l'île n'en dépend pas
+				size[axis] = rng.randf_range(style.size_min[axis], style.size_max[axis])
 			var r := Vector2(size.x, size.z).length() * 0.5
 			var i := d.index_at(p.x, p.y)
 			if d.road_dist[i] < r + 3.0 or d.river_dist[i] < r + 6.0 or d.heights[i] < 1.2:
@@ -546,10 +556,20 @@ func _place_houses() -> void:
 			if placed.any(func(q: Vector3) -> bool:
 					return Vector2(q.x, q.y).distance_to(p) < q.z + r + 1.8):
 				continue
+			# La porte regarde le centre ; personne ne bâtit devant.
+			var porch := p + p.direction_to(centre) * (size.z * 0.5 + BuildingPlan.PORCH)
+			if porch.distance_to(centre + Vector2(5.5, 5.5)) < 4.0 \
+					or homes.any(func(q: Vector3) -> bool:
+							return Vector2(q.x, q.y).distance_to(porch) < q.z + 2.0):
+				continue
+			var turn := atan2(centre.x - p.x, centre.y - p.y)
+			if not _level_site(p, size, turn):
+				continue
+			homes.append(Vector3(p.x, p.y, r))
 			placed.append(Vector3(p.x, p.y, r))
-			var to_centre := centre - p
-			var kind: String = ["hut", "house", "manor"][tier - 1]
-			_add_building(kind, p, atan2(to_centre.x, to_centre.y), size)
+			placed.append(Vector3(porch.x, porch.y, 0.4))
+			_add_building(kind, p, turn, size)
+			d.buildings[-1].village = index
 		if tier == 1:
 			_place_fields(centre, radius)
 
@@ -586,17 +606,42 @@ func _place_fields(centre: Vector2, radius: float) -> void:
 		_add_building("field", p, rng.randf() * TAU, Vector3(18, 0.3, 12))
 
 
+## Aplanit le sol sous une maison et devant sa porte : le relief ne perce pas le plancher.
+## Faux, sans rien changer, si une maison voisine a déjà fixé une autre altitude.
+func _level_site(p: Vector2, size: Vector3, rot: float) -> bool:
+	var y := d.height_at(p.x, p.y)
+	var half := Vector2(size.x, size.z) * 0.5
+	var margin := CELL * 1.42 # aussi les cases que la maison touche en biais
+	var cells := PackedInt32Array()
+	_for_cells(p, half.length() + 10.0, func(i: int, _dist: float) -> void:
+		var local := (d.cell_pos(i) - p).rotated(rot)
+		if absf(local.x) <= half.x + margin and local.y >= -half.y - margin \
+				and local.y <= half.y + BuildingPlan.DOOR_OUT + margin:
+			cells.append(i))
+	for i in cells:
+		if absf(_levels.get(i, y) - y) > 0.02:
+			return false
+	for i in cells:
+		_levels[i] = _levels.get(i, y)
+		d.heights[i] = _levels[i]
+	return true
+
+
 func _mark_blocked() -> void:
 	for b in d.buildings:
 		if b.kind == "field":
 			continue
+		var solid := not BuildingPlan.enterable(b.kind)
 		var p := Vector2(b.pos.x, b.pos.z)
 		var half := Vector2(b.size.x, b.size.z) * 0.5 + Vector2(0.6, 0.6)
 		_for_cells(p, half.length() + CELL, func(i: int, _dist: float) -> void:
 			var local := (d.cell_pos(i) - p).rotated(b.rot)
 			# Un mur mince entre deux points doit quand même bloquer la case la plus proche.
 			if absf(local.x) <= maxf(half.x, 2.1) and absf(local.y) <= maxf(half.y, 2.1):
-				d.blocked[i] = 1)
+				if solid:
+					d.blocked[i] = 1
+				elif d.blocked[i] == 0:
+					d.blocked[i] = 2)
 	# Tourelles du donjon : toute case qui touche le disque est pleine.
 	for turret in d.keep_turrets():
 		var centre: Vector2 = turret.pos
@@ -621,7 +666,7 @@ func _place_spawns() -> void:
 				r -= 2.0
 			var p := dir * r
 			var i := d.index_at(p.x, p.y)
-			if attempt < 39 and (d.river_dist[i] < 8.0 or d.blocked[i] == 1
+			if attempt < 39 and (d.river_dist[i] < 8.0 or d.blocked[i] != 0
 					or d.slope_at(p.x, p.y) > 0.5):
 				continue
 			d.spawns.append(Vector3(p.x, d.height_at(p.x, p.y), p.y))
@@ -640,7 +685,7 @@ func _grow_trees() -> void:
 			var i := d.index_at(x, z)
 			var h := d.heights[i]
 			var e := d.inland[i]
-			if h < 1.4 or d.blocked[i] == 1 or d.river_dist[i] < 4.0 or d.road_dist[i] < 5.5:
+			if h < 1.4 or d.blocked[i] != 0 or d.river_dist[i] < 4.0 or d.road_dist[i] < 5.5:
 				continue
 			if maxf(absf(x), absf(z)) < IslandData.CASTLE_HALF + 22.0:
 				continue
@@ -663,6 +708,52 @@ func _grow_trees() -> void:
 				continue
 			d.trees.append({"kind": kind, "pos": Vector3(x, d.height_at(x, z) - 0.15, z),
 					"rot": rng.randf() * TAU, "scale": rng.randf_range(0.75, 1.35)})
+
+
+## Buissons où se cacher : par petits groupes, surtout en lisière de forêt, au bord des
+## routes et autour des villages.
+func _grow_bushes() -> void:
+	var forest := _noise(6, 170.0, 2)
+	var gap: float = BUSHES.gap
+	var count := int(2.0 * HALF / gap)
+	for iz in count:
+		for ix in count:
+			var p := Vector2(ix + rng.randf(), iz + rng.randf()) * gap - Vector2.ONE * HALF
+			var roll := rng.randf()
+			var turn := rng.randf() * TAU
+			var i := d.index_at(p.x, p.y)
+			if d.heights[i] < 2.0 or d.inland[i] < 0.08:
+				continue
+			var chance: float = BUSHES.anywhere
+			if absf(forest.get_noise_2d(p.x, p.y)) < 0.10:
+				chance = BUSHES.forest_edge
+			if d.road_dist[i] < BUSHES.road_reach:
+				chance = BUSHES.road
+			for v in d.villages:
+				if absf(p.distance_to(v.pos) - v.radius) < BUSHES.village_reach:
+					chance = BUSHES.village
+			if roll > chance:
+				continue
+			for k in 1 + int(roll / chance * BUSHES.group):
+				var q := p + Vector2.from_angle(turn + k * 2.2) * (1.5 * k)
+				var size := 0.9 + 0.35 * fposmod(turn * 3.7 + k * 0.41, 1.0)
+				if _bush_fits(q, size):
+					d.bushes.append({"pos": Vector3(q.x, d.height_at(q.x, q.y), q.y),
+							"rot": turn + k, "scale": size})
+
+
+func _bush_fits(p: Vector2, size: float) -> bool:
+	var i := d.index_at(p.x, p.y)
+	if d.heights[i] < 1.8 or d.heights[i] > 85.0 or d.blocked[i] != 0 or d.road_dist[i] < 5.5 \
+			or d.river_dist[i] < 4.0 or d.slope_at(p.x, p.y) > 0.6:
+		return false
+	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 14.0 or _near_spawn(p):
+		return false
+	for b in d.buildings:
+		var gap := Vector2(b.size.x, b.size.z).length() * 0.5 + IslandData.BUSH_RADIUS * size + 0.5
+		if Vector2(b.pos.x, b.pos.z).distance_squared_to(p) < gap * gap:
+			return false
+	return true
 
 
 func _near_spawn(p: Vector2) -> bool:

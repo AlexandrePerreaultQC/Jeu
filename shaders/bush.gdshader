@@ -1,0 +1,45 @@
+shader_type spatial;
+// Feuillage des buissons : se troue tout près de la caméra et autour du joueur caché,
+// pour que lui voie encore. Trame de points : ni tri ni transparence à calculer.
+render_mode cull_disabled, specular_disabled;
+
+uniform vec3 viewer = vec3(0.0, -1000.0, 0.0);
+
+varying float shown;
+
+float bayer(vec2 p) {
+	vec2 a = floor(mod(p, 4.0));
+	vec2 b = floor(mod(a, 2.0));
+	vec2 c = floor(a * 0.5);
+	float low = mod(b.x * 2.0 + b.y * 3.0, 4.0);
+	float high = mod(c.x * 2.0 + c.y * 3.0, 4.0);
+	return (low * 4.0 + high + 0.5) / 16.0;
+}
+
+void vertex() {
+	vec3 centre = MODEL_MATRIX[3].xyz;
+	float size = length(MODEL_MATRIX[0].xyz);
+	// Léger balancement, plus fort en haut.
+	float sway = sin(TIME * 1.3 + centre.x * 0.7 + centre.z * 0.5) * 0.035 * max(VERTEX.y, 0.0);
+	VERTEX.x += sway;
+	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float inside = 1.0 - smoothstep(1.4, 2.4, distance(centre.xz, viewer.xz) / size);
+	inside *= 1.0 - smoothstep(2.0, 4.0, abs(centre.y - viewer.y));
+	float close = smoothstep(0.8, 3.0, distance(at, CAMERA_POSITION_WORLD));
+	shown = min(mix(1.0, 0.5, inside), close);
+	if (!OUTPUT_IS_SRGB) {
+		COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
+	}
+}
+
+void fragment() {
+	if (bayer(FRAGCOORD.xy) >= shown) {
+		discard;
+	}
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
+}

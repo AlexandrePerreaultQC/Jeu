@@ -3,8 +3,12 @@ extends Node3D
 
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const BuildingPlan := preload("res://src/world/building_plan.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const HomeMesh := preload("res://src/world/home_mesh.gd")
 const SeaShader := preload("res://shaders/sea.gdshader")
 const RiverShader := preload("res://shaders/river.gdshader")
+const BushShader := preload("res://shaders/bush.gdshader")
 
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -12,6 +16,9 @@ const HALF := IslandData.HALF
 
 const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
 const PROP_CHUNK := 256.0      ## côté des morceaux de bâtiments et d'arbres
+const BUSH_CHUNK := 64.0       ## petits morceaux : on n'en dessine que les proches
+const BUSH_DETAIL := 110.0
+const BUSH_RANGE := 420.0
 const TREE_DETAIL := 450.0     ## au-delà, les arbres sont simplifiés
 const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
 const DOOR_ANGLE := 1.54
@@ -34,14 +41,19 @@ const STONE := Color(0.66, 0.63, 0.58)
 const STONE_DARK := Color(0.50, 0.47, 0.45)
 const WOOD := Color(0.45, 0.29, 0.16)
 const WOOD_DARK := Color(0.29, 0.18, 0.10)
-const THATCH := Color(0.80, 0.63, 0.29)
-const PLASTER := Color(0.91, 0.84, 0.68)
 const TILE := Color(0.72, 0.31, 0.19)
 const SLATE := Color(0.26, 0.31, 0.41)
 const GLASS := Color(0.16, 0.19, 0.24)
 const BANNER := Color(0.70, 0.13, 0.13)
 
 var data: IslandData
+## Prises de l'ambiance (heure, météo).
+var sun: DirectionalLight3D
+var environment: Environment
+var glow_material: StandardMaterial3D ## flammes et lanternes
+var bush_material: ShaderMaterial
+var fires := PackedVector3Array()     ## une lumière possible par maison
+
 var _solid: StandardMaterial3D
 var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
@@ -56,15 +68,19 @@ func build(island) -> void:
 		child.queue_free()
 	_chunks.clear()
 	_doors.clear()
+	fires.clear()
 	_door_shapes.clear()
 	_gates_open = false
 	_solid = _material()
+	glow_material = _material()
+	glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_build_sky()
 	_build_terrain()
 	_build_water()
 	_build_buildings()
 	_build_bridges()
 	_build_vegetation()
+	_build_bushes()
 	_flush_chunks()
 
 
@@ -94,7 +110,7 @@ static func _material() -> StandardMaterial3D:
 # --- Ciel et lumière --------------------------------------------------------
 
 func _build_sky() -> void:
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.name = "Soleil"
 	sun.rotation_degrees = Vector3(-46, 38, 0)
 	sun.light_color = Color(1.0, 0.94, 0.82)
@@ -113,6 +129,7 @@ func _build_sky() -> void:
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	var env := Environment.new()
+	environment = env
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -347,21 +364,24 @@ func _chunk(p: Vector3) -> Dictionary:
 		var holder := Node3D.new()
 		holder.name = "Bloc_%d_%d" % [key.x, key.y]
 		add_child(holder)
-		_chunks[key] = {"mb": MeshBuilder.new(), "body": _body(holder), "node": holder, "centre": centre}
+		_chunks[key] = {"mb": MeshBuilder.new(), "glow": MeshBuilder.new(), "body": _body(holder), "node": holder, "centre": centre}
 	return _chunks[key]
 
 
 func _flush_chunks() -> void:
 	for chunk in _chunks.values():
-		var mb: MeshBuilder = chunk.mb
-		if mb.is_empty():
-			continue
-		for i in mb.verts.size():
-			mb.verts[i] -= chunk.centre
-		var node := MeshInstance3D.new()
-		node.mesh = mb.mesh(_solid)
-		node.position = chunk.centre
-		chunk.node.add_child(node)
+		for lit: bool in [true, false]:
+			var mb: MeshBuilder = chunk.mb if lit else chunk.glow
+			if mb.is_empty():
+				continue
+			for i in mb.verts.size():
+				mb.verts[i] -= chunk.centre
+			var node := MeshInstance3D.new()
+			node.mesh = mb.mesh(_solid if lit else glow_material)
+			node.position = chunk.centre
+			if not lit:
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			chunk.node.add_child(node)
 
 
 func _collide(body: StaticBody3D, shape: Shape3D, xf: Transform3D) -> CollisionShape3D:
@@ -398,9 +418,7 @@ func _build_buildings() -> void:
 		var s: Vector3 = b.size
 		var depth := _foundation(xf, s.x * 0.5, s.z * 0.5)
 		match b.kind:
-			"hut": _hut(mb, body, xf, s, depth, b.tint)
-			"house": _house(mb, body, xf, s, depth, b.tint)
-			"manor": _manor(mb, body, xf, s, depth, b.tint)
+			_ when BuildingPlan.enterable(b.kind): _home(chunk, xf, b, depth)
 			"well": _well(mb, body, xf, depth)
 			"field": _field(mb, xf, s)
 			"castle_wall", "town_wall": _wall(mb, body, xf, s, depth, b.tint)
@@ -410,87 +428,41 @@ func _build_buildings() -> void:
 			"castle_keep": _keep(mb, body, xf, s, depth)
 
 
-func _door(mb: MeshBuilder, xf: Transform3D, x: float, z: float, w: float, h: float, frame: Color) -> void:
-	mb.box(xf, Vector3(x - w * 0.5 - 0.15, 0, z - 0.1), Vector3(x + w * 0.5 + 0.15, h + 0.15, z + 0.06), frame)
-	mb.box(xf, Vector3(x - w * 0.5, 0, z - 0.1), Vector3(x + w * 0.5, h, z + 0.1), WOOD_DARK)
-
-
-func _window(mb: MeshBuilder, xf: Transform3D, x: float, y: float, z: float, frame: Color) -> void:
-	var out := signf(z)
-	mb.box(xf, Vector3(x - 0.55, y - 0.55, minf(z, z + out * 0.06) - 0.05), Vector3(x + 0.55, y + 0.55, maxf(z, z + out * 0.06) + 0.01), frame)
-	mb.box(xf, Vector3(x - 0.4, y - 0.4, minf(z, z + out * 0.1)), Vector3(x + 0.4, y + 0.4, maxf(z, z + out * 0.1)), GLASS)
-
-
-func _roof_shape(body: StaticBody3D, xf: Transform3D, hx: float, hz: float, y: float, rise: float) -> void:
-	var shape := ConvexPolygonShape3D.new()
-	shape.points = PackedVector3Array([Vector3(-hx, y, -hz), Vector3(hx, y, -hz), Vector3(hx, y, hz),
-			Vector3(-hx, y, hz), Vector3(-hx, y + rise, 0), Vector3(hx, y + rise, 0)])
-	_collide(body, shape, xf)
-
-
-func _hut(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, tint: float) -> void:
+## Bâtiment où l'on entre : maillage d'après son plan, collisions des mêmes murs.
+func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> void:
+	var plan := BuildingPlan.make(b)
+	var s: Vector3 = b.size
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
-	var wall := WOOD.lerp(Color(0.62, 0.47, 0.30), tint)
-	var roof := THATCH.darkened(tint * 0.2)
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), wall)
-	for x: float in [-hx, hx]:
-		for z: float in [-hz, hz]:
-			mb.box(xf, Vector3(x - 0.18, -depth, z - 0.18), Vector3(x + 0.18, s.y, z + 0.18), WOOD_DARK)
-	mb.gable(xf, hx, hz, s.y, hz * 0.95, roof, wall.darkened(0.15), 0.6)
-	_door(mb, xf, -hx * 0.25, hz, 1.1, 1.9, WOOD_DARK)
-	_window(mb, xf, hx * 0.5, 1.4, hz, WOOD_DARK)
-	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
-	_roof_shape(body, xf, hx, hz, s.y, hz * 0.95)
-
-
-func _house(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, tint: float) -> void:
-	var hx := s.x * 0.5
-	var hz := s.z * 0.5
-	var wall := PLASTER.lerp(Color(0.86, 0.69, 0.50), tint)
-	var roof := TILE.lerp(Color(0.55, 0.30, 0.22), tint)
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, 0.5, hz), STONE_DARK)
-	mb.box(xf, Vector3(-hx + 0.08, 0.5, -hz + 0.08), Vector3(hx - 0.08, s.y, hz - 0.08), wall)
-	for z: float in [-hz, hz]:
-		mb.box(xf, Vector3(-hx, s.y - 0.22, z - 0.1), Vector3(hx, s.y, z + 0.1), WOOD)
-		for x: float in [-hx, 0.0, hx]:
-			if x == 0.0 and z > 0.0:
-				continue
-			mb.box(xf, Vector3(x - 0.13, 0.5, z - 0.1), Vector3(x + 0.13, s.y, z + 0.1), WOOD)
-	mb.gable(xf, hx, hz, s.y, hz * 0.85, roof, wall.darkened(0.06))
-	mb.box(xf, Vector3(hx * 0.45, s.y, -hz * 0.55), Vector3(hx * 0.45 + 0.8, s.y + hz * 0.95, -hz * 0.55 + 0.8), STONE_DARK)
-	_door(mb, xf, 0.0, hz, 1.2, 2.2, WOOD)
-	for x: float in [-hx * 0.55, hx * 0.55]:
-		_window(mb, xf, x, 1.7, hz, WOOD)
-		_window(mb, xf, x, 1.7, -hz, WOOD)
-	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
-	_roof_shape(body, xf, hx, hz, s.y, hz * 0.85)
-
-
-func _manor(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, tint: float) -> void:
-	var hx := s.x * 0.5
-	var hz := s.z * 0.5
-	var wall := Color(0.80, 0.76, 0.66).lerp(Color(0.68, 0.68, 0.70), tint)
-	var roof := SLATE.lerp(Color(0.34, 0.27, 0.38), tint)
-	var trim := STONE_DARK
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), wall)
-	mb.box(xf, Vector3(-hx - 0.15, -depth, -hz - 0.15), Vector3(hx + 0.15, 0.6, hz + 0.15), trim)
-	mb.box(xf, Vector3(-hx - 0.12, s.y * 0.5, -hz - 0.12), Vector3(hx + 0.12, s.y * 0.5 + 0.25, hz + 0.12), trim)
-	mb.box(xf, Vector3(-hx - 0.2, s.y - 0.3, -hz - 0.2), Vector3(hx + 0.2, s.y, hz + 0.2), trim)
-	for x: float in [-hx, hx]:
-		for z: float in [-hz, hz]:
-			mb.box(xf, Vector3(x - 0.3, -depth, z - 0.3), Vector3(x + 0.3, s.y, z + 0.3), trim)
-		mb.box(xf, Vector3(x * 0.7 - 0.45, s.y, -0.45), Vector3(x * 0.7 + 0.45, s.y + hz * 0.95 + 1.0, 0.45), trim)
-	mb.gable(xf, hx, hz, s.y, hz * 0.95, roof, wall)
-	_door(mb, xf, 0.0, hz, 1.6, 2.5, trim)
-	for x: float in [-hx * 0.62, 0.0, hx * 0.62]:
-		for floor_i in 2:
-			var y := s.y * (0.28 if floor_i == 0 else 0.74)
-			if x != 0.0 or floor_i == 1:
-				_window(mb, xf, x, y, hz, trim)
-			_window(mb, xf, x, y, -hz, trim)
-	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
-	_roof_shape(body, xf, hx, hz, s.y, hz * 0.95)
+	var body: StaticBody3D = chunk.body
+	HomeMesh.build(chunk.mb, chunk.glow, xf, b, plan, depth)
+	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, BuildingPlan.FLOOR, hz))
+	for box: AABB in plan.walls:
+		_collide_box(body, xf, box.position, box.end)
+	for item: Dictionary in plan.furniture:
+		_collide_box(body, xf, item.box.position, item.box.end)
+	# Deux pans de toit et deux pignons, creux dessous.
+	const T := 0.2
+	var rise: float = plan.rise
+	for side: float in [-1.0, 1.0]:
+		var pan := ConvexPolygonShape3D.new()
+		var points := PackedVector3Array()
+		for x: float in [-hx, hx]:
+			for y: float in [0.0, T]:
+				points.append(Vector3(x, s.y + y, side * hz))
+				points.append(Vector3(x, s.y + rise + y, 0))
+		pan.points = points
+		_collide(body, pan, xf)
+		var gable := ConvexPolygonShape3D.new()
+		points = PackedVector3Array()
+		for x: float in [side * hx, side * (hx - T)]:
+			points.append(Vector3(x, s.y, -hz))
+			points.append(Vector3(x, s.y, hz))
+			points.append(Vector3(x, s.y + rise, 0))
+		gable.points = points
+		_collide(body, gable, xf)
+	fires.append(xf * (plan.hearth + Vector3(0, 0.35, 0)
+			+ (Vector3(0.7, 0, 0) if plan.hearth_side == 3 else Vector3(0, 0, 0.6))))
 
 
 func _well(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, depth: float) -> void:
@@ -892,6 +864,64 @@ func _build_vegetation() -> void:
 			_collide(_chunk(t.pos).body, shape, Transform3D(Basis.IDENTITY, t.pos + Vector3(0, lift, 0)))
 
 
+## Trois boules cabossées ; assez haut et touffu pour cacher un homme debout.
+func _bush_mesh(detail: bool) -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	var leaf := Color(0.30, 0.50, 0.19)
+	if detail:
+		mb.blob(Vector3(0, 0.95, 0), Vector3(1.45, 1.25, 1.45), leaf, 0.14, 21)
+		mb.blob(Vector3(0.75, 0.65, 0.55), Vector3(1.0, 0.85, 1.0), leaf.darkened(0.10), 0.16, 22)
+		mb.blob(Vector3(-0.8, 0.7, 0.35), Vector3(0.95, 0.9, 0.95), leaf.lightened(0.07), 0.16, 23)
+		mb.blob(Vector3(0.1, 0.65, -0.85), Vector3(1.0, 0.85, 0.9), leaf.darkened(0.05), 0.16, 24)
+		mb.blob(Vector3(-0.1, 1.65, 0.05), Vector3(0.85, 0.65, 0.85), leaf.lightened(0.12), 0.14, 25)
+	else:
+		mb.blob(Vector3(0, 0.9, 0), Vector3(1.6, 1.35, 1.6), leaf, 0.14, 21)
+	return mb.mesh(bush_material)
+
+
+func _build_bushes() -> void:
+	bush_material = ShaderMaterial.new()
+	bush_material.shader = BushShader
+	var root := Node3D.new()
+	root.name = "Buissons"
+	add_child(root)
+	var groups := {}
+	for bush in data.bushes:
+		var key := Vector2i(floori(bush.pos.x / BUSH_CHUNK), floori(bush.pos.z / BUSH_CHUNK))
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(bush)
+	var near := _bush_mesh(true)
+	var far := _bush_mesh(false)
+	for key: Vector2i in groups:
+		var list: Array = groups[key]
+		var centre := Vector3((key.x + 0.5) * BUSH_CHUNK, 0, (key.y + 0.5) * BUSH_CHUNK)
+		for bush: Dictionary in list:
+			centre.y += bush.pos.y / list.size()
+		for detail: bool in [true, false]:
+			var multi := MultiMesh.new()
+			multi.transform_format = MultiMesh.TRANSFORM_3D
+			multi.use_colors = true
+			multi.mesh = near if detail else far
+			multi.instance_count = list.size()
+			for k in list.size():
+				var bush: Dictionary = list[k]
+				var basis := Basis(Vector3.UP, bush.rot).scaled(Vector3.ONE * bush.scale)
+				multi.set_instance_transform(k, Transform3D(basis, bush.pos - centre))
+				var shade := 0.85 + 0.25 * fposmod(bush.rot * 5.17, 1.0)
+				multi.set_instance_color(k, Color(shade, shade, shade * 0.9))
+			var node := MultiMeshInstance3D.new()
+			node.multimesh = multi
+			node.position = centre
+			if detail:
+				node.visibility_range_end = BUSH_DETAIL
+			else:
+				node.visibility_range_begin = BUSH_DETAIL
+				node.visibility_range_end = BUSH_RANGE
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(node)
+
+
 # --- Carte ------------------------------------------------------------------
 
 ## Carte vue de dessus : un pixel par point de grille.
@@ -924,12 +954,13 @@ static func map_image(island) -> Image:
 	for b in d.bridges:
 		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, Vector2(b.length + 4.0, 8), WOOD_DARK)
 	for b in d.buildings:
-		var colors := {"hut": THATCH.darkened(0.25), "house": TILE, "manor": SLATE, "well": GLASS,
+		var colors := {"well": GLASS,
 				"field": Color(0.85, 0.72, 0.30), "town_wall": Color(0.32, 0.30, 0.30), "town_tower": Color(0.25, 0.22, 0.22),
 				"castle_wall": Color(0.30, 0.28, 0.30), "castle_tower": SLATE.darkened(0.2),
 				"castle_gate": WOOD_DARK, "castle_keep": Color(0.42, 0.40, 0.45)}
 		var size := Vector2(maxf(b.size.x, 6.0), maxf(b.size.z, 6.0))
-		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, size, colors[b.kind])
+		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, size, HomeCatalog.HOMES[b.kind].map_color
+				if BuildingPlan.enterable(b.kind) else colors[b.kind])
 	return img
 
 

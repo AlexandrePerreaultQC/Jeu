@@ -368,6 +368,7 @@ func _test_loot() -> void:
 	_check(sim.loot.size() == total, "%d objets au lieu de %d" % [sim.loot.size(), total])
 	var courtyard := 0
 	var unreachable := 0
+	var indoors := 0
 	for item: Dictionary in sim.loot.values():
 		var p: Vector3 = item.pos
 		var cell := _data.index_at(p.x, p.z)
@@ -376,10 +377,18 @@ func _test_loot() -> void:
 			courtyard += 1
 			if _data.blocked[cell] == 1 or from_centre < 20.0 or from_centre > 45.0:
 				unreachable += 1
+		elif not sim.ground.homes.at(p.x, p.z).is_empty():
+			# Dans une maison : la porte doit être accessible et l'objet hors des meubles.
+			var home := sim.ground.homes.at(p.x, p.z)
+			indoors += 1
+			if sim.ground.homes.open_cell(_data, home.outside, reach) < 0 \
+					or not sim.ground.is_free(p.x, p.z):
+				unreachable += 1
 		elif reach[cell] < 0:
 			unreachable += 1
 	_check(courtyard == Rules.LOOT[4].count, "%d objets dans la cour" % courtyard)
 	_check(unreachable == 0, "%d objet(s) inaccessible(s)" % unreachable)
+	_check(indoors >= 60, "%d objet(s) seulement dans les maisons" % indoors)
 	for v in _data.villages:
 		var near := sim.loot_near(Vector3(v.pos.x, 0, v.pos.y), v.radius)
 		_check(near.size() >= Rules.LOOT[v.tier].count, "village de niveau %d : %d objets" % [v.tier, near.size()])

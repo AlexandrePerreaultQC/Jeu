@@ -111,7 +111,7 @@ func _find_spot() -> void:
 func _clear(p: Vector3, forward: Vector3) -> bool:
 	for k in range(-6, 13):
 		var q := p + forward * k
-		if _data.blocked[_data.index_at(q.x, q.z)] == 1 \
+		if _data.blocked[_data.index_at(q.x, q.z)] != 0 \
 				or absf(_data.height_at(q.x, q.z) - _data.height_at(p.x, p.z)) > 2.0:
 			return false
 	for t in _data.trees:

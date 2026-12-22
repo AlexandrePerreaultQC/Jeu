@@ -6,17 +6,21 @@ extends RefCounted
 ## inaccessible). Il est calculé par tranches (advance) pour ne pas geler un tic.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const Homes := preload("res://src/world/homes.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
 
 const MAX_FIELDS := 24
 const COURT := 24.0      ## points de la cour visés, sur les axes, hors du donjon
+const DOOR_REACH := 9.0  ## au plus près, on vise la porte sans repasser par la grille
+const NOOK_STEP := 0.2    ## pas de recherche pour sortir d'un recoin de maison
 const KEY_COURT := -2    ## champ vers la cour du château (4 sources)
 const KEY_GATES := -3    ## champ vers les quatre portes, gardé hors des 24
 
 var data: IslandData
 var gates_open := false
+var homes := Homes.new()
 
 var _walk := PackedByteArray()     ## 1 : case praticable
 var _moves := PackedByteArray()    ## bit k : le pas dans la direction k est permis
@@ -42,6 +46,7 @@ func setup(island: IslandData) -> void:
 	_building = false
 	_steep = data._steep_faces()
 	_closed = data._closed_steps()
+	homes.setup(data)
 	_blocked = data.blocked.duplicate()
 	_walk.resize(N * N)
 	_walk.fill(0)
@@ -60,6 +65,8 @@ func setup(island: IslandData) -> void:
 	_expand(N * N)
 	_gate_field = _next.duplicate()
 	_building = false
+	for home in homes.list:
+		home.cell = homes.open_cell(data, home.outside, _gate_field)
 
 
 ## Relie la case c à ses voisines « en avant » (+x, +z et les deux diagonales +z).
@@ -68,23 +75,29 @@ func _link(c: int) -> void:
 	var flat := IslandData.MAX_WALK_SLOPE * CELL
 	var slant := flat * 1.41421
 	var n := c + 1
-	if _walk[n] == 1 and not _closed[c] & 1 and absf(data.heights[n] - hc) <= flat:
+	if _walk[n] == 1 and not _closed[c] & 1 and absf(data.heights[n] - hc) <= flat and _beside_ok(c, n):
 		_moves[c] |= 1
 		_moves[n] |= 2
 	n = c + N
-	if _walk[n] == 1 and not _closed[c] & 2 and absf(data.heights[n] - hc) <= flat:
+	if _walk[n] == 1 and not _closed[c] & 2 and absf(data.heights[n] - hc) <= flat and _beside_ok(c, n):
 		_moves[c] |= 4
 		_moves[n] |= 8
 	n = c + N + 1
 	if _walk[n] == 1 and not _closed[c] & 4 and absf(data.heights[n] - hc) <= slant \
-			and _blocked[c + 1] == 0 and _blocked[c + N] == 0:
+			and _blocked[c + 1] == 0 and _blocked[c + N] == 0 and _beside_ok(c, n):
 		_moves[c] |= 16
 		_moves[n] |= 128
 	n = c + N - 1
 	if _walk[n] == 1 and not _closed[c - 1] & 8 and absf(data.heights[n] - hc) <= slant \
-			and _blocked[c - 1] == 0 and _blocked[c + N] == 0:
+			and _blocked[c - 1] == 0 and _blocked[c + N] == 0 and _beside_ok(c, n):
 		_moves[c] |= 32
 		_moves[n] |= 64
+
+
+## Un pas entre deux cases ne coupe pas le coin d'une maison.
+func _beside_ok(a: int, b: int) -> bool:
+	return (homes.touch[a] == 0 and homes.touch[b] == 0) \
+			or homes.walk_clear(data.cell_pos(a), data.cell_pos(b))
 
 
 ## Ajoute le passage des quatre portes (la cour est déjà praticable, mais close).
@@ -125,8 +138,15 @@ func can_step(from: int, to: int) -> bool:
 
 
 ## Case praticable la plus proche du point (-1 si aucune à 5 cases à la ronde).
+## Dans une maison, c'est celle devant sa porte.
 func nearest_walkable(p: Vector2, field := PackedInt32Array()) -> int:
 	var c := data.index_at(p.x, p.y)
+	if homes.touch[c] == 1:
+		var home := homes.at(p.x, p.y)
+		var near: int = home.cell if not home.is_empty() \
+				else homes.open_cell(data, p, _gate_field if field.is_empty() else field)
+		if near >= 0 and (field.is_empty() or field[near] >= 0):
+			return near
 	if _walk[c] == 1 and (field.is_empty() or field[c] >= 0):
 		return c
 	var cx := c % N
@@ -160,6 +180,14 @@ func follow(field: PackedInt32Array, p: Vector2) -> Vector2:
 	if field.is_empty():
 		return Vector2.INF
 	var c := data.index_at(p.x, p.y)
+	if homes.touch[c] == 1:
+		var home := homes.at(p.x, p.y)
+		if not home.is_empty(): # d'abord sortir
+			return _way_out(home, p)[0]
+		if field[c] >= 0 and not homes.walk_clear(p, data.cell_pos(field[c])):
+			var beside := homes.open_cell(data, p, field)
+			if beside >= 0 and (beside != c or p.distance_to(data.cell_pos(c)) > 0.5):
+				return data.cell_pos(beside)
 	if field[c] >= 0:
 		return data.cell_pos(field[c])
 	var near := nearest_walkable(p, field)
@@ -267,9 +295,92 @@ func _expand(budget: int) -> bool:
 	return head >= tail
 
 
-## A* court. Rend les centres de cases à suivre puis `to` ; vide si inaccessible
-## avec `max_cells` cases explorées au plus.
+## Chemin court, portes des maisons comprises : points à suivre puis `to` ; vide si
+## inaccessible avec `max_cells` cases explorées au plus.
 func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
+	var out := _home_at(from)
+	var into := _home_at(to)
+	if out.is_empty() and into.is_empty():
+		return _cell_path(from, to, max_cells)
+	if not out.is_empty() and not into.is_empty() and out.id == into.id:
+		if homes.walk_clear(from, to):
+			return PackedVector2Array([to])
+		return PackedVector2Array([home_middle(out), to]) # contourner un meuble
+	var points := PackedVector2Array()
+	var start := from
+	if not out.is_empty():
+		points = _way_out(out, from)
+		start = out.outside
+	var goal := to
+	if not into.is_empty():
+		goal = into.outside
+		# Déjà devant la porte : on entre.
+		if start.distance_to(into.inside) < DOOR_REACH and homes.walk_clear(start, into.inside):
+			points.append(into.inside)
+			points.append(to)
+			return points
+	var middle := _cell_path(start, goal, max_cells)
+	if middle.is_empty():
+		return middle
+	points.append_array(middle)
+	if not into.is_empty():
+		points.append(into.outside)
+		points.append(into.inside)
+		points.append(to)
+	return points
+
+
+## Milieu d'une maison, toujours libre de meubles.
+static func home_middle(home: Dictionary) -> Vector2:
+	var xf: Transform3D = home.xf
+	return Vector2(xf.origin.x, xf.origin.z)
+
+
+## Points à suivre pour sortir d'une maison, le dernier étant devant sa porte.
+func _way_out(home: Dictionary, p: Vector2) -> PackedVector2Array:
+	if homes.walk_clear(p, home.outside):
+		return PackedVector2Array([home.outside])
+	if homes.walk_clear(p, home.inside):
+		return PackedVector2Array([home.inside, home.outside])
+	var points := _to_middle(home, p)
+	points.append_array([home.inside, home.outside])
+	return points
+
+
+## Du recoin p au milieu de la pièce : parcours en largeur par petits pas, jusqu'au
+## premier point d'où l'on voit le milieu. Rare : seulement derrière un meuble.
+func _to_middle(home: Dictionary, p: Vector2) -> PackedVector2Array:
+	var middle := home_middle(home)
+	# Pas alignés sur les murs : les fentes entre meubles le sont aussi.
+	var side: Vector3 = home.xf.basis.x * NOOK_STEP
+	var turn := Transform2D(Vector2(side.x, side.z), Vector2(-side.z, side.x), p)
+	var came := {Vector2i.ZERO: Vector2i.ZERO}
+	var queue: Array[Vector2i] = [Vector2i.ZERO]
+	var head := 0
+	while head < queue.size() and head < 600:
+		var c := queue[head]
+		head += 1
+		var at := turn * Vector2(c)
+		if homes.walk_clear(at, middle):
+			var points := PackedVector2Array([middle])
+			while c != Vector2i.ZERO:
+				points.insert(0, turn * Vector2(c))
+				c = came[c]
+			return points
+		for way: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+			var n := c + way
+			if not came.has(n) and homes.walk_clear(at, turn * Vector2(n)):
+				came[n] = c
+				queue.append(n)
+	return PackedVector2Array([middle])
+
+
+func _home_at(p: Vector2) -> Dictionary:
+	return homes.at(p.x, p.y) if homes.touch[data.index_at(p.x, p.y)] == 1 else {}
+
+
+## A* sur la grille. Rend les centres de cases à suivre puis `to`.
+func _cell_path(from: Vector2, to: Vector2, max_cells: int) -> PackedVector2Array:
 	var start := nearest_walkable(from)
 	var goal := nearest_walkable(to)
 	if start < 0 or goal < 0:
@@ -351,10 +462,12 @@ func _pop(heap: Array[Vector2]) -> Vector2:
 	return top
 
 
-## Vrai si la ligne droite ne traverse que des pas permis.
+## Vrai si la ligne droite ne traverse que des pas permis. Contre une maison ou dedans,
+## les murs exacts remplacent la grille.
 func straight_clear(from: Vector2, to: Vector2) -> bool:
 	var cell := data.index_at(from.x, from.y)
-	if _walk[cell] == 0:
+	var beside := homes.touch[cell] == 1
+	if _walk[cell] == 0 and _blocked[cell] != 2:
 		return false
 	var count := ceili(from.distance_to(to))
 	for i in range(1, count + 1):
@@ -362,7 +475,14 @@ func straight_clear(from: Vector2, to: Vector2) -> bool:
 		var n := data.index_at(p.x, p.y)
 		if n == cell:
 			continue
-		if not can_step(cell, n):
+		beside = beside or homes.touch[n] == 1
+		if _blocked[n] == 2:
+			if _walk[cell] == 0 and _blocked[cell] != 2:
+				return false
+		elif _blocked[cell] == 2:
+			if _walk[n] == 0:
+				return false
+		elif not can_step(cell, n):
 			return false
 		cell = n
-	return true
+	return not beside or homes.walk_clear(from, to)
