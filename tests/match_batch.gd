@@ -242,7 +242,7 @@ func _drive(server: MatchServer) -> void:
 	if sim.tick % 200 == 0 and not f.weapons.has(""):
 		server.receive(f.id, {"k": "act", "a": "swap", "v": 0})
 		_human.swap += 1
-	if f.hp < 60.0 and f.bandages > 0 and f.heal_left <= 0.0 and nearest > 8.0:
+	if f.hp < 60.0 and Rules.bag_count(f.supplies) > 0 and f.heal_left <= 0.0 and nearest > 8.0:
 		server.receive(f.id, {"k": "act", "a": "heal", "v": 0})
 
 	if enemy == null:
@@ -250,7 +250,7 @@ func _drive(server: MatchServer) -> void:
 		for item in sim.loot_near(f.pos, 30.0):
 			var useful: bool = (item.kind == "weapon" and f.weapons.has("")) \
 					or (item.kind == "armor" and item.amount > f.armor) \
-					or (item.kind == "bandage" and f.bandages < Rules.MAX_BANDAGES)
+					or (Rules.CONSUMABLES.has(item.kind) and Rules.bag_room(f.supplies, item.kind) > 0)
 			var at := Vector2(item.pos.x, item.pos.z)
 			# Seulement en ligne droite, pour ne pas rester collé à un mur.
 			if useful and at.distance_to(here) < best and server.nav.straight_clear(here, at):

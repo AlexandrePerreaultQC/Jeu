@@ -16,6 +16,8 @@ class Intent extends RefCounted:
 	var pickup := -1               ## numéro d'objet, ou Rules.PICK_NEAREST
 	var slot := -1                 ## 0 ou 1 : arme à prendre en main
 	var heal := false
+	var heal_item := ""            ## sorte de soin voulue, "" : la mieux adaptée
+	var drop := -1                 ## 0, 1 : arme à jeter ; 2 et plus : objet du sac
 	# Humains seulement : position proposée par le client.
 	var has_claim := false
 	var claim := Vector3.ZERO
@@ -32,10 +34,17 @@ var armor := 0
 var weapons: Array[String] = ["", ""]
 var active_slot := 0
 var arrows := 0
-var bandages := 0
+var supplies := {}                 ## sac : sorte de Rules.CONSUMABLES -> quantité
+var bandages: int:
+	get:
+		return supplies.get("bandage", 0)
+	set(value):
+		supplies["bandage"] = value
 var cooldown := 0.0
 var draw := -1.0                   ## secondes depuis qu'on bande l'arc, -1 sinon
 var heal_left := 0.0               ## > 0 pendant un soin
+var heal_item := ""                ## objet en cours d'utilisation
+var heal_drift := 0.0              ## mètres faits plus vite que la marche pendant le soin
 var kills := 0
 var rank := 0                      ## 0 tant que la partie continue pour lui
 var last_hurt_by := 0              ## 0 : personne ou la brume

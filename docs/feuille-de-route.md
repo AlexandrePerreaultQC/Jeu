@@ -25,9 +25,9 @@
 - **Marchands** (3) : échange d'objets.
 - **Habitants reconnaissables** (3) : fermiers, gardes, marchands visiblement différents des joueurs. Les bots qui remplacent des joueurs leur ressemblent.
 - **Réputation** (3) : les gardes n'attaquent pas les joueurs par défaut ; pris à voler, tous les gardes te cherchent pour te tuer. Tuer un autre joueur n'est pas un crime.
-- **Soins** (3) : bandages, nourriture, potions, avec un temps d'utilisation vulnérable.
-- **Inventaire limité** (3) : nombre maximal d'objets, sans notion de poids.
-- **Repères** (3) : boussole, brume sur la carte, survivants, annonce d'ouverture du château.
+- **Soins** (fait, voir `soins.md`) : bandages, nourriture, potions, avec un temps d'utilisation vulnérable.
+- **Inventaire limité** (fait, voir `soins.md`) : nombre maximal d'objets, sans notion de poids.
+- **Repères** (fait, voir `soins.md`) : boussole, brume sur la carte, survivants, annonce d'ouverture du château.
 - **Discrétion** (3) : s'accroupir, se cacher dans les herbes, voler sans être vu.
 - **Météo, jour et nuit** (faite, voir `monde.md` ; restent les loups et les traces) : la nuit cache les joueurs et rend les loups plus dangereux ; la pluie efface les traces.
 - **Pistage** (4) : joueurs, chevaux et blessés laissent des traces.

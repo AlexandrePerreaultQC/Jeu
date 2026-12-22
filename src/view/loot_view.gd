@@ -60,6 +60,10 @@ func setup(info: Dictionary) -> void:
 			body = _instance(armor_mesh(amount))
 		"bandage":
 			body = _instance(_bandage_mesh())
+		"food":
+			body = _instance(_food_mesh())
+		"potion":
+			body = _instance(_potion_mesh())
 		"shield":
 			body = _instance(shield_mesh(amount))
 			body.scale = Vector3.ONE * 1.1
@@ -77,6 +81,8 @@ func tier() -> int:
 			return clampi(amount, 1, 3)
 		"bandage":
 			return 1
+		"potion":
+			return 2
 		"shield":
 			return clampi(amount, 1, 2)
 	return 0
@@ -290,6 +296,38 @@ static func _bandage_mesh() -> ArrayMesh:
 		mb.box(id, Vector3(-0.15, -0.05, z - 0.012), Vector3(0.15, 0.05, z + 0.012), RED)
 	_cache["bandage"] = mb.mesh(material())
 	return _cache["bandage"]
+
+
+## Une miche et une pomme.
+static func _food_mesh() -> ArrayMesh:
+	if _cache.has("food"):
+		return _cache["food"]
+	var mb := MeshBuilder.new()
+	var id := Transform3D.IDENTITY
+	var crust := Color(0.72, 0.46, 0.18)
+	mb.box(id, Vector3(-0.32, -0.2, -0.17), Vector3(0.18, 0.02, 0.17), crust)
+	mb.box(id, Vector3(-0.27, 0.02, -0.14), Vector3(0.13, 0.13, 0.14), crust.lightened(0.15))
+	for x: float in [-0.18, -0.05, 0.08]:
+		mb.box(id, Vector3(x - 0.02, 0.12, -0.15), Vector3(x + 0.02, 0.15, 0.15), crust.darkened(0.3))
+	mb.box(id, Vector3(0.2, -0.2, -0.1), Vector3(0.4, 0.0, 0.1), RED)
+	mb.box(id, Vector3(0.29, 0.0, -0.01), Vector3(0.31, 0.08, 0.01), WOOD)
+	_cache["food"] = mb.mesh(material())
+	return _cache["food"]
+
+
+## Une fiole ronde et son bouchon.
+static func _potion_mesh() -> ArrayMesh:
+	if _cache.has("potion"):
+		return _cache["potion"]
+	var mb := MeshBuilder.new()
+	var id := Transform3D.IDENTITY
+	var liquid := Color(0.85, 0.12, 0.35)
+	mb.box(id, Vector3(-0.2, -0.28, -0.14), Vector3(0.2, 0.06, 0.14), liquid)
+	mb.box(id, Vector3(-0.14, -0.32, -0.1), Vector3(0.14, 0.12, 0.1), liquid)
+	mb.box(id, Vector3(-0.07, 0.12, -0.06), Vector3(0.07, 0.28, 0.06), Color(0.7, 0.85, 0.9))
+	mb.box(id, Vector3(-0.09, 0.28, -0.08), Vector3(0.09, 0.37, 0.08), WOOD)
+	_cache["potion"] = mb.mesh(material())
+	return _cache["potion"]
 
 
 static func _arrows_mesh() -> ArrayMesh:

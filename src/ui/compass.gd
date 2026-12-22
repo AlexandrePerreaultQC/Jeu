@@ -1,0 +1,68 @@
+extends Control
+## Boussole : bandeau des directions autour du regard, avec le repère du château
+## (centre de la brume). Le nord est vers -Z, comme en haut de la carte.
+
+const SIZE := Vector2(560, 34)
+const SPAN := 180.0          ## degrés visibles d'un bord à l'autre
+const TICK_STEP := 15
+const NAMES := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
+const BACK := Color(0.06, 0.08, 0.11, 0.6)
+const TEXT := Color(0.96, 0.95, 0.90)
+const NORTH := Color(1.0, 0.45, 0.35)
+const CASTLE := Color(1.0, 0.82, 0.30)
+
+var bearing := 0.0           ## direction du regard, en degrés depuis le nord vers l'est
+var castle := 0.0            ## direction du château depuis le joueur
+var distance := 0
+var opened := false
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	custom_minimum_size = SIZE
+	size = SIZE
+
+
+static func bearing_of(dir: Vector3) -> float:
+	return fposmod(rad_to_deg(atan2(dir.x, -dir.z)), 360.0)
+
+
+func point(look: Vector3, pos: Vector3, gates_open: bool) -> void:
+	bearing = bearing_of(look)
+	castle = bearing_of(-pos)
+	distance = roundi(Vector2(pos.x, pos.z).length())
+	opened = gates_open
+	queue_redraw()
+
+
+## Abscisse d'une direction sur le bandeau ; hors du bandeau si elle n'est pas visible.
+func x_of(angle: float) -> float:
+	return size.x * (0.5 + wrapf(angle - bearing, -180.0, 180.0) / SPAN)
+
+
+func _write(text: String, x: float, y: float, font_size: int, color: Color) -> void:
+	var font := ThemeDB.fallback_font
+	var at := Vector2(x - font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x * 0.5, y)
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color(0, 0, 0, 0.85))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), BACK)
+	for angle in range(0, 360, TICK_STEP):
+		var x := x_of(angle)
+		if x < 8.0 or x > size.x - 8.0:
+			continue
+		if NAMES.has(angle):
+			_write(NAMES[angle], x, 22.0, 20 if angle % 90 == 0 else 14, NORTH if angle == 0 else TEXT)
+		else:
+			draw_line(Vector2(x, 10), Vector2(x, 20), Color(TEXT, 0.6), 2.0)
+	# Le château : un losange, retenu au bord du bandeau quand il est derrière.
+	var at := Vector2(clampf(x_of(castle), 8.0, size.x - 8.0), size.y - 4.0)
+	var diamond := PackedVector2Array([at + Vector2(0, -8), at + Vector2(7, 0), at + Vector2(0, 8),
+			at + Vector2(-7, 0)])
+	draw_colored_polygon(diamond, CASTLE)
+	draw_polyline(diamond + PackedVector2Array([diamond[0]]), Color.BLACK, 1.5)
+	draw_line(Vector2(size.x * 0.5, 0), Vector2(size.x * 0.5, 6), Color.WHITE, 3.0)
+	_write("Château %d m%s" % [distance, " (ouvert)" if opened else ""],
+			clampf(at.x, 70.0, size.x - 70.0), size.y + 16.0, 14, CASTLE)

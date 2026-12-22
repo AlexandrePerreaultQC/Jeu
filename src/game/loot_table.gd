@@ -67,6 +67,19 @@ static func _roll(rng: RandomNumberGenerator) -> String:
 	return "arrows"
 
 
+## Sorte de soin tirée selon les poids de la zone.
+static func _supply(rng: RandomNumberGenerator, weights: Dictionary) -> String:
+	var total := 0.0
+	for weight: float in weights.values():
+		total += weight
+	var r := rng.randf() * total
+	for kind: String in weights:
+		r -= weights[kind]
+		if r < 0.0:
+			return kind
+	return weights.keys()[-1]
+
+
 ## Point d'une case atteignable à pied, entre near et far mètres du centre.
 static func _pick_ring(data: IslandData, rng: RandomNumberGenerator, reach: PackedInt32Array,
 		centre: Vector2, near: float, far: float) -> Vector2:
@@ -91,6 +104,8 @@ static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2) -> void:
 		kind = "weapon"
 	var item := ""
 	var amount := 1
+	if kind == "supply":
+		kind = _supply(rng, table.supplies)
 	match kind:
 		"weapon":
 			var weapons: Array = table.weapons

@@ -72,6 +72,7 @@ func _run() -> void:
 	await _drawn()
 	await _tired()
 	await _loot()
+	await _announce()
 	await _aiming("visee", "bow", 6.0)
 	await _aiming("visee_arbalete", "crossbow", 22.0)
 	# Loin : il faut un terrain dégagé jusqu'à la cible et au-delà.
@@ -174,7 +175,7 @@ func _start(pos: Vector3, facing: Vector3, own_camera := false) -> void:
 	_client.alive = 34
 	_client.mist = {"radius": 900.0, "next_radius": 800.0, "left": 48.0, "shrinking": true, "damage": 1.0}
 	_client.me = {"hp": 63.0, "armor": 1, "weapons": ["sword", "bow"], "slot": 0, "arrows": 17,
-			"bandages": 2, "heal_left": 0.0, "cooldown": 0.0, "kills": 2, "rank": 0, "alive": true}
+			"bandages": 2, "supplies": {"bandage": 2, "food": 1, "potion": 1}, "heal_left": 0.0, "cooldown": 0.0, "kills": 2, "rank": 0, "alive": true}
 	_view = load("res://src/view/match_view.gd").new()
 	_viewport.add_child(_view)
 	_view.setup(_data, _client, _player)
@@ -488,9 +489,29 @@ func _loot() -> void:
 	_item(9, "armor", "", 3, _at(3.8, 1.6))
 	_item(10, "bandage", "", 1, _at(3.8, 2.9))
 	_item(11, "arrows", "", 10, _at(6.0, 3.2))
-	_client.me.heal_left = 1.2
+	_item(12, "food", "", 1, _at(2.6, -1.1))
+	_item(13, "potion", "", 1, _at(2.6, 1.3))
+	_client.me.heal_left = 2.4
+	_client.me.heal_item = "potion"
 	await _frames(12)
 	await _save("butin")
+	_stop()
+
+
+## Sac plein devant un bandage, et annonce de l'ouverture du château.
+func _announce() -> void:
+	if not _wanted("annonce"):
+		return
+	_start(_spot, _forward)
+	_client.alive = 10
+	_client.time = 700.0
+	_client.me.supplies = {"bandage": 3, "food": 2, "potion": 1}
+	_item(1, "bandage", "", 1, _at(1.2, 0.2))
+	await _frames(6)
+	_client.gates_open = true
+	_client.gates_opened.emit()
+	await _frames(20)
+	await _save("annonce")
 	_stop()
 
 

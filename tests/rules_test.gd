@@ -47,6 +47,10 @@ func _run() -> void:
 	_test_loot()
 	_test_mist()
 	_test_gates()
+	_test_supplies()
+	_test_heal_interrupted()
+	_test_bag()
+	_test_supply_zones()
 	_test_tie()
 	_test_claims()
 	_test_claims_combat()
@@ -293,6 +297,129 @@ func _test_heal() -> void:
 		sim.step()
 	_check(bot.pos.x > 0.0 and bot.pos.x <= Rules.WALK_SPEED * 2.0 + 0.01,
 			"bot en soin : %.1f m en 2 s" % bot.pos.x)
+
+
+## Chaque objet de soin : durée, PV rendus, choix sans préciser.
+func _test_supplies() -> void:
+	for kind: String in Rules.CONSUMABLES:
+		var sim := _arena()
+		var a := sim.fighters[0]
+		var item: Dictionary = Rules.CONSUMABLES[kind]
+		a.hp = 10.0
+		a.supplies = {kind: 1}
+		a.intent.heal = true
+		var ticks := roundi(float(item.seconds) / Rules.TICK)
+		for k in ticks - 1:
+			sim.step()
+		_check(a.hp == 10.0 and a.supplies[kind] == 1, "%s : rendu trop tôt" % kind)
+		for k in 2:
+			sim.step()
+		_check(a.hp == minf(10.0 + item.heal, Rules.MAX_HP) and a.supplies[kind] == 0,
+				"%s : %.0f PV, reste %d" % [kind, a.hp, a.supplies[kind]])
+	var all := {"bandage": 1, "food": 1, "potion": 1}
+	_check(Rules.best_supply(all, 15.0) == "food" and Rules.best_supply(all, 35.0) == "bandage"
+			and Rules.best_supply(all, 95.0) == "potion" and Rules.best_supply({}, 10.0) == "",
+			"choix du soin")
+
+
+## Un coup reçu ou une course annule sans consommer ; la brume et la marche non.
+func _test_heal_interrupted() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	_give(a, "dagger")
+	_put(sim, a, 30.0, LINE_Z)
+	_put(sim, b, 31.0, LINE_Z)
+	b.hp = 50.0
+	b.supplies = {"bandage": 1}
+	b.intent.heal = true
+	sim.step()
+	_check(b.heal_left > 0.0, "soin pas commencé")
+	_strike(sim, a, b, Vector3.RIGHT)
+	_check(b.hp < 50.0 and b.heal_left == 0.0 and b.bandages == 1, "frappé : soin pas annulé")
+	# Humain qui marche : le soin continue ; qui court : annulé.
+	for run: bool in [false, true]:
+		sim = _arena()
+		a = sim.fighters[0]
+		_put(sim, a, -20.0, LINE_Z)
+		a.hp = 50.0
+		a.supplies = {"bandage": 1}
+		a.intent.aim = Vector3.RIGHT
+		a.intent.heal = true
+		sim.step()
+		var speed := Rules.RUN_SPEED if run else Rules.WALK_SPEED
+		for k in 30:
+			var to := a.pos + Vector3(speed * Rules.TICK, 0, 0)
+			to.y = sim.ground.ground_y(to.x, to.z)
+			_claim(sim, a, to)
+		_check((a.heal_left == 0.0) == run and a.bandages == 1,
+				"%s pendant un soin : reste %.1f s" % ["course" if run else "marche", a.heal_left])
+	# La brume blesse sans interrompre.
+	sim = _arena()
+	a = sim.fighters[0]
+	a.hp = 50.0
+	a.supplies = {"bandage": 1}
+	sim.tick = roundi(1300.0 / Rules.TICK)
+	_put(sim, a, 600.0, 0.0)
+	a.intent.heal = true
+	for k in 30:
+		sim.step()
+	_check(a.hp < 50.0 and a.heal_left > 0.0, "la brume annule le soin")
+
+
+## Sac limité, objets jetés, messages du serveur et objets du mort.
+func _test_bag() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	_put(sim, a, 30.0, LINE_Z)
+	var take := func(kind: String, amount: int) -> int:
+		var id := sim.add_loot(kind, "", amount, a.pos + Vector3(1.0, 0, 0))
+		a.intent.pickup = id
+		sim.step()
+		return id
+	take.call("bandage", 3)
+	take.call("food", 2)
+	var rest: int = take.call("potion", 2)
+	_check(Rules.bag_count(a.supplies) == Rules.BAG_SIZE and sim.loot[rest].amount == 1,
+			"sac plein : %s" % [a.supplies])
+	rest = take.call("food", 1)
+	_check(sim.loot.has(rest) and a.supplies.food == 2, "objet pris malgré le sac plein")
+	var server := MatchServer.new()
+	server.sim = sim
+	server.receive(1, {"k": "act", "a": "drop", "v": 2}) # un bandage
+	sim.step()
+	_check(a.bandages == 2 and Rules.bag_count(a.supplies) == 5, "bandage pas jeté : %s" % [a.supplies])
+	_give(a, "bow", 5)
+	server.receive(1, {"k": "act", "a": "drop", "v": 0})
+	sim.step()
+	_check(a.weapons == ["", ""] and a.arrows == 5 and sim.loot.values().any(
+			func(l: Dictionary) -> bool: return l.item == "bow"), "arme pas jetée")
+	for v: int in [-1, 2 + Rules.CONSUMABLES.size(), 99]:
+		server.receive(1, {"k": "act", "a": "drop", "v": v})
+		server.receive(1, {"k": "act", "a": "heal", "v": v if v != 2 + Rules.CONSUMABLES.size() else 4})
+		_check(a.intent.drop == -1 and not a.intent.heal, "valeur %d acceptée" % v)
+	a.hp = 10.0
+	server.receive(1, {"k": "act", "a": "heal", "v": 2}) # la nourriture, demandée
+	sim.step()
+	_check(a.heal_item == "food" and a.heal_left > 0.0, "soin choisi : %s" % a.heal_item)
+
+
+## Le butin de soin suit la zone : potions seulement vers le centre.
+func _test_supply_zones() -> void:
+	var sim := MatchSim.new()
+	sim.setup(_data, _match_seed, 0)
+	var seen := {}
+	var poor := 0
+	for item: Dictionary in sim.loot.values():
+		if not Rules.CONSUMABLES.has(item.kind):
+			continue
+		seen[item.kind] = true
+		for v in _data.villages:
+			if v.tier == 1 and item.kind == "potion" \
+					and Vector2(item.pos.x - v.pos.x, item.pos.z - v.pos.y).length() < v.radius * 0.9:
+				poor += 1
+	_check(seen.size() == Rules.CONSUMABLES.size() and poor == 0,
+			"soins au sol : %s, %d potion(s) au niveau 1" % [seen.keys(), poor])
 
 
 func _test_pickup() -> void:

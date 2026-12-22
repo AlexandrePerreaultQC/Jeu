@@ -15,9 +15,21 @@ const WALK_SPEED := 4.2
 const RUN_SPEED := 7.5
 const PICKUP_RANGE := 2.5
 const PICK_NEAREST := 0       ## les numéros d'objets commencent à 1
-const HEAL_AMOUNT := 40.0
-const HEAL_SECONDS := 3.0
 const MAX_BANDAGES := 5
+## Objets de soin, rangés dans le sac. « heal » : PV rendus à la fin de l'utilisation,
+## qui dure « seconds » ; « stack » : nombre maximal de cette sorte. L'ordre donne les
+## touches 3, 4, 5. Une nouvelle sorte : une entrée ici, sa forme dans loot_view.gd,
+## son poids dans « supplies » de LOOT et sa touche dans player.gd.
+const CONSUMABLES := {
+	"bandage": {"name": "Bandage", "heal": 40.0, "seconds": 3.0, "stack": MAX_BANDAGES},
+	"food": {"name": "Nourriture", "heal": 20.0, "seconds": 2.0, "stack": 5},
+	"potion": {"name": "Potion", "heal": 80.0, "seconds": 4.0, "stack": 2},
+}
+const BAG_SIZE := 6            ## objets de soin au total dans le sac, sans notion de poids
+## Pendant un soin on marche. Avoir avancé de HEAL_BREAK mètres de plus que ne le
+## permet la marche (marge de HEAL_PACE comprise) l'annule.
+const HEAL_PACE := 1.15
+const HEAL_BREAK := 1.5
 const MAX_ARROWS := 40
 const WEAPON_ARROWS := 12
 const ARROW_BUNDLE := 10
@@ -90,6 +102,9 @@ const SHIELD_DRAIN: Array[float] = [1.0, 0.7, 0.5]
 
 const GATE_SURVIVORS := 10
 const GATE_TIME := 1200.0
+## Annonce anticipée de l'ouverture : à ce temps avant GATE_TIME, ou à ce nombre de vivants.
+const GATE_WARNING_SECONDS := 60.0
+const GATE_WARNING_SURVIVORS := 13
 
 ## angle : demi-angle en degrés ; speed > 0 : arme de tir. hands : mains prises ;
 ## windup : élan (s) ; cost : endurance ; crush : poids sur la garde ; leak : part des
@@ -113,14 +128,19 @@ const WEAPONS := {
 }
 
 ## Clés : -1 près d'un départ, 1 à 3 niveau du village, 4 cour du château.
+## « supplies » : poids de chaque objet de soin quand le tirage donne un soin.
 const LOOT := {
-	-1: {"count": 1, "weapons": ["dagger", "axe"], "armor": [], "shield": []},
-	1: {"count": 8, "weapons": ["dagger", "axe", "spear", "bow"], "armor": [1], "shield": [1]},
-	2: {"count": 12, "weapons": ["axe", "sword", "spear", "bow"], "armor": [1, 2], "shield": [1]},
-	3: {"count": 16, "weapons": ["sword", "spear", "bow", "crossbow"], "armor": [2, 3], "shield": [1, 2]},
-	4: {"count": 16, "weapons": ["sword", "crossbow"], "armor": [3], "shield": [2]},
+	-1: {"count": 1, "weapons": ["dagger", "axe"], "armor": [], "shield": [], "supplies": {}},
+	1: {"count": 8, "weapons": ["dagger", "axe", "spear", "bow"], "armor": [1], "shield": [1],
+			"supplies": {"food": 0.6, "bandage": 0.4}},
+	2: {"count": 12, "weapons": ["axe", "sword", "spear", "bow"], "armor": [1, 2], "shield": [1],
+			"supplies": {"food": 0.35, "bandage": 0.55, "potion": 0.1}},
+	3: {"count": 16, "weapons": ["sword", "spear", "bow", "crossbow"], "armor": [2, 3], "shield": [1, 2],
+			"supplies": {"food": 0.1, "bandage": 0.6, "potion": 0.3}},
+	4: {"count": 16, "weapons": ["sword", "crossbow"], "armor": [3], "shield": [2],
+			"supplies": {"bandage": 0.5, "potion": 0.5}},
 }
-const LOOT_CHANCES := {"weapon": 0.36, "armor": 0.18, "shield": 0.12, "bandage": 0.22, "arrows": 0.12}
+const LOOT_CHANCES := {"weapon": 0.36, "armor": 0.18, "shield": 0.12, "supply": 0.22, "arrows": 0.12}
 
 ## [fin en secondes, rayon au début, rayon à la fin, dégâts par seconde]
 const MIST: Array[Array] = [
@@ -253,16 +273,46 @@ static func is_head(height: float) -> bool:
 	return height >= HEAD_LOW and height <= HEAD_HIGH
 
 
-## Objet utile à qui porte cette armure, ces bandages, ces flèches et ce bouclier.
-static func wants(item: Dictionary, armor: int, bandages: int, arrows: int,
+## Nombre d'objets dans le sac (sorte -> quantité).
+static func bag_count(supplies: Dictionary) -> int:
+	var total := 0
+	for count: int in supplies.values():
+		total += count
+	return total
+
+
+## Combien d'objets de cette sorte le sac peut encore prendre.
+static func bag_room(supplies: Dictionary, kind: String) -> int:
+	return maxi(mini(int(CONSUMABLES[kind].stack) - int(supplies.get(kind, 0)),
+			BAG_SIZE - bag_count(supplies)), 0)
+
+
+## Soin choisi sans préciser (touche H, bots) : le plus petit qui comble les PV
+## manquants, à défaut le plus fort ; "" si le sac est vide.
+static func best_supply(supplies: Dictionary, missing: float) -> String:
+	var found := ""
+	var best := 0.0
+	for kind: String in CONSUMABLES:
+		if int(supplies.get(kind, 0)) <= 0:
+			continue
+		var heal: float = CONSUMABLES[kind].heal
+		if found == "" or (heal >= missing and (best < missing or heal < best)) \
+				or (best < missing and heal > best):
+			found = kind
+			best = heal
+	return found
+
+
+## Objet utile à qui porte cette armure, ce sac, ces flèches et ce bouclier.
+static func wants(item: Dictionary, armor: int, supplies: Dictionary, arrows: int,
 		shield := 0) -> bool:
+	if CONSUMABLES.has(item.kind):
+		return bag_room(supplies, item.kind) > 0
 	match item.kind:
 		"armor":
 			return item.amount > armor
 		"shield":
 			return item.amount > shield
-		"bandage":
-			return bandages < MAX_BANDAGES
 		"arrows":
 			return arrows < MAX_ARROWS
 	return true
@@ -270,13 +320,13 @@ static func wants(item: Dictionary, armor: int, bandages: int, arrows: int,
 
 ## L'objet que prend la touche E : le plus proche des objets utiles à portée ({} s'il
 ## n'y en a pas). Sert au serveur comme à l'affichage.
-static func nearest_pickup(pos: Vector3, items: Array, armor: int, bandages: int,
+static func nearest_pickup(pos: Vector3, items: Array, armor: int, supplies: Dictionary,
 		arrows: int, shield := 0) -> Dictionary:
 	var found := {}
 	var best := INF
 	for item: Dictionary in items:
 		var dist: float = pos.distance_squared_to(item.pos)
-		if dist < best and in_reach(pos, item.pos) and wants(item, armor, bandages, arrows, shield):
+		if dist < best and in_reach(pos, item.pos) and wants(item, armor, supplies, arrows, shield):
 			best = dist
 			found = item
 	return found

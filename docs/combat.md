@@ -64,7 +64,7 @@ Demande d'Alexandre : barre d'endurance, roulade, blocage, deux ensembles d'arme
 
 ### Butin
 
-`LOOT_CHANCES` devient arme 36 %, armure 18 %, bouclier 12 %, bandage 22 %, flèches 12 %. Niveaux de bouclier : aucun près d'un départ, 1 aux villages 1 et 2, 1 ou 2 au village 3, 2 dans la cour. Comme pour l'armure, une zone sans bouclier donne une arme.
+`LOOT_CHANCES` devient arme 36 %, armure 18 %, bouclier 12 %, soin 22 % (voir `soins.md`), flèches 12 %. Niveaux de bouclier : aucun près d'un départ, 1 aux villages 1 et 2, 1 ou 2 au village 3, 2 dans la cour. Comme pour l'armure, une zone sans bouclier donne une arme.
 
 Trêve : ni dégâts, ni perte de garde, ni parade.
 

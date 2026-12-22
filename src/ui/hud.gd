@@ -5,6 +5,7 @@ extends CanvasLayer
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Compass := preload("res://src/ui/compass.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
 const DROP_MARKS := {30: 7.0, 50: 5.0}
@@ -18,8 +19,8 @@ const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter 
 		+ "Clic droit ou V (maintenu) : bloquer, parer — Ctrl gauche ou bouton latéral : rouler\n" \
 		+ "Arc : maintenir le clic gauche pour bander, relâcher pour tirer — clic droit ou V : viser\n" \
 		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \
-		+ "E : ramasser — H : se soigner — molette : distance de caméra\n" \
-		+ "M : carte — R : nouvelle partie — Échap : libérer la souris"
+		+ "E : ramasser — H : se soigner — 3, 4, 5 : bandage, nourriture, potion — G tenu + 1 à 5 : jeter\n" \
+		+ "M : carte — molette : distance de caméra — R : nouvelle partie — Échap : libérer la souris"
 const FEED_SECONDS := 7.0
 const FEED_LINES := 5
 
@@ -33,6 +34,7 @@ const STAMINA := Color(0.96, 0.82, 0.18)
 const STAMINA_LOW := Color(0.88, 0.50, 0.12) ## plus assez pour une roulade
 const TIRED_SECONDS := 0.8
 const CALL_SECONDS := 1.2
+const BANNER_SECONDS := 5.0
 
 var _data: IslandData
 var _player: Node3D
@@ -59,6 +61,12 @@ var _stamina_label: Label
 var _tired := 0.0
 var _call_label: Label
 var _call_time := 0.0
+var _compass: Compass
+var _banner: Label         ## grandes annonces : ouverture du château
+var _banner_time := 0.0
+var _warned := false       ## ouverture prochaine déjà annoncée
+var _heal_label: Label
+var _horn: AudioStreamPlayer
 var _slot_bars: Array[ProgressBar] = []
 var _stowed_total := 0.0   ## plus long délai vu pour l'ensemble rangé
 var _slot_panels: Array[PanelContainer] = []
@@ -87,6 +95,9 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 	_info = _label(22)
 	_info.position = Vector2(20, 16)
 	add_child(_info)
+	_compass = Compass.new()
+	add_child(_compass)
+	_anchor(_compass, Vector2(0.5, 0), Vector2(0, 8))
 	_help = _label(18)
 	_help.text = HELP if client == null else MATCH_HELP
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -108,6 +119,11 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.fighter_blocked.connect(_on_blocked)
 		client.too_tired.connect(_on_tired)
 		client.headshot.connect(_on_headshot)
+		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
+		_horn = AudioStreamPlayer.new()
+		_horn.stream = _ding(330.0, 1.2, 2.5)
+		_horn.volume_db = -6.0
+		add_child(_horn)
 		_head_sound = AudioStreamPlayer.new()
 		_head_sound.stream = _ding()
 		_head_sound.volume_db = -8.0
@@ -199,7 +215,7 @@ func _build_game() -> void:
 	_full(_game, self)
 
 	var top := _box(_game, 0)
-	_anchor(top, Vector2(0.5, 0), Vector2(0, 10))
+	_anchor(top, Vector2(0.5, 0), Vector2(0, 28 + Compass.SIZE.y))
 	_status = _centered(top, 30)
 	_mist_label = _centered(top, 21, MIST_TEXT)
 	_edge_label = _centered(top, 21)
@@ -250,9 +266,8 @@ func _build_game() -> void:
 
 	_heal_box = _box(_game)
 	_anchor(_heal_box, Vector2(0.5, 0.5), Vector2(0, 150))
-	_centered(_heal_box, 20).text = "Soin en cours… (attaquer annule)"
+	_heal_label = _centered(_heal_box, 20)
 	_heal_bar = _bar(Color(0.95, 0.93, 0.85), Vector2(320, 14))
-	_heal_bar.max_value = Rules.HEAL_SECONDS
 	_heal_box.add_child(_heal_bar)
 
 	_call_label = _label(44, GOLD)
@@ -261,6 +276,13 @@ func _build_game() -> void:
 	_call_label.visible = false
 	_game.add_child(_call_label)
 	_anchor(_call_label, Vector2(0.5, 0.5), Vector2(0, -170))
+
+	_banner = _label(48, GOLD)
+	_banner.add_theme_constant_override("outline_size", 12)
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.visible = false
+	_game.add_child(_banner)
+	_anchor(_banner, Vector2(0.5, 0.5), Vector2(0, -100))
 
 	_pickup_label = _label(24, GOLD)
 	_pickup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -488,15 +510,15 @@ func _on_headshot(id: int, by: int) -> void:
 
 
 ## Tintement bref, fabriqué ici : aucun fichier son.
-static func _ding() -> AudioStreamWAV:
+static func _ding(pitch := 1318.0, seconds := 0.22, decay := 18.0) -> AudioStreamWAV:
 	const MIX := 22050
 	var data := PackedByteArray()
-	data.resize(int(MIX * 0.22) * 2)
+	data.resize(int(MIX * seconds) * 2)
 	@warning_ignore("integer_division")
 	for i in data.size() / 2:
 		var t := float(i) / MIX
-		var wave := sin(TAU * 1318.0 * t) * 0.6 + sin(TAU * 1976.0 * t) * 0.4
-		data.encode_s16(i * 2, int(wave * exp(-t * 18.0) * minf(t * 400.0, 1.0) * 28000.0))
+		var wave := sin(TAU * pitch * t) * 0.6 + sin(TAU * pitch * 1.5 * t) * 0.4
+		data.encode_s16(i * 2, int(wave * exp(-t * decay) * minf(t * 400.0, 1.0) * 28000.0))
 	var sound := AudioStreamWAV.new()
 	sound.format = AudioStreamWAV.FORMAT_16_BITS
 	sound.mix_rate = MIX
@@ -512,6 +534,28 @@ func _call(text: String, color: Color) -> void:
 
 func _on_gates() -> void:
 	_announce("Les portes du château s'ouvrent !", GOLD)
+	_warned = true
+	_show_banner("Les portes du château s'ouvrent !")
+
+
+func _show_banner(text: String) -> void:
+	_banner.text = text
+	_banner_time = BANNER_SECONDS
+	_horn.play()
+
+
+## Annonce anticipée, une seule fois : peu de temps ou peu de survivants avant l'ouverture.
+func _update_banner(delta: float) -> void:
+	if not _warned and not _client.gates_open:
+		if _client.alive <= Rules.GATE_WARNING_SURVIVORS:
+			_warned = true
+			_show_banner("Plus que %d survivants : le château va s'ouvrir" % _client.alive)
+		elif _client.time >= Rules.GATE_TIME - Rules.GATE_WARNING_SECONDS:
+			_warned = true
+			_show_banner("Le château s'ouvre dans %s" % _clock(Rules.GATE_TIME - _client.time))
+	_banner_time = maxf(_banner_time - delta, 0.0)
+	_banner.visible = _banner_time > 0.0
+	_banner.modulate.a = clampf(_banner_time, 0.0, 1.0)
 
 
 func _on_over(_winner_id: int) -> void:
@@ -577,6 +621,11 @@ func _process(delta: float) -> void:
 	elif _player.swimming:
 		text += "\nÀ la nage"
 	_info.text = text
+	var camera := get_viewport().get_camera_3d()
+	var look := -camera.global_basis.z if camera != null \
+			else Vector3.FORWARD.rotated(Vector3.UP, _player.heading)
+	_compass.visible = not _map_root.visible and (_end == null or not _end.visible)
+	_compass.point(look, p, _client != null and _client.gates_open)
 	if _client != null:
 		_update_game(delta, p)
 	if _map_root.visible and _map != null:
@@ -612,6 +661,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_update_status(p)
 	_update_gear(me)
 	_update_stamina(delta, me)
+	_update_banner(delta)
 	_call_time = maxf(_call_time - delta, 0.0)
 	_call_label.visible = _call_time > 0.0
 	_call_label.modulate.a = clampf(_call_time * 3.0, 0.0, 1.0)
@@ -688,14 +738,31 @@ func _update_gear(me: Dictionary) -> void:
 			_slot_bars[i].value = _stowed_total - stowed
 		_slot_panels[i].add_theme_stylebox_override("panel",
 				_style(PANEL, GOLD if active else Color(0, 0, 0, 0)))
-	_ammo_label.text = "Flèches : %d    Bandages : %d (H)" % [me.arrows, me.bandages]
+	_ammo_label.text = "Flèches : %d\n%s" % [me.arrows, bag_text(me.get("supplies", {}))]
 	var current: String = weapons[clampi(me.slot, 0, 1)]
 	if current != "" and float(Rules.WEAPONS[current].speed) > 0.0 and int(me.arrows) == 0:
 		_ammo_label.text = "Sans flèche : coups de poing !\n" + _ammo_label.text
 	if not shield_shown:
 		_ammo_label.text = "%s au dos\n%s" % [Rules.SHIELD_NAMES[shield], _ammo_label.text]
 	_heal_box.visible = me.heal_left > 0.0
-	_heal_bar.value = Rules.HEAL_SECONDS - float(me.heal_left)
+	var kind: String = me.get("heal_item", "")
+	if not Rules.CONSUMABLES.has(kind):
+		kind = "bandage"
+	var item: Dictionary = Rules.CONSUMABLES[kind]
+	_heal_label.text = "%s : +%d PV… (frapper, rouler ou être touché annule)" % [item.name,
+			roundi(item.heal)]
+	_heal_bar.max_value = item.seconds
+	_heal_bar.value = float(item.seconds) - float(me.heal_left)
+
+
+## Le sac : places prises, puis une ligne par sorte avec sa touche.
+static func bag_text(supplies: Dictionary) -> String:
+	var lines := "Sac : %d / %d    H : se soigner" % [Rules.bag_count(supplies), Rules.BAG_SIZE]
+	var key := 3
+	for kind: String in Rules.CONSUMABLES:
+		lines += "\n%d · %s × %d" % [key, Rules.CONSUMABLES[kind].name, supplies.get(kind, 0)]
+		key += 1
+	return lines + "\nG + 1 à %d : jeter" % (key - 1)
 
 
 ## Jaune, orange quand une roulade n'est plus possible, clignotante après un geste refusé.
@@ -717,7 +784,8 @@ func _update_stamina(delta: float, me: Dictionary) -> void:
 ## il reste au sol.
 func _update_pickup(me: Dictionary, p: Vector3) -> void:
 	var shield: int = me.get("shield", 0)
-	var best := Rules.nearest_pickup(p, _client.loot.values(), me.armor, me.bandages, me.arrows,
+	var supplies: Dictionary = me.get("supplies", {})
+	var best := Rules.nearest_pickup(p, _client.loot.values(), me.armor, supplies, me.arrows,
 			shield)
 	var takes := not best.is_empty()
 	if not takes:
@@ -732,6 +800,14 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 		return
 	var name_text: String
 	var note := ""
+	if Rules.CONSUMABLES.has(best.kind):
+		var item: Dictionary = Rules.CONSUMABLES[best.kind]
+		name_text = item.name if int(best.amount) <= 1 else "%s (%d)" % [item.name, best.amount]
+		if Rules.bag_room(supplies, best.kind) <= 0:
+			note = " — sac plein (G + chiffre : jeter)" if Rules.bag_count(supplies) >= Rules.BAG_SIZE \
+					else " — vous en avez assez"
+		_pickup_label.text = "%s%s%s" % ["E : prendre " if takes else "", name_text, note]
+		return
 	match best.kind:
 		"weapon":
 			name_text = Rules.WEAPONS[best.item].name
@@ -748,10 +824,6 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 			name_text = Rules.SHIELD_NAMES[clampi(best.amount, 1, 2)]
 			if int(best.amount) <= shield:
 				note = " — pas meilleur que le vôtre"
-		"bandage":
-			name_text = "Bandage" if int(best.amount) <= 1 else "Bandages (%d)" % best.amount
-			if int(me.bandages) >= Rules.MAX_BANDAGES:
-				note = " — sac plein"
 		_:
 			name_text = "Flèches (%d)" % best.amount
 			if int(me.arrows) >= Rules.MAX_ARROWS:

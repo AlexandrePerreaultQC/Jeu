@@ -8,7 +8,7 @@ const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
 
-const ACTIONS := ["pickup", "slot", "heal", "roll", "swap"]
+const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop"]
 const PUBLIC_EVENTS := ["died", "gates", "over"]
 
 var sim: MatchSim
@@ -66,7 +66,7 @@ func tick() -> void:
 
 
 func _concerns(e: Dictionary, f: Fighter) -> bool:
-	if e.t == "tired":
+	if e.t == "tired" or e.t == "interrupted":
 		return e.id == f.id
 	if e.t in PUBLIC_EVENTS or e.get("id", 0) == f.id or e.get("by", 0) == f.id:
 		return true
@@ -93,7 +93,8 @@ func _snapshot(f: Fighter) -> Dictionary:
 	for item in sim.loot_near(f.pos, Rules.SEE_LOOT):
 		loot.append(item.duplicate())
 	var me := {"hp": f.hp, "armor": f.armor, "weapons": f.weapons.duplicate(), "slot": f.active_slot,
-			"arrows": f.arrows, "bandages": f.bandages, "heal_left": f.heal_left,
+			"arrows": f.arrows, "bandages": f.bandages, "supplies": f.supplies.duplicate(),
+			"heal_left": f.heal_left, "heal_item": f.heal_item,
 			"cooldown": f.cooldown, "draw": f.draw, "kills": f.kills, "rank": f.rank, "alive": f.alive,
 			"shield": f.shield, "stamina": f.stamina, "windup": f.windup_left,
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
@@ -124,8 +125,11 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 			f.intent.pickup = v
 		elif a == "slot" and (v == 0 or v == 1):
 			f.intent.slot = v
-		elif a == "heal":
+		elif a == "heal" and v >= 0 and v <= Rules.CONSUMABLES.size(): # 0 : au mieux
 			f.intent.heal = true
+			f.intent.heal_item = "" if v == 0 else Rules.CONSUMABLES.keys()[v - 1]
+		elif a == "drop" and v >= 0 and v < 2 + Rules.CONSUMABLES.size():
+			f.intent.drop = v
 		elif a == "roll" and v >= 0 and v < 360:
 			f.intent.roll = true
 			f.intent.roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(v))

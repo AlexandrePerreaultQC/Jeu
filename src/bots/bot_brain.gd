@@ -336,15 +336,15 @@ func think(sim: MatchSim, nav: NavGrid) -> void:
 		mode = Mode.HEAL
 		_move = Move.NONE
 		return
-	if f.hp < HEAL_UNDER and f.bandages > 0 and gap >= SAFE_GAP:
+	if f.hp < HEAL_UNDER and Rules.bag_count(f.supplies) > 0 and gap >= SAFE_GAP:
 		mode = Mode.HEAL
 		_move = Move.NONE
 		f.intent.heal = true
 		return
-	# Fuir sous 25 PV avec un bandage ; en début de partie, rompre le combat plus
+	# Fuir sous 25 PV avec un soin ; en début de partie, rompre le combat plus
 	# tôt, même sans bandage.
 	var early := sim.gate_time < 0.0 and sim.time < BOLD_AFTER
-	if _enemy != null and ((f.bandages > 0 and (f.hp < FLEE_UNDER
+	if _enemy != null and ((Rules.bag_count(f.supplies) > 0 and (f.hp < FLEE_UNDER
 			or (f.hp < HEAL_UNDER and sim.time < _flee_until)))
 			or (early and f.hp < EARLY_FLEE)):
 		_flee(sim, nav, pos, _flat(_enemy.pos))
@@ -597,6 +597,10 @@ func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
 
 ## Intérêt d'un objet, 0 s'il est inutile.
 func _worth(item: Dictionary) -> float:
+	if Rules.CONSUMABLES.has(item.kind):
+		if Rules.bag_room(f.supplies, item.kind) > 0:
+			return 2.5 if Rules.bag_count(f.supplies) < 2 else 1.0
+		return 1.0 if _spare_supply(item.kind) >= 0 else 0.0
 	match item.kind:
 		"armor":
 			return 3.0 * (int(item.amount) - f.armor) if int(item.amount) > f.armor else 0.0
@@ -608,10 +612,6 @@ func _worth(item: Dictionary) -> float:
 				if w != "" and Rules.WEAPONS[w].hands == 1:
 					return 3.0 * gain
 			return 1.0 * gain
-		"bandage":
-			if f.bandages >= Rules.MAX_BANDAGES:
-				return 0.0
-			return 2.5 if f.bandages < 2 else 1.0
 		"arrows":
 			return 2.0 if _ranged_slot() >= 0 and f.arrows < 25 else 0.0
 		"weapon":
@@ -629,6 +629,21 @@ func _worth(item: Dictionary) -> float:
 				return 12.0
 			return maxf(gain, 2.0) if lacking else maxf(gain, 0.0)
 	return 0.0
+
+
+## Sac plein : objet (numéro à jeter) plus faible que ce soin, -1 s'il n'y en a pas
+## ou si cette sorte est déjà au maximum.
+func _spare_supply(kind: String) -> int:
+	if f.supplies.get(kind, 0) >= int(Rules.CONSUMABLES[kind].stack):
+		return -1
+	var found := -1
+	var weakest: float = Rules.CONSUMABLES[kind].heal
+	var keys := Rules.CONSUMABLES.keys()
+	for k in keys.size():
+		if f.supplies.get(keys[k], 0) > 0 and float(Rules.CONSUMABLES[keys[k]].heal) < weakest:
+			weakest = Rules.CONSUMABLES[keys[k]].heal
+			found = 2 + k
+	return found
 
 
 ## Case d'arme qu'occupera l'objet : une de tir et une de mêlée au mieux.
@@ -690,6 +705,8 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 			if f.weapons[0] != "" and f.weapons[1] != "" and slot != f.active_slot:
 				f.intent.slot = slot
 				return true
+		if Rules.CONSUMABLES.has(item.kind) and Rules.bag_room(f.supplies, item.kind) == 0:
+			f.intent.drop = _spare_supply(item.kind)
 		f.intent.pickup = _loot
 		return true
 	if not _approach(nav, pos, target):

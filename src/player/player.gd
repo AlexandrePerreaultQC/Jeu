@@ -6,7 +6,7 @@ extends CharacterBody3D
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 
-## Geste demandé au clavier : « pickup », « slot », « heal », « roll » ou « swap ».
+## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap » ou « drop ».
 signal action_requested(action: String, value: int)
 
 const WALK_SPEED := 4.2
@@ -21,6 +21,7 @@ const MAX_FLOOR_ANGLE := 48.0 ## degrés
 const STEP_HEIGHT := 0.4      ## marche franchie sans sauter (bord de pont, pierre)
 const SWIM_Y := -1.25         ## hauteur des pieds à la nage (mer à y = 0)
 const MIN_GAP := Rules.MIN_SEPARATION
+const NUMBER_KEYS: Array[int] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5]
 const AIM_BLEND := 0.15       ## secondes pour passer en visée
 const AIM_DISTANCE := 2.6     ## recul de la caméra en visée
 const AIM_SHOULDER := 0.85     ## décalage vers l'épaule droite
@@ -250,13 +251,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_F and allow_fly:
 			set_flying(not flying)
 		elif controls_enabled:
+			# 1, 2 : armes ; 3, 4, 5 : soins (ordre de Rules.CONSUMABLES). G tenu : jeter.
+			var number: int = NUMBER_KEYS.find(event.physical_keycode)
+			if number >= 0:
+				if _key(KEY_G):
+					action_requested.emit("drop", number)
+				elif number < 2:
+					action_requested.emit("slot", number)
+				else:
+					action_requested.emit("heal", number - 1)
 			match event.physical_keycode:
 				KEY_E:
 					action_requested.emit("pickup", 0)
-				KEY_1:
-					action_requested.emit("slot", 0)
-				KEY_2:
-					action_requested.emit("slot", 1)
 				KEY_H:
 					action_requested.emit("heal", 0)
 				KEY_Q:

@@ -196,15 +196,24 @@ func _act(f: Fighter, dt: float) -> void:
 		_roll_wanted[f.id] = i.roll_dir
 	if f.roll_wait > 0.0 and not f.busy():
 		_start_roll(f)
+	if i.drop >= 0: # avant le ramassage : on libère une place, puis on prend
+		if not f.busy():
+			_discard(f, i.drop)
+		i.drop = -1
 	if i.pickup >= 0:
 		_pickup(f, i.pickup)
 		i.pickup = -1
 	if i.heal:
-		if f.bandages > 0 and f.hp < Rules.MAX_HP and f.heal_left <= 0.0 and f.swing == "" \
-				and f.stagger_left <= 0.0 and f.roll_left <= 0.0:
-			f.heal_left = Rules.HEAL_SECONDS
+		var kind := i.heal_item if i.heal_item != "" \
+				else Rules.best_supply(f.supplies, Rules.MAX_HP - f.hp)
+		if f.supplies.get(kind, 0) > 0 and f.hp < Rules.MAX_HP and f.heal_left <= 0.0 \
+				and f.swing == "" and f.stagger_left <= 0.0 and f.roll_left <= 0.0:
+			f.heal_item = kind
+			f.heal_left = Rules.CONSUMABLES[kind].seconds
+			f.heal_drift = 0.0
 			f.draw = -1.0
 		i.heal = false
+		i.heal_item = ""
 	# Les bots ont leur propre erreur de visée : seuls les humains « visent ».
 	f.aiming = f.human and i.block and Rules.can_aim(f.weapon()) \
 			and f.stagger_left <= 0.0 and f.roll_left <= 0.0
@@ -363,6 +372,11 @@ func _move(f: Fighter, dt: float) -> void:
 			f.pos = to
 	var moved := Vector2(f.pos.x - before.x, f.pos.z - before.z)
 	f.speed = moved.length() / dt
+	if f.heal_left > 0.0 and f.roll_left <= 0.0:
+		f.heal_drift = maxf(f.heal_drift + moved.length()
+				- Rules.WALK_SPEED * Rules.HEAL_PACE * dt, 0.0)
+		if f.heal_drift > Rules.HEAL_BREAK:
+			_interrupt(f)
 	if moved.length_squared() > 0.0001:
 		f.heading = atan2(-moved.x, -moved.y)
 	# À reculons, on reste tourné vers ce qu'on regarde.
@@ -544,8 +558,9 @@ func _recover(f: Fighter, dt: float) -> void:
 		f.heal_left -= dt
 		if f.heal_left < 0.001:
 			f.heal_left = 0.0
-			f.hp = minf(f.hp + Rules.HEAL_AMOUNT, Rules.MAX_HP)
-			f.bandages -= 1
+			var kind := f.heal_item if f.heal_item != "" else "bandage"
+			f.hp = minf(f.hp + float(Rules.CONSUMABLES[kind].heal), Rules.MAX_HP)
+			f.supplies[kind] = int(f.supplies.get(kind, 0)) - 1
 	if f.guard: # tenir la garde use, et rien ne revient
 		f.stamina = maxf(f.stamina - Rules.GUARD_UPKEEP * dt, 0.0)
 		if f.stamina < 0.001:
@@ -734,6 +749,35 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 	_damage = passed + _damage
 
 
+## Soin annulé par un coup ou une course : l'objet reste dans le sac.
+func _interrupt(f: Fighter) -> void:
+	if f.heal_left <= 0.0:
+		return
+	f.heal_left = 0.0
+	events.append({"t": "interrupted", "id": f.id})
+
+
+## Jette une arme (0, 1) ou un objet du sac (2 et plus, ordre de CONSUMABLES).
+func _discard(f: Fighter, slot: int) -> void:
+	if slot < 2:
+		if f.weapons[slot] == "":
+			return
+		_drop(f.pos, "weapon", f.weapons[slot], 0)
+		f.weapons[slot] = ""
+		if slot == f.active_slot:
+			f.draw = -1.0
+		return
+	if slot - 2 >= Rules.CONSUMABLES.size():
+		return
+	var kind: String = Rules.CONSUMABLES.keys()[slot - 2]
+	if f.supplies.get(kind, 0) <= 0:
+		return
+	f.supplies[kind] -= 1
+	if f.supplies[kind] <= 0 and f.heal_item == kind:
+		f.heal_left = 0.0
+	_drop(f.pos, kind, "", 1)
+
+
 ## Vacillement : le coup lancé, la garde et le soin sont perdus.
 func _stagger(f: Fighter, seconds: float) -> void:
 	f.stagger_left = maxf(f.stagger_left, seconds)
@@ -765,9 +809,10 @@ func _resolve(hp_before: Dictionary) -> void:
 		if f.hp <= 0.0001:
 			continue
 		f.hp -= d.amount
-		if d.by != 0:
+		if d.by != 0: # un coup reçu interrompt le soin ; la brume non
 			f.last_hurt_by = d.by
 			f.last_hurt_time = time
+			_interrupt(f)
 		if not d.get("silent", false):
 			var hurt := {"t": "hurt", "id": f.id, "by": d.by,
 					"amount": mist.damage if d.cause == "mist" else d.amount}
@@ -836,14 +881,15 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 		_drop(f.pos, "armor", "", f.armor)
 	if f.shield > 0:
 		_drop(f.pos, "shield", "", f.shield)
-	if f.bandages > 0:
-		_drop(f.pos, "bandage", "", f.bandages)
+	for kind: String in Rules.CONSUMABLES:
+		if f.supplies.get(kind, 0) > 0:
+			_drop(f.pos, kind, "", f.supplies[kind])
 	if f.arrows > 0:
 		_drop(f.pos, "arrows", "", f.arrows)
 	f.weapons = ["", ""]
 	f.armor = 0
 	f.shield = 0
-	f.bandages = 0
+	f.supplies = {}
 	f.arrows = 0
 
 
@@ -884,10 +930,10 @@ func _pickup(f: Fighter, id: int) -> void:
 	var item: Dictionary
 	if id == Rules.PICK_NEAREST:
 		item = Rules.nearest_pickup(f.pos, loot_near(f.pos, Rules.PICKUP_RANGE),
-				f.armor, f.bandages, f.arrows, f.shield)
+				f.armor, f.supplies, f.arrows, f.shield)
 	elif loot.has(id) and Rules.in_reach(f.pos, loot[id].pos):
 		item = loot[id]
-	if item.is_empty() or not Rules.wants(item, f.armor, f.bandages, f.arrows, f.shield):
+	if item.is_empty() or not Rules.wants(item, f.armor, f.supplies, f.arrows, f.shield):
 		return
 	events.append({"t": "picked", "id": f.id, "loot": item.id})
 	match item.kind:
@@ -911,17 +957,21 @@ func _pickup(f: Fighter, id: int) -> void:
 			if f.shield > 0:
 				_drop(f.pos, "shield", "", f.shield)
 			f.shield = item.amount
-		"bandage", "arrows":
-			var most := Rules.MAX_BANDAGES if item.kind == "bandage" else Rules.MAX_ARROWS
-			var have := f.bandages if item.kind == "bandage" else f.arrows
-			var taken := mini(item.amount, most - have)
-			if item.kind == "bandage":
-				f.bandages += taken
-			else:
-				f.arrows += taken
-			item.amount -= taken
-			if item.amount <= 0:
-				remove_loot(item.id)
+		"arrows":
+			var taken := mini(item.amount, Rules.MAX_ARROWS - f.arrows)
+			f.arrows += taken
+			_take(item, taken)
+		_: # objet du sac
+			var taken := mini(item.amount, Rules.bag_room(f.supplies, item.kind))
+			f.supplies[item.kind] = int(f.supplies.get(item.kind, 0)) + taken
+			_take(item, taken)
+
+
+## Retire d'un tas ce qui a été pris.
+func _take(item: Dictionary, taken: int) -> void:
+	item.amount -= taken
+	if item.amount <= 0:
+		remove_loot(item.id)
 
 
 # --- Recherche --------------------------------------------------------------

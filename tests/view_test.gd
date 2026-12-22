@@ -93,7 +93,7 @@ func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDS
 	var base := view.get_child_count()
 
 	var kinds := ["fists", "dagger", "axe", "sword", "spear", "bow", "crossbow"]
-	var items := ["weapon", "armor", "bandage", "arrows"]
+	var items := ["weapon", "armor", "bandage", "arrows", "food", "potion"]
 	for id in range(2, 52):
 		client.fighters[id] = {"id": id, "pos": Vector3(id, 0, -id), "heading": 0.3, "speed": 4.2,
 				"weapon": kinds[id % kinds.size()], "armor": id % 4, "human": false}
@@ -131,6 +131,21 @@ func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDS
 	await _wait(0.5)
 	_check(view.mist.inside, "le joueur hors du cercle est dans la brume")
 	await _combat(client, view, hud, player)
+	# Repères : boussole (nord vers -Z) et annonces de l'ouverture.
+	var compass: Control = hud._compass
+	compass.point(Vector3.FORWARD, Vector3(0, 0, 100), false)
+	_check(is_zero_approx(compass.bearing) and is_zero_approx(compass.castle)
+			and is_equal_approx(compass.x_of(0.0), compass.size.x * 0.5), "boussole au nord")
+	compass.point(Vector3.RIGHT, Vector3(100, 0, 0), false)
+	_check(is_equal_approx(compass.bearing, 90.0) and is_equal_approx(compass.castle, 270.0),
+			"boussole à l'est : %.0f, %.0f" % [compass.bearing, compass.castle])
+	_check(hud._banner.text.begins_with("Les portes"), "annonce de l'ouverture")
+	client.gates_open = false
+	client.alive = 12
+	hud._warned = false
+	await _wait(0.2)
+	_check(hud._banner.visible and "12 survivants" in hud._banner.text, "annonce anticipée")
+	client.gates_open = true
 
 	# Mort pendant une roulade ou une garde.
 	for id in range(2, 27):
