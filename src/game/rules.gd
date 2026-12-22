@@ -7,6 +7,7 @@ const WAKE_RADIUS := 200.0
 const SNAPSHOT_TICKS := 2
 const SEE_FIGHTERS := 250.0
 const SEE_LOOT := 120.0
+const SEE_CREATURES := 130.0
 
 const FIGHTERS := 50
 const MAX_HP := 100.0
@@ -107,6 +108,13 @@ const WEAPONS := {
 			"hands": 2, "windup": 0.0, "cost": 10.0, "crush": 0.8, "leak": 1.0},
 	"crossbow": {"name": "Arbalète", "damage": 55.0, "range": 90.0, "cooldown": 2.6, "angle": 0.0, "speed": 60.0,
 			"hands": 2, "windup": 0.0, "cost": 6.0, "crush": 1.2, "leak": 1.0},
+	# Armes naturelles des animaux.
+	"tusks": {"name": "Défenses", "damage": 18.0, "range": 1.9, "cooldown": 1.5, "angle": 50.0, "speed": 0.0,
+			"hands": 1, "windup": 0.35, "cost": 12.0, "crush": 1.2, "leak": 1.0},
+	"fangs": {"name": "Crocs", "damage": 11.0, "range": 1.8, "cooldown": 1.0, "angle": 50.0, "speed": 0.0,
+			"hands": 1, "windup": 0.3, "cost": 8.0, "crush": 0.7, "leak": 1.0},
+	"claws": {"name": "Griffes", "damage": 32.0, "range": 2.2, "cooldown": 1.7, "angle": 60.0, "speed": 0.0,
+			"hands": 1, "windup": 0.55, "cost": 16.0, "crush": 1.7, "leak": 1.0},
 }
 
 ## Clés : -1 près d'un départ, 1 à 3 niveau du village, 4 cour du château.
@@ -244,10 +252,13 @@ static func is_head(height: float) -> bool:
 	return height >= HEAD_LOW and height <= HEAD_HIGH
 
 
-## Objet utile à qui porte cette armure, ces bandages, ces flèches et ce bouclier.
+## Objet utile à qui porte cette armure, ces bandages, ces flèches et ce bouclier, avec
+## cette vie. La nourriture (« food ») se mange sur place et rend « amount » points.
 static func wants(item: Dictionary, armor: int, bandages: int, arrows: int,
-		shield := 0) -> bool:
+		shield := 0, hp := MAX_HP) -> bool:
 	match item.kind:
+		"food":
+			return hp < MAX_HP
 		"armor":
 			return item.amount > armor
 		"shield":
@@ -262,12 +273,12 @@ static func wants(item: Dictionary, armor: int, bandages: int, arrows: int,
 ## L'objet que prend la touche E : le plus proche des objets utiles à portée ({} s'il
 ## n'y en a pas). Sert au serveur comme à l'affichage.
 static func nearest_pickup(pos: Vector3, items: Array, armor: int, bandages: int,
-		arrows: int, shield := 0) -> Dictionary:
+		arrows: int, shield := 0, hp := MAX_HP) -> Dictionary:
 	var found := {}
 	var best := INF
 	for item: Dictionary in items:
 		var dist: float = pos.distance_squared_to(item.pos)
-		if dist < best and in_reach(pos, item.pos) and wants(item, armor, bandages, arrows, shield):
+		if dist < best and in_reach(pos, item.pos) and wants(item, armor, bandages, arrows, shield, hp):
 			best = dist
 			found = item
 	return found

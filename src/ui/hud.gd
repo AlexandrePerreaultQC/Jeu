@@ -24,6 +24,7 @@ const TEXT := Color(0.96, 0.95, 0.90)
 const MIST_TEXT := Color(0.82, 0.70, 1.0)
 const DANGER := Color(1.0, 0.45, 0.35)
 const GOLD := Color(1.0, 0.82, 0.30)
+const THEFT := Color(1.0, 0.58, 0.32)
 const HEALTH := Color(0.35, 0.80, 0.35)
 const STAMINA := Color(0.96, 0.82, 0.18)
 const STAMINA_LOW := Color(0.88, 0.50, 0.12) ## plus assez pour une roulade
@@ -47,6 +48,7 @@ var _status: Label
 var _mist_label: Label
 var _edge_label: Label
 var _gates_label: Label
+var _wanted_label: Label
 var _health_bar: ProgressBar
 var _health_label: Label
 var _armor_label: Label
@@ -103,6 +105,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.match_over.connect(_on_over)
 		client.fighter_blocked.connect(_on_blocked)
 		client.too_tired.connect(_on_tired)
+		client.crime_seen.connect(_on_crime)
 		client.headshot.connect(_on_headshot)
 		_head_sound = AudioStreamPlayer.new()
 		_head_sound.stream = _ding()
@@ -200,6 +203,8 @@ func _build_game() -> void:
 	_mist_label = _centered(top, 21, MIST_TEXT)
 	_edge_label = _centered(top, 21)
 	_gates_label = _centered(top, 17)
+	_wanted_label = _centered(top, 21, DANGER)
+	_wanted_label.text = "RECHERCHÉ — tous les gardes vous attaquent à vue"
 
 	var vitals := PanelContainer.new()
 	vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -411,7 +416,10 @@ static func drop_marks(weapon: String, power: float, focal: float) -> Array:
 # --- Événements --------------------------------------------------------------
 
 func _who(id: int) -> String:
-	return "Vous" if id == _client.my_id else "Combattant %d" % id
+	if id == _client.my_id:
+		return "Vous"
+	var creature := _client.creature_title(id)
+	return creature if creature != "" else "Combattant %d" % id
 
 
 func _cause_name(cause: String) -> String:
@@ -425,7 +433,7 @@ func _on_died(id: int, by: int, cause: String, rank: int) -> void:
 		text = "Vous avez péri dans la brume" if id == _client.my_id \
 				else "Combattant %d a péri dans la brume" % id
 	elif id == _client.my_id:
-		text = "Combattant %d vous a éliminé (%s)" % [by, _cause_name(cause)]
+		text = "%s vous a éliminé (%s)" % [_who(by), _cause_name(cause)]
 	elif by == _client.my_id:
 		text = "Vous avez éliminé le combattant %d (%s)" % [id, _cause_name(cause)]
 		color = GOLD
@@ -453,6 +461,10 @@ func _on_blocked(id: int, by: int, parry: bool, broken: bool) -> void:
 		_call("Parade !" if mine else "Votre coup est paré !", GOLD if mine else DANGER)
 	elif broken:
 		_call("Garde brisée !", DANGER if mine else GOLD)
+
+
+func _on_crime(crime: String) -> void:
+	_call("Vol repéré !" if crime == "theft" else "Agression repérée !", DANGER)
 
 
 func _on_tired() -> void:
@@ -607,6 +619,7 @@ static func _clock(seconds: float) -> String:
 
 func _update_status(p: Vector3) -> void:
 	_status.text = "Survivants : %d    %s" % [_client.alive, _clock(floorf(_client.time))]
+	_wanted_label.visible = _client.me.get("wanted", false)
 	var mist: Dictionary = _client.mist
 	var line: String
 	if _client.time < Rules.TRUCE:
@@ -698,7 +711,7 @@ func _update_stamina(delta: float, me: Dictionary) -> void:
 func _update_pickup(me: Dictionary, p: Vector3) -> void:
 	var shield: int = me.get("shield", 0)
 	var best := Rules.nearest_pickup(p, _client.loot.values(), me.armor, me.bandages, me.arrows,
-			shield)
+			shield, me.hp)
 	var takes := not best.is_empty()
 	if not takes:
 		var near := INF
@@ -732,8 +745,15 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 			name_text = "Bandage" if int(best.amount) <= 1 else "Bandages (%d)" % best.amount
 			if int(me.bandages) >= Rules.MAX_BANDAGES:
 				note = " — sac plein"
+		"food":
+			name_text = "Viande (+%d vie)" % best.amount
+			if not takes:
+				note = " — vous n'avez pas faim"
 		_:
 			name_text = "Flèches (%d)" % best.amount
 			if int(me.arrows) >= Rules.MAX_ARROWS:
 				note = " — carquois plein"
-	_pickup_label.text = "%s%s%s" % ["E : prendre " if takes else "", name_text, note]
+	var owned: bool = best.get("owner", -1) >= 0
+	var verb := "voler" if owned else ("manger" if best.kind == "food" else "prendre")
+	_pickup_label.text = "%s%s%s" % ["E : %s " % verb if takes else "", name_text, note]
+	_pickup_label.add_theme_color_override("font_color", THEFT if owned and takes else GOLD)

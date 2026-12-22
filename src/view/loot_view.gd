@@ -60,6 +60,9 @@ func setup(info: Dictionary) -> void:
 			body = _instance(armor_mesh(amount))
 		"bandage":
 			body = _instance(_bandage_mesh())
+		"food":
+			body = _instance(_food_mesh())
+			body.scale = Vector3.ONE * (0.8 if amount < 20 else 1.2)
 		"shield":
 			body = _instance(shield_mesh(amount))
 			body.scale = Vector3.ONE * 1.1
@@ -290,6 +293,19 @@ static func _bandage_mesh() -> ArrayMesh:
 		mb.box(id, Vector3(-0.15, -0.05, z - 0.012), Vector3(0.15, 0.05, z + 0.012), RED)
 	_cache["bandage"] = mb.mesh(material())
 	return _cache["bandage"]
+
+
+## Un cuissot et son os.
+static func _food_mesh() -> ArrayMesh:
+	if _cache.has("food"):
+		return _cache["food"]
+	var mb := MeshBuilder.new()
+	mb.blob(Vector3(0, 0.08, 0), Vector3(0.19, 0.22, 0.17), Color(0.66, 0.27, 0.18), 0.06, 3)
+	mb.box(Transform3D.IDENTITY, Vector3(-0.03, -0.34, -0.03), Vector3(0.03, -0.08, 0.03), WHITE)
+	for side: float in [-1.0, 1.0]:
+		mb.blob(Vector3(side * 0.04, -0.35, 0), Vector3(0.05, 0.05, 0.05), WHITE)
+	_cache["food"] = mb.mesh(material())
+	return _cache["food"]
 
 
 static func _arrows_mesh() -> ArrayMesh:

@@ -23,13 +23,14 @@
 - **Système de combat** (3, en premier) : barre d'endurance, roulade, blocage, deux ensembles d'armes changés en un clic.
 - **Chevaux** (3) : près des plages, plus lents et moins résistants ; dans les hautes terres, meilleurs, parfois en armure.
 - **Marchands** (3) : échange d'objets.
-- **Habitants reconnaissables** (3) : fermiers, gardes, marchands visiblement différents des joueurs. Les bots qui remplacent des joueurs leur ressemblent.
-- **Réputation** (3) : les gardes n'attaquent pas les joueurs par défaut ; pris à voler, tous les gardes te cherchent pour te tuer. Tuer un autre joueur n'est pas un crime.
+- **Animaux et habitants par zone** (fait, voir `creatures.md`).
+- **Habitants reconnaissables** (fait, voir `creatures.md` ; restent les marchands qui échangent) : fermiers, gardes, marchands visiblement différents des joueurs. Les bots qui remplacent des joueurs leur ressemblent.
+- **Réputation** (fait, voir `creatures.md`) : les gardes n'attaquent pas les joueurs par défaut ; pris à voler, tous les gardes te cherchent pour te tuer. Tuer un autre joueur n'est pas un crime.
 - **Soins** (3) : bandages, nourriture, potions, avec un temps d'utilisation vulnérable.
 - **Inventaire limité** (3) : nombre maximal d'objets, sans notion de poids.
 - **Repères** (3) : boussole, brume sur la carte, survivants, annonce d'ouverture du château.
 - **Discrétion** (3) : s'accroupir, se cacher dans les herbes, voler sans être vu.
-- **Météo, jour et nuit** (faite, voir `monde.md` ; restent les loups et les traces) : la nuit cache les joueurs et rend les loups plus dangereux ; la pluie efface les traces.
+- **Météo, jour et nuit** (faite, voir `monde.md` ; restent les traces) : la nuit cache les joueurs et rend les loups plus dangereux ; la pluie efface les traces.
 - **Pistage** (4) : joueurs, chevaux et blessés laissent des traces.
 - **Boss du château** (4) : seigneur et garde qui protègent le meilleur butin ; peut être un défi.
 - **Après la mort** (4) : regarder la partie, statistiques, relancer vite.
@@ -43,7 +44,6 @@ Ajouts du 2026-12-22 (après-midi) :
 - **Viser** à l'arc et à l'arbalète, et **coups à la tête** plus forts (3, juste après le combat).
 - **Entrer dans les bâtiments** (fait pour les maisons, voir `monde.md` ; le donjon viendra avec le boss du château).
 - **Buissons** pour se cacher (fait, voir `monde.md` ; s'accroupir viendra avec la discrétion).
-- À corriger (rare) : un bot né dans un recoin derrière un meuble peut y rester 15 à 45 s. Pistes : tolérance plus courte que 0,8 m pour les points de recoin (`bot_brain.gd`, mode PATH) et `_to_middle` aussi pour un trajet dans la même maison (`nav_grid.gd`, `path`).
 - **Blocage** (3, fait dans le combat) : bloquer use doucement l'endurance ; sans bouclier, les dégâts sont réduits et l'endurance baisse ; une flèche arrêtée par un bouclier ne coûte presque rien.
 - **Lobby et serveur hébergé par un joueur** (5). Aucun hébergement payant n'est approuvé.
 

@@ -8,8 +8,9 @@ const RANGED_WEAPONS := ["bow", "crossbow"]
 const INDOORS := 0.6          ## part du butin d'un village rangée dans ses maisons
 
 
+## Rend walk_field(), long à calculer, pour qui en a besoin ensuite.
 ## sim : MatchSim (non préchargé ici pour éviter une boucle).
-static func fill(sim: RefCounted) -> void:
+static func fill(sim: RefCounted) -> PackedInt32Array:
 	var data: IslandData = sim.data
 	var rng: RandomNumberGenerator = sim.rng
 	var reach: PackedInt32Array = data.walk_field()
@@ -23,13 +24,15 @@ static func fill(sim: RefCounted) -> void:
 		var spots := _indoor_spots(sim, index, reach)
 		for k in int(table.count):
 			var at: Vector2
+			var owner := -1
 			if k < int(table.count * INDOORS) and not spots.is_empty():
 				# Une maison différente à chaque fois, tant qu'il en reste.
 				var home: PackedVector2Array = spots.pop_at(rng.randi_range(0, spots.size() - 1))
 				at = home[rng.randi_range(0, home.size() - 1)]
+				owner = index # rangé chez quelqu'un
 			else:
 				at = _pick_ring(data, rng, reach, v.pos, 3.0, v.radius * 0.9)
-			_add(sim, v.tier, _roll(rng), at)
+			_add(sim, v.tier, _roll(rng), at, owner)
 	# Cour du château : fermée, donc hors de walk_field ; il suffit d'une case libre.
 	for k in int(Rules.LOOT[4].count):
 		var at := Vector2.ZERO
@@ -41,6 +44,7 @@ static func fill(sim: RefCounted) -> void:
 			at = cell + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
 			break
 		_add(sim, 4, _roll(rng), at)
+	return reach
 
 
 ## Points de butin des maisons d'un village dont la porte est accessible à pied.
@@ -82,7 +86,7 @@ static func _pick_ring(data: IslandData, rng: RandomNumberGenerator, reach: Pack
 	return data.cell_pos(data.index_at(centre.x, centre.y))
 
 
-static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2) -> void:
+static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2, owner := -1) -> void:
 	var rng: RandomNumberGenerator = sim.rng
 	var table: Dictionary = Rules.LOOT[zone]
 	var armors: Array = table.armor
@@ -102,4 +106,4 @@ static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2) -> void:
 			amount = shields[rng.randi_range(0, shields.size() - 1)]
 		"arrows":
 			amount = Rules.ARROW_BUNDLE
-	sim.add_loot(kind, item, amount, Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y))
+	sim.add_loot(kind, item, amount, Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y), owner)

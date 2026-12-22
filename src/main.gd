@@ -168,6 +168,9 @@ func _physics_process(delta: float) -> void:
 		for info: Dictionary in client.fighters.values():
 			if player.global_position.distance_squared_to(info.pos) < 9.0:
 				near.append(info.pos)
+		for info: Dictionary in client.creatures.values():
+			if player.global_position.distance_squared_to(info.pos) < 9.0:
+				near.append(info.pos)
 	player.blockers = near
 	client.update(delta)
 	if mode == Mode.ONLINE and (_link as EnetLink).failed and client.winner_id == 0:

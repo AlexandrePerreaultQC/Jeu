@@ -54,7 +54,7 @@ func update() -> void:
 func _hear() -> void:
 	for e: Dictionary in sim.events:
 		if e.t == "attack":
-			var other := sim.fighters[e.id - 1]
+			var other := sim.being(e.id)
 			var own: BotBrain = brains.get(e.id)
 			if own != null and not other.human:
 				own.on_own_attack(sim, e.weapon)
@@ -69,4 +69,4 @@ func _hear() -> void:
 			for f in sim.fighters:
 				var brain: BotBrain = brains.get(f.id)
 				if brain != null and f.alive and not f.human:
-					brain.on_arrow(sim, sim.fighters[e.by - 1], e.from, e.dir, e.speed)
+					brain.on_arrow(sim, sim.being(e.by), e.from, e.dir, e.speed)

@@ -42,6 +42,9 @@ jobs:
       - name: Maisons, buissons et météo
         run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/world_test.gd'
 
+      - name: Animaux et habitants
+        run: '"$GODOT" --headless --path . -s tests/creatures_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 

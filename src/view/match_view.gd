@@ -7,6 +7,7 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
+const CreaturesView := preload("res://src/view/creatures_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Rules := preload("res://src/game/rules.gd")
 
@@ -47,6 +48,9 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	mist = MistView.new()
 	add_child(mist)
 	mist.setup(client)
+	var creatures := CreaturesView.new()
+	add_child(creatures)
+	creatures.setup(client)
 	_swoosh = MeshInstance3D.new()
 	_swoosh.mesh = FighterView.swoosh_mesh()
 	_swoosh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
