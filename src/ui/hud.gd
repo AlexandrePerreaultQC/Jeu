@@ -12,7 +12,7 @@ const HELP := "ZQSD / WASD ou flèches : marcher — Maj : courir — Espace : s
 		+ "M : carte — F : vol libre (Espace : monter, C : descendre) — R : nouvelle île"
 const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter — Clic gauche : attaquer\n" \
 		+ "Clic droit ou V (maintenu) : bloquer, parer — Ctrl gauche ou bouton latéral : rouler\n" \
-		+ "Clic droit ou V avec l'arc ou l'arbalète : viser\n" \
+		+ "Arc : maintenir le clic gauche pour bander, relâcher pour tirer — clic droit ou V : viser\n" \
 		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \
 		+ "E : ramasser — H : se soigner — molette : distance de caméra\n" \
 		+ "M : carte — R : nouvelle partie — Échap : libérer la souris"
@@ -353,9 +353,59 @@ func _draw_crosshair() -> void:
 	for dir: Vector2 in ([] if aiming else [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]):
 		_crosshair.draw_line(centre + dir * 4.0, centre + dir * 12.0, Color(0, 0, 0, 0.7), 4.0)
 		_crosshair.draw_line(centre + dir * 5.0, centre + dir * 11.0, Color.WHITE, 2.0)
+	_draw_bow(centre, aiming)
 	if _hit_marker > 0.0:
 		for dir: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
 			_crosshair.draw_line(centre + dir * 7.0, centre + dir * 16.0, DANGER, 3.0, true)
+
+
+## Arme de tir : repères de chute à 30 et 50 m quand on vise ou qu'on bande, et
+## jauge de puissance de l'arc.
+func _draw_bow(centre: Vector2, aiming: bool) -> void:
+	if _client == null:
+		return
+	var me: Dictionary = _client.me
+	var weapons: Array = me.weapons
+	var weapon: String = weapons[clampi(me.slot, 0, weapons.size() - 1)]
+	var draw: float = me.get("draw", -1.0)
+	if weapon == "" or not Rules.can_aim(weapon) or (draw < 0.0 and not aiming):
+		return
+	var power := Rules.draw_power(draw) if draw >= 0.0 else 1.0
+	var camera := get_viewport().get_camera_3d()
+	var fov := camera.fov if camera != null else 70.0
+	var focal := _crosshair.size.y * 0.5 / tan(deg_to_rad(fov) * 0.5)
+	for mark: Array in drop_marks(weapon, power, focal):
+		var at := centre + Vector2(0, mark[1])
+		var half := 7.0 if mark[0] == 30 else 5.0
+		_crosshair.draw_line(at - Vector2(half + 1.0, 0), at + Vector2(half + 1.0, 0),
+				Color(0, 0, 0, 0.75), 4.0)
+		_crosshair.draw_line(at - Vector2(half, 0), at + Vector2(half, 0), Color.WHITE, 2.0)
+		_crosshair.draw_string_outline(ThemeDB.fallback_font, at + Vector2(half + 5.0, 5.0),
+				"%d m" % mark[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.8))
+		_crosshair.draw_string(ThemeDB.fallback_font, at + Vector2(half + 5.0, 5.0),
+				"%d m" % mark[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+	if draw >= 0.0 and weapon == "bow":
+		# Arc de cercle à gauche, qui monte ; doré à pleine puissance.
+		var color := GOLD if power >= 1.0 else Color.WHITE
+		_crosshair.draw_arc(centre, 26.0, PI * 0.7, PI * 1.3, 24, Color(0, 0, 0, 0.6), 7.0, true)
+		if power > 0.0:
+			_crosshair.draw_arc(centre, 26.0, PI * 0.7, PI * (0.7 + 0.6 * power), 24, color,
+					5.0 if power >= 1.0 else 4.0, true)
+
+
+## [[distance, pixels sous le réticule]] : où tombe le trait à 30 et 50 m.
+static func drop_marks(weapon: String, power: float, focal: float) -> Array:
+	var shot := Rules.shot(weapon, power)
+	var speed: float = shot.speed
+	var out := []
+	for dist: int in [30, 50]:
+		if dist > float(shot.range):
+			continue
+		var below := Rules.ARROW_GRAVITY * dist / (2.0 * speed * speed) - Rules.zero_angle(speed)
+		var pixels := tan(below) * focal
+		if pixels > 6.0:
+			out.append([dist, pixels])
+	return out
 
 
 # --- Événements --------------------------------------------------------------

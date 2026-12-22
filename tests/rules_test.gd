@@ -116,6 +116,9 @@ func _strike(sim: MatchSim, a: Fighter, b: Fighter, aim: Vector3, ticks := 50) -
 	a.intent.attack = true
 	var windup := _windup(a)
 	sim.step()
+	if a.weapon() == "bow" and a.arrows > 0: # bandé à fond avant de relâcher
+		for k in roundi(Rules.DRAW_FULL / Rules.TICK):
+			sim.step()
 	a.intent.attack = false
 	for k in ticks + windup:
 		sim.step()
@@ -135,7 +138,12 @@ func _test_weapons() -> void:
 			var start := -reach * 0.5 - 1.0 if ranged else 30.0
 			_put(sim, a, start, LINE_Z)
 			_put(sim, b, start + reach + offset, LINE_Z)
-			var hurt := _strike(sim, a, b, Vector3.RIGHT, 80 if ranged else 0)
+			# La flèche tombe : on vise assez haut pour toucher la poitrine.
+			var aim := Vector3.RIGHT
+			if ranged:
+				var pitch := Rules.launch_pitch(reach + offset, 1.0 - Rules.SHOT_HEIGHT, stats.speed)
+				aim = Rules.unzeroed(Vector3(cos(pitch), sin(pitch), 0.0), stats.speed)
+			var hurt := _strike(sim, a, b, aim, 80 if ranged else 0)
 			var expected: float = stats.damage if offset < 0.0 else 0.0
 			_check(is_equal_approx(hurt, expected), "%s à %.2f m : %.1f dégâts au lieu de %.1f" % [
 					key, reach + offset, hurt, expected])
@@ -161,11 +169,15 @@ func _test_weapons() -> void:
 		a.intent.attack = true
 		var at_ticks: Array[int] = []
 		for t in 130:
+			# L'arc se relâche une fois bandé, puis on le reprend aussitôt.
+			a.intent.attack = a.draw < Rules.DRAW_FULL - 0.001
 			sim.step()
 			for e in sim.events:
 				if e.t == "attack" and e.id == a.id:
 					at_ticks.append(sim.tick)
 		var gap := roundi(stats.cooldown / Rules.TICK)
+		if key == "bow": # bander, lâcher, puis la reprise
+			gap = maxi(gap, roundi((Rules.DRAW_FULL + Rules.RECOVERY) / Rules.TICK) + 1)
 		_check(at_ticks.size() >= 2 and at_ticks[1] - at_ticks[0] == gap,
 				"%s : délai de %s tics au lieu de %d" % [key,
 				at_ticks[1] - at_ticks[0] if at_ticks.size() >= 2 else -1, gap])
@@ -489,6 +501,7 @@ func _test_claims() -> void:
 	var a := sim.fighters[0]
 	_put(sim, a, -30.0, LINE_Z)
 	var step := Rules.RUN_SPEED * Rules.TICK
+	a.intent.aim = Vector3.RIGHT # il regarde où il court
 	var accepted := 0
 	for k in 60:
 		accepted += int(_claim(sim, a, a.pos + Vector3(step, 0, 0)))

@@ -283,10 +283,13 @@ func _drive(server: MatchServer) -> void:
 		dir = Vector3(d.x, 0.0, d.y)
 		if enemy == null:
 			aim = dir
+	# L'arc se relâche une fois bandé.
+	if f.draw >= Rules.DRAW_FULL:
+		attack = false
 	var guarding := block and f.stamina > 0.0
 	_human.guard += int(f.guard)
 	var step := dir * Rules.move_speed(true, f.heal_left > 0.0, guarding, f.swing != "",
-			f.stagger_left > 0.0) * Rules.TICK
+			f.stagger_left > 0.0, false, f.draw >= 0.0) * Rules.pace_factor(dir, aim) * Rules.TICK
 	if f.roll_left > 0.0:
 		step = f.roll_dir * Rules.ROLL_SPEED * Rules.TICK
 	var to := f.pos + step

@@ -12,9 +12,12 @@ Règles du jeu et étapes : `docs/feuille-de-route.md`.
 - Charger les scripts avec `preload("res://…")` plutôt que `class_name`, pour que les tests marchent sans cache d'import.
 - Le dépôt est public : aucun secret, aucune donnée personnelle, seulement des ressources libres de droits (noter la source et la licence dans `docs/credits.md`).
 
+- **Code modulable (règle d'Alexandre) :** on doit pouvoir changer beaucoup de choses très facilement. Les valeurs de jeu (dégâts, vitesses, butin, créatures, météo, etc.) sont des données nommées et regroupées (`src/game/rules.gd` ou un fichier de réglages du domaine), jamais des nombres dispersés dans le code. Ajouter une arme, un objet, un animal ou un bâtiment doit se faire en ajoutant une entrée de données, pas en modifiant des conditions à plusieurs endroits. Un système = un dossier ou un fichier, avec une interface courte (méthodes, signaux). Le relecteur refuse ce qui ne respecte pas cette règle.
+
 ## Commandes
 
-- Tests : `godot --headless --path . -s tests/run_tests.gd -- --count=100`
+- Pendant le travail : `tools/test.sh` (rapide, seulement ce que touchent les changements non commités ; `tools/test.sh rapide <commit>` pour comparer à un commit).
+- Avant une livraison seulement : `tools/test.sh complet` (tout, en parallèle, environ 7 minutes). Ne pas lancer d'autres travaux lourds en même temps.
 - Images : `xvfb-run -a godot --rendering-driver opengl3 --path . -s tools/capture.gd -- --seed=1 --out=captures`
 - Godot 4.8 Linux : https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
 

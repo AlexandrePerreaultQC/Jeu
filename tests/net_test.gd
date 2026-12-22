@@ -165,6 +165,7 @@ func _run() -> void:
 	_check(_wait(func() -> bool: return fa.active_slot == 1 and a.me.slot == 1, true), "changement d'arme")
 
 	_test_combat(fa, fb)
+	_test_bow(fa)
 
 	# Messages invalides : rien ne bouge, rien ne plante.
 	var before := [fa.pos, fa.active_slot, fa.intent.move_dir, fa.intent.attack, fa.intent.pickup]
@@ -191,6 +192,33 @@ func _run() -> void:
 	_ticks(30)
 	_check(sim.tick == tick + 30 and fa.human and _host.humans() == 1, "la partie ne continue pas")
 	_finish()
+
+
+## Arc bandé puis relâché par ENet ; la puissance et l'arme au dos sont transmises.
+func _test_bow(fa: RefCounted) -> void:
+	var a := _clients[0]
+	var b := _clients[1]
+	var held: Array[String] = fa.weapons.duplicate()
+	var slot: int = fa.active_slot
+	fa.weapons.assign(["sword", "bow"])
+	fa.active_slot = 1
+	fa.arrows = 3
+	_ticks(40)
+	var shots := []
+	var seen := func(_arrow: int, by: int, _from: Vector3, _dir: Vector3, speed: float, _weapon: String) -> void:
+		shots.append([by, speed])
+	b.arrow_fired.connect(seen)
+	a.send_move(Vector3.ZERO, false, Vector3.BACK, true, fa.pos)
+	var id := a.my_id
+	_check(_wait(func() -> bool: return a.me.draw > Rules.DRAW_FULL and b.fighters.has(id) and b.fighters[id].draw > Rules.DRAW_FULL, true), "arc bandé non transmis")
+	_check(b.fighters.has(a.my_id) and b.fighters[a.my_id].stowed == "sword" and shots.is_empty(),
+			"arme au dos ou tir trop tôt : %s" % [shots])
+	a.send_move(Vector3.ZERO, false, Vector3.BACK, false, fa.pos)
+	_check(_wait(func() -> bool: return not shots.is_empty(), true) and fa.arrows == 2
+			and is_equal_approx(shots[0][1], Rules.WEAPONS.bow.speed), "tir au relâchement : %s" % [shots])
+	_ticks(30)
+	fa.weapons.assign(held)
+	fa.active_slot = slot
 
 
 ## Garde, roulade, échange et « tired » par ENet.

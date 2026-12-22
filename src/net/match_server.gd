@@ -87,13 +87,14 @@ func _snapshot(f: Fighter) -> Dictionary:
 		if o != f:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
 					"weapon": o.weapon(), "armor": o.armor, "human": o.human, "shield": o.shield,
-					"guard": o.guard, "stagger": o.stagger_left > 0.0})
+					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw,
+					"stowed": o.weapons[1 - o.active_slot]})
 	var loot: Array[Dictionary] = []
 	for item in sim.loot_near(f.pos, Rules.SEE_LOOT):
 		loot.append(item.duplicate())
 	var me := {"hp": f.hp, "armor": f.armor, "weapons": f.weapons.duplicate(), "slot": f.active_slot,
 			"arrows": f.arrows, "bandages": f.bandages, "heal_left": f.heal_left,
-			"cooldown": f.cooldown, "kills": f.kills, "rank": f.rank, "alive": f.alive,
+			"cooldown": f.cooldown, "draw": f.draw, "kills": f.kills, "rank": f.rank, "alive": f.alive,
 			"shield": f.shield, "stamina": f.stamina, "windup": f.windup_left,
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown}

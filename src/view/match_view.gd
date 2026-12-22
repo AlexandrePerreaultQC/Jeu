@@ -31,6 +31,9 @@ var _swoosh: MeshInstance3D
 var _anim := CombatAnim.new()
 var _shield: MeshInstance3D
 var _shield_level := 0
+var _back: MeshInstance3D
+var _back_weapon := ""
+var _nock: MeshInstance3D
 var _sparks: MeshInstance3D
 var _spark_time := -1.0
 var _spark_parry := false
@@ -182,6 +185,7 @@ func _fall_player() -> void:
 	_player.visible = false
 	_sparks.visible = false
 	_swoosh.visible = false
+	_hide_extras()
 	if _held != null:
 		_held.visible = false
 
@@ -196,10 +200,16 @@ func _on_arrow_fired(arrow: int, by: int, from: Vector3, dir: Vector3, speed: fl
 	node.visibility_range_end = 200.0
 	add_child(node)
 	var d := dir.normalized()
-	var up := Vector3.UP if absf(d.y) < 0.99 else Vector3.RIGHT
-	node.transform = Transform3D(Basis.looking_at(d, up), from)
-	_arrows[arrow] = {"node": node, "dir": d, "speed": speed, "age": 0.0, "end": null,
-			"left": INF, "stuck": -1.0}
+	_arrows[arrow] = {"node": node, "from": from, "dir": d, "speed": speed, "age": 0.0, "end": null,
+			"end_at": INF, "stuck": -1.0}
+	_place_arrow(node, from, d, speed, 0.0)
+
+
+## Sur sa courbe, pointée dans le sens du vol.
+func _place_arrow(node: Node3D, from: Vector3, dir: Vector3, speed: float, t: float) -> void:
+	var way := (dir * speed + Vector3.DOWN * Rules.ARROW_GRAVITY * t).normalized()
+	var up := Vector3.UP if absf(way.y) < 0.99 else Vector3.RIGHT
+	node.transform = Transform3D(Basis.looking_at(way, up), Rules.arrow_point(from, dir, speed, t))
 
 
 func _on_arrow_ended(arrow: int, pos: Vector3) -> void:
@@ -207,8 +217,11 @@ func _on_arrow_ended(arrow: int, pos: Vector3) -> void:
 		return
 	var a: Dictionary = _arrows[arrow]
 	a.end = pos
-	# Distance restante jusqu'au point d'arrivée, dans le sens du vol.
-	a.left = maxf((pos - (a.node as Node3D).position).dot(a.dir), 0.0)
+	# Instant d'arrivée : la vitesse horizontale ne change pas en vol.
+	var flat := Vector2(a.dir.x, a.dir.z).length() * float(a.speed)
+	var from: Vector3 = a.from
+	a.end_at = Vector2(pos.x - from.x, pos.z - from.z).length() / flat if flat > 1.0 \
+			else from.distance_to(pos) / float(a.speed)
 
 
 func _move_arrows(delta: float) -> void:
@@ -221,14 +234,11 @@ func _move_arrows(delta: float) -> void:
 				_free_arrow(id)
 			continue
 		a.age += delta
-		var step: float = a.speed * delta
-		if a.end != null and step >= float(a.left):
+		_place_arrow(node, a.from, a.dir, a.speed, minf(a.age, a.end_at))
+		if a.end != null and a.age >= float(a.end_at):
 			node.position = a.end
 			a.stuck = 0.0
-			continue
-		node.position += (a.dir as Vector3) * step
-		a.left -= step
-		if a.age > MAX_FLIGHT:
+		elif a.age > MAX_FLIGHT:
 			_free_arrow(id)
 
 
@@ -255,6 +265,7 @@ func _update_player(delta: float) -> void:
 		_held.visible = false
 		if is_instance_valid(_shield):
 			_shield.visible = false
+		_hide_extras()
 		return
 	var weapons: Array = me.weapons
 	var weapon: String = weapons[clampi(me.slot, 0, weapons.size() - 1)]
@@ -263,7 +274,12 @@ func _update_player(delta: float) -> void:
 	_anim.guard = me.get("guard", false)
 	_anim.stagger = float(me.get("stagger", 0.0)) > 0.0
 	_anim.aiming = _player.get("aiming") == true
-	_anim.elevation = float(_player.get("aim_pitch")) if _anim.aiming else 0.0
+	var draw: float = me.get("draw", -1.0)
+	_anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
+	var stowed: String = weapons[1 - clampi(me.slot, 0, 1)] if weapons.size() > 1 else ""
+	_anim.stowed = stowed
+	var pitch: Variant = _player.get("aim_pitch")
+	_anim.elevation = float(pitch) if pitch != null and (_anim.aiming or draw >= 0.0) else 0.0
 	_predicted = maxf(_predicted - delta, 0.0)
 	_anim.advance(delta)
 	if _anim.shown != _held_weapon:
@@ -285,6 +301,7 @@ func _update_player(delta: float) -> void:
 	_held.basis = CombatAnim.hand_basis(pose, arm.basis, _anim.shown)
 	_update_shield(shield_hold, pose)
 	_update_body(pose)
+	_update_extras()
 
 	var trail := _anim.swoosh()
 	_swoosh.visible = trail.visible
@@ -312,6 +329,36 @@ func _update_shield(hold: Node3D, pose: Dictionary) -> void:
 	_shield.visible = _shield_level > 0
 	var parent := (hold.get_parent() as Node3D).transform * hold.transform
 	_shield.transform = parent.affine_inverse() * (pose.shield as Transform3D)
+
+
+## Arme rangée au dos et flèche encochée.
+func _update_extras() -> void:
+	var body: Node3D = _player.body() if _player.has_method("body") else null
+	if body == null:
+		return
+	if not is_instance_valid(_back):
+		_back = MeshInstance3D.new()
+		body.add_child(_back)
+		_back_weapon = ""
+		_nock = MeshInstance3D.new()
+		_nock.mesh = LootView.arrow_mesh("bow")
+		body.add_child(_nock)
+	var stowed := _anim.back_weapon()
+	if stowed != _back_weapon:
+		_back_weapon = stowed
+		_back.mesh = LootView.weapon_mesh(stowed) if stowed != "" else null
+	_back.visible = stowed != ""
+	if stowed != "":
+		_back.transform = _anim.back_transform()
+	_nock.visible = _anim.nocked()
+	if _nock.visible:
+		_nock.transform = _anim.nock_transform()
+
+
+func _hide_extras() -> void:
+	if is_instance_valid(_back):
+		_back.visible = false
+		_nock.visible = false
 
 
 ## Buste penché et roulade. L'orientation (rotation.y) reste à player.gd.

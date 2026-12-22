@@ -66,6 +66,8 @@ var _in_reach_at := 0.0     ## dernière fois qu'il l'était
 var _aim_noise := Vector2.ZERO
 var _aim_head := false        ## vise la tête, rarement
 var _strafe := 1.0
+var _draw_goal := 1.0         ## puissance à laquelle on lâchera la corde
+var _aim_drop := 1.0          ## erreur d'appréciation de la distance, pour la chute
 var _flee_until := 0.0
 var _last_threat := Vector2.INF
 
@@ -170,9 +172,11 @@ func on_attack(sim: MatchSim, other: Fighter, weapon: String) -> void:
 func on_arrow(sim: MatchSim, other: Fighter, from: Vector3, dir: Vector3, speed: float) -> void:
 	if other == f or _defence != Defence.NONE or sim.time < Rules.TRUCE:
 		return
-	var chest := f.pos + Vector3.UP * 1.0
-	var along := (chest - from).dot(dir)
-	if along < ARROW_SEEN or (from + dir * along).distance_to(chest) > 1.5 or not _sees(other):
+	# La flèche tombe : on ne juge que sa course vue d'en haut.
+	var flat := _flat(dir).normalized()
+	var along := (_flat(f.pos) - _flat(from)).dot(flat)
+	if along < ARROW_SEEN or (_flat(from) + flat * along).distance_to(_flat(f.pos)) > 1.5 \
+			or not _sees(other):
 		return
 	var roll := lerpf(0.15, 0.30, _skill)
 	var draw := sim.rng.randf()
@@ -445,6 +449,7 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 		f.intent.slot = slot
 	_aim_noise = Vector2(sim.rng.randfn(0.0, 0.6), sim.rng.randfn(0.0, 0.6)).limit_length(1.0) * _error
 	_aim_head = sim.rng.randf() < HEAD_CHANCE * (0.5 + _skill)
+	_aim_drop = clampf(sim.rng.randfn(1.0, lerpf(0.3, 0.12, _skill)), 0.5, 1.5)
 	if sim.rng.randf() < 0.12:
 		_strafe = -_strafe
 
@@ -841,10 +846,14 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 		_winded = true
 	elif f.stamina >= RESTED:
 		_winded = false
-	if _enemy != null and _enemy.alive and mode != Mode.HEAL:
+	# En fuite, on tourne le dos : reculer face à l'ennemi serait trop lent.
+	var turned := mode == Mode.FLEE and _enemy != null and pos.distance_to(_flat(_enemy.pos)) > 3.0
+	if _enemy != null and _enemy.alive and mode != Mode.HEAL and not turned:
 		_shoot(sim, dt)
-	elif dir != Vector2.ZERO:
-		intent.aim = Vector3(dir.x, 0, dir.y).normalized()
+	else:
+		intent.lower = f.draw >= 0.0
+		if dir != Vector2.ZERO:
+			intent.aim = Vector3(dir.x, 0, dir.y).normalized()
 	_defend(sim, nav)
 
 
@@ -865,6 +874,18 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 		return
 	aim = aim.normalized()
 	if shot:
+		# Compense la chute, avec une erreur sur la distance.
+		var bow := weapon == "bow" and f.arrows > 0
+		var power := 1.0
+		if bow:
+			power = Rules.draw_power(f.draw) if f.draw >= 0.0 else _draw_goal
+		var speed: float = Rules.shot(weapon, power).speed
+		var flat := Vector2(at.x - from.x, at.z - from.z)
+		if flat.length() > 0.5:
+			var pitch := Rules.launch_pitch(flat.length() * _aim_drop,
+					(at.y - from.y) * _aim_drop, speed)
+			var level := flat.normalized() * cos(pitch)
+			aim = Rules.unzeroed(Vector3(level.x, sin(pitch), level.y), speed)
 		aim = aim.rotated(Vector3.UP, _aim_noise.x)
 		var side := aim.cross(Vector3.UP)
 		if side.length() > 0.01:
@@ -888,7 +909,15 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 			_engaged = sim.time
 		_in_reach_at = sim.time
 		can = sim.time - _engaged >= maxf(_reaction, Rules.HUMAN_GRACE) - 0.001
+	if f.draw >= 0.0:
+		# Arc bandé : on tient jusqu'à la puissance voulue, puis on lâche.
+		intent.lower = not can
+		intent.attack = can and Rules.draw_power(f.draw) < _draw_goal - 0.001
+		return
 	intent.attack = can and _spends(sim, "fists" if shot and f.arrows <= 0 else weapon)
+	if intent.attack and weapon == "bow":
+		# Plus la cible est loin, plus on bande.
+		_draw_goal = clampf(dist / 35.0 + sim.rng.randfn(0.0, 0.1), 0.35, 1.0)
 
 
 ## L'endurance et la prudence permettent-elles de frapper ?

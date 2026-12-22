@@ -9,6 +9,7 @@ class Intent extends RefCounted:
 	var aim := Vector3.FORWARD     ## direction de frappe ou de tir, normalisée
 	var attack := false            ## maintenu
 	var block := false             ## maintenu
+	var lower := false             ## geste unique : abaisser l'arc sans tirer (bots)
 	var roll := false              ## geste unique
 	var roll_dir := Vector3.ZERO
 	# Gestes uniques : MatchSim les remet à -1 ou false après usage.
@@ -33,6 +34,7 @@ var active_slot := 0
 var arrows := 0
 var bandages := 0
 var cooldown := 0.0
+var draw := -1.0                   ## secondes depuis qu'on bande l'arc, -1 sinon
 var heal_left := 0.0               ## > 0 pendant un soin
 var kills := 0
 var rank := 0                      ## 0 tant que la partie continue pour lui

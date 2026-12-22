@@ -66,10 +66,13 @@ func _run() -> void:
 	await _stagger()
 	await _roll()
 	await _back()
+	await _backs()
+	await _drawn()
 	await _tired()
 	await _loot()
 	await _aiming("visee", "bow", 6.0)
 	await _aiming("visee_arbalete", "crossbow", 22.0)
+	await _aiming("visee_loin", "bow", 30.0)
 	await _wall()
 	await _inside()
 	await _minimap()
@@ -356,8 +359,55 @@ func _back() -> void:
 	_state(3, 2)
 	_state(4, 2)
 	_state(5, 2)
+	for case: Array in [[2, "sword"], [3, "axe"], [4, "bow"], [5, "crossbow"]]:
+		_client.fighters[case[0]].stowed = case[1]
 	await _frames(20)
 	await _save("dos")
+	_stop()
+
+
+## Gros plan des dos : joueur et autres, avec et sans bouclier.
+func _backs() -> void:
+	if not _wanted("dos_pres"):
+		return
+	_start(_spot, _forward)
+	var side := _forward.cross(Vector3.UP)
+	_client.me.weapons = ["sword", "bow"]
+	_client.me.slot = 1
+	_client.me.shield = 2
+	var cases := [["bow", "sword", 1], ["sword", "bow", 1], ["sword", "spear", 0],
+			["crossbow", "axe", 2], ["axe", "crossbow", 0]]
+	for i in cases.size():
+		var x: float = -2.6 + i * 1.3
+		_fighter(2 + i, _at(1.6, x if absf(x) > 0.5 else x + 0.9), _forward, cases[i][0], i % 2)
+		_state(2 + i, cases[i][2])
+		_client.fighters[2 + i].stowed = cases[i][1]
+	await _frames(20)
+	_camera.transform = Transform3D(Basis.looking_at(_forward + Vector3.DOWN * 0.25),
+			_spot - _forward * 1.9 + Vector3.UP * 2.3)
+	await _frames(3)
+	await _save("dos_pres")
+	_stop()
+
+
+## Arc bandé : joueur vu de sa caméra en visée, tireurs de profil, flèches en vol.
+func _drawn() -> void:
+	if not _wanted("arc"):
+		return
+	_start(_spot, _forward)
+	var side := _forward.cross(Vector3.UP)
+	_client.me.weapons = ["bow", "sword"]
+	_client.me.shield = 1
+	_client.me.draw = 1.0
+	_fighter(2, _at(2.5, -1.8), side, "bow", 0)
+	_fighter(3, _at(2.5, 1.8), -side, "bow", 1)
+	_client.fighters[2].draw = 1.0
+	_client.fighters[3].draw = 0.0
+	await _frames(16)
+	_client.arrow_fired.emit(9, 9, _at(8.0, -7.0) + Vector3.UP * 1.4,
+			(side + Vector3.UP * 0.35).normalized(), 14.0, "bow")
+	await _frames(24)
+	await _save("arc")
 	_stop()
 
 
