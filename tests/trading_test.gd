@@ -11,6 +11,7 @@ func _tests() -> void:
 	_test_everywhere()
 	_test_deals()
 	_test_refused()
+	_test_two_merchants()
 	_test_welcome()
 	_test_trade_messages()
 	_test_bot()
@@ -23,6 +24,7 @@ func _shop(deal: Dictionary, humans := 2) -> Fighter:
 	_put(f, Vector2.ZERO)
 	var c := _spawn("pedlar", Vector2(2, 0))
 	c.deals.assign([deal.duplicate(true)])
+	f.intent.trade_with = c.id
 	return f
 
 
@@ -126,6 +128,26 @@ func _test_refused() -> void:
 	_check(Trading.problem({"give": ["food", "", 1], "get": ["bandage", "", 2], "left": 1}, me) == "sac plein", "sac débordé")
 
 
+## L'échange lu chez l'un ne se conclut jamais chez l'autre.
+func _test_two_merchants() -> void:
+	for human: bool in [true, false]:
+		var f := _shop({"give": ["food", "", 3], "get": ["armor", "", 1], "left": 1}, 2 if human else 0)
+		var chosen := _merchant()
+		_put(f, Vector2(-0.9, 0)) # à 2,9 m de lui
+		var other := _spawn("pedlar", Vector2(-0.9, 1.5))
+		other.deals.assign([{"give": ["weapon", "", 1], "get": ["bandage", "", 3], "left": 1}])
+		f.weapons[0] = "sword"
+		f.supplies["food"] = 3
+		if human:
+			f.intent.trade = 0
+			f.intent.trade_with = chosen.id
+			_run_for(0.1)
+			_check(f.supplies.food == 3 and chosen.deals[0].left == 1, "échange avec un marchand masqué")
+		else:
+			_run_for(6.0)
+		_check(f.weapons[0] == "sword" and other.deals[0].left == 1, "épée perdue chez le mauvais marchand")
+
+
 ## Il s'arrête et se tourne vers son client.
 func _test_welcome() -> void:
 	var f := _shop({"give": ["food", "", 1], "get": ["bandage", "", 1], "left": 1})
@@ -154,7 +176,7 @@ func _test_trade_messages() -> void:
 		_check(_merchant().deals[0].left == 1, "le client modifie le marchand")
 	_server.receive(1, {"k": "act", "a": "trade", "v": 99})
 	_check(f.intent.trade == -1, "numéro absurde accepté")
-	_server.receive(1, {"k": "act", "a": "trade", "v": 0})
+	_server.receive(1, {"k": "act", "a": "trade", "v": 0, "to": _merchant().id})
 	var told := [0]
 	client.traded.connect(func() -> void: told[0] += 1)
 	_run_for(0.2)

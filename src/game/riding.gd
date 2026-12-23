@@ -14,6 +14,7 @@ const RIDER_HEIGHT := 1.2     ## un coup plus haut que cela touche le cavalier, 
 const CHARGE := 1.3           ## facteur des dégâts de mêlée au galop
 const CHARGE_SPEED := 7.0     ## vitesse (m/s) à partir de laquelle on charge
 const FALL_STAGGER := 0.8     ## vacillement quand la monture est tuée sous soi
+const LEGS := Vector2(0.75, 0.5) ## pose en selle : jambes en avant et écartées (radians)
 const STEP_ASIDE := 1.3       ## écart de la monture quand on descend
 
 
@@ -29,12 +30,11 @@ static func speed(ride: Dictionary, run: bool, staggered: bool) -> float:
 	return ride.run if run else ride.walk
 
 
-## La monture libre la plus proche, ou null. `horses` : créatures, côté serveur, ou leurs
-## descriptions, côté client.
-static func nearest(pos: Vector3, horses: Array) -> Variant:
-	var found: Variant = null
+## La monture libre la plus proche, ou null.
+static func nearest(pos: Vector3, horses: Array) -> Fighter:
+	var found: Fighter = null
 	var best := REACH
-	for horse: Variant in horses:
+	for horse: Fighter in horses:
 		var at: Vector3 = horse.pos
 		var gap := Vector2(at.x - pos.x, at.z - pos.z).length()
 		if gap <= best and horse.rider == 0 and not stats(horse.kind).is_empty() \
@@ -47,15 +47,20 @@ static func nearest(pos: Vector3, horses: Array) -> Variant:
 
 # --- Serveur (sim : MatchSim) ------------------------------------------------
 
+## La monture que ce combattant peut prendre ici, ou null.
+static func available(sim: RefCounted, f: Fighter) -> Fighter:
+	if f.mount != null or not _rideable(sim, f.pos):
+		return null
+	return nearest(f.pos, sim.population.near(f.pos, REACH))
+
+
 ## Se met en selle, ou descend.
 static func toggle(sim: RefCounted, f: Fighter) -> void:
 	if f.mount != null:
 		dismount(sim, f)
 		return
-	if f.busy() or not _rideable(sim, f.pos):
-		return
-	var horse: Fighter = nearest(f.pos, sim.population.near(f.pos, REACH))
-	if horse == null:
+	var horse := available(sim, f)
+	if horse == null or f.busy():
 		return
 	f.mount = horse
 	f.lift = stats(horse.kind).saddle

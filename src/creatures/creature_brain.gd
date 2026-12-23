@@ -70,7 +70,9 @@ func _keep_foe(c: Creature) -> Fighter:
 	if c.foe == 0:
 		return null
 	var foe := _sim.being(c.foe)
-	if foe.alive:
+	# Un garde ne poursuit que les hors-la-loi et qui vient de le frapper.
+	var just: bool = c.stats.temper != "guard" or foe.wanted or _recent_hitter(c) == foe
+	if foe.alive and just:
 		var gap := c.pos.distance_to(foe.pos)
 		var sight: float = maxf(_notice(c), KEEP_MIN) * LOSE_FACTOR
 		var leash: float = c.stats.leash

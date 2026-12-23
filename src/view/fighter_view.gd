@@ -7,7 +7,6 @@ const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 
-const RIDE_LEGS := Vector2(0.75, 0.5) ## en selle : jambes en avant et écartées (radians)
 const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
 const DEATH_SECONDS := 5.0
@@ -200,8 +199,8 @@ func _animate(delta: float) -> void:
 	var swing := sin(_phase) * clampf(_speed / 7.5, 0.0, 1.0)
 	if _saddle > 0.0:
 		swing = 0.0
-		_legs[0].rotation = Vector3(RIDE_LEGS.x, 0.0, -RIDE_LEGS.y)
-		_legs[1].rotation = Vector3(RIDE_LEGS.x, 0.0, RIDE_LEGS.y)
+		_legs[0].rotation = Vector3(Riding.LEGS.x, 0.0, -Riding.LEGS.y)
+		_legs[1].rotation = Vector3(Riding.LEGS.x, 0.0, Riding.LEGS.y)
 	else:
 		_legs[0].rotation.x = swing
 		_legs[1].rotation.x = -swing

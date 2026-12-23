@@ -19,6 +19,7 @@ class Intent extends RefCounted:
 	var heal := false
 	var heal_item := ""            ## sorte de soin voulue, "" : la mieux adaptée
 	var trade := -1                ## échange voulu avec le marchand voisin
+	var trade_with := 0            ## numéro de ce marchand
 	var mount := false             ## monter à cheval ou en descendre
 	var drop := -1                 ## 0, 1 : arme à jeter ; 2 et plus : objet du sac
 	# Humains seulement : position proposée par le client.
@@ -75,6 +76,7 @@ var steady_until := 0.0            ## pas de vacillement avant cet instant
 var stowed_cooldown := 0.0         ## délai de l'ensemble rangé
 var engaged_until := -1.0
 var wanted := false                ## vu en plein crime : tous les gardes le cherchent
+var wanted_until := INF            ## instant où ils l'oublient, repoussé par tout nouveau crime
 # Corps : propre à chaque sorte de créature, le même pour tous les combattants.
 var kind := ""                     ## "" : un combattant ; sinon une clé de creature_catalog.gd
 var pace := 1.0                    ## facteur de vitesse

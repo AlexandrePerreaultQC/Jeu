@@ -6,7 +6,6 @@ const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Trading := preload("res://src/game/trading.gd")
-const Riding := preload("res://src/game/riding.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Compass := preload("res://src/ui/compass.gd")
 
@@ -134,6 +133,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.too_tired.connect(_on_tired)
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
 		client.crime_seen.connect(_on_crime)
+		client.forgiven.connect(func() -> void: _announce("Les gardes vous ont oublié", GOLD))
 		client.headshot.connect(_on_headshot)
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
 		_horn = AudioStreamPlayer.new()
@@ -237,7 +237,6 @@ func _build_game() -> void:
 	_edge_label = _centered(top, 21)
 	_gates_label = _centered(top, 17)
 	_wanted_label = _centered(top, 21, DANGER)
-	_wanted_label.text = "RECHERCHÉ — tous les gardes veulent votre mort"
 
 	var vitals := PanelContainer.new()
 	vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -715,7 +714,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_call_time = maxf(_call_time - delta, 0.0)
 	_call_label.visible = _call_time > 0.0
 	_call_label.modulate.a = clampf(_call_time * 3.0, 0.0, 1.0)
-	_update_mount(me, p)
+	_update_mount(me)
 	_update_trade(me)
 	_update_pickup(me, p)
 	_crosshair.queue_redraw()
@@ -730,6 +729,8 @@ static func _clock(seconds: float) -> String:
 func _update_status(p: Vector3) -> void:
 	_status.text = "Survivants : %d    %s" % [_client.alive, _clock(floorf(_client.time))]
 	_wanted_label.visible = _client.me.get("wanted", false)
+	_wanted_label.text = "RECHERCHÉ — sans nouveau crime, les gardes vous oublient dans %s" \
+			% _clock(_client.me.get("wanted_left", 0.0))
 	var mist: Dictionary = _client.mist
 	var line: String
 	if _client.time < Rules.TRUCE:
@@ -859,7 +860,7 @@ func _update_trade(me: Dictionary) -> void:
 
 
 ## Vie de la monture, ou invitation à monter sur la plus proche.
-func _update_mount(me: Dictionary, p: Vector3) -> void:
+func _update_mount(me: Dictionary) -> void:
 	var kind: String = me.get("mount", "")
 	_horse_bar.visible = kind != ""
 	if kind != "":
@@ -872,10 +873,10 @@ func _update_mount(me: Dictionary, p: Vector3) -> void:
 		_mount_label.visible = shooter
 		_mount_label.text = "Pas de tir en selle — F : descendre"
 		return
-	var horse: Variant = Riding.nearest(p, _client.creatures.values())
-	_mount_label.visible = horse != null
-	if horse != null:
-		_mount_label.text = "F : monter %s" % Catalog.KINDS[horse.kind].name
+	var near: String = me.get("mount_near", "")
+	_mount_label.visible = near != ""
+	if near != "":
+		_mount_label.text = "F : monter %s" % Catalog.KINDS[near].name
 
 
 ## L'objet que la touche E prendra ; à défaut, le plus proche à portée et pourquoi

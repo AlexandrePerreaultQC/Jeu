@@ -54,7 +54,7 @@ elif [ "$MODE" = rapide ]; then
 			src/player/*|src/main.*) sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1 ;;
 			tests/combat_test.gd) sel[combat]=1 ;;
 			tests/world_test.gd) sel[monde]=1 ;;
-			tests/creatures_test.gd) sel[creatures]=1; sel[riding]=1 ;;
+			tests/creatures_test.gd) sel[creatures]=1; sel[riding]=1; sel[trading]=1 ;;
 			tests/trading_test.gd) sel[trading]=1 ;;
 			tests/riding_test.gd) sel[riding]=1 ;;
 			tests/rules_test.gd) sel[rules]=1 ;;

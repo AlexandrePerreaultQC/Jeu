@@ -5,7 +5,16 @@ const Rules := preload("res://src/game/rules.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 
 const RANGED_WEAPONS := ["bow", "crossbow"]
-const INDOORS := 0.6          ## part du butin d'un village rangée dans ses maisons
+
+## Où se trouve chaque sorte de butin dans un village : part rangée dans les maisons. Le
+## reste attend dehors, contre un mur ou près du puits, jamais au milieu de la rue. À 1.0,
+## cette sorte ne traîne jamais dehors.
+const INDOORS := {"armor": 1.0, "shield": 1.0, "weapon": 0.8, "supply": 0.35, "arrows": 0.35}
+const VACANT := 0.35          ## part des maisons abandonnées : s'y servir n'est pas un vol
+const LEAN := [0.6, 1.3]      ## dehors : distance (m) au mur contre lequel l'objet est posé
+const TREE_FOOT := [1.6, 3.4] ## près des départs : distance (m) au pied d'un arbre
+## Cour du château : au pied du donjon ou le long des remparts, distances (m) au centre.
+const COURT_RINGS := [[21.5, 25.0], [37.0, 43.5]]
 
 
 ## Rend walk_field(), long à calculer, pour qui en a besoin ensuite.
@@ -16,28 +25,34 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 	var reach: PackedInt32Array = data.walk_field()
 	for spawn in data.spawns:
 		var centre := Vector2(spawn.x, spawn.z)
-		var at := _pick_ring(data, rng, reach, centre, 15.0, 40.0)
+		var at := _by_tree(data, rng, reach, centre, 15.0, 40.0)
 		_add(sim, -1, "weapon", at)
 	for index in data.villages.size():
 		var v := data.villages[index]
 		var table: Dictionary = Rules.LOOT[v.tier]
-		var spots := _indoor_spots(sim, index, reach)
+		var rooms := _rooms(sim, index, reach)
+		var left := rooms.duplicate()
 		for k in int(table.count):
-			var at: Vector2
-			var owner := -1
-			if k < int(table.count * INDOORS) and not spots.is_empty():
-				# Une maison différente à chaque fois, tant qu'il en reste.
-				var home: PackedVector2Array = spots.pop_at(rng.randi_range(0, spots.size() - 1))
-				at = home[rng.randi_range(0, home.size() - 1)]
-				owner = index # rangé chez quelqu'un
-			else:
-				at = _pick_ring(data, rng, reach, v.pos, 3.0, v.radius * 0.9)
-			_add(sim, v.tier, _roll(rng), at, owner)
+			var kind := _roll(rng)
+			if rooms.is_empty() or rng.randf() >= float(INDOORS[kind]):
+				_add(sim, v.tier, kind, _by_wall(sim, index, reach))
+				continue
+			# Une maison différente à chaque fois, tant qu'il en reste.
+			if left.is_empty():
+				left = rooms.duplicate()
+			var room: Dictionary = left.pop_at(rng.randi_range(0, left.size() - 1))
+			var spots: Array = room.spots
+			var spot: Vector2 = spots.pop_at(rng.randi_range(0, spots.size() - 1))
+			if spots.is_empty(): # pleine
+				rooms.erase(room)
+				left.erase(room)
+			_add(sim, v.tier, kind, spot, -1 if room.home.vacant else index)
 	# Cour du château : fermée, donc hors de walk_field ; il suffit d'une case libre.
 	for k in int(Rules.LOOT[4].count):
 		var at := Vector2.ZERO
 		for attempt in 200:
-			var p := Vector2(rng.randf_range(-45.0, 45.0), rng.randf_range(-45.0, 45.0))
+			var ring: Array = COURT_RINGS[k % COURT_RINGS.size()]
+			var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(ring[0], ring[1])
 			var cell := data.cell_pos(data.index_at(p.x, p.y))
 			if cell.length() < 21.5 or cell.length() > 43.5 or data.blocked[data.index_at(p.x, p.y)] == 1:
 				continue
@@ -47,18 +62,62 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 	return reach
 
 
-## Points de butin des maisons d'un village dont la porte est accessible à pied.
-static func _indoor_spots(sim: RefCounted, village: int, reach: PackedInt32Array) -> Array[PackedVector2Array]:
-	var found: Array[PackedVector2Array] = []
+## Maisons d'un village dont la porte est accessible à pied : {home, spots (points de butin)}.
+## Décide aussi lesquelles sont abandonnées (`home.vacant`).
+static func _rooms(sim: RefCounted, village: int, reach: PackedInt32Array) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
 	for home: Dictionary in sim.ground.homes.list:
 		if home.village != village or sim.ground.homes.open_cell(sim.data, home.outside, reach) < 0:
 			continue
-		var points := PackedVector2Array()
+		home.vacant = sim.rng.randf() < VACANT
+		var points := []
 		for spot: Vector2 in home.plan.spots:
 			var p: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
 			points.append(Vector2(p.x, p.z))
-		found.append(points)
+		found.append({"home": home, "spots": points})
 	return found
+
+
+## Dehors, contre un bâtiment du village : un mur sans porte ou le puits.
+static func _by_wall(sim: RefCounted, village: int, reach: PackedInt32Array) -> Vector2:
+	var data: IslandData = sim.data
+	var rng: RandomNumberGenerator = sim.rng
+	var v := data.villages[village]
+	var near := data.buildings.filter(func(b: Dictionary) -> bool:
+		return b.get("village", -1) == village or (b.kind == "well"
+				and Vector2(b.pos.x, b.pos.z).distance_to(v.pos) < float(v.radius)))
+	for attempt in 80:
+		if near.is_empty():
+			break
+		var b: Dictionary = near[rng.randi_range(0, near.size() - 1)]
+		var out := rng.randf_range(LEAN[0], LEAN[1])
+		var along := rng.randf_range(-0.4, 0.4)
+		var half := Vector2(b.size.x, b.size.z) * 0.5
+		var local: Vector2 = [Vector2(half.x + out, along * b.size.z), Vector2(-half.x - out, along * b.size.z),
+				Vector2(along * b.size.x, -half.y - out)][rng.randi_range(0, 2)]
+		var p: Vector3 = Transform3D(Basis(Vector3.UP, b.rot), b.pos) * Vector3(local.x, 0, local.y)
+		if reach[data.index_at(p.x, p.z)] >= 0 and sim.ground.is_free(p.x, p.z) \
+				and sim.ground.homes.at(p.x, p.z).is_empty() \
+				and Vector2(p.x, p.z).distance_to(v.pos) < float(v.radius):
+			return Vector2(p.x, p.z)
+	return _pick_ring(data, rng, reach, v.pos, 3.0, v.radius * 0.9)
+
+
+## Au pied d'un arbre, entre near et far mètres du centre ; à défaut, n'importe où.
+static func _by_tree(data: IslandData, rng: RandomNumberGenerator, reach: PackedInt32Array,
+		centre: Vector2, near: float, far: float) -> Vector2:
+	var trees := data.trees.filter(func(t: Dictionary) -> bool:
+		return absf(Vector2(t.pos.x, t.pos.z).distance_to(centre) - (near + far) * 0.5) < (far - near) * 0.5)
+	for attempt in 40:
+		if trees.is_empty():
+			break
+		var tree: Dictionary = trees[rng.randi_range(0, trees.size() - 1)]
+		var p := Vector2(tree.pos.x, tree.pos.z) + Vector2.from_angle(rng.randf() * TAU) \
+				* rng.randf_range(TREE_FOOT[0], TREE_FOOT[1])
+		var gap := p.distance_to(centre)
+		if reach[data.index_at(p.x, p.y)] >= 0 and gap >= near and gap <= far:
+			return p
+	return _pick_ring(data, rng, reach, centre, near, far)
 
 
 static func _roll(rng: RandomNumberGenerator) -> String:

@@ -118,10 +118,11 @@ static func offer(sim: RefCounted, f: Fighter) -> Dictionary:
 			"deals": merchant.deals.duplicate(true)}
 
 
-## Conclut l'échange numéro `index` avec le marchand voisin. Faux s'il est refusé.
-static func trade(sim: RefCounted, f: Fighter, index: int) -> bool:
+## Conclut l'échange numéro `index` avec le marchand `with`, s'il est bien celui qui traite.
+## Faux s'il est refusé.
+static func trade(sim: RefCounted, f: Fighter, index: int, with: int) -> bool:
 	var merchant := partner(sim, f)
-	if merchant == null or f.busy() or index < 0 or index >= merchant.deals.size():
+	if merchant == null or merchant.id != with or f.busy() or index < 0 or index >= merchant.deals.size():
 		return false
 	var deal: Dictionary = merchant.deals[index]
 	if problem(deal, belongings(f)) != "":

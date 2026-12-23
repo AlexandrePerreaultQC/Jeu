@@ -117,6 +117,9 @@ const ASSAULT_SIGHT := 28.0     ## coup porté à un habitant
 const WITNESS_ANGLE := 100.0    ## demi-angle de vue, en degrés
 const WITNESS_NEAR := 3.0       ## plus près, il remarque même de dos
 
+## Durée de l'avis de recherche, en secondes, après le dernier crime vu.
+const WANTED_SECONDS := 90.0
+
 ## Hors-la-loi : les gardes le cherchent, même sans le voir, et le suivent plus loin.
 const ALARM_RADIUS := 90.0      ## au moment du crime, les gardes à cette distance accourent
 const SEEK_RADIUS := 60.0       ## ensuite, un garde part à sa recherche dès cette distance

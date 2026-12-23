@@ -7,6 +7,7 @@
 | Vie, vitesse, caractère, arme, butin d'un animal ou d'un habitant | `KINDS` dans `src/creatures/creature_catalog.gd` |
 | Combien d'animaux, et où | `WILDLIFE`, même fichier |
 | Qui habite les villages de chaque niveau | `VILLAGERS`, même fichier |
+| Durée de l'avis de recherche | `WANTED_SECONDS`, même fichier |
 | Distance et angle auxquels un crime est vu, effet de la nuit sur les loups | constantes en bas du même fichier |
 | Dégâts des crocs, griffes et défenses | `WEAPONS` dans `src/game/rules.gd` |
 | Silhouette d'un animal | `SHAPES` dans `src/view/animal_view.gd` |
@@ -28,7 +29,7 @@ Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPE
 
 ## Crimes
 
-Les objets rangés dans les maisons appartiennent au village (`owner`) : l'écran affiche « voler ». Pris sous les yeux d'un habitant, ou s'il frappe un habitant et que la victime survit ou qu'un autre le voit, un combattant devient recherché (`Fighter.wanted`) : jusqu'à la fin de la partie, tous les gardes de l'île le veulent mort. Ceux du voisinage accourent (`ALARM_RADIUS`), et partout ailleurs un garde part à sa recherche, même sans le voir, dès qu'il passe assez près (`SEEK_RADIUS`). Se cacher dans un buisson ou s'éloigner assez les sème. Tuer un autre joueur n'est pas un crime. Les règles sont les mêmes pour les bots ; les plus habiles attendent de ne pas être vus.
+Les objets rangés dans les maisons habitées appartiennent au village (`owner`) ; ceux des maisons abandonnées et ceux du dehors sont à qui les prend. Pour les premiers, l'écran affiche « voler ». Pris sous les yeux d'un habitant, ou s'il frappe un habitant et que la victime survit ou qu'un autre le voit, un combattant devient recherché (`Fighter.wanted`) : tous les gardes de l'île le veulent mort, jusqu'à `WANTED_SECONDS` (90 s) sans nouveau crime vu. Ceux du voisinage accourent (`ALARM_RADIUS`), et partout ailleurs un garde part à sa recherche, même sans le voir, dès qu'il passe assez près (`SEEK_RADIUS`). Se cacher dans un buisson ou s'éloigner assez les sème. Tuer un autre joueur n'est pas un crime. Les règles sont les mêmes pour les bots ; les plus habiles attendent de ne pas être vus.
 
 ## Montures
 

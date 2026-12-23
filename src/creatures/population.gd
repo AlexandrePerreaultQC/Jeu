@@ -82,7 +82,7 @@ func _place_villagers(sim: RefCounted, reach: PackedInt32Array) -> void:
 		var v := data.villages[index]
 		var rooms: Array[Vector2] = []
 		for home: Dictionary in sim.ground.homes.list:
-			if home.village == index and sim.ground.homes.open_cell(data, home.outside, reach) >= 0:
+			if home.village == index and not home.vacant and sim.ground.homes.open_cell(data, home.outside, reach) >= 0:
 				rooms.append(Vector2(home.xf.origin.x, home.xf.origin.z))
 		var crew: Dictionary = Catalog.VILLAGERS[v.tier]
 		for kind: String in crew:
@@ -92,7 +92,10 @@ func _place_villagers(sim: RefCounted, reach: PackedInt32Array) -> void:
 						and rng.randf() < Catalog.INDOORS:
 					p = rooms.pop_at(rng.randi_range(0, rooms.size() - 1))
 				else:
-					p = _near(sim, reach, v.pos, float(v.radius) * 0.75)
+					for attempt in 10: # personne n'habite une maison abandonnée
+						p = _near(sim, reach, v.pos, float(v.radius) * 0.75)
+						if not sim.ground.homes.at(p.x, p.y).get("vacant", false):
+							break
 				if p != Vector2.INF:
 					_add(sim, kind, p, index, index)
 
@@ -229,7 +232,7 @@ func _wake(c: Creature, humans: PackedVector3Array, anyone: PackedVector3Array) 
 
 ## Un combattant vient de prendre un objet qui appartient au village.
 func theft(f: Fighter) -> void:
-	if not f.wanted and seen(f, Catalog.WITNESS_SIGHT):
+	if seen(f, Catalog.WITNESS_SIGHT):
 		_accuse(f, "theft")
 
 
@@ -261,6 +264,7 @@ func struck(c: Creature, by: int) -> void:
 
 ## Frapper un habitant est un crime si la victime survit ou si un autre le voit.
 func judge() -> void:
+	_forget()
 	if _assaults.is_empty():
 		return
 	var sim: RefCounted = _sim.get_ref()
@@ -269,20 +273,33 @@ func judge() -> void:
 		if not victim.is_resident() or is_creature(pair[1]):
 			continue
 		var f: Fighter = sim.being(pair[1])
-		if not f.wanted and (victim.alive or seen(f, Catalog.ASSAULT_SIGHT, victim)):
+		if (victim.alive or seen(f, Catalog.ASSAULT_SIGHT, victim)):
 			_accuse(f, "assault")
 	_assaults.clear()
 
 
-## Recherché jusqu'à la fin de la partie, par tous les gardes de l'île.
+## Faute de nouveau crime, les gardes finissent par oublier.
+func _forget() -> void:
+	var sim: RefCounted = _sim.get_ref()
+	for f: Fighter in sim.fighters:
+		if f.wanted and sim.time >= f.wanted_until:
+			f.wanted = false
+			sim.events.append({"t": "forgiven", "id": f.id})
+
+
+## Recherché par tous les gardes de l'île, pour WANTED_SECONDS ; un nouveau crime repart de zéro.
 func _accuse(f: Fighter, crime: String) -> void:
+	var sim: RefCounted = _sim.get_ref()
+	var known := f.wanted
 	f.wanted = true
+	f.wanted_until = sim.time + Catalog.WANTED_SECONDS
 	for c in near(f.pos, Catalog.ALARM_RADIUS):
 		if c.stats.temper == "guard" and c.foe == 0:
 			c.foe = f.id
 			c.in_reach_since = -1.0
 			c.span_ticks = maxi(c.span_ticks, 1)
-	_sim.get_ref().events.append({"t": "crime", "id": f.id, "crime": crime})
+	if not known:
+		sim.events.append({"t": "crime", "id": f.id, "crime": crime})
 
 
 # --- Mort --------------------------------------------------------------------

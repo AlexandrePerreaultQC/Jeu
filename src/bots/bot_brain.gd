@@ -853,8 +853,12 @@ func _find_trade(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 			_run = false
 			_loot_gap = pos.distance_to(_flat(c.pos))
 			if _loot_gap <= Trading.REACH - 0.5:
+				if Trading.partner(sim, f) != c: # un autre, plus près, traite à sa place
+					_ignored[-c.id] = sim.time + 20.0
+					return false
 				_move = Move.NONE
 				f.intent.trade = k
+				f.intent.trade_with = c.id
 				_ignored[-c.id] = sim.time + TRADE_AGAIN
 			elif not _approach(nav, pos, _flat(c.pos)):
 				_ignored[-c.id] = sim.time + 60.0
@@ -877,6 +881,8 @@ func _gains(deal: Dictionary) -> bool:
 ## Va chercher une monture libre toute proche, si le trajet est long.
 func _find_horse(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	var goal: Vector2 = sim.data.villages[_village].pos if _village >= 0 else Vector2.ZERO
+	if f.mount != null:
+		_horse = 0
 	if f.mount != null or pos.distance_to(goal) < HORSE_TRIP:
 		return false
 	if _horse != 0 and sim.time - _horse_since > HORSE_PATIENCE:

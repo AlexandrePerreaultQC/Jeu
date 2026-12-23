@@ -246,7 +246,7 @@ func _act(f: Fighter, dt: float) -> void:
 			_discard(f, i.drop)
 		i.drop = -1
 	if i.trade >= 0:
-		Trading.trade(self, f, i.trade)
+		Trading.trade(self, f, i.trade, i.trade_with)
 		i.trade = -1
 	if i.pickup >= 0:
 		take(f, i.pickup)

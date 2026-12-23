@@ -31,7 +31,6 @@ const AIM_SHOULDER := 0.85     ## décalage vers l'épaule droite
 ## où la flèche rejoint la visée (assez large pour devancer une cible qui court).
 const AIM_CONVERGE_ANGLE := 12.0 ## degrés
 const AIM_CONVERGE_MIN := 1.0    ## mètres devant le personnage
-const RIDE_LEGS := Vector2(0.75, 0.5) ## en selle : jambes en avant et écartées (radians)
 const FOV := 70.0
 const AIM_FOV := 48.0
 const PIVOT_HEIGHT := 2.25    ## la visée, au centre de l'écran, passe au-dessus de la tête
@@ -576,7 +575,7 @@ func _animate(delta: float) -> void:
 			_legs[i].rotation.x = -0.4 + sin(_phase * 1.6 + i * PI) * 0.3
 		elif not ride.is_empty(): # à califourchon
 			_arms[i].rotation.x = 0.5
-			_legs[i].rotation = Vector3(RIDE_LEGS.x, 0.0, -RIDE_LEGS.y * side)
+			_legs[i].rotation = Vector3(Riding.LEGS.x, 0.0, -Riding.LEGS.y * side)
 		elif not is_on_floor() and not flying:
 			_arms[i].rotation.x = 0.5
 			_legs[i].rotation.x = 0.35 * side

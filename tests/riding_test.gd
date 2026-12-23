@@ -224,6 +224,7 @@ func _test_refusals() -> void:
 	_check(f.mount == null and horse.pos.distance_to(left) < 0.01, "à cheval dans une maison")
 	horse.pos = f.pos
 	_server.sim.population.moved(horse)
+	_check(Riding.available(_server.sim, f) == null, "monture proposée à travers un mur")
 	f.intent.mount = true
 	_server.sim.step()
 	_check(f.mount == null, "monté dans une maison")
@@ -247,7 +248,7 @@ func _test_ride_messages() -> void:
 			mine._read(m)
 	_check(mine.me.mount == "pony" and mine.me.mount_hp == f.mount.hp, "monture absente de « me »")
 	_check(not f.pos in mine.bodies() and foe.pos in mine.bodies(), "ma monture me gêne")
-	_check(Riding.nearest(f.pos, mine.creatures.values()) == null, "monture occupée proposée")
+	_check(mine.me.mount_near == "", "monture occupée proposée")
 	var theirs := MatchClient.new()
 	theirs.my_id = 2
 	for m in _server.take_messages(2):
@@ -280,6 +281,12 @@ func _test_bot() -> void:
 	_check(f.mount == horse, "le bot ignore le cheval")
 	_run_for(5.0)
 	_check(f.pos.distance_to(from) > 30.0, "le bot n'avance pas à cheval (%.0f m)" % f.pos.distance_to(from))
+	# Après une longue chevauchée, il remonte sur le cheval qu'il vient de quitter.
+	_run_for(12.0)
+	if f.mount != null and f.pos.length() > 200.0:
+		f.intent.mount = true
+		_run_for(6.0)
+		_check(f.mount != null, "le bot abandonne son cheval")
 	var foe := _server.sim.fighters[1]
 	foe.pos = _at(Vector2(f.pos.x + 5.0, f.pos.z))
 	foe.hp = 1000.0
