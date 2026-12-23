@@ -11,6 +11,9 @@ const Trading := preload("res://src/game/trading.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
 const CreatureDirector := preload("res://src/creatures/creature_director.gd")
+const Tracks := preload("res://src/game/tracks.gd")
+
+const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
 const PUBLIC_EVENTS := ["died", "gates", "over"]
@@ -25,12 +28,14 @@ var snapshot_ticks := Rules.SNAPSHOT_TICKS ## 1 hors ligne, où rien n'est à é
 var _queues := {}  ## id -> Array[Dictionary]
 var _held := {}    ## id -> attaque maintenue selon le dernier message
 var _clicked := {} ## id -> attaque vue depuis le dernier tic (un clic bref compte)
+var _sent := {}    ## id -> traces déjà envoyées (Tracks.new_sent)
 
 
 func start(data: IslandData, match_seed: int, humans: int,
 		mode := Rules.DEFAULT_MODE) -> void:
 	sim = MatchSim.new()
 	sim.setup(data, match_seed, humans, mode)
+	_sent.clear()
 	nav = NavGrid.new()
 	nav.setup(data)
 	bots = BotDirector.new()
@@ -73,6 +78,12 @@ func tick() -> void:
 		if urgent or sim.tick % snapshot_ticks == 0:
 			queue.append(_snapshot(f))
 		queue.append_array(events)
+		if sim.tick % TRACK_TICKS == 0:
+			if not _sent.has(id):
+				_sent[id] = Tracks.new_sent()
+			var found := sim.tracks.message(_viewpoint(f), f.id, _sent[id])
+			if not found.is_empty():
+				queue.append(found)
 
 
 func _concerns(e: Dictionary, f: Fighter) -> bool:
@@ -145,7 +156,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"chests": sim.chests.open_ids(eye, Rules.SEE_LOOT),
 			"creatures": sim.population.infos(eye, Rules.SEE_CREATURES),
-			"allies": _allies(f)}
+			"allies": _allies(f), "wear": sim.tracks.clock}
 
 
 ## Message d'un joueur : types et valeurs vérifiés, tout le reste est ignoré.

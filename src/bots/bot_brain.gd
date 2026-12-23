@@ -11,6 +11,7 @@ const Trading := preload("res://src/game/trading.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Teamwork := preload("res://src/bots/teamwork.gd")
+const Tracker := preload("res://src/bots/tracker.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW }
 enum Move { NONE, DIRECT, PATH, FIELD }
@@ -84,6 +85,7 @@ var f: Fighter
 var director: WeakRef  ## référence faible : le directeur détient déjà ses cerveaux
 var mode := Mode.IDLE
 var team := Teamwork.new()  ## jeu d'équipe (inerte en solo)
+var tracker := Tracker.new() ## pistage
 
 var _reaction := 0.6
 var _error := 0.08          ## erreur de visée en radians
@@ -199,6 +201,13 @@ func walk_field(target: Vector2, run: bool) -> void:
 	mode = Mode.FOLLOW
 	_run = run
 	_field(target)
+
+
+## Marche vers une trace (tracker.gd). Faux s'il n'y a pas de chemin court.
+func walk_trail(nav: NavGrid, pos: Vector2, target: Vector2) -> bool:
+	mode = Mode.HUNT
+	_run = true
+	return _approach(nav, pos, target)
 
 
 func slow_down() -> void:
@@ -419,6 +428,7 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	var gap := pos.distance_to(_flat(_enemy.pos)) if _enemy != null else INF
 	if _enemy != null:
 		_last_threat = _flat(_enemy.pos)
+		tracker.saw(sim, _enemy)
 
 	# 1. La brume, en partant assez tôt.
 	var safe := team.safe_radius(sim, _safe_radius(sim, pos))
@@ -463,6 +473,11 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 			_run = true
 			if _approach(nav, pos, _flat(shooter.pos)):
 				return
+
+	# Des traces fraîches : un ennemi perdu de vue, ou du sang.
+	if _enemy == null and team.leader == null and _armed() \
+			and _ignored.get(-tracker.prey, 0.0) <= sim.time and tracker.follow(sim, self, nav, pos, safe):
+		return
 
 	# Un soin à donner au meneur blessé.
 	if team.give(sim, self, nav, pos):

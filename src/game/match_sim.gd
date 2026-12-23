@@ -11,6 +11,7 @@ const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Chests := preload("res://src/game/chests.gd")
 const Population := preload("res://src/creatures/population.gd")
+const Tracks := preload("res://src/game/tracks.gd")
 
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
@@ -36,6 +37,7 @@ var fighters: Array[Fighter] = []
 var alive_count := 0
 var population := Population.new() ## animaux et habitants
 var chests := Chests.new()
+var tracks := Tracks.new()
 var loot: Dictionary = {}
 var winner_id := 0
 var winner_team := -1
@@ -82,6 +84,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_arrows.clear()
 	_budget.clear()
 	_tired_at.clear()
+	tracks.setup()
 	_roll_wanted.clear()
 	_hits.clear()
 	for key: String in counts:
@@ -237,6 +240,7 @@ func step() -> void:
 	for f in turns:
 		if f.mount != null:
 			Riding.carry(self, f)
+	tracks.step(self, turns)
 	# D'abord les impacts des coups déjà lancés, puis les nouveaux départs : la
 	# garde jugée à l'impact ne dépend pas de l'ordre des numéros.
 	for f in turns:

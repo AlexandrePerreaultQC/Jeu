@@ -11,6 +11,7 @@ const CreaturesView := preload("res://src/view/creatures_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const ArmorView := preload("res://src/view/armor_view.gd")
+const TracksView := preload("res://src/view/tracks_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 
 const GRACE := 0.25        ## avant de retirer un disparu : le message de mort peut suivre
@@ -19,6 +20,7 @@ const MAX_FLIGHT := 2.5
 const PLAYER_TUNIC := Color(0.55, 0.16, 0.13)
 
 var mist: MistView
+var tracks: TracksView
 
 var _data: IslandData
 var _client: MatchClient
@@ -55,6 +57,9 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	mist = MistView.new()
 	add_child(mist)
 	mist.setup(client)
+	tracks = TracksView.new()
+	add_child(tracks)
+	tracks.setup(data, client)
 	var creatures := CreaturesView.new()
 	add_child(creatures)
 	creatures.setup(client)
@@ -88,6 +93,7 @@ func _process(delta: float) -> void:
 	_move_arrows(delta)
 	if is_instance_valid(_player) and _player.is_inside_tree():
 		mist.set_viewer(_player.global_position)
+		tracks.set_viewer(_player.global_position)
 		_update_player(delta)
 
 

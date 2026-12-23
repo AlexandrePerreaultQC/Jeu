@@ -60,6 +60,9 @@ jobs:
       - name: Mode Duo et allié
         run: '"$GODOT" --headless --path . -s tests/team_test.gd'
 
+      - name: Traces
+        run: '"$GODOT" --headless --path . -s tests/tracks_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 
