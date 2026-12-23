@@ -6,6 +6,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const DeckMesh := preload("res://src/world/deck_mesh.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const LID_SIGHT := 90.0  ## au-delà, un couvercle n'est pas dessiné
@@ -469,26 +470,28 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 		_collide_box(body, xf, item.box.position, item.box.end)
 		if item.kind == "chest":
 			_add_lid(chunk, xf * HomeMesh.lid_hinge(item.box), item.box)
-	# Deux pans de toit et deux pignons, creux dessous (aucun à ciel ouvert).
+	# Pans de toit (débords compris, dessus au ras de ce qu'on voit : on y marche) et
+	# pignons, creux dessous (aucun à ciel ouvert).
 	const T := 0.2
 	var rise: float = plan.rise
-	for side: float in ([] if plan.get("open", false) else [-1.0, 1.0]):
-		var pan := ConvexPolygonShape3D.new()
-		var points := PackedVector3Array()
-		for x: float in [-hx, hx]:
-			for y: float in [0.0, T]:
-				points.append(Vector3(x, s.y + y, side * hz))
-				points.append(Vector3(x, s.y + rise + y, 0))
-		pan.points = points
-		_collide(body, pan, xf)
-		var gable := ConvexPolygonShape3D.new()
-		points = PackedVector3Array()
-		for x: float in [side * hx, side * (hx - T)]:
-			points.append(Vector3(x, s.y, -hz))
-			points.append(Vector3(x, s.y, hz))
-			points.append(Vector3(x, s.y + rise, 0))
-		gable.points = points
-		_collide(body, gable, xf)
+	for pane: Dictionary in RoofPlan.panes(b):
+		for side: float in [-1.0, 1.0]:
+			var slab := ConvexPolygonShape3D.new()
+			var points := PackedVector3Array()
+			for x: float in [-pane.hx, pane.hx]:
+				for y: float in [-T, 0.0]:
+					points.append(Vector3(x, RoofPlan.eave(pane) + y, side * float(pane.hz)))
+					points.append(Vector3(x, pane.ridge + y, 0))
+			slab.points = points
+			_collide(body, slab, xf)
+			var gable := ConvexPolygonShape3D.new()
+			points = PackedVector3Array()
+			for x: float in [side * hx, side * (hx - T)]:
+				points.append(Vector3(x, s.y, -hz))
+				points.append(Vector3(x, s.y, hz))
+				points.append(Vector3(x, s.y + rise - T, 0))
+			gable.points = points
+			_collide(body, gable, xf)
 	lit.append(plan.has("hearth"))
 	var fire := Vector3(0, 1.2, 0) # sans âtre : la pluie reste dehors, sans lumière
 	if plan.has("hearth"):

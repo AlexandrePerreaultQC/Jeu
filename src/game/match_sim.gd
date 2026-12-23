@@ -762,7 +762,7 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	if ok and gate_time < 0.0:
 		ok = _in_castle(claim) == _in_castle(f.pos)
 	if ok:
-		ok = not _through_wall(f.pos, claim)
+		ok = not _through_wall(f.pos, claim) and not ground.decks.through_roof(f.pos, claim)
 	if ok:
 		if claim.y - maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
 				or ground.homes.on_prop(claim, CLAIM_STANDING):

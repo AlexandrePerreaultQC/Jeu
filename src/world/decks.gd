@@ -4,6 +4,7 @@ extends RefCounted
 
 const IslandData := preload("res://src/world/island_data.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
 
 const HASH := 32.0
 const BODY := 0.35    ## rayon d'un combattant
@@ -74,6 +75,8 @@ func _mark(deck: Dictionary) -> void:
 		parts.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
 	for ramp: Dictionary in deck.plan.ramps:
 		parts.append(Rect2(ramp.x0, ramp.z0, ramp.x1 - ramp.x0, ramp.z1 - ramp.z0))
+	for pane: Dictionary in deck.plan.roofs:
+		parts.append(Rect2(-pane.hx, -pane.hz, pane.hx * 2.0, pane.hz * 2.0))
 	for k in parts.size():
 		zone = parts[k] if k == 0 else zone.merge(parts[k])
 	# Demi-diagonale d'une case : au-delà, elle ne peut pas toucher le plan.
@@ -99,7 +102,11 @@ func _register(deck: Dictionary) -> void:
 		for p: Vector3 in [box.position, box.end]:
 			reach = maxf(reach, Vector2(p.x, p.z).length())
 	for ramp: Dictionary in deck.plan.ramps:
-		reach = maxf(reach, maxf(Vector2(ramp.x0, ramp.z0).length(), Vector2(ramp.x1, ramp.z0).length()))
+		for x: float in [ramp.x0, ramp.x1]:
+			for z: float in [ramp.z0, ramp.z1]:
+				reach = maxf(reach, Vector2(x, z).length())
+	for pane: Dictionary in deck.plan.roofs:
+		reach = maxf(reach, Vector2(pane.hx, pane.hz).length())
 	reach += 2.0
 	var at: Vector3 = deck.xf.origin
 	for cx in range(floori((at.x - reach) / HASH), floori((at.x + reach) / HASH) + 1):
@@ -165,6 +172,13 @@ func _surface(x: float, z: float, from: float) -> Array:
 			if h <= from + STEP and (is_nan(best) or h > best):
 				best = h
 				found = deck
+		for pane: Dictionary in deck.plan.roofs:
+			if absf(local.x) > pane.hx or absf(local.z) > pane.hz:
+				continue
+			var h := base + RoofPlan.height(pane, local.z)
+			if h <= from + STEP and (is_nan(best) or h > best):
+				best = h
+				found = deck
 	return [best, found]
 
 
@@ -182,6 +196,24 @@ func holds(pos: Vector3) -> String:
 ## Sur un plancher et nettement au-dessus du relief.
 func raised(pos: Vector3) -> bool:
 	return pos.y - _data.height_at(pos.x, pos.z) > RAISED and holds(pos) != ""
+
+
+## Une position qui passerait à travers un toit : de dessus à dessous entre les murs (on
+## ne tombe pas dans une maison), ou de sous le toit à dessus.
+func through_roof(from: Vector3, to: Vector3) -> bool:
+	for deck: Dictionary in _near(to.x, to.z):
+		var a: Vector3 = deck.inv * from
+		var b: Vector3 = deck.inv * to
+		for pane: Dictionary in deck.plan.roofs:
+			if absf(b.x) > pane.hx or absf(b.z) > pane.hz or absf(a.x) > pane.hx or absf(a.z) > pane.hz:
+				continue
+			var was_over := a.y >= RoofPlan.height(pane, a.z) - STEP
+			var is_over := b.y >= RoofPlan.height(pane, b.z) - STEP
+			if was_over and not is_over and absf(b.x) < pane.wx and absf(b.z) < pane.wz:
+				return true
+			if is_over and not was_over:
+				return true
+	return false
 
 
 ## Rien de dur ici pour un corps dont les pieds sont à la hauteur « level » ?
@@ -208,7 +240,7 @@ func ray_hit(a: Vector3, b: Vector3) -> float:
 	for cx in range(floori(minf(a.x, b.x) / HASH), floori(maxf(a.x, b.x) / HASH) + 1):
 		for cz in range(floori(minf(a.z, b.z) / HASH), floori(maxf(a.z, b.z) / HASH) + 1):
 			for deck: Dictionary in _cells.get(Vector2i(cx, cz), []):
-				if seen.has(deck.index):
+				if seen.has(deck.index) or deck.rays.is_empty():
 					continue
 				seen[deck.index] = true
 				var from: Vector3 = deck.inv * a
@@ -244,6 +276,8 @@ func route(from: Vector3, to: Vector3) -> Dictionary:
 				and from.y - _data.height_at(from.x, from.z) < ON_STEPS):
 			return {}
 	var c: Dictionary = clusters[key]
+	if c.links.is_empty(): # un toit sans caisses : aucun chemin pour un bot
+		return {}
 	var nodes: PackedVector3Array = c.nodes
 	var inward := goal_up and goal == key
 	var cost := PackedFloat32Array()

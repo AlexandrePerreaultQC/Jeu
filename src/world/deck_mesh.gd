@@ -3,6 +3,7 @@ extends RefCounted
 
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const CrateMesh := preload("res://src/world/crate_mesh.gd")
 
 const LOOKS := {
 	"stone": Color(0.60, 0.57, 0.52),
@@ -21,6 +22,9 @@ static func build(mb: MeshBuilder, xf: Transform3D, plan: Dictionary) -> void:
 		mb.box(xf, box.position, box.end, LOOKS.stone.darkened(0.2))
 	for ramp: Dictionary in plan.ramps:
 		if ramp.draw == "":
+			continue
+		if ramp.draw == "crate":
+			CrateMesh.build(mb, xf, ramp)
 			continue
 		var color: Color = LOOKS[ramp.draw]
 		for step in DeckPlan.steps(ramp):

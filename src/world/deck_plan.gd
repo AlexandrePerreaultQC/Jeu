@@ -5,11 +5,14 @@ extends RefCounted
 ##
 ## Plan : {floors: [{box, draw}], ramps: [{x0, x1, z0, z1, y0, y1, base, draw}] (montée le
 ## long de x, pleine dessous), rails: [{box, draw, solid}], nodes (points de passage des
-## bots), links, entries (nœuds où l'on arrive à pied), spots (butin en hauteur)}.
+## bots), links, entries (nœuds où l'on arrive à pied), spots (butin en hauteur),
+## roofs (toits praticables, roof_plan.gd)}. « outside » sur une volée : hors des murs.
 ## « draw » : matière à dessiner (DeckMesh), "" si le bâtiment le dessine déjà.
 
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
+const CratePlan := preload("res://src/world/crate_plan.gd")
 
 const STEP_RISE := 0.26   ## hauteur d'une marche visible
 
@@ -67,14 +70,21 @@ static func make(b: Dictionary) -> Dictionary:
 		return _wall(b)
 	if b.kind == "town_tower":
 		return _tower(b)
-	if UPSTAIRS.has(b.kind):
-		return _house(b)
-	return {}
+	var plan := _house(b) if UPSTAIRS.has(b.kind) else {}
+	var roofs := RoofPlan.panes(b)
+	if roofs.is_empty():
+		return plan
+	if plan.is_empty():
+		plan = _empty()
+	plan.roofs = roofs
+	if b.has("crates"):
+		CratePlan.build(plan, b)
+	return plan
 
 
 static func _empty() -> Dictionary:
 	return {"floors": [], "ramps": [], "rails": [], "nodes": PackedVector3Array(), "links": [],
-			"entries": [], "spots": [], "trim": []}
+			"entries": [], "spots": [], "trim": [], "roofs": []}
 
 
 static func _box(x0: float, y0: float, z0: float, x1: float, y1: float, z1: float) -> AABB:
