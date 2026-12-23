@@ -4,6 +4,11 @@ extends RefCounted
 ## que personne ne compte encore (voir stats.gd). Aucun nœud.
 
 const Stats := preload("res://src/game/stats.gd")
+const LocalFile := preload("res://src/game/local_file.gd")
+
+const PATH := "user://challenges.json"
+const VERSION := 1
+const MAX_BYTES := 16384
 
 ## Clé -> description, dans l'ordre d'affichage.
 ## text : « {goal} » est remplacé par le but, écrit comme la statistique.
@@ -118,3 +123,26 @@ static func progress_text(state: Dictionary, key: String) -> String:
 		return ""
 	var line := "%s / %s" % [_text_of(c.of, value), _text_of(c.of, c.goal)]
 	return line if c.get("total", false) else "Meilleure partie : " + line
+
+
+## Fichier absent ou abîmé : on repart de rien. D'une autre version : on garde ce que l'on
+## reconnaît (défis connus, nombres positifs).
+static func load_state(path := PATH) -> Dictionary:
+	var data := LocalFile.read(path, MAX_BYTES)
+	var out := empty()
+	var progress: Variant = data.get("progress")
+	if typeof(progress) == TYPE_DICTIONARY:
+		for key: Variant in progress:
+			if LIST.has(key) and LocalFile.is_count(progress[key]):
+				out.progress[key] = float(progress[key])
+	var done: Variant = data.get("done")
+	if typeof(done) == TYPE_ARRAY:
+		for key: Variant in done:
+			if typeof(key) == TYPE_STRING and LIST.has(key):
+				out.done[key] = true
+	return out
+
+
+static func save_state(state: Dictionary, path := PATH) -> void:
+	LocalFile.write(path, {"version": VERSION, "progress": state.progress,
+			"done": state.done.keys()})
