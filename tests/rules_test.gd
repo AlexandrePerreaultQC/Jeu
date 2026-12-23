@@ -79,6 +79,10 @@ func _arena() -> MatchSim:
 	sim.setup(_data, _match_seed, 4)
 	for id in sim.loot.keys():
 		sim.remove_loot(id)
+	# La garde de la cour change de place d'une île à l'autre et peut se trouver sur la ligne
+	# d'essai : les règles des armes se mesurent sans habitants.
+	for c in sim.population.list.duplicate():
+		sim.population.remove(c)
 	for f in sim.fighters:
 		f.alive = f.id <= 16
 		if f.id > 4:
