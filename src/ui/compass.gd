@@ -6,6 +6,7 @@ const SIZE := Vector2(560, 34)
 const SPAN := 180.0          ## degrés visibles d'un bord à l'autre
 const TICK_STEP := 15
 const NAMES := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
+const Rules := preload("res://src/game/rules.gd")
 const BACK := Color(0.06, 0.08, 0.11, 0.6)
 const TEXT := Color(0.96, 0.95, 0.90)
 const NORTH := Color(1.0, 0.45, 0.35)
@@ -15,6 +16,7 @@ var bearing := 0.0           ## direction du regard, en degrés depuis le nord v
 var castle := 0.0            ## direction du château depuis le joueur
 var distance := 0
 var opened := false
+var allies := PackedFloat32Array() ## directions des coéquipiers debout
 
 
 func _init() -> void:
@@ -64,5 +66,11 @@ func _draw() -> void:
 	draw_colored_polygon(diamond, CASTLE)
 	draw_polyline(diamond + PackedVector2Array([diamond[0]]), Color.BLACK, 1.5)
 	draw_line(Vector2(size.x * 0.5, 0), Vector2(size.x * 0.5, 6), Color.WHITE, 3.0)
+	# Les alliés : un triangle en haut du bandeau, retenu au bord comme le château.
+	for angle in allies:
+		var top := Vector2(clampf(x_of(angle), 8.0, size.x - 8.0), 0.0)
+		var mark := PackedVector2Array([top + Vector2(-7, -3), top + Vector2(7, -3), top + Vector2(0, 10)])
+		draw_colored_polygon(mark, Rules.ALLY_COLOR)
+		draw_polyline(mark + PackedVector2Array([mark[0]]), Color.BLACK, 1.5)
 	_write("Château %d m%s" % [distance, " (ouvert)" if opened else ""],
 			clampf(at.x, 70.0, size.x - 70.0), size.y + 16.0, 14, CASTLE)

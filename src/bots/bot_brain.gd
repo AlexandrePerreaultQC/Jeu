@@ -10,8 +10,9 @@ const NavGrid := preload("res://src/bots/nav_grid.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Teamwork := preload("res://src/bots/teamwork.gd")
 
-enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT }
+enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW }
 enum Move { NONE, DIRECT, PATH, FIELD }
 enum Defence { NONE, GUARD, ROLL, PARRY }
 
@@ -53,6 +54,7 @@ const RESTED := 50.0
 ## route, de quoi arriver en état de se battre. Rien en fuite ni devant la brume.
 const CHASE_RESERVE := 45.0
 const TRAVEL_RESERVE := 50.0
+const FOLLOW_RESERVE := 0.0  ## en suivant son meneur : ne pas le perdre passe avant
 const SPRINT_AGAIN := 25.0   ## marge regagnée avant de recourir
 const FINISH_HP := 25.0      ## ennemi si bas qu'on y met ses dernières forces
 const CLOSE_SWAP := 9.0      ## après un carreau, l'épée si l'ennemi est plus près
@@ -62,6 +64,9 @@ const FLEE_ROLL := 0.5
 const THREAT_MARGIN := 40.0  ## menace aussi près d'un village : on n'y retourne pas après la fuite
 const BEAST_SIGHT := 14.0   ## une bête dangereuse aussi près est un ennemi
 const BOLD_THIEF := 0.3      ## les bots sous ce niveau volent même devant témoin
+const CHEST_SIGHT := 16.0    ## détour accepté pour un coffre
+const CHEST_PATIENCE := 12.0 ## secondes pour l'atteindre
+const CHEST_PAUSE := 3.0     ## interrompu plus longtemps (combat, soin) : la patience repart
 const TRADE_SIGHT := 25.0    ## détour accepté pour un marchand
 const TRADE_AGAIN := 1.5     ## secondes entre deux échanges
 const TRADE_WORTH := 2.0     ## intérêt minimal de ce qu'on y gagne
@@ -78,6 +83,7 @@ const VALUES := {"": 0.0, "fists": 0.0, "dagger": 1.0, "axe": 3.0, "spear": 3.2,
 var f: Fighter
 var director: WeakRef  ## référence faible : le directeur détient déjà ses cerveaux
 var mode := Mode.IDLE
+var team := Teamwork.new()  ## jeu d'équipe (inerte en solo)
 
 var _reaction := 0.6
 var _error := 0.08          ## erreur de visée en radians
@@ -106,6 +112,11 @@ var _loot := -1
 var _loot_since := 0.0
 var _loot_gap := INF        ## distance de l'objet visé
 var _ignored := {}          ## id d'objet ou de combattant (négatif) -> instant d'oubli
+var _ignored_chests := {}   ## numéro de coffre -> instant d'oubli
+
+var _chest := -1             ## coffre visé
+var _chest_since := 0.0
+var _chest_last := 0.0       ## dernière fois qu'il s'en occupait
 
 var _horse := 0              ## monture visée
 var _horse_since := 0.0
@@ -160,8 +171,52 @@ func in_combat() -> bool:
 	return mode == Mode.FIGHT or mode == Mode.FLEE
 
 
+# --- Gestes demandés par teamwork.gd ----------------------------------------
+
+func halt() -> void:
+	mode = Mode.FOLLOW
+	_move = Move.NONE
+
+
+## Faux s'il n'y a pas de chemin court.
+func walk_to(nav: NavGrid, pos: Vector2, target: Vector2, run: bool) -> bool:
+	mode = Mode.FOLLOW
+	_run = run
+	return _approach(nav, pos, target)
+
+
+func walk_path(points: PackedVector2Array, run: bool) -> void:
+	mode = Mode.FOLLOW
+	_run = run
+	_path = points
+	_path_at = 0
+	_path_goal = points[-1]
+	_move = Move.PATH
+
+
+## Très loin et sans chemin court : par le champ partagé.
+func walk_field(target: Vector2, run: bool) -> void:
+	mode = Mode.FOLLOW
+	_run = run
+	_field(target)
+
+
+func slow_down() -> void:
+	_run = false
+
+
+func detour_until() -> float:
+	return _detour_until
+
+
+## Court après son meneur : il réfléchit aussi souvent qu'au combat, même endormi.
+func catching_up() -> bool:
+	return mode == Mode.FOLLOW and _run
+
+
 func on_gates_opened() -> void:
 	_ignored.clear()
+	_ignored_chests.clear()
 	_village = -1
 	_move = Move.NONE
 	_detour_until = 0.0
@@ -177,7 +232,7 @@ static func _flat(p: Vector3) -> Vector2:
 ## décision, prise tout de suite, exécutée après le délai de réaction.
 func on_attack(sim: MatchSim, other: Fighter, weapon: String) -> void:
 	var stats: Dictionary = Rules.WEAPONS[weapon]
-	if stats.speed > 0.0 or other == f or _defence != Defence.NONE:
+	if stats.speed > 0.0 or other == f or Fighter.allied(f, other) or _defence != Defence.NONE:
 		return
 	var to := _flat(f.pos) - _flat(other.pos)
 	if to.length() > float(stats.range) + 0.5 or absf(f.pos.y - other.pos.y) >= Rules.MELEE_HEIGHT:
@@ -206,7 +261,7 @@ func on_attack(sim: MatchSim, other: Fighter, weapon: String) -> void:
 ## Une flèche part (événement « arrow ») : on ne réagit qu'à celles qui viennent
 ## de loin, droit sur soi.
 func on_arrow(sim: MatchSim, other: Fighter, from: Vector3, dir: Vector3, speed: float) -> void:
-	if other == f or _defence != Defence.NONE or sim.time < Rules.TRUCE:
+	if other == f or Fighter.allied(f, other) or _defence != Defence.NONE or sim.time < Rules.TRUCE:
 		return
 	# La flèche tombe : on ne juge que sa course vue d'en haut.
 	var flat := _flat(dir).normalized()
@@ -339,7 +394,7 @@ func _watch_duel(sim: MatchSim, gap: float) -> void:
 
 func think(sim: MatchSim, nav: NavGrid) -> void:
 	_decide(sim, nav)
-	if f.mount != null and _wants_down():
+	if f.mount != null and not f.intent.mount and _wants_down():
 		f.intent.mount = true
 
 
@@ -358,6 +413,7 @@ func _wants_down() -> bool:
 
 func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	var pos := _flat(f.pos)
+	team.update(sim, f)
 	_check_stuck(sim, nav, pos)
 	_look(sim, pos)
 	var gap := pos.distance_to(_flat(_enemy.pos)) if _enemy != null else INF
@@ -365,7 +421,7 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 		_last_threat = _flat(_enemy.pos)
 
 	# 1. La brume, en partant assez tôt.
-	var safe := _safe_radius(sim, pos)
+	var safe := team.safe_radius(sim, _safe_radius(sim, pos))
 	if pos.length() > safe:
 		if _enemy != null and gap < 8.0:
 			_fight(sim, nav, pos, gap)
@@ -395,21 +451,34 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 		return
 
 	# 3. Le combat.
-	if _enemy != null and sim.time >= Rules.TRUCE - 1.0:
+	if _enemy != null and sim.time >= Rules.TRUCE - 1.0 and not team.strayed(sim, f):
 		_fight(sim, nav, pos, gap)
 		return
 
 	# Touché sans voir le tireur : on va voir de son côté.
 	if sim.time - f.last_hurt_time < 4.0 and f.last_hurt_by > 0 and _armed():
 		var shooter: Fighter = sim.being(f.last_hurt_by)
-		if shooter.alive and pos.distance_to(_flat(shooter.pos)) < 90.0:
+		if shooter.alive and pos.distance_to(_flat(shooter.pos)) < 90.0 and team.accepts(f, shooter):
 			mode = Mode.HUNT
 			_run = true
 			if _approach(nav, pos, _flat(shooter.pos)):
 				return
 
+	# Un soin à donner au meneur blessé.
+	if team.give(sim, self, nav, pos):
+		return
+
 	# 4. Le butin utile.
 	if _pick_loot(sim, nav, pos):
+		return
+
+	# Un coffre à fouiller, une fois le sol ramassé.
+	if _find_chest(sim, nav, pos):
+		return
+
+	# En équipe, on reste avec le meneur plutôt que d'aller de son côté.
+	if team.leader != null:
+		team.follow(sim, self, nav, pos, safe)
 		return
 
 	# 5. Le marchand voisin.
@@ -418,6 +487,7 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 
 	# 6. Voyager.
 	_travel(sim, nav, pos, safe)
+	team.wait(sim, self)
 
 
 ## Rayon à l'intérieur duquel il est prudent d'être maintenant : celui que la
@@ -453,13 +523,14 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 	var near := sim.fighters_near(f.pos, reach)
 	for c in sim.population.near(f.pos, SIGHT):
 		# Une créature n'est un ennemi que si elle attaque, ou si elle va le faire.
-		if c.foe == f.id or (c.stats.temper == "hunter" and c.pos.distance_to(f.pos) < BEAST_SIGHT):
+		if c.foe == f.id or (team.leader != null and c.foe == team.leader.id) \
+				or (c.stats.temper == "hunter" and c.pos.distance_to(f.pos) < BEAST_SIGHT):
 			near.append(c)
 	var found: Fighter = null
 	var best := INF
 	var eye := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
 	for other in near:
-		if other == f or not other.alive:
+		if other == f or not other.alive or Fighter.allied(f, other):
 			continue
 		var score := pos.distance_to(_flat(other.pos))
 		if other == _enemy:
@@ -471,12 +542,17 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 		var gap := pos.distance_to(_flat(other.pos))
 		if other.crouched and other != _enemy and gap > reach * sim.sight_factor(other):
 			continue
-		if _overlooks(sim, other, gap):
+		if _overlooks(sim, other, gap) or not team.accepts(f, other):
 			continue
 		if not sim.ground.line_clear(eye, other.pos + Vector3.UP * Rules.SHOT_HEIGHT):
 			continue
 		best = score
 		found = other
+	# Venir en aide passe avant le reste.
+	var help := team.assist(sim, f)
+	if help != null and _ignored.get(-help.id, 0.0) <= sim.time \
+			and not _overlooks(sim, help, pos.distance_to(_flat(help.pos))):
+		found = help
 	if found != _enemy:
 		_enemy = found
 		_spotted = maxf(sim.time, Rules.TRUCE)
@@ -573,7 +649,7 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 	if gap <= float(stats.range) * 0.8:
 		_move = Move.NONE
 		return
-	if not _approach(nav, pos, target):
+	if not _approach(nav, pos, team.around(sim, f, nav, target)):
 		# Impossible à atteindre : on l'oublie un moment.
 		_ignored[-_enemy.id] = sim.time + 8.0
 		_enemy = null
@@ -648,6 +724,12 @@ func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
 				and sim.rng.randf() < FLEE_ROLL:
 			_roll_away(sim, nav, threat, [0.0, 0.6, -0.6])
 	var away := (pos - threat).normalized()
+	if team.leader != null:
+		var to := _flat(team.leader.pos) - pos
+		if to.length() > Teamwork.FOLLOW_NEAR and to.normalized().dot(away) > -0.3 \
+				and nav.straight_clear(pos, pos + to.limit_length(14.0)):
+			_direct(pos + to.limit_length(14.0))
+			return
 	for turn: float in [0.0, 0.6, -0.6, 1.3, -1.3, 2.0, -2.0]:
 		var target := pos + away.rotated(turn * _strafe) * 14.0
 		if target.length() < float(sim.mist.radius) and nav.straight_clear(pos, target):
@@ -733,7 +815,8 @@ func _slot_for(weapon: String) -> int:
 
 func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	var item: Dictionary = sim.loot.get(_loot, {})
-	if not item.is_empty() and (_worth(item) <= 0.0 or _ignored.get(_loot, 0.0) > sim.time):
+	if not item.is_empty() and (_worth(item) <= 0.0 or _ignored.get(_loot, 0.0) > sim.time
+			or not team.may_take(item, VALUES)):
 		item = {}
 	if not item.is_empty() and sim.time - _loot_since > 15.0:
 		_ignored[_loot] = sim.time + 60.0
@@ -742,7 +825,7 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 		_loot = -1
 		var best := 0.0
 		for candidate in sim.loot_near(f.pos, LOOT_REACH):
-			if _ignored.get(candidate.id, 0.0) > sim.time:
+			if _ignored.get(candidate.id, 0.0) > sim.time or not team.may_take(candidate, VALUES):
 				continue
 			var p := _flat(candidate.pos)
 			if p.length() > float(sim.mist.radius):
@@ -848,6 +931,54 @@ func _travel(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> void:
 	_to_gates = true
 
 
+## Ouvre un coffre proche : ce qui en tombe se ramasse ensuite comme le reste.
+func _find_chest(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
+	if f.mount != null and pos.length() > float(sim.mist.radius):
+		return false
+	var chest: Dictionary = sim.chests.list[_chest] if _chest >= 0 else {}
+	if not chest.is_empty() and (chest.open or _ignored_chests.get(_chest, 0.0) > sim.time
+			or not team.may_open(chest)):
+		chest = {}
+	if sim.time - _chest_last > CHEST_PAUSE:
+		_chest_since = sim.time
+	_chest_last = sim.time
+	if not chest.is_empty() and sim.time - _chest_since > CHEST_PATIENCE:
+		_ignored_chests[_chest] = sim.time + 60.0
+		chest = {}
+	if chest.is_empty():
+		_chest = -1
+		var best := CHEST_SIGHT
+		for other in sim.chests.list:
+			var gap := pos.distance_to(other.stand)
+			if gap < best and not other.open and _ignored_chests.get(other.id, 0.0) <= sim.time \
+					and absf(other.pos.y - f.pos.y) < 4.0 and team.may_open(other) \
+					and (other.stand as Vector2).length() < float(sim.mist.radius):
+				best = gap
+				chest = other
+		if chest.is_empty():
+			return false
+		_chest = chest.id
+		_chest_since = sim.time
+		_move = Move.NONE
+	mode = Mode.LOOT
+	_run = true
+	_loot_gap = pos.distance_to(chest.stand)
+	if sim.chests.available(sim, f).get("id", -1) == chest.id:
+		_move = Move.NONE
+		if chest.village >= 0 and _skill >= BOLD_THIEF and not f.wanted \
+				and sim.population.seen(f, Catalog.WITNESS_SIGHT):
+			_ignored_chests[_chest] = sim.time + 12.0 # on le voit : il reviendra plus tard
+			_chest = -1
+			return false
+		f.intent.open = chest.id
+		return true
+	if _loot_gap < 0.3 or not _approach(nav, pos, chest.stand):
+		_ignored_chests[_chest] = sim.time + 90.0
+		_chest = -1
+		return false
+	return true
+
+
 ## Troque ce qu'il a en trop contre mieux. Jamais son arme, qu'il préfère garder.
 func _find_trade(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	if f.wanted or f.mount != null:
@@ -893,7 +1024,7 @@ func _find_horse(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	var goal: Vector2 = sim.data.villages[_village].pos if _village >= 0 else Vector2.ZERO
 	if f.mount != null:
 		_horse = 0
-	if f.mount != null or pos.distance_to(goal) < HORSE_TRIP:
+	if f.mount != null or pos.distance_to(goal) < HORSE_TRIP or not team.may_ride(sim, f):
 		return false
 	if _horse != 0 and sim.time - _horse_since > HORSE_PATIENCE:
 		_ignored[-_horse] = sim.time + 60.0
@@ -935,7 +1066,7 @@ func _hunt(sim: MatchSim, nav: NavGrid, pos: Vector2, reach: float) -> bool:
 	var prey: Fighter = null
 	var best := INF
 	for other in sim.fighters_near(f.pos, reach):
-		if other == f or _ignored.get(-other.id, 0.0) > sim.time:
+		if other == f or Fighter.allied(f, other) or _ignored.get(-other.id, 0.0) > sim.time:
 			continue
 		var dist := pos.distance_to(_flat(other.pos))
 		if dist < best and _flat(other.pos).length() < float(sim.mist.radius) \
@@ -969,6 +1100,9 @@ func _check_stuck(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 	if _loot >= 0:
 		_ignored[_loot] = sim.time + 60.0
 		_loot = -1
+	if _chest >= 0:
+		_ignored_chests[_chest] = sim.time + 60.0
+		_chest = -1
 	if _village >= 0 and _stuck_count % 3 == 0:
 		_visited[_village] = true
 		_village = -1
@@ -1024,7 +1158,8 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	if to.length() > 0.05:
 		dir = to.normalized() * minf(1.0, to.length() / maxf(pace, 0.01))
 	intent.move_dir = Vector3(dir.x, 0, dir.y)
-	intent.run = sprint
+	intent.crouch = mode == Mode.FOLLOW and team.crouches(f)
+	intent.run = sprint and not intent.crouch
 	intent.attack = false
 	if f.stamina < WINDED_UNDER:
 		_winded = true
@@ -1048,6 +1183,8 @@ func _sprints() -> bool:
 	var reserve := 0.0
 	if mode == Mode.FIGHT:
 		reserve = CHASE_RESERVE
+	elif mode == Mode.FOLLOW:
+		reserve = FOLLOW_RESERVE
 	elif mode != Mode.MIST and mode != Mode.FLEE:
 		reserve = TRAVEL_RESERVE
 	if reserve <= 0.0 or f.stamina >= reserve + SPRINT_AGAIN:
@@ -1107,6 +1244,9 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 	if shot:
 		can = f.arrows > 0 and dist < float(stats.range) * 0.7 \
 				and sim.ground.line_clear(from, _enemy.pos + Vector3.UP * Rules.SHOT_HEIGHT)
+		if can and team.blocks_shot(sim, f, _enemy.pos):
+			can = false
+			_strafe = -_strafe # on change de côté pour dégager la ligne
 	else:
 		# La portée est jugée après le pas de ce tic.
 		can = dist <= float(stats.range) + minf(dt * Rules.RUN_SPEED * 0.5, 0.4)

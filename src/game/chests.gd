@@ -1,0 +1,180 @@
+extends RefCounted
+## Coffres des maisons, des chalets et des scieries : où ils sont, ce qu'ils contiennent,
+## qui peut les ouvrir. Tout se règle ici. Un coffre est un meuble « chest » du plan d'une
+## maison (home_catalog.gd) : ajouter ce meuble suffit à obtenir un coffre qui s'ouvre.
+## Il ne s'ouvre qu'une fois ; son contenu tombe alors au sol et se ramasse comme le reste.
+
+const Rules := preload("res://src/game/rules.gd")
+const Fighter := preload("res://src/game/fighter.gd")
+const LootTable := preload("res://src/game/loot_table.gd")
+const BuildingPlan := preload("res://src/world/building_plan.gd")
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+
+const REACH := 2.0          ## distance horizontale où l'on peut ouvrir
+const SAME_FLOOR := 1.0    ## écart de hauteur au plancher accepté
+const EYE := 1.0            ## hauteur d'où part la main : un mur entre les deux empêche
+const STAND := 0.6          ## devant le coffre, là où l'on se tient pour l'ouvrir
+## Par niveau de village : chances d'y trouver 1, 2 ou 3 objets.
+const COUNTS := {1: [0.95, 0.05, 0.0], 2: [0.85, 0.13, 0.02], 3: [0.65, 0.25, 0.1]}
+## Chances de chaque sorte d'objet ; l'objet lui-même vient des listes de Rules.LOOT.
+const CHANCES := {"supply": 0.4, "arrows": 0.25, "weapon": 0.2, "armor": 0.08, "shield": 0.07}
+const CORE_GAP := 2.2       ## les objets tombent à cette distance au moins du dehors
+const SPREAD := 0.55        ## écart entre les objets tombés
+
+## Un par meuble, dans l'ordre des maisons : {id (indice), home (indice dans Homes.list),
+## pos (dessus du coffre), stand: Vector2, village (à qui est le contenu, -1 : personne),
+## open, items: [sorte, objet, quantité]}
+var list: Array[Dictionary] = []
+
+var _by_home := {}          ## indice de maison -> Array de ses coffres
+
+
+## Les coffres d'une île, sans contenu. L'affichage les numérote de la même façon.
+static func sites(homes: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for home: Dictionary in homes:
+		for item: Dictionary in home.plan.furniture:
+			if item.kind != "chest":
+				continue
+			var box: AABB = item.box
+			var front := BuildingPlan.chest_front(box)
+			var c := box.get_center()
+			var deep := box.size.z if front.x == 0.0 else box.size.x
+			var top: Vector3 = home.xf * Vector3(c.x, box.end.y + 0.1, c.z)
+			var stand: Vector3 = home.xf * (c + front * (deep * 0.5 + STAND))
+			out.append({"id": out.size(), "home": home.id, "pos": top,
+					"stand": Vector2(stand.x, stand.z), "village": -1, "open": false, "items": []})
+	return out
+
+
+## Remplit les coffres. À appeler après le butin au sol : les maisons abandonnées sont alors
+## connues. sim : MatchSim.
+func setup(sim: RefCounted) -> void:
+	list = sites(sim.ground.homes.list)
+	_by_home.clear()
+	var places := {}        ## indice du bâtiment principal -> sorte de lieu
+	for place in sim.data.places:
+		places[place.building] = place.kind
+	for chest in list:
+		var home: Dictionary = sim.ground.homes.list[chest.home]
+		if not _by_home.has(chest.home):
+			_by_home[chest.home] = []
+		_by_home[chest.home].append(chest)
+		if home.village >= 0:
+			chest.village = -1 if home.vacant else home.village
+			chest.items = _village_items(sim.rng, sim.data.villages[home.village].tier)
+		elif places.has(home.index):
+			chest.items = _place_items(sim.rng, PlaceCatalog.PLACES[places[home.index]].loot)
+
+
+static func _village_items(rng: RandomNumberGenerator, tier: int) -> Array:
+	var count := 1
+	var r := rng.randf()
+	var sum := 0.0
+	for k in COUNTS[tier].size():
+		sum += COUNTS[tier][k]
+		if r < sum:
+			count = k + 1
+			break
+	var out := []
+	for k in count:
+		out.append(LootTable.item_for(rng, tier, LootTable.roll(rng, CHANCES)))
+	return out
+
+
+static func _place_items(rng: RandomNumberGenerator, loot: Dictionary) -> Array:
+	var out := []
+	for k in rng.randi_range(loot.chest[0], loot.chest[1]):
+		out.append(loot.items[rng.randi_range(0, loot.items.size() - 1)])
+	return out
+
+
+## Le coffre fermé que ce combattant peut ouvrir d'ici ({} s'il n'y en a pas) : dans la
+## même pièce, à portée, à la même hauteur et sans mur entre les deux.
+func available(sim: RefCounted, f: Fighter) -> Dictionary:
+	if not f.alive or f.mount != null:
+		return {}
+	var home: Dictionary = sim.ground.homes.at(f.pos.x, f.pos.z)
+	if home.is_empty():
+		return {}
+	var found := {}
+	var best := REACH
+	for chest: Dictionary in _by_home.get(home.id, []):
+		var at: Vector3 = chest.pos
+		var gap := Vector2(at.x - f.pos.x, at.z - f.pos.z).length()
+		if not chest.open and gap <= best and absf(f.pos.y - home.floor_y) <= SAME_FLOOR \
+				and sim.ground.line_clear(f.pos + Vector3.UP * EYE, at):
+			best = gap
+			found = chest
+	return found
+
+
+## Le coffre que la touche de ramassage ouvre d'ici. Un objet libre à portée passe avant le
+## coffre d'autrui : on ne vole pas sans l'avoir voulu.
+func first(sim: RefCounted, f: Fighter) -> Dictionary:
+	var chest := available(sim, f)
+	if chest.is_empty() or chest.village < 0:
+		return chest
+	var item: Dictionary = Rules.nearest_pickup(f.pos, sim.loot_near(f.pos, Rules.PICKUP_RANGE),
+			f.armor, f.supplies, f.arrows, f.shield)
+	return {} if not item.is_empty() and item.owner < 0 else chest
+
+
+## Ouvre ce coffre, s'il est à portée. Chez des habitants, c'est un vol.
+func open(sim: RefCounted, f: Fighter, id: int) -> bool:
+	var chest := available(sim, f)
+	if chest.is_empty() or chest.id != id:
+		return false
+	chest.open = true
+	sim.events.append({"t": "opened", "id": f.id, "chest": id})
+	var taken: Array[Vector2] = []
+	for item: Array in chest.items:
+		var p := _spot(sim, chest, taken)
+		taken.append(p)
+		sim.add_loot(item[0], item[1], item[2], Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y),
+				chest.village)
+	chest.items = []
+	if chest.village >= 0:
+		sim.population.theft(f)
+	return true
+
+
+## Où tombe un objet : près du coffre, sur un point libre que l'on rejoint en ligne droite,
+## et assez loin des murs pour ne pas être pris du dehors.
+func _spot(sim: RefCounted, chest: Dictionary, taken: Array[Vector2]) -> Vector2:
+	var home: Dictionary = sim.ground.homes.list[chest.home]
+	var core := Vector2(maxf(home.half.x - CORE_GAP, 0.3), maxf(home.half.y - CORE_GAP, 0.3))
+	var stand: Vector2 = chest.stand
+	var local: Vector3 = home.inv * Vector3(stand.x, 0, stand.y)
+	var base := Vector2(clampf(local.x, -core.x, core.x), clampf(local.z, -core.y, core.y))
+	var first := Vector2.INF
+	for ring in 4:
+		for k in 8:
+			var q := base + Vector2.from_angle(k * TAU / 8.0) * ring * SPREAD
+			if absf(q.x) > core.x + 0.001 or absf(q.y) > core.y + 0.001:
+				continue
+			var w: Vector3 = home.xf * Vector3(q.x, 0, q.y)
+			var p := Vector2(w.x, w.z)
+			if not sim.ground.is_free(p.x, p.y):
+				continue
+			if first == Vector2.INF:
+				first = p
+			if taken.all(func(o: Vector2) -> bool: return o.distance_to(p) > SPREAD * 0.8):
+				return p
+	var middle: Vector3 = home.xf.origin
+	return first if first != Vector2.INF else Vector2(middle.x, middle.z)
+
+
+## Numéros des coffres déjà ouverts autour d'un point, pour les clients.
+func open_ids(pos: Vector3, radius: float) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for chest in list:
+		if chest.open and Vector2(chest.pos.x - pos.x, chest.pos.z - pos.z).length() <= radius:
+			out.append(chest.id)
+	return out
+
+
+## Invite à l'écran : {} sans coffre à portée, sinon {owned : l'ouvrir est un vol}.
+func prompt(sim: RefCounted, f: Fighter) -> Dictionary:
+	var chest := first(sim, f)
+	return {} if chest.is_empty() else {"owned": chest.village >= 0}

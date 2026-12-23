@@ -4,6 +4,7 @@ extends RefCounted
 ## Repère local : porte du côté +z, sol du terrain à y = 0.
 
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 
 const FLOOR := 0.1           ## dessus du plancher
 const SILL := 1.1            ## bas des fenêtres : on tire par-dessus, on n'y passe pas
@@ -18,8 +19,28 @@ static func enterable(kind: String) -> bool:
 	return HomeCatalog.HOMES.has(kind)
 
 
+## Décor plein d'un lieu (tas de rondins, chevalet) : une seule boîte, aux mêmes
+## dimensions pour la simulation et à l'écran.
+static func is_prop(kind: String) -> bool:
+	return PlaceCatalog.PROPS.has(kind)
+
+
+static func prop_box(b: Dictionary) -> AABB:
+	var s: Vector3 = b.size
+	return AABB(Vector3(-s.x * 0.5, 0.0, -s.z * 0.5), s)
+
+
+## Côté par lequel s'ouvre un coffre : le petit côté tourné vers la pièce.
+static func chest_front(box: AABB) -> Vector3:
+	var c := box.get_center()
+	if box.size.x >= box.size.z:
+		return Vector3(0, 0, -1.0 if c.z > 0.0 else 1.0)
+	return Vector3(-1.0 if c.x > 0.0 else 1.0, 0, 0)
+
+
 ## {door_x, door_w, door_h, wall, rise, walls: Array[AABB], windows: Array[Dictionary],
-## furniture: Array[Dictionary] ({kind, box, face}), spots: PackedVector2Array, hearth: Vector3}
+## furniture: Array[Dictionary] ({kind, box}), spots: PackedVector2Array ; avec un âtre seulement :
+## hearth: Vector3, hearth_side}
 static func make(b: Dictionary) -> Dictionary:
 	var style: Dictionary = HomeCatalog.HOMES[b.kind]
 	var s: Vector3 = b.size
@@ -52,7 +73,7 @@ static func make(b: Dictionary) -> Dictionary:
 			walls.append(box)
 	var out := {"door_x": door_x, "door_w": style.door_w, "door_h": style.door_h, "wall": t,
 			"rise": hz * float(style.roof), "walls": walls, "windows": windows}
-	out.hearth_side = style.hearth_side
+	out.hearth_side = style.get("hearth_side", 0) # 0 : pas d'âtre
 	out.furniture = _furnish(style.furniture, Vector2(hx - t, hz - t))
 	for item: Dictionary in out.furniture:
 		if item.kind == "hearth":

@@ -17,6 +17,8 @@ const GLASS := Color(0.16, 0.19, 0.24)
 const LINEN := Color(0.85, 0.80, 0.70)
 const FLAME := Color(1.0, 0.55, 0.15)
 const LAMP := Color(1.0, 0.80, 0.42)
+const IRON := Color(0.30, 0.30, 0.33)
+const LID := 0.2              ## épaisseur du couvercle d'un coffre
 
 
 ## mb : maillage éclairé ; glow : maillage qui brille seul (flammes, lanternes).
@@ -43,10 +45,90 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	for side in 4:
 		_side(mb, xf, style, plan, side, hx, hz, s.y, trim)
 	_roof(mb, xf, style, plan, hx, hz, s.y, roof, wall)
-	_door(mb, glow, xf, plan, hz, trim)
+	_door(mb, glow, xf, plan, hz, trim, style.get("lamp", true))
 	for item: Dictionary in plan.furniture:
 		_furniture(mb, glow, xf, item.kind, item.box, plan, tint)
-	_chimney(mb, xf, plan, s.y)
+	if plan.has("hearth"):
+		_chimney(mb, xf, plan, s.y)
+	if style.get("worn", false):
+		_wear(mb, xf, style, plan, hx, hz, s.y, tint)
+
+
+## Chalet abandonné : mousse sur le toit, coulures au mur, volet tombé.
+static func _wear(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dictionary,
+		hx: float, hz: float, y: float, tint: float) -> void:
+	const MOSS := Color(0.27, 0.36, 0.16)
+	var rise: float = plan.rise
+	var over: float = style.overhang
+	var out := hz + over
+	for k in 5:
+		var side := 1.0 if k % 2 == 0 else -1.0
+		var x := lerpf(-hx + 0.5, hx - 0.5, fposmod(tint * 7.3 + k * 0.37, 1.0))
+		var t := 0.12 + 0.5 * fposmod(tint * 3.1 + k * 0.53, 1.0) # du bord vers le faîte
+		var w := 0.28 + 0.3 * fposmod(tint * 5.7 + k * 0.29, 1.0)
+		var at := func(px: float, u: float) -> Vector3:
+			return xf * Vector3(px, lerpf(y - over * rise / hz, y + rise, u) + 0.04, side * out * (1.0 - u))
+		var a: Vector3 = at.call(x - w, t)
+		var b: Vector3 = at.call(x + w * 0.7, t + 0.04)
+		var c: Vector3 = at.call(x + w, t + 0.22)
+		var e: Vector3 = at.call(x - w * 0.6, t + 0.18)
+		for tri: Array in [[a, b, c], [a, c, e], [a, c, b], [a, e, c]]: # visible des deux côtés
+			mb.tri(tri[0], tri[1], tri[2], MOSS)
+	for k in 3:
+		var x := lerpf(-hx + 0.3, hx - 0.3, fposmod(tint * 4.4 + k * 0.41, 1.0))
+		mb.box(xf, Vector3(x - 0.14, 0.0, -hz - 0.012), Vector3(x + 0.14, 0.5 + 0.3 * k, -hz), MOSS.darkened(0.25))
+	# Un volet tombé contre le mur.
+	var fallen := xf * Transform3D(Basis(Vector3.RIGHT, -0.35), Vector3(-hx * 0.55, 0.05, hz + 0.3))
+	mb.box(fallen, Vector3(-0.25, 0, -0.04), Vector3(0.25, 0.75, 0.04), WOOD_DARK)
+
+
+## Décor d'un lieu (PlaceCatalog.PROPS), dessiné à l'intérieur de sa boîte de collision.
+static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3, tint: float) -> void:
+	const BARK := Color(0.33, 0.22, 0.13)
+	const CUT := Color(0.83, 0.66, 0.42)
+	var h := size * 0.5
+	match shape:
+		"logs": # rondins couchés le long de z, en tas
+			var across := 4
+			var r := size.x / across * 0.5
+			for row in 3:
+				for k in across - row:
+					var x := -h.x + r * (1 + row) + k * r * 2.0
+					var y := r + row * (size.y - r * 2.0) * 0.5
+					var short := 0.18 * fposmod(tint * 9.0 + k * 0.43 + row * 0.71, 1.0)
+					var lie := xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(x, y, -h.z + 0.08 + short))
+					var length := size.z - 0.16 - short * 1.5
+					mb.cone(lie, Vector3.ZERO, r * 0.98, r * 0.98, length, 8, BARK.lightened(0.05 * ((k + row) % 2)))
+					for end: float in [-0.015, length - 0.01]:
+						mb.cone(lie, Vector3(0, end, 0), r * 0.78, r * 0.78, 0.025, 8, CUT)
+			for z: float in [-h.z * 0.6, h.z * 0.6]:
+				for x: float in [-h.x, h.x - 0.1]:
+					mb.box(xf, Vector3(x, 0, z - 0.06), Vector3(x + 0.1, size.y * 0.6, z + 0.06), WOOD_DARK)
+		"planks": # planches empilées sur des cales
+			var layers := 6
+			var step := (size.y - 0.12) / layers
+			for z: float in [-h.z * 0.7, 0.0, h.z * 0.7]:
+				mb.box(xf, Vector3(-h.x, 0, z - 0.08), Vector3(h.x, 0.12, z + 0.08), WOOD_DARK)
+			for row in layers:
+				var y := 0.12 + row * step
+				for k in 4:
+					var x := -h.x + k * size.x / 4.0
+					var slide := 0.14 * fposmod(tint * 5.0 + row * 0.37 + k * 0.61, 1.0)
+					mb.box(xf, Vector3(x + 0.015, y, -h.z + slide), Vector3(x + size.x / 4.0 - 0.015, y + step - 0.02,
+							h.z - 0.14 + slide), CUT.darkened(0.05 + 0.05 * ((row + k) % 3)))
+		"sawhorse": # un tronc sur deux chevalets, la scie plantée dedans
+			for x: float in [-h.x + 0.45, h.x - 0.45]:
+				for z: float in [-1.0, 1.0]:
+					mb.box(xf * Transform3D(Basis(Vector3.RIGHT, z * 0.5), Vector3(x, 0.3, -z * 0.02)),
+							Vector3(-0.07, -0.34, -0.07), Vector3(0.07, 0.34, 0.07), WOOD_DARK)
+				mb.box(xf, Vector3(x - 0.08, 0.5, -h.z * 0.8), Vector3(x + 0.08, 0.62, h.z * 0.8), WOOD)
+			var lie := xf * Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3(-h.x, 0.8, 0))
+			mb.cone(lie, Vector3.ZERO, 0.2, 0.19, size.x, 8, BARK)
+			for end: float in [-0.015, size.x - 0.01]:
+				mb.cone(lie, Vector3(0, end, 0), 0.16, 0.16, 0.025, 8, CUT)
+			mb.box(xf, Vector3(0.05, 0.78, -h.z), Vector3(0.07, 0.98, h.z), Color(0.70, 0.72, 0.76))
+			for z: float in [-h.z, h.z - 0.07]:
+				mb.box(xf, Vector3(0.02, 0.74, z), Vector3(0.10, 1.0, z + 0.07), WOOD)
 
 
 ## Repère d'un mur : x le long, z vers le dehors, origine au milieu de la face extérieure.
@@ -130,7 +212,7 @@ static func _roof(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dic
 
 
 static func _door(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, plan: Dictionary,
-		hz: float, trim: Color) -> void:
+		hz: float, trim: Color, lamp: bool) -> void:
 	var x: float = plan.door_x
 	var r: float = plan.door_w * 0.5
 	var h: float = plan.door_h
@@ -146,6 +228,8 @@ static func _door(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, plan: Dic
 	for y: float in [0.5, h - 0.5]:
 		mb.box(xf, Vector3(hinge - 0.06, y - 0.07, hz - t - plan.door_w * 0.88),
 				Vector3(hinge + 0.06, y + 0.07, hz - t), WOOD_DARK)
+	if not lamp:
+		return
 	# Lanterne à droite de la porte.
 	var at := Vector3(x + r + 0.32, h - 0.25, hz + 0.3)
 	mb.box(xf, Vector3(at.x - 0.03, at.y + 0.2, hz), Vector3(at.x + 0.03, at.y + 0.26, at.z + 0.03), WOOD_DARK)
@@ -182,10 +266,7 @@ static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, kind
 			mb.cone(xf, Vector3(c.x, hi.y, c.z), 0.04, 0.04, 0.16, 5, LINEN)
 			glow.cone(xf, Vector3(c.x, hi.y + 0.16, c.z), 0.035, 0.0, 0.11, 5, LAMP)
 		"chest":
-			mb.box(xf, lo, Vector3(hi.x, hi.y - 0.2, hi.z), WOOD)
-			mb.box(xf, Vector3(lo.x - 0.03, hi.y - 0.2, lo.z - 0.03), Vector3(hi.x + 0.03, hi.y, hi.z + 0.03), WOOD.darkened(0.2))
-			for x: float in [lerpf(lo.x, hi.x, 0.2), lerpf(lo.x, hi.x, 0.8)]:
-				mb.box(xf, Vector3(x - 0.05, lo.y, lo.z - 0.04), Vector3(x + 0.05, hi.y + 0.02, hi.z + 0.04), Color(0.30, 0.30, 0.33))
+			_chest(mb, xf, box)
 		"barrel":
 			var r := box.size.x * 0.5
 			var mid := lo.y + box.size.y * 0.5
@@ -205,6 +286,55 @@ static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, kind
 							[TILE, LINEN, Color(0.30, 0.42, 0.34)][(j + k) % 3])
 		"hearth":
 			_hearth(mb, glow, xf, box, plan.hearth_side)
+
+
+## Caisse d'un coffre, sans son couvercle (chest_lid) : parois, fond sombre et ferrures.
+static func _chest(mb: MeshBuilder, xf: Transform3D, box: AABB) -> void:
+	var lo := box.position
+	var hi := box.end
+	var rim := hi.y - LID
+	mb.box(xf, lo, Vector3(hi.x, lo.y + 0.08, hi.z), WOOD_DARK)
+	const T := 0.07
+	for wall: Array in [[lo.x, lo.z, hi.x, lo.z + T], [lo.x, hi.z - T, hi.x, hi.z],
+			[lo.x, lo.z + T, lo.x + T, hi.z - T], [hi.x - T, lo.z + T, hi.x, hi.z - T]]:
+		mb.box(xf, Vector3(wall[0], lo.y + 0.08, wall[1]), Vector3(wall[2], rim, wall[3]), WOOD)
+	var along_x := box.size.x >= box.size.z
+	var front := BuildingPlan.chest_front(box)
+	var c := box.get_center()
+	var half := (box.size.z if along_x else box.size.x) * 0.5
+	for share: float in [0.2, 0.8]:
+		# Ferrures sur la face avant.
+		var at := Vector3(lerpf(lo.x, hi.x, share), 0, c.z) if along_x \
+				else Vector3(c.x, 0, lerpf(lo.z, hi.z, share))
+		var side := Vector3(0.05, 0, 0) if along_x else Vector3(0, 0, 0.05)
+		var a := at + front * (half - 0.01) - side + Vector3(0, lo.y, 0)
+		var b := at + front * (half + 0.03) + side + Vector3(0, rim, 0)
+		mb.box(xf, a.min(b), a.max(b), IRON)
+
+
+## Charnière d'un coffre, dans le repère de la maison : x le long, z vers la face avant.
+static func lid_hinge(box: AABB) -> Transform3D:
+	var front := BuildingPlan.chest_front(box)
+	var half := (box.size.x if front.x != 0.0 else box.size.z) * 0.5
+	var at := box.get_center() - front * half
+	at.y = box.end.y - LID
+	return Transform3D(Basis(Vector3.UP.cross(front), Vector3.UP, front), at)
+
+
+## Couvercle, dans le repère de sa charnière : il se relève en tournant autour de x.
+static func chest_lid(box: AABB, material: Material) -> ArrayMesh:
+	var along_x := box.size.x >= box.size.z
+	var length := box.size.x if along_x else box.size.z
+	var deep := box.size.z if along_x else box.size.x
+	var mb := MeshBuilder.new()
+	var xf := Transform3D.IDENTITY
+	mb.box(xf, Vector3(-length * 0.5 - 0.03, 0, -0.01), Vector3(length * 0.5 + 0.03, LID, deep + 0.03),
+			WOOD.darkened(0.2))
+	for share: float in [-0.3, 0.3]:
+		mb.box(xf, Vector3(share * length - 0.05, -0.01, -0.02), Vector3(share * length + 0.05, LID + 0.02,
+				deep + 0.05), IRON)
+	mb.box(xf, Vector3(-0.07, -0.08, deep + 0.03), Vector3(0.07, 0.06, deep + 0.07), LAMP.darkened(0.25))
+	return mb.mesh(material)
 
 
 ## Âtre ouvert vers la pièce : deux jambages, un manteau, un feu.

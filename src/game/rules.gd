@@ -122,6 +122,13 @@ const GATE_TIME := 1200.0
 const GATE_WARNING_SECONDS := 60.0
 const GATE_WARNING_SURVIVORS := 13
 
+## Objets de base, et objets de base en bois (ceux qu'on trouve dans les scieries) :
+## [sorte d'objet, objet, quantité ou niveau], comme le butin.
+const BASIC_ITEMS := [["weapon", "dagger", 0], ["weapon", "axe", 0], ["food", "", 1],
+		["bandage", "", 1], ["arrows", "", ARROW_BUNDLE]]
+const WOOD_ITEMS := [["weapon", "bow", WEAPON_ARROWS], ["weapon", "spear", 0], ["weapon", "axe", 0],
+		["shield", "", 1], ["arrows", "", ARROW_BUNDLE]]
+
 ## angle : demi-angle en degrés ; speed > 0 : arme de tir. hands : mains prises ;
 ## windup : élan (s) ; cost : endurance ; crush : poids sur la garde ; leak : part des
 ## dégâts qui passe quand on garde avec cette arme seule.
@@ -152,13 +159,14 @@ const WEAPONS := {
 
 ## Clés : -1 près d'un départ, 1 à 3 niveau du village, 4 cour du château.
 ## « supplies » : poids de chaque objet de soin quand le tirage donne un soin.
+## « count » : objets posés au sol ; les coffres en ajoutent (chests.gd).
 const LOOT := {
 	-1: {"count": 1, "weapons": ["dagger", "axe"], "armor": [], "shield": [], "supplies": {}},
-	1: {"count": 8, "weapons": ["dagger", "axe", "spear", "bow"], "armor": [1], "shield": [1],
+	1: {"count": 5, "weapons": ["dagger", "axe", "spear", "bow"], "armor": [1], "shield": [1],
 			"supplies": {"food": 0.6, "bandage": 0.4}},
-	2: {"count": 12, "weapons": ["axe", "sword", "spear", "bow"], "armor": [1, 2], "shield": [1],
+	2: {"count": 7, "weapons": ["axe", "sword", "spear", "bow"], "armor": [1, 2], "shield": [1],
 			"supplies": {"food": 0.35, "bandage": 0.55, "potion": 0.1}},
-	3: {"count": 16, "weapons": ["sword", "spear", "bow", "crossbow"], "armor": [2, 3], "shield": [1, 2],
+	3: {"count": 10, "weapons": ["sword", "spear", "bow", "crossbow"], "armor": [2, 3], "shield": [1, 2],
 			"supplies": {"food": 0.1, "bandage": 0.6, "potion": 0.3}},
 	4: {"count": 16, "weapons": ["sword", "crossbow"], "armor": [3], "shield": [2],
 			"supplies": {"bandage": 0.5, "potion": 0.5}},
@@ -176,6 +184,25 @@ const MIST: Array[Array] = [
 const FINALE: Array[Array] = [
 	[180.0, -1.0, 60.0, 8.0], [240.0, 60.0, 60.0, 10.0], [360.0, 60.0, 0.0, 12.0],
 ]
+
+
+# --- Modes de jeu (docs/duo.md) ----------------------------------------------
+
+## Un mode : « name » au choix sur l'écran de départ, « team_size » êtres par équipe,
+## « left » le compteur affiché en partie, « team » le nom d'une équipe. Un mode à
+## 3 ou 4 : une entrée de plus. L'ordre des entrées donne les touches 1, 2…
+const MODES := {
+	"solo": {"name": "Solo", "team_size": 1, "left": "Survivants", "team": "combattant"},
+	"duo": {"name": "Duo avec un allié", "team_size": 2, "left": "Duos restants", "team": "duo"},
+}
+const DEFAULT_MODE := "solo"
+const ALLY_COLOR := Color(1.0, 0.36, 0.74) ## rose vif, lisible sur l'herbe, le sable et le ciel
+
+
+## Équipe d'un combattant : les numéros se suivent (1 et 2 ensemble en duo).
+static func team_of(id: int, team_size: int) -> int:
+	@warning_ignore("integer_division")
+	return (id - 1) / team_size
 
 
 ## Objet assez près pour être ramassé.

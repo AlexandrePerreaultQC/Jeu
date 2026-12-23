@@ -64,6 +64,7 @@ var _spark_time := -1.0
 var _spark_parry := false
 var _hurt := 0.0
 var _dead_time := 0.0
+var _ally_mark: Label3D
 
 
 ## info : {id, pos, heading, speed, weapon, armor, human} ; « tunic » (Color) facultatif.
@@ -134,6 +135,23 @@ func _sit(height: float) -> void:
 		_legs[k].rotation = Vector3.ZERO
 
 
+## Coéquipier : un signe au-dessus de la tête, visible à travers le décor, et pas de
+## corps pour la visée (les flèches le traversent).
+func mark_ally(color: Color) -> void:
+	_body.collision_layer = 0
+	_ally_mark = Label3D.new()
+	_ally_mark.text = "▼"
+	_ally_mark.modulate = color
+	_ally_mark.outline_size = 16
+	_ally_mark.font_size = 64
+	_ally_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_ally_mark.fixed_size = true # même taille à l'écran, près comme loin
+	_ally_mark.pixel_size = 0.0007
+	_ally_mark.no_depth_test = true
+	_ally_mark.position.y = 2.35
+	add_child(_ally_mark)
+
+
 func play_attack(attack_weapon: String) -> void:
 	if dying:
 		return
@@ -189,6 +207,8 @@ func play_death() -> void:
 	_shield.visible = false
 	_back.visible = false
 	_nock.visible = false
+	if _ally_mark != null:
+		_ally_mark.visible = false
 
 
 func _process(delta: float) -> void:

@@ -39,6 +39,12 @@
 - **Défis** (4) : simple liste à accomplir, sans classement.
 - **Couronne** (4) : le gagnant commence la partie suivante avec une couronne visible de tous.
 
+Ajouts suivants :
+
+- **Coffres dans les maisons** (fait, voir `monde.md`) : contenu selon le secteur.
+- **Chalets abandonnés** (fait, voir `monde.md`) : objets de base.
+- **Scieries** (fait, voir `monde.md`) : tous les objets de base en bois.
+
 Ajouts du 2026-12-22 (après-midi) :
 
 - **Viser** à l'arc et à l'arbalète, et **coups à la tête** plus forts (3, juste après le combat).
@@ -46,6 +52,10 @@ Ajouts du 2026-12-22 (après-midi) :
 - **Buissons** pour se cacher (fait, voir `monde.md`).
 - **Blocage** (3, fait dans le combat) : bloquer use doucement l'endurance ; sans bouclier, les dégâts sont réduits et l'endurance baisse ; une flèche arrêtée par un bouclier ne coûte presque rien.
 - **Lobby et serveur hébergé par un joueur** (5). Aucun hébergement payant n'est approuvé.
+
+Ajout suivant :
+
+- **Mode Duo avec un allié** (fait, voir `duo.md` ; reste le salon pour jouer à deux humains, étape 5).
 
 ## Amélioration continue (après les tâches principales)
 
@@ -61,7 +71,7 @@ Ajouts du 2026-12-22 (après-midi) :
 8. Tests de performance.
 9. Tests de sécurité.
 
-Non retenus pour l'instant : équipes, artisanat, pièges, clés du château, mercenaires, convois, barques.
+Non retenus pour l'instant (les équipes l'ont été depuis, en mode Duo) : artisanat, pièges, clés du château, mercenaires, convois, barques.
 
 ## Tâches mises de côté
 

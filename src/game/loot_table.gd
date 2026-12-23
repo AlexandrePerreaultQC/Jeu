@@ -3,6 +3,7 @@ extends RefCounted
 
 const Rules := preload("res://src/game/rules.gd")
 const IslandData := preload("res://src/world/island_data.gd")
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 
 const RANGED_WEAPONS := ["bow", "crossbow"]
 
@@ -10,7 +11,7 @@ const RANGED_WEAPONS := ["bow", "crossbow"]
 ## reste attend dehors, contre un mur ou près du puits, jamais au milieu de la rue. À 1.0,
 ## cette sorte ne traîne jamais dehors.
 const INDOORS := {"armor": 1.0, "shield": 1.0, "weapon": 0.8, "supply": 0.35, "arrows": 0.35}
-const VACANT := 0.35          ## part des maisons abandonnées : s'y servir n'est pas un vol
+const VACANT := 0.4           ## part des maisons abandonnées : s'y servir n'est pas un vol
 const LEAN := [0.6, 1.3]      ## dehors : distance (m) au mur contre lequel l'objet est posé
 const TREE_FOOT := [1.6, 3.4] ## près des départs : distance (m) au pied d'un arbre
 ## Cour du château : au pied du donjon ou le long des remparts, distances (m) au centre.
@@ -32,9 +33,14 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 		var table: Dictionary = Rules.LOOT[v.tier]
 		var rooms := _rooms(sim, index, reach)
 		var left := rooms.duplicate()
+		var free := false    ## au moins un objet à prendre sans voler
 		for k in int(table.count):
-			var kind := _roll(rng)
-			if rooms.is_empty() or rng.randf() >= float(INDOORS[kind]):
+			var kind := roll(rng)
+			var last := k == int(table.count) - 1 and not free
+			if last:
+				kind = "supply" # peut attendre dehors
+			if rooms.is_empty() or last or rng.randf() >= float(INDOORS[kind]):
+				free = true
 				_add(sim, v.tier, kind, _by_wall(sim, index, reach))
 				continue
 			# Une maison différente à chaque fois, tant qu'il en reste.
@@ -46,6 +52,7 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 			if spots.is_empty(): # pleine
 				rooms.erase(room)
 				left.erase(room)
+			free = free or room.home.vacant
 			_add(sim, v.tier, kind, spot, -1 if room.home.vacant else index)
 	# Cour du château : fermée, donc hors de walk_field ; il suffit d'une case libre.
 	for k in int(Rules.LOOT[4].count):
@@ -58,8 +65,60 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 				continue
 			at = cell + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
 			break
-		_add(sim, 4, _roll(rng), at)
+		_add(sim, 4, roll(rng), at)
+	_fill_places(sim, reach)
 	return reach
+
+
+## Butin des lieux isolés (PlaceCatalog) : « each » une fois chacun, « random » au hasard.
+## Les premiers attendent dehors s'il y a une cour, les autres dedans. Jamais un vol.
+static func _fill_places(sim: RefCounted, reach: PackedInt32Array) -> void:
+	var data: IslandData = sim.data
+	var rng: RandomNumberGenerator = sim.rng
+	for place in data.places:
+		var loot: Dictionary = PlaceCatalog.PLACES[place.kind].loot
+		var items: Array = (loot.each as Array).duplicate()
+		# Sans remise tant que la liste le permet : pas trois fois les mêmes flèches.
+		var bag: Array = []
+		for k in int(loot.random):
+			if bag.is_empty():
+				bag = (loot.items as Array).duplicate()
+			items.append(bag.pop_at(rng.randi_range(0, bag.size() - 1)))
+		var spots: Array[Vector2] = []
+		var xf := Transform3D(Basis(Vector3.UP, place.rot), Vector3(place.pos.x, 0, place.pos.y))
+		for local: Vector2 in loot.yard:
+			var p: Vector3 = xf * Vector3(local.x, 0, local.y)
+			var at := _open_near(sim, reach, Vector2(p.x, p.z), spots)
+			if at != Vector2.INF:
+				spots.append(at)
+		for home: Dictionary in sim.ground.homes.list:
+			if home.index != place.building or sim.ground.homes.open_cell(data, home.outside, reach) < 0:
+				continue
+			var inside: Array = Array(home.plan.spots)
+			while not inside.is_empty():
+				var spot: Vector2 = inside.pop_at(rng.randi_range(0, inside.size() - 1))
+				var p: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
+				spots.append(Vector2(p.x, p.z))
+		for k in mini(items.size(), spots.size()):
+			var item: Array = items[k]
+			var at := spots[k]
+			sim.add_loot(item[0], item[1], item[2],
+					Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y))
+
+
+## Le point libre et atteignable à pied le plus proche de p, à l'écart de « taken » ;
+## Vector2.INF si aucun à 8 m.
+static func _open_near(sim: RefCounted, reach: PackedInt32Array, p: Vector2,
+		taken: Array[Vector2]) -> Vector2:
+	var data: IslandData = sim.data
+	for ring in 17:
+		for k in 16:
+			var q := p + Vector2.from_angle(k * TAU / 16.0) * ring * 0.5
+			if reach[data.index_at(q.x, q.y)] >= 0 and sim.ground.is_free(q.x, q.y) \
+					and sim.ground.homes.at(q.x, q.y).is_empty() \
+					and taken.all(func(o: Vector2) -> bool: return o.distance_to(q) > 0.8):
+				return q
+	return Vector2.INF
 
 
 ## Maisons d'un village dont la porte est accessible à pied : {home, spots (points de butin)}.
@@ -120,11 +179,12 @@ static func _by_tree(data: IslandData, rng: RandomNumberGenerator, reach: Packed
 	return _pick_ring(data, rng, reach, centre, near, far)
 
 
-static func _roll(rng: RandomNumberGenerator) -> String:
+## Sorte de butin tirée selon ces chances.
+static func roll(rng: RandomNumberGenerator, chances := Rules.LOOT_CHANCES) -> String:
 	var r := rng.randf()
 	var sum := 0.0
-	for kind: String in Rules.LOOT_CHANCES:
-		sum += Rules.LOOT_CHANCES[kind]
+	for kind: String in chances:
+		sum += chances[kind]
 		if r < sum:
 			return kind
 	return "arrows"
@@ -159,7 +219,12 @@ static func _pick_ring(data: IslandData, rng: RandomNumberGenerator, reach: Pack
 
 
 static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2, owner := -1) -> void:
-	var rng: RandomNumberGenerator = sim.rng
+	var item := item_for(sim.rng, zone, kind)
+	sim.add_loot(item[0], item[1], item[2], Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y), owner)
+
+
+## [sorte d'objet, objet, quantité ou niveau] d'un butin de cette zone (clés de Rules.LOOT).
+static func item_for(rng: RandomNumberGenerator, zone: int, kind: String) -> Array:
 	var table: Dictionary = Rules.LOOT[zone]
 	var armors: Array = table.armor
 	var shields: Array = table.shield
@@ -180,4 +245,4 @@ static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2, owner :=
 			amount = shields[rng.randi_range(0, shields.size() - 1)]
 		"arrows":
 			amount = Rules.ARROW_BUNDLE
-	sim.add_loot(kind, item, amount, Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y), owner)
+	return [kind, item, amount]

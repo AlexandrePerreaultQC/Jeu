@@ -5,6 +5,7 @@ extends SceneTree
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Rules := preload("res://src/game/rules.gd")
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
@@ -493,6 +494,9 @@ func _test_loot() -> void:
 	for v in _data.villages:
 		total += Rules.LOOT[v.tier].count
 	total += Rules.LOOT[-1].count * _data.spawns.size() + Rules.LOOT[4].count
+	for place in _data.places:
+		var loot: Dictionary = PlaceCatalog.PLACES[place.kind].loot
+		total += loot.each.size() + int(loot.random)
 	_check(sim.loot.size() == total, "%d objets au lieu de %d" % [sim.loot.size(), total])
 	var courtyard := 0
 	var unreachable := 0

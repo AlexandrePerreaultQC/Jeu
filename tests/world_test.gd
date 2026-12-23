@@ -8,6 +8,7 @@ const IslandView := preload("res://src/world/island_view.gd")
 const Weather := preload("res://src/world/weather.gd")
 const Player := preload("res://src/player/player.gd")
 const Rules := preload("res://src/game/rules.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
@@ -128,7 +129,9 @@ func _test_paths() -> void:
 	var failed := 0
 	var legs := 0
 	for home in homes.list:
-		var village: Vector2 = _data.villages[home.village].pos
+		# Un lieu isolé n'a pas de village : on part de dehors, devant sa porte.
+		var village: Vector2 = home.outside + Vector2(home.outside - home.inside).normalized() * 6.0 \
+				if home.village < 0 else _data.villages[home.village].pos
 		for spot: Vector2 in home.plan.spots:
 			var p: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
 			var goal := Vector2(p.x, p.z)
@@ -326,7 +329,7 @@ func _test_walk() -> void:
 			if target == Vector2(spot.x, spot.z):
 				_check(absf(player.global_position.y - home.floor_y) < 0.15, "%s : pieds à %.2f m du plancher" % [
 						kind, player.global_position.y - home.floor_y])
-	_check(done.size() == 3, "sortes de maisons essayées : %s" % [done])
+	_check(done.size() == HomeCatalog.HOMES.size(), "sortes de maisons essayées : %s" % [done])
 	player.queue_free()
 
 

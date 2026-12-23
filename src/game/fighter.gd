@@ -23,12 +23,14 @@ class Intent extends RefCounted:
 	var trade_with := 0            ## numéro de ce marchand
 	var mount := false             ## monter à cheval ou en descendre
 	var drop := -1                 ## 0, 1 : arme à jeter ; 2 et plus : objet du sac
+	var open := -1                 ## numéro du coffre à ouvrir
 	# Humains seulement : position proposée par le client.
 	var has_claim := false
 	var claim := Vector3.ZERO
 
 var id := 0                        ## 1 à 50
 var human := false
+var team := -1                     ## -1 : sans équipe (animaux, habitants)
 var alive := true
 var awake := false                 ## un humain vivant est à moins de WAKE_RADIUS
 var pos := Vector3.ZERO            ## pieds
@@ -93,6 +95,11 @@ var rider := 0                     ## pour une monture : numéro du cavalier
 var lift := 0.0                    ## hauteur gagnée en selle
 var aiming := false                ## humain qui vise (bouton de garde, arme de tir)
 var crouched := false              ## réellement accroupi (MatchSim en décide)
+
+
+## Deux combattants de la même équipe ? La seule règle d'alliance du jeu.
+static func allied(a: Fighter, b: Fighter) -> bool:
+	return a != b and a.team >= 0 and a.team == b.team
 
 
 ## Arme réellement en main ; « fists » si la case est vide.

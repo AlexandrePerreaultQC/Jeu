@@ -56,7 +56,7 @@ func setup(data: IslandData) -> void:
 				"high": high, "y": b.pos.y, "x": b.pos.x, "z": b.pos.z,
 				"reach": b.length * 0.5 + maxf(low.x, high.x) + IslandData.BRIDGE_HALF_WIDTH})
 	for b in data.buildings:
-		if b.kind == "field" or BuildingPlan.enterable(b.kind):
+		if b.kind == "field" or BuildingPlan.enterable(b.kind) or BuildingPlan.is_prop(b.kind):
 			continue
 		var box := {"inv": Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse(),
 				"size": b.size, "gate": b.kind == "castle_gate"}

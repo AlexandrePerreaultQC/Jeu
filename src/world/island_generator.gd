@@ -4,6 +4,7 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
@@ -54,6 +55,7 @@ func _run(seed_value: int) -> IslandData:
 	_build_roads()
 	_place_castle()
 	_place_houses()
+	_place_places()
 	_mark_blocked()
 	_place_spawns()
 	_grow_trees()
@@ -511,8 +513,10 @@ func _find_bridges(road: PackedVector2Array) -> void:
 
 # --- Château et maisons -----------------------------------------------------
 
-func _add_building(kind: String, p: Vector2, rot: float, size: Vector3, y := NAN) -> void:
-	d.buildings.append({"kind": kind, "rot": rot, "size": size, "tint": rng.randf(),
+## tint : NAN pour le tirer du hasard principal.
+func _add_building(kind: String, p: Vector2, rot: float, size: Vector3, y := NAN, tint := NAN) -> void:
+	d.buildings.append({"kind": kind, "rot": rot, "size": size,
+			"tint": rng.randf() if is_nan(tint) else tint,
 			"pos": Vector3(p.x, d.height_at(p.x, p.y) if is_nan(y) else y, p.y)})
 
 
@@ -633,11 +637,97 @@ func _level_site(p: Vector2, size: Vector3, rot: float) -> bool:
 	return true
 
 
+# --- Lieux isolés ----------------------------------------------------------
+
+## Chalets, scieries... (place_catalog.gd). Un hasard à part : ces lieux ne déplacent ni les
+## villages ni les départs.
+func _place_places() -> void:
+	var local := RandomNumberGenerator.new()
+	local.seed = hash([d.seed_value, "places"])
+	var forest := _noise(6, 170.0, 2) # le même bruit que les arbres
+	for kind: String in PlaceCatalog.PLACES:
+		var spec: Dictionary = PlaceCatalog.PLACES[kind]
+		for k in int(spec.count):
+			var zone: Array = spec.zones[k % spec.zones.size()]
+			var best := Vector2.INF
+			var best_score := -INF
+			var found := 0
+			for attempt in 1500:
+				var p := Vector2.from_angle(local.randf() * TAU) \
+						* local.randf_range(spec.gap.castle, PlaceCatalog.FARTHEST)
+				if not _place_fits(p, spec, zone):
+					continue
+				found += 1
+				var score := forest.get_noise_2d(p.x, p.y) if spec.forest else 0.0
+				if score > best_score:
+					best_score = score
+					best = p
+				if found >= (16 if spec.forest else 1):
+					break
+			if best != Vector2.INF:
+				_build_place(kind, spec, best, local)
+
+
+func _place_fits(p: Vector2, spec: Dictionary, zone: Array) -> bool:
+	var gap: Dictionary = spec.gap
+	var i := d.index_at(p.x, p.y)
+	if d.inland[i] < zone[0] or d.inland[i] > zone[1] or d.heights[i] < spec.height[0] or d.heights[i] > spec.height[1] \
+			or d.river_dist[i] < gap.river or d.road_dist[i] < gap.road or p.length() < gap.castle:
+		return false
+	for v in d.villages:
+		if p.distance_to(v.pos) < float(v.radius) + float(gap.village):
+			return false
+	for other in d.places:
+		if p.distance_to(other.pos) < gap.place:
+			return false
+	# Les départs sont sur la plage, droit vers le large.
+	var dir := p.normalized()
+	var r := HALF - 8.0
+	while r > 300.0 and d.height_at(dir.x * r, dir.y * r) < 1.0:
+		r -= 4.0
+	if r - p.length() < gap.spawn:
+		return false
+	# Terrain doux sur tout le replat et un peu autour.
+	var reach: float = Vector2(spec.pad).length() * 0.5 + 6.0
+	for ring: float in [0.0, 0.55, 1.0]:
+		for s in 8:
+			var q := p + Vector2.from_angle(s * TAU / 8.0) * reach * ring
+			if d.slope_at(q.x, q.y) > spec.slope or d.height_at(q.x, q.y) < 1.5:
+				return false
+	return true
+
+
+func _build_place(kind: String, spec: Dictionary, p: Vector2, local: RandomNumberGenerator) -> void:
+	var turn := local.randf() * TAU
+	var pad: Vector2 = spec.pad
+	if not _level_site(p, Vector3(pad.x, 0.0, pad.y), turn):
+		return
+	d.places.append({"kind": kind, "pos": p, "rot": turn, "building": d.buildings.size()})
+	for line: Array in spec.buildings:
+		var size: Vector3
+		if PlaceCatalog.PROPS.has(line[0]):
+			size = PlaceCatalog.PROPS[line[0]].size
+		else:
+			var style: Dictionary = HomeCatalog.HOMES[line[0]]
+			size = style.size_min
+			var share := local.randf()
+			size = size.lerp(style.size_max, share)
+		var at: Vector2 = p + (line[1] as Vector2).rotated(-turn)
+		_add_building(line[0], at, turn + float(line[2]), size, NAN, local.randf())
+
+
+func _in_place(p: Vector2) -> bool:
+	for place in d.places:
+		if p.distance_to(place.pos) < float(PlaceCatalog.PLACES[place.kind].clear):
+			return true
+	return false
+
+
 func _mark_blocked() -> void:
 	for b in d.buildings:
 		if b.kind == "field":
 			continue
-		var solid := not BuildingPlan.enterable(b.kind)
+		var solid := not (BuildingPlan.enterable(b.kind) or BuildingPlan.is_prop(b.kind))
 		var p := Vector2(b.pos.x, b.pos.z)
 		var half := Vector2(b.size.x, b.size.z) * 0.5 + Vector2(0.6, 0.6)
 		_for_cells(p, half.length() + CELL, func(i: int, _dist: float) -> void:
@@ -707,7 +797,7 @@ func _grow_trees() -> void:
 					kind = "pine" if h + rng.randf_range(-12.0, 12.0) > 42.0 else "oak"
 				elif roll > 0.99:
 					kind = "rock"
-			if kind == "" or _in_village(Vector2(x, z)):
+			if kind == "" or _in_village(Vector2(x, z)) or _in_place(Vector2(x, z)):
 				continue
 			# Les départs restent dégagés.
 			if _near_spawn(Vector2(x, z)):

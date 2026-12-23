@@ -12,6 +12,7 @@ signal fighter_died(id: int, by: int, cause: String, rank: int)
 signal arrow_fired(arrow: int, by: int, from: Vector3, dir: Vector3, speed: float, weapon: String)
 signal arrow_ended(arrow: int, pos: Vector3)
 signal item_picked(id: int, loot_id: int)
+signal chest_opened(id: int, chest: int)
 signal gates_opened
 signal match_over(winner_id: int)
 signal position_fixed(pos: Vector3)
@@ -31,6 +32,9 @@ var time := 0.0
 var alive := 50
 var gates_open := false
 var winner_id := 0
+var winner_team := -1
+var mode := Rules.DEFAULT_MODE ## clé de Rules.MODES, reçue à l'accueil
+var teams := Rules.FIGHTERS    ## équipes encore debout
 var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking": false, "damage": 1.0}
 ## Moi : {hp, armor, weapons: Array, slot, arrows, bandages, supplies (sorte -> quantité),
 ## heal_left, heal_item, cooldown, kills, rank, alive,
@@ -39,19 +43,25 @@ var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking"
 ## wanted_left (secondes avant l'oubli),
 ## mount (sorte de sa monture, "" à pied), mount_hp,
 ## mount_near (sorte de celle qu'on peut monter, "" sinon),
+## chest_near ({} sans coffre à portée, sinon {owned : l'ouvrir est un vol}),
 ## trade ({} loin d'un marchand, sinon {id, kind, deals}, voir trading.gd)}
 var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
 		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "kills": 0, "rank": 0, "alive": true,
 		"shield": 0, "stamina": 100.0, "winded": false, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,
 		"hidden": false, "crouched": false, "wanted": false, "wanted_left": 0.0, "mount": "", "mount_hp": 0.0,
-		"mount_near": "", "trade": {}}
+		"mount_near": "", "chest_near": {}, "trade": {}}
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
 ## shield, guard, stagger, draw, crouch, stowed (arme rangée, "" sinon), mount}
 var fighters := {}
+## Coéquipiers, même lointains ou morts : id -> {id, pos, heading, alive, hp, armor,
+## shield, weapons, slot}
+var allies := {}
 ## Animaux et habitants proches : id -> {id, kind, pos, heading, speed, weapon, armor,
 ## shield, guard, stagger, rider (numéro du cavalier, 0 sinon)}
 var creatures := {}
+## Coffres ouverts proches : numéro -> true (chests.gd).
+var open_chests := {}
 ## Objets proches : id -> {id, kind, item, amount, pos, owner (village volé, -1 sinon)}
 var loot := {}
 
@@ -115,6 +125,7 @@ func _read(msg: Dictionary) -> void:
 			my_id = msg.id
 			island_seed = msg.seed
 			match_seed = msg.match_seed
+			mode = msg.get("mode", Rules.DEFAULT_MODE)
 		"fix":
 			fix_pos = msg.pos
 			_move = {} # la position en attente est périmée
@@ -130,17 +141,24 @@ func _read_snapshot(msg: Dictionary) -> void:
 		return # arrivé dans le désordre
 	time = msg.time
 	alive = msg.alive
+	teams = msg.get("teams", msg.alive)
 	mist = msg.mist
 	me = msg.me
 	fighters.clear()
 	for info: Dictionary in msg.fighters:
 		if not _gone.has(info.id):
 			fighters[info.id] = info
+	allies.clear()
+	for info: Dictionary in msg.get("allies", []):
+		allies[info.id] = info
 	creatures.clear()
 	for info: Dictionary in msg.get("creatures", []):
 		_kinds[info.id] = info.kind
 		if not _gone.has(info.id):
 			creatures[info.id] = info
+	open_chests.clear()
+	for id: int in msg.get("chests", PackedInt32Array()):
+		open_chests[id] = true
 	loot.clear()
 	for item: Dictionary in msg.loot:
 		loot[item.id] = item
@@ -148,14 +166,28 @@ func _read_snapshot(msg: Dictionary) -> void:
 		_open_gates()
 
 
-## Pieds de tous les corps visibles, sauf moi et ma monture : combattants, animaux et habitants.
+## Pieds de tous les corps visibles, sauf moi, ma monture et mes alliés (on les traverse,
+## coups et flèches compris) : combattants, animaux et habitants.
 func bodies() -> PackedVector3Array:
 	var found := PackedVector3Array()
 	for group: Dictionary in [fighters, creatures]:
 		for info: Dictionary in group.values():
-			if info.get("rider", 0) != my_id or my_id == 0:
+			var owner: int = info.get("rider", 0)
+			if (owner != my_id or my_id == 0) and not is_ally(owner) and not is_ally(info.id):
 				found.append(info.pos)
 	return found
+
+
+## Ce numéro est-il celui d'un coéquipier ?
+func is_ally(id: int) -> bool:
+	var size: int = Rules.MODES[mode].team_size
+	return my_id > 0 and id > 0 and id != my_id and id <= Rules.FIGHTERS \
+			and Rules.team_of(id, size) == Rules.team_of(my_id, size)
+
+
+## Mon équipe a-t-elle gagné ?
+func won() -> bool:
+	return winner_id != 0 and (winner_id == my_id or is_ally(winner_id))
 
 
 ## « Un loup », ou "" si ce numéro est celui d'un combattant.
@@ -214,10 +246,13 @@ func _read_event(e: Dictionary) -> void:
 			arrow_ended.emit(e.arrow, e.pos)
 		"picked":
 			item_picked.emit(e.id, e.loot)
+		"opened":
+			chest_opened.emit(e.id, e.chest)
 		"gates":
 			_open_gates()
 		"over":
 			winner_id = e.winner
-			if winner_id == my_id:
+			winner_team = e.get("team", -1)
+			if won():
 				me.rank = 1
 			match_over.emit(winner_id)

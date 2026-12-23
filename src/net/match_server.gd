@@ -27,9 +27,10 @@ var _held := {}    ## id -> attaque maintenue selon le dernier message
 var _clicked := {} ## id -> attaque vue depuis le dernier tic (un clic bref compte)
 
 
-func start(data: IslandData, match_seed: int, humans: int) -> void:
+func start(data: IslandData, match_seed: int, humans: int,
+		mode := Rules.DEFAULT_MODE) -> void:
 	sim = MatchSim.new()
-	sim.setup(data, match_seed, humans)
+	sim.setup(data, match_seed, humans, mode)
 	nav = NavGrid.new()
 	nav.setup(data)
 	bots = BotDirector.new()
@@ -42,7 +43,7 @@ func start(data: IslandData, match_seed: int, humans: int) -> void:
 	for f in sim.fighters:
 		if f.human:
 			_queues[f.id] = [{"k": "welcome", "id": f.id, "seed": data.seed_value,
-					"match_seed": match_seed}, {"k": "fix", "pos": f.pos}, _snapshot(f)]
+					"match_seed": match_seed, "mode": sim.mode}, {"k": "fix", "pos": f.pos}, _snapshot(f)]
 
 
 func tick() -> void:
@@ -64,7 +65,7 @@ func tick() -> void:
 		for e in sim.events:
 			if _concerns(e, f):
 				events.append({"k": "event", "e": e.duplicate()})
-				urgent = urgent or e.t == "died" or e.t == "picked"
+				urgent = urgent or e.t == "died" or e.t == "picked" or e.t == "opened"
 		var queue: Array = _queues[id]
 		if id in sim.refused:
 			queue.append({"k": "fix", "pos": f.pos})
@@ -87,13 +88,35 @@ func _concerns(e: Dictionary, f: Fighter) -> bool:
 			pos = e.pos
 		_:
 			pos = sim.being(e.id).pos
-	return Vector2(pos.x - f.pos.x, pos.z - f.pos.z).length() <= Rules.SEE_FIGHTERS
+	var eye := _viewpoint(f)
+	return Vector2(pos.x - eye.x, pos.z - eye.z).length() <= Rules.SEE_FIGHTERS
+
+
+## D'où ce joueur regarde : son corps, ou l'allié encore debout s'il est tombé.
+func _viewpoint(f: Fighter) -> Vector3:
+	if not f.alive:
+		for mate in sim.members(f.team):
+			if mate.alive:
+				return mate.pos
+	return f.pos
+
+
+## L'état des coéquipiers, où qu'ils soient, vivants ou non.
+func _allies(f: Fighter) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for mate in sim.members(f.team):
+		if mate != f:
+			out.append({"id": mate.id, "pos": mate.pos, "heading": mate.heading, "alive": mate.alive,
+					"hp": mate.hp, "armor": mate.armor, "shield": mate.shield,
+					"weapons": mate.weapons.duplicate(), "slot": mate.active_slot})
+	return out
 
 
 func _snapshot(f: Fighter) -> Dictionary:
+	var eye := _viewpoint(f)
 	var horse := Riding.available(sim, f)
 	var others: Array[Dictionary] = []
-	for o in sim.fighters_near(f.pos, Rules.SEE_FIGHTERS):
+	for o in sim.fighters_near(eye, Rules.SEE_FIGHTERS):
 		if o != f:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
 					"weapon": o.weapon(), "armor": o.armor, "human": o.human, "shield": o.shield,
@@ -102,7 +125,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 					"stowed": o.weapons[1 - o.active_slot],
 					"mount": o.mount.kind if o.mount != null else ""})
 	var loot: Array[Dictionary] = []
-	for item in sim.loot_near(f.pos, Rules.SEE_LOOT):
+	for item in sim.loot_near(eye, Rules.SEE_LOOT):
 		loot.append(item.duplicate())
 	var me := {"hp": f.hp, "armor": f.armor, "weapons": f.weapons.duplicate(), "slot": f.active_slot,
 			"arrows": f.arrows, "bandages": f.bandages, "supplies": f.supplies.duplicate(),
@@ -116,10 +139,13 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"mount": f.mount.kind if f.mount != null else "",
 			"mount_hp": f.mount.hp if f.mount != null else 0.0,
 			"mount_near": horse.kind if horse != null else "",
+			"chest_near": sim.chests.prompt(sim, f),
 			"trade": Trading.offer(sim, f)}
-	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
+	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "teams": sim.teams_alive(), "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
-			"creatures": sim.population.infos(f.pos, Rules.SEE_CREATURES)}
+			"chests": sim.chests.open_ids(eye, Rules.SEE_LOOT),
+			"creatures": sim.population.infos(eye, Rules.SEE_CREATURES),
+			"allies": _allies(f)}
 
 
 ## Message d'un joueur : types et valeurs vérifiés, tout le reste est ignoré.
