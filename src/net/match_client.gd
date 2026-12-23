@@ -58,6 +58,9 @@ var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0,
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
 ## shield, guard, stagger, draw, crouch, stowed (arme rangée, "" sinon), mount}
 var fighters := {}
+## Mort : le combattant que le serveur me fait regarder, {} sinon :
+## {id, pos, hp, weapon, armor, kills, ally}
+var watch := {}
 ## Coéquipiers, même lointains ou morts : id -> {id, pos, heading, alive, hp, armor,
 ## shield, weapons, slot}
 var allies := {}
@@ -127,6 +130,12 @@ func send_action(action: String, value: int) -> void:
 		_link.send(msg)
 
 
+## Mort : 0 regarder la partie, 1 combattant suivant, -1 précédent (spectate.gd).
+func request_watch(step: int) -> void:
+	if _link != null:
+		_link.send({"k": "watch", "v": step})
+
+
 func _read(msg: Dictionary) -> void:
 	match msg.get("k"):
 		"welcome":
@@ -154,6 +163,7 @@ func _read_snapshot(msg: Dictionary) -> void:
 	teams = msg.get("teams", msg.alive)
 	mist = msg.mist
 	me = msg.me
+	watch = msg.get("watch", {})
 	fighters.clear()
 	for info: Dictionary in msg.fighters:
 		if not _gone.has(info.id):

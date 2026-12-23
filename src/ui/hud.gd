@@ -9,6 +9,7 @@ const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Compass := preload("res://src/ui/compass.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
+const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
 const Crown := preload("res://src/game/crown.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
@@ -50,14 +51,18 @@ const CALL_SECONDS := 1.2
 const BANNER_SECONDS := 5.0
 
 signal mode_chosen(mode: String) ## à l'écran de fin
+signal watch_requested          ## bouton « Regarder la partie »
 
 var can_choose := false ## hors ligne : on peut changer de mode à la fin
+var show_results := false ## mort et spectateur : l'écran de fin est demandé
 
 var _ally_rows := {}    ## id -> {panel, bar, label}
 var _column: VBoxContainer
 var _vitals: PanelContainer
 var _arms: VBoxContainer
-var _spectate: VBoxContainer
+var _spectate: SpectatorPanel
+var _watch_button: Button
+var _end_since := 0      ## instant d'apparition de l'écran de fin
 var _data: IslandData
 var _player: Node3D
 var _client: MatchClient
@@ -362,10 +367,9 @@ func _build_game() -> void:
 	_feed = _box(_game, 2)
 	_anchor(_feed, Vector2(1, 0), Vector2(-20, 14))
 
-	_spectate = _box(_game, 6)
-	_anchor(_spectate, Vector2(0.5, 1), Vector2(0, -40))
-	_centered(_spectate, 36, Rules.ALLY_COLOR).text = "Votre allié se bat encore"
-	_centered(_spectate, 20).text = "Vous êtes à terre. La caméra le suit — R : nouvelle partie"
+	_spectate = SpectatorPanel.new()
+	_game.add_child(_spectate)
+	_anchor(_spectate, Vector2(0.5, 1), Vector2(0, -24))
 	_spectate.visible = false
 
 
@@ -380,6 +384,16 @@ func _build_end() -> void:
 	_end_title = _centered(box, 110)
 	_end_title.add_theme_constant_override("outline_size", 16)
 	_end_detail = _centered(box, 30)
+	_watch_button = Button.new()
+	_watch_button.text = "V · Regarder la partie"
+	_watch_button.add_theme_font_size_override("font_size", 22)
+	_watch_button.custom_minimum_size = Vector2(300, 48)
+	_watch_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_watch_button.focus_mode = Control.FOCUS_NONE
+	_watch_button.pressed.connect(func() -> void:
+		if can_watch():
+			watch_requested.emit())
+	box.add_child(_watch_button)
 	_centered(box, 26, GOLD).text = "R : rejouer"
 	if can_choose:
 		_centered(box, 20).text = "Ou changer de mode :"
@@ -740,11 +754,15 @@ func _show_end() -> void:
 		if _client.winner_id != 0:
 			lines += "\n" + _winners(size)
 	_end_detail.text = lines
-	if not _end.visible and can_choose:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # les boutons de mode
+	if not _end.visible:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # les boutons
+	_watch_button.visible = _client.winner_id == 0 and not _client.me.alive
+	if _end_since == 0:
+		_end_since = Time.get_ticks_msec()
 	_end.visible = true
 	_help.visible = false
 	_game.visible = false
+	_spectate.visible = false
 	_map_root.visible = false
 
 
@@ -758,10 +776,17 @@ func _winners(size: int) -> String:
 	return "Gagnants : le %s des combattants %s" % [Rules.MODES[_client.mode].team, " et ".join(ids)]
 
 
-## Mort, mais un allié se bat encore : on le regarde avant l'écran de fin.
+## Mort, et le serveur me fait regarder quelqu'un (l'allié, ou un autre à ma demande).
 func _spectating() -> bool:
-	return not _client.me.alive and _client.winner_id == 0 and int(_client.me.rank) <= 0 \
-			and _client.allies.values().any(func(a: Dictionary) -> bool: return a.alive)
+	return not _client.me.alive and _client.winner_id == 0 and not _client.watch.is_empty() \
+			and not show_results
+
+
+## « Regarder la partie » est-il possible ? Pas avant END_DELAY : V sert aussi à bloquer,
+## et l'on peut mourir en pleine action.
+func can_watch() -> bool:
+	return _end != null and _client.winner_id == 0 and (not _end.visible
+			or Time.get_ticks_msec() - _end_since >= END_DELAY * 1000.0)
 
 
 ## Une petite barre par coéquipier : vie, distance, arme ; « à terre » s'il est mort.
@@ -886,6 +911,8 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_update_allies(p)
 	_update_status(p)
 	if spectating: # plus rien à moi à afficher
+		_wanted_label.visible = false
+		_spectate.show_watch(_client.watch, _who(_client.watch.id), can_choose)
 		for node: Control in [_heal_box, _call_label, _banner, _pickup_label, _mount_label, _trade_panel]:
 			node.visible = false
 		return

@@ -56,6 +56,7 @@ var kills := 0
 var rank := 0                      ## 0 tant que la partie continue pour lui
 var last_hurt_by := 0              ## 0 : personne ou la brume
 var last_hurt_time := -1000.0
+var killed_by := 0                 ## qui l'a abattu (0 : la brume, ou encore debout)
 var intent := Intent.new()
 # Combat (docs/combat.md, § 3).
 var shield := 0

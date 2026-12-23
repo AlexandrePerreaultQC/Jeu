@@ -46,6 +46,7 @@ var winner_team := -1
 var mode := Rules.DEFAULT_MODE ## clé de Rules.MODES
 var team_size := 1
 var events: Array[Dictionary] = []
+var spectated := {} ## numéro -> true : suivis par un joueur mort (spectate.gd)
 var refused: Array[int] = [] ## humains dont la position proposée a été refusée à ce tic
 ## Compteurs de la partie, pour les tests et le lot.
 var counts := {"melee": 0, "guards": 0, "parries": 0, "breaks": 0, "rolls": 0, "swaps": 0}
@@ -79,6 +80,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	gate_time = -1.0
 	mist = Rules.mist_at(0.0, -1.0)
 	winner_id = 0
+	spectated = {}
 	events.clear()
 	refused.clear()
 	loot.clear()
@@ -167,13 +169,13 @@ static func _extras(standing: Dictionary) -> int:
 	return total
 
 
-## Autour de qui le monde vit à chaque tic : les humains, et l'allié que suit un humain mort.
+## Autour de qui le monde vit à chaque tic : les humains, et ceux que suit un humain mort.
 func watched() -> Array[Fighter]:
 	var teams := {}
 	for f in fighters:
 		if f.human:
 			teams[f.team] = true
-	return fighters.filter(func(f: Fighter) -> bool: return f.alive and teams.has(f.team))
+	return fighters.filter(func(f: Fighter) -> bool: return f.alive and (teams.has(f.team) or spectated.has(f.id)))
 
 
 ## Un combattant, un animal ou un habitant, par son numéro.
@@ -1112,6 +1114,7 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	if f.mount != null:
 		Riding.dismount(self, f)
 	f.alive = false
+	f.killed_by = by
 	f.speed = 0.0
 	f.heal_left = 0.0
 	f.swing = ""

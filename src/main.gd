@@ -18,12 +18,11 @@ const Ambience := preload("res://src/view/ambience.gd")
 const Weather := preload("res://src/world/weather.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const Crown := preload("res://src/game/crown.gd")
+const Spectator := preload("res://src/player/spectator.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
 const OFFLINE_DELAY := 0.07 ## retard d'affichage hors ligne : un peu plus d'un tic
-const SPECTATE_SMOOTH := 12.0 ## la caméra rejoint l'allié suivi (par seconde)
-const SPECTATE_JUMP := 15.0   ## au-delà, elle saute directement à lui
 
 enum Mode { OFFLINE, WALK, ONLINE }
 
@@ -39,6 +38,7 @@ var server: MatchServer ## hors ligne seulement
 var client: MatchClient
 var _link: RefCounted
 var _match_view: Node3D
+var _spectator: Spectator ## regarder la partie après la mort
 var _ambience: Ambience
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
@@ -224,28 +224,12 @@ func _physics_process(delta: float) -> void:
 				near.append(at)
 	player.blockers = near
 	client.update(delta)
-	_follow_ally(delta)
+	_spectator.follow(delta)
 	if _view.has_method("set_open_chests"):
 		_view.set_open_chests(client.open_chests)
 	if mode == Mode.ONLINE and (_link as EnetLink).failed and client.winner_id == 0:
 		_loading.visible = true
 		_loading_label.text = "Connexion perdue"
-
-
-## Mort pendant que l'allié se bat encore : la caméra le suit.
-func _follow_ally(delta: float) -> void:
-	if client.me.alive:
-		return
-	for mate: Dictionary in client.allies.values():
-		if mate.alive:
-			var to: Vector3 = mate.pos
-			var near := player.global_position.distance_to(to) < SPECTATE_JUMP
-			player.set_ghost(true)
-			player.velocity = Vector3.ZERO
-			player.global_position = player.global_position.lerp(to,
-					minf(delta * SPECTATE_SMOOTH, 1.0)) if near else to
-			return
-	player.set_ghost(false) # l'allié est tombé à son tour : le sol nous retient de nouveau
 
 
 func _show_island(island: IslandData, map: Image) -> void:
@@ -303,6 +287,10 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud.mode_chosen.connect(_on_mode_chosen)
 	add_child(_hud)
 	_hud.setup(data, player, map, client)
+	if client != null:
+		_spectator = Spectator.new()
+		add_child(_spectator)
+		_spectator.setup(client, player, _hud)
 	_late = 0.0
 	_loading.visible = false
 
@@ -363,11 +351,12 @@ func _add_missing_lights() -> void:
 func _free_island() -> void:
 	_confirm_until = 0
 	_notice.visible = false
-	for node: Node in [_hud, _ambience, _match_view, player, _view]:
+	for node: Node in [_spectator, _hud, _ambience, _match_view, player, _view]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
 	_hud = null
+	_spectator = null
 	_match_view = null
 	_ambience = null
 	# Hors ligne, la partie disparaît avec l'île ; en réseau, le client reste.
