@@ -61,6 +61,12 @@ Affichage seul : murs, portes, fenêtres et collisions n'ont pas changé.
 Chaque maison a sa propre clarté. Le menu dessin (planches, rangs de tuiles, joints) n'a pas
 d'ombre et disparaît au-delà de 130 m ; colombages, chaînages, lucarnes et bannières restent.
 
+## Corrigé (défaut 8 : sol vide des bourgs et de la cour)
+
+Pavés (bourgs riches, place des bourgs moyens, cour), terre battue ou dalles devant les
+portes, charrettes, foin, tonneaux, caisses, bois, étals, râteliers, allées, tapis et
+bannières (détails dans `monde.md`).
+
 ## Où changer quoi
 
 | Pour changer | Modifier |

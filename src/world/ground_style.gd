@@ -43,6 +43,12 @@ const GRAIN_TONE: Array[float] = [0.035, 0.075, 0.06, 0.06, 0.06]
 const GRAIN_TINT: Array[float] = [0.02, 0.03, 0.02, 0.035, 0.07]
 const GRAIN_TILT: Array[float] = [0.04, 0.34, 0.08, 0.06, 0.08]
 
+# Pavés dessinés par le shader sur les sols pavés (bourgs riches, places, cour).
+const COBBLE_SIZE := Vector2(0.85, 0.6) ## mètres
+const COBBLE_TONE := 0.11     ## écart de clarté d'un pavé à l'autre
+const COBBLE_JOINT := 0.24    ## assombrissement des joints
+const SQUARE_RADIUS := 10.0   ## place pavée autour du puits d'un bourg de l'arrière-pays
+
 # Petits objets posés au sol près du joueur (ground_details.gd). Tous bas (moins de
 # 25 cm) et sans collision : ils ne cachent personne et ne gênent aucun pas.
 # on : sorte de sol ; shape : « pebble », « shell », « tuft » ou « flower » ;

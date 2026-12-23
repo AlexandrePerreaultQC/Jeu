@@ -34,8 +34,21 @@ func _tour() -> void:
 		var side: Vector3 = last.pos + basis * Vector3(last.size.x * 0.5 + 6.0, 0, -last.size.z * 0.5 - 4.0)
 		await _view("pignon%d" % tier, _ground(side), last.pos - side, -0.02)
 
+	# Chaque sorte de décor, vue de devant (un peu de côté).
+	for kind: String in ["cart", "hay", "barrels", "crates", "firewood", "stall", "rack"]:
+		var found: Array = _data.buildings.filter(func(b: Dictionary) -> bool:
+				return b.kind == kind and Vector2(b.pos.x, b.pos.z).length() > 80.0)
+		if found.is_empty() or kind == "rack":
+			continue
+		var b: Dictionary = found[0]
+		var turn := Basis(Vector3.UP, b.rot)
+		var from: Vector3 = b.pos + turn * Vector3(2.0, 0, 4.0)
+		await _view("decor_" + kind, _ground(from), b.pos - from, -0.22)
+
 	var y: float = _data.castle_y
 	_sim.gate_time = 0.0
 	_main._view.open_gates()
 	await _view("cour", Vector3(8, y + 0.1, 34), Vector3(-0.25, 0, -1), 0.0)
+	await _view("cour_rempart", Vector3(20, y + 0.1, 41), Vector3(0.3, 0, 1), -0.08)
+	await _view("cour_rempart2", Vector3(-22, y + 0.1, 41), Vector3(-0.5, 0, 1), -0.1)
 	await _view("cour_cote", Vector3(-38, y + 0.1, 30), Vector3(1, 0, -0.55), -0.1)

@@ -6,6 +6,7 @@ const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
+const DecorMesh := preload("res://src/world/decor_mesh.gd")
 
 const FLOOR := BuildingPlan.FLOOR
 const STONE := Color(0.66, 0.63, 0.58)
@@ -306,6 +307,8 @@ static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Ve
 	const CUT := Color(0.83, 0.66, 0.42)
 	var h := size * 0.5
 	match shape:
+		"cart", "hay", "barrels", "crates", "firewood", "stall", "rack":
+			DecorMesh.build(mb, xf, shape, size, tint)
 		"logs": # rondins couchés le long de z, en tas
 			var across := 4
 			var r := size.x / across * 0.5

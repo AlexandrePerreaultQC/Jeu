@@ -17,6 +17,7 @@ const BushShader := preload("res://shaders/bush.gdshader")
 const GroundShader := preload("res://shaders/ground.gdshader")
 const Style := preload("res://src/world/ground_style.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
+const VillageDressing := preload("res://src/view/village_dressing.gd")
 
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -118,6 +119,10 @@ func build(island) -> void:
 	_build_grass()
 	_flush_chunks()
 	_flush_fine()
+	var dressing := VillageDressing.new()
+	dressing.name = "Sol_bourgs"
+	add_child(dressing)
+	dressing.setup(data, _solid)
 	_details = GroundDetails.new()
 	add_child(_details)
 	var marks := _ground_marks(data)
@@ -261,6 +266,10 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 				c = PAVING.lerp(DIRT, 0.25)
 				kind = Style.KIND_PAVING
 				break
+			elif v.tier == 2 and p.distance_to(v.pos + Vector2(5.5, 5.5)) < Style.SQUARE_RADIUS:
+				c = PAVING.lerp(DIRT, 0.15) # la place du puits
+				kind = Style.KIND_PAVING
+				break
 			elif v.tier == 2 and p.distance_to(v.pos) < v.radius * 0.45:
 				c = DIRT.lerp(c, 0.35)
 				kind = Style.KIND_DIRT
@@ -292,6 +301,9 @@ static func _ground_material() -> ShaderMaterial:
 	m.set_shader_parameter("cell_tone", PackedFloat32Array(Style.GRAIN_TONE))
 	m.set_shader_parameter("cell_tint", PackedFloat32Array(Style.GRAIN_TINT))
 	m.set_shader_parameter("cell_tilt", PackedFloat32Array(Style.GRAIN_TILT))
+	m.set_shader_parameter("cobble_size", Style.COBBLE_SIZE)
+	m.set_shader_parameter("cobble_tone", Style.COBBLE_TONE)
+	m.set_shader_parameter("cobble_joint", Style.COBBLE_JOINT)
 	return m
 
 
