@@ -17,7 +17,7 @@ const HELP_SECONDS := 12.0
 const HELP := "ZQSD / WASD ou flèches : marcher — Maj : courir — Espace : sauter\n" \
 		+ "Souris : regarder — molette : distance — Échap : libérer la souris\n" \
 		+ "M : carte — F : vol libre (Espace : monter, C : descendre) — R : nouvelle île"
-const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter, grimper (en avançant contre un mur) — C : s'accroupir — Clic gauche : attaquer\n" \
+const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter — C : s'accroupir — Clic gauche : attaquer\n" \
 		+ "Clic droit ou V (maintenu) : bloquer, parer — Ctrl gauche ou bouton latéral : rouler\n" \
 		+ "Arc : maintenir le clic gauche pour bander, relâcher pour tirer — clic droit ou V : viser\n" \
 		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \

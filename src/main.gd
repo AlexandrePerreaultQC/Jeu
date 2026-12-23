@@ -161,7 +161,7 @@ func _physics_process(delta: float) -> void:
 	if player.controls_enabled:
 		client.send_move(player.move_dir, player.wants_run, player.aim_direction(),
 				player.wants_attack, player.global_position,
-				player.wants_block, player.crouching, player.climbing)
+				player.wants_block, player.crouching)
 	var near := PackedVector3Array()
 	if player.controls_enabled:
 		for at in seen:

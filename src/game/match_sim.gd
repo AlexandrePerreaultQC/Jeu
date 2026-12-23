@@ -9,7 +9,6 @@ const LootTable := preload("res://src/game/loot_table.gd")
 const Weather := preload("res://src/world/weather.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
-const Climbing := preload("res://src/game/climbing.gd")
 const Population := preload("res://src/creatures/population.gd")
 
 const LOOT_HASH := 32.0
@@ -180,7 +179,7 @@ func step() -> void:
 		var f := turns[k]
 		if f.draw >= 0.0:
 			_hold_bow(f, spans[k])
-		elif f.intent.attack and f.cooldown < 0.001 and not f.busy() and not f.climbing:
+		elif f.intent.attack and f.cooldown < 0.001 and not f.busy():
 			_start_attack(f)
 		f.intent.lower = false
 	for k in turns.size():
@@ -222,9 +221,6 @@ func _act(f: Fighter, dt: float) -> void:
 	_count_down(f, dt)
 	_breathe(f)
 	var i := f.intent
-	if f.climbing: # les deux mains sont prises
-		f.draw = -1.0
-		interrupt(f)
 	if i.mount:
 		i.mount = false
 		Riding.toggle(self, f)
@@ -276,8 +272,7 @@ func _act(f: Fighter, dt: float) -> void:
 		f.guard_lock = 1
 	elif f.guard_lock == 2 and i.block and f.stamina >= Rules.GUARD_REARM - 0.001:
 		f.guard_lock = 0
-	f.guard = i.block and able and f.guard_lock == 0 and f.stamina > 0.0 and not f.busy() \
-			and not f.climbing
+	f.guard = i.block and able and f.guard_lock == 0 and f.stamina > 0.0 and not f.busy()
 	if f.guard:
 		f.heal_left = 0.0 # lever la garde annule le soin, sans consommer le bandage
 
@@ -390,10 +385,9 @@ func _tired(f: Fighter) -> void:
 
 ## Roulade demandée et possible : refusée dans la mer profonde ou en l'air.
 func _start_roll(f: Fighter) -> void:
-	var floor_y := maxf(ground.ground_y(f.pos.x, f.pos.z), # un toit est un sol
-			ground.climbing.support(f.pos.x, f.pos.z, f.pos.y + Rules.CLIMB_STEP))
+	var floor_y := ground.ground_y(f.pos.x, f.pos.z)
 	var deep := _swims(f)
-	if deep or f.climbing or f.pos.y > floor_y + AIR_HEIGHT:
+	if deep or f.pos.y > floor_y + AIR_HEIGHT:
 		return
 	f.roll_wait = 0.0
 	if not _spend(f, Rules.ROLL_COST):
@@ -421,11 +415,6 @@ func _move(f: Fighter, dt: float) -> void:
 	var sprint := i.run and not (fighter and f.winded)
 	var hp := f.hp if fighter else Rules.MAX_HP
 	if f.human:
-		f.air_time += dt
-		if f.air_time > Rules.AIR_GRACE:
-			f.air_ceiling -= Rules.AIR_SINK * dt
-		f.rise_left = minf(f.rise_left + Rules.CLIMB_SPEED * CLAIM_SLACK * dt,
-				Rules.CLIMB_MARGIN + Rules.CLIMB_SPEED * CLAIM_BANK)
 		if i.has_claim:
 			i.has_claim = false
 			_apply_claim(f, i.claim)
@@ -472,8 +461,7 @@ func _move(f: Fighter, dt: float) -> void:
 	f.speed = moved.length() / dt
 	# Une course qui coûte : demandée, permise et réellement plus rapide que la marche.
 	# La position d'un humain arrive par paquets : sa demande de marche suffit.
-	_hang(f)
-	f.running = fighter and sprint and f.mount == null and f.roll_left <= 0.0 and not f.climbing \
+	f.running = fighter and sprint and f.mount == null and f.roll_left <= 0.0 \
 			and (moved.length_squared() > 0.000001
 					or (f.human and i.move_dir.length_squared() > 0.01)) \
 			and _faster_than_walk(f) and not _swims(f)
@@ -490,49 +478,6 @@ func _move(f: Fighter, dt: float) -> void:
 	if (i.attack or f.guard or f.aiming or f.swing != "" or f.draw >= 0.0 or backing) \
 			and (i.aim.x != 0.0 or i.aim.z != 0.0):
 		f.heading = atan2(-i.aim.x, -i.aim.z)
-
-
-## Agrippé : il le demande, il a du souffle, un mur est à portée et ses pieds ont
-## quitté le sol. Il regarde alors le mur.
-func _hang(f: Fighter) -> void:
-	f.climbing = false
-	if not _may_climb(f) or f.pos.y <= ground.ground_y(f.pos.x, f.pos.z) + 0.1:
-		return
-	var wall := ground.climbing.wall_near(f.pos)
-	if wall.is_empty() or f.pos.y <= ground.climbing.support(f.pos.x, f.pos.z, f.pos.y) + 0.1:
-		return
-	f.climbing = true
-	var toward: Vector2 = wall.toward
-	f.heading = atan2(-toward.x, -toward.y)
-
-
-## Les bots ne grimpent pas. Ni à cheval, ni à bout de souffle, ni devant le château fermé.
-func _may_climb(f: Fighter) -> bool:
-	return f.human and f.intent.climb and f.mount == null and f.roll_left <= 0.0 \
-			and f.stagger_left <= 0.0 and not f.winded and f.stamina > 0.0 \
-			and (gate_time >= 0.0 or not Climbing.in_keep_out(f.pos))
-
-
-## Hauteur proposée par un humain : un saut au-dessus d'un appui, une escalade payée,
-## ou la suite d'une chute. Rien d'autre ne fait monter.
-func _height_allowed(f: Fighter, claim: Vector3, floor_y: float, dist: float) -> bool:
-	if gate_time < 0.0 and Climbing.in_keep_out(claim):
-		return claim.y <= floor_y + Rules.JUMP_ALLOW
-	# Déjà en hauteur, on remonte une pente de toit d'autant qu'on avance.
-	var reach := f.pos.y + Rules.CLIMB_STEP + (dist if f.pos.y > floor_y + Rules.JUMP_ALLOW else 0.0)
-	var base := maxf(floor_y, ground.climbing.support(claim.x, claim.z, reach))
-	if claim.y <= base + Rules.JUMP_ALLOW:
-		f.air_ceiling = base + Rules.JUMP_ALLOW
-		f.air_time = 0.0
-		return true
-	var rise := claim.y - f.pos.y
-	if _may_climb(f) and rise <= f.rise_left + 0.001 \
-			and not ground.climbing.wall_near(claim).is_empty():
-		f.rise_left -= maxf(rise, 0.0)
-		f.air_ceiling = claim.y
-		f.air_time = 0.0
-		return true
-	return claim.y <= f.air_ceiling + 0.01
 
 
 ## Aucun geste ne ramène la course au pas.
@@ -633,12 +578,10 @@ func _apply_claim(f: Fighter, claim: Vector3) -> void:
 			and absf(claim.x) <= limit and absf(claim.z) <= limit
 	if ok:
 		var floor_y := maxf(ground.ground_y(claim.x, claim.z), SWIM_Y)
-		ok = claim.y >= floor_y - 2.0
-		if ok and gate_time < 0.0:
-			var half := IslandData.CASTLE_HALF
-			ok = (maxf(absf(claim.x), absf(claim.z)) < half) == (maxf(absf(f.pos.x), absf(f.pos.z)) < half)
-		# En dernier : elle dépense l'avance d'escalade.
-		ok = ok and _height_allowed(f, claim, floor_y, dist)
+		ok = claim.y >= floor_y - 2.0 and claim.y <= floor_y + 15.0
+	if ok and gate_time < 0.0:
+		var half := IslandData.CASTLE_HALF
+		ok = (maxf(absf(claim.x), absf(claim.z)) < half) == (maxf(absf(f.pos.x), absf(f.pos.z)) < half)
 	if ok:
 		f.pos = claim
 		_budget[f.id] = budget - dist
@@ -759,11 +702,6 @@ func _recover(f: Fighter, dt: float) -> void:
 			f.stamina = 0.0
 			f.guard = false
 			f.guard_lock = 1
-		return
-	if f.climbing:
-		f.stamina = maxf(f.stamina - Rules.CLIMB_DRAIN * dt, 0.0)
-		f.stamina_wait = Rules.STAMINA_DELAY
-		_breathe(f)
 		return
 	if f.running:
 		f.stamina = maxf(f.stamina - Rules.RUN_DRAIN * dt, 0.0)
@@ -1073,7 +1011,6 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 		Riding.dismount(self, f)
 	f.alive = false
 	f.speed = 0.0
-	f.climbing = false
 	f.heal_left = 0.0
 	f.swing = ""
 	f.windup_left = 0.0

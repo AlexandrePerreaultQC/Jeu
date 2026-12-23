@@ -98,7 +98,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
 					"weapon": o.weapon(), "armor": o.armor, "human": o.human, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw,
-					"crouch": o.crouched, "climb": o.climbing,
+					"crouch": o.crouched,
 					"stowed": o.weapons[1 - o.active_slot],
 					"mount": o.mount.kind if o.mount != null else ""})
 	var loot: Array[Dictionary] = []
@@ -168,8 +168,7 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 			return
 	if typeof(msg.get("run")) != TYPE_BOOL or typeof(msg.get("attack")) != TYPE_BOOL \
 			or typeof(msg.get("block", false)) != TYPE_BOOL \
-			or typeof(msg.get("crouch", false)) != TYPE_BOOL \
-			or typeof(msg.get("climb", false)) != TYPE_BOOL:
+			or typeof(msg.get("crouch", false)) != TYPE_BOOL:
 		return
 	var aim: Vector3 = msg.aim
 	if aim.length_squared() < 0.0001 or aim.length_squared() > 4.0:
@@ -179,7 +178,6 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 	f.intent.run = msg.run
 	f.intent.block = msg.get("block", false)
 	f.intent.crouch = msg.get("crouch", false)
-	f.intent.climb = msg.get("climb", false)
 	f.intent.aim = aim.normalized()
 	_held[f.id] = msg.attack
 	if msg.attack:

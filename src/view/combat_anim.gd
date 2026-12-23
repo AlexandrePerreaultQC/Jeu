@@ -13,11 +13,6 @@ const CROUCH_BLEND := 0.15  ## secondes pour s'accroupir ou se relever
 ## tibias repliés. Réglés pour que les pieds touchent le sol avec Rules.CROUCH_DROP.
 const CROUCH_THIGH: Array[float] = [1.3, 0.9]
 const CROUCH_KNEE: Array[float] = [2.0, 2.05]
-## Escalade : une main et le pied opposé montent ensemble (radians ; rythme en rad/s).
-const CLIMB_RATE := 7.0
-const CLIMB_ARM := Vector2(2.6, 0.5)    ## bras levés : milieu, amplitude
-const CLIMB_THIGH := Vector2(0.75, 0.55)
-const CLIMB_SHIN := Vector2(1.3, 0.5)
 
 ## Comment chaque arme se porte au repos, à la marche et à la course.
 ## arm : [min, max] de l'avancée du bras ; out : bras écarté du corps ; pitch : hausse de
@@ -45,7 +40,6 @@ var shown := "fists"        ## arme dessinée en ce moment
 var shield := 0
 var guard := false
 var stagger := false
-var climbing := false        ## agrippé à un mur : arme rangée, mains aux prises
 var stride := 0.0            ## foulée, de -1 à 1 : le bras qui porte l'arc la suit
 var crouch := 0.0            ## accroupi, de 0 à 1
 var mounted := false
@@ -143,9 +137,6 @@ func advance(delta: float) -> void:
 		shown = _old
 	else:
 		shown = equipped if equipped != "" else "fists"
-	if climbing:
-		attack = -1.0
-		shown = "fists"
 
 
 ## Traînée d'un coup de taille : { "visible", "yaw" }, autour de l'instant de l'impact.
@@ -167,20 +158,6 @@ func roll_transform(yaw: float) -> Transform3D:
 	var local := facing.inverse() * _roll_dir
 	var turn := facing * Basis(Vector3.UP.cross(local).normalized(), TAU * k)
 	return Transform3D(turn, HIPS - turn * HIPS + Vector3.DOWN * 0.12 * sin(k * PI))
-
-
-## Va-et-vient de l'escalade, de -1 à 1, commun aux bras et aux jambes.
-static func climb_cycle() -> float:
-	return sin(Time.get_ticks_msec() * 0.001 * CLIMB_RATE)
-
-
-## Cuisse et genou « i » agrippés au mur (le bras opposé est levé).
-static func climb_leg(i: int) -> float:
-	return CLIMB_THIGH.x + CLIMB_THIGH.y * climb_cycle() * (1.0 if i == 0 else -1.0)
-
-
-static func climb_knee(i: int) -> float:
-	return -(CLIMB_SHIN.x + CLIMB_SHIN.y * climb_cycle() * (1.0 if i == 0 else -1.0))
 
 
 ## Cuisse « i » (0 ou 1) : de la marche (walk) à la pose accroupie selon k (0 à 1).
@@ -227,14 +204,6 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 	if held.has("string"):
 		p.ra.x = float(held.ride_rest) if mounted else float(held.rest) + float(held.swing) * stride
 		p.carry = _carry_basis(held)
-	if climbing:
-		var s := climb_cycle()
-		p.la = Vector3(CLIMB_ARM.x + CLIMB_ARM.y * s, 0, -0.12)
-		p.ra = Vector3(CLIMB_ARM.x - CLIMB_ARM.y * s, 0, 0.12)
-		p.shield = _on_back()
-		p.lean = -0.08
-		p.free = 0.0
-		return p
 	if _roll >= 0.0:
 		p.la = Vector3(1.3, -0.4, 0)
 		p.ra = Vector3(1.3, 0.4, 0)

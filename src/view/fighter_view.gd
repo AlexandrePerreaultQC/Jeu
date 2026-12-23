@@ -87,7 +87,6 @@ func apply(info: Dictionary) -> void:
 	anim.equip(info.get("weapon", "fists"))
 	anim.guard = info.get("guard", false)
 	anim.stagger = info.get("stagger", false)
-	anim.climbing = info.get("climb", false)
 	var draw: float = info.get("draw", -1.0)
 	anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
 	anim.stowed = info.get("stowed", "")
@@ -232,9 +231,6 @@ func _animate(delta: float) -> void:
 		_legs[1].rotation.x = CombatAnim.crouch_leg(1, -swing, _crouch_k)
 	for i in 2:
 		_knees[i].rotation.x = CombatAnim.crouch_knee(i, _crouch_k)
-		if anim.climbing:
-			_legs[i].rotation.x = CombatAnim.climb_leg(i)
-			_knees[i].rotation.x = CombatAnim.climb_knee(i)
 	anim.advance(delta)
 	_set_weapon(anim.shown)
 	var left := swing * 0.8
