@@ -8,6 +8,7 @@ const TURNS := 16             ## directions essayées
 const RINGS := 4              ## cercles de contrôle du terrain
 const SLOPE := 2.0            ## dénivelé accepté (m)
 const DRY := 0.3              ## hauteur au-dessus de la mer
+const BUSH_FREE := 0.8        ## part du rayon sans buisson : on voit cibles et repères
 
 
 ## {centre: Vector2, forward: Vector2 (vers le village), radius, village (indice),
@@ -25,11 +26,13 @@ static func find(sim: RefCounted) -> Dictionary:
 				if home.village != village:
 					continue
 				var at := Vector2(home.xf.origin.x, home.xf.origin.z)
+				var bushes := _bushes_near(sim, at, SEARCH[-1] + radius)
 				for distance in SEARCH:
 					for turn in TURNS:
 						var centre := at + Vector2.from_angle(turn * TAU / TURNS) * distance
 						var relief := _relief(sim, centre, radius)
-						if relief >= 0.0 and relief < flattest:
+						if relief >= 0.0 and relief < flattest and bushes.all(func(b: Vector2) -> bool:
+								return b.distance_to(centre) > radius * BUSH_FREE):
 							flattest = relief
 							best = {"centre": centre, "forward": centre.direction_to(at),
 									"radius": radius, "village": village, "chest": k}
@@ -41,6 +44,15 @@ static func find(sim: RefCounted) -> Dictionary:
 	var v: Dictionary = sim.data.villages[order[0]]
 	return {"centre": v.pos, "forward": Vector2.UP, "radius": RADII[-1], "village": order[0],
 			"chest": 0}
+
+
+static func _bushes_near(sim: RefCounted, at: Vector2, radius: float) -> Array[Vector2]:
+	var found: Array[Vector2] = []
+	for bush: Dictionary in sim.data.bushes:
+		var p := Vector2(bush.pos.x, bush.pos.z)
+		if p.distance_to(at) <= radius:
+			found.append(p)
+	return found
 
 
 ## Dénivelé du disque s'il est entièrement libre, sec et hors des maisons ; -1 sinon.
