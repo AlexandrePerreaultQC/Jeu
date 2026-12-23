@@ -68,10 +68,35 @@ func _run() -> void:
 	var data = generator.generate(ISLAND)
 	for won: bool in [true, false]:
 		await _play(data, client_script, view_script, hud_script, won)
+	_display(data)
 	var failed := _failures > 0 or _errors.count > 0
 	print("view_test : %s (%d échec(s), %d erreur(s))" % ["ÉCHEC" if failed else "OK", _failures, _errors.count])
 	OS.remove_logger(_errors)
 	quit(1 if failed else 0)
+
+
+## Qualité d'affichage (display_settings.gd) et île construite avec chaque profil.
+func _display(data) -> void:
+	var settings: GDScript = load("res://src/view/display_settings.gd")
+	var path := "user://display_test.json"
+	_check(settings.load_choice(path) == settings.DEFAULT, "sans fichier : affichage normal")
+	settings.save_choice("leger", path)
+	_check(settings.load_choice(path) == "leger", "choix d'affichage gardé")
+	DirAccess.remove_absolute(path)
+	_check(settings.clean("n'importe quoi") == settings.DEFAULT, "profil inconnu refusé")
+	_check(settings.next("leger") == settings.DEFAULT, "les profils tournent en rond")
+	var island: GDScript = load("res://src/world/island_view.gd")
+	for key: String in settings.PRESETS:
+		_check(settings.PRESETS[key].keys() == settings.PRESETS[settings.DEFAULT].keys(),
+				"profil %s complet" % key)
+		var view: Node3D = island.new()
+		view.display = settings.PRESETS[key]
+		root.add_child(view)
+		view.build(data)
+		var bodies := view.find_children("*", "StaticBody3D", true, false)
+		_check(not bodies.is_empty() and bodies.all(func(b: Node) -> bool: return b.get_child_count() > 0),
+				"profil %s : corps de collision en place" % key)
+		view.free()
 
 
 func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDScript, won: bool) -> void:
