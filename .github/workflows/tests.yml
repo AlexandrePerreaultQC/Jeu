@@ -51,6 +51,9 @@ jobs:
       - name: Marchands
         run: '"$GODOT" --headless --path . -s tests/trading_test.gd'
 
+      - name: Lieux isolés et coffres
+        run: '"$GODOT" --headless --path . -s tests/places_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 

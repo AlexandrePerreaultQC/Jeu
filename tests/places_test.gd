@@ -1,0 +1,318 @@
+extends "res://tests/creatures_test.gd"
+## Lieux isolés et coffres : placement, butin, ouverture, vol, bots et réseau.
+## godot --headless --path . -s tests/places_test.gd -- --seed=1
+
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const Homes := preload("res://src/world/homes.gd")
+const Chests := preload("res://src/game/chests.gd")
+const MatchSim := preload("res://src/game/match_sim.gd")
+const IslandView := preload("res://src/world/island_view.gd")
+
+const ISLANDS := 4 ## îles examinées, à partir de celle demandée
+
+
+func _tests() -> void:
+	_test_places()
+	_test_loot_of_places()
+	_test_chest_opens_once()
+	_test_reach()
+	_test_contents_by_zone()
+	_test_theft_by_chest()
+	_test_free_places()
+	_test_forget_dead()
+	_test_bot_opens()
+	_test_network()
+	_test_lids()
+
+
+## Nombre et place des lieux ; porte dégagée et reliée à pied au château.
+func _test_places() -> void:
+	for s in range(_seed, _seed + ISLANDS):
+		var d := _data if s == _seed else IslandGenerator.generate(s)
+		var reach := d.walk_field()
+		var homes := Homes.new()
+		homes.setup(d)
+		var found := {}
+		for k in d.places.size():
+			var place: Dictionary = d.places[k]
+			var spec: Dictionary = PlaceCatalog.PLACES[place.kind]
+			var pos: Vector2 = place.pos
+			found[place.kind] = found.get(place.kind, 0) + 1
+			var e := d.inland[d.index_at(pos.x, pos.y)]
+			_check(spec.zones.any(func(z: Array) -> bool: return e >= z[0] - 0.01 and e <= z[1] + 0.01),
+					"île %d : %s hors de ses zones (%.2f)" % [s, place.kind, e])
+			_check(pos.length() >= spec.gap.castle, "île %d : %s près du château" % [s, place.kind])
+			for v in d.villages:
+				_check(pos.distance_to(v.pos) >= float(v.radius) + float(spec.gap.village),
+						"île %d : %s dans un village" % [s, place.kind])
+			for other in k:
+				_check(pos.distance_to(d.places[other].pos) >= 85.0, "île %d : deux lieux collés" % s)
+			for spawn in d.spawns:
+				_check(Vector2(spawn.x, spawn.z).distance_to(pos) > 35.0, "île %d : départ sur un lieu" % s)
+			var mine := homes.list.filter(func(h: Dictionary) -> bool: return h.index == place.building)
+			_check(mine.size() == 1, "île %d : %s sans bâtiment" % [s, place.kind])
+			if mine.is_empty():
+				continue
+			var home: Dictionary = mine[0]
+			_check(not d.buildings[home.index].has("village") and home.vacant, "un lieu a un propriétaire")
+			_check(homes.open_cell(d, home.outside, reach) >= 0 and homes.walk_clear(home.outside, home.inside),
+					"île %d : porte de %s %d bouchée" % [s, place.kind, k])
+		for kind: String in PlaceCatalog.PLACES:
+			_check(found.get(kind, 0) >= 1 and found.get(kind, 0) <= PlaceCatalog.PLACES[kind].count,
+					"île %d : %d %s" % [s, found.get(kind, 0), kind])
+	var again := IslandGenerator.generate(_seed)
+	_check(again.places == _data.places, "deux fois la même île, des lieux différents")
+
+
+func _near_place(sim: MatchSim, pos: Vector2) -> Array:
+	return sim.loot_near(Vector3(pos.x, 0, pos.y), 14.0).map(func(l: Dictionary) -> Array:
+			return [l.kind, l.item, l.owner])
+
+
+func _test_loot_of_places() -> void:
+	for thing: Array in Rules.BASIC_ITEMS + Rules.WOOD_ITEMS:
+		_check(thing[0] in ["weapon", "shield", "arrows"] or Rules.CONSUMABLES.has(thing[0]), "objet %s" % [thing])
+		_check(thing[0] != "weapon" or Rules.WEAPONS.has(thing[1]), "arme %s" % [thing])
+	for match_seed in [1, 2, 3]:
+		var sim := MatchSim.new()
+		sim.setup(_data, match_seed, 0)
+		for place in _data.places:
+			var loot: Dictionary = PlaceCatalog.PLACES[place.kind].loot
+			var near := _near_place(sim, place.pos)
+			_check(near.size() == loot.each.size() + int(loot.random), "%s : %d objets" % [place.kind, near.size()])
+			for thing: Array in loot.each:
+				_check([thing[0], thing[1], -1] in near, "%s sans %s %s" % [place.kind, thing[0], thing[1]])
+			var allowed: Array = loot.items.map(func(t: Array) -> Array: return [t[0], t[1], -1])
+			_check(near.all(func(l: Array) -> bool: return l in allowed), "%s : %s" % [place.kind, near])
+
+
+# --- Coffres ----------------------------------------------------------------
+
+## Une partie vidée, et un combattant devant le premier coffre qui convient (chez des
+## habitants de ce niveau, ou dans un lieu si tier vaut 0).
+func _at_chest(tier := 1, humans := 2) -> Dictionary:
+	var f := _arena(humans)
+	var sim := _server.sim
+	for id: int in sim.loot.keys():
+		sim.remove_loot(id)
+	for chest in sim.chests.list:
+		var home: Dictionary = sim.ground.homes.list[chest.home]
+		if tier == 0 and home.village < 0 or tier > 0 and home.village >= 0 \
+				and _data.villages[home.village].tier == tier:
+			f.pos = _at(chest.stand)
+			return chest
+	_check(false, "aucun coffre de niveau %d" % tier)
+	return {}
+
+
+func _count(events: Array[Dictionary], type: String) -> int:
+	return events.filter(func(e: Dictionary) -> bool: return e.t == type).size()
+
+
+func _test_chest_opens_once() -> void:
+	var chest := _at_chest()
+	var f := _server.sim.fighters[0]
+	var sim := _server.sim
+	var count: int = chest.items.size()
+	_check(count >= 1 and sim.loot.is_empty(), "coffre vide, ou contenu déjà au sol")
+	f.intent.pickup = Rules.PICK_NEAREST # la touche E
+	var events := _run_for(0.1)
+	_check(chest.open and _count(events, "opened") == 1 and sim.loot.size() == count,
+			"%d objets sortis au lieu de %d" % [sim.loot.size(), count])
+	var home: Dictionary = sim.ground.homes.list[chest.home]
+	for item: Dictionary in sim.loot.values():
+		var p := Vector2(item.pos.x, item.pos.z)
+		_check(sim.ground.is_free(p.x, p.y) and sim.ground.homes.at(p.x, p.y).get("id", -1) == home.id,
+				"objet tombé dans un meuble ou dehors")
+		var local: Vector3 = home.inv * (item.pos as Vector3)
+		_check(minf(home.half.x - absf(local.x), home.half.y - absf(local.z)) + 0.35 > Rules.PICKUP_RANGE
+				or home.half.x < 3.0, "objet à prendre à travers le mur")
+		_check(_server.nav.straight_clear(chest.stand, p), "objet inaccessible")
+	f.intent.open = chest.id
+	events = _run_for(0.1)
+	_check(_count(events, "opened") == 0 and sim.loot.size() <= count, "coffre ouvert deux fois")
+	_check(sim.chests.prompt(sim, f).is_empty(), "invite sur un coffre ouvert")
+
+
+func _test_reach() -> void:
+	for why: String in ["loin", "dehors", "en haut", "en selle", "mort", "autre"]:
+		var chest := _at_chest(2)
+		var sim := _server.sim
+		var f := sim.fighters[0]
+		var home: Dictionary = sim.ground.homes.list[chest.home]
+		var id: int = chest.id
+		match why:
+			"loin":
+				var far: Vector3 = home.inv * (chest.pos as Vector3)
+				f.pos = home.xf * Vector3(-signf(far.x) * (home.half.x - 1.0), 0.1, -signf(far.z) * (home.half.y - 1.0))
+			"dehors": # juste derrière le mur
+				var local: Vector3 = home.inv * (chest.pos as Vector3)
+				f.pos = home.xf * Vector3(local.x, 0, signf(local.z) * (home.half.y + 0.4))
+			"en haut":
+				f.pos.y += 2.5
+			"en selle":
+				f.mount = _spawn("pony", Vector2(5, 0))
+			"mort":
+				f.alive = false
+			"autre":
+				id += 1
+		_check(not sim.chests.open(sim, f, id), "coffre ouvert malgré : %s" % why)
+		_check(not chest.open, "coffre marqué ouvert : %s" % why)
+		f.mount = null
+	var near := _at_chest(2)
+	_check(_server.sim.chests.open(_server.sim, _server.sim.fighters[0], near.id), "coffre à portée refusé")
+
+
+func _test_contents_by_zone() -> void:
+	var sim := MatchSim.new()
+	sim.setup(_data, 1, 0)
+	_check(sim.chests.list.size() > 100, "%d coffres" % sim.chests.list.size())
+	var total := {1: 0, 2: 0, 3: 0}
+	var count := {1: 0, 2: 0, 3: 0}
+	for chest in sim.chests.list:
+		var home: Dictionary = sim.ground.homes.list[chest.home]
+		var items: Array = chest.items
+		_check(items.size() >= 1 and items.size() <= 3, "%d objets dans un coffre" % items.size())
+		if home.village < 0:
+			_check(chest.village == -1, "coffre d'un lieu à quelqu'un")
+			continue
+		var tier: int = _data.villages[home.village].tier
+		var table: Dictionary = Rules.LOOT[tier]
+		total[tier] += items.size()
+		count[tier] += 1
+		_check(chest.village == (-1 if home.vacant else home.village), "coffre mal attribué")
+		for item: Array in items:
+			match item[0]:
+				"weapon":
+					_check(item[1] in table.weapons, "arme %s au niveau %d" % [item[1], tier])
+				"armor":
+					_check(item[2] in table.armor, "armure %d au niveau %d" % [item[2], tier])
+				"shield":
+					_check(item[2] in table.shield, "bouclier %d au niveau %d" % [item[2], tier])
+				"arrows":
+					_check(item[2] == Rules.ARROW_BUNDLE, "flèches : %d" % item[2])
+				_:
+					_check(table.supplies.has(item[0]), "%s au niveau %d" % [item[0], tier])
+	_check(float(total[3]) / count[3] > float(total[1]) / count[1], "pas plus riche vers le centre : %s" % total)
+
+
+## Un habitant tourné vers le voleur, tout près.
+func _witness(f: Fighter) -> void:
+	var c := _spawn("farmer", Vector2.ZERO)
+	var home := _server.sim.ground.homes.at(f.pos.x, f.pos.z)
+	var side: Vector3 = (home.xf * Vector3(0, 0, 0) - f.pos) * Vector3(1, 0, 1)
+	c.pos = f.pos + side.limit_length(1.2)
+	c.heading = atan2(-(f.pos.x - c.pos.x), -(f.pos.z - c.pos.z))
+	_server.sim.population.moved(c)
+
+
+func _test_theft_by_chest() -> void:
+	for witnessed: bool in [true, false]:
+		var chest := _at_chest()
+		var sim := _server.sim
+		var f := sim.fighters[0]
+		chest.village = sim.ground.homes.list[chest.home].village
+		chest.items = [["food", "", 1]]
+		if witnessed:
+			_witness(f)
+		_check(sim.chests.prompt(sim, f) == {"owned": true}, "invite sans mention du vol")
+		sim.events.clear()
+		sim.chests.open(sim, f, chest.id)
+		var crimes := _count(sim.events, "crime")
+		_check(f.wanted == witnessed and crimes == int(witnessed), "vol %s : recherché %s" % [
+				"vu" if witnessed else "sans témoin", f.wanted])
+		var item: Dictionary = sim.loot.values()[0]
+		_check(item.owner == chest.village, "le contenu n'est plus à la maison")
+		if witnessed:
+			# Prendre ensuite ce qui est tombé ne crée pas un second avis.
+			sim.events.clear()
+			sim.take(f, item.id)
+			_check(_count(sim.events, "crime") == 0 and f.wanted, "deux crimes annoncés")
+
+
+## Maison abandonnée, chalet, scierie : jamais un vol, même sous les yeux d'un habitant.
+func _test_free_places() -> void:
+	for tier: int in [0, 1]:
+		var chest := _at_chest(tier)
+		var sim := _server.sim
+		var f := sim.fighters[0]
+		if tier > 0:
+			chest.village = -1
+			sim.ground.homes.list[chest.home].vacant = true
+		_witness(f)
+		_check(sim.chests.prompt(sim, f) == {"owned": false}, "invite de vol à tort")
+		_check(sim.chests.open(sim, f, chest.id) and not f.wanted, "coffre libre compté comme vol")
+		_check(sim.loot.values().all(func(l: Dictionary) -> bool: return l.owner == -1), "contenu possédé")
+
+
+func _test_forget_dead() -> void:
+	var f := _arena()
+	f.wanted = true
+	f.wanted_until = 0.0
+	f.alive = false
+	_server.sim.events.clear()
+	_server.sim.population.judge()
+	_check(_count(_server.sim.events, "forgiven") == 0, "un mort est oublié par les gardes")
+
+
+func _test_bot_opens() -> void:
+	var chest := _at_chest(1, 0)
+	var sim := _server.sim
+	sim.fighters[1].human = true
+	var f := sim.fighters[0]
+	var home: Dictionary = sim.ground.homes.list[chest.home]
+	f.pos = _at(home.outside)
+	f.weapons[0] = "sword"
+	chest.items = [["armor", "", 1]]
+	chest.village = -1
+	for other in sim.chests.list:
+		other.open = other != chest
+	_run_for(12.0)
+	_check(chest.open, "le bot n'ouvre pas le coffre")
+	_check(f.armor == 1, "le bot ne ramasse pas ce qui en est tombé")
+
+
+func _test_network() -> void:
+	var chest := _at_chest()
+	var f := _server.sim.fighters[0]
+	_server.take_messages(1)
+	var client := MatchClient.new()
+	client.my_id = 1
+	var told := [0]
+	client.chest_opened.connect(func(_id: int, c: int) -> void: told[0] += int(c == chest.id))
+	var read := func() -> void:
+		_run_for(0.2)
+		for m in _server.take_messages(1):
+			client._read(m)
+	read.call()
+	_check(client.me.chest_near.has("owned") and not client.open_chests.has(chest.id), "coffre fermé mal transmis")
+	_server.receive(1, {"k": "act", "a": "pickup", "v": Rules.PICK_NEAREST})
+	read.call()
+	_check(chest.open and client.open_chests.has(chest.id) and client.me.chest_near.is_empty() and told[0] == 1,
+			"ouverture mal transmise")
+	f.pos = _at(_place)
+	read.call()
+	_check(not client.open_chests.has(chest.id), "coffre lointain transmis")
+
+
+## L'affichage a un couvercle par coffre, au même numéro.
+func _test_lids() -> void:
+	var view := IslandView.new()
+	root.add_child(view)
+	view.build(_data)
+	var sim := MatchSim.new()
+	sim.setup(_data, 1, 0)
+	_check(view.lids.size() == sim.chests.list.size(), "%d couvercles, %d coffres" % [
+			view.lids.size(), sim.chests.list.size()])
+	for k in mini(view.lids.size(), sim.chests.list.size()):
+		var at: Vector3 = sim.chests.list[k].pos
+		if view.lids[k].position.distance_to(at) > 1.0:
+			_check(false, "couvercle %d à côté de son coffre" % k)
+			break
+	var before: Transform3D = view.lids[0].transform
+	view.set_open_chests({0: true})
+	_check(not view.lids[0].transform.is_equal_approx(before), "couvercle immobile")
+	view.set_open_chests({})
+	_check(view.lids[0].transform.is_equal_approx(before), "couvercle mal refermé")
+	view.free()

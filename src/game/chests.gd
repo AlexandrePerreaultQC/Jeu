@@ -11,6 +11,7 @@ const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 
 const REACH := 2.0          ## distance horizontale où l'on peut ouvrir
+const SAME_FLOOR := 1.0    ## écart de hauteur au plancher accepté
 const EYE := 1.0            ## hauteur d'où part la main : un mur entre les deux empêche
 const STAND := 0.6          ## devant le coffre, là où l'on se tient pour l'ouvrir
 ## Par niveau de village : chances d'y trouver 1, 2 ou 3 objets.
@@ -101,7 +102,7 @@ func available(sim: RefCounted, f: Fighter) -> Dictionary:
 	for chest: Dictionary in _by_home.get(home.id, []):
 		var at: Vector3 = chest.pos
 		var gap := Vector2(at.x - f.pos.x, at.z - f.pos.z).length()
-		if not chest.open and gap <= best and absf(at.y - f.pos.y) < Rules.MELEE_HEIGHT \
+		if not chest.open and gap <= best and absf(f.pos.y - home.floor_y) <= SAME_FLOOR \
 				and sim.ground.line_clear(f.pos + Vector3.UP * EYE, at):
 			best = gap
 			found = chest
