@@ -11,6 +11,7 @@ const HomeMesh := preload("res://src/world/home_mesh.gd")
 const LID_SIGHT := 90.0  ## au-delà, un couvercle n'est pas dessiné
 const LID_OPEN := 1.45   ## angle d'un couvercle relevé
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const DisplaySettings := preload("res://src/view/display_settings.gd")
 const SeaShader := preload("res://shaders/sea.gdshader")
 const RiverShader := preload("res://shaders/river.gdshader")
 const BushShader := preload("res://shaders/bush.gdshader")
@@ -22,12 +23,7 @@ const HALF := IslandData.HALF
 const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
 const PROP_CHUNK := 256.0      ## côté des morceaux de bâtiments et d'arbres
 const BUSH_CHUNK := 64.0       ## petits morceaux : on n'en dessine que les proches
-const BUSH_DETAIL := 110.0
-const BUSH_RANGE := 420.0
-const GRASS_DETAIL := 70.0     ## au-delà, moins de brins
-const GRASS_RANGE := 260.0     ## au-delà des silhouettes détaillées : on reste couvert de loin
 const GRASS_BLADES := [220, 60] ## brins par touffe, de près et de loin
-const TREE_DETAIL := 450.0     ## au-delà, les arbres sont simplifiés
 const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
 const DOOR_ANGLE := 1.54
 const PALM_HEIGHT := 5.8
@@ -55,6 +51,8 @@ const GLASS := Color(0.16, 0.19, 0.24)
 const BANNER := Color(0.70, 0.13, 0.13)
 
 var data: IslandData
+## Distances et ombres (display_settings.gd), à choisir avant build.
+var display: Dictionary = DisplaySettings.PRESETS[DisplaySettings.DEFAULT]
 ## Prises de l'ambiance (heure, météo).
 var sun: DirectionalLight3D
 var environment: Environment
@@ -67,6 +65,7 @@ var lids: Array[Node3D] = []          ## couvercles des coffres, dans l'ordre de
 var _open_lids := {}
 
 var _solid: StandardMaterial3D
+var _bodies: Array[Array] = [] ## [parent, corps] à attacher à la fin de build
 var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
 var _door_shapes: Array[CollisionShape3D] = []
@@ -98,6 +97,11 @@ func build(island) -> void:
 	_build_bushes()
 	_build_grass()
 	_flush_chunks()
+	# Les corps entrent dans la scène une fois remplis : ajouter les formes une à une
+	# à un corps déjà en place refait sa collision à chaque fois (plus d'une seconde).
+	for pair in _bodies:
+		pair[0].add_child(pair[1])
+	_bodies.clear()
 
 
 func open_gates() -> void:
@@ -134,8 +138,9 @@ func _build_sky() -> void:
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.15
 	sun.shadow_normal_bias = 3.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 220.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS \
+			if display.shadow_splits > 1 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = display.shadow_range
 	add_child(sun)
 	var sky_material := ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = Color(0.30, 0.55, 0.86)
@@ -298,7 +303,7 @@ func _body(parent: Node) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
-	parent.add_child(body)
+	_bodies.append([parent, body])
 	return body
 
 
@@ -390,8 +395,7 @@ func _flush_chunks() -> void:
 			var mb: MeshBuilder = chunk.mb if lit else chunk.glow
 			if mb.is_empty():
 				continue
-			for i in mb.verts.size():
-				mb.verts[i] -= chunk.centre
+			mb.verts = Transform3D(Basis.IDENTITY, -chunk.centre) * mb.verts
 			var node := MeshInstance3D.new()
 			node.mesh = mb.mesh(_solid if lit else glow_material)
 			node.position = chunk.centre
@@ -904,9 +908,9 @@ func _build_vegetation() -> void:
 			node.multimesh = multi
 			node.position = centre
 			if detail:
-				node.visibility_range_end = TREE_DETAIL
+				node.visibility_range_end = display.tree_detail
 			else:
-				node.visibility_range_begin = TREE_DETAIL
+				node.visibility_range_begin = display.tree_detail
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(node)
 		for t: Dictionary in list:
@@ -973,10 +977,10 @@ func _build_bushes() -> void:
 			node.multimesh = multi
 			node.position = centre
 			if detail:
-				node.visibility_range_end = BUSH_DETAIL
+				node.visibility_range_end = display.bush_detail
 			else:
-				node.visibility_range_begin = BUSH_DETAIL
-				node.visibility_range_end = BUSH_RANGE
+				node.visibility_range_begin = display.bush_detail
+				node.visibility_range_end = display.bush_range
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(node)
 
@@ -1038,8 +1042,8 @@ func _build_grass() -> void:
 			node.multimesh = multi
 			node.position = centre
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.visibility_range_begin = 0.0 if level == 0 else GRASS_DETAIL
-			node.visibility_range_end = GRASS_DETAIL if level == 0 else GRASS_RANGE
+			node.visibility_range_begin = 0.0 if level == 0 else display.grass_detail
+			node.visibility_range_end = display.grass_detail if level == 0 else display.grass_range
 			add_child(node)
 
 

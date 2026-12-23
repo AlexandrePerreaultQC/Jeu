@@ -30,6 +30,7 @@ const Challenges := preload("res://src/game/challenges.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Wardrobe := preload("res://src/ui/wardrobe.gd")
+const DisplaySettings := preload("res://src/view/display_settings.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
 const TrainingPanel := preload("res://src/ui/training_panel.gd")
 const TrainingMemory := preload("res://src/training/training_memory.gd")
@@ -59,6 +60,7 @@ var challenges := Challenges.empty() ## avancement des défis (challenges.gd)
 var _challenge_panel: ChallengePanel
 var look := Cosmetics.default_look() ## ma tenue, mon blason, mon cheval
 var _wardrobe: Wardrobe
+var quality := DisplaySettings.DEFAULT ## clé de DisplaySettings.PRESETS
 var _next := NextMatch.new() ## la partie suivante, préparée d'avance
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
@@ -111,6 +113,8 @@ func _ready() -> void:
 	var seed_value := _random_seed()
 	var address := ""
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
+	if get_tree().current_scene == self: # choix gardé ; l'option ci-dessous l'emporte
+		quality = DisplaySettings.load_choice()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed=") and arg.substr(7).is_valid_int():
 			seed_value = arg.substr(7).to_int()
@@ -118,6 +122,8 @@ func _ready() -> void:
 		elif arg.begins_with("--mode=") and Rules.MODES.has(arg.substr(7)):
 			match_mode = arg.substr(7)
 			asked = true
+		elif arg.begins_with("--affichage="):
+			quality = DisplaySettings.clean(arg.substr(12))
 		elif arg == "--training":
 			training = true
 			asked = true
@@ -164,7 +170,7 @@ func _show_menu(seed_value: int) -> void:
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_menu.add_child(centre)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 28)
+	box.add_theme_constant_override("separation", 14)
 	centre.add_child(box)
 	for line: Array in [["Battle royale sur l'île", 56], ["Choisissez votre mode de jeu", 26]]:
 		var label := Label.new()
@@ -220,6 +226,22 @@ func _show_menu(seed_value: int) -> void:
 	volume.focus_mode = Control.FOCUS_NONE
 	volume.pressed.connect(_show_sound)
 	box.add_child(volume)
+	var display := Button.new()
+	display.text = _quality_text()
+	display.add_theme_font_size_override("font_size", 24)
+	display.custom_minimum_size = Vector2(420, 52)
+	display.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	display.focus_mode = Control.FOCUS_NONE
+	display.pressed.connect(func() -> void:
+		quality = DisplaySettings.next(quality)
+		display.text = _quality_text()
+		if _keep_saves:
+			DisplaySettings.save_choice(quality))
+	box.add_child(display)
+
+
+func _quality_text() -> String:
+	return "Affichage : " + DisplaySettings.PRESETS[quality].name
 
 
 # --- Réseau (docs/reseau.md) -------------------------------------------------
@@ -598,6 +620,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 	data = island
 	if _view_script != null:
 		_view = _view_script.new()
+		_view.display = DisplaySettings.PRESETS[quality]
+		get_viewport().scaling_3d_scale = _view.display.scale
 		add_child(_view)
 		_view.build(data)
 	else:
