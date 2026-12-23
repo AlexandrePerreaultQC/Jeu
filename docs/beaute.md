@@ -14,7 +14,7 @@ de dessin, les triangles et, avec `--mesure=60`, le temps médian d'une image.
 Options : `--only=plage,foret,combat` pour quelques vues, `--seed=8` pour une autre île.
 Les images sont dans `captures/` (non suivi par git).
 
-## Les 8 défauts les plus visibles (première tournée, îles 1 et 8)
+## Les 8 défauts les plus visibles (première tournée, îles 1 et 8, commit 895baeb)
 
 Classés selon ce que voit le joueur dans ses dix premières minutes.
 
@@ -31,3 +31,30 @@ Classés selon ce que voit le joueur dans ses dix premières minutes.
 
 Vus aussi, moins graves : la caméra entre dans le feuillage (un sapin peut remplir l'écran) ;
 crépuscule très sombre ; la brume de la zone teint tout en violet (voulu).
+
+## Corrigé (défauts 1 à 5)
+
+| Défaut | Ce qui a été fait |
+|---|---|
+| Plage | Sable moins clair, mouillé au bord de l'eau, rides, bordure irrégulière et herbe sèche, cailloux, coquillages et touffes |
+| Herbe | Verts moins fluo, une couleur par triangle du relief puis des facettes d'un mètre, touffes rases, fleurs ; sol éclairci la nuit pour garder la même lisibilité |
+| Personnages | Membres fuselés, mains, bottes avec un pied, visage à pans, cheveux ou capuchon, sac avec rouleau |
+| Falaises | Couleur selon la pente de chaque facette, éclats et bancs de pierre, pierres au pied |
+| Arbres | Teintes par bosquet (la forme ne change pas) |
+
+Restent : le mémo des touches, les maisons en aplats, le sol vide des bourgs et de la cour.
+
+Coût mesuré à la même place (rendu logiciel, 1280x720) : appels de dessin −2 % environ,
+triangles +1 à 2 %, temps par image entre −3 % et +5 %.
+
+## Où changer quoi
+
+| Pour changer | Modifier |
+|---|---|
+| Couleurs du sol, grain, bord de plage, éclaircie de nuit, cailloux et fleurs | `src/world/ground_style.gd` |
+| Dessin du grain | `shaders/ground.gdshader` |
+| Portée et pose des petits objets | `src/view/ground_details.gd` |
+| Formes du corps humain | `src/view/body_mesh.gd` |
+| Teintes des arbres | `TREE_TINTS` dans `src/world/island_view.gd` |
+
+Gros plans des personnages : `tools/capture_body.gd`.
