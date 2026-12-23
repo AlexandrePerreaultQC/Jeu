@@ -4,8 +4,9 @@
 
 | Pour changer | Modifier |
 |---|---|
-| Tailles, couleurs, portes, fenêtres, meubles, nouvelle sorte de maison | `HOMES` dans `src/world/home_catalog.gd` |
-| Nombre et sorte de maisons par village | `TIERS` dans `src/world/island_generator.gd` |
+| Tailles, couleurs, portes, fenêtres, meubles, forme des maisons | `BASE` et `VARIANTS` dans `src/world/home_catalog.gd` (voir « Formes de maisons ») |
+| Formes par niveau de village (poids, minimum, maximum), nombre de maisons | `TIERS` dans `src/world/island_generator.gd` |
+| Écarts entre maisons, puits, routes, rivière, remparts, voisines différentes | `HOUSING` dans `src/world/island_generator.gd` |
 | Chalets, scieries, ruines, épaves, camps : nombre, zones, distances, pente, décor, habitants, butin | `PLACES` et `PROPS` dans `src/world/place_catalog.gd` |
 | Forme d'une ruine, d'une épave ou d'un camp (murs, tentes, meubles, sol) | `HOMES` avec `blocks` dans `src/world/home_catalog.gd` ; dessin par matière dans `home_mesh.gd` |
 | Objets de base et objets en bois | `BASIC_ITEMS`, `WOOD_ITEMS` dans `src/game/rules.gd` |
@@ -21,7 +22,47 @@
 | Messages de soin refusé | `HEAL_REFUSALS` dans `src/ui/hud.gd` |
 | Durée du jour, heures, sortes de temps et leurs chances, effet sur la vue | constantes en tête de `src/world/weather.gd` |
 | Couleurs du ciel, force des lumières, pluie | constantes en tête de `src/view/ambience.gd` |
-| Où se trouve chaque sorte de butin, part de maisons abandonnées | `INDOORS`, `VACANT`, `LEAN`, `COURT_RINGS` dans `src/game/loot_table.gd` |
+| Où se trouve chaque sorte de butin, part de maisons abandonnées, part à prendre sans voler | `INDOORS`, `VACANT`, `FREE_SHARE`, `LEAN`, `COURT_RINGS` dans `src/game/loot_table.gd` |
+
+## Formes de maisons
+
+| Forme | Sorte | Ailes | Étage | Villages |
+|---|---|---|---|---|
+| Chaumière | `hut` | 1 | non | hameaux |
+| Longère | `hut_long` | 1, longue | non | hameaux |
+| Chaumière en L | `hut_ell` | 2 | non | hameaux (rare) |
+| Maison | `house` | 1 | non | bourgs |
+| Maison longue | `house_long` | 1, longue | non | bourgs |
+| Maison en L | `house_ell` | 2 | non | bourgs |
+| Maison à étage | `house_two` | 1 | oui | bourgs |
+| Maison en L à étage | `house_ell_two` | 2 | oui | bourgs, hautes villes |
+| Manoir | `manor` | 1 | oui | hautes villes |
+| Manoir en L | `manor_ell` | 2 | oui | hautes villes |
+| Grande demeure à cour (en U) | `estate` | 3 | oui | hautes villes seulement |
+
+Ajouter une forme :
+
+1. Une entrée dans `VARIANTS` (`home_catalog.gd`) : `base` (la sorte dont on reprend couleurs, matières, porte), puis seulement ce qui change. `wings` : une liste `[x0, z0, x1, z1, étages, sens du faîte]`, en parts de la demi-largeur et de la demi-profondeur (-1 à 1 ; +z est la façade, sens 0 = faîte le long de x, 1 = le long de z). La première aile porte la porte et l'escalier ; les autres partent de sa face arrière ou avant et la touchent. `furniture` et `above` (l'étage) : `[sorte, ancrage, décalage, taille, aile]`. Avec `wings` ou `window_gap`, les fenêtres `front`, `back`, `left`, `right` de la base sont oubliées (les fenêtres se répartissent seules tous les `window_gap` mètres).
+2. Une ligne dans `TIERS[niveau].homes` : `[sorte, poids, minimum, maximum]` par village.
+3. `tests/homes_test.gd` vérifie tout seul : niveau, emprise, murs, toits, et un bot qui va de la porte au coffre, à chaque pièce et à l'étage, puis ressort. Garder les meubles contre les murs et les passages entre ailes libres.
+
+Une aile à étage demande que la maison ait `upstairs` (hauteur du plancher) et que l'escalier (`stair`, une entrée de `DeckPlan.UPSTAIRS`) tienne dans la première aile.
+
+## Toits
+
+`BuildingPlan.roof_pans(b)` est la seule description des toits ; le dessin (`facade_mesh.gd`) et la collision (`homes.gd` pour les flèches, `island_view.gd` pour le corps du joueur à l'écran) la lisent. Tout est dans le repère de la maison (x le long, z vers la façade, y = 0 au sol ; `Transform3D(Basis(Vector3.UP, b.rot), b.pos)` mène au monde).
+
+Chaque pan est un polygone plan et convexe :
+
+| Champ | Sens |
+|---|---|
+| `corners` | ses sommets (`PackedVector3Array`, sens direct vu du dessus) |
+| `eave`, `ridge` | hauteur du haut des murs et du faîte (le bord du débord descend sous `eave`) |
+| `pitch` | pente, en mètres par mètre |
+| `axis`, `mid`, `side`, `reach` | faîte le long de x (0) ou de z (1), sa place en travers, côté du pan (+1 ou -1), distance du faîte au bord |
+| `from`, `to`, `wing` | bouts du toit de son aile le long du faîte, numéro de l'aile |
+
+`BuildingPlan.pan_height(pan, x, z)` rend la hauteur du pan en un point (vérifier d'abord que le point est dans `corners`, par exemple avec `Geometry2D.is_point_in_polygon` sur les x et z). Entre ailes de même hauteur, les pans sont découpés en noues : deux pans ne se couvrent pas. Les lucarnes et le fronton sont un décor, sans collision. Un lieu à ciel ouvert n'a aucun pan.
 
 ## Décor des bourgs et de la cour
 
@@ -40,7 +81,7 @@ Images : `tools/capture_villages.gd`. Les îles ont changé : version 3 du proto
 
 ## Escaliers, remparts, tours et étages
 
-- On monte en marchant, sans sauter ni grimper. Les remparts des bourgs ont une galerie (4,5 m), un escalier à chaque bout de tronçon là où aucune maison ne gêne et des tours ouvertes dont la plateforme (8,5 m) se rejoint par une seconde volée. Les manoirs ont un étage (3 m) avec de vraies fenêtres et un butin. Les chaumières, maisons et chalets sont trop bas pour en avoir un.
+- On monte en marchant, sans sauter ni grimper. Les remparts des bourgs ont une galerie (4,5 m), un escalier à chaque bout de tronçon là où aucune maison ne gêne et des tours ouvertes dont la plateforme (8,5 m) se rejoint par une seconde volée. Les manoirs, les maisons à étage et la grande demeure ont un étage (3 m), ailes comprises, avec de vraies fenêtres et un butin. Les chaumières, maisons basses et chalets n'en ont pas.
 - `deck_plan.gd` décrit planchers, volées, murets et points de passage ; `decks.gd` (simulation, bots), `deck_mesh.gd` (affichage, collisions) et les cases pleines du générateur en découlent. Un étage pour une autre maison : `upstairs` dans `HOMES` et une entrée dans `UPSTAIRS`.
 - Plusieurs niveaux au même endroit : `SimGround.ground_y(x, z, pieds)` et `is_free(x, z, pieds)`. Sans hauteur des pieds, on reste au sol.
 - Le serveur refuse qu'on s'élève en l'air sans avancer ; tomber est permis (sans dégât). Un cavalier qui prend un escalier met pied à terre (le cheval reste en bas), et on ne se met pas en selle en hauteur.
@@ -86,11 +127,12 @@ Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --pa
 
 ## Entrer dans les maisons
 
-- Cabanes, maisons, manoirs, chalets et scieries ont une porte ouverte, des fenêtres et des meubles ; les trois premiers ont un feu. Le donjon, les murs et la base des tours restent pleins.
+- Toutes les formes de maisons, les chalets et les scieries ont une porte ouverte, des fenêtres et des meubles ; les maisons de village ont un feu. Le donjon, les murs et la base des tours restent pleins.
 - `building_plan.gd` décrit chaque maison (murs, trous, meubles, points de butin). La simulation (`homes.gd`), la collision et l'affichage (`home_mesh.gd`) en découlent : ne jamais ajouter un mur à un seul endroit.
 - Dans `IslandData.blocked`, 1 = plein, 2 = près ou dans une maison : `SimGround.is_free` et `NavGrid` y utilisent les murs exacts.
 - On tire par les portes et les fenêtres, on ne passe que par la porte.
-- Les meubles longent les murs : le milieu reste libre, ce qui permet aux bots de marcher droit une fois entrés.
+- Les meubles longent les murs : le milieu reste libre. D'une aile à l'autre, les bots suivent les points de passage du plan (`nodes`, puis `Homes.links`). La cour d'une maison à ailes est dehors.
+- Le plancher, les poutres, les meubles et les petits détails de façade sont dans le menu dessin : sans ombre, et cachés au-delà de `facade_range` (`display_settings.gd`).
 - Armures, boucliers et la plupart des armes posés au sol d'un village sont dans ses maisons, à plus de 2,5 m du dehors : il faut entrer pour les prendre. Une partie des maisons est abandonnée : s'y servir n'est pas un vol. Chaque village a au moins un objet gratuit. Dehors, soins, flèches et quelques armes sont posés contre un mur ou près du puits ; aux départs, au pied d'un arbre ; dans la cour du château, au pied du donjon ou des remparts.
 
 ## Discrétion
