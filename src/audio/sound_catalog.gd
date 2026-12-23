@@ -11,6 +11,7 @@ extends RefCounted
 
 const VOICES := 24   ## lecteurs 3D, réutilisés
 const UI_VOICES := 6 ## lecteurs sans position (boutons, annonces, ce qui m'arrive)
+const FULL_WITHIN := 0.2 ## plein volume (jamais plus) jusqu'à cette part de la portée
 
 const SOUNDS := {
 	# --- Pas ----------------------------------------------------------------------
@@ -25,6 +26,12 @@ const SOUNDS := {
 				{"hp": 1600.0, "lp": [6500.0, 3000.0], "a": 0.05, "d": 20.0},
 				{"times": [14, 20], "every": 0.008, "jitter": 0.04, "len": 0.006, "hp": 3000.0, "d": 400.0,
 						"gain": 0.45}]},
+	"step_earth": {"volume": -13.0, "range": 26.0, "pitch": 0.1, "variants": 4, "priority": 0, "limit": 8,
+			"len": 0.16, "peak": 0.6, "layers": [
+				{"lp": [1400.0, 600.0], "a": 0.006, "d": 32.0},
+				{"src": "sine", "f": [130.0, 55.0], "d": 34.0, "gain": 0.7},
+				{"src": "noise", "times": [3, 5], "every": 0.015, "jitter": 0.04, "len": 0.008,
+						"hp": 1200.0, "lp": 3000.0, "d": 300.0, "gain": 0.35}]},
 	"step_stone": {"volume": -12.0, "range": 32.0, "pitch": 0.08, "variants": 4, "priority": 0, "limit": 8,
 			"len": 0.13, "peak": 0.7, "layers": [
 				{"hp": 2200.0, "d": 110.0, "gain": 0.8},
@@ -224,6 +231,10 @@ const SOUNDS := {
 				{"lp": 180.0, "len": 2.5, "a": 0.4, "r": 0.5, "gain": 1.2},
 				{"src": "sine", "f": [85.0, 40.0], "at": 2.3, "len": 0.5, "d": 9.0},
 				{"lp": 1200.0, "at": 2.3, "len": 0.3, "d": 20.0, "gain": 0.6}]},
+	"horn": {"volume": -7.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+			"len": 1.2, "peak": 0.65, "color": 0.0, "layers": [
+				{"src": "saw", "f": [325.0, 332.0], "lp": 1400.0, "a": 0.08, "r": 0.5},
+				{"src": "sine", "f": [495.0, 498.0], "a": 0.1, "r": 0.5, "gain": 0.5}]},
 	"click": {"volume": -12.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 2,
 			"len": 0.06, "peak": 0.5, "color": 0.0, "layers": [
 				{"src": "sine", "f": [1100.0, 800.0], "d": 90.0},
@@ -283,9 +294,17 @@ const AMBIENCE := {
 	"shore": 0.14,        ## plus loin dans les terres, on n'entend plus la mer
 	"wind_base": 0.3,     ## vent au niveau de la mer
 	"wind_height": 130.0, ## altitude qui ajoute un vent plein
+	"wind_rain": 0.3,     ## vent ajouté par la pluie
+	"birds_shore": 0.25,  ## part des oiseaux qui restent sur la plage
+	"birds_from": 0.03,   ## à partir d'ici vers les terres, ils se font plus nombreux...
+	"birds_full": 0.16,   ## ... jusqu'à plein ici
+	"birds_rain": 2.0,    ## la pluie les fait taire (à 1 / ceci, plus un)
+	"crickets_rain": 1.5, ## de même pour les grillons
+	"village_near": -10.0,## plein volume à cette distance du bord d'un village (dedans)
 	"village_far": 45.0,  ## le murmure porte à cette distance d'un village
 	"village_night": 0.35,## la nuit, le village se tait presque
 	"forge_tier": 2,      ## niveau de village qui a une forge
+	"forge_near": -20.0,  ## comme village_near
 	"forge_far": 30.0,
 	"mist_near": 60.0,    ## la brume gronde à cette distance de son bord
 	"indoor": 0.4,        ## dehors, entendu de l'intérieur
@@ -333,14 +352,14 @@ const STEPS := {
 }
 ## Sol (surface.gd) -> son du pas. L'allure change la cadence, le volume et la portée.
 const STEP_SURFACES := {"grass": "step_grass", "sand": "step_sand", "stone": "step_stone",
-		"wood": "step_wood", "water": "step_water"}
+		"wood": "step_wood", "water": "step_water", "earth": "step_earth"}
 ## Gestes et événements : quel son, pour quoi.
 const EVENTS := {
 	"roll": "roll", "draw": "bow_draw", "block": "block", "parry": "parry",
 	"guard_break": "guard_break", "headshot": "headshot", "stuck": "arrow_stick",
 	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
 	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
-	"click": "click",
+	"click": "click", "banner": "horn",
 }
 const MIST_HURT_GAIN := 0.5 ## la brume blesse chaque seconde : en sourdine
 ## Sabots : du plus lent au plus rapide ; « up_to » : vitesse maximale de l'allure,
@@ -353,6 +372,13 @@ const GAITS: Array[Dictionary] = [
 const HOOF_MIN_SPEED := 0.6
 ## Un combattant accroupi : ses autres bruits (arc qu'on bande…) sont aussi étouffés.
 const CROUCH_QUIET := {"gain": 0.4, "reach": 0.4}
+## Gestes (clés d'EVENTS) qu'un accroupi fait discrètement. Coups, blessures et morts
+## s'entendent toujours autant.
+const DISCREET: Array[String] = ["pickup", "chest", "heal", "heal_done"]
+## Un mur entre la source et moi : volume multiplié par « gain », aigus coupés au-delà de
+## « cutoff » Hz (« open_cutoff » : sans mur). source_height : d'où part le son.
+const WALL := {"gain": 0.6, "cutoff": 1500.0, "open_cutoff": 5000.0, "source_height": 1.2}
+const STALE_SECONDS := 0.5 ## sans instantané nouveau depuis ce temps : plus de pas
 
 
 static func entry(name: String) -> Dictionary:

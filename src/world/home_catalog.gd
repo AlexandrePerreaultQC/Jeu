@@ -11,9 +11,15 @@ extends RefCounted
 ## sont ses points de butin. outline : contour réel du lieu (sol et « dedans »), sinon tout le rectangle.
 ## Il faut un passage devant (+z) et un milieu libre : les bots
 ## entrent par là. floor_color : couleur du sol.
+## floor : sol sous les pas (clé de SoundCatalog.STEP_SURFACES)
 ## hearth_side : mur du feu (1 : fond, 3 : gauche), absent sans âtre ; roof : pente du toit
 ## upstairs : hauteur du plancher de l'étage (voir deck_plan.gd), absent sans étage
 ## wall_colors, roof_colors : deux extrêmes entre lesquels chaque maison est tirée
+## Habillage (facade_mesh.gd), pour qu'on reconnaisse de loin un hameau pauvre d'un bourg
+## riche. facade : « boards » (planches), « logs » (rondins), « timber » (colombages, de la
+## teinte « timber ») ou « ashlar » (pierre de taille). cover : « thatch » (chaume), « tiles »
+## (tuiles), « slate » (ardoise) ou « shingle » (bardeaux). quoins : pierres d'angle ;
+## finials : épis dorés ; dormers : lucarnes ; banner : bannière à blason.
 
 const WOOD := Color(0.45, 0.29, 0.16)
 const WOOD_DARK := Color(0.29, 0.18, 0.10)
@@ -21,11 +27,12 @@ const STONE_DARK := Color(0.50, 0.47, 0.45)
 
 const HOMES := {
 	"hut": {
+		"floor": "wood",
 		"size_min": Vector3(6.4, 2.8, 5.8), "size_max": Vector3(7.8, 2.8, 6.6),
 		"wall": 0.25, "roof": 0.95, "overhang": 0.6, "post": 0.16, "beam": 0.09,
 		"door_at": -0.25, "door_w": 1.5, "door_h": 2.2, "window_h": 0.8,
 		"front": [0.55], "back": [], "right": [0.0], "left": [0.25],
-		"plinth": false, "hearth_side": 1,
+		"plinth": false, "hearth_side": 1, "facade": "boards", "cover": "thatch",
 		"wall_colors": [WOOD, Color(0.62, 0.47, 0.30)],
 		"roof_colors": [Color(0.80, 0.63, 0.29), Color(0.64, 0.504, 0.232)],
 		"trim": WOOD_DARK, "map_color": Color(0.60, 0.4725, 0.2175),
@@ -38,11 +45,12 @@ const HOMES := {
 	},
 	# Lieux isolés (place_catalog.gd). « worn » : mousse et volets de travers ; « lamp » : lanterne.
 	"cabin": {
+		"floor": "wood",
 		"size_min": Vector3(5.4, 2.5, 5.2), "size_max": Vector3(6.0, 2.5, 5.6),
 		"wall": 0.22, "roof": 0.8, "overhang": 0.45, "post": 0.14, "beam": 0.08,
 		"door_at": 0.2, "door_w": 1.4, "door_h": 2.1, "window_h": 0.7,
 		"front": [-0.5], "back": [], "right": [0.0], "left": [],
-		"plinth": false, "worn": true, "lamp": false,
+		"plinth": false, "worn": true, "lamp": false, "facade": "logs", "cover": "shingle",
 		"wall_colors": [Color(0.40, 0.33, 0.26), Color(0.47, 0.43, 0.36)],
 		"roof_colors": [Color(0.35, 0.33, 0.27), Color(0.43, 0.36, 0.27)],
 		"trim": Color(0.24, 0.19, 0.14), "map_color": Color(0.38, 0.30, 0.22),
@@ -53,11 +61,12 @@ const HOMES := {
 		],
 	},
 	"sawmill": {
+		"floor": "wood",
 		"size_min": Vector3(9.0, 3.2, 7.0), "size_max": Vector3(9.8, 3.2, 7.4),
 		"wall": 0.28, "roof": 0.7, "overhang": 0.8, "post": 0.2, "beam": 0.12,
 		"door_at": 0.0, "door_w": 2.6, "door_h": 2.6, "window_h": 1.1,
 		"front": [-0.62, 0.62], "back": [-0.5, 0.5], "right": [0.0], "left": [0.0],
-		"plinth": false, "lamp": true,
+		"plinth": false, "lamp": true, "facade": "boards", "cover": "shingle",
 		"wall_colors": [Color(0.60, 0.42, 0.23), Color(0.66, 0.50, 0.30)],
 		"roof_colors": [Color(0.34, 0.24, 0.17), Color(0.42, 0.29, 0.19)],
 		"trim": WOOD_DARK, "map_color": Color(0.80, 0.58, 0.28),
@@ -69,11 +78,12 @@ const HOMES := {
 		],
 	},
 	"house": {
+		"floor": "wood",
 		"size_min": Vector3(8.5, 3.2, 7.0), "size_max": Vector3(10.5, 4.2, 8.2),
 		"wall": 0.3, "roof": 0.85, "overhang": 0.45, "post": 0.13, "beam": 0.13,
 		"door_at": 0.0, "door_w": 1.6, "door_h": 2.4, "window_h": 0.95,
 		"front": [-0.6, 0.6], "back": [-0.6], "right": [0.3], "left": [0.25],
-		"plinth": true, "hearth_side": 1,
+		"plinth": true, "hearth_side": 1, "facade": "timber", "cover": "tiles", "timber": WOOD_DARK,
 		"wall_colors": [Color(0.91, 0.84, 0.68), Color(0.86, 0.69, 0.50)],
 		"roof_colors": [Color(0.72, 0.31, 0.19), Color(0.55, 0.30, 0.22)],
 		"trim": WOOD, "map_color": Color(0.72, 0.31, 0.19),
@@ -86,12 +96,15 @@ const HOMES := {
 		],
 	},
 	"manor": {
+		"floor": "wood",
 		"size_min": Vector3(11.0, 5.5, 9.0), "size_max": Vector3(13.0, 7.5, 10.2),
 		"wall": 0.45, "roof": 0.95, "overhang": 0.45, "post": 0.28, "beam": 0.13,
 		"door_at": 0.0, "door_w": 2.0, "door_h": 2.8, "window_h": 1.3,
 		"front": [-0.6, 0.6], "back": [-0.6, 0.0], "right": [0.0], "left": [],
 		"plinth": true, "upstairs": 3.0, "hearth_side": 3,
-		"wall_colors": [Color(0.80, 0.76, 0.66), Color(0.68, 0.68, 0.70)],
+		"facade": "ashlar", "cover": "slate", "quoins": true, "finials": true, "dormers": true,
+		"banner": true,
+		"wall_colors": [Color(0.82, 0.76, 0.62), Color(0.68, 0.67, 0.68)],
 		"roof_colors": [Color(0.26, 0.31, 0.41), Color(0.34, 0.27, 0.38)],
 		"trim": STONE_DARK, "map_color": Color(0.26, 0.31, 0.41),
 		"furniture": [
@@ -105,6 +118,7 @@ const HOMES := {
 	},
 	# Lieux à ciel ouvert. Blocs : [matière, x0, z0, x1, z1, haut] (ou bas, haut).
 	"ruin_tower": {
+		"floor": "stone",
 		"size_min": Vector3(9.0, 7.4, 9.0), "size_max": Vector3(9.0, 7.4, 9.0),
 		"wall": 0.8, "door_at": 0.0, "door_w": 2.6, "door_h": 3.0,
 		"floor_color": Color(0.47, 0.45, 0.40), "map_color": Color(0.55, 0.53, 0.50),
@@ -125,6 +139,7 @@ const HOMES := {
 		"spots": [Vector2(-1.6, -0.5), Vector2(1.6, 0.3), Vector2(0.0, -1.8), Vector2(0.9, 1.5)],
 	},
 	"ruin_chapel": {
+		"floor": "stone",
 		"size_min": Vector3(9.0, 5.4, 13.0), "size_max": Vector3(9.0, 5.4, 13.0),
 		"wall": 0.7, "door_at": 0.0, "door_w": 2.2, "door_h": 3.0,
 		"floor_color": Color(0.52, 0.49, 0.42), "map_color": Color(0.60, 0.57, 0.52),
@@ -155,6 +170,7 @@ const HOMES := {
 	},
 	# Coque échouée : la poupe crevée (+z) sert d'entrée, la proue pointe vers le large.
 	"wreck": {
+		"floor": "wood",
 		"size_min": Vector3(7.0, 5.6, 15.0), "size_max": Vector3(7.0, 5.6, 15.0),
 		"wall": 0.35, "door_at": 0.0, "door_w": 4.0, "door_h": 3.0,
 		"floor_color": Color(0.38, 0.27, 0.17), "map_color": Color(0.33, 0.21, 0.12),
@@ -185,6 +201,7 @@ const HOMES := {
 	},
 	# Palissade ouverte sur le devant, trois tentes contre elle, un feu et un fanion.
 	"bandit_camp": {
+		"floor": "earth",
 		"size_min": Vector3(14.0, 6.0, 13.0), "size_max": Vector3(14.0, 6.0, 13.0),
 		"wall": 0.35, "door_at": 0.0, "door_w": 4.4, "door_h": 3.0,
 		"floor_color": Color(0.46, 0.36, 0.23), "map_color": Color(0.55, 0.16, 0.12),
@@ -195,7 +212,7 @@ const HOMES := {
 			["wood", -4.0, -6.5, 6.65, -6.15, 2.2],
 			["tent", -6.4, -1.4, -3.9, 1.8], ["tent", 4.0, -3.4, 6.4, -0.2],
 			["tent", -3.6, -5.9, -0.4, -3.7],
-			["beam", -2.5, 6.2, -2.2, 6.5, 6.0],
+			["flagpole", -2.5, 6.2, -2.2, 6.5, 6.0],
 		],
 		"furniture": [
 			["campfire", Vector2.ZERO, Vector2(2.5, 0.9), Vector3(1.2, 0.45, 1.2)],

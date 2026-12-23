@@ -9,6 +9,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+const BodyMesh := preload("res://src/view/body_mesh.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
@@ -16,7 +17,7 @@ const AIM_LAYER := 8      ## couche 4 : visée seulement
 const DEATH_SECONDS := 5.0
 const SNAP_DISTANCE := 8.0
 
-const SKIN := Color(0.87, 0.68, 0.53)
+const SKIN := BodyMesh.SKIN
 const LEATHER := Color(0.30, 0.19, 0.11)
 const CLOTH := Color(0.22, 0.22, 0.27)
 static var _cache := {}
@@ -492,12 +493,7 @@ static func _keep(key: String, mb: MeshBuilder) -> ArrayMesh:
 
 static func _add_torso(mb: MeshBuilder, tunic: Color, level: int, trim := tunic, pattern := "uni") -> void:
 	var id := Transform3D.IDENTITY
-	# Buste en trapèze, épaules larges, et jupe de tunique.
-	mb.hexa(id, [Vector3(-0.23, 0.86, -0.15), Vector3(0.23, 0.86, -0.15), Vector3(0.23, 0.86, 0.15), Vector3(-0.23, 0.86, 0.15)],
-			[Vector3(-0.29, 1.45, -0.17), Vector3(0.29, 1.45, -0.17), Vector3(0.29, 1.45, 0.17), Vector3(-0.29, 1.45, 0.17)], tunic)
-	mb.hexa(id, [Vector3(-0.30, 0.68, -0.19), Vector3(0.30, 0.68, -0.19), Vector3(0.30, 0.68, 0.19), Vector3(-0.30, 0.68, 0.19)],
-			[Vector3(-0.23, 0.86, -0.15), Vector3(0.23, 0.86, -0.15), Vector3(0.23, 0.86, 0.15), Vector3(-0.23, 0.86, 0.15)], tunic.darkened(0.18))
-	mb.box(id, Vector3(-0.25, 0.84, -0.17), Vector3(0.25, 0.93, 0.17), LEATHER)
+	BodyMesh.torso(mb, tunic)
 	if level <= 0:
 		CosmeticMesh.pattern(mb, pattern, trim, 0.93, 1.45)
 	ArmorView.add(mb, id, "torso", level, tunic, 0.37)
@@ -505,15 +501,15 @@ static func _add_torso(mb: MeshBuilder, tunic: Color, level: int, trim := tunic,
 
 static func _add_head(mb: MeshBuilder, tunic: Color, level: int, trim := tunic) -> void:
 	var id := Transform3D.IDENTITY
-	mb.box(id, Vector3(-0.16, 1.45, -0.15), Vector3(0.16, 1.77, 0.15), SKIN)
-	mb.box(id, Vector3(-0.1, 1.62, -0.158), Vector3(-0.045, 1.66, -0.14), LEATHER)
-	mb.box(id, Vector3(0.045, 1.62, -0.158), Vector3(0.1, 1.66, -0.14), LEATHER)
+	BodyMesh.face(mb)
 	if level >= 2:
 		# Casque de métal avec cimier à la couleur du combattant.
 		ArmorView.add(mb, id, "head", level, tunic)
 		return
 	if level == 1:
 		ArmorView.add(mb, id, "head", level, tunic)
+	else:
+		BodyMesh.hair(mb)
 	# Bonnet pointu à la couleur du combattant : se repère de loin.
 	mb.cone(id, Vector3(0, 1.72 if level <= 0 else 1.89, 0.02), 0.23 if level <= 0 else 0.11,
 			0.0, 0.28 if level <= 0 else 0.17, 6, tunic.darkened(0.1))
@@ -522,15 +518,14 @@ static func _add_head(mb: MeshBuilder, tunic: Color, level: int, trim := tunic) 
 
 
 static func _add_limb(mb: MeshBuilder, xf: Transform3D, tunic: Color, trim := tunic) -> void:
-	mb.box(xf, Vector3(-0.085, -0.42, -0.095), Vector3(0.085, 0.04, 0.095), tunic)
+	BodyMesh.arm(mb, xf, tunic)
 	if trim != tunic: # poignet
-		mb.box(xf, Vector3(-0.095, -0.43, -0.105), Vector3(0.095, -0.33, 0.105), trim)
-	mb.box(xf, Vector3(-0.07, -0.63, -0.075), Vector3(0.07, -0.42, 0.075), SKIN)
+		BodyMesh.loft(mb, xf, [[-0.43, 0.08, 0.087, 0.0], [-0.35, 0.084, 0.091, 0.0]], trim)
 
 
 static func _add_leg(mb: MeshBuilder, xf: Transform3D) -> void:
-	mb.box(xf, Vector3(-0.1, -0.56, -0.11), Vector3(0.1, 0.0, 0.11), CLOTH)
-	mb.box(xf, Vector3(-0.11, -0.82, -0.18), Vector3(0.11, -0.54, 0.12), LEATHER)
+	BodyMesh.thigh(mb, xf, CLOTH)
+	BodyMesh.shin(mb, xf * Transform3D(Basis.IDENTITY, Vector3(0, -0.41, 0)), CLOTH)
 
 
 static func _torso_mesh(tunic: Color, level: int, trim: Color, pattern: String) -> ArrayMesh:
@@ -565,7 +560,7 @@ static func _thigh_mesh() -> ArrayMesh:
 	if _cache.has("thigh"):
 		return _cache["thigh"]
 	var mb := MeshBuilder.new()
-	mb.box(Transform3D.IDENTITY, Vector3(-0.1, -0.43, -0.11), Vector3(0.1, 0.0, 0.11), CLOTH)
+	BodyMesh.thigh(mb, Transform3D.IDENTITY, CLOTH)
 	return _keep("thigh", mb)
 
 
@@ -573,8 +568,7 @@ static func _shin_mesh() -> ArrayMesh:
 	if _cache.has("shin"):
 		return _cache["shin"]
 	var mb := MeshBuilder.new()
-	mb.box(Transform3D.IDENTITY, Vector3(-0.1, -0.15, -0.11), Vector3(0.1, 0.0, 0.11), CLOTH)
-	mb.box(Transform3D.IDENTITY, Vector3(-0.11, -0.41, -0.18), Vector3(0.11, -0.13, 0.12), LEATHER)
+	BodyMesh.shin(mb, Transform3D.IDENTITY, CLOTH)
 	return _keep("shin", mb)
 
 

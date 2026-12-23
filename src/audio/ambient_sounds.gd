@@ -55,21 +55,22 @@ static func measure(data: IslandData, pos: Vector3, sky: Dictionary, mist: Dicti
 	var forge := 0.0
 	for v in data.villages:
 		var out := here.distance_to(v.pos) - float(v.radius)
-		village = maxf(village, 1.0 - smoothstep(-10.0, set_up.village_far, out))
+		village = maxf(village, 1.0 - smoothstep(set_up.village_near, set_up.village_far, out))
 		if v.tier >= set_up.forge_tier:
-			forge = maxf(forge, 1.0 - smoothstep(-20.0, set_up.forge_far, out))
+			forge = maxf(forge, 1.0 - smoothstep(set_up.forge_near, set_up.forge_far, out))
 	var haze := 0.0
 	if not mist.is_empty():
 		haze = 1.0 - smoothstep(0.0, set_up.mist_near, float(mist.radius) - here.length())
 	var roof: float = set_up.indoor if indoors else 1.0
 	return {
-		"wind": clampf(set_up.wind_base + maxf(pos.y, 0.0) / set_up.wind_height + rain * 0.3, 0.0, 1.0) * roof,
+		"wind": clampf(set_up.wind_base + maxf(pos.y, 0.0) / set_up.wind_height
+				+ rain * set_up.wind_rain, 0.0, 1.0) * roof,
 		"sea": (1.0 - smoothstep(0.0, set_up.shore, inland)) * roof,
 		"rain": rain * roof,
 		# Les oiseaux se taisent la nuit, sous la pluie, et sont rares sur la plage.
-		"birds": (1.0 - night) * clampf(1.0 - rain * 2.0, 0.0, 1.0)
-				* lerpf(0.25, 1.0, smoothstep(0.03, 0.16, inland)) * roof,
-		"crickets": night * clampf(1.0 - rain * 1.5, 0.0, 1.0) * roof,
+		"birds": (1.0 - night) * clampf(1.0 - rain * set_up.birds_rain, 0.0, 1.0)
+				* lerpf(set_up.birds_shore, 1.0, smoothstep(set_up.birds_from, set_up.birds_full, inland)) * roof,
+		"crickets": night * clampf(1.0 - rain * set_up.crickets_rain, 0.0, 1.0) * roof,
 		"village": village * lerpf(1.0, set_up.village_night, night),
 		"forge": forge * (1.0 - night),
 		"mist": haze,

@@ -16,6 +16,10 @@ const DisplaySettings := preload("res://src/view/display_settings.gd")
 const SeaShader := preload("res://shaders/sea.gdshader")
 const RiverShader := preload("res://shaders/river.gdshader")
 const BushShader := preload("res://shaders/bush.gdshader")
+const GroundShader := preload("res://shaders/ground.gdshader")
+const Style := preload("res://src/world/ground_style.gd")
+const GroundDetails := preload("res://src/view/ground_details.gd")
+const VillageDressing := preload("res://src/view/village_dressing.gd")
 
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -24,23 +28,34 @@ const HALF := IslandData.HALF
 const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
 const PROP_CHUNK := 256.0      ## côté des morceaux de bâtiments et d'arbres
 const BUSH_CHUNK := 64.0       ## petits morceaux : on n'en dessine que les proches
+const FACADE_CHUNK := 48.0     ## morceaux du menu dessin des maisons
 const GRASS_BLADES := [220, 60] ## brins par touffe, de près et de loin
+## Teintes qui multiplient la couleur d'un arbre (tronc compris), pour qu'ils ne soient
+## pas tous pareils. Seule la couleur change : les formes cachent ce qu'elles cachaient.
+const TREE_TINTS := {
+	"oak": [Color(1.0, 1.0, 1.0), Color(1.28, 1.08, 0.72), Color(0.78, 0.88, 0.90),
+			Color(1.10, 0.92, 0.62), Color(0.90, 1.02, 0.82)],
+	"pine": [Color(1.0, 1.0, 1.0), Color(0.82, 0.86, 1.02), Color(1.18, 1.05, 0.80)],
+	"palm": [Color(1.0, 1.0, 1.0), Color(1.14, 1.03, 0.80)],
+	"rock": [Color(1.0, 1.0, 1.0), Color(1.08, 1.02, 0.92), Color(0.88, 0.90, 0.94)],
+}
+const TREE_GROVE := 45.0 ## mètres : les arbres voisins tirent vers la même teinte
 const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
 const DOOR_ANGLE := 1.54
 const PALM_HEIGHT := 5.8
 const PALM_LEAN := 1.3
 
-const SAND := Color(0.83, 0.72, 0.49)
-const SEABED := Color(0.62, 0.62, 0.45)
-const GRASS := Color(0.43, 0.61, 0.25)
-const GRASS_HIGH := Color(0.55, 0.62, 0.30)
-const FOREST := Color(0.27, 0.47, 0.22)
-const ROCK := Color(0.54, 0.49, 0.44)
-const SNOW := Color(0.93, 0.95, 0.97)
-const DIRT := Color(0.66, 0.51, 0.33)
-const BANK := Color(0.55, 0.47, 0.31)
-const PAVING := Color(0.62, 0.58, 0.51)
-const SOIL := Color(0.48, 0.33, 0.20)
+const SAND := Style.SAND
+const SEABED := Style.SEABED
+const GRASS := Style.GRASS
+const GRASS_HIGH := Style.GRASS_HIGH
+const FOREST := Style.FOREST
+const ROCK := Style.ROCK
+const SNOW := Style.SNOW
+const DIRT := Style.DIRT
+const BANK := Style.BANK
+const PAVING := Style.PAVING
+const SOIL := Style.SOIL
 
 const STONE := Color(0.66, 0.63, 0.58)
 const STONE_DARK := Color(0.50, 0.47, 0.45)
@@ -66,8 +81,11 @@ var lids: Array[Node3D] = []          ## couvercles des coffres, dans l'ordre de
 var _open_lids := {}
 
 var _solid: StandardMaterial3D
+var _ground: ShaderMaterial     ## la matière du relief
+var _details: GroundDetails     ## cailloux, touffes et fleurs près du joueur
 var _bodies: Array[Array] = [] ## [parent, corps] à attacher à la fin de build
 var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
+var _fine := {}                ## Vector2i -> MeshBuilder : menu dessin des maisons
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
 var _door_shapes: Array[CollisionShape3D] = []
 var _gates_open := false
@@ -79,6 +97,7 @@ func build(island) -> void:
 		remove_child(child)
 		child.queue_free()
 	_chunks.clear()
+	_fine.clear()
 	_doors.clear()
 	fires.clear()
 	lit.clear()
@@ -98,6 +117,16 @@ func build(island) -> void:
 	_build_bushes()
 	_build_grass()
 	_flush_chunks()
+	_flush_fine()
+	var dressing := VillageDressing.new()
+	dressing.name = "Sol_bourgs"
+	add_child(dressing)
+	dressing.setup(data, _solid)
+	_details = GroundDetails.new()
+	add_child(_details)
+	var marks := _ground_marks(data)
+	_details.setup(data, _solid, func(i: int) -> float:
+			return _ground_color(data, marks, i, data.heights[i], _up(data, i)).a)
 	# Les corps entrent dans la scène une fois remplis : ajouter les formes une à une
 	# à un corps déjà en place refait sa collision à chaque fois (plus d'une seconde).
 	for pair in _bodies:
@@ -197,41 +226,90 @@ static func _ground_marks(island: IslandData) -> PackedByteArray:
 
 
 ## Couleur du sol au point de grille i ; up = composante verticale de la normale.
+## L'alpha porte la sorte de sol (Style.KIND_*).
 static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h: float, up: float) -> Color:
 	var p: Vector2 = island.cell_pos(i)
 	var noise := fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
 	var patch := sin(p.x * 0.031 + sin(p.y * 0.017) * 2.0) * sin(p.y * 0.027)
+	var shore := Style.SHORE_LINE + Style.SHORE_WOBBLE \
+			* (sin(p.x * 0.093 + p.y * 0.041) + sin(p.y * 0.117 - p.x * 0.067) + noise - 0.5)
 	var c: Color
+	var kind := Style.KIND_GRASS
 	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 3.0:
 		c = PAVING
+		kind = Style.KIND_PAVING
 	elif h < -0.3:
-		c = SAND.lerp(SEABED, clampf(-h / 8.0, 0.0, 1.0))
+		c = Style.SAND_WET.lerp(SEABED, clampf(-h / 8.0, 0.0, 1.0))
+		kind = Style.KIND_SAND
 	elif island.road_dist[i] < 3.3 and island.river_dist[i] > 0.0:
 		c = DIRT
+		kind = Style.KIND_DIRT
 	elif marks[i] == 255:
 		c = SOIL
+		kind = Style.KIND_DIRT
 	elif island.river_dist[i] < 2.5:
 		c = BANK
-	elif island.inland[i] < 0.075 and h < 4.5:
-		c = SAND
+		kind = Style.KIND_DIRT
+	elif island.inland[i] < shore and h < 4.5:
+		c = Style.SAND_WET.lerp(SAND, clampf(h / Style.WET_HEIGHT, 0.0, 1.0))
+		kind = Style.KIND_SAND
 	elif h > 100.0 + 14.0 * patch and up > 0.55:
 		c = SNOW
-	elif up < 0.76:
+		kind = Style.KIND_PAVING
+	elif up < Style.ROCK_SLOPE:
 		c = ROCK.darkened(0.08 * noise)
+		kind = Style.KIND_ROCK
 	elif h > 82.0 + 10.0 * patch:
 		c = ROCK.lerp(GRASS_HIGH, 0.25)
+		kind = Style.KIND_ROCK
 	else:
 		c = GRASS.lerp(GRASS_HIGH, clampf((h - 15.0) / 55.0 + patch * 0.35, 0.0, 1.0))
+		if island.inland[i] < shore + Style.SHORE_DRY and h < 5.5: # herbe sèche du bord
+			c = c.lerp(SAND, 0.4)
 		for v in island.villages:
 			if v.tier == 3 and p.distance_to(v.pos) < v.radius - 3.0:
 				c = PAVING.lerp(DIRT, 0.25)
+				kind = Style.KIND_PAVING
+				break
+			elif v.tier == 2 and p.distance_to(v.pos + Vector2(5.5, 5.5)) < Style.SQUARE_RADIUS:
+				c = PAVING.lerp(DIRT, 0.15) # la place du puits
+				kind = Style.KIND_PAVING
 				break
 			elif v.tier == 2 and p.distance_to(v.pos) < v.radius * 0.45:
 				c = DIRT.lerp(c, 0.35)
+				kind = Style.KIND_DIRT
 				break
 		c = c.lerp(FOREST, marks[i] / 255.0)
-	var k := 0.96 + noise * 0.07
-	return Color(c.r * k, c.g * k, c.b * k)
+	var k := 0.97 + noise * 0.05
+	return Color(c.r * k, c.g * k, c.b * k, kind)
+
+
+## Une seule couleur pour un triangle du relief : la moyenne de ses coins, la roche si sa
+## propre pente l'exige, et un écart de clarté d'une facette à l'autre.
+static func _facet(ca: Color, cb: Color, cc: Color, a: Vector3, b: Vector3, c: Vector3) -> Color:
+	var color := Color((ca.r + cb.r + cc.r) / 3.0, (ca.g + cb.g + cc.g) / 3.0, (ca.b + cb.b + cc.b) / 3.0)
+	# La sorte du milieu : deux coins sur trois l'emportent.
+	var kind := maxf(minf(ca.a, cb.a), minf(maxf(ca.a, cb.a), cc.a))
+	if kind == Style.KIND_GRASS and (b - a).cross(c - a).normalized().y < Style.ROCK_SLOPE:
+		color = ROCK
+		kind = Style.KIND_ROCK
+	var x := a.x + b.x + c.x
+	var z := a.z + b.z + c.z
+	var tone := 1.0 + (fposmod(sin(x * 3.171 + z * 7.533) * 43758.5453, 1.0) - 0.5) * Style.FACET_TONE
+	return Color(color.r * tone, color.g * tone, color.b * tone, kind)
+
+
+static func _ground_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = GroundShader
+	m.set_shader_parameter("cell_size", PackedFloat32Array(Style.GRAIN_SIZE))
+	m.set_shader_parameter("cell_tone", PackedFloat32Array(Style.GRAIN_TONE))
+	m.set_shader_parameter("cell_tint", PackedFloat32Array(Style.GRAIN_TINT))
+	m.set_shader_parameter("cell_tilt", PackedFloat32Array(Style.GRAIN_TILT))
+	m.set_shader_parameter("cobble_size", Style.COBBLE_SIZE)
+	m.set_shader_parameter("cobble_tone", Style.COBBLE_TONE)
+	m.set_shader_parameter("cobble_joint", Style.COBBLE_JOINT)
+	return m
 
 
 ## Composante verticale de la normale au point de grille i.
@@ -252,6 +330,7 @@ func _build_terrain() -> void:
 	for i in N * N:
 		if h[i] >= -12.0:
 			tones[i] = _ground_color(data, marks, i, h[i], _up(data, i))
+	_ground = _ground_material()
 	var root := Node3D.new()
 	root.name = "Relief"
 	add_child(root)
@@ -278,12 +357,12 @@ func _build_terrain() -> void:
 					var p01 := Vector3(x, h01, z + CELL)
 					var p11 := Vector3(x + CELL, h11, z + CELL)
 					# Même diagonale (10-01) que la collision de Jolt.
-					mb.shaded_tri(p00, p01, p10, tones[i], tones[i + N], tones[i + 1])
-					mb.shaded_tri(p10, p01, p11, tones[i + 1], tones[i + N], tones[i + N + 1])
+					mb.tri(p00, p01, p10, _facet(tones[i], tones[i + N], tones[i + 1], p00, p01, p10))
+					mb.tri(p10, p01, p11, _facet(tones[i + 1], tones[i + N], tones[i + N + 1], p10, p01, p11))
 			if mb.is_empty():
 				continue
 			var node := MeshInstance3D.new()
-			node.mesh = mb.mesh(_solid)
+			node.mesh = mb.mesh(_ground)
 			node.position = centre
 			root.add_child(node)
 	var shape := HeightMapShape3D.new()
@@ -405,6 +484,31 @@ func _flush_chunks() -> void:
 			chunk.node.add_child(node)
 
 
+func _fine_chunk(p: Vector3) -> MeshBuilder:
+	var key := Vector2i(floori(p.x / FACADE_CHUNK), floori(p.z / FACADE_CHUNK))
+	if not _fine.has(key):
+		_fine[key] = MeshBuilder.new()
+	return _fine[key]
+
+
+## Le menu dessin : sans ombre, et seulement près de la caméra.
+func _flush_fine() -> void:
+	for key: Vector2i in _fine:
+		var mb: MeshBuilder = _fine[key]
+		if mb.is_empty():
+			continue
+		var centre := Vector3((key.x + 0.5) * FACADE_CHUNK, mb.verts[0].y, (key.y + 0.5) * FACADE_CHUNK)
+		for i in mb.verts.size():
+			mb.verts[i] -= centre
+		var node := MeshInstance3D.new()
+		node.mesh = mb.mesh(_solid)
+		node.position = centre
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = display.facade_range
+		add_child(node)
+	_fine.clear()
+
+
 func _collide(body: StaticBody3D, shape: Shape3D, xf: Transform3D) -> CollisionShape3D:
 	var node := CollisionShape3D.new()
 	node.shape = shape
@@ -462,7 +566,7 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
 	var body: StaticBody3D = chunk.body
-	HomeMesh.build(chunk.mb, chunk.glow, xf, b, plan, depth)
+	HomeMesh.build(chunk.mb, chunk.glow, xf, b, plan, depth, _fine_chunk(b.pos))
 	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, BuildingPlan.FLOOR, hz))
 	for box: AABB in plan.walls:
 		_collide_box(body, xf, box.position, box.end)
@@ -905,8 +1009,7 @@ func _build_vegetation() -> void:
 				var t: Dictionary = list[k]
 				var basis := Basis(Vector3.UP, t.rot).scaled(Vector3.ONE * t.scale)
 				multi.set_instance_transform(k, Transform3D(basis, t.pos - centre))
-				var shade := 0.88 + 0.24 * fposmod(t.rot * 7.31, 1.0)
-				multi.set_instance_color(k, Color(shade, shade, shade * 0.95))
+				multi.set_instance_color(k, _tree_tint(kind, t))
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = multi
 			node.position = centre
@@ -928,6 +1031,18 @@ func _build_vegetation() -> void:
 			var shape: CylinderShape3D = trunk_shapes[id]
 			var lift := 0.35 * size if kind == "rock" else shape.height * 0.5
 			_collide(_chunk(t.pos).body, shape, Transform3D(Basis.IDENTITY, t.pos + Vector3(0, lift, 0)))
+
+
+## Teinte d'un arbre : celle de son bosquet, parfois la sienne, plus une clarté propre.
+static func _tree_tint(kind: String, t: Dictionary) -> Color:
+	var tints: Array = TREE_TINTS[kind]
+	var grove := Vector2i((Vector2(t.pos.x, t.pos.z) / TREE_GROVE).floor())
+	var pick := hash(grove)
+	if fposmod(t.rot * 3.77, 1.0) < 0.3: # quelques isolés
+		pick = int(t.rot * 1000.0)
+	var tint: Color = tints[posmod(pick, tints.size())]
+	var shade := 0.86 + 0.26 * fposmod(t.rot * 7.31, 1.0)
+	return Color(tint.r * shade, tint.g * shade, tint.b * shade * 0.95)
 
 
 ## Trois boules cabossées ; assez haut et touffu pour cacher un homme debout.
@@ -988,10 +1103,16 @@ func _build_bushes() -> void:
 			root.add_child(node)
 
 
+## night : de 0 (jour) à 1 (nuit).
+func set_night(night: float) -> void:
+	_ground.set_shader_parameter("lift", night * Style.NIGHT_LIFT)
+
+
 ## Feuillages qui s'ouvrent autour du joueur, chez lui seulement.
 func set_viewer(pos: Vector3) -> void:
 	bush_material.set_shader_parameter("viewer", pos)
 	grass_material.set_shader_parameter("viewer", pos)
+	_details.update(pos)
 
 
 # --- Hautes herbes -----------------------------------------------------------

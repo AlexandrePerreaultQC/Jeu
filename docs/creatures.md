@@ -31,9 +31,15 @@ Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPE
 
 Ils tiennent les camps (`crew` dans `PLACES`, `src/world/place_catalog.gd`) : un chef (épée, plastron, 95 PV) et deux hommes (hache, 65 PV), parfois un quatrième qui guette devant la palissade. Capuchon noir, foulard, ceinture et épaules rouges, et un fanion rouge sur le camp.
 
-Ils attaquent à vue joueurs et bots, et viennent en renfort les uns des autres ; les gardes n'en sont pas avertis. Ce sont des hors-la-loi (`outlaw` dans `KINDS`) : ils ne témoignent d'aucun vol, les frapper ou les tuer n'est pas un crime, et ce qu'ils gardent est à qui le prend. Les bots faibles (moins de `CAMP_HP` PV, désarmés, ou sans armure ni bouclier, `src/bots/bot_brain.gd`) les fuient et ne vont rien chercher à moins de `CAMP_DANGER` m d'eux.
+Ils attaquent à vue joueurs et bots, et viennent en renfort les uns des autres ; les gardes n'en sont pas avertis. Ce sont des hors-la-loi (`outlaw` dans `KINDS`) : ils ne témoignent d'aucun vol, les frapper ou les tuer n'est pas un crime, et ce qu'ils gardent est à qui le prend. Les bots faibles (moins de `CAMP_HP` PV, désarmés, ou moins de `CAMP_GEAR` niveaux d'armure et de bouclier réunis, `src/bots/bot_brain.gd`) les fuient et ne vont rien chercher à moins de `CAMP_DANGER` m d'eux.
 
 Ajouter une bande à un lieu : ses sortes dans `KINDS` avec `outlaw`, puis les lignes `[sorte, place, chance]` dans `crew`.
+
+Frappés ou alertés, ils foncent ensemble et poursuivent jusqu'à `pursuit` m (100), bien au-delà de la portée où les autres abandonnent ; ils courent un peu plus vite qu'un joueur (`pace`). Leurs dégâts, vie, cadence (`swing`) se règlent dans `KINDS`, avec le banc d'essai :
+
+    godot --headless --path . -s tools/bench_camps.gd -- --islands=8 [--set=bandit.strength=0.4]
+
+Mesure retenue (24 combats sans soin) : au corps à corps, joueur moyen (épée, armure 1, bouclier 1) 5 victoires, bien équipé (armure 2, bouclier 2) 12 ; à l'arc en reculant, 14 victoires sans être touché et 1 mort. Ce dernier point reste faible : les bandits ne montent pas les pentes raides et abandonnent loin de chez eux.
 
 ## Le seigneur du château
 

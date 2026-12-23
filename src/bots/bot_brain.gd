@@ -26,7 +26,8 @@ const HIDDEN_TRACK := 10.0  ## ou d'un peu plus loin par celui qui le suivait
 const HEAL_UNDER := 50.0
 const FLEE_UNDER := 25.0
 const EARLY_FLEE := 30.0      ## rupture du combat en début de partie, même sans bandage
-const CAMP_HP := 60.0        ## vie qu'il faut pour se risquer près de bandits
+const CAMP_HP := 80.0        ## vie qu'il faut pour se risquer près de bandits
+const CAMP_GEAR := 3         ## et niveaux d'armure et de bouclier réunis
 const CAMP_DANGER := 26.0    ## rayon autour d'un bandit où un bot faible ne va rien chercher
 const BOSS_HP := 35.0        ## vie et armure qu'il faut pour affronter la garnison du château
 const BOSS_ARMOR := 1
@@ -606,9 +607,9 @@ func _shuns(other: Fighter) -> bool:
 	return other.stats.has("domain") and (f.hp < BOSS_HP or f.armor < BOSS_ARMOR or not _armed())
 
 
-## Trop faible pour des bandits : blessé, désarmé, ou sans rien pour se protéger.
+## Trop faible pour des bandits : blessé, désarmé, ou mal protégé.
 func _frail() -> bool:
-	return f.hp < CAMP_HP or (f.armor < 1 and f.shield < 1) or not _armed()
+	return f.hp < CAMP_HP or f.armor + f.shield < CAMP_GEAR or not _armed()
 
 
 ## Choisit l'ennemi visible le plus proche (l'ancien garde un avantage).

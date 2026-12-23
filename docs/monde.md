@@ -25,6 +25,21 @@
 | Couleurs du ciel, force des lumières, pluie | constantes en tête de `src/view/ambience.gd` |
 | Où se trouve chaque sorte de butin, part de maisons abandonnées | `INDOORS`, `VACANT`, `LEAN`, `COURT_RINGS` dans `src/game/loot_table.gd` |
 
+## Décor des bourgs et de la cour
+
+Deux sortes, et pas d'autre :
+
+- **Plein** (charrettes, foin, tonneaux, caisses, bois de chauffage, étals, râteliers) : une boîte déclarée dans `PROPS`, la même pour la simulation, les bots, les flèches et l'écran. Contre le dos et les côtés des maisons, sur la place autour du puits, au pied des remparts de la cour. Il est placé en dernier (`village_decor.gd`), avec son hasard tiré du numéro d'île : rien d'autre ne se déplace. Il est refusé s'il approche une porte, une route, le puits, un rempart de bourg (escaliers), un buisson ou de hautes herbes, s'il bouche une fenêtre ou s'il coupe un chemin.
+- **Sans collision** (`src/view/village_dressing.gd`, `shaders/ground.gdshader`) : terre battue ou dalles devant les portes, paille, pavés des bourgs riches, des places et de la cour, allées et tapis. Tout est plat ; les bannières de la cour et des manoirs sont plaquées aux murs, au-dessus des têtes.
+
+| Pour changer | Modifier |
+|---|---|
+| Quel décor selon la richesse, combien, distances à respecter | `src/world/decor_catalog.gd` |
+| Taille (collision) d'un décor, nouvelle sorte | `PROPS` dans `src/world/place_catalog.gd`, forme dans `src/world/decor_mesh.gd`, nom dans `build_prop` (`home_mesh.gd`) |
+| Pavés | `COBBLE_*` et `SQUARE_RADIUS` dans `src/world/ground_style.gd` |
+
+Images : `tools/capture_villages.gd`. Les îles ont changé : version 3 du protocole réseau.
+
 ## Escaliers, remparts, tours et étages
 
 - On monte en marchant, sans sauter ni grimper. Les remparts des bourgs ont une galerie (4,5 m), un escalier à chaque bout de tronçon là où aucune maison ne gêne et des tours ouvertes dont la plateforme (8,5 m) se rejoint par une seconde volée. Les manoirs ont un étage (3 m) avec de vraies fenêtres et un butin. Les chaumières, maisons et chalets sont trop bas pour en avoir un.
@@ -61,13 +76,13 @@ Hors des villages, sur chaque île :
 | Épave | 3 | plage, à plus de 40 m de tout départ | coque où l'on entre par la poupe, caisses, mât couché, coffre |
 | Camp de bandits | 3 | arrière-pays, à l'écart des villages (55 m) et des routes (18 m) | palissade ouverte, tentes, feu, 3 ou 4 bandits, coffre d'un niveau au-dessus |
 
-Rien n'y appartient à personne : ce n'est jamais un vol. Ils ont leur propre hasard, tiré du numéro d'île, et ne déplacent ni les villages ni les départs. Ruines, épaves et camps sont placés en dernier (`late`) : ils ne changent pas non plus le reste de la forêt, ils retirent seulement les arbres de leur clairière. Un lieu qui ne trouve pas de place est abandonné. Le nom du lieu s'affiche avec la région, en bas de l'écran, quand on y est.
+Rien n'y appartient à personne : ce n'est jamais un vol. Ils ont leur propre hasard, tiré du numéro d'île, et ne déplacent ni les villages ni les départs. Ruines, épaves et camps sont placés en dernier (`late`) : ils ne changent pas non plus le reste de la forêt, ils retirent seulement les arbres de leur clairière. Un lieu qui ne trouve pas de place est abandonné. Le nom du lieu s'affiche avec la région, en haut à gauche de l'écran, quand on y est.
 
 Un lieu à ciel ouvert est une « maison » sans toit (`blocks` dans `HOMES`) : ses murs, son coffre et son entrée passent par les mêmes règles (collision, flèches, bots). Deux contraintes pour les bots : un passage sur le devant (+z), et du seuil comme du milieu, le coffre et les points de butin visibles en ligne droite, sans meuble entre les deux (`tests/places_test.gd` le vérifie).
 
 Ajouter un lieu (moulin, tour de guet) :
 
-1. Son bâtiment dans `HOMES` (`home_catalog.gd`). Sans `hearth_side` ni meuble `hearth`, pas de feu ni de cheminée. À ciel ouvert : `blocks`, `floor_color`, `spots`.
+1. Son bâtiment dans `HOMES` (`home_catalog.gd`). Sans `hearth_side` ni meuble `hearth`, pas de feu ni de cheminée. À ciel ouvert : `blocks`, `floor_color`, `spots` (un bloc de matière `flagpole` porte un fanion). Toujours `floor`, le sol sous les pas.
 2. Une entrée dans `PLACES` (`place_catalog.gd`) : bâtiments et positions, terrain aplani, zones, distances, butin ; au besoin `late`, `shore`, `crew` (habitants).
 3. Pour un décor nouveau : une entrée dans `PROPS` (sa boîte de collision) et sa forme dans `home_mesh.gd` (`build_prop`).
 

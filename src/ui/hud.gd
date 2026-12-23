@@ -2,6 +2,8 @@ extends CanvasLayer
 ## Affichage en jeu. Sans client (promenade) : zone, distance au château, touches et carte (M).
 ## Avec un client : vie, armes, survivants, temps, brume, butin à portée et fin de partie.
 
+signal banner_called ## une grande annonce s'affiche : sound_system.gd la fait sonner
+
 const IslandData := preload("res://src/world/island_data.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
@@ -20,17 +22,41 @@ const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const DROP_MARKS := {30: 7.0, 50: 5.0}
 const DROP_MARK_MIN := 6.0 ## pixels : plus près du réticule, on ne dessine rien
 
+## Rappel des touches, à gauche sous la zone : l'essentiel pendant HELP_SECONDS, tout avec
+## HELP_KEY (ou avec la carte).
 const HELP_SECONDS := 12.0
-const HELP := "ZQSD / WASD ou flèches : marcher — Maj : courir — Espace : sauter\n" \
-		+ "Souris : regarder — molette : distance — Échap : libérer la souris\n" \
-		+ "M : carte — F : vol libre (Espace : monter, C : descendre) — R : nouvelle île"
-const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter — C : s'accroupir — Clic gauche : attaquer\n" \
-		+ "Clic droit ou V (maintenu) : bloquer, parer — Ctrl gauche ou bouton latéral : rouler\n" \
-		+ "Arc : maintenir le clic gauche pour bander, relâcher pour tirer — clic droit ou V : viser\n" \
-		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \
-		+ "F : monter à cheval, descendre — T : échanger avec un marchand\n" \
-		+ "E : prendre, ouvrir — H : se soigner — %s\n" \
-		+ "M : carte — molette : distance de caméra — R : nouvelle partie — Échap : libérer la souris"
+const HELP_KEY := KEY_F1
+const HELP_AT := Vector2(20, 112)
+const HELP_SHORT_SIZE := 17
+const HELP_FULL_SIZE := 15
+const HELP_SHORT := "ZQSD / WASD : marcher\n" \
+		+ "%s\n" \
+		+ "M : carte\n" \
+		+ "F1 : toutes les touches"
+const WALK_SHORT := "Espace : sauter"
+const MATCH_SHORT := "Clic gauche : attaquer\nE : prendre, ouvrir"
+const HELP := "ZQSD / WASD ou flèches : marcher\n" \
+		+ "Maj : courir\nEspace : sauter\n" \
+		+ "Souris : regarder\nMolette : distance de caméra\n" \
+		+ "F : vol libre (Espace : monter, C : descendre)\n" \
+		+ "M : carte — K : couper le son\nR : nouvelle île\nÉchap : libérer la souris\n" \
+		+ "F1 : réduire"
+const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir\n" \
+		+ "Espace : sauter — C : s'accroupir\n" \
+		+ "Clic gauche : attaquer\n" \
+		+ "Clic droit ou V (maintenu) : bloquer, parer\n" \
+		+ "Ctrl gauche ou bouton latéral : rouler\n" \
+		+ "Arc : maintenir le clic gauche, relâcher\n" \
+		+ "Arc : clic droit ou V pour viser\n" \
+		+ "Clic molette ou A (Q en QWERTY), 1, 2 : armes\n" \
+		+ "E : prendre, ouvrir\n" \
+		+ "F : monter à cheval, descendre\n" \
+		+ "T : échanger avec un marchand\n" \
+		+ "H : se soigner\n%s\n" \
+		+ "M : carte — Molette : distance de caméra\n" \
+		+ "R : nouvelle partie — K : couper le son\n" \
+		+ "Échap : libérer la souris\n" \
+		+ "F1 : réduire"
 ## Pourquoi un soin n'a pas commencé (MatchSim._heal_refusal).
 const HEAL_REFUSALS := {"full": "Vie déjà pleine", "empty": "Aucun soin de ce type",
 		"healing": "Soin déjà en cours", "busy": "Impossible pendant ce geste"}
@@ -80,6 +106,7 @@ var _player: Node3D
 var _client: MatchClient
 var _info: Label
 var _help: Label
+var _help_full := false  ## toutes les touches, et non l'essentiel
 var _map_root: Control
 var _map: TextureRect
 var _circles: Control
@@ -114,7 +141,6 @@ var _banner_time := 0.0
 var _warned := false       ## ouverture prochaine déjà annoncée
 var _crown_told := false   ## l'état de la couronne au départ a été annoncé
 var _heal_label: Label
-var _horn: AudioStreamPlayer
 var _slot_bars: Array[ProgressBar] = []
 var _stowed_total := 0.0   ## plus long délai vu pour l'ensemble rangé
 var _slot_panels: Array[PanelContainer] = []
@@ -133,7 +159,6 @@ var _end_stats: EndStats
 var _death_rank := 0
 var _killer := ""
 var _hit_marker := 0.0
-var _head_sound: AudioStreamPlayer
 
 
 ## `map` peut être null si la vue de l'île n'est pas disponible ; `client` null = promenade.
@@ -148,15 +173,11 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 	_compass = Compass.new()
 	add_child(_compass)
 	_anchor(_compass, Vector2(0.5, 0), Vector2(0, 8))
-	_help = _label(18)
-	_help.text = HELP if client == null \
-			else match_help().replace("R : nouvelle partie", restart_help)
+	_help = _label(HELP_SHORT_SIZE)
 	_help.visible = not training
-	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_help.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_help.position.y -= 20
+	_help.position = HELP_AT
+	_help.add_theme_stylebox_override("normal", _style(PANEL))
+	_fill_help()
 	add_child(_help)
 	if client != null:
 		_build_game()
@@ -180,16 +201,6 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.headshot.connect(_on_headshot)
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
 		client.heal_refused.connect(_on_heal_refused)
-		_horn = AudioStreamPlayer.new()
-		_horn.bus = SoundSettings.EFFECTS
-		_horn.stream = ding(330.0, 1.2, 2.5)
-		_horn.volume_db = -6.0
-		add_child(_horn)
-		_head_sound = AudioStreamPlayer.new()
-		_head_sound.bus = SoundSettings.EFFECTS
-		_head_sound.stream = ding()
-		_head_sound.volume_db = -8.0
-		add_child(_head_sound)
 
 
 func _label(font_size: int, color := Color.WHITE) -> Label:
@@ -668,6 +679,17 @@ func _on_heal_refused(why: String) -> void:
 	_call(HEAL_REFUSALS.get(why, "Soin impossible"), TEXT)
 
 
+## Le texte du rappel : court ou complet.
+func _fill_help() -> void:
+	var text: String = HELP if _client == null \
+			else match_help().replace("R : nouvelle partie", restart_help)
+	if not _help_full:
+		text = HELP_SHORT % (WALK_SHORT if _client == null else MATCH_SHORT)
+	_help.text = text
+	_help.add_theme_font_size_override("font_size", HELP_FULL_SIZE if _help_full else HELP_SHORT_SIZE)
+	_help.size = Vector2.ZERO # reprend la taille du texte
+
+
 ## Rappel des touches en partie ; les soins viennent des données (Rules.CONSUMABLES).
 static func match_help() -> String:
 	var keys := PackedStringArray()
@@ -675,8 +697,10 @@ static func match_help() -> String:
 	for kind: String in Rules.CONSUMABLES:
 		keys.append(str(3 + keys.size()))
 		names.append(String(Rules.CONSUMABLES[kind].name).to_lower())
-	return MATCH_HELP % "%s : %s — G tenu + 1 à %s : jeter" % [", ".join(keys), ", ".join(names),
-			keys[-1]]
+	var lines := PackedStringArray()
+	for k in keys.size():
+		lines.append("%s : %s" % [keys[k], names[k]])
+	return MATCH_HELP % "%s\nG tenu + 1 à %s : jeter" % [" — ".join(lines), keys[-1]]
 
 
 func _on_tired() -> void:
@@ -688,7 +712,6 @@ func _on_headshot(id: int, by: int) -> void:
 	if not mine and by != _client.my_id:
 		return
 	_call("Tête !", DANGER if mine else GOLD)
-	_head_sound.play()
 
 
 ## Tintement bref, fabriqué ici : aucun fichier son.
@@ -717,7 +740,8 @@ func _call(text: String, color: Color) -> void:
 func _on_gates() -> void:
 	_announce("Les portes du château s'ouvrent !", GOLD)
 	_warned = true
-	_show_banner("Les portes du château s'ouvrent !\n%s" % Catalog.CASTLE.announce)
+	# Sans appel de cor : l'ouverture des portes a son propre son (game_sounds.gd).
+	_show_banner("Les portes du château s'ouvrent !\n%s" % Catalog.CASTLE.announce, false)
 
 
 func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
@@ -727,10 +751,12 @@ func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
 		_show_banner(text)
 
 
-func _show_banner(text: String) -> void:
+## call : la faire sonner (signal banner_called).
+func _show_banner(text: String, call := true) -> void:
 	_banner.text = text
 	_banner_time = BANNER_SECONDS
-	_horn.play()
+	if call:
+		banner_called.emit()
 
 
 ## Au premier instantané : dire si je porte la couronne.
@@ -772,6 +798,11 @@ func _update_banner(delta: float) -> void:
 func _on_over(_winner_id: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # même si l'on venait de demander à regarder
 	_show_end()
+
+
+## Un mot dans le fil des annonces, pour qui n'est pas le HUD.
+func tell(text: String) -> void:
+	_announce(text, TEXT)
 
 
 func _announce(text: String, color: Color) -> void:
@@ -908,14 +939,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo \
 			and (event.keycode == KEY_M or event.physical_keycode == KEY_M):
 		_map_root.visible = not _map_root.visible
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == HELP_KEY \
+			and not training:
+		_help_full = not _help_full
+		_fill_help()
 
 
 func _process(delta: float) -> void:
 	if _data == null or not is_instance_valid(_player):
 		return
 	_age += delta
-	# Le rappel s'efface après quelques secondes et revient avec la carte.
-	_help.modulate.a = 1.0 if _map_root.visible else clampf(HELP_SECONDS - _age, 0.0, 1.0)
+	# Le rappel s'efface après quelques secondes ; la carte ou F1 le font revenir.
+	_help.modulate.a = 1.0 if _map_root.visible or _help_full else clampf(HELP_SECONDS - _age, 0.0, 1.0)
 	var p := _player.global_position
 	var zone := _data.zone_name(p.x, p.z)
 	for place in _data.places: # le nom du lieu où l'on se trouve
@@ -943,11 +978,11 @@ func _process(delta: float) -> void:
 		_update_game(delta, p)
 	if _map_root.visible and _map != null:
 		var view := _map_root.size
-		# Tant que le rappel des touches est affiché, la carte lui laisse le bas de l'écran.
-		var reserved := _help.size.y + 20.0 if _help.visible and _help.modulate.a > 0.0 else 0.0
-		var side := minf(view.x, view.y - reserved) - 60.0
+		# Tant que le rappel des touches est affiché, la carte lui laisse le côté gauche.
+		var reserved := _help.position.x + _help.size.x if _help.visible and _help.modulate.a > 0.0 else 0.0
+		var side := minf(view.x - reserved, view.y) - 60.0
 		_map.size = Vector2(side, side)
-		_map.position = (view - Vector2(side, side + reserved)) * 0.5
+		_map.position = Vector2(reserved + (view.x - reserved - side) * 0.5, (view.y - side) * 0.5)
 		var rel := (Vector2(p.x, p.z) + Vector2.ONE * IslandData.HALF) / (IslandData.HALF * 2.0)
 		_marker.position = rel * side
 		_marker.rotation = -float(_player.heading)

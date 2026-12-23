@@ -35,6 +35,7 @@ const TrainingServer := preload("res://src/training/training_server.gd")
 const TrainingPanel := preload("res://src/ui/training_panel.gd")
 const TrainingMemory := preload("res://src/training/training_memory.gd")
 const SoundSystem := preload("res://src/audio/sound_system.gd")
+const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const SoundPanel := preload("res://src/ui/sound_panel.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
@@ -110,6 +111,7 @@ func _ready() -> void:
 	_sound_panel = SoundPanel.new()
 	add_child(_sound_panel)
 	_sound_panel.changed.connect(_sound.set_values)
+	_sound_panel.settled.connect(_sound.save)
 	var seed_value := _random_seed()
 	var address := ""
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
@@ -686,6 +688,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud.extra_choices = [[TrainingServer.MODE, "Entraînement"]]
 	_hud.mode_chosen.connect(_on_mode_chosen)
 	_hud.challenges_requested.connect(_show_challenges)
+	_hud.banner_called.connect(_sound.announce)
 	add_child(_hud)
 	_hud.setup(data, player, map, client)
 	if client != null:
@@ -894,7 +897,17 @@ func _leave_pressed() -> void:
 		leave_network()
 
 
+func _toggle_mute() -> void:
+	var muted := _sound.toggle_mute()
+	if _hud != null:
+		_hud.tell("Son coupé" if muted else "Son rétabli")
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo \
+			and (event.keycode == SoundSettings.MUTE_KEY or event.physical_keycode == SoundSettings.MUTE_KEY):
+		_toggle_mute()
+		return
 	# La liste des défis s'ouvre depuis les écrans de départ et de fin seulement.
 	if event is InputEventKey and event.pressed and not event.echo \
 			and (event.keycode == ChallengePanel.KEY or event.physical_keycode == ChallengePanel.KEY) \

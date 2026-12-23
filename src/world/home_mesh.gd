@@ -5,6 +5,8 @@ extends RefCounted
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const FacadeMesh := preload("res://src/world/facade_mesh.gd")
+const DecorMesh := preload("res://src/world/decor_mesh.gd")
 
 const FLOOR := BuildingPlan.FLOOR
 const STONE := Color(0.66, 0.63, 0.58)
@@ -21,9 +23,10 @@ const IRON := Color(0.30, 0.30, 0.33)
 const LID := 0.2              ## épaisseur du couvercle d'un coffre
 
 
-## mb : maillage éclairé ; glow : maillage qui brille seul (flammes, lanternes).
+## mb : maillage éclairé ; glow : maillage qui brille seul (flammes, lanternes) ; detail :
+## menu dessin des façades et des toits, affiché de près seulement.
 static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictionary,
-		plan: Dictionary, depth: float) -> void:
+		plan: Dictionary, depth: float, detail: MeshBuilder) -> void:
 	var s: Vector3 = b.size
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
@@ -34,6 +37,8 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		return
 	var wall: Color = (style.wall_colors[0] as Color).lerp(style.wall_colors[1], tint)
 	var roof: Color = (style.roof_colors[0] as Color).lerp(style.roof_colors[1], tint)
+	wall = FacadeMesh.shade(wall, tint)
+	roof = FacadeMesh.shade(roof, 1.0 - tint)
 	var trim: Color = style.trim
 	# Fondations et plancher.
 	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, FLOOR - 0.03, hz), STONE_DARK)
@@ -49,6 +54,7 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		_side(mb, xf, style, plan, side, hx, hz, s.y, trim)
 	_roof(mb, xf, style, plan, hx, hz, s.y, roof, wall)
 	_door(mb, glow, xf, plan, hz, trim, style.get("lamp", true))
+	FacadeMesh.build(mb, detail, xf, b, plan, style, wall, roof)
 	for item: Dictionary in plan.furniture:
 		_furniture(mb, glow, xf, item.kind, item.box, plan, tint)
 	if plan.has("hearth"):
@@ -66,7 +72,6 @@ static func _site(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, style: Di
 	rng.seed = int(tint * 100000.0)
 	var half := Vector2(style.size_min.x, style.size_min.z) * 0.5
 	_ground(mb, xf, half, style.floor_color, style.get("outline", []), depth, rng)
-	var masts := 0
 	for k in plan.walls.size():
 		var box: AABB = plan.walls[k]
 		match plan.materials[k]:
@@ -83,8 +88,9 @@ static func _site(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, style: Di
 							Vector3(box.position.x + x * 0.45 + 0.03, box.end.y + 0.008, box.end.z), WOOD_DARK)
 			"beam":
 				mb.box(xf, box.position, box.end, WOOD_DARK)
-				if box.end.y > 5.0: # le fanion des bandits
-					_flag(mb, xf, Vector3(box.end.x, box.end.y, box.get_center().z), 3.2, 1.8, Color(0.72, 0.09, 0.07))
+			"flagpole": # le mât du fanion des bandits
+				mb.box(xf, box.position, box.end, WOOD_DARK)
+				_flag(mb, xf, Vector3(box.end.x, box.end.y, box.get_center().z), 3.2, 1.8, Color(0.72, 0.09, 0.07))
 			"mast":
 				var c := box.get_center()
 				mb.cone(xf, Vector3(c.x, box.position.y, c.z), box.size.x * 0.55, box.size.x * 0.38,
@@ -96,7 +102,6 @@ static func _site(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, style: Di
 					var low := box.end.y - 1.6 - rng.randf() * 1.4
 					mb.box(xf, Vector3(x, low, c.z - 0.02), Vector3(x + 0.52, box.end.y - 0.9, c.z + 0.02),
 							LINEN.darkened(0.12 + 0.12 * rng.randf()))
-				masts += 1
 			"wood":
 				_stakes(mb, xf, box, rng)
 			"tent":
@@ -301,6 +306,8 @@ static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Ve
 	const CUT := Color(0.83, 0.66, 0.42)
 	var h := size * 0.5
 	match shape:
+		"cart", "hay", "barrels", "crates", "firewood", "stall", "rack":
+			DecorMesh.build(mb, xf, shape, size, tint)
 		"logs": # rondins couchés le long de z, en tas
 			var across := 4
 			var r := size.x / across * 0.5

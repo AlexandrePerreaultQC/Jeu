@@ -9,10 +9,15 @@ const Chests := preload("res://src/game/chests.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const IslandView := preload("res://src/world/island_view.gd")
 const TrainingSim := preload("res://src/training/training_sim.gd")
+const CampFight := preload("res://tools/camp_fight.gd")
 
 const ISLANDS := 4 ## îles examinées, à partir de celle demandée
 const RUINS := ["ruin_tower", "ruin_chapel"]
 const SITES := ["ruin_tower", "ruin_chapel", "wreck", "bandit_camp"]
+
+
+const CAMP_WATCH := 32.0 ## d'où un bot voit le camp sans être déjà poursuivi
+const CAMP_KEEP := 13.0  ## il peut passer à côté en voyage, pas franchir la palissade
 
 
 func _tests() -> void:
@@ -36,6 +41,9 @@ func _tests() -> void:
 	_test_camp_loot()
 	_test_bot_loots_sites()
 	_test_frail_bot_avoids()
+	_test_half_equipped_bot_avoids()
+	_test_camp_rushes_shooter()
+	_test_camp_balance()
 	_test_training_far_from_camps()
 
 
@@ -534,7 +542,7 @@ func _test_bot_loots_sites() -> void:
 
 
 ## Un bot faible ne va pas se jeter dans un camp.
-func _test_frail_bot_avoids() -> void:
+func _test_frail_bot_avoids(hp := 40.0, armor := 0, weapon := "dagger") -> void:
 	var f := _arena(0)
 	var sim := _server.sim
 	sim.fighters[1].human = true
@@ -545,15 +553,73 @@ func _test_frail_bot_avoids() -> void:
 	for other in sim.chests.list:
 		other.open = other != chest
 	var bandit := sim.population._add(sim, "bandit", home.inside + (home.inside - home.outside) * 2.0, 700, -1)
-	f.pos = _at(home.outside)
-	f.weapons[0] = "dagger"
-	f.hp = 40.0
+	# Assez loin pour choisir : plus près, le bandit le rattrape et il doit bien se battre.
 	var camp := Vector2(home.xf.origin.x, home.xf.origin.z)
-	var start: float = Vector2(f.pos.x, f.pos.z).distance_to(camp)
-	_run_for(4.0)
+	var out: Vector2 = (home.outside - camp).normalized()
+	var start := Vector2.INF
+	for turn in 24:
+		var p := camp + out.rotated(turn * TAU / 24.0) * CAMP_WATCH
+		if sim.ground.is_free(p.x, p.y) and _server.bots.nav.straight_clear(p, home.outside):
+			start = p
+			break
+	_check(start != Vector2.INF, "aucun point dégagé autour du camp")
+	if start == Vector2.INF:
+		return
+	f.pos = _at(start)
+	f.weapons[0] = weapon
+	f.armor = armor
+	f.hp = hp
+	var nearest := INF
+	for k in 20:
+		_run_for(0.5)
+		nearest = minf(nearest, Vector2(f.pos.x, f.pos.z).distance_to(camp))
 	_check(not chest.open, "un bot faible vide le coffre d'un camp gardé")
-	_check(bandit.alive and Vector2(f.pos.x, f.pos.z).distance_to(camp) > start + 4.0,
-			"un bot faible reste près des bandits")
+	_check(bandit.alive and nearest > CAMP_KEEP,
+			"un bot faible entre chez les bandits : %.0f m" % nearest)
+
+
+## Ni un bot à 60 PV et armure 1, même l'épée à la main.
+func _test_half_equipped_bot_avoids() -> void:
+	_test_frail_bot_avoids(60.0, 1, "sword")
+
+
+## Frappés de loin, ils foncent tous ensemble sur le tireur au lieu de l'ignorer.
+func _test_camp_rushes_shooter() -> void:
+	var f := _arena()
+	_put(f, Vector2.ZERO)
+	var crew: Array[Creature] = []
+	for k in 3:
+		var c := _spawn("bandit", Vector2(50, k * 3.0 - 3.0))
+		c.group = 2000
+		crew.append(c)
+	var far: float = crew[0].pos.distance_to(f.pos)
+	_check(far > float(crew[0].stats.notice) * 1.8, "le tireur n'est pas assez loin")
+	_server.sim.population.struck(crew[0], f.id)
+	crew[0].last_hurt_by = f.id
+	crew[0].last_hurt_time = _server.sim.time
+	f.hp = 1e6
+	_run_for(3.0)
+	for c in crew:
+		_check(c.foe == f.id and c.pos.distance_to(f.pos) < far - 12.0,
+				"un bandit ne charge pas : adversaire %d, à %.0f m" % [c.foe, c.pos.distance_to(f.pos)])
+
+
+## Seul contre un camp au corps à corps (tools/bench_camps.gd en donne la mesure complète) :
+## un joueur bien équipé peut gagner sans que ce soit donné.
+func _test_camp_balance() -> void:
+	var won := {"moyen": 0, "equipe": 0}
+	var count := 0
+	for place in _data.places:
+		if place.kind != "bandit_camp":
+			continue
+		for match_seed in [1, 2]:
+			count += 1
+			for profile: String in won:
+				won[profile] += int(CampFight.fight(_data, place, match_seed, CampFight.PROFILES[profile]).won)
+	print("camps au corps à corps : %s victoires sur %d" % [won, count])
+	_check(won.equipe >= 1 and won.equipe < count, "bien équipé : %d sur %d" % [won.equipe, count])
+	# Trop peu de combats ici pour juger d'un taux : le banc d'essai le mesure.
+	_check(won.moyen < count, "joueur moyen : %d sur %d" % [won.moyen, count])
 
 
 ## Aucun camp ne touche le terrain d'entraînement.

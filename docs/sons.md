@@ -16,8 +16,11 @@ son dans le dépôt, rien à créditer. Le serveur et la simulation n'en savent 
 | Allures des sabots | `GAITS` |
 | Quand et jusqu'où on entend les ambiances | `AMBIENCE` |
 | Nombre de lecteurs | `VOICES`, `UI_VOICES` |
-| Ce qu'est le sol à un endroit | `src/audio/surface.gd` |
+| Ce qu'est le sol à un endroit | `src/audio/surface.gd` ; dans un bâtiment, `floor` dans `HOMES` (`src/world/home_catalog.gd`) |
 | Volumes de départ | `SLIDERS` dans `src/audio/sound_settings.gd` |
+
+Les grandes annonces du HUD sonnent par `EVENTS.banner` (cor), sauf l'ouverture des portes
+qui a son propre son ; le HUD ne joue aucun son lui-même.
 
 Les autres fichiers : `synth.gd` (les briques), `sound_library.gd` (fabrication dans un fil
 à part), `sound_player.gd` (lecteurs), `game_sounds.gd` (signaux du client), `ambient_sounds.gd`
@@ -49,11 +52,14 @@ détail est en tête de `synth.gd`.
 - Accroupi : pas à 3 m au plus et très faibles ; caché immobile : rien. La course porte
   plus loin que la marche.
 - On entend depuis son personnage ; mort, depuis la caméra.
-- Les murs et le relief n'étouffent pas les sons.
+- Un mur, un rempart ou une porte close entre la source et moi étouffe un peu le son (`WALL`),
+  jugé une fois à son départ sur la géométrie de l'île que le client a déjà : le serveur
+  n'envoie rien de plus. Le relief et le décor ne comptent pas.
 - Ce qui m'arrive (mes pas, mes coups, mes soins) sort sans position.
 
 ## Réglage
 
 Au menu de départ, « O · Son » : volumes général, effets et ambiance (bus `Master`, `Effets`,
-`Ambiance`) et coupure du son, gardés dans `user://sound.json`. Pas de touche de coupure en
-partie : M sert déjà à la carte.
+`Ambiance`) et coupure du son, gardés dans `user://sound.json` (écrit au relâchement d'un curseur ou à
+la fermeture). **K** coupe et rétablit le son à tout moment (`MUTE_KEY` dans
+`sound_settings.gd`) ; la touche est au même endroit en AZERTY et en QWERTY.

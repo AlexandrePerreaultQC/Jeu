@@ -1,0 +1,89 @@
+# Beauté
+
+Style visé : médiéval en 3D à peu de polygones, facettes nettes, couleurs unies, lisible de loin.
+
+## La tournée d'images
+
+`tools/capture_beauty.gd` lance le vrai jeu (HUD et caméra du joueur) et prend les mêmes
+vues à chaque fois : on compare avant et après image par image. Il affiche aussi les appels
+de dessin, les triangles et, avec `--mesure=60`, le temps médian d'une image.
+
+    xvfb-run -a -s "-screen 0 1280x720x24" godot --audio-driver Dummy --rendering-driver opengl3 \
+        --resolution 1280x720 --fixed-fps 30 --path . -s tools/capture_beauty.gd -- --seed=1 --out=captures/beaute
+
+Options : `--only=plage,foret,combat` pour quelques vues, `--seed=8` pour une autre île.
+Les images sont dans `captures/` (non suivi par git).
+
+## Les 8 défauts les plus visibles (première tournée, îles 1 et 8, commit 895baeb)
+
+Classés selon ce que voit le joueur dans ses dix premières minutes.
+
+| Rang | Défaut | Image |
+|---|---|---|
+| 1 | Plage de départ brûlée : un aplat jaune presque blanc, sans un détail, et une bordure droite avec l'herbe | `ile8_plage`, `ile1_plage` |
+| 2 | Herbe : grands aplats vert fluo, lisses et flous, sur la moitié de l'écran presque partout | `ile1_village1`, `ile8_village2` |
+| 3 | Personnages en blocs : des boîtes empilées, la tête un cube brun vu de dos (à l'écran en permanence) | `ile1_plage`, `ile1_combat` |
+| 4 | Montagnes et falaises : de grandes plaques grises lisses, sans échelle, et des raccords baveux avec l'herbe | `ile1_montagne`, `ile1_montagne_haut` |
+| 5 | Arbres tous pareils : mêmes boules, même vert, même taille, plantés comme des piquets | `ile1_foret`, `ile8_foret` |
+| 6 | Le mémo des touches couvre le personnage et le bas de l'écran pendant les 12 premières secondes | `ile1_plage` |
+| 7 | Maisons : murs et toits en aplats, sans colombage, pierre ni tuiles | `ile1_village1`, `ile1_village2` |
+| 8 | Sol des bourgs et de la cour du château : une nappe beige vide | `ile1_village3`, `ile1_chateau_cour` |
+
+Vus aussi, moins graves : la caméra entre dans le feuillage (un sapin peut remplir l'écran) ;
+crépuscule très sombre ; la brume de la zone teint tout en violet (voulu).
+
+## Corrigé (défauts 1 à 5)
+
+| Défaut | Ce qui a été fait |
+|---|---|
+| Plage | Sable moins clair, mouillé au bord de l'eau, rides, bordure irrégulière et herbe sèche, cailloux, coquillages et touffes |
+| Herbe | Verts moins fluo, une couleur par triangle du relief puis des facettes d'un mètre, touffes rases, fleurs ; sol éclairci la nuit pour garder la même lisibilité |
+| Personnages | Membres fuselés, mains, bottes avec un pied, visage à pans, cheveux ou capuchon, sac avec rouleau |
+| Falaises | Couleur selon la pente de chaque facette, éclats et bancs de pierre, pierres au pied |
+| Arbres | Teintes par bosquet (la forme ne change pas) |
+
+Les défauts 6 à 8 sont traités plus bas.
+
+Coût mesuré à la même place (rendu logiciel, 1280x720) : appels de dessin −2 % environ,
+triangles +1 à 2 %, temps par image entre −3 % et +5 %.
+
+## Corrigé (défaut 7 : maisons en aplats)
+
+Affichage seul : murs, portes, fenêtres et collisions n'ont pas changé.
+
+| Maisons | Murs | Toit |
+|---|---|---|
+| Huttes (côte, pauvres) | planches brunes disjointes, planches remplacées, boue au pied | chaume à bords effilochés, perches croisées |
+| Maisons (arrière-pays) | enduit clair et colombages sombres | tuiles rouges, planches de rive |
+| Manoirs (bourgs riches) | pierre de taille, gros chaînages d'angle, bannière à blason | ardoise, lucarnes, épis dorés |
+| Chalets, scieries | rondins, planches | bardeaux |
+
+Chaque maison a sa propre clarté. Le menu dessin (planches, rangs de tuiles, joints) n'a pas
+d'ombre et disparaît au-delà de 130 m ; colombages, chaînages, lucarnes et bannières restent.
+
+## Corrigé (défaut 8 : sol vide des bourgs et de la cour)
+
+Pavés (bourgs riches, place des bourgs moyens, cour), terre battue ou dalles devant les
+portes, charrettes, foin, tonneaux, caisses, bois, étals, râteliers, allées, tapis et
+bannières (détails dans `monde.md`).
+
+## Corrigé (défaut 6 : mémo des touches)
+
+L'essentiel tient en cinq lignes à gauche, sous le nom de la zone, sur fond discret, pendant
+12 s. **F1** montre toutes les touches (et les cache) ; la carte les fait revenir et se décale.
+Réglages : `HELP_*` et `MATCH_HELP` dans `src/ui/hud.gd`.
+
+## Où changer quoi
+
+| Pour changer | Modifier |
+|---|---|
+| Couleurs du sol, grain, bord de plage, éclaircie de nuit, cailloux et fleurs | `src/world/ground_style.gd` |
+| Dessin du grain | `shaders/ground.gdshader` |
+| Portée et pose des petits objets | `src/view/ground_details.gd` |
+| Style des façades et des toits de chaque sorte de maison (planches, colombages, pierre, chaume, tuiles, ardoise, lucarnes, bannières) | `facade`, `cover`, `quoins`... dans `src/world/home_catalog.gd` |
+| Dessin et réglages de ces habillages | `src/world/facade_mesh.gd` |
+| Distance d'affichage du menu dessin des maisons | `FACADE_RANGE` dans `src/world/island_view.gd` |
+| Formes du corps humain | `src/view/body_mesh.gd` |
+| Teintes des arbres | `TREE_TINTS` dans `src/world/island_view.gd` |
+
+Gros plans des personnages : `tools/capture_body.gd`.

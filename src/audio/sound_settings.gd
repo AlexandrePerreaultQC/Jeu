@@ -7,6 +7,8 @@ const PATH := "user://sound.json"
 const MAX_BYTES := 4096
 const EFFECTS := "Effets"
 const AMBIENCE := "Ambiance"
+const MUTE_KEY := KEY_K ## coupe et rétablit le son, en partie comme aux écrans
+const CEILING_DB := -1.0 ## le limiteur du bus Master ne laisse rien sortir au-dessus
 
 ## Réglage -> {bus, nom à l'écran, valeur de départ (0 à 1)}.
 const SLIDERS := {
@@ -43,8 +45,9 @@ static func save_settings(values: Dictionary, path := PATH) -> void:
 	LocalFile.write(path, clean(values))
 
 
-## Crée les bus des effets et de l'ambiance, s'ils n'existent pas.
+## Crée les bus des effets et de l'ambiance, s'ils n'existent pas, et le limiteur.
 static func ensure_buses() -> void:
+	_ensure_limiter()
 	for key: String in SLIDERS:
 		var bus: String = SLIDERS[key].bus
 		if AudioServer.get_bus_index(bus) >= 0:
@@ -53,6 +56,16 @@ static func ensure_buses() -> void:
 		var index := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(index, bus)
 		AudioServer.set_bus_send(index, "Master")
+
+
+## Une mêlée additionne des dizaines de sons : sans lui, la sortie sature.
+static func _ensure_limiter() -> void:
+	for i in AudioServer.get_bus_effect_count(0):
+		if AudioServer.get_bus_effect(0, i) is AudioEffectHardLimiter:
+			return
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = CEILING_DB
+	AudioServer.add_bus_effect(0, limiter, 0)
 
 
 static func apply(values: Dictionary) -> void:

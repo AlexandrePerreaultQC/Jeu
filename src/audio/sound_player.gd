@@ -11,6 +11,8 @@ const Settings := preload("res://src/audio/sound_settings.gd")
 signal played(name: String, pos: Vector3, gain: float, own: bool)
 
 var listener := Vector3.ZERO ## d'où l'on entend : sert à choisir
+## (de l'auditeur, à la source) -> vrai s'il y a un mur entre les deux ; vide : pas de murs.
+var occluder := Callable()
 
 var _library: Library
 var _world: Array[Dictionary] = [] ## {node, name, priority, until}
@@ -38,6 +40,11 @@ func _process(delta: float) -> void:
 	_clock += delta
 
 
+## Mêmes variantes et hauteurs d'une fois à l'autre : pour les mesures.
+func reseed(number: int) -> void:
+	_rng.seed = number
+
+
 ## Un son du monde. gain et reach multiplient le volume et la portée du catalogue.
 func play(name: String, pos: Vector3, gain := 1.0, reach := 1.0) -> bool:
 	var entry: Dictionary = Catalog.SOUNDS.get(name, {})
@@ -50,10 +57,19 @@ func play(name: String, pos: Vector3, gain := 1.0, reach := 1.0) -> bool:
 	var voice := _pick_world(name, entry, distance)
 	if voice.is_empty():
 		return false
+	# Jugé une fois, au départ du son.
+	var walls := Catalog.WALL
+	var muffled: bool = occluder.is_valid() \
+			and occluder.call(listener, pos + Vector3.UP * float(walls.source_height))
+	if muffled:
+		gain *= float(walls.gain)
 	var node: AudioStreamPlayer3D = voice.node
+	node.attenuation_filter_cutoff_hz = walls.cutoff if muffled else walls.open_cutoff
 	node.position = pos
 	node.max_distance = span
-	node.unit_size = span * 0.2 # plein volume au cinquième de la portée
+	node.unit_size = span * Catalog.FULL_WITHIN
+	# Sans ce plafond, le moteur amplifie tout ce qui est plus près que unit_size.
+	node.max_db = float(entry.volume) + linear_to_db(gain)
 	if not _start(voice, name, entry, gain):
 		return false
 	played.emit(name, pos, gain, false)

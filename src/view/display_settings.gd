@@ -14,13 +14,14 @@ const MAX_BYTES := 1024
 const DEFAULT := "normal"
 
 ## Les ombres restent actives partout : sans elles, ce rendu éclaire tout autrement.
-## « shadow_splits » : 1 (une seule carte d'ombre) ou 2. Distances en mètres ; « scale » : part de la résolution à laquelle la 3D est calculée.
+## « shadow_splits » : 1 (une seule carte d'ombre) ou 2. Distances en mètres ; « scale » : part de la
+## résolution à laquelle la 3D est calculée ; « facade_range » : au-delà, façades et toits unis.
 const PRESETS := {
 	"normal": {"name": "normal", "shadow_splits": 2, "shadow_range": 220.0, "scale": 1.0,
-			"tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
+			"facade_range": 130.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0},
 	"leger": {"name": "léger (PC modeste)", "shadow_splits": 1, "shadow_range": 70.0, "scale": 0.75,
-			"tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
+			"facade_range": 70.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0},
 }
 

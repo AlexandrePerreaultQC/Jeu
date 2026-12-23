@@ -16,7 +16,10 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Creatures := preload("res://src/creatures/creature_catalog.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const Hud := preload("res://src/ui/hud.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const OutputMeter := preload("res://tools/output_meter.gd")
 
 const TEMP := "user://sound_test_tmp.json"
 const STEP := 0.05
@@ -65,9 +68,14 @@ func _run() -> void:
 	_test_ambience()
 	_test_settings()
 	_test_pool()
+	await _test_output()
 	_test_signals()
 	_test_silences()
 	_test_movement()
+	_test_frozen()
+	_test_crouched_gestures()
+	_test_outlaw_alarm()
+	_test_walls()
 	_test_cost()
 	_close()
 	await _test_game()
@@ -204,6 +212,20 @@ func _test_surfaces() -> void:
 	var home: Dictionary = _surface.homes.list[0]
 	var inside := Vector3(home.xf.origin.x, home.floor_y, home.xf.origin.z)
 	_check(_surface.at(inside) == "wood" and _surface.indoors(inside), "plancher d'une maison")
+	# Chaque bâtiment a son sol ; un lieu à ciel ouvert n'abrite de rien.
+	for kind: String in HomeCatalog.HOMES:
+		_check(Catalog.STEP_SURFACES.has(HomeCatalog.HOMES[kind].get("floor", "")), "%s : sans sol" % kind)
+	var floors := {"ruin_tower": "stone", "ruin_chapel": "stone", "bandit_camp": "earth", "wreck": "wood"}
+	for kind: String in floors:
+		var seen := 0
+		for site: Dictionary in _surface.homes.list:
+			if _data.buildings[site.index].kind != kind:
+				continue
+			seen += 1
+			var middle := Vector3(site.xf.origin.x, site.floor_y, site.xf.origin.z)
+			_check(_surface.at(middle) == floors[kind], "%s : sol « %s »" % [kind, _surface.at(middle)])
+			_check(not _surface.indoors(middle), "%s : à ciel ouvert mais abrité" % kind)
+		_check(seen > 0, "aucun %s sur l'île" % kind)
 	_check(not _data.bridges.is_empty() and _surface.at(_data.bridges[0].pos) == "wood", "pont en bois")
 	var river: PackedVector3Array = _data.rivers[0].points
 	var wet := 0
@@ -296,6 +318,34 @@ func _test_pool() -> void:
 	pool.free()
 
 
+## Ce qui sort : un son proche n'est pas amplifié au-delà du mien, et une mêlée ne sature pas.
+func _test_output() -> void:
+	Settings.apply({"master": 1.0, "effects": 1.0, "ambience": 1.0, "muted": false})
+	var meter := OutputMeter.new()
+	meter.open(self)
+	var pool := SoundPlayer.new()
+	root.add_child(pool)
+	pool.setup(_library)
+	await process_frame
+	var mine := await meter.peak(pool, func() -> void: pool.play_own("step_stone"))
+	var near := await meter.peak(pool, func() -> void: pool.play("step_stone", Vector3(0, 0, -1)))
+	var far := await meter.peak(pool, func() -> void: pool.play("step_stone", Vector3(0, 0, -5)))
+	print("sortie d'un pas : à moi %.1f dB, à 1 m %.1f dB, à 5 m %.1f dB" % [mine, near, far])
+	_check(mine > -40.0 and far > -60.0, "rien ne sort : la mesure ne vaut rien")
+	_check(near <= mine + 0.5, "à 1 m plus fort que moi : %.1f contre %.1f dB" % [near, mine])
+	_check(far <= near + 0.5, "à 5 m plus fort qu'à 1 m")
+	var melee := await meter.peak(pool, func() -> void:
+		for name: String in ["hit_heavy", "hit_blade", "block", "parry", "guard_break", "death"]:
+			pool.play_own(name)
+			pool.play(name, Vector3(0, 0, -1)))
+	print("mêlée de 12 sons : crête %.2f dB" % melee)
+	_check(melee < -0.5, "la mêlée atteint %.2f dB" % melee)
+	root.remove_child(pool)
+	pool.free()
+	meter.close()
+	Settings.apply(Settings.defaults())
+
+
 # --- Signaux ------------------------------------------------------------------
 
 func _open() -> void:
@@ -327,8 +377,14 @@ func _close() -> void:
 
 func _tick(seconds := STEP) -> void:
 	for k in maxi(roundi(seconds / STEP), 1):
-		_game._process(STEP)
-		_sounds._process(STEP)
+		_frame(STEP)
+
+
+## Une image d'une partie qui avance : un serveur vivant fait avancer l'heure.
+func _frame(delta: float) -> void:
+	_client.time += delta
+	_game._process(delta)
+	_sounds._process(delta)
 
 
 func _near(distance: float) -> Vector3:
@@ -389,7 +445,15 @@ func _test_signals() -> void:
 	_client.fighter_blocked.emit(2, 1, false, true)
 	_expect(["guard_break"], "garde brisée")
 	_client.headshot.emit(2, 1)
+	_check(_heard.size() == 1 and _heard[0].own, "mon tir à la tête")
 	_expect(["headshot"], "tête")
+	_fighter(3, 200.0) # très loin : je l'entends quand même, une seule fois
+	_client.headshot.emit(3, 1)
+	_expect(["headshot"], "tête au loin")
+	_client.headshot.emit(2, 3)
+	_check(_heard.size() == 1 and not _heard[0].own, "tête d'un autre : sur sa cible")
+	_expect(["headshot"], "tête d'un autre")
+	_client.fighters.erase(3)
 	_client.fighter_rolled.emit(2, Vector3.FORWARD)
 	_expect(["roll"], "roulade")
 	_client.item_picked.emit(2, 4)
@@ -488,8 +552,7 @@ func _listen(distance: float, more: Dictionary, seconds := 2.0) -> Array[Diction
 	_names()
 	_fighter(2, distance, more)
 	for k in roundi(seconds / STEP):
-		_game._process(STEP)
-		_sounds._process(STEP)
+		_frame(STEP)
 	var out := _heard.duplicate()
 	_names()
 	return out
@@ -535,8 +598,144 @@ func _test_movement() -> void:
 	_client.me.draw = -1.0
 
 
+## Partie gagnée ou serveur muet : le dernier instantané garde des vitesses, sans bruit.
+func _test_frozen() -> void:
+	_client.fighters.clear()
+	_client.creatures.clear()
+	_tick(1.5)
+	_fighter(2, 4.0, {"speed": Rules.RUN_SPEED})
+	_fighter(3, 6.0, {"speed": 11.0, "mount": "horse"})
+	_creature(1300, "deer", 10.0, 1.0)
+	_player.velocity = Vector3(Rules.RUN_SPEED, 0, 0)
+	_tick(1.0)
+	_check(not _names().is_empty(), "partie en cours : aucun bruit")
+	_creature(1300, "deer", 10.0, 7.0) # se mettrait à fuir
+	_client.winner_id = 1
+	_tick(2.0)
+	_expect([], "après la victoire, on marche encore à l'oreille")
+	_client.winner_id = 0
+	_tick(1.0)
+	_names()
+	# Connexion perdue : plus d'instantané, donc l'heure s'arrête.
+	for k in roundi((Catalog.STALE_SECONDS + 0.1) / STEP):
+		_game._process(STEP)
+		_sounds._process(STEP)
+	_names()
+	for k in 40:
+		_game._process(STEP)
+		_sounds._process(STEP)
+	_expect([], "sans instantané nouveau, on marche encore à l'oreille")
+	_tick(1.0)
+	_check(not _names().is_empty(), "le serveur revient : toujours muet")
+	_player.velocity = Vector3.ZERO
+	_client.fighters.clear()
+	_client.creatures.clear()
+
+
+## Les gestes possibles accroupi (le serveur relève pour bander l'arc) sont étouffés.
+func _test_crouched_gestures() -> void:
+	_client.fighters.clear()
+	_tick(1.5)
+	_names()
+	var quiet: Dictionary = Catalog.CROUCH_QUIET
+	for event: Array in [["pickup", _client.item_picked], ["chest_open", _client.chest_opened]]:
+		var signal_: Signal = event[1]
+		_fighter(2, 3.0)
+		signal_.emit(2, 0)
+		var loud: float = _heard[0].gain
+		_names()
+		_fighter(2, 3.0, {"crouch": true})
+		signal_.emit(2, 0)
+		_check(_heard.size() == 1 and is_equal_approx(_heard[0].gain, loud * quiet.gain),
+				"%s accroupi : %s" % [event[0], _heard])
+		_names()
+		_fighter(2, float(Catalog.SOUNDS[event[0]].range) * float(quiet.reach) + 1.0, {"crouch": true})
+		signal_.emit(2, 0)
+		_expect([], "%s accroupi porte trop loin" % event[0])
+		_player.crouching = true
+		signal_.emit(1, 0)
+		_check(_heard.size() == 1 and _heard[0].own and is_equal_approx(_heard[0].gain, quiet.gain),
+				"%s, moi accroupi : %s" % [event[0], _heard])
+		_names()
+		_player.crouching = false
+		_client.fighters.clear()
+	_player.crouching = true
+	_client.me.hp = 40.0
+	_client.me.heal_left = 2.0
+	_tick()
+	_client.me.heal_left = 0.0
+	_client.me.hp = 70.0
+	_tick()
+	_check(_heard.size() == 2 and _heard.all(func(h: Dictionary) -> bool:
+			return is_equal_approx(h.gain, quiet.gain)), "soin accroupi : %s" % [_heard])
+	_names()
+	_player.crouching = false
+	# Un coup reçu, lui, ne s'étouffe pas.
+	_fighter(2, 3.0, {"crouch": true})
+	_client.fighter_hurt.emit(2, 0, 5.0)
+	_check(_heard.size() == 1 and is_equal_approx(_heard[0].gain, Catalog.MIST_HURT_GAIN), "cri étouffé")
+	_names()
+	_client.fighters.clear()
+
+
+func _test_outlaw_alarm() -> void:
+	_client.creatures.clear()
+	_creature(1002, "bandit", 3.0)
+	_client.crime_seen.emit("theft")
+	_expect([], "un bandit donne l'alarme")
+	_creature(1003, "farmer", 9.0)
+	_client.crime_seen.emit("theft")
+	_check(_heard.size() == 1 and _heard[0].pos.is_equal_approx(_near(9.0)), "l'alarme sort d'un bandit")
+	_names()
+	_client.creatures.clear()
+
+
+## Un mur entre la source et moi étouffe un peu ; sans mur, rien ne change.
+func _test_walls() -> void:
+	_client.fighters.clear()
+	var home: Dictionary = {}
+	for candidate: Dictionary in _surface.homes.list:
+		if _data.buildings[candidate.index].kind == "house":
+			home = candidate
+			break
+	var half: Vector2 = home.half
+	var inside: Vector3 = home.xf * Vector3(0, 0.1, 0)
+	var behind: Vector3 = home.xf * Vector3(0, 0, -half.y - 2.0) # dos à la maison, sans fenêtre au milieu
+	var before := _sounds.listener
+	_sounds.listener = behind + Vector3.UP * 1.6
+	_check(_surface.walled(_sounds.listener, inside + Vector3.UP * 1.2), "le mur du fond n'arrête rien")
+	_check(_sounds.play("block", inside), "son derrière un mur perdu")
+	_check(is_equal_approx(_heard[0].gain, Catalog.WALL.gain), "pas étouffé : %.2f" % _heard[0].gain)
+	_names()
+	_sounds.play("block", behind + Vector3(0.5, 0, 0))
+	_check(_heard.size() == 1 and _heard[0].gain == 1.0, "étouffé sans mur")
+	_names()
+	_sounds.listener = before
+	# Coût d'un départ de son, sur des trajets de toutes longueurs autour des villages.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var from := Time.get_ticks_usec()
+	const RAYS := 3000
+	var hidden := 0
+	for k in RAYS:
+		var centre: Vector2 = _data.villages[k % _data.villages.size()].pos
+		var a := centre + Vector2(rng.randf_range(-30, 30), rng.randf_range(-30, 30))
+		var b := a + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(2.0, 75.0)
+		hidden += int(_surface.walled(Vector3(a.x, _data.height_at(a.x, a.y) + 1.6, a.y),
+				Vector3(b.x, _data.height_at(b.x, b.y) + 1.2, b.y)))
+	var each := (Time.get_ticks_usec() - from) / float(RAYS)
+	print("un mur cherché en %.1f µs (%d %% des trajets barrés)" % [each, roundi(hidden * 100.0 / RAYS)])
+	_check(each < 200.0, "recherche des murs trop lente : %.1f µs" % each)
+
+
 ## Cinquante combattants qui courent autour de moi, et vingt bêtes.
 func _test_cost() -> void:
+	var spot := _player.global_position
+	for v in _data.villages:
+		if v.tier == 3:
+			_player.global_position = Vector3(v.pos.x, v.y, v.pos.y)
+			_sounds.listener = _player.global_position + Vector3.UP * 1.6
+			break
 	_client.fighters.clear()
 	for k in 49:
 		_fighter(2 + k, 3.0 + k * 1.5, {"speed": Rules.RUN_SPEED})
@@ -545,14 +744,15 @@ func _test_cost() -> void:
 	const FRAMES := 600
 	var from := Time.get_ticks_usec()
 	for k in FRAMES:
-		_game._process(1.0 / 60.0)
-		_sounds._process(1.0 / 60.0)
+		_frame(1.0 / 60.0)
 		_check_pool()
 	var each := (Time.get_ticks_usec() - from) / 1000.0 / FRAMES
 	print("coût avec 50 combattants et 20 bêtes : %.3f ms par image, %d sons en 10 s" % [each, _heard.size()])
 	_check(each < 3.0, "coût par image : %.3f ms" % each)
 	_check(_heard.size() > 100, "trop peu de sons : %d" % _heard.size())
 	_names()
+	_player.global_position = spot
+	_sounds.listener = spot
 
 
 func _check_pool() -> void:
@@ -587,6 +787,14 @@ func _test_game() -> void:
 			while main._thread == null:
 				await process_frame
 			_check(sound.game == null and sound.get_child_count() < nodes, "son non détaché entre deux îles")
+	# Une annonce, un son : le HUD ne joue plus les siens, les portes n'appellent pas le cor.
+	var hud: Node = main._hud
+	_check(hud.find_children("*", "AudioStreamPlayer", true, false).is_empty(), "le HUD joue ses propres sons")
+	names.clear()
+	hud._on_gates()
+	_check(not names.has("horn"), "le cor double le son des portes")
+	hud._show_banner("Essai")
+	_check(names.has("horn"), "annonce muette")
 	# Un bouton cliqué fait « clic », et le réglage change le bus sans rien écrire.
 	names.clear()
 	main._sound_panel.open(main._sound.values)
@@ -597,6 +805,32 @@ func _test_game() -> void:
 	_check(AudioServer.is_bus_mute(0) and main._sound.values.effects == 0.3, "réglage sans effet")
 	var now := FileAccess.get_modified_time(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else 0
 	_check(now == saved, "réglage écrit pendant un test")
+	main._sound.set_values(Settings.defaults())
+	# Le curseur s'entend tout de suite mais n'écrit qu'au relâchement ; K coupe en partie.
+	var system: Node = main._sound
+	system.path = TEMP
+	system.keep_saves = true
+	DirAccess.remove_absolute(TEMP)
+	main._sound_panel.sliders.effects.value = 0.6
+	_check(system.values.effects == 0.6 and not FileAccess.file_exists(TEMP), "écrit pendant le glissement")
+	main._sound_panel.sliders.effects.drag_ended.emit(true)
+	_check(Settings.load_settings(TEMP).effects == 0.6, "pas écrit au relâchement")
+	main._sound_panel.sliders.effects.value = 0.4
+	main._sound_panel.close()
+	_check(Settings.load_settings(TEMP).effects == 0.4, "pas écrit à la fermeture")
+	var muted: bool = system.values.muted
+	var key := InputEventKey.new()
+	key.keycode = Settings.MUTE_KEY
+	key.physical_keycode = Settings.MUTE_KEY
+	key.pressed = true
+	main._unhandled_input(key)
+	_check(system.values.muted != muted and AudioServer.is_bus_mute(0) != muted, "K ne coupe pas le son")
+	_check(Settings.load_settings(TEMP).muted != muted, "coupure non gardée")
+	main._unhandled_input(key)
+	_check(system.values.muted == muted, "K ne rétablit pas le son")
+	_check("K : couper le son" in Hud.match_help(), "touche absente de l'aide")
+	system.keep_saves = false
+	DirAccess.remove_absolute(TEMP)
 	main._sound.set_values(Settings.defaults())
 	root.remove_child(main)
 	main.free()

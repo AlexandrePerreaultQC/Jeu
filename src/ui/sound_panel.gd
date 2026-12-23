@@ -4,7 +4,8 @@ extends CanvasLayer
 
 const Settings := preload("res://src/audio/sound_settings.gd")
 
-signal changed(values: Dictionary)
+signal changed(values: Dictionary) ## à chaque mouvement d'un curseur
+signal settled ## curseur relâché, coupure choisie ou écran fermé : on peut écrire
 
 const KEY := KEY_O
 const BUTTON_TEXT := "O · Son"
@@ -51,7 +52,9 @@ func _ready() -> void:
 	mute.custom_minimum_size = Vector2(300, 48)
 	mute.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	mute.focus_mode = Control.FOCUS_NONE
-	mute.toggled.connect(func(on: bool) -> void: _set_value("muted", on))
+	mute.toggled.connect(func(on: bool) -> void:
+		_set_value("muted", on)
+		settled.emit())
 	page.add_child(mute)
 	var shut := Button.new()
 	shut.text = "O · Retour"
@@ -86,6 +89,7 @@ func _build_slider(parent: Control, key: String) -> void:
 	slider.custom_minimum_size.y = 32
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.value_changed.connect(func(value: float) -> void: _set_value(key, value))
+	slider.drag_ended.connect(func(_moved: bool) -> void: settled.emit())
 	line.add_child(slider)
 	var share := _label(line, 22, FADED)
 	share.custom_minimum_size.x = 80
@@ -106,6 +110,7 @@ func open(current: Dictionary) -> void:
 
 func close() -> void:
 	visible = false
+	settled.emit()
 
 
 func _set_value(key: String, value: Variant) -> void:
