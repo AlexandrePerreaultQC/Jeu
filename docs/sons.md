@@ -2,6 +2,7 @@
 
 Tous les sons sont fabriqués par le code au lancement (`AudioStreamWAV`) : aucun fichier
 son dans le dépôt, rien à créditer. Le serveur et la simulation n'en savent rien.
+La musique du luth a son propre fabricant : voir `musique.md`.
 
 ## Où changer quoi
 

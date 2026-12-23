@@ -64,3 +64,7 @@ Sa sorte dans `ROLES`, avec son rôle. Le rôle `rich` (bourgeois) n'a pas encor
 village, en texte :
 
     godot --headless --path . -s tools/export_talk.gd -- --seed=1 --tier=2
+
+## Taverne
+
+Rôles `patron` et `musician` ; situations `music` (un joueur joue près de là) et `music_armed` (il joue avec une arme au dos).

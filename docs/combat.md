@@ -347,3 +347,7 @@ Repère mesuré avant la tâche (parties 1 à 5, 4 cœurs) : 10 min 24 à 12 min
 ## 8. Fin de la tâche
 
 Réussie quand tous les tests et le lot passent, que le relecteur accepte le code et les images, et qu'une partie hors ligne permet de garder, parer, rouler et échanger sans correction de position. Le ressenti (coût de la roulade, fenêtre de parade, touches) se règle ensuite avec les retours d'Alexandre, sans bloquer la suite du plan : un seul fichier de chiffres, `rules.gd`.
+
+## Instruments
+
+Une arme `"instrument": true` (le luth) ne frappe, ne bloque et ne pare pas ; `Rules.is_instrument()` la distingue partout où « armé » compte. Voir `musique.md`.

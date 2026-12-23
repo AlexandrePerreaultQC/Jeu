@@ -74,6 +74,10 @@ Les colporteurs (villages de niveau 1 et 2) et les riches marchands (niveau 3) t
 
 Un marchand est un habitant avec une entrée `stall`, le nom d'un étal de `STALLS`.
 
+## Musicien et habitués
+
+Dans la taverne, `musician` et `patron` gardent leur poste (`post`), se réfugient à l'intérieur quand on menace ou frappe à portée (`earshot`) et reviennent après `calm` secondes. Voir `musique.md`.
+
 ## Fonctionnement
 
 `Creature` hérite de `Fighter` : les créatures se battent avec les règles des joueurs, mais ne comptent ni dans les survivants, ni dans les classements, et la brume ne les touche pas. `Population` les place et les cherche, `CreatureDirector` et `CreatureBrain` décident. Leurs numéros commencent à 1001 ; `MatchSim.being(id)` rend un combattant ou une créature. Loin de tous, elles ne bougent pas et ne coûtent presque rien.
