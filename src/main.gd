@@ -37,6 +37,7 @@ const TrainingMemory := preload("res://src/training/training_memory.gd")
 const SoundSystem := preload("res://src/audio/sound_system.gd")
 const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const SoundPanel := preload("res://src/ui/sound_panel.gd")
+const TalkSettings := preload("res://src/dialogue/talk_settings.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -62,6 +63,7 @@ var _challenge_panel: ChallengePanel
 var look := Cosmetics.default_look() ## ma tenue, mon blason, mon cheval
 var _wardrobe: Wardrobe
 var quality := DisplaySettings.DEFAULT ## clé de DisplaySettings.PRESETS
+var talk := TalkSettings.DEFAULT ## clé de TalkSettings.MODES
 var _next := NextMatch.new() ## la partie suivante, préparée d'avance
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
@@ -117,6 +119,7 @@ func _ready() -> void:
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
 	if get_tree().current_scene == self: # choix gardé ; l'option ci-dessous l'emporte
 		quality = DisplaySettings.load_choice()
+		talk = TalkSettings.load_choice()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed=") and arg.substr(7).is_valid_int():
 			seed_value = arg.substr(7).to_int()
@@ -240,6 +243,18 @@ func _show_menu(seed_value: int) -> void:
 		if _keep_saves:
 			DisplaySettings.save_choice(quality))
 	box.add_child(display)
+	var speech := Button.new()
+	speech.text = TalkSettings.label(talk)
+	speech.add_theme_font_size_override("font_size", 24)
+	speech.custom_minimum_size = Vector2(420, 52)
+	speech.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	speech.focus_mode = Control.FOCUS_NONE
+	speech.pressed.connect(func() -> void:
+		talk = TalkSettings.next(talk)
+		speech.text = TalkSettings.label(talk)
+		if _keep_saves:
+			TalkSettings.save_choice(talk))
+	box.add_child(speech)
 
 
 func _quality_text() -> String:
@@ -662,6 +677,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_match_view = MatchView.new()
 		add_child(_match_view)
 		_match_view.setup(data, client, player)
+		_match_view.speech.mode = talk
+		_match_view.speech.keep_saves = _keep_saves
+		_match_view.speech.spoke.connect(_sound.speak)
 		player.action_requested.connect(client.send_action)
 		client.position_fixed.connect(_on_position_fixed)
 		client.gates_opened.connect(_on_gates_opened)
@@ -795,6 +813,8 @@ func _add_missing_lights() -> void:
 
 
 func _free_island() -> void:
+	if _match_view != null:
+		talk = _match_view.speech.mode # changé avec B en partie
 	_confirm_until = 0
 	_notice.visible = false
 	_waiting_label.visible = false

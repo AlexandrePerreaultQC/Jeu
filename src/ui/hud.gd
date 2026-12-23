@@ -53,6 +53,7 @@ const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir\n" \
 		+ "E : prendre, ouvrir\n" \
 		+ "F : monter à cheval, descendre\n" \
 		+ "T : échanger avec un marchand\n" \
+		+ "B : paroles des habitants\n" \
 		+ "H : se soigner\n%s\n" \
 		+ "M : carte — Molette : distance de caméra\n" \
 		+ "R : nouvelle partie — K : couper le son\n" \

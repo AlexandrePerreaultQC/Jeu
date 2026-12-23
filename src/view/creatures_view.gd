@@ -34,6 +34,19 @@ func _coat(id: int, info: Dictionary) -> void:
 				Cosmetics.decode(_client.looks.get(rider, "")).horse)
 
 
+## La tête d'un habitant affiché, INF s'il ne l'est pas.
+func head_of(id: int) -> Vector3:
+	var view: Variant = _views.get(id)
+	return view.head() if view is ResidentView else Vector3.INF
+
+
+## Cet habitant se tourne vers ce point, tant qu'on le lui redit.
+func look_toward(id: int, point: Vector3) -> void:
+	var view: Variant = _views.get(id)
+	if view is ResidentView:
+		view.look_toward(point)
+
+
 func _drop(id: int) -> void:
 	if _views.has(id):
 		_views[id].queue_free()
