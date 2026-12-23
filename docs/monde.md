@@ -146,7 +146,7 @@ Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --pa
 - Dans `IslandData.blocked`, 1 = plein, 2 = près ou dans une maison : `SimGround.is_free` et `NavGrid` y utilisent les murs exacts.
 - On tire par les portes et les fenêtres, on ne passe que par la porte.
 - Les meubles longent les murs : le milieu reste libre. D'une aile à l'autre, les bots suivent les points de passage du plan (`nodes`, puis `Homes.links`). La cour d'une maison à ailes est dehors.
-- Les petits détails de façade sont dans le menu dessin : sans ombre, et cachés au-delà de `facade_range` (`display_settings.gd`). L'intérieur (lames du plancher, charpente, meubles, couvercles des coffres) est à part, en morceaux de 24 m cachés au-delà de `interior_range`.
+- Les petits détails de façade sont dans le menu dessin : sans ombre, et cachés au-delà de `facade_range` (`display_settings.gd`). L'intérieur (lames du plancher, charpente, meubles, couvercles des coffres) est à part, en morceaux de 24 m cachés au-delà de `interior_range`. Coût d'une image dans les hautes villes : `tools/bench_view.gd` (commande en tête du fichier).
 - Armures, boucliers et la plupart des armes posés au sol d'un village sont dans ses maisons, à plus de 2,5 m du dehors : il faut entrer pour les prendre. Une partie des maisons est abandonnée : s'y servir n'est pas un vol. Chaque village a au moins un objet gratuit. Dehors, soins, flèches et quelques armes sont posés contre un mur ou près du puits ; aux départs, au pied d'un arbre ; dans la cour du château, au pied du donjon ou des remparts.
 
 ## Discrétion
