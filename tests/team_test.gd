@@ -209,12 +209,17 @@ func _march(goal: Vector2, metres: float, run := true) -> float:
 	var mate := sim.fighters[1]
 	var next := _server.nav.field_to(goal)
 	var done := 0.0
+	var target := Vector2.INF
 	for k in 4000:
 		var here := _flat(f.pos)
 		var cell := _data.index_at(here.x, here.y)
-		if done >= metres or here.distance_to(goal) < 2.0 or next[cell] < 0:
+		if done >= metres or here.distance_to(goal) < 2.0:
 			break
-		var target := _data.cell_pos(next[cell])
+		# En biais, on peut frôler une case qu'un tronc isole du champ : on garde alors le cap.
+		if next[cell] >= 0:
+			target = _data.cell_pos(next[cell])
+		elif target == Vector2.INF:
+			break
 		var speed := Rules.RUN_SPEED if run else Rules.WALK_SPEED
 		var dir := here.direction_to(target)
 		var to := here + dir * minf(speed * Rules.TICK, here.distance_to(target))
@@ -314,7 +319,13 @@ func _test_assist() -> void:
 		foe.hp = 1000.0
 		all[0].hp = 1000.0
 		all[1].weapons = ["sword", ""]
-		_put(foe, Vector2(-23.0, 0))
+		# À 23 m, mais jamais dans un buisson : il y serait caché et l'allié n'aurait rien à voir.
+		var far := Vector2(-23.0, 0)
+		for k in 8:
+			far = Vector2(-23.0, 0).rotated(k * TAU / 32.0)
+			if not sim.ground.in_bush(_at(_place + far)):
+				break
+		_put(foe, far)
 		_put(all[1], Vector2(3.0, 0))
 		_run_for(0.2) # les cerveaux existent avant le coup
 		if who != "personne":

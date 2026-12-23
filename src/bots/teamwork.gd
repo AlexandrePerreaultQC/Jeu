@@ -301,8 +301,10 @@ func shelter(sim: MatchSim, home: Dictionary, taken: Vector2) -> Vector2:
 	var homes: RefCounted = sim.ground.homes
 	var middle := NavGrid.home_middle(home)
 	var inside: Vector2 = home.inside
-	for p: Vector2 in [middle, middle.lerp(inside, 0.5), inside,
-			middle + (inside - middle).orthogonal() * 0.6, middle - (inside - middle).orthogonal() * 0.6]:
+	var places := PackedVector2Array([middle, middle.lerp(inside, 0.5), inside,
+			middle + (inside - middle).orthogonal() * 0.6, middle - (inside - middle).orthogonal() * 0.6])
+	places.append_array(home.nodes) # les grandes maisons ont d'autres pièces
+	for p: Vector2 in places:
 		if p.distance_to(taken) >= TOO_CLOSE and sim.ground.is_free(p.x, p.y) \
 				and not homes.at(p.x, p.y).is_empty():
 			return p
