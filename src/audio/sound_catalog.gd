@@ -26,6 +26,12 @@ const SOUNDS := {
 				{"hp": 1600.0, "lp": [6500.0, 3000.0], "a": 0.05, "d": 20.0},
 				{"times": [14, 20], "every": 0.008, "jitter": 0.04, "len": 0.006, "hp": 3000.0, "d": 400.0,
 						"gain": 0.45}]},
+	"step_earth": {"volume": -13.0, "range": 26.0, "pitch": 0.1, "variants": 4, "priority": 0, "limit": 8,
+			"len": 0.16, "peak": 0.6, "layers": [
+				{"lp": [1400.0, 600.0], "a": 0.006, "d": 32.0},
+				{"src": "sine", "f": [130.0, 55.0], "d": 34.0, "gain": 0.7},
+				{"src": "noise", "times": [3, 5], "every": 0.015, "jitter": 0.04, "len": 0.008,
+						"hp": 1200.0, "lp": 3000.0, "d": 300.0, "gain": 0.35}]},
 	"step_stone": {"volume": -12.0, "range": 32.0, "pitch": 0.08, "variants": 4, "priority": 0, "limit": 8,
 			"len": 0.13, "peak": 0.7, "layers": [
 				{"hp": 2200.0, "d": 110.0, "gain": 0.8},
@@ -334,7 +340,7 @@ const STEPS := {
 }
 ## Sol (surface.gd) -> son du pas. L'allure change la cadence, le volume et la portée.
 const STEP_SURFACES := {"grass": "step_grass", "sand": "step_sand", "stone": "step_stone",
-		"wood": "step_wood", "water": "step_water"}
+		"wood": "step_wood", "water": "step_water", "earth": "step_earth"}
 ## Gestes et événements : quel son, pour quoi.
 const EVENTS := {
 	"roll": "roll", "draw": "bow_draw", "block": "block", "parry": "parry",

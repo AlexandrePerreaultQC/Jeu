@@ -11,6 +11,7 @@ extends RefCounted
 ## sont ses points de butin. outline : contour réel du lieu (sol et « dedans »), sinon tout le rectangle.
 ## Il faut un passage devant (+z) et un milieu libre : les bots
 ## entrent par là. floor_color : couleur du sol.
+## floor : sol sous les pas (clé de SoundCatalog.STEP_SURFACES)
 ## hearth_side : mur du feu (1 : fond, 3 : gauche), absent sans âtre ; roof : pente du toit
 ## upstairs : hauteur du plancher de l'étage (voir deck_plan.gd), absent sans étage
 ## wall_colors, roof_colors : deux extrêmes entre lesquels chaque maison est tirée
@@ -21,6 +22,7 @@ const STONE_DARK := Color(0.50, 0.47, 0.45)
 
 const HOMES := {
 	"hut": {
+		"floor": "wood",
 		"size_min": Vector3(6.4, 2.8, 5.8), "size_max": Vector3(7.8, 2.8, 6.6),
 		"wall": 0.25, "roof": 0.95, "overhang": 0.6, "post": 0.16, "beam": 0.09,
 		"door_at": -0.25, "door_w": 1.5, "door_h": 2.2, "window_h": 0.8,
@@ -38,6 +40,7 @@ const HOMES := {
 	},
 	# Lieux isolés (place_catalog.gd). « worn » : mousse et volets de travers ; « lamp » : lanterne.
 	"cabin": {
+		"floor": "wood",
 		"size_min": Vector3(5.4, 2.5, 5.2), "size_max": Vector3(6.0, 2.5, 5.6),
 		"wall": 0.22, "roof": 0.8, "overhang": 0.45, "post": 0.14, "beam": 0.08,
 		"door_at": 0.2, "door_w": 1.4, "door_h": 2.1, "window_h": 0.7,
@@ -53,6 +56,7 @@ const HOMES := {
 		],
 	},
 	"sawmill": {
+		"floor": "wood",
 		"size_min": Vector3(9.0, 3.2, 7.0), "size_max": Vector3(9.8, 3.2, 7.4),
 		"wall": 0.28, "roof": 0.7, "overhang": 0.8, "post": 0.2, "beam": 0.12,
 		"door_at": 0.0, "door_w": 2.6, "door_h": 2.6, "window_h": 1.1,
@@ -69,6 +73,7 @@ const HOMES := {
 		],
 	},
 	"house": {
+		"floor": "wood",
 		"size_min": Vector3(8.5, 3.2, 7.0), "size_max": Vector3(10.5, 4.2, 8.2),
 		"wall": 0.3, "roof": 0.85, "overhang": 0.45, "post": 0.13, "beam": 0.13,
 		"door_at": 0.0, "door_w": 1.6, "door_h": 2.4, "window_h": 0.95,
@@ -86,6 +91,7 @@ const HOMES := {
 		],
 	},
 	"manor": {
+		"floor": "wood",
 		"size_min": Vector3(11.0, 5.5, 9.0), "size_max": Vector3(13.0, 7.5, 10.2),
 		"wall": 0.45, "roof": 0.95, "overhang": 0.45, "post": 0.28, "beam": 0.13,
 		"door_at": 0.0, "door_w": 2.0, "door_h": 2.8, "window_h": 1.3,
@@ -105,6 +111,7 @@ const HOMES := {
 	},
 	# Lieux à ciel ouvert. Blocs : [matière, x0, z0, x1, z1, haut] (ou bas, haut).
 	"ruin_tower": {
+		"floor": "stone",
 		"size_min": Vector3(9.0, 7.4, 9.0), "size_max": Vector3(9.0, 7.4, 9.0),
 		"wall": 0.8, "door_at": 0.0, "door_w": 2.6, "door_h": 3.0,
 		"floor_color": Color(0.47, 0.45, 0.40), "map_color": Color(0.55, 0.53, 0.50),
@@ -125,6 +132,7 @@ const HOMES := {
 		"spots": [Vector2(-1.6, -0.5), Vector2(1.6, 0.3), Vector2(0.0, -1.8), Vector2(0.9, 1.5)],
 	},
 	"ruin_chapel": {
+		"floor": "stone",
 		"size_min": Vector3(9.0, 5.4, 13.0), "size_max": Vector3(9.0, 5.4, 13.0),
 		"wall": 0.7, "door_at": 0.0, "door_w": 2.2, "door_h": 3.0,
 		"floor_color": Color(0.52, 0.49, 0.42), "map_color": Color(0.60, 0.57, 0.52),
@@ -155,6 +163,7 @@ const HOMES := {
 	},
 	# Coque échouée : la poupe crevée (+z) sert d'entrée, la proue pointe vers le large.
 	"wreck": {
+		"floor": "wood",
 		"size_min": Vector3(7.0, 5.6, 15.0), "size_max": Vector3(7.0, 5.6, 15.0),
 		"wall": 0.35, "door_at": 0.0, "door_w": 4.0, "door_h": 3.0,
 		"floor_color": Color(0.38, 0.27, 0.17), "map_color": Color(0.33, 0.21, 0.12),
@@ -185,6 +194,7 @@ const HOMES := {
 	},
 	# Palissade ouverte sur le devant, trois tentes contre elle, un feu et un fanion.
 	"bandit_camp": {
+		"floor": "earth",
 		"size_min": Vector3(14.0, 6.0, 13.0), "size_max": Vector3(14.0, 6.0, 13.0),
 		"wall": 0.35, "door_at": 0.0, "door_w": 4.4, "door_h": 3.0,
 		"floor_color": Color(0.46, 0.36, 0.23), "map_color": Color(0.55, 0.16, 0.12),
@@ -195,7 +205,7 @@ const HOMES := {
 			["wood", -4.0, -6.5, 6.65, -6.15, 2.2],
 			["tent", -6.4, -1.4, -3.9, 1.8], ["tent", 4.0, -3.4, 6.4, -0.2],
 			["tent", -3.6, -5.9, -0.4, -3.7],
-			["beam", -2.5, 6.2, -2.2, 6.5, 6.0],
+			["flagpole", -2.5, 6.2, -2.2, 6.5, 6.0],
 		],
 		"furniture": [
 			["campfire", Vector2.ZERO, Vector2(2.5, 0.9), Vector3(1.2, 0.45, 1.2)],

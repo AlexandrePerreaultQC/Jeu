@@ -1,10 +1,12 @@
 extends RefCounted
-## Sur quoi marche-t-on ici ? « grass », « sand », « stone », « wood » ou « water », d'après
-## les données de l'île et ce que montre son relief (island_view.gd). Aucun nœud.
+## Sur quoi marche-t-on ici ? Une clé de SoundCatalog.STEP_SURFACES, d'après les données de
+## l'île et ce que montre son relief (island_view.gd) ; dans un bâtiment, la donnée « floor »
+## de HomeCatalog. Aucun nœud.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const Homes := preload("res://src/world/homes.gd")
 const Decks := preload("res://src/world/decks.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
 
 const ROCK_HEIGHT := 82.0  ## au-delà : roche à nu
 const ROCK_SLOPE := 0.86   ## pente (tangente) au-delà de laquelle l'herbe cède
@@ -27,10 +29,10 @@ func setup(data: IslandData) -> void:
 		_bridges.append(Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse())
 
 
-## Dans un bâtiment : le vent et la pluie s'y étouffent.
+## Sous un toit : le vent et la pluie s'y étouffent. Pas dans un lieu à ciel ouvert.
 func indoors(pos: Vector3) -> bool:
 	var home := homes.at(pos.x, pos.z)
-	return not home.is_empty() and pos.y < float(home.floor_y) + float(home.size.y)
+	return not home.is_empty() and not home.plan.get("open", false) and pos.y < float(home.floor_y) + float(home.size.y)
 
 
 func at(pos: Vector3) -> String:
@@ -41,7 +43,7 @@ func at(pos: Vector3) -> String:
 			return "wood"
 	var home := homes.at(pos.x, pos.z)
 	if not home.is_empty() and pos.y > float(home.floor_y) - 0.3:
-		return "wood"
+		return HomeCatalog.HOMES[_data.buildings[home.index].kind].floor
 	if _decks.raised(pos):
 		return "stone" # remparts et tours
 	var i := _data.index_at(pos.x, pos.z)

@@ -66,7 +66,6 @@ static func _site(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, style: Di
 	rng.seed = int(tint * 100000.0)
 	var half := Vector2(style.size_min.x, style.size_min.z) * 0.5
 	_ground(mb, xf, half, style.floor_color, style.get("outline", []), depth, rng)
-	var masts := 0
 	for k in plan.walls.size():
 		var box: AABB = plan.walls[k]
 		match plan.materials[k]:
@@ -83,8 +82,9 @@ static func _site(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, style: Di
 							Vector3(box.position.x + x * 0.45 + 0.03, box.end.y + 0.008, box.end.z), WOOD_DARK)
 			"beam":
 				mb.box(xf, box.position, box.end, WOOD_DARK)
-				if box.end.y > 5.0: # le fanion des bandits
-					_flag(mb, xf, Vector3(box.end.x, box.end.y, box.get_center().z), 3.2, 1.8, Color(0.72, 0.09, 0.07))
+			"flagpole": # le mât du fanion des bandits
+				mb.box(xf, box.position, box.end, WOOD_DARK)
+				_flag(mb, xf, Vector3(box.end.x, box.end.y, box.get_center().z), 3.2, 1.8, Color(0.72, 0.09, 0.07))
 			"mast":
 				var c := box.get_center()
 				mb.cone(xf, Vector3(c.x, box.position.y, c.z), box.size.x * 0.55, box.size.x * 0.38,
@@ -96,7 +96,6 @@ static func _site(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, style: Di
 					var low := box.end.y - 1.6 - rng.randf() * 1.4
 					mb.box(xf, Vector3(x, low, c.z - 0.02), Vector3(x + 0.52, box.end.y - 0.9, c.z + 0.02),
 							LINEN.darkened(0.12 + 0.12 * rng.randf()))
-				masts += 1
 			"wood":
 				_stakes(mb, xf, box, rng)
 			"tent":

@@ -16,6 +16,7 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Creatures := preload("res://src/creatures/creature_catalog.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const Hud := preload("res://src/ui/hud.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const OutputMeter := preload("res://tools/output_meter.gd")
@@ -210,6 +211,20 @@ func _test_surfaces() -> void:
 	var home: Dictionary = _surface.homes.list[0]
 	var inside := Vector3(home.xf.origin.x, home.floor_y, home.xf.origin.z)
 	_check(_surface.at(inside) == "wood" and _surface.indoors(inside), "plancher d'une maison")
+	# Chaque bâtiment a son sol ; un lieu à ciel ouvert n'abrite de rien.
+	for kind: String in HomeCatalog.HOMES:
+		_check(Catalog.STEP_SURFACES.has(HomeCatalog.HOMES[kind].get("floor", "")), "%s : sans sol" % kind)
+	var floors := {"ruin_tower": "stone", "ruin_chapel": "stone", "bandit_camp": "earth", "wreck": "wood"}
+	for kind: String in floors:
+		var seen := 0
+		for site: Dictionary in _surface.homes.list:
+			if _data.buildings[site.index].kind != kind:
+				continue
+			seen += 1
+			var middle := Vector3(site.xf.origin.x, site.floor_y, site.xf.origin.z)
+			_check(_surface.at(middle) == floors[kind], "%s : sol « %s »" % [kind, _surface.at(middle)])
+			_check(not _surface.indoors(middle), "%s : à ciel ouvert mais abrité" % kind)
+		_check(seen > 0, "aucun %s sur l'île" % kind)
 	_check(not _data.bridges.is_empty() and _surface.at(_data.bridges[0].pos) == "wood", "pont en bois")
 	var river: PackedVector3Array = _data.rivers[0].points
 	var wet := 0

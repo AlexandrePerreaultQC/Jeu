@@ -16,7 +16,7 @@ son dans le dépôt, rien à créditer. Le serveur et la simulation n'en savent 
 | Allures des sabots | `GAITS` |
 | Quand et jusqu'où on entend les ambiances | `AMBIENCE` |
 | Nombre de lecteurs | `VOICES`, `UI_VOICES` |
-| Ce qu'est le sol à un endroit | `src/audio/surface.gd` |
+| Ce qu'est le sol à un endroit | `src/audio/surface.gd` ; dans un bâtiment, `floor` dans `HOMES` (`src/world/home_catalog.gd`) |
 | Volumes de départ | `SLIDERS` dans `src/audio/sound_settings.gd` |
 
 Les autres fichiers : `synth.gd` (les briques), `sound_library.gd` (fabrication dans un fil
