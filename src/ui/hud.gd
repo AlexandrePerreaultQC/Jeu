@@ -57,6 +57,7 @@ signal watch_requested          ## bouton « Regarder la partie »
 signal challenges_requested     ## bouton « Défis »
 
 var can_choose := false ## hors ligne : on peut changer de mode à la fin
+var training := false   ## entraînement : ni aide des touches, ni compteurs de partie
 var show_results := false ## mort et spectateur : l'écran de fin est demandé
 var records_text := ""    ## records personnels, hors ligne (records.gd)
 var new_records := PackedStringArray()
@@ -137,12 +138,14 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 	_client = client
 	_info = _label(22)
 	_info.position = Vector2(20, 16)
+	_info.visible = not training # la leçon prend sa place
 	add_child(_info)
 	_compass = Compass.new()
 	add_child(_compass)
 	_anchor(_compass, Vector2(0.5, 0), Vector2(0, 8))
 	_help = _label(18)
 	_help.text = HELP if client == null else match_help()
+	_help.visible = not training
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -451,6 +454,7 @@ func _build_map(map: Image) -> void:
 		_circles.draw.connect(_draw_circles)
 		var legend := _label(18, MIST_TEXT)
 		legend.text = "Trait plein : bord de la brume — pointillés : prochain cercle"
+		legend.visible = not training
 		_map_root.add_child(legend)
 		_anchor(legend, Vector2(0.5, 0), Vector2(0, 4))
 	_marker = Polygon2D.new()
@@ -726,6 +730,8 @@ func _on_crown(id: int, from: int) -> void:
 
 ## Annonce anticipée, une seule fois : peu de temps ou peu de survivants avant l'ouverture.
 func _update_banner(delta: float) -> void:
+	if training: # ni survivants à compter, ni château qui s'ouvre
+		return
 	if not _warned and not _client.gates_open:
 		if _client.alive <= Rules.GATE_WARNING_SURVIVORS:
 			_warned = true
@@ -904,7 +910,7 @@ func _process(delta: float) -> void:
 	if _map_root.visible and _map != null:
 		var view := _map_root.size
 		# Tant que le rappel des touches est affiché, la carte lui laisse le bas de l'écran.
-		var reserved := _help.size.y + 20.0 if _help.modulate.a > 0.0 else 0.0
+		var reserved := _help.size.y + 20.0 if _help.visible and _help.modulate.a > 0.0 else 0.0
 		var side := minf(view.x, view.y - reserved) - 60.0
 		_map.size = Vector2(side, side)
 		_map.position = (view - Vector2(side, side + reserved)) * 0.5
@@ -931,7 +937,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 		_show_end() # rang et gagnant peuvent arriver après la mort
 		return
 	_end.visible = false
-	_help.visible = not spectating
+	_help.visible = not spectating and not training
 	_game.visible = not _map_root.visible
 	_spectate.visible = spectating
 	for node: Control in [_vitals, _arms, _crosshair]:
@@ -965,12 +971,16 @@ static func _clock(seconds: float) -> String:
 
 
 func _update_status(p: Vector3) -> void:
-	var rules: Dictionary = Rules.MODES[_client.mode]
-	_status.text = "%s : %d    %s" % [rules.left,
-			_client.alive if rules.team_size == 1 else _client.teams, _clock(floorf(_client.time))]
 	_wanted_label.visible = _client.me.get("wanted", false)
 	_wanted_label.text = "RECHERCHÉ — sans nouveau crime, les gardes vous oublient dans %s" \
 			% _clock(_client.me.get("wanted_left", 0.0))
+	for label: Label in [_status, _mist_label, _edge_label, _gates_label]:
+		label.visible = not training
+	if training:
+		return
+	var rules: Dictionary = Rules.MODES[_client.mode]
+	_status.text = "%s : %d    %s" % [rules.left,
+			_client.alive if rules.team_size == 1 else _client.teams, _clock(floorf(_client.time))]
 	var mist: Dictionary = _client.mist
 	var line: String
 	if _client.time < Rules.TRUCE:

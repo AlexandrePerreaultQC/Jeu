@@ -34,6 +34,12 @@ func restart() -> void:
 	(sim as TrainingSim).course.restart(sim)
 
 
+## Ce que désigne le repère de la leçon (« » : rien).
+func lesson_kind() -> String:
+	var course: RefCounted = (sim as TrainingSim).course
+	return "" if course.finished else course.lesson().get("mark", "")
+
+
 ## La leçon en cours, pour l'écran (course.gd, state).
 func lesson_state() -> Dictionary:
 	return (sim as TrainingSim).course.state(sim)
