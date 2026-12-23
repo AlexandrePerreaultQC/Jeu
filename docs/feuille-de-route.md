@@ -44,6 +44,7 @@ Ajouts suivants :
 - **Coffres dans les maisons** (fait, voir `monde.md`) : contenu selon le secteur.
 - **Chalets abandonnés** (fait, voir `monde.md`) : objets de base.
 - **Scieries** (fait, voir `monde.md`) : tous les objets de base en bois.
+- **Paroles des habitants** (fait, voir `paroles.md` ; reste à juger à l'oreille avec Alexandre) : saluts, conseils des gardes, appels des marchands, conversations, prénoms et caractères.
 
 Ajouts du 2026-12-22 (après-midi) :
 

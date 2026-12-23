@@ -13,6 +13,7 @@ const CombatAnim := preload("res://src/view/combat_anim.gd")
 const ArmorView := preload("res://src/view/armor_view.gd")
 const TracksView := preload("res://src/view/tracks_view.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
+const SpeechView := preload("res://src/view/speech_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
@@ -23,6 +24,7 @@ const MAX_FLIGHT := 2.5
 
 var mist: MistView
 var tracks: TracksView
+var speech: SpeechView     ## ce que disent les habitants
 var _crown: CrownView      ## la mienne, si je la porte
 
 var _data: IslandData
@@ -68,6 +70,9 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	var creatures := CreaturesView.new()
 	add_child(creatures)
 	creatures.setup(client)
+	speech = SpeechView.new()
+	add_child(speech)
+	speech.setup(data, client, player, creatures)
 	_swoosh = MeshInstance3D.new()
 	_swoosh.mesh = FighterView.swoosh_mesh()
 	_swoosh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

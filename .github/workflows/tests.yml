@@ -87,6 +87,9 @@ jobs:
       - name: Sons et ambiance
         run: '"$GODOT" --headless --path . -s tests/sound_test.gd'
 
+      - name: Paroles des habitants
+        run: '"$GODOT" --headless --path . -s tests/dialogue_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 

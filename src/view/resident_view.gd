@@ -9,6 +9,14 @@ const HAIR := Color(0.27, 0.17, 0.10)
 const FUR := Color(0.88, 0.84, 0.76)
 const RED := Color(0.72, 0.09, 0.07) ## la couleur des bandits
 
+## Regard vers qui l'on parle. Le serveur garde le cap (c'est lui qui juge les témoins) :
+## le corps affiché ne s'en écarte donc que de BODY_TURN, la tête fait le reste.
+const BODY_TURN := deg_to_rad(60.0)
+const HEAD_TURN := deg_to_rad(40.0)
+const TURN_SPEED := 4.0     ## radians par seconde
+const GAZE_SECONDS := 0.3   ## sans rappel, il reprend son cap
+const HEAD_HEIGHT := 1.85
+
 const BAR := 10 ## crans de la barre de vie du seigneur
 const TELL := Color(1.0, 0.16, 0.08, 0.38)
 
@@ -16,6 +24,10 @@ var _kind := ""
 var _bar: Label3D          ## nom et vie d'un « boss »
 var _tell: MeshInstance3D  ## zone que le coup en préparation va balayer
 var _tell_left := 0.0
+var _gaze := Vector3.ZERO
+var _gaze_left := 0.0
+var _turn := 0.0            ## écart actuel du corps au cap
+var _head_turn := 0.0
 
 
 func setup(info: Dictionary) -> void:
@@ -31,6 +43,32 @@ func apply(info: Dictionary) -> void:
 	super.apply(info)
 	if info.has("health") and not dying:
 		_show_health(info.health)
+
+
+## Sommet de la tête, là où il est affiché.
+func head() -> Vector3:
+	return position + Vector3.UP * (HEAD_HEIGHT * scale.y + _saddle)
+
+
+func look_toward(point: Vector3) -> void:
+	_gaze = point
+	_gaze_left = GAZE_SECONDS
+
+
+func _turn_to_gaze(delta: float) -> void:
+	var want := 0.0
+	var head_want := 0.0
+	_gaze_left -= delta
+	if _gaze_left > 0.0 and _speed < 0.3 and not dying:
+		var to := _gaze - position
+		if Vector2(to.x, to.z).length() > 0.2:
+			var off := angle_difference(rotation.y, atan2(-to.x, -to.z))
+			want = clampf(off, -BODY_TURN, BODY_TURN)
+			head_want = clampf(off - want, -HEAD_TURN, HEAD_TURN)
+	_turn = move_toward(_turn, want, TURN_SPEED * delta)
+	_head_turn = move_toward(_head_turn, head_want, TURN_SPEED * delta)
+	rotation.y += _turn
+	_head.rotation.y = _head_turn
 
 
 func _show_health(share: float) -> void:
@@ -70,6 +108,8 @@ func telling() -> bool:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if _rig != null:
+		_turn_to_gaze(delta)
 	if _tell_left > 0.0:
 		_tell_left -= delta
 		if _tell_left <= 0.0 or dying:

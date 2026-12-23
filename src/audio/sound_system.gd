@@ -126,6 +126,11 @@ func _follow_ears() -> void:
 			player.listener = camera.global_position
 
 
+## Un habitant parle (speech_view.gd) : son babil, à sa hauteur.
+func speak(pos: Vector3, sound: String, pitch: float) -> void:
+	player.play(sound, pos, 1.0, 1.0, pitch)
+
+
 ## Grande annonce à l'écran (hud.gd).
 func announce() -> void:
 	player.play_own(Catalog.EVENTS.banner)
