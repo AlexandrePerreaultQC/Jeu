@@ -82,6 +82,7 @@ var _legs: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _phase := 0.0
+var stride := 0.0            ## foulée, de -1 à 1, pour les poses d'arme
 var _hand: Node3D
 var _shield: Node3D
 var _distance := 5.0     ## recul choisi à la molette
@@ -600,6 +601,7 @@ func _animate(delta: float) -> void:
 	var swing := sin(_phase) * clampf(speed / RUN_SPEED, 0.0, 1.0) * 1.0
 	if flying:
 		swing = 0.0
+	stride = swing if ride.is_empty() else 0.0
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
 		_legs[i].rotation.z = 0.0

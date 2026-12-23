@@ -23,8 +23,13 @@ const CARRY := {
 	"dagger": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.35, "yaw": 0.4, "roll": 0.7},
 	"axe": {"arm": [0.1, 0.45], "out": 0.16, "pitch": 0.95, "yaw": 0.2, "roll": 0.0},
 	"spear": {"arm": [0.1, 0.45], "out": 0.18, "pitch": 1.36, "yaw": 0.0, "roll": 0.0},
-	# Arc : bras le long du corps, arc presque debout, corde vers l'extérieur.
-	"bow": {"arm": [0.02, 0.3], "out": 0.2, "pitch": 1.12, "yaw": 0.0, "roll": -1.15},
+	# Arc : porté à l'oblique, la branche du haut vers l'avant, corde sous le poing.
+	# rest : avancée du bras (radians) ; swing : son balancement à la course. En degrés :
+	# tilt : élévation de l'arc (90 = dressé) ; cant : haut écarté du corps ; string : côté
+	# de la corde, de « vers le corps » (0) à « vers le haut » (90), négatif vers le sol.
+	# crouch_tilt : presque à plat pour ne pas toucher terre ; ride_* : en selle.
+	"bow": {"rest": 0.45, "swing": 0.18, "out": 0.36, "tilt": 60.0, "cant": 0.0, "string": -45.0,
+			"crouch_tilt": 8.0, "ride_tilt": 70.0, "ride_rest": 1.0},
 	# Arbalète : basse, pointée devant et vers le sol. Sa crosse suit l'axe -Y.
 	"crossbow": {"arm": [0.15, 0.45], "out": 0.16, "pitch": 1.15, "yaw": 0.12, "roll": 0.0,
 			"fist": Vector3(PI * 0.5, 0, 0)},
@@ -35,6 +40,9 @@ var shown := "fists"        ## arme dessinée en ce moment
 var shield := 0
 var guard := false
 var stagger := false
+var stride := 0.0            ## foulée, de -1 à 1 : le bras qui porte l'arc la suit
+var crouch := 0.0            ## accroupi, de 0 à 1
+var mounted := false
 var back_z := 0.28          ## profondeur du bouclier porté au dos
 var guard_x := -0.17        ## décalage du bouclier en garde (le joueur est vu de dos)
 
@@ -167,8 +175,21 @@ static func crouch_knee(i: int, k: float) -> float:
 ## relit à chaque image).
 static func carry(weapon: String, base_r: float) -> Vector2:
 	var held: Dictionary = CARRY.get(weapon, CARRY.sword)
+	if held.has("string"): # arme portée par direction : l'inclinaison est dans hand_basis
+		return Vector2(held.rest, 0.0)
 	var x := clampf(base_r, held.arm[0], held.arm[1])
 	return Vector2(x, float(held.pitch) - x)
+
+
+## Orientation dans le modèle d'une arme portée par direction (l'arc) : -Z le long de la
+## branche du haut, +Y du côté de la corde.
+func _carry_basis(held: Dictionary) -> Basis:
+	var tilt: float = held.ride_tilt if mounted else lerpf(held.tilt, held.crouch_tilt, crouch)
+	var lean := Basis(Vector3.BACK, -deg_to_rad(held.cant)) * Basis(Vector3.RIGHT, deg_to_rad(tilt))
+	var side := deg_to_rad(held.string)
+	var string_dir := lean * Vector3(-cos(side), sin(side), 0) # perpendiculaire à l'axe
+	var back := -(lean * Vector3.FORWARD)
+	return Basis(string_dir.cross(back), string_dir, back)
 
 
 ## Pose voulue. base_l, base_r : rotation x des bras donnée par la marche ; rest_hand :
@@ -178,7 +199,11 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 	var p := {"la": Vector3(base_l, 0, 0), "ra": Vector3(base_r, 0, 0), "hand": rest_hand,
 			"aim": Vector3.ZERO, "shield": _rest_shield(base_l), "twist": 0.0, "lean": 0.0,
 			"lunge": 0.0, "legs": NAN, "aimed": 0.0, "free": 1.0}
-	p.ra.z = CARRY.get(shown, {}).get("out", 0.0) # arme : bras un peu écarté du corps
+	var held: Dictionary = CARRY.get(shown, {})
+	p.ra.z = held.get("out", 0.0) # arme : bras un peu écarté du corps
+	if held.has("string"):
+		p.ra.x = float(held.ride_rest) if mounted else float(held.rest) + float(held.swing) * stride
+		p.carry = _carry_basis(held)
 	if _roll >= 0.0:
 		p.la = Vector3(1.3, -0.4, 0)
 		p.ra = Vector3(1.3, 0.4, 0)
@@ -187,7 +212,7 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 		return p
 	if _swap >= 0.0 and attack < 0.0:
 		var down := 1.0 - absf(_swap / Rules.SWAP_SECONDS * 2.0 - 1.0)
-		p.ra = Vector3(lerpf(base_r, -0.35, down), 0, 0.25 * down)
+		p.ra = Vector3(lerpf(p.ra.x, -0.35, down), 0, lerpf(p.ra.z, 0.25, down))
 		p.hand = lerpf(rest_hand, -1.4, down)
 	if _guard_k > 0.0 and attack < 0.0:
 		_guard_pose(p, _guard_k)
@@ -377,13 +402,17 @@ static func hand_basis(p: Dictionary, arm: Basis, weapon: String) -> Basis:
 			across = across * Basis(Vector3.BACK, PI * 0.75) # fer devant et vers le haut
 		return across
 	var carried: Dictionary = CARRY.get(weapon, {})
+	if carried.has("string"):
+		# Arc : du port à la visée (bras tendu pour tirer, la corde passe vers la main gauche).
+		var drawn := clampf(((p.ra as Vector3).x - 0.85) / 0.72, 0.0, 1.0)
+		var shot := Basis(Vector3.RIGHT, p.hand) * Basis(Vector3.BACK, lerpf(-1.05, 0.8, drawn))
+		var worn: Basis = shot
+		if p.has("carry"):
+			var local: Basis = arm.orthonormalized().inverse() * (p.carry as Basis)
+			worn = Basis(Vector3.RIGHT, p.hand).slerp(local, clampf(p.free, 0.0, 1.0))
+		return worn.slerp(shot, p.aimed)
 	var free: float = p.free * (1.0 - p.aimed)
 	var roll: float = carried.get("roll", 0.0) * free
-	if weapon == "bow":
-		# Au port, la corde est dehors ; bras tendu pour tirer, elle passe vers la main
-		# gauche (réglage de la visée).
-		var drawn := clampf(((p.ra as Vector3).x - 0.85) / 0.72, 0.0, 1.0)
-		roll = lerpf(carried.roll, lerpf(-1.05, 0.8, drawn), p.aimed)
 	return Basis(Vector3.UP, -float(carried.get("yaw", 0.0)) * free) \
 			* Basis(Vector3.RIGHT, p.hand) * Basis(Vector3.BACK, roll)
 

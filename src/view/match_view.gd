@@ -340,6 +340,11 @@ func _update_player(delta: float) -> void:
 	var held := Vector2(arm.rotation.x, 0.0)
 	if _anim.shown != "fists":
 		held = CombatAnim.carry(_anim.shown, arm.rotation.x)
+	var stride: Variant = _player.get("stride")
+	var blend: Variant = _player.get("crouch_blend")
+	_anim.stride = 0.0 if stride == null else float(stride)
+	_anim.crouch = 0.0 if blend == null else float(blend)
+	_anim.mounted = _saddle() > 0.0
 	var pose := _anim.pose(other.rotation.x if other != null else 0.0, held.x, held.y)
 	arm.rotation = pose.ra
 	if other != null:

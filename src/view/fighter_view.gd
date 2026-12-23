@@ -279,6 +279,9 @@ func _animate(delta: float) -> void:
 		var held := CombatAnim.carry(anim.shown, right)
 		right = held.x
 		rest = held.y
+	anim.stride = swing
+	anim.crouch = _crouch_k
+	anim.mounted = _saddle > 0.0
 	var p := anim.pose(left, right, rest)
 	_arms[0].rotation = p.la
 	_arms[1].rotation = p.ra
