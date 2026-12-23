@@ -2,6 +2,7 @@ extends "res://src/net/match_server.gd"
 ## Le serveur de l'entraînement, hors ligne seulement.
 
 const TrainingSim := preload("res://src/training/training_sim.gd")
+const DummyDirector := preload("res://src/training/dummy_director.gd")
 
 const MODE := "training" ## clé de l'écran de départ ; la partie elle-même est en solo
 
@@ -9,10 +10,41 @@ const MODE := "training" ## clé de l'écran de départ ; la partie elle-même e
 func start(data: IslandData, match_seed: int, _humans: int,
 		_mode := Rules.DEFAULT_MODE, _crowned := "") -> void:
 	super.start(data, match_seed, 1)
+	(sim as TrainingSim).course.fix = false # la position de départ part avec l'accueil
+
+
+func tick() -> void:
+	super.tick()
+	var course: RefCounted = (sim as TrainingSim).course
+	if course.fix:
+		course.fix = false
+		_queues[1].append({"k": "fix", "pos": sim.fighters[0].pos})
+
+
+## Passer, revenir, recommencer : des demandes du joueur, hors ligne seulement.
+func skip() -> void:
+	(sim as TrainingSim).course.skip(sim)
+
+
+func previous() -> void:
+	(sim as TrainingSim).course.previous(sim)
+
+
+func restart() -> void:
+	(sim as TrainingSim).course.restart(sim)
+
+
+## La leçon en cours, pour l'écran (course.gd, state).
+func lesson_state() -> Dictionary:
+	return (sim as TrainingSim).course.state(sim)
 
 
 func _new_sim() -> MatchSim:
 	return TrainingSim.new()
+
+
+func _new_bots() -> BotDirector:
+	return DummyDirector.new()
 
 
 ## Vers quoi le joueur se tourne en arrivant.

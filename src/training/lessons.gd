@@ -1,0 +1,110 @@
+extends RefCounted
+## Les leçons de l'entraînement : des données seulement. Ajouter, retirer ou déplacer une
+## leçon, c'est modifier une entrée. Mode d'emploi : docs/entrainement.md.
+##
+## Une leçon : key, title, text (deux lignes au plus), keys (les touches à montrer),
+## goals (liste de [condition, combien, libellé] ; les conditions sont dans course.gd),
+## mark (ce que désigne le repère), puis la mise en place, toute facultative :
+##   gear      ce que porte le joueur (remplace GEAR) ;
+##   point     endroit à rejoindre ;
+##   dummy     l'adversaire d'exercice {at, behaviour: "still" ou "spar", weapon, shield} ;
+##   horse     {kind, at} ;                   merchant  {at, deals} ;
+##   villager  {kind, at, watch, pace, strength} : watch « away » tourne le dos au joueur ;
+##   loot      {at, item} : un objet qui appartient au village ;
+##   chest     contenu du coffre d'exercice ; cover  true : montrer un buisson.
+## Les positions « at » sont des Vector2(droite, devant) en mètres depuis le milieu du
+## terrain, « devant » allant vers le village.
+
+## Le joueur au début d'une leçon qui ne dit rien d'autre.
+const GEAR := {"weapons": ["sword", ""], "shield": 1, "armor": 0, "arrows": 0,
+		"supplies": {}, "hp": 100.0}
+## Où l'on se tient au départ, et où l'on revient après une chute.
+const STATION := Vector2(0, -10)
+const HOLD := 2.0          ## secondes d'affichage de la réussite avant la leçon suivante
+const FAR := 45.0          ## plus loin du terrain que cela, on est ramené au départ
+const RELOAD := 20         ## flèches rendues tant que la leçon en donne
+const OPEN_GAP := 2.0      ## l'objet à voler se pose à cette distance au moins des cachettes
+
+## Réglages de certaines conditions.
+const REACHED := 2.5       ## « reach » : distance du repère (m)
+const GALLOP_SPEED := 7.0  ## « gallop » : vitesse en selle (m/s)
+const ESCAPE_GAP := 30.0   ## « escape » : distance du garde (m)
+const SPAR_EVERY := 2.4    ## l'adversaire frappe toutes les … secondes
+const SPAR_FIRST := 2.0    ## et pas avant … secondes au début de la leçon
+const SPAR_NOTICE := 14.0  ## il n'avance que si l'on est à moins de … m
+const SPAR_STRENGTH := 0.5 ## part de ses dégâts
+
+const LESSONS: Array[Dictionary] = [
+	{"key": "move", "title": "Bouger et courir",
+			"text": "Courez jusqu'au repère. Courir use l'endurance (barre jaune),\nqui revient dès qu'on souffle.",
+			"keys": "ZQSD / WASD  —  Maj : courir",
+			"point": Vector2(0, 11), "mark": "point",
+			"goals": [["run", 2.0, "Course (s)"], ["reach", 1, "Repère rejoint"]]},
+	{"key": "attack", "title": "Attaquer",
+			"text": "Approchez du mannequin et frappez-le trois fois.\nChaque coup coûte de l'endurance.",
+			"keys": "Clic gauche",
+			"dummy": {"at": Vector2(0, -2), "behaviour": "still"}, "mark": "dummy",
+			"goals": [["hit", 3, "Coups portés"]]},
+	{"key": "guard", "title": "Bloquer et parer",
+			"text": "Tenez la garde face aux coups. Pour parer, levez-la\njuste avant l'impact : l'adversaire vacille.",
+			"keys": "Clic droit ou V (maintenu)",
+			"dummy": {"at": Vector2(0, -4), "behaviour": "spar", "weapon": "axe"}, "mark": "dummy",
+			"goals": [["block", 2, "Coups bloqués"], ["parry", 1, "Parade"]]},
+	{"key": "roll", "title": "Rouler",
+			"text": "La roulade esquive : on est intouchable à son début.\nElle part dans la direction où l'on marche.",
+			"keys": "Ctrl gauche ou bouton latéral",
+			"dummy": {"at": Vector2(0, -3), "behaviour": "spar", "weapon": "axe"}, "mark": "dummy",
+			"goals": [["roll", 2, "Roulades"]]},
+	{"key": "bow", "title": "Tirer à l'arc",
+			"text": "Maintenez l'attaque pour bander, relâchez pour tirer.\nViser resserre la vue. Touchez la cible deux fois.",
+			"keys": "Clic gauche maintenu  —  clic droit ou V : viser",
+			"gear": {"weapons": ["bow", ""], "arrows": 20},
+			"dummy": {"at": Vector2(0, 6), "behaviour": "still"}, "mark": "dummy",
+			"goals": [["shot", 2, "Flèches au but"]]},
+	{"key": "swap", "title": "Changer d'arme",
+			"text": "Vous avez deux ensembles : épée et bouclier, ou arc.\nPassez de l'un à l'autre.",
+			"keys": "Clic molette ou A (Q en QWERTY)  —  1 et 2",
+			"gear": {"weapons": ["sword", "bow"], "arrows": 10},
+			"goals": [["swap", 2, "Changements"]]},
+	{"key": "heal", "title": "Se soigner",
+			"text": "Vous êtes blessé. Utilisez un bandage sans courir\nni être touché.",
+			"keys": "H (au mieux)  —  3 : bandage",
+			"gear": {"hp": 40.0, "supplies": {"bandage": 2}},
+			"goals": [["heal", 1, "Soin terminé"]]},
+	{"key": "chest", "title": "Ouvrir un coffre",
+			"text": "Entrez dans la maison au repère et ouvrez le coffre.\nChez les habitants, ce serait un vol.",
+			"keys": "E",
+			"chest": [["arrows", "", 10], ["bandage", "", 1]], "mark": "chest",
+			"goals": [["open", 1, "Coffre ouvert"]]},
+	{"key": "horse", "title": "Monter à cheval",
+			"text": "Mettez-vous en selle, puis galopez un moment.\nEn selle, on ne tire pas.",
+			"keys": "F : monter, descendre  —  Maj : galop",
+			"horse": {"kind": "horse", "at": Vector2(3, -3)}, "mark": "horse",
+			"goals": [["gallop", 1.5, "Galop (s)"]]},
+	{"key": "trade", "title": "Échanger avec un marchand",
+			"text": "Approchez du colporteur, ouvrez son étal et échangez\nde la nourriture contre un bandage.",
+			"keys": "T : ouvrir l'étal  —  1 : conclure",
+			"gear": {"supplies": {"food": 2}},
+			"merchant": {"at": Vector2(-3, -2), "deals": [{"give": ["food", "", 2],
+					"get": ["bandage", "", 1], "left": 3}]},
+			"mark": "merchant",
+			"goals": [["trade", 1, "Échange conclu"]]},
+	{"key": "hide", "title": "S'accroupir et se cacher",
+			"text": "Accroupi dans un buisson ou de hautes herbes, immobile,\non devient « Caché » (en bas à gauche).",
+			"keys": "C",
+			"cover": true, "mark": "cover",
+			"goals": [["hide", 2.0, "Caché (s)"]]},
+	{"key": "steal", "title": "Voler sans être vu",
+			"text": "Ce pain est au fermier. Prenez-le dans son dos,\naccroupi : s'il vous voit, on recommence.",
+			"keys": "C : s'accroupir  —  E : prendre",
+			"villager": {"kind": "farmer", "at": Vector2(0, 5), "watch": "away"},
+			"loot": {"at": Vector2(0, 1), "item": ["food", "", 1]}, "mark": "loot",
+			"goals": [["steal", 1, "Vol discret"]]},
+	{"key": "escape", "title": "Semer un garde",
+			"text": "Volez sous les yeux du milicien, puis fuyez loin de lui\nou cachez-vous jusqu'à ce qu'il vous perde.",
+			"keys": "E : voler  —  Maj : fuir",
+			"villager": {"kind": "militia", "at": Vector2(0, 6), "watch": "player",
+					"pace": 0.6, "strength": 0.3},
+			"loot": {"at": Vector2(0, 1), "item": ["food", "", 1]}, "mark": "loot",
+			"goals": [["escape", 3.0, "Hors de portée (s)"]]},
+]
