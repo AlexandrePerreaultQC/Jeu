@@ -282,7 +282,7 @@ func judge() -> void:
 func _forget() -> void:
 	var sim: RefCounted = _sim.get_ref()
 	for f: Fighter in sim.fighters:
-		if f.wanted and sim.time >= f.wanted_until:
+		if f.alive and f.wanted and sim.time >= f.wanted_until:
 			f.wanted = false
 			sim.events.append({"t": "forgiven", "id": f.id})
 

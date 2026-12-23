@@ -11,7 +11,7 @@ const RANGED_WEAPONS := ["bow", "crossbow"]
 ## reste attend dehors, contre un mur ou près du puits, jamais au milieu de la rue. À 1.0,
 ## cette sorte ne traîne jamais dehors.
 const INDOORS := {"armor": 1.0, "shield": 1.0, "weapon": 0.8, "supply": 0.35, "arrows": 0.35}
-const VACANT := 0.35          ## part des maisons abandonnées : s'y servir n'est pas un vol
+const VACANT := 0.4           ## part des maisons abandonnées : s'y servir n'est pas un vol
 const LEAN := [0.6, 1.3]      ## dehors : distance (m) au mur contre lequel l'objet est posé
 const TREE_FOOT := [1.6, 3.4] ## près des départs : distance (m) au pied d'un arbre
 ## Cour du château : au pied du donjon ou le long des remparts, distances (m) au centre.
@@ -33,9 +33,14 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 		var table: Dictionary = Rules.LOOT[v.tier]
 		var rooms := _rooms(sim, index, reach)
 		var left := rooms.duplicate()
+		var free := false    ## au moins un objet à prendre sans voler
 		for k in int(table.count):
 			var kind := roll(rng)
-			if rooms.is_empty() or rng.randf() >= float(INDOORS[kind]):
+			var last := k == int(table.count) - 1 and not free
+			if last:
+				kind = "supply" # peut attendre dehors
+			if rooms.is_empty() or last or rng.randf() >= float(INDOORS[kind]):
+				free = true
 				_add(sim, v.tier, kind, _by_wall(sim, index, reach))
 				continue
 			# Une maison différente à chaque fois, tant qu'il en reste.
@@ -47,6 +52,7 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 			if spots.is_empty(): # pleine
 				rooms.erase(room)
 				left.erase(room)
+			free = free or room.home.vacant
 			_add(sim, v.tier, kind, spot, -1 if room.home.vacant else index)
 	# Cour du château : fermée, donc hors de walk_field ; il suffit d'une case libre.
 	for k in int(Rules.LOOT[4].count):
