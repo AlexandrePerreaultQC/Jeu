@@ -176,9 +176,15 @@ static func _by_tree(data: IslandData, rng: RandomNumberGenerator, reach: Packed
 		var p := Vector2(tree.pos.x, tree.pos.z) + Vector2.from_angle(rng.randf() * TAU) \
 				* rng.randf_range(TREE_FOOT[0], TREE_FOOT[1])
 		var gap := p.distance_to(centre)
-		if reach[data.index_at(p.x, p.y)] >= 0 and gap >= near and gap <= far:
+		if reach[data.index_at(p.x, p.y)] >= 0 and gap >= near and gap <= far and not _in_place(data, p):
 			return p
 	return _pick_ring(data, rng, reach, centre, near, far)
+
+
+## Trop près d'un lieu : son butin ne se mêle pas à celui des départs.
+static func _in_place(data: IslandData, p: Vector2) -> bool:
+	return data.places.any(func(place: Dictionary) -> bool:
+			return p.distance_to(place.pos) < float(PlaceCatalog.PLACES[place.kind].clear) + 2.0)
 
 
 ## Sorte de butin tirée selon ces chances.

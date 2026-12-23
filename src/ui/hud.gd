@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Avec un client : vie, armes, survivants, temps, brume, butin à portée et fin de partie.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Trading := preload("res://src/game/trading.gd")
@@ -900,7 +901,12 @@ func _process(delta: float) -> void:
 	# Le rappel s'efface après quelques secondes et revient avec la carte.
 	_help.modulate.a = 1.0 if _map_root.visible else clampf(HELP_SECONDS - _age, 0.0, 1.0)
 	var p := _player.global_position
-	var text := "%s\nChâteau : %d m\nÎle n° %d" % [_data.zone_name(p.x, p.z),
+	var zone := _data.zone_name(p.x, p.z)
+	for place in _data.places: # le nom du lieu où l'on se trouve
+		var spec: Dictionary = PlaceCatalog.PLACES[place.kind]
+		if Vector2(p.x, p.z).distance_to(place.pos) < float(spec.clear):
+			zone = "%s — %s" % [spec.name, zone]
+	var text := "%s\nChâteau : %d m\nÎle n° %d" % [zone,
 			roundi(Vector2(p.x, p.z).length()), _data.seed_value]
 	if _player.flying:
 		text += "\nVol libre"

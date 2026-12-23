@@ -10,10 +10,12 @@ const Creature := preload("res://src/creatures/creature.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 
 const FIRST_ID := 1001
 const HASH := 64.0
 const GARRISON_GROUP := 999
+const CREW_GROUP := 2000     ## bande des habitants du premier lieu ; puis un par lieu
 const HUMAN_WAKE := 140.0     ## un humain à cette distance : il vit à chaque tic
 const BOT_WAKE := 55.0        ## un bot : un tic sur Rules.SLEEP_TICKS
 const WAKE_EVERY := 10        ## tics entre deux vérifications
@@ -39,6 +41,7 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_wildlife(sim, reach)
 	_place_villagers(sim, reach)
 	_place_garrison(sim)
+	_place_crews(sim)
 	_wake_all(sim, range(list.size()))
 
 
@@ -111,6 +114,29 @@ func _place_garrison(sim: RefCounted) -> void:
 		var p := Vector2(offset.x, float(Catalog.CASTLE.post) + offset.y).rotated(turn)
 		var c := _add(sim, line[0], p, GARRISON_GROUP, -1)
 		c.heading = atan2(-p.x, -p.y) # face au rempart, d'où l'on vient
+
+
+## Les habitants des lieux (PlaceCatalog « crew »), chacun à sa place.
+func _place_crews(sim: RefCounted) -> void:
+	for k in sim.data.places.size():
+		var place: Dictionary = sim.data.places[k]
+		for line: Array in PlaceCatalog.PLACES[place.kind].get("crew", []):
+			if rng.randf() >= float(line[2]):
+				continue
+			var p: Vector2 = place.pos + (line[1] as Vector2).rotated(-place.rot)
+			for attempt in 40: # un meuble ou un arbre à cette place : juste à côté
+				if sim.ground.is_free(p.x, p.y):
+					break
+				p += Vector2.from_angle(rng.randf() * TAU) * 0.5
+			_add(sim, line[0], p, CREW_GROUP + k, -1)
+
+
+## Y a-t-il un hors-la-loi vivant à moins de radius de ce point ?
+func outlaws_near(p: Vector2, radius: float) -> bool:
+	for c in near(Vector3(p.x, 0.0, p.y), radius):
+		if c.stats.get("outlaw", false):
+			return true
+	return false
 
 
 ## Un point libre et accessible à pied autour de centre.
@@ -277,7 +303,7 @@ func seen(f: Fighter, radius: float, except: Creature = null) -> bool:
 	if sim.is_hidden(f):
 		return false
 	for c in near(f.pos, radius):
-		if c != except and c.is_resident() and _notices(c, f, sim):
+		if c != except and c.is_resident() and not c.stats.get("outlaw", false) and _notices(c, f, sim):
 			return true
 	return false
 
@@ -305,7 +331,8 @@ func judge() -> void:
 	var sim: RefCounted = _sim.get_ref()
 	for pair in _assaults:
 		var victim: Creature = pair[0]
-		if not victim.is_resident() or victim.stats.has("domain") or is_creature(pair[1]):
+		if not victim.is_resident() or victim.stats.has("domain") or victim.stats.get("outlaw", false) \
+				or is_creature(pair[1]):
 			continue
 		var f: Fighter = sim.being(pair[1])
 		if (victim.alive or seen(f, Catalog.ASSAULT_SIGHT, victim)):

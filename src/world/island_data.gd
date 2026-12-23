@@ -86,6 +86,12 @@ func gate_fronts() -> PackedVector2Array:
 	return PackedVector2Array([Vector2(0, d), Vector2(d, 0), Vector2(0, -d), Vector2(-d, 0)])
 
 
+## Niveau de butin du secteur, comme les villages : 1 côte, 2 arrière-pays, 3 hautes terres.
+func zone_tier(x: float, z: float) -> int:
+	var e := inland[index_at(x, z)]
+	return 1 if e < 0.27 else (2 if e < 0.55 else 3)
+
+
 func zone_name(x: float, z: float) -> String:
 	var e := inland[index_at(x, z)]
 	if maxf(absf(x), absf(z)) < CASTLE_HALF + 25.0:

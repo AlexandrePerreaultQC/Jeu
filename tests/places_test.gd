@@ -8,8 +8,11 @@ const Homes := preload("res://src/world/homes.gd")
 const Chests := preload("res://src/game/chests.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const IslandView := preload("res://src/world/island_view.gd")
+const TrainingSim := preload("res://src/training/training_sim.gd")
 
 const ISLANDS := 4 ## îles examinées, à partir de celle demandée
+const RUINS := ["ruin_tower", "ruin_chapel"]
+const SITES := ["ruin_tower", "ruin_chapel", "wreck", "bandit_camp"]
 
 
 func _tests() -> void:
@@ -25,6 +28,15 @@ func _tests() -> void:
 	_test_bot_opens()
 	_test_network()
 	_test_lids()
+	_test_site_numbers()
+	_test_site_collisions()
+	_test_camp_crews()
+	_test_bandits_attack()
+	_test_bandits_no_crime()
+	_test_camp_loot()
+	_test_bot_loots_sites()
+	_test_frail_bot_avoids()
+	_test_training_far_from_camps()
 
 
 ## Nombre et place des lieux ; porte dégagée et reliée à pied au château.
@@ -331,3 +343,227 @@ func _test_lids() -> void:
 	view.set_open_chests({})
 	_check(view.lids[0].transform.is_equal_approx(before), "couvercle mal refermé")
 	view.free()
+
+
+# --- Ruines, épaves et camps ------------------------------------------------
+
+## La première maison de l'île qui est un lieu de cette sorte.
+func _site_home(sim: MatchSim, kind: String) -> Dictionary:
+	for place in sim.data.places:
+		if place.kind == kind:
+			for home: Dictionary in sim.ground.homes.list:
+				if home.index == place.building:
+					return home
+	_check(false, "aucun lieu %s" % kind)
+	return {}
+
+
+func _chest_of(sim: MatchSim, home: Dictionary) -> Dictionary:
+	for chest in sim.chests.list:
+		if chest.home == home.id:
+			return chest
+	_check(false, "lieu sans coffre")
+	return {}
+
+
+## Assez de ruines, d'épaves et de camps sur chaque île, là où il faut.
+func _test_site_numbers() -> void:
+	for s in range(_seed, _seed + ISLANDS):
+		var d := _data if s == _seed else IslandGenerator.generate(s)
+		var of := func(kinds: Array) -> Array:
+			return d.places.filter(func(p: Dictionary) -> bool: return p.kind in kinds)
+		var ruins: int = of.call(RUINS).size()
+		_check(ruins >= 3 and ruins <= 4, "île %d : %d ruines" % [s, ruins])
+		var wrecks: Array = of.call(["wreck"])
+		_check(wrecks.size() >= 2 and wrecks.size() <= 3, "île %d : %d épaves" % [s, wrecks.size()])
+		var camps: Array = of.call(["bandit_camp"])
+		_check(camps.size() == 3, "île %d : %d camps" % [s, camps.size()])
+		for p: Dictionary in of.call(RUINS):
+			_check(d.zone_tier(p.pos.x, p.pos.y) >= 2, "île %d : ruine sur la côte" % s)
+		for p: Dictionary in camps:
+			_check(d.zone_tier(p.pos.x, p.pos.y) == 2, "île %d : camp hors de l'arrière-pays" % s)
+		for p: Dictionary in wrecks:
+			var pos: Vector2 = p.pos
+			var sea := pos + pos.normalized() * 30.0
+			_check(d.height_at(sea.x, sea.y) < 0.3, "île %d : épave loin de l'eau" % s)
+			for spawn in d.spawns:
+				_check(Vector2(spawn.x, spawn.z).distance_to(pos) >= 39.0, "île %d : épave sur un départ" % s)
+		var reach := d.walk_field()
+		for spawn in d.spawns:
+			_check(reach[d.index_at(spawn.x, spawn.z)] >= 0, "île %d : départ coupé du château" % s)
+
+
+## Les mêmes murs bloquent les pas et les flèches ; le coffre reste accessible.
+func _test_site_collisions() -> void:
+	_arena()
+	var sim := _server.sim
+	for kind: String in SITES:
+		var home := _site_home(sim, kind)
+		if home.is_empty():
+			continue
+		for box: AABB in home.plan.walls:
+			# Au-dessus de la hauteur du lieu, les flèches ne regardent plus.
+			_check(box.end.y <= home.size.y + 0.001, "%s : bloc plus haut que le lieu %s" % [kind, box])
+			var c := box.get_center()
+			if box.position.y < 1.5 and box.end.y > 0.6:
+				var p: Vector3 = home.xf * Vector3(c.x, 0, c.z)
+				_check(not sim.ground.is_free(p.x, p.z), "%s : on traverse un mur %s" % [kind, box])
+			# Une flèche tirée droit à travers s'arrête.
+			var along := Vector3(0, 0, 1) if box.size.x >= box.size.z else Vector3(1, 0, 0)
+			var a: Vector3 = home.xf * (c - along * 1.2)
+			var b: Vector3 = home.xf * (c + along * 1.2)
+			_check(sim.ground.ray_hit(a, b) < 0.999, "%s : une flèche traverse %s" % [kind, box])
+		var chest := _chest_of(sim, home)
+		var path := _server.nav.path(home.outside, chest.stand, 2000)
+		_check(not path.is_empty() and sim.ground.is_free(chest.stand.x, chest.stand.y),
+				"%s : coffre inaccessible" % kind)
+		# Les bots vont tout droit de la porte, ou du milieu, au coffre et au butin.
+		var goals: Array[Vector2] = [chest.stand]
+		for spot: Vector2 in home.plan.spots:
+			var p: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
+			goals.append(Vector2(p.x, p.z))
+		for goal in goals:
+			_check(sim.ground.homes.walk_clear(home.inside, goal) and sim.ground.is_free(goal.x, goal.y),
+					"%s : meuble entre la porte et %s" % [kind, home.inv * Vector3(goal.x, 0, goal.y)])
+		# Au-dessus d'un lieu à ciel ouvert, rien n'arrête les flèches.
+		var top: Vector3 = home.xf * Vector3(0, 8.0, 0)
+		_check(sim.ground.line_clear(top, top + Vector3(6, 0.5, 6)), "%s : un toit invisible" % kind)
+
+
+## Trois ou quatre bandits par camp, chacun sur un point libre.
+func _test_camp_crews() -> void:
+	var server := MatchServer.new()
+	server.start(_data, 1, 0)
+	var sim := server.sim
+	for place in _data.places:
+		if place.kind != "bandit_camp":
+			continue
+		var crew := sim.population.list.filter(func(c: Creature) -> bool:
+				return c.stats.get("outlaw", false) and c.home.distance_to(place.pos) < 14.0)
+		_check(crew.size() >= 3 and crew.size() <= 4, "%d bandits au camp" % crew.size())
+		_check(crew.filter(func(c: Creature) -> bool: return c.kind == "bandit_chief").size() == 1, "pas un seul chef")
+		for c: Creature in crew:
+			_check(sim.ground.is_free(c.pos.x, c.pos.z), "bandit dans un obstacle")
+		_check(sim.population.outlaws_near(place.pos, 14.0), "camp vide")
+
+
+## Ils attaquent à vue joueurs et bots, sans alerter les gardes.
+func _test_bandits_attack() -> void:
+	for human: bool in [true, false]:
+		var f := _arena(2 if human else 0)
+		_put(f, Vector2.ZERO)
+		var bandit := _spawn("bandit", Vector2(9, 0))
+		bandit.heading = 0.0
+		var guard := _spawn("soldier", Vector2(-9, 9))
+		f.hp = 100.0
+		var targeted := false
+		for k in 80:
+			_run_for(0.05)
+			targeted = targeted or bandit.foe == f.id
+		_check(targeted, "le bandit n'attaque pas un %s" % ("joueur" if human else "bot"))
+		_check(guard.foe == 0 and not f.wanted, "l'attaque d'un bandit alerte les gardes")
+
+
+## Les frapper, les tuer ou prendre leurs biens n'est pas un crime ; ils ne témoignent pas.
+func _test_bandits_no_crime() -> void:
+	for dies: bool in [false, true]:
+		var f := _arena()
+		_put(f, Vector2.ZERO)
+		var bandit := _spawn("bandit", Vector2(0, -1.5))
+		var guard := _spawn("soldier", Vector2(0, 6))
+		guard.heading = 0.0
+		_server.sim.events.clear()
+		_server.sim.population.struck(bandit, f.id)
+		if dies:
+			_server.sim.population.kill(bandit, f.id)
+		_server.sim.population.judge()
+		_check(not f.wanted and _count(_server.sim.events, "crime") == 0,
+				"%s un bandit est un crime" % ("tuer" if dies else "frapper"))
+	var thief := _arena()
+	_put(thief, Vector2.ZERO)
+	var witness := _spawn("bandit", Vector2(0, 2))
+	witness.heading = 0.0
+	_check(not _server.sim.population.theft_seen(thief), "un bandit témoigne d'un vol")
+	var sim := _server.sim
+	var chest := _chest_of(sim, _site_home(sim, "bandit_camp"))
+	thief.pos = _at(chest.stand)
+	sim.events.clear()
+	for id: int in sim.loot.keys():
+		sim.remove_loot(id)
+	_check(sim.chests.prompt(sim, thief) == {"owned": false}, "le coffre des bandits annonce un vol")
+	_check(sim.chests.open(sim, thief, chest.id) and not thief.wanted, "vider leur coffre est un vol")
+	_check(sim.loot.values().all(func(l: Dictionary) -> bool: return l.owner == -1), "butin possédé")
+
+
+## Le coffre d'un camp est mieux rempli que ceux de son secteur.
+func _test_camp_loot() -> void:
+	var table: Dictionary = Rules.LOOT[3]
+	for match_seed in [1, 2, 3]:
+		var sim := MatchSim.new()
+		sim.setup(_data, match_seed, 0)
+		for place in _data.places:
+			if place.kind != "bandit_camp":
+				continue
+			for home: Dictionary in sim.ground.homes.list:
+				if home.index != place.building:
+					continue
+				var items: Array = _chest_of(sim, home).items
+				_check(items.size() >= 2, "coffre de camp trop pauvre : %s" % [items])
+				for item: Array in items:
+					_check(item[0] != "weapon" or item[1] in table.weapons, "arme %s" % [item])
+					_check(item[0] != "armor" or item[2] in table.armor, "armure %s" % [item])
+
+
+func _test_bot_loots_sites() -> void:
+	for kind: String in SITES:
+		var f := _arena(0)
+		var sim := _server.sim
+		sim.fighters[1].human = true
+		for id: int in sim.loot.keys():
+			sim.remove_loot(id)
+		var home := _site_home(sim, kind)
+		var chest := _chest_of(sim, home)
+		f.pos = _at(home.outside)
+		f.weapons[0] = "sword"
+		chest.items = [["armor", "", 1]]
+		for other in sim.chests.list:
+			other.open = other != chest
+		_run_for(15.0)
+		_check(chest.open, "%s : le bot n'ouvre pas le coffre" % kind)
+		_check(f.armor == 1, "%s : le bot ne ramasse pas le butin" % kind)
+
+
+## Un bot faible ne va pas se jeter dans un camp.
+func _test_frail_bot_avoids() -> void:
+	var f := _arena(0)
+	var sim := _server.sim
+	sim.fighters[1].human = true
+	for id: int in sim.loot.keys():
+		sim.remove_loot(id)
+	var home := _site_home(sim, "bandit_camp")
+	var chest := _chest_of(sim, home)
+	for other in sim.chests.list:
+		other.open = other != chest
+	var bandit := sim.population._add(sim, "bandit", home.inside + (home.inside - home.outside) * 2.0, 700, -1)
+	f.pos = _at(home.outside)
+	f.weapons[0] = "dagger"
+	f.hp = 40.0
+	var camp := Vector2(home.xf.origin.x, home.xf.origin.z)
+	var start: float = Vector2(f.pos.x, f.pos.z).distance_to(camp)
+	_run_for(4.0)
+	_check(not chest.open, "un bot faible vide le coffre d'un camp gardé")
+	_check(bandit.alive and Vector2(f.pos.x, f.pos.z).distance_to(camp) > start + 4.0,
+			"un bot faible reste près des bandits")
+
+
+## Aucun camp ne touche le terrain d'entraînement.
+func _test_training_far_from_camps() -> void:
+	for s in range(_seed, _seed + ISLANDS):
+		var sim := TrainingSim.new()
+		sim.setup(_data if s == _seed else IslandGenerator.generate(s), 1, 1)
+		var centre: Vector2 = sim.arena.centre
+		for c in sim.population.list:
+			if c.stats.get("outlaw", false):
+				var gap := centre.distance_to(Vector2(c.pos.x, c.pos.z))
+				_check(gap > float(c.stats.leash) + float(c.stats.notice),
+						"île %d : bandit à %.0f m de l'entraînement" % [s, gap])
