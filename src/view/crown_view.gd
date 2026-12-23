@@ -4,7 +4,9 @@ extends MeshInstance3D
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 
-const HEIGHT := 2.08     ## base, au-dessus des pieds
+const HEIGHT := 2.08     ## base, au-dessus des pieds (par-dessus casques et chapeaux)
+const OWN_HEIGHT := 1.82 ## la mienne, posée sur la capuche : elle ne cache pas le viseur
+const OWN_SIZE := 0.8
 const RADIUS := 0.22
 const BAND := 0.09
 const SPIKE := 0.14
@@ -16,6 +18,8 @@ const NEAR := 14.0       ## plus loin, elle grossit...
 const MOST := 4.0        ## ... jusqu'à tant de fois
 
 static var _mesh: ArrayMesh
+
+var size := 1.0          ## facteur de taille
 
 
 func _init() -> void:
@@ -55,4 +59,4 @@ static func crown_mesh() -> ArrayMesh:
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera != null:
-		scale = Vector3.ONE * clampf(camera.global_position.distance_to(global_position) / NEAR, 1.0, MOST)
+		scale = Vector3.ONE * size * clampf(camera.global_position.distance_to(global_position) / NEAR, 1.0, MOST)

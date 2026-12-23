@@ -7,7 +7,7 @@ const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 
-const FOLLOW_AFTER := 240.0   ## avant, les bots restent prudents
+const FOLLOW_AFTER := 120.0   ## avant, les bots restent prudents
 const LOST_SECONDS := 15.0    ## temps passé à suivre un ennemi perdu
 const REACH := 25.0           ## traces remarquées à cette distance
 const FRESH := 20.0           ## usure au plus d'une trace suivie (sec : secondes)

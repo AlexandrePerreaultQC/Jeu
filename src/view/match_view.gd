@@ -281,11 +281,12 @@ func _update_crown() -> void:
 	var wears: bool = _client.me.alive and _client.me.get("crown", false)
 	if wears and _crown == null:
 		_crown = CrownView.new()
+		_crown.size = CrownView.OWN_SIZE
 		add_child(_crown)
 	if _crown != null:
 		_crown.visible = wears
 		var body: Node3D = _player.body() if _player.has_method("body") else null
-		_crown.global_position = _player.global_position + Vector3.UP * (CrownView.HEIGHT
+		_crown.global_position = _player.global_position + Vector3.UP * (CrownView.OWN_HEIGHT
 				+ (body.position.y if body != null else 0.0))
 
 

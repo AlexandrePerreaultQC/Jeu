@@ -24,7 +24,7 @@ const SLEEP_GAP := 2.0        ## combattant endormi, loin des humains : traces p
 const LEAP := 4.0             ## plus loin que l'écart de tant : pas une marche continue
 const AIRBORNE := 0.6         ## pieds plus haut que le sol : aucune trace
 const RIVER_MARGIN := 2.0     ## distance au lit d'une rivière : c'est encore de l'eau
-const CAPACITY := 4096        ## au-delà, la plus ancienne trace est remplacée
+const CAPACITY := 8192        ## au-delà, la plus ancienne trace est remplacée
 const CELL := 24.0            ## côté des cases de recherche
 
 var clock := 0.0              ## « usure » : avance comme le temps, plus vite sous la pluie
