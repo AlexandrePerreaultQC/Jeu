@@ -250,6 +250,8 @@ func theft(f: Fighter) -> void:
 	Stats.add(f, "thefts")
 	if theft_seen(f): # même déjà recherché : le nouveau crime repousse l'oubli
 		_accuse(f, "theft")
+	else:
+		Stats.add(f, "unseen_thefts")
 
 
 ## Un habitant le voit-il voler ? Accroupi, il faut être bien plus près.

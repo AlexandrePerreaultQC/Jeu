@@ -63,6 +63,7 @@ var fighters := {}
 var watch := {}
 ## Mes statistiques (stats.gd), reçues à ma mort puis à la fin ; {} avant.
 var stats := {}
+var feats := {} ## mes compteurs pour les défis, reçus avec eux
 ## Coéquipiers, même lointains ou morts : id -> {id, pos, heading, alive, hp, armor,
 ## shield, weapons, slot}
 var allies := {}
@@ -237,6 +238,7 @@ func _open_gates() -> void:
 
 func _read_event(e: Dictionary) -> void:
 	stats = e.get("stats", stats)
+	feats = e.get("feats", feats)
 	match e.t:
 		"attack":
 			fighter_attacked.emit(e.id, e.weapon)

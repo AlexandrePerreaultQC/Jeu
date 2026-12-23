@@ -4,6 +4,8 @@ extends RefCounted
 ## Ajouter un record : une ligne dans RECORDS et, s'il lit une autre donnée de la partie,
 ## la clé correspondante dans le résultat donné à update.
 
+const LocalFile := preload("res://src/game/local_file.gd")
+
 const PATH := "user://records.json"
 const MAX_BYTES := 4096
 
@@ -18,6 +20,14 @@ const RECORDS := {
 	"wins": {"label": "victoires", "from": "won", "keep": "sum"},
 	"games": {"label": "parties jouées", "from": "games", "keep": "sum"},
 }
+
+
+## Plus petite valeur plausible : un meilleur rang de 0 serait imbattable.
+static func _least(name_key: String) -> int:
+	for key: String in RECORDS:
+		if RECORDS[key].keep == "low" and name_key.begins_with(key):
+			return 1
+	return 0
 
 
 static func _key(key: String, mode: String) -> String:
@@ -62,29 +72,16 @@ static func summary(records: Dictionary, mode: String) -> String:
 ## Fichier absent, abîmé ou illisible : on repart de rien. Seuls les nombres positifs des
 ## records connus sont gardés.
 static func load_records(path := PATH) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {}
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null or file.get_length() > MAX_BYTES:
-		return {}
-	var bytes := file.get_buffer(file.get_length())
-	for byte in bytes: # le fichier n'est fait que d'ASCII
-		if byte >= 128 or byte == 0:
-			return {}
-	var json := JSON.new()
-	if json.parse(bytes.get_string_from_ascii()) != OK or typeof(json.data) != TYPE_DICTIONARY:
-		return {}
 	var out := {}
-	for name_key: Variant in json.data:
-		var value: Variant = json.data[name_key]
+	var data := LocalFile.read(path, MAX_BYTES)
+	for name_key: Variant in data:
+		var value: Variant = data[name_key]
 		var known := typeof(name_key) == TYPE_STRING and RECORDS.keys().any(
 				func(key: String) -> bool: return name_key == key or name_key.begins_with(key + "_"))
-		if known and typeof(value) == TYPE_FLOAT and value >= 0.0 and value < 1.0e9:
+		if known and LocalFile.is_count(value) and int(value) >= _least(name_key):
 			out[name_key] = int(value)
 	return out
 
 
 static func save_records(records: Dictionary, path := PATH) -> void:
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file != null:
-		file.store_string(JSON.stringify(records))
+	LocalFile.write(path, records)

@@ -3,6 +3,7 @@ extends VBoxContainer
 ## formats viennent de stats.gd : rien à changer ici pour une statistique de plus.
 
 const Stats := preload("res://src/game/stats.gd")
+const Challenges := preload("res://src/game/challenges.gd")
 
 const TEXT := Color(0.96, 0.95, 0.90)
 const FADED := Color(0.72, 0.71, 0.68)
@@ -11,11 +12,13 @@ const PANEL := Color(0.06, 0.08, 0.11, 0.78)
 const COLUMNS := 2
 const COLUMN_WIDTH := 300.0
 const FONT := 20
+const NAMED := 2 ## défis accomplis nommés, les autres sont seulement comptés
 
 var _panel: PanelContainer
 var _values := {} ## clé -> Label
 var _news: Label
 var _records: Label
+var _feats: Label
 
 
 func _init() -> void:
@@ -54,6 +57,9 @@ func _init() -> void:
 	_news = _label(26, GOLD)
 	_news.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_news)
+	_feats = _label(24, GOLD)
+	_feats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_feats)
 	_records = _label(17, FADED)
 	_records.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_records)
@@ -69,8 +75,11 @@ func _label(font_size: int, color: Color) -> Label:
 	return label
 
 
-## stats : voir Stats.report ({} : rien reçu) ; records : texte ; news : records battus.
-func fill(stats: Dictionary, records: String, news: PackedStringArray) -> void:
+## stats : voir Stats.report ({} : rien reçu) ; records : texte ; news : records battus ;
+## done : clés des défis accomplis pendant cette partie.
+func fill(stats: Dictionary, records: String, news: PackedStringArray, done: Array = []) -> void:
+	_feats.text = challenge_line(done)
+	_feats.visible = not done.is_empty()
 	_panel.visible = not stats.is_empty()
 	for key: String in _values:
 		_values[key].text = Stats.text(key, float(stats.get(key, 0.0)))
@@ -78,3 +87,16 @@ func fill(stats: Dictionary, records: String, news: PackedStringArray) -> void:
 	_news.visible = not news.is_empty()
 	_records.text = records
 	_records.visible = records != ""
+
+
+static func challenge_line(done: Array) -> String:
+	if done.is_empty():
+		return ""
+	var names := PackedStringArray()
+	for key: String in done.slice(0, NAMED):
+		names.append(Challenges.LIST[key].title)
+	var line := "Défi%s accompli%s : %s" % ["s" if done.size() > 1 else "",
+			"s" if done.size() > 1 else "", ", ".join(names)]
+	if done.size() > NAMED:
+		line += " et %d autre%s" % [done.size() - NAMED, "s" if done.size() > NAMED + 1 else ""]
+	return line
