@@ -170,6 +170,12 @@ const WEAPONS := {
 	"leech_blade": {"name": "Lame-sangsue", "damage": 23.0, "range": 2.3, "cooldown": 0.7, "angle": 50.0,
 			"speed": 0.0, "hands": 1, "windup": 0.25, "cost": 13.0, "crush": 0.8, "leak": 0.45,
 			"value": 4.4, "tier": 3, "middle": -0.4, "blade": true, "leech": 6.0},
+	# « instrument » : se porte, se jette et se ramasse comme une arme, mais ne frappe, ne
+	# garde et ne pare rien ; le clic gauche joue un air (music.gd). Qui décide si un
+	# combattant est armé doit l'écarter avec is_instrument().
+	"lute": {"name": "Luth", "damage": 0.0, "range": 0.0, "cooldown": 0.4, "angle": 0.0, "speed": 0.0,
+			"hands": 2, "windup": 0.0, "cost": 0.0, "crush": 0.0, "leak": 1.0,
+			"value": 0.0, "tier": 2, "middle": -0.3, "instrument": true},
 	# Armes naturelles des animaux.
 	"tusks": {"name": "Défenses", "damage": 18.0, "range": 1.9, "cooldown": 1.5, "angle": 50.0, "speed": 0.0,
 			"hands": 1, "windup": 0.35, "cost": 12.0, "crush": 1.2, "leak": 1.0},
@@ -261,7 +267,17 @@ static func usable_shield(weapon: String, shield: int) -> int:
 ## L'arc et l'arbalète ne gardent pas. Le bouclier ne change rien à la réponse,
 ## toutes les autres armes pouvant garder seules.
 static func can_guard(weapon: String, _shield: int) -> bool:
-	return WEAPONS[weapon].speed == 0.0
+	return WEAPONS[weapon].speed == 0.0 and not is_instrument(weapon)
+
+
+static func is_instrument(weapon: String) -> bool:
+	return WEAPONS.get(weapon, {}).get("instrument", false)
+
+
+## Une musique jouée s'entend jusque-là (m), dehors ; les bots, eux, la remarquent d'un peu
+## moins loin et vont voir.
+const MUSIC_RANGE := 85.0
+const MUSIC_BOT_HEARING := 60.0
 
 
 ## La plus lente des vitesses qui s'appliquent (serveur, bots et joueur).

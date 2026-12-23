@@ -7,6 +7,8 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Creature := preload("res://src/creatures/creature.gd")
+const Music := preload("res://src/game/music.gd")
+const Tunes := preload("res://src/audio/tunes.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
@@ -46,7 +48,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_villagers(sim, reach)
 	_place_garrison(sim)
 	_place_crews(sim)
-	_place_bosses(sim) # en dernier : les autres gardent leurs numéros
+	_place_bosses(sim)
+	_place_taverns(sim) # en dernier : les autres gardent leurs numéros
 	_wake_all(sim, range(list.size()))
 
 
@@ -145,6 +148,34 @@ func _place_bosses(sim: RefCounted) -> void:
 		bosses.append(c)
 
 
+## Qui se tient dans les bâtiments des villages (HomeCatalog « crew ») : le musicien sur son
+## estrade, face à la salle, et les habitués tournés vers lui.
+func _place_taverns(sim: RefCounted) -> void:
+	for home: Dictionary in sim.ground.homes.list:
+		var crew: Array = home.plan.get("crew", [])
+		if home.village < 0 or home.vacant or crew.is_empty():
+			continue
+		var player := Vector2.INF
+		for seat: Dictionary in crew:
+			var at: Vector3 = home.xf * Vector3(seat.at.x, 0, seat.at.y)
+			var c := _add(sim, seat.kind, Vector2(at.x, at.z), home.village, home.village)
+			c.perch = seat.lift
+			for spot: Vector2 in home.plan.spots:
+				var safe: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
+				c.refuges.append(Vector2(safe.x, safe.z))
+			if c.stats.has("plays"):
+				player = c.home
+				c.post_heading = atan2(-home.xf.basis.z.x, -home.xf.basis.z.z) # vers la porte
+				c.lift = c.perch
+				var songs := Tunes.of(c.stats.plays)
+				c.tune_next = rng.randi_range(0, songs.size() - 1)
+				Music.start(sim, c, songs[c.tune_next])
+			elif player != Vector2.INF:
+				var to := player - c.home
+				c.post_heading = atan2(-to.x, -to.y)
+			c.heading = c.post_heading
+
+
 ## Y a-t-il un hors-la-loi vivant à moins de radius de ce point ?
 func outlaws_near(p: Vector2, radius: float) -> bool:
 	for c in near(Vector3(p.x, 0.0, p.y), radius):
@@ -225,6 +256,11 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 			_infos[c.id] = {"id": c.id, "kind": c.kind, "pos": c.pos, "heading": c.heading,
 					"speed": c.speed, "weapon": c.weapon(), "armor": c.armor, "shield": c.shield,
 					"guard": c.guard, "stagger": c.stagger_left > 0.0, "rider": c.rider}
+			if c.tune >= 0:
+				_infos[c.id]["air"] = c.tune
+				_infos[c.id]["air_t"] = c.tune_since
+			if c.lift > 0.0 and c.stats.has("post"):
+				_infos[c.id]["lift"] = c.lift
 			if c.stats.get("boss", false):
 				_infos[c.id]["health"] = c.hp / float(c.stats.hp)
 		out.append(_infos[c.id])

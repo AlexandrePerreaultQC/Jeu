@@ -25,6 +25,10 @@ var path := PackedVector2Array()
 var path_at := 0
 var climb_goal := Vector3.INF      ## but en cours par les escaliers, INF sinon
 var hurry := false
+var post_heading := 0.0            ## « post » : vers où il regarde à sa place
+var perch := 0.0                   ## « post » : hauteur de l'estrade sous sa place
+var refuges := PackedVector2Array() ## « post » : coins de la salle où se protéger
+var quiet_until := 0.0             ## effrayé : pas de musique avant cet instant
 var boss := {}                     ## mémoire d'un mini-boss (boss_brain.gd, boss_moves.gd)
 
 

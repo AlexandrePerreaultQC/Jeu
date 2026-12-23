@@ -173,6 +173,34 @@ static func weapon_mesh(weapon: String) -> ArrayMesh:
 			mb.box(id, Vector3(-0.06, -0.06, 0.2), Vector3(0.06, 0.06, 0.3), RED)
 			_blade(mb, -0.13, -1.0, 0.09, Color(0.62, 0.30, 0.82))
 			mb.box(id, Vector3(-0.015, -0.035, -0.8), Vector3(0.015, 0.035, -0.18), RED)
+		"lute": # tenu par le manche : chevillier renversé, caisse en poire, table côté +Y
+			var pale := Color(0.86, 0.62, 0.30)
+			var dark := Color(0.34, 0.18, 0.08)
+			# Chevillier cassé vers l'arrière et ses chevilles.
+			mb.hexa(id, [Vector3(-0.04, -0.03, 0.06), Vector3(0.04, -0.03, 0.06), Vector3(0.04, 0.02, 0.06), Vector3(-0.04, 0.02, 0.06)],
+					[Vector3(-0.03, -0.22, 0.2), Vector3(0.03, -0.22, 0.2), Vector3(0.03, -0.18, 0.22), Vector3(-0.03, -0.18, 0.22)], dark)
+			for k in 3:
+				mb.box(id, Vector3(-0.09, -0.07 - 0.05 * k, 0.09 + 0.035 * k), Vector3(0.09, -0.045 - 0.05 * k, 0.115 + 0.035 * k), pale)
+			mb.box(id, Vector3(-0.045, -0.025, -0.45), Vector3(0.045, 0.025, 0.07), dark) # manche
+			# La caisse : tranches successives, fond bombé, table claire et rosace.
+			var rings := [[-0.42, 0.06, 0.05], [-0.52, 0.14, 0.09], [-0.66, 0.215, 0.14],
+					[-0.82, 0.21, 0.135], [-0.95, 0.13, 0.08], [-1.0, 0.05, 0.03]]
+			for k in rings.size() - 1:
+				var a: Array = rings[k]
+				var b: Array = rings[k + 1]
+				var near := [Vector3(-a[1] * 0.55, -a[2], a[0]), Vector3(a[1] * 0.55, -a[2], a[0]),
+						Vector3(a[1], 0.02, a[0]), Vector3(-a[1], 0.02, a[0])]
+				var far := [Vector3(-b[1] * 0.55, -b[2], b[0]), Vector3(b[1] * 0.55, -b[2], b[0]),
+						Vector3(b[1], 0.02, b[0]), Vector3(-b[1], 0.02, b[0])]
+				mb.hexa(id, near, far, WOOD if k % 2 == 0 else WOOD.darkened(0.15))
+				mb.quad(Vector3(-a[1], 0.022, a[0]), Vector3(a[1], 0.022, a[0]), Vector3(b[1], 0.022, b[0]),
+						Vector3(-b[1], 0.022, b[0]), pale)
+				mb.quad(Vector3(-b[1], 0.022, b[0]), Vector3(b[1], 0.022, b[0]), Vector3(a[1], 0.022, a[0]),
+						Vector3(-a[1], 0.022, a[0]), pale)
+			mb.cone(id, Vector3(0, 0.02, -0.66), 0.065, 0.065, 0.006, 10, dark) # rosace
+			mb.box(id, Vector3(-0.08, 0.022, -0.86), Vector3(0.08, 0.04, -0.83), dark) # chevalet
+			for x: float in [-0.022, 0.0, 0.022]: # cordes
+				mb.box(id, Vector3(x - 0.003, 0.04, -0.85), Vector3(x + 0.003, 0.046, 0.05), WHITE)
 		"axe":
 			mb.box(id, Vector3(-0.04, -0.04, -0.85), Vector3(0.04, 0.04, 0.2), WOOD)
 			# Fer : large tranchant d'un seul côté.

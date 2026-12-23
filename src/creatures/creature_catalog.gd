@@ -68,6 +68,18 @@ const KINDS := {
 			"notice": 14.0, "roam": 12.0, "leash": 70.0,
 			"drops": [["bandage", "", 1, 0.4]],
 			"look": {"tunic": Color(0.42, 0.36, 0.28), "hat": "none"}},
+	# La taverne (home_catalog.gd « crew »). post : se tient à sa place et y revient ;
+	# plays : y joue les airs de son répertoire ; calm : secondes de calme avant d'y
+	# revenir de bon cœur ; earshot : des coups donnés à cette distance l'effraient.
+	"musician": {"name": "un musicien", "temper": "meek", "resident": true, "hp": 50.0, "pace": 0.95,
+			"notice": 14.0, "roam": 1.0, "leash": 40.0, "weapon": "lute",
+			"post": true, "plays": "tavern", "loops": 2, "calm": 12.0, "earshot": 9.0,
+			"drops": [["weapon", "lute", 0, 1.0], ["food", "", 1, 0.4]],
+			"look": {"tunic": Color(0.62, 0.16, 0.20), "hat": "feather"}},
+	"patron": {"name": "un habitué", "temper": "meek", "resident": true, "hp": 55.0, "pace": 0.85,
+			"notice": 12.0, "roam": 1.0, "leash": 40.0, "post": true, "calm": 8.0, "earshot": 9.0,
+			"drops": [["food", "", 1, 0.6]],
+			"look": {"tunic": Color(0.55, 0.38, 0.22), "hat": "none"}},
 	"farmer": {"name": "un fermier", "temper": "meek", "resident": true, "hp": 60.0, "pace": 0.9,
 			"notice": 14.0, "roam": 16.0, "leash": 70.0,
 			"drops": [["food", "", 1, 0.8], ["bandage", "", 1, 0.3]],

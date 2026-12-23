@@ -90,6 +90,9 @@ jobs:
       - name: Paroles des habitants
         run: '"$GODOT" --headless --path . -s tests/dialogue_test.gd'
 
+      - name: Taverne, musicien et luth
+        run: '"$GODOT" --headless --path . -s tests/music_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 

@@ -7,6 +7,7 @@ const Fighter := preload("res://src/game/fighter.gd")
 const SimGround := preload("res://src/game/sim_ground.gd")
 const LootTable := preload("res://src/game/loot_table.gd")
 const Weather := preload("res://src/world/weather.gd")
+const Music := preload("res://src/game/music.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Chests := preload("res://src/game/chests.gd")
@@ -272,7 +273,10 @@ func step() -> void:
 			_impact(f)
 	for k in turns.size():
 		var f := turns[k]
-		if f.draw >= 0.0:
+		Music.step(self, f)
+		if Rules.is_instrument(f.weapon()):
+			f.draw = -1.0
+		elif f.draw >= 0.0:
 			_hold_bow(f, spans[k])
 		elif f.intent.attack and f.cooldown < 0.001 and not f.busy():
 			_start_attack(f)
@@ -431,7 +435,7 @@ func _heal_refusal(f: Fighter, kind: String) -> String:
 ## En selle, on ne s'accroupit pas.
 func _crouches(f: Fighter) -> bool:
 	var i := f.intent
-	if not i.crouch or i.attack or i.block or f.swing != "" or f.draw >= 0.0 \
+	if not i.crouch or f.tune >= 0 or i.attack or i.block or f.swing != "" or f.draw >= 0.0 \
 			or f.roll_left > 0.0 or f.stagger_left > 0.0 or f.mount != null \
 			or (i.run and i.move_dir != Vector3.ZERO):
 		return false
@@ -549,7 +553,7 @@ func _move(f: Fighter, dt: float) -> void:
 	var i := f.intent
 	var before := f.pos
 	var fighter := f.kind == ""
-	var sprint := i.run and not (fighter and f.winded)
+	var sprint := i.run and not (fighter and f.winded) and f.tune < 0 # on ne court pas en jouant
 	var hp := f.hp if fighter else Rules.MAX_HP
 	if f.human:
 		if i.has_claim:
@@ -1177,6 +1181,7 @@ func _resolve(hp_before: Dictionary) -> void:
 			f.last_hurt_by = d.by
 			f.last_hurt_time = time
 			interrupt(f)
+			Music.stop(f) # la musique s'arrête net
 		if not d.get("silent", false):
 			var hurt := {"t": "hurt", "id": f.id, "by": d.by,
 					"amount": mist.damage if d.cause == "mist" else d.amount}
@@ -1251,6 +1256,7 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	f.aiming = false
 	f.crouched = false
 	f.draw = -1.0
+	Music.stop(f)
 	var died := {"t": "died", "id": f.id, "by": by, "cause": cause, "rank": f.rank}
 	if by != 0 and being(by).kind != "":
 		died["by_kind"] = being(by).kind
@@ -1367,6 +1373,8 @@ func _take(item: Dictionary, taken: int) -> void:
 ## sans coup récent donné ni reçu. Accroupi, la marche est déjà bornée par le serveur :
 ## sa vitesse mesurée, hachée par le réseau, n'est pas rejugée.
 func is_hidden(f: Fighter) -> bool:
+	if f.tune >= 0: # on ne se cache pas en faisant de la musique
+		return false
 	return (f.crouched or f.speed <= Rules.HIDE_SPEED) and f.roll_left <= 0.0 and f.mount == null \
 			and time - f.last_hurt_time >= Rules.HIDE_AGAIN \
 			and time - _struck_at.get(f.id, -1000.0) >= Rules.HIDE_AGAIN \

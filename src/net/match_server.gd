@@ -168,6 +168,10 @@ func _snapshot(f: Fighter) -> Dictionary:
 					"crouch": o.crouched, "crown": sim.crown.has(o.id),
 					"stowed": o.weapons[1 - o.active_slot],
 					"mount": o.mount.kind if o.mount != null else ""})
+			# Musique : présent seulement pendant qu'il joue (numéro de l'air et début).
+			if o.tune >= 0:
+				others[-1]["air"] = o.tune
+				others[-1]["air_t"] = o.tune_since
 	var loot: Array[Dictionary] = []
 	for item in sim.loot_near(eye, Rules.SEE_LOOT):
 		loot.append(item.duplicate())
@@ -185,6 +189,9 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"mount_near": horse.kind if horse != null else "",
 			"chest_near": sim.chests.prompt(sim, f),
 			"trade": Trading.offer(sim, f), "crown": sim.crown.has(f.id)}
+	if f.tune >= 0:
+		me["air"] = f.tune
+		me["air_t"] = f.tune_since
 	var seen := _spectate.watched(sim, f)
 	var watch := {} if seen == null else {"id": seen.id, "pos": seen.pos, "hp": seen.hp,
 			"weapon": seen.weapon(), "armor": seen.armor, "kills": seen.kills,

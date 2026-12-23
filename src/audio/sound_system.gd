@@ -10,6 +10,8 @@ const SoundPlayer := preload("res://src/audio/sound_player.gd")
 const Settings := preload("res://src/audio/sound_settings.gd")
 const Surface := preload("res://src/audio/surface.gd")
 const GameSounds := preload("res://src/audio/game_sounds.gd")
+const MusicLibrary := preload("res://src/audio/music_library.gd")
+const MusicSounds := preload("res://src/audio/music_sounds.gd")
 const AmbientSounds := preload("res://src/audio/ambient_sounds.gd")
 
 const EARS := 1.6 ## hauteur des oreilles au-dessus des pieds
@@ -22,6 +24,8 @@ var path := Settings.PATH
 var _unsaved := false
 var game: GameSounds
 var ambient: AmbientSounds
+var music: MusicSounds          ## null sans partie
+var tunes := MusicLibrary.new() ## les airs fabriqués, gardés d'une île à l'autre
 
 var _body: Node3D
 var _client: MatchClient
@@ -47,6 +51,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	save()
 	library.finish(true)
+	tunes.finish()
 
 
 ## S'entend tout de suite ; l'écriture attend save() (curseur relâché, écran fermé).
@@ -85,18 +90,24 @@ func attach(data: IslandData, client: MatchClient, body: Node3D, sky: Node = nul
 	game = GameSounds.new()
 	add_child(game)
 	game.setup(client, body, player, surface)
+	if client != null:
+		music = MusicSounds.new()
+		add_child(music)
+		music.setup(client, body, tunes)
+		music.occluder = surface.walled
 	ambient = AmbientSounds.new()
 	add_child(ambient)
 	ambient.setup(data, client, body, surface, library, sky)
 
 
 func detach() -> void:
-	for node: Node in [game, ambient, _ears]:
+	for node: Node in [game, ambient, music, _ears]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
 	game = null
 	ambient = null
+	music = null
 	_ears = null
 	_body = null
 	_client = null
@@ -106,6 +117,8 @@ func detach() -> void:
 
 func _process(_delta: float) -> void:
 	_follow_ears()
+	if music != null:
+		music.listener = player.listener
 
 
 ## Mort, on entend d'où l'on regarde (la caméra).

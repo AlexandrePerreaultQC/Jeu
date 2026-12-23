@@ -9,6 +9,7 @@ const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Trading := preload("res://src/game/trading.gd")
+const Tunes := preload("res://src/audio/tunes.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Compass := preload("res://src/ui/compass.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
@@ -1147,6 +1148,10 @@ func _update_gear(me: Dictionary) -> void:
 	var current: String = weapons[clampi(me.slot, 0, 1)]
 	if current != "" and float(Rules.WEAPONS[current].speed) > 0.0 and int(me.arrows) == 0:
 		_ammo_label.text = "Sans flèche : coups de poing !\n" + _ammo_label.text
+	if Rules.is_instrument(current):
+		var song: String = "« %s » — clic gauche : arrêter" % Tunes.TUNES[me.air].name \
+				if me.has("air") else "Clic gauche : jouer (on vous entend de loin)"
+		_ammo_label.text = song + "\n" + _ammo_label.text
 	if not shield_shown:
 		_ammo_label.text = "%s au dos\n%s" % [Rules.SHIELD_NAMES[shield], _ammo_label.text]
 	_heal_box.visible = me.heal_left > 0.0

@@ -133,6 +133,8 @@ func _strike(sim: MatchSim, a: Fighter, b: Fighter, aim: Vector3, ticks := 50) -
 func _test_weapons() -> void:
 	for key: String in Rules.WEAPONS:
 		var stats: Dictionary = Rules.WEAPONS[key]
+		if Rules.is_instrument(key): # ne frappe pas : son absence d'effet est jugée par music_test
+			continue
 		var ranged: bool = stats.speed > 0.0
 		var reach: float = stats.range
 		for offset: float in [-0.5 if ranged else -0.05, 3.0 if ranged else 0.05]:

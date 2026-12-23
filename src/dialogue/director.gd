@@ -42,6 +42,7 @@ var _greet_at := -INF
 var _warn_at := -INF
 var _wanted_at := -INF
 var _calm_at := -INF
+var _music_at := -INF
 var _ambient_at := -INF
 var _chat_at := -INF
 var _gates_at := -INF
@@ -202,7 +203,7 @@ func _answer_events(near: Array[Dictionary]) -> void:
 func _address(near: Array[Dictionary]) -> void:
 	var me: Dictionary = _client.me
 	var held: String = me.weapons[me.slot]
-	var armed := held != "" and held != "fists"
+	var armed := held != "" and held != "fists" and not Rules.is_instrument(held) # un luth n'inquiète personne
 	if me.wanted:
 		if _clock - _wanted_at >= TalkRules.WANTED_GAP:
 			for info in near:
@@ -212,6 +213,14 @@ func _address(near: Array[Dictionary]) -> void:
 						_wanted_at = _clock
 					return
 		return # ni bonjour ni marchandage à un hors-la-loi
+	if me.has("air") and _clock - _music_at >= TalkRules.MUSIC_GAP:
+		var tune := "music_armed" if _weapon_on_back(me) else "music"
+		for info in near:
+			if free_to_talk(info) and not _speaking(info.id) \
+					and perceives(info, TalkRules.SITUATIONS[tune].range):
+				if say(info, tune, _me):
+					_music_at = _clock
+					return
 	var tempting := _tempted()
 	for info in near:
 		if not free_to_talk(info) or _speaking(info.id):
@@ -272,6 +281,12 @@ func _greet(info: Dictionary, who: Dictionary) -> void:
 			who.hailed = _clock
 		if situation == "calm":
 			_calm_at = _clock
+
+
+## Une arme qui frappe rangée dans l'autre case ?
+static func _weapon_on_back(me: Dictionary) -> bool:
+	var other: String = me.weapons[1 - int(me.slot)]
+	return other != "" and not Rules.is_instrument(other)
 
 
 ## Suis-je près de ce qui appartient au village ?

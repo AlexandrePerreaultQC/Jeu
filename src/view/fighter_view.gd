@@ -49,6 +49,7 @@ var _far: MeshInstance3D
 var _hand: Node3D
 var _weapon_node: MeshInstance3D
 var _fist: MeshInstance3D
+var _lute: MeshInstance3D  ## l'instrument tenu à deux mains pendant qu'il joue
 var _bracers: Array[MeshInstance3D] = []
 var _greaves: Array[MeshInstance3D] = []
 var _swoosh: MeshInstance3D
@@ -103,6 +104,7 @@ func apply(info: Dictionary) -> void:
 	var draw: float = info.get("draw", -1.0)
 	anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
 	anim.stowed = info.get("stowed", "")
+	anim.playing = info.has("air")
 	_set_shield(info.get("shield", 0))
 	_sit(Riding.stats(info.get("mount", "")).get("saddle", 0.0))
 	set_crowned(info.get("crown", false))
@@ -253,6 +255,7 @@ func play_death() -> void:
 		m.material_overlay = null
 	if _weapon_node != null:
 		_weapon_node.visible = false # elle tombe : le butin la montre
+	_lute.visible = false
 	_shield.visible = false
 	_back.visible = false
 	_nock.visible = false
@@ -317,6 +320,12 @@ func _animate(delta: float) -> void:
 	_arms[0].rotation = p.la
 	_arms[1].rotation = p.ra
 	_hand.basis = CombatAnim.hand_basis(p, _arms[1].basis, anim.shown)
+	var playing := anim.playing_now()
+	_weapon_node.visible = not playing
+	_lute.visible = playing
+	if playing:
+		_lute.mesh = LootView.weapon_mesh(anim.shown)
+		_lute.transform = anim.lute_transform()
 	if not is_nan(p.legs):
 		_legs[0].rotation.x = p.legs
 		_legs[1].rotation.x = p.legs
@@ -407,6 +416,8 @@ func _build() -> void:
 	_weapon_node = _part(_hand, Vector3.ZERO)
 	_fist = _part(_hand, Vector3.ZERO)
 	_fist.mesh = LootView.fist_mesh(SKIN)
+	_lute = _part(_rig, Vector3.ZERO)
+	_lute.visible = false
 	_shield = _part(_arms[0], Vector3.ZERO)
 	_shield.visible = false
 	_shield_badge = _part(_shield, Vector3(0, 0, -0.06))

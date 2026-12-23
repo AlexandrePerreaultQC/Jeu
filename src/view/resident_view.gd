@@ -28,6 +28,7 @@ var _gaze := Vector3.ZERO
 var _gaze_left := 0.0
 var _turn := 0.0            ## écart actuel du corps au cap
 var _head_turn := 0.0
+var _lift := 0.0            ## debout sur une estrade
 
 
 func setup(info: Dictionary) -> void:
@@ -41,13 +42,14 @@ func setup(info: Dictionary) -> void:
 
 func apply(info: Dictionary) -> void:
 	super.apply(info)
+	_lift = info.get("lift", 0.0)
 	if info.has("health") and not dying:
 		_show_health(info.health)
 
 
 ## Sommet de la tête, là où il est affiché.
 func head() -> Vector3:
-	return position + Vector3.UP * (HEAD_HEIGHT * scale.y + _saddle)
+	return position + Vector3.UP * (HEAD_HEIGHT * scale.y + _saddle + _lift)
 
 
 func look_toward(point: Vector3) -> void:
@@ -110,6 +112,10 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if _rig != null:
 		_turn_to_gaze(delta)
+		if not dying: # le corps seul monte sur l'estrade ; le serveur le tient au sol
+			if _lift > 0.0:
+				_rig.position.y = _lift
+			_far.position.y = _lift
 	if _tell_left > 0.0:
 		_tell_left -= delta
 		if _tell_left <= 0.0 or dying:
@@ -169,6 +175,14 @@ func _add_outfit(mb: MeshBuilder, level: int) -> void:
 	var id := Transform3D.IDENTITY
 	_add_torso(mb, _tunic, level)
 	match _kind:
+		"musician": # baudrier doré, ceinture et pan de cape courte sur une épaule
+			mb.box(id, Vector3(-0.27, 0.86, -0.24), Vector3(0.27, 0.96, 0.22), LootView.GOLD.darkened(0.15))
+			mb.box(id, Vector3(-0.33, 1.36, -0.21), Vector3(0.33, 1.48, 0.22), Color(0.14, 0.34, 0.32))
+			mb.box(id, Vector3(-0.3, 0.7, 0.19), Vector3(0.06, 1.42, 0.25), Color(0.14, 0.34, 0.32))
+		"patron": # gilet de cuir et chope à la ceinture
+			for side: float in [-1.0, 1.0]:
+				mb.box(id, Vector3(side * 0.18 - 0.08, 0.95, -0.235), Vector3(side * 0.18 + 0.08, 1.44, -0.2), LEATHER)
+			mb.cone(id, Vector3(0.3, 0.8, -0.12), 0.07, 0.065, 0.16, 6, LootView.IRON.lightened(0.3))
 		"farmer": # tablier et bretelles
 			mb.box(id, Vector3(-0.2, 0.68, -0.215), Vector3(0.2, 1.2, -0.15), Color(0.80, 0.74, 0.60))
 			for side: float in [-1.0, 1.0]:
@@ -257,6 +271,10 @@ func _add_face(mb: MeshBuilder) -> void:
 			if Catalog.KINDS[_kind].look.hat == "hood_chief":
 				mb.box(Transform3D(Basis(Vector3.RIGHT, 0.6), Vector3(0, 1.86, 0)),
 						Vector3(-0.025, 0, -0.03), Vector3(0.025, 0.42, 0.04), RED)
+		"feather": # chapeau pointu à large bord et grande plume claire
+			mb.cone(id, Vector3(0, 1.76, 0.0), 0.31, 0.27, 0.04, 9, Color(0.14, 0.34, 0.32))
+			mb.cone(id, Vector3(0, 1.80, 0.02), 0.22, 0.05, 0.22, 8, Color(0.14, 0.34, 0.32).lightened(0.08))
+			mb.box(Transform3D(Basis(Vector3.RIGHT, 0.95), Vector3(0.17, 1.82, 0)), Vector3(-0.012, 0, -0.05), Vector3(0.012, 0.46, 0.05), LootView.WHITE)
 		"velvet": # béret à plume
 			mb.cone(id, Vector3(0, 1.76, 0.02), 0.25, 0.29, 0.06, 9, _tunic.darkened(0.25))
 			mb.cone(id, Vector3(0, 1.82, 0.02), 0.29, 0.13, 0.07, 9, _tunic)

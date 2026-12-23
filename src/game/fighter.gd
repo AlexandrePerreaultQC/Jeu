@@ -99,6 +99,11 @@ var mount: Fighter = null          ## sa monture
 var rider := 0                     ## pour une monture : numéro du cavalier
 var lift := 0.0                    ## hauteur gagnée en selle
 var aiming := false                ## humain qui vise (bouton de garde, arme de tir)
+# Musique (music.gd).
+var tune := -1                     ## air joué (tunes.gd), -1 : silence
+var tune_since := 0.0              ## instant où il a commencé
+var tune_next := 0                 ## rang du prochain air au répertoire
+var attack_was := false            ## bouton d'attaque au pas précédent
 var crouched := false              ## réellement accroupi (MatchSim en décide)
 
 

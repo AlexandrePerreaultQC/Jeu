@@ -385,6 +385,8 @@ func _note_attack(delta: float) -> void:
 			or combat.stagger > 0.0 or combat.roll_left > 0.0:
 		return
 	var held: String = combat.weapons[combat.slot]
+	if Rules.is_instrument(held): # on joue, on ne frappe pas
+		return
 	if held == "" or (Rules.WEAPONS[held].speed > 0.0 and combat.arrows <= 0):
 		held = "fists"
 	var stats: Dictionary = Rules.WEAPONS[held]
@@ -418,7 +420,7 @@ func _ground_speed() -> float:
 
 ## Course voulue et souffle suffisant (le serveur juge de même).
 func _may_run() -> bool:
-	return wants_run and (combat.is_empty() or (not combat.get("winded", false)
+	return wants_run and (combat.is_empty() or (not combat.get("winded", false) and not combat.has("air")
 			and combat.get("stamina", Rules.MAX_STAMINA) > 0.0))
 
 
@@ -437,7 +439,7 @@ func _update_crouch(delta: float) -> void:
 	if not controls_enabled or wants_jump or not ride.is_empty() \
 			or (wants_run and move_dir != Vector3.ZERO):
 		wants_crouch = false
-	crouching = wants_crouch and not flying and not swimming and _roll_left <= 0.0 \
+	crouching = wants_crouch and not combat.has("air") and not flying and not swimming and _roll_left <= 0.0 \
 			and not wants_attack and not wants_block
 	if crouching and not combat.is_empty():
 		crouching = combat.windup <= 0.0 and combat.stagger <= 0.0 and combat.roll_left <= 0.0 \

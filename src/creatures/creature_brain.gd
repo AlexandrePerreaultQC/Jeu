@@ -8,6 +8,8 @@ const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const Weather := preload("res://src/world/weather.gd")
 const Creature := preload("res://src/creatures/creature.gd")
+const Music := preload("res://src/game/music.gd")
+const Tunes := preload("res://src/audio/tunes.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
@@ -29,6 +31,8 @@ const HOP := 15.0             ## bond vers la maison quand aucun chemin court n'
 const CLIMB_SLACK := 0.1       ## sur les marches, un point n'est atteint que de tout près
 const CLIMB_JOIN := 2.0        ## à cette distance d'un escalier, on le vise précisément
 const PATH_REFRESH := 4.0     ## la cible a bougé d'autant : nouveau chemin
+const POST_SLACK := 0.5        ## à cette distance de sa place, il y est
+const SCARE_SECONDS := 1.5     ## un coup reçu près de lui l'effraie s'il date d'aussi peu
 
 var paths_left := 0
 
@@ -73,9 +77,13 @@ func think(c: Creature) -> void:
 	if threat != null:
 		c.fear = _flat(threat.pos)
 		c.fear_until = _sim.time + FLEE_SECONDS
+	if c.stats.has("post"):
+		_watch_room(c, threat)
 	if _sim.time < c.fear_until:
 		if c.stats.has("cover"):
 			_take_cover(c)
+		elif c.stats.has("post"):
+			_shelter(c)
 		else:
 			_flee(c)
 	else:
@@ -187,7 +195,7 @@ func _nearest(c: Creature, reach: float, only_wanted := false) -> Fighter:
 			found = f
 			continue
 		var share := _sim.sight_factor(f) # 1 debout : la portée seule compte
-		if f.speed < Rules.WALK_SPEED + 0.5:
+		if f.speed < Rules.WALK_SPEED + 0.5 and f.tune < 0:
 			share *= Catalog.SNEAK_NOTICE
 		if share < 1.0 and gap > reach * share:
 			continue
@@ -219,6 +227,69 @@ func _find_threat(c: Creature) -> Fighter:
 			var hitter := _recent_hitter(c)
 			return hitter if hitter != null else _nearest(c, _notice(c), true)
 	return null
+
+
+# --- La taverne ---------------------------------------------------------------
+
+## Menacé, frappé, ou des coups tout près : la musique s'arrête, il s'écarte, et elle ne
+## reprendra qu'après « calm » secondes sans rien de tel.
+func _watch_room(c: Creature, threat: Fighter) -> void:
+	var source := Vector2.INF
+	if threat != null:
+		source = _flat(threat.pos)
+	else:
+		var reach: float = c.stats.earshot
+		var around: Array = _sim.fighters_near(c.pos, reach)
+		around.append_array(_sim.population.near(c.pos, reach))
+		for other: Fighter in around:
+			if other.last_hurt_by != 0 and _sim.time - other.last_hurt_time < SCARE_SECONDS:
+				source = _flat(other.pos)
+				break
+	if source == Vector2.INF:
+		return
+	if _sim.time >= c.fear_until:
+		c.path = PackedVector2Array()
+	c.fear = source
+	c.fear_until = _sim.time + FLEE_SECONDS
+	c.quiet_until = _sim.time + float(c.stats.calm)
+	c.lift = 0.0
+	Music.stop(c)
+
+
+## Dans une salle, pas de longue course : il gagne le coin le plus éloigné du danger qu'il
+## peut atteindre tout droit, et s'y tient.
+func _shelter(c: Creature) -> void:
+	c.hurry = true
+	var pos := _flat(c.pos)
+	var best := pos
+	for spot in c.refuges:
+		if spot.distance_to(c.fear) > best.distance_to(c.fear) + 0.5 \
+				and _sim.ground.homes.walk_clear(pos, spot):
+			best = spot
+	if best != pos:
+		_set_path(c, PackedVector2Array([best]))
+
+
+## Revient à sa place, se tourne vers la salle et, au calme, joue : un air, « loops » fois,
+## puis le suivant.
+func _keep_post(c: Creature) -> void:
+	if _flat(c.pos).distance_to(c.home) > POST_SLACK:
+		c.lift = 0.0
+		Music.stop(c)
+		if c.path_at >= c.path.size() and _sim.time >= c.rest_until:
+			c.rest_until = _sim.time + 0.5
+			_go(c, c.home)
+		return
+	c.path = PackedVector2Array()
+	c.heading = c.post_heading
+	c.lift = c.perch
+	if not c.stats.has("plays") or _sim.time < c.quiet_until:
+		return
+	if c.tune >= 0 and _sim.time - c.tune_since < Tunes.seconds(c.tune) * float(c.stats.loops):
+		return
+	var songs := Tunes.of(c.stats.plays)
+	c.tune_next += 1
+	Music.start(_sim, c, songs[c.tune_next % songs.size()])
 
 
 # --- Déplacements ------------------------------------------------------------
@@ -275,6 +346,9 @@ func _flee(c: Creature) -> void:
 func _stroll(c: Creature) -> void:
 	c.hurry = false
 	if not c.deals.is_empty() and _serve(c):
+		return
+	if c.stats.has("post"):
+		_keep_post(c)
 		return
 	# Resté en haut : il redescend sans attendre.
 	if c.climbs and (c.climb_goal != Vector3.INF or _nav.decks.raised(c.pos)):

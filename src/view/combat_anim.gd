@@ -26,6 +26,8 @@ const CARRY := {
 	"dagger": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.35, "yaw": 0.4, "roll": 0.7},
 	"axe": {"arm": [0.1, 0.45], "out": 0.16, "pitch": 0.95, "yaw": 0.2, "roll": 0.0},
 	"spear": {"arm": [0.1, 0.45], "out": 0.18, "pitch": 1.36, "yaw": 0.0, "roll": 0.0},
+	# Luth : tenu par le manche, la caisse en avant et vers le sol, la table vers l'extérieur.
+	"lute": {"arm": [0.1, 0.45], "out": 0.21, "pitch": -0.55, "yaw": 0.3, "roll": -1.2},
 	# Arc : porté à l'oblique, la branche du haut vers l'avant, corde sous le poing.
 	# rest : avancée du bras (radians) ; swing : son balancement à la course. En degrés :
 	# tilt : élévation de l'arc (90 = dressé) ; cant : haut écarté du corps ; string : côté
@@ -53,6 +55,7 @@ var aiming := false         ## arc ou arbalète épaulés
 var elevation := 0.0        ## hauteur de la visée, en radians
 var draw := -1.0             ## puissance de l'arc bandé (0 à 1), -1 sinon
 var stowed := ""             ## arme de l'ensemble rangé, portée au dos
+var playing := false         ## il joue de l'instrument qu'il tient
 var _aim_k := 0.0
 var attack := -1.0          ## secondes depuis le départ du coup, -1 sinon
 var attack_weapon := "fists"
@@ -223,6 +226,15 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 		var down := 1.0 - absf(_swap / Rules.SWAP_SECONDS * 2.0 - 1.0)
 		p.ra = Vector3(lerpf(p.ra.x, -0.35, down), 0, lerpf(p.ra.z, 0.25, down))
 		p.hand = lerpf(rest_hand, -1.4, down)
+	if playing_now():
+		# Main gauche au manche, la droite gratte ; le luth lui-même : lute_transform().
+		var strum := sin(_clock * 9.0)
+		p.la = Vector3(1.2 + 0.03 * sin(_clock * 2.3), 0, -0.04)
+		p.ra = Vector3(0.82 + 0.09 * strum, 0, -0.4)
+		p.twist = 0.04 * sin(_clock * 2.3)
+		p.free = 0.0
+		p.shield = _on_back()
+		return p
 	if _guard_k > 0.0 and attack < 0.0:
 		_guard_pose(p, _guard_k)
 	var shouldered: bool = _aim_k > 0.0 and Rules.WEAPONS.get(shown, {}).get("speed", 0.0) > 0.0
@@ -264,6 +276,20 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 		p.twist = lerpf(p.twist, w * 2.0, k)
 		p.shield = (p.shield as Transform3D).interpolate_with(_rest_shield_at(p.la), k)
 	return p
+
+
+## Joue-t-il en ce moment (pas en pleine roulade ni vacillement) ?
+func playing_now() -> bool:
+	return playing and _roll < 0.0 and not stagger and Rules.is_instrument(shown)
+
+
+## Place de l'instrument joué, en travers du ventre, dans le repère du modèle : manche vers
+## la main gauche, table vers l'avant.
+func lute_transform() -> Transform3D:
+	var z := Vector3(-0.92, 0.39, 0.0).normalized() # de la caisse vers le chevillier
+	var face := Vector3(0, 0, -1)
+	var basis := Basis(face.cross(z), face, z)
+	return Transform3D(basis, Vector3(0.13, 1.0 + 0.008 * sin(_clock * 9.0), -0.36) - basis * Vector3(0, 0, -0.74))
 
 
 func _on_arm() -> bool:

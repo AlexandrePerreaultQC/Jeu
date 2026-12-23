@@ -38,6 +38,7 @@ var _arrows := {}    ## numéro -> {node, dir, speed, age, end, left, gone}
 var _held: MeshInstance3D
 var _held_weapon := ""
 var _fist: MeshInstance3D
+var _lute: MeshInstance3D  ## l'instrument que je joue, tenu à deux mains
 var _armor_nodes: Array[Dictionary] = [] ## {node, part} : l'armure sur le corps du joueur
 var _armor_level := 0
 var _mine := Cosmetics.default_look() ## mon apparence
@@ -317,6 +318,8 @@ func _update_player(delta: float) -> void:
 	if not me.alive:
 		_held.visible = false
 		_fist.visible = false
+		if is_instance_valid(_lute):
+			_lute.visible = false
 		if is_instance_valid(_shield):
 			_shield.visible = false
 		_hide_extras()
@@ -332,6 +335,7 @@ func _update_player(delta: float) -> void:
 	_anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
 	var stowed: String = weapons[1 - clampi(me.slot, 0, 1)] if weapons.size() > 1 else ""
 	_anim.stowed = stowed
+	_anim.playing = me.has("air")
 	var pitch: Variant = _player.get("aim_pitch")
 	_anim.elevation = float(pitch) if pitch != null and (_anim.aiming or draw >= 0.0) else 0.0
 	_predicted = maxf(_predicted - delta, 0.0)
@@ -363,6 +367,7 @@ func _update_player(delta: float) -> void:
 	_fist.basis = _held.basis * CombatAnim.fist_basis(_anim.shown)
 	_update_shield(shield_hold, pose)
 	_update_body(pose)
+	_update_lute()
 	_update_horse(me.get("mount", ""))
 	_update_extras()
 
@@ -472,6 +477,23 @@ func _update_extras() -> void:
 	_nock.visible = _anim.nocked()
 	if _nock.visible:
 		_nock.transform = _anim.nock_transform()
+
+
+## Pendant qu'on joue, l'instrument quitte la main et se tient en travers du ventre.
+func _update_lute() -> void:
+	var body: Node3D = _player.body() if _player.has_method("body") else null
+	if body == null:
+		return
+	if not is_instance_valid(_lute):
+		_lute = MeshInstance3D.new()
+		body.add_child(_lute)
+	var playing := _anim.playing_now()
+	_lute.visible = playing
+	_held.visible = not playing
+	_fist.visible = not playing
+	if playing:
+		_lute.mesh = LootView.weapon_mesh(_anim.shown)
+		_lute.transform = _anim.lute_transform()
 
 
 func _hide_extras() -> void:

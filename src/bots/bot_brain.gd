@@ -566,6 +566,7 @@ func _wants_down() -> bool:
 func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	var pos := _flat(f.pos)
 	_goal_y = NAN
+	_shed_instrument()
 	team.update(sim, f)
 	_check_stuck(sim, nav, pos)
 	_look(sim, pos)
@@ -648,7 +649,9 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	if team.give(sim, self, nav, pos):
 		return
 
-	# Un combat de boss entendu : aller y voir, et s'en mêler.
+	# Une musique ou un combat de boss entendu : aller y voir, et s'en mêler.
+	if _enemy == null:
+		_listen(sim)
 	if _enemy == null and sim.time < _din_until and pos.length() <= safe and _din.length() <= safe:
 		if pos.distance_to(_din) < DIN_ARRIVED:
 			_din_until = 0.0
@@ -693,7 +696,7 @@ func _safe_radius(sim: MatchSim, pos: Vector2) -> float:
 
 func _armed() -> bool:
 	for w in f.weapons:
-		if w != "" and (Rules.WEAPONS[w].speed == 0.0 or f.arrows > 0):
+		if w != "" and not Rules.is_instrument(w) and (Rules.WEAPONS[w].speed == 0.0 or f.arrows > 0):
 			return true
 	return false
 
@@ -711,6 +714,26 @@ func _shuns(other: Fighter) -> bool:
 ## Trop faible pour des bandits : blessé, désarmé, ou mal protégé.
 func _frail() -> bool:
 	return f.hp < CAMP_HP or f.armor + f.shield < CAMP_GEAR or not _armed()
+
+
+## Un luth en bandoulière (repris à un joueur parti) : il encombre une case d'arme, on le pose.
+func _shed_instrument() -> void:
+	for i in 2:
+		if Rules.is_instrument(f.weapons[i]):
+			f.intent.drop = i
+
+
+## Quelqu'un joue de la musique pas loin : elle le trahit, on va voir comme pour un combat.
+func _listen(sim: MatchSim) -> void:
+	if team.leader != null or not _armed() or sim.time < Rules.TRUCE:
+		return
+	var best := Rules.MUSIC_BOT_HEARING
+	for other in sim.fighters_near(f.pos, Rules.MUSIC_BOT_HEARING):
+		var gap := f.pos.distance_to(other.pos)
+		if other != f and other.tune >= 0 and gap < best and not Fighter.allied(f, other):
+			best = gap
+			_din = _flat(other.pos)
+			_din_until = sim.time + DIN_SECONDS
 
 
 ## Choisit l'ennemi visible le plus proche (l'ancien garde un avantage).
@@ -785,7 +808,7 @@ func _melee_slot() -> int:
 	var best := -1
 	for i in 2:
 		var w: String = f.weapons[i]
-		if (w == "" or Rules.WEAPONS[w].speed == 0.0) \
+		if (w == "" or Rules.WEAPONS[w].speed == 0.0) and not Rules.is_instrument(w) \
 				and (best < 0 or Rules.weapon_value(w) > Rules.weapon_value(f.weapons[best])):
 			best = i
 	return best
@@ -1032,6 +1055,8 @@ func _spare_supply(kind: String) -> int:
 ## Case d'arme qu'occupera l'objet : une de tir et une de mêlée au mieux.
 ## -1 si l'on n'en veut pas.
 func _slot_for(weapon: String) -> int:
+	if Rules.is_instrument(weapon): # un bot ne fait pas de musique
+		return -1
 	var ranged: bool = Rules.WEAPONS[weapon].speed > 0.0
 	var same := -1
 	var empty := -1

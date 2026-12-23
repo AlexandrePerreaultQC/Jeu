@@ -14,24 +14,34 @@ const ROLES := {
 	"soldier": ["soldier"],
 	"pedlar": ["pedlar"],
 	"merchant": ["merchant", "rich"],
+	"patron": ["patron"],
+	"musician": ["musician"],
 }
 ## Métier affiché à côté du prénom.
 const TRADES := {
 	"farmer": "fermier", "pauper": "villageois", "militia": "milicien",
 	"soldier": "soldat", "rich": "bourgeois", "pedlar": "colporteur",
-	"merchant": "riche marchand",
+	"merchant": "riche marchand", "patron": "habitué", "musician": "ménestrel",
 }
 ## Le même, pour les prénoms féminins (characters.gd, HIGH_NAMES).
 const TRADES_FEMININE := {
 	"farmer": "fermière", "pauper": "villageoise", "militia": "milicienne",
 	"soldier": "soldate", "rich": "bourgeoise", "pedlar": "colporteuse",
-	"merchant": "riche marchande",
+	"merchant": "riche marchande", "patron": "habituée", "musician": "ménestrelle",
 }
 
 ## situation -> rôle -> répliques. « any » vaut pour tous les rôles de la situation, en plus
 ## des leurs.
 const LINES := {
 	"welcome": { # un étranger arrive
+		"patron": [
+			"Entrez, il reste une place au banc !",
+			"Fermez la porte, la chaleur s'en va.",
+		],
+		"musician": [
+			"Bienvenue ! Asseyez-vous, on joue.",
+			"Un nouveau public ! Entrez, entrez.",
+		],
 		"farmer": [
 			"Bienvenue, étranger.",
 			"Holà ! Vous venez de la côte ?",
@@ -159,6 +169,13 @@ const LINES := {
 		],
 	},
 	"theft": { # vu en train de voler ou de frapper
+		"patron": [
+			"Au voleur, en pleine taverne !",
+			"Hé ! Reposez ça !",
+		],
+		"musician": [
+			"Voleur ! Jusque sous mon nez !",
+		],
 		"farmer": [
 			"Au voleur ! Au voleur !",
 			"Hé ! C'est à nous, ça !",
@@ -192,6 +209,12 @@ const LINES := {
 		],
 	},
 	"wanted": { # je suis recherché et on me reconnaît
+		"patron": [
+			"Pas de hors-la-loi à notre table !",
+		],
+		"musician": [
+			"Je ne chanterai pas vos exploits !",
+		],
 		"farmer": ["C'est lui ! Celui que les gardes cherchent !", "N'approchez pas de ma famille !"],
 		"pauper": ["Partez, vous allez nous attirer malheur !", "Je n'ai rien vu… mais allez-vous-en !"],
 		"militia": ["Le voilà ! Sus au hors-la-loi !", "Plus d'issue, brigand !", "Je te tiens, chapardeur !"],
@@ -201,6 +224,12 @@ const LINES := {
 		"rich": ["Un bandit ! Ici ! Faites quelque chose !"],
 	},
 	"fear": { # une bête ou un brigand rôde, ou une arme de trop près
+		"patron": [
+			"Posez ça, on boit tranquillement ici.",
+		],
+		"musician": [
+			"Doucement ! Mes cordes et moi sommes fragiles.",
+		],
 		"farmer": [
 			"J'ai comme un mauvais pressentiment…",
 			"Vous avez entendu grogner ?",
@@ -227,6 +256,12 @@ const LINES := {
 		],
 	},
 	"fight": { # on se bat tout près
+		"patron": [
+			"Ça cogne dehors. Restons au chaud.",
+		],
+		"musician": [
+			"Des coups ? Je range mes cordes.",
+		],
 		"farmer": ["Ça cogne par là ! Restons à l'écart.", "Encore une bagarre… Pauvres récoltes."],
 		"pauper": ["On se bat ! Cachez-vous !", "Oh là là, ça va mal finir."],
 		"militia": ["Qui se bat ? Du calme là-bas !", "J'entends le fer. Restez derrière moi."],
@@ -236,6 +271,12 @@ const LINES := {
 		"rich": ["Ces gens n'ont donc aucune manière ?"],
 	},
 	"night": {
+		"patron": [
+			"La nuit ? L'heure de la meilleure bière.",
+		],
+		"musician": [
+			"La nuit, les airs lents portent loin.",
+		],
 		"any": [
 			"La nuit tombe vite, aujourd'hui.",
 			"Les loups s'enhardissent, à cette heure.",
@@ -250,6 +291,12 @@ const LINES := {
 		"rich": ["Une coupe de vin et au lit."],
 	},
 	"rain": {
+		"patron": [
+			"Qu'il pleuve, on a à boire.",
+		],
+		"musician": [
+			"La pluie me donne la mesure.",
+		],
 		"any": [
 			"Quel temps de chien !",
 			"Cette pluie n'en finira donc pas ?",
@@ -264,6 +311,12 @@ const LINES := {
 		"rich": ["Qu'on me porte un manteau sec."],
 	},
 	"mist": { # la brume approche
+		"patron": [
+			"La brume ? Un dernier verre, et on file.",
+		],
+		"musician": [
+			"La brume vient. Encore un air ?",
+		],
 		"any": [
 			"La brume avance… Voyez comme elle est noire.",
 			"Ne traînez pas, la brume arrive.",
@@ -278,6 +331,12 @@ const LINES := {
 		"rich": ["Cette brume est d'une grossièreté…"],
 	},
 	"gates": { # le château s'ouvre
+		"patron": [
+			"Le château s'ouvre ! Ça s'arrose.",
+		],
+		"musician": [
+			"Portes ouvertes : voilà un sujet de ballade.",
+		],
 		"any": [
 			"Les portes du château sont ouvertes !",
 			"Vous avez entendu ? Le château s'ouvre !",
@@ -292,6 +351,12 @@ const LINES := {
 		"rich": ["Et personne ne m'a invité ?"],
 	},
 	"crown": { # je porte la couronne
+		"patron": [
+			"Une couronne ! La tournée est pour vous ?",
+		],
+		"musician": [
+			"Une couronne ! J'en ferai une chanson.",
+		],
 		"any": ["Cette couronne… Vous avez déjà vaincu !"],
 		"farmer": ["Une couronne ! Faut-il que je m'incline ?"],
 		"pauper": ["Majesté, une petite piécette ?"],
@@ -302,6 +367,12 @@ const LINES := {
 		"rich": ["Jolie couronne. Un peu voyante, non ?"],
 	},
 	"mounted": { # j'arrive à cheval
+		"patron": [
+			"Le cheval reste dehors, l'ami.",
+		],
+		"musician": [
+			"Il a de l'oreille, votre cheval ?",
+		],
 		"any": ["Au pas dans le village, s'il vous plaît."],
 		"farmer": ["Belle bête ! Elle tire la charrue ?", "Attention aux poules !"],
 		"pauper": ["Un cheval… Il mange mieux que moi."],
@@ -312,6 +383,21 @@ const LINES := {
 		"rich": ["J'en ai deux bien plus beaux."],
 	},
 	"idle": { # seul, à son affaire
+		"patron": [
+			"À la santé de l'île !",
+			"Encore une chope, et je rentre.",
+			"La soupe d'ici tient au corps.",
+			"Il joue bien, ce soir.",
+			"Qui a pris ma place près du feu ?",
+			"Celle-là, ma mère la chantait presque.",
+		],
+		"musician": [
+			"Une pièce pour le ménestrel ?",
+			"Cette corde se désaccorde toujours.",
+			"Celui-ci, je viens de l'inventer.",
+			"J'ai les doigts qui chauffent.",
+			"Demain, un air sur le troll.",
+		],
 		"farmer": [
 			"Encore un sillon et j'arrête.",
 			"Les navets ne s'arrachent pas seuls.",
@@ -352,6 +438,27 @@ const LINES := {
 			"J'ai mal dormi : la plume était trop molle.",
 			"Le vin d'ici ? Passable.",
 		],
+	},
+	"music": { # je joue d'un instrument près de lui
+		"any": [
+			"Oh, de la musique ! Continuez.",
+			"Voilà qui fait du bien aux oreilles.",
+			"Vous jouez joliment, dites donc.",
+		],
+		"patron": ["Bravo ! Encore, encore !", "Ça vaut bien une chope."],
+		"musician": ["Pas mal ! Le poignet plus souple.", "Un confrère ! Jouez, je vous écoute."],
+		"soldier": ["Jouez moins fort, on vous entend d'ici."],
+		"rich": ["Charmant. Un peu rustique."],
+	},
+	"music_armed": { # je joue avec une arme au dos
+		"any": [
+			"Un air joyeux, mais cette lame au dos…",
+			"Ménestrel ou brigand ? Les deux, peut-être.",
+		],
+		"militia": ["Jouez, mais l'acier reste au dos."],
+		"soldier": ["Une chanson armée ? Je vous surveille."],
+		"patron": ["Un barde en armes, on aura tout vu."],
+		"musician": ["Je ne joue jamais avec ça sur le dos, moi."],
 	},
 }
 
@@ -399,8 +506,10 @@ const TRAIT_LINES := {
 ## Conversations entre deux habitants : 2 à 4 répliques qui se répondent, l'un puis
 ## l'autre. « who » : rôles permis à celui qui commence ; « with » : à l'autre. Sans eux :
 ## FAMILIAR, les gens qui se tutoient.
-const FAMILIAR: Array[String] = ["farmer", "pauper", "militia", "soldier", "pedlar"]
+const FAMILIAR: Array[String] = ["farmer", "pauper", "militia", "soldier", "pedlar", "patron"]
 const CHATTER := [
+	{"who": ["patron"], "with": ["patron"], "lines": ["Tu connais celle-là ?", "Depuis mon enfance.", "Alors ne chante pas."]},
+	{"who": ["patron"], "with": ["patron"], "lines": ["C'est ta tournée.", "C'était la mienne hier.", "Hier, tu dormais."]},
 	{"lines": ["T'as vu la brume, ce matin ?", "Elle avance, je te le dis.", "On verra bien."]},
 	{"lines": ["Comment va la famille ?", "Elle mange, c'est déjà ça."]},
 	{"lines": ["Paraît que le château va s'ouvrir.", "Qui t'a dit ça ?", "Le cousin du meunier.", "Alors c'est faux."]},
