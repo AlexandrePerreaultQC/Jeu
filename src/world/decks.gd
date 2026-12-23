@@ -157,10 +157,12 @@ static func _ramp_y(ramp: Dictionary, x: float) -> float:
 	return lerpf(ramp.y0, ramp.y1, clampf((x - ramp.x0) / (ramp.x1 - ramp.x0), 0.0, 1.0))
 
 
-## [hauteur, plan] du plus haut plancher que des pieds à « from » peuvent occuper ici.
+## [hauteur, plan, matière] du plus haut plancher que des pieds à « from » peuvent occuper
+## ici ; matière : le « draw » du plan, « roof » sur un toit.
 func _surface(x: float, z: float, from: float) -> Array:
 	var best := NAN
 	var found := {}
+	var draw := ""
 	for deck: Dictionary in _near(x, z):
 		var local: Vector3 = deck.inv * Vector3(x, 0, z)
 		var base: float = deck.xf.origin.y
@@ -170,6 +172,7 @@ func _surface(x: float, z: float, from: float) -> Array:
 			if h <= from + STEP and (is_nan(best) or h > best) and _inside(box, local.x, local.z):
 				best = h
 				found = deck
+				draw = part.draw
 		for ramp: Dictionary in deck.plan.ramps:
 			if local.x < ramp.x0 or local.x > ramp.x1 or local.z < ramp.z0 or local.z > ramp.z1:
 				continue
@@ -177,6 +180,7 @@ func _surface(x: float, z: float, from: float) -> Array:
 			if h <= from + STEP and (is_nan(best) or h > best):
 				best = h
 				found = deck
+				draw = ramp.draw
 		for pane: Dictionary in deck.plan.roofs:
 			if absf(local.x) > pane.hx or absf(local.z) > pane.hz:
 				continue
@@ -184,12 +188,19 @@ func _surface(x: float, z: float, from: float) -> Array:
 			if h <= from + STEP and (is_nan(best) or h > best):
 				best = h
 				found = deck
-	return [best, found]
+				draw = "roof"
+	return [best, found, draw]
 
 
 ## Hauteur du plancher ou de la marche sous des pieds à « from » ; NAN s'il n'y en a pas.
 func height(x: float, z: float, from: float) -> float:
 	return _surface(x, z, from)[0]
+
+
+## Matière du plancher sous les pieds à cette position ; « » si l'on n'est sur aucun.
+func material(pos: Vector3) -> String:
+	var found := _surface(pos.x, pos.z, pos.y)
+	return found[2] if absf(found[0] - pos.y) < ON else ""
 
 
 ## L'ensemble (« » : aucun) sur lequel se tient quelqu'un à cette position.
@@ -204,21 +215,51 @@ func raised(pos: Vector3) -> bool:
 
 
 ## Une position qui passerait à travers un toit : de dessus à dessous entre les murs (on
-## ne tombe pas dans une maison), ou de sous le toit à dessus.
+## ne tombe pas dans une maison), ou de sous le toit à dessus. Un bout hors du débord est
+## ramené au point où le pas franchit le bord : on n'entre pas par la tranche.
 func through_roof(from: Vector3, to: Vector3) -> bool:
-	for deck: Dictionary in _near(to.x, to.z):
+	var seen := {}
+	for deck: Dictionary in _near(from.x, from.z) + _near(to.x, to.z):
+		if seen.has(deck.index):
+			continue
+		seen[deck.index] = true
 		var a: Vector3 = deck.inv * from
 		var b: Vector3 = deck.inv * to
 		for pane: Dictionary in deck.plan.roofs:
-			if absf(b.x) > pane.hx or absf(b.z) > pane.hz or absf(a.x) > pane.hx or absf(a.z) > pane.hz:
+			var part := _within_pane(a, b, pane)
+			if part.is_empty():
 				continue
-			var was_over := a.y >= RoofPlan.height(pane, a.z) - STEP
-			var is_over := b.y >= RoofPlan.height(pane, b.z) - STEP
+			var p: Vector3 = part[0]
+			var q: Vector3 = part[1]
+			var was_over := p.y >= RoofPlan.height(pane, p.z) - STEP
+			var is_over := q.y >= RoofPlan.height(pane, q.z) - STEP
 			if was_over and not is_over and absf(b.x) < pane.wx and absf(b.z) < pane.wz:
 				return true
 			if is_over and not was_over:
 				return true
 	return false
+
+
+## Les deux bouts de la part du pas a-b qui est au-dessus ou au-dessous du pan (débords
+## compris) ; vide s'il le manque.
+static func _within_pane(a: Vector3, b: Vector3, pane: Dictionary) -> Array[Vector3]:
+	var enter := 0.0
+	var leave := 1.0
+	for axis: Array in [[a.x, b.x - a.x, float(pane.hx)], [a.z, b.z - a.z, float(pane.hz)]]:
+		var at: float = axis[0]
+		var step: float = axis[1]
+		var half: float = axis[2]
+		if is_zero_approx(step):
+			if absf(at) > half:
+				return []
+			continue
+		var t0 := (-half - at) / step
+		var t1 := (half - at) / step
+		enter = maxf(enter, minf(t0, t1))
+		leave = minf(leave, maxf(t0, t1))
+	if enter > leave:
+		return []
+	return [a.lerp(b, enter), a.lerp(b, leave)]
 
 
 ## Rien de dur ici pour un corps dont les pieds sont à la hauteur « level » ?

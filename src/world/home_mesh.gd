@@ -7,6 +7,7 @@ const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 const DecorMesh := preload("res://src/world/decor_mesh.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
 
 const FLOOR := BuildingPlan.FLOOR
 const STONE := Color(0.66, 0.63, 0.58)
@@ -616,15 +617,6 @@ static func _hearth(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, box: AA
 
 
 static func _chimney(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, height: float) -> void:
-	var c: Vector3 = plan.hearth
-	var top: float = height + plan.rise + 0.7
-	var base := 0.0
-	for item: Dictionary in plan.furniture:
-		if item.kind == "hearth":
-			base = item.box.end.y
-			var box: AABB = item.box
-			var r := 0.38
-			var at := Vector3(box.position.x + r, 0, c.z) if plan.hearth_side == 3 \
-					else Vector3(c.x, 0, box.position.z + r)
-			mb.box(xf, at + Vector3(-r, base, -r), at + Vector3(r, top, r), STONE_DARK)
-			mb.box(xf, at + Vector3(-r - 0.08, top, -r - 0.08), at + Vector3(r + 0.08, top + 0.16, r + 0.08), STONE)
+	var parts := RoofPlan.chimney(plan, height)
+	for k in parts.size():
+		mb.box(xf, parts[k].position, parts[k].end, STONE_DARK if k == 0 else STONE)

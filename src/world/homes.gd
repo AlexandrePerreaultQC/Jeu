@@ -13,6 +13,7 @@ const BODY := 0.35           ## rayon d'un combattant
 const KNEE := 0.5            ## un obstacle plus bas ne gêne pas la marche
 const HEAD := 1.8
 const SKIRT := 0.3           ## marge autour d'un coin de pile contournée
+const PILE_EDGE := 0.15      ## on est encore « sur » la pile à cette distance de son bout
 
 ## {index, xf, inv, size, plan, half: Vector2, solids: Array[AABB], feet: Array[AABB],
 ## outside, inside: Vector2 (de part et d'autre de la porte), floor_y, radius,
@@ -99,7 +100,7 @@ func _add_crates(data: IslandData, b: Dictionary) -> void:
 	var solid: Array[AABB] = [box]
 	var pile := {"prop": true, "climb": true, "xf": xf, "inv": xf.affine_inverse(), "size": box.size,
 			"half": Vector2(box.size.x, box.size.z) * 0.5, "solids": none, "feet": none,
-			"full": _feet(solid), "id": -1 - props.size()}
+			"full": _feet(solid), "id": -1 - props.size(), "foot": -float(CratePlan.shape(b).way)}
 	props.append(pile)
 	_register(data, pile)
 
@@ -248,6 +249,23 @@ func skirt(a: Vector2, b: Vector2) -> PackedVector2Array:
 					best = PackedVector2Array([corners[i], corners[j]])
 		return best
 	return PackedVector2Array()
+
+
+## Pour quelqu'un monté sur le bas d'une pile : le point au sol passé son pied ; p sinon.
+func pile_exit(p: Vector2) -> Vector2:
+	for pile in _near(p.x, p.y, p.x, p.y):
+		if not pile.has("climb"):
+			continue
+		var local: Vector3 = pile.inv * Vector3(p.x, 0, p.y)
+		var half: Vector2 = pile.half
+		var box: AABB = pile.full[0]
+		# Seule la moitié basse compte : contre le bout haut, on est au sol.
+		var low: float = local.x * float(pile.foot)
+		if absf(local.z) <= half.y and low > 0.0 and low <= box.size.x * 0.5 + PILE_EDGE:
+			var x: float = float(pile.foot) * (box.size.x * 0.5 + SKIRT)
+			var out: Vector3 = pile.xf * Vector3(x, 0, 0)
+			return Vector2(out.x, out.z)
+	return p
 
 
 ## Ce point est-il pris dans une pile de caisses (ou collé à elle) ?

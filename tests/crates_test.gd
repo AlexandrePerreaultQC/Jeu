@@ -7,6 +7,9 @@ extends "res://tests/stairs_test.gd"
 const CratePlan := preload("res://src/world/crate_plan.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const DeckMesh := preload("res://src/world/deck_mesh.gd")
+const Surface := preload("res://src/audio/surface.gd")
+const NavGrid := preload("res://src/bots/nav_grid.gd")
 
 
 func _tests() -> void:
@@ -14,7 +17,13 @@ func _tests() -> void:
 	_test_ground()
 	_test_server_roof()
 	_test_arrows()
+	_test_chimneys()
+	_test_roof_edge()
+	_test_step_sounds()
+	_test_path_end()
+	_test_clear_of_decor()
 	_test_climbing_bots()
+	_test_every_pile()
 	_test_detour()
 	await _test_player()
 
@@ -134,6 +143,94 @@ func _test_arrows() -> void:
 	_check(not sim.ground.line_clear(low, low + Vector3.UP * 1.5), "on tire à travers le débord")
 
 
+## Une cheminée arrête la marche sur le toit, les flèches, et se heurte en jeu.
+func _test_chimneys() -> void:
+	var sim := _arena_sim()
+	var count := 0
+	for b: Dictionary in _data.buildings:
+		if not BuildingPlan.enterable(b.kind):
+			continue
+		var parts := RoofPlan.chimney(BuildingPlan.make(b), b.size.y)
+		if parts.is_empty() or RoofPlan.panes(b).is_empty():
+			continue
+		count += 1
+		var xf := _xf(b)
+		var top := parts[0].end.y
+		var mid := parts[0].get_center()
+		var at := xf * Vector3(mid.x, top - 0.6, mid.z)
+		_check(not sim.ground.decks.is_free(at.x, at.z, at.y - 0.4), "%s : on traverse la cheminée" % b.kind)
+		var side := xf.basis.x * 2.0
+		_check(not sim.ground.line_clear(at - side, at + side), "%s : on tire à travers la cheminée" % b.kind)
+		var solid := DeckMesh.solids(DeckPlan.make(b)).any(func(piece: Array) -> bool:
+				return (piece[1] as Transform3D).origin.distance_to(mid) < 0.1)
+		_check(solid, "%s : cheminée sans collision en jeu" % b.kind)
+		if count >= 40:
+			break
+	_check(count > 10, "cheminées essayées : %d" % count)
+
+
+## Venu de juste hors du débord, on ne passe pas d'un côté à l'autre du toit.
+func _test_roof_edge() -> void:
+	var sim := _arena_sim()
+	var b: Dictionary = _houses()[0]
+	var xf := _xf(b)
+	var pane := RoofPlan.panes(b)[0]
+	var decks := sim.ground.decks
+	var out: float = float(pane.hx) + 0.1
+	var high := RoofPlan.height(pane, 1.0)
+	var under := Vector3(out, BuildingPlan.FLOOR, -1.0)
+	var on_top := Vector3(float(pane.hx) - 0.4, high, -1.0)
+	var indoors := Vector3(float(pane.wx) - 0.5, BuildingPlan.FLOOR, -1.0)
+	var beside := Vector3(out, high, -1.0)
+	for case: Array in [["monter par la tranche", under, on_top, true],
+			["tomber dedans par la tranche", beside, indoors, true],
+			["sortir vers le haut", indoors, beside, true],
+			["passer sous le débord", under, Vector3(float(pane.wx) + 0.2, BuildingPlan.FLOOR, -1.0), false],
+			["tomber du bord", on_top, under, false],
+			["revenir sur le toit d'à côté", beside, on_top, false]]:
+		var got := decks.through_roof(xf * (case[1] as Vector3), xf * (case[2] as Vector3))
+		_check(got == case[3], "%s : %s" % [case[0], "refusé" if got else "accepté"])
+
+
+func _test_step_sounds() -> void:
+	var surface := Surface.new()
+	surface.setup(_data)
+	for b: Dictionary in _houses():
+		var way := _way(b)
+		# Bas et haut des caisses, pan, faîte.
+		for p: Vector3 in [way[1].lerp(way[2], 0.2), way[2], way[4], way[6]]:
+			p.y = surface.ground.ground_y(p.x, p.z, p.y)
+			var got: String = surface.at(p)
+			_check(got == "wood", "%s : pas « %s » en %s" % [b.kind, got, p])
+
+
+## Quand la case du point demandé n'est pas praticable, le chemin finit tout de même dessus.
+func _test_path_end() -> void:
+	var nav := NavGrid.new()
+	nav.setup(_data)
+	for b: Dictionary in _data.buildings:
+		if not b.has("crates"):
+			continue
+		var way := _way(b)
+		var to := Vector2(way[0].x, way[0].z)
+		var from := nav.data.cell_pos(nav.nearest_walkable(to + (to - Vector2(b.pos.x, b.pos.z)) * 2.0))
+		var path := nav.path(from, to)
+		_check(not path.is_empty() and path[-1].distance_to(to) < 0.1,
+				"chemin fini à côté de %s : %s" % [to, path.slice(-1)])
+
+
+## Aucun décor dans les caisses ni devant leur pied.
+func _test_clear_of_decor() -> void:
+	for b: Dictionary in _data.buildings:
+		if not b.has("crates"):
+			continue
+		for o: Dictionary in _data.buildings:
+			if not BuildingPlan.is_prop(o.kind) or o.pos.distance_to(b.pos) > 20.0:
+				continue
+			var p: Vector3 = _xf(b).affine_inverse() * o.pos
+			_check(not CratePlan.ground(b).has_point(Vector2(p.x, p.z)), "%s dans les caisses en %s" % [o.kind, o.pos])
+
+
 ## Un bot monte au faîte rejoindre un joueur, puis redescend ; il le poursuit de lui-même.
 func _test_climbing_bots() -> void:
 	for b: Dictionary in _houses():
@@ -165,6 +262,48 @@ func _test_climbing_bots() -> void:
 			_server.tick()
 			closest = minf(closest, bot.pos.distance_to(goal))
 		_check(closest < 3.0, "%s : le bot ne poursuit pas sur le toit (%.1f m)" % [b.kind, closest])
+
+
+## Toutes les piles de trois îles : un bot venu de quelques mètres atteint le faîte.
+func _test_every_pile() -> void:
+	var first := _data
+	for s in [1, 2, 3]:
+		_data = first if s == _seed else IslandGenerator.generate(s)
+		var sim := _clear_sim(1)
+		var bot := sim.fighters[1]
+		var tried := 0
+		var failed := []
+		for b: Dictionary in _data.buildings:
+			if not b.has("crates"):
+				continue
+			var way := _way(b)
+			var start := _start_near(sim, way[0])
+			if start == Vector3.INF:
+				failed.append("sans départ %s" % way[0])
+				continue
+			tried += 1
+			sim.fighters[0].pos = start + Vector3(40.0, 0, 0)
+			bot.pos = start
+			bot.hp = 100000.0
+			bot.stamina = 100.0
+			if not _drive(bot, way[-1], 30.0):
+				failed.append("%s arrêté en %s" % [_xf(b).affine_inverse() * way[0],
+						_xf(b).affine_inverse() * bot.pos])
+		_check(tried > 20 and failed.is_empty(), "île %d : %d piles sur %d non montées %s" % [
+				s, failed.size(), tried, failed.slice(0, 4)])
+	_data = first
+
+
+## Un point libre à quelques mètres de l'approche, d'où un chemin existe ; INF sinon.
+func _start_near(sim: MatchSim, approach: Vector3) -> Vector3:
+	var to := Vector2(approach.x, approach.z)
+	for reach: float in [7.0, 5.0, 10.0]:
+		for k in 8:
+			var at := to + Vector2.from_angle(k * TAU / 8.0) * reach
+			if sim.ground.is_free(at.x, at.y) and _server.nav.homes.at(at.x, at.y).is_empty() \
+					and not _server.nav.path(at, to).is_empty():
+				return Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y)
+	return Vector3.INF
 
 
 ## D'un côté à l'autre de chaque pile, les bots passent sans se coincer.

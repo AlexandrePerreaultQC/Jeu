@@ -23,6 +23,8 @@ const CRATES := {
 	"road": 2.0,           ## écart aux routes
 	"river": 3.0,          ## écart aux rivières
 	"trees": 1.5,          ## arbres retirés autour
+	"chimney": 0.8,        ## écart, en x, entre la cheminée et la montée sur le toit
+	"floor": "wood",       ## bruit de pas (clé de SoundCatalog.STEP_SURFACES)
 }
 
 
@@ -127,6 +129,15 @@ static func _within(b: Dictionary, rect: Rect2, p: Vector3) -> bool:
 ## Rien sur ce terrain : ni bâtiment, ni escalier, ni devant de porte, ni route, ni eau,
 ## et le relief y est celui de la maison.
 static func _fits(d: IslandData, b: Dictionary, way: int) -> bool:
+	if shape(b, way).is_empty():
+		return false
+	# La montée sur le toit ne bute pas contre la cheminée.
+	var s := shape(b, way)
+	var land: float = (float(s.head) + float(s.end)) * 0.5
+	for part: AABB in RoofPlan.chimney(BuildingPlan.make(b), b.size.y):
+		var at := part.get_center()
+		if at.z < 0.0 and absf(at.x - land) < part.size.x * 0.5 + float(CRATES.chimney):
+			return false
 	var rect := ground(b, way)
 	var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
 	var near := d.buildings.filter(func(o: Dictionary) -> bool:

@@ -77,6 +77,8 @@ static func make(b: Dictionary) -> Dictionary:
 	if plan.is_empty():
 		plan = _empty()
 	plan.roofs = roofs
+	for part: AABB in RoofPlan.chimney(BuildingPlan.make(b), b.size.y):
+		_rail(plan, part, "") # dessinée par home_mesh.gd
 	if b.has("crates"):
 		CratePlan.build(plan, b)
 	return plan
@@ -224,14 +226,6 @@ static func _house(b: Dictionary) -> Dictionary:
 	_ramp(plan, x0, x1, -iz, edge, BuildingPlan.FLOOR, up, 0.0, "wood")
 	_rail(plan, _box(x0, up, edge, x1, up + float(spec.rail), edge + 0.1), "wood")
 	_rail(plan, _box(x0 - 0.1, up, -iz, x0, up + float(spec.rail), edge), "wood")
-	for item: Dictionary in home.furniture:
-		if item.kind == "hearth": # le conduit traverse l'étage
-			var box: AABB = item.box
-			var r := 0.38
-			var c: Vector3 = box.get_center()
-			var x := box.position.x + r if home.hearth_side == 3 else c.x
-			var z := c.z if home.hearth_side == 3 else box.position.z + r
-			_rail(plan, _box(x - r, low, z - r, x + r, s.y, z + r), "")
 	var mid := -iz + float(spec.width) * 0.5
 	var out := edge + 0.8
 	var first := _chain(plan, [Vector3(x0 - 0.6, BuildingPlan.FLOOR, mid),
