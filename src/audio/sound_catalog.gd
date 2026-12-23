@@ -146,6 +146,31 @@ const SOUNDS := {
 				{"lp": 700.0, "at": 0.63, "len": 0.2, "d": 22.0, "gain": 0.45}]},
 	"tired": {"volume": -12.0, "range": 8.0, "pitch": 0.08, "variants": 2, "priority": 1, "limit": 1,
 			"len": 0.5, "peak": 0.45, "layers": [{"bp": [[850.0, 2.0], [1800.0, 3.0, 0.4]], "bell": true}]},
+	# Babil des habitants : quelques syllabes, à la hauteur de chacun (characters.gd).
+	"babble_calm": {"volume": -17.0, "range": 18.0, "pitch": 0.04, "variants": 3, "priority": 0, "limit": 2,
+			"len": 0.92, "peak": 0.5, "color": 0.1, "layers": [
+				{"src": "saw", "f": [160.0, 150.0], "times": 5, "every": 0.15, "jitter": 0.02, "spread": 0.18,
+						"len": 0.11, "bp": [[650.0, 5.0], [1250.0, 6.0, 0.6]], "bell": true},
+				{"src": "tri", "f": [160.0, 150.0], "times": 5, "every": 0.15, "jitter": 0.02, "spread": 0.18,
+						"len": 0.11, "lp": 900.0, "bell": true, "gain": 0.4}]},
+	"babble_lively": {"volume": -17.0, "range": 18.0, "pitch": 0.04, "variants": 3, "priority": 0, "limit": 2,
+			"len": 0.84, "peak": 0.5, "color": 0.1, "layers": [
+				{"src": "saw", "f": [185.0, 200.0], "times": 7, "every": 0.1, "jitter": 0.02, "spread": 0.18,
+						"len": 0.08, "bp": [[650.0, 5.0], [1250.0, 6.0, 0.6]], "bell": true},
+				{"src": "tri", "f": [185.0, 200.0], "times": 7, "every": 0.1, "jitter": 0.02, "spread": 0.18,
+						"len": 0.08, "lp": 900.0, "bell": true, "gain": 0.4}]},
+	"babble_gruff": {"volume": -17.0, "range": 18.0, "pitch": 0.04, "variants": 3, "priority": 0, "limit": 2,
+			"len": 0.86, "peak": 0.5, "color": 0.1, "layers": [
+				{"src": "saw", "f": [135.0, 110.0], "times": 4, "every": 0.17, "jitter": 0.02, "spread": 0.18,
+						"len": 0.12, "bp": [[650.0, 5.0], [1250.0, 6.0, 0.6]], "bell": true, "am": [38.0, 0.5]},
+				{"src": "tri", "f": [135.0, 110.0], "times": 4, "every": 0.17, "jitter": 0.02, "spread": 0.18,
+						"len": 0.12, "lp": 900.0, "bell": true, "gain": 0.4}]},
+	"babble_soft": {"volume": -17.0, "range": 18.0, "pitch": 0.04, "variants": 3, "priority": 0, "limit": 2,
+			"len": 0.79, "peak": 0.5, "color": 0.1, "layers": [
+				{"src": "saw", "f": [190.0, 215.0], "times": 5, "every": 0.13, "jitter": 0.02, "spread": 0.18,
+						"len": 0.085, "bp": [[650.0, 5.0], [1250.0, 6.0, 0.6]], "bell": true, "vib": [9.0, 0.05]},
+				{"src": "tri", "f": [190.0, 215.0], "times": 5, "every": 0.13, "jitter": 0.02, "spread": 0.18,
+						"len": 0.085, "lp": 900.0, "bell": true, "gain": 0.4}]},
 	# --- Bêtes --------------------------------------------------------------------
 	"hoof_walk": {"volume": -12.0, "range": 40.0, "pitch": 0.1, "variants": 4, "priority": 1, "limit": 6,
 			"len": 0.12, "peak": 0.65, "layers": [

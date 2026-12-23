@@ -46,7 +46,8 @@ func reseed(number: int) -> void:
 
 
 ## Un son du monde. gain et reach multiplient le volume et la portée du catalogue.
-func play(name: String, pos: Vector3, gain := 1.0, reach := 1.0) -> bool:
+## tune : facteur de hauteur (la voix d'un habitant).
+func play(name: String, pos: Vector3, gain := 1.0, reach := 1.0, tune := 1.0) -> bool:
 	var entry: Dictionary = Catalog.SOUNDS.get(name, {})
 	if entry.is_empty():
 		return false
@@ -70,7 +71,7 @@ func play(name: String, pos: Vector3, gain := 1.0, reach := 1.0) -> bool:
 	node.unit_size = span * Catalog.FULL_WITHIN
 	# Sans ce plafond, le moteur amplifie tout ce qui est plus près que unit_size.
 	node.max_db = float(entry.volume) + linear_to_db(gain)
-	if not _start(voice, name, entry, gain):
+	if not _start(voice, name, entry, gain, tune):
 		return false
 	played.emit(name, pos, gain, false)
 	return true
@@ -103,12 +104,12 @@ func stop_all() -> void:
 		voice.node.stop()
 
 
-func _start(voice: Dictionary, name: String, entry: Dictionary, gain: float) -> bool:
+func _start(voice: Dictionary, name: String, entry: Dictionary, gain: float, tune := 1.0) -> bool:
 	var variants := _library.get_variants(name)
 	if variants.is_empty(): # pas encore fabriqué
 		return false
 	var node: Node = voice.node
-	var pitch := 1.0 + _rng.randf_range(-1.0, 1.0) * float(entry.get("pitch", 0.0))
+	var pitch := (1.0 + _rng.randf_range(-1.0, 1.0) * float(entry.get("pitch", 0.0))) * tune
 	node.set("stream", variants[_rng.randi_range(0, variants.size() - 1)])
 	node.set("volume_db", float(entry.volume) + linear_to_db(gain))
 	node.set("pitch_scale", pitch)
