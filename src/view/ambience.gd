@@ -142,6 +142,7 @@ func _apply(state: Dictionary, time: float) -> void:
 	env.fog_density = 0.0001 + 0.012 * pow(state.fog, 1.6) + 0.0012 * state.rain + 0.0012 * night
 	env.fog_sky_affect = clampf(state.fog * 0.9 + state.rain * 0.3, 0.0, 0.95)
 	_view.glow_material.albedo_color = Color.WHITE
+	_view.set_night(night)
 
 	_rain.visible = state.rain > 0.01
 	_rain_material.set_shader_parameter("strength", state.rain)

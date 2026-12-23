@@ -80,6 +80,7 @@ var lids: Array[Node3D] = []          ## couvercles des coffres, dans l'ordre de
 var _open_lids := {}
 
 var _solid: StandardMaterial3D
+var _ground: ShaderMaterial     ## la matière du relief
 var _details: GroundDetails     ## cailloux, touffes et fleurs près du joueur
 var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
@@ -307,7 +308,7 @@ func _build_terrain() -> void:
 	for i in N * N:
 		if h[i] >= -12.0:
 			tones[i] = _ground_color(data, marks, i, h[i], _up(data, i))
-	var ground := _ground_material()
+	_ground = _ground_material()
 	var root := Node3D.new()
 	root.name = "Relief"
 	add_child(root)
@@ -339,7 +340,7 @@ func _build_terrain() -> void:
 			if mb.is_empty():
 				continue
 			var node := MeshInstance3D.new()
-			node.mesh = mb.mesh(ground)
+			node.mesh = mb.mesh(_ground)
 			node.position = centre
 			root.add_child(node)
 	var shape := HeightMapShape3D.new()
@@ -1052,6 +1053,11 @@ func _build_bushes() -> void:
 				node.visibility_range_end = BUSH_RANGE
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(node)
+
+
+## night : de 0 (jour) à 1 (nuit).
+func set_night(night: float) -> void:
+	_ground.set_shader_parameter("lift", night * Style.NIGHT_LIFT)
 
 
 ## Feuillages qui s'ouvrent autour du joueur, chez lui seulement.

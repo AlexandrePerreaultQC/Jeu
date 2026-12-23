@@ -31,6 +31,9 @@ const SHORE_WOBBLE := 0.014   ## irrégularité de cette limite
 const SHORE_DRY := 0.022      ## largeur de la bande d'herbe sèche au bord du sable
 const WET_HEIGHT := 0.9       ## sous cette altitude, le sable est mouillé
 const FACET_TONE := 0.11      ## écart de clarté entre deux facettes voisines
+## Le sol éclairci la nuit (et à demi au crépuscule) : sans cela, les verts et les sables
+## assombris cacheraient mieux un combattant qu'avant.
+const NIGHT_LIFT := 0.33
 
 # Grain dessiné par le shader, dans l'ordre des sortes (sable, roche, pavés, terre, herbe) :
 # côté d'une petite facette en mètres, écart de clarté, écart de teinte, inclinaison de la

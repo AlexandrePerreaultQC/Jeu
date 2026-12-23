@@ -14,6 +14,7 @@ uniform float detail_far = 120.0;
 uniform float strata_height = 2.6;  // bancs de la roche
 uniform float strata_tone = 0.14;
 uniform float ripple_tone = 0.05;   // rides du sable
+uniform float lift = 0.0;           // sol éclairci la nuit (ambience.gd)
 
 varying vec3 world;
 varying vec3 world_normal;
@@ -45,7 +46,7 @@ void fragment() {
 	float a = hash(id) - 0.5;
 	float b = hash(id + vec2(17.0, 43.0)) - 0.5;
 	float near = 1.0 - smoothstep(detail_near, detail_far, length(VERTEX));
-	vec3 color = COLOR.rgb;
+	vec3 color = COLOR.rgb * (1.0 + lift);
 	color *= 1.0 + a * 2.0 * cell_tone[kind] * near;
 	color *= vec3(1.0 + b * cell_tint[kind] * near, 1.0, 1.0 - b * cell_tint[kind] * near);
 	// Grandes plaques, visibles de loin.
