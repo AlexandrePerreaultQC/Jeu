@@ -16,7 +16,7 @@ const Tracks := preload("res://src/game/tracks.gd")
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
-const PUBLIC_EVENTS := ["died", "gates", "over"]
+const PUBLIC_EVENTS := ["died", "gates", "over", "crown"]
 const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused"]
 
 var sim: MatchSim
@@ -32,9 +32,10 @@ var _sent := {}    ## id -> traces déjà envoyées (Tracks.new_sent)
 
 
 func start(data: IslandData, match_seed: int, humans: int,
-		mode := Rules.DEFAULT_MODE) -> void:
+		mode := Rules.DEFAULT_MODE, crowned := "") -> void:
 	sim = MatchSim.new()
 	sim.setup(data, match_seed, humans, mode)
+	sim.crown.inherit(sim, crowned, match_seed) # « crowned » : voir Crown.load_memory
 	_sent.clear()
 	nav = NavGrid.new()
 	nav.setup(data)
@@ -118,6 +119,7 @@ func _allies(f: Fighter) -> Array[Dictionary]:
 	for mate in sim.members(f.team):
 		if mate != f:
 			out.append({"id": mate.id, "pos": mate.pos, "heading": mate.heading, "alive": mate.alive,
+					"crown": sim.crown.has(mate.id),
 					"hp": mate.hp, "armor": mate.armor, "shield": mate.shield,
 					"weapons": mate.weapons.duplicate(), "slot": mate.active_slot})
 	return out
@@ -132,7 +134,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
 					"weapon": o.weapon(), "armor": o.armor, "human": o.human, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw,
-					"crouch": o.crouched,
+					"crouch": o.crouched, "crown": sim.crown.has(o.id),
 					"stowed": o.weapons[1 - o.active_slot],
 					"mount": o.mount.kind if o.mount != null else ""})
 	var loot: Array[Dictionary] = []
@@ -151,12 +153,13 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"mount_hp": f.mount.hp if f.mount != null else 0.0,
 			"mount_near": horse.kind if horse != null else "",
 			"chest_near": sim.chests.prompt(sim, f),
-			"trade": Trading.offer(sim, f)}
+			"trade": Trading.offer(sim, f), "crown": sim.crown.has(f.id)}
 	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "teams": sim.teams_alive(), "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"chests": sim.chests.open_ids(eye, Rules.SEE_LOOT),
 			"creatures": sim.population.infos(eye, Rules.SEE_CREATURES),
-			"allies": _allies(f), "wear": sim.tracks.clock}
+			"allies": _allies(f), "wear": sim.tracks.clock,
+			"crowns": sim.crown.marks(sim, f.id, eye)}
 
 
 ## Message d'un joueur : types et valeurs vérifiés, tout le reste est ignoré.

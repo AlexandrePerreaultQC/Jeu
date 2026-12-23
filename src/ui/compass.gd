@@ -17,6 +17,7 @@ var castle := 0.0            ## direction du château depuis le joueur
 var distance := 0
 var opened := false
 var allies := PackedFloat32Array() ## directions des coéquipiers debout
+var crowns := PackedFloat32Array() ## directions des autres porteurs de couronne
 
 
 func _init() -> void:
@@ -49,6 +50,16 @@ func _write(text: String, x: float, y: float, font_size: int, color: Color) -> v
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
+## Petite couronne dorée cernée de noir, centrée sur « at » (boussole et carte).
+static func draw_crown(on: CanvasItem, at: Vector2, scale_px: float) -> void:
+	var shape := PackedVector2Array()
+	for p: Vector2 in [Vector2(-9, 6), Vector2(-10, -7), Vector2(-4.5, -1.5), Vector2(0, -9),
+			Vector2(4.5, -1.5), Vector2(10, -7), Vector2(9, 6)]:
+		shape.append(at + p * scale_px)
+	on.draw_colored_polygon(shape, CASTLE)
+	on.draw_polyline(shape + PackedVector2Array([shape[0]]), Color.BLACK, 2.0, true)
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BACK)
 	for angle in range(0, 360, TICK_STEP):
@@ -72,5 +83,9 @@ func _draw() -> void:
 		var mark := PackedVector2Array([top + Vector2(-7, -3), top + Vector2(7, -3), top + Vector2(0, 10)])
 		draw_colored_polygon(mark, Rules.ALLY_COLOR)
 		draw_polyline(mark + PackedVector2Array([mark[0]]), Color.BLACK, 1.5)
+	# Les couronnes adverses : retenues au bord du bandeau elles aussi.
+	for angle in crowns:
+		var base := Vector2(clampf(x_of(angle), 10.0, size.x - 10.0), 11.0)
+		draw_crown(self, base, 1.0)
 	_write("Château %d m%s" % [distance, " (ouvert)" if opened else ""],
 			clampf(at.x, 70.0, size.x - 70.0), size.y + 16.0, 14, CASTLE)

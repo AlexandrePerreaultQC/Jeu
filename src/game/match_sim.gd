@@ -12,6 +12,7 @@ const Trading := preload("res://src/game/trading.gd")
 const Chests := preload("res://src/game/chests.gd")
 const Population := preload("res://src/creatures/population.gd")
 const Tracks := preload("res://src/game/tracks.gd")
+const Crown := preload("res://src/game/crown.gd")
 
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
@@ -38,6 +39,7 @@ var alive_count := 0
 var population := Population.new() ## animaux et habitants
 var chests := Chests.new()
 var tracks := Tracks.new()
+var crown := Crown.new()
 var loot: Dictionary = {}
 var winner_id := 0
 var winner_team := -1
@@ -85,6 +87,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_budget.clear()
 	_tired_at.clear()
 	tracks.setup()
+	crown.reset()
 	_roll_wanted.clear()
 	_hits.clear()
 	for key: String in counts:
@@ -1086,6 +1089,8 @@ func _resolve(hp_before: Dictionary) -> void:
 				f.rank = left + 1 + k
 		for f in dead:
 			_die(f, killer[f.id].by, killer[f.id].cause)
+		for f in dead:
+			crown.fallen(self, f, killer[f.id].by)
 		alive_count = after
 	if teams_alive() <= 1:
 		for f in fighters:

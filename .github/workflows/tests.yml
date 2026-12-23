@@ -63,6 +63,9 @@ jobs:
       - name: Traces
         run: '"$GODOT" --headless --path . -s tests/tracks_test.gd'
 
+      - name: Couronne
+        run: '"$GODOT" --headless --path . -s tests/crown_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 
