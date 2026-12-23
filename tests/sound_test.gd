@@ -68,6 +68,9 @@ func _run() -> void:
 	_test_signals()
 	_test_silences()
 	_test_movement()
+	_test_frozen()
+	_test_crouched_gestures()
+	_test_outlaw_alarm()
 	_test_cost()
 	_close()
 	await _test_game()
@@ -327,8 +330,14 @@ func _close() -> void:
 
 func _tick(seconds := STEP) -> void:
 	for k in maxi(roundi(seconds / STEP), 1):
-		_game._process(STEP)
-		_sounds._process(STEP)
+		_frame(STEP)
+
+
+## Une image d'une partie qui avance : un serveur vivant fait avancer l'heure.
+func _frame(delta: float) -> void:
+	_client.time += delta
+	_game._process(delta)
+	_sounds._process(delta)
 
 
 func _near(distance: float) -> Vector3:
@@ -488,8 +497,7 @@ func _listen(distance: float, more: Dictionary, seconds := 2.0) -> Array[Diction
 	_names()
 	_fighter(2, distance, more)
 	for k in roundi(seconds / STEP):
-		_game._process(STEP)
-		_sounds._process(STEP)
+		_frame(STEP)
 	var out := _heard.duplicate()
 	_names()
 	return out
@@ -535,6 +543,98 @@ func _test_movement() -> void:
 	_client.me.draw = -1.0
 
 
+## Partie gagnée ou serveur muet : le dernier instantané garde des vitesses, sans bruit.
+func _test_frozen() -> void:
+	_client.fighters.clear()
+	_client.creatures.clear()
+	_tick(1.5)
+	_fighter(2, 4.0, {"speed": Rules.RUN_SPEED})
+	_fighter(3, 6.0, {"speed": 11.0, "mount": "horse"})
+	_creature(1300, "deer", 10.0, 1.0)
+	_player.velocity = Vector3(Rules.RUN_SPEED, 0, 0)
+	_tick(1.0)
+	_check(not _names().is_empty(), "partie en cours : aucun bruit")
+	_creature(1300, "deer", 10.0, 7.0) # se mettrait à fuir
+	_client.winner_id = 1
+	_tick(2.0)
+	_expect([], "après la victoire, on marche encore à l'oreille")
+	_client.winner_id = 0
+	_tick(1.0)
+	_names()
+	# Connexion perdue : plus d'instantané, donc l'heure s'arrête.
+	for k in roundi((Catalog.STALE_SECONDS + 0.1) / STEP):
+		_game._process(STEP)
+		_sounds._process(STEP)
+	_names()
+	for k in 40:
+		_game._process(STEP)
+		_sounds._process(STEP)
+	_expect([], "sans instantané nouveau, on marche encore à l'oreille")
+	_tick(1.0)
+	_check(not _names().is_empty(), "le serveur revient : toujours muet")
+	_player.velocity = Vector3.ZERO
+	_client.fighters.clear()
+	_client.creatures.clear()
+
+
+## Les gestes possibles accroupi (le serveur relève pour bander l'arc) sont étouffés.
+func _test_crouched_gestures() -> void:
+	_client.fighters.clear()
+	_tick(1.5)
+	_names()
+	var quiet: Dictionary = Catalog.CROUCH_QUIET
+	for event: Array in [["pickup", _client.item_picked], ["chest_open", _client.chest_opened]]:
+		var signal_: Signal = event[1]
+		_fighter(2, 3.0)
+		signal_.emit(2, 0)
+		var loud: float = _heard[0].gain
+		_names()
+		_fighter(2, 3.0, {"crouch": true})
+		signal_.emit(2, 0)
+		_check(_heard.size() == 1 and is_equal_approx(_heard[0].gain, loud * quiet.gain),
+				"%s accroupi : %s" % [event[0], _heard])
+		_names()
+		_fighter(2, float(Catalog.SOUNDS[event[0]].range) * float(quiet.reach) + 1.0, {"crouch": true})
+		signal_.emit(2, 0)
+		_expect([], "%s accroupi porte trop loin" % event[0])
+		_player.crouching = true
+		signal_.emit(1, 0)
+		_check(_heard.size() == 1 and _heard[0].own and is_equal_approx(_heard[0].gain, quiet.gain),
+				"%s, moi accroupi : %s" % [event[0], _heard])
+		_names()
+		_player.crouching = false
+		_client.fighters.clear()
+	_player.crouching = true
+	_client.me.hp = 40.0
+	_client.me.heal_left = 2.0
+	_tick()
+	_client.me.heal_left = 0.0
+	_client.me.hp = 70.0
+	_tick()
+	_check(_heard.size() == 2 and _heard.all(func(h: Dictionary) -> bool:
+			return is_equal_approx(h.gain, quiet.gain)), "soin accroupi : %s" % [_heard])
+	_names()
+	_player.crouching = false
+	# Un coup reçu, lui, ne s'étouffe pas.
+	_fighter(2, 3.0, {"crouch": true})
+	_client.fighter_hurt.emit(2, 0, 5.0)
+	_check(_heard.size() == 1 and is_equal_approx(_heard[0].gain, Catalog.MIST_HURT_GAIN), "cri étouffé")
+	_names()
+	_client.fighters.clear()
+
+
+func _test_outlaw_alarm() -> void:
+	_client.creatures.clear()
+	_creature(1002, "bandit", 3.0)
+	_client.crime_seen.emit("theft")
+	_expect([], "un bandit donne l'alarme")
+	_creature(1003, "farmer", 9.0)
+	_client.crime_seen.emit("theft")
+	_check(_heard.size() == 1 and _heard[0].pos.is_equal_approx(_near(9.0)), "l'alarme sort d'un bandit")
+	_names()
+	_client.creatures.clear()
+
+
 ## Cinquante combattants qui courent autour de moi, et vingt bêtes.
 func _test_cost() -> void:
 	_client.fighters.clear()
@@ -545,8 +645,7 @@ func _test_cost() -> void:
 	const FRAMES := 600
 	var from := Time.get_ticks_usec()
 	for k in FRAMES:
-		_game._process(1.0 / 60.0)
-		_sounds._process(1.0 / 60.0)
+		_frame(1.0 / 60.0)
 		_check_pool()
 	var each := (Time.get_ticks_usec() - from) / 1000.0 / FRAMES
 	print("coût avec 50 combattants et 20 bêtes : %.3f ms par image, %d sons en 10 s" % [each, _heard.size()])

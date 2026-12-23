@@ -353,6 +353,10 @@ const GAITS: Array[Dictionary] = [
 const HOOF_MIN_SPEED := 0.6
 ## Un combattant accroupi : ses autres bruits (arc qu'on bande…) sont aussi étouffés.
 const CROUCH_QUIET := {"gain": 0.4, "reach": 0.4}
+## Gestes (clés d'EVENTS) qu'un accroupi fait discrètement. Coups, blessures et morts
+## s'entendent toujours autant.
+const DISCREET: Array[String] = ["pickup", "chest", "heal", "heal_done"]
+const STALE_SECONDS := 0.5 ## sans instantané nouveau depuis ce temps : plus de pas
 
 
 static func entry(name: String) -> Dictionary:

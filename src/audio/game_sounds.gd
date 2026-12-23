@@ -28,6 +28,9 @@ var _predicted := 0.0 ## ma roulade, entendue sans attendre le serveur
 var _heal := 0.0
 var _hp := 0.0
 var _interrupted := false
+var _live := true   ## la partie avance : sinon plus un pas, plus une bête
+var _time := -1.0   ## heure du dernier instantané
+var _stale := 0.0   ## secondes sans instantané nouveau
 
 
 func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Surface) -> void:
@@ -64,6 +67,7 @@ func _process(delta: float) -> void:
 		return
 	_clock += delta
 	_predicted = maxf(_predicted - delta, 0.0)
+	_watch_link(delta)
 	_me(delta)
 	if _client == null:
 		return
@@ -81,6 +85,18 @@ func _process(delta: float) -> void:
 
 
 # --- Ce qu'on voit bouger ------------------------------------------------------
+
+## La partie finie, ou le serveur muet : le dernier instantané reste à l'écran, avec des
+## vitesses figées qu'il ne faut plus entendre.
+func _watch_link(delta: float) -> void:
+	if _client == null:
+		return
+	if _client.time != _time:
+		_time = _client.time
+		_stale = 0.0
+	else:
+		_stale += delta
+	_live = _client.winner_id == 0 and _stale < Catalog.STALE_SECONDS
 
 func _state(id: int) -> Dictionary:
 	if not _seen.has(id):
@@ -106,6 +122,9 @@ func _follow(id: int, info: Dictionary, kind: String, delta: float) -> void:
 		_at(Catalog.EVENTS.draw, pos, state.crouch)
 	state.draw = draws
 	var animal := kind != "" and not Creatures.is_resident(kind)
+	if not _live:
+		state.phase = 0.5
+		return
 	if animal:
 		_watch_run(state, kind, pos, speed)
 	if pos.distance_squared_to(_sounds.listener) > HEAR * HEAR:
@@ -146,7 +165,7 @@ func _me(delta: float) -> void:
 	var grounded := true
 	if _player.has_method("is_on_floor"):
 		grounded = _player.call("is_on_floor") or _player.get("swimming") == true
-	if grounded and _player.get("flying") != true:
+	if _live and grounded and _player.get("flying") != true:
 		if mount != "":
 			_hooves(state, pos, speed, delta, true)
 		elif state.roll <= 0.0:
@@ -166,9 +185,9 @@ func _my_gestures(state: Dictionary, crouch: bool) -> void:
 	var hp: float = me.get("hp", 0.0)
 	if heal > 0.0 and _heal <= 0.0:
 		_interrupted = false
-		_sounds.play_own(Catalog.EVENTS.heal)
+		_mine(Catalog.EVENTS.heal, crouch)
 	elif heal <= 0.0 and _heal > 0.0 and not _interrupted and hp > _hp:
-		_sounds.play_own(Catalog.EVENTS.heal_done)
+		_mine(Catalog.EVENTS.heal_done, crouch)
 	_heal = heal
 	_hp = hp
 
@@ -234,20 +253,26 @@ func _source(id: int, recent := false) -> Dictionary:
 func _emit(name: String, source: Dictionary, gain := 1.0) -> void:
 	if name == "" or source.is_empty():
 		return
+	var quiet: bool = source.crouch and _discreet(name)
 	if source.mine:
-		_sounds.play_own(name, gain)
+		_mine(name, quiet, gain)
 	else:
-		_sounds.play(name, source.pos, gain)
+		_at(name, source.pos, quiet, gain)
+
+
+## Un geste qu'on fait sans bruit quand on est accroupi (Catalog.DISCREET) ?
+func _discreet(name: String) -> bool:
+	return Catalog.DISCREET.any(func(event: String) -> bool: return Catalog.EVENTS[event] == name)
 
 
 ## Un bruit discret, étouffé encore quand son auteur est accroupi.
-func _at(name: String, pos: Vector3, crouch: bool) -> void:
+func _at(name: String, pos: Vector3, crouch: bool, gain := 1.0) -> void:
 	var quiet := Catalog.CROUCH_QUIET
-	_sounds.play(name, pos, quiet.gain if crouch else 1.0, quiet.reach if crouch else 1.0)
+	_sounds.play(name, pos, gain * (quiet.gain if crouch else 1.0), quiet.reach if crouch else 1.0)
 
 
-func _mine(name: String, crouch: bool) -> void:
-	_sounds.play_own(name, Catalog.CROUCH_QUIET.gain if crouch else 1.0)
+func _mine(name: String, crouch: bool, gain := 1.0) -> void:
+	_sounds.play_own(name, gain * (Catalog.CROUCH_QUIET.gain if crouch else 1.0))
 
 
 func _animal(source: Dictionary) -> bool:
@@ -375,12 +400,13 @@ func _on_gates() -> void:
 	_sounds.play_own(Catalog.EVENTS.gates)
 
 
-## L'alarme sort de la bouche du garde visible le plus proche, sinon d'un témoin.
+## L'alarme sort de la bouche du garde visible le plus proche, sinon d'un témoin ; jamais
+## d'un hors-la-loi.
 func _on_crime(_crime: String) -> void:
 	var best := {}
 	var best_score := INF
 	for info: Dictionary in _client.creatures.values():
-		if not Creatures.is_resident(info.kind):
+		if not Creatures.is_resident(info.kind) or Creatures.KINDS[info.kind].get("outlaw", false):
 			continue
 		var score := _sounds.listener.distance_to(info.pos)
 		if Creatures.KINDS[info.kind].temper != "guard":
