@@ -289,6 +289,7 @@ func _update_player(delta: float) -> void:
 	_anim.shield = me.get("shield", 0)
 	_anim.guard = me.get("guard", false)
 	_anim.stagger = float(me.get("stagger", 0.0)) > 0.0
+	_anim.climbing = _player.get("climbing") == true
 	_anim.aiming = _player.get("aiming") == true
 	var draw: float = me.get("draw", -1.0)
 	_anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0

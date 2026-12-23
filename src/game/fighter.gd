@@ -12,6 +12,7 @@ class Intent extends RefCounted:
 	var block := false             ## maintenu
 	var crouch := false           ## maintenu : veut être accroupi
 	var lower := false             ## geste unique : abaisser l'arc sans tirer (bots)
+	var climb := false             ## maintenu : grimpe au mur
 	var roll := false              ## geste unique
 	var roll_dir := Vector3.ZERO
 	# Gestes uniques : MatchSim les remet à -1 ou false après usage.
@@ -93,6 +94,11 @@ var rider := 0                     ## pour une monture : numéro du cavalier
 var lift := 0.0                    ## hauteur gagnée en selle
 var aiming := false                ## humain qui vise (bouton de garde, arme de tir)
 var crouched := false              ## réellement accroupi (MatchSim en décide)
+var climbing := false              ## agrippé à un mur (MatchSim en décide)
+# Humains : hauteur permise en l'air (MatchSim._height_allowed).
+var air_ceiling := 0.0
+var air_time := 0.0
+var rise_left := 0.0               ## mètres d'escalade qu'il peut encore gagner
 
 
 ## Arme réellement en main ; « fists » si la case est vide.

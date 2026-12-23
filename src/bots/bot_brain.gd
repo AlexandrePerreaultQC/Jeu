@@ -402,7 +402,7 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	# Touché sans voir le tireur : on va voir de son côté.
 	if sim.time - f.last_hurt_time < 4.0 and f.last_hurt_by > 0 and _armed():
 		var shooter: Fighter = sim.being(f.last_hurt_by)
-		if shooter.alive and pos.distance_to(_flat(shooter.pos)) < 90.0:
+		if shooter.alive and pos.distance_to(_flat(shooter.pos)) < 90.0 and _reachable(sim, shooter):
 			mode = Mode.HUNT
 			_run = true
 			if _approach(nav, pos, _flat(shooter.pos)):
@@ -471,7 +471,7 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 		var gap := pos.distance_to(_flat(other.pos))
 		if other.crouched and other != _enemy and gap > reach * sim.sight_factor(other):
 			continue
-		if _overlooks(sim, other, gap):
+		if _overlooks(sim, other, gap) or not _reachable(sim, other):
 			continue
 		if not sim.ground.line_clear(eye, other.pos + Vector3.UP * Rules.SHOT_HEIGHT):
 			continue
@@ -482,6 +482,19 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 		_spotted = maxf(sim.time, Rules.TRUCE)
 		_engaged = -1.0
 	_enemy_seen = found != null
+
+
+## En hauteur (toit, muraille), hors d'atteinte d'un coup : les bots ne grimpent pas.
+func _perched(sim: MatchSim, other: Fighter) -> bool:
+	return other.pos.y - sim.ground.ground_y(other.pos.x, other.pos.z) >= Rules.MELEE_HEIGHT
+
+
+## Peut-on l'atteindre ? Un perché, seulement d'une flèche qui passe.
+func _reachable(sim: MatchSim, other: Fighter) -> bool:
+	if not _perched(sim, other):
+		return true
+	return _ranged_slot() >= 0 and f.arrows > 0 and sim.ground.line_clear(
+			f.pos + Vector3.UP * Rules.SHOT_HEIGHT, other.pos + Vector3.UP * Rules.SHOT_HEIGHT)
 
 
 ## Ne remarque pas quelqu'un de caché (buisson, hautes herbes).
@@ -516,7 +529,7 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 	# Un échange coûte 0,3 s : on ne change pas au moindre pas.
 	var far := 7.0 if f.active_slot == ranged else 9.0
 	if ranged >= 0 and f.arrows > 0 and (melee < 0 or f.weapons[melee] == ""
-			or (gap > far and sim.time >= _melee_until)):
+			or (gap > far and sim.time >= _melee_until) or _perched(sim, _enemy)):
 		slot = ranged
 	elif melee >= 0:
 		slot = melee
@@ -939,7 +952,7 @@ func _hunt(sim: MatchSim, nav: NavGrid, pos: Vector2, reach: float) -> bool:
 			continue
 		var dist := pos.distance_to(_flat(other.pos))
 		if dist < best and _flat(other.pos).length() < float(sim.mist.radius) \
-				and not _overlooks(sim, other, dist):
+				and not _overlooks(sim, other, dist) and _reachable(sim, other):
 			best = dist
 			prey = other
 	if prey == null or best < 3.0:

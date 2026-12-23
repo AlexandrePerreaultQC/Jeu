@@ -4,6 +4,7 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const Homes := preload("res://src/world/homes.gd")
+const Climbing := preload("res://src/game/climbing.gd")
 
 const HASH := 64.0           ## côté des cases de recherche des bâtiments
 const DEPTH := 6.0           ## fondations sous le pied d'un bâtiment
@@ -21,6 +22,7 @@ const COVERS := {
 
 var gates_open := false
 var homes := Homes.new()     ## bâtiments où l'on entre
+var climbing := Climbing.new()
 
 var _data: IslandData
 var _bridges: Array[Dictionary] = []
@@ -35,6 +37,7 @@ func setup(data: IslandData) -> void:
 	_boxes.clear()
 	_turrets = data.keep_turrets()
 	homes.setup(data)
+	climbing.setup(data)
 	_covers.clear()
 	for sort: String in COVERS:
 		var cells := {}

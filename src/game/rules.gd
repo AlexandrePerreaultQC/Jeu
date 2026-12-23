@@ -90,6 +90,24 @@ const RUN_REARM := 25.0
 ## fois la vitesse à 0 PV (marche, course et gestes ; pas la roulade ni la nage).
 const HURT_BELOW := 75.0
 const HURT_SLOWEST := 0.85
+## Escalade (climbing.gd) : Espace tenu en avançant contre un mur. Ce qui se grimpe :
+## les maisons et les murailles de bourg. Jamais le château ni les tours.
+const CLIMBABLE: Array[String] = ["town_wall", "hut", "house", "manor"]
+const CLIMB_SPEED := 2.6        ## m/s vers le haut (les blessés grimpent moins vite)
+const CLIMB_PUSH := 1.6         ## m/s vers le mur, pour passer le rebord
+const CLIMB_DRAIN := 12.0       ## endurance par seconde ; à zéro on retombe
+const CLIMB_REACH := 0.8        ## distance au mur, depuis l'axe du corps
+const CLIMB_OVER := 0.25        ## les pieds dépassent le rebord de cela avant de lâcher
+const CLIMB_BODY := 0.35        ## rayon du corps, pour tenir au bord
+const CLIMB_ROOF_THICK := 0.2   ## épaisseur d'un pan de toit (collision)
+## Ce que le serveur accepte d'un humain en hauteur.
+const JUMP_ALLOW := 2.4         ## au-dessus d'un appui : saut, rocher, pente
+const CLIMB_STEP := 0.4         ## marche gagnée sans grimper
+const CLIMB_MARGIN := 0.8       ## mètres d'avance verticale tolérés
+const AIR_GRACE := 0.8          ## secondes en l'air avant que le plafond descende
+const AIR_SINK := 4.0           ## m/s
+const CASTLE_KEEP_OUT := 8.0    ## autour de l'enceinte fermée : pas d'escalade
+
 const RECOVERY := 0.2          ## après l'impact
 const SWAP_SECONDS := 0.3
 const ROLL_COST := 25.0

@@ -7,6 +7,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
+const Climbing := preload("res://src/game/climbing.gd")
 
 ## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
 signal action_requested(action: String, value: int)
@@ -69,6 +70,7 @@ var ride_heading := 0.0     ## la monture regarde où elle va, le cavalier où i
 var trading := false        ## le panneau d'échange est ouvert : 1 à 4 choisissent
 
 var flying := false
+var climbing := false         ## agrippé à un mur, à envoyer au serveur
 var swimming := false
 var heading := 0.0 ## rotation Y du personnage ; l'avant est -Z
 var rescue_count := 0
@@ -82,6 +84,7 @@ var _legs: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _phase := 0.0
+var _climbing: Climbing     ## murs de l'île, créé au premier besoin
 var _hand: Node3D
 var _shield: Node3D
 var _distance := 5.0     ## recul choisi à la molette
@@ -453,6 +456,7 @@ func _physics_process(delta: float) -> void:
 	_update_crouch(delta)
 	_update_aim(delta)
 	if flying:
+		climbing = false
 		_roll_wait = 0.0
 		_roll_left = 0.0
 		_fly(delta)
@@ -477,6 +481,8 @@ func _walk_or_swim(delta: float) -> void:
 	# Seule la mer est profonde : les rivières se traversent à gué.
 	swimming = data != null and p.y <= SWIM_Y + 0.15 and data.height_at(p.x, p.z) < SWIM_Y
 	var flat := Vector3(move_dir.x, 0.0, move_dir.z).limit_length(1.0)
+	var wall := _wall_to_climb(flat)
+	climbing = not wall.is_empty()
 	var speed := _ground_speed()
 	if swimming:
 		speed = minf(SWIM_RUN_SPEED if _may_run() else SWIM_SPEED, speed)
@@ -496,7 +502,14 @@ func _walk_or_swim(delta: float) -> void:
 		pace = Vector2(velocity.x, velocity.z).move_toward(pace, float(ride.grip) * delta)
 	velocity.x = pace.x
 	velocity.z = pace.y
-	if swimming:
+	if climbing:
+		var toward: Vector2 = wall.toward
+		velocity = Vector3(toward.x * Rules.CLIMB_PUSH,
+				Rules.CLIMB_SPEED * Rules.hurt_pace(combat.get("hp", Rules.MAX_HP)),
+				toward.y * Rules.CLIMB_PUSH)
+		heading = atan2(-toward.x, -toward.y)
+		_model.rotation.y = heading
+	elif swimming:
 		velocity.y = move_toward(velocity.y, clampf((SWIM_Y - p.y) * 4.0, -3.0, 3.0), 30.0 * delta)
 	elif not is_on_floor():
 		velocity.y = maxf(velocity.y - GRAVITY * delta, -50.0)
@@ -508,6 +521,25 @@ func _walk_or_swim(delta: float) -> void:
 	move_and_slide()
 	if grounded and velocity.y <= 0.0 and is_on_wall() and flat.length() > 0.1:
 		_try_step(before, wanted)
+
+
+## Le mur qu'on grimpe : Espace tenu en avançant contre lui, à pied et avec du
+## souffle (le serveur juge de même). {} sinon.
+func _wall_to_climb(flat: Vector3) -> Dictionary:
+	if not wants_jump or flat == Vector3.ZERO or data == null or not controls_enabled \
+			or not ride.is_empty() or swimming or _roll_left > 0.0:
+		return {}
+	# Une petite réserve : le serveur voit le souffle s'épuiser un peu avant nous.
+	if not combat.is_empty() and (combat.get("winded", false) or combat.stagger > 0.0
+			or combat.stamina <= Rules.CLIMB_DRAIN * 0.3):
+		return {}
+	if _climbing == null:
+		_climbing = Climbing.new()
+		_climbing.setup(data)
+	var wall := _climbing.wall_near(global_position)
+	if wall.is_empty() or (wall.toward as Vector2).dot(Vector2(flat.x, flat.z).normalized()) < 0.3:
+		return {}
+	return wall
 
 
 ## S'écarte des autres combattants, sans entrer dans les murs. Fait chez le joueur :
@@ -573,7 +605,7 @@ func _animate(delta: float) -> void:
 	var speed := flat.length()
 	if speed > 0.3:
 		ride_heading = lerp_angle(ride_heading, atan2(-velocity.x, -velocity.z), minf(delta * 9.0, 1.0))
-	if speed > 0.3 and _roll_left <= 0.0:
+	if speed > 0.3 and _roll_left <= 0.0 and not climbing:
 		heading = lerp_angle(heading, atan2(-velocity.x, -velocity.z), minf(delta * 12.0, 1.0))
 		_model.rotation.y = heading
 		_phase += delta * (4.0 + speed * 1.1)
@@ -583,11 +615,11 @@ func _animate(delta: float) -> void:
 			Vector2.UP.rotated(-_yaw.rotation.y)) < -0.1
 	var drawing: bool = not combat.is_empty() and combat.get("draw", -1.0) >= 0.0
 	if (wants_attack or wants_block or swinging or drawing or backing) and _yaw != null \
-			and _roll_left <= 0.0:
+			and _roll_left <= 0.0 and not climbing:
 		heading = _yaw.rotation.y
 		_model.rotation.y = heading
 	aim_pitch = 0.0
-	if (aiming or drawing) and _camera != null and _roll_left <= 0.0: # regarde la cible, pas l'axe de la caméra
+	if (aiming or drawing) and _camera != null and _roll_left <= 0.0 and not climbing: # regarde la cible, pas l'axe de la caméra
 		var aim := aim_direction()
 		heading = atan2(-aim.x, -aim.z)
 		_model.rotation.y = heading
@@ -612,6 +644,10 @@ func _animate(delta: float) -> void:
 			_arms[i].rotation.x = -swing * side * 0.8
 			_legs[i].rotation.x = CombatAnim.crouch_leg(i, swing * side, crouch_blend)
 		_knees[i].rotation.x = CombatAnim.crouch_knee(i, crouch_blend)
+		if climbing:
+			_arms[i].rotation.x = CombatAnim.CLIMB_ARM.x - CombatAnim.CLIMB_ARM.y * side * CombatAnim.climb_cycle()
+			_legs[i].rotation.x = CombatAnim.climb_leg(i)
+			_knees[i].rotation.x = CombatAnim.climb_knee(i)
 
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:

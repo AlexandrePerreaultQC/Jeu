@@ -47,7 +47,7 @@ var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0,
 		"hidden": false, "crouched": false, "wanted": false, "wanted_left": 0.0, "mount": "", "mount_hp": 0.0,
 		"mount_near": "", "trade": {}}
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
-## shield, guard, stagger, draw, crouch, stowed (arme rangée, "" sinon), mount}
+## shield, guard, stagger, draw, crouch, climb, stowed (arme rangée, "" sinon), mount}
 var fighters := {}
 ## Animaux et habitants proches : id -> {id, kind, pos, heading, speed, weapon, armor,
 ## shield, guard, stagger, rider (numéro du cavalier, 0 sinon)}
@@ -94,10 +94,10 @@ func update(delta: float) -> void:
 
 
 func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3,
-		block := false, crouch := false) -> void:
+		block := false, crouch := false, climb := false) -> void:
 	_attacked = _attacked or attack
 	_move = {"k": "move", "dir": dir, "run": run, "aim": aim, "attack": attack, "pos": pos,
-			"block": block, "crouch": crouch}
+			"block": block, "crouch": crouch, "climb": climb}
 
 
 ## action : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
