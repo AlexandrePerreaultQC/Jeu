@@ -14,6 +14,9 @@ const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const SeaShader := preload("res://shaders/sea.gdshader")
 const RiverShader := preload("res://shaders/river.gdshader")
 const BushShader := preload("res://shaders/bush.gdshader")
+const GroundShader := preload("res://shaders/ground.gdshader")
+const Style := preload("res://src/world/ground_style.gd")
+const GroundDetails := preload("res://src/view/ground_details.gd")
 
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -33,17 +36,17 @@ const DOOR_ANGLE := 1.54
 const PALM_HEIGHT := 5.8
 const PALM_LEAN := 1.3
 
-const SAND := Color(0.83, 0.72, 0.49)
-const SEABED := Color(0.62, 0.62, 0.45)
-const GRASS := Color(0.43, 0.61, 0.25)
-const GRASS_HIGH := Color(0.55, 0.62, 0.30)
-const FOREST := Color(0.27, 0.47, 0.22)
-const ROCK := Color(0.54, 0.49, 0.44)
-const SNOW := Color(0.93, 0.95, 0.97)
-const DIRT := Color(0.66, 0.51, 0.33)
-const BANK := Color(0.55, 0.47, 0.31)
-const PAVING := Color(0.62, 0.58, 0.51)
-const SOIL := Color(0.48, 0.33, 0.20)
+const SAND := Style.SAND
+const SEABED := Style.SEABED
+const GRASS := Style.GRASS
+const GRASS_HIGH := Style.GRASS_HIGH
+const FOREST := Style.FOREST
+const ROCK := Style.ROCK
+const SNOW := Style.SNOW
+const DIRT := Style.DIRT
+const BANK := Style.BANK
+const PAVING := Style.PAVING
+const SOIL := Style.SOIL
 
 const STONE := Color(0.66, 0.63, 0.58)
 const STONE_DARK := Color(0.50, 0.47, 0.45)
@@ -67,6 +70,7 @@ var lids: Array[Node3D] = []          ## couvercles des coffres, dans l'ordre de
 var _open_lids := {}
 
 var _solid: StandardMaterial3D
+var _details: GroundDetails     ## cailloux, touffes et fleurs près du joueur
 var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
 var _door_shapes: Array[CollisionShape3D] = []
@@ -98,6 +102,11 @@ func build(island) -> void:
 	_build_bushes()
 	_build_grass()
 	_flush_chunks()
+	_details = GroundDetails.new()
+	add_child(_details)
+	var marks := _ground_marks(data)
+	_details.setup(data, _solid, func(i: int) -> float:
+			return _ground_color(data, marks, i, data.heights[i], _up(data, i)).a)
 
 
 func open_gates() -> void:
@@ -191,41 +200,83 @@ static func _ground_marks(island: IslandData) -> PackedByteArray:
 
 
 ## Couleur du sol au point de grille i ; up = composante verticale de la normale.
+## L'alpha porte la sorte de sol (Style.KIND_*).
 static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h: float, up: float) -> Color:
 	var p: Vector2 = island.cell_pos(i)
 	var noise := fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
 	var patch := sin(p.x * 0.031 + sin(p.y * 0.017) * 2.0) * sin(p.y * 0.027)
+	var shore := Style.SHORE_LINE + Style.SHORE_WOBBLE \
+			* (sin(p.x * 0.093 + p.y * 0.041) + sin(p.y * 0.117 - p.x * 0.067) + noise - 0.5)
 	var c: Color
+	var kind := Style.KIND_GRASS
 	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 3.0:
 		c = PAVING
+		kind = Style.KIND_PAVING
 	elif h < -0.3:
-		c = SAND.lerp(SEABED, clampf(-h / 8.0, 0.0, 1.0))
+		c = Style.SAND_WET.lerp(SEABED, clampf(-h / 8.0, 0.0, 1.0))
+		kind = Style.KIND_SAND
 	elif island.road_dist[i] < 3.3 and island.river_dist[i] > 0.0:
 		c = DIRT
+		kind = Style.KIND_DIRT
 	elif marks[i] == 255:
 		c = SOIL
+		kind = Style.KIND_DIRT
 	elif island.river_dist[i] < 2.5:
 		c = BANK
-	elif island.inland[i] < 0.075 and h < 4.5:
-		c = SAND
+		kind = Style.KIND_DIRT
+	elif island.inland[i] < shore and h < 4.5:
+		c = Style.SAND_WET.lerp(SAND, clampf(h / Style.WET_HEIGHT, 0.0, 1.0))
+		kind = Style.KIND_SAND
 	elif h > 100.0 + 14.0 * patch and up > 0.55:
 		c = SNOW
-	elif up < 0.76:
+		kind = Style.KIND_PAVING
+	elif up < Style.ROCK_SLOPE:
 		c = ROCK.darkened(0.08 * noise)
+		kind = Style.KIND_ROCK
 	elif h > 82.0 + 10.0 * patch:
 		c = ROCK.lerp(GRASS_HIGH, 0.25)
+		kind = Style.KIND_ROCK
 	else:
 		c = GRASS.lerp(GRASS_HIGH, clampf((h - 15.0) / 55.0 + patch * 0.35, 0.0, 1.0))
+		if island.inland[i] < shore + Style.SHORE_DRY and h < 5.5: # herbe sèche du bord
+			c = c.lerp(SAND, 0.4)
 		for v in island.villages:
 			if v.tier == 3 and p.distance_to(v.pos) < v.radius - 3.0:
 				c = PAVING.lerp(DIRT, 0.25)
+				kind = Style.KIND_PAVING
 				break
 			elif v.tier == 2 and p.distance_to(v.pos) < v.radius * 0.45:
 				c = DIRT.lerp(c, 0.35)
+				kind = Style.KIND_DIRT
 				break
 		c = c.lerp(FOREST, marks[i] / 255.0)
-	var k := 0.96 + noise * 0.07
-	return Color(c.r * k, c.g * k, c.b * k)
+	var k := 0.97 + noise * 0.05
+	return Color(c.r * k, c.g * k, c.b * k, kind)
+
+
+## Une seule couleur pour un triangle du relief : la moyenne de ses coins, la roche si sa
+## propre pente l'exige, et un écart de clarté d'une facette à l'autre.
+static func _facet(ca: Color, cb: Color, cc: Color, a: Vector3, b: Vector3, c: Vector3) -> Color:
+	var color := Color((ca.r + cb.r + cc.r) / 3.0, (ca.g + cb.g + cc.g) / 3.0, (ca.b + cb.b + cc.b) / 3.0)
+	# La sorte du milieu : deux coins sur trois l'emportent.
+	var kind := maxf(minf(ca.a, cb.a), minf(maxf(ca.a, cb.a), cc.a))
+	if kind == Style.KIND_GRASS and (b - a).cross(c - a).normalized().y < Style.ROCK_SLOPE:
+		color = ROCK
+		kind = Style.KIND_ROCK
+	var x := a.x + b.x + c.x
+	var z := a.z + b.z + c.z
+	var tone := 1.0 + (fposmod(sin(x * 3.171 + z * 7.533) * 43758.5453, 1.0) - 0.5) * Style.FACET_TONE
+	return Color(color.r * tone, color.g * tone, color.b * tone, kind)
+
+
+static func _ground_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = GroundShader
+	m.set_shader_parameter("cell_size", PackedFloat32Array(Style.GRAIN_SIZE))
+	m.set_shader_parameter("cell_tone", PackedFloat32Array(Style.GRAIN_TONE))
+	m.set_shader_parameter("cell_tint", PackedFloat32Array(Style.GRAIN_TINT))
+	m.set_shader_parameter("cell_tilt", PackedFloat32Array(Style.GRAIN_TILT))
+	return m
 
 
 ## Composante verticale de la normale au point de grille i.
@@ -246,6 +297,7 @@ func _build_terrain() -> void:
 	for i in N * N:
 		if h[i] >= -12.0:
 			tones[i] = _ground_color(data, marks, i, h[i], _up(data, i))
+	var ground := _ground_material()
 	var root := Node3D.new()
 	root.name = "Relief"
 	add_child(root)
@@ -272,12 +324,12 @@ func _build_terrain() -> void:
 					var p01 := Vector3(x, h01, z + CELL)
 					var p11 := Vector3(x + CELL, h11, z + CELL)
 					# Même diagonale (10-01) que la collision de Jolt.
-					mb.shaded_tri(p00, p01, p10, tones[i], tones[i + N], tones[i + 1])
-					mb.shaded_tri(p10, p01, p11, tones[i + 1], tones[i + N], tones[i + N + 1])
+					mb.tri(p00, p01, p10, _facet(tones[i], tones[i + N], tones[i + 1], p00, p01, p10))
+					mb.tri(p10, p01, p11, _facet(tones[i + 1], tones[i + N], tones[i + N + 1], p10, p01, p11))
 			if mb.is_empty():
 				continue
 			var node := MeshInstance3D.new()
-			node.mesh = mb.mesh(_solid)
+			node.mesh = mb.mesh(ground)
 			node.position = centre
 			root.add_child(node)
 	var shape := HeightMapShape3D.new()
@@ -985,6 +1037,7 @@ func _build_bushes() -> void:
 func set_viewer(pos: Vector3) -> void:
 	bush_material.set_shader_parameter("viewer", pos)
 	grass_material.set_shader_parameter("viewer", pos)
+	_details.update(pos)
 
 
 # --- Hautes herbes -----------------------------------------------------------

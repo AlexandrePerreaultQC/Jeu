@@ -1,0 +1,56 @@
+extends RefCounted
+## Réglages du sol : couleurs, facettes et petits détails. Rien ici ne touche à la
+## simulation ni aux collisions.
+
+# Couleurs. Le soleil et le ciel les éclaircissent d'un bon tiers à l'écran : les tenir
+# un peu plus sombres que ce qu'on veut voir.
+const SAND := Color(0.72, 0.61, 0.43)
+const SAND_WET := Color(0.56, 0.45, 0.30)
+const SEABED := Color(0.56, 0.55, 0.40)
+const GRASS := Color(0.43, 0.61, 0.25)
+const GRASS_HIGH := Color(0.55, 0.62, 0.30)
+const FOREST := Color(0.27, 0.47, 0.22)
+const ROCK := Color(0.54, 0.49, 0.44)
+const SNOW := Color(0.93, 0.95, 0.97)
+const DIRT := Color(0.66, 0.51, 0.33)
+const BANK := Color(0.55, 0.47, 0.31)
+const PAVING := Color(0.62, 0.58, 0.51)
+const SOIL := Color(0.48, 0.33, 0.20)
+
+# Sorte de sol, rangée dans l'alpha de la couleur des sommets (le sol est opaque) : le
+# shader y choisit son grain.
+const KIND_SAND := 0.0
+const KIND_ROCK := 0.25
+const KIND_PAVING := 0.5
+const KIND_DIRT := 0.75
+const KIND_GRASS := 1.0
+
+const ROCK_SLOPE := 0.76      ## en dessous (composante verticale de la normale) : roche
+const SHORE_LINE := 0.075     ## part vers l'intérieur où finit le sable
+const SHORE_WOBBLE := 0.014   ## irrégularité de cette limite
+const SHORE_DRY := 0.022      ## largeur de la bande d'herbe sèche au bord du sable
+const WET_HEIGHT := 0.9       ## sous cette altitude, le sable est mouillé
+const FACET_TONE := 0.04      ## écart de clarté entre deux facettes voisines
+
+# Grain dessiné par le shader, dans l'ordre des sortes (sable, roche, pavés, terre, herbe) :
+# côté d'une petite facette en mètres, écart de clarté, écart de teinte, inclinaison de la
+# normale (la facette accroche plus ou moins la lumière).
+const GRAIN_SIZE: Array[float] = [0.9, 2.3, 1.5, 0.8, 1.1]
+const GRAIN_TONE: Array[float] = [0.035, 0.0, 0.0, 0.0, 0.0]
+const GRAIN_TINT: Array[float] = [0.02, 0.0, 0.0, 0.0, 0.0]
+const GRAIN_TILT: Array[float] = [0.04, 0.0, 0.0, 0.0, 0.0]
+
+# Petits objets posés au sol près du joueur (ground_details.gd). Tous bas (moins de
+# 25 cm) et sans collision : ils ne cachent personne et ne gênent aucun pas.
+# on : sorte de sol ; shape : « pebble », « shell », « tuft » ou « flower » ;
+# every : un essai tous les tant de m² ; size : rayon (ou hauteur) du plus petit au plus grand.
+const DETAIL_RANGE := 45.0 ## au-delà, rien n'est dessiné
+const DETAIL_CHUNK := 24.0 ## côté d'un morceau, un seul appel de dessin
+const DETAILS: Array[Dictionary] = [
+	{"on": KIND_SAND, "shape": "pebble", "every": 9.0, "size": [0.05, 0.16],
+			"colors": [Color(0.55, 0.50, 0.44), Color(0.66, 0.60, 0.50), Color(0.45, 0.40, 0.35)]},
+	{"on": KIND_SAND, "shape": "shell", "every": 16.0, "size": [0.06, 0.11],
+			"colors": [Color(0.86, 0.82, 0.74), Color(0.80, 0.60, 0.50)]},
+	{"on": KIND_SAND, "shape": "tuft", "every": 45.0, "size": [0.12, 0.22],
+			"colors": [Color(0.56, 0.55, 0.30), Color(0.66, 0.58, 0.34)]},
+]

@@ -1,0 +1,126 @@
+extends Node3D
+## Petits objets du sol (cailloux, coquillages, touffes, fleurs) autour du joueur, pour
+## donner de l'échelle. Affichage seul : faits au fil de la marche, sans collision. Le même
+## morceau d'île donne toujours les mêmes objets. Réglages : ground_style.gd.
+
+const IslandData := preload("res://src/world/island_data.gd")
+const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const Style := preload("res://src/world/ground_style.gd")
+
+const MOVE_STEP := 6.0 ## mètres marchés avant de chercher les morceaux à faire
+
+var _data: IslandData
+var _material: Material
+var _kind_at: Callable       ## case de la grille -> sorte de sol (Style.KIND_*)
+var _chunks := {}            ## Vector2i -> MeshInstance3D, ou null s'il n'y a rien
+var _wanted: Array[Vector2i] = []
+var _last := Vector3.INF
+
+
+func setup(data: IslandData, material: Material, kind_at: Callable) -> void:
+	_data = data
+	_material = material
+	_kind_at = kind_at
+
+
+## À chaque image ; un seul morceau est fait à la fois, pour éviter les à-coups.
+func update(viewer: Vector3) -> void:
+	if viewer.distance_squared_to(_last) > MOVE_STEP * MOVE_STEP:
+		_last = viewer
+		_plan(Vector2(viewer.x, viewer.z))
+	if not _wanted.is_empty():
+		var key: Vector2i = _wanted.pop_back()
+		_chunks[key] = _make(key)
+
+
+## Les morceaux à portée, les plus proches en fin de liste ; les lointains sont retirés.
+func _plan(at: Vector2) -> void:
+	var half := Style.DETAIL_CHUNK * 0.5
+	var reach := Style.DETAIL_RANGE + Style.DETAIL_CHUNK
+	_wanted.clear()
+	var centre := Vector2i((at / Style.DETAIL_CHUNK).floor())
+	var span := ceili(reach / Style.DETAIL_CHUNK)
+	for dz in range(-span, span + 1):
+		for dx in range(-span, span + 1):
+			var key := centre + Vector2i(dx, dz)
+			if not _chunks.has(key) and _centre(key).distance_to(at) < Style.DETAIL_RANGE + half:
+				_wanted.append(key)
+	_wanted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			return _centre(a).distance_squared_to(at) > _centre(b).distance_squared_to(at))
+	for key: Vector2i in _chunks.keys():
+		if _centre(key).distance_to(at) > reach + half:
+			if _chunks[key] != null:
+				_chunks[key].queue_free()
+			_chunks.erase(key)
+
+
+static func _centre(key: Vector2i) -> Vector2:
+	return (Vector2(key) + Vector2(0.5, 0.5)) * Style.DETAIL_CHUNK
+
+
+func _make(key: Vector2i) -> MeshInstance3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(_data.seed_value, key.x, key.y))
+	var side := Style.DETAIL_CHUNK
+	var corner := Vector2(key) * side
+	var middle := _centre(key)
+	var origin := Vector3(middle.x, _data.height_at(middle.x, middle.y), middle.y)
+	var mb := MeshBuilder.new()
+	for entry: Dictionary in Style.DETAILS:
+		for n in int(side * side / float(entry.every)):
+			var p := corner + Vector2(rng.randf(), rng.randf()) * side
+			var size := rng.randf_range(entry.size[0], entry.size[1])
+			var turn := rng.randf() * TAU
+			var color: Color = entry.colors[rng.randi() % entry.colors.size()]
+			if maxf(absf(p.x), absf(p.y)) > IslandData.HALF - 4.0:
+				continue
+			var i: int = _data.index_at(p.x, p.y)
+			if _data.blocked[i] != 0 or float(_kind_at.call(i)) != float(entry.on):
+				continue
+			var y: float = _data.height_at(p.x, p.y)
+			if y < 0.15:
+				continue
+			_shape(mb, entry.shape, Vector3(p.x, y, p.y) - origin, size, turn, color)
+	if mb.is_empty():
+		return null
+	var node := MeshInstance3D.new()
+	node.mesh = mb.mesh(_material)
+	node.position = origin
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = Style.DETAIL_RANGE + side * 0.5
+	add_child(node)
+	return node
+
+
+static func _shape(mb: MeshBuilder, shape: String, at: Vector3, size: float, turn: float,
+		color: Color) -> void:
+	var xf := Transform3D(Basis(Vector3.UP, turn), at)
+	match shape:
+		"pebble": # pyramide écrasée à cinq pans, un peu enfoncée
+			mb.cone(xf, Vector3(0, -size * 0.2, 0), size, size * 0.45, size * 0.7, 5, color)
+		"shell": # éventail posé à plat, un peu relevé
+			var tip := xf * Vector3(0, 0.02, size * 0.6)
+			for k in 4:
+				var a := -1.2 + k * 0.6
+				mb.tri(tip, xf * Vector3(sin(a + 0.6) * size, 0.04, -cos(a + 0.6) * size * 0.7),
+						xf * Vector3(sin(a) * size, 0.04, -cos(a) * size * 0.7),
+						color.darkened(0.12 * (k % 2)))
+		"tuft": # trois brins larges, visibles des deux côtés
+			for k in 3:
+				var lean := xf * Transform3D(Basis(Vector3.UP, k * TAU / 3.0), Vector3.ZERO)
+				var a := lean * Vector3(-size * 0.16, -0.02, 0.02)
+				var b := lean * Vector3(size * 0.16, -0.02, 0.02)
+				var c := lean * Vector3(0, size, size * 0.45)
+				mb.tri(a, b, c, color)
+				mb.tri(b, a, c, color)
+		"flower": # tige et tête en losange
+			var top := Vector3(0, size, 0)
+			var stem := Color(0.30, 0.46, 0.18)
+			mb.tri(xf * Vector3(-0.012, 0, 0), xf * Vector3(0.012, 0, 0), xf * top, stem)
+			mb.tri(xf * Vector3(0.012, 0, 0), xf * Vector3(-0.012, 0, 0), xf * top, stem)
+			const R := 0.055
+			for k in 4:
+				var a := k * PI * 0.5
+				var b := a + PI * 0.5
+				mb.tri(xf * (top + Vector3(0, 0.02, 0)), xf * (top + Vector3(cos(b) * R, 0, sin(b) * R)),
+						xf * (top + Vector3(cos(a) * R, 0, sin(a) * R)), color)
