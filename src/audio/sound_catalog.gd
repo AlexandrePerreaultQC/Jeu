@@ -11,6 +11,7 @@ extends RefCounted
 
 const VOICES := 24   ## lecteurs 3D, réutilisés
 const UI_VOICES := 6 ## lecteurs sans position (boutons, annonces, ce qui m'arrive)
+const FULL_WITHIN := 0.2 ## plein volume (jamais plus) jusqu'à cette part de la portée
 
 const SOUNDS := {
 	# --- Pas ----------------------------------------------------------------------

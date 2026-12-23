@@ -38,6 +38,11 @@ func _process(delta: float) -> void:
 	_clock += delta
 
 
+## Mêmes variantes et hauteurs d'une fois à l'autre : pour les mesures.
+func reseed(number: int) -> void:
+	_rng.seed = number
+
+
 ## Un son du monde. gain et reach multiplient le volume et la portée du catalogue.
 func play(name: String, pos: Vector3, gain := 1.0, reach := 1.0) -> bool:
 	var entry: Dictionary = Catalog.SOUNDS.get(name, {})
@@ -53,7 +58,9 @@ func play(name: String, pos: Vector3, gain := 1.0, reach := 1.0) -> bool:
 	var node: AudioStreamPlayer3D = voice.node
 	node.position = pos
 	node.max_distance = span
-	node.unit_size = span * 0.2 # plein volume au cinquième de la portée
+	node.unit_size = span * Catalog.FULL_WITHIN
+	# Sans ce plafond, le moteur amplifie tout ce qui est plus près que unit_size.
+	node.max_db = float(entry.volume) + linear_to_db(gain)
 	if not _start(voice, name, entry, gain):
 		return false
 	played.emit(name, pos, gain, false)

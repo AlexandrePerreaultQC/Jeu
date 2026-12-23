@@ -17,6 +17,7 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Creatures := preload("res://src/creatures/creature_catalog.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const OutputMeter := preload("res://tools/output_meter.gd")
 
 const TEMP := "user://sound_test_tmp.json"
 const STEP := 0.05
@@ -65,6 +66,7 @@ func _run() -> void:
 	_test_ambience()
 	_test_settings()
 	_test_pool()
+	await _test_output()
 	_test_signals()
 	_test_silences()
 	_test_movement()
@@ -297,6 +299,34 @@ func _test_pool() -> void:
 	_check(pool.busy() == 0, "arrêt")
 	root.remove_child(pool)
 	pool.free()
+
+
+## Ce qui sort : un son proche n'est pas amplifié au-delà du mien, et une mêlée ne sature pas.
+func _test_output() -> void:
+	Settings.apply({"master": 1.0, "effects": 1.0, "ambience": 1.0, "muted": false})
+	var meter := OutputMeter.new()
+	meter.open(self)
+	var pool := SoundPlayer.new()
+	root.add_child(pool)
+	pool.setup(_library)
+	await process_frame
+	var mine := await meter.peak(pool, func() -> void: pool.play_own("step_stone"))
+	var near := await meter.peak(pool, func() -> void: pool.play("step_stone", Vector3(0, 0, -1)))
+	var far := await meter.peak(pool, func() -> void: pool.play("step_stone", Vector3(0, 0, -5)))
+	print("sortie d'un pas : à moi %.1f dB, à 1 m %.1f dB, à 5 m %.1f dB" % [mine, near, far])
+	_check(mine > -40.0 and far > -60.0, "rien ne sort : la mesure ne vaut rien")
+	_check(near <= mine + 0.5, "à 1 m plus fort que moi : %.1f contre %.1f dB" % [near, mine])
+	_check(far <= near + 0.5, "à 5 m plus fort qu'à 1 m")
+	var melee := await meter.peak(pool, func() -> void:
+		for name: String in ["hit_heavy", "hit_blade", "block", "parry", "guard_break", "death"]:
+			pool.play_own(name)
+			pool.play(name, Vector3(0, 0, -1)))
+	print("mêlée de 12 sons : crête %.2f dB" % melee)
+	_check(melee < -0.5, "la mêlée atteint %.2f dB" % melee)
+	root.remove_child(pool)
+	pool.free()
+	meter.close()
+	Settings.apply(Settings.defaults())
 
 
 # --- Signaux ------------------------------------------------------------------
