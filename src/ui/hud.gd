@@ -57,6 +57,8 @@ signal watch_requested          ## bouton « Regarder la partie »
 signal challenges_requested     ## bouton « Défis »
 
 var can_choose := false ## hors ligne : on peut changer de mode à la fin
+var restart_help := "R : nouvelle partie" ## dans le rappel des touches
+var replay_hint := "R : rejouer" ## à l'écran de fin (en réseau : la salle, main.gd)
 var extra_choices: Array = [] ## à l'écran de fin, après les modes : des [clé, nom]
 var training := false   ## entraînement : ni aide des touches, ni compteurs de partie
 var show_results := false ## mort et spectateur : l'écran de fin est demandé
@@ -145,7 +147,8 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 	add_child(_compass)
 	_anchor(_compass, Vector2(0.5, 0), Vector2(0, 8))
 	_help = _label(18)
-	_help.text = HELP if client == null else match_help()
+	_help.text = HELP if client == null \
+			else match_help().replace("R : nouvelle partie", restart_help)
 	_help.visible = not training
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -164,6 +167,8 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.gates_opened.connect(_on_gates)
 		client.match_over.connect(_on_over)
 		client.crown_passed.connect(_on_crown)
+		client.fighter_left.connect(func(_id: int, who: String) -> void:
+			_announce("%s est parti : un bot prend sa place" % who, FADED))
 		client.fighter_blocked.connect(_on_blocked)
 		client.too_tired.connect(_on_tired)
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
@@ -420,7 +425,7 @@ func _build_end() -> void:
 	challenges.focus_mode = Control.FOCUS_NONE
 	challenges.pressed.connect(challenges_requested.emit)
 	buttons.add_child(challenges)
-	_centered(box, 26, GOLD).text = "R : rejouer"
+	_centered(box, 26, GOLD).text = replay_hint
 	if can_choose:
 		_centered(box, 20).text = "Ou changer de mode :"
 		var choice := ModeMenu.new()
@@ -597,7 +602,14 @@ func _who(id: int) -> String:
 	if _client.is_ally(id):
 		return "Votre allié"
 	var creature := _client.creature_title(id)
-	return creature if creature != "" else "Combattant %d" % id
+	if creature != "":
+		return creature
+	return _client.names.get(id, "Combattant %d" % id)
+
+
+## Un combattant en complément : son nom, ou « le combattant 7 ».
+func _of(id: int) -> String:
+	return _client.names[id] if _client.names.has(id) else "le " + _client.title(id)
 
 
 func _cause_name(cause: String) -> String:
@@ -609,17 +621,17 @@ func _on_died(id: int, by: int, cause: String, rank: int) -> void:
 	var color := TEXT
 	if cause == "mist" or by == 0:
 		text = "Vous avez péri dans la brume" if id == _client.my_id \
-				else "%s a péri dans la brume" % (_who(id) if _client.is_ally(id) else "Combattant %d" % id)
+				else "%s a péri dans la brume" % _who(id)
 	elif id == _client.my_id:
 		text = "%s vous a éliminé (%s)" % [_who(by), _cause_name(cause)]
 	elif by == _client.my_id:
-		text = "Vous avez éliminé le combattant %d (%s)" % [id, _cause_name(cause)]
+		text = "Vous avez éliminé %s (%s)" % [_of(id), _cause_name(cause)]
 		color = GOLD
 	elif _client.is_ally(id):
 		text = "%s a éliminé votre allié (%s)" % [_who(by), _cause_name(cause)]
 		color = DANGER
 	else:
-		text = "%s a éliminé le combattant %d (%s)" % [_who(by), id, _cause_name(cause)]
+		text = "%s a éliminé %s (%s)" % [_who(by), _of(id), _cause_name(cause)]
 	if id == _client.my_id:
 		_death_rank = rank
 		_killer = text
@@ -807,10 +819,14 @@ func _show_end() -> void:
 ## « Gagnant : combattant 7 », ou les membres de l'équipe gagnante.
 func _winners(size: int) -> String:
 	if size == 1 or _client.winner_team < 0:
-		return "Gagnant : combattant %d" % _client.winner_id
+		return "Gagnant : %s" % _client.title(_client.winner_id)
 	var ids := PackedStringArray()
+	var named := PackedStringArray()
 	for id in range(_client.winner_team * size + 1, mini((_client.winner_team + 1) * size, Rules.FIGHTERS) + 1):
 		ids.append(str(id))
+		named.append(_client.title(id))
+	if ids.size() > 0 and Array(named).any(func(n: String) -> bool: return not n.begins_with("combattant ")):
+		return "Gagnants : %s" % " et ".join(named)
 	return "Gagnants : le %s des combattants %s" % [Rules.MODES[_client.mode].team, " et ".join(ids)]
 
 

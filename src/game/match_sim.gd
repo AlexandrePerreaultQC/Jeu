@@ -22,6 +22,9 @@ const CLAIM_AIR := 2.0     ## hauteur qu'un saut peut gagner, avec de la marge
 const CLAIM_SLACK := 1.15   ## tolérance sur la vitesse des humains
 const CLAIM_MARGIN := 1.0
 const CLAIM_BANK := 0.5      ## secondes d'avance au plus, pour les paquets groupés
+const CLAIM_CHEST := 1.0     ## hauteur du trait qui ne doit traverser ni mur ni porte
+const CLAIM_FALL := 1.0      ## au-delà, c'est une chute : le trait reste à la hauteur de départ
+const CLAIM_STANDING := 0.5  ## écart au sol en deçà duquel un humain est posé
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const AIR_HEIGHT := 1.5      ## au-dessus du sol : en l'air, pas de roulade
 const MATE_GAP := 1.6         ## écart entre coéquipiers au départ
@@ -58,6 +61,7 @@ var _next_arrow := 1
 var _arrows: Array[Dictionary] = []
 var _loot_cells := {}        ## Vector2i -> Array des numéros d'objets
 var _budget := {}            ## id humain -> mètres qu'il peut encore parcourir
+var _footing := {}           ## id humain -> hauteur du dernier appui
 var _damage: Array[Dictionary] = []
 var _hits: Array[Dictionary] = [] ## coups reçus ce tic, avant la garde
 var _struck_at := {}         ## id -> instant du dernier coup donné
@@ -89,6 +93,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_loot_cells.clear()
 	_arrows.clear()
 	_budget.clear()
+	_footing.clear()
 	_tired_at.clear()
 	tracks.setup()
 	crown.reset()
@@ -719,16 +724,42 @@ func _apply_claim(f: Fighter, claim: Vector3) -> void:
 		ok = claim.y >= floor_y - 2.0 and claim.y <= floor_y + 15.0
 		# On ne s'élève pas dans les airs : on monte une pente ou un escalier en avançant.
 		var under := maxf(ground.ground_y(claim.x, claim.z, f.pos.y), SWIM_Y)
-		if claim.y > under + CLAIM_AIR and claim.y > f.pos.y + CLAIM_AIR + dist:
+		# Loin au-dessus du sol : un saut depuis le dernier appui, ou une chute (on ne
+		# remonte pas). Sans ce repère, de petits pas vers le haut répétés feraient voler.
+		if not _footing.has(f.id):
+			_footing[f.id] = f.pos.y
+		if claim.y > under + CLAIM_AIR and claim.y > maxf(_footing[f.id] + CLAIM_AIR, f.pos.y):
 			ok = false
 	if ok and gate_time < 0.0:
-		var half := IslandData.CASTLE_HALF
-		ok = (maxf(absf(claim.x), absf(claim.z)) < half) == (maxf(absf(f.pos.x), absf(f.pos.z)) < half)
+		ok = _in_castle(claim) == _in_castle(f.pos)
 	if ok:
+		ok = not _through_wall(f.pos, claim)
+	if ok:
+		if claim.y - maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING:
+			_footing[f.id] = claim.y
 		f.pos = claim
 		_budget[f.id] = budget - dist
 	else:
 		refused.append(f.id)
+
+
+## Dans l'enceinte ? Devant une porte, la limite passe par les battants, au fond de
+## l'arche : on s'y avance des deux côtés.
+func _in_castle(pos: Vector3) -> bool:
+	var half := IslandData.CASTLE_HALF
+	if minf(absf(pos.x), absf(pos.z)) <= SimGround.GATE_OPEN_X:
+		half += (SimGround.GATE_DOOR.x + SimGround.GATE_DOOR.y) * 0.5
+	return maxf(absf(pos.x), absf(pos.z)) < half
+
+
+## Mur, porte close, meuble ou rempart entre les deux positions (à hauteur de poitrine) ?
+## Qui est déjà pris dans un obstacle peut en sortir.
+func _through_wall(from: Vector3, to: Vector3) -> bool:
+	var a := from + Vector3.UP * CLAIM_CHEST
+	var b := to + Vector3.UP * CLAIM_CHEST
+	if from.y - to.y > CLAIM_FALL: # une chute : le bord quitté n'est pas un mur
+		b.y = a.y
+	return ground.wall_between(a, b) and not ground.wall_between(a, a + Vector3.UP * 0.01)
 
 
 ## Départ d'un coup : coût payé, puis élan.
@@ -1336,3 +1367,4 @@ func drop_human(id: int) -> void:
 	f.human = false
 	f.intent = Fighter.Intent.new()
 	_budget.erase(id)
+	_footing.erase(id)

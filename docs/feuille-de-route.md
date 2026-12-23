@@ -13,7 +13,7 @@
 2. **Partie complète, version brute** (livrée, détails dans `etape-2.md`) : serveur, 50 bots, combat, butin, brume, portes, gagnant. Réussi quand 20 parties de suite se terminent sans plantage.
 3. **Île vivante** : animaux, humains, pillage. Réussi quand les mesures montrent danger et butin croissants vers le centre.
 4. **Beau et agréable** : modèles, animations, sons, menus. Réussi quand Alexandre a envie de rejouer.
-5. **Vrais joueurs** : serveur en ligne, connexion, protection contre la triche.
+5. **Vrais joueurs** : serveur en ligne, connexion, protection contre la triche. (Serveur hébergé par un joueur et salle d'attente faits, voir `reseau.md` ; reste à essayer entre vrais ordinateurs.)
 6. **Amélioration continue**.
 
 ## Liste de tâches ajoutées par Alexandre (2026-12-22)

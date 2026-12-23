@@ -46,7 +46,7 @@ Un mode à 3 ou 4 : une entrée de plus dans `MODES`. Le menu, les touches, les 
 
 ## Un humain à la place de l'allié
 
-Sur le serveur, les équipes suivent les numéros : les joueurs 1 et 2 sont ensemble, 3 et 4 aussi. Lancer le serveur avec `--mode=duo` et connecter deux joueurs avant le départ suffit : aucun bot ne prend alors la place de l'allié. Un joueur qui part est remplacé par un bot, qui suit son coéquipier humain. Ce qui manque encore : rejoindre une partie commencée, choisir son coéquipier dans un salon (étape 5).
+Sur le serveur, les équipes suivent les numéros : les joueurs 1 et 2 sont ensemble, 3 et 4 aussi. Lancer le serveur avec `--mode=duo` et connecter deux joueurs avant le départ suffit : aucun bot ne prend alors la place de l'allié. Un joueur qui part est remplacé par un bot, qui suit son coéquipier humain. Depuis le jeu, la salle d'attente fait de même (`reseau.md`). Ce qui manque encore : rejoindre une partie commencée, choisir son coéquipier.
 
 ## Limites connues
 

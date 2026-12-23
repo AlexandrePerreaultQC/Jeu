@@ -13,7 +13,10 @@ const WALK_SAMPLE := 0.3     ## pas d'échantillonnage d'une marche
 const SIGHT_STEP := 2.0      ## pas d'échantillonnage du relief
 const GATE_OPEN_X := 3.2     ## demi-ouverture des portes, comme à l'affichage
 const GATE_OPEN_H := 8.0
+const GATE_DOOR := Vector2(1.35, 1.85) ## battants fermés dans l'arche, comme à l'affichage
 
+const CLAIM_SMALL := 3.0     ## en deçà, une boîte est un décor, pas un mur
+const CLAIM_SKIN := 0.6      ## ce que les boîtes dépassent parfois de la collision affichée
 const COVER_HASH := 16.0
 const COVER_SHARE := 0.8      ## part du rayon d'une cachette où l'on est bien caché
 ## Cachettes : liste de l'île, rayon à l'échelle 1, et si elle couvre un homme debout.
@@ -207,13 +210,22 @@ func line_clear(a: Vector3, b: Vector3) -> bool:
 	return ray_hit(a, b) >= 1.0
 
 
+## Un mur, une porte close ou un rempart barre-t-il ce trait ? Pour juger les positions des
+## joueurs : sans le relief ni le petit décor (on grimpe sur un puits), et avec les grandes
+## boîtes rentrées de CLAIM_SKIN (tests/claims_test.gd veille aux faux refus).
+func wall_between(a: Vector3, b: Vector3) -> bool:
+	return ray_hit(a, b, true) < 1.0
+
+
 ## Fraction du segment parcourue avant le premier obstacle ; 1 s'il n'y en a pas.
-func ray_hit(a: Vector3, b: Vector3) -> float:
+## « walls » : seulement les murs (voir wall_between).
+func ray_hit(a: Vector3, b: Vector3, walls := false) -> float:
 	var length := a.distance_to(b)
 	if length < 0.001:
 		return 1.0
 	var best := 1.0
-	var steps := ceili(length / SIGHT_STEP)
+	var steps := 0 if walls else ceili(length / SIGHT_STEP)
+	var skin := CLAIM_SKIN if walls else 0.0
 	for k in range(1, steps + 1):
 		var t := float(k) / steps
 		var p := a.lerp(b, t)
@@ -222,7 +234,7 @@ func ray_hit(a: Vector3, b: Vector3) -> float:
 			break
 	for turret in _turrets:
 		best = minf(best, _hit_turret(turret, a, b))
-	best = minf(best, homes.ray_hit(a, b))
+	best = minf(best, homes.ray_hit(a, b, not walls))
 	best = minf(best, decks.ray_hit(a, b))
 	var end := a.lerp(b, best)
 	for cx in range(floori(minf(a.x, end.x) / HASH), floori(maxf(a.x, end.x) / HASH) + 1):
@@ -235,18 +247,26 @@ func ray_hit(a: Vector3, b: Vector3) -> float:
 				var from := inv * a
 				var to := inv * b
 				var size: Vector3 = box.size
-				if box.gate and gates_open:
-					# Deux piédroits et le linteau ; le passage est libre.
+				if walls and minf(size.x, size.z) < CLAIM_SMALL:
+					continue
+				var thin := maxf(size.z - skin * 2.0, size.z * 0.5)
+				if box.gate and (gates_open or walls):
+					# Deux piédroits et le linteau ; le passage est libre, ou barré par les
+					# seuls battants, au fond de l'arche.
 					var side := size.x * 0.5 - GATE_OPEN_X
 					for s: float in [-size.x * 0.5, GATE_OPEN_X]:
 						best = minf(best, _hit_box(AABB(Vector3(s, -DEPTH, -size.z * 0.5),
 								Vector3(side, size.y + DEPTH, size.z)), from, to))
 					best = minf(best, _hit_box(AABB(Vector3(-GATE_OPEN_X, GATE_OPEN_H, -size.z * 0.5),
 							Vector3(GATE_OPEN_X * 2.0, size.y - GATE_OPEN_H, size.z)), from, to))
+					if not gates_open:
+						best = minf(best, _hit_box(AABB(Vector3(-GATE_OPEN_X, -DEPTH, GATE_DOOR.x),
+								Vector3(GATE_OPEN_X * 2.0, GATE_OPEN_H + DEPTH, GATE_DOOR.y - GATE_DOOR.x)),
+								from, to))
 				else:
-					best = minf(best, _hit_box(AABB(
-							Vector3(-size.x * 0.5, -DEPTH, -size.z * 0.5),
-							Vector3(size.x, size.y + DEPTH, size.z)), from, to))
+					var wide := maxf(size.x - skin * 2.0, size.x * 0.5)
+					best = minf(best, _hit_box(AABB(Vector3(-wide * 0.5, -DEPTH, -thin * 0.5),
+							Vector3(wide, size.y + DEPTH, thin)), from, to))
 	return best
 
 
