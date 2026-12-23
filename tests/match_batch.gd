@@ -119,7 +119,9 @@ func _run() -> void:
 
 func _fail(message: String) -> void:
 	_failures += 1
-	print("ÉCHEC île %d partie %d : %s" % [_seed, _seed, message])
+	# _seed vaut 0 pour les contrôles sur tout le lot.
+	var where := "lot" if _seed == 0 else "île %d partie %d" % [_seed, _seed]
+	print("ÉCHEC %s : %s" % [where, message])
 
 
 func _clock(seconds: float) -> String:
