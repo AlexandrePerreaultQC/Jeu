@@ -41,6 +41,8 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	wall = FacadeMesh.shade(wall, tint)
 	roof = FacadeMesh.shade(roof, 1.0 - tint)
 	var trim: Color = style.trim
+	# « detail » : le menu dessin (sans ombre, caché au loin). Tout ce qui ne se voit que de près
+	# y va, dont l'intérieur : les grandes maisons ne coûtent alors presque rien de plus au loin.
 	# Fondations et plancher, aile par aile.
 	for wing: Dictionary in plan.wings:
 		var r: Rect2 = wing.rect
@@ -50,18 +52,18 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		var boards := int(r.size.x / 1.1)
 		for k in range(1, boards):
 			var x := r.position.x + k * r.size.x / boards
-			mb.box(xf, Vector3(x - 0.02, FLOOR, r.position.y + 0.1), Vector3(x + 0.02, FLOOR + 0.006, r.end.y - 0.1), WOOD)
+			detail.box(xf, Vector3(x - 0.02, FLOOR, r.position.y + 0.1), Vector3(x + 0.02, FLOOR + 0.006, r.end.y - 0.1), WOOD)
 	for box: AABB in plan.walls:
 		mb.box(xf, box.position, box.end, wall)
 	_corners(mb, xf, style, plan, trim)
 	for face: Dictionary in plan.faces:
-		_side(mb, xf, plan, style, face, trim)
+		_side(mb, detail, xf, plan, style, face, trim)
 	_roof(mb, xf, style, plan, roof, wall)
-	_beams(mb, xf, style, plan)
+	_beams(detail, xf, style, plan)
 	_door(mb, glow, xf, plan, plan.door_z, trim, style.get("lamp", true))
 	FacadeMesh.build(mb, detail, xf, b, plan, style, wall, roof)
 	for item: Dictionary in plan.furniture + plan.above:
-		_furniture(mb, glow, xf, item, plan, tint)
+		_furniture(detail, glow, xf, item, plan, tint)
 	if plan.has("hearth"):
 		_chimney(mb, xf, plan, s.y)
 	if style.get("worn", false):
@@ -381,7 +383,7 @@ static func _corners(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: 
 
 
 ## Soubassement, bandeaux, encadrements et volets d'un pan de mur.
-static func _side(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, style: Dictionary,
+static func _side(mb: MeshBuilder, detail: MeshBuilder, xf: Transform3D, plan: Dictionary, style: Dictionary,
 		face: Dictionary, trim: Color) -> void:
 	var f := FacadeMesh.frame(xf, face)
 	var turn: float = FacadeMesh.TURN[face.side]
@@ -415,7 +417,7 @@ static func _side(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, style: Dic
 				continue
 			mb.box(f, Vector3(out - 0.24, lo - 0.02, 0.02), Vector3(out + 0.24, hi + 0.02, 0.10), WOOD)
 			for y: float in [lo + 0.15, hi - 0.15]:
-				mb.box(f, Vector3(out - 0.24, y - 0.05, 0.10), Vector3(out + 0.24, y + 0.05, 0.125), WOOD_DARK)
+				detail.box(f, Vector3(out - 0.24, y - 0.05, 0.10), Vector3(out + 0.24, y + 0.05, 0.125), WOOD_DARK)
 		mb.box(f, Vector3(x - r - 0.1, lo - 0.1, -t - 0.08), Vector3(x + r + 0.1, lo, 0.14), trim)
 		mb.box(f, Vector3(x - r - 0.07, hi, -t - 0.05), Vector3(x + r + 0.07, hi + 0.1, 0.07), trim)
 
