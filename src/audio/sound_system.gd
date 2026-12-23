@@ -10,6 +10,7 @@ const SoundPlayer := preload("res://src/audio/sound_player.gd")
 const Settings := preload("res://src/audio/sound_settings.gd")
 const Surface := preload("res://src/audio/surface.gd")
 const GameSounds := preload("res://src/audio/game_sounds.gd")
+const AmbientSounds := preload("res://src/audio/ambient_sounds.gd")
 
 const EARS := 1.6 ## hauteur des oreilles au-dessus des pieds
 
@@ -18,6 +19,7 @@ var player: SoundPlayer
 var values := Settings.defaults() ## volumes (sound_settings.gd)
 var keep_saves := false           ## écrire sur le disque : le jeu, pas un test
 var game: GameSounds
+var ambient: AmbientSounds
 
 var _body: Node3D
 var _client: MatchClient
@@ -52,7 +54,7 @@ func set_values(chosen: Dictionary) -> void:
 
 
 ## Une île est à l'écran. client et ambience sont null en promenade ou sans relief.
-func attach(data: IslandData, client: MatchClient, body: Node3D, _ambience: Node = null) -> void:
+func attach(data: IslandData, client: MatchClient, body: Node3D, sky: Node = null) -> void:
 	detach()
 	_body = body
 	_client = client
@@ -65,14 +67,18 @@ func attach(data: IslandData, client: MatchClient, body: Node3D, _ambience: Node
 	game = GameSounds.new()
 	add_child(game)
 	game.setup(client, body, player, surface)
+	ambient = AmbientSounds.new()
+	add_child(ambient)
+	ambient.setup(data, client, body, surface, library, sky)
 
 
 func detach() -> void:
-	for node: Node in [game, _ears]:
+	for node: Node in [game, ambient, _ears]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
 	game = null
+	ambient = null
 	_ears = null
 	_body = null
 	_client = null

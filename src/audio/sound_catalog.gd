@@ -277,6 +277,20 @@ const LOOPS := {
 			{"bp": [[465.0, 11.0]], "am": [0.5, 0.95], "gain": 1.2}]},
 }
 
+## Dosage des ambiances (ambient_sounds.gd).
+const AMBIENCE := {
+	"fade": 2.5,          ## secondes pour passer de rien à plein
+	"shore": 0.14,        ## plus loin dans les terres, on n'entend plus la mer
+	"wind_base": 0.3,     ## vent au niveau de la mer
+	"wind_height": 130.0, ## altitude qui ajoute un vent plein
+	"village_far": 45.0,  ## le murmure porte à cette distance d'un village
+	"village_night": 0.35,## la nuit, le village se tait presque
+	"forge_tier": 2,      ## niveau de village qui a une forge
+	"forge_far": 30.0,
+	"mist_near": 60.0,    ## la brume gronde à cette distance de son bord
+	"indoor": 0.4,        ## dehors, entendu de l'intérieur
+}
+
 ## Sons d'armes : élan et impact. Une arme absente d'ici prend « default ».
 const WEAPON_SOUNDS := {
 	"default": {"swing": "swing_medium", "hit": "hit_blade"},
