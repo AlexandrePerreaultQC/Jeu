@@ -12,6 +12,9 @@ const DeckPlan := preload("res://src/world/deck_plan.gd")
 ## reste attend dehors, contre un mur ou près du puits, jamais au milieu de la rue. À 1.0,
 ## cette sorte ne traîne jamais dehors.
 const INDOORS := {"armor": 1.0, "shield": 1.0, "weapon": 0.8, "supply": 0.35, "arrows": 0.35}
+## Part visée des objets d'un village à prendre sans voler : quand le tirage tombe en dessous,
+## les armes et les vivres suivants attendent dehors (les armures restent dans les maisons).
+const FREE_SHARE := 0.55
 const VACANT := 0.4           ## part des maisons abandonnées : s'y servir n'est pas un vol
 const LEAN := [0.6, 1.3]      ## dehors : distance (m) au mur contre lequel l'objet est posé
 const TREE_FOOT := [1.6, 3.4] ## près des départs : distance (m) au pied d'un arbre
@@ -35,13 +38,16 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 		var rooms := _rooms(sim, index, reach)
 		var left := rooms.duplicate()
 		var free := false    ## au moins un objet à prendre sans voler
+		var freed := 0       ## combien le sont déjà
 		for k in int(table.count):
 			var kind := roll(rng)
 			var last := k == int(table.count) - 1 and not free
 			if last:
 				kind = "supply" # peut attendre dehors
-			if rooms.is_empty() or last or rng.randf() >= float(INDOORS[kind]):
+			var short: bool = freed < FREE_SHARE * k and float(INDOORS[kind]) < 1.0
+			if rooms.is_empty() or last or rng.randf() >= float(INDOORS[kind]) or short:
 				free = true
+				freed += 1
 				_add(sim, v.tier, kind, _by_wall(sim, index, reach))
 				continue
 			# Une maison différente à chaque fois, tant qu'il en reste.
@@ -54,6 +60,7 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 				rooms.erase(room)
 				left.erase(room)
 			free = free or room.home.vacant
+			freed += int(room.home.vacant)
 			_add(sim, v.tier, kind, spot, -1 if room.home.vacant else index)
 	# Cour du château : fermée, donc hors de walk_field ; il suffit d'une case libre.
 	for k in int(Rules.LOOT[4].count):
