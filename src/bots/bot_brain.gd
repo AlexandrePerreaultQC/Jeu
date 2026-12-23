@@ -57,6 +57,8 @@ const FLEE_ROLL := 0.5
 const THREAT_MARGIN := 40.0  ## menace aussi près d'un village : on n'y retourne pas après la fuite
 const BEAST_SIGHT := 14.0   ## une bête dangereuse aussi près est un ennemi
 const BOLD_THIEF := 0.3      ## les bots sous ce niveau volent même devant témoin
+const CHEST_SIGHT := 16.0    ## détour accepté pour un coffre
+const CHEST_PATIENCE := 12.0 ## secondes pour l'atteindre
 const TRADE_SIGHT := 25.0    ## détour accepté pour un marchand
 const TRADE_AGAIN := 1.5     ## secondes entre deux échanges
 const TRADE_WORTH := 2.0     ## intérêt minimal de ce qu'on y gagne
@@ -101,6 +103,10 @@ var _loot := -1
 var _loot_since := 0.0
 var _loot_gap := INF        ## distance de l'objet visé
 var _ignored := {}          ## id d'objet ou de combattant (négatif) -> instant d'oubli
+var _ignored_chests := {}   ## numéro de coffre -> instant d'oubli
+
+var _chest := -1             ## coffre visé
+var _chest_since := 0.0
 
 var _horse := 0              ## monture visée
 var _horse_since := 0.0
@@ -156,6 +162,7 @@ func in_combat() -> bool:
 
 func on_gates_opened() -> void:
 	_ignored.clear()
+	_ignored_chests.clear()
 	_village = -1
 	_move = Move.NONE
 	_detour_until = 0.0
@@ -404,6 +411,10 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 
 	# 4. Le butin utile.
 	if _pick_loot(sim, nav, pos):
+		return
+
+	# Un coffre à fouiller, une fois le sol ramassé.
+	if _find_chest(sim, nav, pos):
 		return
 
 	# 5. Le marchand voisin.
@@ -838,6 +849,50 @@ func _travel(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> void:
 	_to_gates = true
 
 
+## Ouvre un coffre proche : ce qui en tombe se ramasse ensuite comme le reste.
+func _find_chest(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
+	if f.mount != null and pos.length() > float(sim.mist.radius):
+		return false
+	var chest: Dictionary = sim.chests.list[_chest] if _chest >= 0 else {}
+	if not chest.is_empty() and (chest.open or _ignored_chests.get(_chest, 0.0) > sim.time):
+		chest = {}
+	if not chest.is_empty() and sim.time - _chest_since > CHEST_PATIENCE:
+		_ignored_chests[_chest] = sim.time + 60.0
+		chest = {}
+	if chest.is_empty():
+		_chest = -1
+		var best := CHEST_SIGHT
+		for other in sim.chests.list:
+			var gap := pos.distance_to(other.stand)
+			if gap < best and not other.open and _ignored_chests.get(other.id, 0.0) <= sim.time \
+					and absf(other.pos.y - f.pos.y) < 4.0 \
+					and (other.stand as Vector2).length() < float(sim.mist.radius):
+				best = gap
+				chest = other
+		if chest.is_empty():
+			return false
+		_chest = chest.id
+		_chest_since = sim.time
+		_move = Move.NONE
+	mode = Mode.LOOT
+	_run = true
+	_loot_gap = pos.distance_to(chest.stand)
+	if sim.chests.available(sim, f).get("id", -1) == chest.id:
+		_move = Move.NONE
+		if chest.village >= 0 and _skill >= BOLD_THIEF and not f.wanted \
+				and sim.population.seen(f, Catalog.WITNESS_SIGHT):
+			_ignored_chests[_chest] = sim.time + 12.0 # on le voit : il reviendra plus tard
+			_chest = -1
+			return false
+		f.intent.open = chest.id
+		return true
+	if _loot_gap < 0.3 or not _approach(nav, pos, chest.stand):
+		_ignored_chests[_chest] = sim.time + 90.0
+		_chest = -1
+		return false
+	return true
+
+
 ## Troque ce qu'il a en trop contre mieux. Jamais son arme, qu'il préfère garder.
 func _find_trade(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	if f.wanted or f.mount != null:
@@ -959,6 +1014,9 @@ func _check_stuck(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 	if _loot >= 0:
 		_ignored[_loot] = sim.time + 60.0
 		_loot = -1
+	if _chest >= 0:
+		_ignored_chests[_chest] = sim.time + 60.0
+		_chest = -1
 	if _village >= 0 and _stuck_count % 3 == 0:
 		_visited[_village] = true
 		_village = -1

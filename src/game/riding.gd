@@ -98,6 +98,7 @@ static func restrain(f: Fighter) -> void:
 	i.heal = false
 	i.block = false
 	i.pickup = -1
+	i.open = -1
 	i.trade = -1
 	if Rules.WEAPONS[f.weapon()].speed > 0.0:
 		i.attack = false

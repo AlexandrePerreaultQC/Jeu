@@ -17,6 +17,8 @@ const GLASS := Color(0.16, 0.19, 0.24)
 const LINEN := Color(0.85, 0.80, 0.70)
 const FLAME := Color(1.0, 0.55, 0.15)
 const LAMP := Color(1.0, 0.80, 0.42)
+const IRON := Color(0.30, 0.30, 0.33)
+const LID := 0.2              ## épaisseur du couvercle d'un coffre
 
 
 ## mb : maillage éclairé ; glow : maillage qui brille seul (flammes, lanternes).
@@ -264,10 +266,7 @@ static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, kind
 			mb.cone(xf, Vector3(c.x, hi.y, c.z), 0.04, 0.04, 0.16, 5, LINEN)
 			glow.cone(xf, Vector3(c.x, hi.y + 0.16, c.z), 0.035, 0.0, 0.11, 5, LAMP)
 		"chest":
-			mb.box(xf, lo, Vector3(hi.x, hi.y - 0.2, hi.z), WOOD)
-			mb.box(xf, Vector3(lo.x - 0.03, hi.y - 0.2, lo.z - 0.03), Vector3(hi.x + 0.03, hi.y, hi.z + 0.03), WOOD.darkened(0.2))
-			for x: float in [lerpf(lo.x, hi.x, 0.2), lerpf(lo.x, hi.x, 0.8)]:
-				mb.box(xf, Vector3(x - 0.05, lo.y, lo.z - 0.04), Vector3(x + 0.05, hi.y + 0.02, hi.z + 0.04), Color(0.30, 0.30, 0.33))
+			_chest(mb, xf, box)
 		"barrel":
 			var r := box.size.x * 0.5
 			var mid := lo.y + box.size.y * 0.5
@@ -287,6 +286,55 @@ static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, kind
 							[TILE, LINEN, Color(0.30, 0.42, 0.34)][(j + k) % 3])
 		"hearth":
 			_hearth(mb, glow, xf, box, plan.hearth_side)
+
+
+## Caisse d'un coffre, sans son couvercle (chest_lid) : parois, fond sombre et ferrures.
+static func _chest(mb: MeshBuilder, xf: Transform3D, box: AABB) -> void:
+	var lo := box.position
+	var hi := box.end
+	var rim := hi.y - LID
+	mb.box(xf, lo, Vector3(hi.x, lo.y + 0.08, hi.z), WOOD_DARK)
+	const T := 0.07
+	for wall: Array in [[lo.x, lo.z, hi.x, lo.z + T], [lo.x, hi.z - T, hi.x, hi.z],
+			[lo.x, lo.z + T, lo.x + T, hi.z - T], [hi.x - T, lo.z + T, hi.x, hi.z - T]]:
+		mb.box(xf, Vector3(wall[0], lo.y + 0.08, wall[1]), Vector3(wall[2], rim, wall[3]), WOOD)
+	var along_x := box.size.x >= box.size.z
+	var front := BuildingPlan.chest_front(box)
+	var c := box.get_center()
+	var half := (box.size.z if along_x else box.size.x) * 0.5
+	for share: float in [0.2, 0.8]:
+		# Ferrures sur la face avant.
+		var at := Vector3(lerpf(lo.x, hi.x, share), 0, c.z) if along_x \
+				else Vector3(c.x, 0, lerpf(lo.z, hi.z, share))
+		var side := Vector3(0.05, 0, 0) if along_x else Vector3(0, 0, 0.05)
+		var a := at + front * (half - 0.01) - side + Vector3(0, lo.y, 0)
+		var b := at + front * (half + 0.03) + side + Vector3(0, rim, 0)
+		mb.box(xf, a.min(b), a.max(b), IRON)
+
+
+## Charnière d'un coffre, dans le repère de la maison : x le long, z vers la face avant.
+static func lid_hinge(box: AABB) -> Transform3D:
+	var front := BuildingPlan.chest_front(box)
+	var half := (box.size.x if front.x != 0.0 else box.size.z) * 0.5
+	var at := box.get_center() - front * half
+	at.y = box.end.y - LID
+	return Transform3D(Basis(Vector3.UP.cross(front), Vector3.UP, front), at)
+
+
+## Couvercle, dans le repère de sa charnière : il se relève en tournant autour de x.
+static func chest_lid(box: AABB, material: Material) -> ArrayMesh:
+	var along_x := box.size.x >= box.size.z
+	var length := box.size.x if along_x else box.size.z
+	var deep := box.size.z if along_x else box.size.x
+	var mb := MeshBuilder.new()
+	var xf := Transform3D.IDENTITY
+	mb.box(xf, Vector3(-length * 0.5 - 0.03, 0, -0.01), Vector3(length * 0.5 + 0.03, LID, deep + 0.03),
+			WOOD.darkened(0.2))
+	for share: float in [-0.3, 0.3]:
+		mb.box(xf, Vector3(share * length - 0.05, -0.01, -0.02), Vector3(share * length + 0.05, LID + 0.02,
+				deep + 0.05), IRON)
+	mb.box(xf, Vector3(-0.07, -0.08, deep + 0.03), Vector3(0.07, 0.06, deep + 0.07), LAMP.darkened(0.25))
+	return mb.mesh(material)
 
 
 ## Âtre ouvert vers la pièce : deux jambages, un manteau, un feu.

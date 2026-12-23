@@ -63,7 +63,7 @@ func tick() -> void:
 		for e in sim.events:
 			if _concerns(e, f):
 				events.append({"k": "event", "e": e.duplicate()})
-				urgent = urgent or e.t == "died" or e.t == "picked"
+				urgent = urgent or e.t == "died" or e.t == "picked" or e.t == "opened"
 		var queue: Array = _queues[id]
 		if id in sim.refused:
 			queue.append({"k": "fix", "pos": f.pos})
@@ -114,9 +114,11 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"mount": f.mount.kind if f.mount != null else "",
 			"mount_hp": f.mount.hp if f.mount != null else 0.0,
 			"mount_near": horse.kind if horse != null else "",
+			"chest_near": sim.chests.prompt(sim, f),
 			"trade": Trading.offer(sim, f)}
 	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
+			"chests": sim.chests.open_ids(f.pos, Rules.SEE_LOOT),
 			"creatures": sim.population.infos(f.pos, Rules.SEE_CREATURES)}
 
 

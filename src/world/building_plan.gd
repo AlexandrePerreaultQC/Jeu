@@ -30,6 +30,14 @@ static func prop_box(b: Dictionary) -> AABB:
 	return AABB(Vector3(-s.x * 0.5, 0.0, -s.z * 0.5), s)
 
 
+## Côté par lequel s'ouvre un coffre : le petit côté tourné vers la pièce.
+static func chest_front(box: AABB) -> Vector3:
+	var c := box.get_center()
+	if box.size.x >= box.size.z:
+		return Vector3(0, 0, -1.0 if c.z > 0.0 else 1.0)
+	return Vector3(-1.0 if c.x > 0.0 else 1.0, 0, 0)
+
+
 ## {door_x, door_w, door_h, wall, rise, walls: Array[AABB], windows: Array[Dictionary],
 ## furniture: Array[Dictionary] ({kind, box}), spots: PackedVector2Array ; avec un âtre seulement :
 ## hearth: Vector3, hearth_side}

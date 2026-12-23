@@ -6,6 +6,8 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
+const LID_SIGHT := 90.0  ## au-delà, un couvercle n'est pas dessiné
+const LID_OPEN := 1.45   ## angle d'un couvercle relevé
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const SeaShader := preload("res://shaders/sea.gdshader")
 const RiverShader := preload("res://shaders/river.gdshader")
@@ -55,6 +57,8 @@ var glow_material: StandardMaterial3D ## flammes et lanternes
 var bush_material: ShaderMaterial
 var fires := PackedVector3Array()     ## par maison : où poser sa lumière
 var lit: Array[bool] = []             ## par maison : a-t-elle un âtre ?
+var lids: Array[Node3D] = []          ## couvercles des coffres, dans l'ordre de Chests.sites
+var _open_lids := {}
 
 var _solid: StandardMaterial3D
 var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
@@ -72,6 +76,8 @@ func build(island) -> void:
 	_doors.clear()
 	fires.clear()
 	lit.clear()
+	lids.clear()
+	_open_lids.clear()
 	_door_shapes.clear()
 	_gates_open = false
 	_solid = _material()
@@ -445,6 +451,8 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 		_collide_box(body, xf, box.position, box.end)
 	for item: Dictionary in plan.furniture:
 		_collide_box(body, xf, item.box.position, item.box.end)
+		if item.kind == "chest":
+			_add_lid(chunk, xf * HomeMesh.lid_hinge(item.box), item.box)
 	# Deux pans de toit et deux pignons, creux dessous.
 	const T := 0.2
 	var rise: float = plan.rise
@@ -471,6 +479,28 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 		fire = plan.hearth + Vector3(0, 0.35, 0) \
 				+ (Vector3(0.7, 0, 0) if plan.hearth_side == 3 else Vector3(0, 0, 0.6))
 	fires.append(xf * fire)
+
+
+## Un couvercle à part, pour pouvoir le relever.
+func _add_lid(chunk: Dictionary, hinge: Transform3D, box: AABB) -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = HomeMesh.chest_lid(box, _solid)
+	node.transform = hinge
+	node.visibility_range_end = LID_SIGHT
+	chunk.node.add_child(node)
+	lids.append(node)
+
+
+## Relève les couvercles des coffres ouverts (numéro -> true), rabaisse les autres.
+func set_open_chests(open: Dictionary) -> void:
+	for id: int in _open_lids.keys():
+		if not open.has(id):
+			lids[id].rotate_object_local(Vector3.RIGHT, LID_OPEN)
+			_open_lids.erase(id)
+	for id: int in open:
+		if id < lids.size() and not _open_lids.has(id):
+			lids[id].rotate_object_local(Vector3.RIGHT, -LID_OPEN)
+			_open_lids[id] = true
 
 
 ## Décor d'un lieu : la collision est la boîte que connaît la simulation.

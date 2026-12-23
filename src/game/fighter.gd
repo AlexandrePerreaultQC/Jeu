@@ -22,6 +22,7 @@ class Intent extends RefCounted:
 	var trade_with := 0            ## numéro de ce marchand
 	var mount := false             ## monter à cheval ou en descendre
 	var drop := -1                 ## 0, 1 : arme à jeter ; 2 et plus : objet du sac
+	var open := -1                 ## numéro du coffre à ouvrir
 	# Humains seulement : position proposée par le client.
 	var has_claim := false
 	var claim := Vector3.ZERO

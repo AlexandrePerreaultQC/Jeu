@@ -172,6 +172,8 @@ func _physics_process(delta: float) -> void:
 				near.append(at)
 	player.blockers = near
 	client.update(delta)
+	if _view.has_method("set_open_chests"):
+		_view.set_open_chests(client.open_chests)
 	if mode == Mode.ONLINE and (_link as EnetLink).failed and client.winner_id == 0:
 		_loading.visible = true
 		_loading_label.text = "Connexion perdue"

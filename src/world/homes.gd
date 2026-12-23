@@ -12,7 +12,7 @@ const HEAD := 1.8
 
 ## {index, xf, inv, size, plan, half: Vector2, solids: Array[AABB], feet: Array[AABB],
 ## outside, inside: Vector2 (de part et d'autre de la porte), floor_y, radius,
-## vacant (abandonnée, tiré au sort à chaque partie par loot_table.gd)}
+## vacant (à personne : lieu isolé, ou maison abandonnée tirée au sort par loot_table.gd)}
 var list: Array[Dictionary] = []
 
 ## Décors pleins des lieux (tas de rondins...) : {prop: true, inv, xf, size, half, solids,
@@ -51,7 +51,8 @@ func setup(data: IslandData) -> void:
 		var home := {"index": k, "xf": xf, "inv": xf.affine_inverse(), "size": b.size, "plan": plan,
 				"half": half, "solids": solids, "feet": feet, "outside": Vector2(out.x, out.z),
 				"inside": Vector2(inner.x, inner.z), "floor_y": b.pos.y + BuildingPlan.FLOOR,
-				"village": b.get("village", -1), "id": list.size(), "vacant": false}
+				"village": b.get("village", -1), "id": list.size(),
+				"vacant": not b.has("village")} # un lieu isolé n'est à personne
 		list.append(home)
 		_register(data, home)
 

@@ -144,13 +144,14 @@ const WEAPONS := {
 
 ## Clés : -1 près d'un départ, 1 à 3 niveau du village, 4 cour du château.
 ## « supplies » : poids de chaque objet de soin quand le tirage donne un soin.
+## « count » : objets posés au sol ; les coffres en ajoutent (chests.gd).
 const LOOT := {
 	-1: {"count": 1, "weapons": ["dagger", "axe"], "armor": [], "shield": [], "supplies": {}},
-	1: {"count": 8, "weapons": ["dagger", "axe", "spear", "bow"], "armor": [1], "shield": [1],
+	1: {"count": 5, "weapons": ["dagger", "axe", "spear", "bow"], "armor": [1], "shield": [1],
 			"supplies": {"food": 0.6, "bandage": 0.4}},
-	2: {"count": 12, "weapons": ["axe", "sword", "spear", "bow"], "armor": [1, 2], "shield": [1],
+	2: {"count": 7, "weapons": ["axe", "sword", "spear", "bow"], "armor": [1, 2], "shield": [1],
 			"supplies": {"food": 0.35, "bandage": 0.55, "potion": 0.1}},
-	3: {"count": 16, "weapons": ["sword", "spear", "bow", "crossbow"], "armor": [2, 3], "shield": [1, 2],
+	3: {"count": 10, "weapons": ["sword", "spear", "bow", "crossbow"], "armor": [2, 3], "shield": [1, 2],
 			"supplies": {"food": 0.1, "bandage": 0.6, "potion": 0.3}},
 	4: {"count": 16, "weapons": ["sword", "crossbow"], "armor": [3], "shield": [2],
 			"supplies": {"bandage": 0.5, "potion": 0.5}},

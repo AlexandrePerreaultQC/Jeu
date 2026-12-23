@@ -22,7 +22,7 @@ const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter 
 		+ "Arc : maintenir le clic gauche pour bander, relâcher pour tirer — clic droit ou V : viser\n" \
 		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \
 		+ "F : monter à cheval, descendre — T : échanger avec un marchand\n" \
-		+ "E : ramasser — H : se soigner — 3, 4, 5 : bandage, nourriture, potion — G tenu + 1 à 5 : jeter\n" \
+		+ "E : ramasser, ouvrir un coffre — H : se soigner — 3, 4, 5 : bandage, nourriture, potion — G tenu + 1 à 5 : jeter\n" \
 		+ "M : carte — molette : distance de caméra — R : nouvelle partie — Échap : libérer la souris"
 const FEED_SECONDS := 7.0
 const FEED_LINES := 5
@@ -884,6 +884,12 @@ func _update_mount(me: Dictionary) -> void:
 func _update_pickup(me: Dictionary, p: Vector3) -> void:
 	if me.get("mount", "") != "" or _trade_panel.visible: # en selle, on ne ramasse rien
 		_pickup_label.visible = false
+		return
+	var chest: Dictionary = me.get("chest_near", {})
+	if not chest.is_empty(): # la touche E ouvre le coffre avant de ramasser
+		_pickup_label.visible = true
+		_pickup_label.text = "E : voler dans le coffre" if chest.owned else "E : ouvrir le coffre"
+		_pickup_label.add_theme_color_override("font_color", THEFT if chest.owned else GOLD)
 		return
 	var shield: int = me.get("shield", 0)
 	var supplies: Dictionary = me.get("supplies", {})

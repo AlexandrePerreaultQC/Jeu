@@ -12,6 +12,7 @@ signal fighter_died(id: int, by: int, cause: String, rank: int)
 signal arrow_fired(arrow: int, by: int, from: Vector3, dir: Vector3, speed: float, weapon: String)
 signal arrow_ended(arrow: int, pos: Vector3)
 signal item_picked(id: int, loot_id: int)
+signal chest_opened(id: int, chest: int)
 signal gates_opened
 signal match_over(winner_id: int)
 signal position_fixed(pos: Vector3)
@@ -37,18 +38,21 @@ var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking"
 ## draw (secondes d'arc bandé, -1 sinon), hidden, wanted, wanted_left (secondes avant l'oubli),
 ## mount (sorte de sa monture, "" à pied), mount_hp,
 ## mount_near (sorte de celle qu'on peut monter, "" sinon),
+## chest_near ({} sans coffre à portée, sinon {owned : l'ouvrir est un vol}),
 ## trade ({} loin d'un marchand, sinon {id, kind, deals}, voir trading.gd)}
 var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
 		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "kills": 0, "rank": 0, "alive": true,
 		"shield": 0, "stamina": 100.0, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,
-		"hidden": false, "wanted": false, "wanted_left": 0.0, "mount": "", "mount_hp": 0.0, "mount_near": "", "trade": {}}
+		"hidden": false, "wanted": false, "wanted_left": 0.0, "mount": "", "mount_hp": 0.0, "mount_near": "", "chest_near": {}, "trade": {}}
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
 ## shield, guard, stagger, draw, stowed (arme rangée, "" sinon), mount}
 var fighters := {}
 ## Animaux et habitants proches : id -> {id, kind, pos, heading, speed, weapon, armor,
 ## shield, guard, stagger, rider (numéro du cavalier, 0 sinon)}
 var creatures := {}
+## Coffres ouverts proches : numéro -> true (chests.gd).
+var open_chests := {}
 ## Objets proches : id -> {id, kind, item, amount, pos, owner (village volé, -1 sinon)}
 var loot := {}
 
@@ -138,6 +142,9 @@ func _read_snapshot(msg: Dictionary) -> void:
 		_kinds[info.id] = info.kind
 		if not _gone.has(info.id):
 			creatures[info.id] = info
+	open_chests.clear()
+	for id: int in msg.get("chests", PackedInt32Array()):
+		open_chests[id] = true
 	loot.clear()
 	for item: Dictionary in msg.loot:
 		loot[item.id] = item
@@ -209,6 +216,8 @@ func _read_event(e: Dictionary) -> void:
 			arrow_ended.emit(e.arrow, e.pos)
 		"picked":
 			item_picked.emit(e.id, e.loot)
+		"opened":
+			chest_opened.emit(e.id, e.chest)
 		"gates":
 			_open_gates()
 		"over":

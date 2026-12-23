@@ -34,7 +34,7 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 		var rooms := _rooms(sim, index, reach)
 		var left := rooms.duplicate()
 		for k in int(table.count):
-			var kind := _roll(rng)
+			var kind := roll(rng)
 			if rooms.is_empty() or rng.randf() >= float(INDOORS[kind]):
 				_add(sim, v.tier, kind, _by_wall(sim, index, reach))
 				continue
@@ -59,7 +59,7 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 				continue
 			at = cell + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
 			break
-		_add(sim, 4, _roll(rng), at)
+		_add(sim, 4, roll(rng), at)
 	_fill_places(sim, reach)
 	return reach
 
@@ -169,11 +169,12 @@ static func _by_tree(data: IslandData, rng: RandomNumberGenerator, reach: Packed
 	return _pick_ring(data, rng, reach, centre, near, far)
 
 
-static func _roll(rng: RandomNumberGenerator) -> String:
+## Sorte de butin tirée selon ces chances.
+static func roll(rng: RandomNumberGenerator, chances := Rules.LOOT_CHANCES) -> String:
 	var r := rng.randf()
 	var sum := 0.0
-	for kind: String in Rules.LOOT_CHANCES:
-		sum += Rules.LOOT_CHANCES[kind]
+	for kind: String in chances:
+		sum += chances[kind]
 		if r < sum:
 			return kind
 	return "arrows"
@@ -208,7 +209,12 @@ static func _pick_ring(data: IslandData, rng: RandomNumberGenerator, reach: Pack
 
 
 static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2, owner := -1) -> void:
-	var rng: RandomNumberGenerator = sim.rng
+	var item := item_for(sim.rng, zone, kind)
+	sim.add_loot(item[0], item[1], item[2], Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y), owner)
+
+
+## [sorte d'objet, objet, quantité ou niveau] d'un butin de cette zone (clés de Rules.LOOT).
+static func item_for(rng: RandomNumberGenerator, zone: int, kind: String) -> Array:
 	var table: Dictionary = Rules.LOOT[zone]
 	var armors: Array = table.armor
 	var shields: Array = table.shield
@@ -229,4 +235,4 @@ static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2, owner :=
 			amount = shields[rng.randi_range(0, shields.size() - 1)]
 		"arrows":
 			amount = Rules.ARROW_BUNDLE
-	sim.add_loot(kind, item, amount, Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y), owner)
+	return [kind, item, amount]

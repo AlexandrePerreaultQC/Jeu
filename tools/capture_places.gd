@@ -47,7 +47,35 @@ func _run() -> void:
 		_stand(home, Vector3(home.plan.door_x, 0, home.half.y - 0.9), true)
 		_look(home, Vector3(home.plan.door_x + 0.35, 2.2, home.half.y - 1.5), Vector3(-0.7, 0.2, -1.0))
 		await _shot("lieu_%s_dedans" % kind, 20)
+	# Coffres : chez des habitants (vol), puis dans une scierie (à personne).
+	var owned: Dictionary = sim.chests.list.filter(func(c: Dictionary) -> bool:
+			return c.village >= 0 and data.villages[c.village].tier == 2 and c.items.size() > 1)[0]
+	var mill: Dictionary = sim.chests.list.filter(func(c: Dictionary) -> bool:
+			return data.buildings[sim.ground.homes.list[c.home].index].kind == "sawmill")[0]
+	for pair: Array in [["maison", owned], ["scierie", mill]]:
+		await _chest_shots(pair[0], pair[1])
 	quit()
+
+
+## Coffre fermé avec son invite, puis ouvert avec ses objets.
+func _chest_shots(shot: String, chest: Dictionary) -> void:
+	var sim: RefCounted = _main.server.sim
+	var home: Dictionary = sim.ground.homes.list[chest.home]
+	var box: Vector3 = home.inv * (chest.pos as Vector3)
+	var stand: Vector3 = home.inv * Vector3(chest.stand.x, box.y, chest.stand.y)
+	var front := Vector3(stand.x - box.x, 0, stand.z - box.z).normalized()
+	_stand(home, Vector3(stand.x, 0, stand.z), false)
+	_main.player.visible = false
+	# Caméra en retrait, dans la pièce.
+	var from := Vector3(box.x, 2.5, box.z) + front * 2.6 + front.cross(Vector3.UP) * 1.1
+	var inner: Vector2 = home.half - Vector2.ONE * 0.5
+	from.x = clampf(from.x, -inner.x, inner.x)
+	from.z = clampf(from.z, -inner.y, inner.y)
+	var middle := Vector3(box.x, 0.3, box.z) + front * 0.9
+	_look(home, from, middle)
+	await _shot("lieu_coffre_%s_ferme" % shot, 30)
+	sim.fighters[0].intent.pickup = 0
+	await _shot("lieu_coffre_%s_ouvert" % shot, 40)
 
 
 ## Pose le joueur (et son combattant) à ce point du repère d'une maison.

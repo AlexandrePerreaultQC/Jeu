@@ -9,6 +9,7 @@ const LootTable := preload("res://src/game/loot_table.gd")
 const Weather := preload("res://src/world/weather.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
+const Chests := preload("res://src/game/chests.gd")
 const Population := preload("res://src/creatures/population.gd")
 
 const LOOT_HASH := 32.0
@@ -35,6 +36,7 @@ var mist: Dictionary = {}
 var fighters: Array[Fighter] = []
 var alive_count := 0
 var population := Population.new() ## animaux et habitants
+var chests := Chests.new()
 var loot: Dictionary = {}
 var winner_id := 0
 var events: Array[Dictionary] = []
@@ -97,7 +99,9 @@ func setup(island: IslandData, match_seed: int, humans: int) -> void:
 		f.heading = atan2(f.pos.x, f.pos.z)
 		fighters.append(f)
 	alive_count = fighters.size()
-	population.setup(self, match_seed, LootTable.fill(self))
+	var reach := LootTable.fill(self)
+	chests.setup(self)
+	population.setup(self, match_seed, reach)
 	_update_awake()
 
 
@@ -248,6 +252,15 @@ func _act(f: Fighter, dt: float) -> void:
 	if i.trade >= 0:
 		Trading.trade(self, f, i.trade, i.trade_with)
 		i.trade = -1
+	# La touche de ramassage ouvre d'abord le coffre à portée.
+	if i.pickup == Rules.PICK_NEAREST:
+		var chest := chests.available(self, f)
+		if not chest.is_empty():
+			i.open = chest.id
+			i.pickup = -1
+	if i.open >= 0:
+		chests.open(self, f, i.open)
+		i.open = -1
 	if i.pickup >= 0:
 		take(f, i.pickup)
 		i.pickup = -1
