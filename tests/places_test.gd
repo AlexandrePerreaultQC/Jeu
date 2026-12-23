@@ -11,7 +11,7 @@ const IslandView := preload("res://src/world/island_view.gd")
 
 const ISLANDS := 4 ## îles examinées, à partir de celle demandée
 const RUINS := ["ruin_tower", "ruin_chapel"]
-const SITES := ["ruin_tower", "ruin_chapel"]
+const SITES := ["ruin_tower", "ruin_chapel", "wreck"]
 
 
 func _tests() -> void:
@@ -367,8 +367,16 @@ func _test_site_numbers() -> void:
 			return d.places.filter(func(p: Dictionary) -> bool: return p.kind in kinds)
 		var ruins: int = of.call(RUINS).size()
 		_check(ruins >= 3 and ruins <= 4, "île %d : %d ruines" % [s, ruins])
+		var wrecks: Array = of.call(["wreck"])
+		_check(wrecks.size() >= 2 and wrecks.size() <= 3, "île %d : %d épaves" % [s, wrecks.size()])
 		for p: Dictionary in of.call(RUINS):
 			_check(d.zone_tier(p.pos.x, p.pos.y) >= 2, "île %d : ruine sur la côte" % s)
+		for p: Dictionary in wrecks:
+			var pos: Vector2 = p.pos
+			var sea := pos + pos.normalized() * 30.0
+			_check(d.height_at(sea.x, sea.y) < 0.3, "île %d : épave loin de l'eau" % s)
+			for spawn in d.spawns:
+				_check(Vector2(spawn.x, spawn.z).distance_to(pos) >= 39.0, "île %d : épave sur un départ" % s)
 		var reach := d.walk_field()
 		for spawn in d.spawns:
 			_check(reach[d.index_at(spawn.x, spawn.z)] >= 0, "île %d : départ coupé du château" % s)

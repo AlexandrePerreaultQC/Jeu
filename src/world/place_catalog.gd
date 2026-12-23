@@ -32,6 +32,7 @@ const PROPS := {
 	"plank_stack": {"shape": "planks", "size": Vector3(1.7, 0.95, 3.4), "map_color": Color(0.74, 0.57, 0.34)},
 	"sawhorse": {"shape": "sawhorse", "size": Vector3(2.8, 1.0, 1.0), "map_color": Color(0.45, 0.29, 0.16)},
 	"rubble": {"shape": "rubble", "size": Vector3(2.2, 0.9, 1.6), "map_color": Color(0.55, 0.53, 0.50)},
+	"fallen_mast": {"shape": "mast", "size": Vector3(0.6, 0.7, 8.0), "map_color": Color(0.36, 0.22, 0.12)},
 }
 
 const PLACES := {
@@ -78,6 +79,17 @@ const PLACES := {
 		"gap": {"village": 45.0, "road": 16.0, "river": 16.0, "spawn": 70.0, "castle": 200.0, "place": 90.0},
 		"height": [2.5, 95.0], "slope": 0.19, "forest": false, "clear": 11.0,
 		"loot": {"each": [], "random": 1, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
+				"chest_sector": 0},
+	},
+	"wreck": {
+		"name": "Épave", "count": 3, "shore": true,
+		"late": true,
+		"buildings": [["wreck", Vector2.ZERO, 0.0], ["fallen_mast", Vector2(-4.9, -0.6), 0.14]],
+		"pad": Vector2(11.0, 16.0),
+		"zones": [[0.0, 0.085]],
+		"gap": {"village": 40.0, "road": 10.0, "river": 14.0, "spawn": 40.0, "castle": 300.0, "place": 90.0},
+		"height": [0.6, 3.0], "slope": 0.2, "forest": false, "clear": 13.0,
+		"loot": {"each": [], "random": 2, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
 				"chest_sector": 0},
 	},
 }
