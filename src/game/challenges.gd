@@ -133,7 +133,9 @@ static func load_state(path := PATH) -> Dictionary:
 	var progress: Variant = data.get("progress")
 	if typeof(progress) == TYPE_DICTIONARY:
 		for key: Variant in progress:
-			if LIST.has(key) and LocalFile.is_count(progress[key]):
+			# Un rang sous 1 n'existe pas : il accomplirait le défi tout seul.
+			if LIST.has(key) and LocalFile.is_count(progress[key]) \
+					and (progress[key] >= 1 or not LIST[key].get("at_most", false)):
 				out.progress[key] = float(progress[key])
 	var done: Variant = data.get("done")
 	if typeof(done) == TYPE_ARRAY:

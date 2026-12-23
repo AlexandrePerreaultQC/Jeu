@@ -19,6 +19,9 @@ const NEAR := 0.6     ## à cette distance d'un passage, un bot le suit
 
 var list: Array[Dictionary] = []
 var clusters := {}    ## clé -> {nodes, links, entries}
+## Par case de la grille de l'île : 1 si un plan (élargi du corps) peut la toucher. Presque
+## partout 0 : on répond alors tout de suite.
+var _touch := PackedByteArray()
 var _cells := {}
 var _data: IslandData
 
@@ -28,6 +31,8 @@ func setup(data: IslandData) -> void:
 	list.clear()
 	clusters.clear()
 	_cells.clear()
+	_touch.resize(IslandData.N * IslandData.N)
+	_touch.fill(0)
 	for k in data.buildings.size():
 		var b := data.buildings[k]
 		var plan := DeckPlan.make(b)
@@ -45,10 +50,46 @@ func setup(data: IslandData) -> void:
 		for ramp: Dictionary in plan.ramps:
 			rays.append_array(DeckPlan.steps(ramp))
 		var deck := {"index": k, "key": key, "xf": xf, "inv": xf.affine_inverse(), "plan": plan,
-				"hard": hard, "rays": rays}
+				"hard": hard, "rays": rays, "bounds": _bounds(rays)}
 		list.append(deck)
+		_mark(deck)
 		_register(deck)
 		_join(key, xf, plan)
+
+
+## Boîte qui contient toutes les autres.
+static func _bounds(boxes: Array[AABB]) -> AABB:
+	var out := AABB() if boxes.is_empty() else boxes[0]
+	for box in boxes:
+		out = out.merge(box)
+	return out
+
+
+## Note les cases que le plan peut toucher.
+func _mark(deck: Dictionary) -> void:
+	var zone := Rect2()
+	var parts: Array[Rect2] = []
+	for part: Dictionary in deck.plan.floors + deck.plan.rails:
+		var box: AABB = part.box
+		parts.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
+	for ramp: Dictionary in deck.plan.ramps:
+		parts.append(Rect2(ramp.x0, ramp.z0, ramp.x1 - ramp.x0, ramp.z1 - ramp.z0))
+	for k in parts.size():
+		zone = parts[k] if k == 0 else zone.merge(parts[k])
+	# Demi-diagonale d'une case : au-delà, elle ne peut pas toucher le plan.
+	zone = zone.grow(BODY + IslandData.CELL * 0.7072)
+	var middle: Vector3 = deck.xf * Vector3(zone.get_center().x, 0, zone.get_center().y)
+	var reach := zone.size.length() * 0.5 + IslandData.CELL
+	var low := _data.index_at(middle.x - reach, middle.z - reach)
+	var high := _data.index_at(middle.x + reach, middle.z + reach)
+	const N := IslandData.N
+	@warning_ignore("integer_division")
+	for iz in range(low / N, high / N + 1):
+		for ix in range(low % N, high % N + 1):
+			var at := _data.cell_pos(iz * N + ix)
+			var local: Vector3 = deck.inv * Vector3(at.x, 0, at.y)
+			if zone.has_point(Vector2(local.x, local.z)):
+				_touch[iz * N + ix] = 1
 
 
 func _register(deck: Dictionary) -> void:
@@ -90,6 +131,8 @@ func _join(key: String, xf: Transform3D, plan: Dictionary) -> void:
 
 
 func _near(x: float, z: float) -> Array:
+	if _touch[_data.index_at(x, z)] == 0:
+		return []
 	return _cells.get(Vector2i(floori(x / HASH), floori(z / HASH)), [])
 
 
@@ -170,6 +213,9 @@ func ray_hit(a: Vector3, b: Vector3) -> float:
 				seen[deck.index] = true
 				var from: Vector3 = deck.inv * a
 				var to: Vector3 = deck.inv * b
+				var bounds: AABB = deck.bounds
+				if not bounds.has_point(from) and bounds.intersects_segment(from, to) == null:
+					continue
 				for box: AABB in deck.rays:
 					if box.has_point(from):
 						return 0.0
