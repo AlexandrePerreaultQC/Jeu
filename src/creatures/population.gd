@@ -110,6 +110,18 @@ func _near(sim: RefCounted, reach: PackedInt32Array, centre: Vector2, radius: fl
 	return Vector2.INF
 
 
+## Une créature de plus, ajoutée en cours de partie (entraînement, essais).
+func add(sim: RefCounted, kind: String, p: Vector2, group: int, village: int) -> Creature:
+	return _add(sim, kind, p, group, village)
+
+
+## La fait disparaître : ni butin, ni événement. Un cavalier doit d'abord être descendu.
+func remove(c: Creature) -> void:
+	c.alive = false
+	c.span_ticks = 0
+	_cells[c.cell].erase(c)
+
+
 func _add(sim: RefCounted, kind: String, p: Vector2, group: int, village: int) -> Creature:
 	var c := Creature.new()
 	c.setup(FIRST_ID + list.size(), kind, Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y))
@@ -321,7 +333,7 @@ func kill(c: Creature, by: int) -> void:
 	c.speed = 0.0
 	c.swing = ""
 	c.guard = false
-	_cells[c.cell].erase(c)
+	remove(c)
 	sim.events.append({"t": "slain", "id": c.id, "by": by, "kind": c.kind})
 	for drop: Array in c.stats.drops:
 		if rng.randf() < float(drop[3]):

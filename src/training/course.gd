@@ -8,6 +8,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Creature := preload("res://src/creatures/creature.gd")
+const Arena := preload("res://src/training/arena.gd")
 
 const ME := 1
 const DUMMY := 2
@@ -220,32 +221,58 @@ func _hold(sim: RefCounted, f: Fighter) -> void:
 		var c: RefCounted = _actors[key]
 		if c.alive and c.rider == 0 and c.foe == 0 and not (f.wanted and c.stats.temper == "guard"):
 			c.path = PackedVector2Array()
-			c.rest_until = sim.time + 5.0
+			c.rest_until = sim.time + Lessons.HOLD_STILL
 
 
-## Un personnage mort, un objet perdu, un vol repéré : la leçon se remet en place.
+## La leçon ne peut plus se finir (recherché, personnage mort ou enfui, objet perdu) :
+## elle se remet en place, avec un mot.
 func _retry_if_stuck(sim: RefCounted, f: Fighter) -> void:
 	var data := lesson()
 	var why := ""
+	if data.has("loot") and not sim.loot.has(_loot) and not _fled:
+		why = "On recommence."
 	for key: String in _actors:
-		if not _actors[key].alive:
+		var c: Creature = _actors[key]
+		if not c.alive:
 			why = "On recommence."
-	if data.has("loot"):
-		var stealing: bool = data.goals[0][0] == "steal"
-		if stealing and f.wanted:
-			why = "Vu ! Les habitants vous ont repéré : on recommence."
-		elif not sim.loot.has(_loot) and not _fled:
-			why = "On recommence."
-	if data.goals[0][0] == "heal" and int(f.supplies.get("bandage", 0)) <= 0 and f.hp <= _hp:
-		why = "Plus de bandage : en voici d'autres."
+		elif not c.deals.is_empty() and sim.time < c.fear_until:
+			why = "Le marchand a pris peur : on recommence."
+	for thing: Array in data.get("needs", []):
+		if not _has(f, thing):
+			why = "Il vous manquait de quoi faire la leçon : revoilà le nécessaire."
+	if f.wanted and not data.get("wanted_ok", false): # en dernier : c'est la cause du reste
+		why = data.get("caught", "Vous voilà recherché : on recommence.")
 	if why != "":
 		begin(sim, index)
 		note = why
 
 
-## Le joueur est tombé : il se relève au départ, et la leçon reprend.
+## Le joueur a-t-il encore cela ? [sorte, objet, quantité], comme le butin.
+static func _has(f: Fighter, thing: Array) -> bool:
+	match thing[0]:
+		"weapon":
+			return thing[1] in f.weapons
+		"shield":
+			return f.shield >= int(thing[2])
+		"arrows":
+			return f.arrows >= int(thing[2])
+	return int(f.supplies.get(thing[0], 0)) >= int(thing[2])
+
+
+## Le joueur est tombé : il se relève au départ et la leçon reprend, sans perdre les buts
+## déjà atteints. Rien ne reprend si tout est fini ou si la leçon vient d'être réussie.
 func fallen(sim: RefCounted) -> void:
+	if finished:
+		return
+	if succeeded():
+		_go_to_station(sim)
+		return
+	var kept := _progress.duplicate()
 	begin(sim, index)
+	var goals: Array = lesson().goals
+	for k in goals.size():
+		if kept[k] >= float(goals[k][1]) - 0.001:
+			_progress[k] = kept[k]
 	_go_to_station(sim)
 	note = "Vous êtes tombé : relevez-vous, on recommence."
 
@@ -298,9 +325,7 @@ func _clear(sim: RefCounted) -> void:
 	var centre: Vector2 = sim.arena.centre
 	var middle := Vector3(centre.x, 0.0, centre.y)
 	for c: RefCounted in sim.population.near(middle, CLEAR):
-		c.alive = false
-		c.span_ticks = 0
-		sim.population._cells[c.cell].erase(c)
+		sim.population.remove(c)
 	for item: Dictionary in sim.loot_near(middle, CLEAR):
 		sim.remove_loot(item.id)
 	var dummy: Fighter = sim.fighters[DUMMY - 1]
@@ -360,10 +385,10 @@ func _place_dummy(sim: RefCounted, spec: Dictionary) -> void:
 
 func _spawn(sim: RefCounted, kind: String, at: Vector2) -> RefCounted:
 	var p := _clear_spot(sim, at)
-	var c: RefCounted = sim.population._add(sim, kind, Vector2(p.x, p.z), sim.arena.village,
+	var c: RefCounted = sim.population.add(sim, kind, Vector2(p.x, p.z), sim.arena.village,
 			sim.arena.village)
 	c.span_ticks = 1
-	c.rest_until = sim.time + 5.0 # sinon il part se promener avant d'être retenu (_hold)
+	c.rest_until = sim.time + Lessons.HOLD_STILL # sinon il part se promener avant d'être retenu (_hold)
 	return c
 
 
@@ -399,7 +424,7 @@ func _ground(sim: RefCounted, offset: Vector2) -> Vector3:
 	var forward: Vector2 = sim.arena.forward
 	var right := Vector2(-forward.y, forward.x)
 	# Sur un terrain de repli, plus petit, tout se resserre.
-	var scale: float = sim.arena.radius / 14.0
+	var scale: float = sim.arena.radius / Arena.RADII[0]
 	var p: Vector2 = sim.arena.centre + (right * offset.x + forward * offset.y) * scale
 	return Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)
 

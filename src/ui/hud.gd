@@ -57,6 +57,7 @@ signal watch_requested          ## bouton « Regarder la partie »
 signal challenges_requested     ## bouton « Défis »
 
 var can_choose := false ## hors ligne : on peut changer de mode à la fin
+var extra_choices: Array = [] ## à l'écran de fin, après les modes : des [clé, nom]
 var training := false   ## entraînement : ni aide des touches, ni compteurs de partie
 var show_results := false ## mort et spectateur : l'écran de fin est demandé
 var records_text := ""    ## records personnels, hors ligne (records.gd)
@@ -172,11 +173,11 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
 		client.heal_refused.connect(_on_heal_refused)
 		_horn = AudioStreamPlayer.new()
-		_horn.stream = _ding(330.0, 1.2, 2.5)
+		_horn.stream = ding(330.0, 1.2, 2.5)
 		_horn.volume_db = -6.0
 		add_child(_horn)
 		_head_sound = AudioStreamPlayer.new()
-		_head_sound.stream = _ding()
+		_head_sound.stream = ding()
 		_head_sound.volume_db = -8.0
 		add_child(_head_sound)
 
@@ -424,7 +425,7 @@ func _build_end() -> void:
 		var choice := ModeMenu.new()
 		choice.delay = END_DELAY
 		box.add_child(choice)
-		choice.setup(22, 300.0, true)
+		choice.setup(22, 300.0, true, extra_choices)
 		choice.chosen.connect(mode_chosen.emit)
 
 
@@ -674,7 +675,7 @@ func _on_headshot(id: int, by: int) -> void:
 
 
 ## Tintement bref, fabriqué ici : aucun fichier son.
-static func _ding(pitch := 1318.0, seconds := 0.22, decay := 18.0) -> AudioStreamWAV:
+static func ding(pitch := 1318.0, seconds := 0.22, decay := 18.0) -> AudioStreamWAV:
 	const MIX := 22050
 	var data := PackedByteArray()
 	data.resize(int(MIX * seconds) * 2)

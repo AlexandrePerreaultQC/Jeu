@@ -23,8 +23,8 @@ func update() -> void:
 	if spec.get("behaviour", "still") != "spar" or flat.length() > Lessons.SPAR_NOTICE:
 		return
 	var reach: float = Rules.WEAPONS[f.weapon()].range
-	if flat.length() > reach - 0.6:
-		i.move_dir = i.aim * 0.7
+	if flat.length() > reach - Lessons.SPAR_CLOSE:
+		i.move_dir = i.aim * Lessons.SPAR_PACE
 	elif sim.time >= course.next_swing and not f.busy() and f.cooldown <= 0.0:
 		i.attack = true
 		course.next_swing = sim.time + Lessons.SPAR_EVERY

@@ -66,7 +66,7 @@ func setup(server: TrainingServer, player: Node3D) -> void:
 	_success.offset_bottom = -140.0
 	_build_end()
 	_sound = AudioStreamPlayer.new()
-	_sound.stream = Hud._ding(880.0, 0.5, 6.0)
+	_sound.stream = Hud.ding(880.0, 0.5, 6.0)
 	_sound.volume_db = -8.0
 	add_child(_sound)
 
@@ -190,8 +190,8 @@ func _process(_delta: float) -> void:
 		return
 	_state = _server.lesson_state()
 	var finished: bool = _state.finished
-	if finished and not _end.visible:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # les boutons
+	if finished != _end.visible: # à l'écran de fin, les boutons ; en le quittant, la vue
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if finished else Input.MOUSE_MODE_CAPTURED
 	_end.visible = finished
 	_panel.visible = not finished
 	_success.visible = _state.done

@@ -239,8 +239,9 @@ func _next_island() -> void:
 		new_island(_random_seed())
 		return
 	_leave_island()
-	_thread = _next.take([match_mode, crown_memory],
-			_rehost.bind(_random_seed(), match_mode, crown_memory))
+	var wanted := TrainingServer.MODE if training else match_mode
+	_thread = _next.take([wanted, crown_memory],
+			_rehost.bind(_random_seed(), wanted, crown_memory))
 
 
 ## Exécuté dans le fil : le mode ou la couronne ont changé depuis la préparation.
@@ -392,6 +393,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud = Hud.new()
 	_hud.can_choose = mode == Mode.OFFLINE
 	_hud.training = training
+	_hud.extra_choices = [[TrainingServer.MODE, "Entraînement"]]
 	_hud.mode_chosen.connect(_on_mode_chosen)
 	_hud.challenges_requested.connect(_show_challenges)
 	add_child(_hud)
@@ -459,10 +461,11 @@ func _remember_winner(memory: String) -> void:
 		Crown.save_memory(memory)
 
 
-## Autre mode choisi à l'écran de fin.
+## Autre mode (ou l'entraînement) choisi à l'écran de fin.
 func _on_mode_chosen(key: String) -> void:
-	training = false
-	match_mode = key
+	training = key == TrainingServer.MODE
+	if not training:
+		match_mode = key
 	_next_island()
 
 

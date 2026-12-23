@@ -6,6 +6,10 @@ extends RefCounted
 ## goals (liste de [condition, combien, libellé] ; les conditions sont dans course.gd),
 ## mark (ce que désigne le repère), puis la mise en place, toute facultative :
 ##   gear      ce que porte le joueur (remplace GEAR) ;
+##   needs     ce qu'il faut garder pour finir, [sorte, objet, quantité] : perdu, jeté ou
+##             consommé, la leçon se remet en place ;
+##   wanted_ok true : être recherché fait partie de la leçon (sinon elle recommence) ;
+##   caught    le mot affiché quand elle recommence parce qu'on est recherché ;
 ##   point     endroit à rejoindre ;
 ##   dummy     l'adversaire d'exercice {at, behaviour: "still" ou "spar", weapon, shield} ;
 ##   horse     {kind, at} ;                   merchant  {at, deals} ;
@@ -24,6 +28,7 @@ const HOLD := 2.0          ## secondes d'affichage de la réussite avant la leç
 const FAR := 45.0          ## plus loin du terrain que cela, on est ramené au départ
 const RELOAD := 20         ## flèches rendues tant que la leçon en donne
 const OPEN_GAP := 2.0      ## l'objet à voler se pose à cette distance au moins des cachettes
+const HOLD_STILL := 5.0    ## un personnage d'exercice reste en place (s, renouvelé à chaque tic)
 
 ## Réglages de certaines conditions.
 const REACHED := 2.5       ## « reach » : distance du repère (m)
@@ -33,6 +38,8 @@ const SPAR_EVERY := 2.4    ## l'adversaire frappe toutes les … secondes
 const SPAR_FIRST := 2.0    ## et pas avant … secondes au début de la leçon
 const SPAR_NOTICE := 14.0  ## il n'avance que si l'on est à moins de … m
 const SPAR_STRENGTH := 0.5 ## part de ses dégâts
+const SPAR_CLOSE := 0.6    ## il avance jusqu'à sa portée moins … m
+const SPAR_PACE := 0.7     ## à cette part de la marche
 
 const LESSONS: Array[Dictionary] = [
 	{"key": "move", "title": "Bouger et courir",
@@ -46,7 +53,7 @@ const LESSONS: Array[Dictionary] = [
 			"dummy": {"at": Vector2(0, -2), "behaviour": "still"}, "mark": "dummy",
 			"goals": [["hit", 3, "Coups portés"]]},
 	{"key": "guard", "title": "Bloquer et parer",
-			"text": "Tenez la garde face aux coups. Pour parer, levez-la\njuste avant l'impact : l'adversaire vacille.",
+			"text": "Tenez la garde face aux coups. Pour parer, baissez-la, puis levez-la juste\navant l'impact, un quart de seconde après le début du coup : il vacille.",
 			"keys": "Clic droit ou V (maintenu)",
 			"dummy": {"at": Vector2(0, -4), "behaviour": "spar", "weapon": "axe"}, "mark": "dummy",
 			"goals": [["block", 2, "Coups bloqués"], ["parry", 1, "Parade"]]},
@@ -58,18 +65,19 @@ const LESSONS: Array[Dictionary] = [
 	{"key": "bow", "title": "Tirer à l'arc",
 			"text": "Maintenez l'attaque pour bander, relâchez pour tirer.\nViser resserre la vue. Touchez la cible deux fois.",
 			"keys": "Clic gauche maintenu  —  clic droit ou V : viser",
-			"gear": {"weapons": ["bow", ""], "arrows": 20},
+			"gear": {"weapons": ["bow", ""], "arrows": 20}, "needs": [["weapon", "bow", 1]],
 			"dummy": {"at": Vector2(0, 6), "behaviour": "still"}, "mark": "dummy",
 			"goals": [["shot", 2, "Flèches au but"]]},
 	{"key": "swap", "title": "Changer d'arme",
 			"text": "Vous avez deux ensembles : épée et bouclier, ou arc.\nPassez de l'un à l'autre.",
 			"keys": "Clic molette ou A (Q en QWERTY)  —  1 et 2",
-			"gear": {"weapons": ["sword", "bow"], "arrows": 10},
+			"gear": {"weapons": ["sword", "bow"]},
+			"needs": [["weapon", "sword", 1], ["weapon", "bow", 1]],
 			"goals": [["swap", 2, "Changements"]]},
 	{"key": "heal", "title": "Se soigner",
 			"text": "Vous êtes blessé. Utilisez un bandage sans courir\nni être touché.",
 			"keys": "H (au mieux)  —  3 : bandage",
-			"gear": {"hp": 40.0, "supplies": {"bandage": 2}},
+			"gear": {"hp": 40.0, "supplies": {"bandage": 2}}, "needs": [["bandage", "", 1]],
 			"goals": [["heal", 1, "Soin terminé"]]},
 	{"key": "chest", "title": "Ouvrir un coffre",
 			"text": "Entrez dans la maison au repère et ouvrez le coffre.\nChez les habitants, ce serait un vol.",
@@ -84,7 +92,7 @@ const LESSONS: Array[Dictionary] = [
 	{"key": "trade", "title": "Échanger avec un marchand",
 			"text": "Approchez du colporteur, ouvrez son étal et échangez\nde la nourriture contre un bandage.",
 			"keys": "T : ouvrir l'étal  —  1 : conclure",
-			"gear": {"supplies": {"food": 2}},
+			"gear": {"supplies": {"food": 2}}, "needs": [["food", "", 2]],
 			"merchant": {"at": Vector2(-3, -2), "deals": [{"give": ["food", "", 2],
 					"get": ["bandage", "", 1], "left": 3}]},
 			"mark": "merchant",
@@ -99,10 +107,11 @@ const LESSONS: Array[Dictionary] = [
 			"keys": "C : s'accroupir  —  E : prendre",
 			"villager": {"kind": "farmer", "at": Vector2(0, 5), "watch": "away"},
 			"loot": {"at": Vector2(0, 1), "item": ["food", "", 1]}, "mark": "loot",
+			"caught": "Vu ! Les habitants vous ont repéré : on recommence.",
 			"goals": [["steal", 1, "Vol discret"]]},
 	{"key": "escape", "title": "Semer un garde",
 			"text": "Volez sous les yeux du milicien, puis fuyez loin de lui\nou cachez-vous jusqu'à ce qu'il vous perde.",
-			"keys": "E : voler  —  Maj : fuir",
+			"keys": "E : voler  —  Maj : fuir", "wanted_ok": true,
 			"villager": {"kind": "militia", "at": Vector2(0, 6), "watch": "player",
 					"pace": 0.6, "strength": 0.3},
 			"loot": {"at": Vector2(0, 1), "item": ["food", "", 1]}, "mark": "loot",

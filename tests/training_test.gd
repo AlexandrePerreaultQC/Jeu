@@ -57,6 +57,10 @@ func _run() -> void:
 	_test_navigation(first)
 	_test_no_death(first)
 	_test_retry(first)
+	_test_wanted_retry(first)
+	_test_lost_items(first)
+	_test_fallen(first)
+	_test_parry_timing(first)
 	_test_normal_matches(first)
 	if not "--sans-scene" in OS.get_cmdline_user_args():
 		await _test_scene()
@@ -414,6 +418,110 @@ func _test_retry(data: RefCounted) -> void:
 			and _course.state(_sim).note.begins_with("Vu"), "vol vu : %s" % _course.state(_sim))
 
 
+## Attend que la leçon se remette en place : son mot commence par « start ».
+func _relaunched(start: String) -> bool:
+	for k in 40:
+		if _course.state(_sim).note.begins_with(start):
+			return true
+		_stay(Vector3.FORWARD)
+	return false
+
+
+## Un coup au marchand, sa fuite, ou un crime hors sujet : la leçon se relance avec un mot.
+func _test_wanted_retry(data: RefCounted) -> void:
+	_start(data)
+	_course.begin(_sim, _number("trade"))
+	var merchant: Fighter = _course._actors.merchant
+	_walk(merchant.pos, 1.5)
+	for k in 40:
+		if _course._actors.merchant != merchant:
+			break
+		_stay(_aim_at(merchant.pos), k % 16 < 2)
+	var again: Fighter = _course._actors.merchant
+	_check(again != merchant and again.alive and not _me.wanted
+			and _course.index == _number("trade") and _course.successes == 0
+			and _course.state(_sim).note.contains("recherché"),
+			"marchand frappé : %s" % _course.state(_sim))
+	_wait(0.2)
+	_walk(_mark(), 2.0)
+	_wait(0.3)
+	_act("trade", 0, again.id)
+	_wait(0.3)
+	_check(_course.successes == 1, "échange impossible après la relance")
+	_course.begin(_sim, _number("trade"))
+	merchant = _course._actors.merchant
+	merchant.fear_until = _sim.time + 60.0
+	_check(_relaunched("Le marchand a pris peur") and _course._actors.merchant != merchant,
+			"marchand effrayé : %s" % _course.state(_sim))
+	_course.begin(_sim, _number("move"))
+	_me.wanted = true
+	_check(_relaunched("Vous voilà recherché") and not _me.wanted, "recherché hors sujet")
+
+
+## Nourriture, bandages ou arc jetés : la leçon se relance et les redonne.
+func _test_lost_items(data: RefCounted) -> void:
+	_start(data)
+	var slots := Rules.CONSUMABLES.keys()
+	for line: Array in [["trade", [2 + slots.find("food"), 2 + slots.find("food")]],
+			["heal", [2 + slots.find("bandage"), 2 + slots.find("bandage")]],
+			["bow", [0]], ["swap", [1]]]:
+		_course.begin(_sim, _number(line[0]))
+		_wait(0.2)
+		_check(_course.state(_sim).note == "", "%s : relancée sans raison" % line[0])
+		for slot: int in line[1]:
+			_act("drop", slot)
+			_tick()
+		_check(_relaunched("Il vous manquait") and _course.index == _number(line[0]),
+				"%s : objet jeté, rien ne se passe : %s" % [line[0], _course.state(_sim)])
+		for thing: Array in Lessons.LESSONS[_number(line[0])].needs:
+			_check(Course._has(_me, thing), "%s : %s non rendu" % [line[0], thing])
+
+
+## Tomber garde les buts atteints ; une fois tout fini, la chute ne relance rien.
+func _test_fallen(data: RefCounted) -> void:
+	_start(data)
+	_course.begin(_sim, _number("guard"))
+	_course._progress.assign([2.0, 0.0])
+	_course.fallen(_sim)
+	_check(_goal(0) == 2.0 and _goal(1) == 0.0, "parade : buts après une chute : %s" % [_course._progress])
+	_course._progress.assign([1.0, 0.0])
+	_course.fallen(_sim)
+	_check(_goal(0) == 0.0, "un but inachevé est gardé")
+	_course._progress.assign([2.0, 0.0])
+	_server.restart()
+	_check(_goal(0) == 0.0, "R garde des buts")
+	_course.begin(_sim, Lessons.LESSONS.size() - 1)
+	_server.skip()
+	_tick()
+	_me.hp = 0.01
+	_sim._hits.clear()
+	_sim._damage.clear()
+	_sim._hits.append({"to": _me, "by": Course.DUMMY, "damage": 1.0e9, "cause": "sword",
+			"from": Vector2.RIGHT, "head": false})
+	_sim._resolve({1: 0.01})
+	_sim._hits.clear()
+	_tick()
+	_check(_course.finished and _course.state(_sim).finished and _me.alive and _me.hp == Rules.MAX_HP,
+			"tomber sur l'écran de fin relance une leçon")
+
+
+## La consigne de la parade : appuyer 0,25 à 0,30 s après le début du coup pare (le
+## serveur prend le geste au tic suivant).
+func _test_parry_timing(data: RefCounted) -> void:
+	_start(data)
+	for delay: float in [0.25, 0.30]:
+		_course.begin(_sim, _number("guard"))
+		var dummy := _approach(2.0)
+		var since := -1
+		for k in 200:
+			if dummy.swing != "":
+				since += 1
+			if _goal(1) >= 1.0:
+				break
+			_stay(_aim_at(dummy.pos), false, since >= roundi(delay / Rules.TICK))
+		_check(_goal(1) == 1.0, "garde levée %.2f s après le coup : pas de parade" % delay)
+
+
 ## Une partie ordinaire reste ordinaire.
 func _test_normal_matches(data: RefCounted) -> void:
 	for mode: String in Rules.MODES:
@@ -513,6 +621,19 @@ func _test_scene() -> void:
 			and main.server.sim.get_script() == MatchSim and main._training_panel == null,
 			"le bouton Duo de la fin ne lance pas une partie duo")
 	_check(main._hud._help.visible and main._hud._info.visible, "l'aide reste masquée ensuite")
+	# De la fin d'une partie, on revient à l'entraînement (touche 3).
+	var sim: MatchSim = main.server.sim
+	for f: Fighter in sim.fighters:
+		f.alive = f.team == 0
+	sim.alive_count = sim.members(0).size()
+	while not main._hud._end.visible:
+		await process_frame
+	await create_timer(1.2).timeout
+	_press(KEY_3)
+	await _loaded(main)
+	_check(main.training and main.server is TrainingServer and main._training_panel != null
+			and main.match_mode == "duo" and main.server.sim.course.index == 0,
+			"pas de retour à l'entraînement depuis la fin d'une partie")
 	_check(_saves() == saves, "quelque chose a été écrit dans user://")
 	main.queue_free()
 	await _frames(3)
