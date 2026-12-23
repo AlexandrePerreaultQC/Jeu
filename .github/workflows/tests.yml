@@ -45,6 +45,12 @@ jobs:
       - name: Animaux et habitants
         run: '"$GODOT" --headless --path . -s tests/creatures_test.gd'
 
+      - name: Chevaux
+        run: '"$GODOT" --headless --path . -s tests/riding_test.gd'
+
+      - name: Marchands
+        run: '"$GODOT" --headless --path . -s tests/trading_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 

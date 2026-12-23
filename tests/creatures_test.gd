@@ -40,6 +40,13 @@ func _run() -> void:
 		if arg.begins_with("--seed="):
 			_seed = arg.substr(7).to_int()
 	_data = IslandGenerator.generate(_seed)
+	_tests()
+	print("RÉSUMÉ : île %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
+			_seed, _checks, _failures, _errors.count])
+	quit(0 if _failures == 0 and _errors.count == 0 else 1)
+
+
+func _tests() -> void:
 	_test_catalog()
 	_test_placement()
 	_test_shy()
@@ -49,12 +56,11 @@ func _run() -> void:
 	_test_guards()
 	_test_wall()
 	_test_theft()
+	_test_forgiven()
+	_test_loot_places()
 	_test_player_kill_is_no_crime()
 	_test_death_and_food()
 	_test_messages()
-	print("RÉSUMÉ : île %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
-			_seed, _checks, _failures, _errors.count])
-	quit(0 if _failures == 0 and _errors.count == 0 else 1)
 
 
 func _check(ok: bool, message: String) -> void:
@@ -134,7 +140,7 @@ func _run_for(seconds: float) -> Array[Dictionary]:
 func _test_catalog() -> void:
 	for kind: String in Catalog.KINDS:
 		var stats: Dictionary = Catalog.KINDS[kind]
-		_check(stats.temper in ["shy", "defend", "hunter", "meek", "guard"], "%s : caractère inconnu" % kind)
+		_check(stats.temper in ["shy", "tame", "defend", "hunter", "meek", "guard"], "%s : caractère inconnu" % kind)
 		var weapon: String = stats.get("weapon", "fists")
 		_check(Rules.WEAPONS.has(weapon) and Rules.WEAPONS[weapon].speed == 0.0, "%s : arme %s" % [kind, weapon])
 		_check(Catalog.is_resident(kind) == stats.has("look"), "%s : tenue manquante" % kind)
@@ -327,6 +333,65 @@ func _test_theft() -> void:
 	for item: Dictionary in owned:
 		var home := _server.sim.ground.homes.at(item.pos.x, item.pos.z)
 		_check(not home.is_empty() and home.village == item.owner, "objet du village hors d'une maison")
+
+
+## L'avis de recherche s'efface, sauf si un nouveau crime est vu ; les gardes renoncent.
+func _test_forgiven() -> void:
+	var f := _arena()
+	_put(f, Vector2.ZERO)
+	_server.sim.population._accuse(f, "theft")
+	var span := Catalog.WANTED_SECONDS
+	f.wanted_until = _server.sim.time + 5.0 # presque oublié
+	_spawn("farmer", Vector2(8, 0))
+	f.intent.pickup = _server.sim.add_loot("bandage", "", 1, f.pos, 0)
+	_run_for(0.1)
+	_check(f.wanted_until > _server.sim.time + span - 1.0, "un nouveau vol ne repousse pas l'oubli")
+	f = _arena()
+	_put(f, Vector2.ZERO)
+	f.hp = 10000.0
+	_server.sim.population._accuse(f, "theft")
+	f.wanted_until = _server.sim.time + 3.0
+	var guard := _spawn("soldier", Vector2(9, 0))
+	_run_for(2.0)
+	_check(f.wanted and guard.foe == f.id and f.hp < 10000.0, "le garde n'attaque pas le voleur")
+	var events := _run_for(1.5)
+	_check(not f.wanted and events.any(func(e: Dictionary) -> bool: return e.t == "forgiven" and e.id == f.id), "crime jamais oublié")
+	var hp := f.hp
+	_run_for(3.0)
+	_check(guard.foe == 0 and f.hp == hp, "le garde poursuit encore après l'oubli")
+
+
+## Pas d'armure dans la rue, du butin libre partout, et des maisons abandonnées.
+func _test_loot_places() -> void:
+	for match_seed in [1, 2, 3]:
+		var server := MatchServer.new()
+		server.start(_data, match_seed, 0)
+		var sim := server.sim
+		var free := {}
+		var vacant := 0
+		for home: Dictionary in sim.ground.homes.list:
+			vacant += int(home.vacant)
+		_check(vacant > 0 and vacant < sim.ground.homes.list.size(), "%d maisons abandonnées" % vacant)
+		for item: Dictionary in sim.loot.values():
+			var p := Vector2(item.pos.x, item.pos.z)
+			if p.length() < IslandData.CASTLE_HALF:
+				continue
+			var home := sim.ground.homes.at(p.x, p.y)
+			_check(not home.is_empty() or not item.kind in ["armor", "shield"], "%s dehors" % item.kind)
+			_check((item.owner >= 0) == (not home.is_empty() and not home.vacant), "propriétaire de %s" % item.kind)
+			if item.owner < 0:
+				for k in _data.villages.size():
+					if p.distance_to(_data.villages[k].pos) < float(_data.villages[k].radius):
+						free[k] = free.get(k, 0) + 1
+		for c in sim.population.list:
+			if c.is_resident():
+				var home := sim.ground.homes.at(c.pos.x, c.pos.z)
+				_check(home.is_empty() or not home.vacant, "%s dans une maison abandonnée" % c.kind)
+		var total := 0
+		for k in _data.villages.size():
+			total += free.get(k, 0)
+			_check(free.get(k, 0) >= 1, "village %d : rien à prendre sans voler" % k)
+		_check(total >= sim.loot.size() * 0.25, "seulement %d objets libres dans les villages" % total)
 
 
 ## Tuer un autre joueur n'est pas un crime, même devant un garde.

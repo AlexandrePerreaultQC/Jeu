@@ -5,13 +5,16 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Riding := preload("res://src/game/riding.gd")
+const Trading := preload("res://src/game/trading.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
 const CreatureDirector := preload("res://src/creatures/creature_director.gd")
 
-const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop"]
+const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
 const PUBLIC_EVENTS := ["died", "gates", "over"]
-const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "heal_refused"]
+const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused"]
 
 var sim: MatchSim
 var bots: BotDirector
@@ -88,6 +91,7 @@ func _concerns(e: Dictionary, f: Fighter) -> bool:
 
 
 func _snapshot(f: Fighter) -> Dictionary:
+	var horse := Riding.available(sim, f)
 	var others: Array[Dictionary] = []
 	for o in sim.fighters_near(f.pos, Rules.SEE_FIGHTERS):
 		if o != f:
@@ -95,7 +99,8 @@ func _snapshot(f: Fighter) -> Dictionary:
 					"weapon": o.weapon(), "armor": o.armor, "human": o.human, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw,
 					"crouch": o.crouched,
-					"stowed": o.weapons[1 - o.active_slot]})
+					"stowed": o.weapons[1 - o.active_slot],
+					"mount": o.mount.kind if o.mount != null else ""})
 	var loot: Array[Dictionary] = []
 	for item in sim.loot_near(f.pos, Rules.SEE_LOOT):
 		loot.append(item.duplicate())
@@ -106,7 +111,12 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"shield": f.shield, "stamina": f.stamina, "winded": f.winded, "windup": f.windup_left,
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
-			"hidden": sim.is_hidden(f), "crouched": f.crouched, "wanted": f.wanted}
+			"hidden": sim.is_hidden(f), "crouched": f.crouched, "wanted": f.wanted,
+			"wanted_left": clampf(f.wanted_until - sim.time, 0.0, Catalog.WANTED_SECONDS) if f.wanted else 0.0,
+			"mount": f.mount.kind if f.mount != null else "",
+			"mount_hp": f.mount.hp if f.mount != null else 0.0,
+			"mount_near": horse.kind if horse != null else "",
+			"trade": Trading.offer(sim, f)}
 	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"creatures": sim.population.infos(f.pos, Rules.SEE_CREATURES)}
@@ -127,6 +137,7 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 	elif kind == "act":
 		var a: Variant = msg.get("a")
 		var v: Variant = msg.get("v")
+		var to: Variant = msg.get("to", 0) # marchand visé par un échange
 		if typeof(a) != TYPE_STRING or typeof(v) != TYPE_INT or not a in ACTIONS:
 			return
 		if a == "pickup" and v >= 0:
@@ -141,6 +152,11 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 		elif a == "roll" and v >= 0 and v < 360:
 			f.intent.roll = true
 			f.intent.roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(v))
+		elif a == "trade" and v >= 0 and v < Trading.DEALS and typeof(to) == TYPE_INT:
+			f.intent.trade = v
+			f.intent.trade_with = to
+		elif a == "mount":
+			f.intent.mount = true
 		elif a == "swap":
 			# Depuis l'ensemble déjà demandé : un double clic revient au départ.
 			f.intent.slot = 1 - (f.intent.slot if f.intent.slot >= 0 else f.active_slot)

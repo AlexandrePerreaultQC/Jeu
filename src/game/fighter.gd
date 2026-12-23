@@ -2,6 +2,7 @@ extends RefCounted
 ## État d'un combattant sur le serveur. Seul MatchSim le modifie, sauf `intent`.
 
 const Rules := preload("res://src/game/rules.gd")
+const Fighter := preload("res://src/game/fighter.gd")
 
 class Intent extends RefCounted:
 	var move_dir := Vector3.ZERO   ## horizontal, longueur <= 1
@@ -18,6 +19,9 @@ class Intent extends RefCounted:
 	var slot := -1                 ## 0 ou 1 : arme à prendre en main
 	var heal := false
 	var heal_item := ""            ## sorte de soin voulue, "" : la mieux adaptée
+	var trade := -1                ## échange voulu avec le marchand voisin
+	var trade_with := 0            ## numéro de ce marchand
+	var mount := false             ## monter à cheval ou en descendre
 	var drop := -1                 ## 0, 1 : arme à jeter ; 2 et plus : objet du sac
 	# Humains seulement : position proposée par le client.
 	var has_claim := false
@@ -75,6 +79,7 @@ var steady_until := 0.0            ## pas de vacillement avant cet instant
 var stowed_cooldown := 0.0         ## délai de l'ensemble rangé
 var engaged_until := -1.0
 var wanted := false                ## vu en plein crime : tous les gardes le cherchent
+var wanted_until := INF            ## instant où ils l'oublient, repoussé par tout nouveau crime
 # Corps : propre à chaque sorte de créature, le même pour tous les combattants.
 var kind := ""                     ## "" : un combattant ; sinon une clé de creature_catalog.gd
 var pace := 1.0                    ## facteur de vitesse
@@ -82,6 +87,10 @@ var strength := 1.0                ## facteur des dégâts (créatures seulement
 var girth := 0.0                   ## rayon en plus
 var tall := 1.8
 var upright := true                ## a une tête à hauteur d'homme
+# À cheval (riding.gd).
+var mount: Fighter = null          ## sa monture
+var rider := 0                     ## pour une monture : numéro du cavalier
+var lift := 0.0                    ## hauteur gagnée en selle
 var aiming := false                ## humain qui vise (bouton de garde, arme de tir)
 var crouched := false              ## réellement accroupi (MatchSim en décide)
 

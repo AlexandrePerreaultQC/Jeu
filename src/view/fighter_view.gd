@@ -6,6 +6,7 @@ const LootView := preload("res://src/view/loot_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const ArmorView := preload("res://src/view/armor_view.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Riding := preload("res://src/game/riding.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
@@ -28,6 +29,7 @@ var anim := CombatAnim.new()
 var dying := false
 var crouched := false
 
+var _saddle := 0.0        ## hauteur de la selle, 0 à pied
 var _variant := 0
 var _tunic := Color.WHITE
 var _rig: Node3D
@@ -89,6 +91,7 @@ func apply(info: Dictionary) -> void:
 	anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
 	anim.stowed = info.get("stowed", "")
 	_set_shield(info.get("shield", 0))
+	_sit(Riding.stats(info.get("mount", "")).get("saddle", 0.0))
 	_set_weapon(anim.shown)
 	var level: int = info.get("armor", 0)
 	if level != armor:
@@ -117,6 +120,18 @@ func _set_crouched(value: bool) -> void:
 	_capsule.height = height
 	_capsule_node.position.y = height * 0.5
 	_far.scale.y = height / 1.85
+
+
+## Monte en selle ou en descend ; la monture a sa propre vue.
+func _sit(height: float) -> void:
+	if height == _saddle:
+		return
+	var up := Vector3.UP * (height - _saddle)
+	for part: Node3D in [_far, _body, _swoosh, _sparks]:
+		part.position += up
+	_saddle = height
+	for k in 2:
+		_legs[k].rotation = Vector3.ZERO
 
 
 func play_attack(attack_weapon: String) -> void:
@@ -202,12 +217,18 @@ func _interpolate() -> void:
 
 
 func _animate(delta: float) -> void:
-	if _speed > 0.3:
+	if _speed > 0.3 and _saddle <= 0.0:
 		_phase += delta * (4.0 + _speed * 1.1)
 	var swing := sin(_phase) * clampf(_speed / 7.5, 0.0, 1.0)
-	_crouch_k = move_toward(_crouch_k, 1.0 if crouched else 0.0, delta / CombatAnim.CROUCH_BLEND)
-	_legs[0].rotation.x = CombatAnim.crouch_leg(0, swing, _crouch_k)
-	_legs[1].rotation.x = CombatAnim.crouch_leg(1, -swing, _crouch_k)
+	if _saddle > 0.0: # à califourchon, jambes tendues
+		swing = 0.0
+		_crouch_k = 0.0
+		_legs[0].rotation = Vector3(Riding.LEGS.x, 0.0, -Riding.LEGS.y)
+		_legs[1].rotation = Vector3(Riding.LEGS.x, 0.0, Riding.LEGS.y)
+	else:
+		_crouch_k = move_toward(_crouch_k, 1.0 if crouched else 0.0, delta / CombatAnim.CROUCH_BLEND)
+		_legs[0].rotation.x = CombatAnim.crouch_leg(0, swing, _crouch_k)
+		_legs[1].rotation.x = CombatAnim.crouch_leg(1, -swing, _crouch_k)
 	for i in 2:
 		_knees[i].rotation.x = CombatAnim.crouch_knee(i, _crouch_k)
 	anim.advance(delta)
@@ -243,7 +264,8 @@ func _animate(delta: float) -> void:
 		_rig.transform = Transform3D(Basis(Vector3.UP, -rotation.y)) * anim.roll_transform(rotation.y)
 	else:
 		_rig.rotation = Vector3(p.lean, p.twist, 0)
-		_rig.position = Vector3(0, -Rules.CROUCH_DROP * _crouch_k, -p.lunge)
+		_rig.position = Vector3(0, _saddle - Rules.CROUCH_DROP * _crouch_k,
+				0.0 if _saddle > 0.0 else -p.lunge)
 	var trail := anim.swoosh()
 	_swoosh.visible = trail.visible
 	_swoosh.rotation.y = trail.yaw

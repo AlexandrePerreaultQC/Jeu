@@ -21,7 +21,9 @@ signal too_tired
 signal heal_interrupted
 signal heal_refused(why: String) ## « full », « empty », « healing » ou « busy »
 signal creature_slain(id: int, by: int, kind: String)
+signal traded ## un échange est conclu
 signal crime_seen(crime: String) ## « theft » ou « assault » : on devient recherché
+signal forgiven ## les gardes ont oublié
 
 var data: IslandData
 var my_id := 0
@@ -33,17 +35,22 @@ var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking"
 ## Moi : {hp, armor, weapons: Array, slot, arrows, bandages, supplies (sorte -> quantité),
 ## heal_left, heal_item, cooldown, kills, rank, alive,
 ## shield, stamina, winded, windup, recover, stagger, roll_left, guard, guard_lock, stowed_cooldown,
-## draw (secondes d'arc bandé, -1 sinon), hidden, crouched, wanted}
+## draw (secondes d'arc bandé, -1 sinon), hidden, crouched, wanted,
+## wanted_left (secondes avant l'oubli),
+## mount (sorte de sa monture, "" à pied), mount_hp,
+## mount_near (sorte de celle qu'on peut monter, "" sinon),
+## trade ({} loin d'un marchand, sinon {id, kind, deals}, voir trading.gd)}
 var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
 		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "kills": 0, "rank": 0, "alive": true,
 		"shield": 0, "stamina": 100.0, "winded": false, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,
-		"hidden": false, "crouched": false, "wanted": false}
+		"hidden": false, "crouched": false, "wanted": false, "wanted_left": 0.0, "mount": "", "mount_hp": 0.0,
+		"mount_near": "", "trade": {}}
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
-## shield, guard, stagger, draw, crouch, stowed (arme rangée, "" sinon)}
+## shield, guard, stagger, draw, crouch, stowed (arme rangée, "" sinon), mount}
 var fighters := {}
 ## Animaux et habitants proches : id -> {id, kind, pos, heading, speed, weapon, armor,
-## shield, guard, stagger}
+## shield, guard, stagger, rider (numéro du cavalier, 0 sinon)}
 var creatures := {}
 ## Objets proches : id -> {id, kind, item, amount, pos, owner (village volé, -1 sinon)}
 var loot := {}
@@ -93,10 +100,13 @@ func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3
 			"block": block, "crouch": crouch}
 
 
-## action : « pickup », « slot », « heal », « roll », « swap » ou « drop ».
+## action : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
 func send_action(action: String, value: int) -> void:
 	if _link != null:
-		_link.send({"k": "act", "a": action, "v": value})
+		var msg := {"k": "act", "a": action, "v": value}
+		if action == "trade": # l'échange lu à l'écran, pas celui d'un autre marchand
+			msg["to"] = me.trade.get("id", 0)
+		_link.send(msg)
 
 
 func _read(msg: Dictionary) -> void:
@@ -138,12 +148,13 @@ func _read_snapshot(msg: Dictionary) -> void:
 		_open_gates()
 
 
-## Pieds de tous les corps visibles, sauf moi : combattants, animaux et habitants.
+## Pieds de tous les corps visibles, sauf moi et ma monture : combattants, animaux et habitants.
 func bodies() -> PackedVector3Array:
 	var found := PackedVector3Array()
 	for group: Dictionary in [fighters, creatures]:
 		for info: Dictionary in group.values():
-			found.append(info.pos)
+			if info.get("rider", 0) != my_id or my_id == 0:
+				found.append(info.pos)
 	return found
 
 
@@ -181,6 +192,10 @@ func _read_event(e: Dictionary) -> void:
 			_kinds[e.id] = e.kind
 			creatures.erase(e.id)
 			creature_slain.emit(e.id, e.by, e.kind)
+		"traded":
+			traded.emit()
+		"forgiven":
+			forgiven.emit()
 		"crime":
 			crime_seen.emit(e.crime)
 		"died":

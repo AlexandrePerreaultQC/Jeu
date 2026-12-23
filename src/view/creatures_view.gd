@@ -22,6 +22,12 @@ func setup(client: MatchClient) -> void:
 	client.creature_slain.connect(_on_slain)
 
 
+func _drop(id: int) -> void:
+	if _views.has(id):
+		_views[id].queue_free()
+		_views.erase(id)
+
+
 func _tell(id: int, method: String, args: Array) -> void:
 	if _views.has(id):
 		_views[id].callv(method, args)
@@ -39,6 +45,9 @@ func _process(delta: float) -> void:
 	for id: int in _client.creatures:
 		var info: Dictionary = _client.creatures[id]
 		_missing.erase(id)
+		if info.get("rider", 0) == _client.my_id and _client.my_id != 0:
+			_drop(id) # la monture du joueur est dessinée avec lui
+			continue
 		if _views.has(id):
 			_views[id].apply(info)
 			continue

@@ -6,8 +6,9 @@ extends CharacterBody3D
 const IslandData := preload("res://src/world/island_data.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Riding := preload("res://src/game/riding.gd")
 
-## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap » ou « drop ».
+## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
 signal action_requested(action: String, value: int)
 
 const WALK_SPEED := 4.2
@@ -24,6 +25,7 @@ const SWIM_Y := -1.25         ## hauteur des pieds à la nage (mer à y = 0)
 const MIN_GAP := Rules.MIN_SEPARATION
 const NUMBER_KEYS: Array[int] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5]
 const AIM_BLEND := 0.15       ## secondes pour passer en visée
+const SEAT_BLEND := 0.5       ## secondes par mètre pour suivre la montée en selle
 const AIM_DISTANCE := 2.6     ## recul de la caméra en visée
 const AIM_SHOULDER := 0.85     ## décalage vers l'épaule droite
 ## Un combattant à moins de cet angle de la verticale du réticule donne la distance
@@ -60,6 +62,12 @@ var allow_fly := false       ## vol libre, en promenade seulement
 var blockers := PackedVector3Array() ## pieds des combattants proches, à ne pas traverser
 var targets := PackedVector3Array()  ## pieds des combattants vus, pour la visée
 
+## Qualités de ma monture (`ride` du catalogue), {} à pied.
+var ride := {}
+var ride_heading := 0.0     ## la monture regarde où elle va, le cavalier où il vise
+
+var trading := false        ## le panneau d'échange est ouvert : 1 à 4 choisissent
+
 var flying := false
 var swimming := false
 var heading := 0.0 ## rotation Y du personnage ; l'avant est -Z
@@ -78,6 +86,7 @@ var _hand: Node3D
 var _shield: Node3D
 var _distance := 5.0     ## recul choisi à la molette
 var _aim_blend := 0.0
+var _seat := 0.0         ## hauteur de selle suivie par la caméra
 var _capture_click := false ## le clic qui reprend la souris n'attaque pas
 var _roll_wait := 0.0    ## roulade demandée, encore valable
 var _roll_left := 0.0    ## roulade en cours, chez le joueur
@@ -130,7 +139,7 @@ func aim_direction() -> Vector3:
 		return Vector3.FORWARD.rotated(Vector3.UP, heading)
 	var dir := -_camera.global_basis.z
 	var from := _camera.global_position
-	var origin := global_position + Vector3.UP * Rules.SHOT_HEIGHT
+	var origin := global_position + Vector3.UP * (Rules.SHOT_HEIGHT + saddle())
 	# Arme de tir : la caméra est sur le côté et la flèche tombe, le décor derrière
 	# la cible ne dit donc rien. On rejoint le réticule à la distance du combattant.
 	if _holds_ranged():
@@ -148,6 +157,20 @@ func aim_direction() -> Vector3:
 	if aim.length() < 0.5 or aim.dot(dir) <= 0.0:
 		return dir
 	return aim.normalized()
+
+
+## Hauteur de la selle, 0 à pied.
+func saddle() -> float:
+	return ride.get("saddle", 0.0)
+
+
+## Monture et marchand, d'après le serveur.
+func _read_state() -> void:
+	var before := ride.is_empty()
+	trading = trading and controls_enabled and not combat.get("trade", {}).is_empty()
+	ride = Riding.stats(combat.get("mount", ""))
+	if before and not ride.is_empty():
+		ride_heading = heading
 
 
 func _holds_ranged() -> bool:
@@ -262,7 +285,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			# 1, 2 : armes ; 3, 4, 5 : soins (ordre de Rules.CONSUMABLES). G tenu : jeter.
 			var number: int = NUMBER_KEYS.find(event.physical_keycode)
 			if number >= 0:
-				if _key(KEY_G):
+				if trading:
+					if number < combat.trade.deals.size():
+						action_requested.emit("trade", number)
+				elif _key(KEY_G):
 					action_requested.emit("drop", number)
 				elif number < 2:
 					action_requested.emit("slot", number)
@@ -271,6 +297,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			match event.physical_keycode:
 				KEY_E:
 					action_requested.emit("pickup", 0)
+				KEY_T:
+					trading = not trading and not combat.get("trade", {}).is_empty()
+				KEY_F:
+					action_requested.emit("mount", 0)
 				KEY_H:
 					action_requested.emit("heal", 0)
 				KEY_Q:
@@ -283,7 +313,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Demande de roulade, gardée un court instant si un geste est en cours.
 func request_roll() -> void:
-	if controls_enabled and not flying:
+	if controls_enabled and not flying and ride.is_empty():
 		_roll_wait = Rules.ROLL_BUFFER
 
 
@@ -349,6 +379,8 @@ func _note_swap(action: String, value: int) -> void:
 
 ## Vitesse au sol : mêmes ralentis que ceux du serveur.
 func _ground_speed() -> float:
+	if not ride.is_empty():
+		return Riding.speed(ride, wants_run, combat.stagger > 0.0)
 	var guarding := false
 	var swinging := false
 	var staggered := false
@@ -370,7 +402,8 @@ func _may_run() -> bool:
 
 ## L'arc est bandé, ou va l'être : sans attendre le serveur.
 func _drawing() -> bool:
-	if combat.is_empty() or _roll_left > 0.0 or not Rules.can_draw(combat.weapons[combat.slot]) \
+	if combat.is_empty() or _roll_left > 0.0 or not ride.is_empty() \
+			or not Rules.can_draw(combat.weapons[combat.slot]) \
 			or combat.arrows <= 0:
 		return false
 	return combat.get("draw", -1.0) >= 0.0 or (wants_attack and combat.cooldown <= 0.0
@@ -379,15 +412,16 @@ func _drawing() -> bool:
 
 ## Mêmes conditions que le serveur (MatchSim._crouches).
 func _update_crouch(delta: float) -> void:
-	if not controls_enabled or wants_jump or (wants_run and move_dir != Vector3.ZERO):
+	if not controls_enabled or wants_jump or not ride.is_empty() \
+			or (wants_run and move_dir != Vector3.ZERO):
 		wants_crouch = false
 	crouching = wants_crouch and not flying and not swimming and _roll_left <= 0.0 \
 			and not wants_attack and not wants_block
 	if crouching and not combat.is_empty():
 		crouching = combat.windup <= 0.0 and combat.stagger <= 0.0 and combat.roll_left <= 0.0 \
 				and combat.get("draw", -1.0) < 0.0
-	crouch_blend = move_toward(crouch_blend, 1.0 if crouching else 0.0,
-			delta / CombatAnim.CROUCH_BLEND)
+	crouch_blend = 0.0 if not ride.is_empty() else move_toward(crouch_blend,
+			1.0 if crouching else 0.0, delta / CombatAnim.CROUCH_BLEND)
 
 
 # --- Visée -------------------------------------------------------------------
@@ -395,7 +429,7 @@ func _update_crouch(delta: float) -> void:
 ## Mêmes conditions que le serveur : bouton de garde tenu avec une arme de tir.
 func _update_aim(delta: float) -> void:
 	aiming = false
-	if wants_block and controls_enabled and not flying and _roll_left <= 0.0 \
+	if wants_block and controls_enabled and not flying and ride.is_empty() and _roll_left <= 0.0 \
 			and not combat.is_empty() and combat.stagger <= 0.0 and combat.roll_left <= 0.0:
 		var held: String = combat.weapons[combat.slot]
 		aiming = held != "" and Rules.can_aim(held)
@@ -406,7 +440,8 @@ func _update_aim(delta: float) -> void:
 	_camera.fov = lerpf(FOV, AIM_FOV, k)
 	_arm.spring_length = lerpf(_distance, AIM_DISTANCE, k)
 	_arm.position.x = AIM_SHOULDER * k
-	_yaw.position.y = lerpf(PIVOT_HEIGHT, AIM_PIVOT_HEIGHT, k) - CROUCH_CAMERA_DROP * crouch_blend
+	_seat = move_toward(_seat, saddle(), delta / SEAT_BLEND)
+	_yaw.position.y = lerpf(PIVOT_HEIGHT, AIM_PIVOT_HEIGHT, k) + _seat - CROUCH_CAMERA_DROP * crouch_blend
 
 
 # --- Mouvement ---------------------------------------------------------------
@@ -414,6 +449,7 @@ func _update_aim(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if local_control:
 		_read_keyboard()
+	_read_state()
 	_update_crouch(delta)
 	_update_aim(delta)
 	if flying:
@@ -453,10 +489,13 @@ func _walk_or_swim(delta: float) -> void:
 			if to.length() < MIN_GAP + speed * delta and to.dot(Vector2(flat.x, flat.z)) > 0.0 \
 					and absf(other.y - p.y) < Rules.MELEE_HEIGHT:
 				speed = 0.0
-	elif _camera != null and flat != Vector3.ZERO: # reculer est plus lent
+	elif _camera != null and ride.is_empty() and flat != Vector3.ZERO: # reculer est plus lent
 		speed *= Rules.pace_factor(flat, aim_direction())
-	velocity.x = flat.x * speed
-	velocity.z = flat.z * speed
+	var pace := Vector2(flat.x, flat.z) * speed
+	if not ride.is_empty(): # une monture a de l'élan
+		pace = Vector2(velocity.x, velocity.z).move_toward(pace, float(ride.grip) * delta)
+	velocity.x = pace.x
+	velocity.z = pace.y
 	if swimming:
 		velocity.y = move_toward(velocity.y, clampf((SWIM_Y - p.y) * 4.0, -3.0, 3.0), 30.0 * delta)
 	elif not is_on_floor():
@@ -532,6 +571,8 @@ func _keep_in_world() -> void:
 func _animate(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z)
 	var speed := flat.length()
+	if speed > 0.3:
+		ride_heading = lerp_angle(ride_heading, atan2(-velocity.x, -velocity.z), minf(delta * 9.0, 1.0))
 	if speed > 0.3 and _roll_left <= 0.0:
 		heading = lerp_angle(heading, atan2(-velocity.x, -velocity.z), minf(delta * 12.0, 1.0))
 		_model.rotation.y = heading
@@ -556,10 +597,14 @@ func _animate(delta: float) -> void:
 		swing = 0.0
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
+		_legs[i].rotation.z = 0.0
 		if swimming:
 			# Brasse : bras devant, jambes qui battent.
 			_arms[i].rotation.x = 1.9 + sin(_phase + i * PI) * 0.8
 			_legs[i].rotation.x = -0.4 + sin(_phase * 1.6 + i * PI) * 0.3
+		elif not ride.is_empty(): # à califourchon
+			_arms[i].rotation.x = 0.5
+			_legs[i].rotation = Vector3(Riding.LEGS.x, 0.0, -Riding.LEGS.y * side)
 		elif not is_on_floor() and not flying:
 			_arms[i].rotation.x = 0.5
 			_legs[i].rotation.x = 0.35 * side

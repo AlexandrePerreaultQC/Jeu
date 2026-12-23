@@ -7,6 +7,8 @@ const Fighter := preload("res://src/game/fighter.gd")
 const SimGround := preload("res://src/game/sim_ground.gd")
 const LootTable := preload("res://src/game/loot_table.gd")
 const Weather := preload("res://src/world/weather.gd")
+const Riding := preload("res://src/game/riding.gd")
+const Trading := preload("res://src/game/trading.gd")
 const Population := preload("res://src/creatures/population.gd")
 
 const LOOT_HASH := 32.0
@@ -105,9 +107,16 @@ func being(id: int) -> Fighter:
 ## Ceux qu'un coup peut atteindre autour d'un point : les combattants vivants et, pour
 ## un combattant, toute créature. Une créature n'en touche pas d'autres.
 func _targets(by: Fighter, pos: Vector3, radius: float) -> Array[Fighter]:
-	var found := fighters_near(pos, radius)
-	if by.kind == "":
-		found.append_array(population.near(pos, radius))
+	if by.kind != "":
+		return fighters_near(pos, radius)
+	# Un cavalier et sa monture ne font qu'une cible : Riding.part les départage.
+	var found: Array[Fighter] = []
+	for f in fighters_near(pos, radius):
+		if f.mount == null:
+			found.append(f)
+	for c in population.near(pos, radius):
+		if c.rider != by.id:
+			found.append(c)
 	return found
 
 
@@ -158,6 +167,9 @@ func step() -> void:
 		_move(turns[k], spans[k])
 	_separate()
 	_separate_creatures(turns)
+	for f in turns:
+		if f.mount != null:
+			Riding.carry(self, f)
 	# D'abord les impacts des coups déjà lancés, puis les nouveaux départs : la
 	# garde jugée à l'impact ne dépend pas de l'ordre des numéros.
 	for f in turns:
@@ -209,6 +221,11 @@ func _act(f: Fighter, dt: float) -> void:
 	_count_down(f, dt)
 	_breathe(f)
 	var i := f.intent
+	if i.mount:
+		i.mount = false
+		Riding.toggle(self, f)
+	if f.mount != null:
+		Riding.restrain(f)
 	f.crouched = _crouches(f) # avant le ramassage : un témoin juge la posture
 	_read_block(f, dt)
 	# L'échange attend la fin du geste en cours.
@@ -228,8 +245,11 @@ func _act(f: Fighter, dt: float) -> void:
 		if not f.busy():
 			_discard(f, i.drop)
 		i.drop = -1
+	if i.trade >= 0:
+		Trading.trade(self, f, i.trade, i.trade_with)
+		i.trade = -1
 	if i.pickup >= 0:
-		_pickup(f, i.pickup)
+		take(f, i.pickup)
 		i.pickup = -1
 	if i.heal:
 		var kind := i.heal_item if i.heal_item != "" \
@@ -271,10 +291,11 @@ func _heal_refusal(f: Fighter, kind: String) -> String:
 
 
 ## Accroupi s'il le veut ; frapper, viser, garder, rouler, courir ou nager relèvent.
+## En selle, on ne s'accroupit pas.
 func _crouches(f: Fighter) -> bool:
 	var i := f.intent
 	if not i.crouch or i.attack or i.block or f.swing != "" or f.draw >= 0.0 \
-			or f.roll_left > 0.0 or f.stagger_left > 0.0 \
+			or f.roll_left > 0.0 or f.stagger_left > 0.0 or f.mount != null \
 			or (i.run and i.move_dir != Vector3.ZERO):
 		return false
 	return data.height_at(f.pos.x, f.pos.z) >= SWIM_Y or f.pos.y > SWIM_Y + 0.15
@@ -400,6 +421,8 @@ func _move(f: Fighter, dt: float) -> void:
 		# La course n'est permise que si le client la demande et a du souffle.
 		var rate := Rules.ROLL_SPEED if f.roll_left > 0.0 else Rules.move_speed(sprint,
 				false, f.guard, false, false, f.aiming, f.draw >= 0.0, f.crouched, hp)
+		if f.mount != null: # le souffle et les blessures du cavalier ne freinent pas le cheval
+			rate = Riding.stats(f.mount.kind).run
 		rate *= CLAIM_SLACK
 		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,
 				CLAIM_MARGIN + rate * CLAIM_BANK)
@@ -409,10 +432,14 @@ func _move(f: Fighter, dt: float) -> void:
 		if rolling:
 			dir = f.roll_dir
 		if dir != Vector3.ZERO:
-			var step := dir * (Rules.ROLL_SPEED * minf(dt, f.roll_left) if rolling
-					else Rules.move_speed(sprint, f.heal_left > 0.0, f.guard, f.swing != "",
-					f.stagger_left > 0.0, false, f.draw >= 0.0, f.crouched, hp)
-					* Rules.pace_factor(dir, i.aim) * f.pace * dt)
+			var speed := Rules.ROLL_SPEED
+			if f.mount != null:
+				speed = Riding.speed(Riding.stats(f.mount.kind), i.run, f.stagger_left > 0.0)
+			elif not rolling:
+				speed = Rules.move_speed(sprint, f.heal_left > 0.0, f.guard, f.swing != "",
+						f.stagger_left > 0.0, false, f.draw >= 0.0, f.crouched, hp) \
+						* Rules.pace_factor(dir, i.aim) * f.pace
+			var step := dir * speed * (minf(dt, f.roll_left) if rolling else dt)
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir.
 			var stuck := not ground.is_free(f.pos.x, f.pos.z)
 			var to := f.pos + step
@@ -434,7 +461,7 @@ func _move(f: Fighter, dt: float) -> void:
 	f.speed = moved.length() / dt
 	# Une course qui coûte : demandée, permise et réellement plus rapide que la marche.
 	# La position d'un humain arrive par paquets : sa demande de marche suffit.
-	f.running = fighter and sprint and f.roll_left <= 0.0 \
+	f.running = fighter and sprint and f.mount == null and f.roll_left <= 0.0 \
 			and (moved.length_squared() > 0.000001
 					or (f.human and i.move_dir.length_squared() > 0.01)) \
 			and _faster_than_walk(f) and not _swims(f)
@@ -442,7 +469,7 @@ func _move(f: Fighter, dt: float) -> void:
 		f.heal_drift = maxf(f.heal_drift + moved.length()
 				- Rules.WALK_SPEED * Rules.HEAL_PACE * dt, 0.0)
 		if f.heal_drift > Rules.HEAL_BREAK:
-			_interrupt(f)
+			interrupt(f)
 	if moved.length_squared() > 0.0001:
 		f.heading = atan2(-moved.x, -moved.y)
 	# À reculons, on reste tourné vers ce qu'on regarde.
@@ -467,7 +494,6 @@ func _swims(f: Fighter) -> bool:
 ## (sa position serait ensuite refusée) : c'est le bot qui cède, et deux humains
 ## s'écartent chacun chez soi (player.gd).
 func _separate() -> void:
-	var gap := Rules.MIN_SEPARATION
 	var living: Array[Fighter] = fighters.filter(func(f: Fighter) -> bool: return f.alive)
 	for i in living.size():
 		var a := living[i]
@@ -475,6 +501,7 @@ func _separate() -> void:
 			var b := living[j]
 			if a.human and b.human:
 				continue
+			var gap := Rules.MIN_SEPARATION + a.girth + b.girth
 			var dx := b.pos.x - a.pos.x
 			var dz := b.pos.z - a.pos.z
 			if dx * dx + dz * dz >= gap * gap or absf(b.pos.y - a.pos.y) >= Rules.MELEE_HEIGHT:
@@ -513,7 +540,9 @@ func _separate_creatures(turns: Array[Fighter]) -> void:
 		for k in spots.size():
 			if spots[k].distance_squared_to(at) <= 4.0:
 				near.append(living[k])
-		near.append_array(population.near(c.pos, 2.0))
+		for other in population.near(c.pos, 2.0):
+			if other.rider == 0: # sinon son cavalier compte déjà
+				near.append(other)
 		for other in near:
 			var to := Vector2(c.pos.x - other.pos.x, c.pos.z - other.pos.z)
 			var gap := Rules.MIN_SEPARATION + c.girth + other.girth
@@ -542,7 +571,7 @@ func _apply_claim(f: Fighter, claim: Vector3) -> void:
 	var dist := Vector2(claim.x - f.pos.x, claim.z - f.pos.z).length()
 	var budget: float = _budget.get(f.id, CLAIM_MARGIN)
 	# À reculons ou de côté, chaque mètre coûte davantage (la roulade exceptée).
-	if f.roll_left <= 0.0 and dist > 0.02:
+	if f.roll_left <= 0.0 and f.mount == null and dist > 0.02:
 		dist /= Rules.pace_factor(claim - f.pos, f.intent.aim)
 	var limit := IslandData.HALF - 3.9
 	var ok := claim.is_finite() and dist <= budget + 0.001 \
@@ -649,10 +678,12 @@ func _impact(f: Fighter) -> void:
 		# Hauteur du coup au droit de la cible, selon la visée verticale.
 		var head := false
 		var level := Vector2(aim.x, aim.z).length()
+		var height := minf(Rules.SHOT_HEIGHT, f.tall) + f.lift - (best.pos.y - f.pos.y) \
+				+ (aim.y / level * best_dist if level > 0.1 else 0.0)
+		best = Riding.part(self, best, height)
 		if level > 0.1 and best.upright:
-			head = Rules.is_head(Rules.SHOT_HEIGHT + aim.y / level * best_dist
-					- (best.pos.y - f.pos.y), best.tall - best.height())
-		_hit(best, f.id, stats.damage, key,
+			head = Rules.is_head(height - best.lift, best.tall - best.height())
+		_hit(best, f.id, float(stats.damage) * Riding.charge(f), key,
 				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head)
 
 
@@ -727,7 +758,7 @@ func _move_arrows() -> void:
 					or f.rolling_safe():
 				continue
 			var pair := Geometry3D.get_closest_points_between_segments(from, to,
-					f.pos + Vector3.UP * BODY_LOW, f.pos + Vector3.UP * maxf(f.height(), 0.3))
+					f.pos + Vector3.UP * BODY_LOW, f.pos + Vector3.UP * maxf(Riding.top(self, f), 0.3))
 			if pair[0].distance_to(pair[1]) < Rules.ARROW_HIT_RADIUS + f.girth:
 				var along := from.distance_to(pair[0])
 				if along < hit_at:
@@ -736,6 +767,7 @@ func _move_arrows() -> void:
 					hit_pos = pair[0]
 		if hit != null:
 			hit.engaged_until = time + Rules.ENGAGED_SECONDS
+			hit = Riding.part(self, hit, hit_pos.y - hit.pos.y)
 			var flying: Vector3 = a.dir
 			_hit(hit, a.by, a.damage, a.weapon, Vector2(-flying.x, -flying.z), _head_shot(a, hit))
 			events.append({"t": "arrow_end", "arrow": a.id, "pos": hit_pos})
@@ -757,7 +789,7 @@ func _head_shot(a: Dictionary, target: Fighter) -> bool:
 	var to := Vector2(target.pos.x - a.from.x, target.pos.z - a.from.z)
 	var t := maxf(to.dot(flat) / flat.length_squared(), 0.0)
 	return (flat * t).distance_to(to) <= Rules.HEAD_RADIUS \
-			and Rules.is_head(Rules.arrow_point(a.from, a.dir, a.speed, t).y - target.pos.y,
+			and Rules.is_head(Rules.arrow_point(a.from, a.dir, a.speed, t).y - target.pos.y - target.lift,
 					target.tall - target.height())
 
 
@@ -860,7 +892,7 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 
 
 ## Soin annulé par un coup ou une course : l'objet reste dans le sac.
-func _interrupt(f: Fighter) -> void:
+func interrupt(f: Fighter) -> void:
 	if f.heal_left <= 0.0:
 		return
 	f.heal_left = 0.0
@@ -923,7 +955,7 @@ func _resolve(hp_before: Dictionary) -> void:
 		if d.by != 0: # un coup reçu interrompt le soin ; la brume non
 			f.last_hurt_by = d.by
 			f.last_hurt_time = time
-			_interrupt(f)
+			interrupt(f)
 		if not d.get("silent", false):
 			var hurt := {"t": "hurt", "id": f.id, "by": d.by,
 					"amount": mist.damage if d.cause == "mist" else d.amount}
@@ -975,6 +1007,8 @@ func _resolve(hp_before: Dictionary) -> void:
 
 
 func _die(f: Fighter, by: int, cause: String) -> void:
+	if f.mount != null:
+		Riding.dismount(self, f)
 	f.alive = false
 	f.speed = 0.0
 	f.heal_left = 0.0
@@ -1045,7 +1079,7 @@ func _drop(around: Vector3, kind: String, item: String, amount: int) -> void:
 	add_loot(kind, item, amount, at)
 
 
-func _pickup(f: Fighter, id: int) -> void:
+func take(f: Fighter, id: int) -> void:
 	var item: Dictionary
 	if id == Rules.PICK_NEAREST:
 		item = Rules.nearest_pickup(f.pos, loot_near(f.pos, Rules.PICKUP_RANGE),
@@ -1101,7 +1135,7 @@ func _take(item: Dictionary, taken: int) -> void:
 ## sans coup récent donné ni reçu. Accroupi, la marche est déjà bornée par le serveur :
 ## sa vitesse mesurée, hachée par le réseau, n'est pas rejugée.
 func is_hidden(f: Fighter) -> bool:
-	return (f.crouched or f.speed <= Rules.HIDE_SPEED) and f.roll_left <= 0.0 \
+	return (f.crouched or f.speed <= Rules.HIDE_SPEED) and f.roll_left <= 0.0 and f.mount == null \
 			and time - f.last_hurt_time >= Rules.HIDE_AGAIN \
 			and time - _struck_at.get(f.id, -1000.0) >= Rules.HIDE_AGAIN \
 			and ground.in_cover(f.pos, f.crouched)

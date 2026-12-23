@@ -15,7 +15,7 @@
 | Messages de soin refusé | `HEAL_REFUSALS` dans `src/ui/hud.gd` |
 | Durée du jour, heures, sortes de temps et leurs chances, effet sur la vue | constantes en tête de `src/world/weather.gd` |
 | Couleurs du ciel, force des lumières, pluie | constantes en tête de `src/view/ambience.gd` |
-| Part du butin dans les maisons | `INDOORS` dans `src/game/loot_table.gd` |
+| Où se trouve chaque sorte de butin, part de maisons abandonnées | `INDOORS`, `VACANT`, `LEAN`, `COURT_RINGS` dans `src/game/loot_table.gd` |
 
 ## Entrer dans les maisons
 
@@ -24,7 +24,7 @@
 - Dans `IslandData.blocked`, 1 = plein, 2 = près ou dans une maison : `SimGround.is_free` et `NavGrid` y utilisent les murs exacts.
 - On tire par les portes et les fenêtres, on ne passe que par la porte.
 - Les meubles longent les murs : le milieu reste libre, ce qui permet aux bots de marcher droit une fois entrés.
-- 60 % du butin d'un village est dans ses maisons, à plus de 2,5 m du dehors : il faut entrer pour le prendre.
+- Armures, boucliers et la plupart des armes d'un village sont dans ses maisons, à plus de 2,5 m du dehors : il faut entrer pour les prendre. Une partie des maisons est abandonnée : s'y servir n'est pas un vol. Dehors, soins, flèches et quelques armes sont posés contre un mur ou près du puits ; aux départs, au pied d'un arbre ; dans la cour du château, au pied du donjon ou des remparts.
 
 ## Discrétion
 

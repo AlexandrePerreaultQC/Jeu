@@ -8,6 +8,7 @@ const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const Weather := preload("res://src/world/weather.gd")
 const Creature := preload("res://src/creatures/creature.gd")
+const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
 const FLEE_STEP := 12.0       ## longueur d'une course de fuite
@@ -69,7 +70,9 @@ func _keep_foe(c: Creature) -> Fighter:
 	if c.foe == 0:
 		return null
 	var foe := _sim.being(c.foe)
-	if foe.alive:
+	# Un garde ne poursuit que les hors-la-loi et qui vient de le frapper.
+	var just: bool = c.stats.temper != "guard" or foe.wanted or _recent_hitter(c) == foe
+	if foe.alive and just:
 		var gap := c.pos.distance_to(foe.pos)
 		var sight: float = maxf(_notice(c), KEEP_MIN) * LOSE_FACTOR
 		var leash: float = c.stats.leash
@@ -114,7 +117,7 @@ func _notice(c: Creature) -> float:
 ## Celui qu'il faut attaquer maintenant, ou null.
 func _find_foe(c: Creature) -> Fighter:
 	var temper: String = c.stats.temper
-	if temper == "shy" or temper == "meek":
+	if temper in ["shy", "tame", "meek"]:
 		return null
 	var hitter := _recent_hitter(c)
 	if hitter != null:
@@ -173,6 +176,8 @@ func _find_threat(c: Creature) -> Fighter:
 		"shy":
 			var hitter := _recent_hitter(c)
 			return hitter if hitter != null else _nearest(c, _notice(c))
+		"tame":
+			return _recent_hitter(c)
 		"meek":
 			var hitter := _recent_hitter(c)
 			return hitter if hitter != null else _nearest(c, _notice(c), true)
@@ -231,6 +236,8 @@ func _flee(c: Creature) -> void:
 ## Se promène autour de chez lui, avec des pauses.
 func _stroll(c: Creature) -> void:
 	c.hurry = false
+	if not c.deals.is_empty() and _serve(c):
+		return
 	if c.path_at < c.path.size() or _sim.time < c.rest_until:
 		return
 	c.rest_until = _sim.time + _rng.randf_range(REST_MIN, REST_MAX)
@@ -251,6 +258,22 @@ func _stroll(c: Creature) -> void:
 		if _nav.straight_clear(pos, target):
 			_set_path(c, PackedVector2Array([target]))
 			return
+
+
+## Un marchand s'arrête et se tourne vers qui s'approche à pied.
+func _serve(c: Creature) -> bool:
+	var client: Fighter = null
+	for f in _sim.fighters_near(c.pos, Trading.REACH):
+		if f.mount == null and not f.wanted \
+				and (client == null or c.pos.distance_to(f.pos) < c.pos.distance_to(client.pos)):
+			client = f
+	if client == null:
+		return false
+	c.path = PackedVector2Array()
+	c.rest_until = _sim.time + Trading.PATIENCE
+	var to := client.pos - c.pos
+	c.heading = atan2(-to.x, -to.z)
+	return true
 
 
 func _set_path(c: Creature, points: PackedVector2Array) -> void:

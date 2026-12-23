@@ -1,0 +1,319 @@
+extends "res://tests/creatures_test.gd"
+## Chevaux : monter, vitesse, coups, chute, refus et bots.
+## godot --headless --path . -s tests/riding_test.gd -- --seed=1
+
+const Riding := preload("res://src/game/riding.gd")
+const Player := preload("res://src/player/player.gd")
+
+
+func _tests() -> void:
+	_test_kinds()
+	_test_mount()
+	_test_speed()
+	_test_claims()
+	_test_saddle_limits()
+	_test_rider_on_foot_rules()
+	_test_blows()
+	_test_charge()
+	_test_fall()
+	_test_refusals()
+	_test_ride_messages()
+	_test_bot()
+
+
+func _riders() -> Array:
+	return Catalog.KINDS.keys().filter(func(k: String) -> bool: return not Riding.stats(k).is_empty())
+
+
+## Un combattant en selle au milieu du terrain.
+func _rider(kind: String, humans := 2) -> Fighter:
+	var f := _arena(humans)
+	_put(f, Vector2.ZERO)
+	_spawn(kind, Vector2(1.5, 0))
+	f.engaged_until = 1e9 # un bot isolé dormirait
+	f.intent.mount = true
+	_server.sim.step()
+	_check(f.mount != null, "impossible de monter %s" % kind)
+	return f
+
+
+func _test_kinds() -> void:
+	var by_zone := {}
+	for kind: String in _riders():
+		var ride := Riding.stats(kind)
+		_check(ride.run > Rules.RUN_SPEED and ride.walk < ride.run and ride.grip > 0.0, "%s : allures" % kind)
+		_check(Catalog.KINDS[kind].temper == "tame", "%s ne se laisse pas approcher" % kind)
+		for line in Catalog.WILDLIFE:
+			if line.kind == kind:
+				by_zone[kind] = line.from
+	_check(by_zone.size() == _riders().size(), "monture jamais placée")
+	for a: String in by_zone: # plus loin des plages : plus rapide et plus solide
+		for b: String in by_zone:
+			if by_zone[a] < by_zone[b]:
+				_check(Riding.stats(a).run < Riding.stats(b).run and Catalog.KINDS[a].hp < Catalog.KINDS[b].hp,
+						"%s vaut mieux que %s" % [a, b])
+	_check(_riders().any(func(k: String) -> bool: return Catalog.KINDS[k].get("armor", 0) > 0), "aucune armure")
+
+
+func _test_mount() -> void:
+	var f := _rider("horse")
+	var horse := f.mount
+	_check(horse.rider == f.id and horse.pos == f.pos and f.lift > 0.0, "mal en selle")
+	# Un autre ne peut pas la prendre.
+	var other := _server.sim.fighters[1]
+	_put(other, Vector2(1, 0))
+	other.intent.mount = true
+	_server.sim.step()
+	_check(other.mount == null, "deux cavaliers sur une monture")
+	f.intent.mount = true
+	_server.sim.step()
+	_check(f.mount == null and horse.rider == 0 and f.lift == 0.0 and f.girth == 0.0, "impossible de descendre")
+	_check(horse.pos.distance_to(f.pos) > 0.5, "la monture reste sur le cavalier")
+	_check(_server.sim.population.near(f.pos, 5.0).has(horse), "la monture a disparu")
+	# Trop loin.
+	_put(f, Vector2(-15, 0))
+	_put(other, Vector2(400, 0))
+	f.intent.mount = true
+	_server.sim.step()
+	_check(f.mount == null, "monté de loin")
+
+
+func _test_speed() -> void:
+	for kind: String in _riders():
+		var f := _rider(kind, 0)
+		f.awake = true
+		var from := f.pos
+		for k in 20:
+			f.engaged_until = 1e9
+			f.intent.run = true
+			f.intent.move_dir = Vector3.RIGHT
+			f.intent.aim = Vector3.LEFT # le regard ne ralentit pas la monture
+			_server.sim.step()
+		var gone := Vector2(f.pos.x - from.x, f.pos.z - from.z).length()
+		_check(absf(gone - float(Riding.stats(kind).run)) < 0.8, "%s : %.1f m en une seconde" % [kind, gone])
+		_check(f.mount != null and f.mount.pos == f.pos, "%s ne suit pas" % kind)
+
+
+## Le serveur accepte le galop d'un humain, mais pas davantage, et plus rien de tel à pied.
+func _test_claims() -> void:
+	var f := _rider("horse")
+	_run_for(1.0)
+	var run: float = Riding.stats("horse").run
+	var refused := _claim(f, run, 25)
+	_check(refused == 0, "galop refusé %d fois" % refused)
+	f = _rider("horse")
+	_check(_claim(f, run * 1.6, 25) > 0, "vitesse impossible acceptée en selle")
+	f = _arena()
+	_put(f, Vector2.ZERO)
+	_check(_claim(f, run, 45) > 0, "galop accepté à pied")
+
+
+func _claim(f: Fighter, speed: float, ticks: int) -> int:
+	var count := 0
+	for k in ticks:
+		f.intent.has_claim = true
+		f.intent.claim = _at(Vector2(f.pos.x + speed * Rules.TICK, f.pos.z))
+		f.intent.aim = Vector3.RIGHT
+		_server.sim.step()
+		count += _server.sim.refused.size()
+	return count
+
+
+func _test_saddle_limits() -> void:
+	var f := _rider("horse")
+	f.hp = 40.0
+	f.supplies["bandage"] = 1
+	f.weapons[0] = "bow"
+	f.arrows = 10
+	var item := _server.sim.add_loot("bandage", "", 1, f.pos)
+	f.intent.heal = true
+	f.intent.roll = true
+	f.intent.pickup = item
+	f.intent.block = true
+	f.intent.attack = true
+	_run_for(0.3)
+	_check(f.heal_left == 0.0 and f.roll_left == 0.0 and _server.sim.loot.has(item) and not f.guard,
+			"soin, roulade, garde ou ramassage en selle")
+	_check(f.draw < 0.0 and f.arrows == 10, "tir à l'arc en selle")
+	# Monter abandonne un soin en cours.
+	f = _arena()
+	_put(f, Vector2.ZERO)
+	f.hp = 40.0
+	f.supplies["bandage"] = 1
+	f.intent.heal = true
+	_server.sim.step()
+	_spawn("horse", Vector2(1.5, 0))
+	f.intent.mount = true
+	_run_for(4.0)
+	_check(f.mount != null and f.hp == 40.0 and f.supplies.bandage == 1, "soin poursuivi en selle")
+
+
+## En selle : pas accroupi ni caché ; le galop ne coûte rien, même blessé et à bout de souffle.
+func _test_rider_on_foot_rules() -> void:
+	var f := _rider("horse", 0)
+	f.awake = true
+	f.hp = 10.0
+	f.stamina = 0.0
+	f.winded = true
+	var from := f.pos
+	for k in 20:
+		f.engaged_until = 1e9
+		f.intent.crouch = true
+		f.intent.run = true
+		f.intent.move_dir = Vector3.RIGHT
+		_server.sim.step()
+		_check(not f.crouched and not f.running, "accroupi ou essoufflé par le galop")
+	var gone := Vector2(f.pos.x - from.x, f.pos.z - from.z).length()
+	_check(absf(gone - float(Riding.stats("horse").run)) < 0.8, "cavalier blessé : %.1f m" % gone)
+	_check(f.stamina > 0.0, "l'endurance ne revient pas en selle")
+	f.intent.run = false
+	f.intent.move_dir = Vector3.ZERO
+	_run_for(4.0)
+	_check(not f.crouched and not _server.sim.is_hidden(f), "cavalier accroupi ou caché")
+
+
+## Un coup à hauteur d'homme touche le cavalier, un coup bas la monture.
+func _test_blows() -> void:
+	for low: bool in [false, true]:
+		var f := _rider("horse")
+		var horse := f.mount
+		var foe := _server.sim.fighters[1]
+		foe.weapons[0] = "sword"
+		_put(foe, Vector2(0, 1.7))
+		foe.intent.aim = Vector3(0, -0.6 if low else 0.0, -1).normalized()
+		foe.intent.attack = true
+		_run_for(0.5)
+		_check((f.hp < Rules.MAX_HP) != low, "coup %s : cavalier à %.0f PV" % ["bas" if low else "droit", f.hp])
+		_check((horse.hp < float(horse.stats.hp)) == low, "coup %s : monture à %.0f PV" % ["bas" if low else "droit", horse.hp])
+		# Et une flèche, tirée bien à plat à la hauteur voulue.
+		f = _rider("horse")
+		horse = f.mount
+		foe = _server.sim.fighters[1]
+		foe.arrows = 5
+		_put(foe, Vector2(0, 8))
+		var target := f.pos + Vector3.UP * (0.8 if low else 1.9)
+		_server.sim._shoot(foe, "crossbow", Rules.shot("crossbow"),
+				(target - foe.pos - Vector3.UP * Rules.SHOT_HEIGHT).normalized())
+		_run_for(0.5)
+		_check((f.hp < Rules.MAX_HP) != low and (horse.hp < float(horse.stats.hp)) == low,
+				"flèche %s : cavalier %.0f, monture %.0f" % ["basse" if low else "haute", f.hp, horse.hp])
+
+
+func _test_charge() -> void:
+	var taken: Array[float] = []
+	for gallop: bool in [false, true]:
+		var f := _rider("horse", 1)
+		f.weapons[0] = "sword"
+		var foe := _server.sim.fighters[1]
+		_put(foe, Vector2(0, -1.8))
+		f.intent.aim = (foe.pos + Vector3.UP - f.pos - Vector3.UP * (Rules.SHOT_HEIGHT + f.lift)).normalized()
+		f.speed = Riding.stats("horse").run if gallop else 0.0
+		f.swing = "sword"
+		_server.sim._damage.clear()
+		_server.sim._hits.clear()
+		_server.sim._impact(f)
+		_check(_server.sim._hits.size() == 1, "le cavalier ne touche pas")
+		taken.append(_server.sim._hits[0].damage if not _server.sim._hits.is_empty() else 0.0)
+	_check(is_equal_approx(taken[1], taken[0] * Riding.CHARGE), "charge : %s" % [taken])
+
+
+## Monture tuée : le cavalier tombe et vacille. Cavalier mort : la monture reste.
+func _test_fall() -> void:
+	var f := _rider("horse")
+	var horse := f.mount
+	horse.hp = 1.0
+	var foe := _server.sim.fighters[1]
+	foe.weapons[0] = "sword"
+	_put(foe, Vector2(0, 1.7))
+	foe.intent.aim = Vector3(0, -0.6, -1).normalized()
+	foe.intent.attack = true
+	_run_for(0.5)
+	_check(not horse.alive and f.mount == null and f.stagger_left > 0.0 and f.lift == 0.0, "pas de chute")
+	f = _rider("horse")
+	horse = f.mount
+	_server.sim.alive_count = 5
+	f.hp = 0.0
+	_server.sim._die(f, 0, "mist")
+	_check(f.mount == null and horse.rider == 0 and horse.alive, "la monture d'un mort est perdue")
+
+
+## Ni maison, ni mer.
+func _test_refusals() -> void:
+	var f := _rider("horse")
+	var horse: Creature = f.mount
+	var home: Dictionary = _server.sim.ground.homes.list[0]
+	var inside: Vector3 = home.xf.origin
+	f.pos = _at(Vector2(inside.x, inside.z))
+	var left := horse.pos
+	_server.sim.step()
+	_check(f.mount == null and horse.pos.distance_to(left) < 0.01, "à cheval dans une maison")
+	horse.pos = f.pos
+	_server.sim.population.moved(horse)
+	_check(Riding.available(_server.sim, f) == null, "monture proposée à travers un mur")
+	f.intent.mount = true
+	_server.sim.step()
+	_check(f.mount == null, "monté dans une maison")
+	f = _rider("horse")
+	f.pos = Vector3(IslandData.HALF - 10.0, Player.SWIM_Y, 0)
+	_server.sim.step()
+	_check(f.mount == null, "à cheval dans la mer")
+
+
+func _test_ride_messages() -> void:
+	var f := _rider("pony")
+	var foe := _server.sim.fighters[1]
+	_put(foe, Vector2(10, 0))
+	_server.take_messages(1)
+	_server.take_messages(2)
+	_run_for(0.2)
+	var mine := MatchClient.new()
+	mine.my_id = 1
+	for m in _server.take_messages(1):
+		if m.k == "snap":
+			mine._read(m)
+	_check(mine.me.mount == "pony" and mine.me.mount_hp == f.mount.hp, "monture absente de « me »")
+	_check(not f.pos in mine.bodies() and foe.pos in mine.bodies(), "ma monture me gêne")
+	_check(mine.me.mount_near == "", "monture occupée proposée")
+	var theirs := MatchClient.new()
+	theirs.my_id = 2
+	for m in _server.take_messages(2):
+		if m.k == "snap":
+			theirs._read(m)
+	_check(theirs.fighters[1].mount == "pony", "cavalier vu à pied")
+	f.mount.rider = 0
+	_server.receive(1, {"k": "act", "a": "mount", "v": 0})
+	_check(f.intent.mount, "demande de monter ignorée")
+
+
+## Un bot prend la monture voisine pour un long trajet, puis met pied à terre pour se battre.
+func _test_bot() -> void:
+	var f := _arena(0)
+	_server.sim.fighters[1].human = true # immobile, au loin
+	f.awake = true
+	_put(f, Vector2.ZERO)
+	f.weapons[0] = "sword"
+	for id: int in _server.sim.loot.keys():
+		_server.sim.remove_loot(id)
+	var horse := _spawn("horse", Vector2(12, 0))
+	var from := f.pos
+	_server.tick()
+	for index in _data.villages.size(): # plus de village à voir : il part vers le centre
+		_server.bots.brains[f.id]._visited[index] = true
+	for k in 200:
+		_server.tick()
+		if f.mount != null:
+			break
+	_check(f.mount == horse, "le bot ignore le cheval")
+	_run_for(5.0)
+	_check(f.pos.distance_to(from) > 30.0, "le bot n'avance pas à cheval (%.0f m)" % f.pos.distance_to(from))
+	# Après une longue chevauchée, il remonte sur le cheval qu'il vient de quitter.
+	_run_for(12.0)
+	if f.mount != null and f.pos.length() > 200.0:
+		f.intent.mount = true
+		_run_for(6.0)
+		_check(f.mount != null, "le bot abandonne son cheval")
+	var foe := _server.sim.fighters[1]
+	foe.pos = _at(Vector2(f.pos.x + 5.0, f.pos.z))
+	foe.hp = 1000.0
+	_run_for(3.0)
+	_check(f.mount == null, "le bot se bat en selle")

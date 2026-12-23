@@ -18,6 +18,8 @@ declare -A CMD=(
 	[view]="-s tests/view_test.gd"
 	[creatures]="-s tests/creatures_test.gd"
 	[stealth]="-s tests/stealth_test.gd"
+	[riding]="-s tests/riding_test.gd"
+	[trading]="-s tests/trading_test.gd"
 	[aim]="--fixed-fps 60 -s tests/aim_test.gd"
 )
 want=()
@@ -29,7 +31,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(iles bots monde monde2 rules combat creatures net view aim walk stealth)
+	want=(iles bots monde monde2 rules combat creatures riding trading net view aim walk stealth)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -45,15 +47,17 @@ elif [ "$MODE" = rapide ]; then
 		case $f in
 			*.md|*.uid) ;;
 			src/world/*) sel[stealth]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
-			src/creatures/*) sel[stealth]=1; sel[creatures]=1; sel[parties]=1; sel[net]=1 ;;
-			src/game/*|src/net/*) sel[stealth]=1; sel[creatures]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[net]=1; sel[parties]=1 ;;
+			src/creatures/*) sel[stealth]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[parties]=1; sel[net]=1 ;;
+			src/game/*|src/net/*) sel[stealth]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[net]=1; sel[parties]=1 ;;
 			src/bots/*) sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
 			src/ui/*) sel[view]=1; sel[aim]=1 ;;
 			src/view/*|shaders/*) sel[view]=1 ;;
 			src/player/*|src/main.*) sel[stealth]=1; sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1 ;;
 			tests/combat_test.gd) sel[combat]=1 ;;
 			tests/world_test.gd) sel[monde]=1 ;;
-			tests/creatures_test.gd) sel[creatures]=1 ;;
+			tests/creatures_test.gd) sel[creatures]=1; sel[riding]=1; sel[trading]=1 ;;
+			tests/trading_test.gd) sel[trading]=1 ;;
+			tests/riding_test.gd) sel[riding]=1 ;;
 			tests/rules_test.gd) sel[rules]=1 ;;
 			tests/net_test.gd) sel[net]=1 ;;
 			tests/view_test.gd) sel[view]=1 ;;

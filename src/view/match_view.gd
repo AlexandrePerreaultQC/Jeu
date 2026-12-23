@@ -8,6 +8,7 @@ const FighterView := preload("res://src/view/fighter_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
+const AnimalView := preload("res://src/view/animal_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const ArmorView := preload("res://src/view/armor_view.gd")
 const Rules := preload("res://src/game/rules.gd")
@@ -39,6 +40,8 @@ var _shield_level := 0
 var _back: MeshInstance3D
 var _back_weapon := ""
 var _nock: MeshInstance3D
+var _horse: AnimalView     ## monture du joueur
+var _horse_kind := ""
 var _sparks: MeshInstance3D
 var _spark_time := -1.0
 var _spark_parry := false
@@ -189,6 +192,7 @@ func _fall_player() -> void:
 			"tunic": PLAYER_TUNIC})
 	corpse.play_death()
 	_anim.stop()
+	_update_horse("")
 	_reset_player()
 	_player.visible = false
 	_sparks.visible = false
@@ -316,12 +320,13 @@ func _update_player(delta: float) -> void:
 	_fist.basis = _held.basis * CombatAnim.fist_basis(_anim.shown)
 	_update_shield(shield_hold, pose)
 	_update_body(pose)
+	_update_horse(me.get("mount", ""))
 	_update_extras()
 
 	var trail := _anim.swoosh()
 	_swoosh.visible = trail.visible
 	if trail.visible:
-		_swoosh.global_position = _player.global_position + Vector3.UP * 1.2
+		_swoosh.global_position = _player.global_position + Vector3.UP * (1.2 + _saddle())
 		_swoosh.rotation.y = _player_yaw() + float(trail.yaw)
 	_update_sparks(delta)
 
@@ -329,6 +334,27 @@ func _update_player(delta: float) -> void:
 func _player_yaw() -> float:
 	var heading: Variant = _player.get("heading")
 	return 0.0 if heading == null else float(heading)
+
+
+func _saddle() -> float:
+	return _player.saddle() if _player.has_method("saddle") else 0.0
+
+
+## La monture du joueur le suit sans retard : elle est accrochée à lui.
+func _update_horse(kind: String) -> void:
+	if kind != _horse_kind:
+		_horse_kind = kind
+		if is_instance_valid(_horse):
+			_horse.queue_free()
+		_horse = null
+		if kind != "":
+			_horse = AnimalView.new()
+			_player.add_child(_horse)
+			_horse.setup({"id": 0, "kind": kind, "pos": Vector3.ZERO, "heading": _player.ride_heading,
+					"speed": 0.0})
+	if _horse != null:
+		var velocity: Vector3 = _player.velocity
+		_horse.lead(_player.ride_heading, Vector2(velocity.x, velocity.z).length())
 
 
 func _update_shield(hold: Node3D, pose: Dictionary) -> void:
@@ -419,10 +445,11 @@ func _update_body(pose: Dictionary) -> void:
 				part.rotation.x = pose.legs
 		return
 	_reset_player()
+	body.position.y = _saddle()
 	body.rotation.x = pose.lean
 	var blend: Variant = _player.get("crouch_blend")
 	if blend != null:
-		body.position.y = -Rules.CROUCH_DROP * float(blend)
+		body.position.y = _saddle() - Rules.CROUCH_DROP * float(blend)
 
 
 ## Remet le modèle debout, sans toucher à son orientation au-delà de celle du joueur.
@@ -444,7 +471,7 @@ func _update_sparks(delta: float) -> void:
 	var k := _spark_time / (0.32 if _spark_parry else 0.22)
 	var yaw := _player_yaw()
 	_sparks.visible = k < 1.0
-	_sparks.global_position = _player.global_position + Vector3.UP * 1.3 \
+	_sparks.global_position = _player.global_position + Vector3.UP * (1.3 + _saddle()) \
 			+ Vector3.FORWARD.rotated(Vector3.UP, yaw) * 0.66
 	_sparks.rotation.y = yaw
 	_sparks.scale = Vector3.ONE * lerpf(0.5, 1.25, sqrt(minf(k, 1.0)))

@@ -6,6 +6,8 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Creature := preload("res://src/creatures/creature.gd")
+const Riding := preload("res://src/game/riding.gd")
+const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
 const FIRST_ID := 1001
@@ -43,10 +45,10 @@ func _place_wildlife(sim: RefCounted, reach: PackedInt32Array) -> void:
 	var data: IslandData = sim.data
 	var group := 1000 # les villages prennent les premiers numéros
 	for line in Catalog.WILDLIFE:
-		var shy: bool = Catalog.KINDS[line.kind].temper == "shy"
+		var risky: bool = Catalog.KINDS[line.kind].temper in Catalog.DANGEROUS
 		for n in int(line.groups):
 			group += 1
-			var centre := _wild_spot(data, reach, line, shy)
+			var centre := _wild_spot(data, reach, line, risky)
 			if centre == Vector2.INF:
 				continue
 			for k in rng.randi_range(line.size[0], line.size[1]):
@@ -55,7 +57,7 @@ func _place_wildlife(sim: RefCounted, reach: PackedInt32Array) -> void:
 					_add(sim, line.kind, p, group, -1)
 
 
-func _wild_spot(data: IslandData, reach: PackedInt32Array, line: Dictionary, shy: bool) -> Vector2:
+func _wild_spot(data: IslandData, reach: PackedInt32Array, line: Dictionary, risky: bool) -> Vector2:
 	for attempt in 400:
 		var i := rng.randi_range(0, IslandData.N * IslandData.N - 1)
 		if reach[i] < 0 or data.inland[i] < line.from or data.inland[i] > line.to:
@@ -66,7 +68,7 @@ func _wild_spot(data: IslandData, reach: PackedInt32Array, line: Dictionary, shy
 		var ok := true
 		for v in data.villages:
 			ok = ok and p.distance_to(v.pos) > float(v.radius) + Catalog.WILD_VILLAGE_GAP
-		if ok and not shy:
+		if ok and risky:
 			for s in data.spawns:
 				ok = ok and Vector2(s.x, s.z).distance_to(p) > Catalog.WILD_SPAWN_GAP
 		if ok:
@@ -80,7 +82,7 @@ func _place_villagers(sim: RefCounted, reach: PackedInt32Array) -> void:
 		var v := data.villages[index]
 		var rooms: Array[Vector2] = []
 		for home: Dictionary in sim.ground.homes.list:
-			if home.village == index and sim.ground.homes.open_cell(data, home.outside, reach) >= 0:
+			if home.village == index and not home.vacant and sim.ground.homes.open_cell(data, home.outside, reach) >= 0:
 				rooms.append(Vector2(home.xf.origin.x, home.xf.origin.z))
 		var crew: Dictionary = Catalog.VILLAGERS[v.tier]
 		for kind: String in crew:
@@ -90,7 +92,10 @@ func _place_villagers(sim: RefCounted, reach: PackedInt32Array) -> void:
 						and rng.randf() < Catalog.INDOORS:
 					p = rooms.pop_at(rng.randi_range(0, rooms.size() - 1))
 				else:
-					p = _near(sim, reach, v.pos, float(v.radius) * 0.75)
+					for attempt in 10: # personne n'habite une maison abandonnée
+						p = _near(sim, reach, v.pos, float(v.radius) * 0.75)
+						if not sim.ground.homes.at(p.x, p.y).get("vacant", false):
+							break
 				if p != Vector2.INF:
 					_add(sim, kind, p, index, index)
 
@@ -110,6 +115,7 @@ func _add(sim: RefCounted, kind: String, p: Vector2, group: int, village: int) -
 	c.group = group
 	c.village = village
 	c.heading = rng.randf() * TAU
+	c.deals = Trading.stock(kind, rng)
 	list.append(c)
 	_enter(c)
 	return c
@@ -153,7 +159,7 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 		if not _infos.has(c.id):
 			_infos[c.id] = {"id": c.id, "kind": c.kind, "pos": c.pos, "heading": c.heading,
 					"speed": c.speed, "weapon": c.weapon(), "armor": c.armor, "shield": c.shield,
-					"guard": c.guard, "stagger": c.stagger_left > 0.0}
+					"guard": c.guard, "stagger": c.stagger_left > 0.0, "rider": c.rider}
 		out.append(_infos[c.id])
 	return out
 
@@ -180,7 +186,7 @@ func moved(c: Creature) -> void:
 
 ## Durée du pas de ce tic, 0 s'il attend. Vaut pour le tic qui vient (sim.tick + 1).
 func step_dt(c: Creature, sim: RefCounted) -> float:
-	if not c.alive:
+	if not c.alive or c.rider != 0:
 		return 0.0
 	if c.span_ticks == 1 or sim.time < c.engaged_until:
 		return Rules.TICK
@@ -226,7 +232,7 @@ func _wake(c: Creature, humans: PackedVector3Array, anyone: PackedVector3Array) 
 
 ## Un combattant vient de prendre un objet qui appartient au village.
 func theft(f: Fighter) -> void:
-	if not f.wanted and theft_seen(f):
+	if theft_seen(f): # même déjà recherché : le nouveau crime repousse l'oubli
 		_accuse(f, "theft")
 
 
@@ -263,6 +269,7 @@ func struck(c: Creature, by: int) -> void:
 
 ## Frapper un habitant est un crime si la victime survit ou si un autre le voit.
 func judge() -> void:
+	_forget()
 	if _assaults.is_empty():
 		return
 	var sim: RefCounted = _sim.get_ref()
@@ -271,20 +278,33 @@ func judge() -> void:
 		if not victim.is_resident() or is_creature(pair[1]):
 			continue
 		var f: Fighter = sim.being(pair[1])
-		if not f.wanted and (victim.alive or seen(f, Catalog.ASSAULT_SIGHT, victim)):
+		if (victim.alive or seen(f, Catalog.ASSAULT_SIGHT, victim)):
 			_accuse(f, "assault")
 	_assaults.clear()
 
 
-## Recherché jusqu'à la fin de la partie, par tous les gardes de l'île.
+## Faute de nouveau crime, les gardes finissent par oublier.
+func _forget() -> void:
+	var sim: RefCounted = _sim.get_ref()
+	for f: Fighter in sim.fighters:
+		if f.wanted and sim.time >= f.wanted_until:
+			f.wanted = false
+			sim.events.append({"t": "forgiven", "id": f.id})
+
+
+## Recherché par tous les gardes de l'île, pour WANTED_SECONDS ; un nouveau crime repart de zéro.
 func _accuse(f: Fighter, crime: String) -> void:
+	var sim: RefCounted = _sim.get_ref()
+	var known := f.wanted
 	f.wanted = true
+	f.wanted_until = sim.time + Catalog.WANTED_SECONDS
 	for c in near(f.pos, Catalog.ALARM_RADIUS):
 		if c.stats.temper == "guard" and c.foe == 0:
 			c.foe = f.id
 			c.in_reach_since = -1.0
 			c.span_ticks = maxi(c.span_ticks, 1)
-	_sim.get_ref().events.append({"t": "crime", "id": f.id, "crime": crime})
+	if not known:
+		sim.events.append({"t": "crime", "id": f.id, "crime": crime})
 
 
 # --- Mort --------------------------------------------------------------------
@@ -292,6 +312,8 @@ func _accuse(f: Fighter, crime: String) -> void:
 func kill(c: Creature, by: int) -> void:
 	var sim: RefCounted = _sim.get_ref()
 	c.alive = false
+	if c.rider != 0:
+		Riding.dismount(sim, sim.being(c.rider), true)
 	c.speed = 0.0
 	c.swing = ""
 	c.guard = false
