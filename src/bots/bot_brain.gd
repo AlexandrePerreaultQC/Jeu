@@ -26,6 +26,9 @@ const HIDDEN_TRACK := 10.0  ## ou d'un peu plus loin par celui qui le suivait
 const HEAL_UNDER := 50.0
 const FLEE_UNDER := 25.0
 const EARLY_FLEE := 30.0      ## rupture du combat en début de partie, même sans bandage
+const BOSS_HP := 35.0        ## vie et armure qu'il faut pour affronter la garnison du château
+const BOSS_ARMOR := 1
+const BOSS_CORNERED := 3.0   ## plus près, trop tard pour fuir : on se bat
 const SAFE_GAP := 15.0      ## aucun ennemi à moins : on peut se soigner
 const LOOT_REACH := 40.0
 const HUNT_REACH := 180.0
@@ -81,7 +84,7 @@ const CHASE_MEMORY := 10.0 ## secondes pour suivre quelqu'un perdu de vue en hau
 const CLIMB_FAR := 30.0    ## au-delà, on rejoint le pied de l'escalier par le champ
 const RUN_PACE := 6.0       ## vitesse moyenne comptée pour fuir la brume
 const VALUES := {"": 0.0, "fists": 0.0, "dagger": 1.0, "axe": 3.0, "spear": 3.2,
-		"sword": 4.0, "bow": 3.0, "crossbow": 4.0}
+		"sword": 4.0, "lordblade": 4.5, "bow": 3.0, "crossbow": 4.0}
 
 var f: Fighter
 var director: WeakRef  ## référence faible : le directeur détient déjà ses cerveaux
@@ -482,6 +485,11 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 		_flee(sim, nav, pos, _flat(_enemy.pos))
 		return
 
+	# La garnison du château : pas en état, on l'évite.
+	if _enemy != null and gap > BOSS_CORNERED and _shuns(_enemy):
+		_flee(sim, nav, pos, _flat(_enemy.pos))
+		return
+
 	# 3. Le combat.
 	if _enemy != null and sim.time >= Rules.TRUCE - 1.0 and not team.strayed(sim, f):
 		_fight(sim, nav, pos, gap)
@@ -553,6 +561,11 @@ func _armed() -> bool:
 		if w != "" and (Rules.WEAPONS[w].speed == 0.0 or f.arrows > 0):
 			return true
 	return false
+
+
+func _shuns(other: Fighter) -> bool:
+	return other.kind != "" and other.stats.has("domain") \
+			and (f.hp < BOSS_HP or f.armor < BOSS_ARMOR or not _armed())
 
 
 ## Choisit l'ennemi visible le plus proche (l'ancien garde un avantage).

@@ -18,7 +18,7 @@ const RED := Color(0.82, 0.14, 0.12)
 ## Couleur du halo par valeur : commun, correct, bon, rare.
 const TIERS: Array[Color] = [Color(0.85, 0.87, 0.85), Color(0.35, 0.90, 0.35),
 		Color(0.30, 0.62, 1.0), Color(1.0, 0.72, 0.15)]
-const WEAPON_TIER := {"dagger": 0, "axe": 1, "spear": 1, "bow": 1, "sword": 2, "crossbow": 3}
+const WEAPON_TIER := {"dagger": 0, "axe": 1, "spear": 1, "bow": 1, "sword": 2, "crossbow": 3, "lordblade": 3}
 const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0.66), Color(0.90, 0.80, 0.45)]
 
 static var _cache := {}
@@ -154,6 +154,13 @@ static func weapon_mesh(weapon: String) -> ArrayMesh:
 			mb.box(id, Vector3(-0.07, -0.07, 0.2), Vector3(0.07, 0.07, 0.3), GOLD)
 			mb.box(id, Vector3(-0.22, -0.045, -0.14), Vector3(0.22, 0.045, -0.07), GOLD)
 			_blade(mb, -0.14, -1.15, 0.085, STEEL)
+		"lordblade": # large lame sombre, longue garde dorée et pierre rouge
+			mb.box(id, Vector3(-0.045, -0.045, -0.08), Vector3(0.045, 0.045, 0.3), LEATHER)
+			mb.box(id, Vector3(-0.09, -0.09, 0.3), Vector3(0.09, 0.09, 0.44), GOLD)
+			mb.box(id, Vector3(-0.34, -0.055, -0.17), Vector3(0.34, 0.055, -0.07), GOLD)
+			mb.box(id, Vector3(-0.05, -0.075, -0.16), Vector3(0.05, 0.075, -0.08), RED)
+			_blade(mb, -0.17, -1.55, 0.14, STEEL.darkened(0.25))
+			mb.box(id, Vector3(-0.025, -0.05, -1.25), Vector3(0.025, 0.05, -0.22), RED)
 		"axe":
 			mb.box(id, Vector3(-0.04, -0.04, -0.85), Vector3(0.04, 0.04, 0.2), WOOD)
 			# Fer : large tranchant d'un seul côté.

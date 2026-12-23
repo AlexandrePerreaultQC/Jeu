@@ -27,6 +27,16 @@ Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPE
 - `meek` (pauvre, fermier, marchand) : paisible, fuit les coups et les hors-la-loi.
 - `guard` (milicien, soldat) : n'attaque que les hors-la-loi et ceux qui le frappent. Il monte aux remparts et aux étages (`climbs`) pour les atteindre, puis redescend. Loin de tous, il s'endort là où il est, même en haut.
 
+## Le seigneur du château
+
+Un seigneur et deux gardes attendent dans la cour, fermée jusqu'à l'ouverture des portes. Le seigneur se tient à 30 m du centre, d'un côté du donjon tiré au sort ; les gardes veillent aux deux coins, ce qui permet de les prendre un par un. Portes ouvertes, ils attaquent qui entre dans la cour (`domain`), sans que les frapper soit un crime, et n'en sortent pas. Frappés de dehors (flèches par une porte), ils passent derrière le donjon (`cover`). Loin de tous, ils dorment.
+
+Le seigneur est plus grand, en rouge et or, avec cape, heaume à cornes, et sa vie affichée au-dessus de lui. Sa lame a un long élan (0,7 s), annoncé au sol par un secteur rouge : on recule, on roule, ou on bloque (un bouclier cède au deuxième ou troisième coup ; une parade le fait vaciller). À sa mort il laisse sa lame, une armure lourde, un bouclier de fer et des potions.
+
+Mesure avec des bots (qui se défendent mal) : un seul perd presque toujours, même bien équipé ; deux alliés l'emportent le plus souvent. La brume ne touche pas la garnison, mais la partie finit sans elle : seuls les combattants comptent. Un bot n'affronte la garnison que s'il est armé, cuirassé et a au moins `BOSS_HP` PV (`src/bots/bot_brain.gd`) ; sinon il s'éloigne.
+
+Réglages : `lord`, `castle_guard` et `CASTLE` dans `creature_catalog.gd`, `lordblade` dans `rules.gd`, apparence dans `look` et `resident_view.gd`. Essais : `tests/boss_test.gd` ; images : `tools/capture_boss.gd`.
+
 ## Crimes
 
 Les objets rangés dans les maisons habitées, coffres compris, appartiennent au village (`owner`) ; ceux des maisons abandonnées et ceux du dehors sont à qui les prend. Pour les premiers, l'écran affiche « voler ». Pris sous les yeux d'un habitant, ou s'il frappe un habitant et que la victime survit ou qu'un autre le voit, un combattant devient recherché (`Fighter.wanted`) : tous les gardes de l'île le veulent mort, jusqu'à `WANTED_SECONDS` (90 s) sans nouveau crime vu. Ceux du voisinage accourent (`ALARM_RADIUS`), et partout ailleurs un garde part à sa recherche, même sans le voir, dès qu'il passe assez près (`SEEK_RADIUS`). Se cacher ou s'éloigner assez les sème. Accroupi, on vole de plus près sans être vu (`monde.md`, discrétion). Tuer un autre joueur n'est pas un crime. Les règles sont les mêmes pour les bots ; les plus habiles attendent de ne pas être vus.

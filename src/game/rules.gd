@@ -148,6 +148,10 @@ const WEAPONS := {
 			"draw": BOW_WEAK},
 	"crossbow": {"name": "Arbalète", "damage": 55.0, "range": 90.0, "cooldown": 2.6, "angle": 0.0, "speed": 60.0,
 			"hands": 2, "windup": 0.0, "cost": 6.0, "crush": 1.2, "leak": 1.0},
+	# Arme du seigneur du château (creature_catalog.gd) : long élan, lisible, qui pèse
+	# lourd sur la garde. Il la laisse en mourant.
+	"lordblade": {"name": "Lame du seigneur", "damage": 44.0, "range": 2.8, "cooldown": 1.5, "angle": 70.0,
+			"speed": 0.0, "hands": 1, "windup": 0.7, "cost": 18.0, "crush": 1.5, "leak": 0.45},
 	# Armes naturelles des animaux.
 	"tusks": {"name": "Défenses", "damage": 18.0, "range": 1.9, "cooldown": 1.5, "angle": 50.0, "speed": 0.0,
 			"hands": 1, "windup": 0.35, "cost": 12.0, "crush": 1.2, "leak": 1.0},

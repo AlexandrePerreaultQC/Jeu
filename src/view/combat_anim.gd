@@ -20,6 +20,7 @@ const CROUCH_KNEE: Array[float] = [2.0, 2.05]
 ## l'extérieur ; roll : autour de l'axe de l'arme ; fist : orientation du poing fermé.
 const CARRY := {
 	"sword": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.5, "yaw": 0.36, "roll": 0.75},
+	"lordblade": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.55, "yaw": 0.36, "roll": 0.75},
 	"dagger": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.35, "yaw": 0.4, "roll": 0.7},
 	"axe": {"arm": [0.1, 0.45], "out": 0.16, "pitch": 0.95, "yaw": 0.2, "roll": 0.0},
 	"spear": {"arm": [0.1, 0.45], "out": 0.18, "pitch": 1.36, "yaw": 0.0, "roll": 0.0},
@@ -293,14 +294,14 @@ func back_transform() -> Transform3D:
 		var flat := Basis(Vector3.BACK, 0.45)
 		return Transform3D(flat, center - flat * Vector3(0, -0.28, 0))
 	# Lames : poignée à l'épaule droite, pointe en bas ; les autres, tête en haut.
-	var dir := Vector3(-0.5, -1, 0) if weapon in ["sword", "dagger"] else Vector3(0.45, 1, 0)
+	var dir := Vector3(-0.5, -1, 0) if weapon in ["sword", "dagger", "lordblade"] else Vector3(0.45, 1, 0)
 	var z := -dir.normalized() # image de l'axe Z de la maille, pointée vers -Z
 	var basis: Basis
 	if weapon in ["bow", "axe"]: # minces selon X
 		basis = Basis(Vector3.BACK, z.cross(Vector3.BACK), z)
 	else: # lames minces selon Y
 		basis = Basis(Vector3.BACK.cross(z), Vector3.BACK, z)
-	var middle: float = {"sword": -0.43, "dagger": -0.2, "spear": -0.6, "axe": -0.35}.get(weapon, 0.0)
+	var middle: float = {"sword": -0.43, "lordblade": -0.6, "dagger": -0.2, "spear": -0.6, "axe": -0.35}.get(weapon, 0.0)
 	var belly := 0.12 if weapon == "bow" else 0.0
 	return Transform3D(basis, center - basis * Vector3(0, belly, middle))
 
