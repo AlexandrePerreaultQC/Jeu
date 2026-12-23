@@ -15,7 +15,7 @@ const SAME_FLOOR := 1.0    ## écart de hauteur au plancher accepté
 const EYE := 1.0            ## hauteur d'où part la main : un mur entre les deux empêche
 const STAND := 0.6          ## devant le coffre, là où l'on se tient pour l'ouvrir
 ## Par niveau de village : chances d'y trouver 1, 2 ou 3 objets.
-const COUNTS := {1: [0.85, 0.15, 0.0], 2: [0.75, 0.2, 0.05], 3: [0.5, 0.35, 0.15]}
+const COUNTS := {1: [0.95, 0.05, 0.0], 2: [0.85, 0.13, 0.02], 3: [0.65, 0.25, 0.1]}
 ## Chances de chaque sorte d'objet ; l'objet lui-même vient des listes de Rules.LOOT.
 const CHANCES := {"supply": 0.4, "arrows": 0.25, "weapon": 0.2, "armor": 0.08, "shield": 0.07}
 const CORE_GAP := 2.2       ## les objets tombent à cette distance au moins du dehors

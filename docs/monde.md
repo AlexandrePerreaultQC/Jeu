@@ -1,4 +1,4 @@
-# Monde : maisons, buissons, heure et météo
+# Monde : maisons, lieux isolés, coffres, buissons, heure et météo
 
 ## Où changer quoi
 
@@ -6,20 +6,44 @@
 |---|---|
 | Tailles, couleurs, portes, fenêtres, meubles, nouvelle sorte de maison | `HOMES` dans `src/world/home_catalog.gd` |
 | Nombre et sorte de maisons par village | `TIERS` dans `src/world/island_generator.gd` |
+| Chalets et scieries : nombre, zones, distances, pente, décor, butin | `PLACES` et `PROPS` dans `src/world/place_catalog.gd` |
+| Objets de base et objets en bois | `BASIC_ITEMS`, `WOOD_ITEMS` dans `src/game/rules.gd` |
+| Coffres : portée, nombre d'objets par niveau, sortes tirées | constantes en tête de `src/game/chests.gd` |
+| Objets posés au sol dans les villages | `count` dans `LOOT`, `src/game/rules.gd` |
 | Nombre et emplacement des buissons | `BUSHES` dans `src/world/island_generator.gd` |
 | Conditions pour être caché | `HIDE_*` dans `match_sim.gd`, `HIDDEN_*` dans `bot_brain.gd` |
 | Durée du jour, heures, sortes de temps et leurs chances, effet sur la vue | constantes en tête de `src/world/weather.gd` |
 | Couleurs du ciel, force des lumières, pluie | constantes en tête de `src/view/ambience.gd` |
 | Où se trouve chaque sorte de butin, part de maisons abandonnées | `INDOORS`, `VACANT`, `LEAN`, `COURT_RINGS` dans `src/game/loot_table.gd` |
 
+## Lieux isolés
+
+Hors des villages : environ 8 chalets abandonnés (objets de base) et 3 scieries par île (chaque objet de base en bois au moins une fois, piles de rondins, planches et chevalet dehors). Rien n'y appartient à personne : ce n'est jamais un vol. Ils ont leur propre hasard, tiré du numéro d'île, et ne déplacent ni les villages ni les départs. Un lieu qui ne trouve pas de place est abandonné (une scierie manque parfois).
+
+Ajouter un lieu (moulin, tour de guet) :
+
+1. Son bâtiment dans `HOMES` (`home_catalog.gd`). Sans `hearth_side` ni meuble `hearth`, pas de feu ni de cheminée.
+2. Une entrée dans `PLACES` (`place_catalog.gd`) : bâtiments et positions, terrain aplani, zones, distances, butin.
+3. Pour un décor nouveau : une entrée dans `PROPS` (sa boîte de collision) et sa forme dans `home_mesh.gd` (`build_prop`).
+
+## Coffres
+
+- Tout meuble `chest` d'un plan est un coffre qui s'ouvre une fois (touche E), depuis la même pièce, à 2 m, à la hauteur du plancher et sans mur entre les deux. Son contenu tombe près de lui, loin des murs, et se ramasse comme le reste.
+- Dans une maison habitée, l'ouvrir est un vol (mêmes témoins et avis de recherche) et le contenu reste à la maison. Maison abandonnée, chalet, scierie : jamais.
+- Contenu tiré au début de la partie, selon le niveau du village (listes de `Rules.LOOT`) ou la liste du lieu.
+- Les bots les ouvrent quand ils passent à moins de 16 m, après le butin au sol.
+- Le serveur envoie les numéros des coffres ouverts proches et l'invite (`me.chest_near`) ; `island_view.gd` relève les couvercles.
+
+Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_places.gd -- --seed=1 --out=captures`
+
 ## Entrer dans les maisons
 
-- Cabanes, maisons et manoirs ont une porte ouverte, des fenêtres, des meubles et un feu. Le donjon, les tours et les murs restent pleins.
+- Cabanes, maisons, manoirs, chalets et scieries ont une porte ouverte, des fenêtres et des meubles ; les trois premiers ont un feu. Le donjon, les tours et les murs restent pleins.
 - `building_plan.gd` décrit chaque maison (murs, trous, meubles, points de butin). La simulation (`homes.gd`), la collision et l'affichage (`home_mesh.gd`) en découlent : ne jamais ajouter un mur à un seul endroit.
 - Dans `IslandData.blocked`, 1 = plein, 2 = près ou dans une maison : `SimGround.is_free` et `NavGrid` y utilisent les murs exacts.
 - On tire par les portes et les fenêtres, on ne passe que par la porte.
 - Les meubles longent les murs : le milieu reste libre, ce qui permet aux bots de marcher droit une fois entrés.
-- Armures, boucliers et la plupart des armes d'un village sont dans ses maisons, à plus de 2,5 m du dehors : il faut entrer pour les prendre. Une partie des maisons est abandonnée : s'y servir n'est pas un vol. Dehors, soins, flèches et quelques armes sont posés contre un mur ou près du puits ; aux départs, au pied d'un arbre ; dans la cour du château, au pied du donjon ou des remparts.
+- Armures, boucliers et la plupart des armes posés au sol d'un village sont dans ses maisons, à plus de 2,5 m du dehors : il faut entrer pour les prendre. Une partie des maisons est abandonnée : s'y servir n'est pas un vol. Chaque village a au moins un objet gratuit. Dehors, soins, flèches et quelques armes sont posés contre un mur ou près du puits ; aux départs, au pied d'un arbre ; dans la cour du château, au pied du donjon ou des remparts.
 
 ## Se cacher dans un buisson
 

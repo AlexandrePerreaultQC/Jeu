@@ -39,6 +39,12 @@
 - **Défis** (4) : simple liste à accomplir, sans classement.
 - **Couronne** (4) : le gagnant commence la partie suivante avec une couronne visible de tous.
 
+Ajouts suivants :
+
+- **Coffres dans les maisons** (fait, voir `monde.md`) : contenu selon le secteur.
+- **Chalets abandonnés** (fait, voir `monde.md`) : objets de base.
+- **Scieries** (fait, voir `monde.md`) : tous les objets de base en bois.
+
 Ajouts du 2026-12-22 (après-midi) :
 
 - **Viser** à l'arc et à l'arbalète, et **coups à la tête** plus forts (3, juste après le combat).
