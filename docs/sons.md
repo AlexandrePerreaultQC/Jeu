@@ -22,6 +22,8 @@ son dans le dépôt, rien à créditer. Le serveur et la simulation n'en savent 
 Les grandes annonces du HUD sonnent par `EVENTS.banner` (cor), sauf l'ouverture des portes
 qui a son propre son ; le HUD ne joue aucun son lui-même.
 
+Le babil des habitants (`babble_*`) sort à la hauteur de chacun : voir `paroles.md`.
+
 Les autres fichiers : `synth.gd` (les briques), `sound_library.gd` (fabrication dans un fil
 à part), `sound_player.gd` (lecteurs), `game_sounds.gd` (signaux du client), `ambient_sounds.gd`
 (boucles), `sound_system.gd` (le tout, branché par `main.gd`), `src/ui/sound_panel.gd`.

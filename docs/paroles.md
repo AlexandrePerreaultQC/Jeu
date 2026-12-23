@@ -1,0 +1,66 @@
+# Paroles des habitants
+
+Fermiers, villageois, miliciens, soldats, colporteurs et riches marchands parlent : ils
+saluent, causent entre eux, conseillent le calme, préviennent avant un vol, appellent au
+troc, commentent le temps et la partie. Tout se passe chez le joueur, d'après ce que son
+client sait déjà : rien de plus sur le réseau, le serveur et les bots n'en savent rien.
+
+**B** (ou le bouton de l'écran de départ) : bulles et voix, bulles seules, coupées.
+
+## Où changer quoi
+
+| Pour changer | Fichier |
+| --- | --- |
+| Ce qu'ils disent, les conversations, les métiers | `src/dialogue/lines.gd` |
+| Prénoms, caractères, voix | `src/dialogue/characters.gd` |
+| Portées, délais, fréquence, nombre de bulles, priorité de chaque situation | `src/dialogue/talk_rules.gd` |
+| Le réglage et sa touche | `src/dialogue/talk_settings.gd` |
+| Qui parle et quand | `src/dialogue/director.gd` |
+| Les bulles | `src/view/speech_view.gd` |
+| Le babil | `babble_*` dans `src/audio/sound_catalog.gd` |
+
+## Ajouter une réplique
+
+Une ligne dans `LINES`, sous la situation et le rôle (`any` : tous les rôles concernés).
+Pour un caractère seulement : dans `TRAIT_LINES`. Une conversation : une entrée de
+`CHATTER`, de 2 à 4 répliques dites l'un après l'autre ; sans `who` ni `with`, elle
+revient aux gens qui se tutoient (`FAMILIAR`, sans les riches marchands).
+
+Règles d'écriture : 56 signes au plus (`MAX_LENGTH`), rien qui s'accorde au genre de celui
+qui parle (les prénoms sont mêlés), pas de vulgarité.
+
+## Ajouter un caractère
+
+Une entrée dans `TRAITS` (nom, hauteur de voix, babil, entrain), et ses répliques dans
+`TRAIT_LINES`.
+
+## Ajouter une situation
+
+Une entrée dans `SITUATIONS` (priorité, portée à laquelle l'habitant doit me percevoir,
+rôles, `cry` si on peut la crier en courant), ses répliques dans `LINES`, et la ligne qui
+la déclenche dans `director.gd`.
+
+## Ajouter un habitant qui parle
+
+Sa sorte dans `ROLES`, avec son rôle. Le rôle `rich` (bourgeois) n'a pas encore d'habitant
+à lui : les riches marchands y puisent en plus de leurs répliques de métier.
+
+## Ce qui ne doit pas changer
+
+- Seul mon personnage est interpellé, et seulement s'il est perçu comme par un témoin :
+  pas caché, devant l'habitant ou tout près, sans mur ; accroupi, de deux fois plus près.
+- Un avertissement de garde prévient avant le crime et ne change rien à la réputation.
+- Qui fuit ou se bat se tait ; seuls les cris (vol vu, joueur recherché) se disent en
+  courant. Les morts, les bandits et la garnison du château ne disent rien.
+- Le corps affiché se tourne de 60° au plus vers son interlocuteur (la tête fait le
+  reste) : le vrai cap, celui qui juge les témoins, reste celui du serveur.
+- Les remarques et les conversations sont tirées du numéro d'île, de la partie, de
+  l'habitant et de l'heure : deux joueurs voisins lisent le plus souvent les mêmes. La
+  mémoire anti-redite est propre à chacun, elles peuvent donc parfois différer.
+
+## Essais
+
+`tests/dialogue_test.gd`. Images : `tools/capture_talk.gd`. Trois minutes d'écoute dans un
+village, en texte :
+
+    godot --headless --path . -s tools/export_talk.gd -- --seed=1 --tier=2
