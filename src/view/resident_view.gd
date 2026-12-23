@@ -181,9 +181,9 @@ func _add_outfit(mb: MeshBuilder, level: int) -> void:
 
 func _add_face(mb: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
-	mb.box(id, Vector3(-0.16, 1.45, -0.15), Vector3(0.16, 1.77, 0.15), SKIN)
-	for side: float in [-1.0, 1.0]:
-		mb.box(id, Vector3(side * 0.072 - 0.028, 1.62, -0.158), Vector3(side * 0.072 + 0.028, 1.66, -0.14), LEATHER)
+	BodyMesh.face(mb)
+	if not Catalog.KINDS[_kind].look.hat in ["greathelm", "lord"]:
+		BodyMesh.hair(mb)
 	match Catalog.KINDS[_kind].look.hat:
 		"straw":
 			mb.cone(id, Vector3(0, 1.74, 0), 0.40, 0.36, 0.035, 10, STRAW)
