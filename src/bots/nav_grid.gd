@@ -97,10 +97,19 @@ func _link(c: int) -> void:
 		_moves[n] |= 64
 
 
-## Un pas entre deux cases ne coupe pas le coin d'une maison.
+## Un pas entre deux cases ne coupe ni le coin d'une maison ni le bout d'un rempart.
 func _beside_ok(a: int, b: int) -> bool:
+	if (decks.touches(a) or decks.touches(b)) and not _rails_clear(data.cell_pos(a), data.cell_pos(b)):
+		return false
 	return (homes.touch[a] == 0 and homes.touch[b] == 0) \
 			or homes.walk_clear(data.cell_pos(a), data.cell_pos(b))
+
+
+## Au sol, rien de dur entre ces deux points (murets, escaliers) : plus mince qu'une
+## case, la grille ne le verrait pas.
+func _rails_clear(from: Vector2, to: Vector2) -> bool:
+	return decks.segment_free(Vector3(from.x, data.height_at(from.x, from.y), from.y),
+			Vector3(to.x, data.height_at(to.x, to.y), to.y))
 
 
 ## Ajoute le passage des quatre portes (la cour est déjà praticable, mais close).
@@ -479,6 +488,9 @@ func straight_clear(from: Vector2, to: Vector2) -> bool:
 	var beside := homes.touch[cell] == 1
 	if _walk[cell] == 0 and _blocked[cell] != 2:
 		return false
+	if decks.touches(cell) or decks.touches(data.index_at(to.x, to.y)):
+		if not _rails_clear(from, to):
+			return false
 	var count := ceili(from.distance_to(to))
 	for i in range(1, count + 1):
 		var p := from.lerp(to, float(i) / count)

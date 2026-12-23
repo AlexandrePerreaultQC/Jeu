@@ -130,6 +130,11 @@ func _join(key: String, xf: Transform3D, plan: Dictionary) -> void:
 		c.entries.append(base + k)
 
 
+## Un plan peut-il toucher cette case de la grille de l'île ?
+func touches(cell: int) -> bool:
+	return _touch[cell] == 1
+
+
 func _near(x: float, z: float) -> Array:
 	if _touch[_data.index_at(x, z)] == 0:
 		return []
@@ -199,6 +204,45 @@ func is_free(x: float, z: float, level: float) -> bool:
 			if ramp.base < feet + HEAD and _ramp_y(ramp, local.x) > feet + KNEE:
 				return false
 	return true
+
+
+## Comme is_free le long d'un segment au sol, sans échantillonnage : un muret plus
+## mince qu'un pas n'est pas manqué.
+func segment_free(a: Vector3, b: Vector3) -> bool:
+	var seen := {}
+	for cx in range(floori(minf(a.x, b.x) / HASH), floori(maxf(a.x, b.x) / HASH) + 1):
+		for cz in range(floori(minf(a.z, b.z) / HASH), floori(maxf(a.z, b.z) / HASH) + 1):
+			for deck: Dictionary in _cells.get(Vector2i(cx, cz), []):
+				if seen.has(deck.index):
+					continue
+				seen[deck.index] = true
+				var from: Vector3 = deck.inv * a
+				var to: Vector3 = deck.inv * b
+				var feet := minf(from.y, to.y)
+				from.y = 0.0
+				to.y = 0.0
+				for box: AABB in deck.hard:
+					if box.position.y < feet + HEAD and box.end.y > feet + KNEE \
+							and not _clip(box.position.x, box.position.z, box.end.x, box.end.z, from, to).is_empty():
+						return false
+				for ramp: Dictionary in deck.plan.ramps:
+					if ramp.base >= feet + HEAD:
+						continue
+					for p: Vector3 in _clip(ramp.x0, ramp.z0, ramp.x1, ramp.z1, from, to):
+						if _ramp_y(ramp, p.x) > feet + KNEE:
+							return false
+	return true
+
+
+## Les deux bouts de la part du segment (à y = 0) dans ce rectangle élargi du corps ;
+## vide s'il le manque.
+static func _clip(x0: float, z0: float, x1: float, z1: float, from: Vector3, to: Vector3) -> Array:
+	var zone := AABB(Vector3(x0 - BODY, -1.0, z0 - BODY), Vector3(x1 - x0 + BODY * 2.0, 2.0, z1 - z0 + BODY * 2.0))
+	var first: Variant = from if zone.has_point(from) else zone.intersects_segment(from, to)
+	if first == null:
+		return []
+	var last: Variant = to if zone.has_point(to) else zone.intersects_segment(to, from)
+	return [first, first if last == null else last]
 
 
 ## Fraction du segment avant un plancher, un muret ou une marche ; 1 s'il n'y en a pas.

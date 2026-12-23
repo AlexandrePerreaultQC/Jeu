@@ -86,9 +86,18 @@ func _display(data) -> void:
 	_check(settings.clean("n'importe quoi") == settings.DEFAULT, "profil inconnu refusé")
 	_check(settings.next("leger") == settings.DEFAULT, "les profils tournent en rond")
 	var island: GDScript = load("res://src/world/island_view.gd")
+	# Un arbre à portée de vue garde son tronc : son morceau peut avoir le centre à
+	# une demi-diagonale plus loin que lui.
+	var reach: float = load("res://src/game/rules.gd").SEE_FIGHTERS \
+			+ float(island.get_script_constant_map().PROP_CHUNK) * sqrt(0.5)
+	var normal: Dictionary = settings.PRESETS[settings.DEFAULT]
+	_check(normal.tree_detail >= reach, "arbres sans tronc à portée de vue (moins de %.0f m)" % reach)
 	for key: String in settings.PRESETS:
 		_check(settings.PRESETS[key].keys() == settings.PRESETS[settings.DEFAULT].keys(),
 				"profil %s complet" % key)
+		for hiding: String in ["tree_detail", "bush_detail", "bush_range", "grass_detail", "grass_range"]:
+			_check(settings.PRESETS[key][hiding] >= normal[hiding],
+					"profil %s : %s sous le profil normal, on verrait les joueurs cachés" % [key, hiding])
 		var view: Node3D = island.new()
 		view.display = settings.PRESETS[key]
 		root.add_child(view)
