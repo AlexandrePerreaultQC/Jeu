@@ -33,7 +33,7 @@
 - **Météo, jour et nuit** (fait, voir `monde.md` et `traces.md`) : la nuit cache les joueurs et rend les loups plus dangereux ; la pluie efface les traces.
 - **Pistage** (fait, voir `traces.md`) : joueurs, chevaux et blessés laissent des traces.
 - **Boss du château** (4) : seigneur et garde qui protègent le meilleur butin ; peut être un défi.
-- **Après la mort** (4) : regarder la partie, statistiques, relancer vite.
+- **Après la mort** (fait, voir `apres-mort.md`) : regarder la partie, statistiques, relancer vite.
 - **Apprentissage** (4) : courte zone d'entraînement (combat, chevaux, vol).
 - **Personnalisation** (4) : tenues, blasons, couleurs de cheval, sans avantage au combat.
 - **Défis** (4) : simple liste à accomplir, sans classement.
