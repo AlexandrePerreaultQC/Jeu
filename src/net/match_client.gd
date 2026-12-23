@@ -51,6 +51,9 @@ var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0,
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
 ## shield, guard, stagger, draw, stowed (arme rangée, "" sinon), mount}
 var fighters := {}
+## Coéquipiers, même lointains ou morts : id -> {id, pos, heading, alive, hp, armor,
+## shield, weapons, slot}
+var allies := {}
 ## Animaux et habitants proches : id -> {id, kind, pos, heading, speed, weapon, armor,
 ## shield, guard, stagger, rider (numéro du cavalier, 0 sinon)}
 var creatures := {}
@@ -142,6 +145,9 @@ func _read_snapshot(msg: Dictionary) -> void:
 	for info: Dictionary in msg.fighters:
 		if not _gone.has(info.id):
 			fighters[info.id] = info
+	allies.clear()
+	for info: Dictionary in msg.get("allies", []):
+		allies[info.id] = info
 	creatures.clear()
 	for info: Dictionary in msg.get("creatures", []):
 		_kinds[info.id] = info.kind
@@ -157,12 +163,14 @@ func _read_snapshot(msg: Dictionary) -> void:
 		_open_gates()
 
 
-## Pieds de tous les corps visibles, sauf moi et ma monture : combattants, animaux et habitants.
+## Pieds de tous les corps visibles, sauf moi, ma monture et mes alliés (on les traverse,
+## coups et flèches compris) : combattants, animaux et habitants.
 func bodies() -> PackedVector3Array:
 	var found := PackedVector3Array()
 	for group: Dictionary in [fighters, creatures]:
 		for info: Dictionary in group.values():
-			if info.get("rider", 0) != my_id or my_id == 0:
+			var owner: int = info.get("rider", 0)
+			if (owner != my_id or my_id == 0) and not is_ally(owner) and not is_ally(info.id):
 				found.append(info.pos)
 	return found
 

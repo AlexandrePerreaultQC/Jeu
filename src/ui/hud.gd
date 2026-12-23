@@ -8,6 +8,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Compass := preload("res://src/ui/compass.gd")
+const ModeMenu := preload("res://src/ui/mode_menu.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
 const DROP_MARKS := {30: 7.0, 50: 5.0}
@@ -42,6 +43,15 @@ const TIRED_SECONDS := 0.8
 const CALL_SECONDS := 1.2
 const BANNER_SECONDS := 5.0
 
+signal mode_chosen(mode: String) ## à l'écran de fin
+
+var can_choose := false ## hors ligne : on peut changer de mode à la fin
+
+var _ally_rows := {}    ## id -> {panel, bar, label}
+var _column: VBoxContainer
+var _vitals: PanelContainer
+var _arms: VBoxContainer
+var _spectate: VBoxContainer
 var _data: IslandData
 var _player: Node3D
 var _client: MatchClient
@@ -238,12 +248,13 @@ func _build_game() -> void:
 	_gates_label = _centered(top, 17)
 	_wanted_label = _centered(top, 21, DANGER)
 
-	var vitals := PanelContainer.new()
-	vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vitals.add_theme_stylebox_override("panel", _style(PANEL))
-	_game.add_child(vitals)
-	_anchor(vitals, Vector2(0, 1), Vector2(20, -20))
-	var left := _box(vitals)
+	_column = _box(_game, 8) # l'allié au-dessus de ma vie
+	_anchor(_column, Vector2(0, 1), Vector2(20, -20))
+	_vitals = PanelContainer.new()
+	_vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vitals.add_theme_stylebox_override("panel", _style(PANEL))
+	_column.add_child(_vitals)
+	var left := _box(_vitals)
 	_horse_bar = _bar(HORSE, Vector2(300, 22))
 	left.add_child(_horse_bar)
 	_horse_label = _label(16, TEXT)
@@ -268,6 +279,7 @@ func _build_game() -> void:
 	_full(_stamina_label, _stamina_bar)
 
 	var arms := _box(_game)
+	_arms = arms
 	_anchor(arms, Vector2(1, 1), Vector2(-20, -20))
 	for i in 2:
 		var panel := PanelContainer.new()
@@ -338,6 +350,12 @@ func _build_game() -> void:
 	_feed = _box(_game, 2)
 	_anchor(_feed, Vector2(1, 0), Vector2(-20, 14))
 
+	_spectate = _box(_game, 6)
+	_anchor(_spectate, Vector2(0.5, 1), Vector2(0, -40))
+	_centered(_spectate, 36, Rules.ALLY_COLOR).text = "Votre allié se bat encore"
+	_centered(_spectate, 20).text = "Vous êtes à terre. La caméra le suit — R : nouvelle partie"
+	_spectate.visible = false
+
 
 func _build_end() -> void:
 	_end = ColorRect.new()
@@ -350,6 +368,12 @@ func _build_end() -> void:
 	_end_title.add_theme_constant_override("outline_size", 16)
 	_end_detail = _centered(box, 30)
 	_centered(box, 26, GOLD).text = "R : rejouer"
+	if can_choose:
+		_centered(box, 20).text = "Ou changer de mode :"
+		var choice := ModeMenu.new()
+		box.add_child(choice)
+		choice.setup(22, 300.0, true)
+		choice.chosen.connect(mode_chosen.emit)
 
 
 func _build_map(map: Image) -> void:
@@ -408,6 +432,20 @@ func _draw_circles() -> void:
 		for k in dashes:
 			var a := k * TAU / dashes
 			_circles.draw_arc(centre, maxf(next, 1.0), a, a + TAU / dashes * 0.6, 4, Color.WHITE, 2.5, true)
+	_draw_allies()
+
+
+## Sur la carte : un rond à la couleur de l'équipe pour chaque allié debout.
+func _draw_allies() -> void:
+	for mate: Dictionary in _client.allies.values():
+		if mate.alive:
+			var at := (Vector2(mate.pos.x, mate.pos.z) + Vector2.ONE * IslandData.HALF) \
+					/ (IslandData.HALF * 2.0) * _circles.size.x
+			# L'anneau reste visible autour de ma flèche quand l'allié est tout près.
+			_circles.draw_arc(at, 15.0, 0.0, TAU, 32, Color.BLACK, 6.0, true)
+			_circles.draw_arc(at, 15.0, 0.0, TAU, 32, Rules.ALLY_COLOR, 3.0, true)
+			_circles.draw_circle(at, 6.0, Color.BLACK)
+			_circles.draw_circle(at, 4.5, Rules.ALLY_COLOR)
 
 
 func _draw_crosshair() -> void:
@@ -497,6 +535,8 @@ static func camera_setback(camera: Camera3D, feet: Vector3) -> float:
 func _who(id: int) -> String:
 	if id == _client.my_id:
 		return "Vous"
+	if _client.is_ally(id):
+		return "Votre allié"
 	var creature := _client.creature_title(id)
 	return creature if creature != "" else "Combattant %d" % id
 
@@ -510,12 +550,15 @@ func _on_died(id: int, by: int, cause: String, rank: int) -> void:
 	var color := TEXT
 	if cause == "mist" or by == 0:
 		text = "Vous avez péri dans la brume" if id == _client.my_id \
-				else "Combattant %d a péri dans la brume" % id
+				else "%s a péri dans la brume" % (_who(id) if _client.is_ally(id) else "Combattant %d" % id)
 	elif id == _client.my_id:
 		text = "%s vous a éliminé (%s)" % [_who(by), _cause_name(cause)]
 	elif by == _client.my_id:
 		text = "Vous avez éliminé le combattant %d (%s)" % [id, _cause_name(cause)]
 		color = GOLD
+	elif _client.is_ally(id):
+		text = "%s a éliminé votre allié (%s)" % [_who(by), _cause_name(cause)]
+		color = DANGER
 	else:
 		text = "%s a éliminé le combattant %d (%s)" % [_who(by), id, _cause_name(cause)]
 	if id == _client.my_id:
@@ -624,27 +667,97 @@ func _announce(text: String, color: Color) -> void:
 
 
 func _show_end() -> void:
-	var won := _client.winner_id == _client.my_id and _client.my_id != 0
+	var won := _client.won()
 	var rank: int = _client.me.rank
+	var size: int = Rules.MODES[_client.mode].team_size
 	if rank <= 0:
 		rank = 1 if won else _death_rank
 	if rank <= 0:
-		rank = _client.alive + 1
+		rank = (_client.alive if size == 1 else _client.teams) + 1
 	_end_title.text = "VICTOIRE" if won else "DÉFAITE"
 	_end_title.add_theme_color_override("font_color", GOLD if won else DANGER)
 	var kills: int = _client.me.kills
-	var lines := "Rang %d sur %d — %d %s" % [rank, Rules.FIGHTERS, kills,
+	var lines := "Rang %d sur %d — %d %s" % [rank, ceili(float(Rules.FIGHTERS) / size), kills,
 			"élimination" if kills < 2 else "éliminations"]
+	if won and not _client.me.alive:
+		lines += "\nVotre allié a remporté la partie pour vous deux"
 	if not won:
 		if _killer != "":
 			lines += "\n" + _killer
 		if _client.winner_id != 0:
-			lines += "\nGagnant : combattant %d" % _client.winner_id
+			lines += "\n" + _winners(size)
 	_end_detail.text = lines
+	if not _end.visible and can_choose:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # les boutons de mode
 	_end.visible = true
 	_help.visible = false
 	_game.visible = false
 	_map_root.visible = false
+
+
+## « Gagnant : combattant 7 », ou les membres de l'équipe gagnante.
+func _winners(size: int) -> String:
+	if size == 1 or _client.winner_team < 0:
+		return "Gagnant : combattant %d" % _client.winner_id
+	var ids := PackedStringArray()
+	for id in range(_client.winner_team * size + 1, mini((_client.winner_team + 1) * size, Rules.FIGHTERS) + 1):
+		ids.append(str(id))
+	return "Gagnants : le %s des combattants %s" % [Rules.MODES[_client.mode].team, " et ".join(ids)]
+
+
+## Mort, mais un allié se bat encore : on le regarde avant l'écran de fin.
+func _spectating() -> bool:
+	return not _client.me.alive and _client.winner_id == 0 and int(_client.me.rank) <= 0 \
+			and _client.allies.values().any(func(a: Dictionary) -> bool: return a.alive)
+
+
+## Une petite barre par coéquipier : vie, distance, arme ; « à terre » s'il est mort.
+func _update_allies(p: Vector3) -> void:
+	var bearings := PackedFloat32Array()
+	for id in _ally_rows.keys():
+		if not _client.allies.has(id):
+			_ally_rows[id].panel.queue_free()
+			_ally_rows.erase(id)
+	for id: int in _client.allies:
+		var mate: Dictionary = _client.allies[id]
+		if not _ally_rows.has(id):
+			_ally_rows[id] = _ally_row()
+		var row: Dictionary = _ally_rows[id]
+		var to: Vector3 = mate.pos - p
+		var held: String = mate.weapons[clampi(mate.slot, 0, 1)]
+		row.bar.value = mate.hp if mate.alive else 0.0
+		row.health.text = "Vie : %d / %d" % [ceili(mate.hp), roundi(Rules.MAX_HP)] if mate.alive \
+				else "à terre"
+		var line := "Allié — à %d m — %s" % [roundi(Vector2(to.x, to.z).length()),
+				Rules.WEAPONS[held if held != "" else "fists"].name]
+		if not mate.alive:
+			line = "Allié — à terre"
+		elif not _client.me.alive:
+			line = "Allié — %s" % Rules.WEAPONS[held if held != "" else "fists"].name
+		row.title.text = line
+		row.title.add_theme_color_override("font_color", Rules.ALLY_COLOR if mate.alive else FADED)
+		if mate.alive and _client.me.alive:
+			bearings.append(Compass.bearing_of(to))
+	_compass.allies = bearings
+
+
+func _ally_row() -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", _style(PANEL, Rules.ALLY_COLOR))
+	_column.add_child(panel)
+	_column.move_child(panel, _vitals.get_index())
+	var box := _box(panel, 2)
+	var title := _label(17, Rules.ALLY_COLOR)
+	box.add_child(title)
+	var bar := _bar(Rules.ALLY_COLOR.darkened(0.35), Vector2(300, 18))
+	bar.max_value = Rules.MAX_HP
+	box.add_child(bar)
+	var health := _label(14, TEXT)
+	health.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	health.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_full(health, bar)
+	return {"panel": panel, "title": title, "bar": bar, "health": health}
 
 
 # --- Mise à jour -------------------------------------------------------------
@@ -687,6 +800,7 @@ func _process(delta: float) -> void:
 		var rel := (Vector2(p.x, p.z) + Vector2.ONE * IslandData.HALF) / (IslandData.HALF * 2.0)
 		_marker.position = rel * side
 		_marker.rotation = -float(_player.heading)
+		_marker.visible = _client == null or _client.me.alive
 		if _circles != null:
 			_circles.queue_redraw()
 
@@ -701,13 +815,22 @@ func _update_game(delta: float, p: Vector3) -> void:
 		if age >= FEED_SECONDS:
 			label.queue_free()
 	var me: Dictionary = _client.me
-	if not me.alive or _client.winner_id != 0:
+	var spectating := _spectating()
+	if (not me.alive and not spectating) or _client.winner_id != 0:
 		_show_end() # rang et gagnant peuvent arriver après la mort
 		return
 	_end.visible = false
-	_help.visible = true
+	_help.visible = not spectating
 	_game.visible = not _map_root.visible
+	_spectate.visible = spectating
+	for node: Control in [_vitals, _arms, _crosshair]:
+		node.visible = not spectating
+	_update_allies(p)
 	_update_status(p)
+	if spectating: # plus rien à moi à afficher
+		for node: Control in [_heal_box, _call_label, _banner, _pickup_label, _mount_label, _trade_panel]:
+			node.visible = false
+		return
 	_update_gear(me)
 	_update_stamina(delta, me)
 	_update_banner(delta)
@@ -727,7 +850,9 @@ static func _clock(seconds: float) -> String:
 
 
 func _update_status(p: Vector3) -> void:
-	_status.text = "Survivants : %d    %s" % [_client.alive, _clock(floorf(_client.time))]
+	var rules: Dictionary = Rules.MODES[_client.mode]
+	_status.text = "%s : %d    %s" % [rules.left,
+			_client.alive if rules.team_size == 1 else _client.teams, _clock(floorf(_client.time))]
 	_wanted_label.visible = _client.me.get("wanted", false)
 	_wanted_label.text = "RECHERCHÉ — sans nouveau crime, les gardes vous oublient dans %s" \
 			% _clock(_client.me.get("wanted_left", 0.0))

@@ -92,6 +92,10 @@ func _sync_fighters(delta: float) -> void:
 		if _dead.has(id) or id == _client.my_id:
 			continue
 		var info: Dictionary = _client.fighters[id]
+		var ally: bool = _client.is_ally(id)
+		if ally:
+			info = info.duplicate()
+			info["tunic"] = Rules.ALLY_COLOR
 		_missing.erase(id)
 		if _fighters.has(id):
 			_fighters[id].apply(info)
@@ -100,6 +104,8 @@ func _sync_fighters(delta: float) -> void:
 			view.delay = _client.view_delay
 			add_child(view)
 			view.setup(info)
+			if ally:
+				view.mark_ally(Rules.ALLY_COLOR)
 			_fighters[id] = view
 	for id in _fighters.keys():
 		if _client.fighters.has(id):

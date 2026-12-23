@@ -1,7 +1,8 @@
 extends Node3D
 ## Point d'entrée : génère une île dans un fil à part, puis y lance la partie.
 ## Sans option : partie hors ligne contre 49 bots. Options après « -- » :
-## --seed=N, --promenade (l'île seule), --connect=adresse:port (en réseau).
+## --seed=N, --promenade (l'île seule), --connect=adresse:port (en réseau), --mode=duo
+## (clés de Rules.MODES). Lancé sans option, le jeu demande d'abord le mode.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -15,16 +16,22 @@ const EnetLink := preload("res://src/net/enet_link.gd")
 const MatchView := preload("res://src/view/match_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const Weather := preload("res://src/world/weather.gd")
+const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
 const OFFLINE_DELAY := 0.07 ## retard d'affichage hors ligne : un peu plus d'un tic
+const SPECTATE_SMOOTH := 12.0 ## la caméra rejoint l'allié suivi (par seconde)
+const SPECTATE_JUMP := 15.0   ## au-delà, elle saute directement à lui
 
 enum Mode { OFFLINE, WALK, ONLINE }
 
 var data: IslandData
 var player: Player
 var mode := Mode.OFFLINE
+var match_mode := Rules.DEFAULT_MODE ## hors ligne : clé de Rules.MODES
+var ask_mode := false ## montrer l'écran de départ (les outils peuvent le demander)
+var _menu: CanvasLayer
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
 var _link: RefCounted
@@ -53,16 +60,25 @@ func _ready() -> void:
 	_build_notice()
 	var seed_value := _random_seed()
 	var address := ""
+	var asked := false ## une option de la ligne de commande a déjà tout décidé
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed=") and arg.substr(7).is_valid_int():
 			seed_value = arg.substr(7).to_int()
+			asked = true
+		elif arg.begins_with("--mode=") and Rules.MODES.has(arg.substr(7)):
+			match_mode = arg.substr(7)
+			asked = true
 		elif arg == "--promenade":
 			mode = Mode.WALK
 		elif arg.begins_with("--connect="):
 			mode = Mode.ONLINE
 			address = arg.substr(10)
+	# Un outil ou un test qui charge la scène lui-même n'a pas d'écran à passer.
+	ask_mode = ask_mode or (not asked and mode == Mode.OFFLINE and get_tree().current_scene == self)
 	if mode == Mode.ONLINE:
 		_connect(address)
+	elif ask_mode:
+		_show_menu(seed_value)
 	else:
 		new_island(seed_value)
 
@@ -81,6 +97,39 @@ func _connect(address: String) -> void:
 		_loading_label.text = "Connexion impossible"
 
 
+## Écran de départ hors ligne.
+func _show_menu(seed_value: int) -> void:
+	_loading.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_menu = CanvasLayer.new()
+	_menu.layer = 8
+	add_child(_menu)
+	var back := ColorRect.new()
+	back.color = Color(0.07, 0.11, 0.16)
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_menu.add_child(back)
+	var centre := CenterContainer.new()
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_menu.add_child(centre)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 28)
+	centre.add_child(box)
+	for line: Array in [["Battle royale sur l'île", 56], ["Choisissez votre mode de jeu", 26]]:
+		var label := Label.new()
+		label.text = line[0]
+		label.add_theme_font_size_override("font_size", line[1])
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(label)
+	var choice := ModeMenu.new()
+	box.add_child(choice)
+	choice.setup(30, 420.0)
+	choice.chosen.connect(func(key: String) -> void:
+		_menu.queue_free()
+		_menu = null
+		match_mode = key
+		new_island(seed_value))
+
+
 func _random_seed() -> int:
 	return _rng.randi_range(1, 999999)
 
@@ -95,11 +144,11 @@ func new_island(seed_value: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
 	_thread = Thread.new()
-	_thread.start(_generate.bind(seed_value, match_seed))
+	_thread.start(_generate.bind(seed_value, match_seed, match_mode))
 
 
 ## Exécuté dans le fil : aucune manipulation de la scène ici.
-func _generate(seed_value: int, match_seed: int) -> Dictionary:
+func _generate(seed_value: int, match_seed: int, rules_mode: String) -> Dictionary:
 	var island := IslandGenerator.generate(seed_value)
 	var map: Image = null
 	if _view_script != null:
@@ -107,7 +156,7 @@ func _generate(seed_value: int, match_seed: int) -> Dictionary:
 	var host: MatchServer = null
 	if match_seed != 0:
 		host = MatchServer.new()
-		host.start(island, match_seed, 1)
+		host.start(island, match_seed, 1, rules_mode)
 	return {"data": island, "map": map, "server": host}
 
 
@@ -172,11 +221,27 @@ func _physics_process(delta: float) -> void:
 				near.append(at)
 	player.blockers = near
 	client.update(delta)
+	_follow_ally(delta)
 	if _view.has_method("set_open_chests"):
 		_view.set_open_chests(client.open_chests)
 	if mode == Mode.ONLINE and (_link as EnetLink).failed and client.winner_id == 0:
 		_loading.visible = true
 		_loading_label.text = "Connexion perdue"
+
+
+## Mort pendant que l'allié se bat encore : la caméra le suit.
+func _follow_ally(delta: float) -> void:
+	if client.me.alive:
+		return
+	for mate: Dictionary in client.allies.values():
+		if mate.alive:
+			var to: Vector3 = mate.pos
+			var near := player.global_position.distance_to(to) < SPECTATE_JUMP
+			player.collision_mask = 0
+			player.velocity = Vector3.ZERO
+			player.global_position = player.global_position.lerp(to,
+					minf(delta * SPECTATE_SMOOTH, 1.0)) if near else to
+			return
 
 
 func _show_island(island: IslandData, map: Image) -> void:
@@ -229,10 +294,18 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_ambience.setup(data, _view, weather)
 
 	_hud = Hud.new()
+	_hud.can_choose = mode == Mode.OFFLINE
+	_hud.mode_chosen.connect(_on_mode_chosen)
 	add_child(_hud)
 	_hud.setup(data, player, map, client)
 	_late = 0.0
 	_loading.visible = false
+
+
+## Autre mode choisi à l'écran de fin.
+func _on_mode_chosen(key: String) -> void:
+	match_mode = key
+	new_island(_random_seed())
 
 
 ## Position refusée par le serveur : on replace le joueur sans tourner sa caméra.
@@ -323,7 +396,7 @@ func _build_notice() -> void:
 
 ## R : en pleine partie (vivant, pas de gagnant), il faut appuyer deux fois.
 func _restart_pressed() -> void:
-	if _thread != null:
+	if _thread != null or _menu != null:
 		return
 	var playing: bool = mode == Mode.OFFLINE and client != null and client.me.alive \
 			and client.winner_id == 0

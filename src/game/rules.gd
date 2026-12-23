@@ -181,7 +181,7 @@ const MODES := {
 	"duo": {"name": "Duo avec un allié", "team_size": 2, "left": "Duos restants", "team": "duo"},
 }
 const DEFAULT_MODE := "solo"
-const ALLY_COLOR := Color(0.45, 0.95, 0.25) ## tunique, repères et barre de l'allié
+const ALLY_COLOR := Color(1.0, 0.36, 0.74) ## rose vif, lisible sur l'herbe, le sable et le ciel
 
 
 ## Équipe d'un combattant : les numéros se suivent (1 et 2 ensemble en duo).
