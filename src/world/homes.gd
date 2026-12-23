@@ -217,15 +217,18 @@ func at(x: float, z: float) -> Dictionary:
 	return {}
 
 
-## Perché sur un décor plein (tas de rondins, planches), bord compris ?
-func on_prop(pos: Vector3, tolerance: float) -> bool:
+## Perché sur un décor plein (tas de rondins, planches), une tente, un muret ou un meuble,
+## bord compris ? Les caisses contre les maisons, elles, comptent comme un sol (decks.gd).
+func on_solid(pos: Vector3, tolerance: float) -> bool:
 	for home in _near(pos.x, pos.z, pos.x, pos.z):
-		if not home.has("prop") or home.has("climb"):
-			continue
 		var local: Vector3 = home.inv * pos
-		if absf(local.x) <= home.half.x + BODY and absf(local.z) <= home.half.y + BODY \
-				and absf(local.y - home.solids[0].end.y) < tolerance:
-			return true
+		if absf(local.x) > home.half.x + BODY or absf(local.z) > home.half.y + BODY:
+			continue
+		for box: AABB in home.solids:
+			if absf(local.y - box.end.y) < tolerance \
+					and local.x >= box.position.x - BODY and local.x <= box.end.x + BODY \
+					and local.z >= box.position.z - BODY and local.z <= box.end.z + BODY:
+				return true
 	return false
 
 

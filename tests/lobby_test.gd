@@ -463,6 +463,29 @@ func _test_walls() -> void:
 		sim._budget[f.id] = 3.0
 		sim._apply_claim(f, f.pos + Vector3(0.0, 0.9, 0.0))
 	_check(f.pos.y <= kept.y + 2.1, "vol par petits pas : %.1f m" % (f.pos.y - kept.y))
+	# Du haut d'une tente, un vrai saut passe, mais pas davantage.
+	var tents := 0
+	for home: Dictionary in sim.ground.homes.list:
+		for box: AABB in home.solids:
+			if _data.buildings[home.index].kind != "bandit_camp" or box.end.y < 1.2 or box.end.y > 2.0:
+				continue
+			var middle := box.get_center()
+			if home.solids.any(func(other: AABB) -> bool: return other.end.y > box.end.y and \
+					Rect2(other.position.x, other.position.z, other.size.x, other.size.z).grow(0.35) \
+							.has_point(Vector2(middle.x, middle.z))):
+				continue # le faîte seulement : plus bas, on peut encore monter d'une marche
+			tents += 1
+			var top: Vector3 = home.xf * Vector3(box.get_center().x, box.end.y, box.get_center().z)
+			f.pos = top
+			sim._footing[f.id] = top.y - box.end.y # dernier appui connu : le sol
+			sim._budget[f.id] = 3.0
+			sim._apply_claim(f, top)
+			for k in 40:
+				sim._budget[f.id] = 3.0
+				sim._apply_claim(f, f.pos + Vector3(0.0, 0.3, 0.0))
+			var rise: float = f.pos.y - top.y
+			_check(rise > 1.1 and rise <= 2.6, "saut depuis une tente : %.1f m" % rise)
+	_check(tents > 0, "aucune tente essayée")
 	f.pos = kept
 	sim.refused.clear()
 

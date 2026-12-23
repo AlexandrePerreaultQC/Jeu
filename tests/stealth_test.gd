@@ -250,9 +250,10 @@ func _test_bots() -> void:
 func _test_creatures() -> void:
 	for crouched: bool in [false, true]:
 		var f := _arena()
+		f.intent.crouch = crouched
+		_run_for(Rules.TICK) # il est déjà accroupi quand la bête regarde
 		var reach: float = Catalog.KINDS.deer.notice * Catalog.SNEAK_NOTICE
 		var deer := _spawn("deer", Vector2(reach - 1.0, 0))
-		f.intent.crouch = crouched
 		var from := deer.pos
 		_run_for(1.5)
 		_check((deer.pos.distance_to(from) < 0.5) == crouched,

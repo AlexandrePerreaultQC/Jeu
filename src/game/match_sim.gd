@@ -771,7 +771,7 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		ok = not _through_wall(f.pos, claim) and not ground.decks.through_roof(f.pos, claim)
 	if ok:
 		if claim.y - maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
-				or ground.homes.on_prop(claim, CLAIM_STANDING):
+				or ground.homes.on_solid(claim, CLAIM_STANDING):
 			_footing[f.id] = claim.y
 		f.pos = claim
 		_budget[f.id] = budget - dist
