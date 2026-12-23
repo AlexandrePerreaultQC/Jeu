@@ -33,6 +33,14 @@ const PROPS := {
 	"sawhorse": {"shape": "sawhorse", "size": Vector3(2.8, 1.0, 1.0), "map_color": Color(0.45, 0.29, 0.16)},
 	"rubble": {"shape": "rubble", "size": Vector3(2.2, 0.9, 1.6), "map_color": Color(0.55, 0.53, 0.50)},
 	"fallen_mast": {"shape": "mast", "size": Vector3(0.6, 0.7, 8.0), "map_color": Color(0.36, 0.22, 0.12)},
+	# Décor des bourgs et de la cour (decor_catalog.gd, formes dans decor_mesh.gd).
+	"cart": {"shape": "cart", "size": Vector3(2.6, 1.2, 1.4), "map_color": Color(0.45, 0.29, 0.16)},
+	"hay": {"shape": "hay", "size": Vector3(2.0, 1.3, 1.0), "map_color": Color(0.82, 0.66, 0.26)},
+	"barrels": {"shape": "barrels", "size": Vector3(1.9, 0.95, 0.65), "map_color": Color(0.45, 0.29, 0.16)},
+	"crates": {"shape": "crates", "size": Vector3(1.6, 1.25, 0.8), "map_color": Color(0.58, 0.41, 0.24)},
+	"firewood": {"shape": "firewood", "size": Vector3(2.2, 1.0, 0.7), "map_color": Color(0.36, 0.22, 0.12)},
+	"stall": {"shape": "stall", "size": Vector3(2.6, 1.0, 1.2), "map_color": Color(0.72, 0.14, 0.10)},
+	"rack": {"shape": "rack", "size": Vector3(2.2, 1.2, 0.6), "map_color": Color(0.45, 0.29, 0.16)},
 }
 
 const PLACES := {

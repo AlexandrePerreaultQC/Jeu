@@ -23,6 +23,21 @@
 | Couleurs du ciel, force des lumières, pluie | constantes en tête de `src/view/ambience.gd` |
 | Où se trouve chaque sorte de butin, part de maisons abandonnées | `INDOORS`, `VACANT`, `LEAN`, `COURT_RINGS` dans `src/game/loot_table.gd` |
 
+## Décor des bourgs et de la cour
+
+Deux sortes, et pas d'autre :
+
+- **Plein** (charrettes, foin, tonneaux, caisses, bois de chauffage, étals, râteliers) : une boîte déclarée dans `PROPS`, la même pour la simulation, les bots, les flèches et l'écran. Contre le dos et les côtés des maisons, sur la place autour du puits, au pied des remparts de la cour. Il est placé en dernier (`village_decor.gd`), avec son hasard tiré du numéro d'île : rien d'autre ne se déplace. Il est refusé s'il approche une porte, une route, le puits, un rempart de bourg (escaliers), un buisson ou de hautes herbes, s'il bouche une fenêtre ou s'il coupe un chemin.
+- **Sans collision** (`src/view/village_dressing.gd`, `shaders/ground.gdshader`) : terre battue ou dalles devant les portes, paille, pavés des bourgs riches, des places et de la cour, allées et tapis. Tout est plat ; les bannières de la cour et des manoirs sont plaquées aux murs, au-dessus des têtes.
+
+| Pour changer | Modifier |
+|---|---|
+| Quel décor selon la richesse, combien, distances à respecter | `src/world/decor_catalog.gd` |
+| Taille (collision) d'un décor, nouvelle sorte | `PROPS` dans `src/world/place_catalog.gd`, forme dans `src/world/decor_mesh.gd`, nom dans `build_prop` (`home_mesh.gd`) |
+| Pavés | `COBBLE_*` et `SQUARE_RADIUS` dans `src/world/ground_style.gd` |
+
+Images : `tools/capture_villages.gd`. Les îles ont changé : version 3 du protocole réseau.
+
 ## Escaliers, remparts, tours et étages
 
 - On monte en marchant, sans sauter ni grimper. Les remparts des bourgs ont une galerie (4,5 m), un escalier à chaque bout de tronçon là où aucune maison ne gêne et des tours ouvertes dont la plateforme (8,5 m) se rejoint par une seconde volée. Les manoirs ont un étage (3 m) avec de vraies fenêtres et un butin. Les chaumières, maisons et chalets sont trop bas pour en avoir un.

@@ -15,6 +15,9 @@ uniform float strata_height = 2.6;  // bancs de la roche
 uniform float strata_tone = 0.14;
 uniform float ripple_tone = 0.05;   // rides du sable
 uniform float lift = 0.0;           // sol éclairci la nuit (ambience.gd)
+uniform vec2 cobble_size = vec2(0.85, 0.6);
+uniform float cobble_tone = 0.11;
+uniform float cobble_joint = 0.24;
 
 varying vec3 world;
 varying vec3 world_normal;
@@ -54,6 +57,13 @@ void fragment() {
 	if (kind == 1) {
 		float band = floor((world.y + sin(world.x * 0.07) * 1.4 + sin(world.z * 0.09) * 1.4) / strata_height);
 		color *= 1.0 + (hash(vec2(band, 5.0)) - 0.5) * 2.0 * strata_tone;
+	} else if (kind == 2 && COLOR.r < 0.75) { // pavés, sauf la neige qui a le même grain
+		vec2 q = world.xz / cobble_size;
+		q.x += 0.5 * mod(floor(q.y), 2.0);
+		vec2 stone = floor(q);
+		vec2 edge = (0.5 - abs(fract(q) - 0.5)) * cobble_size; // du bord du pavé, en mètres
+		float joint = 1.0 - smoothstep(0.03, 0.07, min(edge.x, edge.y));
+		color *= 1.0 + near * ((hash(stone) - 0.5) * 2.0 * cobble_tone - joint * cobble_joint);
 	} else if (kind == 0) {
 		color *= 1.0 + ripple_tone * near * step(0.82,
 				sin((world.x + world.z) * 2.2 + sin(world.x * 0.35) * 3.0 + sin(world.z * 0.27) * 3.0));

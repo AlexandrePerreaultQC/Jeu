@@ -42,10 +42,36 @@ crépuscule très sombre ; la brume de la zone teint tout en violet (voulu).
 | Falaises | Couleur selon la pente de chaque facette, éclats et bancs de pierre, pierres au pied |
 | Arbres | Teintes par bosquet (la forme ne change pas) |
 
-Restent : le mémo des touches, les maisons en aplats, le sol vide des bourgs et de la cour.
+Les défauts 6 à 8 sont traités plus bas.
 
 Coût mesuré à la même place (rendu logiciel, 1280x720) : appels de dessin −2 % environ,
 triangles +1 à 2 %, temps par image entre −3 % et +5 %.
+
+## Corrigé (défaut 7 : maisons en aplats)
+
+Affichage seul : murs, portes, fenêtres et collisions n'ont pas changé.
+
+| Maisons | Murs | Toit |
+|---|---|---|
+| Huttes (côte, pauvres) | planches brunes disjointes, planches remplacées, boue au pied | chaume à bords effilochés, perches croisées |
+| Maisons (arrière-pays) | enduit clair et colombages sombres | tuiles rouges, planches de rive |
+| Manoirs (bourgs riches) | pierre de taille, gros chaînages d'angle, bannière à blason | ardoise, lucarnes, épis dorés |
+| Chalets, scieries | rondins, planches | bardeaux |
+
+Chaque maison a sa propre clarté. Le menu dessin (planches, rangs de tuiles, joints) n'a pas
+d'ombre et disparaît au-delà de 130 m ; colombages, chaînages, lucarnes et bannières restent.
+
+## Corrigé (défaut 8 : sol vide des bourgs et de la cour)
+
+Pavés (bourgs riches, place des bourgs moyens, cour), terre battue ou dalles devant les
+portes, charrettes, foin, tonneaux, caisses, bois, étals, râteliers, allées, tapis et
+bannières (détails dans `monde.md`).
+
+## Corrigé (défaut 6 : mémo des touches)
+
+L'essentiel tient en cinq lignes à gauche, sous le nom de la zone, sur fond discret, pendant
+12 s. **F1** montre toutes les touches (et les cache) ; la carte les fait revenir et se décale.
+Réglages : `HELP_*` et `MATCH_HELP` dans `src/ui/hud.gd`.
 
 ## Où changer quoi
 
@@ -54,6 +80,9 @@ triangles +1 à 2 %, temps par image entre −3 % et +5 %.
 | Couleurs du sol, grain, bord de plage, éclaircie de nuit, cailloux et fleurs | `src/world/ground_style.gd` |
 | Dessin du grain | `shaders/ground.gdshader` |
 | Portée et pose des petits objets | `src/view/ground_details.gd` |
+| Style des façades et des toits de chaque sorte de maison (planches, colombages, pierre, chaume, tuiles, ardoise, lucarnes, bannières) | `facade`, `cover`, `quoins`... dans `src/world/home_catalog.gd` |
+| Dessin et réglages de ces habillages | `src/world/facade_mesh.gd` |
+| Distance d'affichage du menu dessin des maisons | `FACADE_RANGE` dans `src/world/island_view.gd` |
 | Formes du corps humain | `src/view/body_mesh.gd` |
 | Teintes des arbres | `TREE_TINTS` dans `src/world/island_view.gd` |
 
