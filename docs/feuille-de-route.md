@@ -67,7 +67,7 @@ Ajout suivant :
 4. Bots plus humains (fuite, embuscades, roulade et blocage).
 5. Nouveau contenu (armes, animaux, bâtiments, défis).
 6. Lieux uniques (ruines, grottes, épaves, camps de bandits).
-7. Sons et ambiance.
+7. Sons et ambiance (premier tour fait, voir `sons.md` ; reste à régler à l'oreille avec Alexandre).
 8. Tests de performance.
 9. Tests de sécurité.
 
