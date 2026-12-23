@@ -39,13 +39,13 @@ var _chosen := {}  ## id -> true : ce joueur a déjà choisi
 
 func start(data: IslandData, match_seed: int, humans: int,
 		mode := Rules.DEFAULT_MODE, crowned := "") -> void:
-	sim = MatchSim.new()
+	sim = _new_sim()
 	sim.setup(data, match_seed, humans, mode)
 	sim.crown.inherit(sim, crowned, match_seed) # « crowned » : voir Crown.load_memory
 	_sent.clear()
 	nav = NavGrid.new()
 	nav.setup(data)
-	bots = BotDirector.new()
+	bots = _new_bots()
 	bots.setup(sim, nav)
 	creatures = CreatureDirector.new()
 	creatures.setup(sim, nav)
@@ -63,6 +63,15 @@ func start(data: IslandData, match_seed: int, humans: int,
 			_queues[f.id] = [{"k": "welcome", "id": f.id, "seed": data.seed_value,
 					"match_seed": match_seed, "mode": sim.mode}, {"k": "looks", "all": looks.duplicate()},
 					{"k": "fix", "pos": f.pos}, _snapshot(f)]
+
+
+## Remplacés par l'entraînement (src/training/training_server.gd).
+func _new_sim() -> MatchSim:
+	return MatchSim.new()
+
+
+func _new_bots() -> BotDirector:
+	return BotDirector.new()
 
 
 func tick() -> void:

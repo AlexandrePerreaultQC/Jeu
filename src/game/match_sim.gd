@@ -239,8 +239,8 @@ func step() -> void:
 			spans.append(dt)
 	tick += 1
 	time = tick * Rules.TICK
-	mist = Rules.mist_at(time, gate_time)
-	sky = weather.at(time)
+	mist = _mist_now()
+	sky = _sky_now()
 	_damage.clear()
 	_hits.clear()
 	for k in turns.size():
@@ -273,14 +273,45 @@ func step() -> void:
 			_mist_damage(turns[k], spans[k])
 	_resolve(hp_before)
 	population.judge()
+	_check_gates()
+	_update_awake()
+	population.update_awake(self)
+	Stats.read(self)
+
+
+# Points que l'entraînement (src/training) remplace : brume, ciel, portes, mort et fin.
+
+func _mist_now() -> Dictionary:
+	return Rules.mist_at(time, gate_time)
+
+
+func _sky_now() -> Dictionary:
+	return weather.at(time)
+
+
+func _check_gates() -> void:
 	if winner_id == 0 and gate_time < 0.0 \
 			and (alive_count <= Rules.GATE_SURVIVORS or time >= Rules.GATE_TIME - 0.001):
 		gate_time = time
 		ground.gates_open = true
 		events.append({"t": "gates"})
-	_update_awake()
-	population.update_awake(self)
-	Stats.read(self)
+
+
+## Vrai si ce combattant à bout de vie ne meurt pas.
+func _spare(_f: Fighter) -> bool:
+	return false
+
+
+func _check_end() -> void:
+	if teams_alive() <= 1:
+		for f in fighters:
+			if f.alive:
+				winner_id = f.id
+				winner_team = f.team
+				for mate in members(f.team):
+					mate.rank = 1
+				events.append({"t": "over", "winner": f.id, "team": f.team})
+				break
 
 
 func _update_awake() -> void:
@@ -1079,7 +1110,7 @@ func _resolve(hp_before: Dictionary) -> void:
 		if f.hp <= 0.0001 and f.kind != "":
 			f.hp = 0.0
 			population.kill(f, d.by)
-		elif f.hp <= 0.0001:
+		elif f.hp <= 0.0001 and not _spare(f):
 			f.hp = 0.0
 			dead.append(f)
 			killer[f.id] = d
@@ -1123,15 +1154,7 @@ func _resolve(hp_before: Dictionary) -> void:
 		for f in dead:
 			crown.fallen(self, f, killer[f.id].by)
 		alive_count = after
-	if teams_alive() <= 1:
-		for f in fighters:
-			if f.alive:
-				winner_id = f.id
-				winner_team = f.team
-				for mate in members(f.team):
-					mate.rank = 1
-				events.append({"t": "over", "winner": f.id, "team": f.team})
-				break
+	_check_end()
 
 
 func _die(f: Fighter, by: int, cause: String) -> void:

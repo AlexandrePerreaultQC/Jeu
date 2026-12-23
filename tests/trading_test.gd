@@ -5,6 +5,11 @@ extends "res://tests/creatures_test.gd"
 const Trading := preload("res://src/game/trading.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 
+## Sans écran, la souris ne peut pas être prise : on fait comme si.
+class HandPlayer extends "res://src/player/player.gd":
+	func _mouse_captured() -> bool:
+		return true
+
 
 func _tests() -> void:
 	_test_stalls()
@@ -15,6 +20,7 @@ func _tests() -> void:
 	_test_welcome()
 	_test_trade_messages()
 	_test_bot()
+	_test_open_stall()
 
 
 ## Un combattant devant un marchand qui ne propose que cet échange.
@@ -200,3 +206,49 @@ func _test_bot() -> void:
 		_server.sim.remove_loot(id)
 	_run_for(10.0)
 	_check(f.armor == 1, "le bot n'échange pas")
+
+
+func _button(index: MouseButton, down: bool, player: HandPlayer) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = index
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	player._read_keyboard()
+
+
+## Étal ouvert, le clic ne frappe pas ; fermé, il frappe aussitôt. La garde reste permise.
+func _test_open_stall() -> void:
+	var player := HandPlayer.new()
+	root.add_child(player)
+	player.set_physics_process(false)
+	player.set_process_unhandled_input(false)
+	player.combat = {"weapons": ["sword", "bow"], "slot": 0, "arrows": 5, "draw": -1.0,
+			"cooldown": 0.0, "stamina": 100.0}
+	_button(MOUSE_BUTTON_LEFT, true, player)
+	_check(player.wants_attack, "étal fermé : le clic ne frappe pas")
+	_button(MOUSE_BUTTON_LEFT, false, player)
+	player.trading = true
+	_button(MOUSE_BUTTON_LEFT, true, player)
+	player._read_keyboard()
+	_check(not player.wants_attack, "étal ouvert : le clic frappe")
+	_button(MOUSE_BUTTON_RIGHT, true, player)
+	_check(player.wants_block, "étal ouvert : impossible de se défendre")
+	_button(MOUSE_BUTTON_RIGHT, false, player)
+	player.trading = false # T
+	player._read_keyboard()
+	_check(not player.wants_attack, "le clic fait sur l'étal frappe à sa fermeture")
+	_button(MOUSE_BUTTON_LEFT, false, player)
+	_button(MOUSE_BUTTON_LEFT, true, player)
+	_check(player.wants_attack, "étal refermé : on ne frappe plus")
+	# Un arc bandé avant d'ouvrir l'étal le reste : l'ouvrir ne décoche pas la flèche.
+	_button(MOUSE_BUTTON_LEFT, false, player)
+	player.combat.slot = 1
+	_button(MOUSE_BUTTON_LEFT, true, player)
+	player.combat.draw = 0.3
+	player.trading = true
+	player._read_keyboard()
+	_check(player.wants_attack, "ouvrir l'étal décoche la flèche")
+	_button(MOUSE_BUTTON_LEFT, false, player)
+	root.remove_child(player)
+	player.free()

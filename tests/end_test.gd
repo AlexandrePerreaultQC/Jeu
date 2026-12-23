@@ -30,8 +30,11 @@ func _press(key: Key) -> void:
 	Input.parse_input_event(event)
 
 
+## Des images, à la cadence de la physique : sans écran elles défilent sinon si vite que
+## le serveur n'a pas encore joué un tic.
 func _frames(count: int) -> void:
 	for k in count:
+		await physics_frame
 		await process_frame
 
 

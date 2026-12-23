@@ -50,7 +50,7 @@ func setup(data: IslandData) -> void:
 		for ramp: Dictionary in plan.ramps:
 			rays.append_array(DeckPlan.steps(ramp))
 		var deck := {"index": k, "key": key, "xf": xf, "inv": xf.affine_inverse(), "plan": plan,
-				"hard": hard, "rays": rays, "bounds": _bounds(rays)}
+				"hard": hard, "rays": rays, "bounds": _bounds(rays).grow(0.01)}
 		list.append(deck)
 		_mark(deck)
 		_register(deck)

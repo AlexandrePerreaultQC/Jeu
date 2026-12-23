@@ -2,7 +2,7 @@ extends Node3D
 ## Point d'entrée : génère une île dans un fil à part, puis y lance la partie.
 ## Sans option : partie hors ligne contre 49 bots. Options après « -- » :
 ## --seed=N, --promenade (l'île seule), --connect=adresse:port (en réseau), --mode=duo
-## (clés de Rules.MODES). Lancé sans option, le jeu demande d'abord le mode.
+## (clés de Rules.MODES), --training (l'entraînement). Lancé sans option, le jeu demande d'abord le mode.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -25,6 +25,9 @@ const Challenges := preload("res://src/game/challenges.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Wardrobe := preload("res://src/ui/wardrobe.gd")
+const TrainingServer := preload("res://src/training/training_server.gd")
+const TrainingPanel := preload("res://src/ui/training_panel.gd")
+const TrainingMemory := preload("res://src/training/training_memory.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -38,6 +41,9 @@ var mode := Mode.OFFLINE
 var match_mode := Rules.DEFAULT_MODE ## hors ligne : clé de Rules.MODES
 var ask_mode := false ## montrer l'écran de départ (les outils peuvent le demander)
 var _menu: CanvasLayer
+var training := false ## entraînement (docs/entrainement.md), hors ligne seulement
+var first_time := false ## tout premier lancement : l'entraînement est mis en avant
+var _training_panel: TrainingPanel
 var crown_memory := "" ## qui a gagné la partie précédente (crown.gd)
 var _keep_saves := false ## écrire sur le disque (couronne, records) : le jeu, pas un test
 var records := {}         ## records personnels (records.gd)
@@ -89,6 +95,9 @@ func _ready() -> void:
 		elif arg.begins_with("--mode=") and Rules.MODES.has(arg.substr(7)):
 			match_mode = arg.substr(7)
 			asked = true
+		elif arg == "--training":
+			training = true
+			asked = true
 		elif arg == "--promenade":
 			mode = Mode.WALK
 		elif arg.begins_with("--connect="):
@@ -102,6 +111,7 @@ func _ready() -> void:
 		records = Records.load_records()
 		challenges = Challenges.load_state()
 		look = Cosmetics.load_look()
+		first_time = not TrainingMemory.seen()
 	if mode == Mode.ONLINE:
 		_connect(address)
 	elif ask_mode:
@@ -150,11 +160,18 @@ func _show_menu(seed_value: int) -> void:
 		box.add_child(label)
 	var choice := ModeMenu.new()
 	box.add_child(choice)
-	choice.setup(30, 420.0)
+	choice.setup(30, 420.0, false, [[TrainingServer.MODE, "Entraînement"]])
+	if first_time:
+		_put_forward(box, choice.buttons[TrainingServer.MODE])
 	choice.chosen.connect(func(key: String) -> void:
 		_menu.queue_free()
 		_menu = null
-		match_mode = key
+		first_time = false
+		if _keep_saves:
+			TrainingMemory.mark_seen()
+		training = key == TrainingServer.MODE
+		if not training:
+			match_mode = key
 		new_island(seed_value))
 	var dress := Button.new()
 	dress.text = Wardrobe.BUTTON_TEXT
@@ -184,6 +201,34 @@ func _on_look_changed(chosen: Dictionary) -> void:
 		Cosmetics.save_look(look)
 
 
+## Au tout premier lancement : le bouton de l'entraînement en doré, avec un mot.
+func _put_forward(box: VBoxContainer, button: Button) -> void:
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		button.add_theme_color_override(state, Color(1.0, 0.82, 0.30))
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.20, 0.17, 0.08)
+	style.border_color = Color(1.0, 0.82, 0.30)
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(4)
+	button.add_theme_stylebox_override("normal", style)
+	var hint := Label.new()
+	hint.text = "Première fois ? L'entraînement montre tout en quelques minutes (touche 3)."
+	hint.add_theme_font_size_override("font_size", 22)
+	hint.add_theme_color_override("font_color", Color(1.0, 0.82, 0.30))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(hint)
+
+
+## Quitte l'entraînement pour l'écran de départ.
+func _quit_training() -> void:
+	if _thread != null or not training:
+		return
+	var seed_value := data.seed_value
+	_leave_island()
+	training = false
+	_show_menu(seed_value)
+
+
 func _show_challenges() -> void:
 	_challenge_panel.open(challenges)
 
@@ -201,7 +246,8 @@ func new_island(seed_value: int) -> void:
 	_leave_island()
 	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
 	_thread = Thread.new()
-	_thread.start(_generate.bind(seed_value, match_seed, match_mode, crown_memory))
+	_thread.start(_generate.bind(seed_value, match_seed,
+			TrainingServer.MODE if training else match_mode, crown_memory))
 
 
 func _leave_island() -> void:
@@ -221,8 +267,9 @@ func _next_island() -> void:
 		new_island(_random_seed())
 		return
 	_leave_island()
-	_thread = _next.take([match_mode, crown_memory],
-			_rehost.bind(_random_seed(), match_mode, crown_memory))
+	var wanted := TrainingServer.MODE if training else match_mode
+	_thread = _next.take([wanted, crown_memory],
+			_rehost.bind(_random_seed(), wanted, crown_memory))
 
 
 ## Exécuté dans le fil : le mode ou la couronne ont changé depuis la préparation.
@@ -232,7 +279,8 @@ func _rehost(prepared: Dictionary, match_seed: int, rules_mode: String, crowned:
 
 
 func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: String) -> MatchServer:
-	var host := MatchServer.new()
+	var host: MatchServer = TrainingServer.new() if rules_mode == TrainingServer.MODE \
+			else MatchServer.new()
 	host.start(island, match_seed, 1, rules_mode, crowned)
 	return host
 
@@ -291,7 +339,8 @@ func _physics_process(delta: float) -> void:
 	if client == null or player == null:
 		return
 	var me: Dictionary = client.me
-	player.controls_enabled = me.alive and client.winner_id == 0
+	player.controls_enabled = me.alive and client.winner_id == 0 and not (training
+			and (server as TrainingServer).lesson_state().finished)
 	player.healing = me.heal_left > 0.0
 	player.combat = me.duplicate()
 	var seen := client.bodies()
@@ -334,7 +383,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 		client.my_look = Cosmetics.encode(look)
 		server.snapshot_ticks = 1
 		client.view_delay = OFFLINE_DELAY
-		_follow_result()
+		if not training: # ni records, ni défis, ni couronne, ni partie préparée
+			_follow_result()
 	if client != null:
 		client.data = data
 		client.update(0.0) # accueil et position de départ
@@ -347,7 +397,10 @@ func _show_island(island: IslandData, map: Image) -> void:
 	var start := data.spawns[_rng.randi_range(0, data.spawns.size() - 1)]
 	if client != null and client.fix_pos != null:
 		start = client.fix_pos
-	player.place(start + Vector3.UP * 0.3, Vector3(0, data.castle_y, 0))
+	var look := Vector3(0, data.castle_y, 0)
+	if training:
+		look = (server as TrainingServer).look_at_start()
+	player.place(start + Vector3.UP * 0.3, look)
 
 	if client != null:
 		_match_view = MatchView.new()
@@ -369,6 +422,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 
 	_hud = Hud.new()
 	_hud.can_choose = mode == Mode.OFFLINE
+	_hud.training = training
+	_hud.extra_choices = [[TrainingServer.MODE, "Entraînement"]]
 	_hud.mode_chosen.connect(_on_mode_chosen)
 	_hud.challenges_requested.connect(_show_challenges)
 	add_child(_hud)
@@ -377,6 +432,12 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_spectator = Spectator.new()
 		add_child(_spectator)
 		_spectator.setup(client, player, _hud)
+	if training:
+		_training_panel = TrainingPanel.new()
+		add_child(_training_panel)
+		_training_panel.setup(server as TrainingServer, player)
+		_training_panel.quit_requested.connect(_quit_training)
+		_training_panel.mode_chosen.connect(_on_mode_chosen)
 	_late = 0.0
 	_loading.visible = false
 
@@ -430,9 +491,11 @@ func _remember_winner(memory: String) -> void:
 		Crown.save_memory(memory)
 
 
-## Autre mode choisi à l'écran de fin.
+## Autre mode (ou l'entraînement) choisi à l'écran de fin.
 func _on_mode_chosen(key: String) -> void:
-	match_mode = key
+	training = key == TrainingServer.MODE
+	if not training:
+		match_mode = key
 	_next_island()
 
 
@@ -469,11 +532,12 @@ func _add_missing_lights() -> void:
 func _free_island() -> void:
 	_confirm_until = 0
 	_notice.visible = false
-	for node: Node in [_spectator, _hud, _ambience, _match_view, player, _view]:
+	for node: Node in [_training_panel, _spectator, _hud, _ambience, _match_view, player, _view]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
 	_hud = null
+	_training_panel = null
 	_spectator = null
 	_match_view = null
 	_ambience = null
@@ -526,6 +590,9 @@ func _build_notice() -> void:
 ## R : en pleine partie (vivant, pas de gagnant), il faut appuyer deux fois.
 func _restart_pressed() -> void:
 	if _thread != null or _menu != null:
+		return
+	if training: # à l'entraînement, R recommence la leçon
+		(server as TrainingServer).restart()
 		return
 	var playing: bool = mode == Mode.OFFLINE and client != null and client.me.alive \
 			and client.winner_id == 0

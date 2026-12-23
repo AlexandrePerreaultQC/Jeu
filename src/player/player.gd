@@ -241,6 +241,12 @@ func _key(code: Key) -> bool:
 	return Input.is_physical_key_pressed(code)
 
 
+## La souris est-elle prise par le jeu ? (Sans écran, elle ne peut pas l'être : les tests
+## remplacent cette méthode.)
+func _mouse_captured() -> bool:
+	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+
 func _read_keyboard() -> void:
 	if not controls_enabled:
 		set_intent(Vector3.ZERO, false, false)
@@ -249,10 +255,12 @@ func _read_keyboard() -> void:
 		wants_descend = false
 		return
 	var pressed := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	_capture_click = _capture_click and pressed
-	wants_attack = pressed and not _capture_click and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	# Étal ouvert, un clic ne frappe pas (on croirait cliquer sur l'offre) : on le laisse
+	# passer jusqu'au relâchement. Un arc déjà bandé reste bandé. T referme aussitôt.
+	_capture_click = pressed and (_capture_click or (trading and not _drawing()))
+	wants_attack = pressed and not _capture_click and _mouse_captured()
 	# V : secours pour les pavés tactiles, sans clic droit maintenu facile.
-	wants_block = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+	wants_block = _mouse_captured() \
 			and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or _key(KEY_V))
 	# Touches physiques : WASD en QWERTY, ZQSD en AZERTY, valable sur clavier canadien.
 	var x := float(_key(KEY_D) or _key(KEY_RIGHT)) - float(_key(KEY_A) or _key(KEY_LEFT))
