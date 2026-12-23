@@ -14,6 +14,7 @@ const N := IslandData.N
 
 var _d: IslandData
 var _rng := RandomNumberGenerator.new()
+var _by_pos := {} # position d'une maison -> son plan
 var _doors := {}   ## indice d'une maison de village -> plan
 var _porches := {} ## cases des devants de porte et des départs : jamais fermées
 
@@ -31,6 +32,7 @@ func _run(d: IslandData) -> void:
 			continue
 		var plan := BuildingPlan.make(b)
 		_doors[k] = plan
+		_by_pos[b.pos] = plan
 		for out: float in [BuildingPlan.DOOR_OUT, BuildingPlan.PORCH,
 				b.size.z * 0.5 - float(plan.door_z) + 3.0]:
 			var at := _world(b, Vector2(plan.door_x, float(plan.door_z) + out))
@@ -165,9 +167,7 @@ func _clear_of(b: Dictionary, samples: Array[Vector2], half: Vector2, p: Vector2
 	var grow := Vector2.ONE * Catalog.PASSAGE
 	if rampart:
 		grow = Vector2(2.0, Catalog.RAMPART_GAP)
-	var door: Dictionary = {}
-	if b.has("village") and BuildingPlan.enterable(b.kind):
-		door = BuildingPlan.make(b)
+	var door: Dictionary = _by_pos.get(b.pos, {}) # plan déjà fait : il sert des milliers de fois
 	for q in samples:
 		var at := _local(b, q)
 		if not is_host and absf(at.x) < size.x + grow.x and absf(at.y) < size.y + grow.y:

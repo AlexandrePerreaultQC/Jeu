@@ -609,21 +609,24 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 			size[axis] = rng.randf_range(style.size_min[axis], style.size_max[axis])
 		var turn := atan2(centre.x - p.x, centre.y - p.y)
 		var area := {"kind": kind, "c": p, "half": Vector2(size.x, size.z) * 0.5, "rot": turn}
-		if _point_gap(area, well) < float(HOUSING.well) or not _clear_ground(area) \
+		# Du moins cher au plus cher : le terrain n'est lu que pour une place libre.
+		if _point_gap(area, well) < float(HOUSING.well) \
 				or homes.any(func(o: Dictionary) -> bool: return not _apart(area, o, HOUSING.gap)) \
 				or porches.any(func(q: Vector2) -> bool: return _point_gap(area, q) < float(HOUSING.porch_gap)):
 			continue
 		if tier == 3 and _corners_of(area).any(func(q: Vector2) -> bool:
 				return q.distance_to(centre) > radius - float(HOUSING.wall)):
 			continue
-		var plan := BuildingPlan.make({"kind": kind, "size": size})
-		var porch := p + Vector2(plan.door_x, float(plan.door_z) + BuildingPlan.PORCH).rotated(-turn)
+		if not _clear_ground(area):
+			continue
+		var door := BuildingPlan.door_of(kind, size)
+		var porch := p + Vector2(door.x, door.y + BuildingPlan.PORCH).rotated(-turn)
 		if porch.distance_to(well) < 4.0 \
 				or homes.any(func(o: Dictionary) -> bool: return _point_gap(o, porch) < float(HOUSING.porch_gap)):
 			continue
 		# Devant une cour, l'entrée de la cour reste libre aussi.
-		var mouth := p + Vector2(plan.door_x, size.z * 0.5 + float(HOUSING.mouth)).rotated(-turn)
-		var yard: bool = size.z * 0.5 - float(plan.door_z) > 1.0
+		var mouth := p + Vector2(door.x, size.z * 0.5 + float(HOUSING.mouth)).rotated(-turn)
+		var yard: bool = size.z * 0.5 - door.y > 1.0
 		if yard and homes.any(func(o: Dictionary) -> bool: return _point_gap(o, mouth) < float(HOUSING.porch_gap)):
 			continue
 		if not _level_site(p, size, turn):
@@ -674,6 +677,8 @@ static func _point_gap(area: Dictionary, p: Vector2) -> float:
 ## Deux emprises tournées sont-elles à plus de « gap » l'une de l'autre (sur un de leurs axes) ?
 static func _apart(a: Dictionary, b: Dictionary, gap: float) -> bool:
 	var between: Vector2 = (b.c as Vector2) - (a.c as Vector2)
+	if between.length() > (a.half as Vector2).length() + (b.half as Vector2).length() + gap:
+		return true # trop loin pour se toucher, quel que soit leur sens
 	for rot: float in [a.rot, b.rot]:
 		for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
 			var n := axis.rotated(-rot)

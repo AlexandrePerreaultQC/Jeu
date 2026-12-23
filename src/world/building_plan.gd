@@ -75,6 +75,19 @@ static func make(b: Dictionary) -> Dictionary:
 	return out
 
 
+## La porte seule (x, z de la face extérieure), sans le reste du plan : le générateur la
+## demande pour chaque emplacement essayé.
+static func door_of(kind: String, size: Vector3) -> Vector2:
+	var style: Dictionary = HomeCatalog.HOMES[kind]
+	if style.has("blocks"):
+		var site := _site(style) # à ciel ouvert : rien à calculer
+		return Vector2(site.door_x, site.door_z)
+	var split := float(style.upstairs) if style.has("upstairs") else size.y
+	var out := {}
+	_door(out, _faces(_wings(style, size, split), 1, 0.0, split), style)
+	return Vector2(out.door_x, out.door_z)
+
+
 ## Les pans du toit d'une maison, dans son repère (x le long, z vers la façade, sol à y = 0) :
 ## c'est la seule description, lue par le dessin et par la collision. Chaque pan est un
 ## polygone plan et convexe : {corners: PackedVector3Array (dans le sens direct vu du dessus),
