@@ -62,6 +62,9 @@ const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir\n" \
 		+ "F1 : réduire"
 ## Coup porté sur un mini-boss de hors de son repaire (BossCatalog.OUTSIDE_FACTOR).
 const WARDED := "Son repaire le protège : entrez pour le blesser vraiment"
+## Sous les emplacements, instrument en main : des lignes courtes, pas plus larges qu'eux.
+const SONG_PLAYING := "« %s »\nClic gauche : arrêter"
+const SONG_IDLE := "Clic gauche : jouer\n(on vous entend de loin)"
 ## Pourquoi un soin n'a pas commencé (MatchSim._heal_refusal).
 const HEAL_REFUSALS := {"full": "Vie déjà pleine", "empty": "Aucun soin de ce type",
 		"healing": "Soin déjà en cours", "busy": "Impossible pendant ce geste"}
@@ -1144,14 +1147,14 @@ func _update_gear(me: Dictionary) -> void:
 			_slot_bars[i].value = _stowed_total - stowed
 		_slot_panels[i].add_theme_stylebox_override("panel",
 				_style(PANEL, GOLD if active else Color(0, 0, 0, 0)))
-	_ammo_label.text = "Flèches : %d\n%s" % [me.arrows, bag_text(me.get("supplies", {}))]
 	var current: String = weapons[clampi(me.slot, 0, 1)]
+	var head := "Flèches : %d" % me.arrows
+	if Rules.is_instrument(current): # instrument en main : l'air à la place des flèches
+		head = SONG_PLAYING % Tunes.TUNES[me.air].name if me.has("air") else SONG_IDLE
+		head += "\n" # une ligne vide avant le sac
+	_ammo_label.text = "%s\n%s" % [head, bag_text(me.get("supplies", {}))]
 	if current != "" and float(Rules.WEAPONS[current].speed) > 0.0 and int(me.arrows) == 0:
 		_ammo_label.text = "Sans flèche : coups de poing !\n" + _ammo_label.text
-	if Rules.is_instrument(current):
-		var song: String = "« %s » — clic gauche : arrêter" % Tunes.TUNES[me.air].name \
-				if me.has("air") else "Clic gauche : jouer (on vous entend de loin)"
-		_ammo_label.text = song + "\n" + _ammo_label.text
 	if not shield_shown:
 		_ammo_label.text = "%s au dos\n%s" % [Rules.SHIELD_NAMES[shield], _ammo_label.text]
 	_heal_box.visible = me.heal_left > 0.0

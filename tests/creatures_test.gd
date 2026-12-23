@@ -15,6 +15,7 @@ const BossView := preload("res://src/view/boss_view.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const START := 100.0 ## secondes : la trêve est finie, il fait jour
+const START_REACH := 40.0 ## m autour d'un départ : son arme attend au pied d'un arbre
 
 var _errors := ErrorCounter.new()
 var _started := false
@@ -363,7 +364,7 @@ func _test_forgiven() -> void:
 	_check(guard.foe == 0 and f.hp == hp, "le garde poursuit encore après l'oubli")
 
 
-## Pas d'armure dans la rue, du butin libre partout, et des maisons abandonnées.
+## Ni arme ni armure dans la rue, du butin libre partout, et des maisons abandonnées.
 func _test_loot_places() -> void:
 	for match_seed in [1, 2, 3]:
 		var server := MatchServer.new()
@@ -380,6 +381,11 @@ func _test_loot_places() -> void:
 				continue
 			var home := sim.ground.homes.at(p.x, p.y)
 			_check(not home.is_empty() or not item.kind in ["armor", "shield"], "%s dehors" % item.kind)
+			# Hors départs (une arme au pied d'un arbre) : dans un village, les armes sont dedans.
+			if item.kind == "weapon" and home.is_empty() and not Array(_data.spawns).any(
+					func(s: Vector3) -> bool: return Vector2(s.x, s.z).distance_to(p) <= START_REACH):
+				_check(not _data.villages.any(func(v: Dictionary) -> bool:
+						return p.distance_to(v.pos) < float(v.radius)), "arme dehors au village %s" % p)
 			_check((item.owner >= 0) == (not home.is_empty() and not home.vacant), "propriétaire de %s" % item.kind)
 			if item.owner < 0:
 				for k in _data.villages.size():

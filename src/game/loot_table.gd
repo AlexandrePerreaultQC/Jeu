@@ -11,10 +11,12 @@ const DeckPlan := preload("res://src/world/deck_plan.gd")
 
 ## Où se trouve chaque sorte de butin dans un village : part rangée dans les maisons. Le
 ## reste attend dehors, contre un mur ou près du puits, jamais au milieu de la rue. À 1.0,
-## cette sorte ne traîne jamais dehors.
-const INDOORS := {"armor": 1.0, "shield": 1.0, "weapon": 0.8, "supply": 0.35, "arrows": 0.35}
+## cette sorte ne traîne jamais dehors : les armes et les armures sont à leur place, dans les
+## maisons. Seuls les vivres, les soins et les flèches peuvent attendre dehors.
+const INDOORS := {"armor": 1.0, "shield": 1.0, "weapon": 1.0, "supply": 0.35, "arrows": 0.35}
 ## Part visée des objets d'un village à prendre sans voler : quand le tirage tombe en dessous,
-## les armes et les vivres suivants attendent dehors (les armures restent dans les maisons).
+## les vivres et les flèches suivants attendent dehors, et ce qui reste dedans (armes,
+## armures) va de préférence dans une maison abandonnée.
 const FREE_SHARE := 0.55
 const VACANT := 0.4           ## part des maisons abandonnées : s'y servir n'est pas un vol
 const LEAN := [0.6, 1.3]      ## dehors : distance (m) au mur contre lequel l'objet est posé
@@ -45,6 +47,8 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 			var last := k == int(table.count) - 1 and not free
 			if last:
 				kind = "supply" # peut attendre dehors
+			if rooms.is_empty() and float(INDOORS[kind]) >= 1.0:
+				kind = "supply" # plus de place dedans : pas d'arme à la rue
 			var short: bool = freed < FREE_SHARE * k and float(INDOORS[kind]) < 1.0
 			if rooms.is_empty() or last or rng.randf() >= float(INDOORS[kind]) or short:
 				free = true
@@ -54,7 +58,13 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 			# Une maison différente à chaque fois, tant qu'il en reste.
 			if left.is_empty():
 				left = rooms.duplicate()
-			var room: Dictionary = left.pop_at(rng.randi_range(0, left.size() - 1))
+			var pool := left
+			if freed < FREE_SHARE * k:
+				var empty := left.filter(func(r: Dictionary) -> bool: return r.home.vacant)
+				if not empty.is_empty():
+					pool = empty
+			var room: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
+			left.erase(room)
 			var spots: Array = room.spots
 			var spot: Variant = spots.pop_at(rng.randi_range(0, spots.size() - 1))
 			if spots.is_empty(): # pleine

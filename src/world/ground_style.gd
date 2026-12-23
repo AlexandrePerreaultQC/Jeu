@@ -1,6 +1,9 @@
 extends RefCounted
 ## Réglages du sol : couleurs, facettes et petits détails. Rien ici ne touche à la
-## simulation ni aux collisions.
+## simulation ni aux collisions, sauf les pavés des bourgs (paved) : aucune plante où se
+## cacher n'y pousse, et les pas y sonnent sur la pierre.
+
+const IslandData := preload("res://src/world/island_data.gd")
 
 # Couleurs. Le soleil et le ciel les éclaircissent d'un bon tiers à l'écran : les tenir
 # un peu plus sombres que ce qu'on veut voir.
@@ -48,6 +51,7 @@ const COBBLE_SIZE := Vector2(0.85, 0.6) ## mètres
 const COBBLE_TONE := 0.11     ## écart de clarté d'un pavé à l'autre
 const COBBLE_JOINT := 0.24    ## assombrissement des joints
 const SQUARE_RADIUS := 10.0   ## place pavée autour du puits d'un bourg de l'arrière-pays
+const TOWN_PAVING_INSET := 3.0 ## la haute ville est pavée jusqu'à tant de mètres de son bord
 
 # Petits objets posés au sol près du joueur (ground_details.gd). Tous bas (moins de
 # 25 cm) et sans collision : ils ne cachent personne et ne gênent aucun pas.
@@ -73,3 +77,12 @@ const DETAILS: Array[Dictionary] = [
 	{"on": KIND_ROCK, "shape": "pebble", "every": 12.0, "size": [0.10, 0.25],
 			"colors": [Color(0.42, 0.38, 0.35), Color(0.55, 0.50, 0.44)]},
 ]
+
+
+## Ce point (ou à moins de margin) est-il sur les pavés de ce village : la haute ville
+## entière, la place du puits d'un bourg de l'arrière-pays ?
+static func paved(village: Dictionary, p: Vector2, margin := 0.0) -> bool:
+	if village.tier == 3:
+		return p.distance_to(village.pos) < float(village.radius) - TOWN_PAVING_INSET + margin
+	return village.tier == 2 \
+			and p.distance_to(village.pos + IslandData.WELL_OFFSET) < SQUARE_RADIUS + margin

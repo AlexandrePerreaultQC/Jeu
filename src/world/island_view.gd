@@ -279,12 +279,8 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 		if island.inland[i] < shore + Style.SHORE_DRY and h < 5.5: # herbe sèche du bord
 			c = c.lerp(SAND, 0.4)
 		for v in island.villages:
-			if v.tier == 3 and p.distance_to(v.pos) < v.radius - 3.0:
-				c = PAVING.lerp(DIRT, 0.25)
-				kind = Style.KIND_PAVING
-				break
-			elif v.tier == 2 and p.distance_to(v.pos + IslandData.WELL_OFFSET) < Style.SQUARE_RADIUS:
-				c = PAVING.lerp(DIRT, 0.15) # la place du puits
+			if Style.paved(v, p): # la haute ville, ou la place du puits
+				c = PAVING.lerp(DIRT, 0.25 if v.tier == 3 else 0.15)
 				kind = Style.KIND_PAVING
 				break
 			elif v.tier == 2 and p.distance_to(v.pos) < v.radius * 0.45:

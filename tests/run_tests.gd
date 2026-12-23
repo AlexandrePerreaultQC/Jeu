@@ -1,6 +1,7 @@
 extends SceneTree
 ## Vérifie les données de nombreuses îles. Options après « -- » : --count=100 --first=1
 
+const GroundStyle := preload("res://src/world/ground_style.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Homes := preload("res://src/world/homes.gd")
@@ -226,6 +227,12 @@ func _check_homes(d: IslandData, next: PackedInt32Array) -> void:
 		_fail("%d maison(s) à la porte bouchée" % shut)
 	if pierced > 0:
 		_fail("%d maison(s) au plancher percé ou trop haut" % pierced)
+	for plant: Dictionary in d.bushes + d.grass:
+		var flat := Vector2(plant.pos.x, plant.pos.z)
+		if d.villages.any(func(v: Dictionary) -> bool: return GroundStyle.paved(v, flat)) \
+				or d.road_dist[d.index_at(flat.x, flat.y)] < 3.3:
+			_fail("plante où se cacher sur les pavés ou la route en %s" % flat)
+			break
 	if d.bushes.size() < 800:
 		_fail("%d buissons seulement" % d.bushes.size())
 

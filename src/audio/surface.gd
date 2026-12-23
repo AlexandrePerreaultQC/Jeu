@@ -65,9 +65,7 @@ func at(pos: Vector3) -> String:
 	if maxf(absf(pos.x), absf(pos.z)) < IslandData.CASTLE_HALF + 3.0:
 		return "stone"
 	for village in _data.villages: # pavés : la haute ville entière, la place du puits d'un bourg
-		var flat := Vector2(pos.x, pos.z)
-		if village.tier == 3 and flat.distance_to(village.pos) < village.radius - 3.0 \
-				or village.tier == 2 and flat.distance_to(village.pos + IslandData.WELL_OFFSET) < GroundStyle.SQUARE_RADIUS:
+		if GroundStyle.paved(village, Vector2(pos.x, pos.z)):
 			return "stone"
 	if height > SNOW_HEIGHT:
 		return "sand"

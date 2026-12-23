@@ -2,6 +2,7 @@ extends RefCounted
 ## Génère une île à partir d'un numéro. Le même numéro donne toujours la même île.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const GroundStyle := preload("res://src/world/ground_style.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -88,6 +89,7 @@ func _run(seed_value: int) -> IslandData:
 	_grow_bushes()
 	_grow_grass()
 	VillageDecor.place(d) # il évite tout le reste sans rien déplacer
+	_clear_paved_plants() # après le décor : sans tirage, rien d'autre ne change
 	LairPlan.place(d) # en dernier, avec son propre hasard
 	_mark_blocked()
 	return d
@@ -1232,6 +1234,16 @@ func _grass_fits(p: Vector2, size: float) -> bool:
 		if Vector2(b.pos.x, b.pos.z).distance_squared_to(p) < gap * gap:
 			return false
 	return true
+
+
+## Ni buisson ni hautes herbes sur les pavés d'un bourg (les routes sont déjà évitées).
+func _clear_paved_plants() -> void:
+	for plants: Array in [d.bushes, d.grass]:
+		var radius := IslandData.BUSH_RADIUS if is_same(plants, d.bushes) else IslandData.GRASS_RADIUS
+		plants.assign(plants.filter(func(plant: Dictionary) -> bool:
+				var p := Vector2(plant.pos.x, plant.pos.z)
+				return not d.villages.any(func(v: Dictionary) -> bool:
+						return GroundStyle.paved(v, p, radius * float(plant.scale)))))
 
 
 func _near_spawn(p: Vector2) -> bool:
