@@ -39,7 +39,6 @@ var _sky: ShaderMaterial
 var _rain: MeshInstance3D
 var _rain_material: ShaderMaterial
 var _lamps: Array[OmniLight3D] = []
-var _label: Label
 var _sky_wait := 0.0
 var _near_wait := 0.0
 var _flicker := 0.0
@@ -71,7 +70,6 @@ func setup(data: IslandData, view: IslandView, weather: Weather) -> void:
 		lamp.visible = false
 		add_child(lamp)
 		_lamps.append(lamp)
-	_build_label()
 
 
 ## Impose un temps (Weather.at), pour les images d'essai.
@@ -80,8 +78,8 @@ func freeze(state: Dictionary) -> void:
 	_sky_wait = 0.0
 
 
-## À chaque image. viewer : pieds du joueur ; eye : caméra ; hidden : le serveur le dit caché.
-func update(time: float, delta: float, viewer: Vector3, eye: Vector3, hidden := false) -> void:
+## À chaque image. viewer : pieds du joueur ; eye : caméra.
+func update(time: float, delta: float, viewer: Vector3, eye: Vector3) -> void:
 	_sky_wait -= delta
 	if _sky_wait <= 0.0:
 		_sky_wait = SKY_EVERY
@@ -95,8 +93,7 @@ func update(time: float, delta: float, viewer: Vector3, eye: Vector3, hidden := 
 	for k in _lamps.size():
 		_lamps[k].light_energy = lerpf(0.9, 2.2, night) \
 				* (1.0 + 0.10 * sin(_flicker * 9.0 + k * 2.1) + 0.06 * sin(_flicker * 23.0 + k))
-	_view.bush_material.set_shader_parameter("viewer", viewer)
-	_label.visible = hidden
+	_view.set_viewer(viewer)
 
 
 func _apply(state: Dictionary, time: float) -> void:
@@ -196,24 +193,3 @@ static func _drops(material: Material) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, material)
 	return mesh
-
-
-func _build_label() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 1
-	add_child(layer)
-	_label = Label.new()
-	_label.text = "Caché"
-	_label.visible = false
-	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.add_theme_font_size_override("font_size", 26)
-	_label.add_theme_color_override("font_color", Color(0.72, 0.92, 0.55))
-	_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_label.add_theme_constant_override("outline_size", 6)
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_label.offset_left = -100.0
-	_label.offset_right = 100.0
-	_label.offset_top = 70.0
-	_label.offset_bottom = 110.0
-	layer.add_child(_label)

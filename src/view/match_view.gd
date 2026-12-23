@@ -379,6 +379,9 @@ func _update_body(pose: Dictionary) -> void:
 		return
 	_reset_player()
 	body.rotation.x = pose.lean
+	var blend: Variant = _player.get("crouch_blend")
+	if blend != null:
+		body.position.y = -Rules.CROUCH_DROP * float(blend)
 
 
 ## Remet le modèle debout, sans toucher à son orientation au-delà de celle du joueur.

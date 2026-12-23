@@ -226,8 +226,13 @@ func _wake(c: Creature, humans: PackedVector3Array, anyone: PackedVector3Array) 
 
 ## Un combattant vient de prendre un objet qui appartient au village.
 func theft(f: Fighter) -> void:
-	if not f.wanted and seen(f, Catalog.WITNESS_SIGHT):
+	if not f.wanted and theft_seen(f):
 		_accuse(f, "theft")
+
+
+## Un habitant le voit-il voler ? Accroupi, il faut être bien plus près.
+func theft_seen(f: Fighter) -> bool:
+	return seen(f, Catalog.WITNESS_SIGHT * (Rules.CROUCH_WITNESS if f.crouched else 1.0))
 
 
 ## Un habitant voit-il ce combattant ?
@@ -243,7 +248,7 @@ func seen(f: Fighter, radius: float, except: Creature = null) -> bool:
 
 func _notices(c: Creature, f: Fighter, sim: RefCounted) -> bool:
 	var to := Vector2(f.pos.x - c.pos.x, f.pos.z - c.pos.z)
-	if to.length() > Catalog.WITNESS_NEAR:
+	if to.length() > Catalog.WITNESS_NEAR * (Rules.CROUCH_WITNESS if f.crouched else 1.0):
 		var ahead := Vector2(0, -1).rotated(-c.heading)
 		if absf(ahead.angle_to(to)) > deg_to_rad(Catalog.WITNESS_ANGLE):
 			return false

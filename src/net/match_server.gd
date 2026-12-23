@@ -11,6 +11,7 @@ const CreatureDirector := preload("res://src/creatures/creature_director.gd")
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop"]
 const PUBLIC_EVENTS := ["died", "gates", "over"]
+const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "heal_refused"]
 
 var sim: MatchSim
 var bots: BotDirector
@@ -71,7 +72,7 @@ func tick() -> void:
 
 
 func _concerns(e: Dictionary, f: Fighter) -> bool:
-	if e.t == "tired" or e.t == "interrupted" or e.t == "crime":
+	if e.t in PRIVATE_EVENTS:
 		return e.id == f.id
 	if e.t in PUBLIC_EVENTS or e.get("id", 0) == f.id or e.get("by", 0) == f.id:
 		return true
@@ -93,6 +94,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
 					"weapon": o.weapon(), "armor": o.armor, "human": o.human, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw,
+					"crouch": o.crouched,
 					"stowed": o.weapons[1 - o.active_slot]})
 	var loot: Array[Dictionary] = []
 	for item in sim.loot_near(f.pos, Rules.SEE_LOOT):
@@ -104,7 +106,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"shield": f.shield, "stamina": f.stamina, "windup": f.windup_left,
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
-			"hidden": sim.is_hidden(f), "wanted": f.wanted}
+			"hidden": sim.is_hidden(f), "crouched": f.crouched, "wanted": f.wanted}
 	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"creatures": sim.population.infos(f.pos, Rules.SEE_CREATURES)}
@@ -149,7 +151,8 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 		if typeof(msg.get(key)) != TYPE_VECTOR3 or not (msg[key] as Vector3).is_finite():
 			return
 	if typeof(msg.get("run")) != TYPE_BOOL or typeof(msg.get("attack")) != TYPE_BOOL \
-			or typeof(msg.get("block", false)) != TYPE_BOOL:
+			or typeof(msg.get("block", false)) != TYPE_BOOL \
+			or typeof(msg.get("crouch", false)) != TYPE_BOOL:
 		return
 	var aim: Vector3 = msg.aim
 	if aim.length_squared() < 0.0001 or aim.length_squared() > 4.0:
@@ -158,6 +161,7 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 	f.intent.move_dir = Vector3(dir.x, 0.0, dir.z).limit_length(1.0)
 	f.intent.run = msg.run
 	f.intent.block = msg.get("block", false)
+	f.intent.crouch = msg.get("crouch", false)
 	f.intent.aim = aim.normalized()
 	_held[f.id] = msg.attack
 	if msg.attack:

@@ -1,4 +1,4 @@
-# Monde : maisons, buissons, heure et météo
+# Monde : maisons, cachettes, heure et météo
 
 ## Où changer quoi
 
@@ -7,7 +7,12 @@
 | Tailles, couleurs, portes, fenêtres, meubles, nouvelle sorte de maison | `HOMES` dans `src/world/home_catalog.gd` |
 | Nombre et sorte de maisons par village | `TIERS` dans `src/world/island_generator.gd` |
 | Nombre et emplacement des buissons | `BUSHES` dans `src/world/island_generator.gd` |
-| Conditions pour être caché | `HIDE_*` dans `match_sim.gd`, `HIDDEN_*` dans `bot_brain.gd` |
+| Nombre et emplacement des hautes herbes | `GRASS_PATCHES` dans `src/world/island_generator.gd` |
+| Aspect des hautes herbes | `GRASS_*` dans `src/world/island_view.gd` |
+| Quelle cachette couvre un homme debout, nouvelle sorte | `COVERS` dans `src/game/sim_ground.gd` |
+| Vitesse accroupi, hauteur, portées réduites, conditions pour être caché | « Discrétion » dans `src/game/rules.gd` ; `HIDDEN_*` dans `bot_brain.gd` |
+| Pose accroupie | `CROUCH_*` dans `src/view/combat_anim.gd` |
+| Messages de soin refusé | `HEAL_REFUSALS` dans `src/ui/hud.gd` |
 | Durée du jour, heures, sortes de temps et leurs chances, effet sur la vue | constantes en tête de `src/world/weather.gd` |
 | Couleurs du ciel, force des lumières, pluie | constantes en tête de `src/view/ambience.gd` |
 | Part du butin dans les maisons | `INDOORS` dans `src/game/loot_table.gd` |
@@ -21,9 +26,15 @@
 - Les meubles longent les murs : le milieu reste libre, ce qui permet aux bots de marcher droit une fois entrés.
 - 60 % du butin d'un village est dans ses maisons, à plus de 2,5 m du dehors : il faut entrer pour le prendre.
 
-## Se cacher dans un buisson
+## Discrétion
 
-`MatchSim.is_hidden(f)` : dans un buisson, vitesse d'au plus 2,1 m/s, sans coup donné ni reçu depuis 3 s. Un bot ne remarque alors le combattant qu'à moins de 4 m, ou 10 m s'il le suivait déjà. Le joueur caché voit « Caché » et son buisson devient à moitié transparent, chez lui seulement. L'accroupissement s'ajoutera ici.
+- **C** (touche physique, en partie) : s'accroupir ou se relever. En promenade, C reste « descendre » en vol. Courir ou sauter relève ; frapper, viser, garder, rouler, vaciller ou nager relève le temps du geste. Le serveur décide (`MatchSim._crouches`), le client n'envoie que l'envie (`crouch`).
+- Accroupi : 1,9 m/s au plus, corps et tête 40 cm plus bas (les flèches passent au-dessus, la zone de tête suit).
+- **Caché** (`MatchSim.is_hidden`) : dans un buisson (debout ou accroupi) ou, accroupi seulement, dans les hautes herbes ; lentement, sans coup donné ni reçu depuis 3 s. Un bot ou une créature ne remarque alors qu'à 4 m (10 m pour un bot qui le suivait déjà).
+- Accroupi à découvert : bots, créatures et habitants remarquent à 70 % de leur portée. Un bot qui suivait déjà ne perd pas sa cible pour autant.
+- Vol accroupi : un témoin ne le voit qu'à 8 m au lieu de 16, et de dos à 1,5 m au lieu de 3.
+- L'écran dit « Caché » ou « Visible » (et « accroupi »). La touffe ou le buisson du joueur devient à moitié transparent, chez lui seulement.
+- Les bots ne s'accroupissent pas encore.
 
 ## Heure et météo
 

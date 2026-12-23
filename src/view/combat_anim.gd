@@ -8,6 +8,11 @@ const Rules := preload("res://src/game/rules.gd")
 const RAISE := 0.7          ## part de l'élan passée à armer, le reste à frapper
 const RECOIL_SECONDS := 0.22
 const HIPS := Vector3(0, 0.9, 0)
+const CROUCH_BLEND := 0.15  ## secondes pour s'accroupir ou se relever
+## Jambes pliées (radians), un genou un peu devant l'autre : cuisses vers l'avant et
+## tibias repliés. Réglés pour que les pieds touchent le sol avec Rules.CROUCH_DROP.
+const CROUCH_THIGH: Array[float] = [1.3, 0.9]
+const CROUCH_KNEE: Array[float] = [2.0, 2.05]
 
 var equipped := ""          ## arme de l'ensemble en main ("fists" si la case est vide)
 var shown := "fists"        ## arme dessinée en ce moment
@@ -129,6 +134,16 @@ func roll_transform(yaw: float) -> Transform3D:
 	var local := facing.inverse() * _roll_dir
 	var turn := facing * Basis(Vector3.UP.cross(local).normalized(), TAU * k)
 	return Transform3D(turn, HIPS - turn * HIPS + Vector3.DOWN * 0.12 * sin(k * PI))
+
+
+## Cuisse « i » (0 ou 1) : de la marche (walk) à la pose accroupie selon k (0 à 1).
+static func crouch_leg(i: int, walk: float, k: float) -> float:
+	return lerpf(walk, CROUCH_THIGH[i] + walk * 0.35, k)
+
+
+## Genou « i » : le tibia replié sous la cuisse.
+static func crouch_knee(i: int, k: float) -> float:
+	return -CROUCH_KNEE[i] * k
 
 
 ## Port d'une arme au repos et à la marche : [rotation x du bras droit, inclinaison de

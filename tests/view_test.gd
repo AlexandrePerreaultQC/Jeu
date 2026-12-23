@@ -206,7 +206,16 @@ func _combat(client, view: Node3D, hud: CanvasLayer, player: FakePlayer) -> void
 		client.fighter_blocked.emit(id, 1 if id != 1 else 2, id % 3 == 0, id % 7 == 0)
 		client.fighter_rolled.emit(id, Vector3(sin(id), 0, cos(id)))
 	client.too_tired.emit()
+	client.me.hidden = true
+	client.me.crouched = true
+	client.heal_refused.emit("full")
 	await _wait(0.2)
+	_check(hud._stealth_label.text == "Caché · accroupi" and hud._call_label.visible,
+			"indicateur caché et soin refusé")
+	client.me.hidden = false
+	client.me.crouched = false
+	await _wait(0.05)
+	_check(hud._stealth_label.text == "Visible", "indicateur visible")
 	_check(not player.body().transform.is_equal_approx(Transform3D.IDENTITY), "le joueur roule")
 	_check(hud._stamina_bar.value == 12.0, "barre d'endurance")
 	await _wait(0.5)

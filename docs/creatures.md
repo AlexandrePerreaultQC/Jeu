@@ -16,7 +16,7 @@ Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPE
 
 ## Caractères
 
-- `shy` (lapin, cerf) : fuit tout combattant qui approche. Marcher, rester immobile ou se cacher dans un buisson permet de s'approcher davantage.
+- `shy` (lapin, cerf) : fuit tout combattant qui approche. Marcher, s'accroupir, rester immobile ou se cacher permet de s'approcher davantage.
 - `defend` (sanglier) : laisse tranquille à distance, charge qui vient trop près ou le frappe.
 - `hunter` (loup, ours) : attaque ce qu'il remarque, de plus loin la nuit, et renonce loin de chez lui. La bande vient en renfort.
 - `meek` (pauvre, fermier, marchand) : paisible, fuit les coups et les hors-la-loi.
@@ -24,7 +24,7 @@ Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPE
 
 ## Crimes
 
-Les objets rangés dans les maisons appartiennent au village (`owner`) : l'écran affiche « voler ». Pris sous les yeux d'un habitant, ou s'il frappe un habitant et que la victime survit ou qu'un autre le voit, un combattant devient recherché (`Fighter.wanted`) : jusqu'à la fin de la partie, tous les gardes de l'île le veulent mort. Ceux du voisinage accourent (`ALARM_RADIUS`), et partout ailleurs un garde part à sa recherche, même sans le voir, dès qu'il passe assez près (`SEEK_RADIUS`). Se cacher dans un buisson ou s'éloigner assez les sème. Tuer un autre joueur n'est pas un crime. Les règles sont les mêmes pour les bots ; les plus habiles attendent de ne pas être vus.
+Les objets rangés dans les maisons appartiennent au village (`owner`) : l'écran affiche « voler ». Pris sous les yeux d'un habitant, ou s'il frappe un habitant et que la victime survit ou qu'un autre le voit, un combattant devient recherché (`Fighter.wanted`) : jusqu'à la fin de la partie, tous les gardes de l'île le veulent mort. Ceux du voisinage accourent (`ALARM_RADIUS`), et partout ailleurs un garde part à sa recherche, même sans le voir, dès qu'il passe assez près (`SEEK_RADIUS`). Se cacher ou s'éloigner assez les sème. Accroupi, on vole de plus près sans être vu (`monde.md`, discrétion). Tuer un autre joueur n'est pas un crime. Les règles sont les mêmes pour les bots ; les plus habiles attendent de ne pas être vus.
 
 ## Fonctionnement
 

@@ -15,12 +15,16 @@ const HELP_SECONDS := 12.0
 const HELP := "ZQSD / WASD ou flèches : marcher — Maj : courir — Espace : sauter\n" \
 		+ "Souris : regarder — molette : distance — Échap : libérer la souris\n" \
 		+ "M : carte — F : vol libre (Espace : monter, C : descendre) — R : nouvelle île"
-const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter — Clic gauche : attaquer\n" \
+const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter — C : s'accroupir — Clic gauche : attaquer\n" \
 		+ "Clic droit ou V (maintenu) : bloquer, parer — Ctrl gauche ou bouton latéral : rouler\n" \
 		+ "Arc : maintenir le clic gauche pour bander, relâcher pour tirer — clic droit ou V : viser\n" \
 		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \
-		+ "E : ramasser — H : se soigner — 3, 4, 5 : bandage, nourriture, potion — G tenu + 1 à 5 : jeter\n" \
+		+ "E : ramasser — H : se soigner — %s\n" \
 		+ "M : carte — molette : distance de caméra — R : nouvelle partie — Échap : libérer la souris"
+## Pourquoi un soin n'a pas commencé (MatchSim._heal_refusal).
+const HEAL_REFUSALS := {"full": "Vie déjà pleine", "empty": "Aucun soin de ce type",
+		"healing": "Soin déjà en cours", "busy": "Impossible pendant ce geste"}
+const HIDDEN_COLOR := Color(0.72, 0.92, 0.55)
 const FEED_SECONDS := 7.0
 const FEED_LINES := 5
 
@@ -60,6 +64,7 @@ var _health_label: Label
 var _armor_label: Label
 var _stamina_bar: ProgressBar
 var _stamina_label: Label
+var _stealth_label: Label
 var _tired := 0.0
 var _call_label: Label
 var _call_time := 0.0
@@ -101,7 +106,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 	add_child(_compass)
 	_anchor(_compass, Vector2(0.5, 0), Vector2(0, 8))
 	_help = _label(18)
-	_help.text = HELP if client == null else MATCH_HELP
+	_help.text = HELP if client == null else match_help()
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -123,6 +128,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.crime_seen.connect(_on_crime)
 		client.headshot.connect(_on_headshot)
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
+		client.heal_refused.connect(_on_heal_refused)
 		_horn = AudioStreamPlayer.new()
 		_horn.stream = _ding(330.0, 1.2, 2.5)
 		_horn.volume_db = -6.0
@@ -232,6 +238,8 @@ func _build_game() -> void:
 	_game.add_child(vitals)
 	_anchor(vitals, Vector2(0, 1), Vector2(20, -20))
 	var left := _box(vitals)
+	_stealth_label = _label(22, TEXT)
+	left.add_child(_stealth_label)
 	_armor_label = _label(19, TEXT)
 	left.add_child(_armor_label)
 	_health_bar = _bar(HEALTH, Vector2(300, 30))
@@ -509,6 +517,21 @@ func _on_crime(crime: String) -> void:
 	_call("Vol repéré !" if crime == "theft" else "Agression repérée !", DANGER)
 
 
+func _on_heal_refused(why: String) -> void:
+	_call(HEAL_REFUSALS.get(why, "Soin impossible"), TEXT)
+
+
+## Rappel des touches en partie ; les soins viennent des données (Rules.CONSUMABLES).
+static func match_help() -> String:
+	var keys := PackedStringArray()
+	var names := PackedStringArray()
+	for kind: String in Rules.CONSUMABLES:
+		keys.append(str(3 + keys.size()))
+		names.append(String(Rules.CONSUMABLES[kind].name).to_lower())
+	return MATCH_HELP % "%s : %s — G tenu + 1 à %s : jeter" % [", ".join(keys), ", ".join(names),
+			keys[-1]]
+
+
 func _on_tired() -> void:
 	_tired = TIRED_SECONDS
 
@@ -672,6 +695,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_game.visible = not _map_root.visible
 	_update_status(p)
 	_update_gear(me)
+	_update_stealth(me)
 	_update_stamina(delta, me)
 	_update_banner(delta)
 	_call_time = maxf(_call_time - delta, 0.0)
@@ -766,6 +790,16 @@ func _update_gear(me: Dictionary) -> void:
 			roundi(item.heal)]
 	_heal_bar.max_value = item.seconds
 	_heal_bar.value = float(item.seconds) - float(me.heal_left)
+
+
+## « Caché » ou « Visible », comme le serveur en juge.
+func _update_stealth(me: Dictionary) -> void:
+	var hidden: bool = me.get("hidden", false)
+	var text := "Caché" if hidden else "Visible"
+	if me.get("crouched", false):
+		text += " · accroupi"
+	_stealth_label.text = text
+	_stealth_label.add_theme_color_override("font_color", HIDDEN_COLOR if hidden else TEXT)
 
 
 ## Le sac : places prises, puis une ligne par sorte avec sa touche.

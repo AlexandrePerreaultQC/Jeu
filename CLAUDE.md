@@ -23,4 +23,6 @@ Règles du jeu et étapes : `docs/feuille-de-route.md`.
 
 ## Travail en équipe
 
+**Tester et développer en même temps (règle d'Alexandre) :** pendant que le testeur teste une version, un développeur avance déjà la suivante. Le testeur travaille sur un commit figé, dans une copie séparée (`git worktree add ../Jeu-test <commit>`) ; le développeur travaille dans la copie principale. Les deux se synchronisent quand les tests de la version passent : le développeur reprend cette version et ses correctifs, on pousse et on fusionne avec l'autre fil, puis le testeur prend le prochain commit stable. Si seul un seuil de temps de calcul échoue pendant que d'autres travaux tournent, relancer ce test seul avant de conclure.
+
 Le directeur découpe et confie les tâches aux agents de `.claude/agents/`. Un changement entre dans le jeu seulement si les tests passent et que le relecteur l'accepte. Une tâche qui échoue trois fois est notée dans la feuille de route et mise de côté. Ne jamais retirer ou affaiblir un test pour le faire passer.

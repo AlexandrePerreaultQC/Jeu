@@ -60,6 +60,14 @@ const SIDE_FACTOR := 0.85
 const BACK_FACTOR := 0.6
 const PACE_CONE := 0.7          ## cosinus de 45 degrés : « devant » et « en arrière »
 
+## Discrétion : accroupi (touche C) et cachettes (buissons, hautes herbes).
+const CROUCH_SPEED := 1.9      ## m/s au plus, accroupi (sous HIDE_SPEED : on reste caché)
+const CROUCH_DROP := 0.4       ## mètres dont le corps et la tête descendent
+const CROUCH_SIGHT := 0.7      ## à découvert : part de la portée de vue des bots et des créatures
+const CROUCH_WITNESS := 0.5    ## part des distances auxquelles un témoin remarque un voleur
+const HIDE_SPEED := WALK_SPEED * 0.5 ## plus vite, le feuillage remue et trahit
+const HIDE_AGAIN := 3.0        ## secondes sans coup donné ni reçu avant d'être de nouveau caché
+
 ## Coup à la tête : facteurs de dégâts et zone, en mètres depuis les pieds et l'axe.
 const HEAD_ARROW := 1.75
 const HEAD_MELEE := 1.4
@@ -182,7 +190,7 @@ static func can_guard(weapon: String, _shield: int) -> bool:
 
 ## La plus lente des vitesses qui s'appliquent (serveur, bots et joueur).
 static func move_speed(run: bool, healing: bool, guarding: bool, swinging: bool,
-		staggered: bool, aiming := false, drawing := false) -> float:
+		staggered: bool, aiming := false, drawing := false, crouched := false) -> float:
 	var speed := RUN_SPEED if run else WALK_SPEED
 	if healing or swinging:
 		speed = minf(speed, WALK_SPEED)
@@ -190,6 +198,8 @@ static func move_speed(run: bool, healing: bool, guarding: bool, swinging: bool,
 		speed = minf(speed, GUARD_SPEED)
 	if drawing:
 		speed = minf(speed, DRAW_SPEED)
+	if crouched:
+		speed = minf(speed, CROUCH_SPEED)
 	if aiming:
 		speed = minf(speed, AIM_SPEED)
 	if staggered:
@@ -277,8 +287,9 @@ static func can_aim(weapon: String) -> bool:
 	return WEAPONS[weapon].speed > 0.0
 
 
-static func is_head(height: float) -> bool:
-	return height >= HEAD_LOW and height <= HEAD_HIGH
+## « drop » : de combien la tête de la cible est descendue (accroupie).
+static func is_head(height: float, drop := 0.0) -> bool:
+	return height + drop >= HEAD_LOW and height + drop <= HEAD_HIGH
 
 
 ## Nombre d'objets dans le sac (sorte -> quantité).

@@ -17,6 +17,7 @@ const TRUNK_RADIUS := 0.38
 const ROCK_RADIUS := 1.25
 const BRIDGE_HALF_WIDTH := 3.0
 const BUSH_RADIUS := 1.6   ## feuillage à l'échelle 1
+const GRASS_RADIUS := 2.0  ## touffe de hautes herbes à l'échelle 1
 const BODY_CLEARANCE := 0.85 ## rayon du personnage (0,35) plus l'écart qu'il prend en suivant le chemin
 
 var seed_value := 0
@@ -33,6 +34,7 @@ var buildings: Array[Dictionary] = []  ## {kind, pos: Vector3, rot, size: Vector
 var bridges: Array[Dictionary] = []    ## {pos: Vector3, rot, length}
 var trees: Array[Dictionary] = []      ## {kind, pos: Vector3, rot, scale}
 var bushes: Array[Dictionary] = []     ## {pos: Vector3, rot, scale} ; on s'y cache, sans collision
+var grass: Array[Dictionary] = []      ## hautes herbes {pos, rot, scale} ; on s'y cache accroupi
 var spawns := PackedVector3Array()
 
 

@@ -424,7 +424,10 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 			score *= 0.6
 		if score >= best or _ignored.get(-other.id, 0.0) > sim.time:
 			continue
-		if _overlooks(sim, other, pos.distance_to(_flat(other.pos))):
+		var gap := pos.distance_to(_flat(other.pos))
+		if other.crouched and other != _enemy and gap > reach * sim.sight_factor(other):
+			continue
+		if _overlooks(sim, other, gap):
 			continue
 		if not sim.ground.line_clear(eye, other.pos + Vector3.UP * Rules.SHOT_HEIGHT):
 			continue
@@ -437,7 +440,7 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 	_enemy_seen = found != null
 
 
-## Ne remarque pas quelqu'un de caché dans un buisson.
+## Ne remarque pas quelqu'un de caché (buisson, hautes herbes).
 func _overlooks(sim: MatchSim, other: Fighter, dist: float) -> bool:
 	return dist > (HIDDEN_TRACK if other == _enemy else HIDDEN_SIGHT) and sim.is_hidden(other)
 
@@ -721,7 +724,7 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 				f.intent.slot = slot
 				return true
 		if item.owner >= 0 and _skill >= BOLD_THIEF and not f.wanted \
-				and sim.population.seen(f, Catalog.WITNESS_SIGHT):
+				and sim.population.theft_seen(f):
 			_ignored[_loot] = sim.time + 12.0 # on le voit : il reviendra plus tard
 			_loot = -1
 			return false
@@ -926,8 +929,8 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 	var weapon := f.weapon()
 	var stats: Dictionary = Rules.WEAPONS[weapon]
 	var from := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
-	var at := _enemy.pos + Vector3.UP * (HEAD_AIM if _aim_head and _enemy.upright \
-			else minf(1.0, _enemy.tall * 0.6))
+	var at := _enemy.pos + Vector3.UP * (HEAD_AIM - (_enemy.tall - _enemy.height())
+			if _aim_head and _enemy.upright else minf(1.0, _enemy.height() * 0.6))
 	var dist := Vector2(at.x - from.x, at.z - from.z).length()
 	var shot: bool = stats.speed > 0.0
 	if shot:

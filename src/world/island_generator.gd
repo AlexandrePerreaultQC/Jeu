@@ -29,6 +29,11 @@ const TIERS := {
 const BUSHES := {"gap": 16.0, "group": 3, "anywhere": 0.10, "forest_edge": 0.24,
 		"road": 0.34, "road_reach": 14.0, "village": 0.45, "village_reach": 16.0}
 
+## Hautes herbes : un essai tous les `gap` mètres ; `group` touffes au plus, et plus
+## souvent dans les prés (bruit au-dessus de `meadow_from`).
+const GRASS_PATCHES := {"gap": 20.0, "group": 4, "anywhere": 0.07, "meadow": 0.45,
+		"meadow_from": 0.20}
+
 var d: IslandData
 var rng := RandomNumberGenerator.new()
 var _levels := {}             ## point de grille -> altitude imposée par une maison
@@ -53,6 +58,7 @@ func _run(seed_value: int) -> IslandData:
 	_place_spawns()
 	_grow_trees()
 	_grow_bushes()
+	_grow_grass()
 	return d
 
 
@@ -751,6 +757,45 @@ func _bush_fits(p: Vector2, size: float) -> bool:
 		return false
 	for b in d.buildings:
 		var gap := Vector2(b.size.x, b.size.z).length() * 0.5 + IslandData.BUSH_RADIUS * size + 0.5
+		if Vector2(b.pos.x, b.pos.z).distance_squared_to(p) < gap * gap:
+			return false
+	return true
+
+
+## Nappes de hautes herbes. Tirées après tout le reste : le reste de l'île ne change pas.
+func _grow_grass() -> void:
+	var meadow := _noise(7, 130.0, 2)
+	var gap: float = GRASS_PATCHES.gap
+	var count := int(2.0 * HALF / gap)
+	for iz in count:
+		for ix in count:
+			var p := Vector2(ix + rng.randf(), iz + rng.randf()) * gap - Vector2.ONE * HALF
+			var roll := rng.randf()
+			var turn := rng.randf() * TAU
+			var chance: float = GRASS_PATCHES.meadow \
+					if meadow.get_noise_2d(p.x, p.y) > float(GRASS_PATCHES.meadow_from) \
+					else GRASS_PATCHES.anywhere
+			if roll > chance:
+				continue
+			for k in 1 + int(roll / chance * GRASS_PATCHES.group):
+				var q := p + Vector2.from_angle(turn + k * 2.2) * (2.2 * sqrt(k))
+				var size := 0.85 + 0.35 * fposmod(turn * 2.9 + k * 0.37, 1.0)
+				if _grass_fits(q, size):
+					d.grass.append({"pos": Vector3(q.x, d.height_at(q.x, q.y), q.y),
+							"rot": turn + k, "scale": size})
+
+
+func _grass_fits(p: Vector2, size: float) -> bool:
+	var i := d.index_at(p.x, p.y)
+	var radius := IslandData.GRASS_RADIUS * size
+	if d.heights[i] < 1.8 or d.heights[i] > 80.0 or d.blocked[i] != 0 \
+			or d.inland[i] < 0.09 \
+			or d.road_dist[i] < radius + 2.0 or d.river_dist[i] < 3.0 or d.slope_at(p.x, p.y) > 0.5:
+		return false
+	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 14.0 or _near_spawn(p):
+		return false
+	for b in d.buildings:
+		var gap := Vector2(b.size.x, b.size.z).length() * 0.5 + radius
 		if Vector2(b.pos.x, b.pos.z).distance_squared_to(p) < gap * gap:
 			return false
 	return true

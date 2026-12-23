@@ -9,6 +9,7 @@ class Intent extends RefCounted:
 	var aim := Vector3.FORWARD     ## direction de frappe ou de tir, normalisée
 	var attack := false            ## maintenu
 	var block := false             ## maintenu
+	var crouch := false           ## maintenu : veut être accroupi
 	var lower := false             ## geste unique : abaisser l'arc sans tirer (bots)
 	var roll := false              ## geste unique
 	var roll_dir := Vector3.ZERO
@@ -80,11 +81,17 @@ var girth := 0.0                   ## rayon en plus
 var tall := 1.8
 var upright := true                ## a une tête à hauteur d'homme
 var aiming := false                ## humain qui vise (bouton de garde, arme de tir)
+var crouched := false              ## réellement accroupi (MatchSim en décide)
 
 
 ## Arme réellement en main ; « fists » si la case est vide.
 func weapon() -> String:
 	return weapons[active_slot] if weapons[active_slot] != "" else "fists"
+
+
+## Hauteur actuelle du corps.
+func height() -> float:
+	return tall - (Rules.CROUCH_DROP if crouched else 0.0)
 
 
 ## Un geste est en cours : élan, reprise, vacillement ou roulade.
