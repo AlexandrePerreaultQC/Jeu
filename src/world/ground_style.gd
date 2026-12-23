@@ -10,8 +10,8 @@ const SEABED := Color(0.56, 0.55, 0.40)
 const GRASS := Color(0.33, 0.49, 0.21)
 const GRASS_HIGH := Color(0.46, 0.51, 0.25)
 const FOREST := Color(0.21, 0.37, 0.18)
-const ROCK := Color(0.54, 0.49, 0.44)
-const SNOW := Color(0.93, 0.95, 0.97)
+const ROCK := Color(0.50, 0.44, 0.39)
+const SNOW := Color(0.90, 0.92, 0.95)
 const DIRT := Color(0.58, 0.43, 0.27)
 const BANK := Color(0.48, 0.40, 0.26)
 const PAVING := Color(0.55, 0.50, 0.43)
@@ -36,9 +36,9 @@ const FACET_TONE := 0.11      ## écart de clarté entre deux facettes voisines
 # côté d'une petite facette en mètres, écart de clarté, écart de teinte, inclinaison de la
 # normale (la facette accroche plus ou moins la lumière).
 const GRAIN_SIZE: Array[float] = [0.9, 2.3, 1.5, 0.8, 1.1]
-const GRAIN_TONE: Array[float] = [0.035, 0.0, 0.06, 0.06, 0.06]
-const GRAIN_TINT: Array[float] = [0.02, 0.0, 0.02, 0.035, 0.07]
-const GRAIN_TILT: Array[float] = [0.04, 0.0, 0.08, 0.06, 0.08]
+const GRAIN_TONE: Array[float] = [0.035, 0.075, 0.06, 0.06, 0.06]
+const GRAIN_TINT: Array[float] = [0.02, 0.03, 0.02, 0.035, 0.07]
+const GRAIN_TILT: Array[float] = [0.04, 0.34, 0.08, 0.06, 0.08]
 
 # Petits objets posés au sol près du joueur (ground_details.gd). Tous bas (moins de
 # 25 cm) et sans collision : ils ne cachent personne et ne gênent aucun pas.
@@ -61,4 +61,6 @@ const DETAILS: Array[Dictionary] = [
 			"colors": [Color(0.50, 0.47, 0.42)]},
 	{"on": KIND_DIRT, "shape": "pebble", "every": 14.0, "size": [0.04, 0.12],
 			"colors": [Color(0.50, 0.40, 0.30), Color(0.60, 0.52, 0.40)]},
+	{"on": KIND_ROCK, "shape": "pebble", "every": 12.0, "size": [0.10, 0.25],
+			"colors": [Color(0.42, 0.38, 0.35), Color(0.55, 0.50, 0.44)]},
 ]
