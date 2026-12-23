@@ -16,6 +16,11 @@ const LAIRS := {
 		"cover": [["boulder", 8.0, 45.0, Vector3(2.6, 3.2, 2.6)], ["boulder", 8.5, 135.0, Vector3(2.4, 2.8, 2.4)],
 				["boulder", 8.0, 225.0, Vector3(2.6, 3.0, 2.6)], ["boulder", 8.5, 315.0, Vector3(2.4, 3.4, 2.4)]],
 		"outer": ["crag", 12, 5.0, Vector3(7.0, 11.0, 6.0)],
+		# Sol de roche nue, et voûte de rocher ouverte au milieu (hauteurs en mètres) :
+		# inner : rayon de l'ouverture ; height : dessous de la voûte, au-dessus des têtes ;
+		# arch : de combien elle monte au-dessus des entrées.
+		"floor": Color(0.23, 0.20, 0.19),
+		"roof": {"inner": 8.5, "height": 7.2, "thick": 1.6, "arch": 0.8},
 	},
 	"standing_stones": {
 		"name": "Cercle des pierres levées", "boss": "sorcerer", "zone": [0.45, 0.85], "radius": 17.0,

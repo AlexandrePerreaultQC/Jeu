@@ -22,6 +22,13 @@ const FALL_SECONDS := 0.45   ## durée de la chute d'un rocher, d'une braise ou 
 const FALL_HEIGHT := 14.0
 const DEATH_SECONDS := 5.0
 const SNAP := 6.0            ## au-delà, il a disparu et reparu
+const DASH_SECONDS := 0.45   ## durée à l'écran d'une charge (la simulation la fait d'un tic)
+const DASH_LATE := 0.6       ## le saut de position arrive au plus aussi tard après l'impact
+const DASH_MIN := 1.5        ## en deçà, ce n'est pas le bond de la charge
+const DASH_LEAN := 0.55      ## il fonce penché en avant (rad)
+const DUST := Color(0.55, 0.47, 0.36)
+const DUST_EVERY := 1.6      ## un nuage de poussière tous les tant de mètres
+const DUST_SECONDS := 0.7
 const BAR_PIXEL := 0.008
 
 var delay := 0.15
@@ -42,6 +49,10 @@ var _cast_time := 1.0
 var _strike := 0.0           ## retombée des bras après l'impact
 var _hurt := 0.0
 var _dead := 0.0
+var _dash_due := 0.0         ## une charge est annoncée : le prochain bond se montre
+var _dash := 1.0             ## part faite de la charge à l'écran, 1 hors charge
+var _dash_from := Vector3.ZERO
+var _dusted := 0.0           ## mètres déjà semés de poussière
 var _zones: Array[Dictionary] = [] ## {root, fill, line, falls, left, flash}
 
 
@@ -61,8 +72,14 @@ func apply(info: Dictionary) -> void:
 		return
 	_speed = info.get("speed", 0.0)
 	var pos: Vector3 = info.get("pos", _to)
-	if pos.distance_to(_to) > SNAP:
+	if _dash_due > 0.0 and pos.distance_to(_to) > DASH_MIN:
+		_dash_due = 0.0
+		_dash = 0.0
+		_dusted = 0.0
+		_dash_from = position
+	elif pos.distance_to(_to) > SNAP:
 		position = pos
+		_dash = 1.0
 	_to = pos
 	_turn = info.get("heading", _turn)
 	if info.has("health"):
@@ -96,6 +113,8 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 		return
 	_cast = seconds
 	_cast_time = maxf(seconds, 0.01)
+	if Moves.MOVES[move].get("effect", "") == "dash":
+		_dash_due = seconds + DASH_LATE
 	var falls: String = Moves.MOVES[move].get("falls", "")
 	for zone: Dictionary in zones:
 		var root := Node3D.new()
@@ -117,6 +136,45 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 				"total": seconds, "flash": 0.0, "line": zone.shape == "line"})
 
 
+## Vrai pendant qu'on le voit foncer.
+func charging() -> bool:
+	return _dash < 1.0
+
+
+## La course de la charge, de son départ jusqu'à sa place, semée de poussière.
+func _rush(delta: float) -> void:
+	_dash = minf(_dash + delta / DASH_SECONDS, 1.0)
+	position = _dash_from.lerp(_to, _dash)
+	var length := _dash_from.distance_to(_to)
+	while _dusted <= length * _dash:
+		_puff(_dash_from.lerp(_to, _dusted / maxf(length, 0.01)))
+		_dusted += DUST_EVERY
+	rotation.y = _turn
+	_phase += delta * 22.0
+	for k in 2:
+		var side := 1.0 if k == 0 else -1.0
+		_legs[k].rotation.x = sin(_phase) * side * 0.9
+		_arms[k].rotation.x = 1.3 # l'arme pointée devant lui
+	_rig.rotation.x = -DASH_LEAN if _dash < 1.0 else 0.0
+
+
+func _puff(at: Vector3) -> void:
+	var mb := MeshBuilder.new()
+	mb.blob(Vector3.ZERO, Vector3(0.6, 0.45, 0.6), DUST)
+	var node := MeshInstance3D.new()
+	node.mesh = mb.mesh(LootView.material())
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.top_level = true
+	add_child(node)
+	node.position = at + Vector3.UP * 0.35
+	var fade := node.create_tween() if node.is_inside_tree() else null
+	if fade != null:
+		fade.set_parallel()
+		fade.tween_property(node, "scale", Vector3(2.0, 0.2, 2.0), DUST_SECONDS)
+		fade.tween_property(node, "position:y", at.y + 1.0, DUST_SECONDS)
+		fade.chain().tween_callback(node.queue_free)
+
+
 ## Vrai tant qu'une zone est au sol.
 func telling() -> bool:
 	return not _zones.is_empty()
@@ -128,6 +186,12 @@ func _process(delta: float) -> void:
 		_rig.rotation.x = -minf(_dead * 2.2, 1.0) * PI * 0.5
 		if _dead > DEATH_SECONDS:
 			queue_free()
+		return
+	_dash_due = maxf(_dash_due - delta, 0.0)
+	if charging():
+		_rush(delta)
+		_cast = -1.0
+		_animate_zones(delta)
 		return
 	position = position.lerp(_to, minf(delta / maxf(delay, 0.03), 1.0))
 	rotation.y = lerp_angle(rotation.y, _turn, minf(delta * 10.0, 1.0))

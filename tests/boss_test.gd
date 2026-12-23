@@ -44,6 +44,7 @@ func _run() -> void:
 	_test_cover()
 	_test_fall()
 	_test_bots()
+	_test_bot_thresholds()
 	_test_views()
 	_test_ending()
 	print("RÉSUMÉ : île %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
@@ -247,6 +248,19 @@ func _test_bots() -> void:
 			_check(swung, "un bot en état ne combat pas la garnison")
 		else:
 			_check(not swung, "un bot mal en point attaque la garnison")
+
+
+## Le seigneur garde la règle de la garnison, pas celle des mini-boss.
+func _test_bot_thresholds() -> void:
+	var f := _arena()
+	f.human = false
+	f.weapons[0] = "sword"
+	f.hp = 50.0
+	f.armor = 1
+	_server.tick()
+	_check(not _server.bots.brains[f.id]._shuns(_lord()), "un bot à 50 PV fuit le seigneur")
+	for c in _server.sim.population.bosses:
+		_check(_server.bots.brains[f.id]._shuns(c), "un bot à 50 PV affronte %s" % c.kind)
 
 
 func _test_views() -> void:

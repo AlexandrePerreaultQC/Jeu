@@ -46,6 +46,10 @@ func _run() -> void:
 		_test_fight(kind)
 		_test_drop(kind)
 		_test_bot_dodges(kind)
+	_test_outside(40.0)
+	_test_outside(62.0)
+	_test_charge_view()
+	_test_roof()
 	_test_din()
 	_test_bots_contest()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
@@ -259,6 +263,83 @@ func _test_bot_dodges(kind: String) -> void:
 				caught += 1
 				due.pop_front()
 	_check(warned >= 4 and caught * 2 < warned, "%s : le bot n'esquive pas (%d sur %d)" % [kind, caught, warned])
+
+
+## Tireur dehors : ses carreaux portent à peine, il en est averti, et la vie du boss ne
+## revient que si tout s'est tu.
+func _test_outside(gap: float) -> void:
+	var boss := _arena("troll")
+	var sim := _server.sim
+	var f: Fighter = sim.fighters[0]
+	_check(BossMoves.ward(boss, boss.pos) == 1.0 and gap > float(boss.stats.den), "repaire mal mesuré")
+	f.weapons[0] = "crossbow"
+	f.arrows = 20
+	_put(f, boss, gap)
+	var full: float = boss.stats.hp
+	var warned := 0
+	var hits := 0
+	var worst := 0.0
+	var k := 0
+	while hits < 4 and k < roundi(30.0 / Rules.TICK):
+		# Le carreau tombe : on vise d'autant plus haut que le boss est loin.
+		var to := boss.pos + Vector3.UP * 1.8 - (f.pos + Vector3.UP * Rules.SHOT_HEIGHT)
+		var speed: float = Rules.WEAPONS.crossbow.speed
+		var level := Vector2(to.x, to.z).length()
+		to.y += 0.5 * Rules.ARROW_GRAVITY * pow(level / speed, 2.0) - level * Rules.zero_angle(speed)
+		f.intent.aim = to.normalized()
+		f.intent.attack = k % 2 == 0
+		f.hp = Rules.MAX_HP
+		var before := boss.hp
+		_server.tick()
+		k += 1
+		if boss.hp < before:
+			hits += 1
+			worst = maxf(worst, before - boss.hp)
+		for message: Dictionary in _server.take_messages(1):
+			warned += int(message.k == "event" and message.e.t == "warded")
+	var most: float = Rules.WEAPONS.crossbow.damage * Moves.OUTSIDE_FACTOR
+	_check(hits >= 3, "à %.0f m : %d carreau(x) au but" % [gap, hits])
+	_check(worst > 0.0 and worst <= most + 0.01, "à %.0f m : un carreau ôte %.1f PV" % [gap, worst])
+	_check(warned >= hits, "à %.0f m : tireur pas averti (%d pour %d)" % [gap, warned, hits])
+	var hurt := boss.hp
+	_check(hurt < full, "à %.0f m : blessure effacée pendant les tirs" % gap)
+	f.intent.attack = false
+	f.pos = Vector3(f.pos.x + 300.0, f.pos.y, f.pos.z) # parti : plus un bruit
+	sim.fighters[0].alive = true
+	_put(f, boss, 70.0)
+	_run_for(Moves.RESET_SECONDS * 0.5)
+	_check(boss.hp == hurt, "à %.0f m : vie rendue trop tôt" % gap)
+	_run_for(Moves.RESET_SECONDS * 0.7)
+	_check(boss.hp == full, "à %.0f m : vie jamais rendue" % gap)
+
+
+## La charge se voit : le chevalier passe par le milieu au lieu de sauter au bout.
+func _test_charge_view() -> void:
+	var view := BossView.new()
+	root.add_child(view)
+	view.setup({"id": 9, "kind": "cursed_knight", "pos": Vector3.ZERO, "health": 1.0})
+	var seconds: float = Moves.MOVES.knight_charge.windup
+	view.play_warn("knight_charge", [], seconds)
+	view._process(seconds)
+	view.apply({"pos": Vector3(0, 0, -15)})
+	_check(view.position.length() < 0.1, "la charge saute au bout")
+	view._process(BossView.DASH_SECONDS * 0.5)
+	_check(view.charging() and view.position.z < -3.0 and view.position.z > -12.0,
+			"on ne le voit pas foncer : %s" % view.position)
+	view._process(BossView.DASH_SECONDS)
+	_check(not view.charging() and view.position.distance_to(Vector3(0, 0, -15)) < 0.1, "il n'arrive pas")
+	view.free()
+
+
+## La voûte reste au-dessus des têtes et laisse le milieu de la salle à ciel ouvert.
+func _test_roof() -> void:
+	for lair: String in LairCatalog.LAIRS:
+		var spec: Dictionary = LairCatalog.LAIRS[lair]
+		if not spec.has("roof"):
+			continue
+		var tall: float = Catalog.KINDS[spec.boss].tall
+		_check(float(spec.roof.height) > tall + 2.5, "%s : voûte trop basse" % lair)
+		_check(float(spec.roof.inner) >= 8.0, "%s : pas d'ouverture au milieu" % lair)
 
 
 func _test_din() -> void:

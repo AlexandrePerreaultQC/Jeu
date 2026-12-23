@@ -41,6 +41,9 @@ const MOVES := {
 
 const RAGE_UNDER := 0.5     ## sous cette part de vie, il enchaîne plus vite
 const RAGE_COOLDOWN := 0.65 ## facteur des délais entre deux attaques
-const RESET_SECONDS := 20.0 ## sans personne à combattre : il reprend toute sa vie
+const RESET_SECONDS := 20.0 ## sans combat ni coup reçu : il reprend toute sa vie
+## Un coup porté de hors du repaire (à plus de `den` m de son centre, creature_catalog.gd)
+## ne fait que cette part de ses dégâts ; le tireur en est averti.
+const OUTSIDE_FACTOR := 0.15
 const HEAR := 350.0         ## le fracas d'un combat s'entend à cette distance (m)
 const DIN_EVERY := 2.5      ## au plus un fracas annoncé par ce temps (s)

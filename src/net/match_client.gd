@@ -25,6 +25,7 @@ signal too_tired
 signal heal_interrupted
 signal heal_refused(why: String) ## « full », « empty », « healing » ou « busy »
 signal creature_slain(id: int, by: int, kind: String)
+signal boss_warded ## mon coup, porté de hors du repaire, a à peine porté
 signal boss_warned(id: int, move: String, zones: Array, seconds: float) ## une attaque s'annonce
 signal boss_din(id: int, pos: Vector3, kind: String) ## fracas d'un combat, parfois lointain
 signal traded ## un échange est conclu
@@ -283,6 +284,8 @@ func _read_event(e: Dictionary) -> void:
 			_kinds[e.id] = e.kind
 			creatures.erase(e.id)
 			creature_slain.emit(e.id, e.by, e.kind)
+		"warded":
+			boss_warded.emit()
 		"warn":
 			boss_warned.emit(e.id, e.move, e.zones, e.seconds)
 		"din":

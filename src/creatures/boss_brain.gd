@@ -14,7 +14,11 @@ func think(c: Creature) -> void:
 	if foe == null:
 		c.foe = 0
 		m.want = ""
-		if _sim.time - float(m.get("fought", -1000.0)) > Moves.RESET_SECONDS:
+		# Un coup reçu de loin compte aussi : ses blessures ne s'effacent pas sous les tirs.
+		var last := float(m.get("fought", -1000.0))
+		if c.last_hurt_by > 0:
+			last = maxf(last, c.last_hurt_time)
+		if _sim.time - last > Moves.RESET_SECONDS:
 			c.hp = c.stats.hp
 		c.hurry = false
 		if _flat(c.pos).distance_to(c.home) > 2.0:

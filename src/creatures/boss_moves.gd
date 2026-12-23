@@ -12,6 +12,13 @@ const LEVEL := 3.0       ## au-dessus ou au-dessous de cela, la zone ne touche p
 const DASH_STEP := 0.5
 
 
+## Part des dégâts d'un coup porté depuis « from » : réduite hors de son repaire.
+static func ward(c: RefCounted, from: Vector3) -> float:
+	if not c.stats.has("den") or Vector2(from.x, from.z).distance_to(c.home) <= float(c.stats.den):
+		return 1.0
+	return Catalog.OUTSIDE_FACTOR
+
+
 static func step(sim: RefCounted) -> void:
 	for c: RefCounted in sim.population.bosses:
 		if not c.alive:

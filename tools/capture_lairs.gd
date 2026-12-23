@@ -75,6 +75,19 @@ func _run() -> void:
 		await _shot(name + "_dehors", at + ahead * 52.0 + Vector3.UP * 17.0, at + Vector3.UP * 2.0)
 		await _shot(name + "_salle", at + ahead * 14.0 + Vector3.UP * 6.0, at + Vector3.UP * 2.0)
 		await _shot(name + "_dessus", at + ahead * 18.0 + Vector3.UP * 34.0, at)
+		# Vu d'un joueur dans la salle, puis depuis une entrée.
+		await _shot(name + "_joueur", at + ahead * 14.0 + Vector3.UP * 3.0, at + Vector3.UP * 3.0)
+		await _shot(name + "_entree", at + ahead * 27.0 + Vector3.UP * 3.0, at + Vector3.UP * 3.0)
+		if boss.kind == "cursed_knight":
+			client.boss_warned.emit(boss.id, "knight_charge", BossMoves.zones_for(sim, boss,
+					BossCatalog.MOVES.knight_charge, boss, Vector2(ahead.x, ahead.z)), 0.2)
+			await create_timer(0.3).timeout
+			client.creatures[boss.id].pos = at + ahead * 15.0
+			await create_timer(0.2).timeout
+			await _shot(name + "_charge", at + ahead * 8.0 + Vector3(-ahead.z, 0, ahead.x) * 14.0
+					+ Vector3.UP * 5.0, at + ahead * 7.0 + Vector3.UP)
+			client.creatures[boss.id].pos = at
+			await create_timer(0.8).timeout
 		# Une attaque annoncée.
 		var key: String = {"troll": "troll_sweep", "sorcerer": "mage_nova", "cursed_knight": "knight_charge"}[boss.kind]
 		var zones := BossMoves.zones_for(sim, boss, BossCatalog.MOVES[key], boss, Vector2(ahead.x, ahead.z))
