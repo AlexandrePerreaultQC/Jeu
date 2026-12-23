@@ -375,6 +375,9 @@ const CROUCH_QUIET := {"gain": 0.4, "reach": 0.4}
 ## Gestes (clés d'EVENTS) qu'un accroupi fait discrètement. Coups, blessures et morts
 ## s'entendent toujours autant.
 const DISCREET: Array[String] = ["pickup", "chest", "heal", "heal_done"]
+## Un mur entre la source et moi : volume multiplié par « gain », aigus coupés au-delà de
+## « cutoff » Hz (« open_cutoff » : sans mur). source_height : d'où part le son.
+const WALL := {"gain": 0.6, "cutoff": 1500.0, "open_cutoff": 5000.0, "source_height": 1.2}
 const STALE_SECONDS := 0.5 ## sans instantané nouveau depuis ce temps : plus de pas
 
 

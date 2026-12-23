@@ -75,6 +75,7 @@ func _run() -> void:
 	_test_frozen()
 	_test_crouched_gestures()
 	_test_outlaw_alarm()
+	_test_walls()
 	_test_cost()
 	_close()
 	await _test_game()
@@ -689,8 +690,52 @@ func _test_outlaw_alarm() -> void:
 	_client.creatures.clear()
 
 
+## Un mur entre la source et moi étouffe un peu ; sans mur, rien ne change.
+func _test_walls() -> void:
+	_client.fighters.clear()
+	var home: Dictionary = {}
+	for candidate: Dictionary in _surface.homes.list:
+		if _data.buildings[candidate.index].kind == "house":
+			home = candidate
+			break
+	var half: Vector2 = home.half
+	var inside: Vector3 = home.xf * Vector3(0, 0.1, 0)
+	var behind: Vector3 = home.xf * Vector3(0, 0, -half.y - 2.0) # dos à la maison, sans fenêtre au milieu
+	var before := _sounds.listener
+	_sounds.listener = behind + Vector3.UP * 1.6
+	_check(_surface.walled(_sounds.listener, inside + Vector3.UP * 1.2), "le mur du fond n'arrête rien")
+	_check(_sounds.play("block", inside), "son derrière un mur perdu")
+	_check(is_equal_approx(_heard[0].gain, Catalog.WALL.gain), "pas étouffé : %.2f" % _heard[0].gain)
+	_names()
+	_sounds.play("block", behind + Vector3(0.5, 0, 0))
+	_check(_heard.size() == 1 and _heard[0].gain == 1.0, "étouffé sans mur")
+	_names()
+	_sounds.listener = before
+	# Coût d'un départ de son, sur des trajets de toutes longueurs autour des villages.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var from := Time.get_ticks_usec()
+	const RAYS := 3000
+	var hidden := 0
+	for k in RAYS:
+		var centre: Vector2 = _data.villages[k % _data.villages.size()].pos
+		var a := centre + Vector2(rng.randf_range(-30, 30), rng.randf_range(-30, 30))
+		var b := a + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(2.0, 75.0)
+		hidden += int(_surface.walled(Vector3(a.x, _data.height_at(a.x, a.y) + 1.6, a.y),
+				Vector3(b.x, _data.height_at(b.x, b.y) + 1.2, b.y)))
+	var each := (Time.get_ticks_usec() - from) / float(RAYS)
+	print("un mur cherché en %.1f µs (%d %% des trajets barrés)" % [each, roundi(hidden * 100.0 / RAYS)])
+	_check(each < 200.0, "recherche des murs trop lente : %.1f µs" % each)
+
+
 ## Cinquante combattants qui courent autour de moi, et vingt bêtes.
 func _test_cost() -> void:
+	var spot := _player.global_position
+	for v in _data.villages:
+		if v.tier == 3:
+			_player.global_position = Vector3(v.pos.x, v.y, v.pos.y)
+			_sounds.listener = _player.global_position + Vector3.UP * 1.6
+			break
 	_client.fighters.clear()
 	for k in 49:
 		_fighter(2 + k, 3.0 + k * 1.5, {"speed": Rules.RUN_SPEED})
@@ -706,6 +751,8 @@ func _test_cost() -> void:
 	_check(each < 3.0, "coût par image : %.3f ms" % each)
 	_check(_heard.size() > 100, "trop peu de sons : %d" % _heard.size())
 	_names()
+	_player.global_position = spot
+	_sounds.listener = spot
 
 
 func _check_pool() -> void:

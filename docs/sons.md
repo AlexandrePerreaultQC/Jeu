@@ -52,7 +52,9 @@ détail est en tête de `synth.gd`.
 - Accroupi : pas à 3 m au plus et très faibles ; caché immobile : rien. La course porte
   plus loin que la marche.
 - On entend depuis son personnage ; mort, depuis la caméra.
-- Les murs et le relief n'étouffent pas les sons.
+- Un mur, un rempart ou une porte close entre la source et moi étouffe un peu le son (`WALL`),
+  jugé une fois à son départ sur la géométrie de l'île que le client a déjà : le serveur
+  n'envoie rien de plus. Le relief et le décor ne comptent pas.
 - Ce qui m'arrive (mes pas, mes coups, mes soins) sort sans position.
 
 ## Réglage

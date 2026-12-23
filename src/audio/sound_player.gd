@@ -11,6 +11,8 @@ const Settings := preload("res://src/audio/sound_settings.gd")
 signal played(name: String, pos: Vector3, gain: float, own: bool)
 
 var listener := Vector3.ZERO ## d'où l'on entend : sert à choisir
+## (de l'auditeur, à la source) -> vrai s'il y a un mur entre les deux ; vide : pas de murs.
+var occluder := Callable()
 
 var _library: Library
 var _world: Array[Dictionary] = [] ## {node, name, priority, until}
@@ -55,7 +57,14 @@ func play(name: String, pos: Vector3, gain := 1.0, reach := 1.0) -> bool:
 	var voice := _pick_world(name, entry, distance)
 	if voice.is_empty():
 		return false
+	# Jugé une fois, au départ du son.
+	var walls := Catalog.WALL
+	var muffled: bool = occluder.is_valid() \
+			and occluder.call(listener, pos + Vector3.UP * float(walls.source_height))
+	if muffled:
+		gain *= float(walls.gain)
 	var node: AudioStreamPlayer3D = voice.node
+	node.attenuation_filter_cutoff_hz = walls.cutoff if muffled else walls.open_cutoff
 	node.position = pos
 	node.max_distance = span
 	node.unit_size = span * Catalog.FULL_WITHIN

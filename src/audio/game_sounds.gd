@@ -38,6 +38,7 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	_player = player
 	_sounds = sounds
 	_surface = surface
+	sounds.occluder = surface.walled
 	if player.has_signal("action_requested"):
 		player.connect("action_requested", _on_action)
 	if client == null:
@@ -67,6 +68,8 @@ func _process(delta: float) -> void:
 		return
 	_clock += delta
 	_predicted = maxf(_predicted - delta, 0.0)
+	if _client != null:
+		_surface.ground.gates_open = _client.gates_open
 	_watch_link(delta)
 	_me(delta)
 	if _client == null:

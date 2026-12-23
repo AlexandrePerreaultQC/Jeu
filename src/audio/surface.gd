@@ -4,8 +4,7 @@ extends RefCounted
 ## de HomeCatalog. Aucun nœud.
 
 const IslandData := preload("res://src/world/island_data.gd")
-const Homes := preload("res://src/world/homes.gd")
-const Decks := preload("res://src/world/decks.gd")
+const SimGround := preload("res://src/game/sim_ground.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 
 const ROCK_HEIGHT := 82.0  ## au-delà : roche à nu
@@ -14,16 +13,15 @@ const SNOW_HEIGHT := 104.0 ## la neige crisse comme le sable
 const SAND_INLAND := 0.075
 const SAND_HEIGHT := 4.5
 
-var homes := Homes.new()
-var _decks := Decks.new()
+var ground := SimGround.new() ## la même géométrie que le serveur, sur ma propre île
+var homes := ground.homes
 var _data: IslandData
 var _bridges: Array[Transform3D] = [] ## repères inversés
 
 
 func setup(data: IslandData) -> void:
 	_data = data
-	homes.setup(data)
-	_decks.setup(data)
+	ground.setup(data)
 	_bridges.clear()
 	for b in data.bridges:
 		_bridges.append(Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse())
@@ -35,6 +33,12 @@ func indoors(pos: Vector3) -> bool:
 	return not home.is_empty() and not home.plan.get("open", false) and pos.y < float(home.floor_y) + float(home.size.y)
 
 
+## Un mur, un rempart ou une porte close entre ces deux points ? Le relief et le décor ne
+## comptent pas.
+func walled(from: Vector3, to: Vector3) -> bool:
+	return ground.wall_between(from, to)
+
+
 func at(pos: Vector3) -> String:
 	for k in _bridges.size():
 		var local := _bridges[k] * pos
@@ -44,21 +48,21 @@ func at(pos: Vector3) -> String:
 	var home := homes.at(pos.x, pos.z)
 	if not home.is_empty() and pos.y > float(home.floor_y) - 0.3:
 		return HomeCatalog.HOMES[_data.buildings[home.index].kind].floor
-	if _decks.raised(pos):
+	if ground.decks.raised(pos):
 		return "stone" # remparts et tours
 	var i := _data.index_at(pos.x, pos.z)
-	var ground := _data.height_at(pos.x, pos.z)
-	if (ground < -0.05 and pos.y < 0.2) or (_data.river_dist[i] <= 0.0 and pos.y < ground + 1.0):
+	var height := _data.height_at(pos.x, pos.z)
+	if (height < -0.05 and pos.y < 0.2) or (_data.river_dist[i] <= 0.0 and pos.y < height + 1.0):
 		return "water"
 	if maxf(absf(pos.x), absf(pos.z)) < IslandData.CASTLE_HALF + 3.0:
 		return "stone"
 	for village in _data.villages:
 		if village.tier == 3 and Vector2(pos.x, pos.z).distance_to(village.pos) < village.radius - 3.0:
 			return "stone" # pavés
-	if ground > SNOW_HEIGHT:
+	if height > SNOW_HEIGHT:
 		return "sand"
-	if _data.inland[i] < SAND_INLAND and ground < SAND_HEIGHT:
+	if _data.inland[i] < SAND_INLAND and height < SAND_HEIGHT:
 		return "sand"
-	if ground > ROCK_HEIGHT or _data.slope_at(pos.x, pos.z) > ROCK_SLOPE:
+	if height > ROCK_HEIGHT or _data.slope_at(pos.x, pos.z) > ROCK_SLOPE:
 		return "stone"
 	return "grass"
