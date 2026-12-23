@@ -12,6 +12,8 @@ const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
 const CreatureDirector := preload("res://src/creatures/creature_director.gd")
 const Tracks := preload("res://src/game/tracks.gd")
+const Spectate := preload("res://src/game/spectate.gd")
+const Stats := preload("res://src/game/stats.gd")
 
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
@@ -29,6 +31,7 @@ var _queues := {}  ## id -> Array[Dictionary]
 var _held := {}    ## id -> attaque maintenue selon le dernier message
 var _clicked := {} ## id -> attaque vue depuis le dernier tic (un clic bref compte)
 var _sent := {}    ## id -> traces déjà envoyées (Tracks.new_sent)
+var _spectate := Spectate.new() ## ce que regardent les joueurs morts
 
 
 func start(data: IslandData, match_seed: int, humans: int,
@@ -46,6 +49,7 @@ func start(data: IslandData, match_seed: int, humans: int,
 	_queues.clear()
 	_held.clear()
 	_clicked.clear()
+	_spectate.clear()
 	for f in sim.fighters:
 		if f.human:
 			_queues[f.id] = [{"k": "welcome", "id": f.id, "seed": data.seed_value,
@@ -57,6 +61,7 @@ func tick() -> void:
 		return
 	bots.update()
 	creatures.update()
+	sim.spectated = _spectate.targets()
 	sim.step()
 	for id: int in _clicked.keys():
 		sim.fighters[id - 1].intent.attack = _held.get(id, false)
@@ -65,12 +70,17 @@ func tick() -> void:
 		var f := sim.fighters[id - 1]
 		if not f.human:
 			_queues.erase(id) # parti : un bot l'a remplacé
+			_spectate.forget(id)
 			continue
 		var events: Array[Dictionary] = []
 		var urgent := sim.winner_id != 0
 		for e in sim.events:
 			if _concerns(e, f):
-				events.append({"k": "event", "e": e.duplicate()})
+				var sent := e.duplicate()
+				# Mes statistiques partent avec ma mort et avec la fin : envois fiables.
+				if e.t == "over" or (e.t == "died" and e.id == f.id):
+					sent["stats"] = Stats.report(sim, f)
+				events.append({"k": "event", "e": sent})
 				urgent = urgent or e.t == "died" or e.t == "picked" or e.t == "opened"
 		var queue: Array = _queues[id]
 		if id in sim.refused:
@@ -104,13 +114,10 @@ func _concerns(e: Dictionary, f: Fighter) -> bool:
 	return Vector2(pos.x - eye.x, pos.z - eye.z).length() <= Rules.SEE_FIGHTERS
 
 
-## D'où ce joueur regarde : son corps, ou l'allié encore debout s'il est tombé.
+## D'où ce joueur regarde : son corps, ou celui qu'il suit s'il est tombé.
 func _viewpoint(f: Fighter) -> Vector3:
-	if not f.alive:
-		for mate in sim.members(f.team):
-			if mate.alive:
-				return mate.pos
-	return f.pos
+	var seen := _spectate.watched(sim, f)
+	return f.pos if seen == null else seen.pos
 
 
 ## L'état des coéquipiers, où qu'ils soient, vivants ou non.
@@ -154,7 +161,11 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"mount_near": horse.kind if horse != null else "",
 			"chest_near": sim.chests.prompt(sim, f),
 			"trade": Trading.offer(sim, f), "crown": sim.crown.has(f.id)}
-	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "teams": sim.teams_alive(), "gates": sim.gate_time >= 0.0,
+	var seen := _spectate.watched(sim, f)
+	var watch := {} if seen == null else {"id": seen.id, "pos": seen.pos, "hp": seen.hp,
+			"weapon": seen.weapon(), "armor": seen.armor, "kills": seen.kills,
+			"ally": Fighter.allied(f, seen)}
+	return {"k": "snap", "watch": watch, "time": sim.time, "alive": sim.alive_count, "teams": sim.teams_alive(), "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"chests": sim.chests.open_ids(eye, Rules.SEE_LOOT),
 			"creatures": sim.population.infos(eye, Rules.SEE_CREATURES),
@@ -167,10 +178,16 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 	if sim == null or fighter_id < 1 or fighter_id > sim.fighters.size():
 		return
 	var f := sim.fighters[fighter_id - 1]
-	if not f.human or not f.alive:
+	if not f.human:
 		return
 	var kind: Variant = msg.get("k")
 	if typeof(kind) != TYPE_STRING:
+		return
+	if kind == "watch": # la seule demande permise à un mort (et à lui seul)
+		if typeof(msg.get("v")) == TYPE_INT:
+			_spectate.request(sim, f, msg.v)
+		return
+	if not f.alive:
 		return
 	if kind == "move":
 		_receive_move(f, msg)

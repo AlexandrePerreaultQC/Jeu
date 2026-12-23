@@ -13,6 +13,7 @@ const Chests := preload("res://src/game/chests.gd")
 const Population := preload("res://src/creatures/population.gd")
 const Tracks := preload("res://src/game/tracks.gd")
 const Crown := preload("res://src/game/crown.gd")
+const Stats := preload("res://src/game/stats.gd")
 
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
@@ -47,6 +48,7 @@ var winner_team := -1
 var mode := Rules.DEFAULT_MODE ## clé de Rules.MODES
 var team_size := 1
 var events: Array[Dictionary] = []
+var spectated := {} ## numéro -> true : suivis par un joueur mort (spectate.gd)
 var refused: Array[int] = [] ## humains dont la position proposée a été refusée à ce tic
 ## Compteurs de la partie, pour les tests et le lot.
 var counts := {"melee": 0, "guards": 0, "parries": 0, "breaks": 0, "rolls": 0, "swaps": 0}
@@ -80,6 +82,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	gate_time = -1.0
 	mist = Rules.mist_at(0.0, -1.0)
 	winner_id = 0
+	spectated = {}
 	events.clear()
 	refused.clear()
 	loot.clear()
@@ -168,13 +171,13 @@ static func _extras(standing: Dictionary) -> int:
 	return total
 
 
-## Autour de qui le monde vit à chaque tic : les humains, et l'allié que suit un humain mort.
+## Autour de qui le monde vit à chaque tic : les humains, et ceux que suit un humain mort.
 func watched() -> Array[Fighter]:
 	var teams := {}
 	for f in fighters:
 		if f.human:
 			teams[f.team] = true
-	return fighters.filter(func(f: Fighter) -> bool: return f.alive and teams.has(f.team))
+	return fighters.filter(func(f: Fighter) -> bool: return f.alive and (teams.has(f.team) or spectated.has(f.id)))
 
 
 ## Un combattant, un animal ou un habitant, par son numéro.
@@ -277,6 +280,7 @@ func step() -> void:
 		events.append({"t": "gates"})
 	_update_awake()
 	population.update_awake(self)
+	Stats.read(self)
 
 
 func _update_awake() -> void:
@@ -549,6 +553,8 @@ func _move(f: Fighter, dt: float) -> void:
 				f.pos = to
 	var moved := Vector2(f.pos.x - before.x, f.pos.z - before.z)
 	f.speed = moved.length() / dt
+	if fighter:
+		Stats.add(f, "on_horse" if f.mount != null else "on_foot", moved.length())
 	# Une course qui coûte : demandée, permise et réellement plus rapide que la marche.
 	# La position d'un humain arrive par paquets : sa demande de marche suffit.
 	f.running = fighter and sprint and f.mount == null and f.roll_left <= 0.0 \
@@ -872,8 +878,10 @@ func _move_arrows() -> void:
 			hit.engaged_until = time + Rules.ENGAGED_SECONDS
 			hit = Riding.part(self, hit, hit_pos.y - hit.pos.y)
 			var flying: Vector3 = a.dir
-			_hit(hit, a.by, a.damage, a.weapon, Vector2(-flying.x, -flying.z), _head_shot(a, hit))
-			events.append({"t": "arrow_end", "arrow": a.id, "pos": hit_pos})
+			var head := _head_shot(a, hit)
+			_hit(hit, a.by, a.damage, a.weapon, Vector2(-flying.x, -flying.z), head)
+			events.append({"t": "arrow_end", "arrow": a.id, "pos": hit_pos, "by": a.by,
+					"hit": true, "head": head})
 		elif stop:
 			events.append({"t": "arrow_end", "arrow": a.id, "pos": to})
 		else:
@@ -1054,6 +1062,7 @@ func _resolve(hp_before: Dictionary) -> void:
 		var f: Fighter = d.to
 		if f.hp <= 0.0001:
 			continue
+		Stats.damage(self, f, d.by, minf(d.amount, f.hp))
 		f.hp -= d.amount
 		if d.by != 0: # un coup reçu interrompt le soin ; la brume non
 			f.last_hurt_by = d.by
@@ -1127,6 +1136,8 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	if f.mount != null:
 		Riding.dismount(self, f)
 	f.alive = false
+	f.killed_by = by
+	f.tally["survived"] = time
 	f.speed = 0.0
 	f.heal_left = 0.0
 	f.swing = ""
