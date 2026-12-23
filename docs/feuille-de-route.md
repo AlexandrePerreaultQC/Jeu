@@ -66,7 +66,7 @@ Ajout suivant :
 3. Fluidité.
 4. Bots plus humains (fuite, embuscades, roulade et blocage).
 5. Nouveau contenu (armes, animaux, bâtiments, défis).
-6. Lieux uniques (ruines, grottes, épaves, camps de bandits).
+6. Lieux uniques : ruines, épaves et camps de bandits faits (voir `monde.md` et `creatures.md`) ; grottes laissées de côté (voir plus bas).
 7. Sons et ambiance.
 8. Tests de performance.
 9. Tests de sécurité.
@@ -75,4 +75,4 @@ Non retenus pour l'instant (les équipes l'ont été depuis, en mode Duo) : arti
 
 ## Tâches mises de côté
 
-Aucune.
+- **Grottes** (Lieux uniques) : le relief est une carte de hauteurs, sans vrai souterrain. Une fausse grotte en rochers contre une pente demanderait d'entailler la pente (le replat d'un lieu y ferait des falaises qui coupent les chemins) et des rochers aux formes irrégulières, que les collisions en boîtes de la simulation ne suivraient pas. À reprendre avec un relief qui sait faire des creux, ou des rochers à collision propre.
