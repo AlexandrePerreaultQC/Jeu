@@ -208,12 +208,14 @@ func _test_bow(fa: RefCounted) -> void:
 	var seen := func(_arrow: int, by: int, _from: Vector3, _dir: Vector3, speed: float, _weapon: String) -> void:
 		shots.append([by, speed])
 	b.arrow_fired.connect(seen)
-	a.send_move(Vector3.ZERO, false, Vector3.BACK, true, fa.pos)
 	var id := a.my_id
-	_check(_wait(func() -> bool: return a.me.draw > Rules.DRAW_FULL and b.fighters.has(id) and b.fighters[id].draw > Rules.DRAW_FULL, true), "arc bandé non transmis")
+	# Répété comme le fait le joueur à chaque image : un envoi non fiable peut se perdre.
+	_check(_wait(func() -> bool:
+			a.send_move(Vector3.ZERO, false, Vector3.BACK, true, fa.pos)
+			return a.me.draw > Rules.DRAW_FULL and b.fighters.has(id) and b.fighters[id].draw > Rules.DRAW_FULL,
+			true), "arc bandé non transmis")
 	_check(b.fighters.has(a.my_id) and b.fighters[a.my_id].stowed == "sword" and shots.is_empty(),
 			"arme au dos ou tir trop tôt : %s" % [shots])
-	# Répété comme le fait le joueur à chaque image : un envoi non fiable peut se perdre.
 	_check(_wait(func() -> bool:
 			a.send_move(Vector3.ZERO, false, Vector3.BACK, false, fa.pos)
 			return not shots.is_empty(), true) and fa.arrows == 2
@@ -234,11 +236,14 @@ func _test_combat(fa: RefCounted, fb: RefCounted) -> void:
 	a.too_tired.connect(func() -> void: tired[0] += 1)
 	b.too_tired.connect(func() -> void: tired[1] += 1)
 	_ticks(30)
-	a.send_move(Vector3.ZERO, false, Vector3.RIGHT, false, fa.pos, true)
-	_check(_wait(func() -> bool: return fa.guard and a.me.guard and b.fighters[a.my_id].guard, true),
+	var id := a.my_id
+	_check(_wait(func() -> bool:
+			a.send_move(Vector3.ZERO, false, Vector3.RIGHT, false, fa.pos, true)
+			return fa.guard and a.me.guard and b.fighters[id].guard, true),
 			"garde non levée par le réseau")
-	a.send_move(Vector3.ZERO, false, Vector3.RIGHT, false, fa.pos)
-	_check(_wait(func() -> bool: return not fa.guard and not a.me.guard, true), "garde non baissée")
+	_check(_wait(func() -> bool:
+			a.send_move(Vector3.ZERO, false, Vector3.RIGHT, false, fa.pos)
+			return not fa.guard and not a.me.guard, true), "garde non baissée")
 	var stamina: float = fa.stamina
 	a.send_action("roll", 90)
 	_check(_wait(func() -> bool: return not rolls.is_empty(), true), "roulade non vue")
