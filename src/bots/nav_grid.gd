@@ -102,7 +102,7 @@ func _beside_ok(a: int, b: int) -> bool:
 	if (decks.touches(a) or decks.touches(b)) and not _rails_clear(data.cell_pos(a), data.cell_pos(b)):
 		return false
 	return (homes.touch[a] == 0 and homes.touch[b] == 0) \
-			or homes.walk_clear(data.cell_pos(a), data.cell_pos(b))
+			or homes.walk_clear(data.cell_pos(a), data.cell_pos(b), true)
 
 
 ## Au sol, rien de dur entre ces deux points (murets, escaliers) : plus mince qu'une
@@ -310,6 +310,24 @@ func _expand(budget: int) -> bool:
 ## Chemin court, portes des maisons comprises : points à suivre puis `to` ; vide si
 ## inaccessible avec `max_cells` cases explorées au plus.
 func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
+	return _around_piles(from, _path(from, to, max_cells))
+
+
+## Les points des cases ignorent les piles de caisses : on les contourne par leurs coins.
+func _around_piles(from: Vector2, points: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var at := from
+	for k in points.size():
+		var p := points[k]
+		if k < points.size() - 1 and homes.in_pile(p):
+			continue
+		out.append_array(homes.skirt(at, p))
+		out.append(p)
+		at = p
+	return out
+
+
+func _path(from: Vector2, to: Vector2, max_cells: int) -> PackedVector2Array:
 	var out := _home_at(from)
 	var into := _home_at(to)
 	if out.is_empty() and into.is_empty():

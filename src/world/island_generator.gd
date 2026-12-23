@@ -6,6 +6,7 @@ const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
+const CratePlan := preload("res://src/world/crate_plan.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
@@ -65,6 +66,7 @@ func _run(seed_value: int) -> IslandData:
 	_place_places(true) # après les départs et la forêt : ni l'un ni l'autre ne changent
 	_mark_blocked()
 	_clear_late_places()
+	CratePlan.place(d) # à part : son propre hasard, rien d'autre ne change
 	_grow_bushes()
 	_grow_grass()
 	return d

@@ -5,11 +5,14 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
+const CratePlan := preload("res://src/world/crate_plan.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
 
 const HASH := 32.0
 const BODY := 0.35           ## rayon d'un combattant
 const KNEE := 0.5            ## un obstacle plus bas ne gêne pas la marche
 const HEAD := 1.8
+const SKIRT := 0.3           ## marge autour d'un coin de pile contournée
 
 ## {index, xf, inv, size, plan, half: Vector2, solids: Array[AABB], feet: Array[AABB],
 ## outside, inside: Vector2 (de part et d'autre de la porte), floor_y, radius,
@@ -39,6 +42,8 @@ func setup(data: IslandData) -> void:
 			_add_prop(data, b)
 		if not BuildingPlan.enterable(b.kind):
 			continue
+		if b.has("crates"):
+			_add_crates(data, b)
 		var plan := BuildingPlan.make(b)
 		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
 		var solids: Array[AABB] = []
@@ -48,7 +53,8 @@ func setup(data: IslandData) -> void:
 		var feet := _feet(solids)
 		var under: Array[AABB] = [] # dessous d'escalier : on n'y tient pas
 		for ramp: Dictionary in DeckPlan.make(b).get("ramps", []):
-			under.append_array(DeckPlan.steps(ramp))
+			if not ramp.has("outside"): # les caisses : voir _add_crates
+				under.append_array(DeckPlan.steps(ramp))
 		var under_feet := _feet(under)
 		var half := Vector2(b.size.x, b.size.z) * 0.5
 		var out: Vector3 = xf * Vector3(plan.door_x, 0, half.y + BuildingPlan.DOOR_OUT)
@@ -56,7 +62,7 @@ func setup(data: IslandData) -> void:
 		var home := {"index": k, "xf": xf, "inv": xf.affine_inverse(), "size": b.size, "plan": plan,
 				"half": half, "solids": solids, "feet": feet, "full": feet + under_feet, "outside": Vector2(out.x, out.z),
 				"inside": Vector2(inner.x, inner.z), "floor_y": b.pos.y + BuildingPlan.FLOOR,
-				"village": b.get("village", -1), "id": list.size(),
+				"village": b.get("village", -1), "id": list.size(), "roofs": RoofPlan.panes(b),
 				"vacant": not b.has("village")} # un lieu isolé n'est à personne
 		list.append(home)
 		_register(data, home)
@@ -82,10 +88,28 @@ func _add_prop(data: IslandData, b: Dictionary) -> void:
 	_register(data, prop)
 
 
+## Piles de caisses : on y monte exprès (decks.gd) et les chemins des bots les contournent,
+## comme le dessous d'un escalier. Rangées avec les décors pleins, sans les arrêts de flèches.
+func _add_crates(data: IslandData, b: Dictionary) -> void:
+	var box := CratePlan.obstacle(b)
+	var middle := Vector3(box.get_center().x, 0.0, box.get_center().z)
+	var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos) * Transform3D(Basis.IDENTITY, middle)
+	box.position -= middle
+	var none: Array[AABB] = []
+	var solid: Array[AABB] = [box]
+	var pile := {"prop": true, "climb": true, "xf": xf, "inv": xf.affine_inverse(), "size": box.size,
+			"half": Vector2(box.size.x, box.size.z) * 0.5, "solids": none, "feet": none,
+			"full": _feet(solid), "id": -1 - props.size()}
+	props.append(pile)
+	_register(data, pile)
+
+
 func _register(data: IslandData, home: Dictionary) -> void:
 	var b_pos: Vector3 = home.xf.origin
 	_mark(data, home)
 	var radius: float = Vector2(home.half).length() + BODY
+	for pane: Dictionary in home.get("roofs", []): # les débords
+		radius = maxf(radius, Vector2(pane.hx, pane.hz).length())
 	for cx in range(floori((b_pos.x - radius) / HASH), floori((b_pos.x + radius) / HASH) + 1):
 		for cz in range(floori((b_pos.z - radius) / HASH), floori((b_pos.z + radius) / HASH) + 1):
 			var key := Vector2i(cx, cz)
@@ -149,7 +173,7 @@ func at(x: float, z: float) -> Dictionary:
 ## Perché sur un décor plein (tas de rondins, planches), bord compris ?
 func on_prop(pos: Vector3, tolerance: float) -> bool:
 	for home in _near(pos.x, pos.z, pos.x, pos.z):
-		if not home.has("prop"):
+		if not home.has("prop") or home.has("climb"):
 			continue
 		var local: Vector3 = home.inv * pos
 		if absf(local.x) <= home.half.x + BODY and absf(local.z) <= home.half.y + BODY \
@@ -181,6 +205,60 @@ func walk_clear(a: Vector2, b: Vector2, stairs := false) -> bool:
 			if box.has_point(from) or box.has_point(to) or box.intersects_segment(from, to) != null:
 				return false
 	return true
+
+
+## Détour d'une ligne a-b qui traverse une pile de caisses : les coins à suivre avant b.
+## Vide si aucune pile ne la coupe, ou si ses coins ne suffisent pas.
+func skirt(a: Vector2, b: Vector2) -> PackedVector2Array:
+	for pile in _near(a.x, a.y, b.x, b.y):
+		if not pile.has("climb"):
+			continue
+		var from: Vector3 = pile.inv * Vector3(a.x, 0, a.y)
+		var to: Vector3 = pile.inv * Vector3(b.x, 0, b.y)
+		from.y = 0.0
+		to.y = 0.0
+		var box: AABB = pile.full[0]
+		if box.intersects_segment(from, to) == null:
+			continue
+		var corners := PackedVector2Array()
+		for x: float in [box.position.x - SKIRT, box.end.x + SKIRT]:
+			for z: float in [box.position.z - SKIRT, box.end.z + SKIRT]:
+				var p: Vector3 = pile.xf * Vector3(x, 0, z)
+				corners.append(Vector2(p.x, p.z))
+		# Par un coin, sinon par deux : le plus court qui passe.
+		var best := PackedVector2Array()
+		var length := INF
+		for i in 4:
+			if not walk_clear(a, corners[i], true):
+				continue
+			if walk_clear(corners[i], b, true):
+				var total := a.distance_to(corners[i]) + corners[i].distance_to(b)
+				if total < length:
+					length = total
+					best = PackedVector2Array([corners[i]])
+				continue
+			for j in 4:
+				if i == j or not walk_clear(corners[i], corners[j], true) \
+						or not walk_clear(corners[j], b, true):
+					continue
+				var total := a.distance_to(corners[i]) + corners[i].distance_to(corners[j]) \
+						+ corners[j].distance_to(b)
+				if total < length:
+					length = total
+					best = PackedVector2Array([corners[i], corners[j]])
+		return best
+	return PackedVector2Array()
+
+
+## Ce point est-il pris dans une pile de caisses (ou collé à elle) ?
+func in_pile(p: Vector2) -> bool:
+	for pile in _near(p.x, p.y, p.x, p.y):
+		if pile.has("climb"):
+			var local: Vector3 = pile.inv * Vector3(p.x, 0, p.y)
+			local.y = 0.0
+			if (pile.full[0] as AABB).has_point(local):
+				return true
+	return false
 
 
 ## Case de la grille la plus proche de p, atteinte par `field` (walk_field ou champ des
@@ -221,10 +299,13 @@ func ray_hit(a: Vector3, b: Vector3, props := true) -> float:
 		var to: Vector3 = home.inv * b
 		var half: Vector2 = home.half
 		var prop: bool = home.has("prop")
-		if prop and not props:
+		if prop and (not props or home.has("climb")):
 			continue
 		var top: float = home.size.y + (0.0 if prop else float(home.plan.rise))
-		var hull := AABB(Vector3(-half.x, -1.0, -half.y), Vector3(half.x * 2.0, top + 1.0, half.y * 2.0))
+		var edge := half
+		for pane: Dictionary in home.get("roofs", []):
+			edge = Vector2(pane.hx, pane.hz)
+		var hull := AABB(Vector3(-edge.x, -1.0, -edge.y), Vector3(edge.x * 2.0, top + 1.0, edge.y * 2.0))
 		if not hull.has_point(from) and hull.intersects_segment(from, to) == null:
 			continue
 		for box: AABB in home.solids:
@@ -238,26 +319,26 @@ func ray_hit(a: Vector3, b: Vector3, props := true) -> float:
 	return best
 
 
-## Les deux pans du toit et les deux pignons.
+## Les pans du toit, débords compris, et les deux pignons.
 func _hit_roof(home: Dictionary, from: Vector3, to: Vector3) -> float:
-	var half: Vector2 = home.half
-	var base: float = home.size.y
-	var rise: float = home.plan.rise
 	var best := 1.0
-	for side: float in [-1.0, 1.0]:
-		# Pan : y = base + rise * (1 - side * z / half.y)
-		var d0 := from.y - base - rise * (1.0 - side * from.z / half.y)
-		var d1 := to.y - base - rise * (1.0 - side * to.z / half.y)
-		if d0 * d1 < 0.0:
-			var t := d0 / (d0 - d1)
-			var p := from.lerp(to, t)
-			if p.z * side >= 0.0 and p.z * side <= half.y and absf(p.x) <= half.x:
-				best = minf(best, t)
-		d0 = from.x - side * half.x
-		d1 = to.x - side * half.x
-		if d0 * d1 < 0.0:
-			var t := d0 / (d0 - d1)
-			var p := from.lerp(to, t)
-			if p.y >= base and p.y <= base + rise * (1.0 - absf(p.z) / half.y):
-				best = minf(best, t)
+	for pane: Dictionary in home.roofs:
+		var base: float = home.size.y
+		var rise: float = float(pane.ridge) - base
+		for side: float in [-1.0, 1.0]:
+			# Pan : y = faîte - pente * côté * z
+			var d0: float = from.y - pane.ridge + pane.slope * side * from.z
+			var d1: float = to.y - pane.ridge + pane.slope * side * to.z
+			if d0 * d1 < 0.0:
+				var t := d0 / (d0 - d1)
+				var p := from.lerp(to, t)
+				if p.z * side >= 0.0 and p.z * side <= pane.hz and absf(p.x) <= pane.hx:
+					best = minf(best, t)
+			d0 = from.x - side * float(pane.wx)
+			d1 = to.x - side * float(pane.wx)
+			if d0 * d1 < 0.0:
+				var t := d0 / (d0 - d1)
+				var p := from.lerp(to, t)
+				if p.y >= base and p.y <= base + rise * (1.0 - absf(p.z) / float(pane.wz)):
+					best = minf(best, t)
 	return best

@@ -10,6 +10,8 @@
 | Forme d'une ruine, d'une épave ou d'un camp (murs, tentes, meubles, sol) | `HOMES` avec `blocks` dans `src/world/home_catalog.gd` ; dessin par matière dans `home_mesh.gd` |
 | Objets de base et objets en bois | `BASIC_ITEMS`, `WOOD_ITEMS` dans `src/game/rules.gd` |
 | Escaliers, parapets, galerie des remparts, tours, étages | `WALL`, `STAIR`, `TOWER`, `UPSTAIRS` dans `src/world/deck_plan.gd` |
+| Caisses vers les toits : sortes de maisons, part par village, taille, écarts | `CRATES` dans `src/world/crate_plan.gd` ; dessin et couleurs dans `crate_mesh.gd` |
+| Forme des toits praticables | `src/world/roof_plan.gd` (`roof` et `overhang` dans `HOMES`) |
 | Coffres : portée, nombre d'objets par niveau, sortes tirées | constantes en tête de `src/game/chests.gd` |
 | Objets posés au sol dans les villages | `count` dans `LOOT`, `src/game/rules.gd` |
 | Nombre et emplacement des buissons | `BUSHES` dans `src/world/island_generator.gd` |
@@ -31,9 +33,21 @@
 - Le serveur refuse qu'on s'élève en l'air sans avancer ; tomber est permis (sans dégât). Un cavalier qui prend un escalier met pied à terre (le cheval reste en bas), et on ne se met pas en selle en hauteur.
 - Un pied d'escalier inaccessible à pied est refusé à la génération ; une tour qu'aucun escalier ne dessert n'est pas bâtie (le rempart reste). Dimensions : `WALL` et `TOWER` dans `deck_plan.gd`.
 - Les bots montent et descendent par les points de passage (`Decks.route`) et suivent pendant 10 s un ennemi perdu de vue en hauteur. Ils ne sautent pas dans le vide. L'allié du duo suit son meneur en haut et redescend avec lui. Les gardes montent aussi (`climbs` dans `creature_catalog.gd`) ; les bêtes, les habitants paisibles et les cavaliers restent au sol.
+- Les toits et les caisses passent par les mêmes mécanismes (voir ci-dessous).
 - Le château n'a ni escalier ni plancher : il reste fermé jusqu'à l'ouverture des portes.
 
 Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_stairs.gd -- --seed=1 --out=captures`
+
+## Caisses et toits
+
+- Dans chaque village, environ une chaumière ou maison sur trois a des caisses empilées en marches contre son mur arrière. On monte en marchant (comme un escalier ; sauter marche aussi) jusqu'au bord du toit. Les bourgs de manoirs n'en ont pas (toits trop hauts) : ils ont leurs remparts.
+- Tous les toits à deux pans, débords compris, sont praticables : on y marche, on en descend ou on saute (sans dégât), et on peut y arriver d'un autre toit ou d'une tour. Ils arrêtent les flèches.
+- Le serveur refuse de s'élever en l'air et de passer à travers un toit (tomber dans une maison ou en sortir par le haut).
+- Les bots montent et descendent par les caisses (poursuite, allié du duo, gardes) et leurs chemins les contournent au sol. Ils ne sautent pas du toit.
+- Le choix des maisons a son propre hasard, tiré du numéro d'île (`CratePlan.place`) : il ne déplace ni maisons ni départs ; il retire seulement les arbres qui gêneraient.
+- Une nouvelle forme de maison (plusieurs toits) : faire rendre un pan par toit à `RoofPlan.panes` ; les caisses se posent contre le premier, côté -z.
+
+Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_crates.gd -- --seed=1 --out=captures`
 
 ## Lieux isolés
 

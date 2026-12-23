@@ -1,0 +1,308 @@
+extends "res://tests/stairs_test.gd"
+## Caisses contre les maisons et toits praticables : le vrai joueur monte, marche sur le
+## toit, redescend et saute, le serveur l'accepte ; rien ne se traverse, les flèches
+## s'arrêtent aux toits, les bots montent et contournent les piles.
+## godot --headless --fixed-fps 60 --path . -s tests/crates_test.gd -- --seed=1
+
+const CratePlan := preload("res://src/world/crate_plan.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
+const BuildingPlan := preload("res://src/world/building_plan.gd")
+
+
+func _tests() -> void:
+	_test_places()
+	_test_ground()
+	_test_server_roof()
+	_test_arrows()
+	_test_climbing_bots()
+	_test_detour()
+	await _test_player()
+
+
+## La première maison à caisses de chaque sorte.
+func _houses() -> Array:
+	var out := {}
+	for b in _data.buildings:
+		if b.has("crates") and not out.has(b.kind):
+			out[b.kind] = b
+	return out.values()
+
+
+## Parcours d'une pile : approche, pied, haut, débord, pan, milieu du pan, faîte.
+static func _way(b: Dictionary) -> Array[Vector3]:
+	var plan := DeckPlan.make(b)
+	var first: int = plan.entries[0]
+	var out: Array[Vector3] = []
+	for k in [0, 1, 2, 3, 4, 5, 7]:
+		out.append(_xf(b) * plan.nodes[first + k])
+	return out
+
+
+## Des caisses dans chaque village, sur un terrain libre, au pied accessible à pied.
+func _test_places() -> void:
+	for s in [_seed, 5, 8]:
+		var d := _data if s == _seed else IslandGenerator.generate(s)
+		var reach := d.walk_field()
+		var villages := {}
+		var sim := MatchSim.new()
+		sim.setup(d, 1, 1)
+		for b in d.buildings:
+			if not b.has("crates"):
+				continue
+			villages[b.village] = true
+			var way := _way(b)
+			_check(sim.ground.homes.open_cell(d, Vector2(way[0].x, way[0].z), reach) >= 0 and sim.ground.is_free(way[0].x, way[0].z),
+					"île %d : pied des caisses inaccessible en %s" % [s, way[0]])
+			var s2 := CratePlan.shape(b)
+			for x in 9:
+				var p := _xf(b) * Vector3(lerpf(s2.foot, s2.end, x / 8.0), 0, lerpf(s2.z0, s2.z1, 0.5))
+				for o in d.buildings:
+					if o == b or o.kind == "field":
+						continue
+					var local: Vector3 = _xf(o).affine_inverse() * p
+					_check(absf(local.x) > o.size.x * 0.5 or absf(local.z) > o.size.z * 0.5,
+							"île %d : caisses dans %s en %s" % [s, o.kind, p])
+		var able := {}
+		for b in d.buildings:
+			if b.has("village") and CratePlan.CRATES.kinds.has(b.kind):
+				able[b.village] = true
+		_check(villages.size() == able.size(),
+				"île %d : caisses dans %d villages sur %d" % [s, villages.size(), able.size()])
+
+
+## Sol continu du pied au faîte, sans case bloquée ; le flanc de la pile arrête la marche.
+func _test_ground() -> void:
+	var sim := _arena_sim()
+	_check(_houses().size() == 2, "sortes à caisses : %d" % _houses().size())
+	for b: Dictionary in _data.buildings:
+		if not b.has("crates"):
+			continue
+		var way := _way(b)
+		var y := way[0].y
+		for k in way.size() - 1:
+			var count := ceili(way[k].distance_to(way[k + 1]) / 0.15)
+			for i in count + 1:
+				var p := way[k].lerp(way[k + 1], float(i) / count)
+				var h := sim.ground.ground_y(p.x, p.z, y)
+				if absf(h - y) >= 0.45 or not sim.ground.is_free(p.x, p.z, h):
+					_check(false, "montée coupée en %s (%.2f -> %.2f)" % [p, y, h])
+					return
+				y = h
+		_check(absf(y - way[-1].y) < 0.2, "arrivée à %.2f, faîte %.2f" % [y, way[-1].y])
+		var s := CratePlan.shape(b)
+		var x: float = (float(s.head) + float(s.end)) * 0.5
+		var from := _xf(b) * Vector3(x, 0, float(s.z0) - 1.0)
+		var into := _xf(b) * Vector3(x, 0, float(s.z0) + 0.5)
+		_check(not sim.ground.can_move(from, into), "on entre dans la pile en %s" % into)
+
+
+## Le serveur ne laisse ni voler, ni tomber dans la maison, ni en sortir par le toit.
+func _test_server_roof() -> void:
+	var sim := _arena_sim()
+	var f := sim.fighters[0]
+	var b: Dictionary = _houses()[0]
+	var xf := _xf(b)
+	var pane := RoofPlan.panes(b)[0]
+	var on_roof := xf * Vector3(0.5, RoofPlan.height(pane, 1.0), -1.0)
+	var inside := xf * Vector3(0.5, BuildingPlan.FLOOR, -1.0)
+	var beyond := xf * Vector3(float(pane.hx) + 0.4, 0, -1.0)
+	beyond.y = sim.ground.ground_y(beyond.x, beyond.z)
+	var cases := [
+		["tomber dans la maison", on_roof, inside, false],
+		["sortir par le toit", inside, on_roof, false],
+		["voler au-dessus du toit", on_roof, on_roof + Vector3.UP * 3.0, false],
+		["tomber du toit", on_roof, beyond, true],
+		["marcher sur le toit", on_roof, xf * Vector3(1.0, RoofPlan.height(pane, 1.0), -1.0), true],
+	]
+	for case: Array in cases:
+		f.pos = case[1]
+		sim._footing.erase(f.id)
+		sim._budget[f.id] = 100.0
+		var ok: bool = sim._apply_claim(f, case[2])
+		_check(ok == case[3], "%s : %s" % [case[0], "accepté" if ok else "refusé"])
+
+
+func _test_arrows() -> void:
+	var sim := _arena_sim()
+	var b: Dictionary = _houses()[0]
+	var xf := _xf(b)
+	var pane := RoofPlan.panes(b)[0]
+	var over := xf * Vector3(0.5, float(pane.ridge) + 2.0, -1.0)
+	_check(not sim.ground.line_clear(over, xf * Vector3(0.5, 1.0, -1.0)), "on tire à travers le toit")
+	var z: float = -(float(pane.wz) + float(pane.hz)) * 0.5 # le débord
+	var low := xf * Vector3(0.5, RoofPlan.eave(pane) - 0.4, z)
+	_check(not sim.ground.line_clear(low, low + Vector3.UP * 1.5), "on tire à travers le débord")
+
+
+## Un bot monte au faîte rejoindre un joueur, puis redescend ; il le poursuit de lui-même.
+func _test_climbing_bots() -> void:
+	for b: Dictionary in _houses():
+		var sim := _clear_sim(1)
+		var man := sim.fighters[0]
+		var bot := sim.fighters[1]
+		man.hp = 100000.0
+		bot.weapons = ["sword", ""]
+		var way := _way(b)
+		var start := way[0] + _xf(b).basis * Vector3(0, 0, -5.0)
+		start.y = sim.ground.ground_y(start.x, start.z)
+		var goal := way[-1]
+		bot.pos = start
+		man.pos = goal
+		# Il reste dans les parages, sans occuper la place : loin de tous, le bot dormirait.
+		man.pos = start + Vector3(20.0, 0, 0)
+		var reached := _drive(bot, goal, 30.0)
+		_check(reached, "%s : le bot ne monte pas (%s, but %s)" % [b.kind, bot.pos, goal])
+		if not reached:
+			continue
+		_check(_drive(bot, start, 30.0), "%s : le bot ne redescend pas (%s)" % [b.kind, bot.pos])
+		bot.pos = start
+		var closest := INF
+		for k in 600:
+			bot.last_hurt_by = man.id
+			bot.last_hurt_time = sim.time
+			man.pos = goal
+			man.hp = 100000.0
+			_server.tick()
+			closest = minf(closest, bot.pos.distance_to(goal))
+		_check(closest < 3.0, "%s : le bot ne poursuit pas sur le toit (%.1f m)" % [b.kind, closest])
+
+
+## D'un côté à l'autre de chaque pile, les bots passent sans se coincer.
+func _test_detour() -> void:
+	var sim := _clear_sim(1)
+	var man := sim.fighters[0]
+	var bot := sim.fighters[1]
+	var tried := 0
+	var stuck := []
+	for b: Dictionary in _data.buildings:
+		if not b.has("crates"):
+			continue
+		var s := CratePlan.shape(b)
+		var mid: float = (float(s.z0) + float(s.z1)) * 0.5
+		var from := _xf(b) * Vector3(float(s.foot) - float(s.way) * 2.5, 0, mid)
+		var to := _xf(b) * Vector3(float(s.end) + float(s.way) * 2.5, 0, mid)
+		if not sim.ground.is_free(from.x, from.z) or not sim.ground.is_free(to.x, to.z):
+			continue
+		tried += 1
+		from.y = sim.ground.ground_y(from.x, from.z)
+		to.y = sim.ground.ground_y(to.x, to.z)
+		man.pos = from + Vector3(0, 0, 25.0) # à portée de vue : le bot reste éveillé
+		for way: Array in [[from, to], [to, from]]:
+			# La grille mène à la case praticable la plus proche du but.
+			var path := _server.nav.path(Vector2(way[0].x, way[0].z), Vector2(way[1].x, way[1].z))
+			if path.is_empty():
+				continue
+			var goal := Vector3(path[-1].x, 0, path[-1].y)
+			goal.y = sim.ground.ground_y(goal.x, goal.z)
+			bot.pos = way[0]
+			if not _drive(bot, goal, 30.0):
+				stuck.append([_xf(b).affine_inverse() * way[0], _xf(b).affine_inverse() * goal,
+						_xf(b).affine_inverse() * bot.pos, s.way])
+	_check(tried > 5 and stuck.is_empty(), "%d piles, bots coincés : %s" % [tried, stuck.slice(0, 3)])
+
+
+## Le vrai personnage : monte sans sauter, marche sur le toit, redescend ; monte en
+## sautant ; saute du toit ; court et saute contre les piles sans rien traverser.
+func _test_player() -> void:
+	var view := IslandView.new()
+	root.add_child(view)
+	view.build(_data)
+	for b: Dictionary in _houses():
+		var sim := _arena_sim()
+		var f := sim.fighters[0]
+		var player := Player.new()
+		player.local_control = false
+		player.data = _data
+		root.add_child(player)
+		var way := _way(b)
+		player.place(way[0] + Vector3.UP * 0.2, way[1])
+		f.pos = player.global_position
+		for i in 3:
+			await physics_frame
+		for leg: String in ["monte", "descend", "monte en sautant"]:
+			var refused := await _follow(sim, player, way, leg.ends_with("sautant"))
+			var want: Vector3 = way[-1]
+			_check(player.global_position.distance_to(want) < 0.6,
+					"%s : le joueur ne %s pas (%s, voulu %s)" % [b.kind, leg, player.global_position, want])
+			_check(refused == 0, "%s : %d refus quand il %s" % [b.kind, refused, leg])
+			way.reverse()
+		# Il est au faîte : il court vers le pignon puis vers l'avant, et saute dans le vide.
+		way.reverse()
+		var basis := _xf(b).basis
+		for aim: Vector3 in [basis.x, basis.z]:
+			player.place(way[0] + Vector3.UP * 0.2, way[0] + aim)
+			f.pos = player.global_position
+			sim._footing.erase(f.id)
+			var refused := await _sprint(sim, player, aim, 150, true)
+			var ground := _data.height_at(player.global_position.x, player.global_position.z)
+			_check(refused == 0, "%s : %d refus en sautant du toit" % [b.kind, refused])
+			_check(player.global_position.y < ground + 1.0,
+					"%s : la chute ne finit pas au sol (%s)" % [b.kind, player.global_position])
+		way.reverse()
+		# Contre la pile et la maison, de tous les côtés, en sautant.
+		var s := CratePlan.shape(b)
+		var centre := _xf(b) * Vector3((float(s.foot) + float(s.end)) * 0.5, 0, (float(s.z0) + float(s.z1)) * 0.5)
+		for k in 8:
+			var at := centre + Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * 6.0
+			if not sim.ground.is_free(at.x, at.z):
+				continue
+			at.y = sim.ground.ground_y(at.x, at.z) + 0.2
+			player.place(at, Vector3(centre.x, at.y, centre.z))
+			for i in 10:
+				await physics_frame
+			f.pos = player.global_position
+			sim._footing.erase(f.id)
+			sim._budget.erase(f.id)
+			var refused := await _sprint(sim, player,
+					Vector3(centre.x - at.x, 0, centre.z - at.z).normalized(), 150, true)
+			_check(refused == 0, "%s : %d refus contre la pile (côté %d)" % [b.kind, refused, k])
+		player.queue_free()
+		await physics_frame
+	view.queue_free()
+
+
+func _follow(sim: MatchSim, player: Player, way: Array[Vector3], jumping: bool) -> int:
+	var k := 1
+	var idle := 0
+	var refused := 0
+	while k < way.size() and idle < 900:
+		var to: Vector3 = way[k] - player.global_position
+		if Vector2(to.x, to.z).length() < 0.25:
+			k += 1
+			continue
+		var dir := Vector3(to.x, 0, to.z).normalized()
+		player.set_intent(dir, jumping and idle % 30 == 0, false)
+		await physics_frame
+		idle += 1
+		if idle % 3 == 0:
+			refused += _claim(sim, player)
+	player.set_intent(Vector3.ZERO, false, false)
+	for i in 40:
+		await physics_frame
+		if i % 3 == 0:
+			refused += _claim(sim, player)
+	return refused
+
+
+func _sprint(sim: MatchSim, player: Player, dir: Vector3, frames: int, jumping: bool) -> int:
+	var refused := 0
+	for i in frames:
+		player.set_intent(dir, jumping and i % 40 == 20, true)
+		await physics_frame
+		if i % 3 == 2:
+			refused += _claim(sim, player)
+	return refused
+
+
+func _claim(sim: MatchSim, player: Player) -> int:
+	var f := sim.fighters[0]
+	f.intent.has_claim = true
+	f.intent.claim = player.global_position
+	f.intent.run = true
+	f.hp = 100.0
+	sim.refused.clear()
+	sim.step()
+	if f.id in sim.refused:
+		f.pos = player.global_position
+		return 1
+	return 0
