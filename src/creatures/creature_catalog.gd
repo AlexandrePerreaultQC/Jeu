@@ -19,6 +19,9 @@ extends RefCounted
 ## drops : [sorte d'objet, objet, quantité, chance].
 ## outlaw : hors-la-loi d'un lieu (PlaceCatalog « crew ») : ce n'est pas un témoin, et le
 ## frapper ou le tuer n'est pas un crime.
+## pursuit : distance (m) jusqu'où il poursuit son adversaire. Attaqué de loin, il charge,
+## avec ceux de sa bande, au lieu d'abandonner à 1,8 fois « notice ».
+## swing : ses propres temps de coup, à la place de ceux de l'arme (voir le seigneur).
 ## domain : garnison du château. Il ne s'en prend qu'à qui se trouve à moins de `domain` m
 ## du centre (en x et en z), ou tout contre lui ; le frapper n'est pas un crime.
 ## cover : frappé par quelqu'un de hors d'atteinte, il se met à cette distance du centre,
@@ -89,14 +92,17 @@ const KINDS := {
 					["bandage", "", 1, 0.6]],
 			"look": {"tunic": Color(0.13, 0.24, 0.47), "hat": "kettle"}},
 
+	# Camps : réglés avec tools/bench_camps.gd (seul contre un camp au corps à corps, un
+	# joueur bien équipé gagne environ une fois sur deux, un joueur moyen une à trois sur dix).
 	"bandit": {"name": "un bandit", "temper": "hunter", "resident": true, "outlaw": true,
-			"hp": 65.0, "pace": 0.93, "notice": 20.0, "weapon": "axe", "strength": 0.6, "grace": 0.55,
-			"block": 0.15, "roam": 4.0, "leash": 55.0,
+			"hp": 60.0, "pace": 1.02, "notice": 20.0, "weapon": "axe", "strength": 0.38, "grace": 0.55,
+			"swing": {"cooldown": 1.7}, "block": 0.15, "roam": 4.0, "leash": 55.0, "pursuit": 100.0,
 			"drops": [["weapon", "axe", 0, 0.5], ["food", "", 1, 0.5], ["bandage", "", 1, 0.5]],
 			"look": {"tunic": Color(0.17, 0.13, 0.11), "hat": "hood"}},
 	"bandit_chief": {"name": "un chef de bandits", "temper": "hunter", "resident": true, "outlaw": true,
-			"hp": 95.0, "pace": 0.92, "notice": 22.0, "weapon": "sword", "armor": 1, "strength": 0.7,
-			"grace": 0.5, "block": 0.3, "roam": 3.0, "leash": 55.0, "tall": 1.95,
+			"hp": 84.0, "pace": 1.02, "notice": 22.0, "weapon": "sword", "armor": 1, "strength": 0.5,
+			"grace": 0.5, "swing": {"cooldown": 1.5}, "block": 0.3, "roam": 3.0, "leash": 55.0, "pursuit": 100.0,
+			"tall": 1.95,
 			"drops": [["weapon", "sword", 0, 0.8], ["armor", "", 1, 0.6], ["bandage", "", 2, 0.8]],
 			"look": {"tunic": Color(0.17, 0.13, 0.11), "hat": "hood_chief", "scale": 1.12}},
 

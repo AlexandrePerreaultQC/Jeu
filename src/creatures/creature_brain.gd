@@ -91,8 +91,9 @@ func _keep_foe(c: Creature) -> Fighter:
 	var just: bool = c.stats.temper != "guard" or foe.wanted or _recent_hitter(c) == foe
 	if foe.alive and just:
 		var gap := c.pos.distance_to(foe.pos)
-		var sight: float = maxf(_notice(c), KEEP_MIN) * LOSE_FACTOR
-		var leash: float = c.stats.leash
+		var pursuit: float = c.stats.get("pursuit", 0.0)
+		var sight: float = maxf(maxf(_notice(c), KEEP_MIN) * LOSE_FACTOR, pursuit)
+		var leash: float = maxf(float(c.stats.leash), pursuit)
 		if _seeks(c, foe):
 			sight = maxf(sight, Catalog.ALARM_RADIUS)
 			leash *= Catalog.SEEK_LEASH
