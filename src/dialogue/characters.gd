@@ -33,7 +33,7 @@ const TRAITS := {
 }
 
 
-## {name, trait, pitch, sound, talk}
+## {name, feminine, trait, pitch, sound, talk}
 static func of(island_seed: int, id: int) -> Dictionary:
 	# Des numéros qui se suivent (un même village) reçoivent des prénoms différents.
 	var name := NAMES[posmod(hash([island_seed, "noms"]) + id * 7, NAMES.size())]
@@ -42,7 +42,8 @@ static func of(island_seed: int, id: int) -> Dictionary:
 	var key: String = keys[posmod(h, keys.size())]
 	var trait_data: Dictionary = TRAITS[key]
 	var pitch: float = trait_data.pitch * (0.92 + 0.16 * float(posmod(h >> 8, 101)) / 100.0)
-	if name in HIGH_NAMES:
+	var feminine := name in HIGH_NAMES
+	if feminine:
 		pitch *= HIGH_VOICE
-	return {"name": name, "trait": key, "pitch": pitch, "sound": trait_data.sound,
+	return {"name": name, "feminine": feminine, "trait": key, "pitch": pitch, "sound": trait_data.sound,
 			"talk": trait_data.talk}

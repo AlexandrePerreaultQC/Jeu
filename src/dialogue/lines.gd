@@ -21,6 +21,12 @@ const TRADES := {
 	"soldier": "soldat", "rich": "bourgeois", "pedlar": "colporteur",
 	"merchant": "riche marchand",
 }
+## Le même, pour les prénoms féminins (characters.gd, HIGH_NAMES).
+const TRADES_FEMININE := {
+	"farmer": "fermière", "pauper": "villageoise", "militia": "milicienne",
+	"soldier": "soldate", "rich": "bourgeoise", "pedlar": "colporteuse",
+	"merchant": "riche marchande",
+}
 
 ## situation -> rôle -> répliques. « any » vaut pour tous les rôles de la situation, en plus
 ## des leurs.
@@ -324,7 +330,7 @@ const LINES := {
 			"Rien à signaler. Comme d'habitude.",
 			"Cette pointe aurait besoin d'un coup de pierre.",
 			"J'ai les pieds en compote.",
-			"Un jour, on me fera soldat.",
+			"Un jour, je monterai la garde au château.",
 		],
 		"soldier": [
 			"Trois ans de solde qu'on me doit.",
@@ -384,14 +390,16 @@ const TRAIT_LINES := {
 	},
 	"proud": {
 		"welcome": ["Vous avez l'honneur d'être chez nous.", "Saluez, étranger, c'est l'usage."],
-		"idle": ["Personne ne fait ça mieux que moi.", "Mon aïeul a bâti ce puits. Ou presque."],
+		"idle": ["Chez moi, on ne courbe pas l'échine.", "Mon aïeul a bâti ce puits. Ou presque."],
 		"gates": ["Ma place serait là-haut, au château."],
 		"crown": ["Elle m'irait mieux qu'à vous."],
 	},
 }
 
 ## Conversations entre deux habitants : 2 à 4 répliques qui se répondent, l'un puis
-## l'autre. « who » : rôles permis à celui qui commence (vide : tous) ; « with » : à l'autre.
+## l'autre. « who » : rôles permis à celui qui commence ; « with » : à l'autre. Sans eux :
+## FAMILIAR, les gens qui se tutoient.
+const FAMILIAR: Array[String] = ["farmer", "pauper", "militia", "soldier", "pedlar"]
 const CHATTER := [
 	{"lines": ["T'as vu la brume, ce matin ?", "Elle avance, je te le dis.", "On verra bien."]},
 	{"lines": ["Comment va la famille ?", "Elle mange, c'est déjà ça."]},
@@ -418,4 +426,8 @@ const CHATTER := [
 	{"who": ["merchant"], "with": ["merchant"], "lines": ["Votre chapeau est neuf ?", "Du velours de la haute ville.", "Cela se voit. Hélas."]},
 	{"who": ["pedlar"], "lines": ["Il te faut rien pour l'hiver ?", "Il me faudrait un hiver plus court."]},
 	{"who": ["pedlar"], "lines": ["En haut, ils paient en potions.", "Et toi, tu y montes ?", "Avec les ours ? Sans façon."]},
+	{"who": ["merchant"], "with": ["merchant"], "lines": ["Avez-vous vu ces étrangers ?", "Des clients, mon cher. Des clients."]},
+	{"who": ["merchant"], "with": ["merchant"], "lines": ["On parle de loups près des murs.", "Tant qu'ils ne marchandent pas…"]},
+	{"who": ["merchant"], "with": ["soldier"], "lines": ["Gardez un œil sur mon étal.", "Je garde la rue, pas vos fioles.", "Même contre une remise ?", "Alors j'y mets les deux yeux."]},
+	{"who": ["soldier"], "with": ["merchant"], "lines": ["Vos prix ont encore monté.", "Votre solde aussi, j'espère.", "Ne parlons pas de ça."]},
 ]

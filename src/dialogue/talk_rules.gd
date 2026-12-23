@@ -20,15 +20,21 @@ const PAUSE := 0.35             ## entre deux répliques d'une conversation
 const RECENT := 48              ## répliques gardées en mémoire, qu'on ne redit pas
 const RECENT_PER_SPEAKER := 6   ## de plus, chacun évite ses dernières
 const REGREET := 180.0          ## ne redit pas bonjour tant que je reste dans les parages
-const GREET_GAP := 3.5          ## entre deux saluts, quels qu'ils soient
+const GREET_GAP := 5.0          ## entre deux saluts, quels qu'ils soient
+const CALM_GAP := 30.0          ## entre deux conseils de calme, quel que soit le garde
 const HAIL_AGAIN := 25.0        ## un marchand relance
 const CALM_SHARE := 0.6         ## part des saluts d'un garde qui sont un conseil
 
 ## Conversations et remarques : chacun a une occasion tous les PERIOD s (décalées).
-const PERIOD := 13.0
+const PERIOD := 11.0
 const AMBIENT_GAP := 3.5        ## entre deux débuts de remarque
-const AMBIENT_CHANCE := 0.75    ## multiplié par l'entrain du caractère
-const PARTNER := 9.0            ## distance pour causer
+const AMBIENT_CHANCE := 0.85    ## multiplié par l'entrain du caractère
+const CHAT_PERIOD := 4.0        ## chacun cherche à causer à ce rythme
+const CHAT_CHANCE := 0.6        ## multiplié par l'entrain du caractère
+const CHAT_GAP := 18.0          ## entre deux conversations
+const PARTNER := 14.0           ## distance pour causer
+const PARTNER_LOST := 22.0      ## plus loin, la conversation tombe
+const STANDING := 0.5           ## vitesse sous laquelle on s'arrête pour causer
 const NIGHT := 0.6              ## part de nuit à partir de laquelle on en parle
 const RAIN := 0.35
 const MIST_NEAR := 70.0         ## distance au bord de la brume
@@ -42,8 +48,8 @@ const TOPIC_SHARE := 0.55       ## part des remarques sur la nuit, la pluie... q
 const WARN_WEAPON := 7.0
 const WARN_CHEST := 10.0
 const OWNED_NEAR := 5.0         ## bien d'autrui au sol : « trop près »
-const WARN_AGAIN := 25.0        ## le même garde ne répète pas plus tôt
-const WARN_GAP := 7.0           ## entre deux avertissements
+const WARN_AGAIN := 40.0        ## le même garde ne répète pas plus tôt
+const WARN_GAP := 12.0          ## entre deux avertissements
 const WANTED_GAP := 6.0
 const FEAR_WEAPON := 4.0
 

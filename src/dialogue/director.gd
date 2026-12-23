@@ -41,7 +41,9 @@ var _events: Array[Array] = []  ## [situation, numéro ou 0] en attente
 var _greet_at := -INF
 var _warn_at := -INF
 var _wanted_at := -INF
+var _calm_at := -INF
 var _ambient_at := -INF
+var _chat_at := -INF
 var _gates_at := -INF
 var _gates_were := false
 var _over := false
@@ -107,7 +109,11 @@ func update(delta: float, at: Vector3, crouched: bool) -> void:
 	if _alive:
 		_address(near)
 	_continue_talks()
-	_ambient(near)
+	# Dans l'ordre des numéros : le même chez tous les joueurs, où qu'ils soient.
+	var order := near.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.id < b.id)
+	_chat(order)
+	_ambient(order)
 
 
 # --- Qui peut parler ------------------------------------------------------------
@@ -126,7 +132,8 @@ func _near() -> Array[Dictionary]:
 func speaker(id: int) -> Dictionary:
 	if not _speakers.has(id):
 		var made := Characters.of(_seed, id)
-		made.merge({"recent": [], "greeted": -INF, "hailed": -INF, "warned": -INF, "slot": -1})
+		made.merge({"recent": [], "greeted": -INF, "hailed": -INF, "warned": -INF, "slot": -1,
+				"chat_slot": -1})
 		_speakers[id] = made
 	return _speakers[id]
 
@@ -211,7 +218,7 @@ func _address(near: Array[Dictionary]) -> void:
 			continue
 		var who := speaker(info.id)
 		# Tant que je reste dans ses parages, il se souvient de m'avoir salué.
-		if info.pos.distance_to(_me) < TalkRules.HEAR and who.greeted > -INF:
+		if _clock - who.greeted < TalkRules.REGREET:
 			who.greeted = _clock
 		if _is_guard(info):
 			var warning := ""
@@ -248,7 +255,8 @@ func _greet(info: Dictionary, who: Dictionary) -> void:
 			situation = "mounted"
 		elif seller:
 			situation = "hail"
-		elif _is_guard(info) and _roll(info.id, int(_time / TalkRules.PERIOD)) < TalkRules.CALM_SHARE:
+		elif _is_guard(info) and _clock - _calm_at >= TalkRules.CALM_GAP \
+				and _roll(info.id, int(_time / TalkRules.PERIOD)) < TalkRules.CALM_SHARE:
 			situation = "calm"
 		else:
 			situation = "welcome"
@@ -262,6 +270,8 @@ func _greet(info: Dictionary, who: Dictionary) -> void:
 		who.greeted = _clock
 		if seller:
 			who.hailed = _clock
+		if situation == "calm":
+			_calm_at = _clock
 
 
 ## Suis-je près de ce qui appartient au village ?
@@ -281,6 +291,26 @@ func _roll(id: int, slot: int, salt := 0) -> float:
 	return float(posmod(hash([_seed, _client.match_seed, id, slot, salt]), 10007)) / 10007.0
 
 
+## Deux voisins arrêtés engagent la conversation.
+func _chat(near: Array[Dictionary]) -> void:
+	for info in near:
+		if _clock - _chat_at < TalkRules.CHAT_GAP:
+			return
+		var t: float = _time + _roll(info.id, 0, 6) * TalkRules.CHAT_PERIOD
+		var slot := int(t / TalkRules.CHAT_PERIOD)
+		var who := speaker(info.id)
+		if who.chat_slot == slot:
+			continue
+		who.chat_slot = slot
+		if _roll(info.id, slot, 7) >= TalkRules.CHAT_CHANCE * float(who.talk) \
+				or not _standing(info) or not free_to_talk(info) or _speaking(info.id):
+			continue
+		var partner := _partner(info, near)
+		if not partner.is_empty() and _start_talk(info, partner, slot):
+			_chat_at = _clock
+			_ambient_at = _clock
+
+
 func _ambient(near: Array[Dictionary]) -> void:
 	for info in near:
 		var t: float = _time + _roll(info.id, 0, 1) * TalkRules.PERIOD
@@ -297,10 +327,7 @@ func _ambient(near: Array[Dictionary]) -> void:
 		if _clock - _ambient_at < TalkRules.AMBIENT_GAP or not free_to_talk(info) or _speaking(info.id):
 			continue
 		var topic := _topic(info, slot)
-		var partner := _partner(info, near) if topic == "" else {}
-		if not partner.is_empty() and _start_talk(info, partner, slot):
-			_ambient_at = _clock
-		elif say(info, topic if topic != "" else "idle", Vector3.INF, slot):
+		if say(info, topic if topic != "" else "idle", Vector3.INF, slot):
 			_ambient_at = _clock
 
 
@@ -343,20 +370,24 @@ func _partner(info: Dictionary, near: Array[Dictionary]) -> Dictionary:
 	var eye := Vector3.UP * TalkRules.EYE
 	for other in near:
 		var gap: float = other.pos.distance_to(info.pos)
-		if other.id != info.id and gap < best and free_to_talk(other) and not _speaking(other.id) \
+		if other.id != info.id and gap < best and _standing(other) and free_to_talk(other) \
+				and not _speaking(other.id) \
 				and ground.line_clear(info.pos + eye, other.pos + eye):
 			best = gap
 			found = other
 	return found
 
 
+## Arrêté : on ne lance pas une conversation en se croisant.
+static func _standing(info: Dictionary) -> bool:
+	return float(info.get("speed", 0.0)) < TalkRules.STANDING
+
+
 func _start_talk(a: Dictionary, b: Dictionary, slot: int) -> bool:
 	var pool: Array[Dictionary] = []
 	for talk: Dictionary in Lines.CHATTER:
-		var who: Array = talk.get("who", [])
-		var with: Array = talk.get("with", [])
-		if (who.is_empty() or Lines.ROLES[a.kind][0] in who) \
-				and (with.is_empty() or Lines.ROLES[b.kind][0] in with):
+		if Lines.ROLES[a.kind][0] in talk.get("who", Lines.FAMILIAR) \
+				and Lines.ROLES[b.kind][0] in talk.get("with", Lines.FAMILIAR):
 			pool.append(talk)
 	if pool.is_empty():
 		return false
@@ -376,7 +407,7 @@ func _continue_talks() -> void:
 		var a: Dictionary = _client.creatures.get(talk.a, {})
 		var b: Dictionary = _client.creatures.get(talk.b, {})
 		if a.is_empty() or b.is_empty() or not free_to_talk(a) or not free_to_talk(b) \
-				or a.pos.distance_to(b.pos) > TalkRules.PARTNER * 1.5:
+				or a.pos.distance_to(b.pos) > TalkRules.PARTNER_LOST:
 			_talks.remove_at(k)
 			continue
 		if _clock < talk.at:
@@ -434,10 +465,12 @@ func say(info: Dictionary, situation: String, target: Vector3, slot := -1) -> bo
 	if int(rule.priority) < 7: # rien de neuf : il se tait
 		return false
 	# Un avertissement ou un cri doit toujours partir : la plus ancienne revient.
+	var oldest := ""
 	for text in lines:
-		if not bubbles.any(func(b: Dictionary) -> bool: return b.text == text):
-			return _show(info, situation, text, rule.priority, cry, target)
-	return false
+		if not bubbles.any(func(b: Dictionary) -> bool: return b.text == text) \
+				and (oldest == "" or _recent.rfind(text) < _recent.rfind(oldest)):
+			oldest = text
+	return oldest != "" and _show(info, situation, oldest, rule.priority, cry, target)
 
 
 func _show(info: Dictionary, situation: String, text: String, priority: int, cry: bool,
@@ -464,7 +497,7 @@ func _show(info: Dictionary, situation: String, text: String, priority: int, cry
 	_recent.append(text)
 	if _recent.size() > TalkRules.RECENT:
 		_recent.pop_front()
-	var bubble := {"id": info.id, "name": who.name, "trade": Lines.TRADES[Lines.ROLES[info.kind][0]],
+	var bubble := {"id": info.id, "name": who.name, "trade": (Lines.TRADES_FEMININE if who.feminine else Lines.TRADES)[Lines.ROLES[info.kind][0]],
 			"text": text, "situation": situation, "cry": cry, "priority": priority, "start": _clock,
 			"until": _clock + duration(text), "pitch": who.pitch, "sound": who.sound, "target": target, "partner": partner}
 	bubbles.append(bubble)
