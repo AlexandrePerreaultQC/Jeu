@@ -84,6 +84,9 @@ jobs:
       - name: Escaliers
         run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/stairs_test.gd'
 
+      - name: Sons et ambiance
+        run: '"$GODOT" --headless --path . -s tests/sound_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 
