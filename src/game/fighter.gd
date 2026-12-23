@@ -29,6 +29,7 @@ class Intent extends RefCounted:
 
 var id := 0                        ## 1 à 50
 var human := false
+var team := -1                     ## -1 : sans équipe (animaux, habitants)
 var alive := true
 var awake := false                 ## un humain vivant est à moins de WAKE_RADIUS
 var pos := Vector3.ZERO            ## pieds
@@ -90,6 +91,11 @@ var mount: Fighter = null          ## sa monture
 var rider := 0                     ## pour une monture : numéro du cavalier
 var lift := 0.0                    ## hauteur gagnée en selle
 var aiming := false                ## humain qui vise (bouton de garde, arme de tir)
+
+
+## Deux combattants de la même équipe ? La seule règle d'alliance du jeu.
+static func allied(a: Fighter, b: Fighter) -> bool:
+	return a != b and a.team >= 0 and a.team == b.team
 
 
 ## Arme réellement en main ; « fists » si la case est vide.

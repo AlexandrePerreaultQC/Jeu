@@ -20,6 +20,7 @@ const CLAIM_MARGIN := 1.0
 const CLAIM_BANK := 0.5      ## secondes d'avance au plus, pour les paquets groupés
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const AIR_HEIGHT := 1.5      ## au-dessus du sol : en l'air, pas de roulade
+const MATE_GAP := 1.6         ## écart entre coéquipiers au départ
 const HIDE_SPEED := Rules.WALK_SPEED * 0.5 ## plus vite, un buisson remue et trahit
 const HIDE_AGAIN := 3.0      ## secondes sans coup donné ni reçu avant d'être de nouveau caché
 const TIRED_EVERY := 0.5     ## secondes entre deux événements « tired »
@@ -39,6 +40,9 @@ var population := Population.new() ## animaux et habitants
 var chests := Chests.new()
 var loot: Dictionary = {}
 var winner_id := 0
+var winner_team := -1
+var mode := Rules.DEFAULT_MODE ## clé de Rules.MODES
+var team_size := 1
 var events: Array[Dictionary] = []
 var refused: Array[int] = [] ## humains dont la position proposée a été refusée à ce tic
 ## Compteurs de la partie, pour les tests et le lot.
@@ -56,7 +60,11 @@ var _tired_at := {}          ## id -> instant du dernier « tired »
 var _roll_wanted := {}       ## id -> direction de la roulade demandée
 
 
-func setup(island: IslandData, match_seed: int, humans: int) -> void:
+func setup(island: IslandData, match_seed: int, humans: int,
+		match_mode := Rules.DEFAULT_MODE) -> void:
+	mode = match_mode if Rules.MODES.has(match_mode) else Rules.DEFAULT_MODE
+	team_size = Rules.MODES[mode].team_size
+	winner_team = -1
 	data = island
 	ground = SimGround.new()
 	ground.setup(data)
@@ -94,7 +102,10 @@ func setup(island: IslandData, match_seed: int, humans: int) -> void:
 		var f := Fighter.new()
 		f.id = n + 1
 		f.human = n < humans
-		var spawn: Vector3 = data.spawns[order[n % order.size()]]
+		f.team = Rules.team_of(f.id, team_size)
+		# Une plage par équipe ; les coéquipiers y partent côte à côte.
+		var spawn: Vector3 = data.spawns[order[f.team % order.size()]]
+		spawn = _beside(spawn, n % team_size)
 		f.pos = Vector3(spawn.x, ground.ground_y(spawn.x, spawn.z), spawn.z)
 		f.heading = atan2(f.pos.x, f.pos.z)
 		fighters.append(f)
@@ -103,6 +114,57 @@ func setup(island: IslandData, match_seed: int, humans: int) -> void:
 	chests.setup(self)
 	population.setup(self, match_seed, reach)
 	_update_awake()
+
+
+## Point libre à côté d'un départ pour le k-ième coéquipier (0 : le départ lui-même).
+func _beside(spawn: Vector3, k: int) -> Vector3:
+	if k == 0:
+		return spawn
+	# Le long de la plage d'abord, puis en tournant.
+	var side := Vector2(spawn.z, -spawn.x).normalized()
+	for ring in range(k, k + 4):
+		for turn: float in [0.0, PI, PI * 0.5, -PI * 0.5]:
+			var p := Vector2(spawn.x, spawn.z) + side.rotated(turn) * MATE_GAP * ring
+			if ground.is_free(p.x, p.y) and data.height_at(p.x, p.y) >= minf(spawn.y, 0.0) - 0.3:
+				return Vector3(p.x, spawn.y, p.y)
+	return spawn
+
+
+## Les combattants d'une équipe, vivants ou non.
+func members(team: int) -> Array[Fighter]:
+	return fighters.slice(team * team_size, (team + 1) * team_size)
+
+
+## Nombre d'équipes encore debout (en solo : les survivants).
+func teams_alive() -> int:
+	return alive_count - _extras(_standing({}))
+
+
+## Équipe -> nombre de ses membres debout, sans compter ceux de « dying ».
+func _standing(dying: Dictionary) -> Dictionary:
+	var out := {}
+	if team_size > 1:
+		for f in fighters:
+			if f.alive and not dying.has(f.id):
+				out[f.team] = int(out.get(f.team, 0)) + 1
+	return out
+
+
+## Survivants au-delà du premier de chaque équipe.
+static func _extras(standing: Dictionary) -> int:
+	var total := 0
+	for count: int in standing.values():
+		total += count - 1
+	return total
+
+
+## Autour de qui le monde vit à chaque tic : les humains, et l'allié que suit un humain mort.
+func _watched() -> Array[Fighter]:
+	var teams := {}
+	for f in fighters:
+		if f.human:
+			teams[f.team] = true
+	return fighters.filter(func(f: Fighter) -> bool: return f.alive and teams.has(f.team))
 
 
 ## Un combattant, un animal ou un habitant, par son numéro.
@@ -116,12 +178,13 @@ func _targets(by: Fighter, pos: Vector3, radius: float) -> Array[Fighter]:
 	if by.kind != "":
 		return fighters_near(pos, radius)
 	# Un cavalier et sa monture ne font qu'une cible : Riding.part les départage.
+	# Ni les alliés ni leur monture : coups et flèches les traversent.
 	var found: Array[Fighter] = []
 	for f in fighters_near(pos, radius):
-		if f.mount == null:
+		if f.mount == null and not Fighter.allied(by, f):
 			found.append(f)
 	for c in population.near(pos, radius):
-		if c.rider != by.id:
+		if c.rider != by.id and not (c.rider != 0 and Fighter.allied(by, fighters[c.rider - 1])):
 			found.append(c)
 	return found
 
@@ -207,12 +270,12 @@ func step() -> void:
 
 func _update_awake() -> void:
 	var humans: Array[Vector3] = []
-	for f in fighters:
-		if f.human and f.alive:
-			humans.append(f.pos)
+	var watched := _watched()
+	for f in watched:
+		humans.append(f.pos)
 	var radius := Rules.WAKE_RADIUS * Rules.WAKE_RADIUS
 	for f in fighters:
-		var awake := f.human
+		var awake := f.human or f in watched
 		if not awake:
 			for p in humans:
 				if p.distance_squared_to(f.pos) < radius:
@@ -947,22 +1010,34 @@ func _resolve(hp_before: Dictionary) -> void:
 			if a.kills != b.kills:
 				return a.kills > b.kills
 			return a.id < b.id)
+		# Le rang compte les équipes : il tombe quand la dernière de l'équipe tombe.
+		var standing := _standing(killer)
 		var after := alive_count - dead.size()
-		if after == 0:
-			# Tous morts au même tic : le premier reste debout et gagne.
-			dead.pop_front().hp = 1.0
-			after = 1
-		for k in dead.size():
-			var f := dead[k]
-			f.rank = after + 1 + k
+		if after - _extras(standing) <= 0:
+			# Tous morts au même tic : le premier reste debout et son équipe gagne.
+			var saved: Fighter = dead.pop_front()
+			saved.hp = 1.0
+			standing[saved.team] = int(standing.get(saved.team, 0)) + 1
+			after += 1
+		var left := after - _extras(standing)
+		var out: Array[int] = [] # équipes éliminées à ce tic, la mieux classée d'abord
+		for f in dead:
+			if not standing.has(f.team) and not f.team in out:
+				out.append(f.team)
+		for k in out.size():
+			for f in members(out[k]):
+				f.rank = left + 1 + k
+		for f in dead:
 			_die(f, killer[f.id].by, killer[f.id].cause)
 		alive_count = after
-	if alive_count <= 1:
+	if teams_alive() <= 1:
 		for f in fighters:
 			if f.alive:
 				winner_id = f.id
-				f.rank = 1
-				events.append({"t": "over", "winner": f.id})
+				winner_team = f.team
+				for mate in members(f.team):
+					mate.rank = 1
+				events.append({"t": "over", "winner": f.id, "team": f.team})
 				break
 
 

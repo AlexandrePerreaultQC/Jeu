@@ -171,6 +171,25 @@ const FINALE: Array[Array] = [
 ]
 
 
+# --- Modes de jeu (docs/duo.md) ----------------------------------------------
+
+## Un mode : « name » au choix sur l'écran de départ, « team_size » êtres par équipe,
+## « left » le compteur affiché en partie, « team » le nom d'une équipe. Un mode à
+## 3 ou 4 : une entrée de plus. L'ordre des entrées donne les touches 1, 2…
+const MODES := {
+	"solo": {"name": "Solo", "team_size": 1, "left": "Survivants", "team": "combattant"},
+	"duo": {"name": "Duo avec un allié", "team_size": 2, "left": "Duos restants", "team": "duo"},
+}
+const DEFAULT_MODE := "solo"
+const ALLY_COLOR := Color(0.45, 0.95, 0.25) ## tunique, repères et barre de l'allié
+
+
+## Équipe d'un combattant : les numéros se suivent (1 et 2 ensemble en duo).
+static func team_of(id: int, team_size: int) -> int:
+	@warning_ignore("integer_division")
+	return (id - 1) / team_size
+
+
 ## Objet assez près pour être ramassé.
 static func in_reach(pos: Vector3, item_pos: Vector3) -> bool:
 	return Vector2(item_pos.x - pos.x, item_pos.z - pos.z).length() <= PICKUP_RANGE \

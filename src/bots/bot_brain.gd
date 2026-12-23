@@ -178,7 +178,7 @@ static func _flat(p: Vector3) -> Vector2:
 ## décision, prise tout de suite, exécutée après le délai de réaction.
 func on_attack(sim: MatchSim, other: Fighter, weapon: String) -> void:
 	var stats: Dictionary = Rules.WEAPONS[weapon]
-	if stats.speed > 0.0 or other == f or _defence != Defence.NONE:
+	if stats.speed > 0.0 or other == f or Fighter.allied(f, other) or _defence != Defence.NONE:
 		return
 	var to := _flat(f.pos) - _flat(other.pos)
 	if to.length() > float(stats.range) + 0.5 or absf(f.pos.y - other.pos.y) >= Rules.MELEE_HEIGHT:
@@ -207,7 +207,7 @@ func on_attack(sim: MatchSim, other: Fighter, weapon: String) -> void:
 ## Une flèche part (événement « arrow ») : on ne réagit qu'à celles qui viennent
 ## de loin, droit sur soi.
 func on_arrow(sim: MatchSim, other: Fighter, from: Vector3, dir: Vector3, speed: float) -> void:
-	if other == f or _defence != Defence.NONE or sim.time < Rules.TRUCE:
+	if other == f or Fighter.allied(f, other) or _defence != Defence.NONE or sim.time < Rules.TRUCE:
 		return
 	# La flèche tombe : on ne juge que sa course vue d'en haut.
 	var flat := _flat(dir).normalized()
@@ -463,7 +463,7 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 	var best := INF
 	var eye := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
 	for other in near:
-		if other == f or not other.alive:
+		if other == f or not other.alive or Fighter.allied(f, other):
 			continue
 		var score := pos.distance_to(_flat(other.pos))
 		if other == _enemy:
@@ -980,7 +980,7 @@ func _hunt(sim: MatchSim, nav: NavGrid, pos: Vector2, reach: float) -> bool:
 	var prey: Fighter = null
 	var best := INF
 	for other in sim.fighters_near(f.pos, reach):
-		if other == f or _ignored.get(-other.id, 0.0) > sim.time:
+		if other == f or Fighter.allied(f, other) or _ignored.get(-other.id, 0.0) > sim.time:
 			continue
 		var dist := pos.distance_to(_flat(other.pos))
 		if dist < best and _flat(other.pos).length() < float(sim.mist.radius) \

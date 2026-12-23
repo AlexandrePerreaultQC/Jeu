@@ -26,9 +26,10 @@ var _held := {}    ## id -> attaque maintenue selon le dernier message
 var _clicked := {} ## id -> attaque vue depuis le dernier tic (un clic bref compte)
 
 
-func start(data: IslandData, match_seed: int, humans: int) -> void:
+func start(data: IslandData, match_seed: int, humans: int,
+		mode := Rules.DEFAULT_MODE) -> void:
 	sim = MatchSim.new()
-	sim.setup(data, match_seed, humans)
+	sim.setup(data, match_seed, humans, mode)
 	nav = NavGrid.new()
 	nav.setup(data)
 	bots = BotDirector.new()
@@ -41,7 +42,7 @@ func start(data: IslandData, match_seed: int, humans: int) -> void:
 	for f in sim.fighters:
 		if f.human:
 			_queues[f.id] = [{"k": "welcome", "id": f.id, "seed": data.seed_value,
-					"match_seed": match_seed}, {"k": "fix", "pos": f.pos}, _snapshot(f)]
+					"match_seed": match_seed, "mode": sim.mode}, {"k": "fix", "pos": f.pos}, _snapshot(f)]
 
 
 func tick() -> void:
@@ -116,7 +117,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"mount_near": horse.kind if horse != null else "",
 			"chest_near": sim.chests.prompt(sim, f),
 			"trade": Trading.offer(sim, f)}
-	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
+	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "teams": sim.teams_alive(), "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"chests": sim.chests.open_ids(f.pos, Rules.SEE_LOOT),
 			"creatures": sim.population.infos(f.pos, Rules.SEE_CREATURES)}

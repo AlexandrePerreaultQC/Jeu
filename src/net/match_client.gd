@@ -31,6 +31,9 @@ var time := 0.0
 var alive := 50
 var gates_open := false
 var winner_id := 0
+var winner_team := -1
+var mode := Rules.DEFAULT_MODE ## clé de Rules.MODES, reçue à l'accueil
+var teams := Rules.FIGHTERS    ## équipes encore debout
 var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking": false, "damage": 1.0}
 ## Moi : {hp, armor, weapons: Array, slot, arrows, bandages, supplies (sorte -> quantité),
 ## heal_left, heal_item, cooldown, kills, rank, alive,
@@ -116,6 +119,7 @@ func _read(msg: Dictionary) -> void:
 			my_id = msg.id
 			island_seed = msg.seed
 			match_seed = msg.match_seed
+			mode = msg.get("mode", Rules.DEFAULT_MODE)
 		"fix":
 			fix_pos = msg.pos
 			_move = {} # la position en attente est périmée
@@ -131,6 +135,7 @@ func _read_snapshot(msg: Dictionary) -> void:
 		return # arrivé dans le désordre
 	time = msg.time
 	alive = msg.alive
+	teams = msg.get("teams", msg.alive)
 	mist = msg.mist
 	me = msg.me
 	fighters.clear()
@@ -160,6 +165,18 @@ func bodies() -> PackedVector3Array:
 			if info.get("rider", 0) != my_id or my_id == 0:
 				found.append(info.pos)
 	return found
+
+
+## Ce numéro est-il celui d'un coéquipier ?
+func is_ally(id: int) -> bool:
+	var size: int = Rules.MODES[mode].team_size
+	return my_id > 0 and id > 0 and id != my_id and id <= Rules.FIGHTERS \
+			and Rules.team_of(id, size) == Rules.team_of(my_id, size)
+
+
+## Mon équipe a-t-elle gagné ?
+func won() -> bool:
+	return winner_id != 0 and (winner_id == my_id or is_ally(winner_id))
 
 
 ## « Un loup », ou "" si ce numéro est celui d'un combattant.
@@ -222,6 +239,7 @@ func _read_event(e: Dictionary) -> void:
 			_open_gates()
 		"over":
 			winner_id = e.winner
-			if winner_id == my_id:
+			winner_team = e.get("team", -1)
+			if won():
 				me.rank = 1
 			match_over.emit(winner_id)
