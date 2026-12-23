@@ -4,6 +4,7 @@ extends Node3D
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
+const ArmorView := preload("res://src/view/armor_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 
@@ -26,6 +27,7 @@ var weapon := "fists"
 var armor := 0
 var anim := CombatAnim.new()
 var dying := false
+var crouched := false
 
 var _saddle := 0.0        ## hauteur de la selle, 0 à pied
 var _variant := 0
@@ -33,17 +35,24 @@ var _tunic := Color.WHITE
 var _rig: Node3D
 var _arms: Array[Node3D] = []
 var _legs: Array[Node3D] = []
+var _knees: Array[Node3D] = []
 var _torso: MeshInstance3D
 var _head: MeshInstance3D
 var _far: MeshInstance3D
 var _hand: Node3D
 var _weapon_node: MeshInstance3D
+var _fist: MeshInstance3D
+var _bracers: Array[MeshInstance3D] = []
+var _greaves: Array[MeshInstance3D] = []
 var _swoosh: MeshInstance3D
 var _body: StaticBody3D
 var _meshes: Array[MeshInstance3D] = []
 var _samples: Array[Dictionary] = [] ## {t, pos, heading}
 var _clock := 0.0
 var _speed := 0.0
+var _crouch_k := 0.0
+var _capsule: CapsuleShape3D
+var _capsule_node: CollisionShape3D
 var _phase := 0.0
 var _shield: MeshInstance3D
 var _shield_level := 0
@@ -75,6 +84,7 @@ func apply(info: Dictionary) -> void:
 	if dying:
 		return
 	_speed = info.get("speed", 0.0)
+	_set_crouched(info.get("crouch", false))
 	anim.equip(info.get("weapon", "fists"))
 	anim.guard = info.get("guard", false)
 	anim.stagger = info.get("stagger", false)
@@ -100,6 +110,17 @@ func apply(info: Dictionary) -> void:
 		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement.
 		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
 	_samples.append({"t": _clock, "pos": pos, "heading": heading})
+
+
+## La silhouette visée et la maille lointaine baissent avec le corps.
+func _set_crouched(value: bool) -> void:
+	if value == crouched:
+		return
+	crouched = value
+	var height := 1.85 - (Rules.CROUCH_DROP if value else 0.0)
+	_capsule.height = height
+	_capsule_node.position.y = height * 0.5
+	_far.scale.y = height / 1.85
 
 
 ## Monte en selle ou en descend ; la monture a sa propre vue.
@@ -176,6 +197,8 @@ func play_death() -> void:
 	_arms[1].rotation = Vector3.ZERO
 	_legs[0].rotation = Vector3.ZERO
 	_legs[1].rotation = Vector3.ZERO
+	_knees[0].rotation = Vector3.ZERO
+	_knees[1].rotation = Vector3.ZERO
 	_body.collision_layer = 0
 	for m in _meshes:
 		m.material_overlay = null
@@ -217,13 +240,17 @@ func _animate(delta: float) -> void:
 	if _speed > 0.3 and _saddle <= 0.0:
 		_phase += delta * (4.0 + _speed * 1.1)
 	var swing := sin(_phase) * clampf(_speed / 7.5, 0.0, 1.0)
-	if _saddle > 0.0:
+	if _saddle > 0.0: # à califourchon, jambes tendues
 		swing = 0.0
+		_crouch_k = 0.0
 		_legs[0].rotation = Vector3(Riding.LEGS.x, 0.0, -Riding.LEGS.y)
 		_legs[1].rotation = Vector3(Riding.LEGS.x, 0.0, Riding.LEGS.y)
 	else:
-		_legs[0].rotation.x = swing
-		_legs[1].rotation.x = -swing
+		_crouch_k = move_toward(_crouch_k, 1.0 if crouched else 0.0, delta / CombatAnim.CROUCH_BLEND)
+		_legs[0].rotation.x = CombatAnim.crouch_leg(0, swing, _crouch_k)
+		_legs[1].rotation.x = CombatAnim.crouch_leg(1, -swing, _crouch_k)
+	for i in 2:
+		_knees[i].rotation.x = CombatAnim.crouch_knee(i, _crouch_k)
 	anim.advance(delta)
 	_set_weapon(anim.shown)
 	var left := swing * 0.8
@@ -257,7 +284,8 @@ func _animate(delta: float) -> void:
 		_rig.transform = Transform3D(Basis(Vector3.UP, -rotation.y)) * anim.roll_transform(rotation.y)
 	else:
 		_rig.rotation = Vector3(p.lean, p.twist, 0)
-		_rig.position = Vector3(0, _saddle, 0.0 if _saddle > 0.0 else -p.lunge)
+		_rig.position = Vector3(0, _saddle - Rules.CROUCH_DROP * _crouch_k,
+				0.0 if _saddle > 0.0 else -p.lunge)
 	var trail := anim.swoosh()
 	_swoosh.visible = trail.visible
 	_swoosh.rotation.y = trail.yaw
@@ -305,17 +333,26 @@ func _build() -> void:
 		var leg := Node3D.new()
 		leg.position = Vector3(side * 0.14, 0.82, 0)
 		_rig.add_child(leg)
-		_part(leg, Vector3.ZERO).mesh = _leg_mesh()
+		_part(leg, Vector3.ZERO).mesh = _thigh_mesh()
+		var knee := Node3D.new()
+		knee.position.y = -0.41
+		leg.add_child(knee)
+		_part(knee, Vector3.ZERO).mesh = _shin_mesh()
+		_greaves.append(_part(knee, Vector3.ZERO))
+		_knees.append(knee)
 		_legs.append(leg)
 		var arm := Node3D.new()
 		arm.position = Vector3(side * 0.37, 1.38, 0)
 		_rig.add_child(arm)
 		_part(arm, Vector3.ZERO).mesh = _arm_mesh(_tunic)
+		_bracers.append(_part(arm, Vector3.ZERO))
 		_arms.append(arm)
 	_hand = Node3D.new()
 	_hand.position = Vector3(0, -0.52, 0)
 	_arms[1].add_child(_hand)
 	_weapon_node = _part(_hand, Vector3.ZERO)
+	_fist = _part(_hand, Vector3.ZERO)
+	_fist.mesh = LootView.fist_mesh(SKIN)
 	_shield = _part(_arms[0], Vector3.ZERO)
 	_shield.visible = false
 	_back = _part(_rig, Vector3.ZERO)
@@ -340,13 +377,13 @@ func _build() -> void:
 	_body = StaticBody3D.new()
 	_body.collision_layer = AIM_LAYER
 	_body.collision_mask = 0
-	var shape := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.4
-	capsule.height = 1.85
-	shape.shape = capsule
-	shape.position.y = 0.92
-	_body.add_child(shape)
+	_capsule_node = CollisionShape3D.new()
+	_capsule = CapsuleShape3D.new()
+	_capsule.radius = 0.4
+	_capsule.height = 1.85
+	_capsule_node.shape = _capsule
+	_capsule_node.position.y = 0.92
+	_body.add_child(_capsule_node)
 	add_child(_body)
 
 
@@ -374,6 +411,7 @@ func _set_weapon(value: String) -> void:
 		return
 	weapon = value
 	_weapon_node.mesh = LootView.weapon_mesh(value)
+	_fist.basis = CombatAnim.fist_basis(value)
 
 
 func _set_armor(level: int) -> void:
@@ -381,6 +419,13 @@ func _set_armor(level: int) -> void:
 	_torso.mesh = _torso_mesh(_tunic, level)
 	_head.mesh = _head_mesh(_tunic, level)
 	_far.mesh = _far_mesh(_tunic, level)
+	_set_limb_armor(level)
+
+
+func _set_limb_armor(level: int) -> void:
+	for i in 2:
+		_bracers[i].mesh = ArmorView.mesh("arm", level, _tunic)
+		_greaves[i].mesh = ArmorView.mesh("shin", level, _tunic)
 
 
 static func _keep(key: String, mb: MeshBuilder) -> ArrayMesh:
@@ -396,12 +441,7 @@ static func _add_torso(mb: MeshBuilder, tunic: Color, level: int) -> void:
 	mb.hexa(id, [Vector3(-0.30, 0.68, -0.19), Vector3(0.30, 0.68, -0.19), Vector3(0.30, 0.68, 0.19), Vector3(-0.30, 0.68, 0.19)],
 			[Vector3(-0.23, 0.86, -0.15), Vector3(0.23, 0.86, -0.15), Vector3(0.23, 0.86, 0.15), Vector3(-0.23, 0.86, 0.15)], tunic.darkened(0.18))
 	mb.box(id, Vector3(-0.25, 0.84, -0.17), Vector3(0.25, 0.93, 0.17), LEATHER)
-	if level <= 0:
-		return
-	var plate: Color = LootView.ARMOR_COLORS[clampi(level, 1, 3) - 1]
-	mb.box(id, Vector3(-0.24, 0.98, -0.205), Vector3(0.24, 1.40, 0.205), plate)
-	for side: float in [-1.0, 1.0]:
-		mb.box(id, Vector3(side * 0.36 - 0.14, 1.36, -0.18), Vector3(side * 0.36 + 0.14, 1.52, 0.18), plate.darkened(0.15))
+	ArmorView.add(mb, id, "torso", level, tunic, 0.37)
 
 
 static func _add_head(mb: MeshBuilder, tunic: Color, level: int) -> void:
@@ -411,12 +451,13 @@ static func _add_head(mb: MeshBuilder, tunic: Color, level: int) -> void:
 	mb.box(id, Vector3(0.045, 1.62, -0.158), Vector3(0.1, 1.66, -0.14), LEATHER)
 	if level >= 2:
 		# Casque de métal avec cimier à la couleur du combattant.
-		var metal: Color = LootView.ARMOR_COLORS[clampi(level, 1, 3) - 1]
-		mb.cone(id, Vector3(0, 1.70, 0), 0.24, 0.07, 0.22, 6, metal)
-		mb.box(id, Vector3(-0.03, 1.88, -0.14), Vector3(0.03, 2.0, 0.16), tunic)
-	else:
-		# Bonnet pointu à la couleur du combattant : se repère de loin.
-		mb.cone(id, Vector3(0, 1.72, 0.02), 0.23, 0.0, 0.28, 6, tunic.darkened(0.1))
+		ArmorView.add(mb, id, "head", level, tunic)
+		return
+	if level == 1:
+		ArmorView.add(mb, id, "head", level, tunic)
+	# Bonnet pointu à la couleur du combattant : se repère de loin.
+	mb.cone(id, Vector3(0, 1.72 if level <= 0 else 1.89, 0.02), 0.23 if level <= 0 else 0.11,
+			0.0, 0.28 if level <= 0 else 0.17, 6, tunic.darkened(0.1))
 
 
 static func _add_limb(mb: MeshBuilder, xf: Transform3D, tunic: Color) -> void:
@@ -456,12 +497,22 @@ static func _arm_mesh(tunic: Color) -> ArrayMesh:
 	return _keep(key, mb)
 
 
-static func _leg_mesh() -> ArrayMesh:
-	if _cache.has("leg"):
-		return _cache["leg"]
+## La jambe de _add_leg, coupée au genou pour pouvoir la plier.
+static func _thigh_mesh() -> ArrayMesh:
+	if _cache.has("thigh"):
+		return _cache["thigh"]
 	var mb := MeshBuilder.new()
-	_add_leg(mb, Transform3D.IDENTITY)
-	return _keep("leg", mb)
+	mb.box(Transform3D.IDENTITY, Vector3(-0.1, -0.43, -0.11), Vector3(0.1, 0.0, 0.11), CLOTH)
+	return _keep("thigh", mb)
+
+
+static func _shin_mesh() -> ArrayMesh:
+	if _cache.has("shin"):
+		return _cache["shin"]
+	var mb := MeshBuilder.new()
+	mb.box(Transform3D.IDENTITY, Vector3(-0.1, -0.15, -0.11), Vector3(0.1, 0.0, 0.11), CLOTH)
+	mb.box(Transform3D.IDENTITY, Vector3(-0.11, -0.41, -0.18), Vector3(0.11, -0.13, 0.12), LEATHER)
+	return _keep("shin", mb)
 
 
 static func _far_mesh(tunic: Color, level: int) -> ArrayMesh:

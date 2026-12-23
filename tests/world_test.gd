@@ -343,7 +343,7 @@ func _test_ambience(view: Node3D) -> void:
 	var day_light := 0.0
 	var night_light := 10.0
 	for t in range(0, 900, 6):
-		ambience.update(t, 1.0, eye, eye, t % 12 == 0)
+		ambience.update(t, 1.0, eye, eye)
 		var light: float = view.sun.light_energy + view.environment.ambient_light_energy
 		_check(is_finite(light) and view.sun.basis.is_finite(), "lumière invalide à %d s" % t)
 		day_light = maxf(day_light, light)

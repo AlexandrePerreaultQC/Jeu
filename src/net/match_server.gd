@@ -14,6 +14,7 @@ const CreatureDirector := preload("res://src/creatures/creature_director.gd")
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
 const PUBLIC_EVENTS := ["died", "gates", "over"]
+const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused"]
 
 var sim: MatchSim
 var bots: BotDirector
@@ -75,7 +76,7 @@ func tick() -> void:
 
 
 func _concerns(e: Dictionary, f: Fighter) -> bool:
-	if e.t == "tired" or e.t == "interrupted" or e.t == "crime" or e.t == "forgiven" or e.t == "traded":
+	if e.t in PRIVATE_EVENTS:
 		return e.id == f.id
 	if e.t in PUBLIC_EVENTS or e.get("id", 0) == f.id or e.get("by", 0) == f.id:
 		return true
@@ -120,6 +121,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
 					"weapon": o.weapon(), "armor": o.armor, "human": o.human, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw,
+					"crouch": o.crouched,
 					"stowed": o.weapons[1 - o.active_slot],
 					"mount": o.mount.kind if o.mount != null else ""})
 	var loot: Array[Dictionary] = []
@@ -129,10 +131,10 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"arrows": f.arrows, "bandages": f.bandages, "supplies": f.supplies.duplicate(),
 			"heal_left": f.heal_left, "heal_item": f.heal_item,
 			"cooldown": f.cooldown, "draw": f.draw, "kills": f.kills, "rank": f.rank, "alive": f.alive,
-			"shield": f.shield, "stamina": f.stamina, "windup": f.windup_left,
+			"shield": f.shield, "stamina": f.stamina, "winded": f.winded, "windup": f.windup_left,
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
-			"hidden": sim.is_hidden(f), "wanted": f.wanted,
+			"hidden": sim.is_hidden(f), "crouched": f.crouched, "wanted": f.wanted,
 			"wanted_left": clampf(f.wanted_until - sim.time, 0.0, Catalog.WANTED_SECONDS) if f.wanted else 0.0,
 			"mount": f.mount.kind if f.mount != null else "",
 			"mount_hp": f.mount.hp if f.mount != null else 0.0,
@@ -191,7 +193,8 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 		if typeof(msg.get(key)) != TYPE_VECTOR3 or not (msg[key] as Vector3).is_finite():
 			return
 	if typeof(msg.get("run")) != TYPE_BOOL or typeof(msg.get("attack")) != TYPE_BOOL \
-			or typeof(msg.get("block", false)) != TYPE_BOOL:
+			or typeof(msg.get("block", false)) != TYPE_BOOL \
+			or typeof(msg.get("crouch", false)) != TYPE_BOOL:
 		return
 	var aim: Vector3 = msg.aim
 	if aim.length_squared() < 0.0001 or aim.length_squared() > 4.0:
@@ -200,6 +203,7 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 	f.intent.move_dir = Vector3(dir.x, 0.0, dir.z).limit_length(1.0)
 	f.intent.run = msg.run
 	f.intent.block = msg.get("block", false)
+	f.intent.crouch = msg.get("crouch", false)
 	f.intent.aim = aim.normalized()
 	_held[f.id] = msg.attack
 	if msg.attack:

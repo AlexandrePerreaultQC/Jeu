@@ -191,14 +191,11 @@ func _update_ambience(delta: float) -> void:
 	if _ambience == null or player == null:
 		return
 	_clock += delta
-	var hidden := false
-	if client != null:
-		if client.winner_id == 0 and absf(client.time - _clock) > 0.5:
-			_clock = client.time
-		hidden = client.me.alive and client.me.get("hidden", false)
+	if client != null and client.winner_id == 0 and absf(client.time - _clock) > 0.5:
+		_clock = client.time
 	var camera := get_viewport().get_camera_3d()
 	_ambience.update(_clock, delta, player.global_position,
-			camera.global_position if camera != null else player.global_position, hidden)
+			camera.global_position if camera != null else player.global_position)
 
 
 func _physics_process(delta: float) -> void:
@@ -213,7 +210,7 @@ func _physics_process(delta: float) -> void:
 	if player.controls_enabled:
 		client.send_move(player.move_dir, player.wants_run, player.aim_direction(),
 				player.wants_attack, player.global_position,
-				player.wants_block)
+				player.wants_block, player.crouching)
 	var near := PackedVector3Array()
 	if player.controls_enabled:
 		for at in seen:

@@ -8,6 +8,27 @@ const Rules := preload("res://src/game/rules.gd")
 const RAISE := 0.7          ## part de l'élan passée à armer, le reste à frapper
 const RECOIL_SECONDS := 0.22
 const HIPS := Vector3(0, 0.9, 0)
+const CROUCH_BLEND := 0.15  ## secondes pour s'accroupir ou se relever
+## Jambes pliées (radians), un genou un peu devant l'autre : cuisses vers l'avant et
+## tibias repliés. Réglés pour que les pieds touchent le sol avec Rules.CROUCH_DROP.
+const CROUCH_THIGH: Array[float] = [1.3, 0.9]
+const CROUCH_KNEE: Array[float] = [2.0, 2.05]
+
+## Comment chaque arme se porte au repos, à la marche et à la course.
+## arm : [min, max] de l'avancée du bras ; out : bras écarté du corps ; pitch : hausse de
+## l'arme dans le monde (0 = pointée devant, PI/2 = dressée) ; yaw : pointe vers
+## l'extérieur ; roll : autour de l'axe de l'arme ; fist : orientation du poing fermé.
+const CARRY := {
+	"sword": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.5, "yaw": 0.36, "roll": 0.75},
+	"dagger": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.35, "yaw": 0.4, "roll": 0.7},
+	"axe": {"arm": [0.1, 0.45], "out": 0.16, "pitch": 0.95, "yaw": 0.2, "roll": 0.0},
+	"spear": {"arm": [0.1, 0.45], "out": 0.18, "pitch": 1.36, "yaw": 0.0, "roll": 0.0},
+	# Arc : bras le long du corps, arc presque debout, corde vers l'extérieur.
+	"bow": {"arm": [0.02, 0.3], "out": 0.2, "pitch": 1.12, "yaw": 0.0, "roll": -1.15},
+	# Arbalète : basse, pointée devant et vers le sol. Sa crosse suit l'axe -Y.
+	"crossbow": {"arm": [0.15, 0.45], "out": 0.16, "pitch": 1.15, "yaw": 0.12, "roll": 0.0,
+			"fist": Vector3(PI * 0.5, 0, 0)},
+}
 
 var equipped := ""          ## arme de l'ensemble en main ("fists" si la case est vide)
 var shown := "fists"        ## arme dessinée en ce moment
@@ -131,24 +152,23 @@ func roll_transform(yaw: float) -> Transform3D:
 	return Transform3D(turn, HIPS - turn * HIPS + Vector3.DOWN * 0.12 * sin(k * PI))
 
 
+## Cuisse « i » (0 ou 1) : de la marche (walk) à la pose accroupie selon k (0 à 1).
+static func crouch_leg(i: int, walk: float, k: float) -> float:
+	return lerpf(walk, CROUCH_THIGH[i] + walk * 0.35, k)
+
+
+## Genou « i » : le tibia replié sous la cuisse.
+static func crouch_knee(i: int, k: float) -> float:
+	return -CROUCH_KNEE[i] * k
+
+
 ## Port d'une arme au repos et à la marche : [rotation x du bras droit, inclinaison de
-## l'arme]. L'arc et l'arbalète se tiennent l'avant-bras avancé. Sans effet cumulé : on
-## peut redonner au bras la valeur rendue (le joueur la relit à chaque image).
+## l'arme]. Sans effet cumulé : on peut redonner au bras la valeur rendue (le joueur la
+## relit à chaque image).
 static func carry(weapon: String, base_r: float) -> Vector2:
-	match weapon:
-		"bow":
-			var x := clampf(base_r, 0.6, 0.85)
-			return Vector2(x, PI * 0.5 - x) # arc vertical
-		"crossbow":
-			var x := clampf(base_r, 0.45, 0.7)
-			return Vector2(x, 1.2 - x) # pointée devant, un peu vers le sol
-		"spear":
-			var back := maxf(base_r, -0.1)
-			return Vector2(back, 1.3 - maxf(back, 0.0))
-	# Lame ou fer dressés vers l'avant. Le bras armé balance peu en arrière : sinon
-	# l'arme traverse l'avant-bras pendant la marche.
-	var arm := maxf(base_r, -0.1)
-	return Vector2(arm, 1.15 - maxf(arm, 0.0) * 0.6)
+	var held: Dictionary = CARRY.get(weapon, CARRY.sword)
+	var x := clampf(base_r, held.arm[0], held.arm[1])
+	return Vector2(x, float(held.pitch) - x)
 
 
 ## Pose voulue. base_l, base_r : rotation x des bras donnée par la marche ; rest_hand :
@@ -157,11 +177,13 @@ static func carry(weapon: String, base_r: float) -> Vector2:
 func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 	var p := {"la": Vector3(base_l, 0, 0), "ra": Vector3(base_r, 0, 0), "hand": rest_hand,
 			"aim": Vector3.ZERO, "shield": _rest_shield(base_l), "twist": 0.0, "lean": 0.0,
-			"lunge": 0.0, "legs": NAN}
+			"lunge": 0.0, "legs": NAN, "aimed": 0.0, "free": 1.0}
+	p.ra.z = CARRY.get(shown, {}).get("out", 0.0) # arme : bras un peu écarté du corps
 	if _roll >= 0.0:
 		p.la = Vector3(1.3, -0.4, 0)
 		p.ra = Vector3(1.3, 0.4, 0)
 		p.legs = 1.5
+		p.free = 0.0
 		return p
 	if _swap >= 0.0 and attack < 0.0:
 		var down := 1.0 - absf(_swap / Rules.SWAP_SECONDS * 2.0 - 1.0)
@@ -172,6 +194,7 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 	var shouldered: bool = _aim_k > 0.0 and Rules.WEAPONS.get(shown, {}).get("speed", 0.0) > 0.0
 	if shouldered:
 		# Bras tendus vers la cible.
+		p.aimed = _aim_k
 		var up := 1.57 + elevation
 		p.ra = (p.ra as Vector3).lerp(Vector3(up, 0, 0), _aim_k)
 		p.la = (p.la as Vector3).lerp(Vector3(up, -0.4, 0), _aim_k)
@@ -181,7 +204,14 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 			p.la = Vector3(up - 0.3 * draw, -0.4 - 0.6 * draw, 0)
 			p.twist -= 0.3 * draw
 	if attack >= 0.0 and not shouldered:
+		var carried: float = (p.ra as Vector3).x
 		_attack_pose(p)
+		if Rules.WEAPONS.get(shown, {}).get("speed", 0.0) > 0.0:
+			p.aimed = clampf(((p.ra as Vector3).x - carried) / maxf(1.57 - carried, 0.1), 0.0, 1.0)
+		else:
+			# Le poignet quitte son port le temps du coup.
+			p.free = 1.0 - smoothstep(0.0, 0.3, attack / float(Rules.WEAPONS[attack_weapon].windup)) \
+					* (1.0 - smoothstep(0.0, 1.0, (attack - float(Rules.WEAPONS[attack_weapon].windup)) / Rules.RECOVERY))
 	if _recoil >= 0.0:
 		var s := sin(_recoil / RECOIL_SECONDS * PI)
 		p.lean += 0.16 * s
@@ -194,6 +224,7 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 		p.la = (p.la as Vector3).lerp(Vector3(0.45 + w, 0, -1.35), k)
 		p.ra = (p.ra as Vector3).lerp(Vector3(0.45 - w, 0, 1.35), k)
 		p.hand = lerpf(p.hand, -0.5, k)
+		p.free *= 1.0 - k
 		p.aim = Vector3.ZERO
 		p.lean = lerpf(p.lean, 0.42 + w, k)
 		p.twist = lerpf(p.twist, w * 2.0, k)
@@ -268,6 +299,7 @@ func _rest_shield_at(arm: Vector3) -> Transform3D:
 
 
 func _guard_pose(p: Dictionary, k: float) -> void:
+	p.free = 1.0 - k
 	var la := Vector3(1.15, -0.6, 0)
 	if _on_arm() and shield > 0:
 		p.la = (p.la as Vector3).lerp(la, k)
@@ -344,10 +376,18 @@ static func hand_basis(p: Dictionary, arm: Basis, weapon: String) -> Basis:
 		if weapon == "axe":
 			across = across * Basis(Vector3.BACK, PI * 0.75) # fer devant et vers le haut
 		return across
-	var held := Basis(Vector3.RIGHT, p.hand)
+	var carried: Dictionary = CARRY.get(weapon, {})
+	var free: float = p.free * (1.0 - p.aimed)
+	var roll: float = carried.get("roll", 0.0) * free
 	if weapon == "bow":
-		# La corde passe à côté de l'avant-bras : vers l'extérieur au repos, vers la main
-		# gauche quand le bras est tendu pour tirer.
+		# Au port, la corde est dehors ; bras tendu pour tirer, elle passe vers la main
+		# gauche (réglage de la visée).
 		var drawn := clampf(((p.ra as Vector3).x - 0.85) / 0.72, 0.0, 1.0)
-		held = held * Basis(Vector3.BACK, lerpf(-1.05, 0.8, drawn))
-	return held
+		roll = lerpf(carried.roll, lerpf(-1.05, 0.8, drawn), p.aimed)
+	return Basis(Vector3.UP, -float(carried.get("yaw", 0.0)) * free) \
+			* Basis(Vector3.RIGHT, p.hand) * Basis(Vector3.BACK, roll)
+
+
+## Orientation du poing fermé autour de la poignée de cette arme.
+static func fist_basis(weapon: String) -> Basis:
+	return Basis.from_euler(CARRY.get(weapon, {}).get("fist", Vector3.ZERO))

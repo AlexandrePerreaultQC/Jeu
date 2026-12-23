@@ -15,14 +15,12 @@ const Population := preload("res://src/creatures/population.gd")
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
 const CHEST := 1.0           ## hauteur de la ligne de vue en mêlée
-const CLAIM_SPEED := Rules.RUN_SPEED * 1.15
+const CLAIM_SLACK := 1.15   ## tolérance sur la vitesse des humains
 const CLAIM_MARGIN := 1.0
 const CLAIM_BANK := 0.5      ## secondes d'avance au plus, pour les paquets groupés
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const AIR_HEIGHT := 1.5      ## au-dessus du sol : en l'air, pas de roulade
 const MATE_GAP := 1.6         ## écart entre coéquipiers au départ
-const HIDE_SPEED := Rules.WALK_SPEED * 0.5 ## plus vite, un buisson remue et trahit
-const HIDE_AGAIN := 3.0      ## secondes sans coup donné ni reçu avant d'être de nouveau caché
 const TIRED_EVERY := 0.5     ## secondes entre deux événements « tired »
 
 var data: IslandData
@@ -288,12 +286,14 @@ func _update_awake() -> void:
 
 func _act(f: Fighter, dt: float) -> void:
 	_count_down(f, dt)
+	_breathe(f)
 	var i := f.intent
 	if i.mount:
 		i.mount = false
 		Riding.toggle(self, f)
 	if f.mount != null:
 		Riding.restrain(f)
+	f.crouched = _crouches(f) # avant le ramassage : un témoin juge la posture
 	_read_block(f, dt)
 	# L'échange attend la fin du geste en cours.
 	if i.slot >= 0:
@@ -315,9 +315,9 @@ func _act(f: Fighter, dt: float) -> void:
 	if i.trade >= 0:
 		Trading.trade(self, f, i.trade, i.trade_with)
 		i.trade = -1
-	# La touche de ramassage ouvre d'abord le coffre à portée.
+	# La touche de ramassage ouvre d'abord le coffre à portée (voir Chests.first).
 	if i.pickup == Rules.PICK_NEAREST:
-		var chest := chests.available(self, f)
+		var chest := chests.first(self, f)
 		if not chest.is_empty():
 			i.open = chest.id
 			i.pickup = -1
@@ -330,8 +330,10 @@ func _act(f: Fighter, dt: float) -> void:
 	if i.heal:
 		var kind := i.heal_item if i.heal_item != "" \
 				else Rules.best_supply(f.supplies, Rules.MAX_HP - f.hp)
-		if f.supplies.get(kind, 0) > 0 and f.hp < Rules.MAX_HP and f.heal_left <= 0.0 \
-				and f.swing == "" and f.stagger_left <= 0.0 and f.roll_left <= 0.0:
+		var why := _heal_refusal(f, kind)
+		if why != "":
+			events.append({"t": "heal_refused", "id": f.id, "why": why})
+		else:
 			f.heal_item = kind
 			f.heal_left = Rules.CONSUMABLES[kind].seconds
 			f.heal_drift = 0.0
@@ -351,6 +353,30 @@ func _act(f: Fighter, dt: float) -> void:
 		f.heal_left = 0.0 # lever la garde annule le soin, sans consommer le bandage
 
 
+## Pourquoi ce soin ne peut pas commencer ; "" s'il le peut (textes : hud.gd).
+func _heal_refusal(f: Fighter, kind: String) -> String:
+	if f.hp >= Rules.MAX_HP:
+		return "full"
+	if f.supplies.get(kind, 0) <= 0:
+		return "empty"
+	if f.heal_left > 0.0:
+		return "healing"
+	if f.swing != "" or f.stagger_left > 0.0 or f.roll_left > 0.0:
+		return "busy"
+	return ""
+
+
+## Accroupi s'il le veut ; frapper, viser, garder, rouler, courir ou nager relèvent.
+## En selle, on ne s'accroupit pas.
+func _crouches(f: Fighter) -> bool:
+	var i := f.intent
+	if not i.crouch or i.attack or i.block or f.swing != "" or f.draw >= 0.0 \
+			or f.roll_left > 0.0 or f.stagger_left > 0.0 or f.mount != null \
+			or (i.run and i.move_dir != Vector3.ZERO):
+		return false
+	return data.height_at(f.pos.x, f.pos.z) >= SWIM_Y or f.pos.y > SWIM_Y + 0.15
+
+
 func _count_down(f: Fighter, dt: float) -> void:
 	f.cooldown = _less(f.cooldown, dt)
 	f.stowed_cooldown = _less(f.stowed_cooldown, dt)
@@ -360,6 +386,14 @@ func _count_down(f: Fighter, dt: float) -> void:
 	f.roll_left = _less(f.roll_left, dt)
 	f.roll_wait = _less(f.roll_wait, dt)
 	f.stamina_wait = _less(f.stamina_wait, dt)
+
+
+## À bout de souffle (quelle qu'en soit la cause), on ne court plus avant RUN_REARM.
+static func _breathe(f: Fighter) -> void:
+	if f.stamina < 0.001:
+		f.winded = true
+	elif f.stamina >= Rules.RUN_REARM - 0.001:
+		f.winded = false
 
 
 ## Minuterie diminuée de dt ; les restes d'arrondi valent zéro.
@@ -428,7 +462,7 @@ func _tired(f: Fighter) -> void:
 ## Roulade demandée et possible : refusée dans la mer profonde ou en l'air.
 func _start_roll(f: Fighter) -> void:
 	var floor_y := ground.ground_y(f.pos.x, f.pos.z)
-	var deep := data.height_at(f.pos.x, f.pos.z) < SWIM_Y and f.pos.y <= SWIM_Y + 0.15
+	var deep := _swims(f)
 	if deep or f.pos.y > floor_y + AIR_HEIGHT:
 		return
 	f.roll_wait = 0.0
@@ -442,6 +476,7 @@ func _start_roll(f: Fighter) -> void:
 		dir = Vector3.BACK.rotated(Vector3.UP, f.heading)
 	f.roll_dir = dir.normalized()
 	f.roll_left = Rules.ROLL_SECONDS
+	f.crouched = false
 	f.heal_left = 0.0
 	f.draw = -1.0
 	f.guard = false
@@ -452,21 +487,19 @@ func _start_roll(f: Fighter) -> void:
 func _move(f: Fighter, dt: float) -> void:
 	var i := f.intent
 	var before := f.pos
+	var fighter := f.kind == ""
+	var sprint := i.run and not (fighter and f.winded)
+	var hp := f.hp if fighter else Rules.MAX_HP
 	if f.human:
 		if i.has_claim:
 			i.has_claim = false
 			_apply_claim(f, i.claim)
-		var rate := CLAIM_SPEED
-		if f.mount != null:
-			rate = float(Riding.stats(f.mount.kind).run) * 1.15
-		elif f.roll_left > 0.0:
-			rate = Rules.ROLL_SPEED * 1.15
-		elif f.guard:
-			rate = Rules.GUARD_SPEED * 1.15
-		elif f.aiming:
-			rate = Rules.AIM_SPEED * 1.15
-		elif f.draw >= 0.0:
-			rate = Rules.DRAW_SPEED * 1.15
+		# La course n'est permise que si le client la demande et a du souffle.
+		var rate := Rules.ROLL_SPEED if f.roll_left > 0.0 else Rules.move_speed(sprint,
+				false, f.guard, false, false, f.aiming, f.draw >= 0.0, f.crouched, hp)
+		if f.mount != null: # le souffle et les blessures du cavalier ne freinent pas le cheval
+			rate = Riding.stats(f.mount.kind).run
+		rate *= CLAIM_SLACK
 		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,
 				CLAIM_MARGIN + rate * CLAIM_BANK)
 	else:
@@ -479,8 +512,8 @@ func _move(f: Fighter, dt: float) -> void:
 			if f.mount != null:
 				speed = Riding.speed(Riding.stats(f.mount.kind), i.run, f.stagger_left > 0.0)
 			elif not rolling:
-				speed = Rules.move_speed(i.run, f.heal_left > 0.0, f.guard, f.swing != "",
-						f.stagger_left > 0.0, false, f.draw >= 0.0) \
+				speed = Rules.move_speed(sprint, f.heal_left > 0.0, f.guard, f.swing != "",
+						f.stagger_left > 0.0, false, f.draw >= 0.0, f.crouched, hp) \
 						* Rules.pace_factor(dir, i.aim) * f.pace
 			var step := dir * speed * (minf(dt, f.roll_left) if rolling else dt)
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir.
@@ -502,6 +535,12 @@ func _move(f: Fighter, dt: float) -> void:
 			f.pos = to
 	var moved := Vector2(f.pos.x - before.x, f.pos.z - before.z)
 	f.speed = moved.length() / dt
+	# Une course qui coûte : demandée, permise et réellement plus rapide que la marche.
+	# La position d'un humain arrive par paquets : sa demande de marche suffit.
+	f.running = fighter and sprint and f.mount == null and f.roll_left <= 0.0 \
+			and (moved.length_squared() > 0.000001
+					or (f.human and i.move_dir.length_squared() > 0.01)) \
+			and _faster_than_walk(f) and not _swims(f)
 	if f.heal_left > 0.0 and f.roll_left <= 0.0:
 		f.heal_drift = maxf(f.heal_drift + moved.length()
 				- Rules.WALK_SPEED * Rules.HEAL_PACE * dt, 0.0)
@@ -515,6 +554,16 @@ func _move(f: Fighter, dt: float) -> void:
 	if (i.attack or f.guard or f.aiming or f.swing != "" or f.draw >= 0.0 or backing) \
 			and (i.aim.x != 0.0 or i.aim.z != 0.0):
 		f.heading = atan2(-i.aim.x, -i.aim.z)
+
+
+## Aucun geste ne ramène la course au pas.
+static func _faster_than_walk(f: Fighter) -> bool:
+	return Rules.move_speed(true, f.heal_left > 0.0, f.guard, f.swing != "",
+			f.stagger_left > 0.0, f.aiming, f.draw >= 0.0, f.crouched) > Rules.WALK_SPEED
+
+
+func _swims(f: Fighter) -> bool:
+	return data.height_at(f.pos.x, f.pos.z) < SWIM_Y and f.pos.y <= SWIM_Y + 0.15
 
 
 ## Écarte les vivants qui se chevauchent. Le serveur ne déplace jamais un humain
@@ -626,6 +675,7 @@ func _start_attack(f: Fighter) -> void:
 		return
 	f.heal_left = 0.0 # attaquer annule le soin sans consommer le bandage
 	f.guard = false
+	f.crouched = false
 	f.cooldown = stats.cooldown
 	if Rules.can_draw(key): # on bande ; le trait part au relâchement
 		f.draw = 0.0
@@ -708,12 +758,12 @@ func _impact(f: Fighter) -> void:
 				+ (aim.y / level * best_dist if level > 0.1 else 0.0)
 		best = Riding.part(self, best, height)
 		if level > 0.1 and best.upright:
-			head = Rules.is_head(height - best.lift)
+			head = Rules.is_head(height - best.lift, best.tall - best.height())
 		_hit(best, f.id, float(stats.damage) * Riding.charge(f), key,
 				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head)
 
 
-## Soin en cours et retour de l'endurance.
+## Soin en cours, course et retour de l'endurance.
 func _recover(f: Fighter, dt: float) -> void:
 	if f.heal_left > 0.0:
 		f.heal_left -= dt
@@ -729,13 +779,14 @@ func _recover(f: Fighter, dt: float) -> void:
 			f.guard = false
 			f.guard_lock = 1
 		return
+	if f.running:
+		f.stamina = maxf(f.stamina - Rules.RUN_DRAIN * dt, 0.0)
+		f.stamina_wait = Rules.STAMINA_DELAY
+		_breathe(f)
+		return
 	if f.stamina_wait > 0.0 or f.draw >= 0.0 or f.swing != "" or f.roll_left > 0.0 or f.stamina >= Rules.MAX_STAMINA:
 		return
-	var rate := Rules.STAMINA_REGEN
-	if f.mount == null and f.intent.run and f.intent.move_dir.length_squared() > 0.01 and f.heal_left <= 0.0 \
-			and f.stagger_left <= 0.0:
-		rate = Rules.STAMINA_REGEN_RUN
-	f.stamina = minf(f.stamina + rate * dt, Rules.MAX_STAMINA)
+	f.stamina = minf(f.stamina + Rules.STAMINA_REGEN * dt, Rules.MAX_STAMINA)
 
 
 func _shoot(f: Fighter, key: String, stats: Dictionary, aim: Vector3) -> void:
@@ -814,7 +865,8 @@ func _head_shot(a: Dictionary, target: Fighter) -> bool:
 	var to := Vector2(target.pos.x - a.from.x, target.pos.z - a.from.z)
 	var t := maxf(to.dot(flat) / flat.length_squared(), 0.0)
 	return (flat * t).distance_to(to) <= Rules.HEAD_RADIUS \
-			and Rules.is_head(Rules.arrow_point(a.from, a.dir, a.speed, t).y - target.pos.y - target.lift)
+			and Rules.is_head(Rules.arrow_point(a.from, a.dir, a.speed, t).y - target.pos.y - target.lift,
+					target.tall - target.height())
 
 
 ## Coup d'arme : la garde puis les dégâts sont appliqués à la fin du tic, tous
@@ -953,6 +1005,7 @@ func _stagger(f: Fighter, seconds: float) -> void:
 	f.recover_left = 0.0
 	f.heal_left = 0.0
 	f.guard = false
+	f.crouched = false
 
 
 func _mist_damage(f: Fighter, dt: float) -> void:
@@ -1055,6 +1108,7 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	f.roll_wait = 0.0
 	f.guard = false
 	f.aiming = false
+	f.crouched = false
 	f.draw = -1.0
 	var died := {"t": "died", "id": f.id, "by": by, "cause": cause, "rank": f.rank}
 	if by != 0 and being(by).kind != "":
@@ -1165,12 +1219,19 @@ func _take(item: Dictionary, taken: int) -> void:
 
 # --- Recherche --------------------------------------------------------------
 
-## Caché : dans un buisson, presque immobile, sans coup récent donné ni reçu.
+## Caché : dans un buisson (ou, accroupi, dans les hautes herbes), presque immobile,
+## sans coup récent donné ni reçu. Accroupi, la marche est déjà bornée par le serveur :
+## sa vitesse mesurée, hachée par le réseau, n'est pas rejugée.
 func is_hidden(f: Fighter) -> bool:
-	return f.speed <= HIDE_SPEED and f.roll_left <= 0.0 and f.mount == null \
-			and time - f.last_hurt_time >= HIDE_AGAIN \
-			and time - _struck_at.get(f.id, -1000.0) >= HIDE_AGAIN \
-			and ground.in_bush(f.pos)
+	return (f.crouched or f.speed <= Rules.HIDE_SPEED) and f.roll_left <= 0.0 and f.mount == null \
+			and time - f.last_hurt_time >= Rules.HIDE_AGAIN \
+			and time - _struck_at.get(f.id, -1000.0) >= Rules.HIDE_AGAIN \
+			and ground.in_cover(f.pos, f.crouched)
+
+
+## Part de la portée de vue qui vaut contre lui : accroupi, on se remarque moins.
+func sight_factor(f: Fighter) -> float:
+	return Rules.CROUCH_SIGHT if f.crouched else 1.0
 
 
 ## Vivants à moins de radius (distance horizontale). Cinquante combattants :

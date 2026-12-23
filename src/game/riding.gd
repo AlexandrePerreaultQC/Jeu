@@ -141,6 +141,6 @@ static func part(sim: RefCounted, target: Fighter, height: float) -> Fighter:
 ## Hauteur de ce que les flèches peuvent toucher, cavalier compris.
 static func top(sim: RefCounted, target: Fighter) -> float:
 	if target.rider == 0:
-		return target.lift + target.tall
+		return target.lift + target.height()
 	var rider: Fighter = sim.being(target.rider)
-	return rider.lift + rider.tall
+	return rider.lift + rider.height()

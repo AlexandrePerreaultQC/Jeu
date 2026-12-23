@@ -131,6 +131,7 @@ func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDS
 	await _wait(0.5)
 	_check(view.mist.inside, "le joueur hors du cercle est dans la brume")
 	await _combat(client, view, hud, player)
+	await _armor(client, view, player)
 	# Repères : boussole (nord vers -Z) et annonces de l'ouverture.
 	var compass: Control = hud._compass
 	compass.point(Vector3.FORWARD, Vector3(0, 0, 100), false)
@@ -192,6 +193,27 @@ func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDS
 	_check(root.get_child_count() == before, "scène entièrement libérée")
 
 
+## L'armure portée se voit sur le joueur et sur les autres, et change avec le niveau.
+func _armor(client, view: Node3D, player: FakePlayer) -> void:
+	var seen := {}
+	for level: int in [1, 2, 3, 0]:
+		client.me.armor = level
+		client.fighters[2].armor = level
+		await _wait(0.1)
+		var pieces := {}
+		for piece: Dictionary in view._armor_nodes:
+			if piece.node.mesh != null:
+				pieces[piece.part] = piece.node.mesh
+		if level == 0:
+			_check(pieces.is_empty(), "armure retirée du joueur")
+		else:
+			_check(pieces.has("torso") and pieces.has("head"), "armure niveau %d du joueur" % level)
+		var other: MeshInstance3D = view._fighters[2]._torso
+		_check(not seen.has(other.mesh), "buste distinct au niveau %d" % level)
+		seen[other.mesh] = true
+	_check(view._armor_nodes[0].node.get_parent() == player.body(), "armure accrochée au joueur")
+
+
 ## Nouveaux états et signaux pour les cinquante combattants.
 func _combat(client, view: Node3D, hud: CanvasLayer, player: FakePlayer) -> void:
 	for id in range(2, 52):
@@ -206,7 +228,16 @@ func _combat(client, view: Node3D, hud: CanvasLayer, player: FakePlayer) -> void
 		client.fighter_blocked.emit(id, 1 if id != 1 else 2, id % 3 == 0, id % 7 == 0)
 		client.fighter_rolled.emit(id, Vector3(sin(id), 0, cos(id)))
 	client.too_tired.emit()
+	client.me.hidden = true
+	client.me.crouched = true
+	client.heal_refused.emit("full")
 	await _wait(0.2)
+	_check(hud._stealth_label.text == "Caché · accroupi" and hud._call_label.visible,
+			"indicateur caché et soin refusé")
+	client.me.hidden = false
+	client.me.crouched = false
+	await _wait(0.05)
+	_check(hud._stealth_label.text == "Visible", "indicateur visible")
 	_check(not player.body().transform.is_equal_approx(Transform3D.IDENTITY), "le joueur roule")
 	_check(hud._stamina_bar.value == 12.0, "barre d'endurance")
 	await _wait(0.5)

@@ -109,6 +109,17 @@ func available(sim: RefCounted, f: Fighter) -> Dictionary:
 	return found
 
 
+## Le coffre que la touche de ramassage ouvre d'ici. Un objet libre à portée passe avant le
+## coffre d'autrui : on ne vole pas sans l'avoir voulu.
+func first(sim: RefCounted, f: Fighter) -> Dictionary:
+	var chest := available(sim, f)
+	if chest.is_empty() or chest.village < 0:
+		return chest
+	var item: Dictionary = Rules.nearest_pickup(f.pos, sim.loot_near(f.pos, Rules.PICKUP_RANGE),
+			f.armor, f.supplies, f.arrows, f.shield)
+	return {} if not item.is_empty() and item.owner < 0 else chest
+
+
 ## Ouvre ce coffre, s'il est à portée. Chez des habitants, c'est un vol.
 func open(sim: RefCounted, f: Fighter, id: int) -> bool:
 	var chest := available(sim, f)
@@ -165,5 +176,5 @@ func open_ids(pos: Vector3, radius: float) -> PackedInt32Array:
 
 ## Invite à l'écran : {} sans coffre à portée, sinon {owned : l'ouvrir est un vol}.
 func prompt(sim: RefCounted, f: Fighter) -> Dictionary:
-	var chest := available(sim, f)
+	var chest := first(sim, f)
 	return {} if chest.is_empty() else {"owned": chest.village >= 0}

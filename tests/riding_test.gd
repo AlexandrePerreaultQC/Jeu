@@ -12,6 +12,7 @@ func _tests() -> void:
 	_test_speed()
 	_test_claims()
 	_test_saddle_limits()
+	_test_rider_on_foot_rules()
 	_test_blows()
 	_test_charge()
 	_test_fall()
@@ -145,6 +146,30 @@ func _test_saddle_limits() -> void:
 	f.intent.mount = true
 	_run_for(4.0)
 	_check(f.mount != null and f.hp == 40.0 and f.supplies.bandage == 1, "soin poursuivi en selle")
+
+
+## En selle : pas accroupi ni caché ; le galop ne coûte rien, même blessé et à bout de souffle.
+func _test_rider_on_foot_rules() -> void:
+	var f := _rider("horse", 0)
+	f.awake = true
+	f.hp = 10.0
+	f.stamina = 0.0
+	f.winded = true
+	var from := f.pos
+	for k in 20:
+		f.engaged_until = 1e9
+		f.intent.crouch = true
+		f.intent.run = true
+		f.intent.move_dir = Vector3.RIGHT
+		_server.sim.step()
+		_check(not f.crouched and not f.running, "accroupi ou essoufflé par le galop")
+	var gone := Vector2(f.pos.x - from.x, f.pos.z - from.z).length()
+	_check(absf(gone - float(Riding.stats("horse").run)) < 0.8, "cavalier blessé : %.1f m" % gone)
+	_check(f.stamina > 0.0, "l'endurance ne revient pas en selle")
+	f.intent.run = false
+	f.intent.move_dir = Vector3.ZERO
+	_run_for(4.0)
+	_check(not f.crouched and not _server.sim.is_hidden(f), "cavalier accroupi ou caché")
 
 
 ## Un coup à hauteur d'homme touche le cavalier, un coup bas la monture.

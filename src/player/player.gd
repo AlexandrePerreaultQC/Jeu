@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## le joueur local, les bots et le réseau l'écriront de la même façon.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 
@@ -35,6 +36,7 @@ const FOV := 70.0
 const AIM_FOV := 48.0
 const PIVOT_HEIGHT := 2.25    ## la visée, au centre de l'écran, passe au-dessus de la tête
 const AIM_PIVOT_HEIGHT := 2.0
+const CROUCH_CAMERA_DROP := 0.35 ## la caméra descend un peu avec le joueur accroupi
 const RESCUE_DEPTH := 3.0     ## sous le relief de plus que cela : on replace le joueur
 
 ## À fixer avant add_child : clavier, souris et caméra.
@@ -48,6 +50,9 @@ var wants_run := false
 var wants_descend := false   ## vol libre seulement
 var wants_attack := false    ## maintenu
 var wants_block := false     ## maintenu
+var wants_crouch := false    ## bascule (C) ; courir ou sauter relève
+var crouching := false       ## réellement accroupi en ce moment
+var crouch_blend := 0.0      ## 0 debout à 1 accroupi, pour la pose
 var combat: Dictionary = {}  ## copie de client.me ; vide en promenade
 var controls_enabled := true ## faux après la mort
 var healing := false         ## un soin en cours empêche de courir
@@ -74,6 +79,7 @@ var _arm: SpringArm3D
 var _camera: Camera3D
 var _model: Node3D
 var _legs: Array[Node3D] = []
+var _knees: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _phase := 0.0
 var _hand: Node3D
@@ -274,6 +280,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_F and allow_fly:
 			set_flying(not flying)
 		elif controls_enabled:
+			if event.physical_keycode == KEY_C and not allow_fly: # en promenade, C : descendre
+				wants_crouch = not wants_crouch
 			# 1, 2 : armes ; 3, 4, 5 : soins (ordre de Rules.CONSUMABLES). G tenu : jeter.
 			var number: int = NUMBER_KEYS.find(event.physical_keycode)
 			if number >= 0:
@@ -382,8 +390,14 @@ func _ground_speed() -> float:
 				and Rules.can_guard(weapon if weapon != "" else "fists", combat.shield)
 		swinging = combat.windup > 0.0
 		staggered = combat.stagger > 0.0
-	return Rules.move_speed(wants_run, healing, guarding, swinging, staggered, aiming,
-			_drawing())
+	return Rules.move_speed(_may_run(), healing, guarding, swinging, staggered, aiming,
+			_drawing(), crouching, combat.get("hp", Rules.MAX_HP))
+
+
+## Course voulue et souffle suffisant (le serveur juge de même).
+func _may_run() -> bool:
+	return wants_run and (combat.is_empty() or (not combat.get("winded", false)
+			and combat.get("stamina", Rules.MAX_STAMINA) > 0.0))
 
 
 ## L'arc est bandé, ou va l'être : sans attendre le serveur.
@@ -394,6 +408,20 @@ func _drawing() -> bool:
 		return false
 	return combat.get("draw", -1.0) >= 0.0 or (wants_attack and combat.cooldown <= 0.0
 			and combat.stamina >= Rules.WEAPONS[combat.weapons[combat.slot]].cost)
+
+
+## Mêmes conditions que le serveur (MatchSim._crouches).
+func _update_crouch(delta: float) -> void:
+	if not controls_enabled or wants_jump or not ride.is_empty() \
+			or (wants_run and move_dir != Vector3.ZERO):
+		wants_crouch = false
+	crouching = wants_crouch and not flying and not swimming and _roll_left <= 0.0 \
+			and not wants_attack and not wants_block
+	if crouching and not combat.is_empty():
+		crouching = combat.windup <= 0.0 and combat.stagger <= 0.0 and combat.roll_left <= 0.0 \
+				and combat.get("draw", -1.0) < 0.0
+	crouch_blend = 0.0 if not ride.is_empty() else move_toward(crouch_blend,
+			1.0 if crouching else 0.0, delta / CombatAnim.CROUCH_BLEND)
 
 
 # --- Visée -------------------------------------------------------------------
@@ -413,7 +441,7 @@ func _update_aim(delta: float) -> void:
 	_arm.spring_length = lerpf(_distance, AIM_DISTANCE, k)
 	_arm.position.x = AIM_SHOULDER * k
 	_seat = move_toward(_seat, saddle(), delta / SEAT_BLEND)
-	_yaw.position.y = lerpf(PIVOT_HEIGHT, AIM_PIVOT_HEIGHT, k) + _seat
+	_yaw.position.y = lerpf(PIVOT_HEIGHT, AIM_PIVOT_HEIGHT, k) + _seat - CROUCH_CAMERA_DROP * crouch_blend
 
 
 # --- Mouvement ---------------------------------------------------------------
@@ -422,6 +450,7 @@ func _physics_process(delta: float) -> void:
 	if local_control:
 		_read_keyboard()
 	_read_state()
+	_update_crouch(delta)
 	_update_aim(delta)
 	if flying:
 		_roll_wait = 0.0
@@ -450,7 +479,7 @@ func _walk_or_swim(delta: float) -> void:
 	var flat := Vector3(move_dir.x, 0.0, move_dir.z).limit_length(1.0)
 	var speed := _ground_speed()
 	if swimming:
-		speed = minf(SWIM_RUN_SPEED if wants_run else SWIM_SPEED, speed)
+		speed = minf(SWIM_RUN_SPEED if _may_run() else SWIM_SPEED, speed)
 	if _roll_left > 0.0:
 		flat = _roll_dir
 		speed = Rules.ROLL_SPEED
@@ -581,7 +610,8 @@ func _animate(delta: float) -> void:
 			_legs[i].rotation.x = 0.35 * side
 		else:
 			_arms[i].rotation.x = -swing * side * 0.8
-			_legs[i].rotation.x = swing * side
+			_legs[i].rotation.x = CombatAnim.crouch_leg(i, swing * side, crouch_blend)
+		_knees[i].rotation.x = CombatAnim.crouch_knee(i, crouch_blend)
 
 
 func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:
@@ -615,8 +645,13 @@ func _build_model() -> void:
 		var leg := Node3D.new()
 		leg.position = Vector3(side * 0.14, 0.82, 0)
 		_model.add_child(leg)
-		_box(leg, Vector3(0.20, 0.56, 0.22), Vector3(0, -0.28, 0), cloth)
-		_box(leg, Vector3(0.22, 0.28, 0.30), Vector3(0, -0.68, -0.03), leather) # botte
+		_box(leg, Vector3(0.20, 0.43, 0.22), Vector3(0, -0.215, 0), cloth)
+		var knee := Node3D.new()
+		knee.position.y = -0.41
+		leg.add_child(knee)
+		_box(knee, Vector3(0.20, 0.15, 0.22), Vector3(0, -0.075, 0), cloth)
+		_box(knee, Vector3(0.22, 0.28, 0.30), Vector3(0, -0.27, -0.03), leather) # botte
+		_knees.append(knee)
 		_legs.append(leg)
 		var arm := Node3D.new()
 		arm.position = Vector3(side * 0.35, 1.38, 0)

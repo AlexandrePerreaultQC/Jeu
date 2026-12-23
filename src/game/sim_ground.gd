@@ -11,8 +11,13 @@ const SIGHT_STEP := 2.0      ## pas d'échantillonnage du relief
 const GATE_OPEN_X := 3.2     ## demi-ouverture des portes, comme à l'affichage
 const GATE_OPEN_H := 8.0
 
-const BUSH_HASH := 16.0
-const BUSH_COVER := 0.8       ## part du rayon d'un buisson où l'on est bien caché
+const COVER_HASH := 16.0
+const COVER_SHARE := 0.8      ## part du rayon d'une cachette où l'on est bien caché
+## Cachettes : liste de l'île, rayon à l'échelle 1, et si elle couvre un homme debout.
+const COVERS := {
+	"bushes": {"radius": IslandData.BUSH_RADIUS, "standing": true},
+	"grass": {"radius": IslandData.GRASS_RADIUS, "standing": false},
+}
 
 var gates_open := false
 var homes := Homes.new()     ## bâtiments où l'on entre
@@ -21,7 +26,7 @@ var _data: IslandData
 var _bridges: Array[Dictionary] = []
 var _boxes := {}             ## Vector2i -> Array des bâtiments proches
 var _turrets: Array[Dictionary] = [] ## tourelles rondes du donjon
-var _bushes := {}            ## Vector2i -> Array des buissons proches (Vector3 : x, z, rayon)
+var _covers := {}            ## sorte -> (Vector2i -> Array de Vector3 : x, z, rayon)
 
 
 func setup(data: IslandData) -> void:
@@ -30,15 +35,19 @@ func setup(data: IslandData) -> void:
 	_boxes.clear()
 	_turrets = data.keep_turrets()
 	homes.setup(data)
-	_bushes.clear()
-	for bush in data.bushes:
-		var r: float = IslandData.BUSH_RADIUS * bush.scale * BUSH_COVER
-		for cx in range(floori((bush.pos.x - r) / BUSH_HASH), floori((bush.pos.x + r) / BUSH_HASH) + 1):
-			for cz in range(floori((bush.pos.z - r) / BUSH_HASH), floori((bush.pos.z + r) / BUSH_HASH) + 1):
-				var key := Vector2i(cx, cz)
-				if not _bushes.has(key):
-					_bushes[key] = []
-				_bushes[key].append(Vector3(bush.pos.x, bush.pos.z, r))
+	_covers.clear()
+	for sort: String in COVERS:
+		var cells := {}
+		_covers[sort] = cells
+		for patch: Dictionary in data.get(sort):
+			var r: float = float(COVERS[sort].radius) * patch.scale * COVER_SHARE
+			var p: Vector3 = patch.pos
+			for cx in range(floori((p.x - r) / COVER_HASH), floori((p.x + r) / COVER_HASH) + 1):
+				for cz in range(floori((p.z - r) / COVER_HASH), floori((p.z + r) / COVER_HASH) + 1):
+					var key := Vector2i(cx, cz)
+					if not cells.has(key):
+						cells[key] = []
+					cells[key].append(Vector3(p.x, p.z, r))
 	for b in data.bridges:
 		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
 		var low: Vector2 = data.bridge_ramp(b, -1.0)
@@ -62,13 +71,26 @@ func setup(data: IslandData) -> void:
 
 ## Dans le feuillage d'un buisson ?
 func in_bush(pos: Vector3) -> bool:
-	var near: Variant = _bushes.get(Vector2i(floori(pos.x / BUSH_HASH), floori(pos.z / BUSH_HASH)))
+	return _in(pos, "bushes")
+
+
+## Dans une cachette qui couvre cette posture ?
+func in_cover(pos: Vector3, crouched: bool) -> bool:
+	for sort: String in COVERS:
+		if (crouched or COVERS[sort].standing) and _in(pos, sort):
+			return true
+	return false
+
+
+func _in(pos: Vector3, sort: String) -> bool:
+	var near: Variant = _covers[sort].get(
+			Vector2i(floori(pos.x / COVER_HASH), floori(pos.z / COVER_HASH)))
 	if near == null:
 		return false
-	for bush: Vector3 in near:
-		var dx := pos.x - bush.x
-		var dz := pos.z - bush.y
-		if dx * dx + dz * dz < bush.z * bush.z:
+	for patch: Vector3 in near:
+		var dx := pos.x - patch.x
+		var dz := pos.z - patch.y
+		if dx * dx + dz * dz < patch.z * patch.z:
 			return absf(pos.y - _data.height_at(pos.x, pos.z)) < 1.0
 	return false
 

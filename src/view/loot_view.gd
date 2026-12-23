@@ -186,6 +186,25 @@ static func weapon_mesh(weapon: String) -> ArrayMesh:
 	return _cache[key]
 
 
+## Poing fermé autour d'une poignée placée à l'origine, le long de Z : paume, quatre
+## doigts repliés et pouce. Se pose dans le repère de l'arme.
+static func fist_mesh(skin: Color) -> ArrayMesh:
+	var key := "fist" + skin.to_html()
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	var id := Transform3D.IDENTITY
+	mb.box(id, Vector3(-0.088, -0.075, -0.062), Vector3(0.04, 0.075, 0.072), skin)
+	for k in 4:
+		var z := -0.062 + k * 0.034
+		var shade := skin.darkened(0.06 if k % 2 == 0 else 0.18)
+		mb.box(id, Vector3(0.02, -0.082, z), Vector3(0.09, 0.06, z + 0.031), shade)
+		mb.box(id, Vector3(-0.04, 0.045, z), Vector3(0.06, 0.088, z + 0.031), shade)
+	mb.box(id, Vector3(-0.095, 0.035, -0.082), Vector3(0.015, 0.098, -0.035), skin.darkened(0.1)) # pouce
+	_cache[key] = mb.mesh(material())
+	return _cache[key]
+
+
 ## Flèche ou carreau, pointe vers -Z, centre à l'origine.
 static func arrow_mesh(weapon: String) -> ArrayMesh:
 	var bolt := weapon == "crossbow"

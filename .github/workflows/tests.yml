@@ -54,6 +54,9 @@ jobs:
       - name: Lieux isolés et coffres
         run: '"$GODOT" --headless --path . -s tests/places_test.gd'
 
+      - name: Discrétion
+        run: '"$GODOT" --headless --path . -s tests/stealth_test.gd'
+
       - name: Mode Duo et allié
         run: '"$GODOT" --headless --path . -s tests/team_test.gd'
 

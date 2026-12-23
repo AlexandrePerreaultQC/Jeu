@@ -10,6 +10,7 @@ extends RefCounted
 ## zones     : bandes « inland » permises (0 rivage, 1 centre), prises à tour de rôle
 ## gap       : distances minimales (m) aux villages (au-delà de leur rayon), routes (au plus 24),
 ##             rivières, départs (plages), château et autres lieux
+## height    : altitudes permises (m)
 ## slope     : plus forte pente du terrain autour
 ## forest    : préfère la lisière ou le cœur d'une forêt
 ## clear     : rayon sans arbre
@@ -17,6 +18,8 @@ extends RefCounted
 ##             yard : points dehors (repère du lieu) ; chest : objets d'un coffre [min, max]
 
 const Rules := preload("res://src/game/rules.gd")
+
+const FARTHEST := 880.0 ## distance maximale au centre (m) où chercher une place
 
 ## Décor plein, dehors : la collision est la boîte « size », pour la simulation comme à l'écran.
 const PROPS := {
@@ -32,7 +35,7 @@ const PLACES := {
 		"pad": Vector2(8.0, 8.0),
 		"zones": [[0.10, 0.24], [0.24, 0.45], [0.45, 0.85]],
 		"gap": {"village": 45.0, "road": 14.0, "river": 16.0, "spawn": 55.0, "castle": 200.0, "place": 90.0},
-		"slope": 0.16, "forest": false, "clear": 8.0,
+		"height": [2.5, 80.0], "slope": 0.16, "forest": false, "clear": 8.0,
 		"loot": {"each": [], "random": 3, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2]},
 	},
 	"sawmill": {
@@ -44,7 +47,7 @@ const PLACES := {
 		"pad": Vector2(19.0, 14.0),
 		"zones": [[0.12, 0.30], [0.25, 0.55], [0.40, 0.80]],
 		"gap": {"village": 50.0, "road": 18.0, "river": 20.0, "spawn": 60.0, "castle": 210.0, "place": 100.0},
-		"slope": 0.15, "forest": true, "clear": 13.0,
+		"height": [2.5, 80.0], "slope": 0.15, "forest": true, "clear": 13.0,
 		"loot": {"each": Rules.WOOD_ITEMS, "random": 0, "items": Rules.WOOD_ITEMS,
 				"yard": [Vector2(-4.6, 6.2), Vector2(2.9, 6.4), Vector2(-7.6, 3.4)], "chest": [1, 2]},
 	},

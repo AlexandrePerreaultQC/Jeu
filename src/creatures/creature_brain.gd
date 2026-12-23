@@ -149,7 +149,10 @@ func _nearest(c: Creature, reach: float, only_wanted := false) -> Fighter:
 			best = gap
 			found = f
 			continue
-		if f.speed < Rules.WALK_SPEED + 0.5 and gap > reach * Catalog.SNEAK_NOTICE:
+		var share := _sim.sight_factor(f) # 1 debout : la portée seule compte
+		if f.speed < Rules.WALK_SPEED + 0.5:
+			share *= Catalog.SNEAK_NOTICE
+		if share < 1.0 and gap > reach * share:
 			continue
 		if not _sim.ground.line_clear(c.pos + Vector3.UP * minf(c.tall, Rules.SHOT_HEIGHT),
 				f.pos + Vector3.UP * Rules.SHOT_HEIGHT):

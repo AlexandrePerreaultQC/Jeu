@@ -15,6 +15,7 @@ var _camera: Camera3D
 var _out := "captures"
 var _seed := 1
 var _only := PackedStringArray()
+var _states := PackedStringArray() ## états des gros plans (--states=repos,course), tous sinon
 
 var _data
 var _map: Image
@@ -37,6 +38,8 @@ func _run() -> void:
 			_seed = arg.get_slice("=", 1).to_int()
 		elif arg.begins_with("--out="):
 			_out = arg.get_slice("=", 1)
+		elif arg.begins_with("--states="):
+			_states = arg.get_slice("=", 1).split(",")
 		elif arg.begins_with("--only="):
 			_only = arg.get_slice("=", 1).split(",")
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -582,45 +585,60 @@ func _end(won: bool) -> void:
 	_stop()
 
 
-## Gros plans des armes en main (seulement avec --only=mains). Une image par état ;
-## colonnes : dague, épée, lance, hache, arc, arbalète ; lignes : joueur de face et de
-## profil, puis un autre combattant de face et de profil.
+## Gros plans (seulement avec --only=mains). Une image par état ; colonnes : les armes,
+## ou les niveaux d'armure ; lignes : joueur de face, de profil et de dos (vue du jeu),
+## puis un autre combattant sous les mêmes angles.
 func _hands() -> void:
-	const CELL := Vector2i(300, 360)
-	var weapons := ["dagger", "sword", "spear", "axe", "bow", "crossbow"]
+	const CELL := Vector2i(300, 340)
+	const WEAPONS := ["dagger", "sword", "spear", "axe", "bow", "crossbow"]
 	_viewport.size = CELL
-	for state: String in ["repos", "marche_avant", "marche_arriere", "elan", "impact", "garde", "garde_bouclier"]:
-		var sheet := Image.create_empty(CELL.x * weapons.size(), CELL.y * 4, false, Image.FORMAT_RGB8)
-		for col in weapons.size():
-			var weapon: String = weapons[col]
+	for state: String in ["repos", "marche_avant", "marche_arriere", "course", "elan", "impact", "garde",
+			"garde_bouclier", "visee", "armure", "armure_course"]:
+		if not _states.is_empty() and not state in _states:
+			continue
+		var armored: bool = state.begins_with("armure")
+		var columns := 4 if armored else WEAPONS.size()
+		var sheet := Image.create_empty(CELL.x * columns, CELL.y * 6, false, Image.FORMAT_RGB8)
+		var moving: bool = state.begins_with("marche") or state.ends_with("course")
+		for col in columns:
+			var weapon: String = "sword" if armored else WEAPONS[col]
+			var level := col if armored else 0
 			for who in 2:
 				_start(_spot, _forward)
 				_hud.visible = false
 				_client.me.weapons = [weapon, ""]
+				_client.me.armor = level
 				_client.me.shield = 2 if state == "garde_bouclier" else 0
 				var target := _player
 				var guard: bool = state.begins_with("garde") and Rules.can_guard(weapon, 0)
+				var drawing: bool = state == "visee" and Rules.can_aim(weapon)
+				var speed := 7.5 if state.ends_with("course") else (4.2 if moving else 0.0)
 				if who == 0:
 					_client.me.guard = guard
+					_player.aiming = drawing
+					_client.me.draw = 1.0 if drawing and weapon == "bow" else -1.0
 				else:
 					_player.visible = false
 					_client.me.weapons = ["", ""]
-					_fighter(2, _spot + Vector3.UP * 0.0, _forward, weapon, 0,
-							4.2 if state.begins_with("marche") else 0.0)
+					_fighter(2, _spot, _forward, weapon, level, speed)
 					_state(2, _client.me.shield, guard)
-				await _frames(10)
+					if drawing and weapon == "bow":
+						_client.fighters[2].draw = 1.0
+				await _frames(12)
 				if who == 1:
 					target = _view._fighters[2]
 				var id := 1 if who == 0 else 2
-				var step := 0.7 if state == "marche_avant" else -0.7
-				if state.begins_with("marche"):
+				var stride := 1.0 if state.ends_with("course") else 0.7
+				if state == "marche_arriere":
+					stride = -0.7
+				if moving:
 					if who == 0:
-						_player._arms[1].rotation.x = step
-						_player._arms[0].rotation.x = -step
-						_player._legs[1].rotation.x = -step
-						_player._legs[0].rotation.x = step
+						_player._arms[1].rotation.x = stride * 0.8
+						_player._arms[0].rotation.x = -stride * 0.8
+						_player._legs[1].rotation.x = -stride
+						_player._legs[0].rotation.x = stride
 					else:
-						target._phase = -signf(step) * PI * 0.5 - (4.0 + 4.2 * 1.1) / 30.0
+						target._phase = -signf(stride) * PI * 0.5 - (4.0 + speed * 1.1) / 30.0
 					await _frames(1)
 				elif state == "elan" or state == "impact":
 					var windup: float = Rules.WEAPONS[weapon].windup
@@ -628,10 +646,11 @@ func _hands() -> void:
 					var seconds := windup * 0.7 if state == "elan" else windup
 					await _frames(maxi(roundi(seconds * 30.0), 1))
 				var right := _forward.cross(Vector3.UP)
-				for view in 2:
-					var from := _forward if view == 0 else right
+				for view in 3:
+					var from: Vector3 = [_forward, right, -_forward][view]
+					var up := 2.6 if view == 2 else 1.45
 					_camera.fov = 40.0
-					_camera.look_at_from_position(_spot + from * 4.2 + Vector3.UP * 1.45,
+					_camera.look_at_from_position(_spot + from * 4.2 + Vector3.UP * up,
 							_spot + Vector3.UP * 1.1)
 					# Une seule image de plus : la pose bouge à peine.
 					await RenderingServer.frame_post_draw
@@ -639,7 +658,7 @@ func _hands() -> void:
 					await RenderingServer.frame_post_draw
 					var shot := _viewport.get_texture().get_image()
 					shot.convert(Image.FORMAT_RGB8)
-					sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, CELL), Vector2i(col * CELL.x, (who * 2 + view) * CELL.y))
+					sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, CELL), Vector2i(col * CELL.x, (who * 3 + view) * CELL.y))
 				_client.fighters.clear()
 				_stop()
 				await _frames(1)

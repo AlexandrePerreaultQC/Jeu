@@ -19,6 +19,7 @@ func _tests() -> void:
 	_test_reach()
 	_test_contents_by_zone()
 	_test_theft_by_chest()
+	_test_free_item_first()
 	_test_free_places()
 	_test_forget_dead()
 	_test_bot_opens()
@@ -229,6 +230,20 @@ func _test_theft_by_chest() -> void:
 			sim.events.clear()
 			sim.take(f, item.id)
 			_check(_count(sim.events, "crime") == 0 and f.wanted, "deux crimes annoncés")
+
+
+## Un objet libre à portée se prend avant d'ouvrir le coffre d'autrui.
+func _test_free_item_first() -> void:
+	var chest := _at_chest()
+	var sim := _server.sim
+	var f := sim.fighters[0]
+	chest.village = sim.ground.homes.list[chest.home].village
+	sim.add_loot("weapon", "sword", 0, f.pos)
+	_check(sim.chests.prompt(sim, f).is_empty(), "le coffre d'autrui passe avant un objet libre")
+	f.intent.pickup = Rules.PICK_NEAREST
+	sim.step()
+	_check(not chest.open and "sword" in f.weapons, "épée libre non prise, ou coffre ouvert")
+	_check(sim.chests.prompt(sim, f) == {"owned": true}, "coffre non proposé une fois l'épée prise")
 
 
 ## Maison abandonnée, chalet, scierie : jamais un vol, même sous les yeux d'un habitant.

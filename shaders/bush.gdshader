@@ -4,6 +4,8 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 
 uniform vec3 viewer = vec3(0.0, -1000.0, 0.0);
+// Brins d'herbe : la normale tournée vers le ciel vaut pour les deux faces.
+uniform bool keep_normal = false;
 
 varying float shown;
 
@@ -39,7 +41,7 @@ void fragment() {
 	ALBEDO = COLOR.rgb;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	if (!FRONT_FACING) {
+	if (!FRONT_FACING && !keep_normal) {
 		NORMAL = -NORMAL;
 	}
 }

@@ -96,7 +96,7 @@ func _run() -> void:
 			continue
 		player.place(bush.pos, bush.pos - side)
 		var eye: Vector3 = bush.pos + side + Vector3.UP * 2.8
-		await _shot("buisson_joueur", 12.0, CLEAR, eye, bush.pos + Vector3.UP, bush.pos, true)
+		await _shot("buisson_joueur", 12.0, CLEAR, eye, bush.pos + Vector3.UP, bush.pos)
 		await _shot("buisson_ennemi", 12.0, CLEAR, eye, bush.pos + Vector3.UP)
 		break
 	quit()
@@ -115,7 +115,7 @@ func _clear_side(data, centre: Vector3, reach: float) -> Vector3:
 
 ## viewer : où est le joueur local (loin par défaut : les buissons restent pleins).
 func _shot(shot: String, hour: float, sky: Dictionary, from: Vector3, to: Vector3,
-		viewer := Vector3(0, -900, 0), hidden := false) -> void:
+		viewer := Vector3(0, -900, 0)) -> void:
 	if not _only.is_empty() and not shot in _only:
 		return
 	_camera.position = from
@@ -125,7 +125,7 @@ func _shot(shot: String, hour: float, sky: Dictionary, from: Vector3, to: Vector
 	state.hour = hour
 	state.night = Weather.night_at_hour(hour)
 	_ambience.freeze(state)
-	_ambience.update(100.0, 0.3, viewer, from, hidden)
+	_ambience.update(100.0, 0.3, viewer, from)
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	for i in 3:
 		await RenderingServer.frame_post_draw

@@ -10,6 +10,7 @@ class Intent extends RefCounted:
 	var aim := Vector3.FORWARD     ## direction de frappe ou de tir, normalisée
 	var attack := false            ## maintenu
 	var block := false             ## maintenu
+	var crouch := false           ## maintenu : veut être accroupi
 	var lower := false             ## geste unique : abaisser l'arc sans tirer (bots)
 	var roll := false              ## geste unique
 	var roll_dir := Vector3.ZERO
@@ -60,6 +61,8 @@ var intent := Intent.new()
 var shield := 0
 var stamina := 100.0
 var stamina_wait := 0.0
+var winded := false                ## à bout de souffle : on marche (Rules.RUN_REARM)
+var running := false               ## court à ce tic : l'endurance descend
 var swing := ""                    ## arme du coup en élan, "" sinon
 var windup_left := 0.0
 var recover_left := 0.0            ## reprise ou échange
@@ -91,6 +94,7 @@ var mount: Fighter = null          ## sa monture
 var rider := 0                     ## pour une monture : numéro du cavalier
 var lift := 0.0                    ## hauteur gagnée en selle
 var aiming := false                ## humain qui vise (bouton de garde, arme de tir)
+var crouched := false              ## réellement accroupi (MatchSim en décide)
 
 
 ## Deux combattants de la même équipe ? La seule règle d'alliance du jeu.
@@ -101,6 +105,11 @@ static func allied(a: Fighter, b: Fighter) -> bool:
 ## Arme réellement en main ; « fists » si la case est vide.
 func weapon() -> String:
 	return weapons[active_slot] if weapons[active_slot] != "" else "fists"
+
+
+## Hauteur actuelle du corps.
+func height() -> float:
+	return tall - (Rules.CROUCH_DROP if crouched else 0.0)
 
 
 ## Un geste est en cours : élan, reprise, vacillement ou roulade.

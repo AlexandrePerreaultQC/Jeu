@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## Interface, appelée par bot_brain.gd et bot_director.gd : update, track, hear, assist,
 ## accepts, strayed, safe_radius, may_take, may_open, give, follow, blocks_shot,
-## around, shelter, wait, may_ride.
+## around, shelter, wait, may_ride, crouches.
 ## Rien ici ne tire au sort, et aucun chemin n'est cherché hors du budget des bots.
 
 const Rules := preload("res://src/game/rules.gd")
@@ -38,6 +38,7 @@ const LINE_CLEARANCE := 1.2   ## on ne tire pas si un allié est si près de la 
 const MIST_MARGIN := 15.0     ## bord de brume qu'on ne dépasse pas pour suivre
 const HORSE_SIGHT := 25.0     ## détour accepté pour prendre un cheval comme le meneur
 const DISMOUNT_NEAR := 10.0   ## le meneur à pied, on descend en le rejoignant
+const CROUCH_NEAR := 12.0     ## le meneur accroupi si près, on s'accroupit aussi
 const WAIT_GAP := 14.0        ## un meneur bot au pas quand un coéquipier est plus loin
 const WAIT_STOP := 28.0       ## à l'arrêt au-delà
 const WAIT_GIVE_UP := 200.0   ## perdu : on ne l'attend plus
@@ -121,6 +122,12 @@ func hear(sim: MatchSim, f: Fighter, victim: int, by: int) -> void:
 		return
 	_foe = foe
 	_foe_until = sim.time + ASSIST_SECONDS
+
+
+## Se faire discret avec le meneur, tant qu'on est près de lui.
+func crouches(f: Fighter) -> bool:
+	return leader != null and leader.crouched \
+			and _flat(leader.pos).distance_to(_flat(f.pos)) <= CROUCH_NEAR
 
 
 ## L'ennemi à combattre pour l'équipe, ou null.

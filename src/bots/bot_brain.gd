@@ -50,6 +50,12 @@ const VIEW_ANGLE := 100.0    ## au-delà, un coup d'un autre que l'ennemi n'est 
 const ARROW_SEEN := 15.0     ## tir de plus près : trop tard pour réagir
 const WINDED_UNDER := 25.0   ## essoufflé : on recule jusqu'à RESTED
 const RESTED := 50.0
+## Endurance que la course n'entame pas : au combat, de quoi frapper et rouler ; en
+## route, de quoi arriver en état de se battre. Rien en fuite ni devant la brume.
+const CHASE_RESERVE := 45.0
+const TRAVEL_RESERVE := 50.0
+const FOLLOW_RESERVE := 0.0  ## en suivant son meneur : ne pas le perdre passe avant
+const SPRINT_AGAIN := 25.0   ## marge regagnée avant de recourir
 const FINISH_HP := 25.0      ## ennemi si bas qu'on y met ses dernières forces
 const CLOSE_SWAP := 9.0      ## après un carreau, l'épée si l'ennemi est plus près
 const STALE_DUEL := 20.0     ## sans dégât : ni garde ni recul pendant NO_GUARD
@@ -60,6 +66,7 @@ const BEAST_SIGHT := 14.0   ## une bête dangereuse aussi près est un ennemi
 const BOLD_THIEF := 0.3      ## les bots sous ce niveau volent même devant témoin
 const CHEST_SIGHT := 16.0    ## détour accepté pour un coffre
 const CHEST_PATIENCE := 12.0 ## secondes pour l'atteindre
+const CHEST_PAUSE := 3.0     ## interrompu plus longtemps (combat, soin) : la patience repart
 const TRADE_SIGHT := 25.0    ## détour accepté pour un marchand
 const TRADE_AGAIN := 1.5     ## secondes entre deux échanges
 const TRADE_WORTH := 2.0     ## intérêt minimal de ce qu'on y gagne
@@ -109,6 +116,7 @@ var _ignored_chests := {}   ## numéro de coffre -> instant d'oubli
 
 var _chest := -1             ## coffre visé
 var _chest_since := 0.0
+var _chest_last := 0.0       ## dernière fois qu'il s'en occupait
 
 var _horse := 0              ## monture visée
 var _horse_since := 0.0
@@ -130,6 +138,7 @@ var _act_at := 0.0          ## instant du geste, après le délai de réaction
 var _defence_end := 0.0
 var _tap := false           ## appui bref qui ôte la parade à une simple garde
 var _winded := false
+var _saving := false        ## marche pour reprendre son souffle
 var _combo := 0             ## coups donnés depuis le dernier dégagement
 var _combo_max := 3
 var _break_until := 0.0     ## dégagement en cours
@@ -484,7 +493,8 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 ## Rayon à l'intérieur duquel il est prudent d'être maintenant : celui que la
 ## brume aura le temps qu'il faut pour le rejoindre, marge comprise.
 func _safe_radius(sim: MatchSim, pos: Vector2) -> float:
-	var lead := clampf((pos.length() - float(sim.mist.next_radius)) / RUN_PACE + 20.0, 20.0, 220.0)
+	var lead := clampf((pos.length() - float(sim.mist.next_radius))
+			/ (RUN_PACE * Rules.hurt_pace(f.hp)) + 20.0, 20.0, 220.0)
 	var future: Dictionary = Rules.mist_at(sim.time + lead, sim.gate_time)
 	var radius: float = minf(future.radius, sim.mist.radius)
 	return maxf(radius - 25.0, 30.0)
@@ -529,7 +539,10 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 			score *= 0.6
 		if score >= best or _ignored.get(-other.id, 0.0) > sim.time:
 			continue
-		if _overlooks(sim, other, pos.distance_to(_flat(other.pos))) or not team.accepts(f, other):
+		var gap := pos.distance_to(_flat(other.pos))
+		if other.crouched and other != _enemy and gap > reach * sim.sight_factor(other):
+			continue
+		if _overlooks(sim, other, gap) or not team.accepts(f, other):
 			continue
 		if not sim.ground.line_clear(eye, other.pos + Vector3.UP * Rules.SHOT_HEIGHT):
 			continue
@@ -547,7 +560,7 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 	_enemy_seen = found != null
 
 
-## Ne remarque pas quelqu'un de caché dans un buisson.
+## Ne remarque pas quelqu'un de caché (buisson, hautes herbes).
 func _overlooks(sim: MatchSim, other: Fighter, dist: float) -> bool:
 	return dist > (HIDDEN_TRACK if other == _enemy else HIDDEN_SIGHT) and sim.is_hidden(other)
 
@@ -839,7 +852,7 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 				f.intent.slot = slot
 				return true
 		if item.owner >= 0 and _skill >= BOLD_THIEF and not f.wanted \
-				and sim.population.seen(f, Catalog.WITNESS_SIGHT):
+				and sim.population.theft_seen(f):
 			_ignored[_loot] = sim.time + 12.0 # on le voit : il reviendra plus tard
 			_loot = -1
 			return false
@@ -926,6 +939,9 @@ func _find_chest(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	if not chest.is_empty() and (chest.open or _ignored_chests.get(_chest, 0.0) > sim.time
 			or not team.may_open(chest)):
 		chest = {}
+	if sim.time - _chest_last > CHEST_PAUSE:
+		_chest_since = sim.time
+	_chest_last = sim.time
 	if not chest.is_empty() and sim.time - _chest_since > CHEST_PATIENCE:
 		_ignored_chests[_chest] = sim.time + 60.0
 		chest = {}
@@ -1114,8 +1130,9 @@ func _check_stuck(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	var intent := f.intent
 	var pos := _flat(f.pos)
-	var pace := (Riding.speed(Riding.stats(f.mount.kind), _run, false) if f.mount != null
-			else Rules.RUN_SPEED if _run else Rules.WALK_SPEED) * dt
+	var sprint := _sprints()
+	var pace := (Riding.speed(Riding.stats(f.mount.kind), sprint, false) if f.mount != null
+			else (Rules.RUN_SPEED if sprint else Rules.WALK_SPEED) * Rules.hurt_pace(f.hp)) * dt
 	var target := pos
 	match _move:
 		Move.DIRECT:
@@ -1141,7 +1158,8 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	if to.length() > 0.05:
 		dir = to.normalized() * minf(1.0, to.length() / maxf(pace, 0.01))
 	intent.move_dir = Vector3(dir.x, 0, dir.y)
-	intent.run = _run
+	intent.crouch = mode == Mode.FOLLOW and team.crouches(f)
+	intent.run = sprint and not intent.crouch
 	intent.attack = false
 	if f.stamina < WINDED_UNDER:
 		_winded = true
@@ -1158,6 +1176,24 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	_defend(sim, nav)
 
 
+## Court-on ? La course coûte : on garde une réserve, sauf si sa vie en dépend.
+func _sprints() -> bool:
+	if f.mount != null: # le galop ne coûte rien au cavalier
+		return _run
+	var reserve := 0.0
+	if mode == Mode.FIGHT:
+		reserve = CHASE_RESERVE
+	elif mode == Mode.FOLLOW:
+		reserve = FOLLOW_RESERVE
+	elif mode != Mode.MIST and mode != Mode.FLEE:
+		reserve = TRAVEL_RESERVE
+	if reserve <= 0.0 or f.stamina >= reserve + SPRINT_AGAIN:
+		_saving = false
+	elif f.stamina < reserve:
+		_saving = true
+	return _run and not _saving
+
+
 ## À quelle distance un point du chemin est atteint. Dans une maison, couper le coin
 ## ferait buter contre un meuble.
 func _slack(nav: NavGrid, pace: float) -> float:
@@ -1169,8 +1205,8 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 	var weapon := f.weapon()
 	var stats: Dictionary = Rules.WEAPONS[weapon]
 	var from := f.pos + Vector3.UP * (Rules.SHOT_HEIGHT + f.lift)
-	var at := _enemy.pos + Vector3.UP * (_enemy.lift + HEAD_AIM if _aim_head and _enemy.upright \
-			else _enemy.lift + minf(1.0, _enemy.tall * 0.6))
+	var at := _enemy.pos + Vector3.UP * (_enemy.lift + (HEAD_AIM - (_enemy.tall - _enemy.height())
+			if _aim_head and _enemy.upright else minf(1.0, _enemy.height() * 0.6)))
 	var dist := Vector2(at.x - from.x, at.z - from.z).length()
 	var shot: bool = stats.speed > 0.0
 	if shot:

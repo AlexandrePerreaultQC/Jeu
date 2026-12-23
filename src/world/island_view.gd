@@ -22,6 +22,9 @@ const PROP_CHUNK := 256.0      ## côté des morceaux de bâtiments et d'arbres
 const BUSH_CHUNK := 64.0       ## petits morceaux : on n'en dessine que les proches
 const BUSH_DETAIL := 110.0
 const BUSH_RANGE := 420.0
+const GRASS_DETAIL := 70.0     ## au-delà, moins de brins
+const GRASS_RANGE := 260.0     ## au-delà des silhouettes détaillées : on reste couvert de loin
+const GRASS_BLADES := [220, 60] ## brins par touffe, de près et de loin
 const TREE_DETAIL := 450.0     ## au-delà, les arbres sont simplifiés
 const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
 const DOOR_ANGLE := 1.54
@@ -55,6 +58,7 @@ var sun: DirectionalLight3D
 var environment: Environment
 var glow_material: StandardMaterial3D ## flammes et lanternes
 var bush_material: ShaderMaterial
+var grass_material: ShaderMaterial
 var fires := PackedVector3Array()     ## par maison : où poser sa lumière
 var lit: Array[bool] = []             ## par maison : a-t-elle un âtre ?
 var lids: Array[Node3D] = []          ## couvercles des coffres, dans l'ordre de Chests.sites
@@ -90,6 +94,7 @@ func build(island) -> void:
 	_build_bridges()
 	_build_vegetation()
 	_build_bushes()
+	_build_grass()
 	_flush_chunks()
 
 
@@ -965,6 +970,68 @@ func _build_bushes() -> void:
 				node.visibility_range_end = BUSH_RANGE
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(node)
+
+
+## Feuillages qui s'ouvrent autour du joueur, chez lui seulement.
+func set_viewer(pos: Vector3) -> void:
+	bush_material.set_shader_parameter("viewer", pos)
+	grass_material.set_shader_parameter("viewer", pos)
+
+
+# --- Hautes herbes -----------------------------------------------------------
+
+## Une touffe : brins penchés, assez hauts pour couvrir un homme accroupi.
+func _grass_mesh(blades: int, width: float) -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	var draw := RandomNumberGenerator.new()
+	draw.seed = 31
+	var foot := Color(0.34, 0.47, 0.17)
+	var tip := Color(0.74, 0.73, 0.34)
+	for k in blades:
+		var at := Vector2.from_angle(k * 2.4) * IslandData.GRASS_RADIUS * sqrt((k + 0.5) / blades)
+		var base := Vector3(at.x, -0.15, at.y)
+		var side := Vector3(width, 0, 0).rotated(Vector3.UP, draw.randf() * TAU)
+		var top := base + Vector3(draw.randf_range(-0.3, 0.3), draw.randf_range(1.0, 1.45),
+				draw.randf_range(-0.3, 0.3))
+		var shade := draw.randf_range(0.85, 1.1)
+		mb.shaded_tri(base - side, base + side, top, foot * shade, foot * shade, tip * shade)
+	for i in mb.normals.size():
+		mb.normals[i] = Vector3.UP
+	return mb.mesh(grass_material)
+
+
+func _build_grass() -> void:
+	grass_material = ShaderMaterial.new()
+	grass_material.shader = BushShader
+	grass_material.set_shader_parameter("keep_normal", true)
+	var groups := {}
+	for patch in data.grass:
+		var key := Vector2i(floori(patch.pos.x / BUSH_CHUNK), floori(patch.pos.z / BUSH_CHUNK))
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(patch)
+	var meshes := [_grass_mesh(GRASS_BLADES[0], 0.05), _grass_mesh(GRASS_BLADES[1], 0.12)]
+	for key: Vector2i in groups:
+		var list: Array = groups[key]
+		var centre := Vector3((key.x + 0.5) * BUSH_CHUNK, 0, (key.y + 0.5) * BUSH_CHUNK)
+		for patch: Dictionary in list:
+			centre.y += patch.pos.y / list.size()
+		for level in 2:
+			var multi := MultiMesh.new()
+			multi.transform_format = MultiMesh.TRANSFORM_3D
+			multi.mesh = meshes[level]
+			multi.instance_count = list.size()
+			for k in list.size():
+				var patch: Dictionary = list[k]
+				var basis := Basis(Vector3.UP, patch.rot).scaled(Vector3.ONE * patch.scale)
+				multi.set_instance_transform(k, Transform3D(basis, patch.pos - centre))
+			var node := MultiMeshInstance3D.new()
+			node.multimesh = multi
+			node.position = centre
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.visibility_range_begin = 0.0 if level == 0 else GRASS_DETAIL
+			node.visibility_range_end = GRASS_DETAIL if level == 0 else GRASS_RANGE
+			add_child(node)
 
 
 # --- Carte ------------------------------------------------------------------

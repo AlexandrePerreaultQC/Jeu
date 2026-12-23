@@ -245,6 +245,14 @@ func _test_follow() -> void:
 	var still := all[1].pos
 	_run_for(3.0)
 	_check(all[1].pos.distance_to(still) < 0.5, "l'allié tourne autour du joueur arrêté")
+	# Accroupi, l'allié l'imite ; debout, il se relève.
+	for down: bool in [true, false]:
+		for k in 40:
+			_server.receive(1, {"k": "move", "dir": Vector3.ZERO, "run": false, "aim": Vector3.RIGHT,
+					"attack": false, "pos": all[0].pos, "crouch": down})
+			_server.tick()
+		_check(all[0].crouched == down and all[1].crouched == down, "accroupi : joueur %s, allié %s" % [
+				all[0].crouched, all[1].crouched])
 	_check(sim.refused.is_empty(), "position du joueur refusée")
 
 

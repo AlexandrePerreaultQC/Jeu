@@ -262,7 +262,7 @@ func _test_guards() -> void:
 	var hider := _arena()
 	_put(hider, Vector2.ZERO)
 	hider.wanted = true
-	_server.sim.ground._bushes[Vector2i((_place / 16.0).floor())] = [Vector3(_place.x, _place.y, 2.0)]
+	_server.sim.ground._covers.bushes[Vector2i((_place / 16.0).floor())] = [Vector3(_place.x, _place.y, 2.0)]
 	var tracker := _spawn("soldier", Vector2(15, 0))
 	tracker.foe = hider.id
 	_run_for(2.0)
