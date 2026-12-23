@@ -61,6 +61,8 @@ var fighters := {}
 ## Mort : le combattant que le serveur me fait regarder, {} sinon :
 ## {id, pos, hp, weapon, armor, kills, ally}
 var watch := {}
+## Mes statistiques (stats.gd), reçues à ma mort puis à la fin ; {} avant.
+var stats := {}
 ## Coéquipiers, même lointains ou morts : id -> {id, pos, heading, alive, hp, armor,
 ## shield, weapons, slot}
 var allies := {}
@@ -234,6 +236,7 @@ func _open_gates() -> void:
 
 
 func _read_event(e: Dictionary) -> void:
+	stats = e.get("stats", stats)
 	match e.t:
 		"attack":
 			fighter_attacked.emit(e.id, e.weapon)

@@ -69,6 +69,9 @@ jobs:
       - name: Écran de fin
         run: '"$GODOT" --headless --path . -s tests/end_test.gd'
 
+      - name: Statistiques, records et spectateur
+        run: '"$GODOT" --headless --path . -s tests/stats_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 

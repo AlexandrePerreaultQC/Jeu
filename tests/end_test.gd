@@ -172,6 +172,10 @@ func _test_watch_solo() -> void:
 	_check(hud._end.visible and hud._end_detail.text.contains("Gagnant : combattant 7"),
 			"fin de partie : %s" % hud._end_detail.text)
 	_check(not hud._watch_button.visible, "bouton « Regarder » après la fin")
+	_check(hud._end_stats._panel.visible and hud._end_stats._values.kills.text == "0",
+			"écran de fin sans statistiques")
+	_check(hud._end_stats._records.text.contains("parties jouées"), "records absents")
+	_check(not _main._keep_saves, "un test écrirait les records du joueur")
 	_press(KEY_R)
 	await _frames(3)
 	_check(_main._thread != null, "R après la partie sans effet")

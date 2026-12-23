@@ -13,6 +13,7 @@ const BotDirector := preload("res://src/bots/bot_director.gd")
 const CreatureDirector := preload("res://src/creatures/creature_director.gd")
 const Tracks := preload("res://src/game/tracks.gd")
 const Spectate := preload("res://src/game/spectate.gd")
+const Stats := preload("res://src/game/stats.gd")
 
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
@@ -75,7 +76,11 @@ func tick() -> void:
 		var urgent := sim.winner_id != 0
 		for e in sim.events:
 			if _concerns(e, f):
-				events.append({"k": "event", "e": e.duplicate()})
+				var sent := e.duplicate()
+				# Mes statistiques partent avec ma mort et avec la fin : envois fiables.
+				if e.t == "over" or (e.t == "died" and e.id == f.id):
+					sent["stats"] = Stats.report(sim, f)
+				events.append({"k": "event", "e": sent})
 				urgent = urgent or e.t == "died" or e.t == "picked" or e.t == "opened"
 		var queue: Array = _queues[id]
 		if id in sim.refused:

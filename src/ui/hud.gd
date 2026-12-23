@@ -10,6 +10,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Compass := preload("res://src/ui/compass.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
+const EndStats := preload("res://src/ui/end_stats.gd")
 const Crown := preload("res://src/game/crown.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
@@ -55,6 +56,8 @@ signal watch_requested          ## bouton « Regarder la partie »
 
 var can_choose := false ## hors ligne : on peut changer de mode à la fin
 var show_results := false ## mort et spectateur : l'écran de fin est demandé
+var records_text := ""    ## records personnels, hors ligne (records.gd)
+var new_records := PackedStringArray()
 
 var _ally_rows := {}    ## id -> {panel, bar, label}
 var _column: VBoxContainer
@@ -117,6 +120,7 @@ var _flash: ColorRect
 var _end: ColorRect
 var _end_title: Label
 var _end_detail: Label
+var _end_stats: EndStats
 var _death_rank := 0
 var _killer := ""
 var _hit_marker := 0.0
@@ -375,19 +379,21 @@ func _build_game() -> void:
 
 func _build_end() -> void:
 	_end = ColorRect.new()
-	_end.color = Color(0.03, 0.04, 0.07, 0.55)
+	_end.color = Color(0.03, 0.04, 0.07, 0.62)
 	_full(_end, self)
 	_end.mouse_filter = Control.MOUSE_FILTER_STOP # un clic à côté ne reprend pas la souris
 	_end.visible = false
-	var box := _box(_end, 14)
-	_anchor(box, Vector2(0.5, 0.5), Vector2(0, -40))
-	_end_title = _centered(box, 110)
-	_end_title.add_theme_constant_override("outline_size", 16)
-	_end_detail = _centered(box, 30)
+	var box := _box(_end, 10)
+	_anchor(box, Vector2(0.5, 0.5), Vector2.ZERO)
+	_end_title = _centered(box, 84)
+	_end_title.add_theme_constant_override("outline_size", 14)
+	_end_detail = _centered(box, 24)
+	_end_stats = EndStats.new()
+	box.add_child(_end_stats)
 	_watch_button = Button.new()
 	_watch_button.text = "V · Regarder la partie"
 	_watch_button.add_theme_font_size_override("font_size", 22)
-	_watch_button.custom_minimum_size = Vector2(300, 48)
+	_watch_button.custom_minimum_size = Vector2(300, 44)
 	_watch_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_watch_button.focus_mode = Control.FOCUS_NONE
 	_watch_button.pressed.connect(func() -> void:
@@ -754,6 +760,7 @@ func _show_end() -> void:
 		if _client.winner_id != 0:
 			lines += "\n" + _winners(size)
 	_end_detail.text = lines
+	_end_stats.fill(_client.stats, records_text, new_records)
 	if not _end.visible:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # les boutons
 	_watch_button.visible = _client.winner_id == 0 and not _client.me.alive

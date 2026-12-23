@@ -19,6 +19,7 @@ const Weather := preload("res://src/world/weather.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const Crown := preload("res://src/game/crown.gd")
 const Spectator := preload("res://src/player/spectator.gd")
+const Records := preload("res://src/game/records.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -33,7 +34,9 @@ var match_mode := Rules.DEFAULT_MODE ## hors ligne : clé de Rules.MODES
 var ask_mode := false ## montrer l'écran de départ (les outils peuvent le demander)
 var _menu: CanvasLayer
 var crown_memory := "" ## qui a gagné la partie précédente (crown.gd)
-var _keep_crown := false ## l'écrire sur le disque : le jeu lui-même, pas un test
+var _keep_saves := false ## écrire sur le disque (couronne, records) : le jeu, pas un test
+var records := {}         ## records personnels (records.gd)
+var _recorded := false    ## la partie en cours y est déjà comptée
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
 var _link: RefCounted
@@ -78,9 +81,10 @@ func _ready() -> void:
 			address = arg.substr(10)
 	# Un outil ou un test qui charge la scène lui-même n'a pas d'écran à passer.
 	ask_mode = ask_mode or (not asked and mode == Mode.OFFLINE and get_tree().current_scene == self)
-	_keep_crown = get_tree().current_scene == self
-	if _keep_crown:
+	_keep_saves = get_tree().current_scene == self
+	if _keep_saves:
 		crown_memory = Crown.load_memory()
+		records = Records.load_records()
 	if mode == Mode.ONLINE:
 		_connect(address)
 	elif ask_mode:
@@ -250,7 +254,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 		client.setup(_link, data)
 		server.snapshot_ticks = 1
 		client.view_delay = OFFLINE_DELAY
-		_follow_crown()
+		_follow_result()
 	if client != null:
 		client.data = data
 		client.update(0.0) # accueil et position de départ
@@ -295,20 +299,39 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_loading.visible = false
 
 
-## Hors ligne : la prochaine couronne ira au gagnant, donc à un bot dès que mon équipe est
-## éliminée. Une partie abandonnée avant ne change rien.
-func _follow_crown() -> void:
+## Hors ligne, quand le sort de mon équipe est joué : la prochaine couronne ira au gagnant,
+## donc à un bot si nous sommes éliminés, et la partie entre dans les records. Une partie
+## abandonnée avant ne change rien.
+func _follow_result() -> void:
+	_recorded = false
 	client.match_over.connect(func(_id: int) -> void:
-		_remember_winner(Crown.PLAYER if client.won() else Crown.BOT))
+		_remember_winner(Crown.PLAYER if client.won() else Crown.BOT)
+		_record())
 	client.fighter_died.connect(func(_id: int, _by: int, _cause: String, _rank: int) -> void:
 		if not client.me.alive and not client.allies.values().any(
 				func(a: Dictionary) -> bool: return a.alive):
-			_remember_winner(Crown.BOT))
+			_remember_winner(Crown.BOT)
+			_record())
+
+
+## Une fois par partie.
+func _record() -> void:
+	var rank: int = 1 if client.won() else int(client.me.rank)
+	if _recorded or rank <= 0:
+		return
+	_recorded = true
+	var result := Records.update(records, match_mode,
+			{"rank": rank, "kills": client.me.kills, "won": client.won()})
+	records = result.records
+	if _keep_saves:
+		Records.save_records(records)
+	_hud.records_text = Records.summary(records, match_mode)
+	_hud.new_records = result.news
 
 
 func _remember_winner(memory: String) -> void:
 	crown_memory = memory
-	if _keep_crown:
+	if _keep_saves:
 		Crown.save_memory(memory)
 
 

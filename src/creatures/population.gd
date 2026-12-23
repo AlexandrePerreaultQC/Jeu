@@ -2,6 +2,7 @@ extends RefCounted
 ## Les animaux et les habitants d'une partie : placement, recherche, crimes et morts.
 ## MatchSim les fait agir ; creature_director.gd décide pour eux.
 
+const Stats := preload("res://src/game/stats.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
@@ -232,6 +233,7 @@ func _wake(c: Creature, humans: PackedVector3Array, anyone: PackedVector3Array) 
 
 ## Un combattant vient de prendre un objet qui appartient au village.
 func theft(f: Fighter) -> void:
+	Stats.add(f, "thefts")
 	if theft_seen(f): # même déjà recherché : le nouveau crime repousse l'oubli
 		_accuse(f, "theft")
 

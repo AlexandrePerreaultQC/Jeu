@@ -5,6 +5,7 @@ extends RefCounted
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Stats := preload("res://src/game/stats.gd")
 
 const REACH := 3.5            ## distance où l'on peut échanger
 const PATIENCE := 4.0         ## secondes pendant lesquelles le marchand attend son client
@@ -140,6 +141,7 @@ static func trade(sim: RefCounted, f: Fighter, index: int, with: int) -> bool:
 			f.supplies[give[0]] -= int(give[2])
 	# L'objet passe par le ramassage ordinaire : mêmes places, même remplacement.
 	sim.take(f, sim.add_loot(deal.get[0], deal.get[1], deal.get[2], f.pos))
+	Stats.add(f, "picked", -1.0) # reçu en échange, pas ramassé
 	merchant.rest_until = sim.time + PATIENCE
 	sim.events.append({"t": "traded", "id": f.id, "with": merchant.id})
 	return true
