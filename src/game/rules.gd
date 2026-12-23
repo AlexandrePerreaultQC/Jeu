@@ -7,6 +7,7 @@ const WAKE_RADIUS := 200.0
 const SNAPSHOT_TICKS := 2
 const SEE_FIGHTERS := 250.0
 const SEE_LOOT := 120.0
+const SEE_CREATURES := 130.0
 
 const FIGHTERS := 50
 const MAX_HP := 100.0
@@ -16,7 +17,7 @@ const RUN_SPEED := 7.5
 const PICKUP_RANGE := 2.5
 const PICK_NEAREST := 0       ## les numéros d'objets commencent à 1
 const MAX_BANDAGES := 5
-## Objets de soin, rangés dans le sac. « heal » : PV rendus à la fin de l'utilisation,
+## Objets de soin, rangés dans le sac (« food » : butin des villages et viande des bêtes). « heal » : PV rendus à la fin de l'utilisation,
 ## qui dure « seconds » ; « stack » : nombre maximal de cette sorte. L'ordre donne les
 ## touches 3, 4, 5. Une nouvelle sorte : une entrée ici, sa forme dans loot_view.gd,
 ## son poids dans « supplies » de LOOT et sa touche dans player.gd.
@@ -125,6 +126,13 @@ const WEAPONS := {
 			"draw": BOW_WEAK},
 	"crossbow": {"name": "Arbalète", "damage": 55.0, "range": 90.0, "cooldown": 2.6, "angle": 0.0, "speed": 60.0,
 			"hands": 2, "windup": 0.0, "cost": 6.0, "crush": 1.2, "leak": 1.0},
+	# Armes naturelles des animaux.
+	"tusks": {"name": "Défenses", "damage": 18.0, "range": 1.9, "cooldown": 1.5, "angle": 50.0, "speed": 0.0,
+			"hands": 1, "windup": 0.35, "cost": 12.0, "crush": 1.2, "leak": 1.0},
+	"fangs": {"name": "Crocs", "damage": 11.0, "range": 1.8, "cooldown": 1.0, "angle": 50.0, "speed": 0.0,
+			"hands": 1, "windup": 0.3, "cost": 8.0, "crush": 0.7, "leak": 1.0},
+	"claws": {"name": "Griffes", "damage": 32.0, "range": 2.2, "cooldown": 1.7, "angle": 60.0, "speed": 0.0,
+			"hands": 1, "windup": 0.55, "cost": 16.0, "crush": 1.7, "leak": 1.0},
 }
 
 ## Clés : -1 près d'un départ, 1 à 3 niveau du village, 4 cour du château.

@@ -1,0 +1,427 @@
+extends SceneTree
+## Animaux et habitants : placement, caractères, vols, gardes, butin et messages.
+## godot --headless --path . -s tests/creatures_test.gd -- --seed=1
+
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const IslandData := preload("res://src/world/island_data.gd")
+const Rules := preload("res://src/game/rules.gd")
+const Fighter := preload("res://src/game/fighter.gd")
+const MatchClient := preload("res://src/net/match_client.gd")
+const MatchServer := preload("res://src/net/match_server.gd")
+const Creature := preload("res://src/creatures/creature.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const AnimalView := preload("res://src/view/animal_view.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const START := 100.0 ## secondes : la trêve est finie, il fait jour
+
+var _errors := ErrorCounter.new()
+var _started := false
+var _checks := 0
+var _failures := 0
+var _seed := 1
+var _data: IslandData
+var _server: MatchServer
+var _place := Vector2.INF ## milieu d'un grand terrain dégagé
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		quit(1) # _run s'est interrompu : erreur de script
+		return true
+	_started = true
+	_run()
+	return false
+
+
+func _run() -> void:
+	OS.add_logger(_errors)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			_seed = arg.substr(7).to_int()
+	_data = IslandGenerator.generate(_seed)
+	_test_catalog()
+	_test_placement()
+	_test_shy()
+	_test_hunter()
+	_test_far_from_home()
+	_test_defender()
+	_test_guards()
+	_test_wall()
+	_test_theft()
+	_test_player_kill_is_no_crime()
+	_test_death_and_food()
+	_test_messages()
+	print("RÉSUMÉ : île %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
+			_seed, _checks, _failures, _errors.count])
+	quit(0 if _failures == 0 and _errors.count == 0 else 1)
+
+
+func _check(ok: bool, message: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		print("ÉCHEC île %d : %s" % [_seed, message])
+
+
+# --- Scène d'essai -----------------------------------------------------------
+
+## Une partie dont il ne reste que deux combattants, sans créature, sur un terrain plat.
+func _arena(humans := 2) -> Fighter:
+	_server = MatchServer.new()
+	_server.start(_data, 1, humans)
+	var sim := _server.sim
+	for c in sim.population.list:
+		c.alive = false
+		c.span_ticks = 0
+	sim.population._cells.clear()
+	for f in sim.fighters:
+		f.alive = f.id <= 2
+	sim.tick = roundi(START / Rules.TICK)
+	sim.time = START
+	if _place == Vector2.INF:
+		_place = _find_place()
+	_put(sim.fighters[1], Vector2(400, 0)) # hors de portée de tout
+	return sim.fighters[0]
+
+
+func _find_place() -> Vector2:
+	for i in range(0, IslandData.N * IslandData.N, 7):
+		var p := _data.cell_pos(i)
+		if _data.inland[i] < 0.1 or p.length() < 150.0:
+			continue
+		var ok := true
+		for k in 8:
+			var side := p + Vector2.from_angle(k * TAU / 8.0) * 28.0
+			ok = ok and _server.nav.straight_clear(p, side) and not _server.sim.ground.in_bush(
+					Vector3(p.x, _data.height_at(p.x, p.y), p.y)) \
+					and _server.sim.ground.line_clear(_at(p) + Vector3.UP, _at(side) + Vector3.UP)
+		if ok:
+			return p
+	_check(false, "aucun terrain dégagé")
+	return Vector2.ZERO
+
+
+func _at(p: Vector2) -> Vector3:
+	return Vector3(p.x, _server.sim.ground.ground_y(p.x, p.y), p.y)
+
+
+## offset : depuis le milieu du terrain.
+func _put(f: Fighter, offset: Vector2) -> void:
+	f.pos = _at(_place + offset)
+
+
+## Tournée vers le milieu du terrain.
+func _spawn(kind: String, offset: Vector2) -> Creature:
+	var pop := _server.sim.population
+	var c := pop._add(_server.sim, kind, _place + offset, 500, 0 if Catalog.is_resident(kind) else -1)
+	c.heading = atan2(offset.x, offset.y)
+	c.span_ticks = 1
+	c.rest_until = 1e9 # pas de promenade pendant l'essai
+	return c
+
+
+func _run_for(seconds: float) -> Array[Dictionary]:
+	var events: Array[Dictionary] = []
+	for k in roundi(seconds / Rules.TICK):
+		_server.tick()
+		events.append_array(_server.sim.events)
+	return events
+
+
+# --- Données et placement ----------------------------------------------------
+
+func _test_catalog() -> void:
+	for kind: String in Catalog.KINDS:
+		var stats: Dictionary = Catalog.KINDS[kind]
+		_check(stats.temper in ["shy", "defend", "hunter", "meek", "guard"], "%s : caractère inconnu" % kind)
+		var weapon: String = stats.get("weapon", "fists")
+		_check(Rules.WEAPONS.has(weapon) and Rules.WEAPONS[weapon].speed == 0.0, "%s : arme %s" % [kind, weapon])
+		_check(Catalog.is_resident(kind) == stats.has("look"), "%s : tenue manquante" % kind)
+		_check(Catalog.is_resident(kind) or AnimalView.SHAPES.has(kind), "%s : pas de forme" % kind)
+		if stats.temper == "defend":
+			_check(stats.has("close"), "%s : distance de charge manquante" % kind)
+
+
+func _test_placement() -> void:
+	var server := MatchServer.new()
+	server.start(_data, 1, 0)
+	var sim := server.sim
+	var found := {}
+	var threat := {"Plage": 0.0, "Côte": 0.0, "Arrière-pays": 0.0, "Hautes terres": 0.0}
+	for c in sim.population.list:
+		found[c.kind] = found.get(c.kind, 0) + 1
+		_check(sim.ground.is_free(c.pos.x, c.pos.z), "%s dans un obstacle" % c.kind)
+		_check(absf(c.pos.y - sim.ground.ground_y(c.pos.x, c.pos.z)) < 0.01, "%s hors du sol" % c.kind)
+		var zone := _data.zone_name(c.pos.x, c.pos.z)
+		if threat.has(zone) and c.stats.has("weapon"):
+			var arm: Dictionary = Rules.WEAPONS[c.weapon()]
+			threat[zone] += c.hp * float(arm.damage) * c.strength / float(arm.cooldown)
+		if c.stats.temper in ["hunter", "defend"]:
+			for s in _data.spawns:
+				_check(s.distance_to(c.pos) > 40.0, "%s à côté d'un départ" % c.kind)
+	for kind: String in Catalog.KINDS:
+		_check(found.has(kind), "aucun %s" % kind)
+	_check(threat["Plage"] + threat["Côte"] < threat["Arrière-pays"]
+			and threat["Arrière-pays"] < threat["Hautes terres"], "le danger ne croît pas vers le centre : %s" % threat)
+	var again := MatchServer.new()
+	again.start(_data, 1, 0)
+	var same := again.sim.population.list.size() == sim.population.list.size()
+	for k in sim.population.list.size():
+		same = same and again.sim.population.list[k].pos == sim.population.list[k].pos
+	_check(same, "deux parties de même numéro ont des créatures différentes")
+
+
+# --- Caractères --------------------------------------------------------------
+
+func _test_shy() -> void:
+	for kind: String in ["rabbit", "deer"]:
+		var f := _arena()
+		_put(f, Vector2.ZERO)
+		# Immobile, on se fait remarquer de moins loin (Catalog.SNEAK_NOTICE).
+		var c := _spawn(kind, Vector2(6, 0))
+		_server.sim.population.update_awake(_server.sim)
+		_run_for(2.5)
+		_check(c.pos.distance_to(f.pos) > 15.0, "%s ne fuit pas (%.1f m)" % [kind, c.pos.distance_to(f.pos)])
+		_check(c.foe == 0 and f.hp == Rules.MAX_HP, "%s attaque" % kind)
+
+
+func _test_hunter() -> void:
+	for kind: String in ["wolf", "bear"]:
+		var f := _arena()
+		_put(f, Vector2.ZERO)
+		_spawn(kind, Vector2(7, 0))
+		var mate := _spawn(kind, Vector2(20, 12))
+		mate.heading = 0.0
+		_run_for(0.5)
+		_check(mate.foe == f.id, "%s : la bande ne vient pas en renfort" % kind)
+		_run_for(4.0)
+		_check(f.hp < Rules.MAX_HP, "%s n'attaque pas" % kind)
+		_server.sim.population._cells.clear()
+	# Trop loin de chez lui, il renonce.
+	var prey := _arena()
+	_put(prey, Vector2.ZERO)
+	var wolf := _spawn("wolf", Vector2(8, 0))
+	_run_for(1.0)
+	_check(wolf.foe == prey.id, "le loup ne chasse pas")
+	wolf.home += Vector2(float(wolf.stats.leash) + 5.0, 0)
+	_run_for(0.5)
+	_check(wolf.foe == 0, "le loup poursuit sans fin")
+
+
+## Frappé loin de chez lui, il se défend quand même.
+func _test_far_from_home() -> void:
+	for kind: String in ["wolf", "bear", "boar", "soldier"]:
+		var f := _arena()
+		_put(f, Vector2.ZERO)
+		var c := _spawn(kind, Vector2(1.5, 0))
+		c.home += Vector2(float(c.stats.leash) + 6.0, 0)
+		c.last_hurt_by = f.id
+		c.last_hurt_time = _server.sim.time
+		_run_for(4.0)
+		_check(f.hp < Rules.MAX_HP, "%s ne riposte pas loin de chez lui" % kind)
+
+
+func _test_defender() -> void:
+	var f := _arena()
+	_put(f, Vector2.ZERO)
+	var boar := _spawn("boar", Vector2(12, 0))
+	_run_for(3.0)
+	_check(boar.foe == 0, "le sanglier charge un passant à 12 m")
+	f.pos = boar.pos + Vector3(3, 0, 0)
+	f.speed = Rules.RUN_SPEED
+	_run_for(3.0)
+	_check(f.hp < Rules.MAX_HP, "le sanglier ne se défend pas à 3 m")
+
+
+func _test_guards() -> void:
+	for kind: String in ["militia", "soldier"]:
+		var f := _arena()
+		_put(f, Vector2.ZERO)
+		var guard := _spawn(kind, Vector2(5, 0))
+		_run_for(3.0)
+		_check(guard.foe == 0 and f.hp == Rules.MAX_HP, "%s attaque un innocent" % kind)
+		f.wanted = true
+		_run_for(4.0)
+		_check(f.hp < Rules.MAX_HP, "%s n'attaque pas un hors-la-loi" % kind)
+	# Hors de vue, il cherche le hors-la-loi.
+	var outlaw := _arena()
+	_put(outlaw, Vector2.ZERO)
+	outlaw.wanted = true
+	var seeker := _spawn("soldier", Vector2(27, 0))
+	seeker.heading += PI
+	_run_for(6.0)
+	_check(outlaw.hp < Rules.MAX_HP, "le soldat ne cherche pas le hors-la-loi")
+	# Dans un buisson, il le perd.
+	var hider := _arena()
+	_put(hider, Vector2.ZERO)
+	hider.wanted = true
+	_server.sim.ground._bushes[Vector2i((_place / 16.0).floor())] = [Vector3(_place.x, _place.y, 2.0)]
+	var tracker := _spawn("soldier", Vector2(15, 0))
+	tracker.foe = hider.id
+	_run_for(2.0)
+	_check(tracker.foe == 0 and hider.hp == Rules.MAX_HP, "le soldat trouve un hors-la-loi caché")
+	# Frapper un habitant devant un garde.
+	var thug := _arena()
+	_put(thug, Vector2.ZERO)
+	var farmer := _spawn("farmer", Vector2(1.2, 0))
+	var witness := _spawn("soldier", Vector2(9, 0))
+	thug.intent.aim = Vector3.RIGHT
+	thug.intent.attack = true
+	_server.sim.step()
+	thug.intent.attack = false
+	var events := _run_for(1.0)
+	_check(farmer.hp < float(farmer.stats.hp), "le fermier n'est pas touché")
+	_check(thug.wanted and events.any(func(e: Dictionary) -> bool: return e.t == "crime" and e.crime == "assault"),
+			"frapper un fermier n'est pas un crime")
+	_check(witness.foe == thug.id, "le soldat laisse faire")
+	_run_for(2.0)
+	_check(farmer.foe == 0 and farmer.pos.distance_to(thug.pos) > 5.0, "le fermier ne fuit pas")
+
+
+## Voleur collé au mur dans une maison, garde de l'autre côté : il passe par la porte.
+func _test_wall() -> void:
+	var tried := 0
+	for kind: String in ["soldier", "militia"]:
+		var f := _arena()
+		var sim := _server.sim
+		for home: Dictionary in sim.ground.homes.list:
+			var xf: Transform3D = home.xf
+			var spots := []
+			for z: float in [0.0, 0.8, -0.8, 1.6, -1.6]:
+				for side: float in [-1.0, 1.0]:
+					var into: Vector3 = xf * Vector3(side * (home.half.x - 0.75), 0, z)
+					var out: Vector3 = xf * Vector3(side * (home.half.x + 0.6), 0, z)
+					if spots.is_empty() and sim.ground.is_free(into.x, into.z) and sim.ground.is_free(out.x, out.z) \
+							and into.distance_to(out) < 1.6 and not sim.ground.line_clear(into + Vector3.UP, out + Vector3.UP):
+						spots = [Vector2(into.x, into.z), Vector2(out.x, out.z)]
+			if spots.is_empty() or _server.nav.path(spots[1], spots[0]).is_empty():
+				continue
+			tried += 1
+			f.pos = _at(spots[0])
+			f.wanted = true
+			var guard := _spawn(kind, spots[1] - _place)
+			_run_for(12.0)
+			_check(f.hp < Rules.MAX_HP, "%s reste derrière le mur (%.1f m)" % [kind, guard.pos.distance_to(f.pos)])
+			break
+	_check(tried == 2, "aucune maison pour l'essai du mur")
+
+
+func _test_theft() -> void:
+	# [témoin tourné vers le voleur, objet du village, crime attendu]
+	for case: Array in [[true, true, true], [false, true, false], [true, false, false]]:
+		var f := _arena()
+		_put(f, Vector2.ZERO)
+		var witness := _spawn("farmer", Vector2(8, 0))
+		if not case[0]:
+			witness.heading += PI
+		var id := _server.sim.add_loot("bandage", "", 1, f.pos, 0 if case[1] else -1)
+		f.intent.pickup = id
+		var events := _run_for(0.1)
+		_check(f.bandages == 1, "objet non ramassé")
+		_check(f.wanted == case[2], "vol %s : recherché = %s" % [case, f.wanted])
+		var told := events.filter(func(e: Dictionary) -> bool: return e.t == "crime").size()
+		_check(told == int(case[2]), "vol %s : %d annonce(s)" % [case, told])
+	var owned := _server.sim.loot.values().filter(func(i: Dictionary) -> bool: return i.owner >= 0)
+	_check(owned.size() > 30, "seulement %d objets appartiennent aux villages" % owned.size())
+	for item: Dictionary in owned:
+		var home := _server.sim.ground.homes.at(item.pos.x, item.pos.z)
+		_check(not home.is_empty() and home.village == item.owner, "objet du village hors d'une maison")
+
+
+## Tuer un autre joueur n'est pas un crime, même devant un garde.
+func _test_player_kill_is_no_crime() -> void:
+	var f := _arena()
+	var other := _server.sim.fighters[1]
+	_server.sim.alive_count = 5
+	_put(f, Vector2.ZERO)
+	_put(other, Vector2(1.2, 0))
+	other.hp = 5.0
+	var guard := _spawn("soldier", Vector2(6, 0))
+	f.intent.aim = Vector3.RIGHT
+	f.intent.attack = true
+	_run_for(1.0)
+	_check(not other.alive, "l'autre joueur n'est pas mort")
+	_check(not f.wanted and guard.foe == 0, "tuer un joueur a été pris pour un crime")
+
+
+# --- Mort, viande et messages ------------------------------------------------
+
+func _test_death_and_food() -> void:
+	var f := _arena()
+	_put(f, Vector2.ZERO)
+	var alive := _server.sim.alive_count
+	var rabbit := _spawn("rabbit", Vector2(1.0, 0))
+	rabbit.hp = 1.0
+	rabbit.span_ticks = 0
+	f.intent.aim = Vector3.RIGHT
+	f.intent.attack = true
+	_server.sim.step()
+	f.intent.attack = false
+	var events: Array[Dictionary] = []
+	for k in 10:
+		_server.sim.step()
+		events.append_array(_server.sim.events)
+	_check(not rabbit.alive, "le lapin survit")
+	_check(events.any(func(e: Dictionary) -> bool: return e.t == "slain" and e.id == rabbit.id and e.by == f.id),
+			"mort du lapin non annoncée")
+	_check(_server.sim.alive_count == alive and f.kills == 0, "un lapin compte comme un joueur")
+	_check(_server.sim.population.near(rabbit.pos, 5.0).is_empty(), "le lapin mort est encore là")
+	var meat := _server.sim.loot_near(f.pos, 4.0).filter(func(i: Dictionary) -> bool: return i.kind == "food")
+	_check(meat.size() == 1, "pas de viande")
+	if meat.is_empty():
+		return
+	# La viande va dans le sac ; elle se mange ensuite, avec un temps d'utilisation.
+	f.pos = meat[0].pos
+	f.hp = 50.0
+	f.intent.pickup = meat[0].id
+	_server.sim.step()
+	_check(f.supplies.get("food", 0) == 1 and f.hp == 50.0 and not _server.sim.loot.has(meat[0].id),
+			"la viande ne va pas dans le sac : %s, %.0f PV" % [f.supplies, f.hp])
+	var eat: float = Rules.CONSUMABLES.food.seconds
+	f.intent.heal = true
+	_run_for(eat * 0.5)
+	_check(f.heal_left > 0.0 and f.hp == 50.0 and f.supplies.food == 1, "mangée sans délai")
+	_run_for(eat)
+	_check(is_equal_approx(f.hp, 50.0 + float(Rules.CONSUMABLES.food.heal)) and f.supplies.food == 0,
+			"la viande ne nourrit pas (%.0f)" % f.hp)
+	# Un coup de bête interrompt le repas, sans le consommer.
+	f.supplies["food"] = 1
+	f.hp = 90.0
+	var wolf := _spawn("wolf", Vector2(f.pos.x + 1.0, f.pos.z) - _place)
+	wolf.foe = f.id
+	f.intent.heal = true
+	_server.tick()
+	_check(f.heal_left > 0.0, "le repas ne commence pas")
+	var hit := _run_for(eat * 0.9)
+	_check(hit.any(func(e: Dictionary) -> bool: return e.t == "interrupted" and e.id == f.id)
+			and f.hp < 90.0 and f.supplies.food == 1, "le loup n'interrompt pas le repas (%.0f PV)" % f.hp)
+
+
+func _test_messages() -> void:
+	var f := _arena()
+	_put(f, Vector2.ZERO)
+	f.wanted = true
+	var near := _spawn("deer", Vector2(30, 0))
+	_server.take_messages(1)
+	_run_for(0.2)
+	var snaps := _server.take_messages(1).filter(func(m: Dictionary) -> bool: return m.k == "snap")
+	_check(not snaps.is_empty(), "aucun instantané")
+	if snaps.is_empty():
+		return
+	var seen: Array = snaps[-1].creatures
+	_check(seen.size() == 1 and seen[0].id == near.id and seen[0].kind == "deer", "créature absente de l'instantané")
+	_check(snaps[-1].me.wanted, "le joueur ne sait pas qu'il est recherché")
+	# La visée et les collisions du joueur en tiennent compte.
+	var client := MatchClient.new()
+	client._read(snaps[-1])
+	_check(near.pos in client.bodies(), "on ne peut pas viser le cerf")
+	_check(client.creature_title(near.id) == "Un cerf", "nom du cerf : %s" % client.creature_title(near.id))
+	# Tué par une bête : le message dit laquelle.
+	var wolf := _spawn("wolf", Vector2(1.0, 0))
+	f.hp = 1.0
+	wolf.foe = f.id
+	_server.sim.alive_count = 5
+	var events := _run_for(3.0)
+	_check(events.any(func(e: Dictionary) -> bool: return e.t == "died" and e.get("by_kind", "") == "wolf"),
+			"la mort ne nomme pas le loup")

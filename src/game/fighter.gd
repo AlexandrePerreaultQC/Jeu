@@ -71,6 +71,14 @@ var guard_lock := 0
 var steady_until := 0.0            ## pas de vacillement avant cet instant
 var stowed_cooldown := 0.0         ## délai de l'ensemble rangé
 var engaged_until := -1.0
+var wanted := false                ## vu en plein crime : tous les gardes le cherchent
+# Corps : propre à chaque sorte de créature, le même pour tous les combattants.
+var kind := ""                     ## "" : un combattant ; sinon une clé de creature_catalog.gd
+var pace := 1.0                    ## facteur de vitesse
+var strength := 1.0                ## facteur des dégâts (créatures seulement)
+var girth := 0.0                   ## rayon en plus
+var tall := 1.8
+var upright := true                ## a une tête à hauteur d'homme
 var aiming := false                ## humain qui vise (bouton de garde, arme de tir)
 
 

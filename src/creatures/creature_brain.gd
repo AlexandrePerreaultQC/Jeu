@@ -1,0 +1,309 @@
+extends RefCounted
+## Décisions des animaux et des habitants. Un seul cerveau pour tous : ce qui change
+## d'une créature à l'autre est dans sa ligne du catalogue, sa mémoire dans Creature.
+
+const Rules := preload("res://src/game/rules.gd")
+const Fighter := preload("res://src/game/fighter.gd")
+const MatchSim := preload("res://src/game/match_sim.gd")
+const NavGrid := preload("res://src/bots/nav_grid.gd")
+const Weather := preload("res://src/world/weather.gd")
+const Creature := preload("res://src/creatures/creature.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
+
+const FLEE_STEP := 12.0       ## longueur d'une course de fuite
+const FLEE_SECONDS := 4.0
+const REST_MIN := 2.0         ## pause entre deux promenades
+const REST_MAX := 9.0
+const LOSE_FACTOR := 1.8      ## il perd de vue à `notice` fois ceci
+const GIVE_UP_SECONDS := 8.0  ## après avoir abandonné, il laisse tranquille
+const HIDDEN_SIGHT := 4.0     ## quelqu'un de caché n'est vu que de tout près
+const BLOCK_SECONDS := 0.6
+const KEEP_MIN := 12.0        ## portée de vue au moins aussi grande pour garder un adversaire
+const GRUDGE_SECONDS := 6.0   ## temps pendant lequel un coup reçu appelle une riposte
+const BLOCK_REACH := 4.0      ## il lève sa garde contre un coup parti de moins loin
+const STRAY_FACTOR := 1.5     ## à plus de `roam` fois ceci de chez lui, il rentre
+const HOP := 15.0             ## bond vers la maison quand aucun chemin court n'y mène
+const PATH_REFRESH := 4.0     ## la cible a bougé d'autant : nouveau chemin
+
+var paths_left := 0
+
+var _sim: MatchSim
+var _nav: NavGrid
+var _rng: RandomNumberGenerator
+
+
+func setup(sim: MatchSim, nav: NavGrid) -> void:
+	_sim = sim
+	_nav = nav
+	_rng = sim.population.rng
+
+
+static func _flat(p: Vector3) -> Vector2:
+	return Vector2(p.x, p.z)
+
+
+# --- Réflexion ---------------------------------------------------------------
+
+func think(c: Creature) -> void:
+	var foe := _keep_foe(c)
+	if foe == null and _sim.time >= Rules.TRUCE:
+		foe = _find_foe(c)
+		if foe != null:
+			_attack(c, foe)
+			_call_help(c, foe)
+	if foe != null:
+		_chase(c, foe)
+		return
+	var threat := _find_threat(c)
+	if threat != null:
+		c.fear = _flat(threat.pos)
+		c.fear_until = _sim.time + FLEE_SECONDS
+	if _sim.time < c.fear_until:
+		_flee(c)
+	else:
+		_stroll(c)
+
+
+## L'adversaire en cours, ou null s'il est mort, perdu de vue ou trop loin de chez soi.
+func _keep_foe(c: Creature) -> Fighter:
+	if c.foe == 0:
+		return null
+	var foe := _sim.being(c.foe)
+	if foe.alive:
+		var gap := c.pos.distance_to(foe.pos)
+		var sight: float = maxf(_notice(c), KEEP_MIN) * LOSE_FACTOR
+		var leash: float = c.stats.leash
+		if _seeks(c, foe):
+			sight = maxf(sight, Catalog.ALARM_RADIUS)
+			leash *= Catalog.SEEK_LEASH
+		# Même loin de chez lui, on rend les coups.
+		var near_home := _flat(c.pos).distance_to(c.home) < leash or _recent_hitter(c) == foe
+		if gap < sight and near_home and not (gap > HIDDEN_SIGHT and _sim.is_hidden(foe)):
+			return foe
+		c.given_up[c.foe] = _sim.time + GIVE_UP_SECONDS
+	_calm(c)
+	return null
+
+
+## Un garde et un hors-la-loi : il le cherche sans avoir besoin de le voir.
+func _seeks(c: Creature, f: Fighter) -> bool:
+	return f.wanted and c.stats.temper == "guard"
+
+
+func _calm(c: Creature) -> void:
+	c.foe = 0
+	c.in_reach_since = -1.0
+	c.path = PackedVector2Array()
+	c.rest_until = 0.0
+
+
+func _attack(c: Creature, foe: Fighter) -> void:
+	c.foe = foe.id
+	c.in_reach_since = -1.0
+	c.path = PackedVector2Array()
+
+
+## Distance où il remarque, selon l'heure et le temps.
+func _notice(c: Creature) -> float:
+	var reach: float = c.stats.notice
+	if c.stats.temper == "hunter":
+		return reach * (1.0 + Catalog.NIGHT_NOTICE * float(_sim.sky.night))
+	return reach * Weather.sight(_sim.sky) if c.is_resident() else reach
+
+
+## Celui qu'il faut attaquer maintenant, ou null.
+func _find_foe(c: Creature) -> Fighter:
+	var temper: String = c.stats.temper
+	if temper == "shy" or temper == "meek":
+		return null
+	var hitter := _recent_hitter(c)
+	if hitter != null:
+		return hitter
+	if temper == "guard":
+		return _nearest(c, Catalog.SEEK_RADIUS, true)
+	return _nearest(c, c.stats.close if temper == "defend" else _notice(c))
+
+
+## Celui qui vient de le frapper.
+func _recent_hitter(c: Creature) -> Fighter:
+	if c.last_hurt_by == 0 or _sim.time - c.last_hurt_time > GRUDGE_SECONDS:
+		return null
+	var by := _sim.being(c.last_hurt_by)
+	return by if by.alive else null
+
+
+## Le combattant le plus proche qu'il remarque.
+func _nearest(c: Creature, reach: float, only_wanted := false) -> Fighter:
+	var found: Fighter = null
+	var best := INF
+	for f in _sim.fighters_near(c.pos, reach):
+		var gap := c.pos.distance_to(f.pos)
+		if gap >= best or (only_wanted and not f.wanted) or c.given_up.get(f.id, 0.0) > _sim.time:
+			continue
+		if gap > HIDDEN_SIGHT and _sim.is_hidden(f):
+			continue
+		if _seeks(c, f):
+			best = gap
+			found = f
+			continue
+		if f.speed < Rules.WALK_SPEED + 0.5 and gap > reach * Catalog.SNEAK_NOTICE:
+			continue
+		if not _sim.ground.line_clear(c.pos + Vector3.UP * minf(c.tall, Rules.SHOT_HEIGHT),
+				f.pos + Vector3.UP * Rules.SHOT_HEIGHT):
+			continue
+		best = gap
+		found = f
+	return found
+
+
+## Les semblables tout proches s'en prennent au même adversaire.
+func _call_help(c: Creature, foe: Fighter) -> void:
+	for other in _sim.population.near(c.pos, Catalog.HELP_RADIUS):
+		if other.foe == 0 and other.group == c.group and other.stats.temper == c.stats.temper:
+			_attack(other, foe)
+
+
+## Ce qui fait fuir un craintif : tout passant pour une bête ; pour un habitant, celui
+## qui le frappe ou un hors-la-loi.
+func _find_threat(c: Creature) -> Fighter:
+	match c.stats.temper:
+		"shy":
+			var hitter := _recent_hitter(c)
+			return hitter if hitter != null else _nearest(c, _notice(c))
+		"meek":
+			var hitter := _recent_hitter(c)
+			return hitter if hitter != null else _nearest(c, _notice(c), true)
+	return null
+
+
+# --- Déplacements ------------------------------------------------------------
+
+func _chase(c: Creature, foe: Fighter) -> void:
+	c.hurry = true
+	c.fear_until = 0.0
+	if c.shield > 0 or c.stats.has("block"):
+		if foe.swing != "" and c.pos.distance_to(foe.pos) < BLOCK_REACH and _sim.time >= c.block_until \
+				and _rng.randf() < float(c.stats.get("block", 0.0)):
+			c.block_until = _sim.time + BLOCK_SECONDS
+	if _can_strike(c, foe):
+		c.path = PackedVector2Array()
+	elif not _go(c, _flat(foe.pos)):
+		c.given_up[foe.id] = _sim.time + GIVE_UP_SECONDS
+		_calm(c)
+
+
+## Distance d'où il frappe.
+func _reach(c: Creature, foe: Fighter) -> float:
+	return float(Rules.WEAPONS[c.weapon()].range) * 0.85 + foe.girth
+
+
+## À portée, et sans mur entre les deux : sinon il faut passer par la porte.
+func _can_strike(c: Creature, foe: Fighter) -> bool:
+	return c.pos.distance_to(foe.pos) <= _reach(c, foe) and _sim.ground.line_clear(
+			c.pos + Vector3.UP * MatchSim.CHEST, foe.pos + Vector3.UP * MatchSim.CHEST)
+
+
+func _flee(c: Creature) -> void:
+	c.hurry = true
+	var pos := _flat(c.pos)
+	if c.path_at < c.path.size() and c.path[c.path_at].distance_to(c.fear) > pos.distance_to(c.fear):
+		return # déjà lancé dans une bonne direction
+	var away := c.fear.direction_to(pos)
+	if away == Vector2.ZERO:
+		away = Vector2.from_angle(_rng.randf() * TAU)
+	# Trop loin de chez lui, il oblique vers la maison.
+	if pos.distance_to(c.home) > float(c.stats.leash):
+		away = (away + pos.direction_to(c.home)).normalized()
+	var tilt := _rng.randf_range(-0.4, 0.4)
+	for turn: float in [0.0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]:
+		var target := pos + away.rotated(turn + tilt) * FLEE_STEP
+		if _nav.straight_clear(pos, target):
+			_set_path(c, PackedVector2Array([target]))
+			return
+	# Coincé, dans une maison par exemple : un vrai chemin.
+	if not _go(c, pos + away * FLEE_STEP):
+		c.path = PackedVector2Array()
+
+
+## Se promène autour de chez lui, avec des pauses.
+func _stroll(c: Creature) -> void:
+	c.hurry = false
+	if c.path_at < c.path.size() or _sim.time < c.rest_until:
+		return
+	c.rest_until = _sim.time + _rng.randf_range(REST_MIN, REST_MAX)
+	var pos := _flat(c.pos)
+	if pos.distance_to(c.home) > float(c.stats.roam) * STRAY_FACTOR:
+		if not _go(c, c.home):
+			# Aucun chemin court : par bonds, sinon il s'installe ici.
+			var hop := pos + pos.direction_to(c.home) * HOP
+			if _nav.straight_clear(pos, hop):
+				_set_path(c, PackedVector2Array([hop]))
+			else:
+				c.home = pos
+		c.rest_until = _sim.time + 0.5
+		return
+	for attempt in 4:
+		var target := c.home + Vector2.from_angle(_rng.randf() * TAU) \
+				* _rng.randf_range(2.0, float(c.stats.roam))
+		if _nav.straight_clear(pos, target):
+			_set_path(c, PackedVector2Array([target]))
+			return
+
+
+func _set_path(c: Creature, points: PackedVector2Array) -> void:
+	c.path = points
+	c.path_at = 0
+
+
+## En ligne droite si possible, sinon par un chemin court. Faux s'il n'y en a pas.
+func _go(c: Creature, target: Vector2) -> bool:
+	var pos := _flat(c.pos)
+	if _nav.straight_clear(pos, target):
+		_set_path(c, PackedVector2Array([target]))
+		return true
+	if c.path.size() > 1 and c.path_at < c.path.size() \
+			and c.path[-1].distance_to(target) < PATH_REFRESH:
+		return true
+	if paths_left <= 0:
+		return true
+	paths_left -= 1
+	var found := _nav.path(pos, target)
+	if found.is_empty():
+		return false
+	_set_path(c, found)
+	return true
+
+
+# --- Conduite ----------------------------------------------------------------
+
+func steer(c: Creature, dt: float) -> void:
+	var intent := c.intent
+	var pos := _flat(c.pos)
+	var pace := (Rules.RUN_SPEED if c.hurry else Rules.WALK_SPEED) * c.pace * dt
+	while c.path_at < c.path.size() and pos.distance_to(c.path[c.path_at]) <= maxf(pace * 0.6, 0.3):
+		c.path_at += 1
+	var dir := Vector2.ZERO
+	if c.path_at < c.path.size():
+		var to := c.path[c.path_at] - pos
+		dir = to.normalized() * minf(1.0, to.length() / maxf(pace, 0.01))
+	intent.run = c.hurry
+	intent.attack = false
+	intent.block = false
+	if dir != Vector2.ZERO:
+		intent.aim = Vector3(dir.x, 0.0, dir.y).normalized()
+	if c.foe != 0:
+		var foe := _sim.being(c.foe)
+		var to := foe.pos - c.pos
+		if foe.alive and to.length() > 0.05:
+			var ready := _can_strike(c, foe)
+			if ready:
+				dir = Vector2.ZERO
+				intent.aim = Vector3(to.x, 0.0, to.z).normalized()
+				if c.in_reach_since < 0.0:
+					c.in_reach_since = _sim.time
+			elif to.length() > _reach(c, foe) + 2.0:
+				c.in_reach_since = -1.0
+			intent.block = _sim.time < c.block_until
+			intent.attack = ready and not intent.block \
+					and _sim.time - c.in_reach_since >= float(c.stats.get("grace", 0.4))
+	intent.move_dir = Vector3(dir.x, 0.0, dir.y)

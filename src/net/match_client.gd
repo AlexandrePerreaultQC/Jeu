@@ -3,6 +3,7 @@ extends RefCounted
 
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
 signal fighter_attacked(id: int, weapon: String)
 signal fighter_hurt(id: int, by: int, amount: float)
@@ -18,6 +19,8 @@ signal fighter_blocked(id: int, by: int, parry: bool, broken: bool)
 signal fighter_rolled(id: int, dir: Vector3)
 signal too_tired
 signal heal_interrupted
+signal creature_slain(id: int, by: int, kind: String)
+signal crime_seen(crime: String) ## « theft » ou « assault » : on devient recherché
 
 var data: IslandData
 var my_id := 0
@@ -29,16 +32,19 @@ var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking"
 ## Moi : {hp, armor, weapons: Array, slot, arrows, bandages, supplies (sorte -> quantité),
 ## heal_left, heal_item, cooldown, kills, rank, alive,
 ## shield, stamina, windup, recover, stagger, roll_left, guard, guard_lock, stowed_cooldown,
-## draw (secondes d'arc bandé, -1 sinon), hidden}
+## draw (secondes d'arc bandé, -1 sinon), hidden, wanted}
 var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
 		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "kills": 0, "rank": 0, "alive": true,
 		"shield": 0, "stamina": 100.0, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,
-		"hidden": false}
+		"hidden": false, "wanted": false}
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
 ## shield, guard, stagger, draw, stowed (arme rangée, "" sinon)}
 var fighters := {}
-## Objets proches : id -> {id, kind, item, amount, pos}
+## Animaux et habitants proches : id -> {id, kind, pos, heading, speed, weapon, armor,
+## shield, guard, stagger}
+var creatures := {}
+## Objets proches : id -> {id, kind, item, amount, pos, owner (village volé, -1 sinon)}
 var loot := {}
 
 ## Numéro de l'île et de la partie, reçus à l'accueil.
@@ -55,6 +61,7 @@ var _link: RefCounted
 var _move := {}
 var _attacked := false ## un clic plus court qu'un envoi ne doit pas se perdre
 var _since := SEND_EVERY
+var _kinds := {}       ## numéro -> sorte des créatures déjà rencontrées
 var _gone := {}        ## morts : un instantané en retard ne les ramène pas
 
 
@@ -118,11 +125,30 @@ func _read_snapshot(msg: Dictionary) -> void:
 	for info: Dictionary in msg.fighters:
 		if not _gone.has(info.id):
 			fighters[info.id] = info
+	creatures.clear()
+	for info: Dictionary in msg.get("creatures", []):
+		_kinds[info.id] = info.kind
+		if not _gone.has(info.id):
+			creatures[info.id] = info
 	loot.clear()
 	for item: Dictionary in msg.loot:
 		loot[item.id] = item
 	if msg.gates:
 		_open_gates()
+
+
+## Pieds de tous les corps visibles, sauf moi : combattants, animaux et habitants.
+func bodies() -> PackedVector3Array:
+	var found := PackedVector3Array()
+	for group: Dictionary in [fighters, creatures]:
+		for info: Dictionary in group.values():
+			found.append(info.pos)
+	return found
+
+
+## « Un loup », ou "" si ce numéro est celui d'un combattant.
+func creature_title(id: int) -> String:
+	return Catalog.title(_kinds[id]) if _kinds.has(id) else ""
 
 
 func _open_gates() -> void:
@@ -147,7 +173,16 @@ func _read_event(e: Dictionary) -> void:
 			fighter_hurt.emit(e.id, e.by, e.amount)
 			if e.get("head", false):
 				headshot.emit(e.id, e.by)
+		"slain":
+			_gone[e.id] = true
+			_kinds[e.id] = e.kind
+			creatures.erase(e.id)
+			creature_slain.emit(e.id, e.by, e.kind)
+		"crime":
+			crime_seen.emit(e.crime)
 		"died":
+			if e.has("by_kind"):
+				_kinds[e.by] = e.by_kind
 			_gone[e.id] = true
 			fighters.erase(e.id)
 			if e.id == my_id:

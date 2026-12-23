@@ -26,6 +26,8 @@ Un tirage sur `LOOT_CHANCES.supply` (22 %) donne un soin, choisi selon `LOOT[zon
 | Village 3 | 10 % | 60 % | 30 % |
 | Cour du château | 0 | 50 % | 50 % |
 
+La nourriture vient aussi des bêtes et des fermiers (`creature_catalog.gd`, `drops`, en portions).
+
 ## Inventaire
 
 - Le sac tient `BAG_SIZE` = 6 objets de soin, toutes sortes confondues, sans poids. Armes (2), armure, bouclier et flèches ont leurs places à part.

@@ -305,7 +305,10 @@ func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
 	if not out.is_empty() and not into.is_empty() and out.id == into.id:
 		if homes.walk_clear(from, to):
 			return PackedVector2Array([to])
-		return PackedVector2Array([home_middle(out), to]) # contourner un meuble
+		# Contourner un meuble, en passant par le milieu.
+		var around := _to_middle(out, from)
+		around.append(to)
+		return around
 	var points := PackedVector2Array()
 	var start := from
 	if not out.is_empty():
@@ -373,6 +376,10 @@ func _to_middle(home: Dictionary, p: Vector2) -> PackedVector2Array:
 				came[n] = c
 				queue.append(n)
 	return PackedVector2Array([middle])
+
+
+func indoors(p: Vector2) -> bool:
+	return not _home_at(p).is_empty()
 
 
 func _home_at(p: Vector2) -> Dictionary:

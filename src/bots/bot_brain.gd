@@ -7,6 +7,7 @@ const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const Weather := preload("res://src/world/weather.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT }
 enum Move { NONE, DIRECT, PATH, FIELD }
@@ -51,6 +52,10 @@ const CLOSE_SWAP := 9.0      ## après un carreau, l'épée si l'ennemi est plus
 const STALE_DUEL := 20.0     ## sans dégât : ni garde ni recul pendant NO_GUARD
 const NO_GUARD := 5.0
 const FLEE_ROLL := 0.5
+const THREAT_MARGIN := 40.0  ## menace aussi près d'un village : on n'y retourne pas après la fuite
+const BEAST_SIGHT := 14.0   ## une bête dangereuse aussi près est un ennemi
+const BOLD_THIEF := 0.3      ## les bots sous ce niveau volent même devant témoin
+const INDOOR_SLACK := 0.1
 const RUN_PACE := 6.0       ## vitesse moyenne comptée pour fuir la brume
 const VALUES := {"": 0.0, "fists": 0.0, "dagger": 1.0, "axe": 3.0, "spear": 3.2,
 		"sword": 4.0, "bow": 3.0, "crossbow": 4.0}
@@ -254,7 +259,7 @@ func _defend(sim: MatchSim, nav: NavGrid) -> void:
 	intent.block = false
 	if _defence == Defence.NONE:
 		return
-	var other: Fighter = sim.fighters[_threat - 1]
+	var other: Fighter = sim.being(_threat)
 	var to := other.pos - f.pos
 	to.y = 0.0
 	if _defence == Defence.ROLL:
@@ -357,7 +362,7 @@ func think(sim: MatchSim, nav: NavGrid) -> void:
 
 	# Touché sans voir le tireur : on va voir de son côté.
 	if sim.time - f.last_hurt_time < 4.0 and f.last_hurt_by > 0 and _armed():
-		var shooter: Fighter = sim.fighters[f.last_hurt_by - 1]
+		var shooter: Fighter = sim.being(f.last_hurt_by)
 		if shooter.alive and pos.distance_to(_flat(shooter.pos)) < 90.0:
 			mode = Mode.HUNT
 			_run = true
@@ -402,6 +407,10 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 		# Frappé : on riposte, sans pour autant voir toute la mêlée.
 		reach = maxf(reach, 30.0)
 	var near := sim.fighters_near(f.pos, reach)
+	for c in sim.population.near(f.pos, SIGHT):
+		# Une créature n'est un ennemi que si elle attaque, ou si elle va le faire.
+		if c.foe == f.id or (c.stats.temper == "hunter" and c.pos.distance_to(f.pos) < BEAST_SIGHT):
+			near.append(c)
 	var found: Fighter = null
 	var best := INF
 	var eye := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
@@ -580,6 +589,12 @@ func _go_center(_sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
 	mode = Mode.FLEE
 	_run = true
+	# On renonce au village d'où vient la menace : y retourner ferait un va-et-vient.
+	if _village >= 0:
+		var v: Dictionary = sim.data.villages[_village]
+		if threat.distance_to(v.pos) < float(v.radius) + THREAT_MARGIN:
+			_visited[_village] = true
+			_village = -1
 	if sim.time >= _flee_until:
 		_flee_until = sim.time + 6.0
 		if pos.distance_to(threat) < 6.0 and f.stamina >= Rules.ROLL_COST \
@@ -705,6 +720,11 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 			if f.weapons[0] != "" and f.weapons[1] != "" and slot != f.active_slot:
 				f.intent.slot = slot
 				return true
+		if item.owner >= 0 and _skill >= BOLD_THIEF and not f.wanted \
+				and sim.population.seen(f, Catalog.WITNESS_SIGHT):
+			_ignored[_loot] = sim.time + 12.0 # on le voit : il reviendra plus tard
+			_loot = -1
+			return false
 		if Rules.CONSUMABLES.has(item.kind) and Rules.bag_room(f.supplies, item.kind) == 0:
 			f.intent.drop = _spare_supply(item.kind)
 		f.intent.pickup = _loot
@@ -858,7 +878,7 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 		Move.DIRECT:
 			target = _goal
 		Move.PATH:
-			while _path_at < _path.size() and pos.distance_to(_path[_path_at]) <= maxf(pace * 0.6, 0.8):
+			while _path_at < _path.size() and pos.distance_to(_path[_path_at]) <= _slack(nav, pace):
 				_path_at += 1
 			if _path_at < _path.size():
 				target = _path[_path_at]
@@ -895,12 +915,19 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	_defend(sim, nav)
 
 
+## À quelle distance un point du chemin est atteint. Dans une maison, couper le coin
+## ferait buter contre un meuble.
+func _slack(nav: NavGrid, pace: float) -> float:
+	return INDOOR_SLACK if nav.indoors(_path[_path_at]) else maxf(pace * 0.6, 0.8)
+
+
 func _shoot(sim: MatchSim, dt: float) -> void:
 	var intent := f.intent
 	var weapon := f.weapon()
 	var stats: Dictionary = Rules.WEAPONS[weapon]
 	var from := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
-	var at := _enemy.pos + Vector3.UP * (HEAD_AIM if _aim_head else 1.0)
+	var at := _enemy.pos + Vector3.UP * (HEAD_AIM if _aim_head and _enemy.upright \
+			else minf(1.0, _enemy.tall * 0.6))
 	var dist := Vector2(at.x - from.x, at.z - from.z).length()
 	var shot: bool = stats.speed > 0.0
 	if shot:

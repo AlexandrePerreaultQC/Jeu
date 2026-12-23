@@ -1,0 +1,44 @@
+extends "res://src/game/fighter.gd"
+## Un animal ou un habitant : un combattant qui ne compte pas dans la partie. Il se bat
+## donc avec les mêmes règles que les joueurs.
+
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
+
+var stats: Dictionary              ## sa ligne du catalogue
+var home := Vector2.ZERO
+var group := 0                     ## bande d'animaux, ou village
+var village := -1
+var foe := 0                       ## numéro de l'adversaire, 0 sinon
+var span_ticks := 0                ## 0 : trop loin de tous, il ne bouge pas
+var cell := Vector2i.ZERO          ## case de recherche où il est rangé
+# Mémoire du cerveau (creature_brain.gd).
+var fear := Vector2.INF            ## ce qu'il fuit
+var fear_until := 0.0
+var rest_until := 0.0
+var in_reach_since := -1.0
+var block_until := 0.0
+var given_up := {}                 ## numéro -> instant jusqu'où il l'ignore
+var path := PackedVector2Array()
+var path_at := 0
+var hurry := false
+
+
+func setup(number: int, name_key: String, at: Vector3) -> void:
+	id = number
+	kind = name_key
+	stats = Catalog.KINDS[kind]
+	pos = at
+	home = Vector2(at.x, at.z)
+	hp = stats.hp
+	pace = stats.pace
+	strength = stats.get("strength", 1.0)
+	girth = stats.get("girth", 0.0)
+	tall = stats.get("tall", tall)
+	upright = not stats.has("tall")
+	weapons[0] = stats.get("weapon", "")
+	armor = stats.get("armor", 0)
+	shield = stats.get("shield", 0)
+
+
+func is_resident() -> bool:
+	return stats.get("resident", false)

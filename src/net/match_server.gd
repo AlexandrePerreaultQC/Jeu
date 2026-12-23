@@ -7,12 +7,14 @@ const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
+const CreatureDirector := preload("res://src/creatures/creature_director.gd")
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop"]
 const PUBLIC_EVENTS := ["died", "gates", "over"]
 
 var sim: MatchSim
 var bots: BotDirector
+var creatures: CreatureDirector
 var nav: NavGrid
 var snapshot_ticks := Rules.SNAPSHOT_TICKS ## 1 hors ligne, où rien n'est à économiser
 
@@ -28,6 +30,8 @@ func start(data: IslandData, match_seed: int, humans: int) -> void:
 	nav.setup(data)
 	bots = BotDirector.new()
 	bots.setup(sim, nav)
+	creatures = CreatureDirector.new()
+	creatures.setup(sim, nav)
 	_queues.clear()
 	_held.clear()
 	_clicked.clear()
@@ -41,6 +45,7 @@ func tick() -> void:
 	if sim.winner_id != 0:
 		return
 	bots.update()
+	creatures.update()
 	sim.step()
 	for id: int in _clicked.keys():
 		sim.fighters[id - 1].intent.attack = _held.get(id, false)
@@ -66,7 +71,7 @@ func tick() -> void:
 
 
 func _concerns(e: Dictionary, f: Fighter) -> bool:
-	if e.t == "tired" or e.t == "interrupted":
+	if e.t == "tired" or e.t == "interrupted" or e.t == "crime":
 		return e.id == f.id
 	if e.t in PUBLIC_EVENTS or e.get("id", 0) == f.id or e.get("by", 0) == f.id:
 		return true
@@ -77,7 +82,7 @@ func _concerns(e: Dictionary, f: Fighter) -> bool:
 		"arrow_end":
 			pos = e.pos
 		_:
-			pos = sim.fighters[e.id - 1].pos
+			pos = sim.being(e.id).pos
 	return Vector2(pos.x - f.pos.x, pos.z - f.pos.z).length() <= Rules.SEE_FIGHTERS
 
 
@@ -99,9 +104,10 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"shield": f.shield, "stamina": f.stamina, "windup": f.windup_left,
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
-			"hidden": sim.is_hidden(f)}
+			"hidden": sim.is_hidden(f), "wanted": f.wanted}
 	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
-			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot}
+			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
+			"creatures": sim.population.infos(f.pos, Rules.SEE_CREATURES)}
 
 
 ## Message d'un joueur : types et valeurs vérifiés, tout le reste est ignoré.

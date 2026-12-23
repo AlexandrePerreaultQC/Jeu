@@ -7,10 +7,10 @@ const Fighter := preload("res://src/game/fighter.gd")
 const SimGround := preload("res://src/game/sim_ground.gd")
 const LootTable := preload("res://src/game/loot_table.gd")
 const Weather := preload("res://src/world/weather.gd")
+const Population := preload("res://src/creatures/population.gd")
 
 const LOOT_HASH := 32.0
-const BODY_LOW := 0.2        ## bas et haut de l'axe du corps, pour les flèches
-const BODY_HIGH := 1.8
+const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
 const CHEST := 1.0           ## hauteur de la ligne de vue en mêlée
 const CLAIM_SPEED := Rules.RUN_SPEED * 1.15
 const CLAIM_MARGIN := 1.0
@@ -32,6 +32,7 @@ var gate_time := -1.0
 var mist: Dictionary = {}
 var fighters: Array[Fighter] = []
 var alive_count := 0
+var population := Population.new() ## animaux et habitants
 var loot: Dictionary = {}
 var winner_id := 0
 var events: Array[Dictionary] = []
@@ -94,8 +95,22 @@ func setup(island: IslandData, match_seed: int, humans: int) -> void:
 		f.heading = atan2(f.pos.x, f.pos.z)
 		fighters.append(f)
 	alive_count = fighters.size()
-	LootTable.fill(self)
+	population.setup(self, match_seed, LootTable.fill(self))
 	_update_awake()
+
+
+## Un combattant, un animal ou un habitant, par son numéro.
+func being(id: int) -> Fighter:
+	return population.find(id) if Population.is_creature(id) else fighters[id - 1]
+
+
+## Ceux qu'un coup peut atteindre autour d'un point : les combattants vivants et, pour
+## un combattant, toute créature. Une créature n'en touche pas d'autres.
+func _targets(by: Fighter, pos: Vector3, radius: float) -> Array[Fighter]:
+	var found := fighters_near(pos, radius)
+	if by.kind == "":
+		found.append_array(population.near(pos, radius))
+	return found
 
 
 func step_dt(f: Fighter) -> float:
@@ -124,6 +139,15 @@ func step() -> void:
 		if dt > 0.0:
 			turns.append(f)
 			spans.append(dt)
+	for c in population.list:
+		# La plupart dorment : ils sont écartés ici, sans appel.
+		if c.span_ticks != 1 and c.engaged_until <= time \
+				and (c.span_ticks == 0 or (tick + 1 + c.id) % c.span_ticks != 0):
+			continue
+		var dt := population.step_dt(c, self)
+		if dt > 0.0:
+			turns.append(c)
+			spans.append(dt)
 	tick += 1
 	time = tick * Rules.TICK
 	mist = Rules.mist_at(time, gate_time)
@@ -135,6 +159,7 @@ func step() -> void:
 	for k in turns.size():
 		_move(turns[k], spans[k])
 	_separate()
+	_separate_creatures(turns)
 	# D'abord les impacts des coups déjà lancés, puis les nouveaux départs : la
 	# garde jugée à l'impact ne dépend pas de l'ordre des numéros.
 	for f in turns:
@@ -151,14 +176,17 @@ func step() -> void:
 		_recover(turns[k], spans[k])
 	_move_arrows()
 	for k in turns.size():
-		_mist_damage(turns[k], spans[k])
+		if turns[k].kind == "": # les bêtes et les habitants ne craignent pas la brume
+			_mist_damage(turns[k], spans[k])
 	_resolve(hp_before)
+	population.judge()
 	if winner_id == 0 and gate_time < 0.0 \
 			and (alive_count <= Rules.GATE_SURVIVORS or time >= Rules.GATE_TIME - 0.001):
 		gate_time = time
 		ground.gates_open = true
 		events.append({"t": "gates"})
 	_update_awake()
+	population.update_awake(self)
 
 
 func _update_awake() -> void:
@@ -352,7 +380,7 @@ func _move(f: Fighter, dt: float) -> void:
 			var step := dir * (Rules.ROLL_SPEED * minf(dt, f.roll_left) if rolling
 					else Rules.move_speed(i.run, f.heal_left > 0.0, f.guard, f.swing != "",
 					f.stagger_left > 0.0, false, f.draw >= 0.0)
-					* Rules.pace_factor(dir, i.aim) * dt)
+					* Rules.pace_factor(dir, i.aim) * f.pace * dt)
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir.
 			var stuck := not ground.is_free(f.pos.x, f.pos.z)
 			var to := f.pos + step
@@ -392,13 +420,12 @@ func _move(f: Fighter, dt: float) -> void:
 ## s'écartent chacun chez soi (player.gd).
 func _separate() -> void:
 	var gap := Rules.MIN_SEPARATION
-	for i in fighters.size():
-		var a := fighters[i]
-		if not a.alive:
-			continue
-		for j in range(i + 1, fighters.size()):
-			var b := fighters[j]
-			if not b.alive or (a.human and b.human):
+	var living: Array[Fighter] = fighters.filter(func(f: Fighter) -> bool: return f.alive)
+	for i in living.size():
+		var a := living[i]
+		for j in range(i + 1, living.size()):
+			var b := living[j]
+			if a.human and b.human:
 				continue
 			var dx := b.pos.x - a.pos.x
 			var dz := b.pos.z - a.pos.z
@@ -419,6 +446,34 @@ func _separate() -> void:
 				var moved_b := _push(b, push * (0.5 if moved_a else 1.0))
 				if moved_a and not moved_b:
 					_push(a, -push * 0.5)
+
+
+## Une créature cède la place aux combattants et à ses semblables.
+func _separate_creatures(turns: Array[Fighter]) -> void:
+	# Les combattants ne bougent plus : leurs places sont relevées une seule fois.
+	var living: Array[Fighter] = []
+	var spots := PackedVector2Array()
+	for f in fighters:
+		if f.alive:
+			living.append(f)
+			spots.append(Vector2(f.pos.x, f.pos.z))
+	for c in turns:
+		if c.kind == "":
+			continue
+		var at := Vector2(c.pos.x, c.pos.z)
+		var near: Array[Fighter] = []
+		for k in spots.size():
+			if spots[k].distance_squared_to(at) <= 4.0:
+				near.append(living[k])
+		near.append_array(population.near(c.pos, 2.0))
+		for other in near:
+			var to := Vector2(c.pos.x - other.pos.x, c.pos.z - other.pos.z)
+			var gap := Rules.MIN_SEPARATION + c.girth + other.girth
+			if other == c or to.length() >= gap or absf(c.pos.y - other.pos.y) >= Rules.MELEE_HEIGHT:
+				continue
+			var away := to.normalized() if to.length() > 0.001 else Vector2.from_angle(c.id * 2.4)
+			_push(c, away * (gap - to.length() + 0.001) * (1.0 if other.kind == "" else 0.5))
+		population.moved(c)
 
 
 ## Pousse un bot sans l'enfoncer dans un obstacle : au besoin le long du mur.
@@ -528,11 +583,11 @@ func _impact(f: Fighter) -> void:
 		flat = Vector2(0, -1).rotated(-f.heading)
 	var best: Fighter = null
 	var best_dist: float = stats.range + 0.001
-	for other in fighters:
-		if other == f or not other.alive or other.rolling_safe():
+	for other in _targets(f, f.pos, best_dist + 1.0):
+		if other == f or other.rolling_safe():
 			continue
 		var to := Vector2(other.pos.x - f.pos.x, other.pos.z - f.pos.z)
-		var dist := to.length()
+		var dist := maxf(to.length() - other.girth, 0.0)
 		if dist > best_dist or absf(other.pos.y - f.pos.y) >= Rules.MELEE_HEIGHT:
 			continue
 		if dist > 0.05 and absf(flat.angle_to(to)) > deg_to_rad(stats.angle) + 0.001:
@@ -545,7 +600,7 @@ func _impact(f: Fighter) -> void:
 		# Hauteur du coup au droit de la cible, selon la visée verticale.
 		var head := false
 		var level := Vector2(aim.x, aim.z).length()
-		if level > 0.1:
+		if level > 0.1 and best.upright:
 			head = Rules.is_head(Rules.SHOT_HEIGHT + aim.y / level * best_dist
 					- (best.pos.y - f.pos.y))
 		_hit(best, f.id, stats.damage, key,
@@ -617,13 +672,13 @@ func _move_arrows() -> void:
 		var hit_pos := to
 		var middle := (from + to) * 0.5
 		var near := from.distance_to(to) * 0.5 + 3.0
-		for f in fighters:
-			if not f.alive or f.id == a.by or f.pos.distance_squared_to(middle) > near * near \
+		for f in _targets(being(a.by), middle, near):
+			if f.id == a.by or f.pos.distance_squared_to(middle) > near * near \
 					or f.rolling_safe():
 				continue
 			var pair := Geometry3D.get_closest_points_between_segments(from, to,
-					f.pos + Vector3.UP * BODY_LOW, f.pos + Vector3.UP * BODY_HIGH)
-			if pair[0].distance_to(pair[1]) < Rules.ARROW_HIT_RADIUS:
+					f.pos + Vector3.UP * BODY_LOW, f.pos + Vector3.UP * maxf(f.tall, 0.3))
+			if pair[0].distance_to(pair[1]) < Rules.ARROW_HIT_RADIUS + f.girth:
 				var along := from.distance_to(pair[0])
 				if along < hit_at:
 					hit = f
@@ -647,7 +702,7 @@ func _move_arrows() -> void:
 ## sur toute la courbe de la flèche : le découpage en tics ne change rien.
 func _head_shot(a: Dictionary, target: Fighter) -> bool:
 	var flat := Vector2(a.dir.x, a.dir.z) * float(a.speed)
-	if flat.length_squared() < 0.0001:
+	if flat.length_squared() < 0.0001 or not target.upright:
 		return false
 	var to := Vector2(target.pos.x - a.from.x, target.pos.z - a.from.z)
 	var t := maxf(to.dot(flat) / flat.length_squared(), 0.0)
@@ -661,8 +716,12 @@ func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
 		head := false) -> void:
 	if time <= Rules.TRUCE:
 		return
-	if target.human and not fighters[by - 1].human:
+	var from_who := being(by)
+	damage *= from_who.strength
+	if target.human and not from_who.human and from_who.kind == "":
 		damage *= Rules.BOT_VS_HUMAN
+	if target.kind != "":
+		population.struck(target, by)
 	_hits.append({"to": target, "by": by, "damage": damage, "cause": cause, "from": from,
 			"head": head})
 
@@ -708,7 +767,7 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 		if hit.parry:
 			f.stamina = minf(f.stamina + Rules.PARRY_GAIN, Rules.MAX_STAMINA)
 	for id: int in drains:
-		var f := fighters[id - 1]
+		var f := being(id)
 		if drains[id] >= f.stamina - 0.001:
 			broken[id] = true
 			f.stamina = 0.0
@@ -819,21 +878,24 @@ func _resolve(hp_before: Dictionary) -> void:
 			if d.get("head", false):
 				hurt["head"] = true
 			events.append(hurt)
-		if f.hp <= 0.0001:
+		if f.hp <= 0.0001 and f.kind != "":
+			f.hp = 0.0
+			population.kill(f, d.by)
+		elif f.hp <= 0.0001:
 			f.hp = 0.0
 			dead.append(f)
 			killer[f.id] = d
 	for id: int in staggers:
-		var f := fighters[id - 1]
+		var f := being(id)
 		if f.hp > 0.0 and time >= f.steady_until - 0.001:
 			_stagger(f, staggers[id])
 	for id: int in broken:
-		fighters[id - 1].steady_until = time + Rules.STAGGER_REST
+		being(id).steady_until = time + Rules.STAGGER_REST
 	if not dead.is_empty():
 		for f in dead:
 			var by: int = killer[f.id].by
 			if by != 0:
-				fighters[by - 1].kills += 1
+				being(by).kills += 1
 		# Du mieux classé au moins bien classé.
 		dead.sort_custom(func(a: Fighter, b: Fighter) -> bool:
 			if not is_equal_approx(hp_before[a.id], hp_before[b.id]):
@@ -873,7 +935,10 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	f.guard = false
 	f.aiming = false
 	f.draw = -1.0
-	events.append({"t": "died", "id": f.id, "by": by, "cause": cause, "rank": f.rank})
+	var died := {"t": "died", "id": f.id, "by": by, "cause": cause, "rank": f.rank}
+	if by != 0 and being(by).kind != "":
+		died["by_kind"] = being(by).kind
+	events.append(died)
 	for key in f.weapons:
 		if key != "":
 			_drop(f.pos, "weapon", key, 0)
@@ -895,10 +960,11 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 
 # --- Butin ------------------------------------------------------------------
 
-func add_loot(kind: String, item: String, amount: int, pos: Vector3) -> int:
+## owner : village à qui l'objet appartient ; -1, à personne. Le prendre est un vol.
+func add_loot(kind: String, item: String, amount: int, pos: Vector3, owner := -1) -> int:
 	var id := _next_loot
 	_next_loot += 1
-	loot[id] = {"id": id, "kind": kind, "item": item, "amount": amount, "pos": pos}
+	loot[id] = {"id": id, "kind": kind, "item": item, "amount": amount, "pos": pos, "owner": owner}
 	var key := Vector2i(floori(pos.x / LOOT_HASH), floori(pos.z / LOOT_HASH))
 	if not _loot_cells.has(key):
 		_loot_cells[key] = []
@@ -936,6 +1002,8 @@ func _pickup(f: Fighter, id: int) -> void:
 	if item.is_empty() or not Rules.wants(item, f.armor, f.supplies, f.arrows, f.shield):
 		return
 	events.append({"t": "picked", "id": f.id, "loot": item.id})
+	if item.owner >= 0:
+		population.theft(f)
 	match item.kind:
 		"weapon":
 			remove_loot(item.id)
