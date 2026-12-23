@@ -15,13 +15,17 @@ const DEFAULT := "normal"
 
 ## Les ombres restent actives partout : sans elles, ce rendu éclaire tout autrement.
 ## « shadow_splits » : 1 (une seule carte d'ombre) ou 2. Distances en mètres ; « scale » : part de la
-## résolution à laquelle la 3D est calculée ; « facade_range » : au-delà, façades et toits unis.
+## résolution à laquelle la 3D est calculée ; « facade_range » : au-delà, façades et toits unis ;
+## « interior_range » : au-delà, ni lames de plancher, ni charpente, ni meubles ; « dressing_range » :
+## au-delà, ni terre battue, ni dalles, ni bannières au sol des bourgs et de la cour.
 const PRESETS := {
 	"normal": {"name": "normal", "shadow_splits": 2, "shadow_range": 220.0, "scale": 1.0,
-			"facade_range": 130.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
+			"facade_range": 130.0, "interior_range": 60.0, "dressing_range": 150.0,
+			"tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0},
 	"leger": {"name": "léger (PC modeste)", "shadow_splits": 1, "shadow_range": 70.0, "scale": 0.75,
-			"facade_range": 70.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
+			"facade_range": 70.0, "interior_range": 40.0, "dressing_range": 90.0,
+			"tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0},
 }
 

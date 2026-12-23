@@ -9,7 +9,6 @@ const BuildingPlan := preload("res://src/world/building_plan.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 
 const CHUNK := 64.0
-const RANGE := 150.0       ## au-delà, le sol des bourgs n'est plus dessiné en détail
 const LIFT := 0.035        ## du sol aux aplats
 const EARTH := Color(0.50, 0.36, 0.22)
 const FLAG := Color(0.64, 0.60, 0.53)
@@ -26,7 +25,8 @@ var _chunks := {} ## Vector2i -> MeshBuilder
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(data: IslandData, material: Material) -> void:
+## reach : au-delà, le sol des bourgs n'est plus dessiné en détail (display_settings.gd).
+func setup(data: IslandData, material: Material, reach: float) -> void:
 	_data = data
 	_chunks.clear()
 	_rng.seed = hash([data.seed_value, "dressing"])
@@ -45,7 +45,7 @@ func setup(data: IslandData, material: Material) -> void:
 		node.mesh = mb.mesh(material)
 		node.position = centre
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = RANGE
+		node.visibility_range_end = reach
 		add_child(node)
 
 

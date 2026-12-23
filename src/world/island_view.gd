@@ -11,7 +11,7 @@ const DeckMesh := preload("res://src/world/deck_mesh.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
-const LID_SIGHT := 90.0  ## au-delà, un couvercle n'est pas dessiné
+const LID_SIGHT := 90.0  ## au-delà, un couvercle n'est pas dessiné (à ciel ouvert)
 const LID_OPEN := 1.45   ## angle d'un couvercle relevé
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
@@ -31,6 +31,7 @@ const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
 const PROP_CHUNK := 256.0      ## côté des morceaux de bâtiments et d'arbres
 const BUSH_CHUNK := 64.0       ## petits morceaux : on n'en dessine que les proches
 const FACADE_CHUNK := 48.0     ## morceaux du menu dessin des maisons
+const INNER_CHUNK := 24.0      ## morceaux des intérieurs : petits, leur portée est courte
 const GRASS_BLADES := [220, 60] ## brins par touffe, de près et de loin
 ## Teintes qui multiplient la couleur d'un arbre (tronc compris), pour qu'ils ne soient
 ## pas tous pareils. Seule la couleur change : les formes cachent ce qu'elles cachaient.
@@ -88,6 +89,7 @@ var _details: GroundDetails     ## cailloux, touffes et fleurs près du joueur
 var _bodies: Array[Array] = [] ## [parent, corps] à attacher à la fin de build
 var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
 var _fine := {}                ## Vector2i -> MeshBuilder : menu dessin des maisons
+var _inner := {}               ## de même, pour les intérieurs
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
 var _door_shapes: Array[CollisionShape3D] = []
 var _gates_open := false
@@ -100,6 +102,7 @@ func build(island) -> void:
 		child.queue_free()
 	_chunks.clear()
 	_fine.clear()
+	_inner.clear()
 	_doors.clear()
 	fires.clear()
 	lit.clear()
@@ -120,11 +123,12 @@ func build(island) -> void:
 	_build_bushes()
 	_build_grass()
 	_flush_chunks()
-	_flush_fine()
+	_flush_fine(_fine, FACADE_CHUNK, display.facade_range)
+	_flush_fine(_inner, INNER_CHUNK, display.interior_range)
 	var dressing := VillageDressing.new()
 	dressing.name = "Sol_bourgs"
 	add_child(dressing)
-	dressing.setup(data, _solid)
+	dressing.setup(data, _solid, display.dressing_range)
 	_details = GroundDetails.new()
 	add_child(_details)
 	var marks := _ground_marks(data)
@@ -492,29 +496,29 @@ func _flush_chunks() -> void:
 			chunk.node.add_child(node)
 
 
-func _fine_chunk(p: Vector3) -> MeshBuilder:
-	var key := Vector2i(floori(p.x / FACADE_CHUNK), floori(p.z / FACADE_CHUNK))
-	if not _fine.has(key):
-		_fine[key] = MeshBuilder.new()
-	return _fine[key]
+func _fine_chunk(menu: Dictionary, side: float, p: Vector3) -> MeshBuilder:
+	var key := Vector2i(floori(p.x / side), floori(p.z / side))
+	if not menu.has(key):
+		menu[key] = MeshBuilder.new()
+	return menu[key]
 
 
 ## Le menu dessin : sans ombre, et seulement près de la caméra.
-func _flush_fine() -> void:
-	for key: Vector2i in _fine:
-		var mb: MeshBuilder = _fine[key]
+func _flush_fine(menu: Dictionary, side: float, reach: float) -> void:
+	for key: Vector2i in menu:
+		var mb: MeshBuilder = menu[key]
 		if mb.is_empty():
 			continue
-		var centre := Vector3((key.x + 0.5) * FACADE_CHUNK, mb.verts[0].y, (key.y + 0.5) * FACADE_CHUNK)
+		var centre := Vector3((key.x + 0.5) * side, mb.verts[0].y, (key.y + 0.5) * side)
 		for i in mb.verts.size():
 			mb.verts[i] -= centre
 		var node := MeshInstance3D.new()
 		node.mesh = mb.mesh(_solid)
 		node.position = centre
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = display.facade_range
+		node.visibility_range_end = reach
 		add_child(node)
-	_fine.clear()
+	menu.clear()
 
 
 func _collide(body: StaticBody3D, shape: Shape3D, xf: Transform3D) -> CollisionShape3D:
@@ -584,7 +588,8 @@ func _build_lair_roofs() -> void:
 func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> void:
 	var plan := BuildingPlan.make(b)
 	var body: StaticBody3D = chunk.body
-	HomeMesh.build(chunk.mb, chunk.glow, xf, b, plan, depth, _fine_chunk(b.pos))
+	HomeMesh.build(chunk.mb, chunk.glow, xf, b, plan, depth, _fine_chunk(_fine, FACADE_CHUNK, b.pos),
+			_fine_chunk(_inner, INNER_CHUNK, b.pos))
 	for wing: Dictionary in plan.wings:
 		var r: Rect2 = wing.rect
 		_collide_box(body, xf, Vector3(r.position.x, -depth, r.position.y), Vector3(r.end.x, BuildingPlan.FLOOR, r.end.y))
@@ -593,7 +598,9 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 	for item: Dictionary in plan.furniture:
 		_collide_box(body, xf, item.box.position, item.box.end)
 		if item.kind == "chest":
-			_add_lid(chunk, xf * HomeMesh.lid_hinge(item), item.box)
+			# Dedans, le couvercle disparaît avec son coffre ; à ciel ouvert, le coffre reste.
+			var reach: float = LID_SIGHT if plan.get("open", false) else minf(LID_SIGHT, display.interior_range)
+			_add_lid(chunk, xf * HomeMesh.lid_hinge(item), item.box, reach)
 	# Pans de toit (débords compris, dessus au ras de ce qu'on voit : on y marche) et
 	# pignons, creux dessous (aucun à ciel ouvert).
 	const T := 0.2
@@ -625,11 +632,11 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 
 
 ## Un couvercle à part, pour pouvoir le relever.
-func _add_lid(chunk: Dictionary, hinge: Transform3D, box: AABB) -> void:
+func _add_lid(chunk: Dictionary, hinge: Transform3D, box: AABB, reach: float) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = HomeMesh.chest_lid(box, _solid)
 	node.transform = hinge
-	node.visibility_range_end = LID_SIGHT
+	node.visibility_range_end = reach
 	chunk.node.add_child(node)
 	lids.append(node)
 

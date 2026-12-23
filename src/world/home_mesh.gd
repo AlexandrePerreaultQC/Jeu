@@ -27,9 +27,10 @@ const LID := 0.2              ## épaisseur du couvercle d'un coffre
 
 
 ## mb : maillage éclairé ; glow : maillage qui brille seul (flammes, lanternes) ; detail :
-## menu dessin des façades et des toits, affiché de près seulement.
+## menu dessin des façades et des toits, affiché de près seulement ; inner : l'intérieur
+## (lames du plancher, charpente, meubles), affiché de plus près encore.
 static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictionary,
-		plan: Dictionary, depth: float, detail: MeshBuilder) -> void:
+		plan: Dictionary, depth: float, detail: MeshBuilder, inner: MeshBuilder) -> void:
 	var s: Vector3 = b.size
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
@@ -44,7 +45,7 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	roof = FacadeMesh.shade(roof, 1.0 - tint)
 	var trim: Color = style.trim
 	# « detail » : le menu dessin (sans ombre, caché au loin). Tout ce qui ne se voit que de près
-	# y va, dont l'intérieur : les grandes maisons ne coûtent alors presque rien de plus au loin.
+	# y va ; l'intérieur va dans « inner » : les grandes maisons ne coûtent presque rien de plus au loin.
 	# Fondations et plancher, aile par aile.
 	for wing: Dictionary in plan.wings:
 		var r: Rect2 = wing.rect
@@ -54,18 +55,18 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		var boards := int(r.size.x / 1.1)
 		for k in range(1, boards):
 			var x := r.position.x + k * r.size.x / boards
-			detail.box(xf, Vector3(x - 0.02, FLOOR, r.position.y + 0.1), Vector3(x + 0.02, FLOOR + 0.006, r.end.y - 0.1), WOOD)
+			inner.box(xf, Vector3(x - 0.02, FLOOR, r.position.y + 0.1), Vector3(x + 0.02, FLOOR + 0.006, r.end.y - 0.1), WOOD)
 	for box: AABB in plan.walls:
 		mb.box(xf, box.position, box.end, wall)
 	_corners(mb, xf, style, plan, trim)
 	for face: Dictionary in plan.faces:
 		_side(mb, detail, xf, plan, style, face, trim)
 	_roof(mb, xf, style, plan, roof, wall)
-	_beams(detail, xf, style, plan)
+	_beams(inner, xf, style, plan)
 	_door(mb, glow, xf, plan, plan.door_z, trim, style.get("lamp", true))
 	FacadeMesh.build(mb, detail, xf, b, plan, style, wall, roof)
 	for item: Dictionary in plan.furniture + plan.above:
-		_furniture(detail, glow, xf, item, plan, tint)
+		_furniture(inner, glow, xf, item, plan, tint)
 	if plan.has("hearth"):
 		_chimney(mb, xf, plan, s.y)
 	if style.get("worn", false):
