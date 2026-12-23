@@ -11,6 +11,8 @@ const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Chests := preload("res://src/game/chests.gd")
 const Population := preload("res://src/creatures/population.gd")
+const Tracks := preload("res://src/game/tracks.gd")
+const Crown := preload("res://src/game/crown.gd")
 
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
@@ -37,6 +39,8 @@ var fighters: Array[Fighter] = []
 var alive_count := 0
 var population := Population.new() ## animaux et habitants
 var chests := Chests.new()
+var tracks := Tracks.new()
+var crown := Crown.new()
 var loot: Dictionary = {}
 var winner_id := 0
 var winner_team := -1
@@ -83,6 +87,8 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_arrows.clear()
 	_budget.clear()
 	_tired_at.clear()
+	tracks.setup()
+	crown.reset()
 	_roll_wanted.clear()
 	_hits.clear()
 	for key: String in counts:
@@ -134,6 +140,11 @@ func members(team: int) -> Array[Fighter]:
 	return fighters.slice(team * team_size, (team + 1) * team_size)
 
 
+## Les numéros de l'équipe de ce combattant, le sien compris.
+func team_ids(f: Fighter) -> Array:
+	return members(f.team).map(func(m: Fighter) -> int: return m.id)
+
+
 ## Nombre d'équipes encore debout (en solo : les survivants).
 func teams_alive() -> int:
 	return alive_count - _extras(_standing({}))
@@ -158,7 +169,7 @@ static func _extras(standing: Dictionary) -> int:
 
 
 ## Autour de qui le monde vit à chaque tic : les humains, et l'allié que suit un humain mort.
-func _watched() -> Array[Fighter]:
+func watched() -> Array[Fighter]:
 	var teams := {}
 	for f in fighters:
 		if f.human:
@@ -238,6 +249,7 @@ func step() -> void:
 	for f in turns:
 		if f.mount != null:
 			Riding.carry(self, f)
+	tracks.step(self, turns)
 	# D'abord les impacts des coups déjà lancés, puis les nouveaux départs : la
 	# garde jugée à l'impact ne dépend pas de l'ordre des numéros.
 	for f in turns:
@@ -269,7 +281,7 @@ func step() -> void:
 
 func _update_awake() -> void:
 	var humans: Array[Vector3] = []
-	var watched := _watched()
+	var watched := watched()
 	for f in watched:
 		humans.append(f.pos)
 	var radius := Rules.WAKE_RADIUS * Rules.WAKE_RADIUS
@@ -1092,6 +1104,8 @@ func _resolve(hp_before: Dictionary) -> void:
 				f.rank = left + 1 + k
 		for f in dead:
 			_die(f, killer[f.id].by, killer[f.id].cause)
+		for f in dead:
+			crown.fallen(self, f, killer[f.id].by)
 		alive_count = after
 	if teams_alive() <= 1:
 		for f in fighters:

@@ -207,8 +207,8 @@ func _wake_all(sim: RefCounted, indexes: Array) -> void:
 	for f: Fighter in sim.fighters:
 		if f.alive:
 			anyone.append(f.pos)
-			if f.human:
-				humans.append(f.pos)
+	for f: Fighter in sim.watched():
+		humans.append(f.pos)
 	for k: int in indexes:
 		if list[k].alive:
 			_wake(list[k], humans, anyone)

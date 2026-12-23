@@ -7,6 +7,7 @@ const CombatAnim := preload("res://src/view/combat_anim.gd")
 const ArmorView := preload("res://src/view/armor_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
+const CrownView := preload("res://src/view/crown_view.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
@@ -65,6 +66,7 @@ var _spark_parry := false
 var _hurt := 0.0
 var _dead_time := 0.0
 var _ally_mark: Label3D
+var _crown: CrownView
 
 
 ## info : {id, pos, heading, speed, weapon, armor, human} ; « tunic » (Color) facultatif.
@@ -93,6 +95,7 @@ func apply(info: Dictionary) -> void:
 	anim.stowed = info.get("stowed", "")
 	_set_shield(info.get("shield", 0))
 	_sit(Riding.stats(info.get("mount", "")).get("saddle", 0.0))
+	set_crowned(info.get("crown", false))
 	_set_weapon(anim.shown)
 	var level: int = info.get("armor", 0)
 	if level != armor:
@@ -133,6 +136,20 @@ func _sit(height: float) -> void:
 	_saddle = height
 	for k in 2:
 		_legs[k].rotation = Vector3.ZERO
+
+
+## Porte la couronne (crown.gd) : elle suit la tête, accroupi ou en selle.
+func set_crowned(value: bool) -> void:
+	if value and _crown == null:
+		_crown = CrownView.new()
+		add_child(_crown)
+	if _crown != null:
+		_crown.visible = value
+		_crown.position.y = CrownView.HEIGHT + _saddle - (Rules.CROUCH_DROP if crouched else 0.0)
+
+
+func crowned() -> bool:
+	return _crown != null and _crown.visible
 
 
 ## Coéquipier : un signe au-dessus de la tête, visible à travers le décor, et pas de
@@ -190,6 +207,7 @@ func play_death() -> void:
 		return
 	dying = true
 	_dead_time = 0.0
+	set_crowned(false) # elle a changé de tête
 	anim.stop()
 	_swoosh.visible = false
 	_sparks.visible = false

@@ -2,7 +2,7 @@ extends SceneTree
 ## Serveur sans affichage.
 ## godot --headless --path . -s src/net/server_main.gd -- --port=7777 --seed=1 --wait=30
 ## --match=N fixe le numéro de partie (tiré au sort sinon). --mode=duo : en équipes
-## (clés de Rules.MODES).
+## (clés de Rules.MODES). --crown=1,2 : numéros qui commencent couronnés (crown.gd).
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Rules := preload("res://src/game/rules.gd")
@@ -18,6 +18,7 @@ var _island_seed := 1
 var _match_seed := 0
 var _mode := Rules.DEFAULT_MODE
 var _wait := 30.0
+var _crowned: Array = []
 var _start := 0
 var _last := 0
 var _late := 0.0
@@ -35,6 +36,8 @@ func _initialize() -> void:
 			_match_seed = arg.substr(8).to_int()
 		elif arg.begins_with("--mode="):
 			_mode = arg.substr(7)
+		elif arg.begins_with("--crown="):
+			_crowned = Array(arg.substr(8).split(",", false)).map(func(t: String) -> int: return t.to_int())
 		elif arg.begins_with("--wait="):
 			_wait = arg.substr(7).to_float()
 	if not Rules.MODES.has(_mode):
@@ -65,6 +68,8 @@ func _process(delta: float) -> bool:
 			var humans := _host.humans()
 			_server = MatchServer.new()
 			_server.start(island, _match_seed, humans, _mode)
+			if not _crowned.is_empty(): # la vue de départ est déjà partie : suit au tic
+				_server.sim.crown.give(_server.sim, _crowned)
 			_host.begin(_server)
 			_host.flush()
 			print("Départ : %d joueur(s), %d bot(s)" % [humans, Rules.FIGHTERS - humans])

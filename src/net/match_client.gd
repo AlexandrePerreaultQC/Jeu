@@ -4,6 +4,9 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Tracks := preload("res://src/game/tracks.gd")
+
+const TRACKS_KEPT := 1500 ## au plus, les plus récentes
 
 signal fighter_attacked(id: int, weapon: String)
 signal fighter_hurt(id: int, by: int, amount: float)
@@ -25,6 +28,7 @@ signal creature_slain(id: int, by: int, kind: String)
 signal traded ## un échange est conclu
 signal crime_seen(crime: String) ## « theft » ou « assault » : on devient recherché
 signal forgiven ## les gardes ont oublié
+signal crown_passed(id: int, from: int) ## « id » vaut 0 si la couronne disparaît
 
 var data: IslandData
 var my_id := 0
@@ -62,6 +66,10 @@ var allies := {}
 var creatures := {}
 ## Coffres ouverts proches : numéro -> true (chests.gd).
 var open_chests := {}
+## Traces reçues et pas encore effacées : {kind, pos, way, born (usure)} (tracks.gd).
+var tracks: Array[Dictionary] = []
+var wear := 0.0 ## usure actuelle : l'âge d'une trace est wear - born
+var crowns: Array = [] ## autres porteurs de couronne à portée de repère : {id, pos}
 ## Objets proches : id -> {id, kind, item, amount, pos, owner (village volé, -1 sinon)}
 var loot := {}
 
@@ -132,6 +140,8 @@ func _read(msg: Dictionary) -> void:
 			position_fixed.emit(msg.pos)
 		"snap":
 			_read_snapshot(msg)
+		"tracks":
+			_read_tracks(msg)
 		"event":
 			_read_event(msg.e)
 
@@ -162,8 +172,20 @@ func _read_snapshot(msg: Dictionary) -> void:
 	loot.clear()
 	for item: Dictionary in msg.loot:
 		loot[item.id] = item
+	crowns = msg.get("crowns", [])
+	wear = msg.get("wear", wear)
+	tracks = tracks.filter(func(t: Dictionary) -> bool: return wear - t.born < Tracks.KINDS[t.kind].life)
 	if msg.gates:
 		_open_gates()
+
+
+func _read_tracks(msg: Dictionary) -> void:
+	var names: Array = Tracks.KINDS.keys()
+	for k: int in msg.at.size():
+		tracks.append({"kind": names[msg.kind[k]], "pos": msg.at[k], "way": msg.way[k],
+				"born": msg.born[k]})
+	if tracks.size() > TRACKS_KEPT:
+		tracks = tracks.slice(tracks.size() - TRACKS_KEPT)
 
 
 ## Pieds de tous les corps visibles, sauf moi, ma monture et mes alliés (on les traverse,
@@ -228,6 +250,8 @@ func _read_event(e: Dictionary) -> void:
 			traded.emit()
 		"forgiven":
 			forgiven.emit()
+		"crown":
+			crown_passed.emit(e.id, e.from)
 		"crime":
 			crime_seen.emit(e.crime)
 		"died":

@@ -11,9 +11,12 @@ const Trading := preload("res://src/game/trading.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
 const CreatureDirector := preload("res://src/creatures/creature_director.gd")
+const Tracks := preload("res://src/game/tracks.gd")
+
+const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
-const PUBLIC_EVENTS := ["died", "gates", "over"]
+const PUBLIC_EVENTS := ["died", "gates", "over", "crown"]
 const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused"]
 
 var sim: MatchSim
@@ -25,12 +28,15 @@ var snapshot_ticks := Rules.SNAPSHOT_TICKS ## 1 hors ligne, où rien n'est à é
 var _queues := {}  ## id -> Array[Dictionary]
 var _held := {}    ## id -> attaque maintenue selon le dernier message
 var _clicked := {} ## id -> attaque vue depuis le dernier tic (un clic bref compte)
+var _sent := {}    ## id -> traces déjà envoyées (Tracks.new_sent)
 
 
 func start(data: IslandData, match_seed: int, humans: int,
-		mode := Rules.DEFAULT_MODE) -> void:
+		mode := Rules.DEFAULT_MODE, crowned := "") -> void:
 	sim = MatchSim.new()
 	sim.setup(data, match_seed, humans, mode)
+	sim.crown.inherit(sim, crowned, match_seed) # « crowned » : voir Crown.load_memory
+	_sent.clear()
 	nav = NavGrid.new()
 	nav.setup(data)
 	bots = BotDirector.new()
@@ -73,6 +79,12 @@ func tick() -> void:
 		if urgent or sim.tick % snapshot_ticks == 0:
 			queue.append(_snapshot(f))
 		queue.append_array(events)
+		if (sim.tick + id) % TRACK_TICKS == 0: # chacun son tic : pas d'à-coup à 50 joueurs
+			if not _sent.has(id):
+				_sent[id] = Tracks.new_sent()
+			var found := sim.tracks.message(_viewpoint(f), sim.team_ids(f), _sent[id])
+			if not found.is_empty():
+				queue.append(found)
 
 
 func _concerns(e: Dictionary, f: Fighter) -> bool:
@@ -107,6 +119,7 @@ func _allies(f: Fighter) -> Array[Dictionary]:
 	for mate in sim.members(f.team):
 		if mate != f:
 			out.append({"id": mate.id, "pos": mate.pos, "heading": mate.heading, "alive": mate.alive,
+					"crown": sim.crown.has(mate.id),
 					"hp": mate.hp, "armor": mate.armor, "shield": mate.shield,
 					"weapons": mate.weapons.duplicate(), "slot": mate.active_slot})
 	return out
@@ -121,7 +134,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
 					"weapon": o.weapon(), "armor": o.armor, "human": o.human, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw,
-					"crouch": o.crouched,
+					"crouch": o.crouched, "crown": sim.crown.has(o.id),
 					"stowed": o.weapons[1 - o.active_slot],
 					"mount": o.mount.kind if o.mount != null else ""})
 	var loot: Array[Dictionary] = []
@@ -140,12 +153,13 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"mount_hp": f.mount.hp if f.mount != null else 0.0,
 			"mount_near": horse.kind if horse != null else "",
 			"chest_near": sim.chests.prompt(sim, f),
-			"trade": Trading.offer(sim, f)}
+			"trade": Trading.offer(sim, f), "crown": sim.crown.has(f.id)}
 	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "teams": sim.teams_alive(), "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"chests": sim.chests.open_ids(eye, Rules.SEE_LOOT),
 			"creatures": sim.population.infos(eye, Rules.SEE_CREATURES),
-			"allies": _allies(f)}
+			"allies": _allies(f), "wear": sim.tracks.clock,
+			"crowns": sim.crown.marks(sim, f.id, eye)}
 
 
 ## Message d'un joueur : types et valeurs vérifiés, tout le reste est ignoré.

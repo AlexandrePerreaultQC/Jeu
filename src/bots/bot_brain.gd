@@ -11,6 +11,7 @@ const Trading := preload("res://src/game/trading.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Teamwork := preload("res://src/bots/teamwork.gd")
+const Tracker := preload("res://src/bots/tracker.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW }
 enum Move { NONE, DIRECT, PATH, FIELD, CLIMB }
@@ -86,6 +87,7 @@ var f: Fighter
 var director: WeakRef  ## référence faible : le directeur détient déjà ses cerveaux
 var mode := Mode.IDLE
 var team := Teamwork.new()  ## jeu d'équipe (inerte en solo)
+var tracker := Tracker.new() ## pistage
 
 var _reaction := 0.6
 var _error := 0.08          ## erreur de visée en radians
@@ -205,6 +207,13 @@ func walk_field(target: Vector2, run: bool) -> void:
 	mode = Mode.FOLLOW
 	_run = run
 	_field(target)
+
+
+## Marche vers une trace (tracker.gd). Faux s'il n'y a pas de chemin court.
+func walk_trail(nav: NavGrid, pos: Vector2, target: Vector2) -> bool:
+	mode = Mode.HUNT
+	_run = true
+	return _approach(nav, pos, target)
 
 
 func slow_down() -> void:
@@ -431,6 +440,7 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 			_high_time = sim.time
 		else:
 			_high_time = -INF
+		tracker.saw(sim, _enemy)
 
 	# 1. La brume, en partant assez tôt.
 	var safe := team.safe_radius(sim, _safe_radius(sim, pos))
@@ -486,6 +496,11 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 		if _approach(nav, pos, _flat(_high_at)):
 			return
 		_goal_y = NAN
+
+	# Des traces fraîches : un ennemi perdu de vue, ou du sang.
+	if _enemy == null and team.leader == null and _armed() \
+			and _ignored.get(-tracker.prey, 0.0) <= sim.time and tracker.follow(sim, self, nav, pos, safe):
+		return
 
 	# Un soin à donner au meneur blessé.
 	if team.give(sim, self, nav, pos):
@@ -767,6 +782,10 @@ func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
 		if to.length() > Teamwork.FOLLOW_NEAR and to.normalized().dot(away) > -0.3 \
 				and nav.straight_clear(pos, pos + to.limit_length(14.0)):
 			_direct(pos + to.limit_length(14.0))
+			return
+		# Trop loin de lui : on le rejoint plutôt que de fuir seul, sauf à travers la menace.
+		if to.length() > Teamwork.FLEE_LEASH and to.normalized().dot(away) > Teamwork.FLEE_THROUGH \
+				and _approach(nav, pos, pos + to):
 			return
 	for turn: float in [0.0, 0.6, -0.6, 1.3, -1.3, 2.0, -2.0]:
 		var target := pos + away.rotated(turn * _strafe) * 14.0

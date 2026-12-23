@@ -122,6 +122,10 @@ func _low_y(x: float, z: float) -> float:
 	return h if is_nan(bridge) else maxf(h, bridge)
 
 
+func on_bridge(x: float, z: float) -> bool:
+	return not is_nan(_bridge_y(x, z))
+
+
 ## Hauteur du pont en (x, z), NAN hors des ponts.
 func _bridge_y(x: float, z: float) -> float:
 	for b in _bridges:

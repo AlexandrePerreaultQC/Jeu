@@ -17,6 +17,7 @@ const MatchView := preload("res://src/view/match_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const Weather := preload("res://src/world/weather.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
+const Crown := preload("res://src/game/crown.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -32,6 +33,8 @@ var mode := Mode.OFFLINE
 var match_mode := Rules.DEFAULT_MODE ## hors ligne : clé de Rules.MODES
 var ask_mode := false ## montrer l'écran de départ (les outils peuvent le demander)
 var _menu: CanvasLayer
+var crown_memory := "" ## qui a gagné la partie précédente (crown.gd)
+var _keep_crown := false ## l'écrire sur le disque : le jeu lui-même, pas un test
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
 var _link: RefCounted
@@ -75,6 +78,9 @@ func _ready() -> void:
 			address = arg.substr(10)
 	# Un outil ou un test qui charge la scène lui-même n'a pas d'écran à passer.
 	ask_mode = ask_mode or (not asked and mode == Mode.OFFLINE and get_tree().current_scene == self)
+	_keep_crown = get_tree().current_scene == self
+	if _keep_crown:
+		crown_memory = Crown.load_memory()
 	if mode == Mode.ONLINE:
 		_connect(address)
 	elif ask_mode:
@@ -144,11 +150,11 @@ func new_island(seed_value: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
 	_thread = Thread.new()
-	_thread.start(_generate.bind(seed_value, match_seed, match_mode))
+	_thread.start(_generate.bind(seed_value, match_seed, match_mode, crown_memory))
 
 
 ## Exécuté dans le fil : aucune manipulation de la scène ici.
-func _generate(seed_value: int, match_seed: int, rules_mode: String) -> Dictionary:
+func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: String) -> Dictionary:
 	var island := IslandGenerator.generate(seed_value)
 	var map: Image = null
 	if _view_script != null:
@@ -156,7 +162,7 @@ func _generate(seed_value: int, match_seed: int, rules_mode: String) -> Dictiona
 	var host: MatchServer = null
 	if match_seed != 0:
 		host = MatchServer.new()
-		host.start(island, match_seed, 1, rules_mode)
+		host.start(island, match_seed, 1, rules_mode, crowned)
 	return {"data": island, "map": map, "server": host}
 
 
@@ -234,11 +240,12 @@ func _follow_ally(delta: float) -> void:
 		if mate.alive:
 			var to: Vector3 = mate.pos
 			var near := player.global_position.distance_to(to) < SPECTATE_JUMP
-			player.collision_mask = 0
+			player.set_ghost(true)
 			player.velocity = Vector3.ZERO
 			player.global_position = player.global_position.lerp(to,
 					minf(delta * SPECTATE_SMOOTH, 1.0)) if near else to
 			return
+	player.set_ghost(false) # l'allié est tombé à son tour : le sol nous retient de nouveau
 
 
 func _show_island(island: IslandData, map: Image) -> void:
@@ -259,6 +266,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 		client.setup(_link, data)
 		server.snapshot_ticks = 1
 		client.view_delay = OFFLINE_DELAY
+		_follow_crown()
 	if client != null:
 		client.data = data
 		client.update(0.0) # accueil et position de départ
@@ -297,6 +305,23 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud.setup(data, player, map, client)
 	_late = 0.0
 	_loading.visible = false
+
+
+## Hors ligne : la prochaine couronne ira au gagnant, donc à un bot dès que mon équipe est
+## éliminée. Une partie abandonnée avant ne change rien.
+func _follow_crown() -> void:
+	client.match_over.connect(func(_id: int) -> void:
+		_remember_winner(Crown.PLAYER if client.won() else Crown.BOT))
+	client.fighter_died.connect(func(_id: int, _by: int, _cause: String, _rank: int) -> void:
+		if not client.me.alive and not client.allies.values().any(
+				func(a: Dictionary) -> bool: return a.alive):
+			_remember_winner(Crown.BOT))
+
+
+func _remember_winner(memory: String) -> void:
+	crown_memory = memory
+	if _keep_crown:
+		Crown.save_memory(memory)
 
 
 ## Autre mode choisi à l'écran de fin.

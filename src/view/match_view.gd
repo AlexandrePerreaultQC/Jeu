@@ -11,6 +11,8 @@ const CreaturesView := preload("res://src/view/creatures_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const ArmorView := preload("res://src/view/armor_view.gd")
+const TracksView := preload("res://src/view/tracks_view.gd")
+const CrownView := preload("res://src/view/crown_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 
 const GRACE := 0.25        ## avant de retirer un disparu : le message de mort peut suivre
@@ -19,6 +21,8 @@ const MAX_FLIGHT := 2.5
 const PLAYER_TUNIC := Color(0.55, 0.16, 0.13)
 
 var mist: MistView
+var tracks: TracksView
+var _crown: CrownView      ## la mienne, si je la porte
 
 var _data: IslandData
 var _client: MatchClient
@@ -55,6 +59,9 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	mist = MistView.new()
 	add_child(mist)
 	mist.setup(client)
+	tracks = TracksView.new()
+	add_child(tracks)
+	tracks.setup(data, client)
 	var creatures := CreaturesView.new()
 	add_child(creatures)
 	creatures.setup(client)
@@ -88,6 +95,8 @@ func _process(delta: float) -> void:
 	_move_arrows(delta)
 	if is_instance_valid(_player) and _player.is_inside_tree():
 		mist.set_viewer(_player.global_position)
+		tracks.set_viewer(_player.global_position)
+		_update_crown()
 		_update_player(delta)
 
 
@@ -267,6 +276,19 @@ func _free_arrow(id: int) -> void:
 
 
 # --- Combat du joueur -------------------------------------------------------
+
+func _update_crown() -> void:
+	var wears: bool = _client.me.alive and _client.me.get("crown", false)
+	if wears and _crown == null:
+		_crown = CrownView.new()
+		_crown.size = CrownView.OWN_SIZE
+		add_child(_crown)
+	if _crown != null:
+		_crown.visible = wears
+		var body: Node3D = _player.body() if _player.has_method("body") else null
+		_crown.global_position = _player.global_position + Vector3.UP * (CrownView.OWN_HEIGHT
+				+ (body.position.y if body != null else 0.0))
+
 
 ## L'arme est accrochée à la main du joueur et le bouclier à son avant-bras ; player.gd
 ## anime la marche, les poses de combat sont imposées ici.

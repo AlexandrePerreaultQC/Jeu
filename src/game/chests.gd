@@ -109,15 +109,18 @@ func available(sim: RefCounted, f: Fighter) -> Dictionary:
 	return found
 
 
-## Le coffre que la touche de ramassage ouvre d'ici. Un objet libre à portée passe avant le
-## coffre d'autrui : on ne vole pas sans l'avoir voulu.
+## Le coffre que la touche de ramassage ouvre d'ici. Si l'objet le plus proche est libre, il
+## passe avant le coffre d'autrui : on ne vole pas sans l'avoir voulu. Sauf une arme quand
+## les deux mains sont prises : l'échange se répéterait sans fin.
 func first(sim: RefCounted, f: Fighter) -> Dictionary:
 	var chest := available(sim, f)
 	if chest.is_empty() or chest.village < 0:
 		return chest
 	var item: Dictionary = Rules.nearest_pickup(f.pos, sim.loot_near(f.pos, Rules.PICKUP_RANGE),
 			f.armor, f.supplies, f.arrows, f.shield)
-	return {} if not item.is_empty() and item.owner < 0 else chest
+	if item.is_empty() or item.owner >= 0 or (item.kind == "weapon" and not "" in f.weapons):
+		return chest
+	return {}
 
 
 ## Ouvre ce coffre, s'il est à portée. Chez des habitants, c'est un vol.

@@ -9,6 +9,7 @@ const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Compass := preload("res://src/ui/compass.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
+const Crown := preload("res://src/game/crown.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
 const DROP_MARKS := {30: 7.0, 50: 5.0}
@@ -31,6 +32,7 @@ const HEAL_REFUSALS := {"full": "Vie déjà pleine", "empty": "Aucun soin de ce 
 const HIDDEN_COLOR := Color(0.72, 0.92, 0.55)
 const FEED_SECONDS := 7.0
 const FEED_LINES := 5
+const END_DELAY := 1.0 ## secondes avant de pouvoir changer de mode à l'écran de fin
 
 const PANEL := Color(0.06, 0.08, 0.11, 0.72)
 const TEXT := Color(0.96, 0.95, 0.90)
@@ -93,6 +95,7 @@ var _compass: Compass
 var _banner: Label         ## grandes annonces : ouverture du château
 var _banner_time := 0.0
 var _warned := false       ## ouverture prochaine déjà annoncée
+var _crown_told := false   ## l'état de la couronne au départ a été annoncé
 var _heal_label: Label
 var _horn: AudioStreamPlayer
 var _slot_bars: Array[ProgressBar] = []
@@ -144,6 +147,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.fighter_hurt.connect(_on_hurt)
 		client.gates_opened.connect(_on_gates)
 		client.match_over.connect(_on_over)
+		client.crown_passed.connect(_on_crown)
 		client.fighter_blocked.connect(_on_blocked)
 		client.too_tired.connect(_on_tired)
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
@@ -369,6 +373,7 @@ func _build_end() -> void:
 	_end = ColorRect.new()
 	_end.color = Color(0.03, 0.04, 0.07, 0.55)
 	_full(_end, self)
+	_end.mouse_filter = Control.MOUSE_FILTER_STOP # un clic à côté ne reprend pas la souris
 	_end.visible = false
 	var box := _box(_end, 14)
 	_anchor(box, Vector2(0.5, 0.5), Vector2(0, -40))
@@ -379,6 +384,7 @@ func _build_end() -> void:
 	if can_choose:
 		_centered(box, 20).text = "Ou changer de mode :"
 		var choice := ModeMenu.new()
+		choice.delay = END_DELAY
 		box.add_child(choice)
 		choice.setup(22, 300.0, true)
 		choice.chosen.connect(mode_chosen.emit)
@@ -441,6 +447,10 @@ func _draw_circles() -> void:
 			var a := k * TAU / dashes
 			_circles.draw_arc(centre, maxf(next, 1.0), a, a + TAU / dashes * 0.6, 4, Color.WHITE, 2.5, true)
 	_draw_allies()
+	for mark: Dictionary in _client.crowns:
+		var at := (Vector2(mark.pos.x, mark.pos.z) + Vector2.ONE * IslandData.HALF) \
+				/ (IslandData.HALF * 2.0) * side
+		Compass.draw_crown(_circles, at, 1.6)
 
 
 ## Sur la carte : un rond à la couleur de l'équipe pour chaque allié debout.
@@ -659,6 +669,26 @@ func _show_banner(text: String) -> void:
 	_horn.play()
 
 
+## Au premier instantané : dire si je porte la couronne.
+func _tell_crown() -> void:
+	if _crown_told or _client.time <= 0.0:
+		return
+	_crown_told = true
+	if _client.me.get("crown", false):
+		_announce(Crown.MY_CROWN, GOLD)
+		_show_banner(Crown.MY_CROWN)
+
+
+func _on_crown(id: int, from: int) -> void:
+	if id == _client.my_id:
+		_announce(Crown.MY_CROWN, GOLD)
+		_show_banner(Crown.MY_CROWN)
+	elif id == 0:
+		_announce("La couronne a disparu" if from != _client.my_id else "Votre couronne est perdue", TEXT)
+	else:
+		_announce("%s prend la couronne" % _who(id), GOLD)
+
+
 ## Annonce anticipée, une seule fois : peu de temps ou peu de survivants avant l'ouverture.
 func _update_banner(delta: float) -> void:
 	if not _warned and not _client.gates_open:
@@ -810,6 +840,11 @@ func _process(delta: float) -> void:
 	var look := -camera.global_basis.z if camera != null \
 			else Vector3.FORWARD.rotated(Vector3.UP, _player.heading)
 	_compass.visible = not _map_root.visible and (_end == null or not _end.visible)
+	var bearings := PackedFloat32Array()
+	if _client != null:
+		for mark: Dictionary in _client.crowns:
+			bearings.append(Compass.bearing_of(mark.pos - p))
+	_compass.crowns = bearings
 	_compass.point(look, p, _client != null and _client.gates_open)
 	if _client != null:
 		_update_game(delta, p)
@@ -857,6 +892,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_update_gear(me)
 	_update_stealth(me)
 	_update_stamina(delta, me)
+	_tell_crown()
 	_update_banner(delta)
 	_call_time = maxf(_call_time - delta, 0.0)
 	_call_label.visible = _call_time > 0.0

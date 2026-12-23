@@ -5,6 +5,7 @@ extends "res://tests/creatures_test.gd"
 ## godot --headless --path . -s tests/team_test.gd -- --seed=1
 
 const MatchSim := preload("res://src/game/match_sim.gd")
+const Tracks := preload("res://src/game/tracks.gd")
 const Teamwork := preload("res://src/bots/teamwork.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotBrain := preload("res://src/bots/bot_brain.gd")
@@ -27,6 +28,7 @@ func _tests() -> void:
 	_test_mist()
 	_test_leader()
 	_test_network()
+	_test_allied_marks()
 	_test_no_twin_loot()
 
 
@@ -485,3 +487,18 @@ func _test_network() -> void:
 	_check(snap.fighters.any(func(o: Dictionary) -> bool: return o.id == 3),
 			"joueur mort : les voisins de l'allié manquent")
 	_check(snap.allies.size() == 1 and not snap.me.alive and snap.me.rank == 0, "mort dont l'allié se bat")
+
+
+## Traces et couronne : celles de l'allié ne se confondent pas avec celles d'un adversaire.
+func _test_allied_marks() -> void:
+	var all := _duo(4)
+	var sim := _server.sim
+	sim.tracks.add("foot", _at(_flat(all[0].pos) + Vector2(4, 0)), 1.0, 2)
+	sim.tracks.add("foot", _at(_flat(all[0].pos) + Vector2(5, 0)), 1.0, 3)
+	var sent := Tracks.new_sent()
+	var found: Dictionary = sim.tracks.message(all[0].pos, sim.team_ids(all[0]), sent)
+	_check(found.at.size() == 1, "traces de l'allié envoyées : %d" % found.at.size())
+	all[2].pos = _at(_flat(all[0].pos) + Vector2(13.3, 0))
+	sim.crown.give(sim, [2, 3])
+	var marks := sim.crown.marks(sim, 1, all[0].pos)
+	_check(marks.size() == 1 and marks[0].id == 3 and marks[0].pos == all[2].pos, "repères : %s" % [marks])
