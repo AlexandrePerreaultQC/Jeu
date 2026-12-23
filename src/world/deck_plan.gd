@@ -49,7 +49,8 @@ const TOWER := {
 	"width": 1.3,
 }
 
-## Étage des grandes maisons (sorte -> réglages). Une entrée suffit pour en ajouter un.
+## Escalier des maisons à étage (sorte, ou « stair » de HomeCatalog -> réglages). Il longe le
+## mur du fond du corps principal ; x0, x1, spot : depuis le milieu de ce corps.
 const UPSTAIRS := {
 	"manor": {
 		"slab": 0.2,
@@ -59,6 +60,14 @@ const UPSTAIRS := {
 		"rail": 0.9,       ## hauteur du garde-corps
 		"spot": Vector2(0.0, 1.0), ## butin posé à l'étage
 	},
+	"timber": { # maisons à étage des bourgs, plus étroites
+		"slab": 0.2,
+		"x0": -2.5,
+		"x1": 1.7,
+		"width": 1.3,
+		"rail": 0.9,
+		"spot": Vector2(0.0, 0.8),
+	},
 }
 
 
@@ -67,7 +76,7 @@ static func make(b: Dictionary) -> Dictionary:
 		return _wall(b)
 	if b.kind == "town_tower":
 		return _tower(b)
-	if UPSTAIRS.has(b.kind):
+	if HomeCatalog.HOMES.get(b.kind, {}).has("upstairs"):
 		return _house(b)
 	return {}
 
@@ -195,44 +204,71 @@ static func _tower(b: Dictionary) -> Dictionary:
 
 static func _house(b: Dictionary) -> Dictionary:
 	var plan := _empty()
-	var spec: Dictionary = UPSTAIRS[b.kind]
+	var style: Dictionary = HomeCatalog.HOMES[b.kind]
+	var spec: Dictionary = UPSTAIRS[style.get("stair", b.kind)]
 	var home := BuildingPlan.make(b)
 	var s: Vector3 = b.size
 	var t: float = home.wall
-	var ix := s.x * 0.5 - t
-	var iz := s.z * 0.5 - t
-	var up: float = HomeCatalog.HOMES[b.kind].upstairs
+	var main: Rect2 = home.wings[0].rect
+	var c := main.get_center()
+	var inner := main.grow(-t)
+	var up: float = home.split
 	var low: float = up - float(spec.slab)
-	var x0: float = spec.x0
-	var x1: float = spec.x1
-	var edge := -iz + float(spec.width)
+	var x0: float = c.x + float(spec.x0)
+	var x1: float = c.x + float(spec.x1)
+	var back: float = inner.position.y
+	var edge := back + float(spec.width)
 	for box: AABB in home.walls:
 		_rail(plan, box, "", false)
-	_floor(plan, _box(-ix, low, edge, ix, up, iz), "plank")
-	_floor(plan, _box(x1, low, -iz, ix, up, edge), "plank")
-	_floor(plan, _box(-ix, low, -iz, x0, up, edge), "plank")
-	_ramp(plan, x0, x1, -iz, edge, BuildingPlan.FLOOR, up, 0.0, "wood")
+	_floor(plan, _box(inner.position.x, low, edge, inner.end.x, up, inner.end.y), "plank")
+	_floor(plan, _box(x1, low, back, inner.end.x, up, edge), "plank")
+	_floor(plan, _box(inner.position.x, low, back, x0, up, edge), "plank")
+	_ramp(plan, x0, x1, back, edge, BuildingPlan.FLOOR, up, 0.0, "wood")
 	_rail(plan, _box(x0, up, edge, x1, up + float(spec.rail), edge + 0.1), "wood")
-	_rail(plan, _box(x0 - 0.1, up, -iz, x0, up + float(spec.rail), edge), "wood")
+	_rail(plan, _box(x0 - 0.1, up, back, x0, up + float(spec.rail), edge), "wood")
+	for item: Dictionary in home.above: # dessinés avec la maison
+		_rail(plan, item.box, "")
 	for item: Dictionary in home.furniture:
 		if item.kind == "hearth": # le conduit traverse l'étage
-			var box: AABB = item.box
-			var r := 0.38
-			var c: Vector3 = box.get_center()
-			var x := box.position.x + r if home.hearth_side == 3 else c.x
-			var z := c.z if home.hearth_side == 3 else box.position.z + r
-			_rail(plan, _box(x - r, low, z - r, x + r, s.y, z + r), "")
-	var mid := -iz + float(spec.width) * 0.5
+			var at := flue(item.box, home.hearth_side)
+			_rail(plan, _box(at.x - FLUE, low, at.y - FLUE, at.x + FLUE, s.y, at.y + FLUE), "")
+	var mid := back + float(spec.width) * 0.5
 	var out := edge + 0.8
 	var first := _chain(plan, [Vector3(x0 - 0.6, BuildingPlan.FLOOR, mid),
 			Vector3(x0 + 0.1, BuildingPlan.FLOOR + 0.06, mid), Vector3(x1 + 0.5, up, mid),
 			Vector3(x1 + 0.5, up, out), Vector3(x0 - 0.9, up, out)])
 	plan.entries.append(first)
-	var spot: Vector2 = spec.spot
+	var spot: Vector2 = c + spec.spot
 	var at := _chain(plan, [Vector3(spot.x, up, spot.y)])
 	plan.links.append_array([Vector2i(first + 3, at), Vector2i(first + 4, at)])
 	plan.spots.append(Vector3(spot.x, up, spot.y))
+	# Les ailes à étage : un palier entre elles et le corps principal, puis leur milieu.
+	for k in range(1, home.wings.size()):
+		var wing: Dictionary = home.wings[k]
+		if wing.floors < 2:
+			continue
+		var room: Rect2 = wing.rect
+		var centre := room.get_center()
+		var shared := room.grow(-t).intersection(Rect2(inner.position.x, main.end.y - t,
+				inner.size.x, t * 2.0))
+		_floor(plan, _box(shared.position.x, low, main.end.y - t, shared.end.x, up, main.end.y + t), "plank")
+		var deep := room.grow(-t)
+		_floor(plan, _box(deep.position.x, low, main.end.y + t, deep.end.x, up, deep.end.y), "plank")
+		var door := _chain(plan, [Vector3(centre.x, up, maxf(c.y, out)), Vector3(centre.x, up, centre.y)])
+		plan.links.append_array([Vector2i(first + 3, door), Vector2i(first + 4, door)])
+		plan.spots.append(Vector3(centre.x, up, centre.y))
 	return plan
+
+
+const FLUE := 0.38 ## demi-côté d'un conduit de cheminée
+
+
+## Où monte le conduit d'un âtre adossé à ce mur (1 : fond, 2 : droite, 3 : gauche).
+static func flue(box: AABB, side: int) -> Vector2:
+	var c := box.get_center()
+	if side == 1:
+		return Vector2(c.x, box.position.z + FLUE)
+	return Vector2(box.position.x + FLUE if side == 3 else box.end.x - FLUE, c.z)
 
 
 ## Marches d'une volée, en boîtes, pour les flèches et l'affichage.

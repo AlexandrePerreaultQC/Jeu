@@ -3,6 +3,7 @@ extends RefCounted
 
 const Rules := preload("res://src/game/rules.gd")
 const IslandData := preload("res://src/world/island_data.gd")
+const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 
@@ -154,8 +155,17 @@ static func _by_wall(sim: RefCounted, village: int, reach: PackedInt32Array) -> 
 		var out := rng.randf_range(LEAN[0], LEAN[1])
 		var along := rng.randf_range(-0.4, 0.4)
 		var half := Vector2(b.size.x, b.size.z) * 0.5
-		var local: Vector2 = [Vector2(half.x + out, along * b.size.z), Vector2(-half.x - out, along * b.size.z),
-				Vector2(along * b.size.x, -half.y - out)][rng.randi_range(0, 2)]
+		var local: Vector2
+		if BuildingPlan.enterable(b.kind): # un mur extérieur sans la porte
+			var faces: Array = BuildingPlan.make(b).faces.filter(func(f: Dictionary) -> bool:
+					return f.lo == 0.0 and not f.door)
+			var face: Dictionary = faces[rng.randi_range(0, faces.size() - 1)]
+			var at: float = lerpf(face.from, face.to, along + 0.5)
+			local = (Vector2(at, face.line) if face.side < 2 else Vector2(face.line, at)) \
+					+ BuildingPlan.NORMALS[face.side] * out
+		else:
+			local = [Vector2(half.x + out, along * b.size.z), Vector2(-half.x - out, along * b.size.z),
+					Vector2(along * b.size.x, -half.y - out)][rng.randi_range(0, 2)]
 		var p: Vector3 = Transform3D(Basis(Vector3.UP, b.rot), b.pos) * Vector3(local.x, 0, local.y)
 		if reach[data.index_at(p.x, p.z)] >= 0 and sim.ground.is_free(p.x, p.z) \
 				and sim.ground.homes.at(p.x, p.z).is_empty() \

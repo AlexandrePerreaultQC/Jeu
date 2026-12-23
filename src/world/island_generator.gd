@@ -22,12 +22,23 @@ const ROAD_GRADE_REACH := 14.0       ## demi-largeur adoucie autour d'une route
 const ROAD_MAX_GRADE := 0.65         ## dénivelé par mètre entre deux points de route
 const LEVEL_REACH := 30.0            ## jusqu'où le replat d'un lieu peut changer le sol
 
-## Par niveau : nombre de villages, rayon, bande de distance au rivage, maisons (nombre, sorte).
+## Par niveau : nombre de villages, rayon, bande de distance au rivage, nombre de maisons et
+## leurs formes (HomeCatalog) : [sorte, poids au tirage, au moins tant par village, au plus].
 const TIERS := {
-	3: {"count": 3, "radius": 58.0, "from": 0.56, "to": 0.70, "houses": 16, "home": "manor"},
-	2: {"count": 5, "radius": 46.0, "from": 0.30, "to": 0.50, "houses": 12, "home": "house"},
-	1: {"count": 7, "radius": 34.0, "from": 0.10, "to": 0.22, "houses": 7, "home": "hut"},
+	3: {"count": 3, "radius": 58.0, "from": 0.56, "to": 0.70, "houses": 16, "homes": [
+			["estate", 2.0, 2, 3], ["manor_ell", 3.0, 2, 16], ["manor", 2.5, 2, 16],
+			["house_ell_two", 1.0, 1, 3]]},
+	2: {"count": 5, "radius": 46.0, "from": 0.30, "to": 0.50, "houses": 12, "homes": [
+			["house", 3.0, 1, 12], ["house_long", 2.0, 1, 12], ["house_ell", 2.0, 1, 12],
+			["house_two", 2.5, 1, 12], ["house_ell_two", 1.0, 1, 4]]},
+	1: {"count": 7, "radius": 34.0, "from": 0.10, "to": 0.22, "houses": 7, "homes": [
+			["hut", 4.0, 1, 7], ["hut_long", 4.0, 1, 7], ["hut_ell", 1.5, 1, 3]]},
 }
+## Placement des maisons : essais par village et par maison, espace entre deux maisons, devant
+## une porte, autour du puits, d'une route, d'une rivière, sous le rempart, et distance à
+## laquelle deux voisines évitent d'avoir la même forme.
+const HOUSING := {"tries": 1800, "per_home": 90, "gap": 1.6, "porch_gap": 2.0, "well": 3.5,
+		"mouth": 3.0, "road": 3.8, "river": 6.0, "wall": 2.5, "alike": 19.0}
 
 ## Buissons : un essai tous les `gap` mètres, chance selon le lieu, `group` au plus.
 const BUSHES := {"gap": 16.0, "group": 3, "anywhere": 0.10, "forest_edge": 0.24,
@@ -553,43 +564,143 @@ func _place_houses() -> void:
 		_add_building("well", centre + Vector2(5.5, 5.5), 0.0, Vector3(2.4, 2.4, 2.4))
 		if tier == 3:
 			_place_town_wall(index, centre, radius)
-		var placed: Array[Vector3] = [] # maisons et devants de porte
-		var homes: Array[Vector3] = []
-		for attempt in 400:
-			if homes.size() >= int(TIERS[tier].houses):
-				break
-			var a := rng.randf() * TAU
-			var p := centre + Vector2.from_angle(a) * rng.randf_range(12.0, radius * 0.84)
-			var kind: String = TIERS[tier].home
-			var style: Dictionary = HomeCatalog.HOMES[kind]
-			var size: Vector3 = style.size_min
-			for axis in 3: # toujours trois tirages : le reste de l'île n'en dépend pas
-				size[axis] = rng.randf_range(style.size_min[axis], style.size_max[axis])
-			var r := Vector2(size.x, size.z).length() * 0.5
-			var i := d.index_at(p.x, p.y)
-			if d.road_dist[i] < r + 3.0 or d.river_dist[i] < r + 6.0 or d.heights[i] < 1.2:
-				continue
-			if p.distance_to(centre + Vector2(5.5, 5.5)) < r + 3.5:
-				continue
-			if placed.any(func(q: Vector3) -> bool:
-					return Vector2(q.x, q.y).distance_to(p) < q.z + r + 1.8):
-				continue
-			# La porte regarde le centre ; personne ne bâtit devant.
-			var porch := p + p.direction_to(centre) * (size.z * 0.5 + BuildingPlan.PORCH)
-			if porch.distance_to(centre + Vector2(5.5, 5.5)) < 4.0 \
-					or homes.any(func(q: Vector3) -> bool:
-							return Vector2(q.x, q.y).distance_to(porch) < q.z + 2.0):
-				continue
-			var turn := atan2(centre.x - p.x, centre.y - p.y)
-			if not _level_site(p, size, turn):
-				continue
-			homes.append(Vector3(p.x, p.y, r))
-			placed.append(Vector3(p.x, p.y, r))
-			placed.append(Vector3(porch.x, porch.y, 0.4))
-			_add_building(kind, p, turn, size)
-			d.buildings[-1].village = index
+		_place_homes(index, tier, centre, radius)
 		if tier == 1:
 			_place_fields(centre, radius)
+
+
+## Les maisons d'un village : d'abord les formes exigées, les plus grandes en tête, puis au
+## tirage. La porte regarde le centre et personne ne bâtit devant.
+func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void:
+	var well := centre + Vector2(5.5, 5.5)
+	var table: Array = TIERS[tier].homes
+	var queue: Array[String] = []
+	for line: Array in table:
+		for k in int(line[2]):
+			queue.append(line[0])
+	queue.sort_custom(func(a: String, b: String) -> bool: return _ground_area(a) > _ground_area(b))
+	var homes: Array[Dictionary] = [] # {kind, c, half, rot}
+	var porches: Array[Vector2] = []
+	var tally := {}
+	var slot := ""
+	var tries := 0
+	for attempt in int(HOUSING.tries):
+		if homes.size() >= int(TIERS[tier].houses):
+			break
+		if slot == "" or tries > int(HOUSING.per_home):
+			slot = queue.pop_front() if slot == "" and not queue.is_empty() else _pick_home(table, tally)
+			tries = 0
+		tries += 1
+		var a := rng.randf() * TAU
+		var p := centre + Vector2.from_angle(a) * rng.randf_range(12.0, radius * 0.84)
+		# Pas la forme de la plus proche voisine.
+		var kind := slot
+		var closest := float(HOUSING.alike)
+		var alike := ""
+		for other in homes:
+			if p.distance_to(other.c) < closest:
+				closest = p.distance_to(other.c)
+				alike = other.kind
+		if kind == alike:
+			kind = _pick_home(table, tally, alike)
+		var style: Dictionary = HomeCatalog.HOMES[kind]
+		var size: Vector3 = style.size_min
+		for axis in 3:
+			size[axis] = rng.randf_range(style.size_min[axis], style.size_max[axis])
+		var turn := atan2(centre.x - p.x, centre.y - p.y)
+		var area := {"kind": kind, "c": p, "half": Vector2(size.x, size.z) * 0.5, "rot": turn}
+		if _point_gap(area, well) < float(HOUSING.well) or not _clear_ground(area) \
+				or homes.any(func(o: Dictionary) -> bool: return not _apart(area, o, HOUSING.gap)) \
+				or porches.any(func(q: Vector2) -> bool: return _point_gap(area, q) < float(HOUSING.porch_gap)):
+			continue
+		if tier == 3 and _corners_of(area).any(func(q: Vector2) -> bool:
+				return q.distance_to(centre) > radius - float(HOUSING.wall)):
+			continue
+		var plan := BuildingPlan.make({"kind": kind, "size": size})
+		var porch := p + Vector2(plan.door_x, float(plan.door_z) + BuildingPlan.PORCH).rotated(-turn)
+		if porch.distance_to(well) < 4.0 \
+				or homes.any(func(o: Dictionary) -> bool: return _point_gap(o, porch) < float(HOUSING.porch_gap)):
+			continue
+		# Devant une cour, l'entrée de la cour reste libre aussi.
+		var mouth := p + Vector2(plan.door_x, size.z * 0.5 + float(HOUSING.mouth)).rotated(-turn)
+		var yard: bool = size.z * 0.5 - float(plan.door_z) > 1.0
+		if yard and homes.any(func(o: Dictionary) -> bool: return _point_gap(o, mouth) < float(HOUSING.porch_gap)):
+			continue
+		if not _level_site(p, size, turn):
+			continue
+		homes.append(area)
+		porches.append(porch)
+		if yard:
+			porches.append(mouth)
+		tally[kind] = int(tally.get(kind, 0)) + 1
+		slot = ""
+		_add_building(kind, p, turn, size)
+		d.buildings[-1].village = index
+
+
+## Une forme au poids, parmi celles qui n'ont pas atteint leur maximum (hors « avoid »).
+func _pick_home(table: Array, tally: Dictionary, avoid := "") -> String:
+	var open := table.filter(func(line: Array) -> bool:
+			return line[0] != avoid and int(tally.get(line[0], 0)) < int(line[3]))
+	var total := 0.0
+	for line: Array in open:
+		total += line[1]
+	var r := rng.randf() * total
+	for line: Array in open:
+		r -= line[1]
+		if r < 0.0:
+			return line[0]
+	return table[0][0] if open.is_empty() else open[-1][0]
+
+
+static func _ground_area(kind: String) -> float:
+	var size: Vector3 = HomeCatalog.HOMES[kind].size_max
+	return size.x * size.z
+
+
+static func _corners_of(area: Dictionary) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		out.append((area.c as Vector2) + (corner * (area.half as Vector2)).rotated(-area.rot))
+	return out
+
+
+## Distance d'un point à une emprise tournée.
+static func _point_gap(area: Dictionary, p: Vector2) -> float:
+	var local := (p - (area.c as Vector2)).rotated(area.rot)
+	return (local.abs() - (area.half as Vector2)).max(Vector2.ZERO).length()
+
+
+## Deux emprises tournées sont-elles à plus de « gap » l'une de l'autre (sur un de leurs axes) ?
+static func _apart(a: Dictionary, b: Dictionary, gap: float) -> bool:
+	var between: Vector2 = (b.c as Vector2) - (a.c as Vector2)
+	for rot: float in [a.rot, b.rot]:
+		for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+			var n := axis.rotated(-rot)
+			var reach := gap
+			for area: Dictionary in [a, b]:
+				reach += absf(n.dot(Vector2.RIGHT.rotated(-area.rot))) * area.half.x \
+						+ absf(n.dot(Vector2.DOWN.rotated(-area.rot))) * area.half.y
+			if absf(n.dot(between)) > reach:
+				return true
+	return false
+
+
+## Ni route, ni rivière, ni eau sous toute l'emprise.
+func _clear_ground(area: Dictionary) -> bool:
+	var half: Vector2 = area.half
+	var i := d.index_at(area.c.x, area.c.y)
+	if d.road_dist[i] < minf(half.x, half.y) + 3.0:
+		return false
+	var steps := Vector2i((half * 2.0 / 2.5).ceil())
+	for x in steps.x + 1:
+		for z in steps.y + 1:
+			var local := Vector2(float(x) / steps.x, float(z) / steps.y) * half * 2.0 - half
+			var q: Vector2 = (area.c as Vector2) + local.rotated(-area.rot)
+			var k := d.index_at(q.x, q.y)
+			if d.road_dist[k] < float(HOUSING.road) or d.river_dist[k] < float(HOUSING.river) or d.heights[k] < 1.2:
+				return false
+	return true
 
 
 func _place_town_wall(index: int, centre: Vector2, radius: float) -> void:
@@ -733,7 +844,7 @@ func _stair_fits(b: Dictionary) -> bool:
 			if d.river_dist[d.index_at(q.x, q.y)] < 4.0:
 				return false
 			for other in d.buildings:
-				if not HomeCatalog.HOMES.has(other.kind) or q.distance_squared_to(Vector2(other.pos.x, other.pos.z)) > 100.0:
+				if not HomeCatalog.HOMES.has(other.kind) or q.distance_squared_to(Vector2(other.pos.x, other.pos.z)) > 400.0:
 					continue
 				var local := (q - Vector2(other.pos.x, other.pos.z)).rotated(other.rot)
 				if absf(local.x) < other.size.x * 0.5 + 0.9 and absf(local.y) < other.size.z * 0.5 + 0.9:

@@ -10,6 +10,7 @@ const SkyShader := preload("res://shaders/sky.gdshader")
 const RainShader := preload("res://shaders/rain.gdshader")
 
 const DROPS := 1500
+const SHELTERS := 12 ## boîtes à l'abri de la pluie (voir shaders/rain.gdshader)
 const LAMPS := 4             ## feux éclairants : ceux des maisons les plus proches
 const LAMP_REACH := 70.0
 const SKY_EVERY := 0.1       ## secondes entre deux mises à jour du ciel
@@ -158,21 +159,25 @@ func _find_homes(eye: Vector3) -> void:
 			near.append(Vector2(d, k))
 	near.sort()
 	var shelters: Array[Projection] = []
+	var nowhere := Projection(Transform3D(Basis.IDENTITY, Vector3.ONE * 1.0e6))
 	for k in LAMPS:
 		_lamps[k].visible = k < near.size()
 		if k >= near.size():
-			shelters.append(Projection(Transform3D(Basis.IDENTITY, Vector3.ONE * 1.0e6)))
 			continue
 		var index := int(near[k].y)
 		_lamps[k].visible = _view.lit[index]
 		var home := _homes.list[index]
 		_lamps[k].position = _view.fires[index]
-		if home.plan.get("open", false): # à ciel ouvert : il y pleut
-			shelters.append(Projection(Transform3D(Basis.IDENTITY, Vector3.ONE * 1.0e6)))
-			continue
-		var size := Vector3(home.half.x + 0.3, home.size.y + home.plan.rise * 0.5, home.half.y + 0.3)
-		shelters.append(Projection(Transform3D(Basis.from_scale(Vector3.ONE / size), Vector3.ZERO)
-				* (home.inv as Transform3D)))
+		# Une boîte par aile : il pleut dans la cour, et dans les lieux à ciel ouvert.
+		for wing: Dictionary in ([] if home.plan.get("open", false) else home.plan.wings):
+			var room: Rect2 = wing.rect
+			var size := Vector3(room.size.x * 0.5 + 0.3, float(wing.eave) + home.plan.rise * 0.5, room.size.y * 0.5 + 0.3)
+			var centre := room.get_center()
+			if shelters.size() < SHELTERS:
+				shelters.append(Projection(Transform3D(Basis.from_scale(Vector3.ONE / size), Vector3.ZERO)
+						* Transform3D(Basis.IDENTITY, -Vector3(centre.x, 0, centre.y)) * (home.inv as Transform3D)))
+	while shelters.size() < SHELTERS:
+		shelters.append(nowhere)
 	_rain_material.set_shader_parameter("shelter", shelters)
 
 

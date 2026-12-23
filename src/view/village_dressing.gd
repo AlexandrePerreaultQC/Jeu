@@ -72,7 +72,7 @@ func _patch(mb: MeshBuilder, a: Vector2, b: Vector2, c: Vector2, d: Vector2, col
 func _doorstep(b: Dictionary, tier: int) -> void:
 	var plan := BuildingPlan.make(b)
 	var at := Vector2(b.pos.x, b.pos.z)
-	var front: float = b.size.z * 0.5
+	var front: float = plan.door_z
 	var door: float = plan.door_x
 	var world := func(x: float, z: float) -> Vector2:
 		return at + Vector2(door + x, front + z).rotated(-b.rot)

@@ -89,7 +89,7 @@ func _place_villagers(sim: RefCounted, reach: PackedInt32Array) -> void:
 		var rooms: Array[Vector2] = []
 		for home: Dictionary in sim.ground.homes.list:
 			if home.village == index and not home.vacant and sim.ground.homes.open_cell(data, home.outside, reach) >= 0:
-				rooms.append(Vector2(home.xf.origin.x, home.xf.origin.z))
+				rooms.append(home.middle)
 		var crew: Dictionary = Catalog.VILLAGERS[v.tier]
 		for kind: String in crew:
 			for n in int(crew[kind]):

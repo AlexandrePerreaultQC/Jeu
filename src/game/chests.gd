@@ -37,7 +37,7 @@ static func sites(homes: Array) -> Array[Dictionary]:
 			if item.kind != "chest":
 				continue
 			var box: AABB = item.box
-			var front := BuildingPlan.chest_front(box)
+			var front: Vector3 = item.front
 			var c := box.get_center()
 			var deep := box.size.z if front.x == 0.0 else box.size.x
 			var top: Vector3 = home.xf * Vector3(c.x, box.end.y + 0.1, c.z)
@@ -159,15 +159,20 @@ func open(sim: RefCounted, f: Fighter, id: int) -> bool:
 ## et assez loin des murs pour ne pas être pris du dehors.
 func _spot(sim: RefCounted, chest: Dictionary, taken: Array[Vector2]) -> Vector2:
 	var home: Dictionary = sim.ground.homes.list[chest.home]
-	var core := Vector2(maxf(home.half.x - CORE_GAP, 0.3), maxf(home.half.y - CORE_GAP, 0.3))
 	var stand: Vector2 = chest.stand
 	var local: Vector3 = home.inv * Vector3(stand.x, 0, stand.y)
-	var base := Vector2(clampf(local.x, -core.x, core.x), clampf(local.z, -core.y, core.y))
+	var room: Rect2 = home.plan.wings[0].rect # l'aile du coffre
+	for wing: Dictionary in home.plan.wings:
+		if (wing.rect as Rect2).has_point(Vector2(local.x, local.z)):
+			room = wing.rect
+	var centre := room.get_center()
+	var core := (room.size * 0.5 - Vector2.ONE * CORE_GAP).max(Vector2.ONE * 0.3)
+	var base := Vector2(local.x, local.z).clamp(centre - core, centre + core)
 	var first := Vector2.INF
 	for ring in 4:
 		for k in 8:
 			var q := base + Vector2.from_angle(k * TAU / 8.0) * ring * SPREAD
-			if absf(q.x) > core.x + 0.001 or absf(q.y) > core.y + 0.001:
+			if absf(q.x - centre.x) > core.x + 0.001 or absf(q.y - centre.y) > core.y + 0.001:
 				continue
 			var w: Vector3 = home.xf * Vector3(q.x, 0, q.y)
 			var p := Vector2(w.x, w.z)
@@ -177,8 +182,7 @@ func _spot(sim: RefCounted, chest: Dictionary, taken: Array[Vector2]) -> Vector2
 				first = p
 			if taken.all(func(o: Vector2) -> bool: return o.distance_to(p) > SPREAD * 0.8):
 				return p
-	var middle: Vector3 = home.xf.origin
-	return first if first != Vector2.INF else Vector2(middle.x, middle.z)
+	return first if first != Vector2.INF else home.middle
 
 
 ## Numéros des coffres déjà ouverts autour d'un point, pour les clients.

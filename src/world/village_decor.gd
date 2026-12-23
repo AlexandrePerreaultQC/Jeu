@@ -11,7 +11,6 @@ const Catalog := preload("res://src/world/decor_catalog.gd")
 
 const CELL := IslandData.CELL
 const N := IslandData.N
-const WINDOW_SIDES := {1: Vector2(0, -1), 2: Vector2(1, 0), 3: Vector2(-1, 0)} ## dos et côtés
 
 var _d: IslandData
 var _rng := RandomNumberGenerator.new()
@@ -32,8 +31,9 @@ func _run(d: IslandData) -> void:
 			continue
 		var plan := BuildingPlan.make(b)
 		_doors[k] = plan
-		for out: float in [BuildingPlan.DOOR_OUT, BuildingPlan.PORCH]:
-			var at := _world(b, Vector2(plan.door_x, b.size.z * 0.5 + out))
+		for out: float in [BuildingPlan.DOOR_OUT, BuildingPlan.PORCH,
+				b.size.z * 0.5 - float(plan.door_z) + 3.0]:
+			var at := _world(b, Vector2(plan.door_x, float(plan.door_z) + out))
 			_porches[d.index_at(at.x, at.y)] = true
 	for s in d.spawns:
 		_porches[d.index_at(s.x, s.z)] = true
@@ -75,22 +75,22 @@ func _village(index: int) -> void:
 		for attempt in Catalog.TRIES:
 			var k: int = houses[_rng.randi_range(0, houses.size() - 1)]
 			var house := _d.buildings[k]
-			var side: int = _rng.randi_range(1, 3)
-			var out: Vector2 = WINDOW_SIDES[side]
-			var along := Vector2(absf(out.y), absf(out.x))
-			var half := Vector2(house.size.x, house.size.z) * 0.5
-			var room := (half.x if side == 1 else half.y) - size.x * 0.5
+			var faces: Array = _doors[k].faces.filter(func(f: Dictionary) -> bool:
+					return f.lo == 0.0 and not f.door)
+			var face: Dictionary = faces[_rng.randi_range(0, faces.size() - 1)]
+			var room: float = (face.to - face.from - size.x) * 0.5
 			if room < 0.0:
 				continue
-			var t := _rng.randf_range(-room, room)
+			var mid: float = (face.from + face.to) * 0.5
+			var t := mid + _rng.randf_range(-room, room)
 			# Un décor haut ne bouche pas une fenêtre.
-			if size.y > BuildingPlan.SILL and (_doors[k].windows as Array).any(func(w: Dictionary) -> bool:
-					return w.side == side and absf(float(w.at) - t) < size.x * 0.5 + float(w.w) * 0.5):
+			if size.y > BuildingPlan.SILL and (face.windows as Array).any(func(w: Dictionary) -> bool:
+					return absf(float(w.at) - t) < size.x * 0.5 + float(w.w) * 0.5):
 				continue
-			var local := out * (Vector2(half.x, half.y) * out.abs()).length() \
-					+ out * (size.z * 0.5 + Catalog.WALL_GAP) + along * t
+			var at := Vector2(t, face.line) if face.side < 2 else Vector2(face.line, t)
+			var local: Vector2 = at + BuildingPlan.NORMALS[face.side] * (size.z * 0.5 + Catalog.WALL_GAP)
 			# Le dos du décor contre le mur.
-			var turn: float = house.rot + [0.0, PI, PI * 0.5, -PI * 0.5][side]
+			var turn: float = house.rot + [0.0, PI, PI * 0.5, -PI * 0.5][face.side]
 			if _try(kind, _world(house, local), turn, near, well, house):
 				near.append(_d.buildings[-1])
 				break
@@ -165,13 +165,19 @@ func _clear_of(b: Dictionary, samples: Array[Vector2], half: Vector2, p: Vector2
 	var grow := Vector2.ONE * Catalog.PASSAGE
 	if rampart:
 		grow = Vector2(2.0, Catalog.RAMPART_GAP)
-	var door: Dictionary = BuildingPlan.make(b) if b.has("village") and BuildingPlan.enterable(b.kind) else {}
+	var door: Dictionary = {}
+	if b.has("village") and BuildingPlan.enterable(b.kind):
+		door = BuildingPlan.make(b)
 	for q in samples:
 		var at := _local(b, q)
 		if not is_host and absf(at.x) < size.x + grow.x and absf(at.y) < size.y + grow.y:
 			return false
+		# Contre sa maison, pas dans l'aile d'à côté.
+		if is_host and (door.wings as Array).any(func(w: Dictionary) -> bool:
+				return (w.rect as Rect2).grow(0.1).has_point(at)):
+			return false
 		if not door.is_empty() and absf(at.x - float(door.door_x)) < float(door.door_w) * 0.5 + Catalog.PORCH_SIDE \
-				and at.y > size.y - 0.1 and at.y < size.y + BuildingPlan.PORCH + Catalog.PORCH_EXTRA:
+				and at.y > float(door.door_z) - 0.1 and at.y < float(door.door_z) + BuildingPlan.PORCH + Catalog.PORCH_EXTRA:
 			return false
 	return true
 

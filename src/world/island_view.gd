@@ -6,6 +6,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const DeckMesh := preload("res://src/world/deck_mesh.gd")
+const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const LID_SIGHT := 90.0  ## au-delà, un couvercle n'est pas dessiné
@@ -561,43 +562,43 @@ func _build_buildings() -> void:
 ## Bâtiment où l'on entre : maillage d'après son plan, collisions des mêmes murs.
 func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> void:
 	var plan := BuildingPlan.make(b)
-	var s: Vector3 = b.size
-	var hx := s.x * 0.5
-	var hz := s.z * 0.5
 	var body: StaticBody3D = chunk.body
 	HomeMesh.build(chunk.mb, chunk.glow, xf, b, plan, depth, _fine_chunk(b.pos))
-	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, BuildingPlan.FLOOR, hz))
+	for wing: Dictionary in plan.wings:
+		var r: Rect2 = wing.rect
+		_collide_box(body, xf, Vector3(r.position.x, -depth, r.position.y), Vector3(r.end.x, BuildingPlan.FLOOR, r.end.y))
 	for box: AABB in plan.walls:
 		_collide_box(body, xf, box.position, box.end)
 	for item: Dictionary in plan.furniture:
 		_collide_box(body, xf, item.box.position, item.box.end)
 		if item.kind == "chest":
-			_add_lid(chunk, xf * HomeMesh.lid_hinge(item.box), item.box)
-	# Deux pans de toit et deux pignons, creux dessous (aucun à ciel ouvert).
+			_add_lid(chunk, xf * HomeMesh.lid_hinge(item), item.box)
+	# Les pans du toit et les pignons, creux dessous (aucun à ciel ouvert).
 	const T := 0.2
-	var rise: float = plan.rise
-	for side: float in ([] if plan.get("open", false) else [-1.0, 1.0]):
-		var pan := ConvexPolygonShape3D.new()
+	for pan: Dictionary in plan.roof:
+		var shape := ConvexPolygonShape3D.new()
 		var points := PackedVector3Array()
-		for x: float in [-hx, hx]:
-			for y: float in [0.0, T]:
-				points.append(Vector3(x, s.y + y, side * hz))
-				points.append(Vector3(x, s.y + rise + y, 0))
-		pan.points = points
-		_collide(body, pan, xf)
-		var gable := ConvexPolygonShape3D.new()
-		points = PackedVector3Array()
-		for x: float in [side * hx, side * (hx - T)]:
-			points.append(Vector3(x, s.y, -hz))
-			points.append(Vector3(x, s.y, hz))
-			points.append(Vector3(x, s.y + rise, 0))
-		gable.points = points
-		_collide(body, gable, xf)
+		for p: Vector3 in pan.corners:
+			points.append(p)
+			points.append(p + Vector3(0, T, 0))
+		shape.points = points
+		_collide(body, shape, xf)
+	for gable: Dictionary in plan.gables:
+		var shape := ConvexPolygonShape3D.new()
+		var points := PackedVector3Array()
+		var f := FacadeMesh.gable_frame(Transform3D.IDENTITY, gable)
+		var half: float = gable.half
+		for z: float in [0.0, -T]:
+			points.append(f * Vector3(-half, gable.base, z))
+			points.append(f * Vector3(half, gable.base, z))
+			points.append(f * Vector3(0, gable.base + gable.rise, z))
+		shape.points = points
+		_collide(body, shape, xf)
 	lit.append(plan.has("hearth"))
 	var fire := Vector3(0, 1.2, 0) # sans âtre : la pluie reste dehors, sans lumière
 	if plan.has("hearth"):
 		fire = plan.hearth + Vector3(0, 0.35, 0) \
-				+ (Vector3(0.7, 0, 0) if plan.hearth_side == 3 else Vector3(0, 0, 0.6))
+				+ [Vector3.ZERO, Vector3(0, 0, 0.6), Vector3(-0.7, 0, 0), Vector3(0.7, 0, 0)][plan.hearth_side]
 	fires.append(xf * fire)
 
 
@@ -1208,6 +1209,12 @@ static func map_image(island) -> Image:
 		if BuildingPlan.is_prop(b.kind):
 			colors[b.kind] = PlaceCatalog.PROPS[b.kind].map_color
 		var size := Vector2(maxf(b.size.x, least), maxf(b.size.z, least))
+		if BuildingPlan.enterable(b.kind) and HomeCatalog.HOMES[b.kind].has("wings"):
+			for wing: Dictionary in BuildingPlan.make(b).wings: # la forme se lit sur la carte
+				var r: Rect2 = wing.rect
+				_map_rect(img, Vector2(b.pos.x, b.pos.z) + r.get_center().rotated(-b.rot), b.rot,
+						r.size.max(Vector2.ONE * least), HomeCatalog.HOMES[b.kind].map_color)
+			continue
 		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, size, HomeCatalog.HOMES[b.kind].map_color
 				if BuildingPlan.enterable(b.kind) else colors[b.kind])
 	return img

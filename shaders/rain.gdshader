@@ -7,7 +7,7 @@ const vec3 BOX = vec3(26.0, 16.0, 26.0);
 
 uniform float strength = 0.0;
 uniform vec3 tone : source_color = vec3(0.75, 0.82, 0.90);
-uniform mat4 shelter[4]; // du monde vers une maison, à l'échelle : dedans = -1 à 1, y de 0 à 1
+uniform mat4 shelter[12]; // du monde vers une maison, à l'échelle : dedans = -1 à 1, y de 0 à 1
 
 varying float fade;
 
@@ -17,7 +17,7 @@ void vertex() {
 	fade = 1.0 - smoothstep(0.30, 0.5, max(abs(p.x), abs(p.z)));
 	vec3 at = p * BOX + CAMERA_POSITION_WORLD;
 	bool hidden = UV2.x > strength;
-	for (int k = 0; k < 4; k++) {
+	for (int k = 0; k < 12; k++) {
 		vec3 q = (shelter[k] * vec4(at, 1.0)).xyz;
 		if (abs(q.x) < 1.0 && abs(q.z) < 1.0 && q.y > -1.0 && q.y < 1.0) {
 			hidden = true;

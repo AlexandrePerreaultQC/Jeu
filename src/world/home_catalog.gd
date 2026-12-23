@@ -3,9 +3,19 @@ extends RefCounted
 ## changer une ou en ajouter une sorte, il suffit de modifier ce tableau (et, pour une
 ## nouvelle sorte, de l'indiquer dans IslandGenerator.TIERS).
 ##
-## size_min, size_max : longueur, hauteur des murs, profondeur (m)
+## Une sorte de maison est un style (matières, couleurs, meubles) et une forme (ailes). Les
+## formes ajoutées sont dans VARIANTS : « base » désigne le style repris, le reste le remplace.
+## Voir docs/monde.md, « Formes de maisons ».
+##
+## size_min, size_max : longueur, hauteur des murs les plus hauts, profondeur (m)
+## wings : ailes rectangulaires [x0, z0, x1, z1, étages, sens du faîte] en parts de la demi-taille
+## (-1 à 1, +z : la façade ; faîte 0 : le long de x, 1 : le long de z). La première est le corps
+## principal (porte, escalier, feu) ; les ailes se touchent sans se recouvrir et communiquent.
+## Absent : un seul rectangle. window_gap : une fenêtre tous les tant de mètres sur chaque mur
+## (à la place de front, back, right, left).
 ## door_at, front, back, right, left : positions sur le mur, en part de sa demi-longueur
-## furniture : [sorte, mur d'appui (x, z : -1, 0 ou 1), décalage depuis ce mur, taille]
+## furniture : [sorte, mur d'appui (x, z : -1, 0 ou 1), décalage depuis ce mur, taille, aile (0)]
+## above : les meubles de l'étage, au même format
 ## blocks : lieu à ciel ouvert (ruine, épave, camp), sans toit : ses murs sont ces boîtes
 ## (format : BuildingPlan._expand), ses meubles se posent au coin (x, z) donné, et « spots »
 ## sont ses points de butin. outline : contour réel du lieu (sol et « dedans »), sinon tout le rectangle.
@@ -13,7 +23,9 @@ extends RefCounted
 ## entrent par là. floor_color : couleur du sol.
 ## floor : sol sous les pas (clé de SoundCatalog.STEP_SURFACES)
 ## hearth_side : mur du feu (1 : fond, 3 : gauche), absent sans âtre ; roof : pente du toit
-## upstairs : hauteur du plancher de l'étage (voir deck_plan.gd), absent sans étage
+## upstairs : hauteur du plancher de l'étage (voir deck_plan.gd), absent sans étage ;
+## stair : entrée de DeckPlan.UPSTAIRS à prendre (à défaut, le nom de la sorte)
+## pediment : grande lucarne au-dessus de la porte ; banners : une bannière à chaque pignon de façade
 ## wall_colors, roof_colors : deux extrêmes entre lesquels chaque maison est tirée
 ## Habillage (facade_mesh.gd), pour qu'on reconnaisse de loin un hameau pauvre d'un bourg
 ## riche. facade : « boards » (planches), « logs » (rondins), « timber » (colombages, de la
@@ -25,7 +37,24 @@ const WOOD := Color(0.45, 0.29, 0.16)
 const WOOD_DARK := Color(0.29, 0.18, 0.10)
 const STONE_DARK := Color(0.50, 0.47, 0.45)
 
-const HOMES := {
+## Les sortes de base et les lieux, puis les formes dérivées.
+static var HOMES: Dictionary = _build()
+
+
+static func _build() -> Dictionary:
+	var out: Dictionary = BASE.duplicate(true)
+	for kind: String in VARIANTS:
+		var change: Dictionary = VARIANTS[kind]
+		var spec: Dictionary = out[change.base].duplicate(true)
+		if change.has("wings") or change.has("window_gap"):
+			for side: String in ["front", "back", "right", "left"]:
+				spec.erase(side)
+		spec.merge(change.duplicate(true), true)
+		out[kind] = spec
+	return out
+
+
+const BASE := {
 	"hut": {
 		"floor": "wood",
 		"size_min": Vector3(6.4, 2.8, 5.8), "size_max": Vector3(7.8, 2.8, 6.6),
@@ -101,7 +130,12 @@ const HOMES := {
 		"wall": 0.45, "roof": 0.95, "overhang": 0.45, "post": 0.28, "beam": 0.13,
 		"door_at": 0.0, "door_w": 2.0, "door_h": 2.8, "window_h": 1.3,
 		"front": [-0.6, 0.6], "back": [-0.6, 0.0], "right": [0.0], "left": [],
-		"plinth": true, "upstairs": 3.0, "hearth_side": 3,
+		"plinth": true, "upstairs": 3.0, "stair": "manor", "hearth_side": 3,
+		"above": [
+			["bed", Vector2(1, 1), Vector2(-1.4, -2.3), Vector3(1.3, 0.6, 2.2)],
+			["shelf", Vector2(-1, 1), Vector2(0.9, -0.45), Vector3(1.8, 2.1, 0.45)],
+			["barrel", Vector2(1, 1), Vector2(-0.8, -0.8), Vector3(0.75, 0.95, 0.75)],
+		],
 		"facade": "ashlar", "cover": "slate", "quoins": true, "finials": true, "dormers": true,
 		"banner": true,
 		"wall_colors": [Color(0.82, 0.76, 0.62), Color(0.68, 0.67, 0.68)],
@@ -222,5 +256,148 @@ const HOMES := {
 			["barrel", Vector2.ZERO, Vector2(4.3, -5.95), Vector3(0.75, 0.95, 0.75)],
 		],
 		"spots": [Vector2(-1.8, -1.0), Vector2(1.8, -1.6), Vector2(0.0, -2.8), Vector2(-1.8, 2.2)],
+	},
+}
+
+## Les formes. Ajouter une maison = ajouter une entrée ici, puis la citer dans
+## IslandGenerator.TIERS. Les meubles d'une aile attachée à gauche laissent libre le coin avant
+## gauche du corps principal (le passage).
+const VARIANTS := {
+	# Hameaux : la chaumière longue et la chaumière en L.
+	"hut_long": {
+		"base": "hut",
+		"size_min": Vector3(10.6, 2.8, 5.8), "size_max": Vector3(12.4, 2.8, 6.4),
+		"door_at": -0.15, "front": [-0.72, 0.3, 0.7], "back": [-0.5, 0.45], "right": [0.0], "left": [0.0],
+		"furniture": [
+			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(2.1, 0.55, 1.0)],
+			["hearth", Vector2(0, -1), Vector2(-0.55, 0), Vector3(1.1, 1.1, 0.7)],
+			["table", Vector2(1, 0), Vector2(-0.8, -0.8), Vector3(0.8, 0.75, 1.4)],
+			["shelf", Vector2(1, -1), Vector2(-1.7, 0), Vector3(1.5, 1.7, 0.4)],
+			["chest", Vector2(1, 1), Vector2(-0.85, -0.65), Vector3(0.85, 0.55, 0.65)],
+			["barrel", Vector2(-1, 1), Vector2(0, -0.75), Vector3(0.7, 0.9, 0.7)],
+		],
+	},
+	"hut_ell": {
+		"base": "hut",
+		"size_min": Vector3(9.6, 2.8, 10.0), "size_max": Vector3(10.4, 2.8, 10.8),
+		"wings": [[-1.0, -1.0, 1.0, 0.14, 1, 0], [-1.0, 0.14, 0.1, 1.0, 1, 1]],
+		"door_at": 0.0, "window_gap": 3.2,
+		"furniture": [
+			["hearth", Vector2(1, -1), Vector2(-2.0, 0), Vector3(1.1, 1.1, 0.7)],
+			["barrel", Vector2(-1, -1), Vector2(0, 0), Vector3(0.7, 0.9, 0.7)],
+			["chest", Vector2(1, -1), Vector2(-0.85, 0), Vector3(0.85, 0.55, 0.65)],
+			["bed", Vector2(-1, 1), Vector2(0, -2.1), Vector3(1.0, 0.55, 2.1), 1],
+		],
+	},
+	# Bourgs : maison longue, en L, à étage, en L à étage.
+	"house_long": {
+		"base": "house",
+		"size_min": Vector3(12.4, 3.2, 6.8), "size_max": Vector3(13.8, 3.8, 7.4),
+		"door_at": 0.1, "front": [-0.72, -0.32, 0.55], "back": [-0.6, 0.0, 0.6], "right": [0.0], "left": [0.0],
+		"furniture": [
+			["hearth", Vector2(0, -1), Vector2(-0.75, 0), Vector3(1.5, 1.3, 0.8)],
+			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(1.1, 0.55, 2.1)],
+			["table", Vector2(1, -1), Vector2(-2.9, 0.5), Vector3(1.8, 0.8, 1.0)],
+			["shelf", Vector2(1, -1), Vector2(-1.9, 0), Vector3(1.8, 1.9, 0.45)],
+			["bed", Vector2(-1, 1), Vector2(0, -2.1), Vector3(1.1, 0.55, 2.1)],
+			["chest", Vector2(1, 1), Vector2(-1.1, -0.7), Vector3(1.1, 0.6, 0.7)],
+		],
+	},
+	"house_ell": {
+		"base": "house",
+		"size_min": Vector3(11.4, 3.2, 11.6), "size_max": Vector3(12.6, 3.8, 12.4),
+		"wings": [[-1.0, -1.0, 1.0, 0.14, 1, 0], [-1.0, 0.14, -0.05, 1.0, 1, 1]],
+		"door_at": 0.0, "window_gap": 3.2,
+		"furniture": [
+			["hearth", Vector2(1, -1), Vector2(-2.6, 0), Vector3(1.5, 1.3, 0.8)],
+			["barrel", Vector2(-1, -1), Vector2(0, 0), Vector3(0.7, 0.9, 0.7)],
+			["table", Vector2(1, 0), Vector2(-1.0, -1.2), Vector3(1.0, 0.8, 1.8)],
+			["chest", Vector2(1, 1), Vector2(-1.1, -0.7), Vector3(1.1, 0.6, 0.7)],
+			["bed", Vector2(-1, 1), Vector2(0, -2.1), Vector3(1.1, 0.55, 2.1), 1],
+			["shelf", Vector2(1, 1), Vector2(-0.45, -1.8), Vector3(0.45, 1.9, 1.8), 1],
+		],
+	},
+	"house_two": {
+		"base": "house",
+		"size_min": Vector3(9.4, 5.9, 7.4), "size_max": Vector3(10.6, 6.4, 8.2),
+		"upstairs": 3.0, "stair": "timber", "hearth_side": 3,
+		"front": [-0.6, 0.6], "back": [0.0], "right": [0.3], "left": [-0.4],
+		"furniture": [
+			["hearth", Vector2(-1, 0), Vector2(0, -0.3), Vector3(0.8, 1.3, 1.5)],
+			["table", Vector2(1, 0), Vector2(-1.0, -0.2), Vector3(1.0, 0.8, 1.7)],
+			["chest", Vector2(-1, 1), Vector2(0, -0.7), Vector3(1.1, 0.6, 0.7)],
+			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7)],
+		],
+		"above": [
+			["bed", Vector2(1, 1), Vector2(-1.1, -2.1), Vector3(1.1, 0.55, 2.1)],
+			["shelf", Vector2(-1, 1), Vector2(1.1, -0.45), Vector3(1.5, 1.8, 0.45)],
+			["barrel", Vector2(-1, 1), Vector2(0, -0.75), Vector3(0.7, 0.9, 0.7)],
+		],
+	},
+	"house_ell_two": {
+		"base": "house",
+		"size_min": Vector3(11.6, 6.0, 11.6), "size_max": Vector3(12.6, 6.4, 12.4),
+		"wings": [[-1.0, -1.0, 1.0, 0.14, 2, 0], [-1.0, 0.14, -0.05, 1.0, 2, 1]],
+		"upstairs": 3.0, "stair": "timber", "hearth_side": 2, "door_at": 0.0, "window_gap": 3.2,
+		"furniture": [
+			["hearth", Vector2(1, -1), Vector2(-0.8, 1.7), Vector3(0.8, 1.3, 1.5)],
+			["table", Vector2(-1, 0), Vector2(0, -0.3), Vector3(0.9, 0.8, 1.4)],
+			["chest", Vector2(1, 1), Vector2(-1.1, -0.7), Vector3(1.1, 0.6, 0.7)],
+			["bed", Vector2(-1, 1), Vector2(0, -2.1), Vector3(1.1, 0.55, 2.1), 1],
+			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7), 1],
+		],
+		"above": [
+			["bed", Vector2(1, 1), Vector2(-1.1, -2.1), Vector3(1.1, 0.55, 2.1)],
+			["barrel", Vector2(1, -1), Vector2(-0.75, 1.6), Vector3(0.7, 0.9, 0.7)],
+			["bed", Vector2(-1, 1), Vector2(0, -2.1), Vector3(1.1, 0.55, 2.1), 1],
+			["shelf", Vector2(1, 1), Vector2(-0.45, -1.7), Vector3(0.45, 1.8, 1.5), 1],
+		],
+	},
+	# Hautes villes : manoir en L et grande demeure à cour.
+	"manor_ell": {
+		"base": "manor",
+		"size_min": Vector3(13.0, 6.2, 13.0), "size_max": Vector3(14.2, 7.2, 14.0),
+		"wings": [[-1.0, -1.0, 1.0, 0.14, 2, 0], [-1.0, 0.14, -0.1, 1.0, 2, 1]],
+		"hearth_side": 2, "door_at": 0.0, "window_gap": 3.4, "banners": true,
+		"furniture": [
+			["hearth", Vector2(1, 0), Vector2(-0.9, -0.5), Vector3(0.9, 1.6, 1.8)],
+			["table", Vector2(-1, 0), Vector2(0, -0.8), Vector3(1.2, 0.8, 2.0)],
+			["shelf", Vector2(1, -1), Vector2(-1.9, 0), Vector3(1.8, 2.1, 0.45)],
+			["chest", Vector2(1, 1), Vector2(-1.2, -0.8), Vector3(1.2, 0.65, 0.8)],
+			["bed", Vector2(-1, 1), Vector2(0, -2.2), Vector3(1.3, 0.6, 2.2), 1],
+			["barrel", Vector2(1, 1), Vector2(-0.8, -0.8), Vector3(0.75, 0.95, 0.75), 1],
+		],
+		"above": [
+			["bed", Vector2(1, 1), Vector2(-1.3, -2.2), Vector3(1.3, 0.6, 2.2)],
+			["barrel", Vector2(1, -1), Vector2(-0.8, 1.6), Vector3(0.75, 0.95, 0.75)],
+			["bed", Vector2(-1, 1), Vector2(0, -2.2), Vector3(1.3, 0.6, 2.2), 1],
+			["shelf", Vector2(1, 1), Vector2(-0.45, -2.0), Vector3(0.45, 2.1, 1.8), 1],
+		],
+	},
+	"estate": {
+		"base": "manor",
+		"size_min": Vector3(17.4, 6.6, 13.6), "size_max": Vector3(18.6, 7.4, 14.6),
+		"wings": [[-1.0, -1.0, 1.0, 0.1, 2, 0], [-1.0, 0.1, -0.36, 1.0, 2, 1], [0.36, 0.1, 1.0, 1.0, 2, 1]],
+		"door_at": 0.0, "door_w": 2.4, "door_h": 2.9, "window_gap": 3.6, "banners": true, "pediment": true,
+		"wall_colors": [Color(0.90, 0.85, 0.72), Color(0.80, 0.74, 0.66)],
+		"roof_colors": [Color(0.22, 0.27, 0.40), Color(0.42, 0.20, 0.22)],
+		"map_color": Color(0.48, 0.30, 0.52),
+		"furniture": [
+			["hearth", Vector2(-1, 0), Vector2(0, -1.0), Vector3(0.9, 1.6, 2.0)],
+			["table", Vector2(1, 0), Vector2(-1.2, -0.2), Vector3(1.2, 0.8, 2.4)],
+			["shelf", Vector2(1, -1), Vector2(-1.9, 0), Vector3(1.8, 2.1, 0.45)],
+			["chest", Vector2(1, -1), Vector2(-0.8, 1.0), Vector3(0.8, 0.65, 1.2)],
+			["bed", Vector2(-1, 1), Vector2(0, -2.2), Vector3(1.3, 0.6, 2.2), 1],
+			["table", Vector2(1, 1), Vector2(-1.2, -2.9), Vector3(1.2, 0.8, 1.8), 2],
+			["barrel", Vector2(1, 1), Vector2(-0.8, -0.8), Vector3(0.75, 0.95, 0.75), 2],
+		],
+		"above": [
+			["bed", Vector2(1, -1), Vector2(-1.3, 1.6), Vector3(1.3, 0.6, 2.2)],
+			["shelf", Vector2(-1, -1), Vector2(0, 2.0), Vector3(0.45, 2.1, 1.8)],
+			["bed", Vector2(-1, 1), Vector2(0, -2.2), Vector3(1.3, 0.6, 2.2), 1],
+			["barrel", Vector2(1, 1), Vector2(-0.8, -0.8), Vector3(0.75, 0.95, 0.75), 1],
+			["bed", Vector2(1, 1), Vector2(-1.3, -2.2), Vector3(1.3, 0.6, 2.2), 2],
+			["barrel", Vector2(-1, 1), Vector2(0, -0.8), Vector3(0.75, 0.95, 0.75), 2],
+		],
 	},
 }

@@ -306,12 +306,7 @@ func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
 	if out.is_empty() and into.is_empty():
 		return _cell_path(from, to, max_cells)
 	if not out.is_empty() and not into.is_empty() and out.id == into.id:
-		if homes.walk_clear(from, to, true):
-			return PackedVector2Array([to])
-		# Contourner un meuble, en passant par le milieu.
-		var around := _to_middle(out, from)
-		around.append(to)
-		return around
+		return _through(out, from, to)
 	var points := PackedVector2Array()
 	var start := from
 	if not out.is_empty():
@@ -323,7 +318,7 @@ func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
 		# Déjà devant la porte : on entre.
 		if start.distance_to(into.inside) < DOOR_REACH and homes.walk_clear(start, into.inside, true):
 			points.append(into.inside)
-			points.append(to)
+			points.append_array(_through(into, into.inside, to))
 			return points
 	var middle := _cell_path(start, goal, max_cells)
 	if middle.is_empty():
@@ -332,31 +327,93 @@ func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
 	if not into.is_empty():
 		points.append(into.outside)
 		points.append(into.inside)
-		points.append(to)
+		points.append_array(_through(into, into.inside, to))
 	return points
 
 
-## Milieu d'une maison, toujours libre de meubles.
+## Milieu du corps principal d'une maison, toujours libre de meubles.
 static func home_middle(home: Dictionary) -> Vector2:
-	var xf: Transform3D = home.xf
-	return Vector2(xf.origin.x, xf.origin.z)
+	return home.middle
 
 
 ## Points à suivre pour sortir d'une maison, le dernier étant devant sa porte.
 func _way_out(home: Dictionary, p: Vector2) -> PackedVector2Array:
-	if homes.walk_clear(p, home.outside, true):
+	# Arrivé derrière la porte, on sort (l'embrasure est étroite).
+	if homes.wide_clear(home, p, home.outside) or (p.distance_to(home.inside) < 0.3
+			and homes.walk_clear(p, home.outside, true)):
 		return PackedVector2Array([home.outside])
-	if homes.walk_clear(p, home.inside, true):
+	if homes.wide_clear(home, p, home.inside):
 		return PackedVector2Array([home.inside, home.outside])
-	var points := _to_middle(home, p)
-	points.append_array([home.inside, home.outside])
+	var points := _through(home, p, home.inside)
+	points.append(home.outside)
 	return points
 
 
-## Du recoin p au milieu de la pièce : parcours en largeur par petits pas, jusqu'au
-## premier point d'où l'on voit le milieu. Rare : seulement derrière un meuble.
-func _to_middle(home: Dictionary, p: Vector2) -> PackedVector2Array:
-	var middle := home_middle(home)
+## Points à suivre de a à b dans une maison, b compris : tout droit, sinon par les passages
+## entre les ailes, sinon en contournant un meuble à petits pas.
+func _through(home: Dictionary, a: Vector2, b: Vector2) -> PackedVector2Array:
+	if homes.wide_clear(home, a, b):
+		return PackedVector2Array([b])
+	var nodes: PackedVector2Array = home.nodes
+	# Distance de chaque passage à b, puis le suivant sur le chemin (-1 : b).
+	var cost := PackedFloat32Array()
+	var next := PackedInt32Array()
+	cost.resize(nodes.size())
+	cost.fill(INF)
+	next.resize(nodes.size())
+	next.fill(-1)
+	for k in nodes.size():
+		if homes.wide_clear(home, nodes[k], b):
+			cost[k] = nodes[k].distance_to(b)
+	if Array(cost).min() == INF: # b est près d'un mur : sans marge
+		for k in nodes.size():
+			if homes.walk_clear(nodes[k], b, true):
+				cost[k] = nodes[k].distance_to(b)
+	var tail := PackedVector2Array([b])
+	if Array(cost).min() == INF: # b est derrière un meuble : on part de lui
+		tail = _nook(home, b, nodes)
+		if tail.is_empty():
+			return PackedVector2Array([home.middle, b])
+		var seen := tail[-1]
+		tail.reverse() # du passage le plus proche jusqu'à b
+		tail.remove_at(0)
+		tail.append(b)
+		cost[nodes.find(seen)] = 0.0
+	var changed := true
+	while changed:
+		changed = false
+		for link: Vector2i in home.links:
+			for pair: Vector2i in [link, Vector2i(link.y, link.x)]:
+				var total := cost[pair.y] + nodes[pair.x].distance_to(nodes[pair.y])
+				if total < cost[pair.x] - 0.001:
+					cost[pair.x] = total
+					next[pair.x] = pair.y
+					changed = true
+	var first := -1
+	var best := INF
+	for k in nodes.size():
+		var far := a.distance_to(nodes[k])
+		# Un passage déjà atteint ne compte pas : on ne piétine pas dessus.
+		if far > 0.05 and far + cost[k] < best and homes.walk_clear(a, nodes[k], true):
+			best = far + cost[k]
+			first = k
+	var points := PackedVector2Array()
+	if first < 0: # derrière un meuble : rejoindre d'abord un passage à petits pas
+		points = _nook(home, a, nodes)
+		if points.is_empty():
+			points.append(home.middle)
+		first = nodes.find(points[-1])
+		points.remove_at(points.size() - 1)
+	while first >= 0:
+		points.append(nodes[first])
+		first = next[first]
+	points.append_array(tail)
+	return points
+
+
+## Du recoin p à un passage : parcours en largeur par petits pas, jusqu'au premier point d'où
+## l'on en voit un (le dernier rendu) ; vide sinon. Rare : seulement derrière un meuble.
+func _nook(home: Dictionary, p: Vector2, nodes: PackedVector2Array) -> PackedVector2Array:
 	# Pas alignés sur les murs : les fentes entre meubles le sont aussi.
 	var side: Vector3 = home.xf.basis.x * NOOK_STEP
 	var turn := Transform2D(Vector2(side.x, side.z), Vector2(-side.z, side.x), p)
@@ -367,18 +424,19 @@ func _to_middle(home: Dictionary, p: Vector2) -> PackedVector2Array:
 		var c := queue[head]
 		head += 1
 		var at := turn * Vector2(c)
-		if homes.walk_clear(at, middle, true):
-			var points := PackedVector2Array([middle])
-			while c != Vector2i.ZERO:
-				points.insert(0, turn * Vector2(c))
-				c = came[c]
-			return points
+		for node in nodes:
+			if homes.walk_clear(at, node, true):
+				var points := PackedVector2Array([node])
+				while c != Vector2i.ZERO:
+					points.insert(0, turn * Vector2(c))
+					c = came[c]
+				return points
 		for way: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
 			var n := c + way
 			if not came.has(n) and homes.walk_clear(at, turn * Vector2(n), true):
 				came[n] = c
 				queue.append(n)
-	return PackedVector2Array([middle])
+	return PackedVector2Array()
 
 
 func indoors(p: Vector2) -> bool:

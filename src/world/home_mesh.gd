@@ -3,6 +3,7 @@ extends RefCounted
 ## l'on voit correspond aux murs que la simulation connaît.
 
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const DeckPlan := preload("res://src/world/deck_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
@@ -40,27 +41,31 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	wall = FacadeMesh.shade(wall, tint)
 	roof = FacadeMesh.shade(roof, 1.0 - tint)
 	var trim: Color = style.trim
-	# Fondations et plancher.
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, FLOOR - 0.03, hz), STONE_DARK)
-	mb.box(xf, Vector3(-hx + 0.02, FLOOR - 0.03, -hz + 0.02), Vector3(hx - 0.02, FLOOR, hz - 0.02), PLANK)
-	var boards := int(s.x / 1.1)
-	for k in range(1, boards):
-		var x := -hx + k * s.x / boards
-		mb.box(xf, Vector3(x - 0.02, FLOOR, -hz + 0.1), Vector3(x + 0.02, FLOOR + 0.006, hz - 0.1), WOOD)
+	# Fondations et plancher, aile par aile.
+	for wing: Dictionary in plan.wings:
+		var r: Rect2 = wing.rect
+		mb.box(xf, Vector3(r.position.x, -depth, r.position.y), Vector3(r.end.x, FLOOR - 0.03, r.end.y), STONE_DARK)
+		mb.box(xf, Vector3(r.position.x + 0.02, FLOOR - 0.03, r.position.y + 0.02),
+				Vector3(r.end.x - 0.02, FLOOR, r.end.y - 0.02), PLANK)
+		var boards := int(r.size.x / 1.1)
+		for k in range(1, boards):
+			var x := r.position.x + k * r.size.x / boards
+			mb.box(xf, Vector3(x - 0.02, FLOOR, r.position.y + 0.1), Vector3(x + 0.02, FLOOR + 0.006, r.end.y - 0.1), WOOD)
 	for box: AABB in plan.walls:
 		mb.box(xf, box.position, box.end, wall)
-	_corners(mb, xf, style, hx, hz, s.y, trim)
-	for side in 4:
-		_side(mb, xf, style, plan, side, hx, hz, s.y, trim)
-	_roof(mb, xf, style, plan, hx, hz, s.y, roof, wall)
-	_door(mb, glow, xf, plan, hz, trim, style.get("lamp", true))
+	_corners(mb, xf, style, plan, trim)
+	for face: Dictionary in plan.faces:
+		_side(mb, xf, plan, style, face, trim)
+	_roof(mb, xf, style, plan, roof, wall)
+	_beams(mb, xf, style, plan)
+	_door(mb, glow, xf, plan, plan.door_z, trim, style.get("lamp", true))
 	FacadeMesh.build(mb, detail, xf, b, plan, style, wall, roof)
-	for item: Dictionary in plan.furniture:
-		_furniture(mb, glow, xf, item.kind, item.box, plan, tint)
+	for item: Dictionary in plan.furniture + plan.above:
+		_furniture(mb, glow, xf, item, plan, tint)
 	if plan.has("hearth"):
 		_chimney(mb, xf, plan, s.y)
 	if style.get("worn", false):
-		_wear(mb, xf, style, plan, hx, hz, s.y, tint)
+		_wear(mb, xf, style, plan, s.x * 0.5, s.z * 0.5, s.y, tint)
 
 
 ## Lieu à ciel ouvert : un sol usé, les blocs du plan selon leur matière, puis les meubles.
@@ -108,7 +113,7 @@ static func _site(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, style: Di
 				if box.position.y < 0.01: # une tente par pile de boîtes
 					_tent(mb, xf, box, rng)
 	for item: Dictionary in plan.furniture:
-		_furniture(mb, glow, xf, item.kind, item.box, plan, tint)
+		_furniture(mb, glow, xf, item, plan, tint)
 
 
 ## Sol foulé au niveau du plancher : le contour donné, sinon un rectangle aux bords irréguliers.
@@ -362,57 +367,52 @@ static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Ve
 				mb.box(xf, Vector3(0.02, 0.74, z), Vector3(0.10, 1.0, z + 0.07), WOOD)
 
 
-## Repère d'un mur : x le long, z vers le dehors, origine au milieu de la face extérieure.
-## Rend aussi le sens dans lequel compter la position « at » du plan.
-static func _face(xf: Transform3D, side: int, hx: float, hz: float) -> Array:
-	match side:
-		0: return [xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, hz)), 1.0, hx]
-		1: return [xf * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -hz)), -1.0, hx]
-		2: return [xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(hx, 0, 0)), -1.0, hz]
-	return [xf * Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-hx, 0, 0)), 1.0, hz]
-
-
-static func _corners(mb: MeshBuilder, xf: Transform3D, style: Dictionary, hx: float, hz: float,
-		height: float, trim: Color) -> void:
+## Montants aux coins sortants.
+static func _corners(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dictionary,
+		trim: Color) -> void:
 	var r: float = style.post
-	for x: float in [-hx, hx]:
-		for z: float in [-hz, hz]:
-			# Le montant dépasse surtout vers le dehors.
-			var c := Vector3(x - signf(x) * r * 0.6, 0, z - signf(z) * r * 0.6)
-			mb.box(xf, c + Vector3(-r, -0.3, -r), c + Vector3(r, height - 0.15, r), trim)
+	for corner: Dictionary in plan.corners:
+		var at: Vector2 = corner.at
+		var out: Vector2 = corner.out
+		# Le montant dépasse surtout vers le dehors.
+		var c := Vector3(at.x - out.x * r * 0.6, 0, at.y - out.y * r * 0.6)
+		var low: float = corner.lo - 0.3 if corner.lo == 0.0 else corner.lo
+		mb.box(xf, c + Vector3(-r, low, -r), c + Vector3(r, corner.hi - 0.15, r), trim)
 
 
-## Soubassement, bandeaux, encadrements et volets d'un mur.
-static func _side(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dictionary, side: int,
-		hx: float, hz: float, height: float, trim: Color) -> void:
-	var face := _face(xf, side, hx, hz)
-	var f: Transform3D = face[0]
-	var turn: float = face[1]
-	var half: float = face[2]
+## Soubassement, bandeaux, encadrements et volets d'un pan de mur.
+static func _side(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, style: Dictionary,
+		face: Dictionary, trim: Color) -> void:
+	var f := FacadeMesh.frame(xf, face)
+	var turn: float = FacadeMesh.TURN[face.side]
+	var mid: float = (face.from + face.to) * 0.5
+	var half: float = (face.to - face.from) * 0.5
 	var t: float = plan.wall
 	var spans := [[-half, half]]
-	if side == 0:
+	if face.door:
 		var d: float = plan.door_w * 0.5 + 0.12
-		spans = [[-half, plan.door_x - d], [plan.door_x + d, half]]
-	if style.plinth:
+		var x: float = plan.door_x - mid
+		spans = [[-half, x - d], [x + d, half]]
+	if style.plinth and face.lo == 0.0:
 		for span: Array in spans:
 			mb.box(f, Vector3(span[0], -0.2, 0), Vector3(span[1], 0.5, 0.08), STONE_DARK)
-	mb.box(f, Vector3(-half, height - 0.38, -0.04), Vector3(half, height - 0.12, 0.09), trim)
-	if style.has("upstairs"): # bandeau au niveau du plancher de l'étage
-		var y: float = style.upstairs
-		mb.box(f, Vector3(-half, y - 0.22, 0), Vector3(half, y, 0.1), trim)
-	for w: Dictionary in plan.windows:
-		if w.side != side:
-			continue
-		var x: float = w.at * turn
+	var height: float = face.hi
+	if height >= float(plan.wings[face.wing].eave) - 0.01: # sablière, sous le toit
+		mb.box(f, Vector3(-half, height - 0.38, -0.04), Vector3(half, height - 0.12, 0.09), trim)
+	else: # bandeau au niveau du plancher de l'étage
+		mb.box(f, Vector3(-half, height - 0.22, 0), Vector3(half, height, 0.1), trim)
+	for w: Dictionary in face.windows:
+		var x: float = (w.at - mid) * turn
 		var r: float = w.w * 0.5
 		var lo: float = w.lo
 		var hi: float = w.hi
 		for s: float in [-1.0, 1.0]:
 			var edge := x + s * r
 			mb.box(f, Vector3(edge - 0.07, lo - 0.07, -t - 0.05), Vector3(edge + 0.07, hi + 0.07, 0.07), trim)
-			# Volet rabattu contre le mur, dehors.
+			# Volet rabattu contre le mur, dehors (pas au-delà d'un coin).
 			var out := x + s * (r + 0.33)
+			if absf(out) + 0.24 > half + 0.05:
+				continue
 			mb.box(f, Vector3(out - 0.24, lo - 0.02, 0.02), Vector3(out + 0.24, hi + 0.02, 0.10), WOOD)
 			for y: float in [lo + 0.15, hi - 0.15]:
 				mb.box(f, Vector3(out - 0.24, y - 0.05, 0.10), Vector3(out + 0.24, y + 0.05, 0.125), WOOD_DARK)
@@ -420,22 +420,50 @@ static func _side(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dic
 		mb.box(f, Vector3(x - r - 0.07, hi, -t - 0.05), Vector3(x + r + 0.07, hi + 0.1, 0.07), trim)
 
 
-static func _roof(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dictionary, hx: float,
-		hz: float, y: float, roof: Color, wall: Color) -> void:
-	var rise: float = plan.rise
-	mb.gable(xf, hx, hz, y, rise, roof, wall.darkened(0.1), style.overhang)
-	# Pignons vus de l'intérieur.
-	var inner := wall.darkened(0.2)
-	mb.tri(xf * Vector3(hx, y, -hz), xf * Vector3(hx, y, hz), xf * Vector3(hx, y + rise, 0), inner)
-	mb.tri(xf * Vector3(-hx, y, hz), xf * Vector3(-hx, y, -hz), xf * Vector3(-hx, y + rise, 0), inner)
-	# Charpente : entraits, poinçons et panne faîtière.
-	var frames := maxi(int(hx * 2.0 / 2.6), 2)
+## Les pans du toit (dessus et dessous) et les pignons, vus du dehors et du dedans.
+static func _roof(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dictionary,
+		roof: Color, wall: Color) -> void:
+	for pan: Dictionary in plan.roof:
+		var color := roof if pan.side > 0.0 else roof.darkened(0.08)
+		var points := PackedVector3Array()
+		for p: Vector3 in pan.corners:
+			points.append(xf * p)
+		FacadeMesh.flat_roof(mb, points, color, roof.darkened(0.4))
+	for gable: Dictionary in plan.gables:
+		var f := FacadeMesh.gable_frame(xf, gable)
+		var half: float = gable.half
+		var y: float = gable.base
+		var rise: float = gable.rise
+		mb.tri(f * Vector3(-half, y, 0), f * Vector3(half, y, 0), f * Vector3(0, y + rise, 0), wall.darkened(0.1))
+		mb.tri(f * Vector3(half, y, 0), f * Vector3(-half, y, 0), f * Vector3(0, y + rise, 0), wall.darkened(0.2))
+
+
+## Charpente : entraits, poinçons et panne faîtière de chaque aile. Aux raccords des ailes,
+## une poutre marque le passage.
+static func _beams(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dictionary) -> void:
 	var r: float = style.beam
-	for k in range(1, frames):
-		var x := -hx + k * hx * 2.0 / frames
-		mb.box(xf, Vector3(x - r, y - 0.26, -hz + 0.05), Vector3(x + r, y - 0.02, hz - 0.05), WOOD_DARK)
-		mb.box(xf, Vector3(x - r, y - 0.02, -r), Vector3(x + r, y + rise - 0.1, r), WOOD_DARK)
-	mb.box(xf, Vector3(-hx, y + rise - 0.3, -0.1), Vector3(hx, y + rise - 0.12, 0.1), WOOD_DARK)
+	for k in plan.wings.size():
+		var wing: Dictionary = plan.wings[k]
+		var room: Rect2 = wing.rect
+		var axis: int = wing.axis
+		var f := FacadeMesh.wing_frame(xf, axis)
+		var lo := room.position[axis]
+		var hi := room.end[axis]
+		var across := 1 - axis
+		var mid: float = room.get_center()[across] * (1.0 if axis == 0 else -1.0)
+		var half: float = room.size[across] * 0.5
+		var y: float = wing.eave
+		var rise: float = half * float(style.roof)
+		var frames := maxi(int((hi - lo) / 2.6), 2)
+		for n in range(1, frames):
+			var x := lo + n * (hi - lo) / frames
+			mb.box(f, Vector3(x - r, y - 0.26, mid - half + 0.05), Vector3(x + r, y - 0.02, mid + half - 0.05), WOOD_DARK)
+			mb.box(f, Vector3(x - r, y - 0.02, mid - r), Vector3(x + r, y + rise - 0.1, mid + r), WOOD_DARK)
+		mb.box(f, Vector3(lo, y + rise - 0.3, mid - 0.1), Vector3(hi, y + rise - 0.12, mid + 0.1), WOOD_DARK)
+		if k > 0:
+			var joint: float = plan.wings[0].rect.end.y
+			mb.box(xf, Vector3(room.position.x, minf(y, plan.split) - 0.3, joint - 0.14),
+					Vector3(room.end.x, minf(y, plan.split) - 0.04, joint + 0.14), WOOD_DARK)
 
 
 static func _door(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, plan: Dictionary,
@@ -465,8 +493,10 @@ static func _door(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, plan: Dic
 	mb.box(xf, at + Vector3(-0.12, -0.18, -0.12), at + Vector3(0.12, -0.13, 0.12), WOOD_DARK)
 
 
-static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, kind: String,
-		box: AABB, plan: Dictionary, tint: float) -> void:
+static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, item: Dictionary,
+		plan: Dictionary, tint: float) -> void:
+	var kind: String = item.kind
+	var box: AABB = item.box
 	var lo := box.position
 	var hi := box.end
 	var c := box.get_center()
@@ -493,7 +523,7 @@ static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, kind
 			mb.cone(xf, Vector3(c.x, hi.y, c.z), 0.04, 0.04, 0.16, 5, LINEN)
 			glow.cone(xf, Vector3(c.x, hi.y + 0.16, c.z), 0.035, 0.0, 0.11, 5, LAMP)
 		"chest":
-			_chest(mb, xf, box)
+			_chest(mb, xf, box, item.front)
 		"crate":
 			mb.box(xf, lo, hi, PLANK)
 			for x: float in [lo.x, hi.x]:
@@ -543,7 +573,7 @@ static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, kind
 
 
 ## Caisse d'un coffre, sans son couvercle (chest_lid) : parois, fond sombre et ferrures.
-static func _chest(mb: MeshBuilder, xf: Transform3D, box: AABB) -> void:
+static func _chest(mb: MeshBuilder, xf: Transform3D, box: AABB, front: Vector3) -> void:
 	var lo := box.position
 	var hi := box.end
 	var rim := hi.y - LID
@@ -553,7 +583,6 @@ static func _chest(mb: MeshBuilder, xf: Transform3D, box: AABB) -> void:
 			[lo.x, lo.z + T, lo.x + T, hi.z - T], [hi.x - T, lo.z + T, hi.x, hi.z - T]]:
 		mb.box(xf, Vector3(wall[0], lo.y + 0.08, wall[1]), Vector3(wall[2], rim, wall[3]), WOOD)
 	var along_x := box.size.x >= box.size.z
-	var front := BuildingPlan.chest_front(box)
 	var c := box.get_center()
 	var half := (box.size.z if along_x else box.size.x) * 0.5
 	for share: float in [0.2, 0.8]:
@@ -567,8 +596,9 @@ static func _chest(mb: MeshBuilder, xf: Transform3D, box: AABB) -> void:
 
 
 ## Charnière d'un coffre, dans le repère de la maison : x le long, z vers la face avant.
-static func lid_hinge(box: AABB) -> Transform3D:
-	var front := BuildingPlan.chest_front(box)
+static func lid_hinge(item: Dictionary) -> Transform3D:
+	var box: AABB = item.box
+	var front: Vector3 = item.front
 	var half := (box.size.x if front.x != 0.0 else box.size.z) * 0.5
 	var at := box.get_center() - front * half
 	at.y = box.end.y - LID
@@ -597,8 +627,11 @@ static func _hearth(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, box: AA
 	var wide := box.size.x if side == 1 else box.size.z
 	var deep := box.size.z if side == 1 else box.size.x
 	var c := box.get_center()
-	var f := xf * (Transform3D(Basis.IDENTITY, Vector3(c.x, box.position.y, box.position.z)) if side == 1
-			else Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(box.position.x, box.position.y, c.z)))
+	var f := xf * Transform3D(Basis.IDENTITY, Vector3(c.x, box.position.y, box.position.z))
+	if side == 3:
+		f = xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(box.position.x, box.position.y, c.z))
+	elif side == 2:
+		f = xf * Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(box.end.x, box.position.y, c.z))
 	var r := wide * 0.5
 	var h := box.size.y
 	mb.box(f, Vector3(-r, 0, 0), Vector3(r, 0.1, deep), STONE_DARK)
@@ -616,15 +649,12 @@ static func _hearth(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, box: AA
 
 
 static func _chimney(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, height: float) -> void:
-	var c: Vector3 = plan.hearth
 	var top: float = height + plan.rise + 0.7
-	var base := 0.0
 	for item: Dictionary in plan.furniture:
 		if item.kind == "hearth":
-			base = item.box.end.y
-			var box: AABB = item.box
-			var r := 0.38
-			var at := Vector3(box.position.x + r, 0, c.z) if plan.hearth_side == 3 \
-					else Vector3(c.x, 0, box.position.z + r)
+			var base: float = item.box.end.y
+			var r := DeckPlan.FLUE
+			var flue := DeckPlan.flue(item.box, plan.hearth_side)
+			var at := Vector3(flue.x, 0, flue.y)
 			mb.box(xf, at + Vector3(-r, base, -r), at + Vector3(r, top, r), STONE_DARK)
 			mb.box(xf, at + Vector3(-r - 0.08, top, -r - 0.08), at + Vector3(r + 0.08, top + 0.16, r + 0.08), STONE)
