@@ -53,7 +53,7 @@ const LINES := {
 			"Bonjour… vous n'auriez pas un croûton ?",
 			"Bienvenue. Ici on n'a pas grand-chose.",
 			"Tiens, un étranger. Soyez bon avec nous.",
-			"Le salut sur vous, voyageur.",
+			"Le salut soit sur vous, voyageur.",
 		],
 		"militia": [
 			"Halte-là… Bon, soyez le bienvenu.",
@@ -64,7 +64,7 @@ const LINES := {
 		"soldier": [
 			"Étranger, soyez le bienvenu en ville.",
 			"Bon séjour. Respectez la loi du seigneur.",
-			"Saluts. La garde veille, dormez en paix.",
+			"Salut. La garde veille, dormez en paix.",
 			"Bienvenue. Les rues sont sûres, grâce à nous.",
 		],
 		"pedlar": [
@@ -94,7 +94,7 @@ const LINES := {
 		"soldier": [
 			"Restez calme dans l'enceinte de la ville.",
 			"Pas de querelle sous ma garde.",
-			"Circulez tranquillement, et rien ne sera.",
+			"Circulez tranquillement, et tout ira bien.",
 			"La paix du seigneur s'applique à tous.",
 			"Un conseil : les mains loin de ce qui brille.",
 			"Tenez-vous bien, et nous serons amis.",
@@ -103,13 +103,13 @@ const LINES := {
 	"warn_weapon": { # arme à la main, trop près
 		"militia": [
 			"Holà, rangez-moi ça.",
-			"Doucement avec votre lame.",
+			"Doucement avec votre arme.",
 			"Cette arme me rend nerveux. Baissez-la.",
 			"Pointez ça ailleurs, voulez-vous ?",
-			"On ne sort pas le fer au village.",
+			"Pas d'arme à la main dans ce village.",
 		],
 		"soldier": [
-			"Au fourreau, étranger. Tout de suite.",
+			"Rangez ça, étranger. Tout de suite.",
 			"Une arme nue ? Je vous conseille la prudence.",
 			"Un geste de travers et c'est la geôle.",
 			"Baissez votre arme, par ordre du seigneur.",
@@ -168,7 +168,7 @@ const LINES := {
 			"Voilà un échange qui nous honore.",
 		],
 	},
-	"theft": { # vu en train de voler ou de frapper
+	"theft": { # vu en train de voler
 		"patron": [
 			"Au voleur, en pleine taverne !",
 			"Hé ! Reposez ça !",
@@ -198,7 +198,7 @@ const LINES := {
 		],
 		"pedlar": [
 			"Au voleur ! Gare à vos sacs !",
-			"Ça alors, en plein jour ! Gardes !",
+			"Ça alors, sans se gêner ! Gardes !",
 		],
 		"merchant": [
 			"Ma fortune ! Gardes, à l'aide !",
@@ -206,6 +206,42 @@ const LINES := {
 		],
 		"rich": [
 			"Scandaleux ! Appelez la garde !",
+		],
+	},
+	"assault": { # vu en train de frapper ou de tuer un habitant
+		"patron": [
+			"Pas de sang dans la taverne !",
+			"À la garde ! On frappe les gens !",
+		],
+		"musician": [
+			"Arrêtez ! Cessez donc de frapper !",
+		],
+		"farmer": [
+			"À l'assassin ! Gardes !",
+			"Laissez-nous tranquilles ! À l'aide !",
+		],
+		"pauper": [
+			"Ne frappez plus ! Pitié !",
+			"Au secours ! On nous attaque !",
+		],
+		"militia": [
+			"Bas les armes ! Arrêtez-le !",
+			"On frappe nos gens ! Aux armes !",
+		],
+		"soldier": [
+			"Agression ! Gardes, à moi !",
+			"Vous paierez ce sang. Saisissez-le !",
+		],
+		"pedlar": [
+			"À l'aide ! Un forcené !",
+			"Il cogne ! Sauve qui peut !",
+		],
+		"merchant": [
+			"Quelle horreur ! Gardes !",
+			"Arrêtez cette brute, vite !",
+		],
+		"rich": [
+			"On assassine ! Faites quelque chose !",
 		],
 	},
 	"wanted": { # je suis recherché et on me reconnaît
@@ -217,7 +253,7 @@ const LINES := {
 		],
 		"farmer": ["C'est lui ! Celui que les gardes cherchent !", "N'approchez pas de ma famille !"],
 		"pauper": ["Partez, vous allez nous attirer malheur !", "Je n'ai rien vu… mais allez-vous-en !"],
-		"militia": ["Le voilà ! Sus au hors-la-loi !", "Plus d'issue, brigand !", "Je te tiens, chapardeur !"],
+		"militia": ["Le voilà ! Sus au hors-la-loi !", "Plus d'issue, brigand !", "Je te tiens, gredin !"],
 		"soldier": ["Hors-la-loi en vue ! Avec moi !", "Jetez vos armes, c'est fini !", "Toute la garde vous cherche !"],
 		"pedlar": ["Je ne traite pas avec les hors-la-loi !", "Oh non, pas de ça chez moi !"],
 		"merchant": ["Aucun commerce avec un brigand !", "Arrière, malandrin !"],
@@ -359,7 +395,7 @@ const LINES := {
 		],
 		"any": ["Cette couronne… Vous avez déjà vaincu !"],
 		"farmer": ["Une couronne ! Faut-il que je m'incline ?"],
-		"pauper": ["Majesté, une petite piécette ?"],
+		"pauper": ["Majesté, un petit quignon ?"],
 		"militia": ["Couronne ou pas, on se tient tranquille."],
 		"soldier": ["Mes respects. Mais la loi reste la loi."],
 		"pedlar": ["Un client couronné ! Quelle journée !"],
@@ -387,12 +423,12 @@ const LINES := {
 			"À la santé de l'île !",
 			"Encore une chope, et je rentre.",
 			"La soupe d'ici tient au corps.",
-			"Il joue bien, ce soir.",
+			"Il joue bien, le ménestrel.",
 			"Qui a pris ma place près du feu ?",
 			"Celle-là, ma mère la chantait presque.",
 		],
 		"musician": [
-			"Une pièce pour le ménestrel ?",
+			"Un croûton pour le ménestrel ?",
 			"Cette corde se désaccorde toujours.",
 			"Celui-ci, je viens de l'inventer.",
 			"J'ai les doigts qui chauffent.",
@@ -452,10 +488,10 @@ const LINES := {
 	},
 	"music_armed": { # je joue avec une arme au dos
 		"any": [
-			"Un air joyeux, mais cette lame au dos…",
+			"Un air joyeux, mais cette arme au dos…",
 			"Ménestrel ou brigand ? Les deux, peut-être.",
 		],
-		"militia": ["Jouez, mais l'acier reste au dos."],
+		"militia": ["Jouez, mais l'arme reste au dos."],
 		"soldier": ["Une chanson armée ? Je vous surveille."],
 		"patron": ["Un barde en armes, on aura tout vu."],
 		"musician": ["Je ne joue jamais avec ça sur le dos, moi."],
@@ -475,7 +511,7 @@ const TRAIT_LINES := {
 		"welcome": ["Mouais. Bonjour.", "Encore un étranger… Enfin, salut."],
 		"idle": ["Rien ne va comme il faut.", "Hmpf. Qu'on me laisse tranquille."],
 		"rain": ["Évidemment qu'il pleut."],
-		"night": ["Allez dormir, et moi aussi."],
+		"night": ["Allez vous coucher. J'y vais aussi."],
 	},
 	"timid": {
 		"welcome": ["Oh ! Vous m'avez fait peur. Bonjour.", "B-bonjour…"],
@@ -510,7 +546,7 @@ const FAMILIAR: Array[String] = ["farmer", "pauper", "militia", "soldier", "pedl
 const CHATTER := [
 	{"who": ["patron"], "with": ["patron"], "lines": ["Tu connais celle-là ?", "Depuis mon enfance.", "Alors ne chante pas."]},
 	{"who": ["patron"], "with": ["patron"], "lines": ["C'est ta tournée.", "C'était la mienne hier.", "Hier, tu dormais."]},
-	{"lines": ["T'as vu la brume, ce matin ?", "Elle avance, je te le dis.", "On verra bien."]},
+	{"lines": ["T'as des nouvelles de la brume ?", "Elle avance, je te le dis.", "On verra bien."]},
 	{"lines": ["Comment va la famille ?", "Elle mange, c'est déjà ça."]},
 	{"lines": ["Paraît que le château va s'ouvrir.", "Qui t'a dit ça ?", "Le cousin du meunier.", "Alors c'est faux."]},
 	{"lines": ["Tu me dois toujours un fromage.", "Un petit, alors.", "Un gros. J'ai bonne mémoire."]},
@@ -535,8 +571,17 @@ const CHATTER := [
 	{"who": ["merchant"], "with": ["merchant"], "lines": ["Votre chapeau est neuf ?", "Du velours de la haute ville.", "Cela se voit. Hélas."]},
 	{"who": ["pedlar"], "lines": ["Il te faut rien pour l'hiver ?", "Il me faudrait un hiver plus court."]},
 	{"who": ["pedlar"], "lines": ["En haut, ils paient en potions.", "Et toi, tu y montes ?", "Avec les ours ? Sans façon."]},
-	{"who": ["merchant"], "with": ["merchant"], "lines": ["Avez-vous vu ces étrangers ?", "Des clients, mon cher. Des clients."]},
+	{"who": ["merchant"], "with": ["merchant"], "lines": ["Avez-vous vu ces étrangers ?", "Des clients, voyons. Des clients."]},
 	{"who": ["merchant"], "with": ["merchant"], "lines": ["On parle de loups près des murs.", "Tant qu'ils ne marchandent pas…"]},
 	{"who": ["merchant"], "with": ["soldier"], "lines": ["Gardez un œil sur mon étal.", "Je garde la rue, pas vos fioles.", "Même contre une remise ?", "Alors j'y mets les deux yeux."]},
 	{"who": ["soldier"], "with": ["merchant"], "lines": ["Vos prix ont encore monté.", "Votre solde aussi, j'espère.", "Ne parlons pas de ça."]},
 ]
+
+## Répliques (ou conversations, par une de leurs lignes) qui ne se disent que si la
+## situation ne les contredit pas : réplique -> conditions (TalkRules.NEEDS), toutes réunies.
+const WHEN := {
+	"Belle journée, hein ?": ["day", "dry", "clear"],
+	"Quelle belle journée pour se rencontrer !": ["day", "dry", "clear"],
+	"Paraît que le château va s'ouvrir.": ["gates_closed"],
+	"Mon genou annonce la pluie.": ["dry"],
+}

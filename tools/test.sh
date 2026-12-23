@@ -65,6 +65,10 @@ elif [ "$MODE" = rapide ]; then
 	changed=$( (git diff --name-only "$BASE"; git ls-files --others --exclude-standard) | sort -u)
 	declare -A sel=()
 	for f in $changed; do
+		# À part : ces fichiers tombent aussi dans les grands cas qui suivent.
+		case $f in
+			src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/view/boss_view.gd) sel[lairs]=1 ;;
+		esac
 		case $f in
 			*.md|*.uid) ;;
 			src/dialogue/*|src/view/speech_view.gd|tests/dialogue_test.gd|tools/talk_walk.gd) sel[dialogue]=1; sel[view]=1 ;;
@@ -82,7 +86,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/creatures_test.gd) sel[lairs]=1; sel[tracks]=1; sel[crown]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[team]=1 ;;
 			tests/places_test.gd) sel[places]=1 ;;
 			tests/boss_test.gd) sel[boss]=1 ;;
-			tests/lairs_test.gd|src/creatures/boss_*|src/world/lair_*|src/view/boss_view.gd) sel[lairs]=1 ;;
+			tests/lairs_test.gd) sel[lairs]=1 ;;
 			tests/team_test.gd) sel[team]=1 ;;
 			tests/tracks_test.gd) sel[tracks]=1 ;;
 			tests/crown_test.gd) sel[crown]=1 ;;

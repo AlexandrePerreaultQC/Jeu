@@ -26,6 +26,11 @@ Pour un caractère seulement : dans `TRAIT_LINES`. Une conversation : une entré
 `CHATTER`, de 2 à 4 répliques dites l'un après l'autre ; sans `who` ni `with`, elle
 revient aux gens qui se tutoient (`FAMILIAR`, sans les riches marchands).
 
+Une réplique que la situation peut contredire (beau temps de nuit, château déjà ouvert) a
+une entrée dans `WHEN` : ses conditions, définies dans `NEEDS` (`talk_rules.gd`) : `day`,
+`dry`, `clear`, `gates_closed`. Une conversation se tait si l'une de ses répliques ne tient
+pas. Les autres répliques ne nomment pas l'arme (elle peut être un arc) ni de monnaie.
+
 Règles d'écriture : 56 signes au plus (`MAX_LENGTH`), rien qui s'accorde au genre de celui
 qui parle (les prénoms sont mêlés), pas de vulgarité.
 
@@ -49,7 +54,11 @@ Sa sorte dans `ROLES`, avec son rôle. Le rôle `rich` (bourgeois) n'a pas encor
 
 - Seul mon personnage est interpellé, et seulement s'il est perçu comme par un témoin :
   pas caché, devant l'habitant ou tout près, sans mur ; accroupi, de deux fois plus près.
-- Un avertissement de garde prévient avant le crime et ne change rien à la réputation.
+- Un avertissement de garde prévient avant le crime et ne change rien à la réputation. La
+  nuit et le temps ne le raccourcissent pas. Devant le bien d'autrui, il porte aussi loin
+  que la vue d'un témoin (`WITNESS_SIGHT`). Le vol passe avant l'arme (`WARNINGS`), et
+  chaque sorte a ses propres délais.
+- Le cri suit le crime : `theft` pour un vol, `assault` pour un coup ou un meurtre.
 - Qui fuit ou se bat se tait ; seuls les cris (vol vu, joueur recherché) se disent en
   courant. Les morts, les bandits et la garnison du château ne disent rien.
 - Le corps affiché se tourne de 60° au plus vers son interlocuteur (la tête fait le

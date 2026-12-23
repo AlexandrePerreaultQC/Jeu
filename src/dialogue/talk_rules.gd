@@ -2,6 +2,8 @@ extends RefCounted
 ## Quand et comment les habitants parlent. Les répliques sont dans lines.gd, les
 ## caractères dans characters.gd.
 
+const Creatures := preload("res://src/creatures/creature_catalog.gd")
+
 const MAX_LENGTH := 56          ## signes par réplique (tests/dialogue_test.gd)
 const MAX_BUBBLES := 3          ## bulles à la fois, au plus
 
@@ -46,10 +48,12 @@ const TOPIC_SHARE := 0.55       ## part des remarques sur la nuit, la pluie... q
 
 ## Ce qui me vise (distances en mètres).
 const WARN_WEAPON := 7.0
-const WARN_CHEST := 10.0
+const WARN_CHEST := Creatures.WITNESS_SIGHT ## on prévient d'aussi loin qu'un témoin voit voler
 const OWNED_NEAR := 5.0         ## bien d'autrui au sol : « trop près »
-const WARN_AGAIN := 40.0        ## le même garde ne répète pas plus tôt
-const WARN_GAP := 12.0          ## entre deux avertissements
+const WARN_AGAIN := 40.0        ## le même garde ne répète pas le même avertissement plus tôt
+const WARN_GAP := 12.0          ## entre deux avertissements de même sorte
+## Les avertissements, du plus grave au moins grave.
+const WARNINGS: Array[String] = ["warn_chest", "warn_weapon"]
 const WANTED_GAP := 6.0
 const FEAR_WEAPON := 4.0
 const MUSIC_GAP := 14.0         ## entre deux remarques sur ma musique
@@ -63,6 +67,7 @@ const GUARDS: Array[String] = ["militia", "soldier"]
 const SELLERS: Array[String] = ["pedlar", "merchant"]
 const SITUATIONS := {
 	"theft": {"priority": 9, "range": 20.0, "roles": ALL, "cry": true},
+	"assault": {"priority": 9, "range": 20.0, "roles": ALL, "cry": true},
 	"wanted": {"priority": 8, "range": 16.0, "roles": ALL, "cry": true},
 	"warn_chest": {"priority": 7, "range": WARN_CHEST, "roles": GUARDS},
 	"warn_weapon": {"priority": 7, "range": WARN_WEAPON, "roles": GUARDS},
@@ -84,3 +89,12 @@ const SITUATIONS := {
 	"idle": {"priority": 0, "range": 0.0, "roles": ALL},
 }
 const CHATTER_PRIORITY := 1
+
+## Conditions d'une réplique (Lines.WHEN) : nom -> [fait observé, valeur à ne pas dépasser].
+## Faits : night, rain, fog (0 à 1, weather.gd) et gates (1 : portes du château ouvertes).
+const NEEDS := {
+	"day": ["night", 0.1],
+	"dry": ["rain", 0.05],
+	"clear": ["fog", 0.2],
+	"gates_closed": ["gates", 0.0],
+}

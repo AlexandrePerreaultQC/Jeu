@@ -55,6 +55,7 @@ func _run() -> void:
 	_test_greeting()
 	_test_justice()
 	_test_guards()
+	_test_conditions()
 	_test_silences()
 	_test_situations()
 	_test_crowd()
@@ -100,6 +101,10 @@ func _test_data() -> void:
 		for text: String in talk.lines:
 			all[text] = true
 			by_role["conversation"] = int(by_role.get("conversation", 0)) + 1
+	for text: String in Lines.WHEN:
+		_check(all.has(text), "condition sur une réplique inconnue : %s" % text)
+		for need: String in Lines.WHEN[text]:
+			_check(TalkRules.NEEDS.has(need), "condition inconnue : %s" % need)
 	for text: String in all:
 		_check(text.length() > 0 and text.length() <= TalkRules.MAX_LENGTH, "trop longue : %s" % text)
 	_check(all.size() >= 150, "pas assez de répliques : %d" % all.size())
@@ -289,11 +294,47 @@ func _test_guards() -> void:
 	d._client.me.chest_near = {"owned": true}
 	_check("warn_chest" in _situations(_to_me(_listen(d, 4.0))), "devant un coffre : pas d'avertissement")
 	_check(_to_me(_listen(d, 15.0)).is_empty(), "le garde répète sans cesse")
+	# Armé, puis devant un coffre : l'avertissement pour l'arme ne fait pas taire celui du vol.
+	d = _stage()
+	_add(d, 1001, "soldier", Vector2(0, -5))
+	d._client.me.weapons = ["sword", ""]
+	_check("warn_weapon" in _situations(_to_me(_listen(d, 1.0))), "armé : pas d'avertissement")
+	d._client.me.chest_near = {"owned": true}
+	heard = _to_me(_listen(d, 1.0))
+	_check(_situations(heard) == ["warn_chest"], "armé, puis coffre : %s" % [_situations(heard)])
+	_check(_to_me(_listen(d, 15.0)).is_empty(), "armé devant le coffre, le garde répète")
+	# Les deux à la fois : le vol d'abord.
+	d = _stage()
+	_add(d, 1001, "soldier", Vector2(0, -5))
+	d._client.me.weapons = ["sword", ""]
+	d._client.me.chest_near = {"owned": true}
+	heard = _to_me(_listen(d, 0.5))
+	_check(_situations(heard) == ["warn_chest"], "le vol ne passe pas avant l'arme : %s" % [_situations(heard)])
+	# De nuit, dans le brouillard : prévenu d'aussi loin que le témoin voit.
+	d = _stage()
+	_set_sky(d, "brouillard", 0.0)
+	_add(d, 1001, "soldier", Vector2(0, 1.0 - Catalog.WITNESS_SIGHT))
+	d._client.me.chest_near = {"owned": true}
+	_check("warn_chest" in _situations(_to_me(_listen(d, 4.0))), "de nuit, pris sans avertissement")
 	# Des gardes différents conseillent le calme sans s'enchaîner.
 	d = _stage()
 	for k in 6:
 		_add(d, 1001 + k, "soldier", Vector2(k - 3, -6))
 	_check(_situations(_listen(d, 25.0)).count("calm") <= 1, "conseils de calme en rafale")
+
+
+## Une réplique que la situation contredit ne sort pas.
+func _test_conditions() -> void:
+	var d := _stage()
+	_listen(d, 0.5)
+	for text: String in Lines.WHEN:
+		_check(d._holds(text), "par beau temps, portes closes : refusée : %s" % text)
+	_set_sky(d, "averse", 0.0)
+	d._client.time += 60.0 # le temps que la pluie s'installe
+	d._client.gates_open = true
+	_listen(d, 0.5)
+	for text: String in Lines.WHEN:
+		_check(not d._holds(text), "de nuit, sous l'averse, portes ouvertes : dite : %s" % text)
 
 
 func _test_silences() -> void:
@@ -339,6 +380,7 @@ func _test_situations() -> void:
 	var near := Vector2(0, -3)
 	run.call("farmer", near, func(_d: Director) -> void: pass, 2.0)
 	run.call("farmer", near, func(d: Director) -> void: d._client.crime_seen.emit("theft"), 2.0)
+	run.call("farmer", near, func(d: Director) -> void: d._client.crime_seen.emit("assault"), 2.0)
 	run.call("soldier", near, func(d: Director) -> void: d._client.me.wanted = true, 2.0)
 	run.call("merchant", near, func(d: Director) -> void:
 		d._client.me.trade = {"id": 1001}
@@ -378,7 +420,7 @@ func _test_situations() -> void:
 			_check(b.partner != 0 and b.partner != b.id, "conversation sans vis-à-vis")
 	var talk := heard.filter(func(b: Dictionary) -> bool: return b.situation == "chatter")
 	_check(talk.size() >= 2 and talk[0].id != talk[1].id, "pas de réponse dans la conversation")
-	for situation: String in ["theft", "wanted", "after_trade", "fear", "crown", "mounted", "fight",
+	for situation: String in ["theft", "assault", "wanted", "after_trade", "fear", "crown", "mounted", "fight",
 			"rain", "night", "mist", "gates", "idle", "chatter", "welcome"]:
 		_check(seen.has(situation), "situation jamais dite : %s" % situation)
 

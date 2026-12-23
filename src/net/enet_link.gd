@@ -1,6 +1,8 @@
 extends RefCounted
 ## Lien réseau du côté client : ENet, paquets var_to_bytes, jamais d'objets.
 
+const NetRules := preload("res://src/net/net_rules.gd")
+
 var failed := false ## connexion refusée ou perdue
 
 var _peer: ENetMultiplayerPeer
@@ -14,6 +16,10 @@ func connect_to(address: String, port: int) -> Error:
 	if err != OK:
 		_peer = null
 		failed = true
+	else:
+		# Bâtir l'île fige l'invité : mêmes délais de silence que chez l'hôte.
+		_peer.get_peer(MultiplayerPeer.TARGET_PEER_SERVER).set_timeout(
+				0, NetRules.TIMEOUT_MIN_MS, NetRules.TIMEOUT_MAX_MS)
 	return err
 
 

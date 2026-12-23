@@ -33,6 +33,15 @@ jobs:
       - name: Combat
         run: '"$GODOT" --headless --path . -s tests/combat_test.gd'
 
+      - name: Salle d'attente
+        run: '"$GODOT" --headless --path . -s tests/lobby_test.gd'
+
+      - name: Partie en ligne
+        run: '"$GODOT" --headless --path . -s tests/online_test.gd'
+
+      - name: Partie vue par un invité
+        run: '"$GODOT" --headless --path . -s tests/guest_test.gd'
+
       - name: Serveur et deux clients réseau
         run: '"$GODOT" --headless --path . -s tests/net_test.gd'
 
@@ -48,6 +57,9 @@ jobs:
       - name: Boss du château
         run: '"$GODOT" --headless --path . -s tests/boss_test.gd'
 
+      - name: Repaires
+        run: '"$GODOT" --headless --path . -s tests/lairs_test.gd'
+
       - name: Chevaux
         run: '"$GODOT" --headless --path . -s tests/riding_test.gd'
 
@@ -56,6 +68,12 @@ jobs:
 
       - name: Lieux isolés et coffres
         run: '"$GODOT" --headless --path . -s tests/places_test.gd'
+
+      - name: Maisons
+        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/homes_test.gd'
+
+      - name: Caisses et toits
+        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/crates_test.gd'
 
       - name: Discrétion
         run: '"$GODOT" --headless --path . -s tests/stealth_test.gd'

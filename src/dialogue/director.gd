@@ -39,7 +39,7 @@ var _fights: Array[Dictionary] = [] ## {pos, until}
 var _busy := {}                 ## numéro -> instant jusqu'où il se bat
 var _events: Array[Array] = []  ## [situation, numéro ou 0] en attente
 var _greet_at := -INF
-var _warn_at := -INF
+var _warn_at := {}              ## sorte d'avertissement -> instant du dernier
 var _wanted_at := -INF
 var _calm_at := -INF
 var _music_at := -INF
@@ -66,7 +66,7 @@ func setup(data: IslandData, client: MatchClient, walls: SimGround = null) -> vo
 		ground.setup(data)
 	_weather.setup(data.seed_value, client.match_seed)
 	_gates_were = client.gates_open
-	client.crime_seen.connect(func(_crime: String) -> void: _events.append(["theft", 0]))
+	client.crime_seen.connect(func(crime: String) -> void: _events.append([crime, 0])) # theft, assault
 	client.traded.connect(func() -> void: _events.append(["after_trade", client.me.trade.get("id", 0)]))
 	client.fighter_attacked.connect(func(id: int, _weapon: String) -> void: _violence(id))
 	client.fighter_hurt.connect(func(id: int, by: int, _amount: float) -> void:
@@ -133,7 +133,7 @@ func _near() -> Array[Dictionary]:
 func speaker(id: int) -> Dictionary:
 	if not _speakers.has(id):
 		var made := Characters.of(_seed, id)
-		made.merge({"recent": [], "greeted": -INF, "hailed": -INF, "warned": -INF, "slot": -1,
+		made.merge({"recent": [], "greeted": -INF, "hailed": -INF, "warned": {}, "slot": -1,
 				"chat_slot": -1})
 		_speakers[id] = made
 	return _speakers[id]
@@ -149,14 +149,17 @@ func free_to_talk(info: Dictionary, cry := false) -> bool:
 
 
 ## Cet habitant me perçoit-il, à moins de `reach` m ? Mêmes règles qu'un témoin : devant
-## lui ou tout près, sans mur ; accroupi de plus près ; caché, jamais.
-func perceives(info: Dictionary, reach: float) -> bool:
+## lui ou tout près, sans mur ; accroupi de plus près ; caché, jamais. as_witness : juge
+## comme le serveur juge un témoin, que la nuit, le temps et la hauteur ne gênent pas.
+func perceives(info: Dictionary, reach: float, as_witness := false) -> bool:
 	if not _alive or _client.me.get("hidden", false):
 		return false
 	var to := Vector2(_me.x - info.pos.x, _me.z - info.pos.z)
 	var low := Rules.CROUCH_WITNESS if _crouched else 1.0
 	var gap := to.length()
-	if gap > reach * low * Weather.sight(_sky) or absf(_me.y - info.pos.y) > 3.0:
+	if gap > reach * low:
+		return false
+	if not as_witness and (gap > reach * low * Weather.sight(_sky) or absf(_me.y - info.pos.y) > 3.0):
 		return false
 	if gap > Creatures.WITNESS_NEAR * low:
 		var ahead := Vector2(0, -1).rotated(-float(info.heading))
@@ -221,7 +224,13 @@ func _address(near: Array[Dictionary]) -> void:
 				if say(info, tune, _me):
 					_music_at = _clock
 					return
-	var tempting := _tempted()
+	var due: Array[String] = [] # avertissements mérités, dans l'ordre de TalkRules.WARNINGS
+	var deserved := {"warn_chest": _tempted(), "warn_weapon": armed}
+	for situation in TalkRules.WARNINGS:
+		if deserved[situation]:
+			due.append(situation)
+	if _warn(near, due):
+		return
 	for info in near:
 		if not free_to_talk(info) or _speaking(info.id):
 			continue
@@ -230,25 +239,44 @@ func _address(near: Array[Dictionary]) -> void:
 		if _clock - who.greeted < TalkRules.REGREET:
 			who.greeted = _clock
 		if _is_guard(info):
-			var warning := ""
-			if tempting and perceives(info, TalkRules.WARN_CHEST):
-				warning = "warn_chest"
-			elif armed and perceives(info, TalkRules.WARN_WEAPON):
-				warning = "warn_weapon"
-			if warning != "":
-				if _clock - _warn_at >= TalkRules.WARN_GAP and _clock - who.warned >= TalkRules.WARN_AGAIN:
-					if say(info, warning, _me):
-						_warn_at = _clock
-						who.warned = _clock
-						return
+			# Qui a de quoi me reprendre ne me salue pas.
+			if due.any(func(s: String) -> bool:
+					return perceives(info, TalkRules.SITUATIONS[s].range, true)):
 				continue
 		elif armed and perceives(info, TalkRules.FEAR_WEAPON) \
-				and _clock - who.warned >= TalkRules.WARN_AGAIN:
+				and _clock - who.warned.get("fear", -INF) >= TalkRules.WARN_AGAIN:
 			if say(info, "fear", _me):
-				who.warned = _clock
+				who.warned["fear"] = _clock
 				return
 			continue
 		_greet(info, who)
+
+
+## Un garde me prévient. Chaque sorte d'avertissement a ses propres délais : avoir été
+## repris pour une arme ne dispense pas d'être prévenu devant un coffre.
+func _warn(near: Array[Dictionary], due: Array[String]) -> bool:
+	for situation in due:
+		if _clock - _warn_at.get(situation, -INF) < TalkRules.WARN_GAP:
+			continue
+		for info in near:
+			if not _is_guard(info) or not free_to_talk(info) or _warning(info.id, situation):
+				continue
+			var who := speaker(info.id)
+			if _clock - who.warned.get(situation, -INF) >= TalkRules.WARN_AGAIN \
+					and perceives(info, TalkRules.SITUATIONS[situation].range, true) \
+					and say(info, situation, _me):
+				_warn_at[situation] = _clock
+				who.warned[situation] = _clock
+				return true
+	return false
+
+
+## Est-il déjà en train de prononcer un avertissement aussi grave ou plus grave ?
+func _warning(id: int, situation: String) -> bool:
+	var rank := TalkRules.WARNINGS.find(situation)
+	return bubbles.any(func(b: Dictionary) -> bool:
+		var other := TalkRules.WARNINGS.find(b.situation)
+		return b.id == id and other >= 0 and other <= rank)
 
 
 func _greet(info: Dictionary, who: Dictionary) -> void:
@@ -402,7 +430,8 @@ func _start_talk(a: Dictionary, b: Dictionary, slot: int) -> bool:
 	var pool: Array[Dictionary] = []
 	for talk: Dictionary in Lines.CHATTER:
 		if Lines.ROLES[a.kind][0] in talk.get("who", Lines.FAMILIAR) \
-				and Lines.ROLES[b.kind][0] in talk.get("with", Lines.FAMILIAR):
+				and Lines.ROLES[b.kind][0] in talk.get("with", Lines.FAMILIAR) \
+				and talk.lines.all(_holds):
 			pool.append(talk)
 	if pool.is_empty():
 		return false
@@ -461,12 +490,23 @@ static func pool(kind: String, trait_key: String, situation: String) -> Array[St
 	return out
 
 
+## La situation présente ne contredit-elle pas cette réplique ? (Lines.WHEN)
+func _holds(text: String) -> bool:
+	var facts := {"night": _sky.get("night", 0.0), "rain": _sky.get("rain", 0.0),
+			"fog": _sky.get("fog", 0.0), "gates": 1.0 if _client.gates_open else 0.0}
+	for need: String in Lines.WHEN.get(text, []):
+		var rule: Array = TalkRules.NEEDS[need]
+		if facts[rule[0]] > rule[1]:
+			return false
+	return true
+
+
 ## Fait dire à cet habitant une réplique qu'on n'a pas entendue depuis un moment. Faux s'il
 ## n'en a pas de neuve ou si les bulles sont prises par plus important. slot : pour que
 ## tous les joueurs tirent la même (-1 : au fil de sa mémoire).
 func say(info: Dictionary, situation: String, target: Vector3, slot := -1) -> bool:
 	var who := speaker(info.id)
-	var lines := pool(info.kind, who.trait, situation)
+	var lines: Array[String] = pool(info.kind, who.trait, situation).filter(_holds)
 	if lines.is_empty():
 		return false
 	var at := posmod(hash([_seed, _client.match_seed, info.id, slot if slot >= 0 else who.recent.size(),

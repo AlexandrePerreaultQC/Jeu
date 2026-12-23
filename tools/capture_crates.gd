@@ -52,7 +52,7 @@ func _run() -> void:
 				Vector3(land - m, s.top, s.z1), Vector3(land, s.top, z))
 		var pane: Dictionary = s.pane
 		await _shot_at(b, "toit_%s" % kind, Vector3(-m * 8.0, float(pane.ridge) + 3.0, -9.0),
-				Vector3(0, pane.ridge - 1.0, 0), Vector3(0, RoofPlan.height(pane, 1.5), -1.5))
+				Vector3(0, pane.ridge - 1.0, 0), Vector3(0, RoofPlan.height(pane, 0.0, -1.5), -1.5))
 	await _shot_at(found.values()[0], "village", Vector3(18, 18, -28), Vector3(0, 0, 0), Vector3(0, 0, -9))
 	quit()
 
