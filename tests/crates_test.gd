@@ -116,11 +116,34 @@ func _test_ground() -> void:
 					return
 				y = h
 		_check(absf(y - way[-1].y) < 0.2, "arrivée à %.2f, faîte %.2f" % [y, way[-1].y])
+		_check_roof_links(sim, b)
 		var s := CratePlan.shape(b)
 		var x: float = (float(s.head) + float(s.end)) * 0.5
 		var from := _xf(b) * Vector3(x, 0, float(s.z0) - 1.0)
 		var into := _xf(b) * Vector3(x, 0, float(s.z0) + 0.5)
 		_check(not sim.ground.can_move(from, into), "on entre dans la pile en %s" % into)
+
+
+## Sur chaque maison à caisses, chaque trajet des bots sur le toit, jusqu'au bout des
+## autres ailes : le sol reste le toit (on ne tombe pas à travers) et sans marche.
+func _check_roof_links(sim: MatchSim, b: Dictionary) -> void:
+	var plan := DeckPlan.make(b)
+	var first: int = plan.entries[0]
+	for link: Vector2i in plan.links:
+		if link.x < first + 2 or link.y < first + 2: # la volée est vue plus haut
+			continue
+		var from: Vector3 = _xf(b) * plan.nodes[link.x]
+		var to: Vector3 = _xf(b) * plan.nodes[link.y]
+		var y := from.y
+		var count := ceili(from.distance_to(to) / 0.15)
+		for i in count + 1:
+			var p := from.lerp(to, float(i) / count)
+			var h := sim.ground.ground_y(p.x, p.z, y)
+			if absf(h - y) >= 0.45 or h < _xf(b).origin.y + 1.5:
+				_check(false, "%s : toit troué ou en marche en %s (%.2f -> %.2f)"
+						% [b.kind, _xf(b).affine_inverse() * p, y, h])
+				return
+			y = h
 
 
 ## Le serveur ne laisse ni voler, ni tomber dans la maison, ni en sortir par le toit.

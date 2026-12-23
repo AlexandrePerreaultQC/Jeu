@@ -69,7 +69,7 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	if plan.has("hearth"):
 		_chimney(mb, xf, plan, s.y)
 	if style.get("worn", false):
-		_wear(mb, xf, style, plan, s.x * 0.5, s.z * 0.5, s.y, tint)
+		_wear(mb, xf, plan, s.x * 0.5, s.z * 0.5, tint)
 
 
 ## Lieu à ciel ouvert : un sol usé, les blocs du plan selon leur matière, puis les meubles.
@@ -282,19 +282,18 @@ static func _flag(mb: MeshBuilder, xf: Transform3D, top: Vector3, length: float,
 
 
 ## Chalet abandonné : mousse sur le toit, coulures au mur, volet tombé.
-static func _wear(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dictionary,
-		hx: float, hz: float, y: float, tint: float) -> void:
+static func _wear(mb: MeshBuilder, xf: Transform3D, plan: Dictionary,
+		hx: float, hz: float, tint: float) -> void:
 	const MOSS := Color(0.27, 0.36, 0.16)
-	var rise: float = plan.rise
-	var over: float = style.overhang
-	var out := hz + over
 	for k in 5:
 		var side := 1.0 if k % 2 == 0 else -1.0
 		var x := lerpf(-hx + 0.5, hx - 0.5, fposmod(tint * 7.3 + k * 0.37, 1.0))
 		var t := 0.12 + 0.5 * fposmod(tint * 3.1 + k * 0.53, 1.0) # du bord vers le faîte
 		var w := 0.28 + 0.3 * fposmod(tint * 5.7 + k * 0.29, 1.0)
+		var pan := RoofPlan.slope(plan, 0, side)
 		var at := func(px: float, u: float) -> Vector3:
-			return xf * Vector3(px, lerpf(y - over * rise / hz, y + rise, u) + 0.04, side * out * (1.0 - u))
+			var z: float = pan.mid + side * pan.reach * (1.0 - u)
+			return xf * Vector3(px, RoofPlan.height(pan, px, z) + 0.04, z)
 		var a: Vector3 = at.call(x - w, t)
 		var b: Vector3 = at.call(x + w * 0.7, t + 0.04)
 		var c: Vector3 = at.call(x + w, t + 0.22)
@@ -459,7 +458,7 @@ static func _beams(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Di
 		var mid: float = room.get_center()[across] * (1.0 if axis == 0 else -1.0)
 		var half: float = room.size[across] * 0.5
 		var y: float = wing.eave
-		var rise: float = half * float(style.roof)
+		var rise: float = plan.ridges[k].ridge - y
 		var frames := maxi(int((hi - lo) / 2.6), 2)
 		for n in range(1, frames):
 			var x := lo + n * (hi - lo) / frames

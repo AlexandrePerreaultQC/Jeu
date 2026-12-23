@@ -314,18 +314,11 @@ static func _cover(mb: MeshBuilder, detail: MeshBuilder, xf: Transform3D, style:
 		for x: float in [spot[0] - wide - 0.2, spot[0] + wide + 0.2]:
 			var z: float = ridge_line.mid + spot[1] * ridge_line.reach * (1.0 - DORMER_FOOT)
 			clear = clear and plan.roof.any(func(p: Dictionary) -> bool:
-					return p.wing == 0 and p.side == spot[1] and _over(p, Vector2(x, z)))
+					return p.wing == 0 and p.side == spot[1] and RoofPlan.covers(p, x, z))
 		if clear:
-			var low: float = ridge_line.ridge - float(style.roof) * ridge_line.reach
+			var low := RoofPlan.eave_edge(ridge_line)
 			_dormer(mb, xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, ridge_line.mid)), spot[0], spot[1],
 					ridge_line.reach, low, ridge_line.ridge, roof, style, spot[2])
-
-
-static func _over(pan: Dictionary, p: Vector2) -> bool:
-	var poly := PackedVector2Array()
-	for corner: Vector3 in pan.corners:
-		poly.append(Vector2(corner.x, corner.z))
-	return Geometry2D.is_point_in_polygon(p, poly)
 
 
 ## Rangs de tuiles, d'ardoises, de bardeaux ou de chaume d'un pan, limités à ses morceaux.
@@ -334,7 +327,7 @@ static func _tiles(mb: MeshBuilder, xf: Transform3D, pan: Dictionary, pieces: Ar
 	var cover: String = style.cover
 	var spec: Dictionary = COVERS[cover]
 	var rows: int = spec.rows
-	var low: float = pan.ridge - pan.pitch * pan.reach
+	var low := RoofPlan.eave_edge(pan)
 	var from: float = pan.from
 	var to: float = pan.to
 	var at := func(s: float, u: float, lift: float) -> Vector3:
@@ -387,7 +380,7 @@ static func _ridge(mb: MeshBuilder, xf: Transform3D, style: Dictionary, line: Di
 	var mid: float = line.mid * (1.0 if line.axis == 0 else -1.0)
 	var top: float = line.ridge
 	var reach: float = line.reach
-	var low: float = top - float(style.roof) * reach
+	var low := RoofPlan.eave_edge(line)
 	var color := roof.darkened(0.25) if cover != "thatch" else roof.darkened(0.15)
 	var thick := 0.2 if cover == "thatch" else 0.11
 	var x0: float = minf(line.from, line.to) - (0.04 if line.open[0] else 0.0)

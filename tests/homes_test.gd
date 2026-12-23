@@ -6,6 +6,7 @@ extends "res://tests/creatures_test.gd"
 
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const BotBrain := preload("res://src/bots/bot_brain.gd")
 
@@ -101,11 +102,11 @@ func _test_solid() -> void:
 			var at: Vector3 = home.xf * Vector3(p.x, 0, p.y)
 			_check(homes.is_free(at.x, at.z), "%s : passage bouché en %s (maison %s)" % [b.kind, p, b.pos])
 		_check(homes.walk_clear(home.outside, home.inside), "%s : porte bouchée en %s" % [b.kind, b.pos])
-		for pan: Dictionary in BuildingPlan.roof_pans(b):
+		for pan: Dictionary in BuildingPlan.make(b).roof:
 			var mid := Vector3.ZERO
 			for corner: Vector3 in pan.corners:
 				mid += corner / pan.corners.size()
-				_check(absf(corner.y - BuildingPlan.pan_height(pan, corner.x, corner.z)) < 0.01,
+				_check(absf(corner.y - RoofPlan.height(pan, corner.x, corner.z)) < 0.01,
 						"%s : un coin de pan hors de son plan" % b.kind)
 			var above: Vector3 = home.xf * (mid + Vector3.UP * 1.5)
 			var below: Vector3 = home.xf * (mid - Vector3.UP * 0.6)

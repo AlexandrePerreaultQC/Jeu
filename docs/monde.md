@@ -52,7 +52,7 @@ Une aile à étage demande que la maison ait `upstairs` (hauteur du plancher) et
 
 ## Toits
 
-`src/world/roof_plan.gd` est la seule description des toits (`BuildingPlan.make(b).roof`, ou `BuildingPlan.roof_pans(b)`). Le dessin (`facade_mesh.gd`, `home_mesh.gd`), la collision à l'écran (`island_view.gd`), les flèches (`homes.gd`), la marche sur les toits (`decks.gd`), les cheminées et les caisses la lisent. Tout est dans le repère de la maison (x le long, z vers la façade, y = 0 au sol ; `Transform3D(Basis(Vector3.UP, b.rot), b.pos)` mène au monde).
+`src/world/roof_plan.gd` est la seule description des toits (`BuildingPlan.make(b).roof`). Le dessin (`facade_mesh.gd`, `home_mesh.gd`), la collision à l'écran (`island_view.gd`), les flèches (`homes.gd`), la marche sur les toits (`decks.gd`), les cheminées et les caisses la lisent. Tout est dans le repère de la maison (x le long, z vers la façade, y = 0 au sol ; `Transform3D(Basis(Vector3.UP, b.rot), b.pos)` mène au monde).
 
 Chaque pan est un polygone plan et convexe :
 

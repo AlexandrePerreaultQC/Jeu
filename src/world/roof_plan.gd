@@ -67,7 +67,7 @@ static func slope(plan: Dictionary, wing: int, side: float) -> Dictionary:
 	return {}
 
 
-## Hauteur du bord du toit, au bout du débord.
+## Hauteur du bord du toit, au bout du débord (un pan, ou une ligne de faîte).
 static func eave_edge(pan: Dictionary) -> float:
 	return pan.ridge - pan.pitch * pan.reach
 
@@ -170,7 +170,7 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 					"eave": eave, "ridge": top, "pitch": pitch, "from": from, "to": to,
 					"poly": PackedVector2Array([lo, Vector2(hi.x, lo.y), hi, Vector2(lo.x, hi.y)])})
 		ridges.append({"wing": w, "axis": axis, "mid": mid, "from": ridge[0], "to": ridge[1],
-				"eave": eave, "ridge": top, "reach": reach, "open": open})
+				"eave": eave, "ridge": top, "pitch": pitch, "reach": reach, "open": open})
 	var roof: Array[Dictionary] = []
 	for pan in pans:
 		var pieces: Array = [pan.poly]
