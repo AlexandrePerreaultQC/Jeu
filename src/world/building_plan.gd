@@ -55,6 +55,7 @@ static func make(b: Dictionary) -> Dictionary:
 	for item: Dictionary in out.furniture:
 		if item.kind == "hearth":
 			out.hearth = item.box.get_center()
+	_stage(out, style, wings, t)
 	# Le contour de chaque niveau : le rez-de-chaussée, puis l'étage.
 	var faces: Array[Dictionary] = _faces(wings, 1, 0.0, split)
 	if split < s.y:
@@ -74,6 +75,21 @@ static func make(b: Dictionary) -> Dictionary:
 	RoofPlan.build(out, style, s.y)
 	_places(out, t)
 	return out
+
+
+## L'estrade (dessin seulement : assez basse pour qu'on y marche) et les places des habitués.
+static func _stage(out: Dictionary, style: Dictionary, wings: Array[Dictionary], t: float) -> void:
+	if style.has("stage"):
+		var line: Array = style.stage
+		out.stage = _furnish([["stage", line[0], line[1], line[2]]], wings, t, FLOOR)[0].box
+	var crew: Array[Dictionary] = []
+	var room: Rect2 = wings[0].rect
+	for line: Array in style.get("crew", []):
+		var at: Vector2 = room.get_center() + line[1] * (room.size * 0.5 - Vector2.ONE * t) + line[2]
+		var on_stage: bool = out.has("stage") \
+				and Rect2(out.stage.position.x, out.stage.position.z, out.stage.size.x, out.stage.size.z).has_point(at)
+		crew.append({"kind": line[0], "at": at, "lift": out.stage.size.y if on_stage else 0.0})
+	out.crew = crew
 
 
 ## La porte seule (x, z de la face extérieure), sans le reste du plan : le générateur la

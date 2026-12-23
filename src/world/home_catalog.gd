@@ -263,6 +263,44 @@ const BASE := {
 ## IslandGenerator.TIERS. Les meubles d'une aile attachée à gauche laissent libre le coin avant
 ## gauche du corps principal (le passage).
 const VARIANTS := {
+	# La taverne : une par haute ville. « stage » : estrade basse, on y monte sans buter ;
+	# « crew » : qui s'y tient ([sorte d'habitant, mur d'appui, décalage]) ; « sign » : enseigne
+	# sur la rue ; « lived » : jamais abandonnée.
+	"tavern": {
+		"base": "house",
+		"size_min": Vector3(13.6, 4.2, 9.8), "size_max": Vector3(14.4, 4.4, 10.4),
+		"door_at": 0.0, "door_w": 2.0, "door_h": 2.7,
+		"front": [-0.66, -0.34, 0.34, 0.66], "back": [-0.66, 0.5], "right": [], "left": [0.6],
+		"hearth_side": 3, "lived": true, "sign": true,
+		"wall_colors": [Color(0.93, 0.74, 0.42), Color(0.86, 0.62, 0.36)],
+		"roof_colors": [Color(0.44, 0.17, 0.13), Color(0.34, 0.20, 0.13)],
+		"map_color": Color(0.90, 0.60, 0.12),
+		"stage": [Vector2(0, -1), Vector2(-1.7, 0.0), Vector3(3.4, 0.25, 1.4)],
+		"crew": [
+			["musician", Vector2(0, -1), Vector2(0.0, 0.75)],
+			["patron", Vector2(0, -1), Vector2(-2.3, 3.0)],
+			["patron", Vector2(0, -1), Vector2(1.8, 3.4)],
+		],
+		"furniture": [
+			["hearth", Vector2(-1, 0), Vector2(0, -1.4), Vector3(0.9, 1.4, 1.8)],
+			["counter", Vector2(1, 0), Vector2(-1.45, -2.2), Vector3(0.6, 1.05, 3.4)],
+			["shelf", Vector2(1, 0), Vector2(-0.45, -0.4), Vector3(0.45, 1.9, 1.6)],
+			["barrel", Vector2(1, 0), Vector2(-0.75, -2.1), Vector3(0.75, 0.95, 0.75)],
+			["barrel", Vector2(1, 0), Vector2(-0.75, -1.25), Vector3(0.75, 0.95, 0.75)],
+			["chest", Vector2(1, -1), Vector2(-1.2, 0), Vector3(1.1, 0.6, 0.7)],
+			["barrel", Vector2(-1, -1), Vector2(0, 0), Vector3(0.75, 0.95, 0.75)],
+			# Trois tables et leurs bancs, le milieu et l'entrée restent libres.
+			["bench", Vector2(-1, -1), Vector2(1.2, 0.5), Vector3(1.4, 0.45, 0.35)],
+			["table", Vector2(-1, -1), Vector2(1.2, 1.0), Vector3(1.4, 0.75, 0.9)],
+			["bench", Vector2(-1, -1), Vector2(1.2, 2.05), Vector3(1.4, 0.45, 0.35)],
+			["bench", Vector2(-1, 1), Vector2(1.4, -2.05), Vector3(1.4, 0.45, 0.35)],
+			["table", Vector2(-1, 1), Vector2(1.4, -1.6), Vector3(1.4, 0.75, 0.9)],
+			["bench", Vector2(-1, 1), Vector2(1.4, -0.55), Vector3(1.4, 0.45, 0.35)],
+			["bench", Vector2(1, 1), Vector2(-3.5, -2.05), Vector3(1.4, 0.45, 0.35)],
+			["table", Vector2(1, 1), Vector2(-3.5, -1.6), Vector3(1.4, 0.75, 0.9)],
+			["bench", Vector2(1, 1), Vector2(-3.5, -0.55), Vector3(1.4, 0.45, 0.35)],
+		],
+	},
 	# Hameaux : la chaumière longue et la chaumière en L.
 	"hut_long": {
 		"base": "hut",

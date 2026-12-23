@@ -5,6 +5,7 @@ const Rules := preload("res://src/game/rules.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 
 
@@ -136,7 +137,8 @@ static func _rooms(sim: RefCounted, village: int, reach: PackedInt32Array) -> Ar
 	for home: Dictionary in sim.ground.homes.list:
 		if home.village != village or sim.ground.homes.open_cell(sim.data, home.outside, reach) < 0:
 			continue
-		home.vacant = sim.rng.randf() < VACANT
+		var lived: bool = HomeCatalog.HOMES[sim.data.buildings[home.index].kind].get("lived", false)
+		home.vacant = sim.rng.randf() < VACANT and not lived
 		var points := []
 		for spot: Vector2 in home.plan.spots:
 			var p: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
