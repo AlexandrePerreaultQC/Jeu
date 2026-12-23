@@ -136,6 +136,9 @@ func _test_watch_solo() -> void:
 	await _frames(10)
 	_check(_watched() == 0, "V pris en compte dès la mort")
 	await create_timer(Hud.END_DELAY + 0.2).timeout
+	# Immobile (ni pas ni roulade) : la caméra ne court pas après une cible en mouvement.
+	sim.fighters[4].pace = 0.0
+	sim.fighters[4].stamina = 0.0
 	_press(KEY_V)
 	await _frames(20)
 	_check(_watched() == 5 and hud._spectate.visible and not hud._end.visible,

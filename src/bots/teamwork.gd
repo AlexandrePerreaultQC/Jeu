@@ -173,8 +173,7 @@ func _leash() -> float:
 
 
 ## Cet objet est-il pour nous ? Jamais de vol avec un humain, et ce qui lui sert lui reste.
-## values : valeur des armes (bot_brain.gd).
-func may_take(item: Dictionary, values: Dictionary) -> bool:
+func may_take(item: Dictionary) -> bool:
 	if leader == null:
 		return true
 	if _elsewhere(item.pos):
@@ -185,16 +184,17 @@ func may_take(item: Dictionary, values: Dictionary) -> bool:
 		return false
 	if not leader.human:
 		return true
-	return item.owner < 0 and (far >= HUMAN_CLAIM or not _serves_leader(item, values))
+	return item.owner < 0 and (far >= HUMAN_CLAIM or not _serves_leader(item))
 
 
-func _serves_leader(item: Dictionary, values: Dictionary) -> bool:
+func _serves_leader(item: Dictionary) -> bool:
 	if not Rules.wants(item, leader.armor, leader.supplies, leader.arrows, leader.shield):
 		return false
 	match item.kind:
 		"weapon":
-			var weakest: float = minf(values[leader.weapons[0]], values[leader.weapons[1]])
-			return not item.item in leader.weapons and values[item.item] > weakest
+			var weakest: float = minf(Rules.weapon_value(leader.weapons[0]),
+					Rules.weapon_value(leader.weapons[1]))
+			return not item.item in leader.weapons and Rules.weapon_value(item.item) > weakest
 		"arrows":
 			return leader.weapons.any(func(w: String) -> bool:
 				return w != "" and Rules.WEAPONS[w].speed > 0.0)

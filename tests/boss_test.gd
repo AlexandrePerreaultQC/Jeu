@@ -39,6 +39,8 @@ func _run() -> void:
 	_data = IslandGenerator.generate(_seed)
 	_test_placement()
 	_test_closed_then_attacks()
+	_test_step_back()
+	_test_blade()
 	_test_cover()
 	_test_fall()
 	_test_bots()
@@ -136,7 +138,8 @@ func _test_closed_then_attacks() -> void:
 	_check(lord.foe == f.id, "le seigneur n'attaque pas qui entre")
 	var blows := events.filter(func(e: Dictionary) -> bool: return e.t == "attack" and e.id == lord.id)
 	_check(not blows.is_empty() and f.hp < 10000.0, "il ne frappe pas")
-	_check(float(Rules.WEAPONS[lord.weapon()].windup) >= 0.6, "coup trop rapide pour être lu")
+	_check(float(lord.tempo.get("windup", Rules.WEAPONS[lord.weapon()].windup)) >= 0.6,
+			"coup trop rapide pour être lu")
 	_check(not f.wanted, "se défendre est devenu un crime")
 	f = _arena()
 	var guard := _garrison().filter(func(c: Creature) -> bool: return c.kind == "castle_guard")[0] as Creature
@@ -144,6 +147,47 @@ func _test_closed_then_attacks() -> void:
 	f.hp = 10000.0
 	_run_for(5.0)
 	_check(guard.foe == f.id, "le garde n'attaque pas à son coin")
+
+
+## Reculer en marchant, un quart de seconde après le début de l'élan, suffit à
+## éviter le coup ; rester sur place, non.
+func _test_step_back() -> void:
+	for back: bool in [false, true]:
+		var f := _arena()
+		var lord := _lord()
+		_put(f, _flat(lord.pos) - _flat(lord.pos).normalized() * 2.3)
+		var limit := roundi(8.0 / Rules.TICK)
+		while lord.swing == "" and limit > 0:
+			_server.tick()
+			limit -= 1
+		_check(lord.swing != "", "le seigneur n'arme pas son coup")
+		var hp := f.hp
+		var since := 0.0
+		while lord.swing != "" and since < 2.0:
+			var away := _flat(f.pos - lord.pos).normalized()
+			f.intent.aim = Vector3(-away.x, 0, -away.y)
+			if back and since >= 0.25:
+				var step := away * Rules.WALK_SPEED * Rules.BACK_FACTOR * Rules.TICK
+				f.intent.claim = f.pos + Vector3(step.x, 0, step.y)
+				f.intent.has_claim = true
+			_server.tick()
+			since += Rules.TICK
+		_check(since >= 0.6, "élan trop court : %.2f s" % since)
+		if back:
+			_check(f.hp == hp, "touché malgré le recul")
+		else:
+			_check(f.hp < hp, "immobile et pas touché")
+
+
+## En main d'un joueur, la lame tue plus vite que l'épée, mais jamais en un coup.
+func _test_blade() -> void:
+	var times := {}
+	for key: String in ["sword", "lordblade"]:
+		var arm: Dictionary = Rules.WEAPONS[key]
+		var hits := ceili(Rules.MAX_HP / float(arm.damage))
+		_check(hits >= 3, "%s tue en %d coup(s)" % [key, hits])
+		times[key] = float(arm.windup) + (hits - 1) * float(arm.cooldown)
+	_check(times.lordblade < times.sword * 0.85, "lame pas nettement meilleure : %s" % times)
 
 
 ## Frappé de hors de la cour, il passe derrière le donjon.

@@ -532,6 +532,8 @@ func _move(f: Fighter, dt: float) -> void:
 				speed = Rules.move_speed(sprint, f.heal_left > 0.0, f.guard, f.swing != "",
 						f.stagger_left > 0.0, false, f.draw >= 0.0, f.crouched, hp) \
 						* Rules.pace_factor(dir, i.aim) * f.pace
+				if f.swing != "":
+					speed *= float(f.tempo.get("move", 1.0))
 			var step := dir * speed * (minf(dt, f.roll_left) if rolling else dt)
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir.
 			var stuck := not ground.is_free(f.pos.x, f.pos.z, f.pos.y)
@@ -709,13 +711,13 @@ func _start_attack(f: Fighter) -> void:
 	f.heal_left = 0.0 # attaquer annule le soin sans consommer le bandage
 	f.guard = false
 	f.crouched = false
-	f.cooldown = stats.cooldown
+	f.cooldown = f.tempo.get("cooldown", stats.cooldown)
 	if Rules.can_draw(key): # on bande ; le trait part au relâchement
 		f.draw = 0.0
 		f.engaged_until = time + Rules.ENGAGED_SECONDS
 		return
 	f.swing = key
-	f.windup_left = stats.windup
+	f.windup_left = f.tempo.get("windup", stats.windup)
 	_struck_at[f.id] = time
 	events.append({"t": "attack", "id": f.id, "weapon": key})
 	if stats.speed > 0.0:

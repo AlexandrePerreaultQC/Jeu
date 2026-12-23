@@ -34,6 +34,9 @@ Sous 75 PV (`HURT_BELOW`), la vitesse baisse régulièrement jusqu'à 85 % à 0 
 | Lance | 2 | 0,25 | 14 | 0,9 | 45 % |
 | Arc | 2 | 0 (se bande) | 10 | 0,8 | garde impossible |
 | Arbalète | 2 | 0 | 6 | 1,2 | garde impossible |
+| Lame du seigneur | 1 | 0,30 | 16 | 1,5 | 45 % |
+
+La Lame du seigneur (42 dégâts, 2,8 m, un coup toutes les 0,8 s) est la meilleure arme de mêlée : trois coups contre un combattant sans armure. Ajouter une arme = une entrée de `WEAPONS` (`rules.gd`), qui porte aussi sa valeur pour les bots, son rang de butin et la forme à porter au dos ; sa maille se dessine dans `loot_view.gd`.
 
 - **Déroulement** : départ (coût payé, événement `attack`), élan, impact, puis 0,2 s de reprise. La cible, la portée, l'angle et les murs sont jugés **à l'impact**, avec la visée de cet instant. Un coup lancé ne s'annule pas ; un coup reçu ne l'interrompt pas, un vacillement oui.
 - Pendant l'élan, on marche sans courir. Pendant l'élan et la reprise : ni garde, ni roulade, ni échange.

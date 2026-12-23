@@ -90,7 +90,9 @@ const KINDS := {
 	"lord": {"name": "le seigneur du château", "temper": "hunter", "resident": true, "boss": true,
 			"fallen": "Le seigneur du château est tombé !",
 			"hp": 260.0, "pace": 0.9, "notice": 30.0, "weapon": "lordblade", "armor": 2,
-			"strength": 0.8, "grace": 0.3, "block": 0.2, "roam": 7.0, "leash": 120.0,
+			"strength": 0.85, "grace": 0.3,
+			# Ses coups : élan lisible (s), délai entre deux (s), pas ralenti pendant l'élan.
+			"swing": {"windup": 0.7, "cooldown": 1.5, "move": 0.2}, "block": 0.2, "roam": 7.0, "leash": 120.0,
 			"domain": 53.0, "cover": 25.0, "tall": 2.3, "girth": 0.3,
 			"drops": [["weapon", "lordblade", 0, 1.0], ["armor", "", 3, 1.0], ["shield", "", 2, 1.0],
 					["potion", "", 2, 1.0]],

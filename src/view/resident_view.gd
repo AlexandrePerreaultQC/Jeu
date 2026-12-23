@@ -22,6 +22,7 @@ func setup(info: Dictionary) -> void:
 	var dressed := info.duplicate()
 	dressed["tunic"] = Catalog.KINDS[_kind].look.tunic
 	super.setup(dressed)
+	anim.slow_windup = Catalog.KINDS[_kind].get("swing", {}).get("windup", 0.0)
 	scale = Vector3.ONE * float(Catalog.KINDS[_kind].look.get("scale", 1.0))
 
 
@@ -58,7 +59,7 @@ func play_attack(attack_weapon: String) -> void:
 	_tell.mesh = _sector((float(arm.range) + float(Catalog.KINDS[_kind].girth)) / scale.x,
 			deg_to_rad(float(arm.angle)))
 	_tell.visible = true
-	_tell_left = arm.windup
+	_tell_left = anim.windup()
 
 
 ## Vrai tant que la zone est au sol.

@@ -132,26 +132,36 @@ const WOOD_ITEMS := [["weapon", "bow", WEAPON_ARROWS], ["weapon", "spear", 0], [
 ## angle : demi-angle en degrés ; speed > 0 : arme de tir. hands : mains prises ;
 ## windup : élan (s) ; cost : endurance ; crush : poids sur la garde ; leak : part des
 ## dégâts qui passe quand on garde avec cette arme seule.
+## Fiche d'une arme de joueur : value : valeur pour les bots ; tier : rang du butin (halo) ;
+## middle : centre de la maille sur son axe Z (pour la porter au dos) ; blade : portée
+## pointe en bas ; thin_x : maille mince selon X ; breaker : les bots frappent la garde avec.
 const WEAPONS := {
 	"fists": {"name": "Poings", "damage": 8.0, "range": 1.6, "cooldown": 0.6, "angle": 50.0, "speed": 0.0,
 			"hands": 1, "windup": 0.15, "cost": 6.0, "crush": 0.5, "leak": 0.8},
 	"dagger": {"name": "Dague", "damage": 18.0, "range": 1.8, "cooldown": 0.5, "angle": 50.0, "speed": 0.0,
-			"hands": 1, "windup": 0.15, "cost": 8.0, "crush": 0.6, "leak": 0.65},
+			"hands": 1, "windup": 0.15, "cost": 8.0, "crush": 0.6, "leak": 0.65,
+			"value": 1.0, "tier": 0, "middle": -0.2, "blade": true},
 	"axe": {"name": "Hache", "damage": 34.0, "range": 2.2, "cooldown": 1.0, "angle": 50.0, "speed": 0.0,
-			"hands": 1, "windup": 0.4, "cost": 22.0, "crush": 1.6, "leak": 0.5},
+			"hands": 1, "windup": 0.4, "cost": 22.0, "crush": 1.6, "leak": 0.5,
+			"value": 3.0, "tier": 1, "middle": -0.35, "thin_x": true, "breaker": true},
 	"sword": {"name": "Épée", "damage": 28.0, "range": 2.4, "cooldown": 0.75, "angle": 50.0, "speed": 0.0,
-			"hands": 1, "windup": 0.25, "cost": 14.0, "crush": 1.0, "leak": 0.4},
+			"hands": 1, "windup": 0.25, "cost": 14.0, "crush": 1.0, "leak": 0.4,
+			"value": 4.0, "tier": 2, "middle": -0.43, "blade": true},
 	"spear": {"name": "Lance", "damage": 26.0, "range": 3.2, "cooldown": 0.9, "angle": 25.0, "speed": 0.0,
-			"hands": 2, "windup": 0.25, "cost": 14.0, "crush": 0.9, "leak": 0.45},
+			"hands": 2, "windup": 0.25, "cost": 14.0, "crush": 0.9, "leak": 0.45,
+			"value": 3.2, "tier": 1, "middle": -0.6},
 	"bow": {"name": "Arc", "damage": 30.0, "range": 70.0, "cooldown": 1.2, "angle": 0.0, "speed": 45.0,
 			"hands": 2, "windup": 0.0, "cost": 10.0, "crush": 0.8, "leak": 1.0,
+			"value": 3.0, "tier": 1, "middle": 0.0, "thin_x": true,
 			"draw": BOW_WEAK},
 	"crossbow": {"name": "Arbalète", "damage": 55.0, "range": 90.0, "cooldown": 2.6, "angle": 0.0, "speed": 60.0,
-			"hands": 2, "windup": 0.0, "cost": 6.0, "crush": 1.2, "leak": 1.0},
-	# Arme du seigneur du château (creature_catalog.gd) : long élan, lisible, qui pèse
-	# lourd sur la garde. Il la laisse en mourant.
-	"lordblade": {"name": "Lame du seigneur", "damage": 44.0, "range": 2.8, "cooldown": 1.5, "angle": 70.0,
-			"speed": 0.0, "hands": 1, "windup": 0.7, "cost": 18.0, "crush": 1.5, "leak": 0.45},
+			"hands": 2, "windup": 0.0, "cost": 6.0, "crush": 1.2, "leak": 1.0,
+			"value": 4.0, "tier": 3, "middle": 0.0},
+	# Arme du seigneur du château : la meilleure de mêlée, qu'il laisse en mourant. Lui la
+	# manie bien plus lentement (« swing » dans creature_catalog.gd).
+	"lordblade": {"name": "Lame du seigneur", "damage": 42.0, "range": 2.8, "cooldown": 0.8, "angle": 70.0,
+			"speed": 0.0, "hands": 1, "windup": 0.3, "cost": 16.0, "crush": 1.5, "leak": 0.45,
+			"value": 4.5, "tier": 3, "middle": -0.6, "blade": true},
 	# Armes naturelles des animaux.
 	"tusks": {"name": "Défenses", "damage": 18.0, "range": 1.9, "cooldown": 1.5, "angle": 50.0, "speed": 0.0,
 			"hands": 1, "windup": 0.35, "cost": 12.0, "crush": 1.2, "leak": 1.0},
@@ -324,6 +334,11 @@ static func launch_pitch(dist: float, up: float, speed: float) -> float:
 	if disc < 0.0:
 		return PI * 0.25
 	return atan((v - sqrt(disc)) / (g * dist))
+
+
+## Valeur d'une arme pour les bots ; 0 sans arme.
+static func weapon_value(weapon: String) -> float:
+	return WEAPONS.get(weapon, {}).get("value", 0.0)
 
 
 ## Le clic droit vise (au lieu de garder) avec une arme de tir.

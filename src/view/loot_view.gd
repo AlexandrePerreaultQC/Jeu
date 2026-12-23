@@ -18,7 +18,6 @@ const RED := Color(0.82, 0.14, 0.12)
 ## Couleur du halo par valeur : commun, correct, bon, rare.
 const TIERS: Array[Color] = [Color(0.85, 0.87, 0.85), Color(0.35, 0.90, 0.35),
 		Color(0.30, 0.62, 1.0), Color(1.0, 0.72, 0.15)]
-const WEAPON_TIER := {"dagger": 0, "axe": 1, "spear": 1, "bow": 1, "sword": 2, "crossbow": 3, "lordblade": 3}
 const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0.66), Color(0.90, 0.80, 0.45)]
 
 static var _cache := {}
@@ -77,7 +76,7 @@ func setup(info: Dictionary) -> void:
 func tier() -> int:
 	match kind:
 		"weapon":
-			return WEAPON_TIER.get(item, 0)
+			return Rules.WEAPONS.get(item, {}).get("tier", 0)
 		"armor":
 			return clampi(amount, 1, 3)
 		"bandage":

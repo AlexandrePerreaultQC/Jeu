@@ -83,8 +83,6 @@ const INDOOR_SLACK := 0.1
 const CHASE_MEMORY := 10.0 ## secondes pour suivre quelqu'un perdu de vue en hauteur
 const CLIMB_FAR := 30.0    ## au-delà, on rejoint le pied de l'escalier par le champ
 const RUN_PACE := 6.0       ## vitesse moyenne comptée pour fuir la brume
-const VALUES := {"": 0.0, "fists": 0.0, "dagger": 1.0, "axe": 3.0, "spear": 3.2,
-		"sword": 4.0, "lordblade": 4.5, "bow": 3.0, "crossbow": 4.0}
 
 var f: Fighter
 var director: WeakRef  ## référence faible : le directeur détient déjà ses cerveaux
@@ -283,7 +281,7 @@ func on_attack(sim: MatchSim, other: Fighter, weapon: String) -> void:
 		choice = Defence.ROLL
 	elif draw < guard + roll + parry:
 		choice = Defence.PARRY
-	_plan(sim, choice, other, sim.time + float(stats.windup))
+	_plan(sim, choice, other, sim.time + float(other.tempo.get("windup", stats.windup)))
 
 
 ## Une flèche part (événement « arrow ») : on ne réagit qu'à celles qui viennent
@@ -639,7 +637,7 @@ func _melee_slot() -> int:
 	for i in 2:
 		var w: String = f.weapons[i]
 		if (w == "" or Rules.WEAPONS[w].speed == 0.0) \
-				and (best < 0 or VALUES[w] > VALUES[f.weapons[best]]):
+				and (best < 0 or Rules.weapon_value(w) > Rules.weapon_value(f.weapons[best])):
 			best = i
 	return best
 
@@ -699,7 +697,7 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 			else:
 				_move = Move.NONE
 			return
-		if _enemy.guard and weapon != "axe" and gap < 4.0:
+		if _enemy.guard and not Rules.WEAPONS[weapon].get("breaker", false) and gap < 4.0:
 			if sim.time >= _wary_until:
 				_wary_until = sim.time + 0.8
 				_circle = sim.rng.randf() < 0.5
@@ -842,7 +840,7 @@ func _worth(item: Dictionary) -> float:
 			var slot := _slot_for(item.item)
 			if slot < 0:
 				return 0.0
-			var gain: float = VALUES[item.item] - VALUES[f.weapons[slot]]
+			var gain: float = Rules.weapon_value(item.item) - Rules.weapon_value(f.weapons[slot])
 			var ranged: bool = Rules.WEAPONS[item.item].speed > 0.0
 			# Manque-t-on d'une arme de cette sorte ?
 			var lacking := true
@@ -881,22 +879,22 @@ func _slot_for(weapon: String) -> int:
 		if w == "":
 			empty = i
 		elif (Rules.WEAPONS[w].speed > 0.0) == ranged:
-			if same < 0 or VALUES[w] < VALUES[f.weapons[same]]:
+			if same < 0 or Rules.weapon_value(w) < Rules.weapon_value(f.weapons[same]):
 				same = i
-	if same >= 0 and VALUES[weapon] <= VALUES[f.weapons[same]]:
+	if same >= 0 and Rules.weapon_value(weapon) <= Rules.weapon_value(f.weapons[same]):
 		return -1
 	if empty >= 0:
 		return empty
 	if same >= 0:
 		return same
 	# Deux armes de l'autre sorte : on lâche la moins bonne.
-	return 0 if VALUES[f.weapons[0]] <= VALUES[f.weapons[1]] else 1
+	return 0 if Rules.weapon_value(f.weapons[0]) <= Rules.weapon_value(f.weapons[1]) else 1
 
 
 func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	var item: Dictionary = sim.loot.get(_loot, {})
 	if not item.is_empty() and (_worth(item) <= 0.0 or _ignored.get(_loot, 0.0) > sim.time
-			or not team.may_take(item, VALUES)):
+			or not team.may_take(item)):
 		item = {}
 	if not item.is_empty() and sim.time - _loot_since > 15.0:
 		_ignored[_loot] = sim.time + 60.0
@@ -905,7 +903,7 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 		_loot = -1
 		var best := 0.0
 		for candidate in sim.loot_near(f.pos, LOOT_REACH):
-			if _ignored.get(candidate.id, 0.0) > sim.time or not team.may_take(candidate, VALUES):
+			if _ignored.get(candidate.id, 0.0) > sim.time or not team.may_take(candidate):
 				continue
 			var p := _flat(candidate.pos)
 			if p.length() > float(sim.mist.radius):
@@ -1386,4 +1384,4 @@ func _spends(sim: MatchSim, weapon: String) -> bool:
 		return true
 	if _winded or sim.time < _break_until:
 		return false
-	return not (_enemy.guard and weapon != "axe" and _circle and sim.time < _wary_until)
+	return not (_enemy.guard and not Rules.WEAPONS[weapon].get("breaker", false) and _circle and sim.time < _wary_until)
