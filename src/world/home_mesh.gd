@@ -27,9 +27,10 @@ const LID := 0.2              ## épaisseur du couvercle d'un coffre
 
 
 ## mb : maillage éclairé ; glow : maillage qui brille seul (flammes, lanternes) ; detail :
-## menu dessin des façades et des toits, affiché de près seulement.
+## menu dessin des façades et des toits, affiché de près seulement ; inner : l'intérieur
+## (lames du plancher, charpente, meubles), affiché de plus près encore.
 static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictionary,
-		plan: Dictionary, depth: float, detail: MeshBuilder) -> void:
+		plan: Dictionary, depth: float, detail: MeshBuilder, inner: MeshBuilder) -> void:
 	var s: Vector3 = b.size
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
@@ -44,7 +45,7 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	roof = FacadeMesh.shade(roof, 1.0 - tint)
 	var trim: Color = style.trim
 	# « detail » : le menu dessin (sans ombre, caché au loin). Tout ce qui ne se voit que de près
-	# y va, dont l'intérieur : les grandes maisons ne coûtent alors presque rien de plus au loin.
+	# y va ; l'intérieur va dans « inner » : les grandes maisons ne coûtent presque rien de plus au loin.
 	# Fondations et plancher, aile par aile.
 	for wing: Dictionary in plan.wings:
 		var r: Rect2 = wing.rect
@@ -54,26 +55,26 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		var boards := int(r.size.x / 1.1)
 		for k in range(1, boards):
 			var x := r.position.x + k * r.size.x / boards
-			detail.box(xf, Vector3(x - 0.02, FLOOR, r.position.y + 0.1), Vector3(x + 0.02, FLOOR + 0.006, r.end.y - 0.1), WOOD)
+			inner.box(xf, Vector3(x - 0.02, FLOOR, r.position.y + 0.1), Vector3(x + 0.02, FLOOR + 0.006, r.end.y - 0.1), WOOD)
 	for box: AABB in plan.walls:
 		mb.box(xf, box.position, box.end, wall)
 	_corners(mb, xf, style, plan, trim)
 	for face: Dictionary in plan.faces:
 		_side(mb, detail, xf, plan, style, face, trim)
 	_roof(mb, xf, style, plan, roof, wall)
-	_beams(detail, xf, style, plan)
+	_beams(inner, xf, style, plan)
 	_door(mb, glow, xf, plan, plan.door_z, trim, style.get("lamp", true))
 	FacadeMesh.build(mb, detail, xf, b, plan, style, wall, roof)
 	for item: Dictionary in plan.furniture + plan.above:
-		_furniture(detail, glow, xf, item, plan, tint)
+		_furniture(inner, glow, xf, item, plan, tint)
 	if plan.has("stage"):
-		_stage(detail, glow, xf, plan.stage)
+		_stage(inner, glow, xf, plan.stage)
 	if style.get("sign", false):
 		_sign(mb, glow, xf, plan)
 	if plan.has("hearth"):
 		_chimney(mb, xf, plan, s.y)
 	if style.get("worn", false):
-		_wear(mb, xf, style, plan, s.x * 0.5, s.z * 0.5, s.y, tint)
+		_wear(mb, xf, plan, s.x * 0.5, s.z * 0.5, tint)
 
 
 ## Lieu à ciel ouvert : un sol usé, les blocs du plan selon leur matière, puis les meubles.
@@ -286,19 +287,18 @@ static func _flag(mb: MeshBuilder, xf: Transform3D, top: Vector3, length: float,
 
 
 ## Chalet abandonné : mousse sur le toit, coulures au mur, volet tombé.
-static func _wear(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dictionary,
-		hx: float, hz: float, y: float, tint: float) -> void:
+static func _wear(mb: MeshBuilder, xf: Transform3D, plan: Dictionary,
+		hx: float, hz: float, tint: float) -> void:
 	const MOSS := Color(0.27, 0.36, 0.16)
-	var rise: float = plan.rise
-	var over: float = style.overhang
-	var out := hz + over
 	for k in 5:
 		var side := 1.0 if k % 2 == 0 else -1.0
 		var x := lerpf(-hx + 0.5, hx - 0.5, fposmod(tint * 7.3 + k * 0.37, 1.0))
 		var t := 0.12 + 0.5 * fposmod(tint * 3.1 + k * 0.53, 1.0) # du bord vers le faîte
 		var w := 0.28 + 0.3 * fposmod(tint * 5.7 + k * 0.29, 1.0)
+		var pan := RoofPlan.slope(plan, 0, side)
 		var at := func(px: float, u: float) -> Vector3:
-			return xf * Vector3(px, lerpf(y - over * rise / hz, y + rise, u) + 0.04, side * out * (1.0 - u))
+			var z: float = pan.mid + side * pan.reach * (1.0 - u)
+			return xf * Vector3(px, RoofPlan.height(pan, px, z) + 0.04, z)
 		var a: Vector3 = at.call(x - w, t)
 		var b: Vector3 = at.call(x + w * 0.7, t + 0.04)
 		var c: Vector3 = at.call(x + w, t + 0.22)
@@ -463,7 +463,7 @@ static func _beams(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Di
 		var mid: float = room.get_center()[across] * (1.0 if axis == 0 else -1.0)
 		var half: float = room.size[across] * 0.5
 		var y: float = wing.eave
-		var rise: float = half * float(style.roof)
+		var rise: float = plan.ridges[k].ridge - y
 		var frames := maxi(int((hi - lo) / 2.6), 2)
 		for n in range(1, frames):
 			var x := lo + n * (hi - lo) / frames

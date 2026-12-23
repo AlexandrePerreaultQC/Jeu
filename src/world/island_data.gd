@@ -16,6 +16,7 @@ const FAR := 1000.0
 const TRUNK_RADIUS := 0.38
 const ROCK_RADIUS := 1.25
 const BRIDGE_HALF_WIDTH := 3.0
+const WELL_OFFSET := Vector2(5.5, 5.5) ## du centre d'un village à son puits
 const BUSH_RADIUS := 1.6   ## feuillage à l'échelle 1
 const GRASS_RADIUS := 2.0  ## touffe de hautes herbes à l'échelle 1
 const BODY_CLEARANCE := 0.85 ## rayon du personnage (0,35) plus l'écart qu'il prend en suivant le chemin

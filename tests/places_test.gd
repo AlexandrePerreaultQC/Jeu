@@ -541,8 +541,11 @@ func _test_bot_loots_sites() -> void:
 		_check(f.armor == 1, "%s : le bot ne ramasse pas le butin" % kind)
 
 
-## Un bot faible ne va pas se jeter dans un camp.
-func _test_frail_bot_avoids(hp := 40.0, armor := 0, weapon := "dagger") -> void:
+## Une armure posée dans l'entrée d'un camp gardé, trop loin pour la prendre du dehors, sert d'appât : un bot venu avec « kit »
+## ({hp, armor, shield, weapon}) la voit et choisit. {nearest: au plus près du milieu du
+## camp, inside: a-t-il franchi la palissade, took: l'appât pris, opened: le coffre vidé, alive: le bandit vivant} ; vide sans
+## point de départ.
+func _bait_run(kit: Dictionary) -> Dictionary:
 	var f := _arena(0)
 	var sim := _server.sim
 	sim.fighters[1].human = true
@@ -553,8 +556,9 @@ func _test_frail_bot_avoids(hp := 40.0, armor := 0, weapon := "dagger") -> void:
 	for other in sim.chests.list:
 		other.open = other != chest
 	var bandit := sim.population._add(sim, "bandit", home.inside + (home.inside - home.outside) * 2.0, 700, -1)
-	# Assez loin pour choisir : plus près, le bandit le rattrape et il doit bien se battre.
 	var camp := Vector2(home.xf.origin.x, home.xf.origin.z)
+	var bait := sim.add_loot("armor", "", 3, _at((home.inside as Vector2).lerp(camp, 0.5)))
+	# Assez loin pour choisir : plus près, le bandit le rattrape et il doit bien se battre.
 	var out: Vector2 = (home.outside - camp).normalized()
 	var start := Vector2.INF
 	for turn in 24:
@@ -564,23 +568,52 @@ func _test_frail_bot_avoids(hp := 40.0, armor := 0, weapon := "dagger") -> void:
 			break
 	_check(start != Vector2.INF, "aucun point dégagé autour du camp")
 	if start == Vector2.INF:
-		return
+		return {}
 	f.pos = _at(start)
-	f.weapons[0] = weapon
-	f.armor = armor
-	f.hp = hp
+	f.weapons[0] = kit.weapon
+	f.armor = kit.armor
+	f.shield = kit.shield
+	f.hp = kit.hp
 	var nearest := INF
-	for k in 20:
-		_run_for(0.5)
+	var inside := false
+	for k in 60:
+		_run_for(0.25)
 		nearest = minf(nearest, Vector2(f.pos.x, f.pos.z).distance_to(camp))
-	_check(not chest.open, "un bot faible vide le coffre d'un camp gardé")
-	_check(bandit.alive and nearest > CAMP_KEEP,
-			"un bot faible entre chez les bandits : %.0f m" % nearest)
+		var local: Vector3 = home.inv * f.pos
+		inside = inside or (absf(local.x) < home.half.x and absf(local.z) < home.half.y)
+	return {"nearest": nearest, "inside": inside, "took": not sim.loot.has(bait), "opened": chest.open, "alive": bandit.alive}
+
+
+## Sur chaque île : le témoin bien équipé entre (l'appât attire bel et bien), le bot
+## « kit » ne franchit pas la palissade.
+func _check_keeps_out(who: String, kit: Dictionary) -> void:
+	var first := _data
+	var spot := _place
+	for s in range(_seed, _seed + ISLANDS):
+		_data = first if s == _seed else IslandGenerator.generate(s)
+		_place = Vector2.INF # le terrain d'essai dépend de l'île
+		var witness := _bait_run({"hp": 100.0, "armor": 2, "shield": 1, "weapon": "sword"})
+		var got := _bait_run(kit)
+		if witness.is_empty() or got.is_empty():
+			continue
+		_check(witness.inside and witness.took,
+				"île %d : le témoin équipé n'entre pas (%.0f m), l'essai ne prouve rien" % [s, witness.nearest])
+		_check(not got.opened and not got.took, "île %d : %s se sert dans un camp gardé" % [s, who])
+		# En voyage il peut longer le camp ; sur l'île demandée, il reste même à l'écart.
+		_check(got.alive and not got.inside and (s != _seed or got.nearest > CAMP_KEEP),
+				"île %d : %s entre chez les bandits : %.0f m" % [s, who, got.nearest])
+	_data = first
+	_place = spot
+
+
+## Un bot faible ne va pas se jeter dans un camp.
+func _test_frail_bot_avoids() -> void:
+	_check_keeps_out("un bot faible", {"hp": 40.0, "armor": 0, "shield": 0, "weapon": "dagger"})
 
 
 ## Ni un bot à 60 PV et armure 1, même l'épée à la main.
 func _test_half_equipped_bot_avoids() -> void:
-	_test_frail_bot_avoids(60.0, 1, "sword")
+	_check_keeps_out("un bot à moitié équipé", {"hp": 60.0, "armor": 1, "shield": 0, "weapon": "sword"})
 
 
 ## Frappés de loin, ils foncent tous ensemble sur le tireur au lieu de l'ignorer.
@@ -608,6 +641,8 @@ func _test_camp_rushes_shooter() -> void:
 ## un joueur bien équipé peut gagner sans que ce soit donné.
 func _test_camp_balance() -> void:
 	var won := {"moyen": 0, "equipe": 0}
+	var killed := {"moyen": 0, "equipe": 0}
+	var crew := {"moyen": 0, "equipe": 0}
 	var count := 0
 	for place in _data.places:
 		if place.kind != "bandit_camp":
@@ -615,11 +650,15 @@ func _test_camp_balance() -> void:
 		for match_seed in [1, 2]:
 			count += 1
 			for profile: String in won:
-				won[profile] += int(CampFight.fight(_data, place, match_seed, CampFight.PROFILES[profile]).won)
-	print("camps au corps à corps : %s victoires sur %d" % [won, count])
+				var fight := CampFight.fight(_data, place, match_seed, CampFight.PROFILES[profile])
+				won[profile] += int(fight.won)
+				killed[profile] += int(fight.killed)
+				crew[profile] += int(fight.crew)
+	print("camps au corps à corps : %s victoires sur %d, bandits tués %s sur %s" % [won, count, killed, crew])
 	_check(won.equipe >= 1 and won.equipe < count, "bien équipé : %d sur %d" % [won.equipe, count])
-	# Trop peu de combats ici pour juger d'un taux : le banc d'essai le mesure.
-	_check(won.moyen < count, "joueur moyen : %d sur %d" % [won.moyen, count])
+	# Trop peu de combats pour juger d'un taux de victoires : on compte les bandits tués.
+	_check(killed.equipe > killed.moyen, "l'équipement ne sert à rien : %s" % killed)
+	_check(killed.equipe * 2 >= crew.equipe, "bien équipé : %d bandits sur %d" % [killed.equipe, crew.equipe])
 
 
 ## Aucun camp ne touche le terrain d'entraînement.

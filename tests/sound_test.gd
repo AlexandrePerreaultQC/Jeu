@@ -209,6 +209,25 @@ func _test_surfaces() -> void:
 	for wanted: String in found:
 		_check(found[wanted] != null and _surface.at(found[wanted]) == wanted,
 				"sol « %s » : %s" % [wanted, "introuvable" if found[wanted] == null else _surface.at(found[wanted])])
+	# La place pavée d'un bourg sonne la pierre, ses abords non.
+	var paved := 0
+	var grass := 0
+	for v in _data.villages:
+		if v.tier != 2:
+			continue
+		var well: Vector2 = v.pos + IslandData.WELL_OFFSET
+		for k in 16:
+			for reach: float in [3.0, 8.0, 14.0]:
+				var p := well + Vector2.from_angle(k * TAU / 16.0) * reach
+				if not _surface.homes.at(p.x, p.y).is_empty():
+					continue
+				var got := _surface.at(Vector3(p.x, _data.height_at(p.x, p.y), p.y))
+				if reach < 10.0:
+					paved += 1
+					_check(got == "stone", "place pavée : sol « %s » en %s" % [got, p])
+				else:
+					grass += int(got != "stone")
+	_check(paved > 50 and grass > 20, "places essayées : %d pavées, %d alentour" % [paved, grass])
 	var home: Dictionary = _surface.homes.list[0]
 	var inside := Vector3(home.xf.origin.x, home.floor_y, home.xf.origin.z)
 	_check(_surface.at(inside) == "wood" and _surface.indoors(inside), "plancher d'une maison")

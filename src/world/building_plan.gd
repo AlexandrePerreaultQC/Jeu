@@ -36,7 +36,7 @@ static func prop_box(b: Dictionary) -> AABB:
 ## {door_x, door_z (face extérieure du mur de la porte), door_w, door_h, wall, rise (du plus
 ## haut faîte au-dessus des murs), split (haut du rez-de-chaussée), wings: Array[Dictionary]
 ## ({rect: Rect2 (x, z), floors, axis, eave}), walls: Array[AABB], faces: Array[Dictionary],
-## corners: Array[Dictionary], windows, roof (roof_pans), gables, furniture (rez-de-chaussée),
+## corners: Array[Dictionary], windows, roof (roof_plan.gd), gables, furniture (rez-de-chaussée),
 ## above (meubles de l'étage) : Array[Dictionary] ({kind, box, front}), spots: PackedVector2Array,
 ## nodes: PackedVector2Array (passages entre les ailes, le premier derrière la porte) ; avec un
 ## âtre seulement : hearth: Vector3, hearth_side}
@@ -103,15 +103,6 @@ static func door_of(kind: String, size: Vector3) -> Vector2:
 	var out := {}
 	_door(out, _faces(_wings(style, size, split), 1, 0.0, split), style)
 	return Vector2(out.door_x, out.door_z)
-
-
-## Les pans du toit d'une maison (voir roof_plan.gd, seule description des toits).
-static func roof_pans(b: Dictionary) -> Array:
-	return make(b).roof
-
-
-static func pan_height(pan: Dictionary, x: float, z: float) -> float:
-	return RoofPlan.height(pan, x, z)
 
 
 ## Les ailes du catalogue, en mètres.

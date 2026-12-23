@@ -62,7 +62,7 @@ func _village(index: int) -> void:
 	var houses := _doors.keys().filter(func(k: int) -> bool: return _d.buildings[k].village == index)
 	if houses.is_empty():
 		return
-	var well := centre + Vector2(5.5, 5.5)
+	var well := centre + IslandData.WELL_OFFSET
 	# La place d'abord : les étals tournent leur devant vers le puits.
 	for kind: String in table.square:
 		for attempt in Catalog.TRIES:
