@@ -1,6 +1,8 @@
 extends Node3D
 ## Affichage et collisions d'une île, entièrement dérivés de l'IslandData.
 
+const LairCatalog := preload("res://src/world/lair_catalog.gd")
+const LairMesh := preload("res://src/world/lair_mesh.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
@@ -112,6 +114,7 @@ func build(island) -> void:
 	_build_terrain()
 	_build_water()
 	_build_buildings()
+	_build_lair_roofs()
 	_build_bridges()
 	_build_vegetation()
 	_build_bushes()
@@ -235,6 +238,11 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 			* (sin(p.x * 0.093 + p.y * 0.041) + sin(p.y * 0.117 - p.x * 0.067) + noise - 0.5)
 	var c: Color
 	var kind := Style.KIND_GRASS
+	for lair: Dictionary in island.lairs:
+		var spec: Dictionary = LairCatalog.LAIRS[lair.kind]
+		if spec.has("floor") and p.distance_to(lair.pos) < float(lair.radius) + 4.0:
+			c = (spec.floor as Color).darkened(0.12 * noise)
+			return Color(c.r, c.g, c.b, Style.KIND_ROCK)
 	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 3.0:
 		c = PAVING
 		kind = Style.KIND_PAVING
@@ -557,6 +565,19 @@ func _build_buildings() -> void:
 			DeckMesh.build(mb, xf, decks)
 			for piece: Array in DeckMesh.solids(decks):
 				_collide(body, piece[0], xf * (piece[1] as Transform3D))
+
+
+## Voûtes des cavernes (lair_catalog.gd « roof »).
+func _build_lair_roofs() -> void:
+	for lair: Dictionary in data.lairs:
+		var spec: Dictionary = LairCatalog.LAIRS[lair.kind]
+		if not spec.has("roof"):
+			continue
+		var centre := Vector3(lair.pos.x, lair.y, lair.pos.y)
+		var chunk := _chunk(centre)
+		for slab: Array in LairMesh.roof(chunk.mb, centre, lair.rot, spec):
+			var half: Vector3 = (slab[1] as Vector3) * 0.5
+			_collide_box(chunk.body, slab[0], -half, half)
 
 
 ## Bâtiment où l'on entre : maillage d'après son plan, collisions des mêmes murs.

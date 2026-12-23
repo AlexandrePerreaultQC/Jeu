@@ -1016,6 +1016,10 @@ func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
 		damage *= Rules.BOT_VS_HUMAN
 	if target.kind != "":
 		population.struck(target, by)
+		var ward := BossMoves.ward(target, from_who.pos)
+		if ward < 1.0:
+			damage *= ward
+			events.append({"t": "warded", "id": by, "target": target.id})
 	_hits.append({"to": target, "by": by, "damage": damage, "cause": cause, "from": from,
 			"head": head})
 

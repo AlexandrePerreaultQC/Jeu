@@ -58,6 +58,8 @@ const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir\n" \
 		+ "R : nouvelle partie — K : couper le son\n" \
 		+ "Échap : libérer la souris\n" \
 		+ "F1 : réduire"
+## Coup porté sur un mini-boss de hors de son repaire (BossCatalog.OUTSIDE_FACTOR).
+const WARDED := "Son repaire le protège : entrez pour le blesser vraiment"
 ## Pourquoi un soin n'a pas commencé (MatchSim._heal_refusal).
 const HEAL_REFUSALS := {"full": "Vie déjà pleine", "empty": "Aucun soin de ce type",
 		"healing": "Soin déjà en cours", "busy": "Impossible pendant ce geste"}
@@ -208,6 +210,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.headshot.connect(_on_headshot)
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
 		client.heal_refused.connect(_on_heal_refused)
+		client.boss_warded.connect(func() -> void: _call(WARDED, TEXT))
 
 
 func _label(font_size: int, color := Color.WHITE) -> Label:

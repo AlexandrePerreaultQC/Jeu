@@ -703,7 +703,7 @@ func _shuns(other: Fighter) -> bool:
 		return false
 	if other.stats.get("outlaw", false):
 		return _frail()
-	if other.stats.get("boss", false):
+	if other.stats.has("moves"):
 		return f.hp < LAIR_HP or f.armor < LAIR_ARMOR or not _armed()
 	return other.stats.has("domain") and (f.hp < BOSS_HP or f.armor < BOSS_ARMOR or not _armed())
 
@@ -731,7 +731,7 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 		# Une créature n'est un ennemi que si elle attaque, ou si elle va le faire.
 		if c.foe == f.id or (team.leader != null and c.foe == team.leader.id) \
 				or (c.stats.temper == "hunter" and c.pos.distance_to(f.pos) < BEAST_SIGHT) \
-				or (c.stats.get("boss", false) and c.foe != 0 and c.pos.distance_to(f.pos) < LAIR_SIGHT
+				or (c.stats.has("moves") and c.foe != 0 and c.pos.distance_to(f.pos) < LAIR_SIGHT
 				and not _shuns(c)):
 			near.append(c)
 	var found: Fighter = null
