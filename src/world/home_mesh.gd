@@ -642,16 +642,21 @@ static func _sign(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, plan: Dic
 	for s: float in [-1.0, 1.0]:
 		var face := x + s * 0.07
 		var thin := Vector3(0.012, 0, 0)
-		var y := lo.y + 0.18
-		# Le luth : caisse arrondie, manche, chevillier renversé.
-		for part: Array in [[0.42, 0.0, 0.30], [0.34, 0.07, 0.46], [0.46, 0.14, 0.40], [0.62, 0.45, 0.10]]:
-			var cz: float = z + 0.92 + (0.0 if part[1] < 0.4 else 0.0)
-			mb.box(xf, Vector3(face, y + part[1], cz - part[2] * 0.5) - thin,
-					Vector3(face, y + part[1] + (0.30 if part[1] > 0.4 else 0.16), cz + part[2] * 0.5) + thin,
-					Color(0.80, 0.50, 0.20) if part[1] < 0.4 else gold)
-		mb.box(xf, Vector3(face, y + 0.72, z + 0.74) - thin, Vector3(face, y + 0.80, z + 0.96) + thin, gold)
-		mb.box(xf, Vector3(face + s * 0.012, y + 0.10, z + 0.86) - thin * 0.5,
-				Vector3(face + s * 0.012, y + 0.22, z + 0.98) + thin * 0.5, WOOD_DARK)
+		# Le luth : caisse ronde rang par rang, manche fin, chevillier coudé.
+		var cz := z + 0.925
+		var y := lo.y + 0.08
+		for width: float in [0.34, 0.52, 0.60, 0.54, 0.40, 0.24]:
+			mb.box(xf, Vector3(face, y, cz - width * 0.5) - thin,
+					Vector3(face, y + 0.09, cz + width * 0.5) + thin, Color(0.86, 0.58, 0.26))
+			y += 0.09
+		mb.box(xf, Vector3(face, y, cz - 0.035) - thin, Vector3(face, y + 0.34, cz + 0.035) + thin, gold)
+		mb.box(xf, Vector3(face, y + 0.28, cz + 0.035) - thin, Vector3(face, y + 0.36, cz + 0.22) + thin, gold)
+		# La rose et le chevalet, en relief.
+		var out := Vector3(s * 0.012, 0, 0)
+		mb.box(xf, Vector3(face, lo.y + 0.30, cz - 0.075) + out - thin * 0.5,
+				Vector3(face, lo.y + 0.45, cz + 0.075) + out + thin * 0.5, WOOD_DARK)
+		mb.box(xf, Vector3(face, lo.y + 0.17, cz - 0.14) + out - thin * 0.5,
+				Vector3(face, lo.y + 0.21, cz + 0.14) + out + thin * 0.5, WOOD_DARK)
 	# La chope au-dessus de la porte, avec sa mousse.
 	var mid := Vector3(plan.door_x, float(plan.door_h) + 0.24, z + 0.16)
 	mb.box(xf, mid + Vector3(-0.5, -0.03, -0.06), mid + Vector3(0.5, 0.74, 0.0), WOOD_DARK)

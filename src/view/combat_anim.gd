@@ -27,7 +27,7 @@ const CARRY := {
 	"axe": {"arm": [0.1, 0.45], "out": 0.16, "pitch": 0.95, "yaw": 0.2, "roll": 0.0},
 	"spear": {"arm": [0.1, 0.45], "out": 0.18, "pitch": 1.36, "yaw": 0.0, "roll": 0.0},
 	# Luth : tenu par le manche, la caisse en avant et vers le sol, la table vers l'extérieur.
-	"lute": {"arm": [0.1, 0.45], "out": 0.21, "pitch": -0.55, "yaw": 0.3, "roll": -1.2},
+	"lute": {"arm": [0.1, 0.45], "out": 0.21, "pitch": -0.55, "yaw": 0.3, "roll": 1.9},
 	# Arc : porté à l'oblique, la branche du haut vers l'avant, corde sous le poing.
 	# rest : avancée du bras (radians) ; swing : son balancement à la course. En degrés :
 	# tilt : élévation de l'arc (90 = dressé) ; cant : haut écarté du corps ; string : côté
