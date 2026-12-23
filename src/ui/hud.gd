@@ -168,6 +168,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.too_tired.connect(_on_tired)
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
 		client.crime_seen.connect(_on_crime)
+		client.creature_slain.connect(_on_creature_slain)
 		client.forgiven.connect(func() -> void: _announce("Les gardes vous ont oublié", GOLD))
 		client.headshot.connect(_on_headshot)
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
@@ -700,7 +701,14 @@ func _call(text: String, color: Color) -> void:
 func _on_gates() -> void:
 	_announce("Les portes du château s'ouvrent !", GOLD)
 	_warned = true
-	_show_banner("Les portes du château s'ouvrent !")
+	_show_banner("Les portes du château s'ouvrent !\n%s" % Catalog.CASTLE.announce)
+
+
+func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
+	var text: String = Catalog.KINDS[kind].get("fallen", "")
+	if text != "":
+		_announce(text, GOLD)
+		_show_banner(text)
 
 
 func _show_banner(text: String) -> void:

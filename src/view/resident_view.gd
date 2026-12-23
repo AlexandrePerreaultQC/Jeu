@@ -8,7 +8,13 @@ const STRAW := Color(0.88, 0.74, 0.40)
 const HAIR := Color(0.27, 0.17, 0.10)
 const FUR := Color(0.88, 0.84, 0.76)
 
+const BAR := 10 ## crans de la barre de vie du seigneur
+const TELL := Color(1.0, 0.16, 0.08, 0.38)
+
 var _kind := ""
+var _bar: Label3D          ## nom et vie d'un « boss »
+var _tell: MeshInstance3D  ## zone que le coup en préparation va balayer
+var _tell_left := 0.0
 
 
 func setup(info: Dictionary) -> void:
@@ -16,6 +22,84 @@ func setup(info: Dictionary) -> void:
 	var dressed := info.duplicate()
 	dressed["tunic"] = Catalog.KINDS[_kind].look.tunic
 	super.setup(dressed)
+	anim.slow_windup = Catalog.KINDS[_kind].get("swing", {}).get("windup", 0.0)
+	scale = Vector3.ONE * float(Catalog.KINDS[_kind].look.get("scale", 1.0))
+
+
+func apply(info: Dictionary) -> void:
+	super.apply(info)
+	if info.has("health") and not dying:
+		_show_health(info.health)
+
+
+func _show_health(share: float) -> void:
+	if _bar == null:
+		_bar = Label3D.new()
+		_bar.modulate = Color(1.0, 0.82, 0.3)
+		_bar.outline_size = 14
+		_bar.font_size = 56
+		_bar.pixel_size = 0.005
+		_bar.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_bar.position.y = 2.45
+		add_child(_bar)
+	var full := clampi(ceili(share * BAR), 0, BAR)
+	_bar.text = "%s\n%s%s" % [Catalog.title(_kind), "■".repeat(full), "□".repeat(BAR - full)]
+
+
+## Le coup du seigneur s'annonce au sol pendant tout son élan.
+func play_attack(attack_weapon: String) -> void:
+	super.play_attack(attack_weapon)
+	if dying or not Catalog.KINDS[_kind].look.get("telegraph", false):
+		return
+	var arm: Dictionary = Rules.WEAPONS[attack_weapon]
+	if _tell == null:
+		_tell = MeshInstance3D.new()
+		_tell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_tell)
+	_tell.mesh = _sector((float(arm.range) + float(Catalog.KINDS[_kind].girth)) / scale.x,
+			deg_to_rad(float(arm.angle)))
+	_tell.visible = true
+	_tell_left = anim.windup()
+
+
+## Vrai tant que la zone est au sol.
+func telling() -> bool:
+	return _tell != null and _tell.visible
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if _tell_left > 0.0:
+		_tell_left -= delta
+		if _tell_left <= 0.0 or dying:
+			_tell_left = 0.0
+			_tell.visible = false
+
+
+func play_death() -> void:
+	super.play_death()
+	if _bar != null:
+		_bar.visible = false
+	if _tell != null:
+		_tell.visible = false
+
+
+## Secteur à plat, pointé vers l'avant (-Z).
+static func _sector(radius: float, half: float) -> ArrayMesh:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = TELL
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(mat)
+	for k in 12:
+		st.add_vertex(Vector3(0, 0.06, 0))
+		for edge in 2:
+			var a := lerpf(-half, half, (k + edge) / 12.0)
+			st.add_vertex(Vector3(sin(a) * radius, 0.06, -cos(a) * radius))
+	return st.commit()
 
 
 func _set_armor(level: int) -> void:
@@ -69,6 +153,20 @@ func _add_outfit(mb: MeshBuilder, level: int) -> void:
 				mb.box(id, Vector3(-0.19, 0.62, z), Vector3(0.19, 1.42, z + 0.03), _tunic)
 			mb.box(id, Vector3(-0.035, 0.98, -0.245), Vector3(0.035, 1.36, -0.23), LootView.WHITE)
 			mb.box(id, Vector3(-0.12, 1.17, -0.245), Vector3(0.12, 1.24, -0.23), LootView.WHITE)
+		"castle_guard": # tabard rouge à bande d'or
+			for z: float in [-0.235, 0.205]:
+				mb.box(id, Vector3(-0.19, 0.62, z), Vector3(0.19, 1.42, z + 0.03), _tunic)
+			mb.box(id, Vector3(-0.19, 1.14, -0.248), Vector3(0.19, 1.24, -0.23), LootView.GOLD)
+		"lord": # cape, col de fourrure, épaulières et plastron d'or
+			var cape: Color = Catalog.KINDS[_kind].look.cape
+			mb.hexa(id, [Vector3(-0.44, 0.22, 0.34), Vector3(0.44, 0.22, 0.34), Vector3(0.44, 0.22, 0.40), Vector3(-0.44, 0.22, 0.40)],
+					[Vector3(-0.3, 1.46, 0.21), Vector3(0.3, 1.46, 0.21), Vector3(0.3, 1.46, 0.26), Vector3(-0.3, 1.46, 0.26)], cape)
+			mb.box(id, Vector3(-0.34, 1.40, -0.22), Vector3(0.34, 1.52, 0.27), FUR)
+			mb.box(id, Vector3(-0.2, 0.92, -0.25), Vector3(0.2, 1.36, -0.22), _tunic)
+			mb.box(id, Vector3(-0.08, 1.06, -0.27), Vector3(0.08, 1.26, -0.24), LootView.GOLD)
+			mb.box(id, Vector3(-0.24, 0.86, -0.24), Vector3(0.24, 0.94, 0.22), LootView.GOLD)
+			for side: float in [-1.0, 1.0]:
+				mb.blob(Vector3(side * 0.37, 1.45, 0.0), Vector3(0.17, 0.13, 0.19), LootView.GOLD)
 
 
 func _add_face(mb: MeshBuilder) -> void:
@@ -85,6 +183,19 @@ func _add_face(mb: MeshBuilder) -> void:
 			mb.cone(id, Vector3(0, 1.73, 0), 0.31, 0.24, 0.05, 10, LootView.IRON)
 			mb.cone(id, Vector3(0, 1.78, 0), 0.21, 0.09, 0.17, 8, LootView.IRON.lightened(0.12))
 			mb.box(id, Vector3(-0.17, 1.44, -0.05), Vector3(0.17, 1.76, 0.17), LEATHER)
+		"greathelm", "lord": # heaume fermé ; le seigneur : cornes d'or et panache
+			mb.box(id, Vector3(-0.19, 1.45, -0.19), Vector3(0.19, 1.82, 0.19), LootView.IRON)
+			mb.box(id, Vector3(-0.15, 1.62, -0.205), Vector3(0.15, 1.66, -0.18), Color(0.05, 0.04, 0.04))
+			mb.cone(id, Vector3(0, 1.82, 0), 0.21, 0.08, 0.1, 8, LootView.IRON.lightened(0.12))
+			if Catalog.KINDS[_kind].look.hat == "lord":
+				mb.box(id, Vector3(-0.2, 1.74, -0.2), Vector3(0.2, 1.8, 0.2), LootView.GOLD)
+				for side: float in [-1.0, 1.0]:
+					mb.box(Transform3D(Basis(Vector3.BACK, -side * 0.6), Vector3(side * 0.2, 1.78, 0)),
+							Vector3(-0.035, 0, -0.035), Vector3(0.035, 0.34, 0.035), LootView.GOLD)
+				mb.box(Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, 1.9, 0)),
+						Vector3(-0.05, 0, -0.06), Vector3(0.05, 0.38, 0.1), _tunic.lightened(0.12))
+			else:
+				mb.box(id, Vector3(-0.03, 1.9, -0.1), Vector3(0.03, 2.0, 0.14), _tunic)
 		"velvet": # béret à plume
 			mb.cone(id, Vector3(0, 1.76, 0.02), 0.25, 0.29, 0.06, 9, _tunic.darkened(0.25))
 			mb.cone(id, Vector3(0, 1.82, 0.02), 0.29, 0.13, 0.07, 9, _tunic)

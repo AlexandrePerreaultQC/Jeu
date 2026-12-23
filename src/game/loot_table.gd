@@ -6,7 +6,6 @@ const IslandData := preload("res://src/world/island_data.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 
-const RANGED_WEAPONS := ["bow", "crossbow"]
 
 ## Où se trouve chaque sorte de butin dans un village : part rangée dans les maisons. Le
 ## reste attend dehors, contre un mur ou près du puits, jamais au milieu de la rue. À 1.0,
@@ -243,7 +242,7 @@ static func item_for(rng: RandomNumberGenerator, zone: int, kind: String) -> Arr
 		"weapon":
 			var weapons: Array = table.weapons
 			item = weapons[rng.randi_range(0, weapons.size() - 1)]
-			amount = Rules.WEAPON_ARROWS if item in RANGED_WEAPONS else 0
+			amount = Rules.WEAPON_ARROWS if float(Rules.WEAPONS.get(item, {}).get("speed", 0.0)) > 0.0 else 0
 		"armor":
 			amount = armors[rng.randi_range(0, armors.size() - 1)]
 		"shield":

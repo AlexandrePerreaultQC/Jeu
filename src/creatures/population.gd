@@ -13,6 +13,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
 const FIRST_ID := 1001
 const HASH := 64.0
+const GARRISON_GROUP := 999
 const HUMAN_WAKE := 140.0     ## un humain à cette distance : il vit à chaque tic
 const BOT_WAKE := 55.0        ## un bot : un tic sur Rules.SLEEP_TICKS
 const WAKE_EVERY := 10        ## tics entre deux vérifications
@@ -37,6 +38,7 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	rng.seed = hash([sim.data.seed_value, match_seed, "population"])
 	_place_wildlife(sim, reach)
 	_place_villagers(sim, reach)
+	_place_garrison(sim)
 	_wake_all(sim, range(list.size()))
 
 
@@ -99,6 +101,16 @@ func _place_villagers(sim: RefCounted, reach: PackedInt32Array) -> void:
 							break
 				if p != Vector2.INF:
 					_add(sim, kind, p, index, index)
+
+
+## Le seigneur et sa garde, dans la cour (hors de walk_field : elle est encore fermée).
+func _place_garrison(sim: RefCounted) -> void:
+	var turn := rng.randi_range(0, 3) * PI * 0.5
+	for line: Array in Catalog.CASTLE.crew:
+		var offset: Vector2 = line[1]
+		var p := Vector2(offset.x, float(Catalog.CASTLE.post) + offset.y).rotated(turn)
+		var c := _add(sim, line[0], p, GARRISON_GROUP, -1)
+		c.heading = atan2(-p.x, -p.y) # face au rempart, d'où l'on vient
 
 
 ## Un point libre et accessible à pied autour de centre.
@@ -173,6 +185,8 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 			_infos[c.id] = {"id": c.id, "kind": c.kind, "pos": c.pos, "heading": c.heading,
 					"speed": c.speed, "weapon": c.weapon(), "armor": c.armor, "shield": c.shield,
 					"guard": c.guard, "stagger": c.stagger_left > 0.0, "rider": c.rider}
+			if c.stats.get("boss", false):
+				_infos[c.id]["health"] = c.hp / float(c.stats.hp)
 		out.append(_infos[c.id])
 	return out
 
@@ -291,7 +305,7 @@ func judge() -> void:
 	var sim: RefCounted = _sim.get_ref()
 	for pair in _assaults:
 		var victim: Creature = pair[0]
-		if not victim.is_resident() or is_creature(pair[1]):
+		if not victim.is_resident() or victim.stats.has("domain") or is_creature(pair[1]):
 			continue
 		var f: Fighter = sim.being(pair[1])
 		if (victim.alive or seen(f, Catalog.ASSAULT_SIGHT, victim)):

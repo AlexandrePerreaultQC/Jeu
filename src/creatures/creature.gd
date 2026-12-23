@@ -41,6 +41,7 @@ func setup(number: int, name_key: String, at: Vector3) -> void:
 	tall = stats.get("tall", tall)
 	upright = not stats.has("tall")
 	weapons[0] = stats.get("weapon", "")
+	tempo = stats.get("swing", {})
 	armor = stats.get("armor", 0)
 	shield = stats.get("shield", 0)
 

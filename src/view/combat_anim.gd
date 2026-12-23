@@ -20,6 +20,7 @@ const CROUCH_KNEE: Array[float] = [2.0, 2.05]
 ## l'extérieur ; roll : autour de l'axe de l'arme ; fist : orientation du poing fermé.
 const CARRY := {
 	"sword": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.5, "yaw": 0.36, "roll": 0.75},
+	"lordblade": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.55, "yaw": 0.36, "roll": 0.75},
 	"dagger": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.35, "yaw": 0.4, "roll": 0.7},
 	"axe": {"arm": [0.1, 0.45], "out": 0.16, "pitch": 0.95, "yaw": 0.2, "roll": 0.0},
 	"spear": {"arm": [0.1, 0.45], "out": 0.18, "pitch": 1.36, "yaw": 0.0, "roll": 0.0},
@@ -53,6 +54,7 @@ var stowed := ""             ## arme de l'ensemble rangé, portée au dos
 var _aim_k := 0.0
 var attack := -1.0          ## secondes depuis le départ du coup, -1 sinon
 var attack_weapon := "fists"
+var slow_windup := 0.0      ## élan propre à ce porteur (le seigneur), 0 : celui de l'arme
 var _swap := -1.0
 var _old := "fists"
 var _guard_k := 0.0
@@ -79,6 +81,11 @@ func play_attack(weapon: String) -> void:
 	attack_weapon = weapon
 	shown = weapon
 	_swap = -1.0
+
+
+## Élan du coup en cours.
+func windup() -> float:
+	return slow_windup if slow_windup > 0.0 else float(Rules.WEAPONS[attack_weapon].windup)
 
 
 func play_block() -> void:
@@ -117,7 +124,7 @@ func advance(delta: float) -> void:
 		attack = -1.0 # un vacillement annule le coup
 	if attack >= 0.0:
 		attack += delta
-		if attack >= float(Rules.WEAPONS[attack_weapon].windup) + Rules.RECOVERY:
+		if attack >= windup() + Rules.RECOVERY:
 			attack = -1.0
 	if _recoil >= 0.0:
 		_recoil += delta
@@ -143,7 +150,7 @@ func advance(delta: float) -> void:
 func swoosh() -> Dictionary:
 	if attack < 0.0 or attack_weapon in ["bow", "crossbow", "spear", "fists"]:
 		return {"visible": false, "yaw": 0.0}
-	var from := float(Rules.WEAPONS[attack_weapon].windup) - 0.04
+	var from := windup() - 0.04
 	var k := (attack - from) / 0.16
 	return {"visible": k >= 0.0 and k <= 1.0, "yaw": lerpf(-0.6, 0.6, clampf(k, 0.0, 1.0))}
 
@@ -235,8 +242,8 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 			p.aimed = clampf(((p.ra as Vector3).x - carried) / maxf(1.57 - carried, 0.1), 0.0, 1.0)
 		else:
 			# Le poignet quitte son port le temps du coup.
-			p.free = 1.0 - smoothstep(0.0, 0.3, attack / float(Rules.WEAPONS[attack_weapon].windup)) \
-					* (1.0 - smoothstep(0.0, 1.0, (attack - float(Rules.WEAPONS[attack_weapon].windup)) / Rules.RECOVERY))
+			p.free = 1.0 - smoothstep(0.0, 0.3, attack / windup()) \
+					* (1.0 - smoothstep(0.0, 1.0, (attack - windup()) / Rules.RECOVERY))
 	if _recoil >= 0.0:
 		var s := sin(_recoil / RECOIL_SECONDS * PI)
 		p.lean += 0.16 * s
@@ -293,14 +300,14 @@ func back_transform() -> Transform3D:
 		var flat := Basis(Vector3.BACK, 0.45)
 		return Transform3D(flat, center - flat * Vector3(0, -0.28, 0))
 	# Lames : poignée à l'épaule droite, pointe en bas ; les autres, tête en haut.
-	var dir := Vector3(-0.5, -1, 0) if weapon in ["sword", "dagger"] else Vector3(0.45, 1, 0)
+	var dir := Vector3(-0.5, -1, 0) if Rules.WEAPONS.get(weapon, {}).get("blade", false) else Vector3(0.45, 1, 0)
 	var z := -dir.normalized() # image de l'axe Z de la maille, pointée vers -Z
 	var basis: Basis
-	if weapon in ["bow", "axe"]: # minces selon X
+	if Rules.WEAPONS.get(weapon, {}).get("thin_x", false): # minces selon X
 		basis = Basis(Vector3.BACK, z.cross(Vector3.BACK), z)
 	else: # lames minces selon Y
 		basis = Basis(Vector3.BACK.cross(z), Vector3.BACK, z)
-	var middle: float = {"sword": -0.43, "dagger": -0.2, "spear": -0.6, "axe": -0.35}.get(weapon, 0.0)
+	var middle: float = Rules.WEAPONS.get(weapon, {}).get("middle", 0.0)
 	var belly := 0.12 if weapon == "bow" else 0.0
 	return Transform3D(basis, center - basis * Vector3(0, belly, middle))
 
@@ -372,19 +379,19 @@ static func strike_keys(weapon: String) -> Array:
 
 
 func _attack_pose(p: Dictionary) -> void:
-	var windup: float = Rules.WEAPONS[attack_weapon].windup
+	var wind := windup()
 	var keys := strike_keys(attack_weapon)
 	var rest := _key(p.ra, p.la, p.hand, p.twist, p.lean, p.lunge)
 	var now: Array
-	if attack < windup:
-		var k := attack / windup
+	if attack < wind:
+		var k := attack / wind
 		if k < RAISE:
 			now = _mix(rest, keys[0], ease(k / RAISE, 0.5))
 		else:
 			var fall := (k - RAISE) / (1.0 - RAISE)
 			now = _mix(keys[0], keys[1], fall * fall)
 	else:
-		now = _mix(keys[1], rest, smoothstep(0.0, 1.0, (attack - windup) / Rules.RECOVERY))
+		now = _mix(keys[1], rest, smoothstep(0.0, 1.0, (attack - wind) / Rules.RECOVERY))
 	p.ra = now[0]
 	p.la = now[1]
 	p.hand = now[2]
