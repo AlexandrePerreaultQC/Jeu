@@ -249,9 +249,9 @@ static func _house(b: Dictionary) -> Dictionary:
 			continue
 		var room: Rect2 = wing.rect
 		var centre := room.get_center()
-		var shared := room.grow(-t).intersection(Rect2(inner.position.x, main.end.y - t,
-				inner.size.x, t * 2.0))
-		_floor(plan, _box(shared.position.x, low, main.end.y - t, shared.end.x, up, main.end.y + t), "plank")
+		# Le raccord, sur la largeur commune aux deux intérieurs.
+		_floor(plan, _box(maxf(room.position.x + t, inner.position.x), low, main.end.y - t,
+				minf(room.end.x - t, inner.end.x), up, main.end.y + t), "plank")
 		var deep := room.grow(-t)
 		_floor(plan, _box(deep.position.x, low, main.end.y + t, deep.end.x, up, deep.end.y), "plank")
 		var door := _chain(plan, [Vector3(centre.x, up, maxf(c.y, out)), Vector3(centre.x, up, centre.y)])
