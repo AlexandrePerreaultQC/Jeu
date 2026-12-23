@@ -19,6 +19,7 @@ const RIVER_DEPTH := 1.0
 const BANK_SLOPE := 0.55
 const ROAD_GRADE_REACH := 14.0       ## demi-largeur adoucie autour d'une route
 const ROAD_MAX_GRADE := 0.65         ## dénivelé par mètre entre deux points de route
+const LEVEL_REACH := 30.0            ## jusqu'où le replat d'un lieu peut changer le sol
 
 ## Par niveau : nombre de villages, rayon, bande de distance au rivage, maisons (nombre, sorte).
 const TIERS := {
@@ -57,10 +58,13 @@ func _run(seed_value: int) -> IslandData:
 	_place_castle()
 	_place_houses()
 	_place_stairs()
-	_place_places()
+	_place_places(false)
 	_mark_blocked()
 	_place_spawns()
 	_grow_trees()
+	_place_places(true) # après les départs et la forêt : ni l'un ni l'autre ne changent
+	_mark_blocked()
+	_clear_late_places()
 	_grow_bushes()
 	_grow_grass()
 	return d
@@ -768,21 +772,24 @@ func _level_site(p: Vector2, size: Vector3, rot: float) -> bool:
 
 # --- Lieux isolés ----------------------------------------------------------
 
-## Chalets, scieries... (place_catalog.gd). Un hasard à part : ces lieux ne déplacent ni les
-## villages ni les départs.
-func _place_places() -> void:
+## Chalets, scieries, ruines... (place_catalog.gd). Un hasard à part : ces lieux ne déplacent
+## ni les villages ni les départs. late : ceux placés après les départs et la forêt.
+func _place_places(late: bool) -> void:
 	var local := RandomNumberGenerator.new()
-	local.seed = hash([d.seed_value, "places"])
+	local.seed = hash([d.seed_value, "late" if late else "places"])
 	var forest := _noise(6, 170.0, 2) # le même bruit que les arbres
 	for kind: String in PlaceCatalog.PLACES:
 		var spec: Dictionary = PlaceCatalog.PLACES[kind]
+		if spec.get("late", false) != late:
+			continue
+		var shore: bool = spec.get("shore", false)
 		for k in int(spec.count):
 			var zone: Array = spec.zones[k % spec.zones.size()]
 			var best := Vector2.INF
 			var best_score := -INF
 			var found := 0
 			for attempt in 1500:
-				var p := Vector2.from_angle(local.randf() * TAU) \
+				var p := _shore_point(local, spec) if shore else Vector2.from_angle(local.randf() * TAU) \
 						* local.randf_range(spec.gap.castle, PlaceCatalog.FARTHEST)
 				if not _place_fits(p, spec, zone):
 					continue
@@ -797,8 +804,18 @@ func _place_places() -> void:
 				_build_place(kind, spec, best, local)
 
 
+## Un point de la plage, à quelques mètres de l'eau.
+func _shore_point(local: RandomNumberGenerator, spec: Dictionary) -> Vector2:
+	var dir := Vector2.from_angle(local.randf() * TAU)
+	var r := HALF - 8.0
+	while r > 300.0 and d.height_at(dir.x * r, dir.y * r) < spec.height[0]:
+		r -= 2.0
+	return dir * (r - local.randf_range(0.0, 8.0))
+
+
 func _place_fits(p: Vector2, spec: Dictionary, zone: Array) -> bool:
 	var gap: Dictionary = spec.gap
+	var shore: bool = spec.get("shore", false)
 	var i := d.index_at(p.x, p.y)
 	if d.inland[i] < zone[0] or d.inland[i] > zone[1] or d.heights[i] < spec.height[0] or d.heights[i] > spec.height[1] \
 			or d.river_dist[i] < gap.river or d.road_dist[i] < gap.road or p.length() < gap.castle:
@@ -809,25 +826,33 @@ func _place_fits(p: Vector2, spec: Dictionary, zone: Array) -> bool:
 	for other in d.places:
 		if p.distance_to(other.pos) < gap.place:
 			return false
-	# Les départs sont sur la plage, droit vers le large.
-	var dir := p.normalized()
-	var r := HALF - 8.0
-	while r > 300.0 and d.height_at(dir.x * r, dir.y * r) < 1.0:
-		r -= 4.0
-	if r - p.length() < gap.spawn:
-		return false
-	# Terrain doux sur tout le replat et un peu autour.
+	if spec.get("late", false): # les départs sont déjà là
+		for s in d.spawns:
+			if Vector2(s.x, s.z).distance_to(p) < gap.spawn:
+				return false
+	else:
+		# Les départs sont sur la plage, droit vers le large.
+		var dir := p.normalized()
+		var r := HALF - 8.0
+		while r > 300.0 and d.height_at(dir.x * r, dir.y * r) < 1.0:
+			r -= 4.0
+		if r - p.length() < gap.spawn:
+			return false
+	# Terrain doux sur tout le replat et un peu autour (au bord de l'eau, un peu d'eau).
 	var reach: float = Vector2(spec.pad).length() * 0.5 + 6.0
+	var floor_y := -2.0 if shore else 1.5
 	for ring: float in [0.0, 0.55, 1.0]:
 		for s in 8:
 			var q := p + Vector2.from_angle(s * TAU / 8.0) * reach * ring
-			if d.slope_at(q.x, q.y) > spec.slope or d.height_at(q.x, q.y) < 1.5:
+			if d.slope_at(q.x, q.y) > spec.slope or d.height_at(q.x, q.y) < floor_y:
 				return false
 	return true
 
 
 func _build_place(kind: String, spec: Dictionary, p: Vector2, local: RandomNumberGenerator) -> void:
 	var turn := local.randf() * TAU
+	if spec.get("shore", false): # la porte vers les terres, un peu de travers
+		turn = atan2(-p.x, -p.y) + (turn / TAU - 0.5) * 0.9
 	var pad: Vector2 = spec.pad
 	if not _level_site(p, Vector3(pad.x, 0.0, pad.y), turn):
 		return
@@ -850,6 +875,22 @@ func _in_place(p: Vector2) -> bool:
 		if p.distance_to(place.pos) < float(PlaceCatalog.PLACES[place.kind].clear):
 			return true
 	return false
+
+
+## Les lieux tardifs retirent les arbres de leur clairière, et ceux qui restent tout près
+## suivent le terrain aplani.
+func _clear_late_places() -> void:
+	var late := d.places.filter(func(p: Dictionary) -> bool:
+			return PlaceCatalog.PLACES[p.kind].get("late", false))
+	var kept: Array[Dictionary] = []
+	for tree in d.trees:
+		var at := Vector2(tree.pos.x, tree.pos.z)
+		if _in_place(at):
+			continue
+		if late.any(func(p: Dictionary) -> bool: return at.distance_to(p.pos) < LEVEL_REACH):
+			tree.pos.y = d.height_at(at.x, at.y) - 0.15
+		kept.append(tree)
+	d.trees = kept
 
 
 func _mark_blocked() -> void:

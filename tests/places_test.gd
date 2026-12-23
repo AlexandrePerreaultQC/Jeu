@@ -10,6 +10,8 @@ const MatchSim := preload("res://src/game/match_sim.gd")
 const IslandView := preload("res://src/world/island_view.gd")
 
 const ISLANDS := 4 ## îles examinées, à partir de celle demandée
+const RUINS := ["ruin_tower", "ruin_chapel"]
+const SITES := ["ruin_tower", "ruin_chapel"]
 
 
 func _tests() -> void:
@@ -25,6 +27,9 @@ func _tests() -> void:
 	_test_bot_opens()
 	_test_network()
 	_test_lids()
+	_test_site_numbers()
+	_test_site_collisions()
+	_test_bot_loots_sites()
 
 
 ## Nombre et place des lieux ; porte dégagée et reliée à pied au château.
@@ -331,3 +336,95 @@ func _test_lids() -> void:
 	view.set_open_chests({})
 	_check(view.lids[0].transform.is_equal_approx(before), "couvercle mal refermé")
 	view.free()
+
+
+# --- Ruines, épaves et camps ------------------------------------------------
+
+## La première maison de l'île qui est un lieu de cette sorte.
+func _site_home(sim: MatchSim, kind: String) -> Dictionary:
+	for place in sim.data.places:
+		if place.kind == kind:
+			for home: Dictionary in sim.ground.homes.list:
+				if home.index == place.building:
+					return home
+	_check(false, "aucun lieu %s" % kind)
+	return {}
+
+
+func _chest_of(sim: MatchSim, home: Dictionary) -> Dictionary:
+	for chest in sim.chests.list:
+		if chest.home == home.id:
+			return chest
+	_check(false, "lieu sans coffre")
+	return {}
+
+
+## Assez de ruines, d'épaves et de camps sur chaque île, là où il faut.
+func _test_site_numbers() -> void:
+	for s in range(_seed, _seed + ISLANDS):
+		var d := _data if s == _seed else IslandGenerator.generate(s)
+		var of := func(kinds: Array) -> Array:
+			return d.places.filter(func(p: Dictionary) -> bool: return p.kind in kinds)
+		var ruins: int = of.call(RUINS).size()
+		_check(ruins >= 3 and ruins <= 4, "île %d : %d ruines" % [s, ruins])
+		for p: Dictionary in of.call(RUINS):
+			_check(d.zone_tier(p.pos.x, p.pos.y) >= 2, "île %d : ruine sur la côte" % s)
+		var reach := d.walk_field()
+		for spawn in d.spawns:
+			_check(reach[d.index_at(spawn.x, spawn.z)] >= 0, "île %d : départ coupé du château" % s)
+
+
+## Les mêmes murs bloquent les pas et les flèches ; le coffre reste accessible.
+func _test_site_collisions() -> void:
+	_arena()
+	var sim := _server.sim
+	for kind: String in SITES:
+		var home := _site_home(sim, kind)
+		if home.is_empty():
+			continue
+		for box: AABB in home.plan.walls:
+			# Au-dessus de la hauteur du lieu, les flèches ne regardent plus.
+			_check(box.end.y <= home.size.y + 0.001, "%s : bloc plus haut que le lieu %s" % [kind, box])
+			var c := box.get_center()
+			if box.position.y < 1.5 and box.end.y > 0.6:
+				var p: Vector3 = home.xf * Vector3(c.x, 0, c.z)
+				_check(not sim.ground.is_free(p.x, p.z), "%s : on traverse un mur %s" % [kind, box])
+			# Une flèche tirée droit à travers s'arrête.
+			var along := Vector3(0, 0, 1) if box.size.x >= box.size.z else Vector3(1, 0, 0)
+			var a: Vector3 = home.xf * (c - along * 1.2)
+			var b: Vector3 = home.xf * (c + along * 1.2)
+			_check(sim.ground.ray_hit(a, b) < 0.999, "%s : une flèche traverse %s" % [kind, box])
+		var chest := _chest_of(sim, home)
+		var path := _server.nav.path(home.outside, chest.stand, 2000)
+		_check(not path.is_empty() and sim.ground.is_free(chest.stand.x, chest.stand.y),
+				"%s : coffre inaccessible" % kind)
+		# Les bots vont tout droit de la porte, ou du milieu, au coffre et au butin.
+		var goals: Array[Vector2] = [chest.stand]
+		for spot: Vector2 in home.plan.spots:
+			var p: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
+			goals.append(Vector2(p.x, p.z))
+		for goal in goals:
+			_check(sim.ground.homes.walk_clear(home.inside, goal) and sim.ground.is_free(goal.x, goal.y),
+					"%s : meuble entre la porte et %s" % [kind, home.inv * Vector3(goal.x, 0, goal.y)])
+		# Au-dessus d'un lieu à ciel ouvert, rien n'arrête les flèches.
+		var top: Vector3 = home.xf * Vector3(0, 8.0, 0)
+		_check(sim.ground.line_clear(top, top + Vector3(6, 0.5, 6)), "%s : un toit invisible" % kind)
+
+
+func _test_bot_loots_sites() -> void:
+	for kind: String in SITES:
+		var f := _arena(0)
+		var sim := _server.sim
+		sim.fighters[1].human = true
+		for id: int in sim.loot.keys():
+			sim.remove_loot(id)
+		var home := _site_home(sim, kind)
+		var chest := _chest_of(sim, home)
+		f.pos = _at(home.outside)
+		f.weapons[0] = "sword"
+		chest.items = [["armor", "", 1]]
+		for other in sim.chests.list:
+			other.open = other != chest
+		_run_for(15.0)
+		_check(chest.open, "%s : le bot n'ouvre pas le coffre" % kind)
+		_check(f.armor == 1, "%s : le bot ne ramasse pas le butin" % kind)

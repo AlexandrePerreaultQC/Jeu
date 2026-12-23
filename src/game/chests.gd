@@ -64,7 +64,11 @@ func setup(sim: RefCounted) -> void:
 			chest.village = -1 if home.vacant else home.village
 			chest.items = _village_items(sim.rng, sim.data.villages[home.village].tier)
 		elif places.has(home.index):
-			chest.items = _place_items(sim.rng, PlaceCatalog.PLACES[places[home.index]].loot)
+			var loot: Dictionary = PlaceCatalog.PLACES[places[home.index]].loot
+			if loot.has("chest_sector"):
+				chest.items = _sector_items(sim, Vector2(home.xf.origin.x, home.xf.origin.z), loot)
+			else:
+				chest.items = _place_items(sim.rng, loot)
 
 
 static func _village_items(rng: RandomNumberGenerator, tier: int) -> Array:
@@ -79,6 +83,15 @@ static func _village_items(rng: RandomNumberGenerator, tier: int) -> Array:
 	var out := []
 	for k in count:
 		out.append(LootTable.item_for(rng, tier, LootTable.roll(rng, CHANCES)))
+	return out
+
+
+## Comme dans les villages du secteur, `chest_sector` niveaux au-dessus.
+static func _sector_items(sim: RefCounted, at: Vector2, loot: Dictionary) -> Array:
+	var tier := clampi(sim.data.zone_tier(at.x, at.y) + int(loot.chest_sector), 1, 3)
+	var out := []
+	for k in sim.rng.randi_range(loot.chest[0], loot.chest[1]):
+		out.append(LootTable.item_for(sim.rng, tier, LootTable.roll(sim.rng, CHANCES)))
 	return out
 
 

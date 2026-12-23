@@ -6,6 +6,11 @@ extends RefCounted
 ## size_min, size_max : longueur, hauteur des murs, profondeur (m)
 ## door_at, front, back, right, left : positions sur le mur, en part de sa demi-longueur
 ## furniture : [sorte, mur d'appui (x, z : -1, 0 ou 1), décalage depuis ce mur, taille]
+## blocks : lieu à ciel ouvert (ruine, épave, camp), sans toit : ses murs sont ces boîtes
+## (format : BuildingPlan._expand), ses meubles se posent au coin (x, z) donné, et « spots »
+## sont ses points de butin. outline : contour réel du lieu (sol et « dedans »), sinon tout le rectangle.
+## Il faut un passage devant (+z) et un milieu libre : les bots
+## entrent par là. floor_color : couleur du sol.
 ## hearth_side : mur du feu (1 : fond, 3 : gauche), absent sans âtre ; roof : pente du toit
 ## upstairs : hauteur du plancher de l'étage (voir deck_plan.gd), absent sans étage
 ## wall_colors, roof_colors : deux extrêmes entre lesquels chaque maison est tirée
@@ -97,5 +102,55 @@ const HOMES := {
 			["chest", Vector2(-1, 1), Vector2(0, -0.8), Vector3(1.2, 0.65, 0.8)],
 			["barrel", Vector2(1, 1), Vector2(-0.8, -0.8), Vector3(0.75, 0.95, 0.75)],
 		],
+	},
+	# Lieux à ciel ouvert. Blocs : [matière, x0, z0, x1, z1, haut] (ou bas, haut).
+	"ruin_tower": {
+		"size_min": Vector3(9.0, 7.4, 9.0), "size_max": Vector3(9.0, 7.4, 9.0),
+		"wall": 0.8, "door_at": 0.0, "door_w": 2.6, "door_h": 3.0,
+		"floor_color": Color(0.47, 0.45, 0.40), "map_color": Color(0.55, 0.53, 0.50),
+		"blocks": [
+			["stone", -4.5, 3.7, -1.3, 4.5, 3.2], ["stone", 1.3, 3.7, 4.5, 4.5, 2.2],
+			["stone", -4.5, -4.5, 0.0, -3.7, 6.2], ["stone", 0.0, -4.5, 4.5, -3.7, 4.4],
+			["stone", -4.5, -3.7, -3.7, 0.0, 5.2], ["stone", -4.5, 0.0, -3.7, 1.5, 1.2],
+			["stone", -4.5, 1.5, -3.7, 3.7, 3.4],
+			["stone", 3.7, -3.7, 4.5, -1.0, 3.0], ["stone", 3.7, 1.2, 4.5, 3.7, 1.6],
+			["rubble", 2.0, -3.7, 3.7, -2.4, 0.9],
+			# Sommets ébréchés : des chicots restés debout.
+			["stone", -4.5, -4.5, -3.0, -3.7, 6.2, 7.3], ["stone", -1.9, -4.5, -0.9, -3.7, 6.2, 6.7],
+			["stone", 1.2, -4.5, 2.1, -3.7, 4.4, 5.3], ["stone", -4.5, -2.6, -3.7, -1.7, 5.2, 6.1],
+			["stone", -4.5, 3.7, -3.4, 4.5, 3.2, 4.3], ["stone", -2.4, 3.7, -1.3, 4.5, 3.2, 3.7],
+			["stone", 3.6, 3.7, 4.5, 4.5, 2.2, 2.9], ["stone", 3.7, -3.7, 4.5, -2.5, 3.0, 3.6],
+		],
+		"furniture": [["chest", Vector2.ZERO, Vector2(-2.9, -3.65), Vector3(1.1, 0.6, 0.7)]],
+		"spots": [Vector2(-1.6, -0.5), Vector2(1.6, 0.3), Vector2(0.0, -1.8), Vector2(0.9, 1.5)],
+	},
+	"ruin_chapel": {
+		"size_min": Vector3(9.0, 5.4, 13.0), "size_max": Vector3(9.0, 5.4, 13.0),
+		"wall": 0.7, "door_at": 0.0, "door_w": 2.2, "door_h": 3.0,
+		"floor_color": Color(0.52, 0.49, 0.42), "map_color": Color(0.60, 0.57, 0.52),
+		"blocks": [
+			["stone", -4.5, 5.8, -1.1, 6.5, 4.2], ["stone", 1.1, 5.8, 4.5, 6.5, 3.6],
+			["stone", -1.1, 5.8, 1.1, 6.5, 3.0, 3.6],
+			["stone", -4.5, -6.5, -1.2, -5.8, 3.6], ["stone", 1.2, -6.5, 4.5, -5.8, 3.0],
+			["stone", -1.2, -6.5, 1.2, -5.8, 1.6], ["stone", -1.2, -6.5, -0.7, -5.8, 1.6, 4.6],
+			["stone", 0.7, -6.5, 1.2, -5.8, 1.6, 4.6], ["stone", -1.2, -6.5, 1.2, -5.8, 4.6, 5.4],
+			["stone", -4.5, -5.8, -3.8, -3.2, 3.8], ["stone", -4.5, -3.2, -3.8, -1.8, 1.1],
+			["stone", -4.5, -1.8, -3.8, 0.2, 3.0], ["stone", -4.5, 2.0, -3.8, 5.8, 2.0],
+			["stone", 3.8, -5.8, 4.5, -4.0, 2.4], ["stone", 3.8, -4.0, 4.5, -2.6, 1.1],
+			["stone", 3.8, -2.6, 4.5, 0.0, 4.6], ["stone", 3.8, 0.0, 4.5, 1.6, 1.1],
+			["stone", 3.8, 1.6, 4.5, 3.2, 3.4], ["stone", 3.8, 4.2, 4.5, 5.8, 1.4],
+			# Restes du pignon et pierres du haut.
+			["stone", -4.5, 5.8, -3.0, 6.5, 4.2, 4.9], ["stone", -2.4, 5.8, -1.6, 6.5, 4.2, 4.5],
+			["stone", 1.1, 5.8, 2.2, 6.5, 3.6, 4.3], ["stone", -4.5, -5.8, -3.8, -5.0, 3.8, 4.5],
+			["stone", 3.8, -1.6, 4.5, -0.7, 4.6, 5.3],
+		],
+		"furniture": [
+			["altar", Vector2.ZERO, Vector2(-1.0, -5.5), Vector3(2.0, 0.95, 0.8)],
+			["chest", Vector2.ZERO, Vector2(1.9, -5.7), Vector3(1.1, 0.6, 0.7)],
+			["bench", Vector2.ZERO, Vector2(-3.7, -2.0), Vector3(1.8, 0.45, 0.5)],
+			["bench", Vector2.ZERO, Vector2(-3.7, 0.6), Vector3(1.8, 0.45, 0.5)],
+			["bench", Vector2.ZERO, Vector2(2.0, -0.8), Vector3(1.8, 0.45, 0.5)],
+		],
+		"spots": [Vector2(-1.8, -1.0), Vector2(1.6, 1.2), Vector2(0.0, -3.0), Vector2(-0.9, 2.4)],
 	},
 }
