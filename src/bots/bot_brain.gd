@@ -7,6 +7,7 @@ const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const Weather := preload("res://src/world/weather.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
+const Trading := preload("res://src/game/trading.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
@@ -56,6 +57,9 @@ const FLEE_ROLL := 0.5
 const THREAT_MARGIN := 40.0  ## menace aussi près d'un village : on n'y retourne pas après la fuite
 const BEAST_SIGHT := 14.0   ## une bête dangereuse aussi près est un ennemi
 const BOLD_THIEF := 0.3      ## les bots sous ce niveau volent même devant témoin
+const TRADE_SIGHT := 25.0    ## détour accepté pour un marchand
+const TRADE_AGAIN := 1.5     ## secondes entre deux échanges
+const TRADE_WORTH := 2.0     ## intérêt minimal de ce qu'on y gagne
 const HORSE_SIGHT := 35.0    ## détour accepté pour une monture
 const HORSE_TRIP := 90.0     ## trajet le plus court qui en vaut une
 const HORSE_PATIENCE := 12.0 ## secondes pour l'atteindre
@@ -402,7 +406,11 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	if _pick_loot(sim, nav, pos):
 		return
 
-	# 5. Voyager.
+	# 5. Le marchand voisin.
+	if _find_trade(sim, nav, pos):
+		return
+
+	# 6. Voyager.
 	_travel(sim, nav, pos, safe)
 
 
@@ -828,6 +836,42 @@ func _travel(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> void:
 		_patrol = (_patrol + 1) % 8
 	_move = Move.FIELD
 	_to_gates = true
+
+
+## Troque ce qu'il a en trop contre mieux. Jamais son arme, qu'il préfère garder.
+func _find_trade(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
+	if f.wanted or f.mount != null:
+		return false
+	for c in sim.population.near(f.pos, TRADE_SIGHT):
+		if c.deals.is_empty() or _ignored.get(-c.id, 0.0) > sim.time:
+			continue
+		for k: int in c.deals.size():
+			var deal: Dictionary = c.deals[k]
+			if deal.give[0] == "weapon" or not _gains(deal):
+				continue
+			mode = Mode.LOOT
+			_run = false
+			_loot_gap = pos.distance_to(_flat(c.pos))
+			if _loot_gap <= Trading.REACH - 0.5:
+				_move = Move.NONE
+				f.intent.trade = k
+				_ignored[-c.id] = sim.time + TRADE_AGAIN
+			elif not _approach(nav, pos, _flat(c.pos)):
+				_ignored[-c.id] = sim.time + 60.0
+				return false
+			return true
+	return false
+
+
+func _gains(deal: Dictionary) -> bool:
+	if Trading.problem(deal, Trading.belongings(f)) != "":
+		return false
+	if deal.give[0] == "arrows" and _ranged_slot() >= 0:
+		return false
+	# Entre deux soins, le plus fort ; l'équipement vaut toujours ses soins.
+	if Rules.CONSUMABLES.has(deal.get[0]) and Rules.CONSUMABLES.has(deal.give[0]):
+		return float(Rules.CONSUMABLES[deal.get[0]].heal) > float(Rules.CONSUMABLES[deal.give[0]].heal)
+	return _worth({"kind": deal.get[0], "item": deal.get[1], "amount": deal.get[2]}) >= TRADE_WORTH
 
 
 ## Va chercher une monture libre toute proche, si le trajet est long.

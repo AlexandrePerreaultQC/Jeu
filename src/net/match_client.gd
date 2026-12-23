@@ -20,6 +20,7 @@ signal fighter_rolled(id: int, dir: Vector3)
 signal too_tired
 signal heal_interrupted
 signal creature_slain(id: int, by: int, kind: String)
+signal traded ## un échange est conclu
 signal crime_seen(crime: String) ## « theft » ou « assault » : on devient recherché
 
 var data: IslandData
@@ -33,12 +34,13 @@ var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking"
 ## heal_left, heal_item, cooldown, kills, rank, alive,
 ## shield, stamina, windup, recover, stagger, roll_left, guard, guard_lock, stowed_cooldown,
 ## draw (secondes d'arc bandé, -1 sinon), hidden, wanted,
-## mount (sorte de sa monture, "" à pied), mount_hp}
+## mount (sorte de sa monture, "" à pied), mount_hp,
+## trade ({} loin d'un marchand, sinon {id, kind, deals}, voir trading.gd)}
 var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
 		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "kills": 0, "rank": 0, "alive": true,
 		"shield": 0, "stamina": 100.0, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,
-		"hidden": false, "wanted": false, "mount": "", "mount_hp": 0.0}
+		"hidden": false, "wanted": false, "mount": "", "mount_hp": 0.0, "trade": {}}
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
 ## shield, guard, stagger, draw, stowed (arme rangée, "" sinon), mount}
 var fighters := {}
@@ -93,7 +95,7 @@ func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3
 			"block": block}
 
 
-## action : « pickup », « slot », « heal », « roll », « swap », « drop » ou « mount ».
+## action : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
 func send_action(action: String, value: int) -> void:
 	if _link != null:
 		_link.send({"k": "act", "a": action, "v": value})
@@ -180,6 +182,8 @@ func _read_event(e: Dictionary) -> void:
 			_kinds[e.id] = e.kind
 			creatures.erase(e.id)
 			creature_slain.emit(e.id, e.by, e.kind)
+		"traded":
+			traded.emit()
 		"crime":
 			crime_seen.emit(e.crime)
 		"died":

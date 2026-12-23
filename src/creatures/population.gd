@@ -7,6 +7,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Creature := preload("res://src/creatures/creature.gd")
 const Riding := preload("res://src/game/riding.gd")
+const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
 const FIRST_ID := 1001
@@ -111,6 +112,7 @@ func _add(sim: RefCounted, kind: String, p: Vector2, group: int, village: int) -
 	c.group = group
 	c.village = village
 	c.heading = rng.randf() * TAU
+	c.deals = Trading.stock(kind, rng)
 	list.append(c)
 	_enter(c)
 	return c

@@ -5,11 +5,12 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
+const Trading := preload("res://src/game/trading.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
 const CreatureDirector := preload("res://src/creatures/creature_director.gd")
 
-const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount"]
+const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
 const PUBLIC_EVENTS := ["died", "gates", "over"]
 
 var sim: MatchSim
@@ -71,7 +72,7 @@ func tick() -> void:
 
 
 func _concerns(e: Dictionary, f: Fighter) -> bool:
-	if e.t == "tired" or e.t == "interrupted" or e.t == "crime":
+	if e.t == "tired" or e.t == "interrupted" or e.t == "crime" or e.t == "traded":
 		return e.id == f.id
 	if e.t in PUBLIC_EVENTS or e.get("id", 0) == f.id or e.get("by", 0) == f.id:
 		return true
@@ -107,7 +108,8 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
 			"hidden": sim.is_hidden(f), "wanted": f.wanted,
 			"mount": f.mount.kind if f.mount != null else "",
-			"mount_hp": f.mount.hp if f.mount != null else 0.0}
+			"mount_hp": f.mount.hp if f.mount != null else 0.0,
+			"trade": Trading.offer(sim, f)}
 	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"creatures": sim.population.infos(f.pos, Rules.SEE_CREATURES)}
@@ -142,6 +144,8 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 		elif a == "roll" and v >= 0 and v < 360:
 			f.intent.roll = true
 			f.intent.roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(v))
+		elif a == "trade" and v >= 0 and v < Trading.DEALS:
+			f.intent.trade = v
 		elif a == "mount":
 			f.intent.mount = true
 		elif a == "swap":

@@ -55,6 +55,11 @@ func _add_outfit(mb: MeshBuilder, level: int) -> void:
 			mb.box(id, Vector3(-0.33, 1.38, -0.21), Vector3(0.33, 1.5, 0.21), FUR)
 			mb.box(id, Vector3(-0.05, 1.16, -0.315), Vector3(0.05, 1.27, -0.2), LootView.GOLD)
 			mb.box(id, Vector3(0.24, 0.72, -0.12), Vector3(0.36, 0.9, 0.04), LootView.GOLD.darkened(0.3))
+		"pedlar": # hotte chargée sur le dos
+			mb.box(id, Vector3(-0.27, 0.85, 0.17), Vector3(0.27, 1.62, 0.48), LEATHER.lightened(0.15))
+			mb.box(id, Vector3(-0.31, 1.62, 0.13), Vector3(0.31, 1.76, 0.52), STRAW)
+			mb.box(id, Vector3(-0.24, 1.76, 0.2), Vector3(0.05, 1.92, 0.42), Color(0.62, 0.25, 0.18))
+			mb.box(id, Vector3(0.24, 0.72, -0.12), Vector3(0.36, 0.9, 0.04), LootView.GOLD.darkened(0.3))
 		"militia": # baudrier
 			mb.hexa(id, [Vector3(-0.25, 0.92, -0.225), Vector3(-0.13, 0.92, -0.225), Vector3(-0.13, 0.92, -0.19), Vector3(-0.25, 0.92, -0.19)],
 					[Vector3(0.13, 1.45, -0.225), Vector3(0.25, 1.45, -0.225), Vector3(0.25, 1.45, -0.19), Vector3(0.13, 1.45, -0.19)], LEATHER)

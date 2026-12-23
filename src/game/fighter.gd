@@ -18,6 +18,7 @@ class Intent extends RefCounted:
 	var slot := -1                 ## 0 ou 1 : arme à prendre en main
 	var heal := false
 	var heal_item := ""            ## sorte de soin voulue, "" : la mieux adaptée
+	var trade := -1                ## échange voulu avec le marchand voisin
 	var mount := false             ## monter à cheval ou en descendre
 	var drop := -1                 ## 0, 1 : arme à jeter ; 2 et plus : objet du sac
 	# Humains seulement : position proposée par le client.

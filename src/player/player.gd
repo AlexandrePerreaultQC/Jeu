@@ -7,7 +7,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 
-## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap », « drop » ou « mount ».
+## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
 signal action_requested(action: String, value: int)
 
 const WALK_SPEED := 4.2
@@ -61,6 +61,8 @@ var targets := PackedVector3Array()  ## pieds des combattants vus, pour la visé
 ## Qualités de ma monture (`ride` du catalogue), {} à pied.
 var ride := {}
 var ride_heading := 0.0     ## la monture regarde où elle va, le cavalier où il vise
+
+var trading := false        ## le panneau d'échange est ouvert : 1 à 4 choisissent
 
 var flying := false
 var swimming := false
@@ -157,8 +159,10 @@ func saddle() -> float:
 	return ride.get("saddle", 0.0)
 
 
-func _read_mount() -> void:
+## Monture et marchand, d'après le serveur.
+func _read_state() -> void:
 	var before := ride.is_empty()
+	trading = trading and controls_enabled and not combat.get("trade", {}).is_empty()
 	ride = Riding.stats(combat.get("mount", ""))
 	if before and not ride.is_empty():
 		ride_heading = heading
@@ -274,7 +278,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			# 1, 2 : armes ; 3, 4, 5 : soins (ordre de Rules.CONSUMABLES). G tenu : jeter.
 			var number: int = NUMBER_KEYS.find(event.physical_keycode)
 			if number >= 0:
-				if _key(KEY_G):
+				if trading:
+					if number < combat.trade.deals.size():
+						action_requested.emit("trade", number)
+				elif _key(KEY_G):
 					action_requested.emit("drop", number)
 				elif number < 2:
 					action_requested.emit("slot", number)
@@ -283,6 +290,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			match event.physical_keycode:
 				KEY_E:
 					action_requested.emit("pickup", 0)
+				KEY_T:
+					trading = not trading and not combat.get("trade", {}).is_empty()
 				KEY_F:
 					action_requested.emit("mount", 0)
 				KEY_H:
@@ -413,7 +422,7 @@ func _update_aim(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if local_control:
 		_read_keyboard()
-	_read_mount()
+	_read_state()
 	_update_aim(delta)
 	if flying:
 		_roll_wait = 0.0

@@ -5,6 +5,7 @@ extends CanvasLayer
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Trading := preload("res://src/game/trading.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Compass := preload("res://src/ui/compass.gd")
@@ -34,6 +35,7 @@ const GOLD := Color(1.0, 0.82, 0.30)
 const THEFT := Color(1.0, 0.58, 0.32)
 const HEALTH := Color(0.35, 0.80, 0.35)
 const STAMINA := Color(0.96, 0.82, 0.18)
+const FADED := Color(0.62, 0.61, 0.58)
 const HORSE := Color(0.62, 0.42, 0.22)
 const STAMINA_LOW := Color(0.88, 0.50, 0.12) ## plus assez pour une roulade
 const TIRED_SECONDS := 0.8
@@ -66,6 +68,9 @@ var _stamina_label: Label
 var _horse_bar: ProgressBar  ## vie de la monture
 var _horse_label: Label
 var _mount_label: Label      ## invitation à monter
+var _trade_panel: PanelContainer
+var _trade_title: Label
+var _trade_lines: Array[Label] = []
 var _tired := 0.0
 var _call_label: Label
 var _call_time := 0.0
@@ -126,6 +131,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.match_over.connect(_on_over)
 		client.fighter_blocked.connect(_on_blocked)
 		client.too_tired.connect(_on_tired)
+		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
 		client.crime_seen.connect(_on_crime)
 		client.headshot.connect(_on_headshot)
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
@@ -310,6 +316,20 @@ func _build_game() -> void:
 	_mount_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_game.add_child(_mount_label)
 	_anchor(_mount_label, Vector2(0.5, 0.5), Vector2(0, 134))
+
+	_trade_panel = PanelContainer.new()
+	_trade_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_trade_panel.add_theme_stylebox_override("panel", _style(PANEL, GOLD))
+	_trade_panel.custom_minimum_size = Vector2(620, 0)
+	_trade_panel.visible = false
+	_game.add_child(_trade_panel)
+	_anchor(_trade_panel, Vector2(0.5, 0.5), Vector2(0, 175))
+	var stall := _box(_trade_panel, 6)
+	_trade_title = _centered(stall, 22, GOLD)
+	for k in Trading.DEALS:
+		var line := _label(20, TEXT)
+		stall.add_child(line)
+		_trade_lines.append(line)
 
 	_crosshair = Control.new()
 	_full(_crosshair, _game)
@@ -695,6 +715,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_call_label.visible = _call_time > 0.0
 	_call_label.modulate.a = clampf(_call_time * 3.0, 0.0, 1.0)
 	_update_mount(me, p)
+	_update_trade(me)
 	_update_pickup(me, p)
 	_crosshair.queue_redraw()
 
@@ -811,6 +832,31 @@ func _update_stamina(delta: float, me: Dictionary) -> void:
 	_stamina_label.text = "Trop fatigué !" if _tired > 0.0 else "Endurance"
 
 
+## Les échanges du marchand voisin, ou l'invitation à les voir.
+func _update_trade(me: Dictionary) -> void:
+	var trade: Dictionary = me.get("trade", {})
+	var open: bool = not trade.is_empty() and _player.get("trading") == true
+	_trade_panel.visible = open
+	if trade.is_empty():
+		return
+	if not open:
+		_mount_label.visible = true
+		_mount_label.text = "T : échanger avec %s" % Catalog.KINDS[trade.kind].name
+		return
+	_mount_label.visible = false
+	_trade_title.text = "%s — T : fermer" % Catalog.title(trade.kind)
+	for k in _trade_lines.size():
+		var line := _trade_lines[k]
+		line.visible = k < trade.deals.size()
+		if not line.visible:
+			continue
+		var deal: Dictionary = trade.deals[k]
+		var why := Trading.problem(deal, me)
+		line.text = "%d · Donner %s  →  recevoir %s%s" % [k + 1, Trading.label(deal.give),
+				Trading.label(deal.get), "" if why == "" else "  (%s)" % why]
+		line.add_theme_color_override("font_color", TEXT if why == "" else FADED)
+
+
 ## Vie de la monture, ou invitation à monter sur la plus proche.
 func _update_mount(me: Dictionary, p: Vector3) -> void:
 	var kind: String = me.get("mount", "")
@@ -834,7 +880,7 @@ func _update_mount(me: Dictionary, p: Vector3) -> void:
 ## L'objet que la touche E prendra ; à défaut, le plus proche à portée et pourquoi
 ## il reste au sol.
 func _update_pickup(me: Dictionary, p: Vector3) -> void:
-	if me.get("mount", "") != "": # en selle, on ne ramasse rien
+	if me.get("mount", "") != "" or _trade_panel.visible: # en selle, on ne ramasse rien
 		_pickup_label.visible = false
 		return
 	var shield: int = me.get("shield", 0)

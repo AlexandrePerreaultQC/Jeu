@@ -14,6 +14,7 @@ extends RefCounted
 ## tall : hauteur du corps. grace : secondes à portée avant son premier coup.
 ## ride : se monte. walk et run : vitesses en selle (m/s) ; grip : reprise et freinage
 ## (m/s²) ; saddle : hauteur dont le cavalier est relevé. Le reste : src/game/riding.gd.
+## stall : marchand, et nom de son étal dans src/game/trading.gd.
 ## drops : [sorte d'objet, objet, quantité, chance].
 const KINDS := {
 	"rabbit": {"name": "un lapin", "temper": "shy", "hp": 8.0, "pace": 1.12, "notice": 13.0,
@@ -65,7 +66,11 @@ const KINDS := {
 			"roam": 22.0, "leash": 90.0,
 			"drops": [["weapon", "spear", 0, 0.7], ["armor", "", 1, 0.5], ["bandage", "", 1, 0.5]],
 			"look": {"tunic": Color(0.38, 0.42, 0.48), "hat": "kettle"}},
-	"merchant": {"name": "un riche marchand", "temper": "meek", "resident": true, "hp": 70.0, "pace": 0.85,
+	"pedlar": {"name": "un colporteur", "temper": "meek", "resident": true, "hp": 60.0, "pace": 0.88,
+			"notice": 14.0, "roam": 10.0, "leash": 60.0, "stall": "pedlar",
+			"drops": [["bandage", "", 2, 1.0], ["food", "", 2, 0.8], ["arrows", "", 10, 0.5]],
+			"look": {"tunic": Color(0.20, 0.42, 0.30), "hat": "velvet"}},
+	"merchant": {"name": "un riche marchand", "stall": "merchant", "temper": "meek", "resident": true, "hp": 70.0, "pace": 0.85,
 			"notice": 16.0, "roam": 14.0, "leash": 60.0,
 			"drops": [["armor", "", 2, 0.5], ["bandage", "", 2, 1.0], ["arrows", "", 10, 0.6]],
 			"look": {"tunic": Color(0.48, 0.13, 0.42), "hat": "velvet"}},
@@ -96,8 +101,8 @@ const WILD_SPAWN_GAP := 60.0     ## écart entre une bête dangereuse et un dép
 
 ## Habitants d'un village, selon son niveau (1 : côte, 3 : près du château).
 const VILLAGERS := {
-	1: {"pauper": 2, "farmer": 3},
-	2: {"farmer": 2, "pauper": 1, "militia": 3},
+	1: {"pauper": 2, "farmer": 3, "pedlar": 1},
+	2: {"farmer": 2, "pauper": 1, "militia": 3, "pedlar": 1},
 	3: {"merchant": 3, "soldier": 5},
 }
 const INDOORS := 0.4            ## part des habitants paisibles qui se tiennent chez eux

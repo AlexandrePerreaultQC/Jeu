@@ -8,6 +8,7 @@ const SimGround := preload("res://src/game/sim_ground.gd")
 const LootTable := preload("res://src/game/loot_table.gd")
 const Weather := preload("res://src/world/weather.gd")
 const Riding := preload("res://src/game/riding.gd")
+const Trading := preload("res://src/game/trading.gd")
 const Population := preload("res://src/creatures/population.gd")
 
 const LOOT_HASH := 32.0
@@ -244,8 +245,11 @@ func _act(f: Fighter, dt: float) -> void:
 		if not f.busy():
 			_discard(f, i.drop)
 		i.drop = -1
+	if i.trade >= 0:
+		Trading.trade(self, f, i.trade)
+		i.trade = -1
 	if i.pickup >= 0:
-		_pickup(f, i.pickup)
+		take(f, i.pickup)
 		i.pickup = -1
 	if i.heal:
 		var kind := i.heal_item if i.heal_item != "" \
@@ -426,7 +430,7 @@ func _move(f: Fighter, dt: float) -> void:
 		f.heal_drift = maxf(f.heal_drift + moved.length()
 				- Rules.WALK_SPEED * Rules.HEAL_PACE * dt, 0.0)
 		if f.heal_drift > Rules.HEAL_BREAK:
-			_interrupt(f)
+			interrupt(f)
 	if moved.length_squared() > 0.0001:
 		f.heading = atan2(-moved.x, -moved.y)
 	# À reculons, on reste tourné vers ce qu'on regarde.
@@ -836,7 +840,7 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 
 
 ## Soin annulé par un coup ou une course : l'objet reste dans le sac.
-func _interrupt(f: Fighter) -> void:
+func interrupt(f: Fighter) -> void:
 	if f.heal_left <= 0.0:
 		return
 	f.heal_left = 0.0
@@ -898,7 +902,7 @@ func _resolve(hp_before: Dictionary) -> void:
 		if d.by != 0: # un coup reçu interrompt le soin ; la brume non
 			f.last_hurt_by = d.by
 			f.last_hurt_time = time
-			_interrupt(f)
+			interrupt(f)
 		if not d.get("silent", false):
 			var hurt := {"t": "hurt", "id": f.id, "by": d.by,
 					"amount": mist.damage if d.cause == "mist" else d.amount}
@@ -1021,7 +1025,7 @@ func _drop(around: Vector3, kind: String, item: String, amount: int) -> void:
 	add_loot(kind, item, amount, at)
 
 
-func _pickup(f: Fighter, id: int) -> void:
+func take(f: Fighter, id: int) -> void:
 	var item: Dictionary
 	if id == Rules.PICK_NEAREST:
 		item = Rules.nearest_pickup(f.pos, loot_near(f.pos, Rules.PICKUP_RANGE),
