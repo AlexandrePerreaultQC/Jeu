@@ -2,6 +2,8 @@ extends CanvasLayer
 ## Affichage en jeu. Sans client (promenade) : zone, distance au château, touches et carte (M).
 ## Avec un client : vie, armes, survivants, temps, brume, butin à portée et fin de partie.
 
+signal banner_called ## une grande annonce s'affiche : sound_system.gd la fait sonner
+
 const IslandData := preload("res://src/world/island_data.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
@@ -114,7 +116,6 @@ var _banner_time := 0.0
 var _warned := false       ## ouverture prochaine déjà annoncée
 var _crown_told := false   ## l'état de la couronne au départ a été annoncé
 var _heal_label: Label
-var _horn: AudioStreamPlayer
 var _slot_bars: Array[ProgressBar] = []
 var _stowed_total := 0.0   ## plus long délai vu pour l'ensemble rangé
 var _slot_panels: Array[PanelContainer] = []
@@ -133,7 +134,6 @@ var _end_stats: EndStats
 var _death_rank := 0
 var _killer := ""
 var _hit_marker := 0.0
-var _head_sound: AudioStreamPlayer
 
 
 ## `map` peut être null si la vue de l'île n'est pas disponible ; `client` null = promenade.
@@ -180,16 +180,6 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.headshot.connect(_on_headshot)
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
 		client.heal_refused.connect(_on_heal_refused)
-		_horn = AudioStreamPlayer.new()
-		_horn.bus = SoundSettings.EFFECTS
-		_horn.stream = ding(330.0, 1.2, 2.5)
-		_horn.volume_db = -6.0
-		add_child(_horn)
-		_head_sound = AudioStreamPlayer.new()
-		_head_sound.bus = SoundSettings.EFFECTS
-		_head_sound.stream = ding()
-		_head_sound.volume_db = -8.0
-		add_child(_head_sound)
 
 
 func _label(font_size: int, color := Color.WHITE) -> Label:
@@ -688,7 +678,6 @@ func _on_headshot(id: int, by: int) -> void:
 	if not mine and by != _client.my_id:
 		return
 	_call("Tête !", DANGER if mine else GOLD)
-	_head_sound.play()
 
 
 ## Tintement bref, fabriqué ici : aucun fichier son.
@@ -717,7 +706,8 @@ func _call(text: String, color: Color) -> void:
 func _on_gates() -> void:
 	_announce("Les portes du château s'ouvrent !", GOLD)
 	_warned = true
-	_show_banner("Les portes du château s'ouvrent !\n%s" % Catalog.CASTLE.announce)
+	# Sans appel de cor : l'ouverture des portes a son propre son (game_sounds.gd).
+	_show_banner("Les portes du château s'ouvrent !\n%s" % Catalog.CASTLE.announce, false)
 
 
 func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
@@ -727,10 +717,12 @@ func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
 		_show_banner(text)
 
 
-func _show_banner(text: String) -> void:
+## call : la faire sonner (signal banner_called).
+func _show_banner(text: String, call := true) -> void:
 	_banner.text = text
 	_banner_time = BANNER_SECONDS
-	_horn.play()
+	if call:
+		banner_called.emit()
 
 
 ## Au premier instantané : dire si je porte la couronne.

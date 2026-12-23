@@ -339,8 +339,12 @@ func _on_blocked(id: int, _by: int, parry: bool, broken: bool) -> void:
 	_emit(Catalog.EVENTS[what], _source(id))
 
 
-func _on_headshot(id: int, _by: int) -> void:
-	_emit(Catalog.EVENTS.headshot, _source(id, true))
+## Un seul tintement : le mien (donné ou reçu, même de très loin), sinon placé sur la cible.
+func _on_headshot(id: int, by: int) -> void:
+	if id == _client.my_id or by == _client.my_id:
+		_sounds.play_own(Catalog.EVENTS.headshot)
+	else:
+		_emit(Catalog.EVENTS.headshot, _source(id, true))
 
 
 func _on_died(id: int, _by: int, _cause: String, _rank: int) -> void:

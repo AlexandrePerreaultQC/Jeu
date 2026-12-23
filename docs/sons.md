@@ -19,6 +19,9 @@ son dans le dépôt, rien à créditer. Le serveur et la simulation n'en savent 
 | Ce qu'est le sol à un endroit | `src/audio/surface.gd` ; dans un bâtiment, `floor` dans `HOMES` (`src/world/home_catalog.gd`) |
 | Volumes de départ | `SLIDERS` dans `src/audio/sound_settings.gd` |
 
+Les grandes annonces du HUD sonnent par `EVENTS.banner` (cor), sauf l'ouverture des portes
+qui a son propre son ; le HUD ne joue aucun son lui-même.
+
 Les autres fichiers : `synth.gd` (les briques), `sound_library.gd` (fabrication dans un fil
 à part), `sound_player.gd` (lecteurs), `game_sounds.gd` (signaux du client), `ambient_sounds.gd`
 (boucles), `sound_system.gd` (le tout, branché par `main.gd`), `src/ui/sound_panel.gd`.

@@ -444,7 +444,15 @@ func _test_signals() -> void:
 	_client.fighter_blocked.emit(2, 1, false, true)
 	_expect(["guard_break"], "garde brisée")
 	_client.headshot.emit(2, 1)
+	_check(_heard.size() == 1 and _heard[0].own, "mon tir à la tête")
 	_expect(["headshot"], "tête")
+	_fighter(3, 200.0) # très loin : je l'entends quand même, une seule fois
+	_client.headshot.emit(3, 1)
+	_expect(["headshot"], "tête au loin")
+	_client.headshot.emit(2, 3)
+	_check(_heard.size() == 1 and not _heard[0].own, "tête d'un autre : sur sa cible")
+	_expect(["headshot"], "tête d'un autre")
+	_client.fighters.erase(3)
 	_client.fighter_rolled.emit(2, Vector3.FORWARD)
 	_expect(["roll"], "roulade")
 	_client.item_picked.emit(2, 4)
@@ -732,6 +740,14 @@ func _test_game() -> void:
 			while main._thread == null:
 				await process_frame
 			_check(sound.game == null and sound.get_child_count() < nodes, "son non détaché entre deux îles")
+	# Une annonce, un son : le HUD ne joue plus les siens, les portes n'appellent pas le cor.
+	var hud: Node = main._hud
+	_check(hud.find_children("*", "AudioStreamPlayer", true, false).is_empty(), "le HUD joue ses propres sons")
+	names.clear()
+	hud._on_gates()
+	_check(not names.has("horn"), "le cor double le son des portes")
+	hud._show_banner("Essai")
+	_check(names.has("horn"), "annonce muette")
 	# Un bouton cliqué fait « clic », et le réglage change le bus sans rien écrire.
 	names.clear()
 	main._sound_panel.open(main._sound.values)

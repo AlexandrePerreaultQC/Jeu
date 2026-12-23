@@ -664,6 +664,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud.extra_choices = [[TrainingServer.MODE, "Entraînement"]]
 	_hud.mode_chosen.connect(_on_mode_chosen)
 	_hud.challenges_requested.connect(_show_challenges)
+	_hud.banner_called.connect(_sound.announce)
 	add_child(_hud)
 	_hud.setup(data, player, map, client)
 	if client != null:

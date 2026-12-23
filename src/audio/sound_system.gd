@@ -126,6 +126,11 @@ func _follow_ears() -> void:
 			player.listener = camera.global_position
 
 
+## Grande annonce à l'écran (hud.gd).
+func announce() -> void:
+	player.play_own(Catalog.EVENTS.banner)
+
+
 func _on_node_added(node: Node) -> void:
 	if node is BaseButton:
 		(node as BaseButton).pressed.connect(_on_click)

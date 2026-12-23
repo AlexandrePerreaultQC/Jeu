@@ -231,6 +231,10 @@ const SOUNDS := {
 				{"lp": 180.0, "len": 2.5, "a": 0.4, "r": 0.5, "gain": 1.2},
 				{"src": "sine", "f": [85.0, 40.0], "at": 2.3, "len": 0.5, "d": 9.0},
 				{"lp": 1200.0, "at": 2.3, "len": 0.3, "d": 20.0, "gain": 0.6}]},
+	"horn": {"volume": -7.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+			"len": 1.2, "peak": 0.65, "color": 0.0, "layers": [
+				{"src": "saw", "f": [325.0, 332.0], "lp": 1400.0, "a": 0.08, "r": 0.5},
+				{"src": "sine", "f": [495.0, 498.0], "a": 0.1, "r": 0.5, "gain": 0.5}]},
 	"click": {"volume": -12.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 2,
 			"len": 0.06, "peak": 0.5, "color": 0.0, "layers": [
 				{"src": "sine", "f": [1100.0, 800.0], "d": 90.0},
@@ -290,9 +294,17 @@ const AMBIENCE := {
 	"shore": 0.14,        ## plus loin dans les terres, on n'entend plus la mer
 	"wind_base": 0.3,     ## vent au niveau de la mer
 	"wind_height": 130.0, ## altitude qui ajoute un vent plein
+	"wind_rain": 0.3,     ## vent ajouté par la pluie
+	"birds_shore": 0.25,  ## part des oiseaux qui restent sur la plage
+	"birds_from": 0.03,   ## à partir d'ici vers les terres, ils se font plus nombreux...
+	"birds_full": 0.16,   ## ... jusqu'à plein ici
+	"birds_rain": 2.0,    ## la pluie les fait taire (à 1 / ceci, plus un)
+	"crickets_rain": 1.5, ## de même pour les grillons
+	"village_near": -10.0,## plein volume à cette distance du bord d'un village (dedans)
 	"village_far": 45.0,  ## le murmure porte à cette distance d'un village
 	"village_night": 0.35,## la nuit, le village se tait presque
 	"forge_tier": 2,      ## niveau de village qui a une forge
+	"forge_near": -20.0,  ## comme village_near
 	"forge_far": 30.0,
 	"mist_near": 60.0,    ## la brume gronde à cette distance de son bord
 	"indoor": 0.4,        ## dehors, entendu de l'intérieur
@@ -347,7 +359,7 @@ const EVENTS := {
 	"guard_break": "guard_break", "headshot": "headshot", "stuck": "arrow_stick",
 	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
 	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
-	"click": "click",
+	"click": "click", "banner": "horn",
 }
 const MIST_HURT_GAIN := 0.5 ## la brume blesse chaque seconde : en sourdine
 ## Sabots : du plus lent au plus rapide ; « up_to » : vitesse maximale de l'allure,
