@@ -42,7 +42,7 @@ func update() -> void:
 			brains[f.id] = brain
 		var every := AWAKE_THINK
 		if not f.awake:
-			every = ASLEEP_FIGHT if brain.in_combat() else ASLEEP_THINK
+			every = ASLEEP_FIGHT if brain.in_combat() or brain.catching_up() else ASLEEP_THINK
 		brain.team.track(sim)
 		if (sim.tick + f.id) % every == 0:
 			brain.think(sim, nav)

@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## Interface, appelée par bot_brain.gd et bot_director.gd : update, track, hear, assist,
 ## accepts, strayed, safe_radius, may_take, may_open, give, follow, blocks_shot,
-## around, shelter.
+## around, shelter, wait, may_ride.
 ## Rien ici ne tire au sort, et aucun chemin n'est cherché hors du budget des bots.
 
 const Rules := preload("res://src/game/rules.gd")
@@ -38,6 +38,10 @@ const LINE_CLEARANCE := 1.2   ## on ne tire pas si un allié est si près de la 
 const MIST_MARGIN := 15.0     ## bord de brume qu'on ne dépasse pas pour suivre
 const HORSE_SIGHT := 25.0     ## détour accepté pour prendre un cheval comme le meneur
 const DISMOUNT_NEAR := 10.0   ## le meneur à pied, on descend en le rejoignant
+const WAIT_GAP := 14.0        ## un meneur bot au pas quand un coéquipier est plus loin
+const WAIT_STOP := 28.0       ## à l'arrêt au-delà
+const WAIT_GIVE_UP := 200.0   ## perdu : on ne l'attend plus
+const WAIT_PATIENCE := 20.0   ## jamais arrêté plus longtemps (coéquipier coincé)
 const CRUMB_STEP := 2.0       ## écart entre deux repères de la trace du meneur
 const CRUMB_STEP_INDOORS := 0.6
 const CRUMBS := 250           ## longueur de la trace gardée
@@ -54,6 +58,7 @@ var _foe := 0           ## ennemi désigné par un coup
 var _foe_until := 0.0
 var _gift_at := 0.0
 var _gift_spot := Vector2.INF
+var _waiting_since := -1.0
 
 
 static func _flat(p: Vector3) -> Vector2:
@@ -351,6 +356,44 @@ func around(sim: MatchSim, f: Fighter, nav: NavGrid, target: Vector2) -> Vector2
 			if nav.straight_clear(from, spot):
 				return spot
 	return target
+
+
+## Meneur bot : distance du coéquipier bot à attendre, 0 si personne (un humain ne
+## suit que lui-même, et un coéquipier trop loin est perdu).
+func _straggler(sim: MatchSim, f: Fighter) -> float:
+	var worst := 0.0
+	if sim.team_size > 1 and leader == null:
+		for mate in sim.members(f.team):
+			var gap := _flat(mate.pos).distance_to(_flat(f.pos))
+			if mate != f and mate.alive and not mate.human and gap < WAIT_GIVE_UP:
+				worst = maxf(worst, gap)
+	return worst
+
+
+## En voyage, le meneur bot ralentit puis s'arrête pour ne pas semer les siens.
+func wait(sim: MatchSim, brain: RefCounted) -> void:
+	var gap := _straggler(sim, brain.f)
+	if gap <= WAIT_STOP:
+		_waiting_since = -1.0
+		if gap > WAIT_GAP:
+			brain.slow_down()
+		return
+	if _waiting_since < 0.0:
+		_waiting_since = sim.time
+	if sim.time - _waiting_since < WAIT_PATIENCE:
+		brain.halt()
+
+
+## Un meneur bot ne prend un cheval que s'il en reste un pour chaque coéquipier à pied.
+func may_ride(sim: MatchSim, f: Fighter) -> bool:
+	if sim.team_size <= 1 or leader != null:
+		return true
+	var needed := 0
+	for mate in sim.members(f.team):
+		needed += int(mate.alive and mate.mount == null)
+	for c in sim.population.near(f.pos, HORSE_SIGHT):
+		needed -= int(c.rider == 0 and not Riding.stats(c.kind).is_empty())
+	return needed <= 0
 
 
 ## Un allié se tient-il entre le tireur et sa cible ?

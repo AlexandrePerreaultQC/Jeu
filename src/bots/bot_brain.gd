@@ -192,8 +192,17 @@ func walk_field(target: Vector2, run: bool) -> void:
 	_field(target)
 
 
+func slow_down() -> void:
+	_run = false
+
+
 func detour_until() -> float:
 	return _detour_until
+
+
+## Court après son meneur : il réfléchit aussi souvent qu'au combat, même endormi.
+func catching_up() -> bool:
+	return mode == Mode.FOLLOW and _run
 
 
 func on_gates_opened() -> void:
@@ -469,6 +478,7 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 
 	# 6. Voyager.
 	_travel(sim, nav, pos, safe)
+	team.wait(sim, self)
 
 
 ## Rayon à l'intérieur duquel il est prudent d'être maintenant : celui que la
@@ -998,7 +1008,7 @@ func _find_horse(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	var goal: Vector2 = sim.data.villages[_village].pos if _village >= 0 else Vector2.ZERO
 	if f.mount != null:
 		_horse = 0
-	if f.mount != null or pos.distance_to(goal) < HORSE_TRIP:
+	if f.mount != null or pos.distance_to(goal) < HORSE_TRIP or not team.may_ride(sim, f):
 		return false
 	if _horse != 0 and sim.time - _horse_since > HORSE_PATIENCE:
 		_ignored[-_horse] = sim.time + 60.0
