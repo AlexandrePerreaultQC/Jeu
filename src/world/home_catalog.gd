@@ -268,7 +268,7 @@ const VARIANTS := {
 	# sur la rue ; « lived » : jamais abandonnée.
 	"tavern": {
 		"base": "house",
-		"size_min": Vector3(13.6, 4.2, 9.8), "size_max": Vector3(14.4, 4.4, 10.4),
+		"size_min": Vector3(13.0, 4.2, 9.8), "size_max": Vector3(14.4, 4.4, 10.4),
 		"door_at": 0.0, "door_w": 2.0, "door_h": 2.7,
 		"front": [-0.66, -0.34, 0.34, 0.66], "back": [-0.66, 0.5], "right": [], "left": [0.6],
 		"hearth_side": 3, "lived": true, "sign": true,

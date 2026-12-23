@@ -429,12 +429,9 @@ func _ground(sim: RefCounted, offset: Vector2) -> Vector3:
 	return Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)
 
 
-## Le buisson (à défaut, les hautes herbes) le plus proche du terrain. S'il n'y en a aucun à
-## moins de FAR, le plus proche des deux, même plus loin : la leçon reste faisable.
+## Le buisson (à défaut, les hautes herbes) le plus proche du terrain.
 func _find_cover(sim: RefCounted) -> Vector3:
 	var centre: Vector2 = sim.arena.centre
-	var beyond := INF
-	var fallback := station
 	for sort: Array in [sim.data.bushes, sim.data.grass]:
 		var best := INF
 		var found := Vector3.ZERO
@@ -446,10 +443,7 @@ func _find_cover(sim: RefCounted) -> Vector3:
 				found = p
 		if best < Lessons.FAR:
 			return found
-		if best < beyond:
-			beyond = best
-			fallback = found
-	return fallback
+	return station
 
 
 func _forgive(sim: RefCounted, f: Fighter) -> void:

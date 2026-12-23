@@ -28,8 +28,12 @@ const LEVEL_REACH := 30.0            ## jusqu'où le replat d'un lieu peut chang
 ## leurs formes (HomeCatalog) : [sorte, poids au tirage, au moins tant par village, au plus].
 const TIERS := {
 	3: {"count": 3, "radius": 58.0, "from": 0.56, "to": 0.70, "houses": 16, "homes": [
-			["tavern", 0.0, 1, 1], ["estate", 2.0, 2, 3], ["manor_ell", 3.0, 2, 16], ["manor", 2.5, 2, 16],
-			["house_ell_two", 1.0, 1, 3]]},
+			["estate", 2.0, 2, 3], ["manor_ell", 3.0, 2, 16], ["manor", 2.5, 2, 16],
+			["house_ell_two", 1.0, 1, 3], ["tavern", 0.0, 0, 0]],
+			# Une fois le village bâti, une de ses grandes demeures devient la taverne (la
+			# première sorte trouvée, de préférence une qui en reste après le minimum) : elle
+			# tient dans son emprise, le reste de l'île ne bouge pas.
+			"convert": {"tavern": ["manor_ell", "estate"]}},
 	2: {"count": 5, "radius": 46.0, "from": 0.30, "to": 0.50, "houses": 12, "homes": [
 			["house", 3.0, 1, 12], ["house_long", 2.0, 1, 12], ["house_ell", 2.0, 1, 12],
 			["house_two", 2.5, 1, 12], ["house_ell_two", 1.0, 1, 4]]},
@@ -41,9 +45,7 @@ const TIERS := {
 ## laquelle deux voisines évitent d'avoir la même forme.
 const HOUSING := {"tries": 1800, "per_home": 90, "gap": 1.6, "porch_gap": 2.0, "well": 3.5,
 		"mouth": 3.0, "road": 3.8, "river": 6.0, "wall": 2.5, "alike": 19.0}
-## Formes posées avant les autres et auxquelles on ne renonce pas au bout de per_home essais
-## (une taverne par haute ville, quoi qu'il arrive) : sorte -> essais accordés.
-const PRIORITY := {"tavern": 700}
+
 
 ## Buissons : un essai tous les `gap` mètres, chance selon le lieu, `group` au plus.
 const BUSHES := {"gap": 16.0, "group": 3, "anywhere": 0.10, "forest_edge": 0.24,
@@ -586,10 +588,7 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 	for line: Array in table:
 		for k in int(line[2]):
 			queue.append(line[0])
-	queue.sort_custom(func(a: String, b: String) -> bool:
-			if PRIORITY.has(a) != PRIORITY.has(b):
-				return PRIORITY.has(a)
-			return _ground_area(a) > _ground_area(b))
+	queue.sort_custom(func(a: String, b: String) -> bool: return _ground_area(a) > _ground_area(b))
 	var homes: Array[Dictionary] = [] # {kind, c, half, rot}
 	var porches: Array[Vector2] = []
 	var tally := {}
@@ -598,7 +597,7 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 	for attempt in int(HOUSING.tries):
 		if homes.size() >= int(TIERS[tier].houses):
 			break
-		if slot == "" or tries > int(PRIORITY.get(slot, HOUSING.per_home)):
+		if slot == "" or tries > int(HOUSING.per_home):
 			slot = queue.pop_front() if slot == "" and not queue.is_empty() else _pick_home(table, tally)
 			tries = 0
 		tries += 1
@@ -650,6 +649,38 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 		slot = ""
 		_add_building(kind, p, turn, size)
 		d.buildings[-1].village = index
+	_convert_homes(index, tier)
+
+
+## Change la sorte d'une maison du village (TIERS « convert ») sans déplacer quoi que ce soit :
+## la nouvelle emprise tient dans l'ancienne. Son hasard est à part.
+func _convert_homes(index: int, tier: int) -> void:
+	var table: Array = TIERS[tier].homes
+	var minimum := {}
+	for line: Array in table:
+		minimum[line[0]] = int(line[2])
+	var wishes: Dictionary = TIERS[tier].get("convert", {})
+	for kind: String in wishes:
+		var mine := d.buildings.filter(func(b: Dictionary) -> bool: return b.get("village", -1) == index)
+		var host := {}
+		var best := -1000
+		for old: String in wishes[kind]:
+			var same := mine.filter(func(b: Dictionary) -> bool: return b.kind == old)
+			var spare: int = same.size() - int(minimum.get(old, 0))
+			if not same.is_empty() and spare > best:
+				best = spare
+				host = same[-1]
+		if host.is_empty():
+			continue
+		var own := RandomNumberGenerator.new()
+		own.seed = hash([d.seed_value, index, kind])
+		var style: Dictionary = HomeCatalog.HOMES[kind]
+		var size: Vector3 = style.size_min
+		for axis in 3:
+			var most: float = style.size_max[axis] if axis == 1 else minf(style.size_max[axis], host.size[axis])
+			size[axis] = own.randf_range(minf(style.size_min[axis], most), most)
+		host.kind = kind
+		host.size = size
 
 
 ## Une forme au poids, parmi celles qui n'ont pas atteint leur maximum (hors « avoid »).
