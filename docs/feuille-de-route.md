@@ -53,6 +53,10 @@ Ajouts du 2026-12-22 (après-midi) :
 - **Blocage** (3, fait dans le combat) : bloquer use doucement l'endurance ; sans bouclier, les dégâts sont réduits et l'endurance baisse ; une flèche arrêtée par un bouclier ne coûte presque rien.
 - **Lobby et serveur hébergé par un joueur** (5). Aucun hébergement payant n'est approuvé.
 
+Ajout suivant :
+
+- **Mode Duo avec un allié** (fait, voir `duo.md` ; reste le salon pour jouer à deux humains, étape 5).
+
 ## Amélioration continue (après les tâches principales)
 
 À faire tourner dans cet ordre, avec une version à essayer après chaque tour. Les retours d'Alexandre passent en premier.
@@ -67,7 +71,7 @@ Ajouts du 2026-12-22 (après-midi) :
 8. Tests de performance.
 9. Tests de sécurité.
 
-Non retenus pour l'instant : équipes, artisanat, pièges, clés du château, mercenaires, convois, barques.
+Non retenus pour l'instant (les équipes l'ont été depuis, en mode Duo) : artisanat, pièges, clés du château, mercenaires, convois, barques.
 
 ## Tâches mises de côté
 
