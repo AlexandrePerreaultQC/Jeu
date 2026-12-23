@@ -25,6 +25,8 @@ const HALF := IslandData.HALF
 const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
 const PROP_CHUNK := 256.0      ## côté des morceaux de bâtiments et d'arbres
 const BUSH_CHUNK := 64.0       ## petits morceaux : on n'en dessine que les proches
+const FACADE_CHUNK := 48.0     ## morceaux du menu dessin des maisons
+const FACADE_RANGE := 130.0    ## au-delà, les façades et les toits redeviennent des aplats
 const BUSH_DETAIL := 110.0
 const BUSH_RANGE := 420.0
 const GRASS_DETAIL := 70.0     ## au-delà, moins de brins
@@ -83,6 +85,7 @@ var _solid: StandardMaterial3D
 var _ground: ShaderMaterial     ## la matière du relief
 var _details: GroundDetails     ## cailloux, touffes et fleurs près du joueur
 var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
+var _fine := {}                ## Vector2i -> MeshBuilder : menu dessin des maisons
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
 var _door_shapes: Array[CollisionShape3D] = []
 var _gates_open := false
@@ -94,6 +97,7 @@ func build(island) -> void:
 		remove_child(child)
 		child.queue_free()
 	_chunks.clear()
+	_fine.clear()
 	_doors.clear()
 	fires.clear()
 	lit.clear()
@@ -113,6 +117,7 @@ func build(island) -> void:
 	_build_bushes()
 	_build_grass()
 	_flush_chunks()
+	_flush_fine()
 	_details = GroundDetails.new()
 	add_child(_details)
 	var marks := _ground_marks(data)
@@ -463,6 +468,31 @@ func _flush_chunks() -> void:
 			chunk.node.add_child(node)
 
 
+func _fine_chunk(p: Vector3) -> MeshBuilder:
+	var key := Vector2i(floori(p.x / FACADE_CHUNK), floori(p.z / FACADE_CHUNK))
+	if not _fine.has(key):
+		_fine[key] = MeshBuilder.new()
+	return _fine[key]
+
+
+## Le menu dessin : sans ombre, et seulement près de la caméra.
+func _flush_fine() -> void:
+	for key: Vector2i in _fine:
+		var mb: MeshBuilder = _fine[key]
+		if mb.is_empty():
+			continue
+		var centre := Vector3((key.x + 0.5) * FACADE_CHUNK, mb.verts[0].y, (key.y + 0.5) * FACADE_CHUNK)
+		for i in mb.verts.size():
+			mb.verts[i] -= centre
+		var node := MeshInstance3D.new()
+		node.mesh = mb.mesh(_solid)
+		node.position = centre
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = FACADE_RANGE
+		add_child(node)
+	_fine.clear()
+
+
 func _collide(body: StaticBody3D, shape: Shape3D, xf: Transform3D) -> CollisionShape3D:
 	var node := CollisionShape3D.new()
 	node.shape = shape
@@ -520,7 +550,7 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
 	var body: StaticBody3D = chunk.body
-	HomeMesh.build(chunk.mb, chunk.glow, xf, b, plan, depth)
+	HomeMesh.build(chunk.mb, chunk.glow, xf, b, plan, depth, _fine_chunk(b.pos))
 	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, BuildingPlan.FLOOR, hz))
 	for box: AABB in plan.walls:
 		_collide_box(body, xf, box.position, box.end)

@@ -5,6 +5,7 @@ extends RefCounted
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 
 const FLOOR := BuildingPlan.FLOOR
 const STONE := Color(0.66, 0.63, 0.58)
@@ -21,9 +22,10 @@ const IRON := Color(0.30, 0.30, 0.33)
 const LID := 0.2              ## épaisseur du couvercle d'un coffre
 
 
-## mb : maillage éclairé ; glow : maillage qui brille seul (flammes, lanternes).
+## mb : maillage éclairé ; glow : maillage qui brille seul (flammes, lanternes) ; detail :
+## menu dessin des façades et des toits, affiché de près seulement.
 static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictionary,
-		plan: Dictionary, depth: float) -> void:
+		plan: Dictionary, depth: float, detail: MeshBuilder) -> void:
 	var s: Vector3 = b.size
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
@@ -34,6 +36,8 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		return
 	var wall: Color = (style.wall_colors[0] as Color).lerp(style.wall_colors[1], tint)
 	var roof: Color = (style.roof_colors[0] as Color).lerp(style.roof_colors[1], tint)
+	wall = FacadeMesh.shade(wall, tint)
+	roof = FacadeMesh.shade(roof, 1.0 - tint)
 	var trim: Color = style.trim
 	# Fondations et plancher.
 	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, FLOOR - 0.03, hz), STONE_DARK)
@@ -49,6 +53,7 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		_side(mb, xf, style, plan, side, hx, hz, s.y, trim)
 	_roof(mb, xf, style, plan, hx, hz, s.y, roof, wall)
 	_door(mb, glow, xf, plan, hz, trim, style.get("lamp", true))
+	FacadeMesh.build(mb, detail, xf, b, plan, style, wall, roof)
 	for item: Dictionary in plan.furniture:
 		_furniture(mb, glow, xf, item.kind, item.box, plan, tint)
 	if plan.has("hearth"):
