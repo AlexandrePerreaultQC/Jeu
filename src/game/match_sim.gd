@@ -545,7 +545,8 @@ func _move(f: Fighter, dt: float) -> void:
 			to.x = clampf(to.x, -limit, limit)
 			to.z = clampf(to.z, -limit, limit)
 			to.y = ground.walk_y(f.pos, to)
-			f.pos = to
+			if not _barred(f, to):
+				f.pos = to
 	var moved := Vector2(f.pos.x - before.x, f.pos.z - before.z)
 	f.speed = moved.length() / dt
 	# Une course qui coûte : demandée, permise et réellement plus rapide que la marche.
@@ -573,6 +574,12 @@ func _move(f: Fighter, dt: float) -> void:
 static func _faster_than_walk(f: Fighter) -> bool:
 	return Rules.move_speed(true, f.heal_left > 0.0, f.guard, f.swing != "",
 			f.stagger_left > 0.0, f.aiming, f.draw >= 0.0, f.crouched) > Rules.WALK_SPEED
+
+
+## Bêtes et cavaliers restent au sol (qui est déjà en haut peut en sortir).
+func _barred(f: Fighter, to: Vector3) -> bool:
+	return (not f.climbs or f.mount != null) and ground.decks.raised(to) \
+			and not ground.decks.raised(f.pos)
 
 
 func _swims(f: Fighter) -> bool:
@@ -651,7 +658,8 @@ func _push(f: Fighter, offset: Vector2) -> bool:
 		var x := f.pos.x + step.x
 		var z := f.pos.z + step.y
 		if step.length_squared() < 0.0001 or (free and not ground.is_free(x, z, f.pos.y)) \
-				or (raised and not ground.can_move(f.pos, Vector3(x, f.pos.y, z))):
+				or (raised and not ground.can_move(f.pos, Vector3(x, f.pos.y, z))) \
+				or _barred(f, Vector3(x, ground.ground_y(x, z, f.pos.y), z)):
 			continue
 		f.pos = Vector3(x, ground.ground_y(x, z, f.pos.y), z)
 		return true
@@ -673,9 +681,6 @@ func _apply_claim(f: Fighter, claim: Vector3) -> void:
 		# On ne s'élève pas dans les airs : on monte une pente ou un escalier en avançant.
 		var under := maxf(ground.ground_y(claim.x, claim.z, f.pos.y), SWIM_Y)
 		if claim.y > under + CLAIM_AIR and claim.y > f.pos.y + CLAIM_AIR + dist:
-			ok = false
-		# Les chevaux ne montent pas sur les remparts ni à l'étage.
-		if f.mount != null and ground.decks.raised(claim):
 			ok = false
 	if ok and gate_time < 0.0:
 		var half := IslandData.CASTLE_HALF

@@ -12,10 +12,16 @@ const MatchSim := preload("res://src/game/match_sim.gd")
 
 func _tests() -> void:
 	_test_plans()
+	_test_every_stair()
 	_test_castle()
 	_test_server()
 	_test_cover()
 	_test_bots()
+	_test_guards_climb()
+	_test_ally()
+	_test_gift()
+	_test_horse()
+	_test_beasts()
 	await _test_walk()
 
 
@@ -53,17 +59,12 @@ func _courses() -> Array:
 
 func _test_plans() -> void:
 	var sim := _arena_sim()
-	var stairs := 0
+	_check(_data.buildings.any(func(b: Dictionary) -> bool:
+			return b.kind == "town_wall" and b.stair), "aucun escalier")
 	for b in _data.buildings:
 		if b.kind == "town_wall" and b.stair:
-			stairs += 1
-			var entry: Vector2 = DeckPlan.STAIR.entry
-			var at: Vector3 = _xf(b) * Vector3(entry.x, 0, entry.y)
-			var reach := _data.walk_field()
-			_check(reach[_data.index_at(at.x, at.z)] >= 0, "pied d'escalier inaccessible à pied en %s" % at)
-			_check(sim.ground.homes.at(at.x, at.z).is_empty(), "une maison sur le pied d'un escalier")
-			break
-	_check(stairs > 0, "aucun escalier")
+			var at := _entry(b)
+			_check(sim.ground.homes.at(at.x, at.z).is_empty(), "une maison sur le pied d'un escalier en %s" % at)
 	for course: Array in _courses():
 		var xf := _xf(course[1])
 		var points: Array = course[2]
@@ -81,6 +82,42 @@ func _test_plans() -> void:
 					return
 				y = h
 		_check(absf(y - (xf * (points[-1] as Vector3)).y) < 0.2, "%s : arrivée à %.2f" % [course[0], y])
+
+
+static func _entry(b: Dictionary) -> Vector3:
+	var entry: Vector2 = DeckPlan.STAIR.entry
+	return _xf(b) * Vector3(entry.x, 0, entry.y)
+
+
+## Sur plusieurs îles (les 5, 6 et 15 ont eu le défaut) : chaque pied d'escalier se rejoint
+## à pied, et de chaque sommet de tour on redescend par un escalier.
+func _test_every_stair() -> void:
+	for s in [_seed, 5, 6, 15]:
+		var d := _data if s == _seed else IslandGenerator.generate(s)
+		var reach := d.walk_field()
+		var decks := Decks.new()
+		decks.setup(d)
+		for b in d.buildings:
+			if b.kind == "town_wall" and b.stair:
+				var at := _entry(b)
+				_check(reach[d.index_at(at.x, at.z)] >= 0,
+						"île %d : pied d'escalier inaccessible à pied en %s" % [s, at])
+		for deck in decks.list:
+			var b: Dictionary = d.buildings[deck.index]
+			if b.kind != "town_tower":
+				continue
+			var top: Vector3 = deck.xf * Vector3(0, b.size.y, 0.8)
+			var below := Vector3(b.pos.x + 12.0, 0, b.pos.z)
+			below.y = d.height_at(below.x, below.z)
+			var c: Dictionary = decks.clusters[deck.key]
+			var cost := PackedFloat32Array()
+			cost.resize(c.nodes.size())
+			cost.fill(INF)
+			for k: int in c.entries:
+				cost[k] = 0.0
+			Decks._spread(c, cost)
+			_check(cost[Decks._closest(c, top)[0].x] < INF and not decks.route(top, below).is_empty(),
+					"île %d : tour sans escalier en %s" % [s, b.pos])
 
 
 func _test_castle() -> void:
@@ -264,6 +301,177 @@ func _drive(bot: RefCounted, goal: Vector3, seconds: float) -> bool:
 		bot.intent.aim = bot.intent.move_dir
 		sim.step()
 	return false
+
+
+## Partie d'essai sans créature ni butin : le premier combattant et le second.
+func _clear_sim(humans: int, mode := "solo") -> MatchSim:
+	_server = MatchServer.new()
+	_server.start(_data, 1, humans, mode)
+	var sim := _server.sim
+	sim.time = 100.0
+	sim.tick = 2000
+	for c in sim.population.list:
+		c.alive = false
+		c.span_ticks = 0
+	sim.population._cells.clear()
+	for k in range(2, sim.fighters.size()):
+		sim.fighters[k].alive = false
+	for id: int in sim.loot.keys():
+		sim.remove_loot(id)
+	sim.chests.list.clear()
+	return sim
+
+
+## Départ au sol et arrivée en haut d'un parcours.
+func _ends(sim: MatchSim, course: Array) -> Array[Vector3]:
+	var xf := _xf(course[1])
+	var points: Array = course[2]
+	var start: Vector3 = xf * (points[0] as Vector3)
+	if course[0] == "tour":
+		start = xf * ((points[0] as Vector3) + Vector3(-4.0, 0, 0))
+	elif course[0] == "manoir":
+		var home: Dictionary = sim.ground.homes.list.filter(func(h: Dictionary) -> bool:
+				return sim.data.buildings[h.index].pos == course[1].pos)[0]
+		start = _at(home.outside)
+	return [start, xf * (points[-1] as Vector3)]
+
+
+## Un garde monte vers un hors-la-loi, éveillé (un humain regarde) ou endormi, puis redescend.
+func _test_guards_climb() -> void:
+	for humans in [1, 0]:
+		for course: Array in _courses():
+			var what := "%s, garde %s" % [course[0], "éveillé" if humans == 1 else "endormi"]
+			var sim := _clear_sim(humans)
+			var ends := _ends(sim, course)
+			var man := sim.fighters[0]
+			sim.fighters[1].alive = false
+			var guard := sim.population._add(sim, "militia", Vector2(ends[0].x, ends[0].z), 500, 0)
+			guard.rest_until = 1e9
+			guard.span_ticks = 1
+			guard.pos = ends[0] # la tour se prend depuis le chemin de ronde
+			sim.population.moved(guard)
+			man.pos = ends[1]
+			var hit := false
+			for k in 800:
+				man.hp = 100000.0
+				man.pos = ends[1]
+				man.wanted = true
+				man.wanted_until = sim.time + 90.0
+				_server.tick()
+				hit = hit or man.hp < 100000.0
+			# La lance frappe d'un peu loin : être à portée et toucher suffit.
+			_check(hit and guard.pos.distance_to(ends[1]) < 3.2,
+					"%s : n'atteint pas le hors-la-loi (%s, but %s, touché %s)" % [what, guard.pos, ends[1], hit])
+			# Le hors-la-loi disparaît : le garde ne reste pas perché.
+			man.wanted = false
+			guard.foe = 0
+			guard.climb_goal = Vector3.INF
+			guard.path = PackedVector2Array()
+			for k in 800:
+				man.wanted = false
+				# Quelqu'un reste dans les parages : loin de tous, le garde dormirait sur place.
+				man.pos = guard.pos + Vector3(20.0, 0, 0)
+				_server.tick()
+			_check(guard.pos.y - _data.height_at(guard.pos.x, guard.pos.z) < 0.8,
+					"%s : ne redescend pas (%s)" % [what, guard.pos])
+
+
+## L'allié du duo monte avec son meneur, s'arrête près de lui, puis redescend avec lui.
+func _test_ally() -> void:
+	for course: Array in _courses():
+		var sim := _clear_sim(1, "duo")
+		var ends := _ends(sim, course)
+		var man := sim.fighters[0]
+		var mate := sim.fighters[1]
+		man.pos = ends[0]
+		mate.pos = ends[0]
+		for way: Array in [["monte", ends[1]], ["redescend", ends[0]]]:
+			var want: Vector3 = way[1]
+			for k in 700:
+				man.pos = want
+				_server.tick()
+			_check(absf(mate.pos.y - want.y) < 1.2 and mate.pos.distance_to(want) < 6.0,
+					"%s : l'allié ne %s pas (%s, meneur %s)" % [course[0], way[0], mate.pos, want])
+
+
+## L'allié donne son soin à la hauteur du meneur, jamais à l'étage du dessous.
+func _test_gift() -> void:
+	for course: Array in _courses():
+		var sim := _clear_sim(1, "duo")
+		var ends := _ends(sim, course)
+		var man := sim.fighters[0]
+		var mate := sim.fighters[1]
+		var top: Vector3 = ends[1]
+		man.pos = top
+		# Au plus près en plan, mais en bas.
+		mate.pos = Vector3(top.x, sim.ground.ground_y(top.x, top.z), top.z) \
+				if course[0] == "manoir" else ends[0]
+		mate.supplies = {"bandage": 1}
+		var dropped := {}
+		for k in 900:
+			man.hp = 30.0
+			man.pos = top
+			_server.tick()
+			for item: Dictionary in sim.loot.values():
+				dropped = item
+			if not dropped.is_empty():
+				break
+		_check(not dropped.is_empty() and absf(dropped.pos.y - top.y) < 0.5,
+				"%s : soin posé en %s (meneur %s, allié %s)" % [course[0], dropped.get("pos"), top, mate.pos])
+
+
+## Un cavalier qui prend un escalier met pied à terre, sans refus ; on ne se met pas en
+## selle en hauteur.
+func _test_horse() -> void:
+	var sim := _clear_sim(1)
+	var f := sim.fighters[0]
+	sim.fighters[1].alive = false
+	var b: Dictionary = _sites().stair
+	var xf := _xf(b)
+	var plan := DeckPlan.make(b)
+	var first: int = plan.entries[0]
+	var foot: Vector3 = xf * plan.nodes[first + 1]
+	var head: Vector3 = xf * plan.nodes[first + 2]
+	f.pos = foot
+	var horse := sim.population._add(sim, "horse", Vector2(foot.x, foot.z), 500, -1)
+	f.intent.mount = true
+	sim.step()
+	_check(f.mount == horse, "pas en selle au pied de l'escalier")
+	var refused := 0
+	for k in range(1, 61):
+		var p := foot.lerp(head, k / 60.0)
+		p.y = sim.ground.ground_y(p.x, p.z, f.pos.y)
+		f.intent.has_claim = true
+		f.intent.claim = p
+		sim.step()
+		refused += int(f.id in sim.refused)
+	_check(f.mount == null and horse.rider == 0 and refused == 0 and sim.ground.decks.raised(f.pos),
+			"cavalier sur l'escalier : monture %s, %d refus, en %s" % [f.mount != null, refused, f.pos])
+	_check(not sim.ground.decks.raised(horse.pos), "le cheval est resté en haut : %s" % horse.pos)
+	horse.pos = f.pos
+	sim.population.moved(horse)
+	f.intent.mount = true
+	sim.step()
+	_check(f.mount == null, "en selle en hauteur")
+
+
+## Une bête poussée vers un escalier reste au sol.
+func _test_beasts() -> void:
+	var sim := _clear_sim(1)
+	var b: Dictionary = _sites().stair
+	var xf := _xf(b)
+	var plan := DeckPlan.make(b)
+	var first: int = plan.entries[0]
+	var foot: Vector3 = xf * plan.nodes[first + 1]
+	var head: Vector3 = xf * plan.nodes[first + 2]
+	for kind: String in ["wolf", "militia"]:
+		var c := sim.population._add(sim, kind, Vector2(foot.x, foot.z), 500, -1)
+		for k in 120:
+			c.intent.move_dir = Vector3(head.x - c.pos.x, 0, head.z - c.pos.z).limit_length(1.0)
+			sim._move(c, Rules.TICK)
+		var high := c.pos.y - _data.height_at(c.pos.x, c.pos.z)
+		_check((high > 2.0) == c.climbs, "%s : à %.1f m du sol" % [kind, high])
+		c.alive = false
 
 
 ## Le vrai personnage monte et descend au clavier, sans sauter, jugé par le serveur.

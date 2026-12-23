@@ -12,6 +12,7 @@ extends RefCounted
 ## leash : distance de chez lui où il abandonne. roam : promenade autour de chez lui.
 ## strength : facteur des dégâts de son arme. girth : rayon en plus d'un corps humain.
 ## tall : hauteur du corps. grace : secondes à portée avant son premier coup.
+## climbs : monte aux remparts, aux tours et à l'étage ; les autres restent au sol.
 ## ride : se monte. walk et run : vitesses en selle (m/s) ; grip : reprise et freinage
 ## (m/s²) ; saddle : hauteur dont le cavalier est relevé. Le reste : src/game/riding.gd.
 ## stall : marchand, et nom de son étal dans src/game/trading.gd.
@@ -61,7 +62,7 @@ const KINDS := {
 			"notice": 14.0, "roam": 16.0, "leash": 70.0,
 			"drops": [["food", "", 1, 0.8], ["bandage", "", 1, 0.3]],
 			"look": {"tunic": Color(0.47, 0.56, 0.30), "hat": "straw"}},
-	"militia": {"name": "un milicien", "temper": "guard", "resident": true, "hp": 80.0, "pace": 0.92,
+	"militia": {"name": "un milicien", "temper": "guard", "climbs": true, "resident": true, "hp": 80.0, "pace": 0.92,
 			"notice": 28.0, "weapon": "spear", "armor": 1, "strength": 0.6, "grace": 0.5, "block": 0.25,
 			"roam": 22.0, "leash": 90.0,
 			"drops": [["weapon", "spear", 0, 0.7], ["armor", "", 1, 0.5], ["bandage", "", 1, 0.5]],
@@ -74,7 +75,7 @@ const KINDS := {
 			"notice": 16.0, "roam": 14.0, "leash": 60.0,
 			"drops": [["armor", "", 2, 0.5], ["bandage", "", 2, 1.0], ["arrows", "", 10, 0.6]],
 			"look": {"tunic": Color(0.48, 0.13, 0.42), "hat": "velvet"}},
-	"soldier": {"name": "un soldat", "temper": "guard", "resident": true, "hp": 100.0, "pace": 0.95,
+	"soldier": {"name": "un soldat", "temper": "guard", "climbs": true, "resident": true, "hp": 100.0, "pace": 0.95,
 			"notice": 34.0, "weapon": "sword", "armor": 2, "shield": 1, "strength": 0.75, "grace": 0.4,
 			"block": 0.45, "roam": 28.0, "leash": 110.0,
 			"drops": [["weapon", "sword", 0, 0.7], ["armor", "", 2, 0.5], ["shield", "", 1, 0.5],

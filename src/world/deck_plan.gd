@@ -15,6 +15,9 @@ const STEP_RISE := 0.26   ## hauteur d'une marche visible
 
 ## Rempart de bourg : le haut du mur, élargi vers l'intérieur par une galerie.
 const WALL := {
+	"height": 4.5,      ## hauteur du chemin de ronde
+	"thick": 1.6,       ## épaisseur du mur
+	"sides": 20,        ## pans d'une enceinte
 	"ledge": 0.9,       ## largeur ajoutée du côté du bourg
 	"slab": 0.3,        ## épaisseur des planchers de pierre
 	"parapet": 0.3,     ## épaisseur du parapet
@@ -38,6 +41,8 @@ const STAIR := {
 
 ## Tour de rempart : galerie ouverte au niveau du chemin de ronde, plateforme au sommet.
 const TOWER := {
+	"side": 5.5,        ## largeur (carrée)
+	"height": 8.5,      ## hauteur de la plateforme du sommet
 	"pillar": 0.5,
 	"stair_x0": -4.25,  ## pied de l'escalier du sommet
 	"stair_x1": 1.35,
@@ -129,7 +134,7 @@ static func _wall(b: Dictionary) -> Dictionary:
 		plan.trim.append(_box(x - 0.2, top - 0.9, inner + 0.3, x + 0.2, top - WALL.slab, -hz))
 	var z0: float = hz - WALL.parapet
 	if b.get("towered", false):
-		var gap: float = 5.5 * 0.5
+		var gap: float = TOWER.side * 0.5
 		_parapet(plan, -hx, -gap, z0, hz, top)
 		_parapet(plan, gap, hx, z0, hz, top)
 	else:

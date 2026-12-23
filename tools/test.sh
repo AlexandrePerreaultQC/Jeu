@@ -53,7 +53,7 @@ elif [ "$MODE" = rapide ]; then
 		case $f in
 			*.md|*.uid) ;;
 			src/world/*) sel[stealth]=1; sel[places]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1; sel[stairs]=1 ;;
-			src/creatures/*) sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1 ;;
+			src/creatures/*) sel[stairs]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1 ;;
 			src/game/*|src/net/*) sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[net]=1; sel[parties]=1 ;;
 			src/bots/*) sel[stairs]=1; sel[tracks]=1; sel[team]=1; sel[places]=1; sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
 			src/ui/*) sel[fin]=1; sel[crown]=1; sel[view]=1; sel[aim]=1 ;;

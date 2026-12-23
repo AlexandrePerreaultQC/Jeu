@@ -23,6 +23,7 @@ Le meneur est l'humain de l'équipe, sinon le plus petit numéro encore vivant. 
 - Meneur sous 50 PV et sans soin : il dépose un bandage ou de la nourriture à ses pieds (30 s entre deux dons).
 - Il se soigne et fuit comme les autres bots, vers le meneur si possible.
 - Il ne reste pas mourir dans la brume pour un meneur qui s'y attarde.
+- Meneur sur un rempart, une tour ou à l'étage : il monte le rejoindre (à 3 m), ne fouille que ce qui est au même niveau, et redescend avec lui.
 - Meneur à cheval : il prend un cheval proche, sinon il court. Meneur mort : il joue comme un bot ordinaire.
 - Meneur bot seulement : il ralentit ou attend son coéquipier, et ne prend pas le seul cheval.
 

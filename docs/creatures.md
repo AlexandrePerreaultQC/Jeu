@@ -25,7 +25,7 @@ Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPE
 - `defend` (sanglier) : laisse tranquille à distance, charge qui vient trop près ou le frappe.
 - `hunter` (loup, ours) : attaque ce qu'il remarque, de plus loin la nuit, et renonce loin de chez lui. La bande vient en renfort.
 - `meek` (pauvre, fermier, marchand) : paisible, fuit les coups et les hors-la-loi.
-- `guard` (milicien, soldat) : n'attaque que les hors-la-loi et ceux qui le frappent.
+- `guard` (milicien, soldat) : n'attaque que les hors-la-loi et ceux qui le frappent. Il monte aux remparts et aux étages (`climbs`) pour les atteindre, puis redescend. Loin de tous, il s'endort là où il est, même en haut.
 
 ## Crimes
 

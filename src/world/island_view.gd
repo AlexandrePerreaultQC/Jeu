@@ -607,7 +607,7 @@ func _castle_tower(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vect
 func _town_tower(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float) -> void:
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
-	const WALK := 4.5
+	const WALK: float = DeckPlan.WALL.height
 	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, WALK, hz), STONE)
 	mb.box(xf, Vector3(-hx - 0.3, WALK - 0.6, -hz - 0.3), Vector3(hx + 0.3, WALK - 0.02, hz + 0.3), STONE_DARK)
 	mb.box(xf, Vector3(-0.2, 2.0, hz - 0.1), Vector3(0.2, 3.2, hz + 0.08), GLASS)

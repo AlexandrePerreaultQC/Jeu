@@ -587,7 +587,7 @@ func _place_houses() -> void:
 
 
 func _place_town_wall(index: int, centre: Vector2, radius: float) -> void:
-	const SIDES := 20
+	const SIDES: int = DeckPlan.WALL.sides
 	for s in SIDES:
 		var a := (s + 0.5) * TAU / SIDES
 		var p := centre + Vector2.from_angle(a) * radius
@@ -597,11 +597,12 @@ func _place_town_wall(index: int, centre: Vector2, radius: float) -> void:
 		if d.road_dist[i] < length * 0.5 + 4.0 or s % 5 == 0 or d.river_dist[i] < 6.0:
 			continue
 		var y := d.height_at(centre.x, centre.y) # un chemin de ronde de niveau
-		_add_building("town_wall", p, PI * 0.5 - a, Vector3(length, 4.5, 1.6), y)
+		_add_building("town_wall", p, PI * 0.5 - a, Vector3(length, DeckPlan.WALL.height, DeckPlan.WALL.thick), y)
 		d.buildings[-1].merge({"ring": index, "side": s, "towered": s % 5 == 2, "stair": false})
 		if s % 5 == 2:
-			_add_building("town_tower", p, PI * 0.5 - a, Vector3(5.5, 8.5, 5.5), y)
-			d.buildings[-1].merge({"ring": index, "walk": 4.5})
+			_add_building("town_tower", p, PI * 0.5 - a, 
+					Vector3(DeckPlan.TOWER.side, DeckPlan.TOWER.height, DeckPlan.TOWER.side), y)
+			d.buildings[-1].merge({"ring": index, "walk": DeckPlan.WALL.height})
 
 
 func _place_fields(centre: Vector2, radius: float) -> void:
@@ -622,25 +623,98 @@ func _place_fields(centre: Vector2, radius: float) -> void:
 
 
 ## Un escalier à chaque bout d'un tronçon de rempart, là où aucune maison ne gêne. Après les
-## maisons et sans hasard : elles ne bougent pas.
+## maisons et sans hasard : elles ne bougent pas. Un pied qu'on ne peut pas rejoindre à pied
+## est refusé, et une tour qu'aucun escalier ne dessert n'est pas bâtie.
 func _place_stairs() -> void:
-	var runs := {} # [village, quart] -> pans
-	for b in d.buildings:
-		if b.kind != "town_wall":
+	var walls := d.buildings.filter(func(b: Dictionary) -> bool: return b.kind == "town_wall")
+	if walls.is_empty():
+		return
+	var runs := _wall_runs(walls)
+	var fits := walls.filter(_stair_fits)
+	var before := d.blocked.duplicate()
+	while true:
+		_choose_stairs(walls, runs, fits)
+		d.blocked = before.duplicate()
+		_mark_blocked()
+		var reach := d.walk_field()
+		var cut := fits.filter(func(b: Dictionary) -> bool:
+				if not b.stair:
+					return false
+				var entry: Vector2 = DeckPlan.STAIR.entry
+				var at := Vector2(b.pos.x, b.pos.z) + entry.rotated(-b.rot)
+				return reach[d.index_at(at.x, at.y)] < 0)
+		if cut.is_empty():
+			break
+		fits = fits.filter(func(b: Dictionary) -> bool: return not cut.has(b))
+	d.blocked = before
+	for run: Array in runs:
+		if run.any(func(b: Dictionary) -> bool: return b.stair):
 			continue
+		for b: Dictionary in run:
+			if not b.towered:
+				continue
+			b.towered = false
+			for k in range(d.buildings.size() - 1, -1, -1):
+				if d.buildings[k].kind == "town_tower" and d.buildings[k].pos == b.pos:
+					d.buildings.remove_at(k)
+
+
+## Les tronçons d'un seul tenant de chaque enceinte : des listes de pans voisins.
+func _wall_runs(walls: Array) -> Array:
+	var rings := {} # village -> {côté -> pan}
+	for b: Dictionary in walls:
+		if not rings.has(b.ring):
+			rings[b.ring] = {}
+		rings[b.ring][b.side] = b
+	var out := []
+	var sides: int = DeckPlan.WALL.sides
+	for ring: Dictionary in rings.values():
+		var start := 0 # juste après une ouverture, s'il y en a une
+		for s in sides:
+			if not ring.has(s):
+				start = s + 1
+				break
+		var run := []
+		for k in sides:
+			var s := (start + k) % sides
+			if ring.has(s):
+				run.append(ring[s])
+			elif not run.is_empty():
+				out.append(run)
+				run = []
+		if not run.is_empty():
+			out.append(run)
+	return out
+
+
+## Désigne les escaliers parmi les pans possibles : deux par quart d'enceinte, puis un pour
+## chaque tronçon à tour qui n'en a pas.
+func _choose_stairs(walls: Array, runs: Array, fits: Array) -> void:
+	var quarters := {} # [village, quart] -> pans possibles
+	for b: Dictionary in walls:
+		b.stair = false
+	for b: Dictionary in fits:
 		@warning_ignore("integer_division")
-		var key := Vector2i(b.ring, b.side / 5)
-		if not runs.has(key):
-			runs[key] = []
-		if _stair_fits(b):
-			runs[key].append(b)
-	for key: Vector2i in runs:
-		var free: Array = runs[key]
-		if free.is_empty():
+		var key := Vector2i(b.ring, b.side / (int(DeckPlan.WALL.sides) / 4))
+		if not quarters.has(key):
+			quarters[key] = []
+		quarters[key].append(b)
+	var chosen := []
+	for free: Array in quarters.values():
+		chosen.append_array([free[0], free[-1]])
+	for b: Dictionary in chosen:
+		b.stair = true
+	for run: Array in runs:
+		if not run.any(func(b: Dictionary) -> bool: return b.towered) \
+				or run.any(func(b: Dictionary) -> bool: return b.stair):
 			continue
-		for b: Dictionary in [free[0], free[-1]]:
-			b.stair = true
-			_level_stair(Vector2(b.pos.x, b.pos.z), b.rot, b.pos.y)
+		for b: Dictionary in run:
+			if fits.has(b):
+				b.stair = true
+				chosen.append(b)
+				break
+	for b: Dictionary in chosen:
+		_level_stair(Vector2(b.pos.x, b.pos.z), b.rot, b.pos.y)
 
 
 func _stair_fits(b: Dictionary) -> bool:

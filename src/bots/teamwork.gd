@@ -18,6 +18,8 @@ const Riding := preload("res://src/game/riding.gd")
 # --- Réglages (mètres et secondes) ---
 const FOLLOW_NEAR := 5.0      ## assez près du meneur : on s'arrête
 const FOLLOW_INDOORS := 3.0   ## de même dans une maison
+const FOLLOW_UP_NEAR := 3.0   ## de même sur un rempart, une tour ou à l'étage
+const LEVEL_GAP := 1.2        ## écart de hauteur au-delà duquel on n'est pas au même niveau
 const TOO_CLOSE := 2.0        ## plus près : on s'écarte
 const FOLLOW_RUN := 8.0       ## plus loin : on court
 const LEASH := 30.0           ## plus loin, on rejoint le meneur avant de se battre
@@ -56,6 +58,7 @@ const HOP := 30.0             ## bond vers le meneur quand aucun chemin court n'
 var leader: Fighter = null
 
 var _crumbs := PackedVector2Array()
+var _leader_up := false ## meneur sur un rempart, une tour ou à l'étage
 var _followed := 0      ## numéro du meneur dont on a la trace
 var _foe := 0           ## ennemi désigné par un coup
 var _foe_until := 0.0
@@ -87,6 +90,7 @@ func update(sim: MatchSim, f: Fighter) -> void:
 	leader = leader_of(sim, f)
 	if leader == f:
 		leader = null
+	_leader_up = leader != null and sim.ground.decks.raised(leader.pos)
 	track(sim)
 
 
@@ -173,6 +177,8 @@ func _leash() -> float:
 func may_take(item: Dictionary, values: Dictionary) -> bool:
 	if leader == null:
 		return true
+	if _elsewhere(item.pos):
+		return false
 	var at := _flat(item.pos)
 	var far := at.distance_to(_flat(leader.pos))
 	if far > _leash() or (Rules.CONSUMABLES.has(item.kind) and at.distance_to(_gift_spot) < GIFT_SPOT):
@@ -198,8 +204,25 @@ func _serves_leader(item: Dictionary, values: Dictionary) -> bool:
 func may_open(chest: Dictionary) -> bool:
 	if leader == null:
 		return true
+	if _elsewhere(chest.pos):
+		return false
 	return (chest.stand as Vector2).distance_to(_flat(leader.pos)) <= _leash() \
 			and not (leader.human and chest.village >= 0)
+
+
+## Le meneur est monté et ceci est à un autre niveau : on ne le quitte pas pour ça.
+func _elsewhere(at: Vector3) -> bool:
+	return _leader_up and absf(at.y - leader.pos.y) > LEVEL_GAP
+
+
+static func _same_level(a: Vector3, b: Vector3) -> bool:
+	return absf(a.y - b.y) <= LEVEL_GAP
+
+
+## Vue libre à hauteur de poitrine : en haut, la grille des chemins ne dit rien.
+func _sees_leader(sim: MatchSim, f: Fighter) -> bool:
+	return sim.ground.line_clear(f.pos + Vector3.UP * MatchSim.CHEST,
+			leader.pos + Vector3.UP * MatchSim.CHEST)
 
 
 ## Le meneur est blessé et sans soin : lui en déposer un aux pieds. Vrai si on s'en occupe.
@@ -216,14 +239,15 @@ func give(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2) -> bool:
 	var at := _flat(leader.pos)
 	if kind == "" or pos.distance_to(at) > LEASH:
 		return false
-	if pos.distance_to(at) <= GIFT_REACH and nav.straight_clear(pos, at):
+	if pos.distance_to(at) <= GIFT_REACH and _same_level(f.pos, leader.pos) \
+			and (nav.straight_clear(pos, at) or (_leader_up and _sees_leader(sim, f))):
 		brain.halt()
 		if not f.busy():
 			f.intent.drop = 2 + Rules.CONSUMABLES.keys().find(kind)
 			_gift_at = sim.time + GIFT_PAUSE
 			_gift_spot = pos
 	else:
-		brain.walk_to(nav, pos, at, true)
+		brain.climb_to(nav, pos, leader.pos, true)
 	return true
 
 
@@ -237,6 +261,16 @@ func follow(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, safe: 
 		target = target.limit_length(maxf(safe - 2.0, 0.0))
 	var dist := pos.distance_to(target)
 	var run := dist > FOLLOW_RUN or (dist > FOLLOW_NEAR and leader.speed > Rules.WALK_SPEED + 0.5)
+	# Le meneur ou soi en hauteur : par les escaliers. Meneur dans la brume : on reste en deçà.
+	var kept := target == _flat(leader.pos)
+	if (_leader_up and kept) or nav.decks.raised(f.pos):
+		var goal := leader.pos if kept \
+				else Vector3(target.x, sim.data.height_at(target.x, target.y), target.y)
+		if kept and _same_level(f.pos, goal) and dist <= FOLLOW_UP_NEAR and _sees_leader(sim, f):
+			brain.halt()
+		elif not brain.climb_to(nav, pos, goal, run):
+			_catch_up(sim, brain, nav, pos, target, run)
+		return
 	var home: Dictionary = sim.ground.homes.at(target.x, target.y)
 	var near := FOLLOW_NEAR
 	if not home.is_empty():
@@ -328,7 +362,7 @@ func _horse(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2) -> boo
 		if f.mount != null and pos.distance_to(_flat(leader.pos)) < DISMOUNT_NEAR:
 			f.intent.mount = true
 		return false
-	if f.mount != null:
+	if f.mount != null or nav.decks.raised(f.pos): # on ne monte pas en selle en hauteur
 		return false
 	var found: Fighter = null
 	var best := HORSE_SIGHT
@@ -354,7 +388,8 @@ func around(sim: MatchSim, f: Fighter, nav: NavGrid, target: Vector2) -> Vector2
 	var from := _flat(f.pos)
 	for mate in sim.members(f.team):
 		var at := _flat(mate.pos)
-		if mate == f or not mate.alive or from.distance_to(at) > PASS_WIDE \
+		if mate == f or not mate.alive or not _same_level(mate.pos, f.pos) \
+				or from.distance_to(at) > PASS_WIDE \
 				or at.distance_to(Geometry2D.get_closest_point_to_segment(at, from, target)) \
 				>= Rules.MIN_SEPARATION or (at - from).dot(target - from) <= 0.0:
 			continue
@@ -416,6 +451,9 @@ func blocks_shot(sim: MatchSim, f: Fighter, target: Vector3) -> bool:
 			continue
 		var at := _flat(mate.pos)
 		var on := Geometry2D.get_closest_point_to_segment(at, from, to)
-		if on.distance_to(from) > 0.5 and at.distance_to(on) < LINE_CLEARANCE:
+		# La hauteur du tir à cet endroit : un allié à un autre étage ne gêne pas.
+		var share := from.distance_to(on) / maxf(from.distance_to(to), 0.01)
+		if on.distance_to(from) > 0.5 and at.distance_to(on) < LINE_CLEARANCE \
+				and absf(mate.pos.y - lerpf(f.pos.y, target.y, share)) < mate.height():
 			return true
 	return false

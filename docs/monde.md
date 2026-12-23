@@ -24,11 +24,12 @@
 
 ## Escaliers, remparts, tours et étages
 
-- On monte en marchant, sans sauter ni grimper. Les remparts des bourgs ont une galerie (4,5 m), un escalier à chaque bout de tronçon là où aucune maison ne gêne (environ 87 % des tronçons en ont un) et des tours ouvertes dont la plateforme (8,5 m) se rejoint par une seconde volée. Les manoirs ont un étage (3 m) avec de vraies fenêtres et un butin. Les chaumières, maisons et chalets sont trop bas pour en avoir un.
+- On monte en marchant, sans sauter ni grimper. Les remparts des bourgs ont une galerie (4,5 m), un escalier à chaque bout de tronçon là où aucune maison ne gêne et des tours ouvertes dont la plateforme (8,5 m) se rejoint par une seconde volée. Les manoirs ont un étage (3 m) avec de vraies fenêtres et un butin. Les chaumières, maisons et chalets sont trop bas pour en avoir un.
 - `deck_plan.gd` décrit planchers, volées, murets et points de passage ; `decks.gd` (simulation, bots), `deck_mesh.gd` (affichage, collisions) et les cases pleines du générateur en découlent. Un étage pour une autre maison : `upstairs` dans `HOMES` et une entrée dans `UPSTAIRS`.
 - Plusieurs niveaux au même endroit : `SimGround.ground_y(x, z, pieds)` et `is_free(x, z, pieds)`. Sans hauteur des pieds, on reste au sol.
-- Le serveur refuse qu'on s'élève en l'air sans avancer et qu'un cheval monte ; tomber est permis (sans dégât).
-- Les bots montent et descendent par les points de passage (`Decks.route`) et suivent pendant 10 s un ennemi perdu de vue en hauteur. Ils ne sautent pas dans le vide. Les créatures ne montent pas.
+- Le serveur refuse qu'on s'élève en l'air sans avancer ; tomber est permis (sans dégât). Un cavalier qui prend un escalier met pied à terre (le cheval reste en bas), et on ne se met pas en selle en hauteur.
+- Un pied d'escalier inaccessible à pied est refusé à la génération ; une tour qu'aucun escalier ne dessert n'est pas bâtie (le rempart reste). Dimensions : `WALL` et `TOWER` dans `deck_plan.gd`.
+- Les bots montent et descendent par les points de passage (`Decks.route`) et suivent pendant 10 s un ennemi perdu de vue en hauteur. Ils ne sautent pas dans le vide. L'allié du duo suit son meneur en haut et redescend avec lui. Les gardes montent aussi (`climbs` dans `creature_catalog.gd`) ; les bêtes, les habitants paisibles et les cavaliers restent au sol.
 - Le château n'a ni escalier ni plancher : il reste fermé jusqu'à l'ouverture des portes.
 
 Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_stairs.gd -- --seed=1 --out=captures`

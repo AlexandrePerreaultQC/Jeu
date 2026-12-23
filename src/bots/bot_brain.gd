@@ -202,6 +202,16 @@ func walk_path(points: PackedVector2Array, run: bool) -> void:
 	_move = Move.PATH
 
 
+## Comme walk_to, vers un but en hauteur (ou pour en redescendre).
+func climb_to(nav: NavGrid, pos: Vector2, target: Vector3, run: bool) -> bool:
+	mode = Mode.FOLLOW
+	_run = run
+	_goal_y = target.y
+	var found := _approach(nav, pos, _flat(target))
+	_goal_y = NAN
+	return found
+
+
 ## Très loin et sans chemin court : par le champ partagé.
 func walk_field(target: Vector2, run: bool) -> void:
 	mode = Mode.FOLLOW
@@ -409,7 +419,7 @@ func _watch_duel(sim: MatchSim, gap: float) -> void:
 
 func think(sim: MatchSim, nav: NavGrid) -> void:
 	_decide(sim, nav)
-	if f.mount != null and not f.intent.mount and _wants_down():
+	if f.mount != null and not f.intent.mount and (_wants_down() or _move == Move.CLIMB):
 		f.intent.mount = true
 
 
@@ -1082,7 +1092,8 @@ func _find_horse(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	var goal: Vector2 = sim.data.villages[_village].pos if _village >= 0 else Vector2.ZERO
 	if f.mount != null:
 		_horse = 0
-	if f.mount != null or pos.distance_to(goal) < HORSE_TRIP or not team.may_ride(sim, f):
+	if f.mount != null or pos.distance_to(goal) < HORSE_TRIP or nav.decks.raised(f.pos) \
+			or not team.may_ride(sim, f):
 		return false
 	if _horse != 0 and sim.time - _horse_since > HORSE_PATIENCE:
 		_ignored[-_horse] = sim.time + 60.0
