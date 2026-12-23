@@ -311,6 +311,15 @@ func _expand(budget: int) -> bool:
 ## Chemin court, portes des maisons comprises : points à suivre puis `to` ; vide si
 ## inaccessible avec `max_cells` cases explorées au plus.
 func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
+	var pile := homes.pile_foot(to)
+	if not pile.is_empty():
+		# But sur le bas d'une pile : par son approche, puis tout droit dans l'axe.
+		if homes.pile_foot(from) == pile:
+			return PackedVector2Array([to])
+		var points := _around_piles(from, _path(from, pile.entry, max_cells))
+		if not points.is_empty():
+			points.append(to)
+		return points
 	return _around_piles(from, _path(from, to, max_cells))
 
 

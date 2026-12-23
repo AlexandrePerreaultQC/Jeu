@@ -25,6 +25,8 @@ func _tests() -> void:
 	_test_climbing_bots()
 	_test_every_pile()
 	_test_detour()
+	_test_hit_on_pile()
+	_test_down_from_side()
 	await _test_player()
 
 
@@ -338,6 +340,79 @@ func _test_detour() -> void:
 				stuck.append([_xf(b).affine_inverse() * way[0], _xf(b).affine_inverse() * goal,
 						_xf(b).affine_inverse() * bot.pos, s.way])
 	_check(tried > 5 and stuck.is_empty(), "%d piles, bots coincés : %s" % [tried, stuck.slice(0, 3)])
+
+
+## Un joueur immobile sur les premières caisses (0,3 et 0,6 m) est touché par un bot à l'épée.
+func _test_hit_on_pile() -> void:
+	var first := _data
+	for s in [1, 4]:
+		_data = first if s == _seed else IslandGenerator.generate(s)
+		var sim := _clear_sim(1)
+		var man := sim.fighters[0]
+		var bot := sim.fighters[1]
+		var tried := 0
+		var missed := []
+		for b: Dictionary in _data.buildings:
+			if not b.has("crates"):
+				continue
+			var way := _way(b)
+			var start := _start_near(sim, way[0])
+			if start == Vector3.INF:
+				continue
+			for high: float in [0.3, 0.6]:
+				tried += 1
+				var at := way[1].lerp(way[2], high / float(CratePlan.shape(b).top))
+				at.y = sim.ground.ground_y(at.x, at.z, at.y)
+				_server.bots.brains.erase(bot.id) # sans le chemin de l'essai précédent
+				bot.pos = start
+				bot.hp = 100000.0
+				bot.stamina = 100.0
+				bot.weapons = ["sword", ""]
+				man.hp = 100000.0
+				for k in 500:
+					bot.last_hurt_by = man.id
+					bot.last_hurt_time = sim.time
+					man.pos = at
+					_server.tick()
+					if man.hp < 100000.0:
+						break
+				if man.hp >= 100000.0:
+					missed.append("%.1f m en %s, bot en %s" % [high, b.pos, bot.pos])
+		_check(tried > 40 and missed.is_empty(), "île %d : %d coups sur %d jamais portés %s" % [
+				s, missed.size(), tried, missed.slice(0, 4)])
+	_data = first
+
+
+## Sur les premières caisses, au ras d'un flanc (à 1 cm près), un bot redescend et repart.
+func _test_down_from_side() -> void:
+	var first := _data
+	_data = first if _seed == 4 else IslandGenerator.generate(4)
+	var sim := _clear_sim(1)
+	var man := sim.fighters[0]
+	var bot := sim.fighters[1]
+	var tried := 0
+	var stuck := []
+	for b: Dictionary in _data.buildings:
+		if not b.has("crates") or Vector2(b.pos.x - 556.0, b.pos.z - 14.0).length() > 60.0:
+			continue
+		var s := CratePlan.shape(b)
+		var way := _way(b)
+		var goal := _start_near(sim, way[0])
+		if goal == Vector3.INF:
+			continue
+		for z: float in [float(s.z0) - 0.01, float(s.z1) + 0.01, float(s.z0) + 0.01]:
+			var from := _xf(b) * Vector3(float(s.foot) + float(s.way) * 0.7, 0, z)
+			if not sim.ground.is_free(from.x, from.z):
+				continue
+			from.y = sim.ground.ground_y(from.x, from.z, way[1].y + 0.6)
+			tried += 1
+			man.pos = goal + Vector3(20.0, 0, 0)
+			bot.pos = from
+			if not _drive(bot, goal, 20.0):
+				stuck.append("%s -> bloqué en %s" % [_xf(b).affine_inverse() * from,
+						_xf(b).affine_inverse() * bot.pos])
+	_check(tried > 0 and stuck.is_empty(), "%d descentes, bots coincés %s" % [tried, stuck.slice(0, 3)])
+	_data = first
 
 
 ## Le vrai personnage : monte sans sauter, marche sur le toit, redescend ; monte en

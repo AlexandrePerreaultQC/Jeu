@@ -13,7 +13,8 @@ const BODY := 0.35           ## rayon d'un combattant
 const KNEE := 0.5            ## un obstacle plus bas ne gêne pas la marche
 const HEAD := 1.8
 const SKIRT := 0.3           ## marge autour d'un coin de pile contournée
-const PILE_EDGE := 0.15      ## on est encore « sur » la pile à cette distance de son bout
+const PILE_EDGE := 0.15      ## on est encore « sur » la pile à cette distance de son bout ou de ses flancs
+const PILE_FOOT := 0.8       ## un but jusqu'à cette hauteur sur une pile se vise depuis son approche
 
 ## {index, xf, inv, size, plan, half: Vector2, solids: Array[AABB], feet: Array[AABB],
 ## outside, inside: Vector2 (de part et d'autre de la porte), floor_y, radius,
@@ -101,6 +102,11 @@ func _add_crates(data: IslandData, b: Dictionary) -> void:
 	var pile := {"prop": true, "climb": true, "xf": xf, "inv": xf.affine_inverse(), "size": box.size,
 			"half": Vector2(box.size.x, box.size.z) * 0.5, "solids": none, "feet": none,
 			"full": _feet(solid), "id": -1 - props.size(), "foot": -float(CratePlan.shape(b).way)}
+	# Depuis le bout de l'obstacle vers le pied : la volée continue, puis l'approche des bots.
+	var toe: float = box.size.x * 0.5 + float(CratePlan.CRATES.low)
+	var entry: Vector3 = xf * Vector3(float(pile.foot) * (toe + float(CratePlan.CRATES.entry)), 0, 0)
+	pile.toe = toe
+	pile.entry = Vector2(entry.x, entry.z)
 	props.append(pile)
 	_register(data, pile)
 
@@ -261,11 +267,23 @@ func pile_exit(p: Vector2) -> Vector2:
 		var box: AABB = pile.full[0]
 		# Seule la moitié basse compte : contre le bout haut, on est au sol.
 		var low: float = local.x * float(pile.foot)
-		if absf(local.z) <= half.y and low > 0.0 and low <= box.size.x * 0.5 + PILE_EDGE:
-			var x: float = float(pile.foot) * (box.size.x * 0.5 + SKIRT)
-			var out: Vector3 = pile.xf * Vector3(x, 0, 0)
-			return Vector2(out.x, out.z)
+		if absf(local.z) <= half.y + PILE_EDGE and low > 0.0 and low <= box.size.x * 0.5 + PILE_EDGE:
+			# Assez loin pour que le point, sauté à 0,8 m près, ne laisse pas au coin de la pile.
+			return pile.entry
 	return p
+
+
+## La pile dont le bas de la volée (jusqu'à PILE_FOOT de haut) porte ce point ; {} sinon.
+func pile_foot(p: Vector2) -> Dictionary:
+	for pile in _near(p.x, p.y, p.x, p.y):
+		if not pile.has("climb"):
+			continue
+		var local: Vector3 = pile.inv * Vector3(p.x, 0, p.y)
+		var along: float = float(pile.toe) - local.x * float(pile.foot) # depuis le pied
+		if absf(local.z) <= float(pile.half.y) and along >= 0.0 \
+				and along <= PILE_FOOT * float(CratePlan.CRATES.run):
+			return pile
+	return {}
 
 
 ## Ce point est-il pris dans une pile de caisses (ou collé à elle) ?
