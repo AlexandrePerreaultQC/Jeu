@@ -7,6 +7,7 @@ const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const Weather := preload("res://src/world/weather.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
+const Riding := preload("res://src/game/riding.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT }
@@ -55,6 +56,11 @@ const FLEE_ROLL := 0.5
 const THREAT_MARGIN := 40.0  ## menace aussi près d'un village : on n'y retourne pas après la fuite
 const BEAST_SIGHT := 14.0   ## une bête dangereuse aussi près est un ennemi
 const BOLD_THIEF := 0.3      ## les bots sous ce niveau volent même devant témoin
+const HORSE_SIGHT := 35.0    ## détour accepté pour une monture
+const HORSE_TRIP := 90.0     ## trajet le plus court qui en vaut une
+const HORSE_PATIENCE := 12.0 ## secondes pour l'atteindre
+const FIGHT_DISMOUNT := 12.0 ## on met pied à terre pour se battre
+const LOOT_DISMOUNT := 8.0   ## et pour ramasser
 const INDOOR_SLACK := 0.1
 const RUN_PACE := 6.0       ## vitesse moyenne comptée pour fuir la brume
 const VALUES := {"": 0.0, "fists": 0.0, "dagger": 1.0, "axe": 3.0, "spear": 3.2,
@@ -89,7 +95,11 @@ var _last_threat := Vector2.INF
 
 var _loot := -1
 var _loot_since := 0.0
+var _loot_gap := INF        ## distance de l'objet visé
 var _ignored := {}          ## id d'objet ou de combattant (négatif) -> instant d'oubli
+
+var _horse := 0              ## monture visée
+var _horse_since := 0.0
 
 var _village := -1
 var _village_since := -1.0
@@ -318,6 +328,25 @@ func _watch_duel(sim: MatchSim, gap: float) -> void:
 # --- Réflexion --------------------------------------------------------------
 
 func think(sim: MatchSim, nav: NavGrid) -> void:
+	_decide(sim, nav)
+	if f.mount != null and _wants_down():
+		f.intent.mount = true
+
+
+## À terre pour se battre, se soigner et ramasser.
+func _wants_down() -> bool:
+	match mode:
+		Mode.HEAL:
+			return true
+		Mode.FIGHT:
+			return _enemy != null and _flat(f.pos).distance_to(_flat(_enemy.pos)) < FIGHT_DISMOUNT \
+					or _ranged_slot() >= 0 and f.arrows > 0
+		Mode.LOOT:
+			return _loot_gap < LOOT_DISMOUNT
+	return false
+
+
+func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	var pos := _flat(f.pos)
 	_check_stuck(sim, nav, pos)
 	_look(sim, pos)
@@ -712,7 +741,8 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	mode = Mode.LOOT
 	_run = true
 	var target := _flat(item.pos)
-	if pos.distance_to(target) <= Rules.PICKUP_RANGE - 0.3:
+	_loot_gap = pos.distance_to(target)
+	if _loot_gap <= Rules.PICKUP_RANGE - 0.3:
 		_move = Move.NONE
 		if item.kind == "weapon":
 			var slot := _slot_for(item.item)
@@ -776,6 +806,8 @@ func _travel(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> void:
 	if equipped and (sim.time > 480.0 or (_village < 0 and sim.time > 240.0)) \
 			and _hunt(sim, nav, pos, HUNT_REACH):
 		return
+	if _find_horse(sim, nav, pos):
+		return
 	if _village >= 0:
 		var centre: Vector2 = villages[_village].pos
 		if pos.distance_to(centre) < 30.0 and _approach(nav, pos, centre):
@@ -796,6 +828,38 @@ func _travel(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> void:
 		_patrol = (_patrol + 1) % 8
 	_move = Move.FIELD
 	_to_gates = true
+
+
+## Va chercher une monture libre toute proche, si le trajet est long.
+func _find_horse(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
+	var goal: Vector2 = sim.data.villages[_village].pos if _village >= 0 else Vector2.ZERO
+	if f.mount != null or pos.distance_to(goal) < HORSE_TRIP:
+		return false
+	if _horse != 0 and sim.time - _horse_since > HORSE_PATIENCE:
+		_ignored[-_horse] = sim.time + 60.0
+		_horse = 0
+	var found: Fighter = null
+	var best := HORSE_SIGHT
+	for c in sim.population.near(f.pos, HORSE_SIGHT):
+		var gap := pos.distance_to(_flat(c.pos))
+		if gap < best and c.rider == 0 and not Riding.stats(c.kind).is_empty() \
+				and _ignored.get(-c.id, 0.0) <= sim.time:
+			best = gap
+			found = c
+	if found == null:
+		_horse = 0
+		return false
+	if found.id != _horse:
+		_horse = found.id
+		_horse_since = sim.time
+	if best < Riding.REACH - 0.5:
+		_move = Move.NONE
+		f.intent.mount = true
+		return true
+	if not _approach(nav, pos, _flat(found.pos)):
+		_ignored[-found.id] = sim.time + 60.0
+		return false
+	return true
 
 
 ## Huit points en carré autour du château fermé.
@@ -872,7 +936,8 @@ func _check_stuck(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	var intent := f.intent
 	var pos := _flat(f.pos)
-	var pace := (Rules.RUN_SPEED if _run else Rules.WALK_SPEED) * dt
+	var pace := (Riding.speed(Riding.stats(f.mount.kind), _run, false) if f.mount != null
+			else Rules.RUN_SPEED if _run else Rules.WALK_SPEED) * dt
 	var target := pos
 	match _move:
 		Move.DIRECT:
@@ -925,9 +990,9 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 	var intent := f.intent
 	var weapon := f.weapon()
 	var stats: Dictionary = Rules.WEAPONS[weapon]
-	var from := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
-	var at := _enemy.pos + Vector3.UP * (HEAD_AIM if _aim_head and _enemy.upright \
-			else minf(1.0, _enemy.tall * 0.6))
+	var from := f.pos + Vector3.UP * (Rules.SHOT_HEIGHT + f.lift)
+	var at := _enemy.pos + Vector3.UP * (_enemy.lift + HEAD_AIM if _aim_head and _enemy.upright \
+			else _enemy.lift + minf(1.0, _enemy.tall * 0.6))
 	var dist := Vector2(at.x - from.x, at.z - from.z).length()
 	var shot: bool = stats.speed > 0.0
 	if shot:

@@ -4,6 +4,8 @@ extends "res://src/game/fighter.gd"
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
+const SETTLE_SECONDS := 20.0       ## avant de reprendre ses promenades
+
 var stats: Dictionary              ## sa ligne du catalogue
 var home := Vector2.ZERO
 var group := 0                     ## bande d'animaux, ou village
@@ -38,6 +40,14 @@ func setup(number: int, name_key: String, at: Vector3) -> void:
 	weapons[0] = stats.get("weapon", "")
 	armor = stats.get("armor", 0)
 	shield = stats.get("shield", 0)
+
+
+## Reste désormais ici : une monture que son cavalier vient de laisser.
+func settle(now: float) -> void:
+	home = Vector2(pos.x, pos.z)
+	path = PackedVector2Array()
+	fear_until = 0.0
+	rest_until = now + SETTLE_SECONDS
 
 
 func is_resident() -> bool:

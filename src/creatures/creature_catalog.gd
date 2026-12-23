@@ -3,6 +3,7 @@ extends RefCounted
 
 ## temper, le caractère :
 ##   shy     fuit tout combattant qui approche ;
+##   tame    se laisse approcher, ne fuit que les coups ;
 ##   defend  laisse tranquille, mais charge qui vient à moins de `close` ou le frappe ;
 ##   hunter  attaque ce qu'il remarque ;
 ##   meek    habitant paisible : fuit les coups et les hors-la-loi ;
@@ -11,6 +12,8 @@ extends RefCounted
 ## leash : distance de chez lui où il abandonne. roam : promenade autour de chez lui.
 ## strength : facteur des dégâts de son arme. girth : rayon en plus d'un corps humain.
 ## tall : hauteur du corps. grace : secondes à portée avant son premier coup.
+## ride : se monte. walk et run : vitesses en selle (m/s) ; grip : reprise et freinage
+## (m/s²) ; saddle : hauteur dont le cavalier est relevé. Le reste : src/game/riding.gd.
 ## drops : [sorte d'objet, objet, quantité, chance].
 const KINDS := {
 	"rabbit": {"name": "un lapin", "temper": "shy", "hp": 8.0, "pace": 1.12, "notice": 13.0,
@@ -31,6 +34,23 @@ const KINDS := {
 			"weapon": "claws", "strength": 1.0, "grace": 0.5,
 			"roam": 20.0, "leash": 50.0, "tall": 1.4, "girth": 0.55,
 			"drops": [["food", "", 2, 1.0], ["food", "", 2, 1.0]]},
+
+	"pony": {"name": "un poney", "temper": "tame", "hp": 60.0, "pace": 1.1, "notice": 10.0,
+			"roam": 14.0, "leash": 90.0, "tall": 1.2, "girth": 0.3,
+			"ride": {"walk": 4.6, "run": 9.8, "grip": 11.0, "saddle": 0.32},
+			"drops": [["food", "", 2, 1.0]]},
+	"horse": {"name": "un cheval", "temper": "tame", "hp": 90.0, "pace": 1.25, "notice": 10.0,
+			"roam": 16.0, "leash": 120.0, "tall": 1.4, "girth": 0.35,
+			"ride": {"walk": 5.0, "run": 11.3, "grip": 11.0, "saddle": 0.6},
+			"drops": [["food", "", 2, 1.0]]},
+	"courser": {"name": "un coursier", "temper": "tame", "hp": 110.0, "pace": 1.35, "notice": 10.0,
+			"roam": 18.0, "leash": 140.0, "tall": 1.45, "girth": 0.35,
+			"ride": {"walk": 5.2, "run": 13.0, "grip": 14.0, "saddle": 0.68},
+			"drops": [["food", "", 2, 1.0]]},
+	"warhorse": {"name": "un destrier en armure", "temper": "tame", "hp": 130.0, "pace": 1.2, "notice": 10.0,
+			"armor": 2, "roam": 14.0, "leash": 110.0, "tall": 1.5, "girth": 0.4,
+			"ride": {"walk": 5.0, "run": 12.0, "grip": 10.0, "saddle": 0.7},
+			"drops": [["food", "", 2, 1.0]]},
 
 	"pauper": {"name": "un pauvre", "temper": "meek", "resident": true, "hp": 45.0, "pace": 0.85,
 			"notice": 14.0, "roam": 12.0, "leash": 70.0,
@@ -65,7 +85,12 @@ const WILDLIFE: Array[Dictionary] = [
 	{"kind": "boar", "groups": 12, "size": [1, 2], "from": 0.27, "to": 0.60},
 	{"kind": "wolf", "groups": 7, "size": [2, 3], "from": 0.50, "to": 1.0},
 	{"kind": "bear", "groups": 7, "size": [1, 1], "from": 0.58, "to": 1.0},
+	{"kind": "pony", "groups": 9, "size": [1, 2], "from": 0.04, "to": 0.27},
+	{"kind": "horse", "groups": 6, "size": [1, 2], "from": 0.27, "to": 0.55},
+	{"kind": "courser", "groups": 3, "size": [1, 1], "from": 0.55, "to": 1.0},
+	{"kind": "warhorse", "groups": 3, "size": [1, 1], "from": 0.55, "to": 1.0},
 ]
+const DANGEROUS: Array[String] = ["defend", "hunter"] ## caractères tenus loin des départs
 const WILD_VILLAGE_GAP := 25.0   ## écart entre un animal et un village
 const WILD_SPAWN_GAP := 60.0     ## écart entre une bête dangereuse et un départ
 

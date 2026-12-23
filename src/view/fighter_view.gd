@@ -5,7 +5,9 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Riding := preload("res://src/game/riding.gd")
 
+const RIDE_LEGS := Vector2(0.75, 0.5) ## en selle : jambes en avant et écartées (radians)
 const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
 const DEATH_SECONDS := 5.0
@@ -26,6 +28,7 @@ var armor := 0
 var anim := CombatAnim.new()
 var dying := false
 
+var _saddle := 0.0        ## hauteur de la selle, 0 à pied
 var _variant := 0
 var _tunic := Color.WHITE
 var _rig: Node3D
@@ -79,6 +82,7 @@ func apply(info: Dictionary) -> void:
 	anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
 	anim.stowed = info.get("stowed", "")
 	_set_shield(info.get("shield", 0))
+	_sit(Riding.stats(info.get("mount", "")).get("saddle", 0.0))
 	_set_weapon(anim.shown)
 	var level: int = info.get("armor", 0)
 	if level != armor:
@@ -96,6 +100,18 @@ func apply(info: Dictionary) -> void:
 		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement.
 		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
 	_samples.append({"t": _clock, "pos": pos, "heading": heading})
+
+
+## Monte en selle ou en descend ; la monture a sa propre vue.
+func _sit(height: float) -> void:
+	if height == _saddle:
+		return
+	var up := Vector3.UP * (height - _saddle)
+	for part: Node3D in [_far, _body, _swoosh, _sparks]:
+		part.position += up
+	_saddle = height
+	for k in 2:
+		_legs[k].rotation = Vector3.ZERO
 
 
 func play_attack(attack_weapon: String) -> void:
@@ -179,11 +195,16 @@ func _interpolate() -> void:
 
 
 func _animate(delta: float) -> void:
-	if _speed > 0.3:
+	if _speed > 0.3 and _saddle <= 0.0:
 		_phase += delta * (4.0 + _speed * 1.1)
 	var swing := sin(_phase) * clampf(_speed / 7.5, 0.0, 1.0)
-	_legs[0].rotation.x = swing
-	_legs[1].rotation.x = -swing
+	if _saddle > 0.0:
+		swing = 0.0
+		_legs[0].rotation = Vector3(RIDE_LEGS.x, 0.0, -RIDE_LEGS.y)
+		_legs[1].rotation = Vector3(RIDE_LEGS.x, 0.0, RIDE_LEGS.y)
+	else:
+		_legs[0].rotation.x = swing
+		_legs[1].rotation.x = -swing
 	anim.advance(delta)
 	_set_weapon(anim.shown)
 	var left := swing * 0.8
@@ -217,7 +238,7 @@ func _animate(delta: float) -> void:
 		_rig.transform = Transform3D(Basis(Vector3.UP, -rotation.y)) * anim.roll_transform(rotation.y)
 	else:
 		_rig.rotation = Vector3(p.lean, p.twist, 0)
-		_rig.position = Vector3(0, 0, -p.lunge)
+		_rig.position = Vector3(0, _saddle, 0.0 if _saddle > 0.0 else -p.lunge)
 	var trail := anim.swoosh()
 	_swoosh.visible = trail.visible
 	_swoosh.rotation.y = trail.yaw

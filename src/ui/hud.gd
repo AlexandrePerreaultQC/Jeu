@@ -5,6 +5,8 @@ extends CanvasLayer
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Riding := preload("res://src/game/riding.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Compass := preload("res://src/ui/compass.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
@@ -19,7 +21,7 @@ const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter 
 		+ "Clic droit ou V (maintenu) : bloquer, parer — Ctrl gauche ou bouton latéral : rouler\n" \
 		+ "Arc : maintenir le clic gauche pour bander, relâcher pour tirer — clic droit ou V : viser\n" \
 		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \
-		+ "E : ramasser — H : se soigner — 3, 4, 5 : bandage, nourriture, potion — G tenu + 1 à 5 : jeter\n" \
+		+ "F : monter à cheval, descendre — E : ramasser — H : se soigner — 3, 4, 5 : bandage, nourriture, potion — G tenu + 1 à 5 : jeter\n" \
 		+ "M : carte — molette : distance de caméra — R : nouvelle partie — Échap : libérer la souris"
 const FEED_SECONDS := 7.0
 const FEED_LINES := 5
@@ -32,6 +34,7 @@ const GOLD := Color(1.0, 0.82, 0.30)
 const THEFT := Color(1.0, 0.58, 0.32)
 const HEALTH := Color(0.35, 0.80, 0.35)
 const STAMINA := Color(0.96, 0.82, 0.18)
+const HORSE := Color(0.62, 0.42, 0.22)
 const STAMINA_LOW := Color(0.88, 0.50, 0.12) ## plus assez pour une roulade
 const TIRED_SECONDS := 0.8
 const CALL_SECONDS := 1.2
@@ -60,6 +63,9 @@ var _health_label: Label
 var _armor_label: Label
 var _stamina_bar: ProgressBar
 var _stamina_label: Label
+var _horse_bar: ProgressBar  ## vie de la monture
+var _horse_label: Label
+var _mount_label: Label      ## invitation à monter
 var _tired := 0.0
 var _call_label: Label
 var _call_time := 0.0
@@ -232,6 +238,12 @@ func _build_game() -> void:
 	_game.add_child(vitals)
 	_anchor(vitals, Vector2(0, 1), Vector2(20, -20))
 	var left := _box(vitals)
+	_horse_bar = _bar(HORSE, Vector2(300, 22))
+	left.add_child(_horse_bar)
+	_horse_label = _label(16, TEXT)
+	_horse_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_horse_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_full(_horse_label, _horse_bar)
 	_armor_label = _label(19, TEXT)
 	left.add_child(_armor_label)
 	_health_bar = _bar(HEALTH, Vector2(300, 30))
@@ -293,6 +305,11 @@ func _build_game() -> void:
 	_pickup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_game.add_child(_pickup_label)
 	_anchor(_pickup_label, Vector2(0.5, 0.5), Vector2(0, 100))
+
+	_mount_label = _label(24, GOLD)
+	_mount_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_game.add_child(_mount_label)
+	_anchor(_mount_label, Vector2(0.5, 0.5), Vector2(0, 134))
 
 	_crosshair = Control.new()
 	_full(_crosshair, _game)
@@ -677,6 +694,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_call_time = maxf(_call_time - delta, 0.0)
 	_call_label.visible = _call_time > 0.0
 	_call_label.modulate.a = clampf(_call_time * 3.0, 0.0, 1.0)
+	_update_mount(me, p)
 	_update_pickup(me, p)
 	_crosshair.queue_redraw()
 
@@ -793,9 +811,32 @@ func _update_stamina(delta: float, me: Dictionary) -> void:
 	_stamina_label.text = "Trop fatigué !" if _tired > 0.0 else "Endurance"
 
 
+## Vie de la monture, ou invitation à monter sur la plus proche.
+func _update_mount(me: Dictionary, p: Vector3) -> void:
+	var kind: String = me.get("mount", "")
+	_horse_bar.visible = kind != ""
+	if kind != "":
+		var full: float = Catalog.KINDS[kind].hp
+		_horse_bar.max_value = full
+		_horse_bar.value = me.mount_hp
+		_horse_label.text = "%s : %d / %d" % [Catalog.title(kind), ceili(me.mount_hp), roundi(full)]
+		var held: String = me.weapons[clampi(me.slot, 0, 1)]
+		var shooter: bool = held != "" and float(Rules.WEAPONS[held].speed) > 0.0
+		_mount_label.visible = shooter
+		_mount_label.text = "Pas de tir en selle — F : descendre"
+		return
+	var horse: Variant = Riding.nearest(p, _client.creatures.values())
+	_mount_label.visible = horse != null
+	if horse != null:
+		_mount_label.text = "F : monter %s" % Catalog.KINDS[horse.kind].name
+
+
 ## L'objet que la touche E prendra ; à défaut, le plus proche à portée et pourquoi
 ## il reste au sol.
 func _update_pickup(me: Dictionary, p: Vector3) -> void:
+	if me.get("mount", "") != "": # en selle, on ne ramasse rien
+		_pickup_label.visible = false
+		return
 	var shield: int = me.get("shield", 0)
 	var supplies: Dictionary = me.get("supplies", {})
 	var best := Rules.nearest_pickup(p, _client.loot.values(), me.armor, supplies, me.arrows,

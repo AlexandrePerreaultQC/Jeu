@@ -32,17 +32,18 @@ var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking"
 ## Moi : {hp, armor, weapons: Array, slot, arrows, bandages, supplies (sorte -> quantité),
 ## heal_left, heal_item, cooldown, kills, rank, alive,
 ## shield, stamina, windup, recover, stagger, roll_left, guard, guard_lock, stowed_cooldown,
-## draw (secondes d'arc bandé, -1 sinon), hidden, wanted}
+## draw (secondes d'arc bandé, -1 sinon), hidden, wanted,
+## mount (sorte de sa monture, "" à pied), mount_hp}
 var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
 		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "kills": 0, "rank": 0, "alive": true,
 		"shield": 0, "stamina": 100.0, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,
-		"hidden": false, "wanted": false}
+		"hidden": false, "wanted": false, "mount": "", "mount_hp": 0.0}
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
-## shield, guard, stagger, draw, stowed (arme rangée, "" sinon)}
+## shield, guard, stagger, draw, stowed (arme rangée, "" sinon), mount}
 var fighters := {}
 ## Animaux et habitants proches : id -> {id, kind, pos, heading, speed, weapon, armor,
-## shield, guard, stagger}
+## shield, guard, stagger, rider (numéro du cavalier, 0 sinon)}
 var creatures := {}
 ## Objets proches : id -> {id, kind, item, amount, pos, owner (village volé, -1 sinon)}
 var loot := {}
@@ -92,7 +93,7 @@ func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3
 			"block": block}
 
 
-## action : « pickup », « slot », « heal », « roll », « swap » ou « drop ».
+## action : « pickup », « slot », « heal », « roll », « swap », « drop » ou « mount ».
 func send_action(action: String, value: int) -> void:
 	if _link != null:
 		_link.send({"k": "act", "a": action, "v": value})
@@ -137,12 +138,13 @@ func _read_snapshot(msg: Dictionary) -> void:
 		_open_gates()
 
 
-## Pieds de tous les corps visibles, sauf moi : combattants, animaux et habitants.
+## Pieds de tous les corps visibles, sauf moi et ma monture : combattants, animaux et habitants.
 func bodies() -> PackedVector3Array:
 	var found := PackedVector3Array()
 	for group: Dictionary in [fighters, creatures]:
 		for info: Dictionary in group.values():
-			found.append(info.pos)
+			if info.get("rider", 0) != my_id or my_id == 0:
+				found.append(info.pos)
 	return found
 
 

@@ -114,7 +114,7 @@ func _notice(c: Creature) -> float:
 ## Celui qu'il faut attaquer maintenant, ou null.
 func _find_foe(c: Creature) -> Fighter:
 	var temper: String = c.stats.temper
-	if temper == "shy" or temper == "meek":
+	if temper in ["shy", "tame", "meek"]:
 		return null
 	var hitter := _recent_hitter(c)
 	if hitter != null:
@@ -170,6 +170,8 @@ func _find_threat(c: Creature) -> Fighter:
 		"shy":
 			var hitter := _recent_hitter(c)
 			return hitter if hitter != null else _nearest(c, _notice(c))
+		"tame":
+			return _recent_hitter(c)
 		"meek":
 			var hitter := _recent_hitter(c)
 			return hitter if hitter != null else _nearest(c, _notice(c), true)

@@ -6,6 +6,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Creature := preload("res://src/creatures/creature.gd")
+const Riding := preload("res://src/game/riding.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
 const FIRST_ID := 1001
@@ -43,10 +44,10 @@ func _place_wildlife(sim: RefCounted, reach: PackedInt32Array) -> void:
 	var data: IslandData = sim.data
 	var group := 1000 # les villages prennent les premiers numéros
 	for line in Catalog.WILDLIFE:
-		var shy: bool = Catalog.KINDS[line.kind].temper == "shy"
+		var risky: bool = Catalog.KINDS[line.kind].temper in Catalog.DANGEROUS
 		for n in int(line.groups):
 			group += 1
-			var centre := _wild_spot(data, reach, line, shy)
+			var centre := _wild_spot(data, reach, line, risky)
 			if centre == Vector2.INF:
 				continue
 			for k in rng.randi_range(line.size[0], line.size[1]):
@@ -55,7 +56,7 @@ func _place_wildlife(sim: RefCounted, reach: PackedInt32Array) -> void:
 					_add(sim, line.kind, p, group, -1)
 
 
-func _wild_spot(data: IslandData, reach: PackedInt32Array, line: Dictionary, shy: bool) -> Vector2:
+func _wild_spot(data: IslandData, reach: PackedInt32Array, line: Dictionary, risky: bool) -> Vector2:
 	for attempt in 400:
 		var i := rng.randi_range(0, IslandData.N * IslandData.N - 1)
 		if reach[i] < 0 or data.inland[i] < line.from or data.inland[i] > line.to:
@@ -66,7 +67,7 @@ func _wild_spot(data: IslandData, reach: PackedInt32Array, line: Dictionary, shy
 		var ok := true
 		for v in data.villages:
 			ok = ok and p.distance_to(v.pos) > float(v.radius) + Catalog.WILD_VILLAGE_GAP
-		if ok and not shy:
+		if ok and risky:
 			for s in data.spawns:
 				ok = ok and Vector2(s.x, s.z).distance_to(p) > Catalog.WILD_SPAWN_GAP
 		if ok:
@@ -153,7 +154,7 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 		if not _infos.has(c.id):
 			_infos[c.id] = {"id": c.id, "kind": c.kind, "pos": c.pos, "heading": c.heading,
 					"speed": c.speed, "weapon": c.weapon(), "armor": c.armor, "shield": c.shield,
-					"guard": c.guard, "stagger": c.stagger_left > 0.0}
+					"guard": c.guard, "stagger": c.stagger_left > 0.0, "rider": c.rider}
 		out.append(_infos[c.id])
 	return out
 
@@ -180,7 +181,7 @@ func moved(c: Creature) -> void:
 
 ## Durée du pas de ce tic, 0 s'il attend. Vaut pour le tic qui vient (sim.tick + 1).
 func step_dt(c: Creature, sim: RefCounted) -> float:
-	if not c.alive:
+	if not c.alive or c.rider != 0:
 		return 0.0
 	if c.span_ticks == 1 or sim.time < c.engaged_until:
 		return Rules.TICK
@@ -287,6 +288,8 @@ func _accuse(f: Fighter, crime: String) -> void:
 func kill(c: Creature, by: int) -> void:
 	var sim: RefCounted = _sim.get_ref()
 	c.alive = false
+	if c.rider != 0:
+		Riding.dismount(sim, sim.being(c.rider), true)
 	c.speed = 0.0
 	c.swing = ""
 	c.guard = false

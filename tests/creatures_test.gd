@@ -40,6 +40,13 @@ func _run() -> void:
 		if arg.begins_with("--seed="):
 			_seed = arg.substr(7).to_int()
 	_data = IslandGenerator.generate(_seed)
+	_tests()
+	print("RÉSUMÉ : île %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
+			_seed, _checks, _failures, _errors.count])
+	quit(0 if _failures == 0 and _errors.count == 0 else 1)
+
+
+func _tests() -> void:
 	_test_catalog()
 	_test_placement()
 	_test_shy()
@@ -52,9 +59,6 @@ func _run() -> void:
 	_test_player_kill_is_no_crime()
 	_test_death_and_food()
 	_test_messages()
-	print("RÉSUMÉ : île %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
-			_seed, _checks, _failures, _errors.count])
-	quit(0 if _failures == 0 and _errors.count == 0 else 1)
 
 
 func _check(ok: bool, message: String) -> void:
@@ -134,7 +138,7 @@ func _run_for(seconds: float) -> Array[Dictionary]:
 func _test_catalog() -> void:
 	for kind: String in Catalog.KINDS:
 		var stats: Dictionary = Catalog.KINDS[kind]
-		_check(stats.temper in ["shy", "defend", "hunter", "meek", "guard"], "%s : caractère inconnu" % kind)
+		_check(stats.temper in ["shy", "tame", "defend", "hunter", "meek", "guard"], "%s : caractère inconnu" % kind)
 		var weapon: String = stats.get("weapon", "fists")
 		_check(Rules.WEAPONS.has(weapon) and Rules.WEAPONS[weapon].speed == 0.0, "%s : arme %s" % [kind, weapon])
 		_check(Catalog.is_resident(kind) == stats.has("look"), "%s : tenue manquante" % kind)

@@ -2,6 +2,7 @@ extends RefCounted
 ## État d'un combattant sur le serveur. Seul MatchSim le modifie, sauf `intent`.
 
 const Rules := preload("res://src/game/rules.gd")
+const Fighter := preload("res://src/game/fighter.gd")
 
 class Intent extends RefCounted:
 	var move_dir := Vector3.ZERO   ## horizontal, longueur <= 1
@@ -17,6 +18,7 @@ class Intent extends RefCounted:
 	var slot := -1                 ## 0 ou 1 : arme à prendre en main
 	var heal := false
 	var heal_item := ""            ## sorte de soin voulue, "" : la mieux adaptée
+	var mount := false             ## monter à cheval ou en descendre
 	var drop := -1                 ## 0, 1 : arme à jeter ; 2 et plus : objet du sac
 	# Humains seulement : position proposée par le client.
 	var has_claim := false
@@ -79,6 +81,10 @@ var strength := 1.0                ## facteur des dégâts (créatures seulement
 var girth := 0.0                   ## rayon en plus
 var tall := 1.8
 var upright := true                ## a une tête à hauteur d'homme
+# À cheval (riding.gd).
+var mount: Fighter = null          ## sa monture
+var rider := 0                     ## pour une monture : numéro du cavalier
+var lift := 0.0                    ## hauteur gagnée en selle
 var aiming := false                ## humain qui vise (bouton de garde, arme de tir)
 
 

@@ -7,6 +7,7 @@ const Fighter := preload("res://src/game/fighter.gd")
 const SimGround := preload("res://src/game/sim_ground.gd")
 const LootTable := preload("res://src/game/loot_table.gd")
 const Weather := preload("res://src/world/weather.gd")
+const Riding := preload("res://src/game/riding.gd")
 const Population := preload("res://src/creatures/population.gd")
 
 const LOOT_HASH := 32.0
@@ -107,9 +108,16 @@ func being(id: int) -> Fighter:
 ## Ceux qu'un coup peut atteindre autour d'un point : les combattants vivants et, pour
 ## un combattant, toute créature. Une créature n'en touche pas d'autres.
 func _targets(by: Fighter, pos: Vector3, radius: float) -> Array[Fighter]:
-	var found := fighters_near(pos, radius)
-	if by.kind == "":
-		found.append_array(population.near(pos, radius))
+	if by.kind != "":
+		return fighters_near(pos, radius)
+	# Un cavalier et sa monture ne font qu'une cible : Riding.part les départage.
+	var found: Array[Fighter] = []
+	for f in fighters_near(pos, radius):
+		if f.mount == null:
+			found.append(f)
+	for c in population.near(pos, radius):
+		if c.rider != by.id:
+			found.append(c)
 	return found
 
 
@@ -160,6 +168,9 @@ func step() -> void:
 		_move(turns[k], spans[k])
 	_separate()
 	_separate_creatures(turns)
+	for f in turns:
+		if f.mount != null:
+			Riding.carry(self, f)
 	# D'abord les impacts des coups déjà lancés, puis les nouveaux départs : la
 	# garde jugée à l'impact ne dépend pas de l'ordre des numéros.
 	for f in turns:
@@ -210,6 +221,11 @@ func _update_awake() -> void:
 func _act(f: Fighter, dt: float) -> void:
 	_count_down(f, dt)
 	var i := f.intent
+	if i.mount:
+		i.mount = false
+		Riding.toggle(self, f)
+	if f.mount != null:
+		Riding.restrain(f)
 	_read_block(f, dt)
 	# L'échange attend la fin du geste en cours.
 	if i.slot >= 0:
@@ -361,7 +377,9 @@ func _move(f: Fighter, dt: float) -> void:
 			i.has_claim = false
 			_apply_claim(f, i.claim)
 		var rate := CLAIM_SPEED
-		if f.roll_left > 0.0:
+		if f.mount != null:
+			rate = float(Riding.stats(f.mount.kind).run) * 1.15
+		elif f.roll_left > 0.0:
 			rate = Rules.ROLL_SPEED * 1.15
 		elif f.guard:
 			rate = Rules.GUARD_SPEED * 1.15
@@ -377,10 +395,14 @@ func _move(f: Fighter, dt: float) -> void:
 		if rolling:
 			dir = f.roll_dir
 		if dir != Vector3.ZERO:
-			var step := dir * (Rules.ROLL_SPEED * minf(dt, f.roll_left) if rolling
-					else Rules.move_speed(i.run, f.heal_left > 0.0, f.guard, f.swing != "",
-					f.stagger_left > 0.0, false, f.draw >= 0.0)
-					* Rules.pace_factor(dir, i.aim) * f.pace * dt)
+			var speed := Rules.ROLL_SPEED
+			if f.mount != null:
+				speed = Riding.speed(Riding.stats(f.mount.kind), i.run, f.stagger_left > 0.0)
+			elif not rolling:
+				speed = Rules.move_speed(i.run, f.heal_left > 0.0, f.guard, f.swing != "",
+						f.stagger_left > 0.0, false, f.draw >= 0.0) \
+						* Rules.pace_factor(dir, i.aim) * f.pace
+			var step := dir * speed * (minf(dt, f.roll_left) if rolling else dt)
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir.
 			var stuck := not ground.is_free(f.pos.x, f.pos.z)
 			var to := f.pos + step
@@ -419,7 +441,6 @@ func _move(f: Fighter, dt: float) -> void:
 ## (sa position serait ensuite refusée) : c'est le bot qui cède, et deux humains
 ## s'écartent chacun chez soi (player.gd).
 func _separate() -> void:
-	var gap := Rules.MIN_SEPARATION
 	var living: Array[Fighter] = fighters.filter(func(f: Fighter) -> bool: return f.alive)
 	for i in living.size():
 		var a := living[i]
@@ -427,6 +448,7 @@ func _separate() -> void:
 			var b := living[j]
 			if a.human and b.human:
 				continue
+			var gap := Rules.MIN_SEPARATION + a.girth + b.girth
 			var dx := b.pos.x - a.pos.x
 			var dz := b.pos.z - a.pos.z
 			if dx * dx + dz * dz >= gap * gap or absf(b.pos.y - a.pos.y) >= Rules.MELEE_HEIGHT:
@@ -465,7 +487,9 @@ func _separate_creatures(turns: Array[Fighter]) -> void:
 		for k in spots.size():
 			if spots[k].distance_squared_to(at) <= 4.0:
 				near.append(living[k])
-		near.append_array(population.near(c.pos, 2.0))
+		for other in population.near(c.pos, 2.0):
+			if other.rider == 0: # sinon son cavalier compte déjà
+				near.append(other)
 		for other in near:
 			var to := Vector2(c.pos.x - other.pos.x, c.pos.z - other.pos.z)
 			var gap := Rules.MIN_SEPARATION + c.girth + other.girth
@@ -494,7 +518,7 @@ func _apply_claim(f: Fighter, claim: Vector3) -> void:
 	var dist := Vector2(claim.x - f.pos.x, claim.z - f.pos.z).length()
 	var budget: float = _budget.get(f.id, CLAIM_MARGIN)
 	# À reculons ou de côté, chaque mètre coûte davantage (la roulade exceptée).
-	if f.roll_left <= 0.0 and dist > 0.02:
+	if f.roll_left <= 0.0 and f.mount == null and dist > 0.02:
 		dist /= Rules.pace_factor(claim - f.pos, f.intent.aim)
 	var limit := IslandData.HALF - 3.9
 	var ok := claim.is_finite() and dist <= budget + 0.001 \
@@ -600,10 +624,12 @@ func _impact(f: Fighter) -> void:
 		# Hauteur du coup au droit de la cible, selon la visée verticale.
 		var head := false
 		var level := Vector2(aim.x, aim.z).length()
+		var height := minf(Rules.SHOT_HEIGHT, f.tall) + f.lift - (best.pos.y - f.pos.y) \
+				+ (aim.y / level * best_dist if level > 0.1 else 0.0)
+		best = Riding.part(self, best, height)
 		if level > 0.1 and best.upright:
-			head = Rules.is_head(Rules.SHOT_HEIGHT + aim.y / level * best_dist
-					- (best.pos.y - f.pos.y))
-		_hit(best, f.id, stats.damage, key,
+			head = Rules.is_head(height - best.lift)
+		_hit(best, f.id, float(stats.damage) * Riding.charge(f), key,
 				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head)
 
 
@@ -626,7 +652,7 @@ func _recover(f: Fighter, dt: float) -> void:
 	if f.stamina_wait > 0.0 or f.draw >= 0.0 or f.swing != "" or f.roll_left > 0.0 or f.stamina >= Rules.MAX_STAMINA:
 		return
 	var rate := Rules.STAMINA_REGEN
-	if f.intent.run and f.intent.move_dir.length_squared() > 0.01 and f.heal_left <= 0.0 \
+	if f.mount == null and f.intent.run and f.intent.move_dir.length_squared() > 0.01 and f.heal_left <= 0.0 \
 			and f.stagger_left <= 0.0:
 		rate = Rules.STAMINA_REGEN_RUN
 	f.stamina = minf(f.stamina + rate * dt, Rules.MAX_STAMINA)
@@ -677,7 +703,7 @@ func _move_arrows() -> void:
 					or f.rolling_safe():
 				continue
 			var pair := Geometry3D.get_closest_points_between_segments(from, to,
-					f.pos + Vector3.UP * BODY_LOW, f.pos + Vector3.UP * maxf(f.tall, 0.3))
+					f.pos + Vector3.UP * BODY_LOW, f.pos + Vector3.UP * maxf(Riding.top(self, f), 0.3))
 			if pair[0].distance_to(pair[1]) < Rules.ARROW_HIT_RADIUS + f.girth:
 				var along := from.distance_to(pair[0])
 				if along < hit_at:
@@ -686,6 +712,7 @@ func _move_arrows() -> void:
 					hit_pos = pair[0]
 		if hit != null:
 			hit.engaged_until = time + Rules.ENGAGED_SECONDS
+			hit = Riding.part(self, hit, hit_pos.y - hit.pos.y)
 			var flying: Vector3 = a.dir
 			_hit(hit, a.by, a.damage, a.weapon, Vector2(-flying.x, -flying.z), _head_shot(a, hit))
 			events.append({"t": "arrow_end", "arrow": a.id, "pos": hit_pos})
@@ -707,7 +734,7 @@ func _head_shot(a: Dictionary, target: Fighter) -> bool:
 	var to := Vector2(target.pos.x - a.from.x, target.pos.z - a.from.z)
 	var t := maxf(to.dot(flat) / flat.length_squared(), 0.0)
 	return (flat * t).distance_to(to) <= Rules.HEAD_RADIUS \
-			and Rules.is_head(Rules.arrow_point(a.from, a.dir, a.speed, t).y - target.pos.y)
+			and Rules.is_head(Rules.arrow_point(a.from, a.dir, a.speed, t).y - target.pos.y - target.lift)
 
 
 ## Coup d'arme : la garde puis les dégâts sont appliqués à la fin du tic, tous
@@ -923,6 +950,8 @@ func _resolve(hp_before: Dictionary) -> void:
 
 
 func _die(f: Fighter, by: int, cause: String) -> void:
+	if f.mount != null:
+		Riding.dismount(self, f)
 	f.alive = false
 	f.speed = 0.0
 	f.heal_left = 0.0
@@ -1046,7 +1075,7 @@ func _take(item: Dictionary, taken: int) -> void:
 
 ## Caché : dans un buisson, presque immobile, sans coup récent donné ni reçu.
 func is_hidden(f: Fighter) -> bool:
-	return f.speed <= HIDE_SPEED and f.roll_left <= 0.0 \
+	return f.speed <= HIDE_SPEED and f.roll_left <= 0.0 and f.mount == null \
 			and time - f.last_hurt_time >= HIDE_AGAIN \
 			and time - _struck_at.get(f.id, -1000.0) >= HIDE_AGAIN \
 			and ground.in_bush(f.pos)

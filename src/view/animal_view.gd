@@ -13,6 +13,7 @@ const HURT_SECONDS := 0.18
 ## Formes, en mètres. leg : longueur des pattes ; long, wide, deep : corps ; hump : dos
 ## plus haut à l'avant ; neck : [avancée, montée] de la tête ; head : [largeur, hauteur,
 ## longueur] ; snout : [largeur, hauteur, longueur] ; gait : pas par mètre ; extra : détails.
+## « mane » : monture sellée ; mane : couleur des crins ; bard et cloth : armure et caparaçon.
 const SHAPES := {
 	"rabbit": {"coat": Color(0.62, 0.52, 0.42), "leg": 0.10, "long": 0.40, "wide": 0.20, "deep": 0.20,
 			"hump": -0.04, "neck": [0.03, 0.05], "head": [0.14, 0.14, 0.16], "snout": [0.08, 0.07, 0.05],
@@ -29,12 +30,26 @@ const SHAPES := {
 	"bear": {"coat": Color(0.32, 0.20, 0.12), "leg": 0.55, "long": 1.65, "wide": 0.85, "deep": 0.80,
 			"hump": 0.20, "neck": [0.18, 0.02], "head": [0.46, 0.44, 0.42], "snout": [0.24, 0.20, 0.24],
 			"thick": 0.24, "gait": 0.75, "hop": 0.05, "extra": "round"},
+	"pony": {"coat": Color(0.63, 0.49, 0.33), "leg": 0.62, "long": 1.35, "wide": 0.52, "deep": 0.52,
+			"hump": 0.02, "neck": [0.30, 0.42], "head": [0.22, 0.26, 0.30], "snout": [0.16, 0.17, 0.24],
+			"thick": 0.13, "gait": 0.6, "hop": 0.08, "extra": "mane", "mane": Color(0.88, 0.82, 0.66)},
+	"horse": {"coat": Color(0.45, 0.26, 0.14), "leg": 0.86, "long": 1.65, "wide": 0.56, "deep": 0.58,
+			"hump": 0.02, "neck": [0.40, 0.60], "head": [0.22, 0.28, 0.34], "snout": [0.16, 0.18, 0.28],
+			"thick": 0.14, "gait": 0.5, "hop": 0.09, "extra": "mane", "mane": Color(0.10, 0.07, 0.06)},
+	"courser": {"coat": Color(0.80, 0.79, 0.76), "leg": 0.95, "long": 1.70, "wide": 0.52, "deep": 0.56,
+			"hump": 0.03, "neck": [0.44, 0.66], "head": [0.21, 0.27, 0.35], "snout": [0.15, 0.17, 0.29],
+			"thick": 0.12, "gait": 0.45, "hop": 0.10, "extra": "mane", "mane": Color(0.36, 0.36, 0.40)},
+	"warhorse": {"coat": Color(0.17, 0.14, 0.14), "leg": 0.92, "long": 1.75, "wide": 0.64, "deep": 0.64,
+			"hump": 0.03, "neck": [0.40, 0.62], "head": [0.25, 0.30, 0.35], "snout": [0.18, 0.19, 0.28],
+			"thick": 0.17, "gait": 0.5, "hop": 0.07, "extra": "mane", "mane": Color(0.07, 0.06, 0.07),
+			"bard": Color(0.62, 0.65, 0.70), "cloth": Color(0.13, 0.24, 0.47)},
 }
 
 static var _cache := {}
 
 var delay := 0.15
 var dying := false
+var led := false          ## tenu par le joueur local, qui le place lui-même
 
 var _shape: Dictionary
 var _rig: Node3D
@@ -76,6 +91,16 @@ func apply(info: Dictionary) -> void:
 	_samples.append({"t": _clock, "pos": info.pos, "heading": info.heading})
 
 
+## Monture du joueur : aucune interpolation, et la visée passe au travers.
+func lead(heading: float, speed: float) -> void:
+	if not led:
+		led = true
+		position = Vector3.ZERO
+		_body.collision_layer = 0
+	rotation.y = heading
+	_speed = speed
+
+
 func play_attack(_weapon: String) -> void:
 	_bite = 0.0
 
@@ -113,7 +138,8 @@ func _process(delta: float) -> void:
 		if _dead_time >= DEATH_SECONDS:
 			queue_free()
 		return
-	_interpolate()
+	if not led:
+		_interpolate()
 	_animate(delta)
 
 
@@ -232,8 +258,33 @@ func _add_body(mb: MeshBuilder) -> void:
 		"tusks":
 			# Crinière dressée le long du dos.
 			mb.box(id, Vector3(-0.05, hi + up * 0.3, -z * 0.9), Vector3(0.05, hi + up + 0.08, z * 0.2), coat.darkened(0.4))
+		"mane":
+			_add_tack(mb, w, hi, z)
 		"round":
 			mb.box(id, Vector3(-0.08, hi - 0.25, z), Vector3(0.08, hi - 0.10, z + 0.08), coat.darkened(0.2))
+
+
+## Queue, tapis, selle et, pour un destrier, l'armure.
+func _add_tack(mb: MeshBuilder, w: float, hi: float, z: float) -> void:
+	var s := _shape
+	var id := Transform3D.IDENTITY
+	var leather := Color(0.30, 0.17, 0.09)
+	mb.hexa(id, [Vector3(-0.03, hi - 0.75, z + 0.16), Vector3(0.03, hi - 0.75, z + 0.16), Vector3(0.03, hi - 0.75, z + 0.22), Vector3(-0.03, hi - 0.75, z + 0.22)],
+			[Vector3(-0.06, hi - 0.06, z - 0.02), Vector3(0.06, hi - 0.06, z - 0.02), Vector3(0.06, hi - 0.10, z + 0.12), Vector3(-0.06, hi - 0.10, z + 0.12)], s.mane)
+	var low: float = s.leg + s.deep * 0.35
+	if s.has("bard"):
+		var plate: Color = s.bard
+		# Caparaçon sur la croupe et le poitrail, plaques par-dessus.
+		mb.box(id, Vector3(-w - 0.03, s.leg - 0.05, z * 0.3), Vector3(w + 0.03, hi + 0.03, z + 0.03), s.cloth)
+		mb.box(id, Vector3(-w - 0.03, s.leg - 0.02, -z - 0.04), Vector3(w + 0.03, hi + 0.04, -z * 0.45), s.cloth)
+		mb.box(id, Vector3(-w - 0.05, hi - 0.24, z * 0.4), Vector3(w + 0.05, hi + 0.05, z * 0.95), plate)
+		mb.box(id, Vector3(-w - 0.05, low, -z - 0.07), Vector3(w + 0.05, hi - 0.06, -z * 0.7), plate.darkened(0.08))
+	mb.box(id, Vector3(-w - 0.02, low, -0.30), Vector3(w + 0.02, hi + 0.035, 0.26), s.get("cloth", Color(0.55, 0.20, 0.14)))
+	mb.box(id, Vector3(-0.17, hi, -0.24), Vector3(0.17, hi + 0.08, 0.20), leather)
+	mb.box(id, Vector3(-0.09, hi + 0.06, -0.28), Vector3(0.09, hi + 0.18, -0.20), leather.darkened(0.2))
+	mb.box(id, Vector3(-0.16, hi + 0.06, 0.16), Vector3(0.16, hi + 0.20, 0.23), leather.darkened(0.2))
+	for side: float in [-1.0, 1.0]: # étriers
+		mb.box(id, Vector3(side * (w + 0.04) - 0.015, s.leg + 0.02, -0.08), Vector3(side * (w + 0.04) + 0.015, hi, -0.03), leather)
 
 
 ## Repère de la tête : l'attache du cou.
@@ -257,6 +308,12 @@ func _add_head(mb: MeshBuilder) -> void:
 	var sl: float = s.snout[2]
 	mb.box(id, Vector3(-sw, up - h * 0.30, front - sl), Vector3(sw, up - h * 0.30 + sh, front), coat.lightened(0.18))
 	mb.box(id, Vector3(-sw * 0.6, up - h * 0.30 + sh * 0.55, front - sl - 0.02), Vector3(sw * 0.6, up - h * 0.30 + sh * 1.02, front - sl + 0.03), Color(0.10, 0.08, 0.08))
+	if s.has("mane"):
+		mb.hexa(id, [Vector3(-0.035, -h * 0.1, 0.18), Vector3(0.035, -h * 0.1, 0.18), Vector3(0.035, -h * 0.1, 0.26), Vector3(-0.035, -h * 0.1, 0.26)],
+				[Vector3(-0.035, up + h * 0.72, -out - 0.10), Vector3(0.035, up + h * 0.72, -out - 0.10), Vector3(0.035, up + h * 0.62, -out + 0.10), Vector3(-0.035, up + h * 0.62, -out + 0.10)], s.mane)
+	if s.has("bard"):
+		mb.box(id, Vector3(-w - 0.02, up + h * 0.12, front - 0.02), Vector3(w + 0.02, up + h * 0.68, front + l * 0.18), s.bard)
+		mb.box(id, Vector3(-sw * 0.7, up - h * 0.28 + sh, front - sl * 0.9), Vector3(sw * 0.7, up - h * 0.28 + sh + 0.025, front), s.bard)
 	for side: float in [-1.0, 1.0]:
 		var eye := Vector3(side * w, up + h * 0.28, front + l * 0.25)
 		var e := h * 0.09
@@ -279,6 +336,10 @@ func _add_head(mb: MeshBuilder) -> void:
 				mb.cone(id, Vector3(side * sw * 1.05, up - h * 0.28, front - sl * 0.6), 0.025, 0.0, 0.15, 4, Color(0.94, 0.91, 0.80))
 			"brush":
 				mb.cone(id, top + Vector3(0, -0.02, 0), 0.055, 0.0, 0.15, 4, coat.darkened(0.12))
+			"mane":
+				mb.cone(id, top + Vector3(0, -0.02, 0.02), 0.04, 0.0, 0.14, 4, coat)
+				# Bride.
+				mb.box(id, Vector3(side * (sw + 0.006) - 0.008, up - h * 0.32, front - sl * 0.45), Vector3(side * (sw + 0.006) + 0.008, up + h * 0.05, front - sl * 0.35), Color(0.25, 0.14, 0.08))
 			"round":
 				mb.box(id, top + Vector3(-0.07, -0.02, -0.03), top + Vector3(0.07, 0.10, 0.03), coat.darkened(0.15))
 

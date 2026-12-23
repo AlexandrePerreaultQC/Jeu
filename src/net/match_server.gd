@@ -9,7 +9,7 @@ const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
 const CreatureDirector := preload("res://src/creatures/creature_director.gd")
 
-const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop"]
+const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount"]
 const PUBLIC_EVENTS := ["died", "gates", "over"]
 
 var sim: MatchSim
@@ -93,7 +93,8 @@ func _snapshot(f: Fighter) -> Dictionary:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
 					"weapon": o.weapon(), "armor": o.armor, "human": o.human, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw,
-					"stowed": o.weapons[1 - o.active_slot]})
+					"stowed": o.weapons[1 - o.active_slot],
+					"mount": o.mount.kind if o.mount != null else ""})
 	var loot: Array[Dictionary] = []
 	for item in sim.loot_near(f.pos, Rules.SEE_LOOT):
 		loot.append(item.duplicate())
@@ -104,7 +105,9 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"shield": f.shield, "stamina": f.stamina, "windup": f.windup_left,
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
-			"hidden": sim.is_hidden(f), "wanted": f.wanted}
+			"hidden": sim.is_hidden(f), "wanted": f.wanted,
+			"mount": f.mount.kind if f.mount != null else "",
+			"mount_hp": f.mount.hp if f.mount != null else 0.0}
 	return {"k": "snap", "time": sim.time, "alive": sim.alive_count, "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"creatures": sim.population.infos(f.pos, Rules.SEE_CREATURES)}
@@ -139,6 +142,8 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 		elif a == "roll" and v >= 0 and v < 360:
 			f.intent.roll = true
 			f.intent.roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(v))
+		elif a == "mount":
+			f.intent.mount = true
 		elif a == "swap":
 			# Depuis l'ensemble déjà demandé : un double clic revient au départ.
 			f.intent.slot = 1 - (f.intent.slot if f.intent.slot >= 0 else f.active_slot)
