@@ -566,7 +566,7 @@ func _place_houses() -> void:
 		var tier: int = v.tier
 		var centre: Vector2 = v.pos
 		var radius: float = v.radius
-		_add_building("well", centre + Vector2(5.5, 5.5), 0.0, Vector3(2.4, 2.4, 2.4))
+		_add_building("well", centre + IslandData.WELL_OFFSET, 0.0, Vector3(2.4, 2.4, 2.4))
 		if tier == 3:
 			_place_town_wall(index, centre, radius)
 		_place_homes(index, tier, centre, radius)
@@ -577,7 +577,7 @@ func _place_houses() -> void:
 ## Les maisons d'un village : d'abord les formes exigées, les plus grandes en tête, puis au
 ## tirage. La porte regarde le centre et personne ne bâtit devant.
 func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void:
-	var well := centre + Vector2(5.5, 5.5)
+	var well := centre + IslandData.WELL_OFFSET
 	var table: Array = TIERS[tier].homes
 	var queue: Array[String] = []
 	for line: Array in table:

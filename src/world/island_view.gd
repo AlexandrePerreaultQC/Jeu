@@ -283,7 +283,7 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 				c = PAVING.lerp(DIRT, 0.25)
 				kind = Style.KIND_PAVING
 				break
-			elif v.tier == 2 and p.distance_to(v.pos + Vector2(5.5, 5.5)) < Style.SQUARE_RADIUS:
+			elif v.tier == 2 and p.distance_to(v.pos + IslandData.WELL_OFFSET) < Style.SQUARE_RADIUS:
 				c = PAVING.lerp(DIRT, 0.15) # la place du puits
 				kind = Style.KIND_PAVING
 				break

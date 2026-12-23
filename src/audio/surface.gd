@@ -8,6 +8,7 @@ const SimGround := preload("res://src/game/sim_ground.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const CratePlan := preload("res://src/world/crate_plan.gd")
+const GroundStyle := preload("res://src/world/ground_style.gd")
 
 const ROCK_HEIGHT := 82.0  ## au-delà : roche à nu
 const ROCK_SLOPE := 0.86   ## pente (tangente) au-delà de laquelle l'herbe cède
@@ -63,9 +64,11 @@ func at(pos: Vector3) -> String:
 		return "water"
 	if maxf(absf(pos.x), absf(pos.z)) < IslandData.CASTLE_HALF + 3.0:
 		return "stone"
-	for village in _data.villages:
-		if village.tier == 3 and Vector2(pos.x, pos.z).distance_to(village.pos) < village.radius - 3.0:
-			return "stone" # pavés
+	for village in _data.villages: # pavés : la haute ville entière, la place du puits d'un bourg
+		var flat := Vector2(pos.x, pos.z)
+		if village.tier == 3 and flat.distance_to(village.pos) < village.radius - 3.0 \
+				or village.tier == 2 and flat.distance_to(village.pos + IslandData.WELL_OFFSET) < GroundStyle.SQUARE_RADIUS:
+			return "stone"
 	if height > SNOW_HEIGHT:
 		return "sand"
 	if _data.inland[i] < SAND_INLAND and height < SAND_HEIGHT:
