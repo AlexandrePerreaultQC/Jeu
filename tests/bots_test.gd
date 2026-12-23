@@ -49,6 +49,10 @@ func _run() -> void:
 	var first := IslandGenerator.generate(seeds[0])
 	_check_defence(first)
 	_check_duels(first)
+	_check_rails()
+	_check_field_loop()
+	_check_judgement(first)
+	_check_deep_water()
 	for s in seeds.slice(0, matches):
 		_check_match(s, IslandGenerator.generate(s))
 	print("RÉSUMÉ : %d île(s), %d échec(s), %d erreur(s) de script" % [
@@ -255,6 +259,140 @@ func _check_defence(data: IslandData) -> void:
 	# Le socle seul ne garde ni ne roule : la comparaison attend les règles.
 	if stopped.get("axe", 0.0) > 0.0 and stopped.get("dagger", 1.0) >= stopped.axe:
 		_fail("la dague est arrêtée aussi souvent que la hache")
+
+
+## La grille ne propose aucun pas au travers d'un muret, plus mince qu'une case.
+func _check_rails() -> void:
+	for s: int in [29, 43]:
+		var data := IslandGenerator.generate(s)
+		var nav := NavGrid.new()
+		nav.setup(data)
+		var bad := 0
+		var near := 0
+		for c in IslandData.N * IslandData.N:
+			if not nav.decks.touches(c) or not nav.is_walkable(c):
+				continue
+			for to: int in [c + 1, c + IslandData.N]:
+				if not nav.can_step(c, to):
+					continue
+				near += 1
+				var a := data.cell_pos(c)
+				var b := data.cell_pos(to)
+				for i in range(1, 17):
+					var p := a.lerp(b, i / 16.0)
+					if not nav.decks.is_free(p.x, p.y, data.height_at(p.x, p.y)):
+						bad += 1
+						break
+		if near == 0 or bad > 0:
+			_fail("île %d : %d pas au travers d'un muret sur %d" % [s, bad, near])
+	# Les deux endroits où un bot restait planté jusqu'à la brume.
+	for spot: Array in [[43, Vector2(0, -328), Vector2(0, -324)],
+			[29, Vector2(176, -356), Vector2(176, -352)]]:
+		var nav := NavGrid.new()
+		nav.setup(IslandGenerator.generate(spot[0]))
+		if nav.straight_clear(spot[1], spot[2]):
+			_fail("île %d : ligne droite au travers d'un muret en %s" % [spot[0], spot[1]])
+
+
+## Sur le champ partagé, deux cases voisines se renvoyaient un bot sans fin.
+func _check_field_loop() -> void:
+	var data := IslandGenerator.generate(23)
+	var nav := NavGrid.new()
+	nav.setup(data)
+	nav.open_gates()
+	var field := nav.field_to(Vector2.ZERO)
+	var brain := BotBrain.new()
+	var start := Vector2(13.7, -479.4)
+	var pos := start
+	brain._goal = Vector2.ZERO
+	for i in 40:
+		var next := brain._field_step(nav, field, pos)
+		if next == Vector2.INF:
+			break
+		pos = pos.move_toward(next, 1.5)
+	if pos.distance_to(start) < 30.0:
+		_fail("champ : le bot tourne sur place (%.1f m en 60 m de marche)" % pos.distance_to(start))
+
+
+## Brume, butin hors zone, poursuite sans fin, détour et soin adverse.
+func _check_judgement(data: IslandData) -> void:
+	var arena := _arena(data, 1, 0, 10.0)
+	var sim: MatchSim = arena.sim
+	var nav: NavGrid = arena.director.nav
+	arena.director.update()
+	var f := sim.fighters[0]
+	var foe := sim.fighters[1]
+	var brain: BotBrain = arena.director.brains[f.id]
+	var pos := Vector2(f.pos.x, f.pos.z)
+
+	for radius: float in [600.0, 40.0, 28.0, 8.0]:
+		sim.mist = {"radius": radius, "next_radius": radius}
+		if brain._safe_radius(sim, pos) >= radius:
+			_fail("brume à %.0f m : un bot se croit à l'abri à %.0f m"
+					% [radius, brain._safe_radius(sim, pos)])
+
+	# Un objet au-delà du rayon sûr : sinon aller-retour entre lui et la brume.
+	sim.loot.clear()
+	sim._loot_cells.clear()
+	var at := pos + pos.normalized() * 6.0
+	sim.add_loot("armor", "", 3, Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y))
+	if brain._pick_loot(sim, nav, pos, pos.length() + 2.0):
+		_fail("butin visé hors de la zone sûre")
+	if not brain._pick_loot(sim, nav, pos, pos.length() + 20.0):
+		_fail("butin ignoré dans la zone sûre")
+
+	brain._enemy = foe
+	sim.time = 100.0
+	f.last_hurt_time = -1000.0
+	foe.last_hurt_time = -1000.0
+	for i in ceili(BotBrain.CHASE_GIVE_UP) + 3:
+		sim.time += 1.0
+		brain._watch_chase(sim, 8.0)
+	if not brain._gave_up(sim, foe):
+		_fail("poursuite sans un coup jamais abandonnée")
+	f.last_hurt_by = foe.id
+	f.last_hurt_time = sim.time
+	if brain._gave_up(sim, foe):
+		_fail("frappé par celui qu'il avait laissé, il ne riposte pas")
+
+	# Coincé, il suit son détour au lieu de reprendre aussitôt le champ.
+	brain._path = PackedVector2Array([pos + Vector2(8, 0)])
+	brain._path_at = 0
+	brain._move = BotBrain.Move.PATH
+	brain._detour_until = sim.time + 3.0
+	brain._go_center(sim, nav, pos)
+	if brain._move != BotBrain.Move.PATH:
+		_fail("détour remplacé par le champ")
+
+	# Un adversaire qui se soigne : on frappe, même sans garder de quoi rouler.
+	brain._winded = true
+	f.stamina = float(Rules.WEAPONS.sword.cost) + 1.0
+	foe.hp = 100.0
+	foe.heal_left = 0.0
+	if brain._spends(sim, "sword"):
+		_fail("essoufflé, il frappe sans ouverture")
+	foe.heal_left = 2.0
+	if not brain._spends(sim, "sword"):
+		_fail("le soin adverse n'est pas saisi")
+
+
+## À la nage, un cheval à portée ne se monte pas : le bot restait à côté.
+func _check_deep_water() -> void:
+	var data := IslandGenerator.generate(39)
+	var sim := MatchSim.new()
+	sim.setup(data, 39, 0)
+	var nav := NavGrid.new()
+	nav.setup(data)
+	var f := sim.fighters[0]
+	f.pos = Vector3(372.0, -1.262, 671.8)
+	var horse: MatchSim.Fighter = sim.population.add(sim, "pony", Vector2(373.0, 671.7), 0, -1)
+	horse.pos.y = f.pos.y
+	var brain := BotBrain.new()
+	var director := BotDirector.new()
+	director.setup(sim, nav)
+	brain.setup(sim, f, director)
+	if brain._find_horse(sim, nav, Vector2(f.pos.x, f.pos.z)):
+		_fail("monture inaccessible depuis l'eau gardée pour but")
 
 
 ## Un point dégagé à 250 m du centre, loin de la brume.

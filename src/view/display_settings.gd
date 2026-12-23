@@ -1,8 +1,11 @@
 extends RefCounted
 ## Qualité d'affichage, choisie sur l'écran de départ (ou « -- --affichage=leger »).
 ## Un profil = une entrée. « normal » est l'aspect du jeu ; les autres allègent le
-## dessin pour un PC modeste, sans rien changer aux règles : ce que le serveur envoie
-## et ce qui cache un joueur restent les mêmes.
+## dessin pour un PC modeste, sans rien changer aux règles ni à ce qui cache un joueur.
+## Ils peuvent donc baisser les ombres et « scale », jamais les distances du décor
+## (« tree_ », « bush_ », « grass_ ») sous celles de « normal » : l'arbre lointain n'a
+## pas de tronc, le buisson lointain est plus petit et l'herbe lointaine plus claire,
+## on verrait au travers un joueur que les autres ne voient pas (view_test le refuse).
 
 const LocalFile := preload("res://src/game/local_file.gd")
 
@@ -18,8 +21,8 @@ const PRESETS := {
 			"facade_range": 130.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0},
 	"leger": {"name": "léger (PC modeste)", "shadow_splits": 1, "shadow_range": 70.0, "scale": 0.75,
-			"facade_range": 70.0, "tree_detail": 220.0, "bush_detail": 70.0, "bush_range": 420.0,
-			"grass_detail": 40.0, "grass_range": 260.0},
+			"facade_range": 70.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
+			"grass_detail": 70.0, "grass_range": 260.0},
 }
 
 

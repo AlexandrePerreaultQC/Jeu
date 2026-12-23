@@ -4,6 +4,7 @@ extends RefCounted
 
 const IslandData := preload("res://src/world/island_data.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
 
 const HASH := 32.0
 const BODY := 0.35    ## rayon d'un combattant
@@ -74,6 +75,8 @@ func _mark(deck: Dictionary) -> void:
 		parts.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
 	for ramp: Dictionary in deck.plan.ramps:
 		parts.append(Rect2(ramp.x0, ramp.z0, ramp.x1 - ramp.x0, ramp.z1 - ramp.z0))
+	for pan: Dictionary in deck.plan.roofs:
+		parts.append(pan.area)
 	for k in parts.size():
 		zone = parts[k] if k == 0 else zone.merge(parts[k])
 	# Demi-diagonale d'une case : au-delà, elle ne peut pas toucher le plan.
@@ -99,7 +102,13 @@ func _register(deck: Dictionary) -> void:
 		for p: Vector3 in [box.position, box.end]:
 			reach = maxf(reach, Vector2(p.x, p.z).length())
 	for ramp: Dictionary in deck.plan.ramps:
-		reach = maxf(reach, maxf(Vector2(ramp.x0, ramp.z0).length(), Vector2(ramp.x1, ramp.z0).length()))
+		for x: float in [ramp.x0, ramp.x1]:
+			for z: float in [ramp.z0, ramp.z1]:
+				reach = maxf(reach, Vector2(x, z).length())
+	for pan: Dictionary in deck.plan.roofs:
+		var area: Rect2 = pan.area
+		for corner: Vector2 in [area.position, area.end]:
+			reach = maxf(reach, Vector2(corner.x, corner.y).length())
 	reach += 2.0
 	var at: Vector3 = deck.xf.origin
 	for cx in range(floori((at.x - reach) / HASH), floori((at.x + reach) / HASH) + 1):
@@ -130,6 +139,11 @@ func _join(key: String, xf: Transform3D, plan: Dictionary) -> void:
 		c.entries.append(base + k)
 
 
+## Un plan peut-il toucher cette case de la grille de l'île ?
+func touches(cell: int) -> bool:
+	return _touch[cell] == 1
+
+
 func _near(x: float, z: float) -> Array:
 	if _touch[_data.index_at(x, z)] == 0:
 		return []
@@ -145,10 +159,12 @@ static func _ramp_y(ramp: Dictionary, x: float) -> float:
 	return lerpf(ramp.y0, ramp.y1, clampf((x - ramp.x0) / (ramp.x1 - ramp.x0), 0.0, 1.0))
 
 
-## [hauteur, plan] du plus haut plancher que des pieds à « from » peuvent occuper ici.
+## [hauteur, plan, matière] du plus haut plancher que des pieds à « from » peuvent occuper
+## ici ; matière : le « draw » du plan, « roof » sur un toit.
 func _surface(x: float, z: float, from: float) -> Array:
 	var best := NAN
 	var found := {}
+	var draw := ""
 	for deck: Dictionary in _near(x, z):
 		var local: Vector3 = deck.inv * Vector3(x, 0, z)
 		var base: float = deck.xf.origin.y
@@ -158,6 +174,7 @@ func _surface(x: float, z: float, from: float) -> Array:
 			if h <= from + STEP and (is_nan(best) or h > best) and _inside(box, local.x, local.z):
 				best = h
 				found = deck
+				draw = part.draw
 		for ramp: Dictionary in deck.plan.ramps:
 			if local.x < ramp.x0 or local.x > ramp.x1 or local.z < ramp.z0 or local.z > ramp.z1:
 				continue
@@ -165,12 +182,27 @@ func _surface(x: float, z: float, from: float) -> Array:
 			if h <= from + STEP and (is_nan(best) or h > best):
 				best = h
 				found = deck
-	return [best, found]
+				draw = ramp.draw
+		for pan: Dictionary in deck.plan.roofs:
+			if not RoofPlan.covers(pan, local.x, local.z):
+				continue
+			var h := base + RoofPlan.height(pan, local.x, local.z)
+			if h <= from + STEP and (is_nan(best) or h > best):
+				best = h
+				found = deck
+				draw = "roof"
+	return [best, found, draw]
 
 
 ## Hauteur du plancher ou de la marche sous des pieds à « from » ; NAN s'il n'y en a pas.
 func height(x: float, z: float, from: float) -> float:
 	return _surface(x, z, from)[0]
+
+
+## Matière du plancher sous les pieds à cette position ; « » si l'on n'est sur aucun.
+func material(pos: Vector3) -> String:
+	var found := _surface(pos.x, pos.z, pos.y)
+	return found[2] if absf(found[0] - pos.y) < ON else ""
 
 
 ## L'ensemble (« » : aucun) sur lequel se tient quelqu'un à cette position.
@@ -182,6 +214,60 @@ func holds(pos: Vector3) -> String:
 ## Sur un plancher et nettement au-dessus du relief.
 func raised(pos: Vector3) -> bool:
 	return pos.y - _data.height_at(pos.x, pos.z) > RAISED and holds(pos) != ""
+
+
+## Une position qui passerait à travers un toit : de dessus à dessous entre les murs (on
+## ne tombe pas dans une maison), ou de sous le toit à dessus. Un bout hors du débord est
+## ramené au point où le pas franchit le bord : on n'entre pas par la tranche.
+func through_roof(from: Vector3, to: Vector3) -> bool:
+	var seen := {}
+	for deck: Dictionary in _near(from.x, from.z) + _near(to.x, to.z):
+		if seen.has(deck.index) or deck.plan.roofs.is_empty():
+			continue
+		seen[deck.index] = true
+		var a: Vector3 = deck.inv * from
+		var b: Vector3 = deck.inv * to
+		var indoors: bool = deck.plan.wings.any(func(w: Dictionary) -> bool:
+				return (w.rect as Rect2).has_point(Vector2(b.x, b.z)))
+		for pan: Dictionary in deck.plan.roofs:
+			var part := _within_pan(a, b, pan)
+			if part.is_empty():
+				continue
+			var p: Vector3 = part[0]
+			var q: Vector3 = part[1]
+			var was_over := p.y >= RoofPlan.height(pan, p.x, p.z) - STEP
+			var is_over := q.y >= RoofPlan.height(pan, q.x, q.z) - STEP
+			if was_over and not is_over and indoors:
+				return true
+			if is_over and not was_over:
+				return true
+	return false
+
+
+## Les deux bouts de la part du pas a-b qui est au-dessus ou au-dessous du pan (débords
+## compris) ; vide s'il le manque.
+static func _within_pan(a: Vector3, b: Vector3, pan: Dictionary) -> Array[Vector3]:
+	var enter := 0.0
+	var leave := 1.0
+	var from := Vector2(a.x, a.z)
+	var step := Vector2(b.x, b.z) - from
+	var outline: PackedVector2Array = pan.outline
+	for k in outline.size():
+		var corner := outline[k]
+		var edge := outline[(k + 1) % outline.size()] - corner
+		# Dedans : edge.cross(p - corner) >= 0.
+		var at := edge.cross(from - corner) + RoofPlan.EDGE * edge.length()
+		var gain := edge.cross(step)
+		if is_zero_approx(gain):
+			if at < 0.0:
+				return []
+		elif gain > 0.0:
+			enter = maxf(enter, -at / gain)
+		else:
+			leave = minf(leave, -at / gain)
+	if enter > leave:
+		return []
+	return [a.lerp(b, enter), a.lerp(b, leave)]
 
 
 ## Rien de dur ici pour un corps dont les pieds sont à la hauteur « level » ?
@@ -201,6 +287,45 @@ func is_free(x: float, z: float, level: float) -> bool:
 	return true
 
 
+## Comme is_free le long d'un segment au sol, sans échantillonnage : un muret plus
+## mince qu'un pas n'est pas manqué.
+func segment_free(a: Vector3, b: Vector3) -> bool:
+	var seen := {}
+	for cx in range(floori(minf(a.x, b.x) / HASH), floori(maxf(a.x, b.x) / HASH) + 1):
+		for cz in range(floori(minf(a.z, b.z) / HASH), floori(maxf(a.z, b.z) / HASH) + 1):
+			for deck: Dictionary in _cells.get(Vector2i(cx, cz), []):
+				if seen.has(deck.index):
+					continue
+				seen[deck.index] = true
+				var from: Vector3 = deck.inv * a
+				var to: Vector3 = deck.inv * b
+				var feet := minf(from.y, to.y)
+				from.y = 0.0
+				to.y = 0.0
+				for box: AABB in deck.hard:
+					if box.position.y < feet + HEAD and box.end.y > feet + KNEE \
+							and not _clip(box.position.x, box.position.z, box.end.x, box.end.z, from, to).is_empty():
+						return false
+				for ramp: Dictionary in deck.plan.ramps:
+					if ramp.base >= feet + HEAD:
+						continue
+					for p: Vector3 in _clip(ramp.x0, ramp.z0, ramp.x1, ramp.z1, from, to):
+						if _ramp_y(ramp, p.x) > feet + KNEE:
+							return false
+	return true
+
+
+## Les deux bouts de la part du segment (à y = 0) dans ce rectangle élargi du corps ;
+## vide s'il le manque.
+static func _clip(x0: float, z0: float, x1: float, z1: float, from: Vector3, to: Vector3) -> Array:
+	var zone := AABB(Vector3(x0 - BODY, -1.0, z0 - BODY), Vector3(x1 - x0 + BODY * 2.0, 2.0, z1 - z0 + BODY * 2.0))
+	var first: Variant = from if zone.has_point(from) else zone.intersects_segment(from, to)
+	if first == null:
+		return []
+	var last: Variant = to if zone.has_point(to) else zone.intersects_segment(to, from)
+	return [first, first if last == null else last]
+
+
 ## Fraction du segment avant un plancher, un muret ou une marche ; 1 s'il n'y en a pas.
 func ray_hit(a: Vector3, b: Vector3) -> float:
 	var best := 1.0
@@ -208,7 +333,7 @@ func ray_hit(a: Vector3, b: Vector3) -> float:
 	for cx in range(floori(minf(a.x, b.x) / HASH), floori(maxf(a.x, b.x) / HASH) + 1):
 		for cz in range(floori(minf(a.z, b.z) / HASH), floori(maxf(a.z, b.z) / HASH) + 1):
 			for deck: Dictionary in _cells.get(Vector2i(cx, cz), []):
-				if seen.has(deck.index):
+				if seen.has(deck.index) or deck.rays.is_empty():
 					continue
 				seen[deck.index] = true
 				var from: Vector3 = deck.inv * a
@@ -244,6 +369,8 @@ func route(from: Vector3, to: Vector3) -> Dictionary:
 				and from.y - _data.height_at(from.x, from.z) < ON_STEPS):
 			return {}
 	var c: Dictionary = clusters[key]
+	if c.links.is_empty(): # un toit sans caisses : aucun chemin pour un bot
+		return {}
 	var nodes: PackedVector3Array = c.nodes
 	var inward := goal_up and goal == key
 	var cost := PackedFloat32Array()

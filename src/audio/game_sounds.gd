@@ -61,6 +61,8 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	client.traded.connect(_on_traded)
 	client.gates_opened.connect(_on_gates)
 	client.crime_seen.connect(_on_crime)
+	client.boss_din.connect(func(_id: int, pos: Vector3, kind: String) -> void:
+		_sounds.play(Catalog.BOSS_SOUNDS.get(kind, ""), pos))
 
 
 func _process(delta: float) -> void:
@@ -128,7 +130,7 @@ func _follow(id: int, info: Dictionary, kind: String, delta: float) -> void:
 	if not _live:
 		state.phase = 0.5
 		return
-	if animal:
+	if animal and not Creatures.KINDS[kind].get("boss", false):
 		_watch_run(state, kind, pos, speed)
 	if pos.distance_squared_to(_sounds.listener) > HEAR * HEAR:
 		return

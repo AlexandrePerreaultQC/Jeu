@@ -6,6 +6,7 @@ extends RefCounted
 
 const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const CratePlan := preload("res://src/world/crate_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const Catalog := preload("res://src/world/decor_catalog.gd")
 
@@ -168,8 +169,12 @@ func _clear_of(b: Dictionary, samples: Array[Vector2], half: Vector2, p: Vector2
 	if rampart:
 		grow = Vector2(2.0, Catalog.RAMPART_GAP)
 	var door: Dictionary = _by_pos.get(b.pos, {}) # plan déjà fait : il sert des milliers de fois
+	# Rien dans les caisses ni devant leur pied, pas même contre la maison qui les porte.
+	var crates := (b.crate_zone as Rect2).grow(CratePlan.CRATES.clear) if b.has("crates") else Rect2()
 	for q in samples:
 		var at := _local(b, q)
+		if crates.has_area() and crates.has_point(at):
+			return false
 		if not is_host and absf(at.x) < size.x + grow.x and absf(at.y) < size.y + grow.y:
 			return false
 		# Contre sa maison, pas dans l'aile d'à côté.

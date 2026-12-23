@@ -54,6 +54,15 @@ func update() -> void:
 ## Transmet aux bots les coups et les tirs partis au tic précédent.
 func _hear() -> void:
 	for e: Dictionary in sim.events:
+		if e.t == "warn" or e.t == "din": # les mini-boss (creatures/boss_moves.gd)
+			for f in sim.fighters:
+				var brain: BotBrain = brains.get(f.id)
+				if brain == null or not f.alive or f.human:
+					continue
+				if e.t == "warn":
+					brain.on_warn(sim, e.zones, e.seconds)
+				else:
+					brain.on_din(sim, e.pos)
 		if (e.t == "hurt" or e.t == "blocked") and sim.team_size > 1:
 			_tell_teams(e.id, e.by)
 		if e.t == "attack":

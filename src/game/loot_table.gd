@@ -176,6 +176,7 @@ static func _by_wall(sim: RefCounted, village: int, reach: PackedInt32Array) -> 
 		var p: Vector3 = Transform3D(Basis(Vector3.UP, b.rot), b.pos) * Vector3(local.x, 0, local.y)
 		if reach[data.index_at(p.x, p.z)] >= 0 and sim.ground.is_free(p.x, p.z) \
 				and sim.ground.homes.at(p.x, p.z).is_empty() \
+				and sim.ground.decks.holds(Vector3(p.x, data.height_at(p.x, p.z), p.z)) == "" \
 				and Vector2(p.x, p.z).distance_to(v.pos) < float(v.radius):
 			return Vector2(p.x, p.z)
 	return _pick_ring(data, rng, reach, v.pos, 3.0, v.radius * 0.9)

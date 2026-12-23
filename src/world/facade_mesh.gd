@@ -6,7 +6,7 @@ extends RefCounted
 ## mb reçoit ce qui doit se voir de loin ; detail, le menu dessin (vu de près seulement).
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
-const BuildingPlan := preload("res://src/world/building_plan.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
 
 ## Sens, le long d'un mur, de l'axe x de son repère : côtés +z, -z, +x, -x.
 const TURN: Array[float] = [1.0, -1.0, -1.0, 1.0]
@@ -343,10 +343,10 @@ static func _tiles(mb: MeshBuilder, xf: Transform3D, pan: Dictionary, pieces: Ar
 		return xf * (Vector3(s, y, q) if pan.axis == 0 else Vector3(q, y, s))
 	var strip := func(x0: float, x1: float, u0: float, u1: float, color: Color, lift: float) -> void:
 		for piece in pieces:
-			var p := BuildingPlan._clip(piece, Vector2(1, 0), x0)
-			p = BuildingPlan._clip(p, Vector2(-1, 0), -x1)
-			p = BuildingPlan._clip(p, Vector2(0, 1), u0)
-			p = BuildingPlan._clip(p, Vector2(0, -1), -u1)
+			var p := RoofPlan.clip(piece, Vector2(1, 0), x0)
+			p = RoofPlan.clip(p, Vector2(-1, 0), -x1)
+			p = RoofPlan.clip(p, Vector2(0, 1), u0)
+			p = RoofPlan.clip(p, Vector2(0, -1), -u1)
 			for k in range(1, p.size() - 1):
 				_skyward(mb, at.call(p[0].x, p[0].y, lift), at.call(p[k].x, p[k].y, lift),
 						at.call(p[k + 1].x, p[k + 1].y, lift), color)

@@ -1,0 +1,158 @@
+extends RefCounted
+## Les attaques des mini-boss dans la simulation : lancement (annonce aux joueurs), puis
+## impact sur ceux qui sont encore dans la zone. boss_brain.gd demande (`boss.want`).
+
+const Catalog := preload("res://src/creatures/boss_catalog.gd")
+const Rules := preload("res://src/game/rules.gd")
+const Riding := preload("res://src/game/riding.gd")
+
+const CHEST := 1.0
+const MARGIN := 0.3      ## un combattant touché à moitié dans la zone l'est
+const LEVEL := 3.0       ## au-dessus ou au-dessous de cela, la zone ne touche pas
+const DASH_STEP := 0.5
+
+
+static func step(sim: RefCounted) -> void:
+	for c: RefCounted in sim.population.bosses:
+		if not c.alive:
+			continue
+		var m: Dictionary = c.boss
+		if m.has("cast"):
+			if sim.time >= float(m.cast.at) - 0.001:
+				_resolve(sim, c, m.cast)
+				m.erase("cast")
+		elif m.get("want", "") != "":
+			_start(sim, c, m.want)
+			m.want = ""
+
+
+static func _start(sim: RefCounted, c: RefCounted, key: String) -> void:
+	var move: Dictionary = Catalog.MOVES[key]
+	var target: RefCounted = sim.being(c.foe) if c.foe != 0 else null
+	if target == null or not target.alive:
+		return
+	var m: Dictionary = c.boss
+	var flat := Vector2(target.pos.x - c.pos.x, target.pos.z - c.pos.z)
+	var dir: Vector2 = flat.normalized() if flat.length() > 0.05 else Vector2(0, -1).rotated(-c.heading)
+	c.heading = atan2(-dir.x, -dir.y)
+	var zones: Array = zones_for(sim, c, move, target, dir)
+	var rage: float = Catalog.RAGE_COOLDOWN if c.hp < float(c.stats.hp) * Catalog.RAGE_UNDER else 1.0
+	m.cast = {"key": key, "at": sim.time + float(move.windup), "zones": zones, "dir": dir}
+	m.busy_until = sim.time + float(move.windup) + float(move.recover)
+	if not m.has("ready"):
+		m.ready = {}
+	m.ready[key] = m.busy_until + float(move.cooldown) * rage
+	c.engaged_until = m.busy_until
+	sim.events.append({"t": "warn", "id": c.id, "move": key, "zones": zones, "seconds": float(move.windup)})
+	if sim.time - float(m.get("din", -1000.0)) >= Catalog.DIN_EVERY:
+		m.din = sim.time
+		sim.events.append({"t": "din", "id": c.id, "pos": c.pos, "kind": c.kind})
+
+
+## Les zones annoncées : {shape, pos (Vector3 au sol), dir (Vector2), radius, inner, angle,
+## length, width}. « target » ne bouge plus une fois annoncée : on l'esquive.
+static func zones_for(sim: RefCounted, c: RefCounted, move: Dictionary, target: RefCounted,
+		dir: Vector2) -> Array:
+	var zones := []
+	if move.shape == "":
+		return zones
+	var centres: Array[Vector3] = []
+	match move.at:
+		"self":
+			centres.append(c.pos)
+		"front":
+			var p: Vector2 = Vector2(c.pos.x, c.pos.z) + dir * float(move.offset)
+			centres.append(Vector3(p.x, c.pos.y, p.y))
+		"target":
+			centres.append(target.pos)
+			for f: RefCounted in sim.fighters_near(target.pos, float(c.stats.pursuit)):
+				if centres.size() >= int(move.count):
+					break
+				if f != target and c.pos.distance_to(f.pos) <= float(move.far):
+					centres.append(f.pos)
+			# Faute de cibles, le reste tombe autour de la première.
+			while centres.size() < int(move.count):
+				var side := Vector2.from_angle(sim.population.rng.randf() * TAU) * float(move.radius) * 1.8
+				centres.append(target.pos + Vector3(side.x, 0.0, side.y))
+	for p in centres:
+		zones.append({"shape": move.shape, "pos": p, "dir": dir, "radius": move.get("radius", 0.0),
+				"inner": move.get("inner", 0.0), "angle": move.get("angle", 0.0),
+				"length": move.get("length", 0.0), "width": move.get("width", 0.0)})
+	return zones
+
+
+## Ce point est-il dans la zone, à « margin » près ?
+static func inside(zone: Dictionary, p: Vector3, margin := MARGIN) -> bool:
+	var origin: Vector3 = zone.pos
+	if absf(p.y - origin.y) > LEVEL:
+		return false
+	var to := Vector2(p.x - origin.x, p.z - origin.z)
+	var dir: Vector2 = zone.dir
+	match zone.shape:
+		"circle":
+			return to.length() <= float(zone.radius) + margin
+		"ring":
+			return to.length() <= float(zone.radius) + margin and to.length() >= float(zone.inner) - margin
+		"cone":
+			return to.length() <= float(zone.radius) + margin and (to.length() < 1.2
+					or absf(dir.angle_to(to)) <= deg_to_rad(zone.angle))
+		"line":
+			var along := to.dot(dir)
+			return along >= -margin and along <= float(zone.length) + margin \
+					and absf(to.cross(dir)) <= float(zone.width) * 0.5 + margin
+	return false
+
+
+static func _resolve(sim: RefCounted, c: RefCounted, cast: Dictionary) -> void:
+	var move: Dictionary = Catalog.MOVES[cast.key]
+	var damage: float = Rules.cause(move.cause).damage
+	var struck := {}
+	for zone: Dictionary in cast.zones:
+		var reach: float = maxf(zone.radius, zone.length) + 2.0
+		for f: RefCounted in sim.fighters_near(zone.pos, reach):
+			if struck.has(f.id) or f.rolling_safe() or not inside(zone, f.pos):
+				continue
+			if move.get("sight", false) and not sim.ground.line_clear(c.pos + Vector3.UP * CHEST,
+					f.pos + Vector3.UP * CHEST):
+				continue
+			struck[f.id] = true
+			f.engaged_until = sim.time + Rules.ENGAGED_SECONDS
+			var from := Vector2(c.pos.x - f.pos.x, c.pos.z - f.pos.z)
+			sim._hit(Riding.part(sim, f, CHEST * 0.6), c.id, damage, move.cause, from)
+	match move.get("effect", ""):
+		"dash":
+			_dash(sim, c, cast.dir, float(move.length))
+		"blink":
+			_blink(sim, c)
+
+
+static func _dash(sim: RefCounted, c: RefCounted, dir: Vector2, length: float) -> void:
+	var home: Vector2 = c.home
+	var reach: float = c.stats.arena
+	var at := Vector2(c.pos.x, c.pos.z)
+	for k in int(length / DASH_STEP):
+		var next: Vector2 = at + dir * DASH_STEP
+		if not sim.ground.is_free(next.x, next.y) or next.distance_to(home) > maxf(reach, at.distance_to(home)):
+			break
+		at = next
+	c.pos = Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y)
+	sim.population.moved(c)
+
+
+## Il reparaît là où ses adversaires sont le plus loin, dans son repaire.
+static func _blink(sim: RefCounted, c: RefCounted) -> void:
+	var best := Vector2(c.pos.x, c.pos.z)
+	var best_gap := -1.0
+	var foes: Array = sim.fighters_near(c.pos, float(c.stats.pursuit))
+	for k in 24:
+		var p: Vector2 = c.home + Vector2.from_angle(k * TAU / 12.0) * float(c.stats.arena) * (1.0 if k < 12 else 0.6)
+		if not sim.ground.is_free(p.x, p.y):
+			continue
+		var gap := INF
+		for f: RefCounted in foes:
+			gap = minf(gap, p.distance_to(Vector2(f.pos.x, f.pos.z)))
+		if gap > best_gap:
+			best_gap = gap
+			best = p
+	c.pos = Vector3(best.x, sim.ground.ground_y(best.x, best.y), best.y)
+	sim.population.moved(c)

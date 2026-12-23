@@ -11,6 +11,7 @@ const MatchServer := preload("res://src/net/match_server.gd")
 const Creature := preload("res://src/creatures/creature.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
+const BossView := preload("res://src/view/boss_view.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const START := 100.0 ## secondes : la trêve est finie, il fait jour
@@ -144,7 +145,8 @@ func _test_catalog() -> void:
 		var weapon: String = stats.get("weapon", "fists")
 		_check(Rules.WEAPONS.has(weapon) and Rules.WEAPONS[weapon].speed == 0.0, "%s : arme %s" % [kind, weapon])
 		_check(Catalog.is_resident(kind) == stats.has("look"), "%s : tenue manquante" % kind)
-		_check(Catalog.is_resident(kind) or AnimalView.SHAPES.has(kind), "%s : pas de forme" % kind)
+		_check(Catalog.is_resident(kind) or AnimalView.SHAPES.has(kind) or BossView.SHAPES.has(stats.get("figure", "")),
+				"%s : pas de forme" % kind)
 		if stats.temper == "defend":
 			_check(stats.has("close"), "%s : distance de charge manquante" % kind)
 

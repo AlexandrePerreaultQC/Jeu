@@ -5,11 +5,14 @@ extends RefCounted
 ##
 ## Plan : {floors: [{box, draw}], ramps: [{x0, x1, z0, z1, y0, y1, base, draw}] (montée le
 ## long de x, pleine dessous), rails: [{box, draw, solid}], nodes (points de passage des
-## bots), links, entries (nœuds où l'on arrive à pied), spots (butin en hauteur)}.
+## bots), links, entries (nœuds où l'on arrive à pied), spots (butin en hauteur),
+## roofs (les pans de roof_plan.gd, praticables), wings (les ailes, sous ces toits)}. « outside » sur une volée : hors des murs.
 ## « draw » : matière à dessiner (DeckMesh), "" si le bâtiment le dessine déjà.
 
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
+const CratePlan := preload("res://src/world/crate_plan.gd")
 
 const STEP_RISE := 0.26   ## hauteur d'une marche visible
 
@@ -76,14 +79,23 @@ static func make(b: Dictionary) -> Dictionary:
 		return _wall(b)
 	if b.kind == "town_tower":
 		return _tower(b)
-	if HomeCatalog.HOMES.get(b.kind, {}).has("upstairs"):
-		return _house(b)
-	return {}
+	var spec: Dictionary = HomeCatalog.HOMES.get(b.kind, {})
+	if not spec.has("roof") and not spec.has("upstairs"):
+		return {}
+	var home := BuildingPlan.make(b)
+	var plan := _house(b, home) if spec.has("upstairs") else _empty()
+	plan.roofs = home.roof
+	plan.wings = home.wings
+	for part: AABB in RoofPlan.chimney(home, b.size.y):
+		_rail(plan, part, "") # dessinée par home_mesh.gd
+	if b.has("crates"):
+		CratePlan.build(plan, b, home)
+	return plan
 
 
 static func _empty() -> Dictionary:
 	return {"floors": [], "ramps": [], "rails": [], "nodes": PackedVector3Array(), "links": [],
-			"entries": [], "spots": [], "trim": []}
+			"entries": [], "spots": [], "trim": [], "roofs": [], "wings": []}
 
 
 static func _box(x0: float, y0: float, z0: float, x1: float, y1: float, z1: float) -> AABB:
@@ -202,12 +214,10 @@ static func _tower(b: Dictionary) -> Dictionary:
 	return plan
 
 
-static func _house(b: Dictionary) -> Dictionary:
+static func _house(b: Dictionary, home: Dictionary) -> Dictionary:
 	var plan := _empty()
 	var style: Dictionary = HomeCatalog.HOMES[b.kind]
 	var spec: Dictionary = UPSTAIRS[style.get("stair", b.kind)]
-	var home := BuildingPlan.make(b)
-	var s: Vector3 = b.size
 	var t: float = home.wall
 	var main: Rect2 = home.wings[0].rect
 	var c := main.get_center()
@@ -228,10 +238,6 @@ static func _house(b: Dictionary) -> Dictionary:
 	_rail(plan, _box(x0 - 0.1, up, back, x0, up + float(spec.rail), edge), "wood")
 	for item: Dictionary in home.above: # dessinés avec la maison
 		_rail(plan, item.box, "")
-	for item: Dictionary in home.furniture:
-		if item.kind == "hearth": # le conduit traverse l'étage
-			var at := flue(item.box, home.hearth_side)
-			_rail(plan, _box(at.x - FLUE, low, at.y - FLUE, at.x + FLUE, s.y, at.y + FLUE), "")
 	var mid := back + float(spec.width) * 0.5
 	var out := edge + 0.8
 	var first := _chain(plan, [Vector3(x0 - 0.6, BuildingPlan.FLOOR, mid),
@@ -258,17 +264,6 @@ static func _house(b: Dictionary) -> Dictionary:
 		plan.links.append_array([Vector2i(first + 3, door), Vector2i(first + 4, door)])
 		plan.spots.append(Vector3(centre.x, up, centre.y))
 	return plan
-
-
-const FLUE := 0.38 ## demi-côté d'un conduit de cheminée
-
-
-## Où monte le conduit d'un âtre adossé à ce mur (1 : fond, 2 : droite, 3 : gauche).
-static func flue(box: AABB, side: int) -> Vector2:
-	var c := box.get_center()
-	if side == 1:
-		return Vector2(c.x, box.position.z + FLUE)
-	return Vector2(box.position.x + FLUE if side == 3 else box.end.x - FLUE, c.z)
 
 
 ## Marches d'une volée, en boîtes, pour les flèches et l'affichage.

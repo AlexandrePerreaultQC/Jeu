@@ -6,12 +6,16 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const SimGround := preload("res://src/game/sim_ground.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
+const CratePlan := preload("res://src/world/crate_plan.gd")
 
 const ROCK_HEIGHT := 82.0  ## au-delà : roche à nu
 const ROCK_SLOPE := 0.86   ## pente (tangente) au-delà de laquelle l'herbe cède
 const SNOW_HEIGHT := 104.0 ## la neige crisse comme le sable
 const SAND_INLAND := 0.075
 const SAND_HEIGHT := 4.5
+## Pas sur ce qu'on escalade (matière du plan, deck_plan.gd) -> clé de STEP_SURFACES.
+const CLIMBED := {"roof": RoofPlan.SURFACE, "crate": CratePlan.CRATES.floor}
 
 var ground := SimGround.new() ## la même géométrie que le serveur, sur ma propre île
 var homes := ground.homes
@@ -45,6 +49,9 @@ func at(pos: Vector3) -> String:
 		if absf(local.x) <= float(_data.bridges[k].length) * 0.5 + 2.0 \
 				and absf(local.z) <= IslandData.BRIDGE_HALF_WIDTH and local.y > -0.8:
 			return "wood"
+	var climbed := ground.decks.material(pos)
+	if CLIMBED.has(climbed): # avant la maison : le toit est au-dessus de son emprise
+		return CLIMBED[climbed]
 	var home := homes.at(pos.x, pos.z)
 	if not home.is_empty() and pos.y > float(home.floor_y) - 0.3:
 		return HomeCatalog.HOMES[_data.buildings[home.index].kind].floor

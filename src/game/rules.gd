@@ -112,9 +112,9 @@ const ARROW_SHIELD_DRAIN := 2.0 ## flèche ou carreau arrêté par un bouclier
 const ENGAGED_SECONDS := 3.0
 const ENGAGE_RADIUS := 6.0
 ## Indice : niveau du bouclier ; 0 = arme seule (« leak » vient alors de l'arme).
-const SHIELD_NAMES: Array[String] = ["", "Bouclier de bois", "Bouclier de fer"]
-const SHIELD_LEAK: Array[float] = [1.0, 0.2, 0.1]
-const SHIELD_DRAIN: Array[float] = [1.0, 0.7, 0.5]
+const SHIELD_NAMES: Array[String] = ["", "Bouclier de bois", "Bouclier de fer", "Écu maudit"]
+const SHIELD_LEAK: Array[float] = [1.0, 0.2, 0.1, 0.03]
+const SHIELD_DRAIN: Array[float] = [1.0, 0.7, 0.5, 0.35]
 
 const GATE_SURVIVORS := 10
 const GATE_TIME := 1200.0
@@ -162,6 +162,14 @@ const WEAPONS := {
 	"lordblade": {"name": "Lame du seigneur", "damage": 42.0, "range": 2.8, "cooldown": 0.8, "angle": 70.0,
 			"speed": 0.0, "hands": 1, "windup": 0.3, "cost": 16.0, "crush": 1.5, "leak": 0.45,
 			"value": 4.5, "tier": 3, "middle": -0.6, "blade": true},
+	# Équipement unique des mini-boss (creature_catalog.gd « drops »).
+	"troll_club": {"name": "Massue du troll", "damage": 40.0, "range": 2.6, "cooldown": 1.25, "angle": 60.0,
+			"speed": 0.0, "hands": 2, "windup": 0.5, "cost": 24.0, "crush": 2.6, "leak": 0.45,
+			"value": 4.3, "tier": 3, "middle": -0.6, "breaker": true},
+	# « leech » : PV rendus au porteur à chaque coup qui blesse.
+	"leech_blade": {"name": "Lame-sangsue", "damage": 23.0, "range": 2.3, "cooldown": 0.7, "angle": 50.0,
+			"speed": 0.0, "hands": 1, "windup": 0.25, "cost": 13.0, "crush": 0.8, "leak": 0.45,
+			"value": 4.4, "tier": 3, "middle": -0.4, "blade": true, "leech": 6.0},
 	# Armes naturelles des animaux.
 	"tusks": {"name": "Défenses", "damage": 18.0, "range": 1.9, "cooldown": 1.5, "angle": 50.0, "speed": 0.0,
 			"hands": 1, "windup": 0.35, "cost": 12.0, "crush": 1.2, "leak": 1.0},
@@ -169,6 +177,21 @@ const WEAPONS := {
 			"hands": 1, "windup": 0.3, "cost": 8.0, "crush": 0.7, "leak": 1.0},
 	"claws": {"name": "Griffes", "damage": 32.0, "range": 2.2, "cooldown": 1.7, "angle": 60.0, "speed": 0.0,
 			"hands": 1, "windup": 0.55, "cost": 16.0, "crush": 1.7, "leak": 1.0},
+}
+
+## Attaques des mini-boss (creatures/boss_catalog.gd) : ce ne sont pas des armes, on ne les
+## tient pas. crush : ce qu'elles coûtent au bouclier ; unblockable : à esquiver.
+const ATTACKS := {
+	"troll_slam": {"name": "Écrasement du troll", "damage": 55.0, "speed": 0.0, "crush": 2.5, "unblockable": true},
+	"troll_sweep": {"name": "Revers du troll", "damage": 34.0, "speed": 0.0, "crush": 1.6},
+	"troll_rock": {"name": "Rocher du troll", "damage": 40.0, "speed": 0.0, "crush": 1.5, "unblockable": true},
+	"ember": {"name": "Pluie de braises", "damage": 30.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"nova": {"name": "Onde du sorcier", "damage": 42.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"arcane": {"name": "Trait du sorcier", "damage": 28.0, "speed": 0.0, "crush": 1.0},
+	"charge": {"name": "Charge du chevalier", "damage": 45.0, "speed": 0.0, "crush": 2.2},
+	"whirl": {"name": "Tourbillon du chevalier", "damage": 32.0, "speed": 0.0, "crush": 1.5},
+	"cleave": {"name": "Taille du chevalier", "damage": 36.0, "speed": 0.0, "crush": 1.4},
+	"javelin": {"name": "Javelot du chevalier", "damage": 30.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
 }
 
 ## Clés : -1 près d'un départ, 1 à 3 niveau du village, 4 cour du château.
@@ -211,6 +234,11 @@ const MODES := {
 }
 const DEFAULT_MODE := "solo"
 const ALLY_COLOR := Color(1.0, 0.36, 0.74) ## rose vif, lisible sur l'herbe, le sable et le ciel
+
+
+## Ce qui a porté un coup : une arme, ou l'attaque d'un boss.
+static func cause(key: String) -> Dictionary:
+	return WEAPONS[key] if WEAPONS.has(key) else ATTACKS.get(key, {})
 
 
 ## Équipe d'un combattant : les numéros se suivent (1 et 2 ensemble en duo).

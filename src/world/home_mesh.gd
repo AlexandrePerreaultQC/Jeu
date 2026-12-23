@@ -7,7 +7,9 @@ const DeckPlan := preload("res://src/world/deck_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
+const LairMesh := preload("res://src/world/lair_mesh.gd")
 const DecorMesh := preload("res://src/world/decor_mesh.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
 
 const FLOOR := BuildingPlan.FLOOR
 const STONE := Color(0.66, 0.63, 0.58)
@@ -313,6 +315,8 @@ static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Ve
 	const CUT := Color(0.83, 0.66, 0.42)
 	var h := size * 0.5
 	match shape:
+		"crag", "boulder", "menhir", "ruinwall", "grave":
+			LairMesh.build(mb, xf, shape, size, tint)
 		"cart", "hay", "barrels", "crates", "firewood", "stall", "rack":
 			DecorMesh.build(mb, xf, shape, size, tint)
 		"logs": # rondins couchés le long de z, en tas
@@ -651,12 +655,6 @@ static func _hearth(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, box: AA
 
 
 static func _chimney(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, height: float) -> void:
-	var top: float = height + plan.rise + 0.7
-	for item: Dictionary in plan.furniture:
-		if item.kind == "hearth":
-			var base: float = item.box.end.y
-			var r := DeckPlan.FLUE
-			var flue := DeckPlan.flue(item.box, plan.hearth_side)
-			var at := Vector3(flue.x, 0, flue.y)
-			mb.box(xf, at + Vector3(-r, base, -r), at + Vector3(r, top, r), STONE_DARK)
-			mb.box(xf, at + Vector3(-r - 0.08, top, -r - 0.08), at + Vector3(r + 0.08, top + 0.16, r + 0.08), STONE)
+	var parts := RoofPlan.chimney(plan, height)
+	for k in parts.size():
+		mb.box(xf, parts[k].position, parts[k].end, STONE_DARK if k == 0 else STONE)

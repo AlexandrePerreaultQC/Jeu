@@ -15,6 +15,7 @@ const HALF := IslandData.HALF
 const MAX_FIELDS := 24
 const COURT := 24.0      ## points de la cour visés, sur les axes, hors du donjon
 const DOOR_REACH := 9.0  ## au plus près, on vise la porte sans repasser par la grille
+const END_REACH := 6.0   ## dernier pas hors grille vers le point demandé
 const NOOK_STEP := 0.2    ## pas de recherche pour sortir d'un recoin de maison
 const KEY_COURT := -2    ## champ vers la cour du château (4 sources)
 const KEY_GATES := -3    ## champ vers les quatre portes, gardé hors des 24
@@ -97,10 +98,19 @@ func _link(c: int) -> void:
 		_moves[n] |= 64
 
 
-## Un pas entre deux cases ne coupe pas le coin d'une maison.
+## Un pas entre deux cases ne coupe ni le coin d'une maison ni le bout d'un rempart.
 func _beside_ok(a: int, b: int) -> bool:
+	if (decks.touches(a) or decks.touches(b)) and not _rails_clear(data.cell_pos(a), data.cell_pos(b)):
+		return false
 	return (homes.touch[a] == 0 and homes.touch[b] == 0) \
-			or homes.walk_clear(data.cell_pos(a), data.cell_pos(b))
+			or homes.walk_clear(data.cell_pos(a), data.cell_pos(b), true)
+
+
+## Au sol, rien de dur entre ces deux points (murets, escaliers) : plus mince qu'une
+## case, la grille ne le verrait pas.
+func _rails_clear(from: Vector2, to: Vector2) -> bool:
+	return decks.segment_free(Vector3(from.x, data.height_at(from.x, from.y), from.y),
+			Vector3(to.x, data.height_at(to.x, to.y), to.y))
 
 
 ## Ajoute le passage des quatre portes (la cour est déjà praticable, mais close).
@@ -301,6 +311,38 @@ func _expand(budget: int) -> bool:
 ## Chemin court, portes des maisons comprises : points à suivre puis `to` ; vide si
 ## inaccessible avec `max_cells` cases explorées au plus.
 func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
+	var pile := homes.pile_foot(to)
+	if not pile.is_empty():
+		# But sur le bas d'une pile : par son approche, puis tout droit dans l'axe.
+		if homes.pile_foot(from) == pile:
+			return PackedVector2Array([to])
+		var points := _around_piles(from, _path(from, pile.entry, max_cells))
+		if not points.is_empty():
+			points.append(to)
+		return points
+	return _around_piles(from, _path(from, to, max_cells))
+
+
+## Les points des cases ignorent les piles de caisses : on les contourne par leurs coins.
+func _around_piles(from: Vector2, points: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var at := from
+	# Sur les premières caisses, on redescend d'abord par le pied : de côté, on reste
+	# coincé contre la pile.
+	if not points.is_empty() and homes.pile_exit(from) != from:
+		at = homes.pile_exit(from)
+		out.append(at)
+	for k in points.size():
+		var p := points[k]
+		if k < points.size() - 1 and homes.in_pile(p):
+			continue
+		out.append_array(homes.skirt(at, p))
+		out.append(p)
+		at = p
+	return out
+
+
+func _path(from: Vector2, to: Vector2, max_cells: int) -> PackedVector2Array:
 	var out := _home_at(from)
 	var into := _home_at(to)
 	if out.is_empty() and into.is_empty():
@@ -451,6 +493,8 @@ func _home_at(p: Vector2) -> Dictionary:
 func _cell_path(from: Vector2, to: Vector2, max_cells: int) -> PackedVector2Array:
 	var start := nearest_walkable(from)
 	var goal := nearest_walkable(to)
+	if goal >= 0 and data.index_at(to.x, to.y) != goal and not _reaches(data.cell_pos(goal), to):
+		goal = _cell_reaching(to, goal)
 	if start < 0 or goal < 0:
 		return PackedVector2Array()
 	var goal_x := goal % N
@@ -477,7 +521,15 @@ func _cell_path(from: Vector2, to: Vector2, max_cells: int) -> PackedVector2Arra
 				out.append(data.cell_pos(cells[i]))
 			if out.size() > 1 and (out[1] - from).dot(out[0] - from) <= 0.0:
 				out.remove_at(0)
-			out.append(to if data.index_at(to.x, to.y) == goal else data.cell_pos(goal))
+			if data.index_at(to.x, to.y) == goal:
+				out.append(to)
+			else:
+				# Case du point demandé impraticable : on le rejoint depuis la voisine,
+				# s'il est libre (approche des caisses au ras d'une maison).
+				var beside := data.cell_pos(goal)
+				out.append(beside)
+				if _reaches(beside, to):
+					out.append(to)
 			return out
 		done[c] = true
 		expanded += 1
@@ -496,6 +548,38 @@ func _cell_path(from: Vector2, to: Vector2, max_cells: int) -> PackedVector2Arra
 			var dz := absi(n / N - goal_z)
 			_push(heap, Vector2(g + maxi(dx, dz) + 0.41421 * mini(dx, dz), n))
 	return PackedVector2Array()
+
+
+## La case praticable la plus proche d'où l'on rejoint « to » tout droit ; sinon « otherwise ».
+func _cell_reaching(to: Vector2, otherwise: int) -> int:
+	var c := data.index_at(to.x, to.y)
+	var span := ceili(END_REACH / CELL) + 1
+	var best := otherwise
+	var best_d := INF
+	for dz in range(-span, span + 1):
+		for dx in range(-span, span + 1):
+			var n := c + dz * N + dx
+			if not is_walkable(n) or _gate_field[n] < 0:
+				continue
+			var dist := data.cell_pos(n).distance_squared_to(to)
+			if dist < best_d and _reaches(data.cell_pos(n), to):
+				best_d = dist
+				best = n
+	return best
+
+
+## « to », hors de la grille praticable, est-il libre et joignable tout droit depuis
+## « from », centre d'une case voisine ?
+func _reaches(from: Vector2, to: Vector2) -> bool:
+	if from.distance_to(to) > END_REACH:
+		return false
+	var cell := data.index_at(to.x, to.y)
+	var height := data.height_at(to.x, to.y)
+	return _blocked[cell] != 1 and height >= -IslandData.MAX_WADE \
+			and absf(height - data.height_at(from.x, from.y)) \
+					<= IslandData.MAX_WALK_SLOPE * maxf(from.distance_to(to), 0.5) \
+			and homes.is_free(to.x, to.y) and homes.walk_clear(from, to, true) \
+			and not Homes._across_wall(data, from, to) and _rails_clear(from, to)
 
 
 func _push(heap: Array[Vector2], item: Vector2) -> void:
@@ -537,6 +621,9 @@ func straight_clear(from: Vector2, to: Vector2) -> bool:
 	var beside := homes.touch[cell] == 1
 	if _walk[cell] == 0 and _blocked[cell] != 2:
 		return false
+	if decks.touches(cell) or decks.touches(data.index_at(to.x, to.y)):
+		if not _rails_clear(from, to):
+			return false
 	var count := ceili(from.distance_to(to))
 	for i in range(1, count + 1):
 		var p := from.lerp(to, float(i) / count)

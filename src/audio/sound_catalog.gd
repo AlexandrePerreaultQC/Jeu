@@ -235,6 +235,25 @@ const SOUNDS := {
 			"len": 1.2, "peak": 0.65, "color": 0.0, "layers": [
 				{"src": "saw", "f": [325.0, 332.0], "lp": 1400.0, "a": 0.08, "r": 0.5},
 				{"src": "sine", "f": [495.0, 498.0], "a": 0.1, "r": 0.5, "gain": 0.5}]},
+	# --- Mini-boss : on les entend de loin ------------------------------------------
+	"troll_roar": {"volume": 0.0, "range": 360.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 1.6, "peak": 0.85, "layers": [
+				{"src": "saw", "f": [70.0, 48.0], "vib": [6.0, 0.08], "bp": [[240.0, 3.0], [600.0, 4.0, 0.8],
+						[1100.0, 5.0, 0.4]], "a": 0.15, "r": 0.5, "am": [19.0, 0.6]},
+				{"src": "sine", "f": [55.0, 30.0], "times": 3, "every": 0.45, "len": 0.4, "d": 9.0, "gain": 1.1},
+				{"lp": 500.0, "a": 0.2, "r": 0.5, "gain": 0.4}]},
+	"spell_roar": {"volume": -1.0, "range": 360.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 1.4, "peak": 0.8, "layers": [
+				{"src": "sine", "f": [180.0, 720.0], "vib": [13.0, 0.08], "a": 0.3, "r": 0.5},
+				{"src": "tri", "f": [271.0, 1080.0], "a": 0.3, "r": 0.5, "gain": 0.5},
+				{"src": "sine", "f": [90.0, 40.0], "at": 0.9, "len": 0.5, "d": 7.0, "gain": 1.2},
+				{"bp": [[2400.0, 4.0]], "a": 0.5, "r": 0.5, "gain": 0.7}]},
+	"knight_clang": {"volume": -1.0, "range": 360.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 1.5, "peak": 0.85, "layers": [
+				{"src": "saw", "f": [147.0, 110.0], "lp": 900.0, "a": 0.1, "r": 0.5},
+				{"src": "sine", "f": 523.0, "times": 3, "every": 0.38, "len": 0.5, "d": 8.0},
+				{"src": "sine", "f": 1397.0, "times": 3, "every": 0.38, "len": 0.4, "d": 10.0, "gain": 0.7},
+				{"hp": 2000.0, "times": 3, "every": 0.38, "len": 0.05, "d": 80.0, "gain": 0.8}]},
 	"click": {"volume": -12.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 2,
 			"len": 0.06, "peak": 0.5, "color": 0.0, "layers": [
 				{"src": "sine", "f": [1100.0, 800.0], "d": 90.0},
@@ -317,6 +336,8 @@ const WEAPON_SOUNDS := {
 	"dagger": {"swing": "swing_light", "hit": "hit_blade"},
 	"sword": {"swing": "swing_medium", "hit": "hit_blade"},
 	"lordblade": {"swing": "swing_heavy", "hit": "hit_heavy"},
+	"troll_club": {"swing": "swing_heavy", "hit": "hit_heavy"},
+	"leech_blade": {"swing": "swing_light", "hit": "hit_blade"},
 	"axe": {"swing": "swing_heavy", "hit": "hit_heavy"},
 	"spear": {"swing": "swing_thrust", "hit": "hit_blade"},
 	"bow": {"swing": "", "shot": "bow_release", "hit": "hit_arrow"},
@@ -337,7 +358,12 @@ const ANIMAL_SOUNDS := {
 	"horse": {"cry": "neigh"},
 	"courser": {"cry": "neigh"},
 	"warhorse": {"cry": "neigh"},
+	"troll": {"cry": "bear_cry"},
+	"sorcerer": {"cry": "spell_roar"},
+	"cursed_knight": {"cry": "block"},
 }
+## Mini-boss : le fracas entendu de loin à chacune de leurs attaques.
+const BOSS_SOUNDS := {"troll": "troll_roar", "sorcerer": "spell_roar", "cursed_knight": "knight_clang"}
 const FLEE_SPEED := 4.0 ## au-delà, une bête court : elle charge ou elle fuit
 const CRY_REST := 4.0   ## secondes avant qu'une même bête ne crie de nouveau en courant
 

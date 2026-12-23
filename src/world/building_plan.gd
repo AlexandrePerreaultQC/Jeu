@@ -4,6 +4,7 @@ extends RefCounted
 ## Repère local : porte du côté +z, sol du terrain à y = 0.
 
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 
 const FLOOR := 0.1           ## dessus du plancher
@@ -70,7 +71,7 @@ static func make(b: Dictionary) -> Dictionary:
 	out.windows = []
 	for face in faces:
 		out.windows.append_array(face.windows)
-	_roof(out, style, s.y)
+	RoofPlan.build(out, style, s.y)
 	_places(out, t)
 	return out
 
@@ -88,20 +89,13 @@ static func door_of(kind: String, size: Vector3) -> Vector2:
 	return Vector2(out.door_x, out.door_z)
 
 
-## Les pans du toit d'une maison, dans son repère (x le long, z vers la façade, sol à y = 0) :
-## c'est la seule description, lue par le dessin et par la collision. Chaque pan est un
-## polygone plan et convexe : {corners: PackedVector3Array (dans le sens direct vu du dessus),
-## eave: hauteur du bord des murs (le débord descend un peu plus bas), ridge: hauteur du
-## faîte, from, to: bouts du pan entier de l'aile le long du faîte, pitch: pente (m par m), wing, side (+1 ou -1), axis (faîte le long de x : 0, de z :
-## 1), mid: place du faîte en travers, reach: du faîte au bord du débord}. La hauteur du pan
-## en (x, z) est pan_height(pan, x, z). Vide pour un lieu à ciel ouvert.
+## Les pans du toit d'une maison (voir roof_plan.gd, seule description des toits).
 static func roof_pans(b: Dictionary) -> Array:
 	return make(b).roof
 
 
 static func pan_height(pan: Dictionary, x: float, z: float) -> float:
-	var q := z if pan.axis == 0 else x
-	return pan.ridge - pan.pitch * pan.side * (q - pan.mid)
+	return RoofPlan.height(pan, x, z)
 
 
 ## Les ailes du catalogue, en mètres.
@@ -281,158 +275,6 @@ static func _wall_boxes(face: Dictionary, t: float, walls: Array[AABB], corners:
 		if face.ends[k] == 1:
 			corners.append({"at": Vector2(face.line, face.from if k == 0 else face.to),
 					"out": Vector2(NORMALS[side].x, -1.0 if k == 0 else 1.0), "lo": face.lo, "hi": face.hi})
-
-
-## Toits : un à deux pans par aile. Aux raccords, seul reste ce qui dépasse des autres
-## toits (les noues d'un toit en L). plan.gables : les pignons {side, at: Vector2 (milieu, sur
-## la face du mur), half, base, rise}.
-static func _roof(out: Dictionary, style: Dictionary, height: float) -> void:
-	var wings: Array[Dictionary] = out.wings
-	var pitch: float = style.roof
-	var over: float = style.overhang
-	var pans: Array[Dictionary] = []
-	var gables: Array[Dictionary] = []
-	var ridges: Array[Dictionary] = []
-	for w in wings.size():
-		var wing: Dictionary = wings[w]
-		var r: Rect2 = wing.rect
-		var axis: int = wing.axis
-		var across := 1 - axis
-		var mid: float = r.get_center()[across]
-		var half: float = r.size[across] * 0.5
-		var eave: float = wing.eave
-		var ends := [r.position[axis], r.end[axis]] # bords des pans
-		var ridge := ends.duplicate()              # bouts du faîte
-		var open := [false, false]                 # pignon visible à ce bout
-		for k in 2:
-			var sign_k := 1.0 if k == 1 else -1.0
-			var beyond := Vector2.ZERO
-			beyond[axis] = ends[k] + sign_k * 0.05
-			beyond[across] = mid
-			var next := {}
-			for o in wings.size():
-				if o != w and (wings[o].rect as Rect2).has_point(beyond):
-					next = wings[o]
-			if not next.is_empty() and next.eave >= eave - 0.01:
-				if next.axis != axis and is_equal_approx(next.eave, eave):
-					# Le toit pénètre dans le voisin jusqu'à son faîte.
-					var other: Rect2 = next.rect
-					ends[k] = other.get_center()[axis]
-					ridge[k] = (other.position if k == 1 else other.end)[axis] \
-							+ sign_k * minf(half, other.size[axis] * 0.5)
-			else:
-				open[k] = true
-				ends[k] += sign_k * over
-				ridge[k] = ends[k]
-				var at := Vector2.ZERO
-				at[axis] = r.end[axis] if k == 1 else r.position[axis]
-				at[across] = mid
-				var side := (2 if k == 1 else 3) if axis == 0 else (0 if k == 1 else 1)
-				gables.append({"wing": w, "side": side, "at": at, "half": half, "base": eave,
-						"rise": half * pitch})
-		var top := eave + half * pitch
-		var reach := half + over
-		var from := minf(ends[0], ends[1])
-		var to := maxf(ends[0], ends[1])
-		for side: float in [1.0, -1.0]:
-			var lo := Vector2.ZERO
-			var hi := Vector2.ZERO
-			lo[axis] = from
-			hi[axis] = to
-			lo[across] = mid if side > 0.0 else mid - reach
-			hi[across] = mid + reach if side > 0.0 else mid
-			pans.append({"wing": w, "side": side, "axis": axis, "mid": mid, "reach": reach,
-					"eave": eave, "ridge": top, "pitch": pitch, "from": from, "to": to,
-					"poly": PackedVector2Array([lo, Vector2(hi.x, lo.y), hi, Vector2(lo.x, hi.y)])})
-		ridges.append({"wing": w, "axis": axis, "mid": mid, "from": ridge[0], "to": ridge[1],
-				"eave": eave, "ridge": top, "reach": reach, "open": open})
-	var roof: Array[Dictionary] = []
-	for pan in pans:
-		var pieces: Array = [pan.poly]
-		for other in pans:
-			if other.wing == pan.wing or not is_equal_approx(other.eave, pan.eave):
-				continue
-			var cut := _above(pan, other)
-			if cut.size() >= 3:
-				pieces = _subtract(pieces, cut)
-		for piece: PackedVector2Array in pieces:
-			var corners := PackedVector3Array()
-			for p in piece:
-				corners.append(Vector3(p.x, pan_height(pan, p.x, p.y), p.y))
-			var part: Dictionary = pan.duplicate()
-			part.erase("poly")
-			part.corners = corners
-			roof.append(part)
-	out.roof = roof
-	out.gables = gables
-	out.ridges = ridges
-	var top := height
-	for ridge_line in ridges:
-		top = maxf(top, ridge_line.ridge)
-	out.rise = top - height
-
-
-## La partie commune à deux pans où « other » passe au-dessus de « pan » (au-dessus ou à
-## égalité s'il est d'une aile précédente).
-static func _above(pan: Dictionary, other: Dictionary) -> PackedVector2Array:
-	var common: PackedVector2Array = pan.poly
-	var poly: PackedVector2Array = other.poly
-	for k in poly.size():
-		var a := poly[k]
-		var edge := poly[(k + 1) % poly.size()] - a
-		var n := Vector2(-edge.y, edge.x).normalized() # vers l'intérieur
-		common = _clip(common, n, n.dot(a))
-	if common.size() < 3:
-		return common
-	var slack: float = -0.001 if other.wing < pan.wing else 0.001
-	var h0 := pan_height(other, 0, 0) - pan_height(pan, 0, 0)
-	var grad := Vector2(pan_height(other, 1, 0) - pan_height(pan, 1, 0) - h0,
-			pan_height(other, 0, 1) - pan_height(pan, 0, 1) - h0)
-	if grad.length_squared() < 0.000001:
-		return common if h0 >= slack else PackedVector2Array()
-	return _clip(common, grad, slack - h0)
-
-
-## Ce qui reste d'un polygone convexe du côté n.p >= d.
-static func _clip(poly: PackedVector2Array, n: Vector2, d: float) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for k in poly.size():
-		var a := poly[k]
-		var b := poly[(k + 1) % poly.size()]
-		var da := n.dot(a) - d
-		var db := n.dot(b) - d
-		if da >= 0.0:
-			out.append(a)
-		if da * db < 0.0:
-			out.append(a.lerp(b, da / (da - db)))
-	return out
-
-
-static func _area(poly: PackedVector2Array) -> float:
-	var sum := 0.0
-	for k in poly.size():
-		sum += poly[k].cross(poly[(k + 1) % poly.size()])
-	return absf(sum) * 0.5
-
-
-## Des polygones convexes moins un polygone convexe (sens direct), en polygones convexes.
-static func _subtract(pieces: Array, cut: PackedVector2Array) -> Array:
-	var out := []
-	for piece: PackedVector2Array in pieces:
-		var rest := piece
-		for k in cut.size():
-			var a := cut[k]
-			var edge := cut[(k + 1) % cut.size()] - a
-			if edge.length_squared() < 0.000001:
-				continue
-			var n := Vector2(-edge.y, edge.x).normalized()
-			var outside := _clip(rest, -n, -n.dot(a))
-			if outside.size() >= 3 and _area(outside) > 0.01:
-				out.append(outside)
-			rest = _clip(rest, n, n.dot(a))
-			if rest.size() < 3:
-				break
-	return out
 
 
 ## Points de butin et passages d'une aile à l'autre.

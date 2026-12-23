@@ -11,6 +11,8 @@
 | Forme d'une ruine, d'une épave ou d'un camp (murs, tentes, meubles, sol) | `HOMES` avec `blocks` dans `src/world/home_catalog.gd` ; dessin par matière dans `home_mesh.gd` |
 | Objets de base et objets en bois | `BASIC_ITEMS`, `WOOD_ITEMS` dans `src/game/rules.gd` |
 | Escaliers, parapets, galerie des remparts, tours, étages | `WALL`, `STAIR`, `TOWER`, `UPSTAIRS` dans `src/world/deck_plan.gd` |
+| Caisses vers les toits : sortes de maisons, part par village, taille, écarts | `CRATES` dans `src/world/crate_plan.gd` ; dessin et couleurs dans `crate_mesh.gd` |
+| Forme des toits, cheminées | `src/world/roof_plan.gd` (`roof` et `overhang` dans `HOMES`) |
 | Coffres : portée, nombre d'objets par niveau, sortes tirées | constantes en tête de `src/game/chests.gd` |
 | Objets posés au sol dans les villages | `count` dans `LOOT`, `src/game/rules.gd` |
 | Nombre et emplacement des buissons | `BUSHES` dans `src/world/island_generator.gd` |
@@ -50,19 +52,19 @@ Une aile à étage demande que la maison ait `upstairs` (hauteur du plancher) et
 
 ## Toits
 
-`BuildingPlan.roof_pans(b)` est la seule description des toits ; le dessin (`facade_mesh.gd`) et la collision (`homes.gd` pour les flèches, `island_view.gd` pour le corps du joueur à l'écran) la lisent. Tout est dans le repère de la maison (x le long, z vers la façade, y = 0 au sol ; `Transform3D(Basis(Vector3.UP, b.rot), b.pos)` mène au monde).
+`src/world/roof_plan.gd` est la seule description des toits (`BuildingPlan.make(b).roof`, ou `BuildingPlan.roof_pans(b)`). Le dessin (`facade_mesh.gd`, `home_mesh.gd`), la collision à l'écran (`island_view.gd`), les flèches (`homes.gd`), la marche sur les toits (`decks.gd`), les cheminées et les caisses la lisent. Tout est dans le repère de la maison (x le long, z vers la façade, y = 0 au sol ; `Transform3D(Basis(Vector3.UP, b.rot), b.pos)` mène au monde).
 
 Chaque pan est un polygone plan et convexe :
 
 | Champ | Sens |
 |---|---|
-| `corners` | ses sommets (`PackedVector3Array`, sens direct vu du dessus) |
+| `corners`, `outline`, `area` | ses sommets (sens direct vu du dessus), les mêmes en x et z, le rectangle qui l'entoure |
 | `eave`, `ridge` | hauteur du haut des murs et du faîte (le bord du débord descend sous `eave`) |
 | `pitch` | pente, en mètres par mètre |
 | `axis`, `mid`, `side`, `reach` | faîte le long de x (0) ou de z (1), sa place en travers, côté du pan (+1 ou -1), distance du faîte au bord |
 | `from`, `to`, `wing` | bouts du toit de son aile le long du faîte, numéro de l'aile |
 
-`BuildingPlan.pan_height(pan, x, z)` rend la hauteur du pan en un point (vérifier d'abord que le point est dans `corners`, par exemple avec `Geometry2D.is_point_in_polygon` sur les x et z). Entre ailes de même hauteur, les pans sont découpés en noues : deux pans ne se couvrent pas. Les lucarnes et le fronton sont un décor, sans collision. Un lieu à ciel ouvert n'a aucun pan.
+`RoofPlan.covers(pan, x, z)` dit si le pan est là, `RoofPlan.height(pan, x, z)` à quelle hauteur, `RoofPlan.top(pans, x, z)` la hauteur du toit en un point. Entre ailes de même hauteur, les pans sont découpés en noues : deux pans ne se couvrent pas. Les lucarnes et le fronton sont un décor, sans collision. Un lieu à ciel ouvert n'a aucun pan.
 
 ## Décor des bourgs et de la cour
 
@@ -77,7 +79,7 @@ Deux sortes, et pas d'autre :
 | Taille (collision) d'un décor, nouvelle sorte | `PROPS` dans `src/world/place_catalog.gd`, forme dans `src/world/decor_mesh.gd`, nom dans `build_prop` (`home_mesh.gd`) |
 | Pavés | `COBBLE_*` et `SQUARE_RADIUS` dans `src/world/ground_style.gd` |
 
-Images : `tools/capture_villages.gd`. Les îles ont changé : version 3 du protocole réseau.
+Images : `tools/capture_villages.gd`. Les îles ont changé : version 3 du protocole réseau (5 depuis les maisons à ailes et les toits praticables).
 
 ## Escaliers, remparts, tours et étages
 
@@ -87,9 +89,21 @@ Images : `tools/capture_villages.gd`. Les îles ont changé : version 3 du proto
 - Le serveur refuse qu'on s'élève en l'air sans avancer ; tomber est permis (sans dégât). Un cavalier qui prend un escalier met pied à terre (le cheval reste en bas), et on ne se met pas en selle en hauteur.
 - Un pied d'escalier inaccessible à pied est refusé à la génération ; une tour qu'aucun escalier ne dessert n'est pas bâtie (le rempart reste). Dimensions : `WALL` et `TOWER` dans `deck_plan.gd`.
 - Les bots montent et descendent par les points de passage (`Decks.route`) et suivent pendant 10 s un ennemi perdu de vue en hauteur. Ils ne sautent pas dans le vide. L'allié du duo suit son meneur en haut et redescend avec lui. Les gardes montent aussi (`climbs` dans `creature_catalog.gd`) ; les bêtes, les habitants paisibles et les cavaliers restent au sol.
+- Les toits et les caisses passent par les mêmes mécanismes (voir ci-dessous).
 - Le château n'a ni escalier ni plancher : il reste fermé jusqu'à l'ouverture des portes.
 
 Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_stairs.gd -- --seed=1 --out=captures`
+
+## Caisses et toits
+
+- Dans chaque village, environ une maison de plain-pied sur trois (chaumières et maisons : simples, longues ou en L) a des caisses empilées en marches contre le mur arrière de son corps principal. On monte en marchant (comme un escalier ; sauter marche aussi) jusqu'au bord du toit. Les maisons à étage et les manoirs n'en ont pas : le bord est trop haut (`high` dans `CRATES`).
+- Tous les toits, débords compris, sont praticables : on y marche, on en descend ou on saute (sans dégât), et on peut y arriver d'un autre toit ou d'une tour. D'une aile à l'autre, on passe par la noue. Ils arrêtent les flèches.
+- Le serveur refuse de s'élever en l'air et de passer à travers un toit (tomber dans une maison ou en sortir par le haut).
+- Les bots montent et descendent par les caisses (poursuite, allié du duo, gardes), vont sur chaque aile par les points de passage de son faîte, et leurs chemins contournent les piles au sol. Ils ne sautent pas du toit.
+- Le choix des maisons a son propre hasard, tiré du numéro d'île (`CratePlan.place`) : il ne déplace ni maisons ni départs ; il retire seulement les arbres qui gêneraient.
+- Une nouvelle forme de maison n'a rien à déclarer ici : ses toits viennent de ses ailes ; il suffit d'ajouter sa sorte à `CRATES.kinds` si elle est de plain-pied.
+
+Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_crates.gd -- --seed=1 --out=captures`
 
 ## Lieux isolés
 
@@ -156,3 +170,14 @@ Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --pa
 `ambience.gd` applique l'état au ciel, au soleil ou à la lune, au brouillard, à la pluie et aux feux des quatre maisons les plus proches.
 
 Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_world.gd -- --seed=1 --out=captures`
+
+## Repaires des mini-boss
+
+`src/world/lair_plan.gd` place les repaires de `lair_catalog.gd` en dernier, avec son
+propre hasard (numéro d'île) : rien d'autre ne bouge sur l'île. Il choisit le terrain le
+plus plat de la zone demandée, loin du château, des départs et des autres repaires,
+l'aplanit et y retire la végétation. Les rochers, menhirs, pans de mur et tombes sont des
+obstacles exacts (ni passage, ni flèche).
+
+La caverne est bâtie en surface (le terrain ne permet pas de souterrain) : un anneau de
+hauts rochers avec deux entrées, **à ciel ouvert** pour que la caméra suive le joueur.

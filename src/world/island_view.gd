@@ -573,14 +573,15 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 		_collide_box(body, xf, item.box.position, item.box.end)
 		if item.kind == "chest":
 			_add_lid(chunk, xf * HomeMesh.lid_hinge(item), item.box)
-	# Les pans du toit et les pignons, creux dessous (aucun à ciel ouvert).
+	# Pans de toit (débords compris, dessus au ras de ce qu'on voit : on y marche) et
+	# pignons, creux dessous (aucun à ciel ouvert).
 	const T := 0.2
 	for pan: Dictionary in plan.roof:
 		var shape := ConvexPolygonShape3D.new()
 		var points := PackedVector3Array()
 		for p: Vector3 in pan.corners:
+			points.append(p - Vector3(0, T, 0))
 			points.append(p)
-			points.append(p + Vector3(0, T, 0))
 		shape.points = points
 		_collide(body, shape, xf)
 	for gable: Dictionary in plan.gables:
@@ -591,7 +592,7 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 		for z: float in [0.0, -T]:
 			points.append(f * Vector3(-half, gable.base, z))
 			points.append(f * Vector3(half, gable.base, z))
-			points.append(f * Vector3(0, gable.base + gable.rise, z))
+			points.append(f * Vector3(0, gable.base + gable.rise - T, z))
 		shape.points = points
 		_collide(body, shape, xf)
 	lit.append(plan.has("hearth"))
