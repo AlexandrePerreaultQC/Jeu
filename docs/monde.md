@@ -17,6 +17,7 @@
 | Objets posés au sol dans les villages | `count` dans `LOOT`, `src/game/rules.gd` |
 | Nombre et emplacement des buissons | `BUSHES` dans `src/world/island_generator.gd` |
 | Nombre et emplacement des hautes herbes | `GRASS_PATCHES` dans `src/world/island_generator.gd` |
+| Pavés des bourgs (haute ville, place du puits) : aucun buisson ni herbe à se cacher n'y pousse | `paved`, `TOWN_PAVING_INSET`, `SQUARE_RADIUS` dans `src/world/ground_style.gd` |
 | Aspect des hautes herbes | `GRASS_*` dans `src/world/island_view.gd` |
 | Quelle cachette couvre un homme debout, nouvelle sorte | `COVERS` dans `src/game/sim_ground.gd` |
 | Vitesse accroupi, hauteur, portées réduites, conditions pour être caché | « Discrétion » dans `src/game/rules.gd` ; `HIDDEN_*` dans `bot_brain.gd` |
@@ -148,7 +149,7 @@ Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --pa
 - On tire par les portes et les fenêtres, on ne passe que par la porte.
 - Les meubles longent les murs : le milieu reste libre. D'une aile à l'autre, les bots suivent les points de passage du plan (`nodes`, puis `Homes.links`). La cour d'une maison à ailes est dehors.
 - Les petits détails de façade sont dans le menu dessin : sans ombre, et cachés au-delà de `facade_range` (`display_settings.gd`). L'intérieur (lames du plancher, charpente, meubles, couvercles des coffres) est à part, en morceaux de 24 m cachés au-delà de `interior_range`. Coût d'une image dans les hautes villes : `tools/bench_view.gd` (commande en tête du fichier).
-- Armures, boucliers et la plupart des armes posés au sol d'un village sont dans ses maisons, à plus de 2,5 m du dehors : il faut entrer pour les prendre. Une partie des maisons est abandonnée : s'y servir n'est pas un vol. Chaque village a au moins un objet gratuit. Dehors, soins, flèches et quelques armes sont posés contre un mur ou près du puits ; aux départs, au pied d'un arbre ; dans la cour du château, au pied du donjon ou des remparts.
+- Armures, boucliers et armes d'un village sont posés dans ses maisons, à plus de 2,5 m du dehors : il faut entrer pour les prendre. Une partie des maisons est abandonnée : s'y servir n'est pas un vol, et quand le butin libre manque les armes et armures suivantes vont de préférence dans l'une d'elles. Chaque village a au moins un objet gratuit. Dehors, seuls les vivres, les soins et les flèches attendent contre un mur ou près du puits (`tests/creatures_test.gd` le vérifie). Ailleurs : aux départs, une arme au pied d'un arbre ; dans la cour du château, au pied du donjon ou des remparts ; dans les lieux isolés, une partie du butin attend dans leur cour.
 
 ## Discrétion
 

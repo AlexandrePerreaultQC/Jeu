@@ -23,6 +23,7 @@ const RAIL_Y := 1.04       ## lisse basse du colombage, à hauteur d'appui
 const COURSE := 0.55       ## hauteur d'une assise de pierre
 const STONE_LONG := 1.1    ## longueur moyenne d'une pierre
 const LOG := 0.32          ## hauteur d'un rondin
+const QUOIN_DEEP := 0.2    ## profondeur d'une pierre d'angle sous la face du mur
 ## Couvertures : rangs par pan, largeur d'une tuile, part de tuiles d'une autre teinte.
 const COVERS := {
 	"thatch": {"rows": 4, "tile": 0.45, "odd": 0.0},
@@ -259,22 +260,28 @@ static func _ashlar(mb: MeshBuilder, f: Transform3D, spans: Array[Rect2], half: 
 		row += 1
 
 
-## Pierres d'angle : de gros blocs clairs, longs et courts en alternance.
+## Pierres d'angle : de gros blocs clairs, longs et courts en alternance. Chaque bloc est
+## fait de deux dalles minces, une par façade : rien ne traverse le mur jusqu'à l'intérieur.
 static func _quoins(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, post: float, wall: Color) -> void:
 	var tone := wall.lightened(0.22)
 	var r := post * 0.4 + 0.05 # dépasse du montant d'angle
+	var deep: float = minf(QUOIN_DEEP, float(plan.wall) - 0.05)
 	for corner: Dictionary in plan.corners:
 		var at: Vector2 = corner.at
 		var away: Vector2 = corner.out
+		# Du coin : « x » vers le dedans le long de la façade avant, « z » le long du côté.
+		var slab := func(y: float, x0: float, z0: float, x1: float, z1: float, color: Color) -> void:
+			var a := at - away * Vector2(x0, z0)
+			var b := at - away * Vector2(x1, z1)
+			mb.box(xf, Vector3(minf(a.x, b.x), y, minf(a.y, b.y)),
+					Vector3(maxf(a.x, b.x), y + COURSE - 0.06, maxf(a.y, b.y)), color)
 		for k in int((corner.hi - corner.lo - 0.4) / COURSE):
 			var long := 0.85 if k % 2 == 0 else 0.5
 			var short := 0.5 if k % 2 == 0 else 0.85
 			var y: float = corner.lo + 0.05 + k * COURSE
-			var out := at + away * r
-			var into := at - away * Vector2(long, short)
-			mb.box(xf, Vector3(minf(out.x, into.x), y, minf(out.y, into.y)),
-					Vector3(maxf(out.x, into.x), y + COURSE - 0.06, maxf(out.y, into.y)),
-					tone if k % 2 == 0 else tone.darkened(0.08))
+			var color := tone if k % 2 == 0 else tone.darkened(0.08)
+			slab.call(y, -r, -r, long, deep, color)
+			slab.call(y, -r, deep, deep, short, color)
 
 
 ## Couverture des toits : rangs, faîtage et ornements de pignon selon la sorte.
@@ -413,26 +420,46 @@ static func _ridge(mb: MeshBuilder, xf: Transform3D, style: Dictionary, line: Di
 
 const DORMER_FOOT := 0.24 ## place d'une lucarne sur le pan, de l'égout (0) au faîte (1)
 const DORMER_WIDE := 0.55 ## sa demi-largeur
+const DORMER_TALL := 0.85 ## hauteur de sa façade
+const DORMER_RISE := 0.5  ## hauteur de son petit pignon
+const DORMER_OVER := 0.14 ## débord de son toit
 
 
-## Lucarne posée sur un pan : sa fenêtre regarde du même côté que le pan.
+## Lucarne posée sur un pan : sa fenêtre regarde du même côté que le pan. Tout s'arrête au
+## plan du grand toit : le moindre morceau dessous se verrait depuis les combles.
 static func _dormer(mb: MeshBuilder, xf: Transform3D, x: float, side: float, oz: float,
 		low: float, top: float, roof: Color, style: Dictionary, grow: float) -> void:
-	const FOOT := DORMER_FOOT
-	const TALL := 0.85
-	var WIDE := DORMER_WIDE * grow
-	var y := lerpf(low, top, FOOT)
-	var front := oz * (1.0 - FOOT)
-	var back := oz * (1.0 - clampf((y + TALL + 0.45 - low) / (top - low), 0.0, 1.0))
+	var wide := DORMER_WIDE * grow
+	var rise := DORMER_RISE * grow
+	var wall := style.wall_colors[0] as Color
+	var y := lerpf(low, top, DORMER_FOOT)
+	var high := y + DORMER_TALL
+	var front := oz * (1.0 - DORMER_FOOT)
+	# Où le grand toit passe à la hauteur h.
+	var meet := func(h: float) -> float:
+		return oz * clampf((top - h) / (top - low), 0.0, 1.0)
 	# Repère tourné : x en travers, z vers le dehors.
 	var f := xf * Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI), Vector3(x, 0, 0))
-	mb.box(f, Vector3(-WIDE, y - 0.1, back), Vector3(WIDE, y + TALL, front), (style.wall_colors[0] as Color))
+	mb.quad(f * Vector3(-wide, y, front), f * Vector3(wide, y, front),
+			f * Vector3(wide, high, front), f * Vector3(-wide, high, front), wall)
+	mb.tri(f * Vector3(wide, y, front), f * Vector3(wide, high, meet.call(high)),
+			f * Vector3(wide, high, front), wall.darkened(0.1))
+	mb.tri(f * Vector3(-wide, y, front), f * Vector3(-wide, high, front),
+			f * Vector3(-wide, high, meet.call(high)), wall.darkened(0.1))
+	mb.tri(f * Vector3(-wide, high, front), f * Vector3(wide, high, front),
+			f * Vector3(0, high + rise, front), wall)
+	# Les deux pans de son toit, taillés en biais contre le grand.
+	var eave := high - DORMER_OVER * rise / wide
+	var lip := front + DORMER_OVER
+	for s: float in [-1.0, 1.0]:
+		var out := s * (wide + DORMER_OVER)
+		flat_roof(mb, PackedVector3Array([f * Vector3(out, eave, lip), f * Vector3(0, high + rise, lip),
+				f * Vector3(0, high + rise, meet.call(high + rise)), f * Vector3(out, eave, meet.call(eave))]),
+				roof if s > 0.0 else roof.darkened(0.08), roof.darkened(0.4))
 	mb.quad(f * Vector3(-0.3, y + 0.14, front + 0.02), f * Vector3(0.3, y + 0.14, front + 0.02),
 			f * Vector3(0.3, y + 0.68, front + 0.02), f * Vector3(-0.3, y + 0.68, front + 0.02),
 			Color(0.16, 0.19, 0.24))
 	mb.box(f, Vector3(-0.035, y + 0.14, front), Vector3(0.035, y + 0.68, front + 0.04), GOLD)
-	var turned := f * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 0, (front + back) * 0.5))
-	mb.gable(turned, (front - back) * 0.5, WIDE, y + TALL, 0.5 * grow, roof, style.wall_colors[0], 0.14)
 
 
 ## Bannière à blason contre un mur, sous le toit. f : repère du mur, x = 0 au milieu.
