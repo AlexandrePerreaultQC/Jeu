@@ -41,6 +41,13 @@ const PROPS := {
 	"firewood": {"shape": "firewood", "size": Vector3(2.2, 1.0, 0.7), "map_color": Color(0.36, 0.22, 0.12)},
 	"stall": {"shape": "stall", "size": Vector3(2.6, 1.0, 1.2), "map_color": Color(0.72, 0.14, 0.10)},
 	"rack": {"shape": "rack", "size": Vector3(2.2, 1.2, 0.6), "map_color": Color(0.45, 0.29, 0.16)},
+	# Repaires des mini-boss (lair_catalog.gd, formes dans lair_mesh.gd, taille au choix du
+	# repaire). « wall » : arrête aussi les déplacements proposés par les joueurs.
+	"crag": {"shape": "crag", "size": Vector3(7.0, 8.0, 6.0), "wall": true, "map_color": Color(0.30, 0.28, 0.27)},
+	"boulder": {"shape": "boulder", "size": Vector3(2.6, 3.0, 2.6), "wall": true, "map_color": Color(0.36, 0.34, 0.33)},
+	"menhir": {"shape": "menhir", "size": Vector3(2.4, 6.5, 1.6), "wall": true, "map_color": Color(0.60, 0.70, 0.85)},
+	"ruinwall": {"shape": "ruinwall", "size": Vector3(6.4, 3.0, 1.2), "wall": true, "map_color": Color(0.45, 0.20, 0.45)},
+	"grave": {"shape": "grave", "size": Vector3(1.4, 2.2, 0.6), "wall": true, "map_color": Color(0.45, 0.20, 0.45)},
 }
 
 const PLACES := {

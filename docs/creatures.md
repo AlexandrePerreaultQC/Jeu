@@ -79,3 +79,29 @@ Un marchand est un habitant avec une entrée `stall`, le nom d'un étal de `STAL
 `Creature` hérite de `Fighter` : les créatures se battent avec les règles des joueurs, mais ne comptent ni dans les survivants, ni dans les classements, et la brume ne les touche pas. `Population` les place et les cherche, `CreatureDirector` et `CreatureBrain` décident. Leurs numéros commencent à 1001 ; `MatchSim.being(id)` rend un combattant ou une créature. Loin de tous, elles ne bougent pas et ne coûtent presque rien.
 
 La viande est la nourriture du sac (objet `food`, voir `soins.md`) : on la ramasse, puis on la mange avec le même temps d'utilisation que tout soin. Dans `drops`, la quantité est un nombre de portions. Les coups des créatures annulent le soin comme ceux des joueurs.
+
+## Mini-boss
+
+Trois boss, chacun dans son repaire (voir `monde.md`). Ils ne sortent pas de leur arène,
+ne vacillent pas, reprennent toute leur vie après 20 s sans adversaire et enchaînent plus
+vite sous la moitié de leur vie.
+
+| Boss | Repaire | Attaques (zones annoncées au sol) | Butin propre |
+| --- | --- | --- | --- |
+| Troll des cavernes | caverne de rochers | écrasement (disque), balayage (cône), rocher lancé | massue du troll (lente, à deux mains, brise les gardes) |
+| Sorcier des pierres | pierres levées | anneau (sûr tout contre lui), braises, trait en ligne, disparition | lame sangsue (rend de la vie à chaque coup) |
+| Chevalier maudit | champ de tombes | charge en ligne, tourbillon, taille en cône, javelots | écu maudit (bouclier de niveau 3) et armure |
+
+Une attaque s'esquive en sortant de la zone ou en roulant à l'impact ; après chaque coup le
+boss reste planté, c'est le moment de frapper. Le fracas d'un combat s'entend à 350 m, avec
+une direction à l'écran. Les bots en état et assez hardis viennent le contester ; les
+blessés et les mal équipés le fuient ; sous une zone, ils l'esquivent (pas toujours).
+
+Pour changer ou ajouter :
+- vie, butin, attaques, taille de l'arène : `src/creatures/creature_catalog.gd` ;
+- forme, durée, portée d'une attaque, rage, portée du fracas : `src/creatures/boss_catalog.gd` ;
+- dégâts des attaques : `src/game/rules.gd` (`ATTACKS`) ; armes gagnées : `WEAPONS` ;
+- silhouette : `src/view/boss_view.gd` (`SHAPES`) ; son : `src/audio/sound_catalog.gd` (`BOSS_SOUNDS`) ;
+- repaire : `src/world/lair_catalog.gd`.
+
+Tests : `tests/lairs_test.gd`. Images : `tools/capture_lairs.gd`.

@@ -5,6 +5,7 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
+const BossView := preload("res://src/view/boss_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 
 const GRACE := 0.25 ## avant de retirer un disparu : le message de mort peut suivre
@@ -21,6 +22,8 @@ func setup(client: MatchClient) -> void:
 	client.fighter_blocked.connect(func(id: int, _by: int, parry: bool, broken: bool) -> void:
 		_tell(id, "play_block", [parry, broken]))
 	client.creature_slain.connect(_on_slain)
+	client.boss_warned.connect(func(id: int, move: String, zones: Array, seconds: float) -> void:
+		_tell(id, "play_warn", [move, zones, seconds]))
 
 
 ## Montée, une bête porte la robe choisie par son cavalier.
@@ -61,7 +64,8 @@ func _process(delta: float) -> void:
 			_views[id].apply(info)
 			_coat(id, info)
 			continue
-		var view: Node3D = ResidentView.new() if Catalog.is_resident(info.kind) else AnimalView.new()
+		var view: Node3D = BossView.new() if Catalog.KINDS[info.kind].has("moves") \
+				else ResidentView.new() if Catalog.is_resident(info.kind) else AnimalView.new()
 		view.delay = _client.view_delay
 		add_child(view)
 		view.setup(info)

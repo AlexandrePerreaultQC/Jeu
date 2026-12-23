@@ -16,6 +16,7 @@ const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
 const EndStats := preload("res://src/ui/end_stats.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Crown := preload("res://src/game/crown.gd")
+const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const SoundSettings := preload("res://src/audio/sound_settings.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
@@ -60,6 +61,10 @@ const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir\n" \
 ## Pourquoi un soin n'a pas commencé (MatchSim._heal_refusal).
 const HEAL_REFUSALS := {"full": "Vie déjà pleine", "empty": "Aucun soin de ce type",
 		"healing": "Soin déjà en cours", "busy": "Impossible pendant ce geste"}
+const DIN_NEAR := 45.0    ## plus près, inutile d'indiquer un combat de boss
+const DIN_REPEAT := 12.0  ## secondes entre deux indications
+const DIN_WAYS: Array[String] = ["au nord", "au nord-est", "à l'est", "au sud-est", "au sud",
+		"au sud-ouest", "à l'ouest", "au nord-ouest"]
 const HIDDEN_COLOR := Color(0.72, 0.92, 0.55)
 const FEED_SECONDS := 7.0
 const FEED_LINES := 5
@@ -88,6 +93,7 @@ var can_choose := false ## hors ligne : on peut changer de mode à la fin
 var restart_help := "R : nouvelle partie" ## dans le rappel des touches
 var replay_hint := "R : rejouer" ## à l'écran de fin (en réseau : la salle, main.gd)
 var extra_choices: Array = [] ## à l'écran de fin, après les modes : des [clé, nom]
+var _din_told := -INF
 var training := false   ## entraînement : ni aide des touches, ni compteurs de partie
 var show_results := false ## mort et spectateur : l'écran de fin est demandé
 var records_text := ""    ## records personnels, hors ligne (records.gd)
@@ -197,6 +203,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
 		client.crime_seen.connect(_on_crime)
 		client.creature_slain.connect(_on_creature_slain)
+		client.boss_din.connect(_on_din)
 		client.forgiven.connect(func() -> void: _announce("Les gardes vous ont oublié", GOLD))
 		client.headshot.connect(_on_headshot)
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
@@ -628,7 +635,7 @@ func _of(id: int) -> String:
 
 
 func _cause_name(cause: String) -> String:
-	return Rules.WEAPONS[cause].name if Rules.WEAPONS.has(cause) else cause
+	return Rules.cause(cause).get("name", cause)
 
 
 func _on_died(id: int, by: int, cause: String, rank: int) -> void:
@@ -749,6 +756,24 @@ func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
 	if text != "":
 		_announce(text, GOLD)
 		_show_banner(text)
+
+
+## Un combat de boss au loin : où aller pour s'en mêler.
+func _on_din(_id: int, pos: Vector3, kind: String) -> void:
+	var text := din_hint(_player.global_position, pos, Catalog.KINDS[kind].name)
+	if text == "" or _client.time - _din_told < DIN_REPEAT:
+		return
+	_din_told = _client.time
+	_announce(text, THEFT)
+
+
+## "" tout près : on voit déjà le combat.
+static func din_hint(from: Vector3, to: Vector3, who: String) -> String:
+	var way := Vector2(to.x - from.x, to.z - from.z)
+	if way.length() < DIN_NEAR:
+		return ""
+	var sector := posmod(roundi(atan2(way.x, -way.y) / (PI * 0.25)), 8)
+	return "On se bat contre %s %s, à %d m" % [who, DIN_WAYS[sector], roundi(way.length() / 10.0) * 10]
 
 
 ## call : la faire sonner (signal banner_called).
@@ -953,6 +978,9 @@ func _process(delta: float) -> void:
 	_help.modulate.a = 1.0 if _map_root.visible or _help_full else clampf(HELP_SECONDS - _age, 0.0, 1.0)
 	var p := _player.global_position
 	var zone := _data.zone_name(p.x, p.z)
+	for lair in _data.lairs:
+		if Vector2(p.x, p.z).distance_to(lair.pos) < float(lair.clear):
+			_info.text += "\n%s" % LairCatalog.LAIRS[lair.kind].name
 	for place in _data.places: # le nom du lieu où l'on se trouve
 		var spec: Dictionary = PlaceCatalog.PLACES[place.kind]
 		if Vector2(p.x, p.z).distance_to(place.pos) < float(spec.clear):
@@ -1257,7 +1285,7 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 				if int(best.amount) <= int(me.armor):
 					note = " — pas meilleure que la vôtre"
 			"shield":
-				name_text = Rules.SHIELD_NAMES[clampi(best.amount, 1, 2)]
+				name_text = Rules.SHIELD_NAMES[clampi(best.amount, 1, 3)]
 				if int(best.amount) <= shield:
 					note = " — pas meilleur que le vôtre"
 			_:

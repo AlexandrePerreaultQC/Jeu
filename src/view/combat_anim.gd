@@ -21,6 +21,8 @@ const CROUCH_KNEE: Array[float] = [2.0, 2.05]
 const CARRY := {
 	"sword": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.5, "yaw": 0.36, "roll": 0.75},
 	"lordblade": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.55, "yaw": 0.36, "roll": 0.75},
+	"troll_club": {"arm": [0.1, 0.45], "out": 0.2, "pitch": 1.05, "yaw": 0.2, "roll": 0.0},
+	"leech_blade": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.45, "yaw": 0.38, "roll": 0.75},
 	"dagger": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.35, "yaw": 0.4, "roll": 0.7},
 	"axe": {"arm": [0.1, 0.45], "out": 0.16, "pitch": 0.95, "yaw": 0.2, "roll": 0.0},
 	"spear": {"arm": [0.1, 0.45], "out": 0.18, "pitch": 1.36, "yaw": 0.0, "roll": 0.0},

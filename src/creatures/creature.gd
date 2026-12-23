@@ -25,6 +25,7 @@ var path := PackedVector2Array()
 var path_at := 0
 var climb_goal := Vector3.INF      ## but en cours par les escaliers, INF sinon
 var hurry := false
+var boss := {}                     ## mémoire d'un mini-boss (boss_brain.gd, boss_moves.gd)
 
 
 func setup(number: int, name_key: String, at: Vector3) -> void:

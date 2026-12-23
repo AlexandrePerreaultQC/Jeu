@@ -12,6 +12,7 @@ const Riding := preload("res://src/game/riding.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Teamwork := preload("res://src/bots/teamwork.gd")
 const Tracker := preload("res://src/bots/tracker.gd")
+const BossMoves := preload("res://src/creatures/boss_moves.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW }
 enum Move { NONE, DIRECT, PATH, FIELD, CLIMB }
@@ -32,6 +33,23 @@ const CAMP_DANGER := 26.0    ## rayon autour d'un bandit où un bot faible ne va
 const BOSS_HP := 35.0        ## vie et armure qu'il faut pour affronter la garnison du château
 const BOSS_ARMOR := 1
 const BOSS_CORNERED := 3.0   ## plus près, trop tard pour fuir : on se bat
+## Mini-boss : ce qu'il faut pour s'y frotter, et pour venir au bruit d'un combat.
+const LAIR_HP := 60.0
+const LAIR_ARMOR := 1
+const LAIR_SIGHT := 35.0      ## un boss qui se bat aussi près attire un bot en état
+const DIN_REACH := 220.0      ## au bruit, on vient d'au plus aussi loin
+const DIN_HP := 70.0          ## vie qu'il faut pour aller voir
+const DIN_SKILL := 0.5        ## et niveau : les prudents restent à l'écart
+const DIN_SECONDS := 45.0     ## sans rien entendre de plus, on renonce
+const DIN_ARRIVED := 14.0
+## Esquive d'une attaque annoncée : part remarquée selon le niveau, délai de réaction,
+## marge visée hors de la zone, et roulade au dernier moment si l'on y est encore.
+const WARN_SEEN_WEAK := 0.65
+const WARN_SEEN_SKILLED := 0.95
+const WARN_REACT_MIN := 0.18
+const WARN_REACT_MAX := 0.45
+const WARN_MARGIN := 0.8
+const WARN_ROLL := 0.22
 ## Marge gardée en deçà de la brume, et rayon sous lequel elle n'est plus entière :
 ## à la fin, on suit la brume jusqu'au centre au lieu de l'attendre à SAFE_FLOOR.
 const MIST_MARGIN := 25.0
@@ -177,6 +195,13 @@ var _duel_since := 0.0
 var _duel_id := 0
 var _duel_seen := -1000.0
 var _reckless_until := 0.0
+
+var _zones: Array = []        ## attaque de boss annoncée sur soi
+var _zones_at := 0.0          ## instant de l'impact
+var _zones_act := 0.0         ## instant où l'on réagit
+var _escape := Vector2.INF    ## point visé pour en sortir
+var _din := Vector2.INF       ## combat de boss entendu
+var _din_until := 0.0
 
 ## Décisions prises, pour les tests.
 var decisions := {"swings": 0, "guard": 0, "roll": 0, "parry": 0}
@@ -339,6 +364,69 @@ func on_own_attack(sim: MatchSim, weapon: String) -> void:
 		if melee >= 0 and f.weapons[melee] != "":
 			f.intent.slot = melee
 			_melee_until = sim.time + 4.0
+
+
+## Une attaque de boss s'annonce : si l'on est dessous, on en sort (ou pas).
+func on_warn(sim: MatchSim, zones: Array, seconds: float) -> void:
+	if not _under(zones, f.pos, WARN_MARGIN) \
+			or sim.rng.randf() > lerpf(WARN_SEEN_WEAK, WARN_SEEN_SKILLED, _skill):
+		return
+	_zones = zones
+	_zones_at = sim.time + seconds
+	_zones_act = sim.time + sim.rng.randf_range(WARN_REACT_MIN, WARN_REACT_MAX)
+	_escape = Vector2.INF
+
+
+## Le fracas d'un combat de boss : un bot en état, libre et assez hardi vient s'en mêler.
+func on_din(sim: MatchSim, at: Vector3) -> void:
+	var spot := _flat(at)
+	if _enemy != null or team.leader != null or _skill < DIN_SKILL or not _armed() \
+			or f.hp < DIN_HP or f.armor < LAIR_ARMOR or _flat(f.pos).distance_to(spot) > DIN_REACH \
+			or spot.length() > _safe_radius(sim, _flat(f.pos)):
+		return
+	_din = spot
+	_din_until = sim.time + DIN_SECONDS
+
+
+static func _under(zones: Array, p: Vector3, margin: float) -> bool:
+	for zone: Dictionary in zones:
+		if BossMoves.inside(zone, p, margin):
+			return true
+	return false
+
+
+## Le point le plus proche hors de toutes les zones, atteignable tout droit.
+func _way_out(nav: NavGrid, pos: Vector2) -> Vector2:
+	for step in range(1, 13):
+		for k in 8:
+			var p := pos + Vector2.from_angle(k * PI * 0.25) * step
+			if not _under(_zones, Vector3(p.x, f.pos.y, p.y), WARN_MARGIN) and nav.straight_clear(pos, p):
+				return p
+	return pos
+
+
+## Écrit la sortie de zone ; elle passe avant le reste.
+func _dodge(sim: MatchSim, nav: NavGrid) -> void:
+	if _zones.is_empty() or sim.time < _zones_act:
+		return
+	if sim.time > _zones_at + Rules.TICK:
+		_zones = []
+		return
+	var intent := f.intent
+	var pos := _flat(f.pos)
+	var caught := _under(_zones, f.pos, 0.3)
+	if _escape == Vector2.INF:
+		_escape = _way_out(nav, pos)
+	var to := _escape - pos
+	var dir := to.normalized() if to.length() > 0.3 else Vector2.ZERO
+	intent.move_dir = Vector3(dir.x, 0, dir.y)
+	intent.run = dir != Vector2.ZERO
+	intent.crouch = false
+	intent.block = false
+	intent.attack = intent.attack and not caught
+	if caught and dir != Vector2.ZERO and _zones_at - sim.time <= WARN_ROLL and f.stamina >= Rules.ROLL_COST:
+		intent.roll = true
+		intent.roll_dir = Vector3(dir.x, 0, dir.y)
 
 
 ## L'ennemi suivi, ou quelqu'un devant soi.
@@ -560,6 +648,17 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	if team.give(sim, self, nav, pos):
 		return
 
+	# Un combat de boss entendu : aller y voir, et s'en mêler.
+	if _enemy == null and sim.time < _din_until and pos.length() <= safe and _din.length() <= safe:
+		if pos.distance_to(_din) < DIN_ARRIVED:
+			_din_until = 0.0
+		else:
+			mode = Mode.HUNT
+			_run = true
+			if not _approach(nav, pos, _din):
+				_field(_din)
+			return
+
 	# 4. Le butin utile.
 	if _pick_loot(sim, nav, pos, safe):
 		return
@@ -604,6 +703,8 @@ func _shuns(other: Fighter) -> bool:
 		return false
 	if other.stats.get("outlaw", false):
 		return _frail()
+	if other.stats.get("boss", false):
+		return f.hp < LAIR_HP or f.armor < LAIR_ARMOR or not _armed()
 	return other.stats.has("domain") and (f.hp < BOSS_HP or f.armor < BOSS_ARMOR or not _armed())
 
 
@@ -629,7 +730,9 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 	for c in sim.population.near(f.pos, SIGHT):
 		# Une créature n'est un ennemi que si elle attaque, ou si elle va le faire.
 		if c.foe == f.id or (team.leader != null and c.foe == team.leader.id) \
-				or (c.stats.temper == "hunter" and c.pos.distance_to(f.pos) < BEAST_SIGHT):
+				or (c.stats.temper == "hunter" and c.pos.distance_to(f.pos) < BEAST_SIGHT) \
+				or (c.stats.get("boss", false) and c.foe != 0 and c.pos.distance_to(f.pos) < LAIR_SIGHT
+				and not _shuns(c)):
 			near.append(c)
 	var found: Fighter = null
 	var best := INF
@@ -752,7 +855,7 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 				var side := away.orthogonal() * _strafe
 				_step(sim, nav, pos, [side, -side])
 				return
-	if gap <= float(stats.range) * 0.8 and absf(_enemy.pos.y - f.pos.y) < Rules.MELEE_HEIGHT:
+	if gap - _bulk() <= float(stats.range) * 0.8 and absf(_enemy.pos.y - f.pos.y) < Rules.MELEE_HEIGHT:
 		_move = Move.NONE
 		return
 	if not _approach(nav, pos, team.around(sim, f, nav, target)):
@@ -760,6 +863,11 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 		_ignored[-_enemy.id] = sim.time + 8.0
 		_enemy = null
 		_move = Move.NONE
+
+
+## Un boss est large : on le touche de plus loin.
+func _bulk() -> float:
+	return _enemy.girth if _enemy.kind != "" and _enemy.stats.get("boss", false) else 0.0
 
 
 ## Ne peut pas répondre : il vacille, ou il a les mains prises par un soin.
@@ -1345,6 +1453,7 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 		if dir != Vector2.ZERO:
 			intent.aim = Vector3(dir.x, 0, dir.y).normalized()
 	_defend(sim, nav)
+	_dodge(sim, nav)
 
 
 ## Court-on ? La course coûte : on garde une réserve, sauf si sa vie en dépend.
@@ -1436,7 +1545,7 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 			_strafe = -_strafe # on change de côté pour dégager la ligne
 	else:
 		# La portée est jugée après le pas de ce tic.
-		can = dist <= float(stats.range) + minf(dt * Rules.RUN_SPEED * 0.5, 0.4)
+		can = dist - _bulk() <= float(stats.range) + minf(dt * Rules.RUN_SPEED * 0.5, 0.4)
 	# Répit du joueur : le premier coup ne part pas dès qu'il est à portée.
 	if can and _enemy.human:
 		if _engaged < 0.0 or sim.time - _in_reach_at > 3.0:

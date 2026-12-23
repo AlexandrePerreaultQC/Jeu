@@ -128,3 +128,14 @@ Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --pa
 `ambience.gd` applique l'état au ciel, au soleil ou à la lune, au brouillard, à la pluie et aux feux des quatre maisons les plus proches.
 
 Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_world.gd -- --seed=1 --out=captures`
+
+## Repaires des mini-boss
+
+`src/world/lair_plan.gd` place les repaires de `lair_catalog.gd` en dernier, avec son
+propre hasard (numéro d'île) : rien d'autre ne bouge sur l'île. Il choisit le terrain le
+plus plat de la zone demandée, loin du château, des départs et des autres repaires,
+l'aplanit et y retire la végétation. Les rochers, menhirs, pans de mur et tombes sont des
+obstacles exacts (ni passage, ni flèche).
+
+La caverne est bâtie en surface (le terrain ne permet pas de souterrain) : un anneau de
+hauts rochers avec deux entrées, **à ciel ouvert** pour que la caméra suive le joueur.

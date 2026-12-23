@@ -84,7 +84,7 @@ func tier() -> int:
 		"potion":
 			return 2
 		"shield":
-			return clampi(amount, 1, 2)
+			return clampi(amount, 1, 3)
 	return 0
 
 
@@ -160,6 +160,19 @@ static func weapon_mesh(weapon: String) -> ArrayMesh:
 			mb.box(id, Vector3(-0.05, -0.075, -0.16), Vector3(0.05, 0.075, -0.08), RED)
 			_blade(mb, -0.17, -1.55, 0.14, STEEL.darkened(0.25))
 			mb.box(id, Vector3(-0.025, -0.05, -1.25), Vector3(0.025, 0.05, -0.22), RED)
+		"troll_club": # tronc noueux hérissé de fer
+			mb.box(id, Vector3(-0.05, -0.05, -0.55), Vector3(0.05, 0.05, 0.25), LEATHER)
+			mb.box(id, Vector3(-0.13, -0.13, -1.25), Vector3(0.13, 0.13, -0.5), WOOD)
+			mb.box(id, Vector3(-0.17, -0.17, -1.5), Vector3(0.17, 0.17, -1.15), WOOD.darkened(0.2))
+			for z: float in [-1.4, -1.15, -0.85]:
+				mb.box(id, Vector3(-0.26, -0.035, z), Vector3(0.26, 0.035, z + 0.07), IRON)
+				mb.box(id, Vector3(-0.035, -0.26, z - 0.1), Vector3(0.035, 0.26, z - 0.03), IRON)
+		"leech_blade": # lame courbe violette, veines rouges
+			mb.box(id, Vector3(-0.035, -0.035, -0.08), Vector3(0.035, 0.035, 0.2), Color(0.12, 0.08, 0.14))
+			mb.box(id, Vector3(-0.15, -0.04, -0.13), Vector3(0.15, 0.04, -0.07), Color(0.20, 0.10, 0.26))
+			mb.box(id, Vector3(-0.06, -0.06, 0.2), Vector3(0.06, 0.06, 0.3), RED)
+			_blade(mb, -0.13, -1.0, 0.09, Color(0.62, 0.30, 0.82))
+			mb.box(id, Vector3(-0.015, -0.035, -0.8), Vector3(0.015, 0.035, -0.18), RED)
 		"axe":
 			mb.box(id, Vector3(-0.04, -0.04, -0.85), Vector3(0.04, 0.04, 0.2), WOOD)
 			# Fer : large tranchant d'un seul côté.
@@ -271,7 +284,7 @@ static func armor_mesh(level: int) -> ArrayMesh:
 
 ## Bouclier debout, face vers -Z, centré à l'origine. 1 : rond de bois ; 2 : écu de fer.
 static func shield_mesh(level: int) -> ArrayMesh:
-	var lv := clampi(level, 1, 2)
+	var lv := clampi(level, 1, 3)
 	var key := "shield%d" % lv
 	if _cache.has(key):
 		return _cache[key]
@@ -290,10 +303,12 @@ static func shield_mesh(level: int) -> ArrayMesh:
 	else:
 		outline = [Vector2(-0.32, 0.36), Vector2(-0.33, 0.02), Vector2(-0.2, -0.27), Vector2(0, -0.45),
 				Vector2(0.2, -0.27), Vector2(0.33, 0.02), Vector2(0.32, 0.36)]
-		_plate(mb, outline, 1.0, -0.02, 0.035, STEEL)
-		_plate(mb, outline, 0.82, -0.045, -0.02, IRON.darkened(0.12))
-		mb.box(Transform3D.IDENTITY, Vector3(-0.045, -0.3, -0.065), Vector3(0.045, 0.27, -0.045), GOLD)
-		mb.box(Transform3D.IDENTITY, Vector3(-0.22, 0.05, -0.067), Vector3(0.22, 0.14, -0.045), GOLD)
+		var cursed := lv == 3 # l'écu du chevalier maudit : noir à croix violette
+		var emblem := Color(0.70, 0.35, 0.95) if cursed else GOLD
+		_plate(mb, outline, 1.12 if cursed else 1.0, -0.02, 0.035, Color(0.10, 0.09, 0.13) if cursed else STEEL)
+		_plate(mb, outline, 0.82, -0.045, -0.02, Color(0.18, 0.16, 0.22) if cursed else IRON.darkened(0.12))
+		mb.box(Transform3D.IDENTITY, Vector3(-0.045, -0.3, -0.065), Vector3(0.045, 0.27, -0.045), emblem)
+		mb.box(Transform3D.IDENTITY, Vector3(-0.22, 0.05, -0.067), Vector3(0.22, 0.14, -0.045), emblem)
 	_cache[key] = mb.mesh(material())
 	return _cache[key]
 

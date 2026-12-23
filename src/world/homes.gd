@@ -7,6 +7,7 @@ const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const CratePlan := preload("res://src/world/crate_plan.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 
 const HASH := 32.0
 const BODY := 0.35           ## rayon d'un combattant
@@ -83,7 +84,7 @@ static func _feet(solids: Array[AABB]) -> Array[AABB]:
 func _add_prop(data: IslandData, b: Dictionary) -> void:
 	var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
 	var solids: Array[AABB] = [BuildingPlan.prop_box(b)]
-	var prop := {"prop": true, "xf": xf, "inv": xf.affine_inverse(), "size": b.size,
+	var prop := {"prop": true, "wall": PlaceCatalog.PROPS[b.kind].get("wall", false), "xf": xf, "inv": xf.affine_inverse(), "size": b.size,
 			"half": Vector2(b.size.x, b.size.z) * 0.5, "solids": solids, "feet": _feet(solids),
 			"id": -1 - props.size()}
 	props.append(prop)
@@ -335,7 +336,7 @@ func ray_hit(a: Vector3, b: Vector3, props := true) -> float:
 		var to: Vector3 = home.inv * b
 		var half: Vector2 = home.half
 		var prop: bool = home.has("prop")
-		if prop and (not props or home.has("climb")):
+		if prop and ((not props and not home.get("wall", false)) or home.has("climb")):
 			continue
 		var top: float = home.size.y + (0.0 if prop else float(home.plan.rise))
 		var edge := half

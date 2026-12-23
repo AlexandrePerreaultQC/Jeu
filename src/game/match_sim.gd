@@ -13,6 +13,7 @@ const Chests := preload("res://src/game/chests.gd")
 const Population := preload("res://src/creatures/population.gd")
 const Tracks := preload("res://src/game/tracks.gd")
 const Crown := preload("res://src/game/crown.gd")
+const BossMoves := preload("res://src/creatures/boss_moves.gd")
 const Stats := preload("res://src/game/stats.gd")
 
 const LOOT_HASH := 32.0
@@ -278,6 +279,7 @@ func step() -> void:
 		f.intent.lower = false
 	for k in turns.size():
 		_recover(turns[k], spans[k])
+	BossMoves.step(self)
 	_move_arrows()
 	for k in turns.size():
 		if turns[k].kind == "": # les bêtes et les habitants ne craignent pas la brume
@@ -498,7 +500,7 @@ func _swap(f: Fighter) -> void:
 
 
 static func _is_ranged(key: String) -> bool:
-	return key != "" and Rules.WEAPONS[key].speed > 0.0
+	return key != "" and Rules.cause(key).speed > 0.0
 
 
 ## Paie un geste, ou le refuse faute d'endurance.
@@ -1020,7 +1022,7 @@ func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
 
 ## La garde de la cible couvre-t-elle ce coup ?
 func _guards(f: Fighter, hit: Dictionary) -> bool:
-	if not f.guard:
+	if not f.guard or Rules.cause(hit.cause).get("unblockable", false):
 		return false
 	# L'arme seule n'arrête pas les flèches.
 	if _is_ranged(hit.cause) and Rules.usable_shield(f.weapon(), f.shield) == 0:
@@ -1052,7 +1054,7 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 		hit.parry = f.parry_ready and f.block_age <= Rules.PARRY_WINDOW + 0.001
 		if not hit.parry:
 			hit.drain = Rules.ARROW_SHIELD_DRAIN if not melee else \
-					hit.damage * float(Rules.WEAPONS[hit.cause].crush) * Rules.SHIELD_DRAIN[shield]
+					hit.damage * float(Rules.cause(hit.cause).crush) * Rules.SHIELD_DRAIN[shield]
 			drains[f.id] = drains.get(f.id, 0.0) + hit.drain
 	for hit in _hits:
 		var f: Fighter = hit.to
@@ -1161,6 +1163,11 @@ func _resolve(hp_before: Dictionary) -> void:
 		if f.hp <= 0.0001:
 			continue
 		Stats.damage(self, f, d.by, minf(d.amount, f.hp))
+		var leech: float = Rules.WEAPONS.get(d.cause, {}).get("leech", 0.0)
+		if leech > 0.0:
+			var taker := being(d.by)
+			if taker.alive and taker.hp > 0.0 and taker.kind == "":
+				taker.hp = minf(taker.hp + leech, Rules.MAX_HP)
 		f.hp -= d.amount
 		if d.by != 0: # un coup reçu interrompt le soin ; la brume non
 			f.last_hurt_by = d.by

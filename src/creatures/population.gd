@@ -11,16 +11,19 @@ const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const LairCatalog := preload("res://src/world/lair_catalog.gd")
 
 const FIRST_ID := 1001
 const HASH := 64.0
 const GARRISON_GROUP := 999
 const CREW_GROUP := 2000     ## bande des habitants du premier lieu ; puis un par lieu
+const LAIR_GROUP := 3000
 const HUMAN_WAKE := 140.0     ## un humain à cette distance : il vit à chaque tic
 const BOT_WAKE := 55.0        ## un bot : un tic sur Rules.SLEEP_TICKS
 const WAKE_EVERY := 10        ## tics entre deux vérifications
 
 var list: Array[Creature] = []   ## vivants et morts, dans l'ordre des numéros
+var bosses: Array[Creature] = [] ## les mini-boss, dans l'ordre des repaires
 var rng := RandomNumberGenerator.new()
 
 var _sim: WeakRef                ## MatchSim, qui nous détient
@@ -34,6 +37,7 @@ var _assaults: Array[Array] = [] ## [victime, coupable] du tic
 func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_sim = weakref(sim)
 	list.clear()
+	bosses.clear()
 	_cells.clear()
 	_assaults.clear()
 	# Un hasard à part : changer la faune ne déplace pas le butin.
@@ -42,6 +46,7 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_villagers(sim, reach)
 	_place_garrison(sim)
 	_place_crews(sim)
+	_place_bosses(sim) # en dernier : les autres gardent leurs numéros
 	_wake_all(sim, range(list.size()))
 
 
@@ -129,6 +134,15 @@ func _place_crews(sim: RefCounted) -> void:
 					break
 				p += Vector2.from_angle(rng.randf() * TAU) * 0.5
 			_add(sim, line[0], p, CREW_GROUP + k, -1)
+
+
+## Un mini-boss au milieu de chaque repaire.
+func _place_bosses(sim: RefCounted) -> void:
+	for k in sim.data.lairs.size():
+		var lair: Dictionary = sim.data.lairs[k]
+		var c := _add(sim, LairCatalog.LAIRS[lair.kind].boss, lair.pos, LAIR_GROUP + k, -1)
+		c.steady_until = INF # rien ne le fait vaciller : ses coups vont au bout
+		bosses.append(c)
 
 
 ## Y a-t-il un hors-la-loi vivant à moins de radius de ce point ?

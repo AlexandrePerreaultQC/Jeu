@@ -15,6 +15,7 @@ const Tracks := preload("res://src/game/tracks.gd")
 const Spectate := preload("res://src/game/spectate.gd")
 const Stats := preload("res://src/game/stats.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+const BossCatalog := preload("res://src/creatures/boss_catalog.gd")
 
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
@@ -122,7 +123,11 @@ func _concerns(e: Dictionary, f: Fighter) -> bool:
 	if e.t in PUBLIC_EVENTS or e.get("id", 0) == f.id or e.get("by", 0) == f.id:
 		return true
 	var pos: Vector3
+	var hearing := Rules.SEE_FIGHTERS
 	match e.t:
+		"din": # un combat de boss s'entend de loin
+			pos = e.pos
+			hearing = BossCatalog.HEAR
 		"arrow":
 			pos = e.from
 		"arrow_end":
@@ -130,7 +135,7 @@ func _concerns(e: Dictionary, f: Fighter) -> bool:
 		_:
 			pos = sim.being(e.id).pos
 	var eye := _viewpoint(f)
-	return Vector2(pos.x - eye.x, pos.z - eye.z).length() <= Rules.SEE_FIGHTERS
+	return Vector2(pos.x - eye.x, pos.z - eye.z).length() <= hearing
 
 
 ## D'où ce joueur regarde : son corps, ou celui qu'il suit s'il est tombé.
