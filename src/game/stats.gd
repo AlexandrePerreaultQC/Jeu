@@ -5,11 +5,15 @@ extends RefCounted
 ## Aucun nœud.
 
 const Fighter := preload("res://src/game/fighter.gd")
+const Rules := preload("res://src/game/rules.gd")
 
 ## Clé -> description, dans l'ordre d'affichage. Sans « label » : compteur interne.
 ## format : « int », « time » (secondes), « meters » ou « percent » (of : [réussis, essais]).
 ## event : type d'événement compté ; who : sa clé qui nomme le combattant ; flag : clé qui
 ## doit y être vraie. Sans « event », la valeur est ajoutée dans le code (voir à droite).
+## melee : seulement si la cause est une arme de mêlée ; place : seulement un coffre de ce
+## lieu (place_catalog.gd). feat : envoyé au joueur pour ses défis (challenges.gd), même
+## sans être affiché.
 const STATS := {
 	"survived": {"label": "Temps de survie", "format": "time"},       # MatchSim._die
 	"kills": {"label": "Éliminations", "format": "int"},              # Fighter.kills
@@ -27,7 +31,12 @@ const STATS := {
 	"trades": {"label": "Échanges", "format": "int", "event": "traded", "who": "id"},
 	"creatures": {"label": "Créatures abattues", "format": "int", "event": "slain", "who": "by"},
 	"arrows": {"event": "arrow", "who": "by"},
-	"arrow_hits": {"event": "arrow_end", "who": "by", "flag": "hit"},
+	"arrow_hits": {"feat": true, "event": "arrow_end", "who": "by", "flag": "hit"},
+	"melee_kills": {"feat": true, "event": "died", "who": "by", "melee": true},
+	"cabin_chests": {"feat": true, "event": "opened", "who": "id", "place": "cabin"},
+	"sawmill_chests": {"feat": true, "event": "opened", "who": "id", "place": "sawmill"},
+	"unseen_thefts": {"feat": true},                                  # Population.theft
+	"crowns_taken": {"feat": true, "event": "crown", "who": "id"},
 }
 
 
@@ -50,6 +59,10 @@ static func read(sim: RefCounted) -> void:
 			var stat: Dictionary = STATS[key]
 			if stat.get("event") != e.t or (stat.has("flag") and not e.get(stat.flag, false)):
 				continue
+			if stat.has("melee") and not _is_melee(e.get("cause", "")):
+				continue
+			if stat.has("place") and _chest_place(sim, e.chest) != stat.place:
+				continue
 			var id: int = e.get(stat.who, 0)
 			if _is_fighter(sim, id):
 				add(sim.fighters[id - 1], key)
@@ -57,6 +70,28 @@ static func read(sim: RefCounted) -> void:
 
 static func _is_fighter(sim: RefCounted, id: int) -> bool:
 	return id >= 1 and id <= sim.fighters.size()
+
+
+static func _is_melee(cause: String) -> bool:
+	return Rules.WEAPONS.has(cause) and float(Rules.WEAPONS[cause].speed) == 0.0
+
+
+## La sorte de lieu isolé où se trouve ce coffre, "" dans un village.
+static func _chest_place(sim: RefCounted, chest: int) -> String:
+	var building: int = sim.ground.homes.list[sim.chests.list[chest].home].index
+	for place: Dictionary in sim.data.places:
+		if place.building == building:
+			return place.kind
+	return ""
+
+
+## Les compteurs qui servent aux défis : clé -> nombre.
+static func feats(f: Fighter) -> Dictionary:
+	var out := {}
+	for key: String in STATS:
+		if STATS[key].get("feat", false):
+			out[key] = float(f.tally.get(key, 0.0))
+	return out
 
 
 ## Les statistiques affichées d'un combattant : clé -> nombre (-1 : sans objet).

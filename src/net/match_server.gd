@@ -80,6 +80,7 @@ func tick() -> void:
 				# Mes statistiques partent avec ma mort et avec la fin : envois fiables.
 				if e.t == "over" or (e.t == "died" and e.id == f.id):
 					sent["stats"] = Stats.report(sim, f)
+					sent["feats"] = Stats.feats(f)
 				events.append({"k": "event", "e": sent})
 				urgent = urgent or e.t == "died" or e.t == "picked" or e.t == "opened"
 		var queue: Array = _queues[id]
