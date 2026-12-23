@@ -157,7 +157,7 @@ static func _extras(standing: Dictionary) -> int:
 
 
 ## Autour de qui le monde vit à chaque tic : les humains, et l'allié que suit un humain mort.
-func _watched() -> Array[Fighter]:
+func watched() -> Array[Fighter]:
 	var teams := {}
 	for f in fighters:
 		if f.human:
@@ -268,7 +268,7 @@ func step() -> void:
 
 func _update_awake() -> void:
 	var humans: Array[Vector3] = []
-	var watched := _watched()
+	var watched := watched()
 	for f in watched:
 		humans.append(f.pos)
 	var radius := Rules.WAKE_RADIUS * Rules.WAKE_RADIUS

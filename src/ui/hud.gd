@@ -31,6 +31,7 @@ const HEAL_REFUSALS := {"full": "Vie déjà pleine", "empty": "Aucun soin de ce 
 const HIDDEN_COLOR := Color(0.72, 0.92, 0.55)
 const FEED_SECONDS := 7.0
 const FEED_LINES := 5
+const END_DELAY := 1.0 ## secondes avant de pouvoir changer de mode à l'écran de fin
 
 const PANEL := Color(0.06, 0.08, 0.11, 0.72)
 const TEXT := Color(0.96, 0.95, 0.90)
@@ -369,6 +370,7 @@ func _build_end() -> void:
 	_end = ColorRect.new()
 	_end.color = Color(0.03, 0.04, 0.07, 0.55)
 	_full(_end, self)
+	_end.mouse_filter = Control.MOUSE_FILTER_STOP # un clic à côté ne reprend pas la souris
 	_end.visible = false
 	var box := _box(_end, 14)
 	_anchor(box, Vector2(0.5, 0.5), Vector2(0, -40))
@@ -379,6 +381,7 @@ func _build_end() -> void:
 	if can_choose:
 		_centered(box, 20).text = "Ou changer de mode :"
 		var choice := ModeMenu.new()
+		choice.delay = END_DELAY
 		box.add_child(choice)
 		choice.setup(22, 300.0, true)
 		choice.chosen.connect(mode_chosen.emit)
