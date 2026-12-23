@@ -1,0 +1,51 @@
+extends RefCounted
+## Lieux isolés, hors des villages. Une entrée par sorte : pour ajouter un moulin ou une
+## tour de guet, on ajoute une ligne ici et son bâtiment dans home_catalog.gd (et, pour un
+## décor nouveau, une entrée dans PROPS et sa forme dans home_mesh.gd).
+##
+## count     : nombre visé par île (un échec de placement est toléré)
+## buildings : [sorte, position (x, z) dans le repère du lieu, rotation] ; le premier est le
+##             bâtiment principal (porte vers +z), les autres son décor
+## pad       : terrain aplani (largeur, profondeur), centré sur le lieu
+## zones     : bandes « inland » permises (0 rivage, 1 centre), prises à tour de rôle
+## gap       : distances minimales (m) aux villages (au-delà de leur rayon), routes (au plus 24),
+##             rivières, départs (plages), château et autres lieux
+## slope     : plus forte pente du terrain autour
+## forest    : préfère la lisière ou le cœur d'une forêt
+## clear     : rayon sans arbre
+## loot      : butin posé au sol. each : un de chaque ; random : tirés au hasard dans items ;
+##             yard : points dehors (repère du lieu) ; chest : objets d'un coffre [min, max]
+
+const Rules := preload("res://src/game/rules.gd")
+
+## Décor plein, dehors : la collision est la boîte « size », pour la simulation comme à l'écran.
+const PROPS := {
+	"log_pile": {"shape": "logs", "size": Vector3(2.2, 1.3, 4.2), "map_color": Color(0.36, 0.22, 0.12)},
+	"plank_stack": {"shape": "planks", "size": Vector3(1.7, 0.95, 3.4), "map_color": Color(0.74, 0.57, 0.34)},
+	"sawhorse": {"shape": "sawhorse", "size": Vector3(2.8, 1.0, 1.0), "map_color": Color(0.45, 0.29, 0.16)},
+}
+
+const PLACES := {
+	"cabin": {
+		"name": "Chalet abandonné", "count": 8,
+		"buildings": [["cabin", Vector2.ZERO, 0.0]],
+		"pad": Vector2(8.0, 8.0),
+		"zones": [[0.10, 0.24], [0.24, 0.45], [0.45, 0.85]],
+		"gap": {"village": 45.0, "road": 14.0, "river": 16.0, "spawn": 55.0, "castle": 200.0, "place": 90.0},
+		"slope": 0.16, "forest": false, "clear": 8.0,
+		"loot": {"each": [], "random": 3, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2]},
+	},
+	"sawmill": {
+		"name": "Scierie", "count": 3,
+		"buildings": [["sawmill", Vector2.ZERO, 0.0],
+				["log_pile", Vector2(-7.6, -0.8), 0.0],
+				["plank_stack", Vector2(7.2, -0.8), 0.0],
+				["sawhorse", Vector2(5.4, 5.8), 0.25]],
+		"pad": Vector2(19.0, 14.0),
+		"zones": [[0.12, 0.30], [0.25, 0.55], [0.40, 0.80]],
+		"gap": {"village": 50.0, "road": 18.0, "river": 20.0, "spawn": 60.0, "castle": 210.0, "place": 100.0},
+		"slope": 0.15, "forest": true, "clear": 13.0,
+		"loot": {"each": Rules.WOOD_ITEMS, "random": 0, "items": Rules.WOOD_ITEMS,
+				"yard": [Vector2(-4.6, 6.2), Vector2(2.9, 6.4), Vector2(-7.6, 3.4)], "chest": [1, 2]},
+	},
+}

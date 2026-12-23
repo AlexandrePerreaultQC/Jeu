@@ -107,6 +107,13 @@ const GATE_TIME := 1200.0
 const GATE_WARNING_SECONDS := 60.0
 const GATE_WARNING_SURVIVORS := 13
 
+## Objets de base, et objets de base en bois (ceux qu'on trouve dans les scieries) :
+## [sorte d'objet, objet, quantité ou niveau], comme le butin.
+const BASIC_ITEMS := [["weapon", "dagger", 0], ["weapon", "axe", 0], ["food", "", 1],
+		["bandage", "", 1], ["arrows", "", ARROW_BUNDLE]]
+const WOOD_ITEMS := [["weapon", "bow", WEAPON_ARROWS], ["weapon", "spear", 0], ["weapon", "axe", 0],
+		["shield", "", 1], ["arrows", "", ARROW_BUNDLE]]
+
 ## angle : demi-angle en degrés ; speed > 0 : arme de tir. hands : mains prises ;
 ## windup : élan (s) ; cost : endurance ; crush : poids sur la garde ; leak : part des
 ## dégâts qui passe quand on garde avec cette arme seule.

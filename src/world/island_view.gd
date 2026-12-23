@@ -6,6 +6,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const SeaShader := preload("res://shaders/sea.gdshader")
 const RiverShader := preload("res://shaders/river.gdshader")
 const BushShader := preload("res://shaders/bush.gdshader")
@@ -52,7 +53,8 @@ var sun: DirectionalLight3D
 var environment: Environment
 var glow_material: StandardMaterial3D ## flammes et lanternes
 var bush_material: ShaderMaterial
-var fires := PackedVector3Array()     ## une lumière possible par maison
+var fires := PackedVector3Array()     ## par maison : où poser sa lumière
+var lit: Array[bool] = []             ## par maison : a-t-elle un âtre ?
 
 var _solid: StandardMaterial3D
 var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
@@ -69,6 +71,7 @@ func build(island) -> void:
 	_chunks.clear()
 	_doors.clear()
 	fires.clear()
+	lit.clear()
 	_door_shapes.clear()
 	_gates_open = false
 	_solid = _material()
@@ -419,6 +422,7 @@ func _build_buildings() -> void:
 		var depth := _foundation(xf, s.x * 0.5, s.z * 0.5)
 		match b.kind:
 			_ when BuildingPlan.enterable(b.kind): _home(chunk, xf, b, depth)
+			_ when BuildingPlan.is_prop(b.kind): _prop(chunk, xf, b)
 			"well": _well(mb, body, xf, depth)
 			"field": _field(mb, xf, s)
 			"castle_wall", "town_wall": _wall(mb, body, xf, s, depth, b.tint)
@@ -461,8 +465,19 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 			points.append(Vector3(x, s.y + rise, 0))
 		gable.points = points
 		_collide(body, gable, xf)
-	fires.append(xf * (plan.hearth + Vector3(0, 0.35, 0)
-			+ (Vector3(0.7, 0, 0) if plan.hearth_side == 3 else Vector3(0, 0, 0.6))))
+	lit.append(plan.has("hearth"))
+	var fire := Vector3(0, 1.2, 0) # sans âtre : la pluie reste dehors, sans lumière
+	if plan.has("hearth"):
+		fire = plan.hearth + Vector3(0, 0.35, 0) \
+				+ (Vector3(0.7, 0, 0) if plan.hearth_side == 3 else Vector3(0, 0, 0.6))
+	fires.append(xf * fire)
+
+
+## Décor d'un lieu : la collision est la boîte que connaît la simulation.
+func _prop(chunk: Dictionary, xf: Transform3D, b: Dictionary) -> void:
+	var box := BuildingPlan.prop_box(b)
+	HomeMesh.build_prop(chunk.mb, xf, PlaceCatalog.PROPS[b.kind].shape, b.size, b.tint)
+	_collide_box(chunk.body, xf, box.position, box.end)
 
 
 func _well(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, depth: float) -> void:
@@ -958,7 +973,10 @@ static func map_image(island) -> Image:
 				"field": Color(0.85, 0.72, 0.30), "town_wall": Color(0.32, 0.30, 0.30), "town_tower": Color(0.25, 0.22, 0.22),
 				"castle_wall": Color(0.30, 0.28, 0.30), "castle_tower": SLATE.darkened(0.2),
 				"castle_gate": WOOD_DARK, "castle_keep": Color(0.42, 0.40, 0.45)}
-		var size := Vector2(maxf(b.size.x, 6.0), maxf(b.size.z, 6.0))
+		var least := 3.0 if BuildingPlan.is_prop(b.kind) else 6.0
+		if BuildingPlan.is_prop(b.kind):
+			colors[b.kind] = PlaceCatalog.PROPS[b.kind].map_color
+		var size := Vector2(maxf(b.size.x, least), maxf(b.size.z, least))
 		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, size, HomeCatalog.HOMES[b.kind].map_color
 				if BuildingPlan.enterable(b.kind) else colors[b.kind])
 	return img

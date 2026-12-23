@@ -166,6 +166,7 @@ func _find_homes(eye: Vector3) -> void:
 			shelters.append(Projection(Transform3D(Basis.IDENTITY, Vector3.ONE * 1.0e6)))
 			continue
 		var index := int(near[k].y)
+		_lamps[k].visible = _view.lit[index]
 		var home := _homes.list[index]
 		_lamps[k].position = _view.fires[index]
 		var size := Vector3(home.half.x + 0.3, home.size.y + home.plan.rise * 0.5, home.half.y + 0.3)

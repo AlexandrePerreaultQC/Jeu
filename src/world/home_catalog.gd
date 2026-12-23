@@ -6,7 +6,7 @@ extends RefCounted
 ## size_min, size_max : longueur, hauteur des murs, profondeur (m)
 ## door_at, front, back, right, left : positions sur le mur, en part de sa demi-longueur
 ## furniture : [sorte, mur d'appui (x, z : -1, 0 ou 1), décalage depuis ce mur, taille]
-## hearth_side : mur du feu (1 : fond, 3 : gauche) ; roof : pente du toit
+## hearth_side : mur du feu (1 : fond, 3 : gauche), absent sans âtre ; roof : pente du toit
 ## wall_colors, roof_colors : deux extrêmes entre lesquels chaque maison est tirée
 
 const WOOD := Color(0.45, 0.29, 0.16)
@@ -26,6 +26,39 @@ const HOMES := {
 		"furniture": [
 			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(2.1, 0.55, 1.0)],
 			["hearth", Vector2(1, -1), Vector2(-1.3, 0), Vector3(1.1, 1.1, 0.7)],
+			["chest", Vector2(-1, 1), Vector2(0, -0.65), Vector3(0.85, 0.55, 0.65)],
+			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7)],
+		],
+	},
+	# Lieux isolés (place_catalog.gd). « worn » : mousse et volets de travers ; « lamp » : lanterne.
+	"cabin": {
+		"size_min": Vector3(5.4, 2.5, 5.2), "size_max": Vector3(6.0, 2.5, 5.6),
+		"wall": 0.22, "roof": 0.8, "overhang": 0.45, "post": 0.14, "beam": 0.08,
+		"door_at": 0.2, "door_w": 1.4, "door_h": 2.1, "window_h": 0.7,
+		"front": [-0.5], "back": [], "right": [0.0], "left": [],
+		"plinth": false, "upper_windows": false, "worn": true, "lamp": false,
+		"wall_colors": [Color(0.40, 0.33, 0.26), Color(0.47, 0.43, 0.36)],
+		"roof_colors": [Color(0.35, 0.33, 0.27), Color(0.43, 0.36, 0.27)],
+		"trim": Color(0.24, 0.19, 0.14), "map_color": Color(0.38, 0.30, 0.22),
+		"furniture": [
+			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(2.0, 0.5, 0.9)],
+			["table", Vector2(1, -1), Vector2(-0.75, 0.35), Vector3(0.75, 0.75, 1.1)],
+			["chest", Vector2(-1, 1), Vector2(0, -0.6), Vector3(0.85, 0.55, 0.6)],
+		],
+	},
+	"sawmill": {
+		"size_min": Vector3(9.0, 3.2, 7.0), "size_max": Vector3(9.8, 3.2, 7.4),
+		"wall": 0.28, "roof": 0.7, "overhang": 0.8, "post": 0.2, "beam": 0.12,
+		"door_at": 0.0, "door_w": 2.6, "door_h": 2.6, "window_h": 1.1,
+		"front": [-0.62, 0.62], "back": [-0.5, 0.5], "right": [0.0], "left": [0.0],
+		"plinth": false, "upper_windows": false, "lamp": true,
+		"wall_colors": [Color(0.60, 0.42, 0.23), Color(0.66, 0.50, 0.30)],
+		"roof_colors": [Color(0.34, 0.24, 0.17), Color(0.42, 0.29, 0.19)],
+		"trim": WOOD_DARK, "map_color": Color(0.80, 0.58, 0.28),
+		"furniture": [
+			["table", Vector2(1, -1), Vector2(-1.1, 0.3), Vector3(1.1, 0.85, 2.4)],
+			["shelf", Vector2(-1, -1), Vector2(0.3, 0), Vector3(1.8, 1.9, 0.45)],
+			["chest", Vector2(-1, 1), Vector2(0, -0.75), Vector3(1.1, 0.6, 0.7)],
 			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7)],
 		],
 	},

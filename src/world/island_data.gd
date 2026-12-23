@@ -30,6 +30,7 @@ var rivers: Array[Dictionary] = []     ## {points: PackedVector3Array (y = surfa
 var roads: Array[PackedVector2Array] = []
 var villages: Array[Dictionary] = []   ## {pos: Vector2, y, tier: 1..3, radius}
 var buildings: Array[Dictionary] = []  ## {kind, pos: Vector3, rot, size: Vector3, tint}, et village (indice) pour une maison
+var places: Array[Dictionary] = []  ## lieux isolés {kind, pos: Vector2, rot, building (indice du bâtiment principal)}
 var bridges: Array[Dictionary] = []    ## {pos: Vector3, rot, length}
 var trees: Array[Dictionary] = []      ## {kind, pos: Vector3, rot, scale}
 var bushes: Array[Dictionary] = []     ## {pos: Vector3, rot, scale} ; on s'y cache, sans collision

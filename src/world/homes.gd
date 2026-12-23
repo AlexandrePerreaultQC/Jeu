@@ -15,6 +15,10 @@ const HEAD := 1.8
 ## vacant (abandonnée, tiré au sort à chaque partie par loot_table.gd)}
 var list: Array[Dictionary] = []
 
+## Décors pleins des lieux (tas de rondins...) : {prop: true, inv, xf, size, half, solids,
+## feet, id négatif}. Mêmes collisions exactes que les meubles, sans intérieur.
+var props: Array[Dictionary] = []
+
 ## Par case de la grille : 1 si une maison (élargie du corps) déborde dedans, même quand
 ## le centre de la case est dehors. Là, les murs exacts comptent.
 var touch := PackedByteArray()
@@ -24,11 +28,14 @@ var _cells := {}             ## Vector2i -> Array des bâtiments proches
 
 func setup(data: IslandData) -> void:
 	list.clear()
+	props.clear()
 	_cells.clear()
 	touch.resize(IslandData.N * IslandData.N)
 	touch.fill(0)
 	for k in data.buildings.size():
 		var b := data.buildings[k]
+		if BuildingPlan.is_prop(b.kind):
+			_add_prop(data, b)
 		if not BuildingPlan.enterable(b.kind):
 			continue
 		var plan := BuildingPlan.make(b)
@@ -37,12 +44,7 @@ func setup(data: IslandData) -> void:
 		solids.append_array(plan.walls)
 		for item: Dictionary in plan.furniture:
 			solids.append(item.box)
-		# Emprise au sol, élargie du rayon du corps.
-		var feet: Array[AABB] = []
-		for box in solids:
-			if box.position.y < HEAD and box.end.y > KNEE:
-				feet.append(AABB(Vector3(box.position.x - BODY, -1, box.position.z - BODY),
-						Vector3(box.size.x + BODY * 2.0, 2, box.size.z + BODY * 2.0)))
+		var feet := _feet(solids)
 		var half := Vector2(b.size.x, b.size.z) * 0.5
 		var out: Vector3 = xf * Vector3(plan.door_x, 0, half.y + BuildingPlan.DOOR_OUT)
 		var inner: Vector3 = xf * Vector3(plan.door_x, 0, half.y - plan.wall - BuildingPlan.DOOR_IN)
@@ -51,14 +53,39 @@ func setup(data: IslandData) -> void:
 				"inside": Vector2(inner.x, inner.z), "floor_y": b.pos.y + BuildingPlan.FLOOR,
 				"village": b.get("village", -1), "id": list.size(), "vacant": false}
 		list.append(home)
-		_mark(data, home)
-		var radius := half.length() + BODY
-		for cx in range(floori((b.pos.x - radius) / HASH), floori((b.pos.x + radius) / HASH) + 1):
-			for cz in range(floori((b.pos.z - radius) / HASH), floori((b.pos.z + radius) / HASH) + 1):
-				var key := Vector2i(cx, cz)
-				if not _cells.has(key):
-					_cells[key] = []
-				_cells[key].append(home)
+		_register(data, home)
+
+
+## Emprise au sol des obstacles, élargie du rayon du corps.
+static func _feet(solids: Array[AABB]) -> Array[AABB]:
+	var feet: Array[AABB] = []
+	for box in solids:
+		if box.position.y < HEAD and box.end.y > KNEE:
+			feet.append(AABB(Vector3(box.position.x - BODY, -1, box.position.z - BODY),
+					Vector3(box.size.x + BODY * 2.0, 2, box.size.z + BODY * 2.0)))
+	return feet
+
+
+func _add_prop(data: IslandData, b: Dictionary) -> void:
+	var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+	var solids: Array[AABB] = [BuildingPlan.prop_box(b)]
+	var prop := {"prop": true, "xf": xf, "inv": xf.affine_inverse(), "size": b.size,
+			"half": Vector2(b.size.x, b.size.z) * 0.5, "solids": solids, "feet": _feet(solids),
+			"id": -1 - props.size()}
+	props.append(prop)
+	_register(data, prop)
+
+
+func _register(data: IslandData, home: Dictionary) -> void:
+	var b_pos: Vector3 = home.xf.origin
+	_mark(data, home)
+	var radius: float = Vector2(home.half).length() + BODY
+	for cx in range(floori((b_pos.x - radius) / HASH), floori((b_pos.x + radius) / HASH) + 1):
+		for cz in range(floori((b_pos.z - radius) / HASH), floori((b_pos.z + radius) / HASH) + 1):
+			var key := Vector2i(cx, cz)
+			if not _cells.has(key):
+				_cells[key] = []
+			_cells[key].append(home)
 
 
 func _mark(data: IslandData, home: Dictionary) -> void:
@@ -102,6 +129,8 @@ func _near(ax: float, az: float, bx: float, bz: float) -> Array[Dictionary]:
 ## Le bâtiment dont l'emprise contient ce point (embrasure comprise) ; {} dehors.
 func at(x: float, z: float) -> Dictionary:
 	for home in _near(x, z, x, z):
+		if home.has("prop"):
+			continue
 		var local: Vector3 = home.inv * Vector3(x, 0, z)
 		if absf(local.x) <= home.half.x and absf(local.z) <= home.half.y:
 			return home
@@ -168,7 +197,8 @@ func ray_hit(a: Vector3, b: Vector3) -> float:
 		var from: Vector3 = home.inv * a
 		var to: Vector3 = home.inv * b
 		var half: Vector2 = home.half
-		var top: float = home.size.y + home.plan.rise
+		var prop: bool = home.has("prop")
+		var top: float = home.size.y + (0.0 if prop else float(home.plan.rise))
 		var hull := AABB(Vector3(-half.x, -1.0, -half.y), Vector3(half.x * 2.0, top + 1.0, half.y * 2.0))
 		if not hull.has_point(from) and hull.intersects_segment(from, to) == null:
 			continue
@@ -178,7 +208,8 @@ func ray_hit(a: Vector3, b: Vector3) -> float:
 			var hit: Variant = box.intersects_segment(from, to)
 			if hit != null:
 				best = minf(best, from.distance_to(hit) / from.distance_to(to))
-		best = minf(best, _hit_roof(home, from, to))
+		if not prop:
+			best = minf(best, _hit_roof(home, from, to))
 	return best
 
 
