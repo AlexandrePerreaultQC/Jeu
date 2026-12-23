@@ -353,7 +353,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 		client.setup(_link, data)
 		server.snapshot_ticks = 1
 		client.view_delay = OFFLINE_DELAY
-		_follow_result()
+		if not training: # ni records, ni défis, ni couronne, ni partie préparée
+			_follow_result()
 	if client != null:
 		client.data = data
 		client.update(0.0) # accueil et position de départ
