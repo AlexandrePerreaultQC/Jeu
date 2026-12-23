@@ -21,6 +21,8 @@ const Crown := preload("res://src/game/crown.gd")
 const Spectator := preload("res://src/player/spectator.gd")
 const Records := preload("res://src/game/records.gd")
 const NextMatch := preload("res://src/game/next_match.gd")
+const Challenges := preload("res://src/game/challenges.gd")
+const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -38,6 +40,8 @@ var crown_memory := "" ## qui a gagné la partie précédente (crown.gd)
 var _keep_saves := false ## écrire sur le disque (couronne, records) : le jeu, pas un test
 var records := {}         ## records personnels (records.gd)
 var _recorded := false    ## la partie en cours y est déjà comptée
+var challenges := Challenges.empty() ## avancement des défis (challenges.gd)
+var _challenge_panel: ChallengePanel
 var _next := NextMatch.new() ## la partie suivante, préparée d'avance
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
@@ -66,6 +70,8 @@ func _ready() -> void:
 			_view_script = script
 	_build_loading_screen()
 	_build_notice()
+	_challenge_panel = ChallengePanel.new()
+	add_child(_challenge_panel)
 	var seed_value := _random_seed()
 	var address := ""
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
@@ -87,6 +93,7 @@ func _ready() -> void:
 	if _keep_saves:
 		crown_memory = Crown.load_memory()
 		records = Records.load_records()
+		challenges = Challenges.load_state()
 	if mode == Mode.ONLINE:
 		_connect(address)
 	elif ask_mode:
@@ -140,6 +147,18 @@ func _show_menu(seed_value: int) -> void:
 		_menu = null
 		match_mode = key
 		new_island(seed_value))
+	var list := Button.new()
+	list.text = ChallengePanel.BUTTON_TEXT
+	list.add_theme_font_size_override("font_size", 24)
+	list.custom_minimum_size = Vector2(420, 52)
+	list.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	list.focus_mode = Control.FOCUS_NONE
+	list.pressed.connect(_show_challenges)
+	box.add_child(list)
+
+
+func _show_challenges() -> void:
+	_challenge_panel.open(challenges)
 
 
 func _random_seed() -> int:
@@ -159,6 +178,7 @@ func new_island(seed_value: int) -> void:
 
 
 func _leave_island() -> void:
+	_challenge_panel.close()
 	_free_island()
 	_loading.visible = true
 	_loading_label.text = "Génération de l'île…"
@@ -320,6 +340,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud = Hud.new()
 	_hud.can_choose = mode == Mode.OFFLINE
 	_hud.mode_chosen.connect(_on_mode_chosen)
+	_hud.challenges_requested.connect(_show_challenges)
 	add_child(_hud)
 	_hud.setup(data, player, map, client)
 	if client != null:
@@ -358,8 +379,19 @@ func _record() -> void:
 		Records.save_records(records)
 	_hud.records_text = Records.summary(records, match_mode)
 	_hud.new_records = result.news
+	_record_challenges(rank)
 	_next.prepare([match_mode, crown_memory],
 			_generate.bind(_random_seed(), _random_seed(), match_mode, crown_memory))
+
+
+## Les défis suivent le même sort que les records : une fois par partie finie.
+func _record_challenges(rank: int) -> void:
+	var update := Challenges.update(challenges, match_mode, Challenges.result(client.stats,
+			client.feats, rank, client.won(), client.me.get("crown", false)))
+	challenges = update.state
+	if _keep_saves:
+		Challenges.save_state(challenges)
+	_hud.new_challenges = update.done
 
 
 func _remember_winner(memory: String) -> void:
@@ -475,6 +507,12 @@ func _restart_pressed() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# La liste des défis s'ouvre depuis les écrans de départ et de fin seulement.
+	if event is InputEventKey and event.pressed and not event.echo \
+			and (event.keycode == ChallengePanel.KEY or event.physical_keycode == ChallengePanel.KEY) \
+			and (_menu != null or (_hud != null and _hud.at_end())):
+		_show_challenges()
+		return
 	if event is InputEventKey and event.pressed and not event.echo \
 			and (event.keycode == KEY_R or event.physical_keycode == KEY_R) \
 			and mode != Mode.ONLINE:

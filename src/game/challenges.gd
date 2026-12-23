@@ -17,7 +17,7 @@ const MAX_BYTES := 16384
 ## total : on additionne les parties, sinon il faut y arriver en une seule.
 ## mode : seulement les parties de ce mode (Rules.MODES).
 const LIST := {
-	"endure": {"title": "Tenir bon", "text": "Survivre {goal} dans une partie.",
+	"endure": {"title": "Tenir bon", "text": "Rester en vie {goal} au chrono dans une partie.",
 			"of": "survived", "goal": 600},
 	"final_ten": {"title": "Le dernier carré", "text": "Finir une partie dans les {goal} premiers.",
 			"of": "rank", "goal": 10, "at_most": true},

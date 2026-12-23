@@ -11,6 +11,7 @@ const Compass := preload("res://src/ui/compass.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
 const EndStats := preload("res://src/ui/end_stats.gd")
+const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Crown := preload("res://src/game/crown.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
@@ -53,11 +54,13 @@ const BANNER_SECONDS := 5.0
 
 signal mode_chosen(mode: String) ## à l'écran de fin
 signal watch_requested          ## bouton « Regarder la partie »
+signal challenges_requested     ## bouton « Défis »
 
 var can_choose := false ## hors ligne : on peut changer de mode à la fin
 var show_results := false ## mort et spectateur : l'écran de fin est demandé
 var records_text := ""    ## records personnels, hors ligne (records.gd)
 var new_records := PackedStringArray()
+var new_challenges: Array = []  ## clés des défis accomplis pendant cette partie
 
 var _ally_rows := {}    ## id -> {panel, bar, label}
 var _column: VBoxContainer
@@ -399,7 +402,19 @@ func _build_end() -> void:
 	_watch_button.pressed.connect(func() -> void:
 		if can_watch():
 			watch_requested.emit())
-	box.add_child(_watch_button)
+	var buttons := HBoxContainer.new() # côte à côte : la place manque en hauteur
+	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 16)
+	box.add_child(buttons)
+	buttons.add_child(_watch_button)
+	var challenges := Button.new()
+	challenges.text = ChallengePanel.BUTTON_TEXT
+	challenges.add_theme_font_size_override("font_size", 22)
+	challenges.custom_minimum_size = Vector2(200, 44)
+	challenges.focus_mode = Control.FOCUS_NONE
+	challenges.pressed.connect(challenges_requested.emit)
+	buttons.add_child(challenges)
 	_centered(box, 26, GOLD).text = "R : rejouer"
 	if can_choose:
 		_centered(box, 20).text = "Ou changer de mode :"
@@ -760,7 +775,7 @@ func _show_end() -> void:
 		if _client.winner_id != 0:
 			lines += "\n" + _winners(size)
 	_end_detail.text = lines
-	_end_stats.fill(_client.stats, records_text, new_records)
+	_end_stats.fill(_client.stats, records_text, new_records, new_challenges)
 	if not _end.visible:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # les boutons
 	_watch_button.visible = _client.winner_id == 0 and not _client.me.alive
@@ -787,6 +802,11 @@ func _winners(size: int) -> String:
 func _spectating() -> bool:
 	return not _client.me.alive and _client.winner_id == 0 and not _client.watch.is_empty() \
 			and not show_results
+
+
+## L'écran de fin est affiché.
+func at_end() -> bool:
+	return _end != null and _end.visible
 
 
 ## « Regarder la partie » est-il possible ? Pas avant END_DELAY : V sert aussi à bloquer,
