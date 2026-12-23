@@ -28,6 +28,7 @@ declare -A CMD=(
 	[stats]="-s tests/stats_test.gd"
 	[challenges]="-s tests/challenges_test.gd"
 	[aim]="--fixed-fps 60 -s tests/aim_test.gd"
+	[stairs]="--fixed-fps 60 -s tests/stairs_test.gd"
 )
 want=()
 late=()
@@ -38,7 +39,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(iles bots monde monde2 rules combat creatures riding trading places team fin stats challenges tracks crown net view aim walk stealth)
+	want=(iles bots monde monde2 rules combat creatures riding trading places team fin stats challenges tracks crown net view aim walk stealth stairs)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -53,13 +54,13 @@ elif [ "$MODE" = rapide ]; then
 	for f in $changed; do
 		case $f in
 			*.md|*.uid) ;;
-			src/world/*) sel[stealth]=1; sel[places]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
-			src/creatures/*) sel[challenges]=1; sel[stats]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1 ;;
+			src/world/*) sel[stairs]=1; sel[stealth]=1; sel[places]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
+			src/creatures/*) sel[stairs]=1; sel[challenges]=1; sel[stats]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1 ;;
 			src/game/*|src/net/*) sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[net]=1; sel[parties]=1 ;;
-			src/bots/*) sel[tracks]=1; sel[team]=1; sel[places]=1; sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
+			src/bots/*) sel[stairs]=1; sel[tracks]=1; sel[team]=1; sel[places]=1; sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
 			src/ui/*) sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[crown]=1; sel[view]=1; sel[aim]=1 ;;
 			src/view/*|shaders/*) sel[tracks]=1; sel[crown]=1; sel[view]=1 ;;
-			src/player/*|src/main.*) sel[challenges]=1; sel[fin]=1; sel[stealth]=1; sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1 ;;
+			src/player/*|src/main.*) sel[stairs]=1; sel[challenges]=1; sel[fin]=1; sel[stealth]=1; sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1 ;;
 			tests/combat_test.gd) sel[combat]=1 ;;
 			tests/world_test.gd) sel[monde]=1 ;;
 			tests/creatures_test.gd) sel[tracks]=1; sel[crown]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[team]=1 ;;
@@ -79,6 +80,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/stealth_test.gd) sel[stealth]=1 ;;
 			tests/bots_test.gd) sel[bots]=1 ;;
 			tests/walk_test.gd) sel[walk]=1 ;;
+			tests/stairs_test.gd) sel[stairs]=1 ;;
 			tests/run_tests.gd) sel[iles]=1 ;;
 			tests/match_batch.gd) sel[parties]=1 ;;
 			*) sel[aim]=1; sel[combat]=1; sel[view]=1 ;;

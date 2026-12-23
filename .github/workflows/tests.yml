@@ -75,6 +75,9 @@ jobs:
       - name: Défis
         run: '"$GODOT" --headless --path . -s tests/challenges_test.gd'
 
+      - name: Escaliers
+        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/stairs_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 

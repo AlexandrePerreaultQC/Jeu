@@ -739,6 +739,7 @@ func _update_banner(delta: float) -> void:
 
 
 func _on_over(_winner_id: int) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # même si l'on venait de demander à regarder
 	_show_end()
 
 

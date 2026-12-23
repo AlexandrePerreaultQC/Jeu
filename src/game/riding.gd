@@ -104,8 +104,8 @@ static func restrain(f: Fighter) -> void:
 		i.attack = false
 
 
-## La monture rejoint son cavalier. Elle refuse l'eau profonde et les maisons : il continue
-## alors à pied.
+## La monture rejoint son cavalier. Elle refuse l'eau profonde, les maisons et les hauteurs
+## (escaliers, remparts) : il continue alors à pied.
 static func carry(sim: RefCounted, f: Fighter) -> void:
 	var horse := f.mount
 	if not _rideable(sim, f.pos):
@@ -120,7 +120,8 @@ static func carry(sim: RefCounted, f: Fighter) -> void:
 
 
 static func _rideable(sim: RefCounted, pos: Vector3) -> bool:
-	return sim.data.height_at(pos.x, pos.z) >= sim.SWIM_Y and sim.ground.homes.at(pos.x, pos.z).is_empty()
+	return sim.data.height_at(pos.x, pos.z) >= sim.SWIM_Y and sim.ground.homes.at(pos.x, pos.z).is_empty() \
+			and not sim.ground.decks.raised(pos)
 
 
 ## Facteur des dégâts de mêlée d'un combattant.

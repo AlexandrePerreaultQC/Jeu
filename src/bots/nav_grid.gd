@@ -7,6 +7,7 @@ extends RefCounted
 
 const IslandData := preload("res://src/world/island_data.gd")
 const Homes := preload("res://src/world/homes.gd")
+const Decks := preload("res://src/world/decks.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
@@ -21,6 +22,7 @@ const KEY_GATES := -3    ## champ vers les quatre portes, gardé hors des 24
 var data: IslandData
 var gates_open := false
 var homes := Homes.new()
+var decks := Decks.new()
 
 var _walk := PackedByteArray()     ## 1 : case praticable
 var _moves := PackedByteArray()    ## bit k : le pas dans la direction k est permis
@@ -47,6 +49,7 @@ func setup(island: IslandData) -> void:
 	_steep = data._steep_faces()
 	_closed = data._closed_steps()
 	homes.setup(data)
+	decks.setup(data)
 	_blocked = data.blocked.duplicate()
 	_walk.resize(N * N)
 	_walk.fill(0)
@@ -184,7 +187,7 @@ func follow(field: PackedInt32Array, p: Vector2) -> Vector2:
 		var home := homes.at(p.x, p.y)
 		if not home.is_empty(): # d'abord sortir
 			return _way_out(home, p)[0]
-		if field[c] >= 0 and not homes.walk_clear(p, data.cell_pos(field[c])):
+		if field[c] >= 0 and not homes.walk_clear(p, data.cell_pos(field[c]), true):
 			var beside := homes.open_cell(data, p, field)
 			if beside >= 0 and (beside != c or p.distance_to(data.cell_pos(c)) > 0.5):
 				return data.cell_pos(beside)
@@ -303,7 +306,7 @@ func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
 	if out.is_empty() and into.is_empty():
 		return _cell_path(from, to, max_cells)
 	if not out.is_empty() and not into.is_empty() and out.id == into.id:
-		if homes.walk_clear(from, to):
+		if homes.walk_clear(from, to, true):
 			return PackedVector2Array([to])
 		# Contourner un meuble, en passant par le milieu.
 		var around := _to_middle(out, from)
@@ -318,7 +321,7 @@ func path(from: Vector2, to: Vector2, max_cells := 400) -> PackedVector2Array:
 	if not into.is_empty():
 		goal = into.outside
 		# Déjà devant la porte : on entre.
-		if start.distance_to(into.inside) < DOOR_REACH and homes.walk_clear(start, into.inside):
+		if start.distance_to(into.inside) < DOOR_REACH and homes.walk_clear(start, into.inside, true):
 			points.append(into.inside)
 			points.append(to)
 			return points
@@ -341,9 +344,9 @@ static func home_middle(home: Dictionary) -> Vector2:
 
 ## Points à suivre pour sortir d'une maison, le dernier étant devant sa porte.
 func _way_out(home: Dictionary, p: Vector2) -> PackedVector2Array:
-	if homes.walk_clear(p, home.outside):
+	if homes.walk_clear(p, home.outside, true):
 		return PackedVector2Array([home.outside])
-	if homes.walk_clear(p, home.inside):
+	if homes.walk_clear(p, home.inside, true):
 		return PackedVector2Array([home.inside, home.outside])
 	var points := _to_middle(home, p)
 	points.append_array([home.inside, home.outside])
@@ -364,7 +367,7 @@ func _to_middle(home: Dictionary, p: Vector2) -> PackedVector2Array:
 		var c := queue[head]
 		head += 1
 		var at := turn * Vector2(c)
-		if homes.walk_clear(at, middle):
+		if homes.walk_clear(at, middle, true):
 			var points := PackedVector2Array([middle])
 			while c != Vector2i.ZERO:
 				points.insert(0, turn * Vector2(c))
@@ -372,7 +375,7 @@ func _to_middle(home: Dictionary, p: Vector2) -> PackedVector2Array:
 			return points
 		for way: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
 			var n := c + way
-			if not came.has(n) and homes.walk_clear(at, turn * Vector2(n)):
+			if not came.has(n) and homes.walk_clear(at, turn * Vector2(n), true):
 				came[n] = c
 				queue.append(n)
 	return PackedVector2Array([middle])
@@ -492,4 +495,4 @@ func straight_clear(from: Vector2, to: Vector2) -> bool:
 		elif not can_step(cell, n):
 			return false
 		cell = n
-	return not beside or homes.walk_clear(from, to)
+	return not beside or homes.walk_clear(from, to, true)

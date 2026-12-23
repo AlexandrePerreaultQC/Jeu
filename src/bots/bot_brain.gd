@@ -14,7 +14,7 @@ const Teamwork := preload("res://src/bots/teamwork.gd")
 const Tracker := preload("res://src/bots/tracker.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW }
-enum Move { NONE, DIRECT, PATH, FIELD }
+enum Move { NONE, DIRECT, PATH, FIELD, CLIMB }
 enum Defence { NONE, GUARD, ROLL, PARRY }
 
 const SIGHT := 60.0
@@ -77,6 +77,8 @@ const HORSE_PATIENCE := 12.0 ## secondes pour l'atteindre
 const FIGHT_DISMOUNT := 12.0 ## on met pied à terre pour se battre
 const LOOT_DISMOUNT := 8.0   ## et pour ramasser
 const INDOOR_SLACK := 0.1
+const CHASE_MEMORY := 10.0 ## secondes pour suivre quelqu'un perdu de vue en hauteur
+const CLIMB_FAR := 30.0    ## au-delà, on rejoint le pied de l'escalier par le champ
 const RUN_PACE := 6.0       ## vitesse moyenne comptée pour fuir la brume
 const VALUES := {"": 0.0, "fists": 0.0, "dagger": 1.0, "axe": 3.0, "spear": 3.2,
 		"sword": 4.0, "bow": 3.0, "crossbow": 4.0}
@@ -95,6 +97,10 @@ var _path := PackedVector2Array()
 var _path_at := 0
 var _path_goal := Vector2.INF
 var _to_gates := false      ## champ des portes plutôt qu'un champ de destination
+var _goal_y := NAN          ## hauteur de ce qu'on va chercher ; NAN : au sol
+var _climb_goal := Vector3.ZERO
+var _high_at := Vector3.ZERO ## dernier endroit en hauteur où l'ennemi a été vu
+var _high_time := -INF
 var _run := true
 
 var _enemy: Fighter = null
@@ -194,6 +200,16 @@ func walk_path(points: PackedVector2Array, run: bool) -> void:
 	_path_at = 0
 	_path_goal = points[-1]
 	_move = Move.PATH
+
+
+## Comme walk_to, vers un but en hauteur (ou pour en redescendre).
+func climb_to(nav: NavGrid, pos: Vector2, target: Vector3, run: bool) -> bool:
+	mode = Mode.FOLLOW
+	_run = run
+	_goal_y = target.y
+	var found := _approach(nav, pos, _flat(target))
+	_goal_y = NAN
+	return found
 
 
 ## Très loin et sans chemin court : par le champ partagé.
@@ -403,7 +419,7 @@ func _watch_duel(sim: MatchSim, gap: float) -> void:
 
 func think(sim: MatchSim, nav: NavGrid) -> void:
 	_decide(sim, nav)
-	if f.mount != null and not f.intent.mount and _wants_down():
+	if f.mount != null and not f.intent.mount and (_wants_down() or _move == Move.CLIMB):
 		f.intent.mount = true
 
 
@@ -422,12 +438,18 @@ func _wants_down() -> bool:
 
 func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	var pos := _flat(f.pos)
+	_goal_y = NAN
 	team.update(sim, f)
 	_check_stuck(sim, nav, pos)
 	_look(sim, pos)
 	var gap := pos.distance_to(_flat(_enemy.pos)) if _enemy != null else INF
 	if _enemy != null:
 		_last_threat = _flat(_enemy.pos)
+		if nav.decks.raised(_enemy.pos):
+			_high_at = _enemy.pos
+			_high_time = sim.time
+		else:
+			_high_time = -INF
 		tracker.saw(sim, _enemy)
 
 	# 1. La brume, en partant assez tôt.
@@ -471,8 +493,19 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 		if shooter.alive and pos.distance_to(_flat(shooter.pos)) < 90.0 and team.accepts(f, shooter):
 			mode = Mode.HUNT
 			_run = true
+			_goal_y = shooter.pos.y
 			if _approach(nav, pos, _flat(shooter.pos)):
 				return
+
+	# Monté puis perdu de vue : on va le chercher là-haut.
+	if _enemy == null and sim.time - _high_time < CHASE_MEMORY and _armed() \
+			and f.pos.distance_to(_high_at) > 3.0:
+		mode = Mode.HUNT
+		_run = true
+		_goal_y = _high_at.y
+		if _approach(nav, pos, _flat(_high_at)):
+			return
+		_goal_y = NAN
 
 	# Des traces fraîches : un ennemi perdu de vue, ou du sang.
 	if _enemy == null and team.leader == null and _armed() \
@@ -600,6 +633,7 @@ func _melee_slot() -> int:
 
 func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 	mode = Mode.FIGHT
+	_goal_y = _enemy.pos.y
 	var target := _flat(_enemy.pos)
 	var ranged := _ranged_slot()
 	var melee := _melee_slot()
@@ -661,7 +695,7 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 				var side := away.orthogonal() * _strafe
 				_step(sim, nav, pos, [side, -side])
 				return
-	if gap <= float(stats.range) * 0.8:
+	if gap <= float(stats.range) * 0.8 and absf(_enemy.pos.y - f.pos.y) < Rules.MELEE_HEIGHT:
 		_move = Move.NONE
 		return
 	if not _approach(nav, pos, team.around(sim, f, nav, target)):
@@ -682,6 +716,16 @@ func _step(_sim: MatchSim, nav: NavGrid, pos: Vector2, directions: Array) -> voi
 
 ## Marche vers un point proche. Faux s'il n'y a pas de chemin court.
 func _approach(nav: NavGrid, pos: Vector2, target: Vector2) -> bool:
+	var way := nav.decks.route(f.pos, _spot_at(nav, target, _goal_y))
+	if way.has("step"): # monter ou descendre : la grille n'y connaît rien
+		_climb_goal = _spot_at(nav, target, _goal_y)
+		_move = Move.CLIMB
+		return true
+	if way.has("to"):
+		target = way.to
+		if pos.distance_to(target) > CLIMB_FAR:
+			_field(target)
+			return true
 	if nav.straight_clear(pos, target):
 		_direct(target)
 		return true
@@ -699,6 +743,10 @@ func _approach(nav: NavGrid, pos: Vector2, target: Vector2) -> bool:
 	_path_goal = target
 	_move = Move.PATH
 	return true
+
+
+static func _spot_at(nav: NavGrid, target: Vector2, y: float) -> Vector3:
+	return Vector3(target.x, nav.data.height_at(target.x, target.y) if is_nan(y) else y, target.y)
 
 
 func _direct(target: Vector2) -> void:
@@ -861,8 +909,9 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	mode = Mode.LOOT
 	_run = true
 	var target := _flat(item.pos)
+	_goal_y = item.pos.y
 	_loot_gap = pos.distance_to(target)
-	if _loot_gap <= Rules.PICKUP_RANGE - 0.3:
+	if _loot_gap <= Rules.PICKUP_RANGE - 0.3 and absf(item.pos.y - f.pos.y) < Rules.MELEE_HEIGHT:
 		_move = Move.NONE
 		if item.kind == "weapon":
 			var slot := _slot_for(item.item)
@@ -1043,7 +1092,8 @@ func _find_horse(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	var goal: Vector2 = sim.data.villages[_village].pos if _village >= 0 else Vector2.ZERO
 	if f.mount != null:
 		_horse = 0
-	if f.mount != null or pos.distance_to(goal) < HORSE_TRIP or not team.may_ride(sim, f):
+	if f.mount != null or pos.distance_to(goal) < HORSE_TRIP or nav.decks.raised(f.pos) \
+			or not team.may_ride(sim, f):
 		return false
 	if _horse != 0 and sim.time - _horse_since > HORSE_PATIENCE:
 		_ignored[-_horse] = sim.time + 60.0
@@ -1095,6 +1145,7 @@ func _hunt(sim: MatchSim, nav: NavGrid, pos: Vector2, reach: float) -> bool:
 	if prey == null or best < 3.0:
 		return false
 	mode = Mode.HUNT
+	_goal_y = prey.pos.y
 	var target := _flat(prey.pos)
 	if best < 50.0 and _approach(nav, pos, target):
 		return true
@@ -1115,6 +1166,9 @@ func _check_stuck(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 		return
 	_anchor = pos
 	_anchor_time = sim.time
+	if nav.decks.raised(f.pos): # là-haut, la grille ne propose aucun détour
+		_move = Move.NONE
+		return
 	_stuck_count += 1
 	if _loot >= 0:
 		_ignored[_loot] = sim.time + 60.0
@@ -1172,6 +1226,22 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 			var next := nav.follow(field, pos)
 			if next != Vector2.INF:
 				target = next
+	# Escaliers et remparts : les points de passage priment sur la grille.
+	if _move == Move.CLIMB:
+		var way := nav.decks.route(f.pos, _climb_goal)
+		if way.is_empty():
+			_move = Move.NONE
+		else:
+			target = way.get("step", way.get("to"))
+	elif _move != Move.NONE and nav.decks.holds(f.pos) != "":
+		var final := _goal
+		if _move == Move.PATH:
+			final = _path[-1]
+		elif _move == Move.FIELD and _to_gates:
+			final = Vector2.ZERO
+		var way := nav.decks.route(f.pos, _spot_at(nav, final, NAN))
+		if way.has("step"):
+			target = way.step
 	var to := target - pos
 	var dir := Vector2.ZERO
 	if to.length() > 0.05:

@@ -4,6 +4,7 @@ extends RefCounted
 
 const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const DeckPlan := preload("res://src/world/deck_plan.gd")
 
 const HASH := 32.0
 const BODY := 0.35           ## rayon d'un combattant
@@ -45,11 +46,14 @@ func setup(data: IslandData) -> void:
 		for item: Dictionary in plan.furniture:
 			solids.append(item.box)
 		var feet := _feet(solids)
+		var under: Array[AABB] = [] # dessous d'escalier : on n'y tient pas
+		for ramp: Dictionary in DeckPlan.make(b).get("ramps", []):
+			under.append_array(DeckPlan.steps(ramp))
 		var half := Vector2(b.size.x, b.size.z) * 0.5
 		var out: Vector3 = xf * Vector3(plan.door_x, 0, half.y + BuildingPlan.DOOR_OUT)
 		var inner: Vector3 = xf * Vector3(plan.door_x, 0, half.y - plan.wall - BuildingPlan.DOOR_IN)
 		var home := {"index": k, "xf": xf, "inv": xf.affine_inverse(), "size": b.size, "plan": plan,
-				"half": half, "solids": solids, "feet": feet, "outside": Vector2(out.x, out.z),
+				"half": half, "solids": solids, "feet": feet, "under": _feet(under), "outside": Vector2(out.x, out.z),
 				"inside": Vector2(inner.x, inner.z), "floor_y": b.pos.y + BuildingPlan.FLOOR,
 				"village": b.get("village", -1), "id": list.size(),
 				"vacant": not b.has("village")} # un lieu isolé n'est à personne
@@ -143,20 +147,21 @@ func is_free(x: float, z: float) -> bool:
 	for home in _near(x, z, x, z):
 		var local: Vector3 = home.inv * Vector3(x, 0, z)
 		local.y = 0.0
-		for box: AABB in home.feet:
+		for box: AABB in home.feet + home.get("under", []):
 			if box.has_point(local):
 				return false
 	return true
 
 
 ## Peut-on marcher en ligne droite de a à b sans toucher un mur ni un meuble ?
-func walk_clear(a: Vector2, b: Vector2) -> bool:
+## stairs : compter aussi les escaliers (les chemins les contournent, on les monte exprès).
+func walk_clear(a: Vector2, b: Vector2, stairs := false) -> bool:
 	for home in _near(a.x, a.y, b.x, b.y):
 		var from: Vector3 = home.inv * Vector3(a.x, 0, a.y)
 		var to: Vector3 = home.inv * Vector3(b.x, 0, b.y)
 		from.y = 0.0
 		to.y = 0.0
-		for box: AABB in home.feet:
+		for box: AABB in home.feet + (home.get("under", []) if stairs else []):
 			if box.has_point(from) or box.has_point(to) or box.intersects_segment(from, to) != null:
 				return false
 	return true

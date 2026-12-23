@@ -70,7 +70,7 @@ static func load_records(path := PATH) -> Dictionary:
 		var value: Variant = data[name_key]
 		var known := typeof(name_key) == TYPE_STRING and RECORDS.keys().any(
 				func(key: String) -> bool: return name_key == key or name_key.begins_with(key + "_"))
-		if known and LocalFile.is_count(value):
+		if known and LocalFile.is_count(value) and int(value) > 0: # un rang 0 serait imbattable
 			out[name_key] = int(value)
 	return out
 

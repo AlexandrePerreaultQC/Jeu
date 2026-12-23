@@ -24,6 +24,8 @@ const GRUDGE_SECONDS := 6.0   ## temps pendant lequel un coup reçu appelle une 
 const BLOCK_REACH := 4.0      ## il lève sa garde contre un coup parti de moins loin
 const STRAY_FACTOR := 1.5     ## à plus de `roam` fois ceci de chez lui, il rentre
 const HOP := 15.0             ## bond vers la maison quand aucun chemin court n'y mène
+const CLIMB_SLACK := 0.1       ## sur les marches, un point n'est atteint que de tout près
+const CLIMB_JOIN := 2.0        ## à cette distance d'un escalier, on le vise précisément
 const PATH_REFRESH := 4.0     ## la cible a bougé d'autant : nouveau chemin
 
 var paths_left := 0
@@ -96,7 +98,7 @@ func _seeks(c: Creature, f: Fighter) -> bool:
 func _calm(c: Creature) -> void:
 	c.foe = 0
 	c.in_reach_since = -1.0
-	c.path = PackedVector2Array()
+	_stop(c)
 	c.rest_until = 0.0
 
 
@@ -194,8 +196,8 @@ func _chase(c: Creature, foe: Fighter) -> void:
 				and _rng.randf() < float(c.stats.get("block", 0.0)):
 			c.block_until = _sim.time + BLOCK_SECONDS
 	if _can_strike(c, foe):
-		c.path = PackedVector2Array()
-	elif not _go(c, _flat(foe.pos)):
+		_stop(c)
+	elif not _go(c, _flat(foe.pos), foe.pos.y):
 		c.given_up[foe.id] = _sim.time + GIVE_UP_SECONDS
 		_calm(c)
 
@@ -207,7 +209,8 @@ func _reach(c: Creature, foe: Fighter) -> float:
 
 ## À portée, et sans mur entre les deux : sinon il faut passer par la porte.
 func _can_strike(c: Creature, foe: Fighter) -> bool:
-	return c.pos.distance_to(foe.pos) <= _reach(c, foe) and _sim.ground.line_clear(
+	return c.pos.distance_to(foe.pos) <= _reach(c, foe) \
+			and absf(foe.pos.y - c.pos.y) < Rules.MELEE_HEIGHT and _sim.ground.line_clear(
 			c.pos + Vector3.UP * MatchSim.CHEST, foe.pos + Vector3.UP * MatchSim.CHEST)
 
 
@@ -237,6 +240,11 @@ func _flee(c: Creature) -> void:
 func _stroll(c: Creature) -> void:
 	c.hurry = false
 	if not c.deals.is_empty() and _serve(c):
+		return
+	# Resté en haut : il redescend sans attendre.
+	if c.climbs and (c.climb_goal != Vector3.INF or _nav.decks.raised(c.pos)):
+		if c.climb_goal == Vector3.INF:
+			_go(c, c.home)
 		return
 	if c.path_at < c.path.size() or _sim.time < c.rest_until:
 		return
@@ -281,9 +289,30 @@ func _set_path(c: Creature, points: PackedVector2Array) -> void:
 	c.path_at = 0
 
 
+func _stop(c: Creature) -> void:
+	c.path = PackedVector2Array()
+	c.climb_goal = Vector3.INF
+
+
 ## En ligne droite si possible, sinon par un chemin court. Faux s'il n'y en a pas.
-func _go(c: Creature, target: Vector2) -> bool:
+## height : hauteur du but (NAN : au sol) ; qui sait monter y va par les escaliers.
+func _go(c: Creature, target: Vector2, height := NAN) -> bool:
 	var pos := _flat(c.pos)
+	c.climb_goal = Vector3.INF
+	if c.climbs:
+		if is_nan(height):
+			height = _sim.data.height_at(target.x, target.y)
+		var goal := Vector3(target.x, height, target.y)
+		var way := _nav.decks.route(c.pos, goal)
+		if way.has("step"): # sur les marches, la grille n'y connaît rien
+			c.climb_goal = goal
+			_set_path(c, PackedVector2Array([way.step]))
+			return true
+		if way.has("to"):
+			target = way.to
+			# Tout près du pied : de même, sinon un grand pas s'arrête à côté et y reste.
+			if pos.distance_to(target) < CLIMB_JOIN and _nav.straight_clear(pos, target):
+				c.climb_goal = goal
 	if _nav.straight_clear(pos, target):
 		_set_path(c, PackedVector2Array([target]))
 		return true
@@ -306,7 +335,15 @@ func steer(c: Creature, dt: float) -> void:
 	var intent := c.intent
 	var pos := _flat(c.pos)
 	var pace := (Rules.RUN_SPEED if c.hurry else Rules.WALK_SPEED) * c.pace * dt
-	while c.path_at < c.path.size() and pos.distance_to(c.path[c.path_at]) <= maxf(pace * 0.6, 0.3):
+	# Escaliers : le prochain point de passage est repris à chaque pas, sans à-coups.
+	if c.climb_goal != Vector3.INF:
+		var way := _nav.decks.route(c.pos, c.climb_goal)
+		if way.is_empty():
+			c.climb_goal = Vector3.INF
+		else:
+			_set_path(c, PackedVector2Array([way.get("step", way.get("to"))]))
+	var slack := maxf(pace * 0.6, 0.3) if c.climb_goal == Vector3.INF else CLIMB_SLACK
+	while c.path_at < c.path.size() and pos.distance_to(c.path[c.path_at]) <= slack:
 		c.path_at += 1
 	var dir := Vector2.ZERO
 	if c.path_at < c.path.size():

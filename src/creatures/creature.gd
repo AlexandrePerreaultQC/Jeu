@@ -23,6 +23,7 @@ var block_until := 0.0
 var given_up := {}                 ## numéro -> instant jusqu'où il l'ignore
 var path := PackedVector2Array()
 var path_at := 0
+var climb_goal := Vector3.INF      ## but en cours par les escaliers, INF sinon
 var hurry := false
 
 
@@ -30,6 +31,7 @@ func setup(number: int, name_key: String, at: Vector3) -> void:
 	id = number
 	kind = name_key
 	stats = Catalog.KINDS[kind]
+	climbs = stats.get("climbs", false)
 	pos = at
 	home = Vector2(at.x, at.z)
 	hp = stats.hp

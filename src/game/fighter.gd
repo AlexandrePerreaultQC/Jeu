@@ -86,6 +86,7 @@ var wanted := false                ## vu en plein crime : tous les gardes le che
 var wanted_until := INF            ## instant où ils l'oublient, repoussé par tout nouveau crime
 # Corps : propre à chaque sorte de créature, le même pour tous les combattants.
 var kind := ""                     ## "" : un combattant ; sinon une clé de creature_catalog.gd
+var climbs := true  ## peut monter aux escaliers (à pied seulement)
 var pace := 1.0                    ## facteur de vitesse
 var strength := 1.0                ## facteur des dégâts (créatures seulement)
 var girth := 0.0                   ## rayon en plus

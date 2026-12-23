@@ -5,6 +5,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const DeckPlan := preload("res://src/world/deck_plan.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
@@ -55,6 +56,7 @@ func _run(seed_value: int) -> IslandData:
 	_build_roads()
 	_place_castle()
 	_place_houses()
+	_place_stairs()
 	_place_places()
 	_mark_blocked()
 	_place_spawns()
@@ -544,7 +546,7 @@ func _place_houses() -> void:
 		var radius: float = v.radius
 		_add_building("well", centre + Vector2(5.5, 5.5), 0.0, Vector3(2.4, 2.4, 2.4))
 		if tier == 3:
-			_place_town_wall(centre, radius)
+			_place_town_wall(index, centre, radius)
 		var placed: Array[Vector3] = [] # maisons et devants de porte
 		var homes: Array[Vector3] = []
 		for attempt in 400:
@@ -584,8 +586,8 @@ func _place_houses() -> void:
 			_place_fields(centre, radius)
 
 
-func _place_town_wall(centre: Vector2, radius: float) -> void:
-	const SIDES := 20
+func _place_town_wall(index: int, centre: Vector2, radius: float) -> void:
+	const SIDES: int = DeckPlan.WALL.sides
 	for s in SIDES:
 		var a := (s + 0.5) * TAU / SIDES
 		var p := centre + Vector2.from_angle(a) * radius
@@ -594,9 +596,13 @@ func _place_town_wall(centre: Vector2, radius: float) -> void:
 		# Une ouverture par route, plus quatre passages fixes.
 		if d.road_dist[i] < length * 0.5 + 4.0 or s % 5 == 0 or d.river_dist[i] < 6.0:
 			continue
-		_add_building("town_wall", p, PI * 0.5 - a, Vector3(length, 4.5, 1.6))
+		var y := d.height_at(centre.x, centre.y) # un chemin de ronde de niveau
+		_add_building("town_wall", p, PI * 0.5 - a, Vector3(length, DeckPlan.WALL.height, DeckPlan.WALL.thick), y)
+		d.buildings[-1].merge({"ring": index, "side": s, "towered": s % 5 == 2, "stair": false})
 		if s % 5 == 2:
-			_add_building("town_tower", p, PI * 0.5 - a, Vector3(5.5, 8.5, 5.5))
+			_add_building("town_tower", p, PI * 0.5 - a, 
+					Vector3(DeckPlan.TOWER.side, DeckPlan.TOWER.height, DeckPlan.TOWER.side), y)
+			d.buildings[-1].merge({"ring": index, "walk": DeckPlan.WALL.height})
 
 
 func _place_fields(centre: Vector2, radius: float) -> void:
@@ -614,6 +620,129 @@ func _place_fields(centre: Vector2, radius: float) -> void:
 			continue
 		count += 1
 		_add_building("field", p, rng.randf() * TAU, Vector3(18, 0.3, 12))
+
+
+## Un escalier à chaque bout d'un tronçon de rempart, là où aucune maison ne gêne. Après les
+## maisons et sans hasard : elles ne bougent pas. Un pied qu'on ne peut pas rejoindre à pied
+## est refusé, et une tour qu'aucun escalier ne dessert n'est pas bâtie.
+func _place_stairs() -> void:
+	var walls := d.buildings.filter(func(b: Dictionary) -> bool: return b.kind == "town_wall")
+	if walls.is_empty():
+		return
+	var runs := _wall_runs(walls)
+	var fits := walls.filter(_stair_fits)
+	var before := d.blocked.duplicate()
+	while true:
+		_choose_stairs(walls, runs, fits)
+		d.blocked = before.duplicate()
+		_mark_blocked()
+		var reach := d.walk_field()
+		var cut := fits.filter(func(b: Dictionary) -> bool:
+				if not b.stair:
+					return false
+				var entry: Vector2 = DeckPlan.STAIR.entry
+				var at := Vector2(b.pos.x, b.pos.z) + entry.rotated(-b.rot)
+				return reach[d.index_at(at.x, at.y)] < 0)
+		if cut.is_empty():
+			break
+		fits = fits.filter(func(b: Dictionary) -> bool: return not cut.has(b))
+	d.blocked = before
+	for run: Array in runs:
+		if run.any(func(b: Dictionary) -> bool: return b.stair):
+			continue
+		for b: Dictionary in run:
+			if not b.towered:
+				continue
+			b.towered = false
+			for k in range(d.buildings.size() - 1, -1, -1):
+				if d.buildings[k].kind == "town_tower" and d.buildings[k].pos == b.pos:
+					d.buildings.remove_at(k)
+
+
+## Les tronçons d'un seul tenant de chaque enceinte : des listes de pans voisins.
+func _wall_runs(walls: Array) -> Array:
+	var rings := {} # village -> {côté -> pan}
+	for b: Dictionary in walls:
+		if not rings.has(b.ring):
+			rings[b.ring] = {}
+		rings[b.ring][b.side] = b
+	var out := []
+	var sides: int = DeckPlan.WALL.sides
+	for ring: Dictionary in rings.values():
+		var start := 0 # juste après une ouverture, s'il y en a une
+		for s in sides:
+			if not ring.has(s):
+				start = s + 1
+				break
+		var run := []
+		for k in sides:
+			var s := (start + k) % sides
+			if ring.has(s):
+				run.append(ring[s])
+			elif not run.is_empty():
+				out.append(run)
+				run = []
+		if not run.is_empty():
+			out.append(run)
+	return out
+
+
+## Désigne les escaliers parmi les pans possibles : deux par quart d'enceinte, puis un pour
+## chaque tronçon à tour qui n'en a pas.
+func _choose_stairs(walls: Array, runs: Array, fits: Array) -> void:
+	var quarters := {} # [village, quart] -> pans possibles
+	for b: Dictionary in walls:
+		b.stair = false
+	for b: Dictionary in fits:
+		@warning_ignore("integer_division")
+		var key := Vector2i(b.ring, b.side / (int(DeckPlan.WALL.sides) / 4))
+		if not quarters.has(key):
+			quarters[key] = []
+		quarters[key].append(b)
+	var chosen := []
+	for free: Array in quarters.values():
+		chosen.append_array([free[0], free[-1]])
+	for b: Dictionary in chosen:
+		b.stair = true
+	for run: Array in runs:
+		if not run.any(func(b: Dictionary) -> bool: return b.towered) \
+				or run.any(func(b: Dictionary) -> bool: return b.stair):
+			continue
+		for b: Dictionary in run:
+			if fits.has(b):
+				b.stair = true
+				chosen.append(b)
+				break
+	for b: Dictionary in chosen:
+		_level_stair(Vector2(b.pos.x, b.pos.z), b.rot, b.pos.y)
+
+
+func _stair_fits(b: Dictionary) -> bool:
+	if b.towered:
+		return false
+	var p := Vector2(b.pos.x, b.pos.z)
+	for x in range(-7, 6):
+		for z in range(2, 9):
+			var q := p + Vector2(x, -z).rotated(-b.rot)
+			if d.river_dist[d.index_at(q.x, q.y)] < 4.0:
+				return false
+			for other in d.buildings:
+				if not HomeCatalog.HOMES.has(other.kind) or q.distance_squared_to(Vector2(other.pos.x, other.pos.z)) > 100.0:
+					continue
+				var local := (q - Vector2(other.pos.x, other.pos.z)).rotated(other.rot)
+				if absf(local.x) < other.size.x * 0.5 + 0.9 and absf(local.y) < other.size.z * 0.5 + 0.9:
+					return false
+	return true
+
+
+## Aplanit le pied d'un escalier à la hauteur du rempart.
+func _level_stair(p: Vector2, rot: float, y: float) -> void:
+	var margin := CELL * 1.42
+	_for_cells(p, 20.0, func(i: int, _dist: float) -> void:
+		var local := (d.cell_pos(i) - p).rotated(rot)
+		if local.x >= -6.5 - margin and local.x <= 4.0 + margin and local.y >= -8.5 - margin \
+				and local.y <= margin and d.river_dist[i] >= 4.0 and not _levels.has(i): # sous une maison
+			d.heights[i] = y)
 
 
 ## Aplanit le sol sous une maison et devant sa porte : le relief ne perce pas le plancher.
@@ -738,6 +867,19 @@ func _mark_blocked() -> void:
 					d.blocked[i] = 1
 				elif d.blocked[i] == 0:
 					d.blocked[i] = 2)
+	# Escaliers des remparts : les chemins à pied les contournent.
+	var gap := IslandData.BODY_CLEARANCE
+	for b in d.buildings:
+		if not b.get("stair", false):
+			continue
+		var p := Vector2(b.pos.x, b.pos.z)
+		var x0: float = DeckPlan.STAIR.x0
+		var x1: float = x0 + DeckPlan.STAIR.run + DeckPlan.STAIR.landing
+		var out: float = -b.size.z * 0.5 - DeckPlan.WALL.ledge - DeckPlan.STAIR.width
+		_for_cells(p, 12.0, func(i: int, _dist: float) -> void:
+			var local := (d.cell_pos(i) - p).rotated(b.rot)
+			if local.x >= x0 - gap and local.x <= x1 + gap and local.y >= out - gap and local.y <= 0.0:
+				d.blocked[i] = 1)
 	# Tourelles du donjon : toute case qui touche le disque est pleine.
 	for turret in d.keep_turrets():
 		var centre: Vector2 = turret.pos
