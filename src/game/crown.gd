@@ -10,6 +10,7 @@ const Fighter := preload("res://src/game/fighter.gd")
 
 const MARK_RANGE := 350.0     ## les autres voient un porteur aussi loin sur la boussole et la carte
 const MARK_ROUND := 10.0      ## précision de ce repère, en mètres
+const MARK_EXACT := 60.0      ## plus près, position exacte : arrondie, la boussole se tromperait
 const PATH := "user://couronne.txt" ## hors ligne : « player » ou « bot », rien d'autre
 const PLAYER := "player"      ## le joueur a gagné la dernière partie
 const BOT := "bot"            ## un bot l'a gagnée
@@ -63,13 +64,14 @@ func fallen(sim: RefCounted, dead: Fighter, by: int) -> void:
 	sim.events.append({"t": "crown", "id": heir, "from": dead.id})
 
 
-## Les autres porteurs à portée de repère : [{id, pos}], position arrondie.
+## Les porteurs adverses à portée de repère : [{id, pos}], position arrondie de loin.
 func marks(sim: RefCounted, viewer: int, eye: Vector3) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for id in bearers:
 		var f: Fighter = sim.fighters[id - 1]
-		if id != viewer and f.alive and Vector2(f.pos.x - eye.x, f.pos.z - eye.z).length() <= MARK_RANGE:
-			out.append({"id": id, "pos": f.pos.snappedf(MARK_ROUND)})
+		var gap := Vector2(f.pos.x - eye.x, f.pos.z - eye.z).length()
+		if f.alive and f.team != sim.fighters[viewer - 1].team and gap <= MARK_RANGE:
+			out.append({"id": id, "pos": f.pos if gap <= MARK_EXACT else f.pos.snappedf(MARK_ROUND)})
 	return out
 
 

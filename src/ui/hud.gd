@@ -669,7 +669,7 @@ func _show_banner(text: String) -> void:
 	_horn.play()
 
 
-## Au premier instantané : dire si je porte la couronne, ou si quelqu'un d'autre l'a.
+## Au premier instantané : dire si je porte la couronne.
 func _tell_crown() -> void:
 	if _crown_told or _client.time <= 0.0:
 		return

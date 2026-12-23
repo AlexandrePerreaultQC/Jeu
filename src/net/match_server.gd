@@ -79,10 +79,10 @@ func tick() -> void:
 		if urgent or sim.tick % snapshot_ticks == 0:
 			queue.append(_snapshot(f))
 		queue.append_array(events)
-		if sim.tick % TRACK_TICKS == 0:
+		if (sim.tick + id) % TRACK_TICKS == 0: # chacun son tic : pas d'à-coup à 50 joueurs
 			if not _sent.has(id):
 				_sent[id] = Tracks.new_sent()
-			var found := sim.tracks.message(_viewpoint(f), f.id, _sent[id])
+			var found := sim.tracks.message(_viewpoint(f), sim.team_ids(f), _sent[id])
 			if not found.is_empty():
 				queue.append(found)
 

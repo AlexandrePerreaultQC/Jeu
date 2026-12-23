@@ -165,9 +165,9 @@ func latest(pos: Vector3, radius: float, since: float, owner := 0, kind := "",
 	return {} if best < 0 else info(best)
 
 
-## Les traces proches que ce joueur n'a pas encore reçues ({} s'il n'y en a pas), sauf les
-## siennes. « sent » : sa mémoire (new_sent). Aucun nom ni numéro n'est envoyé.
-func message(pos: Vector3, viewer: int, sent: Array) -> Dictionary:
+## Les traces proches que ce joueur n'a pas encore reçues ({} s'il n'y en a pas), sauf
+## celles de son équipe (« mine » : numéros) : on ne piste pas son allié par erreur. « sent » : sa mémoire (new_sent). Aucun nom ni numéro n'est envoyé.
+func message(pos: Vector3, mine: Array, sent: Array) -> Dictionary:
 	var reach := 0.0
 	for spec: Dictionary in KINDS.values():
 		reach = maxf(reach, spec.see)
@@ -178,7 +178,7 @@ func message(pos: Vector3, viewer: int, sent: Array) -> Dictionary:
 	for id in ids_near(pos, reach):
 		var slot := id % CAPACITY
 		var p := _pos[slot]
-		if sent[slot] == id or _owner[slot] == viewer \
+		if sent[slot] == id or _owner[slot] in mine \
 				or Vector2(p.x - pos.x, p.z - pos.z).length() > float(KINDS[_names[_kind[slot]]].see):
 			continue
 		sent[slot] = id

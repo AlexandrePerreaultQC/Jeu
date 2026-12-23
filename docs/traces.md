@@ -8,8 +8,8 @@ Demande d'Alexandre : la météo et le pistage (« les joueurs, les chevaux et l
 - Rien dans l'eau, sur un pont, dans une maison ni en l'air.
 - **Les animaux et les habitants n'en laissent pas** : ils sont des centaines, cela coûterait cher et noierait les pistes des joueurs. Une monture sans cavalier non plus.
 - Une trace dure 75 à 100 s au sec, cinq fois moins sous l'averse (moins sous une pluie faible). Elle pâlit avec l'âge et pointe dans le sens de marche.
-- Un joueur ne reçoit que les traces à moins de 25 m, une seule fois chacune, sans nom ni numéro (message `tracks`, à part de l'instantané). Il ne voit pas les siennes.
-- Les bots, après 2 minutes de partie, suivent les traces fraîches d'un ennemi perdu de vue pendant 15 s au plus, ou du sang frais. Ils renoncent sous 45 PV, en équipe derrière un meneur, et devant la brume.
+- Un joueur ne reçoit que les traces à moins de 25 m, une seule fois chacune, sans nom ni numéro (message `tracks`, à part de l'instantané). Il ne voit ni les siennes ni celles de son allié.
+- Les bots, après 2 minutes de partie, suivent les traces fraîches d'un ennemi perdu de vue pendant 15 s au plus, ou du sang frais pendant 30 s, puis font une pause de 45 s. Ils renoncent sous 45 PV, en équipe derrière un meneur, et devant la brume.
 
 | Pour changer | Modifier |
 |---|---|
@@ -23,9 +23,9 @@ Ajouter une sorte : une entrée dans `KINDS`, une dans `LOOKS`, et l'appel à `_
 ## Couronne
 
 - Le gagnant (les deux membres en duo) commence la partie suivante couronné. Hors ligne, si un bot gagne (ou dès que votre équipe est éliminée), un bot ou un duo de bots est couronné ensuite.
-- Les autres voient la couronne sur sa tête et, à moins de 350 m, un repère sur la boussole et la carte (position arrondie à 10 m).
+- Les autres voient la couronne sur sa tête et, à moins de 350 m, un repère sur la boussole et la carte (position arrondie à 10 m, exacte à moins de 60 m). En duo, un allié couronné n'a pas ce repère.
 - À la mort du porteur, elle passe au combattant qui l'a éliminé. Sans tueur (brume, bête, garde) ou s'il en porte déjà une, elle disparaît. Aucun avantage au combat.
-- Hors ligne, `user://couronne.txt` contient `player`, `bot` ou rien. La partie qui commence la consomme : quitter ou relancer avant d'être éliminé la fait perdre.
+- Hors ligne, `user://couronne.txt` contient `player`, `bot` ou rien. Une partie abandonnée avant la fin n'y change rien.
 - En ligne, c'est le serveur qui fournit les porteurs : `Crown.give(sim, numéros)`, ou `--crown=1,2` pour `src/net/server_main.gd`. Il ne les enchaîne pas encore tout seul (une partie par lancement).
 
 | Pour changer | Modifier |

@@ -139,6 +139,11 @@ func members(team: int) -> Array[Fighter]:
 	return fighters.slice(team * team_size, (team + 1) * team_size)
 
 
+## Les numéros de l'équipe de ce combattant, le sien compris.
+func team_ids(f: Fighter) -> Array:
+	return members(f.team).map(func(m: Fighter) -> int: return m.id)
+
+
 ## Nombre d'équipes encore debout (en solo : les survivants).
 func teams_alive() -> int:
 	return alive_count - _extras(_standing({}))

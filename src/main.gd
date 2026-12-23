@@ -307,10 +307,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_loading.visible = false
 
 
-## Hors ligne : la partie qui commence a consommé la couronne ; la prochaine ira au
-## gagnant, à un bot dès que mon équipe est éliminée.
+## Hors ligne : la prochaine couronne ira au gagnant, donc à un bot dès que mon équipe est
+## éliminée. Une partie abandonnée avant ne change rien.
 func _follow_crown() -> void:
-	_remember_winner("")
 	client.match_over.connect(func(_id: int) -> void:
 		_remember_winner(Crown.PLAYER if client.won() else Crown.BOT))
 	client.fighter_died.connect(func(_id: int, _by: int, _cause: String, _rank: int) -> void:

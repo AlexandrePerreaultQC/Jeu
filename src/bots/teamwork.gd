@@ -22,6 +22,7 @@ const TOO_CLOSE := 2.0        ## plus près : on s'écarte
 const FOLLOW_RUN := 8.0       ## plus loin : on court
 const LEASH := 30.0           ## plus loin, on rejoint le meneur avant de se battre
 const FLEE_LEASH := 25.0      ## blessé et plus loin, on fuit vers le meneur
+const FLEE_THROUGH := -0.8    ## cosinus : sauf si la menace est juste entre les deux
 const ENGAGE_REACH := 20.0    ## on ne s'en prend de soi-même qu'à qui est aussi près du meneur
 const ASSIST_REACH := 25.0    ## on aide contre un ennemi aussi près du meneur, au plus
 const ASSIST_SECONDS := 6.0   ## durée pendant laquelle un coup échangé désigne un ennemi
