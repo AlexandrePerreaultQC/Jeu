@@ -20,6 +20,7 @@ const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const Crown := preload("res://src/game/crown.gd")
 const Spectator := preload("res://src/player/spectator.gd")
 const Records := preload("res://src/game/records.gd")
+const NextMatch := preload("res://src/game/next_match.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -37,6 +38,7 @@ var crown_memory := "" ## qui a gagné la partie précédente (crown.gd)
 var _keep_saves := false ## écrire sur le disque (couronne, records) : le jeu, pas un test
 var records := {}         ## records personnels (records.gd)
 var _recorded := false    ## la partie en cours y est déjà comptée
+var _next := NextMatch.new() ## la partie suivante, préparée d'avance
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
 var _link: RefCounted
@@ -144,17 +146,47 @@ func _random_seed() -> int:
 	return _rng.randi_range(1, 999999)
 
 
-## Remplace l'île courante. Sans effet si une génération est déjà en cours.
+## Remplace l'île courante par celle de ce numéro. Sans effet si une génération est déjà
+## en cours.
 func new_island(seed_value: int) -> void:
 	if _thread != null:
 		return
+	_next.discard()
+	_leave_island()
+	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
+	_thread = Thread.new()
+	_thread.start(_generate.bind(seed_value, match_seed, match_mode, crown_memory))
+
+
+func _leave_island() -> void:
 	_free_island()
 	_loading.visible = true
 	_loading_label.text = "Génération de l'île…"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
-	_thread = Thread.new()
-	_thread.start(_generate.bind(seed_value, match_seed, match_mode, crown_memory))
+
+
+## Une île au hasard : celle préparée pendant l'écran de fin, s'il y en a une.
+func _next_island() -> void:
+	if _thread != null:
+		return
+	if not _next.pending():
+		new_island(_random_seed())
+		return
+	_leave_island()
+	_thread = _next.take([match_mode, crown_memory],
+			_rehost.bind(_random_seed(), match_mode, crown_memory))
+
+
+## Exécuté dans le fil : le mode ou la couronne ont changé depuis la préparation.
+func _rehost(prepared: Dictionary, match_seed: int, rules_mode: String, crowned: String) -> Dictionary:
+	prepared.server = _host(prepared.data, match_seed, rules_mode, crowned)
+	return prepared
+
+
+func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: String) -> MatchServer:
+	var host := MatchServer.new()
+	host.start(island, match_seed, 1, rules_mode, crowned)
+	return host
 
 
 ## Exécuté dans le fil : aucune manipulation de la scène ici.
@@ -165,8 +197,7 @@ func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: St
 		map = _view_script.map_image(island)
 	var host: MatchServer = null
 	if match_seed != 0:
-		host = MatchServer.new()
-		host.start(island, match_seed, 1, rules_mode, crowned)
+		host = _host(island, match_seed, rules_mode, crowned)
 	return {"data": island, "map": map, "server": host}
 
 
@@ -327,6 +358,8 @@ func _record() -> void:
 		Records.save_records(records)
 	_hud.records_text = Records.summary(records, match_mode)
 	_hud.new_records = result.news
+	_next.prepare([match_mode, crown_memory],
+			_generate.bind(_random_seed(), _random_seed(), match_mode, crown_memory))
 
 
 func _remember_winner(memory: String) -> void:
@@ -338,7 +371,7 @@ func _remember_winner(memory: String) -> void:
 ## Autre mode choisi à l'écran de fin.
 func _on_mode_chosen(key: String) -> void:
 	match_mode = key
-	new_island(_random_seed())
+	_next_island()
 
 
 ## Position refusée par le serveur : on replace le joueur sans tourner sa caméra.
@@ -438,7 +471,7 @@ func _restart_pressed() -> void:
 		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
 		_notice.visible = true
 		return
-	new_island(_random_seed())
+	_next_island()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -449,6 +482,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	_next.discard()
 	if _thread != null:
 		_thread.wait_to_finish()
 		_thread = null

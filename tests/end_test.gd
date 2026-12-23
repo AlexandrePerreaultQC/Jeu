@@ -176,10 +176,15 @@ func _test_watch_solo() -> void:
 			"écran de fin sans statistiques")
 	_check(hud._end_stats._records.text.contains("parties jouées"), "records absents")
 	_check(not _main._keep_saves, "un test écrirait les records du joueur")
+	_check(_main._next.pending(), "pas de partie préparée pendant l'écran de fin")
+	var old: RefCounted = _main.server
 	_press(KEY_R)
 	await _frames(3)
-	_check(_main._thread != null, "R après la partie sans effet")
+	_check(_main._thread != null and not _main._next.pending(), "R après la partie sans effet")
 	await _loaded()
+	_check(_main.server != old and _main.server.sim.tick < 100 and _main.server.sim.winner_id == 0,
+			"la partie préparée n'est pas neuve")
+	await _test_next_mode()
 
 
 func _test_watch_duo() -> void:
@@ -200,3 +205,13 @@ func _test_watch_duo() -> void:
 	_press(KEY_V)
 	await _frames(20)
 	_check(_watched() > 2 and not _main._hud._end.visible, "duo éliminé : pas de vue de la partie")
+
+
+## Partie préparée en solo, puis Duo choisi à l'écran de fin : même île, partie refaite.
+func _test_next_mode() -> void:
+	_main._next.prepare(["solo", _main.crown_memory],
+			_main._generate.bind(7, 3, "solo", _main.crown_memory))
+	_main._on_mode_chosen("duo")
+	await _loaded()
+	_check(_main.data.seed_value == 7 and _main.server.sim.mode == "duo",
+			"changement de mode : île %d, mode %s" % [_main.data.seed_value, _main.server.sim.mode])
