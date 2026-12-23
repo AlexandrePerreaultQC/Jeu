@@ -43,6 +43,7 @@ func update() -> void:
 		var every := AWAKE_THINK
 		if not f.awake:
 			every = ASLEEP_FIGHT if brain.in_combat() else ASLEEP_THINK
+		brain.team.track(sim)
 		if (sim.tick + f.id) % every == 0:
 			brain.think(sim, nav)
 		var dt: float = sim.step_dt(f)
@@ -53,6 +54,8 @@ func update() -> void:
 ## Transmet aux bots les coups et les tirs partis au tic précédent.
 func _hear() -> void:
 	for e: Dictionary in sim.events:
+		if (e.t == "hurt" or e.t == "blocked") and sim.team_size > 1:
+			_tell_teams(e.id, e.by)
 		if e.t == "attack":
 			var other := sim.being(e.id)
 			var own: BotBrain = brains.get(e.id)
@@ -70,3 +73,14 @@ func _hear() -> void:
 				var brain: BotBrain = brains.get(f.id)
 				if brain != null and f.alive and not f.human:
 					brain.on_arrow(sim, sim.being(e.by), e.from, e.dir, e.speed)
+
+
+## Un coup échangé : les coéquipiers de la victime et de l'auteur l'apprennent.
+func _tell_teams(victim: int, by: int) -> void:
+	for id: int in [victim, by]:
+		if id < 1 or id > sim.fighters.size():
+			continue
+		for mate in sim.members(sim.being(id).team):
+			var brain: BotBrain = brains.get(mate.id)
+			if brain != null and mate.alive and not mate.human:
+				brain.team.hear(sim, mate, victim, by)
