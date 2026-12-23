@@ -28,6 +28,7 @@ const Wardrobe := preload("res://src/ui/wardrobe.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
 const TrainingPanel := preload("res://src/ui/training_panel.gd")
 const TrainingMemory := preload("res://src/training/training_memory.gd")
+const SoundSystem := preload("res://src/audio/sound_system.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -59,6 +60,7 @@ var _link: RefCounted
 var _match_view: Node3D
 var _spectator: Spectator ## regarder la partie après la mort
 var _ambience: Ambience
+var _sound: SoundSystem
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
 var _loading_label: Label
@@ -74,6 +76,9 @@ var _confirm_until := 0
 
 func _ready() -> void:
 	_rng.randomize()
+	_sound = SoundSystem.new() # avant les écrans : leurs boutons cliquent
+	_sound.configure(get_tree().current_scene == self)
+	add_child(_sound)
 	if ResourceLoader.exists(VIEW_PATH):
 		var script: GDScript = load(VIEW_PATH)
 		if script.can_instantiate():
@@ -420,6 +425,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 		add_child(_ambience)
 		_ambience.setup(data, _view, weather)
 
+	_sound.attach(data, client, player, _ambience)
+
 	_hud = Hud.new()
 	_hud.can_choose = mode == Mode.OFFLINE
 	_hud.training = training
@@ -532,6 +539,7 @@ func _add_missing_lights() -> void:
 func _free_island() -> void:
 	_confirm_until = 0
 	_notice.visible = false
+	_sound.detach()
 	for node: Node in [_training_panel, _spectator, _hud, _ambience, _match_view, player, _view]:
 		if node != null:
 			remove_child(node)

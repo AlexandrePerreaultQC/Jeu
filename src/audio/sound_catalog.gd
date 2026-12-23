@@ -317,6 +317,18 @@ const STEPS := {
 	"run": {"gain": 1.0, "reach": 1.25},
 	"run_speed": 5.5,
 }
+## Sol (surface.gd) -> son du pas. L'allure change la cadence, le volume et la portée.
+const STEP_SURFACES := {"grass": "step_grass", "sand": "step_sand", "stone": "step_stone",
+		"wood": "step_wood", "water": "step_water"}
+## Gestes et événements : quel son, pour quoi.
+const EVENTS := {
+	"roll": "roll", "draw": "bow_draw", "block": "block", "parry": "parry",
+	"guard_break": "guard_break", "headshot": "headshot", "stuck": "arrow_stick",
+	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
+	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
+	"click": "click",
+}
+const MIST_HURT_GAIN := 0.5 ## la brume blesse chaque seconde : en sourdine
 ## Sabots : du plus lent au plus rapide ; « up_to » : vitesse maximale de l'allure,
 ## « every » : mètres par foulée.
 const GAITS: Array[Dictionary] = [

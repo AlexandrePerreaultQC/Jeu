@@ -13,6 +13,7 @@ const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
 const EndStats := preload("res://src/ui/end_stats.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Crown := preload("res://src/game/crown.gd")
+const SoundSettings := preload("res://src/audio/sound_settings.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
 const DROP_MARKS := {30: 7.0, 50: 5.0}
@@ -174,10 +175,12 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
 		client.heal_refused.connect(_on_heal_refused)
 		_horn = AudioStreamPlayer.new()
+		_horn.bus = SoundSettings.EFFECTS
 		_horn.stream = ding(330.0, 1.2, 2.5)
 		_horn.volume_db = -6.0
 		add_child(_horn)
 		_head_sound = AudioStreamPlayer.new()
+		_head_sound.bus = SoundSettings.EFFECTS
 		_head_sound.stream = ding()
 		_head_sound.volume_db = -8.0
 		add_child(_head_sound)
