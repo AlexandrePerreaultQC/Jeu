@@ -21,10 +21,10 @@
 À placer après l'étape 2, sans l'interrompre. Ordre proposé entre parenthèses (étape).
 
 - **Système de combat** (3, en premier) : barre d'endurance, roulade, blocage, deux ensembles d'armes changés en un clic.
-- **Chevaux** (3) : près des plages, plus lents et moins résistants ; dans les hautes terres, meilleurs, parfois en armure.
-- **Marchands** (3) : échange d'objets.
+- **Chevaux** (fait, voir `creatures.md`) : près des plages, plus lents et moins résistants ; dans les hautes terres, meilleurs, parfois en armure.
+- **Marchands** (fait, voir `creatures.md`) : échange d'objets.
 - **Animaux et habitants par zone** (fait, voir `creatures.md`).
-- **Habitants reconnaissables** (fait, voir `creatures.md` ; restent les marchands qui échangent) : fermiers, gardes, marchands visiblement différents des joueurs. Les bots qui remplacent des joueurs leur ressemblent.
+- **Habitants reconnaissables** (fait, voir `creatures.md`) : fermiers, gardes, marchands visiblement différents des joueurs. Les bots qui remplacent des joueurs leur ressemblent.
 - **Réputation** (fait, voir `creatures.md`) : les gardes n'attaquent pas les joueurs par défaut ; pris à voler, tous les gardes te cherchent pour te tuer. Tuer un autre joueur n'est pas un crime.
 - **Soins** (fait, voir `soins.md`) : bandages, nourriture, potions, avec un temps d'utilisation vulnérable.
 - **Inventaire limité** (fait, voir `soins.md`) : nombre maximal d'objets, sans notion de poids.

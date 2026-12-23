@@ -1,5 +1,5 @@
 extends SceneTree
-## Images de la vraie partie : invitation à monter, galop, coup en selle, autres cavaliers.
+## Images de la vraie partie : marchands, invitation à monter, galop, coup en selle, cavaliers.
 ## xvfb-run -a -s "-screen 0 1280x720x24" godot --audio-driver Dummy --rendering-driver opengl3 \
 ##     --resolution 1280x720 --path . -s tools/capture_riding.gd -- --seed=1 --out=captures
 
@@ -29,6 +29,20 @@ func _run() -> void:
 	var place := _flat_place(main)
 	main.player.place(place, place + Vector3(0, 0, -30))
 	f.pos = place
+	# Un colporteur, puis un riche marchand, panneau d'échange ouvert.
+	f.supplies = {"bandage": 3, "food": 3}
+	f.weapons[0] = "axe"
+	for kind: String in ["pedlar", "merchant"]:
+		var seller: RefCounted = sim.population._add(sim, kind, Vector2(place.x + 0.9, place.z - 2.4), 950, 0)
+		seller.span_ticks = 1
+		await _shot("troc_%s_invite" % kind, 10)
+		main.player.trading = true
+		await _shot("troc_%s" % kind, 10)
+		main.player.trading = false
+		seller.alive = false
+		sim.population._cells[seller.cell].erase(seller)
+		await _shot("troc_vide", 20)
+	f.supplies = {}
 	# Les quatre montures en rang devant le joueur, et deux autres cavaliers.
 	var kinds := Catalog.KINDS.keys().filter(func(k: String) -> bool: return not Riding.stats(k).is_empty())
 	for k in kinds.size():
