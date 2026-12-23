@@ -92,4 +92,18 @@ const PLACES := {
 		"loot": {"each": [], "random": 2, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
 				"chest_sector": 0},
 	},
+	"bandit_camp": {
+		"name": "Camp de bandits", "count": 3,
+		"late": true,
+		"buildings": [["bandit_camp", Vector2.ZERO, 0.0]],
+		"pad": Vector2(17.0, 16.0),
+		"zones": [[0.27, 0.55]],
+		"gap": {"village": 55.0, "road": 18.0, "river": 14.0, "spawn": 90.0, "castle": 210.0, "place": 90.0},
+		"height": [2.5, 90.0], "slope": 0.21, "forest": true, "clear": 13.0,
+		# Le chef et deux hommes, parfois un quatrième qui guette devant.
+		"crew": [["bandit_chief", Vector2(0.0, -1.2), 1.0], ["bandit", Vector2(-1.8, 1.8), 1.0],
+				["bandit", Vector2(3.0, 3.0), 1.0], ["bandit", Vector2(3.5, 8.6), 0.5]],
+		"loot": {"each": [], "random": 0, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [2, 3],
+				"chest_sector": 1},
+	},
 }

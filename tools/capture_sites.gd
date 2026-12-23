@@ -13,7 +13,7 @@ const ResidentView := preload("res://src/view/resident_view.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 
 const CLEAR := {"rain": 0.0, "fog": 0.0, "cloud": 0.12, "kind": "clair"}
-const KINDS := ["ruin_tower", "ruin_chapel", "wreck"]
+const KINDS := ["ruin_tower", "ruin_chapel", "wreck", "bandit_camp"]
 
 var _viewport: SubViewport
 var _camera: Camera3D

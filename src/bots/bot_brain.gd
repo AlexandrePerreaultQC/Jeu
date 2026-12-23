@@ -26,6 +26,8 @@ const HIDDEN_TRACK := 10.0  ## ou d'un peu plus loin par celui qui le suivait
 const HEAL_UNDER := 50.0
 const FLEE_UNDER := 25.0
 const EARLY_FLEE := 30.0      ## rupture du combat en début de partie, même sans bandage
+const CAMP_HP := 60.0        ## vie qu'il faut pour se risquer près de bandits
+const CAMP_DANGER := 26.0    ## rayon autour d'un bandit où un bot faible ne va rien chercher
 const BOSS_HP := 35.0        ## vie et armure qu'il faut pour affronter la garnison du château
 const BOSS_ARMOR := 1
 const BOSS_CORNERED := 3.0   ## plus près, trop tard pour fuir : on se bat
@@ -562,8 +564,16 @@ func _armed() -> bool:
 
 
 func _shuns(other: Fighter) -> bool:
-	return other.kind != "" and other.stats.has("domain") \
-			and (f.hp < BOSS_HP or f.armor < BOSS_ARMOR or not _armed())
+	if other.kind == "":
+		return false
+	if other.stats.get("outlaw", false):
+		return _frail()
+	return other.stats.has("domain") and (f.hp < BOSS_HP or f.armor < BOSS_ARMOR or not _armed())
+
+
+## Trop faible pour des bandits : blessé, désarmé, ou sans rien pour se protéger.
+func _frail() -> bool:
+	return f.hp < CAMP_HP or (f.armor < 1 and f.shield < 1) or not _armed()
 
 
 ## Choisit l'ennemi visible le plus proche (l'ancien garde un avantage).
@@ -906,7 +916,8 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 			if _ignored.get(candidate.id, 0.0) > sim.time or not team.may_take(candidate):
 				continue
 			var p := _flat(candidate.pos)
-			if p.length() > float(sim.mist.radius):
+			if p.length() > float(sim.mist.radius) \
+					or (_frail() and sim.population.outlaws_near(p, CAMP_DANGER)):
 				continue
 			var score := _worth(candidate) / (pos.distance_to(p) + 6.0)
 			if score > best:
@@ -1031,7 +1042,8 @@ func _find_chest(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 			var gap := pos.distance_to(other.stand)
 			if gap < best and not other.open and _ignored_chests.get(other.id, 0.0) <= sim.time \
 					and absf(other.pos.y - f.pos.y) < 4.0 and team.may_open(other) \
-					and (other.stand as Vector2).length() < float(sim.mist.radius):
+					and (other.stand as Vector2).length() < float(sim.mist.radius) \
+					and not (_frail() and sim.population.outlaws_near(other.stand, CAMP_DANGER)):
 				best = gap
 				chest = other
 		if chest.is_empty():

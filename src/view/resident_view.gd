@@ -7,6 +7,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const STRAW := Color(0.88, 0.74, 0.40)
 const HAIR := Color(0.27, 0.17, 0.10)
 const FUR := Color(0.88, 0.84, 0.76)
+const RED := Color(0.72, 0.09, 0.07) ## la couleur des bandits
 
 const BAR := 10 ## crans de la barre de vie du seigneur
 const TELL := Color(1.0, 0.16, 0.08, 0.38)
@@ -157,6 +158,15 @@ func _add_outfit(mb: MeshBuilder, level: int) -> void:
 			for z: float in [-0.235, 0.205]:
 				mb.box(id, Vector3(-0.19, 0.62, z), Vector3(0.19, 1.42, z + 0.03), _tunic)
 			mb.box(id, Vector3(-0.19, 1.14, -0.248), Vector3(0.19, 1.24, -0.23), LootView.GOLD)
+		"bandit", "bandit_chief": # ceinture et épaule rouges, baudrier
+			mb.box(id, Vector3(-0.27, 0.86, -0.24), Vector3(0.27, 1.0, 0.23), RED)
+			mb.box(id, Vector3(0.14, 0.62, -0.25), Vector3(0.25, 0.9, -0.2), RED.darkened(0.15))
+			mb.blob(Vector3(-0.36, 1.45, 0.0), Vector3(0.16, 0.11, 0.18), RED)
+			mb.hexa(id, [Vector3(-0.25, 0.98, -0.23), Vector3(-0.13, 0.98, -0.23), Vector3(-0.13, 0.98, -0.19), Vector3(-0.25, 0.98, -0.19)],
+					[Vector3(0.13, 1.45, -0.23), Vector3(0.25, 1.45, -0.23), Vector3(0.25, 1.45, -0.19), Vector3(0.13, 1.45, -0.19)], LEATHER)
+			if _kind == "bandit_chief": # col de fourrure et cape courte
+				mb.box(id, Vector3(-0.33, 1.38, -0.21), Vector3(0.33, 1.52, 0.23), FUR.darkened(0.45))
+				mb.box(id, Vector3(-0.3, 0.55, 0.2), Vector3(0.3, 1.42, 0.27), RED.darkened(0.25))
 		"lord": # cape, col de fourrure, épaulières et plastron d'or
 			var cape: Color = Catalog.KINDS[_kind].look.cape
 			mb.hexa(id, [Vector3(-0.44, 0.22, 0.34), Vector3(0.44, 0.22, 0.34), Vector3(0.44, 0.22, 0.40), Vector3(-0.44, 0.22, 0.40)],
@@ -196,6 +206,17 @@ func _add_face(mb: MeshBuilder) -> void:
 						Vector3(-0.05, 0, -0.06), Vector3(0.05, 0.38, 0.1), _tunic.lightened(0.12))
 			else:
 				mb.box(id, Vector3(-0.03, 1.9, -0.1), Vector3(0.03, 2.0, 0.14), _tunic)
+		"hood", "hood_chief": # capuchon noir et foulard rouge sur le visage
+			var cloth: Color = _tunic.darkened(0.35)
+			mb.box(id, Vector3(-0.2, 1.72, -0.2), Vector3(0.2, 1.86, 0.2), cloth)
+			mb.box(id, Vector3(-0.2, 1.45, 0.05), Vector3(0.2, 1.72, 0.2), cloth)
+			for side: float in [-1.0, 1.0]:
+				mb.box(id, Vector3(side * 0.18 - 0.03, 1.45, -0.18), Vector3(side * 0.18 + 0.03, 1.75, 0.08), cloth)
+			mb.cone(id, Vector3(0, 1.84, 0.09), 0.14, 0.0, 0.2, 6, cloth)
+			mb.box(id, Vector3(-0.165, 1.45, -0.175), Vector3(0.165, 1.59, -0.13), RED)
+			if Catalog.KINDS[_kind].look.hat == "hood_chief":
+				mb.box(Transform3D(Basis(Vector3.RIGHT, 0.6), Vector3(0, 1.86, 0)),
+						Vector3(-0.025, 0, -0.03), Vector3(0.025, 0.42, 0.04), RED)
 		"velvet": # béret à plume
 			mb.cone(id, Vector3(0, 1.76, 0.02), 0.25, 0.29, 0.06, 9, _tunic.darkened(0.25))
 			mb.cone(id, Vector3(0, 1.82, 0.02), 0.29, 0.13, 0.07, 9, _tunic)

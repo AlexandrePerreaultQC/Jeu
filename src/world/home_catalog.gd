@@ -183,4 +183,27 @@ const HOMES := {
 		],
 		"spots": [Vector2(-1.2, 0.0), Vector2(1.2, 1.4), Vector2(0.0, -2.6), Vector2(-0.6, 3.0)],
 	},
+	# Palissade ouverte sur le devant, trois tentes contre elle, un feu et un fanion.
+	"bandit_camp": {
+		"size_min": Vector3(14.0, 6.0, 13.0), "size_max": Vector3(14.0, 6.0, 13.0),
+		"wall": 0.35, "door_at": 0.0, "door_w": 4.4, "door_h": 3.0,
+		"floor_color": Color(0.46, 0.36, 0.23), "map_color": Color(0.55, 0.16, 0.12),
+		"blocks": [
+			["wood", -7.0, 6.15, -2.2, 6.5, 2.2], ["wood", 2.2, 6.15, 7.0, 6.5, 2.2],
+			["wood", -7.0, -2.2, -6.65, 6.15, 2.2], ["wood", -7.0, -6.5, -6.65, -5.0, 1.3],
+			["wood", 6.65, -6.5, 7.0, 2.4, 2.2], ["wood", 6.65, 4.6, 7.0, 6.15, 1.6],
+			["wood", -4.0, -6.5, 6.65, -6.15, 2.2],
+			["tent", -6.4, -1.4, -3.9, 1.8], ["tent", 4.0, -3.4, 6.4, -0.2],
+			["tent", -3.6, -5.9, -0.4, -3.7],
+			["beam", -2.5, 6.2, -2.2, 6.5, 6.0],
+		],
+		"furniture": [
+			["campfire", Vector2.ZERO, Vector2(2.5, 0.9), Vector3(1.2, 0.45, 1.2)],
+			["chest", Vector2.ZERO, Vector2(2.4, -5.95), Vector3(1.2, 0.65, 0.8)],
+			["crate", Vector2.ZERO, Vector2(-6.55, 3.4), Vector3(0.9, 0.9, 0.9)],
+			["crate", Vector2.ZERO, Vector2(5.6, 3.6), Vector3(0.9, 0.7, 0.9)],
+			["barrel", Vector2.ZERO, Vector2(4.3, -5.95), Vector3(0.75, 0.95, 0.75)],
+		],
+		"spots": [Vector2(-1.8, -1.0), Vector2(1.8, -1.6), Vector2(0.0, -2.8), Vector2(-1.8, 2.2)],
+	},
 }
