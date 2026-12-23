@@ -31,6 +31,16 @@ const GRASS_DETAIL := 70.0     ## au-delà, moins de brins
 const GRASS_RANGE := 260.0     ## au-delà des silhouettes détaillées : on reste couvert de loin
 const GRASS_BLADES := [220, 60] ## brins par touffe, de près et de loin
 const TREE_DETAIL := 450.0     ## au-delà, les arbres sont simplifiés
+## Teintes qui multiplient la couleur d'un arbre (tronc compris), pour qu'ils ne soient
+## pas tous pareils. Seule la couleur change : les formes cachent ce qu'elles cachaient.
+const TREE_TINTS := {
+	"oak": [Color(1.0, 1.0, 1.0), Color(1.28, 1.08, 0.72), Color(0.78, 0.88, 0.90),
+			Color(1.10, 0.92, 0.62), Color(0.90, 1.02, 0.82)],
+	"pine": [Color(1.0, 1.0, 1.0), Color(0.82, 0.86, 1.02), Color(1.18, 1.05, 0.80)],
+	"palm": [Color(1.0, 1.0, 1.0), Color(1.14, 1.03, 0.80)],
+	"rock": [Color(1.0, 1.0, 1.0), Color(1.08, 1.02, 0.92), Color(0.88, 0.90, 0.94)],
+}
+const TREE_GROVE := 45.0 ## mètres : les arbres voisins tirent vers la même teinte
 const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
 const DOOR_ANGLE := 1.54
 const PALM_HEIGHT := 5.8
@@ -950,8 +960,7 @@ func _build_vegetation() -> void:
 				var t: Dictionary = list[k]
 				var basis := Basis(Vector3.UP, t.rot).scaled(Vector3.ONE * t.scale)
 				multi.set_instance_transform(k, Transform3D(basis, t.pos - centre))
-				var shade := 0.88 + 0.24 * fposmod(t.rot * 7.31, 1.0)
-				multi.set_instance_color(k, Color(shade, shade, shade * 0.95))
+				multi.set_instance_color(k, _tree_tint(kind, t))
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = multi
 			node.position = centre
@@ -973,6 +982,18 @@ func _build_vegetation() -> void:
 			var shape: CylinderShape3D = trunk_shapes[id]
 			var lift := 0.35 * size if kind == "rock" else shape.height * 0.5
 			_collide(_chunk(t.pos).body, shape, Transform3D(Basis.IDENTITY, t.pos + Vector3(0, lift, 0)))
+
+
+## Teinte d'un arbre : celle de son bosquet, parfois la sienne, plus une clarté propre.
+static func _tree_tint(kind: String, t: Dictionary) -> Color:
+	var tints: Array = TREE_TINTS[kind]
+	var grove := Vector2i((Vector2(t.pos.x, t.pos.z) / TREE_GROVE).floor())
+	var pick := hash(grove)
+	if fposmod(t.rot * 3.77, 1.0) < 0.3: # quelques isolés
+		pick = int(t.rot * 1000.0)
+	var tint: Color = tints[posmod(pick, tints.size())]
+	var shade := 0.86 + 0.26 * fposmod(t.rot * 7.31, 1.0)
+	return Color(tint.r * shade, tint.g * shade, tint.b * shade * 0.95)
 
 
 ## Trois boules cabossées ; assez haut et touffu pour cacher un homme debout.
