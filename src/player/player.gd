@@ -217,6 +217,11 @@ func shield_anchor() -> Node3D:
 	return _shield
 
 
+## Traverse tout, pour suivre un allié une fois mort.
+func set_ghost(on: bool) -> void:
+	collision_mask = 0 if on or flying else 1
+
+
 func set_flying(value: bool) -> void:
 	flying = value
 	velocity = Vector3.ZERO

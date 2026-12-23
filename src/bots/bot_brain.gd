@@ -745,6 +745,10 @@ func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
 				and nav.straight_clear(pos, pos + to.limit_length(14.0)):
 			_direct(pos + to.limit_length(14.0))
 			return
+		# Trop loin de lui : on le rejoint plutôt que de fuir seul, sauf à travers la menace.
+		if to.length() > Teamwork.FLEE_LEASH and to.normalized().dot(away) > -0.8 \
+				and _approach(nav, pos, pos + to):
+			return
 	for turn: float in [0.0, 0.6, -0.6, 1.3, -1.3, 2.0, -2.0]:
 		var target := pos + away.rotated(turn * _strafe) * 14.0
 		if target.length() < float(sim.mist.radius) and nav.straight_clear(pos, target):

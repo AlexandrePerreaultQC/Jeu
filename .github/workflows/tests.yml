@@ -66,6 +66,9 @@ jobs:
       - name: Couronne
         run: '"$GODOT" --headless --path . -s tests/crown_test.gd'
 
+      - name: Écran de fin
+        run: '"$GODOT" --headless --path . -s tests/end_test.gd'
+
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 

@@ -240,11 +240,12 @@ func _follow_ally(delta: float) -> void:
 		if mate.alive:
 			var to: Vector3 = mate.pos
 			var near := player.global_position.distance_to(to) < SPECTATE_JUMP
-			player.collision_mask = 0
+			player.set_ghost(true)
 			player.velocity = Vector3.ZERO
 			player.global_position = player.global_position.lerp(to,
 					minf(delta * SPECTATE_SMOOTH, 1.0)) if near else to
 			return
+	player.set_ghost(false) # l'allié est tombé à son tour : le sol nous retient de nouveau
 
 
 func _show_island(island: IslandData, map: Image) -> void:

@@ -284,7 +284,7 @@ func _drive(server: MatchServer) -> void:
 	var nearest := 30.0
 	for other in sim.fighters_near(f.pos, 30.0):
 		var dist := f.pos.distance_to(other.pos)
-		if other != f and dist < nearest \
+		if other != f and not Fighter.allied(f, other) and dist < nearest \
 				and sim.ground.line_clear(f.pos + Vector3.UP * 1.4, other.pos + Vector3.UP * 1.4):
 			enemy = other
 			nearest = dist

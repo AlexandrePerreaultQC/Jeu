@@ -24,6 +24,7 @@ declare -A CMD=(
 	[team]="-s tests/team_test.gd"
 	[tracks]="-s tests/tracks_test.gd"
 	[crown]="-s tests/crown_test.gd"
+	[fin]="-s tests/end_test.gd"
 	[aim]="--fixed-fps 60 -s tests/aim_test.gd"
 )
 want=()
@@ -35,7 +36,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(iles bots monde monde2 rules combat creatures riding trading places team tracks crown net view aim walk stealth)
+	want=(iles bots monde monde2 rules combat creatures riding trading places team fin tracks crown net view aim walk stealth)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -54,9 +55,9 @@ elif [ "$MODE" = rapide ]; then
 			src/creatures/*) sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1 ;;
 			src/game/*|src/net/*) sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[net]=1; sel[parties]=1 ;;
 			src/bots/*) sel[tracks]=1; sel[team]=1; sel[places]=1; sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
-			src/ui/*) sel[crown]=1; sel[view]=1; sel[aim]=1 ;;
+			src/ui/*) sel[fin]=1; sel[crown]=1; sel[view]=1; sel[aim]=1 ;;
 			src/view/*|shaders/*) sel[tracks]=1; sel[crown]=1; sel[view]=1 ;;
-			src/player/*|src/main.*) sel[stealth]=1; sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1 ;;
+			src/player/*|src/main.*) sel[fin]=1; sel[stealth]=1; sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1 ;;
 			tests/combat_test.gd) sel[combat]=1 ;;
 			tests/world_test.gd) sel[monde]=1 ;;
 			tests/creatures_test.gd) sel[tracks]=1; sel[crown]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[team]=1 ;;
@@ -64,6 +65,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/team_test.gd) sel[team]=1 ;;
 			tests/tracks_test.gd) sel[tracks]=1 ;;
 			tests/crown_test.gd) sel[crown]=1 ;;
+			tests/end_test.gd) sel[fin]=1 ;;
 			tests/trading_test.gd) sel[trading]=1 ;;
 			tests/riding_test.gd) sel[riding]=1 ;;
 			tests/rules_test.gd) sel[rules]=1 ;;
