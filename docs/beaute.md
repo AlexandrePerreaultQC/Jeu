@@ -42,7 +42,7 @@ crépuscule très sombre ; la brume de la zone teint tout en violet (voulu).
 | Falaises | Couleur selon la pente de chaque facette, éclats et bancs de pierre, pierres au pied |
 | Arbres | Teintes par bosquet (la forme ne change pas) |
 
-Restent : le mémo des touches, les maisons en aplats, le sol vide des bourgs et de la cour.
+Les défauts 6 à 8 sont traités plus bas.
 
 Coût mesuré à la même place (rendu logiciel, 1280x720) : appels de dessin −2 % environ,
 triangles +1 à 2 %, temps par image entre −3 % et +5 %.
@@ -66,6 +66,12 @@ d'ombre et disparaît au-delà de 130 m ; colombages, chaînages, lucarnes et ba
 Pavés (bourgs riches, place des bourgs moyens, cour), terre battue ou dalles devant les
 portes, charrettes, foin, tonneaux, caisses, bois, étals, râteliers, allées, tapis et
 bannières (détails dans `monde.md`).
+
+## Corrigé (défaut 6 : mémo des touches)
+
+L'essentiel tient en cinq lignes à gauche, sous le nom de la zone, sur fond discret, pendant
+12 s. **F1** montre toutes les touches (et les cache) ; la carte les fait revenir et se décale.
+Réglages : `HELP_*` et `MATCH_HELP` dans `src/ui/hud.gd`.
 
 ## Où changer quoi
 
