@@ -149,7 +149,9 @@ func _read(msg: Dictionary) -> void:
 			my_id = msg.id
 			island_seed = msg.seed
 			match_seed = msg.match_seed
-			mode = msg.get("mode", Rules.DEFAULT_MODE)
+			var wanted: Variant = msg.get("mode")
+			mode = wanted if typeof(wanted) == TYPE_STRING and Rules.MODES.has(wanted) \
+					else Rules.DEFAULT_MODE
 			if my_look != "" and _link != null:
 				_link.send({"k": "look", "v": my_look})
 		"looks":

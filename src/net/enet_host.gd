@@ -6,6 +6,7 @@ extends RefCounted
 
 const NetRules := preload("res://src/net/net_rules.gd")
 const Codec := preload("res://src/net/codec.gd")
+const Rules := preload("res://src/game/rules.gd")
 
 const UNRELIABLE_MAX := 1350 ## au-delà de la MTU, un paquet fragmenté se perd trop souvent
 
@@ -92,7 +93,12 @@ func kick(id: int) -> void:
 func poll(now := -1) -> void:
 	if _peer == null:
 		return
-	_now = now if now >= 0 else Time.get_ticks_msec()
+	var at := now if now >= 0 else Time.get_ticks_msec()
+	# Le serveur a gelé : les joueurs ont continué d'avancer pendant ce temps.
+	var lost := (at - _now) / 1000.0 - Rules.TICK * NetRules.MAX_TICKS
+	if server != null and lost > 0.0:
+		server.sim.excuse_stall(lost)
+	_now = at
 	_peer.poll()
 	var read := 0
 	while read < NetRules.MAX_PER_POLL and _peer.get_available_packet_count() > 0:
@@ -145,6 +151,9 @@ func flush() -> void:
 
 
 func _put(id: int, msg: Dictionary) -> void:
+	# Coupé, mais pas encore signalé (plusieurs départs dans la même image).
+	if _peer.get_peer(id).get_state() != ENetPacketPeer.STATE_CONNECTED:
+		return
 	var bytes := var_to_bytes(msg)
 	# Les gros instantanés partent sur leur propre canal : ils ne
 	# retardent pas les événements.

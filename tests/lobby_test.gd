@@ -133,8 +133,11 @@ func _run() -> void:
 		return
 	_test_lobby()
 	_test_hostile_lobby()
+	_test_profiles_and_kick()
+	_test_client_checks()
 	_test_match()
 	_test_walls()
+	_test_stall()
 	_test_return_and_leave()
 	_finish()
 
@@ -261,6 +264,95 @@ func _test_hostile_lobby() -> void:
 	for peer in many:
 		peer.close()
 	_check(_wait(func() -> bool: return _room._gates.size() == 2), "connexions non libérées : %d" % _room._gates.size())
+
+
+## Changements de nom en rafale : un par seconde au plus, annonces groupées, dernier
+## choix gardé ; puis l'hôte retire un joueur.
+func _test_profiles_and_kick() -> void:
+	var host := _players[0]
+	var zoe := _players[2]
+	var renamer := _join("Ren")
+	var other := _join("Autre")
+	_check(_wait(func() -> bool: return host.players.size() == 5), "arrivées")
+	var seen := [0]
+	var count := func() -> void: seen[0] += 1
+	host.lobby_changed.connect(count)
+	var start := Time.get_ticks_msec()
+	var k := 0
+	while Time.get_ticks_msec() - start < 700:
+		k += 1
+		renamer.set_profile("N%d" % (k % 2), "")
+		_pump()
+		OS.delay_msec(20)
+	renamer.set_profile("Dernier", "")
+	_check(seen[0] <= 2, "%d annonces pour des changements de nom en rafale" % seen[0])
+	_check(_wait(func() -> bool: return host.players[3].name == "Dernier"), "dernier nom perdu")
+	host.lobby_changed.disconnect(count)
+	# Les boutons de l'écran restent les mêmes d'une annonce à l'autre.
+	var screen := LobbyScreen.new()
+	root.add_child(screen)
+	screen.show_room(host.players, 0, "solo", _port)
+	var buttons := screen.find_children("*", "Button", true, false)
+	screen.show_room(host.players.slice(0, 4), 0, "duo", _port)
+	screen.show_room(host.players, 0, "solo", _port)
+	var after := screen.find_children("*", "Button", true, false)
+	_check(buttons.slice(0, 3).all(func(b: Node) -> bool: return b in after)
+			and after.filter(func(b: Button) -> bool: return b.text == "Expulser").size() == 4
+			and after.any(func(b: Button) -> bool: return b.text == "Lancer la partie" and b in buttons),
+			"boutons recréés")
+	var kicked := []
+	screen.kick_requested.connect(func(id: int) -> void: kicked.append(id))
+	var row: Dictionary = screen._room.rows[host.players[4].id]
+	row.row.get_child(2).pressed.emit()
+	_check(kicked == [host.players[4].id], "bouton Expulser : %s" % [kicked])
+	screen.queue_free()
+	zoe.send({"k": "kick", "id": host.players[1].id}) # un invité n'expulse personne
+	host.send({"k": "kick", "id": host.players[0].id}) # ni l'hôte lui-même
+	_spin(20)
+	_check(_room.members.size() == 5, "expulsion non permise : %d membres" % _room.members.size())
+	host.send({"k": "kick", "id": host.players[4].id})
+	_check(_wait(func() -> bool: return other.refused == "kicked" and host.players.size() == 4),
+			"expulsion : « %s »" % other.refused)
+	_players.erase(other)
+	other.close()
+	# Deux départs dans la même image : aucun envoi à un pair déjà coupé.
+	var late := _join("Aussi")
+	_check(_wait(func() -> bool: return host.players.size() == 5), "arrivée")
+	late.close()
+	renamer.close()
+	_players.erase(late)
+	_players.erase(renamer)
+	OS.delay_msec(50)
+	_check(_wait(func() -> bool: return host.players.size() == 3) and _errors.count == 0,
+			"départs groupés : %d erreur(s)" % _errors.count)
+
+
+## Ce que dit un hôte trafiqué : place hors liste, mode inconnu ; et l'ancienne partie se tait.
+func _test_client_checks() -> void:
+	var guest := RoomClient.new(_room.HostLink.new(), "x", "")
+	for you: int in [-1, 1, 999999]:
+		guest._read({"k": "lobby", "ids": [1], "names": ["a"], "looks": [""], "you": you, "mode": "solo"})
+	_check(guest.players.is_empty(), "place hors liste acceptée")
+	guest._read({"k": "welcome", "id": 1, "seed": 1, "match_seed": 1, "mode": "triche"})
+	var link := guest.match_link()
+	var client := MatchClient.new()
+	client.setup(link, null)
+	client.update(0.0)
+	_check(client.mode == Rules.DEFAULT_MODE and client.my_id == 1, "mode inconnu : %s" % client.mode)
+	guest._read({"k": "welcome", "id": 2, "seed": 2, "match_seed": 2, "mode": "solo"})
+	client.update(0.0)
+	_check(client.my_id == 1 and link.poll().is_empty() and guest.poll().size() == 1,
+			"l'ancienne partie lit le nouvel accueil")
+
+
+## Après un gel de l'hôte en partie, le temps perdu est rendu aux joueurs.
+func _test_stall() -> void:
+	var sim: RefCounted = _room.server.sim
+	sim._grace.clear()
+	_room.poll(Time.get_ticks_msec() + 2000)
+	_check(sim._grace.size() == 3 and sim._grace[2] > 10.0, "gel non rendu : %s" % sim._grace)
+	sim._grace.clear()
+	_room.poll()
 
 
 func _start_match() -> bool:

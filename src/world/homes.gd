@@ -143,6 +143,18 @@ func at(x: float, z: float) -> Dictionary:
 	return {}
 
 
+## Perché sur un décor plein (tas de rondins, planches), bord compris ?
+func on_prop(pos: Vector3, tolerance: float) -> bool:
+	for home in _near(pos.x, pos.z, pos.x, pos.z):
+		if not home.has("prop"):
+			continue
+		var local: Vector3 = home.inv * pos
+		if absf(local.x) <= home.half.x + BODY and absf(local.z) <= home.half.y + BODY \
+				and absf(local.y - home.solids[0].end.y) < tolerance:
+			return true
+	return false
+
+
 ## Un combattant tient-il debout ici ? Murs et meubles exacts.
 func is_free(x: float, z: float) -> bool:
 	for home in _near(x, z, x, z):

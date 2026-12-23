@@ -10,7 +10,27 @@ const Rules := preload("res://src/game/rules.gd")
 
 signal lobby_changed ## nouvelle liste (on est, ou on revient, dans la salle)
 
-var players: Array[Dictionary] = [] ## {name, look}
+
+## Le lien d'une seule partie, pour son MatchClient : après un nouvel accueil, il se tait.
+class MatchLink extends RefCounted:
+	var _session: RefCounted
+	var _game := 0
+
+	func send(msg: Dictionary) -> void:
+		if _session.game == _game:
+			_session.send(msg)
+
+	func poll() -> Array[Dictionary]:
+		_session.update()
+		var none: Array[Dictionary] = []
+		return _session._take() if _session.game == _game else none
+
+	func close() -> void:
+		pass # la liaison reste à la salle
+
+
+var players: Array[Dictionary] = [] ## {id, name, look}
+var game := 0         ## numéro de la partie : augmente à chaque accueil
 var me := -1          ## ma place dans « players »
 var mode := Rules.DEFAULT_MODE
 var in_match := false ## une partie est en cours pour moi
@@ -74,6 +94,7 @@ func _read(msg: Dictionary) -> void:
 			closed = true
 		"welcome":
 			in_match = true
+			game += 1
 			_pending = [msg]
 		_:
 			if in_match:
@@ -85,13 +106,17 @@ func _read_lobby(msg: Dictionary) -> void:
 	var looks: Variant = msg.get("looks")
 	var you: Variant = msg.get("you")
 	var wanted: Variant = msg.get("mode")
+	var ids: Variant = msg.get("ids")
 	if typeof(names) != TYPE_ARRAY or typeof(looks) != TYPE_ARRAY or typeof(you) != TYPE_INT \
 			or names.size() != looks.size() or names.size() > NetRules.MAX_PLAYERS \
+			or you < 0 or you >= names.size() \
+			or typeof(ids) != TYPE_ARRAY or ids.size() != names.size() \
+			or not ids.all(func(id: Variant) -> bool: return typeof(id) == TYPE_INT) \
 			or typeof(wanted) != TYPE_STRING or not Rules.MODES.has(wanted):
 		return
 	players.clear()
 	for k in names.size():
-		players.append({"name": Names.clean(names[k]),
+		players.append({"id": ids[k], "name": Names.clean(names[k]),
 				"look": Cosmetics.encode(Cosmetics.decode(looks[k]))})
 	me = you
 	mode = wanted
@@ -108,6 +133,17 @@ func send(msg: Dictionary) -> void:
 ## Les messages de la partie (pour MatchClient).
 func poll() -> Array[Dictionary]:
 	update()
+	return _take()
+
+
+func match_link() -> MatchLink:
+	var link := MatchLink.new()
+	link._session = self
+	link._game = game
+	return link
+
+
+func _take() -> Array[Dictionary]:
 	var out := _pending
 	_pending = []
 	return out

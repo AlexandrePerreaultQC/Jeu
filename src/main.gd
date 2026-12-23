@@ -34,7 +34,7 @@ const TrainingServer := preload("res://src/training/training_server.gd")
 const TrainingPanel := preload("res://src/ui/training_panel.gd")
 const TrainingMemory := preload("res://src/training/training_memory.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
-const MAX_TICKS := 3 ## tics de serveur par image, au plus
+const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
 const OFFLINE_DELAY := 0.07 ## retard d'affichage hors ligne : un peu plus d'un tic
 
@@ -62,6 +62,7 @@ var server: MatchServer ## hors ligne seulement
 var client: MatchClient
 var room: Room          ## en réseau, chez l'hôte seulement
 var session: RoomClient ## en réseau, chez tous
+var _game := 0           ## numéro (RoomClient.game) de la partie de « client »
 var lobby: LobbyScreen
 var _room_port := 0
 var _hosted: Dictionary = {} ## île et partie préparées par l'hôte, pas encore montrées
@@ -235,6 +236,7 @@ func _open_lobby_screen() -> void:
 			join_game(name, address, port))
 	lobby.mode_chosen.connect(func(key: String) -> void: session.send({"k": "mode", "v": key}))
 	lobby.start_requested.connect(func() -> void: session.send({"k": "start"}))
+	lobby.kick_requested.connect(func(id: int) -> void: session.send({"k": "kick", "id": id}))
 	lobby.wardrobe_requested.connect(_show_wardrobe)
 	lobby.left.connect(leave_network)
 
@@ -276,16 +278,21 @@ func _on_lobby_changed() -> void:
 	if session == null or session.in_match:
 		return
 	if client != null:
-		client = null
-		_link = null
-		server = null
-		if _thread == null:
-			_free_island()
-		_loading.visible = false
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_leave_match()
 	lobby.visible = true
 	lobby.show_room(session.players, session.me, session.mode,
 			_room_port if room != null else 0)
+
+
+## Démonte la partie en réseau, sans quitter la salle.
+func _leave_match() -> void:
+	client = null
+	_link = null
+	server = null
+	if _thread == null:
+		_free_island()
+	_loading.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 ## Quitte la salle ou la partie. Chez l'hôte, la salle ferme pour tout le monde.
@@ -331,6 +338,9 @@ func _online_process(delta: float) -> void:
 				else ("L'hôte a fermé la salle" if session.closed
 				else "Connexion perdue ou impossible"))
 		return
+	# Un nouvel accueil (invité figé pendant la fin et la relance) : l'ancienne partie part.
+	if client != null and session.game != _game:
+		_leave_match()
 	if _thread != null:
 		if not _thread.is_alive():
 			var result: Dictionary = _thread.wait_to_finish()
@@ -354,13 +364,15 @@ func _online_process(delta: float) -> void:
 		return
 	if session.in_match and client == null:
 		client = MatchClient.new()
-		client.setup(session, null)
+		_game = session.game
+		var link := session.match_link()
+		client.setup(link, null)
 		client.my_look = Cosmetics.encode(look)
 		client.update(0.0)
 		if client.my_id == 0:
 			client = null
 			return
-		_link = session
+		_link = link
 		if room != null:
 			_show_island(_hosted.data, _hosted.map)
 			_hosted = {}
@@ -536,8 +548,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_waiting_label.visible = mode == Mode.ONLINE and client.time <= 0.0
 	var me: Dictionary = client.me
-	player.controls_enabled = me.alive and client.winner_id == 0 and not (training
-			and (server as TrainingServer).lesson_state().finished)
+	# En réseau, rien ne bouge tant que la partie n'a pas commencé : le serveur ramènerait.
+	player.controls_enabled = me.alive and client.winner_id == 0 and not _waiting_label.visible \
+			and not (training and (server as TrainingServer).lesson_state().finished)
 	player.healing = me.heal_left > 0.0
 	player.combat = me.duplicate()
 	var seen := client.bodies()

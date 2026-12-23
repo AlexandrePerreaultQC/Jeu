@@ -22,7 +22,9 @@ Ouvrir un port expose l'ordinateur : ne le faire que pour jouer avec des gens de
 
 ## Pendant et après la partie
 
-- La partie attend que chacun ait généré l'île (45 s au plus).
+- La partie attend que chacun ait généré l'île (45 s au plus) ; les commandes sont bloquées pendant ce temps.
+- Dans la salle, l'hôte peut **expulser** un joueur (qui peut revenir : pas d'exclusion durable). Un nom ou une tenue ne change qu'une fois par seconde.
+- Si l'ordinateur de l'hôte se fige (jusqu'à 3 s), les joueurs ne sont pas ramenés en arrière.
 - Un joueur qui part (ou plante) est remplacé par un bot ; les autres en sont avertis. Une coupure brutale peut prendre jusqu'à 30 s à être vue.
 - Arriver pendant une partie est refusé, avec la raison.
 - R : l'hôte ramène tout le monde à la salle ; un invité quitte. En pleine partie, deux appuis.

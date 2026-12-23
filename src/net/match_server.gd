@@ -266,11 +266,18 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 	f.intent.run = msg.run
 	f.intent.block = msg.get("block", false)
 	f.intent.crouch = msg.get("crouch", false)
+	var previous_aim := f.intent.aim
 	f.intent.aim = aim.normalized()
 	_held[f.id] = msg.attack
 	if msg.attack:
 		_clicked[f.id] = true
 	f.intent.attack = msg.attack or _clicked.has(f.id)
+	# Plusieurs positions entre deux tics (serveur ralenti) : jugées une à une, pour
+	# suivre le chemin du joueur au lieu d'un trait droit à travers les murs.
+	if not f.intent.has_claim:
+		f.intent.trail.clear()
+	elif f.intent.trail.size() < MatchSim.CLAIM_TRAIL:
+		f.intent.trail.append([f.intent.claim, previous_aim])
 	f.intent.has_claim = true
 	f.intent.claim = msg.pos
 

@@ -10,6 +10,7 @@ const LocalFile := preload("res://src/game/local_file.gd")
 signal submitted(host: bool, name: String, address: String, port: int)
 signal mode_chosen(mode: String)
 signal start_requested
+signal kick_requested(id: int) ## l'hôte retire ce joueur
 signal wardrobe_requested
 signal left ## « Retour » ou « Quitter la salle »
 
@@ -20,12 +21,18 @@ const FADED := Color(0.72, 0.71, 0.68)
 const GOLD := Color(1.0, 0.82, 0.30)
 const DANGER := Color(1.0, 0.45, 0.35)
 const WIDTH := 560.0
+const ROW_HEIGHT := 32.0  ## une ligne de joueur
+const NAME_WIDTH := 560.0 ## fixe : un nom qui change ne déplace rien
+const ROWS := 8           ## lignes par colonne
 
 var save_prefs := false ## écrire le nom et l'adresse saisis (le jeu, pas un test)
 
 var _box: VBoxContainer
 var _name_field: LineEdit
 var _address_field: LineEdit
+## La salle affichée, mise à jour sur place ({} hors de la salle) : ses boutons restent les
+## mêmes d'une annonce à l'autre, sinon un clic pendant un changement serait perdu.
+var _room := {}
 
 
 func _init() -> void:
@@ -123,43 +130,58 @@ func show_waiting(text: String) -> void:
 	_button("Annuler").pressed.connect(left.emit)
 
 
-## players : {name, look} ; me : ma place ; port > 0 : je suis l'hôte.
+## players : {id, name, look} ; me : ma place ; port > 0 : je suis l'hôte.
 func show_room(players: Array, me: int, mode: String, port: int) -> void:
-	_clear()
 	var host := port > 0
-	_line("Salle d'attente", 40, TEXT)
+	if _room.is_empty() or _room.host != host:
+		_build_room(host)
 	if host:
 		var addresses := local_addresses()
-		_line("Les autres joueurs rejoignent : %s" % (" ou ".join(Array(addresses).map(
+		_room.address.text = "Les autres joueurs rejoignent : %s" % (" ou ".join(Array(addresses).map(
 				func(a: String) -> String: return "%s:%d" % [a, port]))
-				if not addresses.is_empty() else "aucune adresse de réseau local trouvée (port %d)" % port),
-				24, GOLD)
+				if not addresses.is_empty() else "aucune adresse de réseau local trouvée (port %d)" % port)
+		for key: String in _room.modes:
+			_room.modes[key].set_pressed_no_signal(key == mode)
 	var size: int = Rules.MODES[mode].team_size
-	_line("Mode : %s — %d joueur(s) sur %d, %d bot(s)" % [Rules.MODES[mode].name, players.size(),
-			NetRules.MAX_PLAYERS, Rules.FIGHTERS - players.size()], 22, FADED)
-	var list := GridContainer.new()
-	list.columns = 2 if players.size() > 8 else 1
-	list.add_theme_constant_override("h_separation", 40)
-	list.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_box.add_child(list)
+	_room.mode.text = "Mode : %s — %d joueur(s) sur %d, %d bot(s)" % [Rules.MODES[mode].name,
+			players.size(), NetRules.MAX_PLAYERS, Rules.FIGHTERS - players.size()]
+	var rows: Dictionary = _room.rows
+	var present := players.map(func(p: Dictionary) -> int: return p.id)
+	for id: int in rows.keys():
+		if not id in present:
+			_room.list.remove_child(rows[id].row)
+			rows[id].row.queue_free()
+			rows.erase(id)
+	_room.list.columns = 2 if players.size() > ROWS else 1
 	for k in players.size():
+		var id: int = players[k].id
+		if not rows.has(id):
+			rows[id] = _build_row(id, host and k != me)
+		var row: Dictionary = rows[id]
+		_room.list.move_child(row.row, k)
 		var look := Cosmetics.decode(players[k].look)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		list.add_child(row)
-		var colour := ColorRect.new()
-		colour.color = Cosmetics.OUTFITS[look.outfit].tunic
-		colour.custom_minimum_size = Vector2(20, 20)
-		colour.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(colour)
-		var text := Label.new()
+		row.colour.color = Cosmetics.OUTFITS[look.outfit].tunic
 		@warning_ignore("integer_division")
-		text.text = "%s%s%s — %s, %s" % ["Duo %d · " % (k / size + 1) if size > 1 else "",
+		row.text.text = "%s%s%s — %s, %s" % ["Duo %d · " % (k / size + 1) if size > 1 else "",
 				players[k].name, " (vous)" if k == me else "",
 				Cosmetics.OUTFITS[look.outfit].name, Cosmetics.CRESTS[look.crest].name.to_lower()]
-		text.add_theme_font_size_override("font_size", 20)
-		text.add_theme_color_override("font_color", GOLD if k == me else TEXT)
-		row.add_child(text)
+		row.text.add_theme_color_override("font_color", GOLD if k == me else TEXT)
+
+
+func _build_room(host: bool) -> void:
+	_clear()
+	_room = {"host": host, "rows": {}, "modes": {}}
+	_line("Salle d'attente", 40, TEXT)
+	if host:
+		_room.address = _line("", 24, GOLD)
+	_room.mode = _line("", 22, FADED)
+	var list := GridContainer.new()
+	list.add_theme_constant_override("h_separation", 40)
+	list.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	# Place réservée : les arrivées et les départs ne déplacent pas les boutons du bas.
+	list.custom_minimum_size.y = ROWS * (ROW_HEIGHT + list.get_theme_constant("v_separation"))
+	_box.add_child(list)
+	_room.list = list
 	if host:
 		var modes := HBoxContainer.new()
 		modes.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -168,8 +190,8 @@ func show_room(players: Array, me: int, mode: String, port: int) -> void:
 		for key: String in Rules.MODES:
 			var button := _button(Rules.MODES[key].name, modes, 270.0)
 			button.toggle_mode = true
-			button.button_pressed = key == mode
 			button.pressed.connect(mode_chosen.emit.bind(key))
+			_room.modes[key] = button
 		_button("Lancer la partie").pressed.connect(start_requested.emit)
 	else:
 		_line("L'hôte lance la partie.", 22, FADED)
@@ -177,7 +199,33 @@ func show_room(players: Array, me: int, mode: String, port: int) -> void:
 	_button("Fermer la salle" if host else "Quitter la salle").pressed.connect(left.emit)
 
 
+## La ligne d'un joueur ; « id » ne change pas tant qu'il est là.
+func _build_row(id: int, can_kick: bool) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.custom_minimum_size.y = ROW_HEIGHT
+	_room.list.add_child(row)
+	var colour := ColorRect.new()
+	colour.custom_minimum_size = Vector2(20, 20)
+	colour.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(colour)
+	var text := Label.new()
+	text.custom_minimum_size.x = NAME_WIDTH
+	text.clip_text = true
+	text.add_theme_font_size_override("font_size", 18)
+	row.add_child(text)
+	if can_kick:
+		var kick := Button.new()
+		kick.text = "Expulser"
+		kick.add_theme_font_size_override("font_size", 16)
+		kick.focus_mode = Control.FOCUS_NONE
+		kick.pressed.connect(kick_requested.emit.bind(id))
+		row.add_child(kick)
+	return {"row": row, "colour": colour, "text": text}
+
+
 func _clear() -> void:
+	_room = {}
 	for child in _box.get_children():
 		_box.remove_child(child)
 		child.queue_free()
