@@ -2,7 +2,7 @@ extends Node3D
 ## Point d'entrée : génère une île dans un fil à part, puis y lance la partie.
 ## Sans option : partie hors ligne contre 49 bots. Options après « -- » :
 ## --seed=N, --promenade (l'île seule), --connect=adresse:port (en réseau), --mode=duo
-## (clés de Rules.MODES). Lancé sans option, le jeu demande d'abord le mode.
+## (clés de Rules.MODES), --training (l'entraînement). Lancé sans option, le jeu demande d'abord le mode.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -23,6 +23,7 @@ const Records := preload("res://src/game/records.gd")
 const NextMatch := preload("res://src/game/next_match.gd")
 const Challenges := preload("res://src/game/challenges.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
+const TrainingServer := preload("res://src/training/training_server.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -36,6 +37,7 @@ var mode := Mode.OFFLINE
 var match_mode := Rules.DEFAULT_MODE ## hors ligne : clé de Rules.MODES
 var ask_mode := false ## montrer l'écran de départ (les outils peuvent le demander)
 var _menu: CanvasLayer
+var training := false ## entraînement (docs/entrainement.md), hors ligne seulement
 var crown_memory := "" ## qui a gagné la partie précédente (crown.gd)
 var _keep_saves := false ## écrire sur le disque (couronne, records) : le jeu, pas un test
 var records := {}         ## records personnels (records.gd)
@@ -81,6 +83,9 @@ func _ready() -> void:
 			asked = true
 		elif arg.begins_with("--mode=") and Rules.MODES.has(arg.substr(7)):
 			match_mode = arg.substr(7)
+			asked = true
+		elif arg == "--training":
+			training = true
 			asked = true
 		elif arg == "--promenade":
 			mode = Mode.WALK
@@ -141,11 +146,13 @@ func _show_menu(seed_value: int) -> void:
 		box.add_child(label)
 	var choice := ModeMenu.new()
 	box.add_child(choice)
-	choice.setup(30, 420.0)
+	choice.setup(30, 420.0, false, [[TrainingServer.MODE, "Entraînement"]])
 	choice.chosen.connect(func(key: String) -> void:
 		_menu.queue_free()
 		_menu = null
-		match_mode = key
+		training = key == TrainingServer.MODE
+		if not training:
+			match_mode = key
 		new_island(seed_value))
 	var list := Button.new()
 	list.text = ChallengePanel.BUTTON_TEXT
@@ -174,7 +181,8 @@ func new_island(seed_value: int) -> void:
 	_leave_island()
 	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
 	_thread = Thread.new()
-	_thread.start(_generate.bind(seed_value, match_seed, match_mode, crown_memory))
+	_thread.start(_generate.bind(seed_value, match_seed,
+			TrainingServer.MODE if training else match_mode, crown_memory))
 
 
 func _leave_island() -> void:
@@ -204,7 +212,8 @@ func _rehost(prepared: Dictionary, match_seed: int, rules_mode: String, crowned:
 
 
 func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: String) -> MatchServer:
-	var host := MatchServer.new()
+	var host: MatchServer = TrainingServer.new() if rules_mode == TrainingServer.MODE \
+			else MatchServer.new()
 	host.start(island, match_seed, 1, rules_mode, crowned)
 	return host
 
@@ -317,7 +326,10 @@ func _show_island(island: IslandData, map: Image) -> void:
 	var start := data.spawns[_rng.randi_range(0, data.spawns.size() - 1)]
 	if client != null and client.fix_pos != null:
 		start = client.fix_pos
-	player.place(start + Vector3.UP * 0.3, Vector3(0, data.castle_y, 0))
+	var look := Vector3(0, data.castle_y, 0)
+	if training:
+		look = (server as TrainingServer).look_at_start()
+	player.place(start + Vector3.UP * 0.3, look)
 
 	if client != null:
 		_match_view = MatchView.new()
@@ -402,6 +414,7 @@ func _remember_winner(memory: String) -> void:
 
 ## Autre mode choisi à l'écran de fin.
 func _on_mode_chosen(key: String) -> void:
+	training = false
 	match_mode = key
 	_next_island()
 
@@ -495,7 +508,7 @@ func _build_notice() -> void:
 
 ## R : en pleine partie (vivant, pas de gagnant), il faut appuyer deux fois.
 func _restart_pressed() -> void:
-	if _thread != null or _menu != null:
+	if _thread != null or _menu != null or training: # à l'entraînement, voir la leçon
 		return
 	var playing: bool = mode == Mode.OFFLINE and client != null and client.me.alive \
 			and client.winner_id == 0
