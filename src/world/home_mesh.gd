@@ -29,6 +29,9 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	var hz := s.z * 0.5
 	var tint: float = b.tint
 	var style: Dictionary = HomeCatalog.HOMES[b.kind]
+	if plan.get("open", false):
+		_site(mb, glow, xf, style, plan, tint, depth)
+		return
 	var wall: Color = (style.wall_colors[0] as Color).lerp(style.wall_colors[1], tint)
 	var roof: Color = (style.roof_colors[0] as Color).lerp(style.roof_colors[1], tint)
 	var trim: Color = style.trim
@@ -52,6 +55,216 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		_chimney(mb, xf, plan, s.y)
 	if style.get("worn", false):
 		_wear(mb, xf, style, plan, hx, hz, s.y, tint)
+
+
+## Lieu à ciel ouvert : un sol usé, les blocs du plan selon leur matière, puis les meubles.
+## Ce qui est dessiné tient dans les boîtes que connaît la simulation ; seuls le fanion, la
+## voile et les touffes (hauts ou plats) en sortent.
+static func _site(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, style: Dictionary,
+		plan: Dictionary, tint: float, depth: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(tint * 100000.0)
+	var half := Vector2(style.size_min.x, style.size_min.z) * 0.5
+	_ground(mb, xf, half, style.floor_color, style.get("outline", []), depth, rng)
+	var masts := 0
+	for k in plan.walls.size():
+		var box: AABB = plan.walls[k]
+		match plan.materials[k]:
+			"stone":
+				_masonry(mb, xf, box, rng)
+			"rubble":
+				_rubble(mb, xf, box, rng)
+			"hull":
+				_planking(mb, xf, box, rng)
+			"deck":
+				mb.box(xf, box.position, box.end, PLANK.darkened(0.2))
+				for x in range(1, int(box.size.x / 0.45)):
+					mb.box(xf, Vector3(box.position.x + x * 0.45, box.end.y, box.position.z),
+							Vector3(box.position.x + x * 0.45 + 0.03, box.end.y + 0.008, box.end.z), WOOD_DARK)
+			"beam":
+				mb.box(xf, box.position, box.end, WOOD_DARK)
+				if box.end.y > 5.0: # le fanion des bandits
+					_flag(mb, xf, Vector3(box.end.x, box.end.y, box.get_center().z), 3.2, 1.8, Color(0.72, 0.09, 0.07))
+			"mast":
+				var c := box.get_center()
+				mb.cone(xf, Vector3(c.x, box.position.y, c.z), box.size.x * 0.55, box.size.x * 0.38,
+						box.size.y, 7, WOOD)
+				mb.box(xf, Vector3(c.x - 1.9, box.end.y - 0.9, c.z - 0.06), Vector3(c.x + 1.9, box.end.y - 0.74, c.z + 0.06), WOOD_DARK)
+				# Voile en lambeaux sous la vergue.
+				for n in 6:
+					var x := c.x - 1.8 + n * 0.6
+					var low := box.end.y - 1.6 - rng.randf() * 1.4
+					mb.box(xf, Vector3(x, low, c.z - 0.02), Vector3(x + 0.52, box.end.y - 0.9, c.z + 0.02),
+							LINEN.darkened(0.12 + 0.12 * rng.randf()))
+				masts += 1
+			"wood":
+				_stakes(mb, xf, box, rng)
+			"tent":
+				if box.position.y < 0.01: # une tente par pile de boîtes
+					_tent(mb, xf, box, rng)
+	for item: Dictionary in plan.furniture:
+		_furniture(mb, glow, xf, item.kind, item.box, plan, tint)
+
+
+## Sol foulé au niveau du plancher : le contour donné, sinon un rectangle aux bords irréguliers.
+static func _ground(mb: MeshBuilder, xf: Transform3D, half: Vector2, color: Color, outline: Array,
+		depth: float, rng: RandomNumberGenerator) -> void:
+	const SIDES := 20
+	var ring: Array = outline.duplicate()
+	for k in (SIDES if ring.is_empty() else 0):
+		var v := Vector2.from_angle(k * TAU / SIDES)
+		var reach := 1.0 / maxf(absf(v.x), absf(v.y)) # jusqu'au rectangle
+		ring.append(v * reach * half * rng.randf_range(0.93, 1.02))
+	var centre := Vector3(0, FLOOR - 0.01, 0)
+	var down := Vector3.DOWN * minf(depth, 0.6)
+	for k in ring.size():
+		var p: Vector2 = ring[k]
+		var q: Vector2 = ring[(k + 1) % ring.size()]
+		var a := Vector3(p.x, FLOOR - 0.01, p.y)
+		var b := Vector3(q.x, FLOOR - 0.01, q.y)
+		mb.tri(xf * centre, xf * b, xf * a, color)
+		mb.quad(xf * a, xf * b, xf * (b + down), xf * (a + down), color.darkened(0.25))
+	# Dalles cassées, planches ou terre tassée au ras du sol.
+	for n in 26:
+		var p := Vector2(rng.randf_range(-0.65, 0.65), rng.randf_range(-0.65, 0.65)) * half
+		var s := Vector2(rng.randf_range(0.12, 0.45), rng.randf_range(0.12, 0.45))
+		mb.box(xf, Vector3(p.x - s.x, FLOOR - 0.03, p.y - s.y), Vector3(p.x + s.x, FLOOR + 0.004 * (n % 3), p.y + s.y),
+				color.lightened(rng.randf_range(0.03, 0.14)))
+
+
+## Mur de pierres : assises de teintes différentes, sommet moussu et ébréché.
+static func _masonry(mb: MeshBuilder, xf: Transform3D, box: AABB, rng: RandomNumberGenerator) -> void:
+	const COURSE := 0.45
+	var lo := box.position
+	var hi := box.end
+	var along_x := box.size.x >= box.size.z
+	var length := box.size.x if along_x else box.size.z
+	var count := maxi(roundi(box.size.y / COURSE), 1)
+	var step := box.size.y / count
+	for row in count:
+		var y := lo.y + row * step
+		var from := 0.0
+		while from < length - 0.01:
+			var to := minf(from + rng.randf_range(0.7, 1.5), length)
+			if length - to < 0.4:
+				to = length
+			# Chaque pierre ressort un peu ou pas : les joints se voient.
+			var out := 0.035 * rng.randf()
+			var a := Vector3(lo.x + from, y, lo.z - out) if along_x else Vector3(lo.x - out, y, lo.z + from)
+			var b := Vector3(lo.x + to - 0.02, y + step - 0.025, hi.z + out) if along_x \
+					else Vector3(hi.x + out, y + step - 0.025, lo.z + to - 0.02)
+			mb.box(xf, a, b, STONE_DARK.lerp(STONE, rng.randf()))
+			from = to
+	mb.box(xf, lo + Vector3(0.02, 0, 0.02), hi - Vector3(0.02, 0.03, 0.02), STONE_DARK.darkened(0.3))
+	if hi.y < 1.0 or lo.y > 1.0:
+		return
+	for n in int(length / 0.9):
+		var t := rng.randf_range(0.2, length - 0.2)
+		var at := Vector3(lo.x + t, hi.y, box.get_center().z) if along_x else Vector3(box.get_center().x, hi.y, lo.z + t)
+		mb.blob(at, Vector3(0.28, 0.1, 0.28) , Color(0.27, 0.38, 0.17) if n % 2 == 0 else STONE, 0.3, rng.randi())
+
+
+## Éboulis : des blocs empilés qui remplissent la boîte.
+static func _rubble(mb: MeshBuilder, xf: Transform3D, box: AABB, rng: RandomNumberGenerator) -> void:
+	var lo := box.position
+	var size := box.size
+	for row in 3:
+		var h := size.y / 3.0
+		var across := 3 - row / 2
+		for i in across:
+			for j in 2:
+				var w := Vector3(size.x / across, h, size.z / 2.0)
+				var at := lo + Vector3(i * w.x, row * h, j * w.z)
+				if row == 2 and rng.randf() < 0.4:
+					continue
+				var cut := Vector3(rng.randf_range(0.0, 0.12), 0, rng.randf_range(0.0, 0.12))
+				mb.box(xf, at + cut, at + w - cut - Vector3(0, rng.randf_range(0.0, 0.08), 0),
+						STONE_DARK.lerp(STONE, rng.randf()))
+
+
+## Bordé d'une coque : virures sombres, une planche sur deux plus claire.
+static func _planking(mb: MeshBuilder, xf: Transform3D, box: AABB, rng: RandomNumberGenerator) -> void:
+	var lo := box.position
+	var hi := box.end
+	var count := maxi(roundi(box.size.y / 0.3), 1)
+	var step := box.size.y / count
+	for row in count:
+		var y := lo.y + row * step
+		var tone := Color(0.34, 0.22, 0.13).lerp(Color(0.47, 0.33, 0.20), fposmod(row * 0.62 + rng.randf() * 0.2, 1.0))
+		if row == count - 1:
+			tone = WOOD_DARK
+		mb.box(xf, Vector3(lo.x, y, lo.z), Vector3(hi.x, y + step - 0.025, hi.z), tone)
+		mb.box(xf, Vector3(lo.x + 0.03, y + step - 0.025, lo.z + 0.03), Vector3(hi.x - 0.03, y + step, hi.z - 0.03),
+				WOOD_DARK.darkened(0.4))
+
+
+## Palissade : des pieux pointus, côte à côte.
+static func _stakes(mb: MeshBuilder, xf: Transform3D, box: AABB, rng: RandomNumberGenerator) -> void:
+	var along_x := box.size.x >= box.size.z
+	var length := box.size.x if along_x else box.size.z
+	var count := maxi(roundi(length / 0.34), 1)
+	var step := length / count
+	var c := box.get_center()
+	for k in count:
+		var t := (k + 0.5) * step
+		var at := Vector3(box.position.x + t, box.position.y, c.z) if along_x \
+				else Vector3(c.x, box.position.y, box.position.z + t)
+		var h := box.size.y - rng.randf_range(0.0, 0.18)
+		var tone := WOOD.lerp(Color(0.52, 0.38, 0.22), rng.randf())
+		mb.cone(xf, at, 0.175, 0.16, h - 0.25, 6, tone)
+		mb.cone(xf, at + Vector3(0, h - 0.25, 0), 0.16, 0.0, 0.25, 6, tone.lightened(0.15))
+	for y: float in [0.45, box.size.y - 0.65]:
+		var r := Vector3(0, 0, 0.19) if along_x else Vector3(0.19, 0, 0)
+		var a := Vector3(box.position.x, y, c.z) if along_x else Vector3(c.x, y, box.position.z)
+		var b := Vector3(box.end.x, y + 0.1, c.z) if along_x else Vector3(c.x, y + 0.1, box.end.z)
+		mb.box(xf, a - r, b + r, WOOD_DARK)
+
+
+## Tente de toile : parois basses et deux pans jusqu'au faîte. low : sa boîte du bas.
+static func _tent(mb: MeshBuilder, xf: Transform3D, low: AABB, rng: RandomNumberGenerator) -> void:
+	var cloth := Color(0.62, 0.53, 0.38).lerp(Color(0.45, 0.40, 0.30), rng.randf())
+	var along_z := low.size.z >= low.size.x
+	var c := low.get_center()
+	# Repère de la tente : x en travers, z le long du faîte.
+	var f := xf * Transform3D(Basis.IDENTITY if along_z else Basis(Vector3.UP, PI * 0.5), Vector3(c.x, 0, c.z))
+	var w := (low.size.x if along_z else low.size.z) * 0.5
+	var l := (low.size.z if along_z else low.size.x) * 0.5
+	var eaves := BuildingPlan.TENT_STEPS[1] * 0.6
+	var top: float = BuildingPlan.TENT_STEPS[-1] + 0.15
+	mb.box(f, Vector3(-w, 0, -l), Vector3(w, eaves, l), cloth.darkened(0.12))
+	for s: float in [-1.0, 1.0]:
+		var a := f * Vector3(s * w, eaves, -l)
+		var b := f * Vector3(s * w, eaves, l)
+		var d := f * Vector3(0, top, l)
+		var e := f * Vector3(0, top, -l)
+		if s > 0.0:
+			mb.quad(a, e, d, b, cloth)
+		else:
+			mb.quad(a, b, d, e, cloth.darkened(0.08))
+	for z: float in [-l, l]:
+		var a := f * Vector3(-w, eaves, z)
+		var b := f * Vector3(w, eaves, z)
+		var p := f * Vector3(0, top, z)
+		if z > 0.0:
+			mb.tri(a, b, p, cloth.darkened(0.16))
+		else:
+			mb.tri(b, a, p, cloth.darkened(0.16))
+	# Ouverture sombre d'un bout, faîtière et bande rouge.
+	mb.tri(f * Vector3(-w * 0.45, 0.02, l + 0.012), f * Vector3(w * 0.45, 0.02, l + 0.012),
+			f * Vector3(0, top * 0.72, l + 0.012), Color(0.09, 0.07, 0.05))
+	mb.box(f, Vector3(-0.05, top - 0.03, -l - 0.2), Vector3(0.05, top + 0.07, l + 0.2), WOOD_DARK)
+	mb.box(f, Vector3(-w - 0.015, eaves - 0.14, -l - 0.015), Vector3(w + 0.015, eaves - 0.04, l + 0.015),
+			Color(0.55, 0.12, 0.09))
+
+
+## Fanion en pointe, visible des deux côtés.
+static func _flag(mb: MeshBuilder, xf: Transform3D, top: Vector3, length: float, height: float,
+		color: Color) -> void:
+	var a := xf * top
+	var b := xf * (top + Vector3(length, -height * 0.55, 0))
+	var c := xf * (top + Vector3(0, -height, 0))
+	mb.tri(a, c, b, color)
+	mb.tri(a, b, c, color)
 
 
 ## Chalet abandonné : mousse sur le toit, coulures au mur, volet tombé.
@@ -104,6 +317,17 @@ static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Ve
 			for z: float in [-h.z * 0.6, h.z * 0.6]:
 				for x: float in [-h.x, h.x - 0.1]:
 					mb.box(xf, Vector3(x, 0, z - 0.06), Vector3(x + 0.1, size.y * 0.6, z + 0.06), WOOD_DARK)
+		"rubble":
+			var rng := RandomNumberGenerator.new()
+			rng.seed = int(tint * 100000.0)
+			_rubble(mb, xf, AABB(Vector3(-h.x, 0, -h.z), size), rng)
+		"mast": # mât couché : un fût, sa hune, des cordages et la voile affalée
+			var lie := xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, size.y * 0.45, -h.z))
+			mb.cone(lie, Vector3.ZERO, h.x * 0.95, h.x * 0.6, size.z, 8, WOOD)
+			mb.cone(lie, Vector3(0, size.z * 0.62, 0), h.x * 1.1, h.x * 1.1, 0.25, 8, WOOD_DARK)
+			for z: float in [-h.z * 0.6, -h.z * 0.1]:
+				mb.box(xf, Vector3(-h.x, 0, z), Vector3(h.x, size.y * 0.95, z + 0.12), WOOD_DARK)
+			mb.box(xf, Vector3(-h.x, 0, h.z * 0.05), Vector3(h.x, 0.3, h.z * 0.6), LINEN.darkened(0.2))
 		"planks": # planches empilées sur des cales
 			var layers := 6
 			var step := (size.y - 0.12) / layers
@@ -263,6 +487,33 @@ static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, kind
 			glow.cone(xf, Vector3(c.x, hi.y + 0.16, c.z), 0.035, 0.0, 0.11, 5, LAMP)
 		"chest":
 			_chest(mb, xf, box)
+		"crate":
+			mb.box(xf, lo, hi, PLANK)
+			for x: float in [lo.x, hi.x]:
+				for z: float in [lo.z, hi.z]:
+					mb.box(xf, Vector3(x - 0.05, lo.y, z - 0.05), Vector3(x + 0.05, hi.y + 0.01, z + 0.05), WOOD_DARK)
+			for y: float in [lo.y + 0.05, hi.y - 0.1]:
+				mb.box(xf, Vector3(lo.x - 0.02, y, lo.z - 0.02), Vector3(hi.x + 0.02, y + 0.07, hi.z + 0.02), WOOD)
+		"bench":
+			mb.box(xf, Vector3(lo.x, hi.y - 0.1, lo.z), hi, WOOD.darkened(0.15))
+			for x: float in [lo.x + 0.15, hi.x - 0.3]:
+				mb.box(xf, Vector3(x, lo.y, lo.z + 0.05), Vector3(x + 0.15, hi.y - 0.1, hi.z - 0.05), WOOD_DARK)
+		"altar":
+			mb.box(xf, Vector3(lo.x + 0.15, lo.y, lo.z + 0.1), Vector3(hi.x - 0.15, hi.y - 0.18, hi.z - 0.1), STONE_DARK)
+			mb.box(xf, Vector3(lo.x, hi.y - 0.18, lo.z), hi, STONE)
+			mb.box(xf, Vector3(c.x - 0.05, hi.y, c.z - 0.05), Vector3(c.x + 0.05, hi.y + 0.55, c.z + 0.05), STONE)
+			mb.box(xf, Vector3(c.x - 0.22, hi.y + 0.28, c.z - 0.05), Vector3(c.x + 0.22, hi.y + 0.38, c.z + 0.05), STONE)
+		"campfire":
+			for k in 8:
+				var a := k * TAU / 8.0
+				var p := Vector3(c.x + cos(a) * box.size.x * 0.4, lo.y + 0.1, c.z + sin(a) * box.size.z * 0.4)
+				mb.box(xf, p - Vector3(0.14, 0.1, 0.14), p + Vector3(0.14, 0.09, 0.14), STONE_DARK.lerp(STONE, (k % 3) / 2.0))
+			for k in 3:
+				var lie := xf * Transform3D(Basis(Vector3.UP, k * PI / 3.0), Vector3(c.x, lo.y + 0.08, c.z))
+				mb.box(lie, Vector3(-0.45, 0, -0.07), Vector3(0.45, 0.14, 0.07), WOOD_DARK)
+			for k in 3:
+				var at := Vector3(c.x + (k - 1) * 0.16, lo.y + 0.15, c.z + 0.08 * (k % 2))
+				glow.cone(xf, at, 0.2, 0.0, 0.7 + 0.4 * float(k == 1), 5, FLAME.lightened(0.25 * float(k == 1)), k * 0.7)
 		"barrel":
 			var r := box.size.x * 0.5
 			var mid := lo.y + box.size.y * 0.5

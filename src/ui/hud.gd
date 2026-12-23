@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Avec un client : vie, armes, survivants, temps, brume, butin à portée et fin de partie.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Trading := preload("res://src/game/trading.gd")
@@ -13,6 +14,7 @@ const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
 const EndStats := preload("res://src/ui/end_stats.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Crown := preload("res://src/game/crown.gd")
+const SoundSettings := preload("res://src/audio/sound_settings.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
 const DROP_MARKS := {30: 7.0, 50: 5.0}
@@ -179,10 +181,12 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
 		client.heal_refused.connect(_on_heal_refused)
 		_horn = AudioStreamPlayer.new()
+		_horn.bus = SoundSettings.EFFECTS
 		_horn.stream = ding(330.0, 1.2, 2.5)
 		_horn.volume_db = -6.0
 		add_child(_horn)
 		_head_sound = AudioStreamPlayer.new()
+		_head_sound.bus = SoundSettings.EFFECTS
 		_head_sound.stream = ding()
 		_head_sound.volume_db = -8.0
 		add_child(_head_sound)
@@ -913,7 +917,12 @@ func _process(delta: float) -> void:
 	# Le rappel s'efface après quelques secondes et revient avec la carte.
 	_help.modulate.a = 1.0 if _map_root.visible else clampf(HELP_SECONDS - _age, 0.0, 1.0)
 	var p := _player.global_position
-	var text := "%s\nChâteau : %d m\nÎle n° %d" % [_data.zone_name(p.x, p.z),
+	var zone := _data.zone_name(p.x, p.z)
+	for place in _data.places: # le nom du lieu où l'on se trouve
+		var spec: Dictionary = PlaceCatalog.PLACES[place.kind]
+		if Vector2(p.x, p.z).distance_to(place.pos) < float(spec.clear):
+			zone = "%s — %s" % [spec.name, zone]
+	var text := "%s\nChâteau : %d m\nÎle n° %d" % [zone,
 			roundi(Vector2(p.x, p.z).length()), _data.seed_value]
 	if _player.flying:
 		text += "\nVol libre"

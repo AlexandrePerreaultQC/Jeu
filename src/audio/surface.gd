@@ -1,0 +1,62 @@
+extends RefCounted
+## Sur quoi marche-t-on ici ? « grass », « sand », « stone », « wood » ou « water », d'après
+## les données de l'île et ce que montre son relief (island_view.gd). Aucun nœud.
+
+const IslandData := preload("res://src/world/island_data.gd")
+const Homes := preload("res://src/world/homes.gd")
+const Decks := preload("res://src/world/decks.gd")
+
+const ROCK_HEIGHT := 82.0  ## au-delà : roche à nu
+const ROCK_SLOPE := 0.86   ## pente (tangente) au-delà de laquelle l'herbe cède
+const SNOW_HEIGHT := 104.0 ## la neige crisse comme le sable
+const SAND_INLAND := 0.075
+const SAND_HEIGHT := 4.5
+
+var homes := Homes.new()
+var _decks := Decks.new()
+var _data: IslandData
+var _bridges: Array[Transform3D] = [] ## repères inversés
+
+
+func setup(data: IslandData) -> void:
+	_data = data
+	homes.setup(data)
+	_decks.setup(data)
+	_bridges.clear()
+	for b in data.bridges:
+		_bridges.append(Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse())
+
+
+## Dans un bâtiment : le vent et la pluie s'y étouffent.
+func indoors(pos: Vector3) -> bool:
+	var home := homes.at(pos.x, pos.z)
+	return not home.is_empty() and pos.y < float(home.floor_y) + float(home.size.y)
+
+
+func at(pos: Vector3) -> String:
+	for k in _bridges.size():
+		var local := _bridges[k] * pos
+		if absf(local.x) <= float(_data.bridges[k].length) * 0.5 + 2.0 \
+				and absf(local.z) <= IslandData.BRIDGE_HALF_WIDTH and local.y > -0.8:
+			return "wood"
+	var home := homes.at(pos.x, pos.z)
+	if not home.is_empty() and pos.y > float(home.floor_y) - 0.3:
+		return "wood"
+	if _decks.raised(pos):
+		return "stone" # remparts et tours
+	var i := _data.index_at(pos.x, pos.z)
+	var ground := _data.height_at(pos.x, pos.z)
+	if (ground < -0.05 and pos.y < 0.2) or (_data.river_dist[i] <= 0.0 and pos.y < ground + 1.0):
+		return "water"
+	if maxf(absf(pos.x), absf(pos.z)) < IslandData.CASTLE_HALF + 3.0:
+		return "stone"
+	for village in _data.villages:
+		if village.tier == 3 and Vector2(pos.x, pos.z).distance_to(village.pos) < village.radius - 3.0:
+			return "stone" # pavés
+	if ground > SNOW_HEIGHT:
+		return "sand"
+	if _data.inland[i] < SAND_INLAND and ground < SAND_HEIGHT:
+		return "sand"
+	if ground > ROCK_HEIGHT or _data.slope_at(pos.x, pos.z) > ROCK_SLOPE:
+		return "stone"
+	return "grass"

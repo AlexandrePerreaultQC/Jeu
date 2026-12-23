@@ -1,0 +1,117 @@
+extends Node
+## Le son du jeu, d'un seul bloc pour main.gd : fabrication des sons, lecteurs, bruits de
+## la partie, clic des boutons. Rien ici ne touche à la partie ; le serveur n'en a pas.
+
+const IslandData := preload("res://src/world/island_data.gd")
+const MatchClient := preload("res://src/net/match_client.gd")
+const Catalog := preload("res://src/audio/sound_catalog.gd")
+const Library := preload("res://src/audio/sound_library.gd")
+const SoundPlayer := preload("res://src/audio/sound_player.gd")
+const Settings := preload("res://src/audio/sound_settings.gd")
+const Surface := preload("res://src/audio/surface.gd")
+const GameSounds := preload("res://src/audio/game_sounds.gd")
+const AmbientSounds := preload("res://src/audio/ambient_sounds.gd")
+
+const EARS := 1.6 ## hauteur des oreilles au-dessus des pieds
+
+var library := Library.new()
+var player: SoundPlayer
+var values := Settings.defaults() ## volumes (sound_settings.gd)
+var keep_saves := false           ## écrire sur le disque : le jeu, pas un test
+var game: GameSounds
+var ambient: AmbientSounds
+
+var _body: Node3D
+var _client: MatchClient
+var _ears: AudioListener3D
+
+
+## Avant add_child : « save » autorise la lecture et l'écriture du réglage.
+func configure(save: bool) -> void:
+	keep_saves = save
+	if save:
+		values = Settings.load_settings()
+
+
+func _ready() -> void:
+	Settings.apply(values)
+	library.start()
+	player = SoundPlayer.new()
+	add_child(player)
+	player.setup(library)
+	get_tree().node_added.connect(_on_node_added)
+
+
+func _exit_tree() -> void:
+	library.finish(true)
+
+
+func set_values(chosen: Dictionary) -> void:
+	values = Settings.clean(chosen)
+	Settings.apply(values)
+	if keep_saves:
+		Settings.save_settings(values)
+
+
+## Une île est à l'écran. client et ambience sont null en promenade ou sans relief.
+func attach(data: IslandData, client: MatchClient, body: Node3D, sky: Node = null) -> void:
+	detach()
+	_body = body
+	_client = client
+	var surface := Surface.new()
+	surface.setup(data)
+	# Les oreilles sont sur mon personnage, pas sur la caméra, quelques mètres derrière.
+	_ears = AudioListener3D.new()
+	add_child(_ears)
+	_follow_ears()
+	game = GameSounds.new()
+	add_child(game)
+	game.setup(client, body, player, surface)
+	ambient = AmbientSounds.new()
+	add_child(ambient)
+	ambient.setup(data, client, body, surface, library, sky)
+
+
+func detach() -> void:
+	for node: Node in [game, ambient, _ears]:
+		if node != null:
+			remove_child(node)
+			node.queue_free()
+	game = null
+	ambient = null
+	_ears = null
+	_body = null
+	_client = null
+	if player != null:
+		player.stop_all()
+
+
+func _process(_delta: float) -> void:
+	_follow_ears()
+
+
+## Mort, on entend d'où l'on regarde (la caméra).
+func _follow_ears() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var alive: bool = _client == null or _client.me.alive
+	if _ears != null and is_instance_valid(_body) and _body.is_inside_tree() and alive:
+		_ears.global_position = _body.global_position + Vector3.UP * EARS
+		if camera != null:
+			_ears.global_basis = camera.global_basis
+		if not _ears.is_current():
+			_ears.make_current()
+		player.listener = _ears.global_position
+	else:
+		if _ears != null and _ears.is_current():
+			_ears.clear_current()
+		if camera != null:
+			player.listener = camera.global_position
+
+
+func _on_node_added(node: Node) -> void:
+	if node is BaseButton:
+		(node as BaseButton).pressed.connect(_on_click)
+
+
+func _on_click() -> void:
+	player.play_own(Catalog.EVENTS.click)

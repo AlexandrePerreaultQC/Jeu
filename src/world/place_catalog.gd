@@ -14,8 +14,13 @@ extends RefCounted
 ## slope     : plus forte pente du terrain autour
 ## forest    : préfère la lisière ou le cœur d'une forêt
 ## clear     : rayon sans arbre
+## shore     : au bord de l'eau, porte vers les terres (avec late)
+## late      : placé après les départs et la forêt, qui restent les mêmes
+## crew      : habitants du lieu [sorte de créature, place (repère du lieu), chance]
 ## loot      : butin posé au sol. each : un de chaque ; random : tirés au hasard dans items ;
 ##             yard : points dehors (repère du lieu) ; chest : objets d'un coffre [min, max]
+##             chest_sector : le coffre est rempli comme ceux d'un village du secteur, avec ce
+##             nombre de niveaux en plus (au plus 3) ; sans lui, il tire dans items
 
 const Rules := preload("res://src/game/rules.gd")
 
@@ -26,6 +31,8 @@ const PROPS := {
 	"log_pile": {"shape": "logs", "size": Vector3(2.2, 1.3, 4.2), "map_color": Color(0.36, 0.22, 0.12)},
 	"plank_stack": {"shape": "planks", "size": Vector3(1.7, 0.95, 3.4), "map_color": Color(0.74, 0.57, 0.34)},
 	"sawhorse": {"shape": "sawhorse", "size": Vector3(2.8, 1.0, 1.0), "map_color": Color(0.45, 0.29, 0.16)},
+	"rubble": {"shape": "rubble", "size": Vector3(2.2, 0.9, 1.6), "map_color": Color(0.55, 0.53, 0.50)},
+	"fallen_mast": {"shape": "mast", "size": Vector3(0.6, 0.7, 8.0), "map_color": Color(0.36, 0.22, 0.12)},
 }
 
 const PLACES := {
@@ -50,5 +57,53 @@ const PLACES := {
 		"height": [2.5, 80.0], "slope": 0.15, "forest": true, "clear": 13.0,
 		"loot": {"each": Rules.WOOD_ITEMS, "random": 0, "items": Rules.WOOD_ITEMS,
 				"yard": [Vector2(-4.6, 6.2), Vector2(2.9, 6.4), Vector2(-7.6, 3.4)], "chest": [1, 2]},
+	},
+	"ruin_tower": {
+		"name": "Tour en ruine", "count": 2,
+		"late": true,
+		"buildings": [["ruin_tower", Vector2.ZERO, 0.0],
+				["rubble", Vector2(-6.2, 2.0), 1.3], ["rubble", Vector2(6.2, -2.8), 1.9]],
+		"pad": Vector2(15.0, 12.0),
+		"zones": [[0.30, 0.55], [0.55, 0.85]],
+		"gap": {"village": 45.0, "road": 16.0, "river": 16.0, "spawn": 70.0, "castle": 200.0, "place": 90.0},
+		"height": [2.5, 95.0], "slope": 0.19, "forest": false, "clear": 11.0,
+		"loot": {"each": [], "random": 1, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
+				"chest_sector": 0},
+	},
+	"ruin_chapel": {
+		"name": "Chapelle effondrée", "count": 2,
+		"late": true,
+		"buildings": [["ruin_chapel", Vector2.ZERO, 0.0], ["rubble", Vector2(-6.2, -3.0), 1.7]],
+		"pad": Vector2(15.0, 15.0),
+		"zones": [[0.55, 0.85], [0.30, 0.55]],
+		"gap": {"village": 45.0, "road": 16.0, "river": 16.0, "spawn": 70.0, "castle": 200.0, "place": 90.0},
+		"height": [2.5, 95.0], "slope": 0.19, "forest": false, "clear": 11.0,
+		"loot": {"each": [], "random": 1, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
+				"chest_sector": 0},
+	},
+	"wreck": {
+		"name": "Épave", "count": 3, "shore": true,
+		"late": true,
+		"buildings": [["wreck", Vector2.ZERO, 0.0], ["fallen_mast", Vector2(-4.9, -0.6), 0.14]],
+		"pad": Vector2(11.0, 16.0),
+		"zones": [[0.0, 0.085]],
+		"gap": {"village": 40.0, "road": 10.0, "river": 14.0, "spawn": 40.0, "castle": 300.0, "place": 90.0},
+		"height": [0.6, 3.0], "slope": 0.2, "forest": false, "clear": 13.0,
+		"loot": {"each": [], "random": 2, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
+				"chest_sector": 0},
+	},
+	"bandit_camp": {
+		"name": "Camp de bandits", "count": 3,
+		"late": true,
+		"buildings": [["bandit_camp", Vector2.ZERO, 0.0]],
+		"pad": Vector2(17.0, 16.0),
+		"zones": [[0.27, 0.55]],
+		"gap": {"village": 55.0, "road": 18.0, "river": 14.0, "spawn": 90.0, "castle": 210.0, "place": 90.0},
+		"height": [2.5, 90.0], "slope": 0.21, "forest": true, "clear": 13.0,
+		# Le chef et deux hommes, parfois un quatrième qui guette devant.
+		"crew": [["bandit_chief", Vector2(0.0, -1.2), 1.0], ["bandit", Vector2(-1.8, 1.8), 1.0],
+				["bandit", Vector2(3.0, 3.0), 1.0], ["bandit", Vector2(3.5, 8.6), 0.5]],
+		"loot": {"each": [], "random": 0, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [2, 3],
+				"chest_sector": 1},
 	},
 }

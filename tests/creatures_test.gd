@@ -384,7 +384,8 @@ func _test_loot_places() -> void:
 					if p.distance_to(_data.villages[k].pos) < float(_data.villages[k].radius):
 						free[k] = free.get(k, 0) + 1
 		for c in sim.population.list:
-			if c.is_resident():
+			# Les bandits, eux, campent dans des lieux qui ne sont à personne.
+			if c.is_resident() and not c.stats.get("outlaw", false):
 				var home := sim.ground.homes.at(c.pos.x, c.pos.z)
 				_check(home.is_empty() or not home.vacant, "%s dans une maison abandonnée" % c.kind)
 		var total := 0

@@ -14,6 +14,7 @@ const PORCH := 3.6           ## devant la porte, espace gardé libre par le gén
 const ITEM_GAP := 2.3        ## du butin à la face extérieure des murs : hors de portée du dehors
 const WINDOW_W := 1.0
 const UPPER_SILL := 0.9       ## bas des fenêtres de l'étage, au-dessus de son plancher
+const TENT_STEPS: Array[float] = [0.0, 0.9, 1.35, 1.8] ## hauteurs des marches d'une tente
 
 
 static func enterable(kind: String) -> bool:
@@ -44,6 +45,8 @@ static func chest_front(box: AABB) -> Vector3:
 ## hearth: Vector3, hearth_side}
 static func make(b: Dictionary) -> Dictionary:
 	var style: Dictionary = HomeCatalog.HOMES[b.kind]
+	if style.has("blocks"):
+		return _site(style)
 	var s: Vector3 = b.size
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
@@ -97,6 +100,63 @@ static func make(b: Dictionary) -> Dictionary:
 	var lx := maxf(hx - ITEM_GAP, 0.3)
 	var lz := maxf(hz - ITEM_GAP, 0.3)
 	out.spots = PackedVector2Array([Vector2(-lx, 0), Vector2(lx, 0), Vector2(0, -lz), Vector2(lx * 0.5, lz)])
+	return out
+
+
+## Lieu à ciel ouvert (ruine, épave, camp) : ni toit ni fenêtres. Ses murs sont les boîtes
+## « blocks » du catalogue ; materials dit, pour chacune, comment la dessiner. La porte
+## n'est qu'un passage laissé sur le devant : les bots y entrent comme dans une maison.
+static func _site(style: Dictionary) -> Dictionary:
+	var walls: Array[AABB] = []
+	var materials := PackedStringArray()
+	for block: Array in style.blocks:
+		for box in _expand(block, float(style.wall)):
+			walls.append(box)
+			materials.append(block[0])
+	var half := Vector2(style.size_min.x, style.size_min.z) * 0.5
+	var out := {"open": true, "door_x": half.x * float(style.door_at), "door_w": style.door_w,
+			"door_h": style.door_h, "wall": style.wall, "rise": 0.0, "walls": walls,
+			"materials": materials, "windows": [], "hearth_side": 0,
+			"spots": PackedVector2Array(style.spots), "outline": PackedVector2Array(style.get("outline", [])),
+			"furniture": _furnish(style.furniture, half - Vector2.ONE * float(style.wall))}
+	for item: Dictionary in out.furniture:
+		if item.kind == "campfire": # le feu éclaire la nuit, comme un âtre
+			out.hearth = item.box.get_center()
+	return out
+
+
+## Les boîtes d'un bloc du catalogue :
+## [matière, x0, z0, x1, z1, haut] ou [matière, x0, z0, x1, z1, bas, haut] : une boîte ;
+## [matière, Vector2 a, Vector2 b, n, haut] : une paroi en biais, en n petites boîtes ;
+## une tente ("tent") : trois boîtes de plus en plus étroites, faîte selon sa longueur.
+static func _expand(block: Array, thick: float) -> Array[AABB]:
+	var out: Array[AABB] = []
+	if block[1] is Vector2:
+		var a: Vector2 = block[1]
+		var b: Vector2 = block[2]
+		var count: int = block[3]
+		for k in count:
+			var p := a.lerp(b, float(k) / count)
+			var q := a.lerp(b, float(k + 1) / count)
+			var lo := p.min(q) - Vector2(thick * 0.5, 0.0)
+			var hi := p.max(q) + Vector2(thick * 0.5, 0.0)
+			out.append(AABB(Vector3(lo.x, 0, lo.y), Vector3(hi.x - lo.x, block[4], hi.y - lo.y)))
+		return out
+	var x0: float = block[1]
+	var z0: float = block[2]
+	var x1: float = block[3]
+	var z1: float = block[4]
+	if block[0] == "tent":
+		var narrow_x := x1 - x0 < z1 - z0 # le petit côté se resserre vers le faîte
+		for k in TENT_STEPS.size() - 1:
+			var cut := float(k) / (TENT_STEPS.size() - 1) * 0.5
+			var dx := (x1 - x0) * cut if narrow_x else 0.0
+			var dz := 0.0 if narrow_x else (z1 - z0) * cut
+			out.append(AABB(Vector3(x0 + dx, TENT_STEPS[k], z0 + dz),
+					Vector3(x1 - x0 - dx * 2.0, TENT_STEPS[k + 1] - TENT_STEPS[k], z1 - z0 - dz * 2.0)))
+		return out
+	var low: float = block[5] if block.size() > 6 else 0.0
+	out.append(AABB(Vector3(x0, low, z0), Vector3(x1 - x0, float(block[-1]) - low, z1 - z0)))
 	return out
 
 

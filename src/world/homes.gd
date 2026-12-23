@@ -139,7 +139,10 @@ func at(x: float, z: float) -> Dictionary:
 			continue
 		var local: Vector3 = home.inv * Vector3(x, 0, z)
 		if absf(local.x) <= home.half.x and absf(local.z) <= home.half.y:
-			return home
+			# Une coque n'est pas un rectangle : près de la proue, on est déjà dehors.
+			var outline: PackedVector2Array = home.plan.get("outline", PackedVector2Array())
+			if outline.is_empty() or Geometry2D.is_point_in_polygon(Vector2(local.x, local.z), outline):
+				return home
 	return {}
 
 
@@ -230,7 +233,7 @@ func ray_hit(a: Vector3, b: Vector3, props := true) -> float:
 			var hit: Variant = box.intersects_segment(from, to)
 			if hit != null:
 				best = minf(best, from.distance_to(hit) / from.distance_to(to))
-		if not prop:
+		if not prop and not home.plan.get("open", false):
 			best = minf(best, _hit_roof(home, from, to))
 	return best
 

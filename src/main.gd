@@ -33,6 +33,8 @@ const Wardrobe := preload("res://src/ui/wardrobe.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
 const TrainingPanel := preload("res://src/ui/training_panel.gd")
 const TrainingMemory := preload("res://src/training/training_memory.gd")
+const SoundSystem := preload("res://src/audio/sound_system.gd")
+const SoundPanel := preload("res://src/ui/sound_panel.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -71,6 +73,8 @@ var _link: RefCounted
 var _match_view: Node3D
 var _spectator: Spectator ## regarder la partie après la mort
 var _ambience: Ambience
+var _sound: SoundSystem
+var _sound_panel: SoundPanel
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
 var _loading_label: Label
@@ -87,6 +91,9 @@ var _confirm_until := 0
 
 func _ready() -> void:
 	_rng.randomize()
+	_sound = SoundSystem.new() # avant les écrans : leurs boutons cliquent
+	_sound.configure(get_tree().current_scene == self)
+	add_child(_sound)
 	if ResourceLoader.exists(VIEW_PATH):
 		var script: GDScript = load(VIEW_PATH)
 		if script.can_instantiate():
@@ -98,6 +105,9 @@ func _ready() -> void:
 	_wardrobe = Wardrobe.new()
 	add_child(_wardrobe)
 	_wardrobe.changed.connect(_on_look_changed)
+	_sound_panel = SoundPanel.new()
+	add_child(_sound_panel)
+	_sound_panel.changed.connect(_sound.set_values)
 	var seed_value := _random_seed()
 	var address := ""
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
@@ -202,6 +212,14 @@ func _show_menu(seed_value: int) -> void:
 		net.focus_mode = Control.FOCUS_NONE
 		net.pressed.connect(show_network_form.bind(entry[1]))
 		box.add_child(net)
+	var volume := Button.new()
+	volume.text = SoundPanel.BUTTON_TEXT
+	volume.add_theme_font_size_override("font_size", 24)
+	volume.custom_minimum_size = Vector2(420, 52)
+	volume.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	volume.focus_mode = Control.FOCUS_NONE
+	volume.pressed.connect(_show_sound)
+	box.add_child(volume)
 
 
 # --- Réseau (docs/reseau.md) -------------------------------------------------
@@ -398,6 +416,10 @@ func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, human
 	_thread.start(_generate.bind(seed_value, match_seed, rules_mode, "", maxi(humans, 1)))
 
 
+func _show_sound() -> void:
+	_sound_panel.open(_sound.values)
+
+
 func _show_wardrobe() -> void:
 	_wardrobe.open(look)
 
@@ -463,6 +485,7 @@ func new_island(seed_value: int) -> void:
 func _leave_island() -> void:
 	_challenge_panel.close()
 	_wardrobe.close()
+	_sound_panel.close()
 	_free_island()
 	_loading.visible = true
 	_loading_label.text = "Génération de l'île…"
@@ -627,6 +650,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 		add_child(_ambience)
 		_ambience.setup(data, _view, weather)
 
+	_sound.attach(data, client, player, _ambience)
+
 	_hud = Hud.new()
 	_hud.can_choose = mode == Mode.OFFLINE
 	_hud.training = training
@@ -746,6 +771,7 @@ func _free_island() -> void:
 	_confirm_until = 0
 	_notice.visible = false
 	_waiting_label.visible = false
+	_sound.detach()
 	for node: Node in [_training_panel, _spectator, _hud, _ambience, _match_view, player, _view]:
 		if node != null:
 			remove_child(node)
@@ -859,6 +885,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			and (event.keycode == KEY_H or event.keycode == KEY_N):
 		show_network_form(event.keycode == KEY_H)
 		get_viewport().set_input_as_handled() # la lettre n'entre pas dans le champ
+		return
+	if event is InputEventKey and event.pressed and not event.echo and _menu != null \
+			and (event.keycode == SoundPanel.KEY or event.physical_keycode == SoundPanel.KEY):
+		_show_sound()
 		return
 	if event is InputEventKey and event.pressed and not event.echo \
 			and (event.keycode == KEY_R or event.physical_keycode == KEY_R):

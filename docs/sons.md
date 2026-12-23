@@ -1,0 +1,59 @@
+# Sons et ambiance
+
+Tous les sons sont fabriqués par le code au lancement (`AudioStreamWAV`) : aucun fichier
+son dans le dépôt, rien à créditer. Le serveur et la simulation n'en savent rien.
+
+## Où changer quoi
+
+| Pour changer | Fichier |
+| --- | --- |
+| Un son : timbre, volume, portée, variations, priorité, nombre à la fois | son entrée dans `SOUNDS` (`src/audio/sound_catalog.gd`) |
+| Une ambiance | son entrée dans `LOOPS`, même fichier |
+| Élan, tir et impact d'une arme | `WEAPON_SOUNDS` |
+| Cris des bêtes | `ANIMAL_SOUNDS` |
+| Quel son pour quel événement | `EVENTS` |
+| Sons de pas par sol, cadence, discrétion | `STEP_SURFACES`, `STEPS`, `CROUCH_QUIET` |
+| Allures des sabots | `GAITS` |
+| Quand et jusqu'où on entend les ambiances | `AMBIENCE` |
+| Nombre de lecteurs | `VOICES`, `UI_VOICES` |
+| Ce qu'est le sol à un endroit | `src/audio/surface.gd` |
+| Volumes de départ | `SLIDERS` dans `src/audio/sound_settings.gd` |
+
+Les autres fichiers : `synth.gd` (les briques), `sound_library.gd` (fabrication dans un fil
+à part), `sound_player.gd` (lecteurs), `game_sounds.gd` (signaux du client), `ambient_sounds.gd`
+(boucles), `sound_system.gd` (le tout, branché par `main.gd`), `src/ui/sound_panel.gd`.
+
+## Ajouter un son
+
+1. Une entrée dans `SOUNDS` :
+
+```gdscript
+"horn": {"volume": -8.0, "range": 60.0, "pitch": 0.05, "variants": 2, "priority": 2, "limit": 2,
+		"len": 1.0, "layers": [{"src": "saw", "f": [200.0, 220.0], "lp": 900.0, "a": 0.1, "r": 0.3}]},
+```
+
+2. Le nommer là où il sert (`EVENTS`, `WEAPON_SOUNDS`...). Un événement nouveau demande
+   en plus une ligne dans `game_sounds.gd`.
+
+Une couche part d'un bruit (`noise`) ou d'une onde (`sine`, `saw`, `square`, `tri`), passe
+par les filtres (`lp`, `hp`, résonances `bp`), puis une enveloppe (attaque `a`, décroissance
+`d`, relâche `r`, ou cloche `bell`). `times`, `every`, `jitter` et `spread` la répètent. Le
+détail est en tête de `synth.gd`.
+
+Écouter et mesurer : `godot --headless --path . -s tools/export_sounds.gd -- --out=captures/sons`.
+
+## Ce qu'on entend
+
+- Seulement ce que le client voit : un numéro absent de l'instantané est muet (la mort est
+  la seule annonce qui admet un disparu depuis moins d'une demi-seconde).
+- Accroupi : pas à 3 m au plus et très faibles ; caché immobile : rien. La course porte
+  plus loin que la marche.
+- On entend depuis son personnage ; mort, depuis la caméra.
+- Les murs et le relief n'étouffent pas les sons.
+- Ce qui m'arrive (mes pas, mes coups, mes soins) sort sans position.
+
+## Réglage
+
+Au menu de départ, « O · Son » : volumes général, effets et ambiance (bus `Master`, `Effets`,
+`Ambiance`) et coupure du son, gardés dans `user://sound.json`. Pas de touche de coupure en
+partie : M sert déjà à la carte.

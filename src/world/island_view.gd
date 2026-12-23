@@ -465,10 +465,10 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 		_collide_box(body, xf, item.box.position, item.box.end)
 		if item.kind == "chest":
 			_add_lid(chunk, xf * HomeMesh.lid_hinge(item.box), item.box)
-	# Deux pans de toit et deux pignons, creux dessous.
+	# Deux pans de toit et deux pignons, creux dessous (aucun à ciel ouvert).
 	const T := 0.2
 	var rise: float = plan.rise
-	for side: float in [-1.0, 1.0]:
+	for side: float in ([] if plan.get("open", false) else [-1.0, 1.0]):
 		var pan := ConvexPolygonShape3D.new()
 		var points := PackedVector3Array()
 		for x: float in [-hx, hx]:

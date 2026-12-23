@@ -27,6 +27,14 @@ Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPE
 - `meek` (pauvre, fermier, marchand) : paisible, fuit les coups et les hors-la-loi.
 - `guard` (milicien, soldat) : n'attaque que les hors-la-loi et ceux qui le frappent. Il monte aux remparts et aux étages (`climbs`) pour les atteindre, puis redescend. Loin de tous, il s'endort là où il est, même en haut.
 
+## Les bandits
+
+Ils tiennent les camps (`crew` dans `PLACES`, `src/world/place_catalog.gd`) : un chef (épée, plastron, 95 PV) et deux hommes (hache, 65 PV), parfois un quatrième qui guette devant la palissade. Capuchon noir, foulard, ceinture et épaules rouges, et un fanion rouge sur le camp.
+
+Ils attaquent à vue joueurs et bots, et viennent en renfort les uns des autres ; les gardes n'en sont pas avertis. Ce sont des hors-la-loi (`outlaw` dans `KINDS`) : ils ne témoignent d'aucun vol, les frapper ou les tuer n'est pas un crime, et ce qu'ils gardent est à qui le prend. Les bots faibles (moins de `CAMP_HP` PV, désarmés, ou sans armure ni bouclier, `src/bots/bot_brain.gd`) les fuient et ne vont rien chercher à moins de `CAMP_DANGER` m d'eux.
+
+Ajouter une bande à un lieu : ses sortes dans `KINDS` avec `outlaw`, puis les lignes `[sorte, place, chance]` dans `crew`.
+
 ## Le seigneur du château
 
 Un seigneur et deux gardes attendent dans la cour, fermée jusqu'à l'ouverture des portes. Le seigneur se tient à 30 m du centre, d'un côté du donjon tiré au sort ; les gardes veillent aux deux coins, ce qui permet de les prendre un par un. Portes ouvertes, ils attaquent qui entre dans la cour (`domain`), sans que les frapper soit un crime, et n'en sortent pas. Frappés de dehors (flèches par une porte), ils passent derrière le donjon (`cover`). Loin de tous, ils dorment.

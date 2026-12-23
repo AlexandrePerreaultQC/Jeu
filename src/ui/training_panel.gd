@@ -66,6 +66,7 @@ func setup(server: TrainingServer, player: Node3D) -> void:
 	_success.offset_bottom = -140.0
 	_build_end()
 	_sound = AudioStreamPlayer.new()
+	_sound.bus = Hud.SoundSettings.EFFECTS
 	_sound.stream = Hud.ding(880.0, 0.5, 6.0)
 	_sound.volume_db = -8.0
 	add_child(_sound)
