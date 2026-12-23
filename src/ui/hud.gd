@@ -23,14 +23,14 @@ const DROP_MARK_MIN := 6.0 ## pixels : plus près du réticule, on ne dessine ri
 const HELP_SECONDS := 12.0
 const HELP := "ZQSD / WASD ou flèches : marcher — Maj : courir — Espace : sauter\n" \
 		+ "Souris : regarder — molette : distance — Échap : libérer la souris\n" \
-		+ "M : carte — F : vol libre (Espace : monter, C : descendre) — R : nouvelle île"
+		+ "M : carte — K : couper le son — F : vol libre (Espace : monter, C : descendre) — R : nouvelle île"
 const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter — C : s'accroupir — Clic gauche : attaquer\n" \
 		+ "Clic droit ou V (maintenu) : bloquer, parer — Ctrl gauche ou bouton latéral : rouler\n" \
 		+ "Arc : maintenir le clic gauche pour bander, relâcher pour tirer — clic droit ou V : viser\n" \
 		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \
 		+ "F : monter à cheval, descendre — T : échanger avec un marchand\n" \
 		+ "E : prendre, ouvrir — H : se soigner — %s\n" \
-		+ "M : carte — molette : distance de caméra — R : nouvelle partie — Échap : libérer la souris"
+		+ "M : carte — K : couper le son — molette : distance de caméra — R : nouvelle partie — Échap : libérer la souris"
 ## Pourquoi un soin n'a pas commencé (MatchSim._heal_refusal).
 const HEAL_REFUSALS := {"full": "Vie déjà pleine", "empty": "Aucun soin de ce type",
 		"healing": "Soin déjà en cours", "busy": "Impossible pendant ce geste"}
@@ -772,6 +772,11 @@ func _update_banner(delta: float) -> void:
 func _on_over(_winner_id: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # même si l'on venait de demander à regarder
 	_show_end()
+
+
+## Un mot dans le fil des annonces, pour qui n'est pas le HUD.
+func tell(text: String) -> void:
+	_announce(text, TEXT)
 
 
 func _announce(text: String, color: Color) -> void:

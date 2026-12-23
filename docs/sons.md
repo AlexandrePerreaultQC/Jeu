@@ -55,5 +55,6 @@ détail est en tête de `synth.gd`.
 ## Réglage
 
 Au menu de départ, « O · Son » : volumes général, effets et ambiance (bus `Master`, `Effets`,
-`Ambiance`) et coupure du son, gardés dans `user://sound.json`. Pas de touche de coupure en
-partie : M sert déjà à la carte.
+`Ambiance`) et coupure du son, gardés dans `user://sound.json` (écrit au relâchement d'un curseur ou à
+la fermeture). **K** coupe et rétablit le son à tout moment (`MUTE_KEY` dans
+`sound_settings.gd`) ; la touche est au même endroit en AZERTY et en QWERTY.

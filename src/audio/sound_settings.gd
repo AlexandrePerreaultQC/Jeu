@@ -7,6 +7,7 @@ const PATH := "user://sound.json"
 const MAX_BYTES := 4096
 const EFFECTS := "Effets"
 const AMBIENCE := "Ambiance"
+const MUTE_KEY := KEY_K ## coupe et rétablit le son, en partie comme aux écrans
 const CEILING_DB := -1.0 ## le limiteur du bus Master ne laisse rien sortir au-dessus
 
 ## Réglage -> {bus, nom à l'écran, valeur de départ (0 à 1)}.

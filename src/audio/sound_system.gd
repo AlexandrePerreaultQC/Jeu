@@ -18,6 +18,8 @@ var library := Library.new()
 var player: SoundPlayer
 var values := Settings.defaults() ## volumes (sound_settings.gd)
 var keep_saves := false           ## écrire sur le disque : le jeu, pas un test
+var path := Settings.PATH
+var _unsaved := false
 var game: GameSounds
 var ambient: AmbientSounds
 
@@ -43,14 +45,30 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	save()
 	library.finish(true)
 
 
+## S'entend tout de suite ; l'écriture attend save() (curseur relâché, écran fermé).
 func set_values(chosen: Dictionary) -> void:
 	values = Settings.clean(chosen)
 	Settings.apply(values)
-	if keep_saves:
-		Settings.save_settings(values)
+	_unsaved = true
+
+
+func save() -> void:
+	if _unsaved and keep_saves:
+		Settings.save_settings(values, path)
+		_unsaved = false
+
+
+## Coupe ou rétablit le son. Rend vrai s'il est maintenant coupé.
+func toggle_mute() -> bool:
+	var chosen := values.duplicate()
+	chosen.muted = not chosen.muted
+	set_values(chosen)
+	save()
+	return values.muted
 
 
 ## Une île est à l'écran. client et ambience sont null en promenade ou sans relief.

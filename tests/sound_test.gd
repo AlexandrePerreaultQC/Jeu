@@ -16,6 +16,7 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Creatures := preload("res://src/creatures/creature_catalog.gd")
+const Hud := preload("res://src/ui/hud.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const OutputMeter := preload("res://tools/output_meter.gd")
 
@@ -726,6 +727,32 @@ func _test_game() -> void:
 	_check(AudioServer.is_bus_mute(0) and main._sound.values.effects == 0.3, "réglage sans effet")
 	var now := FileAccess.get_modified_time(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else 0
 	_check(now == saved, "réglage écrit pendant un test")
+	main._sound.set_values(Settings.defaults())
+	# Le curseur s'entend tout de suite mais n'écrit qu'au relâchement ; K coupe en partie.
+	var system: Node = main._sound
+	system.path = TEMP
+	system.keep_saves = true
+	DirAccess.remove_absolute(TEMP)
+	main._sound_panel.sliders.effects.value = 0.6
+	_check(system.values.effects == 0.6 and not FileAccess.file_exists(TEMP), "écrit pendant le glissement")
+	main._sound_panel.sliders.effects.drag_ended.emit(true)
+	_check(Settings.load_settings(TEMP).effects == 0.6, "pas écrit au relâchement")
+	main._sound_panel.sliders.effects.value = 0.4
+	main._sound_panel.close()
+	_check(Settings.load_settings(TEMP).effects == 0.4, "pas écrit à la fermeture")
+	var muted: bool = system.values.muted
+	var key := InputEventKey.new()
+	key.keycode = Settings.MUTE_KEY
+	key.physical_keycode = Settings.MUTE_KEY
+	key.pressed = true
+	main._unhandled_input(key)
+	_check(system.values.muted != muted and AudioServer.is_bus_mute(0) != muted, "K ne coupe pas le son")
+	_check(Settings.load_settings(TEMP).muted != muted, "coupure non gardée")
+	main._unhandled_input(key)
+	_check(system.values.muted == muted, "K ne rétablit pas le son")
+	_check("K : couper le son" in Hud.match_help(), "touche absente de l'aide")
+	system.keep_saves = false
+	DirAccess.remove_absolute(TEMP)
 	main._sound.set_values(Settings.defaults())
 	root.remove_child(main)
 	main.free()
