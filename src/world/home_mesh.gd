@@ -167,13 +167,9 @@ static func _side(mb: MeshBuilder, xf: Transform3D, style: Dictionary, plan: Dic
 		for span: Array in spans:
 			mb.box(f, Vector3(span[0], -0.2, 0), Vector3(span[1], 0.5, 0.08), STONE_DARK)
 	mb.box(f, Vector3(-half, height - 0.38, -0.04), Vector3(half, height - 0.12, 0.09), trim)
-	if style.upper_windows:
-		mb.box(f, Vector3(-half, height * 0.55, 0), Vector3(half, height * 0.55 + 0.22, 0.1), trim)
-		# Fenêtres hautes, vitrées : décor seulement.
-		for x: float in ([-0.6, 0.0, 0.6] if side < 2 else [0.0]):
-			var y := height * 0.78
-			mb.box(f, Vector3(x * half - 0.55, y - 0.6, 0), Vector3(x * half + 0.55, y + 0.55, 0.07), trim)
-			mb.box(f, Vector3(x * half - 0.4, y - 0.45, 0), Vector3(x * half + 0.4, y + 0.4, 0.1), GLASS)
+	if style.has("upstairs"): # bandeau au niveau du plancher de l'étage
+		var y: float = style.upstairs
+		mb.box(f, Vector3(-half, y - 0.22, 0), Vector3(half, y, 0.1), trim)
 	for w: Dictionary in plan.windows:
 		if w.side != side:
 			continue

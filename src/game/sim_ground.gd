@@ -4,9 +4,12 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const Homes := preload("res://src/world/homes.gd")
+const Decks := preload("res://src/world/decks.gd")
+const DeckPlan := preload("res://src/world/deck_plan.gd")
 
 const HASH := 64.0           ## côté des cases de recherche des bâtiments
 const DEPTH := 6.0           ## fondations sous le pied d'un bâtiment
+const WALK_SAMPLE := 0.3     ## pas d'échantillonnage d'une marche
 const SIGHT_STEP := 2.0      ## pas d'échantillonnage du relief
 const GATE_OPEN_X := 3.2     ## demi-ouverture des portes, comme à l'affichage
 const GATE_OPEN_H := 8.0
@@ -21,6 +24,7 @@ const COVERS := {
 
 var gates_open := false
 var homes := Homes.new()     ## bâtiments où l'on entre
+var decks := Decks.new()     ## escaliers, remparts, étages
 
 var _data: IslandData
 var _bridges: Array[Dictionary] = []
@@ -35,6 +39,7 @@ func setup(data: IslandData) -> void:
 	_boxes.clear()
 	_turrets = data.keep_turrets()
 	homes.setup(data)
+	decks.setup(data)
 	_covers.clear()
 	for sort: String in COVERS:
 		var cells := {}
@@ -56,7 +61,8 @@ func setup(data: IslandData) -> void:
 				"high": high, "y": b.pos.y, "x": b.pos.x, "z": b.pos.z,
 				"reach": b.length * 0.5 + maxf(low.x, high.x) + IslandData.BRIDGE_HALF_WIDTH})
 	for b in data.buildings:
-		if b.kind == "field" or BuildingPlan.enterable(b.kind) or BuildingPlan.is_prop(b.kind):
+		if b.kind == "field" or b.kind == "town_tower" or BuildingPlan.enterable(b.kind) \
+				or BuildingPlan.is_prop(b.kind): # les tours de rempart : voir decks
 			continue
 		var box := {"inv": Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse(),
 				"size": b.size, "gate": b.kind == "castle_gate"}
@@ -95,15 +101,25 @@ func _in(pos: Vector3, sort: String) -> bool:
 	return false
 
 
-## Relief, plancher d'une maison, ou tablier et rampes de pont.
-func ground_y(x: float, z: float) -> float:
+## Relief, plancher d'une maison, ou tablier et rampes de pont. from : hauteur des pieds, pour
+## compter aussi les escaliers, remparts et étages ; sans elle, on reste au rez-de-chaussée.
+func ground_y(x: float, z: float, from := NAN) -> float:
+	var h := _low_y(x, z)
+	if not is_nan(from):
+		var deck := decks.height(x, z, from)
+		if not is_nan(deck):
+			h = maxf(h, deck)
+	return h
+
+
+func _low_y(x: float, z: float) -> float:
 	var h := _data.height_at(x, z)
 	if homes.touch[_data.index_at(x, z)] == 1:
 		var home := homes.at(x, z)
 		if not home.is_empty():
 			return maxf(h, home.floor_y)
-	var deck := _bridge_y(x, z)
-	return h if is_nan(deck) else maxf(h, deck)
+	var bridge := _bridge_y(x, z)
+	return h if is_nan(bridge) else maxf(h, bridge)
 
 
 ## Hauteur du pont en (x, z), NAN hors des ponts.
@@ -123,9 +139,27 @@ func _bridge_y(x: float, z: float) -> float:
 	return NAN
 
 
-func is_free(x: float, z: float) -> bool:
+## Hauteur des pieds après avoir marché de « from » à « to » : suivie par petits pas, car le
+## pas d'un bot endormi (1,5 m) saute plusieurs marches.
+func walk_y(from: Vector3, to: Vector3) -> float:
+	var y := from.y
+	var count := maxi(ceili(Vector2(to.x - from.x, to.z - from.z).length() / WALK_SAMPLE), 1)
+	for k in range(1, count + 1):
+		var p := from.lerp(to, float(k) / count)
+		y = ground_y(p.x, p.z, y)
+	return y
+
+
+## y : hauteur des pieds ; sans elle, au niveau du sol.
+func is_free(x: float, z: float, y := NAN) -> bool:
 	var limit := IslandData.HALF - 4.0
 	if absf(x) > limit or absf(z) > limit:
+		return false
+	var feet := _data.height_at(x, z) if is_nan(y) else y
+	var deck := decks.height(x, z, feet)
+	if not is_nan(deck) and absf(deck - feet) < Decks.ON:
+		return decks.is_free(x, z, deck) # sur un escalier ou un plancher
+	if not decks.is_free(x, z, _data.height_at(x, z)):
 		return false
 	if gates_open and _in_gateway(x, z):
 		return true
@@ -140,7 +174,17 @@ func is_free(x: float, z: float) -> bool:
 ## Pas de `from` à `to` : arrivée libre, et aucun mur de maison enjambé (le pas d'un
 ## bot endormi fait 1,5 m).
 func can_move(from: Vector3, to: Vector3) -> bool:
-	if not is_free(to.x, to.z):
+	if decks.raised(from): # en hauteur, un bot ne saute pas dans le vide
+		var y := from.y
+		var count := maxi(ceili(Vector2(to.x - from.x, to.z - from.z).length() / WALK_SAMPLE), 1)
+		for k in range(1, count + 1):
+			var p := from.lerp(to, float(k) / count)
+			var next := ground_y(p.x, p.z, y)
+			if absf(next - y) >= Decks.DROP or not is_free(p.x, p.z, next):
+				return false
+			y = next
+		return true
+	if not is_free(to.x, to.z, walk_y(from, to)):
 		return false
 	if homes.touch[_data.index_at(from.x, from.z)] == 0 and homes.touch[_data.index_at(to.x, to.z)] == 0:
 		return true
@@ -175,6 +219,7 @@ func ray_hit(a: Vector3, b: Vector3) -> float:
 	for turret in _turrets:
 		best = minf(best, _hit_turret(turret, a, b))
 	best = minf(best, homes.ray_hit(a, b))
+	best = minf(best, decks.ray_hit(a, b))
 	var end := a.lerp(b, best)
 	for cx in range(floori(minf(a.x, end.x) / HASH), floori(maxf(a.x, end.x) / HASH) + 1):
 		for cz in range(floori(minf(a.z, end.z) / HASH), floori(maxf(a.z, end.z) / HASH) + 1):

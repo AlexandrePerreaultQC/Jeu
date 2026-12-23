@@ -4,6 +4,7 @@ extends RefCounted
 const Rules := preload("res://src/game/rules.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const DeckPlan := preload("res://src/world/deck_plan.gd")
 
 const RANGED_WEAPONS := ["bow", "crossbow"]
 
@@ -48,7 +49,7 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 				left = rooms.duplicate()
 			var room: Dictionary = left.pop_at(rng.randi_range(0, left.size() - 1))
 			var spots: Array = room.spots
-			var spot: Vector2 = spots.pop_at(rng.randi_range(0, spots.size() - 1))
+			var spot: Variant = spots.pop_at(rng.randi_range(0, spots.size() - 1))
 			if spots.is_empty(): # pleine
 				rooms.erase(room)
 				left.erase(room)
@@ -133,6 +134,8 @@ static func _rooms(sim: RefCounted, village: int, reach: PackedInt32Array) -> Ar
 		for spot: Vector2 in home.plan.spots:
 			var p: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
 			points.append(Vector2(p.x, p.z))
+		for spot: Vector3 in DeckPlan.make(sim.data.buildings[home.index]).get("spots", []):
+			points.append(home.xf * spot) # à l'étage
 		found.append({"home": home, "spots": points})
 	return found
 
@@ -218,9 +221,11 @@ static func _pick_ring(data: IslandData, rng: RandomNumberGenerator, reach: Pack
 	return data.cell_pos(data.index_at(centre.x, centre.y))
 
 
-static func _add(sim: RefCounted, zone: int, kind: String, at: Vector2, owner := -1) -> void:
+## at : Vector2 au sol, ou Vector3 pour un étage.
+static func _add(sim: RefCounted, zone: int, kind: String, at: Variant, owner := -1) -> void:
 	var item := item_for(sim.rng, zone, kind)
-	sim.add_loot(item[0], item[1], item[2], Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y), owner)
+	var pos: Vector3 = at if at is Vector3 else Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y)
+	sim.add_loot(item[0], item[1], item[2], pos, owner)
 
 
 ## [sorte d'objet, objet, quantité ou niveau] d'un butin de cette zone (clés de Rules.LOOT).

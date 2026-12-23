@@ -284,7 +284,9 @@ func _test_rays(view: Node3D) -> void:
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(inside, out, 1))
 			var length := inside.distance_to(out)
 			var real := inside.distance_to(hit.position) if not hit.is_empty() else length
-			var sim: float = _sim.ground.homes.ray_hit(inside, out) * length
+			# Murs de la maison, et planchers ou escaliers de son étage.
+			var sim: float = minf(_sim.ground.homes.ray_hit(inside, out),
+					_sim.ground.decks.ray_hit(inside, out)) * length
 			total += 1
 			hits += int(sim < length - 0.01)
 			if absf(real - sim) > 0.45:

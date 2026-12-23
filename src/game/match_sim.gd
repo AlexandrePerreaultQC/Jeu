@@ -15,6 +15,7 @@ const Population := preload("res://src/creatures/population.gd")
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
 const CHEST := 1.0           ## hauteur de la ligne de vue en mêlée
+const CLAIM_AIR := 2.0     ## hauteur qu'un saut peut gagner, avec de la marge
 const CLAIM_SLACK := 1.15   ## tolérance sur la vitesse des humains
 const CLAIM_MARGIN := 1.0
 const CLAIM_BANK := 0.5      ## secondes d'avance au plus, pour les paquets groupés
@@ -461,7 +462,7 @@ func _tired(f: Fighter) -> void:
 
 ## Roulade demandée et possible : refusée dans la mer profonde ou en l'air.
 func _start_roll(f: Fighter) -> void:
-	var floor_y := ground.ground_y(f.pos.x, f.pos.z)
+	var floor_y := ground.ground_y(f.pos.x, f.pos.z, f.pos.y)
 	var deep := _swims(f)
 	if deep or f.pos.y > floor_y + AIR_HEIGHT:
 		return
@@ -517,7 +518,7 @@ func _move(f: Fighter, dt: float) -> void:
 						* Rules.pace_factor(dir, i.aim) * f.pace
 			var step := dir * speed * (minf(dt, f.roll_left) if rolling else dt)
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir.
-			var stuck := not ground.is_free(f.pos.x, f.pos.z)
+			var stuck := not ground.is_free(f.pos.x, f.pos.z, f.pos.y)
 			var to := f.pos + step
 			if not stuck and not ground.can_move(f.pos, to):
 				if rolling: # la roulade s'arrête à l'obstacle
@@ -531,7 +532,7 @@ func _move(f: Fighter, dt: float) -> void:
 			var limit := IslandData.HALF - 4.0
 			to.x = clampf(to.x, -limit, limit)
 			to.z = clampf(to.z, -limit, limit)
-			to.y = ground.ground_y(to.x, to.z)
+			to.y = ground.walk_y(f.pos, to)
 			f.pos = to
 	var moved := Vector2(f.pos.x - before.x, f.pos.z - before.z)
 	f.speed = moved.length() / dt
@@ -631,14 +632,16 @@ func _separate_creatures(turns: Array[Fighter]) -> void:
 
 ## Pousse un bot sans l'enfoncer dans un obstacle : au besoin le long du mur.
 func _push(f: Fighter, offset: Vector2) -> bool:
-	var free := ground.is_free(f.pos.x, f.pos.z)
+	var free := ground.is_free(f.pos.x, f.pos.z, f.pos.y)
+	var raised := ground.decks.raised(f.pos)
 	var side := offset.orthogonal()
 	for step: Vector2 in [offset, Vector2(offset.x, 0.0), Vector2(0.0, offset.y), side, -side]:
 		var x := f.pos.x + step.x
 		var z := f.pos.z + step.y
-		if step.length_squared() < 0.0001 or (free and not ground.is_free(x, z)):
+		if step.length_squared() < 0.0001 or (free and not ground.is_free(x, z, f.pos.y)) \
+				or (raised and not ground.can_move(f.pos, Vector3(x, f.pos.y, z))):
 			continue
-		f.pos = Vector3(x, ground.ground_y(x, z), z)
+		f.pos = Vector3(x, ground.ground_y(x, z, f.pos.y), z)
 		return true
 	return false
 
@@ -653,8 +656,15 @@ func _apply_claim(f: Fighter, claim: Vector3) -> void:
 	var ok := claim.is_finite() and dist <= budget + 0.001 \
 			and absf(claim.x) <= limit and absf(claim.z) <= limit
 	if ok:
-		var floor_y := maxf(ground.ground_y(claim.x, claim.z), SWIM_Y)
+		var floor_y := maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y)
 		ok = claim.y >= floor_y - 2.0 and claim.y <= floor_y + 15.0
+		# On ne s'élève pas dans les airs : on monte une pente ou un escalier en avançant.
+		var under := maxf(ground.ground_y(claim.x, claim.z, f.pos.y), SWIM_Y)
+		if claim.y > under + CLAIM_AIR and claim.y > f.pos.y + CLAIM_AIR + dist:
+			ok = false
+		# Les chevaux ne montent pas sur les remparts ni à l'étage.
+		if f.mount != null and ground.decks.raised(claim):
+			ok = false
 	if ok and gate_time < 0.0:
 		var half := IslandData.CASTLE_HALF
 		ok = (maxf(absf(claim.x), absf(claim.z)) < half) == (maxf(absf(f.pos.x), absf(f.pos.z)) < half)
@@ -1160,10 +1170,13 @@ func _drop(around: Vector3, kind: String, item: String, amount: int) -> void:
 	var at := around
 	for attempt in 6:
 		var offset := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.5, 1.2)
-		if ground.is_free(around.x + offset.x, around.z + offset.y):
+		var x := around.x + offset.x
+		var z := around.z + offset.y
+		# Au même niveau : ce qui tombe d'un mort sur un rempart y reste.
+		if ground.is_free(x, z, around.y) and absf(ground.ground_y(x, z, around.y) - around.y) < 1.0:
 			at = around + Vector3(offset.x, 0.0, offset.y)
 			break
-	at.y = ground.ground_y(at.x, at.z)
+	at.y = ground.ground_y(at.x, at.z, around.y)
 	add_loot(kind, item, amount, at)
 
 

@@ -8,6 +8,7 @@
 | Nombre et sorte de maisons par village | `TIERS` dans `src/world/island_generator.gd` |
 | Chalets et scieries : nombre, zones, distances, pente, décor, butin | `PLACES` et `PROPS` dans `src/world/place_catalog.gd` |
 | Objets de base et objets en bois | `BASIC_ITEMS`, `WOOD_ITEMS` dans `src/game/rules.gd` |
+| Escaliers, parapets, galerie des remparts, tours, étages | `WALL`, `STAIR`, `TOWER`, `UPSTAIRS` dans `src/world/deck_plan.gd` |
 | Coffres : portée, nombre d'objets par niveau, sortes tirées | constantes en tête de `src/game/chests.gd` |
 | Objets posés au sol dans les villages | `count` dans `LOOT`, `src/game/rules.gd` |
 | Nombre et emplacement des buissons | `BUSHES` dans `src/world/island_generator.gd` |
@@ -20,6 +21,17 @@
 | Durée du jour, heures, sortes de temps et leurs chances, effet sur la vue | constantes en tête de `src/world/weather.gd` |
 | Couleurs du ciel, force des lumières, pluie | constantes en tête de `src/view/ambience.gd` |
 | Où se trouve chaque sorte de butin, part de maisons abandonnées | `INDOORS`, `VACANT`, `LEAN`, `COURT_RINGS` dans `src/game/loot_table.gd` |
+
+## Escaliers, remparts, tours et étages
+
+- On monte en marchant, sans sauter ni grimper. Les remparts des bourgs ont une galerie (4,5 m), un escalier à chaque bout de tronçon là où aucune maison ne gêne (environ 87 % des tronçons en ont un) et des tours ouvertes dont la plateforme (8,5 m) se rejoint par une seconde volée. Les manoirs ont un étage (3 m) avec de vraies fenêtres et un butin. Les chaumières, maisons et chalets sont trop bas pour en avoir un.
+- `deck_plan.gd` décrit planchers, volées, murets et points de passage ; `decks.gd` (simulation, bots), `deck_mesh.gd` (affichage, collisions) et les cases pleines du générateur en découlent. Un étage pour une autre maison : `upstairs` dans `HOMES` et une entrée dans `UPSTAIRS`.
+- Plusieurs niveaux au même endroit : `SimGround.ground_y(x, z, pieds)` et `is_free(x, z, pieds)`. Sans hauteur des pieds, on reste au sol.
+- Le serveur refuse qu'on s'élève en l'air sans avancer et qu'un cheval monte ; tomber est permis (sans dégât).
+- Les bots montent et descendent par les points de passage (`Decks.route`) et suivent pendant 10 s un ennemi perdu de vue en hauteur. Ils ne sautent pas dans le vide. Les créatures ne montent pas.
+- Le château n'a ni escalier ni plancher : il reste fermé jusqu'à l'ouverture des portes.
+
+Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_stairs.gd -- --seed=1 --out=captures`
 
 ## Lieux isolés
 
@@ -43,7 +55,7 @@ Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --pa
 
 ## Entrer dans les maisons
 
-- Cabanes, maisons, manoirs, chalets et scieries ont une porte ouverte, des fenêtres et des meubles ; les trois premiers ont un feu. Le donjon, les tours et les murs restent pleins.
+- Cabanes, maisons, manoirs, chalets et scieries ont une porte ouverte, des fenêtres et des meubles ; les trois premiers ont un feu. Le donjon, les murs et la base des tours restent pleins.
 - `building_plan.gd` décrit chaque maison (murs, trous, meubles, points de butin). La simulation (`homes.gd`), la collision et l'affichage (`home_mesh.gd`) en découlent : ne jamais ajouter un mur à un seul endroit.
 - Dans `IslandData.blocked`, 1 = plein, 2 = près ou dans une maison : `SimGround.is_free` et `NavGrid` y utilisent les murs exacts.
 - On tire par les portes et les fenêtres, on ne passe que par la porte.

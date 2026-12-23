@@ -1,0 +1,270 @@
+extends RefCounted
+## Hauteurs praticables au-dessus du sol (deck_plan.gd) vues par la simulation et les bots :
+## où l'on marche, ce qui bloque, ce qui arrête les flèches, et comment monter.
+
+const IslandData := preload("res://src/world/island_data.gd")
+const DeckPlan := preload("res://src/world/deck_plan.gd")
+
+const HASH := 32.0
+const BODY := 0.35    ## rayon d'un combattant
+const KNEE := 0.5
+const HEAD := 1.8
+const STEP := 0.7     ## un plancher plus haut que cela au-dessus des pieds n'est pas le sien
+const ON := 0.8       ## écart de hauteur en deçà duquel on est « dessus »
+const ON_STEPS := 0.2  ## au-delà du plancher du rez-de-chaussée : sur les marches
+const RAISED := 0.8   ## au-delà, au-dessus du relief : en hauteur
+const DROP := 0.9     ## un bot ne descend pas de plus que cela d'un pas
+const JOIN := 1.6     ## points de passage de deux pans voisins reliés
+const NEAR := 0.6     ## à cette distance d'un passage, un bot le suit
+
+var list: Array[Dictionary] = []
+var clusters := {}    ## clé -> {nodes, links, entries}
+var _cells := {}
+var _data: IslandData
+
+
+func setup(data: IslandData) -> void:
+	_data = data
+	list.clear()
+	clusters.clear()
+	_cells.clear()
+	for k in data.buildings.size():
+		var b := data.buildings[k]
+		var plan := DeckPlan.make(b)
+		if plan.is_empty():
+			continue
+		var key: String = "v%d" % b.ring if b.has("ring") else "b%d" % k
+		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+		var hard: Array[AABB] = []
+		for rail: Dictionary in plan.rails:
+			hard.append(rail.box)
+		var rays: Array[AABB] = hard.duplicate()
+		for floor_part: Dictionary in plan.floors:
+			if floor_part.box.size.y > 0.0:
+				rays.append(floor_part.box)
+		for ramp: Dictionary in plan.ramps:
+			rays.append_array(DeckPlan.steps(ramp))
+		var deck := {"index": k, "key": key, "xf": xf, "inv": xf.affine_inverse(), "plan": plan,
+				"hard": hard, "rays": rays}
+		list.append(deck)
+		_register(deck)
+		_join(key, xf, plan)
+
+
+func _register(deck: Dictionary) -> void:
+	var reach := 0.0
+	for part: Dictionary in deck.plan.floors + deck.plan.rails:
+		var box: AABB = part.box
+		for p: Vector3 in [box.position, box.end]:
+			reach = maxf(reach, Vector2(p.x, p.z).length())
+	for ramp: Dictionary in deck.plan.ramps:
+		reach = maxf(reach, maxf(Vector2(ramp.x0, ramp.z0).length(), Vector2(ramp.x1, ramp.z0).length()))
+	reach += 2.0
+	var at: Vector3 = deck.xf.origin
+	for cx in range(floori((at.x - reach) / HASH), floori((at.x + reach) / HASH) + 1):
+		for cz in range(floori((at.z - reach) / HASH), floori((at.z + reach) / HASH) + 1):
+			var cell := Vector2i(cx, cz)
+			if not _cells.has(cell):
+				_cells[cell] = []
+			_cells[cell].append(deck)
+
+
+## Ajoute les passages d'un plan à son ensemble et les relie à ceux des voisins.
+func _join(key: String, xf: Transform3D, plan: Dictionary) -> void:
+	if not clusters.has(key):
+		clusters[key] = {"nodes": PackedVector3Array(), "links": [], "entries": []}
+	var c: Dictionary = clusters[key]
+	var nodes: PackedVector3Array = c.nodes
+	var base := nodes.size()
+	for local: Vector3 in plan.nodes:
+		var p := xf * local
+		for k in nodes.size(): # y compris ceux du même plan au même endroit
+			if absf(nodes[k].y - p.y) < 0.3 and nodes[k].distance_to(p) < JOIN:
+				c.links.append(Vector2i(k, nodes.size()))
+		nodes.append(p)
+	c.nodes = nodes
+	for link: Vector2i in plan.links:
+		c.links.append(link + Vector2i(base, base))
+	for k: int in plan.entries:
+		c.entries.append(base + k)
+
+
+func _near(x: float, z: float) -> Array:
+	return _cells.get(Vector2i(floori(x / HASH), floori(z / HASH)), [])
+
+
+static func _inside(box: AABB, x: float, z: float, grow := 0.0) -> bool:
+	return x >= box.position.x - grow and x <= box.end.x + grow \
+			and z >= box.position.z - grow and z <= box.end.z + grow
+
+
+static func _ramp_y(ramp: Dictionary, x: float) -> float:
+	return lerpf(ramp.y0, ramp.y1, clampf((x - ramp.x0) / (ramp.x1 - ramp.x0), 0.0, 1.0))
+
+
+## [hauteur, plan] du plus haut plancher que des pieds à « from » peuvent occuper ici.
+func _surface(x: float, z: float, from: float) -> Array:
+	var best := NAN
+	var found := {}
+	for deck: Dictionary in _near(x, z):
+		var local: Vector3 = deck.inv * Vector3(x, 0, z)
+		var base: float = deck.xf.origin.y
+		for part: Dictionary in deck.plan.floors:
+			var box: AABB = part.box
+			var h := base + box.end.y
+			if h <= from + STEP and (is_nan(best) or h > best) and _inside(box, local.x, local.z):
+				best = h
+				found = deck
+		for ramp: Dictionary in deck.plan.ramps:
+			if local.x < ramp.x0 or local.x > ramp.x1 or local.z < ramp.z0 or local.z > ramp.z1:
+				continue
+			var h := base + _ramp_y(ramp, local.x)
+			if h <= from + STEP and (is_nan(best) or h > best):
+				best = h
+				found = deck
+	return [best, found]
+
+
+## Hauteur du plancher ou de la marche sous des pieds à « from » ; NAN s'il n'y en a pas.
+func height(x: float, z: float, from: float) -> float:
+	return _surface(x, z, from)[0]
+
+
+## L'ensemble (« » : aucun) sur lequel se tient quelqu'un à cette position.
+func holds(pos: Vector3) -> String:
+	var found := _surface(pos.x, pos.z, pos.y)
+	return found[1].key if not found[1].is_empty() and absf(found[0] - pos.y) < ON else ""
+
+
+## Sur un plancher et nettement au-dessus du relief.
+func raised(pos: Vector3) -> bool:
+	return pos.y - _data.height_at(pos.x, pos.z) > RAISED and holds(pos) != ""
+
+
+## Rien de dur ici pour un corps dont les pieds sont à la hauteur « level » ?
+func is_free(x: float, z: float, level: float) -> bool:
+	for deck: Dictionary in _near(x, z):
+		var local: Vector3 = deck.inv * Vector3(x, 0, z)
+		var feet: float = level - deck.xf.origin.y
+		for box: AABB in deck.hard:
+			if box.position.y < feet + HEAD and box.end.y > feet + KNEE and _inside(box, local.x, local.z, BODY):
+				return false
+		for ramp: Dictionary in deck.plan.ramps:
+			if local.x < ramp.x0 - BODY or local.x > ramp.x1 + BODY or local.z < ramp.z0 - BODY \
+					or local.z > ramp.z1 + BODY:
+				continue
+			if ramp.base < feet + HEAD and _ramp_y(ramp, local.x) > feet + KNEE:
+				return false
+	return true
+
+
+## Fraction du segment avant un plancher, un muret ou une marche ; 1 s'il n'y en a pas.
+func ray_hit(a: Vector3, b: Vector3) -> float:
+	var best := 1.0
+	var seen := {}
+	for cx in range(floori(minf(a.x, b.x) / HASH), floori(maxf(a.x, b.x) / HASH) + 1):
+		for cz in range(floori(minf(a.z, b.z) / HASH), floori(maxf(a.z, b.z) / HASH) + 1):
+			for deck: Dictionary in _cells.get(Vector2i(cx, cz), []):
+				if seen.has(deck.index):
+					continue
+				seen[deck.index] = true
+				var from: Vector3 = deck.inv * a
+				var to: Vector3 = deck.inv * b
+				for box: AABB in deck.rays:
+					if box.has_point(from):
+						return 0.0
+					var hit: Variant = box.intersects_segment(from, to)
+					if hit != null:
+						best = minf(best, from.distance_to(hit) / from.distance_to(to))
+	return best
+
+
+# --- Chemins des bots -------------------------------------------------------
+
+## Comment aller de « from » vers « to » quand il faut monter ou descendre :
+## {} rien de spécial ; {"to": point au sol à rejoindre d'abord} ; {"step": prochain point,
+## à suivre en ligne droite}.
+func route(from: Vector3, to: Vector3) -> Dictionary:
+	var mine := holds(from)
+	var goal := holds(to)
+	var up := mine != "" and from.y - _data.height_at(from.x, from.z) > RAISED
+	var goal_up := goal != "" and to.y - _data.height_at(to.x, to.z) > RAISED
+	var key := mine
+	if goal_up and (not up or mine == goal):
+		key = goal
+	elif not up and not goal_up:
+		# Sur les premières marches, ou au pied d'un rempart : la grille ne sait pas en sortir.
+		if mine == "" or (_data.blocked[_data.index_at(from.x, from.z)] != 1
+				and from.y - _data.height_at(from.x, from.z) < ON_STEPS):
+			return {}
+	var c: Dictionary = clusters[key]
+	var nodes: PackedVector3Array = c.nodes
+	var inward := goal_up and goal == key
+	var cost := PackedFloat32Array()
+	cost.resize(nodes.size())
+	cost.fill(INF)
+	var last := Vector2i(-1, -1)
+	if inward:
+		last = _closest(c, to)[0]
+		cost[last.x] = nodes[last.x].distance_to(to)
+		cost[last.y] = nodes[last.y].distance_to(to)
+	else:
+		if c.entries.is_empty():
+			return {}
+		for k: int in c.entries:
+			if not up and nodes[k].distance_to(from) < 0.7:
+				return {}
+			cost[k] = Vector2(nodes[k].x - to.x, nodes[k].z - to.z).length()
+	_spread(c, cost)
+	var close := _closest(c, from)
+	if mine != key and close[1] > NEAR:
+		var best := -1
+		for k: int in c.entries:
+			if best < 0 or nodes[k].distance_to(from) + cost[k] < nodes[best].distance_to(from) + cost[best]:
+				best = k
+		return {} if best < 0 else {"to": Vector2(nodes[best].x, nodes[best].z)}
+	var target := Vector3.INF
+	var score := INF
+	for link: Vector2i in c.links:
+		var on := Geometry3D.get_closest_point_to_segment(from, nodes[link.x], nodes[link.y])
+		if on.distance_to(from) > float(close[1]) + 0.15:
+			continue
+		if inward and link == last and from.distance_to(to) < score:
+			score = from.distance_to(to)
+			target = to
+		for k: int in [link.x, link.y]:
+			var far := nodes[k].distance_to(from)
+			# À coût égal, le plus loin : on ne piétine pas sur un point atteint.
+			if far > 0.12 and far + cost[k] - far * 0.001 < score:
+				score = far + cost[k] - far * 0.001
+				target = nodes[k]
+	return {} if target == Vector3.INF else {"step": Vector2(target.x, target.z)}
+
+
+## [passage le plus proche de p, sa distance].
+static func _closest(c: Dictionary, p: Vector3) -> Array:
+	var best := Vector2i(0, 0)
+	var dist := INF
+	var nodes: PackedVector3Array = c.nodes
+	for link: Vector2i in c.links:
+		var d := Geometry3D.get_closest_point_to_segment(p, nodes[link.x], nodes[link.y]).distance_to(p)
+		if d < dist:
+			dist = d
+			best = link
+	return [best, dist]
+
+
+## Coût depuis chaque point jusqu'à l'arrivée (quelques dizaines de points au plus).
+static func _spread(c: Dictionary, cost: PackedFloat32Array) -> void:
+	var nodes: PackedVector3Array = c.nodes
+	var changed := true
+	while changed:
+		changed = false
+		for link: Vector2i in c.links:
+			var d := nodes[link.x].distance_to(nodes[link.y])
+			if cost[link.x] + d < cost[link.y] - 0.001:
+				cost[link.y] = cost[link.x] + d
+				changed = true
+			elif cost[link.y] + d < cost[link.x] - 0.001:
+				cost[link.x] = cost[link.y] + d
+				changed = true

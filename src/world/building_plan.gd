@@ -13,6 +13,7 @@ const DOOR_IN := 1.0         ## point d'arrivée, derrière la porte
 const PORCH := 3.6           ## devant la porte, espace gardé libre par le générateur
 const ITEM_GAP := 2.3        ## du butin à la face extérieure des murs : hors de portée du dehors
 const WINDOW_W := 1.0
+const UPPER_SILL := 0.9       ## bas des fenêtres de l'étage, au-dessus de son plancher
 
 
 static func enterable(kind: String) -> bool:
@@ -53,17 +54,31 @@ static func make(b: Dictionary) -> Dictionary:
 		for u: float in style[["front", "back", "right", "left"][side]]:
 			windows.append({"side": side, "at": u * (hx if side < 2 else hz), "w": WINDOW_W,
 					"lo": SILL, "hi": SILL + float(style.window_h)})
+	var split := s.y ## hauteur du plancher de l'étage, s'il y en a un
+	if style.has("upstairs"):
+		split = style.upstairs
+		for w: Dictionary in windows.duplicate():
+			windows.append({"side": w.side, "at": w.at, "w": w.w, "lo": split + UPPER_SILL,
+					"hi": split + UPPER_SILL + float(style.window_h) * 0.8})
 	var walls: Array[AABB] = []
 	for side in 4:
 		# Façade et dos sur toute la longueur ; les côtés s'arrêtent à leurs faces internes.
 		var half := hx if side < 2 else hz - t
 		var holes: Array[Dictionary] = []
+		var high: Array[Dictionary] = [] # fenêtres de l'étage
 		if side == 0:
 			holes.append({"at": door_x, "w": style.door_w, "lo": -1.0, "hi": style.door_h})
 		for w in windows:
 			if w.side == side:
-				holes.append(w)
-		for r in _pierced(half, s.y, holes):
+				(high if w.lo > split else holes).append(w)
+		var rects := _pierced(half, split, holes)
+		if split < s.y:
+			var raised: Array[Dictionary] = []
+			for w in high:
+				raised.append({"at": w.at, "w": w.w, "lo": w.lo - split, "hi": w.hi - split})
+			for r in _pierced(half, s.y - split, raised):
+				rects.append(Rect2(r.position + Vector2(0, split), r.size))
+		for r in rects:
 			var box: AABB
 			match side:
 				0: box = AABB(Vector3(r.position.x, r.position.y, hz - t), Vector3(r.size.x, r.size.y, t))

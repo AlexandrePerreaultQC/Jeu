@@ -4,6 +4,8 @@ extends Node3D
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const DeckPlan := preload("res://src/world/deck_plan.gd")
+const DeckMesh := preload("res://src/world/deck_mesh.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const LID_SIGHT := 90.0  ## au-delà, un couvercle n'est pas dessiné
@@ -441,6 +443,11 @@ func _build_buildings() -> void:
 			"town_tower": _town_tower(mb, body, xf, s, depth)
 			"castle_gate": _gate(mb, body, xf, s, depth)
 			"castle_keep": _keep(mb, body, xf, s, depth)
+		var decks := DeckPlan.make(b)
+		if not decks.is_empty():
+			DeckMesh.build(mb, xf, decks)
+			for piece: Array in DeckMesh.solids(decks):
+				_collide(body, piece[0], xf * (piece[1] as Transform3D))
 
 
 ## Bâtiment où l'on entre : maillage d'après son plan, collisions des mêmes murs.
@@ -562,7 +569,8 @@ func _wall(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 		var x: float = -hx + (k + 0.5) * s.x / int(s.x / 8.0)
 		mb.box(xf, Vector3(x - 0.15, s.y * 0.45, -hz - 0.04), Vector3(x + 0.15, s.y * 0.7, hz + 0.04), GLASS)
 	var merlon := 1.2 if s.y > 8.0 else 0.75
-	_merlons(mb, xf, hx, hz - 0.2, s.y, color, merlon)
+	if s.y > 8.0: # les remparts des bourgs ont leur parapet dans DeckPlan
+		_merlons(mb, xf, hx, hz - 0.2, s.y, color, merlon)
 	if s.z > 3.0:
 		_merlons(mb, xf, hx, -hz + 0.2, s.y, color, merlon)
 	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
@@ -595,14 +603,15 @@ func _castle_tower(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vect
 	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
 
 
+## La base pleine ; galerie, sommet et escaliers : voir DeckPlan.
 func _town_tower(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float) -> void:
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), STONE)
-	mb.box(xf, Vector3(-hx - 0.3, s.y - 0.6, -hz - 0.3), Vector3(hx + 0.3, s.y, hz + 0.3), STONE_DARK)
-	mb.cone(xf, Vector3(0, s.y, 0), hx * 1.6, 0.0, 4.2, 4, TILE, PI * 0.25)
-	mb.box(xf, Vector3(-0.2, s.y - 2.6, hz - 0.1), Vector3(0.2, s.y - 1.4, hz + 0.08), GLASS)
-	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
+	const WALK := 4.5
+	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, WALK, hz), STONE)
+	mb.box(xf, Vector3(-hx - 0.3, WALK - 0.6, -hz - 0.3), Vector3(hx + 0.3, WALK - 0.02, hz + 0.3), STONE_DARK)
+	mb.box(xf, Vector3(-0.2, 2.0, hz - 0.1), Vector3(0.2, 3.2, hz + 0.08), GLASS)
+	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, WALK, hz))
 
 
 func _gate(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float) -> void:
