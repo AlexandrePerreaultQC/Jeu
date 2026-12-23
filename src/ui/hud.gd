@@ -22,7 +22,7 @@ const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir — Espace : sauter 
 		+ "Arc : maintenir le clic gauche pour bander, relâcher pour tirer — clic droit ou V : viser\n" \
 		+ "Clic molette ou A (Q en QWERTY) : changer d'arme — 1 et 2 : armes\n" \
 		+ "F : monter à cheval, descendre — T : échanger avec un marchand\n" \
-		+ "E : ramasser, ouvrir un coffre — H : se soigner — 3, 4, 5 : bandage, nourriture, potion — G tenu + 1 à 5 : jeter\n" \
+		+ "E : prendre, ouvrir — H : se soigner — 3, 4, 5 : bandage, nourriture, potion — G tenu + 1 à 5 : jeter\n" \
 		+ "M : carte — molette : distance de caméra — R : nouvelle partie — Échap : libérer la souris"
 const FEED_SECONDS := 7.0
 const FEED_LINES := 5
