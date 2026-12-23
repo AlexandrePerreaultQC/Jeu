@@ -3,6 +3,7 @@ extends RefCounted
 
 const Rules := preload("res://src/game/rules.gd")
 const IslandData := preload("res://src/world/island_data.gd")
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 
 const RANGED_WEAPONS := ["bow", "crossbow"]
 
@@ -59,7 +60,55 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 			at = cell + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
 			break
 		_add(sim, 4, _roll(rng), at)
+	_fill_places(sim, reach)
 	return reach
+
+
+## Butin des lieux isolés (PlaceCatalog) : « each » une fois chacun, « random » au hasard.
+## Les premiers attendent dehors s'il y a une cour, les autres dedans. Jamais un vol.
+static func _fill_places(sim: RefCounted, reach: PackedInt32Array) -> void:
+	var data: IslandData = sim.data
+	var rng: RandomNumberGenerator = sim.rng
+	for place in data.places:
+		var loot: Dictionary = PlaceCatalog.PLACES[place.kind].loot
+		var items: Array = (loot.each as Array).duplicate()
+		for k in int(loot.random):
+			items.append(loot.items[rng.randi_range(0, loot.items.size() - 1)])
+		var spots: Array[Vector2] = []
+		var xf := Transform3D(Basis(Vector3.UP, place.rot), Vector3(place.pos.x, 0, place.pos.y))
+		for local: Vector2 in loot.yard:
+			var p: Vector3 = xf * Vector3(local.x, 0, local.y)
+			var at := _open_near(sim, reach, Vector2(p.x, p.z), spots)
+			if at != Vector2.INF:
+				spots.append(at)
+		for home: Dictionary in sim.ground.homes.list:
+			if home.index != place.building or sim.ground.homes.open_cell(data, home.outside, reach) < 0:
+				continue
+			var inside: Array = Array(home.plan.spots)
+			while not inside.is_empty():
+				var spot: Vector2 = inside.pop_at(rng.randi_range(0, inside.size() - 1))
+				var p: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
+				spots.append(Vector2(p.x, p.z))
+		for k in mini(items.size(), spots.size()):
+			var item: Array = items[k]
+			var at := spots[k]
+			sim.add_loot(item[0], item[1], item[2],
+					Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y))
+
+
+## Le point libre et atteignable à pied le plus proche de p, à l'écart de « taken » ;
+## Vector2.INF si aucun à 8 m.
+static func _open_near(sim: RefCounted, reach: PackedInt32Array, p: Vector2,
+		taken: Array[Vector2]) -> Vector2:
+	var data: IslandData = sim.data
+	for ring in 17:
+		for k in 16:
+			var q := p + Vector2.from_angle(k * TAU / 16.0) * ring * 0.5
+			if reach[data.index_at(q.x, q.y)] >= 0 and sim.ground.is_free(q.x, q.y) \
+					and sim.ground.homes.at(q.x, q.y).is_empty() \
+					and taken.all(func(o: Vector2) -> bool: return o.distance_to(q) > 0.8):
+				return q
+	return Vector2.INF
 
 
 ## Maisons d'un village dont la porte est accessible à pied : {home, spots (points de butin)}.
