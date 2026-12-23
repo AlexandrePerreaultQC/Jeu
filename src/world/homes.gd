@@ -49,11 +49,12 @@ func setup(data: IslandData) -> void:
 		var under: Array[AABB] = [] # dessous d'escalier : on n'y tient pas
 		for ramp: Dictionary in DeckPlan.make(b).get("ramps", []):
 			under.append_array(DeckPlan.steps(ramp))
+		var under_feet := _feet(under)
 		var half := Vector2(b.size.x, b.size.z) * 0.5
 		var out: Vector3 = xf * Vector3(plan.door_x, 0, half.y + BuildingPlan.DOOR_OUT)
 		var inner: Vector3 = xf * Vector3(plan.door_x, 0, half.y - plan.wall - BuildingPlan.DOOR_IN)
 		var home := {"index": k, "xf": xf, "inv": xf.affine_inverse(), "size": b.size, "plan": plan,
-				"half": half, "solids": solids, "feet": feet, "under": _feet(under), "outside": Vector2(out.x, out.z),
+				"half": half, "solids": solids, "feet": feet, "full": feet + under_feet, "outside": Vector2(out.x, out.z),
 				"inside": Vector2(inner.x, inner.z), "floor_y": b.pos.y + BuildingPlan.FLOOR,
 				"village": b.get("village", -1), "id": list.size(),
 				"vacant": not b.has("village")} # un lieu isolé n'est à personne
@@ -147,7 +148,7 @@ func is_free(x: float, z: float) -> bool:
 	for home in _near(x, z, x, z):
 		var local: Vector3 = home.inv * Vector3(x, 0, z)
 		local.y = 0.0
-		for box: AABB in home.feet + home.get("under", []):
+		for box: AABB in home.get("full", home.feet):
 			if box.has_point(local):
 				return false
 	return true
@@ -161,7 +162,7 @@ func walk_clear(a: Vector2, b: Vector2, stairs := false) -> bool:
 		var to: Vector3 = home.inv * Vector3(b.x, 0, b.y)
 		from.y = 0.0
 		to.y = 0.0
-		for box: AABB in home.feet + (home.get("under", []) if stairs else []):
+		for box: AABB in (home.get("full", home.feet) if stairs else home.feet):
 			if box.has_point(from) or box.has_point(to) or box.intersects_segment(from, to) != null:
 				return false
 	return true

@@ -32,6 +32,11 @@ static func write(path: String, data: Dictionary) -> void:
 	var file := FileAccess.open(draft, FileAccess.WRITE)
 	if file == null:
 		return
-	file.store_string(JSON.stringify(data))
+	var whole := file.store_string(JSON.stringify(data))
+	file.flush()
+	whole = whole and file.get_error() == OK
 	file.close()
+	if not whole: # disque plein : l'ancien fichier reste
+		DirAccess.remove_absolute(draft)
+		return
 	DirAccess.rename_absolute(draft, path)

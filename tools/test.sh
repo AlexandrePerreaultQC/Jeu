@@ -57,7 +57,7 @@ elif [ "$MODE" = rapide ]; then
 			*.md|*.uid) ;;
 			src/world/*) sel[training]=1; sel[stairs]=1; sel[stealth]=1; sel[places]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
 			src/creatures/*) sel[training]=1; sel[stairs]=1; sel[challenges]=1; sel[stats]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1 ;;
-			src/game/*|src/net/*) sel[training]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[net]=1; sel[parties]=1 ;;
+			src/game/*|src/net/*) sel[training]=1; sel[stairs]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[net]=1; sel[parties]=1 ;;
 			src/bots/*) sel[stairs]=1; sel[tracks]=1; sel[team]=1; sel[places]=1; sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
 			src/ui/*) sel[training]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[crown]=1; sel[view]=1; sel[aim]=1 ;;
 			src/view/*|shaders/*) sel[tracks]=1; sel[crown]=1; sel[view]=1 ;;

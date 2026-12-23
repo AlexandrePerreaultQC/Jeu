@@ -213,8 +213,10 @@ func _test_bow(fa: RefCounted) -> void:
 	_check(_wait(func() -> bool: return a.me.draw > Rules.DRAW_FULL and b.fighters.has(id) and b.fighters[id].draw > Rules.DRAW_FULL, true), "arc bandé non transmis")
 	_check(b.fighters.has(a.my_id) and b.fighters[a.my_id].stowed == "sword" and shots.is_empty(),
 			"arme au dos ou tir trop tôt : %s" % [shots])
-	a.send_move(Vector3.ZERO, false, Vector3.BACK, false, fa.pos)
-	_check(_wait(func() -> bool: return not shots.is_empty(), true) and fa.arrows == 2
+	# Répété comme le fait le joueur à chaque image : un envoi non fiable peut se perdre.
+	_check(_wait(func() -> bool:
+			a.send_move(Vector3.ZERO, false, Vector3.BACK, false, fa.pos)
+			return not shots.is_empty(), true) and fa.arrows == 2
 			and is_equal_approx(shots[0][1], Rules.WEAPONS.bow.speed), "tir au relâchement : %s" % [shots])
 	_ticks(30)
 	fa.weapons.assign(held)

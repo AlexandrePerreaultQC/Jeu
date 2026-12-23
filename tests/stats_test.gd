@@ -218,4 +218,7 @@ func _test_record_file() -> void:
 			"{\"games\":-1,\"autre\":5}", "é", "x".repeat(10000)]:
 		_write(bad)
 		_check(Records.load_records(TEST_PATH).is_empty(), "abîmé : %s" % bad.left(30))
+	# Aucune élimination est un vrai record ; un rang 0 n'existe pas.
+	_write("{\"kills\":0,\"rank_solo\":0}")
+	_check(Records.load_records(TEST_PATH) == {"kills": 0}, "zéros : %s" % Records.load_records(TEST_PATH))
 	DirAccess.remove_absolute(TEST_PATH)

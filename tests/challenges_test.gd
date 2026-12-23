@@ -124,6 +124,9 @@ func _test_file() -> void:
 			"{\"progress\":{\"long_ride\":-4},\"done\":[3,null,\"inconnu\"]}"]:
 		_write(bad)
 		_check(Challenges.load_state(TEST_PATH) == Challenges.empty(), "abîmé : %s" % bad.left(40))
+	# Un rang 0 n'existe pas : gardé, il accomplirait le défi.
+	_write("{\"progress\":{\"final_ten\":0,\"long_ride\":0}}")
+	_check(Challenges.load_state(TEST_PATH).progress == {"long_ride": 0.0}, "rang 0 gardé")
 	# D'une autre version : sans numéro, défi disparu, champ en plus.
 	_write("{\"progress\":{\"long_ride\":50,\"ancien\":3},\"done\":[\"victory\",\"ancien\"],\"autre\":1}")
 	_check(Challenges.load_state(TEST_PATH) == {"progress": {"long_ride": 50.0},

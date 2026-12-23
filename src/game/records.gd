@@ -22,6 +22,14 @@ const RECORDS := {
 }
 
 
+## Plus petite valeur plausible : un meilleur rang de 0 serait imbattable.
+static func _least(name_key: String) -> int:
+	for key: String in RECORDS:
+		if RECORDS[key].keep == "low" and name_key.begins_with(key):
+			return 1
+	return 0
+
+
 static func _key(key: String, mode: String) -> String:
 	return "%s_%s" % [key, mode] if RECORDS[key].get("per_mode", false) else key
 
@@ -70,7 +78,7 @@ static func load_records(path := PATH) -> Dictionary:
 		var value: Variant = data[name_key]
 		var known := typeof(name_key) == TYPE_STRING and RECORDS.keys().any(
 				func(key: String) -> bool: return name_key == key or name_key.begins_with(key + "_"))
-		if known and LocalFile.is_count(value) and int(value) > 0: # un rang 0 serait imbattable
+		if known and LocalFile.is_count(value) and int(value) >= _least(name_key):
 			out[name_key] = int(value)
 	return out
 
