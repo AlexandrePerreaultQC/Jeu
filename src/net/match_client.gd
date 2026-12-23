@@ -32,6 +32,8 @@ signal crown_passed(id: int, from: int) ## « id » vaut 0 si la couronne dispar
 
 var data: IslandData
 var my_id := 0
+var my_look := "" ## mon apparence (Cosmetics.encode), annoncée à l'accueil
+var looks := {}   ## id -> apparence de chaque combattant
 var time := 0.0
 var alive := 50
 var gates_open := false
@@ -146,6 +148,10 @@ func _read(msg: Dictionary) -> void:
 			island_seed = msg.seed
 			match_seed = msg.match_seed
 			mode = msg.get("mode", Rules.DEFAULT_MODE)
+			if my_look != "" and _link != null:
+				_link.send({"k": "look", "v": my_look})
+		"looks":
+			looks.merge(msg.all, true)
 		"fix":
 			fix_pos = msg.pos
 			_move = {} # la position en attente est périmée

@@ -8,6 +8,8 @@ const ArmorView := preload("res://src/view/armor_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
@@ -17,10 +19,6 @@ const SNAP_DISTANCE := 8.0
 const SKIN := Color(0.87, 0.68, 0.53)
 const LEATHER := Color(0.30, 0.19, 0.11)
 const CLOTH := Color(0.22, 0.22, 0.27)
-## Tuniques : jamais le rouge sombre du joueur.
-const TUNICS: Array[Color] = [Color(0.16, 0.38, 0.78), Color(0.90, 0.68, 0.14), Color(0.46, 0.22, 0.62),
-		Color(0.10, 0.56, 0.55), Color(0.90, 0.89, 0.82), Color(0.86, 0.44, 0.10)]
-
 static var _cache := {}
 
 var delay := 0.15         ## retard d'interpolation, en secondes
@@ -31,8 +29,15 @@ var dying := false
 var crouched := false
 
 var _saddle := 0.0        ## hauteur de la selle, 0 à pied
-var _variant := 0
 var _tunic := Color.WHITE
+var _trim := Color.WHITE  ## parements ; la couleur de la tunique : aucun
+var _pattern := "uni"
+var _crest := "aucun"
+var _look := ""           ## dernière apparence appliquée (cosmetics.gd)
+var _ally := false
+var _sleeves: Array[MeshInstance3D] = []
+var _badge: MeshInstance3D
+var _shield_badge: MeshInstance3D
 var _rig: Node3D
 var _arms: Array[Node3D] = []
 var _legs: Array[Node3D] = []
@@ -69,10 +74,14 @@ var _ally_mark: Label3D
 var _crown: CrownView
 
 
-## info : {id, pos, heading, speed, weapon, armor, human} ; « tunic » (Color) facultatif.
+## info : {id, pos, heading, speed, weapon, armor, human} ; « look » (texte, cosmetics.gd),
+## « ally » (bool) et « tunic » (Color, sans apparence) facultatifs.
 func setup(info: Dictionary) -> void:
-	_variant = int(info.get("id", 0)) % TUNICS.size()
-	_tunic = info.get("tunic", TUNICS[_variant])
+	var outfits: Array = Cosmetics.OUTFITS.keys()
+	_tunic = info.get("tunic", Cosmetics.OUTFITS[outfits[int(info.get("id", 0)) % outfits.size()]].tunic)
+	_trim = _tunic
+	if info.has("look"):
+		_read_look(info.look, info.get("ally", false))
 	armor = -1
 	weapon = ""
 	_build()
@@ -113,6 +122,27 @@ func apply(info: Dictionary) -> void:
 		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement.
 		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
 	_samples.append({"t": _clock, "pos": pos, "heading": heading})
+
+
+## Change la tenue et le blason ; un allié garde son blason mais porte le rose du Duo.
+func set_look(code: String, ally := false) -> void:
+	if code == _look and ally == _ally:
+		return
+	_read_look(code, ally)
+	for sleeve in _sleeves:
+		sleeve.mesh = _arm_mesh(_tunic, _trim)
+	_set_armor(maxi(armor, 0))
+
+
+func _read_look(code: String, ally: bool) -> void:
+	_look = code
+	_ally = ally
+	var look := Cosmetics.decode(code)
+	var outfit: Dictionary = Cosmetics.OUTFITS[look.outfit]
+	_tunic = Rules.ALLY_COLOR if ally else outfit.tunic
+	_trim = _tunic.darkened(0.45) if ally else outfit.trim
+	_pattern = "uni" if ally else outfit.pattern
+	_crest = look.crest
 
 
 ## La silhouette visée et la maille lointaine baissent avec le corps.
@@ -365,7 +395,9 @@ func _build() -> void:
 		var arm := Node3D.new()
 		arm.position = Vector3(side * 0.37, 1.38, 0)
 		_rig.add_child(arm)
-		_part(arm, Vector3.ZERO).mesh = _arm_mesh(_tunic)
+		var sleeve := _part(arm, Vector3.ZERO)
+		sleeve.mesh = _arm_mesh(_tunic, _trim)
+		_sleeves.append(sleeve)
 		_bracers.append(_part(arm, Vector3.ZERO))
 		_arms.append(arm)
 	_hand = Node3D.new()
@@ -376,6 +408,8 @@ func _build() -> void:
 	_fist.mesh = LootView.fist_mesh(SKIN)
 	_shield = _part(_arms[0], Vector3.ZERO)
 	_shield.visible = false
+	_shield_badge = _part(_shield, Vector3(0, 0, -0.06))
+	_badge = _part(_rig, Vector3.ZERO)
 	_back = _part(_rig, Vector3.ZERO)
 	_nock = _part(_rig, Vector3.ZERO)
 	_nock.mesh = LootView.arrow_mesh("bow")
@@ -437,9 +471,11 @@ func _set_weapon(value: String) -> void:
 
 func _set_armor(level: int) -> void:
 	armor = level
-	_torso.mesh = _torso_mesh(_tunic, level)
-	_head.mesh = _head_mesh(_tunic, level)
-	_far.mesh = _far_mesh(_tunic, level)
+	_torso.mesh = _torso_mesh(_tunic, level, _trim, _pattern)
+	_head.mesh = _head_mesh(_tunic, level, _trim)
+	_far.mesh = _far_mesh(_tunic, level, _trim, _pattern)
+	_badge.mesh = CosmeticMesh.badges(_crest, level > 0)
+	_shield_badge.mesh = CosmeticMesh.badge(_crest, Vector2(0.14, 0.17), true)
 	_set_limb_armor(level)
 
 
@@ -454,7 +490,7 @@ static func _keep(key: String, mb: MeshBuilder) -> ArrayMesh:
 	return _cache[key]
 
 
-static func _add_torso(mb: MeshBuilder, tunic: Color, level: int) -> void:
+static func _add_torso(mb: MeshBuilder, tunic: Color, level: int, trim := tunic, pattern := "uni") -> void:
 	var id := Transform3D.IDENTITY
 	# Buste en trapèze, épaules larges, et jupe de tunique.
 	mb.hexa(id, [Vector3(-0.23, 0.86, -0.15), Vector3(0.23, 0.86, -0.15), Vector3(0.23, 0.86, 0.15), Vector3(-0.23, 0.86, 0.15)],
@@ -462,10 +498,12 @@ static func _add_torso(mb: MeshBuilder, tunic: Color, level: int) -> void:
 	mb.hexa(id, [Vector3(-0.30, 0.68, -0.19), Vector3(0.30, 0.68, -0.19), Vector3(0.30, 0.68, 0.19), Vector3(-0.30, 0.68, 0.19)],
 			[Vector3(-0.23, 0.86, -0.15), Vector3(0.23, 0.86, -0.15), Vector3(0.23, 0.86, 0.15), Vector3(-0.23, 0.86, 0.15)], tunic.darkened(0.18))
 	mb.box(id, Vector3(-0.25, 0.84, -0.17), Vector3(0.25, 0.93, 0.17), LEATHER)
+	if level <= 0:
+		CosmeticMesh.pattern(mb, pattern, trim, 0.93, 1.45)
 	ArmorView.add(mb, id, "torso", level, tunic, 0.37)
 
 
-static func _add_head(mb: MeshBuilder, tunic: Color, level: int) -> void:
+static func _add_head(mb: MeshBuilder, tunic: Color, level: int, trim := tunic) -> void:
 	var id := Transform3D.IDENTITY
 	mb.box(id, Vector3(-0.16, 1.45, -0.15), Vector3(0.16, 1.77, 0.15), SKIN)
 	mb.box(id, Vector3(-0.1, 1.62, -0.158), Vector3(-0.045, 1.66, -0.14), LEATHER)
@@ -479,10 +517,14 @@ static func _add_head(mb: MeshBuilder, tunic: Color, level: int) -> void:
 	# Bonnet pointu à la couleur du combattant : se repère de loin.
 	mb.cone(id, Vector3(0, 1.72 if level <= 0 else 1.89, 0.02), 0.23 if level <= 0 else 0.11,
 			0.0, 0.28 if level <= 0 else 0.17, 6, tunic.darkened(0.1))
+	if level <= 0 and trim != tunic: # bande au bord du bonnet
+		mb.cone(id, Vector3(0, 1.715, 0.02), 0.245, 0.205, 0.05, 6, trim)
 
 
-static func _add_limb(mb: MeshBuilder, xf: Transform3D, tunic: Color) -> void:
+static func _add_limb(mb: MeshBuilder, xf: Transform3D, tunic: Color, trim := tunic) -> void:
 	mb.box(xf, Vector3(-0.085, -0.42, -0.095), Vector3(0.085, 0.04, 0.095), tunic)
+	if trim != tunic: # poignet
+		mb.box(xf, Vector3(-0.095, -0.43, -0.105), Vector3(0.095, -0.33, 0.105), trim)
 	mb.box(xf, Vector3(-0.07, -0.63, -0.075), Vector3(0.07, -0.42, 0.075), SKIN)
 
 
@@ -491,30 +533,30 @@ static func _add_leg(mb: MeshBuilder, xf: Transform3D) -> void:
 	mb.box(xf, Vector3(-0.11, -0.82, -0.18), Vector3(0.11, -0.54, 0.12), LEATHER)
 
 
-static func _torso_mesh(tunic: Color, level: int) -> ArrayMesh:
-	var key := "t%s%d" % [tunic.to_html(), level]
+static func _torso_mesh(tunic: Color, level: int, trim: Color, pattern: String) -> ArrayMesh:
+	var key := "t%s%d%s%s" % [tunic.to_html(), level, trim.to_html(), pattern]
 	if _cache.has(key):
 		return _cache[key]
 	var mb := MeshBuilder.new()
-	_add_torso(mb, tunic, level)
+	_add_torso(mb, tunic, level, trim, pattern)
 	return _keep(key, mb)
 
 
-static func _head_mesh(tunic: Color, level: int) -> ArrayMesh:
-	var key := "h%s%d" % [tunic.to_html(), level]
+static func _head_mesh(tunic: Color, level: int, trim: Color) -> ArrayMesh:
+	var key := "h%s%d%s" % [tunic.to_html(), level, trim.to_html()]
 	if _cache.has(key):
 		return _cache[key]
 	var mb := MeshBuilder.new()
-	_add_head(mb, tunic, level)
+	_add_head(mb, tunic, level, trim)
 	return _keep(key, mb)
 
 
-static func _arm_mesh(tunic: Color) -> ArrayMesh:
-	var key := "a" + tunic.to_html()
+static func _arm_mesh(tunic: Color, trim: Color) -> ArrayMesh:
+	var key := "a" + tunic.to_html() + trim.to_html()
 	if _cache.has(key):
 		return _cache[key]
 	var mb := MeshBuilder.new()
-	_add_limb(mb, Transform3D.IDENTITY, tunic)
+	_add_limb(mb, Transform3D.IDENTITY, tunic, trim)
 	return _keep(key, mb)
 
 
@@ -536,16 +578,16 @@ static func _shin_mesh() -> ArrayMesh:
 	return _keep("shin", mb)
 
 
-static func _far_mesh(tunic: Color, level: int) -> ArrayMesh:
-	var key := "f%s%d" % [tunic.to_html(), level]
+static func _far_mesh(tunic: Color, level: int, trim: Color, pattern: String) -> ArrayMesh:
+	var key := "f%s%d%s%s" % [tunic.to_html(), level, trim.to_html(), pattern]
 	if _cache.has(key):
 		return _cache[key]
 	var mb := MeshBuilder.new()
-	_add_torso(mb, tunic, level)
-	_add_head(mb, tunic, level)
+	_add_torso(mb, tunic, level, trim, pattern)
+	_add_head(mb, tunic, level, trim)
 	for side: float in [-1.0, 1.0]:
 		_add_leg(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.14, 0.82, 0)))
-		_add_limb(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.37, 1.38, 0)), tunic)
+		_add_limb(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.37, 1.38, 0)), tunic, trim)
 	return _keep(key, mb)
 
 

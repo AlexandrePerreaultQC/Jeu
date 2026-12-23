@@ -23,6 +23,8 @@ const Records := preload("res://src/game/records.gd")
 const NextMatch := preload("res://src/game/next_match.gd")
 const Challenges := preload("res://src/game/challenges.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+const Wardrobe := preload("res://src/ui/wardrobe.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := 3 ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -42,6 +44,8 @@ var records := {}         ## records personnels (records.gd)
 var _recorded := false    ## la partie en cours y est déjà comptée
 var challenges := Challenges.empty() ## avancement des défis (challenges.gd)
 var _challenge_panel: ChallengePanel
+var look := Cosmetics.default_look() ## ma tenue, mon blason, mon cheval
+var _wardrobe: Wardrobe
 var _next := NextMatch.new() ## la partie suivante, préparée d'avance
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
@@ -72,6 +76,9 @@ func _ready() -> void:
 	_build_notice()
 	_challenge_panel = ChallengePanel.new()
 	add_child(_challenge_panel)
+	_wardrobe = Wardrobe.new()
+	add_child(_wardrobe)
+	_wardrobe.changed.connect(_on_look_changed)
 	var seed_value := _random_seed()
 	var address := ""
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
@@ -94,6 +101,7 @@ func _ready() -> void:
 		crown_memory = Crown.load_memory()
 		records = Records.load_records()
 		challenges = Challenges.load_state()
+		look = Cosmetics.load_look()
 	if mode == Mode.ONLINE:
 		_connect(address)
 	elif ask_mode:
@@ -110,6 +118,7 @@ func _connect(address: String) -> void:
 	_link = link
 	client = MatchClient.new()
 	client.setup(link, null)
+	client.my_look = Cosmetics.encode(look)
 	_loading.visible = true
 	_loading_label.text = "Connexion à %s:%d…" % [host, port]
 	if link.connect_to(host, port) != OK:
@@ -147,6 +156,14 @@ func _show_menu(seed_value: int) -> void:
 		_menu = null
 		match_mode = key
 		new_island(seed_value))
+	var dress := Button.new()
+	dress.text = Wardrobe.BUTTON_TEXT
+	dress.add_theme_font_size_override("font_size", 24)
+	dress.custom_minimum_size = Vector2(420, 52)
+	dress.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	dress.focus_mode = Control.FOCUS_NONE
+	dress.pressed.connect(_show_wardrobe)
+	box.add_child(dress)
 	var list := Button.new()
 	list.text = ChallengePanel.BUTTON_TEXT
 	list.add_theme_font_size_override("font_size", 24)
@@ -155,6 +172,16 @@ func _show_menu(seed_value: int) -> void:
 	list.focus_mode = Control.FOCUS_NONE
 	list.pressed.connect(_show_challenges)
 	box.add_child(list)
+
+
+func _show_wardrobe() -> void:
+	_wardrobe.open(look)
+
+
+func _on_look_changed(chosen: Dictionary) -> void:
+	look = chosen
+	if _keep_saves:
+		Cosmetics.save_look(look)
 
 
 func _show_challenges() -> void:
@@ -179,6 +206,7 @@ func new_island(seed_value: int) -> void:
 
 func _leave_island() -> void:
 	_challenge_panel.close()
+	_wardrobe.close()
 	_free_island()
 	_loading.visible = true
 	_loading_label.text = "Génération de l'île…"
@@ -303,6 +331,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_link = LocalLink.new(server, 1)
 		client = MatchClient.new()
 		client.setup(_link, data)
+		client.my_look = Cosmetics.encode(look)
 		server.snapshot_ticks = 1
 		client.view_delay = OFFLINE_DELAY
 		_follow_result()
@@ -314,6 +343,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 	player.data = data
 	player.allow_fly = mode == Mode.WALK
 	add_child(player)
+	player.set_look(look)
 	var start := data.spawns[_rng.randi_range(0, data.spawns.size() - 1)]
 	if client != null and client.fix_pos != null:
 		start = client.fix_pos
@@ -512,6 +542,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			and (event.keycode == ChallengePanel.KEY or event.physical_keycode == ChallengePanel.KEY) \
 			and (_menu != null or (_hud != null and _hud.at_end())):
 		_show_challenges()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and _menu != null \
+			and (event.keycode == Wardrobe.KEY or event.physical_keycode == Wardrobe.KEY):
+		_show_wardrobe()
 		return
 	if event is InputEventKey and event.pressed and not event.echo \
 			and (event.keycode == KEY_R or event.physical_keycode == KEY_R) \

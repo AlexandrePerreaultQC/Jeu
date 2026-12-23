@@ -14,11 +14,12 @@ const ArmorView := preload("res://src/view/armor_view.gd")
 const TracksView := preload("res://src/view/tracks_view.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
 const GRACE := 0.25        ## avant de retirer un disparu : le message de mort peut suivre
 const STUCK_SECONDS := 4.0 ## flèche plantée
 const MAX_FLIGHT := 2.5
-const PLAYER_TUNIC := Color(0.55, 0.16, 0.13)
 
 var mist: MistView
 var tracks: TracksView
@@ -37,6 +38,7 @@ var _held_weapon := ""
 var _fist: MeshInstance3D
 var _armor_nodes: Array[Dictionary] = [] ## {node, part} : l'armure sur le corps du joueur
 var _armor_level := 0
+var _mine := Cosmetics.default_look() ## mon apparence
 var _swoosh: MeshInstance3D
 var _anim := CombatAnim.new()
 var _shield: MeshInstance3D
@@ -56,6 +58,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	_data = data
 	_client = client
 	_player = player
+	_mine = Cosmetics.decode(client.my_look)
 	mist = MistView.new()
 	add_child(mist)
 	mist.setup(client)
@@ -106,16 +109,18 @@ func _sync_fighters(delta: float) -> void:
 			continue
 		var info: Dictionary = _client.fighters[id]
 		var ally: bool = _client.is_ally(id)
-		if ally:
-			info = info.duplicate()
-			info["tunic"] = Rules.ALLY_COLOR
+		var look: String = _client.looks.get(id, "")
 		_missing.erase(id)
 		if _fighters.has(id):
+			_fighters[id].set_look(look, ally)
 			_fighters[id].apply(info)
 		else:
 			var view := FighterView.new()
 			view.delay = _client.view_delay
 			add_child(view)
+			info = info.duplicate()
+			info["look"] = look
+			info["ally"] = ally
 			view.setup(info)
 			if ally:
 				view.mark_ally(Rules.ALLY_COLOR)
@@ -204,7 +209,7 @@ func _fall_player() -> void:
 	add_child(corpse)
 	corpse.setup({"id": _client.my_id, "pos": _player.global_position,
 			"heading": 0.0 if heading == null else heading, "armor": _client.me.armor,
-			"tunic": PLAYER_TUNIC})
+			"look": Cosmetics.encode(_mine)})
 	corpse.play_death()
 	_anim.stop()
 	_update_horse("")
@@ -385,6 +390,7 @@ func _update_horse(kind: String) -> void:
 			_player.add_child(_horse)
 			_horse.setup({"id": 0, "kind": kind, "pos": Vector3.ZERO, "heading": _player.ride_heading,
 					"speed": 0.0})
+			_horse.set_coat(_mine.horse)
 	if _horse != null:
 		var velocity: Vector3 = _player.velocity
 		_horse.lead(_player.ride_heading, Vector2(velocity.x, velocity.z).length())
@@ -397,6 +403,10 @@ func _update_shield(hold: Node3D, pose: Dictionary) -> void:
 		_shield = MeshInstance3D.new()
 		hold.add_child(_shield)
 		_shield_level = 0
+		var badge := MeshInstance3D.new()
+		badge.mesh = CosmeticMesh.badge(_mine.crest, Vector2(0.14, 0.17), true)
+		badge.position.z = -0.06
+		_shield.add_child(badge)
 	if _anim.shield != _shield_level and _anim.shield > 0:
 		_shield.mesh = LootView.shield_mesh(_anim.shield)
 	_shield_level = _anim.shield
@@ -426,7 +436,7 @@ func _update_armor(level: int) -> void:
 		return
 	_armor_level = level
 	for piece in _armor_nodes:
-		piece.node.mesh = ArmorView.mesh(piece.part, level, PLAYER_TUNIC)
+		piece.node.mesh = ArmorView.mesh(piece.part, level, Cosmetics.OUTFITS[_mine.outfit].tunic)
 
 
 func _add_armor_node(bone: Node, part: String) -> void:

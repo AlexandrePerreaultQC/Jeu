@@ -4,6 +4,7 @@ extends Node3D
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
 
 const SEE := 150.0
 const DEATH_SECONDS := 6.0
@@ -52,6 +53,8 @@ var dying := false
 var led := false          ## tenu par le joueur local, qui le place lui-même
 
 var _shape: Dictionary
+var _kind := ""
+var _coat := "naturelle"  ## robe choisie par le cavalier (Cosmetics.COATS)
 var _rig: Node3D
 var _head: Node3D
 var _legs: Array[Node3D] = []
@@ -67,8 +70,9 @@ var _dead_time := 0.0
 
 
 func setup(info: Dictionary) -> void:
-	_shape = SHAPES[info.kind]
-	_build(info.kind)
+	_kind = info.kind
+	_shape = _dressed()
+	_build(_kind)
 	_phase = float(info.id)
 	position = info.pos
 	rotation.y = info.heading
@@ -89,6 +93,28 @@ func apply(info: Dictionary) -> void:
 	elif _clock - float(last.t) > delay:
 		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
 	_samples.append({"t": _clock, "pos": info.pos, "heading": info.heading})
+
+
+## La monture prend la robe de son cavalier ; « naturelle » la lui rend.
+func set_coat(coat: String) -> void:
+	if coat == _coat or not SHAPES[_kind].has("mane"):
+		return
+	_coat = coat
+	_shape = _dressed()
+	# Les mailles changent, les os restent : la marche et la place ne bougent pas.
+	var names: Array[String] = ["body", "head", "leg", "leg", "leg", "leg"]
+	var fills := {"body": _add_body, "head": _add_head, "leg": _add_leg}
+	for i in _meshes.size():
+		_meshes[i].mesh = _mesh("%s/%s/%s" % [_kind, _coat, names[i]], fills[names[i]])
+
+
+func _dressed() -> Dictionary:
+	var shape: Dictionary = (SHAPES[_kind] as Dictionary).duplicate()
+	var coat: Dictionary = Cosmetics.COATS.get(_coat, {})
+	for key: String in ["coat", "mane", "cloth"]:
+		if coat.has(key):
+			shape[key] = coat[key]
+	return shape
 
 
 ## Monture du joueur : aucune interpolation, et la visée passe au travers.
@@ -192,17 +218,17 @@ func _build(kind: String) -> void:
 	_rig = Node3D.new()
 	add_child(_rig)
 	var s := _shape
-	_part(_rig, _mesh(kind + "/body", _add_body))
+	_part(_rig, _mesh(kind + "/naturelle/body", _add_body))
 	_head = Node3D.new()
 	_head.position = Vector3(0, float(s.leg) + float(s.deep) * 0.75 + float(s.hump), -float(s.long) * 0.45)
 	_rig.add_child(_head)
-	_part(_head, _mesh(kind + "/head", _add_head))
+	_part(_head, _mesh(kind + "/naturelle/head", _add_head))
 	for k in 4:
 		var leg := Node3D.new()
 		leg.position = Vector3((float(s.wide) * 0.5 - float(s.thick) * 0.6) * (-1.0 if k % 2 == 0 else 1.0),
 				float(s.leg) + 0.06, float(s.long) * (-0.36 if k < 2 else 0.36))
 		_rig.add_child(leg)
-		_part(leg, _mesh(kind + "/leg", _add_leg))
+		_part(leg, _mesh(kind + "/naturelle/leg", _add_leg))
 		_legs.append(leg)
 	_body = StaticBody3D.new()
 	_body.collision_layer = FighterView.AIM_LAYER

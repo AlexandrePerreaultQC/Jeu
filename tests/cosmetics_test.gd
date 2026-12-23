@@ -1,0 +1,154 @@
+extends "res://tests/creatures_test.gd"
+## Personnalisation : données, fichier, serveur, affichage et écran de choix.
+## godot --headless --path . -s tests/cosmetics_test.gd -- --seed=1
+
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+const Catalog2 := preload("res://src/creatures/creature_catalog.gd")
+const LocalLink := preload("res://src/net/local_link.gd")
+const FighterView := preload("res://src/view/fighter_view.gd")
+const ResidentView := preload("res://src/view/resident_view.gd")
+const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
+const Wardrobe := preload("res://src/ui/wardrobe.gd")
+
+const FILE := "user://apparence_essai.json"
+
+
+func _tests() -> void:
+	_test_data()
+	_test_readable()
+	_test_file()
+	_test_network()
+	_test_views()
+	_test_wardrobe()
+
+
+func _test_data() -> void:
+	var base := Cosmetics.default_look()
+	_check(Cosmetics.decode(Cosmetics.encode(base)) == base, "aller-retour du texte")
+	for bad: Variant in ["", "x/y/z", "azur", 12, null, {"a": 1}, "azur/".repeat(60)]:
+		var look := Cosmetics.decode(bad)
+		_check(Cosmetics.clean(look) == look and look.size() == 3, "apparence assainie : %s" % [bad])
+	_check(Cosmetics.decode("azur/inconnu/noire") == {"outfit": "azur", "crest": "aucun", "horse": "noire"},
+			"seul l'inconnu reprend la base")
+	for key: String in Cosmetics.OUTFITS:
+		_check(Cosmetics.PATTERNS.has(Cosmetics.OUTFITS[key].pattern), "motif inconnu : %s" % key)
+	for name: String in Cosmetics.PATTERNS:
+		for shape: Array in Cosmetics.PATTERNS[name]:
+			_check(not Geometry2D.triangulate_polygon(PackedVector2Array(shape)).is_empty(), "motif %s" % name)
+	for key: String in Cosmetics.CRESTS:
+		for shape: Array in Cosmetics.CRESTS[key].get("shapes", []):
+			_check(not Geometry2D.triangulate_polygon(PackedVector2Array(shape)).is_empty(), "blason %s" % key)
+		_check((CosmeticMesh.badges(key, false) == null) == not Cosmetics.CRESTS[key].has("shapes"),
+				"maille du blason %s" % key)
+	var seen := {}
+	for id in range(1, 51):
+		var look := Cosmetics.random_look(7, id)
+		_check(look == Cosmetics.random_look(7, id) and Cosmetics.clean(look) == look, "bot %d" % id)
+		seen[look.outfit] = true
+	_check(seen.size() >= 6, "tenues des bots trop peu variées : %d" % seen.size())
+
+
+## Une tenue ne doit se confondre ni avec un habitant ni avec l'allié, ni se fondre dans
+## le décor.
+func _test_readable() -> void:
+	var gap := func(a: Color, b: Color) -> float:
+		return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length()
+	for key: String in Cosmetics.OUTFITS:
+		var tunic: Color = Cosmetics.OUTFITS[key].tunic
+		_check(gap.call(tunic, Rules.ALLY_COLOR) > 0.4, "%s trop proche du rose de l'allié" % key)
+		_check(tunic.s >= 0.55 or tunic.v >= 0.8, "%s trop terne" % key)
+		for kind: String in Catalog2.KINDS:
+			var theirs: Dictionary = Catalog2.KINDS[kind].get("look", {})
+			if theirs.has("tunic"):
+				_check(gap.call(tunic, theirs.tunic) > 0.1, "%s trop proche de %s" % [key, kind])
+
+
+func _test_file() -> void:
+	var look := {"outfit": "lagon", "crest": "lune", "horse": "grise"}
+	Cosmetics.save_look(look, FILE)
+	_check(Cosmetics.load_look(FILE) == look, "relu : %s" % [Cosmetics.load_look(FILE)])
+	for bad: String in ["", "{", "[1]", "{\"outfit\": 3, \"crest\": \"zzz\"}"]:
+		var file := FileAccess.open(FILE, FileAccess.WRITE)
+		file.store_string(bad)
+		file.close()
+		_check(Cosmetics.load_look(FILE) == Cosmetics.default_look(), "fichier abîmé : %s" % bad)
+	DirAccess.remove_absolute(FILE)
+	_check(Cosmetics.load_look(FILE) == Cosmetics.default_look(), "fichier absent")
+
+
+func _test_network() -> void:
+	var server := MatchServer.new()
+	server.start(_data, 5, 2, "duo")
+	var draw := server.sim.rng.state
+	var clients: Array = []
+	for id in [1, 2]:
+		var client := MatchClient.new()
+		client.setup(LocalLink.new(server, id), _data)
+		client.my_look = "azur/tour/noire" if id == 1 else "ivoire/lune/grise"
+		clients.append(client)
+	for turn in 3:
+		for client in clients:
+			client.update(0.1)
+	for client in clients:
+		_check(client.looks.size() == server.sim.fighters.size(), "apparence de tous reçue")
+		_check(client.looks[1] == "azur/tour/noire" and client.looks[2] == "ivoire/lune/grise",
+				"choix des joueurs transmis : %s, %s" % [client.looks[1], client.looks[2]])
+		_check(client.looks[3] == Cosmetics.encode(Cosmetics.random_look(5, 3)), "tenue d'un bot")
+	server.receive(1, {"k": "look", "v": "or/aucun/noire"})
+	_check(server.looks[1] == "azur/tour/noire", "l'apparence change en pleine partie")
+	for bad: Variant in [{"k": "look"}, {"k": "look", "v": 3}, {"k": "look", "v": "x".repeat(5000)}]:
+		server.receive(2, bad)
+	_check(server.looks[2] == "ivoire/lune/grise" and server.sim.rng.state == draw,
+			"message invalide, ou hasard de la partie touché")
+
+
+func _test_views() -> void:
+	var view := FighterView.new()
+	root.add_child(view)
+	view.setup({"id": 3, "look": "azur/tour/noire", "armor": 0})
+	var azure: Mesh = view._torso.mesh
+	_check(view._badge.mesh != null and view._tunic == Cosmetics.OUTFITS.azur.tunic, "tenue et blason portés")
+	view.apply({"armor": 2})
+	_check(view._torso.mesh != azure and view._badge.mesh == CosmeticMesh.badges("tour", true),
+			"avec l'armure, le blason passe devant le plastron")
+	# L'armure reste visible : le blason est bien plus petit que le plastron.
+	_check(view._badge.mesh.get_aabb().size.x < 0.3, "blason trop large")
+	view.set_look("azur/tour/noire", true)
+	_check(view._tunic == Rules.ALLY_COLOR and view._trim != Cosmetics.OUTFITS.azur.trim, "allié en rose")
+	view.set_look("soleil/aucun/noire")
+	_check(view._tunic == Cosmetics.OUTFITS.soleil.tunic and view._badge.mesh == null, "changement de tenue")
+	view.free()
+	var farmer := ResidentView.new()
+	root.add_child(farmer)
+	farmer.setup({"id": 9, "kind": "farmer", "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
+			"weapon": "fists", "armor": 0})
+	_check(farmer._badge.mesh == null and farmer._trim == farmer._tunic, "habitant sans blason ni parement")
+	farmer.free()
+	var horse := AnimalView.new()
+	root.add_child(horse)
+	horse.setup({"id": 2, "kind": "warhorse", "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+	var natural: Mesh = horse._meshes[0].mesh
+	horse.set_coat("blanche")
+	_check(horse._meshes[0].mesh != natural and horse._shape.has("bard"), "robe changée, armure gardée")
+	horse.set_coat("naturelle")
+	_check(horse._meshes[0].mesh == natural, "robe rendue")
+	horse.free()
+
+
+func _test_wardrobe() -> void:
+	var holder := Node.new()
+	root.add_child(holder)
+	var wardrobe := Wardrobe.new()
+	holder.add_child(wardrobe)
+	var heard: Array = []
+	wardrobe.changed.connect(func(look: Dictionary) -> void: heard.append(look))
+	wardrobe.open({})
+	for slot in Cosmetics.SLOTS:
+		for i in (slot.table as Dictionary).size():
+			wardrobe.cycle(slot.key, 1)
+		wardrobe.cycle(slot.key, -1)
+		_check(wardrobe.look[slot.key] == (slot.table as Dictionary).keys()[-1], "tour de %s" % slot.key)
+	_check(heard.size() > 0 and heard[-1] == wardrobe.look, "choix annoncé")
+	wardrobe.close()
+	_check(not wardrobe.visible, "écran fermé")
+	holder.free()

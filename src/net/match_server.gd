@@ -14,6 +14,7 @@ const CreatureDirector := preload("res://src/creatures/creature_director.gd")
 const Tracks := preload("res://src/game/tracks.gd")
 const Spectate := preload("res://src/game/spectate.gd")
 const Stats := preload("res://src/game/stats.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
 
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
@@ -32,6 +33,8 @@ var _held := {}    ## id -> attaque maintenue selon le dernier message
 var _clicked := {} ## id -> attaque vue depuis le dernier tic (un clic bref compte)
 var _sent := {}    ## id -> traces déjà envoyées (Tracks.new_sent)
 var _spectate := Spectate.new() ## ce que regardent les joueurs morts
+var looks := {}    ## id -> apparence (Cosmetics.encode), pour tous les combattants
+var _chosen := {}  ## id -> true : ce joueur a déjà choisi
 
 
 func start(data: IslandData, match_seed: int, humans: int,
@@ -50,10 +53,16 @@ func start(data: IslandData, match_seed: int, humans: int,
 	_held.clear()
 	_clicked.clear()
 	_spectate.clear()
+	looks.clear()
+	_chosen.clear()
+	for f in sim.fighters:
+		looks[f.id] = Cosmetics.encode(Cosmetics.default_look() if f.human
+				else Cosmetics.random_look(match_seed, f.id))
 	for f in sim.fighters:
 		if f.human:
 			_queues[f.id] = [{"k": "welcome", "id": f.id, "seed": data.seed_value,
-					"match_seed": match_seed, "mode": sim.mode}, {"k": "fix", "pos": f.pos}, _snapshot(f)]
+					"match_seed": match_seed, "mode": sim.mode}, {"k": "looks", "all": looks.duplicate()},
+					{"k": "fix", "pos": f.pos}, _snapshot(f)]
 
 
 func tick() -> void:
@@ -188,6 +197,9 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 		if typeof(msg.get("v")) == TYPE_INT:
 			_spectate.request(sim, f, msg.v)
 		return
+	if kind == "look": # une seule fois : on ne change pas de couleurs en plein combat
+		_receive_look(fighter_id, msg.get("v"))
+		return
 	if not f.alive:
 		return
 	if kind == "move":
@@ -218,6 +230,15 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 		elif a == "swap":
 			# Depuis l'ensemble déjà demandé : un double clic revient au départ.
 			f.intent.slot = 1 - (f.intent.slot if f.intent.slot >= 0 else f.active_slot)
+
+
+func _receive_look(id: int, code: Variant) -> void:
+	if _chosen.has(id) or typeof(code) != TYPE_STRING:
+		return
+	_chosen[id] = true
+	looks[id] = Cosmetics.encode(Cosmetics.decode(code))
+	for other: int in _queues:
+		_queues[other].append({"k": "looks", "all": {id: looks[id]}})
 
 
 func _receive_move(f: Fighter, msg: Dictionary) -> void:

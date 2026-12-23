@@ -35,7 +35,7 @@
 - **Boss du château** (fait, voir `creatures.md`) : seigneur et garde qui protègent le meilleur butin pendant la finale.
 - **Après la mort** (fait, voir `apres-mort.md`) : regarder la partie, statistiques, relancer vite.
 - **Apprentissage** (4) : courte zone d'entraînement (combat, chevaux, vol).
-- **Personnalisation** (4) : tenues, blasons, couleurs de cheval, sans avantage au combat.
+- **Personnalisation** (fait, voir `personnalisation.md`) : tenues, blasons, couleurs de cheval, sans avantage au combat.
 - **Défis** (fait, voir `defis.md`) : simple liste à accomplir, sans classement.
 - **Couronne** (fait, voir `traces.md` ; en ligne, l'enchaînement des parties reste à l'étape 5) : le gagnant commence la partie suivante avec une couronne visible de tous.
 

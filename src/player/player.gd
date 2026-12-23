@@ -7,6 +7,10 @@ const IslandData := preload("res://src/world/island_data.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
+const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const LootView := preload("res://src/view/loot_view.gd")
 
 ## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
 signal action_requested(action: String, value: int)
@@ -78,6 +82,8 @@ var _pitch: Node3D
 var _arm: SpringArm3D
 var _camera: Camera3D
 var _model: Node3D
+var _tunic_mats: Array[StandardMaterial3D] = []
+var _dressing: Array[MeshInstance3D] = [] ## motif, blason et poignets de la tenue
 var _legs: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _arms: Array[Node3D] = []
@@ -621,7 +627,36 @@ func _animate(delta: float) -> void:
 		_knees[i].rotation.x = CombatAnim.crouch_knee(i, crouch_blend)
 
 
-func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:
+## Ma tenue et mon blason (cosmetics.gd) ; à appeler après add_child.
+func set_look(look: Dictionary) -> void:
+	var mine := Cosmetics.clean(look)
+	var outfit: Dictionary = Cosmetics.OUTFITS[mine.outfit]
+	for mat in _tunic_mats:
+		mat.albedo_color = outfit.tunic
+	for node in _dressing:
+		node.free()
+	_dressing.clear()
+	var mb := MeshBuilder.new()
+	CosmeticMesh.pattern(mb, outfit.pattern, outfit.trim, 0.91, 1.43,
+			Vector2(0.261, 0.261), Vector2(0.153, 0.153))
+	# Le blason est cousu sur le sac : c'est ce que je vois de moi.
+	CosmeticMesh.escutcheon(mb, mine.crest, Vector3(0, 1.14, 0.306), CosmeticMesh.BADGE, false)
+	if not mb.is_empty():
+		_dress(_model, mb)
+	for arm in _arms:
+		var cuff := MeshBuilder.new()
+		cuff.box(Transform3D.IDENTITY, Vector3(-0.095, -0.43, -0.105), Vector3(0.095, -0.33, 0.105), outfit.trim)
+		_dress(arm, cuff)
+
+
+func _dress(parent: Node3D, mb: MeshBuilder) -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = mb.mesh(LootView.material())
+	parent.add_child(node)
+	_dressing.append(node)
+
+
+func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> StandardMaterial3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	var mat := StandardMaterial3D.new()
@@ -632,16 +667,17 @@ func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:
 	node.mesh = mesh
 	node.position = pos
 	parent.add_child(node)
+	return mat
 
 
 func _build_model() -> void:
 	_model = Node3D.new()
 	add_child(_model)
 	var skin := Color(0.87, 0.68, 0.53)
-	var tunic := Color(0.55, 0.16, 0.13)
+	var tunic: Color = Cosmetics.OUTFITS[Cosmetics.default_look().outfit].tunic
 	var leather := Color(0.30, 0.19, 0.11)
 	var cloth := Color(0.33, 0.30, 0.24)
-	_box(_model, Vector3(0.52, 0.66, 0.30), Vector3(0, 1.10, 0), tunic)
+	_tunic_mats.append(_box(_model, Vector3(0.52, 0.66, 0.30), Vector3(0, 1.10, 0), tunic))
 	_box(_model, Vector3(0.54, 0.09, 0.32), Vector3(0, 0.86, 0), leather) # ceinture
 	_box(_model, Vector3(0.32, 0.32, 0.30), Vector3(0, 1.60, 0), skin)
 	_box(_model, Vector3(0.36, 0.14, 0.36), Vector3(0, 1.75, 0.01), leather) # capuchon
@@ -663,7 +699,7 @@ func _build_model() -> void:
 		var arm := Node3D.new()
 		arm.position = Vector3(side * 0.35, 1.38, 0)
 		_model.add_child(arm)
-		_box(arm, Vector3(0.17, 0.46, 0.19), Vector3(0, -0.19, 0), tunic)
+		_tunic_mats.append(_box(arm, Vector3(0.17, 0.46, 0.19), Vector3(0, -0.19, 0), tunic))
 		_box(arm, Vector3(0.14, 0.22, 0.15), Vector3(0, -0.52, 0), skin)
 		_arms.append(arm)
 	_hand = Node3D.new()
