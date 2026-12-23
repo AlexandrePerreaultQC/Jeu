@@ -34,7 +34,7 @@
 - **Pistage** (fait, voir `traces.md`) : joueurs, chevaux et blessés laissent des traces.
 - **Boss du château** (4) : seigneur et garde qui protègent le meilleur butin ; peut être un défi.
 - **Après la mort** (fait, voir `apres-mort.md`) : regarder la partie, statistiques, relancer vite.
-- **Apprentissage** (4) : courte zone d'entraînement (combat, chevaux, vol).
+- **Apprentissage** (fait, voir `entrainement.md`) : courte zone d'entraînement (combat, chevaux, vol).
 - **Personnalisation** (4) : tenues, blasons, couleurs de cheval, sans avantage au combat.
 - **Défis** (fait, voir `defis.md`) : simple liste à accomplir, sans classement.
 - **Couronne** (fait, voir `traces.md` ; en ligne, l'enchaînement des parties reste à l'étape 5) : le gagnant commence la partie suivante avec une couronne visible de tous.
