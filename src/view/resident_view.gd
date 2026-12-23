@@ -22,6 +22,7 @@ func _set_armor(level: int) -> void:
 	armor = level
 	_torso.mesh = _dress("torso", func(mb: MeshBuilder) -> void: _add_outfit(mb, level))
 	_head.mesh = _dress("head", _add_face)
+	_set_limb_armor(level)
 	_far.mesh = _dress("far", func(mb: MeshBuilder) -> void:
 		_add_outfit(mb, level)
 		_add_face(mb)

@@ -11,9 +11,15 @@ Demande d'Alexandre : barre d'endurance, roulade, blocage, deux ensembles d'arme
 ### Endurance
 
 - Maximum 100, pleine au départ. Un geste exige son coût entier, payé au départ du geste, même s'il manque sa cible.
-- Retour après 0,8 s sans dépense ni coup bloqué : 25/s, 12/s en courant. Aucun retour garde levée, pendant l'élan d'un coup ou une roulade.
+- Retour après 0,8 s sans dépense ni coup bloqué : 25/s. Aucun retour en courant, garde levée, pendant l'élan d'un coup ou une roulade.
 - **Tenir la garde use** 4/s.
-- **Courir et sauter ne coûtent rien** : l'île fait 2 km et la brume presse. Courir ralentit seulement le retour.
+- **Courir coûte** 5/s (`RUN_DRAIN`), 20 s de course à plein ; sauter est gratuit. À zéro (course, garde brisée ou autre), on marche jusqu'à 25 (`RUN_REARM`), soit environ 2 s. La course n'est payée que si elle fait vraiment aller plus vite (pas en garde, en visant, en soin, à la nage, en roulade). Bêtes et habitants ne paient pas.
+- Le serveur n'accorde la vitesse de course à un humain que si son message `move` porte `run` et qu'il a du souffle ; `snap.me.winded` le lui dit.
+- **Bots** : en fuite et devant la brume ils courent jusqu'au bout ; au combat ils gardent 45 (de quoi rouler et frapper), en route 50, et ne recourent que 25 au-dessus.
+
+### Blessures
+
+Sous 75 PV (`HURT_BELOW`), la vitesse baisse régulièrement jusqu'à 85 % à 0 PV (`HURT_SLOWEST`) : marche, course et gestes, joueurs et bots. La roulade et la nage ne changent pas. Le serveur le vérifie (`Rules.move_speed(..., hp)`, `Rules.hurt_pace`).
 
 ### Armes
 
@@ -132,7 +138,10 @@ La molette tournée règle toujours la caméra, Espace saute, C reste libre pour
 const MAX_STAMINA := 100.0
 const STAMINA_DELAY := 0.8
 const STAMINA_REGEN := 25.0
-const STAMINA_REGEN_RUN := 12.0
+const RUN_DRAIN := 5.0
+const RUN_REARM := 25.0
+const HURT_BELOW := 75.0
+const HURT_SLOWEST := 0.85
 const RECOVERY := 0.2          ## après l'impact
 const SWAP_SECONDS := 0.3
 const ROLL_COST := 25.0
@@ -166,7 +175,7 @@ const SHIELD_DRAIN: Array[float] = [1.0, 0.7, 0.5]
 |---|---|
 | `usable_shield(weapon: String, shield: int) -> int` | `shield` si l'arme tient à une main, sinon 0 |
 | `can_guard(weapon: String, shield: int) -> bool` | faux pour l'arc et l'arbalète |
-| `move_speed(run: bool, healing: bool, guarding: bool, swinging: bool, staggered: bool) -> float` | la plus lente des vitesses applicables ; sert au serveur, aux bots et à `player.gd` |
+| `move_speed(run, healing, guarding, swinging, staggered, aiming, drawing, crouched, hp) -> float` | la plus lente des vitesses applicables ; sert au serveur, aux bots et à `player.gd` |
 | `wants(item, armor, bandages, arrows, shield := 0) -> bool` | cas `shield` : niveau supérieur |
 | `nearest_pickup(pos, items, armor, bandages, arrows, shield := 0) -> Dictionary` | transmet `shield` |
 
@@ -178,6 +187,8 @@ const SHIELD_DRAIN: Array[float] = [1.0, 0.7, 0.5]
 var shield := 0
 var stamina := 100.0
 var stamina_wait := 0.0
+var winded := false          ## à bout de souffle
+var running := false         ## course payée à ce tic
 var swing := ""              ## arme du coup en élan, "" sinon
 var windup_left := 0.0
 var recover_left := 0.0      ## reprise ou échange
@@ -225,7 +236,7 @@ Ordre du tour d'un combattant, `dt` étant sa durée :
 
 - `move` gagne `block: bool`, **facultatif**, faux par défaut ; un autre type rend le message invalide.
 - `act` gagne `roll` (`v` : angle entier de 0 à 359 degrés, même convention que `heading` : 0 vers -Z) et `swap` (`v` ignoré). Le serveur calcule l'échange depuis l'ensemble actif ou déjà demandé, pour qu'un double clic revienne au point de départ.
-- `snap.me` gagne `shield`, `stamina`, `windup` (restant), `recover`, `stagger`, `roll_left`, `guard`, `guard_lock` (bool), `stowed_cooldown`.
+- `snap.me` gagne `shield`, `stamina`, `winded`, `windup` (restant), `recover`, `stagger`, `roll_left`, `guard`, `guard_lock` (bool), `stowed_cooldown`.
 - `snap.fighters[]` gagne `shield` (niveau porté), `guard: bool`, `stagger: bool`.
 - `match_client.gd` : mêmes champs, valeurs neutres au départ (`stamina` 100) ; signaux `fighter_blocked(id: int, by: int, parry: bool, broken: bool)`, `fighter_rolled(id: int, dir: Vector3)`, `too_tired`  ; `send_move(dir, run, aim, attack, pos, block := false)`.
 

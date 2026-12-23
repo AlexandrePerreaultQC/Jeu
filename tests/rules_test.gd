@@ -348,6 +348,7 @@ func _test_heal_interrupted() -> void:
 		a.intent.heal = true
 		sim.step()
 		var speed := Rules.RUN_SPEED if run else Rules.WALK_SPEED
+		a.intent.run = run
 		for k in 30:
 			var to := a.pos + Vector3(speed * Rules.TICK, 0, 0)
 			to.y = sim.ground.ground_y(to.x, to.z)
@@ -638,6 +639,7 @@ func _test_claims() -> void:
 	_put(sim, a, -30.0, LINE_Z)
 	var step := Rules.RUN_SPEED * Rules.TICK
 	a.intent.aim = Vector3.RIGHT # il regarde où il court
+	a.intent.run = true
 	var accepted := 0
 	for k in 60:
 		accepted += int(_claim(sim, a, a.pos + Vector3(step, 0, 0)))
@@ -675,6 +677,7 @@ func _test_claims_combat() -> void:
 	_check(accepted == 9, "roulade d'un humain : %d pas sur 9 acceptés" % accepted)
 	_put(sim, a, -30.0, LINE_Z)
 	a.intent.block = true
+	a.intent.run = true
 	var refusals := 0
 	for k in 40:
 		_claim(sim, a, a.pos + Vector3(Rules.RUN_SPEED * Rules.TICK, 0, 0))

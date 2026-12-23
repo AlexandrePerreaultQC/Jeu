@@ -12,7 +12,7 @@ const Population := preload("res://src/creatures/population.gd")
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
 const CHEST := 1.0           ## hauteur de la ligne de vue en mêlée
-const CLAIM_SPEED := Rules.RUN_SPEED * 1.15
+const CLAIM_SLACK := 1.15   ## tolérance sur la vitesse des humains
 const CLAIM_MARGIN := 1.0
 const CLAIM_BANK := 0.5      ## secondes d'avance au plus, pour les paquets groupés
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
@@ -207,6 +207,7 @@ func _update_awake() -> void:
 
 func _act(f: Fighter, dt: float) -> void:
 	_count_down(f, dt)
+	_breathe(f)
 	var i := f.intent
 	f.crouched = _crouches(f) # avant le ramassage : un témoin juge la posture
 	_read_block(f, dt)
@@ -290,6 +291,14 @@ func _count_down(f: Fighter, dt: float) -> void:
 	f.stamina_wait = _less(f.stamina_wait, dt)
 
 
+## À bout de souffle (quelle qu'en soit la cause), on ne court plus avant RUN_REARM.
+static func _breathe(f: Fighter) -> void:
+	if f.stamina < 0.001:
+		f.winded = true
+	elif f.stamina >= Rules.RUN_REARM - 0.001:
+		f.winded = false
+
+
 ## Minuterie diminuée de dt ; les restes d'arrondi valent zéro.
 static func _less(left: float, dt: float) -> float:
 	var out := left - dt
@@ -356,7 +365,7 @@ func _tired(f: Fighter) -> void:
 ## Roulade demandée et possible : refusée dans la mer profonde ou en l'air.
 func _start_roll(f: Fighter) -> void:
 	var floor_y := ground.ground_y(f.pos.x, f.pos.z)
-	var deep := data.height_at(f.pos.x, f.pos.z) < SWIM_Y and f.pos.y <= SWIM_Y + 0.15
+	var deep := _swims(f)
 	if deep or f.pos.y > floor_y + AIR_HEIGHT:
 		return
 	f.roll_wait = 0.0
@@ -381,21 +390,17 @@ func _start_roll(f: Fighter) -> void:
 func _move(f: Fighter, dt: float) -> void:
 	var i := f.intent
 	var before := f.pos
+	var fighter := f.kind == ""
+	var sprint := i.run and not (fighter and f.winded)
+	var hp := f.hp if fighter else Rules.MAX_HP
 	if f.human:
 		if i.has_claim:
 			i.has_claim = false
 			_apply_claim(f, i.claim)
-		var rate := CLAIM_SPEED
-		if f.roll_left > 0.0:
-			rate = Rules.ROLL_SPEED * 1.15
-		elif f.guard:
-			rate = Rules.GUARD_SPEED * 1.15
-		elif f.aiming:
-			rate = Rules.AIM_SPEED * 1.15
-		elif f.draw >= 0.0:
-			rate = Rules.DRAW_SPEED * 1.15
-		elif f.crouched:
-			rate = Rules.CROUCH_SPEED * 1.15
+		# La course n'est permise que si le client la demande et a du souffle.
+		var rate := Rules.ROLL_SPEED if f.roll_left > 0.0 else Rules.move_speed(sprint,
+				false, f.guard, false, false, f.aiming, f.draw >= 0.0, f.crouched, hp)
+		rate *= CLAIM_SLACK
 		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,
 				CLAIM_MARGIN + rate * CLAIM_BANK)
 	else:
@@ -405,8 +410,8 @@ func _move(f: Fighter, dt: float) -> void:
 			dir = f.roll_dir
 		if dir != Vector3.ZERO:
 			var step := dir * (Rules.ROLL_SPEED * minf(dt, f.roll_left) if rolling
-					else Rules.move_speed(i.run, f.heal_left > 0.0, f.guard, f.swing != "",
-					f.stagger_left > 0.0, false, f.draw >= 0.0, f.crouched)
+					else Rules.move_speed(sprint, f.heal_left > 0.0, f.guard, f.swing != "",
+					f.stagger_left > 0.0, false, f.draw >= 0.0, f.crouched, hp)
 					* Rules.pace_factor(dir, i.aim) * f.pace * dt)
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir.
 			var stuck := not ground.is_free(f.pos.x, f.pos.z)
@@ -427,6 +432,12 @@ func _move(f: Fighter, dt: float) -> void:
 			f.pos = to
 	var moved := Vector2(f.pos.x - before.x, f.pos.z - before.z)
 	f.speed = moved.length() / dt
+	# Une course qui coûte : demandée, permise et réellement plus rapide que la marche.
+	# La position d'un humain arrive par paquets : sa demande de marche suffit.
+	f.running = fighter and sprint and f.roll_left <= 0.0 \
+			and (moved.length_squared() > 0.000001
+					or (f.human and i.move_dir.length_squared() > 0.01)) \
+			and _faster_than_walk(f) and not _swims(f)
 	if f.heal_left > 0.0 and f.roll_left <= 0.0:
 		f.heal_drift = maxf(f.heal_drift + moved.length()
 				- Rules.WALK_SPEED * Rules.HEAL_PACE * dt, 0.0)
@@ -440,6 +451,16 @@ func _move(f: Fighter, dt: float) -> void:
 	if (i.attack or f.guard or f.aiming or f.swing != "" or f.draw >= 0.0 or backing) \
 			and (i.aim.x != 0.0 or i.aim.z != 0.0):
 		f.heading = atan2(-i.aim.x, -i.aim.z)
+
+
+## Aucun geste ne ramène la course au pas.
+static func _faster_than_walk(f: Fighter) -> bool:
+	return Rules.move_speed(true, f.heal_left > 0.0, f.guard, f.swing != "",
+			f.stagger_left > 0.0, f.aiming, f.draw >= 0.0, f.crouched) > Rules.WALK_SPEED
+
+
+func _swims(f: Fighter) -> bool:
+	return data.height_at(f.pos.x, f.pos.z) < SWIM_Y and f.pos.y <= SWIM_Y + 0.15
 
 
 ## Écarte les vivants qui se chevauchent. Le serveur ne déplace jamais un humain
@@ -635,7 +656,7 @@ func _impact(f: Fighter) -> void:
 				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head)
 
 
-## Soin en cours et retour de l'endurance.
+## Soin en cours, course et retour de l'endurance.
 func _recover(f: Fighter, dt: float) -> void:
 	if f.heal_left > 0.0:
 		f.heal_left -= dt
@@ -651,13 +672,14 @@ func _recover(f: Fighter, dt: float) -> void:
 			f.guard = false
 			f.guard_lock = 1
 		return
+	if f.running:
+		f.stamina = maxf(f.stamina - Rules.RUN_DRAIN * dt, 0.0)
+		f.stamina_wait = Rules.STAMINA_DELAY
+		_breathe(f)
+		return
 	if f.stamina_wait > 0.0 or f.draw >= 0.0 or f.swing != "" or f.roll_left > 0.0 or f.stamina >= Rules.MAX_STAMINA:
 		return
-	var rate := Rules.STAMINA_REGEN
-	if f.intent.run and f.intent.move_dir.length_squared() > 0.01 and f.heal_left <= 0.0 \
-			and f.stagger_left <= 0.0:
-		rate = Rules.STAMINA_REGEN_RUN
-	f.stamina = minf(f.stamina + rate * dt, Rules.MAX_STAMINA)
+	f.stamina = minf(f.stamina + Rules.STAMINA_REGEN * dt, Rules.MAX_STAMINA)
 
 
 func _shoot(f: Fighter, key: String, stats: Dictionary, aim: Vector3) -> void:

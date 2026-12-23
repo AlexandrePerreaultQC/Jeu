@@ -358,8 +358,14 @@ func _ground_speed() -> float:
 				and Rules.can_guard(weapon if weapon != "" else "fists", combat.shield)
 		swinging = combat.windup > 0.0
 		staggered = combat.stagger > 0.0
-	return Rules.move_speed(wants_run, healing, guarding, swinging, staggered, aiming,
-			_drawing(), crouching)
+	return Rules.move_speed(_may_run(), healing, guarding, swinging, staggered, aiming,
+			_drawing(), crouching, combat.get("hp", Rules.MAX_HP))
+
+
+## Course voulue et souffle suffisant (le serveur juge de même).
+func _may_run() -> bool:
+	return wants_run and (combat.is_empty() or (not combat.get("winded", false)
+			and combat.get("stamina", Rules.MAX_STAMINA) > 0.0))
 
 
 ## L'arc est bandé, ou va l'être : sans attendre le serveur.
@@ -437,7 +443,7 @@ func _walk_or_swim(delta: float) -> void:
 	var flat := Vector3(move_dir.x, 0.0, move_dir.z).limit_length(1.0)
 	var speed := _ground_speed()
 	if swimming:
-		speed = minf(SWIM_RUN_SPEED if wants_run else SWIM_SPEED, speed)
+		speed = minf(SWIM_RUN_SPEED if _may_run() else SWIM_SPEED, speed)
 	if _roll_left > 0.0:
 		flat = _roll_dir
 		speed = Rules.ROLL_SPEED

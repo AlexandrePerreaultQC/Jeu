@@ -103,7 +103,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"arrows": f.arrows, "bandages": f.bandages, "supplies": f.supplies.duplicate(),
 			"heal_left": f.heal_left, "heal_item": f.heal_item,
 			"cooldown": f.cooldown, "draw": f.draw, "kills": f.kills, "rank": f.rank, "alive": f.alive,
-			"shield": f.shield, "stamina": f.stamina, "windup": f.windup_left,
+			"shield": f.shield, "stamina": f.stamina, "winded": f.winded, "windup": f.windup_left,
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
 			"hidden": sim.is_hidden(f), "crouched": f.crouched, "wanted": f.wanted}

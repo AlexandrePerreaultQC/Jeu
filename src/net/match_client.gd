@@ -32,11 +32,11 @@ var winner_id := 0
 var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking": false, "damage": 1.0}
 ## Moi : {hp, armor, weapons: Array, slot, arrows, bandages, supplies (sorte -> quantité),
 ## heal_left, heal_item, cooldown, kills, rank, alive,
-## shield, stamina, windup, recover, stagger, roll_left, guard, guard_lock, stowed_cooldown,
+## shield, stamina, winded, windup, recover, stagger, roll_left, guard, guard_lock, stowed_cooldown,
 ## draw (secondes d'arc bandé, -1 sinon), hidden, crouched, wanted}
 var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
 		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "kills": 0, "rank": 0, "alive": true,
-		"shield": 0, "stamina": 100.0, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
+		"shield": 0, "stamina": 100.0, "winded": false, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,
 		"hidden": false, "crouched": false, "wanted": false}
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,

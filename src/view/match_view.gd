@@ -9,6 +9,7 @@ const LootView := preload("res://src/view/loot_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
+const ArmorView := preload("res://src/view/armor_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 
 const GRACE := 0.25        ## avant de retirer un disparu : le message de mort peut suivre
@@ -28,6 +29,9 @@ var _loot := {}      ## id -> LootView
 var _arrows := {}    ## numéro -> {node, dir, speed, age, end, left, gone}
 var _held: MeshInstance3D
 var _held_weapon := ""
+var _fist: MeshInstance3D
+var _armor_nodes: Array[Dictionary] = [] ## {node, part} : l'armure sur le corps du joueur
+var _armor_level := 0
 var _swoosh: MeshInstance3D
 var _anim := CombatAnim.new()
 var _shield: MeshInstance3D
@@ -264,9 +268,13 @@ func _update_player(delta: float) -> void:
 		_held = MeshInstance3D.new()
 		anchor.add_child(_held)
 		_held_weapon = ""
+		_fist = MeshInstance3D.new()
+		_fist.mesh = LootView.fist_mesh(FighterView.SKIN)
+		anchor.add_child(_fist)
 	var me: Dictionary = _client.me
 	if not me.alive:
 		_held.visible = false
+		_fist.visible = false
 		if is_instance_valid(_shield):
 			_shield.visible = false
 		_hide_extras()
@@ -290,6 +298,8 @@ func _update_player(delta: float) -> void:
 		_held_weapon = _anim.shown
 		_held.mesh = LootView.weapon_mesh(_held_weapon)
 	_held.visible = true
+	_fist.visible = true
+	_update_armor(me.armor)
 
 	var arm := anchor.get_parent() as Node3D
 	var shield_hold: Node3D = _player.shield_anchor() if _player.has_method("shield_anchor") else null
@@ -303,6 +313,7 @@ func _update_player(delta: float) -> void:
 	if other != null:
 		other.rotation = pose.la
 	_held.basis = CombatAnim.hand_basis(pose, arm.basis, _anim.shown)
+	_fist.basis = _held.basis * CombatAnim.fist_basis(_anim.shown)
 	_update_shield(shield_hold, pose)
 	_update_body(pose)
 	_update_extras()
@@ -333,6 +344,36 @@ func _update_shield(hold: Node3D, pose: Dictionary) -> void:
 	_shield.visible = _shield_level > 0
 	var parent := (hold.get_parent() as Node3D).transform * hold.transform
 	_shield.transform = parent.affine_inverse() * (pose.shield as Transform3D)
+
+
+## L'armure portée par le joueur : une pièce par os, créée à la première image.
+func _update_armor(level: int) -> void:
+	if _armor_nodes.is_empty():
+		var body: Node3D = _player.body() if _player.has_method("body") else null
+		if body == null:
+			return
+		_add_armor_node(body, "torso")
+		_add_armor_node(body, "head")
+		for anchor_name: String in ["hand_anchor", "shield_anchor"]:
+			if _player.has_method(anchor_name):
+				_add_armor_node((_player.call(anchor_name) as Node3D).get_parent(), "arm")
+		for leg in body.get_children():
+			for knee in leg.get_children():
+				# Les genoux : les nœuds nus sous une jambe (à 0,41 m sous la hanche).
+				if not knee is MeshInstance3D and absf((knee as Node3D).position.y + 0.41) < 0.02:
+					_add_armor_node(knee, "shin")
+		_armor_level = -1
+	if level == _armor_level:
+		return
+	_armor_level = level
+	for piece in _armor_nodes:
+		piece.node.mesh = ArmorView.mesh(piece.part, level, PLAYER_TUNIC)
+
+
+func _add_armor_node(bone: Node, part: String) -> void:
+	var node := MeshInstance3D.new()
+	bone.add_child(node)
+	_armor_nodes.append({"node": node, "part": part})
 
 
 ## Arme rangée au dos et flèche encochée.

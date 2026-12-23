@@ -82,7 +82,14 @@ const HUMAN_GRACE := 1.0      ## secondes au moins avant le premier coup d'un bo
 const MAX_STAMINA := 100.0
 const STAMINA_DELAY := 0.8
 const STAMINA_REGEN := 25.0
-const STAMINA_REGEN_RUN := 12.0
+## Courir coûte (20 s de course à plein) ; rien ne revient pendant la course. À zéro
+## on marche jusqu'à RUN_REARM. Ni les bêtes ni les habitants ne sont concernés.
+const RUN_DRAIN := 5.0          ## endurance par seconde de course
+const RUN_REARM := 25.0
+## Blessé, on ralentit : progressivement sous HURT_BELOW PV, jusqu'à HURT_SLOWEST
+## fois la vitesse à 0 PV (marche, course et gestes ; pas la roulade ni la nage).
+const HURT_BELOW := 75.0
+const HURT_SLOWEST := 0.85
 const RECOVERY := 0.2          ## après l'impact
 const SWAP_SECONDS := 0.3
 const ROLL_COST := 25.0
@@ -190,7 +197,8 @@ static func can_guard(weapon: String, _shield: int) -> bool:
 
 ## La plus lente des vitesses qui s'appliquent (serveur, bots et joueur).
 static func move_speed(run: bool, healing: bool, guarding: bool, swinging: bool,
-		staggered: bool, aiming := false, drawing := false, crouched := false) -> float:
+		staggered: bool, aiming := false, drawing := false, crouched := false,
+		hp := MAX_HP) -> float:
 	var speed := RUN_SPEED if run else WALK_SPEED
 	if healing or swinging:
 		speed = minf(speed, WALK_SPEED)
@@ -204,7 +212,12 @@ static func move_speed(run: bool, healing: bool, guarding: bool, swinging: bool,
 		speed = minf(speed, AIM_SPEED)
 	if staggered:
 		speed = minf(speed, STAGGER_SPEED)
-	return speed
+	return speed * hurt_pace(hp)
+
+
+## Part de la vitesse gardée par un blessé.
+static func hurt_pace(hp: float) -> float:
+	return lerpf(HURT_SLOWEST, 1.0, clampf(hp / HURT_BELOW, 0.0, 1.0))
 
 
 ## Reculer est plus lent qu'avancer : facteur de vitesse d'une marche vers « move »

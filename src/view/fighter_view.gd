@@ -4,6 +4,7 @@ extends Node3D
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
+const ArmorView := preload("res://src/view/armor_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
@@ -38,6 +39,9 @@ var _head: MeshInstance3D
 var _far: MeshInstance3D
 var _hand: Node3D
 var _weapon_node: MeshInstance3D
+var _fist: MeshInstance3D
+var _bracers: Array[MeshInstance3D] = []
+var _greaves: Array[MeshInstance3D] = []
 var _swoosh: MeshInstance3D
 var _body: StaticBody3D
 var _meshes: Array[MeshInstance3D] = []
@@ -292,17 +296,21 @@ func _build() -> void:
 		knee.position.y = -0.41
 		leg.add_child(knee)
 		_part(knee, Vector3.ZERO).mesh = _shin_mesh()
+		_greaves.append(_part(knee, Vector3.ZERO))
 		_knees.append(knee)
 		_legs.append(leg)
 		var arm := Node3D.new()
 		arm.position = Vector3(side * 0.37, 1.38, 0)
 		_rig.add_child(arm)
 		_part(arm, Vector3.ZERO).mesh = _arm_mesh(_tunic)
+		_bracers.append(_part(arm, Vector3.ZERO))
 		_arms.append(arm)
 	_hand = Node3D.new()
 	_hand.position = Vector3(0, -0.52, 0)
 	_arms[1].add_child(_hand)
 	_weapon_node = _part(_hand, Vector3.ZERO)
+	_fist = _part(_hand, Vector3.ZERO)
+	_fist.mesh = LootView.fist_mesh(SKIN)
 	_shield = _part(_arms[0], Vector3.ZERO)
 	_shield.visible = false
 	_back = _part(_rig, Vector3.ZERO)
@@ -361,6 +369,7 @@ func _set_weapon(value: String) -> void:
 		return
 	weapon = value
 	_weapon_node.mesh = LootView.weapon_mesh(value)
+	_fist.basis = CombatAnim.fist_basis(value)
 
 
 func _set_armor(level: int) -> void:
@@ -368,6 +377,13 @@ func _set_armor(level: int) -> void:
 	_torso.mesh = _torso_mesh(_tunic, level)
 	_head.mesh = _head_mesh(_tunic, level)
 	_far.mesh = _far_mesh(_tunic, level)
+	_set_limb_armor(level)
+
+
+func _set_limb_armor(level: int) -> void:
+	for i in 2:
+		_bracers[i].mesh = ArmorView.mesh("arm", level, _tunic)
+		_greaves[i].mesh = ArmorView.mesh("shin", level, _tunic)
 
 
 static func _keep(key: String, mb: MeshBuilder) -> ArrayMesh:
@@ -383,12 +399,7 @@ static func _add_torso(mb: MeshBuilder, tunic: Color, level: int) -> void:
 	mb.hexa(id, [Vector3(-0.30, 0.68, -0.19), Vector3(0.30, 0.68, -0.19), Vector3(0.30, 0.68, 0.19), Vector3(-0.30, 0.68, 0.19)],
 			[Vector3(-0.23, 0.86, -0.15), Vector3(0.23, 0.86, -0.15), Vector3(0.23, 0.86, 0.15), Vector3(-0.23, 0.86, 0.15)], tunic.darkened(0.18))
 	mb.box(id, Vector3(-0.25, 0.84, -0.17), Vector3(0.25, 0.93, 0.17), LEATHER)
-	if level <= 0:
-		return
-	var plate: Color = LootView.ARMOR_COLORS[clampi(level, 1, 3) - 1]
-	mb.box(id, Vector3(-0.24, 0.98, -0.205), Vector3(0.24, 1.40, 0.205), plate)
-	for side: float in [-1.0, 1.0]:
-		mb.box(id, Vector3(side * 0.36 - 0.14, 1.36, -0.18), Vector3(side * 0.36 + 0.14, 1.52, 0.18), plate.darkened(0.15))
+	ArmorView.add(mb, id, "torso", level, tunic, 0.37)
 
 
 static func _add_head(mb: MeshBuilder, tunic: Color, level: int) -> void:
@@ -398,12 +409,13 @@ static func _add_head(mb: MeshBuilder, tunic: Color, level: int) -> void:
 	mb.box(id, Vector3(0.045, 1.62, -0.158), Vector3(0.1, 1.66, -0.14), LEATHER)
 	if level >= 2:
 		# Casque de métal avec cimier à la couleur du combattant.
-		var metal: Color = LootView.ARMOR_COLORS[clampi(level, 1, 3) - 1]
-		mb.cone(id, Vector3(0, 1.70, 0), 0.24, 0.07, 0.22, 6, metal)
-		mb.box(id, Vector3(-0.03, 1.88, -0.14), Vector3(0.03, 2.0, 0.16), tunic)
-	else:
-		# Bonnet pointu à la couleur du combattant : se repère de loin.
-		mb.cone(id, Vector3(0, 1.72, 0.02), 0.23, 0.0, 0.28, 6, tunic.darkened(0.1))
+		ArmorView.add(mb, id, "head", level, tunic)
+		return
+	if level == 1:
+		ArmorView.add(mb, id, "head", level, tunic)
+	# Bonnet pointu à la couleur du combattant : se repère de loin.
+	mb.cone(id, Vector3(0, 1.72 if level <= 0 else 1.89, 0.02), 0.23 if level <= 0 else 0.11,
+			0.0, 0.28 if level <= 0 else 0.17, 6, tunic.darkened(0.1))
 
 
 static func _add_limb(mb: MeshBuilder, xf: Transform3D, tunic: Color) -> void:

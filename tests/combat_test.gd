@@ -6,6 +6,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
+const BotBrain := preload("res://src/bots/bot_brain.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -54,6 +55,8 @@ func _run() -> void:
 	_test_ballistics()
 	_test_charge()
 	_test_backpedal()
+	_test_breath()
+	_test_hurt_pace()
 	print("RÉSUMÉ : île %d, partie %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_island_seed, _match_seed, _checks, _failures, _errors.count])
 	quit(0 if _failures == 0 and _errors.count == 0 else 1)
@@ -159,7 +162,7 @@ func _test_stamina() -> void:
 	_step(sim)
 	_check(is_equal_approx(a.stamina, 79.25), "retour à 25/s : %.2f" % a.stamina)
 	# En courant, puis garde levée.
-	for case: Array in [[true, false, Rules.STAMINA_REGEN_RUN], [false, true, -Rules.GUARD_UPKEEP],
+	for case: Array in [[true, false, -Rules.RUN_DRAIN], [false, true, -Rules.GUARD_UPKEEP],
 			[false, false, Rules.STAMINA_REGEN]]:
 		a.stamina = 50.0
 		a.intent.run = case[0]
@@ -868,9 +871,110 @@ func _test_backpedal() -> void:
 		_put(sim, a, -30.0, LINE_Z)
 		a.intent.aim = Vector3.LEFT
 		var refusals := 0
+		a.intent.run = true
 		for k in 60:
 			a.intent.has_claim = true
 			a.intent.claim = a.pos + Vector3(Rules.RUN_SPEED * Rules.TICK * float(case[0]), 0, 0)
 			_step(sim)
 			refusals += int(1 in sim.refused)
 		_check((refusals > 10) == case[1], "recul à %.1f fois la course : %d refus" % [case[0], refusals])
+
+
+## Courir use, à zéro on marche jusqu'à RUN_REARM, bots comme humains.
+func _test_breath() -> void:
+	var sim := _arena()
+	var bot := sim.fighters[4]
+	bot.awake = true
+	_put(sim, bot, -30.0, LINE_Z)
+	bot.stamina = Rules.RUN_DRAIN
+	bot.intent.run = true
+	bot.intent.move_dir = Vector3.RIGHT
+	bot.intent.aim = Vector3.RIGHT
+	var x := bot.pos.x
+	_step(sim, 20)
+	_check(bot.winded and bot.stamina == 0.0 and absf(bot.pos.x - x - Rules.RUN_SPEED) < 0.5,
+			"course jusqu'à zéro : %.2f m, %.2f" % [bot.pos.x - x, bot.stamina])
+	x = bot.pos.x
+	_step(sim, 10)
+	_check(bot.winded and absf(bot.pos.x - x - Rules.WALK_SPEED * 0.5) < 0.05,
+			"essoufflé, il court encore : %.2f m en 0,5 s" % (bot.pos.x - x))
+	# 0,8 s d'attente puis RUN_REARM à 25/s : on marche, puis on recourt.
+	_step(sim, 30)
+	_check(not bot.winded, "souffle pas revenu : %.1f" % bot.stamina)
+	x = bot.pos.x
+	var before := bot.stamina
+	_step(sim, 10)
+	_check(absf(bot.pos.x - x - Rules.RUN_SPEED * 0.5) < 0.05
+			and is_equal_approx(before - bot.stamina, Rules.RUN_DRAIN * 0.5), "ne recourt pas")
+	# Sans avancer plus vite que la marche, rien n'est dépensé.
+	for field: String in ["run", "move_dir"]:
+		bot.stamina = 50.0
+		bot.stamina_wait = 0.0
+		bot.intent.run = field != "run"
+		bot.intent.move_dir = Vector3.ZERO if field == "move_dir" else Vector3.RIGHT
+		_step(sim, 10)
+		_check(bot.stamina > 50.0, "dépense sans course (%s)" % field)
+	# Un humain essoufflé, ou qui ne demande pas la course, ne va pas plus vite que la marche.
+	for case: Array in [[true, true, true], [false, false, true], [true, false, false]]:
+		sim = _arena()
+		var a := sim.fighters[0]
+		_put(sim, a, -30.0, LINE_Z)
+		a.intent.aim = Vector3.RIGHT
+		a.intent.run = case[0]
+		a.intent.move_dir = Vector3.RIGHT
+		if case[1]:
+			a.stamina = 0.0
+		var refusals := 0
+		for k in 30:
+			a.intent.has_claim = true
+			a.intent.claim = a.pos + Vector3(Rules.RUN_SPEED * Rules.TICK, 0, 0)
+			_step(sim)
+			refusals += int(1 in sim.refused)
+		_check((refusals > 5) == case[2], "demande %s, à bout %s : %d refus" % [case[0], case[1], refusals])
+	# Qui rattrape un archer à 40 m garde de quoi rouler et frapper deux fois.
+	var closing := Rules.RUN_SPEED - Rules.DRAW_SPEED
+	_check(Rules.MAX_STAMINA - 40.0 / closing * Rules.RUN_DRAIN
+			>= Rules.ROLL_COST + 2.0 * float(Rules.WEAPONS.sword.cost), "la poursuite épuise trop")
+	# Les bots gardent une réserve en route et au combat, pas devant la brume.
+	var brain := BotBrain.new()
+	brain.f = Fighter.new()
+	brain._run = true
+	for case: Array in [[BotBrain.Mode.TRAVEL, 40.0, false], [BotBrain.Mode.FIGHT, 40.0, false],
+			[BotBrain.Mode.FIGHT, 90.0, true], [BotBrain.Mode.MIST, 1.0, true],
+			[BotBrain.Mode.FLEE, 1.0, true]]:
+		brain.mode = case[0]
+		brain.f.stamina = case[1]
+		_check(brain._sprints() == case[2], "bot, mode %d à %.0f d'endurance" % [case[0], case[1]])
+
+
+func _test_hurt_pace() -> void:
+	_check(Rules.hurt_pace(Rules.MAX_HP) == 1.0 and Rules.hurt_pace(Rules.HURT_BELOW) == 1.0
+			and is_equal_approx(Rules.hurt_pace(0.0), Rules.HURT_SLOWEST)
+			and Rules.hurt_pace(20.0) < Rules.hurt_pace(50.0), "ralentissement du blessé")
+	var sim := _arena()
+	var bot := sim.fighters[4]
+	bot.awake = true
+	_put(sim, bot, -30.0, LINE_Z)
+	bot.hp = 30.0
+	bot.intent.run = true
+	bot.intent.move_dir = Vector3.RIGHT
+	bot.intent.aim = Vector3.RIGHT
+	var x := bot.pos.x
+	_step(sim, 20)
+	_check(absf(bot.pos.x - x - Rules.RUN_SPEED * Rules.hurt_pace(30.0)) < 0.05,
+			"bot blessé : %.2f m en 1 s" % (bot.pos.x - x))
+	# Le serveur le vérifie : à pleine vitesse, un blessé est corrigé.
+	for case: Array in [[1.0, true], [Rules.HURT_SLOWEST, false]]:
+		sim = _arena()
+		var a := sim.fighters[0]
+		_put(sim, a, -30.0, LINE_Z)
+		a.hp = 1.0
+		a.intent.aim = Vector3.RIGHT
+		a.intent.run = true
+		var refusals := 0
+		for k in 100:
+			a.intent.has_claim = true
+			a.intent.claim = a.pos + Vector3(Rules.RUN_SPEED * Rules.TICK * float(case[0]) * 1.1, 0, 0)
+			_step(sim)
+			refusals += int(1 in sim.refused)
+		_check((refusals > 0) == case[1], "blessé à %.2f fois la course : %d refus" % [case[0], refusals])
