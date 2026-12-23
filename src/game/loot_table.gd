@@ -78,8 +78,12 @@ static func _fill_places(sim: RefCounted, reach: PackedInt32Array) -> void:
 	for place in data.places:
 		var loot: Dictionary = PlaceCatalog.PLACES[place.kind].loot
 		var items: Array = (loot.each as Array).duplicate()
+		# Sans remise tant que la liste le permet : pas trois fois les mêmes flèches.
+		var bag: Array = []
 		for k in int(loot.random):
-			items.append(loot.items[rng.randi_range(0, loot.items.size() - 1)])
+			if bag.is_empty():
+				bag = (loot.items as Array).duplicate()
+			items.append(bag.pop_at(rng.randi_range(0, bag.size() - 1)))
 		var spots: Array[Vector2] = []
 		var xf := Transform3D(Basis(Vector3.UP, place.rot), Vector3(place.pos.x, 0, place.pos.y))
 		for local: Vector2 in loot.yard:
