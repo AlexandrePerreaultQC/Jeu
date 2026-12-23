@@ -1,28 +1,37 @@
 extends RefCounted
-## Lien réseau du côté serveur. listen(), poll() jusqu'au départ, begin(), puis
-## poll() avant chaque tic et flush() après.
+## Lien réseau du côté serveur, et garde-barrière : tailles, formes et fréquences des
+## messages, nombre de connexions, pairs expulsés. listen(), poll() jusqu'au départ,
+## begin(), puis poll() avant chaque tic et flush() après. La salle d'attente (room.gd)
+## s'appuie dessus.
 
-const MAX_PACKET := 1024 ## les messages d'un joueur sont petits
+const NetRules := preload("res://src/net/net_rules.gd")
+const Codec := preload("res://src/net/codec.gd")
+const Rules := preload("res://src/game/rules.gd")
+
 const UNRELIABLE_MAX := 1350 ## au-delà de la MTU, un paquet fragmenté se perd trop souvent
-const SPARE := 8        ## places en plus, pour refuser proprement les retardataires
 
 var server: RefCounted   ## MatchServer, fixé par begin()
+var kicked := 0          ## pairs expulsés depuis l'ouverture
 
 var _peer: ENetMultiplayerPeer
 var _max := 0
 var _order: Array[int] = [] ## pairs en attente, dans l'ordre d'arrivée
 var _fighters := {}         ## pair -> numéro de combattant
+var _gates := {}            ## pair -> {tokens, strikes, at, since, address}
+var _now := 0
 
 
-func listen(port: int, max_humans: int) -> Error:
+## spare : connexions en plus de max_humans, pour refuser proprement.
+func listen(port: int, max_humans: int, spare := NetRules.SPARE) -> Error:
 	_peer = ENetMultiplayerPeer.new()
 	_max = max_humans
-	var err := _peer.create_server(port, max_humans + SPARE)
+	var err := _peer.create_server(port, max_humans + spare)
 	if err != OK:
 		_peer = null
 		return err
 	_peer.peer_connected.connect(_on_connected)
 	_peer.peer_disconnected.connect(_on_disconnected)
+	_now = Time.get_ticks_msec()
 	return OK
 
 
@@ -41,32 +50,95 @@ func begin(match_server: RefCounted) -> void:
 
 
 func _on_connected(id: int) -> void:
+	var peer := _peer.get_peer(id)
+	peer.set_timeout(0, NetRules.TIMEOUT_MIN_MS, NetRules.TIMEOUT_MAX_MS)
+	var address := peer.get_remote_address()
+	var same := 0
+	for gate: Dictionary in _gates.values():
+		same += int(gate.address == address)
+	if same >= NetRules.PER_ADDRESS:
+		kick(id)
+		return
+	_gates[id] = {"tokens": NetRules.BURST, "strikes": 0.0, "at": _now, "since": _now,
+			"address": address}
+	_accept(id)
+
+
+func _accept(id: int) -> void:
 	if server != null or _order.size() >= _max:
-		_peer.disconnect_peer(id) # arrivée tardive refusée
+		kick(id) # arrivée tardive refusée
 		return
 	_order.append(id)
 
 
 func _on_disconnected(id: int) -> void:
+	if _gates.erase(id):
+		_left(id)
+
+
+func _left(id: int) -> void:
 	_order.erase(id)
 	if _fighters.has(id):
 		server.sim.drop_human(_fighters[id])
 		_fighters.erase(id)
 
 
-func poll() -> void:
+## Coupe tout de suite : ses messages en attente sont ignorés.
+func kick(id: int) -> void:
+	_on_disconnected(id)
+	_peer.disconnect_peer(id, true)
+
+
+## now : horloge en millisecondes (les tests peuvent l'imposer).
+func poll(now := -1) -> void:
 	if _peer == null:
 		return
+	var at := now if now >= 0 else Time.get_ticks_msec()
+	# Le serveur a gelé : les joueurs ont continué d'avancer pendant ce temps.
+	var lost := (at - _now) / 1000.0 - Rules.TICK * NetRules.MAX_TICKS
+	if server != null and lost > 0.0:
+		server.sim.excuse_stall(lost)
+	_now = at
 	_peer.poll()
-	while _peer.get_available_packet_count() > 0:
+	var read := 0
+	while read < NetRules.MAX_PER_POLL and _peer.get_available_packet_count() > 0:
+		read += 1
 		var from := _peer.get_packet_peer()
 		var bytes := _peer.get_packet()
-		if not _fighters.has(from) or bytes.size() < 8 or bytes.size() > MAX_PACKET \
-				or bytes.decode_u32(0) & 0xff != TYPE_DICTIONARY:
+		if not _gates.has(from) or not _allow(from):
 			continue
-		var msg: Variant = bytes_to_var(bytes)
-		if typeof(msg) == TYPE_DICTIONARY:
-			server.receive(_fighters[from], msg)
+		var msg := Codec.read(bytes)
+		if msg.is_empty():
+			_strike(from)
+		else:
+			_message(from, msg)
+
+
+## Seau à jetons : « RATE » messages par seconde, « BURST » d'avance.
+func _allow(id: int) -> bool:
+	var gate: Dictionary = _gates[id]
+	var passed: float = maxf(_now - gate.at, 0) / 1000.0
+	gate.at = _now
+	gate.tokens = minf(gate.tokens + passed * NetRules.RATE, NetRules.BURST)
+	gate.strikes = maxf(gate.strikes - passed * NetRules.FORGIVEN, 0.0)
+	if gate.tokens < 1.0:
+		_strike(id)
+		return false
+	gate.tokens -= 1.0
+	return true
+
+
+func _strike(id: int) -> void:
+	var gate: Dictionary = _gates[id]
+	gate.strikes += 1.0
+	if gate.strikes > NetRules.STRIKES:
+		kicked += 1
+		kick(id)
+
+
+func _message(from: int, msg: Dictionary) -> void:
+	if _fighters.has(from):
+		server.receive(_fighters[from], msg)
 
 
 func flush() -> void:
@@ -74,19 +146,27 @@ func flush() -> void:
 		return
 	for id: int in _fighters:
 		for msg: Dictionary in server.take_messages(_fighters[id]):
-			var bytes := var_to_bytes(msg)
-			# Les gros instantanés partent sur leur propre canal : ils ne
-			# retardent pas les événements.
-			var snap: bool = msg.k == "snap"
-			_peer.set_target_peer(id)
-			_peer.transfer_channel = 1 if snap else 0
-			_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE \
-					if snap and bytes.size() <= UNRELIABLE_MAX else MultiplayerPeer.TRANSFER_MODE_RELIABLE
-			_peer.put_packet(bytes)
+			_put(id, msg)
 	_peer.poll() # envoie tout de suite
+
+
+func _put(id: int, msg: Dictionary) -> void:
+	# Coupé, mais pas encore signalé (plusieurs départs dans la même image).
+	if _peer.get_peer(id).get_state() != ENetPacketPeer.STATE_CONNECTED:
+		return
+	var bytes := var_to_bytes(msg)
+	# Les gros instantanés partent sur leur propre canal : ils ne
+	# retardent pas les événements.
+	var snap: bool = msg.k == "snap"
+	_peer.set_target_peer(id)
+	_peer.transfer_channel = 1 if snap else 0
+	_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE \
+			if snap and bytes.size() <= UNRELIABLE_MAX else MultiplayerPeer.TRANSFER_MODE_RELIABLE
+	_peer.put_packet(bytes)
 
 
 func close() -> void:
 	if _peer != null:
 		_peer.close()
 		_peer = null
+	_gates.clear()

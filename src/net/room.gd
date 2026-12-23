@@ -1,0 +1,350 @@
+extends "res://src/net/enet_host.gd"
+## La salle d'attente du joueur qui héberge, puis la partie qu'elle lance, puis de nouveau
+## la salle (docs/reseau.md). L'hôte est un membre comme les autres, relié sans réseau
+## (LOCAL, voir local_link()) ; lui seul choisit le mode et lance la partie.
+## poll() à chaque image ; quand « state » passe à STARTING, préparer un MatchServer avec
+## humans() joueurs et appeler begin() ; puis tick() à 20/s tant que ready_to_tick().
+
+const MatchServer := preload("res://src/net/match_server.gd")
+const Names := preload("res://src/net/names.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+
+const LOCAL := 1 ## l'hôte (ENet ne donne jamais ce numéro à un client)
+
+enum State { LOBBY, STARTING, LOADING, PLAYING }
+
+
+## Le bout « client » de l'hôte : même forme que EnetLink.
+class HostLink extends RefCounted:
+	var failed := false
+	var room: RefCounted
+	var inbox: Array[Dictionary] = []
+
+	func is_open() -> bool:
+		return room != null
+
+	func send(msg: Dictionary) -> void:
+		if room != null:
+			room._message(1, msg)
+
+	func poll() -> Array[Dictionary]:
+		if room != null:
+			room._collect()
+		var out := inbox
+		inbox = []
+		return out
+
+	func close() -> void:
+		room = null
+
+
+var state := State.LOBBY
+var mode := Rules.DEFAULT_MODE
+## {id, peer, name, look, fighter, ready, wanted : profil demandé [nom, tenue], changed_at}
+var members: Array[Dictionary] = []
+var crowned := 0                    ## pair du gagnant précédent (couronne), 0 sinon
+
+var _local: HostLink
+var _waiting := {}   ## pair -> instant de connexion, pas encore présenté
+var _count := 0      ## joueurs annoncés au lancement
+var _begun_at := 0
+var _end_left := 0.0
+var _noted := false  ## le gagnant de cette partie est retenu
+var _last_id := 0    ## numéro du dernier membre entré (jamais réutilisé)
+var _dirty := false  ## la salle a changé depuis la dernière annonce
+var _announced_at := -NetRules.ANNOUNCE_MS
+
+
+func open(port := NetRules.DEFAULT_PORT) -> Error:
+	return listen(port, NetRules.MAX_PLAYERS - 1)
+
+
+func local_link() -> RefCounted:
+	_local = HostLink.new()
+	_local.room = self
+	return _local
+
+
+## Joueurs de la partie en préparation (au lancement), sinon membres de la salle.
+func humans() -> int:
+	return members.size() if state == State.LOBBY else _count
+
+
+func member(peer: int) -> Dictionary:
+	for m in members:
+		if m.peer == peer:
+			return m
+	return {}
+
+
+func _accept(id: int) -> void:
+	_waiting[id] = _now
+
+
+func poll(now := -1) -> void:
+	super.poll(now)
+	for id: int in _waiting.keys():
+		if _now - _waiting[id] > NetRules.HELLO_MS:
+			kick(id)
+	if state == State.LOBBY:
+		_apply_profiles()
+		if _dirty and _now - _announced_at >= NetRules.ANNOUNCE_MS:
+			_send_lobby()
+
+
+func _left(id: int) -> void:
+	_waiting.erase(id)
+	var m := member(id)
+	if m.is_empty():
+		return
+	members.erase(m)
+	_fighters.erase(id)
+	if state == State.LOBBY:
+		_announce()
+	elif server != null and m.fighter > 0:
+		server.sim.drop_human(m.fighter) # un bot prend sa place
+		for other in members:
+			_send(other.peer, {"k": "left", "id": m.fighter, "name": m.name})
+
+
+func _message(from: int, msg: Dictionary) -> void:
+	var kind: Variant = msg.get("k")
+	if typeof(kind) != TYPE_STRING:
+		return
+	if kind == "hello":
+		_hello(from, msg)
+		return
+	var m := member(from)
+	if m.is_empty():
+		if _gates.has(from):
+			_strike(from) # rien avant de se présenter
+		return
+	match kind:
+		"mode":
+			var wanted: Variant = msg.get("v")
+			if from == LOCAL and state == State.LOBBY and typeof(wanted) == TYPE_STRING \
+					and Rules.MODES.has(wanted):
+				mode = wanted
+				_announce()
+		"kick":
+			if from == LOCAL and typeof(msg.get("id")) == TYPE_INT:
+				expel(msg.id)
+		"start":
+			if from == LOCAL:
+				start()
+		"ready":
+			if state == State.LOADING:
+				m.ready = true
+		_:
+			if (state == State.LOADING or state == State.PLAYING) and m.fighter > 0:
+				server.receive(m.fighter, msg)
+
+
+## Se présenter, ou changer de nom et de tenue dans la salle.
+func _hello(from: int, msg: Dictionary) -> void:
+	var version: Variant = msg.get("v")
+	var look: Variant = msg.get("look", "")
+	if typeof(version) != TYPE_INT or typeof(msg.get("name")) != TYPE_STRING \
+			or typeof(look) != TYPE_STRING:
+		if _gates.has(from):
+			_strike(from)
+		return
+	var m := member(from)
+	if not m.is_empty():
+		if state == State.LOBBY:
+			m.wanted = [msg.name, look] # appliqué par poll(), pas trop souvent
+		return
+	if from != LOCAL and not _waiting.has(from):
+		return # déjà refusé
+	_waiting.erase(from)
+	var why := ""
+	if version != NetRules.PROTOCOL:
+		why = "version"
+	elif state != State.LOBBY:
+		why = "running"
+	elif members.size() >= NetRules.MAX_PLAYERS:
+		why = "full"
+	if why != "":
+		_send(from, {"k": "refused", "why": why})
+		_peer.get_peer(from).peer_disconnect_later() # après l'envoi
+		return
+	_last_id += 1
+	var added := {"id": _last_id, "peer": from, "name": Names.clean(msg.name, _names_but(from)),
+			"look": Cosmetics.encode(Cosmetics.decode(look)), "fighter": 0, "ready": false,
+			"wanted": [], "changed_at": -NetRules.PROFILE_MS}
+	if from == LOCAL:
+		members.push_front(added)
+	else:
+		members.append(added)
+	_announce()
+
+
+## Les noms des autres membres.
+func _names_but(peer: int) -> Array:
+	return members.filter(func(o: Dictionary) -> bool: return o.peer != peer) \
+			.map(func(o: Dictionary) -> String: return o.name)
+
+
+## Les changements de nom ou de tenue demandés ; le dernier attend son tour.
+func _apply_profiles(now_all := false) -> void:
+	for m in members:
+		if m.wanted.is_empty() or (not now_all and _now - m.changed_at < NetRules.PROFILE_MS):
+			continue
+		var name := Names.clean(m.wanted[0], _names_but(m.peer))
+		var code := Cosmetics.encode(Cosmetics.decode(m.wanted[1]))
+		m.wanted = []
+		if name != m.name or code != m.look:
+			m.name = name
+			m.look = code
+			m.changed_at = _now
+			_announce()
+
+
+## L'hôte retire un joueur de la salle (numéro « id » de l'annonce).
+func expel(id: int) -> void:
+	if state != State.LOBBY:
+		return
+	for m in members:
+		if m.id == id and m.peer != LOCAL:
+			var peer: int = m.peer
+			_send(peer, {"k": "refused", "why": "kicked"})
+			_left(peer)
+			_peer.get_peer(peer).peer_disconnect_later() # après l'envoi
+			return
+
+
+## La salle a changé : annoncée au prochain poll(), avec les autres changements.
+func _announce() -> void:
+	_dirty = true
+
+
+## L'état de la salle, envoyé à chacun.
+func _send_lobby() -> void:
+	_dirty = false
+	_announced_at = _now
+	var ids: Array = members.map(func(m: Dictionary) -> int: return m.id)
+	var names: Array = members.map(func(m: Dictionary) -> String: return m.name)
+	var looks: Array = members.map(func(m: Dictionary) -> String: return m.look)
+	for k in members.size():
+		_send(members[k].peer, {"k": "lobby", "ids": ids, "names": names, "looks": looks,
+				"you": k, "mode": mode})
+
+
+func start() -> void:
+	if state != State.LOBBY or members.is_empty():
+		return
+	_apply_profiles(true)
+	if _dirty:
+		_send_lobby() # avant l'accueil : après lui, l'invité croirait la partie finie
+	for k in members.size():
+		members[k].fighter = k + 1
+		members[k].ready = false
+	_count = members.size()
+	state = State.STARTING
+
+
+## La partie est prête (server.start a reçu humans() et le mode).
+func begin(match_server: RefCounted, now := -1) -> void:
+	if state != State.STARTING:
+		return
+	server = match_server
+	_noted = false
+	_end_left = NetRules.END_SECONDS
+	_begun_at = now if now >= 0 else Time.get_ticks_msec()
+	_fighters.clear()
+	var names := {}
+	var present := {}
+	for m in members:
+		present[m.fighter] = m
+		names[m.fighter] = m.name
+		if m.peer != LOCAL:
+			_fighters[m.peer] = m.fighter
+	for id in range(1, _count + 1):
+		if not present.has(id): # parti pendant la préparation
+			server.sim.drop_human(id)
+	var winner := member(crowned)
+	if not winner.is_empty():
+		server.sim.crown.give(server.sim, [winner.fighter])
+	state = State.LOADING
+	# L'accueil d'abord : les noms suivent, sur le même canal fiable.
+	_collect()
+	flush()
+	for m in members:
+		_send(m.peer, {"k": "names", "all": names})
+
+
+## Tous ont généré leur île, ou le délai est passé.
+func ready_to_tick(now := -1) -> bool:
+	if state == State.LOADING:
+		var at := now if now >= 0 else Time.get_ticks_msec()
+		if at - _begun_at >= NetRules.READY_MS \
+				or members.all(func(m: Dictionary) -> bool: return m.ready):
+			state = State.PLAYING
+	return state == State.PLAYING
+
+
+## Un tic de partie ; après la victoire, retour à la salle au bout d'un moment.
+func tick() -> void:
+	if not ready_to_tick():
+		return
+	server.tick()
+	flush()
+	if server.sim.winner_id != 0:
+		if not _noted:
+			_noted = true
+			crowned = 0
+			for m in members:
+				if m.fighter == server.sim.winner_id:
+					crowned = m.peer
+		_end_left -= Rules.TICK
+		if _end_left <= 0.0:
+			finish()
+
+
+## Fin de la partie (ou abandon par l'hôte) : tout le monde revient dans la salle.
+func finish() -> void:
+	if state == State.LOBBY:
+		return
+	flush()
+	state = State.LOBBY
+	server = null
+	_fighters.clear()
+	for m in members:
+		m.fighter = 0
+		m.ready = false
+	_send_lobby() # tout de suite : l'hôte peut relancer dans la foulée
+
+
+func _collect() -> void:
+	if server == null or _local == null:
+		return
+	var m := member(LOCAL)
+	if not m.is_empty() and m.fighter > 0:
+		_local.inbox.append_array(server.take_messages(m.fighter))
+
+
+func _send(peer: int, msg: Dictionary) -> void:
+	if peer == LOCAL:
+		if _local != null:
+			_local.inbox.append(msg)
+	elif _peer != null and _gates.has(peer):
+		_put(peer, msg) # part au prochain poll() ou flush()
+
+
+## L'hôte s'en va : chacun est prévenu avant la coupure.
+func close() -> void:
+	if _peer != null:
+		for m in members:
+			_send(m.peer, {"k": "closed"})
+		for id: int in _gates.keys():
+			_peer.get_peer(id).peer_disconnect_later()
+		_peer.poll()
+		_peer.host.flush()
+	members.clear()
+	_waiting.clear()
+	_fighters.clear()
+	server = null
+	state = State.LOBBY
+	if _local != null:
+		_local.room = null
+	super.close()

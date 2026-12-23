@@ -27,6 +27,7 @@ class Intent extends RefCounted:
 	# Humains seulement : position proposée par le client.
 	var has_claim := false
 	var claim := Vector3.ZERO
+	var trail: Array = []          ## [position, visée] reçues avant « claim » depuis le dernier tic
 
 var id := 0                        ## 1 à 50
 var human := false

@@ -146,6 +146,18 @@ func at(x: float, z: float) -> Dictionary:
 	return {}
 
 
+## Perché sur un décor plein (tas de rondins, planches), bord compris ?
+func on_prop(pos: Vector3, tolerance: float) -> bool:
+	for home in _near(pos.x, pos.z, pos.x, pos.z):
+		if not home.has("prop"):
+			continue
+		var local: Vector3 = home.inv * pos
+		if absf(local.x) <= home.half.x + BODY and absf(local.z) <= home.half.y + BODY \
+				and absf(local.y - home.solids[0].end.y) < tolerance:
+			return true
+	return false
+
+
 ## Un combattant tient-il debout ici ? Murs et meubles exacts.
 func is_free(x: float, z: float) -> bool:
 	for home in _near(x, z, x, z):
@@ -201,13 +213,16 @@ static func _across_wall(data: IslandData, a: Vector2, b: Vector2) -> bool:
 
 
 ## Fraction du segment avant un mur, un meuble ou un toit ; 1 s'il n'y en a pas.
-func ray_hit(a: Vector3, b: Vector3) -> float:
+## props : compter aussi le décor des lieux (puits, tas de bois).
+func ray_hit(a: Vector3, b: Vector3, props := true) -> float:
 	var best := 1.0
 	for home in _near(a.x, a.z, b.x, b.z):
 		var from: Vector3 = home.inv * a
 		var to: Vector3 = home.inv * b
 		var half: Vector2 = home.half
 		var prop: bool = home.has("prop")
+		if prop and not props:
+			continue
 		var top: float = home.size.y + (0.0 if prop else float(home.plan.rise))
 		var hull := AABB(Vector3(-half.x, -1.0, -half.y), Vector3(half.x * 2.0, top + 1.0, half.y * 2.0))
 		if not hull.has_point(from) and hull.intersects_segment(from, to) == null:

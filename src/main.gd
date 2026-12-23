@@ -1,6 +1,7 @@
 extends Node3D
 ## Point d'entrée : génère une île dans un fil à part, puis y lance la partie.
-## Sans option : partie hors ligne contre 49 bots. Options après « -- » :
+## Sans option : partie hors ligne contre 49 bots, ou en réseau depuis l'écran de départ
+## (héberger ou rejoindre, docs/reseau.md). Options après « -- » :
 ## --seed=N, --promenade (l'île seule), --connect=adresse:port (en réseau), --mode=duo
 ## (clés de Rules.MODES), --training (l'entraînement). Lancé sans option, le jeu demande d'abord le mode.
 
@@ -13,6 +14,10 @@ const MatchServer := preload("res://src/net/match_server.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const LocalLink := preload("res://src/net/local_link.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
+const Room := preload("res://src/net/room.gd")
+const RoomClient := preload("res://src/net/room_client.gd")
+const NetRules := preload("res://src/net/net_rules.gd")
+const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
 const MatchView := preload("res://src/view/match_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const Weather := preload("res://src/world/weather.gd")
@@ -31,7 +36,7 @@ const TrainingMemory := preload("res://src/training/training_memory.gd")
 const SoundSystem := preload("res://src/audio/sound_system.gd")
 const SoundPanel := preload("res://src/ui/sound_panel.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
-const MAX_TICKS := 3 ## tics de serveur par image, au plus
+const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
 const OFFLINE_DELAY := 0.07 ## retard d'affichage hors ligne : un peu plus d'un tic
 
@@ -57,6 +62,13 @@ var _wardrobe: Wardrobe
 var _next := NextMatch.new() ## la partie suivante, préparée d'avance
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
+var room: Room          ## en réseau, chez l'hôte seulement
+var session: RoomClient ## en réseau, chez tous
+var _game := 0           ## numéro (RoomClient.game) de la partie de « client »
+var lobby: LobbyScreen
+var _room_port := 0
+var _hosted: Dictionary = {} ## île et partie préparées par l'hôte, pas encore montrées
+var _start_seed := 1
 var _link: RefCounted
 var _match_view: Node3D
 var _spectator: Spectator ## regarder la partie après la mort
@@ -73,6 +85,7 @@ var _thread: Thread
 var _view_script: GDScript
 var _rng := RandomNumberGenerator.new()
 var _notice: Label
+var _waiting_label: Label ## en réseau, tant que tous n'ont pas généré l'île
 var _confirm_until := 0
 
 
@@ -122,31 +135,22 @@ func _ready() -> void:
 		challenges = Challenges.load_state()
 		look = Cosmetics.load_look()
 		first_time = not TrainingMemory.seen()
+	_start_seed = seed_value
 	if mode == Mode.ONLINE:
-		_connect(address)
+		var target := LobbyScreen.parse_address(address)
+		if target.is_empty():
+			_show_menu(seed_value)
+		else:
+			join_game(LobbyScreen.load_prefs().name, target[0], target[1])
 	elif ask_mode:
 		_show_menu(seed_value)
 	else:
 		new_island(seed_value)
 
 
-func _connect(address: String) -> void:
-	var cut := address.rfind(":")
-	var host := address.substr(0, cut) if cut >= 0 else address
-	var port := address.substr(cut + 1).to_int() if cut >= 0 else 7777
-	var link := EnetLink.new()
-	_link = link
-	client = MatchClient.new()
-	client.setup(link, null)
-	client.my_look = Cosmetics.encode(look)
-	_loading.visible = true
-	_loading_label.text = "Connexion à %s:%d…" % [host, port]
-	if link.connect_to(host, port) != OK:
-		_loading_label.text = "Connexion impossible"
-
-
-## Écran de départ hors ligne.
+## Écran de départ.
 func _show_menu(seed_value: int) -> void:
+	_start_seed = seed_value
 	_loading.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_menu = CanvasLayer.new()
@@ -199,6 +203,15 @@ func _show_menu(seed_value: int) -> void:
 	list.focus_mode = Control.FOCUS_NONE
 	list.pressed.connect(_show_challenges)
 	box.add_child(list)
+	for entry: Array in [["H · Héberger en réseau", true], ["N · Rejoindre une partie", false]]:
+		var net := Button.new()
+		net.text = entry[0]
+		net.add_theme_font_size_override("font_size", 24)
+		net.custom_minimum_size = Vector2(420, 52)
+		net.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		net.focus_mode = Control.FOCUS_NONE
+		net.pressed.connect(show_network_form.bind(entry[1]))
+		box.add_child(net)
 	var volume := Button.new()
 	volume.text = SoundPanel.BUTTON_TEXT
 	volume.add_theme_font_size_override("font_size", 24)
@@ -207,6 +220,200 @@ func _show_menu(seed_value: int) -> void:
 	volume.focus_mode = Control.FOCUS_NONE
 	volume.pressed.connect(_show_sound)
 	box.add_child(volume)
+
+
+# --- Réseau (docs/reseau.md) -------------------------------------------------
+
+## « Héberger » (host) ou « Rejoindre » : saisie du nom et de l'adresse.
+func show_network_form(host: bool) -> void:
+	_close_menu()
+	_open_lobby_screen()
+	lobby.show_form(host)
+
+
+func _close_menu() -> void:
+	if _menu != null:
+		remove_child(_menu)
+		_menu.queue_free()
+		_menu = null
+
+
+func _open_lobby_screen() -> void:
+	_loading.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if lobby != null:
+		lobby.visible = true
+		return
+	lobby = LobbyScreen.new()
+	lobby.save_prefs = _keep_saves
+	add_child(lobby)
+	lobby.submitted.connect(func(host: bool, name: String, address: String, port: int) -> void:
+		if host:
+			host_game(name, port)
+		else:
+			join_game(name, address, port))
+	lobby.mode_chosen.connect(func(key: String) -> void: session.send({"k": "mode", "v": key}))
+	lobby.start_requested.connect(func() -> void: session.send({"k": "start"}))
+	lobby.kick_requested.connect(func(id: int) -> void: session.send({"k": "kick", "id": id}))
+	lobby.wardrobe_requested.connect(_show_wardrobe)
+	lobby.left.connect(leave_network)
+
+
+## Ouvre la salle sur ce port et y entre.
+func host_game(player_name: String, port := NetRules.DEFAULT_PORT) -> void:
+	_close_menu()
+	_open_lobby_screen()
+	var opened := Room.new()
+	if opened.open(port) != OK:
+		lobby.show_form(true, "Impossible d'ouvrir le port %d (déjà utilisé ?)" % port)
+		return
+	room = opened
+	_room_port = port
+	_enter_room(room.local_link(), player_name)
+
+
+func join_game(player_name: String, address: String, port := NetRules.DEFAULT_PORT) -> void:
+	_close_menu()
+	_open_lobby_screen()
+	var link := EnetLink.new()
+	if link.connect_to(address, port) != OK:
+		lobby.show_form(false, "Connexion impossible à %s:%d" % [address, port])
+		return
+	_enter_room(link, player_name)
+	lobby.show_waiting("Connexion à %s:%d…" % [address, port])
+
+
+func _enter_room(link: RefCounted, player_name: String) -> void:
+	mode = Mode.ONLINE
+	training = false
+	session = RoomClient.new(link, player_name, Cosmetics.encode(look))
+	# Différé : le message peut arriver au milieu d'une image de jeu.
+	session.lobby_changed.connect(_on_lobby_changed, CONNECT_DEFERRED)
+
+
+## La salle a changé, ou la partie est finie et l'on y revient.
+func _on_lobby_changed() -> void:
+	if session == null or session.in_match:
+		return
+	if client != null:
+		_leave_match()
+	lobby.visible = true
+	lobby.show_room(session.players, session.me, session.mode,
+			_room_port if room != null else 0)
+
+
+## Démonte la partie en réseau, sans quitter la salle.
+func _leave_match() -> void:
+	client = null
+	_link = null
+	server = null
+	if _thread == null:
+		_free_island()
+	_loading.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## Quitte la salle ou la partie. Chez l'hôte, la salle ferme pour tout le monde.
+func leave_network(why := "") -> void:
+	var was_host := room != null
+	if _thread != null:
+		_thread.wait_to_finish()
+		_thread = null
+	if session != null:
+		session.close()
+		session = null
+	if room != null:
+		room.close()
+		room = null
+	client = null
+	server = null
+	_link = null
+	_hosted = {}
+	_free_island()
+	_challenge_panel.close()
+	_wardrobe.close()
+	_loading.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	mode = Mode.OFFLINE
+	if why != "":
+		_open_lobby_screen()
+		lobby.show_form(was_host, why)
+		return
+	if lobby != null:
+		remove_child(lobby)
+		lobby.queue_free()
+		lobby = null
+	_show_menu(_start_seed)
+
+
+## À chaque image en réseau : la salle, puis le passage à la partie.
+func _online_process(delta: float) -> void:
+	if room != null:
+		room.poll()
+	session.update()
+	if session.over():
+		leave_network(NetRules.REFUSALS[session.refused] if session.refused != ""
+				else ("L'hôte a fermé la salle" if session.closed
+				else "Connexion perdue ou impossible"))
+		return
+	# Un nouvel accueil (invité figé pendant la fin et la relance) : l'ancienne partie part.
+	if client != null and session.game != _game:
+		_leave_match()
+	if _thread != null:
+		if not _thread.is_alive():
+			var result: Dictionary = _thread.wait_to_finish()
+			_thread = null
+			if room != null and result.server != null:
+				if room.state == Room.State.STARTING:
+					server = result.server
+					room.begin(server)
+					_hosted = result
+			elif session.in_match and client != null:
+				_show_island(result.data, result.map)
+				session.send({"k": "ready"})
+			else:
+				lobby.visible = true # revenu dans la salle pendant la génération
+				_loading.visible = false
+		elif client != null:
+			client.update(delta)
+		return
+	if room != null and room.state == Room.State.STARTING:
+		_prepare_online(_random_seed(), _random_seed(), room.mode, room.humans())
+		return
+	if session.in_match and client == null:
+		client = MatchClient.new()
+		_game = session.game
+		var link := session.match_link()
+		client.setup(link, null)
+		client.my_look = Cosmetics.encode(look)
+		client.update(0.0)
+		if client.my_id == 0:
+			client = null
+			return
+		_link = link
+		if room != null:
+			_show_island(_hosted.data, _hosted.map)
+			_hosted = {}
+			session.send({"k": "ready"})
+		else:
+			_prepare_online(client.island_seed, 0, client.mode, 0)
+		return
+	if room != null and server != null:
+		_late = minf(_late + delta, Rules.TICK * MAX_TICKS)
+		while _late >= Rules.TICK and room.state != Room.State.LOBBY:
+			_late -= Rules.TICK
+			room.tick()
+
+
+## Génère l'île (et, chez l'hôte, la partie) dans le fil.
+func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, humans: int) -> void:
+	lobby.visible = false
+	_wardrobe.close()
+	_loading.visible = true
+	_loading_label.text = "Génération de l'île…"
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_thread = Thread.new()
+	_thread.start(_generate.bind(seed_value, match_seed, rules_mode, "", maxi(humans, 1)))
 
 
 func _show_sound() -> void:
@@ -221,6 +428,9 @@ func _on_look_changed(chosen: Dictionary) -> void:
 	look = chosen
 	if _keep_saves:
 		Cosmetics.save_look(look)
+	if session != null and not session.in_match:
+		session.set_profile(session.players[session.me].name if session.me >= 0 else "",
+				Cosmetics.encode(look))
 
 
 ## Au tout premier lancement : le bouton de l'entraînement en doré, avec un mot.
@@ -301,22 +511,24 @@ func _rehost(prepared: Dictionary, match_seed: int, rules_mode: String, crowned:
 	return prepared
 
 
-func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: String) -> MatchServer:
+func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: String,
+		humans := 1) -> MatchServer:
 	var host: MatchServer = TrainingServer.new() if rules_mode == TrainingServer.MODE \
 			else MatchServer.new()
-	host.start(island, match_seed, 1, rules_mode, crowned)
+	host.start(island, match_seed, humans, rules_mode, crowned)
 	return host
 
 
 ## Exécuté dans le fil : aucune manipulation de la scène ici.
-func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: String) -> Dictionary:
+func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: String,
+		humans := 1) -> Dictionary:
 	var island := IslandGenerator.generate(seed_value)
 	var map: Image = null
 	if _view_script != null:
 		map = _view_script.map_image(island)
 	var host: MatchServer = null
 	if match_seed != 0:
-		host = _host(island, match_seed, rules_mode, crowned)
+		host = _host(island, match_seed, rules_mode, crowned, humans)
 	return {"data": island, "map": map, "server": host}
 
 
@@ -324,21 +536,17 @@ func _process(delta: float) -> void:
 	_update_ambience(delta)
 	if _notice.visible and Time.get_ticks_msec() > _confirm_until:
 		_notice.visible = false
+	if mode == Mode.ONLINE:
+		if session != null:
+			_online_process(delta)
+		return
 	if _thread != null:
 		if not _thread.is_alive():
 			var result: Dictionary = _thread.wait_to_finish()
 			_thread = null
 			server = result.server
 			_show_island(result.data, result.map)
-		elif mode == Mode.ONLINE:
-			client.update(delta) # la partie a commencé : on vide la file
 		return
-	if mode == Mode.ONLINE and data == null:
-		client.update(delta)
-		if client.my_id != 0:
-			new_island(client.island_seed)
-		elif (_link as EnetLink).failed:
-			_loading_label.text = "Connexion impossible"
 	if server != null:
 		_late = minf(_late + delta, Rules.TICK * MAX_TICKS)
 		while _late >= Rules.TICK:
@@ -361,9 +569,11 @@ func _update_ambience(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if client == null or player == null:
 		return
+	_waiting_label.visible = mode == Mode.ONLINE and client.time <= 0.0
 	var me: Dictionary = client.me
-	player.controls_enabled = me.alive and client.winner_id == 0 and not (training
-			and (server as TrainingServer).lesson_state().finished)
+	# En réseau, rien ne bouge tant que la partie n'a pas commencé : le serveur ramènerait.
+	player.controls_enabled = me.alive and client.winner_id == 0 and not _waiting_label.visible \
+			and not (training and (server as TrainingServer).lesson_state().finished)
 	player.healing = me.heal_left > 0.0
 	player.combat = me.duplicate()
 	var seen := client.bodies()
@@ -382,9 +592,6 @@ func _physics_process(delta: float) -> void:
 	_spectator.follow(delta)
 	if _view.has_method("set_open_chests"):
 		_view.set_open_chests(client.open_chests)
-	if mode == Mode.ONLINE and (_link as EnetLink).failed and client.winner_id == 0:
-		_loading.visible = true
-		_loading_label.text = "Connexion perdue"
 
 
 func _show_island(island: IslandData, map: Image) -> void:
@@ -448,6 +655,10 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud = Hud.new()
 	_hud.can_choose = mode == Mode.OFFLINE
 	_hud.training = training
+	if mode == Mode.ONLINE:
+		_hud.restart_help = "R (deux fois) : " + ("arrêter la partie" if room != null else "quitter")
+		_hud.replay_hint = "R : ramener tout le monde à la salle" if room != null \
+				else "Retour à la salle d'attente dans un instant — R : quitter"
 	_hud.extra_choices = [[TrainingServer.MODE, "Entraînement"]]
 	_hud.mode_chosen.connect(_on_mode_chosen)
 	_hud.challenges_requested.connect(_show_challenges)
@@ -465,6 +676,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_training_panel.mode_chosen.connect(_on_mode_chosen)
 	_late = 0.0
 	_loading.visible = false
+	if lobby != null:
+		lobby.visible = false
 
 
 ## Hors ligne, quand le sort de mon équipe est joué : la prochaine couronne ira au gagnant,
@@ -557,6 +770,7 @@ func _add_missing_lights() -> void:
 func _free_island() -> void:
 	_confirm_until = 0
 	_notice.visible = false
+	_waiting_label.visible = false
 	_sound.detach()
 	for node: Node in [_training_panel, _spectator, _hud, _ambience, _match_view, player, _view]:
 		if node != null:
@@ -567,7 +781,7 @@ func _free_island() -> void:
 	_spectator = null
 	_match_view = null
 	_ambience = null
-	# Hors ligne, la partie disparaît avec l'île ; en réseau, le client reste.
+	# Hors ligne, la partie disparaît avec l'île ; en réseau, voir leave_network.
 	if mode != Mode.ONLINE:
 		client = null
 		server = null
@@ -611,14 +825,22 @@ func _build_notice() -> void:
 	_notice.offset_bottom = 200.0
 	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_notice)
+	_waiting_label = _notice.duplicate()
+	_waiting_label.text = "En attente des autres joueurs…"
+	_waiting_label.offset_top = 210.0
+	_waiting_label.offset_bottom = 250.0
+	layer.add_child(_waiting_label)
 
 
 ## R : en pleine partie (vivant, pas de gagnant), il faut appuyer deux fois.
 func _restart_pressed() -> void:
-	if _thread != null or _menu != null:
+	if _thread != null or _menu != null or (lobby != null and lobby.visible):
 		return
 	if training: # à l'entraînement, R recommence la leçon
 		(server as TrainingServer).restart()
+		return
+	if mode == Mode.ONLINE:
+		_leave_pressed()
 		return
 	var playing: bool = mode == Mode.OFFLINE and client != null and client.me.alive \
 			and client.winner_id == 0
@@ -627,6 +849,25 @@ func _restart_pressed() -> void:
 		_notice.visible = true
 		return
 	_next_island()
+
+
+## R en réseau : l'hôte ramène tout le monde à la salle, un joueur quitte la partie ; en
+## pleine partie, il faut un second appui.
+func _leave_pressed() -> void:
+	if client == null or session == null:
+		return
+	if client.winner_id == 0 and Time.get_ticks_msec() > _confirm_until:
+		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
+		_notice.text = "Appuyez encore sur R pour arrêter la partie (retour à la salle)" \
+				if room != null else "Appuyez encore sur R pour quitter la partie"
+		_notice.visible = true
+		return
+	_notice.visible = false
+	_confirm_until = 0
+	if room != null:
+		room.finish()
+	else:
+		leave_network()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -641,12 +882,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		_show_wardrobe()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and _menu != null \
+			and (event.keycode == KEY_H or event.keycode == KEY_N):
+		show_network_form(event.keycode == KEY_H)
+		get_viewport().set_input_as_handled() # la lettre n'entre pas dans le champ
+		return
+	if event is InputEventKey and event.pressed and not event.echo and _menu != null \
 			and (event.keycode == SoundPanel.KEY or event.physical_keycode == SoundPanel.KEY):
 		_show_sound()
 		return
 	if event is InputEventKey and event.pressed and not event.echo \
-			and (event.keycode == KEY_R or event.physical_keycode == KEY_R) \
-			and mode != Mode.ONLINE:
+			and (event.keycode == KEY_R or event.physical_keycode == KEY_R):
 		_restart_pressed()
 
 
@@ -657,3 +902,7 @@ func _exit_tree() -> void:
 		_thread = null
 	if _link != null:
 		_link.close()
+	if session != null:
+		session.close()
+	if room != null:
+		room.close()

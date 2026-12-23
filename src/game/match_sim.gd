@@ -22,6 +22,12 @@ const CLAIM_AIR := 2.0     ## hauteur qu'un saut peut gagner, avec de la marge
 const CLAIM_SLACK := 1.15   ## tolérance sur la vitesse des humains
 const CLAIM_MARGIN := 1.0
 const CLAIM_BANK := 0.5      ## secondes d'avance au plus, pour les paquets groupés
+const CLAIM_CHEST := 1.0     ## hauteur du trait qui ne doit traverser ni mur ni porte
+const CLAIM_FALL := 1.0      ## au-delà, c'est une chute : le trait reste à la hauteur de départ
+const CLAIM_STALL_MAX := 3.0 ## secondes de gel du serveur rendues aux joueurs, au plus
+const CLAIM_STALL_TICKS := 20 ## tics pendant lesquels ce temps rendu reste utilisable
+const CLAIM_TRAIL := 80      ## positions gardées entre deux tics
+const CLAIM_STANDING := 0.5  ## écart au sol en deçà duquel un humain est posé
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const AIR_HEIGHT := 1.5      ## au-dessus du sol : en l'air, pas de roulade
 const MATE_GAP := 1.6         ## écart entre coéquipiers au départ
@@ -58,6 +64,9 @@ var _next_arrow := 1
 var _arrows: Array[Dictionary] = []
 var _loot_cells := {}        ## Vector2i -> Array des numéros d'objets
 var _budget := {}            ## id humain -> mètres qu'il peut encore parcourir
+var _footing := {}           ## id humain -> hauteur du dernier appui
+var _grace := {}             ## id humain -> mètres rendus après un gel du serveur
+var _grace_until := 0        ## dernier tic où ils servent
 var _damage: Array[Dictionary] = []
 var _hits: Array[Dictionary] = [] ## coups reçus ce tic, avant la garde
 var _struck_at := {}         ## id -> instant du dernier coup donné
@@ -89,6 +98,8 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_loot_cells.clear()
 	_arrows.clear()
 	_budget.clear()
+	_footing.clear()
+	_grace.clear()
 	_tired_at.clear()
 	tracks.setup()
 	crown.reset()
@@ -541,7 +552,12 @@ func _move(f: Fighter, dt: float) -> void:
 	if f.human:
 		if i.has_claim:
 			i.has_claim = false
-			_apply_claim(f, i.claim)
+			var kept := true
+			for past: Array in i.trail:
+				kept = kept and _apply_claim(f, past[0], past[1])
+			i.trail.clear()
+			if kept:
+				_apply_claim(f, i.claim)
 		# La course n'est permise que si le client la demande et a du souffle.
 		var rate := Rules.ROLL_SPEED if f.roll_left > 0.0 else Rules.move_speed(sprint,
 				false, f.guard, false, false, f.aiming, f.draw >= 0.0, f.crouched, hp)
@@ -705,30 +721,79 @@ func _push(f: Fighter, offset: Vector2) -> bool:
 	return false
 
 
-func _apply_claim(f: Fighter, claim: Vector3) -> void:
+## Le serveur a perdu ce temps (gel) : les joueurs, eux, ont continué d'avancer.
+func excuse_stall(seconds: float) -> void:
+	if tick == 0:
+		return
+	if tick > _grace_until:
+		_grace.clear()
+	_grace_until = tick + CLAIM_STALL_TICKS
+	for f in fighters:
+		if not f.human or not f.alive:
+			continue
+		var top: float = Riding.stats(f.mount.kind).run if f.mount != null \
+				else Rules.move_speed(true, false, false, false, false)
+		top *= CLAIM_SLACK
+		_grace[f.id] = minf(_grace.get(f.id, 0.0) + top * seconds, top * CLAIM_STALL_MAX)
+
+
+## « aim » : visée au moment de cette position (celle du dernier message sinon).
+func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	var dist := Vector2(claim.x - f.pos.x, claim.z - f.pos.z).length()
 	var budget: float = _budget.get(f.id, CLAIM_MARGIN)
 	# À reculons ou de côté, chaque mètre coûte davantage (la roulade exceptée).
 	if f.roll_left <= 0.0 and f.mount == null and dist > 0.02:
-		dist /= Rules.pace_factor(claim - f.pos, f.intent.aim)
+		dist /= Rules.pace_factor(claim - f.pos, f.intent.aim if aim == Vector3.ZERO else aim)
 	var limit := IslandData.HALF - 3.9
-	var ok := claim.is_finite() and dist <= budget + 0.001 \
+	var grace: float = _grace.get(f.id, 0.0) if tick <= _grace_until else 0.0
+	var ok := claim.is_finite() and dist <= budget + grace + 0.001 \
 			and absf(claim.x) <= limit and absf(claim.z) <= limit
 	if ok:
 		var floor_y := maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y)
 		ok = claim.y >= floor_y - 2.0 and claim.y <= floor_y + 15.0
 		# On ne s'élève pas dans les airs : on monte une pente ou un escalier en avançant.
 		var under := maxf(ground.ground_y(claim.x, claim.z, f.pos.y), SWIM_Y)
-		if claim.y > under + CLAIM_AIR and claim.y > f.pos.y + CLAIM_AIR + dist:
+		# Loin au-dessus du sol : un saut depuis le dernier appui, ou une chute (on ne
+		# remonte pas). Sans ce repère, de petits pas vers le haut répétés feraient voler.
+		if not _footing.has(f.id):
+			_footing[f.id] = f.pos.y
+		if claim.y > under + CLAIM_AIR and claim.y > maxf(_footing[f.id] + CLAIM_AIR, f.pos.y):
 			ok = false
 	if ok and gate_time < 0.0:
-		var half := IslandData.CASTLE_HALF
-		ok = (maxf(absf(claim.x), absf(claim.z)) < half) == (maxf(absf(f.pos.x), absf(f.pos.z)) < half)
+		ok = _in_castle(claim) == _in_castle(f.pos)
 	if ok:
+		ok = not _through_wall(f.pos, claim)
+	if ok:
+		if claim.y - maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
+				or ground.homes.on_prop(claim, CLAIM_STANDING):
+			_footing[f.id] = claim.y
 		f.pos = claim
 		_budget[f.id] = budget - dist
+		if dist > budget and grace > 0.0:
+			_budget[f.id] = 0.0
+			_grace[f.id] = maxf(grace - (dist - budget), 0.0)
 	else:
 		refused.append(f.id)
+	return ok
+
+
+## Dans l'enceinte ? Devant une porte, la limite passe par les battants, au fond de
+## l'arche : on s'y avance des deux côtés.
+func _in_castle(pos: Vector3) -> bool:
+	var half := IslandData.CASTLE_HALF
+	if minf(absf(pos.x), absf(pos.z)) <= SimGround.GATE_OPEN_X:
+		half += (SimGround.GATE_DOOR.x + SimGround.GATE_DOOR.y) * 0.5
+	return maxf(absf(pos.x), absf(pos.z)) < half
+
+
+## Mur, porte close, meuble ou rempart entre les deux positions (à hauteur de poitrine) ?
+## Qui est déjà pris dans un obstacle peut en sortir.
+func _through_wall(from: Vector3, to: Vector3) -> bool:
+	var a := from + Vector3.UP * CLAIM_CHEST
+	var b := to + Vector3.UP * CLAIM_CHEST
+	if from.y - to.y > CLAIM_FALL: # une chute : le bord quitté n'est pas un mur
+		b.y = a.y
+	return ground.wall_between(a, b) and not ground.wall_between(a, a + Vector3.UP * 0.01)
 
 
 ## Départ d'un coup : coût payé, puis élan.
@@ -1336,3 +1401,5 @@ func drop_human(id: int) -> void:
 	f.human = false
 	f.intent = Fighter.Intent.new()
 	_budget.erase(id)
+	_footing.erase(id)
+	_grace.erase(id)

@@ -29,11 +29,13 @@ signal traded ## un échange est conclu
 signal crime_seen(crime: String) ## « theft » ou « assault » : on devient recherché
 signal forgiven ## les gardes ont oublié
 signal crown_passed(id: int, from: int) ## « id » vaut 0 si la couronne disparaît
+signal fighter_left(id: int, name: String) ## un joueur est parti, un bot le remplace
 
 var data: IslandData
 var my_id := 0
 var my_look := "" ## mon apparence (Cosmetics.encode), annoncée à l'accueil
 var looks := {}   ## id -> apparence de chaque combattant
+var names := {}   ## id -> nom des joueurs humains (en réseau)
 var time := 0.0
 var alive := 50
 var gates_open := false
@@ -147,11 +149,18 @@ func _read(msg: Dictionary) -> void:
 			my_id = msg.id
 			island_seed = msg.seed
 			match_seed = msg.match_seed
-			mode = msg.get("mode", Rules.DEFAULT_MODE)
+			var wanted: Variant = msg.get("mode")
+			mode = wanted if typeof(wanted) == TYPE_STRING and Rules.MODES.has(wanted) \
+					else Rules.DEFAULT_MODE
 			if my_look != "" and _link != null:
 				_link.send({"k": "look", "v": my_look})
 		"looks":
 			looks.merge(msg.all, true)
+		"names":
+			names.merge(msg.all, true)
+		"left":
+			names.erase(msg.id)
+			fighter_left.emit(msg.id, msg.name)
 		"fix":
 			fix_pos = msg.pos
 			_move = {} # la position en attente est périmée
@@ -229,6 +238,11 @@ func is_ally(id: int) -> bool:
 ## Mon équipe a-t-elle gagné ?
 func won() -> bool:
 	return winner_id != 0 and (winner_id == my_id or is_ally(winner_id))
+
+
+## « Alix » pour un joueur, sinon « combattant 7 ».
+func title(id: int) -> String:
+	return names[id] if names.has(id) else "combattant %d" % id
 
 
 ## « Un loup », ou "" si ce numéro est celui d'un combattant.

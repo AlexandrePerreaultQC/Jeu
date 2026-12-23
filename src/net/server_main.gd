@@ -8,8 +8,8 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const EnetHost := preload("res://src/net/enet_host.gd")
+const NetRules := preload("res://src/net/net_rules.gd")
 
-const MAX_TICKS := 3       ## par image, au plus
 const GOODBYE_SECONDS := 1.0
 
 var _host := EnetHost.new()
@@ -79,7 +79,7 @@ func _process(delta: float) -> bool:
 		_host.flush()
 		_goodbye += delta
 		return _goodbye >= GOODBYE_SECONDS # vrai : on quitte
-	_late = minf(_late + (now - _last) / 1000.0, Rules.TICK * MAX_TICKS)
+	_late = minf(_late + (now - _last) / 1000.0, Rules.TICK * NetRules.MAX_TICKS)
 	_last = now
 	while _late >= Rules.TICK and _server.sim.winner_id == 0:
 		_late -= Rules.TICK

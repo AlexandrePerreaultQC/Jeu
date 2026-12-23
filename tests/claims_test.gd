@@ -1,0 +1,176 @@
+extends SceneTree
+## Un joueur honnête n'est jamais repoussé par le contrôle des positions : le vrai
+## personnage, avec ses collisions, court, saute et longe les maisons, les remparts et le
+## château ; le serveur reçoit sa position 20 fois par seconde.
+## godot --headless --fixed-fps 60 --path . -s tests/claims_test.gd -- --seed=1
+
+const IslandData := preload("res://src/world/island_data.gd")
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const IslandView := preload("res://src/world/island_view.gd")
+const MatchSim := preload("res://src/game/match_sim.gd")
+const Player := preload("res://src/player/player.gd")
+const MatchServer := preload("res://src/net/match_server.gd")
+const Rules := preload("res://src/game/rules.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const PER_KIND := 6        ## bâtiments essayés de chaque sorte
+const RUNS := 6            ## directions par bâtiment
+const FRAMES := 150        ## par course
+
+var _errors := ErrorCounter.new()
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _run() -> void:
+	OS.add_logger(_errors)
+	await process_frame
+	var seed_value := 1
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			seed_value = arg.substr(7).to_int()
+	var data := IslandGenerator.generate(seed_value)
+	var view := IslandView.new()
+	root.add_child(view)
+	view.build(data)
+	var sim := MatchSim.new()
+	sim.setup(data, 1, 1)
+	for c in sim.population.list:
+		c.alive = false
+	sim.population._cells.clear()
+	for other in sim.fighters.slice(1):
+		other.alive = false
+	var f := sim.fighters[0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var done := {}
+	var sent := 0
+	var refused := 0
+	var places := {}
+	for b: Dictionary in data.buildings:
+		if done.get(b.kind, 0) >= PER_KIND or b.kind == "field":
+			continue
+		done[b.kind] = done.get(b.kind, 0) + 1
+		var centre: Vector3 = b.pos
+		var reach: float = Vector2(b.size.x, b.size.z).length() * 0.5 + 2.0
+		for k in RUNS:
+			var angle := TAU * k / RUNS + rng.randf() * 0.5
+			var at := centre + Vector3(cos(angle), 0, sin(angle)) * reach
+			if not sim.ground.is_free(at.x, at.z):
+				continue
+			at.y = sim.ground.ground_y(at.x, at.z) + 0.2
+			var player := Player.new()
+			player.local_control = false
+			player.data = data
+			root.add_child(player)
+			player.place(at, Vector3(centre.x, at.y, centre.z))
+			for i in 10:
+				await physics_frame
+			f.pos = player.global_position
+			sim._budget.erase(f.id)
+			sim._footing.erase(f.id)
+			# Vers le bâtiment, un peu de travers, en sautant de temps en temps.
+			var dir := Vector3(centre.x - at.x, 0, centre.z - at.z).normalized() \
+					.rotated(Vector3.UP, rng.randf_range(-0.6, 0.6))
+			for i in FRAMES:
+				if i % 45 == 44:
+					dir = dir.rotated(Vector3.UP, rng.randf_range(-1.8, 1.8))
+				player.set_intent(dir, i % 40 == 20, k % 2 == 0)
+				await physics_frame
+				if i % 3 == 2:
+					f.intent.move_dir = dir
+					f.intent.run = k % 2 == 0
+					f.intent.aim = dir
+					f.intent.has_claim = true
+					f.intent.claim = player.global_position
+					f.hp = Rules.MAX_HP # la brume ne doit pas l'abattre : mort, plus rien n'est jugé
+					sim.refused.clear()
+					sim.step()
+					sent += 1
+					if f.id in sim.refused:
+						refused += 1
+						places[b.kind] = places.get(b.kind, 0) + 1
+						f.pos = player.global_position # pour juger la suite
+			player.queue_free()
+			await physics_frame
+	var survived := f.alive
+	var stalls := await _stalls(sim, data)
+	var ok := survived and stalls and sent > 2000 and refused == 0 and _errors.count == 0
+	if not ok:
+		print("ÉCHEC : %d positions honnêtes refusées %s" % [refused, places])
+	print("RÉSUMÉ : joueur honnête, île %d, %d positions, %d refusée(s), sortes %s, %d erreur(s) de script" % [
+			seed_value, sent, refused, done.keys(), _errors.count])
+	quit(0 if ok else 1)
+
+
+## Gel du serveur de 1 à 3 s : le joueur honnête court (autour d'une maison aussi), ses
+## messages arrivent d'un coup, et le serveur ne rattrape que trois tics. Sans le temps
+## rendu, il serait repoussé : la preuve que le cas est bien éprouvé.
+func _stalls(sim: MatchSim, data: IslandData) -> bool:
+	var server := MatchServer.new()
+	server.sim = sim
+	var f := sim.fighters[0]
+	f.intent.has_claim = false
+	var tried := 0
+	var wrong := 0
+	var unexcused := 0
+	var houses := data.buildings.filter(func(b: Dictionary) -> bool: return b.kind == "house")
+	for seconds: float in [1.0, 2.0, 3.0]:
+		for b: Dictionary in houses.slice(0, 6):
+			for excuse: bool in [true, false]:
+				var reach: float = Vector2(b.size.x, b.size.z).length() * 0.5 + 1.5
+				var at: Vector3 = b.pos + Vector3(reach, 0, 0)
+				if not sim.ground.is_free(at.x, at.z):
+					continue
+				at.y = sim.ground.ground_y(at.x, at.z) + 0.2
+				var player := Player.new()
+				player.local_control = false
+				player.data = data
+				root.add_child(player)
+				player.place(at, at + Vector3.FORWARD)
+				for i in 10:
+					await physics_frame
+				f.pos = player.global_position
+				f.alive = true
+				f.hp = Rules.MAX_HP
+				sim._budget.erase(f.id)
+				sim._footing.erase(f.id)
+				sim._grace.clear()
+				sim.tick = 100 # tôt dans la partie : la brume est encore loin
+				var from := f.pos
+				for i in roundi(seconds * 60.0):
+					# Autour de la maison, puis tout droit.
+					var out: Vector3 = player.global_position - b.pos
+					var dir := Vector3(-out.z, 0, out.x).normalized()
+					player.set_intent(dir, false, true)
+					await physics_frame
+					if i % 3 == 2:
+						server.receive(f.id, {"k": "move", "dir": dir, "run": true, "aim": dir,
+								"attack": false, "pos": player.global_position})
+				sim.refused.clear()
+				if excuse:
+					sim.excuse_stall(seconds - Rules.TICK * 3)
+				var blocked := false
+				for i in 3:
+					sim.step()
+					blocked = blocked or f.id in sim.refused
+				if excuse:
+					tried += 1
+					wrong += int(blocked or f.pos.distance_to(player.global_position) > 0.5)
+				else:
+					unexcused += int(blocked and f.pos.distance_to(from) < 5.0)
+				player.queue_free()
+				await physics_frame
+	# Le temps rendu s'éteint : une seconde plus tard, un bond est de nouveau refusé.
+	for i in MatchSim.CLAIM_STALL_TICKS + 1:
+		sim.step()
+	sim.refused.clear()
+	var here := f.pos
+	sim._apply_claim(f, here + Vector3(8, 0, 0))
+	var expired := f.pos == here
+	print("gel du serveur : %d essais, %d refus à tort ; %d refus sans le temps rendu ; éteint %s" % [
+			tried, wrong, unexcused, expired])
+	sim.refused.clear()
+	return tried >= 9 and wrong == 0 and unexcused > 0 and expired
