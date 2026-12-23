@@ -3,9 +3,12 @@ extends SceneTree
 ## une rue de chaque niveau de village et une haute ville de loin, de jour et de nuit.
 ## xvfb-run -a -s "-screen 0 1280x720x24" godot --audio-driver Dummy --rendering-driver opengl3 \
 ##     --resolution 1280x720 --fixed-fps 30 --path . -s tools/capture_homes.gd -- \
-##     --seed=1 --out=captures/maisons [--only=estate,rue]
+##     --seed=1 --out=captures/maisons [--only=estate,rue,toits]
+## « toits » : quelqu'un sur un toit en L et sur une grande demeure, des caisses contre trois formes.
 
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
+const CratePlan := preload("res://src/world/crate_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const Weather := preload("res://src/world/weather.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
@@ -72,6 +75,8 @@ func _run() -> void:
 			if b.kind == kind and b.has("village"):
 				await _home(b)
 				break
+	if _wanted("toits"):
+		await _roofs()
 	if _wanted("rue"):
 		for tier in [1, 2, 3]:
 			await _street(tier)
@@ -111,6 +116,43 @@ func _home(b: Dictionary) -> void:
 		if plan.wings.size() > 1:
 			var c := (plan.wings[1].rect as Rect2).get_center()
 			await _shot(b.kind + "_etage_aile", xf * Vector3(main.end.x - t - 1.0, up + 2.0, main.get_center().y + 0.5), xf * Vector3(c.x, up + 0.5, c.y), xf * Vector3(main.get_center().x, up, main.get_center().y + 1.0))
+
+
+## Quelqu'un debout sur un toit (à plusieurs ailes), puis les caisses de trois formes.
+func _roofs() -> void:
+	for kind: String in ["house_ell", "hut_ell", "estate"]:
+		var found: Array = _data.buildings.filter(func(b: Dictionary) -> bool:
+				return b.kind == kind and (kind == "estate" or b.has("crates")))
+		if found.is_empty():
+			continue
+		var b: Dictionary = found[0]
+		var plan := BuildingPlan.make(b)
+		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+		var s: Vector3 = b.size
+		var far := maxf(s.x, s.z)
+		var arm: Rect2 = plan.wings[1].rect
+		var c := arm.get_center()
+		var at := Vector3(c.x + 0.4, 0, arm.end.y - 1.6)
+		at.y = RoofPlan.top(plan.roof, at.x, at.z)
+		var front := signf(c.x) if c.x != 0.0 else 1.0
+		await _shot("toit_" + kind, xf * Vector3(front * far * 0.75, at.y + far * 0.4, s.z * 0.5 + far * 0.6),
+				xf * Vector3(0, at.y - 1.0, 0), xf * at)
+		await _shot("toit_" + kind + "_haut", xf * Vector3(front * far * 0.3, at.y + far * 0.95, s.z * 0.5 + far * 0.2),
+				xf * Vector3(0, s.y * 0.5, 0), xf * at)
+	for kind: String in ["hut_long", "house", "house_ell"]:
+		for b: Dictionary in _data.buildings:
+			if b.kind != kind or not b.has("crates"):
+				continue
+			var pile := CratePlan.shape(b)
+			var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+			var mid: float = (float(pile.z0) + float(pile.z1)) * 0.5
+			var x: float = (float(pile.foot) + float(pile.end)) * 0.5
+			var man := Vector3(float(pile.head) + float(pile.way) * 0.6, pile.top, mid)
+			var eye := _sight(xf, Vector3(x, 1.5, pile.z0 - 0.2), [Vector3(x - float(pile.way) * 5.0, 4.0, float(pile.z0) - 5.5),
+					Vector3(x, 4.5, float(pile.z0) - 7.0), Vector3(x + float(pile.way) * 5.0, 4.0, float(pile.z0) - 5.5),
+					Vector3(x, 9.0, float(pile.z0) - 6.0)])
+			await _shot("caisses_" + kind, eye, xf * Vector3(x, 1.6, pile.z1), xf * man)
+			break
 
 
 ## Le premier point de vue (repère de la maison) d'où l'on voit la cible sans obstacle.
