@@ -590,10 +590,10 @@ func _move(f: Fighter, dt: float) -> void:
 				if f.swing != "":
 					speed *= float(f.tempo.get("move", 1.0))
 			var step := dir * speed * (minf(dt, f.roll_left) if rolling else dt)
-			# Un combattant déjà dans une case bloquée doit pouvoir en sortir.
-			var stuck := not ground.is_free(f.pos.x, f.pos.z, f.pos.y)
+			# Un combattant déjà dans une case bloquée doit pouvoir en sortir (vérifié
+			# seulement quand le pas est refusé : c'est rare).
 			var to := f.pos + step
-			if not stuck and not ground.can_move(f.pos, to):
+			if not ground.can_move(f.pos, to) and ground.is_free(f.pos.x, f.pos.z, f.pos.y):
 				if rolling: # la roulade s'arrête à l'obstacle
 					to = f.pos
 				elif step.x != 0.0 and ground.can_move(f.pos, Vector3(to.x, 0.0, f.pos.z)):

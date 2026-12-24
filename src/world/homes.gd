@@ -33,6 +33,7 @@ var props: Array[Dictionary] = []
 var touch := PackedByteArray()
 
 var _cells := {}             ## Vector2i -> Array des bâtiments proches
+var _none: Array[Dictionary] = []
 
 
 func setup(data: IslandData) -> void:
@@ -158,7 +159,8 @@ func _register(data: IslandData, home: Dictionary) -> void:
 		for cz in range(floori((b_pos.z - radius) / HASH), floori((b_pos.z + radius) / HASH) + 1):
 			var key := Vector2i(cx, cz)
 			if not _cells.has(key):
-				_cells[key] = []
+				var fresh: Array[Dictionary] = []
+				_cells[key] = fresh
 			_cells[key].append(home)
 
 
@@ -180,14 +182,17 @@ func _mark(data: IslandData, home: Dictionary) -> void:
 				touch[n] = 1
 
 
-## Bâtiments dont l'emprise touche le rectangle ab.
+## Bâtiments dont l'emprise touche le rectangle ab. À lire seulement : sur une seule case,
+## c'est la liste rangée elle-même.
 func _near(ax: float, az: float, bx: float, bz: float) -> Array[Dictionary]:
-	var found: Array[Dictionary] = []
-	var seen := {}
 	var x0 := floori(minf(ax, bx) / HASH)
 	var x1 := floori(maxf(ax, bx) / HASH)
 	var z0 := floori(minf(az, bz) / HASH)
 	var z1 := floori(maxf(az, bz) / HASH)
+	if x0 == x1 and z0 == z1:
+		return _cells.get(Vector2i(x0, z0), _none)
+	var found: Array[Dictionary] = []
+	var seen := {}
 	for cx in range(x0, x1 + 1):
 		for cz in range(z0, z1 + 1):
 			var here: Variant = _cells.get(Vector2i(cx, cz))

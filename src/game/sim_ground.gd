@@ -37,11 +37,19 @@ var _bridges: Array[Dictionary] = []
 var _boxes := {}             ## Vector2i -> Array des bâtiments proches
 var _turrets: Array[Dictionary] = [] ## tourelles rondes du donjon
 var _covers := {}            ## sorte -> (Vector2i -> Array de Vector3 : x, z, rayon)
+## Par case de l'île : 1 si aucune maison, aucun plancher ni aucun pont ne peut la toucher.
+## Le sol y est le relief seul : on répond sans rien chercher (la plupart des pas).
+var _plain := PackedByteArray()
+# Dernière marche calculée : le pas est jugé (can_move) puis fait, avec les mêmes bouts.
+var _walk_from := Vector3.INF
+var _walk_to := Vector2.INF
+var _walk_end := 0.0
 
 
 func setup(data: IslandData) -> void:
 	_data = data
 	_hall_y = NAN
+	_walk_from = Vector3.INF
 	_bridges.clear()
 	_boxes.clear()
 	_turrets = data.keep_turrets()
@@ -83,6 +91,23 @@ func setup(data: IslandData) -> void:
 				if not _boxes.has(key):
 					_boxes[key] = []
 				_boxes[key].append(box)
+	_mark_plain()
+
+
+## Range les cases où il n'y a que le relief (voir « _plain »).
+func _mark_plain() -> void:
+	const N := IslandData.N
+	_plain.resize(N * N)
+	for i in N * N:
+		_plain[i] = 0 if homes.touch[i] == 1 or decks.touches(i) else 1
+	for b in _bridges:
+		var reach: float = b.reach + IslandData.CELL
+		var low := _data.index_at(b.x - reach, b.z - reach)
+		var high := _data.index_at(b.x + reach, b.z + reach)
+		@warning_ignore("integer_division")
+		for iz in range(low / N, high / N + 1):
+			for ix in range(low % N, high % N + 1):
+				_plain[iz * N + ix] = 0
 
 
 ## Dans le feuillage d'un buisson ?
@@ -114,6 +139,8 @@ func _in(pos: Vector3, sort: String) -> bool:
 ## Relief, plancher d'une maison, ou tablier et rampes de pont. from : hauteur des pieds, pour
 ## compter aussi les escaliers, remparts et étages ; sans elle, on reste au rez-de-chaussée.
 func ground_y(x: float, z: float, from := NAN) -> float:
+	if _plain[_data.index_at(x, z)] == 1:
+		return _data.height_at(x, z)
 	var h := _low_y(x, z)
 	if not is_nan(from):
 		var deck := decks.height(x, z, from)
@@ -156,11 +183,20 @@ func _bridge_y(x: float, z: float) -> float:
 ## Hauteur des pieds après avoir marché de « from » à « to » : suivie par petits pas, car le
 ## pas d'un bot endormi (1,5 m) saute plusieurs marches.
 func walk_y(from: Vector3, to: Vector3) -> float:
+	# Arrivée sur le relief seul : la hauteur ne dépend pas du chemin.
+	if _plain[_data.index_at(to.x, to.z)] == 1:
+		return _data.height_at(to.x, to.z)
+	var goal := Vector2(to.x, to.z)
+	if from == _walk_from and goal == _walk_to:
+		return _walk_end
 	var y := from.y
 	var count := maxi(ceili(Vector2(to.x - from.x, to.z - from.z).length() / WALK_SAMPLE), 1)
 	for k in range(1, count + 1):
 		var p := from.lerp(to, float(k) / count)
 		y = ground_y(p.x, p.z, y)
+	_walk_from = from
+	_walk_to = goal
+	_walk_end = y
 	return y
 
 
@@ -169,17 +205,20 @@ func is_free(x: float, z: float, y := NAN) -> bool:
 	var limit := IslandData.HALF - 4.0
 	if absf(x) > limit or absf(z) > limit:
 		return false
+	var i := _data.index_at(x, z)
+	if _plain[i] == 1 and _data.blocked[i] != 1:
+		return _data.height_at(x, z) >= -IslandData.MAX_WADE
 	var feet := _data.height_at(x, z) if is_nan(y) else y
-	var deck := decks.height(x, z, feet)
-	if not is_nan(deck) and absf(deck - feet) < Decks.ON:
-		return decks.is_free(x, z, deck) # sur un escalier ou un plancher
-	if not decks.is_free(x, z, _data.height_at(x, z)):
-		return false
+	if decks.touches(i):
+		var deck := decks.height(x, z, feet)
+		if not is_nan(deck) and absf(deck - feet) < Decks.ON:
+			return decks.is_free(x, z, deck) # sur un escalier ou un plancher
+		if not decks.is_free(x, z, _data.height_at(x, z)):
+			return false
 	if gates_open and (_in_gateway(x, z) or ThroneHall.in_doorway(x, z)):
 		return true
 	if not is_nan(_bridge_y(x, z)):
 		return true
-	var i := _data.index_at(x, z)
 	if _data.blocked[i] == 1 or (homes.touch[i] == 1 and not homes.is_free(x, z)):
 		return false
 	return _data.height_at(x, z) >= -IslandData.MAX_WADE

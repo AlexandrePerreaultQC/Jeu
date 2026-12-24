@@ -19,13 +19,18 @@ const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
 
 const FIRST_ID := 1001
-const HASH := 64.0
+const HASH := 16.0           ## côté des cases de recherche : un village en tient des dizaines
 const GARRISON_GROUP := 999
 const CREW_GROUP := 2000     ## bande des habitants du premier lieu ; puis un par lieu
 const LAIR_GROUP := 3000
 const HUMAN_WAKE := 140.0     ## un humain à cette distance : il vit à chaque tic
 const BOT_WAKE := 55.0        ## un bot : un tic sur Rules.SLEEP_TICKS
 const WAKE_EVERY := 10        ## tics entre deux vérifications
+## Un paisible (habitant, cheval) au calme, sans humain à HUMAN_WAKE ni bot à BOT_CLOSE,
+## vit encore plus lentement : personne ne peut le voir, il n'a rien à décider de pressé.
+const CALM_TEMPERS := ["meek", "tame"]
+const BOT_CLOSE := 25.0
+const CALM_TICKS := Rules.SLEEP_TICKS * 2
 
 var list: Array[Creature] = []   ## vivants et morts, dans l'ordre des numéros
 var bosses: Array[Creature] = [] ## les mini-boss, dans l'ordre des repaires
@@ -413,10 +418,14 @@ func _wake(c: Creature, humans: PackedVector3Array, anyone: PackedVector3Array) 
 			c.span_ticks = 1
 			return
 	c.span_ticks = 0
+	var calm: bool = c.foe == 0 and c.duty == "" and c.stats.temper in CALM_TEMPERS
 	for p in anyone:
-		if p.distance_squared_to(c.pos) < BOT_WAKE * BOT_WAKE:
-			c.span_ticks = Rules.SLEEP_TICKS
-			break
+		var gap := p.distance_squared_to(c.pos)
+		if gap < BOT_WAKE * BOT_WAKE:
+			c.span_ticks = CALM_TICKS if calm else Rules.SLEEP_TICKS
+			if not calm or gap < BOT_CLOSE * BOT_CLOSE:
+				c.span_ticks = Rules.SLEEP_TICKS
+				break
 	if c.foe != 0 or c.duty in ["ring", "look"]: # en chasse ou en alerte, même loin de tous
 		c.span_ticks = Rules.SLEEP_TICKS
 

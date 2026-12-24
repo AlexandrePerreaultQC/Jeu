@@ -213,7 +213,8 @@ func holds(pos: Vector3) -> String:
 
 ## Sur un plancher et nettement au-dessus du relief.
 func raised(pos: Vector3) -> bool:
-	return pos.y - _data.height_at(pos.x, pos.z) > RAISED and holds(pos) != ""
+	return _touch[_data.index_at(pos.x, pos.z)] == 1 \
+			and pos.y - _data.height_at(pos.x, pos.z) > RAISED and holds(pos) != ""
 
 
 ## Une position qui passerait à travers un toit : de dessus à dessous entre les murs (on

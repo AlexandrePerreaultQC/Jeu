@@ -37,6 +37,7 @@ const SCARE_SECONDS := 1.5     ## un coup reçu près de lui l'effraie s'il date
 const TRAVEL_RETRY := 4.0      ## sans chemin vers sa place, il réessaie après ce temps
 
 var paths_left := 0
+var any_wanted := true ## un hors-la-loi quelque part ? Sinon, inutile d'en chercher un
 
 var _sim: MatchSim
 var _nav: NavGrid
@@ -203,6 +204,8 @@ func _recent_hitter(c: Creature) -> Fighter:
 
 ## Le combattant le plus proche qu'il remarque.
 func _nearest(c: Creature, reach: float, only_wanted := false) -> Fighter:
+	if only_wanted and not any_wanted:
+		return null
 	var found: Fighter = null
 	var best := INF
 	for f in _sim.fighters_near(c.pos, reach):
