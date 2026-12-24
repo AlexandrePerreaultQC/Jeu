@@ -331,15 +331,48 @@ func _test_charge_view() -> void:
 	view.free()
 
 
-## La voûte reste au-dessus des têtes et laisse le milieu de la salle à ciel ouvert.
+## La caverne est dans une montagne : voûte haute sur toute la salle, roche qui arrête les
+## traits venus du dessus, et personne ne monte à pied sur le massif.
 func _test_roof() -> void:
-	for lair: String in LairCatalog.LAIRS:
-		var spec: Dictionary = LairCatalog.LAIRS[lair]
-		if not spec.has("roof"):
+	for kind: String in LairCatalog.LAIRS:
+		var spec: Dictionary = LairCatalog.LAIRS[kind]
+		if not spec.has("massif"):
 			continue
+		var massif: Dictionary = spec.massif
 		var tall: float = Catalog.KINDS[spec.boss].tall
-		_check(float(spec.roof.height) > tall + 2.5, "%s : voûte trop basse" % lair)
-		_check(float(spec.roof.inner) >= 8.0, "%s : pas d'ouverture au milieu" % lair)
+		_check(float(massif.tunnel) > tall + 2.5, "%s : galerie trop basse" % kind)
+		for seed_value: int in SEEDS:
+			var data := IslandGenerator.generate(seed_value)
+			var server := MatchServer.new()
+			server.start(data, 1, 0)
+			var ground := server.sim.ground
+			for lair: Dictionary in data.lairs:
+				if lair.kind != kind:
+					continue
+				var centre := Vector3(lair.pos.x, lair.y, lair.pos.y)
+				var dir := Vector3(cos(lair.rot), 0, sin(lair.rot))
+				for k in 12:
+					var out := Vector3(cos(k * TAU / 12.0), 0, sin(k * TAU / 12.0))
+					var p := centre + out * 17.0
+					_check(absf(data.height_at(p.x, p.z) - lair.y) < 0.01, "île %d : sol de la salle inégal" % seed_value)
+					var high := p + Vector3.UP * 9.0
+					_check(ground.line_clear(centre + Vector3.UP * 2.0, high), "île %d : voûte basse" % seed_value)
+					_check(not ground.line_clear(centre + out * 60.0 + Vector3.UP * 60.0, centre + Vector3.UP * 1.5),
+							"île %d : on tire à travers la montagne (%d)" % [seed_value, k])
+				_check(ground.line_clear(centre + dir * 62.0 + Vector3.UP * 2.0, centre + Vector3.UP * 2.0),
+						"île %d : entrée bouchée" % seed_value)
+				var field := server.nav.gate_field()
+				var climbed := 0
+				for i in data.heights.size():
+					if field[i] >= 0 and data.cell_pos(i).distance_to(lair.pos) < float(massif.crest) \
+							and data.heights[i] > lair.y + 8.0:
+						climbed += 1
+				_check(climbed == 0, "île %d : %d cases praticables sur la montagne" % [seed_value, climbed])
+				var peak := 0.0
+				for k in 36:
+					var p: Vector2 = lair.pos + Vector2.from_angle(k * TAU / 36.0) * float(massif.crest) * 0.9
+					peak += data.height_at(p.x, p.y) / 36.0
+				_check(peak > lair.y + 14.0, "île %d : pas de montagne (%.0f m)" % [seed_value, peak - lair.y])
 
 
 func _test_din() -> void:

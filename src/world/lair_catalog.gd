@@ -6,21 +6,35 @@ extends RefCounted
 ## zone : bande « inland » (0 rivage, 1 centre). radius : rayon de la salle (m), jusqu'au
 ## milieu de l'enceinte. ring : segments de l'enceinte : sorte (PlaceCatalog.PROPS), nombre,
 ## taille (longueur, hauteur, épaisseur) et « gaps » : indices laissés ouverts (entrées).
+## massif (facultatif) : le repaire est creusé dans une montagne élevée pour lui.
 ## cover : [sorte, distance au centre, angle en degrés, taille] : où s'abriter dans la salle.
 ## outer : blocs au-delà de l'enceinte [sorte, nombre, distance en plus, taille].
 
 const LAIRS := {
 	"troll_cave": {
-		"name": "Caverne du troll", "boss": "troll", "zone": [0.30, 0.75], "radius": 19.0,
-		"ring": {"kind": "crag", "count": 20, "size": Vector3(7.0, 8.0, 6.0), "gaps": [0, 1, 10, 11]},
-		"cover": [["boulder", 8.0, 45.0, Vector3(2.6, 3.2, 2.6)], ["boulder", 8.5, 135.0, Vector3(2.4, 2.8, 2.4)],
-				["boulder", 8.0, 225.0, Vector3(2.6, 3.0, 2.6)], ["boulder", 8.5, 315.0, Vector3(2.4, 3.4, 2.4)]],
-		"outer": ["crag", 12, 5.0, Vector3(7.0, 11.0, 6.0)],
-		# Sol de roche nue, et voûte de rocher ouverte au milieu (hauteurs en mètres) :
-		# inner : rayon de l'ouverture ; height : dessous de la voûte, au-dessus des têtes ;
-		# arch : de combien elle monte au-dessus des entrées.
-		"floor": Color(0.23, 0.20, 0.19),
-		"roof": {"inner": 8.5, "height": 7.2, "thick": 1.6, "arch": 0.8},
+		"name": "Caverne du troll", "boss": "troll", "zone": [0.30, 0.75], "radius": 21.0,
+		"ring": {"kind": "rockwall", "count": 22, "size": Vector3(7.0, 9.0, 5.0), "gaps": [21, 0, 1]},
+		"cover": [["boulder", 9.0, 45.0, Vector3(2.6, 3.2, 2.6)], ["boulder", 9.5, 135.0, Vector3(2.4, 2.8, 2.4)],
+				["boulder", 9.0, 225.0, Vector3(2.6, 3.0, 2.6)], ["boulder", 9.5, 315.0, Vector3(2.4, 3.4, 2.4)]],
+		"outer": [],
+		"floor": Color(0.20, 0.17, 0.16),
+		# La montagne creusée (massif.gd relève le terrain, cave_mesh.gd pose la voûte). Rayons
+		# depuis le milieu de la salle : floor, sol plat ; rim, haut de la paroi ; crest, bord
+		# de la falaise ; cliff, son pied (infranchissable à pied) ; foot, fin des éboulis.
+		# height : hauteur de la crête au-dessus du sol ; back : de plus au fond ; talus : haut
+		# des éboulis ; rugged : irrégularité. half et bank : demi-largeur plate de la gorge
+		# d'entrée et pied de ses parois pleines ; approach : raccord au terrain au-delà du pied.
+		# cap : rayon de la voûte ; ceiling : son dessous au milieu, drop : de combien il
+		# descend au bord ; peak : sommet. tunnel : dessous de la galerie ; mouth : rayon de
+		# la bouche dans la falaise. max_relief : dénivelé naturel toléré sous la montagne.
+		"massif": {"floor": 23.0, "rim": 29.0, "crest": 35.0, "cliff": 45.0, "foot": 66.0,
+				"height": 24.0, "back": 14.0, "talus": 4.0, "rugged": 0.26,
+				"half": 6.5, "bank": 11.0, "approach": 16.0,
+				"cap": 29.0, "ceiling": 15.0, "drop": 4.0, "peak": 48.0, "lean": 9.0,
+				"tunnel": 9.5, "mouth": 41.0, "max_relief": 30.0,
+				"trees": 90, "rocks": 26},
+		# Braseros qui brûlent jour et nuit : [vers l'entrée, en travers] (m).
+		"fires": [[5.5, 14.5], [-15.5, 0.0], [5.5, -14.5], [31.0, 5.5]],
 	},
 	"standing_stones": {
 		"name": "Cercle des pierres levées", "boss": "sorcerer", "zone": [0.45, 0.85], "radius": 17.0,

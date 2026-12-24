@@ -8,6 +8,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const Settings := preload("res://src/view/light_settings.gd")
+const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 
 const NORMALS: Array[Vector2] = BuildingPlan.NORMALS
@@ -46,6 +47,8 @@ static func make(data: IslandData) -> Dictionary:
 			var s: Vector3 = b.size
 			_torch(out, rng, xf, Vector3(spot[0] * s.x * 0.5, spot[1], spot[2] * s.z * 0.5), spot[2])
 	for lair: Dictionary in data.lairs:
+		if LairCatalog.LAIRS[lair.kind].has("fires"):
+			continue # les siens brûlent jour et nuit (cave_mesh.gd)
 		var set_up := Settings.LAIR_FIRES
 		for degrees: float in set_up.angles:
 			var p: Vector2 = lair.pos + Vector2.from_angle(float(lair.rot) + deg_to_rad(degrees)) \

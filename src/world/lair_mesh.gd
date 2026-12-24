@@ -16,6 +16,14 @@ static func build(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3
 	rng.seed = int(tint * 1000000.0)
 	var h := size * 0.5
 	match shape:
+		"rockwall": # paroi d'une caverne : sans surplomb, la caméra la longe
+			var x := -h.x
+			while x < h.x - 0.01:
+				var w := minf(rng.randf_range(1.6, 2.6), h.x - x)
+				var top := size.y * rng.randf_range(0.6, 1.0)
+				_block(mb, xf, rng, Vector3(x, -1.0, -h.z + rng.randf_range(0.0, 0.6)), Vector3(x + w, top, h.z),
+						ROCK.darkened(rng.randf_range(-0.05, 0.3)))
+				x += w
 		"crag": # colonnes de roche irrégulières, surplomb vers la salle (-z) au-dessus de 6 m
 			var x := -h.x
 			while x < h.x - 0.01:
@@ -58,42 +66,6 @@ static func build(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3
 			mb.box(xf, Vector3(-h.x * 0.45, size.y * 0.8, -h.z * 0.5), Vector3(h.x * 0.45, size.y, h.z * 0.5), RUIN)
 			mb.box(xf, Vector3(-0.06, size.y * 0.35, -h.z * 0.55), Vector3(0.06, size.y * 0.75, h.z * 0.55), RUIN.darkened(0.45))
 			mb.box(xf, Vector3(-0.28, size.y * 0.58, -h.z * 0.55), Vector3(0.28, size.y * 0.66, h.z * 0.55), RUIN.darkened(0.45))
-
-
-## Voûte d'une caverne (spec.roof) : des dalles de roche qui avancent de l'enceinte vers le
-## milieu, à des longueurs inégales, avec des stalactites à leur bord. Rend les dalles
-## [Transform3D, taille] pour la collision qui retient la caméra dessous ; la simulation
-## les ignore : rien n'y arrête une flèche ni un coup.
-static func roof(mb: MeshBuilder, centre: Vector3, turn: float, spec: Dictionary) -> Array:
-	var cover: Dictionary = spec.roof
-	var count: int = spec.ring.count
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(turn * 1000000.0)
-	var out := float(spec.radius) + float(spec.ring.size.z) * 0.5
-	var slabs := []
-	for k in count:
-		var a := turn + k * TAU / count
-		# -z local vers le milieu de la salle, comme les rochers de l'enceinte.
-		var xf := Transform3D(Basis(Vector3.UP, PI * 0.5 - a), centre)
-		var inner := float(cover.inner) + rng.randf_range(0.0, 3.5)
-		var low := float(cover.height) + rng.randf_range(0.0, 0.5) \
-				+ (float(cover.arch) if k in spec.ring.gaps else 0.0)
-		var high := low + float(cover.thick) * rng.randf_range(0.7, 1.3)
-		var wide := out * tan(PI / count) + 0.15
-		var thin := inner * tan(PI / count) + 0.15
-		var shade := ROCK.darkened(rng.randf_range(0.2, 0.45))
-		# Le bord du milieu est plus haut et plus mince.
-		mb.hexa(xf, [Vector3(-thin, low + 0.5, inner), Vector3(thin, low + 0.5, inner),
-				Vector3(wide, low, out), Vector3(-wide, low, out)],
-				[Vector3(-thin, high, inner), Vector3(thin, high, inner),
-				Vector3(wide, high + 0.8, out), Vector3(-wide, high + 0.8, out)], shade)
-		for i in 3:
-			var at := Vector3(rng.randf_range(-thin, thin) * 0.8, low + 0.55, inner + rng.randf_range(0.3, 4.0))
-			mb.cone(xf, at - Vector3.UP * rng.randf_range(0.6, 1.3), 0.0, rng.randf_range(0.2, 0.45),
-					1.4, 5, shade.darkened(0.1))
-		var size := Vector3(thin * 2.0, high - low - 0.5, out - inner)
-		slabs.append([xf * Transform3D(Basis.IDENTITY, Vector3(0, (low + 0.5 + high) * 0.5, (inner + out) * 0.5)), size])
-	return slabs
 
 
 ## Un bloc dont les coins du haut sont tirés au sort : une face de roche, pas une caisse.

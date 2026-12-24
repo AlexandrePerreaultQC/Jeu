@@ -105,6 +105,8 @@ func _run() -> void:
 		# Depuis la salle, vers le premier de ses braseros.
 		var near: Array = plan.fires.filter(func(f: Dictionary) -> bool:
 				return (f.pos as Vector3).distance_to(c) < float(lair.radius) + 2.0)
+		if near.is_empty(): # la caverne : voir capture_cave.gd
+			continue
 		var fire: Vector3 = near[0].pos
 		var from := fire.lerp(c, 0.75) + Vector3(2.0, 0, 2.0)
 		await _shot("repaire_" + lair.kind, _from(data, c, from, 3.2), fire + Vector3.UP * 0.8)

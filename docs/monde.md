@@ -181,5 +181,14 @@ plus plat de la zone demandée, loin du château, des départs et des autres rep
 l'aplanit et y retire la végétation. Les rochers, menhirs, pans de mur et tombes sont des
 obstacles exacts (ni passage, ni flèche).
 
-La caverne est bâtie en surface (le terrain ne permet pas de souterrain) : un anneau de
-hauts rochers avec deux entrées, **à ciel ouvert** pour que la caméra suive le joueur.
+La caverne du troll est creusée dans une montagne (`massif` dans `lair_catalog.gd`).
+`massif.gd` relève le terrain autour d'une salle plate (36 m libres), avec une falaise tout
+autour (on ne monte pas sur le massif) et une gorge jusqu'à l'entrée ; il choisit un terrain
+à l'écart des routes et des rivières, de préférence au flanc d'un relief, dont la salle et
+l'entrée se rejoignent à pied. Le terrain ne permet pas de surplomb : la voûte, le sommet, la
+galerie et la bouche sont dessinés par `cave_mesh.gd`. Cette voûte arrête les flèches et la
+vue (`Massif.ray_hit`), et retient la caméra côté client ; on n'y marche pas. Sous la roche,
+la lumière ambiante baisse (`CAVE_DIM`, `ambience.gd`), la pluie ne tombe pas, et les
+braseros (`fires`) brûlent jour et nuit, aussi en qualité minimale.
+
+Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_cave.gd -- --seed=1 --out=captures [--quality=minimal]`

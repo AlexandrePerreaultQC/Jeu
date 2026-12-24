@@ -2,7 +2,8 @@ extends Node3D
 ## Affichage et collisions d'une île, entièrement dérivés de l'IslandData.
 
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
-const LairMesh := preload("res://src/world/lair_mesh.gd")
+const CaveMesh := preload("res://src/world/cave_mesh.gd")
+const Massif := preload("res://src/world/massif.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
@@ -278,6 +279,9 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 		var spec: Dictionary = LairCatalog.LAIRS[lair.kind]
 		if spec.has("floor") and p.distance_to(lair.pos) < float(lair.radius) + 4.0:
 			c = (spec.floor as Color).darkened(0.12 * noise)
+			return Color(c.r, c.g, c.b, Style.KIND_ROCK)
+		if spec.has("massif") and Massif.is_rocky(spec.massif, lair, p, up):
+			c = CaveMesh.ROCK.darkened(0.12 * noise)
 			return Color(c.r, c.g, c.b, Style.KIND_ROCK)
 	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 3.0:
 		c = PAVING
@@ -561,17 +565,28 @@ func _build_buildings() -> void:
 				_collide(body, piece[0], xf * (piece[1] as Transform3D))
 
 
-## Voûtes des cavernes (lair_catalog.gd « roof »).
+## Cavernes creusées dans une montagne (lair_catalog.gd « massif ») : voûte, bouche de grotte
+## et braseros. La collision de la roche retient la caméra ; on n'y marche pas.
 func _build_lair_roofs() -> void:
 	for lair: Dictionary in data.lairs:
 		var spec: Dictionary = LairCatalog.LAIRS[lair.kind]
-		if not spec.has("roof"):
+		if not spec.has("massif"):
 			continue
 		var centre := Vector3(lair.pos.x, lair.y, lair.pos.y)
 		var chunk := _chunk(centre)
-		for slab: Array in LairMesh.roof(chunk.mb, centre, lair.rot, spec):
-			var half: Vector3 = (slab[1] as Vector3) * 0.5
-			_collide_box(chunk.body, slab[0], -half, half)
+		var rock := ConcavePolygonShape3D.new()
+		rock.backface_collision = true
+		rock.set_faces(CaveMesh.build(chunk.mb, data, lair, spec))
+		_collide(chunk.body, rock, Transform3D.IDENTITY)
+		for at: Vector3 in CaveMesh.fires(data, lair, spec):
+			CaveMesh.brazier(chunk.mb, chunk.glow, at)
+			var light := OmniLight3D.new()
+			light.light_color = CaveMesh.FIRE_LIGHT
+			light.omni_range = CaveMesh.FIRE_RANGE
+			light.light_energy = CaveMesh.FIRE_ENERGY
+			light.light_specular = 0.0
+			light.position = at + Vector3.UP * 2.0
+			chunk.node.add_child(light)
 
 
 ## Bâtiment où l'on entre : maillage d'après son plan, collisions des mêmes murs.
