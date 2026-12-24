@@ -4,7 +4,7 @@ extends SceneTree
 ## à l'autre). Les durées dépendent de la machine : alterner les passes des deux versions.
 ## xvfb-run -a -s "-screen 0 1280x720x24" godot --audio-driver Dummy --rendering-driver opengl3 \
 ##     --resolution 1280x720 --fixed-fps 30 --path . -s tools/bench_view.gd -- \
-##     --seed=1 [--affichage=leger] [--frames=30] [--villages=2]
+##     --seed=1 [--affichage=leger] [--frames=30] [--villages=2] [--hour=22]
 
 const BotDirector := preload("res://src/bots/bot_director.gd")
 const CreatureDirector := preload("res://src/creatures/creature_director.gd")
@@ -16,6 +16,7 @@ var _main: Node
 var _camera: Camera3D
 var _frames := 30
 var _villages := 99
+var _hour := 11.0
 
 
 func _initialize() -> void:
@@ -41,6 +42,8 @@ func _run() -> void:
 			_frames = arg.get_slice("=", 1).to_int()
 		elif arg.begins_with("--villages="):
 			_villages = arg.get_slice("=", 1).to_int()
+		elif arg.begins_with("--hour="):
+			_hour = arg.get_slice("=", 1).to_float()
 	_main = load("res://src/main.tscn").instantiate()
 	_main.match_mode = "solo"
 	root.add_child(_main)
@@ -90,7 +93,7 @@ func _measure(sums: Dictionary, sort: String, from: Vector3, to: Vector3, data: 
 	var spot := Vector3(from.x, data.height_at(from.x, from.z), from.z)
 	_main.player.place(spot + Vector3.UP * 0.05, Vector3(to.x, spot.y, to.z))
 	me.pos = spot
-	var hour := 11.0
+	var hour := _hour
 	_main._ambience.freeze({"rain": 0.0, "fog": 0.0, "cloud": 0.25, "kind": "clair", "hour": hour,
 			"night": Weather.night_at_hour(hour)})
 	_camera.current = true

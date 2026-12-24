@@ -1,0 +1,144 @@
+extends RefCounted
+## Où brillent les lumières d'une île, et à quelles heures. Aucun nœud de scène : tout
+## découle de l'île (déjà bâtie) et de son numéro, par un tirage à part qui ne touche pas
+## à celui du générateur. Les maisons abandonnées, que seul le serveur connaît, ne comptent
+## pas : ici, toute maison de village passe pour habitée.
+
+const IslandData := preload("res://src/world/island_data.gd")
+const BuildingPlan := preload("res://src/world/building_plan.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const Settings := preload("res://src/view/light_settings.gd")
+const DeckPlan := preload("res://src/world/deck_plan.gd")
+
+const NORMALS: Array[Vector2] = BuildingPlan.NORMALS
+const ALWAYS := Vector2(-100.0, 100.0) ## un âtre brûle à toute heure
+
+
+## Heure du jour (0 à 24) en heure « du soir » (12 à 36).
+static func evening(hour: float) -> float:
+	return hour + 24.0 if hour < 12.0 else hour
+
+
+## De 0 (éteint) à 1, comme les shaders : at = (allumage, extinction).
+static func power(at: Vector2, late: float) -> float:
+	return smoothstep(at.x, at.x + Settings.FADE, late) * (1.0 - smoothstep(at.y, at.y + Settings.FADE, late))
+
+
+## {panes: [{pos, out: Vector3, size: Vector2, at: Vector2, color, home}],
+##  halos: [{kind, pos, at, phase}], pools: [{kind, pos, at, phase}],
+##  torches: [{xf, pos (flamme), at, phase}], fires: [{pos (au sol), at, phase}]}
+static func make(data: IslandData) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([data.seed_value, "lumieres"])
+	var out := {"panes": [], "halos": [], "pools": [], "torches": [], "fires": []}
+	var walls := {} # [village, côté] : pans de rempart debout
+	for b: Dictionary in data.buildings:
+		if b.kind == "town_wall":
+			walls[[b.ring, b.side]] = true
+	for k in data.buildings.size():
+		var b: Dictionary = data.buildings[k]
+		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+		if BuildingPlan.enterable(b.kind):
+			_home(out, rng, data, b, k, xf)
+		elif b.kind == "town_wall":
+			_town_wall(out, rng, b, xf, walls)
+		for spot: Array in Settings.WALL_TORCHES.get(b.kind, []):
+			var s: Vector3 = b.size
+			_torch(out, rng, xf, Vector3(spot[0] * s.x * 0.5, spot[1], spot[2] * s.z * 0.5), spot[2])
+	for lair: Dictionary in data.lairs:
+		var set_up := Settings.LAIR_FIRES
+		for degrees: float in set_up.angles:
+			var p: Vector2 = lair.pos + Vector2.from_angle(float(lair.rot) + deg_to_rad(degrees)) \
+					* float(lair.radius) * float(set_up.at)
+			var at := Vector3(p.x, data.height_at(p.x, p.y), p.y)
+			var hours := _nightfire(rng)
+			var phase := rng.randf() * TAU
+			out.fires.append({"pos": at, "at": hours, "phase": phase})
+			out.halos.append({"kind": "camp", "pos": at + Vector3.UP * 0.7, "at": hours, "phase": phase})
+			out.pools.append({"kind": "camp", "pos": at + Vector3.UP * 0.12, "at": hours, "phase": phase})
+	return out
+
+
+static func _nightfire(rng: RandomNumberGenerator) -> Vector2:
+	var set_up := Settings.NIGHTFIRE
+	return Vector2(rng.randf_range(set_up.on[0], set_up.on[1]), rng.randf_range(set_up.off[0], set_up.off[1]))
+
+
+static func _home(out: Dictionary, rng: RandomNumberGenerator, data: IslandData, b: Dictionary,
+		index: int, xf: Transform3D) -> void:
+	var style: Dictionary = HomeCatalog.HOMES[b.kind]
+	var plan := BuildingPlan.make(b)
+	for item: Dictionary in plan.furniture:
+		var at: Vector3 = xf * (item.box as AABB).get_center()
+		var floor_y: float = b.pos.y + BuildingPlan.FLOOR + 0.03
+		if item.kind == "hearth" or item.kind == "campfire":
+			var kind := "camp" if item.kind == "campfire" else "hearth"
+			var phase := rng.randf() * TAU
+			out.halos.append({"kind": kind, "pos": at + Vector3.UP * (0.3 if kind == "camp" else 0.0),
+					"at": ALWAYS if kind == "hearth" else _nightfire(rng), "phase": phase})
+			out.pools.append({"kind": kind, "pos": Vector3(at.x, floor_y, at.z),
+					"at": out.halos[-1].at, "phase": phase})
+	if plan.get("open", false):
+		return
+	if style.get("lamp", true): # la lanterne que dessine home_mesh.gd, à droite de la porte
+		var lamp := Vector3(float(plan.door_x) + float(plan.door_w) * 0.5 + 0.32,
+				float(plan.door_h) - 0.25, float(plan.door_z) + 0.3)
+		out.halos.append({"kind": "lantern", "pos": xf * lamp, "at": _nightfire(rng), "phase": rng.randf() * TAU})
+	if not b.has("village"):
+		return
+	var set_up := Settings.WINDOWS
+	var always: bool = b.kind in set_up.always
+	var tier: int = data.villages[b.village].tier
+	if not always and rng.randf() >= float(set_up.share[tier]):
+		return
+	var hours := Vector2(set_up.always_on, set_up.always_off)
+	if not always:
+		var off: Array = set_up.late_off if rng.randf() < float(set_up.late_share) else set_up.off
+		hours = Vector2(rng.randf_range(set_up.on[0], set_up.on[1]), rng.randf_range(off[0], off[1]))
+	var color: Color = set_up.colors[rng.randi_range(0, set_up.colors.size() - 1)]
+	var lit := 0
+	var count: int = plan.windows.size()
+	for n in count:
+		var w: Dictionary = plan.windows[n]
+		# Une maison qui veille montre au moins une fenêtre.
+		if not always and rng.randf() >= float(set_up.pane_share) and not (lit == 0 and n == count - 1):
+			continue
+		lit += 1
+		var side: int = w.side
+		var normal := Vector3(NORMALS[side].x, 0, NORMALS[side].y)
+		var mid: float = (w.lo + w.hi) * 0.5
+		var face := Vector3(w.at, mid, w.line) if side < 2 else Vector3(w.line, mid, w.at)
+		var direction := xf.basis * normal
+		# La vitre au creux du mur, le halo juste devant.
+		out.panes.append({"pos": xf * (face - normal * float(plan.wall) * 0.5), "out": direction,
+				"size": Vector2(w.w - 0.1, w.hi - w.lo), "at": hours, "color": color, "home": index})
+		out.halos.append({"kind": "window", "pos": xf * (face + normal * 0.15), "at": hours, "phase": rng.randf() * TAU})
+
+
+static func _town_wall(out: Dictionary, rng: RandomNumberGenerator, b: Dictionary, xf: Transform3D,
+		walls: Dictionary) -> void:
+	var set_up := Settings.TOWN_WALL
+	var sides: int = DeckPlan.WALL.sides
+	var half: Vector3 = b.size * 0.5
+	var gate := false
+	# Le bout +x d'un pan regarde le côté précédent de l'enceinte, le bout -x le suivant.
+	for end: int in [1, -1]:
+		if not walls.has([b.ring, posmod(int(b.side) - end, sides)]):
+			gate = true
+			for face: int in [1, -1]:
+				_torch(out, rng, xf, Vector3(end * set_up.gate_x * half.x, set_up.height, face * half.z), face)
+	if not gate and int(b.side) % int(set_up.every) == 0:
+		_torch(out, rng, xf, Vector3(0, set_up.height, half.z), 1)
+
+
+## local : point sur la face d'un mur ; face : 1 vers +z, -1 vers -z.
+static func _torch(out: Dictionary, rng: RandomNumberGenerator, xf: Transform3D, local: Vector3,
+		face: int) -> void:
+	var mount := xf * Transform3D(Basis(Vector3.UP, 0.0 if face > 0 else PI), local)
+	var flame := mount * Vector3(0, 0.42, 0.26)
+	var hours := _nightfire(rng)
+	var phase := rng.randf() * TAU
+	out.torches.append({"xf": mount, "pos": flame, "at": hours, "phase": phase})
+	out.halos.append({"kind": "torch", "pos": flame + Vector3.UP * 0.15, "at": hours, "phase": phase})
+	var foot := mount * Vector3(0, -local.y + 0.12, 1.1)
+	out.pools.append({"kind": "torch", "pos": foot, "at": hours, "phase": phase})
