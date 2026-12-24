@@ -290,6 +290,8 @@ func step() -> void:
 			_mist_damage(turns[k], spans[k])
 	_resolve(hp_before)
 	population.judge()
+	population.alarm.update(self)
+	population.routine.update(self)
 	_check_gates()
 	_update_awake()
 	population.update_awake(self)

@@ -17,6 +17,7 @@ const HEAD_TURN := deg_to_rad(40.0)
 const TURN_SPEED := 4.0     ## radians par seconde
 const GAZE_SECONDS := 0.3   ## sans rappel, il reprend son cap
 const HEAD_HEIGHT := 1.85
+const LYING_HEIGHT := 0.2 ## épaisseur d'un dormeur au-dessus du sol
 
 const BAR := 10 ## crans de la barre de vie du seigneur
 
@@ -31,6 +32,7 @@ var _gaze_left := 0.0
 var _turn := 0.0            ## écart actuel du corps au cap
 var _head_turn := 0.0
 var _lift := 0.0            ## debout sur une estrade
+var _sleeping := false      ## couché sur le dos
 
 
 func setup(info: Dictionary) -> void:
@@ -55,6 +57,7 @@ func setup(info: Dictionary) -> void:
 func apply(info: Dictionary) -> void:
 	super.apply(info)
 	_lift = info.get("lift", 0.0)
+	_sleeping = info.get("sleep", false)
 	if info.has("health") and not dying:
 		_show_health(info.health)
 
@@ -73,7 +76,7 @@ func _turn_to_gaze(delta: float) -> void:
 	var want := 0.0
 	var head_want := 0.0
 	_gaze_left -= delta
-	if _gaze_left > 0.0 and _speed < 0.3 and not dying:
+	if _gaze_left > 0.0 and _speed < 0.3 and not dying and not _sleeping:
 		var to := _gaze - position
 		if Vector2(to.x, to.z).length() > 0.2:
 			var off := angle_difference(rotation.y, atan2(-to.x, -to.z))
@@ -121,6 +124,21 @@ func _process(delta: float) -> void:
 			if _lift > 0.0:
 				_rig.position.y = _lift
 			_far.position.y = _lift
+			_far.rotation.x = 0.0
+			if _sleeping:
+				_lie_down()
+
+
+## Allongé sur le dos, immobile, les bras le long du corps.
+func _lie_down() -> void:
+	_rig.rotation = Vector3(PI * 0.5, 0, 0)
+	_rig.position = Vector3(0, LYING_HEIGHT, 0)
+	for k in 2:
+		_arms[k].rotation = Vector3.ZERO
+		_legs[k].rotation = Vector3.ZERO
+		_knees[k].rotation = Vector3.ZERO
+	_far.rotation.x = PI * 0.5
+	_far.position.y = LYING_HEIGHT
 
 
 func play_death() -> void:

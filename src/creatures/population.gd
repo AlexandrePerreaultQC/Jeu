@@ -13,6 +13,8 @@ const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Archery := preload("res://src/creatures/archery.gd")
+const Routine := preload("res://src/creatures/routine.gd")
+const Alarm := preload("res://src/creatures/alarm.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
 
@@ -30,6 +32,8 @@ var bosses: Array[Creature] = [] ## les mini-boss, dans l'ordre des repaires
 var casters: Array[Creature] = [] ## tout ce qui a des attaques annoncées (boss_moves.gd)
 var _yielded := false            ## la garnison s'est retirée devant la brume finale
 var rng := RandomNumberGenerator.new()
+var routine := Routine.new()     ## la journée des habitants
+var alarm := Alarm.new()         ## ce qu'ils font quand on se bat au village
 
 var _sim: WeakRef                ## MatchSim, qui nous détient
 var _cells := {}                 ## Vector2i -> Array des vivants
@@ -61,6 +65,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_newcomers(sim, reach)
 	_arm_guards()
 	rng.state = kept
+	routine.setup(sim, list, reach)
+	alarm.setup(sim, match_seed, list, reach)
 	_wake_all(sim, range(list.size()))
 
 
@@ -330,6 +336,10 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 				_infos[c.id]["air_t"] = c.tune_since
 			if c.lift > 0.0 and c.stats.has("post"):
 				_infos[c.id]["lift"] = c.lift
+			if c.asleep:
+				_infos[c.id]["sleep"] = true
+			if c.cowering:
+				_infos[c.id]["crouch"] = true
 			if c.stats.get("boss", false):
 				_infos[c.id]["health"] = c.hp / float(c.stats.hp)
 		out.append(_infos[c.id])
@@ -345,6 +355,14 @@ func _enter(c: Creature) -> void:
 	if not _cells.has(c.cell):
 		_cells[c.cell] = []
 	_cells[c.cell].append(c)
+
+
+## Pose une créature ailleurs, sans marcher : seulement quand personne ne peut le voir.
+func relocate(c: Creature, p: Vector2) -> void:
+	c.pos = Vector3(p.x, _sim.get_ref().ground.ground_y(p.x, p.y), p.y)
+	c.path = PackedVector2Array()
+	c.speed = 0.0
+	moved(c)
 
 
 ## À appeler après tout déplacement.
@@ -399,7 +417,7 @@ func _wake(c: Creature, humans: PackedVector3Array, anyone: PackedVector3Array) 
 		if p.distance_squared_to(c.pos) < BOT_WAKE * BOT_WAKE:
 			c.span_ticks = Rules.SLEEP_TICKS
 			break
-	if c.foe != 0: # en chasse, même loin de tous
+	if c.foe != 0 or c.duty in ["ring", "look"]: # en chasse ou en alerte, même loin de tous
 		c.span_ticks = Rules.SLEEP_TICKS
 
 
@@ -425,7 +443,8 @@ func seen(f: Fighter, radius: float, except: Creature = null) -> bool:
 	if sim.is_hidden(f):
 		return false
 	for c in near(f.pos, radius):
-		if c != except and c.is_resident() and not c.stats.get("outlaw", false) and _notices(c, f, sim):
+		if c != except and c.is_resident() and not c.asleep and not c.stats.get("outlaw", false) \
+				and _notices(c, f, sim):
 			return true
 	return false
 

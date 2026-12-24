@@ -29,6 +29,7 @@ signal boss_warded ## mon coup, porté de hors du repaire, a à peine porté
 signal boss_yielded ## la garnison quitte la salle du trône devant la brume
 signal boss_warned(id: int, move: String, zones: Array, seconds: float) ## une attaque s'annonce
 signal boss_din(id: int, pos: Vector3, kind: String) ## fracas d'un combat, parfois lointain
+signal bell_rung(pos: Vector3) ## la cloche d'un village sonne
 signal traded ## un échange est conclu
 signal crime_seen(crime: String) ## « theft » ou « assault » : on devient recherché
 signal forgiven ## les gardes ont oublié
@@ -76,7 +77,8 @@ var feats := {} ## mes compteurs pour les défis, reçus avec eux
 ## shield, weapons, slot}
 var allies := {}
 ## Animaux et habitants proches : id -> {id, kind, pos, heading, speed, weapon, armor,
-## shield, guard, stagger, rider (numéro du cavalier, 0 sinon)}
+## shield, guard, stagger, rider (numéro du cavalier, 0 sinon)}, et au besoin sleep (couché)
+## ou crouch (à l'abri)
 var creatures := {}
 ## Coffres ouverts proches : numéro -> true (chests.gd).
 var open_chests := {}
@@ -294,6 +296,8 @@ func _read_event(e: Dictionary) -> void:
 		"din":
 			_kinds[e.id] = e.kind
 			boss_din.emit(e.id, e.pos, e.kind)
+		"bell":
+			bell_rung.emit(e.pos)
 		"traded":
 			traded.emit()
 		"forgiven":

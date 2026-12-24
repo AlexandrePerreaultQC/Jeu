@@ -141,7 +141,7 @@ func speaker(id: int) -> Dictionary:
 
 ## Libre de parler : vivant, à pied, ne se battant pas. Un cri est permis à qui court.
 func free_to_talk(info: Dictionary, cry := false) -> bool:
-	if info.get("rider", 0) != 0 or info.get("stagger", false) or info.get("guard", false):
+	if info.get("sleep", false) or info.get("rider", 0) != 0 or info.get("stagger", false) or info.get("guard", false):
 		return false
 	if _busy.get(info.id, -INF) > _clock:
 		return false
@@ -152,7 +152,7 @@ func free_to_talk(info: Dictionary, cry := false) -> bool:
 ## lui ou tout près, sans mur ; accroupi de plus près ; caché, jamais. as_witness : juge
 ## comme le serveur juge un témoin, que la nuit, le temps et la hauteur ne gênent pas.
 func perceives(info: Dictionary, reach: float, as_witness := false) -> bool:
-	if not _alive or _client.me.get("hidden", false):
+	if not _alive or _client.me.get("hidden", false) or info.get("sleep", false):
 		return false
 	var to := Vector2(_me.x - info.pos.x, _me.z - info.pos.z)
 	var low := Rules.CROUCH_WITNESS if _crouched else 1.0
