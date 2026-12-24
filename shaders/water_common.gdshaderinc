@@ -8,6 +8,9 @@ uniform bool detail = true;
 
 uniform vec3 foam_color : source_color = vec3(0.93, 0.97, 0.97);
 uniform float foam_cell = 0.85;
+uniform vec3 foam_night : source_color = vec3(0.72, 0.70, 0.64);
+uniform float rain_ripple = 0.55;
+uniform float night = 0.0;
 uniform float detail_near = 70.0;
 uniform float detail_far = 420.0;
 uniform float glint_sharp = 140.0;

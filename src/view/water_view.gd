@@ -11,7 +11,7 @@ const WakeShader := preload("res://shaders/wake.gdshader")
 const SEA_SIZE := 40000.0
 const WAKE_LIFT := 0.035
 
-var _materials: Array[ShaderMaterial] = [] ## mer et rivières : ceux qui reflètent le ciel
+var _materials: Array[ShaderMaterial] = [] ## mer, rivières et sillages : accordés au ciel
 
 
 ## detail : facettes animées, rides de pluie et écume des piles (pas en affichage léger).
@@ -34,7 +34,8 @@ func setup(data: IslandData, detail: bool) -> void:
 		_build_wakes(data)
 
 
-## sky : horizon, top (Color), dir (vers l'astre), color (Color), glint (0 à 1), rain (0 à 1).
+## sky : horizon, top (Color), dir (vers l'astre), color (Color), glint (0 à 1), rain (0 à 1),
+## night (0 à 1).
 func set_sky(sky: Dictionary) -> void:
 	for material in _materials:
 		material.set_shader_parameter("sky_horizon", sky.horizon)
@@ -43,6 +44,7 @@ func set_sky(sky: Dictionary) -> void:
 		material.set_shader_parameter("glint_color", sky.color)
 		material.set_shader_parameter("glint", sky.glint)
 		material.set_shader_parameter("rain", sky.rain)
+		material.set_shader_parameter("night", sky.night)
 
 
 func _water_material(shader: Shader, settings: Dictionary, heights: Texture2D, detail: bool) -> ShaderMaterial:
@@ -160,46 +162,131 @@ static func _surface_height(island: IslandData, x: float, z: float) -> float:
 
 ## Une nappe d'écume par pile qui trempe : contour et sillage vers l'aval, en un seul maillage.
 func _build_wakes(data: IslandData) -> void:
+	var wakes := wake_triangles(data)
+	var points: PackedVector3Array = wakes.points
+	if points.is_empty():
+		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var count := 0
-	for bridge: Dictionary in data.bridges:
-		var xf := Transform3D(Basis(Vector3.UP, bridge.rot), bridge.pos)
-		var flow := _flow_at(data, bridge.pos) # x, z : sens ; y : pente
-		# Les piles sont des voiles dans le sens du courant (axe z du pont).
-		var down := xf.basis.z
-		if down.x * flow.x + down.z * flow.z < 0.0:
-			down = -down
-		var side := xf.basis.x
-		for end: float in [-1.0, 1.0]:
-			var at: Vector3 = xf * Vector3(end * float(bridge.length) * 0.5 * Settings.PIER_AT, 0, 0)
-			var level: float = bridge.pos.y - 0.9 # surface de la rivière sous le pont
-			if data.height_at(at.x, at.z) > level - 0.05:
-				continue
-			var length := IslandData.BRIDGE_HALF_WIDTH - 0.2
-			var reach := Settings.PIER_HALF + Settings.WAKE_SIDE
-			var corners: Array[Vector2] = [Vector2(-reach, -length - Settings.WAKE_UP),
-					Vector2(reach, -length - Settings.WAKE_UP), Vector2(reach, length + Settings.WAKE_DOWN),
-					Vector2(-reach, length + Settings.WAKE_DOWN)]
-			for k: int in [0, 1, 2, 0, 2, 3]:
-				var c := corners[k]
-				var p := at + side * c.x + down * c.y
-				p.y = level + flow.y * c.y + WAKE_LIFT
-				st.set_normal(Vector3.UP)
-				st.set_uv(c)
-				st.set_uv2(Vector2(Settings.PIER_HALF, length))
-				st.add_vertex(p)
-			count += 1
-	if count == 0:
-		return
+	for k in points.size():
+		st.set_normal(Vector3.UP)
+		st.set_uv(wakes.uvs[k])
+		st.set_uv2(Vector2(Settings.PIER_HALF, wakes.half_length))
+		st.add_vertex(points[k])
 	var material := ShaderMaterial.new()
 	material.shader = WakeShader
 	material.render_priority = 1
 	for key: String in Settings.WAKE:
 		material.set_shader_parameter(key, Settings.WAKE[key])
+	material.set_shader_parameter("trail_length", Settings.WAKE_DOWN)
+	_materials.append(material)
 	var mesh := st.commit()
 	mesh.surface_set_material(0, material)
 	_add(mesh, "Sillages")
+
+
+## Les triangles de l'écume : « points » (trois par triangle), « uvs » (travers, aval) et
+## « half_length » (demi-longueur d'une pile). La nappe est découpée en petites cases dont
+## chaque sommet est posé sur le ruban de la rivière ; là où le sol sort de l'eau, où le
+## ruban s'arrête ou se casse, et près du tablier, il n'y a pas d'écume.
+static func wake_triangles(data: IslandData) -> Dictionary:
+	var points := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var half_length := IslandData.BRIDGE_HALF_WIDTH - 0.2
+	var reach := Settings.PIER_HALF + Settings.WAKE_SIDE
+	var front := -half_length - Settings.WAKE_UP
+	var back := half_length + Settings.WAKE_DOWN
+	var columns := ceili(reach * 2.0 / Settings.WAKE_CELL)
+	var rows := ceili((back - front) / Settings.WAKE_CELL)
+	var ribbons: Array[PackedVector3Array] = []
+	for river: Dictionary in data.rivers:
+		ribbons.append(river_ribbon(data, river))
+	for bridge: Dictionary in data.bridges:
+		var xf := Transform3D(Basis(Vector3.UP, bridge.rot), bridge.pos)
+		var flow := _flow_at(data, bridge.pos)
+		# Les piles sont des voiles dans le sens du courant (axe z du pont).
+		var down := xf.basis.z
+		if down.x * flow.x + down.z * flow.z < 0.0:
+			down = -down
+		var side := xf.basis.x
+		var near := _triangles_near(ribbons, bridge.pos, float(bridge.length) * 0.5 + back + reach)
+		var ceiling: float = bridge.pos.y - Settings.WAKE_UNDER_DECK
+		for end: float in [-1.0, 1.0]:
+			var at: Vector3 = xf * Vector3(end * float(bridge.length) * 0.5 * Settings.PIER_AT, 0, 0)
+			var grid: Array[Vector3] = []
+			var grid_uv: Array[Vector2] = []
+			for r in rows + 1:
+				for c in columns + 1:
+					var q := Vector2(lerpf(-reach, reach, c / float(columns)), lerpf(front, back, r / float(rows)))
+					var p := at + side * q.x + down * q.y
+					p.y = _wake_height(data, near, p.x, p.z, ceiling)
+					grid.append(p)
+					grid_uv.append(q)
+			for r in rows:
+				for c in columns:
+					var i := r * (columns + 1) + c
+					for tri: Array in [[i, i + 1, i + columns + 2], [i, i + columns + 2, i + columns + 1]]:
+						if _wake_fits(data, near, ceiling, grid[tri[0]], grid[tri[1]], grid[tri[2]]):
+							for k: int in tri:
+								points.append(grid[k])
+								uvs.append(grid_uv[k])
+	return {"points": points, "uvs": uvs, "half_length": half_length}
+
+
+## Hauteur de l'écume en (x, z), ou -INF s'il n'y a pas d'eau libre à cet endroit.
+static func _wake_height(data: IslandData, triangles: PackedVector3Array, x: float, z: float,
+		ceiling: float) -> float:
+	var water := surface_at(triangles, x, z)
+	if water - _surface_height(data, x, z) < Settings.WAKE_MIN_DEPTH or water > ceiling:
+		return -INF
+	return water + WAKE_LIFT
+
+
+## Le triangle reste posé sur l'eau : ses milieux sont vérifiés comme ses sommets.
+static func _wake_fits(data: IslandData, triangles: PackedVector3Array, ceiling: float,
+		a: Vector3, b: Vector3, c: Vector3) -> bool:
+	if a.y == -INF or b.y == -INF or c.y == -INF:
+		return false
+	for p: Vector3 in [(a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5, (a + b + c) / 3.0]:
+		if absf(_wake_height(data, triangles, p.x, p.z, ceiling) - p.y) > Settings.WAKE_TOLERANCE:
+			return false
+	return true
+
+
+## Les triangles des rubans (trois points chacun) à moins de « radius » de p.
+static func _triangles_near(ribbons: Array[PackedVector3Array], p: Vector3, radius: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for ribbon in ribbons:
+		@warning_ignore("integer_division")
+		for k in ribbon.size() / 3 - 1:
+			var middle := ribbon[k * 3 + 1]
+			if Vector2(middle.x - p.x, middle.z - p.z).length() > radius + 8.0:
+				continue
+			for s in 2:
+				var a := k * 3 + s
+				out.append_array([ribbon[a], ribbon[a + 3], ribbon[a + 4], ribbon[a], ribbon[a + 4], ribbon[a + 1]])
+	return out
+
+
+## Surface affichée de la rivière en (x, z) : le plus haut des triangles qui couvrent le
+## point, -INF hors de l'eau.
+static func surface_at(triangles: PackedVector3Array, x: float, z: float) -> float:
+	var best := -INF
+	var p := Vector2(x, z)
+	for k in range(0, triangles.size(), 3):
+		var a := Vector2(triangles[k].x, triangles[k].z)
+		var ab := Vector2(triangles[k + 1].x, triangles[k + 1].z) - a
+		var ac := Vector2(triangles[k + 2].x, triangles[k + 2].z) - a
+		var area := ab.cross(ac)
+		if absf(area) < 0.000001:
+			continue
+		var u := (p - a).cross(ac) / area
+		var w := ab.cross(p - a) / area
+		if u < -0.001 or w < -0.001 or u + w > 1.001:
+			continue
+		best = maxf(best, triangles[k].y + (triangles[k + 1].y - triangles[k].y) * u
+				+ (triangles[k + 2].y - triangles[k].y) * w)
+	return best
 
 
 ## Courant au plus près de p : (x, pente vers l'aval, z).

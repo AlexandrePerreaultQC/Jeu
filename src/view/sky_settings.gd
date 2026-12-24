@@ -52,7 +52,7 @@ const MOMENTS := {
 		"ambient": Color(0.34, 0.46, 0.78), "ambient_energy": 0.36,
 		"fill": Color(0.30, 0.42, 0.80), "fill_energy": 0.09,
 		"glow": Color(0.30, 0.42, 0.66), "glow_strength": 0.25,
-		"cloud": Color(0.17, 0.22, 0.36), "cloud_shade": Color(0.055, 0.07, 0.14),
+		"cloud": Color(0.14, 0.18, 0.30), "cloud_shade": Color(0.10, 0.13, 0.23),
 		"fog": Color(0.10, 0.155, 0.28), "scatter": 0.0,
 	},
 }

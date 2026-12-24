@@ -15,7 +15,13 @@ uniform float flow_speed = 1.7;
 uniform float foam_edge = 0.13;
 uniform float streaks = 0.16;
 uniform float streak_tone = 0.4;
-uniform float rapids = 0.22;
+uniform float rapids = 0.0;
+uniform float far_tilt = 0.15;
+uniform float foam_jitter = 0.22;
+uniform float foam_opacity = 0.75;
+uniform vec2 lane_size = vec2(0.75, 3.4);
+uniform float steep_streaks = 0.25;
+uniform float wobble = 0.4;
 
 varying vec2 flow;
 varying float steep;
@@ -37,8 +43,8 @@ void fragment() {
 	float twinkle = 0.0;
 	if (detail) {
 		vec2 centre;
-		vec4 f = facet(q + vec2(sin(q.y * 0.7) * 0.4, sin(q.x * 0.9) * 0.4), facet_size, TIME * 0.6, centre);
-		vec2 local = f.xy * wave_height * facet_size * mix(0.15, 1.0, near);
+		vec4 f = facet(q + vec2(sin(q.y * 0.7), sin(q.x * 0.9)) * wobble, facet_size, TIME * 0.6, centre);
+		vec2 local = f.xy * wave_height * facet_size * mix(far_tilt, 1.0, near);
 		vec2 along = normalize(flow + vec2(0.00001));
 		slope = vec2(-along.y, along.x) * local.x + along * local.y;
 		crest = (f.z + (f.w - 0.5) * 0.5) * near;
@@ -48,26 +54,27 @@ void fragment() {
 	color *= 1.0 + crest * wave_tone;
 
 	// Filets d'écume étirés dans le courant, plus nombreux en eau vive.
-	vec2 lane = vec2(q.x / 0.75, q.y / 3.4);
+	vec2 lane = q / lane_size;
 	lane.y += hash(vec2(floor(lane.x), 7.0));
 	vec2 id = floor(lane);
 	vec2 inside = fract(lane) - 0.5;
-	float line = step(hash(id), streaks + steep * 0.25)
+	float line = step(hash(id), streaks + steep * steep_streaks)
 			* step(abs(inside.x + (hash(id + 5.0) - 0.5) * 0.4) * 3.5 + abs(inside.y) * 1.25, 0.6);
-	color = mix(color, foam_color, line * streak_tone * near);
+	vec3 froth = mix(foam_color, foam_night, night);
+	color = mix(color, froth, line * streak_tone * near);
 
 	float bits = shard(q, TIME) * near + 0.5 * (1.0 - near);
-	float foam = step(depth + (bits - 0.5) * 0.22, foam_edge);
-	foam = max(foam, step(1.0 - steep * rapids, bits));
+	float foam = step(depth + (bits - 0.5) * foam_jitter, foam_edge);
+	foam = max(foam, step(1.0 - steep * rapids, bits) * step(0.0001, steep * rapids));
 	if (detail && rain > 0.0 && far < ripple_range) {
-		foam = max(foam, ripples(world.xz, TIME) * 0.6 * (1.0 - far / ripple_range));
+		foam = max(foam, ripples(world.xz, TIME) * rain_ripple * (1.0 - far / ripple_range));
 	}
 
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 	vec3 seen = normalize(CAMERA_POSITION_WORLD - world);
 	vec4 sky_part = mirror(seen, n, twinkle);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	ALBEDO = mix(color * (1.0 - sky_part.w), foam_color, foam * 0.75);
+	ALBEDO = mix(color * (1.0 - sky_part.w), froth, foam * foam_opacity);
 	EMISSION = sky_part.xyz * (1.0 - foam);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

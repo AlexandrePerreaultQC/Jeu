@@ -160,7 +160,7 @@ func _apply(state: Dictionary, time: float) -> void:
 	# L'eau reflète ce ciel-là, et l'astre tant que les nuages ne le cachent pas.
 	_view.water.set_sky({"horizon": low, "top": now.top, "dir": _view.sun.basis.z, "color": disc,
 			"glint": smoothstep(0.0, 0.8, strength) * (1.0 - grey) * (Sky3D.MOON_GLINT if is_moon else 1.0),
-			"rain": state.rain})
+			"rain": state.rain, "night": night})
 
 	var env := _view.environment
 	var ambient: Color = now.ambient
