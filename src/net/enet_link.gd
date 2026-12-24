@@ -17,6 +17,7 @@ var _until := 0     ## instant d'abandon tant que la liaison n'est pas ouverte
 var _opened := false
 var _certificate: X509Certificate ## null en clair
 var _attempt_until := 0
+var _retry_at := 0 ## > 0 : liaison abandonnée, à recommencer à cet instant
 var retries := 0 ## liaisons recommencées avant d'aboutir
 var _waiting: Array[Dictionary] = [] ## gestes faits avant d'être connecté
 
@@ -72,7 +73,7 @@ func is_open() -> bool:
 
 func send(msg: Dictionary) -> void:
 	if not is_open():
-		if str(msg.get("k")) == "act" and (_peer != null or _fetch != null):
+		if str(msg.get("k")) == "act" and (_peer != null or _fetch != null or _retry_at > 0):
 			_waiting.append(msg)
 		return
 	var move := str(msg.get("k")) == "move"
@@ -98,6 +99,13 @@ func poll() -> Array[Dictionary]:
 		elif now > _until:
 			_fail("Ce code ne correspond pas à la salle de cet hôte" if _fetch.wrong
 					else "Hôte injoignable : salle fermée, port non ouvert ou pare-feu")
+		return out
+	if _retry_at > 0:
+		if now > _until:
+			_fail("Hôte injoignable : salle fermée, port non ouvert ou pare-feu")
+		elif now >= _retry_at:
+			_retry_at = 0
+			_open() # un paquet perdu ou dans le désordre peut faire échouer le chiffrement
 		return out
 	if _peer == null:
 		return out
@@ -125,7 +133,8 @@ func poll() -> Array[Dictionary]:
 	elif down or now > _attempt_until:
 		retries += 1
 		_peer.close()
-		_open() # un paquet perdu ou dans le désordre peut faire échouer le chiffrement
+		_peer = null
+		_retry_at = now + NetRules.RETRY_MS
 	return out
 
 
@@ -136,6 +145,7 @@ func _fail(reason: String) -> void:
 
 
 func close() -> void:
+	_retry_at = 0
 	if _fetch != null:
 		_fetch.close()
 		_fetch = null

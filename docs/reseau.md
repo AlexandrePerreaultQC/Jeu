@@ -5,7 +5,7 @@ Demande d'Alexandre : « héberger un serveur où des gens puissent se joindre d
 ## Ce qui se passe
 
 1. **H · Héberger en réseau** : le jeu fabrique une clé, un certificat et un secret (en mémoire seulement, nouveaux à chaque salle), écoute les ports UDP **7777 et 7778** et demande à la box de les ouvrir (UPnP, dans un fil, bail de 6 h ; les box sans durée limitée reçoivent une redirection permanente). Ils sont refermés en fermant la salle ou le jeu ; après un plantage, au bout du bail (jamais pour une box sans bail : l'enlever à la main).
-2. La salle affiche le code (34 signes) et un bouton **Copier le code**. L'adresse du code est, dans l'ordre : celle saisie par l'hôte, l'adresse publique annoncée par la box (aucun service web tiers), l'adresse Radmin VPN (26.x), l'adresse du réseau local.
+2. La salle affiche le code (34 signes) et un bouton **Copier le code**. L'adresse du code est, dans l'ordre : celle saisie par l'hôte, l'adresse publique annoncée par la box (aucun service web tiers), l'adresse Radmin VPN (26.x), l'adresse du réseau local. Avec une adresse locale (ou aucune), l'écran dit **réseau local seulement** ; une adresse mal saisie est signalée. Le champ « Adresse » de l'invité n'est jamais prérempli (le code collé, lui, est gardé après un échec).
 3. **N · Rejoindre une partie** : nom, code collé. Le champ « Adresse » remplace celle du code (même réseau, Radmin).
 4. L'hôte lance la partie. 16 humains au plus (bots pour le reste), Solo ou Duo.
 
@@ -14,7 +14,7 @@ Si la box ne suffit pas, l'écran dit pourquoi : UPnP désactivé ou absent, ref
 ## Ce qui est protégé, et ce qui ne l'est pas
 
 - Toute la partie et le secret passent en **DTLS** (ENet). Le certificat est public : il est servi en clair sur le port 7778, et l'invité ne l'accepte que si son empreinte (SHA-256, 64 bits) est celle du code, puis n'a confiance qu'en lui. Un intermédiaire ne peut ni lire ni se faire passer pour l'hôte, **à condition que le code lui-même n'ait pas été intercepté ou modifié** : le donner en message privé.
-- Sans le bon secret (40 bits), on n'entre pas ; cinq essais faux bloquent l'adresse cinq minutes.
+- Sans le bon secret (40 bits), on n'entre pas ; cinq essais faux bloquent l'adresse cinq minutes (l'écran le dit). Le certificat est servi 10 fois par seconde au plus à une même adresse, 200 en tout.
 - Non protégé : qui a le code peut entrer et connaît l'adresse de l'hôte ; l'hôte voit celle des invités ; l'hôte peut tricher ; un malveillant qui connaît l'adresse peut encombrer le port (le jeu limite connexions et débit, pas le réseau) ; le serveur sans salle (`server_main.gd`, développement) reste en clair et sans code.
 
 ## Pendant et après la partie
@@ -35,7 +35,7 @@ Si la box ne suffit pas, l'écran dit pourquoi : UPnP désactivé ou absent, ref
 | --- | --- |
 | Messages piégés, objets, tableaux, emboîtements, textes géants | la forme binaire est vérifiée avant tout décodage (`src/net/codec.gd`) ; jamais d'objets |
 | Déluge de messages | seau à jetons par pair, puis expulsion (`enet_host.gd`) |
-| Trop de connexions | 16 joueurs, 4 places de refus, 8 par adresse ; expulsé s'il ne se présente pas en 8 s |
+| Trop de connexions | 16 joueurs, 8 connexions par adresse, 32 non présentées (le plus ancien part), expulsé après 8 s sans se présenter ; 1000 places de réserve pour les connexions jamais achevées |
 | Faux ordres de salle | seul l'hôte, relié sans réseau, choisit le mode et lance (`room.gd`) |
 | Noms truqués | lettres, chiffres et `- _ ' .`, 16 caractères, doublons numérotés (`names.gd`) |
 | Gestes et valeurs inventés | listes et bornes (`match_server.gd`) |
@@ -46,6 +46,7 @@ Ces contrôles de position valent aussi hors ligne : `tests/claims_test.gd` vér
 
 ### Limites connues
 
+- ENet garde jusqu'à 30 s une demande de connexion jamais achevée, sans la signaler au jeu (ni limite par adresse possible). Les 1000 places de réserve arrêtent l'essai simple, pas un malveillant qui envoie un millier de demandes en quelques secondes : plus personne n'entre tant qu'il insiste (les joueurs déjà entrés restent).
 - Arbres, rochers, puits et petits décors ne sont pas contrôlés : un tricheur pourrait les traverser. Les grandes boîtes sont rentrées de 60 cm (les murs d'angle peuvent être rognés d'autant).
 - Un tricheur peut flotter à environ 2 m du sol ou de son dernier appui ; la visée et les gestes automatiques (robot de visée) ne sont pas détectés.
 - ENet accepte de gros paquets avant que le jeu les rejette (Godot ne permet pas de baisser ce plafond) : un malveillant peut faire consommer de la mémoire et du débit, pas exécuter quoi que ce soit.

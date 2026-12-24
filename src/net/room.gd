@@ -44,6 +44,7 @@ var mode := Rules.DEFAULT_MODE
 var members: Array[Dictionary] = []
 var crowned := 0                    ## pair du gagnant précédent (couronne), 0 sinon
 var secret := ""                    ## secret du code d'invitation ; "" : entrée libre
+var max_waiting := NetRules.MAX_WAITING
 
 var _local: HostLink
 var _waiting := {}   ## pair -> instant de connexion, pas encore présenté
@@ -82,9 +83,8 @@ func member(peer: int) -> Dictionary:
 
 
 func _accept(id: int) -> void:
-	if _blocked(_gates[id].address):
-		kick(id)
-		return
+	if _waiting.size() >= max_waiting:
+		kick(_waiting.keys()[0]) # le plus ancien : un vrai joueur se présente tout de suite
 	_waiting[id] = _now
 
 
@@ -96,7 +96,9 @@ func _blocked(address: String) -> bool:
 ## Le secret du code, comparé sans indice de durée ; les échecs sont comptés par adresse.
 func _right_secret(from: int, key: Variant) -> bool:
 	var address: String = _gates[from].address
-	if typeof(key) == TYPE_STRING and not _blocked(address) and Secure.same(secret, key):
+	if _blocked(address):
+		return false # réessayer ne prolonge pas le blocage
+	if typeof(key) == TYPE_STRING and Secure.same(secret, key):
 		return true
 	var seen: Dictionary = _bad.get(address, {"count": 0, "until": 0})
 	if _now >= seen.until:
@@ -186,7 +188,7 @@ func _hello(from: int, msg: Dictionary) -> void:
 	var why := ""
 	# Le secret d'abord : sans lui, on n'apprend rien de la salle.
 	if from != LOCAL and secret != "" and not _right_secret(from, msg.get("key")):
-		why = "code"
+		why = "blocked" if _blocked(_gates[from].address) else "code"
 	elif version != NetRules.PROTOCOL:
 		why = "version"
 	elif state != State.LOBBY:

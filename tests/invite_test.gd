@@ -112,7 +112,11 @@ func _run() -> void:
 			_port = arg.substr(7).to_int()
 	_test_codes()
 	_test_mapper()
+	_test_late_close()
 	_test_room()
+	_test_half_open()
+	_test_beacon()
+	_test_screens()
 	for player in _players:
 		player.close()
 	_room.close()
@@ -191,6 +195,145 @@ func _test_mapper() -> void:
 	_check(box.mapped.is_empty(), "port ouvert après la fermeture : %s" % box.mapped)
 
 
+## Fermeture pendant que le fil finit : la redirection gardée est tout de même retirée.
+class SlowEnd extends "res://src/net/port_mapper.gd":
+	func _work() -> Dictionary:
+		var result := super._work()
+		OS.delay_msec(300)
+		return result
+
+
+func _test_late_close() -> void:
+	var box := Box.new()
+	var mapper := SlowEnd.new(func() -> Box: return box)
+	mapper.open([7777] as Array[int])
+	var end := Time.get_ticks_msec() + 2000
+	while box.mapped.is_empty() and Time.get_ticks_msec() < end:
+		OS.delay_msec(2)
+	OS.delay_msec(50) # le fil a pris sa décision mais n'est pas fini
+	mapper.close()
+	mapper.wait()
+	_check(box.mapped.is_empty(), "fermé pendant la fin du fil : %s" % box.mapped)
+
+
+## Une demande de connexion ENet que personne n'achèvera.
+func _connect_packet(k: int) -> PackedByteArray:
+	var b := StreamPeerBuffer.new()
+	b.big_endian = true
+	b.put_u16(0x8FFF)
+	b.put_u16(1)
+	b.put_u8(0x82)
+	b.put_u8(0xFF)
+	b.put_u16(1)
+	b.put_u16(k)
+	b.put_u16(0xFFFF)
+	for v: int in [1392, 65536, 3, 0, 0, 5000, 2, 2, 1000 + k, 0]:
+		b.put_u32(v)
+	return b.data_array
+
+
+## Une seule session chiffrée et des dizaines de demandes inachevées : les amis entrent.
+func _test_half_open() -> void:
+	var identity := Secure.identity()
+	var secret := Invite.new_secret()
+	_room = Room.new()
+	_players.clear()
+	if not _check(_room.open(_port + 2, {"secret": secret.hex_encode(), "identity": identity}) == OK,
+			"ouverture"):
+		return
+	_players.append(RoomClient.new(_room.local_link(), "Hôtesse", ""))
+	var udp := PacketPeerUDP.new()
+	udp.connect_to_host("127.0.0.1", _port + 2)
+	var dtls := PacketPeerDTLS.new()
+	dtls.connect_to_peer(udp, "x", TLSOptions.client_unsafe())
+	_check(_wait(func() -> bool:
+			dtls.poll()
+			return dtls.get_status() == PacketPeerDTLS.STATUS_CONNECTED), "session d'attaque")
+	for k in 100:
+		dtls.put_packet(_connect_packet(k))
+		if k % 10 == 9:
+			_wait(func() -> bool: return false, 0.05)
+	var friend := _join(Invite.encode("127.0.0.1", _port + 2, secret, identity.print))
+	_check(_wait(func() -> bool: return friend.players.size() == 2, 12.0),
+			"100 connexions inachevées empêchent un ami d'entrer")
+	dtls.disconnect_from_peer()
+	# Reliés mais jamais présentés : leur nombre est plafonné, le plus ancien part.
+	_room.max_waiting = 2
+	var idle: Array[ENetMultiplayerPeer] = []
+	for k in 4:
+		var peer := ENetMultiplayerPeer.new()
+		peer.create_client("127.0.0.1", _port + 2)
+		peer.host.dtls_client_setup("x", TLSOptions.client_unsafe())
+		idle.append(peer)
+		_wait(func() -> bool:
+				for other in idle:
+					if other.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
+						other.poll()
+				return false, 0.6)
+	var alive := idle.map(func(o: ENetMultiplayerPeer) -> bool:
+		return o.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED)
+	_check(_room._waiting.size() == 2 and alive == [false, false, true, true],
+			"plafond : %d en attente, %s" % [_room._waiting.size(), alive])
+	for peer in idle:
+		peer.close()
+	for player in _players:
+		player.close()
+	_players.clear()
+	_room.close()
+
+
+## Le certificat : quelques réponses par seconde et par adresse, pas plus.
+func _test_beacon() -> void:
+	var identity := Secure.identity()
+	var beacon := Secure.Beacon.new()
+	_check(beacon.listen(_port + 4, identity.pem) == OK, "certificat : écoute")
+	var asking: Array[PacketPeerUDP] = []
+	var request := Secure.MAGIC.to_utf8_buffer()
+	request.resize(NetRules.CERT_REQUEST)
+	for k in NetRules.CERT_PER_ADDRESS * 3:
+		var udp := PacketPeerUDP.new()
+		udp.connect_to_host("127.0.0.1", _port + 4)
+		udp.put_packet(request)
+		asking.append(udp)
+	OS.delay_msec(50)
+	beacon.poll(5000)
+	OS.delay_msec(50)
+	var got := 0
+	for udp in asking:
+		got += udp.get_available_packet_count()
+		udp.close()
+	_check(got == NetRules.CERT_PER_ADDRESS, "%d certificats à une seule adresse" % got)
+	beacon.close()
+
+
+## Les écrans : adresse jamais préremplie, code gardé, portée du code dite à l'hôte.
+func _test_screens() -> void:
+	_check(PortMapper.reach("93.184.216.34") == "internet" and PortMapper.reach("192.168.1.4") == "local"
+			and PortMapper.reach("") == "local" and PortMapper.reach("26.1.2.3") == "radmin", "portée")
+	var screen: CanvasLayer = load("res://src/ui/lobby_screen.gd").new()
+	root.add_child(screen)
+	screen.show_form(false)
+	_check(screen._address_field.text == "", "adresse préremplie")
+	screen._code_field.text = "ABCDE-FGHJK"
+	screen.submit(false)
+	screen.show_waiting("…")
+	screen.show_form(false, "échec")
+	_check(screen._code_field.text == "ABCDE-FGHJK", "code perdu après un échec")
+	screen.queue_free()
+	var main: Node = load("res://src/main.tscn").instantiate()
+	root.add_child(main)
+	main.host_game("Hôtesse", _port + 6)
+	main.lobby.show_room([], 0, "solo", _port + 6)
+	for case: Array in [["192.168.1.20", "RÉSEAU LOCAL SEULEMENT"], ["93.184.999", "mal saisie"],
+			["93.184.216.34", "Code pour Internet"], ["26.4.5.6", "Radmin"]]:
+		main._on_address_typed(case[0])
+		var status: String = main.lobby._room.status.text
+		_check(case[1] in status, "« %s » : %s" % [case[0], status])
+		_check((case[0] == "93.184.999") == ("mal saisie" in status), "signalement : %s" % status)
+	main.leave_network()
+	main.queue_free()
+
+
 func _test_room() -> void:
 	var identity := Secure.identity()
 	var secret := Invite.new_secret()
@@ -218,11 +361,14 @@ func _test_room() -> void:
 	# Mauvais secret : refusé, puis l'adresse est bloquée, même avec le bon.
 	for k in NetRules.BAD_CODES:
 		var guess := _join(code, "0000000000")
-		_check(_wait(func() -> bool: return guess.over()) and guess.refused == "code",
+		var expected := "blocked" if k == NetRules.BAD_CODES - 1 else "code"
+		_check(_wait(func() -> bool: return guess.over()) and guess.refused == expected,
 				"mauvais secret : « %s »" % guess.refused)
 		guess.close()
 	var late := _join(code)
-	_check(_wait(func() -> bool: return late.over()) and _room.members.size() == 2,
+	_check(_wait(func() -> bool: return late.over()) and late.refused == "blocked"
+			and str(NetRules.BLOCK_MS / 60000) + " minutes" in NetRules.REFUSALS.blocked
+			and _room.members.size() == 2,
 			"adresse non bloquée après %d essais" % NetRules.BAD_CODES)
 	_check(not friend.over() and friend.players.size() == 2, "l'ami déjà entré est coupé")
 	_room.close()

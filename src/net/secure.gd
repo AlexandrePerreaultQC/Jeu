@@ -43,6 +43,7 @@ class Beacon extends RefCounted:
 	var _reply: PackedByteArray
 	var _second := 0
 	var _sent := 0
+	var _by_address := {} ## adresse -> réponses pendant cette seconde
 
 	func listen(port: int, pem: PackedByteArray) -> Error:
 		_reply = MAGIC.to_utf8_buffer() + pem
@@ -56,13 +57,18 @@ class Beacon extends RefCounted:
 			@warning_ignore("integer_division")
 			_second = now / 1000
 			_sent = 0
+			_by_address.clear()
 		while _server.is_connection_available():
 			var peer := _server.take_connection()
 			var asked := peer.get_packet()
 			if _sent < NetRules.CERT_PER_SECOND and asked.size() >= maxi(NetRules.CERT_REQUEST,
 					_reply.size()) and asked.slice(0, MAGIC.length()).get_string_from_ascii() == MAGIC:
-				_sent += 1
-				peer.put_packet(_reply)
+				var from := peer.get_packet_ip()
+				var had: int = _by_address.get(from, 0)
+				if had < NetRules.CERT_PER_ADDRESS:
+					_by_address[from] = had + 1
+					_sent += 1
+					peer.put_packet(_reply)
 			peer.close()
 
 	func close() -> void:

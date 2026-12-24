@@ -15,7 +15,7 @@ Une personne héberge (son ordinateur sert de serveur). Les autres n'installent 
 ## Héberger
 
 1. Choisissez **H · Héberger en réseau**, tapez votre nom, gardez le port 7777, **Créer la salle**.
-2. Attendez la ligne **« Port ouvert : vos amis peuvent vous rejoindre par Internet. »**
+2. Attendez la ligne **« Port ouvert : vos amis peuvent vous rejoindre par Internet. »** Si l'écran dit **« RÉSEAU LOCAL SEULEMENT »**, ne donnez pas encore le code à un ami à distance : voir « Si le message est rouge ».
 3. Cliquez **Copier le code** et envoyez-le à vos amis **en message privé** (il contient votre adresse Internet et le mot de passe de la salle : ne le publiez pas).
 4. Quand tous les noms sont là, **Lancer la partie**.
 
@@ -54,7 +54,8 @@ C'est nécessaire si le message parle de **CGNAT** ou de « double box » et que
 | « Hôte injoignable » | La salle est-elle ouverte ? Pare-feu de l'hôte (voir plus haut) ? Message rouge chez l'hôte ? |
 | « Code d'invitation incomplet » | Recopiez tout le code, avec le bouton. |
 | « Ce code ne correspond pas à la salle » | Code d'une ancienne salle : demandez le nouveau. |
-| « Code d'invitation refusé » | Même chose. Après 5 refus, attendre 5 minutes. |
+| « Code d'invitation refusé » | Même chose. |
+| « Trop de codes refusés » | Attendez 5 minutes, puis collez le code de la salle actuelle. |
 | « Version du jeu différente » | Tout le monde reprend le même fichier que l'hôte. |
 | « Une partie est déjà en cours » | Attendez la fin. |
 | Ça saccade | L'hôte ferme les téléchargements et la vidéo en continu ; câble plutôt que Wi-Fi. |

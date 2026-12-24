@@ -27,6 +27,7 @@ var _ports: Array[int] = []
 var _thread: Thread
 var _lock := Mutex.new()
 var _wanted := true
+var _settled := false ## le fil a gardé ses redirections : c'est à close() de les retirer
 var _upnp: Object
 var _mapped: Array[int] = []
 
@@ -56,9 +57,10 @@ func poll() -> bool:
 func close() -> void:
 	_lock.lock()
 	var first := _wanted
+	var settled := _settled
 	_wanted = false
 	_lock.unlock()
-	if first and (_thread == null or not _thread.is_alive()):
+	if first and (settled or _thread == null or not _thread.is_alive()):
 		if _thread != null:
 			_thread.wait_to_finish()
 		_thread = Thread.new()
@@ -69,6 +71,13 @@ func wait() -> void:
 	if _thread != null:
 		_thread.wait_to_finish()
 		_thread = null
+
+
+## Jusqu'où porte un code avec cette adresse : "internet", "radmin" ou "local" (ou aucune).
+static func reach(address: String) -> String:
+	if address.begins_with(NetRules.RADMIN_PREFIX):
+		return "radmin"
+	return "internet" if public_address(address) else "local"
 
 
 ## Privée, partagée (CGNAT, 100.64/10) ou absente : personne n'entrerait par là.
@@ -86,6 +95,7 @@ func _work() -> Dictionary:
 	var result := _map()
 	_lock.lock()
 	var wanted := _wanted
+	_settled = wanted and result.why == ""
 	_lock.unlock()
 	if not wanted or result.why != "":
 		_remove() # fermé entre-temps, ou inutile

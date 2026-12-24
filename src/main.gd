@@ -82,7 +82,7 @@ var upnp_enabled := false     ## toucher à la box : le jeu seulement, jamais un
 var upnp_factory := Callable() ## à la place de la classe UPNP (tests, images)
 var _mapper: PortMapper       ## ports ouverts sur la box pour la salle
 var _closing: Array[PortMapper] = [] ## en train de refermer
-var _invite := {}             ## {secret, print, typed} : de quoi écrire le code
+var _invite := {}             ## {secret, print, typed, wrong} : de quoi écrire le code
 var _hosted: Dictionary = {} ## île et partie préparées par l'hôte, pas encore montrées
 var _start_seed := 1
 var _link: RefCounted
@@ -333,7 +333,7 @@ func host_game(player_name: String, port := NetRules.DEFAULT_PORT) -> void:
 		return
 	room = opened
 	_room_port = port
-	_invite = {"secret": secret, "print": identity.print, "typed": ""}
+	_invite = {"secret": secret, "print": identity.print, "typed": "", "wrong": ""}
 	if upnp_enabled:
 		for old in _closing: # sa fermeture ne doit pas emporter la nouvelle ouverture
 			old.wait()
@@ -376,45 +376,60 @@ func join_game(player_name: String, address: String, port := NetRules.DEFAULT_PO
 func invite_code() -> String:
 	if room == null:
 		return ""
-	var address: String = _invite.typed
-	if address == "" and _mapper != null and _mapper.ok:
-		address = _mapper.external
-	if address == "":
-		var local := LobbyScreen.local_addresses()
-		for found: String in IP.get_local_addresses():
-			if found.begins_with("26.") and found.count(".") == 3:
-				address = found
-		if address == "" and not local.is_empty():
-			address = local[0]
-	return Invite.encode(address, _room_port, _invite.secret, _invite.print)
+	return Invite.encode(_invite_address(), _room_port, _invite.secret, _invite.print)
+
+
+func _invite_address() -> String:
+	if _invite.typed != "":
+		return _invite.typed
+	if _mapper != null and _mapper.ok:
+		return _mapper.external
+	for found: String in IP.get_local_addresses():
+		if found.begins_with(NetRules.RADMIN_PREFIX) and found.count(".") == 3:
+			return found
+	var local := LobbyScreen.local_addresses()
+	return "" if local.is_empty() else local[0]
 
 
 func _on_address_typed(text: String) -> void:
 	if room == null:
 		return
 	var typed := text.strip_edges()
-	_invite.typed = typed if typed.is_valid_ip_address() and typed.count(".") == 3 else ""
+	var valid := typed.is_valid_ip_address() and typed.count(".") == 3
+	_invite.typed = typed if valid else ""
+	_invite.wrong = "" if valid else typed
 	_show_invite()
 
 
-## Le code et l'état de la box, sur l'écran de l'hôte.
+## Le code, jusqu'où il porte et l'état de la box, sur l'écran de l'hôte.
 func _show_invite() -> void:
 	if room == null or lobby == null:
 		return
-	var port_text := "%d et %d" % [_room_port, _room_port + NetRules.CERT_PORT_OFFSET]
-	var status := "Box non interrogée : vos amis entrent par le même réseau ou Radmin VPN."
-	var trouble := false
-	var waiting := _mapper != null and not _mapper.done
-	if waiting:
-		status = "Ouverture du port sur votre box…"
-	elif _mapper != null and _mapper.ok:
-		status = "Port ouvert : vos amis peuvent vous rejoindre par Internet."
-	elif _mapper != null:
-		trouble = true
-		status = "%s\nRedirigez les ports UDP %s vers ce PC dans la box, puis saisissez votre " \
-				% [PortMapper.FAILURES[_mapper.why], port_text] \
-				+ "adresse publique ci-dessous. En secours : Radmin VPN (guide « jouer avec amis »)."
-	lobby.show_invite("" if waiting else invite_code(), status, trouble)
+	if _mapper != null and not _mapper.done:
+		lobby.show_invite("", "Ouverture du port sur votre box…", false)
+		return
+	var ports := "%d et %d" % [_room_port, _room_port + NetRules.CERT_PORT_OFFSET]
+	var failed := _mapper != null and not _mapper.ok
+	var reach := PortMapper.reach(_invite_address())
+	var lines := PackedStringArray()
+	if _invite.wrong != "":
+		lines.append("Adresse « %s » mal saisie (quatre nombres séparés par des points, sans port) : "
+				% _invite.wrong + "elle n'est pas dans le code.")
+	if reach == "local":
+		lines.append("RÉSEAU LOCAL SEULEMENT : ce code ne marche pas par Internet. Saisissez "
+				+ "ci-dessous votre adresse publique (ou Radmin VPN), puis Entrée.")
+	elif reach == "radmin":
+		lines.append("Code pour Radmin VPN : vos amis doivent avoir rejoint votre réseau Radmin.")
+	elif _invite.typed == "" and _mapper != null and _mapper.ok:
+		lines.append("Port ouvert : vos amis peuvent vous rejoindre par Internet.")
+	else:
+		lines.append("Code pour Internet : il marche si les ports UDP %s sont redirigés vers ce PC."
+				% ports)
+	if failed:
+		lines.append("%s Redirigez les ports UDP %s vers ce PC dans la box, ou utilisez Radmin VPN "
+				% [PortMapper.FAILURES[_mapper.why], ports] + "(guide « jouer avec amis »).")
+	lobby.show_invite(invite_code(), "\n".join(lines),
+			failed or reach == "local" or _invite.wrong != "")
 
 
 func _close_ports() -> void:

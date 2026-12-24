@@ -4,7 +4,10 @@ extends RefCounted
 const PROTOCOL := 7            ## à augmenter quand les messages ou les îles changent
 const DEFAULT_PORT := 7777
 const MAX_PLAYERS := 16        ## humains, hôte compris ; les places restantes : des bots
-const SPARE := 4               ## connexions en plus, le temps de refuser poliment
+## Places ENet en plus : refuser poliment, et surtout absorber les demandes de connexion
+## jamais achevées, qu'ENet garde jusqu'à 30 s sans les signaler au jeu (4095 au plus).
+const SPARE := 1000
+const MAX_WAITING := 32         ## reliés mais pas encore présentés ; au-delà, le plus ancien part
 const PER_ADDRESS := 8         ## connexions au plus depuis une même adresse
 
 ## Partie par Internet (docs/reseau.md).
@@ -15,13 +18,16 @@ const KEY_BITS := 2048
 const CERT_NAME := "jeu-ile"   ## nom du certificat fabriqué à chaque salle
 const CERT_PORT_OFFSET := 1    ## le certificat (public) est servi sur le port suivant
 const CERT_REQUEST := 1200     ## octets d'une demande, au moins autant que la réponse
-const CERT_PER_SECOND := 40    ## réponses au plus, toutes adresses confondues
+const CERT_PER_SECOND := 200   ## réponses au plus, toutes adresses confondues
+const CERT_PER_ADDRESS := 10    ## réponses au plus par seconde à une même adresse
 const CERT_RETRY_MS := 400     ## entre deux demandes (un paquet peut se perdre)
+const RETRY_MS := 500          ## pause avant de recommencer un chiffrement
 const CONNECT_MS := 20000      ## pour joindre l'hôte avant d'abandonner
 const ATTEMPT_MS := 6000       ## un chiffrement qui n'aboutit pas est recommencé (paquets perdus)
 const CLOSE_MS := 700          ## attente, au plus, des accusés de réception à la fermeture
 const BAD_CODES := 5           ## mauvais secrets d'une même adresse avant de la bloquer
 const BLOCK_MS := 300000       ## durée du blocage
+const RADMIN_PREFIX := "26."   ## adresses données par Radmin VPN
 const UPNP_WAIT_MS := 2000     ## attente de la réponse de la box
 const UPNP_LEASE_S := 21600    ## la box referme d'elle-même le port au bout de 6 h
 const UPNP_NAME := "Battle royale sur l'ile"
@@ -62,4 +68,6 @@ const REFUSALS := {
 	"running": "Une partie est déjà en cours : réessayez à la fin",
 	"version": "Version du jeu différente de celle de l'hôte",
 	"code": "Code d'invitation refusé : demandez à l'hôte le code de cette salle",
+	"blocked": "Trop de codes refusés : attendez 5 minutes avant de réessayer, " \
+			+ "avec le code de la salle actuelle",
 }

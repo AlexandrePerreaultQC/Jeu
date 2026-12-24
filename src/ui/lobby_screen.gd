@@ -32,6 +32,8 @@ var _box: VBoxContainer
 var _name_field: LineEdit
 var _address_field: LineEdit
 var _code_field: LineEdit
+var _typed_code := ""    ## gardés pour les rendre après un échec
+var _typed_address := ""
 ## La salle affichée, mise à jour sur place ({} hors de la salle) : ses boutons restent les
 ## mêmes d'une annonce à l'autre, sinon un clic pendant un changement serait perdu.
 var _room := {}
@@ -93,7 +95,7 @@ static func parse_override(text: String) -> Array:
 
 static func load_prefs() -> Dictionary:
 	var read: Variant = LocalFile.read(PREFS, 1024)
-	var prefs := {"name": "", "address": ""}
+	var prefs := {"name": ""}
 	if typeof(read) == TYPE_DICTIONARY:
 		for key: String in prefs:
 			if typeof(read.get(key)) == TYPE_STRING:
@@ -103,7 +105,6 @@ static func load_prefs() -> Dictionary:
 
 ## Saisie avant d'héberger (host) ou de rejoindre.
 func show_form(host: bool, error := "") -> void:
-	var kept := _code_field.text if is_instance_valid(_code_field) else ""
 	_clear()
 	var prefs := load_prefs()
 	_line("Héberger une partie" if host else "Rejoindre une partie", 44, TEXT)
@@ -112,12 +113,14 @@ func show_form(host: bool, error := "") -> void:
 	_code_field = null
 	if not host:
 		_line("Code d'invitation de l'hôte", 20, FADED)
-		_code_field = _field(kept, "XXXXX-XXXXX-…", 100)
+		_code_field = _field(_typed_code, "XXXXX-XXXXX-…", 100)
 		_button("Coller le code").pressed.connect(func() -> void:
 			_code_field.text = DisplayServer.clipboard_get().strip_edges().left(100))
 	_line("Port (%d en principe)" % NetRules.DEFAULT_PORT if host
 			else "Adresse (laisser vide, sauf même réseau ou Radmin VPN)", 20, FADED)
-	_address_field = _field(str(NetRules.DEFAULT_PORT) if host else prefs.address,
+	# Jamais l'adresse d'une autre soirée : elle remplacerait celle du code.
+	_address_field = _field(str(NetRules.DEFAULT_PORT) if host
+			else (_typed_address if error != "" else ""),
 			str(NetRules.DEFAULT_PORT) if host else "vide : celle du code", 110)
 	var go := _button("Créer la salle" if host else "Rejoindre")
 	go.pressed.connect(submit.bind(host))
@@ -132,6 +135,9 @@ func show_form(host: bool, error := "") -> void:
 func submit(host: bool) -> void:
 	var name := _name_field.text
 	var code := "" if host else _code_field.text.strip_edges()
+	if not host:
+		_typed_code = code
+		_typed_address = _address_field.text
 	var target: Array = ["", _address_field.text.to_int()] if host \
 			else parse_override(_address_field.text)
 	if host and (target[1] <= 1023 or target[1] >= 65535):
@@ -143,8 +149,6 @@ func submit(host: bool) -> void:
 	if save_prefs:
 		var prefs := load_prefs()
 		prefs.name = name
-		if not host:
-			prefs.address = _address_field.text
 		LocalFile.write(PREFS, prefs)
 	submitted.emit(host, name, target[0], target[1], code)
 
@@ -246,7 +250,7 @@ func _build_invite() -> void:
 	_room.status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_room.status.custom_minimum_size.x = 900.0
 	_room.typed = _field("", "Adresse publique (ou Radmin), puis Entrée",
-			15)
+			40)
 	_room.typed.visible = false
 	_room.typed.text_submitted.connect(address_typed.emit)
 	_room.typed.focus_exited.connect(func() -> void: address_typed.emit(_room.typed.text))
