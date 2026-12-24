@@ -4,13 +4,12 @@ extends Node
 ## à suivre l'allié en duo (docs/apres-mort.md).
 
 const MatchClient := preload("res://src/net/match_client.gd")
+const Controls := preload("res://src/player/controls.gd")
 
 const SMOOTH := 12.0 ## la caméra rejoint le combattant suivi (par seconde)
 const JUMP := 15.0   ## au-delà, elle saute directement à lui
-const WATCH_KEY := KEY_V
-## Boutons et touches : sens du changement de combattant.
-const STEP_BUTTONS := {MOUSE_BUTTON_LEFT: 1, MOUSE_BUTTON_RIGHT: -1}
-const STEP_KEYS := {KEY_RIGHT: 1, KEY_LEFT: -1}
+## Commandes et sens du changement de combattant.
+const STEPS := {"attack": 1, "right": 1, "block": -1, "left": -1}
 
 var _client: MatchClient
 var _player: Node3D
@@ -57,15 +56,16 @@ func toggle() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _client == null or _client.me.alive or _client.winner_id != 0:
 		return
+	if Controls.hit(event, "watch"):
+		if _hud.can_watch():
+			toggle()
+		return
+	if event is InputEventMouseButton and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
 	var step := 0
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == WATCH_KEY:
-			if _hud.can_watch():
-				toggle()
-			return
-		step = STEP_KEYS.get(event.keycode, 0)
-	elif event is InputEventMouseButton and event.pressed \
-			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		step = STEP_BUTTONS.get(event.button_index, 0)
+	for action: String in STEPS:
+		if Controls.hit(event, action):
+			step = STEPS[action]
+			break
 	if step != 0 and not _client.watch.is_empty() and not _hud.show_results:
 		_client.request_watch(step)

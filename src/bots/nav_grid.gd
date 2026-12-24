@@ -30,6 +30,7 @@ var decks := Decks.new()
 var _walk := PackedByteArray()     ## 1 : case praticable
 var _moves := PackedByteArray()    ## bit k : le pas dans la direction k est permis
 var _offsets := PackedInt32Array([1, -1, N, -N, N + 1, N - 1, -N + 1, -N - 1])
+var _steps: Array[PackedInt32Array] = [] ## « _moves » -> décalages des pas permis
 var _steep := PackedByteArray()
 var _closed := PackedByteArray()
 var _blocked := PackedByteArray()
@@ -46,6 +47,13 @@ var _building := false
 func setup(island: IslandData) -> void:
 	data = island
 	gates_open = false
+	_steps.resize(256)
+	for mask in 256:
+		var steps := PackedInt32Array()
+		for k in 8:
+			if mask & (1 << k):
+				steps.append(_offsets[k])
+		_steps[mask] = steps
 	_fields.clear()
 	_pending.clear()
 	_building = false
@@ -303,14 +311,12 @@ func _expand(budget: int) -> bool:
 	while head < tail and head < stop:
 		var c := _queue[head]
 		head += 1
-		var m := _moves[c]
-		for k in 8:
-			if m & (1 << k):
-				var n := c + _offsets[k]
-				if _next[n] == -1:
-					_next[n] = c
-					_queue[tail] = n
-					tail += 1
+		for offset: int in _steps[_moves[c]]:
+			var n := c + offset
+			if _next[n] == -1:
+				_next[n] = c
+				_queue[tail] = n
+				tail += 1
 	_head = head
 	_tail = tail
 	return head >= tail

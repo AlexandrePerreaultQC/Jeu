@@ -1,6 +1,7 @@
 extends RefCounted
 ## Conduit les animaux et les habitants éveillés : écrit seulement leurs intentions.
 
+const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const Brain := preload("res://src/creatures/creature_brain.gd")
@@ -25,6 +26,8 @@ func setup(match_sim: MatchSim, grid: NavGrid) -> void:
 func update() -> void:
 	brain.paths_left = PATHS_PER_TICK
 	boss_brain.paths_left = PATHS_PER_TICK
+	brain.any_wanted = sim.fighters.any(func(f: Fighter) -> bool: return f.alive and f.wanted)
+	boss_brain.any_wanted = brain.any_wanted
 	for c in sim.population.list:
 		if c.span_ticks == 0 or (c.span_ticks > 1 and c.engaged_until <= sim.time
 				and (sim.tick + 1 + c.id) % c.span_ticks != 0):

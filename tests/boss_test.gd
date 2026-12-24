@@ -239,11 +239,16 @@ func _test_peeking() -> void:
 		for way: Array in [[ThroneHall.HALF - 0.4, ThroneHall.HALF + 0.4],
 				[ThroneHall.HALF - depth - 0.6, ThroneHall.HALF + 0.4],
 				[ThroneHall.HALF - depth - 0.6, ThroneHall.OUTER + 0.8]]:
-			var result := Duel.peek(Duel.arena(_data, _seed), weapon, way[0], way[1], false, 60.0)
-			_check(not result.won and result.lowest > 0.7, "va-et-vient %s %s : %s" % [weapon, way, result])
+			# Trois essais : le nombre de coups d'un seul dépend trop du hasard de la partie.
+			var hits := 0
+			for n in 3:
+				var result := Duel.peek(Duel.arena(_data, _seed + n), weapon, way[0], way[1], false, 60.0)
+				_check(not result.won and result.lowest > 0.7,
+						"va-et-vient %s %s : %s" % [weapon, way, result])
+				hits += result.hits
 			# Sans coup porté, l'essai ne prouverait rien.
 			if way[0] < ThroneHall.HALF - depth:
-				_check(result.hits > 0, "va-et-vient %s %s : aucun coup porté" % [weapon, way])
+				_check(hits > 0, "va-et-vient %s %s : aucun coup porté" % [weapon, way])
 
 
 ## Tout est annoncé, assez longtemps ; il rattrape qui recule, punit qui reste collé et

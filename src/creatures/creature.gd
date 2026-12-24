@@ -11,6 +11,9 @@ const SETTLE_SECONDS := 20.0       ## avant de reprendre ses promenades
 var stats: Dictionary              ## sa ligne du catalogue
 var home := Vector2.ZERO
 var group := 0                     ## bande d'animaux, ou village
+var ward := Vector2.INF            ## « laisse » (leash.gd) : milieu du village gardé, INF sinon
+var ward_reach := 0.0              ## distance de ce milieu où il abandonne
+var returning := false             ## attaché : il regagne son poste après un adversaire
 var village := -1
 var foe := 0                       ## numéro de l'adversaire, 0 sinon
 var deals: Array[Dictionary] = []  ## échanges proposés par un marchand (trading.gd)

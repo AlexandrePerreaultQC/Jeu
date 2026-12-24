@@ -9,6 +9,9 @@ extends Node3D
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Player := preload("res://src/player/player.gd")
+const Controls := preload("res://src/player/controls.gd")
+const Interaction := preload("res://src/player/interaction.gd")
+const ControlsPanel := preload("res://src/ui/controls_panel.gd")
 const Hud := preload("res://src/ui/hud.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
@@ -94,6 +97,7 @@ var _lights: LightsView ## fenêtres, torches et feux du soir
 var _wildlife: WildlifeView ## oiseaux, fumée, insectes : décor, chez ce joueur seulement
 var _sound: SoundSystem
 var _sound_panel: SoundPanel
+var _controls_panel: ControlsPanel
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
 var _loading_label: Label
@@ -128,6 +132,9 @@ func _ready() -> void:
 	add_child(_sound_panel)
 	_sound_panel.changed.connect(_sound.set_values)
 	_sound_panel.settled.connect(_sound.save)
+	_controls_panel = ControlsPanel.new()
+	add_child(_controls_panel)
+	_controls_panel.closed.connect(_on_controls_closed)
 	var seed_value := _random_seed()
 	var address := ""
 	var code := ""
@@ -161,8 +168,10 @@ func _ready() -> void:
 	# Un outil ou un test qui charge la scène lui-même n'a pas d'écran à passer.
 	ask_mode = ask_mode or (not asked and mode == Mode.OFFLINE and get_tree().current_scene == self)
 	_keep_saves = get_tree().current_scene == self
+	_controls_panel.keep_saves = _keep_saves
 	upnp_enabled = upnp_enabled or _keep_saves
 	if _keep_saves:
+		Controls.load_saved()
 		crown_memory = Crown.load_memory()
 		records = Records.load_records()
 		challenges = Challenges.load_state()
@@ -246,14 +255,19 @@ func _show_menu(seed_value: int) -> void:
 		net.focus_mode = Control.FOCUS_NONE
 		net.pressed.connect(show_network_form.bind(entry[1]))
 		box.add_child(net)
-	var volume := Button.new()
-	volume.text = SoundPanel.BUTTON_TEXT
-	volume.add_theme_font_size_override("font_size", 24)
-	volume.custom_minimum_size = Vector2(420, 52)
-	volume.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	volume.focus_mode = Control.FOCUS_NONE
-	volume.pressed.connect(_show_sound)
-	box.add_child(volume)
+	var settings := HBoxContainer.new() # côte à côte : tout doit tenir à l'écran
+	settings.add_theme_constant_override("separation", 14)
+	settings.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(settings)
+	for entry: Array in [[SoundPanel.BUTTON_TEXT, _show_sound],
+			[ControlsPanel.BUTTON_TEXT, _controls_panel.open]]:
+		var button := Button.new()
+		button.text = entry[0]
+		button.add_theme_font_size_override("font_size", 24)
+		button.custom_minimum_size = Vector2(303, 52)
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(entry[1])
+		settings.add_child(button)
 	_add_display_buttons(box)
 	var speech := Button.new()
 	speech.text = TalkSettings.label(talk)
@@ -530,6 +544,7 @@ func leave_network(why := "") -> void:
 	_link = null
 	_hosted = {}
 	_free_island()
+	_controls_panel.close()
 	_challenge_panel.close()
 	_wardrobe.close()
 	_loading.visible = false
@@ -610,6 +625,7 @@ func _online_process(delta: float) -> void:
 ## Génère l'île (et, chez l'hôte, la partie) dans le fil.
 func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, humans: int) -> void:
 	lobby.visible = false
+	_controls_panel.close()
 	_wardrobe.close()
 	_loading.visible = true
 	_loading_label.text = "Génération de l'île…"
@@ -685,6 +701,7 @@ func new_island(seed_value: int) -> void:
 
 
 func _leave_island() -> void:
+	_controls_panel.close()
 	_challenge_panel.close()
 	_wardrobe.close()
 	_sound_panel.close()
@@ -734,7 +751,16 @@ func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: St
 	return {"data": island, "map": map, "server": host}
 
 
+## En refermant les commandes, les écrans à boutons gardent la souris.
+func _on_controls_closed() -> void:
+	if (_hud != null and _hud.at_end()) \
+			or (training and server != null and (server as TrainingServer).lesson_state().finished):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
 func _process(delta: float) -> void:
+	if player != null: # en partie, le jeu continue : mon personnage s'arrête
+		player.input_blocked = _controls_panel.visible
 	_update_ambience(delta)
 	if _notice.visible and Time.get_ticks_msec() > _confirm_until:
 		_notice.visible = false
@@ -779,6 +805,7 @@ func _physics_process(delta: float) -> void:
 			and not (training and (server as TrainingServer).lesson_state().finished)
 	player.healing = me.heal_left > 0.0
 	player.combat = me.duplicate()
+	player.pickable = Interaction.can_pick(me, client.loot.values(), player.global_position)
 	var seen := client.bodies()
 	player.targets = seen # avant aim_direction() : la visée s'y règle
 	if player.controls_enabled:
@@ -874,9 +901,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud.can_choose = mode == Mode.OFFLINE
 	_hud.training = training
 	if mode == Mode.ONLINE:
-		_hud.restart_help = "R (deux fois) : " + ("arrêter la partie" if room != null else "quitter")
-		_hud.replay_hint = "R : ramener tout le monde à la salle" if room != null \
-				else "Retour à la salle d'attente dans un instant — R : quitter"
+		_hud.restart_help = "{restart} (deux fois) : " + ("arrêter la partie" if room != null else "quitter")
+		_hud.replay_hint = "{restart} : ramener tout le monde à la salle" if room != null \
+				else "Retour à la salle d'attente dans un instant — {restart} : quitter"
 	_hud.extra_choices = [[TrainingServer.MODE, "Entraînement"]]
 	_hud.mode_chosen.connect(_on_mode_chosen)
 	_hud.challenges_requested.connect(_show_challenges)
@@ -1037,7 +1064,6 @@ func _build_notice() -> void:
 	layer.layer = 5
 	add_child(layer)
 	_notice = Label.new()
-	_notice.text = "Partie en cours : appuyez encore sur R pour l'abandonner"
 	_notice.visible = false
 	_notice.add_theme_font_size_override("font_size", 28)
 	_notice.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -1069,6 +1095,8 @@ func _restart_pressed() -> void:
 			and client.winner_id == 0
 	if playing and Time.get_ticks_msec() > _confirm_until:
 		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
+		_notice.text = "Partie en cours : appuyez encore sur %s pour l'abandonner" \
+				% Controls.label("restart")
 		_notice.visible = true
 		return
 	_next_island()
@@ -1081,8 +1109,8 @@ func _leave_pressed() -> void:
 		return
 	if client.winner_id == 0 and Time.get_ticks_msec() > _confirm_until:
 		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
-		_notice.text = "Appuyez encore sur R pour arrêter la partie (retour à la salle)" \
-				if room != null else "Appuyez encore sur R pour quitter la partie"
+		_notice.text = Controls.fill("Appuyez encore sur {restart} pour arrêter la partie (retour à la salle)" \
+				if room != null else "Appuyez encore sur {restart} pour quitter la partie")
 		_notice.visible = true
 		return
 	_notice.visible = false
@@ -1100,8 +1128,13 @@ func _toggle_mute() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo \
-			and (event.keycode == SoundSettings.MUTE_KEY or event.physical_keycode == SoundSettings.MUTE_KEY):
+	# F2 : depuis l'écran de départ comme en partie (le jeu continue derrière).
+	if event is InputEventKey and event.pressed and not event.echo and not _loading.visible \
+			and (event.keycode == Controls.MENU_KEY or event.physical_keycode == Controls.MENU_KEY) \
+			and (lobby == null or not lobby.visible):
+		_controls_panel.open()
+		return
+	if Controls.hit(event, "mute"):
 		_toggle_mute()
 		return
 	# La liste des défis s'ouvre depuis les écrans de départ et de fin seulement.
@@ -1123,8 +1156,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			and (event.keycode == SoundPanel.KEY or event.physical_keycode == SoundPanel.KEY):
 		_show_sound()
 		return
-	if event is InputEventKey and event.pressed and not event.echo \
-			and (event.keycode == KEY_R or event.physical_keycode == KEY_R):
+	if Controls.hit(event, "restart"):
 		_restart_pressed()
 
 

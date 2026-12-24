@@ -13,6 +13,7 @@ func _tests() -> void:
 	_test_claims()
 	_test_saddle_limits()
 	_test_rider_on_foot_rules()
+	_test_shooting()
 	_test_blows()
 	_test_charge()
 	_test_fall()
@@ -134,7 +135,7 @@ func _test_saddle_limits() -> void:
 	_run_for(0.3)
 	_check(f.heal_left == 0.0 and f.roll_left == 0.0 and _server.sim.loot.has(item) and not f.guard,
 			"soin, roulade, garde ou ramassage en selle")
-	_check(f.draw < 0.0 and f.arrows == 10, "tir à l'arc en selle")
+	_check(f.draw >= 0.0 and f.aiming and f.arrows == 10, "on ne bande ni ne vise en selle")
 	# Monter abandonne un soin en cours.
 	f = _arena()
 	_put(f, Vector2.ZERO)
@@ -170,6 +171,59 @@ func _test_rider_on_foot_rules() -> void:
 	f.intent.move_dir = Vector3.ZERO
 	_run_for(4.0)
 	_check(not f.crouched and not _server.sim.is_hidden(f), "cavalier accroupi ou caché")
+
+
+## Arc et arbalète en selle : le trait part de la hauteur en selle, et s'écarte plus au
+## galop. Avec une autre arme, pas de garde.
+func _test_shooting() -> void:
+	for weapon: String in ["bow", "crossbow"]:
+		for gallop: bool in [false, true]:
+			var f := _rider("horse", 1)
+			f.weapons[0] = weapon
+			f.arrows = 5
+			var events: Array[Dictionary] = []
+			var height := 0.0 ## du départ, au-dessus des pieds
+			for k in 40:
+				f.intent.aim = Vector3.RIGHT
+				f.intent.block = true
+				f.intent.attack = k < 24
+				f.intent.run = gallop
+				f.intent.move_dir = Vector3.RIGHT if gallop else Vector3.ZERO
+				if gallop: # un humain avance par les positions qu'il propose
+					f.intent.has_claim = true
+					f.intent.claim = _at(Vector2(f.pos.x + float(Riding.stats("horse").run) * Rules.TICK, f.pos.z))
+				_server.sim.step()
+				for e: Dictionary in _server.sim.events:
+					if e.t == "arrow":
+						events.append(e)
+						height = (e.from as Vector3).y - f.pos.y
+			_check(events.size() == 1 and f.arrows == 4, "%s en selle : %d trait(s)" % [weapon, events.size()])
+			if events.is_empty():
+				continue
+			_check(absf(height - Rules.SHOT_HEIGHT - float(Riding.stats("horse").saddle)) < 0.05,
+					"%s : départ à %.2f m" % [weapon, height])
+			var straight := Rules.zeroed(Vector3.RIGHT, events[0].speed)
+			var off: float = rad_to_deg((events[0].dir as Vector3).angle_to(straight))
+			if gallop:
+				_check(off > 0.001 and off <= Riding.GALLOP_SPREAD * 1.5, "%s au galop : écart %.2f°" % [weapon, off])
+			else:
+				_check(off < 0.001, "%s à l'arrêt en visant : écart %.2f°" % [weapon, off])
+	var f := _rider("horse")
+	f.weapons[0] = "sword"
+	f.intent.block = true
+	_run_for(0.3)
+	_check(not f.guard, "garde en selle")
+	# Les autres voient où regarde la monture, pour les jambes du cavalier.
+	var other := _server.sim.fighters[1]
+	_put(other, Vector2(8, 0))
+	_server.take_messages(2)
+	_run_for(0.2)
+	var theirs := MatchClient.new()
+	theirs.my_id = 2
+	for m in _server.take_messages(2):
+		if m.k == "snap":
+			theirs._read(m)
+	_check(theirs.fighters[1].has("mount_heading"), "cap de la monture absent")
 
 
 ## Un coup à hauteur d'homme touche le cavalier, un coup bas la monture.

@@ -7,6 +7,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Creature := preload("res://src/creatures/creature.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Leash := preload("res://src/creatures/leash.gd")
 
 const CHEST_SHARE := 0.6 ## hauteur visée, en part de la taille
 const LANE := 0.8        ## m : un passant si près de la trajectoire retient le tir
@@ -44,7 +45,10 @@ static func arm(c: Creature, weapon: String) -> void:
 ## A-t-il le droit de tirer sur celui-là ? Un garde : un hors-la-loi ou qui vient de le
 ## frapper. La garnison : qui est dans sa cour (« domain »).
 static func may_hit(sim: RefCounted, c: Creature, f: Fighter, grudge: float) -> bool:
-	if c.last_hurt_by == f.id and sim.time - c.last_hurt_time <= grudge:
+	var hit_back: bool = c.last_hurt_by == f.id and sim.time - c.last_hurt_time <= grudge
+	if not Leash.allows(c, f, hit_back):
+		return false
+	if hit_back:
 		return true
 	if c.stats.has("domain"):
 		return sim.ground.gates_open \

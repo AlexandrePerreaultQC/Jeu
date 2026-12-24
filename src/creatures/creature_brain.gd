@@ -16,6 +16,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const Archery := preload("res://src/creatures/archery.gd")
 const Routine := preload("res://src/creatures/routine_catalog.gd")
+const Leash := preload("res://src/creatures/leash.gd")
 
 const FLEE_STEP := 12.0       ## longueur d'une course de fuite
 const FLEE_SECONDS := 4.0
@@ -38,6 +39,7 @@ const SCARE_SECONDS := 1.5     ## un coup reçu près de lui l'effraie s'il date
 const TRAVEL_RETRY := 4.0      ## sans chemin vers sa place, il réessaie après ce temps
 
 var paths_left := 0
+var any_wanted := true ## un hors-la-loi quelque part ? Sinon, inutile d'en chercher un
 
 var _sim: MatchSim
 var _nav: NavGrid
@@ -132,7 +134,8 @@ func _keep_foe(c: Creature) -> Fighter:
 	var foe := _sim.being(c.foe)
 	# Un garde ne poursuit que les hors-la-loi et qui vient de le frapper.
 	var just: bool = c.stats.temper != "guard" or foe.wanted or _recent_hitter(c) == foe
-	if foe.alive and just:
+	# Au-delà de la laisse, il abandonne sans rancune : il reprendra s'il le revoit près.
+	if foe.alive and just and Leash.allows(c, foe, _recent_hitter(c) == foe):
 		var gap := c.pos.distance_to(foe.pos)
 		var pursuit: float = c.stats.get("pursuit", 0.0)
 		var sight: float = maxf(maxf(_notice(c), KEEP_MIN) * LOSE_FACTOR, pursuit)
@@ -152,6 +155,8 @@ func _keep_foe(c: Creature) -> Fighter:
 ## La garnison ne s'en prend qu'à qui est entré dans la salle du trône, et ne lâche pas
 ## sa cible quand elle recule dans l'embrasure.
 func _engages(c: Creature, f: Fighter) -> bool:
+	if not Leash.allows(c, f, _recent_hitter(c) == f):
+		return false
 	if not c.stats.has("domain"):
 		return true
 	return _sim.ground.gates_open and (maxf(absf(f.pos.x), absf(f.pos.z)) <= float(c.stats.domain)
@@ -181,6 +186,7 @@ func _seeks(c: Creature, f: Fighter) -> bool:
 func _calm(c: Creature) -> void:
 	c.foe = 0
 	c.in_reach_since = -1.0
+	c.returning = c.ward != Vector2.INF
 	_stop(c)
 	c.rest_until = 0.0
 
@@ -222,6 +228,8 @@ func _recent_hitter(c: Creature) -> Fighter:
 
 ## Le combattant le plus proche qu'il remarque.
 func _nearest(c: Creature, reach: float, only_wanted := false) -> Fighter:
+	if only_wanted and not any_wanted:
+		return null
 	var found: Fighter = null
 	var best := INF
 	for f in _sim.fighters_near(c.pos, reach):
@@ -252,7 +260,8 @@ func _nearest(c: Creature, reach: float, only_wanted := false) -> Fighter:
 ## Les semblables tout proches s'en prennent au même adversaire.
 func _call_help(c: Creature, foe: Fighter) -> void:
 	for other in _sim.population.near(c.pos, Catalog.HELP_RADIUS):
-		if other.foe == 0 and other.group == c.group and other.stats.temper == c.stats.temper:
+		if other.foe == 0 and other.group == c.group and other.stats.temper == c.stats.temper \
+				and Leash.allows(other, foe, false):
 			_attack(other, foe)
 
 
@@ -343,7 +352,7 @@ func _chase(c: Creature, foe: Fighter) -> void:
 		if foe.swing != "" and c.pos.distance_to(foe.pos) < BLOCK_REACH and _sim.time >= c.block_until \
 				and _rng.randf() < float(c.stats.get("block", 0.0)):
 			c.block_until = _sim.time + BLOCK_SECONDS
-	if _can_strike(c, foe):
+	if _can_strike(c, foe) or Leash.beyond(c, foe): # au-delà : il riposte sans avancer
 		_stop(c)
 	elif not _go(c, _within(c, _flat(foe.pos)), foe.pos.y):
 		c.given_up[foe.id] = _sim.time + GIVE_UP_SECONDS
@@ -418,6 +427,9 @@ func _stroll(c: Creature) -> void:
 		if c.climb_goal == Vector3.INF:
 			_go(c, c.home)
 		return
+	if c.returning:
+		_return_to_post(c)
+		return
 	if not c.day.is_empty() and _follow_day(c):
 		return
 	if c.path_at < c.path.size() or _sim.time < c.rest_until:
@@ -441,6 +453,26 @@ func _stroll(c: Creature) -> void:
 		if _nav.straight_clear(pos, target):
 			_set_path(c, PackedVector2Array([target]))
 			return
+
+
+## Un garde qui a lâché prise regagne son poste, au pas, sans en changer.
+func _return_to_post(c: Creature) -> void:
+	var pos := _flat(c.pos)
+	if pos.distance_to(c.home) <= Routine.ARRIVE:
+		c.returning = false
+		return
+	if c.path_at < c.path.size() or _sim.time < c.rest_until:
+		return
+	c.rest_until = _sim.time + 0.5
+	if _go(c, c.home):
+		return
+	# Aucun chemin court : par bonds, au besoin de biais.
+	for turn: float in [0.0, 0.7, -0.7, 1.4, -1.4]:
+		var hop := pos + pos.direction_to(c.home).rotated(turn) * HOP
+		if _nav.straight_clear(pos, hop):
+			_set_path(c, PackedVector2Array([hop]))
+			return
+	c.rest_until = _sim.time + TRAVEL_RETRY
 
 
 ## Sa journée : va à sa place du moment, sans courir ; le soir, s'y couche. Faux quand il y

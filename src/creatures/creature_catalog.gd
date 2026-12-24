@@ -276,6 +276,12 @@ const ALARM_RADIUS := 90.0      ## au moment du crime, les gardes à cette dista
 const SEEK_RADIUS := 60.0       ## ensuite, un garde part à sa recherche dès cette distance
 const SEEK_LEASH := 2.0         ## facteur de `leash` pendant cette recherche
 
+## La laisse des gardes de village (leash.gd). beyond : mètres au-delà du bord du village
+## où ils abandonnent la poursuite et cessent de tirer ; slack : il faut revenir d'autant
+## en deçà pour qu'ils reprennent (pas d'aller-retour au bord) ; contact : qui les frappe
+## de si près reçoit une riposte même au-delà, sans qu'ils avancent.
+const VILLAGE_LEASH := {"beyond": 40.0, "slack": 8.0, "contact": 2.5}
+
 
 static func is_resident(kind: String) -> bool:
 	return KINDS[kind].get("resident", false)

@@ -12,6 +12,8 @@ const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const BodyMesh := preload("res://src/view/body_mesh.gd")
+const Controls := preload("res://src/player/controls.gd")
+const Interaction := preload("res://src/player/interaction.gd")
 
 ## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
 signal action_requested(action: String, value: int)
@@ -28,7 +30,6 @@ const MAX_FLOOR_ANGLE := 48.0 ## degrés
 const STEP_HEIGHT := 0.4      ## marche franchie sans sauter (bord de pont, pierre)
 const SWIM_Y := -1.25         ## hauteur des pieds à la nage (mer à y = 0)
 const MIN_GAP := Rules.MIN_SEPARATION
-const NUMBER_KEYS: Array[int] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5]
 const AIM_BLEND := 0.15       ## secondes pour passer en visée
 const SEAT_BLEND := 0.5       ## secondes par mètre pour suivre la montée en selle
 const AIM_DISTANCE := 2.6     ## recul de la caméra en visée
@@ -55,7 +56,7 @@ var wants_run := false
 var wants_descend := false   ## vol libre seulement
 var wants_attack := false    ## maintenu
 var wants_block := false     ## maintenu
-var wants_crouch := false    ## bascule (C) ; courir ou sauter relève
+var wants_crouch := false    ## bascule ; courir ou sauter relève
 var crouching := false       ## réellement accroupi en ce moment
 var crouch_blend := 0.0      ## 0 debout à 1 accroupi, pour la pose
 var combat: Dictionary = {}  ## copie de client.me ; vide en promenade
@@ -71,7 +72,10 @@ var targets := PackedVector3Array()  ## pieds des combattants vus, pour la visé
 var ride := {}
 var ride_heading := 0.0     ## la monture regarde où elle va, le cavalier où il vise
 
-var trading := false        ## le panneau d'échange est ouvert : 1 à 4 choisissent
+var trading := false        ## le panneau d'échange est ouvert : les chiffres choisissent
+var input_blocked := false  ## un écran est ouvert par-dessus la partie : on ne bouge plus
+var pickable := false       ## il y a à prendre ou à ouvrir ici (main.gd)
+var _mount_hold := 0.0      ## voir Interaction.MOUNT_HOLD
 
 var flying := false
 var swimming := false
@@ -243,10 +247,6 @@ func set_flying(value: bool) -> void:
 
 # --- Clavier et souris -------------------------------------------------------
 
-func _key(code: Key) -> bool:
-	return Input.is_physical_key_pressed(code)
-
-
 ## La souris est-elle prise par le jeu ? (Sans écran, elle ne peut pas l'être : les tests
 ## remplacent cette méthode.)
 func _mouse_captured() -> bool:
@@ -254,31 +254,28 @@ func _mouse_captured() -> bool:
 
 
 func _read_keyboard() -> void:
-	if not controls_enabled:
+	if not controls_enabled or input_blocked:
 		set_intent(Vector3.ZERO, false, false)
 		wants_attack = false
 		wants_block = false
 		wants_descend = false
 		return
-	var pressed := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var pressed := Controls.held("attack")
 	# Étal ouvert, un clic ne frappe pas (on croirait cliquer sur l'offre) : on le laisse
-	# passer jusqu'au relâchement. Un arc déjà bandé reste bandé. T referme aussitôt.
+	# passer jusqu'au relâchement. Un arc déjà bandé reste bandé. Fermer l'étal suffit.
 	_capture_click = pressed and (_capture_click or (trading and not _drawing()))
 	wants_attack = pressed and not _capture_click and _mouse_captured()
-	# V : secours pour les pavés tactiles, sans clic droit maintenu facile.
-	wants_block = _mouse_captured() \
-			and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or _key(KEY_V))
-	# Touches physiques : WASD en QWERTY, ZQSD en AZERTY, valable sur clavier canadien.
-	var x := float(_key(KEY_D) or _key(KEY_RIGHT)) - float(_key(KEY_A) or _key(KEY_LEFT))
-	var z := float(_key(KEY_S) or _key(KEY_DOWN)) - float(_key(KEY_W) or _key(KEY_UP))
+	wants_block = _mouse_captured() and Controls.held("block")
+	var x := float(Controls.held("right")) - float(Controls.held("left"))
+	var z := float(Controls.held("back")) - float(Controls.held("forward"))
 	var local := Vector3(x, 0.0, z).limit_length(1.0)
 	var basis_used := _camera.global_basis if flying else _yaw.global_basis
-	set_intent(basis_used * local, _key(KEY_SPACE), _key(KEY_SHIFT))
-	wants_descend = _key(KEY_C) or _key(KEY_CTRL)
+	set_intent(basis_used * local, Controls.held("jump"), Controls.held("run"))
+	wants_descend = Controls.held("crouch") or Controls.held("roll")
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not local_control:
+	if not local_control or input_blocked:
 		return
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and captured:
@@ -294,47 +291,62 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT and not captured:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			_capture_click = true
-		elif captured and controls_enabled:
-			match event.button_index:
-				MOUSE_BUTTON_MIDDLE:
-					action_requested.emit("swap", 0)
-				MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2:
-					request_roll()
+		elif captured:
+			_press(event, captured)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_ESCAPE:
+		if event.physical_keycode == Controls.CANCEL_KEY:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		elif event.physical_keycode == KEY_F and allow_fly:
-			set_flying(not flying)
-		elif controls_enabled:
-			if event.physical_keycode == KEY_C and not allow_fly: # en promenade, C : descendre
-				wants_crouch = not wants_crouch
-			# 1, 2 : armes ; 3, 4, 5 : soins (ordre de Rules.CONSUMABLES). G tenu : jeter.
-			var number: int = NUMBER_KEYS.find(event.physical_keycode)
-			if number >= 0:
-				if trading:
-					if number < combat.trade.deals.size():
-						action_requested.emit("trade", number)
-				elif _key(KEY_G):
-					action_requested.emit("drop", number)
-				elif number < 2:
-					action_requested.emit("slot", number)
-				else:
-					action_requested.emit("heal", number - 1)
-			match event.physical_keycode:
-				KEY_E:
-					action_requested.emit("pickup", 0)
-				KEY_T:
-					trading = not trading and not combat.get("trade", {}).is_empty()
-				KEY_F:
-					action_requested.emit("mount", 0)
-				KEY_H:
-					action_requested.emit("heal", 0)
-				KEY_Q:
-					if captured:
-						action_requested.emit("swap", 0)
-				KEY_CTRL:
-					if captured and event.location != KEY_LOCATION_RIGHT:
-						request_roll()
+		else:
+			_press(event, captured)
+
+
+## Un appui sur une touche ou un bouton choisi dans les commandes.
+func _press(event: InputEvent, captured: bool) -> void:
+	if allow_fly and Controls.hit(event, "fly"):
+		set_flying(not flying)
+		return
+	if not controls_enabled:
+		return
+	if not allow_fly and Controls.hit(event, "crouch"): # en promenade : descendre
+		wants_crouch = not wants_crouch
+	# Armes puis soins ; « jeter » tenu : on jette. Étal ouvert : ils choisissent l'échange.
+	var numbered := Controls.numbered()
+	for number in numbered.size():
+		if not Controls.hit(event, numbered[number]):
+			continue
+		if trading:
+			if number < combat.trade.deals.size():
+				action_requested.emit("trade", number)
+		elif Controls.held("drop"):
+			action_requested.emit("drop", number)
+		elif number < 2:
+			action_requested.emit("slot", number)
+		else:
+			action_requested.emit("heal", number - 1)
+	var pick := Controls.hit(event, "interact")
+	var mount := Controls.hit(event, "mount")
+	if pick and mount: # la même touche : une seule des deux, selon la situation
+		mount = interact_action() == "mount"
+		pick = not mount
+	if pick:
+		if pickable:
+			_mount_hold = Interaction.MOUNT_HOLD
+		action_requested.emit("pickup", 0)
+	if mount:
+		action_requested.emit("mount", 0)
+	if Controls.hit(event, "trade"):
+		trading = not trading and not combat.get("trade", {}).is_empty()
+	if Controls.hit(event, "heal"):
+		action_requested.emit("heal", 0)
+	if captured and Controls.hit(event, "swap"):
+		action_requested.emit("swap", 0)
+	if captured and Controls.hit(event, "roll"):
+		request_roll()
+
+
+## « mount » ou « pickup » : ce que ferait maintenant la touche partagée (et l'aide).
+func interact_action() -> String:
+	return Interaction.choose(combat, pickable, trading or _mount_hold > 0.0)
 
 
 ## Demande de roulade, gardée un court instant si un geste est en cours.
@@ -430,7 +442,7 @@ func _may_run() -> bool:
 
 ## L'arc est bandé, ou va l'être : sans attendre le serveur.
 func _drawing() -> bool:
-	if combat.is_empty() or _roll_left > 0.0 or not ride.is_empty() \
+	if combat.is_empty() or _roll_left > 0.0 \
 			or not Rules.can_draw(combat.weapons[combat.slot]) \
 			or combat.arrows <= 0:
 		return false
@@ -457,7 +469,7 @@ func _update_crouch(delta: float) -> void:
 ## Mêmes conditions que le serveur : bouton de garde tenu avec une arme de tir.
 func _update_aim(delta: float) -> void:
 	aiming = false
-	if wants_block and controls_enabled and not flying and ride.is_empty() and _roll_left <= 0.0 \
+	if wants_block and controls_enabled and not flying and _roll_left <= 0.0 \
 			and not combat.is_empty() and combat.stagger <= 0.0 and combat.roll_left <= 0.0:
 		var held: String = combat.weapons[combat.slot]
 		aiming = held != "" and Rules.can_aim(held)
@@ -478,6 +490,7 @@ func _physics_process(delta: float) -> void:
 	if local_control:
 		_read_keyboard()
 	_read_state()
+	_mount_hold = Interaction.MOUNT_HOLD if pickable else maxf(_mount_hold - delta, 0.0)
 	_update_crouch(delta)
 	_update_aim(delta)
 	if flying:
@@ -624,16 +637,17 @@ func _animate(delta: float) -> void:
 	if flying:
 		swing = 0.0
 	stride = swing if ride.is_empty() else 0.0
+	var saddle_twist := wrapf(ride_heading - _model.rotation.y, -PI, PI)
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
-		_legs[i].rotation.z = 0.0
+		Riding.pose_leg(_legs[i], i, false)
 		if swimming:
 			# Brasse : bras devant, jambes qui battent.
 			_arms[i].rotation.x = 1.9 + sin(_phase + i * PI) * 0.8
 			_legs[i].rotation.x = -0.4 + sin(_phase * 1.6 + i * PI) * 0.3
 		elif not ride.is_empty(): # à califourchon
 			_arms[i].rotation.x = 0.5
-			_legs[i].rotation = Vector3(Riding.LEGS.x, 0.0, -Riding.LEGS.y * side)
+			Riding.pose_leg(_legs[i], i, true, saddle_twist)
 		elif not is_on_floor() and not flying:
 			_arms[i].rotation.x = 0.5
 			_legs[i].rotation.x = 0.35 * side

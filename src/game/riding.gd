@@ -17,6 +17,10 @@ const CHARGE_SPEED := 7.0     ## vitesse (m/s) à partir de laquelle on charge
 const FALL_STAGGER := 0.8     ## vacillement quand la monture est tuée sous soi
 const LEGS := Vector2(0.75, 0.5) ## pose en selle : jambes en avant et écartées (radians)
 const STEP_ASIDE := 1.3       ## écart de la monture quand on descend
+## Tir en selle : au galop, visé ou non, le trait s'écarte d'au plus ces degrés de plus.
+const GALLOP_SPREAD := 2.5
+const GALLOP_SPEED := CHARGE_SPEED ## vitesse (m/s) à partir de laquelle on galope
+const HIP := Vector2(0.14, 0.82)   ## hanche d'un corps affiché : écart et hauteur
 
 
 ## Qualités d'une monture, {} si cette créature ne se monte pas (ou à pied, "").
@@ -91,18 +95,33 @@ static func dismount(sim: RefCounted, f: Fighter, thrown := false) -> void:
 		sim._stagger(f, FALL_STAGGER)
 
 
-## En selle, on ne roule pas, on ne garde pas, on ne tire pas, on ne se soigne pas et on ne
-## ramasse rien.
+## En selle, on ne roule pas, on ne garde pas, on ne se soigne pas et on ne ramasse rien.
+## Avec un arc ou une arbalète, on tire, et le bouton de garde sert à viser.
 static func restrain(f: Fighter) -> void:
 	var i := f.intent
 	i.roll = false
 	i.heal = false
-	i.block = false
 	i.pickup = -1
 	i.open = -1
 	i.trade = -1
-	if Rules.WEAPONS[f.weapon()].speed > 0.0:
-		i.attack = false
+	if not Rules.can_aim(f.weapon()):
+		i.block = false
+
+
+## Écart (degrés) qu'ajoute le galop à un tir. La demande de course compte aussi : la
+## position d'un humain arrive par paquets, sa vitesse d'un tic peut être nulle.
+static func shot_spread(f: Fighter) -> float:
+	var galloping := f.mount != null and (f.speed >= GALLOP_SPEED
+			or (f.intent.run and f.intent.move_dir != Vector3.ZERO))
+	return GALLOP_SPREAD if galloping else 0.0
+
+
+## Jambe « index » (0 : gauche) d'un corps affiché. En selle, à califourchon et tournée
+## comme la monture (« twist », radians), même quand le buste vise de côté ou en arrière.
+static func pose_leg(leg: Node3D, index: int, mounted: bool, twist := 0.0) -> void:
+	var side := -1.0 if index == 0 else 1.0
+	leg.position = Basis(Vector3.UP, twist) * Vector3(side * HIP.x, HIP.y, 0.0)
+	leg.rotation = Vector3(LEGS.x, twist, side * LEGS.y) if mounted else Vector3.ZERO
 
 
 ## La monture rejoint son cavalier. Elle refuse l'eau profonde, les maisons et les hauteurs

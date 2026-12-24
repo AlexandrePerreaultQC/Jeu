@@ -61,6 +61,7 @@ func _tests() -> void:
 	_test_defender()
 	_test_guards()
 	_test_wall()
+	_test_leash()
 	_test_theft()
 	_test_forgiven()
 	_test_loot_places()
@@ -427,6 +428,79 @@ func _test_guards() -> void:
 	_check(witness.foe == thug.id, "le soldat laisse faire")
 	_run_for(2.0)
 	_check(farmer.foe == 0 and farmer.pos.distance_to(thug.pos) > 5.0, "le fermier ne fuit pas")
+
+
+## La laisse (leash.gd) : au-delà de la distance au village, le garde abandonne, ne tire
+## plus et rentre ; l'avis de recherche demeure et il reprend quand on revient.
+func _test_leash() -> void:
+	var slack: float = Catalog.VILLAGE_LEASH.slack
+	var beyond: float = Catalog.VILLAGE_LEASH.beyond
+	# Les gardes des villages sont attachés, pas la garnison ni les habitants paisibles.
+	var server := MatchServer.new()
+	server.start(_data, 1, 0)
+	for c in server.sim.population.list:
+		var guard: bool = c.stats.temper == "guard" and c.village >= 0
+		_check((c.ward != Vector2.INF) == guard, "%s : laisse à tort ou à raison" % c.kind)
+		if guard:
+			var v: Dictionary = _data.villages[c.village]
+			_check(c.ward == v.pos and is_equal_approx(c.ward_reach, float(v.radius) + beyond),
+					"%s : mauvaise laisse" % c.kind)
+	for weapon: String in ["", "bow", "crossbow"]:
+		var f := _arena()
+		_put(f, Vector2(5, 0))
+		var c := _spawn("soldier", Vector2.ZERO)
+		if weapon != "":
+			Archery.arm(c, weapon)
+		c.ward = _place
+		c.ward_reach = 20.0
+		c.steady_until = INF
+		f.wanted = true
+		f.hp = 10000.0
+		_run_for(1.0)
+		_check(c.foe == f.id, "%s : le garde attaché n'engage pas" % weapon)
+		# Le garde s'est avancé ; le hors-la-loi part au loin : il abandonne et rentre.
+		c.pos = _at(_place + Vector2(14, 0))
+		_server.sim.population.moved(c)
+		_put(f, Vector2(0, 24))
+		var events: Array[Dictionary] = []
+		var nearest := INF
+		var hp := 0.0
+		var dropped := false
+		for k in 270:
+			events.append_array(_run_for(Rules.TICK))
+			nearest = minf(nearest, Vector2(c.pos.x, c.pos.z).distance_to(c.home))
+			dropped = dropped or (k < 10 and c.foe == 0)
+			if k == 30: # le temps qu'un carreau déjà parti retombe
+				events.clear()
+				hp = f.hp
+		_check(dropped and f.wanted, "%s : il poursuit au-delà de la laisse" % weapon)
+		_check(_arrows_of(events, c.id) == 0 and f.hp == hp and c.foe == 0, "%s : il frappe hors de la laisse" % weapon)
+		_check(nearest < 3.0 and not c.returning, "%s : il ne rentre pas à son poste (%.1f m)" % [weapon, nearest])
+		# Dans la marge : pas encore.
+		_put(f, Vector2(20.0 - slack * 0.5, 0))
+		_run_for(2.0)
+		_check(c.foe == 0, "%s : aller-retour au bord" % weapon)
+		_put(f, Vector2(20.0 - slack - 1.0, 0))
+		_run_for(1.0)
+		_check(c.foe == f.id, "%s : il ne reprend pas près du village" % weapon)
+	# Frappé au contact au-delà de la laisse : il riposte sans avancer.
+	var f := _arena()
+	var c := _spawn("soldier", Vector2(10, 0))
+	c.ward = _place
+	c.ward_reach = 9.0
+	c.steady_until = INF
+	_put(f, Vector2(11.4, 0))
+	c.last_hurt_by = f.id
+	c.last_hurt_time = _server.sim.time
+	var from := c.pos
+	_run_for(2.0)
+	_check(f.hp < Rules.MAX_HP, "au contact, il ne se défend pas")
+	_check(c.pos.distance_to(from) < 0.5, "au contact, il avance au-delà de la laisse")
+	# Frappé de loin au-delà : rien.
+	_put(f, Vector2(20, 0))
+	c.last_hurt_time = _server.sim.time
+	_run_for(0.5)
+	_check(c.foe == 0, "frappé de loin, il sort de sa laisse")
 
 
 ## Voleur collé au mur dans une maison, garde de l'autre côté : il passe par la porte.

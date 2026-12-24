@@ -3,6 +3,8 @@ extends CanvasLayer
 ## vers ce qu'il faut atteindre, et le message de fin. Lit la leçon sur le serveur local ;
 ## ne demande que passer, revenir, recommencer ou partir.
 
+const Controls := preload("res://src/player/controls.gd")
+const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const Hud := preload("res://src/ui/hud.gd")
@@ -28,6 +30,8 @@ const GOLD := Color(1.0, 0.82, 0.30)
 const DONE := Color(0.45, 0.90, 0.40)
 const WARNING := Color(1.0, 0.62, 0.35)
 
+var _keyed: Array = [] ## [bouton, texte avec {action}]
+var _controls_seen := -1
 var _server: TrainingServer
 var _player: Node3D
 var _state := {}
@@ -66,7 +70,7 @@ func setup(server: TrainingServer, player: Node3D) -> void:
 	_success.offset_bottom = -140.0
 	_build_end()
 	_sound = AudioStreamPlayer.new()
-	_sound.bus = Hud.SoundSettings.EFFECTS
+	_sound.bus = SoundSettings.EFFECTS
 	_sound.stream = Hud.ding(880.0, 0.5, 6.0)
 	_sound.volume_db = -8.0
 	add_child(_sound)
@@ -127,10 +131,9 @@ func _build_panel() -> void:
 	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	buttons.columns = 2
 	box.add_child(buttons)
-	_button(buttons, "P · Précédente", 14, _previous)
-	_button(buttons, "N · Passer", 14, _skip)
-	_button(buttons, "R · Recommencer", 14, _restart)
-	_button(buttons, "⌫ · Menu", 14, quit_requested.emit)
+	for spec: Array in [["{lesson_previous} · Précédente", _previous], ["{lesson_next} · Passer", _skip],
+			["{restart} · Recommencer", _restart], ["{lesson_quit} · Menu", quit_requested.emit]]:
+		_keyed.append([_button(buttons, "", 14, spec[1]), spec[0]])
 
 
 func _build_end() -> void:
@@ -159,8 +162,21 @@ func _build_end() -> void:
 	more.alignment = BoxContainer.ALIGNMENT_CENTER
 	more.add_theme_constant_override("separation", 16)
 	box.add_child(more)
-	for spec: Array in [["P · Revoir la dernière leçon", _previous], ["⌫ · Menu principal", quit_requested.emit]]:
-		_button(more, spec[0], 20, spec[1]).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for spec: Array in [["{lesson_previous} · Revoir la dernière leçon", _previous],
+			["{lesson_quit} · Menu principal", quit_requested.emit]]:
+		var button := _button(more, "", 20, spec[1])
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_keyed.append([button, spec[0]])
+	_show_buttons()
+
+
+## Les boutons disent leur touche, telle qu'elle est choisie.
+func _show_buttons() -> void:
+	if _controls_seen == Controls.revision:
+		return
+	_controls_seen = Controls.revision
+	for entry: Array in _keyed:
+		(entry[0] as Button).text = Controls.fill(entry[1])
 
 
 func _skip() -> void:
@@ -176,13 +192,12 @@ func _restart() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed and not event.echo):
-		return
-	var actions := {KEY_N: _skip, KEY_P: _previous, KEY_BACKSPACE: quit_requested.emit}
-	for code: int in [event.keycode, event.physical_keycode]:
-		if actions.has(code):
+	var actions := {"lesson_next": _skip, "lesson_previous": _previous,
+			"lesson_quit": quit_requested.emit}
+	for action: String in actions:
+		if Controls.hit(event, action):
 			get_viewport().set_input_as_handled() # avant : partir retire ce nœud
-			actions[code].call()
+			actions[action].call()
 			return
 
 
@@ -205,7 +220,8 @@ func _process(_delta: float) -> void:
 	_count.text = "Leçon %d sur %d" % [_state.index + 1, _state.count]
 	_title.text = _state.title
 	_text.text = String(_state.text).replace("\n", " ")
-	_keys.text = "Touches : " + _state.keys
+	_keys.text = "Touches : " + Controls.fill(_state.keys)
+	_show_buttons()
 	var lines := PackedStringArray()
 	for goal: Array in _state.goals:
 		var reached: bool = goal[1] >= float(goal[2]) - 0.001
