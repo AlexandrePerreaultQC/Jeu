@@ -31,6 +31,7 @@ const BIRDS := {
 			"wing": Color(0.66, 0.68, 0.76), "tip": 0.35, "beak": Color(0.85, 0.80, 0.74),
 			"legs": Color(0.82, 0.35, 0.34)},
 }
+const PERCH_TRIES := 12              ## essais par place libre d'un perchoir
 const SPOTS := 4                     ## perchoirs connus de chaque groupe
 const SPOT_HOP := [18.0, 45.0]       ## distance entre deux perchoirs voisins (m)
 

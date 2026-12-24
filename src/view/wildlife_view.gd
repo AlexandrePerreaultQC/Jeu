@@ -130,7 +130,7 @@ func _place_birds(rng: RandomNumberGenerator) -> void:
 			var seats := rng.randi_range(entry.flock[0], entry.flock[1])
 			for attempt in Catalog.SPOTS * 4:
 				var hop := 0.0 if spots.is_empty() else rng.randf_range(-1.0, 1.0) * float(Catalog.SPOT_HOP[1])
-				_add_spot(spots, _ground_spot(rng, _shore(around + hop / (IslandData.HALF * 0.8)), seats, entry.spread))
+				_add_spot(spots, _ground_spot(rng, _shore(around + hop / (IslandData.HALF * 0.8)), seats, entry.spread, entry.size))
 				if spots.size() >= Catalog.SPOTS:
 					break
 			_add_group(kind, spots)
@@ -160,13 +160,13 @@ func _land_spots(rng: RandomNumberGenerator, entry: Dictionary, start: Vector2,
 	for attempt in Catalog.SPOTS * 8:
 		var spot := {}
 		if not roofs.is_empty() and rng.randf() < float(entry.roof):
-			spot = _roof_spot(rng, roofs[rng.randi() % roofs.size()], seats)
+			spot = _roof_spot(rng, roofs[rng.randi() % roofs.size()], seats, entry.size)
 		else:
 			var at := start
 			if not spots.is_empty() or attempt > 0:
 				at += Vector2.from_angle(rng.randf() * TAU) \
 						* rng.randf_range(Catalog.SPOT_HOP[0], Catalog.SPOT_HOP[1])
-			spot = _ground_spot(rng, at, seats, entry.spread)
+			spot = _ground_spot(rng, at, seats, entry.spread, entry.size)
 		_add_spot(spots, spot)
 		if spots.size() >= Catalog.SPOTS:
 			break
@@ -219,19 +219,28 @@ func _ground_ok(p: Vector2) -> bool:
 
 
 ## {centre, perches} au sol autour d'un point ; {} s'il n'y a pas la place.
-func _ground_spot(rng: RandomNumberGenerator, at: Vector2, seats: int, spread: float) -> Dictionary:
+func _ground_spot(rng: RandomNumberGenerator, at: Vector2, seats: int, spread: float,
+		gap: float) -> Dictionary:
 	if not _ground_ok(at):
 		return {}
 	var perches := PackedVector3Array()
-	for attempt in seats * 4:
+	for attempt in seats * Catalog.PERCH_TRIES:
 		var p := at + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * spread
-		if _ground_ok(p):
+		if _ground_ok(p) and _apart(perches, Vector3(p.x, 0.0, p.y), gap):
 			perches.append(Vector3(p.x, _data.height_at(p.x, p.y) + _lift(p), p.y))
 			if perches.size() >= seats:
 				break
 	if perches.size() < seats:
 		return {}
 	return {"centre": Vector3(at.x, _data.height_at(at.x, at.y), at.y), "perches": perches}
+
+
+## Aucun oiseau à moins de « gap » (à plat) d'un autre : ils ne s'emmêlent pas.
+static func _apart(perches: PackedVector3Array, at: Vector3, gap: float) -> bool:
+	for other in perches:
+		if Vector2(other.x - at.x, other.z - at.z).length_squared() < gap * gap:
+			return false
+	return true
 
 
 ## Sur un champ, les oiseaux se posent sur les blés plutôt que dessous.
@@ -245,7 +254,7 @@ func _lift(p: Vector2) -> float:
 
 
 ## {centre, perches} en file sur un faîte, à l'écart de la cheminée.
-func _roof_spot(rng: RandomNumberGenerator, index: int, seats: int) -> Dictionary:
+func _roof_spot(rng: RandomNumberGenerator, index: int, seats: int, gap: float) -> Dictionary:
 	var b := _data.buildings[index]
 	var plan: Dictionary = _plans[index]
 	var ridge: Dictionary = plan.ridges[rng.randi() % plan.ridges.size()]
@@ -254,7 +263,7 @@ func _roof_spot(rng: RandomNumberGenerator, index: int, seats: int) -> Dictionar
 	var lo := minf(ridge.from, ridge.to) + 0.3
 	var hi := maxf(ridge.from, ridge.to) - 0.3
 	var perches := PackedVector3Array()
-	for attempt in seats * 4:
+	for attempt in seats * Catalog.PERCH_TRIES:
 		var u := rng.randf_range(lo, hi)
 		var local := Vector3(u, float(ridge.ridge) + 0.1, ridge.mid) if ridge.axis == 0 \
 				else Vector3(ridge.mid, float(ridge.ridge) + 0.1, u)
@@ -263,7 +272,7 @@ func _roof_spot(rng: RandomNumberGenerator, index: int, seats: int) -> Dictionar
 			clear = clear and not part.grow(0.3).has_point(local)
 		# Sous un autre pan du toit (noue), l'oiseau serait dans les tuiles.
 		var cover := RoofPlan.top(plan.roof, local.x, local.z)
-		if clear and (is_nan(cover) or cover <= local.y):
+		if clear and (is_nan(cover) or cover <= local.y) and _apart(perches, xf * local, gap):
 			perches.append(xf * local)
 			if perches.size() >= seats:
 				break
