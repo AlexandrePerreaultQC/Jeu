@@ -173,6 +173,8 @@ func _sit(height: float) -> void:
 	var up := Vector3.UP * (height - _saddle)
 	for part: Node3D in [_far, _body, _swoosh, _sparks]:
 		part.position += up
+	if _ally_mark != null:
+		_ally_mark.position += up
 	_saddle = height
 	for k in 2:
 		_legs[k].rotation = Vector3.ZERO
@@ -205,7 +207,7 @@ func mark_ally(color: Color) -> void:
 	_ally_mark.fixed_size = true # même taille à l'écran, près comme loin
 	_ally_mark.pixel_size = 0.0007
 	_ally_mark.no_depth_test = true
-	_ally_mark.position.y = 2.35
+	_ally_mark.position.y = 2.35 + _saddle
 	add_child(_ally_mark)
 
 

@@ -19,7 +19,7 @@ La clé sert à la sauvegarde et au réseau : la changer renvoie les joueurs à 
 
 - **Habitants** : ils gardent leurs chapeaux et leurs tenues de métier, sans écu. Un joueur garde toujours le bonnet pointu (ou le casque à cimier), quelle que soit sa tenue.
 - **Armures** : mêmes formes et mêmes couleurs ; l'écu, petit, passe devant le plastron.
-- **Allié** : entièrement rose en Duo, sans motif ; seul son blason reste.
+- **Allié** : en Duo, il porte la tenue et le blason qu'il a choisis ; un triangle rose au-dessus de sa tête le désigne.
 - **Couronne** : au-dessus de la tête, inchangée.
 - **Chevaux** : la robe s'applique à la monture tant qu'on la chevauche. Sa taille, sa selle et son armure restent celles de sa sorte.
 - Le test refuse une tenue terne, proche du rose de l'allié ou d'une tenue d'habitant.
