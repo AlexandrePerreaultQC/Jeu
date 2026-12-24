@@ -33,7 +33,20 @@ const SHORE_LINE := 0.075     ## part vers l'intérieur où finit le sable
 const SHORE_WOBBLE := 0.014   ## irrégularité de cette limite
 const SHORE_DRY := 0.022      ## largeur de la bande d'herbe sèche au bord du sable
 const WET_HEIGHT := 0.9       ## sous cette altitude, le sable est mouillé
-const FACET_TONE := 0.11      ## écart de clarté entre deux facettes voisines
+## Écart de clarté entre deux facettes voisines du relief, par sorte de sol (sable, roche,
+## pavés, terre, herbe) : la roche garde ses éclats, l'herbe et le sable restent doux.
+const FACET_TONE: Array[float] = [0.05, 0.11, 0.07, 0.05, 0.045]
+
+# Chemins : le shader du sol les découpe d'après la distance au milieu du chemin (mètres),
+# bousculée par du bruit pour que le bord ne suive pas la grille du relief.
+const ROAD_HALF := 3.3        ## demi-largeur d'un chemin de terre
+const ROAD_FAR := 12.0        ## distance rangée loin de tout chemin
+const ROAD_SOFT := 0.25       ## demi-largeur du fondu au bord
+const ROAD_JAG := [1.7, 0.7]  ## avancées et reculs du bord : grands, petits
+## Grandes taches douces : teinte qui multiplie l'herbe par endroits, et sa force.
+const PATCH_TINT := Color(1.14, 1.03, 0.74)
+const PATCH_STRENGTH := 0.55
+const PATCH_TONE := 0.09      ## écart de clarté des taches moyennes
 ## Le sol éclairci la nuit (et à demi au crépuscule) : sans cela, les verts et les sables
 ## assombris cacheraient mieux un combattant qu'avant.
 const NIGHT_LIFT := 0.33
@@ -59,7 +72,22 @@ const TOWN_PAVING_INSET := 3.0 ## la haute ville est pavée jusqu'à tant de mè
 # every : un essai tous les tant de m² ; size : rayon (ou hauteur) du plus petit au plus grand.
 const DETAIL_RANGE := 45.0 ## au-delà, rien n'est dessiné
 const DETAIL_CHUNK := 24.0 ## côté d'un morceau, un seul appel de dessin
+## every : un essai tous les tant de m² ; « extra » : pas en affichage léger ; « cluster » :
+## tant d'objets groupés dans un rayon « spread ».
 const DETAILS: Array[Dictionary] = [
+	{"on": KIND_GRASS, "shape": "flower", "every": 130.0, "size": [0.10, 0.17], "extra": true,
+			"cluster": 7, "spread": 0.9,
+			"colors": [Color(0.93, 0.91, 0.82), Color(0.95, 0.80, 0.24), Color(0.66, 0.52, 0.84),
+					Color(0.92, 0.55, 0.50)]},
+	{"on": KIND_GRASS, "shape": "tuft", "every": 26.0, "size": [0.10, 0.22], "extra": true,
+			"cluster": 4, "spread": 0.45,
+			"colors": [Color(0.30, 0.47, 0.18), Color(0.41, 0.54, 0.22), Color(0.55, 0.56, 0.26)]},
+	{"on": KIND_DIRT, "shape": "pebble", "every": 20.0, "size": [0.03, 0.08], "extra": true,
+			"cluster": 4, "spread": 0.5,
+			"colors": [Color(0.52, 0.43, 0.32), Color(0.66, 0.58, 0.45)]},
+	{"on": KIND_SAND, "shape": "pebble", "every": 40.0, "size": [0.03, 0.08], "extra": true,
+			"cluster": 5, "spread": 0.7,
+			"colors": [Color(0.60, 0.55, 0.47), Color(0.75, 0.69, 0.58)]},
 	{"on": KIND_SAND, "shape": "pebble", "every": 9.0, "size": [0.05, 0.16],
 			"colors": [Color(0.55, 0.50, 0.44), Color(0.66, 0.60, 0.50), Color(0.45, 0.40, 0.35)]},
 	{"on": KIND_SAND, "shape": "shell", "every": 16.0, "size": [0.06, 0.11],

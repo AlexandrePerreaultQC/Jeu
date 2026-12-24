@@ -9,6 +9,7 @@ const Homes := preload("res://src/world/homes.gd")
 const SkyShader := preload("res://shaders/sky.gdshader")
 const RainShader := preload("res://shaders/rain.gdshader")
 const Sky3D := preload("res://src/view/sky_settings.gd")
+const Surface := preload("res://src/view/surface_settings.gd")
 
 const DROPS := 1500
 const SHELTERS := 12 ## boîtes à l'abri de la pluie (voir shaders/rain.gdshader)
@@ -183,6 +184,7 @@ func _apply(state: Dictionary, time: float) -> void:
 	env.fog_sky_affect = clampf(state.fog * 0.9 + state.rain * 0.3, 0.0, 0.95)
 	_view.glow_material.albedo_color = Color.WHITE
 	_view.set_night(night)
+	_view.set_wind(Surface.wind_strength(state))
 
 	_rain.visible = state.rain > 0.01
 	_rain_material.set_shader_parameter("strength", state.rain)

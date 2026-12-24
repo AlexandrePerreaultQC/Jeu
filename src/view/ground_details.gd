@@ -11,13 +11,15 @@ const MOVE_STEP := 6.0 ## mètres marchés avant de chercher les morceaux à fai
 
 var _data: IslandData
 var _material: Material
+var _extras := true           ## entrées « extra » de Style.DETAILS
 var _kind_at: Callable       ## case de la grille -> sorte de sol (Style.KIND_*)
 var _chunks := {}            ## Vector2i -> MeshInstance3D, ou null s'il n'y a rien
 var _wanted: Array[Vector2i] = []
 var _last := Vector3.INF
 
 
-func setup(data: IslandData, material: Material, kind_at: Callable) -> void:
+func setup(data: IslandData, material: Material, kind_at: Callable, extras := true) -> void:
+	_extras = extras
 	_data = data
 	_material = material
 	_kind_at = kind_at
@@ -67,20 +69,15 @@ func _make(key: Vector2i) -> MeshInstance3D:
 	var origin := Vector3(middle.x, _data.height_at(middle.x, middle.y), middle.y)
 	var mb := MeshBuilder.new()
 	for entry: Dictionary in Style.DETAILS:
+		if entry.get("extra", false) and not _extras:
+			continue
 		for n in int(side * side / float(entry.every)):
-			var p := corner + Vector2(rng.randf(), rng.randf()) * side
-			var size := rng.randf_range(entry.size[0], entry.size[1])
-			var turn := rng.randf() * TAU
-			var color: Color = entry.colors[rng.randi() % entry.colors.size()]
-			if maxf(absf(p.x), absf(p.y)) > IslandData.HALF - 4.0:
-				continue
-			var i: int = _data.index_at(p.x, p.y)
-			if _data.blocked[i] != 0 or float(_kind_at.call(i)) != float(entry.on):
-				continue
-			var y: float = _data.height_at(p.x, p.y)
-			if y < 0.15:
-				continue
-			_shape(mb, entry.shape, Vector3(p.x, y, p.y) - origin, size, turn, color)
+			var heart := corner + Vector2(rng.randf(), rng.randf()) * side
+			for k in int(entry.get("cluster", 1)):
+				var p := heart
+				if entry.has("cluster"):
+					p += Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(entry.spread)
+				_place(mb, entry, p, origin, rng)
 	if mb.is_empty():
 		return null
 	var node := MeshInstance3D.new()
@@ -90,6 +87,29 @@ func _make(key: Vector2i) -> MeshInstance3D:
 	node.visibility_range_end = Style.DETAIL_RANGE + side * 0.5
 	add_child(node)
 	return node
+
+
+## Un objet en p, si le sol s'y prête.
+func _place(mb: MeshBuilder, entry: Dictionary, p: Vector2, origin: Vector3,
+		rng: RandomNumberGenerator) -> void:
+	var size := rng.randf_range(entry.size[0], entry.size[1])
+	var turn := rng.randf() * TAU
+	var color: Color = entry.colors[rng.randi() % entry.colors.size()]
+	if maxf(absf(p.x), absf(p.y)) > IslandData.HALF - 4.0:
+		return
+	var i: int = _data.index_at(p.x, p.y)
+	if _data.blocked[i] != 0 or float(_kind_at.call(i)) != float(entry.on):
+		return
+	var y: float = _data.height_at(p.x, p.y)
+	if y < 0.15:
+		return
+	var at := Vector3(p.x, y, p.y) - origin
+	var from := mb.verts.size()
+	_shape(mb, entry.shape, at, size, turn, color)
+	# Au vent : les brins et les fleurs d'autant plus qu'ils sont hauts, pas les cailloux.
+	var bends: bool = entry.shape in ["tuft", "flower"]
+	for v in range(from, mb.verts.size()):
+		mb.uvs.append(Vector2(clampf((mb.verts[v].y - at.y) / size, 0.0, 1.0) if bends else 0.0, 0.0))
 
 
 static func _shape(mb: MeshBuilder, shape: String, at: Vector3, size: float, turn: float,
