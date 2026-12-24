@@ -1,9 +1,10 @@
 extends CanvasLayer
 ## Les bulles des habitants : prénom, métier et réplique au-dessus de la tête. Les murs les
 ## masquent, le centre de l'écran (le viseur) reste libre, et elles s'effacent presque
-## quand je me bats. Touche B : bulles et voix, bulles seules, ou rien. Ce qui se dit est
+## quand je me bats. La commande « talk » : bulles et voix, bulles seules, ou rien. Ce qui se dit est
 ## décidé par src/dialogue/director.gd.
 
+const Controls := preload("res://src/player/controls.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Director := preload("res://src/dialogue/director.gd")
@@ -119,8 +120,7 @@ func _on_said(bubble: Dictionary) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo \
-			and (event.keycode == TalkSettings.KEY or event.physical_keycode == TalkSettings.KEY):
+	if Controls.hit(event, "talk"):
 		mode = TalkSettings.next(mode)
 		if keep_saves:
 			TalkSettings.save_choice(mode)

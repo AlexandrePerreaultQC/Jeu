@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Bas de l'écran pendant qu'on regarde un autre combattant : qui, sa vie, son arme et les
 ## touches. Les survivants restent affichés en haut.
 
+const Controls := preload("res://src/player/controls.gd")
 const Rules := preload("res://src/game/rules.gd")
 
 const TEXT := Color(0.96, 0.95, 0.90)
@@ -66,9 +67,10 @@ func show_watch(watch: Dictionary, name_text: String, restart: bool) -> void:
 			"élimination" if watch.kills < 2 else "éliminations"]
 	var keys := PackedStringArray()
 	if not ally:
-		keys.append("Clic gauche, droit ou flèches : changer de combattant")
-		keys.append("V : mes résultats")
+		keys.append("%s ou %s : changer de combattant" % [Controls.label("attack"),
+				Controls.label("block")])
+		keys.append("%s : mes résultats" % Controls.label("watch"))
 	if restart:
-		keys.append("R : nouvelle partie")
+		keys.append("%s : nouvelle partie" % Controls.label("restart"))
 	_keys.text = " — ".join(keys)
 	_keys.visible = not keys.is_empty()
