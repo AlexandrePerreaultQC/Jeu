@@ -171,11 +171,13 @@ const WEAPONS := {
 			"speed": 0.0, "hands": 1, "windup": 0.25, "cost": 13.0, "crush": 0.8, "leak": 0.45,
 			"value": 4.4, "tier": 3, "middle": -0.4, "blade": true, "leech": 6.0},
 	# « instrument » : se porte, se jette et se ramasse comme une arme, mais ne frappe, ne
-	# garde et ne pare rien ; le clic gauche joue un air (music.gd). Qui décide si un
-	# combattant est armé doit l'écarter avec is_instrument().
+	# garde et ne pare rien ; le clic gauche joue un air (music.gd). « plays » : son
+	# répertoire dans tunes.gd. Qui décide si un combattant est armé doit l'écarter avec
+	# is_instrument().
 	"lute": {"name": "Luth", "damage": 0.0, "range": 0.0, "cooldown": 0.4, "angle": 0.0, "speed": 0.0,
 			"hands": 2, "windup": 0.0, "cost": 0.0, "crush": 0.0, "leak": 1.0,
-			"value": 0.0, "tier": 2, "middle": -0.3, "instrument": true},
+			"value": 0.0, "tier": 2, "middle": -0.3, "instrument": true,
+			"plays": "traveller"},
 	# Armes naturelles des animaux.
 	"tusks": {"name": "Défenses", "damage": 18.0, "range": 1.9, "cooldown": 1.5, "angle": 50.0, "speed": 0.0,
 			"hands": 1, "windup": 0.35, "cost": 12.0, "crush": 1.2, "leak": 1.0},

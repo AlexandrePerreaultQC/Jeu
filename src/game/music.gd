@@ -24,7 +24,7 @@ static func can_play(sim: RefCounted, f: Fighter) -> bool:
 
 
 ## À chaque pas d'un combattant : un nouvel appui sur l'attaque lance l'air suivant du
-## répertoire du voyageur, ou arrête la musique. Tout ce qui empêche de jouer l'arrête.
+## répertoire de l'instrument, ou arrête la musique. Tout ce qui empêche de jouer l'arrête.
 static func step(sim: RefCounted, f: Fighter) -> void:
 	var pressed: bool = f.intent.attack and not f.attack_was
 	f.attack_was = f.intent.attack
@@ -38,6 +38,6 @@ static func step(sim: RefCounted, f: Fighter) -> void:
 	if f.tune >= 0:
 		stop(f)
 	elif can_play(sim, f):
-		var songs := Tunes.of("traveller")
+		var songs := Tunes.of(Rules.WEAPONS[f.weapon()].plays)
 		start(sim, f, songs[f.tune_next % songs.size()])
 		f.tune_next += 1

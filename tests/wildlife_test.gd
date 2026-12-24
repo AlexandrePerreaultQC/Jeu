@@ -1,6 +1,6 @@
 extends SceneTree
 ## La vie ambiante : mêmes lieux pour un même numéro d'île, envol quand on passe près et pas
-## quand on approche accroupi, retour au sol, fumée, insectes, niveau léger, aucun nœud oublié.
+## quand on approche accroupi, retour au sol, refuge occupé, répit, ailes, fumée, insectes, niveau léger, aucun nœud oublié.
 ## godot --headless --path . -s tests/wildlife_test.gd
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -47,6 +47,10 @@ func _run() -> void:
 	_test_places()
 	_test_flight()
 	_test_who_disturbs()
+	_test_busy_refuge()
+	_test_rest()
+	_test_wings()
+	_test_long_ridge()
 	_test_sky()
 	_test_light()
 	await process_frame
@@ -223,6 +227,120 @@ func _test_who_disturbs() -> void:
 		_run_for(view, 0.5, eye)
 		_check(group.air == t[1], "%s : envol %s" % [t[0], "attendu" if t[1] else "inattendu"])
 	_drop(world)
+
+
+## Fait partir le premier groupe de mouettes, puis écarte le coureur.
+func _flushed() -> Dictionary:
+	var world := _make()
+	var view: Node = world.view
+	var k := _first(view, "gull")
+	var group: Dictionary = view.groups[k]
+	var eye := _eye(view, k)
+	world.client.fighters[2] = {"pos": _beside(group, 4.0), "speed": 7.5, "crouch": false}
+	view.update(STEP, eye, DAY)
+	world.client.fighters.clear()
+	_check(group.air, "envol de départ")
+	world.merge({"group": group, "eye": eye})
+	return world
+
+
+## Quelqu'un d'immobile, debout sur un perchoir de cet endroit.
+func _post(client: RefCounted, id: int, spot: Dictionary) -> void:
+	client.fighters[id] = {"pos": spot.perches[0], "speed": 0.0, "crouch": false}
+
+
+## Jusqu'au premier atterrissage (ou 40 s).
+func _until_landed(world: Dictionary) -> void:
+	for k in ceili(40.0 / STEP):
+		if not world.group.air:
+			return
+		world.view.update(STEP, world.eye, DAY)
+
+
+## Le refuge visé est occupé : ils vont ailleurs. Tous occupés : ils tournent en attendant.
+func _test_busy_refuge() -> void:
+	var world := _flushed()
+	var group: Dictionary = world.group
+	var aimed: int = group.target
+	var departure: int = group.spot
+	_check(group.spots.size() >= 3, "il faut deux refuges : %d perchoirs" % group.spots.size())
+	_post(world.client, 2, group.spots[aimed])
+	_until_landed(world)
+	_check(not group.air and group.spot != aimed and group.spot != departure,
+			"refuge occupé : ils se posent ailleurs du premier coup (visé %d, posé %d, en l'air %s)"
+			% [aimed, group.spot, group.air])
+	_drop(world)
+
+	world = _flushed()
+	group = world.group
+	departure = group.spot
+	for s in group.spots.size():
+		if s != departure:
+			_post(world.client, 10 + s, group.spots[s])
+	_until_landed(world)
+	_check(group.air, "tous les refuges occupés : ils attendent en l'air")
+	world.client.fighters.clear()
+	_until_landed(world)
+	_check(not group.air and group.spot != departure, "la voie libre, ils se posent")
+	_drop(world)
+
+
+## Juste posés, ils ne repartent pas avant la fin du répit.
+func _test_rest() -> void:
+	var world := _flushed()
+	var view: Node = world.view
+	var group: Dictionary = world.group
+	_until_landed(world)
+	_check(not group.air, "répit : posés")
+	var eye: Vector3 = group.centre + Vector3(0, 6, 12)
+	world.client.fighters[2] = {"pos": _beside(group, 4.0), "speed": 7.5, "crouch": false}
+	var rest: float = Catalog.FLIGHT.rest
+	for k in floori(rest / STEP) - 1:
+		view.update(STEP, eye, DAY)
+	_check(not group.air, "répit : ils ne repartent pas tout de suite")
+	_run_for(view, 3.0 * STEP, eye)
+	_check(group.air, "répit fini : le coureur les fait repartir")
+	_drop(world)
+
+
+## Des ailes déployées en vol, deux par oiseau, et aucune au sol.
+func _test_wings() -> void:
+	var world := _make()
+	var view: Node = world.view
+	var k := _first(view, "gull")
+	var group: Dictionary = view.groups[k]
+	# Seul ce groupe est dessiné, pour compter ses ailes.
+	view.groups.assign([group])
+	var eye: Vector3 = group.centre + Vector3(0, 6, 12)
+	var shown := func(node: MultiMeshInstance3D) -> int:
+		return node.multimesh.visible_instance_count if node.visible else 0
+	_run_for(view, 1.0, eye)
+	for side: MultiMeshInstance3D in view._wings:
+		_check(shown.call(side) == 0, "au sol : pas d'ailes déployées")
+	world.client.fighters[2] = {"pos": _beside(group, 4.0), "speed": 7.5, "crouch": false}
+	_run_for(view, 3.0, eye)
+	_check(group.air and view.counts.birds > 0, "en vol et dessinés")
+	for side: MultiMeshInstance3D in view._wings:
+		_check(shown.call(side) == view.counts.birds,
+				"en vol : %d ailes pour %d oiseaux" % [shown.call(side), view.counts.birds])
+	_drop(world)
+
+
+## Le rayon de chaque perchoir couvre tous ses oiseaux, et un accroupi au bout d'un long
+## faîte, loin du centre, dérange quand même.
+func _test_long_ridge() -> void:
+	var world := _make()
+	for group: Dictionary in world.view.groups:
+		for spot: Dictionary in group.spots:
+			for p: Vector3 in spot.perches:
+				_check(Vector2(p.x - spot.centre.x, p.z - spot.centre.z).length()
+						<= float(spot.radius) + 0.001, "rayon du perchoir trop court")
+	_drop(world)
+	var long := WildlifeView._spot(Vector3.ZERO,
+			PackedVector3Array([Vector3(-12, 0, 0), Vector3(0, 0, 0), Vector3(12, 0, 0)]))
+	var quiet: float = Catalog.DISTURB.quiet
+	var threats: Array[Vector4] = [Vector4(12.0 + quiet - 0.1, 0, 0, quiet)]
+	_check(WildlifeView._disturbed(long, threats), "au bout d'un long faîte, on dérange")
 
 
 func _test_sky() -> void:

@@ -20,7 +20,7 @@ const HASH := 32.0      ## côté des cases où sont rangés les lieux des insec
 
 signal took_off(pos: Vector3, kind: String) ## un groupe d'oiseaux s'envole (le son)
 
-## Les groupes d'oiseaux : {kind, spots: Array[{centre, perches}], spot, target, air, t, span,
+## Les groupes d'oiseaux : {kind, spots: Array[{centre, perches, radius}], spot, target, air, t, span,
 ## from, centre, rest, flights, pos, head (cap de chaque oiseau)}.
 var groups: Array[Dictionary] = []
 var chimneys := PackedVector3Array() ## haut de chaque cheminée qui fume
@@ -154,7 +154,7 @@ func _land_spots(rng: RandomNumberGenerator, entry: Dictionary, start: Vector2,
 	var roofs: Array[int] = []
 	for k: int in _plans:
 		var b := _data.buildings[k]
-		if (b.village == village if village >= 0 else Vector2(b.pos.x, b.pos.z).distance_to(start) < 60.0) \
+		if (b.village == village if village >= 0 else Vector2(b.pos.x, b.pos.z).distance_to(start) < Catalog.FIELD_ROOF_REACH) \
 				and not (_plans[k].ridges as Array).is_empty():
 			roofs.append(k)
 	for attempt in Catalog.SPOTS * 8:
@@ -177,7 +177,7 @@ func _add_spot(spots: Array[Dictionary], spot: Dictionary) -> void:
 	if spot.is_empty():
 		return
 	for other in spots:
-		if (other.centre as Vector3).distance_to(spot.centre) < 8.0:
+		if (other.centre as Vector3).distance_to(spot.centre) < Catalog.SPOT_MIN_GAP:
 			return
 	spots.append(spot)
 
@@ -218,7 +218,7 @@ func _ground_ok(p: Vector2) -> bool:
 	return true
 
 
-## {centre, perches} au sol autour d'un point ; {} s'il n'y a pas la place.
+## {centre, perches, radius} au sol autour d'un point ; {} s'il n'y a pas la place.
 func _ground_spot(rng: RandomNumberGenerator, at: Vector2, seats: int, spread: float,
 		gap: float) -> Dictionary:
 	if not _ground_ok(at):
@@ -232,7 +232,7 @@ func _ground_spot(rng: RandomNumberGenerator, at: Vector2, seats: int, spread: f
 				break
 	if perches.size() < seats:
 		return {}
-	return {"centre": Vector3(at.x, _data.height_at(at.x, at.y), at.y), "perches": perches}
+	return _spot(Vector3(at.x, _data.height_at(at.x, at.y), at.y), perches)
 
 
 ## Aucun oiseau à moins de « gap » (à plat) d'un autre : ils ne s'emmêlent pas.
@@ -249,11 +249,11 @@ func _lift(p: Vector2) -> float:
 		if Vector2(b.pos.x, b.pos.z).distance_squared_to(p) < 120.0:
 			var local := Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse() * Vector3(p.x, b.pos.y, p.y)
 			if absf(local.x) < b.size.x * 0.5 and absf(local.z) < b.size.z * 0.5:
-				return 0.55
+				return Catalog.CROP_HEIGHT
 	return 0.0
 
 
-## {centre, perches} en file sur un faîte, à l'écart de la cheminée.
+## {centre, perches, radius} en file sur un faîte, à l'écart de la cheminée.
 func _roof_spot(rng: RandomNumberGenerator, index: int, seats: int, gap: float) -> Dictionary:
 	var b := _data.buildings[index]
 	var plan: Dictionary = _plans[index]
@@ -281,7 +281,15 @@ func _roof_spot(rng: RandomNumberGenerator, index: int, seats: int, gap: float) 
 	var centre := Vector3.ZERO
 	for p in perches:
 		centre += p / perches.size()
-	return {"centre": centre, "perches": perches}
+	return _spot(centre, perches)
+
+
+## « radius » : écart à plat entre le centre et le perchoir le plus lointain.
+static func _spot(centre: Vector3, perches: PackedVector3Array) -> Dictionary:
+	var radius := 0.0
+	for p in perches:
+		radius = maxf(radius, Vector2(p.x - centre.x, p.z - centre.z).length())
+	return {"centre": centre, "perches": perches, "radius": radius}
 
 
 func _place_insects(rng: RandomNumberGenerator) -> void:
@@ -373,10 +381,10 @@ func _threat(out: Array[Vector4], pos: Vector3, speed: float, crouch: bool) -> v
 
 
 ## Le premier de ces dérangements qui touche ce perchoir ; faux sinon.
-static func _disturbed(spot: Dictionary, spread: float, threats: Array[Vector4]) -> bool:
+static func _disturbed(spot: Dictionary, threats: Array[Vector4]) -> bool:
 	var centre: Vector3 = spot.centre
 	for t in threats:
-		var reach := t.w + spread + 4.0
+		var reach: float = t.w + spot.radius
 		if absf(t.x - centre.x) > reach or absf(t.z - centre.z) > reach:
 			continue
 		for p: Vector3 in spot.perches:
@@ -400,7 +408,7 @@ func _refuge(group: Dictionary, index: int, threats: Array[Vector4]) -> int:
 		if s == group.spot:
 			continue
 		var at: Vector3 = spots[s].centre
-		var score := 40.0 # au-delà, un dérangement ne compte plus
+		var score := Catalog.REFUGE_CLEAR
 		for t in threats:
 			score = minf(score, Vector2(at.x - t.x, at.z - t.z).length() - t.w)
 		if score > best_score:
@@ -499,7 +507,7 @@ func _move(group: Dictionary, index: int, entry: Dictionary, delta: float,
 		threats: Array[Vector4]) -> void:
 	if not group.air:
 		group.rest = maxf(group.rest - delta, 0.0)
-		if group.rest <= 0.0 and _disturbed(group.spots[group.spot], entry.spread, threats):
+		if group.rest <= 0.0 and _disturbed(group.spots[group.spot], threats):
 			_take_off(group, index, threats)
 		return
 	var set_up := Catalog.FLIGHT
@@ -508,9 +516,9 @@ func _move(group: Dictionary, index: int, entry: Dictionary, delta: float,
 	# Avant de descendre, on regarde où l'on va : dérangé, on tourne encore.
 	var commit: float = group.span - float(set_up.land)
 	if before < commit and group.t >= commit \
-			and _disturbed(group.spots[group.target], entry.spread, threats):
+			and _disturbed(group.spots[group.target], threats):
 		var other := _refuge(group, index, threats)
-		if _disturbed(group.spots[other], entry.spread, threats):
+		if _disturbed(group.spots[other], threats):
 			group.span += float(set_up.wait)
 		else:
 			group.target = other

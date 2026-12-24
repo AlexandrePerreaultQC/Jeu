@@ -3,7 +3,8 @@ extends RefCounted
 ## (le son est fabriqué par music_library.gd, le serveur n'en lit que les numéros et la durée).
 ## Toutes les mélodies ont été composées pour ce jeu.
 ##
-## who : « tavern » (le répertoire du musicien) ou « traveller » (les airs d'un joueur).
+## who : « tavern » (le répertoire du musicien) ou « traveller » (le luth d'un joueur). C'est la clé
+## « plays » du musicien (creature_catalog.gd) et de l'instrument (rules.gd).
 ## bpm : temps par minute. melody, bass : suites « note:durée » en temps (C4 : do du milieu,
 ## # : dièse, - : silence) ; « | » sépare les mesures, pour la lecture seulement. Les deux voix
 ## durent le même nombre de temps : l'air se joue en boucle.

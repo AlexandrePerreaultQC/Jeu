@@ -34,12 +34,18 @@ const BIRDS := {
 const PERCH_TRIES := 12              ## essais par place libre d'un perchoir
 const SPOTS := 4                     ## perchoirs connus de chaque groupe
 const SPOT_HOP := [18.0, 45.0]       ## distance entre deux perchoirs voisins (m)
+const SPOT_MIN_GAP := 8.0            ## deux perchoirs d'un même groupe plus proches n'en font qu'un (m)
+const FIELD_ROOF_REACH := 60.0       ## un groupe des champs se perche sur les toits à cette distance (m)
+const CROP_HEIGHT := 0.55            ## sur un champ, les oiseaux se posent sur les blés (m)
 
 ## Qui dérange : au-dessus de « run_speed » on court ; jusqu'à « quiet_speed » (ou accroupi)
 ## on se fait discret. quiet, walk, run : distance (m) à laquelle les oiseaux s'envolent ;
 ## height : écart de hauteur au-delà duquel on ne les gêne pas.
 const DISTURB := {"quiet_speed": 2.3, "run_speed": 5.5, "quiet": 2.0, "walk": 6.5, "run": 15.0,
 		"height": 9.0}
+## Au-delà de cette distance (m) après le rayon d'envol, un dérangement ne compte plus dans le
+## choix du refuge : entre deux perchoirs assez loin, on tire au sort.
+const REFUGE_CLEAR := 40.0
 ## Envol : durée (s), montée, descente, puis répit avant de pouvoir repartir.
 const FLIGHT := {"time": [9.0, 15.0], "rise": 1.8, "land": 3.0, "rest": 1.5, "wait": 4.0}
 
