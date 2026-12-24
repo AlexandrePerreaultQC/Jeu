@@ -19,9 +19,6 @@ extends RefCounted
 ## blocks : lieu à ciel ouvert (ruine, épave, camp), sans toit : ses murs sont ces boîtes
 ## (format : BuildingPlan._expand), ses meubles se posent au coin (x, z) donné, et « spots »
 ## sont ses points de butin. outline : contour réel du lieu (sol et « dedans »), sinon tout le rectangle.
-## shelter : à ciel ouvert mais couvert jusqu'à cette hauteur (pluie et vent étouffés)
-## sails : ailes de moulin {height (moyeu), out (devant le toit), radius} ; beacon : hauteur
-## du feu d'un phare. Décor tournant seulement (view/landmarks_view.gd).
 ## Il faut un passage devant (+z) et un milieu libre : les bots
 ## entrent par là. floor_color : couleur du sol.
 ## floor : sol sous les pas (clé de SoundCatalog.STEP_SURFACES)
@@ -152,60 +149,6 @@ const BASE := {
 			["chest", Vector2(-1, 1), Vector2(0, -0.8), Vector3(1.2, 0.65, 0.8)],
 			["barrel", Vector2(1, 1), Vector2(-0.8, -0.8), Vector3(0.75, 0.95, 0.75)],
 		],
-	},
-	# Repères. Le moulin est une haute maison de bois sur socle, pignon devant : ses ailes
-	# sont un décor tournant accroché au-dessus de la porte.
-	"windmill": {
-		"floor": "wood",
-		"size_min": Vector3(7.2, 6.4, 7.2), "size_max": Vector3(7.4, 6.6, 7.4),
-		"wall": 0.3, "roof": 0.9, "overhang": 0.35, "post": 0.2, "beam": 0.12,
-		"wings": [[-1.0, -1.0, 1.0, 1.0, 1, 1]],
-		"door_at": 0.0, "door_w": 1.7, "door_h": 2.3, "window_h": 0.9,
-		"front": [-0.66, 0.66], "back": [], "right": [0.0], "left": [0.0],
-		"plinth": true, "lamp": false, "facade": "boards", "cover": "shingle",
-		"wall_colors": [Color(0.90, 0.84, 0.70), Color(0.80, 0.70, 0.52)],
-		"roof_colors": [Color(0.52, 0.22, 0.16), Color(0.40, 0.24, 0.17)],
-		"trim": WOOD_DARK, "map_color": Color(0.95, 0.92, 0.80),
-		"sails": {"height": 6.5, "out": 0.4, "radius": 4.3},
-		"furniture": [
-			["millstone", Vector2(0, -1), Vector2(-0.8, 0), Vector3(1.6, 0.85, 1.5)],
-			["sacks", Vector2(1, -1), Vector2(-1.1, 0), Vector3(1.1, 0.95, 1.5)],
-			["sacks", Vector2(-1, 0), Vector2(0, -1.0), Vector3(0.8, 0.7, 1.4)],
-			["shelf", Vector2(1, 0), Vector2(-0.45, -0.8), Vector3(0.45, 1.8, 1.6)],
-			["chest", Vector2(-1, 1), Vector2(0, -0.7), Vector3(1.1, 0.6, 0.7)],
-			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7)],
-		],
-	},
-	# Tour carrée blanche et rouge : une pièce au pied, couverte, et le feu tout en haut.
-	"lighthouse": {
-		"floor": "stone",
-		"size_min": Vector3(8.0, 17.6, 8.0), "size_max": Vector3(8.0, 17.6, 8.0),
-		"wall": 0.6, "door_at": 0.0, "door_w": 2.0, "door_h": 2.7,
-		"floor_color": Color(0.55, 0.52, 0.47), "map_color": Color(0.95, 0.20, 0.15),
-		"shelter": 4.2, "beacon": 15.6,
-		"blocks": [
-			["whitewash", -4.0, 3.4, -1.0, 4.0, 3.6], ["whitewash", 1.0, 3.4, 4.0, 4.0, 3.6],
-			["whitewash", -1.0, 3.4, 1.0, 4.0, 2.7, 3.6],
-			["whitewash", -4.0, -4.0, 4.0, -3.4, 3.6],
-			["whitewash", -4.0, -3.4, -3.4, 3.4, 3.6], ["whitewash", 3.4, -3.4, 4.0, 3.4, 3.6],
-			# Plafond de la pièce, puis le fût qui se resserre.
-			["cornice", -4.0, -4.0, 4.0, 4.0, 3.6, 4.2],
-			["whitewash", -2.8, -2.8, 2.8, 2.8, 4.2, 7.0], ["redwash", -2.6, -2.6, 2.6, 2.6, 7.0, 9.6],
-			["whitewash", -2.4, -2.4, 2.4, 2.4, 9.6, 12.2], ["redwash", -2.2, -2.2, 2.2, 2.2, 12.2, 14.2],
-			# Galerie, lanterne ouverte (quatre montants) et son chapeau.
-			["cornice", -3.0, -3.0, 3.0, 3.0, 14.2, 14.6],
-			["beam", -1.4, -1.4, -1.15, -1.15, 14.6, 16.6], ["beam", 1.15, -1.4, 1.4, -1.15, 14.6, 16.6],
-			["beam", -1.4, 1.15, -1.15, 1.4, 14.6, 16.6], ["beam", 1.15, 1.15, 1.4, 1.4, 14.6, 16.6],
-			["cap", -1.8, -1.8, 1.8, 1.8, 16.6, 17.6],
-		],
-		"furniture": [
-			["chest", Vector2.ZERO, Vector2(-0.55, -3.35), Vector3(1.1, 0.6, 0.7)],
-			["barrel", Vector2.ZERO, Vector2(2.5, -3.3), Vector3(0.75, 0.95, 0.75)],
-			["crate", Vector2.ZERO, Vector2(-3.35, -3.35), Vector3(0.9, 0.8, 0.9)],
-			["table", Vector2.ZERO, Vector2(-3.35, -0.2), Vector3(0.8, 0.75, 1.4)],
-			["shelf", Vector2.ZERO, Vector2(2.95, -0.8), Vector3(0.45, 1.8, 1.6)],
-		],
-		"spots": [Vector2(-1.4, 0.0), Vector2(1.4, 0.3), Vector2(0.0, -1.6), Vector2(1.2, 1.6)],
 	},
 	# Lieux à ciel ouvert. Blocs : [matière, x0, z0, x1, z1, haut] (ou bas, haut).
 	"ruin_tower": {

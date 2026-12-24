@@ -21,7 +21,6 @@ const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
 const MatchView := preload("res://src/view/match_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
-const LandmarksView := preload("res://src/view/landmarks_view.gd")
 const WildlifeView := preload("res://src/view/wildlife_view.gd")
 const Weather := preload("res://src/world/weather.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
@@ -82,7 +81,6 @@ var _match_view: Node3D
 var _spectator: Spectator ## regarder la partie après la mort
 var _ambience: Ambience
 var _lights: LightsView ## fenêtres, torches et feux du soir
-var _landmarks: LandmarksView ## ailes des moulins, feux des phares
 var _wildlife: WildlifeView ## oiseaux, fumée, insectes : décor, chez ce joueur seulement
 var _sound: SoundSystem
 var _sound_panel: SoundPanel
@@ -610,7 +608,6 @@ func _update_ambience(delta: float) -> void:
 	var eye := camera.global_position if camera != null else player.global_position
 	_ambience.update(_clock, delta, player.global_position, eye)
 	_lights.update(delta, eye, _ambience.sky_now, _view.environment.fog_density)
-	_landmarks.update(delta, _ambience.sky_now)
 
 
 func _physics_process(delta: float) -> void:
@@ -704,9 +701,6 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_lights = LightsView.new()
 		add_child(_lights)
 		_lights.setup(data, _view.display)
-		_landmarks = LandmarksView.new()
-		add_child(_landmarks)
-		_landmarks.setup(data)
 
 	_sound.attach(data, client, player, _ambience)
 
@@ -839,7 +833,7 @@ func _free_island() -> void:
 	_notice.visible = false
 	_waiting_label.visible = false
 	_sound.detach()
-	for node: Node in [_training_panel, _spectator, _hud, _wildlife, _lights, _landmarks, _ambience, _match_view, player, _view]:
+	for node: Node in [_training_panel, _spectator, _hud, _wildlife, _lights, _ambience, _match_view, player, _view]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
@@ -850,7 +844,6 @@ func _free_island() -> void:
 	_ambience = null
 	_wildlife = null
 	_lights = null
-	_landmarks = null
 	# Hors ligne, la partie disparaît avec l'île ; en réseau, voir leave_network.
 	if mode != Mode.ONLINE:
 		client = null

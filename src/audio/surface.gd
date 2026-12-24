@@ -35,9 +35,7 @@ func setup(data: IslandData) -> void:
 ## Sous un toit : le vent et la pluie s'y étouffent. Pas dans un lieu à ciel ouvert.
 func indoors(pos: Vector3) -> bool:
 	var home := homes.at(pos.x, pos.z)
-	if home.is_empty() or home.plan.get("open", false) and not home.plan.has("shelter"):
-		return false
-	return pos.y < float(home.floor_y) + float(home.plan.get("shelter", home.size.y))
+	return not home.is_empty() and not home.plan.get("open", false) and pos.y < float(home.floor_y) + float(home.size.y)
 
 
 ## Un mur, un rempart ou une porte close entre ces deux points ? Le relief et le décor ne
