@@ -80,6 +80,7 @@ const FOG_DIMS := 0.08
 const FOG := {"base": 0.0001, "fog": 0.012, "fog_power": 1.6, "rain": 0.0012,
 		"night": 0.0012, "haze": 0.00045}
 
+const MOON_GLINT := 0.55      ## force du reflet de la lune sur l'eau, face à celui du soleil
 const DISC := {"sun": 0.036, "moon": 0.044} ## rayon à l'écran (en direction)
 
 

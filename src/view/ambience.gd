@@ -154,9 +154,13 @@ func _apply(state: Dictionary, time: float) -> void:
 	_sky.set_shader_parameter("moon", 1.0 if is_moon else 0.0)
 	_sky.set_shader_parameter("disc_dir", _view.sun.basis.z)
 	_sky.set_shader_parameter("disc_size", Sky3D.DISC.moon if is_moon else Sky3D.DISC.sun)
-	_sky.set_shader_parameter("disc_color",
-			(Color(0.88, 0.92, 1.0) if is_moon else (now.sun as Color).lightened(0.45))
-			.lerp(low, 1.0 - smoothstep(0.0, 0.4, strength)))
+	var disc := (Color(0.88, 0.92, 1.0) if is_moon else (now.sun as Color).lightened(0.45)) \
+			.lerp(low, 1.0 - smoothstep(0.0, 0.4, strength))
+	_sky.set_shader_parameter("disc_color", disc)
+	# L'eau reflète ce ciel-là, et l'astre tant que les nuages ne le cachent pas.
+	_view.water.set_sky({"horizon": low, "top": now.top, "dir": _view.sun.basis.z, "color": disc,
+			"glint": smoothstep(0.0, 0.8, strength) * (1.0 - grey) * (Sky3D.MOON_GLINT if is_moon else 1.0),
+			"rain": state.rain})
 
 	var env := _view.environment
 	var ambient: Color = now.ambient

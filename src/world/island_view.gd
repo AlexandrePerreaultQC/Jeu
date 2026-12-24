@@ -15,8 +15,8 @@ const LID_SIGHT := 90.0  ## au-delà, un couvercle n'est pas dessiné (à ciel o
 const LID_OPEN := 1.45   ## angle d'un couvercle relevé
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
-const SeaShader := preload("res://shaders/sea.gdshader")
-const RiverShader := preload("res://shaders/river.gdshader")
+const WaterView := preload("res://src/view/water_view.gd")
+const WaterSettings := preload("res://src/view/water_settings.gd")
 const BushShader := preload("res://shaders/bush.gdshader")
 const GroundShader := preload("res://shaders/ground.gdshader")
 const Style := preload("res://src/world/ground_style.gd")
@@ -76,6 +76,7 @@ var display: Dictionary = DisplaySettings.PRESETS[DisplaySettings.DEFAULT]
 var sun: DirectionalLight3D
 var environment: Environment
 var glow_material: StandardMaterial3D ## flammes et lanternes
+var water: WaterView                ## mer et rivières (reflets réglés par ambience.gd)
 var bush_material: ShaderMaterial
 var grass_material: ShaderMaterial
 var fires := PackedVector3Array()     ## par maison : où poser sa lumière
@@ -398,70 +399,10 @@ func _body(parent: Node) -> StaticBody3D:
 # --- Eau --------------------------------------------------------------------
 
 func _build_water() -> void:
-	var image := Image.create_from_data(N, N, false, Image.FORMAT_RF, data.heights.to_byte_array())
-	var sea_material := ShaderMaterial.new()
-	sea_material.shader = SeaShader
-	sea_material.set_shader_parameter("height_map", ImageTexture.create_from_image(image))
-	sea_material.set_shader_parameter("half_size", HALF)
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(40000, 40000)
-	plane.material = sea_material
-	var sea := MeshInstance3D.new()
-	sea.name = "Mer"
-	sea.mesh = plane
-	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(sea)
-	var river_material := ShaderMaterial.new()
-	river_material.shader = RiverShader
-	for river in data.rivers:
-		var ribbon := river_ribbon(data, river)
-		var mb := MeshBuilder.new()
-		for k in range(0, ribbon.size() - 3, 3):
-			for s in 2:
-				mb.quad(ribbon[k + s], ribbon[k + s + 1], ribbon[k + s + 4], ribbon[k + s + 3], Color.WHITE)
-		if mb.is_empty():
-			continue
-		var node := MeshInstance3D.new()
-		node.mesh = mb.mesh(river_material)
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(node)
-
-
-## Trois points par tranche (rive gauche, milieu, rive droite), tous les 2 m environ.
-## Une rive plus basse que la surface est rabattue sur le sol pour que l'eau ne flotte
-## jamais ; dans les fortes pentes, le milieu épouse le sol pour ne pas y disparaître.
-static func river_ribbon(island: IslandData, river: Dictionary) -> PackedVector3Array:
-	var pts: PackedVector3Array = river.points
-	var half: float = river.width * 0.5 + 2.4
-	var out := PackedVector3Array()
-	for k in pts.size() - 1:
-		for part in 3:
-			var p := pts[k].lerp(pts[k + 1], part / 3.0)
-			if p.y < 0.2 and island.height_at(p.x, p.z) < -1.5:
-				return out
-			var before := pts[maxi(k - 1, 0)].lerp(pts[k], part / 3.0)
-			var after := pts[k + 1].lerp(pts[mini(k + 2, pts.size() - 1)], part / 3.0)
-			var t := after - before
-			var side := Vector3(t.z, 0, -t.x).normalized()
-			for s: float in [-1.0, 0.0, 1.0]:
-				var q := p + side * half * s
-				var ground := _surface_height(island, q.x, q.z)
-				q.y = maxf(p.y, ground + 0.12) if s == 0.0 else minf(p.y, maxf(ground - 0.1, -0.1))
-				out.append(q)
-	return out
-
-
-## Hauteur exacte des triangles affichés (diagonale 10-01).
-static func _surface_height(island: IslandData, x: float, z: float) -> float:
-	var fx := clampf((x + HALF) / CELL, 0.0, N - 1.001)
-	var fz := clampf((z + HALF) / CELL, 0.0, N - 1.001)
-	var i := int(fz) * N + int(fx)
-	var tx := fx - int(fx)
-	var tz := fz - int(fz)
-	var h := island.heights
-	if tx + tz <= 1.0:
-		return h[i] + (h[i + 1] - h[i]) * tx + (h[i + N] - h[i]) * tz
-	return h[i + N + 1] + (h[i + N] - h[i + N + 1]) * (1.0 - tx) + (h[i + 1] - h[i + N + 1]) * (1.0 - tz)
+	water = WaterView.new()
+	water.name = "Eau"
+	add_child(water)
+	water.setup(data, display.water_detail)
 
 
 # --- Bâtiments --------------------------------------------------------------
@@ -858,11 +799,12 @@ func _build_bridges() -> void:
 				var x: float = -half + k * bridge.length / posts
 				mb.box(xf, Vector3(x - 0.14, -0.4, z - 0.14), Vector3(x + 0.14, 1.15, z + 0.14), WOOD_DARK)
 			_collide_box(body, xf, Vector3(-half, 0, z - 0.12), Vector3(half, 1.15, z + 0.12))
-		for x: float in [-half * 0.55, half * 0.55]:
+		for x: float in [-half * WaterSettings.PIER_AT, half * WaterSettings.PIER_AT]:
 			var p := xf * Vector3(x, 0, 0)
 			var low := data.height_at(p.x, p.z) - pos.y - 0.6
 			if low < -0.5:
-				mb.box(xf, Vector3(x - 0.3, low, -W + 0.2), Vector3(x + 0.3, -0.4, W - 0.2), STONE_DARK)
+				mb.box(xf, Vector3(x - WaterSettings.PIER_HALF, low, -W + 0.2),
+						Vector3(x + WaterSettings.PIER_HALF, -0.4, W - 0.2), STONE_DARK)
 		# Rampes aux deux bouts, jusqu'au sol.
 		for side: float in [-1.0, 1.0]:
 			var ramp := data.bridge_ramp(bridge, side)

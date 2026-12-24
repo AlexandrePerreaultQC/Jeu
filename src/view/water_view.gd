@@ -1,0 +1,218 @@
+extends Node3D
+## La mer, les rivières et l'écume des piles de pont. La profondeur est lue dans la carte des
+## hauteurs de l'île : rien à demander au rendu. set_sky() accorde les reflets au ciel.
+
+const IslandData := preload("res://src/world/island_data.gd")
+const Settings := preload("res://src/view/water_settings.gd")
+const SeaShader := preload("res://shaders/sea.gdshader")
+const RiverShader := preload("res://shaders/river.gdshader")
+const WakeShader := preload("res://shaders/wake.gdshader")
+
+const SEA_SIZE := 40000.0
+const WAKE_LIFT := 0.035
+
+var _materials: Array[ShaderMaterial] = [] ## mer et rivières : ceux qui reflètent le ciel
+
+
+## detail : facettes animées, rides de pluie et écume des piles (pas en affichage léger).
+func setup(data: IslandData, detail: bool) -> void:
+	var image := Image.create_from_data(IslandData.N, IslandData.N, false, Image.FORMAT_RF,
+			data.heights.to_byte_array())
+	var heights := ImageTexture.create_from_image(image)
+	var sea_material := _water_material(SeaShader, Settings.SEA, heights, detail)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * SEA_SIZE
+	plane.material = sea_material
+	_add(plane, "Mer")
+	var river_material := _water_material(RiverShader, Settings.RIVER, heights, detail)
+	for river in data.rivers:
+		var mesh := _river_mesh(data, river)
+		if mesh != null:
+			mesh.surface_set_material(0, river_material)
+			_add(mesh, "Riviere")
+	if detail:
+		_build_wakes(data)
+
+
+## sky : horizon, top (Color), dir (vers l'astre), color (Color), glint (0 à 1), rain (0 à 1).
+func set_sky(sky: Dictionary) -> void:
+	for material in _materials:
+		material.set_shader_parameter("sky_horizon", sky.horizon)
+		material.set_shader_parameter("sky_top", sky.top)
+		material.set_shader_parameter("glint_dir", sky.dir)
+		material.set_shader_parameter("glint_color", sky.color)
+		material.set_shader_parameter("glint", sky.glint)
+		material.set_shader_parameter("rain", sky.rain)
+
+
+func _water_material(shader: Shader, settings: Dictionary, heights: Texture2D, detail: bool) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	for group: Dictionary in [Settings.COMMON, settings]:
+		for key: String in group:
+			material.set_shader_parameter(key, group[key])
+	material.set_shader_parameter("height_map", heights)
+	material.set_shader_parameter("half_size", IslandData.HALF)
+	material.set_shader_parameter("grid_cell", IslandData.CELL)
+	material.set_shader_parameter("detail", detail)
+	_materials.append(material)
+	return material
+
+
+func _add(mesh: Mesh, label: String) -> void:
+	var node := MeshInstance3D.new()
+	node.name = label
+	node.mesh = mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+
+
+# --- Rivières ----------------------------------------------------------------
+
+## UV : (écart au milieu, distance depuis la source) en mètres ; UV2 : sens du courant ;
+## couleur rouge : pente (eau vive).
+static func _river_mesh(data: IslandData, river: Dictionary) -> ArrayMesh:
+	var ribbon := river_ribbon(data, river)
+	if ribbon.size() < 6:
+		return null
+	var half: float = river.width * 0.5 + Settings.RIVER_MARGIN
+	@warning_ignore("integer_division")
+	var rows := ribbon.size() / 3
+	var along := PackedFloat32Array([0.0])
+	for k in range(1, rows):
+		along.append(along[k - 1] + ribbon[k * 3 + 1].distance_to(ribbon[k * 3 - 2]))
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var colors := PackedColorArray()
+	var index := PackedInt32Array()
+	for k in rows:
+		var before := ribbon[maxi(k - 1, 0) * 3 + 1]
+		var after := ribbon[mini(k + 1, rows - 1) * 3 + 1]
+		var t := after - before
+		var run := maxf(Vector2(t.x, t.z).length(), 0.01)
+		var flow := Vector2(t.x, t.z) / run
+		var steep := clampf(absf(t.y) / run * 3.0 - 0.15, 0.0, 1.0)
+		for s in 3:
+			verts.append(ribbon[k * 3 + s])
+			normals.append(Vector3.UP)
+			uv.append(Vector2((s - 1) * half, along[k]))
+			uv2.append(flow)
+			colors.append(Color(steep, 0, 0))
+	for k in rows - 1:
+		for s in 2:
+			var a := k * 3 + s
+			# Sens horaire vu de dessus : la face visible.
+			index.append_array([a, a + 3, a + 4, a, a + 4, a + 1])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## Trois points par tranche (rive gauche, milieu, rive droite), tous les 2 m environ.
+## Une rive plus basse que la surface est rabattue sur le sol pour que l'eau ne flotte
+## jamais ; dans les fortes pentes, le milieu épouse le sol pour ne pas y disparaître.
+static func river_ribbon(island: IslandData, river: Dictionary) -> PackedVector3Array:
+	var pts: PackedVector3Array = river.points
+	var half: float = river.width * 0.5 + Settings.RIVER_MARGIN
+	var out := PackedVector3Array()
+	for k in pts.size() - 1:
+		for part in 3:
+			var p := pts[k].lerp(pts[k + 1], part / 3.0)
+			if p.y < 0.2 and island.height_at(p.x, p.z) < -1.5:
+				return out
+			var before := pts[maxi(k - 1, 0)].lerp(pts[k], part / 3.0)
+			var after := pts[k + 1].lerp(pts[mini(k + 2, pts.size() - 1)], part / 3.0)
+			var t := after - before
+			var side := Vector3(t.z, 0, -t.x).normalized()
+			for s: float in [-1.0, 0.0, 1.0]:
+				var q := p + side * half * s
+				var ground := _surface_height(island, q.x, q.z)
+				q.y = maxf(p.y, ground + 0.12) if s == 0.0 else minf(p.y, maxf(ground - 0.1, -0.1))
+				out.append(q)
+	return out
+
+
+## Hauteur exacte des triangles affichés (diagonale 10-01).
+static func _surface_height(island: IslandData, x: float, z: float) -> float:
+	var n := IslandData.N
+	var fx := clampf((x + IslandData.HALF) / IslandData.CELL, 0.0, n - 1.001)
+	var fz := clampf((z + IslandData.HALF) / IslandData.CELL, 0.0, n - 1.001)
+	var i := int(fz) * n + int(fx)
+	var tx := fx - int(fx)
+	var tz := fz - int(fz)
+	var h := island.heights
+	if tx + tz <= 1.0:
+		return h[i] + (h[i + 1] - h[i]) * tx + (h[i + n] - h[i]) * tz
+	return h[i + n + 1] + (h[i + n] - h[i + n + 1]) * (1.0 - tx) + (h[i + 1] - h[i + n + 1]) * (1.0 - tz)
+
+
+# --- Piles de pont -----------------------------------------------------------
+
+## Une nappe d'écume par pile qui trempe : contour et sillage vers l'aval, en un seul maillage.
+func _build_wakes(data: IslandData) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count := 0
+	for bridge: Dictionary in data.bridges:
+		var xf := Transform3D(Basis(Vector3.UP, bridge.rot), bridge.pos)
+		var flow := _flow_at(data, bridge.pos) # x, z : sens ; y : pente
+		# Les piles sont des voiles dans le sens du courant (axe z du pont).
+		var down := xf.basis.z
+		if down.x * flow.x + down.z * flow.z < 0.0:
+			down = -down
+		var side := xf.basis.x
+		for end: float in [-1.0, 1.0]:
+			var at: Vector3 = xf * Vector3(end * float(bridge.length) * 0.5 * Settings.PIER_AT, 0, 0)
+			var level: float = bridge.pos.y - 0.9 # surface de la rivière sous le pont
+			if data.height_at(at.x, at.z) > level - 0.05:
+				continue
+			var length := IslandData.BRIDGE_HALF_WIDTH - 0.2
+			var reach := Settings.PIER_HALF + Settings.WAKE_SIDE
+			var corners: Array[Vector2] = [Vector2(-reach, -length - Settings.WAKE_UP),
+					Vector2(reach, -length - Settings.WAKE_UP), Vector2(reach, length + Settings.WAKE_DOWN),
+					Vector2(-reach, length + Settings.WAKE_DOWN)]
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				var c := corners[k]
+				var p := at + side * c.x + down * c.y
+				p.y = level + flow.y * c.y + WAKE_LIFT
+				st.set_normal(Vector3.UP)
+				st.set_uv(c)
+				st.set_uv2(Vector2(Settings.PIER_HALF, length))
+				st.add_vertex(p)
+			count += 1
+	if count == 0:
+		return
+	var material := ShaderMaterial.new()
+	material.shader = WakeShader
+	material.render_priority = 1
+	for key: String in Settings.WAKE:
+		material.set_shader_parameter(key, Settings.WAKE[key])
+	var mesh := st.commit()
+	mesh.surface_set_material(0, material)
+	_add(mesh, "Sillages")
+
+
+## Courant au plus près de p : (x, pente vers l'aval, z).
+static func _flow_at(data: IslandData, p: Vector3) -> Vector3:
+	var best := INF
+	var flow := Vector3(0, 0, 1)
+	for river: Dictionary in data.rivers:
+		var line: PackedVector3Array = river.points
+		for k in line.size() - 1:
+			var d := Vector2(line[k].x - p.x, line[k].z - p.z).length_squared()
+			if d < best:
+				best = d
+				var t := line[k + 1] - line[k]
+				var run := maxf(Vector2(t.x, t.z).length(), 0.01)
+				flow = Vector3(t.x / run, t.y / run, t.z / run)
+	return flow
