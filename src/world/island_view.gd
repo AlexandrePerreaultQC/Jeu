@@ -19,9 +19,13 @@ const WaterView := preload("res://src/view/water_view.gd")
 const WaterSettings := preload("res://src/view/water_settings.gd")
 const BushShader := preload("res://shaders/bush.gdshader")
 const GroundShader := preload("res://shaders/ground.gdshader")
+const GroundLightShader := preload("res://shaders/ground_light.gdshader")
 const Style := preload("res://src/world/ground_style.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
 const VillageDressing := preload("res://src/view/village_dressing.gd")
+const Surface := preload("res://src/view/surface_settings.gd")
+const BuiltShader := preload("res://shaders/built.gdshader")
+const FoliageShader := preload("res://shaders/foliage.gdshader")
 
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -60,12 +64,13 @@ const BANK := Style.BANK
 const PAVING := Style.PAVING
 const SOIL := Style.SOIL
 
-const STONE := Color(0.66, 0.63, 0.58)
-const STONE_DARK := Color(0.50, 0.47, 0.45)
-const WOOD := Color(0.45, 0.29, 0.16)
+# L'alpha des pierres, bois et ardoises dit leur matière (surface_settings.gd).
+const STONE := Color(0.66, 0.63, 0.58, Surface.STONE)
+const STONE_DARK := Color(0.50, 0.47, 0.45, Surface.STONE)
+const WOOD := Color(0.45, 0.29, 0.16, Surface.PLANKS)
 const WOOD_DARK := Color(0.29, 0.18, 0.10)
 const TILE := Color(0.72, 0.31, 0.19)
-const SLATE := Color(0.26, 0.31, 0.41)
+const SLATE := Color(0.26, 0.31, 0.41, Surface.TILES)
 const GLASS := Color(0.16, 0.19, 0.24)
 const BANNER := Color(0.70, 0.13, 0.13)
 
@@ -85,6 +90,10 @@ var lids: Array[Node3D] = []          ## couvercles des coffres, dans l'ordre de
 var _open_lids := {}
 
 var _solid: StandardMaterial3D
+var _built: Material            ## murs et toits : pierres, planches, tuiles (ou _solid en léger)
+var _leaves: ShaderMaterial     ## arbres au vent ; null en léger
+var _tufts: ShaderMaterial      ## touffes et fleurs du sol au vent ; null en léger
+var _wind := -1.0
 var _ground: ShaderMaterial     ## la matière du relief
 var _details: GroundDetails     ## cailloux, touffes et fleurs près du joueur
 var _bodies: Array[Array] = [] ## [parent, corps] à attacher à la fin de build
@@ -112,6 +121,22 @@ func build(island) -> void:
 	_door_shapes.clear()
 	_gates_open = false
 	_solid = _material()
+	_built = _solid
+	_leaves = null
+	_tufts = null
+	_wind = -1.0
+	if display.surface_detail:
+		var built := ShaderMaterial.new()
+		built.shader = BuiltShader
+		for key: String in Surface.BUILT:
+			built.set_shader_parameter(key, Surface.BUILT[key])
+		_built = built
+		_leaves = ShaderMaterial.new()
+		_leaves.shader = FoliageShader
+		_tufts = ShaderMaterial.new()
+		_tufts.shader = FoliageShader
+		_tufts.set_shader_parameter("by_uv", true)
+		_tufts.set_shader_parameter("speed", 2.1)
 	glow_material = _material()
 	glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_build_sky()
@@ -133,8 +158,10 @@ func build(island) -> void:
 	_details = GroundDetails.new()
 	add_child(_details)
 	var marks := _ground_marks(data)
-	_details.setup(data, _solid, func(i: int) -> float:
-			return _ground_color(data, marks, i, data.heights[i], _up(data, i)).a)
+	_details.setup(data, _tufts if _tufts != null else _solid, func(i: int) -> float:
+			return _ground_color(data, marks, i, data.heights[i], _up(data, i)).a,
+			display.surface_detail)
+	set_wind(Surface.wind_strength({}))
 	# Les corps entrent dans la scène une fois remplis : ajouter les formes une à une
 	# à un corps déjà en place refait sa collision à chaque fois (plus d'une seconde).
 	for pair in _bodies:
@@ -234,8 +261,10 @@ static func _ground_marks(island: IslandData) -> PackedByteArray:
 
 
 ## Couleur du sol au point de grille i ; up = composante verticale de la normale.
-## L'alpha porte la sorte de sol (Style.KIND_*).
-static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h: float, up: float) -> Color:
+## L'alpha porte la sorte de sol (Style.KIND_*). road : faux pour le relief, dont le
+## shader dessine lui-même les chemins.
+static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h: float, up: float,
+		road := true) -> Color:
 	var p: Vector2 = island.cell_pos(i)
 	var noise := fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
 	var patch := sin(p.x * 0.031 + sin(p.y * 0.017) * 2.0) * sin(p.y * 0.027)
@@ -254,7 +283,7 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 	elif h < -0.3:
 		c = Style.SAND_WET.lerp(SEABED, clampf(-h / 8.0, 0.0, 1.0))
 		kind = Style.KIND_SAND
-	elif island.road_dist[i] < 3.3 and island.river_dist[i] > 0.0:
+	elif road and island.road_dist[i] < Style.ROAD_HALF and island.river_dist[i] > 0.0:
 		c = DIRT
 		kind = Style.KIND_DIRT
 	elif marks[i] == 255:
@@ -304,7 +333,8 @@ static func _facet(ca: Color, cb: Color, cc: Color, a: Vector3, b: Vector3, c: V
 		kind = Style.KIND_ROCK
 	var x := a.x + b.x + c.x
 	var z := a.z + b.z + c.z
-	var tone := 1.0 + (fposmod(sin(x * 3.171 + z * 7.533) * 43758.5453, 1.0) - 0.5) * Style.FACET_TONE
+	var tone := 1.0 + (fposmod(sin(x * 3.171 + z * 7.533) * 43758.5453, 1.0) - 0.5) \
+			* Style.FACET_TONE[int(kind * 4.0 + 0.5)]
 	return Color(color.r * tone, color.g * tone, color.b * tone, kind)
 
 
@@ -318,6 +348,13 @@ static func _ground_material() -> ShaderMaterial:
 	m.set_shader_parameter("cobble_size", Style.COBBLE_SIZE)
 	m.set_shader_parameter("cobble_tone", Style.COBBLE_TONE)
 	m.set_shader_parameter("cobble_joint", Style.COBBLE_JOINT)
+	m.set_shader_parameter("road_color", Style.DIRT)
+	m.set_shader_parameter("road_half", Style.ROAD_HALF)
+	m.set_shader_parameter("road_soft", Style.ROAD_SOFT)
+	m.set_shader_parameter("road_jag", Vector2(Style.ROAD_JAG[0], Style.ROAD_JAG[1]))
+	m.set_shader_parameter("patch_tint", Style.PATCH_TINT)
+	m.set_shader_parameter("patch_strength", Style.PATCH_STRENGTH)
+	m.set_shader_parameter("patch_tone", Style.PATCH_TONE)
 	return m
 
 
@@ -338,8 +375,10 @@ func _build_terrain() -> void:
 	tones.resize(N * N)
 	for i in N * N:
 		if h[i] >= -12.0:
-			tones[i] = _ground_color(data, marks, i, h[i], _up(data, i))
+			tones[i] = _ground_color(data, marks, i, h[i], _up(data, i), false)
 	_ground = _ground_material()
+	if not display.surface_detail:
+		_ground.shader = GroundLightShader
 	var root := Node3D.new()
 	root.name = "Relief"
 	add_child(root)
@@ -368,6 +407,9 @@ func _build_terrain() -> void:
 					# Même diagonale (10-01) que la collision de Jolt.
 					mb.tri(p00, p01, p10, _facet(tones[i], tones[i + N], tones[i + 1], p00, p01, p10))
 					mb.tri(p10, p01, p11, _facet(tones[i + 1], tones[i + N], tones[i + N + 1], p10, p01, p11))
+					# Distance au chemin, dans l'ordre des sommets posés par tri().
+					for j: int in [i, i + 1, i + N, i + 1, i + N + 1, i + N]:
+						mb.uvs.append(Vector2(_road_at(j), 0.0))
 			if mb.is_empty():
 				continue
 			var node := MeshInstance3D.new()
@@ -386,6 +428,15 @@ func _build_terrain() -> void:
 	collision.shape = shape
 	collision.scale = Vector3.ONE * HEIGHT_SCALE
 	body.add_child(collision)
+
+
+## Distance au chemin le plus proche, telle que le shader du sol la lit.
+func _road_at(i: int) -> float:
+	var p: Vector2 = data.cell_pos(i)
+	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 3.0 or data.heights[i] < -0.3 \
+			or data.river_dist[i] <= 0.0:
+		return Style.ROAD_FAR
+	return minf(data.road_dist[i], Style.ROAD_FAR)
 
 
 func _body(parent: Node) -> StaticBody3D:
@@ -426,7 +477,7 @@ func _flush_chunks() -> void:
 				continue
 			mb.verts = Transform3D(Basis.IDENTITY, -chunk.centre) * mb.verts
 			var node := MeshInstance3D.new()
-			node.mesh = mb.mesh(_solid if lit else glow_material)
+			node.mesh = mb.mesh(_built if lit else glow_material)
 			node.position = chunk.centre
 			if not lit:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -730,7 +781,7 @@ func _gate(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 		for y: float in [1.0, 4.0, 6.8]:
 			leaf.box(Transform3D.IDENTITY, Vector3(x0 + 0.02, y, -0.33), Vector3(x1 - 0.02, y + 0.35, 0.35), Color(0.22, 0.22, 0.25))
 		var node := MeshInstance3D.new()
-		node.mesh = leaf.mesh(_solid)
+		node.mesh = leaf.mesh(_built)
 		pivot.add_child(node)
 		add_child(pivot)
 		_doors.append(pivot)
@@ -938,7 +989,8 @@ func _tree_mesh(kind: String, detail: bool) -> ArrayMesh:
 			mb.blob(Vector3(0, 0.5, 0), Vector3(1.6, 1.1, 1.3), grey, 0.28, 11)
 			if detail:
 				mb.blob(Vector3(1.2, 0.2, 0.5), Vector3(0.7, 0.55, 0.7), grey.darkened(0.08), 0.3, 12)
-	return mb.mesh(_solid)
+	# Au loin et pour les rochers : la matière unie, sans vent.
+	return mb.mesh(_leaves if detail and kind != "rock" and _leaves != null else _solid)
 
 
 func _build_vegetation() -> void:
@@ -1071,6 +1123,18 @@ func _build_bushes() -> void:
 ## night : de 0 (jour) à 1 (nuit).
 func set_night(night: float) -> void:
 	_ground.set_shader_parameter("lift", night * Style.NIGHT_LIFT)
+
+
+## wind : de 0 (calme) à 1 (grand vent), d'après la météo.
+func set_wind(wind: float) -> void:
+	if absf(wind - _wind) < 0.01:
+		return
+	_wind = wind
+	bush_material.set_shader_parameter("sway_amount", Surface.sway("bush", wind))
+	grass_material.set_shader_parameter("sway_amount", Surface.sway("grass", wind))
+	if _leaves != null:
+		_leaves.set_shader_parameter("amplitude", Surface.sway("trees", wind))
+		_tufts.set_shader_parameter("amplitude", Surface.sway("tufts", wind))
 
 
 ## Feuillages qui s'ouvrent autour du joueur, chez lui seulement.

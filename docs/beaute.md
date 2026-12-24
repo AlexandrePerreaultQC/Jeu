@@ -73,6 +73,20 @@ L'essentiel tient en cinq lignes à gauche, sous le nom de la zone, sur fond dis
 12 s. **F1** montre toutes les touches (et les cache) ; la carte les fait revenir et se décale.
 Réglages : `HELP_*` et `MATCH_HELP` dans `src/ui/hud.gd`.
 
+## Sol, murs et végétation au vent
+
+| Effet | Comment |
+|---|---|
+| Sol | facettes équilatérales (elles étaient étirées), relief moins contrasté d'un triangle à l'autre, grandes taches douces |
+| Chemins | dessinés par le shader d'après la distance au chemin : bord irrégulier et herbe usée |
+| Détails près de la caméra | touffes et massifs de fleurs, gravillons (entrées « extra » de `DETAILS`) |
+| Murs et toits | pierres, planches, ardoises, enduit (`shaders/built.gdshader`, matière dans l'alpha du sommet) |
+| Vent | herbes, buissons, arbres et touffes, plus fort sous les nuages et la pluie ; pieds et collisions fixes |
+
+Réglages : `src/view/surface_settings.gd` (matières et vent) et `src/world/ground_style.gd`.
+En affichage léger (`surface_detail`) : murs unis, pas de taches ni de détails en plus, arbres
+immobiles. Vues : `tools/capture_ground.gd`.
+
 ## Ciel et lumière
 
 | Effet | Comment |

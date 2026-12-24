@@ -7,6 +7,9 @@ uniform vec3 viewer = vec3(0.0, -1000.0, 0.0);
 // Brins d'herbe : la normale tournée vers le ciel vaut pour les deux faces.
 uniform bool keep_normal = false;
 
+// Balancement, en mètres par mètre de hauteur (surface_settings.gd, selon la météo).
+uniform float sway_amount = 0.03;
+
 varying float shown;
 
 float bayer(vec2 p) {
@@ -21,9 +24,11 @@ float bayer(vec2 p) {
 void vertex() {
 	vec3 centre = MODEL_MATRIX[3].xyz;
 	float size = length(MODEL_MATRIX[0].xyz);
-	// Léger balancement, plus fort en haut.
-	float sway = sin(TIME * 1.3 + centre.x * 0.7 + centre.z * 0.5) * 0.035 * max(VERTEX.y, 0.0);
-	VERTEX.x += sway;
+	// Léger balancement, nul au pied : la touffe penche d'un bloc et cache autant.
+	float phase = TIME * 1.3 + centre.x * 0.7 + centre.z * 0.5;
+	float reach = sway_amount * max(VERTEX.y, 0.0);
+	VERTEX.x += sin(phase + VERTEX.z * 0.6) * reach;
+	VERTEX.z += sin(phase * 0.8 + VERTEX.x * 0.6) * reach * 0.6;
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float inside = 1.0 - smoothstep(1.4, 2.4, distance(centre.xz, viewer.xz) / size);
 	inside *= 1.0 - smoothstep(2.0, 4.0, abs(centre.y - viewer.y));

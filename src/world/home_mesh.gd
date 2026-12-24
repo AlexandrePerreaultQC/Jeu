@@ -6,6 +6,7 @@ const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const Surface := preload("res://src/view/surface_settings.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 const LairMesh := preload("res://src/world/lair_mesh.gd")
 const DecorMesh := preload("res://src/world/decor_mesh.gd")
@@ -57,7 +58,7 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 			var x := r.position.x + k * r.size.x / boards
 			inner.box(xf, Vector3(x - 0.02, FLOOR, r.position.y + 0.1), Vector3(x + 0.02, FLOOR + 0.006, r.end.y - 0.1), WOOD)
 	for box: AABB in plan.walls:
-		mb.box(xf, box.position, box.end, wall)
+		mb.box(xf, box.position, box.end, Color(wall, Surface.PLASTER))
 	_corners(mb, xf, style, plan, trim)
 	for face: Dictionary in plan.faces:
 		_side(mb, detail, xf, plan, style, face, trim)
