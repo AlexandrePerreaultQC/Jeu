@@ -18,6 +18,8 @@ const WINDOWS := {
 	"always": ["tavern", "tavern_house"], "always_on": 18.2, "always_off": 29.5,
 	"colors": [Color(1.0, 0.62, 0.22), Color(1.0, 0.72, 0.34), Color(0.98, 0.52, 0.18)],
 	"strength": 0.85,
+	# De près, la vitre s'efface : [part de l'éclat, distance pleine part, distance plein éclat].
+	"near": [0.18, 15.0, 55.0],
 }
 
 ## Torches des remparts et des portes, lanternes, feux : allumés du soir à l'aube.

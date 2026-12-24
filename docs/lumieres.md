@@ -31,3 +31,5 @@ maison de village peut s'éclairer : seul le serveur sait lesquelles sont abando
   torches et braseros (`lights_view.gd`). En affichage léger : aucune.
 
 Essai : `tests/lights_test.gd`. Images : `tools/capture_lights.gd`.
+
+De près, une vitre éclairée s'efface (`WINDOWS.near` dans `light_settings.gd`) : un joueur posté derrière reste visible.

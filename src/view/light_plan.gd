@@ -8,6 +8,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const Settings := preload("res://src/view/light_settings.gd")
+const DeckPlan := preload("res://src/world/deck_plan.gd")
 
 const NORMALS: Array[Vector2] = BuildingPlan.NORMALS
 const ALWAYS := Vector2(-100.0, 100.0) ## un âtre brûle à toute heure
@@ -117,7 +118,7 @@ static func _home(out: Dictionary, rng: RandomNumberGenerator, data: IslandData,
 static func _town_wall(out: Dictionary, rng: RandomNumberGenerator, b: Dictionary, xf: Transform3D,
 		walls: Dictionary) -> void:
 	var set_up := Settings.TOWN_WALL
-	var sides: int = 20
+	var sides: int = DeckPlan.WALL.sides
 	var half: Vector3 = b.size * 0.5
 	var gate := false
 	# Le bout +x d'un pan regarde le côté précédent de l'enceinte, le bout -x le suivant.

@@ -2,12 +2,16 @@ shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_back, fog_disabled, shadows_disabled;
 // Lumière posée à plat : vitre d'une fenêtre éclairée (cross = 1 : avec ses meneaux) ou
 // tache au sol sous un feu (cross = 0). Elle ajoute de la lumière : on voit toujours au
-// travers. INSTANCE_CUSTOM : allumage, extinction, phase, vacillement.
+// travers, et de près la vitre s'efface (near) pour ne pas cacher qui se tient derrière.
+// INSTANCE_CUSTOM : allumage, extinction, phase, vacillement.
 
 uniform float hour = 12.0;
 uniform float fade = 0.25;
 uniform float fog = 0.0;
 uniform float cross = 0.0;
+uniform float near_strength = 1.0; // part de l'éclat tout près de la caméra
+uniform float near_from = 0.0; // m : en deçà, near_strength
+uniform float near_to = 1.0; // m : au-delà, plein éclat
 
 varying float power;
 
@@ -15,7 +19,8 @@ void vertex() {
 	vec4 c = INSTANCE_CUSTOM;
 	power = smoothstep(c.x, c.x + fade, hour) * (1.0 - smoothstep(c.y, c.y + fade, hour));
 	power *= 1.0 + c.w * (0.6 * sin(TIME * 9.0 + c.z) + 0.4 * sin(TIME * 23.0 + c.z * 2.3));
-	power *= exp(-length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz) * fog);
+	float away = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	power *= exp(-away * fog) * mix(near_strength, 1.0, smoothstep(near_from, near_to, away));
 	if (power <= 0.001) {
 		VERTEX = vec3(0.0);
 	}
