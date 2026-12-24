@@ -16,14 +16,12 @@ var sim: MatchSim
 var nav: NavGrid
 var brains := {}             ## id -> BotBrain
 var paths_left := 0
-var raids := {}              ## troupes parties contre les mini-boss (lair_raid.gd)
 
 
 func setup(match_sim: MatchSim, grid: NavGrid) -> void:
 	sim = match_sim
 	nav = grid
 	brains.clear()
-	raids.clear()
 
 
 func update() -> void:
@@ -64,9 +62,7 @@ func _hear() -> void:
 				if e.t == "warn":
 					brain.on_warn(sim, e.zones, e.seconds)
 				else:
-					# Le milieu du repaire : un seul champ pour tous ceux qui viennent.
-					var home: Vector2 = sim.being(e.id).home
-					brain.on_din(sim, Vector3(home.x, e.pos.y, home.y))
+					brain.on_din(sim, e.pos)
 		if (e.t == "hurt" or e.t == "blocked") and sim.team_size > 1:
 			_tell_teams(e.id, e.by)
 		if e.t == "attack":

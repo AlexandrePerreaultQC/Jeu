@@ -13,7 +13,6 @@ const Creature := preload("res://src/creatures/creature.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
-const LairRaid := preload("res://src/bots/lair_raid.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const Hud := preload("res://src/ui/hud.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -53,8 +52,6 @@ func _run() -> void:
 	_test_roof()
 	_test_din()
 	_test_bots_contest()
-	_test_raid()
-	_test_raid_limits()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_checks, _failures, _errors.count])
 	quit(0 if _failures == 0 and _errors.count == 0 else 1)
@@ -383,72 +380,3 @@ func _test_bots_contest() -> void:
 			var from := bot.pos.distance_to(boss.pos)
 			_run_for(10.0)
 			_check(bot.pos.distance_to(boss.pos) < from - 25.0, "le bot ne vient pas (%.0f m)" % bot.pos.distance_to(boss.pos))
-
-
-## Des bots en état, loin de tout fracas, partent d'eux-mêmes, font troupe sans se battre
-## entre eux, abattent le boss et vont au butin.
-func _test_raid() -> void:
-	var boss := _arena("troll", 0)
-	var sim := _server.sim
-	var party: Array = [sim.fighters[0], sim.fighters[1]]
-	for f: Fighter in sim.fighters.slice(0, 20): # assez de vivants pour partir
-		f.alive = true
-	for k in range(2, 20):
-		sim.fighters[k].human = true # ils comptent, sans bouger
-	for k in 2:
-		var f: Fighter = party[k]
-		f.weapons[0] = "sword"
-		f.armor = 2
-		f.shield = 2
-		f.supplies = {"potion": 2, "bandage": 3}
-		_put(f, boss, 80.0 + 3.0 * k)
-	var hit := {}
-	var friendly := 0
-	var looted := false
-	for k in roundi(150.0 / Rules.TICK):
-		_server.tick()
-		for e in sim.events:
-			if e.t == "hurt" and e.id == boss.id:
-				hit[e.by] = true
-			elif e.t == "hurt" and boss.alive and e.id <= 2 and e.by >= 1 and e.by <= 2:
-				friendly += 1
-		for f: Fighter in party:
-			looted = looted or "troll_club" in f.weapons
-		if looted:
-			break
-	_check(hit.has(1) and hit.has(2), "expédition : ils n'attaquent pas à deux (%s)" % [hit.keys()])
-	_check(friendly == 0, "expédition : %d coups entre compagnons" % friendly)
-	_check(not boss.alive, "expédition : le boss tient toujours (%d PV)" % boss.hp)
-	_check(looted, "expédition : personne ne prend la massue")
-
-
-## Ni pendant la finale, ni blessé sans soin, ni prudent.
-func _test_raid_limits() -> void:
-	var boss := _arena("troll", 0)
-	var sim := _server.sim
-	var f: Fighter = sim.fighters[0]
-	f.alive = true
-	f.armor = 2
-	_put(f, boss, 90.0)
-	var safe := 1000.0
-	var cases := [["en état", 0.9, 100.0, 50, -1.0, true], ["prudent", 0.05, 100.0, 50, -1.0, false],
-			["blessé", 0.9, 50.0, 50, -1.0, false], ["peu de vivants", 0.9, 100.0, LairRaid.MIN_ALIVE - 1, -1.0, false],
-			["portes ouvertes", 0.9, 100.0, 50, 90.0, false]]
-	for case: Array in cases:
-		var raid := LairRaid.new()
-		f.hp = case[2]
-		sim.alive_count = case[3]
-		sim.gate_time = case[4]
-		raid.update(sim, f, case[1], true, safe)
-		_check((raid._boss != null) == case[5], "expédition : %s" % case[0])
-	# Parti en état, il renonce à l'approche de la finale ou blessé sans soin.
-	for case: Array in [[30.0, 50], [100.0, LairRaid.STAY_ALIVE - 1]]:
-		var raid := LairRaid.new()
-		f.hp = 100.0
-		sim.alive_count = 50
-		sim.gate_time = -1.0
-		raid.update(sim, f, 0.9, true, safe)
-		f.hp = case[0]
-		sim.alive_count = case[1]
-		raid.update(sim, f, 0.9, true, safe)
-		_check(raid._boss == null, "expédition : continue avec %d PV et %d vivants" % [case[0], case[1]])
