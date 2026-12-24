@@ -820,6 +820,7 @@ func _start_attack(f: Fighter) -> void:
 		f.draw = 0.0
 		f.engaged_until = time + Rules.ENGAGED_SECONDS
 		return
+	f.swing_from = f.pos
 	f.swing = key
 	f.windup_left = f.tempo.get("windup", stats.windup)
 	_struck_at[f.id] = time
@@ -899,7 +900,7 @@ func _impact(f: Fighter) -> void:
 		if level > 0.1 and best.upright:
 			head = Rules.is_head(height - best.lift, best.tall - best.height())
 		_hit(best, f.id, float(stats.damage) * Riding.charge(f), key,
-				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head)
+				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head, f.swing_from)
 
 
 ## Soin en cours, course et retour de l'endurance.
@@ -985,7 +986,7 @@ func _move_arrows() -> void:
 			hit = Riding.part(self, hit, hit_pos.y - hit.pos.y)
 			var flying: Vector3 = a.dir
 			var head := _head_shot(a, hit)
-			_hit(hit, a.by, a.damage, a.weapon, Vector2(-flying.x, -flying.z), head)
+			_hit(hit, a.by, a.damage, a.weapon, Vector2(-flying.x, -flying.z), head, a.from)
 			events.append({"t": "arrow_end", "arrow": a.id, "pos": hit_pos, "by": a.by,
 					"hit": true, "head": head})
 		elif stop:
@@ -1013,7 +1014,7 @@ func _head_shot(a: Dictionary, target: Fighter) -> bool:
 ## Coup d'arme : la garde puis les dégâts sont appliqués à la fin du tic, tous
 ## ensemble. from : direction d'où vient le coup, vue de la cible.
 func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
-		head := false) -> void:
+		head := false, origin := Vector3.INF) -> void:
 	if time <= Rules.TRUCE:
 		return
 	var from_who := being(by)
@@ -1022,7 +1023,7 @@ func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
 		damage *= Rules.BOT_VS_HUMAN
 	if target.kind != "":
 		population.struck(target, by)
-		var ward := BossMoves.ward(target, from_who.pos)
+		var ward := BossMoves.ward(target, from_who.pos, origin)
 		if ward < 1.0:
 			damage *= ward
 			events.append({"t": "warded", "id": by, "target": target.id})

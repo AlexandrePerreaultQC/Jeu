@@ -19,6 +19,9 @@ extends RefCounted
 ## drops : [sorte d'objet, objet, quantité, chance].
 ## outlaw : hors-la-loi d'un lieu (PlaceCatalog « crew ») : ce n'est pas un témoin, et le
 ## frapper ou le tuer n'est pas un crime.
+## domain : demi-côté de la salle gardée. entry : on ne la blesse qu'entré d'au moins tant de
+## m depuis la porte ; heal_after, heal : sans personne d'entré depuis tant de secondes, elle
+## reprend cette part de sa vie par seconde. defers : ne frappe pas pendant que celui-ci arme.
 ## pursuit : distance (m) jusqu'où il poursuit son adversaire. Attaqué de loin, il charge,
 ## avec ceux de sa bande, au lieu d'abandonner à 1,8 fois « notice ».
 ## swing : ses propres temps de coup, à la place de ceux de l'arme.
@@ -173,6 +176,7 @@ const KINDS := {
 			"hp": 420.0, "pace": 1.02, "notice": 60.0, "weapon": "lordblade", "armor": 2,
 			"strength": 0.9, "roam": 0.0, "leash": 120.0, "pursuit": 60.0, "arena": 30.0,
 			"keep": 2.4, "domain": 18.0, "still": true, "reset": 8.0, "fierce": true,
+			"entry": 3.0, "heal_after": 1.5, "heal": 0.12,
 			"tall": 2.3, "girth": 0.3,
 			"drops": [["weapon", "lordblade", 0, 1.0], ["armor", "", 3, 1.0], ["shield", "", 2, 1.0],
 					["potion", "", 2, 1.0]],
@@ -180,8 +184,9 @@ const KINDS := {
 					"scale": 1.25}},
 	"castle_guard": {"name": "un garde du château", "temper": "hunter", "resident": true,
 			"hp": 60.0, "pace": 0.95, "notice": 12.0, "weapon": "sword", "armor": 1,
-			"strength": 0.45, "grace": 0.7, "block": 0.15, "roam": 0.0, "leash": 120.0,
-			"domain": 18.0, "still": true, "reset": 8.0,
+			"strength": 0.45, "grace": 0.7, "swing": {"cooldown": 1.5}, "block": 0.15, "roam": 0.0, "leash": 120.0,
+			"domain": 18.0, "still": true, "reset": 8.0, "defers": "lord",
+			"entry": 3.0, "heal_after": 1.5, "heal": 0.12,
 			"drops": [["bandage", "", 2, 0.8], ["potion", "", 1, 0.35], ["armor", "", 2, 0.4]],
 			"look": {"tunic": Color(0.55, 0.05, 0.08), "hat": "greathelm"}},
 }

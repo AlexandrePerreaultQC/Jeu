@@ -114,7 +114,8 @@ func _test_views() -> void:
 	# L'armure reste visible : le blason est bien plus petit que le plastron.
 	_check(view._badge.mesh.get_aabb().size.x < 0.3, "blason trop large")
 	view.set_look("azur/tour/noire", true)
-	_check(view._tunic == Rules.ALLY_COLOR and view._trim != Cosmetics.OUTFITS.azur.trim, "allié en rose")
+	_check(view._tunic == Cosmetics.OUTFITS.azur.tunic and view._trim == Cosmetics.OUTFITS.azur.trim,
+			"l'allié porte la tenue qu'il a choisie")
 	view.set_look("soleil/aucun/noire")
 	_check(view._tunic == Cosmetics.OUTFITS.soleil.tunic and view._badge.mesh == null, "changement de tenue")
 	view.free()

@@ -8,6 +8,7 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
+const TEST_LOOKS := ["azur/tour/noire", "soleil/aucun/noire", "ivoire/lune/grise"]
 const Room := preload("res://src/net/room.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
@@ -368,6 +369,7 @@ func _start_match() -> bool:
 	for player in _players:
 		var client := MatchClient.new()
 		client.setup(player, _data)
+		client.my_look = TEST_LOOKS[_matches.size() % TEST_LOOKS.size()]
 		_matches.append(client)
 	return _check(_wait(func() -> bool: return _matches.all(
 			func(c: MatchClient) -> bool: return c.fix_pos != null and c.names.size() == _players.size())),
@@ -383,6 +385,11 @@ func _test_match() -> void:
 	_check(_matches[2].title(2) == "Alix 2", "nom en partie : %s" % _matches[2].title(2))
 	_spin(20, true)
 	_check(sim.tick == 0, "la partie commence avant que tous soient prêts")
+	# Chaque joueur voit la tenue choisie par les autres.
+	for client: MatchClient in _matches:
+		for k in _matches.size():
+			_check(client.looks.get(k + 1, "") == _matches[k].my_look,
+					"le joueur %d ne voit pas la tenue du joueur %d" % [client.my_id, k + 1])
 	for player in _players:
 		player.send({"k": "ready"})
 	_check(_wait(func() -> bool: return sim.tick > 5, true), "la partie ne commence pas")
@@ -515,7 +522,8 @@ func _test_return_and_leave() -> void:
 			and _players[1].players.size() == 2)), "retour à la salle")
 	if not _start_match():
 		return
-	_check(_room.server.sim.crown.has(2), "la couronne ne suit pas le gagnant")
+	_check(_room.server.sim.crown.has(2) and _room.server.sim.crown.has(1),
+			"la couronne ne suit pas les deux gagnants du duo : %s" % [_room.server.sim.crown.bearers])
 	for player in _players:
 		player.send({"k": "ready"})
 	_check(_wait(func() -> bool: return _room.server.sim.tick > 3, true), "seconde partie bloquée")

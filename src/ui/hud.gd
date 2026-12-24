@@ -64,7 +64,7 @@ const MATCH_HELP := "{walk} : marcher — {run} : courir\n" \
 		+ "%s : changer les touches\n" \
 		+ "{help} : réduire"
 ## Coup porté sur un mini-boss de hors de son repaire (BossCatalog.OUTSIDE_FACTOR).
-const WARDED := "Protégé de dehors : entrez pour le blesser vraiment"
+const WARDED := "Protégé : avancez dans son repaire pour le blesser vraiment"
 ## Sous les emplacements, instrument en main : des lignes courtes, pas plus larges qu'eux.
 const SONG_PLAYING := "« %s »\n%s : arrêter"
 const SONG_IDLE := "%s : jouer\n(on vous entend de loin)"

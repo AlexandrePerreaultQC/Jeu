@@ -13,6 +13,7 @@ const Music := preload("res://src/game/music.gd")
 const Tunes := preload("res://src/audio/tunes.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 const Archery := preload("res://src/creatures/archery.gd")
 const Routine := preload("res://src/creatures/routine_catalog.gd")
 
@@ -57,6 +58,7 @@ static func _flat(p: Vector3) -> Vector2:
 # --- Réflexion ---------------------------------------------------------------
 
 func think(c: Creature) -> void:
+	_mend(c)
 	var foe := _keep_foe(c)
 	if c.stats.has("reset"):
 		if c.foe != 0:
@@ -148,11 +150,28 @@ func _keep_foe(c: Creature) -> Fighter:
 	return null
 
 
-## La garnison ne s'en prend qu'à qui est entré dans la salle du trône.
+## La garnison ne s'en prend qu'à qui est entré dans la salle du trône, et ne lâche pas
+## sa cible quand elle recule dans l'embrasure.
 func _engages(c: Creature, f: Fighter) -> bool:
 	if not c.stats.has("domain"):
 		return true
-	return _sim.ground.gates_open and maxf(absf(f.pos.x), absf(f.pos.z)) <= float(c.stats.domain)
+	return _sim.ground.gates_open and (maxf(absf(f.pos.x), absf(f.pos.z)) <= float(c.stats.domain)
+			or (c.foe == f.id and ThroneHall.in_doorway(f.pos.x, f.pos.z)))
+
+
+## Plus personne de nettement entré dans la salle depuis « heal_after » s : la garnison se
+## soigne vite (« heal » : part de sa vie par seconde). Qui frappe puis ressort perd tout.
+func _mend(c: Creature) -> void:
+	if not c.stats.has("entry"):
+		return
+	var since := minf(_sim.time - c.mended_at, 1.0)
+	c.mended_at = _sim.time
+	var depth: float = c.stats.entry
+	if _sim.fighters_near(Vector3(0.0, c.pos.y, 0.0), float(c.stats.domain) * 1.5).any(
+			func(f: Fighter) -> bool: return ThroneHall.entered(f.pos.x, f.pos.z, depth)):
+		c.held_at = _sim.time
+	elif _sim.time - c.held_at > float(c.stats.heal_after):
+		c.hp = minf(c.hp + float(c.stats.hp) * float(c.stats.heal) * since, float(c.stats.hp))
 
 
 ## Un garde et un hors-la-loi : il le cherche sans avoir besoin de le voir.
@@ -329,9 +348,23 @@ func _chase(c: Creature, foe: Fighter) -> void:
 			c.block_until = _sim.time + BLOCK_SECONDS
 	if _can_strike(c, foe):
 		_stop(c)
-	elif not _go(c, _flat(foe.pos), foe.pos.y):
+	elif not _go(c, _within(c, _flat(foe.pos)), foe.pos.y):
 		c.given_up[foe.id] = _sim.time + GIVE_UP_SECONDS
 		_calm(c)
+
+
+## La garnison ne passe pas la porte.
+func _within(c: Creature, p: Vector2) -> Vector2:
+	if not c.stats.has("domain"):
+		return p
+	var edge: float = float(c.stats.domain) - 0.5
+	return p.clamp(Vector2(-edge, -edge), Vector2(edge, edge))
+
+
+## Un garde retient son coup tant que son maître arme le sien (« defers »).
+func _holds_back(c: Creature) -> bool:
+	return c.stats.has("defers") and _sim.population.casters.any(func(o: Creature) -> bool:
+			return o.alive and o.kind == c.stats.defers and o.boss.has("cast"))
 
 
 ## Distance d'où il frappe.
@@ -544,7 +577,7 @@ func steer(c: Creature, dt: float) -> void:
 			elif to.length() > _reach(c, foe) + 2.0:
 				c.in_reach_since = -1.0
 			intent.block = _sim.time < c.block_until
-			intent.attack = ready and not intent.block \
+			intent.attack = ready and not intent.block and not _holds_back(c) \
 					and _sim.time - c.in_reach_since >= float(c.stats.get("grace", 0.4))
 	intent.move_dir = Vector3(dir.x, 0.0, dir.y)
 

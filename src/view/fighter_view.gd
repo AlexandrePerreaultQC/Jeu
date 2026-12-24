@@ -133,7 +133,8 @@ func apply(info: Dictionary) -> void:
 	_samples.append({"t": _clock, "pos": pos, "heading": heading})
 
 
-## Change la tenue et le blason ; un allié garde son blason mais porte le rose du Duo.
+## Change la tenue et le blason. L'allié porte la sienne : seul le signe rose au-dessus
+## de sa tête (mark_ally) le désigne.
 func set_look(code: String, ally := false) -> void:
 	if code == _look and ally == _ally:
 		return
@@ -148,9 +149,9 @@ func _read_look(code: String, ally: bool) -> void:
 	_ally = ally
 	var look := Cosmetics.decode(code)
 	var outfit: Dictionary = Cosmetics.OUTFITS[look.outfit]
-	_tunic = Rules.ALLY_COLOR if ally else outfit.tunic
-	_trim = _tunic.darkened(0.45) if ally else outfit.trim
-	_pattern = "uni" if ally else outfit.pattern
+	_tunic = outfit.tunic
+	_trim = outfit.trim
+	_pattern = outfit.pattern
 	_crest = look.crest
 
 
@@ -172,6 +173,8 @@ func _sit(height: float) -> void:
 	var up := Vector3.UP * (height - _saddle)
 	for part: Node3D in [_far, _body, _swoosh, _sparks]:
 		part.position += up
+	if _ally_mark != null:
+		_ally_mark.position += up
 	_saddle = height
 	for k in 2:
 		_legs[k].rotation = Vector3.ZERO
@@ -204,7 +207,7 @@ func mark_ally(color: Color) -> void:
 	_ally_mark.fixed_size = true # même taille à l'écran, près comme loin
 	_ally_mark.pixel_size = 0.0007
 	_ally_mark.no_depth_test = true
-	_ally_mark.position.y = 2.35
+	_ally_mark.position.y = 2.35 + _saddle
 	add_child(_ally_mark)
 
 

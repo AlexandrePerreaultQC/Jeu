@@ -29,6 +29,25 @@ static func walls() -> Array[AABB]:
 	return boxes
 
 
+## Les mêmes murs rentrés de « skin » de chaque côté, pour juger les contacts (sim_ground.gd).
+## Les pans se recouvrent aux coins et la porte mord sur ses voisins : aucune fente.
+static func shrunk_walls(skin: float) -> Array[AABB]:
+	var out := OUTER - skin
+	var near := HALF + skin
+	var thick := WALL - skin * 2.0
+	var pan := out - (DOOR_HALF + skin)
+	return [
+		AABB(Vector3(-out, 0, -out), Vector3(out * 2.0, HEIGHT, thick)),
+		AABB(Vector3(-out, 0, -out), Vector3(thick, HEIGHT, out * 2.0)),
+		AABB(Vector3(near, 0, -out), Vector3(thick, HEIGHT, out * 2.0)),
+		AABB(Vector3(-out, 0, near), Vector3(pan, HEIGHT, thick)),
+		AABB(Vector3(DOOR_HALF + skin, 0, near), Vector3(pan, HEIGHT, thick)),
+		AABB(Vector3(-DOOR_HALF - skin, DOOR_HEIGHT, near),
+				Vector3((DOOR_HALF + skin) * 2.0, HEIGHT - DOOR_HEIGHT, thick)),
+		AABB(Vector3(-THRONE.x * 0.5 + skin, 0, -HALF), THRONE - Vector3(skin * 2.0, 0, skin)),
+	]
+
+
 ## La porte, quand elle est close.
 static func door() -> AABB:
 	return AABB(Vector3(-DOOR_HALF, 0, HALF + (WALL - DOOR_LEAF) * 0.5),
@@ -38,6 +57,11 @@ static func door() -> AABB:
 ## Dans la salle (à « margin » près vers l'intérieur) ?
 static func inside(x: float, z: float, margin := 0.0) -> bool:
 	return maxf(absf(x), absf(z)) <= HALF - margin
+
+
+## Nettement entré : dans la salle, à « depth » m au moins de l'ouverture de la porte.
+static func entered(x: float, z: float, depth: float) -> bool:
+	return inside(x, z) and Vector2(maxf(absf(x) - DOOR_HALF, 0.0), HALF - z).length() >= depth
 
 
 ## Dans l'embrasure de la porte ?
