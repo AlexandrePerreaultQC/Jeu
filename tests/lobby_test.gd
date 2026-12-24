@@ -522,7 +522,8 @@ func _test_return_and_leave() -> void:
 			and _players[1].players.size() == 2)), "retour à la salle")
 	if not _start_match():
 		return
-	_check(_room.server.sim.crown.has(2), "la couronne ne suit pas le gagnant")
+	_check(_room.server.sim.crown.has(2) and _room.server.sim.crown.has(1),
+			"la couronne ne suit pas les deux gagnants du duo : %s" % [_room.server.sim.crown.bearers])
 	for player in _players:
 		player.send({"k": "ready"})
 	_check(_wait(func() -> bool: return _room.server.sim.tick > 3, true), "seconde partie bloquée")

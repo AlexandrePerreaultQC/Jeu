@@ -42,7 +42,8 @@ var state := State.LOBBY
 var mode := Rules.DEFAULT_MODE
 ## {id, peer, name, look, fighter, ready, wanted : profil demandé [nom, tenue], changed_at}
 var members: Array[Dictionary] = []
-var crowned := 0                    ## pair du gagnant précédent (couronne), 0 sinon
+var crowned: Array[int] = []        ## pairs de l'équipe gagnante précédente (couronne)
+var _crowned_bot := false           ## un bot était aussi de cette équipe
 var secret := ""                    ## secret du code d'invitation ; "" : entrée libre
 var max_waiting := NetRules.MAX_WAITING
 
@@ -293,9 +294,7 @@ func begin(match_server: RefCounted, now := -1) -> void:
 	for id in range(1, _count + 1):
 		if not present.has(id): # parti pendant la préparation
 			server.sim.drop_human(id)
-	var winner := member(crowned)
-	if not winner.is_empty():
-		server.sim.crown.give(server.sim, [winner.fighter])
+	_give_crowns()
 	state = State.LOADING
 	# L'accueil d'abord : les noms suivent, sur le même canal fiable.
 	_collect()
@@ -323,13 +322,35 @@ func tick() -> void:
 	if server.sim.winner_id != 0:
 		if not _noted:
 			_noted = true
-			crowned = 0
-			for m in members:
-				if m.fighter == server.sim.winner_id:
-					crowned = m.peer
+			_note_winners()
 		_end_left -= Rules.TICK
 		if _end_left <= 0.0:
 			finish()
+
+
+## Toute l'équipe gagnante est couronnée, même un coéquipier tombé avant la fin.
+func _note_winners() -> void:
+	var team: Array = server.sim.members(server.sim.winner_team)
+	var ids := team.map(func(f: RefCounted) -> int: return f.id)
+	crowned.clear()
+	for m in members:
+		if m.fighter in ids:
+			crowned.append(m.peer)
+	_crowned_bot = not crowned.is_empty() and team.any(func(f: RefCounted) -> bool: return not f.human)
+
+
+## Les gagnants encore là ; si un bot complétait leur équipe, son successeur aussi.
+func _give_crowns() -> void:
+	var ids := []
+	for m in members:
+		if m.peer in crowned:
+			ids.append(m.fighter)
+			if _crowned_bot:
+				for f: RefCounted in server.sim.members(server.sim.fighters[m.fighter - 1].team):
+					if not f.human:
+						ids.append(f.id)
+	if not ids.is_empty():
+		server.sim.crown.give(server.sim, ids)
 
 
 ## Fin de la partie (ou abandon par l'hôte) : tout le monde revient dans la salle.

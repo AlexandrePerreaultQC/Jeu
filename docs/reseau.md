@@ -25,7 +25,7 @@ Si la box ne suffit pas, l'écran dit pourquoi : UPnP désactivé ou absent, ref
 - Un joueur qui part (ou plante) est remplacé par un bot ; les autres en sont avertis. Une coupure brutale peut prendre de 30 à 60 s à être vue.
 - Arriver pendant une partie est refusé, avec la raison.
 - R : l'hôte ramène tout le monde à la salle ; un invité quitte. En pleine partie, deux appuis.
-- Après la victoire, retour à la salle au bout de 25 s. Le gagnant humain porte la couronne à la partie suivante.
+- Après la victoire, retour à la salle au bout de 25 s. L'équipe gagnante porte la couronne à la partie suivante : les deux joueurs d'un duo, même celui tombé avant la fin.
 - L'hôte qui ferme : chacun revient à l'écran « Rejoindre » avec un message (la fermeture attend au plus 0,7 s les accusés de réception).
 - En réseau, ni records ni défis (hors ligne seulement).
 
