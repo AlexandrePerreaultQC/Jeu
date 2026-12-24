@@ -1,0 +1,186 @@
+extends RefCounted
+## Expéditions des bots contre les mini-boss : qui part, se regrouper, attaquer, renoncer,
+## ramasser, et qui vient au fracas. Une instance par bot ; « parties » est partagé par
+## tous les bots d'une partie (bot_director.gd).
+##
+## Interface, appelée par bot_brain.gd : update, quarry, friend, go, heeds.
+## Pendant la chasse, les membres d'une même troupe ne se cherchent pas querelle ; le boss
+## tombé, chacun pour soi.
+
+const Rules := preload("res://src/game/rules.gd")
+const Fighter := preload("res://src/game/fighter.gd")
+const MatchSim := preload("res://src/game/match_sim.gd")
+const NavGrid := preload("res://src/bots/nav_grid.gd")
+
+# --- Réglages (vie, mètres et secondes) ---
+const HP := 60.0              ## sous cette vie, on fuit un mini-boss
+const RETREAT_HP := 45.0      ## le chasseur venu pour lui tient jusque-là
+const ARMOR := 1              ## cuirasse qu'il faut pour s'y frotter
+## Partir en expédition.
+const START := 45.0           ## pas avant, le temps de s'équiper
+const MIN_ALIVE := 14         ## on ne part plus si peu de vivants
+const STAY_ALIVE := 12        ## et l'on abandonne : on se garde pour la finale
+const SKILL := 0.15           ## niveau : les plus prudents n'y vont pas
+const LEAVE_HP := 75.0        ## vie au départ, ou HP avec de quoi se soigner en route
+const LEAVE_ARMOR := 1
+const REACH := 320.0          ## repaire aussi loin au plus
+const PARTY := 4              ## membres d'une troupe, au plus
+const PATIENCE := 160.0       ## trajet et combat ; ensuite on renonce
+## Se regrouper avant d'attaquer.
+const RALLY_DIST := 29.0      ## attente à cette distance du milieu du repaire
+const RALLY_NEAR := 40.0      ## compté présent à cette distance
+const RALLY_SIZE := 2         ## assez pour attaquer
+const RALLY_SECONDS := 25.0   ## seul depuis si longtemps : on y va quand même
+const HEAL_UNDER := 75.0      ## entre deux assauts, on se soigne sous cette vie
+const LOOT_SECONDS := 20.0    ## après la chute et le combat qui suit, pour aller au butin
+const LOOT_STAND := 4.0
+## Venir au fracas d'un combat (participer ou contester).
+const DIN_REACH := 350.0       ## aussi loin que les joueurs entendent le fracas
+const DIN_HP := 60.0
+const DIN_SKILL := 0.3
+const SAME_LAIR := 30.0        ## un fracas aussi près de son repaire est celui de sa chasse
+
+var parties := {}             ## numéro du boss -> {id d'un membre: true}
+
+var _boss: Fighter = null
+var _since := 0.0
+var _arrived := -1.0
+var _fell := -1.0             ## instant où le boss est tombé
+var _given_up := {}           ## numéro du boss -> true : on n'y retourne pas
+
+
+## Entre dans une troupe, ou la quitte. « fit » : ce bot est armé et libre de ses pas.
+## « busy » : il se bat ou fuit.
+func update(sim: MatchSim, f: Fighter, skill: float, fit: bool, safe: float, busy := false) -> void:
+	if _boss != null:
+		_check(sim, f, safe, busy)
+		return
+	if not fit or skill < SKILL or sim.time < START or sim.gate_time >= 0.0 \
+			or sim.alive_count < MIN_ALIVE or f.armor < LEAVE_ARMOR \
+			or (f.hp < LEAVE_HP and (f.hp < HP or Rules.bag_count(f.supplies) == 0)):
+		return
+	var best := REACH
+	var found: Fighter = null
+	for boss: Fighter in sim.population.bosses:
+		var home: Vector2 = boss.home
+		var gap := Vector2(f.pos.x, f.pos.z).distance_to(home)
+		if not boss.alive or _given_up.has(boss.id) or home.length() > safe or gap >= REACH:
+			continue
+		var size := _size(sim, boss.id)
+		if size >= PARTY:
+			continue
+		# Une troupe déjà formée attire davantage.
+		var score := gap / (1.0 + size)
+		if found == null or score < best:
+			best = score
+			found = boss
+	if found == null:
+		return
+	_boss = found
+	_since = sim.time
+	_arrived = -1.0
+	_fell = -1.0
+	if not parties.has(found.id):
+		parties[found.id] = {}
+	parties[found.id][f.id] = true
+
+
+func _check(sim: MatchSim, f: Fighter, safe: float, busy: bool) -> void:
+	var home: Vector2 = _boss.get("home")
+	if not _boss.alive:
+		# Le compte ne court pas pendant qu'on se dispute le butin.
+		if _fell < 0.0 or busy:
+			_fell = sim.time
+		if sim.time - _fell > LOOT_SECONDS or sim.gate_time >= 0.0:
+			_leave(f)
+	elif sim.gate_time >= 0.0 or sim.alive_count < STAY_ALIVE or home.length() > safe \
+			or sim.time - _since > PATIENCE or f.armor < ARMOR \
+			or (f.hp < RETREAT_HP and Rules.bag_count(f.supplies) == 0):
+		_leave(f)
+
+
+func _leave(f: Fighter) -> void:
+	_given_up[_boss.id] = true
+	parties[_boss.id].erase(f.id)
+	_boss = null
+
+
+## Membres encore debout.
+func _size(sim: MatchSim, boss: int) -> int:
+	var count := 0
+	for id: int in parties.get(boss, {}):
+		count += int(sim.being(id).alive)
+	return count
+
+
+## Le boss à attaquer maintenant : la troupe est là, ou il se bat déjà.
+func quarry(sim: MatchSim, f: Fighter) -> Fighter:
+	if _boss == null or not _boss.alive or f.hp < RETREAT_HP:
+		return null
+	var home: Vector2 = _boss.get("home")
+	if Vector2(f.pos.x, f.pos.z).distance_to(home) > RALLY_NEAR:
+		return null
+	if _arrived < 0.0:
+		_arrived = sim.time
+	if int(_boss.get("foe")) != 0 or sim.time - _arrived > RALLY_SECONDS:
+		return _boss
+	var present := 0
+	for id: int in parties[_boss.id]:
+		var mate := sim.being(id)
+		present += int(mate.alive and Vector2(mate.pos.x, mate.pos.z).distance_to(home) <= RALLY_NEAR)
+	return _boss if present >= RALLY_SIZE else null
+
+
+## Sous cette vie, on fuit ce mini-boss.
+func floor_hp(boss: Fighter) -> float:
+	return RETREAT_HP if boss == _boss else HP
+
+
+## Compagnon de chasse : on ne s'en prend pas à lui tant qu'il n'a pas frappé.
+func friend(f: Fighter, other: Fighter) -> bool:
+	return _boss != null and _boss.alive and parties[_boss.id].has(other.id) \
+			and f.last_hurt_by != other.id
+
+
+## Marche de l'expédition, quand rien ne presse. Faux : ce bot n'a rien à y faire.
+func go(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2) -> bool:
+	if _boss == null:
+		return false
+	var f: Fighter = brain.f
+	var home: Vector2 = _boss.get("home")
+	if not _boss.alive:
+		var spot := Vector2(_boss.pos.x, _boss.pos.z)
+		if pos.distance_to(spot) < LOOT_STAND:
+			_leave(f)
+			return false
+		_walk(brain, nav, pos, spot, home)
+		return true
+	if f.hp < HEAL_UNDER and Rules.bag_count(f.supplies) > 0:
+		brain.halt()
+		brain.mode = brain.Mode.HEAL
+		f.intent.heal = true
+		return true
+	if pos.distance_to(home) > RALLY_NEAR:
+		# Un même champ pour toute la troupe : il n'est calculé qu'une fois.
+		brain.walk_field(home, true)
+	elif quarry(sim, f) != null:
+		_walk(brain, nav, pos, Vector2(_boss.pos.x, _boss.pos.z), home)
+	elif pos.distance_to(home) < RALLY_DIST - 2.0:
+		_walk(brain, nav, pos, home + home.direction_to(pos) * RALLY_DIST, home)
+	else:
+		brain.halt() # on attend la troupe
+	brain.mode = brain.Mode.HUNT
+	return true
+
+
+func _walk(brain: RefCounted, nav: NavGrid, pos: Vector2, target: Vector2, home: Vector2) -> void:
+	if not brain.walk_to(nav, pos, target, true):
+		brain.walk_field(home, true)
+
+
+## Ce bot vient-il au fracas entendu à « spot » ? Pas pendant la finale.
+func heeds(sim: MatchSim, f: Fighter, skill: float, spot: Vector2) -> bool:
+	if _boss != null and spot.distance_to(_boss.get("home")) > SAME_LAIR:
+		return false # parti ailleurs
+	return sim.gate_time < 0.0 and skill >= DIN_SKILL and f.hp >= DIN_HP \
+			and f.armor >= ARMOR and Vector2(f.pos.x, f.pos.z).distance_to(spot) <= DIN_REACH

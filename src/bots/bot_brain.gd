@@ -12,6 +12,7 @@ const Riding := preload("res://src/game/riding.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Teamwork := preload("res://src/bots/teamwork.gd")
 const Tracker := preload("res://src/bots/tracker.gd")
+const LairRaid := preload("res://src/bots/lair_raid.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW }
@@ -33,13 +34,8 @@ const CAMP_DANGER := 26.0    ## rayon autour d'un bandit où un bot faible ne va
 const BOSS_HP := 35.0        ## vie et armure qu'il faut pour affronter la garnison du château
 const BOSS_ARMOR := 1
 const BOSS_CORNERED := 3.0   ## plus près, trop tard pour fuir : on se bat
-## Mini-boss : ce qu'il faut pour s'y frotter, et pour venir au bruit d'un combat.
-const LAIR_HP := 60.0
-const LAIR_ARMOR := 1
+## Mini-boss : qui y va et qui vient au bruit se règle dans lair_raid.gd.
 const LAIR_SIGHT := 35.0      ## un boss qui se bat aussi près attire un bot en état
-const DIN_REACH := 220.0      ## au bruit, on vient d'au plus aussi loin
-const DIN_HP := 70.0          ## vie qu'il faut pour aller voir
-const DIN_SKILL := 0.5        ## et niveau : les prudents restent à l'écart
 const DIN_SECONDS := 45.0     ## sans rien entendre de plus, on renonce
 const DIN_ARRIVED := 14.0
 ## Esquive d'une attaque annoncée : part remarquée selon le niveau, délai de réaction,
@@ -120,6 +116,7 @@ var director: WeakRef  ## référence faible : le directeur détient déjà ses 
 var mode := Mode.IDLE
 var team := Teamwork.new()  ## jeu d'équipe (inerte en solo)
 var tracker := Tracker.new() ## pistage
+var raid := LairRaid.new()  ## expéditions contre les mini-boss
 
 var _reaction := 0.6
 var _error := 0.08          ## erreur de visée en radians
@@ -210,6 +207,7 @@ var decisions := {"swings": 0, "guard": 0, "roll": 0, "parry": 0}
 func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
 	f = fighter
 	director = weakref(boss)
+	raid.parties = boss.raids
 	_reaction = sim.rng.randf_range(0.4, 0.9)
 	_error = deg_to_rad(sim.rng.randf_range(3.0, 7.0))
 	_strafe = 1.0 if sim.rng.randf() < 0.5 else -1.0
@@ -380,8 +378,7 @@ func on_warn(sim: MatchSim, zones: Array, seconds: float) -> void:
 ## Le fracas d'un combat de boss : un bot en état, libre et assez hardi vient s'en mêler.
 func on_din(sim: MatchSim, at: Vector3) -> void:
 	var spot := _flat(at)
-	if _enemy != null or team.leader != null or _skill < DIN_SKILL or not _armed() \
-			or f.hp < DIN_HP or f.armor < LAIR_ARMOR or _flat(f.pos).distance_to(spot) > DIN_REACH \
+	if _enemy != null or team.leader != null or not _armed() or not raid.heeds(sim, f, _skill, spot) \
 			or spot.length() > _safe_radius(sim, _flat(f.pos)):
 		return
 	_din = spot
@@ -569,6 +566,8 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	_shed_instrument()
 	team.update(sim, f)
 	_check_stuck(sim, nav, pos)
+	raid.update(sim, f, _skill, team.leader == null and _armed(), _safe_radius(sim, pos),
+			in_combat())
 	_look(sim, pos)
 	var gap := pos.distance_to(_flat(_enemy.pos)) if _enemy != null else INF
 	if _enemy != null:
@@ -662,6 +661,10 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 				_field(_din)
 			return
 
+	# Une expédition contre un mini-boss : elle passe avant le butin du chemin.
+	if raid.go(sim, self, nav, pos):
+		return
+
 	# 4. Le butin utile.
 	if _pick_loot(sim, nav, pos, safe):
 		return
@@ -707,7 +710,7 @@ func _shuns(other: Fighter) -> bool:
 	if other.stats.get("outlaw", false):
 		return _frail()
 	if other.stats.has("moves"):
-		return f.hp < LAIR_HP or f.armor < LAIR_ARMOR or not _armed()
+		return f.hp < raid.floor_hp(other) or f.armor < LairRaid.ARMOR or not _armed()
 	return other.stats.has("domain") and (f.hp < BOSS_HP or f.armor < BOSS_ARMOR or not _armed())
 
 
@@ -757,11 +760,14 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 				or (c.stats.has("moves") and c.foe != 0 and c.pos.distance_to(f.pos) < LAIR_SIGHT
 				and not _shuns(c)):
 			near.append(c)
+	var quarry := raid.quarry(sim, f)
+	if quarry != null and not quarry in near:
+		near.append(quarry)
 	var found: Fighter = null
 	var best := INF
 	var eye := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
 	for other in near:
-		if other == f or not other.alive or Fighter.allied(f, other):
+		if other == f or not other.alive or Fighter.allied(f, other) or raid.friend(f, other):
 			continue
 		var score := pos.distance_to(_flat(other.pos))
 		if other == _enemy:
@@ -823,8 +829,9 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 	var slot := f.active_slot
 	# Un échange coûte 0,3 s : on ne change pas au moindre pas.
 	var far := 7.0 if f.active_slot == ranged else 9.0
+	var lair_boss: bool = _enemy.kind != "" and _enemy.stats.has("moves")
 	if ranged >= 0 and f.arrows > 0 and (melee < 0 or f.weapons[melee] == ""
-			or (gap > far and sim.time >= _melee_until)):
+			or (gap > far and sim.time >= _melee_until and not lair_boss)):
 		slot = ranged
 	elif melee >= 0:
 		slot = melee
