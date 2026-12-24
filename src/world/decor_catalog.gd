@@ -22,6 +22,7 @@ const WALL_GAP := 0.12     ## du mur au décor
 const PASSAGE := 1.4       ## largeur gardée libre entre un décor et tout autre bâtiment
 const PORCH_SIDE := 1.2    ## de chaque côté d'une porte
 const PORCH_EXTRA := 2.0   ## au-delà du devant de porte du générateur
+const COURT_MOUTH := 6.0   ## dégagé au-delà du bord d\'une maison à ailes : la sortie de sa cour
 const ROAD_GAP := 4.0      ## du milieu d'une route
 const WELL_GAP := 4.5
 const SQUARE := [5.5, 0.55] ## du puits : au moins (m), au plus (part du rayon du village)

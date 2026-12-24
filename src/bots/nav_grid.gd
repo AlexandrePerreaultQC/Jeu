@@ -359,6 +359,7 @@ func _path(from: Vector2, to: Vector2, max_cells: int) -> PackedVector2Array:
 		goal = into.outside
 		# Déjà devant la porte : on entre.
 		if start.distance_to(into.inside) < DOOR_REACH and homes.walk_clear(start, into.inside, true):
+			points.append(into.sill)
 			points.append(into.inside)
 			points.append_array(_through(into, into.inside, to))
 			return points
@@ -368,6 +369,7 @@ func _path(from: Vector2, to: Vector2, max_cells: int) -> PackedVector2Array:
 	points.append_array(middle)
 	if not into.is_empty():
 		points.append(into.outside)
+		points.append(into.sill)
 		points.append(into.inside)
 		points.append_array(_through(into, into.inside, to))
 	return points
@@ -384,9 +386,11 @@ func _way_out(home: Dictionary, p: Vector2) -> PackedVector2Array:
 	if homes.wide_clear(home, p, home.outside) or (p.distance_to(home.inside) < 0.3
 			and homes.walk_clear(p, home.outside, true)):
 		return PackedVector2Array([home.outside])
+	# Par le seuil : qui coupe un peu avant « inside » ne s'accroche pas au montant.
 	if homes.wide_clear(home, p, home.inside):
-		return PackedVector2Array([home.inside, home.outside])
+		return PackedVector2Array([home.inside, home.sill, home.outside])
 	var points := _through(home, p, home.inside)
+	points.append(home.sill)
 	points.append(home.outside)
 	return points
 

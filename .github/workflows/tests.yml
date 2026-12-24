@@ -117,5 +117,11 @@ jobs:
       - name: Visée et repères de chute
         run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/aim_test.gd'
 
+      - name: Contrôle des positions
+        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/claims_test.gd'
+
+      - name: Tenues
+        run: '"$GODOT" --headless --path . -s tests/cosmetics_test.gd'
+
       - name: Lot de 20 parties
         run: '"$GODOT" --headless --path . -s tests/match_batch.gd -- --matches=20 --first=1'

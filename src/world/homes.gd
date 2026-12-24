@@ -13,6 +13,7 @@ const HASH := 32.0
 const BODY := 0.35           ## rayon d'un combattant
 const KNEE := 0.5            ## un obstacle plus bas ne gêne pas la marche
 const HEAD := 1.8
+const PERCH_TOP := 2.1       ## plus haut, un bloc n'est pas un appui : sinon on gravit les murs
 const CORNER_MARGIN := 0.3 ## marge autour du corps près des coins d'une maison à ailes
 const SKIRT := 0.3           ## marge autour d'un coin de pile contournée
 const PILE_EDGE := 0.15      ## on est encore « sur » la pile à cette distance de son bout ou de ses flancs
@@ -63,9 +64,10 @@ func setup(data: IslandData) -> void:
 		var half := Vector2(b.size.x, b.size.z) * 0.5
 		var out: Vector3 = xf * Vector3(plan.door_x, 0, float(plan.door_z) + BuildingPlan.DOOR_OUT)
 		var inner: Vector3 = xf * Vector3(plan.door_x, 0, float(plan.door_z) - plan.wall - BuildingPlan.DOOR_IN)
+		var sill: Vector3 = xf * Vector3(plan.door_x, 0, float(plan.door_z) - plan.wall * 0.5)
 		var home := {"index": k, "xf": xf, "inv": xf.affine_inverse(), "size": b.size, "plan": plan,
 				"half": half, "solids": solids, "feet": feet, "full": feet + under_feet, "outside": Vector2(out.x, out.z),
-				"inside": Vector2(inner.x, inner.z), "floor_y": b.pos.y + BuildingPlan.FLOOR,
+				"inside": Vector2(inner.x, inner.z), "sill": Vector2(sill.x, sill.z), "floor_y": b.pos.y + BuildingPlan.FLOOR,
 				"village": b.get("village", -1), "id": list.size(),
 				"vacant": not b.has("village")} # un lieu isolé n'est à personne
 		list.append(home)
@@ -225,7 +227,7 @@ func on_solid(pos: Vector3, tolerance: float) -> bool:
 		if absf(local.x) > home.half.x + BODY or absf(local.z) > home.half.y + BODY:
 			continue
 		for box: AABB in home.solids:
-			if absf(local.y - box.end.y) < tolerance \
+			if box.end.y <= PERCH_TOP and absf(local.y - box.end.y) < tolerance \
 					and local.x >= box.position.x - BODY and local.x <= box.end.x + BODY \
 					and local.z >= box.position.z - BODY and local.z <= box.end.z + BODY:
 				return true

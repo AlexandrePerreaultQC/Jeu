@@ -9,6 +9,7 @@ const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const CratePlan := preload("res://src/world/crate_plan.gd")
 const VillageDecor := preload("res://src/world/village_decor.gd")
+const Homes := preload("res://src/world/homes.gd")
 const LairPlan := preload("res://src/world/lair_plan.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -80,6 +81,7 @@ func _run(seed_value: int) -> IslandData:
 	_place_stairs()
 	_place_places(false)
 	_mark_blocked()
+	_fix_shut_courtyards()
 	_place_spawns()
 	_grow_trees()
 	_place_places(true) # après les départs et la forêt : ni l'un ni l'autre ne changent
@@ -1090,6 +1092,31 @@ func _mark_blocked() -> void:
 		_for_cells(centre, reach + CELL, func(i: int, _dist: float) -> void:
 			if d.cell_pos(i).distance_to(centre) < reach:
 				d.blocked[i] = 1)
+
+
+## Une maison à ailes dont la cour est enfermée par ses voisines n'aurait pas d'accès : elle
+## devient la maison simple dont elle est tirée (« base »), plus petite, au même endroit.
+func _fix_shut_courtyards() -> void:
+	var winged := d.buildings.filter(func(b: Dictionary) -> bool:
+			return BuildingPlan.enterable(b.kind) and HomeCatalog.HOMES[b.kind].has("wings"))
+	if winged.is_empty():
+		return
+	var field := d.walk_field()
+	var homes := Homes.new()
+	homes.setup(d)
+	var shrunk := false
+	for home in homes.list:
+		var b: Dictionary = d.buildings[home.index]
+		if not winged.has(b) or homes.open_cell(d, home.outside, field) >= 0:
+			continue
+		b.kind = HomeCatalog.HOMES[b.kind].base
+		b.size = HomeCatalog.HOMES[b.kind].size_min
+		shrunk = true
+	if shrunk: # les cases de l'ancienne emprise se libèrent
+		for i in d.blocked.size():
+			if d.blocked[i] == 2:
+				d.blocked[i] = 0
+		_mark_blocked()
 
 
 # --- Départs et végétation --------------------------------------------------

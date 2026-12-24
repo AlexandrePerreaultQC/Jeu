@@ -75,7 +75,7 @@ const KINDS := {
 			"notice": 14.0, "roam": 1.0, "leash": 40.0, "weapon": "lute",
 			"post": true, "plays": "tavern", "loops": 2, "calm": 12.0, "earshot": 9.0,
 			"drops": [["weapon", "lute", 0, 1.0], ["food", "", 1, 0.4]],
-			"look": {"tunic": Color(0.62, 0.16, 0.20), "hat": "feather"}},
+			"look": {"tunic": Color(0.74, 0.24, 0.36), "hat": "feather"}},
 	"patron": {"name": "un habitué", "temper": "meek", "resident": true, "hp": 55.0, "pace": 0.85,
 			"notice": 12.0, "roam": 1.0, "leash": 40.0, "post": true, "calm": 8.0, "earshot": 9.0,
 			"drops": [["food", "", 1, 0.6]],

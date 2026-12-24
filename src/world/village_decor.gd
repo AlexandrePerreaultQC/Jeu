@@ -34,8 +34,11 @@ func _run(d: IslandData) -> void:
 		var plan := BuildingPlan.make(b)
 		_doors[k] = plan
 		_by_pos[b.pos] = plan
-		for out: float in [BuildingPlan.DOOR_OUT, BuildingPlan.PORCH,
-				b.size.z * 0.5 - float(plan.door_z) + 3.0]:
+		var outs: Array[float] = [BuildingPlan.DOOR_OUT, BuildingPlan.PORCH,
+				b.size.z * 0.5 - float(plan.door_z) + 3.0]
+		if (plan.wings as Array).size() > 1:
+			outs.append(b.size.z * 0.5 - float(plan.door_z) + Catalog.COURT_MOUTH)
+		for out: float in outs:
 			var at := _world(b, Vector2(plan.door_x, float(plan.door_z) + out))
 			_porches[d.index_at(at.x, at.y)] = true
 	for s in d.spawns:
@@ -181,9 +184,13 @@ func _clear_of(b: Dictionary, samples: Array[Vector2], half: Vector2, p: Vector2
 		if is_host and (door.wings as Array).any(func(w: Dictionary) -> bool:
 				return (w.rect as Rect2).grow(0.1).has_point(at)):
 			return false
-		if not door.is_empty() and absf(at.x - float(door.door_x)) < float(door.door_w) * 0.5 + Catalog.PORCH_SIDE \
-				and at.y > float(door.door_z) - 0.1 and at.y < float(door.door_z) + BuildingPlan.PORCH + Catalog.PORCH_EXTRA:
-			return false
+		if not door.is_empty():
+			var reach := float(door.door_z) + BuildingPlan.PORCH + Catalog.PORCH_EXTRA
+			if (door.wings as Array).size() > 1: # porte au fond d'une cour : son débouché aussi
+				reach = maxf(reach, b.size.z * 0.5 + Catalog.COURT_MOUTH)
+			if absf(at.x - float(door.door_x)) < float(door.door_w) * 0.5 + Catalog.PORCH_SIDE \
+					and at.y > float(door.door_z) - 0.1 and at.y < reach:
+				return false
 	return true
 
 
