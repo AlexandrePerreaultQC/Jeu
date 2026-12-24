@@ -8,6 +8,8 @@ const Weather := preload("res://src/world/weather.gd")
 const Homes := preload("res://src/world/homes.gd")
 const SkyShader := preload("res://shaders/sky.gdshader")
 const RainShader := preload("res://shaders/rain.gdshader")
+const Massif := preload("res://src/world/massif.gd")
+const CAVE_DIM := 0.65 ## part de la lumière ambiante qui reste dans une caverne
 const Sky3D := preload("res://src/view/sky_settings.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
 
@@ -30,6 +32,8 @@ var _fill: DirectionalLight3D ## appoint sans ombre ; null en affichage léger
 var _rain: MeshInstance3D
 var _rain_material: ShaderMaterial
 var _lamps: Array[OmniLight3D] = []
+var _data: IslandData
+var _ambient := 0.0     ## lumière ambiante du moment, à ciel ouvert
 var _hall: OmniLight3D  ## seconde lumière chaude, sur l'estrade de la taverne la plus proche (ou null)
 var _sky_wait := 0.0
 var _near_wait := 0.0
@@ -38,6 +42,7 @@ var _flicker := 0.0
 
 func setup(data: IslandData, view: IslandView, weather: Weather) -> void:
 	_view = view
+	_data = data
 	_weather = weather
 	_homes.setup(data)
 	_sky = ShaderMaterial.new()
@@ -99,6 +104,9 @@ func update(time: float, delta: float, viewer: Vector3, eye: Vector3) -> void:
 	if _near_wait <= 0.0:
 		_near_wait = NEAR_EVERY
 		_find_homes(eye)
+	# Sous la roche d'une caverne, le jour n'entre guère : ses braseros prennent le relais.
+	if _data != null:
+		_view.environment.ambient_light_energy = _ambient * lerpf(1.0, CAVE_DIM, Massif.under_rock(_data, eye))
 	_flicker += delta
 	var night: float = sky_now.night
 	for k in _lamps.size():
@@ -182,6 +190,7 @@ func _apply(state: Dictionary, time: float) -> void:
 		_view.sun.light_energy *= float(now.flat_sun)
 		energy *= float(now.flat_ambient)
 	env.ambient_light_color = ambient
+	_ambient = energy
 	env.ambient_light_energy = energy
 	env.fog_light_color = now.fog
 	env.fog_sun_scatter = now.scatter
@@ -238,6 +247,9 @@ func _find_homes(eye: Vector3) -> void:
 			if shelters.size() < SHELTERS:
 				shelters.append(Projection(Transform3D(Basis.from_scale(Vector3.ONE / size), Vector3.ZERO)
 						* Transform3D(Basis.IDENTITY, -Vector3(centre.x, 0, centre.y)) * (home.inv as Transform3D)))
+	for box: Projection in Massif.shelters(_data, eye):
+		shelters.push_front(box)
+	shelters.resize(mini(shelters.size(), SHELTERS))
 	while shelters.size() < SHELTERS:
 		shelters.append(nowhere)
 	_rain_material.set_shader_parameter("shelter", shelters)

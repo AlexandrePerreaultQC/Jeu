@@ -6,6 +6,7 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const Catalog := preload("res://src/world/lair_catalog.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const Massif := preload("res://src/world/massif.gd")
 
 const CELL := IslandData.CELL
 const N := IslandData.N
@@ -17,6 +18,9 @@ static func place(d: IslandData) -> void:
 	rng.seed = hash([d.seed_value, "lairs"])
 	for kind: String in Catalog.LAIRS:
 		var spec: Dictionary = Catalog.LAIRS[kind]
+		if spec.has("massif"):
+			_place_cave(d, rng, kind, spec)
+			continue
 		var at := _find(d, rng, spec)
 		if at == Vector2.INF:
 			continue
@@ -30,8 +34,50 @@ static func place(d: IslandData) -> void:
 		_build(d, rng, spec, at, turn)
 
 
+## Un repaire creusé : la montagne d'abord, puis les parois et les abris de la salle.
+static func _place_cave(d: IslandData, rng: RandomNumberGenerator, kind: String, spec: Dictionary) -> void:
+	var site := _find_massif(d, rng, spec)
+	if site.is_empty():
+		return
+	var at: Vector2 = site.pos
+	var turn: float = site.turn
+	Massif.raise(d, rng, spec.massif, at, site.y, turn)
+	d.lairs.append({"kind": kind, "pos": at, "y": d.height_at(at.x, at.y),
+			"radius": float(spec.radius), "clear": outer_radius(spec), "rot": turn})
+	_build(d, rng, spec, at, turn)
+
+
+static func _find_massif(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary) -> Dictionary:
+	var massif: Dictionary = spec.massif
+	var best := {}
+	var best_score := INF
+	var walk := d.walk_field() # avant la montagne : la salle et l'entrée doivent s'y rejoindre
+	# Faute de place, on accepte un terrain plus accidenté, puis une bande plus large.
+	for more: Array in [[1.0, 0.0], [1.6, 0.0], [2.5, 0.0], [2.5, 0.15]]:
+		var zone := [float(spec.zone[0]) - float(more[1]), float(spec.zone[1]) + float(more[1])]
+		var found := 0
+		for attempt in Catalog.CANDIDATES:
+			var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(Catalog.CENTRE[0], Catalog.CENTRE[1])
+			if not _fits(d, p, float(massif.foot), zone) or not Massif.clear_of_ways(d, p, massif):
+				continue
+			var site := Massif.survey(d, p, massif, walk)
+			if site.is_empty() or site.relief > float(massif.max_relief) * float(more[0]):
+				continue
+			found += 1
+			if site.score < best_score:
+				best_score = site.score
+				best = site
+			if found >= Catalog.KEEP:
+				break
+		if not best.is_empty():
+			break
+	return best
+
+
 ## Rayon de tout le repaire, massif compris.
 static func outer_radius(spec: Dictionary) -> float:
+	if spec.has("massif"):
+		return spec.massif.foot
 	var r: float = spec.radius + spec.ring.size.z * 0.5
 	if not spec.outer.is_empty():
 		r = spec.radius + spec.outer[2] + spec.outer[3].z * 0.5
@@ -40,16 +86,18 @@ static func outer_radius(spec: Dictionary) -> float:
 
 static func _build(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary, at: Vector2,
 		turn: float) -> void:
+	# Dans une caverne, tout pose au sol de la salle : la grille du relief mord sur la paroi.
+	var level := d.height_at(at.x, at.y) if spec.has("massif") else NAN
 	var ring: Dictionary = spec.ring
 	var count: int = ring.count
 	for k in count:
 		if k in ring.gaps:
 			continue
 		var a := turn + k * TAU / count
-		_add(d, rng, ring.kind, at + Vector2.from_angle(a) * float(spec.radius), PI * 0.5 - a, ring.size)
+		_add(d, rng, ring.kind, at + Vector2.from_angle(a) * float(spec.radius), PI * 0.5 - a, ring.size, level)
 	for line: Array in spec.cover:
 		var a := turn + deg_to_rad(line[2])
-		_add(d, rng, line[0], at + Vector2.from_angle(a) * float(line[1]), PI * 0.5 - a, line[3])
+		_add(d, rng, line[0], at + Vector2.from_angle(a) * float(line[1]), PI * 0.5 - a, line[3], level)
 	if spec.outer.is_empty():
 		return
 	for k in int(spec.outer[1]):
@@ -65,10 +113,10 @@ static func _build(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary, 
 
 
 static func _add(d: IslandData, rng: RandomNumberGenerator, kind: String, p: Vector2, rot: float,
-		size: Vector3) -> void:
+		size: Vector3, y := NAN) -> void:
 	assert(PlaceCatalog.PROPS.has(kind))
 	d.buildings.append({"kind": kind, "rot": rot, "size": size, "tint": rng.randf(), "lair": true,
-			"pos": Vector3(p.x, d.height_at(p.x, p.y), p.y)})
+			"pos": Vector3(p.x, d.height_at(p.x, p.y) if is_nan(y) else y, p.y)})
 
 
 static func _find(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary) -> Vector2:

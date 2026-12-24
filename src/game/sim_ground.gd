@@ -7,6 +7,7 @@ const Homes := preload("res://src/world/homes.gd")
 const Decks := preload("res://src/world/decks.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
+const Massif := preload("res://src/world/massif.gd")
 
 const HASH := 64.0           ## côté des cases de recherche des bâtiments
 const DEPTH := 6.0           ## fondations sous le pied d'un bâtiment
@@ -245,6 +246,8 @@ func ray_hit(a: Vector3, b: Vector3, walls := false) -> float:
 	best = minf(best, homes.ray_hit(a, b, not walls))
 	best = minf(best, decks.ray_hit(a, b))
 	best = minf(best, _hit_hall(a, b, walls))
+	if not walls: # comme le relief : on ne juge pas les positions là-dessus
+		best = minf(best, Massif.ray_hit(_data, a, b))
 	var end := a.lerp(b, best)
 	for cx in range(floori(minf(a.x, end.x) / HASH), floori(maxf(a.x, end.x) / HASH) + 1):
 		for cz in range(floori(minf(a.z, end.z) / HASH), floori(maxf(a.z, end.z) / HASH) + 1):
