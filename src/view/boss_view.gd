@@ -6,6 +6,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
+const BodyMesh := preload("res://src/view/body_mesh.gd")
 
 ## size : facteur de taille ; arm : [écart à l'axe, hauteur de l'épaule] ; hip : [écart, hauteur].
 const SHAPES := {
@@ -361,8 +362,12 @@ func _arm_troll(mb: MeshBuilder) -> void:
 
 
 func _leg_troll(mb: MeshBuilder) -> void:
-	mb.box(Transform3D.IDENTITY, Vector3(-0.15, -0.62, -0.13), Vector3(0.15, 0.06, 0.15), TROLL_SKIN.darkened(0.1))
-	mb.box(Transform3D.IDENTITY, Vector3(-0.17, -0.70, -0.26), Vector3(0.17, -0.56, 0.16), TROLL_SKIN.darkened(0.22))
+	BodyMesh.loft(mb, Transform3D.IDENTITY, TROLL_LEG, TROLL_SKIN.darkened(0.1), false, true)
+	BodyMesh.loft(mb, Transform3D.IDENTITY, [[-0.70, 0.17, 0.21, -0.05], [-0.62, 0.16, 0.19, -0.05],
+			[-0.54, 0.12, 0.12, 0.01]], TROLL_SKIN.darkened(0.22))
+	for k in 3: # griffes
+		mb.cone(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3((k - 1) * 0.09, -0.665, -0.23)), Vector3.ZERO,
+				0.035, 0.0, 0.09, 4, BONE)
 
 
 const ROBE := Color(0.20, 0.12, 0.36)
@@ -392,17 +397,27 @@ func _leg_sorcerer(mb: MeshBuilder) -> void:
 	mb.box(Transform3D.IDENTITY, Vector3(-0.08, -0.70, -0.17), Vector3(0.08, -0.55, 0.08), Color(0.14, 0.09, 0.07))
 
 
+## Membres à pans (body_mesh.gd) : [hauteur, demi-largeur, demi-profondeur, décalage en z].
+const TROLL_LEG: Array = [[-0.60, 0.13, 0.12, 0.02], [-0.45, 0.11, 0.11, 0.0], [-0.30, 0.14, 0.14, -0.03],
+		[0.06, 0.17, 0.17, 0.01]]
+const KNIGHT_ARM: Array = [[-0.66, 0.065, 0.065, 0.0], [-0.40, 0.092, 0.092, 0.0], [-0.33, 0.072, 0.072, 0.0],
+		[-0.08, 0.095, 0.095, 0.0], [0.05, 0.072, 0.072, 0.0]]
+const KNIGHT_LEG: Array = [[-0.74, 0.075, 0.075, 0.0], [-0.52, 0.11, 0.11, 0.0], [-0.42, 0.085, 0.085, -0.02],
+		[-0.20, 0.108, 0.108, 0.0], [0.04, 0.11, 0.11, 0.0]]
+
 const BLACK_IRON := Color(0.17, 0.17, 0.21)
 const CURSE := Color(0.70, 0.35, 0.95)
 
 
 func _body_knight(mb: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
-	mb.box(id, Vector3(-0.29, 0.85, -0.18), Vector3(0.29, 1.52, 0.18), BLACK_IRON)
+	BodyMesh.loft(mb, id, [[0.85, 0.24, 0.17, 0.0], [1.0, 0.22, 0.16, 0.0], [1.36, 0.31, 0.185, 0.0],
+			[1.46, 0.29, 0.175, 0.0], [1.54, 0.17, 0.11, 0.0]], BLACK_IRON, true, true, 0.8)
 	mb.box(id, Vector3(-0.21, 1.02, -0.22), Vector3(0.21, 1.42, -0.17), BLACK_IRON.lightened(0.14))
 	mb.box(id, Vector3(-0.04, 1.06, -0.24), Vector3(0.04, 1.38, -0.21), CURSE)
 	mb.box(id, Vector3(-0.31, 0.82, -0.2), Vector3(0.31, 0.93, 0.2), LootView.LEATHER)
-	mb.box(id, Vector3(-0.19, 1.54, -0.19), Vector3(0.19, 1.94, 0.19), BLACK_IRON.lightened(0.06))
+	BodyMesh.loft(mb, id, [[1.54, 0.16, 0.17, 0.0], [1.62, 0.19, 0.19, 0.0], [1.84, 0.19, 0.19, 0.0],
+			[1.94, 0.11, 0.11, 0.0]], BLACK_IRON.lightened(0.06), false, true, 0.75)
 	mb.box(id, Vector3(-0.15, 1.72, -0.21), Vector3(0.15, 1.77, -0.18), CURSE)
 	for side: float in [-1.0, 1.0]:
 		mb.cone(Transform3D(Basis(Vector3.BACK, -side * 0.9), Vector3(side * 0.18, 1.88, 0)), Vector3.ZERO,
@@ -414,10 +429,12 @@ func _body_knight(mb: MeshBuilder) -> void:
 
 
 func _arm_knight(mb: MeshBuilder) -> void:
-	mb.box(Transform3D.IDENTITY, Vector3(-0.09, -0.66, -0.09), Vector3(0.09, 0.05, 0.09), BLACK_IRON)
-	mb.box(Transform3D.IDENTITY, Vector3(-0.11, -0.78, -0.11), Vector3(0.11, -0.62, 0.11), BLACK_IRON.lightened(0.12))
+	BodyMesh.loft(mb, Transform3D.IDENTITY, KNIGHT_ARM, BLACK_IRON)
+	BodyMesh.loft(mb, Transform3D.IDENTITY, [[-0.79, 0.07, 0.08, 0.0], [-0.71, 0.11, 0.115, 0.0],
+			[-0.62, 0.09, 0.09, 0.0]], BLACK_IRON.lightened(0.12))
 
 
 func _leg_knight(mb: MeshBuilder) -> void:
-	mb.box(Transform3D.IDENTITY, Vector3(-0.11, -0.85, -0.11), Vector3(0.11, 0.04, 0.11), BLACK_IRON)
-	mb.box(Transform3D.IDENTITY, Vector3(-0.12, -0.85, -0.2), Vector3(0.12, -0.72, 0.12), BLACK_IRON.lightened(0.1))
+	BodyMesh.loft(mb, Transform3D.IDENTITY, KNIGHT_LEG, BLACK_IRON, false, true)
+	BodyMesh.loft(mb, Transform3D.IDENTITY, [[-0.85, 0.12, 0.16, -0.04], [-0.78, 0.115, 0.15, -0.04],
+			[-0.70, 0.085, 0.09, 0.0]], BLACK_IRON.lightened(0.1))

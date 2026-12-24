@@ -14,6 +14,14 @@ const CROUCH_BLEND := 0.15  ## secondes pour s'accroupir ou se relever
 const CROUCH_THIGH: Array[float] = [1.3, 0.9]
 const CROUCH_KNEE: Array[float] = [2.0, 2.05]
 
+## Allure (radians et mètres) : pli du genou à la course, affaissement du corps quand les
+## jambes s'écartent, buste penché et épaules qui tournent ; souffle à l'arrêt ; réception
+## d'un saut ou d'une chute. Apparence seule : rien ici ne change la zone touchée.
+const GAIT := {"knee": 1.15, "knee_rest": 0.08, "dip": 0.055, "lean": 0.11, "sway": 0.09,
+		"breath_speed": 2.1, "breath_rise": 0.008, "breath_arm": 0.035,
+		"land_seconds": 0.24, "land_dip": 0.13, "land_knee": 0.9,
+		"land_fall": 4.5, "roll_knee": 1.3, "air_knee": 0.7}
+
 ## Comment chaque arme se porte au repos, à la marche et à la course.
 ## arm : [min, max] de l'avancée du bras ; out : bras écarté du corps ; pitch : hausse de
 ## l'arme dans le monde (0 = pointée devant, PI/2 = dressée) ; yaw : pointe vers
@@ -180,6 +188,22 @@ static func crouch_leg(i: int, walk: float, k: float) -> float:
 ## Genou « i » : le tibia replié sous la cuisse.
 static func crouch_knee(i: int, k: float) -> float:
 	return -CROUCH_KNEE[i] * k
+
+
+## Genou pendant la marche : il se plie quand la jambe revient vers l'avant. `phase` est
+## celle de la foulée, `way` 1 ou -1 selon la jambe, `run` l'allure de 0 à 1.
+static func stride_knee(phase: float, way: float, run: float) -> float:
+	return -(maxf(cos(phase) * way, 0.0) * float(GAIT.knee) + float(GAIT.knee_rest)) * run
+
+
+## Le corps descend un peu quand les jambes sont écartées.
+static func stride_dip(phase: float, run: float) -> float:
+	return sin(phase) * sin(phase) * float(GAIT.dip) * run
+
+
+## Force de la réception (0 à 1), « left » secondes avant sa fin.
+static func landing(left: float) -> float:
+	return sin(clampf(left / float(GAIT.land_seconds), 0.0, 1.0) * PI)
 
 
 ## Port d'une arme au repos et à la marche : [rotation x du bras droit, inclinaison de

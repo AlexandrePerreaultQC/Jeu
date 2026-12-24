@@ -1,40 +1,59 @@
 extends RefCounted
 ## Les formes du corps humain, les mêmes pour le joueur, les bots et les habitants :
-## membres fuselés, tête à pans, cheveux ou capuchon. Apparence seule : la capsule de
-## visée et les tailles de jeu sont ailleurs et ne changent pas. Armures, blasons et
-## tenues se posent dessus : ne pas dépasser ces cotes.
+## membres fuselés, tête à facettes, visage, cheveux ou capuchon. Apparence seule : la
+## capsule de visée et les tailles de jeu sont ailleurs et ne changent pas. Armures,
+## blasons et tenues se posent dessus : ne pas dépasser ces cotes, et garder plats le
+## devant et le dos du buste (cosmetics.gd y peint les motifs).
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 
 const SKIN := Color(0.87, 0.68, 0.53)
 const HAIR := Color(0.33, 0.21, 0.11)
 const EYES := Color(0.14, 0.09, 0.06)
+const EYE_WHITE := Color(0.95, 0.93, 0.89)
+const MOUTH := Color(0.56, 0.30, 0.25)
 const LEATHER := Color(0.30, 0.19, 0.11)
 const BUCKLE := Color(0.80, 0.66, 0.30)
 
 ## Tranches de bas en haut : [hauteur, demi-largeur, demi-profondeur, décalage en z].
-const HEAD: Array = [[1.47, 0.11, 0.11, -0.01], [1.54, 0.155, 0.145, 0.0],
-		[1.69, 0.16, 0.15, 0.0], [1.77, 0.125, 0.115, 0.01]]
-const UPPER_ARM: Array = [[-0.22, 0.075, 0.082, 0.0], [-0.03, 0.095, 0.105, 0.0],
-		[0.06, 0.062, 0.07, 0.0]]
-const FOREARM: Array = [[-0.43, 0.068, 0.074, 0.0], [-0.22, 0.075, 0.082, 0.0]]
-const HAND: Array = [[-0.62, 0.042, 0.05, -0.005], [-0.55, 0.068, 0.075, -0.005],
-		[-0.43, 0.052, 0.058, 0.0]]
-const THIGH: Array = [[-0.43, 0.083, 0.090, 0.0], [0.0, 0.108, 0.115, 0.0]]
-const SHIN: Array = [[-0.15, 0.078, 0.085, 0.0], [0.02, 0.085, 0.092, 0.0]]
-const BOOT: Array = [[-0.34, 0.085, 0.095, 0.0], [-0.15, 0.108, 0.115, 0.0],
-		[-0.11, 0.108, 0.115, 0.0]]
+const HEAD: Array = [[1.47, 0.078, 0.092, -0.028], [1.53, 0.132, 0.135, -0.01],
+		[1.59, 0.158, 0.148, 0.0], [1.69, 0.16, 0.15, 0.0], [1.75, 0.138, 0.130, 0.008],
+		[1.78, 0.085, 0.080, 0.012]]
+const NECK: Array = [[1.42, 0.085, 0.085, 0.0], [1.52, 0.075, 0.075, 0.0]]
+## Buste : la taille est pincée, les épaules larges et tombantes.
+const CHEST: Array = [[0.86, 0.22, 0.15, 0.0], [1.05, 0.232, 0.155, 0.0], [1.34, 0.287, 0.168, 0.0],
+		[1.455, 0.262, 0.160, 0.0], [1.50, 0.15, 0.10, 0.0]]
+const SKIRT: Array = [[0.68, 0.285, 0.18, 0.0], [0.77, 0.262, 0.168, 0.0],
+		[0.87, 0.222, 0.152, 0.0]]
+const BELT: Array = [[0.84, 0.238, 0.168, 0.0], [0.93, 0.238, 0.168, 0.0]]
+const TORSO_CHAMFER := 0.88 ## le buste reste presque plat devant : blasons et motifs
+const UPPER_ARM: Array = [[-0.23, 0.066, 0.073, 0.0], [-0.09, 0.083, 0.093, 0.0],
+		[0.0, 0.095, 0.105, 0.0], [0.065, 0.058, 0.066, 0.0]]
+const FOREARM: Array = [[-0.43, 0.050, 0.056, 0.0], [-0.30, 0.073, 0.079, 0.0],
+		[-0.215, 0.067, 0.074, 0.0]]
+const CUFF: Array = [[-0.435, 0.061, 0.068, 0.0], [-0.36, 0.076, 0.083, 0.0]]
+const HAND: Array = [[-0.61, 0.028, 0.040, -0.004], [-0.555, 0.047, 0.068, -0.006],
+		[-0.47, 0.050, 0.062, -0.002], [-0.43, 0.040, 0.047, 0.0]]
+const THIGH: Array = [[-0.43, 0.071, 0.078, 0.0], [-0.22, 0.090, 0.098, 0.0],
+		[0.0, 0.108, 0.115, 0.0]]
+const SHIN: Array = [[-0.17, 0.064, 0.070, 0.004], [-0.06, 0.086, 0.092, 0.01],
+		[0.02, 0.074, 0.082, 0.0]]
+const BOOT: Array = [[-0.36, 0.071, 0.080, 0.008], [-0.27, 0.078, 0.088, 0.01],
+		[-0.15, 0.098, 0.106, 0.008]]
+const BOOT_TOP: Array = [[-0.165, 0.110, 0.118, 0.008], [-0.11, 0.105, 0.112, 0.008]]
 const CHAMFER := 0.62 ## part de la face plate avant le pan coupé
 
 
-## Volume à huit pans, empilé tranche par tranche et fermé aux deux bouts.
-static func loft(mb: MeshBuilder, xf: Transform3D, layers: Array, color: Color) -> void:
+## Volume à huit pans, empilé tranche par tranche. Un bout caché dans une autre pièce
+## reste ouvert (« low », « high » faux) : des triangles en moins.
+static func loft(mb: MeshBuilder, xf: Transform3D, layers: Array, color: Color,
+		low := true, high := true, chamfer := CHAMFER) -> void:
 	var rings: Array = []
 	for layer: Array in layers:
 		var x: float = layer[1]
 		var z: float = layer[2]
-		var cx := x * CHAMFER
-		var cz := z * CHAMFER
+		var cx := x * chamfer
+		var cz := z * chamfer
 		var ring: Array[Vector3] = []
 		for p: Vector2 in [Vector2(x, -cz), Vector2(cx, -z), Vector2(-cx, -z), Vector2(-x, -cz),
 				Vector2(-x, cz), Vector2(-cx, z), Vector2(cx, z), Vector2(x, cz)]:
@@ -44,68 +63,137 @@ static func loft(mb: MeshBuilder, xf: Transform3D, layers: Array, color: Color) 
 		for j in 8:
 			var l := (j + 1) % 8
 			mb.quad(rings[k][j], rings[k][l], rings[k + 1][l], rings[k + 1][j], color)
-	var low: Array = rings[0]
-	var high: Array = rings[-1]
+	var bottom: Array = rings[0]
+	var top: Array = rings[-1]
 	for j in range(1, 7):
-		mb.tri(high[0], high[j], high[j + 1], color)
-		mb.tri(low[0], low[j + 1], low[j], color.darkened(0.2))
+		if high:
+			mb.tri(top[0], top[j], top[j + 1], color)
+		if low:
+			mb.tri(bottom[0], bottom[j + 1], bottom[j], color.darkened(0.2))
 
 
 static func torso(mb: MeshBuilder, tunic: Color) -> void:
 	var id := Transform3D.IDENTITY
-	# Buste en trapèze, épaules larges, jupe de tunique ; faces plates pour le blason.
-	mb.hexa(id, _slab(0.86, 0.23, 0.15), _slab(1.45, 0.29, 0.17), tunic)
-	mb.hexa(id, _slab(1.45, 0.29, 0.17), _slab(1.50, 0.17, 0.11), tunic.darkened(0.10))
-	mb.hexa(id, _slab(0.68, 0.29, 0.18), _slab(0.86, 0.23, 0.15), tunic.darkened(0.18))
-	mb.box(id, Vector3(-0.25, 0.84, -0.17), Vector3(0.25, 0.93, 0.17), LEATHER)
-	mb.box(id, Vector3(-0.055, 0.845, -0.182), Vector3(0.055, 0.925, -0.168), BUCKLE)
+	loft(mb, id, CHEST, tunic, false, true, TORSO_CHAMFER)
+	loft(mb, id, SKIRT, tunic.darkened(0.16), true, false, TORSO_CHAMFER)
+	loft(mb, id, BELT, LEATHER, false, true, TORSO_CHAMFER)
+	loft(mb, id, NECK, SKIN.darkened(0.1), false, false)
+	mb.box(id, Vector3(-0.055, 0.845, -0.182), Vector3(0.055, 0.925, -0.166), BUCKLE)
+	# Col ouvert, fente de la jupe devant et derrière, bourse à la hanche.
+	mb.tri(Vector3(0.085, 1.474, -0.139), Vector3(-0.085, 1.474, -0.139), Vector3(0.0, 1.38, -0.173), tunic.darkened(0.42))
+	for way: float in [-1.0, 1.0]:
+		var a := Vector3(-0.035 * way, 0.678, 0.182 * way)
+		var b := Vector3(0.035 * way, 0.678, 0.182 * way)
+		mb.tri(a, b, Vector3(0, 0.83, 0.160 * way), tunic.darkened(0.45))
+	mb.box(id, Vector3(0.14, 0.74, -0.215), Vector3(0.235, 0.855, -0.16), LEATHER.lightened(0.12))
+	mb.box(id, Vector3(0.135, 0.825, -0.222), Vector3(0.24, 0.862, -0.16), LEATHER.darkened(0.2))
 
 
-static func _slab(y: float, hx: float, hz: float) -> Array:
-	return [Vector3(-hx, y, -hz), Vector3(hx, y, -hz), Vector3(hx, y, hz), Vector3(-hx, y, hz)]
-
-
+## Tête, oreilles, yeux, sourcils, nez et bouche.
 static func face(mb: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
-	loft(mb, id, HEAD, SKIN)
+	loft(mb, id, HEAD, SKIN, false, true)
 	for side: float in [-1.0, 1.0]:
-		mb.box(id, Vector3(side * 0.062 - 0.024, 1.625, -0.158), Vector3(side * 0.062 + 0.024, 1.662, -0.14), EYES)
-		mb.box(id, Vector3(side * 0.064 - 0.038, 1.675, -0.162), Vector3(side * 0.064 + 0.038, 1.693, -0.14), HAIR)
-	mb.hexa(id, [Vector3(-0.032, 1.57, -0.185), Vector3(0.032, 1.57, -0.185), Vector3(0.032, 1.57, -0.14), Vector3(-0.032, 1.57, -0.14)],
-			[Vector3(-0.015, 1.65, -0.158), Vector3(0.015, 1.65, -0.158), Vector3(0.015, 1.65, -0.14), Vector3(-0.015, 1.65, -0.14)], SKIN.darkened(0.06))
+		var x := side * 0.062
+		_plate(mb, x - 0.029, x + 0.029, 1.624, 1.659, -0.1525, EYE_WHITE)
+		_plate(mb, x - 0.018 - side * 0.006, x + 0.018 - side * 0.006, 1.624, 1.656, -0.1545, EYES)
+		# Sourcil légèrement relevé vers la tempe.
+		mb.quad(Vector3(x + 0.036, 1.673 - side * 0.002, -0.156), Vector3(x - 0.036, 1.673 + side * 0.002, -0.156),
+				Vector3(x - 0.032, 1.690 + side * 0.002, -0.156), Vector3(x + 0.032, 1.690 - side * 0.002, -0.156), HAIR)
+		# Oreille.
+		var root := Vector3(side * 0.157, 1.60, 0.0)
+		var tip := Vector3(side * 0.190, 1.63, 0.015)
+		var high := Vector3(side * 0.158, 1.66, 0.01)
+		var back := Vector3(side * 0.157, 1.62, 0.04)
+		var tone := SKIN.darkened(0.08)
+		if side > 0.0:
+			mb.tri(root, tip, high, tone)
+			mb.tri(high, tip, back, tone.darkened(0.15))
+		else:
+			mb.tri(root, high, tip, tone)
+			mb.tri(high, back, tip, tone.darkened(0.15))
+	# Nez en pyramide.
+	var bridge := Vector3(0, 1.645, -0.150)
+	var point := Vector3(0, 1.580, -0.188)
+	var left := Vector3(-0.032, 1.572, -0.147)
+	var right := Vector3(0.032, 1.572, -0.147)
+	mb.tri(bridge, point, left, SKIN.darkened(0.04))
+	mb.tri(bridge, right, point, SKIN.darkened(0.12))
+	mb.tri(point, right, left, SKIN.darkened(0.2))
+	mb.quad(Vector3(0.042, 1.538, -0.147), Vector3(-0.042, 1.538, -0.147),
+			Vector3(-0.034, 1.553, -0.150), Vector3(0.034, 1.553, -0.150), MOUTH)
 
 
-## Cheveux : nuque, tempes et dessus, le visage reste libre.
-static func hair(mb: MeshBuilder) -> void:
+## Plaque plate face à -z.
+static func _plate(mb: MeshBuilder, x0: float, x1: float, y0: float, y1: float, z: float,
+		color: Color) -> void:
+	mb.quad(Vector3(x1, y0, z), Vector3(x0, y0, z), Vector3(x0, y1, z), Vector3(x1, y1, z), color)
+
+
+## Cheveux : nuque en mèches, pattes, dessus et mèche sur le front ; le visage reste libre.
+static func hair(mb: MeshBuilder, color := HAIR) -> void:
 	var id := Transform3D.IDENTITY
-	loft(mb, id, [[1.52, 0.13, 0.07, 0.10], [1.60, 0.17, 0.095, 0.072], [1.72, 0.172, 0.095, 0.072]], HAIR)
-	loft(mb, id, [[1.70, 0.168, 0.158, 0.008], [1.75, 0.162, 0.152, 0.01], [1.805, 0.09, 0.085, 0.02]], HAIR)
+	loft(mb, id, [[1.535, 0.125, 0.065, 0.095], [1.61, 0.170, 0.095, 0.072], [1.72, 0.172, 0.095, 0.072]],
+			color, true, false)
+	loft(mb, id, [[1.705, 0.170, 0.160, 0.008], [1.765, 0.155, 0.148, 0.012], [1.805, 0.085, 0.080, 0.022]],
+			color.lightened(0.06), false, true)
+	# Frange de côté et mèches de la nuque.
+	mb.tri(Vector3(0.14, 1.715, -0.156), Vector3(-0.14, 1.715, -0.156), Vector3(-0.085, 1.672, -0.160), color)
+	mb.tri(Vector3(0.14, 1.715, -0.156), Vector3(-0.085, 1.672, -0.160), Vector3(0.03, 1.70, -0.162), color.darkened(0.08))
+	for x: float in [-0.07, 0.07]:
+		mb.tri(Vector3(x - 0.06, 1.545, 0.158), Vector3(x + 0.06, 1.545, 0.158), Vector3(x * 1.3, 1.48, 0.150), color.darkened(0.12))
+	for side: float in [-1.0, 1.0]: # pattes
+		mb.box(id, Vector3(side * 0.168 - 0.008, 1.64, -0.07), Vector3(side * 0.168 + 0.008, 1.72, -0.01), color.darkened(0.1))
 
 
 ## Capuchon de voyage : ouvert devant, pointe qui retombe dans le dos.
 static func hood(mb: MeshBuilder, color: Color) -> void:
 	var id := Transform3D.IDENTITY
-	loft(mb, id, [[1.49, 0.15, 0.075, 0.11], [1.60, 0.185, 0.10, 0.09], [1.72, 0.185, 0.10, 0.09]], color)
-	loft(mb, id, [[1.70, 0.182, 0.175, 0.012], [1.76, 0.175, 0.168, 0.015], [1.83, 0.085, 0.09, 0.05]], color.lightened(0.07))
+	loft(mb, id, [[1.49, 0.15, 0.075, 0.11], [1.60, 0.185, 0.10, 0.09], [1.72, 0.185, 0.10, 0.09]],
+			color, true, false)
+	loft(mb, id, [[1.70, 0.182, 0.175, 0.012], [1.775, 0.170, 0.165, 0.018], [1.83, 0.075, 0.08, 0.055]],
+			color.lightened(0.07), false, true)
 	mb.tri(Vector3(-0.12, 1.55, 0.18), Vector3(0.12, 1.55, 0.18), Vector3(0, 1.36, 0.215), color.darkened(0.12))
 	mb.tri(Vector3(0.12, 1.55, 0.18), Vector3(-0.12, 1.55, 0.18), Vector3(0, 1.36, 0.215), color.darkened(0.12))
-	mb.box(id, Vector3(-0.20, 1.46, -0.18), Vector3(0.20, 1.50, 0.19), color.darkened(0.2)) # pèlerine
+	# Pèlerine sur les épaules, en pans.
+	loft(mb, id, [[1.43, 0.255, 0.19, 0.0], [1.515, 0.13, 0.12, 0.0]], color.darkened(0.2), true, true, 0.75)
 
 
 static func arm(mb: MeshBuilder, xf: Transform3D, tunic: Color) -> void:
-	loft(mb, xf, UPPER_ARM, tunic)
-	loft(mb, xf, FOREARM, tunic.darkened(0.07))
-	loft(mb, xf, HAND, SKIN)
+	loft(mb, xf, UPPER_ARM, tunic, false, true)
+	loft(mb, xf, FOREARM, tunic.darkened(0.07), true, false)
+	loft(mb, xf, HAND, SKIN, true, false)
+	# Pouce, vers l'avant.
+	var base := Vector3(0, -0.485, -0.055)
+	var tip := Vector3(0, -0.555, -0.095)
+	var low := Vector3(0, -0.54, -0.055)
+	var right := Vector3(0.022, -0.515, -0.060)
+	var left := Vector3(-0.022, -0.515, -0.060)
+	var tone := SKIN.darkened(0.08)
+	mb.tri(xf * base, xf * left, xf * tip, tone)
+	mb.tri(xf * base, xf * tip, xf * right, tone)
+	mb.tri(xf * left, xf * low, xf * tip, tone.darkened(0.15))
+	mb.tri(xf * right, xf * tip, xf * low, tone.darkened(0.15))
+
+
+## Parement de poignet à la seconde couleur de la tenue.
+static func cuff(mb: MeshBuilder, xf: Transform3D, color: Color) -> void:
+	loft(mb, xf, CUFF, color)
 
 
 static func thigh(mb: MeshBuilder, xf: Transform3D, cloth: Color) -> void:
-	loft(mb, xf, THIGH, cloth)
+	loft(mb, xf, THIGH, cloth, true, false)
 
 
-## Sous le genou : jambe, botte à revers et pied.
+## Sous le genou : mollet, botte à revers et pied.
 static func shin(mb: MeshBuilder, xf: Transform3D, cloth: Color) -> void:
-	loft(mb, xf, SHIN, cloth)
-	loft(mb, xf, BOOT, LEATHER)
-	mb.hexa(xf, [Vector3(-0.10, -0.41, -0.18), Vector3(0.10, -0.41, -0.18), Vector3(0.10, -0.41, 0.11), Vector3(-0.10, -0.41, 0.11)],
-			[Vector3(-0.085, -0.34, -0.15), Vector3(0.085, -0.34, -0.15), Vector3(0.085, -0.31, 0.10), Vector3(-0.085, -0.31, 0.10)],
-			LEATHER.darkened(0.15))
+	loft(mb, xf, SHIN, cloth, false, true)
+	loft(mb, xf, BOOT, LEATHER, false, false)
+	loft(mb, xf, BOOT_TOP, LEATHER.lightened(0.14), false, true)
+	# Semelle, puis dessus du pied qui monte vers la cheville, bout rétréci.
+	mb.hexa(xf, [Vector3(-0.085, -0.41, -0.18), Vector3(0.085, -0.41, -0.18), Vector3(0.095, -0.41, 0.10), Vector3(-0.095, -0.41, 0.10)],
+			[Vector3(-0.09, -0.385, -0.18), Vector3(0.09, -0.385, -0.18), Vector3(0.10, -0.385, 0.10), Vector3(-0.10, -0.385, 0.10)],
+			LEATHER.darkened(0.45))
+	mb.hexa(xf, [Vector3(-0.09, -0.385, -0.175), Vector3(0.09, -0.385, -0.175), Vector3(0.095, -0.385, 0.095), Vector3(-0.095, -0.385, 0.095)],
+			[Vector3(-0.055, -0.345, -0.145), Vector3(0.055, -0.345, -0.145), Vector3(0.075, -0.29, 0.085), Vector3(-0.075, -0.29, 0.085)],
+			LEATHER.darkened(0.12))

@@ -90,6 +90,10 @@ var _legs: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _phase := 0.0
+var _breath := 0.0
+var _land_left := 0.0    ## réception en cours, en secondes
+var _fall := 0.0         ## vitesse de chute avant de toucher le sol
+var body_dip := 0.0          ## affaissement du corps (course, réception), pour l'affichage
 var stride := 0.0            ## foulée, de -1 à 1, pour les poses d'arme
 var _hand: Node3D
 var _shield: Node3D
@@ -637,7 +641,29 @@ func _animate(delta: float) -> void:
 			_arms[i].rotation.x = -swing * side * 0.8
 			_legs[i].rotation.x = CombatAnim.crouch_leg(i, swing * side, crouch_blend)
 		_knees[i].rotation.x = CombatAnim.crouch_knee(i, crouch_blend)
+	_animate_body(delta, speed)
 
+
+## Genoux à la course, réception et souffle ; match_view baisse le corps (body_dip).
+func _animate_body(delta: float, speed: float) -> void:
+	var grounded := is_on_floor() and ride.is_empty() and not swimming and not flying
+	var run := clampf(speed / RUN_SPEED, 0.0, 1.0) if grounded and speed > 0.3 else 0.0
+	if grounded and _fall > float(CombatAnim.GAIT.land_fall):
+		_land_left = CombatAnim.GAIT.land_seconds
+	_fall = 0.0 if grounded or swimming or flying else -velocity.y
+	_land_left = maxf(_land_left - delta, 0.0) if grounded else 0.0
+	var land := CombatAnim.landing(_land_left)
+	_breath += delta * float(CombatAnim.GAIT.breath_speed)
+	var air := sin(_breath) * (1.0 - minf(run * 3.0, 1.0))
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		var bend := CombatAnim.stride_knee(_phase, side, run * (1.0 - crouch_blend))
+		if not grounded and not swimming and not flying and ride.is_empty():
+			bend = -float(CombatAnim.GAIT.air_knee)
+		_knees[i].rotation.x += bend - float(CombatAnim.GAIT.land_knee) * land
+		_legs[i].rotation.x += float(CombatAnim.GAIT.land_knee) * 0.5 * land
+		_arms[i].position.y = 1.38 + float(CombatAnim.GAIT.breath_rise) * air
+	body_dip = CombatAnim.stride_dip(_phase, run) + float(CombatAnim.GAIT.land_dip) * land
 
 ## Ma tenue et mon blason (cosmetics.gd) ; à appeler après add_child.
 func set_look(look: Dictionary) -> void:
@@ -655,8 +681,7 @@ func set_look(look: Dictionary) -> void:
 		_dress(_model, mb)
 	for arm in _arms:
 		var cuff := MeshBuilder.new()
-		BodyMesh.loft(cuff, Transform3D.IDENTITY,
-				[[-0.43, 0.08, 0.087, 0.0], [-0.35, 0.084, 0.091, 0.0]], outfit.trim)
+		BodyMesh.cuff(cuff, Transform3D.IDENTITY, outfit.trim)
 		_dress(arm, cuff)
 
 
@@ -696,6 +721,8 @@ func _build_model() -> void:
 	# Sac à dos : le corps, le rabat, le rouleau de couchage.
 	mb.box(Transform3D.IDENTITY, Vector3(-0.20, 0.89, 0.16), Vector3(0.20, 1.34, 0.30), bag)
 	mb.box(Transform3D.IDENTITY, Vector3(-0.21, 1.26, 0.155), Vector3(0.21, 1.39, 0.304), bag.darkened(0.22))
+	for side: float in [-1.0, 1.0]: # bretelles
+		mb.box(Transform3D.IDENTITY, Vector3(side * 0.16 - 0.025, 0.96, -0.183), Vector3(side * 0.16 + 0.025, 1.42, -0.162), bag.darkened(0.3))
 	BodyMesh.loft(mb, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(0, 0.88, 0.24)),
 			[[-0.23, 0.07, 0.07, 0.0], [0.23, 0.07, 0.07, 0.0]], Color(0.55, 0.50, 0.38))
 	_part(_model, mb)

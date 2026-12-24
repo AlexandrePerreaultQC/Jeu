@@ -62,6 +62,10 @@ var _crouch_k := 0.0
 var _capsule: CapsuleShape3D
 var _capsule_node: CollisionShape3D
 var _phase := 0.0
+var _breath := 0.0
+var _land_left := 0.0     ## réception en cours, en secondes
+var _last_y := 0.0
+var _fall := 0.0          ## vitesse de chute à l'image d'avant (m/s)
 var _shield: MeshInstance3D
 var _shield_level := 0
 var _back: MeshInstance3D
@@ -88,6 +92,8 @@ func setup(info: Dictionary) -> void:
 	weapon = ""
 	_build()
 	position = info.get("pos", Vector3.ZERO)
+	_last_y = position.y
+	_breath = float(info.get("id", 0)) # tous ne respirent pas ensemble
 	rotation.y = info.get("heading", 0.0)
 	_samples = [{"t": _clock, "pos": position, "heading": rotation.y}]
 	apply(info)
@@ -251,6 +257,8 @@ func play_death() -> void:
 	_knees[0].rotation = Vector3.ZERO
 	_knees[1].rotation = Vector3.ZERO
 	_body.collision_layer = 0
+	_torso.rotation = Vector3.ZERO
+	_badge.rotation = Vector3.ZERO
 	for m in _meshes:
 		m.material_overlay = null
 	if _weapon_node != null:
@@ -271,6 +279,7 @@ func _process(delta: float) -> void:
 		_animate_death(delta)
 		return
 	_interpolate()
+	_watch_fall(delta)
 	_animate(delta)
 
 
@@ -288,12 +297,29 @@ func _interpolate() -> void:
 	rotation.y = lerp_angle(a.heading, b.heading, k)
 
 
+## Une chute rapide qui s'arrête net : il fléchit sur ses jambes.
+func _watch_fall(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var fall := (_last_y - position.y) / delta
+	_last_y = position.y
+	# Au-delà de dix fois le seuil, c'est un déplacement d'un coup, pas une chute.
+	if _fall > float(CombatAnim.GAIT.land_fall) and _fall < float(CombatAnim.GAIT.land_fall) * 10.0 \
+			and fall < 1.0 and _saddle <= 0.0:
+		_land_left = CombatAnim.GAIT.land_seconds
+	_fall = fall
+
+
 func _animate(delta: float) -> void:
 	if _speed > 0.3 and _saddle <= 0.0:
 		_phase += delta * (4.0 + _speed * 1.1)
-	var swing := sin(_phase) * clampf(_speed / 7.5, 0.0, 1.0)
+	var run := clampf(_speed / 7.5, 0.0, 1.0)
+	var swing := sin(_phase) * run
+	if _speed <= 0.3:
+		run = 0.0
 	if _saddle > 0.0: # à califourchon, jambes tendues
 		swing = 0.0
+		run = 0.0
 		_crouch_k = 0.0
 		_legs[0].rotation = Vector3(Riding.LEGS.x, 0.0, -Riding.LEGS.y)
 		_legs[1].rotation = Vector3(Riding.LEGS.x, 0.0, Riding.LEGS.y)
@@ -301,8 +327,12 @@ func _animate(delta: float) -> void:
 		_crouch_k = move_toward(_crouch_k, 1.0 if crouched else 0.0, delta / CombatAnim.CROUCH_BLEND)
 		_legs[0].rotation.x = CombatAnim.crouch_leg(0, swing, _crouch_k)
 		_legs[1].rotation.x = CombatAnim.crouch_leg(1, -swing, _crouch_k)
+	_land_left = maxf(_land_left - delta, 0.0)
+	var land := CombatAnim.landing(_land_left)
 	for i in 2:
-		_knees[i].rotation.x = CombatAnim.crouch_knee(i, _crouch_k)
+		var bend := CombatAnim.stride_knee(_phase, 1.0 if i == 0 else -1.0, run * (1.0 - _crouch_k))
+		_knees[i].rotation.x = CombatAnim.crouch_knee(i, _crouch_k) + bend - float(CombatAnim.GAIT.land_knee) * land
+		_legs[i].rotation.x += float(CombatAnim.GAIT.land_knee) * 0.5 * land
 	anim.advance(delta)
 	_set_weapon(anim.shown)
 	var left := swing * 0.8
@@ -329,6 +359,9 @@ func _animate(delta: float) -> void:
 	if not is_nan(p.legs):
 		_legs[0].rotation.x = p.legs
 		_legs[1].rotation.x = p.legs
+		_knees[0].rotation.x = -float(CombatAnim.GAIT.roll_knee)
+		_knees[1].rotation.x = -float(CombatAnim.GAIT.roll_knee)
+	_breathe(delta, run)
 	var stowed := anim.back_weapon()
 	if stowed != _back_weapon:
 		_back_weapon = stowed
@@ -344,9 +377,9 @@ func _animate(delta: float) -> void:
 		# La vue porte déjà l'orientation : on la retire de la rotation d'ensemble.
 		_rig.transform = Transform3D(Basis(Vector3.UP, -rotation.y)) * anim.roll_transform(rotation.y)
 	else:
-		_rig.rotation = Vector3(p.lean, p.twist, 0)
-		_rig.position = Vector3(0, _saddle - Rules.CROUCH_DROP * _crouch_k,
-				0.0 if _saddle > 0.0 else -p.lunge)
+		_rig.rotation = Vector3(p.lean - float(CombatAnim.GAIT.lean) * run * run, p.twist, 0)
+		_rig.position = Vector3(0, _saddle - Rules.CROUCH_DROP * _crouch_k - CombatAnim.stride_dip(_phase, run)
+				- float(CombatAnim.GAIT.land_dip) * land, 0.0 if _saddle > 0.0 else -p.lunge)
 	var trail := anim.swoosh()
 	_swoosh.visible = trail.visible
 	_swoosh.rotation.y = trail.yaw
@@ -365,6 +398,22 @@ func _animate(delta: float) -> void:
 		if _hurt <= 0.0:
 			for m in _meshes:
 				m.material_overlay = null
+
+
+## Les épaules tournent avec la foulée ; à l'arrêt, la tête et les bras montent avec le souffle.
+func _breathe(delta: float, run: float) -> void:
+	_breath += delta * float(CombatAnim.GAIT.breath_speed)
+	var calm := 1.0 - minf(run * 3.0, 1.0)
+	var air := sin(_breath) * calm
+	var sway := sin(_phase) * float(CombatAnim.GAIT.sway) * run
+	_torso.rotation.y = sway
+	_badge.rotation.y = sway
+	_head.position.y = float(CombatAnim.GAIT.breath_rise) * air
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		_arms[i].position = Vector3(side * 0.37, 1.38 + float(CombatAnim.GAIT.breath_rise) * air, -side * sway * 0.2)
+	# Une main libre s'écarte à peine du corps en respirant.
+	_arms[0].rotation.z -= float(CombatAnim.GAIT.breath_arm) * (0.5 + 0.5 * air) * calm
 
 
 func _animate_death(delta: float) -> void:
@@ -531,7 +580,7 @@ static func _add_head(mb: MeshBuilder, tunic: Color, level: int, trim := tunic) 
 static func _add_limb(mb: MeshBuilder, xf: Transform3D, tunic: Color, trim := tunic) -> void:
 	BodyMesh.arm(mb, xf, tunic)
 	if trim != tunic: # poignet
-		BodyMesh.loft(mb, xf, [[-0.43, 0.08, 0.087, 0.0], [-0.35, 0.084, 0.091, 0.0]], trim)
+		BodyMesh.cuff(mb, xf, trim)
 
 
 static func _add_leg(mb: MeshBuilder, xf: Transform3D) -> void:

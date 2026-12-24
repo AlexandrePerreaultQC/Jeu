@@ -246,9 +246,11 @@ func _add_face(mb: MeshBuilder) -> void:
 		"kettle": # chapeau de fer à large bord
 			mb.cone(id, Vector3(0, 1.73, 0), 0.31, 0.24, 0.05, 10, LootView.IRON)
 			mb.cone(id, Vector3(0, 1.78, 0), 0.21, 0.09, 0.17, 8, LootView.IRON.lightened(0.12))
-			mb.box(id, Vector3(-0.17, 1.44, -0.05), Vector3(0.17, 1.76, 0.17), LEATHER)
+			BodyMesh.loft(mb, id, [[1.44, 0.15, 0.08, 0.09], [1.56, 0.175, 0.105, 0.06], [1.74, 0.17, 0.11, 0.06]],
+					LEATHER, true, false) # coiffe de cuir sur la nuque
 		"greathelm", "lord": # heaume fermé ; le seigneur : cornes d'or et panache
-			mb.box(id, Vector3(-0.19, 1.45, -0.19), Vector3(0.19, 1.82, 0.19), LootView.IRON)
+			BodyMesh.loft(mb, id, [[1.45, 0.17, 0.17, 0.0], [1.52, 0.19, 0.19, 0.0], [1.76, 0.19, 0.19, 0.0],
+					[1.83, 0.15, 0.15, 0.0]], LootView.IRON, true, false, 0.78)
 			mb.box(id, Vector3(-0.15, 1.62, -0.205), Vector3(0.15, 1.66, -0.18), Color(0.05, 0.04, 0.04))
 			mb.cone(id, Vector3(0, 1.82, 0), 0.21, 0.08, 0.1, 8, LootView.IRON.lightened(0.12))
 			if Catalog.KINDS[_kind].look.hat == "lord":
@@ -262,10 +264,11 @@ func _add_face(mb: MeshBuilder) -> void:
 				mb.box(id, Vector3(-0.03, 1.9, -0.1), Vector3(0.03, 2.0, 0.14), _tunic)
 		"hood", "hood_chief": # capuchon noir et foulard rouge sur le visage
 			var cloth: Color = _tunic.darkened(0.35)
-			mb.box(id, Vector3(-0.2, 1.72, -0.2), Vector3(0.2, 1.86, 0.2), cloth)
-			mb.box(id, Vector3(-0.2, 1.45, 0.05), Vector3(0.2, 1.72, 0.2), cloth)
+			BodyMesh.loft(mb, id, [[1.45, 0.17, 0.07, 0.12], [1.60, 0.195, 0.10, 0.09], [1.72, 0.19, 0.10, 0.09]],
+					cloth, true, false)
+			BodyMesh.loft(mb, id, [[1.705, 0.195, 0.19, 0.005], [1.80, 0.18, 0.175, 0.015], [1.86, 0.10, 0.10, 0.04]], cloth)
 			for side: float in [-1.0, 1.0]:
-				mb.box(id, Vector3(side * 0.18 - 0.03, 1.45, -0.18), Vector3(side * 0.18 + 0.03, 1.75, 0.08), cloth)
+				mb.box(id, Vector3(side * 0.175 - 0.022, 1.47, -0.14), Vector3(side * 0.175 + 0.022, 1.73, 0.08), cloth)
 			mb.cone(id, Vector3(0, 1.84, 0.09), 0.14, 0.0, 0.2, 6, cloth)
 			mb.box(id, Vector3(-0.165, 1.45, -0.175), Vector3(0.165, 1.59, -0.13), RED)
 			if Catalog.KINDS[_kind].look.hat == "hood_chief":
@@ -279,7 +282,10 @@ func _add_face(mb: MeshBuilder) -> void:
 			mb.cone(id, Vector3(0, 1.76, 0.02), 0.25, 0.29, 0.06, 9, _tunic.darkened(0.25))
 			mb.cone(id, Vector3(0, 1.82, 0.02), 0.29, 0.13, 0.07, 9, _tunic)
 			mb.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0.2, 1.82, 0)), Vector3(-0.012, 0, -0.04), Vector3(0.012, 0.32, 0.04), LootView.GOLD)
-		_: # tête nue
-			mb.box(id, Vector3(-0.175, 1.70, -0.165), Vector3(0.175, 1.83, 0.175), HAIR)
-			mb.box(id, Vector3(-0.175, 1.50, 0.06), Vector3(0.175, 1.72, 0.175), HAIR)
-			mb.box(id, Vector3(-0.11, 1.45, -0.175), Vector3(0.11, 1.54, -0.14), HAIR)
+		_: # tête nue : cheveux fournis et barbe courte
+			BodyMesh.loft(mb, id, [[1.70, 0.178, 0.168, 0.008], [1.77, 0.172, 0.165, 0.012], [1.83, 0.10, 0.095, 0.02]],
+					HAIR, false, true)
+			BodyMesh.loft(mb, id, [[1.50, 0.155, 0.065, 0.11], [1.61, 0.180, 0.10, 0.075], [1.72, 0.178, 0.10, 0.072]],
+					HAIR, true, false)
+			BodyMesh.loft(mb, id, [[1.445, 0.055, 0.035, -0.13], [1.49, 0.115, 0.045, -0.125], [1.535, 0.12, 0.022, -0.138]],
+					HAIR)
