@@ -8,7 +8,9 @@ extends RefCounted
 ## ambient, ambient_energy : lumière des ombres ; fill, fill_energy : lumière d'appoint sans
 ## ombre, qui distingue les facettes à l'ombre ; glow, glow_strength : lueur de l'horizon
 ## du côté de l'astre ; cloud, cloud_shade : clair et ombre des nuages ; fog : teinte du
-## lointain ; scatter : part de la lumière du soleil prise par la brume.
+## lointain ; scatter : part de la lumière du soleil prise par la brume ; flat_sun,
+## flat_ambient : sans ombres, facteurs du soleil et de l'ambiante (le rendu additionne alors
+## les deux avant la conversion à l'écran, et l'image sortirait plus sombre).
 const MOMENTS := {
 	"day": {
 		"top": Color(0.22, 0.47, 0.84), "low": Color(0.73, 0.85, 0.93),
@@ -18,6 +20,7 @@ const MOMENTS := {
 		"glow": Color(0.98, 0.96, 0.88), "glow_strength": 0.20,
 		"cloud": Color(1.0, 0.99, 0.96), "cloud_shade": Color(0.73, 0.80, 0.91),
 		"fog": Color(0.70, 0.82, 0.94), "scatter": 0.06,
+		"flat_sun": 2.2, "flat_ambient": 1.8,
 	},
 	"rain": {
 		"top": Color(0.40, 0.45, 0.53), "low": Color(0.63, 0.68, 0.73),
@@ -27,6 +30,7 @@ const MOMENTS := {
 		"glow": Color(0.70, 0.73, 0.76), "glow_strength": 0.0,
 		"cloud": Color(0.66, 0.69, 0.75), "cloud_shade": Color(0.37, 0.41, 0.49),
 		"fog": Color(0.66, 0.71, 0.77), "scatter": 0.0,
+		"flat_sun": 1.7, "flat_ambient": 1.9,
 	},
 	"golden": {
 		"top": Color(0.25, 0.42, 0.75), "low": Color(1.0, 0.73, 0.47),
@@ -36,6 +40,7 @@ const MOMENTS := {
 		"glow": Color(1.0, 0.58, 0.18), "glow_strength": 0.90,
 		"cloud": Color(1.0, 0.86, 0.66), "cloud_shade": Color(0.66, 0.56, 0.74),
 		"fog": Color(0.85, 0.72, 0.66), "scatter": 0.28,
+		"flat_sun": 2.4, "flat_ambient": 1.6,
 	},
 	"dusk": {
 		"top": Color(0.17, 0.21, 0.48), "low": Color(0.96, 0.54, 0.36),
@@ -45,6 +50,7 @@ const MOMENTS := {
 		"glow": Color(1.0, 0.40, 0.16), "glow_strength": 0.90,
 		"cloud": Color(1.0, 0.62, 0.45), "cloud_shade": Color(0.38, 0.30, 0.54),
 		"fog": Color(0.66, 0.45, 0.52), "scatter": 0.20,
+		"flat_sun": 1.0, "flat_ambient": 1.0,
 	},
 	"night": {
 		"top": Color(0.025, 0.045, 0.125), "low": Color(0.11, 0.17, 0.30),
@@ -54,6 +60,7 @@ const MOMENTS := {
 		"glow": Color(0.30, 0.42, 0.66), "glow_strength": 0.25,
 		"cloud": Color(0.14, 0.18, 0.30), "cloud_shade": Color(0.10, 0.13, 0.23),
 		"fog": Color(0.10, 0.155, 0.28), "scatter": 0.0,
+		"flat_sun": 1.9, "flat_ambient": 1.7,
 	},
 }
 

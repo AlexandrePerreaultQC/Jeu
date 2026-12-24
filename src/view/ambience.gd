@@ -141,7 +141,8 @@ func _apply(state: Dictionary, time: float) -> void:
 	var clear: float = 1.0 - Sky3D.SUN_LOST * grey
 	_view.sun.light_energy = float(now.sun_energy) * smoothstep(0.0, 0.8, strength) * clear
 	_view.sun.light_color = now.sun
-	_view.sun.shadow_enabled = _view.sun.light_energy > 0.03
+	var shadows: bool = _view.display.shadows
+	_view.sun.shadow_enabled = shadows and _view.sun.light_energy > 0.03
 
 	_sky.set_shader_parameter("top", now.top)
 	_sky.set_shader_parameter("horizon", low)
@@ -176,6 +177,10 @@ func _apply(state: Dictionary, time: float) -> void:
 	else:
 		ambient = ambient.lerp(now.fill, fill)
 		energy += fill * Sky3D.FILL_TO_AMBIENT
+	# Sans ombres, ce rendu additionne les lumières autrement : on rétablit la clarté.
+	if not shadows:
+		_view.sun.light_energy *= float(now.flat_sun)
+		energy *= float(now.flat_ambient)
 	env.ambient_light_color = ambient
 	env.ambient_light_energy = energy
 	env.fog_light_color = now.fog
