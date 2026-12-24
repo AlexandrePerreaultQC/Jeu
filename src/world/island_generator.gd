@@ -92,7 +92,9 @@ func _run(seed_value: int) -> IslandData:
 	_grow_grass()
 	VillageDecor.place(d) # il évite tout le reste sans rien déplacer
 	_clear_paved_plants() # après le décor : sans tirage, rien d'autre ne change
-	LairPlan.place(d) # en dernier, avec son propre hasard
+	LairPlan.place(d) # avec son propre hasard
+	_mark_blocked()
+	_place_landmarks() # tout à la fin : moulins et phares ne déplacent rien
 	_mark_blocked()
 	return d
 
@@ -944,7 +946,7 @@ func _place_places(late: bool) -> void:
 	var forest := _noise(6, 170.0, 2) # le même bruit que les arbres
 	for kind: String in PlaceCatalog.PLACES:
 		var spec: Dictionary = PlaceCatalog.PLACES[kind]
-		if spec.get("late", false) != late:
+		if spec.get("late", false) != late or spec.get("landmark", false):
 			continue
 		var shore: bool = spec.get("shore", false)
 		for k in int(spec.count):
@@ -966,6 +968,68 @@ func _place_places(late: bool) -> void:
 					break
 			if best != Vector2.INF:
 				_build_place(kind, spec, best, local)
+
+
+## Les repères (PlaceCatalog « landmark ») : un tirage par sorte, puis la végétation de leur
+## clairière est retirée et celle d'à côté suit le terrain aplani.
+func _place_landmarks() -> void:
+	var first := d.places.size()
+	for kind: String in PlaceCatalog.PLACES:
+		var spec: Dictionary = PlaceCatalog.PLACES[kind]
+		if not spec.get("landmark", false):
+			continue
+		var local := RandomNumberGenerator.new()
+		local.seed = hash([d.seed_value, "reperes", kind])
+		var anchors := d.buildings.filter(func(b: Dictionary) -> bool: return b.kind == spec.get("near", ""))
+		for k in int(spec.count):
+			var zone: Array = spec.zones[k % spec.zones.size()]
+			for attempt in 2500:
+				var p: Vector2
+				if not anchors.is_empty():
+					var anchor: Dictionary = anchors[local.randi_range(0, anchors.size() - 1)]
+					p = Vector2(anchor.pos.x, anchor.pos.z) + Vector2.from_angle(local.randf() * TAU) \
+							* local.randf_range(spec.reach[0], spec.reach[1])
+				elif spec.get("shore", false):
+					p = _shore_point(local, spec)
+				else:
+					p = Vector2.from_angle(local.randf() * TAU) * local.randf_range(spec.gap.castle, PlaceCatalog.FARTHEST)
+				if _place_fits(p, spec, zone) and _landmark_fits(p, spec) and _build_place(kind, spec, p, local):
+					break
+	_clear_around(d.places.slice(first))
+
+
+## En plus pour un repère : à l'écart de chaque bâtiment (rien ne s'enterre sous son replat)
+## et des repaires.
+func _landmark_fits(p: Vector2, spec: Dictionary) -> bool:
+	var reach: float = Vector2(spec.pad).length() * 0.5 + float(spec.gap.building)
+	for b in d.buildings:
+		var gap := reach + Vector2(b.size.x, b.size.z).length() * 0.5
+		if Vector2(b.pos.x, b.pos.z).distance_squared_to(p) < gap * gap:
+			return false
+	for lair in d.lairs:
+		if p.distance_to(lair.pos) < float(spec.gap.lair):
+			return false
+	return true
+
+
+func _clear_around(landmarks: Array) -> void:
+	for plants: Array in [d.trees, d.bushes, d.grass]:
+		var sunk := 0.15 if is_same(plants, d.trees) else 0.0
+		var kept: Array[Dictionary] = []
+		for plant: Dictionary in plants:
+			var at := Vector2(plant.pos.x, plant.pos.z)
+			var near := INF
+			var room := 0.0
+			for place: Dictionary in landmarks:
+				if at.distance_to(place.pos) < near:
+					near = at.distance_to(place.pos)
+					room = PlaceCatalog.PLACES[place.kind].clear
+			if near < room:
+				continue
+			if near < LEVEL_REACH:
+				plant.pos.y = d.height_at(at.x, at.y) - sunk
+			kept.append(plant)
+		plants.assign(kept)
 
 
 ## Un point de la plage, à quelques mètres de l'eau.
@@ -1013,13 +1077,14 @@ func _place_fits(p: Vector2, spec: Dictionary, zone: Array) -> bool:
 	return true
 
 
-func _build_place(kind: String, spec: Dictionary, p: Vector2, local: RandomNumberGenerator) -> void:
+## Faux, sans rien bâtir, si le terrain est déjà fixé à une autre altitude.
+func _build_place(kind: String, spec: Dictionary, p: Vector2, local: RandomNumberGenerator) -> bool:
 	var turn := local.randf() * TAU
 	if spec.get("shore", false): # la porte vers les terres, un peu de travers
 		turn = atan2(-p.x, -p.y) + (turn / TAU - 0.5) * 0.9
 	var pad: Vector2 = spec.pad
 	if not _level_site(p, Vector3(pad.x, 0.0, pad.y), turn):
-		return
+		return false
 	d.places.append({"kind": kind, "pos": p, "rot": turn, "building": d.buildings.size()})
 	for line: Array in spec.buildings:
 		var size: Vector3
@@ -1032,6 +1097,7 @@ func _build_place(kind: String, spec: Dictionary, p: Vector2, local: RandomNumbe
 			size = size.lerp(style.size_max, share)
 		var at: Vector2 = p + (line[1] as Vector2).rotated(-turn)
 		_add_building(line[0], at, turn + float(line[2]), size, NAN, local.randf())
+	return true
 
 
 func _in_place(p: Vector2) -> bool:

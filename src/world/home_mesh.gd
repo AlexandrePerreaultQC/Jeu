@@ -24,6 +24,9 @@ const FLAME := Color(1.0, 0.55, 0.15)
 const LAMP := Color(1.0, 0.80, 0.42)
 const IRON := Color(0.30, 0.30, 0.33)
 const LID := 0.2              ## épaisseur du couvercle d'un coffre
+const WHITEWASH := Color(0.92, 0.89, 0.82)
+const REDWASH := Color(0.74, 0.20, 0.14)
+const SACK := Color(0.74, 0.62, 0.42)
 
 
 ## mb : maillage éclairé ; glow : maillage qui brille seul (flammes, lanternes) ; detail :
@@ -102,6 +105,17 @@ static func _site(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, style: Di
 							Vector3(box.position.x + x * 0.45 + 0.03, box.end.y + 0.008, box.end.z), WOOD_DARK)
 			"beam":
 				mb.box(xf, box.position, box.end, WOOD_DARK)
+			"whitewash":
+				_coursed(mb, xf, box, WHITEWASH, rng)
+			"redwash":
+				_coursed(mb, xf, box, REDWASH, rng)
+			"cornice":
+				mb.box(xf, box.position, box.end, STONE_DARK)
+				mb.box(xf, box.position + Vector3(-0.08, box.size.y - 0.14, -0.08), box.end + Vector3(0.08, 0, 0.08), STONE)
+				if box.position.y > 8.0:
+					_railing(mb, xf, box)
+			"cap": # le toit en pointe de la lanterne
+				_cap(mb, xf, box)
 			"flagpole": # le mât du fanion des bandits
 				mb.box(xf, box.position, box.end, WOOD_DARK)
 				_flag(mb, xf, Vector3(box.end.x, box.end.y, box.get_center().z), 3.2, 1.8, Color(0.72, 0.09, 0.07))
@@ -181,6 +195,69 @@ static func _masonry(mb: MeshBuilder, xf: Transform3D, box: AABB, rng: RandomNum
 		var t := rng.randf_range(0.2, length - 0.2)
 		var at := Vector3(lo.x + t, hi.y, box.get_center().z) if along_x else Vector3(box.get_center().x, hi.y, lo.z + t)
 		mb.blob(at, Vector3(0.28, 0.1, 0.28) , Color(0.27, 0.38, 0.17) if n % 2 == 0 else STONE, 0.3, rng.randi())
+
+
+## Mur chaulé : assises à peine teintées, qui remplissent exactement la boîte.
+static func _coursed(mb: MeshBuilder, xf: Transform3D, box: AABB, color: Color, rng: RandomNumberGenerator) -> void:
+	var count := maxi(roundi(box.size.y / 0.65), 1)
+	var step := box.size.y / count
+	for row in count:
+		var y := box.position.y + row * step
+		mb.box(xf, Vector3(box.position.x, y, box.position.z), Vector3(box.end.x, y + step, box.end.z),
+				color.darkened(rng.randf_range(0.0, 0.07)))
+
+
+## Garde-corps d'une galerie, posé sur son bord.
+static func _railing(mb: MeshBuilder, xf: Transform3D, slab: AABB) -> void:
+	var lo := slab.position
+	var hi := slab.end
+	var y := hi.y
+	for k in 9:
+		var t := k / 8.0
+		var x := lerpf(lo.x + 0.05, hi.x - 0.05, t)
+		var z := lerpf(lo.z + 0.05, hi.z - 0.05, t)
+		for at: Vector2 in [Vector2(x, lo.z + 0.05), Vector2(x, hi.z - 0.05), Vector2(lo.x + 0.05, z), Vector2(hi.x - 0.05, z)]:
+			mb.box(xf, Vector3(at.x - 0.04, y, at.y - 0.04), Vector3(at.x + 0.04, y + 0.9, at.y + 0.04), IRON)
+	for side: Array in [[lo.x, lo.z, hi.x, lo.z + 0.1], [lo.x, hi.z - 0.1, hi.x, hi.z],
+			[lo.x, lo.z, lo.x + 0.1, hi.z], [hi.x - 0.1, lo.z, hi.x, hi.z]]:
+		mb.box(xf, Vector3(side[0], y + 0.9, side[1]), Vector3(side[2], y + 1.0, side[3]), IRON)
+
+
+static func _cap(mb: MeshBuilder, xf: Transform3D, box: AABB) -> void:
+	var c := box.get_center()
+	var base := Vector3(c.x, box.position.y, c.z)
+	mb.box(xf, box.position, Vector3(box.end.x, box.position.y + 0.18, box.end.z), IRON)
+	mb.cone(xf, base + Vector3.UP * 0.18, box.size.x * 0.55, 0.0, box.size.y - 0.18, 4, REDWASH.darkened(0.2), PI * 0.25)
+
+
+## Meule de moulin : un bâti de bois, deux pierres rondes et l'arbre qui descend.
+static func _millstone(mb: MeshBuilder, xf: Transform3D, box: AABB) -> void:
+	var lo := box.position
+	var hi := box.end
+	var c := box.get_center()
+	mb.box(xf, lo, Vector3(hi.x, lo.y + box.size.y * 0.45, hi.z), WOOD)
+	var r := minf(box.size.x, box.size.z) * 0.48
+	var y := lo.y + box.size.y * 0.45
+	mb.cone(xf, Vector3(c.x, y, c.z), r, r, box.size.y * 0.25, 10, STONE_DARK)
+	mb.cone(xf, Vector3(c.x, y + box.size.y * 0.28, c.z), r * 0.94, r * 0.94, box.size.y * 0.27, 10, STONE)
+	mb.cone(xf, Vector3(c.x, y + box.size.y * 0.55, c.z), 0.11, 0.11, 2.6, 7, WOOD_DARK)
+
+
+## Tas de sacs de farine, noués.
+static func _sacks(mb: MeshBuilder, xf: Transform3D, box: AABB, tint: float) -> void:
+	var lo := box.position
+	var size := box.size
+	var along_x := size.x >= size.z
+	for row in 2:
+		var count := 3 - row
+		for k in count:
+			var w := Vector3(size.x / count, size.y * 0.5, size.z) if along_x \
+					else Vector3(size.x, size.y * 0.5, size.z / count)
+			var at := lo + Vector3(k * w.x if along_x else 0.0, row * w.y, 0.0 if along_x else k * w.z)
+			var color := SACK.darkened(0.12 * fposmod(tint * 7.0 + k * 0.37 + row * 0.53, 1.0))
+			mb.box(xf, at + Vector3(0.03, 0, 0.03), at + w - Vector3(0.03, 0.08, 0.03), color)
+			var top := at + Vector3(w.x * 0.5, w.y - 0.08, w.z * 0.5)
+			mb.box(xf, top - Vector3(0.07, 0, 0.07), top + Vector3(0.07, 0.08, 0.07), color.darkened(0.25))
 
 
 ## Éboulis : des blocs empilés qui remplissent la boîte.
@@ -560,6 +637,10 @@ static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, item
 			mb.box(xf, Vector3(lo.x, hi.y - 0.18, lo.z), hi, STONE)
 			mb.box(xf, Vector3(c.x - 0.05, hi.y, c.z - 0.05), Vector3(c.x + 0.05, hi.y + 0.55, c.z + 0.05), STONE)
 			mb.box(xf, Vector3(c.x - 0.22, hi.y + 0.28, c.z - 0.05), Vector3(c.x + 0.22, hi.y + 0.38, c.z + 0.05), STONE)
+		"millstone":
+			_millstone(mb, xf, box)
+		"sacks":
+			_sacks(mb, xf, box, tint)
 		"campfire":
 			for k in 8:
 				var a := k * TAU / 8.0

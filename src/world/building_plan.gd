@@ -341,6 +341,8 @@ static func _site(style: Dictionary) -> Dictionary:
 			"materials": materials, "windows": [], "hearth_side": 0,
 			"spots": PackedVector2Array(style.spots), "outline": PackedVector2Array(style.get("outline", [])),
 			"furniture": _furnish(style.furniture, whole, float(style.wall), FLOOR)}
+	if style.has("shelter"):
+		out.shelter = style.shelter
 	for item: Dictionary in out.furniture:
 		if item.kind == "campfire": # le feu éclaire la nuit, comme un âtre
 			out.hearth = item.box.get_center()

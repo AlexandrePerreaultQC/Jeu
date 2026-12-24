@@ -595,7 +595,7 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 		_collide_box(body, xf, item.box.position, item.box.end)
 		if item.kind == "chest":
 			# Dedans, le couvercle disparaît avec son coffre ; à ciel ouvert, le coffre reste.
-			var reach: float = LID_SIGHT if plan.get("open", false) else minf(LID_SIGHT, display.interior_range)
+			var reach: float = LID_SIGHT if plan.get("open", false) and not plan.has("shelter") else minf(LID_SIGHT, display.interior_range)
 			_add_lid(chunk, xf * HomeMesh.lid_hinge(item), item.box, reach)
 	# Pans de toit (débords compris, dessus au ras de ce qu'on voit : on y marche) et
 	# pignons, creux dessous (aucun à ciel ouvert).

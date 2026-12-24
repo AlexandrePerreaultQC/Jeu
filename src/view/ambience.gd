@@ -189,9 +189,10 @@ func _find_homes(eye: Vector3) -> void:
 	for k in mini(SHELTER_HOMES, near.size()):
 		var home := _homes.list[int(near[k].y)]
 		# Une boîte par aile : il pleut dans la cour, et dans les lieux à ciel ouvert.
-		for wing: Dictionary in ([] if home.plan.get("open", false) else home.plan.wings):
+		var covered: bool = home.plan.has("shelter") # à ciel ouvert, mais plafonné
+		for wing: Dictionary in ([] if home.plan.get("open", false) and not covered else home.plan.wings):
 			var room: Rect2 = wing.rect
-			var size := Vector3(room.size.x * 0.5 + 0.3, float(wing.eave) + home.plan.rise * 0.5, room.size.y * 0.5 + 0.3)
+			var size := Vector3(room.size.x * 0.5 + 0.3, float(home.plan.shelter) if covered else float(wing.eave) + home.plan.rise * 0.5, room.size.y * 0.5 + 0.3)
 			var centre := room.get_center()
 			if shelters.size() < SHELTERS:
 				shelters.append(Projection(Transform3D(Basis.from_scale(Vector3.ONE / size), Vector3.ZERO)

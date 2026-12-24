@@ -16,6 +16,10 @@ extends RefCounted
 ## clear     : rayon sans arbre
 ## shore     : au bord de l'eau, porte vers les terres (avec late)
 ## late      : placé après les départs et la forêt, qui restent les mêmes
+## landmark  : repère, placé tout à la fin (après les repaires) avec son propre tirage : rien
+##             d'autre ne bouge, on retire seulement la végétation de sa clairière
+## near      : sorte de bâtiment près duquel chercher, à « reach » [min, max] mètres ; les
+##             repères gardent aussi gap.building mètres de tout bâtiment et gap.lair des repaires
 ## crew      : habitants du lieu [sorte de créature, place (repère du lieu), chance]
 ## loot      : butin posé au sol. each : un de chaque ; random : tirés au hasard dans items ;
 ##             yard : points dehors (repère du lieu) ; chest : objets d'un coffre [min, max]
@@ -119,6 +123,30 @@ const PLACES := {
 		"crew": [["bandit_chief", Vector2(0.0, -1.2), 1.0], ["bandit", Vector2(-1.8, 1.8), 1.0],
 				["bandit", Vector2(3.0, 3.0), 1.0], ["bandit", Vector2(3.5, 8.6), 0.5]],
 		"loot": {"each": [], "random": 0, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [2, 3],
+				"chest_sector": 1},
+	},
+	# Repères : visibles de loin, à personne.
+	"windmill": {
+		"name": "Moulin à vent", "count": 3,
+		"late": true, "landmark": true, "near": "field", "reach": [16.0, 46.0],
+		"buildings": [["windmill", Vector2.ZERO, 0.0]],
+		"pad": Vector2(11.0, 11.0),
+		"zones": [[0.08, 0.75]],
+		"gap": {"village": 14.0, "road": 9.0, "river": 14.0, "spawn": 80.0, "castle": 220.0, "place": 90.0,
+				"building": 4.0, "lair": 60.0},
+		"height": [2.5, 90.0], "slope": 0.2, "forest": false, "clear": 12.0,
+		"loot": {"each": [["food", "", 1]], "random": 2, "items": Rules.MILL_ITEMS, "yard": [], "chest": [1, 2]},
+	},
+	"lighthouse": {
+		"name": "Phare", "count": 2, "shore": true,
+		"late": true, "landmark": true,
+		"buildings": [["lighthouse", Vector2.ZERO, 0.0]],
+		"pad": Vector2(10.0, 10.0),
+		"zones": [[0.0, 0.1]],
+		"gap": {"village": 40.0, "road": 10.0, "river": 14.0, "spawn": 40.0, "castle": 300.0, "place": 90.0,
+				"building": 4.0, "lair": 60.0},
+		"height": [1.5, 14.0], "slope": 0.24, "forest": false, "clear": 11.0,
+		"loot": {"each": [], "random": 2, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
 				"chest_sector": 1},
 	},
 }

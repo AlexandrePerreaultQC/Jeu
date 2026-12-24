@@ -128,6 +128,9 @@ const BASIC_ITEMS := [["weapon", "dagger", 0], ["weapon", "axe", 0], ["food", ""
 		["bandage", "", 1], ["arrows", "", ARROW_BUNDLE]]
 const WOOD_ITEMS := [["weapon", "bow", WEAPON_ARROWS], ["weapon", "spear", 0], ["weapon", "axe", 0],
 		["shield", "", 1], ["arrows", "", ARROW_BUNDLE]]
+## Vivres et outils d'un moulin.
+const MILL_ITEMS := [["food", "", 1], ["food", "", 1], ["bandage", "", 1], ["weapon", "dagger", 0],
+		["weapon", "axe", 0]]
 
 ## angle : demi-angle en degrés ; speed > 0 : arme de tir. hands : mains prises ;
 ## windup : élan (s) ; cost : endurance ; crush : poids sur la garde ; leak : part des
