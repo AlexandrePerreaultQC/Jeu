@@ -2,7 +2,8 @@ extends Node3D
 ## Point d'entrée : génère une île dans un fil à part, puis y lance la partie.
 ## Sans option : partie hors ligne contre 49 bots, ou en réseau depuis l'écran de départ
 ## (héberger ou rejoindre, docs/reseau.md). Options après « -- » :
-## --seed=N, --promenade (l'île seule), --connect=adresse:port (en réseau), --mode=duo
+## --seed=N, --promenade (l'île seule), --code=… (rejoindre par un code d'invitation),
+## --connect=adresse:port (adresse à la place de celle du code), --mode=duo
 ## (clés de Rules.MODES), --training (l'entraînement). Lancé sans option, le jeu demande d'abord le mode.
 
 const IslandData := preload("res://src/world/island_data.gd")
@@ -18,6 +19,9 @@ const Room := preload("res://src/net/room.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
+const Invite := preload("res://src/net/invite.gd")
+const Secure := preload("res://src/net/secure.gd")
+const PortMapper := preload("res://src/net/port_mapper.gd")
 const MatchView := preload("res://src/view/match_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
@@ -74,6 +78,11 @@ var session: RoomClient ## en réseau, chez tous
 var _game := 0           ## numéro (RoomClient.game) de la partie de « client »
 var lobby: LobbyScreen
 var _room_port := 0
+var upnp_enabled := false     ## toucher à la box : le jeu seulement, jamais un test
+var upnp_factory := Callable() ## à la place de la classe UPNP (tests, images)
+var _mapper: PortMapper       ## ports ouverts sur la box pour la salle
+var _closing: Array[PortMapper] = [] ## en train de refermer
+var _invite := {}             ## {secret, print, typed, wrong} : de quoi écrire le code
 var _hosted: Dictionary = {} ## île et partie préparées par l'hôte, pas encore montrées
 var _start_seed := 1
 var _link: RefCounted
@@ -120,6 +129,7 @@ func _ready() -> void:
 	_sound_panel.settled.connect(_sound.save)
 	var seed_value := _random_seed()
 	var address := ""
+	var code := ""
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
 	if get_tree().current_scene == self: # choix gardé ; l'option ci-dessous l'emporte
 		quality = DisplaySettings.load_choice()
@@ -141,9 +151,13 @@ func _ready() -> void:
 		elif arg.begins_with("--connect="):
 			mode = Mode.ONLINE
 			address = arg.substr(10)
+		elif arg.begins_with("--code="):
+			mode = Mode.ONLINE
+			code = arg.substr(7)
 	# Un outil ou un test qui charge la scène lui-même n'a pas d'écran à passer.
 	ask_mode = ask_mode or (not asked and mode == Mode.OFFLINE and get_tree().current_scene == self)
 	_keep_saves = get_tree().current_scene == self
+	upnp_enabled = upnp_enabled or _keep_saves
 	if _keep_saves:
 		crown_memory = Crown.load_memory()
 		records = Records.load_records()
@@ -152,11 +166,12 @@ func _ready() -> void:
 		first_time = not TrainingMemory.seen()
 	_start_seed = seed_value
 	if mode == Mode.ONLINE:
-		var target := LobbyScreen.parse_address(address)
-		if target.is_empty():
+		var target := LobbyScreen.parse_override(address)
+		if target.is_empty() or (address == "" and code == ""):
 			_show_menu(seed_value)
 		else:
-			join_game(LobbyScreen.load_prefs().name, target[0], target[1])
+			var port: int = target[1] if target[1] > 0 or code != "" else NetRules.DEFAULT_PORT
+			join_game(LobbyScreen.load_prefs().name, target[0], port, code)
 	elif ask_mode:
 		_show_menu(seed_value)
 	else:
@@ -290,11 +305,13 @@ func _open_lobby_screen() -> void:
 	lobby = LobbyScreen.new()
 	lobby.save_prefs = _keep_saves
 	add_child(lobby)
-	lobby.submitted.connect(func(host: bool, name: String, address: String, port: int) -> void:
+	lobby.submitted.connect(func(host: bool, name: String, address: String, port: int,
+			code: String) -> void:
 		if host:
 			host_game(name, port)
 		else:
-			join_game(name, address, port))
+			join_game(name, address, port, code))
+	lobby.address_typed.connect(_on_address_typed)
 	lobby.mode_chosen.connect(func(key: String) -> void: session.send({"k": "mode", "v": key}))
 	lobby.start_requested.connect(func() -> void: session.send({"k": "start"}))
 	lobby.kick_requested.connect(func(id: int) -> void: session.send({"k": "kick", "id": id}))
@@ -302,28 +319,136 @@ func _open_lobby_screen() -> void:
 	lobby.left.connect(leave_network)
 
 
-## Ouvre la salle sur ce port et y entre.
+## Ouvre la salle sur ce port (chiffrée, fermée par un code), la box avec, et y entre.
 func host_game(player_name: String, port := NetRules.DEFAULT_PORT) -> void:
 	_close_menu()
 	_open_lobby_screen()
+	_close_ports()
+	var identity := Secure.identity()
+	var secret := Invite.new_secret()
 	var opened := Room.new()
-	if opened.open(port) != OK:
-		lobby.show_form(true, "Impossible d'ouvrir le port %d (déjà utilisé ?)" % port)
+	if opened.open(port, {"secret": secret.hex_encode(), "identity": identity}) != OK:
+		lobby.show_form(true, "Impossible d'ouvrir les ports %d et %d (jeu déjà ouvert ?)"
+				% [port, port + NetRules.CERT_PORT_OFFSET])
 		return
 	room = opened
 	_room_port = port
+	_invite = {"secret": secret, "print": identity.print, "typed": "", "wrong": ""}
+	if upnp_enabled:
+		for old in _closing: # sa fermeture ne doit pas emporter la nouvelle ouverture
+			old.wait()
+		_closing.clear()
+		_mapper = PortMapper.new(upnp_factory)
+		_mapper.open([port, port + NetRules.CERT_PORT_OFFSET] as Array[int])
 	_enter_room(room.local_link(), player_name)
+	session.secret = secret.hex_encode()
 
 
-func join_game(player_name: String, address: String, port := NetRules.DEFAULT_PORT) -> void:
+## Avec un code, l'adresse et le port vides (0) sont ceux du code.
+func join_game(player_name: String, address: String, port := NetRules.DEFAULT_PORT,
+		code := "") -> void:
 	_close_menu()
 	_open_lobby_screen()
 	var link := EnetLink.new()
-	if link.connect_to(address, port) != OK:
-		lobby.show_form(false, "Connexion impossible à %s:%d" % [address, port])
+	var invite := {}
+	var err := OK
+	if code != "":
+		invite = Invite.decode(code)
+		if invite.is_empty():
+			lobby.show_form(false, "Code d'invitation incomplet ou mal recopié")
+			return
+		if address == "" and invite.address == "":
+			lobby.show_form(false, "Ce code ne contient pas d'adresse : saisissez celle de l'hôte")
+			return
+		err = link.connect_invite(invite, address, port)
+	else:
+		err = link.connect_to(address, port)
+	if err != OK:
+		lobby.show_form(false, "Connexion impossible : adresse invalide")
 		return
 	_enter_room(link, player_name)
-	lobby.show_waiting("Connexion à %s:%d…" % [address, port])
+	session.secret = invite.get("secret", "")
+	lobby.show_waiting("Connexion à l'hôte…")
+
+
+## Le code à donner : adresse saisie par l'hôte, sinon celle de la box, sinon celle de
+## Radmin VPN (26.x), sinon celle du réseau local.
+func invite_code() -> String:
+	if room == null:
+		return ""
+	return Invite.encode(_invite_address(), _room_port, _invite.secret, _invite.print)
+
+
+func _invite_address() -> String:
+	if _invite.typed != "":
+		return _invite.typed
+	if _mapper != null and _mapper.ok:
+		return _mapper.external
+	for found: String in IP.get_local_addresses():
+		if found.begins_with(NetRules.RADMIN_PREFIX) and found.count(".") == 3:
+			return found
+	var local := LobbyScreen.local_addresses()
+	return "" if local.is_empty() else local[0]
+
+
+func _on_address_typed(text: String) -> void:
+	if room == null:
+		return
+	var typed := text.strip_edges()
+	var address := typed.trim_suffix(":%d" % _room_port) # « ip:port » collé : le port de la salle
+	var valid := address.is_valid_ip_address() and address.count(".") == 3
+	_invite.typed = address if valid else ""
+	_invite.wrong = "" if valid else typed
+	_show_invite()
+
+
+## Le code, jusqu'où il porte et l'état de la box, sur l'écran de l'hôte. Textes courts :
+## tout doit tenir à l'écran.
+func _show_invite() -> void:
+	if room == null or lobby == null:
+		return
+	if _mapper != null and not _mapper.done:
+		lobby.show_invite("", "Ouverture du port sur votre box…", false)
+		return
+	var ports := "%d et %d" % [_room_port, _room_port + NetRules.CERT_PORT_OFFSET]
+	var failed := _mapper != null and not _mapper.ok
+	var shared := failed and _mapper.why == "private" # double box ou CGNAT : Radmin seulement
+	var reach := PortMapper.reach(_invite_address())
+	var lines := PackedStringArray()
+	var trouble: bool = _invite.wrong != ""
+	if trouble:
+		lines.append("« %s » : adresse mal saisie (ex. 93.184.216.34), pas dans le code."
+				% _invite.wrong)
+	if reach == "radmin":
+		lines.append("Code pour Radmin VPN : vos amis doivent avoir rejoint votre réseau Radmin.")
+	elif shared:
+		trouble = true
+		lines.append("RÉSEAU LOCAL SEULEMENT : ce code ne marche pas par Internet.")
+		lines.append(PortMapper.FAILURES.private + " Utilisez Radmin VPN.")
+	else:
+		if reach == "local":
+			trouble = true
+			lines.append("RÉSEAU LOCAL SEULEMENT : saisissez votre adresse publique (ou Radmin), "
+					+ "puis Entrée.")
+		elif _invite.typed == "" and _mapper != null and _mapper.ok:
+			lines.append("Port ouvert : vos amis peuvent vous rejoindre par Internet.")
+		else:
+			lines.append("Code pour Internet : il marche si les ports UDP %s sont redirigés vers ce PC."
+					% ports)
+		if failed:
+			trouble = true
+			lines.append(PortMapper.FAILURES[_mapper.why])
+			lines.append("Redirigez les ports UDP %s vers ce PC, ou utilisez Radmin VPN." % ports)
+	lobby.show_invite(invite_code(), "\n".join(lines), trouble,
+			failed or reach == "local" or _invite.wrong != "",
+			"Adresse Radmin (26.…), puis Entrée" if shared else "")
+
+
+func _close_ports() -> void:
+	if _mapper != null:
+		_mapper.close()
+		_closing.append(_mapper)
+		_mapper = null
 
 
 func _enter_room(link: RefCounted, player_name: String) -> void:
@@ -343,6 +468,7 @@ func _on_lobby_changed() -> void:
 	lobby.visible = true
 	lobby.show_room(session.players, session.me, session.mode,
 			_room_port if room != null else 0)
+	_show_invite()
 
 
 ## Démonte la partie en réseau, sans quitter la salle.
@@ -368,6 +494,7 @@ func leave_network(why := "") -> void:
 	if room != null:
 		room.close()
 		room = null
+	_close_ports()
 	client = null
 	server = null
 	_link = null
@@ -393,11 +520,13 @@ func leave_network(why := "") -> void:
 func _online_process(delta: float) -> void:
 	if room != null:
 		room.poll()
+	if _mapper != null and not _mapper.done and _mapper.poll():
+		_show_invite()
 	session.update()
 	if session.over():
 		leave_network(NetRules.REFUSALS[session.refused] if session.refused != ""
 				else ("L'hôte a fermé la salle" if session.closed
-				else "Connexion perdue ou impossible"))
+				else (session.lost_why if session.lost_why != "" else "Connexion perdue ou impossible")))
 		return
 	# Un nouvel accueil (invité figé pendant la fin et la relance) : l'ancienne partie part.
 	if client != null and session.game != _game:
@@ -969,6 +1098,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	_close_ports() # en quittant le jeu, la box est refermée avant de partir
+	for old in _closing:
+		old.wait()
+	_closing.clear()
 	_next.discard()
 	if _thread != null:
 		_thread.wait_to_finish()

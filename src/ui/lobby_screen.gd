@@ -7,7 +7,8 @@ const Rules := preload("res://src/game/rules.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
 
-signal submitted(host: bool, name: String, address: String, port: int)
+signal submitted(host: bool, name: String, address: String, port: int, code: String)
+signal address_typed(text: String) ## l'hôte donne l'adresse que les autres doivent viser
 signal mode_chosen(mode: String)
 signal start_requested
 signal kick_requested(id: int) ## l'hôte retire ce joueur
@@ -23,13 +24,18 @@ const DANGER := Color(1.0, 0.45, 0.35)
 const WIDTH := 560.0
 const ROW_HEIGHT := 32.0  ## une ligne de joueur
 const NAME_WIDTH := 560.0 ## fixe : un nom qui change ne déplace rien
-const ROWS := 8           ## lignes par colonne
+const TYPED_HINT := "Adresse publique (ou Radmin), puis Entrée"
+const ROWS := 8           ## lignes par colonne (au-delà de 8 joueurs : deux colonnes)
+const SEEN_ROWS := 4      ## lignes visibles ; le reste défile, les boutons restent à l'écran
 
 var save_prefs := false ## écrire le nom et l'adresse saisis (le jeu, pas un test)
 
 var _box: VBoxContainer
 var _name_field: LineEdit
 var _address_field: LineEdit
+var _code_field: LineEdit
+var _typed_code := ""    ## gardés pour les rendre après un échec
+var _typed_address := ""
 ## La salle affichée, mise à jour sur place ({} hors de la salle) : ses boutons restent les
 ## mêmes d'une annonce à l'autre, sinon un clic pendant un changement serait perdu.
 var _room := {}
@@ -78,9 +84,20 @@ static func parse_address(text: String) -> Array:
 	return [parts[0], port] if port > 0 and port < 65536 else []
 
 
+## L'adresse facultative à côté d'un code : [hôte, port] ; "" ou un port absent (0) sont
+## ceux du code ; [] si ce n'est pas une adresse.
+static func parse_override(text: String) -> Array:
+	if text.strip_edges() == "":
+		return ["", 0]
+	var target := parse_address(text)
+	if not target.is_empty() and not text.contains(":"):
+		target[1] = 0
+	return target
+
+
 static func load_prefs() -> Dictionary:
 	var read: Variant = LocalFile.read(PREFS, 1024)
-	var prefs := {"name": "", "address": ""}
+	var prefs := {"name": ""}
 	if typeof(read) == TYPE_DICTIONARY:
 		for key: String in prefs:
 			if typeof(read.get(key)) == TYPE_STRING:
@@ -95,14 +112,23 @@ func show_form(host: bool, error := "") -> void:
 	_line("Héberger une partie" if host else "Rejoindre une partie", 44, TEXT)
 	_line("Votre nom", 20, FADED)
 	_name_field = _field(prefs.name, NetRules.NAME_DEFAULT, NetRules.NAME_MAX)
+	_code_field = null
+	if not host:
+		_line("Code d'invitation de l'hôte", 20, FADED)
+		_code_field = _field(_typed_code, "XXXXX-XXXXX-…", 100)
+		_button("Coller le code").pressed.connect(func() -> void:
+			_code_field.text = DisplayServer.clipboard_get().strip_edges().left(100))
 	_line("Port (%d en principe)" % NetRules.DEFAULT_PORT if host
-			else "Adresse de l'hôte (celle qu'il voit sur son écran)", 20, FADED)
-	_address_field = _field(str(NetRules.DEFAULT_PORT) if host else prefs.address,
-			str(NetRules.DEFAULT_PORT) if host else "192.168.1.20:%d" % NetRules.DEFAULT_PORT, 110)
-	var go := _button("Créer la salle" if host else "Se connecter")
+			else "Adresse (laisser vide, sauf même réseau ou Radmin VPN)", 20, FADED)
+	# Jamais l'adresse d'une autre soirée : elle remplacerait celle du code.
+	_address_field = _field(str(NetRules.DEFAULT_PORT) if host
+			else (_typed_address if error != "" else ""),
+			str(NetRules.DEFAULT_PORT) if host else "vide : celle du code", 110)
+	var go := _button("Créer la salle" if host else "Rejoindre")
 	go.pressed.connect(submit.bind(host))
-	for field: LineEdit in [_name_field, _address_field]:
-		field.text_submitted.connect(func(_text: String) -> void: submit(host))
+	for field: LineEdit in [_name_field, _address_field, _code_field]:
+		if field != null:
+			field.text_submitted.connect(func(_text: String) -> void: submit(host))
 	_button("Retour").pressed.connect(left.emit)
 	if error != "":
 		_line(error, 22, DANGER)
@@ -110,18 +136,23 @@ func show_form(host: bool, error := "") -> void:
 
 func submit(host: bool) -> void:
 	var name := _name_field.text
+	var code := "" if host else _code_field.text.strip_edges()
+	if not host:
+		_typed_code = code
+		_typed_address = _address_field.text
 	var target: Array = ["", _address_field.text.to_int()] if host \
-			else parse_address(_address_field.text)
-	if target.is_empty() or target[1] <= 1023 or target[1] > 65535:
-		show_form(host, "Port invalide (1024 à 65535)" if host else "Adresse invalide")
+			else parse_override(_address_field.text)
+	if host and (target[1] <= 1023 or target[1] >= 65535):
+		show_form(host, "Port invalide (1024 à 65534)")
+		return
+	if not host and (code == "" or target.is_empty()):
+		show_form(host, "Collez le code d'invitation de l'hôte" if code == "" else "Adresse invalide")
 		return
 	if save_prefs:
 		var prefs := load_prefs()
 		prefs.name = name
-		if not host:
-			prefs.address = _address_field.text
 		LocalFile.write(PREFS, prefs)
-	submitted.emit(host, name, target[0], target[1])
+	submitted.emit(host, name, target[0], target[1], code)
 
 
 func show_waiting(text: String) -> void:
@@ -137,7 +168,7 @@ func show_room(players: Array, me: int, mode: String, port: int) -> void:
 		_build_room(host)
 	if host:
 		var addresses := local_addresses()
-		_room.address.text = "Les autres joueurs rejoignent : %s" % (" ou ".join(Array(addresses).map(
+		_room.address.text = "Même réseau : ils ajoutent l'adresse %s" % (" ou ".join(Array(addresses).map(
 				func(a: String) -> String: return "%s:%d" % [a, port]))
 				if not addresses.is_empty() else "aucune adresse de réseau local trouvée (port %d)" % port)
 		for key: String in _room.modes:
@@ -173,14 +204,17 @@ func _build_room(host: bool) -> void:
 	_room = {"host": host, "rows": {}, "modes": {}}
 	_line("Salle d'attente", 40, TEXT)
 	if host:
-		_room.address = _line("", 24, GOLD)
+		_build_invite()
 	_room.mode = _line("", 22, FADED)
 	var list := GridContainer.new()
 	list.add_theme_constant_override("h_separation", 40)
-	list.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	# Place réservée : les arrivées et les départs ne déplacent pas les boutons du bas.
-	list.custom_minimum_size.y = ROWS * (ROW_HEIGHT + list.get_theme_constant("v_separation"))
-	_box.add_child(list)
+	scroll.custom_minimum_size.y = SEEN_ROWS * (ROW_HEIGHT + list.get_theme_constant("v_separation"))
+	_box.add_child(scroll)
+	scroll.add_child(list)
 	_room.list = list
 	if host:
 		var modes := HBoxContainer.new()
@@ -197,6 +231,50 @@ func _build_room(host: bool) -> void:
 		_line("L'hôte lance la partie.", 22, FADED)
 	_button("Personnaliser").pressed.connect(wardrobe_requested.emit)
 	_button("Fermer la salle" if host else "Quitter la salle").pressed.connect(left.emit)
+
+
+## Chez l'hôte : le code à copier, l'état de la box et, au besoin, l'adresse à saisir.
+func _build_invite() -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	_box.add_child(row)
+	var code := LineEdit.new()
+	code.editable = false
+	code.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code.custom_minimum_size = Vector2(620, 46)
+	code.add_theme_font_size_override("font_size", 26)
+	code.add_theme_color_override("font_uneditable_color", GOLD)
+	row.add_child(code)
+	_room.code = code
+	_room.copy = _button("Copier le code", row, 220.0)
+	_room.copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(code.text)
+		_room.copy.text = "Code copié")
+	_room.status = _line("", 18, FADED)
+	_room.status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_room.status.custom_minimum_size.x = 900.0
+	_room.typed = _field("", TYPED_HINT, 40)
+	_room.typed.visible = false
+	_room.typed.text_submitted.connect(address_typed.emit)
+	_room.typed.focus_exited.connect(func() -> void: address_typed.emit(_room.typed.text))
+	_room.address = _line("", 18, FADED)
+
+
+## « code » vide : pas encore connu. « trouble » : statut en rouge. « ask » : montrer le
+## champ d'adresse, avec « hint » s'il diffère de l'habituel.
+func show_invite(code: String, status: String, trouble: bool, ask := false, hint := "") -> void:
+	if _room.is_empty() or not _room.host:
+		return
+	if _room.code.text != code:
+		_room.code.text = code
+		_room.copy.text = "Copier le code"
+	_room.code.placeholder_text = "Préparation du code…"
+	_room.copy.disabled = code == ""
+	_room.status.text = status
+	_room.status.add_theme_color_override("font_color", DANGER if trouble else FADED)
+	_room.typed.placeholder_text = hint if hint != "" else TYPED_HINT
+	_room.typed.visible = ask or _room.typed.text != ""
 
 
 ## La ligne d'un joueur ; « id » ne change pas tant qu'il est là.

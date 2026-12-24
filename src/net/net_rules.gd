@@ -1,11 +1,40 @@
 extends RefCounted
 ## Réglages du jeu en réseau (docs/reseau.md). Que des données.
 
-const PROTOCOL := 6            ## à augmenter quand les messages ou les îles changent
+const PROTOCOL := 7            ## à augmenter quand les messages ou les îles changent
 const DEFAULT_PORT := 7777
 const MAX_PLAYERS := 16        ## humains, hôte compris ; les places restantes : des bots
-const SPARE := 4               ## connexions en plus, le temps de refuser poliment
+## Places ENet en plus : refuser poliment, et surtout absorber les demandes de connexion
+## jamais achevées, qu'ENet garde jusqu'à 30 s sans les signaler au jeu (4095 au plus).
+const SPARE := 1000
+const MAX_WAITING := 32         ## reliés mais pas encore présentés ; au-delà, le plus ancien part
 const PER_ADDRESS := 8         ## connexions au plus depuis une même adresse
+
+## Partie par Internet (docs/reseau.md).
+const CODE_VERSION := 1        ## forme du code d'invitation (invite.gd)
+const SECRET_BYTES := 5        ## secret du code : 40 bits
+const PRINT_BYTES := 8         ## empreinte du certificat gardée dans le code : 64 bits
+const KEY_BITS := 2048
+const CERT_NAME := "jeu-ile"   ## nom du certificat fabriqué à chaque salle
+const CERT_PORT_OFFSET := 1    ## le certificat (public) est servi sur le port suivant
+const CERT_REQUEST := 1200     ## octets d'une demande, au moins autant que la réponse
+const CERT_PER_SECOND := 200   ## réponses au plus, toutes adresses confondues
+const CERT_PER_ADDRESS := 10    ## réponses au plus par seconde à une même adresse
+const CERT_RETRY_MS := 400     ## entre deux demandes (un paquet peut se perdre)
+const RETRY_MS := 500          ## pause avant de recommencer un chiffrement
+const CONNECT_MS := 20000      ## pour joindre l'hôte avant d'abandonner
+const ATTEMPT_MS := 6000       ## un chiffrement qui n'aboutit pas est recommencé (paquets perdus)
+const CLOSE_MS := 700          ## attente, au plus, des accusés de réception à la fermeture
+const BAD_CODES := 5           ## mauvais secrets d'une même adresse avant de la bloquer
+const BLOCK_MS := 300000       ## durée du blocage
+const RADMIN_PREFIX := "26."   ## adresses données par Radmin VPN
+const UPNP_WAIT_MS := 2000     ## attente de la réponse de la box
+const UPNP_LEASE_S := 21600    ## la box referme d'elle-même le port au bout de 6 h
+const UPNP_NAME := "Battle royale sur l'ile"
+
+## Débit et à-coups.
+const COMPRESS_OVER := 256     ## octets : au-delà, un message de l'hôte est comprimé
+const MAX_UNPACKED := 1 << 21  ## octets, au plus, après décompression
 
 ## Ce qu'un client a le droit d'envoyer.
 const MAX_PACKET := 1024       ## octets par message
@@ -23,8 +52,8 @@ const ANNOUNCE_MS := 250       ## entre deux annonces de la salle : les changeme
 const MAX_TICKS := 3           ## tics de partie rattrapés par image du serveur, au plus
 const HELLO_MS := 8000         ## pour se présenter après la connexion
 const READY_MS := 45000        ## pour générer l'île avant que la partie commence sans vous
-const TIMEOUT_MIN_MS := 10000  ## silence : un pair est tenu pour parti entre ces deux bornes (large,
-const TIMEOUT_MAX_MS := 30000  ## car bâtir la vue de l'île fige un ordinateur lent quelques secondes)
+const TIMEOUT_MIN_MS := 30000  ## silence : un pair est tenu pour parti entre ces deux bornes (large,
+const TIMEOUT_MAX_MS := 60000  ## l'hôte puis l'invité se figent l'un après l'autre en bâtissant l'île)
 const END_SECONDS := 25.0      ## après la victoire, retour automatique à la salle
 
 const NAME_MAX := 16           ## caractères d'un nom
@@ -38,4 +67,7 @@ const REFUSALS := {
 	"kicked": "L'hôte vous a retiré de la salle",
 	"running": "Une partie est déjà en cours : réessayez à la fin",
 	"version": "Version du jeu différente de celle de l'hôte",
+	"code": "Code d'invitation refusé : demandez à l'hôte le code de cette salle",
+	"blocked": "Trop de codes refusés : attendez 5 minutes avant de réessayer, " \
+			+ "avec le code de la salle actuelle",
 }

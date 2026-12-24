@@ -37,6 +37,8 @@ var in_match := false ## une partie est en cours pour moi
 var refused := ""     ## raison du refus (NetRules.REFUSALS), "" sinon
 var closed := false   ## l'hôte a fermé la salle
 var lost := false     ## connexion impossible ou coupée
+var lost_why := ""    ## précision sur l'échec, "" sinon
+var secret := ""      ## secret du code d'invitation
 
 var _link: RefCounted ## EnetLink, ou Room.HostLink
 var _name := ""
@@ -67,6 +69,8 @@ func update() -> void:
 		_read(msg)
 	if _link.failed:
 		lost = true
+		var why: Variant = _link.get("why")
+		lost_why = why if typeof(why) == TYPE_STRING else ""
 
 
 func set_profile(name: String, look: String) -> void:
@@ -77,7 +81,8 @@ func set_profile(name: String, look: String) -> void:
 
 
 func _hello() -> void:
-	_link.send({"k": "hello", "v": NetRules.PROTOCOL, "name": _name.left(64), "look": _look})
+	_link.send({"k": "hello", "v": NetRules.PROTOCOL, "name": _name.left(64), "look": _look,
+			"key": secret})
 
 
 func _read(msg: Dictionary) -> void:

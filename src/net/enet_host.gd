@@ -6,6 +6,8 @@ extends RefCounted
 
 const NetRules := preload("res://src/net/net_rules.gd")
 const Codec := preload("res://src/net/codec.gd")
+const Secure := preload("res://src/net/secure.gd")
+const Wire := preload("res://src/net/wire.gd")
 const Rules := preload("res://src/game/rules.gd")
 
 const UNRELIABLE_MAX := 1350 ## au-delà de la MTU, un paquet fragmenté se perd trop souvent
@@ -19,16 +21,27 @@ var _order: Array[int] = [] ## pairs en attente, dans l'ordre d'arrivée
 var _fighters := {}         ## pair -> numéro de combattant
 var _gates := {}            ## pair -> {tokens, strikes, at, since, address}
 var _now := 0
+var _beacon: Secure.Beacon  ## sert le certificat ; null sans chiffrement
 
 
 ## spare : connexions en plus de max_humans, pour refuser proprement.
-func listen(port: int, max_humans: int, spare := NetRules.SPARE) -> Error:
+## identity (Secure.identity) : la liaison est alors chiffrée (DTLS), et le certificat
+## est servi sur le port suivant ; vide, tout passe en clair (tests, serveur sans salle).
+func listen(port: int, max_humans: int, spare := NetRules.SPARE, identity := {}) -> Error:
 	_peer = ENetMultiplayerPeer.new()
 	_max = max_humans
 	var err := _peer.create_server(port, max_humans + spare)
 	if err != OK:
 		_peer = null
 		return err
+	if not identity.is_empty():
+		err = _peer.host.dtls_server_setup(TLSOptions.server(identity.key, identity.cert))
+		if err == OK:
+			_beacon = Secure.Beacon.new()
+			err = _beacon.listen(port + NetRules.CERT_PORT_OFFSET, identity.pem)
+		if err != OK:
+			close()
+			return err
 	_peer.peer_connected.connect(_on_connected)
 	_peer.peer_disconnected.connect(_on_disconnected)
 	_now = Time.get_ticks_msec()
@@ -51,7 +64,7 @@ func begin(match_server: RefCounted) -> void:
 
 func _on_connected(id: int) -> void:
 	var peer := _peer.get_peer(id)
-	peer.set_timeout(0, NetRules.TIMEOUT_MIN_MS, NetRules.TIMEOUT_MAX_MS)
+	Wire.tune(peer)
 	var address := peer.get_remote_address()
 	var same := 0
 	for gate: Dictionary in _gates.values():
@@ -99,6 +112,8 @@ func poll(now := -1) -> void:
 	if server != null and lost > 0.0:
 		server.sim.excuse_stall(lost)
 	_now = at
+	if _beacon != null:
+		_beacon.poll(_now)
 	_peer.poll()
 	var read := 0
 	while read < NetRules.MAX_PER_POLL and _peer.get_available_packet_count() > 0:
@@ -154,7 +169,7 @@ func _put(id: int, msg: Dictionary) -> void:
 	# Coupé, mais pas encore signalé (plusieurs départs dans la même image).
 	if _peer.get_peer(id).get_state() != ENetPacketPeer.STATE_CONNECTED:
 		return
-	var bytes := var_to_bytes(msg)
+	var bytes := Wire.pack(msg)
 	# Les gros instantanés partent sur leur propre canal : ils ne
 	# retardent pas les événements.
 	var snap: bool = msg.k == "snap"
@@ -169,4 +184,7 @@ func close() -> void:
 	if _peer != null:
 		_peer.close()
 		_peer = null
+	if _beacon != null:
+		_beacon.close()
+		_beacon = null
 	_gates.clear()
