@@ -3,6 +3,7 @@ extends RefCounted
 ## d'une créature à l'autre est dans sa ligne du catalogue, sa mémoire dans Creature.
 
 const Rules := preload("res://src/game/rules.gd")
+const IslandData := preload("res://src/world/island_data.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
@@ -13,6 +14,7 @@ const Tunes := preload("res://src/audio/tunes.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Archery := preload("res://src/creatures/archery.gd")
+const Routine := preload("res://src/creatures/routine_catalog.gd")
 
 const FLEE_STEP := 12.0       ## longueur d'une course de fuite
 const FLEE_SECONDS := 4.0
@@ -32,6 +34,7 @@ const CLIMB_JOIN := 2.0        ## à cette distance d'un escalier, on le vise pr
 const PATH_REFRESH := 4.0     ## la cible a bougé d'autant : nouveau chemin
 const POST_SLACK := 0.5        ## à cette distance de sa place, il y est
 const SCARE_SECONDS := 1.5     ## un coup reçu près de lui l'effraie s'il date d'aussi peu
+const TRAVEL_RETRY := 4.0      ## sans chemin vers sa place, il réessaie après ce temps
 
 var paths_left := 0
 
@@ -65,8 +68,14 @@ func think(c: Creature) -> void:
 			_attack(c, foe)
 			_call_help(c, foe)
 	if foe != null:
+		c.lie(false)
+		c.cowering = false
 		_chase(c, foe)
 		return
+	if c.asleep:
+		if _recent_hitter(c) == null:
+			return # il dort : il ne voit rien
+		c.lie(false)
 	var threat := _find_threat(c)
 	if threat != null:
 		c.fear = _flat(threat.pos)
@@ -74,12 +83,44 @@ func think(c: Creature) -> void:
 	if c.stats.has("post"):
 		_watch_room(c, threat)
 	if _sim.time < c.fear_until:
+		c.cowering = false
 		if c.stats.has("post"):
 			_shelter(c)
 		else:
 			_flee(c)
+	elif c.duty != "":
+		_alert(c)
 	else:
+		c.cowering = false
 		_stroll(c)
+
+
+# --- Alerte au village (alarm.gd) ---------------------------------------------
+
+func _alert(c: Creature) -> void:
+	c.hurry = true
+	var pos := _flat(c.pos)
+	var near: float = Routine.ALARM.look_near if c.duty == "look" else Routine.ARRIVE
+	# La cloche : la corde pend du puits, on la tire de n'importe quel côté.
+	var at_bell: bool = c.duty == "ring" and pos.distance_to(
+			_sim.data.villages[c.village].pos + IslandData.WELL_OFFSET) <= float(Routine.BELL.reach)
+	if pos.distance_to(c.duty_at) > near and not at_bell:
+		c.cowering = false
+		if c.path_at >= c.path.size() and _sim.time >= c.rest_until:
+			c.rest_until = _sim.time + 0.5
+			if not _go(c, c.duty_at):
+				c.rest_until = _sim.time + TRAVEL_RETRY
+		return
+	_stop(c)
+	match c.duty:
+		"hide":
+			c.cowering = true
+		"ring":
+			_sim.population.alarm.ring(_sim, c)
+		"look":
+			var to := c.duty_at - pos
+			if to.length() > 0.2:
+				c.heading = atan2(-to.x, -to.y)
 
 
 ## L'adversaire en cours, ou null s'il est mort, perdu de vue ou trop loin de chez soi.
@@ -344,11 +385,14 @@ func _stroll(c: Creature) -> void:
 		if c.climb_goal == Vector3.INF:
 			_go(c, c.home)
 		return
+	if not c.day.is_empty() and _follow_day(c):
+		return
 	if c.path_at < c.path.size() or _sim.time < c.rest_until:
 		return
 	c.rest_until = _sim.time + _rng.randf_range(REST_MIN, REST_MAX)
 	var pos := _flat(c.pos)
-	if pos.distance_to(c.home) > float(c.stats.roam) * STRAY_FACTOR:
+	var roam: float = c.roam_now if c.roam_now >= 0.0 else float(c.stats.roam)
+	if pos.distance_to(c.home) > maxf(roam * STRAY_FACTOR, Routine.ARRIVE):
 		if not _go(c, c.home):
 			# Aucun chemin court : par bonds, sinon il s'installe ici.
 			var hop := pos + pos.direction_to(c.home) * HOP
@@ -360,10 +404,30 @@ func _stroll(c: Creature) -> void:
 		return
 	for attempt in 4:
 		var target := c.home + Vector2.from_angle(_rng.randf() * TAU) \
-				* _rng.randf_range(2.0, float(c.stats.roam))
+				* _rng.randf_range(minf(2.0, roam), roam)
 		if _nav.straight_clear(pos, target):
 			_set_path(c, PackedVector2Array([target]))
 			return
+
+
+## Sa journée : va à sa place du moment, sans courir ; le soir, s'y couche. Faux quand il y
+## est et peut flâner comme d'ordinaire.
+func _follow_day(c: Creature) -> bool:
+	var pos := _flat(c.pos)
+	var in_bed: bool = c.day.get(c.place, {}).get("place", "") == "bed"
+	var roam: float = c.roam_now if c.roam_now >= 0.0 else float(c.stats.roam)
+	var near := Routine.ARRIVE if in_bed else maxf(roam * STRAY_FACTOR, Routine.ARRIVE)
+	if pos.distance_to(c.home) <= near:
+		if not in_bed:
+			return false
+		_stop(c)
+		c.lie(true)
+		return true
+	if c.path_at >= c.path.size() and _sim.time >= c.rest_until:
+		c.rest_until = _sim.time + 0.5
+		if not _go(c, c.home):
+			c.rest_until = _sim.time + TRAVEL_RETRY
+	return true
 
 
 ## Regagne sa place et y attend, tourné vers la porte (+z).

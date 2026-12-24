@@ -105,7 +105,8 @@ static func partner(sim: RefCounted, f: Fighter) -> Fighter:
 	var best := REACH
 	for c in sim.population.near(f.pos, REACH):
 		var gap := Vector2(c.pos.x - f.pos.x, c.pos.z - f.pos.z).length()
-		if not c.deals.is_empty() and gap <= best and sim.time >= c.fear_until \
+		if not c.deals.is_empty() and gap <= best and sim.time >= c.fear_until and c.duty == "" \
+				and not c.asleep \
 				and sim.ground.line_clear(c.pos + Vector3.UP * sim.CHEST, f.pos + Vector3.UP * sim.CHEST):
 			best = gap
 			found = c

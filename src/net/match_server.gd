@@ -16,6 +16,7 @@ const Spectate := preload("res://src/game/spectate.gd")
 const Stats := preload("res://src/game/stats.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BossCatalog := preload("res://src/creatures/boss_catalog.gd")
+const Routine := preload("res://src/creatures/routine_catalog.gd")
 
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
@@ -128,6 +129,9 @@ func _concerns(e: Dictionary, f: Fighter) -> bool:
 		"din": # un combat de boss s'entend de loin
 			pos = e.pos
 			hearing = BossCatalog.HEAR
+		"bell": # la cloche d'un village s'entend de loin
+			pos = e.pos
+			hearing = Routine.BELL.hear
 		"arrow":
 			pos = e.from
 		"arrow_end":
