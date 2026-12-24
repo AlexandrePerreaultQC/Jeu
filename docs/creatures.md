@@ -43,13 +43,27 @@ Mesure retenue (24 combats sans soin) : au corps à corps, joueur moyen (épée,
 
 ## Le seigneur du château
 
-Un seigneur et deux gardes attendent dans la cour, fermée jusqu'à l'ouverture des portes. Le seigneur se tient à 30 m du centre, d'un côté du donjon tiré au sort ; les gardes veillent aux deux coins, ce qui permet de les prendre un par un. Portes ouvertes, ils attaquent qui entre dans la cour (`domain`), sans que les frapper soit un crime, et n'en sortent pas. Frappés de dehors (flèches par une porte), ils passent derrière le donjon (`cover`). Loin de tous, ils dorment.
+Le donjon est une salle du trône à ciel ouvert (36 m de côté, `src/world/throne_hall.gd`) avec une seule porte, face au sud (+z), qui ne s'ouvre qu'avec les portes du château. Le seigneur et deux gardes y attendent, immobiles. Y entrer n'est pas obligé : la partie se gagne sans lui. Le meilleur butin du sol (`LOOT` 4) est dans la salle.
 
-Le seigneur est plus grand, en rouge et or, avec cape, heaume à cornes, et sa vie affichée au-dessus de lui. Il manie sa lame bien plus lentement qu'un joueur (`swing` : élan de 0,7 s, un coup toutes les 1,5 s) et n'avance presque plus pendant l'élan (20 % de son pas). L'élan est annoncé au sol par un secteur rouge : reculer en marchant à temps suffit, ou l'on roule, ou l'on bloque (un bouclier cède au deuxième ou troisième coup ; une parade le fait vaciller). À sa mort il laisse sa lame, une armure lourde, un bouclier de fer et des potions.
+- Ils ne s'en prennent qu'à qui est entré (`domain`), ne sortent jamais, et rien de ce qui vient de dehors, porte comprise, ne les blesse. Sans intrus pendant `reset` (8 s), ils reprennent toute leur vie. À cheval, on met pied à terre à la porte.
+- Le seigneur court plus vite qu'un joueur et ne vacille pas. Toutes ses attaques sont annoncées au sol (`boss_catalog.gd`) : trois coups de lame qui avancent, gardés dans la même direction (un pas de côté ou une roulade en sort, reculer tout droit non ; le bouclier les arrête), un bond et une charge contre qui s'éloigne, un fracas autour de lui contre qui reste collé. Sous la moitié de sa vie (`fierce`), il court plus vite, annonce moins longtemps et enchaîne plus souvent.
+- Les gardes n'ont que leur épée et ne remarquent que de près, mais accourent à l'appel l'un de l'autre.
+- Quand la brume finale se resserre à `CASTLE.yield_radius` (40 m), la garnison se retire sans butin : la salle devient un abri, et la partie finit toujours.
 
-Mesure avec des bots (qui se défendent mal) : un seul perd presque toujours, même bien équipé ; deux alliés l'emportent le plus souvent. La brume ne touche pas la garnison, mais la partie finit sans elle : seuls les combattants comptent. Un bot n'affronte la garnison que s'il est armé, cuirassé et a au moins `BOSS_HP` PV (`src/bots/bot_brain.gd`) ; sinon il s'éloigne.
+À sa mort il laisse sa lame, une armure lourde, un bouclier de fer et des potions.
 
-Réglages : `lord`, `castle_guard` et `CASTLE` dans `creature_catalog.gd`, `lordblade` dans `rules.gd`, apparence dans `look` et `resident_view.gd`. Essais : `tests/boss_test.gd` ; images : `tools/capture_boss.gd`.
+Mesure (`tools/bench_lord.gd`, joueurs simulés de `tests/boss_duel.gd`, épée, armure 2, bouclier 1, sans soin, 8 combats) :
+
+| Contre | Frappe et recule | Lit les annonces, ménage son souffle |
+| --- | --- | --- |
+| le seigneur seul | 0 victoire, mort en 10 s | 8 victoires, environ 90 s |
+| le seigneur et sa garde | 0 victoire, mort en 9 s | 0 : il abat le seigneur puis tombe |
+
+Un joueur simulé qui frappe sans garder de quoi rouler perd aussi. Ces mesures ne remplacent pas un essai humain.
+
+Les bots n'entrent que cuirassés (`BOSS_HP`, `BOSS_ARMOR`, `bot_brain.gd`) ; les plus hardis (`BOSS_SKILL`) y vont d'eux-mêmes, les autres restent dans la cour et ressortent s'ils y sont pris.
+
+Réglages : `lord`, `castle_guard` et `CASTLE` dans `creature_catalog.gd`, les attaques `lord_*` dans `boss_catalog.gd` et `rules.gd` (`ATTACKS`), les mesures de la salle dans `throne_hall.gd`. Essais : `tests/boss_test.gd` ; images : `tools/capture_boss.gd`.
 
 ## Crimes
 

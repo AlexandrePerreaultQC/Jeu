@@ -1,8 +1,9 @@
 extends "res://src/creatures/creature_brain.gd"
-## Décisions d'un mini-boss : qui viser, quelle attaque lancer, où se placer. Les attaques
+## Décisions d'un boss : qui viser, quelle attaque lancer, où se placer. Les attaques
 ## elles-mêmes sont appliquées par boss_moves.gd, dans la simulation.
 
 const Moves := preload("res://src/creatures/boss_catalog.gd")
+const Cast := preload("res://src/creatures/boss_moves.gd")
 
 const SWITCH := 0.75   ## il change de cible si l'autre est à moins de cette part de la distance
 const SLACK := 1.5     ## marge autour de la distance qu'il garde
@@ -15,30 +16,52 @@ func think(c: Creature) -> void:
 		c.foe = 0
 		m.want = ""
 		# Un coup reçu de loin compte aussi : ses blessures ne s'effacent pas sous les tirs.
+		# Sauf celles de la garnison, que rien ne blesse de dehors.
 		var last := float(m.get("fought", -1000.0))
-		if c.last_hurt_by > 0:
+		if c.last_hurt_by > 0 and not c.stats.has("domain"):
 			last = maxf(last, c.last_hurt_time)
-		if _sim.time - last > Moves.RESET_SECONDS:
+		if _sim.time - last > float(c.stats.get("reset", Moves.RESET_SECONDS)):
 			c.hp = c.stats.hp
 		c.hurry = false
+		m.erase("close_since")
 		if _flat(c.pos).distance_to(c.home) > 2.0:
 			_go(c, c.home)
+		elif c.stats.has("still"):
+			_stop(c)
+			c.heading = PI
 		return
 	c.foe = foe.id
 	m.fought = _sim.time
+	var gap := _flat(c.pos).distance_to(_flat(foe.pos))
+	if c.stats.has("fierce"):
+		c.pace = float(c.stats.pace) * (Moves.RAGE_PACE if Cast.enraged(c) else 1.0)
 	if m.has("cast") or _sim.time < float(m.get("busy_until", 0.0)):
 		return
-	var gap := _flat(c.pos).distance_to(_flat(foe.pos))
 	var ready: Array = []
 	var waits: Dictionary = m.get("ready", {})
 	for key: String in c.stats.moves:
 		var move: Dictionary = Moves.MOVES[key]
+		if move.has("chain"):
+			continue
+		# Contre qui reste collé : au bout d'un moment, celle-là passe avant.
+		if move.has("cling"):
+			if gap > float(move.far):
+				m.erase("close_since")
+			elif not m.has("close_since"):
+				m.close_since = _sim.time
 		if float(waits.get(key, 0.0)) <= _sim.time and gap >= float(move.near) and gap <= float(move.far) \
 				and (not move.get("sight", false) or _sim.ground.line_clear(c.pos + Vector3.UP, foe.pos + Vector3.UP)):
 			ready.append(key)
 	if not ready.is_empty() and _sim.time >= Rules.TRUCE:
 		# La disparition passe avant tout : sinon il ne s'en servirait jamais à temps.
-		m.want = "mage_blink" if "mage_blink" in ready else ready[_rng.randi_range(0, ready.size() - 1)]
+		var first := ""
+		for key: String in ready:
+			var move: Dictionary = Moves.MOVES[key]
+			if move.has("cling") and _sim.time - float(m.get("close_since", INF)) >= float(move.cling):
+				first = key
+		if first == "" and "mage_blink" in ready:
+			first = "mage_blink"
+		m.want = first if first != "" else ready[_rng.randi_range(0, ready.size() - 1)]
 
 
 ## Le plus proche des intrus, ou qui le frappe ; l'adversaire en cours garde l'avantage.
@@ -49,7 +72,7 @@ func _pick_target(c: Creature) -> Fighter:
 	var hitter := _recent_hitter(c)
 	for f in _sim.fighters_near(home, float(c.stats.pursuit)):
 		var from_home := _flat(f.pos).distance_to(c.home)
-		if from_home > float(c.stats.leash) and f != hitter and f.id != c.foe:
+		if not _engages(c, f) or (from_home > float(c.stats.leash) and f != hitter and f.id != c.foe):
 			continue
 		var gap := _flat(c.pos).distance_to(_flat(f.pos))
 		if gap > HIDDEN_SIGHT and _sim.is_hidden(f):
@@ -82,6 +105,9 @@ func steer(c: Creature, dt: float) -> void:
 			goal = pos
 		# Il ne quitte pas son repaire.
 		goal = c.home + (goal - c.home).limit_length(float(c.stats.arena))
+		if c.stats.has("domain"):
+			var edge: float = float(c.stats.domain) - 1.0
+			goal = goal.clamp(Vector2(-edge, -edge), Vector2(edge, edge))
 		if goal.distance_to(pos) < 0.5:
 			_stop(c)
 		else:

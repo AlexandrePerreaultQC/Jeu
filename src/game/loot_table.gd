@@ -21,8 +21,9 @@ const FREE_SHARE := 0.55
 const VACANT := 0.4           ## part des maisons abandonnées : s'y servir n'est pas un vol
 const LEAN := [0.6, 1.3]      ## dehors : distance (m) au mur contre lequel l'objet est posé
 const TREE_FOOT := [1.6, 3.4] ## près des départs : distance (m) au pied d'un arbre
-## Cour du château : au pied du donjon ou le long des remparts, distances (m) au centre.
-const COURT_RINGS := [[21.5, 25.0], [37.0, 43.5]]
+## Le meilleur butin, dans la salle du trône (throne_hall.gd) : le long de ses murs, entre
+## ces distances (m) au centre, comptées en carré.
+const HALL_RING := [10.0, 16.0]
 
 
 ## Rend walk_field(), long à calculer, pour qui en a besoin ensuite.
@@ -73,17 +74,15 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 			free = free or room.home.vacant
 			freed += int(room.home.vacant)
 			_add(sim, v.tier, kind, spot, -1 if room.home.vacant else index)
-	# Cour du château : fermée, donc hors de walk_field ; il suffit d'une case libre.
+	# Salle du trône : fermée, donc hors de walk_field ; il suffit d'une case libre.
 	for k in int(Rules.LOOT[4].count):
 		var at := Vector2.ZERO
 		for attempt in 200:
-			var ring: Array = COURT_RINGS[k % COURT_RINGS.size()]
-			var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(ring[0], ring[1])
-			var cell := data.cell_pos(data.index_at(p.x, p.y))
-			if cell.length() < 21.5 or cell.length() > 43.5 or data.blocked[data.index_at(p.x, p.y)] == 1:
-				continue
-			at = cell + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
-			break
+			var p := Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * HALL_RING[1]
+			if maxf(absf(p.x), absf(p.y)) >= HALL_RING[0] \
+					and data.blocked[data.index_at(p.x, p.y)] != 1:
+				at = p
+				break
 		_add(sim, 4, roll(rng), at)
 	_fill_places(sim, reach)
 	return reach

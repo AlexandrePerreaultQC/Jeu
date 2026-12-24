@@ -16,7 +16,7 @@ const STRAW := Color(0.88, 0.72, 0.30)
 const CARPET := Color(0.62, 0.09, 0.08)
 const GOLD := Color(0.93, 0.72, 0.22)
 const LANE_HALF := 2.2     ## demi-largeur d'une allée de la cour
-const LANE_FROM := 16.5    ## du centre : pied du donjon
+const LANE_FROM := 22.5    ## du centre : pied des murs de la salle du trône
 const LANE_TO := 51.5      ## du centre : sous les portes
 const BANNER_AT: Array[float] = [15.0, 31.0, 47.0] ## du milieu d'un rempart, entre les meurtrières
 
@@ -129,16 +129,17 @@ func _court() -> void:
 				x += w
 			z += 1.0
 		if side == 0: # la porte du donjon regarde vers +z
-			_slab(mb, xf, -1.4, 15.7, 1.4, 34.0, LIFT + 0.02, GOLD.darkened(0.2))
-			_slab(mb, xf, -1.2, 15.7, 1.2, 33.8, LIFT + 0.03, CARPET)
+			# Jusqu'au seuil seulement : dedans, il cacherait les zones rouges des attaques.
+			_slab(mb, xf, -1.4, 22.2, 1.4, 34.0, LIFT + 0.02, GOLD.darkened(0.2))
+			_slab(mb, xf, -1.2, 22.2, 1.2, 33.8, LIFT + 0.03, CARPET)
 		# Bannières sur la face intérieure du rempart et sur le donjon.
 		var wall := xf * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, IslandData.CASTLE_HALF - 2.0))
 		for t: float in BANNER_AT:
 			for s: float in [-1.0, 1.0]:
 				_hanging(_chunk(Vector2(0, 30).rotated(-side * PI * 0.5)), wall, s * t, 9.6, 4.4, 0.3)
-		var keep := xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, 15.0))
-		for x: float in [-11.0, 11.0]:
-			_hanging(mb, keep, x, 16.0, 8.0, 0.2)
+		var keep := xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, 22.0))
+		for x: float in [-7.0, 7.0]:
+			_hanging(mb, keep, x, 9.0, 6.0, 0.2)
 
 
 func _slab(mb: MeshBuilder, xf: Transform3D, x0: float, z0: float, x1: float, z1: float, lift: float,

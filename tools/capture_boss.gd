@@ -1,5 +1,5 @@
 extends SceneTree
-## Images 1280x720 du seigneur du château et de sa garde dans la cour.
+## Images 1280x720 de la salle du trône, du seigneur et de sa garde.
 ## xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . \
 ##     -s tools/capture_boss.gd -- --seed=1 --out=captures
 
@@ -42,7 +42,8 @@ func _run() -> void:
 	var island := IslandView.new()
 	_viewport.add_child(island)
 	island.build(data)
-	island.open_gates()
+	if not OS.get_cmdline_user_args().has("--closed"):
+		island.open_gates()
 	_camera = Camera3D.new()
 	_camera.fov = 60.0
 	_camera.far = 4000.0
@@ -67,22 +68,23 @@ func _run() -> void:
 				lord = c
 				client.creatures[c.id]["health"] = 0.7
 	var at: Vector3 = lord.pos
-	var out := Vector3(at.x, 0, at.z).normalized()
-	var side := out.cross(Vector3.UP)
+	var y := at.y
 	# Un joueur à côté, pour comparer les tailles.
 	var bot := FighterView.new()
 	_viewport.add_child(bot)
-	var p := at + out * 3.0 + side * 1.8
-	bot.setup({"id": 2, "pos": Vector3(p.x, sim.ground.ground_y(p.x, p.z), p.z),
-			"heading": atan2(out.x, out.z), "weapon": "sword", "armor": 2, "shield": 1})
+	var p := at + Vector3(1.8, 0, 3.0)
+	bot.setup({"id": 2, "pos": p, "heading": 0.0, "weapon": "sword", "armor": 2, "shield": 1})
 	await create_timer(0.5).timeout
-	await _shot("boss_pres", at + out * 8.0 + Vector3.UP * 3.0, at + Vector3.UP * 1.2)
-	await _shot("boss_cour", at + out * 22.0 + side * 6.0 + Vector3.UP * 9.0, at - out * 8.0)
+	await _shot("salle_porte", Vector3(5, y + 5.0, 40.0), Vector3(0, y + 4.0, 0))
+	await _shot("salle_ciel", Vector3(20, y + 48.0, 46.0), Vector3(0, y, 0))
+	await _shot("salle_entree", Vector3(0, y + 3.2, 17.0), Vector3(0, y + 1.0, -8.0))
+	await _shot("boss_pres", at + Vector3(2, 3, 8), at + Vector3.UP * 1.2)
 	for id: int in view._views:
 		if client.creatures[id].kind == "lord":
-			view._views[id].play_attack("lordblade")
-	await create_timer(0.3).timeout
-	await _shot("boss_coup", at + out * 6.0 + side * 3.0 + Vector3.UP * 4.5, at + out * 0.5 + Vector3.UP * 0.8)
+			view._views[id].play_warn("lord_finisher", [{"shape": "cone", "pos": at, "dir": Vector2(0, 1),
+					"radius": 4.4, "inner": 0.0, "angle": 70.0, "length": 0.0, "width": 0.0}], 0.8)
+	await create_timer(0.5).timeout
+	await _shot("boss_coup", at + Vector3(7, 7, 9), at + Vector3(0, 0.5, 2))
 	quit()
 
 

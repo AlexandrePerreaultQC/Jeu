@@ -48,6 +48,7 @@ const TREE_TINTS := {
 }
 const TREE_GROVE := 45.0 ## mètres : les arbres voisins tirent vers la même teinte
 const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 const DOOR_ANGLE := 1.54
 const PALM_HEIGHT := 5.8
 const PALM_LEAN := 1.3
@@ -795,36 +796,85 @@ func _ordered(a: float, b: float, y: float, hz: float) -> Array:
 	return [Vector3(x0, y, hz - 0.3), Vector3(x1, y, hz - 0.3), Vector3(x1, y, hz + 0.2), Vector3(x0, y, hz + 0.2)]
 
 
+## La salle du trône (throne_hall.gd) : quatre murs à ciel ouvert, une porte sur +z qui
+## s'ouvre avec celles du château, et une tour ronde à chaque coin, dehors.
 func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float) -> void:
-	var hx := s.x * 0.5
-	var hz := s.z * 0.5
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), STONE)
-	mb.box(xf, Vector3(-hx - 0.6, -depth, -hz - 0.6), Vector3(hx + 0.6, 1.8, hz + 0.6), STONE_DARK)
-	mb.box(xf, Vector3(-hx - 0.5, s.y - 1.4, -hz - 0.5), Vector3(hx + 0.5, s.y, hz + 0.5), STONE_DARK)
-	_crown(mb, xf, hx + 0.5, hz + 0.5, s.y, 1.4)
-	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
-	# Donjon central et tourelles.
-	mb.box(xf, Vector3(-8, s.y, -8), Vector3(8, s.y + 11, 8), STONE)
-	mb.cone(xf, Vector3(0, s.y + 11, 0), 12.5, 0.0, 13.0, 4, SLATE, PI * 0.25)
-	_flag(mb, xf, Vector3(0, s.y + 23, 0), 6.0)
-	_collide_box(body, xf, Vector3(-8, s.y, -8), Vector3(8, s.y + 11, 8))
-	for x: float in [-hx, hx]:
-		for z: float in [-hz, hz]:
-			const R := IslandData.TURRET_RADIUS
-			const RISE := IslandData.TURRET_RISE
-			mb.cone(xf, Vector3(x, -depth, z), R, R, depth + s.y + RISE, 8, STONE)
-			mb.cone(xf, Vector3(x, s.y + RISE, z), R + 1.0, 0.0, 9.0, 8, SLATE)
-			var shape := CylinderShape3D.new()
-			shape.radius = R
-			shape.height = s.y + RISE + depth
-			_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(x, (s.y + RISE - depth) * 0.5, z)))
+	const HALF := ThroneHall.HALF
+	const OUTER := ThroneHall.OUTER
+	const HIGH := ThroneHall.HEIGHT
+	const DOOR := ThroneHall.DOOR_HALF
+	const DOOR_H := ThroneHall.DOOR_HEIGHT
+	var boxes := ThroneHall.walls()
+	var throne: AABB = boxes.pop_back()
+	for box: AABB in boxes:
+		# Le linteau ne descend pas en fondation.
+		var low := box.position - Vector3(0, depth if box.position.y == 0.0 else 0.0, 0)
+		mb.box(xf, low, box.end, STONE)
+		_collide_box(body, xf, low, box.end)
+	# Créneaux, dallage et couronnement sombre.
 	for side in 4:
 		var turned := xf * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO)
-		for x: float in [-7.0, 0.0, 7.0]:
-			for y: float in [9.0, 17.0]:
-				mb.box(turned, Vector3(x - 0.8, y, hz - 0.1), Vector3(x + 0.8, y + 3.0, hz + 0.12), GLASS)
-	mb.box(xf, Vector3(-3.0, 0, hz), Vector3(3.0, 6.5, hz + 0.35), STONE_DARK)
-	mb.box(xf, Vector3(-2.2, 0, hz), Vector3(2.2, 5.6, hz + 0.45), WOOD_DARK)
+		_merlons(mb, turned, OUTER, OUTER - 0.4, HIGH, STONE, 1.2)
+		_merlons(mb, turned, HALF, HALF + 0.4, HIGH, STONE_DARK, 0.8)
+		mb.box(turned, Vector3(-OUTER, HIGH - 0.45, HALF - 0.15), Vector3(OUTER, HIGH - 0.05, HALF), STONE_DARK)
+		for x: float in [-11.0, 11.0]:
+			mb.box(turned, Vector3(x - 0.3, 3.0, OUTER), Vector3(x + 0.3, 5.5, OUTER + 0.06), GLASS)
+		if side == 0:
+			continue # le mur de la porte n'a pas de bannières intérieures
+		for x: float in [-9.0, 9.0]:
+			mb.box(turned, Vector3(x - 1.0, 3.2, HALF - 0.12), Vector3(x + 1.0, 8.6, HALF - 0.02), BANNER)
+	const TILE_SIDE := 3.0
+	var count := roundi(HALF * 2.0 / TILE_SIDE)
+	for ix in count:
+		for iz in count:
+			var x := -HALF + ix * TILE_SIDE
+			var z := -HALF + iz * TILE_SIDE
+			mb.quad(xf * Vector3(x, 0.012, z + TILE_SIDE), xf * Vector3(x + TILE_SIDE, 0.012, z + TILE_SIDE),
+					xf * Vector3(x + TILE_SIDE, 0.012, z), xf * Vector3(x, 0.012, z),
+					STONE.darkened(0.28 if (ix + iz) % 2 == 0 else 0.4))
+	# Le trône, sur son dossier.
+	var at := throne.position
+	mb.box(xf, at, at + Vector3(throne.size.x, 1.0, throne.size.z), STONE_DARK)
+	mb.box(xf, at + Vector3(0, 1.0, 0), at + Vector3(throne.size.x, throne.size.y, 0.35), BANNER)
+	for x: float in [0.0, throne.size.x - 0.3]:
+		mb.box(xf, at + Vector3(x, 1.0, 0.35), at + Vector3(x + 0.3, 1.6, throne.size.z), WOOD_DARK)
+	_collide_box(body, xf, throne.position, throne.end)
+	# Braseros aux quatre coins : des repères pour s'orienter pendant le combat.
+	for x: float in [-HALF + 0.9, HALF - 0.9]:
+		for z: float in [-HALF + 0.9, HALF - 0.9]:
+			mb.cone(xf, Vector3(x, 0, z), 0.25, 0.4, 1.3, 6, STONE_DARK)
+			mb.cone(xf, Vector3(x, 1.3, z), 0.35, 0.0, 0.7, 5, Color(1.0, 0.55, 0.12))
+	# La porte : encadrement dehors, et deux battants qui s'ouvrent vers la cour.
+	for side: float in [-1.0, 1.0]:
+		mb.box(xf, Vector3(side * DOOR - 0.45, 0, OUTER - 0.1), Vector3(side * DOOR + 0.45, DOOR_H, OUTER + 0.35), STONE_DARK)
+		var pivot := Node3D.new()
+		pivot.name = "BattantSalle"
+		pivot.transform = xf * Transform3D(Basis.IDENTITY, Vector3(side * DOOR, 0, ThroneHall.door().get_center().z))
+		pivot.set_meta("open", pivot.rotation.y - side * DOOR_ANGLE)
+		var leaf := MeshBuilder.new()
+		var x0 := minf(0.0, -side * DOOR)
+		var x1 := maxf(0.0, -side * DOOR)
+		leaf.box(Transform3D.IDENTITY, Vector3(x0 + 0.02, 0.05, -0.25), Vector3(x1 - 0.02, DOOR_H, 0.25), WOOD_DARK)
+		for y: float in [1.0, 3.6, 6.0]:
+			leaf.box(Transform3D.IDENTITY, Vector3(x0 + 0.02, y, -0.33), Vector3(x1 - 0.02, y + 0.35, 0.33), Color(0.22, 0.22, 0.25))
+		var node := MeshInstance3D.new()
+		node.mesh = leaf.mesh(_built)
+		pivot.add_child(node)
+		add_child(pivot)
+		_doors.append(pivot)
+	mb.box(xf, Vector3(-DOOR - 0.45, DOOR_H, OUTER - 0.1), Vector3(DOOR + 0.45, DOOR_H + 0.8, OUTER + 0.35), STONE_DARK)
+	_door_shapes.append(_collide_box(body, xf, ThroneHall.door().position, ThroneHall.door().end))
+	for x: float in [-s.x * 0.5, s.x * 0.5]:
+		for z: float in [-s.z * 0.5, s.z * 0.5]:
+			const R := IslandData.TURRET_RADIUS
+			var top := s.y + IslandData.TURRET_RISE
+			mb.cone(xf, Vector3(x, -depth, z), R, R, depth + top, 8, STONE)
+			mb.cone(xf, Vector3(x, top, z), R + 1.0, 0.0, 9.0, 8, SLATE)
+			var shape := CylinderShape3D.new()
+			shape.radius = R
+			shape.height = top + depth
+			_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(x, (top - depth) * 0.5, z)))
+	_flag(mb, xf, Vector3(-s.x * 0.5, s.y + IslandData.TURRET_RISE + 8.0, -s.z * 0.5), 5.0)
 
 
 # --- Ponts ------------------------------------------------------------------

@@ -2,6 +2,7 @@ extends SceneTree
 ## Règles de la partie : combat, butin, brume, portes, égalité, position, rejeu.
 ## godot --headless --path . -s tests/rules_test.gd -- --seed=1 --match=7
 
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Rules := preload("res://src/game/rules.gd")
@@ -511,9 +512,9 @@ func _test_loot() -> void:
 		var p: Vector3 = item.pos
 		var cell := _data.index_at(p.x, p.z)
 		var from_centre := Vector2(p.x, p.z).length()
-		if from_centre < 46.0:
+		if from_centre < 46.0: # salle du trône : dedans, sur une case libre
 			courtyard += 1
-			if _data.blocked[cell] == 1 or from_centre < 20.0 or from_centre > 45.0:
+			if _data.blocked[cell] == 1 or not ThroneHall.inside(p.x, p.z, 1.0):
 				unreachable += 1
 		elif not sim.ground.homes.at(p.x, p.z).is_empty():
 			# Dans une maison : la porte doit être accessible et l'objet hors des meubles.
@@ -524,7 +525,7 @@ func _test_loot() -> void:
 				unreachable += 1
 		elif reach[cell] < 0:
 			unreachable += 1
-	_check(courtyard == Rules.LOOT[4].count, "%d objets dans la cour" % courtyard)
+	_check(courtyard == Rules.LOOT[4].count, "%d objets dans la salle du trône" % courtyard)
 	_check(unreachable == 0, "%d objet(s) inaccessible(s)" % unreachable)
 	_check(indoors >= 60, "%d objet(s) seulement dans les maisons" % indoors)
 	for v in _data.villages:

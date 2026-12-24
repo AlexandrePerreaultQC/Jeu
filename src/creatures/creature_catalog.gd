@@ -21,12 +21,13 @@ extends RefCounted
 ## frapper ou le tuer n'est pas un crime.
 ## pursuit : distance (m) jusqu'où il poursuit son adversaire. Attaqué de loin, il charge,
 ## avec ceux de sa bande, au lieu d'abandonner à 1,8 fois « notice ».
-## swing : ses propres temps de coup, à la place de ceux de l'arme (voir le seigneur).
-## domain : garnison du château. Il ne s'en prend qu'à qui se trouve à moins de `domain` m
-## du centre (en x et en z), ou tout contre lui ; le frapper n'est pas un crime.
-## cover : frappé par quelqu'un de hors d'atteinte, il se met à cette distance du centre,
-## de l'autre côté du donjon. boss : sa vie s'affiche au-dessus de lui ; `fallen` est
-## annoncé à sa mort.
+## swing : ses propres temps de coup, à la place de ceux de l'arme.
+## domain : garnison de la salle du trône. Elle ne s'en prend qu'à qui se trouve à moins de
+## `domain` m du centre (en x et en z) et n'en sort pas ; ce qui vient de dehors ne la
+## blesse pas, et la frapper n'est pas un crime. still : ne se promène pas, attend à sa
+## place. reset : secondes sans intrus après lesquelles elle reprend toute sa vie.
+## boss : sa vie s'affiche au-dessus de lui ; `fallen` est annoncé à sa mort. fierce :
+## sous la moitié de sa vie, il accélère (boss_catalog.gd).
 const KINDS := {
 	"rabbit": {"name": "un lapin", "temper": "shy", "hp": 8.0, "pace": 1.12, "notice": 13.0,
 			"roam": 14.0, "leash": 90.0, "tall": 0.4, "girth": 0.0,
@@ -146,32 +147,33 @@ const KINDS := {
 
 	"lord": {"name": "le seigneur du château", "temper": "hunter", "resident": true, "boss": true,
 			"fallen": "Le seigneur du château est tombé !",
-			"hp": 260.0, "pace": 0.9, "notice": 30.0, "weapon": "lordblade", "armor": 2,
-			"strength": 0.85, "grace": 0.3,
-			# Ses coups : élan lisible (s), délai entre deux (s), pas ralenti pendant l'élan.
-			"swing": {"windup": 0.7, "cooldown": 1.5, "move": 0.2}, "block": 0.2, "roam": 7.0, "leash": 120.0,
-			"domain": 53.0, "cover": 25.0, "tall": 2.3, "girth": 0.3,
+			"moves": ["lord_slash", "lord_backslash", "lord_finisher", "lord_leap", "lord_charge", "lord_quake"],
+			"hp": 420.0, "pace": 1.02, "notice": 60.0, "weapon": "lordblade", "armor": 2,
+			"strength": 0.9, "roam": 0.0, "leash": 120.0, "pursuit": 60.0, "arena": 30.0,
+			"keep": 2.4, "domain": 18.0, "still": true, "reset": 8.0, "fierce": true,
+			"tall": 2.3, "girth": 0.3,
 			"drops": [["weapon", "lordblade", 0, 1.0], ["armor", "", 3, 1.0], ["shield", "", 2, 1.0],
 					["potion", "", 2, 1.0]],
 			"look": {"tunic": Color(0.55, 0.05, 0.08), "hat": "lord", "cape": Color(0.34, 0.02, 0.05),
-					"scale": 1.25, "telegraph": true}},
+					"scale": 1.25}},
 	"castle_guard": {"name": "un garde du château", "temper": "hunter", "resident": true,
-			"hp": 60.0, "pace": 0.92, "notice": 22.0, "weapon": "sword", "armor": 1,
-			"strength": 0.5, "grace": 0.6, "block": 0.2, "roam": 8.0, "leash": 120.0,
-			"domain": 53.0, "cover": 25.0,
+			"hp": 60.0, "pace": 0.95, "notice": 12.0, "weapon": "sword", "armor": 1,
+			"strength": 0.45, "grace": 0.7, "block": 0.15, "roam": 0.0, "leash": 120.0,
+			"domain": 18.0, "still": true, "reset": 8.0,
 			"drops": [["bandage", "", 2, 0.8], ["potion", "", 1, 0.35], ["armor", "", 2, 0.4]],
 			"look": {"tunic": Color(0.55, 0.05, 0.08), "hat": "greathelm"}},
 }
 
-## La garnison, dans la cour dès le début de la partie (les portes sont fermées) : d'un
-## côté du donjon tiré au sort, à `post` mètres du centre. Chaque ligne : sorte, et écart
-## à ce poste (x : le long du côté, y : vers le rempart).
+## La garnison, dans la salle du trône dès le début (sa porte est close) : chaque ligne,
+## sorte et place (m) par rapport au centre ; le trône et la porte se font face sur z.
+## yield_radius : quand la brume finale se resserre à ce rayon, la garnison se retire et la
+## salle n'est plus qu'un abri : la partie finit toujours.
 const CASTLE := {
-	"post": 30.0,
-	# Les gardes veillent aux deux coins : on peut les prendre un par un.
-	"crew": [["lord", Vector2(0, 0)], ["castle_guard", Vector2(-34, 2)],
-			["castle_guard", Vector2(34, 2)]],
-	"announce": "Le seigneur et sa garde défendent la cour.",
+	"crew": [["lord", Vector2(0, -12)], ["castle_guard", Vector2(-10, -7)],
+			["castle_guard", Vector2(10, -7)]],
+	"announce": "Le seigneur attend dans la salle du trône. Y entrer n'est pas obligé.",
+	"yield_radius": 40.0,
+	"yield_announce": "La brume gagne le trône : le seigneur et sa garde se retirent.",
 }
 
 ## Animaux : nombre de groupes sur l'île, taille d'un groupe, et bande de distance au

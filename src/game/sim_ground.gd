@@ -6,6 +6,7 @@ const BuildingPlan := preload("res://src/world/building_plan.gd")
 const Homes := preload("res://src/world/homes.gd")
 const Decks := preload("res://src/world/decks.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 
 const HASH := 64.0           ## côté des cases de recherche des bâtiments
 const DEPTH := 6.0           ## fondations sous le pied d'un bâtiment
@@ -30,6 +31,8 @@ var homes := Homes.new()     ## bâtiments où l'on entre
 var decks := Decks.new()     ## escaliers, remparts, étages
 
 var _data: IslandData
+var _hall_y := NAN            ## sol de la salle du trône (throne_hall.gd), NAN sans donjon
+var _hall_walls := ThroneHall.walls()
 var _bridges: Array[Dictionary] = []
 var _boxes := {}             ## Vector2i -> Array des bâtiments proches
 var _turrets: Array[Dictionary] = [] ## tourelles rondes du donjon
@@ -38,6 +41,7 @@ var _covers := {}            ## sorte -> (Vector2i -> Array de Vector3 : x, z, r
 
 func setup(data: IslandData) -> void:
 	_data = data
+	_hall_y = NAN
 	_bridges.clear()
 	_boxes.clear()
 	_turrets = data.keep_turrets()
@@ -66,6 +70,9 @@ func setup(data: IslandData) -> void:
 	for b in data.buildings:
 		if b.kind == "field" or b.kind == "town_tower" or BuildingPlan.enterable(b.kind) \
 				or BuildingPlan.is_prop(b.kind): # les tours de rempart : voir decks
+			continue
+		if b.kind == "castle_keep":
+			_hall_y = b.pos.y
 			continue
 		var box := {"inv": Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse(),
 				"size": b.size, "gate": b.kind == "castle_gate"}
@@ -168,7 +175,7 @@ func is_free(x: float, z: float, y := NAN) -> bool:
 		return decks.is_free(x, z, deck) # sur un escalier ou un plancher
 	if not decks.is_free(x, z, _data.height_at(x, z)):
 		return false
-	if gates_open and _in_gateway(x, z):
+	if gates_open and (_in_gateway(x, z) or ThroneHall.in_doorway(x, z)):
 		return true
 	if not is_nan(_bridge_y(x, z)):
 		return true
@@ -236,6 +243,7 @@ func ray_hit(a: Vector3, b: Vector3, walls := false) -> float:
 		best = minf(best, _hit_turret(turret, a, b))
 	best = minf(best, homes.ray_hit(a, b, not walls))
 	best = minf(best, decks.ray_hit(a, b))
+	best = minf(best, _hit_hall(a, b, walls))
 	var end := a.lerp(b, best)
 	for cx in range(floori(minf(a.x, end.x) / HASH), floori(maxf(a.x, end.x) / HASH) + 1):
 		for cz in range(floori(minf(a.z, end.z) / HASH), floori(maxf(a.z, end.z) / HASH) + 1):
@@ -267,6 +275,24 @@ func ray_hit(a: Vector3, b: Vector3, walls := false) -> float:
 					var wide := maxf(size.x - skin * 2.0, size.x * 0.5)
 					best = minf(best, _hit_box(AABB(Vector3(-wide * 0.5, -DEPTH, -thin * 0.5),
 							Vector3(wide, size.y + DEPTH, thin)), from, to))
+	return best
+
+
+## Les murs de la salle du trône, et sa porte tant qu'elle est close.
+func _hit_hall(a: Vector3, b: Vector3, walls: bool) -> float:
+	const SPAN := ThroneHall.OUTER
+	if is_nan(_hall_y) or minf(a.x, b.x) > SPAN or maxf(a.x, b.x) < -SPAN \
+			or minf(a.z, b.z) > SPAN or maxf(a.z, b.z) < -SPAN:
+		return 1.0
+	var from := a - Vector3.UP * _hall_y
+	var to := b - Vector3.UP * _hall_y
+	var skin := CLAIM_SKIN if walls else 0.0
+	var best := 1.0
+	for box in _hall_walls:
+		var trim := Vector3(minf(skin, box.size.x * 0.25), 0.0, minf(skin, box.size.z * 0.25))
+		best = minf(best, _hit_box(AABB(box.position + trim, box.size - trim * 2.0), from, to))
+	if not gates_open:
+		best = minf(best, _hit_box(ThroneHall.door(), from, to))
 	return best
 
 

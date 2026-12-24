@@ -1,6 +1,6 @@
 extends SceneTree
-## Le seigneur du château et sa garde : place, réveil, combat, couverture, butin, bots,
-## affichage et fin de partie.
+## La salle du trône : porte et murs, garnison qui attend, combat (difficulté mesurée avec les
+## joueurs simulés de boss_duel.gd), butin, bots, retrait devant la brume, affichage et fin.
 ## godot --headless --path . -s tests/boss_test.gd -- --seed=1
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -12,6 +12,10 @@ const Creature := preload("res://src/creatures/creature.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const ThroneHall := preload("res://src/world/throne_hall.gd")
+const NavGrid := preload("res://src/bots/nav_grid.gd")
+const Riding := preload("res://src/game/riding.gd")
+const Duel := preload("res://tests/boss_duel.gd")
 
 var _errors := ErrorCounter.new()
 var _started := false
@@ -38,13 +42,15 @@ func _run() -> void:
 			_seed = arg.substr(7).to_int()
 	_data = IslandGenerator.generate(_seed)
 	_test_placement()
-	_test_closed_then_attacks()
-	_test_step_back()
+	_test_hall()
+	_test_outside()
+	_test_attacks()
+	_test_difficulty()
 	_test_blade()
-	_test_cover()
 	_test_fall()
 	_test_bots()
 	_test_bot_thresholds()
+	_test_yield()
 	_test_views()
 	_test_ending()
 	print("RÉSUMÉ : île %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
@@ -81,6 +87,7 @@ func _arena(open := true) -> Fighter:
 	sim.alive_count = 2
 	sim.tick = roundi(100.0 / Rules.TICK)
 	sim.time = 100.0
+	sim.fighters[1].hp = 1e9 # qu'aucune bête ne finisse la partie
 	_put(sim.fighters[1], Vector2(400, 0))
 	if open:
 		sim.gate_time = sim.time
@@ -111,73 +118,117 @@ func _test_placement() -> void:
 	_check(crew.size() == Catalog.CASTLE.crew.size(), "%d défenseurs" % crew.size())
 	_check(crew.filter(func(c: Creature) -> bool: return c.kind == "lord").size() == 1, "pas un seul seigneur")
 	for c in crew:
-		var edge := maxf(absf(c.pos.x), absf(c.pos.z))
-		_check(edge < float(c.stats.domain) and edge > 16.0, "%s hors de la cour : %s" % [c.kind, c.pos])
+		_check(ThroneHall.inside(c.pos.x, c.pos.z, 1.0), "%s hors de la salle : %s" % [c.kind, c.pos])
 		_check(_server.sim.ground.is_free(c.pos.x, c.pos.z), "%s dans un obstacle" % c.kind)
 		_check(c.span_ticks == 0, "%s éveillé alors que personne n'approche" % c.kind)
 	var from := _lord().pos
 	for k in 200:
 		_server.tick()
 	_check(_lord().pos == from, "le seigneur bouge portes fermées, loin de tous")
+	var inside := _server.sim.loot.values().filter(func(i: Dictionary) -> bool:
+			return ThroneHall.inside(i.pos.x, i.pos.z))
+	_check(inside.size() == int(Rules.LOOT[4].count), "%d objets dans la salle" % inside.size())
 
 
-func _test_closed_then_attacks() -> void:
-	var f := _arena(false)
-	_server.sim.alive_count = 20 # sinon les portes s'ouvrent au premier tic
+## Close, rien n'y entre ; ouverte, on passe par la porte et par elle seule.
+func _test_hall() -> void:
+	for open: bool in [false, true]:
+		_arena(open)
+		var ground := _server.sim.ground
+		var nav := NavGrid.new()
+		nav.setup(_data)
+		if open:
+			nav.open_gates()
+		var y := _data.castle_y
+		var porch := ThroneHall.porch()
+		var door := Vector2(0, ThroneHall.HALF + 2.0)
+		var here := Vector3(porch.x, y, porch.y)
+		var through := true
+		while here.z > 10.0:
+			var next := here + Vector3(0, 0, -0.4)
+			through = through and ground.can_move(here, next)
+			here = next
+		_check(through == open, "porte %s : on %s" % ["ouverte" if open else "close",
+				"ne passe pas" if open else "passe"])
+		_check(ground.line_clear(Vector3(0, y + 1, porch.y), Vector3(0, y + 1, 10)) == open,
+				"la porte close n'arrête pas la vue")
+		_check(not ground.line_clear(Vector3(10, y + 1, porch.y), Vector3(10, y + 1, 10)),
+				"on voit à travers le mur")
+		_check(not ground.is_free(door.x + 8.0, door.y), "le mur est creux")
+		var field := nav.field_to(Vector2.ZERO)
+		var start := nav.data.index_at(porch.x, porch.y)
+		_check((field[start] >= 0) == open, "chemin vers le trône, porte %s" % open)
+		_check(not nav.straight_clear(Vector2(12, 30), Vector2(12, 12)), "les bots traversent le mur")
+
+
+## De dehors, rien : ni attaque, ni blessure, ni sortie, ni poursuite.
+func _test_outside() -> void:
+	var f := _arena()
 	var lord := _lord()
-	_put(f, _flat(lord.pos).normalized() * 62.0) # dehors, devant le rempart
+	f.hp = 10000.0
+	_put(f, Vector2(0, ThroneHall.HALF + 2.0)) # dans la porte
 	_run_for(5.0)
-	_check(f.hp == Rules.MAX_HP and lord.foe == 0, "attaque à travers le rempart")
-	_put(f, _flat(lord.pos) + Vector2(1.5, 0))
+	_check(f.hp == 10000.0 and lord.foe == 0, "attaque qui n'est pas entré")
+	lord.hp = 300.0
+	_server.sim._damage.clear()
+	for c in _garrison():
+		_server.sim._hit(c, f.id, 50.0, "sword", Vector2(0, 1))
+		var hit: Dictionary = _server.sim._hits[-1]
+		_check(hit.damage == 0.0, "%s blessé de dehors" % c.kind)
+	_server.sim._hits.clear()
+	_put(f, Vector2(0, 10))
 	_run_for(3.0)
-	_check(f.hp == Rules.MAX_HP and lord.foe == 0, "attaque avant l'ouverture des portes")
-	f = _arena()
-	lord = _lord()
-	_put(f, _flat(lord.pos).normalized() * 45.0)
-	f.hp = 10000.0
-	var events := _run_for(8.0)
 	_check(lord.foe == f.id, "le seigneur n'attaque pas qui entre")
-	var blows := events.filter(func(e: Dictionary) -> bool: return e.t == "attack" and e.id == lord.id)
-	_check(not blows.is_empty() and f.hp < 10000.0, "il ne frappe pas")
-	_check(float(lord.tempo.get("windup", Rules.WEAPONS[lord.weapon()].windup)) >= 0.6,
-			"coup trop rapide pour être lu")
-	_check(not f.wanted, "se défendre est devenu un crime")
-	f = _arena()
-	var guard := _garrison().filter(func(c: Creature) -> bool: return c.kind == "castle_guard")[0] as Creature
-	_put(f, _flat(guard.pos) * 1.1)
-	f.hp = 10000.0
-	_run_for(5.0)
-	_check(guard.foe == f.id, "le garde n'attaque pas à son coin")
+	_put(f, ThroneHall.porch())
+	var out := false
+	for k in roundi(12.0 / Rules.TICK):
+		_server.tick()
+		for c in _garrison():
+			out = out or not ThroneHall.inside(c.pos.x, c.pos.z)
+	_check(not out, "la garnison sort de la salle")
+	_check(lord.foe == 0 and lord.hp == float(lord.stats.hp), "salle vidée : il ne se remet pas (%.0f)" % lord.hp)
 
 
-## Reculer en marchant, un quart de seconde après le début de l'élan, suffit à
-## éviter le coup ; rester sur place, non.
-func _test_step_back() -> void:
-	for back: bool in [false, true]:
-		var f := _arena()
-		var lord := _lord()
-		_put(f, _flat(lord.pos) - _flat(lord.pos).normalized() * 2.3)
-		var limit := roundi(8.0 / Rules.TICK)
-		while lord.swing == "" and limit > 0:
+## Tout est annoncé, assez longtemps ; il rattrape qui recule, punit qui reste collé et
+## enrage à mi-vie.
+func _test_attacks() -> void:
+	var f := _arena()
+	var lord := _lord()
+	f.hp = 1e9
+	_put(f, _flat(lord.pos) + Vector2(0, 2))
+	var moves := {}
+	var shortest := 99.0
+	for phase in 2:
+		for k in roundi(60.0 / Rules.TICK):
+			if k % 160 == 80: # il s'éloigne d'un coup : bond ou charge
+				_put(f, Vector2(-14 if lord.pos.x > 0 else 14, 14 if lord.pos.z < 0 else -14))
+			elif k % 160 == 0:
+				_put(f, _flat(lord.pos) + Vector2(0, -2 if lord.pos.z > 0 else 2))
 			_server.tick()
-			limit -= 1
-		_check(lord.swing != "", "le seigneur n'arme pas son coup")
-		var hp := f.hp
-		var since := 0.0
-		while lord.swing != "" and since < 2.0:
-			var away := _flat(f.pos - lord.pos).normalized()
-			f.intent.aim = Vector3(-away.x, 0, -away.y)
-			if back and since >= 0.25:
-				var step := away * Rules.WALK_SPEED * Rules.BACK_FACTOR * Rules.TICK
-				f.intent.claim = f.pos + Vector3(step.x, 0, step.y)
-				f.intent.has_claim = true
-			_server.tick()
-			since += Rules.TICK
-		_check(since >= 0.6, "élan trop court : %.2f s" % since)
-		if back:
-			_check(f.hp == hp, "touché malgré le recul")
-		else:
-			_check(f.hp < hp, "immobile et pas touché")
+			for e: Dictionary in _server.sim.events:
+				if e.t == "warn" and e.id == lord.id:
+					moves[e.move] = true
+					shortest = minf(shortest, e.seconds)
+		if phase == 0:
+			_check(is_equal_approx(lord.pace, float(lord.stats.pace)), "enragé trop tôt")
+			lord.hp = float(lord.stats.hp) * 0.4
+	for move: String in lord.stats.moves:
+		_check(moves.has(move), "%s jamais lancé : %s" % [move, moves.keys()])
+	_check(shortest >= 0.4, "annonce trop courte : %.2f s" % shortest)
+	_check(lord.pace > float(lord.stats.pace), "pas de rage sous la moitié")
+	_check(lord.pace * Rules.RUN_SPEED > Rules.RUN_SPEED, "moins rapide qu'un joueur qui court")
+
+
+## Frapper et reculer perd ; lire les annonces gagne.
+func _test_difficulty() -> void:
+	for dodges: bool in [false, true]:
+		var server := Duel.arena(_data, _seed)
+		var result := Duel.fight(server, dodges, false)
+		print("  seigneur seul, %s : %s" % ["esquive" if dodges else "frappe et recule", result])
+		_check(result.won == dodges, "joueur qui %s : %s" % [
+				"esquive" if dodges else "frappe et recule", result])
+	var guarded := Duel.fight(Duel.arena(_data, _seed), false, true)
+	_check(not guarded.won, "avec la garde, frapper et reculer gagne : %s" % guarded)
 
 
 ## En main d'un joueur, la lame tue plus vite que l'épée, mais jamais en un coup.
@@ -189,20 +240,6 @@ func _test_blade() -> void:
 		_check(hits >= 3, "%s tue en %d coup(s)" % [key, hits])
 		times[key] = float(arm.windup) + (hits - 1) * float(arm.cooldown)
 	_check(times.lordblade < times.sword * 0.85, "lame pas nettement meilleure : %s" % times)
-
-
-## Frappé de hors de la cour, il passe derrière le donjon.
-func _test_cover() -> void:
-	var f := _arena()
-	var lord := _lord()
-	var side := _flat(lord.pos).normalized()
-	_put(f, side * 90.0)
-	lord.last_hurt_by = f.id
-	lord.last_hurt_time = _server.sim.time
-	lord.span_ticks = 1
-	_run_for(11.0)
-	_check(lord.foe == 0, "il sort de la cour après un tireur")
-	_check(_flat(lord.pos).dot(side) < 0.0, "il reste à découvert : %s, tireur vers %s" % [lord.pos, side])
 
 
 func _test_fall() -> void:
@@ -234,33 +271,74 @@ func _test_bots() -> void:
 		var f := _arena()
 		f.human = false
 		var lord := _lord()
-		var start := _flat(lord.pos).normalized() * 30.0 \
-				+ _flat(lord.pos).normalized().orthogonal() * 14.0
-		_put(f, start)
+		_put(f, _flat(lord.pos) + Vector2(5, 6) if fit else Vector2(0, 15))
 		f.weapons[0] = "sword"
 		f.hp = 100.0 if fit else 40.0
 		f.armor = 2 if fit else 0
-		var gap := f.pos.distance_to(lord.pos)
 		lord.foe = f.id
-		var events := _run_for(3.0)
+		var events := _run_for(6.0)
 		var swung := events.any(func(e: Dictionary) -> bool: return e.t == "attack" and e.id == f.id)
 		if fit:
 			_check(swung, "un bot en état ne combat pas la garnison")
-		else:
-			_check(not swung, "un bot mal en point attaque la garnison")
+		else: # acculé il peut rendre un coup, mais il ressort
+			_check(f.pos.z > 18.0 or not f.alive, "un bot mal en point reste dans la salle : %s" % f.pos)
+	# Venu de la cour, un bot bien armé entre de lui-même.
+	var bot := _arena()
+	bot.human = false
+	_put(bot, Vector2(28, 28))
+	bot.weapons[0] = "sword"
+	bot.armor = 2
+	bot.shield = 1
+	_server.sim.alive_count = 2
+	var brain_seen := false
+	for k in roundi(40.0 / Rules.TICK):
+		_server.tick()
+		if _server.bots.brains.has(bot.id):
+			_server.bots.brains[bot.id]._skill = 1.0
+		brain_seen = brain_seen or ThroneHall.inside(bot.pos.x, bot.pos.z)
+		if brain_seen or not bot.alive:
+			break
+	_check(brain_seen, "un bot en état n'entre pas dans la salle : %s" % bot.pos)
 
 
-## Le seigneur garde la règle de la garnison, pas celle des mini-boss.
+## Le seigneur demande mieux qu'un mini-boss : une cuirasse.
 func _test_bot_thresholds() -> void:
 	var f := _arena()
 	f.human = false
 	f.weapons[0] = "sword"
-	f.hp = 50.0
+	f.hp = 80.0
 	f.armor = 1
 	_server.tick()
-	_check(not _server.bots.brains[f.id]._shuns(_lord()), "un bot à 50 PV fuit le seigneur")
+	_check(_server.bots.brains[f.id]._shuns(_lord()), "un bot à peine cuirassé affronte le seigneur")
 	for c in _server.sim.population.bosses:
-		_check(_server.bots.brains[f.id]._shuns(c), "un bot à 50 PV affronte %s" % c.kind)
+		_check(not _server.bots.brains[f.id]._shuns(c), "un bot à 80 PV fuit %s" % c.kind)
+
+
+## La brume finale gagne la salle : la garnison se retire, sans butin ; la porte reste
+## ouverte et les bots s'y rejoignent.
+func _test_yield() -> void:
+	var f := _arena()
+	f.human = false
+	var other := _server.sim.fighters[1]
+	other.human = false
+	_put(f, Vector2(0, 30))
+	_put(other, Vector2(30, 0))
+	f.hp = 1e6
+	other.hp = 1e6
+	var loot := _server.sim.loot.size()
+	_server.sim.tick = roundi((_server.sim.gate_time + 300.0) / Rules.TICK)
+	_server.sim.time = _server.sim.tick * Rules.TICK
+	var events := _run_for(1.0)
+	_check(events.any(func(e: Dictionary) -> bool: return e.t == "yield"), "pas d'annonce du retrait")
+	_check(_garrison().all(func(c: Creature) -> bool: return not c.alive), "la garnison reste")
+	_check(_server.sim.loot.size() == loot, "son retrait laisse du butin")
+	var met := false
+	for k in roundi(50.0 / Rules.TICK):
+		_server.tick()
+		met = met or (f.pos.distance_to(other.pos) < 4.0)
+		if _server.sim.winner_id != 0:
+			break
+	_check(met or _server.sim.winner_id != 0, "les derniers ne se rejoignent pas : %s et %s" % [f.pos, other.pos])
 
 
 func _test_views() -> void:
@@ -269,9 +347,11 @@ func _test_views() -> void:
 	view.setup({"id": 1001, "kind": "lord", "pos": Vector3.ZERO, "weapon": "lordblade", "armor": 2,
 			"health": 0.5})
 	_check(view.scale.y > 1.1, "le seigneur n'est pas plus grand")
-	view.play_attack("lordblade")
+	view.play_warn("lord_quake", [{"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, 1),
+			"radius": 5.0, "inner": 0.0, "angle": 0.0, "length": 0.0, "width": 0.0}], 0.9)
 	_check(view.telling(), "pas d'annonce au sol")
-	view._process(1.0)
+	view._marks._process(1.0)
+	view._marks._process(1.0)
 	_check(not view.telling(), "l'annonce reste")
 	view.play_death()
 	view.free()

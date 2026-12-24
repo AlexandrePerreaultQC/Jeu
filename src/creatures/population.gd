@@ -26,6 +26,8 @@ const WAKE_EVERY := 10        ## tics entre deux vérifications
 
 var list: Array[Creature] = []   ## vivants et morts, dans l'ordre des numéros
 var bosses: Array[Creature] = [] ## les mini-boss, dans l'ordre des repaires
+var casters: Array[Creature] = [] ## tout ce qui a des attaques annoncées (boss_moves.gd)
+var _yielded := false            ## la garnison s'est retirée devant la brume finale
 var rng := RandomNumberGenerator.new()
 
 var _sim: WeakRef                ## MatchSim, qui nous détient
@@ -40,6 +42,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_sim = weakref(sim)
 	list.clear()
 	bosses.clear()
+	casters.clear()
+	_yielded = false
 	_cells.clear()
 	_assaults.clear()
 	# Un hasard à part : changer la faune ne déplace pas le butin.
@@ -114,14 +118,27 @@ func _place_villagers(sim: RefCounted, reach: PackedInt32Array) -> void:
 					_add(sim, kind, p, index, index)
 
 
-## Le seigneur et sa garde, dans la cour (hors de walk_field : elle est encore fermée).
+## Le seigneur et sa garde, dans la salle du trône (hors de walk_field : elle est fermée).
 func _place_garrison(sim: RefCounted) -> void:
-	var turn := rng.randi_range(0, 3) * PI * 0.5
 	for line: Array in Catalog.CASTLE.crew:
-		var offset: Vector2 = line[1]
-		var p := Vector2(offset.x, float(Catalog.CASTLE.post) + offset.y).rotated(turn)
-		var c := _add(sim, line[0], p, GARRISON_GROUP, -1)
-		c.heading = atan2(-p.x, -p.y) # face au rempart, d'où l'on vient
+		var c := _add(sim, line[0], line[1], GARRISON_GROUP, -1)
+		c.heading = PI # face à la porte
+		if c.stats.has("moves"):
+			c.steady_until = INF
+			casters.append(c)
+
+
+## La brume finale gagne la salle : la garnison s'en va, sans butin.
+func _yield_hall(sim: RefCounted) -> void:
+	_yielded = true
+	var gone := false
+	for c in list.duplicate():
+		if c.alive and c.stats.has("domain"):
+			gone = true
+			c.boss.erase("cast")
+			remove(c)
+	if gone:
+		sim.events.append({"t": "yield"})
 
 
 ## Les habitants des lieux (PlaceCatalog « crew »), chacun à sa place.
@@ -146,6 +163,7 @@ func _place_bosses(sim: RefCounted) -> void:
 		var c := _add(sim, LairCatalog.LAIRS[lair.kind].boss, lair.pos, LAIR_GROUP + k, -1)
 		c.steady_until = INF # rien ne le fait vaciller : ses coups vont au bout
 		bosses.append(c)
+		casters.append(c)
 
 
 ## Qui se tient dans les bâtiments des villages (HomeCatalog « crew ») : le musicien sur son
@@ -300,6 +318,9 @@ func step_dt(c: Creature, sim: RefCounted) -> float:
 
 ## Réveille ou endort, par petits lots.
 func update_awake(sim: RefCounted) -> void:
+	if not _yielded and sim.gate_time >= 0.0 \
+			and float(sim.mist.radius) <= float(Catalog.CASTLE.yield_radius):
+		_yield_hall(sim)
 	_wake_all(sim, range(sim.tick % WAKE_EVERY, list.size(), WAKE_EVERY))
 
 

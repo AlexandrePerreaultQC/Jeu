@@ -397,7 +397,8 @@ const ANIMAL_SOUNDS := {
 	"cursed_knight": {"cry": "block"},
 }
 ## Mini-boss : le fracas entendu de loin à chacune de leurs attaques.
-const BOSS_SOUNDS := {"troll": "troll_roar", "sorcerer": "spell_roar", "cursed_knight": "knight_clang"}
+const BOSS_SOUNDS := {"troll": "troll_roar", "sorcerer": "spell_roar", "cursed_knight": "knight_clang",
+		"lord": "knight_clang"}
 const FLEE_SPEED := 4.0 ## au-delà, une bête court : elle charge ou elle fuit
 const CRY_REST := 4.0   ## secondes avant qu'une même bête ne crie de nouveau en courant
 

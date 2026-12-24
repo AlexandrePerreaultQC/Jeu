@@ -14,26 +14,36 @@ const DASH_STEP := 0.5
 
 ## Part des dégâts d'un coup porté depuis « from » : réduite hors de son repaire.
 static func ward(c: RefCounted, from: Vector3) -> float:
+	if c.stats.has("domain"): # la salle du trône : rien ne porte de dehors
+		return 1.0 if maxf(absf(from.x), absf(from.z)) <= float(c.stats.domain) else 0.0
 	if not c.stats.has("den") or Vector2(from.x, from.z).distance_to(c.home) <= float(c.stats.den):
 		return 1.0
 	return Catalog.OUTSIDE_FACTOR
 
 
+static func enraged(c: RefCounted) -> bool:
+	return c.hp < float(c.stats.hp) * Catalog.RAGE_UNDER
+
+
 static func step(sim: RefCounted) -> void:
-	for c: RefCounted in sim.population.bosses:
+	for c: RefCounted in sim.population.casters:
 		if not c.alive:
 			continue
 		var m: Dictionary = c.boss
 		if m.has("cast"):
 			if sim.time >= float(m.cast.at) - 0.001:
-				_resolve(sim, c, m.cast)
+				var done: Dictionary = m.cast
 				m.erase("cast")
+				_resolve(sim, c, done)
+				_chain(sim, c, done)
 		elif m.get("want", "") != "":
 			_start(sim, c, m.want)
 			m.want = ""
 
 
-static func _start(sim: RefCounted, c: RefCounted, key: String) -> void:
+## locked : direction gardée d'un coup à l'autre d'un enchaînement (ZERO : vers la cible).
+## Un pas de côté sort ainsi de tout l'enchaînement ; reculer tout droit, non.
+static func _start(sim: RefCounted, c: RefCounted, key: String, locked := Vector2.ZERO) -> void:
 	var move: Dictionary = Catalog.MOVES[key]
 	var target: RefCounted = sim.being(c.foe) if c.foe != 0 else null
 	if target == null or not target.alive:
@@ -41,19 +51,33 @@ static func _start(sim: RefCounted, c: RefCounted, key: String) -> void:
 	var m: Dictionary = c.boss
 	var flat := Vector2(target.pos.x - c.pos.x, target.pos.z - c.pos.z)
 	var dir: Vector2 = flat.normalized() if flat.length() > 0.05 else Vector2(0, -1).rotated(-c.heading)
+	if locked != Vector2.ZERO:
+		dir = locked
 	c.heading = atan2(-dir.x, -dir.y)
+	if move.has("lunge"):
+		_dash(sim, c, dir, clampf(flat.length() - float(c.stats.keep), 0.0, float(move.lunge)))
 	var zones: Array = zones_for(sim, c, move, target, dir)
-	var rage: float = Catalog.RAGE_COOLDOWN if c.hp < float(c.stats.hp) * Catalog.RAGE_UNDER else 1.0
-	m.cast = {"key": key, "at": sim.time + float(move.windup), "zones": zones, "dir": dir}
-	m.busy_until = sim.time + float(move.windup) + float(move.recover)
+	var rage: float = Catalog.RAGE_COOLDOWN if enraged(c) else 1.0
+	var windup: float = float(move.windup) * (Catalog.RAGE_WINDUP
+			if c.stats.has("fierce") and enraged(c) else 1.0)
+	m.cast = {"key": key, "at": sim.time + windup, "zones": zones, "dir": dir}
+	m.busy_until = sim.time + windup + float(move.recover)
 	if not m.has("ready"):
 		m.ready = {}
 	m.ready[key] = m.busy_until + float(move.cooldown) * rage
 	c.engaged_until = m.busy_until
-	sim.events.append({"t": "warn", "id": c.id, "move": key, "zones": zones, "seconds": float(move.windup)})
+	sim.events.append({"t": "warn", "id": c.id, "move": key, "zones": zones, "seconds": windup})
 	if sim.time - float(m.get("din", -1000.0)) >= Catalog.DIN_EVERY:
 		m.din = sim.time
 		sim.events.append({"t": "din", "id": c.id, "pos": c.pos, "kind": c.kind})
+
+
+## L'attaque enchaînée, contre le même adversaire.
+static func _chain(sim: RefCounted, c: RefCounted, done: Dictionary) -> void:
+	var move: Dictionary = Catalog.MOVES[done.key]
+	var next: String = move.get("then", "")
+	if next != "":
+		_start(sim, c, next, done.dir if Catalog.MOVES[next].has("chain") else Vector2.ZERO)
 
 
 ## Les zones annoncées : {shape, pos (Vector3 au sol), dir (Vector2), radius, inner, angle,
@@ -131,6 +155,8 @@ static func _resolve(sim: RefCounted, c: RefCounted, cast: Dictionary) -> void:
 			_dash(sim, c, cast.dir, float(move.length))
 		"blink":
 			_blink(sim, c)
+		"leap":
+			_leap(sim, c, cast.zones[0].pos)
 
 
 static func _dash(sim: RefCounted, c: RefCounted, dir: Vector2, length: float) -> void:
@@ -139,11 +165,29 @@ static func _dash(sim: RefCounted, c: RefCounted, dir: Vector2, length: float) -
 	var at := Vector2(c.pos.x, c.pos.z)
 	for k in int(length / DASH_STEP):
 		var next: Vector2 = at + dir * DASH_STEP
-		if not sim.ground.is_free(next.x, next.y) or next.distance_to(home) > maxf(reach, at.distance_to(home)):
+		if not _may_stand(sim, c, next) or next.distance_to(home) > maxf(reach, at.distance_to(home)):
 			break
 		at = next
 	c.pos = Vector3(at.x, sim.ground.ground_y(at.x, at.y), at.y)
 	sim.population.moved(c)
+
+
+static func _may_stand(sim: RefCounted, c: RefCounted, p: Vector2) -> bool:
+	if c.stats.has("domain") and maxf(absf(p.x), absf(p.y)) > float(c.stats.domain) - 0.5:
+		return false
+	return sim.ground.is_free(p.x, p.y)
+
+
+## Il retombe là où il a visé, ou au plus près sur la même droite.
+static func _leap(sim: RefCounted, c: RefCounted, target: Vector3) -> void:
+	var from := Vector2(c.pos.x, c.pos.z)
+	var to := Vector2(target.x, target.z)
+	for k in 10:
+		var p := from.lerp(to, 1.0 - k * 0.1)
+		if _may_stand(sim, c, p):
+			c.pos = Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)
+			sim.population.moved(c)
+			return
 
 
 ## Il reparaît là où ses adversaires sont le plus loin, dans son repaire.
