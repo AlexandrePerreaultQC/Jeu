@@ -114,6 +114,9 @@ jobs:
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 
+      - name: Vie ambiante
+        run: '"$GODOT" --headless --path . -s tests/wildlife_test.gd'
+
       - name: Visée et repères de chute
         run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/aim_test.gd'
 

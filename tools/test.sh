@@ -19,6 +19,7 @@ declare -A CMD=(
 	[guest]="-s tests/guest_test.gd"
 	[net]="-s tests/net_test.gd"
 	[view]="-s tests/view_test.gd"
+	[wildlife]="-s tests/wildlife_test.gd"
 	[creatures]="-s tests/creatures_test.gd"
 	[boss]="-s tests/boss_test.gd"
 	[lairs]="-s tests/lairs_test.gd"
@@ -52,7 +53,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(iles bots monde monde2 rules lobby online guest combat creatures boss lairs riding trading places team fin stats tracks crown net claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music)
+	want=(iles bots monde monde2 rules lobby online guest combat creatures boss lairs riding trading places team fin stats tracks crown net claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -81,6 +82,7 @@ elif [ "$MODE" = rapide ]; then
 			src/player/*|src/main.*) sel[crates]=1; sel[guest]=1; sel[online]=1; sel[cosmetics]=1; sel[training]=1; sel[stairs]=1; sel[challenges]=1; sel[fin]=1; sel[stealth]=1; sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1; sel[sound]=1 ;;
 			src/audio/*|src/ui/sound_panel.gd) sel[music]=1; sel[sound]=1; sel[fin]=1; sel[training]=1 ;;
 			tests/sound_test.gd) sel[sound]=1 ;;
+			tests/wildlife_test.gd) ;;
 			tests/combat_test.gd) sel[combat]=1 ;;
 			tests/world_test.gd) sel[monde]=1 ;;
 			tests/creatures_test.gd) sel[lairs]=1; sel[tracks]=1; sel[crown]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[team]=1 ;;

@@ -172,6 +172,14 @@ const SOUNDS := {
 				{"src": "tri", "f": [190.0, 215.0], "times": 5, "every": 0.13, "jitter": 0.02, "spread": 0.18,
 						"len": 0.085, "lp": 900.0, "bell": true, "gain": 0.4}]},
 	# --- Bêtes --------------------------------------------------------------------
+	# Un groupe d'oiseaux qui s'envole : battements d'ailes serrés qui s'éloignent.
+	"wings": {"volume": -9.0, "range": 55.0, "pitch": 0.12, "variants": 3, "priority": 1, "limit": 3,
+			"len": 0.95, "peak": 0.65, "layers": [
+				{"times": [9, 13], "every": 0.05, "jitter": 0.03, "len": 0.045, "hp": 350.0, "lp": 2600.0,
+						"bell": true},
+				{"times": [7, 10], "every": 0.075, "jitter": 0.04, "len": 0.03, "hp": 1400.0, "lp": 5000.0,
+						"bell": true, "gain": 0.45},
+				{"hp": 500.0, "lp": [2400.0, 900.0], "a": 0.08, "d": 5.0, "gain": 0.2}]},
 	"hoof_walk": {"volume": -12.0, "range": 40.0, "pitch": 0.1, "variants": 4, "priority": 1, "limit": 6,
 			"len": 0.12, "peak": 0.65, "layers": [
 				{"src": "sine", "f": [520.0, 330.0], "d": 60.0},
@@ -411,7 +419,7 @@ const EVENTS := {
 	"guard_break": "guard_break", "headshot": "headshot", "stuck": "arrow_stick",
 	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
 	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
-	"click": "click", "banner": "horn",
+	"click": "click", "banner": "horn", "takeoff": "wings",
 }
 const MIST_HURT_GAIN := 0.5 ## la brume blesse chaque seconde : en sourdine
 ## Sabots : du plus lent au plus rapide ; « up_to » : vitesse maximale de l'allure,
