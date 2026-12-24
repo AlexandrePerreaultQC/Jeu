@@ -7,6 +7,8 @@
 | Vie, vitesse, caractère, arme, butin d'un animal ou d'un habitant | `KINDS` dans `src/creatures/creature_catalog.gd` |
 | Combien d'animaux, et où | `WILDLIFE`, même fichier |
 | Qui habite les villages de chaque niveau | `VILLAGERS`, même fichier |
+| Combien d'habitants ordinaires en plus, et lesquels | `CIVILIANS` et `NEWCOMERS`, même fichier |
+| Quels gardes tirent, avec quoi, et comment | `ARCHERS` et `RANGED`, même fichier |
 | Durée de l'avis de recherche | `WANTED_SECONDS`, même fichier |
 | Distance et angle auxquels un crime est vu, effet de la nuit sur les loups | constantes en bas du même fichier |
 | Dégâts des crocs, griffes et défenses | `WEAPONS` dans `src/game/rules.gd` |
@@ -26,6 +28,14 @@ Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPE
 - `hunter` (loup, ours) : attaque ce qu'il remarque, de plus loin la nuit, et renonce loin de chez lui. La bande vient en renfort.
 - `meek` (pauvre, fermier, marchand) : paisible, fuit les coups et les hors-la-loi.
 - `guard` (milicien, soldat) : n'attaque que les hors-la-loi et ceux qui le frappent. Il monte aux remparts et aux étages (`climbs`) pour les atteindre, puis redescend. Loin de tous, il s'endort là où il est, même en haut.
+
+## Habitants en nombre
+
+Après les habitants de `VILLAGERS` (et les habitués des tavernes), chaque village reçoit autant de gens ordinaires en plus qu'il a d'habitants paisibles (`CIVILIANS.factor` = 2) : fermiers, pauvres et artisans (`villager`), bourgeois (`burgher`) dans les hautes villes. Ni gardes, ni marchands (ce sont des étals avec leur butin : les doubler doublerait le troc), et un seul musicien par taverne. Ils sont placés en dernier avec leur propre hasard : les autres gardent numéros et places. Leurs couleurs et coiffures varient (`tunics` et `hats` dans `look`). Plus d'habitants, c'est aussi plus de témoins.
+
+## Gardes tireurs
+
+Une part des gardes existants (`ARCHERS`, au moins un par lieu) porte une arme à distance selon le lieu : arc pour les miliciens de l'arrière-pays, arbalète pour les soldats des hautes villes et l'un des deux gardes du château. La côte n'a pas de garde. Ils n'ont ni bouclier ni arme de rechange, gardent leurs distances sans reculer, et ne tirent que sur qui ils ont le droit d'attaquer (hors-la-loi, qui les frappe, intrus dans la cour), à portée, en vue, et sans passant sur le trajet. Leurs flèches sont celles des joueurs (chute, murs, garde au bouclier). L'imprécision (`spread`) et la part du mouvement devancée (`lead`) se règlent dans `RANGED`, avec la portée, la cadence et les dégâts (`strength`). À la mort, ils laissent leur arme comme les autres. Code : `src/creatures/archery.gd`.
 
 ## Les bandits
 

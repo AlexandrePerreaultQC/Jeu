@@ -12,6 +12,7 @@ const Tunes := preload("res://src/audio/tunes.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Archery := preload("res://src/creatures/archery.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
 
@@ -49,7 +50,13 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_garrison(sim)
 	_place_crews(sim)
 	_place_bosses(sim)
-	_place_taverns(sim) # en dernier : les autres gardent leurs numéros
+	_place_taverns(sim)
+	# En dernier et avec leur propre hasard : les autres gardent numéros et places.
+	var kept := rng.state
+	rng.seed = hash([sim.data.seed_value, match_seed, "habitants"])
+	_place_newcomers(sim, reach)
+	_arm_guards()
+	rng.state = kept
 	_wake_all(sim, range(list.size()))
 
 
@@ -112,6 +119,48 @@ func _place_villagers(sim: RefCounted, reach: PackedInt32Array) -> void:
 							break
 				if p != Vector2.INF:
 					_add(sim, kind, p, index, index)
+
+
+## D'autres habitants ordinaires (Catalog.CIVILIANS), à côté de ceux déjà placés.
+func _place_newcomers(sim: RefCounted, reach: PackedInt32Array) -> void:
+	var data: IslandData = sim.data
+	var settled := list.duplicate()
+	for index in data.villages.size():
+		var v := data.villages[index]
+		var civilians := 0
+		for c: Creature in settled:
+			if c.village == index and c.stats.temper == "meek" and not c.stats.has("plays"):
+				civilians += 1
+		var rooms: Array[Vector2] = [] # maisons habitées où il n'y a encore personne
+		for home: Dictionary in sim.ground.homes.list:
+			if home.village == index and not home.vacant \
+					and sim.ground.homes.open_cell(data, home.outside, reach) >= 0 \
+					and not settled.any(func(c: Creature) -> bool: return c.home == home.middle):
+				rooms.append(home.middle)
+		var kinds: Array = Catalog.NEWCOMERS[v.tier]
+		for n in roundi(civilians * (float(Catalog.CIVILIANS.factor) - 1.0)):
+			var p := Vector2.INF
+			if not rooms.is_empty() and rng.randf() < Catalog.INDOORS:
+				p = rooms.pop_at(rng.randi_range(0, rooms.size() - 1))
+			else:
+				for attempt in 10:
+					p = _near(sim, reach, v.pos, float(v.radius) * 0.75)
+					if p != Vector2.INF and not sim.ground.homes.at(p.x, p.y).get("vacant", false):
+						break
+			if p == Vector2.INF: # place introuvable : près de la place du village
+				p = _near(sim, reach, v.pos, float(v.radius))
+			if p != Vector2.INF:
+				_add(sim, kinds[n % kinds.size()], p, index, index)
+
+
+## Une part des gardes de chaque village, et de la garnison, prend une arme à distance.
+func _arm_guards() -> void:
+	var data: IslandData = _sim.get_ref().data
+	for index in data.villages.size():
+		Archery.equip(list.filter(func(c: Creature) -> bool:
+			return c.village == index and c.stats.temper == "guard"), data.villages[index].tier, rng)
+	Archery.equip(list.filter(func(c: Creature) -> bool:
+		return c.group == GARRISON_GROUP and not c.stats.get("boss", false)), "castle", rng)
 
 
 ## Le seigneur et sa garde, dans la cour (hors de walk_field : elle est encore fermée).
@@ -256,6 +305,8 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 			_infos[c.id] = {"id": c.id, "kind": c.kind, "pos": c.pos, "heading": c.heading,
 					"speed": c.speed, "weapon": c.weapon(), "armor": c.armor, "shield": c.shield,
 					"guard": c.guard, "stagger": c.stagger_left > 0.0, "rider": c.rider}
+			if c.draw >= 0.0:
+				_infos[c.id]["draw"] = c.draw
 			if c.tune >= 0:
 				_infos[c.id]["air"] = c.tune
 				_infos[c.id]["air_t"] = c.tune_since

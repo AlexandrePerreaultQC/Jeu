@@ -29,6 +29,7 @@ var post_heading := 0.0            ## « post » : vers où il regarde à sa pla
 var perch := 0.0                   ## « post » : hauteur de l'estrade sous sa place
 var refuges := PackedVector2Array() ## « post » : coins de la salle où se protéger
 var quiet_until := 0.0             ## effrayé : pas de musique avant cet instant
+var aim_error := Vector2.ZERO      ## écart du prochain tir (archery.gd)
 var boss := {}                     ## mémoire d'un mini-boss (boss_brain.gd, boss_moves.gd)
 
 

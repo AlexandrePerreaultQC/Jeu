@@ -10,6 +10,8 @@ extends RefCounted
 const ROLES := {
 	"farmer": ["farmer"],
 	"pauper": ["pauper"],
+	"villager": ["villager"],
+	"burgher": ["rich"],
 	"militia": ["militia"],
 	"soldier": ["soldier"],
 	"pedlar": ["pedlar"],
@@ -19,13 +21,13 @@ const ROLES := {
 }
 ## Métier affiché à côté du prénom.
 const TRADES := {
-	"farmer": "fermier", "pauper": "villageois", "militia": "milicien",
+	"farmer": "fermier", "pauper": "villageois", "villager": "artisan", "militia": "milicien",
 	"soldier": "soldat", "rich": "bourgeois", "pedlar": "colporteur",
 	"merchant": "riche marchand", "patron": "habitué", "musician": "ménestrel",
 }
 ## Le même, pour les prénoms féminins (characters.gd, HIGH_NAMES).
 const TRADES_FEMININE := {
-	"farmer": "fermière", "pauper": "villageoise", "militia": "milicienne",
+	"farmer": "fermière", "pauper": "villageoise", "villager": "artisane", "militia": "milicienne",
 	"soldier": "soldate", "rich": "bourgeoise", "pedlar": "colporteuse",
 	"merchant": "riche marchande", "patron": "habituée", "musician": "ménestrelle",
 }
@@ -80,6 +82,12 @@ const LINES := {
 			"Bienvenue. Essuyez vos bottes, je vous prie.",
 			"Tiens, un aventurier. Comme c'est pittoresque.",
 			"Bonjour. Vous n'êtes pas d'ici, cela se voit.",
+		],
+		"villager": [
+			"Bonjour ! Vous cherchez l'atelier ?",
+			"Salut. Bienvenue chez nous.",
+			"Tiens, du monde sur la route !",
+			"Entrez au village, on ne mord pas.",
 		],
 	},
 	"calm": { # un garde conseille de rester tranquille
@@ -207,6 +215,10 @@ const LINES := {
 		"rich": [
 			"Scandaleux ! Appelez la garde !",
 		],
+		"villager": [
+			"Au voleur ! Je vous ai vu !",
+			"Rendez ça ! Gardes !",
+		],
 	},
 	"assault": { # vu en train de frapper ou de tuer un habitant
 		"patron": [
@@ -243,6 +255,10 @@ const LINES := {
 		"rich": [
 			"On assassine ! Faites quelque chose !",
 		],
+		"villager": [
+			"Au secours ! On nous frappe !",
+			"Arrêtez ça ! À la garde !",
+		],
 	},
 	"wanted": { # je suis recherché et on me reconnaît
 		"patron": [
@@ -258,6 +274,10 @@ const LINES := {
 		"pedlar": ["Je ne traite pas avec les hors-la-loi !", "Oh non, pas de ça chez moi !"],
 		"merchant": ["Aucun commerce avec un brigand !", "Arrière, malandrin !"],
 		"rich": ["Un bandit ! Ici ! Faites quelque chose !"],
+		"villager": [
+			"C'est vous qu'on cherche ! Partez !",
+			"Un hors-la-loi ! Rentrez tous chez vous !",
+		],
 	},
 	"fear": { # une bête ou un brigand rôde, ou une arme de trop près
 		"patron": [
@@ -290,6 +310,10 @@ const LINES := {
 		"rich": [
 			"Cet endroit n'est plus sûr du tout.",
 		],
+		"villager": [
+			"Rangez ça, je ne fais que passer.",
+			"J'ai entendu quelque chose, pas vous ?",
+		],
 	},
 	"fight": { # on se bat tout près
 		"patron": [
@@ -305,6 +329,10 @@ const LINES := {
 		"pedlar": ["Des coups ? Je remballe.", "Loin de ma marchandise, les querelles !"],
 		"merchant": ["Quelle violence… C'est mauvais pour le troc."],
 		"rich": ["Ces gens n'ont donc aucune manière ?"],
+		"villager": [
+			"On se bat là-bas. Je rentre.",
+			"Ça ferraille, restons à l'abri.",
+		],
 	},
 	"night": {
 		"patron": [
@@ -325,6 +353,9 @@ const LINES := {
 		"pedlar": ["Je plierai bagage au matin.", "La nuit, je dors sur ma hotte."],
 		"merchant": ["J'allume les chandelles, elles coûtent cher."],
 		"rich": ["Une coupe de vin et au lit."],
+		"villager": [
+			"L'atelier ferme, la chandelle est chère.",
+		],
 	},
 	"rain": {
 		"patron": [
@@ -340,7 +371,7 @@ const LINES := {
 		],
 		"farmer": ["Bonne pluie pour les blés.", "Ça fera pousser les raves."],
 		"pauper": ["Le toit fuit encore…", "Mes souliers prennent l'eau."],
-		"militia": ["Ma lance va rouiller.", "Monter la garde sous l'eau, quelle joie."],
+		"militia": ["Mon fer va rouiller.", "Monter la garde sous l'eau, quelle joie."],
 		"soldier": ["Sous l'armure, on macère.", "La pluie efface les traces. Méfiance."],
 		"pedlar": ["Ma marchandise ! Vite, une toile !"],
 		"merchant": ["Mes velours ne supportent pas l'eau."],
@@ -474,6 +505,13 @@ const LINES := {
 			"J'ai mal dormi : la plume était trop molle.",
 			"Le vin d'ici ? Passable.",
 		],
+		"villager": [
+			"Il me manque encore trois clous.",
+			"Le forgeron me doit un seau.",
+			"Ce toit ne va pas se réparer seul.",
+			"Encore une roue à cercler.",
+			"Le pain sort du four bientôt.",
+		],
 	},
 	"music": { # je joue d'un instrument près de lui
 		"any": [
@@ -542,7 +580,7 @@ const TRAIT_LINES := {
 ## Conversations entre deux habitants : 2 à 4 répliques qui se répondent, l'un puis
 ## l'autre. « who » : rôles permis à celui qui commence ; « with » : à l'autre. Sans eux :
 ## FAMILIAR, les gens qui se tutoient.
-const FAMILIAR: Array[String] = ["farmer", "pauper", "militia", "soldier", "pedlar", "patron"]
+const FAMILIAR: Array[String] = ["farmer", "pauper", "villager", "militia", "soldier", "pedlar", "patron"]
 const CHATTER := [
 	{"who": ["patron"], "with": ["patron"], "lines": ["Tu connais celle-là ?", "Depuis mon enfance.", "Alors ne chante pas."]},
 	{"who": ["patron"], "with": ["patron"], "lines": ["C'est ta tournée.", "C'était la mienne hier.", "Hier, tu dormais."]},
@@ -556,6 +594,9 @@ const CHATTER := [
 	{"lines": ["Mon genou annonce la pluie.", "Ton genou annonce tout et rien."]},
 	{"lines": ["Tu as goûté la soupe de l'aubergiste ?", "Une fois. Une seule."]},
 	{"lines": ["On dit qu'un troll loge dans une caverne.", "Qu'il y reste !"]},
+	{"who": ["villager"], "lines": ["Tu as vu mon marteau ?", "Celui que tu tiens ?", "Celui-là même."]},
+	{"who": ["villager"], "with": ["farmer"], "lines": ["Ta charrette est prête.", "Elle roule droit ?", "Presque toujours."]},
+	{"who": ["rich"], "lines": ["Avez-vous vu ces nouveaux venus ?", "Une foule. Les rues sont pleines.", "Fermons nos volets."]},
 	{"who": ["farmer"], "lines": ["La récolte sera maigre.", "Tu dis ça chaque année.", "Et chaque année j'ai raison."]},
 	{"who": ["farmer"], "lines": ["Un renard a visité mes poules.", "Il t'en reste ?", "Deux. Très inquiètes."]},
 	{"who": ["farmer"], "with": ["pauper"], "lines": ["Un coup de main au champ ?", "Pour une soupe, volontiers.", "Marché conclu."]},

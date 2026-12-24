@@ -12,6 +12,7 @@ const Music := preload("res://src/game/music.gd")
 const Tunes := preload("res://src/audio/tunes.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Archery := preload("res://src/creatures/archery.gd")
 
 const FLEE_STEP := 12.0       ## longueur d'une course de fuite
 const FLEE_SECONDS := 4.0
@@ -310,11 +311,15 @@ func _chase(c: Creature, foe: Fighter) -> void:
 
 ## Distance d'où il frappe.
 func _reach(c: Creature, foe: Fighter) -> float:
+	if c.stats.has("archery"):
+		return float(c.stats.archery.range) * 0.85
 	return float(Rules.WEAPONS[c.weapon()].range) * 0.85 + foe.girth
 
 
 ## À portée, et sans mur entre les deux : sinon il faut passer par la porte.
 func _can_strike(c: Creature, foe: Fighter) -> bool:
+	if c.stats.has("archery"):
+		return Archery.can_shoot(_sim, c, foe, GRUDGE_SECONDS)
 	return c.pos.distance_to(foe.pos) <= _reach(c, foe) \
 			and absf(foe.pos.y - c.pos.y) < Rules.MELEE_HEIGHT and _sim.ground.line_clear(
 			c.pos + Vector3.UP * MatchSim.CHEST, foe.pos + Vector3.UP * MatchSim.CHEST)
@@ -463,6 +468,8 @@ func steer(c: Creature, dt: float) -> void:
 	intent.block = false
 	if dir != Vector2.ZERO:
 		intent.aim = Vector3(dir.x, 0.0, dir.y).normalized()
+	if c.stats.has("archery") and _shooting(c, dir):
+		return
 	if c.foe != 0:
 		var foe := _sim.being(c.foe)
 		var to := foe.pos - c.pos
@@ -479,3 +486,37 @@ func steer(c: Creature, dt: float) -> void:
 			intent.attack = ready and not intent.block \
 					and _sim.time - c.in_reach_since >= float(c.stats.get("grace", 0.4))
 	intent.move_dir = Vector3(dir.x, 0.0, dir.y)
+
+
+## Conduite d'un tireur face à son adversaire. Faux s'il n'en a pas : la conduite
+## ordinaire s'applique, arme abaissée.
+func _shooting(c: Creature, dir: Vector2) -> bool:
+	var intent := c.intent
+	var loaded := c.draw >= 0.0 or c.swing != "" # arc bandé ou arbalète en joue
+	var foe := _sim.being(c.foe) if c.foe != 0 else null
+	if foe == null or not foe.alive:
+		intent.lower = c.draw >= 0.0
+		if c.swing != "":
+			intent.aim = Vector3.DOWN
+		return false
+	var ready := _can_strike(c, foe)
+	if ready:
+		dir = Vector2.ZERO
+		if c.in_reach_since < 0.0:
+			c.in_reach_since = _sim.time
+	elif c.pos.distance_to(foe.pos) > _reach(c, foe) + 2.0:
+		c.in_reach_since = -1.0
+	c.arrows = Rules.MAX_ARROWS # son carquois ne se vide pas
+	if not loaded:
+		c.aim_error = Archery.miss(c, _rng)
+	if ready:
+		intent.aim = Archery.aim(c, foe)
+	elif loaded:
+		intent.aim = Vector3.DOWN # un mur ou un passant : il retient son trait
+	intent.lower = c.draw >= 0.0 and not ready
+	if c.draw >= 0.0:
+		intent.attack = ready and c.draw < float(c.stats.archery.draw)
+	else:
+		intent.attack = ready and _sim.time - c.in_reach_since >= float(c.stats.grace)
+	intent.move_dir = Vector3(dir.x, 0.0, dir.y)
+	return true

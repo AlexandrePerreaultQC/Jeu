@@ -67,7 +67,10 @@ const KINDS := {
 	"pauper": {"name": "un pauvre", "temper": "meek", "resident": true, "hp": 45.0, "pace": 0.85,
 			"notice": 14.0, "roam": 12.0, "leash": 70.0,
 			"drops": [["bandage", "", 1, 0.4]],
-			"look": {"tunic": Color(0.42, 0.36, 0.28), "hat": "none"}},
+			"look": {"tunic": Color(0.42, 0.36, 0.28), "hat": "none",
+					"tunics": [Color(0.42, 0.36, 0.28), Color(0.50, 0.44, 0.34), Color(0.33, 0.30, 0.27),
+							Color(0.46, 0.33, 0.24)],
+					"hats": ["none", "none", "coif"]}},
 	# La taverne (home_catalog.gd « crew »). post : se tient à sa place et y revient ;
 	# plays : y joue les airs de son répertoire ; calm : secondes de calme avant d'y
 	# revenir de bon cœur ; earshot : des coups donnés à cette distance l'effraient.
@@ -83,7 +86,26 @@ const KINDS := {
 	"farmer": {"name": "un fermier", "temper": "meek", "resident": true, "hp": 60.0, "pace": 0.9,
 			"notice": 14.0, "roam": 16.0, "leash": 70.0,
 			"drops": [["food", "", 1, 0.8], ["bandage", "", 1, 0.3]],
-			"look": {"tunic": Color(0.47, 0.56, 0.30), "hat": "straw"}},
+			"look": {"tunic": Color(0.47, 0.56, 0.30), "hat": "straw",
+					"tunics": [Color(0.47, 0.56, 0.30), Color(0.58, 0.47, 0.24), Color(0.38, 0.46, 0.40),
+							Color(0.56, 0.38, 0.24)],
+					"hats": ["straw", "straw", "coif", "none"]}},
+	# Les nouveaux venus des villages (NEWCOMERS). « tunics » et « hats » : variantes de
+	# tenue, choisies d'après le numéro de l'habitant (affichage seulement).
+	"villager": {"name": "un artisan", "temper": "meek", "resident": true, "hp": 55.0, "pace": 0.88,
+			"notice": 14.0, "roam": 14.0, "leash": 70.0,
+			"drops": [["food", "", 1, 0.4]],
+			"look": {"tunic": Color(0.62, 0.34, 0.22), "hat": "coif",
+					"tunics": [Color(0.62, 0.34, 0.22), Color(0.30, 0.40, 0.52), Color(0.66, 0.54, 0.26),
+							Color(0.36, 0.45, 0.34), Color(0.52, 0.30, 0.34)],
+					"hats": ["coif", "none", "cap"]}},
+	"burgher": {"name": "un bourgeois", "temper": "meek", "resident": true, "hp": 60.0, "pace": 0.83,
+			"notice": 14.0, "roam": 14.0, "leash": 60.0,
+			"drops": [["bandage", "", 1, 0.3]],
+			"look": {"tunic": Color(0.28, 0.20, 0.42), "hat": "velvet",
+					"tunics": [Color(0.28, 0.20, 0.42), Color(0.56, 0.24, 0.14), Color(0.12, 0.36, 0.38),
+							Color(0.50, 0.40, 0.12), Color(0.34, 0.12, 0.22)],
+					"hats": ["velvet", "coif", "none", "cap"]}},
 	"militia": {"name": "un milicien", "temper": "guard", "climbs": true, "resident": true, "hp": 80.0, "pace": 0.92,
 			"notice": 28.0, "weapon": "spear", "armor": 1, "strength": 0.6, "grace": 0.5, "block": 0.25,
 			"roam": 22.0, "leash": 90.0,
@@ -196,6 +218,36 @@ const VILLAGERS := {
 	1: {"pauper": 2, "farmer": 3, "pedlar": 1},
 	2: {"farmer": 2, "pauper": 1, "militia": 3, "pedlar": 1},
 	3: {"merchant": 3, "soldier": 5},
+}
+## Les nouveaux venus : chaque village reçoit, en plus de ses habitants paisibles,
+## (« factor » - 1) fois autant de gens ordinaires (ni gardes, ni marchands, qui doubleraient
+## les étals et leur butin), pris dans la liste de son niveau, à tour de rôle. Le musicien
+## (« plays ») reste seul. Les gardes ne changent pas.
+const CIVILIANS := {"factor": 2.0}
+const NEWCOMERS := {
+	1: ["farmer", "pauper", "villager"],
+	2: ["farmer", "villager", "pauper"],
+	3: ["burgher", "burgher", "villager"],
+}
+
+## Gardes armés à distance : « share » des gardes d'un lieu (au moins un, sans en ajouter)
+## porte l'arme « weapon ». Clé : niveau du village, ou « castle » pour la garnison.
+const ARCHERS := {
+	2: {"weapon": "bow", "share": 0.34},
+	3: {"weapon": "crossbow", "share": 0.4},
+	"castle": {"weapon": "crossbow", "share": 0.5},
+}
+## Ce que change chaque arme à distance (de Rules.WEAPONS). « stats » remplace des valeurs
+## de KINDS : strength (part des dégâts), swing (élan et délai entre deux tirs, s), grace,
+## block. range : distance d'où il tire ; draw : secondes de bande ; spread : imprécision
+## (degrés) ; lead : part du déplacement de la cible qu'il devance ; drop : chance de
+## laisser l'arme.
+const RANGED := {
+	"bow": {"range": 26.0, "draw": 0.9, "spread": 3.0, "lead": 0.6, "drop": 0.7,
+			"stats": {"strength": 0.55, "swing": {"cooldown": 2.8}, "grace": 0.8, "block": 0.0}},
+	"crossbow": {"range": 30.0, "draw": 0.0, "spread": 2.5, "lead": 0.6, "drop": 0.7,
+			"stats": {"strength": 0.5, "swing": {"windup": 0.6, "cooldown": 4.0}, "grace": 0.8,
+					"block": 0.0}},
 }
 const INDOORS := 0.4            ## part des habitants paisibles qui se tiennent chez eux
 
