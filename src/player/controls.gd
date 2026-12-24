@@ -160,14 +160,27 @@ static func assign(action: String, slot: int, code: String) -> PackedStringArray
 				continue
 			for k in SLOTS:
 				if overlap(_bindings[other][k], code):
-					var free: bool = old != "" and not _bindings[other].any(
-							func(c: String) -> bool: return overlap(c, old))
+					# L'ancienne touche ne revient que si personne d'incompatible ne la porte
+					# (« ramasser » et « monter » se partagent E).
+					var free := old != "" and not _held_against(other, old, action, slot)
 					_bindings[other][k] = old if free else ""
 					if not other in moved:
 						moved.append(other)
 	_bindings[action][slot] = code
 	_apply()
 	return moved
+
+
+## Une action incompatible avec celle-ci (ou elle-même) a-t-elle déjà cette touche ?
+## La case en cours de changement ne compte pas.
+static func _held_against(action: String, code: String, changing: String, slot: int) -> bool:
+	for a: String in table():
+		if a != action and may_share(a, action):
+			continue
+		for k in SLOTS:
+			if (a != changing or k != slot) and overlap(_bindings[a][k], code):
+				return true
+	return false
 
 
 static func may_share(a: String, b: String) -> bool:

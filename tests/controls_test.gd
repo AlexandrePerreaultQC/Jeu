@@ -88,6 +88,14 @@ func _test_conflicts() -> void:
 	_check(Controls.binding("roll", 1) == "k:%d" % KEY_E or Controls.binding("roll", 1) == "",
 			"bouton latéral pris à rouler")
 	_check(not Controls.share_key("interact", "roll"), "bouton latéral en double")
+	# Déplacer « ramasser » ou « monter » ne donne E à personne tant que l'autre le garde.
+	for move: Array in [["interact", KEY_H], ["interact", KEY_C], ["interact", KEY_T], ["mount", KEY_C]]:
+		Controls.reset()
+		Controls.assign(move[0], 0, "k:%d" % move[1])
+		for action: String in Controls.table():
+			if not action in ["interact", "mount"]:
+				_check(Controls.binding(action, 0) != "k:%d" % KEY_E,
+						"%s mis sur une autre touche : %s reçoit E" % [move[0], action])
 	Controls.reset()
 	_check(Controls.binding("jump", 0) == "k:%d" % KEY_SPACE, "par défaut")
 
