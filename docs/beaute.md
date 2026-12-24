@@ -102,20 +102,52 @@ plusieurs heures et mesure la lisibilité d'un adversaire à 25 et 50 m.
 
 ## Niveaux d'affichage et ombres
 
-Écran de départ : « Affichage » (normal, léger, minimal) et « Ombres : oui / non », gardés
-dans `user://display.json` (ou `-- --affichage=minimal --ombres=non`). Sans choix des
-ombres, elles suivent le profil : « minimal » n'en a pas.
+Écran de départ : « Affichage » (normal, léger, minimal), gardé dans `user://display.json`
+(ou `-- --affichage=minimal`). **Tous les profils ont des ombres** : sans elles, un
+adversaire à l'ombre d'un mur ressort 12 à 40 % de plus. Le choix « Ombres : oui / non »
+reste dans le code, coupé par `ALLOW_NO_SHADOWS` (`display_settings.gd`) : à `false`, le
+bouton est caché, `--ombres=non` et le choix enregistré sont ignorés.
 
-« minimal » coupe en plus le lissage des bords (le poste le plus cher), calcule la 3D à 60 %,
-et reprend les coupes de « léger ». Personnages, arbres, buissons et herbes ne changent pas.
-Image médiane en rendu logiciel (1280x720, île 1) : normal 200 à 660 ms, léger 140 à
-440 ms, minimal 55 à 255 ms ; normal sans ombres 125 à 445 ms. Une vraie carte graphique
-donnera d'autres chiffres.
+| Profil | Ombres (portée, image) | Lissage | 3D |
+|---|---|---|---|
+| normal | 220 m, 4096, deux cartes | 4x | 100 % |
+| léger | 70 m, 4096, une carte | 4x | 75 % |
+| minimal | 70 m, 1024, une carte | aucun | 60 % |
 
-Sans ombres, `flat_sun` et `flat_ambient` (`sky_settings.gd`) rétablissent la clarté.
-Limite connue pour l'équité : un adversaire au pied d'un mur, côté ombre, se détache alors
-plus qu'avec les ombres (écart de luminance +12 à +40 % selon l'heure et la distance,
-`tools/capture_sky.gd -- --only=lisible`). Rien ne le compense sans assombrir toute l'image.
+« minimal » reprend les coupes de « léger ». Personnages, arbres, buissons et herbes ne
+changent pas.
+
+### Temps par image (rendu logiciel, 1280x720, île 1, `--mesure=60`)
+
+| Vue | normal | minimal | minimal sans ombres |
+|---|---|---|---|
+| plage | 453 ms | 186 à 209 ms | 188 ms |
+| forêt | 172 ms | 48 à 54 ms | 44 ms |
+| village | 557 ms | 180 à 216 ms | 187 ms |
+| combat | 452 ms | 184 à 191 ms | 161 ms |
+
+Les mesures varient d'environ 15 %. Avec une image d'ombres de 4096, « minimal » coûtait
+210 à 245 ms (forêt 73) ; la réduire à 512 ou raccourcir la portée à 50 m ne gagne rien de
+mesurable, et à 50 m les ombres s'effacent dès 40 m. Une vraie carte graphique donnera
+d'autres chiffres.
+
+### Lisibilité d'un adversaire (`capture_sky.gd -- --only=lisible --portees=25,50,75,100`)
+
+Somme des écarts de luminance des points qu'il couvre, normal puis minimal (île 1) :
+
+| Cas | 25 m | 50 m | 75 m | 100 m |
+|---|---|---|---|---|
+| midi | 53 / 56 | 16 / 18 | 0,6 / 0 | 0,7 / 0 |
+| soir | 37 / 32 | 9 / 10 | 0,1 / 0 | 0,1 / 0 |
+| nuit | 41 / 40 | 12 / 15 | 0,5 / 0 | 0,5 / 0 |
+| brume | 53 / 55 | 10 / 12 | 0,5 / 0 | 0,6 / 0 |
+| ombre d'un mur, midi | 49 / 52 | 12 / 11 | 5,6 / 10 | 2,7 / 5,1 |
+| ombre d'un mur, nuit | 25 / 27 | 7 / 8 | 3,8 / 5,8 | 1,4 / 1,1 |
+
+Jusqu'à 50 m, l'écart reste entre −13 et +22 %. Limite : à 75 et 100 m contre un mur à
+l'ombre, les quelques dizaines de points de l'adversaire sont plus francs en « minimal ».
+Cela vient surtout de l'absence de lissage et des 60 % : « normal » réglé ainsi donne 9,3 et
+4,4 à midi. « léger » n'y gagne rien (4,9 et 1,9 à midi, 3,5 et 1,0 la nuit).
 
 ## Où changer quoi
 

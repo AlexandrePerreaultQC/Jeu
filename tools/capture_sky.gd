@@ -2,7 +2,8 @@ extends "res://tools/capture_beauty.gd"
 ## Tournée de la lumière : mêmes cadrages à plusieurs heures et temps, pour comparer avant
 ## et après un changement du ciel. Ajoute une mesure de lisibilité : un adversaire posé à
 ## distance, avec puis sans lui, et l'écart de luminance des points qu'il couvre.
-## Mêmes options que capture_beauty.gd (« --out=captures/apres »).
+## Mêmes options que capture_beauty.gd (« --out=captures/apres »), plus « --portees=50,100 »
+## pour mesurer à d'autres distances que 25 et 50 m.
 
 const RANGES := [25.0, 50.0]
 const SIGHTS := {
@@ -51,15 +52,19 @@ func _legibility() -> void:
 	var spot := _flat(0.3)
 	var ahead := Vector3(-spot.x, 0, -spot.z).normalized()
 	var keep := _only
+	var ranges: Array = RANGES.duplicate()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--portees="):
+			ranges = Array(arg.get_slice("=", 1).split_floats(","))
 	for sight: String in SIGHTS:
-		for distance: float in RANGES:
+		for distance: float in ranges:
 			var side := ahead.cross(Vector3.UP)
 			var at := _ground(spot + ahead * distance + side * 1.5)
 			await _read_foe("lisible_%s_%d" % [sight, int(distance)],
 					"%s à %d m" % [sight, int(distance)], spot, ahead, at, SIGHTS[sight])
 	# Le même adversaire au pied d'un mur, du côté à l'ombre du soleil ou de la lune.
 	for sight: String in ["midi", "nuit"]:
-		for distance: float in RANGES:
+		for distance: float in ranges:
 			var found := _wall_shadow(SIGHTS[sight].hour, distance)
 			if found.is_empty():
 				print("LISIBLE ombre %s à %d m : aucun mur dégagé sur cette île" % [sight, int(distance)])

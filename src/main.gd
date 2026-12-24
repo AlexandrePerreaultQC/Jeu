@@ -270,6 +270,7 @@ func _show_menu(seed_value: int) -> void:
 
 
 ## « Affichage » (le profil) et, à côté, « Ombres » : gardés ensemble (display_settings.gd).
+## « Ombres » reste caché tant qu'on n'a pas le droit de les couper.
 func _add_display_buttons(box: VBoxContainer) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
@@ -283,6 +284,7 @@ func _add_display_buttons(box: VBoxContainer) -> void:
 		row.add_child(button)
 	display.custom_minimum_size = Vector2(420, 52)
 	shade.custom_minimum_size = Vector2(200, 52)
+	shade.visible = DisplaySettings.no_shadows_allowed
 	var refresh := func() -> void:
 		display.text = _quality_text()
 		shade.text = _shadows_text()

@@ -69,8 +69,14 @@ func _run() -> void:
 	for won: bool in [true, false]:
 		await _play(data, client_script, view_script, hud_script, won)
 	_display(data)
+	var settings: GDScript = load("res://src/view/display_settings.gd")
+	_check(not settings.ALLOW_NO_SHADOWS and settings.no_shadows_allowed == settings.ALLOW_NO_SHADOWS,
+			"le jeu livré ne permet pas de couper les ombres")
+	_shadows_locked()
+	settings.no_shadows_allowed = true
 	_shadows(data)
 	_display_buttons()
+	settings.no_shadows_allowed = settings.ALLOW_NO_SHADOWS
 	var failed := _failures > 0 or _errors.count > 0
 	print("view_test : %s (%d échec(s), %d erreur(s))" % ["ÉCHEC" if failed else "OK", _failures, _errors.count])
 	OS.remove_logger(_errors)
@@ -136,14 +142,39 @@ func _same_cover(data, settings: GDScript, island: GDScript) -> void:
 		view.free()
 
 
+## Sans le droit de couper les ombres : bouton caché, demandes et fichier ignorés.
+func _shadows_locked() -> void:
+	var settings: GDScript = load("res://src/view/display_settings.gd")
+	var path := "user://display_test.json"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string('{"quality":"minimal","shadows":"non"}')
+	file.close()
+	_check(settings.load_choice(path) == "minimal" and settings.load_shadows(path) == settings.AUTO,
+			"ombres coupées dans le fichier : ignoré")
+	DirAccess.remove_absolute(path)
+	_check(settings.clean_shadows("non") == settings.AUTO, "« --ombres=non » ignoré")
+	for key: String in settings.PRESETS:
+		_check(settings.PRESETS[key].shadows, "profil %s : ombres" % key)
+		_check(settings.has_shadows(key, settings.OFF) and settings.resolve(key, settings.OFF).shadows,
+				"profil %s : ombres impossibles à couper" % key)
+	var main: Node = load("res://src/main.gd").new()
+	var box := VBoxContainer.new()
+	main._add_display_buttons(box)
+	var buttons := box.find_children("*", "Button", true, false)
+	_check(buttons.size() == 2 and buttons[0].visible and not buttons[1].visible,
+			"bouton « Ombres » caché")
+	box.free()
+	main.free()
+
+
 ## Le choix des ombres, gardé à part du profil, et la lumière avec et sans elles.
 func _shadows(data) -> void:
 	var settings: GDScript = load("res://src/view/display_settings.gd")
 	var path := "user://display_test.json"
 	DirAccess.remove_absolute(path)
 	_check(settings.load_shadows(path) == settings.AUTO, "sans fichier : ombres selon le profil")
-	_check(settings.has_shadows("normal") and settings.has_shadows("leger")
-			and not settings.has_shadows("minimal"), "ombres par défaut : sauf en minimal")
+	_check(settings.PRESETS.keys().all(func(k: String) -> bool: return settings.has_shadows(k)),
+			"ombres par défaut dans tous les profils")
 	settings.save_choice("minimal", path, settings.ON)
 	_check(settings.load_choice(path) == "minimal" and settings.load_shadows(path) == settings.ON,
 			"profil et ombres gardés ensemble")
@@ -210,7 +241,7 @@ func _display_buttons() -> void:
 	var box := VBoxContainer.new()
 	main._add_display_buttons(box)
 	var buttons := box.find_children("*", "Button", true, false)
-	_check(buttons.size() == 2, "boutons « Affichage » et « Ombres »")
+	_check(buttons.size() == 2 and buttons[1].visible, "boutons « Affichage » et « Ombres »")
 	var display: Button = buttons[0]
 	var shade: Button = buttons[1]
 	_check(display.text == "Affichage : normal" and shade.text == "Ombres : oui", "textes de départ")
@@ -219,9 +250,11 @@ func _display_buttons() -> void:
 	shade.pressed.emit()
 	for k in settings.PRESETS.size() - 1:
 		display.pressed.emit()
-	_check(main.quality == "minimal" and shade.text == "Ombres : non", "minimal : sans ombres")
+	_check(main.quality == "minimal" and shade.text == "Ombres : oui", "minimal : avec ombres")
 	shade.pressed.emit()
-	_check(shade.text == "Ombres : oui" and main.shadows == settings.ON, "ombres remises en minimal")
+	_check(shade.text == "Ombres : non" and main.shadows == settings.OFF, "minimal : ombres coupées")
+	shade.pressed.emit()
+	_check(shade.text == "Ombres : oui" and main.shadows == settings.AUTO, "minimal : ombres remises")
 	box.free()
 	main.free()
 
