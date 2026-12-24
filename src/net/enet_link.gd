@@ -1,18 +1,61 @@
 extends RefCounted
-## Lien réseau du côté client : ENet, paquets var_to_bytes, jamais d'objets.
+## Lien réseau du côté client : ENet, paquets var_to_bytes, jamais d'objets. Avec un code
+## d'invitation : d'abord le certificat de l'hôte (secure.gd), puis la liaison chiffrée.
 
 const NetRules := preload("res://src/net/net_rules.gd")
+const Secure := preload("res://src/net/secure.gd")
+const Wire := preload("res://src/net/wire.gd")
 
 var failed := false ## connexion refusée ou perdue
+var why := ""       ## précision sur l'échec, pour l'écran
 
 var _peer: ENetMultiplayerPeer
+var _fetch: Secure.Fetch
+var _address := ""
+var _port := 0
+var _until := 0     ## instant d'abandon tant que la liaison n'est pas ouverte
+var _opened := false
+var _certificate: X509Certificate ## null en clair
+var _attempt_until := 0
+var retries := 0 ## liaisons recommencées avant d'aboutir
 var _waiting: Array[Dictionary] = [] ## gestes faits avant d'être connecté
 
 
+## En clair, sans code (serveur sans salle, tests).
 func connect_to(address: String, port: int) -> Error:
-	_peer = ENetMultiplayerPeer.new()
 	failed = false
-	var err := _peer.create_client(address, port)
+	why = ""
+	_address = address
+	_port = port
+	_until = Time.get_ticks_msec() + NetRules.CONNECT_MS
+	return _open()
+
+
+## invite : Invite.decode(code). « address » remplace celle du code (réseau local, Radmin).
+func connect_invite(invite: Dictionary, address := "", port := 0) -> Error:
+	failed = false
+	why = ""
+	_address = address if address != "" else str(invite.address)
+	_port = port if port > 0 else int(invite.port)
+	if _address == "":
+		failed = true
+		return ERR_INVALID_PARAMETER
+	_until = Time.get_ticks_msec() + NetRules.CONNECT_MS
+	_fetch = Secure.Fetch.new()
+	var err := _fetch.start(_address, _port + NetRules.CERT_PORT_OFFSET, invite.print)
+	if err != OK:
+		_fetch = null
+		failed = true
+	return err
+
+
+func _open() -> Error:
+	_peer = ENetMultiplayerPeer.new()
+	_attempt_until = Time.get_ticks_msec() + NetRules.ATTEMPT_MS
+	var err := _peer.create_client(_address, _port)
+	if err == OK and _certificate != null:
+		err = _peer.host.dtls_client_setup(NetRules.CERT_NAME,
+				TLSOptions.client(_certificate, NetRules.CERT_NAME))
 	if err != OK:
 		_peer = null
 		failed = true
@@ -29,35 +72,73 @@ func is_open() -> bool:
 
 func send(msg: Dictionary) -> void:
 	if not is_open():
-		if str(msg.get("k")) == "act" and _peer != null:
+		if str(msg.get("k")) == "act" and (_peer != null or _fetch != null):
 			_waiting.append(msg)
 		return
+	var move := str(msg.get("k")) == "move"
 	_peer.set_target_peer(MultiplayerPeer.TARGET_PEER_SERVER)
-	_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED \
-			if str(msg.get("k")) == "move" else MultiplayerPeer.TRANSFER_MODE_RELIABLE
+	# Les positions ont leur canal : un geste à renvoyer ne les retient pas.
+	_peer.transfer_channel = 1 if move else 0
+	_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED if move \
+			else MultiplayerPeer.TRANSFER_MODE_RELIABLE
 	_peer.put_packet(var_to_bytes(msg))
 
 
 func poll() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var now := Time.get_ticks_msec()
+	if _fetch != null:
+		_fetch.poll(now)
+		if _fetch.certificate != null:
+			_certificate = _fetch.certificate
+			_fetch.close()
+			_fetch = null
+			_until = now + NetRules.CONNECT_MS
+			_open()
+		elif now > _until:
+			_fail("Ce code ne correspond pas à la salle de cet hôte" if _fetch.wrong
+					else "Hôte injoignable : salle fermée, port non ouvert ou pare-feu")
+		return out
 	if _peer == null:
 		return out
-	_peer.poll()
-	while _peer.get_available_packet_count() > 0:
-		var msg: Variant = bytes_to_var(_peer.get_packet())
+	# Un chiffrement refusé éteint la liaison : ne plus la relever.
+	if _peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
+		_peer.poll()
+	while _peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED \
+			and _peer.get_available_packet_count() > 0:
+		var msg: Variant = Wire.unpack(_peer.get_packet())
 		if typeof(msg) == TYPE_DICTIONARY:
 			out.append(msg)
-	if _peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
-		failed = true
-		_peer = null
-	elif is_open():
+	var down := _peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED
+	if is_open():
+		if not _opened:
+			_opened = true
+			Wire.tune(_peer.get_peer(MultiplayerPeer.TARGET_PEER_SERVER)) # une fois reliés
 		for msg in _waiting:
 			send(msg)
 		_waiting.clear()
+	elif _opened:
+		if down:
+			_fail("")
+	elif now > _until:
+		_fail("Hôte injoignable : salle fermée, port non ouvert ou pare-feu")
+	elif down or now > _attempt_until:
+		retries += 1
+		_peer.close()
+		_open() # un paquet perdu ou dans le désordre peut faire échouer le chiffrement
 	return out
 
 
+func _fail(reason: String) -> void:
+	why = reason
+	failed = true
+	close()
+
+
 func close() -> void:
+	if _fetch != null:
+		_fetch.close()
+		_fetch = null
 	if _peer != null:
 		_peer.close()
 		_peer = null

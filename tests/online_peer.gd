@@ -9,6 +9,7 @@ const LIMIT_MS := 150000
 var _errors := ErrorCounter.new()
 var _role := "stayer"
 var _port := 7795
+var _code := ""
 var _main: Node
 var _start := 0
 
@@ -41,11 +42,13 @@ func _run() -> void:
 			_role = arg.substr(7)
 		elif arg.begins_with("--port="):
 			_port = arg.substr(7).to_int()
+		elif arg.begins_with("--code="):
+			_code = arg.substr(7)
 	_main = load("res://src/main.tscn").instantiate()
 	_main.ask_mode = true
 	root.add_child(_main)
 	await process_frame
-	_main.join_game("Pair " + _role, "127.0.0.1", _port)
+	_main.join_game("Pair " + _role, "127.0.0.1", 0, _code)
 	await _wait(func() -> bool: return _main.player != null and _main.client.time > 1.0, "partie")
 	if _main.client.names.size() != 3:
 		_end(false, "noms : %s" % _main.client.names)

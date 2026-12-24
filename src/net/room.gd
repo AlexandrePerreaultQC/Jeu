@@ -43,6 +43,7 @@ var mode := Rules.DEFAULT_MODE
 ## {id, peer, name, look, fighter, ready, wanted : profil demandé [nom, tenue], changed_at}
 var members: Array[Dictionary] = []
 var crowned := 0                    ## pair du gagnant précédent (couronne), 0 sinon
+var secret := ""                    ## secret du code d'invitation ; "" : entrée libre
 
 var _local: HostLink
 var _waiting := {}   ## pair -> instant de connexion, pas encore présenté
@@ -53,10 +54,13 @@ var _noted := false  ## le gagnant de cette partie est retenu
 var _last_id := 0    ## numéro du dernier membre entré (jamais réutilisé)
 var _dirty := false  ## la salle a changé depuis la dernière annonce
 var _announced_at := -NetRules.ANNOUNCE_MS
+var _bad := {}       ## adresse -> {count, until} : mauvais secrets
 
 
-func open(port := NetRules.DEFAULT_PORT) -> Error:
-	return listen(port, NetRules.MAX_PLAYERS - 1)
+## invite : {secret, identity} pour une salle chiffrée et fermée par un code.
+func open(port := NetRules.DEFAULT_PORT, invite := {}) -> Error:
+	secret = invite.get("secret", "")
+	return listen(port, NetRules.MAX_PLAYERS - 1, NetRules.SPARE, invite.get("identity", {}))
 
 
 func local_link() -> RefCounted:
@@ -78,7 +82,29 @@ func member(peer: int) -> Dictionary:
 
 
 func _accept(id: int) -> void:
+	if _blocked(_gates[id].address):
+		kick(id)
+		return
 	_waiting[id] = _now
+
+
+func _blocked(address: String) -> bool:
+	var seen: Dictionary = _bad.get(address, {})
+	return not seen.is_empty() and seen.count >= NetRules.BAD_CODES and _now < seen.until
+
+
+## Le secret du code, comparé sans indice de durée ; les échecs sont comptés par adresse.
+func _right_secret(from: int, key: Variant) -> bool:
+	var address: String = _gates[from].address
+	if typeof(key) == TYPE_STRING and not _blocked(address) and Secure.same(secret, key):
+		return true
+	var seen: Dictionary = _bad.get(address, {"count": 0, "until": 0})
+	if _now >= seen.until:
+		seen.count = 0
+	seen.count += 1
+	seen.until = _now + NetRules.BLOCK_MS
+	_bad[address] = seen
+	return false
 
 
 func poll(now := -1) -> void:
@@ -158,7 +184,10 @@ func _hello(from: int, msg: Dictionary) -> void:
 		return # déjà refusé
 	_waiting.erase(from)
 	var why := ""
-	if version != NetRules.PROTOCOL:
+	# Le secret d'abord : sans lui, on n'apprend rien de la salle.
+	if from != LOCAL and secret != "" and not _right_secret(from, msg.get("key")):
+		why = "code"
+	elif version != NetRules.PROTOCOL:
 		why = "version"
 	elif state != State.LOBBY:
 		why = "running"
@@ -338,13 +367,18 @@ func close() -> void:
 			_send(m.peer, {"k": "closed"})
 		for id: int in _gates.keys():
 			_peer.get_peer(id).peer_disconnect_later()
-		_peer.poll()
 		_peer.host.flush()
 	members.clear()
 	_waiting.clear()
 	_fighters.clear()
 	server = null
 	state = State.LOBBY
+	# Chacun doit avoir reçu « fermé » avant que la liaison chiffrée soit détruite : sinon
+	# l'invité ne voit qu'une coupure.
+	var until := Time.get_ticks_msec() + NetRules.CLOSE_MS
+	while _peer != null and not _gates.is_empty() and Time.get_ticks_msec() < until:
+		_peer.poll()
+		OS.delay_msec(10)
 	if _local != null:
 		_local.room = null
 	super.close()

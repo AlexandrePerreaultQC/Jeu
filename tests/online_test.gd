@@ -52,7 +52,8 @@ func _finish() -> void:
 func _spawn(role: String) -> void:
 	_pids[role] = OS.create_process(OS.get_executable_path(), ["--headless", "--path",
 			ProjectSettings.globalize_path("res://"), "--log-file", "user://pair_%s.log" % role,
-			"-s", "tests/online_peer.gd", "--", "--role=" + role, "--port=%d" % _port])
+			"-s", "tests/online_peer.gd", "--", "--role=" + role, "--port=%d" % _port,
+			"--code=" + _main.invite_code()])
 
 
 func _ended(role: String) -> void:

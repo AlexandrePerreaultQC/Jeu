@@ -1,35 +1,32 @@
 # Jouer à plusieurs (étape 5)
 
-Demande d'Alexandre : « héberger un serveur où des gens puissent se joindre dans un lobby ». Un joueur héberge, les autres le rejoignent. Aucun service externe, rien de payant, pas d'UPnP (le jeu ne touche jamais à la box).
+Demande d'Alexandre : « héberger un serveur où des gens puissent se joindre dans un lobby », sans que les autres installent quoi que ce soit, et de façon sécuritaire. Un joueur héberge (son PC est le serveur), les autres le rejoignent avec un **code d'invitation**. Aucun service externe, rien de payant. Guide pour les joueurs : [jouer-avec-amis.md](jouer-avec-amis.md).
 
-## En réseau local (même box ou même Wi-Fi)
+## Ce qui se passe
 
-1. L'hôte lance le jeu, choisit **H · Héberger en réseau**, tape son nom, garde le port 7777.
-2. La salle affiche son adresse, par exemple `192.168.1.20:7777`. Il la donne aux autres.
-3. Windows demande au premier lancement d'autoriser le jeu sur le réseau : accepter, réseau **privé**. Sans cela personne n'entre (à corriger dans « Pare-feu Windows Defender > Autoriser une application »).
-4. Les autres choisissent **N · Rejoindre une partie**, tapent leur nom et l'adresse (le port peut être omis s'il vaut 7777).
-5. Dans la salle : noms et apparences, mode Solo ou Duo (l'hôte), puis l'hôte **lance la partie**. 16 humains au plus ; les autres des 50 sont des bots. En duo, les joueurs sont associés dans l'ordre de la liste.
+1. **H · Héberger en réseau** : le jeu fabrique une clé, un certificat et un secret (en mémoire seulement, nouveaux à chaque salle), écoute les ports UDP **7777 et 7778** et demande à la box de les ouvrir (UPnP, dans un fil, bail de 6 h ; les box sans durée limitée reçoivent une redirection permanente). Ils sont refermés en fermant la salle ou le jeu ; après un plantage, au bout du bail (jamais pour une box sans bail : l'enlever à la main).
+2. La salle affiche le code (34 signes) et un bouton **Copier le code**. L'adresse du code est, dans l'ordre : celle saisie par l'hôte, l'adresse publique annoncée par la box (aucun service web tiers), l'adresse Radmin VPN (26.x), l'adresse du réseau local.
+3. **N · Rejoindre une partie** : nom, code collé. Le champ « Adresse » remplace celle du code (même réseau, Radmin).
+4. L'hôte lance la partie. 16 humains au plus (bots pour le reste), Solo ou Duo.
 
-## Par Internet
+Si la box ne suffit pas, l'écran dit pourquoi : UPnP désactivé ou absent, refus, port déjà attribué, adresse de la box privée ou en 100.64/10 (CGNAT ou double box). Recours : redirection manuelle des ports UDP 7777 **et** 7778 puis saisie de l'adresse publique ; en CGNAT, Radmin VPN.
 
-Rien n'est automatique. Il faut, chez l'hôte et à sa charge :
+## Ce qui est protégé, et ce qui ne l'est pas
 
-- dans la box, une **redirection du port UDP 7777** vers l'adresse locale de son ordinateur ;
-- donner aux autres son **adresse publique** (affichée par la box) ;
-- un abonnement avec une vraie adresse publique (certains, dits CGNAT, ne permettent aucune redirection ; un réseau privé virtuel comme un VPN de jeu est alors la seule voie).
-
-Ouvrir un port expose l'ordinateur : ne le faire que pour jouer avec des gens de confiance, et retirer la redirection ensuite. Les échanges ne sont pas chiffrés et il n'y a ni mot de passe ni liste d'exclusion.
+- Toute la partie et le secret passent en **DTLS** (ENet). Le certificat est public : il est servi en clair sur le port 7778, et l'invité ne l'accepte que si son empreinte (SHA-256, 64 bits) est celle du code, puis n'a confiance qu'en lui. Un intermédiaire ne peut ni lire ni se faire passer pour l'hôte, **à condition que le code lui-même n'ait pas été intercepté ou modifié** : le donner en message privé.
+- Sans le bon secret (40 bits), on n'entre pas ; cinq essais faux bloquent l'adresse cinq minutes.
+- Non protégé : qui a le code peut entrer et connaît l'adresse de l'hôte ; l'hôte voit celle des invités ; l'hôte peut tricher ; un malveillant qui connaît l'adresse peut encombrer le port (le jeu limite connexions et débit, pas le réseau) ; le serveur sans salle (`server_main.gd`, développement) reste en clair et sans code.
 
 ## Pendant et après la partie
 
 - La partie attend que chacun ait généré l'île (45 s au plus) ; les commandes sont bloquées pendant ce temps.
 - Dans la salle, l'hôte peut **expulser** un joueur (qui peut revenir : pas d'exclusion durable). Un nom ou une tenue ne change qu'une fois par seconde.
 - Si l'ordinateur de l'hôte se fige (jusqu'à 3 s), les joueurs ne sont pas ramenés en arrière.
-- Un joueur qui part (ou plante) est remplacé par un bot ; les autres en sont avertis. Une coupure brutale peut prendre jusqu'à 30 s à être vue.
+- Un joueur qui part (ou plante) est remplacé par un bot ; les autres en sont avertis. Une coupure brutale peut prendre de 30 à 60 s à être vue.
 - Arriver pendant une partie est refusé, avec la raison.
 - R : l'hôte ramène tout le monde à la salle ; un invité quitte. En pleine partie, deux appuis.
 - Après la victoire, retour à la salle au bout de 25 s. Le gagnant humain porte la couronne à la partie suivante.
-- L'hôte qui ferme : chacun revient à l'écran « Rejoindre » avec un message.
+- L'hôte qui ferme : chacun revient à l'écran « Rejoindre » avec un message (la fermeture attend au plus 0,7 s les accusés de réception).
 - En réseau, ni records ni défis (hors ligne seulement).
 
 ## Sécurité : le serveur ne croit rien
@@ -55,10 +52,17 @@ Ces contrôles de position valent aussi hors ligne : `tests/claims_test.gd` vér
 - L'invité fait confiance à l'hôte pour les messages de partie : un hôte trafiqué peut faire planter ses invités.
 - Deux joueurs avec des versions différentes : changer `PROTOCOL` (`net_rules.gd`) à chaque version incompatible, sinon ils se croient compatibles.
 
+## Internet : à-coups et débit
+
+- Au-delà de 256 octets, les messages de l'hôte sont comprimés (instantané le plus gros : environ 6,5 Ko, 1,2 Ko comprimé).
+- ENet ne jette plus de paquets quand le délai varie ; les positions ont leur propre canal (un geste à renvoyer ne les retient pas) ; un chiffrement qui échoue (paquets perdus) est recommencé.
+- Débit montant de l'hôte mesuré avec 7 invités : 0,5 Mbit/s dispersés, 0,7 Mbit/s regroupés, soit environ 100 kbit/s par invité (compter 1,5 Mbit/s à 15 invités, non mesuré).
+- Il n'y a **pas de compensation de latence** : le serveur juge les coups sur les positions qu'il a. Sur une cible qui bouge, il faut viser un peu devant, d'autant plus que la liaison est lente.
+
 ## Code
 
-`src/net/net_rules.gd` (tous les réglages), `codec.gd`, `names.gd`, `enet_host.gd` (transport et garde), `room.gd` (salle côté hôte), `room_client.gd` (côté joueur, hôte compris), `enet_link.gd`. Écrans : `src/ui/lobby_screen.gd` ; enchaînement : section « Réseau » de `src/main.gd`. Le serveur sans affichage `server_main.gd` reste disponible (voir `etape-2.md`), sans salle.
+`src/net/net_rules.gd` (tous les réglages), `invite.gd` (code), `secure.gd` (certificat et empreinte), `port_mapper.gd` (box), `wire.gd` (compression, réglages de liaison), `codec.gd`, `names.gd`, `enet_host.gd` (transport et garde), `room.gd` (salle côté hôte), `room_client.gd` (côté joueur, hôte compris), `enet_link.gd`. Écrans : `src/ui/lobby_screen.gd` ; enchaînement : section « Réseau » de `src/main.gd`. Options : `--code=…`, `--connect=adresse:port`.
 
-Tests : `tests/lobby_test.gd` (salle, pairs hostiles, murs, départs), `tests/online_test.gd` (trois processus passant par le jeu), `tests/claims_test.gd`. Images : `tools/capture_network.gd`.
+Tests : `tests/lobby_test.gd` (salle, pairs hostiles, murs, départs), `tests/invite_test.gd` (code, chiffrement, secret, fausse box), `tests/internet_test.gd` (partie entière à travers `tools/udp_relay.gd` : latence, gigue, pertes ; options pour durcir), `tests/online_test.gd` (trois processus passant par le jeu), `tests/claims_test.gd`. Images : `tools/capture_network.gd`.
 
-**Non essayé : deux ordinateurs distincts, Windows, l'exécutable exporté, Internet.** Tous les essais sont sur une seule machine Linux.
+**Non essayé : une vraie box (UPnP), deux ordinateurs distincts, Windows, l'exécutable sur Windows, le pare-feu, Radmin VPN, le vrai Internet.** Tous les essais sont sur une seule machine Linux.
