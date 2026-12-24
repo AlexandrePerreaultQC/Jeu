@@ -5,6 +5,7 @@ extends RefCounted
 ## La monture reste une créature : elle a sa vie et sa place dans la population. Montée,
 ## elle ne décide plus rien et suit son cavalier (Fighter.mount, Fighter.rider).
 
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
@@ -121,7 +122,8 @@ static func carry(sim: RefCounted, f: Fighter) -> void:
 
 static func _rideable(sim: RefCounted, pos: Vector3) -> bool:
 	return sim.data.height_at(pos.x, pos.z) >= sim.SWIM_Y and sim.ground.homes.at(pos.x, pos.z).is_empty() \
-			and not sim.ground.decks.raised(pos)
+			and not sim.ground.decks.raised(pos) \
+			and not (ThroneHall.inside(pos.x, pos.z) or ThroneHall.in_doorway(pos.x, pos.z))
 
 
 ## Facteur des dégâts de mêlée d'un combattant.

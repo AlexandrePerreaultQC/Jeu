@@ -32,7 +32,7 @@
 - **Discrétion** (fait, voir `monde.md`) : s'accroupir, se cacher dans les herbes, voler sans être vu.
 - **Météo, jour et nuit** (fait, voir `monde.md` et `traces.md`) : la nuit cache les joueurs et rend les loups plus dangereux ; la pluie efface les traces.
 - **Pistage** (fait, voir `traces.md`) : joueurs, chevaux et blessés laissent des traces.
-- **Boss du château** (fait, voir `creatures.md`) : seigneur et garde qui protègent le meilleur butin pendant la finale.
+- **Boss du château** (fait, voir `creatures.md`) : seigneur et garde qui attendent dans la salle du trône, sur le meilleur butin ; optionnel, et fait pour ne pas céder à « frapper et reculer ».
 - **Après la mort** (fait, voir `apres-mort.md`) : regarder la partie, statistiques, relancer vite.
 - **Apprentissage** (fait, voir `entrainement.md`) : courte zone d'entraînement (combat, chevaux, vol).
 - **Personnalisation** (fait, voir `personnalisation.md`) : tenues, blasons, couleurs de cheval, sans avantage au combat.
@@ -49,7 +49,7 @@ Ajouts suivants :
 Ajouts du 2026-12-22 (après-midi) :
 
 - **Viser** à l'arc et à l'arbalète, et **coups à la tête** plus forts (3, juste après le combat).
-- **Entrer dans les bâtiments** (fait pour les maisons, voir `monde.md` ; le donjon viendra avec le boss du château).
+- **Entrer dans les bâtiments** (fait pour les maisons, voir `monde.md`, et pour le donjon, salle du trône).
 - **Buissons** pour se cacher (fait, voir `monde.md`).
 - **Blocage** (3, fait dans le combat) : bloquer use doucement l'endurance ; sans bouclier, les dégâts sont réduits et l'endurance baisse ; une flèche arrêtée par un bouclier ne coûte presque rien.
 - **Lobby et serveur hébergé par un joueur** (5). Aucun hébergement payant n'est approuvé.

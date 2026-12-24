@@ -1,7 +1,7 @@
 extends RefCounted
 ## Réglages du jeu en réseau (docs/reseau.md). Que des données.
 
-const PROTOCOL := 7            ## à augmenter quand les messages ou les îles changent
+const PROTOCOL := 9            ## à augmenter quand les messages ou les îles changent
 const DEFAULT_PORT := 7777
 const MAX_PLAYERS := 16        ## humains, hôte compris ; les places restantes : des bots
 ## Places ENet en plus : refuser poliment, et surtout absorber les demandes de connexion

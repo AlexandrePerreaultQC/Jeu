@@ -77,7 +77,7 @@ func _process(delta: float) -> void:
 			_views[id].apply(info)
 			_coat(id, info)
 			continue
-		var view: Node3D = BossView.new() if Catalog.KINDS[info.kind].has("moves") \
+		var view: Node3D = BossView.new() if Catalog.KINDS[info.kind].has("figure") \
 				else ResidentView.new() if Catalog.is_resident(info.kind) else AnimalView.new()
 		view.delay = _client.view_delay
 		add_child(view)

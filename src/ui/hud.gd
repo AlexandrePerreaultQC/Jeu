@@ -61,7 +61,7 @@ const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir\n" \
 		+ "Échap : libérer la souris\n" \
 		+ "F1 : réduire"
 ## Coup porté sur un mini-boss de hors de son repaire (BossCatalog.OUTSIDE_FACTOR).
-const WARDED := "Son repaire le protège : entrez pour le blesser vraiment"
+const WARDED := "Protégé de dehors : entrez pour le blesser vraiment"
 ## Sous les emplacements, instrument en main : des lignes courtes, pas plus larges qu'eux.
 const SONG_PLAYING := "« %s »\nClic gauche : arrêter"
 const SONG_IDLE := "Clic gauche : jouer\n(on vous entend de loin)"
@@ -216,6 +216,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
 		client.heal_refused.connect(_on_heal_refused)
 		client.boss_warded.connect(func() -> void: _call(WARDED, TEXT))
+		client.boss_yielded.connect(func() -> void: _announce(Catalog.CASTLE.yield_announce, GOLD))
 
 
 func _label(font_size: int, color := Color.WHITE) -> Label:

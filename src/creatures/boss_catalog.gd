@@ -9,7 +9,12 @@ extends RefCounted
 ## count : autant de cibles au plus).
 ## windup : annonce (s) ; recover : il reste planté ensuite, c'est le moment de frapper.
 ## cooldown (s) ; near et far : distances à la cible où il y pense (m).
-## effect : « dash » (il fonce au bout de la ligne), « blink » (il disparaît et reparaît loin).
+## effect : « dash » (il fonce au bout de la ligne), « blink » (il disparaît et reparaît loin),
+## « leap » (il bondit au milieu de la zone visée).
+## then : attaque enchaînée sans répit.
+## lunge : au lancement, il avance d'autant vers sa cible (sans la dépasser).
+## cling : la cible est restée à moins de `far` depuis tant de secondes : elle passe avant.
+## chain : ne se lance que par enchaînement.
 ## sight : un mur entre lui et la victime la protège. falls : ce qu'on voit tomber du ciel
 ## (view/boss_view.gd).
 
@@ -37,10 +42,34 @@ const MOVES := {
 			"recover": 1.2, "cooldown": 3.0, "near": 0.0, "far": 5.0, "cause": "cleave", "sight": true},
 	"knight_javelin": {"shape": "circle", "at": "target", "radius": 2.6, "count": 2, "windup": 1.1,
 			"recover": 1.0, "cooldown": 6.0, "near": 8.0, "far": 60.0, "cause": "javelin", "falls": "spear"},
+	# Le seigneur : trois coups qui avancent, un bond et une charge qui rattrapent qui
+	# s'éloigne, un fracas autour de lui contre qui reste collé.
+	"lord_slash": {"shape": "cone", "at": "self", "radius": 3.8, "angle": 55.0, "windup": 0.65,
+			"recover": 0.0, "cooldown": 3.0, "near": 0.0, "far": 6.0, "cause": "lord_slash",
+			"sight": true, "lunge": 2.5, "then": "lord_backslash"},
+	"lord_backslash": {"shape": "cone", "at": "self", "radius": 3.8, "angle": 55.0, "windup": 0.55,
+			"recover": 0.0, "cooldown": 0.0, "near": 0.0, "far": 6.0, "cause": "lord_slash",
+			"sight": true, "lunge": 2.5, "then": "lord_finisher", "chain": true},
+	"lord_finisher": {"shape": "cone", "at": "self", "radius": 4.4, "angle": 70.0, "windup": 0.8,
+			"recover": 1.6, "cooldown": 0.0, "near": 0.0, "far": 6.0, "cause": "lord_finisher",
+			"sight": true, "lunge": 3.0, "chain": true},
+	"lord_leap": {"shape": "circle", "at": "target", "radius": 3.6, "count": 1, "windup": 0.85,
+			"recover": 1.2, "cooldown": 4.5, "near": 5.0, "far": 40.0, "effect": "leap",
+			"cause": "lord_leap"},
+	"lord_charge": {"shape": "line", "at": "self", "length": 24.0, "width": 3.0, "windup": 0.8,
+			"recover": 1.3, "cooldown": 5.0, "near": 5.0, "far": 40.0, "effect": "dash",
+			"cause": "lord_charge", "sight": true},
+	"lord_quake": {"shape": "circle", "at": "self", "radius": 5.0, "windup": 0.95, "recover": 1.4,
+			"cooldown": 7.0, "near": 0.0, "far": 3.2, "cling": 2.0, "cause": "lord_quake",
+			"sight": true},
 }
 
 const RAGE_UNDER := 0.5     ## sous cette part de vie, il enchaîne plus vite
 const RAGE_COOLDOWN := 0.65 ## facteur des délais entre deux attaques
+## Rage d'un boss « fierce » (creature_catalog.gd) : il court aussi plus vite et annonce
+## ses coups moins longtemps.
+const RAGE_PACE := 1.12
+const RAGE_WINDUP := 0.85
 const RESET_SECONDS := 20.0 ## sans combat ni coup reçu : il reprend toute sa vie
 ## Un coup porté de hors du repaire (à plus de `den` m de son centre, creature_catalog.gd)
 ## ne fait que cette part de ses dégâts ; le tireur en est averti.

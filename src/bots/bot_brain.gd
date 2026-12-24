@@ -13,6 +13,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Teamwork := preload("res://src/bots/teamwork.gd")
 const Tracker := preload("res://src/bots/tracker.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW }
 enum Move { NONE, DIRECT, PATH, FIELD, CLIMB }
@@ -30,8 +31,9 @@ const EARLY_FLEE := 30.0      ## rupture du combat en début de partie, même sa
 const CAMP_HP := 80.0        ## vie qu'il faut pour se risquer près de bandits
 const CAMP_GEAR := 3         ## et niveaux d'armure et de bouclier réunis
 const CAMP_DANGER := 26.0    ## rayon autour d'un bandit où un bot faible ne va rien chercher
-const BOSS_HP := 35.0        ## vie et armure qu'il faut pour affronter la garnison du château
-const BOSS_ARMOR := 1
+const BOSS_HP := 70.0        ## vie et armure qu'il faut pour affronter la garnison du château
+const BOSS_ARMOR := 2
+const BOSS_SKILL := 0.5      ## niveau d'où l'on entre de soi-même dans la salle du trône
 const BOSS_CORNERED := 3.0   ## plus près, trop tard pour fuir : on se bat
 ## Mini-boss : ce qu'il faut pour s'y frotter, et pour venir au bruit d'un combat.
 const LAIR_HP := 60.0
@@ -380,6 +382,8 @@ func on_warn(sim: MatchSim, zones: Array, seconds: float) -> void:
 ## Le fracas d'un combat de boss : un bot en état, libre et assez hardi vient s'en mêler.
 func on_din(sim: MatchSim, at: Vector3) -> void:
 	var spot := _flat(at)
+	if ThroneHall.inside(spot.x, spot.y) and not _fit_for_lord():
+		return
 	if _enemy != null or team.leader != null or _skill < DIN_SKILL or not _armed() \
 			or f.hp < DIN_HP or f.armor < LAIR_ARMOR or _flat(f.pos).distance_to(spot) > DIN_REACH \
 			or spot.length() > _safe_radius(sim, _flat(f.pos)):
@@ -611,7 +615,9 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 		return
 
 	# La garnison du château : pas en état, on l'évite.
-	if _enemy != null and gap > BOSS_CORNERED and _shuns(_enemy):
+	# De la salle du trône on ressort toujours : sa garnison ne suit pas au-dehors.
+	if _enemy != null and _shuns(_enemy) and (gap > BOSS_CORNERED
+			or (_enemy.kind != "" and _enemy.stats.has("domain"))):
 		_flee(sim, nav, pos, _flat(_enemy.pos))
 		return
 
@@ -706,9 +712,27 @@ func _shuns(other: Fighter) -> bool:
 		return false
 	if other.stats.get("outlaw", false):
 		return _frail()
-	if other.stats.has("moves"):
-		return f.hp < LAIR_HP or f.armor < LAIR_ARMOR or not _armed()
-	return other.stats.has("domain") and (f.hp < BOSS_HP or f.armor < BOSS_ARMOR or not _armed())
+	if other.stats.has("domain"):
+		return not _fit_for_lord()
+	return other.stats.has("moves") and (f.hp < LAIR_HP or f.armor < LAIR_ARMOR or not _armed())
+
+
+## En état d'affronter le seigneur et sa garde.
+func _fit_for_lord() -> bool:
+	return f.hp >= BOSS_HP and f.armor >= BOSS_ARMOR and _armed()
+
+
+## La garnison tient-elle encore la salle du trône ?
+static func _hall_held(sim: MatchSim) -> bool:
+	for c in sim.population.casters:
+		if c.alive and c.stats.has("domain"):
+			return true
+	return false
+
+
+## Ce point est dans la salle tenue, et l'on n'est pas de taille à y entrer.
+func _barred(sim: MatchSim, p: Vector2) -> bool:
+	return ThroneHall.inside(p.x, p.y) and not _fit_for_lord() and _hall_held(sim)
 
 
 ## Trop faible pour des bandits : blessé, désarmé, ou mal protégé.
@@ -751,6 +775,9 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 		reach = maxf(reach, 30.0)
 	var near := sim.fighters_near(f.pos, reach)
 	for c in sim.population.near(f.pos, SIGHT):
+		# De dehors, rien n'atteint la garnison : inutile de la viser par la porte.
+		if c.stats.has("domain") and not ThroneHall.inside(pos.x, pos.y):
+			continue
 		# Une créature n'est un ennemi que si elle attaque, ou si elle va le faire.
 		if c.foe == f.id or (team.leader != null and c.foe == team.leader.id) \
 				or (c.stats.temper == "hunter" and c.pos.distance_to(f.pos) < BEAST_SIGHT) \
@@ -958,6 +985,11 @@ func _go_center(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 	if _detouring(sim):
 		return
 	if nav.gates_open:
+		# Tant que la brume laisse la cour, qui n'est pas de taille n'entre pas dans la salle.
+		if float(sim.mist.radius) > float(Catalog.CASTLE.yield_radius) and _barred(sim, Vector2.ZERO):
+			var side := roundi(pos.angle() / (PI * 0.5))
+			_field(Vector2(NavGrid.COURT, 0).rotated(side * PI * 0.5))
+			return
 		_field(Vector2.ZERO)
 		# Dans la cour, la brume presse : droit vers le milieu.
 		if maxf(absf(pos.x), absf(pos.y)) < 45.0 and nav.straight_clear(pos, pos * 0.7):
@@ -982,6 +1014,11 @@ func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
 				and sim.rng.randf() < FLEE_ROLL:
 			_roll_away(sim, nav, threat, [0.0, 0.6, -0.6])
 	var away := (pos - threat).normalized()
+	# Chassé de la salle du trône : on ressort par la porte, la garnison ne suit pas.
+	if _enemy != null and _enemy.kind != "" and _enemy.stats.has("domain") \
+			and ThroneHall.inside(pos.x, pos.y) and float(sim.mist.radius) > ThroneHall.porch().length() \
+			and _approach(nav, pos, ThroneHall.porch()):
+		return
 	if team.leader != null:
 		var to := _flat(team.leader.pos) - pos
 		if to.length() > Teamwork.FOLLOW_NEAR and to.normalized().dot(away) > -0.3 \
@@ -1093,7 +1130,7 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> bool:
 			if _ignored.get(candidate.id, 0.0) > sim.time or not team.may_take(candidate):
 				continue
 			var p := _flat(candidate.pos)
-			if p.length() > safe \
+			if p.length() > safe or _barred(sim, p) \
 					or (_frail() and sim.population.outlaws_near(p, CAMP_DANGER)):
 				continue
 			var score := _worth(candidate) / (pos.distance_to(p) + 6.0)
@@ -1142,15 +1179,21 @@ func _travel(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> void:
 	if nav.gates_open:
 		if _hunt(sim, nav, pos, 80.0, safe):
 			return
+		# Les mieux armés vont défier le seigneur.
+		if _skill >= BOSS_SKILL and _fit_for_lord() and _hall_held(sim) \
+				and pos.length() < 70.0 and not ThroneHall.inside(pos.x, pos.y, 4.0):
+			if not _approach(nav, pos, ThroneHall.threshold()):
+				_field(Vector2.ZERO)
+			return
 		var court := Vector2(0, NavGrid.COURT).rotated(_patrol % 4 * PI * 0.5)
 		if maxf(absf(pos.x), absf(pos.y)) >= 50.0:
-			_field(Vector2.ZERO)
+			_field(court)
 			return
 		# Ronde autour du donjon, pour trouver les autres.
 		if pos.distance_to(court) < 8.0:
 			_patrol = (_patrol + 1) % 8
 		elif not _approach(nav, pos, court):
-			_field(Vector2.ZERO)
+			_field(court)
 		return
 
 	var villages := sim.data.villages
@@ -1343,7 +1386,7 @@ func _hunt(sim: MatchSim, nav: NavGrid, pos: Vector2, reach: float, safe: float)
 	var best := INF
 	for other in sim.fighters_near(f.pos, reach):
 		if other == f or Fighter.allied(f, other) or _ignored.get(-other.id, 0.0) > sim.time \
-				or _gave_up(sim, other):
+				or _gave_up(sim, other) or _barred(sim, _flat(other.pos)):
 			continue
 		var dist := pos.distance_to(_flat(other.pos))
 		if dist < best and _flat(other.pos).length() < safe \

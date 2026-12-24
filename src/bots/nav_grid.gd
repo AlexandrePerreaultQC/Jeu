@@ -8,17 +8,19 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const Homes := preload("res://src/world/homes.gd")
 const Decks := preload("res://src/world/decks.gd")
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
 
 const MAX_FIELDS := 24
-const COURT := 24.0      ## points de la cour visés, sur les axes, hors du donjon
+const COURT := 28.0      ## points de la cour visés, sur les axes, hors du donjon
 const DOOR_REACH := 9.0  ## au plus près, on vise la porte sans repasser par la grille
 const END_REACH := 6.0   ## dernier pas hors grille vers le point demandé
 const NOOK_STEP := 0.2    ## pas de recherche pour sortir d'un recoin de maison
 const KEY_COURT := -2    ## champ vers la cour du château (4 sources)
 const KEY_GATES := -3    ## champ vers les quatre portes, gardé hors des 24
+const KEY_HALL := -4     ## champ vers le milieu de la salle du trône
 
 var data: IslandData
 var gates_open := false
@@ -122,6 +124,7 @@ func open_gates() -> void:
 	for d: float in [52.0, 56.0]:
 		for p: Vector2 in [Vector2(0, d), Vector2(d, 0), Vector2(0, -d), Vector2(-d, 0)]:
 			passage.append(data.index_at(p.x, p.y))
+	passage.append(data.index_at(0.0, ThroneHall.HALF + ThroneHall.WALL * 0.5))
 	for c in passage:
 		_blocked[c] = 0
 		_walk[c] = 1
@@ -137,6 +140,7 @@ func open_gates() -> void:
 			_fields.erase(key)
 	_building = false
 	_pending.erase(KEY_COURT)
+	_pending.erase(KEY_HALL)
 
 
 func is_walkable(cell: int) -> bool:
@@ -231,7 +235,7 @@ func ready_field(target: Vector2) -> PackedInt32Array:
 	if _fields.has(key):
 		return _fields[key]
 	if not _pending.has(key):
-		if key == KEY_COURT:
+		if key == KEY_COURT or key == KEY_HALL:
 			# La cour passe devant : à l'ouverture, tout le monde l'attend.
 			_building = false
 			_pending.push_front(key)
@@ -255,6 +259,8 @@ func advance(budget: int) -> void:
 
 
 func _key(target: Vector2) -> int:
+	if ThroneHall.inside(target.x, target.y):
+		return KEY_HALL
 	if _in_castle(target):
 		return KEY_COURT
 	var c := nearest_walkable(target)
@@ -278,6 +284,8 @@ func _start(key: int) -> void:
 	elif key == KEY_COURT:
 		seeds = PackedVector2Array([Vector2(0, COURT), Vector2(COURT, 0),
 				Vector2(0, -COURT), Vector2(-COURT, 0)])
+	elif key == KEY_HALL:
+		seeds = PackedVector2Array([Vector2.ZERO])
 	else:
 		seeds = PackedVector2Array([data.cell_pos(key)])
 	for p in seeds:

@@ -18,6 +18,7 @@ const FAR := IslandData.FAR
 
 const STEP := 4                       ## la grille grossière saute 4 points (16 m)
 const CN := (N - 1) / STEP + 1
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 const CASTLE_FLAT := 85.0
 const SPAWN_COUNT := 50
 const RIVER_DEPTH := 1.0
@@ -566,7 +567,8 @@ func _place_castle() -> void:
 					Vector3(wing, 11, 4), y)
 		_add_building("castle_gate", out * half, rot, Vector3(14, 14, 6), y)
 		_add_building("castle_tower", (out + along) * half, rot, Vector3(12, 18, 12), y)
-	_add_building("castle_keep", Vector2.ZERO, 0.0, Vector3(30, 26, 30), y)
+	_add_building("castle_keep", Vector2.ZERO, 0.0,
+			Vector3(ThroneHall.OUTER * 2.0, ThroneHall.HEIGHT, ThroneHall.OUTER * 2.0), y)
 
 
 func _place_houses() -> void:
@@ -1061,6 +1063,9 @@ func _mark_blocked() -> void:
 	for b in d.buildings:
 		if b.kind == "field":
 			continue
+		if b.kind == "castle_keep":
+			_mark_hall()
+			continue
 		var solid := not (BuildingPlan.enterable(b.kind) or BuildingPlan.is_prop(b.kind))
 		var p := Vector2(b.pos.x, b.pos.z)
 		var half := Vector2(b.size.x, b.size.z) * 0.5 + Vector2(0.6, 0.6)
@@ -1092,6 +1097,16 @@ func _mark_blocked() -> void:
 		_for_cells(centre, reach + CELL, func(i: int, _dist: float) -> void:
 			if d.cell_pos(i).distance_to(centre) < reach:
 				d.blocked[i] = 1)
+
+
+## La salle du trône est creuse : seules les cases de ses murs (porte close comprise) sont
+## pleines.
+func _mark_hall() -> void:
+	_for_cells(Vector2.ZERO, ThroneHall.OUTER * 1.5 + CELL, func(i: int, _dist: float) -> void:
+		var p := d.cell_pos(i)
+		var out := maxf(absf(p.x), absf(p.y))
+		if out > ThroneHall.HALF and out < ThroneHall.OUTER + 0.6:
+			d.blocked[i] = 1)
 
 
 ## Une maison à ailes dont la cour est enfermée par ses voisines n'aurait pas d'accès : elle

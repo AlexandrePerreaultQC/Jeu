@@ -3,6 +3,7 @@ extends "res://src/view/fighter_view.gd"
 ## distinguent au premier coup d'œil des joueurs et des bots (bonnet pointu ou cimier).
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const ZoneMarks := preload("res://src/view/zone_marks.gd")
 
 const STRAW := Color(0.88, 0.74, 0.40)
 const HAIR := Color(0.27, 0.17, 0.10)
@@ -18,15 +19,13 @@ const GAZE_SECONDS := 0.3   ## sans rappel, il reprend son cap
 const HEAD_HEIGHT := 1.85
 
 const BAR := 10 ## crans de la barre de vie du seigneur
-const TELL := Color(1.0, 0.16, 0.08, 0.38)
 
 var _kind := ""
 var _variant := 0          ## tenue : couleur et coiffure, d'après son numéro
 var _hat := "none"
 var _quiver := false       ## un carquois au dos : c'est un tireur
 var _bar: Label3D          ## nom et vie d'un « boss »
-var _tell: MeshInstance3D  ## zone que le coup en préparation va balayer
-var _tell_left := 0.0
+var _marks := ZoneMarks.new() ## zones des attaques annoncées (boss)
 var _gaze := Vector3.ZERO
 var _gaze_left := 0.0
 var _turn := 0.0            ## écart actuel du corps au cap
@@ -48,6 +47,7 @@ func setup(info: Dictionary) -> void:
 	var dressed := info.duplicate()
 	dressed["tunic"] = tunics[tunic]
 	super.setup(dressed)
+	add_child(_marks)
 	anim.slow_windup = Catalog.KINDS[_kind].get("swing", {}).get("windup", 0.0)
 	scale = Vector3.ONE * float(Catalog.KINDS[_kind].look.get("scale", 1.0))
 
@@ -99,25 +99,18 @@ func _show_health(share: float) -> void:
 	_bar.text = "%s\n%s%s" % [Catalog.title(_kind), "■".repeat(full), "□".repeat(BAR - full)]
 
 
-## Le coup du seigneur s'annonce au sol pendant tout son élan.
-func play_attack(attack_weapon: String) -> void:
-	super.play_attack(attack_weapon)
-	if dying or not Catalog.KINDS[_kind].look.get("telegraph", false):
+## Une attaque de boss s'annonce : la zone au sol, et le bras qui arme jusqu'à l'impact.
+func play_warn(move: String, zones: Array, seconds: float) -> void:
+	if dying:
 		return
-	var arm: Dictionary = Rules.WEAPONS[attack_weapon]
-	if _tell == null:
-		_tell = MeshInstance3D.new()
-		_tell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_tell)
-	_tell.mesh = _sector((float(arm.range) + float(Catalog.KINDS[_kind].girth)) / scale.x,
-			deg_to_rad(float(arm.angle)))
-	_tell.visible = true
-	_tell_left = anim.windup()
+	anim.slow_windup = seconds
+	super.play_attack(weapon)
+	_marks.show_zones(move, zones, seconds)
 
 
-## Vrai tant que la zone est au sol.
+## Vrai tant qu'une zone est au sol.
 func telling() -> bool:
-	return _tell != null and _tell.visible
+	return _marks.busy()
 
 
 func _process(delta: float) -> void:
@@ -128,37 +121,13 @@ func _process(delta: float) -> void:
 			if _lift > 0.0:
 				_rig.position.y = _lift
 			_far.position.y = _lift
-	if _tell_left > 0.0:
-		_tell_left -= delta
-		if _tell_left <= 0.0 or dying:
-			_tell_left = 0.0
-			_tell.visible = false
 
 
 func play_death() -> void:
 	super.play_death()
 	if _bar != null:
 		_bar.visible = false
-	if _tell != null:
-		_tell.visible = false
-
-
-## Secteur à plat, pointé vers l'avant (-Z).
-static func _sector(radius: float, half: float) -> ArrayMesh:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = TELL
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(mat)
-	for k in 12:
-		st.add_vertex(Vector3(0, 0.06, 0))
-		for edge in 2:
-			var a := lerpf(-half, half, (k + edge) / 12.0)
-			st.add_vertex(Vector3(sin(a) * radius, 0.06, -cos(a) * radius))
-	return st.commit()
+	_marks.clear()
 
 
 func _set_armor(level: int) -> void:

@@ -190,6 +190,11 @@ const WEAPONS := {
 ## Attaques des mini-boss (creatures/boss_catalog.gd) : ce ne sont pas des armes, on ne les
 ## tient pas. crush : ce qu'elles coûtent au bouclier ; unblockable : à esquiver.
 const ATTACKS := {
+	"lord_slash": {"name": "Lame du seigneur", "damage": 22.0, "speed": 0.0, "crush": 1.0},
+	"lord_finisher": {"name": "Coup de grâce du seigneur", "damage": 30.0, "speed": 0.0, "crush": 1.6},
+	"lord_leap": {"name": "Bond du seigneur", "damage": 38.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
+	"lord_charge": {"name": "Charge du seigneur", "damage": 34.0, "speed": 0.0, "crush": 2.0},
+	"lord_quake": {"name": "Fracas du seigneur", "damage": 36.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
 	"troll_slam": {"name": "Écrasement du troll", "damage": 55.0, "speed": 0.0, "crush": 2.5, "unblockable": true},
 	"troll_sweep": {"name": "Revers du troll", "damage": 34.0, "speed": 0.0, "crush": 1.6},
 	"troll_rock": {"name": "Rocher du troll", "damage": 40.0, "speed": 0.0, "crush": 1.5, "unblockable": true},
@@ -202,7 +207,7 @@ const ATTACKS := {
 	"javelin": {"name": "Javelot du chevalier", "damage": 30.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
 }
 
-## Clés : -1 près d'un départ, 1 à 3 niveau du village, 4 cour du château.
+## Clés : -1 près d'un départ, 1 à 3 niveau du village, 4 salle du trône.
 ## « supplies » : poids de chaque objet de soin quand le tirage donne un soin.
 ## « count » : objets posés au sol ; les coffres en ajoutent (chests.gd).
 const LOOT := {

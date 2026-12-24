@@ -26,8 +26,6 @@ const KEEP_MIN := 12.0        ## portée de vue au moins aussi grande pour garde
 const GRUDGE_SECONDS := 6.0   ## temps pendant lequel un coup reçu appelle une riposte
 const BLOCK_REACH := 4.0      ## il lève sa garde contre un coup parti de moins loin
 const STRAY_FACTOR := 1.5     ## à plus de `roam` fois ceci de chez lui, il rentre
-const TOUCHING := 6.0         ## la garnison riposte à qui est si près, même hors de la cour
-const COVER_SECONDS := 6.0
 const HOP := 15.0             ## bond vers la maison quand aucun chemin court n'y mène
 const CLIMB_SLACK := 0.1       ## sur les marches, un point n'est atteint que de tout près
 const CLIMB_JOIN := 2.0        ## à cette distance d'un escalier, on le vise précisément
@@ -56,16 +54,11 @@ static func _flat(p: Vector3) -> Vector2:
 
 func think(c: Creature) -> void:
 	var foe := _keep_foe(c)
-	if c.stats.has("domain"):
-		var hitter := _recent_hitter(c)
-		if hitter != null and hitter != foe:
-			if not _engages(c, hitter):
-				if foe == null and c.stats.has("cover"):
-					c.fear = _flat(hitter.pos)
-					c.fear_until = _sim.time + COVER_SECONDS
-			elif foe != null and _can_strike(c, hitter) and not _can_strike(c, foe):
-				_attack(c, hitter) # il se retourne contre qui le frappe dans le dos
-				foe = hitter
+	if c.stats.has("reset"):
+		if c.foe != 0:
+			c.fought_at = _sim.time
+		elif _sim.time - c.fought_at > float(c.stats.reset):
+			c.hp = c.stats.hp
 	if foe == null and _sim.time >= Rules.TRUCE:
 		foe = _find_foe(c)
 		if foe != null:
@@ -81,9 +74,7 @@ func think(c: Creature) -> void:
 	if c.stats.has("post"):
 		_watch_room(c, threat)
 	if _sim.time < c.fear_until:
-		if c.stats.has("cover"):
-			_take_cover(c)
-		elif c.stats.has("post"):
+		if c.stats.has("post"):
 			_shelter(c)
 		else:
 			_flee(c)
@@ -115,21 +106,11 @@ func _keep_foe(c: Creature) -> Fighter:
 	return null
 
 
-## La garnison ne s'en prend qu'à qui est dans la cour, ou tout contre elle, et
-## seulement une fois les portes ouvertes.
+## La garnison ne s'en prend qu'à qui est entré dans la salle du trône.
 func _engages(c: Creature, f: Fighter) -> bool:
 	if not c.stats.has("domain"):
 		return true
-	if not _sim.ground.gates_open:
-		return false
-	return maxf(absf(f.pos.x), absf(f.pos.z)) <= float(c.stats.domain) \
-			or c.pos.distance_to(f.pos) < TOUCHING
-
-
-## Derrière le donjon, à l'opposé du tireur.
-func _take_cover(c: Creature) -> void:
-	c.hurry = true
-	_go(c, -c.fear.normalized() * float(c.stats.cover))
+	return _sim.ground.gates_open and maxf(absf(f.pos.x), absf(f.pos.z)) <= float(c.stats.domain)
 
 
 ## Un garde et un hors-la-loi : il le cherche sans avoir besoin de le voir.
@@ -352,6 +333,9 @@ func _stroll(c: Creature) -> void:
 	c.hurry = false
 	if not c.deals.is_empty() and _serve(c):
 		return
+	if c.stats.has("still"):
+		_stand_guard(c)
+		return
 	if c.stats.has("post"):
 		_keep_post(c)
 		return
@@ -380,6 +364,16 @@ func _stroll(c: Creature) -> void:
 		if _nav.straight_clear(pos, target):
 			_set_path(c, PackedVector2Array([target]))
 			return
+
+
+## Regagne sa place et y attend, tourné vers la porte (+z).
+func _stand_guard(c: Creature) -> void:
+	if _flat(c.pos).distance_to(c.home) > POST_SLACK:
+		if c.path_at >= c.path.size():
+			_go(c, c.home)
+		return
+	_stop(c)
+	c.heading = PI
 
 
 ## Un marchand s'arrête et se tourne vers qui s'approche à pied.

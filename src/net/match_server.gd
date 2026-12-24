@@ -20,7 +20,7 @@ const BossCatalog := preload("res://src/creatures/boss_catalog.gd")
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
-const PUBLIC_EVENTS := ["died", "gates", "over", "crown"]
+const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield"]
 const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused", "warded"]
 
 var sim: MatchSim
