@@ -10,6 +10,7 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const Creature := preload("res://src/creatures/creature.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Archery := preload("res://src/creatures/archery.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -51,6 +52,9 @@ func _run() -> void:
 func _tests() -> void:
 	_test_catalog()
 	_test_placement()
+	_test_population()
+	_test_archers()
+	_test_arrows()
 	_test_shy()
 	_test_hunter()
 	_test_far_from_home()
@@ -179,6 +183,143 @@ func _test_placement() -> void:
 	for k in sim.population.list.size():
 		same = same and again.sim.population.list[k].pos == sim.population.list[k].pos
 	_check(same, "deux parties de même numéro ont des créatures différentes")
+
+
+# --- Habitants et tireurs ----------------------------------------------------
+
+## Sur plusieurs îles : autant de gardes qu'avant (VILLAGERS et CASTLE), deux fois plus de
+## civils que les premiers installés, et une part des gardes armés selon le lieu.
+func _test_population() -> void:
+	for seed_value in [_seed, 2, 3, 5, 8]:
+		var server := MatchServer.new()
+		var data: IslandData = _data if seed_value == _seed else IslandGenerator.generate(seed_value)
+		server.start(data, 1, 0)
+		var sim := server.sim
+		var guards := {} ## village -> gardes
+		var civils := 0
+		var first := 0 ## civils de l'ancienne population : VILLAGERS et habitués
+		var newcomers := 0
+		var expected := 0
+		for v in data.villages:
+			for kind: String in Catalog.VILLAGERS[v.tier]:
+				expected += int(Catalog.VILLAGERS[v.tier][kind]) if Catalog.KINDS[kind].temper == "guard" else 0
+				first += int(Catalog.VILLAGERS[v.tier][kind]) if Catalog.KINDS[kind].temper == "meek" else 0
+		var archers := {}
+		var garrison := 0
+		for c in sim.population.list:
+			if c.stats.temper == "guard":
+				if not guards.has(c.village):
+					guards[c.village] = []
+				guards[c.village].append(c)
+			elif c.stats.temper == "meek" and not c.stats.has("plays"):
+				civils += 1
+				first += int(c.kind == "patron")
+				newcomers += int(c.kind in ["villager", "burgher"])
+			garrison += int(c.kind in ["castle_guard", "lord"])
+		var count := 0
+		for village: int in guards:
+			count += guards[village].size()
+			var tier: int = data.villages[village].tier
+			var armed: Array = guards[village].filter(func(c: Creature) -> bool: return c.stats.has("archery"))
+			var rule: Dictionary = Catalog.ARCHERS[tier]
+			_check(armed.size() == maxi(roundi(guards[village].size() * float(rule.share)), 1),
+					"île %d : %d tireurs au village %d" % [seed_value, armed.size(), village])
+			for c: Creature in armed:
+				_check(c.weapon() == rule.weapon and c.shield == 0, "île %d : %s armé de %s" % [
+						seed_value, c.kind, c.weapon()])
+				archers[c.weapon()] = archers.get(c.weapon(), 0) + 1
+		_check(count == expected, "île %d : %d gardes au lieu de %d" % [seed_value, count, expected])
+		_check(garrison == Catalog.CASTLE.crew.size(), "île %d : garnison de %d" % [seed_value, garrison])
+		_check(civils == roundi(first * float(Catalog.CIVILIANS.factor)),
+				"île %d : %d civils pour %d avant" % [seed_value, civils, first])
+		_check(newcomers > 0 and archers.has("bow") and archers.has("crossbow"),
+				"île %d : %s" % [seed_value, archers])
+		var lord_guards: Array = sim.population.list.filter(func(c: Creature) -> bool:
+			return c.kind == "castle_guard" and c.stats.has("archery"))
+		_check(lord_guards.is_empty(), "île %d : %d tireur(s) dans la salle du trône" % [seed_value, lord_guards.size()])
+		print("île %d : %d gardes, %d civils (avant : %d), tireurs %s" % [seed_value, count, civils,
+				first, archers])
+	_check(not Catalog.KINDS.militia.has("archery") and Catalog.KINDS.militia.weapon == "spear",
+			"armer un garde a changé le catalogue")
+
+
+## Un tireur face à un combattant recherché ; « offset » : place du garde.
+func _archer(kind: String, weapon: String, offset: Vector2) -> Creature:
+	var c := _spawn(kind, offset)
+	Archery.arm(c, weapon)
+	return c
+
+
+func _arrows_of(events: Array[Dictionary], id: int) -> int:
+	return events.filter(func(e: Dictionary) -> bool: return e.t == "arrow" and e.by == id).size()
+
+
+func _test_archers() -> void:
+	for weapon: String in Catalog.RANGED:
+		# Sans droit d'attaquer : il ne tire pas.
+		var f := _arena()
+		_put(f, Vector2.ZERO)
+		var c := _archer("soldier", weapon, Vector2(18, 0))
+		_check(_arrows_of(_run_for(6.0), c.id) == 0 and f.hp == Rules.MAX_HP, "%s : tire sur un innocent" % weapon)
+		# Recherché : il tire de loin, sans approcher, avec sa cadence.
+		f.wanted = true
+		var events := _run_for(12.0)
+		var shots := _arrows_of(events, c.id)
+		_check(shots >= 2 and shots <= 7, "%s : %d traits en 12 s" % [weapon, shots])
+		_check(f.hp < Rules.MAX_HP, "%s : jamais touché" % weapon)
+		_check(c.pos.distance_to(f.pos) > 12.0, "%s : il vient au corps à corps" % weapon)
+		var info: Array = _server.sim.population.infos(f.pos, 60.0)
+		_check(info.size() == 1 and info[0].weapon == weapon, "%s : arme absente du message" % weapon)
+
+		# Un passant sur la trajectoire : il retient son trait.
+		f = _arena()
+		_put(f, Vector2.ZERO)
+		var other := _server.sim.fighters[1]
+		other.alive = true
+		_put(other, Vector2(9, 0))
+		c = _archer("soldier", weapon, Vector2(18, 0))
+		c.stats["pace"] = 0.0
+		c.pace = 0.0
+		f.wanted = true
+		_check(_arrows_of(_run_for(6.0), c.id) == 0 and other.hp == Rules.MAX_HP,
+				"%s : tire à travers un passant" % weapon)
+
+		# À la mort, il laisse son arme.
+		var left := false
+		for attempt in 20:
+			f = _arena()
+			c = _archer("militia", weapon, Vector2(3, 0))
+			var before := _server.sim.loot.size()
+			_server.sim.population.kill(c, 1)
+			left = left or _server.sim.loot.values().any(func(item: Dictionary) -> bool:
+				return item.kind == "weapon" and item.item == weapon)
+			_check(not _server.sim.loot.values().slice(before).any(func(item: Dictionary) -> bool:
+				return item.kind == "shield" or item.item == "spear"), "%s : butin de corps à corps" % weapon)
+			if left:
+				break
+		_check(left, "%s : jamais lâchée" % weapon)
+
+
+## Pas à travers les murs : derrière un mur, ni tir ni dégâts ; et l'écart se règle.
+func _test_arrows() -> void:
+	var wall := {}
+	for b: Dictionary in _data.buildings:
+		if b.kind == "castle_wall" and b.size.x > 8.0:
+			wall = b
+			break
+	var f := _arena()
+	var c := _archer("soldier", "crossbow", Vector2(5, 0))
+	var out := Vector3(0, 0, 1).rotated(Vector3.UP, wall.rot)
+	f.pos = _at(Vector2(wall.pos.x + out.x * 7.0, wall.pos.z + out.z * 7.0))
+	c.pos = _at(Vector2(wall.pos.x - out.x * 7.0, wall.pos.z - out.z * 7.0))
+	_check(not Archery.can_shoot(_server.sim, c, f, 6.0), "il vise à travers un mur")
+	_put(f, Vector2.ZERO)
+	c.pos = _at(_place + Vector2(15, 0))
+	f.wanted = true
+	_check(Archery.can_shoot(_server.sim, c, f, 6.0), "il ne vise pas en terrain dégagé")
+	var exact := Archery.aim(c, f)
+	c.aim_error = Vector2(deg_to_rad(10.0), 0.0)
+	_check(exact.angle_to(Archery.aim(c, f)) > deg_to_rad(8.0), "l'écart de visée ne change rien")
 
 
 # --- Caractères --------------------------------------------------------------

@@ -69,6 +69,14 @@ func _run() -> void:
 	for won: bool in [true, false]:
 		await _play(data, client_script, view_script, hud_script, won)
 	_display(data)
+	var settings: GDScript = load("res://src/view/display_settings.gd")
+	_check(not settings.ALLOW_NO_SHADOWS and settings.no_shadows_allowed == settings.ALLOW_NO_SHADOWS,
+			"le jeu livré ne permet pas de couper les ombres")
+	_shadows_locked()
+	settings.no_shadows_allowed = true
+	_shadows(data)
+	_display_buttons()
+	settings.no_shadows_allowed = settings.ALLOW_NO_SHADOWS
 	var failed := _failures > 0 or _errors.count > 0
 	print("view_test : %s (%d échec(s), %d erreur(s))" % ["ÉCHEC" if failed else "OK", _failures, _errors.count])
 	OS.remove_logger(_errors)
@@ -84,7 +92,10 @@ func _display(data) -> void:
 	_check(settings.load_choice(path) == "leger", "choix d'affichage gardé")
 	DirAccess.remove_absolute(path)
 	_check(settings.clean("n'importe quoi") == settings.DEFAULT, "profil inconnu refusé")
-	_check(settings.next("leger") == settings.DEFAULT, "les profils tournent en rond")
+	var turn: Array = [settings.DEFAULT]
+	for k in settings.PRESETS.size():
+		turn.append(settings.next(turn[-1]))
+	_check(turn == ["normal", "leger", "minimal", "normal"], "les profils tournent en rond")
 	var island: GDScript = load("res://src/world/island_view.gd")
 	# Un arbre à portée de vue garde son tronc : son morceau peut avoir le centre à
 	# une demi-diagonale plus loin que lui.
@@ -106,6 +117,146 @@ func _display(data) -> void:
 		_check(not bodies.is_empty() and bodies.all(func(b: Node) -> bool: return b.get_child_count() > 0),
 				"profil %s : corps de collision en place" % key)
 		view.free()
+	_same_cover(data, settings, island)
+
+
+## La forme et le nombre des buissons et des herbes sont les mêmes avec tous les profils.
+func _same_cover(data, settings: GDScript, island: GDScript) -> void:
+	var expected := []
+	for key: String in settings.PRESETS:
+		var view: Node3D = island.new()
+		view.display = settings.resolve(key)
+		root.add_child(view)
+		view.build(data)
+		var cover := []
+		for node: Node in view.find_children("*", "MultiMeshInstance3D", true, false):
+			var instance := node as MultiMeshInstance3D
+			var material := instance.multimesh.mesh.surface_get_material(0)
+			if material == view.bush_material or material == view.grass_material:
+				cover.append([instance.multimesh.instance_count,
+						instance.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]])
+		_check(not cover.is_empty(), "profil %s : buissons et herbes en place" % key)
+		if expected.is_empty():
+			expected = cover
+		_check(cover == expected, "profil %s : buissons et herbes identiques au profil normal" % key)
+		view.free()
+
+
+## Sans le droit de couper les ombres : bouton caché, demandes et fichier ignorés.
+func _shadows_locked() -> void:
+	var settings: GDScript = load("res://src/view/display_settings.gd")
+	var path := "user://display_test.json"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string('{"quality":"minimal","shadows":"non"}')
+	file.close()
+	_check(settings.load_choice(path) == "minimal" and settings.load_shadows(path) == settings.AUTO,
+			"ombres coupées dans le fichier : ignoré")
+	DirAccess.remove_absolute(path)
+	_check(settings.clean_shadows("non") == settings.AUTO, "« --ombres=non » ignoré")
+	for key: String in settings.PRESETS:
+		_check(settings.PRESETS[key].shadows, "profil %s : ombres" % key)
+		_check(settings.has_shadows(key, settings.OFF) and settings.resolve(key, settings.OFF).shadows,
+				"profil %s : ombres impossibles à couper" % key)
+	var main: Node = load("res://src/main.gd").new()
+	var box := VBoxContainer.new()
+	main._add_display_buttons(box)
+	var buttons := box.find_children("*", "Button", true, false)
+	_check(buttons.size() == 2 and buttons[0].visible and not buttons[1].visible,
+			"bouton « Ombres » caché")
+	box.free()
+	main.free()
+
+
+## Le choix des ombres, gardé à part du profil, et la lumière avec et sans elles.
+func _shadows(data) -> void:
+	var settings: GDScript = load("res://src/view/display_settings.gd")
+	var path := "user://display_test.json"
+	DirAccess.remove_absolute(path)
+	_check(settings.load_shadows(path) == settings.AUTO, "sans fichier : ombres selon le profil")
+	_check(settings.PRESETS.keys().all(func(k: String) -> bool: return settings.has_shadows(k)),
+			"ombres par défaut dans tous les profils")
+	settings.save_choice("minimal", path, settings.ON)
+	_check(settings.load_choice(path) == "minimal" and settings.load_shadows(path) == settings.ON,
+			"profil et ombres gardés ensemble")
+	for broken: String in ['{"quality":"leger"}', '{"quality":"leger","shadows":3}',
+			'{"quality":"leger","shadows":"peut-être"}', '{"quality":"le', "[1]", ""]:
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(broken)
+		file.close()
+		_check(settings.load_shadows(path) == settings.AUTO, "fichier « %s » : ombres en auto" % broken)
+		_check(settings.PRESETS.has(settings.load_choice(path)), "fichier « %s » : profil valide" % broken)
+	DirAccess.remove_absolute(path)
+	for key: String in settings.PRESETS:
+		var choice: String = settings.AUTO
+		var usual: bool = settings.has_shadows(key)
+		choice = settings.toggle_shadows(key, choice)
+		_check(settings.has_shadows(key, choice) != usual, "profil %s : le bouton change les ombres" % key)
+		choice = settings.toggle_shadows(key, choice)
+		_check(choice == settings.AUTO, "profil %s : deux appuis reviennent à l'habitude" % key)
+		var off: Dictionary = settings.resolve(key, settings.OFF)
+		_check(not off.shadows and off.keys() == settings.PRESETS[key].keys(),
+				"profil %s : ombres coupées au choix" % key)
+	_check(settings.PRESETS.normal.shadows, "le choix ne modifie pas les profils")
+	_check(settings.PRESETS.normal.msaa == ProjectSettings.get_setting(
+			"rendering/anti_aliasing/quality/msaa_3d"), "normal : lissage du projet")
+
+	var island: GDScript = load("res://src/world/island_view.gd")
+	var ambience_script: GDScript = load("res://src/view/ambience.gd")
+	var weather: RefCounted = load("res://src/world/weather.gd").new()
+	weather.setup(ISLAND, 0)
+	var sights := {"jour": 11.0, "nuit": 0.5}
+	var seen := {} # par moment : brume avec le profil normal, et lumière avec ombres
+	for key: String in settings.PRESETS:
+		for choice: String in [settings.ON, settings.OFF]:
+			var view: Node3D = island.new()
+			view.display = settings.resolve(key, choice)
+			root.add_child(view)
+			view.build(data)
+			var ambience: Node3D = ambience_script.new()
+			root.add_child(ambience)
+			ambience.setup(data, view, weather)
+			for sight: String in sights:
+				for rain: float in [0.0, 1.0]:
+					var night := 1.0 if sight == "nuit" else 0.0
+					ambience.freeze({"hour": sights[sight], "night": night, "rain": rain,
+							"fog": rain * 0.3, "cloud": rain, "kind": "clair"})
+					ambience.update(0.0, 1.0, Vector3.ZERO, Vector3.ZERO)
+					var label := "%s, ombres %s, %s, pluie %.0f" % [key, choice, sight, rain]
+					_check(view.sun.shadow_enabled == (choice == settings.ON), label + " : ombres")
+					var env: Environment = view.environment
+					var at := sight + str(rain)
+					if not seen.has(at):
+						seen[at] = [env.fog_density, env.ambient_light_energy]
+					_check(env.fog_density == seen[at][0], label + " : même brouillard et même nuit")
+					if choice == settings.OFF:
+						_check(env.ambient_light_energy > seen[at][1], label + " : clarté compensée")
+			ambience.free()
+			view.free()
+
+
+## Les deux boutons de l'écran de départ.
+func _display_buttons() -> void:
+	var settings: GDScript = load("res://src/view/display_settings.gd")
+	var main: Node = load("res://src/main.gd").new()
+	var box := VBoxContainer.new()
+	main._add_display_buttons(box)
+	var buttons := box.find_children("*", "Button", true, false)
+	_check(buttons.size() == 2 and buttons[1].visible, "boutons « Affichage » et « Ombres »")
+	var display: Button = buttons[0]
+	var shade: Button = buttons[1]
+	_check(display.text == "Affichage : normal" and shade.text == "Ombres : oui", "textes de départ")
+	shade.pressed.emit()
+	_check(shade.text == "Ombres : non" and main.shadows == settings.OFF, "ombres coupées")
+	shade.pressed.emit()
+	for k in settings.PRESETS.size() - 1:
+		display.pressed.emit()
+	_check(main.quality == "minimal" and shade.text == "Ombres : oui", "minimal : avec ombres")
+	shade.pressed.emit()
+	_check(shade.text == "Ombres : non" and main.shadows == settings.OFF, "minimal : ombres coupées")
+	shade.pressed.emit()
+	_check(shade.text == "Ombres : oui" and main.shadows == settings.AUTO, "minimal : ombres remises")
+	box.free()
+	main.free()
 
 
 func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDScript, won: bool) -> void:

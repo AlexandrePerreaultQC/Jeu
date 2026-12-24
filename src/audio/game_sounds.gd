@@ -61,6 +61,7 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	client.traded.connect(_on_traded)
 	client.gates_opened.connect(_on_gates)
 	client.crime_seen.connect(_on_crime)
+	client.bell_rung.connect(func(pos: Vector3) -> void: _sounds.play(Catalog.EVENTS.bell, pos))
 	client.boss_din.connect(func(_id: int, pos: Vector3, kind: String) -> void:
 		_sounds.play(Catalog.BOSS_SOUNDS.get(kind, ""), pos))
 

@@ -268,6 +268,13 @@ const SOUNDS := {
 			"len": 1.2, "peak": 0.65, "color": 0.0, "layers": [
 				{"src": "saw", "f": [325.0, 332.0], "lp": 1400.0, "a": 0.08, "r": 0.5},
 				{"src": "sine", "f": [495.0, 498.0], "a": 0.1, "r": 0.5, "gain": 0.5}]},
+	# La cloche du village : deux battements par coup (le serveur la fait sonner).
+	"bell": {"volume": -3.0, "range": 260.0, "pitch": 0.01, "variants": 1, "priority": 3, "limit": 3,
+			"len": 1.8, "peak": 0.8, "layers": [
+				{"src": "sine", "f": [587.0, 584.0], "times": 2, "every": 0.85, "len": 0.9, "d": 3.5},
+				{"src": "sine", "f": 1408.0, "times": 2, "every": 0.85, "len": 0.6, "d": 6.0, "gain": 0.5},
+				{"src": "sine", "f": 293.0, "times": 2, "every": 0.85, "len": 0.9, "d": 2.8, "gain": 0.7},
+				{"hp": 2500.0, "times": 2, "every": 0.85, "len": 0.03, "d": 120.0, "gain": 0.6}]},
 	# --- Mini-boss : on les entend de loin ------------------------------------------
 	"troll_roar": {"volume": 0.0, "range": 360.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
 			"len": 1.6, "peak": 0.85, "layers": [
@@ -420,7 +427,7 @@ const EVENTS := {
 	"guard_break": "guard_break", "headshot": "headshot", "stuck": "arrow_stick",
 	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
 	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
-	"click": "click", "banner": "horn", "takeoff": "wings",
+	"click": "click", "banner": "horn", "takeoff": "wings", "bell": "bell",
 }
 const MIST_HURT_GAIN := 0.5 ## la brume blesse chaque seconde : en sourdine
 ## Sabots : du plus lent au plus rapide ; « up_to » : vitesse maximale de l'allure,

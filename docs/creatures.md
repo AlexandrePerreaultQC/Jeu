@@ -7,9 +7,13 @@
 | Vie, vitesse, caractère, arme, butin d'un animal ou d'un habitant | `KINDS` dans `src/creatures/creature_catalog.gd` |
 | Combien d'animaux, et où | `WILDLIFE`, même fichier |
 | Qui habite les villages de chaque niveau | `VILLAGERS`, même fichier |
+| Combien d'habitants ordinaires en plus, et lesquels | `CIVILIANS` et `NEWCOMERS`, même fichier |
+| Quels gardes tirent, avec quoi, et comment | `ARCHERS` et `RANGED`, même fichier |
 | Durée de l'avis de recherche | `WANTED_SECONDS`, même fichier |
 | Distance et angle auxquels un crime est vu, effet de la nuit sur les loups | constantes en bas du même fichier |
 | Dégâts des crocs, griffes et défenses | `WEAPONS` dans `src/game/rules.gd` |
+| Journée des habitants (heures, lieux, décalages, places à la taverne) | `DAYS`, `PLACES` dans `src/creatures/routine_catalog.gd` |
+| Combat au village (cloche, distances, réactions, calme, gardes) | `ALARM`, `REACTIONS`, `BELL`, même fichier |
 | Silhouette d'un animal | `SHAPES` dans `src/view/animal_view.gd` |
 | Allures et selle d'une monture | `ride` dans `KINDS` |
 | Coups en selle, charge, chute, distance pour monter | `src/game/riding.gd` |
@@ -26,6 +30,31 @@ Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPE
 - `hunter` (loup, ours) : attaque ce qu'il remarque, de plus loin la nuit, et renonce loin de chez lui. La bande vient en renfort.
 - `meek` (pauvre, fermier, marchand) : paisible, fuit les coups et les hors-la-loi.
 - `guard` (milicien, soldat) : n'attaque que les hors-la-loi et ceux qui le frappent. Il monte aux remparts et aux étages (`climbs`) pour les atteindre, puis redescend. Loin de tous, il s'endort là où il est, même en haut.
+
+## Habitants en nombre
+
+Après les habitants de `VILLAGERS` (et les habitués des tavernes), chaque village reçoit autant de gens ordinaires en plus qu'il a d'habitants paisibles (`CIVILIANS.factor` = 2) : fermiers, pauvres et artisans (`villager`), bourgeois (`burgher`) dans les hautes villes. Ni gardes, ni marchands (ce sont des étals avec leur butin : les doubler doublerait le troc), et un seul musicien par taverne. Ils sont placés en dernier avec leur propre hasard : les autres gardent numéros et places. Leurs couleurs et coiffures varient (`tunics` et `hats` dans `look`). Plus d'habitants, c'est aussi plus de témoins.
+
+## La journée des habitants
+
+Les habitants paisibles des villages suivent l'heure de la partie (35 s par heure de jeu ; on commence entre 8 h et 11 h, le soir tombe donc vers 5 à 6 minutes). Chacun est en avance ou en retard d'au plus `SPREAD_HOURS`.
+
+| Qui | Jour | Soir | Nuit |
+| --- | --- | --- | --- |
+| Fermier | son champ (à défaut, devant une maison) | taverne ou veillée | chez lui, couché |
+| Artisan | devant une maison | taverne ou veillée | chez lui |
+| Pauvre, bourgeois | la place, autour du puits | taverne ou veillée | chez lui |
+| Marchands | à leur étal jusqu'à 20 h | taverne ou veillée | chez lui |
+
+Seules les trois hautes villes ont une taverne (`TAVERN_REACH`, `TAVERN_SEATS`) ; ailleurs, le soir, on veille au puits. Gardes, musicien et habitués gardent leur poste. Loin de tous (`UNSEEN`), un habitant est posé à sa nouvelle place sans marcher. Couché, il ne voit rien (un vol devant lui passe inaperçu), ne parle pas, et son corps est bas ; un coup ou un combat tout proche (`wake`) le réveille. Ajouter une sorte à la journée : une ligne dans `DAYS`.
+
+## Combat au village
+
+Un coup, un tir ou une mort à moins de `margin` m d'un village : les habitants proches se cachent dans une maison (certains fuient d'abord), l'un d'eux court à la cloche, sur le toit du puits, et quelques gardes viennent voir. À la cloche, tout le village se met à l'abri et d'autres gardes accourent. Après `calm` secondes sans rien, chacun reprend sa journée. L'alerte ne rend personne hostile : les gardes ne s'en prennent toujours qu'aux hors-la-loi et à qui les frappe. Un marchand à l'abri ne troque pas. Les clients reçoivent `sleep` et `crouch` avec les habitants et l'événement `bell` (des ajouts seulement : `PROTOCOL` inchangé ; un ancien client les ignore). Code : `routine.gd`, `alarm.gd`, `src/view/bell_view.gd` ; essais `tests/routines_test.gd` ; images `tools/capture_routines.gd`.
+
+## Gardes tireurs
+
+Une part des gardes existants (`ARCHERS`, au moins un par lieu) porte une arme à distance selon le lieu : arc pour les miliciens de l'arrière-pays, arbalète pour les soldats des hautes villes. La côte n'a pas de garde, et ceux de la salle du trône gardent l'épée (la difficulté du seigneur est réglée pour deux épées). Ils n'ont ni bouclier ni arme de rechange, gardent leurs distances sans reculer, et ne tirent que sur qui ils ont le droit d'attaquer (hors-la-loi, qui les frappe, intrus dans la salle), à portée, en vue, et sans passant sur le trajet. Leurs flèches sont celles des joueurs (chute, murs, garde au bouclier). L'imprécision (`spread`) et la part du mouvement devancée (`lead`) se règlent dans `RANGED`, avec la portée, la cadence et les dégâts (`strength`). À la mort, ils laissent leur arme comme les autres. Code : `src/creatures/archery.gd`.
 
 ## Les bandits
 

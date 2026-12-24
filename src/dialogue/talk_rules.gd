@@ -61,7 +61,7 @@ const MUSIC_GAP := 14.0         ## entre deux remarques sur ma musique
 ## Situation -> priorité (la plus haute l'emporte quand les bulles sont prises), portée à
 ## laquelle l'habitant doit me percevoir, rôles concernés, et « cry » : un cri, permis
 ## même à qui court.
-const ALL: Array[String] = ["farmer", "pauper", "militia", "soldier", "pedlar", "merchant", "rich",
+const ALL: Array[String] = ["farmer", "pauper", "villager", "militia", "soldier", "pedlar", "merchant", "rich",
 		"patron", "musician"]
 const GUARDS: Array[String] = ["militia", "soldier"]
 const SELLERS: Array[String] = ["pedlar", "merchant"]
@@ -73,7 +73,7 @@ const SITUATIONS := {
 	"warn_weapon": {"priority": 7, "range": WARN_WEAPON, "roles": GUARDS},
 	"after_trade": {"priority": 6, "range": 8.0, "roles": SELLERS},
 	"fear": {"priority": 5, "range": FEAR_WEAPON,
-			"roles": ["farmer", "pauper", "pedlar", "merchant", "rich", "patron", "musician"]},
+			"roles": ["farmer", "pauper", "villager", "pedlar", "merchant", "rich", "patron", "musician"]},
 	"music_armed": {"priority": 4, "range": 14.0, "roles": ALL},
 	"music": {"priority": 4, "range": 14.0, "roles": ALL},
 	"crown": {"priority": 4, "range": 12.0, "roles": ALL},

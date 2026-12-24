@@ -4,6 +4,8 @@ extends "res://src/game/fighter.gd"
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
+const Routine := preload("res://src/creatures/routine_catalog.gd")
+
 const SETTLE_SECONDS := 20.0       ## avant de reprendre ses promenades
 
 var stats: Dictionary              ## sa ligne du catalogue
@@ -31,8 +33,19 @@ var post_heading := 0.0            ## « post » : vers où il regarde à sa pla
 var perch := 0.0                   ## « post » : hauteur de l'estrade sous sa place
 var refuges := PackedVector2Array() ## « post » : coins de la salle où se protéger
 var quiet_until := 0.0             ## effrayé : pas de musique avant cet instant
+var aim_error := Vector2.ZERO      ## écart du prochain tir (archery.gd)
 var boss := {}                     ## mémoire d'un boss (boss_brain.gd, boss_moves.gd)
 var fought_at := -1000.0           ## « reset » : dernier instant avec un adversaire
+# Journée et alertes (routine.gd, alarm.gd).
+var day := {}                      ## moment -> {at, roam, place} ; vide : pas de journée
+var shift := 0.0                   ## heures d'avance (ou de retard) sur les autres
+var place := ""                    ## moment de la journée en cours (clé de « day »)
+var roam_now := -1.0               ## promenade autour de « home », -1 : celle du catalogue
+var asleep := false                ## couché : il ne voit rien
+var duty := ""                     ## alerte : « hide », « ring » ou « look », "" sinon
+var duty_at := Vector2.ZERO        ## où la consigne l'envoie
+var cowering := false              ## accroupi à l'abri
+var standing := 1.8                ## hauteur debout, sans « tall » au catalogue
 
 
 func setup(number: int, name_key: String, at: Vector3) -> void:
@@ -46,6 +59,7 @@ func setup(number: int, name_key: String, at: Vector3) -> void:
 	pace = stats.pace
 	strength = stats.get("strength", 1.0)
 	girth = stats.get("girth", 0.0)
+	standing = tall
 	tall = stats.get("tall", tall)
 	upright = not stats.has("tall")
 	weapons[0] = stats.get("weapon", "")
@@ -60,6 +74,15 @@ func settle(now: float) -> void:
 	path = PackedVector2Array()
 	fear_until = 0.0
 	rest_until = now + SETTLE_SECONDS
+
+
+## Se couche ou se relève. Couché, le corps est bas : flèches et coups en tiennent compte.
+func lie(down: bool) -> void:
+	if down == asleep:
+		return
+	asleep = down
+	tall = Routine.ASLEEP_TALL if down else float(stats.get("tall", standing))
+	upright = not down and not stats.has("tall")
 
 
 func is_resident() -> bool:

@@ -201,12 +201,13 @@ func _build_sky() -> void:
 	sun.rotation_degrees = Vector3(-46, 38, 0)
 	sun.light_color = Color(1.0, 0.94, 0.82)
 	sun.light_energy = 0.78
-	sun.shadow_enabled = true
+	sun.shadow_enabled = display.shadows
 	sun.shadow_bias = 0.15
 	sun.shadow_normal_bias = 3.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS \
 			if display.shadow_splits > 1 else DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = display.shadow_range
+	RenderingServer.directional_shadow_atlas_set_size(display.shadow_atlas, true)
 	add_child(sun)
 	var sky_material := ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = Color(0.30, 0.55, 0.86)
