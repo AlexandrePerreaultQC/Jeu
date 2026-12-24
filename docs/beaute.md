@@ -73,6 +73,19 @@ L'essentiel tient en cinq lignes à gauche, sous le nom de la zone, sur fond dis
 12 s. **F1** montre toutes les touches (et les cache) ; la carte les fait revenir et se décale.
 Réglages : `HELP_*` et `MATCH_HELP` dans `src/ui/hud.gd`.
 
+## Ciel et lumière
+
+| Effet | Comment |
+|---|---|
+| Couleurs selon l'heure et le temps | un « moment » par entrée (jour, pluie, heure dorée, crépuscule, nuit) dans `src/view/sky_settings.gd`, mélangés par `ambience.gd` |
+| Ombres | moins noires (`SHADOW_OPACITY`), et une lumière d'appoint sans ombre qui distingue les facettes à l'ombre (coupée en affichage léger) |
+| Ciel | nuages à contours brisés en deux tons, lueur du côté du soleil, soleil et lune à pans, étoiles et voie lactée (`shaders/sky.gdshader`) |
+| Lointain | brume bleutée par beau temps (`FOG.haze`) ; la nuit, sous la pluie et dans le brouillard, la densité est la même qu'avant |
+| Murs | ombre peinte sous l'avant-toit et au pied (`EAVE_SHADE`, `FOOT_SHADE` dans `facade_mesh.gd`) |
+
+`tools/capture_sky.gd` (mêmes options que `capture_beauty.gd`) prend les mêmes vues à
+plusieurs heures et mesure la lisibilité d'un adversaire à 25 et 50 m.
+
 ## Où changer quoi
 
 | Pour changer | Modifier |

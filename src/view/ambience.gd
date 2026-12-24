@@ -8,6 +8,7 @@ const Weather := preload("res://src/world/weather.gd")
 const Homes := preload("res://src/world/homes.gd")
 const SkyShader := preload("res://shaders/sky.gdshader")
 const RainShader := preload("res://shaders/rain.gdshader")
+const Sky3D := preload("res://src/view/sky_settings.gd")
 
 const DROPS := 1500
 const SHELTERS := 12 ## boîtes à l'abri de la pluie (voir shaders/rain.gdshader)
@@ -17,20 +18,6 @@ const LAMP_REACH := 70.0
 const SKY_EVERY := 0.1       ## secondes entre deux mises à jour du ciel
 const NEAR_EVERY := 0.25     ## et entre deux recherches des maisons proches
 
-const DAY_TOP := Color(0.30, 0.55, 0.86)
-const DAY_LOW := Color(0.74, 0.84, 0.91)
-const DUSK_TOP := Color(0.27, 0.30, 0.52)
-const DUSK_LOW := Color(0.93, 0.60, 0.40)
-const NIGHT_TOP := Color(0.035, 0.055, 0.13)
-const NIGHT_LOW := Color(0.10, 0.14, 0.24)
-const RAIN_TOP := Color(0.44, 0.48, 0.54)
-const RAIN_LOW := Color(0.62, 0.66, 0.70)
-const SUN := Color(1.0, 0.94, 0.82)
-const SUN_LOW := Color(1.0, 0.66, 0.40)
-const MOON := Color(0.62, 0.74, 1.0)
-const AMBIENT_DAY := Color(0.68, 0.74, 0.86)
-const AMBIENT_NIGHT := Color(0.34, 0.44, 0.72)
-
 var sky_now := {}            ## dernier état appliqué (Weather.at)
 
 var _frozen := {}
@@ -38,6 +25,7 @@ var _view: IslandView
 var _weather: Weather
 var _homes := Homes.new()
 var _sky: ShaderMaterial
+var _fill: DirectionalLight3D ## appoint sans ombre ; null en affichage léger
 var _rain: MeshInstance3D
 var _rain_material: ShaderMaterial
 var _lamps: Array[OmniLight3D] = []
@@ -55,6 +43,16 @@ func setup(data: IslandData, view: IslandView, weather: Weather) -> void:
 	_sky.shader = SkyShader
 	view.environment.sky.sky_material = _sky
 	view.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	# Le ciel ne sert qu'au fond de l'image : inutile de le recopier en grand.
+	view.environment.sky.radiance_size = Sky.RADIANCE_SIZE_32
+	view.sun.shadow_opacity = Sky3D.SHADOW_OPACITY
+	if view.display.fill_light:
+		_fill = DirectionalLight3D.new()
+		_fill.name = "Appoint"
+		_fill.light_specular = 0.0
+		_fill.shadow_enabled = false
+		_fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+		add_child(_fill)
 	_rain_material = ShaderMaterial.new()
 	_rain_material.shader = RainShader
 	_rain = MeshInstance3D.new()
@@ -114,20 +112,19 @@ func _apply(state: Dictionary, time: float) -> void:
 	sky_now = state
 	var hour: float = state.hour
 	var night: float = state.night
-	var grey: float = maxf(state.rain, state.cloud * 0.6)
-	# Lueur de l'aube et du crépuscule : au milieu du passage du jour à la nuit.
-	var glow := 4.0 * night * (1.0 - night) * (1.0 - grey * 0.8)
-	var top := DAY_TOP.lerp(RAIN_TOP, grey).lerp(DUSK_TOP, glow).lerp(NIGHT_TOP, smoothstep(0.35, 1.0, night))
-	var low := DAY_LOW.lerp(RAIN_LOW, grey).lerp(DUSK_LOW, glow * 0.9).lerp(NIGHT_LOW, smoothstep(0.45, 1.0, night))
-	_sky.set_shader_parameter("top", top)
-	_sky.set_shader_parameter("horizon", low)
-	_sky.set_shader_parameter("stars", smoothstep(0.6, 1.0, night))
-	_sky.set_shader_parameter("cloud", state.cloud)
-	_sky.set_shader_parameter("cloud_color", Color(0.97, 0.97, 0.98).lerp(RAIN_TOP.darkened(0.1), grey)
-			.lerp(low, 0.25 + 0.5 * glow).lerp(Color(0.09, 0.11, 0.18), smoothstep(0.4, 1.0, night)))
-	_sky.set_shader_parameter("drift", time * 0.006)
+	var grey: float = maxf(state.rain, state.cloud * Sky3D.CLOUD_GREY)
+	var open := 1.0 - grey * Sky3D.GREY_HIDES
+	# Heure dorée près de l'aube et du soir, puis lueur au milieu du passage jour-nuit.
+	var from_edge := minf(absf(hour - Weather.DAWN), absf(hour - Weather.DUSK))
+	var golden := (1.0 - smoothstep(Sky3D.GOLDEN_FULL, Sky3D.GOLDEN_NONE, from_edge)) * open
+	var glow := 4.0 * night * (1.0 - night)
+	var now := Sky3D.blend(Sky3D.MOMENTS.day, Sky3D.MOMENTS.rain, grey)
+	now = Sky3D.blend(now, Sky3D.MOMENTS.golden, golden)
+	now = Sky3D.blend(now, Sky3D.MOMENTS.dusk, glow * open)
+	now = Sky3D.blend(now, Sky3D.MOMENTS.night, smoothstep(0.4, 1.0, night))
+	var low: Color = now.low
 
-	# Une seule lumière : le soleil, puis la lune, échangés quand elle est éteinte.
+	# Une seule lumière à ombres : le soleil, puis la lune, échangés quand elle est éteinte.
 	var is_moon := night > 0.5
 	var turn: float
 	if is_moon:
@@ -140,20 +137,45 @@ func _apply(state: Dictionary, time: float) -> void:
 	var side := lerpf(-1.9, 1.9, turn) + 0.66
 	_view.sun.rotation = Vector3(-height, side, 0.0)
 	var strength := absf(night - 0.5) * 2.0
-	var clear: float = 1.0 - 0.75 * grey
-	_view.sun.light_energy = (0.30 if is_moon else 0.78) * smoothstep(0.0, 0.8, strength) * clear
-	_view.sun.light_color = MOON if is_moon else SUN.lerp(SUN_LOW, 1.0 - smoothstep(0.0, 0.35, sin(turn * PI)))
+	var clear: float = 1.0 - Sky3D.SUN_LOST * grey
+	_view.sun.light_energy = float(now.sun_energy) * smoothstep(0.0, 0.8, strength) * clear
+	_view.sun.light_color = now.sun
 	_view.sun.shadow_enabled = _view.sun.light_energy > 0.03
+
+	_sky.set_shader_parameter("top", now.top)
+	_sky.set_shader_parameter("horizon", low)
+	_sky.set_shader_parameter("glow_color", now.glow)
+	_sky.set_shader_parameter("glow", now.glow_strength)
+	_sky.set_shader_parameter("stars", smoothstep(0.6, 1.0, night) * (1.0 - grey))
+	_sky.set_shader_parameter("cloud", state.cloud)
+	_sky.set_shader_parameter("cloud_color", now.cloud)
+	_sky.set_shader_parameter("cloud_shade", now.cloud_shade)
+	_sky.set_shader_parameter("drift", time * 0.006)
+	_sky.set_shader_parameter("moon", 1.0 if is_moon else 0.0)
 	_sky.set_shader_parameter("disc_dir", _view.sun.basis.z)
-	_sky.set_shader_parameter("disc_size", 0.05 if is_moon else 0.035)
-	_sky.set_shader_parameter("disc_color", (Color(0.90, 0.93, 1.0) if is_moon else _view.sun.light_color.lightened(0.3))
+	_sky.set_shader_parameter("disc_size", Sky3D.DISC.moon if is_moon else Sky3D.DISC.sun)
+	_sky.set_shader_parameter("disc_color",
+			(Color(0.88, 0.92, 1.0) if is_moon else (now.sun as Color).lightened(0.45))
 			.lerp(low, 1.0 - smoothstep(0.0, 0.4, strength)))
 
 	var env := _view.environment
-	env.ambient_light_color = AMBIENT_DAY.lerp(AMBIENT_NIGHT, night)
-	env.ambient_light_energy = lerpf(0.64 + 0.12 * grey, 0.34, night)
-	env.fog_light_color = low
-	env.fog_density = 0.0001 + 0.012 * pow(state.fog, 1.6) + 0.0012 * state.rain + 0.0012 * night
+	var ambient: Color = now.ambient
+	var energy: float = float(now.ambient_energy) * (1.0 - Sky3D.FOG_DIMS * state.fog)
+	var fill: float = float(now.fill_energy) * (1.0 - state.fog)
+	if _fill != null:
+		# L'appoint tourne avec l'heure sans saut : à l'opposé du soleil le jour, et de son
+		# côté au crépuscule, pour garder les dernières lueurs sur ce qui lui fait face.
+		_fill.rotation = Vector3(-deg_to_rad(Sky3D.FILL_HEIGHT), _azimuth(hour) + PI * (1.0 - glow), 0.0)
+		_fill.light_color = now.fill
+		_fill.light_energy = fill
+	else:
+		ambient = ambient.lerp(now.fill, fill)
+		energy += fill * Sky3D.FILL_TO_AMBIENT
+	env.ambient_light_color = ambient
+	env.ambient_light_energy = energy
+	env.fog_light_color = now.fog
+	env.fog_sun_scatter = now.scatter
+	env.fog_density = Sky3D.fog_density(state.fog, state.rain, night)
 	env.fog_sky_affect = clampf(state.fog * 0.9 + state.rain * 0.3, 0.0, 0.95)
 	_view.glow_material.albedo_color = Color.WHITE
 	_view.set_night(night)
@@ -161,6 +183,15 @@ func _apply(state: Dictionary, time: float) -> void:
 	_rain.visible = state.rain > 0.01
 	_rain_material.set_shader_parameter("strength", state.rain)
 	_rain_material.set_shader_parameter("tone", low.lightened(0.25))
+
+
+## Cap du soleil sur le tour complet, sans saut au fil des heures.
+static func _azimuth(hour: float) -> float:
+	var day := Weather.DUSK - Weather.DAWN
+	var since := fposmod(hour - Weather.DAWN, 24.0)
+	var turn := lerpf(-1.9, 1.9, since / day) if since < day \
+			else lerpf(1.9, TAU - 1.9, (since - day) / (24.0 - day))
+	return turn + 0.66
 
 
 ## Allume les feux des maisons proches et met la pluie à l'abri sous leur toit.

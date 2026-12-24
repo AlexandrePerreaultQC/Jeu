@@ -33,6 +33,12 @@ const COVERS := {
 }
 const BANNERS: Array[Color] = [Color(0.68, 0.10, 0.10), Color(0.12, 0.24, 0.55),
 		Color(0.13, 0.40, 0.22), Color(0.45, 0.14, 0.45)]
+## Ombre peinte dans les couleurs des sommets : bande sous l'avant-toit et au pied du mur.
+const EAVE_SHADE := {"from": 0.38, "size": 0.6, "dark": 0.30}  ## from : sous le haut du mur
+const FOOT_SHADE := {"from": 0.5, "size": 0.45, "dark": 0.20}  ## from : au-dessus du sol
+const SHADE_LIFT := 0.012
+## Les planches couvrent tout le mur : la bande passerait derrière.
+const SHADED: Array[String] = ["timber", "ashlar", "logs"]
 const GOLD := Color(0.93, 0.72, 0.22)
 
 
@@ -57,6 +63,14 @@ static func build(mb: MeshBuilder, detail: MeshBuilder, xf: Transform3D, b: Dict
 			var x := (r.position.x - mid) if turn > 0.0 else (mid - r.end.x)
 			spans.append(Rect2(x, r.position.y - face.lo, r.size.x, r.size.y))
 		_dress(mb, detail, f, spans, half, face.hi - face.lo, 0.0, style, wall, rng)
+		if style.get("facade", "") in SHADED:
+			var height: float = face.hi - face.lo
+			if face.hi >= float(plan.wings[face.wing].eave) - 0.01:
+				var top: float = height - EAVE_SHADE.from
+				_band(mb, f, spans, half, top, top - EAVE_SHADE.size, wall.darkened(EAVE_SHADE.dark), wall)
+			if face.lo == 0.0:
+				var foot: float = FOOT_SHADE.from
+				_band(mb, f, spans, half, foot, foot + FOOT_SHADE.size, wall.darkened(FOOT_SHADE.dark), wall)
 	var none: Array[Rect2] = []
 	for gable: Dictionary in plan.gables:
 		_dress(mb, detail, gable_frame(xf, gable), none, gable.half, gable.base, gable.rise, style, wall, rng)
@@ -72,6 +86,25 @@ static func build(mb: MeshBuilder, detail: MeshBuilder, xf: Transform3D, b: Dict
 		for gable: Dictionary in plan.gables:
 			if gable.side == 0:
 				_banner(mb, gable_frame(xf, gable), style, gable.base, color)
+
+
+## Dégradé sur les parties pleines d'un mur, de dark (à la hauteur at) au mur (à fade).
+static func _band(mb: MeshBuilder, f: Transform3D, spans: Array[Rect2], half: float,
+		at: float, fade: float, dark: Color, wall: Color) -> void:
+	var low := minf(at, fade)
+	var high := maxf(at, fade)
+	for span in spans:
+		var r := span.intersection(Rect2(-half, low, half * 2.0, high - low))
+		if r.size.x <= 0.005 or r.size.y <= 0.005:
+			continue
+		var below := dark.lerp(wall, (r.position.y - at) / (fade - at))
+		var above := dark.lerp(wall, (r.end.y - at) / (fade - at))
+		var a := f * Vector3(r.position.x, r.position.y, SHADE_LIFT)
+		var b := f * Vector3(r.end.x, r.position.y, SHADE_LIFT)
+		var c := f * Vector3(r.end.x, r.end.y, SHADE_LIFT)
+		var d := f * Vector3(r.position.x, r.end.y, SHADE_LIFT)
+		mb.shaded_tri(a, b, c, below, below, above)
+		mb.shaded_tri(a, c, d, below, above, above)
 
 
 static func _dress(mb: MeshBuilder, detail: MeshBuilder, f: Transform3D, spans: Array[Rect2],

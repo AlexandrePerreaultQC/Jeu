@@ -18,6 +18,7 @@ const DEFAULT := "normal"
 ## résolution à laquelle la 3D est calculée ; « facade_range » : au-delà, façades et toits unis ;
 ## « interior_range » : au-delà, ni lames de plancher, ni charpente, ni meubles ; « dressing_range » :
 ## au-delà, ni terre battue, ni dalles, ni bannières au sol des bourgs et de la cour.
+## « fill_light » : lumière d'appoint sans ombre (sky_settings.gd).
 ## Lumières du soir (lights_view.gd, ambience.gd) : « light_range » : portée des vitres, halos et
 ## torches ; « house_lamps », « hall_lamps », « outdoor_lights » : vraies lumières au plus (âtres,
 ## estrade de taverne, torches et braseros), aucune en léger ; « outdoor_light_range » : portée
@@ -26,7 +27,7 @@ const DEFAULT := "normal"
 ## de chaque groupe qui est dessinée ; « *_max », « butterflies », « fireflies » : nombres au plus.
 const PRESETS := {
 	"normal": {"name": "normal", "shadow_splits": 2, "shadow_range": 220.0, "scale": 1.0,
-			"facade_range": 130.0, "interior_range": 60.0, "dressing_range": 150.0,
+			"facade_range": 130.0, "fill_light": true, "interior_range": 60.0, "dressing_range": 150.0,
 			"tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0,
 			"light_range": 450.0, "house_lamps": 4, "hall_lamps": 1,
@@ -34,7 +35,7 @@ const PRESETS := {
 			"bird_range": 150.0, "bird_share": 1.0, "bird_max": 64, "smoke_range": 240.0,
 			"smoke_max": 14, "butterflies": 48, "fireflies": 120},
 	"leger": {"name": "léger (PC modeste)", "shadow_splits": 1, "shadow_range": 70.0, "scale": 0.75,
-			"facade_range": 70.0, "interior_range": 40.0, "dressing_range": 90.0,
+			"facade_range": 70.0, "fill_light": false, "interior_range": 40.0, "dressing_range": 90.0,
 			"tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0,
 			"light_range": 220.0, "house_lamps": 0, "hall_lamps": 0,
