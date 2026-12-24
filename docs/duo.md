@@ -11,7 +11,7 @@ Demande d'Alexandre : « ajouter le mode groupe de 2 avoir un alier ça pourrait
 - Le rang compte les équipes (1 à 25). Il tombe quand le dernier de l'équipe tombe.
 - Les portes s'ouvrent comme en solo : à 10 combattants vivants ou à 20 minutes.
 - Mort avec un allié debout : la caméra le suit (« Votre allié se bat encore ») jusqu'à la fin de l'équipe ou de la partie. R permet de repartir tout de suite. Ensuite, on peut regarder les autres (`apres-mort.md`).
-- À l'écran : barre de l'allié (vie, distance, arme, « à terre »), triangle sur la boussole, anneau sur la carte, signe au-dessus de sa tête, tunique rose, compteur « Duos restants ».
+- À l'écran : barre de l'allié (vie, distance, arme, « à terre »), triangle sur la boussole, anneau sur la carte, signe rose au-dessus de sa tête (sa tenue reste celle qu'il a choisie), compteur « Duos restants ».
 
 ## Ce que fait l'allié
 

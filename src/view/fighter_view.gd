@@ -133,7 +133,8 @@ func apply(info: Dictionary) -> void:
 	_samples.append({"t": _clock, "pos": pos, "heading": heading})
 
 
-## Change la tenue et le blason ; un allié garde son blason mais porte le rose du Duo.
+## Change la tenue et le blason. L'allié porte la sienne : seul le signe rose au-dessus
+## de sa tête (mark_ally) le désigne.
 func set_look(code: String, ally := false) -> void:
 	if code == _look and ally == _ally:
 		return
@@ -148,9 +149,9 @@ func _read_look(code: String, ally: bool) -> void:
 	_ally = ally
 	var look := Cosmetics.decode(code)
 	var outfit: Dictionary = Cosmetics.OUTFITS[look.outfit]
-	_tunic = Rules.ALLY_COLOR if ally else outfit.tunic
-	_trim = _tunic.darkened(0.45) if ally else outfit.trim
-	_pattern = "uni" if ally else outfit.pattern
+	_tunic = outfit.tunic
+	_trim = outfit.trim
+	_pattern = outfit.pattern
 	_crest = look.crest
 
 
