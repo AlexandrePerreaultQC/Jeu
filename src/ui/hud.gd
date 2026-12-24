@@ -1250,10 +1250,8 @@ func _update_mount(me: Dictionary, p: Vector3) -> void:
 		_horse_bar.max_value = full
 		_horse_bar.value = me.mount_hp
 		_horse_label.text = "%s : %d / %d" % [Catalog.title(kind), ceili(me.mount_hp), roundi(full)]
-		var held: String = me.weapons[clampi(me.slot, 0, 1)]
-		var shooter: bool = held != "" and float(Rules.WEAPONS[held].speed) > 0.0
 		_mount_label.visible = true
-		_mount_label.text = "%s%s : descendre" % ["Pas de tir en selle — " if shooter else "", key]
+		_mount_label.text = "%s : descendre" % key
 		return
 	var near: String = me.get("mount_near", "")
 	var taking: bool = Controls.share_key("mount", "interact") and (Interaction.can_pick(me, _client.loot.values(), p)

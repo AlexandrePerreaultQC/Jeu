@@ -85,7 +85,7 @@ const LESSONS: Array[Dictionary] = [
 			"chest": [["arrows", "", 10], ["bandage", "", 1]], "mark": "chest",
 			"goals": [["open", 1, "Coffre ouvert"]]},
 	{"key": "horse", "title": "Monter à cheval",
-			"text": "Mettez-vous en selle, puis galopez un moment.\nEn selle, on ne tire pas.",
+			"text": "Mettez-vous en selle, puis galopez un moment.\nEn selle, on peut aussi tirer à l'arc.",
 			"keys": "{mount} : monter, descendre  —  {run} : galop",
 			"horse": {"kind": "horse", "at": Vector2(3, -3)}, "mark": "horse",
 			"goals": [["gallop", 1.5, "Galop (s)"]]},

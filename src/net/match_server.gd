@@ -172,6 +172,8 @@ func _snapshot(f: Fighter) -> Dictionary:
 					"crouch": o.crouched, "crown": sim.crown.has(o.id),
 					"stowed": o.weapons[1 - o.active_slot],
 					"mount": o.mount.kind if o.mount != null else ""})
+			if o.mount != null: # le cavalier vise où il veut, ses jambes suivent la monture
+				others[-1]["mount_heading"] = o.mount.heading
 			# Musique : présent seulement pendant qu'il joue (numéro de l'air et début).
 			if o.tune >= 0:
 				others[-1]["air"] = o.tune

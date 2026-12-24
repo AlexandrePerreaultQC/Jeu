@@ -13,6 +13,7 @@ const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Archery := preload("res://src/creatures/archery.gd")
+const Leash := preload("res://src/creatures/leash.gd")
 const Routine := preload("res://src/creatures/routine.gd")
 const Alarm := preload("res://src/creatures/alarm.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -70,6 +71,9 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_newcomers(sim, reach)
 	_arm_guards()
 	rng.state = kept
+	for c in list:
+		if c.stats.temper == "guard" and c.village >= 0:
+			Leash.bind(c, sim.data.villages[c.village])
 	routine.setup(sim, list, reach)
 	alarm.setup(sim, match_seed, list, reach)
 	_wake_all(sim, range(list.size()))
@@ -506,7 +510,7 @@ func _accuse(f: Fighter, crime: String) -> void:
 	f.wanted = true
 	f.wanted_until = sim.time + Catalog.WANTED_SECONDS
 	for c in near(f.pos, Catalog.ALARM_RADIUS):
-		if c.stats.temper == "guard" and c.foe == 0:
+		if c.stats.temper == "guard" and c.foe == 0 and Leash.allows(c, f, false):
 			c.foe = f.id
 			c.in_reach_since = -1.0
 			c.span_ticks = maxi(c.span_ticks, 1)

@@ -442,7 +442,7 @@ func _may_run() -> bool:
 
 ## L'arc est bandé, ou va l'être : sans attendre le serveur.
 func _drawing() -> bool:
-	if combat.is_empty() or _roll_left > 0.0 or not ride.is_empty() \
+	if combat.is_empty() or _roll_left > 0.0 \
 			or not Rules.can_draw(combat.weapons[combat.slot]) \
 			or combat.arrows <= 0:
 		return false
@@ -469,7 +469,7 @@ func _update_crouch(delta: float) -> void:
 ## Mêmes conditions que le serveur : bouton de garde tenu avec une arme de tir.
 func _update_aim(delta: float) -> void:
 	aiming = false
-	if wants_block and controls_enabled and not flying and ride.is_empty() and _roll_left <= 0.0 \
+	if wants_block and controls_enabled and not flying and _roll_left <= 0.0 \
 			and not combat.is_empty() and combat.stagger <= 0.0 and combat.roll_left <= 0.0:
 		var held: String = combat.weapons[combat.slot]
 		aiming = held != "" and Rules.can_aim(held)
@@ -637,16 +637,17 @@ func _animate(delta: float) -> void:
 	if flying:
 		swing = 0.0
 	stride = swing if ride.is_empty() else 0.0
+	var saddle_twist := wrapf(ride_heading - _model.rotation.y, -PI, PI)
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
-		_legs[i].rotation.z = 0.0
+		Riding.pose_leg(_legs[i], i, false)
 		if swimming:
 			# Brasse : bras devant, jambes qui battent.
 			_arms[i].rotation.x = 1.9 + sin(_phase + i * PI) * 0.8
 			_legs[i].rotation.x = -0.4 + sin(_phase * 1.6 + i * PI) * 0.3
 		elif not ride.is_empty(): # à califourchon
 			_arms[i].rotation.x = 0.5
-			_legs[i].rotation = Vector3(Riding.LEGS.x, 0.0, -Riding.LEGS.y * side)
+			Riding.pose_leg(_legs[i], i, true, saddle_twist)
 		elif not is_on_floor() and not flying:
 			_arms[i].rotation.x = 0.5
 			_legs[i].rotation.x = 0.35 * side

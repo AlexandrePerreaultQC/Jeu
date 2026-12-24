@@ -30,6 +30,7 @@ var dying := false
 var crouched := false
 
 var _saddle := 0.0        ## hauteur de la selle, 0 à pied
+var _mount_heading := 0.0 ## où regarde la monture : les jambes du cavalier la suivent
 var _tunic := Color.WHITE
 var _trim := Color.WHITE  ## parements ; la couleur de la tunique : aucun
 var _pattern := "uni"
@@ -113,6 +114,7 @@ func apply(info: Dictionary) -> void:
 	anim.playing = info.has("air")
 	_set_shield(info.get("shield", 0))
 	_sit(Riding.stats(info.get("mount", "")).get("saddle", 0.0))
+	_mount_heading = info.get("mount_heading", info.get("heading", 0.0))
 	set_crowned(info.get("crown", false))
 	_set_weapon(anim.shown)
 	var level: int = info.get("armor", 0)
@@ -177,7 +179,7 @@ func _sit(height: float) -> void:
 		_ally_mark.position += up
 	_saddle = height
 	for k in 2:
-		_legs[k].rotation = Vector3.ZERO
+		Riding.pose_leg(_legs[k], k, false)
 
 
 ## Porte la couronne (crown.gd) : elle suit la tête, accroupi ou en selle.
@@ -324,8 +326,9 @@ func _animate(delta: float) -> void:
 		swing = 0.0
 		run = 0.0
 		_crouch_k = 0.0
-		_legs[0].rotation = Vector3(Riding.LEGS.x, 0.0, -Riding.LEGS.y)
-		_legs[1].rotation = Vector3(Riding.LEGS.x, 0.0, Riding.LEGS.y)
+		var twist := wrapf(_mount_heading - rotation.y, -PI, PI)
+		for i in 2:
+			Riding.pose_leg(_legs[i], i, true, twist)
 	else:
 		_crouch_k = move_toward(_crouch_k, 1.0 if crouched else 0.0, delta / CombatAnim.CROUCH_BLEND)
 		_legs[0].rotation.x = CombatAnim.crouch_leg(0, swing, _crouch_k)

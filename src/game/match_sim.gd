@@ -931,14 +931,16 @@ func _recover(f: Fighter, dt: float) -> void:
 
 func _shoot(f: Fighter, key: String, stats: Dictionary, aim: Vector3) -> void:
 	f.arrows -= 1
-	# En marchant sans viser, la flèche s'écarte.
+	# En marchant sans viser, la flèche s'écarte ; au galop, davantage et même en visant.
+	var spread := deg_to_rad(Riding.shot_spread(f))
 	if f.human and not f.aiming and f.intent.move_dir.length_squared() > 0.01:
-		var spread := deg_to_rad(Rules.HIP_SPREAD)
+		spread += deg_to_rad(Rules.HIP_SPREAD)
+	if spread > 0.0:
 		var side := aim.cross(Vector3.UP)
 		aim = aim.rotated(Vector3.UP, rng.randf_range(-spread, spread))
 		if side.length_squared() > 0.0001:
 			aim = aim.rotated(side.normalized(), rng.randf_range(-spread, spread)).normalized()
-	var from := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
+	var from := f.pos + Vector3.UP * (Rules.SHOT_HEIGHT + f.lift) # en selle, de plus haut
 	var dir := Rules.zeroed(aim, stats.speed)
 	_arrows.append({"id": _next_arrow, "by": f.id, "weapon": key, "from": from, "dir": dir,
 			"speed": stats.speed, "damage": stats.damage, "range": stats.range, "t": 0.0,
