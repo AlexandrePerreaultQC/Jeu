@@ -114,6 +114,9 @@ jobs:
       - name: Affichage de la partie
         run: '"$GODOT" --headless --path . -s tests/view_test.gd'
 
+      - name: Lumières du soir
+        run: '"$GODOT" --headless --path . -s tests/lights_test.gd'
+
       - name: Vie ambiante
         run: '"$GODOT" --headless --path . -s tests/wildlife_test.gd'
 

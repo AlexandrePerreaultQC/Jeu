@@ -20,6 +20,7 @@ const NetRules := preload("res://src/net/net_rules.gd")
 const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
 const MatchView := preload("res://src/view/match_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
+const LightsView := preload("res://src/view/lights_view.gd")
 const WildlifeView := preload("res://src/view/wildlife_view.gd")
 const Weather := preload("res://src/world/weather.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
@@ -79,6 +80,7 @@ var _link: RefCounted
 var _match_view: Node3D
 var _spectator: Spectator ## regarder la partie après la mort
 var _ambience: Ambience
+var _lights: LightsView ## fenêtres, torches et feux du soir
 var _wildlife: WildlifeView ## oiseaux, fumée, insectes : décor, chez ce joueur seulement
 var _sound: SoundSystem
 var _sound_panel: SoundPanel
@@ -603,8 +605,9 @@ func _update_ambience(delta: float) -> void:
 	if client != null and client.winner_id == 0 and absf(client.time - _clock) > 0.5:
 		_clock = client.time
 	var camera := get_viewport().get_camera_3d()
-	_ambience.update(_clock, delta, player.global_position,
-			camera.global_position if camera != null else player.global_position)
+	var eye := camera.global_position if camera != null else player.global_position
+	_ambience.update(_clock, delta, player.global_position, eye)
+	_lights.update(delta, eye, _ambience.sky_now, _view.environment.fog_density)
 
 
 func _physics_process(delta: float) -> void:
@@ -695,6 +698,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_ambience = Ambience.new()
 		add_child(_ambience)
 		_ambience.setup(data, _view, weather)
+		_lights = LightsView.new()
+		add_child(_lights)
+		_lights.setup(data, _view.display)
 
 	_sound.attach(data, client, player, _ambience)
 
@@ -827,7 +833,7 @@ func _free_island() -> void:
 	_notice.visible = false
 	_waiting_label.visible = false
 	_sound.detach()
-	for node: Node in [_training_panel, _spectator, _hud, _wildlife, _ambience, _match_view, player, _view]:
+	for node: Node in [_training_panel, _spectator, _hud, _wildlife, _lights, _ambience, _match_view, player, _view]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
@@ -837,6 +843,7 @@ func _free_island() -> void:
 	_match_view = null
 	_ambience = null
 	_wildlife = null
+	_lights = null
 	# Hors ligne, la partie disparaît avec l'île ; en réseau, voir leave_network.
 	if mode != Mode.ONLINE:
 		client = null

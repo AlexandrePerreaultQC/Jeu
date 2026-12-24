@@ -11,7 +11,7 @@ const RainShader := preload("res://shaders/rain.gdshader")
 
 const DROPS := 1500
 const SHELTERS := 12 ## boîtes à l'abri de la pluie (voir shaders/rain.gdshader)
-const LAMPS := 4             ## feux éclairants : ceux des maisons les plus proches
+const SHELTER_HOMES := 4     ## maisons proches, sous les toits desquelles il ne pleut pas
 const HALL_HEIGHT := 2.3   ## lanternes de scène, au-dessus de l'estrade
 const LAMP_REACH := 70.0
 const SKY_EVERY := 0.1       ## secondes entre deux mises à jour du ciel
@@ -41,7 +41,7 @@ var _sky: ShaderMaterial
 var _rain: MeshInstance3D
 var _rain_material: ShaderMaterial
 var _lamps: Array[OmniLight3D] = []
-var _hall: OmniLight3D  ## seconde lumière chaude, sur l'estrade de la taverne la plus proche
+var _hall: OmniLight3D  ## seconde lumière chaude, sur l'estrade de la taverne la plus proche (ou null)
 var _sky_wait := 0.0
 var _near_wait := 0.0
 var _flicker := 0.0
@@ -64,7 +64,7 @@ func setup(data: IslandData, view: IslandView, weather: Weather) -> void:
 	_rain.custom_aabb = AABB(Vector3.ONE * -20000.0, Vector3.ONE * 40000.0)
 	_rain.visible = false
 	add_child(_rain)
-	for k in LAMPS:
+	for k in int(view.display.house_lamps): # feux des maisons les plus proches
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color(1.0, 0.62, 0.28)
 		lamp.omni_range = 11.0
@@ -73,6 +73,8 @@ func setup(data: IslandData, view: IslandView, weather: Weather) -> void:
 		lamp.visible = false
 		add_child(lamp)
 		_lamps.append(lamp)
+	if int(view.display.hall_lamps) <= 0:
+		return
 	_hall = OmniLight3D.new()
 	_hall.light_color = Color(1.0, 0.70, 0.36)
 	_hall.omni_range = 9.0
@@ -103,7 +105,8 @@ func update(time: float, delta: float, viewer: Vector3, eye: Vector3) -> void:
 	for k in _lamps.size():
 		_lamps[k].light_energy = lerpf(0.9, 2.2, night) \
 				* (1.0 + 0.10 * sin(_flicker * 9.0 + k * 2.1) + 0.06 * sin(_flicker * 23.0 + k))
-	_hall.light_energy = lerpf(0.45, 1.6, night)
+	if _hall != null:
+		_hall.light_energy = lerpf(0.45, 1.6, night)
 	_view.set_viewer(viewer)
 
 
@@ -168,8 +171,9 @@ func _find_homes(eye: Vector3) -> void:
 		if d < LAMP_REACH:
 			near.append(Vector2(d, k))
 	near.sort()
-	_hall.visible = false
-	for spot in near:
+	if _hall != null:
+		_hall.visible = false
+	for spot in (near if _hall != null else ([] as Array[Vector2])):
 		var tavern := _homes.list[int(spot.y)]
 		if tavern.plan.has("stage") and _view.lit[int(spot.y)]:
 			var stage: AABB = tavern.plan.stage
@@ -178,14 +182,12 @@ func _find_homes(eye: Vector3) -> void:
 			break
 	var shelters: Array[Projection] = []
 	var nowhere := Projection(Transform3D(Basis.IDENTITY, Vector3.ONE * 1.0e6))
-	for k in LAMPS:
-		_lamps[k].visible = k < near.size()
-		if k >= near.size():
-			continue
-		var index := int(near[k].y)
-		_lamps[k].visible = _view.lit[index]
-		var home := _homes.list[index]
-		_lamps[k].position = _view.fires[index]
+	for k in _lamps.size():
+		_lamps[k].visible = k < near.size() and _view.lit[int(near[k].y)]
+		if k < near.size():
+			_lamps[k].position = _view.fires[int(near[k].y)]
+	for k in mini(SHELTER_HOMES, near.size()):
+		var home := _homes.list[int(near[k].y)]
 		# Une boîte par aile : il pleut dans la cour, et dans les lieux à ciel ouvert.
 		for wing: Dictionary in ([] if home.plan.get("open", false) else home.plan.wings):
 			var room: Rect2 = wing.rect
