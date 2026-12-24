@@ -144,6 +144,11 @@ func speak(pos: Vector3, sound: String, pitch: float) -> void:
 	player.play(sound, pos, 1.0, 1.0, pitch)
 
 
+## Des oiseaux s'envolent (wildlife_view.gd) : entendu à portée seulement.
+func flush(pos: Vector3, _kind := "") -> void:
+	player.play(Catalog.EVENTS.takeoff, pos)
+
+
 ## Grande annonce à l'écran (hud.gd).
 func announce() -> void:
 	player.play_own(Catalog.EVENTS.banner)

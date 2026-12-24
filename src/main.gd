@@ -20,6 +20,7 @@ const NetRules := preload("res://src/net/net_rules.gd")
 const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
 const MatchView := preload("res://src/view/match_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
+const WildlifeView := preload("res://src/view/wildlife_view.gd")
 const Weather := preload("res://src/world/weather.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const Crown := preload("res://src/game/crown.gd")
@@ -78,6 +79,7 @@ var _link: RefCounted
 var _match_view: Node3D
 var _spectator: Spectator ## regarder la partie après la mort
 var _ambience: Ambience
+var _wildlife: WildlifeView ## oiseaux, fumée, insectes : décor, chez ce joueur seulement
 var _sound: SoundSystem
 var _sound_panel: SoundPanel
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
@@ -696,6 +698,12 @@ func _show_island(island: IslandData, map: Image) -> void:
 
 	_sound.attach(data, client, player, _ambience)
 
+	if _view_script != null:
+		_wildlife = WildlifeView.new()
+		add_child(_wildlife)
+		_wildlife.setup(data, client, player, _ambience, _view.display)
+		_wildlife.took_off.connect(_sound.flush)
+
 	_hud = Hud.new()
 	_hud.can_choose = mode == Mode.OFFLINE
 	_hud.training = training
@@ -819,7 +827,7 @@ func _free_island() -> void:
 	_notice.visible = false
 	_waiting_label.visible = false
 	_sound.detach()
-	for node: Node in [_training_panel, _spectator, _hud, _ambience, _match_view, player, _view]:
+	for node: Node in [_training_panel, _spectator, _hud, _wildlife, _ambience, _match_view, player, _view]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
@@ -828,6 +836,7 @@ func _free_island() -> void:
 	_spectator = null
 	_match_view = null
 	_ambience = null
+	_wildlife = null
 	# Hors ligne, la partie disparaît avec l'île ; en réseau, voir leave_network.
 	if mode != Mode.ONLINE:
 		client = null
