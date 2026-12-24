@@ -17,7 +17,7 @@ Une personne héberge (son ordinateur sert de serveur). Les autres n'installent 
 1. Choisissez **H · Héberger en réseau**, tapez votre nom, gardez le port 7777, **Créer la salle**.
 2. Attendez la ligne **« Port ouvert : vos amis peuvent vous rejoindre par Internet. »** Si l'écran dit **« RÉSEAU LOCAL SEULEMENT »**, ne donnez pas encore le code à un ami à distance : voir « Si le message est rouge ».
 3. Cliquez **Copier le code** et envoyez-le à vos amis **en message privé** (il contient votre adresse Internet et le mot de passe de la salle : ne le publiez pas).
-4. Quand tous les noms sont là, **Lancer la partie**.
+4. Quand tous les noms sont là (au-delà de 4 lignes, la liste défile à la molette), **Lancer la partie**.
 
 Le code change à chaque nouvelle salle. En fermant la salle ou le jeu, le port de la box est refermé. Fermer le jeu met fin à la partie de tout le monde.
 
@@ -30,18 +30,18 @@ Une personne qui est **chez l'hôte** (même Wi-Fi) écrit en plus, dans « Adre
 
 ## Si le message est rouge chez l'hôte
 
-La box n'a pas ouvert le port toute seule. Deux solutions.
+La box n'a pas ouvert le port toute seule. Deux solutions, sauf si le message parle de **CGNAT** ou de « double box » : allez alors directement à B (Radmin VPN).
 
 ### A. Ouvrir les ports dans la box
 
 1. Dans les réglages de la box, activez **UPnP** puis recréez la salle. Sinon :
 2. créez une **redirection de ports** : protocole **UDP**, ports **7777 à 7778**, vers l'ordinateur de l'hôte ;
-3. recopiez l'**adresse publique** affichée par la box dans le champ du jeu, appuyez sur Entrée, puis copiez le code ;
+3. recopiez l'**adresse publique** affichée par la box dans le champ du jeu (`ip` ou `ip:7777`), appuyez sur Entrée, puis copiez le code ;
 4. après la soirée, supprimez la redirection.
 
 ### B. Radmin VPN (si la box ne peut pas)
 
-C'est nécessaire si le message parle de **CGNAT** ou de « double box » et que la redirection ne sert à rien. Ici, **tout le monde doit installer** Radmin VPN (gratuit, radmin-vpn.com).
+C'est la solution si le message parle de **CGNAT** ou de « double box », ou si la redirection ne marche pas. Ici, **tout le monde doit installer** Radmin VPN (gratuit, radmin-vpn.com).
 
 1. L'hôte crée un réseau (nom et mot de passe), les amis le rejoignent.
 2. L'hôte recrée la salle. Si le champ d'adresse est affiché, il y écrit son adresse Radmin (elle commence par **26.**), puis Entrée.

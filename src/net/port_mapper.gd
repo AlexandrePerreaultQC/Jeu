@@ -7,11 +7,10 @@ const NetRules := preload("res://src/net/net_rules.gd")
 
 ## Pourquoi les amis ne pourront pas entrer (textes à l'écran).
 const FAILURES := {
-	"no_upnp": "Votre box ne répond pas à l'ouverture automatique (UPnP désactivé ou absent).",
+	"no_upnp": "Votre box ne répond pas à l'ouverture automatique (UPnP).",
 	"refused": "Votre box a refusé d'ouvrir le port.",
-	"conflict": "Ce port est déjà attribué à un autre appareil par votre box.",
-	"private": "La box n'a pas d'adresse publique (double box, ou abonnement CGNAT) : " \
-			+ "ouvrir le port ne suffit pas.",
+	"conflict": "Ce port est déjà pris par un autre appareil sur votre box.",
+	"private": "Pas d'adresse publique (double box ou CGNAT).",
 	"unknown": "La box n'indique pas son adresse publique.",
 }
 const ONLY_PERMANENT := [15, 19] ## la box ne sait pas limiter la durée

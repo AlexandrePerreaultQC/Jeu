@@ -24,7 +24,9 @@ const DANGER := Color(1.0, 0.45, 0.35)
 const WIDTH := 560.0
 const ROW_HEIGHT := 32.0  ## une ligne de joueur
 const NAME_WIDTH := 560.0 ## fixe : un nom qui change ne déplace rien
-const ROWS := 8           ## lignes par colonne
+const TYPED_HINT := "Adresse publique (ou Radmin), puis Entrée"
+const ROWS := 8           ## lignes par colonne (au-delà de 8 joueurs : deux colonnes)
+const SEEN_ROWS := 4      ## lignes visibles ; le reste défile, les boutons restent à l'écran
 
 var save_prefs := false ## écrire le nom et l'adresse saisis (le jeu, pas un test)
 
@@ -206,10 +208,13 @@ func _build_room(host: bool) -> void:
 	_room.mode = _line("", 22, FADED)
 	var list := GridContainer.new()
 	list.add_theme_constant_override("h_separation", 40)
-	list.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	# Place réservée : les arrivées et les départs ne déplacent pas les boutons du bas.
-	list.custom_minimum_size.y = ROWS * (ROW_HEIGHT + list.get_theme_constant("v_separation"))
-	_box.add_child(list)
+	scroll.custom_minimum_size.y = SEEN_ROWS * (ROW_HEIGHT + list.get_theme_constant("v_separation"))
+	_box.add_child(scroll)
+	scroll.add_child(list)
 	_room.list = list
 	if host:
 		var modes := HBoxContainer.new()
@@ -249,16 +254,16 @@ func _build_invite() -> void:
 	_room.status = _line("", 18, FADED)
 	_room.status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_room.status.custom_minimum_size.x = 900.0
-	_room.typed = _field("", "Adresse publique (ou Radmin), puis Entrée",
-			40)
+	_room.typed = _field("", TYPED_HINT, 40)
 	_room.typed.visible = false
 	_room.typed.text_submitted.connect(address_typed.emit)
 	_room.typed.focus_exited.connect(func() -> void: address_typed.emit(_room.typed.text))
 	_room.address = _line("", 18, FADED)
 
 
-## « code » vide : pas encore connu. « trouble » : la box n'a pas suffi.
-func show_invite(code: String, status: String, trouble: bool) -> void:
+## « code » vide : pas encore connu. « trouble » : statut en rouge. « ask » : montrer le
+## champ d'adresse, avec « hint » s'il diffère de l'habituel.
+func show_invite(code: String, status: String, trouble: bool, ask := false, hint := "") -> void:
 	if _room.is_empty() or not _room.host:
 		return
 	if _room.code.text != code:
@@ -268,7 +273,8 @@ func show_invite(code: String, status: String, trouble: bool) -> void:
 	_room.copy.disabled = code == ""
 	_room.status.text = status
 	_room.status.add_theme_color_override("font_color", DANGER if trouble else FADED)
-	_room.typed.visible = trouble or _room.typed.text != ""
+	_room.typed.placeholder_text = hint if hint != "" else TYPED_HINT
+	_room.typed.visible = ask or _room.typed.text != ""
 
 
 ## La ligne d'un joueur ; « id » ne change pas tant qu'il est là.

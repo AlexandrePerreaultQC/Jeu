@@ -395,13 +395,15 @@ func _on_address_typed(text: String) -> void:
 	if room == null:
 		return
 	var typed := text.strip_edges()
-	var valid := typed.is_valid_ip_address() and typed.count(".") == 3
-	_invite.typed = typed if valid else ""
+	var address := typed.trim_suffix(":%d" % _room_port) # « ip:port » collé : le port de la salle
+	var valid := address.is_valid_ip_address() and address.count(".") == 3
+	_invite.typed = address if valid else ""
 	_invite.wrong = "" if valid else typed
 	_show_invite()
 
 
-## Le code, jusqu'où il porte et l'état de la box, sur l'écran de l'hôte.
+## Le code, jusqu'où il porte et l'état de la box, sur l'écran de l'hôte. Textes courts :
+## tout doit tenir à l'écran.
 func _show_invite() -> void:
 	if room == null or lobby == null:
 		return
@@ -410,26 +412,36 @@ func _show_invite() -> void:
 		return
 	var ports := "%d et %d" % [_room_port, _room_port + NetRules.CERT_PORT_OFFSET]
 	var failed := _mapper != null and not _mapper.ok
+	var shared := failed and _mapper.why == "private" # double box ou CGNAT : Radmin seulement
 	var reach := PortMapper.reach(_invite_address())
 	var lines := PackedStringArray()
-	if _invite.wrong != "":
-		lines.append("Adresse « %s » mal saisie (quatre nombres séparés par des points, sans port) : "
-				% _invite.wrong + "elle n'est pas dans le code.")
-	if reach == "local":
-		lines.append("RÉSEAU LOCAL SEULEMENT : ce code ne marche pas par Internet. Saisissez "
-				+ "ci-dessous votre adresse publique (ou Radmin VPN), puis Entrée.")
-	elif reach == "radmin":
+	var trouble: bool = _invite.wrong != ""
+	if trouble:
+		lines.append("« %s » : adresse mal saisie (ex. 93.184.216.34), pas dans le code."
+				% _invite.wrong)
+	if reach == "radmin":
 		lines.append("Code pour Radmin VPN : vos amis doivent avoir rejoint votre réseau Radmin.")
-	elif _invite.typed == "" and _mapper != null and _mapper.ok:
-		lines.append("Port ouvert : vos amis peuvent vous rejoindre par Internet.")
+	elif shared:
+		trouble = true
+		lines.append("RÉSEAU LOCAL SEULEMENT : ce code ne marche pas par Internet.")
+		lines.append(PortMapper.FAILURES.private + " Utilisez Radmin VPN.")
 	else:
-		lines.append("Code pour Internet : il marche si les ports UDP %s sont redirigés vers ce PC."
-				% ports)
-	if failed:
-		lines.append("%s Redirigez les ports UDP %s vers ce PC dans la box, ou utilisez Radmin VPN "
-				% [PortMapper.FAILURES[_mapper.why], ports] + "(guide « jouer avec amis »).")
-	lobby.show_invite(invite_code(), "\n".join(lines),
-			failed or reach == "local" or _invite.wrong != "")
+		if reach == "local":
+			trouble = true
+			lines.append("RÉSEAU LOCAL SEULEMENT : saisissez votre adresse publique (ou Radmin), "
+					+ "puis Entrée.")
+		elif _invite.typed == "" and _mapper != null and _mapper.ok:
+			lines.append("Port ouvert : vos amis peuvent vous rejoindre par Internet.")
+		else:
+			lines.append("Code pour Internet : il marche si les ports UDP %s sont redirigés vers ce PC."
+					% ports)
+		if failed:
+			trouble = true
+			lines.append(PortMapper.FAILURES[_mapper.why])
+			lines.append("Redirigez les ports UDP %s vers ce PC, ou utilisez Radmin VPN." % ports)
+	lobby.show_invite(invite_code(), "\n".join(lines), trouble,
+			failed or reach == "local" or _invite.wrong != "",
+			"Adresse Radmin (26.…), puis Entrée" if shared else "")
 
 
 func _close_ports() -> void:
