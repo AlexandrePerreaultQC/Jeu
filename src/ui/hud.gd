@@ -18,53 +18,56 @@ const EndStats := preload("res://src/ui/end_stats.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Crown := preload("res://src/game/crown.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
-const SoundSettings := preload("res://src/audio/sound_settings.gd")
+const Controls := preload("res://src/player/controls.gd")
+const Interaction := preload("res://src/player/interaction.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
 const DROP_MARKS := {30: 7.0, 50: 5.0}
 const DROP_MARK_MIN := 6.0 ## pixels : plus près du réticule, on ne dessine rien
 
 ## Rappel des touches, à gauche sous la zone : l'essentiel pendant HELP_SECONDS, tout avec
-## HELP_KEY (ou avec la carte).
+## la commande « help » (ou avec la carte). Les {action} deviennent les touches choisies
+## (controls.gd).
 const HELP_SECONDS := 12.0
-const HELP_KEY := KEY_F1
 const HELP_AT := Vector2(20, 112)
 const HELP_SHORT_SIZE := 17
 const HELP_FULL_SIZE := 15
-const HELP_SHORT := "ZQSD / WASD : marcher\n" \
+const HELP_SHORT := "{walk} : marcher\n" \
 		+ "%s\n" \
-		+ "M : carte\n" \
-		+ "F1 : toutes les touches"
-const WALK_SHORT := "Espace : sauter"
-const MATCH_SHORT := "Clic gauche : attaquer\nE : prendre, ouvrir"
-const HELP := "ZQSD / WASD ou flèches : marcher\n" \
-		+ "Maj : courir\nEspace : sauter\n" \
+		+ "{map} : carte\n" \
+		+ "{help} : toutes les touches"
+const WALK_SHORT := "{jump} : sauter"
+const MATCH_SHORT := "{attack} : attaquer\n{interact} : prendre, ouvrir"
+const HELP := "{forward+}, {left+},\n{back+}, {right+} : marcher\n" \
+		+ "{run} : courir\n{jump} : sauter\n" \
 		+ "Souris : regarder\nMolette : distance de caméra\n" \
-		+ "F : vol libre (Espace : monter, C : descendre)\n" \
-		+ "M : carte — K : couper le son\nR : nouvelle île\nÉchap : libérer la souris\n" \
-		+ "F1 : réduire"
-const MATCH_HELP := "ZQSD / WASD : marcher — Maj : courir\n" \
-		+ "Espace : sauter — C : s'accroupir\n" \
-		+ "Clic gauche : attaquer\n" \
-		+ "Clic droit ou V (maintenu) : bloquer, parer\n" \
-		+ "Ctrl gauche ou bouton latéral : rouler\n" \
-		+ "Arc : maintenir le clic gauche, relâcher\n" \
-		+ "Arc : clic droit ou V pour viser\n" \
-		+ "Clic molette ou A (Q en QWERTY), 1, 2 : armes\n" \
-		+ "E : prendre, ouvrir\n" \
-		+ "F : monter à cheval, descendre\n" \
-		+ "T : échanger avec un marchand\n" \
-		+ "B : paroles des habitants\n" \
-		+ "H : se soigner\n%s\n" \
-		+ "M : carte — Molette : distance de caméra\n" \
-		+ "R : nouvelle partie — K : couper le son\n" \
+		+ "{fly} : vol libre ({jump} : monter, {crouch} : descendre)\n" \
+		+ "{map} : carte — {mute} : couper le son\n{restart} : nouvelle île\n" \
+		+ "Échap : libérer la souris\n%s : changer les touches\n" \
+		+ "{help} : réduire"
+const MATCH_HELP := "{walk} : marcher — {run} : courir\n" \
+		+ "{jump} : sauter — {crouch} : s'accroupir\n" \
+		+ "{attack} : attaquer\n" \
+		+ "{block+} (maintenu) : bloquer, parer\n" \
+		+ "{roll+} : rouler\n" \
+		+ "Arc : maintenir {attack}, relâcher\n" \
+		+ "Arc : {block+} pour viser\n" \
+		+ "{swap+}, {slot1}, {slot2} : armes\n" \
+		+ "{interact} : prendre, ouvrir\n" \
+		+ "{mount} : monter à cheval, descendre\n" \
+		+ "{trade} : échanger avec un marchand\n" \
+		+ "{talk} : paroles des habitants\n" \
+		+ "{heal} : se soigner\n%s\n" \
+		+ "{map} : carte — Molette : distance de caméra\n" \
+		+ "%s — {mute} : couper le son\n" \
 		+ "Échap : libérer la souris\n" \
-		+ "F1 : réduire"
+		+ "%s : changer les touches\n" \
+		+ "{help} : réduire"
 ## Coup porté sur un mini-boss de hors de son repaire (BossCatalog.OUTSIDE_FACTOR).
 const WARDED := "Protégé de dehors : entrez pour le blesser vraiment"
 ## Sous les emplacements, instrument en main : des lignes courtes, pas plus larges qu'eux.
-const SONG_PLAYING := "« %s »\nClic gauche : arrêter"
-const SONG_IDLE := "Clic gauche : jouer\n(on vous entend de loin)"
+const SONG_PLAYING := "« %s »\n%s : arrêter"
+const SONG_IDLE := "%s : jouer\n(on vous entend de loin)"
 ## Pourquoi un soin n'a pas commencé (MatchSim._heal_refusal).
 const HEAL_REFUSALS := {"full": "Vie déjà pleine", "empty": "Aucun soin de ce type",
 		"healing": "Soin déjà en cours", "busy": "Impossible pendant ce geste"}
@@ -97,8 +100,9 @@ signal watch_requested          ## bouton « Regarder la partie »
 signal challenges_requested     ## bouton « Défis »
 
 var can_choose := false ## hors ligne : on peut changer de mode à la fin
-var restart_help := "R : nouvelle partie" ## dans le rappel des touches
-var replay_hint := "R : rejouer" ## à l'écran de fin (en réseau : la salle, main.gd)
+var restart_help := "{restart} : nouvelle partie" ## dans le rappel des touches
+var replay_hint := "{restart} : rejouer" ## à l'écran de fin (en réseau : la salle, main.gd)
+var _controls_seen := -1 ## Controls.revision du texte d'aide affiché
 var extra_choices: Array = [] ## à l'écran de fin, après les modes : des [clé, nom]
 var _din_told := -INF
 var training := false   ## entraînement : ni aide des touches, ni compteurs de partie
@@ -456,7 +460,7 @@ func _build_end() -> void:
 	challenges.focus_mode = Control.FOCUS_NONE
 	challenges.pressed.connect(challenges_requested.emit)
 	buttons.add_child(challenges)
-	_centered(box, 26, GOLD).text = replay_hint
+	_centered(box, 26, GOLD).text = Controls.fill(replay_hint)
 	if can_choose:
 		_centered(box, 20).text = "Ou changer de mode :"
 		var choice := ModeMenu.new()
@@ -698,25 +702,27 @@ func _on_heal_refused(why: String) -> void:
 ## Le texte du rappel : court ou complet.
 func _fill_help() -> void:
 	var text: String = HELP if _client == null \
-			else match_help().replace("R : nouvelle partie", restart_help)
+			else match_help(restart_help)
+	if _client == null:
+		text = text % Controls.MENU_LABEL
 	if not _help_full:
 		text = HELP_SHORT % (WALK_SHORT if _client == null else MATCH_SHORT)
-	_help.text = text
+	_controls_seen = Controls.revision
+	_help.text = Controls.fill(text)
 	_help.add_theme_font_size_override("font_size", HELP_FULL_SIZE if _help_full else HELP_SHORT_SIZE)
 	_help.size = Vector2.ZERO # reprend la taille du texte
 
 
 ## Rappel des touches en partie ; les soins viennent des données (Rules.CONSUMABLES).
-static func match_help() -> String:
-	var keys := PackedStringArray()
-	var names := PackedStringArray()
-	for kind: String in Rules.CONSUMABLES:
-		keys.append(str(3 + keys.size()))
-		names.append(String(Rules.CONSUMABLES[kind].name).to_lower())
+static func match_help(restart := "{restart} : nouvelle partie") -> String:
 	var lines := PackedStringArray()
-	for k in keys.size():
-		lines.append("%s : %s" % [keys[k], names[k]])
-	return MATCH_HELP % "%s\nG tenu + 1 à %s : jeter" % [" — ".join(lines), keys[-1]]
+	var last := ""
+	for kind: String in Rules.CONSUMABLES:
+		last = Controls.label(Controls.SUPPLY_PREFIX + kind)
+		lines.append("%s : %s" % [last, String(Rules.CONSUMABLES[kind].name).to_lower()])
+	var supplies := "%s\n%s tenu + %s à %s : jeter" % [" — ".join(lines), Controls.label("drop"),
+			Controls.label("slot1"), last]
+	return Controls.fill(MATCH_HELP % [supplies, restart, Controls.MENU_LABEL])
 
 
 func _on_tired() -> void:
@@ -969,12 +975,9 @@ func _ally_row() -> Dictionary:
 # --- Mise à jour -------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	# M selon le caractère ou la position, pour AZERTY comme QWERTY.
-	if event is InputEventKey and event.pressed and not event.echo \
-			and (event.keycode == KEY_M or event.physical_keycode == KEY_M):
+	if Controls.hit(event, "map"):
 		_map_root.visible = not _map_root.visible
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == HELP_KEY \
-			and not training:
+	if Controls.hit(event, "help") and not training:
 		_help_full = not _help_full
 		_fill_help()
 
@@ -983,6 +986,8 @@ func _process(delta: float) -> void:
 	if _data == null or not is_instance_valid(_player):
 		return
 	_age += delta
+	if _controls_seen != Controls.revision: # touches changées en partie
+		_fill_help()
 	# Le rappel s'efface après quelques secondes ; la carte ou F1 le font revenir.
 	_help.modulate.a = 1.0 if _map_root.visible or _help_full else clampf(HELP_SECONDS - _age, 0.0, 1.0)
 	var p := _player.global_position
@@ -1064,7 +1069,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_call_time = maxf(_call_time - delta, 0.0)
 	_call_label.visible = _call_time > 0.0
 	_call_label.modulate.a = clampf(_call_time * 3.0, 0.0, 1.0)
-	_update_mount(me)
+	_update_mount(me, p)
 	_update_trade(me)
 	_update_pickup(me, p)
 	_crosshair.queue_redraw()
@@ -1151,7 +1156,8 @@ func _update_gear(me: Dictionary) -> void:
 	var current: String = weapons[clampi(me.slot, 0, 1)]
 	var head := "Flèches : %d" % me.arrows
 	if Rules.is_instrument(current): # instrument en main : l'air à la place des flèches
-		head = SONG_PLAYING % Tunes.TUNES[me.air].name if me.has("air") else SONG_IDLE
+		head = SONG_PLAYING % [Tunes.TUNES[me.air].name, Controls.label("attack")] \
+				if me.has("air") else SONG_IDLE % Controls.label("attack")
 		head += "\n" # une ligne vide avant le sac
 	_ammo_label.text = "%s\n%s" % [head, bag_text(me.get("supplies", {}))]
 	if current != "" and float(Rules.WEAPONS[current].speed) > 0.0 and int(me.arrows) == 0:
@@ -1181,12 +1187,13 @@ func _update_stealth(me: Dictionary) -> void:
 
 ## Le sac : places prises, puis une ligne par sorte avec sa touche.
 static func bag_text(supplies: Dictionary) -> String:
-	var lines := "Sac : %d / %d    H : se soigner" % [Rules.bag_count(supplies), Rules.BAG_SIZE]
-	var key := 3
+	var lines := "Sac : %d / %d    %s : se soigner" % [Rules.bag_count(supplies), Rules.BAG_SIZE,
+			Controls.label("heal")]
+	var last := ""
 	for kind: String in Rules.CONSUMABLES:
-		lines += "\n%d · %s × %d" % [key, Rules.CONSUMABLES[kind].name, supplies.get(kind, 0)]
-		key += 1
-	return lines + "\nG + 1 à %d : jeter" % (key - 1)
+		last = Controls.label(Controls.SUPPLY_PREFIX + kind)
+		lines += "\n%s · %s × %d" % [last, Rules.CONSUMABLES[kind].name, supplies.get(kind, 0)]
+	return lines + "\n%s + %s à %s : jeter" % [Controls.label("drop"), Controls.label("slot1"), last]
 
 
 ## Jaune, orange quand une roulade n'est plus possible, clignotante après un geste refusé.
@@ -1212,11 +1219,13 @@ func _update_trade(me: Dictionary) -> void:
 	if trade.is_empty():
 		return
 	if not open:
+		var offer := "%s : échanger avec %s" % [Controls.label("trade"),
+				Catalog.KINDS[trade.kind].name]
+		_mount_label.text = offer if not _mount_label.visible else _mount_label.text + "\n" + offer
 		_mount_label.visible = true
-		_mount_label.text = "T : échanger avec %s" % Catalog.KINDS[trade.kind].name
 		return
 	_mount_label.visible = false
-	_trade_title.text = "%s — T : fermer" % Catalog.title(trade.kind)
+	_trade_title.text = "%s — %s : fermer" % [Catalog.title(trade.kind), Controls.label("trade")]
 	for k in _trade_lines.size():
 		var line := _trade_lines[k]
 		line.visible = k < trade.deals.size()
@@ -1224,15 +1233,18 @@ func _update_trade(me: Dictionary) -> void:
 			continue
 		var deal: Dictionary = trade.deals[k]
 		var why := Trading.problem(deal, me)
-		line.text = "%d · Donner %s  →  recevoir %s%s" % [k + 1, Trading.label(deal.give),
+		line.text = "%s · Donner %s  →  recevoir %s%s" % [Controls.label(Controls.numbered()[k]),
+				Trading.label(deal.give),
 				Trading.label(deal.get), "" if why == "" else "  (%s)" % why]
 		line.add_theme_color_override("font_color", TEXT if why == "" else FADED)
 
 
-## Vie de la monture, ou invitation à monter sur la plus proche.
-func _update_mount(me: Dictionary) -> void:
+## Vie de la monture et comment en descendre ; près d'une monture, l'invitation à monter,
+## seulement si la touche le ferait vraiment maintenant (interaction.gd).
+func _update_mount(me: Dictionary, p: Vector3) -> void:
 	var kind: String = me.get("mount", "")
 	_horse_bar.visible = kind != ""
+	var key := Controls.label("mount")
 	if kind != "":
 		var full: float = Catalog.KINDS[kind].hp
 		_horse_bar.max_value = full
@@ -1240,25 +1252,29 @@ func _update_mount(me: Dictionary) -> void:
 		_horse_label.text = "%s : %d / %d" % [Catalog.title(kind), ceili(me.mount_hp), roundi(full)]
 		var held: String = me.weapons[clampi(me.slot, 0, 1)]
 		var shooter: bool = held != "" and float(Rules.WEAPONS[held].speed) > 0.0
-		_mount_label.visible = shooter
-		_mount_label.text = "Pas de tir en selle — F : descendre"
+		_mount_label.visible = true
+		_mount_label.text = "%s%s : descendre" % ["Pas de tir en selle — " if shooter else "", key]
 		return
 	var near: String = me.get("mount_near", "")
-	_mount_label.visible = near != ""
-	if near != "":
-		_mount_label.text = "F : monter %s" % Catalog.KINDS[near].name
+	var taking: bool = Controls.share_key("mount", "interact") and (Interaction.can_pick(me, _client.loot.values(), p)
+			or (_player.has_method("interact_action") and _player.interact_action() != "mount"))
+	_mount_label.visible = near != "" and not taking
+	if _mount_label.visible:
+		_mount_label.text = "%s : monter %s" % [key, Catalog.KINDS[near].name]
 
 
-## L'objet que la touche E prendra ; à défaut, le plus proche à portée et pourquoi
+## L'objet que « ramasser » prendra ; à défaut, le plus proche à portée et pourquoi
 ## il reste au sol.
 func _update_pickup(me: Dictionary, p: Vector3) -> void:
 	if me.get("mount", "") != "" or _trade_panel.visible: # en selle, on ne ramasse rien
 		_pickup_label.visible = false
 		return
 	var chest: Dictionary = me.get("chest_near", {})
-	if not chest.is_empty(): # la touche E ouvre le coffre avant de ramasser
+	var key := Controls.label("interact")
+	if not chest.is_empty(): # la touche ouvre le coffre avant de ramasser
 		_pickup_label.visible = true
-		_pickup_label.text = "E : voler dans le coffre" if chest.owned else "E : ouvrir le coffre"
+		_pickup_label.text = "%s : %s" % [key,
+				"voler dans le coffre" if chest.owned else "ouvrir le coffre"]
 		_pickup_label.add_theme_color_override("font_color", THEFT if chest.owned else GOLD)
 		return
 	var shield: int = me.get("shield", 0)
@@ -1282,7 +1298,7 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 		var item: Dictionary = Rules.CONSUMABLES[best.kind]
 		name_text = item.name if int(best.amount) <= 1 else "%s (%d)" % [item.name, best.amount]
 		if Rules.bag_room(supplies, best.kind) <= 0:
-			note = " — sac plein (G + chiffre : jeter)" if Rules.bag_count(supplies) >= Rules.BAG_SIZE \
+			note = " — sac plein (%s + chiffre : jeter)" % Controls.label("drop") if Rules.bag_count(supplies) >= Rules.BAG_SIZE \
 					else " — vous en avez assez"
 	else:
 		match best.kind:
@@ -1307,5 +1323,5 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 					note = " — carquois plein"
 	var owned: bool = best.get("owner", -1) >= 0
 	var verb := "voler" if owned else "prendre"
-	_pickup_label.text = "%s%s%s" % ["E : %s " % verb if takes else "", name_text, note]
+	_pickup_label.text = "%s%s%s" % ["%s : %s " % [key, verb] if takes else "", name_text, note]
 	_pickup_label.add_theme_color_override("font_color", THEFT if owned and takes else GOLD)

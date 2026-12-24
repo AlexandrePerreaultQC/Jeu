@@ -107,7 +107,7 @@ Les objets rangés dans les maisons habitées, coffres compris, appartiennent au
 | Coursier | hautes terres | 13 m/s | 110 | |
 | Destrier | hautes terres | 12 m/s | 130 | niveau 2 |
 
-À pied, on court à 7,5 m/s. F : monter, descendre. En selle on frappe à l'arme de mêlée, plus fort au galop, mais on ne tire pas, on ne garde pas, on ne roule pas, on ne se soigne pas, on ne s'accroupit pas, on n'est jamais caché et on ne ramasse rien : le cheval sert à voyager et à charger, sans donner l'avantage à l'arc. Un coup bas touche la monture, un coup haut le cavalier. Monture tuée : le cavalier tombe et vacille. Le galop ne coûte pas l'endurance du cavalier, et ses blessures ne ralentissent pas la monture. Elle refuse les maisons et l'eau profonde, et reste où on la laisse.
+À pied, on court à 7,5 m/s. E : monter, descendre (voir `controles.md`). En selle on frappe à l'arme de mêlée, plus fort au galop, mais on ne tire pas, on ne garde pas, on ne roule pas, on ne se soigne pas, on ne s'accroupit pas, on n'est jamais caché et on ne ramasse rien : le cheval sert à voyager et à charger, sans donner l'avantage à l'arc. Un coup bas touche la monture, un coup haut le cavalier. Monture tuée : le cavalier tombe et vacille. Le galop ne coûte pas l'endurance du cavalier, et ses blessures ne ralentissent pas la monture. Elle refuse les maisons et l'eau profonde, et reste où on la laisse.
 
 Une monture est une créature avec une entrée `ride`. Montée, elle suit son cavalier (`Fighter.mount`, `Fighter.rider`) et ne décide plus rien. En ajouter une : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES` (`extra` : `mane`).
 
