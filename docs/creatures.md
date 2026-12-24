@@ -45,21 +45,22 @@ Mesure retenue (24 combats sans soin) : au corps à corps, joueur moyen (épée,
 
 Le donjon est une salle du trône à ciel ouvert (36 m de côté, `src/world/throne_hall.gd`) avec une seule porte, face au sud (+z), qui ne s'ouvre qu'avec les portes du château. Le seigneur et deux gardes y attendent, immobiles. Y entrer n'est pas obligé : la partie se gagne sans lui. Le meilleur butin du sol (`LOOT` 4) est dans la salle.
 
-- Ils ne s'en prennent qu'à qui est entré (`domain`), ne sortent jamais, et rien de ce qui vient de dehors, porte comprise, ne les blesse. Sans intrus pendant `reset` (8 s), ils reprennent toute leur vie. À cheval, on met pied à terre à la porte.
+- Ils ne s'en prennent qu'à qui est entré (`domain`) et ne passent jamais la porte. On ne les blesse qu'entré nettement : à `entry` (3 m) au moins de l'ouverture, au départ du coup (élan ou tir) comme à l'impact ; sinon le coup ne porte pas et le joueur est averti. Qui recule dans l'embrasure reste leur cible. Sans personne de nettement entré depuis `heal_after` (1,5 s), ils reprennent `heal` (12 %) de leur vie par seconde ; sans intrus pendant `reset` (8 s), toute leur vie. Le va-et-vient au seuil ne les use donc pas. À cheval, on met pied à terre à la porte.
 - Le seigneur court plus vite qu'un joueur et ne vacille pas. Toutes ses attaques sont annoncées au sol (`boss_catalog.gd`) : trois coups de lame qui avancent, gardés dans la même direction (un pas de côté ou une roulade en sort, reculer tout droit non ; le bouclier les arrête), un bond et une charge contre qui s'éloigne, un fracas autour de lui contre qui reste collé. Sous la moitié de sa vie (`fierce`), il court plus vite, annonce moins longtemps et enchaîne plus souvent.
-- Les gardes n'ont que leur épée et ne remarquent que de près, mais accourent à l'appel l'un de l'autre.
+- Les gardes n'ont que leur épée, qu'ils manient lentement, et ne remarquent que de près, mais accourent à l'appel l'un de l'autre. Ils retiennent leur coup pendant que le seigneur arme le sien (`defers`).
 - Quand la brume finale se resserre à `CASTLE.yield_radius` (40 m), la garnison se retire sans butin : la salle devient un abri, et la partie finit toujours.
 
 À sa mort il laisse sa lame, une armure lourde, un bouclier de fer et des potions.
 
-Mesure (`tools/bench_lord.gd`, joueurs simulés de `tests/boss_duel.gd`, épée, armure 2, bouclier 1, sans soin, 8 combats) :
+Mesure (`tools/bench_lord.gd`, joueurs simulés de `tests/boss_duel.gd`, épée, armure 2, bouclier 1, île 1, 12 combats ; « soins » : 3 bandages et 1 potion) :
 
-| Contre | Frappe et recule | Lit les annonces, ménage son souffle |
-| --- | --- | --- |
-| le seigneur seul | 0 victoire, mort en 10 s | 8 victoires, environ 90 s |
-| le seigneur et sa garde | 0 victoire, mort en 9 s | 0 : il abat le seigneur puis tombe |
+| Contre | Frappe et recule | Lit les annonces | Avec soins |
+| --- | --- | --- | --- |
+| le seigneur seul | 0 victoire, mort en 10 s | 12 sur 12, environ 107 s | 12 sur 12 |
+| le seigneur et sa garde | 0 victoire | 3 sur 12 | 3 sur 12 |
+| la garde, gardes visés d'abord | 0 victoire | 0 sur 12 | 0 sur 12 |
 
-Un joueur simulé qui frappe sans garder de quoi rouler perd aussi. Ces mesures ne remplacent pas un essai humain.
+Le joueur simulé qui vise les gardes d'abord court les chercher sous les coups du seigneur : ce résultat juge sa tactique autant que la difficulté. Un joueur simulé qui frappe sans garder de quoi rouler perd aussi. Ces mesures ne remplacent pas un essai humain.
 
 Les bots n'entrent que cuirassés (`BOSS_HP`, `BOSS_ARMOR`, `bot_brain.gd`) ; les plus hardis (`BOSS_SKILL`) y vont d'eux-mêmes, les autres restent dans la cour et ressortent s'ils y sont pris.
 

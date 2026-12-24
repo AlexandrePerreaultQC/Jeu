@@ -33,6 +33,7 @@ var decks := Decks.new()     ## escaliers, remparts, étages
 var _data: IslandData
 var _hall_y := NAN            ## sol de la salle du trône (throne_hall.gd), NAN sans donjon
 var _hall_walls := ThroneHall.walls()
+var _hall_claims := ThroneHall.shrunk_walls(CLAIM_SKIN)
 var _bridges: Array[Dictionary] = []
 var _boxes := {}             ## Vector2i -> Array des bâtiments proches
 var _turrets: Array[Dictionary] = [] ## tourelles rondes du donjon
@@ -288,11 +289,12 @@ func _hit_hall(a: Vector3, b: Vector3, walls: bool) -> float:
 	var to := b - Vector3.UP * _hall_y
 	var skin := CLAIM_SKIN if walls else 0.0
 	var best := 1.0
-	for box in _hall_walls:
-		var trim := Vector3(minf(skin, box.size.x * 0.25), 0.0, minf(skin, box.size.z * 0.25))
-		best = minf(best, _hit_box(AABB(box.position + trim, box.size - trim * 2.0), from, to))
-	if not gates_open:
-		best = minf(best, _hit_box(ThroneHall.door(), from, to))
+	for box in (_hall_claims if walls else _hall_walls):
+		best = minf(best, _hit_box(box, from, to))
+	if not gates_open: # elle couvre aussi ce que les pans voisins perdent en rentrant
+		var door := ThroneHall.door()
+		best = minf(best, _hit_box(AABB(door.position - Vector3(skin, 0.0, 0.0),
+				door.size + Vector3(skin * 2.0, 0.0, 0.0)), from, to))
 	return best
 
 

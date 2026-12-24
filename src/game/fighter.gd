@@ -67,6 +67,7 @@ var stamina_wait := 0.0
 var winded := false                ## à bout de souffle : on marche (Rules.RUN_REARM)
 var running := false               ## court à ce tic : l'endurance descend
 var swing := ""                    ## arme du coup en élan, "" sinon
+var swing_from := Vector3.INF      ## où il était au début de cet élan
 var tempo := {}                    ## coups propres au porteur : windup, cooldown, move (pas)
 var windup_left := 0.0
 var recover_left := 0.0            ## reprise ou échange

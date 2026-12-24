@@ -44,6 +44,8 @@ func _run() -> void:
 	_test_placement()
 	_test_hall()
 	_test_outside()
+	_test_entry()
+	_test_peeking()
 	_test_attacks()
 	_test_difficulty()
 	_test_blade()
@@ -187,6 +189,61 @@ func _test_outside() -> void:
 			out = out or not ThroneHall.inside(c.pos.x, c.pos.z)
 	_check(not out, "la garnison sort de la salle")
 	_check(lord.foe == 0 and lord.hp == float(lord.stats.hp), "salle vidée : il ne se remet pas (%.0f)" % lord.hp)
+
+
+## Le seuil ne protège pas l'attaquant : il faut être nettement entré au départ du coup et à
+## l'impact, la garnison garde sa cible dans l'embrasure et se soigne quand il recule.
+func _test_entry() -> void:
+	var f := _arena()
+	var lord := _lord()
+	var depth: float = lord.stats.entry
+	_check(depth >= 3.0 and depth <= 4.0, "profondeur d'entrée : %.1f m" % depth)
+	var deep := Vector3(0, f.pos.y, ThroneHall.HALF - depth - 0.2)
+	var near := Vector3(0, f.pos.y, ThroneHall.HALF - depth + 0.2)
+	_put(f, Vector2(deep.x, deep.z))
+	for shot: Array in [[deep, deep, true], [near, near, false], [near, deep, false], [deep, near, false]]:
+		f.pos = shot[0]
+		_server.sim._hits.clear()
+		_server.sim._hit(lord, f.id, 50.0, "crossbow", Vector2(0, 1), false, shot[1])
+		var hit: Dictionary = _server.sim._hits[-1]
+		_check((hit.damage > 0.0) == shot[2], "coup parti de %s, porté depuis %s : %.0f" % [
+				shot[1], shot[0], hit.damage])
+	_server.sim._hits.clear()
+	f.hp = 1e9
+	_put(f, Vector2(0, 10))
+	_run_for(2.0)
+	_put(f, Vector2(0, ThroneHall.HALF + 1.0))
+	lord.hp = 200.0
+	_run_for(1.0)
+	_check(lord.foe == f.id, "il lâche qui recule dans l'embrasure")
+	_run_for(8.0)
+	_check(lord.hp == float(lord.stats.hp), "il ne se soigne pas quand on recule : %.0f" % lord.hp)
+	for c in _garrison():
+		_check(ThroneHall.inside(c.pos.x, c.pos.z), "%s passe la porte" % c.kind)
+	# La porte close ne laisse aucune fente, ni à ses bords ni aux coins de la salle.
+	_arena(false)
+	var y := _data.castle_y + 1.0
+	for x: float in [ThroneHall.DOOR_HALF + 0.3, -ThroneHall.DOOR_HALF - 0.3]:
+		_check(_server.sim.ground.wall_between(Vector3(x, y, ThroneHall.OUTER + 1.0),
+				Vector3(x, y, ThroneHall.HALF - 1.0)), "fente au bord de la porte close, x = %.1f" % x)
+	for side: float in [1.0, -1.0]:
+		var z := side * (ThroneHall.HALF - 0.1)
+		_check(_server.sim.ground.wall_between(Vector3(ThroneHall.OUTER + 1.0, y, z),
+				Vector3(0, y, z)), "fente au coin de la salle, z = %.1f" % z)
+
+
+## Le va-et-vient au seuil, à l'arbalète, à la lance et à l'épée : on n'use pas le seigneur.
+func _test_peeking() -> void:
+	var depth: float = Catalog.KINDS.lord.entry
+	for weapon: String in ["crossbow", "spear", "sword"]:
+		for way: Array in [[ThroneHall.HALF - 0.4, ThroneHall.HALF + 0.4],
+				[ThroneHall.HALF - depth - 0.6, ThroneHall.HALF + 0.4],
+				[ThroneHall.HALF - depth - 0.6, ThroneHall.OUTER + 0.8]]:
+			var result := Duel.peek(Duel.arena(_data, _seed), weapon, way[0], way[1], false, 60.0)
+			_check(not result.won and result.lowest > 0.7, "va-et-vient %s %s : %s" % [weapon, way, result])
+			# Sans coup porté, l'essai ne prouverait rien.
+			if way[0] < ThroneHall.HALF - depth:
+				_check(result.hits > 0, "va-et-vient %s %s : aucun coup porté" % [weapon, way])
 
 
 ## Tout est annoncé, assez longtemps ; il rattrape qui recule, punit qui reste collé et

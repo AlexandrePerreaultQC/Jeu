@@ -5,6 +5,7 @@ extends RefCounted
 const Catalog := preload("res://src/creatures/boss_catalog.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 
 const CHEST := 1.0
 const MARGIN := 0.3      ## un combattant touché à moitié dans la zone l'est
@@ -12,10 +13,15 @@ const LEVEL := 3.0       ## au-dessus ou au-dessous de cela, la zone ne touche p
 const DASH_STEP := 0.5
 
 
-## Part des dégâts d'un coup porté depuis « from » : réduite hors de son repaire.
-static func ward(c: RefCounted, from: Vector3) -> float:
-	if c.stats.has("domain"): # la salle du trône : rien ne porte de dehors
-		return 1.0 if maxf(absf(from.x), absf(from.z)) <= float(c.stats.domain) else 0.0
+## Part des dégâts d'un coup porté depuis « from » : réduite hors de son repaire. origin :
+## d'où il est parti (élan ou tir), INF si c'est le même endroit.
+static func ward(c: RefCounted, from: Vector3, origin := Vector3.INF) -> float:
+	if c.stats.has("domain"): # la salle du trône : il faut y être nettement entré
+		var depth: float = c.stats.get("entry", 0.0)
+		for p: Vector3 in [from, from if origin == Vector3.INF else origin]:
+			if not ThroneHall.entered(p.x, p.z, depth):
+				return 0.0
+		return 1.0
 	if not c.stats.has("den") or Vector2(from.x, from.z).distance_to(c.home) <= float(c.stats.den):
 		return 1.0
 	return Catalog.OUTSIDE_FACTOR

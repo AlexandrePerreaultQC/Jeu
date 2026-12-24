@@ -11,6 +11,7 @@ const SLACK := 1.5     ## marge autour de la distance qu'il garde
 
 func think(c: Creature) -> void:
 	var m := c.boss
+	_mend(c)
 	var foe := _pick_target(c)
 	if foe == null:
 		c.foe = 0

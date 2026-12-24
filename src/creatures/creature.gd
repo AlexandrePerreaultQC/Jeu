@@ -12,6 +12,8 @@ var group := 0                     ## bande d'animaux, ou village
 var village := -1
 var foe := 0                       ## numéro de l'adversaire, 0 sinon
 var deals: Array[Dictionary] = []  ## échanges proposés par un marchand (trading.gd)
+var held_at := 0.0                 ## salle du trône : dernier moment où quelqu'un y était entré
+var mended_at := 0.0
 var span_ticks := 0                ## 0 : trop loin de tous, il ne bouge pas
 var cell := Vector2i.ZERO          ## case de recherche où il est rangé
 # Mémoire du cerveau (creature_brain.gd).
