@@ -69,6 +69,7 @@ var _challenge_panel: ChallengePanel
 var look := Cosmetics.default_look() ## ma tenue, mon blason, mon cheval
 var _wardrobe: Wardrobe
 var quality := DisplaySettings.DEFAULT ## clé de DisplaySettings.PRESETS
+var shadows := DisplaySettings.AUTO ## choix des ombres (DisplaySettings.AUTO, ON ou OFF)
 var talk := TalkSettings.DEFAULT ## clé de TalkSettings.MODES
 var _next := NextMatch.new() ## la partie suivante, préparée d'avance
 var server: MatchServer ## hors ligne seulement
@@ -133,6 +134,7 @@ func _ready() -> void:
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
 	if get_tree().current_scene == self: # choix gardé ; l'option ci-dessous l'emporte
 		quality = DisplaySettings.load_choice()
+		shadows = DisplaySettings.load_shadows()
 		talk = TalkSettings.load_choice()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed=") and arg.substr(7).is_valid_int():
@@ -143,6 +145,8 @@ func _ready() -> void:
 			asked = true
 		elif arg.begins_with("--affichage="):
 			quality = DisplaySettings.clean(arg.substr(12))
+		elif arg.begins_with("--ombres="):
+			shadows = DisplaySettings.clean_shadows(arg.substr(9))
 		elif arg == "--training":
 			training = true
 			asked = true
@@ -250,18 +254,7 @@ func _show_menu(seed_value: int) -> void:
 	volume.focus_mode = Control.FOCUS_NONE
 	volume.pressed.connect(_show_sound)
 	box.add_child(volume)
-	var display := Button.new()
-	display.text = _quality_text()
-	display.add_theme_font_size_override("font_size", 24)
-	display.custom_minimum_size = Vector2(420, 52)
-	display.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	display.focus_mode = Control.FOCUS_NONE
-	display.pressed.connect(func() -> void:
-		quality = DisplaySettings.next(quality)
-		display.text = _quality_text()
-		if _keep_saves:
-			DisplaySettings.save_choice(quality))
-	box.add_child(display)
+	_add_display_buttons(box)
 	var speech := Button.new()
 	speech.text = TalkSettings.label(talk)
 	speech.add_theme_font_size_override("font_size", 24)
@@ -276,8 +269,43 @@ func _show_menu(seed_value: int) -> void:
 	box.add_child(speech)
 
 
+## « Affichage » (le profil) et, à côté, « Ombres » : gardés ensemble (display_settings.gd).
+func _add_display_buttons(box: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(row)
+	var display := Button.new()
+	var shade := Button.new()
+	for button: Button in [display, shade]:
+		button.add_theme_font_size_override("font_size", 24)
+		button.focus_mode = Control.FOCUS_NONE
+		row.add_child(button)
+	display.custom_minimum_size = Vector2(420, 52)
+	shade.custom_minimum_size = Vector2(200, 52)
+	var refresh := func() -> void:
+		display.text = _quality_text()
+		shade.text = _shadows_text()
+	refresh.call()
+	var keep := func() -> void:
+		refresh.call()
+		if _keep_saves:
+			DisplaySettings.save_choice(quality, DisplaySettings.PATH, shadows)
+	display.pressed.connect(func() -> void:
+		quality = DisplaySettings.next(quality)
+		keep.call())
+	shade.pressed.connect(func() -> void:
+		shadows = DisplaySettings.toggle_shadows(quality, shadows)
+		keep.call())
+
+
 func _quality_text() -> String:
 	return "Affichage : " + DisplaySettings.PRESETS[quality].name
+
+
+func _shadows_text() -> String:
+	return "Ombres : " + (DisplaySettings.ON if DisplaySettings.has_shadows(quality, shadows) \
+			else DisplaySettings.OFF)
 
 
 # --- Réseau (docs/reseau.md) -------------------------------------------------
@@ -771,8 +799,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 	data = island
 	if _view_script != null:
 		_view = _view_script.new()
-		_view.display = DisplaySettings.PRESETS[quality]
+		_view.display = DisplaySettings.resolve(quality, shadows)
 		get_viewport().scaling_3d_scale = _view.display.scale
+		get_viewport().msaa_3d = _view.display.msaa
 		add_child(_view)
 		_view.build(data)
 	else:

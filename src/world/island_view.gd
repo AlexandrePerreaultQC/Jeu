@@ -200,7 +200,7 @@ func _build_sky() -> void:
 	sun.rotation_degrees = Vector3(-46, 38, 0)
 	sun.light_color = Color(1.0, 0.94, 0.82)
 	sun.light_energy = 0.78
-	sun.shadow_enabled = true
+	sun.shadow_enabled = display.shadows
 	sun.shadow_bias = 0.15
 	sun.shadow_normal_bias = 3.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS \

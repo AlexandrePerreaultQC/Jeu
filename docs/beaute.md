@@ -100,6 +100,23 @@ immobiles. Vues : `tools/capture_ground.gd`.
 `tools/capture_sky.gd` (mêmes options que `capture_beauty.gd`) prend les mêmes vues à
 plusieurs heures et mesure la lisibilité d'un adversaire à 25 et 50 m.
 
+## Niveaux d'affichage et ombres
+
+Écran de départ : « Affichage » (normal, léger, minimal) et « Ombres : oui / non », gardés
+dans `user://display.json` (ou `-- --affichage=minimal --ombres=non`). Sans choix des
+ombres, elles suivent le profil : « minimal » n'en a pas.
+
+« minimal » coupe en plus le lissage des bords (le poste le plus cher), calcule la 3D à 60 %,
+et reprend les coupes de « léger ». Personnages, arbres, buissons et herbes ne changent pas.
+Image médiane en rendu logiciel (1280x720, île 1) : normal 200 à 660 ms, léger 140 à
+440 ms, minimal 55 à 255 ms ; normal sans ombres 125 à 445 ms. Une vraie carte graphique
+donnera d'autres chiffres.
+
+Sans ombres, `flat_sun` et `flat_ambient` (`sky_settings.gd`) rétablissent la clarté.
+Limite connue pour l'équité : un adversaire au pied d'un mur, côté ombre, se détache alors
+plus qu'avec les ombres (écart de luminance +12 à +40 % selon l'heure et la distance,
+`tools/capture_sky.gd -- --only=lisible`). Rien ne le compense sans assombrir toute l'image.
+
 ## Où changer quoi
 
 | Pour changer | Modifier |
@@ -111,6 +128,7 @@ plusieurs heures et mesure la lisibilité d'un adversaire à 25 et 50 m.
 | Dessin et réglages de ces habillages | `src/world/facade_mesh.gd` |
 | Distance d'affichage du menu dessin des maisons | `FACADE_RANGE` dans `src/world/island_view.gd` |
 | Formes du corps humain | `src/view/body_mesh.gd` |
+| Ce que coupe chaque niveau d'affichage | `PRESETS` dans `src/view/display_settings.gd` |
 | Teintes des arbres | `TREE_TINTS` dans `src/world/island_view.gd` |
 
 Gros plans des personnages : `tools/capture_body.gd`.

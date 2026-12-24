@@ -12,9 +12,15 @@ const LocalFile := preload("res://src/game/local_file.gd")
 const PATH := "user://display.json"
 const MAX_BYTES := 1024
 const DEFAULT := "normal"
+## Choix des ombres, à part du profil : « auto » suit la clé « shadows » du profil.
+const AUTO := "auto"
+const ON := "oui"
+const OFF := "non"
 
-## Les ombres restent actives partout : sans elles, ce rendu éclaire tout autrement.
-## « shadow_splits » : 1 (une seule carte d'ombre) ou 2. Distances en mètres ; « scale » : part de la
+## « shadows » : ombres du soleil par défaut (le bouton « Ombres » l'emporte). Sans elles, ce
+## rendu éclaire autrement : sky_settings.gd compense (« flat_* »). « msaa » : lissage des
+## bords (Viewport.MSAA_*, « normal » suit project.godot) ; c'est le poste le plus cher
+## avec les ombres. « shadow_splits » : 1 (une seule carte d'ombre) ou 2. Distances en mètres ; « scale » : part de la
 ## résolution à laquelle la 3D est calculée ; « facade_range » : au-delà, façades et toits unis ;
 ## « interior_range » : au-delà, ni lames de plancher, ni charpente, ni meubles ; « dressing_range » :
 ## au-delà, ni terre battue, ni dalles, ni bannières au sol des bourgs et de la cour.
@@ -29,7 +35,7 @@ const DEFAULT := "normal"
 ## Vie ambiante (wildlife_view.gd) : « bird_range » : portée des oiseaux ; « bird_share » : part
 ## de chaque groupe qui est dessinée ; « *_max », « butterflies », « fireflies » : nombres au plus.
 const PRESETS := {
-	"normal": {"name": "normal", "shadow_splits": 2, "shadow_range": 220.0, "scale": 1.0,
+	"normal": {"name": "normal", "shadows": true, "msaa": Viewport.MSAA_4X, "shadow_splits": 2, "shadow_range": 220.0, "scale": 1.0,
 			"facade_range": 130.0, "fill_light": true, "water_detail": true, "surface_detail": true, "interior_range": 60.0, "dressing_range": 150.0,
 			"tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0,
@@ -37,8 +43,19 @@ const PRESETS := {
 			"outdoor_lights": 3, "outdoor_light_range": 45.0,
 			"bird_range": 150.0, "bird_share": 1.0, "bird_max": 64, "smoke_range": 240.0,
 			"smoke_max": 14, "butterflies": 48, "fireflies": 120},
-	"leger": {"name": "léger (PC modeste)", "shadow_splits": 1, "shadow_range": 70.0, "scale": 0.75,
+	"leger": {"name": "léger (PC modeste)", "shadows": true, "msaa": Viewport.MSAA_4X, "shadow_splits": 1, "shadow_range": 70.0, "scale": 0.75,
 			"facade_range": 70.0, "fill_light": false, "water_detail": false, "surface_detail": false, "interior_range": 40.0, "dressing_range": 90.0,
+			"tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
+			"grass_detail": 70.0, "grass_range": 260.0,
+			"light_range": 220.0, "house_lamps": 0, "hall_lamps": 0,
+			"outdoor_lights": 0, "outdoor_light_range": 0.0,
+			"bird_range": 100.0, "bird_share": 0.5, "bird_max": 24, "smoke_range": 120.0,
+			"smoke_max": 6, "butterflies": 0, "fireflies": 0},
+	# Proche des premiers graphiques : ni ombres, ni lissage, 3D à 60 % de la fenêtre.
+	# Les oiseaux restent ceux de « leger » : leur envol signale qui approche.
+	"minimal": {"name": "minimal (PC très faible)", "shadows": false, "msaa": Viewport.MSAA_DISABLED,
+			"shadow_splits": 1, "shadow_range": 50.0, "scale": 0.6,
+			"facade_range": 40.0, "fill_light": false, "water_detail": false, "surface_detail": false, "interior_range": 40.0, "dressing_range": 60.0,
 			"tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0,
 			"light_range": 220.0, "house_lamps": 0, "hall_lamps": 0,
@@ -58,9 +75,39 @@ static func next(key: String) -> String:
 	return keys[(keys.find(clean(key)) + 1) % keys.size()]
 
 
+static func clean_shadows(value: Variant) -> String:
+	return value if typeof(value) == TYPE_STRING and value in [ON, OFF] else AUTO
+
+
+## Ombres à l'écran avec ce profil et ce choix.
+static func has_shadows(key: String, shadows := AUTO) -> bool:
+	var choice := clean_shadows(shadows)
+	return PRESETS[clean(key)].shadows if choice == AUTO else choice == ON
+
+
+## Le bouton « Ombres » : l'inverse de ce qu'on voit, et de nouveau « auto » si cela
+## revient à l'habitude du profil.
+static func toggle_shadows(key: String, shadows: String) -> String:
+	var wanted := not has_shadows(key, shadows)
+	if wanted == bool(PRESETS[clean(key)].shadows):
+		return AUTO
+	return ON if wanted else OFF
+
+
+## Le profil tel qu'on le dessine, choix des ombres compris (island_view.display).
+static func resolve(key: String, shadows := AUTO) -> Dictionary:
+	var out: Dictionary = PRESETS[clean(key)].duplicate()
+	out.shadows = has_shadows(key, shadows)
+	return out
+
+
 static func load_choice(path := PATH) -> String:
 	return clean(LocalFile.read(path, MAX_BYTES).get("quality"))
 
 
-static func save_choice(key: String, path := PATH) -> void:
-	LocalFile.write(path, {"quality": clean(key)})
+static func load_shadows(path := PATH) -> String:
+	return clean_shadows(LocalFile.read(path, MAX_BYTES).get("shadows"))
+
+
+static func save_choice(key: String, path := PATH, shadows := AUTO) -> void:
+	LocalFile.write(path, {"quality": clean(key), "shadows": clean_shadows(shadows)})
