@@ -9,6 +9,7 @@ const LootTable := preload("res://src/game/loot_table.gd")
 const Weather := preload("res://src/world/weather.gd")
 const Music := preload("res://src/game/music.gd")
 const Riding := preload("res://src/game/riding.gd")
+const Massif := preload("res://src/world/massif.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Chests := preload("res://src/game/chests.gd")
 const Population := preload("res://src/creatures/population.gd")
@@ -771,6 +772,9 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		ok = _in_castle(claim) == _in_castle(f.pos)
 	if ok:
 		ok = not _through_wall(f.pos, claim) and not ground.decks.through_roof(f.pos, claim)
+	# On n'entre pas dans la roche d'une montagne ; qui s'y trouve déjà peut bouger et sortir.
+	if ok and Massif.is_wall(data, claim):
+		ok = Massif.is_wall(data, f.pos)
 	if ok:
 		if claim.y - maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
 				or ground.homes.on_solid(claim, CLAIM_STANDING):

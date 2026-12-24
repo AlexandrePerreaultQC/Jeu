@@ -11,6 +11,8 @@ const MatchSim := preload("res://src/game/match_sim.gd")
 const Player := preload("res://src/player/player.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const Rules := preload("res://src/game/rules.gd")
+const LairCatalog := preload("res://src/world/lair_catalog.gd")
+const Massif := preload("res://src/world/massif.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PER_KIND := 6        ## bâtiments essayés de chaque sorte
@@ -97,7 +99,8 @@ func _run() -> void:
 			await physics_frame
 	var survived := f.alive
 	var stalls := await _stalls(sim, data)
-	var ok := survived and stalls and sent > 2000 and refused == 0 and _errors.count == 0
+	var mountain := _mountain()
+	var ok := mountain and survived and stalls and sent > 2000 and refused == 0 and _errors.count == 0
 	if not ok:
 		print("ÉCHEC : %d positions honnêtes refusées %s" % [refused, places])
 	print("RÉSUMÉ : joueur honnête, île %d, %d positions, %d refusée(s), sortes %s, %d erreur(s) de script" % [
@@ -174,3 +177,54 @@ func _stalls(sim: MatchSim, data: IslandData) -> bool:
 			tried, wrong, unexcused, expired])
 	sim.refused.clear()
 	return tried >= 9 and wrong == 0 and unexcused > 0 and expired
+
+
+## Îles 4 et 7 : en marchant vers la montagne, de dehors comme de la salle, aucune position
+## n'est acceptée dans sa roche ; qui s'y trouve déjà bouge et en sort.
+func _mountain() -> bool:
+	var walls := 0
+	var entered := 0
+	var stuck := 0
+	for seed_value: int in [4, 7]:
+		var data := IslandGenerator.generate(seed_value)
+		var sim := MatchSim.new()
+		sim.setup(data, 1, 1)
+		var f := sim.fighters[0]
+		for lair: Dictionary in data.lairs:
+			if not LairCatalog.LAIRS[lair.kind].has("massif"):
+				continue
+			var massif: Dictionary = LairCatalog.LAIRS[lair.kind].massif
+			for k in 72:
+				var dir := Vector2.from_angle(k * TAU / 72.0)
+				for way: Array in [[float(massif.foot), -0.25], [float(massif.floor) - 4.0, 0.25]]:
+					var r: float = way[0]
+					var p: Vector2 = lair.pos + dir * r
+					f.pos = Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)
+					sim._footing.erase(f.id)
+					while r >= float(massif.floor) - 4.0 and r <= float(massif.foot):
+						r += float(way[1])
+						if not _claim(sim, f, lair.pos + dir * r):
+							break
+						entered += int(Massif.is_wall(data, f.pos))
+				var inside: Vector2 = lair.pos + dir * (float(massif.rim) + 1.0)
+				if not Massif.is_wall(data, Vector3(inside.x, 0.0, inside.y)):
+					continue
+				walls += 1
+				f.pos = Vector3(inside.x, sim.ground.ground_y(inside.x, inside.y), inside.y)
+				sim._footing.erase(f.id)
+				var out := false
+				for step in range(1, 120):
+					var next := inside + dir * 0.25 * step # vers la crête, loin de l'enceinte
+					if not _claim(sim, f, next):
+						break
+					out = out or not Massif.is_wall(data, f.pos)
+					if out:
+						break
+				stuck += int(not out)
+	print("montagnes des îles 4 et 7 : %d entrées acceptées, %d sorties refusées sur %d" % [entered, stuck, walls])
+	return walls > 50 and entered == 0 and stuck == 0
+
+
+func _claim(sim: MatchSim, f: RefCounted, p: Vector2) -> bool:
+	sim._budget.erase(f.id)
+	return sim._apply_claim(f, Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y))

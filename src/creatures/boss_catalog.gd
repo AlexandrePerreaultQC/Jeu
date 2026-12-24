@@ -26,7 +26,7 @@ const MOVES := {
 	"troll_sweep": {"gesture": "sweep", "shape": "cone", "at": "self", "radius": 4.5, "angle": 80.0, "windup": 0.9,
 			"recover": 1.3, "cooldown": 3.2, "near": 0.0, "far": 6.0, "cause": "troll_sweep", "sight": true},
 	"troll_boulder": {"gesture": "hurl", "shape": "circle", "at": "target", "radius": 3.5, "count": 1, "windup": 1.1,
-			"recover": 0.7, "cooldown": 7.0, "near": 8.0, "far": 60.0, "cause": "troll_rock", "falls": "rock"},
+			"recover": 0.7, "cooldown": 7.0, "near": 6.5, "far": 60.0, "cause": "troll_rock", "falls": "rock"},
 	"mage_blink": {"gesture": "vanish", "shape": "", "at": "self", "windup": 0.4, "recover": 0.3, "cooldown": 12.0,
 			"near": 0.0, "far": 4.0, "effect": "blink", "cause": "arcane"},
 	"mage_nova": {"gesture": "burst", "shape": "ring", "at": "self", "inner": 3.2, "radius": 10.0, "windup": 1.5,

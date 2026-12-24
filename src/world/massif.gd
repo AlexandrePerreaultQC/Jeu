@@ -167,6 +167,22 @@ static func _plant(d: IslandData, rng: RandomNumberGenerator, massif: Dictionary
 					"rot": turn, "scale": size})
 
 
+## Ce point tombe-t-il sur la paroi ou la crête d'une montagne (cases pleines posées par
+## raise) ? Le serveur y refuse les humains venus d'à côté (match_sim.gd).
+static func is_wall(d: IslandData, p: Vector3) -> bool:
+	var i := d.index_at(p.x, p.z)
+	if d.blocked[i] != 1:
+		return false
+	for lair: Dictionary in d.lairs:
+		var spec: Dictionary = Catalog.LAIRS[lair.kind]
+		if not spec.has("massif"):
+			continue
+		var r: float = d.cell_pos(i).distance_to(lair.pos)
+		if r > float(spec.massif.floor) + 0.5 and r < float(spec.massif.crest):
+			return true
+	return false
+
+
 ## Versants à peindre en roche (le sol trop pentu l'est déjà partout).
 static func is_rocky(massif: Dictionary, lair: Dictionary, p: Vector2, up: float) -> bool:
 	var r := p.distance_to(lair.pos)

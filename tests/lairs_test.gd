@@ -49,6 +49,7 @@ func _run() -> void:
 		_test_bot_dodges(kind)
 	_test_outside(40.0)
 	_test_outside(62.0)
+	_test_no_blind_spot()
 	_test_charge_view()
 	_test_gestures()
 	_test_roof()
@@ -313,6 +314,36 @@ func _test_outside(gap: float) -> void:
 	_check(boss.hp == hurt, "à %.0f m : vie rendue trop tôt" % gap)
 	_run_for(Moves.RESET_SECONDS * 0.7)
 	_check(boss.hp == full, "à %.0f m : vie jamais rendue" % gap)
+
+
+## Aucun angle mort : à chaque distance (jusqu'au fond de la galerie), ou bien une attaque
+## atteint l'archer immobile, ou bien ses traits ne blessent pas le troll.
+func _test_no_blind_spot() -> void:
+	for r: float in [6.0, 10.0, 14.0, 17.0, 19.0, 19.5, 20.0, 20.3, 20.8, 21.3, 22.0, 26.0, 30.0]:
+		var boss := _arena("troll")
+		var sim := _server.sim
+		var f: Fighter = sim.fighters[0]
+		f.weapons[0] = "bow"
+		f.arrows = 500
+		_put(f, boss, r)
+		var reached := false
+		var wounded := false
+		for k in roundi(40.0 / Rules.TICK):
+			var to := boss.pos + Vector3.UP * 0.8 - f.pos - Vector3.UP * Rules.SHOT_HEIGHT
+			f.intent.aim = to.normalized()
+			f.intent.attack = k % 30 < 24
+			f.hp = Rules.MAX_HP
+			_server.tick()
+			# Les premières secondes ne comptent pas : il est touché en chemin, avant de buter
+			# au bord de son arène.
+			var settled := k * Rules.TICK > 10.0
+			wounded = wounded or (settled and boss.hp < float(boss.stats.hp))
+			boss.hp = boss.stats.hp
+			for e in sim.events:
+				reached = reached or (settled and e.t == "hurt" and e.id == f.id)
+			if reached:
+				break
+		_check(reached or not wounded, "troll blessé sans risque à %.1f m du centre" % r)
 
 
 ## La charge se voit : le chevalier passe par le milieu au lieu de sauter au bout.
