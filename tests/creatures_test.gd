@@ -236,7 +236,7 @@ func _test_population() -> void:
 				"île %d : %s" % [seed_value, archers])
 		var lord_guards: Array = sim.population.list.filter(func(c: Creature) -> bool:
 			return c.kind == "castle_guard" and c.stats.has("archery"))
-		_check(lord_guards.size() == 1, "île %d : %d tireur(s) au château" % [seed_value, lord_guards.size()])
+		_check(lord_guards.is_empty(), "île %d : %d tireur(s) dans la salle du trône" % [seed_value, lord_guards.size()])
 		print("île %d : %d gardes, %d civils (avant : %d), tireurs %s" % [seed_value, count, civils,
 				first, archers])
 	_check(not Catalog.KINDS.militia.has("archery") and Catalog.KINDS.militia.weapon == "spear",

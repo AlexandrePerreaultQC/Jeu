@@ -35,7 +35,7 @@ Après les habitants de `VILLAGERS` (et les habitués des tavernes), chaque vill
 
 ## Gardes tireurs
 
-Une part des gardes existants (`ARCHERS`, au moins un par lieu) porte une arme à distance selon le lieu : arc pour les miliciens de l'arrière-pays, arbalète pour les soldats des hautes villes et l'un des deux gardes du château. La côte n'a pas de garde. Ils n'ont ni bouclier ni arme de rechange, gardent leurs distances sans reculer, et ne tirent que sur qui ils ont le droit d'attaquer (hors-la-loi, qui les frappe, intrus dans la cour), à portée, en vue, et sans passant sur le trajet. Leurs flèches sont celles des joueurs (chute, murs, garde au bouclier). L'imprécision (`spread`) et la part du mouvement devancée (`lead`) se règlent dans `RANGED`, avec la portée, la cadence et les dégâts (`strength`). À la mort, ils laissent leur arme comme les autres. Code : `src/creatures/archery.gd`.
+Une part des gardes existants (`ARCHERS`, au moins un par lieu) porte une arme à distance selon le lieu : arc pour les miliciens de l'arrière-pays, arbalète pour les soldats des hautes villes. La côte n'a pas de garde, et ceux de la salle du trône gardent l'épée (la difficulté du seigneur est réglée pour deux épées). Ils n'ont ni bouclier ni arme de rechange, gardent leurs distances sans reculer, et ne tirent que sur qui ils ont le droit d'attaquer (hors-la-loi, qui les frappe, intrus dans la salle), à portée, en vue, et sans passant sur le trajet. Leurs flèches sont celles des joueurs (chute, murs, garde au bouclier). L'imprécision (`spread`) et la part du mouvement devancée (`lead`) se règlent dans `RANGED`, avec la portée, la cadence et les dégâts (`strength`). À la mort, ils laissent leur arme comme les autres. Code : `src/creatures/archery.gd`.
 
 ## Les bandits
 
@@ -57,7 +57,7 @@ Le donjon est une salle du trône à ciel ouvert (36 m de côté, `src/world/thr
 
 - Ils ne s'en prennent qu'à qui est entré (`domain`), ne sortent jamais, et rien de ce qui vient de dehors, porte comprise, ne les blesse. Sans intrus pendant `reset` (8 s), ils reprennent toute leur vie. À cheval, on met pied à terre à la porte.
 - Le seigneur court plus vite qu'un joueur et ne vacille pas. Toutes ses attaques sont annoncées au sol (`boss_catalog.gd`) : trois coups de lame qui avancent, gardés dans la même direction (un pas de côté ou une roulade en sort, reculer tout droit non ; le bouclier les arrête), un bond et une charge contre qui s'éloigne, un fracas autour de lui contre qui reste collé. Sous la moitié de sa vie (`fierce`), il court plus vite, annonce moins longtemps et enchaîne plus souvent.
-- Les gardes n'ont que leur épée et ne remarquent que de près, mais accourent à l'appel l'un de l'autre.
+- Les gardes du seigneur n'ont que leur épée et ne remarquent que de près, mais accourent à l'appel l'un de l'autre.
 - Quand la brume finale se resserre à `CASTLE.yield_radius` (40 m), la garnison se retire sans butin : la salle devient un abri, et la partie finit toujours.
 
 À sa mort il laisse sa lame, une armure lourde, un bouclier de fer et des potions.

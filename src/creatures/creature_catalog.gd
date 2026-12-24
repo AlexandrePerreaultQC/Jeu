@@ -237,7 +237,6 @@ const NEWCOMERS := {
 const ARCHERS := {
 	2: {"weapon": "bow", "share": 0.34},
 	3: {"weapon": "crossbow", "share": 0.4},
-	"castle": {"weapon": "crossbow", "share": 0.5},
 }
 ## Ce que change chaque arme à distance (de Rules.WEAPONS). « stats » remplace des valeurs
 ## de KINDS : strength (part des dégâts), swing (élan et délai entre deux tirs, s), grace,
