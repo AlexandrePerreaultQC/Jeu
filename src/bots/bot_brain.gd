@@ -51,6 +51,7 @@ const WARN_SEEN_SKILLED := 0.95
 const WARN_REACT_MIN := 0.18
 const WARN_REACT_MAX := 0.45
 const WARN_MARGIN := 0.8
+const WARN_NEAR := 2.5     ## si près d'une zone annoncée, il s'en méfie et n'y entre pas
 const WARN_ROLL := 0.22
 ## Marge gardée en deçà de la brume, et rayon sous lequel elle n'est plus entière :
 ## à la fin, on suit la brume jusqu'au centre au lieu de l'attendre à SAFE_FLOOR.
@@ -370,7 +371,7 @@ func on_own_attack(sim: MatchSim, weapon: String) -> void:
 
 ## Une attaque de boss s'annonce : si l'on est dessous, on en sort (ou pas).
 func on_warn(sim: MatchSim, zones: Array, seconds: float) -> void:
-	if not _under(zones, f.pos, WARN_MARGIN) \
+	if not _under(zones, f.pos, WARN_NEAR) \
 			or sim.rng.randf() > lerpf(WARN_SEEN_WEAK, WARN_SEEN_SKILLED, _skill):
 		return
 	_zones = zones
@@ -419,8 +420,8 @@ func _dodge(sim: MatchSim, nav: NavGrid) -> void:
 	var intent := f.intent
 	var pos := _flat(f.pos)
 	var caught := _under(_zones, f.pos, 0.3)
-	if _escape == Vector2.INF:
-		_escape = _way_out(nav, pos)
+	if _escape == Vector2.INF: # déjà dehors : il attend là que le coup passe
+		_escape = _way_out(nav, pos) if _under(_zones, f.pos, WARN_MARGIN) else pos
 	var to := _escape - pos
 	var dir := to.normalized() if to.length() > 0.3 else Vector2.ZERO
 	intent.move_dir = Vector3(dir.x, 0, dir.y)

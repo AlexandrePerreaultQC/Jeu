@@ -34,6 +34,6 @@ func update() -> void:
 			continue
 		# Endormi, un pas vaut presque une réflexion.
 		var mind: Brain = boss_brain if c.stats.has("moves") else brain
-		if c.span_ticks > 1 or (sim.tick + c.id) % THINK == 0:
+		if c.span_ticks > 1 or (sim.tick + c.id) % int(c.stats.get("think", THINK)) == 0:
 			mind.think(c)
 		mind.steer(c, dt)

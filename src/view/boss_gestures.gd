@@ -1,0 +1,116 @@
+extends RefCounted
+## Gestes d'attaque des boss : un élan qui se lit, puis la frappe qui tombe à l'instant des
+## dégâts. Que des données et un calcul de pose, sans nœud ; boss_view.gd l'applique.
+## Un geste est désigné par « gesture » dans creatures/boss_catalog.gd.
+
+## Pose : r, l : rotation des bras droit et gauche (x > 0 : levé vers l'avant, PI : droit
+## au-dessus de la tête ; z > 0 : vers la droite du boss). wrist : inclinaison de l'arme
+## dans le poing. lean : buste (> 0 en arrière). twist : buste tourné (< 0 vers sa droite).
+## dip : il se tasse (m).
+const REST := {"r": Vector3.ZERO, "l": Vector3.ZERO, "wrist": 0.5, "lean": 0.0, "twist": 0.0, "dip": 0.0}
+
+const RAISE_PART := 0.6      ## part de l'élan (hors frappe) pour lever ; ensuite il tient
+const SWING := 0.2           ## durée de la frappe (s), qui finit à l'impact
+const SWING_PART := 0.35     ## au plus cette part de l'élan
+const COCK := 0.22           ## pendant qu'il tient, il arme encore un peu plus (rad)
+const FOLLOW := 0.22         ## il reste sur sa frappe (s)
+const BACK := 0.4            ## retour au repos (s)
+
+## raise : haut de l'élan ; strike : pose à l'impact. swing : frappe plus longue. prop :
+## objet tenu à deux mains au-dessus de la tête, lâché pendant la frappe.
+const GESTURES := {
+	# Massue à deux mains derrière la tête, puis abattue au sol.
+	"overhead": {
+		"raise": {"r": Vector3(3.0, 0, -0.2), "l": Vector3(2.9, 0, 0.35), "wrist": -1.3, "lean": 0.22},
+		"strike": {"r": Vector3(0.75, 0, -0.25), "l": Vector3(0.85, 0, 0.35), "wrist": -1.15,
+				"lean": -0.5, "dip": 0.2}},
+	# Massue haute sur le côté droit, buste vrillé, puis fauchage à l'horizontale.
+	"sweep": {
+		"raise": {"r": Vector3(2.4, 0, 1.1), "l": Vector3(0.9, 0, -0.5), "wrist": -0.9, "twist": -1.1,
+				"lean": 0.1},
+		"strike": {"r": Vector3(1.45, 0, -0.35), "l": Vector3(-0.3, 0, -0.6), "wrist": -1.4,
+				"twist": 1.2, "lean": -0.2, "dip": 0.1}},
+	# Un rocher hissé des deux mains, puis projeté.
+	"hurl": {"swing": 0.45, "prop": "rock",
+		"raise": {"r": Vector3(3.05, 0, 0.05), "l": Vector3(3.05, 0, -0.05), "wrist": -1.6, "lean": 0.3},
+		"strike": {"r": Vector3(1.1, 0, -0.1), "l": Vector3(1.1, 0, 0.1), "wrist": -0.3,
+				"lean": -0.45, "dip": 0.12}},
+	# Sorcier : les deux bras au ciel, puis écartés d'un coup (l'onde).
+	"burst": {
+		"raise": {"r": Vector3(3.0, 0, 0.25), "l": Vector3(3.0, 0, -0.25), "lean": 0.2},
+		"strike": {"r": Vector3(0.4, 0, 1.6), "l": Vector3(0.4, 0, -1.6), "lean": -0.15, "dip": 0.15}},
+	# Une main levée qui appelle le ciel, puis rabattue.
+	"call": {
+		"raise": {"r": Vector3(3.1, 0, 0.2), "l": Vector3(0.5, 0, -0.7), "lean": 0.18},
+		"strike": {"r": Vector3(0.9, 0, 0.1), "l": Vector3(0.3, 0, -0.4), "lean": -0.3}},
+	# Le bras ramené en arrière, puis tendu vers la cible.
+	"point": {
+		"raise": {"r": Vector3(2.6, 0, 0.5), "l": Vector3(1.5, 0, 0.2), "twist": -0.5},
+		"strike": {"r": Vector3(1.6, 0, 0.0), "l": Vector3(-0.2, 0, -0.4), "twist": 0.25, "lean": -0.2}},
+	# Les bras croisés sur la poitrine avant de disparaître.
+	"vanish": {
+		"raise": {"r": Vector3(1.4, 0, -0.9), "l": Vector3(1.4, 0, 0.9), "dip": 0.1},
+		"strike": {"r": Vector3(1.7, 0, -1.1), "l": Vector3(1.7, 0, 1.1), "dip": 0.35}},
+	# Lame tenue haut au-dessus de la tête, puis fendue droit devant.
+	"cleave": {
+		"raise": {"r": Vector3(3.1, 0, 0.0), "l": Vector3(0.9, 0, -0.3), "wrist": -0.6, "lean": 0.2},
+		"strike": {"r": Vector3(0.7, 0, -0.2), "l": Vector3(-0.3, 0, -0.3), "wrist": -1.0,
+				"lean": -0.4, "dip": 0.12}},
+	# Lame tendue de côté, puis un tour entier sur lui-même.
+	"whirl": {"swing": 0.35,
+		"raise": {"r": Vector3(2.2, 0, 1.2), "l": Vector3(0.6, 0, -1.1), "wrist": -0.4, "twist": -1.2},
+		"strike": {"r": Vector3(1.5, 0, 1.35), "l": Vector3(1.5, 0, -1.35), "wrist": -1.4,
+				"twist": 5.1, "dip": 0.15}},
+	# Lame brandie, puis pointée : il fonce.
+	"rally": {
+		"raise": {"r": Vector3(3.0, 0, 0.2), "l": Vector3(0.6, 0, -0.5), "wrist": -0.9, "lean": 0.2},
+		"strike": {"r": Vector3(1.3, 0, 0.0), "l": Vector3(1.3, 0, 0.0), "wrist": -1.2, "lean": -0.5}},
+	# Le bras armé loin derrière la tête, puis le jet.
+	"throw": {
+		"raise": {"r": Vector3(3.4, 0, 0.35), "l": Vector3(1.6, 0, -0.1), "wrist": -1.6, "twist": -0.6,
+				"lean": 0.25},
+		"strike": {"r": Vector3(0.9, 0, -0.1), "l": Vector3(-0.2, 0, -0.3), "wrist": -0.6, "twist": 0.4,
+				"lean": -0.35}},
+}
+
+
+static func swing_time(gesture: String, windup: float) -> float:
+	return minf(float(GESTURES[gesture].get("swing", SWING)), windup * SWING_PART)
+
+
+## Fin du geste, en secondes depuis l'annonce.
+static func length(windup: float) -> float:
+	return windup + FOLLOW + BACK
+
+
+## La pose « elapsed » secondes après l'annonce d'une attaque dont l'impact vient à
+## « windup » ; from : la pose d'où il part.
+static func sample(gesture: String, elapsed: float, windup: float, from: Dictionary) -> Dictionary:
+	var data: Dictionary = GESTURES[gesture]
+	var high: Dictionary = REST.merged(data.raise, true)
+	var low: Dictionary = REST.merged(data.strike, true)
+	var cocked := high.duplicate()
+	cocked.r += Vector3(COCK, 0, 0)
+	cocked.lean += COCK * 0.5
+	var swing := swing_time(gesture, windup)
+	var held := windup - swing
+	var up := held * RAISE_PART
+	if elapsed < up:
+		return mix(from, high, ease(elapsed / up, 0.5))
+	if elapsed < held:
+		return mix(high, cocked, (elapsed - up) / (held - up))
+	if elapsed < windup:
+		var k := (elapsed - held) / swing
+		return mix(cocked, low, k * k) # de plus en plus vite
+	if elapsed < windup + FOLLOW:
+		return low
+	var done := low.duplicate()
+	done.twist = wrapf(float(low.twist), -PI, PI) # après un tour, il ne se dévide pas
+	return mix(done, REST, smoothstep(0.0, 1.0, (elapsed - windup - FOLLOW) / BACK))
+
+
+static func mix(a: Dictionary, b: Dictionary, k: float) -> Dictionary:
+	var out := {}
+	for key: String in REST:
+		out[key] = lerp(a[key], b[key], k)
+	return out

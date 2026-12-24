@@ -14,6 +14,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
 const BossView := preload("res://src/view/boss_view.gd")
+const Gestures := preload("res://src/view/boss_gestures.gd")
 const Hud := preload("res://src/ui/hud.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -49,6 +50,7 @@ func _run() -> void:
 	_test_outside(40.0)
 	_test_outside(62.0)
 	_test_charge_view()
+	_test_gestures()
 	_test_roof()
 	_test_din()
 	_test_bots_contest()
@@ -328,6 +330,35 @@ func _test_charge_view() -> void:
 			"on ne le voit pas foncer : %s" % view.position)
 	view._process(BossView.DASH_SECONDS)
 	_check(not view.charging() and view.position.distance_to(Vector3(0, 0, -15)) < 0.1, "il n'arrive pas")
+	view.free()
+
+
+## Chaque attaque a un geste : bras levé pendant l'élan, pose de frappe à l'impact.
+func _test_gestures() -> void:
+	for kind: String in ["troll", "sorcerer", "cursed_knight"]:
+		for key: String in Catalog.KINDS[kind].moves:
+			var move: Dictionary = Moves.MOVES[key]
+			var name: String = move.get("gesture", "")
+			_check(Gestures.GESTURES.has(name), "%s : pas de geste" % key)
+			if not Gestures.GESTURES.has(name):
+				continue
+			var strike: Dictionary = Gestures.REST.merged(Gestures.GESTURES[name].strike, true)
+			var hit := Gestures.sample(name, move.windup, move.windup, Gestures.REST)
+			_check(hit.r.distance_to(strike.r) < 0.01, "%s : la frappe ne tombe pas à l'impact" % key)
+			if kind != "troll":
+				continue
+			var high := Gestures.sample(name, move.windup - Gestures.swing_time(name, move.windup),
+					move.windup, Gestures.REST)
+			_check(high.r.x > 2.0, "%s : le bras n'est pas levé" % key)
+	# Dans la vue : le troll finit son geste et revient au repos.
+	var view := BossView.new()
+	root.add_child(view)
+	view.setup({"id": 8, "kind": "troll", "pos": Vector3.ZERO, "health": 1.0})
+	var seconds: float = Moves.MOVES.troll_slam.windup
+	view.play_warn("troll_slam", [], seconds)
+	for k in roundi((Gestures.length(seconds) + 1.0) * 60.0):
+		view._process(1.0 / 60.0)
+	_check(view._gesture == "" and view._arms[0].rotation.length() < 0.1, "le geste ne finit pas")
 	view.free()
 
 

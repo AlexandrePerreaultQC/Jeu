@@ -9,6 +9,8 @@ extends RefCounted
 ## count : autant de cibles au plus).
 ## windup : annonce (s) ; recover : il reste planté ensuite, c'est le moment de frapper.
 ## cooldown (s) ; near et far : distances à la cible où il y pense (m).
+## gesture : élan et frappe qu'on voit (view/boss_gestures.gd) ; les attaques du seigneur
+## ont les gestes d'un combattant (view/resident_view.gd).
 ## effect : « dash » (il fonce au bout de la ligne), « blink » (il disparaît et reparaît loin),
 ## « leap » (il bondit au milieu de la zone visée).
 ## then : attaque enchaînée sans répit.
@@ -19,28 +21,28 @@ extends RefCounted
 ## (view/boss_view.gd).
 
 const MOVES := {
-	"troll_slam": {"shape": "circle", "at": "front", "offset": 3.2, "radius": 5.0, "windup": 1.2,
-			"recover": 1.9, "cooldown": 6.0, "near": 0.0, "far": 7.5, "cause": "troll_slam", "sight": true},
-	"troll_sweep": {"shape": "cone", "at": "self", "radius": 6.0, "angle": 80.0, "windup": 0.9,
-			"recover": 1.4, "cooldown": 3.5, "near": 0.0, "far": 6.0, "cause": "troll_sweep", "sight": true},
-	"troll_boulder": {"shape": "circle", "at": "target", "radius": 3.5, "count": 1, "windup": 1.4,
-			"recover": 1.2, "cooldown": 6.0, "near": 6.0, "far": 60.0, "cause": "troll_rock", "falls": "rock"},
-	"mage_blink": {"shape": "", "at": "self", "windup": 0.4, "recover": 0.3, "cooldown": 12.0,
+	"troll_slam": {"gesture": "overhead", "shape": "circle", "at": "front", "offset": 2.6, "radius": 3.8, "windup": 1.1,
+			"recover": 1.4, "cooldown": 4.5, "near": 0.0, "far": 7.5, "cause": "troll_slam", "sight": true},
+	"troll_sweep": {"gesture": "sweep", "shape": "cone", "at": "self", "radius": 4.5, "angle": 80.0, "windup": 0.9,
+			"recover": 1.3, "cooldown": 3.2, "near": 0.0, "far": 6.0, "cause": "troll_sweep", "sight": true},
+	"troll_boulder": {"gesture": "hurl", "shape": "circle", "at": "target", "radius": 3.5, "count": 1, "windup": 1.1,
+			"recover": 0.7, "cooldown": 7.0, "near": 8.0, "far": 60.0, "cause": "troll_rock", "falls": "rock"},
+	"mage_blink": {"gesture": "vanish", "shape": "", "at": "self", "windup": 0.4, "recover": 0.3, "cooldown": 12.0,
 			"near": 0.0, "far": 4.0, "effect": "blink", "cause": "arcane"},
-	"mage_nova": {"shape": "ring", "at": "self", "inner": 3.2, "radius": 10.0, "windup": 1.5,
+	"mage_nova": {"gesture": "burst", "shape": "ring", "at": "self", "inner": 3.2, "radius": 10.0, "windup": 1.5,
 			"recover": 1.8, "cooldown": 9.0, "near": 0.0, "far": 11.0, "cause": "nova", "sight": true},
-	"mage_embers": {"shape": "circle", "at": "target", "radius": 3.0, "count": 3, "windup": 1.3,
+	"mage_embers": {"gesture": "call", "shape": "circle", "at": "target", "radius": 3.0, "count": 3, "windup": 1.3,
 			"recover": 1.2, "cooldown": 6.0, "near": 0.0, "far": 60.0, "cause": "ember", "falls": "fire"},
-	"mage_bolt": {"shape": "line", "at": "self", "length": 30.0, "width": 2.2, "windup": 1.0,
+	"mage_bolt": {"gesture": "point", "shape": "line", "at": "self", "length": 30.0, "width": 2.2, "windup": 1.0,
 			"recover": 0.9, "cooldown": 3.0, "near": 0.0, "far": 30.0, "cause": "arcane", "sight": true},
-	"knight_charge": {"shape": "line", "at": "self", "length": 17.0, "width": 3.0, "windup": 1.1,
+	"knight_charge": {"gesture": "rally", "shape": "line", "at": "self", "length": 17.0, "width": 3.0, "windup": 1.1,
 			"recover": 1.8, "cooldown": 8.0, "near": 6.0, "far": 24.0, "effect": "dash",
 			"cause": "charge", "sight": true},
-	"knight_whirl": {"shape": "circle", "at": "self", "radius": 4.5, "windup": 1.0, "recover": 1.5,
+	"knight_whirl": {"gesture": "whirl", "shape": "circle", "at": "self", "radius": 4.5, "windup": 1.0, "recover": 1.5,
 			"cooldown": 6.5, "near": 0.0, "far": 4.5, "cause": "whirl", "sight": true},
-	"knight_cleave": {"shape": "cone", "at": "self", "radius": 5.0, "angle": 55.0, "windup": 0.85,
+	"knight_cleave": {"gesture": "cleave", "shape": "cone", "at": "self", "radius": 5.0, "angle": 55.0, "windup": 0.85,
 			"recover": 1.2, "cooldown": 3.0, "near": 0.0, "far": 5.0, "cause": "cleave", "sight": true},
-	"knight_javelin": {"shape": "circle", "at": "target", "radius": 2.6, "count": 2, "windup": 1.1,
+	"knight_javelin": {"gesture": "throw", "shape": "circle", "at": "target", "radius": 2.6, "count": 2, "windup": 1.1,
 			"recover": 1.0, "cooldown": 6.0, "near": 8.0, "far": 60.0, "cause": "javelin", "falls": "spear"},
 	# Le seigneur : trois coups qui avancent, un bond et une charge qui rattrapent qui
 	# s'éloigne, un fracas autour de lui contre qui reste collé.

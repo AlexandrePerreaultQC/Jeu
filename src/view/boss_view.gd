@@ -8,6 +8,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const BodyMesh := preload("res://src/view/body_mesh.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
+const Gestures := preload("res://src/view/boss_gestures.gd")
 
 ## size : facteur de taille ; arm : [écart à l'axe, hauteur de l'épaule] ; hip : [écart, hauteur].
 const SHAPES := {
@@ -16,7 +17,8 @@ const SHAPES := {
 	"knight": {"size": 1.35, "arm": [0.42, 1.42], "hip": [0.16, 0.85], "held": "sword"},
 }
 const BAR := 10
-const FLASH_SECONDS := 0.3
+const TURN := 10.0           ## vivacité du demi-tour, sans « turn » dans le catalogue
+const EASE := 14.0           ## vivacité du retour à la marche
 const DEATH_SECONDS := 5.0
 const SNAP := 6.0            ## au-delà, il a disparu et reparu
 const DASH_SECONDS := 0.45   ## durée à l'écran d'une charge (la simulation la fait d'un tic)
@@ -24,6 +26,7 @@ const DASH_LATE := 0.6       ## le saut de position arrive au plus aussi tard ap
 const DASH_MIN := 1.5        ## en deçà, ce n'est pas le bond de la charge
 const DASH_LEAN := 0.55      ## il fonce penché en avant (rad)
 const DUST := Color(0.55, 0.47, 0.36)
+const ROCK := Color(0.38, 0.36, 0.34)
 const DUST_EVERY := 1.6      ## un nuage de poussière tous les tant de mètres
 const DUST_SECONDS := 0.7
 const BAR_PIXEL := 0.008
@@ -41,9 +44,13 @@ var _to := Vector3.ZERO
 var _turn := 0.0
 var _speed := 0.0
 var _phase := 0.0
-var _cast := -1.0            ## secondes avant l'impact annoncé, -1 sinon
-var _cast_time := 1.0
-var _strike := 0.0           ## retombée des bras après l'impact
+var _gesture := ""           ## geste d'attaque en cours (boss_gestures.gd)
+var _elapsed := 0.0          ## secondes depuis son annonce
+var _windup := 1.0
+var _pose: Dictionary = Gestures.REST.duplicate()
+var _from: Dictionary = Gestures.REST ## pose au départ du geste
+var _held: MeshInstance3D    ## l'arme au poing, s'il en a une
+var _prop: MeshInstance3D    ## ce qu'un geste lui met dans les mains
 var _hurt := 0.0
 var _dead := 0.0
 var _dash_due := 0.0         ## une charge est annoncée : le prochain bond se montre
@@ -107,8 +114,10 @@ func play_death() -> void:
 func play_warn(move: String, zones: Array, seconds: float) -> void:
 	if dying:
 		return
-	_cast = seconds
-	_cast_time = maxf(seconds, 0.01)
+	_gesture = Moves.MOVES[move].get("gesture", "")
+	_elapsed = 0.0
+	_windup = maxf(seconds, 0.01)
+	_from = _pose.duplicate()
 	if Moves.MOVES[move].get("effect", "") == "dash":
 		_dash_due = seconds + DASH_LATE
 	_marks.show_zones(move, zones, seconds)
@@ -168,28 +177,45 @@ func _process(delta: float) -> void:
 	_dash_due = maxf(_dash_due - delta, 0.0)
 	if charging():
 		_rush(delta)
-		_cast = -1.0
+		_gesture = ""
+		_prop.visible = false
+		_pose = Gestures.REST.duplicate()
 		return
 	position = position.lerp(_to, minf(delta / maxf(delay, 0.03), 1.0))
-	rotation.y = lerp_angle(rotation.y, _turn, minf(delta * 10.0, 1.0))
+	rotation.y = lerp_angle(rotation.y, _turn,
+			minf(delta * float(Catalog.KINDS[_kind].get("turn", TURN)), 1.0))
 	_phase += delta * _speed * 1.7 / float(_shape.size)
 	var swing := sin(_phase) * minf(_speed / 3.0, 1.0) * 0.55
 	for k in 2:
-		var side := 1.0 if k == 0 else -1.0
-		_legs[k].rotation.x = swing * side
-		var arm := -swing * side * 0.6
-		if _cast >= 0.0:
-			arm = lerpf(0.0, 2.6, clampf(1.0 - _cast / _cast_time, 0.0, 1.0))
-		elif _strike > 0.0:
-			arm = lerpf(0.2, 1.3, _strike / FLASH_SECONDS)
-		_arms[k].rotation.x = arm
-	if _cast >= 0.0:
-		_cast -= delta
-		if _cast < 0.0:
-			_strike = FLASH_SECONDS
-	_strike = maxf(_strike - delta, 0.0)
+		_legs[k].rotation.x = swing * (1.0 if k == 0 else -1.0)
+	_animate(delta, swing)
 	_hurt = maxf(_hurt - delta, 0.0)
 	_rig.position.x = sin(_hurt * 90.0) * 0.06 if _hurt > 0.0 else 0.0
+
+
+## Le buste et les bras : le geste d'attaque en cours, sinon le balancement de la marche.
+func _animate(delta: float, swing: float) -> void:
+	var prop := false
+	if _gesture != "":
+		_elapsed += delta
+		_pose = Gestures.sample(_gesture, _elapsed, _windup, _from)
+		prop = Gestures.GESTURES[_gesture].has("prop") \
+				and _elapsed < _windup - Gestures.swing_time(_gesture, _windup) * 0.5
+		if _elapsed >= Gestures.length(_windup):
+			_gesture = ""
+	else:
+		var walk: Dictionary = Gestures.REST.duplicate()
+		walk.r = Vector3(-swing * 0.6, 0, 0)
+		walk.l = Vector3(swing * 0.6, 0, 0)
+		_pose = Gestures.mix(_pose, walk, minf(delta * EASE, 1.0))
+	_arms[0].rotation = _pose.r
+	_arms[1].rotation = _pose.l
+	_rig.rotation = Vector3(_pose.lean, _pose.twist, 0.0)
+	_rig.position.y = -float(_pose.dip)
+	_prop.visible = prop
+	if _held != null:
+		_held.rotation.x = _pose.wrist
+		_held.visible = not prop
 
 
 # --- Silhouettes -------------------------------------------------------------
@@ -217,11 +243,14 @@ func _build() -> void:
 		_legs.append(_part(_rig, Callable(self, "_leg_" + figure),
 				Vector3(side * float(_shape.hip[0]), _shape.hip[1], 0)))
 	if _shape.held != "":
-		var held := MeshInstance3D.new()
-		held.mesh = LootView.weapon_mesh(_shape.held)
-		held.position = Vector3(0, -0.72, 0)
-		held.rotation.x = 0.5
-		_arms[0].add_child(held)
+		_held = MeshInstance3D.new()
+		_held.mesh = LootView.weapon_mesh(_shape.held)
+		_held.position = Vector3(0, -0.72, 0)
+		_held.rotation.x = Gestures.REST.wrist
+		_arms[0].add_child(_held)
+	_prop = _part(_rig, func(mb: MeshBuilder) -> void:
+		mb.blob(Vector3.ZERO, Vector3(0.5, 0.42, 0.46), ROCK), Vector3(0, 2.3, 0))
+	_prop.visible = false
 	_bar = Label3D.new()
 	_bar.modulate = Color(1.0, 0.82, 0.3)
 	_bar.outline_size = 14

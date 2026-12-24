@@ -147,11 +147,12 @@ const KINDS := {
 	# Mini-boss, un par repaire (world/lair_catalog.gd). moves : leurs attaques
 	# (boss_catalog.gd). leash : il s'en prend à qui est à cette distance du milieu de son
 	# repaire ; pursuit : jusqu'où il riposte à qui le frappe ; arena : il ne s'en éloigne pas.
+	# think : tics entre deux décisions ; turn : vivacité du demi-tour à l'écran.
 	# keep : distance qu'il garde. figure : silhouette (view/boss_view.gd).
 	"troll": {"name": "le troll des cavernes", "temper": "hunter", "boss": true,
 			"fallen": "Le troll des cavernes est tombé !",
 			"moves": ["troll_slam", "troll_sweep", "troll_boulder"],
-			"hp": 560.0, "pace": 0.72, "notice": 26.0, "armor": 1, "roam": 5.0,
+			"hp": 240.0, "pace": 0.82, "think": 2, "turn": 14.0, "notice": 26.0, "armor": 1, "roam": 5.0,
 			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 20.0, "keep": 3.0, "tall": 3.6, "girth": 0.9,
 			"figure": "troll",
 			"drops": [["weapon", "troll_club", 0, 1.0], ["potion", "", 2, 1.0], ["food", "", 3, 1.0]]},

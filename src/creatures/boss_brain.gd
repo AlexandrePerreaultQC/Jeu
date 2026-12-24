@@ -102,8 +102,9 @@ func steer(c: Creature, dt: float) -> void:
 		var goal := there
 		if pos.distance_to(there) < keep - SLACK and keep > 5.0:
 			goal = pos + there.direction_to(pos) * 4.0
-		elif pos.distance_to(there) <= keep:
-			goal = pos
+		elif pos.distance_to(there) <= keep \
+				and _sim.ground.line_clear(c.pos + Vector3.UP, foe.pos + Vector3.UP):
+			goal = pos # un rocher entre eux : il ne reste pas planté derrière, il le contourne
 		# Il ne quitte pas son repaire.
 		goal = c.home + (goal - c.home).limit_length(float(c.stats.arena))
 		if c.stats.has("domain"):
