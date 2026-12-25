@@ -138,6 +138,7 @@ var _age := 0.0
 var _game: Control          ## tout ce qui disparaît à la fin
 var _status: Label
 var _mist_label: Label
+var _top_panel: PanelContainer ## fond des annonces du haut
 var _edge_label: Label
 var _gates_label: Label
 var _wanted_label: Label
@@ -318,8 +319,12 @@ func _build_game() -> void:
 	_game = Control.new()
 	_full(_game, self)
 
-	var top := _box(_game, 0)
-	_anchor(top, Vector2(0.5, 0), Vector2(0, 28 + Compass.SIZE.y))
+	_top_panel = PanelContainer.new() # lisible sur un ciel clair comme sur la plage
+	_top_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_panel.add_theme_stylebox_override("panel", _style(PANEL))
+	_game.add_child(_top_panel)
+	_anchor(_top_panel, Vector2(0.5, 0), Vector2(0, 28 + Compass.SIZE.y))
+	var top := _box(_top_panel, 0)
 	_status = _centered(top, 30)
 	_mist_label = _centered(top, 21, MIST_TEXT)
 	_edge_label = _centered(top, 21)
@@ -1115,6 +1120,7 @@ func _update_status(p: Vector3) -> void:
 			% _clock(_client.me.get("wanted_left", 0.0))
 	for label: Label in [_status, _mist_label, _edge_label, _gates_label]:
 		label.visible = not training
+	_top_panel.visible = not training or _wanted_label.visible
 	if training:
 		return
 	var rules: Dictionary = Rules.MODES[_client.mode]

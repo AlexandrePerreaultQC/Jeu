@@ -16,7 +16,7 @@ const PREVIEW_HORSE := "horse"
 const PREVIEW_SIZE := Vector2i(720, 600)
 const TURN := 0.6 ## radians par seconde
 
-const BACK := MenuTheme.BACK
+const BACK := MenuTheme.VEIL
 const PANEL := Color(0.10, 0.13, 0.18)
 const TEXT := Color(0.96, 0.95, 0.90)
 const FADED := Color(0.72, 0.71, 0.68)
@@ -69,7 +69,7 @@ func _ready() -> void:
 	back.add_child(centre)
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 12)
-	centre.add_child(page)
+	centre.add_child(MenuTheme.frame(page))
 	var title := _label(page, 40, TEXT)
 	title.text = "Personnaliser"
 	var note := _label(page, 18, FADED)

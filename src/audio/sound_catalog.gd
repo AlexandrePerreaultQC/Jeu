@@ -241,6 +241,14 @@ const SOUNDS := {
 			"len": 0.7, "peak": 0.5, "layers": [
 				{"times": 3, "every": 0.2, "jitter": 0.05, "len": 0.2, "hp": 900.0, "lp": [2500.0, 5000.0],
 						"bell": true}]},
+	"land": {"volume": -11.0, "range": 14.0, "pitch": 0.08, "variants": 3, "priority": 1, "limit": 2,
+			"len": 0.22, "peak": 0.5, "layers": [
+				{"src": "sine", "f": [110.0, 55.0], "d": 22.0, "a": 0.003},
+				{"src": "noise", "lp": 900.0, "d": 30.0, "a": 0.004, "g": 0.6}]},
+	"heartbeat": {"volume": -10.0, "range": 1.0, "pitch": 0.0, "variants": 1, "priority": 2, "limit": 1,
+			"len": 0.5, "peak": 0.55, "color": 0.0, "layers": [
+				{"src": "sine", "f": [75.0, 48.0], "len": 0.2, "d": 20.0, "a": 0.008},
+				{"src": "sine", "f": [66.0, 44.0], "at": 0.22, "len": 0.28, "d": 18.0, "a": 0.008, "g": 0.7}]},
 	"heal_done": {"volume": -9.0, "range": 14.0, "pitch": 0.0, "variants": 1, "priority": 2, "limit": 1,
 			"len": 0.55, "peak": 0.55, "color": 0.0, "layers": [
 				{"src": "sine", "f": 660.0, "d": 7.0, "a": 0.01},
@@ -430,7 +438,12 @@ const EVENTS := {
 	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
 	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
 	"click": "click", "hover": "hover", "banner": "horn", "takeoff": "wings", "bell": "bell",
+	"land": "land", "low_health": "heartbeat",
 }
+## Retomber d'un saut ou d'une chute : « air » secondes en l'air au moins.
+const LANDING := {"air": 0.3}
+## Cœur qui bat quand la vie passe sous « hp » : un battement toutes les « every » secondes.
+const LOW_HEALTH := {"hp": 30.0, "every": 1.1}
 const MIST_HURT_GAIN := 0.5 ## la brume blesse chaque seconde : en sourdine
 ## Sabots : du plus lent au plus rapide ; « up_to » : vitesse maximale de l'allure,
 ## « every » : mètres par foulée.

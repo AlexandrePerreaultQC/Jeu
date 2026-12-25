@@ -26,6 +26,8 @@ var _weapons := {} ## numéro -> arme de son dernier coup
 var _arrows := {}  ## flèches en vol dont on a entendu partir la corde
 var _predicted := 0.0 ## ma roulade, entendue sans attendre le serveur
 var _heal := 0.0
+var _air := 0.0 ## secondes passées en l'air (saut, chute)
+var _beat := 0.0 ## attente avant le prochain battement de cœur
 var _hp := 0.0
 var _interrupted := false
 var _live := true   ## la partie avance : sinon plus un pas, plus une bête
@@ -162,6 +164,7 @@ func _me(delta: float) -> void:
 	state.roll = maxf(float(state.roll) - delta, 0.0)
 	if not alive:
 		_heal = 0.0
+		_air = 0.0
 		return
 	var crouch: bool = _player.get("crouching") == true
 	state.crouch = crouch
@@ -171,6 +174,15 @@ func _me(delta: float) -> void:
 	var grounded := true
 	if _player.has_method("is_on_floor"):
 		grounded = _player.call("is_on_floor") or _player.get("swimming") == true
+	var walking: bool = _live and mount == "" and _player.get("flying") != true
+	if walking and grounded and _air >= Catalog.LANDING.air and _player.get("swimming") != true:
+		_mine(Catalog.EVENTS.land, crouch)
+	_air = _air + delta if walking and not grounded else 0.0
+	_beat = maxf(_beat - delta, 0.0)
+	if _live and _client != null and _beat <= 0.0 and float(_client.me.get("hp", 0.0)) > 0.0 \
+			and float(_client.me.get("hp", 0.0)) < Catalog.LOW_HEALTH.hp:
+		_beat = Catalog.LOW_HEALTH.every
+		_mine(Catalog.EVENTS.low_health, false)
 	if _live and grounded and _player.get("flying") != true:
 		if mount != "":
 			_hooves(state, pos, speed, delta, true)

@@ -93,7 +93,7 @@ var _open_lids := {}
 
 var _solid: StandardMaterial3D
 var _built: Material            ## murs et toits : pierres, planches, tuiles (ou _solid en léger)
-var _leaves: ShaderMaterial     ## arbres au vent ; null en léger
+var _leaves: ShaderMaterial     ## arbres proches : au vent (immobiles en léger), troués devant la caméra
 var _tufts: ShaderMaterial      ## touffes et fleurs du sol au vent ; null en léger
 var _wind := -1.0
 var _ground: ShaderMaterial     ## la matière du relief
@@ -133,12 +133,16 @@ func build(island) -> void:
 		for key: String in Surface.BUILT:
 			built.set_shader_parameter(key, Surface.BUILT[key])
 		_built = built
-		_leaves = ShaderMaterial.new()
-		_leaves.shader = FoliageShader
 		_tufts = ShaderMaterial.new()
 		_tufts.shader = FoliageShader
 		_tufts.set_shader_parameter("by_uv", true)
 		_tufts.set_shader_parameter("speed", 2.1)
+	# Dans tous les affichages : la caméra qui passe dans un arbre voit la même chose.
+	_leaves = ShaderMaterial.new()
+	_leaves.shader = FoliageShader
+	_leaves.set_shader_parameter("near_reach", Surface.CAMERA_CLEAR.reach)
+	_leaves.set_shader_parameter("near_left", Surface.CAMERA_CLEAR.left)
+	_leaves.set_shader_parameter("amplitude", 0.0)
 	glow_material = _material()
 	glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_build_sky()
@@ -1198,7 +1202,7 @@ func set_wind(wind: float) -> void:
 	_wind = wind
 	bush_material.set_shader_parameter("sway_amount", Surface.sway("bush", wind))
 	grass_material.set_shader_parameter("sway_amount", Surface.sway("grass", wind))
-	if _leaves != null:
+	if _tufts != null:
 		_leaves.set_shader_parameter("amplitude", Surface.sway("trees", wind))
 		_tufts.set_shader_parameter("amplitude", Surface.sway("tufts", wind))
 
@@ -1207,6 +1211,7 @@ func set_wind(wind: float) -> void:
 func set_viewer(pos: Vector3) -> void:
 	bush_material.set_shader_parameter("viewer", pos)
 	grass_material.set_shader_parameter("viewer", pos)
+	_leaves.set_shader_parameter("viewer", pos)
 	_details.update(pos)
 
 
