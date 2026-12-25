@@ -69,6 +69,7 @@ func _run() -> void:
 	for won: bool in [true, false]:
 		await _play(data, client_script, view_script, hud_script, won)
 	_display(data)
+	_icons()
 	var settings: GDScript = load("res://src/view/display_settings.gd")
 	_check(not settings.ALLOW_NO_SHADOWS and settings.no_shadows_allowed == settings.ALLOW_NO_SHADOWS,
 			"le jeu livré ne permet pas de couper les ombres")
@@ -81,6 +82,22 @@ func _run() -> void:
 	print("view_test : %s (%d échec(s), %d erreur(s))" % ["ÉCHEC" if failed else "OK", _failures, _errors.count])
 	OS.remove_logger(_errors)
 	quit(1 if failed else 0)
+
+
+## Toutes les formes des icônes se dessinent ; les soins en ont une ; les armes des bêtes
+## et un nom inconnu n'en ont pas, sans erreur.
+func _icons() -> void:
+	var icons: GDScript = load("res://src/ui/icons.gd")
+	var rules: GDScript = load("res://src/game/rules.gd")
+	for name: String in icons.SHAPES:
+		for shape: Array in icons.SHAPES[name]:
+			var points := PackedVector2Array()
+			for i in range(0, shape[1].size(), 2):
+				points.append(Vector2(shape[1][i], shape[1][i + 1]))
+			_check(not Geometry2D.triangulate_polygon(points).is_empty(), "icône %s : forme impossible" % name)
+	for kind: String in rules.CONSUMABLES:
+		_check(icons.has(kind), "pas d'icône pour le soin %s" % kind)
+	_check(not icons.has("tusks") and not icons.has("inconnu"), "icône inattendue")
 
 
 ## Qualité d'affichage (display_settings.gd) et île construite avec chaque profil.

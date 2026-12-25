@@ -14,6 +14,7 @@ const STEPS := {"attack": 1, "right": 1, "block": -1, "left": -1}
 var _client: MatchClient
 var _player: Node3D
 var _hud: CanvasLayer
+var _ghost := false
 
 
 func setup(client: MatchClient, player: Node3D, hud: CanvasLayer) -> void:
@@ -26,12 +27,16 @@ func setup(client: MatchClient, player: Node3D, hud: CanvasLayer) -> void:
 ## À chaque image physique, après la lecture des messages.
 func follow(delta: float) -> void:
 	if _client.me.alive:
+		if _ghost: # revenu à l'église : le sol nous retient de nouveau
+			_ghost = false
+			_player.set_ghost(false)
 		return
 	if _client.watch.is_empty():
 		_player.set_ghost(false) # plus personne à suivre : le sol nous retient de nouveau
 		return
 	var to: Vector3 = _client.watch.pos
 	var near := _player.global_position.distance_to(to) < JUMP
+	_ghost = true
 	_player.set_ghost(true)
 	_player.velocity = Vector3.ZERO
 	_player.global_position = _player.global_position.lerp(to, minf(delta * SMOOTH, 1.0)) \

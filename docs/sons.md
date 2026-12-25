@@ -23,7 +23,7 @@ La musique du luth a son propre fabricant : voir `musique.md`.
 Les grandes annonces du HUD sonnent par `EVENTS.banner` (cor), sauf l'ouverture des portes
 qui a son propre son ; le HUD ne joue aucun son lui-même.
 
-Le babil des habitants (`babble_*`) sort à la hauteur de chacun : voir `paroles.md`.
+La voix des habitants (`talk`, une variante par syllabe) se règle à part : voir `paroles.md`.
 
 Les autres fichiers : `synth.gd` (les briques), `sound_library.gd` (fabrication dans un fil
 à part), `sound_player.gd` (lecteurs), `game_sounds.gd` (signaux du client), `ambient_sounds.gd`

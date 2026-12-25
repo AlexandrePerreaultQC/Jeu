@@ -6,6 +6,8 @@ const Rules := preload("res://src/game/rules.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Tracks := preload("res://src/game/tracks.gd")
+const Language := preload("res://src/text/language.gd")
+const Names := preload("res://src/net/names.gd")
 
 const TRACKS_KEPT := 1500 ## au plus, les plus récentes
 
@@ -39,6 +41,9 @@ signal crown_passed(id: int, from: int) ## « id » vaut 0 si la couronne dispar
 signal convoy_news(state: String) ## « start », « arrived », « lost » ou « looted »
 signal convoy_attacked ## les gardes du convoi m'ont vu
 signal fighter_left(id: int, name: String) ## un joueur est parti, un bot le remplace
+signal fighter_revived(id: int, by: int) ## revenu à l'église
+signal ritual_started
+signal ritual_broken(why: String) ## « hit », « moved » ou « closed »
 
 var data: IslandData
 var my_id := 0
@@ -67,7 +72,8 @@ var me := {"hp": 100.0, "armor": 0, "boots": 0, "weapons": ["", ""], "slot": 0, 
 		"shield": 0, "stamina": 100.0, "winded": false, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,
 		"hidden": false, "crouched": false, "wanted": false, "wanted_left": 0.0, "mount": "", "mount_hp": 0.0,
-		"mount_near": "", "chest_near": {}, "trade": {}}
+		"mount_near": "", "chest_near": {}, "trade": {},
+		"souls": 0, "church": "", "ritual": -1.0}
 ## Vivants proches, sauf moi : id -> {id, pos, heading, speed, weapon, armor, human,
 ## shield, guard, stagger, draw, crouch, stowed (arme rangée, "" sinon), mount}
 var fighters := {}
@@ -91,6 +97,7 @@ var tracks: Array[Dictionary] = []
 var wear := 0.0 ## usure actuelle : l'âge d'une trace est wear - born
 var convoy := {} ## le convoi en route : {pos, to}, {} sinon
 var crowns: Array = [] ## autres porteurs de couronne à portée de repère : {id, pos}
+var rituals: Array = [] ## résurrections en cours assez proches : {pos, left}
 ## Objets proches : id -> {id, kind, item, amount, pos, owner (village volé, -1 sinon)}
 var loot := {}
 
@@ -176,10 +183,11 @@ func _read(msg: Dictionary) -> void:
 		"looks":
 			looks.merge(msg.all, true)
 		"names":
-			names.merge(msg.all, true)
+			for id: Variant in msg.all:
+				names[id] = Names.shown(msg.all[id])
 		"left":
 			names.erase(msg.id)
-			fighter_left.emit(msg.id, msg.name)
+			fighter_left.emit(msg.id, Names.shown(msg.name))
 		"fix":
 			fix_pos = msg.pos
 			_move = {} # la position en attente est périmée
@@ -220,6 +228,7 @@ func _read_snapshot(msg: Dictionary) -> void:
 	for item: Dictionary in msg.loot:
 		loot[item.id] = item
 	crowns = msg.get("crowns", [])
+	rituals = msg.get("rituals", [])
 	convoy = msg.get("convoy", {})
 	wear = msg.get("wear", wear)
 	tracks = tracks.filter(func(t: Dictionary) -> bool: return wear - t.born < Tracks.KINDS[t.kind].life)
@@ -262,7 +271,7 @@ func won() -> bool:
 
 ## « Alix » pour un joueur, sinon « combattant 7 ».
 func title(id: int) -> String:
-	return names[id] if names.has(id) else "combattant %d" % id
+	return names[id] if names.has(id) else Language.t("combattant %d") % id
 
 
 ## « Un loup », ou "" si ce numéro est celui d'un combattant.
@@ -346,6 +355,16 @@ func _read_event(e: Dictionary) -> void:
 			chest_opened.emit(e.id, e.chest)
 		"gates":
 			_open_gates()
+		"revived":
+			_gone.erase(e.id)
+			if e.id == my_id:
+				me.alive = true
+				me.rank = 0
+			fighter_revived.emit(e.id, e.by)
+		"ritual_begin":
+			ritual_started.emit()
+		"ritual_broken":
+			ritual_broken.emit(e.why)
 		"over":
 			winner_id = e.winner
 			winner_team = e.get("team", -1)

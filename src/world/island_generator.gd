@@ -10,6 +10,7 @@ const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const CratePlan := preload("res://src/world/crate_plan.gd")
 const VillageDecor := preload("res://src/world/village_decor.gd")
+const ChurchPlan := preload("res://src/world/church_plan.gd")
 const Homes := preload("res://src/world/homes.gd")
 const LairPlan := preload("res://src/world/lair_plan.gd")
 const CavePlan := preload("res://src/world/cave_plan.gd")
@@ -106,6 +107,8 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	if _size < 1.0:
 		_drop_shut_homes()
 	StartPlaces.place(self) # tout à la fin : le reste de l'île ne change pas
+	ChurchPlan.place(self) # après tout : sans tirage
+	_mark_blocked()
 	return d
 
 

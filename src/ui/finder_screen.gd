@@ -42,7 +42,7 @@ func show_form(_host: bool, error := "") -> void:
 	client = null
 	_layout = ""
 	_clear()
-	_line("Trouver une partie", 44, TEXT)
+	_line("Trouver une partie", MenuTheme.TITLE_FONT, TEXT)
 	_line("Votre nom", 20, FADED)
 	_name_field = _field(load_prefs().name, NetRules.NAME_DEFAULT, NetRules.NAME_MAX)
 	_line("Adresse du serveur", 20, FADED)
@@ -97,7 +97,7 @@ func show_room(players: Array, me: int, mode: String, _port: int,
 		_build(waiting)
 	_note.text = client.note
 	if waiting:
-		_count.text = "%s — %d joueurs sur %d" % [Rules.MODES[mode].name, players.size(),
+		_count.text = Language.t("%s — %d joueurs sur %d") % [Language.t(Rules.MODES[mode].name), players.size(),
 				client.fighters]
 		if client.state == "queued":
 			_count.text = "Serveur chargé : en attente d'une place"
@@ -107,7 +107,8 @@ func show_room(players: Array, me: int, mode: String, _port: int,
 		child.queue_free()
 	for k in players.size():
 		var label := Label.new()
-		label.text = players[k].name + (" (vous)" if k == me else "")
+		label.text = Names.shown(players[k].name) + (Language.t(" (vous)") if k == me else "")
+		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		label.add_theme_font_size_override("font_size", 18)
 		var friend: bool = players[k].id in client.friends
 		label.add_theme_color_override("font_color", GOLD if friend else TEXT)
@@ -122,9 +123,9 @@ func _build(waiting: bool) -> void:
 	var title := "Recherche d'une partie" if waiting else "Trouver une partie"
 	if client.state == "starting":
 		title = "La partie commence…"
-	_line(title, 40, TEXT)
+	_line(title, MenuTheme.TITLE_FONT, TEXT)
 	if client.code != "":
-		_line("Code du groupe : %s" % client.code, 30, GOLD)
+		_line(Language.t("Code du groupe : %s") % client.code, 30, GOLD)
 		if not waiting:
 			_button("Copier le code").pressed.connect(func() -> void:
 				DisplayServer.clipboard_set(client.code))
@@ -142,7 +143,9 @@ func _build(waiting: bool) -> void:
 		if client.leader:
 			var row := _row()
 			for key: String in Rules.MODES:
-				_button("Recherche " + str(Rules.MODES[key].name).to_lower(), row, 275.0) \
+				if not Rules.MODES[key].get("finder", false):
+					continue
+				_button(Language.t("Recherche %s") % Language.t(Rules.MODES[key].name).to_lower(), row, 275.0) \
 						.pressed.connect(func() -> void: client.search(key))
 		else:
 			_line("Le chef du groupe lance la recherche.", 22, FADED)
@@ -183,4 +186,4 @@ func _process(_delta: float) -> void:
 	if client == null or client.state != "room" or not is_instance_valid(_timer):
 		return
 	var seconds := maxi(ceili((client.start_in_ms - Time.get_ticks_msec()) / 1000.0), 0)
-	_timer.text = "Départ dans %d s au plus" % seconds
+	_timer.text = Language.t("Départ dans %d s au plus") % seconds

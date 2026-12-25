@@ -238,6 +238,9 @@ func give(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2) -> bool:
 			kind = wanted
 			break
 	var at := _flat(leader.pos)
+	# Un autre allié a déjà déposé un soin à ses pieds.
+	if sim.team_size > 2 and sim.loot_near(leader.pos, GIFT_SPOT).any(func(l: Dictionary) -> bool: return l.kind in GIFT_KINDS):
+		return false
 	if kind == "" or pos.distance_to(at) > LEASH:
 		return false
 	if pos.distance_to(at) <= GIFT_REACH and _same_level(f.pos, leader.pos) \
@@ -279,7 +282,7 @@ func follow(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, safe: 
 		if sim.ground.homes.at(pos.x, pos.y).get("id", -1) != home.id:
 			# Dehors alors qu'il est entré : entrer s'il reste de la place, sinon attendre
 			# à côté de la porte.
-			var spot := shelter(sim, home, target)
+			var spot := shelter(sim, home, target, _rank_in_team(sim, f))
 			if spot == Vector2.INF:
 				_wait_outside(brain, nav, pos, home, run)
 			else:
@@ -298,7 +301,7 @@ func follow(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, safe: 
 
 
 ## Un point libre dans la maison, à l'écart du meneur ; Vector2.INF s'il n'y en a pas.
-func shelter(sim: MatchSim, home: Dictionary, taken: Vector2) -> Vector2:
+func shelter(sim: MatchSim, home: Dictionary, taken: Vector2, skip := 0) -> Vector2:
 	var homes: RefCounted = sim.ground.homes
 	var middle := NavGrid.home_middle(home)
 	var inside: Vector2 = home.inside
@@ -308,8 +311,20 @@ func shelter(sim: MatchSim, home: Dictionary, taken: Vector2) -> Vector2:
 	for p: Vector2 in places:
 		if p.distance_to(taken) >= TOO_CLOSE and sim.ground.is_free(p.x, p.y) \
 				and not homes.at(p.x, p.y).is_empty():
-			return p
+			if skip <= 0: # à plusieurs alliés, chacun le sien
+				return p
+			skip -= 1
 	return Vector2.INF
+
+
+## Rang de ce bot parmi les suiveurs : 0 le premier.
+func _rank_in_team(sim: MatchSim, f: Fighter) -> int:
+	var rank := 0
+	for mate in sim.members(f.team):
+		if mate == f:
+			break
+		rank += int(mate.alive and mate != leader)
+	return rank
 
 
 ## À côté de la porte, jamais devant.

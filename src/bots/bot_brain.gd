@@ -12,6 +12,7 @@ const Trading := preload("res://src/game/trading.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Teamwork := preload("res://src/bots/teamwork.gd")
+const ReviveRules := preload("res://src/game/revive_rules.gd")
 const Tracker := preload("res://src/bots/tracker.gd")
 const LairRaid := preload("res://src/bots/lair_raid.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
@@ -687,6 +688,11 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	_goal_y = NAN
 	_shed_instrument()
 	team.update(sim, f)
+	if sim.revival.active.has(f.id) and not _pressed(pos):
+		mode = Mode.HEAL # immobile jusqu'au bout du rituel
+		_enemy = null
+		_move = Move.NONE
+		return
 	_check_stuck(sim, nav, pos)
 	raid.update(sim, f, _skill, team.leader == null and _armed(), _safe_radius(sim, pos),
 			in_combat())
@@ -785,6 +791,10 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 				_field(_din)
 			return
 
+	# Ramener un allié, ou troubler le rituel d'un autre.
+	if _enemy == null and (_revive(sim, nav, pos, safe) or _disturb(sim, nav, pos, safe)):
+		return
+
 	# Une expédition contre un mini-boss : elle passe avant le butin du chemin.
 	if raid.go(sim, self, nav, pos):
 		return
@@ -809,6 +819,53 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	# 6. Voyager.
 	_travel(sim, nav, pos, safe)
 	team.wait(sim, self)
+
+
+func _pressed(pos: Vector2) -> bool:
+	return _enemy != null and pos.distance_to(_flat(_enemy.pos)) < ReviveRules.BOT_GUARD
+
+
+## Le meneur bot a les jetons et un allié à terre : à l'église la plus proche.
+func _revive(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> bool:
+	if sim.team_size <= 1 or team.leader != null or f.mount != null or sim.revival.closed(sim) \
+			or sim.revival.fallen(sim, f) == null or sim.revival.souls(sim, f) < ReviveRules.SOULS:
+		return false
+	var altar := Vector2.INF
+	for church: Dictionary in sim.data.churches:
+		var at: Vector2 = church.altar
+		if at.length() <= safe and pos.distance_to(at) < minf(ReviveRules.BOT_REACH,
+				pos.distance_to(altar)):
+			altar = at
+	if altar == Vector2.INF:
+		return false
+	mode = Mode.HUNT
+	if sim.revival.state(sim, f) == "ready" and pos.distance_to(altar) < ReviveRules.REACH - 1.5:
+		halt()
+		f.intent.pickup = Rules.PICK_NEAREST
+		return true
+	_run = true
+	if not _approach(nav, pos, altar):
+		_field(altar)
+	return true
+
+
+## Un rituel adverse tout proche : on y va (la colonne de lumière se voit).
+func _disturb(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> bool:
+	if not _armed() or sim.time < sim.truce:
+		return false
+	for id: int in sim.revival.active:
+		var other: Fighter = sim.fighters[id - 1]
+		var at := _flat(other.pos)
+		if Fighter.allied(f, other) or at.length() > safe or not team.accepts(f, other) \
+				or pos.distance_to(at) > ReviveRules.BOT_HUNT:
+			continue
+		mode = Mode.HUNT
+		_run = true
+		_goal_y = other.pos.y
+		if _approach(nav, pos, at):
+			return true
+		_goal_y = NAN
+	return false
 
 
 ## Rayon à l'intérieur duquel il est prudent d'être maintenant : celui que la
@@ -921,6 +978,8 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 			score *= 0.7
 		if other.id == f.last_hurt_by:
 			score *= 0.6
+		if sim.revival.active.has(other.id):
+			score *= 0.5
 		if score >= best or _ignored.get(-other.id, 0.0) > sim.time or _gave_up(sim, other):
 			continue
 		var gap := pos.distance_to(_flat(other.pos))
@@ -1188,6 +1247,8 @@ func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
 
 ## Intérêt d'un objet, 0 s'il est inutile.
 func _worth(item: Dictionary) -> float:
+	if item.kind == "soul":
+		return ReviveRules.SOUL_WORTH
 	if Rules.CONSUMABLES.has(item.kind):
 		if Rules.bag_room(f.supplies, item.kind) > 0:
 			return 2.5 if Rules.bag_count(f.supplies) < 2 else 1.0

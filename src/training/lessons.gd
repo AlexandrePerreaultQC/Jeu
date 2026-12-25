@@ -16,6 +16,9 @@ extends RefCounted
 ##   villager  {kind, at, watch, pace, strength} : watch « away » tourne le dos au joueur ;
 ##   loot      {at, item} : un objet qui appartient au village ;
 ##   chest     contenu du coffre d'exercice ; cover  true : montrer un buisson.
+##
+## Les parcours (COURSES) disent quelles leçons on joue, dans quel ordre. Une carte (CARDS)
+## est une leçon sans but : on la passe avec la touche « suivante ».
 ## Les positions « at » sont des Vector2(droite, devant) en mètres depuis le milieu du
 ## terrain, « devant » allant vers le village.
 
@@ -117,3 +120,53 @@ const LESSONS: Array[Dictionary] = [
 			"loot": {"at": Vector2(0, 1), "item": ["food", "", 1]}, "mark": "loot",
 			"goals": [["escape", 3.0, "Hors de portée (s)"]]},
 ]
+
+## Leçons de texte seul : « goals » est vide.
+const CARDS: Array[Dictionary] = [
+	{"key": "goal", "title": "Le but de la partie",
+			"text": "Soyez le dernier debout.\nLa brume se referme : surveillez la carte.\nLe château s'ouvre à la fin : le meilleur butin y est.",
+			"keys": "{lesson_next} pour terminer", "goals": []},
+]
+
+const QUICK := "quick"
+const FULL := "full"
+## Les parcours. mode : la clé du choix à l'écran de départ ; menu : son bouton ;
+## done, farewell : l'écran de fin ; lessons : des clés de LESSONS ou CARDS ; changes :
+## les champs qu'une leçon remplace dans ce parcours ; next : les choix de l'écran de fin
+## après les modes de jeu, des clés de parcours.
+const COURSES := {
+	"quick": {"mode": "tutorial", "menu": "Tutoriel (2 minutes)",
+			"done": "Tutoriel terminé",
+			"farewell": "Lancez une partie, ou continuez avec l'entraînement complet.",
+			"lessons": ["move", "attack", "guard", "heal", "chest", "goal"],
+			"changes": {"guard": {"title": "Bloquer",
+					"text": "Tenez la garde face aux coups :\nbloquez-en deux.",
+					"goals": [["block", 2, "Coups bloqués"]]}},
+			"next": ["full"]},
+	"full": {"mode": "training", "menu": "Entraînement complet",
+			"done": "Entraînement terminé",
+			"farewell": "Vous connaissez l'essentiel. Bonne partie !",
+			"lessons": ["move", "attack", "guard", "roll", "bow", "swap", "heal", "chest",
+					"horse", "trade", "hide", "steal", "escape"],
+			"changes": {}, "next": []},
+}
+
+
+## Les leçons d'un parcours, dans l'ordre, avec ce qu'il y change.
+static func of(course: String) -> Array[Dictionary]:
+	var spec: Dictionary = COURSES[course]
+	var out: Array[Dictionary] = []
+	for key: String in spec.lessons:
+		for entry: Dictionary in LESSONS + CARDS:
+			if entry.key == key:
+				var change: Dictionary = spec.changes.get(key, {})
+				out.append(entry if change.is_empty() else entry.merged(change, true))
+	return out
+
+
+## Le parcours que lance ce choix de l'écran de départ (« » : une partie ordinaire).
+static func course_for(mode: String) -> String:
+	for course: String in COURSES:
+		if COURSES[course].mode == mode:
+			return course
+	return ""

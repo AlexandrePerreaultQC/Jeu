@@ -38,7 +38,7 @@ Le meneur est l'humain de l'équipe, sinon le plus petit numéro encore vivant. 
 | Qui est allié de qui | `Fighter.allied` (la seule règle) et `Fighter.team` |
 | Écran de choix du mode | `src/ui/mode_menu.gd` |
 
-Un mode à 3 ou 4 : une entrée de plus dans `MODES`. Le menu, les touches, les barres et le compteur en découlent. Les textes « Votre allié » restent au singulier.
+Les équipes de 3, 4, 6 et 8 et la résurrection (dès le duo) : voir `equipes.md`.
 
 ## Ligne de commande
 

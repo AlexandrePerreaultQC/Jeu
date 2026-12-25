@@ -9,13 +9,14 @@ const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Backdrop := preload("res://src/ui/menu_backdrop.gd")
 const Rules := preload("res://src/game/rules.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
+const Language := preload("res://src/text/language.gd")
 
 signal chosen(mode: String)
 signal hovered ## la sélection change : petit son
 
 const WIDTH := 460.0
-const HEIGHT := 50.0
-const PLAY_HEIGHT := 84.0
+const HEIGHT := 45.0
+const PLAY_HEIGHT := 72.0
 const FONT := 24
 const PLAY_FONT := 40
 const MARGIN := 80
@@ -50,7 +51,7 @@ func _init() -> void:
 	_root.add_child(margin)
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 26)
+	column.add_theme_constant_override("separation", 18)
 	column.custom_minimum_size.x = WIDTH
 	margin.add_child(column)
 	_build_title(column)
@@ -62,7 +63,7 @@ func _init() -> void:
 		_pages[name] = page
 	options = _pages.options
 	var version := Label.new()
-	version.text = "Version %s · réseau %d" % [
+	version.text = Language.t("Version %s · réseau %d") % [
 			ProjectSettings.get_setting("application/config/version", "0"), NetRules.PROTOCOL]
 	version.add_theme_font_size_override("font_size", 16)
 	version.add_theme_color_override("font_color", MenuTheme.FADED)
@@ -83,24 +84,38 @@ func setup(entries: Array, friends: Array, extras: Array) -> void:
 	var holder: BoxContainer = modes.buttons.values()[0].get_parent()
 	holder.add_theme_constant_override("separation", 9)
 	var number := 1
+	var line: Control = null ## la rangée des équipes de 3 et plus
+	var plain := 0           ## modes à bouton entier
 	for key: String in modes.buttons:
 		var button: Button = modes.buttons[key]
 		var first := number == 1
+		var compact: bool = Rules.MODES.get(key, {}).get("compact", false)
 		if first:
 			button.text = "JOUER"
+		elif compact:
+			line = button.get_parent()
+			button.text = str(Rules.MODES[key].short)
+			button.tooltip_text = Language.t("Équipes : touche %d") % number
 		elif Rules.MODES.has(key):
-			button.text = "Jouer en " + str(Rules.MODES[key].name).to_lower()
+			button.text = Language.t("Jouer en %s") % Language.t(Rules.MODES[key].name).to_lower()
 		else:
 			button.text = button.text.get_slice(" · ", 1)
-		_dress(button, str(number), first)
+		var size := button.custom_minimum_size
+		_dress(button, "" if compact else str(number), first)
+		if compact:
+			button.custom_minimum_size = Vector2(size.x, HEIGHT)
+			button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		plain += int(Rules.MODES.has(key) and not compact)
 		number += 1
 	_first.main = modes.buttons.values()[0]
-	# « Jouer avec des amis » après les modes de Rules, avant l'entraînement.
+	# Les équipes après les modes, puis « Jouer avec des amis », avant l'entraînement.
+	if line != null:
+		holder.move_child(line, plain)
 	var with_friends := _button(holder, "Jouer avec des amis", "", show_page.bind("friends"))
-	holder.move_child(with_friends, Rules.MODES.size())
+	holder.move_child(with_friends, plain + int(line != null))
 	for entry: Array in entries:
 		_button(page, entry[0], entry[1], entry[2])
-	_button(page, "Options d'affichage et son", "", show_page.bind("options"))
+	_button(page, "Options : affichage, son, langue", "", show_page.bind("options"))
 	for entry: Array in friends:
 		var button := _button(_pages.friends, entry[0], entry[1], entry[2])
 		if not _first.has("friends"):
@@ -142,7 +157,7 @@ func put_forward(key: String, hint: String) -> void:
 	for state: String in ["font_color", "font_focus_color"]:
 		button.add_theme_color_override(state, MenuTheme.GOLD)
 	button.add_theme_stylebox_override("normal",
-			MenuTheme.box(Color(0.24, 0.19, 0.07), MenuTheme.GOLD, 3))
+			MenuTheme.box(MenuTheme.GOLD_PANEL, MenuTheme.GOLD, 3))
 	var label := Label.new()
 	label.text = hint
 	label.add_theme_font_size_override("font_size", 18)

@@ -11,7 +11,7 @@ const Massif := preload("res://src/world/massif.gd")
 ## sim : MatchSim (non préchargé ici pour éviter une boucle) ; reach : IslandData.walk_field().
 static func fill(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([sim.data.seed_value, match_seed, "caves"])
+	rng.seed = sim.seed_for("caves")
 	var plenty := MatchSettings.factor(sim.data.settings, "loot")
 	for cave: Dictionary in sim.data.caves:
 		var spots: Array = cave.spec.spots

@@ -35,6 +35,7 @@ declare -A CMD=(
 	[trading]="-s tests/trading_test.gd"
 	[places]="-s tests/places_test.gd"
 	[team]="-s tests/team_test.gd"
+	[revive]="-s tests/revive_test.gd -- --seed=1"
 	[tracks]="-s tests/tracks_test.gd"
 	[crown]="-s tests/crown_test.gd"
 	[fin]="-s tests/end_test.gd"
@@ -54,6 +55,9 @@ declare -A CMD=(
 	[water]="-s tests/water_test.gd"
 	[settings]="-s tests/settings_test.gd"
 	[convoy]="-s tests/convoy_test.gd"
+	[bogue]="-s tests/bug_test.gd"
+	[maj]="-s tests/update_test.gd"
+	[langue]="-s tests/langue_test.gd"
 )
 want=()
 late=()
@@ -65,7 +69,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(convoy iles iles90 bots monde monde2 rules lobby finder invite internet online guest combat creatures routines boss lairs caves riding trading places team fin stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls settings)
+	want=(langue bogue maj convoy iles iles90 bots monde monde2 rules lobby finder invite internet online guest combat creatures routines boss lairs caves riding trading places team revive fin stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls settings)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -89,12 +93,21 @@ elif [ "$MODE" = rapide ]; then
 			src/game/*|src/net/*|src/world/*|src/ui/match_settings_panel.gd|src/creatures/population.gd) sel[settings]=1 ;;
 		esac
 		case $f in
-			*.md|*.uid) ;;
+			src/*.gd|tests/langue_test.gd) sel[langue]=1 ;;
+		esac
+		case $f in
+			src/report/*|src/ui/bug_panel.gd|src/main.gd|tests/bug_test.gd) sel[bogue]=1 ;;
+		esac
+		case $f in
+			src/update/*|src/ui/update_panel.gd|src/main.gd|tests/update_test.gd|tools/sign_release.gd) sel[maj]=1 ;;
+		esac
+		case $f in
+			*.md|*.uid|src/text/*|tests/langue_test.gd|src/report/*|tests/bug_test.gd|src/update/*|tests/update_test.gd|tools/sign_release.gd) ;;
 			src/dialogue/*|src/view/speech_view.gd|tests/dialogue_test.gd|tools/talk_walk.gd) sel[routines]=1; sel[dialogue]=1; sel[view]=1 ;;
 			src/world/*) sel[visibility]=1; sel[routines]=1; sel[water]=1; sel[lights]=1; sel[wildlife]=1; sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[claims]=1; sel[training]=1; sel[stairs]=1; sel[stealth]=1; sel[places]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
 			src/creatures/*) sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stairs]=1; sel[stats]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1; sel[sound]=1; sel[dialogue]=1 ;;
-			src/game/*|src/net/*) sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[stairs]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[claims]=1; sel[net]=1; sel[visibility]=1; sel[lobby]=1; sel[finder]=1; sel[invite]=1; sel[internet]=1; sel[online]=1; sel[guest]=1; sel[parties]=1; sel[sound]=1; sel[dialogue]=1 ;;
-			src/bots/*) sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[boss]=1; sel[stairs]=1; sel[tracks]=1; sel[team]=1; sel[places]=1; sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
+			src/game/*|src/net/*) sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[stairs]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[revive]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[claims]=1; sel[net]=1; sel[visibility]=1; sel[lobby]=1; sel[finder]=1; sel[invite]=1; sel[internet]=1; sel[online]=1; sel[guest]=1; sel[parties]=1; sel[sound]=1; sel[dialogue]=1 ;;
+			src/bots/*) sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[boss]=1; sel[stairs]=1; sel[tracks]=1; sel[team]=1; sel[revive]=1; sel[places]=1; sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
 			src/ui/*) sel[finder]=1; sel[controls]=1; sel[invite]=1; sel[guest]=1; sel[online]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[crown]=1; sel[view]=1; sel[aim]=1; sel[sound]=1 ;;
 			src/view/*|shaders/*) sel[routines]=1; sel[water]=1; sel[lights]=1; sel[cosmetics]=1; sel[tracks]=1; sel[crown]=1; sel[view]=1 ;;
 			src/player/*|src/main.*) sel[controls]=1; sel[crates]=1; sel[guest]=1; sel[online]=1; sel[cosmetics]=1; sel[training]=1; sel[stairs]=1; sel[challenges]=1; sel[fin]=1; sel[stealth]=1; sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1; sel[sound]=1 ;;
@@ -115,6 +128,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/lairs_test.gd) sel[lairs]=1 ;;
 			tests/caves_test.gd) sel[caves]=1 ;;
 			tests/team_test.gd) sel[team]=1 ;;
+			tests/revive_test.gd) sel[revive]=1 ;;
 			tests/tracks_test.gd) sel[tracks]=1 ;;
 			tests/crown_test.gd) sel[crown]=1 ;;
 			tests/end_test.gd) sel[fin]=1 ;;
@@ -162,7 +176,8 @@ run_group() {
 	local -A pid=()
 	for name in "$@"; do
 		# shellcheck disable=SC2086
-		( s=$(date +%s); timeout 1500 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1
+		( s=$(date +%s); mkdir -p "$LOGS/$name.user" # chacun son user:// : ils se gêneraient
+		  XDG_DATA_HOME="$LOGS/$name.user" timeout 1500 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1
 		  code=$?; echo "$(( $(date +%s) - s ))" >"$LOGS/$name.time"; exit $code ) &
 		pid[$name]=$!
 		while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n 2>/dev/null || break; done

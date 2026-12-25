@@ -4,6 +4,7 @@ extends VBoxContainer
 ## départ, à l'écran de fin et à la fin de l'entraînement.
 
 const Rules := preload("res://src/game/rules.gd")
+const Language := preload("res://src/text/language.gd")
 
 signal chosen(mode: String)
 
@@ -22,19 +23,37 @@ func setup(font_size: int, width: float, row := false, extras: Array = []) -> vo
 	holder.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(holder)
 	visibility_changed.connect(_on_shown)
+	# Les modes « compacts » viennent en dernier, côte à côte : les touches gardent 1, 2
+	# pour les premiers modes et la suivante pour les choix ajoutés.
 	var choices: Array = []
+	var compact: Array = []
 	for key: String in Rules.MODES:
-		choices.append([key, Rules.MODES[key].name])
+		if Rules.MODES[key].get("compact", false):
+			compact.append([key, Rules.MODES[key].short])
+		else:
+			choices.append([key, Rules.MODES[key].name])
 	for choice: Array in choices + extras:
-		var button := Button.new()
-		button.text = "%d · %s" % [buttons.size() + 1, choice[1]]
-		button.add_theme_font_size_override("font_size", font_size)
-		button.custom_minimum_size = Vector2(width, font_size * 2.2)
-		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		button.focus_mode = Control.FOCUS_NONE # la barre d'espace ne doit rien choisir
-		button.pressed.connect(_choose.bind(choice[0]))
-		holder.add_child(button)
-		buttons[choice[0]] = button
+		_add(holder, choice, font_size, width)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if not row else Control.SIZE_SHRINK_CENTER
+	holder.add_child(line)
+	var each := 130.0 if row else (width - 8.0 * (compact.size() - 1)) / compact.size()
+	for choice: Array in compact:
+		_add(line, choice, font_size if row else font_size - 4, each)
+
+
+func _add(holder: BoxContainer, choice: Array, font_size: int, width: float) -> void:
+	var button := Button.new()
+	button.text = "%d · %s" % [buttons.size() + 1, Language.t(choice[1])]
+	button.add_theme_font_size_override("font_size", font_size)
+	button.custom_minimum_size = Vector2(width, font_size * 2.2)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.focus_mode = Control.FOCUS_NONE # la barre d'espace ne doit rien choisir
+	button.pressed.connect(_choose.bind(choice[0]))
+	holder.add_child(button)
+	buttons[choice[0]] = button
 
 
 func _on_shown() -> void:

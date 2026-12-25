@@ -8,6 +8,8 @@ const Rules := preload("res://src/game/rules.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
 const SettingsPanel := preload("res://src/ui/match_settings_panel.gd")
+const Language := preload("res://src/text/language.gd")
+const Names := preload("res://src/net/names.gd")
 
 signal submitted(host: bool, name: String, address: String, port: int, code: String)
 signal address_typed(text: String) ## l'hôte donne l'adresse que les autres doivent viser
@@ -20,10 +22,10 @@ signal left ## « Retour » ou « Quitter la salle »
 
 const PREFS := "user://reseau.json"
 const BACK := MenuTheme.BACK
-const TEXT := Color(0.96, 0.95, 0.90)
-const FADED := Color(0.72, 0.71, 0.68)
-const GOLD := Color(1.0, 0.82, 0.30)
-const DANGER := Color(1.0, 0.45, 0.35)
+const TEXT := MenuTheme.TEXT
+const FADED := MenuTheme.FADED
+const GOLD := MenuTheme.GOLD
+const DANGER := MenuTheme.DANGER
 const WIDTH := 560.0
 const ROW_HEIGHT := 32.0  ## une ligne de joueur
 const NAME_WIDTH := 560.0 ## fixe : un nom qui change ne déplace rien
@@ -113,7 +115,7 @@ static func load_prefs() -> Dictionary:
 func show_form(host: bool, error := "") -> void:
 	_clear()
 	var prefs := load_prefs()
-	_line("Héberger une partie" if host else "Rejoindre une partie", 44, TEXT)
+	_line("Héberger une partie" if host else "Rejoindre une partie", MenuTheme.TITLE_FONT, TEXT)
 	_line("Votre nom", 20, FADED)
 	_name_field = _field(prefs.name, NetRules.NAME_DEFAULT, NetRules.NAME_MAX)
 	_code_field = null
@@ -122,7 +124,7 @@ func show_form(host: bool, error := "") -> void:
 		_code_field = _field(_typed_code, "XXXXX-XXXXX-…", 100)
 		_button("Coller le code").pressed.connect(func() -> void:
 			_code_field.text = DisplayServer.clipboard_get().strip_edges().left(100))
-	_line("Port (%d en principe)" % NetRules.DEFAULT_PORT if host
+	_line(Language.t("Port (%d en principe)") % NetRules.DEFAULT_PORT if host
 			else "Adresse (laisser vide, sauf même réseau ou Radmin VPN)", 20, FADED)
 	# Jamais l'adresse d'une autre soirée : elle remplacerait celle du code.
 	_address_field = _field(str(NetRules.DEFAULT_PORT) if host
@@ -173,13 +175,16 @@ func show_room(players: Array, me: int, mode: String, port: int,
 		_build_room(host)
 	if host:
 		var addresses := local_addresses()
-		_room.address.text = "Même réseau : ils ajoutent l'adresse %s" % (" ou ".join(Array(addresses).map(
+		_room.address.text = Language.t("Même réseau : ils ajoutent l'adresse %s") % (
+				Language.t(" ou ").join(Array(addresses).map(
 				func(a: String) -> String: return "%s:%d" % [a, port]))
-				if not addresses.is_empty() else "aucune adresse de réseau local trouvée (port %d)" % port)
+				if not addresses.is_empty()
+				else Language.t("aucune adresse de réseau local trouvée (port %d)") % port)
 		for key: String in _room.modes:
 			_room.modes[key].set_pressed_no_signal(key == mode)
 	var size: int = Rules.MODES[mode].team_size
-	_room.mode.text = "Mode : %s — %d joueur(s) sur %d, %d bot(s)" % [Rules.MODES[mode].name,
+	_room.mode.text = Language.t("Mode : %s — %d joueur(s) sur %d, %d bot(s)") % [
+			Language.t(Rules.MODES[mode].name),
 			players.size(), NetRules.MAX_PLAYERS, maxi(fighters - players.size(), 0)]
 	var rows: Dictionary = _room.rows
 	var present := players.map(func(p: Dictionary) -> int: return p.id)
@@ -198,16 +203,17 @@ func show_room(players: Array, me: int, mode: String, port: int,
 		var look := Cosmetics.decode(players[k].look)
 		row.colour.color = Cosmetics.OUTFITS[look.outfit].tunic
 		@warning_ignore("integer_division")
-		row.text.text = "%s%s%s — %s, %s" % ["Duo %d · " % (k / size + 1) if size > 1 else "",
-				players[k].name, " (vous)" if k == me else "",
-				Cosmetics.OUTFITS[look.outfit].name, Cosmetics.CRESTS[look.crest].name.to_lower()]
+		row.text.text = "%s%s%s — %s, %s" % ["%s %d · " % [Language.t(Rules.MODES[mode].team).capitalize(), k / size + 1] if size > 1 else "",
+				Names.shown(players[k].name), Language.t(" (vous)") if k == me else "",
+				Language.t(Cosmetics.OUTFITS[look.outfit].name),
+				Language.t(Cosmetics.CRESTS[look.crest].name).to_lower()]
 		row.text.add_theme_color_override("font_color", GOLD if k == me else TEXT)
 
 
 func _build_room(host: bool) -> void:
 	_clear()
 	_room = {"host": host, "rows": {}, "modes": {}}
-	_line("Salle d'attente", 40, TEXT)
+	_line("Salle d'attente", MenuTheme.TITLE_FONT, TEXT)
 	if host:
 		_build_invite()
 	_room.mode = _line("", 22, FADED)
@@ -224,10 +230,10 @@ func _build_room(host: bool) -> void:
 	if host:
 		var modes := HBoxContainer.new()
 		modes.alignment = BoxContainer.ALIGNMENT_CENTER
-		modes.add_theme_constant_override("separation", 12)
+		modes.add_theme_constant_override("separation", 8)
 		_box.add_child(modes)
 		for key: String in Rules.MODES:
-			var button := _button(Rules.MODES[key].name, modes, 270.0)
+			var button := _button(Rules.MODES[key].short, modes, 130.0)
 			button.toggle_mode = true
 			button.pressed.connect(mode_chosen.emit.bind(key))
 			_room.modes[key] = button

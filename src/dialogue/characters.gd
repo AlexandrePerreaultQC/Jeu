@@ -21,19 +21,19 @@ const HIGH_NAMES: Array[String] = [
 ]
 const HIGH_VOICE := 1.45
 
-## Caractère -> nom, hauteur de la voix, babil (sound_catalog.gd) et entrain (part des
-## occasions de parler qu'il saisit).
+## Caractère -> nom, hauteur de la voix, débit, mélodie (part de hauteur qui varie d'une
+## syllabe à l'autre, voice.gd) et entrain (part des occasions de parler qu'il saisit).
 const TRAITS := {
-	"jovial": {"name": "jovial", "pitch": 1.08, "sound": "babble_lively", "talk": 0.8},
-	"gruff": {"name": "bourru", "pitch": 0.82, "sound": "babble_gruff", "talk": 0.45},
-	"timid": {"name": "craintif", "pitch": 1.14, "sound": "babble_soft", "talk": 0.4},
-	"chatty": {"name": "bavard", "pitch": 1.02, "sound": "babble_lively", "talk": 1.0},
-	"pious": {"name": "pieux", "pitch": 0.96, "sound": "babble_calm", "talk": 0.6},
-	"proud": {"name": "fier", "pitch": 0.9, "sound": "babble_calm", "talk": 0.6},
+	"jovial": {"name": "jovial", "pitch": 1.08, "pace": 1.08, "lilt": 0.11, "talk": 0.8},
+	"gruff": {"name": "bourru", "pitch": 0.82, "pace": 0.86, "lilt": 0.04, "talk": 0.45},
+	"timid": {"name": "craintif", "pitch": 1.14, "pace": 1.02, "lilt": 0.07, "talk": 0.4},
+	"chatty": {"name": "bavard", "pitch": 1.02, "pace": 1.2, "lilt": 0.09, "talk": 1.0},
+	"pious": {"name": "pieux", "pitch": 0.96, "pace": 0.9, "lilt": 0.05, "talk": 0.6},
+	"proud": {"name": "fier", "pitch": 0.9, "pace": 0.93, "lilt": 0.08, "talk": 0.6},
 }
 
 
-## {name, feminine, trait, pitch, sound, talk}
+## {name, feminine, trait, pitch, talk}
 static func of(island_seed: int, id: int) -> Dictionary:
 	# Des numéros qui se suivent (un même village) reçoivent des prénoms différents.
 	var name := NAMES[posmod(hash([island_seed, "noms"]) + id * 7, NAMES.size())]
@@ -45,5 +45,4 @@ static func of(island_seed: int, id: int) -> Dictionary:
 	var feminine := name in HIGH_NAMES
 	if feminine:
 		pitch *= HIGH_VOICE
-	return {"name": name, "feminine": feminine, "trait": key, "pitch": pitch, "sound": trait_data.sound,
-			"talk": trait_data.talk}
+	return {"name": name, "feminine": feminine, "trait": key, "pitch": pitch, "talk": trait_data.talk}

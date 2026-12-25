@@ -3,8 +3,13 @@ extends "res://src/net/match_server.gd"
 
 const TrainingSim := preload("res://src/training/training_sim.gd")
 const DummyDirector := preload("res://src/training/dummy_director.gd")
+const Lessons := preload("res://src/training/lessons.gd")
 
-const MODE := "training" ## clé de l'écran de départ ; la partie elle-même est en solo
+## Clé de l'entraînement complet à l'écran de départ (les autres : Lessons.COURSES) ; la
+## partie elle-même est en solo.
+const MODE := "training"
+
+var course_key := Lessons.FULL ## le parcours joué ; à choisir avant start()
 
 
 func start(data: IslandData, match_seed: int, _humans: int,
@@ -46,7 +51,9 @@ func lesson_state() -> Dictionary:
 
 
 func _new_sim() -> MatchSim:
-	return TrainingSim.new()
+	var made := TrainingSim.new()
+	made.course.list = Lessons.of(course_key)
+	return made
 
 
 func _new_bots() -> BotDirector:

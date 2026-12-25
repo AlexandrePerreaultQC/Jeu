@@ -2,6 +2,7 @@ extends RefCounted
 ## Description complète d'une île, sans aucun nœud de scène.
 ## Le serveur, les bots et les tests lisent ces données ; l'affichage en est dérivé.
 
+const Language := preload("res://src/text/language.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 
 const N := 513            ## points par côté de la grille
@@ -48,6 +49,7 @@ var trees: Array[Dictionary] = []      ## {kind, pos: Vector3, rot, scale}
 var bushes: Array[Dictionary] = []     ## {pos: Vector3, rot, scale} ; on s'y cache, sans collision
 var grass: Array[Dictionary] = []      ## hautes herbes {pos, rot, scale} ; on s'y cache accroupi
 var spawns := PackedVector3Array()
+var churches: Array[Dictionary] = [] ## {pos, y, rot, altar: Vector2 (parvis), village} (church_plan.gd)
 
 
 func index_at(x: float, z: float) -> int:
@@ -106,16 +108,16 @@ func zone_tier(x: float, z: float) -> int:
 func zone_name(x: float, z: float) -> String:
 	var e := inland[index_at(x, z)]
 	if maxf(absf(x), absf(z)) < CASTLE_HALF + 25.0:
-		return "Château"
+		return Language.t("Château")
 	if e < 0.0:
-		return "Mer"
+		return Language.t("Mer")
 	if e < 0.08:
-		return "Plage"
+		return Language.t("Plage")
 	if e < 0.27:
-		return "Côte"
+		return Language.t("Côte")
 	if e < 0.55:
-		return "Arrière-pays"
-	return "Hautes terres"
+		return Language.t("Arrière-pays")
+	return Language.t("Hautes terres")
 
 
 ## Remplit, pour chaque case, la case suivante sur le chemin à pied vers le château.

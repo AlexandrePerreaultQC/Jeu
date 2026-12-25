@@ -10,9 +10,14 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Trading := preload("res://src/game/trading.gd")
-const Tunes := preload("res://src/audio/tunes.gd")
+const MenuTheme := preload("res://src/ui/menu_theme.gd")
+const Icons := preload("res://src/ui/icons.gd")
+const Vitals := preload("res://src/ui/hud_vitals.gd")
+const Arms := preload("res://src/ui/hud_arms.gd")
+const TopBlock := preload("res://src/ui/hud_top.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Compass := preload("res://src/ui/compass.gd")
+const RitualPanel := preload("res://src/ui/ritual_panel.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
 const EndStats := preload("res://src/ui/end_stats.gd")
@@ -23,6 +28,7 @@ const CONVOY_NEWS := {"start": "Un convoi richement chargé prend la route : voi
 		"looted": "Le convoi est tombé : son chargement est à terre"}
 const Controls := preload("res://src/player/controls.gd")
 const Interaction := preload("res://src/player/interaction.gd")
+const Language := preload("res://src/text/language.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
 const DROP_MARKS := {30: 7.0, 50: 5.0}
@@ -32,8 +38,8 @@ const DROP_MARK_MIN := 6.0 ## pixels : plus près du réticule, on ne dessine ri
 ## la commande « help » (ou avec la carte). Les {action} deviennent les touches choisies
 ## (controls.gd).
 const HELP_SECONDS := 12.0
-const HELP_AT := Vector2(20, 112)
-const HELP_SHORT_SIZE := 17
+const CORNER_AT := Vector2(14, 12)
+const HELP_SHORT_SIZE := 16
 const HELP_FULL_SIZE := 15
 const HELP_SHORT := "{walk} : marcher\n" \
 		+ "%s\n" \
@@ -68,9 +74,6 @@ const MATCH_HELP := "{walk} : marcher — {run} : courir\n" \
 		+ "{help} : réduire"
 ## Coup porté sur un mini-boss de hors de son repaire (BossCatalog.OUTSIDE_FACTOR).
 const WARDED := "Protégé : avancez dans son repaire pour le blesser vraiment"
-## Sous les emplacements, instrument en main : des lignes courtes, pas plus larges qu'eux.
-const SONG_PLAYING := "« %s »\n%s : arrêter"
-const SONG_IDLE := "%s : jouer\n(on vous entend de loin)"
 ## Pourquoi un soin n'a pas commencé (MatchSim._heal_refusal).
 const HEAL_REFUSALS := {"full": "Vie déjà pleine", "empty": "Aucun soin de ce type",
 		"healing": "Soin déjà en cours", "busy": "Impossible pendant ce geste"}
@@ -78,23 +81,19 @@ const DIN_NEAR := 45.0    ## plus près, inutile d'indiquer un combat de boss
 const DIN_REPEAT := 12.0  ## secondes entre deux indications
 const DIN_WAYS: Array[String] = ["au nord", "au nord-est", "à l'est", "au sud-est", "au sud",
 		"au sud-ouest", "à l'ouest", "au nord-ouest"]
-const HIDDEN_COLOR := Color(0.72, 0.92, 0.55)
 const FEED_SECONDS := 7.0
 const FEED_LINES := 5
 const END_DELAY := 1.0 ## secondes avant de pouvoir changer de mode à l'écran de fin
 
-const PANEL := Color(0.06, 0.08, 0.11, 0.72)
-const TEXT := Color(0.96, 0.95, 0.90)
-const MIST_TEXT := Color(0.82, 0.70, 1.0)
-const DANGER := Color(1.0, 0.45, 0.35)
-const GOLD := Color(1.0, 0.82, 0.30)
-const THEFT := Color(1.0, 0.58, 0.32)
-const HEALTH := Color(0.35, 0.80, 0.35)
-const STAMINA := Color(0.96, 0.82, 0.18)
-const FADED := Color(0.62, 0.61, 0.58)
-const HORSE := Color(0.62, 0.42, 0.22)
-const STAMINA_LOW := Color(0.88, 0.50, 0.12) ## plus assez pour une roulade
-const TIRED_SECONDS := 0.8
+const TEXT := MenuTheme.TEXT
+const FADED := MenuTheme.FADED
+const GOLD := MenuTheme.GOLD
+const DANGER := MenuTheme.DANGER
+const THEFT := MenuTheme.THEFT
+const MIST_TEXT := MenuTheme.MIST
+const FEED_WIDTH := 480.0   ## une nouvelle plus longue passe à la ligne
+const BANNER_WIDTH := 780.0
+const BANNER_TOP := 196.0   ## sous le bloc des survivants, au-dessus du réticule
 const CALL_SECONDS := 1.2
 const BANNER_SECONDS := 5.0
 
@@ -114,10 +113,14 @@ var records_text := ""    ## records personnels, hors ligne (records.gd)
 var new_records := PackedStringArray()
 var new_challenges: Array = []  ## clés des défis accomplis pendant cette partie
 
+const RITUAL_BROKEN := {"hit": "Coup reçu : le rituel est interrompu (jetons gardés)",
+		"moved": "Vous avez bougé : le rituel est interrompu",
+		"closed": "La brume finale ferme les églises"}
+
 var _ally_rows := {}    ## id -> {panel, bar, label}
 var _column: VBoxContainer
-var _vitals: PanelContainer
-var _arms: VBoxContainer
+var _vitals: Vitals
+var _arms: Arms
 var _spectate: SpectatorPanel
 var _watch_button: Button
 var _end_since := 0      ## instant d'apparition de l'écran de fin
@@ -125,6 +128,8 @@ var _data: IslandData
 var _player: Node3D
 var _client: MatchClient
 var _info: Label
+var _corner: PanelContainer ## zone, château et rappel des touches, en un seul bloc
+var _help_box: VBoxContainer
 var _help: Label
 var _help_full := false  ## toutes les touches, et non l'essentiel
 var _map_root: Control
@@ -136,25 +141,14 @@ var _age := 0.0
 # Partie
 var _game: Control          ## tout ce qui disparaît à la fin
 var _status: Label
-var _mist_label: Label
-var _top_panel: PanelContainer ## fond des annonces du haut
-var _edge_label: Label
-var _gates_label: Label
+var _top: TopBlock
 var _wanted_label: Label
-var _health_bar: ProgressBar
-var _health_label: Label
-var _armor_label: Label
-var _boots_label: Label
 var _stamina_bar: ProgressBar
-var _stamina_label: Label
 var _stealth_label: Label
-var _horse_bar: ProgressBar  ## vie de la monture
-var _horse_label: Label
 var _mount_label: Label      ## invitation à monter
 var _trade_panel: PanelContainer
 var _trade_title: Label
 var _trade_lines: Array[Label] = []
-var _tired := 0.0
 var _call_label: Label
 var _call_time := 0.0
 var _compass: Compass
@@ -163,12 +157,7 @@ var _banner_time := 0.0
 var _warned := false       ## ouverture prochaine déjà annoncée
 var _crown_told := false   ## l'état de la couronne au départ a été annoncé
 var _heal_label: Label
-var _slot_bars: Array[ProgressBar] = []
-var _stowed_total := 0.0   ## plus long délai vu pour l'ensemble rangé
-var _slot_panels: Array[PanelContainer] = []
-var _slot_labels: Array[Label] = []
-var _ammo_label: Label
-var _heal_box: VBoxContainer
+var _heal_box: PanelContainer
 var _heal_bar: ProgressBar
 var _pickup_label: Label
 var _crosshair: Control
@@ -178,6 +167,7 @@ var _end: ColorRect
 var _end_title: Label
 var _end_detail: Label
 var _end_stats: EndStats
+var _ritual: RitualPanel
 var _death_rank := 0
 var _killer := ""
 var _hit_marker := 0.0
@@ -188,23 +178,14 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 	_data = data
 	_player = player
 	_client = client
-	_info = _label(22)
-	_info.position = Vector2(20, 16)
-	_info.visible = not training # la leçon prend sa place
-	add_child(_info)
+	_build_corner()
 	_compass = Compass.new()
 	add_child(_compass)
 	_anchor(_compass, Vector2(0.5, 0), Vector2(0, 8))
-	_help = _label(HELP_SHORT_SIZE)
-	_help.visible = not training
-	_help.position = HELP_AT
-	_help.add_theme_stylebox_override("normal", _style(PANEL))
-	_fill_help()
-	add_child(_help)
 	if client != null:
 		_build_game()
 	_build_map(map)
-	move_child(_help, -1) # le rappel des touches reste lisible par-dessus la carte
+	move_child(_corner, -1) # le rappel des touches reste lisible par-dessus la carte
 	if client != null:
 		_build_end()
 		client.fighter_died.connect(_on_died)
@@ -219,9 +200,12 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.convoy_attacked.connect(func() -> void:
 			_announce("Les gardes du convoi vous attaquent", THEFT))
 		client.fighter_left.connect(func(_id: int, who: String) -> void:
-			_announce("%s est parti : un bot prend sa place" % who, FADED))
+			_announce(Language.t("%s est parti : un bot prend sa place") % who, FADED))
 		client.fighter_blocked.connect(_on_blocked)
 		client.too_tired.connect(_on_tired)
+		client.fighter_revived.connect(_on_revived)
+		client.ritual_broken.connect(func(why: String) -> void:
+			_announce(RITUAL_BROKEN.get(why, "Le rituel est interrompu"), DANGER))
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
 		client.crime_seen.connect(_on_crime)
 		client.creature_slain.connect(_on_creature_slain)
@@ -234,45 +218,40 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.boss_yielded.connect(func() -> void: _announce(Catalog.CASTLE.yield_announce, GOLD))
 
 
-func _label(font_size: int, color := Color.WHITE) -> Label:
-	var label := Label.new()
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	label.add_theme_constant_override("outline_size", 6)
-	return label
+func _label(font_size: int, color := TEXT) -> Label:
+	return MenuTheme.label(font_size, color)
+
+
+## Haut gauche : la zone et le château, puis le rappel des touches, qui s'efface.
+func _build_corner() -> void:
+	_corner = MenuTheme.holder()
+	_corner.position = CORNER_AT
+	_corner.visible = not training # la leçon prend sa place
+	add_child(_corner)
+	var column := _box(_corner, 6)
+	var where := HBoxContainer.new()
+	where.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	where.add_theme_constant_override("separation", 10)
+	column.add_child(where)
+	var castle := Icons.Icon.new("gate", 26.0, GOLD)
+	castle.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	where.add_child(castle)
+	_info = _label(18)
+	_info.visible = not training
+	where.add_child(_info)
+	_help_box = _box(column, 6)
+	var line := ColorRect.new()
+	line.color = Color(MenuTheme.EDGE, 0.7)
+	line.custom_minimum_size.y = 2
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_help_box.add_child(line)
+	_help = _label(HELP_SHORT_SIZE, FADED)
+	_help.visible = not training
+	_help_box.add_child(_help)
+	_fill_help()
 
 
 # --- Construction ------------------------------------------------------------
-
-func _style(color: Color, border := Color(0, 0, 0, 0)) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_content_margin_all(10)
-	if border.a > 0.0:
-		style.border_color = border
-		style.set_border_width_all(3)
-	# Coins coupés : même esprit que les facettes.
-	style.set_corner_radius_all(8)
-	style.corner_detail = 1
-	return style
-
-
-func _bar(color: Color, size: Vector2) -> ProgressBar:
-	var bar := ProgressBar.new()
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.show_percentage = false
-	bar.step = 0.0
-	bar.custom_minimum_size = size
-	var back := _style(Color(0, 0, 0, 0.6))
-	var fill := _style(color)
-	back.set_content_margin_all(0)
-	fill.set_content_margin_all(0)
-	bar.add_theme_stylebox_override("background", back)
-	bar.add_theme_stylebox_override("fill", fill)
-	return bar
-
 
 ## Ancre un bloc à un bord de l'écran ; il grandit vers l'intérieur.
 func _anchor(node: Control, anchor: Vector2, offset: Vector2) -> void:
@@ -312,120 +291,54 @@ func _full(node: Control, parent: Node) -> void:
 
 func _build_game() -> void:
 	_flash = ColorRect.new()
-	_flash.color = Color(0.8, 0.05, 0.02, 0.0)
+	_flash.color = Color(MenuTheme.HURT_FLASH, 0.0)
 	_full(_flash, self)
 	move_child(_flash, 0)
 	_game = Control.new()
+	_game.theme = MenuTheme.theme()
 	_full(_game, self)
 
-	_top_panel = PanelContainer.new() # lisible sur un ciel clair comme sur la plage
-	_top_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_top_panel.add_theme_stylebox_override("panel", _style(PANEL))
-	_game.add_child(_top_panel)
-	_anchor(_top_panel, Vector2(0.5, 0), Vector2(0, 28 + Compass.SIZE.y))
-	var top := _box(_top_panel, 0)
-	_status = _centered(top, 30)
-	_mist_label = _centered(top, 21, MIST_TEXT)
-	_edge_label = _centered(top, 21)
-	_gates_label = _centered(top, 17)
-	_wanted_label = _centered(top, 21, DANGER)
+	_top = TopBlock.new() # sous la boussole, lisible sur un ciel clair comme de nuit
+	_game.add_child(_top)
+	_anchor(_top, Vector2(0.5, 0), Vector2(0, 30 + Compass.SIZE.y))
+	_status = _top.status
+	_wanted_label = _top.wanted
 
-	_column = _box(_game, 8) # l'allié au-dessus de ma vie
-	_anchor(_column, Vector2(0, 1), Vector2(20, -20))
-	_vitals = PanelContainer.new()
-	_vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vitals.add_theme_stylebox_override("panel", _style(PANEL))
+	_ritual = RitualPanel.new()
+	_game.add_child(_ritual)
+	_anchor(_ritual, Vector2(0.5, 0.74), Vector2.ZERO)
+
+	_column = _box(_game, 6) # l'allié au-dessus de ma vie
+	_anchor(_column, Vector2(0, 1), Vector2(14, -14))
+	_vitals = Vitals.new()
 	_column.add_child(_vitals)
-	var left := _box(_vitals)
-	_stealth_label = _label(22, TEXT)
-	left.add_child(_stealth_label)
-	_horse_bar = _bar(HORSE, Vector2(300, 22))
-	left.add_child(_horse_bar)
-	_horse_label = _label(16, TEXT)
-	_horse_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_horse_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_full(_horse_label, _horse_bar)
-	_armor_label = _label(19, TEXT)
-	left.add_child(_armor_label)
-	_boots_label = _label(19, TEXT)
-	left.add_child(_boots_label)
-	_health_bar = _bar(HEALTH, Vector2(300, 30))
-	left.add_child(_health_bar)
-	_health_label = _label(20, TEXT)
-	_health_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_health_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_full(_health_label, _health_bar)
-	_stamina_bar = _bar(STAMINA, Vector2(300, 18))
-	_stamina_bar.max_value = Rules.MAX_STAMINA
-	left.add_child(_stamina_bar)
-	_stamina_label = _label(14, TEXT)
-	_stamina_label.text = "Endurance"
-	_stamina_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stamina_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_full(_stamina_label, _stamina_bar)
+	_stealth_label = _vitals.stealth_label
+	_stamina_bar = _vitals.stamina_bar
 
-	var arms := _box(_game)
-	_arms = arms
-	_anchor(arms, Vector2(1, 1), Vector2(-20, -20))
-	for i in 2:
-		var panel := PanelContainer.new()
-		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		panel.custom_minimum_size = Vector2(280, 0)
-		arms.add_child(panel)
-		var content := _box(panel, 2)
-		var label := _label(22, TEXT)
-		content.add_child(label)
-		var wait := _bar(Color(0.55, 0.72, 0.95), Vector2(0, 6))
-		wait.visible = false
-		content.add_child(wait)
-		_slot_panels.append(panel)
-		_slot_labels.append(label)
-		_slot_bars.append(wait)
-	_ammo_label = _label(20, TEXT)
-	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	arms.add_child(_ammo_label)
+	_arms = Arms.new()
+	_game.add_child(_arms)
+	_anchor(_arms, Vector2(1, 1), Vector2(-14, -14))
 
-	_heal_box = _box(_game)
-	_anchor(_heal_box, Vector2(0.5, 0.5), Vector2(0, 150))
-	_heal_label = _centered(_heal_box, 20)
-	_heal_bar = _bar(Color(0.95, 0.93, 0.85), Vector2(320, 14))
-	_heal_box.add_child(_heal_bar)
+	_heal_box = _floating(Vector2(0, 205))
+	var heal := _box(_heal_box, 4)
+	_heal_label = _centered(heal, 18)
+	_heal_bar = MenuTheme.bar(MenuTheme.HEALING, Vector2(320, 12))
+	heal.add_child(_heal_bar)
 
-	_call_label = _label(44, GOLD)
-	_call_label.add_theme_constant_override("outline_size", 10)
-	_call_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_call_label.visible = false
-	_game.add_child(_call_label)
-	_anchor(_call_label, Vector2(0.5, 0.5), Vector2(0, -170))
+	_call_label = _announcement(32, Vector2(0, -62))
+	_banner = _announcement(30, Vector2.ZERO)
+	_anchor(_banner, Vector2(0.5, 0), Vector2(0, BANNER_TOP))
+	_pickup_label = _announcement(22, Vector2(0, 92))
+	_mount_label = _announcement(22, Vector2(0, 144))
 
-	_banner = _label(48, GOLD)
-	_banner.add_theme_constant_override("outline_size", 12)
-	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner.visible = false
-	_game.add_child(_banner)
-	_anchor(_banner, Vector2(0.5, 0.5), Vector2(0, -100))
-
-	_pickup_label = _label(24, GOLD)
-	_pickup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_game.add_child(_pickup_label)
-	_anchor(_pickup_label, Vector2(0.5, 0.5), Vector2(0, 100))
-
-	_mount_label = _label(24, GOLD)
-	_mount_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_game.add_child(_mount_label)
-	_anchor(_mount_label, Vector2(0.5, 0.5), Vector2(0, 134))
-
-	_trade_panel = PanelContainer.new()
-	_trade_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_trade_panel.add_theme_stylebox_override("panel", _style(PANEL, GOLD))
+	_trade_panel = _floating(Vector2(0, 205))
+	_trade_panel.add_theme_stylebox_override("panel",
+			MenuTheme.panel(GOLD, MenuTheme.FRAME, Vector2(18, 10)))
 	_trade_panel.custom_minimum_size = Vector2(620, 0)
-	_trade_panel.visible = false
-	_game.add_child(_trade_panel)
-	_anchor(_trade_panel, Vector2(0.5, 0.5), Vector2(0, 175))
 	var stall := _box(_trade_panel, 6)
-	_trade_title = _centered(stall, 22, GOLD)
+	_trade_title = _centered(stall, 21, GOLD)
 	for k in Trading.DEALS:
-		var line := _label(20, TEXT)
+		var line := _label(19)
 		stall.add_child(line)
 		_trade_lines.append(line)
 
@@ -433,31 +346,57 @@ func _build_game() -> void:
 	_full(_crosshair, _game)
 	_crosshair.draw.connect(_draw_crosshair)
 
-	_feed = _box(_game, 2)
-	_anchor(_feed, Vector2(1, 0), Vector2(-20, 14))
+	_feed = _box(_game, 3)
+	_anchor(_feed, Vector2(1, 0), Vector2(-14, 12))
 
 	_spectate = SpectatorPanel.new()
 	_game.add_child(_spectate)
-	_anchor(_spectate, Vector2(0.5, 1), Vector2(0, -24))
+	_anchor(_spectate, Vector2(0.5, 1), Vector2(0, -14))
 	_spectate.visible = false
+
+
+## Un panneau caché, centré à « offset » du milieu de l'écran.
+func _floating(offset: Vector2) -> PanelContainer:
+	var panel := MenuTheme.holder()
+	panel.visible = false
+	_game.add_child(panel)
+	_anchor(panel, Vector2(0.5, 0.5), offset)
+	return panel
+
+
+## Un texte sur son propre panneau, serré autour de lui : annonces et invites.
+func _announcement(font_size: int, offset: Vector2) -> Label:
+	var label := _label(font_size, GOLD)
+	label.add_theme_stylebox_override("normal",
+			MenuTheme.panel(Color(MenuTheme.EDGE, 0.7), MenuTheme.GAME_PANEL, Vector2(18, 3)))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.visible = false
+	_game.add_child(label)
+	_anchor(label, Vector2(0.5, 0.5), offset)
+	return label
 
 
 func _build_end() -> void:
 	_end = ColorRect.new()
-	_end.color = Color(0.03, 0.04, 0.07, 0.62)
+	_end.color = MenuTheme.DIM
+	_end.theme = MenuTheme.theme()
 	_full(_end, self)
 	_end.mouse_filter = Control.MOUSE_FILTER_STOP # un clic à côté ne reprend pas la souris
 	_end.visible = false
-	var box := _box(_end, 10)
-	_anchor(box, Vector2(0.5, 0.5), Vector2.ZERO)
-	_end_title = _centered(box, 84)
+	var centre := CenterContainer.new()
+	_full(centre, _end)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	box.custom_minimum_size.x = 760
+	centre.add_child(MenuTheme.frame(box))
+	_end_title = _centered(box, 72)
 	_end_title.add_theme_constant_override("outline_size", 14)
-	_end_detail = _centered(box, 24)
+	_end_detail = _centered(box, 22)
 	_end_stats = EndStats.new()
 	box.add_child(_end_stats)
 	_watch_button = Button.new()
 	_watch_button.text = "V · Regarder la partie"
-	_watch_button.add_theme_font_size_override("font_size", 22)
+	_watch_button.add_theme_font_size_override("font_size", MenuTheme.BUTTON_FONT)
 	_watch_button.custom_minimum_size = Vector2(300, 44)
 	_watch_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_watch_button.focus_mode = Control.FOCUS_NONE
@@ -472,12 +411,12 @@ func _build_end() -> void:
 	buttons.add_child(_watch_button)
 	var challenges := Button.new()
 	challenges.text = ChallengePanel.BUTTON_TEXT
-	challenges.add_theme_font_size_override("font_size", 22)
+	challenges.add_theme_font_size_override("font_size", MenuTheme.BUTTON_FONT)
 	challenges.custom_minimum_size = Vector2(200, 44)
 	challenges.focus_mode = Control.FOCUS_NONE
 	challenges.pressed.connect(challenges_requested.emit)
 	buttons.add_child(challenges)
-	_centered(box, 26, GOLD).text = Controls.fill(replay_hint)
+	_centered(box, 26, GOLD).text = Controls.fill(Language.t(replay_hint))
 	if can_choose:
 		_centered(box, 20).text = "Ou changer de mode :"
 		var choice := ModeMenu.new()
@@ -489,7 +428,7 @@ func _build_end() -> void:
 
 func _build_map(map: Image) -> void:
 	_map_root = ColorRect.new()
-	(_map_root as ColorRect).color = Color(0, 0, 0, 0.6)
+	(_map_root as ColorRect).color = MenuTheme.DIM
 	_map_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_map_root.visible = false
@@ -512,6 +451,7 @@ func _build_map(map: Image) -> void:
 		_full(_circles, _map)
 		_circles.draw.connect(_draw_circles)
 		var legend := _label(18, MIST_TEXT)
+		legend.add_theme_stylebox_override("normal", MenuTheme.panel())
 		legend.text = "Trait plein : bord de la brume — pointillés : prochain cercle"
 		legend.visible = not training
 		_map_root.add_child(legend)
@@ -520,7 +460,7 @@ func _build_map(map: Image) -> void:
 	# Flèche pointant vers le haut (nord, -Z).
 	_marker.polygon = PackedVector2Array([Vector2(0, -13), Vector2(9, 10),
 			Vector2(0, 5), Vector2(-9, 10)])
-	_marker.color = Color(1.0, 0.92, 0.2)
+	_marker.color = MenuTheme.GOLD_LIGHT
 	var outline := Line2D.new()
 	outline.points = _marker.polygon
 	outline.closed = true
@@ -537,13 +477,20 @@ func _draw_circles() -> void:
 	var radius: float = float(_client.mist.radius) * scale_px
 	var next: float = float(_client.mist.next_radius) * scale_px
 	# Voile violet sur tout ce qui est dans la brume : un anneau très épais.
-	_circles.draw_arc(centre, radius + side * 0.5, 0.0, TAU, 128, Color(0.42, 0.25, 0.62, 0.55), side)
-	_circles.draw_arc(centre, maxf(radius, 1.0), 0.0, TAU, 128, Color(0.85, 0.70, 1.0), 3.0, true)
+	_circles.draw_arc(centre, radius + side * 0.5, 0.0, TAU, 128, MenuTheme.MIST_VEIL, side)
+	_circles.draw_arc(centre, maxf(radius, 1.0), 0.0, TAU, 128, MIST_TEXT, 3.0, true)
 	if absf(next - radius) > 1.0:
 		var dashes := 48
 		for k in dashes:
 			var a := k * TAU / dashes
 			_circles.draw_arc(centre, maxf(next, 1.0), a, a + TAU / dashes * 0.6, 4, Color.WHITE, 2.5, true)
+	for church: Dictionary in _data.churches:
+		var spot: Vector2 = (church.pos + Vector2.ONE * IslandData.HALF) * scale_px
+		for line: Array in [[Color.BLACK, 8.0, 1.5], [Color.WHITE, 4.0, 0.0]]:
+			var long: float = 10.0 + line[2]
+			_circles.draw_line(spot + Vector2(0, -long), spot + Vector2(0, long), line[0], line[1])
+			_circles.draw_line(spot + Vector2(-long * 0.7, -long * 0.3),
+					spot + Vector2(long * 0.7, -long * 0.3), line[0], line[1])
 	_draw_allies()
 	_draw_convoy(scale_px)
 	for mark: Dictionary in _client.crowns:
@@ -664,45 +611,57 @@ static func camera_setback(camera: Camera3D, feet: Vector3) -> float:
 
 func _who(id: int) -> String:
 	if id == _client.my_id:
-		return "Vous"
+		return Language.t("Vous")
 	if _client.is_ally(id):
-		return "Votre allié"
+		return Language.t("Votre allié") if Rules.MODES[_client.mode].team_size == 2 else Language.t("Un allié")
 	var creature := _client.creature_title(id)
 	if creature != "":
 		return creature
-	return _client.names.get(id, "Combattant %d" % id)
+	return _client.names.get(id, Language.t("Combattant %d") % id)
 
 
 ## Un combattant en complément : son nom, ou « le combattant 7 ».
 func _of(id: int) -> String:
-	return _client.names[id] if _client.names.has(id) else "le " + _client.title(id)
+	return _client.names[id] if _client.names.has(id) else Language.t("le combattant %d") % id
 
 
 func _cause_name(cause: String) -> String:
-	return Rules.cause(cause).get("name", cause)
+	return Language.t(Rules.cause(cause).get("name", cause))
 
 
 func _on_died(id: int, by: int, cause: String, rank: int) -> void:
 	var text: String
 	var color := TEXT
 	if cause == "mist" or by == 0:
-		text = "Vous avez péri dans la brume" if id == _client.my_id \
-				else "%s a péri dans la brume" % _who(id)
+		text = Language.t("Vous avez péri dans la brume") if id == _client.my_id \
+				else Language.t("%s a péri dans la brume") % _who(id)
 	elif id == _client.my_id:
-		text = "%s vous a éliminé (%s)" % [_who(by), _cause_name(cause)]
+		text = Language.t("%s vous a éliminé (%s)") % [_who(by), _cause_name(cause)]
 	elif by == _client.my_id:
-		text = "Vous avez éliminé %s (%s)" % [_of(id), _cause_name(cause)]
+		text = Language.t("Vous avez éliminé %s (%s)") % [_of(id), _cause_name(cause)]
 		color = GOLD
 	elif _client.is_ally(id):
-		text = "%s a éliminé votre allié (%s)" % [_who(by), _cause_name(cause)]
+		text = (Language.t("%s a éliminé votre allié (%s)") if Rules.MODES[_client.mode].team_size == 2 \
+				else Language.t("%s a éliminé un allié (%s)")) % [_who(by), _cause_name(cause)]
 		color = DANGER
 	else:
-		text = "%s a éliminé %s (%s)" % [_who(by), _of(id), _cause_name(cause)]
+		text = Language.t("%s a éliminé %s (%s)") % [_who(by), _of(id), _cause_name(cause)]
 	if id == _client.my_id:
 		_death_rank = rank
 		_killer = text
 		color = DANGER
 	_announce(text, color)
+
+
+func _on_revived(id: int, by: int) -> void:
+	if id == _client.my_id:
+		_death_rank = 0
+		_killer = ""
+		show_results = false
+		_announce("Un allié vous a ramené à l'église", GOLD)
+	elif _client.is_ally(id):
+		_announce("Votre allié est revenu à l'église" if by != _client.my_id \
+				else "Vous avez ramené votre allié", GOLD)
 
 
 func _on_hurt(id: int, by: int, amount: float) -> void:
@@ -732,16 +691,17 @@ func _on_heal_refused(why: String) -> void:
 
 ## Le texte du rappel : court ou complet.
 func _fill_help() -> void:
-	var text: String = HELP if _client == null \
+	var text: String = Language.t(HELP) if _client == null \
 			else match_help(restart_help)
 	if _client == null:
 		text = text % Controls.MENU_LABEL
 	if not _help_full:
-		text = HELP_SHORT % (WALK_SHORT if _client == null else MATCH_SHORT)
+		text = Language.t(HELP_SHORT) % Language.t(WALK_SHORT if _client == null else MATCH_SHORT)
 	_controls_seen = Controls.revision
 	_help.text = Controls.fill(text)
 	_help.add_theme_font_size_override("font_size", HELP_FULL_SIZE if _help_full else HELP_SHORT_SIZE)
-	_help.size = Vector2.ZERO # reprend la taille du texte
+	if _corner != null:
+		_corner.reset_size() # reprend la taille du texte
 
 
 ## Rappel des touches en partie ; les soins viennent des données (Rules.CONSUMABLES).
@@ -750,14 +710,14 @@ static func match_help(restart := "{restart} : nouvelle partie") -> String:
 	var last := ""
 	for kind: String in Rules.CONSUMABLES:
 		last = Controls.label(Controls.SUPPLY_PREFIX + kind)
-		lines.append("%s : %s" % [last, String(Rules.CONSUMABLES[kind].name).to_lower()])
-	var supplies := "%s\n%s tenu + %s à %s : jeter" % [" — ".join(lines), Controls.label("drop"),
+		lines.append(Language.t("%s : %s") % [last, Language.t(Rules.CONSUMABLES[kind].name).to_lower()])
+	var supplies := Language.t("%s\n%s tenu + %s à %s : jeter") % [" — ".join(lines), Controls.label("drop"),
 			Controls.label("slot1"), last]
-	return Controls.fill(MATCH_HELP % [supplies, restart, Controls.MENU_LABEL])
+	return Controls.fill(Language.t(MATCH_HELP) % [supplies, Language.t(restart), Controls.MENU_LABEL])
 
 
 func _on_tired() -> void:
-	_tired = TIRED_SECONDS
+	_vitals.tired()
 
 
 func _on_headshot(id: int, by: int) -> void:
@@ -786,7 +746,7 @@ static func ding(pitch := 1318.0, seconds := 0.22, decay := 18.0) -> AudioStream
 
 func _call(text: String, color: Color) -> void:
 	_call_label.text = text
-	_call_label.add_theme_color_override("font_color", color)
+	MenuTheme.tint(_call_label, color)
 	_call_time = CALL_SECONDS
 
 
@@ -794,7 +754,8 @@ func _on_gates() -> void:
 	_announce("Les portes du château s'ouvrent !", GOLD)
 	_warned = true
 	# Sans appel de cor : l'ouverture des portes a son propre son (game_sounds.gd).
-	_show_banner("Les portes du château s'ouvrent !\n%s" % Catalog.CASTLE.announce, false)
+	_show_banner(Language.t("Les portes du château s'ouvrent !\n%s")
+			% Language.t(Catalog.CASTLE.announce), false)
 
 
 func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
@@ -819,12 +780,18 @@ static func din_hint(from: Vector3, to: Vector3, who: String) -> String:
 	if way.length() < DIN_NEAR:
 		return ""
 	var sector := posmod(roundi(atan2(way.x, -way.y) / (PI * 0.25)), 8)
-	return "On se bat contre %s %s, à %d m" % [who, DIN_WAYS[sector], roundi(way.length() / 10.0) * 10]
+	return Language.t("On se bat contre %s %s, à %d m") % [Language.t(who), Language.t(DIN_WAYS[sector]),
+			roundi(way.length() / 10.0) * 10]
 
 
 ## call : la faire sonner (signal banner_called).
 func _show_banner(text: String, call := true) -> void:
 	_banner.text = text
+	# Trop longue pour une ligne (en anglais surtout) : elle passe à la suivante.
+	var wide := ThemeDB.fallback_font.get_multiline_string_size(Language.t(text),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, _banner.get_theme_font_size("font_size")).x > BANNER_WIDTH
+	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wide else TextServer.AUTOWRAP_OFF
+	_banner.custom_minimum_size.x = BANNER_WIDTH if wide else 0.0
 	_banner_time = BANNER_SECONDS
 	if call:
 		banner_called.emit()
@@ -847,7 +814,7 @@ func _on_crown(id: int, from: int) -> void:
 	elif id == 0:
 		_announce("La couronne a disparu" if from != _client.my_id else "Votre couronne est perdue", TEXT)
 	else:
-		_announce("%s prend la couronne" % _who(id), GOLD)
+		_announce(Language.t("%s prend la couronne") % _who(id), GOLD)
 
 
 ## Annonce anticipée, une seule fois : peu de temps ou peu de survivants avant l'ouverture.
@@ -858,12 +825,16 @@ func _update_banner(delta: float) -> void:
 		var survivors := Rules.gate_survivors(_client.settings)
 		if survivors > 0 and _client.alive <= survivors + Rules.GATE_WARNING_SURVIVORS - Rules.GATE_SURVIVORS:
 			_warned = true
-			_show_banner("Plus que %d survivants : le château va s'ouvrir" % _client.alive)
+			_show_banner(Language.t("Plus que %d survivants : le château va s'ouvrir") % _client.alive)
 		elif _client.time >= Rules.gate_after(_client.settings) - Rules.GATE_WARNING_SECONDS:
 			_warned = true
-			_show_banner("Le château s'ouvre dans %s" % _clock(Rules.gate_after(_client.settings) - _client.time))
+			_show_banner(Language.t("Le château s'ouvre dans %s") % _clock(Rules.gate_after(_client.settings) - _client.time))
 	_banner_time = maxf(_banner_time - delta, 0.0)
 	_banner.visible = _banner_time > 0.0
+	# Sous le bloc du haut, qui grandit quand on est recherché.
+	var under := maxf(BANNER_TOP, _top.position.y + _top.size.y + 6.0)
+	if _banner.visible and _banner.offset_top != under:
+		_anchor(_banner, Vector2(0.5, 0), Vector2(0, under))
 	_banner.modulate.a = clampf(_banner_time, 0.0, 1.0)
 
 
@@ -878,11 +849,18 @@ func tell(text: String) -> void:
 
 
 func _announce(text: String, color: Color) -> void:
-	var label := _label(19, color)
+	var line := MenuTheme.holder(MenuTheme.panel(Color.TRANSPARENT, Color(MenuTheme.BACK, 0.62),
+			Vector2(10, 1)))
+	line.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var label := _label(16, color)
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	label.set_meta("age", 0.0)
-	_feed.add_child(label)
+	if ThemeDB.fallback_font.get_string_size(Language.t(text), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x > FEED_WIDTH:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = FEED_WIDTH
+	line.add_child(label)
+	line.set_meta("age", 0.0)
+	_feed.add_child(line)
 	while _feed.get_child_count() > FEED_LINES:
 		var old := _feed.get_child(0)
 		_feed.remove_child(old)
@@ -897,13 +875,15 @@ func _show_end() -> void:
 		rank = 1 if won else _death_rank
 	if rank <= 0:
 		rank = (_client.alive if size == 1 else _client.teams) + 1
-	_end_title.text = "VICTOIRE" if won else "DÉFAITE"
-	_end_title.add_theme_color_override("font_color", GOLD if won else DANGER)
+	_end_title.text = Language.t("VICTOIRE") if won else Language.t("DÉFAITE")
+	MenuTheme.tint(_end_title, GOLD if won else DANGER)
 	var kills: int = _client.me.kills
-	var lines := "Rang %d sur %d — %d %s" % [rank, ceili(float(_client.fighter_count) / size), kills,
-			"élimination" if kills < 2 else "éliminations"]
+	var lines := Language.t("Rang %d sur %d — %d %s") % [rank,
+			ceili(float(_client.fighter_count) / size), kills,
+			Language.t("élimination") if _one(kills) else Language.t("éliminations")]
 	if won and not _client.me.alive:
-		lines += "\nVotre allié a remporté la partie pour vous deux"
+		lines += Language.t("\nVotre allié a remporté la partie pour vous deux") if size == 2 \
+				else Language.t("\nVotre équipe a remporté la partie")
 	if not won:
 		if _killer != "":
 			lines += "\n" + _killer
@@ -918,23 +898,31 @@ func _show_end() -> void:
 		_end_since = Time.get_ticks_msec()
 	_end.visible = true
 	_help.visible = false
+	_corner.visible = false
 	_game.visible = false
 	_spectate.visible = false
 	_map_root.visible = false
 
 
+## Le singulier : « 0 élimination » en français, « 0 eliminations » en anglais.
+static func _one(count: int) -> bool:
+	return count == 1 or (count == 0 and Language.current == Language.DEFAULT)
+
+
 ## « Gagnant : combattant 7 », ou les membres de l'équipe gagnante.
 func _winners(size: int) -> String:
 	if size == 1 or _client.winner_team < 0:
-		return "Gagnant : %s" % _client.title(_client.winner_id)
+		return Language.t("Gagnant : %s") % _client.title(_client.winner_id)
 	var ids := PackedStringArray()
 	var named := PackedStringArray()
 	for id in range(_client.winner_team * size + 1, mini((_client.winner_team + 1) * size, _client.fighter_count) + 1):
 		ids.append(str(id))
 		named.append(_client.title(id))
-	if ids.size() > 0 and Array(named).any(func(n: String) -> bool: return not n.begins_with("combattant ")):
-		return "Gagnants : %s" % " et ".join(named)
-	return "Gagnants : le %s des combattants %s" % [Rules.MODES[_client.mode].team, " et ".join(ids)]
+	var link := Language.t(" et ") if size == 2 else ", "
+	if Array(ids).any(func(id: String) -> bool: return _client.names.has(id.to_int())):
+		return Language.t("Gagnants : %s") % link.join(named)
+	return Language.t("Gagnants : le %s des combattants %s") % [
+			Language.t(Rules.MODES[_client.mode].team), link.join(ids)]
 
 
 ## Mort, et le serveur me fait regarder quelqu'un (l'allié, ou un autre à ma demande).
@@ -970,38 +958,46 @@ func _update_allies(p: Vector3) -> void:
 		var to: Vector3 = mate.pos - p
 		var held: String = mate.weapons[clampi(mate.slot, 0, 1)]
 		row.bar.value = mate.hp if mate.alive else 0.0
-		row.health.text = "Vie : %d / %d" % [ceili(mate.hp), roundi(Rules.MAX_HP)] if mate.alive \
-				else "à terre"
-		var line := "Allié — à %d m — %s" % [roundi(Vector2(to.x, to.z).length()),
-				Rules.WEAPONS[held if held != "" else "fists"].name]
+		row.health.visible = not row.compact
+		row.health.text = Language.t("Vie : %d / %d") % [ceili(mate.hp), roundi(Rules.MAX_HP)] if mate.alive \
+				else Language.t("à terre")
+		var line := Language.t("Allié — à %d m — %s") % [roundi(Vector2(to.x, to.z).length()),
+				Language.t(Rules.WEAPONS[held if held != "" else "fists"].name)]
 		if not mate.alive:
-			line = "Allié — à terre"
+			line = Language.t("Allié — à terre")
 		elif not _client.me.alive:
-			line = "Allié — %s" % Rules.WEAPONS[held if held != "" else "fists"].name
+			line = Language.t("Allié — %s") % Language.t(Rules.WEAPONS[held if held != "" else "fists"].name)
 		row.title.text = line
-		row.title.add_theme_color_override("font_color", Rules.ALLY_COLOR if mate.alive else FADED)
+		MenuTheme.tint(row.title, Rules.ALLY_COLOR if mate.alive else FADED)
+		row.icon.set_icon(held if held != "" else "fists", Rules.ALLY_COLOR if mate.alive else FADED)
 		if mate.alive and _client.me.alive:
 			bearings.append(Compass.bearing_of(to))
 	_compass.allies = bearings
 
 
 func _ally_row() -> Dictionary:
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", _style(PANEL, Rules.ALLY_COLOR))
+	var compact: bool = Rules.MODES[_client.mode].team_size > 2 # jusqu'à 7 barres : serrées
+	var panel := MenuTheme.holder(MenuTheme.panel(Rules.ALLY_COLOR, MenuTheme.GAME_PANEL, Vector2(10, 3) if compact else Vector2(12, 8)))
 	_column.add_child(panel)
 	_column.move_child(panel, _vitals.get_index())
-	var box := _box(panel, 2)
-	var title := _label(17, Rules.ALLY_COLOR)
-	box.add_child(title)
-	var bar := _bar(Rules.ALLY_COLOR.darkened(0.35), Vector2(300, 18))
+	var box := _box(panel, 0 if compact else 3)
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_theme_constant_override("separation", 8)
+	box.add_child(head)
+	var icon := Icons.Icon.new("fists", 16.0 if compact else 22.0, Rules.ALLY_COLOR)
+	head.add_child(icon)
+	var title := _label(13 if compact else 16, Rules.ALLY_COLOR)
+	head.add_child(title)
+	var bar := MenuTheme.bar(Rules.ALLY_COLOR.darkened(0.35), 
+			Vector2(220, 6) if compact else Vector2(Vitals.WIDTH - 24.0, 18))
 	bar.max_value = Rules.MAX_HP
 	box.add_child(bar)
-	var health := _label(14, TEXT)
+	var health := _label(14)
 	health.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	health.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_full(health, bar)
-	return {"panel": panel, "title": title, "bar": bar, "health": health}
+	return {"compact": compact, "panel": panel, "title": title, "bar": bar, "health": health, "icon": icon}
 
 
 # --- Mise à jour -------------------------------------------------------------
@@ -1021,23 +1017,29 @@ func _process(delta: float) -> void:
 	if _controls_seen != Controls.revision: # touches changées en partie
 		_fill_help()
 	# Le rappel s'efface après quelques secondes ; la carte ou F1 le font revenir.
-	_help.modulate.a = 1.0 if _map_root.visible or _help_full else clampf(HELP_SECONDS - _age, 0.0, 1.0)
+	var shown := 1.0 if _map_root.visible or _help_full else clampf(HELP_SECONDS - _age, 0.0, 1.0)
+	_help_box.modulate.a = shown
+	if _help_box.visible != (_help.visible and shown > 0.0):
+		_help_box.visible = _help.visible and shown > 0.0
+		_corner.reset_size()
 	var p := _player.global_position
-	var zone := _data.zone_name(p.x, p.z)
+	var zone := Language.t(_data.zone_name(p.x, p.z))
 	for lair in _data.lairs + _data.caves:
 		if Vector2(p.x, p.z).distance_to(lair.pos) < float(lair.clear):
-			zone = "%s — %s" % [lair.spec.name, zone]
+			zone = "%s — %s" % [Language.t(lair.spec.name), zone]
 	for place in _data.places: # le nom du lieu où l'on se trouve
 		var spec: Dictionary = PlaceCatalog.PLACES[place.kind]
 		if Vector2(p.x, p.z).distance_to(place.pos) < float(spec.clear):
-			zone = "%s — %s" % [spec.name, zone]
-	var text := "%s\nChâteau : %d m\nÎle n° %d" % [zone,
+			zone = "%s — %s" % [Language.t(spec.name), zone]
+	var text := Language.t("%s\nChâteau : %d m\nÎle n° %d") % [zone,
 			roundi(Vector2(p.x, p.z).length()), _data.seed_value]
 	if _player.flying:
-		text += "\nVol libre"
+		text += Language.t("\nVol libre")
 	elif _player.swimming:
-		text += "\nÀ la nage"
-	_info.text = text
+		text += Language.t("\nÀ la nage")
+	if _info.text != text:
+		_info.text = text
+		_corner.reset_size.call_deferred() # le bloc ne reste pas à sa plus grande largeur
 	var camera := get_viewport().get_camera_3d()
 	var look := -camera.global_basis.z if camera != null \
 			else Vector3.FORWARD.rotated(Vector3.UP, _player.heading)
@@ -1053,7 +1055,7 @@ func _process(delta: float) -> void:
 	if _map_root.visible and _map != null:
 		var view := _map_root.size
 		# Tant que le rappel des touches est affiché, la carte lui laisse le côté gauche.
-		var reserved := _help.position.x + _help.size.x if _help.visible and _help.modulate.a > 0.0 else 0.0
+		var reserved := _corner.position.x + _corner.size.x if _help_box.visible else 0.0
 		var side := minf(view.x - reserved, view.y) - 60.0
 		_map.size = Vector2(side, side)
 		_map.position = Vector2(reserved + (view.x - reserved - side) * 0.5, (view.y - side) * 0.5)
@@ -1068,12 +1070,12 @@ func _process(delta: float) -> void:
 func _update_game(delta: float, p: Vector3) -> void:
 	_flash.color.a = move_toward(_flash.color.a, 0.0, delta * 0.9)
 	_hit_marker = maxf(_hit_marker - delta, 0.0)
-	for label: Label in _feed.get_children():
-		var age: float = label.get_meta("age") + delta
-		label.set_meta("age", age)
-		label.modulate.a = clampf(FEED_SECONDS - age, 0.0, 1.0)
+	for line: Control in _feed.get_children():
+		var age: float = line.get_meta("age") + delta
+		line.set_meta("age", age)
+		line.modulate.a = clampf(FEED_SECONDS - age, 0.0, 1.0)
 		if age >= FEED_SECONDS:
-			label.queue_free()
+			line.queue_free()
 	var me: Dictionary = _client.me
 	var spectating := _spectating()
 	if (not me.alive and not spectating) or _client.winner_id != 0:
@@ -1081,12 +1083,16 @@ func _update_game(delta: float, p: Vector3) -> void:
 		return
 	_end.visible = false
 	_help.visible = not spectating and not training
+	_corner.visible = not training
 	_game.visible = not _map_root.visible
 	_spectate.visible = spectating
 	for node: Control in [_vitals, _arms, _crosshair]:
 		node.visible = not spectating
 	_update_allies(p)
 	_update_status(p)
+	_ritual.visible = not spectating
+	_ritual.show_state(me, _client.rituals, p, Rules.MODES[_client.mode].team_size > 1,
+			_client.allies.values().any(func(a: Dictionary) -> bool: return not a.alive))
 	if spectating: # plus rien à moi à afficher
 		_wanted_label.visible = false
 		_spectate.show_watch(_client.watch, _who(_client.watch.id), can_choose)
@@ -1094,8 +1100,8 @@ func _update_game(delta: float, p: Vector3) -> void:
 			node.visible = false
 		return
 	_update_gear(me)
-	_update_stealth(me)
-	_update_stamina(delta, me)
+	_vitals.show_stealth(me)
+	_vitals.show_stamina(delta, me)
 	_tell_crown()
 	_update_banner(delta)
 	_call_time = maxf(_call_time - delta, 0.0)
@@ -1114,141 +1120,32 @@ static func _clock(seconds: float) -> String:
 
 
 func _update_status(p: Vector3) -> void:
-	_wanted_label.visible = _client.me.get("wanted", false)
-	_wanted_label.text = "RECHERCHÉ — sans nouveau crime, les gardes vous oublient dans %s" \
-			% _clock(_client.me.get("wanted_left", 0.0))
-	for label: Label in [_status, _mist_label, _edge_label, _gates_label]:
-		label.visible = not training
-	_top_panel.visible = not training or _wanted_label.visible
-	if training:
-		return
-	var rules: Dictionary = Rules.MODES[_client.mode]
-	_status.text = "%s : %d    %s" % [rules.left,
-			_client.alive if rules.team_size == 1 else _client.teams, _clock(floorf(_client.time))]
-	var mist: Dictionary = _client.mist
-	var line: String
-	var truce := MatchSettings.value(_client.settings, "truce")
-	if _client.time < truce:
-		line = "Trêve : %d s — aucun dégât entre combattants" % ceili(truce - _client.time)
-	elif mist.shrinking:
-		line = "La brume avance — encore %s" % _clock(mist.left)
-	elif mist.left > 0.0:
-		line = "Brume immobile — prochaine phase dans %s" % _clock(mist.left)
-	else:
-		line = "La brume a tout recouvert"
-	_mist_label.text = line
-	var out: float = Vector2(p.x, p.z).length() - float(mist.radius)
-	if out > 0.0:
-		_edge_label.text = "DANS LA BRUME — zone sûre à %d m (%d PV/s)" % [ceili(out), roundi(mist.damage)]
-		_edge_label.add_theme_color_override("font_color", DANGER)
-	else:
-		_edge_label.text = "Bord de la brume à %d m" % floori(-out)
-		_edge_label.add_theme_color_override("font_color", TEXT)
-	if _client.gates_open:
-		_gates_label.text = "Portes du château : OUVERTES"
-		_gates_label.add_theme_color_override("font_color", GOLD)
-	else:
-		var survivors := Rules.gate_survivors(_client.settings)
-		var when := "%s de jeu" % _clock(Rules.gate_after(_client.settings))
-		if survivors > 0:
-			when = "%d survivants ou à %s" % [survivors, when]
-		_gates_label.text = "Portes fermées — ouverture à " + when
+	_top.show_match(_client, Vector2(p.x, p.z).length(), training, _clock)
 
 
 func _update_gear(me: Dictionary) -> void:
-	var hp: float = me.hp
-	_health_bar.max_value = Rules.MAX_HP
-	_health_bar.value = hp
-	_health_label.text = "Vie : %d / %d" % [ceili(hp), roundi(Rules.MAX_HP)]
-	var fill := HEALTH if hp > 50.0 else (Color(0.90, 0.62, 0.15) if hp > 25.0 else Color(0.85, 0.18, 0.12))
-	(_health_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = fill
-	var boots: int = me.get("boots", 0)
-	_boots_label.text = "Bottes : aucune" if boots <= 0 else "%s (+%d %% de vitesse)" \
-			% [Rules.BOOT_NAMES[clampi(boots, 1, 3)], roundi((Rules.boot_pace(boots) - 1.0) * 100.0)]
-	var armor: int = me.armor
-	_armor_label.text = "Armure : aucune" if armor <= 0 else "Armure : niveau %d (-%d %% de dégâts)" \
-			% [armor, roundi((1.0 - Rules.ARMOR_FACTOR[clampi(armor, 0, 3)]) * 100.0)]
-	var weapons: Array = me.weapons
-	var shield: int = me.get("shield", 0)
-	var stowed: float = me.get("stowed_cooldown", 0.0)
-	_stowed_total = 0.0 if stowed <= 0.0 else maxf(_stowed_total, stowed)
-	var shield_shown := shield <= 0
-	for i in 2:
-		var held: String = weapons[i]
-		var active: bool = me.slot == i
-		var title: String = "%d · %s" % [i + 1, Rules.WEAPONS[held].name if held != "" else
-				("Poings" if active else "vide")]
-		if shield > 0 and (held != "" or active) \
-				and Rules.usable_shield(held if held != "" else "fists", shield) > 0:
-			title += "\n+ %s" % Rules.SHIELD_NAMES[shield]
-			shield_shown = true
-		var waiting := not active and held != "" and stowed > 0.05
-		if waiting:
-			title += "\nprêt dans %s s" % ("%.1f" % stowed).replace(".", ",")
-		_slot_labels[i].text = title
-		_slot_labels[i].add_theme_color_override("font_color", GOLD if active else TEXT)
-		_slot_bars[i].visible = waiting
-		if waiting:
-			_slot_bars[i].max_value = _stowed_total
-			_slot_bars[i].value = _stowed_total - stowed
-		_slot_panels[i].add_theme_stylebox_override("panel",
-				_style(PANEL, GOLD if active else Color(0, 0, 0, 0)))
-	var current: String = weapons[clampi(me.slot, 0, 1)]
-	var head := "Flèches : %d" % me.arrows
-	if Rules.is_instrument(current): # instrument en main : l'air à la place des flèches
-		head = SONG_PLAYING % [Tunes.TUNES[me.air].name, Controls.label("attack")] \
-				if me.has("air") else SONG_IDLE % Controls.label("attack")
-		head += "\n" # une ligne vide avant le sac
-	_ammo_label.text = "%s\n%s" % [head, bag_text(me.get("supplies", {}))]
-	if current != "" and float(Rules.WEAPONS[current].speed) > 0.0 and int(me.arrows) == 0:
-		_ammo_label.text = "Sans flèche : coups de poing !\n" + _ammo_label.text
-	if not shield_shown:
-		_ammo_label.text = "%s au dos\n%s" % [Rules.SHIELD_NAMES[shield], _ammo_label.text]
+	_vitals.show_gear(me)
+	_arms.show_arms(me)
 	_heal_box.visible = me.heal_left > 0.0
+	if not _heal_box.visible:
+		return
 	var kind: String = me.get("heal_item", "")
 	if not Rules.CONSUMABLES.has(kind):
 		kind = "bandage"
 	var item: Dictionary = Rules.CONSUMABLES[kind]
-	_heal_label.text = "%s : +%d PV… (frapper, rouler ou être touché annule)" % [item.name,
-			roundi(item.heal)]
+	_heal_label.text = Language.t("%s : +%d PV… (frapper, rouler ou être touché annule)") % [
+			Language.t(item.name), roundi(item.heal)]
 	_heal_bar.max_value = item.seconds
 	_heal_bar.value = float(item.seconds) - float(me.heal_left)
 
 
-## « Caché » ou « Visible », comme le serveur en juge.
-func _update_stealth(me: Dictionary) -> void:
-	var hidden: bool = me.get("hidden", false)
-	var text := "Caché" if hidden else "Visible"
-	if me.get("crouched", false):
-		text += " · accroupi"
-	_stealth_label.text = text
-	_stealth_label.add_theme_color_override("font_color", HIDDEN_COLOR if hidden else TEXT)
-
-
-## Le sac : places prises, puis une ligne par sorte avec sa touche.
+## Le sac en texte : places prises, puis une ligne par sorte avec sa touche.
 static func bag_text(supplies: Dictionary) -> String:
-	var lines := "Sac : %d / %d    %s : se soigner" % [Rules.bag_count(supplies), Rules.BAG_SIZE,
-			Controls.label("heal")]
-	var last := ""
+	var lines := Arms.bag_header(supplies)
 	for kind: String in Rules.CONSUMABLES:
-		last = Controls.label(Controls.SUPPLY_PREFIX + kind)
-		lines += "\n%s · %s × %d" % [last, Rules.CONSUMABLES[kind].name, supplies.get(kind, 0)]
-	return lines + "\n%s + %s à %s : jeter" % [Controls.label("drop"), Controls.label("slot1"), last]
-
-
-## Jaune, orange quand une roulade n'est plus possible, clignotante après un geste refusé.
-func _update_stamina(delta: float, me: Dictionary) -> void:
-	var value: float = me.get("stamina", Rules.MAX_STAMINA)
-	_stamina_bar.value = value
-	_tired = maxf(_tired - delta, 0.0)
-	var fill := STAMINA if value >= Rules.ROLL_COST else STAMINA_LOW
-	var back := Color(0, 0, 0, 0.6)
-	if _tired > 0.0 and int(_tired * 10.0) % 2 == 1:
-		fill = Color.WHITE
-		back = Color(0.85, 0.15, 0.1)
-	(_stamina_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = fill
-	(_stamina_bar.get_theme_stylebox("background") as StyleBoxFlat).bg_color = back
-	_stamina_label.text = "Trop fatigué !" if _tired > 0.0 else "Endurance"
+		lines += "\n%s · %s × %d" % [Controls.label(Controls.SUPPLY_PREFIX + kind),
+				Language.t(Rules.CONSUMABLES[kind].name), supplies.get(kind, 0)]
+	return lines + Arms.drop_line()
 
 
 ## Les échanges du marchand voisin, ou l'invitation à les voir.
@@ -1259,13 +1156,13 @@ func _update_trade(me: Dictionary) -> void:
 	if trade.is_empty():
 		return
 	if not open:
-		var offer := "%s : échanger avec %s" % [Controls.label("trade"),
-				Catalog.KINDS[trade.kind].name]
+		var offer := Language.t("%s : échanger avec %s") % [Controls.label("trade"),
+				Language.t(Catalog.KINDS[trade.kind].name)]
 		_mount_label.text = offer if not _mount_label.visible else _mount_label.text + "\n" + offer
 		_mount_label.visible = true
 		return
 	_mount_label.visible = false
-	_trade_title.text = "%s — %s : fermer" % [Catalog.title(trade.kind), Controls.label("trade")]
+	_trade_title.text = Language.t("%s — %s : fermer") % [Catalog.title(trade.kind), Controls.label("trade")]
 	for k in _trade_lines.size():
 		var line := _trade_lines[k]
 		line.visible = k < trade.deals.size()
@@ -1273,32 +1170,28 @@ func _update_trade(me: Dictionary) -> void:
 			continue
 		var deal: Dictionary = trade.deals[k]
 		var why := Trading.problem(deal, me)
-		line.text = "%s · Donner %s  →  recevoir %s%s" % [Controls.label(Controls.numbered()[k]),
+		line.text = Language.t("%s · Donner %s  →  recevoir %s%s") % [Controls.label(Controls.numbered()[k]),
 				Trading.label(deal.give),
 				Trading.label(deal.get), "" if why == "" else "  (%s)" % why]
-		line.add_theme_color_override("font_color", TEXT if why == "" else FADED)
+		MenuTheme.tint(line, TEXT if why == "" else FADED)
 
 
 ## Vie de la monture et comment en descendre ; près d'une monture, l'invitation à monter,
 ## seulement si la touche le ferait vraiment maintenant (interaction.gd).
 func _update_mount(me: Dictionary, p: Vector3) -> void:
 	var kind: String = me.get("mount", "")
-	_horse_bar.visible = kind != ""
+	_vitals.show_mount(me)
 	var key := Controls.label("mount")
 	if kind != "":
-		var full: float = Catalog.KINDS[kind].hp
-		_horse_bar.max_value = full
-		_horse_bar.value = me.mount_hp
-		_horse_label.text = "%s : %d / %d" % [Catalog.title(kind), ceili(me.mount_hp), roundi(full)]
 		_mount_label.visible = true
-		_mount_label.text = "%s : descendre" % key
+		_mount_label.text = Language.t("%s : descendre") % key
 		return
 	var near: String = me.get("mount_near", "")
 	var taking: bool = Controls.share_key("mount", "interact") and (Interaction.can_pick(me, _client.loot.values(), p)
 			or (_player.has_method("interact_action") and _player.interact_action() != "mount"))
 	_mount_label.visible = near != "" and not taking
 	if _mount_label.visible:
-		_mount_label.text = "%s : monter %s" % [key, Catalog.KINDS[near].name]
+		_mount_label.text = Language.t("%s : monter %s") % [key, Language.t(Catalog.KINDS[near].name)]
 
 
 ## L'objet que « ramasser » prendra ; à défaut, le plus proche à portée et pourquoi
@@ -1311,9 +1204,9 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 	var key := Controls.label("interact")
 	if not chest.is_empty(): # la touche ouvre le coffre avant de ramasser
 		_pickup_label.visible = true
-		_pickup_label.text = "%s : %s" % [key,
-				"voler dans le coffre" if chest.owned else "ouvrir le coffre"]
-		_pickup_label.add_theme_color_override("font_color", THEFT if chest.owned else GOLD)
+		_pickup_label.text = Language.t("%s : %s") % [key,
+				Language.t("voler dans le coffre") if chest.owned else Language.t("ouvrir le coffre")]
+		MenuTheme.tint(_pickup_label, THEFT if chest.owned else GOLD)
 		return
 	var shield: int = me.get("shield", 0)
 	var supplies: Dictionary = me.get("supplies", {})
@@ -1334,36 +1227,40 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 	var note := ""
 	if Rules.CONSUMABLES.has(best.kind):
 		var item: Dictionary = Rules.CONSUMABLES[best.kind]
-		name_text = item.name if int(best.amount) <= 1 else "%s (%d)" % [item.name, best.amount]
+		name_text = Language.t(item.name) if int(best.amount) <= 1 \
+				else "%s (%d)" % [Language.t(item.name), best.amount]
 		if Rules.bag_room(supplies, best.kind) <= 0:
-			note = " — sac plein (%s + chiffre : jeter)" % Controls.label("drop") if Rules.bag_count(supplies) >= Rules.BAG_SIZE \
-					else " — vous en avez assez"
+			note = Language.t(" — sac plein (%s + chiffre : jeter)") % Controls.label("drop") \
+					if Rules.bag_count(supplies) >= Rules.BAG_SIZE else Language.t(" — vous en avez assez")
 	else:
 		match best.kind:
 			"weapon":
-				name_text = Rules.WEAPONS[best.item].name
+				name_text = Language.t(Rules.WEAPONS[best.item].name)
 				if int(best.amount) > 0:
-					name_text += " (+%d flèches)" % best.amount
+					name_text += Language.t(" (+%d flèches)") % best.amount
 				var weapons: Array = me.weapons
 				if weapons[0] != "" and weapons[1] != "" and weapons[me.slot] != best.item:
-					note = " — remplace %s" % Rules.WEAPONS[weapons[me.slot]].name
+					note = Language.t(" — remplace %s") % Language.t(Rules.WEAPONS[weapons[me.slot]].name)
 			"armor":
-				name_text = "Armure niveau %d" % best.amount
+				name_text = Language.t("Armure niveau %d") % best.amount
 				if int(best.amount) <= int(me.armor):
-					note = " — pas meilleure que la vôtre"
+					note = Language.t(" — pas meilleure que la vôtre")
 			"boots":
-				name_text = Rules.BOOT_NAMES[clampi(best.amount, 1, 3)]
+				name_text = Language.t(Rules.BOOT_NAMES[clampi(best.amount, 1, 3)])
 				if int(best.amount) <= int(me.get("boots", 0)):
-					note = " — pas meilleures que les vôtres"
+					note = Language.t(" — pas meilleures que les vôtres")
 			"shield":
-				name_text = Rules.SHIELD_NAMES[clampi(best.amount, 1, 3)]
+				name_text = Language.t(Rules.SHIELD_NAMES[clampi(best.amount, 1, 3)])
 				if int(best.amount) <= shield:
-					note = " — pas meilleur que le vôtre"
+					note = Language.t(" — pas meilleur que le vôtre")
+			"soul":
+				name_text = Language.t("Jeton d'âme") if int(best.amount) <= 1 \
+						else Language.t("Jetons d'âmes (%d)") % best.amount
 			_:
-				name_text = "Flèches (%d)" % best.amount
+				name_text = Language.t("Flèches (%d)") % best.amount
 				if int(me.arrows) >= Rules.MAX_ARROWS:
-					note = " — carquois plein"
+					note = Language.t(" — carquois plein")
 	var owned: bool = best.get("owner", -1) >= 0
-	var verb := "voler" if owned else "prendre"
-	_pickup_label.text = "%s%s%s" % ["%s : %s " % [key, verb] if takes else "", name_text, note]
-	_pickup_label.add_theme_color_override("font_color", THEFT if owned and takes else GOLD)
+	var verb := Language.t("voler") if owned else Language.t("prendre")
+	_pickup_label.text = "%s%s%s" % [Language.t("%s : %s ") % [key, verb] if takes else "", name_text, note]
+	MenuTheme.tint(_pickup_label, THEFT if owned and takes else GOLD)
