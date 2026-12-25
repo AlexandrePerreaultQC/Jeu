@@ -688,9 +688,21 @@ func _swims(f: Fighter) -> bool:
 ## s'écartent chacun chez soi (player.gd).
 func _separate() -> void:
 	var living: Array[Fighter] = fighters.filter(func(f: Fighter) -> bool: return f.alive)
+	# Presque toutes les paires sont loin : les places sont tenues à part, pour les écarter
+	# sans relire les combattants.
+	var at := PackedVector3Array()
+	var widest := 0.0
+	for f in living:
+		at.append(f.pos)
+		widest = maxf(widest, f.girth)
+	var reach := Rules.MIN_SEPARATION + 2.0 * widest + 0.001
+	var far := reach * reach
 	for i in living.size():
 		var a := living[i]
 		for j in range(i + 1, living.size()):
+			var between := at[j] - at[i]
+			if between.x * between.x + between.z * between.z > far:
+				continue
 			var b := living[j]
 			if a.human and b.human:
 				continue
@@ -714,6 +726,8 @@ func _separate() -> void:
 				var moved_b := _push(b, push * (0.5 if moved_a else 1.0))
 				if moved_a and not moved_b:
 					_push(a, -push * 0.5)
+			at[i] = a.pos
+			at[j] = b.pos
 
 
 ## Une créature cède la place aux combattants et à ses semblables.

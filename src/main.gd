@@ -725,12 +725,15 @@ func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: Str
 func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: String,
 		humans := 1, settings := {}) -> Dictionary:
 	var island := IslandGenerator.generate(seed_value, settings)
-	var map: Image = null
+	# La carte se peint à côté pendant que le serveur se prépare : les deux ne font que lire l'île.
+	var painter: Thread = null
 	if _view_script != null:
-		map = _view_script.map_image(island)
+		painter = Thread.new()
+		painter.start(Callable(_view_script, "map_image").bind(island))
 	var host: MatchServer = null
 	if match_seed != 0:
 		host = _host(island, match_seed, rules_mode, crowned, humans)
+	var map: Image = null if painter == null else painter.wait_to_finish()
 	return {"data": island, "map": map, "server": host}
 
 
