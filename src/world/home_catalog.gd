@@ -138,7 +138,7 @@ const BASE := {
 		"above": [
 			["bed", Vector2(1, 1), Vector2(-1.4, -2.3), Vector3(1.3, 0.6, 2.2)],
 			["shelf", Vector2(-1, 1), Vector2(0.9, -0.45), Vector3(1.8, 2.1, 0.45)],
-			["barrel", Vector2(1, 1), Vector2(-0.8, -0.8), Vector3(0.75, 0.95, 0.75)],
+			["barrel", Vector2(1, 1), Vector2(-2.35, -0.8), Vector3(0.75, 0.95, 0.75)],
 		],
 		"facade": "ashlar", "cover": "slate", "quoins": true, "finials": true, "dormers": true,
 		"banner": true,
