@@ -73,7 +73,7 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	rng.seed = sim.seed_for("habitants")
 	_place_newcomers(sim, reach)
 	_arm_guards()
-	rng.seed = hash([sim.data.seed_value, match_seed, "faune ajoutée"])
+	rng.seed = sim.seed_for("faune ajoutée")
 	_place_wildlife(sim, reach, true)
 	rng.state = kept
 	for c in list:

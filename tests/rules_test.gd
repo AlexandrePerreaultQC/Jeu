@@ -873,6 +873,11 @@ func _test_secret_seed() -> void:
 	host.start(_data, seeds[0], 1, "solo", "", seeds[1])
 	var welcome: Dictionary = host.take_messages(1)[0]
 	_check(welcome.match_seed == seeds[1] and not seeds[0] in welcome.values(), "secret envoyé")
+	# Un hasard tiré par hash() du secret n'aurait que 32 bits : passer par sim.seed_for().
+	for file in DirAccess.get_files_at("res://src/creatures"):
+		if file.ends_with(".gd"):
+			_check(not "match_seed," in FileAccess.get_file_as_string("res://src/creatures/" + file)
+					.replace("_match_seed: int,", ""), "%s tire son hasard du secret" % file)
 	var guess := MatchSim.new()
 	guess.setup(_data, welcome.match_seed, 1)
 	_check(hash(guess.loot) != hash(host.sim.loot), "butin deviné")
