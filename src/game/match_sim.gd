@@ -1498,7 +1498,7 @@ func revive(f: Fighter, by: Fighter, church: int) -> void:
 	_grace.erase(f.id)
 	_turn.erase(f.id)
 	alive_count += 1
-	events.append({"t": "revived", "id": f.id, "by": by.id, "pos": f.pos})
+	events.append({"t": "revived", "id": f.id, "by": by.id})
 
 
 # --- Butin ------------------------------------------------------------------

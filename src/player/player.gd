@@ -104,6 +104,7 @@ var stride := 0.0            ## foulée, de -1 à 1, pour les poses d'arme
 var _hand: Node3D
 var _shield: Node3D
 var _distance := 5.0     ## recul choisi à la molette
+var online_camera := false ## partie en réseau : caméra bornée (Rules.ONLINE_CAMERA_*)
 var _aim_blend := 0.0
 var _seat := 0.0         ## hauteur de selle suivie par la caméra
 var _capture_click := false ## le clic qui reprend la souris n'attaque pas
@@ -488,10 +489,21 @@ func _update_aim(delta: float) -> void:
 		return
 	var k := smoothstep(0.0, 1.0, _aim_blend)
 	_camera.fov = lerpf(FOV, AIM_FOV, k)
-	_arm.spring_length = lerpf(_distance, AIM_DISTANCE, k)
+	_arm.spring_length = lerpf(camera_reach(), AIM_DISTANCE, k)
 	_arm.position.x = AIM_SHOULDER * k
 	_seat = move_toward(_seat, saddle(), delta / SEAT_BLEND)
 	_yaw.position.y = lerpf(PIVOT_HEIGHT, AIM_PIVOT_HEIGHT, k) + _seat - CROUCH_CAMERA_DROP * crouch_blend
+
+
+## Recul de la caméra : la molette, bornée en réseau en longueur et en hauteur.
+func camera_reach() -> float:
+	if not online_camera:
+		return _distance
+	var reach := minf(_distance, Rules.ONLINE_CAMERA_DISTANCE)
+	var down := sin(-_pitch.rotation.x)
+	if down > 0.0:
+		reach = minf(reach, (Rules.ONLINE_CAMERA_CEILING - PIVOT_HEIGHT) / down)
+	return reach
 
 
 # --- Mouvement ---------------------------------------------------------------

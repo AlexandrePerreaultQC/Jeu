@@ -44,7 +44,7 @@ Si la box ne suffit pas, l'écran dit pourquoi : UPnP désactivé ou absent, ref
 | Vitesse, téléportation, vol, murs, portes du château | position jugée par `MatchSim._apply_claim` : distance permise, hauteur depuis le dernier appui, aucun mur ni porte entre les deux (`SimGround.wall_between`) |
 | Deviner butin, départs, coffres, habitants, convoi | l'hôte tire un numéro secret de 64 bits, qui ne quitte pas son PC ; les joueurs reçoivent un numéro public sans lien avec lui (météo, dialogues, tenues) |
 | Courir sans s'essouffler | l'endurance se paie au mètre accepté (`MatchSim._pay_run`) |
-| Voir au loin ou à travers les murs | chaque joueur ne reçoit que ce qui est près de lui ; un adversaire à plus de 45 m (15 m accroupi, 65 m à cheval) n'est envoyé que si on peut le voir (relief, murs, grottes, avec de la marge) ou l'entendre (`src/net/visibility.gd`). Spectateur éliminé avec toute son équipe : sans filtre. Arbres et buissons ne filtrent pas ; le repère de couronne et le convoi restent annoncés |
+| Voir au loin ou à travers les murs | chaque joueur ne reçoit que ce qui est près de lui ; un adversaire à plus de 45 m (15 m accroupi, 65 m à cheval) n'est envoyé que si on peut le voir (relief, murs, grottes, avec de la marge ; en réseau la caméra est bornée à 6 m de recul et 7,5 m de haut) ou l'entendre (`src/net/visibility.gd`). Spectateur éliminé avec toute son équipe : sans filtre. Arbres et buissons ne filtrent pas ; le repère de couronne et le convoi restent annoncés |
 
 Ces contrôles de position valent aussi hors ligne : `tests/claims_test.gd` vérifie qu'un joueur honnête n'est jamais repoussé.
 

@@ -962,6 +962,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 	player = Player.new()
 	player.data = data
 	player.allow_fly = mode == Mode.WALK
+	player.online_camera = client != null and mode != Mode.OFFLINE
 	add_child(player)
 	player.set_look(look)
 	var start := data.spawns[_rng.randi_range(0, data.spawns.size() - 1)]

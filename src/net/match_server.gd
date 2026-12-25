@@ -136,7 +136,7 @@ func tick() -> void:
 				return e.t == "revived" and e.id == id):
 			queue.append({"k": "fix", "pos": f.pos})
 		# L'instantané d'abord : l'interface lit « me » quand les signaux partent.
-		# Chacun son tic : le coût des instantanés ne tombe pas sur le même.
+		# Pas d'étalement par joueur : essayé, online_test échoue (« marche à distance »).
 		if urgent or sim.tick % snapshot_ticks == 0:
 			queue.append(_snapshot(f))
 		queue.append_array(events)

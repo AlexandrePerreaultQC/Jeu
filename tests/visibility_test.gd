@@ -9,6 +9,8 @@ const Fighter := preload("res://src/game/fighter.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const Visibility := preload("res://src/net/visibility.gd")
 const Crown := preload("res://src/game/crown.gd")
+const Player := preload("res://src/player/player.gd")
+const FinderRules := preload("res://src/net/finder_rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _errors := ErrorCounter.new()
@@ -214,8 +216,122 @@ func _run() -> void:
 	_wait(server, 10.0)
 	_check(not _sent(server, 1, 3), "un mort renseignerait son allié")
 
+	_test_camera()
+	_test_budget(open, hill)
+	_test_one_way(hill)
+	_test_revived()
+	_check(FinderRules.MAX_ROOMS == 1, "une seule partie à la fois par défaut")
+
 	# Hors ligne (pas de numéro public) : rien ne change.
 	server = _server("solo", 0)
 	_put(server.sim.fighters[0], hill[0])
 	_put(server.sim.fighters[1], hill[1])
 	_check(not server.hide_unseen and _sent(server, 1, 2), "filtre actif hors ligne")
+
+
+## La caméra en réseau ne monte ni ne recule plus que ce que le filtre suppose.
+func _test_camera() -> void:
+	var player := Player.new()
+	player.data = _data
+	root.add_child(player)
+	player._distance = 16.0
+	for pitch: float in [1.0, 0.0, -0.25, -0.7, -1.35]:
+		player._pitch.rotation.x = pitch
+		player.online_camera = true
+		var reach: float = player.camera_reach()
+		var high := Player.PIVOT_HEIGHT + sin(-pitch) * reach
+		_check(reach <= Rules.ONLINE_CAMERA_DISTANCE and high <= Visibility.HIGH_EYE + 0.001,
+				"caméra en réseau : %.1f m de recul, %.1f m de haut" % [reach, high])
+		player.online_camera = false
+		_check(player.camera_reach() == 16.0, "hors ligne, le recul doit rester libre")
+	player._distance = 5.0
+	player.online_camera = true
+	_check(player.camera_reach() == 5.0, "le recul par défaut est rogné")
+	player.free()
+
+
+## Budget épuisé : la paire la plus en retard passe la première, et une paire trop en
+## retard est envoyée d'office.
+func _test_budget(open: Array[Vector3], hill: Array[Vector3]) -> void:
+	var server := _server("solo")
+	var sim := server.sim
+	var sight := Visibility.new()
+	var f := sim.fighters
+	_put(f[0], open[0])
+	_put(f[1], open[1])
+	_put(f[2], open[0])
+	_put(f[3], open[1])
+	sight.budget = 0
+	sight.observe(sim)
+	_check(sight.sees(sim, f[2], f[3]), "jamais jugée : envoyée") # demandée la première
+	_wait(server, 0.1)
+	sight.observe(sim)
+	sight.sees(sim, f[0], f[1])
+	sight.sees(sim, f[2], f[3])
+	sight.budget = 1 # un seul jugement par tic
+	sight.observe(sim)
+	var old: Array = sight._pairs[3 * 4096 + 4]
+	var young: Array = sight._pairs[1 * 4096 + 2]
+	_check(old[2] and not young[2], "la paire en retard n'est pas servie la première")
+	sight.observe(sim)
+	_check(young[2], "l'autre paire n'est jamais servie")
+	# Jugée cachée, puis plus de budget : attendue un peu, ensuite envoyée d'office.
+	_put(f[0], hill[0])
+	_put(f[1], hill[1])
+	_wait(server, 10.0)
+	sight.budget = Visibility.RAY_BUDGET
+	sight.observe(sim)
+	_check(not sight.sees(sim, f[0], f[1]), "paire cachée envoyée")
+	sight.budget = 0
+	_wait(server, Visibility.HIDDEN_RECHECK + 0.05)
+	sight.observe(sim)
+	_check(not sight.sees(sim, f[0], f[1]), "à peine en retard : envoyée")
+	_wait(server, Visibility.MAX_LATE)
+	sight.observe(sim)
+	_check(sight.sees(sim, f[0], f[1]), "trop en retard et toujours retenue")
+
+
+## Proche ou entendu ne vaut que dans un sens.
+func _test_one_way(hill: Array[Vector3]) -> void:
+	for case: String in ["accroupi", "cavalier", "musicien", "bruit"]:
+		var server := _server("solo")
+		var sim := server.sim
+		var a := sim.fighters[0]
+		var b := sim.fighters[1]
+		# b est particulier ; « loud » : a l'entend, l'inverse est faux.
+		var apart := 40.0
+		_put(a, hill[0])
+		match case:
+			"accroupi":
+				b.crouched = true
+			"cavalier":
+				apart = 55.0
+				b.mount = Fighter.new()
+			"musicien":
+				apart = 70.0
+				b.tune = 0
+			"bruit":
+				a.crouched = true
+				apart = 30.0
+				sim.events.append({"t": "attack", "id": 2, "weapon": "sword"})
+		_put(b, hill[0] + Vector3(apart, -40.0, 0))
+		var sight := Visibility.new()
+		sight.observe(sim)
+		# L'ordre compte : celui qui a droit d'abord, il ne doit rien ouvrir à l'autre.
+		var heard_by := a
+		var heard := b
+		if case == "accroupi":
+			heard_by = b
+			heard = a
+		_check(sight.sees(sim, heard_by, heard), "%s : devrait être entendu" % case)
+		_check(not sight.sees(sim, heard, heard_by), "%s : le sens inverse fuit" % case)
+
+
+## Le retour à l'église ne dit à personne où est le revenu.
+func _test_revived() -> void:
+	var server := _server("duo")
+	var sim := server.sim
+	sim.fighters[0].alive = false
+	sim.revive(sim.fighters[0], sim.fighters[1], 0)
+	var back: Array = sim.events.filter(func(e: Dictionary) -> bool: return e.t == "revived")
+	_check(back.size() == 1 and not back[0].has("pos"), "« revived » donne la position")

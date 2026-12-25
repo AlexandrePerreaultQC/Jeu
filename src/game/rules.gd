@@ -9,6 +9,9 @@ const SLEEP_TICKS := 4        ## un combattant endormi avance un tic sur 4
 const WAKE_RADIUS := 200.0
 const SNAPSHOT_TICKS := 2
 const SEE_FIGHTERS := 250.0
+## Caméra en partie en réseau : player.gd la borne, visibility.gd envoie ce qu'elle voit.
+const ONLINE_CAMERA_DISTANCE := 6.0 ## m : recul au plus (hors ligne : 16 m à la molette)
+const ONLINE_CAMERA_CEILING := 7.5  ## m au-dessus des pieds (ou de la selle), au plus
 const SEE_LOOT := 120.0
 const SEE_CREATURES := 130.0
 
