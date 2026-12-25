@@ -49,7 +49,7 @@ Certificat (port 7778) : jamais plus gros en réponse qu'en demande ; quota par 
 
 ```
 iptables -I INPUT -p udp --dport 7777:7778 -m conntrack --ctstate NEW -m hashlimit --hashlimit-mode srcip --hashlimit-above 20/second --hashlimit-burst 60 --hashlimit-name jeu-neuf -j DROP
-iptables -I INPUT -p udp --dport 7777 -m connlimit --connlimit-above 48 --connlimit-mask 32 -j DROP
+iptables -I INPUT -p udp --dport 7777 -m conntrack --ctstate NEW -m connlimit --connlimit-above 48 --connlimit-mask 32 -j DROP
 iptables -I INPUT -p udp --dport 7777:7778 -m hashlimit --hashlimit-mode srcip --hashlimit-above 1500/second --hashlimit-burst 3000 --hashlimit-name jeu-debit -j DROP
 ```
 
