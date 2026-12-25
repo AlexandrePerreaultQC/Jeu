@@ -80,6 +80,7 @@ const HEAD_AIM := 1.68
 const DRAW_FULL_DIST := 35.0 ## à cette distance et au-delà, l'arc est bandé à fond
 const ARROWS_SPARE := 15     ## avec si peu de flèches et rien au corps à corps, on ne les
 const SURE_SHOT := 14.0     ## gâche plus de loin : on s'approche jusqu'à cette distance
+const DRY_SHOTS := 6         ## autant de flèches sans effet : on s'approche de même
 const DRAW_LEAST := 0.35     ## puissance minimale voulue
 const DRAW_JITTER := 0.1     ## écart type de la puissance voulue
 ## Appréciation de la distance pour la chute : écart type selon le niveau, et bornes.
@@ -171,6 +172,9 @@ var _aim_head := false        ## vise la tête, rarement
 var _strafe := 1.0
 var _draw_goal := 1.0         ## puissance à laquelle on lâchera la corde
 var _aim_drop := 1.0          ## erreur d'appréciation de la distance, pour la chute
+var _mark_id := 0             ## cible dont on compte les flèches sans effet
+var _mark_hp := 0.0           ## sa vie à la dernière flèche utile
+var _mark_arrows := 0         ## et les flèches qu'on avait alors
 var _flee_until := 0.0
 var _last_threat := Vector2.INF
 
@@ -985,15 +989,23 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 	if stats.speed > 0.0 and f.arrows > 0:
 		var away := (pos - target).normalized()
 		var spare := f.arrows <= ARROWS_SPARE and (melee < 0 or f.weapons[melee] == "")
-		if gap > (SURE_SHOT if spare else 45.0):
+		# Rien ne touche, ou le relief barre la ligne : on change de place en s'approchant.
+		if _enemy.id != _mark_id or _enemy.hp < _mark_hp or f.arrows > _mark_arrows:
+			_mark_id = _enemy.id
+			_mark_arrows = f.arrows
+		_mark_hp = _enemy.hp
+		var dry := _mark_arrows - f.arrows >= DRY_SHOTS
+		if gap > (SURE_SHOT if spare or dry else 45.0) or not _clear_shot(sim, nav, pos):
 			_approach(nav, pos, target)
 		else:
 			var side := away.orthogonal() * _strafe
 			var dir := side if gap > 14.0 else (away + side * 0.5).normalized()
-			if not nav.straight_clear(pos, pos + dir * 5.0):
+			# Un pas de côté ne doit pas cacher la cible.
+			if not nav.straight_clear(pos, pos + dir * 5.0) \
+					or not _clear_shot(sim, nav, pos + dir * 5.0):
 				_strafe = -_strafe
 				dir = -side
-			if nav.straight_clear(pos, pos + dir * 5.0):
+			if nav.straight_clear(pos, pos + dir * 5.0) and _clear_shot(sim, nav, pos + dir * 5.0):
 				_direct(pos + dir * 5.0)
 			else:
 				_move = Move.NONE
@@ -1028,6 +1040,13 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 		_ignored[-_enemy.id] = sim.time + 8.0
 		_enemy = null
 		_move = Move.NONE
+
+
+## La cible serait-elle en vue depuis ce point ?
+func _clear_shot(sim: MatchSim, nav: NavGrid, at: Vector2) -> bool:
+	var from := f.pos if at == _flat(f.pos) else _spot_at(nav, at, NAN)
+	return sim.ground.line_clear(from + Vector3.UP * (Rules.SHOT_HEIGHT + f.lift),
+			_enemy.pos + Vector3.UP * Rules.SHOT_HEIGHT)
 
 
 ## Un boss est large : on le touche de plus loin.
