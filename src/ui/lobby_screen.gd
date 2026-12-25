@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Écrans du jeu en réseau : saisie (héberger ou rejoindre), puis salle d'attente.
 ## Que de l'affichage : les choix partent par les signaux (main.gd).
 
+const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
@@ -18,7 +19,7 @@ signal settings_requested ## l'hôte ouvre les réglages de partie
 signal left ## « Retour » ou « Quitter la salle »
 
 const PREFS := "user://reseau.json"
-const BACK := Color(0.07, 0.11, 0.16)
+const BACK := MenuTheme.BACK
 const TEXT := Color(0.96, 0.95, 0.90)
 const FADED := Color(0.72, 0.71, 0.68)
 const GOLD := Color(1.0, 0.82, 0.30)
@@ -48,6 +49,7 @@ func _init() -> void:
 	var back := ColorRect.new()
 	back.color = BACK
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back.theme = MenuTheme.theme()
 	add_child(back)
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
