@@ -172,7 +172,8 @@ run_group() {
 	local -A pid=()
 	for name in "$@"; do
 		# shellcheck disable=SC2086
-		( s=$(date +%s); timeout 1500 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1
+		( s=$(date +%s); mkdir -p "$LOGS/$name.user" # chacun son user:// : ils se gêneraient
+		  XDG_DATA_HOME="$LOGS/$name.user" timeout 1500 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1
 		  code=$?; echo "$(( $(date +%s) - s ))" >"$LOGS/$name.time"; exit $code ) &
 		pid[$name]=$!
 		while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n 2>/dev/null || break; done
