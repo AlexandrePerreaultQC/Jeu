@@ -54,6 +54,8 @@ var move_dir := Vector3.ZERO ## direction voulue dans le monde, longueur <= 1
 var wants_jump := false
 var wants_run := false
 var wants_descend := false   ## vol libre seulement
+var _gait := 0.0             ## allure affichée, qui rejoint la vitesse sans à-coup
+var _air_k := 0.0            ## pose de saut, de 0 à 1
 var wants_attack := false    ## maintenu
 var wants_block := false     ## maintenu
 var wants_crouch := false    ## bascule ; courir ou sauter relève
@@ -383,14 +385,21 @@ func _start_roll(delta: float) -> void:
 			_roll_wait = 0.0
 			action_requested.emit("roll", _roll_angle())
 			return
-		if _busy_left > 0.0 or combat.windup > 0.0 or combat.recover > 0.0 or combat.stagger > 0.0 \
-				or combat.roll_left > 0.0:
+		if roll_must_wait(combat, _busy_left, wants_attack):
 			return
 	var angle := _roll_angle()
 	_roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(angle))
 	_roll_left = Rules.ROLL_SECONDS
 	_roll_wait = 0.0
 	action_requested.emit("roll", angle)
+
+
+## La roulade demandée doit-elle attendre ? Tant que le clic est tenu, elle annule la
+## charge ; relâché, le coup part (même si l'instantané dit encore « en charge »).
+static func roll_must_wait(state: Dictionary, busy_left: float, holding: bool) -> bool:
+	var charging: bool = holding and state.get("charge", -1.0) >= 0.0
+	return (not charging and (busy_left > 0.0 or state.windup > 0.0)) or state.recover > 0.0 \
+			or state.stagger > 0.0 or state.roll_left > 0.0
 
 
 ## Retient un coup qui part (à appeler à chaque pas physique).
@@ -430,8 +439,9 @@ func _ground_speed() -> float:
 				and Rules.can_guard(weapon if weapon != "" else "fists", combat.shield)
 		swinging = combat.windup > 0.0
 		staggered = combat.stagger > 0.0
-	return Rules.move_speed(_may_run(), healing, guarding, swinging, staggered, aiming,
+	var speed := Rules.move_speed(_may_run(), healing, guarding, swinging, staggered, aiming,
 			_drawing(), crouching, combat.get("hp", Rules.MAX_HP), combat.get("boots", 0))
+	return minf(speed, Rules.CHARGE.speed) if combat.get("charge", -1.0) >= 0.0 else speed
 
 
 ## Course voulue et souffle suffisant (le serveur juge de même).
@@ -625,7 +635,9 @@ func _animate(delta: float) -> void:
 	var drawing: bool = not combat.is_empty() and combat.get("draw", -1.0) >= 0.0
 	if (wants_attack or wants_block or swinging or drawing or backing) and _yaw != null \
 			and _roll_left <= 0.0:
-		heading = _yaw.rotation.y
+		# Demi-tour rapide mais continu, sans saut de pose.
+		heading = rotate_toward(heading, heading + angle_difference(heading, _yaw.rotation.y),
+				delta * float(CombatAnim.GAIT.turn_speed))
 		_model.rotation.y = heading
 	aim_pitch = 0.0
 	if (aiming or drawing) and _camera != null and _roll_left <= 0.0: # regarde la cible, pas l'axe de la caméra
@@ -633,7 +645,10 @@ func _animate(delta: float) -> void:
 		heading = atan2(-aim.x, -aim.z)
 		_model.rotation.y = heading
 		aim_pitch = asin(clampf(aim.y, -1.0, 1.0))
-	var swing := sin(_phase) * clampf(speed / RUN_SPEED, 0.0, 1.0) * 1.0
+	_gait = move_toward(_gait, speed, delta * float(CombatAnim.GAIT.pickup))
+	_air_k = move_toward(_air_k, 0.0 if is_on_floor() or flying or swimming or not ride.is_empty() else 1.0,
+			delta / float(CombatAnim.GAIT.air_blend))
+	var swing := sin(_phase) * clampf(_gait / RUN_SPEED, 0.0, 1.0) * 1.0
 	if flying:
 		swing = 0.0
 	stride = swing if ride.is_empty() else 0.0
@@ -648,14 +663,11 @@ func _animate(delta: float) -> void:
 		elif not ride.is_empty(): # à califourchon
 			_arms[i].rotation.x = 0.5
 			Riding.pose_leg(_legs[i], i, true, saddle_twist)
-		elif not is_on_floor() and not flying:
-			_arms[i].rotation.x = 0.5
-			_legs[i].rotation.x = 0.35 * side
 		else:
-			_arms[i].rotation.x = -swing * side * 0.8
-			_legs[i].rotation.x = CombatAnim.crouch_leg(i, swing * side, crouch_blend)
+			_arms[i].rotation.x = lerpf(-swing * side * 0.8, 0.5, _air_k)
+			_legs[i].rotation.x = lerpf(CombatAnim.crouch_leg(i, swing * side, crouch_blend), 0.35 * side, _air_k)
 		_knees[i].rotation.x = CombatAnim.crouch_knee(i, crouch_blend)
-	_animate_body(delta, speed)
+	_animate_body(delta, _gait)
 
 
 ## Genoux à la course, réception et souffle ; match_view baisse le corps (body_dip).
@@ -672,8 +684,7 @@ func _animate_body(delta: float, speed: float) -> void:
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
 		var bend := CombatAnim.stride_knee(_phase, side, run * (1.0 - crouch_blend))
-		if not grounded and not swimming and not flying and ride.is_empty():
-			bend = -float(CombatAnim.GAIT.air_knee)
+		bend = lerpf(bend, -float(CombatAnim.GAIT.air_knee), _air_k)
 		_knees[i].rotation.x += bend - float(CombatAnim.GAIT.land_knee) * land
 		_legs[i].rotation.x += float(CombatAnim.GAIT.land_knee) * 0.5 * land
 		_arms[i].position.y = 1.38 + float(CombatAnim.GAIT.breath_rise) * air

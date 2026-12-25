@@ -77,6 +77,12 @@ func _hear() -> void:
 				var brain: BotBrain = brains.get(near.id)
 				if brain != null and not near.human:
 					brain.on_attack(sim, other, e.weapon)
+		elif e.t == "release":
+			var charger := sim.being(e.id)
+			for near in sim.fighters_near(charger.pos, Rules.ENGAGE_RADIUS):
+				var brain: BotBrain = brains.get(near.id)
+				if brain != null and not near.human:
+					brain.on_release(sim, charger, e.weapon)
 		elif e.t == "arrow":
 			for f in sim.fighters:
 				var brain: BotBrain = brains.get(f.id)

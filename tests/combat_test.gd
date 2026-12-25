@@ -8,6 +8,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const BotBrain := preload("res://src/bots/bot_brain.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
+const Player := preload("res://src/player/player.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const LINE_Z := 35.0 ## bande dégagée de la cour, entre le donjon et le mur
@@ -54,6 +55,8 @@ func _run() -> void:
 	_test_head()
 	_test_ballistics()
 	_test_charge()
+	_test_melee_charge()
+	_test_charge_limits()
 	_test_backpedal()
 	_test_breath()
 	_test_hurt_pace()
@@ -146,6 +149,128 @@ func _swing(sim: MatchSim) -> void:
 	_step(sim, 1 + _hold_ticks(a))
 	a.intent.attack = false
 	_step(sim, ticks + (4 if Rules.WEAPONS[a.weapon()].speed > 0.0 else 0))
+
+
+## Un humain en charge, qui propose des positions à « speed » après « lag » tics de course.
+func _charge_claims(speed: float, lag: int) -> Array:
+	var sim := _pair("sword")
+	var a := sim.fighters[0]
+	_put(sim, a, -28.0, LINE_Z)
+	a.intent.run = true
+	a.intent.attack = true
+	a.intent.hold = true
+	_step(sim, 6)
+	var from := a.pos.x
+	var refused := 0
+	for t in 40:
+		var pace := Rules.RUN_SPEED if t < lag else speed
+		a.intent.has_claim = true
+		a.intent.claim = a.pos + Vector3(pace * Rules.TICK, 0, 0)
+		_step(sim)
+		refused += int(a.id in sim.refused)
+	return [refused, a.pos.x - from]
+
+
+## Vitesse imposée en charge, et roulade refusée qui ne coûte pas la charge.
+func _test_charge_limits() -> void:
+	var cheat := _charge_claims(Rules.RUN_SPEED, 0)
+	_check(cheat[0] > 0 and cheat[1] < Rules.RUN_SPEED * 1.6,
+			"course en charge : %d refus, %.1f m" % cheat)
+	var honest := _charge_claims(Rules.CHARGE.speed, 8) # 0,4 s d'aller-retour
+	_check(honest[0] == 0, "client honnête en retard refusé %d fois" % honest[0])
+	for stamina: float in [Rules.ROLL_COST - 5.0, Rules.MAX_STAMINA]:
+		var sim := _pair("sword")
+		var a := sim.fighters[0]
+		a.intent.attack = true
+		a.intent.hold = true
+		_step(sim, 10)
+		a.stamina = stamina
+		a.intent.roll = true
+		_events.clear()
+		_step(sim)
+		var rolls := stamina >= Rules.ROLL_COST
+		_check((a.charge < 0.0) == rolls and (a.roll_left > 0.0) == rolls
+				and (_count("tired", a.id) == 0) == rolls,
+				"roulade en charge à %.0f de souffle : charge %.2f" % [stamina, a.charge])
+	var state := {"charge": 0.5, "windup": 0.05, "recover": 0.0, "stagger": 0.0, "roll_left": 0.0}
+	_check(not Player.roll_must_wait(state, 0.0, true), "clic tenu : la roulade part tout de suite")
+	_check(Player.roll_must_wait(state, 0.0, false), "clic relâché : la roulade attend le coup")
+
+
+## Mêlée chargée : tenir suspend l'élan ; la puissance et le coût sont comptés ici.
+func _test_melee_charge() -> void:
+	var windup: float = Rules.WEAPONS.sword.windup
+	# Appui bref (élan pas encore armé) : même instant et mêmes dégâts qu'avant.
+	var sim := _pair("sword")
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	a.intent.attack = true
+	a.intent.hold = true
+	_step(sim)
+	a.intent.attack = false
+	a.intent.hold = false
+	_step(sim, _ticks_of(windup))
+	_check(b.hp == Rules.MAX_HP - 28.0, "appui bref : %.1f PV" % b.hp)
+	# Tenu à fond : arme levée sans impact, puis dégâts et coût plafonnés.
+	for seconds: float in [1.4, 2.0]:
+		sim = _pair("sword")
+		a = sim.fighters[0]
+		b = sim.fighters[1]
+		_events.clear()
+		a.intent.attack = true
+		a.intent.hold = true
+		_step(sim, _ticks_of(seconds))
+		_check(b.hp == Rules.MAX_HP and a.charge > 0.5 and _count("attack") == 1,
+				"charge tenue : %.1f PV, charge %.2f" % [b.hp, a.charge])
+		a.intent.attack = false
+		a.intent.hold = false
+		_step(sim, _ticks_of(windup) + 1)
+		_check(is_equal_approx(b.hp, Rules.MAX_HP - 28.0 * Rules.CHARGE.damage),
+				"charge pleine (%.1f s) : %.1f PV" % [seconds, b.hp])
+		var spent: float = Rules.MAX_STAMINA - a.stamina
+		_check(spent >= 14.0 * Rules.CHARGE.cost - 1.0 and spent < 14.0 * Rules.CHARGE.cost + 12.0,
+				"coût de la charge : %.1f" % spent)
+	# Trop longtemps : le coup part seul. À bout de souffle aussi.
+	sim = _pair("sword")
+	a = sim.fighters[0]
+	a.intent.attack = true
+	a.intent.hold = true
+	_step(sim, _ticks_of(float(Rules.CHARGE.hold) + windup) + 8)
+	_check(a.charge < 0.0 and sim.fighters[1].hp < Rules.MAX_HP, "le coup tenu trop longtemps part : charge %.2f, %.0f PV, %.0f de souffle, %d coup(s)" % [
+			a.charge, sim.fighters[1].hp, a.stamina, _count("attack")])
+	# Roulade, blocage, coup fort et vacillement annulent ; un coup faible non.
+	for case: String in ["roll", "block", "fort", "faible", "stagger"]:
+		sim = _pair("sword")
+		a = sim.fighters[0]
+		b = sim.fighters[1]
+		_events.clear()
+		a.intent.attack = true
+		a.intent.hold = true
+		_step(sim, 10)
+		_check(a.charge >= 0.0, "en charge avant : %s" % case)
+		match case:
+			"roll":
+				a.intent.roll = true
+			"block":
+				a.intent.block = true
+			"stagger":
+				a.stamina = 0.0
+				sim._stagger(a, 0.5)
+			_:
+				# Un coup adverse : une hache (fort) ou un poing (faible).
+				_give(b, "axe" if case == "fort" else "fists")
+				b.swing = b.weapon()
+				b.windup_left = 0.0
+				b.intent.aim = Vector3.LEFT
+		a.intent.attack = case == "faible"
+		a.intent.hold = case == "faible"
+		_step(sim)
+		_check((a.charge >= 0.0) == (case == "faible"), "annulation : %s (%.2f)" % [case, a.charge])
+		if case == "roll":
+			_check(a.roll_left > 0.0, "la roulade part en pleine charge")
+	# Un arc ne se charge pas de cette façon.
+	_check(not Rules.can_charge("bow") and not Rules.can_charge("lute") and Rules.can_charge("fists"),
+			"armes chargeables")
 
 
 func _test_stamina() -> void:

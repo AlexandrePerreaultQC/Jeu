@@ -5,7 +5,38 @@ extends RefCounted
 
 const Rules := preload("res://src/game/rules.gd")
 
-const RAISE := 0.7          ## part de l'élan passée à armer, le reste à frapper
+const RAISE: float = Rules.CHARGE.raise ## part de l'élan passée à armer, le reste à frapper
+const FADE := 0.1           ## fondu quand une pose est interrompue
+const TRAIL_FRAMES := 6     ## images de la traînée pendant la frappe
+const TRAIL_TAIL := 2       ## images où elle s'efface après l'impact
+const WIND_EXTRA := 0.2     ## pleine charge : l'arme recule d'autant au-delà de la pose armée
+
+## Gestes de coup, un par style (« strike » dans Rules.WEAPONS). Chaque clé : bras droit,
+## bras gauche, arme (rad), torsion, buste, avancée. « armed » arme levée, « mid » milieu
+## de la frappe, « hit » impact. Bras : x vers l'avant et le haut, y balaie de droite (-)
+## à gauche (+), z écarte. flat : traînée en lame verticale (un estoc avance droit).
+const STRIKES := {
+	"slash": { # taille en diagonale, de l'épaule droite à la hanche gauche
+		"armed": [Vector3(2.55, -0.6, 0.6), Vector3(0.8, 0.3, -0.35), -0.45, -0.5, 0.1, -0.05],
+		"mid": [Vector3(1.85, -0.05, 0.15), Vector3(0.3, 0, -0.3), -1.15, -0.05, -0.1, 0.22],
+		"hit": [Vector3(1.15, 0.5, -0.1), Vector3(-0.35, 0, -0.25), -1.5, 0.4, -0.26, 0.34]},
+	"chop": { # abattage à la verticale
+		"armed": [Vector3(3.1, 0.0, 0.3), Vector3(2.4, -0.3, 0), -0.15, -0.2, 0.28, -0.1],
+		"mid": [Vector3(2.2, 0.0, 0.1), Vector3(1.6, -0.4, 0), -0.95, 0.0, -0.05, 0.2],
+		"hit": [Vector3(1.05, 0.0, -0.05), Vector3(0.8, -0.3, 0), -1.5, 0.1, -0.4, 0.4]},
+	"thrust": { # estoc : tiré en arrière, l'arme reste à plat
+		"armed": [Vector3(-0.8, 0.0, 0.2), Vector3(1.1, -0.55, 0), 0.8, -0.6, 0.1, -0.1],
+		"mid": [Vector3(0.45, 0.0, 0.08), Vector3(1.25, -0.5, 0), -0.45, -0.2, -0.08, 0.3],
+		"hit": [Vector3(1.57, 0.0, 0), Vector3(0.5, -0.2, -0.3), -1.57, 0.25, -0.24, 0.6], "flat": true},
+	"punch": {
+		"armed": [Vector3(-0.85, 0, 0.3), Vector3(0.9, -0.3, 0), 0.0, -0.55, 0.08, -0.05],
+		"mid": [Vector3(0.5, -0.1, 0.15), Vector3(0.55, -0.15, 0), 0.0, -0.05, -0.04, 0.15],
+		"hit": [Vector3(1.65, -0.2, 0), Vector3(0.2, 0, 0), 0.0, 0.45, -0.15, 0.3]},
+	"shot": {
+		"armed": [Vector3(1.57, 0, 0), Vector3(1.57, -0.4, 0), 0.0, 0.0, 0.0, 0.0],
+		"mid": [Vector3(1.57, 0, 0), Vector3(1.57, -0.4, 0), 0.0, 0.0, 0.0, 0.0],
+		"hit": [Vector3(1.57, 0, 0), Vector3(1.57, -0.4, 0), 0.0, 0.0, 0.0, 0.0]},
+}
 const RECOIL_SECONDS := 0.22
 const HIPS := Vector3(0, 0.9, 0)
 const CROUCH_BLEND := 0.15  ## secondes pour s'accroupir ou se relever
@@ -20,7 +51,8 @@ const CROUCH_KNEE: Array[float] = [2.0, 2.05]
 const GAIT := {"knee": 1.15, "knee_rest": 0.08, "dip": 0.055, "lean": 0.11, "sway": 0.09,
 		"breath_speed": 2.1, "breath_rise": 0.008, "breath_arm": 0.035,
 		"land_seconds": 0.24, "land_dip": 0.13, "land_knee": 0.9,
-		"land_fall": 4.5, "roll_knee": 1.3, "air_knee": 0.7}
+		"land_fall": 4.5, "roll_knee": 1.3, "air_knee": 0.7,
+		"air_blend": 0.12, "air_speed": 4.0, "pickup": 30.0, "turn_speed": 20.0}
 
 ## Comment chaque arme se porte au repos, à la marche et à la course.
 ## arm : [min, max] de l'avancée du bras ; out : bras écarté du corps ; pitch : hausse de
@@ -62,6 +94,11 @@ var guard_x := -0.17        ## décalage du bouclier en garde (le joueur est vu 
 var aiming := false         ## arc ou arbalète épaulés
 var elevation := 0.0        ## hauteur de la visée, en radians
 var draw := -1.0             ## puissance de l'arc bandé (0 à 1), -1 sinon
+var charge := -1.0           ## secondes de charge d'un coup de mêlée, -1 sinon
+var _charge_k := 0.0         ## puissance montrée, gardée pendant la frappe
+var _last := {}              ## dernière pose rendue
+var _from := {}              ## pose d'où part le fondu
+var _fade := 0.0
 var stowed := ""             ## arme de l'ensemble rangé, portée au dos
 var playing := false         ## il joue de l'instrument qu'il tient
 var _aim_k := 0.0
@@ -89,7 +126,23 @@ func equip(weapon: String) -> void:
 	equipped = weapon
 
 
+## La pose change d'un coup : on y glisse depuis la dernière affichée.
+func _blend() -> void:
+	_from = _last
+	_fade = FADE if not _last.is_empty() else 0.0
+
+
+## Coup chargé abandonné.
+func cancel() -> void:
+	_blend()
+	attack = -1.0
+	charge = -1.0
+	_charge_k = 0.0
+
+
 func play_attack(weapon: String) -> void:
+	_blend()
+	_charge_k = 0.0
 	attack = 0.0
 	attack_weapon = weapon
 	shown = weapon
@@ -109,6 +162,8 @@ func play_roll(dir: Vector3) -> void:
 	var flat := Vector3(dir.x, 0, dir.z)
 	if flat.length_squared() < 0.0001:
 		return
+	_blend()
+	charge = -1.0
 	_roll = 0.0
 	_roll_dir = flat.normalized()
 	attack = -1.0
@@ -119,6 +174,9 @@ func rolling() -> bool:
 
 
 func stop() -> void:
+	charge = -1.0
+	_fade = 0.0
+	_last = {}
 	attack = -1.0
 	_recoil = -1.0
 	_roll = -1.0
@@ -133,10 +191,21 @@ func advance(delta: float) -> void:
 	_aim_k = move_toward(_aim_k, 1.0 if (aiming or draw >= 0.0) and not stagger else 0.0, delta / 0.12)
 	_guard_k = move_toward(_guard_k, 1.0 if guard and not stagger else 0.0, delta / 0.08)
 	_stagger_k = move_toward(_stagger_k, 1.0 if stagger else 0.0, delta / 0.1)
+	_fade = maxf(_fade - delta, 0.0)
 	if stagger:
+		if attack >= 0.0:
+			_blend()
 		attack = -1.0 # un vacillement annule le coup
+		charge = -1.0
+	if charge >= 0.0 and _roll < 0.0 and equipped != "":
+		if attack < 0.0: # il chargeait déjà quand on l'a aperçu
+			attack = windup() * RAISE
+			attack_weapon = equipped
+		_charge_k = move_toward(_charge_k, Rules.charge_power(charge), delta * 2.0)
 	if attack >= 0.0:
 		attack += delta
+		if charge >= 0.0: # arme levée tant qu'il tient
+			attack = minf(attack, windup() * RAISE)
 		if attack >= windup() + Rules.RECOVERY:
 			attack = -1.0
 	if _recoil >= 0.0:
@@ -146,6 +215,7 @@ func advance(delta: float) -> void:
 	if _roll >= 0.0:
 		_roll += delta
 		if _roll >= Rules.ROLL_SECONDS:
+			_blend()
 			_roll = -1.0
 	if _swap >= 0.0:
 		_swap += delta
@@ -159,13 +229,47 @@ func advance(delta: float) -> void:
 		shown = equipped if equipped != "" else "fists"
 
 
-## Traînée d'un coup de taille : { "visible", "yaw" }, autour de l'instant de l'impact.
+## Traînée du coup : { "visible", "frame" }, pendant la frappe et juste après l'impact.
 func swoosh() -> Dictionary:
-	if attack < 0.0 or attack_weapon in ["bow", "crossbow", "spear", "fists"]:
-		return {"visible": false, "yaw": 0.0}
-	var from := windup() - 0.04
-	var k := (attack - from) / 0.16
-	return {"visible": k >= 0.0 and k <= 1.0, "yaw": lerpf(-0.6, 0.6, clampf(k, 0.0, 1.0))}
+	var off := {"visible": false, "frame": 0}
+	if attack < 0.0 or charge >= 0.0 or not Rules.can_charge(attack_weapon) or attack_weapon == "fists":
+		return off
+	var start := windup() * RAISE
+	var frame := 0
+	if attack <= start:
+		return off
+	elif attack < windup():
+		frame = int((attack - start) / (windup() - start) * TRAIL_FRAMES)
+	else:
+		frame = TRAIL_FRAMES - 1 + int(ceilf((attack - windup()) / 0.05))
+	if frame >= TRAIL_FRAMES + TRAIL_TAIL:
+		return off
+	return {"visible": true, "frame": frame}
+
+
+## Points de la traînée d'une arme longue de « length » pour une image : paires
+## [pointe, bord intérieur], suivant le même mouvement que le bras.
+static func trail_points(weapon: String, length: float, frame: int) -> Array:
+	var keys := strike_keys(weapon)
+	var flat: bool = STRIKES[style(weapon)].get("flat", false)
+	var head := 1.0 if frame >= TRAIL_FRAMES - 1 else (frame + 0.6) / TRAIL_FRAMES # jamais devant la pointe
+	var tail := maxf(head - 0.75, 0.0)
+	if frame >= TRAIL_FRAMES:
+		tail = lerpf(tail, 1.0, float(frame - TRAIL_FRAMES + 1) / (TRAIL_TAIL + 1))
+	var out := []
+	for n in 9:
+		var k := n / 8.0
+		var now := _strike_at(keys, lerpf(tail, head, k))
+		var rig := Transform3D(Basis.from_euler(Vector3(now[4], now[3], 0)), Vector3(0, 0, -float(now[5])))
+		var hand := rig * Transform3D(Basis.from_euler(now[0]), Vector3(0.37, 1.38, 0)) \
+				* Transform3D(Basis(Vector3.RIGHT, now[2]), Vector3(0, -0.52, 0))
+		var tip := hand * Vector3(0, 0, -length)
+		if flat:
+			var half := Vector3.UP * (0.02 + 0.09 * k)
+			out.append([tip + half, tip - half])
+		else:
+			out.append([tip, hand * Vector3(0, 0, -length * lerpf(0.85, 0.35, k))])
+	return out
 
 
 ## Rotation d'ensemble d'une roulade, autour des hanches : un tour dans la vraie
@@ -299,6 +403,13 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 		p.lean = lerpf(p.lean, 0.42 + w, k)
 		p.twist = lerpf(p.twist, w * 2.0, k)
 		p.shield = (p.shield as Transform3D).interpolate_with(_rest_shield_at(p.la), k)
+	_last = {"ra": p.ra, "la": p.la, "hand": p.hand, "twist": p.twist, "lean": p.lean, "lunge": p.lunge}
+	if _fade > 0.0:
+		var back := _fade / FADE
+		for key: String in ["ra", "la"]:
+			p[key] = (p[key] as Vector3).lerp(_from[key], back)
+		for key: String in ["hand", "twist", "lean", "lunge"]:
+			p[key] = lerpf(p[key], _from[key], back)
 	return p
 
 
@@ -395,8 +506,8 @@ func _guard_pose(p: Dictionary, k: float) -> void:
 		# Arme en travers du buste.
 		p.la = (p.la as Vector3).lerp(la, k)
 		p.ra = (p.ra as Vector3).lerp(Vector3(1.25, 0.5, 0), k)
-		if k > 0.5:
-			p.aim = Vector3(-1.0, 0.55, -0.1).normalized()
+		p.aim = Vector3(-1.0, 0.55, -0.1).normalized()
+		p.aim_k = k
 	p.lean -= 0.08 * k
 	p.twist += 0.12 * k
 
@@ -412,36 +523,37 @@ static func _mix(a: Array, b: Array, k: float) -> Array:
 			lerpf(a[3], b[3], k), lerpf(a[4], b[4], k), lerpf(a[5], b[5], k)]
 
 
-## Poses armée et d'impact d'une arme.
+static func style(weapon: String) -> String:
+	if Rules.WEAPONS.get(weapon, {}).get("speed", 0.0) > 0.0:
+		return "shot"
+	return Rules.WEAPONS.get(weapon, {}).get("strike", "slash")
+
+
+## Poses armée, d'impact et de milieu de frappe d'une arme.
 static func strike_keys(weapon: String) -> Array:
-	match weapon:
-		"spear":
-			return [_key(Vector3(-0.85, 0, 0.2), Vector3(1.1, -0.55, 0), 0.85, -0.6, 0.1, -0.1),
-					_key(Vector3(1.57, 0, 0), Vector3(1.4, -0.45, 0), -1.57, 0.2, -0.22, 0.6)]
-		"fists":
-			return [_key(Vector3(-0.85, 0, 0.3), Vector3(0.9, -0.3, 0), 0.0, -0.55, 0.08, -0.05),
-					_key(Vector3(1.65, -0.2, 0), Vector3(0.2, 0, 0), 0.0, 0.45, -0.15, 0.3)]
-		"bow", "crossbow":
-			var aimed := _key(Vector3(1.57, 0, 0), Vector3(1.57, -0.4, 0), 0.0, 0.0, 0.0, 0.0)
-			return [aimed, aimed]
-	var high := 2.2 if weapon == "dagger" else (3.05 if weapon == "axe" else 2.75)
-	return [_key(Vector3(high, 0.1, 0.5), Vector3(0.7, 0, -0.35), -0.6, -0.45,
-					0.26 if weapon == "axe" else 0.14, -0.05),
-			_key(Vector3(1.05, -0.3, 0), Vector3(-0.3, 0, -0.2), -1.15, 0.4, -0.26, 0.32)]
+	var moves: Dictionary = STRIKES[style(weapon)]
+	return [moves.armed, moves.hit, moves.mid]
+
+
+## Pose à la fraction « s » (0 à 1) de la frappe, qui accélère jusqu'à l'impact.
+static func _strike_at(keys: Array, s: float) -> Array:
+	var k := pow(clampf(s, 0.0, 1.0), 1.4) * 2.0
+	return _mix(keys[0], keys[2], k) if k < 1.0 else _mix(keys[2], keys[1], k - 1.0)
 
 
 func _attack_pose(p: Dictionary) -> void:
 	var wind := windup()
 	var keys := strike_keys(attack_weapon)
 	var rest := _key(p.ra, p.la, p.hand, p.twist, p.lean, p.lunge)
+	# La charge porte l'arme plus loin en arrière que la pose armée.
+	keys[0] = _mix(keys[0], keys[1], -WIND_EXTRA * _charge_k)
 	var now: Array
 	if attack < wind:
 		var k := attack / wind
 		if k < RAISE:
 			now = _mix(rest, keys[0], ease(k / RAISE, 0.5))
 		else:
-			var fall := (k - RAISE) / (1.0 - RAISE)
-			now = _mix(keys[0], keys[1], fall * fall)
+			now = _strike_at(keys, (k - RAISE) / (1.0 - RAISE))
 	else:
 		now = _mix(keys[1], rest, smoothstep(0.0, 1.0, (attack - wind) / Rules.RECOVERY))
 	p.ra = now[0]
@@ -450,6 +562,8 @@ func _attack_pose(p: Dictionary) -> void:
 	p.twist = now[3]
 	p.lean = now[4]
 	p.lunge = now[5]
+	if charge >= 0.0 and _charge_k >= 0.999: # pleine charge : le bras tremble
+		p.ra.x += sin(_clock * 40.0) * 0.035
 	p.shield = _rest_shield_at(p.la)
 
 
@@ -459,7 +573,10 @@ static func hand_basis(p: Dictionary, arm: Basis, weapon: String) -> Basis:
 		var across := arm.orthonormalized().inverse() * Basis.looking_at(p.aim, Vector3.UP)
 		if weapon == "axe":
 			across = across * Basis(Vector3.BACK, PI * 0.75) # fer devant et vers le haut
-		return across
+		var free_hand := p.duplicate()
+		free_hand.aim = Vector3.ZERO
+		return hand_basis(free_hand, arm, weapon).orthonormalized().slerp(
+				across.orthonormalized(), p.get("aim_k", 1.0))
 	var carried: Dictionary = CARRY.get(weapon, {})
 	if carried.has("string"):
 		# Arc : du port à la visée (bras tendu pour tirer, la corde passe vers la main gauche).

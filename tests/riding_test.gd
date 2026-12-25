@@ -16,6 +16,7 @@ func _tests() -> void:
 	_test_shooting()
 	_test_blows()
 	_test_charge()
+	_test_no_held_charge()
 	_test_fall()
 	_test_refusals()
 	_test_ride_messages()
@@ -269,6 +270,22 @@ func _test_charge() -> void:
 		_check(_server.sim._hits.size() == 1, "le cavalier ne touche pas")
 		taken.append(_server.sim._hits[0].damage if not _server.sim._hits.is_empty() else 0.0)
 	_check(is_equal_approx(taken[1], taken[0] * Riding.CHARGE), "charge : %s" % [taken])
+
+
+## En selle, tenir le clic ne charge pas : le coup part au même instant.
+func _test_no_held_charge() -> void:
+	var f := _rider("horse", 1)
+	f.weapons[0] = "sword"
+	f.intent.aim = Vector3.RIGHT
+	f.intent.attack = true
+	f.intent.hold = true
+	var charged := false
+	var swung := false
+	for k in 12:
+		_server.sim.step()
+		swung = swung or f.swing != ""
+		charged = charged or f.charge >= 0.0
+	_check(swung and not charged and f.swing == "", "charge en selle : %s, %.2f" % [f.swing, f.charge])
 
 
 ## Monture tuée : le cavalier tombe et vacille. Cavalier mort : la monture reste.

@@ -169,7 +169,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 		if o != f:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
 					"weapon": o.weapon(), "armor": o.armor, "boots": o.boots, "human": o.human, "shield": o.shield,
-					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw,
+					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw, "charge": o.charge,
 					"crouch": o.crouched, "crown": sim.crown.has(o.id),
 					"stowed": o.weapons[1 - o.active_slot],
 					"mount": o.mount.kind if o.mount != null else ""})
@@ -185,8 +185,8 @@ func _snapshot(f: Fighter) -> Dictionary:
 	var me := {"hp": f.hp, "armor": f.armor, "boots": f.boots, "weapons": f.weapons.duplicate(), "slot": f.active_slot,
 			"arrows": f.arrows, "bandages": f.bandages, "supplies": f.supplies.duplicate(),
 			"heal_left": f.heal_left, "heal_item": f.heal_item,
-			"cooldown": f.cooldown, "draw": f.draw, "kills": f.kills, "rank": f.rank, "alive": f.alive,
-			"shield": f.shield, "stamina": f.stamina, "winded": f.winded, "windup": f.windup_left,
+			"cooldown": f.cooldown, "draw": f.draw, "charge": f.charge, "kills": f.kills, "rank": f.rank, "alive": f.alive,
+			"shield": f.shield, "stamina": f.stamina, "winded": f.winded, "windup": f.windup_left if f.charge < 0.0 else maxf(f.windup_left, Rules.TICK),
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
 			"hidden": sim.is_hidden(f), "crouched": f.crouched, "wanted": f.wanted,
@@ -292,6 +292,7 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 	if msg.attack:
 		_clicked[f.id] = true
 	f.intent.attack = msg.attack or _clicked.has(f.id)
+	f.intent.hold = msg.attack # la durée de la charge est mesurée ici, jamais reçue
 	# Plusieurs positions entre deux tics (serveur ralenti) : jugées une à une, pour
 	# suivre le chemin du joueur au lieu d'un trait droit à travers les murs.
 	if not f.intent.has_claim:

@@ -81,7 +81,6 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	add_child(speech)
 	speech.setup(data, client, player, creatures)
 	_swoosh = MeshInstance3D.new()
-	_swoosh.mesh = FighterView.swoosh_mesh()
 	_swoosh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_swoosh.visible = false
 	add_child(_swoosh)
@@ -96,6 +95,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	if player.has_signal("action_requested"):
 		player.action_requested.connect(_on_action)
 	client.fighter_attacked.connect(_on_attacked)
+	client.charge_cancelled.connect(_on_cancelled)
 	client.fighter_hurt.connect(_on_hurt)
 	client.fighter_died.connect(_on_died)
 	client.arrow_fired.connect(_on_arrow_fired)
@@ -167,6 +167,13 @@ func _on_attacked(id: int, weapon: String) -> void:
 		_anim.play_attack(weapon)
 	elif _fighters.has(id):
 		_fighters[id].play_attack(weapon)
+
+
+func _on_cancelled(id: int) -> void:
+	if id == _client.my_id:
+		_anim.cancel()
+	elif _fighters.has(id):
+		_fighters[id].cancel_attack()
 
 
 func _on_blocked(id: int, _by: int, parry: bool, broken: bool) -> void:
@@ -342,6 +349,7 @@ func _update_player(delta: float) -> void:
 	_anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
 	var stowed: String = weapons[1 - clampi(me.slot, 0, 1)] if weapons.size() > 1 else ""
 	_anim.stowed = stowed
+	_anim.charge = me.get("charge", -1.0)
 	_anim.playing = me.has("air")
 	var pitch: Variant = _player.get("aim_pitch")
 	_anim.elevation = float(pitch) if pitch != null and (_anim.aiming or draw >= 0.0) else 0.0
@@ -383,8 +391,9 @@ func _update_player(delta: float) -> void:
 	var trail := _anim.swoosh()
 	_swoosh.visible = trail.visible
 	if trail.visible:
-		_swoosh.global_position = _player.global_position + Vector3.UP * (1.2 + _saddle())
-		_swoosh.rotation.y = _player_yaw() + float(trail.yaw)
+		_swoosh.mesh = FighterView.trail_mesh(_anim.attack_weapon, trail.frame)
+		_swoosh.global_position = _player.global_position + Vector3.UP * _saddle()
+		_swoosh.rotation.y = _player_yaw()
 	_update_sparks(delta)
 
 
@@ -527,7 +536,11 @@ func _update_body(pose: Dictionary) -> void:
 		return
 	_reset_player()
 	body.position.y = _saddle()
-	body.rotation.x = pose.lean
+	# Le buste suit le coup : torsion des épaules et pas en avant.
+	body.rotation = Vector3(pose.lean, _player_yaw() + float(pose.twist), 0)
+	var lunge := Vector3.FORWARD.rotated(Vector3.UP, _player_yaw()) * float(pose.lunge) * 0.6
+	body.position.x = lunge.x
+	body.position.z = lunge.z
 	var blend: Variant = _player.get("crouch_blend")
 	if blend != null:
 		body.position.y = _saddle() - Rules.CROUCH_DROP * float(blend)

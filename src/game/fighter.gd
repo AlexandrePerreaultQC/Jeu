@@ -7,6 +7,7 @@ const Fighter := preload("res://src/game/fighter.gd")
 class Intent extends RefCounted:
 	var move_dir := Vector3.ZERO   ## horizontal, longueur <= 1
 	var run := false
+	var hold := false               ## attaque encore tenue : charge un coup de mêlée
 	var aim := Vector3.FORWARD     ## direction de frappe ou de tir, normalisée
 	var attack := false            ## maintenu
 	var block := false             ## maintenu
@@ -71,6 +72,9 @@ var swing := ""                    ## arme du coup en élan, "" sinon
 var swing_from := Vector3.INF      ## où il était au début de cet élan
 var tempo := {}                    ## coups propres au porteur : windup, cooldown, move (pas)
 var windup_left := 0.0
+var held := false                  ## l'attaque est tenue sans interruption depuis le départ
+var charge := -1.0                 ## secondes de charge (élan suspendu), -1 sinon
+var swing_power := 0.0             ## puissance du coup lancé, de 0 à 1
 var recover_left := 0.0            ## reprise ou échange
 var stagger_left := 0.0
 var roll_left := 0.0

@@ -121,7 +121,9 @@ static func fight(data: IslandData, place: Dictionary, match_seed: int, kit: Dic
 				if not attack and f.draw < 0.0:
 					goal = home.outside # un mur gêne : se replacer devant l'entrée
 		else:
-			attack = near <= float(Rules.WEAPONS[kit.weapon].range) and f.stamina > 20.0
+			# Un clic par coup : tenir l'attaque chargerait le coup (plus lent, plus cher).
+			attack = near <= float(Rules.WEAPONS[kit.weapon].range) and f.stamina > 20.0 \
+					and f.swing == ""
 			if near > 1.9:
 				goal = Vector2(target.pos.x, target.pos.z)
 				run = near > 8.0
