@@ -151,8 +151,14 @@ Images : `tools/capture_troll.gd` ; cadence et durée d'un combat : `tools/bench
 
 Une attaque s'esquive en sortant de la zone ou en roulant à l'impact ; après chaque coup le
 boss reste planté, c'est le moment de frapper. Le fracas d'un combat s'entend à 350 m, avec
-une direction à l'écran. Les bots en état et assez hardis viennent le contester ; les
-blessés et les mal équipés le fuient ; sous une zone, ils l'esquivent (pas toujours).
+une direction à l'écran. Sous une zone, les bots l'esquivent (pas toujours).
+
+**Les bots** (réglages nommés en tête de `src/bots/lair_raid.gd`) : avant l'ouverture des
+portes et tant qu'il reste du monde, ceux qui sont cuirassés et en état partent d'eux-mêmes
+vers un repaire, à quelques-uns, s'attendent, puis attaquent sans se chercher querelle. Ils
+se retirent blessés sans soin ou si la finale approche ; le boss tombé, chacun pour soi et
+pour le butin. D'autres viennent au fracas pour participer ou contester. Mesure :
+`godot --headless --path . -s tools/bench_raids.gd -- --matches=6 --first=1`.
 
 Pour changer ou ajouter :
 - vie, butin, attaques, taille de l'arène : `src/creatures/creature_catalog.gd` ;

@@ -77,7 +77,7 @@ elif [ "$MODE" = rapide ]; then
 	for f in $changed; do
 		# À part : ces fichiers tombent aussi dans les grands cas qui suivent.
 		case $f in
-			src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/world/massif.gd|src/world/cave_mesh.gd|src/view/boss_*) sel[lairs]=1 ;;
+			src/bots/lair_raid.gd|src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/world/massif.gd|src/world/cave_mesh.gd|src/view/boss_*) sel[lairs]=1 ;;
 		esac
 		case $f in
 			src/game/*|src/net/*|src/world/*|src/ui/match_settings_panel.gd|src/creatures/population.gd) sel[settings]=1 ;;

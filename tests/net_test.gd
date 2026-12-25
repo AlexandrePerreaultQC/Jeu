@@ -104,6 +104,10 @@ func _run() -> void:
 
 	_server = MatchServer.new()
 	_server.start(data, _match_seed, _host.humans())
+	# L'outil d'images remplit « mon état » à la main : rien ne doit lui manquer.
+	var fake: Dictionary = load("res://tools/capture_match.gd").fake_me()
+	for key: String in _server._snapshot(_server.sim.fighters[0]).me:
+		_check(fake.has(key), "capture_match : « %s » manque à l'état factice" % key)
 	_host.begin(_server)
 	_host.flush()
 	var a := _clients[0]
