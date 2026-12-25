@@ -12,6 +12,7 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const SEEDS: Array[int] = [1, 7, 531010, 345674]
 const SEATS := ["bench", "stage"] ## un habitué peut s'y tenir
+const MASONRY := ["gate_post", "gate_wing"] ## se joignent comme les pans d'un rempart
 const LOOT_CLEAR := 0.2           ## m : un objet à terre reste hors des meubles
 
 var _errors := ErrorCounter.new()
@@ -97,6 +98,8 @@ func _test_decor(data: IslandData, seed_value: int) -> void:
 					or Vector2(a.pos.x - b.pos.x, a.pos.z - b.pos.z).length() > 30.0 \
 					or (BuildingPlan.is_prop(b.kind) and solid.find(b) <= i) \
 					or not (BuildingPlan.is_prop(b.kind) or BuildingPlan.enterable(b.kind)):
+				continue
+			if a.kind in MASONRY and b.kind in MASONRY:
 				continue
 			_check(not _overlap(a, b), "île %d : %s à travers %s en %s" % [seed_value, a.kind, b.kind, a.pos])
 

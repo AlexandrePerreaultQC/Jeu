@@ -93,6 +93,7 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	_place_castle()
 	_place_houses()
 	_place_stairs()
+	_place_gates()
 	_place_places(false)
 	_mark_blocked()
 	_fix_shut_courtyards()
@@ -855,6 +856,98 @@ func _place_town_wall(index: int, centre: Vector2, radius: float) -> void:
 			_add_building("town_tower", p, PI * 0.5 - a, 
 					Vector3(DeckPlan.TOWER.side, DeckPlan.TOWER.height, DeckPlan.TOWER.side), y)
 			d.buildings[-1].merge({"ring": index, "walk": DeckPlan.WALL.height})
+
+
+## Portes des hautes villes : à chaque ouverture du rempart, deux piliers et une arche là où
+## passe la route (au milieu sans route), deux battants ouverts vers le bourg et des courtines
+## jusqu'au rempart. passage : largeur libre au moins ; clear : jeu voulu autour des maisons.
+const TOWN_GATE := {"passage": 8.0, "clear": 0.3}
+
+
+func _place_gates() -> void:
+	var walls := d.buildings.filter(func(b: Dictionary) -> bool: return b.kind == "town_wall")
+	var standing := {}
+	for b: Dictionary in walls:
+		standing[[b.ring, b.side]] = true
+	const SIDES: int = DeckPlan.WALL.sides
+	var post: Vector3 = PlaceCatalog.PROPS.gate_post.size
+	var leaf: Vector3 = PlaceCatalog.PROPS.gate_leaf.size
+	var others := d.buildings.filter(func(b: Dictionary) -> bool: return b.kind != "field")
+	for index in d.villages.size():
+		var v := d.villages[index]
+		if v.tier != 3:
+			continue
+		var centre: Vector2 = v.pos
+		var radius: float = v.radius
+		var y := d.height_at(centre.x, centre.y)
+		for side in SIDES:
+			if standing.has([index, side]):
+				continue
+			var a := (side + 0.5) * TAU / SIDES
+			var mid := centre + Vector2.from_angle(a) * radius
+			if d.river_dist[d.index_at(mid.x, mid.y)] < 6.0:
+				continue
+			var rot := PI * 0.5 - a
+			var along := Vector2(1, 0).rotated(-rot)
+			var out := Vector2(0, 1).rotated(-rot)
+			var half := radius * tan(PI / SIDES) + 0.3
+			# La route traverse-t-elle ce pan, et où ?
+			var lo := INF
+			var hi := -INF
+			for road: PackedVector2Array in d.roads:
+				for k in road.size() - 1:
+					var hit: Variant = Geometry2D.segment_intersects_segment(road[k], road[k + 1],
+							mid - along * half, mid + along * half)
+					if hit != null:
+						var t := (hit as Vector2 - mid).dot(along)
+						lo = minf(lo, t)
+						hi = maxf(hi, t)
+			var width: float = TOWN_GATE.passage
+			var at := 0.0
+			if lo != INF:
+				width = maxf(width, hi - lo + 6.0)
+				var room := maxf(half - width * 0.5 - post.x, 0.0)
+				at = clampf((lo + hi) * 0.5, -room, room)
+			if width * 0.5 + post.x > half + 0.5:
+				continue # la route longe le pan : il reste ouvert
+			for end: float in [-1.0, 1.0]:
+				var edge := at + end * (width * 0.5 + post.x * 0.5)
+				var piece := _gate_piece(others, "gate_post", mid + along * edge, rot, post, y)
+				if piece.is_empty():
+					continue
+				if end < 0.0:
+					piece.span = width
+				_gate_piece(others, "gate_leaf", mid + along * (at + end * (width * 0.5 + leaf.x * 0.5))
+						- out * (post.z * 0.5 + leaf.z * 0.5), rot, leaf, y)
+				var from := at + end * (width * 0.5 + post.x)
+				var length := half - end * from
+				if length > 1.0:
+					var wing: Vector3 = PlaceCatalog.PROPS.gate_wing.size
+					_gate_piece(others, "gate_wing", mid + along * (from + end * length * 0.5), rot,
+							Vector3(length, wing.y, wing.z), y)
+
+
+## Pose une pièce de porte si elle ne traverse aucun bâtiment ; {} sinon. L'arche n'est
+## tendue que si ses deux piliers tiennent.
+func _gate_piece(others: Array, kind: String, p: Vector2, rot: float, size: Vector3, y: float) -> Dictionary:
+	var mine := _footprint(p, rot, Vector2(size.x, size.z) * 0.5 - Vector2.ONE * 0.05)
+	for o: Dictionary in others:
+		var at := Vector2(o.pos.x, o.pos.z)
+		if at.distance_to(p) > 40.0 or o.kind.begins_with("town_"):
+			continue
+		var grow: float = TOWN_GATE.clear
+		if not Geometry2D.intersect_polygons(mine, _footprint(at, o.rot,
+				Vector2(o.size.x, o.size.z) * 0.5 + Vector2.ONE * grow)).is_empty():
+			return {}
+	_add_building(kind, p, rot, size, y, 0.0)
+	return d.buildings[-1]
+
+
+static func _footprint(p: Vector2, rot: float, half: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		out.append(p + (c * half).rotated(-rot))
+	return out
 
 
 func _place_fields(centre: Vector2, radius: float) -> void:

@@ -6,6 +6,7 @@ extends SceneTree
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const CaveMesh := preload("res://src/world/cave_mesh.gd")
+const HomeMesh := preload("res://src/world/home_mesh.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -29,6 +30,7 @@ func _process(_delta: float) -> bool:
 		_test_plants(data, seed_value)
 		_test_fires(data, seed_value)
 		_test_lair_blocks(data, seed_value)
+		_test_gates(data, seed_value)
 		_test_details(data, seed_value)
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_checks, _failures, _errors.count])
@@ -86,6 +88,21 @@ func _test_lair_blocks(data: IslandData, seed_value: int) -> void:
 					worst = air
 					where = "%s en %s" % [b.kind, b.pos]
 	_check(worst <= GAP, "île %d : un bloc flotte de %.2f m (%s)" % [seed_value, worst, where])
+
+
+## Les portes des villes : la maçonnerie descend GATE_DEEP m sous « pos », les battants de GATE_SILL.
+func _test_gates(data: IslandData, seed_value: int) -> void:
+	var worst := 0.0
+	for b: Dictionary in data.buildings:
+		if not b.kind.begins_with("gate_"):
+			continue
+		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+		var foot := -(HomeMesh.GATE_SILL if b.kind == "gate_leaf" else HomeMesh.GATE_DEEP)
+		for x: float in [-0.5, 0.0, 0.5]:
+			for z: float in [-0.5, 0.5]:
+				var p: Vector3 = xf * Vector3(x * b.size.x, 0.0, z * b.size.z)
+				worst = maxf(worst, b.pos.y + foot - data.height_at(p.x, p.z))
+	_check(worst <= 0.25, "île %d : une porte flotte de %.2f m" % [seed_value, worst])
 
 
 ## Les cailloux et touffes semés près du joueur, autour des montagnes (là où les pentes sont

@@ -318,6 +318,26 @@ static func _wear(mb: MeshBuilder, xf: Transform3D, plan: Dictionary,
 
 
 ## Décor d'un lieu (PlaceCatalog.PROPS), dessiné à l'intérieur de sa boîte de collision.
+const GATE_STONE := Color(0.52, 0.50, 0.49)
+const GATE_DARK := Color(0.36, 0.34, 0.34)
+const GATE_ROOF := Color(0.30, 0.24, 0.30)
+const GATE_WOOD := Color(0.45, 0.29, 0.16)
+const GATE_IRON := Color(0.20, 0.20, 0.23)
+const GATE_DEEP := 4.0 ## m : la maçonnerie descend d'autant sous le sol du bourg
+const GATE_SILL := 0.7 ## m : les battants aussi, sur un sol inégal
+
+
+## L'arche d'une porte de ville, portée par son premier pilier : d'un pilier à l'autre, sur
+## « span » mètres de passage.
+static func gate_arch(mb: MeshBuilder, xf: Transform3D, post: Vector3, span: float) -> void:
+	var a := post.x * 0.5
+	mb.box(xf, Vector3(a, 4.7, -0.7), Vector3(a + span, 5.6, 0.7), GATE_DARK)
+	var teeth := int(span / 1.5)
+	for k in teeth:
+		var x := a + (k + 0.5) * span / teeth
+		mb.box(xf, Vector3(x - 0.35, 5.6, -0.7), Vector3(x + 0.35, 6.1, 0.7), GATE_STONE)
+
+
 static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3, tint: float) -> void:
 	const BARK := Color(0.33, 0.22, 0.13)
 	const CUT := Color(0.83, 0.66, 0.42)
@@ -327,6 +347,25 @@ static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Ve
 			LairMesh.build(mb, xf, shape, size, tint)
 		"cart", "hay", "barrels", "crates", "firewood", "stall", "rack":
 			DecorMesh.build(mb, xf, shape, size, tint)
+		"gatepost": # pilier de porte, débord et chaperon
+			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z), Vector3(h.x, size.y - 0.5, h.z), GATE_STONE)
+			mb.box(xf, Vector3(-h.x - 0.15, -GATE_DEEP, -h.z - 0.15), Vector3(h.x + 0.15, 0.9, h.z + 0.15), GATE_DARK)
+			mb.box(xf, Vector3(-h.x - 0.2, size.y - 0.5, -h.z - 0.2), Vector3(h.x + 0.2, size.y - 0.15, h.z + 0.2), GATE_DARK)
+			mb.cone(xf, Vector3(0, size.y - 0.15, 0), h.x * 1.2, 0.0, 1.3, 4, GATE_ROOF, PI * 0.25)
+		"gatewing": # courtine entre la porte et le rempart
+			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z), Vector3(h.x, size.y, h.z), GATE_STONE)
+			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z - 0.2), Vector3(h.x, 0.9, h.z + 0.2), GATE_DARK)
+			var teeth := maxi(int(size.x / 1.5), 1)
+			for k in teeth:
+				var x := -h.x + (k + 0.5) * size.x / teeth
+				mb.box(xf, Vector3(x - 0.35, size.y, -h.z), Vector3(x + 0.35, size.y + 0.55, h.z), GATE_STONE)
+		"gateleaf": # battant ouvert, contre le passage : planches et pentures de fer
+			mb.box(xf, Vector3(-h.x, -GATE_SILL, -h.z), Vector3(h.x, size.y, h.z), GATE_WOOD)
+			for k in range(1, 6):
+				var z := -h.z + k * size.z / 6.0
+				mb.box(xf, Vector3(-h.x - 0.02, -GATE_SILL, z - 0.03), Vector3(h.x + 0.02, size.y, z + 0.03), GATE_WOOD.darkened(0.3))
+			for y: float in [0.7, size.y * 0.5, size.y - 0.6]:
+				mb.box(xf, Vector3(-h.x - 0.05, y, -h.z), Vector3(h.x + 0.05, y + 0.22, h.z), GATE_IRON)
 		"logs": # rondins couchés le long de z, en tas
 			var across := 4
 			var r := size.x / across * 0.5

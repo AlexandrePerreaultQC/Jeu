@@ -684,6 +684,8 @@ func set_open_chests(open: Dictionary) -> void:
 func _prop(chunk: Dictionary, xf: Transform3D, b: Dictionary) -> void:
 	var box := BuildingPlan.prop_box(b)
 	HomeMesh.build_prop(chunk.mb, xf, PlaceCatalog.PROPS[b.kind].shape, b.size, b.tint)
+	if b.has("span"): # porte de ville : l'arche au-dessus du passage
+		HomeMesh.gate_arch(chunk.mb, xf, b.size, b.span)
 	_collide_box(chunk.body, xf, box.position, box.end)
 
 
