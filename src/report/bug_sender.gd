@@ -5,7 +5,7 @@ extends Node
 const BugReport := preload("res://src/report/bug_report.gd")
 
 ## Adresse du relais. Vide : le bouton « Envoyer » n'existe pas, le joueur garde le fichier.
-const RELAY_URL := ""
+const RELAY_URL := "https://blue-feather-deb0.jeu-ile-bogues.workers.dev/"
 const TIMEOUT := 15.0    ## secondes
 const MAX_BYTES := 65536 ## le relais refuse plus gros
 const ANSWER_MAX := 1024

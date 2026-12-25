@@ -8,8 +8,8 @@
 - Options, « Signaler un bogue » : une description, puis un fichier texte dans
   `user://signalements`. Le joueur relit le rapport entier, puis « Envoyer » le transmet au
   relais. **Rien ne part sans ce bouton.**
-- **Éteint pour l'instant** : `RELAY_URL` est vide dans `src/report/bug_sender.gd`. Le bouton
-  n'existe alors pas et le joueur transmet le fichier lui-même.
+- L'adresse du relais est `RELAY_URL` dans `src/report/bug_sender.gd`. Vide, elle éteint le
+  bouton : le joueur transmet alors le fichier lui-même.
 
 | Pour changer | Fichier |
 | --- | --- |
@@ -32,7 +32,7 @@ qui pourrait la prendre. Il refuse ce qui ne ressemble pas à un rapport, les te
 et les envois trop fréquents, et ne garde pas l'adresse du joueur. Essai :
 `node tools/relais-bogues/essai.mjs`.
 
-Pour l'allumer, avec l'accord d'Alexandre :
+Allumé le 2026-12-25. Pour le refaire ailleurs :
 
 1. Un dépôt GitHub privé pour les fiches, et une clé GitHub « fine-grained » limitée à ce dépôt,
    avec le seul droit « Issues : read and write ». Ne jamais l'écrire dans ce dépôt ni dans un message.
