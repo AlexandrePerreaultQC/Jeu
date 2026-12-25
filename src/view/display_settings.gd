@@ -117,6 +117,46 @@ static func resolve(key: String, shadows := AUTO) -> Dictionary:
 	return out
 
 
+# --- Images par seconde -------------------------------------------------------
+
+## Cadence d'affichage au plus (0 : illimitée), dans l'ordre du bouton. La simulation garde
+## son pas ; l'affichage interpole (smooth.gd, player.gd).
+const FRAME_CAPS: Array[int] = [30, 60, 120, 144, UNLIMITED]
+const UNLIMITED := 0
+const DEFAULT_CAP := UNLIMITED ## avec la synchro : le rythme de l'écran
+
+
+static func clean_cap(value: Variant) -> int:
+	var number := typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT
+	return int(value) if number and value == floorf(value) and int(value) in FRAME_CAPS \
+			else DEFAULT_CAP
+
+
+static func next_cap(cap: int) -> int:
+	return FRAME_CAPS[(FRAME_CAPS.find(clean_cap(cap)) + 1) % FRAME_CAPS.size()]
+
+
+static func load_cap(path := PATH) -> int:
+	return clean_cap(LocalFile.read(path, MAX_BYTES).get("fps"))
+
+
+static func load_vsync(path := PATH) -> bool:
+	var value: Variant = LocalFile.read(path, MAX_BYTES).get("vsync")
+	return value if typeof(value) == TYPE_BOOL else true
+
+
+static func save_frames(cap: int, vsync: bool, path := PATH) -> void:
+	var data := LocalFile.read(path, MAX_BYTES)
+	data.merge({"fps": clean_cap(cap), "vsync": vsync}, true)
+	LocalFile.write(path, data)
+
+
+static func apply_frames(cap: int, vsync: bool) -> void:
+	Engine.max_fps = clean_cap(cap)
+	DisplayServer.window_set_vsync_mode(
+			DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+
+
 static func load_choice(path := PATH) -> String:
 	return clean(LocalFile.read(path, MAX_BYTES).get("quality"))
 
@@ -126,4 +166,6 @@ static func load_shadows(path := PATH) -> String:
 
 
 static func save_choice(key: String, path := PATH, shadows := AUTO) -> void:
-	LocalFile.write(path, {"quality": clean(key), "shadows": clean_shadows(shadows)})
+	var data := LocalFile.read(path, MAX_BYTES) # les images par seconde restent
+	data.merge({"quality": clean(key), "shadows": clean_shadows(shadows)}, true)
+	LocalFile.write(path, data)

@@ -6,6 +6,9 @@ extends SceneTree
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const Player := preload("res://src/player/player.gd")
 const Smooth := preload("res://src/view/smooth.gd")
+const DisplaySettings := preload("res://src/view/display_settings.gd")
+
+const PATH := "user://smooth_test.json"
 
 var _errors := ErrorCounter.new()
 var _failures := 0
@@ -61,11 +64,53 @@ func _run() -> void:
 	for k in 144:
 		fast *= 1.0 - Smooth.share(0.25, 1.0 / 144.0)
 	_check(absf(slow - fast) < 0.001, "rotation différente selon la cadence")
+	_settings()
+	await _buttons()
 	var failed := _failures > 0 or _errors.count > 0
 	print("RÉSUMÉ fluidité : %s (%.3f m par image, %d arrêt(s), %d échec(s), %d erreur(s))" % [
 			"ÉCHEC" if failed else "OK", mean, still, _failures, _errors.count])
 	OS.remove_logger(_errors)
 	quit(1 if failed else 0)
+
+
+## Le choix se garde, à côté de l'affichage et des ombres, sans les effacer.
+func _settings() -> void:
+	DirAccess.remove_absolute(PATH)
+	_check(DisplaySettings.load_cap(PATH) == DisplaySettings.DEFAULT_CAP
+			and DisplaySettings.load_vsync(PATH), "réglage d'usine")
+	DisplaySettings.save_choice("leger", PATH)
+	DisplaySettings.save_frames(144, false, PATH)
+	_check(DisplaySettings.load_choice(PATH) == "leger" and DisplaySettings.load_cap(PATH) == 144
+			and not DisplaySettings.load_vsync(PATH), "144 sans synchro, affichage gardé")
+	DisplaySettings.save_choice("normal", PATH)
+	_check(DisplaySettings.load_cap(PATH) == 144, "changer l'affichage a oublié la cadence")
+	for bad: Variant in [7, -1, 60.5, "144", null]:
+		_check(DisplaySettings.clean_cap(bad) == DisplaySettings.DEFAULT_CAP, "cadence %s" % str(bad))
+	DirAccess.remove_absolute(PATH)
+
+
+## Les deux boutons font le tour des choix et la manette peut s'y arrêter.
+func _buttons() -> void:
+	var main: Node = load("res://src/main.gd").new()
+	var box := VBoxContainer.new()
+	root.add_child(box)
+	main._add_frame_buttons(box)
+	var buttons := box.find_children("*", "Button", true, false)
+	_check(buttons.size() == 2, "deux boutons")
+	var before := Engine.max_fps
+	var seen := {}
+	for k in DisplaySettings.FRAME_CAPS.size():
+		buttons[0].pressed.emit()
+		seen[Engine.max_fps] = true
+	_check(seen.size() == DisplaySettings.FRAME_CAPS.size(), "toutes les cadences : %s" % [seen.keys()])
+	buttons[1].pressed.emit()
+	_check(not main.vsync, "synchro coupée")
+	for button: Button in buttons:
+		_check(button.focus_mode != Control.FOCUS_NONE, "hors d'atteinte à la manette")
+	Engine.max_fps = before
+	box.queue_free()
+	main.free()
+	await process_frame
 
 
 func _check(ok: bool, what: String) -> void:

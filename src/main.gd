@@ -85,6 +85,8 @@ var look := Cosmetics.default_look() ## ma tenue, mon blason, mon cheval
 var _wardrobe: Wardrobe
 var quality := DisplaySettings.DEFAULT ## clé de DisplaySettings.PRESETS
 var shadows := DisplaySettings.AUTO ## choix des ombres (DisplaySettings.AUTO, ON ou OFF)
+var frame_cap := DisplaySettings.DEFAULT_CAP ## images par seconde au plus, 0 : illimité
+var vsync := true ## synchro verticale
 var talk := TalkSettings.DEFAULT ## clé de TalkSettings.MODES
 var _next := NextMatch.new() ## la partie suivante, préparée d'avance
 var _next_settings := {}     ## les réglages avec lesquels elle l'a été
@@ -179,6 +181,8 @@ func _ready() -> void:
 	if get_tree().current_scene == self: # choix gardé ; l'option ci-dessous l'emporte
 		quality = DisplaySettings.load_choice()
 		shadows = DisplaySettings.load_shadows()
+		frame_cap = DisplaySettings.load_cap()
+		vsync = DisplaySettings.load_vsync()
 		talk = TalkSettings.load_choice()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed=") and arg.substr(7).is_valid_int():
@@ -191,6 +195,10 @@ func _ready() -> void:
 			quality = DisplaySettings.clean(arg.substr(12))
 		elif arg.begins_with("--ombres="):
 			shadows = DisplaySettings.clean_shadows(arg.substr(9))
+		elif arg.begins_with("--ips="):
+			frame_cap = DisplaySettings.clean_cap(arg.substr(6).to_int())
+		elif arg.begins_with("--synchro="):
+			vsync = arg.substr(10) != DisplaySettings.OFF
 		elif arg == "--training" or arg == "--tutoriel":
 			training = true
 			course_key = Lessons.FULL if arg == "--training" else Lessons.QUICK
@@ -206,6 +214,8 @@ func _ready() -> void:
 	# Un outil ou un test qui charge la scène lui-même n'a pas d'écran à passer.
 	ask_mode = ask_mode or (not asked and mode == Mode.OFFLINE and get_tree().current_scene == self)
 	_keep_saves = get_tree().current_scene == self
+	if _keep_saves:
+		DisplaySettings.apply_frames(frame_cap, vsync)
 	_controls_panel.keep_saves = _keep_saves
 	upnp_enabled = upnp_enabled or _keep_saves
 	if _keep_saves:
@@ -255,6 +265,7 @@ func _show_menu(seed_value: int) -> void:
 			[_course_choice(Lessons.QUICK), _course_choice(Lessons.FULL)])
 	_menu.add_option(_plain(SoundPanel.BUTTON_TEXT), "O", _show_sound)
 	_add_display_buttons(_menu.options)
+	_add_frame_buttons(_menu.options)
 	var speech := _menu.add_option(TalkSettings.label(talk), "", func() -> void:
 		talk = TalkSettings.next(talk)
 		if _keep_saves:
@@ -358,6 +369,34 @@ func _add_display_buttons(box: VBoxContainer) -> void:
 			_menu.backdrop.apply_quality(quality))
 	shade.pressed.connect(func() -> void:
 		shadows = DisplaySettings.toggle_shadows(quality, shadows)
+		keep.call())
+
+
+## « Images par seconde » et « Synchro verticale » : à effet immédiat.
+func _add_frame_buttons(box: Container) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	box.add_child(row)
+	var cap := Button.new()
+	var sync := Button.new()
+	for button: Button in [cap, sync]:
+		row.add_child(button)
+	var refresh := func() -> void:
+		cap.text = Language.t("Images/s : ") + (Language.t("illimité")
+				if frame_cap == DisplaySettings.UNLIMITED else str(frame_cap))
+		sync.text = Language.t("Synchro : ") + Language.t(DisplaySettings.ON
+				if vsync else DisplaySettings.OFF)
+	refresh.call()
+	var keep := func() -> void:
+		refresh.call()
+		DisplaySettings.apply_frames(frame_cap, vsync)
+		if _keep_saves:
+			DisplaySettings.save_frames(frame_cap, vsync)
+	cap.pressed.connect(func() -> void:
+		frame_cap = DisplaySettings.next_cap(frame_cap)
+		keep.call())
+	sync.pressed.connect(func() -> void:
+		vsync = not vsync
 		keep.call())
 
 
