@@ -1,6 +1,10 @@
 extends Node3D
-## La charrette du convoi : caisse, ridelles, coffre, brancards et deux roues qui tournent.
+## La charrette du convoi : caisse, ridelles, coffre, timon, deux roues à rayons qui tournent
+## et son attelage de chevaux (convoy_catalog.gd TEAM).
 ## Même interface que les autres vues de créatures (creatures_view.gd).
+
+const AnimalView := preload("res://src/view/animal_view.gd")
+const Data := preload("res://src/creatures/convoy_catalog.gd")
 
 const WOOD := Color(0.45, 0.30, 0.17)
 const DARK := Color(0.24, 0.16, 0.10)
@@ -11,6 +15,8 @@ const WHEEL := 0.55
 var delay := 0.15 ## retard d'affichage, en secondes
 
 var _wheels: Array[Node3D] = []
+var _horses: Array[Node3D] = []
+var _places: Array[Vector3] = []
 var _goal := Vector3.ZERO
 var _turn := 0.0
 
@@ -25,21 +31,43 @@ func setup(info: Dictionary) -> void:
 	for s: float in [-1.0, 1.0]:
 		_box(self, Vector3(0.1, 0.4, 2.2), Vector3(0.68 * s, 0.95, 0), DARK)
 		_box(self, Vector3(1.3, 0.4, 0.1), Vector3(0, 0.95, 1.08 * s), DARK)
-		_box(self, Vector3(0.1, 0.1, 1.5), Vector3(0.45 * s, 0.7, -1.8), WOOD) # brancard
 		var wheel := Node3D.new()
 		wheel.position = Vector3(0.86 * s, WHEEL, 0.2)
 		add_child(wheel)
 		_wheels.append(wheel)
+		# Une roue ordinaire : rayons jusqu'à la jante de bois, cerclée de fer, et le moyeu.
 		for k in 4:
-			_box(wheel, Vector3(0.1, WHEEL * 2.0, 0.1), Vector3.ZERO, DARK).rotation.x = k * PI / 4.0
-		for k in 8:
-			var a := k * TAU / 8.0
-			_box(wheel, Vector3(0.12, 0.1, 0.46), Vector3(0, cos(a), sin(a)) * (WHEEL - 0.05), IRON).rotation.x = a + PI * 0.5
+			_box(wheel, Vector3(0.06, WHEEL * 2.0 - 0.14, 0.07), Vector3.ZERO, WOOD).rotation.x = k * PI / 4.0
+		for k in 16:
+			var a := k * TAU / 16.0
+			var out := Vector3(0, cos(a), sin(a))
+			_box(wheel, Vector3(0.12, 0.09, (WHEEL - 0.08) * TAU / 16.0 + 0.02), out * (WHEEL - 0.085), DARK).rotation.x = a
+			_box(wheel, Vector3(0.13, 0.045, WHEEL * TAU / 16.0 + 0.01), out * (WHEEL - 0.022), IRON).rotation.x = a
+		_box(wheel, Vector3(0.2, 0.2, 0.2), Vector3.ZERO, IRON)
 	_box(self, Vector3(0.95, 0.5, 0.7), Vector3(0, 1.02, 0.45), Color(0.55, 0.24, 0.12)) # coffre
 	_box(self, Vector3(1.0, 0.16, 0.75), Vector3(0, 1.33, 0.45), DARK)
 	_box(self, Vector3(0.14, 0.2, 0.04), Vector3(0, 1.18, 0.83), GOLD)
 	for x: float in [-0.32, 0.3]:
 		_box(self, Vector3(0.5, 0.45, 0.5), Vector3(x, 0.99, -0.5), Color(0.66, 0.56, 0.36)) # sacs
+	_harness(int(info.id))
+
+
+## Les chevaux, le timon entre eux, la volée et les traits.
+func _harness(id: int) -> void:
+	var team: Dictionary = Data.TEAM
+	var ahead: float = team.ahead
+	_box(self, Vector3(0.1, 0.1, ahead - 0.5), Vector3(0, 0.82, -1.1 - (ahead - 0.5) * 0.5), WOOD) # timon
+	_box(self, Vector3(1.5, 0.09, 0.1), Vector3(0, 0.82, -1.35), WOOD) # palonnier
+	_box(self, Vector3(1.4, 0.07, 0.09), Vector3(0, 1.05, -ahead - 0.45), DARK) # joug
+	for x: float in team.across:
+		for side: float in [-0.3, 0.3]:
+			_box(self, Vector3(0.035, 0.035, ahead - 1.0), Vector3(x + side, 0.92, -1.35 - (ahead - 1.0) * 0.5), DARK)
+		var horse := AnimalView.new()
+		add_child(horse)
+		var at := Vector3(x, 0.0, -ahead)
+		horse.setup({"id": id * 2 + _horses.size(), "kind": team.kind, "pos": at, "heading": 0.0, "speed": 0.0})
+		_horses.append(horse)
+		_places.append(at)
 
 
 func _box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
@@ -69,6 +97,10 @@ func _process(delta: float) -> void:
 	var rolled := Vector2(position.x - before.x, position.z - before.z).length()
 	for wheel in _wheels:
 		wheel.rotate_x(-rolled / WHEEL)
+	# Les chevaux marchent du pas de la charrette.
+	var pace := rolled / maxf(delta, 0.001)
+	for k in _horses.size():
+		_horses[k].apply({"pos": _places[k], "heading": 0.0, "speed": pace if pace > 0.1 else 0.0})
 
 
 func play_hurt() -> void:
@@ -80,6 +112,9 @@ func play_hurt() -> void:
 ## Brisée : elle verse, puis disparaît.
 func play_death() -> void:
 	set_process(false)
+	for horse in _horses: # dételés : ils s'enfuient
+		horse.queue_free()
+	_horses.clear()
 	var tween := create_tween()
 	tween.tween_property(self, "rotation:z", 1.2, 0.6)
 	tween.tween_interval(6.0)
