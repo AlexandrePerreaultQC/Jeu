@@ -787,7 +787,10 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	var budget: float = _budget.get(f.id, CLAIM_MARGIN)
 	# À reculons ou de côté, chaque mètre coûte davantage (la roulade exceptée).
 	# Ni à qui glisse le long d'une paroi : la pente l'emporte, pas ses jambes.
-	if f.roll_left <= 0.0 and f.mount == null and dist > 0.02 and f.pos.y - claim.y <= dist * CLAIM_SLIDE:
+	# La pente est celle du sol, jamais la hauteur annoncée par le client.
+	if f.roll_left <= 0.0 and f.mount == null and dist > 0.02 \
+			and ground.ground_y(f.pos.x, f.pos.z, f.pos.y) - ground.ground_y(claim.x, claim.z, f.pos.y) \
+					<= dist * CLAIM_SLIDE:
 		dist /= Rules.pace_factor(claim - f.pos, f.intent.aim if aim == Vector3.ZERO else aim)
 	var limit := IslandData.HALF - 3.9
 	var grace: float = _grace.get(f.id, 0.0) if tick <= _grace_until else 0.0

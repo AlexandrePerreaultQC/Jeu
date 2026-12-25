@@ -73,6 +73,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	rng.seed = hash([sim.data.seed_value, match_seed, "habitants"])
 	_place_newcomers(sim, reach)
 	_arm_guards()
+	rng.seed = hash([sim.data.seed_value, match_seed, "faune ajoutée"])
+	_place_wildlife(sim, reach, true)
 	rng.state = kept
 	for c in list:
 		if c.stats.temper == "guard" and c.village >= 0:
@@ -85,10 +87,13 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 
 # --- Placement ---------------------------------------------------------------
 
-func _place_wildlife(sim: RefCounted, reach: PackedInt32Array) -> void:
+## « late » : les entrées ajoutées depuis, placées à la fin avec leur propre hasard.
+func _place_wildlife(sim: RefCounted, reach: PackedInt32Array, late := false) -> void:
 	var data: IslandData = sim.data
-	var group := 1000 # les villages prennent les premiers numéros
+	var group := 2000 if late else 1000 # les villages prennent les premiers numéros
 	for line in Catalog.WILDLIFE:
+		if line.get("late", false) != late:
+			continue
 		var risky: bool = Catalog.KINDS[line.kind].temper in Catalog.DANGEROUS
 		var share := MatchSettings.factor(data.settings,
 				"horses" if Catalog.KINDS[line.kind].temper == "tame" else "animals")
