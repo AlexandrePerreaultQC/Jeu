@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Battle royale sur l'île</title>
+<meta name="claude:search" content="Version à regarder du site de téléchargement d'un jeu de battle royale médiéval en 3D. On y voit des images du jeu, les boutons Windows, Mac et Linux, la configuration requise, comment jouer entre amis, les nouveautés et comment signaler un bogue. Grande image d'une île avec un château, couleurs de mer, de sable et de toits rouges.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Changa+One&family=Open+Sans:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light;--sea:#123a56;--deep:#0c2538;--sand:#f2dfae;--gold:#ffcb45;--roof:#b8432f;--ink:#152433;--cut:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),calc(100% - 14px) 100%,14px 100%,0 calc(100% - 14px),0 14px)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;background:var(--sand);color:var(--ink);font:17px/1.55 "Open Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Changa One","Arial Black",sans-serif;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(32px,4.4vw,50px)}h3{font-size:25px}
+p{margin:0;max-width:62ch}a{color:inherit}img{display:block;width:100%}
+.in{max-width:1240px;margin:auto}
+section,footer{padding:clamp(44px,6vw,88px) max(5vw,16px)}
+header{position:relative;min-height:min(92vh,860px);display:flex;flex-direction:column;color:#fff;background:#2c5877 url(img/hero.jpg) 72% 50%/cover;padding:18px max(5vw,16px) 40px}
+header::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0c2538e6,#0c253899 42%,#0c253800 68%)}
+header>*{position:relative;width:100%}
+nav{display:flex;flex-wrap:wrap;gap:4px 24px;font-weight:600}nav a{text-decoration:none;padding:10px 0}nav a:hover,#lang:hover{text-decoration:underline}#lang{margin-left:auto;background:none;border:0;border-bottom:2px solid var(--gold);color:inherit;font:inherit;padding:10px 0 6px;min-height:44px;cursor:pointer}
+.hero{margin-block:auto;display:grid;gap:22px;justify-items:start}
+h1{font-size:clamp(42px,7.4vw,92px);text-shadow:0 5px 0 #0c2538aa}h1 span{display:block;font-size:.62em}
+.hero p{font-size:19px;max-width:40ch}
+.gets{display:flex;flex-wrap:wrap;gap:12px}
+.btn{clip-path:var(--cut);background:var(--gold);color:#231a05;font-weight:700;text-decoration:none;padding:14px 28px;min-height:48px;display:inline-block;line-height:1.25;border:0;font:700 19px/1.25 "Open Sans",sans-serif;cursor:pointer}
+.btn small{display:block;font-size:14px;font-weight:600}
+.btn.soon{background:#e8eef2;color:#2b4152}
+.btn:hover{filter:brightness(1.08)}:focus-visible{outline:3px solid var(--roof);outline-offset:3px}
+.play{background:var(--sea);color:#fff}
+.play .in{display:grid;gap:clamp(28px,4vw,56px)}
+.step{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(18px,3.4vw,48px);align-items:center}
+.step:nth-child(odd){grid-template-columns:minmax(0,5fr) minmax(0,7fr)}.step:nth-child(odd) img{order:2}.step img{clip-path:var(--cut);aspect-ratio:16/9;object-fit:cover}
+.step h3{font-size:clamp(28px,3.4vw,40px);color:var(--gold);margin-bottom:10px}
+.friends .in,.cfg .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,64px)}
+ol{margin:0;padding:0;list-style:none;display:grid;gap:14px;counter-reset:n}
+ol li{counter-increment:n;background:#fff8e2;clip-path:var(--cut);padding:18px 22px 18px 76px;position:relative}
+ol li::before{content:counter(n);position:absolute;left:24px;top:8px;font:46px/1.1 "Changa One",sans-serif;color:var(--roof)}
+li b{display:block}
+.cfg{background:var(--roof);color:#fff}
+dl{margin:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);border-top:2px solid #ffffff66}
+dt,dd{margin:0;padding:12px 0;border-bottom:1px solid #ffffff40}dt{font-weight:700;padding-right:14px}
+.warn{margin-top:18px}
+.news{background:var(--sand)}
+.news ul{list-style:none;padding:0;margin:26px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:22px 36px}
+.news li{border-top:4px solid var(--roof);padding-top:12px}
+footer{background:var(--deep);color:#dbe6ee}footer .in{display:grid;gap:18px}footer h2{color:#fff}
+.note{font-size:15px;opacity:.85}
+#say{min-height:1.5em;font-weight:600}
+@media(max-width:760px){.step,.step:nth-child(odd),.friends .in,.cfg .in{grid-template-columns:minmax(0,1fr)}.step:nth-child(odd) img{order:0}header{background-position:78% 50%}header::before{background:linear-gradient(0deg,#0c253833,#0c2538d9 45%,#0c2538cc)}.btn{flex:1 1 100%;text-align:center}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<header id="haut">
+<nav aria-label="Sections"><a data-t="jeu" href="#jeu">Le jeu</a><a data-t="amis" href="#amis">Entre amis</a><a data-t="pc" href="#pc">Configuration</a><a data-t="neuf" href="#neuf">Nouveautés</a><a data-t="bogue" href="#bogue">Signaler un bogue</a><button id="lang" type="button" lang="en">English</button></nav>
+<div class="hero">
+<h1 data-t="h1">Battle royale <span>sur l'île</span></h1>
+<p data-t="p1">Cinquante combattants débarquent sur les plages. La brume avance, le château reste fermé. Il n'en restera qu'un, ou deux alliés.</p>
+<div class="gets">
+<a data-t="win" class="btn" href="https://github.com/AlexandrePerreaultQC/Jeu/releases/latest/download/BattleRoyale-Windows.zip">Télécharger pour Windows<small>Gratuit, environ 37 Mo</small></a>
+<button data-t="mac" class="btn soon" type="button" data-os="Mac">Mac<small>Bientôt, non signé</small></button>
+<button data-t="lin" class="btn soon" type="button" data-os="Linux">Linux<small>Bientôt</small></button>
+</div>
+<p id="say" role="status"></p>
+</div>
+</header>
+<main>
+<section class="play" id="jeu"><div class="in">
+<div class="step"><img src="img/village.jpg" alt="Un village à colombages" loading="lazy"><div><h3 data-t="h2">Pillez avant les autres</h3><p data-t="p2">Chaque partie se joue sur une île tirée au sort. Fouillez les maisons, les grottes et les coffres, échangez avec les marchands, ou volez sans vous faire voir des gardes.</p></div></div>
+<div class="step"><img src="img/combat.jpg" alt="Un duel dans le jeu" loading="lazy"><div><h3 data-t="h3">Battez-vous de près</h3><p data-t="p3">Épée, hache, masse, lance, arc ou arbalète. Bloquez, parez au bon moment, roulez : l'endurance décide autant que la force.</p></div></div>
+<div class="step"><img src="img/cheval.jpg" alt="Un cavalier sur l'île" loading="lazy"><div><h3 data-t="h4">Allez vers le danger</h3><p data-t="p4">Plus on approche du centre, meilleurs sont les chevaux et le butin, et plus les loups, les soldats et les monstres frappent fort.</p></div></div>
+<div class="step"><img src="img/chateau.jpg" alt="Le château au centre de l'île" loading="lazy"><div><h3 data-t="h5">Finissez au château</h3><p data-t="p5">Il reste fermé presque toute la partie. On raconte qu'un trésor dort derrière ses portes. Personne ne dit ce qui veille dessus.</p></div></div>
+</div></section>
+<section class="friends" id="amis"><div class="in">
+<div><h2 data-t="h6">Jouer entre amis</h2><p data-t="p6" style="margin-top:14px">Une personne héberge la partie, les autres collent un code. Aucun compte à créer. Des bots remplissent les places vides.</p></div>
+<ol>
+<li data-t="l1"><b>Lancez le jeu</b>Il cherche la dernière version au démarrage et l'installe avec votre accord. Rien à retélécharger ici.</li>
+<li data-t="l2"><b>L'hôte ouvre une salle</b>« Jouer avec des amis », puis « Héberger en réseau ». Au premier essai, Windows demande d'autoriser le jeu : acceptez.</li>
+<li data-t="l3"><b>Il envoie le code en privé</b>Le code contient son adresse Internet : ne le publiez pas.</li>
+<li data-t="l4"><b>Les amis le collent</b>« Rejoindre une partie », « Coller le code », et la partie peut commencer.</li>
+</ol>
+</div></section>
+<section class="cfg" id="pc"><div class="in">
+<div><h2 data-t="h7">Ce qu'il faut pour jouer</h2><p data-t="p7" class="warn">Au premier lancement, Windows peut afficher « Windows a protégé votre ordinateur », parce que le jeu n'est pas signé. Choisissez « Informations complémentaires », puis « Exécuter quand même », seulement si le fichier vient de cette page.</p></div>
+<dl><dt data-t="d1">Système</dt><dd data-t="e1">Windows 10 ou 11, 64 bits</dd><dt data-t="d2">Carte graphique</dt><dd data-t="e2">Compatible OpenGL 3.3</dd><dt data-t="d3">Espace disque</dt><dd data-t="e3">Environ 150 Mo</dd><dt data-t="d4">Commandes</dt><dd data-t="e4">Clavier et souris, ou manette</dd><dt data-t="d5">Langues</dt><dd data-t="e5">Français et anglais</dd><dt data-t="d6">PC modeste</dt><dd data-t="e6">Affichage léger ou minimal dans les options</dd></dl>
+</div></section>
+<section class="news" id="neuf"><div class="in">
+<h2 data-t="h8">Nouveautés</h2>
+<ul>
+<li data-t="n1"><h3>En anglais aussi</h3>Le jeu entier se lit en français ou en anglais, au choix dans les options.</li>
+<li data-t="n2"><h3>Manette</h3>Branchez-la : le jeu la reconnaît et affiche ses boutons.</li>
+<li data-t="n3"><h3>Tutoriel de 2 minutes</h3>Six courtes leçons, facultatives, avant la première partie.</li>
+<li data-t="n4"><h3>Grottes</h3>Des passages et des antres d'araignées sous les montagnes.</li>
+<li data-t="n5"><h3>Des habitants qui parlent</h3>Un charabia expressif, avec sous-titres.</li>
+<li data-t="n6"><h3>Rapport de bogue</h3>Un bouton dans le jeu pour nous l'envoyer.</li>
+</ul></div></section>
+</main>
+<footer id="bogue"><div class="in">
+<h2 data-t="h9">Un bogue ?</h2>
+<p data-t="p8">Dans le jeu : Options, « Signaler un bogue ». Décrivez ce qui s'est passé, relisez le rapport, puis « Envoyer ». Il ne contient ni votre nom ni votre adresse Internet, et rien ne part sans vous.</p>
+<p data-t="p9" class="note">Version d'essai : le jeu change souvent et garde un nom provisoire.</p>
+</div></footer>
+<script>
+{
+// Français dans la page, anglais ici : même clé que data-t.
+const EN = {
+"jeu": "The game",
+"amis": "With friends",
+"pc": "Requirements",
+"neuf": "What's new",
+"bogue": "Report a bug",
+"h1": "Battle royale <span>on the island</span>",
+"p1": "Fifty fighters land on the beaches. The mist closes in, the castle stays shut. Only one will be left, or two allies.",
+"win": "Download for Windows<small>Free, about 37 MB</small>",
+"mac": "Mac<small>Coming soon, unsigned</small>",
+"lin": "Linux<small>Coming soon</small>",
+"h2": "Loot before the others do",
+"p2": "Every match takes place on a randomly drawn island. Search houses, caves and chests, trade with merchants, or steal without the guards seeing you.",
+"h3": "Fight up close",
+"p3": "Sword, axe, mace, spear, bow or crossbow. Block, parry at the right moment, roll: stamina matters as much as strength.",
+"h4": "Head for danger",
+"p4": "The closer you get to the centre, the better the horses and the loot, and the harder the wolves, the soldiers and the monsters hit.",
+"h5": "Finish at the castle",
+"p5": "It stays shut for most of the match. They say a treasure sleeps behind its gates. No one says what watches over it.",
+"h6": "Playing with friends",
+"p6": "One person hosts the match, the others paste a code. No account needed. Bots fill the empty places.",
+"l1": "<b>Start the game</b>It looks for the latest version at startup and installs it if you agree. Nothing to download here again.",
+"l2": "<b>The host opens a room</b>“Play with friends”, then “Host online”. The first time, Windows asks you to allow the game: accept.",
+"l3": "<b>They send the code privately</b>The code contains their Internet address: do not post it publicly.",
+"l4": "<b>Friends paste it</b>“Join a game”, “Paste the code”, and the match can begin.",
+"h7": "What you need to play",
+"p7": "On first launch, Windows may show “Windows protected your PC”, because the game is not signed. Choose “More info”, then “Run anyway”, only if the file comes from this page.",
+"d1": "System",
+"e1": "Windows 10 or 11, 64-bit",
+"d2": "Graphics card",
+"e2": "OpenGL 3.3 compatible",
+"d3": "Disk space",
+"e3": "About 150 MB",
+"d4": "Controls",
+"e4": "Keyboard and mouse, or gamepad",
+"d5": "Languages",
+"e5": "French and English",
+"d6": "Modest PC",
+"e6": "Light or minimal display in the options",
+"h8": "What's new",
+"n1": "<h3>In English too</h3>The whole game can be read in French or English, chosen in the options.",
+"n2": "<h3>Gamepad</h3>Plug it in: the game recognises it and shows its buttons.",
+"n3": "<h3>2-minute tutorial</h3>Six short, optional lessons before your first match.",
+"n4": "<h3>Caves</h3>Passages and spider dens under the mountains.",
+"n5": "<h3>Villagers who talk</h3>Expressive gibberish, with subtitles.",
+"n6": "<h3>Bug report</h3>A button in the game to send it to us.",
+"h9": "Found a bug?",
+"p8": "In the game: Options, “Report a bug”. Describe what happened, read the report over, then press “Send”. It contains neither your name nor your Internet address, and nothing is sent without you.",
+"p9": "Early version: the game changes often and its name is not final."
+};
+const ALT = {"img/village.jpg": "A half-timbered village", "img/combat.jpg": "A duel in the game", "img/cheval.jpg": "A rider on the island", "img/chateau.jpg": "The castle at the centre of the island"};
+const SAY = {
+  fr: {soon: os => `La version ${os} n'est pas encore prête.`},
+  en: {soon: os => `The ${os} version is not ready yet.`},
+};
+const texts = [...document.querySelectorAll('[data-t]')], pictures = [...document.querySelectorAll('main img')];
+const FR = Object.fromEntries(texts.map(e => [e.dataset.t, e.innerHTML])), ALT_FR = pictures.map(e => e.alt);
+const TITLE = document.title;
+const say = document.getElementById('say'), pick = document.getElementById('lang');
+let lang = 'fr';
+function show(next) {
+  lang = next;
+  const en = lang === 'en';
+  document.documentElement.lang = lang;
+  document.title = en ? 'Battle royale on the island' : TITLE;
+  for (const e of texts) e.innerHTML = (en ? EN : FR)[e.dataset.t];
+  pictures.forEach((e, k) => e.alt = en ? ALT[e.getAttribute('src')] ?? e.alt : ALT_FR[k]);
+  pick.textContent = en ? 'Français' : 'English';
+  pick.lang = en ? 'fr' : 'en';
+  say.textContent = '';
+}
+pick.addEventListener('click', () => {
+  show(lang === 'en' ? 'fr' : 'en');
+  try { localStorage.setItem('lang', lang); } catch {}
+});
+let saved = null;
+try { saved = localStorage.getItem('lang'); } catch {}
+show(saved === 'en' || saved === 'fr' ? saved : /^fr/i.test(navigator.language) ? 'fr' : 'en');
+for (const b of document.querySelectorAll('[data-os]')) b.addEventListener('click', () => {
+  say.textContent = SAY[lang].soon(b.dataset.os);
+});
+}
+</script>
+</body></html>
