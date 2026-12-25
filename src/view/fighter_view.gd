@@ -66,6 +66,8 @@ var _crouch_k := 0.0
 var _capsule: CapsuleShape3D
 var _capsule_node: CollisionShape3D
 var _phase := 0.0
+var _gait := 0.0          ## allure affichée (m/s)
+var _air_k := 0.0         ## pose de saut, de 0 à 1
 var _breath := 0.0
 var _land_left := 0.0     ## réception en cours, en secondes
 var _last_y := 0.0
@@ -115,6 +117,7 @@ func apply(info: Dictionary) -> void:
 	var draw: float = info.get("draw", -1.0)
 	anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
 	anim.stowed = info.get("stowed", "")
+	anim.charge = info.get("charge", -1.0)
 	anim.playing = info.has("air")
 	_set_shield(info.get("shield", 0))
 	_sit(Riding.stats(info.get("mount", "")).get("saddle", 0.0))
@@ -237,6 +240,10 @@ func play_block(parry: bool, broken: bool) -> void:
 	_sparks.visible = true
 
 
+func cancel_attack() -> void:
+	anim.cancel()
+
+
 func play_roll(dir: Vector3) -> void:
 	if not dying:
 		anim.play_roll(dir)
@@ -319,15 +326,18 @@ func _watch_fall(delta: float) -> void:
 			and fall < 1.0 and _saddle <= 0.0:
 		_land_left = CombatAnim.GAIT.land_seconds
 	_fall = fall
+	var air := absf(fall) > float(CombatAnim.GAIT.air_speed) \
+			and absf(fall) < float(CombatAnim.GAIT.land_fall) * 10.0 and _saddle <= 0.0
+	_air_k = move_toward(_air_k, 1.0 if air else 0.0, delta / float(CombatAnim.GAIT.air_blend))
 
 
 func _animate(delta: float) -> void:
-	if _speed > 0.3 and _saddle <= 0.0:
-		_phase += delta * (4.0 + _speed * 1.1)
-	var run := clampf(_speed / 7.5, 0.0, 1.0)
+	# L'allure rejoint la vitesse sans à-coup : départ et arrêt glissent.
+	_gait = move_toward(_gait, _speed, delta * float(CombatAnim.GAIT.pickup))
+	if _gait > 0.3 and _saddle <= 0.0:
+		_phase += delta * (4.0 + _gait * 1.1)
+	var run := clampf(_gait / 7.5, 0.0, 1.0)
 	var swing := sin(_phase) * run
-	if _speed <= 0.3:
-		run = 0.0
 	if _saddle > 0.0: # à califourchon, jambes tendues
 		swing = 0.0
 		run = 0.0
@@ -345,6 +355,9 @@ func _animate(delta: float) -> void:
 		var bend := CombatAnim.stride_knee(_phase, 1.0 if i == 0 else -1.0, run * (1.0 - _crouch_k))
 		_knees[i].rotation.x = CombatAnim.crouch_knee(i, _crouch_k) + bend - float(CombatAnim.GAIT.land_knee) * land
 		_legs[i].rotation.x += float(CombatAnim.GAIT.land_knee) * 0.5 * land
+		# En l'air : jambes repliées, l'une devant l'autre.
+		_legs[i].rotation.x = lerpf(_legs[i].rotation.x, 0.35 if i == 0 else -0.35, _air_k)
+		_knees[i].rotation.x = lerpf(_knees[i].rotation.x, -float(CombatAnim.GAIT.air_knee), _air_k)
 	anim.advance(delta)
 	_set_weapon(anim.shown)
 	var left := swing * 0.8
@@ -394,7 +407,8 @@ func _animate(delta: float) -> void:
 				- float(CombatAnim.GAIT.land_dip) * land, 0.0 if _saddle > 0.0 else -p.lunge)
 	var trail := anim.swoosh()
 	_swoosh.visible = trail.visible
-	_swoosh.rotation.y = trail.yaw
+	if trail.visible:
+		_swoosh.mesh = trail_mesh(anim.attack_weapon, trail.frame)
 	if _spark_time >= 0.0:
 		_spark_time += delta
 		var length := 0.32 if _spark_parry else 0.22
@@ -495,8 +509,6 @@ func _build() -> void:
 	_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_sparks)
 	_swoosh = MeshInstance3D.new()
-	_swoosh.mesh = swoosh_mesh()
-	_swoosh.position.y = 1.2
 	_swoosh.visible = false
 	_swoosh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_swoosh)
@@ -667,28 +679,41 @@ static func _far_mesh(tunic: Color, level: int, trim: Color, pattern: String, bo
 
 
 ## Traînée claire d'un coup de mêlée, devant le combattant.
-static func swoosh_mesh() -> ArrayMesh:
-	if _cache.has("swoosh"):
-		return _cache["swoosh"]
-	var mb := MeshBuilder.new()
-	for k in 6:
-		var a := -0.9 + k * 0.3
-		var b := a + 0.3
-		var u := Vector3(sin(a), 0, -cos(a))
-		var v := Vector3(sin(b), 0, -cos(b))
-		var w := 0.08 + 0.1 * k
-		mb.quad(u * (1.45 - w), u * 1.45, v * 1.45, v * (1.45 - w - 0.1), Color(1, 1, 1, 0.55))
+static func _trail_material() -> Material:
+	if _cache.has("trail"):
+		return _cache["trail"]
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.vertex_color_use_as_albedo = true
-	_cache["swoosh"] = mb.mesh(mat)
-	return _cache["swoosh"]
+	_cache["trail"] = mat
+	return mat
 
 
-## Gerbe d'étincelles : éclats rayonnants, jaune vif pour une parade, orange sinon,
-## rouge et plus large pour une garde brisée.
+## Traînée d'une arme à une image de la frappe, le long du chemin réel de sa pointe.
+static func trail_mesh(of_weapon: String, frame: int) -> ArrayMesh:
+	var key := "trail/%s/%d" % [of_weapon, frame]
+	if _cache.has(key):
+		return _cache[key]
+	var length := -LootView.weapon_mesh(of_weapon).get_aabb().position.z
+	var points := CombatAnim.trail_points(of_weapon, maxf(length, 0.3), frame)
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _trail_material())
+	for n in points.size() - 1:
+		var faint := Color(1, 1, 1, 0.7 * n / (points.size() - 1.0))
+		var bright := Color(1, 1, 1, 0.7 * (n + 1) / (points.size() - 1.0))
+		for corner: Array in [[n, 0], [n, 1], [n + 1, 1], [n, 0], [n + 1, 1], [n + 1, 0]]:
+			mesh.surface_set_color(faint if corner[0] == n else bright)
+			mesh.surface_add_vertex(points[corner[0]][corner[1]])
+	mesh.surface_end()
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(0))
+	out.surface_set_material(0, _trail_material())
+	_cache[key] = out
+	return out
+
+
 static func spark_mesh(parry: bool, broken: bool) -> ArrayMesh:
 	var key := "spark%d%d" % [int(parry), int(broken)]
 	if _cache.has(key):

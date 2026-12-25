@@ -153,12 +153,27 @@ func _run() -> void:
 	b.fighter_attacked.connect(func(id: int, _weapon: String) -> void:
 			swings[0] += int(id == mine[0]))
 	a.send_move(Vector3.ZERO, false, Vector3.RIGHT, true, fa.pos)
+	_ticks(2)
+	a.send_move(Vector3.ZERO, false, Vector3.RIGHT, false, fa.pos) # un clic : tenir chargerait
 	_wait(func() -> bool: return hurt[0] > 0.0, true)
-	a.send_move(Vector3.ZERO, false, Vector3.RIGHT, false, fa.pos)
 	_ticks(20)
 	_check(hurt[0] == 28.0 and swings[0] == 1, "coup reçu : %.0f dégâts, %d attaque(s) vue(s)" % [hurt[0], swings[0]])
 	_check(_wait(func() -> bool: return b.me.hp == 72.0 and b.fighters.has(a.my_id), true),
 			"l'instantané de la victime : %.0f PV" % b.me.hp)
+
+	# Coup chargé : le serveur mesure la tenue et la montre à l'autre joueur.
+	_ticks(30)
+	fa.stamina = Rules.MAX_STAMINA
+	fb.hp = Rules.MAX_HP
+	hurt[0] = 0.0
+	a.send_move(Vector3.ZERO, false, Vector3.RIGHT, true, fa.pos)
+	var seen := func() -> bool:
+		var other: Dictionary = b.fighters.get(mine[0], {})
+		return float(other.get("charge", -1.0)) >= float(Rules.CHARGE.full)
+	_check(_wait(seen, true), "la charge de l'autre n'est pas vue")
+	a.send_move(Vector3.ZERO, false, Vector3.RIGHT, false, fa.pos)
+	_wait(func() -> bool: return hurt[0] > 0.0, true)
+	_check(is_equal_approx(hurt[0], 28.0 * Rules.CHARGE.damage), "coup chargé : %.0f" % hurt[0])
 
 	# Geste : changement d'arme.
 	a.send_action("slot", 1)

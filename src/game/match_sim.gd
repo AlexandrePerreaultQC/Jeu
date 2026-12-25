@@ -269,8 +269,11 @@ func step() -> void:
 	tracks.step(self, turns)
 	# D'abord les impacts des coups déjà lancés, puis les nouveaux départs : la
 	# garde jugée à l'impact ne dépend pas de l'ordre des numéros.
-	for f in turns:
-		if f.swing != "" and f.windup_left < 0.001:
+	for k in turns.size():
+		var f := turns[k]
+		if f.swing != "":
+			_step_charge(f, spans[k])
+		if f.swing != "" and f.charge < 0.0 and f.windup_left < 0.001:
 			_impact(f)
 	for k in turns.size():
 		var f := turns[k]
@@ -363,6 +366,9 @@ func _act(f: Fighter, dt: float) -> void:
 		Riding.restrain(f)
 	f.crouched = _crouches(f) # avant le ramassage : un témoin juge la posture
 	_read_block(f, dt)
+	# Une roulade ou une garde demandée abandonne la charge.
+	if f.charge >= 0.0 and (i.roll or i.block):
+		_cancel_charge(f, 0.0)
 	# L'échange attend la fin du geste en cours.
 	if i.slot >= 0:
 		if i.slot > 1 or i.slot == f.active_slot:
@@ -448,7 +454,8 @@ func _crouches(f: Fighter) -> bool:
 func _count_down(f: Fighter, dt: float) -> void:
 	f.cooldown = _less(f.cooldown, dt)
 	f.stowed_cooldown = _less(f.stowed_cooldown, dt)
-	f.windup_left = _less(f.windup_left, dt)
+	if f.charge < 0.0: # la charge suspend l'élan
+		f.windup_left = _less(f.windup_left, dt)
 	f.recover_left = _less(f.recover_left, dt)
 	f.stagger_left = _less(f.stagger_left, dt)
 	f.roll_left = _less(f.roll_left, dt)
@@ -590,6 +597,8 @@ func _move(f: Fighter, dt: float) -> void:
 						* Rules.pace_factor(dir, i.aim) * f.pace
 				if f.swing != "":
 					speed *= float(f.tempo.get("move", 1.0))
+				if f.charge >= 0.0:
+					speed = minf(speed, Rules.CHARGE.speed)
 			var step := dir * speed * (minf(dt, f.roll_left) if rolling else dt)
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir (vérifié
 			# seulement quand le pas est refusé : c'est rare).
@@ -828,6 +837,9 @@ func _start_attack(f: Fighter) -> void:
 		return
 	f.swing_from = f.pos
 	f.swing = key
+	f.held = f.intent.hold
+	f.charge = -1.0
+	f.swing_power = 0.0
 	f.windup_left = f.tempo.get("windup", stats.windup)
 	_struck_at[f.id] = time
 	events.append({"t": "attack", "id": f.id, "weapon": key})
@@ -838,6 +850,57 @@ func _start_attack(f: Fighter) -> void:
 			other.engaged_until = time + Rules.ENGAGED_SECONDS
 	if f.windup_left <= 0.0:
 		_impact(f)
+
+
+## Attaque tenue : l'élan s'arrête arme levée, la puissance monte, le relâchement frappe.
+## Le serveur mesure lui-même la tenue ; un appui bref ne change rien au coup.
+func _step_charge(f: Fighter, dt: float) -> void:
+	var key := f.swing
+	f.held = f.held and f.intent.hold
+	if not Rules.can_charge(key):
+		return
+	var stats: Dictionary = Rules.WEAPONS[key]
+	var windup: float = f.tempo.get("windup", stats.windup)
+	var strike := windup * (1.0 - float(Rules.CHARGE.raise))
+	if f.charge < 0.0:
+		if f.held and not f.intent.block and f.windup_left <= strike + 0.001:
+			f.charge = 0.0
+			f.engaged_until = time + Rules.ENGAGED_SECONDS
+		return
+	if f.intent.lower: # un bot renonce
+		_cancel_charge(f, Rules.RECOVERY)
+		return
+	f.engaged_until = time + Rules.ENGAGED_SECONDS
+	if f.held and f.charge < float(Rules.CHARGE.hold) - 0.001 and f.stamina > 0.0:
+		var ramp: float = Rules.CHARGE.full - Rules.CHARGE.grace
+		var rate := 0.0
+		if f.charge >= float(Rules.CHARGE.full):
+			rate = Rules.CHARGE.upkeep
+		elif f.charge >= float(Rules.CHARGE.grace):
+			rate = float(stats.cost) * (float(Rules.CHARGE.cost) - 1.0) / ramp
+		f.charge += dt
+		f.stamina = maxf(f.stamina - rate * dt, 0.0)
+		f.stamina_wait = Rules.STAMINA_DELAY
+		return
+	f.held = false # un coup lancé ne se recharge pas
+	# Relâché : une charge trop courte reste un coup ordinaire, au même instant.
+	if f.charge <= float(Rules.CHARGE.grace) + 0.001:
+		f.windup_left = maxf(f.windup_left - f.charge, 0.0)
+	else:
+		f.swing_power = Rules.charge_power(f.charge)
+		f.windup_left = maxf(f.windup_left, strike)
+		f.cooldown = maxf(f.cooldown, float(f.tempo.get("cooldown", stats.cooldown)) - windup)
+		_struck_at[f.id] = time
+		events.append({"t": "release", "id": f.id, "weapon": key})
+	f.charge = -1.0
+
+
+func _cancel_charge(f: Fighter, recover: float) -> void:
+	f.swing = ""
+	f.charge = -1.0
+	f.windup_left = 0.0
+	f.recover_left = recover
+	events.append({"t": "charge_cancel", "id": f.id})
 
 
 ## Arc bandé : la puissance monte tant que l'attaque est tenue, le relâchement tire.
@@ -905,7 +968,7 @@ func _impact(f: Fighter) -> void:
 		best = Riding.part(self, best, height)
 		if level > 0.1 and best.upright:
 			head = Rules.is_head(height - best.lift, best.tall - best.height())
-		_hit(best, f.id, float(stats.damage) * Riding.charge(f), key,
+		_hit(best, f.id, float(stats.damage) * lerpf(1.0, Rules.CHARGE.damage, f.swing_power) * Riding.charge(f), key,
 				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head, f.swing_from)
 
 
@@ -1154,6 +1217,7 @@ func _discard(f: Fighter, slot: int) -> void:
 func _stagger(f: Fighter, seconds: float) -> void:
 	f.stagger_left = maxf(f.stagger_left, seconds)
 	f.swing = ""
+	f.charge = -1.0
 	f.draw = -1.0
 	f.windup_left = 0.0
 	f.recover_left = 0.0
@@ -1193,6 +1257,8 @@ func _resolve(hp_before: Dictionary) -> void:
 			f.last_hurt_time = time
 			interrupt(f)
 			Music.stop(f) # la musique s'arrête net
+			if f.charge >= 0.0 and d.amount >= float(Rules.CHARGE.broken_by):
+				_cancel_charge(f, Rules.RECOVERY)
 		if not d.get("silent", false):
 			var hurt := {"t": "hurt", "id": f.id, "by": d.by,
 					"amount": mist.damage if d.cause == "mist" else d.amount}
@@ -1257,6 +1323,7 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	f.tally["survived"] = time
 	f.speed = 0.0
 	f.heal_left = 0.0
+	f.charge = -1.0
 	f.swing = ""
 	f.windup_left = 0.0
 	f.recover_left = 0.0

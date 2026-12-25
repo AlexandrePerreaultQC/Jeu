@@ -120,6 +120,13 @@ const CHASE_MEMORY := 10.0 ## secondes pour suivre quelqu'un perdu de vue en hau
 const CLIMB_FAR := 30.0    ## au-delà, on rejoint le pied de l'escalier par le champ
 const RUN_PACE := 6.0       ## vitesse moyenne comptée pour fuir la brume
 
+## Attaque chargée : chance par coup selon le niveau, et durée tenue (s).
+const CHARGE_CHANCE_WEAK := 0.05
+const CHARGE_CHANCE_SKILLED := 0.15
+const CHARGE_HOLD_MIN := 0.5
+const CHARGE_HOLD_MAX := 1.1
+var _charge_until := -1.0
+
 var f: Fighter
 var director: WeakRef  ## référence faible : le directeur détient déjà ses cerveaux
 var mode := Mode.IDLE
@@ -305,7 +312,7 @@ static func _flat(p: Vector3) -> Vector2:
 
 ## Un coup de mêlée part (événement « attack » du tic précédent) : une seule
 ## décision, prise tout de suite, exécutée après le délai de réaction.
-func on_attack(sim: MatchSim, other: Fighter, weapon: String) -> void:
+func on_attack(sim: MatchSim, other: Fighter, weapon: String, released := false) -> void:
 	var stats: Dictionary = Rules.WEAPONS[weapon]
 	if stats.speed > 0.0 or other == f or Fighter.allied(f, other) or _defence != Defence.NONE:
 		return
@@ -330,7 +337,15 @@ func on_attack(sim: MatchSim, other: Fighter, weapon: String) -> void:
 		choice = Defence.ROLL
 	elif draw < guard + roll + parry:
 		choice = Defence.PARRY
-	_plan(sim, choice, other, sim.time + float(other.tempo.get("windup", stats.windup)))
+	_plan(sim, choice, other, sim.time + (other.windup_left if released
+			else float(other.tempo.get("windup", stats.windup))))
+
+
+## Un coup chargé est relâché : on juge de nouveau, sur ce qui reste de l'élan.
+func on_release(sim: MatchSim, other: Fighter, weapon: String) -> void:
+	if _threat == other.id:
+		_defence = Defence.NONE
+	on_attack(sim, other, weapon, true)
 
 
 ## Une flèche part (événement « arrow ») : on ne réagit qu'à celles qui viennent
@@ -472,6 +487,9 @@ func _plan(sim: MatchSim, choice: Defence, other: Fighter, impact: float) -> voi
 func _defend(sim: MatchSim, nav: NavGrid) -> void:
 	var intent := f.intent
 	intent.block = false
+	if _defence != Defence.NONE:
+		_charge_until = -1.0 # se défendre passe avant de charger
+		intent.hold = false
 	if _defence == Defence.NONE:
 		return
 	var other: Fighter = sim.being(_threat)
@@ -926,7 +944,7 @@ func _bulk() -> float:
 
 ## Ne peut pas répondre : il vacille, ou il a les mains prises par un soin.
 static func _exposed(other: Fighter) -> bool:
-	return other.stagger_left > 0.0 or other.heal_left > 0.0
+	return other.stagger_left > 0.0 or other.heal_left > 0.0 or other.charge >= 0.0
 
 
 ## Un pas de côté ou en arrière : la première direction libre.
@@ -1515,6 +1533,7 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	intent.crouch = mode == Mode.FOLLOW and team.crouches(f)
 	intent.run = sprint and not intent.crouch
 	intent.attack = false
+	intent.hold = sim.time < _charge_until
 	if f.stamina < WINDED_UNDER:
 		_winded = true
 	elif f.stamina >= RESTED:
@@ -1633,10 +1652,25 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 		intent.attack = can and Rules.draw_power(f.draw) < _draw_goal - 0.001
 		return
 	intent.attack = can and _spends(sim, "fists" if shot and f.arrows <= 0 else weapon)
+	_maybe_charge(sim, weapon)
 	if intent.attack and Rules.can_draw(weapon):
 		# Plus la cible est loin, plus on bande.
 		_draw_goal = clampf(dist / DRAW_FULL_DIST + sim.rng.randfn(0.0, DRAW_JITTER),
 				DRAW_LEAST, 1.0)
+
+
+## De temps en temps, un coup de mêlée est chargé : surtout contre qui se garde ou
+## ne peut pas répondre.
+func _maybe_charge(sim: MatchSim, weapon: String) -> void:
+	if f.intent.attack and f.cooldown < 0.001 and not f.busy() and Rules.can_charge(weapon):
+		var chance := lerpf(CHARGE_CHANCE_WEAK, CHARGE_CHANCE_SKILLED, _skill)
+		if _enemy.guard or _enemy.stagger_left > 0.0 or _enemy.heal_left > 0.0:
+			chance *= 2.0
+		_charge_until = -1.0
+		if f.stamina >= Rules.WEAPONS[weapon].cost * Rules.CHARGE.cost + Rules.ROLL_COST \
+				and sim.rng.randf() < chance:
+			_charge_until = sim.time + sim.rng.randf_range(CHARGE_HOLD_MIN, CHARGE_HOLD_MAX)
+	f.intent.hold = sim.time < _charge_until
 
 
 ## L'endurance et la prudence permettent-elles de frapper ?

@@ -8,6 +8,7 @@ const Tracks := preload("res://src/game/tracks.gd")
 
 const TRACKS_KEPT := 1500 ## au plus, les plus récentes
 
+signal charge_cancelled(id: int) ## un coup chargé abandonné
 signal fighter_attacked(id: int, weapon: String)
 signal fighter_hurt(id: int, by: int, amount: float)
 signal headshot(id: int, by: int) ## suit fighter_hurt quand le coup a touché la tête
@@ -52,14 +53,14 @@ var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking"
 ## Moi : {hp, armor, weapons: Array, slot, arrows, bandages, supplies (sorte -> quantité),
 ## heal_left, heal_item, cooldown, kills, rank, alive,
 ## shield, stamina, winded, windup, recover, stagger, roll_left, guard, guard_lock, stowed_cooldown,
-## draw (secondes d'arc bandé, -1 sinon), hidden, crouched, wanted,
+## draw (secondes d'arc bandé, -1 sinon), charge (secondes de charge, -1 sinon), hidden, crouched, wanted,
 ## wanted_left (secondes avant l'oubli),
 ## mount (sorte de sa monture, "" à pied), mount_hp,
 ## mount_near (sorte de celle qu'on peut monter, "" sinon),
 ## chest_near ({} sans coffre à portée, sinon {owned : l'ouvrir est un vol}),
 ## trade ({} loin d'un marchand, sinon {id, kind, deals}, voir trading.gd)}
 var me := {"hp": 100.0, "armor": 0, "boots": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
-		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "kills": 0, "rank": 0, "alive": true,
+		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "charge": -1.0, "kills": 0, "rank": 0, "alive": true,
 		"shield": 0, "stamina": 100.0, "winded": false, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,
 		"hidden": false, "crouched": false, "wanted": false, "wanted_left": 0.0, "mount": "", "mount_hp": 0.0,
@@ -268,6 +269,8 @@ func _read_event(e: Dictionary) -> void:
 	match e.t:
 		"attack":
 			fighter_attacked.emit(e.id, e.weapon)
+		"charge_cancel":
+			charge_cancelled.emit(e.id)
 		"blocked":
 			fighter_blocked.emit(e.id, e.by, e.parry, e.broken)
 		"roll":

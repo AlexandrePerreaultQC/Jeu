@@ -54,6 +54,7 @@ func _run() -> void:
 	_test_head()
 	_test_ballistics()
 	_test_charge()
+	_test_melee_charge()
 	_test_backpedal()
 	_test_breath()
 	_test_hurt_pace()
@@ -146,6 +147,82 @@ func _swing(sim: MatchSim) -> void:
 	_step(sim, 1 + _hold_ticks(a))
 	a.intent.attack = false
 	_step(sim, ticks + (4 if Rules.WEAPONS[a.weapon()].speed > 0.0 else 0))
+
+
+## Mêlée chargée : tenir suspend l'élan ; la puissance et le coût sont comptés ici.
+func _test_melee_charge() -> void:
+	var windup: float = Rules.WEAPONS.sword.windup
+	# Appui bref (élan pas encore armé) : même instant et mêmes dégâts qu'avant.
+	var sim := _pair("sword")
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	a.intent.attack = true
+	a.intent.hold = true
+	_step(sim)
+	a.intent.attack = false
+	a.intent.hold = false
+	_step(sim, _ticks_of(windup))
+	_check(b.hp == Rules.MAX_HP - 28.0, "appui bref : %.1f PV" % b.hp)
+	# Tenu à fond : arme levée sans impact, puis dégâts et coût plafonnés.
+	for seconds: float in [1.4, 2.0]:
+		sim = _pair("sword")
+		a = sim.fighters[0]
+		b = sim.fighters[1]
+		_events.clear()
+		a.intent.attack = true
+		a.intent.hold = true
+		_step(sim, _ticks_of(seconds))
+		_check(b.hp == Rules.MAX_HP and a.charge > 0.5 and _count("attack") == 1,
+				"charge tenue : %.1f PV, charge %.2f" % [b.hp, a.charge])
+		a.intent.attack = false
+		a.intent.hold = false
+		_step(sim, _ticks_of(windup) + 1)
+		_check(is_equal_approx(b.hp, Rules.MAX_HP - 28.0 * Rules.CHARGE.damage),
+				"charge pleine (%.1f s) : %.1f PV" % [seconds, b.hp])
+		var spent: float = Rules.MAX_STAMINA - a.stamina
+		_check(spent >= 14.0 * Rules.CHARGE.cost - 1.0 and spent < 14.0 * Rules.CHARGE.cost + 12.0,
+				"coût de la charge : %.1f" % spent)
+	# Trop longtemps : le coup part seul. À bout de souffle aussi.
+	sim = _pair("sword")
+	a = sim.fighters[0]
+	a.intent.attack = true
+	a.intent.hold = true
+	_step(sim, _ticks_of(float(Rules.CHARGE.hold) + windup) + 8)
+	_check(a.charge < 0.0 and sim.fighters[1].hp < Rules.MAX_HP, "le coup tenu trop longtemps part : charge %.2f, %.0f PV, %.0f de souffle, %d coup(s)" % [
+			a.charge, sim.fighters[1].hp, a.stamina, _count("attack")])
+	# Roulade, blocage, coup fort et vacillement annulent ; un coup faible non.
+	for case: String in ["roll", "block", "fort", "faible", "stagger"]:
+		sim = _pair("sword")
+		a = sim.fighters[0]
+		b = sim.fighters[1]
+		_events.clear()
+		a.intent.attack = true
+		a.intent.hold = true
+		_step(sim, 10)
+		_check(a.charge >= 0.0, "en charge avant : %s" % case)
+		match case:
+			"roll":
+				a.intent.roll = true
+			"block":
+				a.intent.block = true
+			"stagger":
+				a.stamina = 0.0
+				sim._stagger(a, 0.5)
+			_:
+				# Un coup adverse : une hache (fort) ou un poing (faible).
+				_give(b, "axe" if case == "fort" else "fists")
+				b.swing = b.weapon()
+				b.windup_left = 0.0
+				b.intent.aim = Vector3.LEFT
+		a.intent.attack = case == "faible"
+		a.intent.hold = case == "faible"
+		_step(sim)
+		_check((a.charge >= 0.0) == (case == "faible"), "annulation : %s (%.2f)" % [case, a.charge])
+		if case == "roll":
+			_check(a.roll_left > 0.0, "la roulade part en pleine charge")
+	# Un arc ne se charge pas de cette façon.
+	_check(not Rules.can_charge("bow") and not Rules.can_charge("lute") and Rules.can_charge("fists"),
+			"armes chargeables")
 
 
 func _test_stamina() -> void:

@@ -354,6 +354,9 @@ func _drive(server: MatchServer) -> void:
 		dir = Vector3(d.x, 0.0, d.y)
 		if enemy == null:
 			aim = dir
+	# Mêlée : un clic par coup ; tenir chargerait.
+	if f.swing != "":
+		attack = false
 	# L'arc se relâche une fois bandé.
 	if f.draw >= Rules.DRAW_FULL:
 		attack = false

@@ -97,6 +97,13 @@ const RUN_REARM := 25.0
 const HURT_BELOW := 75.0
 const HURT_SLOWEST := 0.85
 const RECOVERY := 0.2          ## après l'impact
+## Attaque chargée (mêlée) : tenir l'attaque lève l'arme, relâcher frappe.
+## raise : part de l'élan passée à armer (là se décide la charge) ; grace : tenue sans
+## effet ; full : tenue pour la pleine charge ; hold : au-delà, le coup part seul ;
+## damage et cost : facteurs à pleine charge ; upkeep : endurance par seconde ensuite ;
+## speed : marche au plus ; broken_by : dégâts reçus d'un coup qui annulent la charge.
+const CHARGE := {"raise": 0.7, "grace": 0.1, "full": 1.0, "hold": 3.0, "damage": 1.5,
+		"cost": 1.8, "upkeep": 6.0, "speed": 3.0, "broken_by": 15.0}
 const SWAP_SECONDS := 0.3
 const ROLL_COST := 25.0
 const ROLL_SECONDS := 0.45
@@ -143,18 +150,18 @@ const WOOD_ITEMS := [["weapon", "bow", WEAPON_ARROWS], ["weapon", "spear", 0], [
 ## pointe en bas ; thin_x : maille mince selon X ; breaker : les bots frappent la garde avec.
 const WEAPONS := {
 	"fists": {"name": "Poings", "damage": 8.0, "range": 1.6, "cooldown": 0.6, "angle": 50.0, "speed": 0.0,
-			"hands": 1, "windup": 0.15, "cost": 6.0, "crush": 0.5, "leak": 0.8},
+			"strike": "punch", "hands": 1, "windup": 0.15, "cost": 6.0, "crush": 0.5, "leak": 0.8},
 	"dagger": {"name": "Dague", "damage": 18.0, "range": 1.8, "cooldown": 0.5, "angle": 50.0, "speed": 0.0,
-			"hands": 1, "windup": 0.15, "cost": 8.0, "crush": 0.6, "leak": 0.65,
+			"strike": "thrust", "hands": 1, "windup": 0.15, "cost": 8.0, "crush": 0.6, "leak": 0.65,
 			"value": 1.0, "tier": 0, "middle": -0.2, "blade": true},
 	"axe": {"name": "Hache", "damage": 34.0, "range": 2.2, "cooldown": 1.0, "angle": 50.0, "speed": 0.0,
-			"hands": 1, "windup": 0.4, "cost": 22.0, "crush": 1.6, "leak": 0.5,
+			"strike": "chop", "hands": 1, "windup": 0.4, "cost": 22.0, "crush": 1.6, "leak": 0.5,
 			"value": 3.0, "tier": 1, "middle": -0.35, "thin_x": true, "breaker": true},
 	"sword": {"name": "Épée", "damage": 28.0, "range": 2.4, "cooldown": 0.75, "angle": 50.0, "speed": 0.0,
-			"hands": 1, "windup": 0.25, "cost": 14.0, "crush": 1.0, "leak": 0.4,
+			"strike": "slash", "hands": 1, "windup": 0.25, "cost": 14.0, "crush": 1.0, "leak": 0.4,
 			"value": 4.0, "tier": 2, "middle": -0.43, "blade": true},
 	"spear": {"name": "Lance", "damage": 26.0, "range": 3.2, "cooldown": 0.9, "angle": 25.0, "speed": 0.0,
-			"hands": 2, "windup": 0.25, "cost": 14.0, "crush": 0.9, "leak": 0.45,
+			"strike": "thrust", "hands": 2, "windup": 0.25, "cost": 14.0, "crush": 0.9, "leak": 0.45,
 			"value": 3.2, "tier": 1, "middle": -0.6},
 	"bow": {"name": "Arc", "damage": 30.0, "range": 70.0, "cooldown": 1.2, "angle": 0.0, "speed": 45.0,
 			"hands": 2, "windup": 0.0, "cost": 10.0, "crush": 0.8, "leak": 1.0,
@@ -166,15 +173,15 @@ const WEAPONS := {
 	# Arme du seigneur du château : la meilleure de mêlée, qu'il laisse en mourant. Lui la
 	# manie bien plus lentement (« swing » dans creature_catalog.gd).
 	"lordblade": {"name": "Lame du seigneur", "damage": 42.0, "range": 2.8, "cooldown": 0.8, "angle": 70.0,
-			"speed": 0.0, "hands": 1, "windup": 0.3, "cost": 16.0, "crush": 1.5, "leak": 0.45,
+			"speed": 0.0, "strike": "slash", "hands": 1, "windup": 0.3, "cost": 16.0, "crush": 1.5, "leak": 0.45,
 			"value": 4.5, "tier": 3, "middle": -0.6, "blade": true},
 	# Équipement unique des mini-boss (creature_catalog.gd « drops »).
 	"troll_club": {"name": "Massue du troll", "damage": 40.0, "range": 2.6, "cooldown": 1.25, "angle": 60.0,
-			"speed": 0.0, "hands": 2, "windup": 0.5, "cost": 24.0, "crush": 2.6, "leak": 0.45,
+			"speed": 0.0, "strike": "chop", "hands": 2, "windup": 0.5, "cost": 24.0, "crush": 2.6, "leak": 0.45,
 			"value": 4.3, "tier": 3, "middle": -0.6, "breaker": true},
 	# « leech » : PV rendus au porteur à chaque coup qui blesse.
 	"leech_blade": {"name": "Lame-sangsue", "damage": 23.0, "range": 2.3, "cooldown": 0.7, "angle": 50.0,
-			"speed": 0.0, "hands": 1, "windup": 0.25, "cost": 13.0, "crush": 0.8, "leak": 0.45,
+			"speed": 0.0, "strike": "slash", "hands": 1, "windup": 0.25, "cost": 13.0, "crush": 0.8, "leak": 0.45,
 			"value": 4.4, "tier": 3, "middle": -0.4, "blade": true, "leech": 6.0},
 	# « instrument » : se porte, se jette et se ramasse comme une arme, mais ne frappe, ne
 	# garde et ne pare rien ; le clic gauche joue un air (music.gd). « plays » : son
@@ -347,6 +354,16 @@ static func pace_factor(move: Vector3, look: Vector3) -> float:
 
 
 ## Puissance (0 à 1) d'un arc bandé depuis « draw » secondes.
+## Puissance d'une charge tenue depuis « held » secondes, de 0 à 1.
+static func charge_power(held: float) -> float:
+	return clampf((held - CHARGE.grace) / (CHARGE.full - CHARGE.grace), 0.0, 1.0)
+
+
+## Seule la mêlée se charge.
+static func can_charge(weapon: String) -> bool:
+	return WEAPONS.has(weapon) and WEAPONS[weapon].speed == 0.0 and not is_instrument(weapon)
+
+
 static func draw_power(draw: float) -> float:
 	return clampf((draw - DRAW_MIN) / (DRAW_FULL - DRAW_MIN), 0.0, 1.0)
 
