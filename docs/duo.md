@@ -19,7 +19,8 @@ Le meneur est l'humain de l'équipe, sinon le plus petit numéro encore vivant. 
 
 - Il suit à 5 m environ, court pour rattraper, s'écarte s'il est collé. Il entre avec le meneur dans les maisons, ou attend à côté de la porte s'il n'y a pas de place. Le joueur le traverse : il ne bloque jamais un passage.
 - Il prend pour ennemi celui qui frappe son équipe ou celui que le meneur frappe (combattant, garde, bête dangereuse), sans s'éloigner de plus de 25 m du meneur. Il ne tire pas quand le meneur est sur la ligne.
-- Il fouille près du meneur. Avec un meneur humain, il ne vole pas et lui laisse ce qui lui sert à moins de 6 m.
+- Il fouille autour du meneur : ramasse armes et armures, ouvre les coffres. Avec un meneur humain il va jusqu'à 20 m à l'arrêt, 16 m au pas, 10 m en course, lui laisse ce qui lui sert à moins de 6 m, et laisse un objet à un allié plus près qui en a besoin.
+- Il vole parfois (environ un allié sur trois selon le village), avec les conséquences habituelles : témoins, gardes, avis de recherche.
 - Meneur sous 50 PV et sans soin : il dépose un bandage ou de la nourriture à ses pieds (30 s entre deux dons).
 - Il se soigne et fuit comme les autres bots, vers le meneur si possible.
 - Il ne reste pas mourir dans la brume pour un meneur qui s'y attarde.

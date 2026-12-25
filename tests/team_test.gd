@@ -414,8 +414,14 @@ func _test_gift() -> void:
 
 func _test_loot() -> void:
 	# [objet, distance au meneur, à un village, pris par l'allié]
-	for case: Array in [["sword", 3.0, -1, false], ["sword", 9.0, -1, true], ["sword", 9.0, 0, false],
-			["sword", 22.0, -1, false]]:
+	# L'allié vole dans certains villages seulement : un de chaque sorte.
+	var mates := _duo(2)
+	var probe := Teamwork.new()
+	probe.update(_server.sim, mates[1])
+	var honest: int = range(200).filter(func(v: int) -> bool: return not probe._steals(v))[0]
+	var thief: int = range(200).filter(func(v: int) -> bool: return probe._steals(v))[0]
+	for case: Array in [["sword", 3.0, -1, false], ["sword", 9.0, -1, true], ["sword", 9.0, honest, false],
+			["sword", 9.0, thief, true], ["sword", 22.0, -1, false]]:
 		var all := _duo(2)
 		var sim := _server.sim
 		var at: float = case[1]
@@ -423,6 +429,24 @@ func _test_loot() -> void:
 		_put(all[1], Vector2(3.0, 2.0))
 		_run_for(6.0)
 		_check((case[0] in all[1].weapons) == case[3], "butin %s : pris = %s" % [case, case[0] in all[1].weapons])
+	# Meneur au pas ou à l'arrêt, l'allié va chercher plus loin qu'auprès d'un meneur bot.
+	var far := _duo(2)
+	_server.sim.add_loot("weapon", "sword", 0, _at(_place + Vector2(18.0, 0)))
+	_put(far[1], Vector2(3.0, 2.0))
+	_run_for(8.0)
+	_check("sword" in far[1].weapons, "arme à 18 m non ramassée")
+	_test_theft()
+
+
+## Selon le village, un allié vole ou non ; ni jamais, ni toujours.
+func _test_theft() -> void:
+	var all := _duo(2)
+	var team := Teamwork.new()
+	team.update(_server.sim, all[1])
+	var bold := 0
+	for village in 200:
+		bold += int(team._steals(village))
+	_check(bold > 40 and bold < 100, "part de villages volés : %d sur 200" % bold)
 
 
 func _test_mist() -> void:
