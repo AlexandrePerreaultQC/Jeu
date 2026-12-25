@@ -1,5 +1,5 @@
 extends RefCounted
-## Style commun des écrans de menu : couleurs et un seul Theme. Coins taillés d'un seul
+## Style commun des menus et de l'écran de partie : couleurs et un seul Theme. Coins taillés d'un seul
 ## coup (facettes nettes), couleurs unies. Police par défaut du moteur, graissée pour le titre.
 
 const BACK := Color(0.055, 0.095, 0.145)
@@ -11,6 +11,9 @@ const FADED := Color(0.70, 0.74, 0.78)
 const GOLD := Color(1.0, 0.80, 0.28)
 const GOLD_LIGHT := Color(1.0, 0.89, 0.52)
 const GOLD_DARK := Color(0.62, 0.43, 0.10)
+const DANGER := Color(1.0, 0.45, 0.35)
+const DONE := Color(0.45, 0.90, 0.40)
+const GAME_PANEL := Color(BACK, 0.74) ## blocs posés sur le jeu (écran de partie, leçon)
 const INK := Color(0.13, 0.09, 0.03)
 const CUT := 10 ## coin taillé, en points
 const VEIL := Color(BACK, 0.55)  ## écrans ouverts sur le menu : l'île reste visible autour
