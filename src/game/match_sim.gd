@@ -33,6 +33,8 @@ const CLAIM_FALL := 1.0      ## au-delà, c'est une chute : le trait reste à la
 const CLAIM_STALL_MAX := 3.0 ## secondes de gel du serveur rendues aux joueurs, au plus
 const CLAIM_STALL_TICKS := 20 ## tics pendant lesquels ce temps rendu reste utilisable
 const CLAIM_TRAIL := 80      ## positions gardées entre deux tics
+const CLAIM_TURN := 3.0       ## mètres pardonnés à une vraie volte-face pendant une rafale
+const CLAIM_TURN_REGEN := 0.25 ## mètres de ce pardon rendus par seconde
 const CLAIM_STANDING := 0.5  ## écart au sol en deçà duquel un humain est posé
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const AIR_HEIGHT := 1.5      ## au-dessus du sol : en l'air, pas de roulade
@@ -44,6 +46,14 @@ var ground: SimGround
 var weather := Weather.new()
 var sky := {}                ## temps qu'il fait à ce tic (Weather.at)
 var rng := RandomNumberGenerator.new()
+## Numéro que les joueurs connaissent (météo, dialogues, tenues) ; match_seed hors réseau.
+var public_seed := 0
+var _match_seed := 0
+var _secret := false ## match_seed est gardé chez l'hôte : voir seed_for
+var _turn := {}     ## id -> pardon de volte-face restant (CLAIM_TURN)
+var _claimed := 0.0  ## distance acceptée d'un humain à ce tic
+var _claimants := {} ## id -> true : sa position vient de lui, sa course se paie au mètre
+var _ran_until := {} ## id -> tic jusqu'auquel ses positions viennent d'une course
 var tick := 0
 var time := 0.0
 var gate_time := -1.0
@@ -82,15 +92,20 @@ var _roll_wanted := {}       ## id -> direction de la roulade demandée
 
 
 func setup(island: IslandData, match_seed: int, humans: int,
-		match_mode := Rules.DEFAULT_MODE) -> void:
+		match_mode := Rules.DEFAULT_MODE, public := 0) -> void:
+	_match_seed = match_seed
+	_secret = public != 0
+	public_seed = public if _secret else match_seed
+	_ran_until.clear()
+	_claimants.clear()
 	mode = match_mode if Rules.MODES.has(match_mode) else Rules.DEFAULT_MODE
 	team_size = Rules.MODES[mode].team_size
 	winner_team = -1
 	data = island
 	ground = SimGround.new()
 	ground.setup(data)
-	rng.seed = hash([data.seed_value, match_seed])
-	weather.setup(data.seed_value, match_seed, data.settings)
+	rng.seed = seed_for()
+	weather.setup(data.seed_value, public_seed, data.settings)
 	sky = weather.at(0.0)
 	_struck_at.clear()
 	tick = 0
@@ -106,6 +121,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_loot_cells.clear()
 	_arrows.clear()
 	_budget.clear()
+	_turn.clear()
 	_footing.clear()
 	_grace.clear()
 	_tired_at.clear()
@@ -145,6 +161,14 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	chests.setup(self)
 	population.setup(self, match_seed, reach)
 	_update_awake()
+
+
+## Graine d'un des hasards de la partie. En réseau, elle vient du numéro secret par
+## SHA-256, sur 64 bits (hash() n'en a que 32, qu'un invité pourrait tous essayer).
+func seed_for(tag := "") -> int:
+	if _secret:
+		return ("%d/%d/%s" % [data.seed_value, _match_seed, tag]).sha256_buffer().decode_s64(0)
+	return hash([data.seed_value, _match_seed] if tag == "" else [data.seed_value, _match_seed, tag])
 
 
 ## Point libre à côté d'un départ pour le k-ième coéquipier (0 : le départ lui-même).
@@ -589,8 +613,11 @@ func _move(f: Fighter, dt: float) -> void:
 	var sprint := i.run and not (fighter and f.winded) and f.tune < 0 # on ne court pas en jouant
 	var hp := f.hp if fighter else Rules.MAX_HP
 	if f.human:
+		_claimed = 0.0
+		_turn[f.id] = minf(_turn.get(f.id, CLAIM_TURN) + CLAIM_TURN_REGEN * dt, CLAIM_TURN)
 		if i.has_claim:
 			i.has_claim = false
+			_claimants[f.id] = true
 			var kept := true
 			for past: Array in i.trail:
 				kept = kept and _apply_claim(f, past[0], past[1])
@@ -605,6 +632,9 @@ func _move(f: Fighter, dt: float) -> void:
 		elif f.charge >= float(Rules.CHARGE.lag) and f.roll_left <= 0.0:
 			# Le client n'apprend sa charge qu'après un aller-retour : d'où le délai.
 			rate = minf(rate, Rules.CHARGE.speed)
+		_pay_run(f, sprint, hp, dt)
+		if sprint:
+			_ran_until[f.id] = tick + roundi(CLAIM_BANK / Rules.TICK)
 		rate *= CLAIM_SLACK
 		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,
 				CLAIM_MARGIN + rate * CLAIM_BANK)
@@ -667,6 +697,21 @@ func _move(f: Fighter, dt: float) -> void:
 	if (i.attack or f.guard or f.aiming or f.swing != "" or f.draw >= 0.0 or backing) \
 			and (i.aim.x != 0.0 or i.aim.z != 0.0):
 		f.heading = atan2(-i.aim.x, -i.aim.z)
+
+
+## La course d'un humain se paie au mètre accepté, quelle que soit la direction qu'il
+## déclare et même si ses positions arrivent groupées. « _ran_until » : couper la demande
+## de course juste avant d'envoyer la position ne l'efface pas.
+func _pay_run(f: Fighter, sprint: bool, hp: float, dt: float) -> void:
+	if _claimed <= 0.001 or f.kind != "" or f.mount != null or f.roll_left > 0.0 \
+			or not (sprint or tick <= int(_ran_until.get(f.id, -1))) \
+			or not _faster_than_walk(f) or _swims(f):
+		return
+	var speed := Rules.move_speed(true, f.heal_left > 0.0, f.guard, f.swing != "",
+			f.stagger_left > 0.0, f.aiming, f.draw >= 0.0, f.crouched, hp, f.boots)
+	f.stamina = maxf(f.stamina - Rules.RUN_DRAIN * minf(_claimed / speed, CLAIM_STALL_MAX + dt), 0.0)
+	f.stamina_wait = Rules.STAMINA_DELAY
+	_breathe(f)
 
 
 ## Aucun geste ne ramène la course au pas.
@@ -798,16 +843,26 @@ func excuse_stall(seconds: float) -> void:
 
 
 ## « aim » : visée au moment de cette position (celle du dernier message sinon).
+## Une position intermédiaire coûte selon la pire des deux visées, la sienne ou la
+## dernière (celle qui sert au combat) : mentir entre deux tics ne fait pas reculer
+## plus vite. Une vraie volte-face dans une rafale est couverte par CLAIM_TURN.
 func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	var dist := Vector2(claim.x - f.pos.x, claim.z - f.pos.z).length()
 	var budget: float = _budget.get(f.id, CLAIM_MARGIN)
+	var forgiven := 0.0
 	# À reculons ou de côté, chaque mètre coûte davantage (la roulade exceptée).
 	# Ni à qui glisse le long d'une paroi : la pente l'emporte, pas ses jambes.
 	# La pente est celle du sol, jamais la hauteur annoncée par le client.
 	if f.roll_left <= 0.0 and f.mount == null and dist > 0.02 \
 			and ground.ground_y(f.pos.x, f.pos.z, f.pos.y) - ground.ground_y(claim.x, claim.z, f.pos.y) \
 					<= dist * CLAIM_SLIDE:
-		dist /= Rules.pace_factor(claim - f.pos, f.intent.aim if aim == Vector3.ZERO else aim)
+		var last := Rules.pace_factor(claim - f.pos, f.intent.aim)
+		var own := last if aim == Vector3.ZERO else Rules.pace_factor(claim - f.pos, aim)
+		if tick <= _grace_until: # après un gel du serveur, la rafale couvre des secondes
+			last = own
+		var worst := minf(own, last)
+		forgiven = minf(dist / worst - dist / own, _turn.get(f.id, CLAIM_TURN))
+		dist = dist / worst - forgiven
 	var limit := IslandData.HALF - 3.9
 	var grace: float = _grace.get(f.id, 0.0) if tick <= _grace_until else 0.0
 	var ok := claim.is_finite() and dist <= budget + grace + 0.001 \
@@ -835,6 +890,8 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 				or ground.homes.on_solid(claim, CLAIM_STANDING):
 			_footing[f.id] = claim.y
 		f.pos = claim
+		_turn[f.id] = _turn.get(f.id, CLAIM_TURN) - forgiven
+		_claimed += dist
 		_budget[f.id] = budget - dist
 		if dist > budget and grace > 0.0:
 			_budget[f.id] = 0.0
@@ -1034,7 +1091,8 @@ func _recover(f: Fighter, dt: float) -> void:
 			f.guard_lock = 1
 		return
 	if f.running:
-		f.stamina = maxf(f.stamina - Rules.RUN_DRAIN * dt, 0.0)
+		if not _claimants.has(f.id): # qui envoie sa position paie au mètre (_pay_run)
+			f.stamina = maxf(f.stamina - Rules.RUN_DRAIN * dt, 0.0)
 		f.stamina_wait = Rules.STAMINA_DELAY
 		_breathe(f)
 		return
@@ -1551,5 +1609,6 @@ func drop_human(id: int) -> void:
 	f.human = false
 	f.intent = Fighter.Intent.new()
 	_budget.erase(id)
+	_turn.erase(id)
 	_footing.erase(id)
 	_grace.erase(id)

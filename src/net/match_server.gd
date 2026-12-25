@@ -39,10 +39,19 @@ var looks := {}    ## id -> apparence (Cosmetics.encode), pour tous les combatta
 var _chosen := {}  ## id -> true : ce joueur a déjà choisi
 
 
+## Les deux numéros d'une partie en réseau, sans lien entre eux : [secret (64 bits, ne
+## quitte pas l'hôte), public (envoyé aux joueurs)].
+static func draw_seeds() -> Array[int]:
+	var bytes := Crypto.new().generate_random_bytes(12)
+	return [bytes.decode_s64(0) | 1, 1 + bytes.decode_u32(8) % 999999]
+
+
+## En réseau, donner « public_seed » (voir draw_seeds) ; 0 : hors ligne et tests, où
+## match_seed est le seul numéro et rejoue la même partie.
 func start(data: IslandData, match_seed: int, humans: int,
-		mode := Rules.DEFAULT_MODE, crowned := "") -> void:
+		mode := Rules.DEFAULT_MODE, crowned := "", public_seed := 0) -> void:
 	sim = _new_sim()
-	sim.setup(data, match_seed, humans, mode)
+	sim.setup(data, match_seed, humans, mode, public_seed)
 	sim.crown.inherit(sim, crowned, match_seed) # « crowned » : voir Crown.load_memory
 	_sent.clear()
 	nav = NavGrid.new()
@@ -59,11 +68,11 @@ func start(data: IslandData, match_seed: int, humans: int,
 	_chosen.clear()
 	for f in sim.fighters:
 		looks[f.id] = Cosmetics.encode(Cosmetics.default_look() if f.human
-				else Cosmetics.random_look(match_seed, f.id))
+				else Cosmetics.random_look(sim.public_seed, f.id))
 	for f in sim.fighters:
 		if f.human:
 			_queues[f.id] = [{"k": "welcome", "id": f.id, "seed": data.seed_value,
-					"match_seed": match_seed, "mode": sim.mode,
+					"match_seed": sim.public_seed, "mode": sim.mode,
 					"fighters": sim.fighters.size(), "rules": data.settings.duplicate()}, {"k": "looks", "all": looks.duplicate()},
 					{"k": "fix", "pos": f.pos}, _snapshot(f)]
 

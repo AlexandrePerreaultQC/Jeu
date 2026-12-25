@@ -18,8 +18,8 @@ var _fallen := false
 
 
 func setup(island: IslandData, match_seed: int, humans: int,
-		match_mode := Rules.DEFAULT_MODE) -> void:
-	super.setup(island, match_seed, humans, match_mode)
+		match_mode := Rules.DEFAULT_MODE, public := 0) -> void:
+	super.setup(island, match_seed, humans, match_mode, public)
 	tick = roundi(START / Rules.TICK)
 	time = tick * Rules.TICK
 	mist = _mist_now()

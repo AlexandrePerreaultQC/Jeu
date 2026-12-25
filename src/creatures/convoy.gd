@@ -27,8 +27,8 @@ var travelled := 0.0
 var _lengths := PackedFloat32Array() ## distance parcourue à chaque point de « route »
 
 
-func setup(sim: RefCounted, match_seed: int) -> void:
-	rng.seed = hash([sim.data.seed_value, match_seed, "convoi"])
+func setup(sim: RefCounted, _match_seed: int) -> void:
+	rng.seed = sim.seed_for("convoi")
 	var settings: Dictionary = sim.data.settings
 	start_at = INF
 	if MatchSettings.value(settings, "convoy") == 1:

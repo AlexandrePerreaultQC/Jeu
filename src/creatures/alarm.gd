@@ -17,13 +17,13 @@ var _rung_at := {}   ## village -> instant du dernier premier coup de cloche
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(sim: RefCounted, match_seed: int, creatures: Array, reach: PackedInt32Array) -> void:
+func setup(sim: RefCounted, _match_seed: int, creatures: Array, reach: PackedInt32Array) -> void:
 	states.clear()
 	_residents.clear()
 	_guards.clear()
 	_shelters.clear()
 	_rung_at.clear()
-	_rng.seed = hash([sim.data.seed_value, match_seed, "alarme"])
+	_rng.seed = sim.seed_for("alarme")
 	for c: Creature in creatures:
 		if c.village < 0 or c.stats.has("post"):
 			continue

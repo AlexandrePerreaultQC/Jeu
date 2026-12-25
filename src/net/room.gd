@@ -58,11 +58,13 @@ var _last_id := 0    ## numéro du dernier membre entré (jamais réutilisé)
 var _dirty := false  ## la salle a changé depuis la dernière annonce
 var _announced_at := -NetRules.ANNOUNCE_MS
 var _bad := {}       ## adresse -> {count, until} : mauvais secrets
+var _expelled := {}  ## adresses expulsées, jusqu'à la fermeture de la salle
 
 
 ## invite : {secret, identity} pour une salle chiffrée et fermée par un code.
 func open(port := NetRules.DEFAULT_PORT, invite := {}) -> Error:
 	secret = invite.get("secret", "")
+	_expelled.clear()
 	return listen(port, NetRules.MAX_PLAYERS - 1, NetRules.SPARE, invite.get("identity", {}))
 
 
@@ -191,6 +193,8 @@ func _hello(from: int, msg: Dictionary) -> void:
 	# Le secret d'abord : sans lui, on n'apprend rien de la salle.
 	if from != LOCAL and secret != "" and not _right_secret(from, msg.get("key")):
 		why = "blocked" if _blocked(_gates[from].address) else "code"
+	elif from != LOCAL and _expelled.has(_gates[from].address):
+		why = "kicked" # ceux de cette adresse déjà dans la salle y restent
 	elif version != NetRules.PROTOCOL:
 		why = "version"
 	elif state != State.LOBBY:
@@ -240,6 +244,9 @@ func expel(id: int) -> void:
 	for m in members:
 		if m.id == id and m.peer != LOCAL:
 			var peer: int = m.peer
+			var address: String = _gates[peer].address
+			if not (address.begins_with("127.") or address.ends_with("::1")): # la machine de l'hôte
+				_expelled[address] = true
 			_send(peer, {"k": "refused", "why": "kicked"})
 			_left(peer)
 			_peer.get_peer(peer).peer_disconnect_later() # après l'envoi
