@@ -22,7 +22,8 @@ Pour proposer l'adresse d'avance aux joueurs : un fichier `adresse_serveur.txt` 
 ## Salles, groupes
 
 - Les joueurs qui cherchent le même mode vont dans la même salle. Au bout de 30 s elle se complète peu à peu ; départ à 50 ou au bout de 90 s. Avec assez de joueurs, personne n'est ajouté. Rien ne distingue les places ajoutées.
-- Groupe : « Créer un groupe » donne un code de 6 signes ; les amis le saisissent ; le chef lance. Même salle, et même équipe deux par deux en Duo.
+- Tous les modes, de Solo à Par 8 (`"finder": true` dans `MODES`, `src/game/rules.gd`).
+- Groupe : « Créer un groupe » donne un code de 6 signes ; les amis le saisissent ; le chef lance. Même salle et même équipe ; un groupe plus grand qu'une équipe est coupé en blocs d'une équipe. Un groupe qui n'entre plus dans une salle va dans une autre, ou attend. L'équipe incomplète (50 ne se divise pas par 3, 4, 6, 8) reste aux bots tant que possible. Tenue commune : celle d'un joueur de l'équipe, le chef pour son groupe.
 - Après la victoire : retour à la recherche au bout de 25 s, groupe gardé.
 
 - Éliminé (ou partie jouée) : R ramène à la recherche sans attendre la fin, groupe gardé. Un ami éliminé qui regarde encore ne bloque pas la recherche.

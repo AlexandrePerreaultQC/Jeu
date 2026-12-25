@@ -131,22 +131,30 @@ func _build(waiting: bool) -> void:
 				DisplayServer.clipboard_set(client.code))
 	_count = _line("", 22, FADED)
 	_timer = _line("", 20, FADED)
+	_count.visible = waiting # vides hors de l'attente : la place va aux boutons
+	_timer.visible = waiting
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	scroll.custom_minimum_size = Vector2(0, LIST_HEIGHT if waiting else 100.0)
 	_box.add_child(scroll)
+	scroll.visible = waiting or client.code != "" # seul à l'accueil : rien à lister
 	_list = GridContainer.new()
 	_list.add_theme_constant_override("h_separation", 24)
 	scroll.add_child(_list)
 	if not waiting:
 		if client.leader:
-			var row := _row()
+			_line("Chercher une partie", 22, FADED)
+			var grid := GridContainer.new()
+			grid.columns = FinderRules.MODE_COLUMNS
+			grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			grid.add_theme_constant_override("h_separation", 10)
+			grid.add_theme_constant_override("v_separation", 8)
+			_box.add_child(grid)
 			for key: String in Rules.MODES:
-				if not Rules.MODES[key].get("finder", false):
-					continue
-				_button(Language.t("Recherche %s") % Language.t(Rules.MODES[key].name).to_lower(), row, 275.0) \
-						.pressed.connect(func() -> void: client.search(key))
+				if Rules.MODES[key].get("finder", false):
+					_button(Rules.MODES[key].short, grid, FinderRules.MODE_WIDTH) \
+							.pressed.connect(func() -> void: client.search(key))
 		else:
 			_line("Le chef du groupe lance la recherche.", 22, FADED)
 		if client.code == "":
@@ -163,8 +171,9 @@ func _build(waiting: bool) -> void:
 					func() -> void: client.join_group(_join_field.text))
 		else:
 			_button("Quitter le groupe").pressed.connect(func() -> void: client.leave_group())
-		_button("Personnaliser").pressed.connect(wardrobe_requested.emit)
-		_button("Quitter le serveur").pressed.connect(left.emit)
+		var bottom := _row() # côte à côte : tout doit tenir à l'écran
+		_button("Personnaliser", bottom, 275.0).pressed.connect(wardrobe_requested.emit)
+		_button("Quitter le serveur", bottom, 275.0).pressed.connect(left.emit)
 	elif client.state != "starting":
 		if client.leader:
 			_button("Annuler la recherche").pressed.connect(func() -> void: client.cancel())

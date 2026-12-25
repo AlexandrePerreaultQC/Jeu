@@ -241,6 +241,17 @@ func _menus() -> void:
 		room.show_invite("ABCDE-FGHJK-LMNPQ-RSTUV", "Port ouvert sur la box", false))
 	var finder: CanvasLayer = load("res://src/ui/finder_screen.gd").new()
 	await _screen("trouver", finder, func() -> void: finder.show_form(false))
+	for code: String in ["", "ABC234"]: # accueil de recherche, seul puis en groupe
+		var home: CanvasLayer = load("res://src/ui/finder_screen.gd").new()
+		await _screen("modes" if code == "" else "modes_groupe", home, func() -> void:
+			var link: RefCounted = load("res://src/net/enet_link.gd").new()
+			home.client = load("res://src/net/finder_client.gd").new(link, "Joueur", "")
+			home.client.state = "home"
+			home.client.code = code
+			var players := []
+			for k in (1 if code == "" else 8):
+				players.append({"id": k + 1, "name": "Joueur %d" % (k + 1), "look": ""})
+			home.show_room(players, 0, "solo", 0))
 
 
 func _screen(shot: String, screen: CanvasLayer, open: Callable) -> void:

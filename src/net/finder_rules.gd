@@ -28,6 +28,8 @@ const UPNP_RENEW_S := 18000.0 ## la box referme au bout de 6 h : redemander avan
 const STATUS_S := 300.0       ## ligne d'état dans la console
 
 ## Côté joueur.
+const MODE_COLUMNS := 3       ## boutons de mode par ligne à l'écran de recherche
+const MODE_WIDTH := 180.0
 const DEFAULT_SERVER := ""    ## adresse proposée à la première recherche
 const ADDRESS_FILE := "adresse_serveur.txt" ## à côté du jeu : remplace DEFAULT_SERVER
 const PINS := "user://serveurs.json" ## empreinte retenue par serveur

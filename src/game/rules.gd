@@ -278,16 +278,15 @@ const MODES := {
 	"duo": {"name": "Duo avec un allié", "short": "Duo", "team_size": 2, "left": "Duos restants",
 			"team": "duo", "finder": true},
 	"trio": {"name": "Équipes de 3", "short": "Par 3", "team_size": 3, "left": "Équipes restantes",
-			"team": "trio", "compact": true, "uniform": true},
+			"team": "trio", "compact": true, "uniform": true, "finder": true},
 	"quad": {"name": "Équipes de 4", "short": "Par 4", "team_size": 4, "left": "Équipes restantes",
-			"team": "quatuor", "compact": true, "uniform": true},
+			"team": "quatuor", "compact": true, "uniform": true, "finder": true},
 	"six": {"name": "Équipes de 6", "short": "Par 6", "team_size": 6, "left": "Équipes restantes",
-			"team": "sextuor", "compact": true, "uniform": true},
+			"team": "sextuor", "compact": true, "uniform": true, "finder": true},
 	"eight": {"name": "Équipes de 8", "short": "Par 8", "team_size": 8, "left": "Équipes restantes",
-			"team": "octuor", "compact": true, "uniform": true},
+			"team": "octuor", "compact": true, "uniform": true, "finder": true},
 }
-## « finder » : proposé par la recherche de parties en ligne (finder_server.gd ne sait pas encore
-## placer les équipes dont la taille ne divise pas le nombre de joueurs).
+## « finder » : proposé par la recherche de parties en ligne.
 const DEFAULT_MODE := "solo"
 const ALLY_COLOR := Color(1.0, 0.36, 0.74) ## rose vif, lisible sur l'herbe, le sable et le ciel
 

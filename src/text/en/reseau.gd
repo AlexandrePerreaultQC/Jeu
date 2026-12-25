@@ -85,7 +85,7 @@ const TEXTS := {
 	"Recherche d'une partie": "Searching for a match",
 	"La partie commence…": "The match is starting…",
 	"Code du groupe : %s": "Group code: %s",
-	"Recherche %s": "Search %s",
+	"Chercher une partie": "Search for a match",
 	"Le chef du groupe lance la recherche.": "The group leader starts the search.",
 	"Créer un groupe": "Create a group",
 	"Code d'un ami": "Friend's code",

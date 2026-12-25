@@ -10,6 +10,9 @@ const FinderRules := preload("res://src/net/finder_rules.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const FinderNames := preload("res://src/net/finder_names.gd")
+const Rules := preload("res://src/game/rules.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+const FinderScreen := preload("res://src/ui/finder_screen.gd")
 
 const LIMIT_MS := 300000
 const CODE_FILE := "user://finder_code.txt"
@@ -192,7 +195,9 @@ func _run() -> void:
 		_drop(client)
 	await _wait(func() -> bool: return _server.rooms.is_empty(), "salle vide retirée")
 
+	_seating()
 	await _rules()
+	await _teams()
 	await _hostile()
 	_finish()
 
@@ -332,6 +337,111 @@ func _rules() -> void:
 	await _spin(100)
 	_check(not _server._bad.has("10.1.1.1") and not _server._connects.has("10.1.1.1")
 			and not _server._buckets.has("10.1.1.1"), "tables non purgées")
+
+
+## Placement, sans réseau ni île : des groupes de toutes tailles jusqu'à refus, puis des
+## départs ; chacun a une place, et les blocs d'amis sont dans la même équipe.
+func _seating() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for mode: String in Rules.MODES:
+		_check(Rules.MODES[mode].get("finder", false), "mode absent de la recherche : " + mode)
+		var size: int = Rules.MODES[mode].team_size
+		for players: int in [50, 2, 13]:
+			for attempt in 20:
+				var server := FinderServer.new()
+				server.log_line = func(_text: String) -> void: pass
+				server.settings.players = players
+				var parties: Array = []
+				var next := 1
+				for k in 60:
+					var party: Array = range(next, next + rng.randi_range(1, mini(size + 2, players)))
+					next += party.size()
+					for peer: int in party:
+						server.clients[peer] = {"group": "", "name": "J", "address": "a%d" % peer,
+								"mode": mode, "room": null, "searching": true}
+					if server._place(party):
+						parties.append(party)
+				var room: Dictionary = server.rooms[0]
+				for peer: int in room.peers.duplicate():
+					if rng.randf() < 0.15:
+						server._leave_room(peer)
+				var seating := server._seat(room)
+				var of := {} ## pair -> numéro
+				for id: int in seating.seats:
+					of[seating.seats[id]] = id
+				var ok: bool = of.size() == room.peers.size() and seating.seats.size() == of.size() \
+						and seating.count == clampi(players, 2 * size, Rules.FIGHTERS) \
+						and seating.seats.keys().all(func(id: int) -> bool:
+							return id >= 1 and id <= seating.count)
+				for party: Array in parties:
+					for k in range(0, party.size(), size):
+						var teams := {}
+						for peer: int in party.slice(k, k + size):
+							if of.has(peer):
+								teams[Rules.team_of(of[peer], size)] = true
+						ok = ok and teams.size() <= 1
+				if not _check(ok, "placement %s, %d combattants, essai %d" % [mode, players, attempt]):
+					return
+	# Aucun numéro d'équipe réservé aux joueurs : un joueur seul n'est pas toujours premier.
+	var lone := FinderServer.new()
+	lone.settings.players = 50
+	var positions := {}
+	for k in 100:
+		var id: int = lone._seat({"mode": "eight", "teams": [[[7]]]}).seats.keys()[0]
+		positions[(id - 1) % 8] = true
+	_check(positions.size() == 8, "places dans l'équipe non tirées au sort : %s" % [positions.keys()])
+
+
+## Équipes dont la taille ne divise pas la partie : de la recherche à la partie, et l'écran.
+func _teams() -> void:
+	_server.settings.players = 10
+	_server.max_rooms = 4
+	_server.bots_after = 0.0
+	_server.start_after = 0.0
+	var a := _connect("Ami1")
+	await _wait(func() -> bool: return a.state == "home", "accueil", 8000)
+	a.create_group()
+	var b := _connect("Ami2")
+	await _wait(func() -> bool: return b.state == "home" and a.code != "", "groupe", 8000)
+	b.join_group(a.code)
+	await _wait(func() -> bool: return b.code != "" and a.players.size() == 2, "groupe rejoint", 5000)
+	_check_screen(a)
+	_server.bots_after = 600.0
+	_server.start_after = 600.0
+	a.search("quad")
+	await _wait(func() -> bool: return a.state == "room", "salle", 5000)
+	_check_screen(a)
+	_server.bots_after = 0.0
+	_server.start_after = 0.0
+	await _wait(func() -> bool: return _named("Ami1").room.state == FinderServer.State.LOADING,
+			"partie par 4")
+	var room: Dictionary = _named("Ami1").room
+	var sim: RefCounted = room.game.sim
+	var first: int = _named("Ami1").fighter
+	var second: int = _named("Ami2").fighter
+	_check(sim.fighters.size() == 10 and first > 0 and second > 0
+			and sim.fighters[first - 1].team == sim.fighters[second - 1].team, "équipe de 4")
+	var uniform: bool = sim.fighters.all(func(f: RefCounted) -> bool:
+		return room.game.looks[f.id] == room.game.looks[sim.members(f.team)[0].id])
+	_check(uniform, "tenue d'équipe remplacée par la garde-robe")
+	_check(room.game.looks[second] == _named("Ami1").look, "tenue d'équipe : pas celle d'un ami")
+	_check(room.names.size() == 10, "places sans nom")
+	for client: RefCounted in _extra.duplicate():
+		_drop(client)
+	await _wait(func() -> bool: return _server.clients.is_empty() and _server.rooms.is_empty(),
+			"ménage", 30000)
+
+
+## L'écran de recherche tient dans 1280×720 (avec la place du bas).
+func _check_screen(client: RefCounted) -> void:
+	var screen := FinderScreen.new()
+	root.add_child(screen)
+	screen.client = client
+	screen.show_room(client.players, client.me, client.mode, 0)
+	var needed: Vector2 = screen._box.get_combined_minimum_size()
+	_check(needed.x <= 1280.0 and needed.y <= 720.0, "écran trop grand (%s) : %s" % [client.state, needed])
+	screen.free()
 
 
 func _full_server() -> void:

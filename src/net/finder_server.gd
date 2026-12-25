@@ -25,7 +25,7 @@ var match_script: GDScript = FinderMatch ## remplacé par le test de charge (mes
 
 var clients := {}    ## pair -> {name, look, group, room, searching, mode, dirty, sent_at, ...}
 var groups := {}     ## code -> {code, peers: Array, mode}
-var rooms: Array[Dictionary] = [] ## {mode, state, seats: Array, created, next_bot, ...}
+var rooms: Array[Dictionary] = [] ## {mode, state, peers, bots, teams: voir pack(), ...}
 
 var _waiting := {}   ## pair -> instant de connexion, pas encore présenté
 var _connects := {}  ## adresse -> {count, until}
@@ -338,12 +338,17 @@ func _search(peer: int, mode: String) -> void:
 func _place(party: Array) -> bool:
 	var mode: String = clients[party[0]].mode
 	var best: Variant = null
+	var best_teams: Array = []
 	for room in rooms:
 		if room.state != State.WAITING or room.mode != mode \
 				or room.peers.size() + party.size() > capacity():
 			continue
-		if best == null or room.peers.size() > best.peers.size():
+		if best != null and room.peers.size() <= best.peers.size():
+			continue
+		var teams := _with_party(mode, room.teams, party)
+		if not teams.is_empty():
 			best = room
+			best_teams = teams
 	if best == null:
 		# Une même adresse ne peut pas ouvrir toutes les salles.
 		var limit := FinderRules.ROOMS_PER_ADDRESS
@@ -356,12 +361,13 @@ func _place(party: Array) -> bool:
 				return false
 		if rooms.size() >= max_rooms and not _reclaim():
 			return false
-		best = {"mode": mode, "state": State.WAITING, "peers": [], "bots": [], "parties": [],
+		best = {"mode": mode, "state": State.WAITING, "peers": [], "bots": [], "teams": [],
 				"created": _now, "next_bot": 0, "game": null, "late": 0.0, "since": _now,
 				"end_left": NetRules.END_SECONDS}
+		best_teams = _with_party(mode, [], party) # un groupe tient toujours dans une salle vide
 		rooms.append(best)
 		log_line.call("Salle ouverte (%s), %d salle(s)" % [mode, rooms.size()])
-	best.parties.append(party.duplicate())
+	best.teams = best_teams
 	for member: int in party:
 		clients[member].shown = Names.clean(clients[member].name, _shown(best))
 		best.peers.append(member)
@@ -441,8 +447,9 @@ func _leave_room(peer: int) -> void:
 		return
 	client.room = null
 	room.peers.erase(peer)
-	for party: Array in room.parties:
-		party.erase(peer)
+	for team: Array in room.teams:
+		for unit: Array in team:
+			unit.erase(peer)
 	if (room.state == State.LOADING or room.state == State.PLAYING) and client.fighter > 0:
 		room.game.sim.drop_human(client.fighter) # sans un mot : la place reste tenue
 	client.fighter = 0
@@ -486,36 +493,95 @@ func _shuffle(list: Array) -> void:
 		list[j] = swap
 
 
-## Places de la partie : amis dans la même équipe, puis les joueurs seuls entre eux.
+## Places de chaque équipe d'une partie, dans l'ordre des numéros. La dernière est plus
+## petite quand la taille ne divise pas le nombre de combattants (même calcul que MatchSim).
+func team_places(mode: String) -> Array[int]:
+	var size: int = Rules.MODES[mode].team_size
+	var count := clampi(capacity(), 2 * size, Rules.FIGHTERS)
+	var out: Array[int] = []
+	for first in range(0, count, size):
+		out.append(mini(size, count - first))
+	return out
+
+
+## Range des blocs d'amis (tableaux de pairs) dans des équipes de « places » places, sans
+## jamais couper un bloc. Les plus gros d'abord, puis l'équipe déjà entamée la plus remplie,
+## sinon la plus grande équipe vide : l'équipe incomplète reste aux bots tant que possible.
+## Rend, par équipe, ses blocs ; [] si tout ne tient pas.
+static func pack(units: Array, places: Array[int]) -> Array:
+	var teams: Array = places.map(func(_n: int) -> Array: return [])
+	var free := places.duplicate()
+	var left := units.duplicate()
+	left.sort_custom(func(a: Array, b: Array) -> bool: return a.size() > b.size())
+	for unit: Array in left:
+		var best := -1
+		for t in free.size():
+			if free[t] < unit.size():
+				continue
+			if best < 0:
+				best = t
+				continue
+			var started: bool = not teams[t].is_empty()
+			if started != not teams[best].is_empty():
+				if started:
+					best = t
+			elif (free[t] < free[best]) if started else (free[t] > free[best]):
+				best = t
+		if best < 0:
+			return []
+		teams[best].append(unit)
+		free[best] -= unit.size()
+	return teams
+
+
+## Les équipes d'une salle avec ce groupe en plus ; [] s'il n'y tient pas. Un groupe plus
+## grand qu'une équipe est coupé en blocs d'une équipe ; chaque bloc reste ensemble.
+func _with_party(mode: String, teams: Array, party: Array) -> Array:
+	var size: int = Rules.MODES[mode].team_size
+	var units: Array = []
+	for team: Array in teams:
+		units.append_array(team.filter(func(unit: Array) -> bool: return not unit.is_empty()))
+	for k in range(0, party.size(), size):
+		units.append(party.slice(k, k + size))
+	return pack(units, team_places(mode))
+
+
+## Tirage des numéros : les équipes entières sont mélangées entre elles, et les places à
+## l'intérieur de chacune (un numéro ne dit pas qui est un joueur). « captains » : par
+## équipe, le premier ami du plus gros bloc, dont la tenue devient celle de l'équipe.
 func _seat(room: Dictionary) -> Dictionary:
 	var size: int = Rules.MODES[room.mode].team_size
-	var units: Array = []
-	var alone: Array = []
-	for party: Array in room.parties:
-		for k in range(0, party.size(), size):
-			var unit: Array = party.slice(k, k + size)
-			if unit.size() == size:
-				units.append(unit)
-			else:
-				alone.append_array(unit)
-	for k in range(0, alone.size(), size):
-		units.append(alone.slice(k, k + size))
-	@warning_ignore("integer_division")
-	var teams := maxi((maxi(capacity(), room.peers.size()) + size - 1) / size,
-			maxi(units.size(), 2))
-	var order := range(teams)
-	_shuffle(order)
+	var places := team_places(room.mode)
+	var full: Array = range(places.size()).filter(func(t: int) -> bool: return places[t] == size)
+	var order := range(places.size())
+	var drawn := full.duplicate()
+	_shuffle(drawn)
+	for k in full.size():
+		order[full[k]] = drawn[k]
 	var seats := {} ## numéro -> pair
-	for u in units.size():
-		for k in units[u].size():
-			seats[order[u] * size + k + 1] = units[u][k]
-	return {"seats": seats, "count": mini(teams * size, Rules.FIGHTERS)}
+	var captains := {} ## équipe -> numéro
+	for t in room.teams.size():
+		var team: int = order[t]
+		var numbers := range(team * size + 1, team * size + places[t] + 1)
+		_shuffle(numbers)
+		var k := 0
+		for unit: Array in room.teams[t]:
+			for peer: int in unit:
+				seats[numbers[k]] = peer
+				if not captains.has(team):
+					captains[team] = numbers[k]
+				k += 1
+	var count := 0
+	for n: int in places:
+		count += n
+	return {"seats": seats, "count": count, "captains": captains}
 
 
 func _prepare(room: Dictionary) -> void:
 	var seating := _seat(room)
 	var count: int = seating.count
 	var game: RefCounted = match_script.new()
+	game.captains = seating.captains
 	room.names = {}
 	var spare: Array = room.bots.duplicate()
 	_shuffle(spare)
