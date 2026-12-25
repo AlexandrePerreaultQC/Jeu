@@ -1003,6 +1003,22 @@ func _test_backpedal() -> void:
 			_step(sim)
 			refusals += int(1 in sim.refused)
 		_check((refusals > 10) == case[1], "recul à %.1f fois la course : %d refus" % [case[0], refusals])
+	# Ni en annonçant un petit saut puis une descente sur terrain plat.
+	var sim := _arena()
+	var a := sim.fighters[0]
+	_put(sim, a, -30.0, LINE_Z)
+	a.intent.aim = Vector3.LEFT
+	a.intent.run = true
+	var refusals := 0
+	for k in 60:
+		a.intent.has_claim = true
+		# Un tic on monte sur place, le suivant on recule en redescendant d'autant.
+		var step := Vector3(0, 0.6, 0) if k % 2 == 0 \
+				else Vector3(Rules.RUN_SPEED * Rules.TICK * 1.8, -0.6, 0)
+		a.intent.claim = a.pos + step
+		_step(sim)
+		refusals += int(1 in sim.refused)
+	_check(refusals > 10, "recul en zigzag de hauteur : %d refus" % refusals)
 
 
 ## Courir use, à zéro on marche jusqu'à RUN_REARM, bots comme humains.

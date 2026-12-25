@@ -12,7 +12,7 @@ const CARD := Vector2(580, 0)
 const TITLE_FONT := 19
 const FONT := 15
 
-const BACK := MenuTheme.BACK
+const BACK := Color(MenuTheme.BACK, 0.96)
 const PANEL := Color(0.10, 0.13, 0.18)
 const DONE_PANEL := Color(0.17, 0.15, 0.08)
 const TEXT := Color(0.96, 0.95, 0.90)

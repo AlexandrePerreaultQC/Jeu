@@ -17,7 +17,7 @@ const ROW_HEIGHT := 31.0
 const NAME_WIDTH := 300.0
 const KEY_WIDTH := 190.0
 
-const BACK := MenuTheme.BACK
+const BACK := MenuTheme.FRAME
 const TEXT := Color(0.96, 0.95, 0.90)
 const FADED := Color(0.72, 0.71, 0.68)
 const GOLD := Color(1.0, 0.82, 0.30)

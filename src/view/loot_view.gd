@@ -213,6 +213,13 @@ static func weapon_mesh(weapon: String) -> ArrayMesh:
 			mb.hexa(flip, [Vector3(-0.04, 0.0, -0.82), Vector3(0.04, 0.0, -0.82), Vector3(0.04, 0.0, -0.62), Vector3(-0.04, 0.0, -0.62)],
 					[Vector3(-0.012, 0.36, -0.95), Vector3(0.012, 0.36, -0.95), Vector3(0.012, 0.36, -0.52), Vector3(-0.012, 0.36, -0.52)], STEEL)
 			mb.box(flip, Vector3(-0.055, -0.13, -0.81), Vector3(0.055, 0.04, -0.63), IRON)
+		"mace": # manche, collier de fer et tête à quatre ailettes
+			mb.box(id, Vector3(-0.035, -0.035, -0.7), Vector3(0.035, 0.035, 0.18), WOOD)
+			mb.box(id, Vector3(-0.055, -0.055, -0.72), Vector3(0.055, 0.055, -0.66), IRON)
+			mb.box(id, Vector3(-0.09, -0.09, -0.94), Vector3(0.09, 0.09, -0.72), IRON)
+			mb.box(id, Vector3(-0.19, -0.025, -0.91), Vector3(0.19, 0.025, -0.75), STEEL)
+			mb.box(id, Vector3(-0.025, -0.19, -0.91), Vector3(0.025, 0.19, -0.75), STEEL)
+			mb.box(id, Vector3(-0.025, -0.025, -1.04), Vector3(0.025, 0.025, -0.94), STEEL)
 		"spear":
 			mb.box(id, Vector3(-0.03, -0.03, -1.5), Vector3(0.03, 0.03, 0.8), WOOD)
 			mb.box(id, Vector3(-0.05, -0.05, -1.55), Vector3(0.05, 0.05, -1.42), RED)

@@ -39,3 +39,7 @@ static func wind_strength(sky: Dictionary) -> float:
 
 static func sway(what: String, wind: float) -> float:
 	return lerpf(SWAY[what][0], SWAY[what][1], wind)
+
+## Arbres entre la caméra et le joueur : troués jusqu'à « reach » mètres de la caméra (jamais
+## au-delà du joueur), en gardant la part « left » des points.
+const CAMERA_CLEAR := {"reach": 6.0, "left": 0.15}

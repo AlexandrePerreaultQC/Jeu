@@ -66,3 +66,6 @@ Au menu de départ, « O · Son » : volumes général, effets et ambiance (bus 
 `Ambiance`) et coupure du son, gardés dans `user://sound.json` (écrit au relâchement d'un curseur ou à
 la fermeture). **K** coupe et rétablit le son à tout moment (`MUTE_KEY` dans
 `sound_settings.gd`) ; la touche est au même endroit en AZERTY et en QWERTY.
+
+Deux sons sur ce qui m'arrive (sans position) : le choc en retombant d'un saut (`land`,
+réglage `LANDING`) et le cœur qui bat sous 30 PV (`heartbeat`, réglage `LOW_HEALTH`).

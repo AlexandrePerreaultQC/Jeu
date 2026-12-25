@@ -164,3 +164,11 @@ Cela vient surtout de l'absence de lissage et des 60 % : « normal » réglé ai
 | Teintes des arbres | `TREE_TINTS` dans `src/world/island_view.gd` |
 
 Gros plans des personnages : `tools/capture_body.gd`.
+
+## Menus, annonces et arbres devant la caméra
+
+| Défaut | Ce qui a été fait |
+|---|---|
+| Défis, personnage, son, réglages sur fond uni | voile sur l'île animée du menu et cadre (`VEIL`, `FRAME`, `frame()` dans `src/ui/menu_theme.gd`) |
+| Annonces du haut illisibles sur le ciel et le sable | bandeau sombre derrière (`src/ui/hud.gd`) |
+| Un arbre qui remplit l'écran | troué en points entre la caméra et le joueur, jamais au-delà, ombres entières, tous les affichages (`CAMERA_CLEAR` dans `src/view/surface_settings.gd`) |

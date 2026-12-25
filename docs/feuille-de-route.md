@@ -68,7 +68,7 @@ Ajout suivant :
 2. Beauté : captures partout, refaire ce qui est le plus laid.
 3. Fluidité (premier tour fait : île affichée plus vite, réglage « Affichage » normal, léger ou minimal et bouton « Ombres » dans `src/view/display_settings.gd`).
 4. Bots plus humains (fuite, embuscades, roulade et blocage).
-5. Nouveau contenu (armes, animaux, bâtiments, défis).
+5. Nouveau contenu (armes, animaux, bâtiments, défis). Premier lot fait : masse d'armes, renard, bivouac de chasseur, trois défis.
 6. Lieux uniques : ruines, épaves et camps de bandits faits (voir `monde.md` et `creatures.md`) ; grottes laissées de côté (voir plus bas).
 7. Sons et ambiance (premier tour fait, voir `sons.md` ; reste à régler à l'oreille avec Alexandre).
 8. Tests de performance.

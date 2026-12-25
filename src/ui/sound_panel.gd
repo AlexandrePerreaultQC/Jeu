@@ -14,7 +14,7 @@ const MUTE_TEXT := "Couper le son"
 const MUTED_TEXT := "Son coupé : rétablir"
 const WIDTH := 640.0
 
-const BACK := MenuTheme.BACK
+const BACK := MenuTheme.VEIL
 const TEXT := Color(0.96, 0.95, 0.90)
 const FADED := Color(0.72, 0.71, 0.68)
 
@@ -42,7 +42,7 @@ func _ready() -> void:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 28)
 	page.custom_minimum_size.x = WIDTH
-	centre.add_child(page)
+	centre.add_child(MenuTheme.frame(page))
 	var title := _label(page, 40, TEXT)
 	title.text = "Son"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

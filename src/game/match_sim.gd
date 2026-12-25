@@ -27,6 +27,7 @@ const CLAIM_SLACK := 1.15   ## tolérance sur la vitesse des humains
 const CLAIM_MARGIN := 1.0
 const CLAIM_BANK := 0.5      ## secondes d'avance au plus, pour les paquets groupés
 const CLAIM_CHEST := 1.0     ## hauteur du trait qui ne doit traverser ni mur ni porte
+const CLAIM_SLIDE := 1.0     ## descente par mètre au-delà de laquelle on glisse, on ne marche pas
 const CLAIM_FALL := 1.0      ## au-delà, c'est une chute : le trait reste à la hauteur de départ
 const CLAIM_STALL_MAX := 3.0 ## secondes de gel du serveur rendues aux joueurs, au plus
 const CLAIM_STALL_TICKS := 20 ## tics pendant lesquels ce temps rendu reste utilisable
@@ -839,7 +840,11 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	var dist := Vector2(claim.x - f.pos.x, claim.z - f.pos.z).length()
 	var budget: float = _budget.get(f.id, CLAIM_MARGIN)
 	# À reculons ou de côté, chaque mètre coûte davantage (la roulade exceptée).
-	if f.roll_left <= 0.0 and f.mount == null and dist > 0.02:
+	# Ni à qui glisse le long d'une paroi : la pente l'emporte, pas ses jambes.
+	# La pente est celle du sol, jamais la hauteur annoncée par le client.
+	if f.roll_left <= 0.0 and f.mount == null and dist > 0.02 \
+			and ground.ground_y(f.pos.x, f.pos.z, f.pos.y) - ground.ground_y(claim.x, claim.z, f.pos.y) \
+					<= dist * CLAIM_SLIDE:
 		dist /= Rules.pace_factor(claim - f.pos, f.intent.aim if aim == Vector3.ZERO else aim)
 	var limit := IslandData.HALF - 3.9
 	var grace: float = _grace.get(f.id, 0.0) if tick <= _grace_until else 0.0

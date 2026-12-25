@@ -10,7 +10,7 @@ signal changed(settings: Dictionary)
 signal closed
 
 const BUTTON_TEXT := "Réglages de partie"
-const BACK := MenuTheme.BACK
+const BACK := MenuTheme.VEIL
 const TEXT := Color(0.96, 0.95, 0.90)
 const FADED := Color(0.72, 0.71, 0.68)
 const GOLD := Color(1.0, 0.82, 0.30)
@@ -37,7 +37,7 @@ func _init() -> void:
 	back.add_child(centre)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
-	centre.add_child(box)
+	centre.add_child(MenuTheme.frame(box))
 	_label(box, BUTTON_TEXT, 36, TEXT).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label(box, "Appliqués à la partie suivante. En réseau, ceux de l'hôte valent pour tous.",
 			18, FADED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

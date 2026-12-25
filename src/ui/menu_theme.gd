@@ -13,6 +13,8 @@ const GOLD_LIGHT := Color(1.0, 0.89, 0.52)
 const GOLD_DARK := Color(0.62, 0.43, 0.10)
 const INK := Color(0.13, 0.09, 0.03)
 const CUT := 10 ## coin taillé, en points
+const VEIL := Color(BACK, 0.55)  ## écrans ouverts sur le menu : l'île reste visible autour
+const FRAME := Color(BACK, 0.93) ## cadre qui porte leur contenu
 
 static var _theme: Theme
 
@@ -30,6 +32,18 @@ static func box(fill: Color, border: Color, width := 2, cut := CUT) -> StyleBoxF
 	style.content_margin_top = 6
 	style.content_margin_bottom = 6
 	return style
+
+
+## Cadre autour du contenu d'un écran secondaire.
+static func frame(content: Control) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := box(FRAME, EDGE, 2, CUT * 2)
+	style.set_content_margin_all(8)
+	style.content_margin_left = 28
+	style.content_margin_right = 28
+	panel.add_theme_stylebox_override("panel", style)
+	panel.add_child(content)
+	return panel
 
 
 static func theme() -> Theme:
