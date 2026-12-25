@@ -12,6 +12,7 @@ const CratePlan := preload("res://src/world/crate_plan.gd")
 const VillageDecor := preload("res://src/world/village_decor.gd")
 const Homes := preload("res://src/world/homes.gd")
 const LairPlan := preload("res://src/world/lair_plan.gd")
+const StartPlaces := preload("res://src/world/start_places.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -102,6 +103,7 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	_mark_blocked()
 	if _size < 1.0:
 		_drop_shut_homes()
+	StartPlaces.place(self) # tout à la fin : le reste de l'île ne change pas
 	return d
 
 
@@ -953,7 +955,7 @@ func _place_places(late: bool) -> void:
 	var forest := _noise(6, 170.0, 2) # le même bruit que les arbres
 	for kind: String in PlaceCatalog.PLACES:
 		var spec: Dictionary = PlaceCatalog.PLACES[kind]
-		if spec.get("late", false) != late:
+		if spec.get("late", false) != late or spec.get("on_demand", false):
 			continue
 		var shore: bool = spec.get("shore", false)
 		for k in int(spec.count):

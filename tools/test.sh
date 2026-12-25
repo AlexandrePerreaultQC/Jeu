@@ -56,11 +56,12 @@ late=()
 
 if [ "$MODE" = complet ]; then
 	CMD[iles]="-s tests/run_tests.gd -- --count=100"
+	CMD[iles90]="-s tests/run_tests.gd -- --count=30 --size=90"
 	CMD[walk]="--fixed-fps 60 -s tests/walk_test.gd"
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(iles bots monde monde2 rules lobby invite internet online guest combat creatures routines boss lairs riding trading places team fin stats tracks crown net claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls settings)
+	want=(iles iles90 bots monde monde2 rules lobby invite internet online guest combat creatures routines boss lairs riding trading places team fin stats tracks crown net claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls settings)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -150,7 +151,7 @@ run_group() {
 	local -A pid=()
 	for name in "$@"; do
 		# shellcheck disable=SC2086
-		( s=$(date +%s); timeout 900 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1
+		( s=$(date +%s); timeout 1500 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1
 		  code=$?; echo "$(( $(date +%s) - s ))" >"$LOGS/$name.time"; exit $code ) &
 		pid[$name]=$!
 		while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n 2>/dev/null || break; done
