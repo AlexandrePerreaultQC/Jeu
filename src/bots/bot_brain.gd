@@ -1196,7 +1196,7 @@ func _go_center(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 		return
 	if nav.gates_open:
 		# Tant que la brume laisse la cour, qui n'est pas de taille n'entre pas dans la salle.
-		if float(sim.mist.radius) > float(Catalog.CASTLE.yield_radius) and _barred(sim, Vector2.ZERO):
+		if float(sim.mist.radius) > float(Catalog.CASTLE.press_radius) and _barred(sim, Vector2.ZERO):
 			var side := roundi(pos.angle() / (PI * 0.5))
 			_field(Vector2(NavGrid.COURT, 0).rotated(side * PI * 0.5))
 			return
