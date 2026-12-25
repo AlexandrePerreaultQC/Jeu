@@ -67,6 +67,8 @@ func _hear() -> void:
 					# Le milieu du repaire : un seul champ pour tous ceux qui viennent.
 					var home: Vector2 = sim.being(e.id).home
 					brain.on_din(sim, Vector3(home.x, e.pos.y, home.y))
+		if e.t == "revived":
+			brains.erase(e.id) # il repart de l'église l'esprit neuf
 		if (e.t == "hurt" or e.t == "blocked") and sim.team_size > 1:
 			_tell_teams(e.id, e.by)
 		if e.t == "attack":

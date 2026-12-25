@@ -5,6 +5,7 @@ extends Node3D
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
+const RitualView := preload("res://src/view/ritual_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
@@ -35,6 +36,7 @@ var _player: Node3D
 var _fighters := {}  ## id -> FighterView
 var _missing := {}   ## id -> secondes d'absence
 var _dead := {}      ## id -> true
+var rituals := RitualView.new() ## colonnes de lumière des résurrections
 var _loot := {}      ## id -> LootView
 var _arrows := {}    ## numéro -> {node, dir, speed, age, end, left, gone}
 var _held: MeshInstance3D
@@ -65,6 +67,8 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	_client = client
 	_player = player
 	_mine = Cosmetics.decode(client.my_look)
+	add_child(rituals)
+	client.fighter_revived.connect(_on_revived)
 	mist = MistView.new()
 	add_child(mist)
 	mist.setup(client)
@@ -106,6 +110,8 @@ func _process(delta: float) -> void:
 	if _client == null:
 		return
 	_sync_fighters(delta)
+	rituals.sync(_client.rituals)
+	_wear_uniform()
 	_sync_loot()
 	_move_arrows(delta)
 	if is_instance_valid(_player) and _player.is_inside_tree():
@@ -145,6 +151,23 @@ func _sync_fighters(delta: float) -> void:
 			_fighters[id].queue_free()
 			_fighters.erase(id)
 			_missing.erase(id)
+
+
+## En équipes à tenue commune, ma tenue est celle que le serveur donne à l'équipe.
+func _wear_uniform() -> void:
+	var code: String = _client.looks.get(_client.my_id, "")
+	if code == "" or not Rules.MODES[_client.mode].get("uniform", false) \
+			or code == Cosmetics.encode(_mine) or not _player.has_method("set_look"):
+		return
+	_mine = Cosmetics.decode(code)
+	_player.set_look(_mine)
+
+
+## Revenu à l'église : on le revoit.
+func _on_revived(id: int, _by: int) -> void:
+	_dead.erase(id)
+	if id == _client.my_id and is_instance_valid(_player):
+		_player.visible = true
 
 
 func _sync_loot() -> void:

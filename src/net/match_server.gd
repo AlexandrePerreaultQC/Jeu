@@ -21,8 +21,8 @@ const Routine := preload("res://src/creatures/routine_catalog.gd")
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
-const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield", "convoy"]
-const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused", "warded", "convoy_crime"]
+const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield", "convoy", "revived"]
+const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused", "warded", "convoy_crime", "ritual_begin", "ritual_broken"]
 
 var sim: MatchSim
 var bots: BotDirector
@@ -69,12 +69,20 @@ func start(data: IslandData, match_seed: int, humans: int,
 	for f in sim.fighters:
 		looks[f.id] = Cosmetics.encode(Cosmetics.default_look() if f.human
 				else Cosmetics.random_look(sim.public_seed, f.id))
+	_dress_teams()
 	for f in sim.fighters:
 		if f.human:
 			_queues[f.id] = [{"k": "welcome", "id": f.id, "seed": data.seed_value,
 					"match_seed": sim.public_seed, "mode": sim.mode,
 					"fighters": sim.fighters.size(), "rules": data.settings.duplicate()}, {"k": "looks", "all": looks.duplicate()},
 					{"k": "fix", "pos": f.pos}, _snapshot(f)]
+
+
+## Tenue commune : toute l'équipe porte celle de son premier membre (modes « uniform »).
+func _dress_teams() -> void:
+	if Rules.MODES[sim.mode].get("uniform", false):
+		for f in sim.fighters:
+			looks[f.id] = looks[sim.members(f.team)[0].id]
 
 
 ## Remplacés par l'entraînement (src/training/training_server.gd).
@@ -112,9 +120,10 @@ func tick() -> void:
 					sent["stats"] = Stats.report(sim, f)
 					sent["feats"] = Stats.feats(f)
 				events.append({"k": "event", "e": sent})
-				urgent = urgent or e.t == "died" or e.t == "picked" or e.t == "opened"
+				urgent = urgent or e.t == "died" or e.t == "revived" or e.t == "picked" or e.t == "opened"
 		var queue: Array = _queues[id]
-		if id in sim.refused:
+		if id in sim.refused or sim.events.any(func(e: Dictionary) -> bool:
+				return e.t == "revived" and e.id == id):
 			queue.append({"k": "fix", "pos": f.pos})
 		# L'instantané d'abord : l'interface lit « me » quand les signaux partent.
 		if urgent or sim.tick % snapshot_ticks == 0:
@@ -204,7 +213,9 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"mount_hp": f.mount.hp if f.mount != null else 0.0,
 			"mount_near": horse.kind if horse != null else "",
 			"chest_near": sim.chests.prompt(sim, f),
-			"trade": Trading.offer(sim, f), "crown": sim.crown.has(f.id)}
+			"trade": Trading.offer(sim, f), "crown": sim.crown.has(f.id),
+			"souls": sim.revival.souls(sim, f), "church": sim.revival.state(sim, f),
+			"ritual": sim.revival.left(f.id)}
 	if f.tune >= 0:
 		me["air"] = f.tune
 		me["air_t"] = f.tune_since
@@ -216,7 +227,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"chests": sim.chests.open_ids(eye, Rules.SEE_LOOT),
 			"creatures": sim.population.infos(eye, Rules.SEE_CREATURES),
-			"allies": _allies(f), "wear": sim.tracks.clock,
+			"allies": _allies(f), "rituals": sim.revival.marks(sim, eye), "wear": sim.tracks.clock,
 			"convoy": sim.population.convoy.mark(),
 			"crowns": sim.crown.marks(sim, f.id, eye)}
 
@@ -275,8 +286,13 @@ func _receive_look(id: int, code: Variant) -> void:
 		return
 	_chosen[id] = true
 	looks[id] = Cosmetics.encode(Cosmetics.decode(code))
+	_dress_teams()
+	var changed := {id: looks[id]}
+	if Rules.MODES[sim.mode].get("uniform", false):
+		for mate in sim.members(sim.fighters[id - 1].team):
+			changed[mate.id] = looks[mate.id]
 	for other: int in _queues:
-		_queues[other].append({"k": "looks", "all": {id: looks[id]}})
+		_queues[other].append({"k": "looks", "all": changed})
 
 
 func _receive_move(f: Fighter, msg: Dictionary) -> void:

@@ -19,6 +19,8 @@ const Crown := preload("res://src/game/crown.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
 const Stats := preload("res://src/game/stats.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
+const Revival := preload("res://src/game/revival.gd")
+const ReviveRules := preload("res://src/game/revive_rules.gd")
 
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
@@ -66,6 +68,7 @@ var population := Population.new() ## animaux et habitants
 var chests := Chests.new()
 var tracks := Tracks.new()
 var crown := Crown.new()
+var revival := Revival.new()
 var loot: Dictionary = {}
 var winner_id := 0
 var winner_team := -1
@@ -128,6 +131,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_tired_at.clear()
 	tracks.setup()
 	crown.reset()
+	revival.clear()
 	_roll_wanted.clear()
 	_hits.clear()
 	for key: String in counts:
@@ -327,6 +331,7 @@ func step() -> void:
 		if turns[k].kind == "": # les bêtes et les habitants ne craignent pas la brume
 			_mist_damage(turns[k], spans[k])
 	_resolve(hp_before)
+	revival.step(self)
 	population.judge()
 	population.alarm.update(self)
 	population.routine.update(self)
@@ -429,6 +434,8 @@ func _act(f: Fighter, dt: float) -> void:
 		Trading.trade(self, f, i.trade, i.trade_with)
 		i.trade = -1
 	# La touche de ramassage ouvre d'abord le coffre à portée (voir Chests.first).
+	if i.pickup == Rules.PICK_NEAREST and (revival.active.has(f.id) or revival.start(self, f)):
+		i.pickup = -1
 	if i.pickup == Rules.PICK_NEAREST:
 		var chest := chests.first(self, f)
 		if not chest.is_empty():
@@ -1361,6 +1368,8 @@ func _resolve(hp_before: Dictionary) -> void:
 			f.last_hurt_time = time
 			interrupt(f)
 			Music.stop(f) # la musique s'arrête net
+			if f.kind == "":
+				revival.stop(self, f, "hit")
 			if f.charge >= 0.0 and d.amount >= float(Rules.CHARGE.broken_by):
 				_cancel_charge(f, Rules.RECOVERY)
 		if not d.get("silent", false):
@@ -1457,12 +1466,39 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 			_drop(f.pos, kind, "", f.supplies[kind])
 	if f.arrows > 0:
 		_drop(f.pos, "arrows", "", f.arrows)
+	if team_size > 1: # son âme, et celles qu'il portait
+		_drop(f.pos, "soul", "", 1 + f.souls)
+	f.souls = 0
 	f.weapons = ["", ""]
 	f.armor = 0
 	f.shield = 0
 	f.boots = 0
 	f.supplies = {}
 	f.arrows = 0
+
+
+## L'allié revient sur le parvis de l'église, à mi-vie et sans équipement (revival.gd).
+func revive(f: Fighter, by: Fighter, church: int) -> void:
+	var altar: Vector2 = data.churches[church].altar
+	var spot := _beside(Vector3(altar.x, float(data.churches[church].y), altar.y), 1)
+	f.pos = Vector3(spot.x, ground.ground_y(spot.x, spot.z), spot.z)
+	f.alive = true
+	f.hp = Rules.MAX_HP * ReviveRules.HP_SHARE
+	f.rank = 0
+	f.killed_by = 0
+	f.last_hurt_by = 0
+	f.stamina = 100.0
+	f.winded = false
+	f.cooldown = 0.0
+	f.stowed_cooldown = 0.0
+	f.intent = Fighter.Intent.new()
+	f.awake = true
+	_budget.erase(f.id)
+	_footing.erase(f.id)
+	_grace.erase(f.id)
+	_turn.erase(f.id)
+	alive_count += 1
+	events.append({"t": "revived", "id": f.id, "by": by.id, "pos": f.pos})
 
 
 # --- Butin ------------------------------------------------------------------
@@ -1540,6 +1576,9 @@ func take(f: Fighter, id: int) -> void:
 			if f.boots > 0:
 				_drop(f.pos, "boots", "", f.boots)
 			f.boots = item.amount
+		"soul":
+			f.souls += item.amount
+			remove_loot(item.id)
 		"arrows":
 			var taken := mini(item.amount, Rules.MAX_ARROWS - f.arrows)
 			f.arrows += taken

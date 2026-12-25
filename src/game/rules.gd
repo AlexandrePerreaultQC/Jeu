@@ -264,12 +264,23 @@ const FINALE: Array[Array] = [
 
 # --- Modes de jeu (docs/duo.md) ----------------------------------------------
 
-## Un mode : « name » au choix sur l'écran de départ, « team_size » êtres par équipe,
-## « left » le compteur affiché en partie, « team » le nom d'une équipe. Un mode à
-## 3 ou 4 : une entrée de plus. L'ordre des entrées donne les touches 1, 2…
+## Un mode : « name » au choix sur l'écran de départ, « short » dans la salle d'attente,
+## « team_size » êtres par équipe, « left » le compteur affiché en partie, « team » le nom
+## d'une équipe. « compact » : rangé sur une même ligne au menu. « uniform » : toute
+## l'équipe porte la tenue de son premier membre. L'ordre des entrées (les compacts en
+## dernier) donne les touches 1, 2…
 const MODES := {
-	"solo": {"name": "Solo", "team_size": 1, "left": "Survivants", "team": "combattant"},
-	"duo": {"name": "Duo avec un allié", "team_size": 2, "left": "Duos restants", "team": "duo"},
+	"solo": {"name": "Solo", "short": "Solo", "team_size": 1, "left": "Survivants", "team": "combattant"},
+	"duo": {"name": "Duo avec un allié", "short": "Duo", "team_size": 2, "left": "Duos restants",
+			"team": "duo"},
+	"trio": {"name": "Équipes de 3", "short": "Par 3", "team_size": 3, "left": "Équipes restantes",
+			"team": "trio", "compact": true, "uniform": true},
+	"quad": {"name": "Équipes de 4", "short": "Par 4", "team_size": 4, "left": "Équipes restantes",
+			"team": "quatuor", "compact": true, "uniform": true},
+	"six": {"name": "Équipes de 6", "short": "Par 6", "team_size": 6, "left": "Équipes restantes",
+			"team": "sextuor", "compact": true, "uniform": true},
+	"eight": {"name": "Équipes de 8", "short": "Par 8", "team_size": 8, "left": "Équipes restantes",
+			"team": "octuor", "compact": true, "uniform": true},
 }
 const DEFAULT_MODE := "solo"
 const ALLY_COLOR := Color(1.0, 0.36, 0.74) ## rose vif, lisible sur l'herbe, le sable et le ciel

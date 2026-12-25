@@ -56,6 +56,7 @@ var heal_left := 0.0               ## > 0 pendant un soin
 var heal_item := ""                ## objet en cours d'utilisation
 var heal_drift := 0.0              ## mètres faits plus vite que la marche pendant le soin
 var kills := 0
+var souls := 0                     ## jetons d'âmes portés (revive_rules.gd)
 var tally := {}                   ## compteurs de la partie (stats.gd)
 var rank := 0                      ## 0 tant que la partie continue pour lui
 var last_hurt_by := 0              ## 0 : personne ou la brume

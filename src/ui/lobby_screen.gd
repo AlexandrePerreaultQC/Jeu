@@ -203,7 +203,7 @@ func show_room(players: Array, me: int, mode: String, port: int,
 		var look := Cosmetics.decode(players[k].look)
 		row.colour.color = Cosmetics.OUTFITS[look.outfit].tunic
 		@warning_ignore("integer_division")
-		row.text.text = "%s%s%s — %s, %s" % [Language.t("Duo %d · ") % (k / size + 1) if size > 1 else "",
+		row.text.text = "%s%s%s — %s, %s" % ["%s %d · " % [Language.t(Rules.MODES[mode].team).capitalize(), k / size + 1] if size > 1 else "",
 				Names.shown(players[k].name), Language.t(" (vous)") if k == me else "",
 				Language.t(Cosmetics.OUTFITS[look.outfit].name),
 				Language.t(Cosmetics.CRESTS[look.crest].name).to_lower()]
@@ -230,10 +230,10 @@ func _build_room(host: bool) -> void:
 	if host:
 		var modes := HBoxContainer.new()
 		modes.alignment = BoxContainer.ALIGNMENT_CENTER
-		modes.add_theme_constant_override("separation", 12)
+		modes.add_theme_constant_override("separation", 8)
 		_box.add_child(modes)
 		for key: String in Rules.MODES:
-			var button := _button(Rules.MODES[key].name, modes, 270.0)
+			var button := _button(Rules.MODES[key].short, modes, 130.0)
 			button.toggle_mode = true
 			button.pressed.connect(mode_chosen.emit.bind(key))
 			_room.modes[key] = button

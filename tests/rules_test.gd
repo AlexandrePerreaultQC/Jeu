@@ -882,6 +882,8 @@ func _test_secret_seed() -> void:
 			var code := FileAccess.get_file_as_string("res://src/creatures/" + file)
 			for line in code.split("\n"):
 				_check(not ("hash(" in line and "match_seed" in line), "%s tire son hasard du secret" % file)
+	var caves := FileAccess.get_file_as_string("res://src/game/cave_loot.gd")
+	_check(not "match_seed, \"" in caves and "seed_for(" in caves, "le butin des grottes tire son hasard du secret")
 	var guess := MatchSim.new()
 	guess.setup(_data, welcome.match_seed, 1)
 	_check(hash(guess.loot) != hash(host.sim.loot), "butin deviné")

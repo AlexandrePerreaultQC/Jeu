@@ -17,6 +17,7 @@ const Arms := preload("res://src/ui/hud_arms.gd")
 const TopBlock := preload("res://src/ui/hud_top.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Compass := preload("res://src/ui/compass.gd")
+const RitualPanel := preload("res://src/ui/ritual_panel.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
 const EndStats := preload("res://src/ui/end_stats.gd")
@@ -112,6 +113,10 @@ var records_text := ""    ## records personnels, hors ligne (records.gd)
 var new_records := PackedStringArray()
 var new_challenges: Array = []  ## clés des défis accomplis pendant cette partie
 
+const RITUAL_BROKEN := {"hit": "Coup reçu : le rituel est interrompu (jetons gardés)",
+		"moved": "Vous avez bougé : le rituel est interrompu",
+		"closed": "La brume finale ferme les églises"}
+
 var _ally_rows := {}    ## id -> {panel, bar, label}
 var _column: VBoxContainer
 var _vitals: Vitals
@@ -162,6 +167,7 @@ var _end: ColorRect
 var _end_title: Label
 var _end_detail: Label
 var _end_stats: EndStats
+var _ritual: RitualPanel
 var _death_rank := 0
 var _killer := ""
 var _hit_marker := 0.0
@@ -197,6 +203,9 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 			_announce(Language.t("%s est parti : un bot prend sa place") % who, FADED))
 		client.fighter_blocked.connect(_on_blocked)
 		client.too_tired.connect(_on_tired)
+		client.fighter_revived.connect(_on_revived)
+		client.ritual_broken.connect(func(why: String) -> void:
+			_announce(RITUAL_BROKEN.get(why, "Le rituel est interrompu"), DANGER))
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
 		client.crime_seen.connect(_on_crime)
 		client.creature_slain.connect(_on_creature_slain)
@@ -294,6 +303,10 @@ func _build_game() -> void:
 	_anchor(_top, Vector2(0.5, 0), Vector2(0, 30 + Compass.SIZE.y))
 	_status = _top.status
 	_wanted_label = _top.wanted
+
+	_ritual = RitualPanel.new()
+	_game.add_child(_ritual)
+	_anchor(_ritual, Vector2(0.5, 0.74), Vector2.ZERO)
 
 	_column = _box(_game, 6) # l'allié au-dessus de ma vie
 	_anchor(_column, Vector2(0, 1), Vector2(14, -14))
@@ -471,6 +484,13 @@ func _draw_circles() -> void:
 		for k in dashes:
 			var a := k * TAU / dashes
 			_circles.draw_arc(centre, maxf(next, 1.0), a, a + TAU / dashes * 0.6, 4, Color.WHITE, 2.5, true)
+	for church: Dictionary in _data.churches:
+		var spot: Vector2 = (church.pos + Vector2.ONE * IslandData.HALF) * scale_px
+		for line: Array in [[Color.BLACK, 8.0, 1.5], [Color.WHITE, 4.0, 0.0]]:
+			var long: float = 10.0 + line[2]
+			_circles.draw_line(spot + Vector2(0, -long), spot + Vector2(0, long), line[0], line[1])
+			_circles.draw_line(spot + Vector2(-long * 0.7, -long * 0.3),
+					spot + Vector2(long * 0.7, -long * 0.3), line[0], line[1])
 	_draw_allies()
 	_draw_convoy(scale_px)
 	for mark: Dictionary in _client.crowns:
@@ -593,7 +613,7 @@ func _who(id: int) -> String:
 	if id == _client.my_id:
 		return Language.t("Vous")
 	if _client.is_ally(id):
-		return Language.t("Votre allié")
+		return Language.t("Votre allié") if Rules.MODES[_client.mode].team_size == 2 else Language.t("Un allié")
 	var creature := _client.creature_title(id)
 	if creature != "":
 		return creature
@@ -621,7 +641,8 @@ func _on_died(id: int, by: int, cause: String, rank: int) -> void:
 		text = Language.t("Vous avez éliminé %s (%s)") % [_of(id), _cause_name(cause)]
 		color = GOLD
 	elif _client.is_ally(id):
-		text = Language.t("%s a éliminé votre allié (%s)") % [_who(by), _cause_name(cause)]
+		text = (Language.t("%s a éliminé votre allié (%s)") if Rules.MODES[_client.mode].team_size == 2 \
+				else Language.t("%s a éliminé un allié (%s)")) % [_who(by), _cause_name(cause)]
 		color = DANGER
 	else:
 		text = Language.t("%s a éliminé %s (%s)") % [_who(by), _of(id), _cause_name(cause)]
@@ -630,6 +651,17 @@ func _on_died(id: int, by: int, cause: String, rank: int) -> void:
 		_killer = text
 		color = DANGER
 	_announce(text, color)
+
+
+func _on_revived(id: int, by: int) -> void:
+	if id == _client.my_id:
+		_death_rank = 0
+		_killer = ""
+		show_results = false
+		_announce("Un allié vous a ramené à l'église", GOLD)
+	elif _client.is_ally(id):
+		_announce("Votre allié est revenu à l'église" if by != _client.my_id \
+				else "Vous avez ramené votre allié", GOLD)
 
 
 func _on_hurt(id: int, by: int, amount: float) -> void:
@@ -850,7 +882,8 @@ func _show_end() -> void:
 			ceili(float(_client.fighter_count) / size), kills,
 			Language.t("élimination") if _one(kills) else Language.t("éliminations")]
 	if won and not _client.me.alive:
-		lines += Language.t("\nVotre allié a remporté la partie pour vous deux")
+		lines += Language.t("\nVotre allié a remporté la partie pour vous deux") if size == 2 \
+				else Language.t("\nVotre équipe a remporté la partie")
 	if not won:
 		if _killer != "":
 			lines += "\n" + _killer
@@ -885,10 +918,11 @@ func _winners(size: int) -> String:
 	for id in range(_client.winner_team * size + 1, mini((_client.winner_team + 1) * size, _client.fighter_count) + 1):
 		ids.append(str(id))
 		named.append(_client.title(id))
+	var link := Language.t(" et ") if size == 2 else ", "
 	if Array(ids).any(func(id: String) -> bool: return _client.names.has(id.to_int())):
-		return Language.t("Gagnants : %s") % Language.t(" et ").join(named)
+		return Language.t("Gagnants : %s") % link.join(named)
 	return Language.t("Gagnants : le %s des combattants %s") % [
-			Language.t(Rules.MODES[_client.mode].team), Language.t(" et ").join(ids)]
+			Language.t(Rules.MODES[_client.mode].team), link.join(ids)]
 
 
 ## Mort, et le serveur me fait regarder quelqu'un (l'allié, ou un autre à ma demande).
@@ -924,6 +958,7 @@ func _update_allies(p: Vector3) -> void:
 		var to: Vector3 = mate.pos - p
 		var held: String = mate.weapons[clampi(mate.slot, 0, 1)]
 		row.bar.value = mate.hp if mate.alive else 0.0
+		row.health.visible = not row.compact
 		row.health.text = Language.t("Vie : %d / %d") % [ceili(mate.hp), roundi(Rules.MAX_HP)] if mate.alive \
 				else Language.t("à terre")
 		var line := Language.t("Allié — à %d m — %s") % [roundi(Vector2(to.x, to.z).length()),
@@ -941,26 +976,28 @@ func _update_allies(p: Vector3) -> void:
 
 
 func _ally_row() -> Dictionary:
-	var panel := MenuTheme.holder(MenuTheme.panel(Rules.ALLY_COLOR))
+	var compact: bool = Rules.MODES[_client.mode].team_size > 2 # jusqu'à 7 barres : serrées
+	var panel := MenuTheme.holder(MenuTheme.panel(Rules.ALLY_COLOR, MenuTheme.GAME_PANEL, Vector2(10, 3) if compact else Vector2(12, 8)))
 	_column.add_child(panel)
 	_column.move_child(panel, _vitals.get_index())
-	var box := _box(panel, 3)
+	var box := _box(panel, 0 if compact else 3)
 	var head := HBoxContainer.new()
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_theme_constant_override("separation", 8)
 	box.add_child(head)
-	var icon := Icons.Icon.new("fists", 22.0, Rules.ALLY_COLOR)
+	var icon := Icons.Icon.new("fists", 16.0 if compact else 22.0, Rules.ALLY_COLOR)
 	head.add_child(icon)
-	var title := _label(16, Rules.ALLY_COLOR)
+	var title := _label(13 if compact else 16, Rules.ALLY_COLOR)
 	head.add_child(title)
-	var bar := MenuTheme.bar(Rules.ALLY_COLOR.darkened(0.35), Vector2(Vitals.WIDTH - 24.0, 18))
+	var bar := MenuTheme.bar(Rules.ALLY_COLOR.darkened(0.35), 
+			Vector2(220, 6) if compact else Vector2(Vitals.WIDTH - 24.0, 18))
 	bar.max_value = Rules.MAX_HP
 	box.add_child(bar)
 	var health := _label(14)
 	health.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	health.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_full(health, bar)
-	return {"panel": panel, "title": title, "bar": bar, "health": health, "icon": icon}
+	return {"compact": compact, "panel": panel, "title": title, "bar": bar, "health": health, "icon": icon}
 
 
 # --- Mise à jour -------------------------------------------------------------
@@ -1053,6 +1090,9 @@ func _update_game(delta: float, p: Vector3) -> void:
 		node.visible = not spectating
 	_update_allies(p)
 	_update_status(p)
+	_ritual.visible = not spectating
+	_ritual.show_state(me, _client.rituals, p, Rules.MODES[_client.mode].team_size > 1,
+			_client.allies.values().any(func(a: Dictionary) -> bool: return not a.alive))
 	if spectating: # plus rien à moi à afficher
 		_wanted_label.visible = false
 		_spectate.show_watch(_client.watch, _who(_client.watch.id), can_choose)
@@ -1213,6 +1253,9 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 				name_text = Language.t(Rules.SHIELD_NAMES[clampi(best.amount, 1, 3)])
 				if int(best.amount) <= shield:
 					note = Language.t(" — pas meilleur que le vôtre")
+			"soul":
+				name_text = Language.t("Jeton d'âme") if int(best.amount) <= 1 \
+						else Language.t("Jetons d'âmes (%d)") % best.amount
 			_:
 				name_text = Language.t("Flèches (%d)") % best.amount
 				if int(me.arrows) >= Rules.MAX_ARROWS:

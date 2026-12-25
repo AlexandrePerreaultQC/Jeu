@@ -74,6 +74,8 @@ const TILE := Color(0.72, 0.31, 0.19)
 const SLATE := Color(0.26, 0.31, 0.41, Surface.TILES)
 const GLASS := Color(0.16, 0.19, 0.24)
 const BANNER := Color(0.70, 0.13, 0.13)
+const CHURCH_WALL := Color(0.92, 0.89, 0.80, Surface.STONE)
+const CHURCH_GOLD := Color(0.95, 0.76, 0.25)
 
 var data: IslandData
 ## Distances et ombres (display_settings.gd), à choisir avant build.
@@ -557,6 +559,7 @@ func _build_buildings() -> void:
 			_ when BuildingPlan.is_prop(b.kind): _prop(chunk, xf, b)
 			"well": _well(mb, body, xf, depth)
 			"field": _field(mb, xf, s)
+			"church": _church(mb, body, xf, s, depth)
 			"castle_wall", "town_wall": _wall(mb, body, xf, s, depth, b.tint)
 			"castle_tower": _castle_tower(mb, body, xf, s, depth)
 			"town_tower": _town_tower(mb, body, xf, s, depth)
@@ -679,6 +682,25 @@ func _well(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, depth: float) -
 	shape.radius = 1.2
 	shape.height = depth + 0.9
 	_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(0, (0.9 - depth) * 0.5, 0)))
+
+
+## L'église : nef de pierre, clocher et croix au-dessus de la porte (+z).
+func _church(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float) -> void:
+	var hx := s.x * 0.5
+	var hz := s.z * 0.5
+	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), CHURCH_WALL)
+	mb.gable(xf, hx, hz, s.y, 3.2, SLATE, CHURCH_WALL)
+	mb.box(xf, Vector3(-2.0, s.y, hz - 3.6), Vector3(2.0, s.y + 7.0, hz + 0.05), CHURCH_WALL)
+	mb.cone(xf, Vector3(0, s.y + 7.0, hz - 1.8), 2.9, 0.0, 6.0, 4, SLATE, PI * 0.25)
+	var top := s.y + 13.0
+	mb.box(xf, Vector3(-0.14, top - 0.4, hz - 1.9), Vector3(0.14, top + 2.0, hz - 1.7), CHURCH_GOLD)
+	mb.box(xf, Vector3(-0.7, top + 1.0, hz - 1.9), Vector3(0.7, top + 1.28, hz - 1.7), CHURCH_GOLD)
+	mb.box(xf, Vector3(-1.1, 0, hz), Vector3(1.1, 3.2, hz + 0.12), WOOD_DARK)
+	mb.box(xf, Vector3(-0.8, s.y + 3.6, hz + 0.05), Vector3(0.8, s.y + 5.8, hz + 0.14), GLASS)
+	for side: float in [-1.0, 1.0]:
+		for z: float in [-3.0, 0.5]:
+			mb.box(xf, Vector3(side * hx - 0.06, 1.8, z - 0.5), Vector3(side * hx + 0.06, 4.2, z + 0.5), GLASS)
+	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
 
 
 ## Rangées de cultures qui suivent le sol (sans collision).
@@ -1310,7 +1332,7 @@ static func map_image(island) -> Image:
 		var colors := {"well": GLASS,
 				"field": Color(0.85, 0.72, 0.30), "town_wall": Color(0.32, 0.30, 0.30), "town_tower": Color(0.25, 0.22, 0.22),
 				"castle_wall": Color(0.30, 0.28, 0.30), "castle_tower": SLATE.darkened(0.2),
-				"castle_gate": WOOD_DARK, "castle_keep": Color(0.42, 0.40, 0.45)}
+				"castle_gate": WOOD_DARK, "castle_keep": Color(0.42, 0.40, 0.45), "church": Color(0.96, 0.95, 0.90)}
 		var least := 3.0 if BuildingPlan.is_prop(b.kind) else 6.0
 		if BuildingPlan.is_prop(b.kind):
 			colors[b.kind] = PlaceCatalog.PROPS[b.kind].map_color
