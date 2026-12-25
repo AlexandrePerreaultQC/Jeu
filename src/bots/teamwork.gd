@@ -188,7 +188,8 @@ func may_take(item: Dictionary) -> bool:
 
 
 func _serves_leader(item: Dictionary) -> bool:
-	if not Rules.wants(item, leader.armor, leader.supplies, leader.arrows, leader.shield):
+	if not Rules.wants(item, leader.armor, leader.supplies, leader.arrows, leader.shield,
+			leader.boots):
 		return false
 	match item.kind:
 		"weapon":
@@ -260,7 +261,7 @@ func follow(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, safe: 
 	if target.length() > safe:
 		target = target.limit_length(maxf(safe - 2.0, 0.0))
 	var dist := pos.distance_to(target)
-	var run := dist > FOLLOW_RUN or (dist > FOLLOW_NEAR and leader.speed > Rules.WALK_SPEED + 0.5)
+	var run := dist > FOLLOW_RUN or (dist > FOLLOW_NEAR and leader.speed > Rules.walk_speed(leader.boots) + 0.5)
 	# Le meneur ou soi en hauteur : par les escaliers. Meneur dans la brume : on reste en deçà.
 	var kept := target == _flat(leader.pos)
 	if (_leader_up and kept) or nav.decks.raised(f.pos):

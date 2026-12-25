@@ -431,7 +431,7 @@ func _ground_speed() -> float:
 		swinging = combat.windup > 0.0
 		staggered = combat.stagger > 0.0
 	return Rules.move_speed(_may_run(), healing, guarding, swinging, staggered, aiming,
-			_drawing(), crouching, combat.get("hp", Rules.MAX_HP))
+			_drawing(), crouching, combat.get("hp", Rules.MAX_HP), combat.get("boots", 0))
 
 
 ## Course voulue et souffle suffisant (le serveur juge de même).

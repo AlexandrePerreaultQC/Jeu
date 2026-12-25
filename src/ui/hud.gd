@@ -140,6 +140,7 @@ var _wanted_label: Label
 var _health_bar: ProgressBar
 var _health_label: Label
 var _armor_label: Label
+var _boots_label: Label
 var _stamina_bar: ProgressBar
 var _stamina_label: Label
 var _stealth_label: Label
@@ -332,6 +333,8 @@ func _build_game() -> void:
 	_full(_horse_label, _horse_bar)
 	_armor_label = _label(19, TEXT)
 	left.add_child(_armor_label)
+	_boots_label = _label(19, TEXT)
+	left.add_child(_boots_label)
 	_health_bar = _bar(HEALTH, Vector2(300, 30))
 	left.add_child(_health_bar)
 	_health_label = _label(20, TEXT)
@@ -1125,6 +1128,9 @@ func _update_gear(me: Dictionary) -> void:
 	_health_label.text = "Vie : %d / %d" % [ceili(hp), roundi(Rules.MAX_HP)]
 	var fill := HEALTH if hp > 50.0 else (Color(0.90, 0.62, 0.15) if hp > 25.0 else Color(0.85, 0.18, 0.12))
 	(_health_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = fill
+	var boots: int = me.get("boots", 0)
+	_boots_label.text = "Bottes : aucune" if boots <= 0 else "%s (+%d %% de vitesse)" \
+			% [Rules.BOOT_NAMES[clampi(boots, 1, 3)], roundi((Rules.boot_pace(boots) - 1.0) * 100.0)]
 	var armor: int = me.armor
 	_armor_label.text = "Armure : aucune" if armor <= 0 else "Armure : niveau %d (-%d %% de dégâts)" \
 			% [armor, roundi((1.0 - Rules.ARMOR_FACTOR[clampi(armor, 0, 3)]) * 100.0)]
@@ -1278,7 +1284,7 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 	var shield: int = me.get("shield", 0)
 	var supplies: Dictionary = me.get("supplies", {})
 	var best := Rules.nearest_pickup(p, _client.loot.values(), me.armor, supplies, me.arrows,
-			shield)
+			shield, me.get("boots", 0))
 	var takes := not best.is_empty()
 	if not takes:
 		var near := INF
@@ -1311,6 +1317,10 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 				name_text = "Armure niveau %d" % best.amount
 				if int(best.amount) <= int(me.armor):
 					note = " — pas meilleure que la vôtre"
+			"boots":
+				name_text = Rules.BOOT_NAMES[clampi(best.amount, 1, 3)]
+				if int(best.amount) <= int(me.get("boots", 0)):
+					note = " — pas meilleures que les vôtres"
 			"shield":
 				name_text = Rules.SHIELD_NAMES[clampi(best.amount, 1, 3)]
 				if int(best.amount) <= shield:

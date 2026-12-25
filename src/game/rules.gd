@@ -35,6 +35,12 @@ const MAX_ARROWS := 40
 const WEAPON_ARROWS := 12
 const ARROW_BUNDLE := 10
 const ARMOR_FACTOR: Array[float] = [1.0, 0.8, 0.65, 0.5]
+## Bottes : niveaux 1 à 3, comme les armures (0 : pieds nus). BOOT_PACE : facteur de la
+## marche et de la course à pied seulement (ni roulade, ni nage, ni selle). Les meilleures
+## restent nettement sous le plus lent des chevaux (creature_catalog.gd « ride »). Le dernier
+## facteur dépasse MatchSim.CLAIM_SLACK : sans bottes, cette vitesse-là est refusée.
+const BOOT_NAMES: Array[String] = ["", "Bottes de cuir", "Bottes ferrées", "Bottes de messager"]
+const BOOT_PACE: Array[float] = [1.0, 1.06, 1.12, 1.18]
 const MELEE_HEIGHT := 2.0
 const SHOT_HEIGHT := 1.4
 const ARROW_HIT_RADIUS := 0.6
@@ -211,17 +217,18 @@ const ATTACKS := {
 ## « supplies » : poids de chaque objet de soin quand le tirage donne un soin.
 ## « count » : objets posés au sol ; les coffres en ajoutent (chests.gd).
 const LOOT := {
-	-1: {"count": 1, "weapons": ["dagger", "axe"], "armor": [], "shield": [], "supplies": {}},
-	1: {"count": 5, "weapons": ["dagger", "axe", "spear", "bow"], "armor": [1], "shield": [1],
+	-1: {"count": 1, "weapons": ["dagger", "axe"], "armor": [], "shield": [], "boots": [], "supplies": {}},
+	1: {"count": 5, "weapons": ["dagger", "axe", "spear", "bow"], "armor": [1], "shield": [1], "boots": [1],
 			"supplies": {"food": 0.6, "bandage": 0.4}},
-	2: {"count": 7, "weapons": ["axe", "sword", "spear", "bow"], "armor": [1, 2], "shield": [1],
+	2: {"count": 7, "weapons": ["axe", "sword", "spear", "bow"], "armor": [1, 2], "shield": [1], "boots": [1, 2],
 			"supplies": {"food": 0.35, "bandage": 0.55, "potion": 0.1}},
-	3: {"count": 10, "weapons": ["sword", "spear", "bow", "crossbow"], "armor": [2, 3], "shield": [1, 2],
+	3: {"count": 10, "weapons": ["sword", "spear", "bow", "crossbow"], "armor": [2, 3], "shield": [1, 2], "boots": [2, 3],
 			"supplies": {"food": 0.1, "bandage": 0.6, "potion": 0.3}},
-	4: {"count": 16, "weapons": ["sword", "crossbow"], "armor": [3], "shield": [2],
+	4: {"count": 16, "weapons": ["sword", "crossbow"], "armor": [3], "shield": [2], "boots": [3],
 			"supplies": {"bandage": 0.5, "potion": 0.5}},
 }
-const LOOT_CHANCES := {"weapon": 0.36, "armor": 0.18, "shield": 0.12, "supply": 0.22, "arrows": 0.12}
+const LOOT_CHANCES := {"weapon": 0.33, "armor": 0.16, "shield": 0.11, "boots": 0.09, "supply": 0.20,
+		"arrows": 0.11}
 
 ## [fin en secondes, rayon au début, rayon à la fin, dégâts par seconde]
 const MIST: Array[Array] = [
@@ -230,7 +237,10 @@ const MIST: Array[Array] = [
 	[780.0, 550.0, 550.0, 3.0], [960.0, 550.0, 320.0, 4.0],
 	[1050.0, 320.0, 320.0, 5.0], [1200.0, 320.0, 150.0, 6.0],
 ]
-## Même format, compté depuis l'ouverture ; le premier rayon est le rayon courant.
+## Même format, compté depuis l'ouverture ; le premier rayon est le rayon courant. La
+## première phase s'allonge, et les suivantes attendent d'autant, pour que le bord de la
+## brume n'y dépasse jamais FINALE_SPEED m/s, nettement sous la marche (WALK_SPEED).
+const FINALE_SPEED := 3.0
 const FINALE: Array[Array] = [
 	[180.0, -1.0, 60.0, 8.0], [240.0, 60.0, 60.0, 10.0], [360.0, 60.0, 0.0, 12.0],
 ]
@@ -290,10 +300,11 @@ const MUSIC_BOT_HEARING := 60.0
 ## La plus lente des vitesses qui s'appliquent (serveur, bots et joueur).
 static func move_speed(run: bool, healing: bool, guarding: bool, swinging: bool,
 		staggered: bool, aiming := false, drawing := false, crouched := false,
-		hp := MAX_HP) -> float:
-	var speed := RUN_SPEED if run else WALK_SPEED
+		hp := MAX_HP, boots := 0) -> float:
+	var walk := walk_speed(boots)
+	var speed := RUN_SPEED * boot_pace(boots) if run else walk
 	if healing or swinging:
-		speed = minf(speed, WALK_SPEED)
+		speed = minf(speed, walk)
 	if guarding:
 		speed = minf(speed, GUARD_SPEED)
 	if drawing:
@@ -305,6 +316,15 @@ static func move_speed(run: bool, healing: bool, guarding: bool, swinging: bool,
 	if staggered:
 		speed = minf(speed, STAGGER_SPEED)
 	return speed * hurt_pace(hp)
+
+
+static func boot_pace(boots: int) -> float:
+	return BOOT_PACE[clampi(boots, 0, BOOT_PACE.size() - 1)]
+
+
+## Marche à pied avec ces bottes, sans autre ralenti.
+static func walk_speed(boots: int) -> float:
+	return WALK_SPEED * boot_pace(boots)
 
 
 ## Part de la vitesse gardée par un blessé.
@@ -434,7 +454,7 @@ static func best_supply(supplies: Dictionary, missing: float) -> String:
 
 ## Objet utile à qui porte cette armure, ce sac, ces flèches et ce bouclier.
 static func wants(item: Dictionary, armor: int, supplies: Dictionary, arrows: int,
-		shield := 0) -> bool:
+		shield := 0, boots := 0) -> bool:
 	if CONSUMABLES.has(item.kind):
 		return bag_room(supplies, item.kind) > 0
 	match item.kind:
@@ -442,6 +462,8 @@ static func wants(item: Dictionary, armor: int, supplies: Dictionary, arrows: in
 			return item.amount > armor
 		"shield":
 			return item.amount > shield
+		"boots":
+			return item.amount > boots
 		"arrows":
 			return arrows < MAX_ARROWS
 	return true
@@ -450,12 +472,12 @@ static func wants(item: Dictionary, armor: int, supplies: Dictionary, arrows: in
 ## L'objet que prend la touche E : le plus proche des objets utiles à portée ({} s'il
 ## n'y en a pas). Sert au serveur comme à l'affichage.
 static func nearest_pickup(pos: Vector3, items: Array, armor: int, supplies: Dictionary,
-		arrows: int, shield := 0) -> Dictionary:
+		arrows: int, shield := 0, boots := 0) -> Dictionary:
 	var found := {}
 	var best := INF
 	for item: Dictionary in items:
 		var dist: float = pos.distance_squared_to(item.pos)
-		if dist < best and in_reach(pos, item.pos) and wants(item, armor, supplies, arrows, shield):
+		if dist < best and in_reach(pos, item.pos) and wants(item, armor, supplies, arrows, shield, boots):
 			best = dist
 			found = item
 	return found
@@ -471,14 +493,18 @@ static func mist_at(time: float, gate_time: float) -> Dictionary:
 		table = FINALE
 		t = time - gate_time
 		first = mist_at(gate_time, -1.0).radius
+	var stretch := 0.0
+	if gate_time >= 0.0:
+		stretch = maxf((first - float(FINALE[0][2])) / FINALE_SPEED - float(FINALE[0][0]), 0.0)
 	var start := 0.0
 	for phase in table:
 		var from: float = phase[1] if phase[1] >= 0.0 else first
-		if t < phase[0]:
-			return {"radius": lerpf(from, phase[2], (t - start) / (phase[0] - start)),
-					"next_radius": phase[2], "left": phase[0] - t,
+		var end: float = phase[0] + stretch
+		if t < end:
+			return {"radius": lerpf(from, phase[2], (t - start) / (end - start)),
+					"next_radius": phase[2], "left": end - t,
 					"shrinking": from != phase[2], "damage": phase[3]}
-		start = phase[0]
+		start = end
 	var last: Array = table[-1]
 	return {"radius": last[2], "next_radius": last[2], "left": 0.0,
 			"shrinking": false, "damage": last[3]}

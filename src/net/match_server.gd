@@ -155,7 +155,7 @@ func _allies(f: Fighter) -> Array[Dictionary]:
 		if mate != f:
 			out.append({"id": mate.id, "pos": mate.pos, "heading": mate.heading, "alive": mate.alive,
 					"crown": sim.crown.has(mate.id),
-					"hp": mate.hp, "armor": mate.armor, "shield": mate.shield,
+					"hp": mate.hp, "armor": mate.armor, "boots": mate.boots, "shield": mate.shield,
 					"weapons": mate.weapons.duplicate(), "slot": mate.active_slot})
 	return out
 
@@ -167,7 +167,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 	for o in sim.fighters_near(eye, Rules.SEE_FIGHTERS):
 		if o != f:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
-					"weapon": o.weapon(), "armor": o.armor, "human": o.human, "shield": o.shield,
+					"weapon": o.weapon(), "armor": o.armor, "boots": o.boots, "human": o.human, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw,
 					"crouch": o.crouched, "crown": sim.crown.has(o.id),
 					"stowed": o.weapons[1 - o.active_slot],
@@ -181,7 +181,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 	var loot: Array[Dictionary] = []
 	for item in sim.loot_near(eye, Rules.SEE_LOOT):
 		loot.append(item.duplicate())
-	var me := {"hp": f.hp, "armor": f.armor, "weapons": f.weapons.duplicate(), "slot": f.active_slot,
+	var me := {"hp": f.hp, "armor": f.armor, "boots": f.boots, "weapons": f.weapons.duplicate(), "slot": f.active_slot,
 			"arrows": f.arrows, "bandages": f.bandages, "supplies": f.supplies.duplicate(),
 			"heal_left": f.heal_left, "heal_item": f.heal_item,
 			"cooldown": f.cooldown, "draw": f.draw, "kills": f.kills, "rank": f.rank, "alive": f.alive,
@@ -200,7 +200,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 		me["air_t"] = f.tune_since
 	var seen := _spectate.watched(sim, f)
 	var watch := {} if seen == null else {"id": seen.id, "pos": seen.pos, "hp": seen.hp,
-			"weapon": seen.weapon(), "armor": seen.armor, "kills": seen.kills,
+			"weapon": seen.weapon(), "armor": seen.armor, "boots": seen.boots, "kills": seen.kills,
 			"ally": Fighter.allied(f, seen)}
 	return {"k": "snap", "watch": watch, "time": sim.time, "alive": sim.alive_count, "teams": sim.teams_alive(), "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,

@@ -245,7 +245,7 @@ func _nearest(c: Creature, reach: float, only_wanted := false) -> Fighter:
 			found = f
 			continue
 		var share := _sim.sight_factor(f) # 1 debout : la portée seule compte
-		if f.speed < Rules.WALK_SPEED + 0.5 and f.tune < 0:
+		if f.speed < Rules.walk_speed(f.boots) + 0.5 and f.tune < 0:
 			share *= Catalog.SNEAK_NOTICE
 		if share < 1.0 and gap > reach * share:
 			continue

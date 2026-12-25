@@ -13,7 +13,7 @@ const DeckPlan := preload("res://src/world/deck_plan.gd")
 ## reste attend dehors, contre un mur ou près du puits, jamais au milieu de la rue. À 1.0,
 ## cette sorte ne traîne jamais dehors : les armes et les armures sont à leur place, dans les
 ## maisons. Seuls les vivres, les soins et les flèches peuvent attendre dehors.
-const INDOORS := {"armor": 1.0, "shield": 1.0, "weapon": 1.0, "supply": 0.35, "arrows": 0.35}
+const INDOORS := {"armor": 1.0, "shield": 1.0, "boots": 1.0, "weapon": 1.0, "supply": 0.35, "arrows": 0.35}
 ## Part visée des objets d'un village à prendre sans voler : quand le tirage tombe en dessous,
 ## les vivres et les flèches suivants attendent dehors, et ce qui reste dedans (armes,
 ## armures) va de préférence dans une maison abandonnée.
@@ -267,7 +267,9 @@ static func item_for(rng: RandomNumberGenerator, zone: int, kind: String) -> Arr
 	var table: Dictionary = Rules.LOOT[zone]
 	var armors: Array = table.armor
 	var shields: Array = table.shield
-	if (kind == "armor" and armors.is_empty()) or (kind == "shield" and shields.is_empty()):
+	var boots: Array = table.boots
+	if (kind == "armor" and armors.is_empty()) or (kind == "shield" and shields.is_empty()) \
+			or (kind == "boots" and boots.is_empty()):
 		kind = "weapon"
 	var item := ""
 	var amount := 1
@@ -282,6 +284,8 @@ static func item_for(rng: RandomNumberGenerator, zone: int, kind: String) -> Arr
 			amount = armors[rng.randi_range(0, armors.size() - 1)]
 		"shield":
 			amount = shields[rng.randi_range(0, shields.size() - 1)]
+		"boots":
+			amount = boots[rng.randi_range(0, boots.size() - 1)]
 		"arrows":
 			amount = Rules.ARROW_BUNDLE
 	return [kind, item, amount]

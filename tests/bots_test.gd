@@ -112,7 +112,8 @@ func _check_navigation(s: int, data: IslandData) -> void:
 	print("île %d : NavGrid.setup %.2f s, navigation vérifiée" % [s, setup_time])
 
 
-## Un bot armé tue une cible immobile à 12 m, en terrain dégagé.
+## Un bot armé tue une cible immobile à 12 m (et à 35 m à l'arc), en terrain dégagé, sans
+## l'aide de la brume.
 func _check_kill(s: int, data: IslandData) -> void:
 	# La dernière : un arc de loin, où il faut bander et compenser la chute.
 	for case: Array in [["sword", 12.0], ["bow", 12.0], ["bow", 35.0]]:
@@ -127,18 +128,33 @@ func _check_kill(s: int, data: IslandData) -> void:
 		for f in sim.fighters:
 			if f.id > 2:
 				f.alive = false
-		sim.alive_count = 2
+		# Le compte des vivants reste à 50 : à 2, les portes s'ouvriraient et la brume finale,
+		# non le bot, userait la cible.
 		for id: int in sim.loot.keys():
 			sim.remove_loot(id)
-		# Devant un départ : la plage est dégagée.
-		var from := data.spawns[0]
-		var to := from
-		for k in 16:
-			var p := from + Vector3(gap, 0, 0).rotated(Vector3.UP, k * TAU / 16.0)
-			if nav.straight_clear(Vector2(from.x, from.z), Vector2(p.x, p.z)) \
-					and sim.ground.line_clear(from + Vector3.UP * 1.4, Vector3(p.x, sim.ground.ground_y(p.x, p.z) + 1.4, p.z)):
-				to = Vector3(p.x, sim.ground.ground_y(p.x, p.z), p.z)
+		# Dans l'intérieur, entre un départ et le centre : la
+		# première paire de points qui se voient, en terrain dégagé.
+		var from := Vector3.INF
+		var to := Vector3.INF
+		for spawn in data.spawns:
+			var at := spawn * 0.45
+			at.y = sim.ground.ground_y(at.x, at.z)
+			for k in 16:
+				var p := at + Vector3(gap, 0, 0).rotated(Vector3.UP, k * TAU / 16.0)
+				p.y = sim.ground.ground_y(p.x, p.z)
+				if sim.ground.is_free(at.x, at.z) \
+						and nav.straight_clear(Vector2(at.x, at.z), Vector2(p.x, p.z)) \
+						and sim.ground.line_clear(at + Vector3.UP * 1.4, p + Vector3.UP * 1.4):
+					from = at
+					to = p
+					break
+			if from != Vector3.INF:
 				break
+		# Portes marquées ouvertes, de jour et après la trêve : le bot voit à pleine portée, et
+		# la brume, à 1 000 m, ne gagne ces points qu'après les 60 s du cas.
+		sim.tick = roundi(100.0 / Rules.TICK)
+		sim.time = sim.tick * Rules.TICK
+		sim.gate_time = sim.time
 		var target := sim.fighters[0]
 		var bot := sim.fighters[1]
 		target.pos = to
@@ -147,6 +163,9 @@ func _check_kill(s: int, data: IslandData) -> void:
 		bot.active_slot = 0
 		bot.arrows = 40
 		for i in int(60.0 / Rules.TICK):
+			# Temps clair : ce cas juge le combat du bot, pas le brouillard de l'île.
+			sim.sky.rain = 0.0
+			sim.sky.fog = 0.0
 			director.update()
 			sim.step()
 			if not target.alive:

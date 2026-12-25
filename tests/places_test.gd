@@ -211,6 +211,8 @@ func _test_contents_by_zone() -> void:
 					_check(item[2] in table.armor, "armure %d au niveau %d" % [item[2], tier])
 				"shield":
 					_check(item[2] in table.shield, "bouclier %d au niveau %d" % [item[2], tier])
+				"boots":
+					_check(item[2] in table.boots, "bottes %d au niveau %d" % [item[2], tier])
 				"arrows":
 					_check(item[2] == Rules.ARROW_BUNDLE, "flèches : %d" % item[2])
 				_:

@@ -77,6 +77,8 @@ const GUARD_TAIL := 0.1      ## garde encore tenue après l'impact prévu
 const HEAD_CHANCE := 0.04      ## part des visées à la tête, selon le niveau
 const HEAD_AIM := 1.68
 const DRAW_FULL_DIST := 35.0 ## à cette distance et au-delà, l'arc est bandé à fond
+const ARROWS_SPARE := 15     ## avec si peu de flèches et rien au corps à corps, on ne les
+const SURE_SHOT := 14.0     ## gâche plus de loin : on s'approche jusqu'à cette distance
 const DRAW_LEAST := 0.35     ## puissance minimale voulue
 const DRAW_JITTER := 0.1     ## écart type de la puissance voulue
 ## Appréciation de la distance pour la chute : écart type selon le niveau, et bornes.
@@ -871,7 +873,8 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 	_watch_duel(sim, gap)
 	if stats.speed > 0.0 and f.arrows > 0:
 		var away := (pos - target).normalized()
-		if gap > 45.0:
+		var spare := f.arrows <= ARROWS_SPARE and (melee < 0 or f.weapons[melee] == "")
+		if gap > (SURE_SHOT if spare else 45.0):
 			_approach(nav, pos, target)
 		else:
 			var side := away.orthogonal() * _strafe
@@ -1056,6 +1059,8 @@ func _worth(item: Dictionary) -> float:
 				if w != "" and Rules.WEAPONS[w].hands == 1:
 					return 3.0 * gain
 			return 1.0 * gain
+		"boots":
+			return 2.0 * maxi(int(item.amount) - f.boots, 0)
 		"arrows":
 			return 2.0 if _ranged_slot() >= 0 and f.arrows < 25 else 0.0
 		"weapon":
@@ -1464,7 +1469,8 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	var pos := _flat(f.pos)
 	var sprint := _sprints()
 	var pace := (Riding.speed(Riding.stats(f.mount.kind), sprint, false) if f.mount != null
-			else (Rules.RUN_SPEED if sprint else Rules.WALK_SPEED) * Rules.hurt_pace(f.hp)) * dt
+			else (Rules.RUN_SPEED if sprint else Rules.WALK_SPEED) * Rules.boot_pace(f.boots) \
+			* Rules.hurt_pace(f.hp)) * dt
 	var target := pos
 	match _move:
 		Move.DIRECT:

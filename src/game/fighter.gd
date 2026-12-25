@@ -39,6 +39,7 @@ var speed := 0.0
 var heading := 0.0                 ## rotation Y, l'avant est -Z
 var hp := 100.0
 var armor := 0
+var boots := 0                ## niveau des bottes (Rules.BOOT_PACE)
 var weapons: Array[String] = ["", ""]
 var active_slot := 0
 var arrows := 0

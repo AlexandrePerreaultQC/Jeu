@@ -6,6 +6,7 @@ const ThroneHall := preload("res://src/world/throne_hall.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
@@ -54,6 +55,8 @@ func _run() -> void:
 	_test_bag()
 	_test_supply_zones()
 	_test_tie()
+	_test_boots()
+	_test_finale_pace()
 	_test_claims()
 	_test_claims_combat()
 	_test_replay()
@@ -627,7 +630,7 @@ func _test_tie() -> void:
 	# Rayon nul : la brume tue tout le monde, il reste un gagnant.
 	var sim := _arena()
 	sim.gate_time = 0.0
-	sim.tick = 7300
+	sim.tick = 10000 # finale terminée : ouverte à 0 s, elle part de 1 000 m et dure 493 s
 	for f in sim.fighters:
 		f.pos = Vector3(30, 0, 30)
 		f.hp = 0.05 if f.id != 9 else 0.3
@@ -635,6 +638,81 @@ func _test_tie() -> void:
 	sim.step()
 	_check(sim.winner_id == 9 and sim.alive_count == 1, "brume finale : gagnant %d, %d vivant(s)" % [
 			sim.winner_id, sim.alive_count])
+
+
+func _test_boots() -> void:
+	var best := Rules.BOOT_PACE.size() - 1
+	var slowest_run := INF
+	var slowest_walk := INF
+	for kind: String in Catalog.KINDS:
+		var ride: Dictionary = Catalog.KINDS[kind].get("ride", {})
+		if not ride.is_empty():
+			slowest_run = minf(slowest_run, ride.run)
+			slowest_walk = minf(slowest_walk, ride.walk)
+	var run := Rules.move_speed(true, false, false, false, false, false, false, false,
+			Rules.MAX_HP, best)
+	_check(run <= slowest_run * 0.92 and Rules.walk_speed(best) < slowest_walk,
+			"bottes : %.2f m/s à pied pour %.2f au plus lent des chevaux" % [run, slowest_run])
+	_check(Rules.move_speed(true, false, true, false, false, false, false, false, Rules.MAX_HP,
+			best) == Rules.GUARD_SPEED, "bottes : la garde n'accélère pas")
+	var sim := _arena()
+	var a := sim.fighters[0]
+	_put(sim, a, -30.0, LINE_Z)
+	for level: int in [1, 3, 2]:
+		sim.add_loot("boots", "", level, a.pos)
+		sim.take(a, Rules.PICK_NEAREST)
+	_check(a.boots == 3, "bottes ramassées : niveau %d au lieu de 3" % a.boots)
+	_check(sim.loot.values().filter(func(i: Dictionary) -> bool:
+			return i.kind == "boots").size() == 2, "les anciennes bottes restent au sol")
+	for id in sim.loot.keys():
+		sim.remove_loot(id)
+	sim._die(a, 0, "mist")
+	_check(a.boots == 0 and sim.loot.values().any(func(i: Dictionary) -> bool:
+			return i.kind == "boots" and i.amount == 3), "les bottes ne tombent pas à la mort")
+	for zone: int in [1, 2, 3]:
+		var low: Array = Rules.LOOT[zone].boots
+		var high: Array = Rules.LOOT[zone + 1].boots
+		_check(low.max() <= high.max() and low.min() <= high.min(), "bottes : pas meilleures vers le centre")
+
+
+## La brume finale reste plus lente qu'un marcheur, même blessé, et finit par tout couvrir.
+func _test_finale_pace() -> void:
+	for gate: float in [200.0, 600.0, 900.0, Rules.GATE_TIME]:
+		var fastest := 0.0
+		var t := gate
+		var radius: float = Rules.mist_at(t, gate).radius
+		while radius > 0.0 and t < gate + 900.0:
+			t += 1.0
+			var next: float = Rules.mist_at(t, gate).radius
+			fastest = maxf(fastest, radius - next)
+			radius = next
+		_check(fastest <= Rules.FINALE_SPEED + 0.01 and radius == 0.0
+				and Rules.FINALE_SPEED < Rules.WALK_SPEED * Rules.HURT_SLOWEST,
+				"portes à %.0f s : brume à %.2f m/s, rayon final %.1f" % [gate, fastest, radius])
+
+
+## Le serveur juge à la vitesse des bottes portées : acceptée avec, refusée sans.
+func _test_boot_claims() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	var best := Rules.BOOT_PACE.size() - 1
+	var step := Rules.RUN_SPEED * Rules.boot_pace(best) * Rules.TICK
+	for boots: int in [best, 0]:
+		_put(sim, a, -30.0, LINE_Z)
+		a.boots = boots
+		sim._budget.erase(a.id)
+		var refusals := 0
+		for k in 300:
+			var dir := Vector3.RIGHT if (k / 40) % 2 == 0 else Vector3.LEFT
+			a.intent.aim = dir
+			a.intent.run = true
+			a.stamina = Rules.MAX_STAMINA
+			a.winded = false
+			sim.refused.clear()
+			_claim(sim, a, a.pos + dir * step)
+			refusals += int(a.id in sim.refused)
+		_check(refusals == 0 if boots > 0 else refusals > 5,
+				"vitesse des meilleures bottes, niveau %d porté : %d refus" % [boots, refusals])
 
 
 func _claim(sim: MatchSim, f: Fighter, to: Vector3) -> bool:
@@ -645,6 +723,7 @@ func _claim(sim: MatchSim, f: Fighter, to: Vector3) -> bool:
 
 
 func _test_claims() -> void:
+	_test_boot_claims()
 	var sim := _arena()
 	var a := sim.fighters[0]
 	_put(sim, a, -30.0, LINE_Z)

@@ -5,6 +5,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const ArmorView := preload("res://src/view/armor_view.gd")
+const BootsView := preload("res://src/view/boots_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
@@ -25,6 +26,7 @@ static var _cache := {}
 var delay := 0.15         ## retard d'interpolation, en secondes
 var weapon := "fists"
 var armor := 0
+var boots := 0
 var anim := CombatAnim.new()
 var dying := false
 var crouched := false
@@ -53,6 +55,7 @@ var _fist: MeshInstance3D
 var _lute: MeshInstance3D  ## l'instrument tenu à deux mains pendant qu'il joue
 var _bracers: Array[MeshInstance3D] = []
 var _greaves: Array[MeshInstance3D] = []
+var _boots: Array[MeshInstance3D] = []
 var _swoosh: MeshInstance3D
 var _body: StaticBody3D
 var _meshes: Array[MeshInstance3D] = []
@@ -90,6 +93,7 @@ func setup(info: Dictionary) -> void:
 	if info.has("look"):
 		_read_look(info.look, info.get("ally", false))
 	armor = -1
+	boots = 0
 	weapon = ""
 	_build()
 	position = info.get("pos", Vector3.ZERO)
@@ -120,6 +124,8 @@ func apply(info: Dictionary) -> void:
 	var level: int = info.get("armor", 0)
 	if level != armor:
 		_set_armor(level)
+	if int(info.get("boots", 0)) != boots:
+		_set_boots(info.get("boots", 0))
 	var pos: Vector3 = info.get("pos", position)
 	var heading: float = info.get("heading", rotation.y)
 	var last: Dictionary = _samples[-1]
@@ -455,6 +461,7 @@ func _build() -> void:
 		leg.add_child(knee)
 		_part(knee, Vector3.ZERO).mesh = _shin_mesh()
 		_greaves.append(_part(knee, Vector3.ZERO))
+		_boots.append(_part(knee, Vector3.ZERO))
 		_knees.append(knee)
 		_legs.append(leg)
 		var arm := Node3D.new()
@@ -540,10 +547,17 @@ func _set_armor(level: int) -> void:
 	armor = level
 	_torso.mesh = _torso_mesh(_tunic, level, _trim, _pattern)
 	_head.mesh = _head_mesh(_tunic, level, _trim)
-	_far.mesh = _far_mesh(_tunic, level, _trim, _pattern)
+	_far.mesh = _far_mesh(_tunic, level, _trim, _pattern, boots)
 	_badge.mesh = CosmeticMesh.badges(_crest, level > 0)
 	_shield_badge.mesh = CosmeticMesh.badge(_crest, Vector2(0.14, 0.17), true)
 	_set_limb_armor(level)
+
+
+func _set_boots(level: int) -> void:
+	boots = level
+	for node in _boots:
+		node.mesh = BootsView.mesh(level, LootView.material())
+	_set_armor(maxi(armor, 0)) # la silhouette lointaine les porte aussi
 
 
 func _set_limb_armor(level: int) -> void:
@@ -638,8 +652,8 @@ static func _shin_mesh() -> ArrayMesh:
 	return _keep("shin", mb)
 
 
-static func _far_mesh(tunic: Color, level: int, trim: Color, pattern: String) -> ArrayMesh:
-	var key := "f%s%d%s%s" % [tunic.to_html(), level, trim.to_html(), pattern]
+static func _far_mesh(tunic: Color, level: int, trim: Color, pattern: String, boot := 0) -> ArrayMesh:
+	var key := "f%s%d%s%s%d" % [tunic.to_html(), level, trim.to_html(), pattern, boot]
 	if _cache.has(key):
 		return _cache[key]
 	var mb := MeshBuilder.new()
@@ -647,6 +661,7 @@ static func _far_mesh(tunic: Color, level: int, trim: Color, pattern: String) ->
 	_add_head(mb, tunic, level, trim)
 	for side: float in [-1.0, 1.0]:
 		_add_leg(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.14, 0.82, 0)))
+		BootsView.add(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.14, 0.41, 0)), boot)
 		_add_limb(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.37, 1.38, 0)), tunic, trim)
 	return _keep(key, mb)
 

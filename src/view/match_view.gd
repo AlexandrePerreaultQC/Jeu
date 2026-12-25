@@ -12,6 +12,7 @@ const BellView := preload("res://src/view/bell_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const ArmorView := preload("res://src/view/armor_view.gd")
+const BootsView := preload("res://src/view/boots_view.gd")
 const TracksView := preload("res://src/view/tracks_view.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
 const SpeechView := preload("res://src/view/speech_view.gd")
@@ -42,6 +43,7 @@ var _fist: MeshInstance3D
 var _lute: MeshInstance3D  ## l'instrument que je joue, tenu à deux mains
 var _armor_nodes: Array[Dictionary] = [] ## {node, part} : l'armure sur le corps du joueur
 var _armor_level := 0
+var _boot_nodes: Array[MeshInstance3D] = []
 var _mine := Cosmetics.default_look() ## mon apparence
 var _swoosh: MeshInstance3D
 var _anim := CombatAnim.new()
@@ -219,6 +221,7 @@ func _fall_player() -> void:
 	add_child(corpse)
 	corpse.setup({"id": _client.my_id, "pos": _player.global_position,
 			"heading": 0.0 if heading == null else heading, "armor": _client.me.armor,
+			"boots": _client.me.boots,
 			"look": Cosmetics.encode(_mine)})
 	corpse.play_death()
 	_anim.stop()
@@ -350,6 +353,8 @@ func _update_player(delta: float) -> void:
 	_held.visible = true
 	_fist.visible = true
 	_update_armor(me.armor)
+	for node in _boot_nodes: # posées sur les genoux trouvés par _update_armor
+		node.mesh = BootsView.mesh(me.boots, LootView.material())
 
 	var arm := anchor.get_parent() as Node3D
 	var shield_hold: Node3D = _player.shield_anchor() if _player.has_method("shield_anchor") else null
@@ -445,6 +450,8 @@ func _update_armor(level: int) -> void:
 				# Les genoux : les nœuds nus sous une jambe (à 0,41 m sous la hanche).
 				if not knee is MeshInstance3D and absf((knee as Node3D).position.y + 0.41) < 0.02:
 					_add_armor_node(knee, "shin")
+					_boot_nodes.append(MeshInstance3D.new())
+					knee.add_child(_boot_nodes[-1])
 		_armor_level = -1
 	if level == _armor_level:
 		return

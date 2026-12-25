@@ -18,6 +18,7 @@ const RED := Color(0.82, 0.14, 0.12)
 ## Couleur du halo par valeur : commun, correct, bon, rare.
 const TIERS: Array[Color] = [Color(0.85, 0.87, 0.85), Color(0.35, 0.90, 0.35),
 		Color(0.30, 0.62, 1.0), Color(1.0, 0.72, 0.15)]
+const BootsView := preload("res://src/view/boots_view.gd")
 const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0.66), Color(0.90, 0.80, 0.45)]
 
 static var _cache := {}
@@ -57,6 +58,9 @@ func setup(info: Dictionary) -> void:
 			body.scale = Vector3.ONE * 1.15
 		"armor":
 			body = _instance(armor_mesh(amount))
+		"boots":
+			body = _instance(boots_mesh(amount))
+			body.scale = Vector3.ONE * 1.6
 		"bandage":
 			body = _instance(_bandage_mesh())
 		"food":
@@ -77,7 +81,7 @@ func tier() -> int:
 	match kind:
 		"weapon":
 			return Rules.WEAPONS.get(item, {}).get("tier", 0)
-		"armor":
+		"armor", "boots":
 			return clampi(amount, 1, 3)
 		"bandage":
 			return 1
@@ -288,6 +292,18 @@ static func _bar(mb: MeshBuilder, a: Vector3, b: Vector3, r: float, color: Color
 	var xf := Transform3D(Basis.looking_at(dir, up), (a + b) * 0.5)
 	var half := a.distance_to(b) * 0.5
 	mb.box(xf, Vector3(-r, -r, -half), Vector3(r, r, half), color)
+
+
+## La paire posée au sol, centrée.
+static func boots_mesh(level: int) -> ArrayMesh:
+	var lv := clampi(level, 1, 3)
+	var key := "boots%d" % lv
+	if not _cache.has(key):
+		var mb := MeshBuilder.new()
+		for side: float in [-1.0, 1.0]:
+			BootsView.add(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.15, 0.28, 0.04)), lv)
+		_cache[key] = mb.mesh(material())
+	return _cache[key]
 
 
 static func armor_mesh(level: int) -> ArrayMesh:

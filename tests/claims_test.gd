@@ -50,6 +50,8 @@ func _run() -> void:
 	var done := {}
 	var sent := 0
 	var refused := 0
+	var booted := 0
+	var fast := 0
 	var places := {}
 	for b: Dictionary in data.buildings:
 		if done.get(b.kind, 0) >= PER_KIND or b.kind == "field":
@@ -73,6 +75,14 @@ func _run() -> void:
 			f.pos = player.global_position
 			sim._budget.erase(f.id)
 			sim._footing.erase(f.id)
+			# Une course et une marche sur trois avec les meilleures bottes.
+			f.boots = Rules.BOOT_PACE.size() - 1 if k % 3 == 0 else 0
+			player.combat = {} if f.boots == 0 else {"weapons": ["", ""], "slot": 0, "arrows": 0,
+					"stamina": Rules.MAX_STAMINA, "shield": 0, "windup": 0.0, "stagger": 0.0,
+					"recover": 0.0, "roll_left": 0.0, "cooldown": 0.0, "hp": Rules.MAX_HP,
+					"boots": f.boots}
+			booted += int(f.boots > 0)
+			fast += int(f.boots > 0 and player._ground_speed() >= Rules.walk_speed(f.boots))
 			# Vers le bâtiment, un peu de travers, en sautant de temps en temps.
 			var dir := Vector3(centre.x - at.x, 0, centre.z - at.z).normalized() \
 					.rotated(Vector3.UP, rng.randf_range(-0.6, 0.6))
@@ -98,9 +108,11 @@ func _run() -> void:
 			player.queue_free()
 			await physics_frame
 	var survived := f.alive
+	f.boots = 0
+	print("courses bottées : %d, à la vitesse des bottes : %d" % [booted, fast])
 	var stalls := await _stalls(sim, data)
 	var mountain := _mountain()
-	var ok := mountain and survived and stalls and sent > 2000 and refused == 0 and _errors.count == 0
+	var ok := mountain and survived and stalls and sent > 2000 and refused == 0 and booted > 0 and fast == booted and _errors.count == 0
 	if not ok:
 		print("ÉCHEC : %d positions honnêtes refusées %s" % [refused, places])
 	print("RÉSUMÉ : joueur honnête, île %d, %d positions, %d refusée(s), sortes %s, %d erreur(s) de script" % [

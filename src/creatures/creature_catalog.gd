@@ -53,7 +53,7 @@ const KINDS := {
 
 	"pony": {"name": "un poney", "temper": "tame", "hp": 60.0, "pace": 1.1, "notice": 10.0,
 			"roam": 14.0, "leash": 90.0, "tall": 1.2, "girth": 0.3,
-			"ride": {"walk": 4.6, "run": 9.8, "grip": 11.0, "saddle": 0.32},
+			"ride": {"walk": 5.0, "run": 9.8, "grip": 11.0, "saddle": 0.32},
 			"drops": [["food", "", 2, 1.0]]},
 	"horse": {"name": "un cheval", "temper": "tame", "hp": 90.0, "pace": 1.25, "notice": 10.0,
 			"roam": 16.0, "leash": 120.0, "tall": 1.4, "girth": 0.35,

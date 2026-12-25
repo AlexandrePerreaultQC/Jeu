@@ -569,7 +569,7 @@ func _move(f: Fighter, dt: float) -> void:
 				_apply_claim(f, i.claim)
 		# La course n'est permise que si le client la demande et a du souffle.
 		var rate := Rules.ROLL_SPEED if f.roll_left > 0.0 else Rules.move_speed(sprint,
-				false, f.guard, false, false, f.aiming, f.draw >= 0.0, f.crouched, hp)
+				false, f.guard, false, false, f.aiming, f.draw >= 0.0, f.crouched, hp, f.boots)
 		if f.mount != null: # le souffle et les blessures du cavalier ne freinent pas le cheval
 			rate = Riding.stats(f.mount.kind).run
 		rate *= CLAIM_SLACK
@@ -586,7 +586,7 @@ func _move(f: Fighter, dt: float) -> void:
 				speed = Riding.speed(Riding.stats(f.mount.kind), i.run, f.stagger_left > 0.0)
 			elif not rolling:
 				speed = Rules.move_speed(sprint, f.heal_left > 0.0, f.guard, f.swing != "",
-						f.stagger_left > 0.0, false, f.draw >= 0.0, f.crouched, hp) \
+						f.stagger_left > 0.0, false, f.draw >= 0.0, f.crouched, hp, f.boots) \
 						* Rules.pace_factor(dir, i.aim) * f.pace
 				if f.swing != "":
 					speed *= float(f.tempo.get("move", 1.0))
@@ -621,7 +621,7 @@ func _move(f: Fighter, dt: float) -> void:
 			and _faster_than_walk(f) and not _swims(f)
 	if f.heal_left > 0.0 and f.roll_left <= 0.0:
 		f.heal_drift = maxf(f.heal_drift + moved.length()
-				- Rules.WALK_SPEED * Rules.HEAL_PACE * dt, 0.0)
+				- Rules.walk_speed(f.boots) * Rules.HEAL_PACE * dt, 0.0)
 		if f.heal_drift > Rules.HEAL_BREAK:
 			interrupt(f)
 	if moved.length_squared() > 0.0001:
@@ -637,7 +637,8 @@ func _move(f: Fighter, dt: float) -> void:
 ## Aucun geste ne ramène la course au pas.
 static func _faster_than_walk(f: Fighter) -> bool:
 	return Rules.move_speed(true, f.heal_left > 0.0, f.guard, f.swing != "",
-			f.stagger_left > 0.0, f.aiming, f.draw >= 0.0, f.crouched) > Rules.WALK_SPEED
+			f.stagger_left > 0.0, f.aiming, f.draw >= 0.0, f.crouched, Rules.MAX_HP,
+			f.boots) > Rules.walk_speed(f.boots)
 
 
 ## Bêtes et cavaliers restent au sol (qui est déjà en haut peut en sortir).
@@ -741,7 +742,8 @@ func excuse_stall(seconds: float) -> void:
 		if not f.human or not f.alive:
 			continue
 		var top: float = Riding.stats(f.mount.kind).run if f.mount != null \
-				else Rules.move_speed(true, false, false, false, false)
+				else Rules.move_speed(true, false, false, false, false, false, false, false,
+				Rules.MAX_HP, f.boots)
 		top *= CLAIM_SLACK
 		_grace[f.id] = minf(_grace.get(f.id, 0.0) + top * seconds, top * CLAIM_STALL_MAX)
 
@@ -1277,6 +1279,8 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 		_drop(f.pos, "armor", "", f.armor)
 	if f.shield > 0:
 		_drop(f.pos, "shield", "", f.shield)
+	if f.boots > 0:
+		_drop(f.pos, "boots", "", f.boots)
 	for kind: String in Rules.CONSUMABLES:
 		if f.supplies.get(kind, 0) > 0:
 			_drop(f.pos, kind, "", f.supplies[kind])
@@ -1285,6 +1289,7 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	f.weapons = ["", ""]
 	f.armor = 0
 	f.shield = 0
+	f.boots = 0
 	f.supplies = {}
 	f.arrows = 0
 
@@ -1330,10 +1335,10 @@ func take(f: Fighter, id: int) -> void:
 	var item: Dictionary
 	if id == Rules.PICK_NEAREST:
 		item = Rules.nearest_pickup(f.pos, loot_near(f.pos, Rules.PICKUP_RANGE),
-				f.armor, f.supplies, f.arrows, f.shield)
+				f.armor, f.supplies, f.arrows, f.shield, f.boots)
 	elif loot.has(id) and Rules.in_reach(f.pos, loot[id].pos):
 		item = loot[id]
-	if item.is_empty() or not Rules.wants(item, f.armor, f.supplies, f.arrows, f.shield):
+	if item.is_empty() or not Rules.wants(item, f.armor, f.supplies, f.arrows, f.shield, f.boots):
 		return
 	events.append({"t": "picked", "id": f.id, "loot": item.id})
 	if item.owner >= 0:
@@ -1359,6 +1364,11 @@ func take(f: Fighter, id: int) -> void:
 			if f.shield > 0:
 				_drop(f.pos, "shield", "", f.shield)
 			f.shield = item.amount
+		"boots":
+			remove_loot(item.id)
+			if f.boots > 0:
+				_drop(f.pos, "boots", "", f.boots)
+			f.boots = item.amount
 		"arrows":
 			var taken := mini(item.amount, Rules.MAX_ARROWS - f.arrows)
 			f.arrows += taken

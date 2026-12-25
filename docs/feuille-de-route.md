@@ -79,3 +79,8 @@ Non retenus pour l'instant (les équipes l'ont été depuis, en mode Duo) : arti
 ## Tâches mises de côté
 
 - **Grottes** (Lieux uniques) : le relief est une carte de hauteurs, sans vrai souterrain. Une fausse grotte en rochers contre une pente demanderait d'entailler la pente (le replat d'un lieu y ferait des falaises qui coupent les chemins) et des rochers aux formes irrégulières, que les collisions en boîtes de la simulation ne suivraient pas. À reprendre avec un relief qui sait faire des creux, ou des rochers à collision propre.
+
+Ajouts du 2026-12-24 :
+
+- **Brume finale plus lente** (fait) : au plus 3 m/s (`Rules.FINALE_SPEED`), sous la marche.
+- **Bottes** (fait) : 3 niveaux (`Rules.BOOT_PACE`, +6, +12, +18 % à pied), meilleures vers le centre, visibles, lâchées à la mort ; toujours sous le plus lent des chevaux.

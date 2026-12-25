@@ -17,7 +17,7 @@ static func can_pick(me: Dictionary, items: Array, pos: Vector3) -> bool:
 	if not me.get("chest_near", {}).is_empty():
 		return true
 	return not Rules.nearest_pickup(pos, items, me.armor, me.get("supplies", {}), me.arrows,
-			me.get("shield", 0)).is_empty()
+			me.get("shield", 0), me.get("boots", 0)).is_empty()
 
 
 ## « mount » ou « pickup ». blocked : on vient d'avoir à prendre, ou l'étal est ouvert.

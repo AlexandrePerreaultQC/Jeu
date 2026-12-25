@@ -388,7 +388,8 @@ func _test_yield() -> void:
 	f.hp = 1e6
 	other.hp = 1e6
 	var loot := _server.sim.loot.size()
-	_server.sim.tick = roundi((_server.sim.gate_time + 300.0) / Rules.TICK)
+	# Portes ouvertes tôt : la première resserre est allongée d'environ 133 s (FINALE_SPEED).
+	_server.sim.tick = roundi((_server.sim.gate_time + 434.0) / Rules.TICK)
 	_server.sim.time = _server.sim.tick * Rules.TICK
 	var events := _run_for(1.0)
 	_check(events.any(func(e: Dictionary) -> bool: return e.t == "yield"), "pas d'annonce du retrait")

@@ -63,7 +63,8 @@ func show_watch(watch: Dictionary, name_text: String, restart: bool) -> void:
 	_health.text = "Vie : %d / %d" % [ceili(watch.hp), roundi(Rules.MAX_HP)]
 	var armor: int = watch.armor
 	_gear.text = "%s%s — %d %s" % [Rules.WEAPONS[watch.weapon].name,
-			"" if armor <= 0 else " — armure %d" % armor, watch.kills,
+			("" if armor <= 0 else " — armure %d" % armor)
+			+ ("" if int(watch.get("boots", 0)) <= 0 else " — bottes %d" % watch.boots), watch.kills,
 			"élimination" if watch.kills < 2 else "éliminations"]
 	var keys := PackedStringArray()
 	if not ally:

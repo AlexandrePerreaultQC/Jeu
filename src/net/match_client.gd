@@ -58,7 +58,7 @@ var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking"
 ## mount_near (sorte de celle qu'on peut monter, "" sinon),
 ## chest_near ({} sans coffre à portée, sinon {owned : l'ouvrir est un vol}),
 ## trade ({} loin d'un marchand, sinon {id, kind, deals}, voir trading.gd)}
-var me := {"hp": 100.0, "armor": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
+var me := {"hp": 100.0, "armor": 0, "boots": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
 		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "kills": 0, "rank": 0, "alive": true,
 		"shield": 0, "stamina": 100.0, "winded": false, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,

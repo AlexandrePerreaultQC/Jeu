@@ -344,6 +344,7 @@ func _equip(f: Fighter, gear: Dictionary) -> void:
 	f.active_slot = 0
 	f.shield = all.shield
 	f.armor = all.armor
+	f.boots = int(all.get("boots", 0))
 	f.arrows = all.arrows
 	f.supplies = all.supplies.duplicate()
 	f.hp = all.hp
