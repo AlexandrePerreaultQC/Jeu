@@ -32,6 +32,8 @@ const CLAIM_FALL := 1.0      ## au-delà, c'est une chute : le trait reste à la
 const CLAIM_STALL_MAX := 3.0 ## secondes de gel du serveur rendues aux joueurs, au plus
 const CLAIM_STALL_TICKS := 20 ## tics pendant lesquels ce temps rendu reste utilisable
 const CLAIM_TRAIL := 80      ## positions gardées entre deux tics
+const CLAIM_TURN := 3.0       ## mètres pardonnés à une vraie volte-face pendant une rafale
+const CLAIM_TURN_REGEN := 0.25 ## mètres de ce pardon rendus par seconde
 const CLAIM_STANDING := 0.5  ## écart au sol en deçà duquel un humain est posé
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const AIR_HEIGHT := 1.5      ## au-dessus du sol : en l'air, pas de roulade
@@ -47,6 +49,7 @@ var rng := RandomNumberGenerator.new()
 var public_seed := 0
 var _match_seed := 0
 var _secret := false ## match_seed est gardé chez l'hôte : voir seed_for
+var _turn := {}     ## id -> pardon de volte-face restant (CLAIM_TURN)
 var _claimed := 0.0  ## distance acceptée d'un humain à ce tic
 var _claimants := {} ## id -> true : sa position vient de lui, sa course se paie au mètre
 var _ran_until := {} ## id -> tic jusqu'auquel ses positions viennent d'une course
@@ -117,6 +120,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_loot_cells.clear()
 	_arrows.clear()
 	_budget.clear()
+	_turn.clear()
 	_footing.clear()
 	_grace.clear()
 	_tired_at.clear()
@@ -608,6 +612,7 @@ func _move(f: Fighter, dt: float) -> void:
 	var hp := f.hp if fighter else Rules.MAX_HP
 	if f.human:
 		_claimed = 0.0
+		_turn[f.id] = minf(_turn.get(f.id, CLAIM_TURN) + CLAIM_TURN_REGEN * dt, CLAIM_TURN)
 		if i.has_claim:
 			i.has_claim = false
 			_claimants[f.id] = true
@@ -836,16 +841,26 @@ func excuse_stall(seconds: float) -> void:
 
 
 ## « aim » : visée au moment de cette position (celle du dernier message sinon).
+## Une position intermédiaire coûte selon la pire des deux visées, la sienne ou la
+## dernière (celle qui sert au combat) : mentir entre deux tics ne fait pas reculer
+## plus vite. Une vraie volte-face dans une rafale est couverte par CLAIM_TURN.
 func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	var dist := Vector2(claim.x - f.pos.x, claim.z - f.pos.z).length()
 	var budget: float = _budget.get(f.id, CLAIM_MARGIN)
+	var forgiven := 0.0
 	# À reculons ou de côté, chaque mètre coûte davantage (la roulade exceptée).
 	# Ni à qui glisse le long d'une paroi : la pente l'emporte, pas ses jambes.
 	# La pente est celle du sol, jamais la hauteur annoncée par le client.
 	if f.roll_left <= 0.0 and f.mount == null and dist > 0.02 \
 			and ground.ground_y(f.pos.x, f.pos.z, f.pos.y) - ground.ground_y(claim.x, claim.z, f.pos.y) \
 					<= dist * CLAIM_SLIDE:
-		dist /= Rules.pace_factor(claim - f.pos, f.intent.aim if aim == Vector3.ZERO else aim)
+		var last := Rules.pace_factor(claim - f.pos, f.intent.aim)
+		var own := last if aim == Vector3.ZERO else Rules.pace_factor(claim - f.pos, aim)
+		if tick <= _grace_until: # après un gel du serveur, la rafale couvre des secondes
+			last = own
+		var worst := minf(own, last)
+		forgiven = minf(dist / worst - dist / own, _turn.get(f.id, CLAIM_TURN))
+		dist = dist / worst - forgiven
 	var limit := IslandData.HALF - 3.9
 	var grace: float = _grace.get(f.id, 0.0) if tick <= _grace_until else 0.0
 	var ok := claim.is_finite() and dist <= budget + grace + 0.001 \
@@ -873,6 +888,7 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 				or ground.homes.on_solid(claim, CLAIM_STANDING):
 			_footing[f.id] = claim.y
 		f.pos = claim
+		_turn[f.id] = _turn.get(f.id, CLAIM_TURN) - forgiven
 		_claimed += dist
 		_budget[f.id] = budget - dist
 		if dist > budget and grace > 0.0:
@@ -1591,5 +1607,6 @@ func drop_human(id: int) -> void:
 	f.human = false
 	f.intent = Fighter.Intent.new()
 	_budget.erase(id)
+	_turn.erase(id)
 	_footing.erase(id)
 	_grace.erase(id)

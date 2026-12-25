@@ -60,6 +60,7 @@ func _run() -> void:
 	_test_finale_pace()
 	_test_claims()
 	_test_claims_combat()
+	_test_trail_aim()
 	_test_run_cost()
 	_test_secret_seed()
 	_test_replay()
@@ -786,6 +787,42 @@ func _test_claims_combat() -> void:
 		_claim(sim, a, a.pos + Vector3(Rules.GUARD_SPEED * Rules.TICK, 0, 0))
 		refusals += int(1 in sim.refused)
 	_check(refusals == 0, "marche garde levée : %d refus" % refusals)
+
+
+## Positions groupées (deux messages par tic) : mentir sur la visée intermédiaire ne fait
+## pas reculer à pleine vitesse ; une vraie volte-face dans une rafale passe.
+func _test_trail_aim() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	_put(sim, a, -30.0, LINE_Z)
+	var step := Rules.RUN_SPEED * Rules.TICK
+	a.intent.run = true
+	var from := a.pos.x
+	var refusals := 0
+	for k in 100: # il recule vers -x en regardant l'ennemi en +x
+		a.intent.trail.append([a.pos + Vector3(-step, 0, 0), Vector3.LEFT])
+		a.intent.aim = Vector3.RIGHT
+		refusals += int(not _claim(sim, a, a.pos + Vector3(-step, 0, 0)))
+		if a.pos.x < -40.0:
+			from += 20.0
+			a.pos.x += 20.0
+	var pace := (from - a.pos.x) / (100.0 * Rules.TICK)
+	_check(refusals > 10 and pace < Rules.RUN_SPEED * 0.85,
+			"recul en mentant sur la visée : %.1f m/s, %d refus" % [pace, refusals])
+	# Honnête : 0,3 s de course en une seule rafale, puis il se retourne.
+	_put(sim, a, -30.0, LINE_Z)
+	sim._budget.erase(a.id)
+	sim._turn.clear()
+	a.intent.aim = Vector3.RIGHT
+	for k in 20:
+		sim.step()
+	for k in 6:
+		a.intent.trail.append([a.pos + Vector3(step * (k + 1), 0, 0), Vector3.RIGHT])
+	var turned := a.pos + Vector3(step * 6, 0, 0)
+	a.intent.aim = Vector3.LEFT
+	sim.refused.clear()
+	_check(_claim(sim, a, turned) and a.pos == turned and not a.id in sim.refused,
+			"volte-face honnête dans une rafale refusée")
 
 
 ## La course se paie au mètre accepté : ni une direction nulle, ni des positions
