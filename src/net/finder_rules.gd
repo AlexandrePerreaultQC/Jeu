@@ -13,6 +13,11 @@ const ADDRESS_RATE := 240.0   ## messages par seconde, toutes connexions d'une a
 const ADDRESS_BURST := 600.0
 const IDLE_MS := 1800000      ## sans recherche ni partie : déconnecté
 const MATCH_MAX_S := 2700.0   ## une partie bloquée libère sa salle
+const ROOMS_PER_ADDRESS_FULL := 1 ## dernière salle libre ou serveur plein : une par adresse
+const IDLE_MATCH_S := 60.0    ## vivant sans bouger ni agir : ne retient plus la salle si on attend
+const PURGE_MS := 60000       ## ménage des tables tenues par adresse
+const BIND_IP := "0.0.0.0"    ## IPv4 seulement : en IPv6, une machine a des milliards d'adresses
+const BOT_DAMAGE := 100       ## % : ici, les bots frappent comme les joueurs (sinon on les devine)
 
 const CODE_LENGTH := 6        ## code de groupe : 30 bits, tirés par Crypto
 const CODE_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" ## 32 signes, sans 0 O 1 I
@@ -37,9 +42,11 @@ const NOTES := {
 	"not_leader": "C'est le chef du groupe qui lance la recherche",
 	"queued": "Serveur chargé : vous partirez dès qu'une place se libère",
 	"too_big": "Ce groupe est trop grand pour une partie de ce serveur",
+	"reclaimed": "Salle libérée pour les joueurs en attente",
 }
 
 ## Noms tirés pour compléter les salles.
+const SURNAME_INITIALS := "ABCDEFGHJKLMNPRSTV" ## « Prénom X. » : lettre au hasard
 const FIRST_NAMES: Array[String] = ["Alex", "Sam", "Julie", "Max", "Léa", "Nico", "Sophie",
 		"Tom", "Émilie", "Kevin", "Manu", "Chloé", "Seb", "Marie", "Hugo", "Sarah", "Félix",
 		"Camille", "Jonathan", "Audrey", "Vincent", "Mélanie", "Olivier", "Noémie", "Gab",

@@ -76,7 +76,7 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_arm_guards()
 	rng.seed = sim.seed_for("faune ajoutée")
 	_place_wildlife(sim, reach, true)
-	rng.seed = hash([sim.data.seed_value, match_seed, "grottes"])
+	rng.seed = sim.seed_for("grottes")
 	_place_caves(sim)
 	rng.state = kept
 	for c in list:

@@ -45,10 +45,10 @@ class Beacon extends RefCounted:
 	var _sent := 0
 	var _by_address := {} ## adresse -> réponses pendant cette seconde
 
-	func listen(port: int, pem: PackedByteArray) -> Error:
+	func listen(port: int, pem: PackedByteArray, bind_ip := "*") -> Error:
 		_reply = MAGIC.to_utf8_buffer() + pem
 		_server.max_pending_connections = 64
-		return _server.listen(port)
+		return _server.listen(port, bind_ip)
 
 	func poll(now: int) -> void:
 		_server.poll()

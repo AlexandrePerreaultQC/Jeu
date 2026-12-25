@@ -33,7 +33,8 @@ static func pick_name(rng: RandomNumberGenerator, taken: Array) -> String:
 		6:
 			out = "Le " + nick
 		7:
-			out = first + " " + first.left(1).to_upper() + "."
+			out = first + " " + FinderRules.SURNAME_INITIALS[rng.randi_range(0,
+					FinderRules.SURNAME_INITIALS.length() - 1)] + "."
 		8:
 			out = nick.to_lower()
 		9:
