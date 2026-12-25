@@ -294,6 +294,8 @@ const SOUNDS := {
 				{"src": "sine", "f": 523.0, "times": 3, "every": 0.38, "len": 0.5, "d": 8.0},
 				{"src": "sine", "f": 1397.0, "times": 3, "every": 0.38, "len": 0.4, "d": 10.0, "gain": 0.7},
 				{"hp": 2000.0, "times": 3, "every": 0.38, "len": 0.05, "d": 80.0, "gain": 0.8}]},
+	"hover": {"volume": -22.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 2, "limit": 1,
+			"len": 0.04, "peak": 0.35, "color": 0.0, "layers": [{"src": "sine", "f": 640.0, "d": 130.0}]},
 	"click": {"volume": -12.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 2,
 			"len": 0.06, "peak": 0.5, "color": 0.0, "layers": [
 				{"src": "sine", "f": [1100.0, 800.0], "d": 90.0},
@@ -427,7 +429,7 @@ const EVENTS := {
 	"guard_break": "guard_break", "headshot": "headshot", "stuck": "arrow_stick",
 	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
 	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
-	"click": "click", "banner": "horn", "takeoff": "wings", "bell": "bell",
+	"click": "click", "hover": "hover", "banner": "horn", "takeoff": "wings", "bell": "bell",
 }
 const MIST_HURT_GAIN := 0.5 ## la brume blesse chaque seconde : en sourdine
 ## Sabots : du plus lent au plus rapide ; « up_to » : vitesse maximale de l'allure,

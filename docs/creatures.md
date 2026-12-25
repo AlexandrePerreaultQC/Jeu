@@ -168,3 +168,12 @@ Pour changer ou ajouter :
 - repaire : `src/world/lair_catalog.gd`.
 
 Tests : `tests/lairs_test.gd`. Images : `tools/capture_lairs.gd`.
+
+## Le convoi
+
+Une fois par partie (réglages « Convoi » et « Départ du convoi »), une charrette et son escorte
+(deux lanciers et un archer, en plus des habitants) vont d'un bourg à un autre par les chemins.
+L'annonce s'affiche et la carte le montre. Toucher à la charrette ou à un garde n'est un crime
+que pour l'escorte, qui défend. Charrette brisée ou escorte tombée : butin riche à terre. Il
+disparaît à destination ou dans la brume. Valeurs : `src/creatures/convoy_catalog.gd` et les
+lignes `cart`, `convoy_guard` de `creature_catalog.gd` ; logique : `convoy.gd`.

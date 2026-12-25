@@ -17,6 +17,7 @@ const ThroneHall := preload("res://src/world/throne_hall.gd")
 const Archery := preload("res://src/creatures/archery.gd")
 const Routine := preload("res://src/creatures/routine_catalog.gd")
 const Leash := preload("res://src/creatures/leash.gd")
+const ConvoyData := preload("res://src/creatures/convoy_catalog.gd")
 
 const FLEE_STEP := 12.0       ## longueur d'une course de fuite
 const FLEE_SECONDS := 4.0
@@ -215,6 +216,8 @@ func _find_foe(c: Creature) -> Fighter:
 		return hitter
 	if temper == "guard":
 		return _nearest(c, Catalog.SEEK_RADIUS, true)
+	if temper == "escort":
+		return _nearest(c, _notice(c), false, _sim.population.convoy.culprits)
 	return _nearest(c, c.stats.close if temper == "defend" else _notice(c))
 
 
@@ -227,14 +230,14 @@ func _recent_hitter(c: Creature) -> Fighter:
 
 
 ## Le combattant le plus proche qu'il remarque.
-func _nearest(c: Creature, reach: float, only_wanted := false) -> Fighter:
+func _nearest(c: Creature, reach: float, only_wanted := false, among: Variant = null) -> Fighter:
 	if only_wanted and not any_wanted:
 		return null
 	var found: Fighter = null
 	var best := INF
 	for f in _sim.fighters_near(c.pos, reach):
 		var gap := c.pos.distance_to(f.pos)
-		if not _engages(c, f):
+		if not _engages(c, f) or (among != null and not among.has(f.id)):
 			continue
 		if gap >= best or (only_wanted and not f.wanted) or c.given_up.get(f.id, 0.0) > _sim.time:
 			continue
@@ -427,6 +430,9 @@ func _stroll(c: Creature) -> void:
 		if c.climb_goal == Vector3.INF:
 			_go(c, c.home)
 		return
+	if c.stats.has("escort"):
+		_march(c)
+		return
 	if c.returning:
 		_return_to_post(c)
 		return
@@ -453,6 +459,17 @@ func _stroll(c: Creature) -> void:
 		if _nav.straight_clear(pos, target):
 			_set_path(c, PackedVector2Array([target]))
 			return
+
+
+## Un garde du convoi suit sa place à côté de la charrette (convoy.gd la déplace).
+func _march(c: Creature) -> void:
+	if _flat(c.pos).distance_to(c.home) > ConvoyData.SLOT_SLACK:
+		_go(c, c.home)
+		return
+	_stop(c)
+	var cart: Creature = _sim.population.convoy.cart
+	if cart != null:
+		c.heading = cart.heading
 
 
 ## Un garde qui a lâché prise regagne son poste, au pas, sans en changer.

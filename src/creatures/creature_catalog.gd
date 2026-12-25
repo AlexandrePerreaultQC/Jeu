@@ -7,7 +7,10 @@ extends RefCounted
 ##   defend  laisse tranquille, mais charge qui vient à moins de `close` ou le frappe ;
 ##   hunter  attaque ce qu'il remarque ;
 ##   meek    habitant paisible : fuit les coups et les hors-la-loi ;
-##   guard   habitant en armes : n'attaque que les hors-la-loi et qui le frappe.
+##   guard   habitant en armes : n'attaque que les hors-la-loi et qui le frappe ;
+##   escort  garde du convoi : n'attaque que qui a touché au convoi.
+## convoy : fait partie du convoi (convoy.gd) ; le frapper n'est un crime que pour l'escorte.
+## driven : pas de cerveau, convoy.gd la déplace. cart : dessinée par view/cart_view.gd.
 ## pace : facteur des vitesses de marche et de course. notice : distance (m) où il remarque.
 ## leash : distance de chez lui où il abandonne. roam : promenade autour de chez lui.
 ## strength : facteur des dégâts de son arme. girth : rayon en plus d'un corps humain.
@@ -170,6 +173,16 @@ const KINDS := {
 			"leash": 23.0, "pursuit": 60.0, "arena": 15.0, "den": 20.0, "keep": 2.5, "tall": 2.6, "girth": 0.45,
 			"figure": "knight",
 			"drops": [["shield", "", 3, 1.0], ["armor", "", 3, 1.0], ["potion", "", 1, 1.0]]},
+
+	# Le convoi (convoy.gd) : sa charrette et ses gardes, en plus, le temps de l'événement.
+	"cart": {"name": "la charrette du convoi", "temper": "tame", "convoy": true, "driven": true,
+			"cart": true, "hp": 320.0, "pace": 1.0, "notice": 0.0, "roam": 0.0, "leash": 0.0,
+			"tall": 1.6, "girth": 0.8, "drops": []},
+	"convoy_guard": {"name": "un garde du convoi", "temper": "escort", "resident": true,
+			"convoy": true, "escort": true, "hp": 85.0, "pace": 1.0, "notice": 26.0, "weapon": "spear",
+			"armor": 1, "strength": 0.6, "grace": 0.5, "block": 0.25, "roam": 0.0, "leash": 40.0,
+			"drops": [["weapon", "spear", 0, 0.7], ["armor", "", 2, 0.5], ["bandage", "", 1, 0.5]],
+			"look": {"tunic": Color(0.16, 0.34, 0.24), "hat": "kettle"}},
 
 	"lord": {"name": "le seigneur du château", "temper": "hunter", "resident": true, "boss": true,
 			"fallen": "Le seigneur du château est tombé !",

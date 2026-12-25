@@ -74,7 +74,9 @@ Ajout suivant :
 8. Tests de performance.
 9. Tests de sécurité.
 
-Non retenus pour l'instant (les équipes l'ont été depuis, en mode Duo) : artisanat, pièges, clés du château, mercenaires, convois, barques.
+Non retenus pour l'instant (les équipes l'ont été depuis, en mode Duo) : artisanat, pièges, clés du château, mercenaires, barques. (Le convoi à attaquer a été demandé et fait depuis.)
+
+À corriger : les bots tirent mal à l'arc en forte pente (vu en déplaçant les départs ; tests/bots_test.gd juge le tir sur terrain plat).
 
 ## Tâches mises de côté
 

@@ -32,7 +32,7 @@ const Ambience := preload("res://src/view/ambience.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
 const WildlifeView := preload("res://src/view/wildlife_view.gd")
 const Weather := preload("res://src/world/weather.gd")
-const ModeMenu := preload("res://src/ui/mode_menu.gd")
+const MainMenu := preload("res://src/ui/main_menu.gd")
 const Crown := preload("res://src/game/crown.gd")
 const Spectator := preload("res://src/player/spectator.gd")
 const Records := preload("res://src/game/records.gd")
@@ -61,7 +61,7 @@ var player: Player
 var mode := Mode.OFFLINE
 var match_mode := Rules.DEFAULT_MODE ## hors ligne : clé de Rules.MODES
 var ask_mode := false ## montrer l'écran de départ (les outils peuvent le demander)
-var _menu: CanvasLayer
+var _menu: MainMenu
 var training := false ## entraînement (docs/entrainement.md), hors ligne seulement
 var first_time := false ## tout premier lancement : l'entraînement est mis en avant
 var _training_panel: TrainingPanel
@@ -200,36 +200,37 @@ func _ready() -> void:
 		new_island(seed_value)
 
 
-## Écran de départ.
+## Écran de départ (main_menu.gd). Ici, seulement ce que font ses boutons.
 func _show_menu(seed_value: int) -> void:
 	_start_seed = seed_value
 	_loading.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_menu = CanvasLayer.new()
-	_menu.layer = 8
+	_menu = MainMenu.new()
 	add_child(_menu)
-	var back := ColorRect.new()
-	back.color = Color(0.07, 0.11, 0.16)
-	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_menu.add_child(back)
-	var centre := CenterContainer.new()
-	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_menu.add_child(centre)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	centre.add_child(box)
-	for line: Array in [["Battle royale sur l'île", 56], ["Choisissez votre mode de jeu", 26]]:
-		var label := Label.new()
-		label.text = line[0]
-		label.add_theme_font_size_override("font_size", line[1])
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(label)
-	var choice := ModeMenu.new()
-	box.add_child(choice)
-	choice.setup(30, 420.0, false, [[TrainingServer.MODE, "Entraînement"]])
+	_menu.hovered.connect(_sound.hover)
+	_menu.setup([
+			[_plain(Wardrobe.BUTTON_TEXT, "Personnage"), "P", _show_wardrobe],
+			[_plain(ChallengePanel.BUTTON_TEXT), "J", _show_challenges],
+			[SettingsPanel.BUTTON_TEXT, "", _show_match_settings],
+			[_plain(ControlsPanel.BUTTON_TEXT), Controls.MENU_LABEL, _controls_panel.open]],
+			[["Héberger en réseau", "H", show_network_form.bind(true)],
+			["Rejoindre une partie", "N", show_network_form.bind(false)]],
+			[[TrainingServer.MODE, "Entraînement"]])
+	_menu.add_option(_plain(SoundPanel.BUTTON_TEXT), "O", _show_sound)
+	_add_display_buttons(_menu.options)
+	var speech := _menu.add_option(TalkSettings.label(talk), "", func() -> void:
+		talk = TalkSettings.next(talk)
+		if _keep_saves:
+			TalkSettings.save_choice(talk))
+	speech.pressed.connect(func() -> void: speech.text = TalkSettings.label(talk))
+	_menu.dress_options()
+	_menu.cover([_challenge_panel, _wardrobe, _sound_panel, _controls_panel, _settings_panel]
+			as Array[CanvasLayer])
+	_menu.backdrop.apply_quality(quality)
 	if first_time:
-		_put_forward(box, choice.buttons[TrainingServer.MODE])
-	choice.chosen.connect(func(key: String) -> void:
+		_menu.put_forward(TrainingServer.MODE,
+				"Première fois ? L'entraînement montre tout en quelques minutes (touche 3).")
+	_menu.chosen.connect(func(key: String) -> void:
 		_menu.queue_free()
 		_menu = null
 		first_time = false
@@ -239,65 +240,11 @@ func _show_menu(seed_value: int) -> void:
 		if not training:
 			match_mode = key
 		new_island(seed_value))
-	var dress := Button.new()
-	dress.text = Wardrobe.BUTTON_TEXT
-	dress.add_theme_font_size_override("font_size", 24)
-	dress.custom_minimum_size = Vector2(420, 52)
-	dress.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	dress.focus_mode = Control.FOCUS_NONE
-	dress.pressed.connect(_show_wardrobe)
-	box.add_child(dress)
-	var list := Button.new()
-	list.text = ChallengePanel.BUTTON_TEXT
-	list.add_theme_font_size_override("font_size", 24)
-	list.custom_minimum_size = Vector2(420, 52)
-	list.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	list.focus_mode = Control.FOCUS_NONE
-	list.pressed.connect(_show_challenges)
-	box.add_child(list)
-	for entry: Array in [["H · Héberger en réseau", true], ["N · Rejoindre une partie", false]]:
-		var net := Button.new()
-		net.text = entry[0]
-		net.add_theme_font_size_override("font_size", 24)
-		net.custom_minimum_size = Vector2(420, 52)
-		net.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		net.focus_mode = Control.FOCUS_NONE
-		net.pressed.connect(show_network_form.bind(entry[1]))
-		box.add_child(net)
-	var settings := HBoxContainer.new() # côte à côte : tout doit tenir à l'écran
-	settings.add_theme_constant_override("separation", 14)
-	settings.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(settings)
-	for entry: Array in [[SoundPanel.BUTTON_TEXT, _show_sound],
-			[ControlsPanel.BUTTON_TEXT, _controls_panel.open]]:
-		var button := Button.new()
-		button.text = entry[0]
-		button.add_theme_font_size_override("font_size", 24)
-		button.custom_minimum_size = Vector2(303, 52)
-		button.focus_mode = Control.FOCUS_NONE
-		button.pressed.connect(entry[1])
-		settings.add_child(button)
-	_add_display_buttons(box)
-	var rules := Button.new()
-	rules.text = SettingsPanel.BUTTON_TEXT
-	rules.add_theme_font_size_override("font_size", 24)
-	rules.focus_mode = Control.FOCUS_NONE
-	rules.pressed.connect(_show_match_settings)
-	settings.add_child(rules)
-	for button: Button in settings.get_children():
-		button.custom_minimum_size = Vector2(303, 52)
-	var speech := Button.new()
-	speech.text = TalkSettings.label(talk)
-	speech.add_theme_font_size_override("font_size", 24)
-	speech.custom_minimum_size = Vector2(420, 52)
-	speech.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	speech.focus_mode = Control.FOCUS_NONE
-	speech.pressed.connect(func() -> void:
-		talk = TalkSettings.next(talk)
-		speech.text = TalkSettings.label(talk)
-		if _keep_saves:
-			TalkSettings.save_choice(talk))
-	box.add_child(speech)
+
+
+## « P · Personnaliser » devient « Personnaliser » (le raccourci s'affiche à part).
+static func _plain(text: String, instead := "") -> String:
+	return instead if instead != "" else text.get_slice(" · ", 1)
 
 
 ## « Affichage » (le profil) et, à côté, « Ombres » : gardés ensemble (display_settings.gd).
@@ -326,7 +273,9 @@ func _add_display_buttons(box: VBoxContainer) -> void:
 			DisplaySettings.save_choice(quality, DisplaySettings.PATH, shadows)
 	display.pressed.connect(func() -> void:
 		quality = DisplaySettings.next(quality)
-		keep.call())
+		keep.call()
+		if _menu != null:
+			_menu.backdrop.apply_quality(quality))
 	shade.pressed.connect(func() -> void:
 		shadows = DisplaySettings.toggle_shadows(quality, shadows)
 		keep.call())
@@ -693,24 +642,6 @@ func _on_look_changed(chosen: Dictionary) -> void:
 	if session != null and not session.in_match:
 		session.set_profile(session.players[session.me].name if session.me >= 0 else "",
 				Cosmetics.encode(look))
-
-
-## Au tout premier lancement : le bouton de l'entraînement en doré, avec un mot.
-func _put_forward(box: VBoxContainer, button: Button) -> void:
-	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
-		button.add_theme_color_override(state, Color(1.0, 0.82, 0.30))
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.20, 0.17, 0.08)
-	style.border_color = Color(1.0, 0.82, 0.30)
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(4)
-	button.add_theme_stylebox_override("normal", style)
-	var hint := Label.new()
-	hint.text = "Première fois ? L'entraînement montre tout en quelques minutes (touche 3)."
-	hint.add_theme_font_size_override("font_size", 22)
-	hint.add_theme_color_override("font_color", Color(1.0, 0.82, 0.30))
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(hint)
 
 
 ## Quitte l'entraînement pour l'écran de départ.

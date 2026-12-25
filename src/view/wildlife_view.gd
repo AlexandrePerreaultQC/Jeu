@@ -7,6 +7,7 @@ extends Node3D
 ## Les lieux ne dépendent que du numéro de l'île. Un MultiMesh par forme, seulement autour
 ## de la caméra.
 
+const VillageLife := preload("res://src/view/village_life.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
@@ -64,6 +65,9 @@ func setup(data: IslandData, client: MatchClient, player: Node3D, sky: Node = nu
 	_place_birds(rng)
 	_place_insects(rng)
 	_build_nodes()
+	var yards := VillageLife.new() # poules, chiens et linge des cours
+	add_child(yards)
+	yards.setup(data, client, player, _display)
 
 
 func _process(delta: float) -> void:

@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Cliquer sur une touche, puis appuyer sur la nouvelle touche ou le nouveau bouton de
 ## souris. Échap annule, Suppr vide la case. F2 ou Échap ferment l'écran.
 
+const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Controls := preload("res://src/player/controls.gd")
 
 signal closed
@@ -16,7 +17,7 @@ const ROW_HEIGHT := 31.0
 const NAME_WIDTH := 300.0
 const KEY_WIDTH := 190.0
 
-const BACK := Color(0.07, 0.11, 0.16)
+const BACK := MenuTheme.BACK
 const TEXT := Color(0.96, 0.95, 0.90)
 const FADED := Color(0.72, 0.71, 0.68)
 const GOLD := Color(1.0, 0.82, 0.30)
@@ -41,6 +42,7 @@ func _ready() -> void:
 	back.color = BACK
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	back.mouse_filter = Control.MOUSE_FILTER_STOP
+	back.theme = MenuTheme.theme()
 	add_child(back)
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

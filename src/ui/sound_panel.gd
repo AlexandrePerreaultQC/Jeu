@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Écran « Son », par-dessus l'écran de départ : un curseur par bus et la coupure du son.
 ## La liste vient de sound_settings.gd. Touche O ou Échap pour fermer.
 
+const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Settings := preload("res://src/audio/sound_settings.gd")
 
 signal changed(values: Dictionary) ## à chaque mouvement d'un curseur
@@ -13,7 +14,7 @@ const MUTE_TEXT := "Couper le son"
 const MUTED_TEXT := "Son coupé : rétablir"
 const WIDTH := 640.0
 
-const BACK := Color(0.07, 0.11, 0.16)
+const BACK := MenuTheme.BACK
 const TEXT := Color(0.96, 0.95, 0.90)
 const FADED := Color(0.72, 0.71, 0.68)
 
@@ -33,6 +34,7 @@ func _ready() -> void:
 	back.color = BACK
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	back.mouse_filter = Control.MOUSE_FILTER_STOP
+	back.theme = MenuTheme.theme()
 	add_child(back)
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
