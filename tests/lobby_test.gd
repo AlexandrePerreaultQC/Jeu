@@ -134,6 +134,7 @@ func _run() -> void:
 		return
 	_test_lobby()
 	_test_hostile_lobby()
+	_test_chosen_id()
 	_test_profiles_and_kick()
 	_test_client_checks()
 	_test_match()
@@ -201,6 +202,21 @@ func _test_lobby() -> void:
 	host.send({"k": "mode", "v": "triche"})
 	host.send({"k": "mode", "v": "duo"})
 	_check(_wait(func() -> bool: return bob.mode == "duo" and _room.mode == "duo"), "mode duo non transmis")
+
+
+## Un numéro de pair négatif choisi par le client : coupé à l'arrivée.
+func _test_chosen_id() -> void:
+	var before := _room.members.size()
+	var odd := ENetConnection.new()
+	odd.create_host(1)
+	odd.connect_to_host("127.0.0.1", _port, 0, -5)
+	var seen := {"cut": false}
+	_check(_wait(func() -> bool:
+		if odd.service()[0] == ENetConnection.EVENT_DISCONNECT:
+			seen.cut = true
+		return seen.cut), "un numéro de pair négatif n'est pas coupé")
+	_check(_room.members.size() == before, "le pair négatif a changé la salle")
+	odd.destroy()
 
 
 func _test_hostile_lobby() -> void:

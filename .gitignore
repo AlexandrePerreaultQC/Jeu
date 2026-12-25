@@ -3,3 +3,7 @@ build/
 captures/
 *.tmp
 __pycache__/
+*.pem
+*.key
+serveur.crt
+serveur.txt

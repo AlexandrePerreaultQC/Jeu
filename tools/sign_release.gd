@@ -17,8 +17,10 @@ func _initialize() -> void:
 
 ## La clé privée reste hors du dépôt, qui est public.
 func _new_key(path: String) -> int:
-	if FileAccess.file_exists(path) or ProjectSettings.globalize_path("res://") in path.get_base_dir() + "/":
-		printerr("ÉCHEC : ce fichier existe déjà ou se trouve dans le dépôt")
+	var root := ProjectSettings.globalize_path("res://").simplify_path() + "/"
+	if not path.is_absolute_path() or FileAccess.file_exists(path) \
+			or ProjectSettings.globalize_path(path).simplify_path().begins_with(root):
+		printerr("ÉCHEC : donner un chemin complet, hors du dépôt, d'un fichier qui n'existe pas")
 		return 1
 	var key := Crypto.new().generate_rsa(3072)
 	if key.save(path) != OK:

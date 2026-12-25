@@ -65,6 +65,10 @@ func begin(match_server: RefCounted) -> void:
 
 
 func _on_connected(id: int) -> void:
+	# Le numéro est choisi par le client, et un négatif voudrait dire « tous les autres ».
+	if id < 2:
+		_peer.disconnect_peer(id, true)
+		return
 	var peer := _peer.get_peer(id)
 	Wire.tune(peer)
 	var address := peer.get_remote_address()
