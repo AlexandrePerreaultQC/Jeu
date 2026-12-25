@@ -11,6 +11,7 @@ const Rules := preload("res://src/game/rules.gd")
 ## format : « int », « time » (secondes), « meters » ou « percent » (of : [réussis, essais]).
 ## event : type d'événement compté ; who : sa clé qui nomme le combattant ; flag : clé qui
 ## doit y être vraie. Sans « event », la valeur est ajoutée dans le code (voir à droite).
+## match : valeurs que l'événement doit porter.
 ## melee : seulement si la cause est une arme de mêlée ; place : seulement un coffre de ce
 ## lieu (place_catalog.gd). feat : envoyé au joueur pour ses défis (challenges.gd), même
 ## sans être affiché.
@@ -36,6 +37,9 @@ const STATS := {
 	"cabin_chests": {"feat": true, "event": "opened", "who": "id", "place": "cabin"},
 	"sawmill_chests": {"feat": true, "event": "opened", "who": "id", "place": "sawmill"},
 	"unseen_thefts": {"feat": true},                                  # Population.theft
+	"mace_kills": {"feat": true, "event": "died", "who": "by", "match": {"cause": "mace"}},
+	"foxes": {"feat": true, "event": "slain", "who": "by", "match": {"kind": "fox"}},
+	"hunter_chests": {"feat": true, "event": "opened", "who": "id", "place": "hunter_camp"},
 	"crowns_taken": {"feat": true, "event": "crown", "who": "id"},
 }
 
@@ -59,6 +63,8 @@ static func read(sim: RefCounted) -> void:
 			var stat: Dictionary = STATS[key]
 			if stat.get("event") != e.t or (stat.has("flag") and not e.get(stat.flag, false)):
 				continue
+			if stat.has("match") and not _matches(e, stat.match):
+				continue
 			if stat.has("melee") and not _is_melee(e.get("cause", "")):
 				continue
 			if stat.has("place") and _chest_place(sim, e.chest) != stat.place:
@@ -66,6 +72,13 @@ static func read(sim: RefCounted) -> void:
 			var id: int = e.get(stat.who, 0)
 			if _is_fighter(sim, id):
 				add(sim.fighters[id - 1], key)
+
+
+static func _matches(e: Dictionary, wanted: Dictionary) -> bool:
+	for key: String in wanted:
+		if e.get(key) != wanted[key]:
+			return false
+	return true
 
 
 static func _is_fighter(sim: RefCounted, id: int) -> bool:

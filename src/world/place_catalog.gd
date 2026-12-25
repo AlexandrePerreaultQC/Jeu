@@ -139,4 +139,18 @@ const PLACES := {
 		"loot": {"each": [], "random": 0, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [2, 3],
 				"chest_sector": 1},
 	},
+	# Petit et fréquent entre la plage et l'arrière-pays : de quoi s'armer en chemin.
+	"hunter_camp": {
+		"name": "Bivouac de chasseur", "count": 4,
+		"late": true,
+		"buildings": [["hunter_camp", Vector2.ZERO, 0.0],
+				["rack", Vector2(-4.8, 0.5), 1.57], ["firewood", Vector2(4.6, -0.5), 1.57]],
+		"pad": Vector2(12.0, 9.0),
+		"zones": [[0.10, 0.27], [0.27, 0.50]],
+		"gap": {"village": 40.0, "road": 9.0, "river": 12.0, "spawn": 45.0, "castle": 210.0, "place": 88.0},
+		"height": [1.5, 80.0], "slope": 0.19, "forest": true, "clear": 9.0,
+		"loot": {"each": [["weapon", "bow", Rules.WEAPON_ARROWS]], "random": 0,
+				"items": [["weapon", "bow", Rules.WEAPON_ARROWS]], "yard": [], "chest": [1, 2],
+				"chest_items": [["food", "", 1], ["arrows", "", Rules.ARROW_BUNDLE], ["weapon", "dagger", 0]]},
+	},
 }

@@ -233,6 +233,23 @@ const BASE := {
 		],
 		"spots": [Vector2(-1.2, 0.0), Vector2(1.2, 1.4), Vector2(0.0, -2.6), Vector2(-0.6, 3.0)],
 	},
+	# Bivouac de chasseur : une tente, un petit feu, une caisse et un coffre.
+	"hunter_camp": {
+		"floor": "earth",
+		"size_min": Vector3(7.2, 3.0, 7.2), "size_max": Vector3(7.2, 3.0, 7.2),
+		"wall": 0.3, "door_at": 0.0, "door_w": 4.0, "door_h": 2.4,
+		"floor_color": Color(0.40, 0.36, 0.20), "map_color": Color(0.20, 0.34, 0.14),
+		"blocks": [
+			["tent", -3.0, -3.0, -0.4, -1.0],
+			["wood", -3.0, 0.4, -2.7, 2.6, 0.9],
+		],
+		"furniture": [
+			["campfire", Vector2.ZERO, Vector2(1.5, 0.6), Vector3(0.9, 0.4, 0.9)],
+			["chest", Vector2.ZERO, Vector2(1.4, -2.6), Vector3(0.9, 0.55, 0.6)],
+			["crate", Vector2.ZERO, Vector2(2.5, -2.6), Vector3(0.7, 0.6, 0.7)],
+		],
+		"spots": [Vector2(-1.1, 0.4), Vector2(0.2, -1.0), Vector2(-0.6, 1.3)],
+	},
 	# Un campement à ciel ouvert : une tente, un feu, un coffre.
 	"outpost": {
 		"floor": "earth",

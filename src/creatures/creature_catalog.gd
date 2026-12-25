@@ -38,6 +38,9 @@ const KINDS := {
 	"rabbit": {"name": "un lapin", "temper": "shy", "hp": 8.0, "pace": 1.12, "notice": 13.0,
 			"roam": 14.0, "leash": 90.0, "tall": 0.4, "girth": 0.0,
 			"drops": [["food", "", 1, 1.0]]},
+	"fox": {"name": "un renard", "temper": "shy", "hp": 22.0, "pace": 1.25, "notice": 18.0,
+			"roam": 22.0, "leash": 130.0, "tall": 0.65, "girth": 0.1,
+			"drops": [["food", "", 1, 1.0]]},
 	"deer": {"name": "un cerf", "temper": "shy", "hp": 40.0, "pace": 1.2, "notice": 26.0,
 			"roam": 25.0, "leash": 160.0, "tall": 1.5, "girth": 0.25,
 			"drops": [["food", "", 1, 1.0], ["food", "", 1, 0.5]]},
@@ -229,6 +232,7 @@ const WILDLIFE: Array[Dictionary] = [
 	{"kind": "horse", "groups": 6, "size": [1, 2], "from": 0.27, "to": 0.55},
 	{"kind": "courser", "groups": 3, "size": [1, 1], "from": 0.55, "to": 1.0},
 	{"kind": "warhorse", "groups": 3, "size": [1, 1], "from": 0.55, "to": 1.0},
+	{"kind": "fox", "groups": 9, "size": [1, 2], "from": 0.05, "to": 0.32},
 ]
 const DANGEROUS: Array[String] = ["defend", "hunter"] ## caractères tenus loin des départs
 const WILD_VILLAGE_GAP := 25.0   ## écart entre un animal et un village
