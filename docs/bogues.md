@@ -36,8 +36,9 @@ Pour l'allumer, avec l'accord d'Alexandre :
 
 1. Un dépôt GitHub privé pour les fiches, et une clé GitHub « fine-grained » limitée à ce dépôt,
    avec le seul droit « Issues : read and write ». Ne jamais l'écrire dans ce dépôt ni dans un message.
-2. Un compte Cloudflare. Mettre le nom du dépôt privé dans `wrangler.toml` (sans le commiter).
-3. Dans `tools/relais-bogues` : `npx wrangler login`, `npx wrangler secret put CLE_GITHUB`, puis
-   `npx wrangler deploy` (wrangler 4.36 ou plus). Vérifier que les limiteurs sont acceptés par le
-   palier gratuit : la documentation ne le dit pas.
-4. Mettre l'adresse obtenue dans `RELAY_URL`, envoyer un vrai rapport, puis livrer.
+2. Sur Cloudflare, « Workers & Pages » : créer un Worker « Hello World », remplacer son code par
+   `relais.mjs`, puis ajouter dans « Variables and Secrets » `DEPOT` (compte/nom) et le secret
+   `CLE_GITHUB`.
+3. Mettre l'adresse du Worker dans `RELAY_URL`, envoyer un vrai rapport, puis livrer.
+
+La clé expire à la date choisie : l'envoi répondra alors « impossible » jusqu'à son remplacement.
