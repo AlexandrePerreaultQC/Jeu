@@ -28,7 +28,7 @@ const OFF := "non"
 ## portée des ombres ; « shadow_atlas » : côté en points de leur image (puissance de 2,
 ## 4096 est la valeur de Godot). Distances en mètres ; « scale » : part de la
 ## résolution à laquelle la 3D est calculée ; « facade_range » : au-delà, façades et toits unis ;
-## « tree_near » : feuillage détaillé des arbres jusque-là au moins (même silhouette ensuite) ;
+## « tree_near » : feuillage détaillé des arbres jusque-là au moins (0 : jamais ; même silhouette) ;
 ## « interior_range » : au-delà, ni lames de plancher, ni charpente, ni meubles ; « dressing_range » :
 ## au-delà, ni terre battue, ni dalles, ni bannières au sol des bourgs et de la cour.
 ## « fill_light » : lumière d'appoint sans ombre (sky_settings.gd).
@@ -53,7 +53,7 @@ const PRESETS := {
 			"yard_animals": true, "laundry": true},
 	"leger": {"name": "léger (PC modeste)", "shadows": true, "msaa": Viewport.MSAA_4X, "shadow_splits": 1, "shadow_range": 70.0, "shadow_atlas": 4096, "scale": 0.75,
 			"facade_range": 70.0, "fill_light": false, "water_detail": false, "surface_detail": false, "interior_range": 40.0, "dressing_range": 90.0,
-			"tree_near": 60.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
+			"tree_near": 0.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0,
 			"light_range": 220.0, "house_lamps": 0, "hall_lamps": 0,
 			"outdoor_lights": 0, "outdoor_light_range": 0.0,
@@ -66,7 +66,7 @@ const PRESETS := {
 	"minimal": {"name": "minimal (PC très faible)", "shadows": true, "msaa": Viewport.MSAA_DISABLED,
 			"shadow_splits": 1, "shadow_range": 70.0, "shadow_atlas": 1024, "scale": 0.6,
 			"facade_range": 40.0, "fill_light": false, "water_detail": false, "surface_detail": false, "interior_range": 40.0, "dressing_range": 60.0,
-			"tree_near": 60.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
+			"tree_near": 0.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0,
 			"light_range": 220.0, "house_lamps": 0, "hall_lamps": 0,
 			"outdoor_lights": 0, "outdoor_light_range": 0.0,

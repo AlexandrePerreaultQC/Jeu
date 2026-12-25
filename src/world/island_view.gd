@@ -1146,7 +1146,8 @@ func _build_vegetation() -> void:
 	for kind: String in ["oak", "pine", "palm", "rock"]:
 		meshes[kind] = [_tree_mesh(kind, 0), _tree_mesh(kind, 1), _tree_mesh(kind, 2)]
 	# Bornes des trois formes ; palmiers et rochers n'en ont que deux.
-	var reach := [0.0, display.tree_near + PROP_CHUNK * 0.71, display.tree_detail, 0.0]
+	var fine: bool = display.tree_near > 0.0
+	var reach := [0.0, display.tree_near + PROP_CHUNK * 0.71 if fine else 0.0, display.tree_detail, 0.0]
 	var trunk_shapes := {}
 	for key: Array in groups:
 		var kind: String = key[0]
@@ -1157,7 +1158,7 @@ func _build_vegetation() -> void:
 			centre.y += t.pos.y / list.size()
 		var two: bool = kind == "palm" or kind == "rock"
 		for level in 3:
-			if two and level == 1:
+			if (two and level == 1) or (not two and level == 0 and not fine):
 				continue
 			var multi := MultiMesh.new()
 			multi.transform_format = MultiMesh.TRANSFORM_3D
