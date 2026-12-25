@@ -3,6 +3,7 @@ extends RefCounted
 ## juste avant le pas du combattant.
 
 const Rules := preload("res://src/game/rules.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const Weather := preload("res://src/world/weather.gd")
@@ -226,7 +227,8 @@ func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
 	_error = deg_to_rad(sim.rng.randf_range(3.0, 7.0))
 	_strafe = 1.0 if sim.rng.randf() < 0.5 else -1.0
 	_patrol = sim.rng.randi_range(0, 7)
-	_skill = sim.rng.randf()
+	_skill = clampf(sim.rng.randf()
+			+ (MatchSettings.value(sim.data.settings, "bot_skill") - 50) / 50.0, 0.0, 1.0)
 	_combo_max = sim.rng.randi_range(2, 4)
 	_anchor = _flat(f.pos)
 	_anchor_time = sim.time
@@ -323,7 +325,7 @@ func on_attack(sim: MatchSim, other: Fighter, weapon: String, released := false)
 	if to.length() > 0.05 and aim.length() > 0.01 \
 			and absf(aim.angle_to(to)) > deg_to_rad(float(stats.angle) + 15.0):
 		return
-	if not _sees(other) or sim.time < Rules.TRUCE:
+	if not _sees(other) or sim.time < sim.truce:
 		return
 	decisions.swings += 1
 	var guard := lerpf(0.30, 0.55, _skill)
@@ -351,7 +353,7 @@ func on_release(sim: MatchSim, other: Fighter, weapon: String) -> void:
 ## Une flèche part (événement « arrow ») : on ne réagit qu'à celles qui viennent
 ## de loin, droit sur soi.
 func on_arrow(sim: MatchSim, other: Fighter, from: Vector3, dir: Vector3, speed: float) -> void:
-	if other == f or Fighter.allied(f, other) or _defence != Defence.NONE or sim.time < Rules.TRUCE:
+	if other == f or Fighter.allied(f, other) or _defence != Defence.NONE or sim.time < sim.truce:
 		return
 	# La flèche tombe : on ne juge que sa course vue d'en haut.
 	var flat := _flat(dir).normalized()
@@ -643,7 +645,7 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 		return
 
 	# 3. Le combat.
-	if _enemy != null and sim.time >= Rules.TRUCE - 1.0 and not team.strayed(sim, f):
+	if _enemy != null and sim.time >= sim.truce - 1.0 and not team.strayed(sim, f):
 		_fight(sim, nav, pos, gap)
 		return
 
@@ -716,7 +718,7 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 func _safe_radius(sim: MatchSim, pos: Vector2) -> float:
 	var lead := clampf((pos.length() - float(sim.mist.next_radius))
 			/ (RUN_PACE * Rules.hurt_pace(f.hp)) + 20.0, 20.0, 220.0)
-	var future: Dictionary = Rules.mist_at(sim.time + lead, sim.gate_time)
+	var future: Dictionary = Rules.mist_at(sim.time + lead, sim.gate_time, sim.data.settings)
 	var radius: float = minf(future.radius, sim.mist.radius)
 	return maxf(radius - MIST_MARGIN, minf(SAFE_FLOOR, radius - MIST_EDGE))
 
@@ -770,7 +772,7 @@ func _shed_instrument() -> void:
 
 ## Quelqu'un joue de la musique pas loin : elle le trahit, on va voir comme pour un combat.
 func _listen(sim: MatchSim) -> void:
-	if team.leader != null or not _armed() or sim.time < Rules.TRUCE:
+	if team.leader != null or not _armed() or sim.time < sim.truce:
 		return
 	var best := Rules.MUSIC_BOT_HEARING
 	for other in sim.fighters_near(f.pos, Rules.MUSIC_BOT_HEARING):
@@ -834,7 +836,7 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 		found = help
 	if found != _enemy:
 		_enemy = found
-		_spotted = maxf(sim.time, Rules.TRUCE)
+		_spotted = maxf(sim.time, sim.truce)
 		_engaged = -1.0
 	_enemy_seen = found != null
 
@@ -1628,7 +1630,7 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 		# La hauteur compte : un coup à plat depuis un talus toucherait la tête.
 		aim = aim.rotated(Vector3.UP, _aim_noise.x)
 	intent.aim = aim
-	if sim.time < Rules.TRUCE or sim.time - _spotted < _reaction:
+	if sim.time < sim.truce or sim.time - _spotted < _reaction:
 		return
 	var can: bool
 	if shot:

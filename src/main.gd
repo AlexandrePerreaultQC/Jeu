@@ -14,6 +14,8 @@ const Interaction := preload("res://src/player/interaction.gd")
 const ControlsPanel := preload("res://src/ui/controls_panel.gd")
 const Hud := preload("res://src/ui/hud.gd")
 const Rules := preload("res://src/game/rules.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
+const SettingsPanel := preload("res://src/ui/match_settings_panel.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const LocalLink := preload("res://src/net/local_link.gd")
@@ -75,6 +77,9 @@ var quality := DisplaySettings.DEFAULT ## clé de DisplaySettings.PRESETS
 var shadows := DisplaySettings.AUTO ## choix des ombres (DisplaySettings.AUTO, ON ou OFF)
 var talk := TalkSettings.DEFAULT ## clé de TalkSettings.MODES
 var _next := NextMatch.new() ## la partie suivante, préparée d'avance
+var _next_settings := {}     ## les réglages avec lesquels elle l'a été
+var match_settings := MatchSettings.defaults() ## réglages de la prochaine partie
+var _settings_panel: SettingsPanel
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
 var room: Room          ## en réseau, chez l'hôte seulement
@@ -135,6 +140,9 @@ func _ready() -> void:
 	_controls_panel = ControlsPanel.new()
 	add_child(_controls_panel)
 	_controls_panel.closed.connect(_on_controls_closed)
+	_settings_panel = SettingsPanel.new()
+	add_child(_settings_panel)
+	_settings_panel.changed.connect(_on_settings_changed)
 	var seed_value := _random_seed()
 	var address := ""
 	var code := ""
@@ -172,6 +180,7 @@ func _ready() -> void:
 	upnp_enabled = upnp_enabled or _keep_saves
 	if _keep_saves:
 		Controls.load_saved()
+		_load_match_settings()
 		crown_memory = Crown.load_memory()
 		records = Records.load_records()
 		challenges = Challenges.load_state()
@@ -269,6 +278,14 @@ func _show_menu(seed_value: int) -> void:
 		button.pressed.connect(entry[1])
 		settings.add_child(button)
 	_add_display_buttons(box)
+	var rules := Button.new()
+	rules.text = SettingsPanel.BUTTON_TEXT
+	rules.add_theme_font_size_override("font_size", 24)
+	rules.focus_mode = Control.FOCUS_NONE
+	rules.pressed.connect(_show_match_settings)
+	settings.add_child(rules)
+	for button: Button in settings.get_children():
+		button.custom_minimum_size = Vector2(303, 52)
 	var speech := Button.new()
 	speech.text = TalkSettings.label(talk)
 	speech.add_theme_font_size_override("font_size", 24)
@@ -360,6 +377,7 @@ func _open_lobby_screen() -> void:
 	lobby.start_requested.connect(func() -> void: session.send({"k": "start"}))
 	lobby.kick_requested.connect(func(id: int) -> void: session.send({"k": "kick", "id": id}))
 	lobby.wardrobe_requested.connect(_show_wardrobe)
+	lobby.settings_requested.connect(_show_match_settings)
 	lobby.left.connect(leave_network)
 
 
@@ -376,6 +394,8 @@ func host_game(player_name: String, port := NetRules.DEFAULT_PORT) -> void:
 				% [port, port + NetRules.CERT_PORT_OFFSET])
 		return
 	room = opened
+	_load_match_settings()
+	room.set_fighters(MatchSettings.value(match_settings, "players"))
 	_room_port = port
 	_invite = {"secret": secret, "print": identity.print, "typed": "", "wrong": ""}
 	if upnp_enabled:
@@ -511,7 +531,7 @@ func _on_lobby_changed() -> void:
 		_leave_match()
 	lobby.visible = true
 	lobby.show_room(session.players, session.me, session.mode,
-			_room_port if room != null else 0)
+			_room_port if room != null else 0, session.fighters)
 	_show_invite()
 
 
@@ -535,6 +555,7 @@ func leave_network(why := "") -> void:
 	if session != null:
 		session.close()
 		session = null
+	_settings_panel.close()
 	if room != null:
 		room.close()
 		room = null
@@ -595,7 +616,8 @@ func _online_process(delta: float) -> void:
 			client.update(delta)
 		return
 	if room != null and room.state == Room.State.STARTING:
-		_prepare_online(_random_seed(), _random_seed(), room.mode, room.humans())
+		_prepare_online(_random_seed(), _random_seed(), room.mode, room.humans(),
+				match_settings.duplicate())
 		return
 	if session.in_match and client == null:
 		client = MatchClient.new()
@@ -613,7 +635,7 @@ func _online_process(delta: float) -> void:
 			_hosted = {}
 			session.send({"k": "ready"})
 		else:
-			_prepare_online(client.island_seed, 0, client.mode, 0)
+			_prepare_online(client.island_seed, 0, client.mode, 0, client.settings)
 		return
 	if room != null and server != null:
 		_late = minf(_late + delta, Rules.TICK * MAX_TICKS)
@@ -623,15 +645,37 @@ func _online_process(delta: float) -> void:
 
 
 ## Génère l'île (et, chez l'hôte, la partie) dans le fil.
-func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, humans: int) -> void:
+## settings : chez l'hôte les siens, chez l'invité ceux reçus de l'hôte (bornés).
+func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, humans: int,
+		settings: Dictionary) -> void:
 	lobby.visible = false
+	_settings_panel.close()
 	_controls_panel.close()
 	_wardrobe.close()
 	_loading.visible = true
 	_loading_label.text = "Génération de l'île…"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_thread = Thread.new()
-	_thread.start(_generate.bind(seed_value, match_seed, rules_mode, "", maxi(humans, 1)))
+	_thread.start(_generate.bind(seed_value, match_seed, rules_mode, "", maxi(humans, 1),
+			settings))
+
+
+func _load_match_settings() -> void:
+	match_settings = MatchSettings.load_settings()
+
+
+## Depuis l'écran de départ, et chez l'hôte depuis la salle.
+func _show_match_settings() -> void:
+	if _keep_saves:
+		_load_match_settings()
+		_settings_panel.path = MatchSettings.active_path()
+	_settings_panel.open(match_settings)
+
+
+func _on_settings_changed(chosen: Dictionary) -> void:
+	match_settings = chosen
+	if room != null:
+		room.set_fighters(MatchSettings.value(chosen, "players"))
 
 
 func _show_sound() -> void:
@@ -694,10 +738,13 @@ func new_island(seed_value: int) -> void:
 		return
 	_next.discard()
 	_leave_island()
+	if _keep_saves: # le fichier a pu être modifié à la main
+		_load_match_settings()
 	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
 	_thread = Thread.new()
 	_thread.start(_generate.bind(seed_value, match_seed,
-			TrainingServer.MODE if training else match_mode, crown_memory))
+			TrainingServer.MODE if training else match_mode, crown_memory, 1,
+			{} if training else match_settings.duplicate()))
 
 
 func _leave_island() -> void:
@@ -705,6 +752,7 @@ func _leave_island() -> void:
 	_challenge_panel.close()
 	_wardrobe.close()
 	_sound_panel.close()
+	_settings_panel.close()
 	_free_island()
 	_loading.visible = true
 	_loading_label.text = "Génération de l'île…"
@@ -715,7 +763,11 @@ func _leave_island() -> void:
 func _next_island() -> void:
 	if _thread != null:
 		return
-	if not _next.pending():
+	if _keep_saves:
+		_load_match_settings()
+	# Préparée avec d'autres réglages : on recommence.
+	var rules := MatchSettings.defaults() if training else match_settings
+	if not _next.pending() or _next_settings != rules:
 		new_island(_random_seed())
 		return
 	_leave_island()
@@ -740,8 +792,8 @@ func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: Str
 
 ## Exécuté dans le fil : aucune manipulation de la scène ici.
 func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: String,
-		humans := 1) -> Dictionary:
-	var island := IslandGenerator.generate(seed_value)
+		humans := 1, settings := {}) -> Dictionary:
+	var island := IslandGenerator.generate(seed_value, settings)
 	var map: Image = null
 	if _view_script != null:
 		map = _view_script.map_image(island)
@@ -880,7 +932,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 
 	if _view_script != null:
 		var weather := Weather.new()
-		weather.setup(data.seed_value, client.match_seed if client != null else 0)
+		weather.setup(data.seed_value, client.match_seed if client != null else 0,
+				data.settings)
 		_clock = client.time if client != null else 0.0
 		_ambience = Ambience.new()
 		add_child(_ambience)
@@ -955,8 +1008,10 @@ func _record() -> void:
 	_hud.records_text = Records.summary(records, match_mode)
 	_hud.new_records = result.news
 	_record_challenges(rank)
+	_next_settings = match_settings.duplicate()
 	_next.prepare([match_mode, crown_memory],
-			_generate.bind(_random_seed(), _random_seed(), match_mode, crown_memory))
+			_generate.bind(_random_seed(), _random_seed(), match_mode, crown_memory, 1,
+					_next_settings))
 
 
 ## Les défis suivent le même sort que les records : une fois par partie finie.
@@ -1128,6 +1183,8 @@ func _toggle_mute() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _settings_panel.visible: # la page garde le clavier
+		return
 	# F2 : depuis l'écran de départ comme en partie (le jeu continue derrière).
 	if event is InputEventKey and event.pressed and not event.echo and not _loading.visible \
 			and (event.keycode == Controls.MENU_KEY or event.physical_keycode == Controls.MENU_KEY) \

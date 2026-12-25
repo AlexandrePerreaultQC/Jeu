@@ -2,6 +2,7 @@ extends RefCounted
 ## Répartition du butin au début de la partie. Tout le hasard vient de sim.rng.
 
 const Rules := preload("res://src/game/rules.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -32,6 +33,7 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 	var data: IslandData = sim.data
 	var rng: RandomNumberGenerator = sim.rng
 	var reach: PackedInt32Array = data.walk_field()
+	var plenty := MatchSettings.factor(data.settings, "loot")
 	for spawn in data.spawns:
 		var centre := Vector2(spawn.x, spawn.z)
 		var at := _by_tree(data, rng, reach, centre, 15.0, 40.0)
@@ -43,9 +45,10 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 		var left := rooms.duplicate()
 		var free := false    ## au moins un objet à prendre sans voler
 		var freed := 0       ## combien le sont déjà
-		for k in int(table.count):
+		var count := maxi(roundi(int(table.count) * plenty), 1)
+		for k in count:
 			var kind := roll(rng)
-			var last := k == int(table.count) - 1 and not free
+			var last := k == count - 1 and not free
 			if last:
 				kind = "supply" # peut attendre dehors
 			if rooms.is_empty() and float(INDOORS[kind]) >= 1.0:
@@ -75,7 +78,7 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 			freed += int(room.home.vacant)
 			_add(sim, v.tier, kind, spot, -1 if room.home.vacant else index)
 	# Salle du trône : fermée, donc hors de walk_field ; il suffit d'une case libre.
-	for k in int(Rules.LOOT[4].count):
+	for k in maxi(roundi(int(Rules.LOOT[4].count) * plenty), 1):
 		var at := Vector2.ZERO
 		for attempt in 200:
 			var p := Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * HALL_RING[1]

@@ -53,7 +53,7 @@ func think(c: Creature) -> void:
 		if float(waits.get(key, 0.0)) <= _sim.time and gap >= float(move.near) and gap <= float(move.far) \
 				and (not move.get("sight", false) or _sim.ground.line_clear(c.pos + Vector3.UP, foe.pos + Vector3.UP)):
 			ready.append(key)
-	if not ready.is_empty() and _sim.time >= Rules.TRUCE:
+	if not ready.is_empty() and _sim.time >= _sim.truce:
 		# La disparition passe avant tout : sinon il ne s'en servirait jamais à temps.
 		var first := ""
 		for key: String in ready:

@@ -3,6 +3,7 @@ extends RefCounted
 ## MatchSim les fait agir ; creature_director.gd décide pour eux.
 
 const Stats := preload("res://src/game/stats.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
@@ -86,7 +87,9 @@ func _place_wildlife(sim: RefCounted, reach: PackedInt32Array) -> void:
 	var group := 1000 # les villages prennent les premiers numéros
 	for line in Catalog.WILDLIFE:
 		var risky: bool = Catalog.KINDS[line.kind].temper in Catalog.DANGEROUS
-		for n in int(line.groups):
+		var share := MatchSettings.factor(data.settings,
+				"horses" if Catalog.KINDS[line.kind].temper == "tame" else "animals")
+		for n in roundi(int(line.groups) * share):
 			group += 1
 			var centre := _wild_spot(data, reach, line, risky)
 			if centre == Vector2.INF:
@@ -126,7 +129,9 @@ func _place_villagers(sim: RefCounted, reach: PackedInt32Array) -> void:
 				rooms.append(home.middle)
 		var crew: Dictionary = Catalog.VILLAGERS[v.tier]
 		for kind: String in crew:
-			for n in int(crew[kind]):
+			var share := MatchSettings.factor(data.settings,
+					"guards" if Catalog.KINDS[kind].temper == "guard" else "villagers")
+			for n in roundi(int(crew[kind]) * share):
 				var p := Vector2.INF
 				if Catalog.KINDS[kind].temper == "meek" and not rooms.is_empty() \
 						and rng.randf() < Catalog.INDOORS:

@@ -2,7 +2,8 @@ extends RefCounted
 ## Heure et météo d'une partie. Tout découle de deux numéros et du temps écoulé : le
 ## serveur, les bots et chaque joueur obtiennent la même chose sans rien s'envoyer.
 
-const DAY_SECONDS := 840.0    ## durée d'un jour complet
+const MatchSettings := preload("res://src/game/match_settings.gd")
+const DAY_SECONDS := 840.0    ## durée d'un jour complet, par défaut
 const FIRST_HOUR := 8.0       ## la partie commence entre 8 h et 11 h
 const LAST_HOUR := 11.0
 const DAWN := 5.5
@@ -26,10 +27,12 @@ const RAIN_BLIND := 0.2
 const LEAST_SIGHT := 0.35
 
 var start_hour := 9.0
+var day_seconds := DAY_SECONDS
 var spells: Array[Dictionary] = [] ## {from, kind}
 
 
-func setup(island_seed: int, match_seed: int) -> void:
+func setup(island_seed: int, match_seed: int, settings := {}) -> void:
+	day_seconds = MatchSettings.value(settings, "day_minutes") * 60.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([island_seed, match_seed, "meteo"])
 	start_hour = rng.randf_range(FIRST_HOUR, LAST_HOUR)
@@ -44,6 +47,10 @@ func setup(island_seed: int, match_seed: int) -> void:
 		spells.append({"from": t, "kind": kind})
 		last = kind
 		t += rng.randf_range(100.0, 220.0)
+	# Temps imposé : les numéros de la liste suivent l'ordre de KINDS.
+	var forced := MatchSettings.value(settings, "weather")
+	if forced > 0:
+		spells = [{"from": 0.0, "kind": KINDS.keys()[forced - 1]}]
 
 
 static func _draw(rng: RandomNumberGenerator) -> String:
@@ -56,7 +63,7 @@ static func _draw(rng: RandomNumberGenerator) -> String:
 
 
 func hour_at(time: float) -> float:
-	return fposmod(start_hour + time * 24.0 / DAY_SECONDS, 24.0)
+	return fposmod(start_hour + time * 24.0 / day_seconds, 24.0)
 
 
 ## 0 en plein jour, 1 en pleine nuit.

@@ -9,6 +9,7 @@ const Rules := preload("res://src/game/rules.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const EnetHost := preload("res://src/net/enet_host.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
 
 const GOODBYE_SECONDS := 1.0
 
@@ -63,7 +64,7 @@ func _process(delta: float) -> bool:
 	var now := Time.get_ticks_msec()
 	if _server == null:
 		if now - _start >= _wait * 1000.0:
-			var island := IslandGenerator.generate(_island_seed)
+			var island := IslandGenerator.generate(_island_seed, MatchSettings.load_settings())
 			_host.poll()
 			var humans := _host.humans()
 			_server = MatchServer.new()
@@ -72,7 +73,7 @@ func _process(delta: float) -> bool:
 				_server.sim.crown.give(_server.sim, _crowned)
 			_host.begin(_server)
 			_host.flush()
-			print("Départ : %d joueur(s), %d bot(s)" % [humans, Rules.FIGHTERS - humans])
+			print("Départ : %d joueur(s), %d bot(s)" % [humans, _server.sim.fighters.size() - humans])
 			_last = Time.get_ticks_msec()
 		return false
 	if _server.sim.winner_id != 0:

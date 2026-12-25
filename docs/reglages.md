@@ -1,0 +1,36 @@
+# Réglages de partie
+
+Depuis l'écran de départ, bouton « Réglages de partie ». En réseau, l'hôte a le même bouton
+dans la salle ; ses réglages valent pour tous. Ils s'appliquent à la partie suivante, et
+« Par défaut » remet le jeu d'origine. L'entraînement ignore les réglages.
+
+## Fichier
+
+Chaque changement est écrit dans `reglages.json` :
+
+- à côté de l'exécutable, si un fichier `reglages.json` valable s'y trouve (il a priorité) ;
+- sinon dans le dossier de l'utilisateur (`user://`, sous Windows
+  `%APPDATA%\Godot\app_userdata\<nom du jeu>\`).
+
+La page affiche le chemin exact. Exemple à modifier à la main, sans accents ni commentaires :
+
+```json
+{"players": 20, "map_size": 90, "weather": 1}
+```
+
+Les clés absentes prennent leur défaut, les clés inconnues sont ignorées, une valeur hors
+bornes est ramenée dans les bornes, un fichier abîmé est ignoré.
+
+## Ajouter un réglage
+
+Une entrée dans `SETTINGS` (`src/game/match_settings.gd`) : la page, le fichier, les bornes et
+l'envoi aux invités suivent. Puis lire la valeur là où elle agit, avec
+`MatchSettings.value(data.settings, "cle")` ou `factor` pour un pourcentage. La liste des clés,
+bornes et défauts est dans ce même fichier.
+
+## Limites
+
+- Taille de la carte : 90 à 100 %. La grille du terrain est fixe (2 km au plus) ; sous 90 %,
+  des villages ou des repaires ne trouvent plus leur place. Sur une île réduite, une maison
+  sans accès n'est pas bâtie, et quelques lieux isolés peuvent manquer.
+- Joueurs : 2 à 50 (50 départs sur les plages), et au moins deux équipes.

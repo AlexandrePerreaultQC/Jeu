@@ -66,7 +66,7 @@ func think(c: Creature) -> void:
 			c.fought_at = _sim.time
 		elif _sim.time - c.fought_at > float(c.stats.reset):
 			c.hp = c.stats.hp
-	if foe == null and _sim.time >= Rules.TRUCE:
+	if foe == null and _sim.time >= _sim.truce:
 		foe = _find_foe(c)
 		if foe != null:
 			_attack(c, foe)

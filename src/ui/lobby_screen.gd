@@ -6,6 +6,7 @@ const NetRules := preload("res://src/net/net_rules.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
+const SettingsPanel := preload("res://src/ui/match_settings_panel.gd")
 
 signal submitted(host: bool, name: String, address: String, port: int, code: String)
 signal address_typed(text: String) ## l'hôte donne l'adresse que les autres doivent viser
@@ -13,6 +14,7 @@ signal mode_chosen(mode: String)
 signal start_requested
 signal kick_requested(id: int) ## l'hôte retire ce joueur
 signal wardrobe_requested
+signal settings_requested ## l'hôte ouvre les réglages de partie
 signal left ## « Retour » ou « Quitter la salle »
 
 const PREFS := "user://reseau.json"
@@ -162,7 +164,8 @@ func show_waiting(text: String) -> void:
 
 
 ## players : {id, name, look} ; me : ma place ; port > 0 : je suis l'hôte.
-func show_room(players: Array, me: int, mode: String, port: int) -> void:
+func show_room(players: Array, me: int, mode: String, port: int,
+		fighters := Rules.FIGHTERS) -> void:
 	var host := port > 0
 	if _room.is_empty() or _room.host != host:
 		_build_room(host)
@@ -175,7 +178,7 @@ func show_room(players: Array, me: int, mode: String, port: int) -> void:
 			_room.modes[key].set_pressed_no_signal(key == mode)
 	var size: int = Rules.MODES[mode].team_size
 	_room.mode.text = "Mode : %s — %d joueur(s) sur %d, %d bot(s)" % [Rules.MODES[mode].name,
-			players.size(), NetRules.MAX_PLAYERS, Rules.FIGHTERS - players.size()]
+			players.size(), NetRules.MAX_PLAYERS, maxi(fighters - players.size(), 0)]
 	var rows: Dictionary = _room.rows
 	var present := players.map(func(p: Dictionary) -> int: return p.id)
 	for id: int in rows.keys():
@@ -229,7 +232,15 @@ func _build_room(host: bool) -> void:
 		_button("Lancer la partie").pressed.connect(start_requested.emit)
 	else:
 		_line("L'hôte lance la partie.", 22, FADED)
-	_button("Personnaliser").pressed.connect(wardrobe_requested.emit)
+	if host: # côte à côte : tout doit tenir à l'écran
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 12)
+		_box.add_child(row)
+		_button("Personnaliser", row, 270.0).pressed.connect(wardrobe_requested.emit)
+		_button(SettingsPanel.BUTTON_TEXT, row, 270.0).pressed.connect(settings_requested.emit)
+	else:
+		_button("Personnaliser").pressed.connect(wardrobe_requested.emit)
 	_button("Fermer la salle" if host else "Quitter la salle").pressed.connect(left.emit)
 
 
