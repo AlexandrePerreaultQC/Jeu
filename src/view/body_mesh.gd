@@ -42,12 +42,19 @@ const BOOT: Array = [[-0.36, 0.071, 0.080, 0.008], [-0.27, 0.078, 0.088, 0.01],
 		[-0.15, 0.098, 0.106, 0.008]]
 const BOOT_TOP: Array = [[-0.165, 0.110, 0.118, 0.008], [-0.11, 0.105, 0.112, 0.008]]
 const CHAMFER := 0.62 ## part de la face plate avant le pan coupé
+## Volume peint : chaque pièce de tissu ou de peau fonce vers le bas, jusqu'à cette part.
+const SHADE := {"tunic": 0.24, "skirt": 0.2, "sleeve": 0.2, "leg": 0.26, "boot": 0.22, "face": 0.14}
+## Ourlet et coutures de la tunique : bas de la jupe, emmanchures, plis de la taille.
+const HEM: Array = [[0.676, 0.289, 0.184, 0.0], [0.712, 0.279, 0.180, 0.0]]
+const SEAM: Array = [[0.018, 0.099, 0.109, 0.0], [0.040, 0.085, 0.095, 0.0]]
+const FOLDS := [[0.205, 1.02, 0.13, 0.035], [0.15, 0.97, 0.10, 0.028], [0.215, 1.24, 0.09, 0.022]] ## x, y, longueur, largeur
+const KNEE: Array = [[-0.045, 0.089, 0.098, 0.004], [0.03, 0.080, 0.092, 0.002]]
 
 
 ## Volume à huit pans, empilé tranche par tranche. Un bout caché dans une autre pièce
 ## reste ouvert (« low », « high » faux) : des triangles en moins.
 static func loft(mb: MeshBuilder, xf: Transform3D, layers: Array, color: Color,
-		low := true, high := true, chamfer := CHAMFER) -> void:
+		low := true, high := true, chamfer := CHAMFER, shade := 0.0) -> void:
 	var rings: Array = []
 	for layer: Array in layers:
 		var x: float = layer[1]
@@ -60,9 +67,10 @@ static func loft(mb: MeshBuilder, xf: Transform3D, layers: Array, color: Color,
 			ring.append(xf * Vector3(p.x, layer[0], p.y + float(layer[3])))
 		rings.append(ring)
 	for k in rings.size() - 1:
+		var tone := color.darkened(shade * (1.0 - (k + 0.5) / (rings.size() - 1.0)))
 		for j in 8:
 			var l := (j + 1) % 8
-			mb.quad(rings[k][j], rings[k][l], rings[k + 1][l], rings[k + 1][j], color)
+			mb.quad(rings[k][j], rings[k][l], rings[k + 1][l], rings[k + 1][j], tone)
 	var bottom: Array = rings[0]
 	var top: Array = rings[-1]
 	for j in range(1, 7):
@@ -74,8 +82,10 @@ static func loft(mb: MeshBuilder, xf: Transform3D, layers: Array, color: Color,
 
 static func torso(mb: MeshBuilder, tunic: Color) -> void:
 	var id := Transform3D.IDENTITY
-	loft(mb, id, CHEST, tunic, false, true, TORSO_CHAMFER)
-	loft(mb, id, SKIRT, tunic.darkened(0.16), true, false, TORSO_CHAMFER)
+	loft(mb, id, CHEST, tunic, false, true, TORSO_CHAMFER, SHADE.tunic)
+	loft(mb, id, SKIRT, tunic.darkened(0.12), true, false, TORSO_CHAMFER, SHADE.skirt)
+	loft(mb, id, HEM, tunic.lightened(0.16), false, false, TORSO_CHAMFER)
+	_folds(mb, tunic.darkened(0.34))
 	loft(mb, id, BELT, LEATHER, false, true, TORSO_CHAMFER)
 	loft(mb, id, NECK, SKIN.darkened(0.1), false, false)
 	mb.box(id, Vector3(-0.055, 0.845, -0.182), Vector3(0.055, 0.925, -0.166), BUCKLE)
@@ -89,10 +99,35 @@ static func torso(mb: MeshBuilder, tunic: Color) -> void:
 	mb.box(id, Vector3(0.135, 0.825, -0.222), Vector3(0.24, 0.862, -0.16), LEATHER.darkened(0.2))
 
 
+## Plis du tissu, en pointe, devant et derrière : posés sur le buste, sans le déformer.
+static func _folds(mb: MeshBuilder, color: Color) -> void:
+	for fold: Array in FOLDS:
+		var x: float = fold[0] * TORSO_CHAMFER
+		var y: float = fold[1]
+		for side: float in [-1.0, 1.0]:
+			for way: float in [-1.0, 1.0]:
+				var from := _on_chest(side * x, y, way)
+				var to := _on_chest(side * (x - fold[2] * 0.45), y + fold[2], way)
+				var wide := _on_chest(side * x, y + fold[3], way)
+				if side * way > 0.0:
+					mb.tri(from, wide, to, color)
+				else:
+					mb.tri(from, to, wide, color)
+
+
+## Point juste au-dessus du devant (way -1) ou du dos (way 1) du buste.
+static func _on_chest(x: float, y: float, way: float) -> Vector3:
+	for k in CHEST.size() - 1:
+		if y <= CHEST[k + 1][0]:
+			var t := inverse_lerp(CHEST[k][0], CHEST[k + 1][0], y)
+			return Vector3(x, y, way * (lerpf(CHEST[k][2], CHEST[k + 1][2], t) + 0.0025))
+	return Vector3(x, y, way * CHEST[-1][2])
+
+
 ## Tête, oreilles, yeux, sourcils, nez et bouche.
 static func face(mb: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
-	loft(mb, id, HEAD, SKIN, false, true)
+	loft(mb, id, HEAD, SKIN, false, true, CHAMFER, SHADE.face)
 	for side: float in [-1.0, 1.0]:
 		var x := side * 0.062
 		_plate(mb, x - 0.029, x + 0.029, 1.624, 1.659, -0.1525, EYE_WHITE)
@@ -160,8 +195,9 @@ static func hood(mb: MeshBuilder, color: Color) -> void:
 
 
 static func arm(mb: MeshBuilder, xf: Transform3D, tunic: Color) -> void:
-	loft(mb, xf, UPPER_ARM, tunic, false, true)
-	loft(mb, xf, FOREARM, tunic.darkened(0.07), true, false)
+	loft(mb, xf, UPPER_ARM, tunic, false, true, CHAMFER, SHADE.sleeve)
+	loft(mb, xf, SEAM, tunic.darkened(0.3), false, false)
+	loft(mb, xf, FOREARM, tunic.darkened(0.05), true, false, CHAMFER, SHADE.sleeve)
 	loft(mb, xf, HAND, SKIN, true, false)
 	# Pouce, vers l'avant.
 	var base := Vector3(0, -0.485, -0.055)
@@ -182,13 +218,14 @@ static func cuff(mb: MeshBuilder, xf: Transform3D, color: Color) -> void:
 
 
 static func thigh(mb: MeshBuilder, xf: Transform3D, cloth: Color) -> void:
-	loft(mb, xf, THIGH, cloth, true, false)
+	loft(mb, xf, THIGH, cloth.lightened(0.05), true, false, CHAMFER, SHADE.leg)
 
 
 ## Sous le genou : mollet, botte à revers et pied.
 static func shin(mb: MeshBuilder, xf: Transform3D, cloth: Color) -> void:
-	loft(mb, xf, SHIN, cloth, false, true)
-	loft(mb, xf, BOOT, LEATHER, false, false)
+	loft(mb, xf, SHIN, cloth, false, true, CHAMFER, SHADE.leg)
+	loft(mb, xf, KNEE, cloth.lightened(0.1), false, false)
+	loft(mb, xf, BOOT, LEATHER.lightened(0.06), false, false, CHAMFER, SHADE.boot)
 	loft(mb, xf, BOOT_TOP, LEATHER.lightened(0.14), false, true)
 	# Semelle, puis dessus du pied qui monte vers la cheville, bout rétréci.
 	mb.hexa(xf, [Vector3(-0.085, -0.41, -0.18), Vector3(0.085, -0.41, -0.18), Vector3(0.095, -0.41, 0.10), Vector3(-0.095, -0.41, 0.10)],
