@@ -1,7 +1,7 @@
 extends RefCounted
 ## Réglages du jeu en réseau (docs/reseau.md). Que des données.
 
-const PROTOCOL := 21            ## à augmenter quand les messages ou les îles changent
+const PROTOCOL := 23            ## à augmenter quand les messages ou les îles changent
 const DEFAULT_PORT := 7777
 const MAX_PLAYERS := 16        ## humains, hôte compris ; les places restantes : des bots
 ## Places ENet en plus : refuser poliment, et surtout absorber les demandes de connexion
@@ -64,6 +64,7 @@ const NAME_RESERVED: Array[String] = ["combattant", "vous", "votre allié", "hô
 ## Pourquoi le serveur refuse (textes à l'écran).
 const REFUSALS := {
 	"full": "La salle est pleine",
+	"server_full": "Le serveur est plein : réessayez plus tard",
 	"kicked": "L'hôte vous a retiré de la salle",
 	"running": "Une partie est déjà en cours : réessayez à la fin",
 	"version": "Version du jeu différente de celle de l'hôte",

@@ -8,6 +8,8 @@ const Wire := preload("res://src/net/wire.gd")
 
 var failed := false ## connexion refusée ou perdue
 var why := ""       ## précision sur l'échec, pour l'écran
+var seen_print: PackedByteArray ## empreinte du certificat accepté
+var changed_print := false      ## le serveur a présenté une autre empreinte que celle retenue
 
 var _peer: ENetMultiplayerPeer
 var _fetch: Secure.Fetch
@@ -16,6 +18,7 @@ var _port := 0
 var _until := 0     ## instant d'abandon tant que la liaison n'est pas ouverte
 var _opened := false
 var _certificate: X509Certificate ## null en clair
+var _pinned := false
 var _attempt_until := 0
 var _retry_at := 0 ## > 0 : liaison abandonnée, à recommencer à cet instant
 var retries := 0 ## liaisons recommencées avant d'aboutir
@@ -43,6 +46,8 @@ func connect_invite(invite: Dictionary, address := "", port := 0) -> Error:
 		return ERR_INVALID_PARAMETER
 	_until = Time.get_ticks_msec() + NetRules.CONNECT_MS
 	_fetch = Secure.Fetch.new()
+	_fetch.trust_first = invite.get("trust_first", false)
+	_pinned = invite.get("pinned", false)
 	var err := _fetch.start(_address, _port + NetRules.CERT_PORT_OFFSET, invite.print)
 	if err != OK:
 		_fetch = null
@@ -90,7 +95,12 @@ func poll() -> Array[Dictionary]:
 	var now := Time.get_ticks_msec()
 	if _fetch != null:
 		_fetch.poll(now)
+		if _pinned and _fetch.wrong and _fetch.certificate == null:
+			changed_print = true
+			_fail("L'identité du serveur a changé")
+			return out
 		if _fetch.certificate != null:
+			seen_print = _fetch.seen
 			_certificate = _fetch.certificate
 			_fetch.close()
 			_fetch = null

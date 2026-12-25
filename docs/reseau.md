@@ -1,5 +1,7 @@
 # Jouer à plusieurs (étape 5)
 
+Il y a aussi un **serveur de recherche de partie**, à héberger à part : [serveur.md](serveur.md).
+
 Demande d'Alexandre : « héberger un serveur où des gens puissent se joindre dans un lobby », sans que les autres installent quoi que ce soit, et de façon sécuritaire. Un joueur héberge (son PC est le serveur), les autres le rejoignent avec un **code d'invitation**. Aucun service externe, rien de payant. Guide pour les joueurs : [jouer-avec-amis.md](jouer-avec-amis.md).
 
 ## Ce qui se passe

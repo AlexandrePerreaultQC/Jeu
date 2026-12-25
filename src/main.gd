@@ -24,6 +24,7 @@ const Room := preload("res://src/net/room.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
+const FinderScreen := preload("res://src/ui/finder_screen.gd")
 const Invite := preload("res://src/net/invite.gd")
 const Secure := preload("res://src/net/secure.gd")
 const PortMapper := preload("res://src/net/port_mapper.gd")
@@ -213,7 +214,8 @@ func _show_menu(seed_value: int) -> void:
 			[_plain(ChallengePanel.BUTTON_TEXT), "J", _show_challenges],
 			[SettingsPanel.BUTTON_TEXT, "", _show_match_settings],
 			[_plain(ControlsPanel.BUTTON_TEXT), Controls.MENU_LABEL, _controls_panel.open]],
-			[["Héberger en réseau", "H", show_network_form.bind(true)],
+			[["Trouver une partie", "", find_game],
+			["Héberger en réseau", "H", show_network_form.bind(true)],
 			["Rejoindre une partie", "N", show_network_form.bind(false)]],
 			[[TrainingServer.MODE, "Entraînement"]])
 	_menu.add_option(_plain(SoundPanel.BUTTON_TEXT), "O", _show_sound)
@@ -297,6 +299,24 @@ func show_network_form(host: bool) -> void:
 	_close_menu()
 	_open_lobby_screen()
 	lobby.show_form(host)
+
+
+## « Trouver une partie » : un serveur de recherche (docs/serveur.md).
+func find_game() -> void:
+	_close_menu()
+	var screen := FinderScreen.new()
+	screen.save_prefs = _keep_saves
+	screen.look = func() -> String: return Cosmetics.encode(look)
+	screen.left.connect(leave_network)
+	screen.wardrobe_requested.connect(_show_wardrobe)
+	screen.opened.connect(func(client_link: RoomClient) -> void:
+		mode = Mode.ONLINE
+		training = false
+		session = client_link
+		session.lobby_changed.connect(_on_lobby_changed, CONNECT_DEFERRED))
+	lobby = screen
+	add_child(screen)
+	screen.show_form(false)
 
 
 func _close_menu() -> void:
@@ -892,6 +912,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_hud.restart_help = "{restart} (deux fois) : " + ("arrêter la partie" if room != null else "quitter")
 		_hud.replay_hint = "{restart} : ramener tout le monde à la salle" if room != null \
 				else "Retour à la salle d'attente dans un instant — {restart} : quitter"
+	if session != null and session.has_method("go_home"): # serveur de recherche
+		_hud.replay_hint = "{restart} : revenir à la recherche de partie (groupe gardé)"
 	_hud.extra_choices = [[TrainingServer.MODE, "Entraînement"]]
 	_hud.mode_chosen.connect(_on_mode_chosen)
 	_hud.challenges_requested.connect(_show_challenges)
@@ -1096,6 +1118,11 @@ func _restart_pressed() -> void:
 ## pleine partie, il faut un second appui.
 func _leave_pressed() -> void:
 	if client == null or session == null:
+		return
+	# Serveur de recherche, éliminé ou partie jouée : on reste sur le serveur.
+	if session.has_method("go_home") and (client.winner_id != 0
+			or not client.me.get("alive", true)):
+		session.go_home()
 		return
 	if client.winner_id == 0 and Time.get_ticks_msec() > _confirm_until:
 		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS

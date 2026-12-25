@@ -186,7 +186,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 	for o in sim.fighters_near(eye, Rules.SEE_FIGHTERS):
 		if o != f:
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
-					"weapon": o.weapon(), "armor": o.armor, "boots": o.boots, "human": o.human, "shield": o.shield,
+					"weapon": o.weapon(), "armor": o.armor, "boots": o.boots, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw, "charge": o.charge,
 					"crouch": o.crouched, "crown": sim.crown.has(o.id),
 					"stowed": o.weapons[1 - o.active_slot],

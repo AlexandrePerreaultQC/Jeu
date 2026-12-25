@@ -1,0 +1,43 @@
+# Serveur de recherche de partie
+
+Un seul fichier à exécuter. Les joueurs choisissent **Jouer avec des amis → Trouver une partie**, saisissent l'adresse du serveur (une fois), puis lancent une recherche. Le serveur ouvre les salles, les complète, enchaîne les parties sans fin.
+
+## Fabriquer les deux fichiers
+
+`tools/export_server.sh` (modèles d'export Godot 4.8 Linux et Windows requis) : `build/serveur/BattleRoyaleServeur.x86_64` et `BattleRoyaleServeur.exe`. Le jeu des joueurs doit venir de la même version.
+
+## Lancer
+
+- **Windows** : mettre le `.exe` dans un dossier à lui, double-cliquer. Une fenêtre noire affiche l'adresse. Si Windows avertit (« éditeur inconnu ») : Informations complémentaires → Exécuter quand même. Au pare-feu : autoriser. Pour arrêter : fermer la fenêtre.
+- **Linux** : `chmod +x BattleRoyaleServeur.x86_64 && ./BattleRoyaleServeur.x86_64` (sans écran, par SSH aussi ; `nohup … &` ou un service pour le laisser tourner). Arrêt : Ctrl+C.
+
+Au premier lancement, il écrit à côté de lui `serveur.key` (secret, ne jamais le partager) et `serveur.crt`. **Les garder** lors d'une mise à jour : sinon les joueurs voient « ce serveur n'a plus la même identité » (ils peuvent alors l'oublier avec le bouton proposé). `serveur.txt` redonne l'adresse.
+
+## Ports
+
+**UDP 7777 et 7778.** Le serveur tente de les ouvrir sur la box (UPnP). Sinon : les rediriger à la main vers cet ordinateur ; chez un hébergeur, les autoriser dans son pare-feu. Les joueurs saisissent l'adresse publique (`adresse` ou `adresse:port`).
+
+Pour proposer l'adresse d'avance aux joueurs : un fichier `adresse_serveur.txt` (une ligne) à côté du jeu, ou `DEFAULT_SERVER` dans `src/net/finder_rules.gd`.
+
+## Salles, groupes
+
+- Les joueurs qui cherchent le même mode vont dans la même salle. Au bout de 30 s elle se complète peu à peu ; départ à 50 ou au bout de 90 s. Avec assez de joueurs, personne n'est ajouté. Rien ne distingue les places ajoutées.
+- Groupe : « Créer un groupe » donne un code de 6 signes ; les amis le saisissent ; le chef lance. Même salle, et même équipe deux par deux en Duo.
+- Après la victoire : retour à la recherche au bout de 25 s, groupe gardé.
+
+- Éliminé (ou partie jouée) : R ramène à la recherche sans attendre la fin, groupe gardé. Un ami éliminé qui regarde encore ne bloque pas la recherche.
+- Ici les bots frappent les joueurs à 100 % (`BOT_DAMAGE`), quel que soit `reglages.json`.
+- Une adresse occupe 2 salles au plus, une seule s'il s'agit de la dernière libre ou si tout est pris. Serveur plein et des joueurs en attente : une partie sans humain vivant et actif (3 min sans bouger, viser, s'accroupir ni agir) est fermée.
+- IPv4 seulement.
+
+Réglages : `src/net/finder_rules.gd`. Facultatif : un `reglages.json` ([reglages.md](reglages.md)) à côté du serveur. Options : `-- --port=7777 --salles=4 --bots-apres=30 --depart-apres=90 --sans-upnp --dossier=…`.
+
+## Capacité et sécurité
+
+4 parties à la fois et 100 joueurs connectés au plus ; un tic de partie coûte 3 à 13 ms (20 par seconde) sur la machine d'essai, un seul cœur : prévoir un processeur correct, ou `--salles=2` sur une petite machine. Au-delà, les joueurs attendent.
+
+Liaison chiffrée (DTLS). Le jeu retient l'empreinte du serveur à la première connexion : **la toute première n'est pas vérifiée** (l'empreinte affichée par le serveur sert à comparer avec `user://serveurs.json`). Limites par adresse (connexions, messages, codes faux), décodage strict, aucun joueur n'a de droits sur les autres. Non protégé : un déluge de trafic contre la machine elle-même.
+
+**Poignées de main chiffrées non limitées.** ENet, tel que Godot l'expose, ne signale une connexion qu'une fois le chiffrement et la poignée ENet finis : le serveur ne peut ni compter ni limiter par adresse ce qui précède (il ne peut que refuser tout le monde). Une seule machine a pu ouvrir des milliers de liaisons DTLS sans jamais se présenter. Seule parade : limiter les nouveaux paquets UDP par adresse dans le pare-feu de la machine. Les limites ci-dessus ne protègent pas non plus contre quelqu'un qui dispose de beaucoup d'adresses.
+
+**Essayé sur une seule machine Linux. Jamais : Windows, une vraie box, deux ordinateurs distincts, le vrai Internet, plusieurs salles pleines de joueurs.**
