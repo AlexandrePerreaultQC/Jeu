@@ -39,6 +39,28 @@ Réglages : `src/net/finder_rules.gd`. Facultatif : un `reglages.json` ([reglage
 
 Liaison chiffrée (DTLS). Le jeu retient l'empreinte du serveur à la première connexion : **la toute première n'est pas vérifiée** (l'empreinte affichée par le serveur sert à comparer avec `user://serveurs.json`). Limites par adresse (connexions, messages, codes faux), décodage strict, aucun joueur n'a de droits sur les autres. Non protégé : un déluge de trafic contre la machine elle-même.
 
-**Poignées de main chiffrées non limitées.** ENet, tel que Godot l'expose, ne signale une connexion qu'une fois le chiffrement et la poignée ENet finis : le serveur ne peut ni compter ni limiter par adresse ce qui précède (il ne peut que refuser tout le monde). Une seule machine a pu ouvrir des milliers de liaisons DTLS sans jamais se présenter. Seule parade : limiter les nouveaux paquets UDP par adresse dans le pare-feu de la machine. Les limites ci-dessus ne protègent pas non plus contre quelqu'un qui dispose de beaucoup d'adresses.
+Certificat (port 7778) : jamais plus gros en réponse qu'en demande ; quota par adresse, par préfixe (/24, /64) et global rechargé en continu (`CERT_*` dans `src/net/net_rules.gd`). Un paquet plus gros que ce que le jeu envoie coupe la liaison.
+
+**Avant la connexion, le jeu ne voit rien.** Godot 4.8 ne montre ni les poignées chiffrées ni les demandes ENet inachevées, ne permet ni d'en borner la durée ou le nombre par adresse, ni de limiter la taille d'un paquet avant son assemblage (jusqu'à 32 Mio par liaison). `refuse_new_connections` refuserait aussi les joueurs honnêtes, et la limite de débit d'ENet repose sur la bonne foi du client : ni l'un ni l'autre n'est utilisé. Quelqu'un qui insiste peut donc encore occuper la mémoire ou les places et empêcher d'entrer. La parade est le pare-feu.
+
+### Pare-feu Linux
+
+À lancer en administrateur (à refaire au redémarrage, ou enregistrer avec `iptables-persistent`). Par adresse : débit de nouvelles liaisons, liaisons simultanées, débit de paquets. Assez large pour 8 joueurs derrière une même box.
+
+```
+iptables -I INPUT -p udp --dport 7777:7778 -m conntrack --ctstate NEW -m hashlimit --hashlimit-mode srcip --hashlimit-above 20/second --hashlimit-burst 60 --hashlimit-name jeu-neuf -j DROP
+iptables -I INPUT -p udp --dport 7777 -m conntrack --ctstate NEW -m connlimit --connlimit-above 48 --connlimit-mask 32 -j DROP
+iptables -I INPUT -p udp --dport 7777:7778 -m hashlimit --hashlimit-mode srcip --hashlimit-above 1500/second --hashlimit-burst 3000 --hashlimit-name jeu-debit -j DROP
+```
+
+### Pare-feu Windows
+
+Le pare-feu de Windows ne sait pas limiter un débit. On peut seulement bloquer une adresse gênante (PowerShell administrateur) :
+
+```
+New-NetFirewallRule -DisplayName "Jeu : blocage" -Direction Inbound -Protocol UDP -LocalPort 7777,7778 -RemoteAddress 203.0.113.5 -Action Block
+```
+
+Pour un serveur ouvert à des inconnus : Linux, ou un hébergeur ou une box qui filtre. Aucun pare-feu local ne protège d'un trafic qui sature la connexion, ni tout à fait de quelqu'un qui a beaucoup d'adresses.
 
 **Essayé sur une seule machine Linux. Jamais : Windows, une vraie box, deux ordinateurs distincts, le vrai Internet, plusieurs salles pleines de joueurs.**

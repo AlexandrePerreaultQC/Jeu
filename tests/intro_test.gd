@@ -4,7 +4,6 @@ extends "res://tests/run_tests.gd"
 
 const Film := preload("res://src/intro/film.gd")
 const Intro := preload("res://src/intro/intro.gd")
-const Tunes := preload("res://src/audio/tunes.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 
 const LENGTH := Vector2(30.0, 45.0) ## secondes, demandé par Alexandre
@@ -65,13 +64,10 @@ func _test_script() -> void:
 			for k in track.size() - 1:
 				_expect(float(track[k][0]) < float(track[k + 1][0]), "%s : secondes en désordre" % shot.name)
 	_expect(captions == CAPTIONS, "%d phrases" % captions)
-	var tune := -1
-	for k in Tunes.TUNES.size():
-		if Tunes.TUNES[k].name == Film.TUNE:
-			tune = k
-	_expect(tune >= 0, "air introuvable")
-	if tune >= 0:
-		_expect(absf(Tunes.seconds(tune) - total) < 1.5, "l'air dure %.1f s, le film %.1f" % [Tunes.seconds(tune), total])
+	var music := AudioStreamOggVorbis.load_from_file(ProjectSettings.globalize_path(Film.MUSIC))
+	_expect(music != null, "musique introuvable")
+	if music != null:
+		_expect(absf(music.get_length() - total) < 1.5, "la musique dure %.1f s, le film %.1f" % [music.get_length(), total])
 
 
 func _test_skip(intro: Intro, ends: Array) -> void:

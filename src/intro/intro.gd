@@ -11,14 +11,11 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Language := preload("res://src/text/language.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const MainMenu := preload("res://src/ui/main_menu.gd")
-const Library := preload("res://src/audio/music_library.gd")
 const SoundSettings := preload("res://src/audio/sound_settings.gd")
-const Synth := preload("res://src/audio/synth.gd")
-const Tunes := preload("res://src/audio/tunes.gd")
 const Paint := preload("res://shaders/cartoon.gdshader")
 
 const SKIP_KEYS: Array[Key] = [KEY_ESCAPE, KEY_ENTER, KEY_SPACE]
-const VOLUME := 0.0 ## dB
+const VOLUME := -4.0 ## dB
 const POP := 0.35   ## le titre saute à l'écran, en secondes
 
 var stage := Stage.new()
@@ -66,9 +63,7 @@ func _init() -> void:
 ## display : DisplaySettings.resolve(…) ; data : Film.ISLAND, déjà générée.
 func play(data: IslandData, display: Dictionary) -> void:
 	stage.setup(data, display)
-	for tune in Tunes.TUNES.size():
-		if Tunes.TUNES[tune].name == Film.TUNE:
-			_music.stream = Synth.wav(Library.render(tune), Library.RATE, false)
+	_music.stream = load(Film.MUSIC)
 	_music.volume_db = VOLUME
 	_music.bus = SoundSettings.EFFECTS
 	_music.play()

@@ -14,8 +14,8 @@ extends RefCounted
 const MOMENTS := {
 	"day": {
 		"top": Color(0.22, 0.47, 0.84), "low": Color(0.73, 0.85, 0.93),
-		"sun": Color(1.0, 0.93, 0.79), "sun_energy": 0.84,
-		"ambient": Color(0.66, 0.73, 0.89), "ambient_energy": 0.60,
+		"sun": Color(1.0, 0.92, 0.75), "sun_energy": 0.92,
+		"ambient": Color(0.62, 0.72, 0.93), "ambient_energy": 0.56,
 		"fill": Color(0.62, 0.74, 1.0), "fill_energy": 0.16,
 		"glow": Color(0.98, 0.96, 0.88), "glow_strength": 0.20,
 		"cloud": Color(1.0, 0.99, 0.96), "cloud_shade": Color(0.73, 0.80, 0.91),

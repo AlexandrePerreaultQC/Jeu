@@ -9,6 +9,7 @@ const MAX_PLAYERS := 16        ## humains, hôte compris ; les places restantes 
 const SPARE := 1000
 const MAX_WAITING := 32         ## reliés mais pas encore présentés ; au-delà, le plus ancien part
 const PER_ADDRESS := 8         ## connexions au plus depuis une même adresse
+const CHANNELS := 4            ## canaux ENet par liaison (le jeu en utilise 3)
 
 ## Partie par Internet (docs/reseau.md).
 const CODE_VERSION := 1        ## forme du code d'invitation (invite.gd)
@@ -18,8 +19,11 @@ const KEY_BITS := 2048
 const CERT_NAME := "jeu-ile"   ## nom du certificat fabriqué à chaque salle
 const CERT_PORT_OFFSET := 1    ## le certificat (public) est servi sur le port suivant
 const CERT_REQUEST := 1200     ## octets d'une demande, au moins autant que la réponse
-const CERT_PER_SECOND := 200   ## réponses au plus, toutes adresses confondues
+const CERT_PER_SECOND := 200   ## réponses par seconde, toutes adresses (recharge continue)
+const CERT_BURST := 50          ## réponses d'avance, toutes adresses
 const CERT_PER_ADDRESS := 10    ## réponses au plus par seconde à une même adresse
+const CERT_PER_PREFIX := 30     ## et à un même préfixe (/24 en IPv4, /64 en IPv6)
+const CERT_PENDING := 256       ## demandeurs en file entre deux images (64 Kio chacun au plus)
 const CERT_RETRY_MS := 400     ## entre deux demandes (un paquet peut se perdre)
 const RETRY_MS := 500          ## pause avant de recommencer un chiffrement
 const CONNECT_MS := 20000      ## pour joindre l'hôte avant d'abandonner

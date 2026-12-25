@@ -87,6 +87,22 @@ Réglages : `src/view/surface_settings.gd` (matières et vent) et `src/world/gro
 En affichage léger (`surface_detail`) : murs unis, pas de taches ni de détails en plus, arbres
 immobiles. Vues : `tools/capture_ground.gd`.
 
+## Champs, herbe rase, arbres, maisons fleuries et vêtements
+
+| Élément | Comment |
+|---|---|
+| Champs | blé, seigle, orge et chanvre de 1,9 à 2,2 m, en touffes serrées ; on s'y cache debout et les bots n'y voient pas mieux que le joueur (`monde.md`, « Discrétion ») |
+| Herbe rase | touffes autour du joueur, à la couleur du sol, qui rapetissent avant de disparaître (`LAWN`) ; absente en léger et minimal |
+| Arbres | feuillage à plusieurs masses de près, dessous plus sombre, sapins à étages ; forme simple en léger et minimal, même silhouette |
+| Lumière du jour | soleil plus chaud, ombres plus bleues, vert de l'herbe moins fluo |
+| Maisons | lierre au coin des murs, jardinières sous les fenêtres : `greenery` de chaque sorte dans `home_catalog.gd`, dessin dans `home_greenery.gd` ; près de la caméra seulement |
+| Vêtements | tissu qui fonce vers le bas, ourlet, emmanchures, plis, genoux |
+| Armures | pièces à pans : plastron bombé, épaulières à lames, casque arrondi ; le devant reste à 0,20 m pour les blasons |
+| Accueil | le château repose sur un terrain plat plus large, fondations sous le sol (`CASTLE_*` dans `menu_backdrop.gd`) |
+
+Coût (rendu logiciel, village2, île 1, affichage normal) : triangles +14 %, appels de dessin
++2 %, temps par image 538 puis 594 ms (+10 %, pour 15 % de variation habituelle).
+
 ## Ciel et lumière
 
 | Effet | Comment |
@@ -114,8 +130,8 @@ bouton est caché, `--ombres=non` et le choix enregistré sont ignorés.
 | léger | 70 m, 4096, une carte | 4x | 75 % |
 | minimal | 70 m, 1024, une carte | aucun | 60 % |
 
-« minimal » reprend les coupes de « léger ». Personnages, arbres, buissons et herbes ne
-changent pas.
+« minimal » reprend les coupes de « léger ». Personnages, silhouette des arbres, buissons,
+hautes herbes et champs ne changent pas.
 
 ### Temps par image (rendu logiciel, 1280x720, île 1, `--mesure=60`)
 
@@ -159,7 +175,11 @@ Cela vient surtout de l'absence de lissage et des 60 % : « normal » réglé ai
 | Style des façades et des toits de chaque sorte de maison (planches, colombages, pierre, chaume, tuiles, ardoise, lucarnes, bannières) | `facade`, `cover`, `quoins`... dans `src/world/home_catalog.gd` |
 | Dessin et réglages de ces habillages | `src/world/facade_mesh.gd` |
 | Distance d'affichage du menu dessin des maisons | `FACADE_RANGE` dans `src/world/island_view.gd` |
-| Formes du corps humain | `src/view/body_mesh.gd` |
+| Formes du corps humain, plis et ourlets | `src/view/body_mesh.gd` |
+| Formes des armures | `PLATE`, `HELM`, `GREAVE`... et `STYLES` dans `src/view/armor_view.gd` |
+| Sortes de cultures, hauteur, serrage | `CROPS` dans `src/world/crop_plan.gd` ; dessin dans `crop_mesh.gd` |
+| Herbe rase : hauteur, densité, portée | `LAWN` dans `src/world/ground_style.gd` |
+| Lierre et jardinières | `greenery` dans `src/world/home_catalog.gd` |
 | Ce que coupe chaque niveau d'affichage | `PRESETS` dans `src/view/display_settings.gd` |
 | Teintes des arbres | `TREE_TINTS` dans `src/world/island_view.gd` |
 

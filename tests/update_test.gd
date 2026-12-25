@@ -122,6 +122,7 @@ func _test_install() -> void:
 	updater.look()
 	await _serve(func() -> bool: return not updater.update.is_empty())
 	_expect(panel.visible and panel._title.text.contains("0.2.0"), "mise à jour non proposée")
+	await _test_online(updater.update)
 
 	var target := {"url": "http://127.0.0.1:%d/jeu.zip" % PORT, "size": package.size(),
 			"sha256": Feed.digest(package).hex_encode(), "file": "jeu.exe"}
@@ -140,6 +141,26 @@ func _test_install() -> void:
 	_expect(not FileAccess.file_exists(program + ".ancien"), "ancien programme gardé")
 	panel.free()
 	updater.free()
+
+
+## Remise à plus tard, elle est redemandée avant de jouer en ligne ; sans elle, rien ne change.
+func _test_online(update: Dictionary) -> void:
+	var main: Node = load("res://src/main.tscn").instantiate()
+	main.ask_mode = true
+	root.add_child(main)
+	await process_frame
+	main._updater.update = update
+	for ask: Callable in [main.show_network_form.bind(true), main.show_network_form.bind(false), main.find_game]:
+		main._update_panel.close()
+		ask.call()
+		_expect(main._update_panel.visible and main.lobby == null, "en ligne sans la dernière version")
+	main._update_panel.close()
+	main._updater.update = {}
+	await process_frame # le menu reprend la main
+	main.show_network_form(false)
+	_expect(not main._update_panel.visible and main.lobby != null, "bloqué sans mise à jour")
+	main.queue_free()
+	await process_frame
 
 
 func _install(updater: Updater) -> void:

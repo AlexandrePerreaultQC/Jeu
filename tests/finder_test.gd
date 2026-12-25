@@ -8,6 +8,7 @@ const FinderServer := preload("res://src/net/finder_server.gd")
 const FinderClient := preload("res://src/net/finder_client.gd")
 const FinderRules := preload("res://src/net/finder_rules.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
+const Secure := preload("res://src/net/secure.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const FinderNames := preload("res://src/net/finder_names.gd")
 const Rules := preload("res://src/game/rules.gd")
@@ -199,6 +200,8 @@ func _run() -> void:
 	await _rules()
 	await _teams()
 	await _hostile()
+	_quotas()
+	await _flooded()
 	_finish()
 
 
@@ -452,6 +455,120 @@ func _check_screen(client: RefCounted) -> void:
 	var needed: Vector2 = screen._box.get_combined_minimum_size()
 	_check(needed.x <= 1280.0 and needed.y <= 720.0, "écran trop grand (%s) : %s" % [client.state, needed])
 	screen.free()
+
+
+## Une prise UDP depuis une autre adresse de la machine (tout 127/8 est local sous Linux).
+func _udp_from(ip: String, port: int) -> PacketPeerUDP:
+	var udp := PacketPeerUDP.new()
+	if udp.bind(0, ip) != OK or udp.connect_to_host("127.0.0.1", port) != OK:
+		return null
+	return udp
+
+
+func _cert_request() -> PackedByteArray:
+	var request := Secure.MAGIC.to_utf8_buffer()
+	request.resize(NetRules.CERT_REQUEST)
+	return request
+
+
+## Certificat : un préfixe trop bavard n'épuise pas le quota des autres ; les joueurs d'une
+## même box sont tous servis.
+func _quotas() -> void:
+	if OS.get_name() != "Linux":
+		return
+	_check(Secure.Beacon.prefix_of("10.1.2.3") == "10.1.2" and Secure.Beacon.prefix_of(
+			"2001:db8:0:1:2:3:4:5") == "2001:db8:0:1", "préfixes")
+	var beacon := Secure.Beacon.new()
+	_check(beacon.listen(_port + 2, _identity.pem) == OK, "certificat : écoute")
+	var noisy: Array = []
+	for k in NetRules.CERT_PER_PREFIX * 2: # assez peu pour le tampon de réception du système
+		noisy.append(_udp_from("127.0.2.%d" % (1 + k % 100), _port + 2))
+	var box: Array = []
+	for k in NetRules.PER_ADDRESS:
+		box.append(_udp_from("127.0.0.1", _port + 2))
+	for udp: PacketPeerUDP in noisy + box:
+		udp.put_packet(_cert_request())
+	OS.delay_msec(100)
+	beacon.poll(5000)
+	OS.delay_msec(100)
+	var count := func(list: Array) -> int:
+		var got := 0
+		for udp: PacketPeerUDP in list:
+			got += udp.get_available_packet_count()
+		return got
+	var flood: int = count.call(noisy)
+	var served: int = count.call(box)
+	_check(flood == NetRules.CERT_PER_PREFIX, "%d réponses à un seul préfixe" % flood)
+	_check(served == NetRules.PER_ADDRESS, "%d joueurs servis sur %d" % [served, NetRules.PER_ADDRESS])
+	beacon.close()
+
+
+## Pendant qu'une autre adresse insiste (certificat, liaisons chiffrées, demandes jamais
+## achevées), plusieurs joueurs d'une même box entrent.
+func _flooded() -> void:
+	if OS.get_name() != "Linux":
+		return
+	_server._connects.clear()
+	var certs: Array = []
+	for k in 100:
+		certs.append(_udp_from("127.0.2.%d" % (1 + k), _port + NetRules.CERT_PORT_OFFSET))
+	var links: Array = []
+	for k in 20:
+		var dtls := PacketPeerDTLS.new()
+		dtls.connect_to_peer(_udp_from("127.0.5.1", _port), NetRules.CERT_NAME,
+				TLSOptions.client_unsafe())
+		links.append(dtls)
+	var sent := [0]
+	var noise := func() -> void:
+		for udp: PacketPeerUDP in certs:
+			udp.put_packet(_cert_request())
+			while udp.get_available_packet_count() > 0:
+				udp.get_packet()
+		for dtls: PacketPeerDTLS in links:
+			dtls.poll()
+			if dtls.get_status() == PacketPeerDTLS.STATUS_CONNECTED and sent[0] < 300:
+				sent[0] += 1
+				dtls.put_packet(_connect_packet(sent[0]))
+	for k in 30:
+		noise.call()
+		_pump()
+		await process_frame
+	var friends: Array = []
+	for k in 6:
+		friends.append(_connect("Box%d" % k))
+	await _wait(func() -> bool:
+		noise.call()
+		return friends.all(func(c: RefCounted) -> bool: return c.state == "home"),
+			"joueurs d'une même box pendant l'inondation", 20000)
+	_check(sent[0] > 0, "aucune demande inachevée envoyée")
+	# Un paquet trop gros : coupé aussitôt.
+	var before: int = _server.kicked
+	var big := PackedByteArray()
+	big.resize(NetRules.MAX_PACKET + 4)
+	friends[0]._link._peer.set_target_peer(MultiplayerPeer.TARGET_PEER_SERVER)
+	friends[0]._link._peer.put_packet(big)
+	await _wait(func() -> bool: return friends[0].lost, "gros paquet", 8000)
+	_check(_server.kicked == before + 1 and _server.clients.size() == 5, "gros paquet toléré")
+	for dtls: PacketPeerDTLS in links:
+		dtls.disconnect_from_peer()
+	for client: RefCounted in _extra.duplicate():
+		_drop(client)
+	await _wait(func() -> bool: return _server.clients.is_empty(), "ménage", 30000)
+
+
+## Une demande de connexion ENet que personne n'achèvera.
+func _connect_packet(k: int) -> PackedByteArray:
+	var b := StreamPeerBuffer.new()
+	b.big_endian = true
+	for v: int in [0x8FFF, 1]:
+		b.put_u16(v)
+	b.put_u8(0x82)
+	b.put_u8(0xFF)
+	for v: int in [1, k, 0xFFFF]:
+		b.put_u16(v)
+	for v: int in [1392, 65536, 3, 0, 0, 5000, 2, 2, 1000 + k, 0]:
+		b.put_u32(v)
+	return b.data_array
 
 
 func _full_server() -> void:

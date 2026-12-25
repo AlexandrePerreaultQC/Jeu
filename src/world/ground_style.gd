@@ -10,7 +10,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const SAND := Color(0.72, 0.61, 0.43)
 const SAND_WET := Color(0.56, 0.45, 0.30)
 const SEABED := Color(0.56, 0.55, 0.40)
-const GRASS := Color(0.33, 0.49, 0.21)
+const GRASS := Color(0.35, 0.48, 0.23)
 const GRASS_HIGH := Color(0.46, 0.51, 0.25)
 const FOREST := Color(0.21, 0.37, 0.18)
 const ROCK := Color(0.50, 0.44, 0.39)
@@ -105,6 +105,14 @@ const DETAILS: Array[Dictionary] = [
 	{"on": KIND_ROCK, "shape": "pebble", "every": 12.0, "size": [0.10, 0.25],
 			"colors": [Color(0.42, 0.38, 0.35), Color(0.55, 0.50, 0.44)]},
 ]
+
+
+## Herbe rase autour du joueur, sauf en affichage léger : des touffes toutes pareilles, de la
+## couleur du sol sous elles. every : une touffe tous les tant de m² au plus épais ; bare : part
+## des prés laissée rase, par taches de « patch » mètres ; tip : ce que gagne le bout du brin.
+const LAWN := {"every": 0.6, "bare": 0.28, "patch": 9.0, "blades": 20, "spread": 0.75,
+		"height": [0.11, 0.27], "width": 0.032, "range": 38.0, "tip": Color(1.50, 1.38, 1.05),
+		"foot": 0.80}
 
 
 ## Ce point (ou à moins de margin) est-il sur les pavés de ce village : la haute ville

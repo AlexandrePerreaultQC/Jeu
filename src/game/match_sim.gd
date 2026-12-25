@@ -1617,6 +1617,12 @@ func is_hidden(f: Fighter) -> bool:
 			and ground.in_cover(f.pos, f.crouched)
 
 
+## Passe-t-il inaperçu depuis ces yeux ? Caché, ou derrière des cultures.
+func unseen_from(eye: Vector3, f: Fighter) -> bool:
+	return is_hidden(f) or ground.crops_between(eye,
+			f.pos + Vector3.UP * (Rules.SHOT_HEIGHT + f.lift))
+
+
 ## Part de la portée de vue qui vaut contre lui : accroupi, on se remarque moins.
 func sight_factor(f: Fighter) -> float:
 	return Rules.CROUCH_SIGHT if f.crouched else 1.0

@@ -6,15 +6,39 @@
 - `user://session.json` dit si le jeu s'est fermé normalement. Sinon, l'écran « Signaler un
   bogue » s'ouvre de lui-même au lancement suivant ; on peut le fermer sans rien faire.
 - Options, « Signaler un bogue » : une description, puis un fichier texte dans
-  `user://signalements`. **Le jeu n'envoie rien** : le joueur transmet le fichier.
+  `user://signalements`. Le joueur relit le rapport entier, puis « Envoyer » le transmet au
+  relais. **Rien ne part sans ce bouton.**
+- L'adresse du relais est `RELAY_URL` dans `src/report/bug_sender.gd`. Vide, elle éteint le
+  bouton : le joueur transmet alors le fichier lui-même.
 
 | Pour changer | Fichier |
 | --- | --- |
 | Ce que contient un rapport, tailles, nettoyage | `src/report/bug_report.gd` |
 | La partie en cours (île, mode, réseau) | `_bug_facts()` dans `src/main.gd` |
 | L'écran | `src/ui/bug_panel.gd` |
+| L'adresse, la taille et les délais d'envoi | `src/report/bug_sender.gd` |
+| Le relais et ses limites | `tools/relais-bogues/` |
 
 Un rapport ne contient ni nom de session, ni dossier personnel, ni adresse réseau
 (`scrub()`), ni nom de joueur, ni code d'invitation : ne pas en ajouter dans `_bug_facts()`
 ni dans un message du journal. Limite : deux jeux ouverts en même temps, puis relancés, peuvent
 faire croire à un plantage.
+
+## Le relais
+
+`tools/relais-bogues/relais.mjs` (Cloudflare Workers) reçoit le texte et en fait une fiche dans
+un dépôt GitHub **privé**, que nous lisons. La clé GitHub reste chez lui : dans le jeu, n'importe
+qui pourrait la prendre. Il refuse ce qui ne ressemble pas à un rapport, les textes trop longs
+et les envois trop fréquents, et ne garde pas l'adresse du joueur. Essai :
+`node tools/relais-bogues/essai.mjs`.
+
+Allumé le 2026-12-25. Pour le refaire ailleurs :
+
+1. Un dépôt GitHub privé pour les fiches, et une clé GitHub « fine-grained » limitée à ce dépôt,
+   avec le seul droit « Issues : read and write ». Ne jamais l'écrire dans ce dépôt ni dans un message.
+2. Sur Cloudflare, « Workers & Pages » : créer un Worker « Hello World », remplacer son code par
+   `relais.mjs`, puis ajouter dans « Variables and Secrets » `DEPOT` (compte/nom) et le secret
+   `CLE_GITHUB`.
+3. Mettre l'adresse du Worker dans `RELAY_URL`, envoyer un vrai rapport, puis livrer.
+
+La clé expire à la date choisie : l'envoi répondra alors « impossible » jusqu'à son remplacement.

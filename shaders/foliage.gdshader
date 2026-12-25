@@ -16,6 +16,10 @@ uniform vec3 viewer = vec3(0.0, -1000.0, 0.0);
 uniform float near_reach = 0.0;    // mètres depuis la caméra, au plus
 uniform float near_left = 0.15;    // part des points gardés tout près
 
+// Herbe rase : elle rapetisse avec la distance et s'éteint à shrink_far mètres (0 : jamais).
+uniform float shrink_far = 0.0;
+uniform float lift = 0.0;          // éclaircie la nuit, comme le sol (ground.gdshader)
+
 varying float shown;
 
 float bayer(vec2 p) {
@@ -28,6 +32,10 @@ float bayer(vec2 p) {
 }
 
 void vertex() {
+	if (shrink_far > 0.0) {
+		float gap = distance(MAIN_CAM_INV_VIEW_MATRIX[3].xyz, (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
+		VERTEX *= 1.0 - smoothstep(shrink_far * 0.55, shrink_far, gap);
+	}
 	float weight = by_uv ? UV.x : smoothstep(from_height, to_height, VERTEX.y);
 	// Les arbres bougent d'un bloc ; les brins du sol chacun à son rythme.
 	vec3 at = by_uv ? (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz : MODEL_MATRIX[3].xyz;
@@ -44,6 +52,7 @@ void vertex() {
 		float far = distance(eye, (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 		shown = mix(near_left, 1.0, smoothstep(limit - 1.5, limit, far));
 	}
+	COLOR.rgb *= 1.0 + lift;
 	if (!OUTPUT_IS_SRGB) {
 		COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
 	}

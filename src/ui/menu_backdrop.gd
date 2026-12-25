@@ -17,6 +17,9 @@ const RINGS := 14
 const SIDES := 40
 const CASTLE := Vector2(2, 2)
 const CASTLE_Y := 6.0
+const CASTLE_HALF := 7.0  ## demi-côté de l'enceinte
+const CASTLE_FLAT := Vector2(14.0, 19.0) ## terrain plat jusque-là, puis la pente ; plus large que les tours d'angle
+const CASTLE_ROOT := 4.0  ## fondations sous le sol : jamais de jour sous un mur
 const PEAKS := [[Vector2(-17, -10), 19.0, 14.0], [Vector2(-7, -20), 13.0, 11.0]] ## lieu, hauteur, rayon
 
 const SEA := Color(0.13, 0.42, 0.62)
@@ -183,8 +186,7 @@ func _height(p: Vector2, share: float) -> float:
 	for peak: Array in PEAKS:
 		var near: float = 1.0 - p.distance_to(peak[0]) / peak[2]
 		h += maxf(near, 0.0) * peak[1]
-	var flat := clampf((13.0 - p.distance_to(CASTLE)) / 5.0, 0.0, 1.0)
-	return lerpf(h, CASTLE_Y, flat)
+	return lerpf(CASTLE_Y, h, smoothstep(CASTLE_FLAT.x, CASTLE_FLAT.y, p.distance_to(CASTLE)))
 
 
 func _build_land(mb: MeshBuilder) -> void:
@@ -197,7 +199,7 @@ func _build_land(mb: MeshBuilder) -> void:
 			var share := float(r) / RINGS
 			var p := Vector2(cos(angle), sin(angle)) * RADIUS * share * coast
 			var h := _height(p, share)
-			if h > 4.0 and p.distance_to(CASTLE) > 13.0:
+			if h > 4.0 and p.distance_to(CASTLE) > CASTLE_FLAT.x:
 				h += _rng.randf_range(-0.9, 0.9)
 			row.append(Vector3(p.x, h, p.y))
 		rows.append(row)
@@ -225,19 +227,19 @@ func _build_land(mb: MeshBuilder) -> void:
 func _build_castle(mb: MeshBuilder) -> void:
 	var base := Vector3(CASTLE.x, CASTLE_Y - 0.2, CASTLE.y)
 	var at := Transform3D(Basis.IDENTITY, base)
-	var half := 7.0
+	var half := CASTLE_HALF
 	for k in 4: # remparts et créneaux
 		var side := Transform3D(Basis(Vector3.UP, TAU * k / 4.0), base)
-		mb.box(side, Vector3(-half, 0, half - 0.5), Vector3(half, 3.0, half + 0.5), STONE.darkened(0.05 * k))
+		mb.box(side, Vector3(-half, -CASTLE_ROOT, half - 0.5), Vector3(half, 3.0, half + 0.5), STONE.darkened(0.05 * k))
 		for m in 7:
 			var x := -half + 1.4 + m * 1.9
 			mb.box(side, Vector3(x, 3.0, half - 0.5), Vector3(x + 0.9, 3.7, half + 0.5), STONE)
-	mb.box(at, Vector3(-1.2, 0, half + 0.4), Vector3(1.2, 2.2, half + 0.6), WOOD)
+	mb.box(at, Vector3(-1.2, -CASTLE_ROOT, half + 0.4), Vector3(1.2, 2.2, half + 0.6), WOOD)
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		var p := base + Vector3(corner.x * half, 0, corner.y * half)
-		_cone(mb, p, 1.8, 5.6, 1.0, 8, STONE)
+		_cone(mb, p + Vector3.DOWN * CASTLE_ROOT, 1.8, 5.6 + CASTLE_ROOT, 1.0, 8, STONE)
 		_cone(mb, p + Vector3.UP * 5.6, 2.4, 3.4, 0.0, 8, ROOF)
-	mb.box(at, Vector3(-3.2, 0, -3.2), Vector3(3.2, 8.0, 3.2), STONE.lightened(0.05))
+	mb.box(at, Vector3(-3.2, -CASTLE_ROOT, -3.2), Vector3(3.2, 8.0, 3.2), STONE.lightened(0.05))
 	_cone(mb, base + Vector3(0, 8, 0), 4.8, 5.0, 0.0, 4, ROOF.darkened(0.12))
 	mb.box(at, Vector3(-0.1, 12.5, -0.1), Vector3(0.1, 16.0, 0.1), WOOD)
 	mb.box(at, Vector3(0.1, 14.6, -0.05), Vector3(2.6, 16.0, 0.05), Color(1.0, 0.80, 0.28))

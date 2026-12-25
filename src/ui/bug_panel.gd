@@ -1,15 +1,20 @@
 extends CanvasLayer
-## Écran « Signaler un bogue » : une description, puis un fichier que le joueur envoie
-## lui-même (src/report/bug_report.gd). Échap pour fermer.
+## Écran « Signaler un bogue » : une description, puis un fichier (src/report/bug_report.gd).
+## Le joueur relit le rapport entier, puis l'envoie d'un bouton (src/report/bug_sender.gd) ; sans
+## adresse de relais, il transmet le fichier lui-même. Échap pour fermer.
 
 const Language := preload("res://src/text/language.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const BugReport := preload("res://src/report/bug_report.gd")
+const BugSender := preload("res://src/report/bug_sender.gd")
 
 const BUTTON_TEXT := "Signaler un bogue"
 const INTRO := "Que s'est-il passé ? Que faisiez-vous juste avant ?"
 const CRASHED := "Le jeu s'est arrêté sans prévenir la dernière fois. Un rapport aiderait à corriger le problème."
 const PRIVACY := "Rien n'est envoyé : le jeu écrit un fichier texte, à transmettre vous-même. Il contient votre description, la version, votre matériel et les derniers messages du jeu."
+const PRIVACY_SEND := "Vous relirez le rapport avant de l'envoyer. Il contient votre description, la version, votre matériel et les derniers messages du jeu, sans votre nom ni votre adresse Internet."
+const REVIEW := "Voici tout ce qui sera envoyé :"
+const SENT := "Merci ! Le rapport est bien arrivé."
 const WIDTH := 760.0
 
 ## Rend ce qu'il faut écrire en plus du matériel (main.gd).
@@ -18,6 +23,10 @@ var folder := BugReport.FOLDER
 
 var _intro: Label
 var _words: TextEdit
+var _review: TextEdit ## le rapport tel qu'il partira
+var _create: Button
+var _send: Button
+var sender := BugSender.new()
 var _done: Label
 var _open: Button
 var _written := ""
@@ -29,6 +38,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	add_child(sender)
+	sender.finished.connect(_on_sent)
 	var back := ColorRect.new()
 	back.color = MenuTheme.VEIL
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -44,19 +55,18 @@ func _ready() -> void:
 	title.text = BUTTON_TEXT
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_intro = _line(page, 22, MenuTheme.TEXT)
-	_words = TextEdit.new()
-	_words.custom_minimum_size = Vector2(WIDTH, 190)
-	_words.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_words.add_theme_font_size_override("font_size", 20)
-	page.add_child(_words)
-	_line(page, 17, MenuTheme.FADED).text = PRIVACY
+	_words = _area(page, 190, 20)
+	_review = _area(page, 330, 15)
+	_review.editable = false
+	_line(page, 17, MenuTheme.FADED).text = PRIVACY_SEND if sender.usable() else PRIVACY
 	_done = _line(page, 19, MenuTheme.DONE)
 	_done.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	page.add_child(row)
-	_button(row, "Créer le rapport", create)
+	_create = _button(row, "Créer le rapport", create)
+	_send = _button(row, "Envoyer", send)
 	_open = _button(row, "Ouvrir le dossier", func() -> void:
 		OS.shell_show_in_file_manager(ProjectSettings.globalize_path(_written)))
 	_button(row, "Retour", close)
@@ -68,6 +78,15 @@ func _line(parent: Control, font_size: int, color: Color) -> Label:
 	label.custom_minimum_size.x = WIDTH
 	parent.add_child(label)
 	return label
+
+
+func _area(parent: Control, height: float, font_size: int) -> TextEdit:
+	var area := TextEdit.new()
+	area.custom_minimum_size = Vector2(WIDTH, height)
+	area.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	area.add_theme_font_size_override("font_size", font_size)
+	parent.add_child(area)
+	return area
 
 
 func _button(parent: Control, text: String, action: Callable) -> Button:
@@ -85,8 +104,18 @@ func open(crashed := false) -> void:
 	_written = ""
 	_done.text = ""
 	_open.disabled = true
+	_show_step(false)
 	visible = true
 	_words.grab_focus()
+
+
+## Avant : écrire. Après : relire et envoyer.
+func _show_step(reviewing: bool) -> void:
+	_words.visible = not reviewing
+	_create.visible = not reviewing
+	_review.visible = reviewing
+	_send.visible = reviewing
+	_send.disabled = false
 
 
 func close() -> void:
@@ -101,8 +130,25 @@ func create() -> void:
 	_open.disabled = _written == ""
 	_done.text = Language.t("Impossible d'écrire le rapport") if _written == "" \
 			else Language.t("Rapport écrit : %s") % _written.get_file()
-	if _written != "":
-		_words.text = ""
+	if _written == "":
+		return
+	_words.text = ""
+	if sender.usable():
+		_intro.text = REVIEW
+		_review.text = FileAccess.get_file_as_string(_written)
+		_done.text = ""
+		_show_step(true)
+
+
+func send() -> void:
+	_send.disabled = true
+	_done.text = Language.t("Envoi…")
+	sender.send(_review.text)
+
+
+func _on_sent(problem: String) -> void:
+	_done.text = Language.t(SENT if problem == "" else problem)
+	_send.disabled = problem == "" # reçu : pas deux fois
 
 
 ## Ouvert, l'écran garde les touches pour lui (on y écrit).

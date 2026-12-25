@@ -7,6 +7,8 @@ const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Updater := preload("res://src/update/updater.gd")
 
 const WIDTH := 640.0
+const CALM := "Le jeu redémarrera tout seul. Vos réglages et vos records sont gardés."
+const ONLINE := "Pour jouer en ligne, tout le monde doit avoir la dernière version. Le jeu redémarrera tout seul."
 
 var _updater: Updater
 var _title: Label
@@ -70,11 +72,12 @@ func _button(parent: Control, text: String, action: Callable) -> Button:
 	return button
 
 
-func open(update: Dictionary) -> void:
+## online : le joueur voulait jouer en ligne, ce qui demande la dernière version.
+func open(update: Dictionary, online := false) -> void:
 	_title.text = Language.t("Version %s disponible") % update.version
 	_notes.text = update.notes
 	_notes.visible = update.notes != ""
-	_state.text = "Le jeu redémarrera tout seul. Vos réglages et vos records sont gardés."
+	_state.text = ONLINE if online else CALM
 	_bar.visible = false
 	visible = true
 	_go.grab_focus()

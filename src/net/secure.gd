@@ -37,17 +37,20 @@ static func same(expected: String, given: String) -> bool:
 
 
 ## Chez l'hôte : donne le certificat à qui le demande. Une demande doit être aussi grosse
-## que la réponse, et le nombre de réponses est limité (pas d'amplification).
+## que la réponse (pas d'amplification). Le quota est réparti par adresse et par préfixe, et
+## rechargé en continu : une demande en excès n'épuise pas la seconde entière.
 class Beacon extends RefCounted:
 	var _server := UDPServer.new()
 	var _reply: PackedByteArray
 	var _second := 0
-	var _sent := 0
+	var _tokens := float(NetRules.CERT_BURST)
+	var _at := -1
 	var _by_address := {} ## adresse -> réponses pendant cette seconde
+	var _by_prefix := {}  ## préfixe -> de même ; tables bornées par le quota global
 
 	func listen(port: int, pem: PackedByteArray, bind_ip := "*") -> Error:
 		_reply = MAGIC.to_utf8_buffer() + pem
-		_server.max_pending_connections = 64
+		_server.max_pending_connections = NetRules.CERT_PENDING
 		return _server.listen(port, bind_ip)
 
 	func poll(now: int) -> void:
@@ -56,20 +59,38 @@ class Beacon extends RefCounted:
 		if now / 1000 != _second:
 			@warning_ignore("integer_division")
 			_second = now / 1000
-			_sent = 0
 			_by_address.clear()
+			_by_prefix.clear()
+		if _at >= 0:
+			_tokens = minf(_tokens + maxi(now - _at, 0) / 1000.0 * NetRules.CERT_PER_SECOND,
+					NetRules.CERT_BURST)
+		_at = now
 		while _server.is_connection_available():
 			var peer := _server.take_connection()
 			var asked := peer.get_packet()
-			if _sent < NetRules.CERT_PER_SECOND and asked.size() >= maxi(NetRules.CERT_REQUEST,
-					_reply.size()) and asked.slice(0, MAGIC.length()).get_string_from_ascii() == MAGIC:
-				var from := peer.get_packet_ip()
-				var had: int = _by_address.get(from, 0)
-				if had < NetRules.CERT_PER_ADDRESS:
-					_by_address[from] = had + 1
-					_sent += 1
-					peer.put_packet(_reply)
+			if asked.size() >= maxi(NetRules.CERT_REQUEST, _reply.size()) \
+					and asked.slice(0, MAGIC.length()).get_string_from_ascii() == MAGIC \
+					and _grant(peer.get_packet_ip()):
+				peer.put_packet(_reply)
 			peer.close()
+
+	## Les limites de l'émetteur d'abord : ses demandes en trop ne prennent rien aux autres.
+	func _grant(from: String) -> bool:
+		var prefix := prefix_of(from)
+		var mine: int = _by_address.get(from, 0)
+		var near: int = _by_prefix.get(prefix, 0)
+		if mine >= NetRules.CERT_PER_ADDRESS or near >= NetRules.CERT_PER_PREFIX or _tokens < 1.0:
+			return false
+		_tokens -= 1.0
+		_by_address[from] = mine + 1
+		_by_prefix[prefix] = near + 1
+		return true
+
+	## /24 en IPv4 ; /64 en IPv6 (adresse en 8 groupes, comme Godot la donne).
+	static func prefix_of(address: String) -> String:
+		if address.contains(":"):
+			return ":".join(address.split(":").slice(0, 4))
+		return address.substr(0, address.rfind("."))
 
 	func close() -> void:
 		_server.stop()
