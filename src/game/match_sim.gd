@@ -676,6 +676,9 @@ func _move(f: Fighter, dt: float) -> void:
 					to = Vector3(f.pos.x, f.pos.y, to.z)
 				else:
 					to = f.pos
+			if to != f.pos:
+				to = ground.around(f.pos, to, f.girth if f.kind != "" else 0.0,
+						1.0 if f.id % 2 == 0 else -1.0)
 			var limit := IslandData.HALF - 4.0
 			to.x = clampf(to.x, -limit, limit)
 			to.z = clampf(to.z, -limit, limit)
@@ -824,6 +827,10 @@ func _push(f: Fighter, offset: Vector2) -> bool:
 	for step: Vector2 in [offset, Vector2(offset.x, 0.0), Vector2(0.0, offset.y), side, -side]:
 		var x := f.pos.x + step.x
 		var z := f.pos.z + step.y
+		if not f.human: # poussé contre un tronc, on glisse autour
+			var round_it := ground.around(f.pos, Vector3(x, f.pos.y, z), f.girth if f.kind != "" else 0.0)
+			x = round_it.x
+			z = round_it.z
 		if step.length_squared() < 0.0001 or (free and not ground.is_free(x, z, f.pos.y)) \
 				or (raised and not ground.can_move(f.pos, Vector3(x, f.pos.y, z))) \
 				or _barred(f, Vector3(x, ground.ground_y(x, z, f.pos.y), z)):

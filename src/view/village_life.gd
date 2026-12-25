@@ -5,6 +5,7 @@ extends Node3D
 
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const Obstacles := preload("res://src/game/obstacles.gd")
 const Data := preload("res://src/view/village_life_catalog.gd")
 
 const WIND := """shader_type spatial;
@@ -28,12 +29,14 @@ var _data: IslandData
 var _client: RefCounted
 var _player: Node3D
 var _footprints: Array[Dictionary] = []
+var _obstacles := Obstacles.new()
 var _rng := RandomNumberGenerator.new()
 var _walk := RandomNumberGenerator.new()
 
 
 func setup(data: IslandData, client: RefCounted, player: Node3D, display: Dictionary) -> void:
 	_data = data
+	_obstacles.setup(data)
 	_client = client
 	_player = player
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -220,10 +223,13 @@ func update(delta: float, eye: Vector3) -> void:
 			a.wait = 0.0
 		else:
 			a.wait -= delta
-			if at.distance_to(a.goal) < 0.05 and a.wait <= 0.0:
+			# Après un long détour sans arriver (but dans un tronc), elle change d'idée.
+			if (at.distance_to(a.goal) < 0.05 and a.wait <= 0.0) or a.wait < -Data.GIVE_UP:
 				a.wait = _walk.randf_range(1.0, 6.0)
 				a.goal = a.home + Vector2.from_angle(_walk.randf() * TAU) * _walk.randf() * Data.ROAM
 		var next := at.move_toward(a.goal, speed * delta)
+		if next != at: # elle contourne les troncs, les rochers et le décor
+			next = _obstacles.deflect(at, next, -Obstacles.BODY * 0.5)
 		if next.is_equal_approx(at):
 			continue
 		if not _free(next, 0.2): # un mur : elle s'arrête là

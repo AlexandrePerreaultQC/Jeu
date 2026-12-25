@@ -8,6 +8,7 @@ const Decks := preload("res://src/world/decks.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const Massif := preload("res://src/world/massif.gd")
+const Obstacles := preload("res://src/game/obstacles.gd")
 
 const HASH := 64.0           ## côté des cases de recherche des bâtiments
 const DEPTH := 6.0           ## fondations sous le pied d'un bâtiment
@@ -30,6 +31,7 @@ const COVERS := {
 var gates_open := false
 var homes := Homes.new()     ## bâtiments où l'on entre
 var decks := Decks.new()     ## escaliers, remparts, étages
+var obstacles := Obstacles.new() ## troncs, rochers et décor que bots et bêtes contournent
 
 var _data: IslandData
 var _hall_y := NAN            ## sol de la salle du trône (throne_hall.gd), NAN sans donjon
@@ -57,6 +59,7 @@ func setup(data: IslandData) -> void:
 	_turrets = data.keep_turrets()
 	homes.setup(data)
 	decks.setup(data)
+	obstacles.setup(data)
 	_covers.clear()
 	for sort: String in COVERS:
 		var cells := {}
@@ -251,6 +254,19 @@ func _in_gateway(x: float, z: float) -> bool:
 	var across := minf(absf(x), absf(z))
 	var out := maxf(absf(x), absf(z))
 	return across <= GATE_OPEN_X and out >= 49.0 and out <= 61.0
+
+
+## Le pas d'un bot ou d'une bête, dévié autour des troncs, des rochers et du décor. S'il n'y a
+## pas la place de passer (contre un mur), le pas reste celui qu'on demandait : jamais coincé.
+func around(from: Vector3, to: Vector3, girth := 0.0, turn := 1.0) -> Vector3:
+	if decks.raised(from):
+		return to
+	var flat := Vector2(to.x, to.z)
+	var p := obstacles.deflect(Vector2(from.x, from.z), flat, girth, turn)
+	if p == flat:
+		return to
+	var next := Vector3(p.x, to.y, p.y)
+	return next if can_move(from, next) else to
 
 
 ## Ni relief ni boîte exacte de bâtiment entre les deux ; les arbres ne comptent pas.
