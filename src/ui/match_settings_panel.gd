@@ -12,9 +12,9 @@ signal closed
 
 const BUTTON_TEXT := "Réglages de partie"
 const BACK := MenuTheme.VEIL
-const TEXT := Color(0.96, 0.95, 0.90)
-const FADED := Color(0.72, 0.71, 0.68)
-const GOLD := Color(1.0, 0.82, 0.30)
+const TEXT := MenuTheme.TEXT
+const FADED := MenuTheme.FADED
+const GOLD := MenuTheme.GOLD
 const COLUMNS := 2
 const WIDTH := 580.0 ## d'une colonne
 
@@ -39,7 +39,7 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	centre.add_child(MenuTheme.frame(box))
-	_label(box, BUTTON_TEXT, 36, TEXT).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(box, BUTTON_TEXT, MenuTheme.TITLE_FONT, TEXT).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label(box, "Appliqués à la partie suivante. En réseau, ceux de l'hôte valent pour tous.",
 			18, FADED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var grid := GridContainer.new()
@@ -56,8 +56,8 @@ func _init() -> void:
 	for line: Array in [["Par défaut", reset], ["Fermer (Échap)", close]]:
 		var button := Button.new()
 		button.text = line[0]
-		button.custom_minimum_size = Vector2(260, 40)
-		button.add_theme_font_size_override("font_size", 20)
+		button.custom_minimum_size = MenuTheme.BACK_SIZE
+		button.add_theme_font_size_override("font_size", MenuTheme.BUTTON_FONT)
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(line[1])
 		buttons.add_child(button)

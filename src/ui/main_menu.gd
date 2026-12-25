@@ -143,7 +143,7 @@ func put_forward(key: String, hint: String) -> void:
 	for state: String in ["font_color", "font_focus_color"]:
 		button.add_theme_color_override(state, MenuTheme.GOLD)
 	button.add_theme_stylebox_override("normal",
-			MenuTheme.box(Color(0.24, 0.19, 0.07), MenuTheme.GOLD, 3))
+			MenuTheme.box(MenuTheme.GOLD_PANEL, MenuTheme.GOLD, 3))
 	var label := Label.new()
 	label.text = hint
 	label.add_theme_font_size_override("font_size", 18)

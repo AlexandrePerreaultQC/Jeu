@@ -3,6 +3,7 @@ extends SceneTree
 ## xvfb-run -a -s "-screen 0 1280x720x24" godot --audio-driver Dummy --rendering-driver opengl3 \
 ##     --resolution 1280x720 --path . -s tools/capture_training.gd -- --seed=2 --out=captures
 ## Pour 1920×1080 : la même chose avec cette taille et --suffix=_1080.
+## Avec --tutoriel : seulement l'écran de départ, la carte et la fin du tutoriel.
 
 const Lessons := preload("res://src/training/lessons.gd")
 
@@ -10,6 +11,7 @@ var _out := "captures"
 var _suffix := ""
 var _seed := 2
 var _main: Node
+var _tutorial := false
 
 
 func _initialize() -> void:
@@ -22,6 +24,8 @@ func _run() -> void:
 			_out = arg.get_slice("=", 1)
 		elif arg.begins_with("--suffix="):
 			_suffix = arg.get_slice("=", 1)
+		elif arg == "--tutoriel":
+			_tutorial = true
 		elif arg.begins_with("--seed="):
 			_seed = arg.get_slice("=", 1).to_int()
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -33,8 +37,13 @@ func _run() -> void:
 	_main._menu.queue_free()
 	_main._menu = null
 	_main.training = true
+	if _tutorial:
+		_main.course_key = Lessons.QUICK
 	_main.new_island(_seed)
 	await _loaded()
+	if _tutorial:
+		await _tutorial_shots()
+		return
 
 	# Première leçon : depuis le départ, vers le repère.
 	await _shot("entrainement_bouger", 90)
@@ -64,6 +73,19 @@ func _run() -> void:
 		await process_frame
 	await create_timer(1.3).timeout
 	await _shot("entrainement_fin", 20)
+	quit()
+
+
+func _tutorial_shots() -> void:
+	await _shot("tutoriel_bouger", 60)
+	while _course().lesson().key != "goal":
+		_press(KEY_N)
+		await process_frame
+		await process_frame
+	await _shot("tutoriel_but", 40)
+	_press(KEY_N)
+	await create_timer(1.3).timeout
+	await _shot("tutoriel_fin", 20)
 	quit()
 
 

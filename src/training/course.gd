@@ -15,7 +15,7 @@ const ME := 1
 const DUMMY := 2
 const CLEAR := 70.0       ## rien d'autre ne traîne dans ce rayon autour du terrain
 
-var list: Array = Lessons.LESSONS
+var list: Array[Dictionary] = Lessons.of(Lessons.FULL) ## les leçons du parcours
 var index := 0
 var finished := false
 var successes := 0        ## réussites depuis le début (l'écran s'en sert)
@@ -131,7 +131,7 @@ func step(sim: RefCounted) -> void:
 			skip(sim)
 		return
 	var goals: Array = lesson().goals
-	var done := true
+	var done := not goals.is_empty() # une carte attend la touche « suivante »
 	for k in goals.size():
 		var check: String = goals[k][0]
 		var need := float(goals[k][1])

@@ -6,10 +6,10 @@ const Stats := preload("res://src/game/stats.gd")
 const Challenges := preload("res://src/game/challenges.gd")
 const Language := preload("res://src/text/language.gd")
 
-const TEXT := Color(0.96, 0.95, 0.90)
-const FADED := Color(0.72, 0.71, 0.68)
-const GOLD := Color(1.0, 0.82, 0.30)
-const PANEL := Color(0.06, 0.08, 0.11, 0.78)
+const MenuTheme := preload("res://src/ui/menu_theme.gd")
+const TEXT := MenuTheme.TEXT
+const FADED := MenuTheme.FADED
+const GOLD := MenuTheme.GOLD
 const COLUMNS := 2
 const COLUMN_WIDTH := 300.0
 const FONT := 20
@@ -28,12 +28,8 @@ func _init() -> void:
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var style := StyleBoxFlat.new()
-	style.bg_color = PANEL
-	style.set_content_margin_all(14)
-	style.set_corner_radius_all(8)
-	style.corner_detail = 1
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.add_theme_stylebox_override("panel",
+			MenuTheme.panel(MenuTheme.EDGE, MenuTheme.PANEL, Vector2(18, 10)))
 	add_child(_panel)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 48)
@@ -67,13 +63,7 @@ func _init() -> void:
 
 
 func _label(font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	label.add_theme_constant_override("outline_size", 4)
-	return label
+	return MenuTheme.label(font_size, color, 4)
 
 
 ## stats : voir Stats.report ({} : rien reçu) ; records : texte ; news : records battus ;

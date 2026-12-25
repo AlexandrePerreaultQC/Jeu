@@ -16,6 +16,8 @@ const SimGround := preload("res://src/game/sim_ground.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const SpeechView := preload("res://src/view/speech_view.gd")
 const SoundCatalog := preload("res://src/audio/sound_catalog.gd")
+const Voice := preload("res://src/dialogue/voice.gd")
+const VoiceRules := preload("res://src/dialogue/voice_rules.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
 const LocalLink := preload("res://src/net/local_link.gd")
 const TalkWalk := preload("res://tools/talk_walk.gd")
@@ -118,8 +120,56 @@ func _test_data() -> void:
 		var guard: bool = Catalog.KINDS[kind].temper == "guard"
 		_check(guard == (Lines.ROLES[kind][0] in TalkRules.GUARDS), "%s : garde mal rangé" % kind)
 		_check(Catalog.KINDS[kind].has("stall") == (Lines.ROLES[kind][0] in TalkRules.SELLERS), "%s : marchand mal rangé" % kind)
-	for key: String in Characters.TRAITS:
-		_check(SoundCatalog.SOUNDS.has(Characters.TRAITS[key].sound), "babil inconnu : %s" % key)
+	_check(int(SoundCatalog.SOUNDS.talk.variants) == VoiceRules.SYLLABLES.size(), "une variante par syllabe")
+	for situation: String in VoiceRules.SITUATION_EMOTIONS:
+		_check(TalkRules.SITUATIONS.has(situation), "émotion d'une situation inconnue : %s" % situation)
+		_check(VoiceRules.EMOTIONS.has(VoiceRules.SITUATION_EMOTIONS[situation]), "émotion inconnue : %s" % situation)
+	_test_voices(all.keys())
+
+
+## La voix : même habitant et même réplique, même voix ; bornée ; la ponctuation s'entend.
+func _test_voices(all: Array) -> void:
+	var who := Characters.of(1, 1001)
+	var say := func(line: String, situation := "idle", speaker := who) -> Array[Dictionary]:
+		return Voice.of(speaker, line, situation, Director.duration(line))
+	_check(say.call("Bien le bonjour.") == say.call("Bien le bonjour."), "voix instable")
+	_check(say.call("Bien le bonjour.") != say.call("Bien le bonjour.", "idle", Characters.of(1, 1002)),
+			"deux habitants, une même voix")
+	var longest := 0.0
+	var most := 0
+	for line: String in all:
+		for id in [1001, 1002, 1005, 1011]:
+			for situation: String in ["idle", "theft", "fear"]:
+				var voice: Array[Dictionary] = say.call(line, situation, Characters.of(1, id))
+				var length := Voice.seconds(voice)
+				longest = maxf(longest, length)
+				most = maxi(most, voice.size())
+				_check(voice.size() >= 1 and voice.size() <= VoiceRules.MAX_SYLLABLES,
+						"%d syllabes : %s" % [voice.size(), line])
+				_check(length <= VoiceRules.MAX_SECONDS + 0.001 and length < Director.duration(line),
+						"voix de %.2f s : %s" % [length, line])
+				for k in range(1, voice.size()):
+					_check(voice[k].at > voice[k - 1].at, "syllabes dans le désordre : %s" % line)
+	print("voix : au plus %d syllabes et %.2f s" % [most, longest])
+	_check(say.call("Oui.").size() < say.call("Bienvenue à vous, étranger de la côte.").size(), "longueur ignorée")
+	var asked: Array[Dictionary] = say.call("Vous venez de la côte ?")
+	var told: Array[Dictionary] = say.call("Vous venez de la côte.")
+	var shouted: Array[Dictionary] = say.call("Vous venez de la côte !")
+	_check(asked[-1].pitch > asked[-2].pitch and asked[-1].pitch > asked[0].pitch * 1.15, "la question ne monte pas")
+	_check(told[-1].pitch < told[0].pitch, "l'affirmation monte")
+	_check(shouted[0].gain > told[0].gain and Voice.seconds(shouted) < Voice.seconds(told)
+			and shouted[-1].pitch < asked[-1].pitch, "l'exclamation n'est ni plus forte ni plus vive")
+	var gap := func(line: String) -> float:
+		var voice: Array[Dictionary] = say.call(line)
+		var widest := 0.0
+		for k in range(1, voice.size()):
+			widest = maxf(widest, voice[k].at - voice[k - 1].at)
+		return widest
+	_check(gap.call("Bonjour, voyageur") > gap.call("Bonjour voyageur") + 0.08, "pas de pause à la virgule")
+	_check(gap.call("Bonjour… voyageur") > gap.call("Bonjour, voyageur"), "points de suspension trop brefs")
+	var crying: Array[Dictionary] = say.call("Au voleur", "theft")
+	var calm: Array[Dictionary] = say.call("Au voleur", "idle")
+	_check(crying[0].pitch > calm[0].pitch and crying[0].gain > calm[0].gain, "le cri n'est pas plus fort")
 
 
 func _test_characters() -> void:
@@ -472,7 +522,7 @@ func _test_view() -> void:
 	viewport.add_child(view)
 	view.setup(_data, client, player, creatures)
 	var voices: Array = []
-	view.spoke.connect(func(_pos: Vector3, sound: String, _pitch: float) -> void: voices.append(sound))
+	view.spoke.connect(func(voice: Dictionary) -> void: voices.append(voice))
 	_set_sky(view.director, "clair", 12.0)
 	var offsets: Array[Vector2] = [Vector2(0, -5), Vector2(-2, -6), Vector2(2, -6), Vector2(0.2, -7), Vector2(3, -5)]
 	for k in offsets.size():
@@ -498,7 +548,13 @@ func _test_view() -> void:
 		_check(Rect2(Vector2.ZERO, screen).encloses(rect), "une bulle sort de l'écran : %s" % rect)
 		for j in k:
 			_check(not rect.intersects(shown[j].rect), "deux bulles l'une sur l'autre")
-	_check(voices.size() >= TalkRules.MAX_BUBBLES, "pas de babil")
+	_check(voices.size() >= TalkRules.MAX_BUBBLES, "pas de voix")
+	var voice: Dictionary = voices[-1]
+	_check(voice.where.call() != Vector3.INF and voice.loud.call() == 1.0, "voix muette")
+	view._fighting = 1.0
+	_check(voice.loud.call() < 1.0 or view.director.bubbles[-1].cry, "en plein combat, la voix garde son volume")
+	_check(view._bounce(view.director.bubbles[-1]) == 0.0, "la bulle bouge pendant le combat")
+	view._fighting = 0.0
 	# Il se tourne vers moi, sans s'écarter de son cap de plus que ce qui est prévu.
 	var turned: Node3D = creatures._views[view.director.bubbles[0].id]
 	for k in 90:
@@ -518,11 +574,12 @@ func _test_view() -> void:
 	key.pressed = true
 	view._unhandled_input(key)
 	_check(view.mode == "text", "B ne change pas le réglage : %s" % view.mode)
+	_check(voice.where.call() == Vector3.INF, "voix coupées, celle en cours continue")
 	voices.clear()
 	view.director.bubbles.clear()
 	view.director._recent.clear()
 	view.director.say(client.creatures[1004], "idle", Vector3.INF)
-	_check(voices.is_empty(), "voix coupées, on babille encore")
+	_check(voices.is_empty(), "voix coupées, on parle encore")
 	view._unhandled_input(key)
 	await process_frame
 	_check(view.mode == "off" and view.shown().is_empty(), "paroles coupées, des bulles restent")

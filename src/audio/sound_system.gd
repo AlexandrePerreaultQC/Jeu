@@ -7,6 +7,7 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const Catalog := preload("res://src/audio/sound_catalog.gd")
 const Library := preload("res://src/audio/sound_library.gd")
 const SoundPlayer := preload("res://src/audio/sound_player.gd")
+const TalkVoice := preload("res://src/audio/talk_voice.gd")
 const Settings := preload("res://src/audio/sound_settings.gd")
 const Surface := preload("res://src/audio/surface.gd")
 const GameSounds := preload("res://src/audio/game_sounds.gd")
@@ -18,6 +19,7 @@ const EARS := 1.6 ## hauteur des oreilles au-dessus des pieds
 
 var library := Library.new()
 var player: SoundPlayer
+var talk := TalkVoice.new() ## les voix des habitants
 var values := Settings.defaults() ## volumes (sound_settings.gd)
 var keep_saves := false           ## écrire sur le disque : le jeu, pas un test
 var path := Settings.PATH
@@ -45,6 +47,7 @@ func _ready() -> void:
 	player = SoundPlayer.new()
 	add_child(player)
 	player.setup(library)
+	talk.setup(player)
 	get_tree().node_added.connect(_on_node_added)
 
 
@@ -111,12 +114,14 @@ func detach() -> void:
 	_ears = null
 	_body = null
 	_client = null
+	talk.clear()
 	if player != null:
 		player.stop_all()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_follow_ears()
+	talk.tick(delta)
 	if music != null:
 		music.listener = player.listener
 
@@ -139,9 +144,9 @@ func _follow_ears() -> void:
 			player.listener = camera.global_position
 
 
-## Un habitant parle (speech_view.gd) : son babil, à sa hauteur.
-func speak(pos: Vector3, sound: String, pitch: float) -> void:
-	player.play(sound, pos, 1.0, 1.0, pitch)
+## Un habitant parle (speech_view.gd) : sa voix, syllabe après syllabe (talk_voice.gd).
+func speak(voice: Dictionary) -> void:
+	talk.start(voice)
 
 
 ## Des oiseaux s'envolent (wildlife_view.gd) : entendu à portée seulement.

@@ -14,15 +14,15 @@ const HINT := "Cliquez sur une touche pour la changer. Une touche déjà prise e
 const WAITING := "%s : appuyez sur une touche ou un bouton de souris (Échap : annuler, Suppr : vider)"
 ## Colonnes de l'écran : les groupes de chacune, dans l'ordre.
 const COLUMNS := [["move", "fight"], ["act", "other"]]
-const ROW_HEIGHT := 31.0
+const ROW_HEIGHT := 29.0
 const NAME_WIDTH := 300.0
 const KEY_WIDTH := 190.0
 
 const BACK := MenuTheme.FRAME
-const TEXT := Color(0.96, 0.95, 0.90)
-const FADED := Color(0.72, 0.71, 0.68)
-const GOLD := Color(1.0, 0.82, 0.30)
-const WARNING := Color(1.0, 0.50, 0.40)
+const TEXT := MenuTheme.TEXT
+const FADED := MenuTheme.FADED
+const GOLD := MenuTheme.GOLD
+const WARNING := MenuTheme.DANGER
 
 var keep_saves := false ## écrire user://controls.json : le jeu, pas un test
 var buttons := {}       ## action -> [Button, Button]
@@ -49,9 +49,9 @@ func _ready() -> void:
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	back.add_child(centre)
 	var page := VBoxContainer.new()
-	page.add_theme_constant_override("separation", 10)
+	page.add_theme_constant_override("separation", 6)
 	centre.add_child(page)
-	_label(page, 36, TEXT, "Contrôles").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(page, MenuTheme.TITLE_FONT, TEXT, "Contrôles").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status = _label(page, 20, FADED, HINT)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var columns := HBoxContainer.new()
@@ -71,8 +71,8 @@ func _ready() -> void:
 	foot.add_theme_constant_override("separation", 20)
 	page.add_child(foot)
 	for spec: Array in [["Par défaut", restore], [Language.t("%s · Retour") % Controls.MENU_LABEL, close]]:
-		var button := _button(foot, spec[0], 22, spec[1])
-		button.custom_minimum_size = Vector2(260, 44)
+		var button := _button(foot, spec[0], MenuTheme.BUTTON_FONT, spec[1])
+		button.custom_minimum_size = MenuTheme.BACK_SIZE
 	_show_keys()
 
 

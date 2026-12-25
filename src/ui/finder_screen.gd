@@ -42,7 +42,7 @@ func show_form(_host: bool, error := "") -> void:
 	client = null
 	_layout = ""
 	_clear()
-	_line("Trouver une partie", 44, TEXT)
+	_line("Trouver une partie", MenuTheme.TITLE_FONT, TEXT)
 	_line("Votre nom", 20, FADED)
 	_name_field = _field(load_prefs().name, NetRules.NAME_DEFAULT, NetRules.NAME_MAX)
 	_line("Adresse du serveur", 20, FADED)
@@ -123,7 +123,7 @@ func _build(waiting: bool) -> void:
 	var title := "Recherche d'une partie" if waiting else "Trouver une partie"
 	if client.state == "starting":
 		title = "La partie commence…"
-	_line(title, 40, TEXT)
+	_line(title, MenuTheme.TITLE_FONT, TEXT)
 	if client.code != "":
 		_line(Language.t("Code du groupe : %s") % client.code, 30, GOLD)
 		if not waiting:

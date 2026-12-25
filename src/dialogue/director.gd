@@ -18,12 +18,13 @@ const Creatures := preload("res://src/creatures/creature_catalog.gd")
 const Lines := preload("res://src/dialogue/lines.gd")
 const Characters := preload("res://src/dialogue/characters.gd")
 const TalkRules := preload("res://src/dialogue/talk_rules.gd")
+const Voice := preload("res://src/dialogue/voice.gd")
 
 signal said(bubble: Dictionary) ## une réplique commence
 
 ## Répliques à l'écran : {id, name, trade, text, line, situation, cry, priority, start, until,
-## pitch, sound, target (Vector3 vers qui il se tourne, INF : personne), partner (numéro de qui
-## l'écoute, 0 sinon)}
+## syllables (sa voix, voice.gd), target (Vector3 vers qui il se tourne, INF : personne),
+## partner (numéro de qui l'écoute, 0 sinon)}
 var bubbles: Array[Dictionary] = []
 
 var ground: SimGround
@@ -557,10 +558,16 @@ func _show(info: Dictionary, situation: String, text: String, priority: int, cry
 	# « line » : la réplique en français, la clé ; « text » : ce qu'on lit.
 	var bubble := {"id": info.id, "name": who.name, "trade": Language.t(trades[Lines.ROLES[info.kind][0]]),
 			"text": Language.t(text), "line": text, "situation": situation, "cry": cry, "priority": priority, "start": _clock,
-			"until": _clock + duration(text), "pitch": who.pitch, "sound": who.sound, "target": target, "partner": partner}
+			"until": _clock + duration(text), "syllables": Voice.of(who, text, situation, duration(text)),
+			"target": target, "partner": partner}
 	bubbles.append(bubble)
 	said.emit(bubble)
 	return true
+
+
+## Secondes depuis qu'une réplique a commencé.
+func since(bubble: Dictionary) -> float:
+	return _clock - float(bubble.start)
 
 
 func _drop_old() -> void:

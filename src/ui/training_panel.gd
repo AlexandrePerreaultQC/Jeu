@@ -9,6 +9,8 @@ const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const Hud := preload("res://src/ui/hud.gd")
+const MenuTheme := preload("res://src/ui/menu_theme.gd")
+const Lessons := preload("res://src/training/lessons.gd")
 
 signal quit_requested
 signal mode_chosen(mode: String)
@@ -23,13 +25,6 @@ const CLEAR_CENTRE := 70.0 ## il ne passe pas sur le viseur
 ## Hauteur du repère au-dessus de ce qu'il désigne (m).
 const LIFT := {"dummy": 2.4, "merchant": 2.4, "horse": 2.4, "chest": 0.7, "loot": 0.8,
 		"cover": 1.6, "point": 1.6}
-
-const PANEL := Color(0.06, 0.08, 0.11, 0.78)
-const TEXT := Color(0.96, 0.95, 0.90)
-const FADED := Color(0.72, 0.71, 0.68)
-const GOLD := Color(1.0, 0.82, 0.30)
-const DONE := Color(0.45, 0.90, 0.40)
-const WARNING := Color(1.0, 0.62, 0.35)
 
 var _keyed: Array = [] ## [bouton, texte avec {action}]
 var _controls_seen := -1
@@ -61,7 +56,7 @@ func setup(server: TrainingServer, player: Node3D) -> void:
 	_marker.draw.connect(_draw_marker)
 	add_child(_marker)
 	_build_panel()
-	_success = _label(self, 46, DONE)
+	_success = _label(self, 46, MenuTheme.DONE)
 	_success.text = "Réussi !"
 	_success.visible = false
 	_success.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -77,7 +72,7 @@ func setup(server: TrainingServer, player: Node3D) -> void:
 	add_child(_sound)
 
 
-func _label(parent: Node, size: int, color := TEXT) -> Label:
+func _label(parent: Node, size: int, color := MenuTheme.TEXT) -> Label:
 	var label := Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", size)
@@ -88,7 +83,7 @@ func _label(parent: Node, size: int, color := TEXT) -> Label:
 	return label
 
 
-func _wrapped(parent: Node, size: int, color := TEXT) -> Label:
+func _wrapped(parent: Node, size: int, color := MenuTheme.TEXT) -> Label:
 	var label := _label(parent, size, color)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size = Vector2(WIDTH, 0)
@@ -110,7 +105,7 @@ func _build_panel() -> void:
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_style = StyleBoxFlat.new()
-	_style.bg_color = PANEL
+	_style.bg_color = MenuTheme.GAME_PANEL
 	_style.set_content_margin_all(12)
 	_style.set_border_width_all(3)
 	_style.set_corner_radius_all(8)
@@ -122,12 +117,12 @@ func _build_panel() -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 6)
 	_panel.add_child(box)
-	_count = _label(box, 16, GOLD)
+	_count = _label(box, 20, MenuTheme.GOLD)
 	_title = _wrapped(box, 25)
 	_text = _wrapped(box, 17)
-	_keys = _wrapped(box, 17, GOLD)
+	_keys = _wrapped(box, 17, MenuTheme.GOLD)
 	_goals = _wrapped(box, 18)
-	_note = _wrapped(box, 17, WARNING)
+	_note = _wrapped(box, 17, MenuTheme.DANGER)
 	var buttons := GridContainer.new() # à la souris (Échap la libère) ou au clavier
 	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	buttons.columns = 2
@@ -139,7 +134,7 @@ func _build_panel() -> void:
 
 func _build_end() -> void:
 	_end = ColorRect.new()
-	_end.color = Color(0.03, 0.04, 0.07, 0.66)
+	_end.color = Color(MenuTheme.BACK, 0.66)
 	_end.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_end.visible = false
 	add_child(_end)
@@ -149,15 +144,17 @@ func _build_end() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 22)
 	centre.add_child(box)
-	for line: Array in [["Entraînement terminé", 60, DONE],
-			["Vous connaissez l'essentiel. Bonne partie !", 26, TEXT]]:
+	var course: Dictionary = Lessons.COURSES[_server.course_key]
+	for line: Array in [[course.done, 60, MenuTheme.DONE], [course.farewell, 26, MenuTheme.TEXT]]:
 		var label := _label(box, line[1], line[2])
 		label.text = line[0]
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var choice := ModeMenu.new()
 	choice.delay = END_DELAY
 	box.add_child(choice)
-	choice.setup(26, 320.0, true)
+	var next: Array = course.next.map(func(key: String) -> Array:
+		return [Lessons.COURSES[key].mode, Lessons.COURSES[key].menu])
+	choice.setup(26, 320.0, true, next)
 	choice.chosen.connect(mode_chosen.emit)
 	var more := HBoxContainer.new()
 	more.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -220,7 +217,9 @@ func _process(_delta: float) -> void:
 		return
 	_count.text = Language.t("Leçon %d sur %d") % [_state.index + 1, _state.count]
 	_title.text = Language.t(_state.title)
-	_text.text = Language.t(_state.text).replace("\n", " ")
+	_text.text = Language.t(_state.text)
+	if not _state.goals.is_empty(): # une carte de texte garde une phrase par ligne
+		_text.text = _text.text.replace("\n", " ")
 	_keys.text = Language.t("Touches : ") + Controls.fill(Language.t(_state.keys))
 	_show_buttons()
 	var lines := PackedStringArray()
@@ -229,9 +228,10 @@ func _process(_delta: float) -> void:
 		lines.append(Language.t("%s %s : %d / %d") % ["✔" if reached else "•", Language.t(goal[0]),
 				floori(goal[1] + 0.001), ceili(goal[2])])
 	_goals.text = "\n".join(lines)
+	_goals.visible = not lines.is_empty()
 	_note.text = Language.t(_state.note)
 	_note.visible = _state.note != ""
-	_style.border_color = DONE if _state.done else Color(GOLD, 0.35)
+	_style.border_color = MenuTheme.DONE if _state.done else Color(MenuTheme.GOLD, 0.35)
 	_panel.reset_size() # le panneau se resserre quand le texte raccourcit
 
 
@@ -267,10 +267,10 @@ func _draw_marker() -> void:
 	var shape := PackedVector2Array([point + toward * 14.0, point + side * 10.0,
 			point - toward * 10.0, point - side * 10.0]) if outside else PackedVector2Array([
 			point + Vector2(0, 14), point + Vector2(10, 0), point + Vector2(0, -14), point + Vector2(-10, 0)])
-	_marker.draw_colored_polygon(shape, GOLD)
+	_marker.draw_colored_polygon(shape, MenuTheme.GOLD)
 	_marker.draw_polyline(shape + PackedVector2Array([shape[0]]), Color.BLACK, 2.0, true)
 	var text := "%d m" % roundi(_player.global_position.distance_to(at))
 	var font := ThemeDB.fallback_font
 	var where := point + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x * 0.5, -20.0)
 	_marker.draw_string_outline(font, where, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, Color(0, 0, 0, 0.85))
-	_marker.draw_string(font, where, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, TEXT)
+	_marker.draw_string(font, where, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, MenuTheme.TEXT)

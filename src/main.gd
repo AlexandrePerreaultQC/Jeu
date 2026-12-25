@@ -4,7 +4,8 @@ extends Node3D
 ## (héberger ou rejoindre, docs/reseau.md). Options après « -- » :
 ## --seed=N, --promenade (l'île seule), --code=… (rejoindre par un code d'invitation),
 ## --connect=adresse:port (adresse à la place de celle du code), --mode=duo
-## (clés de Rules.MODES), --training (l'entraînement), --langue=en (docs/langues.md). Lancé sans option, le jeu demande d'abord le mode.
+## (clés de Rules.MODES), --training (l'entraînement complet),
+## --tutoriel (le tutoriel de 2 minutes), --langue=en (docs/langues.md). Lancé sans option, le jeu demande d'abord le mode.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -46,6 +47,7 @@ const DisplaySettings := preload("res://src/view/display_settings.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
 const TrainingPanel := preload("res://src/ui/training_panel.gd")
 const TrainingMemory := preload("res://src/training/training_memory.gd")
+const Lessons := preload("res://src/training/lessons.gd")
 const SoundSystem := preload("res://src/audio/sound_system.gd")
 const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const SoundPanel := preload("res://src/ui/sound_panel.gd")
@@ -65,6 +67,7 @@ var match_mode := Rules.DEFAULT_MODE ## hors ligne : clé de Rules.MODES
 var ask_mode := false ## montrer l'écran de départ (les outils peuvent le demander)
 var _menu: MainMenu
 var training := false ## entraînement (docs/entrainement.md), hors ligne seulement
+var course_key := Lessons.FULL ## à l\'entraînement, le parcours (Lessons.COURSES)
 var first_time := false ## tout premier lancement : l'entraînement est mis en avant
 var _training_panel: TrainingPanel
 var crown_memory := "" ## qui a gagné la partie précédente (crown.gd)
@@ -165,8 +168,9 @@ func _ready() -> void:
 			quality = DisplaySettings.clean(arg.substr(12))
 		elif arg.begins_with("--ombres="):
 			shadows = DisplaySettings.clean_shadows(arg.substr(9))
-		elif arg == "--training":
+		elif arg == "--training" or arg == "--tutoriel":
 			training = true
+			course_key = Lessons.FULL if arg == "--training" else Lessons.QUICK
 			asked = true
 		elif arg == "--promenade":
 			mode = Mode.WALK
@@ -219,7 +223,7 @@ func _show_menu(seed_value: int) -> void:
 			[["Trouver une partie", "", find_game],
 			["Héberger en réseau", "H", show_network_form.bind(true)],
 			["Rejoindre une partie", "N", show_network_form.bind(false)]],
-			[[TrainingServer.MODE, "Entraînement"]])
+			[_course_choice(Lessons.QUICK), _course_choice(Lessons.FULL)])
 	_menu.add_option(_plain(SoundPanel.BUTTON_TEXT), "O", _show_sound)
 	_add_display_buttons(_menu.options)
 	var speech := _menu.add_option(TalkSettings.label(talk), "", func() -> void:
@@ -235,18 +239,36 @@ func _show_menu(seed_value: int) -> void:
 			as Array[CanvasLayer])
 	_menu.backdrop.apply_quality(quality)
 	if first_time:
-		_menu.put_forward(TrainingServer.MODE,
-				"Première fois ? L'entraînement montre tout en quelques minutes (touche 3).")
+		_menu.put_forward(Lessons.COURSES[Lessons.QUICK].mode,
+				"Première fois ? Le tutoriel est facultatif (touche 3).")
 	_menu.chosen.connect(func(key: String) -> void:
 		_menu.queue_free()
 		_menu = null
 		first_time = false
 		if _keep_saves:
 			TrainingMemory.mark_seen()
-		training = key == TrainingServer.MODE
-		if not training:
-			match_mode = key
+		_take_choice(key)
 		new_island(seed_value))
+
+
+## Un choix de l'écran de départ ou de fin : un mode de jeu, ou un parcours d'entraînement.
+func _take_choice(key: String) -> void:
+	var picked := Lessons.course_for(key)
+	training = picked != ""
+	if training:
+		course_key = picked
+	else:
+		match_mode = key
+
+
+## Le [clé, nom] d'un parcours, pour les boutons de choix.
+func _course_choice(course: String) -> Array:
+	return [Lessons.COURSES[course].mode, Lessons.COURSES[course].menu]
+
+
+## La clé de ce qu'on va jouer.
+func _wanted_mode() -> String:
+	return Lessons.COURSES[course_key].mode if training else match_mode
 
 
 ## Avant tous les écrans : ils composent leurs textes en se construisant.
@@ -720,7 +742,7 @@ func new_island(seed_value: int) -> void:
 	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
 	_thread = Thread.new()
 	_thread.start(_generate.bind(seed_value, match_seed,
-			TrainingServer.MODE if training else match_mode, crown_memory, 1,
+			_wanted_mode(), crown_memory, 1,
 			{} if training else match_settings.duplicate()))
 
 
@@ -748,7 +770,7 @@ func _next_island() -> void:
 		new_island(_random_seed())
 		return
 	_leave_island()
-	var wanted := TrainingServer.MODE if training else match_mode
+	var wanted := _wanted_mode()
 	_thread = _next.take([wanted, crown_memory],
 			_rehost.bind(_random_seed(), wanted, crown_memory))
 
@@ -761,8 +783,10 @@ func _rehost(prepared: Dictionary, match_seed: int, rules_mode: String, crowned:
 
 func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: String,
 		humans := 1, public_seed := 0) -> MatchServer:
-	var host: MatchServer = TrainingServer.new() if rules_mode == TrainingServer.MODE \
-			else MatchServer.new()
+	var course := Lessons.course_for(rules_mode)
+	var host: MatchServer = TrainingServer.new() if course != "" else MatchServer.new()
+	if course != "":
+		(host as TrainingServer).course_key = course
 	host.start(island, match_seed, humans, rules_mode, crowned, public_seed)
 	return host
 
@@ -938,7 +962,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 				else Language.t("{restart} (deux fois) : quitter")
 		_hud.replay_hint = "{restart} : ramener tout le monde à la salle" if room != null \
 				else "Retour à la salle d'attente dans un instant — {restart} : quitter"
-	_hud.extra_choices = [[TrainingServer.MODE, "Entraînement"]]
+	_hud.extra_choices = [_course_choice(Lessons.FULL)] # une seule entrée : l'écran est chargé
 	_hud.mode_chosen.connect(_on_mode_chosen)
 	_hud.challenges_requested.connect(_show_challenges)
 	_hud.banner_called.connect(_sound.announce)
@@ -1013,9 +1037,7 @@ func _remember_winner(memory: String) -> void:
 
 ## Autre mode (ou l'entraînement) choisi à l'écran de fin.
 func _on_mode_chosen(key: String) -> void:
-	training = key == TrainingServer.MODE
-	if not training:
-		match_mode = key
+	_take_choice(key)
 	_next_island()
 
 

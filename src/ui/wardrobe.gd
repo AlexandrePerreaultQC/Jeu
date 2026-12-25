@@ -17,9 +17,9 @@ const PREVIEW_SIZE := Vector2i(720, 600)
 const TURN := 0.6 ## radians par seconde
 
 const BACK := MenuTheme.VEIL
-const PANEL := Color(0.10, 0.13, 0.18)
-const TEXT := Color(0.96, 0.95, 0.90)
-const FADED := Color(0.72, 0.71, 0.68)
+const PANEL := MenuTheme.PANEL
+const TEXT := MenuTheme.TEXT
+const FADED := MenuTheme.FADED
 
 
 ## L'écu en grand, à côté de son nom.
@@ -70,7 +70,7 @@ func _ready() -> void:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 12)
 	centre.add_child(MenuTheme.frame(page))
-	var title := _label(page, 40, TEXT)
+	var title := _label(page, MenuTheme.TITLE_FONT, TEXT)
 	title.text = "Personnaliser"
 	var note := _label(page, 18, FADED)
 	note.text = "Seulement pour l'allure : aucun avantage au combat"
@@ -90,8 +90,8 @@ func _ready() -> void:
 	_build_preview(row)
 	var shut := Button.new()
 	shut.text = "P · Retour"
-	shut.add_theme_font_size_override("font_size", 24)
-	shut.custom_minimum_size = Vector2(300, 48)
+	shut.add_theme_font_size_override("font_size", MenuTheme.BUTTON_FONT)
+	shut.custom_minimum_size = MenuTheme.BACK_SIZE
 	shut.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	shut.focus_mode = Control.FOCUS_NONE
 	shut.pressed.connect(close)

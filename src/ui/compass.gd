@@ -8,10 +8,11 @@ const TICK_STEP := 15
 const NAMES := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
 const Rules := preload("res://src/game/rules.gd")
 const Language := preload("res://src/text/language.gd")
-const BACK := Color(0.06, 0.08, 0.11, 0.6)
-const TEXT := Color(0.96, 0.95, 0.90)
-const NORTH := Color(1.0, 0.45, 0.35)
-const CASTLE := Color(1.0, 0.82, 0.30)
+const MenuTheme := preload("res://src/ui/menu_theme.gd")
+const Icons := preload("res://src/ui/icons.gd")
+const TEXT := MenuTheme.TEXT
+const NORTH := MenuTheme.DANGER
+const CASTLE := MenuTheme.GOLD
 
 var bearing := 0.0           ## direction du regard, en degrés depuis le nord vers l'est
 var castle := 0.0            ## direction du château depuis le joueur
@@ -54,15 +55,21 @@ func _write(text: String, x: float, y: float, font_size: int, color: Color) -> v
 ## Petite couronne dorée cernée de noir, centrée sur « at » (boussole et carte).
 static func draw_crown(on: CanvasItem, at: Vector2, scale_px: float) -> void:
 	var shape := PackedVector2Array()
-	for p: Vector2 in [Vector2(-9, 6), Vector2(-10, -7), Vector2(-4.5, -1.5), Vector2(0, -9),
-			Vector2(4.5, -1.5), Vector2(10, -7), Vector2(9, 6)]:
-		shape.append(at + p * scale_px)
+	var flat: Array = Icons.SHAPES.crown[0][1]
+	for i in range(0, flat.size(), 2):
+		shape.append(at + Vector2(flat[i], flat[i + 1]) * 10.0 * scale_px)
 	on.draw_colored_polygon(shape, CASTLE)
 	on.draw_polyline(shape + PackedVector2Array([shape[0]]), Color.BLACK, 2.0, true)
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BACK)
+	# Bandeau aux coins taillés, comme les panneaux.
+	var c := float(MenuTheme.HUD_CUT)
+	var frame := PackedVector2Array([Vector2(c, 0), Vector2(size.x - c, 0), Vector2(size.x, c),
+			Vector2(size.x, size.y - c), Vector2(size.x - c, size.y), Vector2(c, size.y),
+			Vector2(0, size.y - c), Vector2(0, c)])
+	draw_colored_polygon(frame, MenuTheme.GAME_PANEL)
+	draw_polyline(frame + PackedVector2Array([frame[0]]), Color(MenuTheme.EDGE, 0.7), 2.0, true)
 	for angle in range(0, 360, TICK_STEP):
 		var x := x_of(angle)
 		if x < 8.0 or x > size.x - 8.0:

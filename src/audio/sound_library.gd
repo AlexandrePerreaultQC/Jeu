@@ -38,7 +38,7 @@ func build() -> void:
 			for k in int(table[name].get("variants", 1)):
 				if _stop:
 					return
-				made.append(Synth.stream(table[name], name, k))
+				made.append(Synth.stream(Catalog.recipe(name, k), name, k))
 			_lock.lock()
 			_sounds[name] = made
 			_lock.unlock()

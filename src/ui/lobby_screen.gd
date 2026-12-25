@@ -22,10 +22,10 @@ signal left ## « Retour » ou « Quitter la salle »
 
 const PREFS := "user://reseau.json"
 const BACK := MenuTheme.BACK
-const TEXT := Color(0.96, 0.95, 0.90)
-const FADED := Color(0.72, 0.71, 0.68)
-const GOLD := Color(1.0, 0.82, 0.30)
-const DANGER := Color(1.0, 0.45, 0.35)
+const TEXT := MenuTheme.TEXT
+const FADED := MenuTheme.FADED
+const GOLD := MenuTheme.GOLD
+const DANGER := MenuTheme.DANGER
 const WIDTH := 560.0
 const ROW_HEIGHT := 32.0  ## une ligne de joueur
 const NAME_WIDTH := 560.0 ## fixe : un nom qui change ne déplace rien
@@ -115,7 +115,7 @@ static func load_prefs() -> Dictionary:
 func show_form(host: bool, error := "") -> void:
 	_clear()
 	var prefs := load_prefs()
-	_line("Héberger une partie" if host else "Rejoindre une partie", 44, TEXT)
+	_line("Héberger une partie" if host else "Rejoindre une partie", MenuTheme.TITLE_FONT, TEXT)
 	_line("Votre nom", 20, FADED)
 	_name_field = _field(prefs.name, NetRules.NAME_DEFAULT, NetRules.NAME_MAX)
 	_code_field = null
@@ -213,7 +213,7 @@ func show_room(players: Array, me: int, mode: String, port: int,
 func _build_room(host: bool) -> void:
 	_clear()
 	_room = {"host": host, "rows": {}, "modes": {}}
-	_line("Salle d'attente", 40, TEXT)
+	_line("Salle d'attente", MenuTheme.TITLE_FONT, TEXT)
 	if host:
 		_build_invite()
 	_room.mode = _line("", 22, FADED)
