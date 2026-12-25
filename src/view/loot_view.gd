@@ -143,8 +143,10 @@ static func _halo_mesh(value: int) -> ArrayMesh:
 ## Arme tenue en main : poignée à l'origine, pointée vers -Z.
 ## Arc : branches le long de Z, poignée à l'origine, corde vers +Y. Arbalète : fût le long
 ## de -Y. Hache : tranchant vers -Y (devant quand le manche est dressé).
-static func weapon_mesh(weapon: String) -> ArrayMesh:
-	var key := "w_" + weapon
+## pull : de combien la corde d'un arc est tirée (m), arrondi à 4 cm.
+static func weapon_mesh(weapon: String, pull := 0.0) -> ArrayMesh:
+	pull = snappedf(pull, 0.04) if weapon == "bow" else 0.0
+	var key := "w_" + weapon + ("" if pull == 0.0 else str(pull))
 	if _cache.has(key):
 		return _cache[key]
 	var mb := MeshBuilder.new()
@@ -231,7 +233,8 @@ static func weapon_mesh(weapon: String) -> ArrayMesh:
 					Vector3(0, 0.08, 0.45), Vector3(0, 0.30, 0.75)]
 			for k in 4:
 				_bar(mb, pts[k], pts[k + 1], 0.035, WOOD)
-			_bar(mb, pts[0], pts[4], 0.008, WHITE)
+			_bar(mb, pts[0], Vector3(0, 0.30 + pull, 0), 0.008, WHITE)
+			_bar(mb, Vector3(0, 0.30 + pull, 0), pts[4], 0.008, WHITE)
 			mb.box(id, Vector3(-0.045, -0.045, -0.09), Vector3(0.045, 0.045, 0.09), LEATHER)
 		"crossbow":
 			mb.box(id, Vector3(-0.055, -0.62, -0.08), Vector3(0.055, 0.14, 0.04), WOOD)

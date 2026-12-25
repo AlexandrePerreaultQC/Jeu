@@ -416,6 +416,8 @@ func _animate(delta: float) -> void:
 	_hand.basis = CombatAnim.hand_basis(p, _arms[1].basis, anim.shown)
 	var playing := anim.playing_now()
 	_weapon_node.visible = not playing
+	if anim.shown == "bow": # la corde suit la main qui bande
+		_weapon_node.mesh = LootView.weapon_mesh("bow", anim.string_pull())
 	_lute.visible = playing
 	if playing:
 		_lute.mesh = LootView.weapon_mesh(anim.shown)

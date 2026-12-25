@@ -509,6 +509,8 @@ func _update_player(delta: float) -> void:
 	if _anim.shown != _held_weapon:
 		_held_weapon = _anim.shown
 		_held.mesh = LootView.weapon_mesh(_held_weapon)
+	if _held_weapon == "bow": # la corde suit la main qui bande
+		_held.mesh = LootView.weapon_mesh("bow", _anim.string_pull())
 	_held.visible = true
 	_fist.visible = true
 	_update_armor(me.armor)
