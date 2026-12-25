@@ -311,7 +311,6 @@ const TEXTS := {
 	"Aucun allié à ramener": "No ally to bring back",
 	"Une résurrection est en cours à %d m — lumière blanche": "A resurrection is under way %d m away — white light",
 	# Vidéo d'intro (src/intro/)
-	"Le chant du départ": "Song of Departure",
 	"Cinquante aventuriers, une seule île.": "Fifty adventurers, one island.",
 	"À l'église, un allié peut revenir.": "At the church, an ally can return.",
 	"La brume se referme. Un seul portera la couronne.": "The mist closes in. Only one will wear the crown.",

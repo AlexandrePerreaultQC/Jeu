@@ -4,12 +4,15 @@
 
 Aucune ressource externe : ni image, ni modèle 3D, ni police, ni enregistrement sonore
 (vérifié sur la liste des fichiers suivis : scripts, scène, shaders, réglages et textes).
+Le seul fichier de son, `assets/music/intro.ogg`, sort de notre propre programme (ci-dessous).
 
 - **Formes et textures** : maillages construits par le code (`src/world/`, `src/view/`),
   matières et ciel par les shaders de `shaders/`.
 - **Sons** : synthétisés par le code (`src/audio/`), voir `sons.md`.
 - **Airs** : des listes de notes dans `src/audio/tunes.gd`, notées comme composées pour
   ce jeu ; voir `musique.md`.
+- **Musique de la vidéo d'intro** (`assets/music/intro.ogg`) : composée pour ce jeu et
+  calculée par `tools/music/compose_intro.py`, sans échantillon ni morceau existant.
 - **Textes** (interface, paroles des habitants) : écrits pour ce jeu, par des agents pour
   l'essentiel, comme le reste du code.
 

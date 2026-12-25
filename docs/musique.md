@@ -46,3 +46,10 @@ bouge pas. Une haute ville peut donc n'avoir qu'un manoir en L au lieu de deux.
 `tests/music_test.gd`. Images : `tools/capture_tavern.gd`. Les airs sont originaux, composés
 pour ce jeu. Leur justesse, leur niveau et leurs raccords de boucle ont été mesurés ; leur
 beauté et leur timbre restent à juger à l'oreille.
+
+## La vidéo d'intro
+
+`assets/music/intro.ogg` est un vrai morceau d'orchestre (cuivres, chœur, cordes, tambours),
+trop lourd pour être fabriqué au démarrage : `python3 tools/music/compose_intro.py
+assets/music/intro.ogg` le refait en moins d'une minute. Mélodies, accords, tambours et force de
+chaque partie sont en haut du fichier. Les plans de `src/intro/film.gd` se coupent sur ses parties.

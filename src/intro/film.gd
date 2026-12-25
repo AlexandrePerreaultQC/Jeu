@@ -18,7 +18,9 @@ const ISLAND := 1        ## l'île du tournage
 const DRAWINGS := 12.0   ## poses des personnages par seconde : un dessin animé, pas un jeu
 const IRIS_SECONDS := 0.55
 const CAPTION_SECONDS := 0.4 ## fondu des phrases
-const TUNE := "Le chant du départ"
+## Fabriquée par tools/music/compose_intro.py, qui affiche où commence chaque partie : aube 0 s,
+## marche 6,67, bataille 13,33, lumière 26,67, couronne 33,33, dernier coup 43,33.
+const MUSIC := "res://assets/music/intro.ogg"
 
 const SHOTS: Array[Dictionary] = [
 	{"name": "aube", "seconds": 5.5, "place": "island", "hour": 7.2, "cloud": 0.12, "fov": 48.0,
@@ -76,8 +78,8 @@ const SHOTS: Array[Dictionary] = [
 			{"as": "fighter", "look": "azur", "weapon": "sword", "shield": 2, "path": [[0.6, 2.0, -13], [5.0, 1.0, 7]]},
 			{"as": "fighter", "look": "ivoire", "weapon": "axe", "path": [[0.8, -2.0, -14], [5.2, -1.4, 6]]},
 		]},
-	{"name": "titre", "seconds": 4.5, "place": "island", "hour": 19.0, "cloud": 0.12, "fov": 48.0,
-		"camera": [[0.0, Vector3(-60, 260, -420), Vector3(0, 60, 0)], [5.0, Vector3(-20, 330, -560), Vector3(0, 70, 0)]],
+	{"name": "titre", "seconds": 5.4, "place": "island", "hour": 19.0, "cloud": 0.12, "fov": 48.0,
+		"camera": [[0.0, Vector3(-60, 260, -420), Vector3(0, 60, 0)], [7.0, Vector3(-4, 358, -616), Vector3(0, 74, 0)]],
 		"mist": [[0.0, 230.0], [5.0, 210.0]], "title": 0.7, "iris": true},
 ]
 
