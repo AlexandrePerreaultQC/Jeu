@@ -58,6 +58,7 @@ func _run() -> void:
 	_test_bots_contest()
 	_test_raid()
 	_test_raid_limits()
+	_test_raid_truce()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_checks, _failures, _errors.count])
 	quit(0 if _failures == 0 and _errors.count == 0 else 1)
@@ -547,3 +548,35 @@ func _test_raid_limits() -> void:
 		sim.alive_count = case[1]
 		raid.update(sim, f, 0.9, true, safe)
 		_check(raid._boss == null, "expédition : continue avec %d PV et %d vivants" % [case[0], case[1]])
+
+
+## La trêve ne vaut qu'aux abords du repaire ; désarmé, on quitte l'expédition.
+func _test_raid_truce() -> void:
+	var boss := _arena("troll", 0)
+	var sim := _server.sim
+	var parties := {}
+	var raids: Array = []
+	sim.alive_count = 50
+	sim.gate_time = -1.0
+	for k in 2:
+		var f: Fighter = sim.fighters[k]
+		f.alive = true
+		f.hp = 100.0
+		f.armor = 2
+		f.weapons[0] = "sword"
+		_put(f, boss, 30.0 + 3.0 * k)
+		var raid := LairRaid.new()
+		raid.parties = parties
+		raid.update(sim, f, 0.9, true, 1000.0)
+		raids.append(raid)
+	var a: Fighter = sim.fighters[0]
+	var b: Fighter = sim.fighters[1]
+	_check(raids[0].friend(a, b), "trêve : pas entre compagnons près du repaire")
+	_put(b, boss, LairRaid.TRUCE_NEAR + 10.0)
+	_check(not raids[0].friend(a, b), "trêve : elle vaut loin du repaire")
+	_put(b, boss, 33.0)
+	_put(a, boss, LairRaid.TRUCE_NEAR + 10.0)
+	_check(not raids[0].friend(a, b), "trêve : elle vaut pour qui est loin du repaire")
+	raids[0].update(sim, a, 0.9, false, 1000.0)
+	_check(raids[0]._boss == null and not parties[boss.id].has(a.id),
+			"expédition : un bot désarmé y reste")

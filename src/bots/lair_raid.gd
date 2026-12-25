@@ -4,8 +4,8 @@ extends RefCounted
 ## tous les bots d'une partie (bot_director.gd).
 ##
 ## Interface, appelée par bot_brain.gd : update, quarry, friend, masks, go, heeds.
-## Pendant la chasse, les membres d'une même troupe ne se cherchent pas querelle ; le boss
-## tombé, chacun pour soi.
+## Aux abords du repaire, pendant la chasse, les membres d'une même troupe ne se cherchent
+## pas querelle ; plus loin, ou le boss tombé, chacun pour soi.
 
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
@@ -31,6 +31,7 @@ const RALLY_DIST := 29.0      ## attente à cette distance du milieu du repaire
 const RALLY_NEAR := 40.0      ## compté présent à cette distance
 const RALLY_SIZE := 2         ## assez pour attaquer
 const RALLY_SECONDS := 25.0   ## seul depuis si longtemps : on y va quand même
+const TRUCE_NEAR := 100.0       ## la trêve entre compagnons vaut jusqu'à cette distance
 const HEAL_UNDER := 75.0      ## entre deux assauts, on se soigne sous cette vie
 const LOOT_SECONDS := 20.0    ## après la chute et le combat qui suit, pour aller au butin
 const LOOT_STAND := 4.0
@@ -52,11 +53,15 @@ var _fell := -1.0             ## instant où le boss est tombé
 var _given_up := {}           ## numéro du boss -> true : on n'y retourne pas
 
 
-## Entre dans une troupe, ou la quitte. « fit » : ce bot est armé et libre de ses pas.
+## Entre dans une troupe, ou la quitte. « fit » : ce bot est armé et libre de ses pas ;
+## qui ne l'est plus renonce tant que le boss est debout.
 ## « busy » : il se bat ou fuit.
 func update(sim: MatchSim, f: Fighter, skill: float, fit: bool, safe: float, busy := false) -> void:
 	if _boss != null:
-		_check(sim, f, safe, busy)
+		if not fit and _boss.alive:
+			_leave(f)
+		else:
+			_check(sim, f, safe, busy)
 		return
 	if not fit or skill < SKILL or sim.time < START or sim.gate_time >= 0.0 \
 			or sim.alive_count < MIN_ALIVE or f.armor < LEAVE_ARMOR \
@@ -142,13 +147,17 @@ func floor_hp(boss: Fighter) -> float:
 ## Compagnon de chasse : on ne s'en prend pas à lui tant qu'il n'a pas frappé.
 func friend(f: Fighter, other: Fighter) -> bool:
 	return _boss != null and _boss.alive and parties[_boss.id].has(other.id) \
-			and f.last_hurt_by != other.id
+			and _near_lair(f) and _near_lair(other) and f.last_hurt_by != other.id
+
+
+func _near_lair(f: Fighter) -> bool:
+	return Vector2(f.pos.x, f.pos.z).distance_to(_boss.get("home")) <= TRUCE_NEAR
 
 
 ## Un compagnon prendrait-il le coup destiné à « target » ? Le coup touche le plus proche
 ## dans son arc.
 func masks(sim: MatchSim, f: Fighter, target: Fighter) -> bool:
-	if _boss == null or not _boss.alive:
+	if _boss == null or not _boss.alive or not _near_lair(f):
 		return false
 	var stats: Dictionary = Rules.WEAPONS[f.weapon()]
 	var ahead := Vector2(target.pos.x - f.pos.x, target.pos.z - f.pos.z)

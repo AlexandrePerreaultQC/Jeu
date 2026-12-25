@@ -177,8 +177,7 @@ func _start(pos: Vector3, facing: Vector3, own_camera := false) -> void:
 	_client.time = 312.0
 	_client.alive = 34
 	_client.mist = {"radius": 900.0, "next_radius": 800.0, "left": 48.0, "shrinking": true, "damage": 1.0}
-	_client.me = {"hp": 63.0, "armor": 1, "weapons": ["sword", "bow"], "slot": 0, "arrows": 17,
-			"bandages": 2, "supplies": {"bandage": 2, "food": 1, "potion": 1}, "heal_left": 0.0, "cooldown": 0.0, "kills": 2, "rank": 0, "alive": true}
+	_client.me = fake_me()
 	_view = load("res://src/view/match_view.gd").new()
 	_viewport.add_child(_view)
 	_view.setup(_data, _client, _player)
@@ -192,6 +191,18 @@ func _start(pos: Vector3, facing: Vector3, own_camera := false) -> void:
 	_camera.make_current()
 	if own_camera:
 		_player._camera.make_current()
+
+
+## Mon état, avec toutes les clés que le serveur envoie (vérifié par tests/net_test.gd).
+static func fake_me() -> Dictionary:
+	return {"hp": 63.0, "armor": 1, "boots": 0, "weapons": ["sword", "bow"], "slot": 0, "arrows": 17,
+			"bandages": 2, "supplies": {"bandage": 2, "food": 1, "potion": 1}, "heal_left": 0.0,
+			"heal_item": "", "cooldown": 0.0, "draw": -1.0, "charge": -1.0, "kills": 2, "rank": 0,
+			"alive": true, "shield": 0, "stamina": 100.0, "winded": false, "windup": 0.0,
+			"recover": 0.0, "stagger": 0.0, "roll_left": 0.0, "guard": false, "guard_lock": false,
+			"stowed_cooldown": 0.0, "hidden": false, "crouched": false, "wanted": false,
+			"wanted_left": 0.0, "mount": "", "mount_hp": 0.0, "mount_near": "", "chest_near": {},
+			"trade": {}, "crown": false}
 
 
 func _stop() -> void:
