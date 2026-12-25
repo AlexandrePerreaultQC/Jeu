@@ -101,7 +101,7 @@ func setup(entries: Array, friends: Array, extras: Array) -> void:
 	holder.move_child(with_friends, Rules.MODES.size())
 	for entry: Array in entries:
 		_button(page, entry[0], entry[1], entry[2])
-	_button(page, "Options d'affichage et son", "", show_page.bind("options"))
+	_button(page, "Options : affichage, son, langue", "", show_page.bind("options"))
 	for entry: Array in friends:
 		var button := _button(_pages.friends, entry[0], entry[1], entry[2])
 		if not _first.has("friends"):

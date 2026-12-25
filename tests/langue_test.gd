@@ -12,14 +12,15 @@ const SOURCES := "res://src"
 const SKIPPED_FOLDERS: Array[String] = ["res://src/text"]
 ## Fichiers sans aucun texte pour le joueur (journal du serveur, noms d'os ou de nœuds).
 const SKIPPED_FILES: Array[String] = ["res://src/net/server_main.gd",
-		"res://src/net/finder_main.gd", "res://src/net/finder_server.gd"]
+		"res://src/net/finder_main.gd", "res://src/net/finder_server.gd",
+		"res://src/report/bug_report.gd"]
 ## Chaînes qui ressemblent à du texte mais que le joueur ne lit jamais.
 const NOT_SHOWN: Array[String] = [
 		"Langue / Language : ", "island_view.gd absent ou invalide : l'île n'est pas affichée.",
 		"Battle royale sur l'ile", "votre allié", "hôte", "Button", "Label", "Master", "Appoint",
 		"Vitres", "Halos", "Taches", "Torches", "Braseros", "Flammes", "Mer", "Riviere",
 		"Sillages", "Soleil", "Relief", "Eau", "Battant", "Vegetation", "Buissons",
-		"faune ajoutée", "Condition de leçon inconnue : "]
+		"faune ajoutée", "île", "réglages", "réseau", "mode de jeu", "Condition de leçon inconnue : "]
 ## Textes courts en minuscules, que la recherche ne reconnaît pas d'elle-même.
 const ALSO_SHOWN: Array[String] = [
 		"J · Fermer", "O · Son", "O · Retour", "P · Personnaliser", "P · Retour",

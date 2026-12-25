@@ -10,7 +10,7 @@ const TEXTS := {
 	"Version %s · réseau %d": "Version %s · network %d",
 	"Jouer en %s": "Play %s",
 	"Jouer avec des amis": "Play with friends",
-	"Options d'affichage et son": "Display and sound options",
+	"Options : affichage, son, langue": "Options: display, sound, language",
 	"Échap": "Esc",
 	"Personnage": "Character",
 	"Héberger en réseau": "Host online",
@@ -271,4 +271,13 @@ const TEXTS := {
 	"%s : mes résultats": "%s: my results",
 	"%s : nouvelle partie": "%s: new match",
 	"{restart} : revenir à la recherche de partie (groupe gardé)": "{restart}: back to match search (group kept)",
+	# Signaler un bogue (bug_panel.gd)
+	"Signaler un bogue": "Report a bug",
+	"Que s'est-il passé ? Que faisiez-vous juste avant ?": "What happened? What were you doing just before?",
+	"Le jeu s'est arrêté sans prévenir la dernière fois. Un rapport aiderait à corriger le problème.": "The game stopped unexpectedly last time. A report would help fix the problem.",
+	"Rien n'est envoyé : le jeu écrit un fichier texte, à transmettre vous-même. Il contient votre description, la version, votre matériel et les derniers messages du jeu.": "Nothing is sent: the game writes a text file for you to pass on yourself. It contains your description, the version, your hardware and the game's latest messages.",
+	"Créer le rapport": "Create report",
+	"Ouvrir le dossier": "Open folder",
+	"Impossible d'écrire le rapport": "Could not write the report",
+	"Rapport écrit : %s": "Report written: %s",
 }

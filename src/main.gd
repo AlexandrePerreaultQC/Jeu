@@ -52,6 +52,8 @@ const SoundSystem := preload("res://src/audio/sound_system.gd")
 const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const SoundPanel := preload("res://src/ui/sound_panel.gd")
 const TalkSettings := preload("res://src/dialogue/talk_settings.gd")
+const BugReport := preload("res://src/report/bug_report.gd")
+const BugPanel := preload("res://src/ui/bug_panel.gd")
 const Language := preload("res://src/text/language.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
@@ -107,6 +109,7 @@ var _lights: LightsView ## fenêtres, torches et feux du soir
 var _wildlife: WildlifeView ## oiseaux, fumée, insectes : décor, chez ce joueur seulement
 var _sound: SoundSystem
 var _sound_panel: SoundPanel
+var _bug_panel: BugPanel
 var _controls_panel: ControlsPanel
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
@@ -143,6 +146,9 @@ func _ready() -> void:
 	add_child(_sound_panel)
 	_sound_panel.changed.connect(_sound.set_values)
 	_sound_panel.settled.connect(_sound.save)
+	_bug_panel = BugPanel.new()
+	_bug_panel.facts = _bug_facts
+	add_child(_bug_panel)
 	_controls_panel = ControlsPanel.new()
 	add_child(_controls_panel)
 	_controls_panel.closed.connect(_on_controls_closed)
@@ -193,6 +199,7 @@ func _ready() -> void:
 		challenges = Challenges.load_state()
 		look = Cosmetics.load_look()
 		first_time = not TrainingMemory.seen()
+	var crashed := _keep_saves and BugReport.begin()
 	_start_seed = seed_value
 	if mode == Mode.ONLINE:
 		var target := LobbyScreen.parse_override(address)
@@ -203,6 +210,8 @@ func _ready() -> void:
 			join_game(LobbyScreen.load_prefs().name, target[0], port, code)
 	elif ask_mode:
 		_show_menu(seed_value)
+		if crashed:
+			_bug_panel.open(true)
 	else:
 		new_island(seed_value)
 
@@ -231,11 +240,13 @@ func _show_menu(seed_value: int) -> void:
 		if _keep_saves:
 			TalkSettings.save_choice(talk))
 	speech.pressed.connect(func() -> void: speech.text = TalkSettings.label(talk))
+	_menu.add_option(BugPanel.BUTTON_TEXT, "", _bug_panel.open.bind(false))
 	# Dans les deux langues : on doit pouvoir revenir en arrière sans lire celle-ci.
 	_menu.add_option("Langue / Language : " + Language.LANGUAGES[Language.current].name, "",
 			_next_language)
 	_menu.dress_options()
-	_menu.cover([_challenge_panel, _wardrobe, _sound_panel, _controls_panel, _settings_panel]
+	_menu.cover([_challenge_panel, _wardrobe, _sound_panel, _controls_panel, _settings_panel,
+			_bug_panel]
 			as Array[CanvasLayer])
 	_menu.backdrop.apply_quality(quality)
 	if first_time:
@@ -697,6 +708,19 @@ func _on_settings_changed(chosen: Dictionary) -> void:
 
 func _show_sound() -> void:
 	_sound_panel.open(_sound.values)
+
+
+## La partie en cours, pour un rapport de bogue : ni nom, ni adresse, ni code d'invitation.
+func _bug_facts() -> Dictionary:
+	return {
+		"réseau": NetRules.PROTOCOL,
+		"île": data.seed_value if data != null else _start_seed,
+		"mode": Mode.keys()[mode],
+		"mode de jeu": TrainingServer.MODE if training else match_mode,
+		"réglages": match_settings,
+		"affichage": quality,
+		"langue": Language.current,
+	}
 
 
 func _show_wardrobe() -> void:
@@ -1229,6 +1253,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	if _keep_saves:
+		BugReport.end()
 	_close_ports() # en quittant le jeu, la box est refermée avant de partir
 	for old in _closing:
 		old.wait()
