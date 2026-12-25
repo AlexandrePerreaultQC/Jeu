@@ -4,6 +4,7 @@ extends Node3D
 const MatchClient := preload("res://src/net/match_client.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
+const CaveBeastView := preload("res://src/view/cave_beast_view.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const CartView := preload("res://src/view/cart_view.gd")
@@ -80,7 +81,8 @@ func _process(delta: float) -> void:
 			continue
 		var view: Node3D = CartView.new() if Catalog.KINDS[info.kind].has("cart") \
 				else BossView.new() if Catalog.KINDS[info.kind].has("figure") \
-				else ResidentView.new() if Catalog.is_resident(info.kind) else AnimalView.new()
+				else ResidentView.new() if Catalog.is_resident(info.kind) \
+				else CaveBeastView.new() if AnimalView.SHAPES[info.kind].has("form") else AnimalView.new()
 		view.delay = _client.view_delay
 		add_child(view)
 		view.setup(info)

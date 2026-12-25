@@ -26,6 +26,7 @@ const HASH := 16.0           ## côté des cases de recherche : un village en ti
 const GARRISON_GROUP := 999
 const CREW_GROUP := 2000     ## bande des habitants du premier lieu ; puis un par lieu
 const LAIR_GROUP := 3000
+const CAVE_GROUP := 4000     ## bande de la première grotte ; puis une par grotte
 const HUMAN_WAKE := 140.0     ## un humain à cette distance : il vit à chaque tic
 const BOT_WAKE := 55.0        ## un bot : un tic sur Rules.SLEEP_TICKS
 const WAKE_EVERY := 10        ## tics entre deux vérifications
@@ -75,6 +76,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_arm_guards()
 	rng.seed = sim.seed_for("faune ajoutée")
 	_place_wildlife(sim, reach, true)
+	rng.seed = hash([sim.data.seed_value, match_seed, "grottes"])
+	_place_caves(sim)
 	rng.state = kept
 	for c in list:
 		if c.stats.temper == "guard" and c.village >= 0:
@@ -241,6 +244,20 @@ func _place_bosses(sim: RefCounted) -> void:
 		c.steady_until = INF # rien ne le fait vaciller : ses coups vont au bout
 		bosses.append(c)
 		casters.append(c)
+
+
+## Les monstres des grottes (CaveCatalog « crew »), selon le niveau du secteur.
+func _place_caves(sim: RefCounted) -> void:
+	var share := MatchSettings.factor(sim.data.settings, "animals")
+	for k in sim.data.caves.size():
+		var cave: Dictionary = sim.data.caves[k]
+		for line: Array in cave.spec.crew[cave.tier]:
+			for n in roundi(int(line[1]) * share):
+				for attempt in 40:
+					var p: Vector2 = cave.pos + Vector2.from_angle(rng.randf() * TAU) * float(cave.spec.nest) * sqrt(rng.randf())
+					if sim.ground.is_free(p.x, p.y):
+						_add(sim, line[0], p, CAVE_GROUP + k, -1)
+						break
 
 
 ## Qui se tient dans les bâtiments des villages (HomeCatalog « crew ») : le musicien sur son

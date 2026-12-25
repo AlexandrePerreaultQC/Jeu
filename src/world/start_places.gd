@@ -159,7 +159,7 @@ static func _camp_fits(gen: RefCounted, p: Vector2, spec: Dictionary, zone: Arra
 	if not gen._place_fits(p, spec, zone):
 		return false
 	var reach: float = Vector2(spec.pad).length() * 0.5 + 3.0
-	for lair in d.lairs:
+	for lair in d.lairs + d.caves:
 		if p.distance_to(lair.pos) < float(lair.clear) + reach + 10.0:
 			return false
 	return d.buildings.all(func(b: Dictionary) -> bool:
@@ -221,7 +221,7 @@ static func _room(d: IslandData, k: int, p: Vector2) -> bool:
 	for j in d.spawns.size():
 		if j != k and Vector2(d.spawns[j].x, d.spawns[j].z).distance_to(p) < float(START.apart):
 			return false
-	for other in d.places + d.lairs:
+	for other in d.places + d.lairs + d.caves:
 		if p.distance_to(other.pos) < float(START.keep):
 			return false
 	return true

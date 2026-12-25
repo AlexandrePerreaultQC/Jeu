@@ -109,7 +109,7 @@ static func _fill_places(sim: RefCounted, reach: PackedInt32Array) -> void:
 		var xf := Transform3D(Basis(Vector3.UP, place.rot), Vector3(place.pos.x, 0, place.pos.y))
 		for local: Vector2 in loot.yard:
 			var p: Vector3 = xf * Vector3(local.x, 0, local.y)
-			var at := _open_near(sim, reach, Vector2(p.x, p.z), spots)
+			var at := open_near(sim, reach, Vector2(p.x, p.z), spots)
 			if at != Vector2.INF:
 				spots.append(at)
 		for home: Dictionary in sim.ground.homes.list:
@@ -129,7 +129,7 @@ static func _fill_places(sim: RefCounted, reach: PackedInt32Array) -> void:
 
 ## Le point libre et atteignable à pied le plus proche de p, à l'écart de « taken » ;
 ## Vector2.INF si aucun à 8 m.
-static func _open_near(sim: RefCounted, reach: PackedInt32Array, p: Vector2,
+static func open_near(sim: RefCounted, reach: PackedInt32Array, p: Vector2,
 		taken: Array[Vector2]) -> Vector2:
 	var data: IslandData = sim.data
 	for ring in 17:

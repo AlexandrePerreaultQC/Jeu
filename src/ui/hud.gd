@@ -18,7 +18,6 @@ const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
 const EndStats := preload("res://src/ui/end_stats.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Crown := preload("res://src/game/crown.gd")
-const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const CONVOY_NEWS := {"start": "Un convoi richement chargé prend la route : voir la carte",
 		"arrived": "Le convoi est arrivé à bon port", "lost": "La brume a englouti le convoi",
 		"looted": "Le convoi est tombé : son chargement est à terre"}
@@ -1025,9 +1024,9 @@ func _process(delta: float) -> void:
 	_help.modulate.a = 1.0 if _map_root.visible or _help_full else clampf(HELP_SECONDS - _age, 0.0, 1.0)
 	var p := _player.global_position
 	var zone := _data.zone_name(p.x, p.z)
-	for lair in _data.lairs:
+	for lair in _data.lairs + _data.caves:
 		if Vector2(p.x, p.z).distance_to(lair.pos) < float(lair.clear):
-			_info.text += "\n%s" % LairCatalog.LAIRS[lair.kind].name
+			zone = "%s — %s" % [lair.spec.name, zone]
 	for place in _data.places: # le nom du lieu où l'on se trouve
 		var spec: Dictionary = PlaceCatalog.PLACES[place.kind]
 		if Vector2(p.x, p.z).distance_to(place.pos) < float(spec.clear):

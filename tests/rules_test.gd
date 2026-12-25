@@ -7,6 +7,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const CaveCatalog := preload("res://src/world/cave_catalog.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
@@ -511,6 +512,8 @@ func _test_loot() -> void:
 	for place in _data.places:
 		var loot: Dictionary = PlaceCatalog.PLACES[place.kind].loot
 		total += loot.each.size() + int(loot.random)
+	for cave in _data.caves:
+		total += CaveCatalog.LOOT[cave.tier].each.size() + int(CaveCatalog.LOOT[cave.tier].random)
 	_check(sim.loot.size() == total, "%d objets au lieu de %d" % [sim.loot.size(), total])
 	var courtyard := 0
 	var unreachable := 0

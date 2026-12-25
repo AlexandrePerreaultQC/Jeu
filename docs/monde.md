@@ -191,4 +191,22 @@ vue (`Massif.ray_hit`), et retient la caméra côté client ; on n'y marche pas.
 la lumière ambiante baisse (`CAVE_DIM`, `ambience.gd`), la pluie ne tombe pas, et les
 braseros (`fires`) brûlent jour et nuit, aussi en qualité minimale.
 
-Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_cave.gd -- --seed=1 --out=captures [--quality=minimal]`
+Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_cave.gd -- --seed=1 --out=captures [--quality=minimal] [--kind=bat_tunnel]`
+
+## Les grottes
+
+En plus de la caverne du troll : deux « Boyaux des chauves-souris » (deux entrées, on traverse
+la montagne) et deux « Antres des araignées » (une entrée, creusés de préférence dans un relief
+naturel). Tout est dans `cave_catalog.gd` : pour ajouter une grotte, ajouter une entrée dans
+`CAVES` (montagne, salle, feux, zones, monstres, places du butin). `cave_plan.gd` les bâtit
+après les repaires, avec leur propre hasard, avec les mêmes `massif.gd` et `cave_mesh.gd` que
+le troll. Une place est refusée si la montagne coupait un passage ou si la gorge était trop
+raide ; il manque donc parfois une grotte (3,3 par île en moyenne sur les îles 1 à 100, dont
+toujours au moins une traversante).
+
+- Monstres (`crew`) et butin (`LOOT`) dépendent du niveau du secteur (`zone_tier`) : faibles
+  sur la côte, forts dans les hautes terres. Les armes uniques restent aux boss.
+- Traverser fait gagner environ 30 m sur 180 par rapport au tour : un raccourci modeste.
+- Limite du relief en carte de hauteurs : une grotte est une salle et des couloirs à ciel
+  ouvert recouverts d'une voûte. Pas d'étages, pas de galerie sous un terrain où l'on marche.
+- Sur la carte, chaque entrée est une bouche noire cernée de clair.

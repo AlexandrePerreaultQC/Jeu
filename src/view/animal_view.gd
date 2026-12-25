@@ -37,6 +37,14 @@ const SHAPES := {
 	"bear": {"coat": Color(0.32, 0.20, 0.12), "leg": 0.55, "long": 1.65, "wide": 0.85, "deep": 0.80,
 			"hump": 0.20, "neck": [0.18, 0.02], "head": [0.46, 0.44, 0.42], "snout": [0.24, 0.20, 0.24],
 			"thick": 0.24, "gait": 0.75, "hop": 0.05, "extra": "round"},
+	# Monstres des grottes (cave_beast_view.gd) : « form » ; ici leg, wide, deep et long ne
+	# donnent que la boîte de visée.
+	"bat": {"form": "bat", "size": 1.25, "fly": 1.3, "coat": Color(0.46, 0.33, 0.30), "skin": Color(0.66, 0.36, 0.32),
+			"eyes": Color(1.0, 0.55, 0.15), "leg": 0.9, "wide": 1.3, "deep": 0.9, "long": 1.0, "gait": 1.0},
+	"spider": {"form": "spider", "size": 1.1, "fly": 0.0, "coat": Color(0.44, 0.34, 0.27), "skin": Color(0.80, 0.52, 0.20),
+			"eyes": Color(0.95, 0.25, 0.12), "leg": 0.0, "wide": 1.3, "deep": 1.0, "long": 1.5, "gait": 1.0},
+	"brood_spider": {"form": "spider", "size": 1.9, "fly": 0.0, "coat": Color(0.48, 0.26, 0.34), "skin": Color(0.72, 0.68, 0.52),
+			"eyes": Color(0.95, 0.25, 0.12), "leg": 0.0, "wide": 2.2, "deep": 1.7, "long": 2.5, "gait": 0.6},
 	"pony": {"coat": Color(0.63, 0.49, 0.33), "leg": 0.62, "long": 1.35, "wide": 0.52, "deep": 0.52,
 			"hump": 0.02, "neck": [0.30, 0.42], "head": [0.22, 0.26, 0.30], "snout": [0.16, 0.17, 0.24],
 			"thick": 0.13, "gait": 0.6, "hop": 0.08, "extra": "mane", "mane": Color(0.88, 0.82, 0.66)},

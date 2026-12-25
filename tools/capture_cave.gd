@@ -1,7 +1,7 @@
 extends SceneTree
-## Images de la caverne du troll, dehors et dedans.
+## Images de la caverne du troll, ou de la première grotte de la sorte donnée, dehors et dedans.
 ## xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . \
-##     -s tools/capture_cave.gd -- --seed=1 --out=captures [--quality=minimal]
+##     -s tools/capture_cave.gd -- --seed=1 --out=captures [--quality=minimal] [--kind=bat_tunnel]
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const IslandView := preload("res://src/world/island_view.gd")
@@ -27,9 +27,12 @@ func _initialize() -> void:
 func _run() -> void:
 	await process_frame
 	var seed_value := 1
+	var kind := "troll_cave"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="):
 			seed_value = arg.get_slice("=", 1).to_int()
+		elif arg.begins_with("--kind="):
+			kind = arg.get_slice("=", 1)
 		elif arg.begins_with("--out="):
 			_out = arg.get_slice("=", 1)
 		elif arg.begins_with("--quality="):
@@ -58,8 +61,8 @@ func _run() -> void:
 	_viewport.add_child(view)
 	view.setup(client)
 	var lair: Dictionary
-	for l in data.lairs:
-		if l.kind == "troll_cave":
+	for l in data.mountains:
+		if l.kind == kind and lair.is_empty():
 			lair = l
 	var at := Vector3(lair.pos.x, lair.y, lair.pos.y)
 	var dir := Vector3(cos(lair.rot), 0, sin(lair.rot))
@@ -68,10 +71,20 @@ func _run() -> void:
 	var bot := FighterView.new()
 	_viewport.add_child(bot)
 	bot.setup({"id": 2, "pos": man, "heading": atan2(dir.x, dir.z), "weapon": "sword", "armor": 2, "shield": 1})
-	client.creatures = {1: {"id": 1, "kind": "troll", "pos": at, "heading": atan2(-dir.x, -dir.z),
-			"speed": 0.0, "weapon": "troll_club", "armor": 0, "shield": 0, "health": 0.7}}
+	if kind == "troll_cave":
+		client.creatures = {1: {"id": 1, "kind": "troll", "pos": at, "heading": atan2(-dir.x, -dir.z),
+				"speed": 0.0, "weapon": "troll_club", "armor": 0, "shield": 0, "health": 0.7}}
+	else:
+		for line: Array in lair.spec.crew[lair.tier]:
+			for k in int(line[1]):
+				var id := client.creatures.size() + 1
+				client.creatures[id] = {"id": id, "kind": line[0], "heading": atan2(-dir.x, -dir.z) + 0.3 * k,
+						"pos": at + side * (2.2 * id - 6.0) - dir * (1.0 + id % 2 * 1.5), "speed": 0.0,
+						"weapon": "fangs", "armor": 0, "shield": 0, "rider": 0}
+	var p := "%s_%s_%d_" % [kind, _quality, seed_value]
+	var map := IslandView.map_image(data)
+	map.save_png("%s/%scarte.png" % [_out, p])
 	await create_timer(0.6).timeout
-	var p := _quality + "_%d_" % seed_value
 	await _shot(p + "loin", at + dir * 190.0 + side * 60.0 + Vector3.UP * 55.0, at + Vector3.UP * 12.0)
 	await _shot(p + "cote", at - side * 140.0 + dir * 90.0 + Vector3.UP * 75.0, at + Vector3.UP * 12.0)
 	await _shot(p + "entree", at + dir * 72.0 + Vector3.UP * 4.0, at + Vector3.UP * 9.0)
@@ -81,6 +94,7 @@ func _run() -> void:
 	await _third(data, p + "galerie", at + dir * 32.0, at, -0.1)
 	await _third(data, p + "salle", man, at, -0.2)
 	await _third(data, p + "salle_haut", man, at, 0.35)
+	await _shot(p + "monstres", at + dir * 5.5 - side * 1.0 + Vector3.UP * 2.4, at - dir * 2.0 - side * 1.0 + Vector3.UP * 1.0)
 	await _third(data, p + "paroi", at - dir * 14.0 + side * 6.0, at + dir * 20.0, -0.45)
 	await _third(data, p + "sortie", at + dir * 8.0, at + dir * 50.0, -0.05)
 	quit()

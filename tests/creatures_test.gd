@@ -13,6 +13,8 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Archery := preload("res://src/creatures/archery.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
+const CaveCatalog := preload("res://src/world/cave_catalog.gd")
+const Massif := preload("res://src/world/massif.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const START := 100.0 ## secondes : la trêve est finie, il fait jour
@@ -174,9 +176,20 @@ func _test_placement() -> void:
 		if c.stats.temper in ["hunter", "defend"]:
 			for s in _data.spawns:
 				_check(s.distance_to(c.pos) > 40.0, "%s à côté d'un départ" % c.kind)
+	var in_caves := {}
+	for cave: Dictionary in _data.caves:
+		for line: Array in cave.spec.crew[cave.tier]:
+			in_caves[line[0]] = true
+	var cave_only := {}
+	for spec: Dictionary in CaveCatalog.CAVES.values():
+		for crew: Array in spec.crew.values():
+			for line: Array in crew:
+				cave_only[line[0]] = true
 	for kind: String in Catalog.KINDS:
 		if Catalog.KINDS[kind].has("convoy"): # n'arrive qu'à l'événement (convoy_test.gd)
 			_check(not found.has(kind), "%s présent avant le convoi" % kind)
+		elif kind in cave_only: # une sorte des grottes : là exactement où leur niveau la demande
+			_check(found.has(kind) == (kind in in_caves), "%s : présent %s, attendu %s" % [kind, found.has(kind), kind in in_caves])
 		else:
 			_check(found.has(kind), "aucun %s" % kind)
 	_check(threat["Plage"] + threat["Côte"] < threat["Arrière-pays"]
@@ -590,6 +603,7 @@ func _test_loot_places() -> void:
 		var sim := server.sim
 		var free := {}
 		var vacant := 0
+		var caved := 0 # butin des grottes, en plus de celui dont on mesure ici le partage
 		for home: Dictionary in sim.ground.homes.list:
 			vacant += int(home.vacant)
 		_check(vacant > 0 and vacant < sim.ground.homes.list.size(), "%d maisons abandonnées" % vacant)
@@ -598,6 +612,9 @@ func _test_loot_places() -> void:
 			if p.length() < IslandData.CASTLE_HALF:
 				continue
 			var home := sim.ground.homes.at(p.x, p.y)
+			if Massif.under_rock(_data, item.pos) > 0.0: # une grotte (caves_test.gd), pas une rue
+				caved += 1
+				continue
 			_check(not home.is_empty() or not item.kind in ["armor", "shield"], "%s dehors" % item.kind)
 			# Hors départs (une arme au pied d'un arbre) : dans un village, les armes sont dedans.
 			if item.kind == "weapon" and home.is_empty() and not Array(_data.spawns).any(
@@ -618,7 +635,7 @@ func _test_loot_places() -> void:
 		for k in _data.villages.size():
 			total += free.get(k, 0)
 			_check(free.get(k, 0) >= 1, "village %d : rien à prendre sans voler" % k)
-		_check(total >= sim.loot.size() * 0.25, "seulement %d objets libres dans les villages" % total)
+		_check(total >= (sim.loot.size() - caved) * 0.25, "seulement %d objets libres dans les villages" % total)
 
 
 ## Tuer un autre joueur n'est pas un crime, même devant un garde.

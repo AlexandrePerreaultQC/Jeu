@@ -14,9 +14,11 @@ const FLAME := Color(1.0, 0.55, 0.12)
 const FIRE_LIGHT := Color(1.0, 0.58, 0.24)
 const FIRE_RANGE := 22.0
 const FIRE_ENERGY := 2.6
+const FIRE_SEEN := 260.0 ## m : plus loin, la lueur s'éteint (pas la flamme)
 
 const ARCH := 2.5    ## la voûte de la galerie monte d'autant au milieu
 const SEGMENTS := 40
+const BIG_CAP := 29.0 ## la voûte du troll : les aiguilles d'un sommet plus petit rapetissent d'autant
 
 
 ## Pose la roche dans « mb » et rend ses triangles, pour la collision qui retient la caméra.
@@ -25,12 +27,12 @@ static func build(mb: MeshBuilder, data: IslandData, lair: Dictionary, spec: Dic
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(float(lair.rot) * 1000000.0) + 7
 	var from := mb.verts.size()
-	var dir := Vector3(cos(lair.rot), 0, sin(lair.rot))
-	var side := Vector3(-dir.z, 0, dir.x)
 	var origin := Vector3(lair.pos.x, lair.y, lair.pos.y)
 	_vault(mb, rng, massif, origin, lair.rot)
-	_summit(mb, rng, data, massif, origin, lair.rot)
-	_gallery(mb, rng, data, massif, origin, dir, side)
+	_summit(mb, rng, data, massif, origin, lair.rot, lair.peak)
+	for way: Vector2 in Massif.entries(lair):
+		var out := Vector3(way.x, 0, way.y)
+		_gallery(mb, rng, data, massif, origin, out, Vector3(-out.z, 0, out.x))
 	return mb.verts.slice(from)
 
 
@@ -58,8 +60,8 @@ static func _vault(mb: MeshBuilder, rng: RandomNumberGenerator, massif: Dictiona
 
 ## Le sommet qui recouvre la salle, des bords de la paroi jusqu'à la pointe, avec ses pins.
 static func _summit(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandData, massif: Dictionary,
-		origin: Vector3, turn: float) -> void:
-	var reach: float = float(massif.cap) + 5.0
+		origin: Vector3, turn: float, peak: float) -> void:
+	var reach: float = float(massif.cap) + Massif.TOP_RIM
 	var shares := [0.0, 0.18, 0.38, 0.58, 0.78, 0.92, 1.0]
 	var edges := PackedFloat32Array()
 	for k in SEGMENTS:
@@ -74,20 +76,21 @@ static func _summit(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandDat
 			var a := turn + k * TAU / SEGMENTS
 			# Des arêtes descendent de la pointe, qui penche vers le fond.
 			var ridge := sin(k * TAU * 4.0 / SEGMENTS + 1.3) * 5.0 * (1.0 - share) * share * 4.0 * 0.6
-			var top := lerpf(float(massif.peak) - 4.0, edges[k], pow(share, 1.15)) + ridge
+			var top := lerpf(peak - 4.0, edges[k], pow(share, 1.15)) + ridge
 			if share > 0.0 and share < 1.0:
 				top += rng.randf_range(-2.6, 3.2)
 			var r: float = share * reach
-			ring.append(origin + Vector3(cos(a) * r, clampf(top, float(massif.ceiling) + 3.0, float(massif.peak)),
+			ring.append(origin + Vector3(cos(a) * r, clampf(top, float(massif.ceiling) + 3.0, peak),
 					sin(a) * r) + back * pow(1.0 - share, 1.5))
 		grid.append(ring)
 	_strip(mb, rng, grid, ROCK, true)
 	# Des aiguilles autour de la pointe : une crête, pas un dôme.
+	var share_size := float(massif.cap) / BIG_CAP
 	for k in 9:
 		var ring := rng.randi_range(0, 2)
 		var foot: Vector3 = (grid[ring] as PackedVector3Array)[(k * SEGMENTS / 9 + rng.randi_range(0, 3)) % SEGMENTS]
-		var tall := rng.randf_range(7.0, 14.0) - ring * 2.0
-		mb.cone(Transform3D.IDENTITY, foot + Vector3.DOWN * 3.0, rng.randf_range(3.5, 6.0), 0.0, tall, 5,
+		var tall := (rng.randf_range(7.0, 14.0) - ring * 2.0) * share_size
+		mb.cone(Transform3D.IDENTITY, foot + Vector3.DOWN * 3.0, rng.randf_range(3.5, 6.0) * share_size, 0.0, tall, 5,
 				ROCK.lightened(rng.randf_range(-0.05, 0.12)), rng.randf() * TAU)
 	for k in 80:
 		var ring := rng.randi_range(2, shares.size() - 2)
@@ -104,7 +107,7 @@ static func _gallery(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandDa
 		origin: Vector3, dir: Vector3, side: Vector3) -> void:
 	var bank := float(massif.bank) + 2.0
 	var acrosses := [-bank, -8.5, -6.0, -3.0, 0.0, 3.0, 6.0, 8.5, bank]
-	var alongs: Array = [float(massif.floor), 28.0, 32.0, 36.0, float(massif.mouth)]
+	var alongs: Array = range(5).map(func(k: int) -> float: return lerpf(massif.floor, massif.mouth, k / 4.0))
 	var under := []
 	var over := []
 	for along: float in alongs:

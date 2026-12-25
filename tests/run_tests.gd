@@ -6,6 +6,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Homes := preload("res://src/world/homes.gd")
 const StartPlaces := preload("res://src/world/start_places.gd")
+const Massif := preload("res://src/world/massif.gd")
 const GameRules := preload("res://src/game/rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -22,6 +23,7 @@ var _started := false
 var _failures := 0
 var _failed_islands := {}
 var _seed := 0
+var _cave_count := 0
 var _walks: Array[float] = [] ## marche de chaque départ jusqu'au butin (m)
 
 
@@ -69,6 +71,7 @@ func _run() -> void:
 		if (s - first + 1) % 10 == 0:
 			print("… %d/%d" % [s - first + 1, count])
 
+	print("grottes : %d" % _cave_count)
 	var errors := _errors.count
 	_walks.sort()
 	if not _walks.is_empty():
@@ -101,6 +104,33 @@ func _check_island(d: IslandData) -> void:
 	_check_rivers(d)
 	_check_villages(d, next)
 	_check_homes(d, next)
+	_check_caves(d, next)
+
+
+## Au moins une grotte traversante ; on entre à pied dans chacune, par chaque entrée, et
+## personne ne monte sur sa montagne.
+func _check_caves(d: IslandData, next: PackedInt32Array) -> void:
+	var pierced := 0
+	for cave: Dictionary in d.caves:
+		var massif: Dictionary = cave.spec.massif
+		_cave_count += 1
+		pierced += int(massif.get("through", false))
+		if not _reaches_gate(d, next, d.index_at(cave.pos.x, cave.pos.y)):
+			_fail("%s : salle inaccessible" % cave.kind)
+		for way: Vector2 in Massif.entries(cave):
+			for r: float in [massif.mouth, massif.foot + massif.approach]:
+				var p: Vector2 = cave.pos + way * r
+				if not _reaches_gate(d, next, d.index_at(p.x, p.y)):
+					_fail("%s : entrée inaccessible à %.0f m" % [cave.kind, r])
+		var span := ceili(float(massif.crest) / IslandData.CELL)
+		for iz in range(-span, span + 1):
+			for ix in range(-span, span + 1):
+				var i := d.index_at(cave.pos.x, cave.pos.y) + iz * IslandData.N + ix
+				if d.cell_pos(i).distance_to(cave.pos) < float(massif.crest) and next[i] >= 0 \
+						and d.heights[i] > float(cave.y) + float(massif.tunnel):
+					_fail("%s : on monte sur la montagne" % cave.kind)
+	if pierced == 0:
+		_fail("aucune grotte traversante")
 
 
 ## Vrai si le chemin partant de la case i finit à une porte.

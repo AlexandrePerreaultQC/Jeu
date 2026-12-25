@@ -57,6 +57,20 @@ const KINDS := {
 			"roam": 20.0, "leash": 50.0, "tall": 1.4, "girth": 0.55,
 			"drops": [["food", "", 2, 1.0], ["food", "", 2, 1.0]]},
 
+	# Les monstres des grottes (world/cave_catalog.gd « crew »). Leur silhouette :
+	# view/cave_beast_view.gd.
+	"bat": {"name": "une chauve-souris géante", "temper": "hunter", "hp": 20.0, "pace": 1.1, "notice": 15.0,
+			"weapon": "fangs", "strength": 0.55, "grace": 0.6,
+			"roam": 7.0, "leash": 38.0, "tall": 1.8, "girth": 0.1, "drops": []},
+	"spider": {"name": "une araignée des cavernes", "temper": "hunter", "hp": 45.0, "pace": 0.98, "notice": 16.0,
+			"weapon": "fangs", "strength": 0.95, "grace": 0.5,
+			"roam": 6.0, "leash": 38.0, "tall": 0.9, "girth": 0.4,
+			"drops": [["bandage", "", 1, 0.5]]},
+	"brood_spider": {"name": "une araignée mère", "temper": "hunter", "hp": 130.0, "pace": 0.9, "notice": 18.0,
+			"weapon": "claws", "strength": 0.75, "grace": 0.7, "armor": 1,
+			"roam": 4.0, "leash": 34.0, "tall": 1.5, "girth": 0.8,
+			"drops": [["potion", "", 1, 1.0], ["bandage", "", 2, 1.0]]},
+
 	"pony": {"name": "un poney", "temper": "tame", "hp": 60.0, "pace": 1.1, "notice": 10.0,
 			"roam": 14.0, "leash": 90.0, "tall": 1.2, "girth": 0.3,
 			"ride": {"walk": 5.0, "run": 9.8, "grip": 11.0, "saddle": 0.32},
