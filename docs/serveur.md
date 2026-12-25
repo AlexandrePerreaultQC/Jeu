@@ -27,7 +27,7 @@ Pour proposer l'adresse d'avance aux joueurs : un fichier `adresse_serveur.txt` 
 
 - Éliminé (ou partie jouée) : R ramène à la recherche sans attendre la fin, groupe gardé. Un ami éliminé qui regarde encore ne bloque pas la recherche.
 - Ici les bots frappent les joueurs à 100 % (`BOT_DAMAGE`), quel que soit `reglages.json`.
-- Une adresse occupe 2 salles au plus, une seule s'il s'agit de la dernière libre ou si tout est pris. Serveur plein et des joueurs en attente : une partie sans humain vivant et actif (60 s sans bouger ni agir) est fermée.
+- Une adresse occupe 2 salles au plus, une seule s'il s'agit de la dernière libre ou si tout est pris. Serveur plein et des joueurs en attente : une partie sans humain vivant et actif (3 min sans bouger, viser, s'accroupir ni agir) est fermée.
 - IPv4 seulement.
 
 Réglages : `src/net/finder_rules.gd`. Facultatif : un `reglages.json` ([reglages.md](reglages.md)) à côté du serveur. Options : `-- --port=7777 --salles=4 --bots-apres=30 --depart-apres=90 --sans-upnp --dossier=…`.
