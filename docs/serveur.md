@@ -30,11 +30,11 @@ Pour proposer l'adresse d'avance aux joueurs : un fichier `adresse_serveur.txt` 
 - Une adresse occupe 2 salles au plus, une seule s'il s'agit de la dernière libre ou si tout est pris. Serveur plein et des joueurs en attente : une partie sans humain vivant et actif (3 min sans bouger, viser, s'accroupir ni agir) est fermée.
 - IPv4 seulement.
 
-Réglages : `src/net/finder_rules.gd`. Facultatif : un `reglages.json` ([reglages.md](reglages.md)) à côté du serveur. Options : `-- --port=7777 --salles=4 --bots-apres=30 --depart-apres=90 --sans-upnp --dossier=…`.
+Réglages : `src/net/finder_rules.gd`. Facultatif : un `reglages.json` ([reglages.md](reglages.md)) à côté du serveur. Options : `-- --port=7777 --salles=2 --bots-apres=30 --depart-apres=90 --sans-upnp --dossier=…`.
 
 ## Capacité et sécurité
 
-4 parties à la fois et 100 joueurs connectés au plus ; au-delà, les joueurs attendent. Tout tient sur un seul cœur : sur la machine d'essai, une partie de 50 joueurs en prend la moitié, deux le remplissent (images en retard), quatre le dépassent. Pour beaucoup de joueurs, mettre `--salles=2`, voire `--salles=1`. Mesure : `godot --headless --path . -s tools/load_test.gd` (serveur et faux joueurs sur la même machine).
+2 parties à la fois par défaut ; au-delà, les joueurs attendent. Tout tient sur un seul cœur : sur la machine d'essai, une partie de 50 joueurs en prend la moitié, deux le remplissent (quelques images en retard). Sur une petite machine, mettre `--salles=1`. Mesure : `godot --headless --path . -s tools/load_test.gd` (serveur et faux joueurs sur la même machine).
 
 Liaison chiffrée (DTLS). Le jeu retient l'empreinte du serveur à la première connexion : **la toute première n'est pas vérifiée** (l'empreinte affichée par le serveur sert à comparer avec `user://serveurs.json`). Limites par adresse (connexions, messages, codes faux), décodage strict, aucun joueur n'a de droits sur les autres. Non protégé : un déluge de trafic contre la machine elle-même.
 
