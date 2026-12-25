@@ -3,6 +3,8 @@
 À l'écran de départ, le jeu exporté lit `annonce.json` sur le site. Si une version plus
 récente y est annoncée et bien signée, il la propose ; au oui du joueur, il la télécharge,
 la vérifie, remplace son propre fichier et redémarre. Sans réseau, rien ne se passe.
+« Plus tard » laisse jouer seul ; pour jouer en ligne, la mise à jour est redemandée
+(`_must_update()` dans `src/main.gd`).
 
 **Éteinte pour l'instant** : `FEED_URL` et `PUBLIC_KEY` sont vides dans
 `src/update/update_rules.gd`. À remplir quand le site sera en ligne.

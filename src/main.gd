@@ -370,6 +370,8 @@ func _shadows_text() -> String:
 
 ## « Héberger » (host) ou « Rejoindre » : saisie du nom et de l'adresse.
 func show_network_form(host: bool) -> void:
+	if _must_update():
+		return
 	_close_menu()
 	_open_lobby_screen()
 	lobby.show_form(host)
@@ -377,6 +379,8 @@ func show_network_form(host: bool) -> void:
 
 ## « Trouver une partie » : un serveur de recherche (docs/serveur.md).
 func find_game() -> void:
+	if _must_update():
+		return
 	_close_menu()
 	var screen := FinderScreen.new()
 	screen.save_prefs = _keep_saves
@@ -727,6 +731,15 @@ func _show_sound() -> void:
 
 
 ## Proposée à l'écran de départ seulement : jamais par-dessus une partie ou une salle.
+## En ligne, tous à la même version : une mise à jour remise à plus tard est redemandée.
+## Seul, on joue sans elle ; sans réseau ou sans annonce, rien n'est demandé.
+func _must_update() -> bool:
+	if _updater.update.is_empty():
+		return false
+	_update_panel.open(_updater.update, true)
+	return true
+
+
 func _on_update_found(update: Dictionary) -> void:
 	if _menu != null and not _bug_panel.visible:
 		_update_panel.open(update)

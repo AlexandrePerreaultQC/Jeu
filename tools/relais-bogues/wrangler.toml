@@ -1,0 +1,16 @@
+name = "relais-bogues"
+main = "relais.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+DEPOT = "compte/depot-prive" # à remplacer ; la clé GitHub va dans le secret CLE_GITHUB, jamais ici
+
+[[ratelimits]]
+name = "PAR_JOUEUR"
+namespace_id = "1001"
+simple = { limit = 3, period = 60 }
+
+[[ratelimits]]
+name = "TOTAL"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
