@@ -12,6 +12,7 @@ const CratePlan := preload("res://src/world/crate_plan.gd")
 const VillageDecor := preload("res://src/world/village_decor.gd")
 const Homes := preload("res://src/world/homes.gd")
 const LairPlan := preload("res://src/world/lair_plan.gd")
+const CavePlan := preload("res://src/world/cave_plan.gd")
 const StartPlaces := preload("res://src/world/start_places.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const N := IslandData.N
@@ -100,6 +101,7 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	VillageDecor.place(d) # il évite tout le reste sans rien déplacer
 	_clear_paved_plants() # après le décor : sans tirage, rien d'autre ne change
 	LairPlan.place(d) # en dernier, avec son propre hasard
+	CavePlan.place(d)
 	_mark_blocked()
 	if _size < 1.0:
 		_drop_shut_homes()

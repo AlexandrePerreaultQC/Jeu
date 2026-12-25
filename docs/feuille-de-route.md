@@ -69,7 +69,7 @@ Ajout suivant :
 3. Fluidité (premier tour fait : île affichée plus vite, réglage « Affichage » normal, léger ou minimal et bouton « Ombres » dans `src/view/display_settings.gd`).
 4. Bots plus humains (fuite, embuscades, roulade et blocage).
 5. Nouveau contenu (armes, animaux, bâtiments, défis). Premier lot fait : masse d'armes, renard, bivouac de chasseur, trois défis.
-6. Lieux uniques : ruines, épaves et camps de bandits faits (voir `monde.md` et `creatures.md`) ; grottes laissées de côté (voir plus bas).
+6. Lieux uniques : ruines, épaves et camps de bandits faits (voir `monde.md` et `creatures.md`) ; grottes faites ensuite (voir `monde.md`).
 7. Sons et ambiance (premier tour fait, voir `sons.md` ; reste à régler à l'oreille avec Alexandre).
 8. Tests de performance.
 9. Tests de sécurité.
@@ -80,7 +80,7 @@ Non retenus pour l'instant (les équipes l'ont été depuis, en mode Duo) : arti
 
 ## Tâches mises de côté
 
-- **Grottes** (Lieux uniques) : le relief est une carte de hauteurs, sans vrai souterrain. Une fausse grotte en rochers contre une pente demanderait d'entailler la pente (le replat d'un lieu y ferait des falaises qui coupent les chemins) et des rochers aux formes irrégulières, que les collisions en boîtes de la simulation ne suivraient pas. À reprendre avec un relief qui sait faire des creux, ou des rochers à collision propre.
+- **Grottes** (Lieux uniques) : reprises et faites, par des montagnes creusées à voûte rapportée (`monde.md`, « Les grottes »). Restent hors de portée du relief en carte de hauteurs : les étages et les galeries sous un terrain où l'on marche.
 
 Ajouts du 2026-12-24 :
 

@@ -27,6 +27,7 @@ declare -A CMD=(
 	[routines]="-s tests/routines_test.gd"
 	[boss]="-s tests/boss_test.gd"
 	[lairs]="-s tests/lairs_test.gd"
+	[caves]="-s tests/caves_test.gd"
 	[stealth]="-s tests/stealth_test.gd"
 	[riding]="-s tests/riding_test.gd"
 	[trading]="-s tests/trading_test.gd"
@@ -62,7 +63,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(convoy iles iles90 bots monde monde2 rules lobby invite internet online guest combat creatures routines boss lairs riding trading places team fin stats tracks crown net claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls settings)
+	want=(convoy iles iles90 bots monde monde2 rules lobby invite internet online guest combat creatures routines boss lairs caves riding trading places team fin stats tracks crown net claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls settings)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -78,6 +79,9 @@ elif [ "$MODE" = rapide ]; then
 		# À part : ces fichiers tombent aussi dans les grands cas qui suivent.
 		case $f in
 			src/bots/lair_raid.gd|src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/world/massif.gd|src/world/cave_mesh.gd|src/view/boss_*) sel[lairs]=1 ;;
+		esac
+		case $f in
+			src/world/cave_*|src/world/massif.gd|src/world/lair_plan.gd|src/game/cave_loot.gd|src/view/cave_beast_view.gd|src/creatures/creature_catalog.gd|tests/caves_test.gd) sel[caves]=1 ;;
 		esac
 		case $f in
 			src/game/*|src/net/*|src/world/*|src/ui/match_settings_panel.gd|src/creatures/population.gd) sel[settings]=1 ;;
@@ -107,6 +111,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/routines_test.gd) sel[routines]=1 ;;
 			tests/boss_test.gd) sel[boss]=1 ;;
 			tests/lairs_test.gd) sel[lairs]=1 ;;
+			tests/caves_test.gd) sel[caves]=1 ;;
 			tests/team_test.gd) sel[team]=1 ;;
 			tests/tracks_test.gd) sel[tracks]=1 ;;
 			tests/crown_test.gd) sel[crown]=1 ;;

@@ -1,7 +1,6 @@
 extends Node3D
 ## Affichage et collisions d'une île, entièrement dérivés de l'IslandData.
 
-const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const CaveMesh := preload("res://src/world/cave_mesh.gd")
 const Massif := preload("res://src/world/massif.gd")
 const IslandData := preload("res://src/world/island_data.gd")
@@ -279,12 +278,13 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 			* (sin(p.x * 0.093 + p.y * 0.041) + sin(p.y * 0.117 - p.x * 0.067) + noise - 0.5)
 	var c: Color
 	var kind := Style.KIND_GRASS
-	for lair: Dictionary in island.lairs:
-		var spec: Dictionary = LairCatalog.LAIRS[lair.kind]
+	var lair: Variant = island.rock_cells.get(i)
+	if lair != null:
+		var spec: Dictionary = lair.spec
 		if spec.has("floor") and p.distance_to(lair.pos) < float(lair.radius) + 4.0:
 			c = (spec.floor as Color).darkened(0.12 * noise)
 			return Color(c.r, c.g, c.b, Style.KIND_ROCK)
-		if spec.has("massif") and Massif.is_rocky(spec.massif, lair, p, up):
+		if Massif.is_rocky(spec.massif, lair, p, up):
 			c = CaveMesh.ROCK.darkened(0.12 * noise)
 			return Color(c.r, c.g, c.b, Style.KIND_ROCK)
 	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 3.0:
@@ -572,10 +572,8 @@ func _build_buildings() -> void:
 ## Cavernes creusées dans une montagne (lair_catalog.gd « massif ») : voûte, bouche de grotte
 ## et braseros. La collision de la roche retient la caméra ; on n'y marche pas.
 func _build_lair_roofs() -> void:
-	for lair: Dictionary in data.lairs:
-		var spec: Dictionary = LairCatalog.LAIRS[lair.kind]
-		if not spec.has("massif"):
-			continue
+	for lair: Dictionary in data.mountains:
+		var spec: Dictionary = lair.spec
 		var centre := Vector3(lair.pos.x, lair.y, lair.pos.y)
 		var chunk := _chunk(centre)
 		var rock := ConcavePolygonShape3D.new()
@@ -590,6 +588,8 @@ func _build_lair_roofs() -> void:
 			light.light_energy = CaveMesh.FIRE_ENERGY
 			light.light_specular = 0.0
 			light.position = at + Vector3.UP * 2.0
+			light.distance_fade_enabled = true
+			light.distance_fade_begin = CaveMesh.FIRE_SEEN
 			chunk.node.add_child(light)
 
 
@@ -1273,6 +1273,10 @@ func _build_grass() -> void:
 
 # --- Carte ------------------------------------------------------------------
 
+## Entrée d'une caverne sur la carte : contour clair, puis bouche noire (m).
+const MAP_MOUTH := [Vector2(22.0, 26.0), Vector2(13.0, 17.0)]
+
+
 ## Carte vue de dessus : un pixel par point de grille.
 static func map_image(island) -> Image:
 	var d: IslandData = island
@@ -1319,6 +1323,11 @@ static func map_image(island) -> Image:
 			continue
 		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, size, HomeCatalog.HOMES[b.kind].map_color
 				if BuildingPlan.enterable(b.kind) else colors[b.kind])
+	for lair: Dictionary in d.mountains: # les entrées des cavernes : une bouche noire cernée de clair
+		for way: Vector2 in Massif.entries(lair):
+			var mouth: Vector2 = lair.pos + way * float(lair.spec.massif.mouth)
+			_map_rect(img, mouth, -way.angle(), MAP_MOUTH[0], CaveMesh.ROCK.lightened(0.7))
+			_map_rect(img, mouth, -way.angle(), MAP_MOUTH[1], Color(0.04, 0.03, 0.04))
 	return img
 
 

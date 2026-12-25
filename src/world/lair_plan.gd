@@ -33,9 +33,9 @@ static func place(d: IslandData) -> void:
 		_flatten(d, at, y, reach + 2.0)
 		_clear(d, at, reach + 3.0)
 		var turn := rng.randf() * TAU
-		d.lairs.append({"kind": kind, "pos": at, "y": d.height_at(at.x, at.y),
+		d.lairs.append({"kind": kind, "spec": spec, "pos": at, "y": d.height_at(at.x, at.y),
 				"radius": float(spec.radius), "clear": reach, "rot": turn})
-		_build(d, rng, spec, at, turn)
+		build(d, rng, spec, at, turn)
 
 
 ## Un repaire creusé : la montagne d'abord, puis les parois et les abris de la salle.
@@ -46,9 +46,10 @@ static func _place_cave(d: IslandData, rng: RandomNumberGenerator, kind: String,
 	var at: Vector2 = site.pos
 	var turn: float = site.turn
 	Massif.raise(d, rng, spec.massif, at, site.y, turn)
-	d.lairs.append({"kind": kind, "pos": at, "y": d.height_at(at.x, at.y),
+	d.lairs.append({"kind": kind, "spec": spec, "pos": at, "y": d.height_at(at.x, at.y),
 			"radius": float(spec.radius), "clear": outer_radius(spec), "rot": turn})
-	_build(d, rng, spec, at, turn)
+	Massif.register(d, d.lairs[-1])
+	build(d, rng, spec, at, turn)
 
 
 static func _find_massif(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary) -> Dictionary:
@@ -62,7 +63,7 @@ static func _find_massif(d: IslandData, rng: RandomNumberGenerator, spec: Dictio
 		var found := 0
 		for attempt in Catalog.CANDIDATES:
 			var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(Catalog.CENTRE[0], Catalog.CENTRE[1])
-			if not _fits(d, p, float(massif.foot), zone) or not Massif.clear_of_ways(d, p, massif):
+			if not fits(d, p, float(massif.foot), zone) or not Massif.clear_of_ways(d, p, massif):
 				continue
 			var site := Massif.survey(d, p, massif, walk)
 			if site.is_empty() or site.relief > float(massif.max_relief) * float(more[0]):
@@ -88,7 +89,7 @@ static func outer_radius(spec: Dictionary) -> float:
 	return r
 
 
-static func _build(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary, at: Vector2,
+static func build(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary, at: Vector2,
 		turn: float) -> void:
 	# Dans une caverne, tout pose au sol de la salle : la grille du relief mord sur la paroi.
 	var level := d.height_at(at.x, at.y) if spec.has("massif") else NAN
@@ -131,7 +132,7 @@ static func _find(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary,
 	var found := 0
 	for attempt in Catalog.CANDIDATES:
 		var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(Catalog.CENTRE[0], Catalog.CENTRE[1])
-		if not _fits(d, p, reach, spec.zone):
+		if not fits(d, p, reach, spec.zone):
 			continue
 		var low := INF
 		var high := -INF
@@ -152,8 +153,8 @@ static func _find(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary,
 	return best
 
 
-static func _fits(d: IslandData, p: Vector2, reach: float, zone: Array) -> bool:
-	var gap := Catalog.GAP
+## « gap » : distances minimales au reste, comme Catalog.GAP.
+static func fits(d: IslandData, p: Vector2, reach: float, zone: Array, gap: Dictionary = Catalog.GAP) -> bool:
 	var i := d.index_at(p.x, p.y)
 	var around := reach + Catalog.BLEND
 	if d.inland[i] < zone[0] or d.inland[i] > zone[1] or p.length() < float(gap.castle) + reach:
@@ -171,7 +172,7 @@ static func _fits(d: IslandData, p: Vector2, reach: float, zone: Array) -> bool:
 	for other in d.places:
 		if p.distance_to(other.pos) < float(gap.place) + reach:
 			return false
-	for other in d.lairs:
+	for other in d.lairs + d.caves:
 		if p.distance_to(other.pos) < float(gap.lair):
 			return false
 	for s in d.spawns:
