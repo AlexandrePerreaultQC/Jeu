@@ -30,6 +30,40 @@ func _tests() -> void:
 	_test_network()
 	_test_allied_marks()
 	_test_no_twin_loot()
+	_test_formation()
+
+
+## En équipe de 8 : après une marche, les alliés ne sont pas entassés sur le meneur.
+func _test_formation() -> void:
+	_server = MatchServer.new()
+	_server.start(_data, 1, 1, "eight")
+	var sim := _server.sim
+	for c in sim.population.list:
+		c.alive = false
+		c.span_ticks = 0
+	sim.population._cells.clear()
+	for id: int in sim.loot.keys():
+		sim.remove_loot(id)
+	sim.chests.list.clear()
+	for f in sim.fighters:
+		f.alive = f.id <= 8
+	sim.alive_count = 40
+	sim.tick = roundi(START / Rules.TICK)
+	sim.time = START
+	if _place == Vector2.INF:
+		_place = _find_place()
+	for f in sim.fighters.slice(0, 8):
+		_put(f, Vector2(f.id - 1, 0.0))
+	_run_for(12.0)
+	var closest := INF
+	var farthest := 0.0
+	for i in 8:
+		var a: Fighter = sim.fighters[i]
+		farthest = maxf(farthest, _gap(a, sim.fighters[0]))
+		for j in range(i + 1, 8):
+			closest = minf(closest, _gap(a, sim.fighters[j]))
+	print("  formation à 8 : plus proches %.1f m, plus loin %.1f m" % [closest, farthest])
+	_check(closest >= 1.6 and farthest <= 12.0, "formation : %.1f m, %.1f m" % [closest, farthest])
 
 
 ## Lieux isolés : les objets au hasard sont tirés sans remise.

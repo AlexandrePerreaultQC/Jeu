@@ -39,6 +39,13 @@ const HUMAN_LOOT_RUN := 10.0   ## meneur qui court
 const MATE_CLAIM := 1.5        ## un allié qui en a besoin et plus près d'autant le prend
 const STEAL_SHARE := 0.35      ## part des couples allié-village où il ose voler
 const HUMAN_CLAIM := 6.0      ## ce qui est utile au meneur humain et si près de lui est à lui
+## Formation à plus de deux : la place de chaque suiveur, à droite (x) et derrière (y)
+## le meneur, d'après son sens de marche. Une place de plus est une entrée de plus.
+const FORMATION: Array[Vector2] = [Vector2(-3.0, 1.5), Vector2(3.0, 1.5), Vector2(-5.5, 4.0),
+		Vector2(5.5, 4.0), Vector2(-2.0, 5.0), Vector2(2.0, 5.0), Vector2(0.0, 7.5)]
+const SLOT_REACH := 1.5       ## assez près de sa place
+const SLOT_JOIN := 15.0       ## on la prend quand le meneur est aussi près
+const ELBOW_ROOM := 2.2       ## écart voulu entre coéquipiers à l'arrêt
 const GIFT_UNDER := 50.0      ## PV du meneur sous lesquels on lui donne un soin
 const GIFT_REACH := 1.8       ## distance à laquelle on le dépose
 const GIFT_PAUSE := 30.0      ## entre deux dons
@@ -71,6 +78,7 @@ var _foe_until := 0.0
 var _gift_at := 0.0
 var _gift_spot := Vector2.INF
 var _waiting_since := -1.0
+var _heading := Vector2.ZERO ## sens de marche du meneur
 var _me: Fighter = null
 var _mates: Array[Fighter] = []
 
@@ -111,10 +119,13 @@ func track(sim: MatchSim) -> void:
 	if leader.id != _followed:
 		_followed = leader.id
 		_crumbs.clear()
+		_heading = Vector2.ZERO
 	var at := _flat(leader.pos)
 	var indoors: bool = not sim.ground.homes.at(at.x, at.y).is_empty()
 	var step := CRUMB_STEP_INDOORS if indoors else CRUMB_STEP
 	if _crumbs.is_empty() or _crumbs[-1].distance_squared_to(at) >= step * step:
+		if not _crumbs.is_empty():
+			_heading = _crumbs[-1].direction_to(at)
 		_crumbs.append(at)
 		if _crumbs.size() > CRUMBS:
 			_crumbs = _crumbs.slice(_crumbs.size() - CRUMBS)
@@ -318,10 +329,13 @@ func follow(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, safe: 
 			# à côté de la porte.
 			var spot := shelter(sim, home, target, _rank_in_team(sim, f))
 			if spot == Vector2.INF:
-				_wait_outside(brain, nav, pos, home, run)
+				_wait_outside(brain, nav, pos, home, run, _rank_in_team(sim, f))
 			else:
 				brain.walk_to(nav, pos, spot, run)
 			return
+	if home.is_empty() and sim.team_size > 2 and dist <= SLOT_JOIN \
+			and _take_place(sim, brain, nav, pos, target):
+		return
 	if dist <= near and nav.straight_clear(pos, target):
 		var away := target.direction_to(pos)
 		if away == Vector2.ZERO:
@@ -332,6 +346,52 @@ func follow(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, safe: 
 			brain.halt()
 		return
 	_catch_up(sim, brain, nav, pos, target, run)
+
+
+## La place de ce rang autour d'un meneur en « at » ; Vector2.INF si le décor n'en laisse pas.
+func place_of(nav: NavGrid, rank: int, at: Vector2) -> Vector2:
+	var ahead := _heading
+	if ahead == Vector2.ZERO:
+		ahead = Vector2(-sin(leader.heading), -cos(leader.heading))
+	var offset := FORMATION[rank % FORMATION.size()]
+	var right := Vector2(-ahead.y, ahead.x)
+	for share: float in [1.0, 0.6]:
+		var spot := at + (right * offset.x - ahead * offset.y) * share
+		if nav.straight_clear(at, spot):
+			return spot
+	return Vector2.INF
+
+
+## Rejoindre sa place puis s'y tenir, sans se coller aux autres. Faux : suivre comme à deux.
+func _take_place(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, at: Vector2) -> bool:
+	var f: Fighter = brain.f
+	var spot := place_of(nav, _rank_in_team(sim, f), at)
+	if spot == Vector2.INF:
+		return false
+	var gap := pos.distance_to(spot)
+	if gap > SLOT_REACH:
+		if not nav.straight_clear(pos, spot):
+			return false
+		brain.walk_to(nav, pos, spot, gap > FOLLOW_NEAR or (leader.speed > 1.0 and gap > SLOT_REACH * 2.0))
+		return true
+	var push := _crowding(f, pos)
+	if push != Vector2.ZERO and nav.straight_clear(pos, pos + push * 2.0):
+		brain.walk_to(nav, pos, pos + push * 2.0, false)
+	else:
+		brain.halt()
+	return true
+
+
+## Direction qui éloigne des coéquipiers trop proches, nulle s'il n'y en a pas.
+func _crowding(f: Fighter, pos: Vector2) -> Vector2:
+	var push := Vector2.ZERO
+	for mate in _mates:
+		var at := _flat(mate.pos)
+		var gap := pos.distance_to(at)
+		if mate != f and mate.alive and gap < ELBOW_ROOM and _same_level(mate.pos, f.pos):
+			var away := at.direction_to(pos) if gap > 0.01 else Vector2.RIGHT.rotated(f.id)
+			push += away * (ELBOW_ROOM - gap)
+	return push.normalized()
 
 
 ## Un point libre dans la maison, à l'écart du meneur ; Vector2.INF s'il n'y en a pas.
@@ -361,10 +421,12 @@ func _rank_in_team(sim: MatchSim, f: Fighter) -> int:
 	return rank
 
 
-## À côté de la porte, jamais devant.
-func _wait_outside(brain: RefCounted, nav: NavGrid, pos: Vector2, home: Dictionary, run: bool) -> void:
+## À côté de la porte, jamais devant ; à plusieurs, de part et d'autre et en file.
+func _wait_outside(brain: RefCounted, nav: NavGrid, pos: Vector2, home: Dictionary, run: bool,
+		rank := 0) -> void:
 	var door: Vector2 = home.outside
 	var side: Vector2 = (door - (home.inside as Vector2)).normalized().orthogonal() * 2.0
+	side *= (1.0 + floorf(rank * 0.5)) * (-1.0 if rank % 2 == 1 else 1.0)
 	for spot: Vector2 in [door + side, door - side]:
 		if nav.straight_clear(door, spot):
 			if pos.distance_to(spot) < 0.8:

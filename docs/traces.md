@@ -22,7 +22,7 @@ Ajouter une sorte : une entrée dans `KINDS`, une dans `LOOKS`, et l'appel à `_
 
 ## Couronne
 
-- Le gagnant (les deux membres en duo) commence la partie suivante couronné. Hors ligne, si un bot gagne (ou dès que votre équipe est éliminée), un bot ou un duo de bots est couronné ensuite.
+- Seul le gagnant précédent commence la partie suivante couronné : le joueur (en ligne, les joueurs de l'équipe gagnante), pas ses alliés bots. Hors ligne, si un bot gagne (ou dès que votre équipe est éliminée), un seul bot est couronné ensuite.
 - Les autres voient la couronne sur sa tête et, à moins de 350 m, un repère sur la boussole et la carte (position arrondie à 10 m, exacte à moins de 60 m). En duo, un allié couronné n'a pas ce repère.
 - À la mort du porteur, elle passe au combattant qui l'a éliminé. Sans tueur (brume, bête, garde) ou s'il en porte déjà une, elle disparaît. Aucun avantage au combat.
 - Hors ligne, `user://couronne.txt` contient `player`, `bot` ou rien. Une partie abandonnée avant la fin n'y change rien.
