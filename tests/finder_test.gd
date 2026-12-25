@@ -391,6 +391,16 @@ func _seating() -> void:
 		var id: int = lone._seat({"mode": "eight", "teams": [[[7]]]}).seats.keys()[0]
 		positions[(id - 1) % 8] = true
 	_check(positions.size() == 8, "places dans l'équipe non tirées au sort : %s" % [positions.keys()])
+	# Une tenue commune dont la place varie aussi chez les équipes sans joueur : sinon elle
+	# désigne les équipes qui en ont un.
+	var ranks := {}
+	for k in 100:
+		var seating := lone._seat({"mode": "eight", "teams": FinderServer.pack([[7]], lone.team_places("eight"))})
+		var mine: int = Rules.team_of(seating.seats.keys()[0], 8)
+		for team: int in seating.captains:
+			if team != mine:
+				ranks[(seating.captains[team] - 1) % 8] = true
+	_check(ranks.size() == 8, "tenue d'équipe des bots toujours à la même place : %s" % [ranks.keys()])
 
 
 ## Équipes dont la taille ne divise pas la partie : de la recherche à la partie, et l'écran.

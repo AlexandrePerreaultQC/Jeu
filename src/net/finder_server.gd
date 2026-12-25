@@ -548,7 +548,8 @@ func _with_party(mode: String, teams: Array, party: Array) -> Array:
 
 ## Tirage des numéros : les équipes entières sont mélangées entre elles, et les places à
 ## l'intérieur de chacune (un numéro ne dit pas qui est un joueur). « captains » : par
-## équipe, le premier ami du plus gros bloc, dont la tenue devient celle de l'équipe.
+## équipe, le numéro dont la tenue devient celle de l'équipe (le premier ami du plus gros
+## bloc, ou une place au hasard dans une équipe sans joueur).
 func _seat(room: Dictionary) -> Dictionary:
 	var size: int = Rules.MODES[room.mode].team_size
 	var places := team_places(room.mode)
@@ -564,12 +565,13 @@ func _seat(room: Dictionary) -> Dictionary:
 		var team: int = order[t]
 		var numbers := range(team * size + 1, team * size + places[t] + 1)
 		_shuffle(numbers)
+		# Tirée pour toutes les équipes, sinon une tenue reprise d'une autre place
+		# trahirait les équipes qui ont un joueur. La première place servie est la sienne.
+		captains[team] = numbers[0]
 		var k := 0
 		for unit: Array in room.teams[t]:
 			for peer: int in unit:
 				seats[numbers[k]] = peer
-				if not captains.has(team):
-					captains[team] = numbers[k]
 				k += 1
 	var count := 0
 	for n: int in places:
