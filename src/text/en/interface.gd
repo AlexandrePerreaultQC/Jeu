@@ -270,4 +270,5 @@ const TEXTS := {
 	"%s ou %s : changer de combattant": "%s or %s: switch fighter",
 	"%s : mes résultats": "%s: my results",
 	"%s : nouvelle partie": "%s: new match",
+	"{restart} : revenir à la recherche de partie (groupe gardé)": "{restart}: back to match search (group kept)",
 }

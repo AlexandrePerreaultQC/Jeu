@@ -25,6 +25,11 @@ Pour proposer l'adresse d'avance aux joueurs : un fichier `adresse_serveur.txt` 
 - Groupe : « Créer un groupe » donne un code de 6 signes ; les amis le saisissent ; le chef lance. Même salle, et même équipe deux par deux en Duo.
 - Après la victoire : retour à la recherche au bout de 25 s, groupe gardé.
 
+- Éliminé (ou partie jouée) : R ramène à la recherche sans attendre la fin, groupe gardé. Un ami éliminé qui regarde encore ne bloque pas la recherche.
+- Ici les bots frappent les joueurs à 100 % (`BOT_DAMAGE`), quel que soit `reglages.json`.
+- Une adresse occupe 2 salles au plus, une seule s'il s'agit de la dernière libre ou si tout est pris. Serveur plein et des joueurs en attente : une partie sans humain vivant et actif (60 s sans bouger ni agir) est fermée.
+- IPv4 seulement.
+
 Réglages : `src/net/finder_rules.gd`. Facultatif : un `reglages.json` ([reglages.md](reglages.md)) à côté du serveur. Options : `-- --port=7777 --salles=4 --bots-apres=30 --depart-apres=90 --sans-upnp --dossier=…`.
 
 ## Capacité et sécurité
@@ -32,5 +37,7 @@ Réglages : `src/net/finder_rules.gd`. Facultatif : un `reglages.json` ([reglage
 4 parties à la fois et 100 joueurs connectés au plus ; un tic de partie coûte 3 à 13 ms (20 par seconde) sur la machine d'essai, un seul cœur : prévoir un processeur correct, ou `--salles=2` sur une petite machine. Au-delà, les joueurs attendent.
 
 Liaison chiffrée (DTLS). Le jeu retient l'empreinte du serveur à la première connexion : **la toute première n'est pas vérifiée** (l'empreinte affichée par le serveur sert à comparer avec `user://serveurs.json`). Limites par adresse (connexions, messages, codes faux), décodage strict, aucun joueur n'a de droits sur les autres. Non protégé : un déluge de trafic contre la machine elle-même.
+
+**Poignées de main chiffrées non limitées.** ENet, tel que Godot l'expose, ne signale une connexion qu'une fois le chiffrement et la poignée ENet finis : le serveur ne peut ni compter ni limiter par adresse ce qui précède (il ne peut que refuser tout le monde). Une seule machine a pu ouvrir des milliers de liaisons DTLS sans jamais se présenter. Seule parade : limiter les nouveaux paquets UDP par adresse dans le pare-feu de la machine. Les limites ci-dessus ne protègent pas non plus contre quelqu'un qui dispose de beaucoup d'adresses.
 
 **Essayé sur une seule machine Linux. Jamais : Windows, une vraie box, deux ordinateurs distincts, le vrai Internet, plusieurs salles pleines de joueurs.**

@@ -107,4 +107,5 @@ const TEXTS := {
 	"Serveur chargé : vous partirez dès qu'une place se libère": "Server busy: you will start as soon as a slot opens",
 	"Ce groupe est trop grand pour une partie de ce serveur": "This group is too large for a match on this server",
 	"Le serveur est plein : réessayez plus tard": "The server is full: try again later",
+	"Salle libérée pour les joueurs en attente": "Room freed for waiting players",
 }

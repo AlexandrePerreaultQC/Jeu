@@ -962,6 +962,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 				else Language.t("{restart} (deux fois) : quitter")
 		_hud.replay_hint = "{restart} : ramener tout le monde à la salle" if room != null \
 				else "Retour à la salle d'attente dans un instant — {restart} : quitter"
+	if session != null and session.has_method("go_home"): # serveur de recherche
+		_hud.replay_hint = "{restart} : revenir à la recherche de partie (groupe gardé)"
 	_hud.extra_choices = [_course_choice(Lessons.FULL)] # une seule entrée : l'écran est chargé
 	_hud.mode_chosen.connect(_on_mode_chosen)
 	_hud.challenges_requested.connect(_show_challenges)
@@ -1164,6 +1166,11 @@ func _restart_pressed() -> void:
 ## pleine partie, il faut un second appui.
 func _leave_pressed() -> void:
 	if client == null or session == null:
+		return
+	# Serveur de recherche, éliminé ou partie jouée : on reste sur le serveur.
+	if session.has_method("go_home") and (client.winner_id != 0
+			or not client.me.get("alive", true)):
+		session.go_home()
 		return
 	if client.winner_id == 0 and Time.get_ticks_msec() > _confirm_until:
 		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS

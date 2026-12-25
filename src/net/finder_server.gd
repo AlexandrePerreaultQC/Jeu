@@ -19,6 +19,7 @@ var bots_after := FinderRules.BOTS_AFTER_S
 var start_after := FinderRules.START_AFTER_S
 var settings := MatchSettings.defaults() ## réglages de toutes les parties
 var played := 0      ## parties terminées
+var idle_match := FinderRules.IDLE_MATCH_S
 
 var clients := {}    ## pair -> {name, look, group, room, searching, mode, dirty, sent_at, ...}
 var groups := {}     ## code -> {code, peers: Array, mode}
@@ -32,11 +33,13 @@ var _rng := RandomNumberGenerator.new()
 var _thread: Thread
 var _preparing := {} ## la salle en préparation dans le fil
 var _ticked_at := 0
+var _purged_at := 0
 
 
 func open(port: int, identity: Dictionary) -> Error:
 	_rng.seed = Crypto.new().generate_random_bytes(8).decode_s64(0)
 	_ticked_at = Time.get_ticks_msec()
+	bind_ip = FinderRules.BIND_IP
 	return listen(port, FinderRules.MAX_PLAYERS + NetRules.MAX_WAITING, NetRules.SPARE, identity)
 
 
@@ -140,6 +143,10 @@ func _message(from: int, msg: Dictionary) -> void:
 				_leave_room(from)
 				_leave_group(from)
 				client.dirty = true
+		"home": # éliminé : retour à la recherche sans attendre la fin, groupe gardé
+			if _can_leave(from):
+				_leave_room(from)
+				client.active_at = _now
 		"ready":
 			var room: Variant = client.room
 			if room != null and room.state == State.LOADING:
@@ -148,7 +155,25 @@ func _message(from: int, msg: Dictionary) -> void:
 			var room: Variant = client.room
 			if room != null and client.fighter > 0 \
 					and (room.state == State.LOADING or room.state == State.PLAYING):
+				_note_activity(client, msg)
 				room.game.receive(client.fighter, msg)
+
+
+## Retient la dernière fois qu'un joueur a agi (une liaison ouverte ne suffit pas).
+func _note_activity(client: Dictionary, msg: Dictionary) -> void:
+	var kind: Variant = msg.get("k")
+	var acted: bool = typeof(kind) == TYPE_STRING and kind == "act"
+	if typeof(kind) == TYPE_STRING and kind == "move":
+		var dir: Variant = msg.get("dir")
+		var pos: Variant = msg.get("pos")
+		acted = (typeof(dir) == TYPE_VECTOR3 and dir != Vector3.ZERO) \
+				or msg.get("attack") == true or msg.get("block") == true
+		if typeof(pos) == TYPE_VECTOR3 and pos.distance_to(client.get("acted_pos", pos)) > 1.0:
+			acted = true
+		if typeof(pos) == TYPE_VECTOR3 and (acted or not client.has("acted_pos")):
+			client.acted_pos = pos
+	if acted:
+		client.acted_at = _now
 
 
 func _hello(from: int, msg: Dictionary) -> void:
@@ -242,7 +267,7 @@ func _join_group(peer: int, code: String) -> void:
 	if group.peers.size() >= capacity():
 		_note(peer, "group_full")
 		return
-	if group.peers.any(func(p: int) -> bool: return _busy(p)):
+	if group.peers.any(func(p: int) -> bool: return _busy(p) and not _can_leave(p)):
 		_note(peer, "group_busy")
 		return
 	_leave_group(peer)
@@ -277,13 +302,16 @@ func _search(peer: int, mode: String) -> void:
 	if party[0] != peer:
 		_note(peer, "not_leader")
 		return
-	if party.any(func(p: int) -> bool: return _busy(p)):
+	if party.any(func(p: int) -> bool: return _busy(p) and not _can_leave(p)):
 		if not clients[peer].searching and clients[peer].room == null:
 			_note(peer, "friend_busy")
 		return
 	if party.size() > capacity():
 		_note(peer, "too_big")
 		return
+	for member: int in party: # un ami éliminé qui regarde encore ne retient personne
+		if _can_leave(member):
+			_leave_room(member)
 	for member: int in party:
 		clients[member].searching = true
 		clients[member].mode = mode
@@ -304,13 +332,16 @@ func _place(party: Array) -> bool:
 		if best == null or room.peers.size() > best.peers.size():
 			best = room
 	# Une même adresse ne peut pas accaparer toutes les salles.
+	var limit := FinderRules.ROOMS_PER_ADDRESS
+	if rooms.size() + int(best == null) >= max_rooms:
+		limit = FinderRules.ROOMS_PER_ADDRESS_FULL
 	for member: int in party:
 		var mine := rooms.filter(func(r: Dictionary) -> bool: return r != best \
 				and r.peers.any(func(p: int) -> bool: return clients[p].address == clients[member].address))
-		if mine.size() >= FinderRules.ROOMS_PER_ADDRESS:
+		if mine.size() >= limit:
 			return false
 	if best == null:
-		if rooms.size() >= max_rooms:
+		if rooms.size() >= max_rooms and not _reclaim():
 			return false
 		best = {"mode": mode, "state": State.WAITING, "peers": [], "bots": [], "parties": [],
 				"created": _now, "next_bot": 0, "game": null, "late": 0.0, "since": _now,
@@ -319,6 +350,7 @@ func _place(party: Array) -> bool:
 		log_line.call("Salle ouverte (%s), %d salle(s)" % [mode, rooms.size()])
 	best.parties.append(party.duplicate())
 	for member: int in party:
+		clients[member].shown = Names.clean(clients[member].name, _shown(best))
 		best.peers.append(member)
 		clients[member].room = best
 		clients[member].searching = false
@@ -327,6 +359,39 @@ func _place(party: Array) -> bool:
 		best.bots.remove_at(_rng.randi_range(0, best.bots.size() - 1))
 	_dirty_room(best)
 	return true
+
+
+## Noms affichés dans la salle : même dédoublonnage pour tous, dans l'ordre d'arrivée.
+func _shown(room: Dictionary) -> Array:
+	var out: Array = room.bots.map(func(b: Dictionary) -> String: return b.name)
+	out.append_array(room.peers.map(func(p: int) -> String: return clients[p].shown))
+	return out
+
+
+## Éliminé, ou partie jouée : peut quitter la partie sans rien abandonner.
+func _can_leave(peer: int) -> bool:
+	var client: Dictionary = clients[peer]
+	var room: Variant = client.room
+	if room == null or room.state != State.PLAYING or client.fighter <= 0:
+		return false
+	var sim: RefCounted = room.game.sim
+	return sim.winner_id != 0 or not sim.fighters[client.fighter - 1].alive
+
+
+## Serveur plein et des gens attendent : ferme une partie où aucun humain ne joue encore.
+func _reclaim() -> bool:
+	for room: Dictionary in rooms:
+		if room.state != State.PLAYING or room.peers.any(func(p: int) -> bool:
+				return not _can_leave(p) and (_now - maxi(clients[p].get("acted_at", 0),
+						room.since)) / 1000.0 < idle_match):
+			continue
+		var left: Array = room.peers.duplicate()
+		_finish(room)
+		for peer: int in left:
+			_send_state(peer) # avant la note : un nouvel état l'effacerait
+			_note(peer, "reclaimed")
+		return true
+	return false
 
 
 func _dirty_room(room: Dictionary) -> void:
@@ -364,9 +429,8 @@ func _leave_room(peer: int) -> void:
 
 
 func _add_bot(room: Dictionary) -> void:
-	var taken: Array = room.bots.map(func(b: Dictionary) -> String: return b.name)
-	taken.append_array(room.peers.map(func(p: int) -> String: return clients[p].name))
-	room.bots.append({"id": _new_id(), "joined": _now, "name": FinderNames.pick_name(_rng, taken),
+	room.bots.append({"id": _new_id(), "joined": _now,
+			"name": FinderNames.pick_name(_rng, _shown(room)),
 			"look": FinderNames.look(_rng)})
 	_dirty_room(room)
 
@@ -442,12 +506,13 @@ func _prepare(room: Dictionary) -> void:
 		elif not spare.is_empty():
 			who = spare.pop_back()
 		else: # parti pendant l'attente, ou équipe à compléter
-			who = {"name": FinderNames.pick_name(_rng, room.names.values()),
+			who = {"name": FinderNames.pick_name(_rng, room.names.values() + _shown(room)),
 					"look": FinderNames.look(_rng)}
-		room.names[id] = Names.clean(who.name, room.names.values())
+		room.names[id] = Names.clean(who.get("shown", who.name), room.names.values())
 		game.wardrobe[id] = who.look
 	var chosen := settings.duplicate()
 	chosen.players = count
+	chosen.bot_damage = FinderRules.BOT_DAMAGE
 	var seeds := MatchServer.draw_seeds() # secret, public
 	_preparing = room
 	_thread = Thread.new()
@@ -512,6 +577,9 @@ func poll(now := -1) -> void:
 	for id: int in _waiting.keys():
 		if _now - _waiting[id] > NetRules.HELLO_MS:
 			kick(id)
+	if _now - _purged_at >= FinderRules.PURGE_MS:
+		_purged_at = _now
+		_purge()
 	for peer: int in clients.keys():
 		if not clients.has(peer):
 			continue
@@ -543,6 +611,18 @@ func poll(now := -1) -> void:
 			_send_state(peer)
 
 
+## Oublie les adresses dont les limites sont revenues à zéro.
+func _purge() -> void:
+	for table: Dictionary in [_connects, _bad]:
+		for address: String in table.keys():
+			if _now >= table[address].until:
+				table.erase(address)
+	var refill := FinderRules.ADDRESS_BURST / FinderRules.ADDRESS_RATE * 1000.0
+	for address: String in _buckets.keys():
+		if _now - _buckets[address].at >= refill:
+			_buckets.erase(address)
+
+
 func _send_state(peer: int) -> void:
 	var client: Dictionary = clients[peer]
 	client.dirty = false
@@ -565,7 +645,8 @@ func _send_state(peer: int) -> void:
 			listed.append(clients[other])
 	_put(peer, {"k": "lobby", "state": state,
 			"ids": listed.map(func(m: Dictionary) -> int: return m.id),
-			"names": listed.map(func(m: Dictionary) -> String: return m.name),
+			"names": listed.map(func(m: Dictionary) -> String:
+				return m.get("shown", m.name) if room != null else m.name),
 			"looks": listed.map(func(m: Dictionary) -> String: return m.look),
 			"you": listed.find(client), "mode": client.mode, "fighters": capacity(),
 			"friends": party.map(func(p: int) -> int: return clients[p].id),

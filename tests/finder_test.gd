@@ -9,6 +9,7 @@ const FinderClient := preload("res://src/net/finder_client.gd")
 const FinderRules := preload("res://src/net/finder_rules.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
+const FinderNames := preload("res://src/net/finder_names.gd")
 
 const LIMIT_MS := 300000
 const CODE_FILE := "user://finder_code.txt"
@@ -191,8 +192,130 @@ func _run() -> void:
 		_drop(client)
 	await _wait(func() -> bool: return _server.rooms.is_empty(), "salle vide retirée")
 
+	await _rules()
 	await _hostile()
 	_finish()
+
+
+func _rules() -> void:
+	# « Prénom + initiale » : la lettre est au hasard.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var same := 0
+	var seen := 0
+	for k in 20000:
+		var n := FinderNames.pick_name(rng, [])
+		if n.length() > 3 and n.ends_with(".") and n[-3] == " ":
+			seen += 1
+			same += int(n[-2] == n[0])
+	_check(seen > 1000 and same < seen / 8, "initiale reprise du prénom : %d sur %d" % [same, seen])
+	_check(_server.bind_ip == "0.0.0.0", "le serveur n'est pas limité à IPv4")
+	if "0:0:0:0:0:0:0:1" in IP.get_local_addresses(): # machine avec IPv6 : port libre
+		var probe := PacketPeerUDP.new()
+		_check(probe.bind(_port, "::1") == OK, "le serveur écoute aussi en IPv6")
+		probe.close()
+
+	# Deux joueurs sans nom : dédoublonnés dans la salle comme les bots.
+	_server.settings.players = 4
+	_server.max_rooms = 4
+	_server.bots_after = 600.0
+	_server.start_after = 600.0
+	var a := _connect("")
+	var b := _connect("")
+	await _wait(func() -> bool: return a.state == "home" and b.state == "home", "accueil", 8000)
+	a.search("solo")
+	b.search("solo")
+	await _wait(func() -> bool: return b.players.size() == 2 and a.players.size() == 2, "salle", 5000)
+	var names: Array = a.players.map(func(p: Dictionary) -> String: return p.name)
+	_check(names[0] != names[1], "noms par défaut non dédoublonnés : %s" % [names])
+	_drop(a)
+	_drop(b)
+	await _wait(func() -> bool: return _server.clients.is_empty() and _server.rooms.is_empty(),
+			"ménage", 5000)
+
+	# Deux adresses ne prennent pas toutes les salles.
+	_server.settings.players = 2
+	_server.max_rooms = 3
+	_server.bots_after = 0.0
+	_server.start_after = 0.0
+	var hogs: Array = []
+	for k in 4:
+		var hog := _connect("H%d" % k)
+		hogs.append(hog)
+		await _wait(func() -> bool: return hog.state == "home", "accueil", 8000)
+		var entry := _named("H%d" % k)
+		entry.address = "10.0.0.%d" % (k % 2)
+		hog.search("solo")
+		await _spin(400)
+	_check(_server.rooms.size() == 2, "deux adresses : %d salles sur 3" % _server.rooms.size())
+	var honest := _connect("Honnete")
+	await _wait(func() -> bool: return honest.state == "home", "accueil", 8000)
+	_named("Honnete").address = "10.0.0.9"
+	honest.create_group()
+	var friend := _connect("Copain")
+	await _wait(func() -> bool: return friend.state == "home" and honest.code != "", "groupe", 8000)
+	_named("Copain").address = "10.0.0.8"
+	friend.join_group(honest.code)
+	await _wait(func() -> bool: return friend.code != "", "groupe rejoint", 5000)
+	honest.search("duo")
+	var started := func(r: Dictionary) -> bool:
+		return r.state == FinderServer.State.LOADING or r.state == FinderServer.State.PLAYING
+	await _wait(func() -> bool: return _server.rooms.size() == 3 and _server.rooms.all(started),
+			"parties lancées")
+	var room: Dictionary = _named("Honnete").room
+	_check(room.game.sim.data.settings.bot_damage == FinderRules.BOT_DAMAGE
+			and _server.settings.bot_damage == 60, "dégâts des bots")
+	for other: Dictionary in _server.rooms:
+		for peer: int in other.peers:
+			_server.clients[peer].ready = true
+	await _wait(func() -> bool: return _server.rooms.all(func(r: Dictionary) -> bool:
+			return r.state == FinderServer.State.PLAYING), "en jeu", 8000)
+
+	# Éliminés : retour à l'accueil, groupe gardé ; un ami mort qui regarde ne bloque pas.
+	var sim: RefCounted = room.game.sim
+	var alive: Dictionary = _named("Copain")
+	honest.go_home()
+	await _spin(500)
+	_check(_named("Honnete").room != null, "un vivant a quitté par « home »")
+	for who: String in ["Honnete", "Copain"]:
+		var f: RefCounted = sim.fighters[_named(who).fighter - 1]
+		sim._die(f, 0, "mist")
+		sim.alive_count -= 1
+	room.end_left = 1000.0
+	sim.winner_id = 0
+	honest.go_home()
+	await _wait(func() -> bool: return honest.state == "home", "retour après la mort", 5000)
+	_check(honest.code != "" and alive.group == honest.code and alive.room != null,
+			"groupe perdu au retour")
+	_server.max_rooms = 4
+	honest.search("duo")
+	await _wait(func() -> bool: return (_named("Copain").room != null
+			and _named("Copain").room == _named("Honnete").room
+			and _named("Copain").room != room), "nouvelle recherche avec l'ami mort", 8000)
+
+	# Serveur plein : une salle sans humain actif est libérée pour qui attend.
+	_server.max_rooms = _server.rooms.size()
+	var late := _connect("Tard")
+	await _wait(func() -> bool: return late.state == "home", "accueil", 8000)
+	_named("Tard").address = "10.0.0.7"
+	late.search("solo")
+	await _wait(func() -> bool: return late.state == "queued", "file", 5000)
+	_server.idle_match = 1.0
+	await _wait(func() -> bool: return late.state != "queued", "salle inactive libérée", 8000)
+	for client: RefCounted in _extra.duplicate():
+		_drop(client)
+	await _wait(func() -> bool: return _server.clients.is_empty() and _server.rooms.is_empty(),
+			"ménage", 30000)
+	_server.idle_match = FinderRules.IDLE_MATCH_S
+
+	# Les tables par adresse sont purgées.
+	_server._bad["10.1.1.1"] = {"count": 3, "until": 0}
+	_server._connects["10.1.1.1"] = {"count": 3, "until": 0}
+	_server._buckets["10.1.1.1"] = {"tokens": 0.0, "at": 0}
+	_server._purged_at = -FinderRules.PURGE_MS
+	await _spin(100)
+	_check(not _server._bad.has("10.1.1.1") and not _server._connects.has("10.1.1.1")
+			and not _server._buckets.has("10.1.1.1"), "tables non purgées")
 
 
 func _hostile() -> void:

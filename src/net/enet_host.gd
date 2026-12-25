@@ -14,6 +14,7 @@ const UNRELIABLE_MAX := 1350 ## au-delà de la MTU, un paquet fragmenté se perd
 
 var server: RefCounted   ## MatchServer, fixé par begin()
 var kicked := 0          ## pairs expulsés depuis l'ouverture
+var bind_ip := "*"       ## "0.0.0.0" : IPv4 seulement
 
 var _peer: ENetMultiplayerPeer
 var _max := 0
@@ -30,6 +31,7 @@ var _beacon: Secure.Beacon  ## sert le certificat ; null sans chiffrement
 func listen(port: int, max_humans: int, spare := NetRules.SPARE, identity := {}) -> Error:
 	_peer = ENetMultiplayerPeer.new()
 	_max = max_humans
+	_peer.set_bind_ip(bind_ip)
 	var err := _peer.create_server(port, max_humans + spare)
 	if err != OK:
 		_peer = null
@@ -38,7 +40,7 @@ func listen(port: int, max_humans: int, spare := NetRules.SPARE, identity := {})
 		err = _peer.host.dtls_server_setup(TLSOptions.server(identity.key, identity.cert))
 		if err == OK:
 			_beacon = Secure.Beacon.new()
-			err = _beacon.listen(port + NetRules.CERT_PORT_OFFSET, identity.pem)
+			err = _beacon.listen(port + NetRules.CERT_PORT_OFFSET, identity.pem, bind_ip)
 		if err != OK:
 			close()
 			return err

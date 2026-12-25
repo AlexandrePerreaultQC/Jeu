@@ -145,5 +145,11 @@ func join_group(typed: String) -> void:
 	send({"k": "join", "code": typed.strip_edges().to_upper().left(16)})
 
 
+## Éliminé : quitter la partie pour l'accueil de recherche, groupe gardé.
+func go_home() -> void:
+	note = ""
+	send({"k": "home"})
+
+
 func leave_group() -> void:
 	send({"k": "leave"})
