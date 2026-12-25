@@ -31,6 +31,7 @@ extends RefCounted
 ## riche. facade : « boards » (planches), « logs » (rondins), « timber » (colombages, de la
 ## teinte « timber ») ou « ashlar » (pierre de taille). cover : « thatch » (chaume), « tiles »
 ## (tuiles), « slate » (ardoise) ou « shingle » (bardeaux). quoins : pierres d'angle ;
+## greenery : lierre et jardinières (home_greenery.gd) ;
 ## finials : épis dorés ; dormers : lucarnes ; banner : bannière à blason.
 
 const WOOD := Color(0.45, 0.29, 0.16)
@@ -56,6 +57,7 @@ static func _build() -> Dictionary:
 
 const BASE := {
 	"hut": {
+		"greenery": {"ivy": 0.12, "boxes": 0.15},
 		"floor": "wood",
 		"size_min": Vector3(6.4, 2.8, 5.8), "size_max": Vector3(7.8, 2.8, 6.6),
 		"wall": 0.25, "roof": 0.95, "overhang": 0.6, "post": 0.16, "beam": 0.09,
@@ -107,6 +109,7 @@ const BASE := {
 		],
 	},
 	"house": {
+		"greenery": {"ivy": 0.25, "boxes": 0.6},
 		"floor": "wood",
 		"size_min": Vector3(8.5, 3.2, 7.0), "size_max": Vector3(10.5, 4.2, 8.2),
 		"wall": 0.3, "roof": 0.85, "overhang": 0.45, "post": 0.13, "beam": 0.13,
@@ -125,6 +128,7 @@ const BASE := {
 		],
 	},
 	"manor": {
+		"greenery": {"ivy": 0.35, "boxes": 0.45},
 		"floor": "wood",
 		"size_min": Vector3(11.0, 5.5, 9.0), "size_max": Vector3(13.0, 7.5, 10.2),
 		"wall": 0.45, "roof": 0.95, "overhang": 0.45, "post": 0.28, "beam": 0.13,

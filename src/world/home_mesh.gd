@@ -8,6 +8,7 @@ const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
+const HomeGreenery := preload("res://src/world/home_greenery.gd")
 const LairMesh := preload("res://src/world/lair_mesh.gd")
 const DecorMesh := preload("res://src/world/decor_mesh.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
@@ -66,6 +67,8 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	_beams(inner, xf, style, plan)
 	_door(mb, glow, xf, plan, plan.door_z, trim, style.get("lamp", true))
 	FacadeMesh.build(mb, detail, xf, b, plan, style, wall, roof)
+	if style.has("greenery"):
+		HomeGreenery.build(detail, xf, b, plan, style.greenery)
 	for item: Dictionary in plan.furniture + plan.above:
 		_furniture(inner, glow, xf, item, plan, tint)
 	if plan.has("stage"):

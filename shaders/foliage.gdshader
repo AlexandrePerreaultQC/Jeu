@@ -18,6 +18,7 @@ uniform float near_left = 0.15;    // part des points gardés tout près
 
 // Herbe rase : elle rapetisse avec la distance et s'éteint à shrink_far mètres (0 : jamais).
 uniform float shrink_far = 0.0;
+uniform float lift = 0.0;          // éclaircie la nuit, comme le sol (ground.gdshader)
 
 varying float shown;
 
@@ -51,6 +52,7 @@ void vertex() {
 		float far = distance(eye, (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 		shown = mix(near_left, 1.0, smoothstep(limit - 1.5, limit, far));
 	}
+	COLOR.rgb *= 1.0 + lift;
 	if (!OUTPUT_IS_SRGB) {
 		COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
 	}

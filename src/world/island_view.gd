@@ -1264,6 +1264,8 @@ func _build_bushes() -> void:
 ## night : de 0 (jour) à 1 (nuit).
 func set_night(night: float) -> void:
 	_ground.set_shader_parameter("lift", night * Style.NIGHT_LIFT)
+	if _lawn != null:
+		_lawn.set_shader_parameter("lift", night * Style.NIGHT_LIFT)
 
 
 ## wind : de 0 (calme) à 1 (grand vent), d'après la météo.
