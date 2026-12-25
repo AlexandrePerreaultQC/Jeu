@@ -282,6 +282,7 @@ const TEXTS := {
 	"Rapport écrit : %s": "Report written: %s",
 	# Mise à jour (update_panel.gd, updater.gd)
 	"Version %s disponible": "Version %s available",
+	"Pour jouer en ligne, tout le monde doit avoir la dernière version. Le jeu redémarrera tout seul.": "To play online, everyone needs the latest version. The game will restart by itself.",
 	"Le jeu redémarrera tout seul. Vos réglages et vos records sont gardés.": "The game will restart by itself. Your settings and records are kept.",
 	"Mettre à jour": "Update",
 	"Plus tard": "Later",
