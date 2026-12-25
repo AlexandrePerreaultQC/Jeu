@@ -64,7 +64,7 @@ func setup(data: IslandData, client: MatchClient, walls: SimGround = null) -> vo
 	if ground == null:
 		ground = SimGround.new()
 		ground.setup(data)
-	_weather.setup(data.seed_value, client.match_seed)
+	_weather.setup(data.seed_value, client.match_seed, data.settings)
 	_gates_were = client.gates_open
 	client.crime_seen.connect(func(crime: String) -> void: _events.append([crime, 0])) # theft, assault
 	client.traded.connect(func() -> void: _events.append(["after_trade", client.me.trade.get("id", 0)]))

@@ -63,7 +63,8 @@ func start(data: IslandData, match_seed: int, humans: int,
 	for f in sim.fighters:
 		if f.human:
 			_queues[f.id] = [{"k": "welcome", "id": f.id, "seed": data.seed_value,
-					"match_seed": match_seed, "mode": sim.mode}, {"k": "looks", "all": looks.duplicate()},
+					"match_seed": match_seed, "mode": sim.mode,
+					"fighters": sim.fighters.size(), "rules": data.settings.duplicate()}, {"k": "looks", "all": looks.duplicate()},
 					{"k": "fix", "pos": f.pos}, _snapshot(f)]
 
 

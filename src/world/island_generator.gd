@@ -1,5 +1,6 @@
 extends RefCounted
-## Génère une île à partir d'un numéro. Le même numéro donne toujours la même île.
+## Génère une île à partir d'un numéro. Le même numéro et les mêmes réglages donnent
+## toujours la même île.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const GroundStyle := preload("res://src/world/ground_style.gd")
@@ -11,6 +12,7 @@ const CratePlan := preload("res://src/world/crate_plan.gd")
 const VillageDecor := preload("res://src/world/village_decor.gd")
 const Homes := preload("res://src/world/homes.gd")
 const LairPlan := preload("res://src/world/lair_plan.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
@@ -63,15 +65,18 @@ var d: IslandData
 var rng := RandomNumberGenerator.new()
 var _levels := {}             ## point de grille -> altitude imposée par une maison
 var _coarse_river := PackedByteArray()
+var _size := 1.0              ## facteur du rayon de l'île (réglage « map_size »)
 
 
-static func generate(seed_value: int) -> IslandData:
-	return new()._run(seed_value)
+static func generate(seed_value: int, settings := {}) -> IslandData:
+	return new()._run(seed_value, settings)
 
 
-func _run(seed_value: int) -> IslandData:
+func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	d = IslandData.new()
 	d.seed_value = seed_value
+	d.settings = MatchSettings.clean(settings)
+	_size = MatchSettings.factor(d.settings, "map_size")
 	rng.seed = hash(seed_value)
 	_shape_terrain()
 	_carve_rivers()
@@ -95,6 +100,8 @@ func _run(seed_value: int) -> IslandData:
 	_clear_paved_plants() # après le décor : sans tirage, rien d'autre ne change
 	LairPlan.place(d) # en dernier, avec son propre hasard
 	_mark_blocked()
+	if _size < 1.0:
+		_drop_shut_homes()
 	return d
 
 
@@ -131,7 +138,7 @@ func _shape_terrain() -> void:
 			var x := ix * CELL - HALF
 			var r := sqrt(x * x + z * z)
 			var inv := 1.0 / maxf(r, 1.0)
-			var shore := 850.0 + 150.0 * coast.get_noise_2d(x * inv, z * inv)
+			var shore := (850.0 + 150.0 * coast.get_noise_2d(x * inv, z * inv)) * _size
 			var e := (shore - r) / shore + 0.03 * detail.get_noise_2d(x, z)
 			var h: float
 			if e <= 0.0:
@@ -216,11 +223,11 @@ func _carve_rivers() -> void:
 		if sources.size() >= 6:
 			break
 		var a := rng.randf() * TAU
-		var p := Vector2.from_angle(a) * rng.randf_range(260.0, 560.0)
+		var p := Vector2.from_angle(a) * rng.randf_range(260.0, 560.0 * _size)
 		var i := d.index_at(p.x, p.y)
 		if d.heights[i] < (38.0 if attempt < 300 else 18.0):
 			continue
-		if sources.any(func(s: Vector2) -> bool: return s.distance_to(p) < 260.0):
+		if sources.any(func(s: Vector2) -> bool: return s.distance_to(p) < 260.0 * _size):
 			continue
 		var c := roundi((p.y + HALF) / (CELL * STEP)) * CN + roundi((p.x + HALF) / (CELL * STEP))
 		var path := PackedInt32Array()
@@ -342,7 +349,7 @@ func _find_site(t: Dictionary) -> Vector2:
 	for attempt in 1500:
 		if found >= 24:
 			break
-		var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(200.0, 900.0)
+		var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(200.0, 900.0 * _size)
 		var i := d.index_at(p.x, p.y)
 		if d.inland[i] < t.from or d.inland[i] > t.to or d.river_dist[i] < radius + 12.0:
 			continue
@@ -1132,6 +1139,32 @@ func _fix_shut_courtyards() -> void:
 			if d.blocked[i] == 2:
 				d.blocked[i] = 0
 		_mark_blocked()
+
+
+## Sur une île réduite, plus serrée, une porte peut rester sans accès : la maison n'est
+## pas bâtie. Jamais à la taille normale, qui ne change donc pas.
+func _drop_shut_homes() -> void:
+	var field := d.walk_field()
+	var homes := Homes.new()
+	homes.setup(d)
+	var shut: Array[int] = []
+	for home in homes.list:
+		if home.village >= 0 and (homes.open_cell(d, home.outside, field) < 0
+				or not homes.walk_clear(home.outside, home.inside)):
+			shut.append(home.index)
+	if shut.is_empty():
+		return
+	shut.sort()
+	shut.reverse()
+	for index in shut:
+		d.buildings.remove_at(index)
+		for place in d.places:
+			if place.building > index:
+				place.building -= 1
+	for i in d.blocked.size():
+		if d.blocked[i] == 2:
+			d.blocked[i] = 0
+	_mark_blocked()
 
 
 # --- Départs et végétation --------------------------------------------------

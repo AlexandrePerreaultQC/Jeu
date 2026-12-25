@@ -1,5 +1,8 @@
 extends RefCounted
 ## Règles chiffrées de la partie. Aucun état.
+## Ce que le joueur peut changer sans toucher au code : match_settings.gd.
+
+const MatchSettings := preload("res://src/game/match_settings.gd")
 
 const TICK := 0.05            ## secondes par tic
 const SLEEP_TICKS := 4        ## un combattant endormi avance un tic sur 4
@@ -485,26 +488,43 @@ static func nearest_pickup(pos: Vector3, items: Array, armor: int, supplies: Dic
 
 ## État de la brume. gate_time : instant de l'ouverture, ou -1 si les portes sont fermées.
 ## Rend {radius, next_radius, left, shrinking, damage} ; left = secondes avant la phase suivante.
-static func mist_at(time: float, gate_time: float) -> Dictionary:
+## Instant où le château s'ouvre, faute de survivants peu nombreux avant.
+static func gate_after(settings := {}) -> float:
+	return mist_time(GATE_TIME, settings)
+
+
+## Un instant de la table MIST, avec le délai et la durée choisis pour la partie.
+static func mist_time(base: float, settings: Dictionary) -> float:
+	var first: float = MIST[0][0]
+	return MatchSettings.value(settings, "mist_delay") \
+			+ (base - first) * MatchSettings.factor(settings, "mist_pace")
+
+
+static func mist_at(time: float, gate_time: float, settings := {}) -> Dictionary:
+	var hurt := MatchSettings.factor(settings, "mist_damage")
+	var size := MatchSettings.factor(settings, "map_size")
 	var table := MIST
 	var t := time
 	var first := 0.0
 	if gate_time >= 0.0:
 		table = FINALE
 		t = time - gate_time
-		first = mist_at(gate_time, -1.0).radius
+		first = mist_at(gate_time, -1.0, settings).radius
 	var stretch := 0.0
 	if gate_time >= 0.0:
 		stretch = maxf((first - float(FINALE[0][2])) / FINALE_SPEED - float(FINALE[0][0]), 0.0)
 	var start := 0.0
+	# Avant les portes, rayons à la taille de la carte ; ensuite, ils entourent le donjon.
+	var scale := size if gate_time < 0.0 else 1.0
 	for phase in table:
-		var from: float = phase[1] if phase[1] >= 0.0 else first
-		var end: float = phase[0] + stretch
+		var from: float = phase[1] * scale if phase[1] >= 0.0 else first
+		var to: float = phase[2] * scale
+		var end: float = mist_time(phase[0], settings) if gate_time < 0.0 else phase[0] + stretch
 		if t < end:
-			return {"radius": lerpf(from, phase[2], (t - start) / (end - start)),
-					"next_radius": phase[2], "left": end - t,
-					"shrinking": from != phase[2], "damage": phase[3]}
+			return {"radius": lerpf(from, to, (t - start) / (end - start)),
+					"next_radius": to, "left": end - t,
+					"shrinking": from != to, "damage": phase[3] * hurt}
 		start = end
 	var last: Array = table[-1]
-	return {"radius": last[2], "next_radius": last[2], "left": 0.0,
-			"shrinking": false, "damage": last[3]}
+	return {"radius": last[2] * scale, "next_radius": last[2] * scale, "left": 0.0,
+			"shrinking": false, "damage": last[3] * hurt}

@@ -8,6 +8,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Tunes := preload("res://src/audio/tunes.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
@@ -830,9 +831,9 @@ func _update_banner(delta: float) -> void:
 		if _client.alive <= Rules.GATE_WARNING_SURVIVORS:
 			_warned = true
 			_show_banner("Plus que %d survivants : le château va s'ouvrir" % _client.alive)
-		elif _client.time >= Rules.GATE_TIME - Rules.GATE_WARNING_SECONDS:
+		elif _client.time >= Rules.gate_after(_client.settings) - Rules.GATE_WARNING_SECONDS:
 			_warned = true
-			_show_banner("Le château s'ouvre dans %s" % _clock(Rules.GATE_TIME - _client.time))
+			_show_banner("Le château s'ouvre dans %s" % _clock(Rules.gate_after(_client.settings) - _client.time))
 	_banner_time = maxf(_banner_time - delta, 0.0)
 	_banner.visible = _banner_time > 0.0
 	_banner.modulate.a = clampf(_banner_time, 0.0, 1.0)
@@ -871,7 +872,7 @@ func _show_end() -> void:
 	_end_title.text = "VICTOIRE" if won else "DÉFAITE"
 	_end_title.add_theme_color_override("font_color", GOLD if won else DANGER)
 	var kills: int = _client.me.kills
-	var lines := "Rang %d sur %d — %d %s" % [rank, ceili(float(Rules.FIGHTERS) / size), kills,
+	var lines := "Rang %d sur %d — %d %s" % [rank, ceili(float(_client.fighter_count) / size), kills,
 			"élimination" if kills < 2 else "éliminations"]
 	if won and not _client.me.alive:
 		lines += "\nVotre allié a remporté la partie pour vous deux"
@@ -900,7 +901,7 @@ func _winners(size: int) -> String:
 		return "Gagnant : %s" % _client.title(_client.winner_id)
 	var ids := PackedStringArray()
 	var named := PackedStringArray()
-	for id in range(_client.winner_team * size + 1, mini((_client.winner_team + 1) * size, Rules.FIGHTERS) + 1):
+	for id in range(_client.winner_team * size + 1, mini((_client.winner_team + 1) * size, _client.fighter_count) + 1):
 		ids.append(str(id))
 		named.append(_client.title(id))
 	if ids.size() > 0 and Array(named).any(func(n: String) -> bool: return not n.begins_with("combattant ")):
@@ -1097,8 +1098,9 @@ func _update_status(p: Vector3) -> void:
 			_client.alive if rules.team_size == 1 else _client.teams, _clock(floorf(_client.time))]
 	var mist: Dictionary = _client.mist
 	var line: String
-	if _client.time < Rules.TRUCE:
-		line = "Trêve : %d s — aucun dégât entre combattants" % ceili(Rules.TRUCE - _client.time)
+	var truce := MatchSettings.value(_client.settings, "truce")
+	if _client.time < truce:
+		line = "Trêve : %d s — aucun dégât entre combattants" % ceili(truce - _client.time)
 	elif mist.shrinking:
 		line = "La brume avance — encore %s" % _clock(mist.left)
 	elif mist.left > 0.0:
@@ -1118,7 +1120,7 @@ func _update_status(p: Vector3) -> void:
 		_gates_label.add_theme_color_override("font_color", GOLD)
 	else:
 		_gates_label.text = "Portes fermées — ouverture à %d survivants ou à %s de jeu" \
-				% [Rules.GATE_SURVIVORS, _clock(Rules.GATE_TIME)]
+				% [Rules.GATE_SURVIVORS, _clock(Rules.gate_after(_client.settings))]
 
 
 func _update_gear(me: Dictionary) -> void:

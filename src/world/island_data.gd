@@ -2,6 +2,8 @@ extends RefCounted
 ## Description complète d'une île, sans aucun nœud de scène.
 ## Le serveur, les bots et les tests lisent ces données ; l'affichage en est dérivé.
 
+const MatchSettings := preload("res://src/game/match_settings.gd")
+
 const N := 513            ## points par côté de la grille
 const CELL := 4.0         ## mètres entre deux points
 const HALF := (N - 1) * CELL * 0.5
@@ -22,6 +24,7 @@ const GRASS_RADIUS := 2.0  ## touffe de hautes herbes à l'échelle 1
 const BODY_CLEARANCE := 0.85 ## rayon du personnage (0,35) plus l'écart qu'il prend en suivant le chemin
 
 var seed_value := 0
+var settings := MatchSettings.defaults() ## réglages de la partie (match_settings.gd)
 var heights := PackedFloat32Array()
 var inland := PackedFloat32Array()     ## 0 au rivage, 1 au centre, négatif en mer
 var river_dist := PackedFloat32Array() ## distance au bord du lit de rivière

@@ -17,6 +17,7 @@ const Tracks := preload("res://src/game/tracks.gd")
 const Crown := preload("res://src/game/crown.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
 const Stats := preload("res://src/game/stats.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
 
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
@@ -44,6 +45,7 @@ var rng := RandomNumberGenerator.new()
 var tick := 0
 var time := 0.0
 var gate_time := -1.0
+var truce := Rules.TRUCE ## secondes sans dégâts entre combattants
 var mist: Dictionary = {}
 var fighters: Array[Fighter] = []
 var alive_count := 0
@@ -86,13 +88,14 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	ground = SimGround.new()
 	ground.setup(data)
 	rng.seed = hash([data.seed_value, match_seed])
-	weather.setup(data.seed_value, match_seed)
+	weather.setup(data.seed_value, match_seed, data.settings)
 	sky = weather.at(0.0)
 	_struck_at.clear()
 	tick = 0
 	time = 0.0
 	gate_time = -1.0
-	mist = Rules.mist_at(0.0, -1.0)
+	mist = Rules.mist_at(0.0, -1.0, data.settings)
+	truce = MatchSettings.value(data.settings, "truce")
 	winner_id = 0
 	spectated = {}
 	events.clear()
@@ -120,7 +123,10 @@ func setup(island: IslandData, match_seed: int, humans: int,
 		var swap: int = order[k]
 		order[k] = order[j]
 		order[j] = swap
-	for n in Rules.FIGHTERS:
+	# Jamais moins que les humains présents, ni qu'une seconde équipe à affronter.
+	var count := clampi(maxi(MatchSettings.value(data.settings, "players"), humans),
+			2 * team_size, Rules.FIGHTERS)
+	for n in count:
 		var f := Fighter.new()
 		f.id = n + 1
 		f.human = n < humans
@@ -302,7 +308,7 @@ func step() -> void:
 # Points que l'entraînement (src/training) remplace : brume, ciel, portes, mort et fin.
 
 func _mist_now() -> Dictionary:
-	return Rules.mist_at(time, gate_time)
+	return Rules.mist_at(time, gate_time, data.settings)
 
 
 func _sky_now() -> Dictionary:
@@ -311,7 +317,7 @@ func _sky_now() -> Dictionary:
 
 func _check_gates() -> void:
 	if winner_id == 0 and gate_time < 0.0 \
-			and (alive_count <= Rules.GATE_SURVIVORS or time >= Rules.GATE_TIME - 0.001):
+			and (alive_count <= Rules.GATE_SURVIVORS or time >= Rules.gate_after(data.settings) - 0.001):
 		gate_time = time
 		ground.gates_open = true
 		events.append({"t": "gates"})
@@ -1023,12 +1029,12 @@ func _head_shot(a: Dictionary, target: Fighter) -> bool:
 ## ensemble. from : direction d'où vient le coup, vue de la cible.
 func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
 		head := false, origin := Vector3.INF) -> void:
-	if time <= Rules.TRUCE:
+	if time <= truce:
 		return
 	var from_who := being(by)
-	damage *= from_who.strength
+	damage *= from_who.strength * MatchSettings.factor(data.settings, "damage")
 	if target.human and not from_who.human and from_who.kind == "":
-		damage *= Rules.BOT_VS_HUMAN
+		damage *= MatchSettings.factor(data.settings, "bot_damage")
 	if target.kind != "":
 		population.struck(target, by)
 		var ward := BossMoves.ward(target, from_who.pos, origin)

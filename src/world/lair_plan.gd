@@ -22,6 +22,10 @@ static func place(d: IslandData) -> void:
 			_place_cave(d, rng, kind, spec)
 			continue
 		var at := _find(d, rng, spec)
+		# Île réduite : faute de place, un terrain plus accidenté plutôt qu'un boss en moins.
+		for more: float in [1.6, 2.5]:
+			if at == Vector2.INF and int(d.settings.map_size) < 100:
+				at = _find(d, rng, spec, more)
 		if at == Vector2.INF:
 			continue
 		var y := d.height_at(at.x, at.y)
@@ -119,10 +123,11 @@ static func _add(d: IslandData, rng: RandomNumberGenerator, kind: String, p: Vec
 			"pos": Vector3(p.x, d.height_at(p.x, p.y) if is_nan(y) else y, p.y)})
 
 
-static func _find(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary) -> Vector2:
+static func _find(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary,
+		rough := 1.0) -> Vector2:
 	var reach := outer_radius(spec)
 	var best := Vector2.INF
-	var best_relief := Catalog.MAX_RELIEF
+	var best_relief := Catalog.MAX_RELIEF * rough
 	var found := 0
 	for attempt in Catalog.CANDIDATES:
 		var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(Catalog.CENTRE[0], Catalog.CENTRE[1])

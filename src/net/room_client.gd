@@ -33,6 +33,7 @@ var players: Array[Dictionary] = [] ## {id, name, look}
 var game := 0         ## numéro de la partie : augmente à chaque accueil
 var me := -1          ## ma place dans « players »
 var mode := Rules.DEFAULT_MODE
+var fighters := Rules.FIGHTERS ## combattants réglés par l'hôte
 var in_match := false ## une partie est en cours pour moi
 var refused := ""     ## raison du refus (NetRules.REFUSALS), "" sinon
 var closed := false   ## l'hôte a fermé la salle
@@ -125,6 +126,8 @@ func _read_lobby(msg: Dictionary) -> void:
 				"look": Cosmetics.encode(Cosmetics.decode(looks[k]))})
 	me = you
 	mode = wanted
+	var count: Variant = msg.get("fighters")
+	fighters = clampi(count, 2, Rules.FIGHTERS) if typeof(count) == TYPE_INT else Rules.FIGHTERS
 	in_match = false
 	_pending.clear()
 	lobby_changed.emit()

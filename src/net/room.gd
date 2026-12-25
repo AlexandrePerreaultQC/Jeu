@@ -40,6 +40,7 @@ class HostLink extends RefCounted:
 
 var state := State.LOBBY
 var mode := Rules.DEFAULT_MODE
+var fighters := Rules.FIGHTERS ## combattants réglés par l'hôte, pour l'affichage de la salle
 ## {id, peer, name, look, fighter, ready, wanted : profil demandé [nom, tenue], changed_at}
 var members: Array[Dictionary] = []
 var crowned: Array[int] = []        ## pairs de l'équipe gagnante précédente (couronne)
@@ -259,7 +260,14 @@ func _send_lobby() -> void:
 	var looks: Array = members.map(func(m: Dictionary) -> String: return m.look)
 	for k in members.size():
 		_send(members[k].peer, {"k": "lobby", "ids": ids, "names": names, "looks": looks,
-				"you": k, "mode": mode})
+				"you": k, "mode": mode, "fighters": fighters})
+
+
+## L'hôte a changé le nombre de joueurs : la salle l'annonce.
+func set_fighters(count: int) -> void:
+	if count != fighters:
+		fighters = count
+		_announce()
 
 
 func start() -> void:

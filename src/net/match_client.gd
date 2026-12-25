@@ -3,6 +3,7 @@ extends RefCounted
 
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Tracks := preload("res://src/game/tracks.gd")
 
@@ -91,6 +92,8 @@ var loot := {}
 
 ## Numéro de l'île et de la partie, reçus à l'accueil.
 var island_seed := 0
+var settings := MatchSettings.defaults() ## ceux de l'hôte : l'île en dépend
+var fighter_count := Rules.FIGHTERS      ## combattants de la partie, bots compris
 var match_seed := 0
 ## Dernière position imposée par le serveur (null tant qu'aucune n'est arrivée).
 var fix_pos: Variant = null
@@ -154,6 +157,12 @@ func _read(msg: Dictionary) -> void:
 		"welcome":
 			my_id = msg.id
 			island_seed = msg.seed
+			# Données de l'hôte : types et bornes revérifiés ici.
+			settings = MatchSettings.clean(msg.get("rules"))
+			var count: Variant = msg.get("fighters")
+			fighter_count = clampi(count, 2, Rules.FIGHTERS) if typeof(count) == TYPE_INT \
+					else Rules.FIGHTERS
+			teams = fighter_count
 			match_seed = msg.match_seed
 			var wanted: Variant = msg.get("mode")
 			mode = wanted if typeof(wanted) == TYPE_STRING and Rules.MODES.has(wanted) \
@@ -237,7 +246,7 @@ func bodies() -> PackedVector3Array:
 ## Ce numéro est-il celui d'un coéquipier ?
 func is_ally(id: int) -> bool:
 	var size: int = Rules.MODES[mode].team_size
-	return my_id > 0 and id > 0 and id != my_id and id <= Rules.FIGHTERS \
+	return my_id > 0 and id > 0 and id != my_id and id <= fighter_count \
 			and Rules.team_of(id, size) == Rules.team_of(my_id, size)
 
 
