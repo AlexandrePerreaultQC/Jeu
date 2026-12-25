@@ -285,10 +285,15 @@ func _check_defence(data: IslandData) -> void:
 		_fail("la dague est arrêtée aussi souvent que la hache")
 
 
+## Cent vingt duels : sur trente, une réponse qui arrive une fois sur six pouvait manquer par
+## le seul hasard. Mêmes proportions exigées qu'avant (4, 1 et 1 sur 30).
+const CHARGE_DUELS := 120
+
+
 ## Face à une charge tenue 1,2 s, les bots gardent, reculent ou l'interrompent.
 func _check_charge_answer(data: IslandData) -> void:
 	var seen := {"blocked": 0, "broken": 0, "back": 0}
-	for duel in 30:
+	for duel in CHARGE_DUELS:
 		var arena := _arena(data, duel + 1, 1, 1.5)
 		var sim: MatchSim = arena.sim
 		var attacker := sim.fighters[0]
@@ -322,8 +327,8 @@ func _check_charge_answer(data: IslandData) -> void:
 			outcome = "back"
 		if outcome != "":
 			seen[outcome] += 1
-	print("réponses à la charge sur 30 : %s" % [seen])
-	if seen.blocked < 4 or seen.broken < 1 or seen.back < 1:
+	print("réponses à la charge sur %d : %s" % [CHARGE_DUELS, seen])
+	if seen.blocked < 16 or seen.broken < 4 or seen.back < 4:
 		_fail("les bots répondent mal à la charge : %s" % [seen])
 
 
