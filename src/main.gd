@@ -61,7 +61,7 @@ const Language := preload("res://src/text/language.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
-const OFFLINE_DELAY := 0.07 ## retard d'affichage hors ligne : un peu plus d'un tic
+const OFFLINE_DELAY := 0.085 ## retard d'affichage hors ligne : un tic, plus une image lente
 
 enum Mode { OFFLINE, WALK, ONLINE }
 
@@ -131,6 +131,10 @@ var _confirm_until := 0
 
 
 func _ready() -> void:
+	# Au-delà de 60 images par seconde, mon personnage glisse entre deux pas de physique
+	# (player.gd) ; tout le reste s'anime déjà à chaque image.
+	get_tree().physics_interpolation = true
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rng.randomize()
 	_choose_language()
 	_sound = SoundSystem.new() # avant les écrans : leurs boutons cliquent

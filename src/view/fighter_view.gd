@@ -1,6 +1,7 @@
 extends Node3D
 ## Un autre combattant : silhouette facettée, arme, attaque, coup reçu et mort.
 
+const Smooth := preload("res://src/view/smooth.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
@@ -147,7 +148,7 @@ func apply(info: Dictionary) -> void:
 	elif _clock - float(last.t) > delay:
 		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement.
 		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
-	_samples.append({"t": _clock, "pos": pos, "heading": heading})
+	_samples.append({"t": Smooth.stamp(_clock), "pos": pos, "heading": heading})
 
 
 ## Change la tenue et le blason. L'allié porte la sienne : seul le signe rose au-dessus
@@ -322,12 +323,12 @@ func _process(delta: float) -> void:
 	if dying:
 		_animate_death(delta)
 		return
-	_interpolate()
+	_interpolate(delta)
 	_watch_fall(delta)
 	_animate(delta)
 
 
-func _interpolate() -> void:
+func _interpolate(delta: float) -> void:
 	var t := _clock - delay
 	while _samples.size() > 2 and float(_samples[1].t) <= t:
 		_samples.pop_front()
@@ -338,7 +339,8 @@ func _interpolate() -> void:
 	var span: float = b.t - a.t
 	var k := clampf((t - float(a.t)) / span, 0.0, 1.0) if span > 0.0001 else 1.0
 	position = (a.pos as Vector3).lerp(b.pos, k)
-	rotation.y = lerp_angle(a.heading, b.heading, k)
+	# Volte-face rapide mais continue, à la même allure que la mienne.
+	rotation.y = Smooth.turn(rotation.y, lerp_angle(a.heading, b.heading, k), delta)
 
 
 ## Une chute rapide qui s'arrête net : il fléchit sur ses jambes.

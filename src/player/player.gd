@@ -121,6 +121,11 @@ var _busy_left := 0.0
 
 
 func _ready() -> void:
+	# Seul le corps est lissé entre deux pas de physique (il entraîne le reste) : ce qui
+	# tourne ou s'anime à chaque image, caméra comprise, ne doit pas l'être une seconde fois.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	child_entered_tree.connect(func(child: Node) -> void:
+		child.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF)
 	collision_layer = 2
 	collision_mask = 1
 	floor_max_angle = deg_to_rad(MAX_FLOOR_ANGLE)
@@ -539,6 +544,8 @@ func camera_reach() -> float:
 func _process(delta: float) -> void:
 	if local_control:
 		_look_with_pad(delta)
+	# La silhouette s'anime à chaque image affichée, pas seulement à chaque pas de physique.
+	_animate(delta)
 
 
 func _physics_process(delta: float) -> void:
@@ -558,7 +565,6 @@ func _physics_process(delta: float) -> void:
 		_walk_or_swim(delta)
 		_keep_apart(delta)
 	_keep_in_world()
-	_animate(delta)
 
 
 func _fly(delta: float) -> void:

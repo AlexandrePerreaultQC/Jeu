@@ -41,6 +41,8 @@ func follow(delta: float) -> void:
 	_player.velocity = Vector3.ZERO
 	_player.global_position = _player.global_position.lerp(to, minf(delta * SMOOTH, 1.0)) \
 			if near else to
+	if not near: # d'un bout à l'autre de l'île : sans traverser le paysage
+		_player.reset_physics_interpolation()
 
 
 ## « Regarder la partie », puis aller et retour entre la partie et les résultats.

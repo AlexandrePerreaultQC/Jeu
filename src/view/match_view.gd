@@ -438,7 +438,7 @@ func _update_crown() -> void:
 	if _crown != null:
 		_crown.visible = wears
 		var body: Node3D = _player.body() if _player.has_method("body") else null
-		_crown.global_position = _player.global_position + Vector3.UP * (CrownView.OWN_HEIGHT
+		_crown.global_position = _player.get_global_transform_interpolated().origin + Vector3.UP * (CrownView.OWN_HEIGHT
 				+ (body.position.y if body != null else 0.0))
 
 
@@ -521,7 +521,7 @@ func _update_player(delta: float) -> void:
 	_swoosh.visible = trail.visible
 	if trail.visible:
 		_swoosh.mesh = FighterView.trail_mesh(_anim.attack_weapon, trail.frame)
-		_swoosh.global_position = _player.global_position + Vector3.UP * _saddle()
+		_swoosh.global_position = _player.get_global_transform_interpolated().origin + Vector3.UP * _saddle()
 		_swoosh.rotation.y = _player_yaw()
 	_update_sparks(delta)
 
@@ -718,7 +718,7 @@ func _update_sparks(delta: float) -> void:
 	var k := _spark_time / (0.32 if _spark_parry else 0.22)
 	var yaw := _player_yaw()
 	_sparks.visible = k < 1.0
-	_sparks.global_position = _player.global_position + Vector3.UP * (1.3 + _saddle()) \
+	_sparks.global_position = _player.get_global_transform_interpolated().origin + Vector3.UP * (1.3 + _saddle()) \
 			+ Vector3.FORWARD.rotated(Vector3.UP, yaw) * 0.66
 	_sparks.rotation.y = yaw
 	_sparks.scale = Vector3.ONE * lerpf(0.5, 1.25, sqrt(minf(k, 1.0)))
