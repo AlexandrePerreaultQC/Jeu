@@ -121,6 +121,12 @@ func _test_match() -> void:
 	var none := _start({"players": 2, "animals": 0, "horses": 0, "villagers": 0, "guards": 0,
 			"loot": 25, "weather": 4, "day_minutes": 2, "truce": 0}, "duo")
 	_expect(normal.sim.fighters.size() == 50 and none.sim.fighters.size() == 4, "nombre de joueurs")
+	_expect(Rules.gate_survivors() == 10 and Rules.gate_survivors(_with({"players": 10})) == 2
+			and Rules.gate_survivors(_with({"players": 2})) == 0, "seuil des portes")
+	var few := _start({"players": 2})
+	for i in 40:
+		few.tick()
+	_expect(few.sim.gate_time < 0.0, "portes ouvertes dès le départ à 2 joueurs")
 	_expect(_count(normal, "guard") > _count(none, "guard") and _count(normal, "tame") > 0
 			and _count(none, "tame") == 0, "gardes et chevaux")
 	_expect(none.sim.loot.size() < normal.sim.loot.size(), "butin")
