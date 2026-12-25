@@ -17,6 +17,7 @@ const Archery := preload("res://src/creatures/archery.gd")
 const Leash := preload("res://src/creatures/leash.gd")
 const Routine := preload("res://src/creatures/routine.gd")
 const Alarm := preload("res://src/creatures/alarm.gd")
+const Convoy := preload("res://src/creatures/convoy.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
 
@@ -41,6 +42,7 @@ var _yielded := false            ## la garnison s'est retirée devant la brume f
 var rng := RandomNumberGenerator.new()
 var routine := Routine.new()     ## la journée des habitants
 var alarm := Alarm.new()         ## ce qu'ils font quand on se bat au village
+var convoy := Convoy.new()       ## la charrette à attaquer et son escorte
 
 var _sim: WeakRef                ## MatchSim, qui nous détient
 var _cells := {}                 ## Vector2i -> Array des vivants
@@ -77,6 +79,7 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 			Leash.bind(c, sim.data.villages[c.village])
 	routine.setup(sim, list, reach)
 	alarm.setup(sim, match_seed, list, reach)
+	convoy.setup(sim, match_seed)
 	_wake_all(sim, range(list.size()))
 
 
@@ -462,6 +465,7 @@ func seen(f: Fighter, radius: float, except: Creature = null) -> bool:
 		return false
 	for c in near(f.pos, radius):
 		if c != except and c.is_resident() and not c.asleep and not c.stats.get("outlaw", false) \
+				and not c.stats.has("convoy") \
 				and _notices(c, f, sim):
 			return true
 	return false
@@ -490,6 +494,10 @@ func judge() -> void:
 	var sim: RefCounted = _sim.get_ref()
 	for pair in _assaults:
 		var victim: Creature = pair[0]
+		if victim.stats.has("convoy"): # un crime aux yeux de la seule escorte
+			if not is_creature(pair[1]):
+				convoy.accuse(sim, pair[1])
+			continue
 		if not victim.is_resident() or victim.stats.has("domain") or victim.stats.get("outlaw", false) \
 				or is_creature(pair[1]):
 			continue

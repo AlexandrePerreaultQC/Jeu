@@ -30,3 +30,9 @@ Le niveau léger coupe papillons et lucioles, dessine la moitié des oiseaux de 
 et moins loin, et moins de cheminées. Les envols sont les mêmes.
 
 Images : `tools/capture_wildlife.gd`. Essais : `tests/wildlife_test.gd`.
+
+## Cours des villages
+
+Poules (elles fuient qui approche), chiens et cordes à linge : décor seul, mêmes places chez
+tous. Le linge pend au-dessus des têtes. Rien au profil « minimal ». Valeurs :
+`src/view/village_life_catalog.gd`.

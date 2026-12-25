@@ -29,6 +29,8 @@ func update() -> void:
 	brain.any_wanted = sim.fighters.any(func(f: Fighter) -> bool: return f.alive and f.wanted)
 	boss_brain.any_wanted = brain.any_wanted
 	for c in sim.population.list:
+		if c.stats.has("driven"): # menée par convoy.gd
+			continue
 		if c.span_ticks == 0 or (c.span_ticks > 1 and c.engaged_until <= sim.time
 				and (sim.tick + 1 + c.id) % c.span_ticks != 0):
 			continue

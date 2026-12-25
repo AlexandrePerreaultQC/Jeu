@@ -299,6 +299,7 @@ func step() -> void:
 	population.judge()
 	population.alarm.update(self)
 	population.routine.update(self)
+	population.convoy.update(self)
 	_check_gates()
 	_update_awake()
 	population.update_awake(self)

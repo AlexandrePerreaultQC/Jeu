@@ -147,11 +147,11 @@ func _run_for(seconds: float) -> Array[Dictionary]:
 func _test_catalog() -> void:
 	for kind: String in Catalog.KINDS:
 		var stats: Dictionary = Catalog.KINDS[kind]
-		_check(stats.temper in ["shy", "tame", "defend", "hunter", "meek", "guard"], "%s : caractère inconnu" % kind)
+		_check(stats.temper in ["shy", "tame", "defend", "hunter", "meek", "guard", "escort"], "%s : caractère inconnu" % kind)
 		var weapon: String = stats.get("weapon", "fists")
 		_check(Rules.WEAPONS.has(weapon) and Rules.WEAPONS[weapon].speed == 0.0, "%s : arme %s" % [kind, weapon])
 		_check(Catalog.is_resident(kind) == stats.has("look"), "%s : tenue manquante" % kind)
-		_check(Catalog.is_resident(kind) or AnimalView.SHAPES.has(kind) or BossView.SHAPES.has(stats.get("figure", "")),
+		_check(Catalog.is_resident(kind) or stats.has("cart") or AnimalView.SHAPES.has(kind) or BossView.SHAPES.has(stats.get("figure", "")),
 				"%s : pas de forme" % kind)
 		if stats.temper == "defend":
 			_check(stats.has("close"), "%s : distance de charge manquante" % kind)
@@ -175,7 +175,10 @@ func _test_placement() -> void:
 			for s in _data.spawns:
 				_check(s.distance_to(c.pos) > 40.0, "%s à côté d'un départ" % c.kind)
 	for kind: String in Catalog.KINDS:
-		_check(found.has(kind), "aucun %s" % kind)
+		if Catalog.KINDS[kind].has("convoy"): # n'arrive qu'à l'événement (convoy_test.gd)
+			_check(not found.has(kind), "%s présent avant le convoi" % kind)
+		else:
+			_check(found.has(kind), "aucun %s" % kind)
 	_check(threat["Plage"] + threat["Côte"] < threat["Arrière-pays"]
 			and threat["Arrière-pays"] < threat["Hautes terres"], "le danger ne croît pas vers le centre : %s" % threat)
 	var again := MatchServer.new()

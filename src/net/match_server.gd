@@ -21,8 +21,8 @@ const Routine := preload("res://src/creatures/routine_catalog.gd")
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
-const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield"]
-const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused", "warded"]
+const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield", "convoy"]
+const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused", "warded", "convoy_crime"]
 
 var sim: MatchSim
 var bots: BotDirector
@@ -208,6 +208,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"chests": sim.chests.open_ids(eye, Rules.SEE_LOOT),
 			"creatures": sim.population.infos(eye, Rules.SEE_CREATURES),
 			"allies": _allies(f), "wear": sim.tracks.clock,
+			"convoy": sim.population.convoy.mark(),
 			"crowns": sim.crown.marks(sim, f.id, eye)}
 
 

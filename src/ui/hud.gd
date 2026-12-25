@@ -19,6 +19,9 @@ const EndStats := preload("res://src/ui/end_stats.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Crown := preload("res://src/game/crown.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
+const CONVOY_NEWS := {"start": "Un convoi richement chargé prend la route : voir la carte",
+		"arrived": "Le convoi est arrivé à bon port", "lost": "La brume a englouti le convoi",
+		"looted": "Le convoi est tombé : son chargement est à terre"}
 const Controls := preload("res://src/player/controls.gd")
 const Interaction := preload("res://src/player/interaction.gd")
 
@@ -209,6 +212,12 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.gates_opened.connect(_on_gates)
 		client.match_over.connect(_on_over)
 		client.crown_passed.connect(_on_crown)
+		client.convoy_news.connect(func(state: String) -> void:
+			_announce(CONVOY_NEWS[state], GOLD)
+			if state == "start":
+				_show_banner(CONVOY_NEWS[state]))
+		client.convoy_attacked.connect(func() -> void:
+			_announce("Les gardes du convoi vous attaquent", THEFT))
 		client.fighter_left.connect(func(_id: int, who: String) -> void:
 			_announce("%s est parti : un bot prend sa place" % who, FADED))
 		client.fighter_blocked.connect(_on_blocked)
@@ -532,10 +541,24 @@ func _draw_circles() -> void:
 			var a := k * TAU / dashes
 			_circles.draw_arc(centre, maxf(next, 1.0), a, a + TAU / dashes * 0.6, 4, Color.WHITE, 2.5, true)
 	_draw_allies()
+	_draw_convoy(scale_px)
 	for mark: Dictionary in _client.crowns:
 		var at := (Vector2(mark.pos.x, mark.pos.z) + Vector2.ONE * IslandData.HALF) \
 				/ (IslandData.HALF * 2.0) * side
 		Compass.draw_crown(_circles, at, 1.6)
+
+
+## Sur la carte : le convoi (carré doré) et le trait jusqu'au bourg où il va.
+func _draw_convoy(scale_px: float) -> void:
+	if _client.convoy.is_empty():
+		return
+	var half := Vector2.ONE * IslandData.HALF
+	var at := (Vector2(_client.convoy.pos.x, _client.convoy.pos.z) + half) * scale_px
+	var to: Vector2 = (_client.convoy.to + half) * scale_px
+	_circles.draw_dashed_line(at, to, GOLD, 2.0, 8.0)
+	_circles.draw_arc(to, 7.0, 0.0, TAU, 24, GOLD, 2.5, true)
+	_circles.draw_rect(Rect2(at - Vector2.ONE * 8.0, Vector2.ONE * 16.0), Color.BLACK)
+	_circles.draw_rect(Rect2(at - Vector2.ONE * 5.5, Vector2.ONE * 11.0), GOLD)
 
 
 ## Sur la carte : un rond à la couleur de l'équipe pour chaque allié debout.

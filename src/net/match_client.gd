@@ -35,6 +35,8 @@ signal traded ## un échange est conclu
 signal crime_seen(crime: String) ## « theft » ou « assault » : on devient recherché
 signal forgiven ## les gardes ont oublié
 signal crown_passed(id: int, from: int) ## « id » vaut 0 si la couronne disparaît
+signal convoy_news(state: String) ## « start », « arrived », « lost » ou « looted »
+signal convoy_attacked ## les gardes du convoi m'ont vu
 signal fighter_left(id: int, name: String) ## un joueur est parti, un bot le remplace
 
 var data: IslandData
@@ -86,6 +88,7 @@ var open_chests := {}
 ## Traces reçues et pas encore effacées : {kind, pos, way, born (usure)} (tracks.gd).
 var tracks: Array[Dictionary] = []
 var wear := 0.0 ## usure actuelle : l'âge d'une trace est wear - born
+var convoy := {} ## le convoi en route : {pos, to}, {} sinon
 var crowns: Array = [] ## autres porteurs de couronne à portée de repère : {id, pos}
 ## Objets proches : id -> {id, kind, item, amount, pos, owner (village volé, -1 sinon)}
 var loot := {}
@@ -216,6 +219,7 @@ func _read_snapshot(msg: Dictionary) -> void:
 	for item: Dictionary in msg.loot:
 		loot[item.id] = item
 	crowns = msg.get("crowns", [])
+	convoy = msg.get("convoy", {})
 	wear = msg.get("wear", wear)
 	tracks = tracks.filter(func(t: Dictionary) -> bool: return wear - t.born < Tracks.KINDS[t.kind].life)
 	if msg.gates:
@@ -311,6 +315,10 @@ func _read_event(e: Dictionary) -> void:
 			traded.emit()
 		"forgiven":
 			forgiven.emit()
+		"convoy":
+			convoy_news.emit(e.state)
+		"convoy_crime":
+			convoy_attacked.emit()
 		"crown":
 			crown_passed.emit(e.id, e.from)
 		"crime":
