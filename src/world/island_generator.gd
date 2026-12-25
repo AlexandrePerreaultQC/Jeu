@@ -31,6 +31,10 @@ const RIVER_DEPTH := 1.0
 const BANK_SLOPE := 0.55
 const ROAD_GRADE_REACH := 14.0       ## demi-largeur adoucie autour d'une route
 const ROAD_MAX_GRADE := 0.65         ## dénivelé par mètre entre deux points de route
+# Dernière passe, qui garantit les chemins praticables (tests/roads_test.gd).
+const ROAD_WALK_GRADE := 0.5         ## dénivelé par mètre entre deux points sous un chemin
+const ROAD_WALK_REACH := 7.0         ## demi-largeur assurée (couvre les cases autour du chemin)
+const ROAD_WALK_BANK := 4.5          ## m : plus près d'une rivière, c'est son lit (pont)
 const LEVEL_REACH := 30.0            ## jusqu'où le replat d'un lieu peut changer le sol
 
 ## Par niveau : nombre de villages, rayon, bande de distance au rivage, nombre de maisons et
@@ -111,8 +115,56 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	ChurchPlan.place(self) # après tout : sans tirage
 	_mark_blocked()
 	CropPlan.place(d)
+	_ensure_roads()
 	_seat_decor() # tout à la fin, sur le relief définitif
 	return d
+
+
+## Les chemins sont toujours praticables : quoi qu'aient fait les étapes précédentes (rives,
+## montagnes, aplanissements, adoucissement inachevé), aucun dénivelé sous un chemin ne
+## dépasse ROAD_WALK_GRADE. Le sol des bâtiments, du château et le lit des rivières ne
+## bougent pas. Sans tirage.
+func _ensure_roads() -> void:
+	var fixed := PackedByteArray()
+	fixed.resize(N * N)
+	for b in d.buildings:
+		var reach := Vector2(b.size.x, b.size.z).length() * 0.5 + 1.0
+		var at := Vector2(b.pos.x, b.pos.z)
+		for iz in range(maxi(ceili((at.y - reach + HALF) / CELL), 0), mini(floori((at.y + reach + HALF) / CELL), N - 1) + 1):
+			for ix in range(maxi(ceili((at.x - reach + HALF) / CELL), 0), mini(floori((at.x + reach + HALF) / CELL), N - 1) + 1):
+				if Vector2(ix * CELL - HALF, iz * CELL - HALF).distance_to(at) <= reach:
+					fixed[iz * N + ix] = 1
+	var under := PackedByteArray()
+	under.resize(N * N)
+	var cells := PackedInt32Array()
+	for i in N * N:
+		if d.road_dist[i] < ROAD_WALK_REACH and d.river_dist[i] >= ROAD_WALK_BANK:
+			under[i] = 1
+			if fixed[i] == 0 and d.cell_pos(i).length() > CASTLE_FLAT:
+				cells.append(i)
+	var movable := PackedByteArray()
+	movable.resize(N * N)
+	for i in cells:
+		movable[i] = 1
+	for pass_i in 400:
+		var changed := false
+		for i in cells:
+			for o: int in [1, -1, N, -N, N + 1, N - 1, -N + 1, -N - 1]:
+				var j := i + o
+				if under[j] == 0:
+					continue
+				var most := ROAD_WALK_GRADE * CELL * (1.0 if absi(o) == 1 or absi(o) == N else 1.41421)
+				var excess := absf(d.heights[i] - d.heights[j]) - most
+				if excess <= 0.05:
+					continue
+				var move := excess * signf(d.heights[j] - d.heights[i])
+				if movable[j] == 1:
+					move *= 0.5
+					d.heights[j] -= move
+				d.heights[i] += move
+				changed = true
+		if not changed:
+			break
 
 
 ## Rien ne flotte : arbres, rochers, buissons et herbes descendent jusqu'au point le plus bas
