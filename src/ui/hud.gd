@@ -117,6 +117,7 @@ const BANNER_WIDTH := 780.0
 const BANNER_TOP := 196.0   ## sous le bloc des survivants, au-dessus du réticule
 const CALL_SECONDS := 1.2
 const BANNER_SECONDS := 5.0
+const DISMOUNT_SECONDS := 6.0 ## rappel « descendre », compté depuis la montée en selle
 
 signal mode_chosen(mode: String) ## à l'écran de fin
 signal watch_requested          ## bouton « Regarder la partie »
@@ -167,6 +168,7 @@ var _wanted_label: Label
 var _stamina_bar: ProgressBar
 var _stealth_label: Label
 var _mount_label: Label      ## invitation à monter
+var _saddle_time := 0.0      ## secondes en selle
 var _trade_panel: PanelContainer
 var _trade_title: Label
 var _trade_lines: Array[Label] = []
@@ -1134,7 +1136,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_call_time = maxf(_call_time - delta, 0.0)
 	_call_label.visible = _call_time > 0.0
 	_call_label.modulate.a = clampf(_call_time * 3.0, 0.0, 1.0)
-	_update_mount(me, p)
+	_update_mount(me, p, delta)
 	_update_trade(me)
 	_update_pickup(me, p)
 	_crosshair.queue_redraw()
@@ -1187,6 +1189,7 @@ func _update_trade(me: Dictionary) -> void:
 				Language.t(Catalog.KINDS[trade.kind].name)]
 		_mount_label.text = offer if not _mount_label.visible else _mount_label.text + "\n" + offer
 		_mount_label.visible = true
+		_mount_label.modulate.a = 1.0
 		return
 	_mount_label.visible = false
 	_trade_title.text = Language.t("%s — %s : fermer") % [Catalog.title(trade.kind), Controls.label("trade")]
@@ -1203,16 +1206,20 @@ func _update_trade(me: Dictionary) -> void:
 		MenuTheme.tint(line, TEXT if why == "" else FADED)
 
 
-## Vie de la monture et comment en descendre ; près d'une monture, l'invitation à monter,
+## Vie de la monture et, au début, comment en descendre ; près d'une monture, l'invitation à monter,
 ## seulement si la touche le ferait vraiment maintenant (interaction.gd).
-func _update_mount(me: Dictionary, p: Vector3) -> void:
+func _update_mount(me: Dictionary, p: Vector3, delta: float) -> void:
 	var kind: String = me.get("mount", "")
 	_vitals.show_mount(me)
 	var key := Controls.label("mount")
+	_mount_label.modulate.a = 1.0
 	if kind != "":
-		_mount_label.visible = true
+		_saddle_time += delta
+		_mount_label.visible = _saddle_time < DISMOUNT_SECONDS
+		_mount_label.modulate.a = clampf(DISMOUNT_SECONDS - _saddle_time, 0.0, 1.0)
 		_mount_label.text = Language.t("%s : descendre") % key
 		return
+	_saddle_time = 0.0
 	var near: String = me.get("mount_near", "")
 	var taking: bool = Controls.share_key("mount", "interact") and (Interaction.can_pick(me, _client.loot.values(), p)
 			or (_player.has_method("interact_action") and _player.interact_action() != "mount"))

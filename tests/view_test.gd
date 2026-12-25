@@ -343,6 +343,19 @@ func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDS
 	_check(is_equal_approx(compass.bearing, 90.0) and is_equal_approx(compass.castle, 270.0),
 			"boussole à l'est : %.0f, %.0f" % [compass.bearing, compass.castle])
 	_check(hud._banner.text.begins_with("Les portes"), "annonce de l'ouverture")
+	# En selle : le rappel pour descendre s'efface, et revient à la montée suivante.
+	var rider: Dictionary = client.me.duplicate()
+	rider.mount = "horse"
+	hud._update_mount(rider, Vector3.ZERO, 0.1)
+	_check(hud._mount_label.visible, "en selle : pas de rappel pour descendre")
+	hud._update_mount(rider, Vector3.ZERO, hud.DISMOUNT_SECONDS)
+	_check(not hud._mount_label.visible, "en selle : le rappel pour descendre reste affiché")
+	rider.mount = ""
+	hud._update_mount(rider, Vector3.ZERO, 0.1)
+	rider.mount = "horse"
+	hud._update_mount(rider, Vector3.ZERO, 0.1)
+	_check(hud._mount_label.visible and hud._mount_label.modulate.a == 1.0,
+			"remonté en selle : pas de rappel")
 	client.gates_open = false
 	client.alive = 12
 	hud._warned = false
