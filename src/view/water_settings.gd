@@ -46,6 +46,9 @@ const SEA := {
 	"alpha_deep": 0.97,      # … et au large
 	"alpha_depth": 10.0,
 	"foam_alpha": 0.92,
+	# Finesse du tampon de profondeur (distance² / ce nombre = mètres) : plus petit = la mer
+	# s'efface plus au large du rivage vu de loin.
+	"depth_step": 840000.0,
 }
 
 const RIVER := {

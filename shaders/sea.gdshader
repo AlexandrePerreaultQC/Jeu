@@ -29,6 +29,7 @@ uniform float alpha_near = 0.55;
 uniform float alpha_deep = 0.97;
 uniform float alpha_depth = 10.0;
 uniform float foam_alpha = 0.92;
+uniform float depth_step = 840000.0;
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -43,14 +44,19 @@ void fragment() {
 	float crest = 0.0;
 	float twinkle = 0.0;
 	float color_depth = depth;
+	// Plus petits qu'un pixel, facettes et éclats d'écume clignotaient d'une image à
+	// l'autre : ils se fondent en une teinte unie avant d'en arriver là.
+	float pixel = length(fwidth(world.xz));
+	float fine = 1.0 - smoothstep(0.2, 0.6, pixel / facet_size);
+	float fine_foam = 1.0 - smoothstep(0.3, 1.0, pixel / foam_cell);
 	if (detail) {
 		// Les arêtes ondulent un peu : la grille ne se devine pas.
 		vec2 q = world.xz + vec2(sin(world.z * 0.23 + t * 0.3), sin(world.x * 0.19 - t * 0.25)) * wobble;
 		vec2 centre;
 		vec4 f = facet(q, facet_size, t, centre);
-		slope = f.xy * wave_height * facet_size * mix(far_tilt, 1.0, near);
+		slope = f.xy * wave_height * facet_size * mix(far_tilt, 1.0, near) * fine;
 		crest = (f.z + (f.w - 0.5) * 0.35) * near;
-		twinkle = fract(f.w * 7.0 + f.z * 0.8 + TIME * 0.2);
+		twinkle = fract(f.w * 7.0 + f.z * 0.8 + TIME * 0.2) * fine;
 		// Une couleur par facette, sauf au loin.
 		if (near > 0.05) {
 			color_depth = mix(depth, -ground_at(world.xz + centre - q), near);
@@ -67,7 +73,7 @@ void fragment() {
 	float foam = 0.0;
 	if (depth < surf_depth) {
 		float breathe = sin(TIME * 1.1 + world.x * 0.17 + world.z * 0.13);
-		float bits = detail ? shard(world.xz + vec2(TIME * 0.25, 0.0), TIME) * near + 0.5 * (1.0 - near) : 0.5;
+		float bits = detail ? mix(0.5, shard(world.xz + vec2(TIME * 0.25, 0.0), TIME), near * fine_foam) : 0.5;
 		foam = step(depth + (bits - 0.5) * foam_jitter - breathe * foam_breathe, foam_edge);
 		float wave = fract(depth / surf_gap + TIME * surf_speed
 				+ sin(world.x * 0.061) * 0.35 + sin(world.z * 0.047) * 0.35);
@@ -82,11 +88,15 @@ void fragment() {
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 	vec3 seen = normalize(CAMERA_POSITION_WORLD - world);
 	vec4 sky_part = mirror(seen, n, twinkle);
+	// Au loin, le tampon de profondeur ne sépare plus la mer du sable presque à fleur : ces
+	// points-là sont laissés au sable, sinon le rivage scintille entre les deux.
+	float unsure = far * far * max(seen.y, 0.0) / depth_step;
+	float shore = smoothstep(0.0, unsure * 2.0 + 0.0001, depth);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ALBEDO = mix(color * (1.0 - sky_part.w), mix(foam_color, foam_night, night), foam);
 	EMISSION = sky_part.xyz * (1.0 - foam);
 	// Même transparence qu'avant selon la profondeur : un nageur se voit autant.
-	ALPHA = max(mix(alpha_near, alpha_deep, clamp(depth / alpha_depth, 0.0, 1.0)), foam * foam_alpha);
+	ALPHA = max(mix(alpha_near, alpha_deep, clamp(depth / alpha_depth, 0.0, 1.0)), foam * foam_alpha) * shore;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
