@@ -133,6 +133,10 @@ func _check_kill(s: int, data: IslandData) -> void:
 		# non le bot, userait la cible.
 		for id: int in sim.loot.keys():
 			sim.remove_loot(id)
+		# Ni faune ni habitants : une bête qui attaque le bot ou un passant sur la ligne de tir
+		# ferait juger autre chose que son combat contre la cible.
+		for c in sim.population.list.duplicate():
+			sim.population.remove(c)
 		# Dans l'intérieur, entre un départ et le centre : la
 		# première paire de points qui se voient, en terrain dégagé.
 		var from := Vector3.INF
