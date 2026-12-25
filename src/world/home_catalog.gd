@@ -136,6 +136,7 @@ const BASE := {
 		"front": [-0.6, 0.6], "back": [-0.6, 0.0], "right": [0.0], "left": [],
 		"plinth": true, "upstairs": 3.0, "stair": "manor", "hearth_side": 3,
 		"above": [
+			["chest", Vector2(0, 1), Vector2(-0.55, -0.7), Vector3(1.1, 0.6, 0.7)],
 			["bed", Vector2(1, 1), Vector2(-1.4, -2.3), Vector3(1.3, 0.6, 2.2)],
 			["shelf", Vector2(-1, 1), Vector2(0.9, -0.45), Vector3(1.8, 2.1, 0.45)],
 			["barrel", Vector2(1, 1), Vector2(-2.35, -0.8), Vector3(0.75, 0.95, 0.75)],
@@ -405,6 +406,7 @@ const VARIANTS := {
 			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7)],
 		],
 		"above": [
+			["chest", Vector2(0, 1), Vector2(-0.55, -0.7), Vector3(1.1, 0.6, 0.7)],
 			["bed", Vector2(1, 1), Vector2(-1.1, -2.1), Vector3(1.1, 0.55, 2.1)],
 			["shelf", Vector2(-1, 1), Vector2(1.1, -0.45), Vector3(1.5, 1.8, 0.45)],
 			["barrel", Vector2(-1, 1), Vector2(0, -0.75), Vector3(0.7, 0.9, 0.7)],
@@ -423,6 +425,7 @@ const VARIANTS := {
 			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7), 1],
 		],
 		"above": [
+			["chest", Vector2(-1, 0), Vector2(0, -0.2), Vector3(0.65, 0.55, 1.1)],
 			["bed", Vector2(1, 1), Vector2(-1.1, -2.1), Vector3(1.1, 0.55, 2.1)],
 			["barrel", Vector2(1, -1), Vector2(-0.75, 1.6), Vector3(0.7, 0.9, 0.7)],
 			["bed", Vector2(-1, 1), Vector2(0, -2.1), Vector3(1.1, 0.55, 2.1), 1],
@@ -444,6 +447,7 @@ const VARIANTS := {
 			["barrel", Vector2(1, 1), Vector2(-0.8, -0.8), Vector3(0.75, 0.95, 0.75), 1],
 		],
 		"above": [
+			["chest", Vector2(-1, 0), Vector2(0, -0.2), Vector3(0.65, 0.55, 1.1)],
 			["bed", Vector2(1, 1), Vector2(-1.3, -2.2), Vector3(1.3, 0.6, 2.2)],
 			["barrel", Vector2(1, -1), Vector2(-0.8, 1.6), Vector3(0.75, 0.95, 0.75)],
 			["bed", Vector2(-1, 1), Vector2(0, -2.2), Vector3(1.3, 0.6, 2.2), 1],
@@ -468,6 +472,7 @@ const VARIANTS := {
 			["barrel", Vector2(1, 1), Vector2(-0.8, -0.8), Vector3(0.75, 0.95, 0.75), 2],
 		],
 		"above": [
+			["chest", Vector2(-1, 0), Vector2(0, 0.5), Vector3(0.65, 0.55, 1.1)],
 			["bed", Vector2(1, -1), Vector2(-1.3, 1.6), Vector3(1.3, 0.6, 2.2)],
 			["shelf", Vector2(-1, -1), Vector2(0, 2.0), Vector3(0.45, 2.1, 1.8)],
 			["bed", Vector2(-1, 1), Vector2(0, -2.2), Vector3(1.3, 0.6, 2.2), 1],

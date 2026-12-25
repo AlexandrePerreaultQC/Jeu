@@ -1499,7 +1499,8 @@ func _find_chest(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> bool
 			return false
 		f.intent.open = chest.id
 		return true
-	if _loot_gap < 0.3 or not _approach(nav, pos, chest.stand):
+	_goal_y = chest.floor # un coffre peut être à l'étage
+	if (_loot_gap < 0.3 and absf(f.pos.y - chest.floor) < 1.0) or not _approach(nav, pos, chest.stand):
 		_ignored_chests[_chest] = sim.time + 90.0
 		_chest = -1
 		return false

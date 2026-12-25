@@ -622,6 +622,8 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 		_collide_box(body, xf, box.position, box.end)
 	for item: Dictionary in plan.furniture:
 		_collide_box(body, xf, item.box.position, item.box.end)
+	# Couvercles dans l'ordre de Chests.sites (l'étage a ses propres collisions, decks.gd).
+	for item: Dictionary in plan.furniture + plan.above:
 		if item.kind == "chest":
 			# Dedans, le couvercle disparaît avec son coffre ; à ciel ouvert, le coffre reste.
 			var reach: float = LID_SIGHT if plan.get("open", false) else minf(LID_SIGHT, display.interior_range)

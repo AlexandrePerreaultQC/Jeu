@@ -27,6 +27,10 @@ const TREE_FOOT := [1.6, 3.4] ## près des départs : distance (m) au pied d'un 
 const HALL_RING := [10.0, 16.0]
 
 
+## Part des objets d'un village posés à l'étage des maisons qui en ont un (sans changer le
+## compte du village). Les coffres de l'étage sont des meubles « above » de home_catalog.gd.
+const UPSTAIRS_SHARE := 0.25
+
 ## Rend walk_field(), long à calculer, pour qui en a besoin ensuite.
 ## sim : MatchSim (non préchargé ici pour éviter une boucle).
 static func fill(sim: RefCounted) -> PackedInt32Array:
@@ -42,6 +46,7 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 		var v := data.villages[index]
 		var table: Dictionary = Rules.LOOT[v.tier]
 		var rooms := _rooms(sim, index, reach)
+		var upstairs := _upstairs(sim, rooms)
 		var left := rooms.duplicate()
 		var free := false    ## au moins un objet à prendre sans voler
 		var freed := 0       ## combien le sont déjà
@@ -53,6 +58,12 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 				kind = "supply" # peut attendre dehors
 			if rooms.is_empty() and float(INDOORS[kind]) >= 1.0:
 				kind = "supply" # plus de place dedans : pas d'arme à la rue
+			if not last and not upstairs.is_empty() and k < ceili(count * UPSTAIRS_SHARE):
+				var up: Dictionary = upstairs.pop_at(rng.randi_range(0, upstairs.size() - 1))
+				free = free or up.home.vacant
+				freed += int(up.home.vacant)
+				_add(sim, v.tier, kind, up.pos, -1 if up.home.vacant else index)
+				continue
 			var short: bool = freed < FREE_SHARE * k and float(INDOORS[kind]) < 1.0
 			if rooms.is_empty() or last or rng.randf() >= float(INDOORS[kind]) or short:
 				free = true
@@ -89,6 +100,15 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 		_add(sim, 4, roll(rng), at)
 	_fill_places(sim, reach)
 	return reach
+
+
+## Les points de butin à l'étage des maisons d'un village : {home, pos (monde)}.
+static func _upstairs(sim: RefCounted, rooms: Array) -> Array:
+	var out := []
+	for room: Dictionary in rooms:
+		for spot: Vector3 in DeckPlan.make(sim.data.buildings[room.home.index]).get("spots", []):
+			out.append({"home": room.home, "pos": room.home.xf * spot})
+	return out
 
 
 ## Butin des lieux isolés (PlaceCatalog) : « each » une fois chacun, « random » au hasard.
@@ -155,8 +175,6 @@ static func _rooms(sim: RefCounted, village: int, reach: PackedInt32Array) -> Ar
 		for spot: Vector2 in home.plan.spots:
 			var p: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
 			points.append(Vector2(p.x, p.z))
-		for spot: Vector3 in DeckPlan.make(sim.data.buildings[home.index]).get("spots", []):
-			points.append(home.xf * spot) # à l'étage
 		found.append({"home": home, "spots": points})
 	return found
 

@@ -146,7 +146,7 @@ func _test_walk_in() -> void:
 		var goals: Array[Vector3] = []
 		for chest: Dictionary in sim.chests.list:
 			if chest.home == home.id:
-				goals.append(_at_floor(home, chest.stand))
+				goals.append(Vector3(chest.stand.x, chest.floor, chest.stand.y))
 		_check(not goals.is_empty(), "%s : pas de coffre" % kind)
 		for p: Vector2 in home.plan.spots:
 			var at: Vector3 = home.xf * Vector3(p.x, 0, p.y)
@@ -166,6 +166,36 @@ func _test_walk_in() -> void:
 					% [kind, b.pos, goal, bot.pos])
 			_check(_drive(bot, outside, 25.0), "%s en %s : le bot ne ressort pas de %s (reste en %s)"
 					% [kind, b.pos, goal, bot.pos])
+	_test_upstairs_loot(sim)
+
+
+## Chaque maison de village à étage a un coffre en haut, qui s'ouvre d'en haut et répand son
+## contenu sur ce plancher ; du butin attend aussi à l'étage.
+func _test_upstairs_loot(sim: RefCounted) -> void:
+	var man: RefCounted = sim.fighters[0]
+	var opened := false
+	for home: Dictionary in sim.ground.homes.list:
+		var kind: String = _data.buildings[home.index].kind
+		if home.village < 0 or not HomeCatalog.HOMES[kind].has("upstairs"):
+			continue
+		var up: Array = sim.chests.list.filter(func(c: Dictionary) -> bool:
+				return c.home == home.id and c.upstairs)
+		_check(not up.is_empty(), "%s : pas de coffre à l'étage" % kind)
+		if up.is_empty() or opened:
+			continue
+		opened = true
+		var chest: Dictionary = up[0]
+		var before: int = sim.loot.size()
+		var count: int = chest.items.size()
+		man.alive = true
+		man.hp = 100.0
+		man.mount = null
+		man.pos = Vector3(chest.stand.x, chest.floor, chest.stand.y)
+		_check(sim.chests.open(sim, man, chest.id), "%s : le coffre de l'étage ne s'ouvre pas" % kind)
+		var high := 0
+		for item: Dictionary in sim.loot.values():
+			high += int(absf(item.pos.y - chest.floor) < 0.1 and sim.ground.homes.at(item.pos.x, item.pos.z) == home)
+		_check(sim.loot.size() == before + count and high >= count, "%s : le contenu ne reste pas en haut" % kind)
 
 
 func _at_floor(home: Dictionary, p: Vector2) -> Vector3:
