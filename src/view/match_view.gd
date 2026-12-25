@@ -17,6 +17,8 @@ const BootsView := preload("res://src/view/boots_view.gd")
 const TracksView := preload("res://src/view/tracks_view.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
 const SpeechView := preload("res://src/view/speech_view.gd")
+const HitFeel := preload("res://src/view/hit_feel.gd")
+const HitBurst := preload("res://src/view/hit_burst.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
@@ -59,6 +61,15 @@ var _horse_kind := ""
 var _sparks: MeshInstance3D
 var _spark_time := -1.0
 var _spark_parry := false
+var feel := HitFeel.load_settings() ## secousse et arrêt d'image : {shake, stop}
+var _bursts := {}     ## id touché -> éclat en cours
+var _shake := 0.0     ## amplitude de la secousse, en mètres
+var _shake_time := 0.0
+var _freeze := 0.0    ## arrêt d'image de mon geste
+var _kick := ""       ## mon recul (clé de HitFeel.FEEL)
+var _kick_time := 0.0
+var _kick_heft := 1.0
+var _kick_from := Vector3.INF
 var _predicted := 0.0 ## roulade déjà montrée sans attendre le serveur (secondes restantes)
 
 
@@ -101,6 +112,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	client.fighter_attacked.connect(_on_attacked)
 	client.charge_cancelled.connect(_on_cancelled)
 	client.fighter_hurt.connect(_on_hurt)
+	client.headshot.connect(_on_headshot)
 	client.fighter_died.connect(_on_died)
 	client.arrow_fired.connect(_on_arrow_fired)
 	client.arrow_ended.connect(_on_arrow_ended)
@@ -119,6 +131,7 @@ func _process(delta: float) -> void:
 		tracks.set_viewer(_player.global_position)
 		_update_crown()
 		_update_player(delta)
+	_update_shake(delta)
 
 
 func _sync_fighters(delta: float) -> void:
@@ -199,7 +212,7 @@ func _on_cancelled(id: int) -> void:
 		_fighters[id].cancel_attack()
 
 
-func _on_blocked(id: int, _by: int, parry: bool, broken: bool) -> void:
+func _on_blocked(id: int, by: int, parry: bool, broken: bool) -> void:
 	if id == _client.my_id:
 		_anim.play_block()
 		_spark_time = 0.0
@@ -207,6 +220,7 @@ func _on_blocked(id: int, _by: int, parry: bool, broken: bool) -> void:
 		_sparks.mesh = FighterView.spark_mesh(parry, broken)
 	elif _fighters.has(id):
 		_fighters[id].play_block(parry, broken)
+	_feel("parry" if parry else "break" if broken else "block", id, by)
 
 
 ## La roulade part tout de suite chez le joueur : son animation aussi. « v » est l'angle
@@ -225,9 +239,98 @@ func _on_rolled(id: int, dir: Vector3) -> void:
 		_fighters[id].play_roll(dir)
 
 
-func _on_hurt(id: int, _by: int, _amount: float) -> void:
+func _on_hurt(id: int, by: int, _amount: float) -> void:
+	if by == 0: # la brume : un sursaut, ni éclat ni secousse
+		if _fighters.has(id):
+			_fighters[id].play_hurt()
+		return
+	_feel("hit", id, by)
+
+
+## Suit fighter_hurt : le coup à la tête remplace le coup ordinaire.
+func _on_headshot(id: int, by: int) -> void:
+	_feel("head", id, by)
+
+
+## Arme de celui qui frappe, "" s'il est inconnu.
+func _weapon_of(id: int) -> String:
+	if id == _client.my_id:
+		return _anim.equipped
+	return _fighters[id].anim.equipped if _fighters.has(id) else ""
+
+
+## Place des pieds d'un être vu, INF s'il ne l'est pas.
+func _where(id: int) -> Vector3:
+	if id == _client.my_id:
+		return _player.global_position if is_instance_valid(_player) and _player.is_inside_tree() \
+				else Vector3.INF
 	if _fighters.has(id):
-		_fighters[id].play_hurt()
+		return _fighters[id].position
+	return _client.creatures[id].pos if _client.creatures.has(id) else Vector3.INF
+
+
+## Le coup « kind » de « by » sur « id » : recul et éclat pour tous ceux qui le voient ;
+## secousse et arrêt d'image seulement si je l'ai donné ou reçu.
+func _feel(kind: String, id: int, by: int) -> void:
+	var data: Dictionary = HitFeel.FEEL[kind]
+	var weapon := _weapon_of(by)
+	var heft := HitFeel.weight(weapon)
+	var from := _where(by)
+	var at := _where(id)
+	var mine := id == _client.my_id
+	if mine:
+		_kick = kind
+		_kick_time = 0.0
+		_kick_heft = heft
+		_kick_from = from
+	elif _fighters.has(id):
+		# La garde a déjà son geste et ses étincelles : on n'ajoute que le recul.
+		if data.burst.is_empty():
+			_fighters[id].kick(kind, from, heft)
+		else:
+			_fighters[id].play_hurt(kind, from, heft)
+	if not data.burst.is_empty() and at != Vector3.INF:
+		_burst(kind, id, at, from)
+	var dealt := by == _client.my_id
+	if not mine and not dealt:
+		return
+	_shake = maxf(_shake, minf(float(data.shake_take if mine else data.shake_deal) * heft,
+			HitFeel.SHAKE_MAX) * float(feel.shake))
+	_shake_time = 0.0
+	if not feel.stop or (dealt and Rules.WEAPONS.get(weapon, {}).get("speed", 0.0) > 0.0):
+		return # à distance, mon tir est déjà parti
+	var stop: float = data.stop
+	_freeze = maxf(_freeze, stop)
+	var other: int = by if mine else id
+	if _fighters.has(other):
+		_fighters[other].freeze(stop)
+
+
+func _burst(kind: String, id: int, at: Vector3, from: Vector3) -> void:
+	if is_instance_valid(_bursts.get(id)):
+		_bursts[id].free()
+	var burst := HitBurst.new()
+	burst.setup(kind)
+	add_child(burst)
+	var toward := Vector3.ZERO
+	if from != Vector3.INF:
+		toward = Vector3(from.x - at.x, 0, from.z - at.z).normalized() * 0.42
+	burst.position = at + toward + Vector3.UP * float(HitFeel.FEEL[kind].burst.height)
+	_bursts[id] = burst
+
+
+## Secousse : décale seulement l'image, ni la caméra ni la visée ne bougent.
+func _update_shake(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or (_shake <= 0.0 and camera.h_offset == 0.0 and camera.v_offset == 0.0):
+		return
+	_shake_time += delta
+	var left := maxf(1.0 - _shake_time / HitFeel.SHAKE_SECONDS, 0.0)
+	var wave := _shake_time * HitFeel.SHAKE_SPEED
+	camera.h_offset = sin(wave) * _shake * left
+	camera.v_offset = cos(wave * 1.3) * _shake * left * 0.7
+	if left <= 0.0:
+		_shake = 0.0
 
 
 func _on_died(id: int, _by: int, _cause: String, _rank: int) -> void:
@@ -255,6 +358,7 @@ func _fall_player() -> void:
 			"look": Cosmetics.encode(_mine)})
 	corpse.play_death()
 	_anim.stop()
+	_kick = ""
 	_update_horse("")
 	_reset_player()
 	_player.visible = false
@@ -377,7 +481,8 @@ func _update_player(delta: float) -> void:
 	var pitch: Variant = _player.get("aim_pitch")
 	_anim.elevation = float(pitch) if pitch != null and (_anim.aiming or draw >= 0.0) else 0.0
 	_predicted = maxf(_predicted - delta, 0.0)
-	_anim.advance(delta)
+	_anim.advance(0.0 if _freeze > 0.0 else delta)
+	_freeze = maxf(_freeze - delta, 0.0)
 	if _anim.shown != _held_weapon:
 		_held_weapon = _anim.shown
 		_held.mesh = LootView.weapon_mesh(_held_weapon)
@@ -407,6 +512,7 @@ func _update_player(delta: float) -> void:
 	_fist.basis = _held.basis * CombatAnim.fist_basis(_anim.shown)
 	_update_shield(shield_hold, pose)
 	_update_body(pose)
+	_update_kick(delta)
 	_update_lute()
 	_update_horse(me.get("mount", ""))
 	_update_extras()
@@ -570,6 +676,27 @@ func _update_body(pose: Dictionary) -> void:
 	var dip: Variant = _player.get("body_dip")
 	if dip != null:
 		body.position.y -= float(dip)
+
+
+## Mon recul, par-dessus la pose du buste (_update_body la refait à chaque image).
+func _update_kick(delta: float) -> void:
+	if _kick == "":
+		return
+	_kick_time += delta
+	var body: Node3D = _player.body() if _player.has_method("body") else null
+	if body != null and not _anim.rolling():
+		var turn := Basis(Vector3.UP, _player_yaw())
+		var away := Vector3.BACK
+		if _kick_from != Vector3.INF:
+			var d := turn.inverse() * (_player.global_position - _kick_from)
+			d.y = 0.0
+			if d.length_squared() > 0.0001:
+				away = d.normalized()
+		var back := HitFeel.recoil(_kick, _kick_heft, away, _kick_time)
+		body.rotation += back.tilt
+		body.position += turn * (back.offset as Vector3)
+	if _kick_time >= float(HitFeel.FEEL[_kick].seconds):
+		_kick = ""
 
 
 ## Remet le modèle debout, sans toucher à son orientation au-delà de celle du joueur.
