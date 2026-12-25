@@ -143,6 +143,8 @@ func _build(waiting: bool) -> void:
 		if client.leader:
 			var row := _row()
 			for key: String in Rules.MODES:
+				if not Rules.MODES[key].get("finder", false):
+					continue
 				_button(Language.t("Recherche %s") % Language.t(Rules.MODES[key].name).to_lower(), row, 275.0) \
 						.pressed.connect(func() -> void: client.search(key))
 		else:

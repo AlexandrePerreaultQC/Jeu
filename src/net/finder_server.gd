@@ -128,7 +128,7 @@ func _message(from: int, msg: Dictionary) -> void:
 	match kind:
 		"search":
 			var mode: Variant = msg.get("mode")
-			if typeof(mode) == TYPE_STRING and Rules.MODES.has(mode):
+			if typeof(mode) == TYPE_STRING and Rules.MODES.get(mode, {}).get("finder", false):
 				_search(from, mode)
 		"cancel":
 			_cancel(from)
