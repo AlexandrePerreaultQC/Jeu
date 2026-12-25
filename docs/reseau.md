@@ -20,7 +20,7 @@ Si la box ne suffit pas, l'écran dit pourquoi : UPnP désactivé ou absent, ref
 ## Pendant et après la partie
 
 - La partie attend que chacun ait généré l'île (45 s au plus) ; les commandes sont bloquées pendant ce temps.
-- Dans la salle, l'hôte peut **expulser** un joueur (qui peut revenir : pas d'exclusion durable). Un nom ou une tenue ne change qu'une fois par seconde.
+- Dans la salle, l'hôte peut **expulser** un joueur (cette adresse ne peut plus entrer jusqu'à la fermeture de la salle ; ceux de la même adresse déjà présents restent, mais ne pourront pas revenir non plus s'ils sortent ; changer d'adresse contourne l'exclusion ; la machine de l'hôte, 127.x, n'est jamais exclue). Un nom ou une tenue ne change qu'une fois par seconde.
 - Si l'ordinateur de l'hôte se fige (jusqu'à 3 s), les joueurs ne sont pas ramenés en arrière.
 - Un joueur qui part (ou plante) est remplacé par un bot ; les autres en sont avertis. Une coupure brutale peut prendre de 30 à 60 s à être vue.
 - Arriver pendant une partie est refusé, avec la raison.
@@ -40,6 +40,8 @@ Si la box ne suffit pas, l'écran dit pourquoi : UPnP désactivé ou absent, ref
 | Noms truqués | lettres, chiffres et `- _ ' .`, 16 caractères, doublons numérotés (`names.gd`) |
 | Gestes et valeurs inventés | listes et bornes (`match_server.gd`) |
 | Vitesse, téléportation, vol, murs, portes du château | position jugée par `MatchSim._apply_claim` : distance permise, hauteur depuis le dernier appui, aucun mur ni porte entre les deux (`SimGround.wall_between`) |
+| Deviner butin, départs, coffres, habitants, convoi | l'hôte tire un numéro secret de 64 bits, qui ne quitte pas son PC ; les joueurs reçoivent un numéro public sans lien avec lui (météo, dialogues, tenues) |
+| Courir sans s'essouffler | l'endurance se paie au mètre accepté (`MatchSim._pay_run`) |
 | Voir au loin | chaque joueur ne reçoit que ce qui est près de lui (inchangé) |
 
 Ces contrôles de position valent aussi hors ligne : `tests/claims_test.gd` vérifie qu'un joueur honnête n'est jamais repoussé.

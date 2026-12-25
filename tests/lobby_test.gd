@@ -316,6 +316,7 @@ func _test_profiles_and_kick() -> void:
 			"expulsion : « %s »" % other.refused)
 	_players.erase(other)
 	other.close()
+	_test_expelled()
 	# Deux départs dans la même image : aucun envoi à un pair déjà coupé.
 	var late := _join("Aussi")
 	_check(_wait(func() -> bool: return host.players.size() == 5), "arrivée")
@@ -326,6 +327,37 @@ func _test_profiles_and_kick() -> void:
 	OS.delay_msec(50)
 	_check(_wait(func() -> bool: return host.players.size() == 3) and _errors.count == 0,
 			"départs groupés : %d erreur(s)" % _errors.count)
+
+
+## L'expulsé ne revient pas avec la même adresse ; il faut une adresse de la machine autre
+## que la boucle locale (celle de l'hôte n'est jamais exclue).
+func _test_expelled() -> void:
+	var here := ""
+	for a: String in IP.get_local_addresses():
+		if a.count(".") == 3 and not a.begins_with("127."):
+			here = a
+	if here == "":
+		print("Exclusion non essayée : pas d'autre adresse que la boucle locale.")
+		return
+	var host := _players[0]
+	var join := func(name: String) -> RefCounted:
+		var link := EnetLink.new()
+		link.connect_to(here, _port)
+		var player := RoomClient.new(link, name, "")
+		_players.append(player)
+		return player
+	_spin(20) # le départ précédent est vu
+	var before: int = _room.members.size()
+	var bad: RefCounted = join.call("Intrus")
+	_check(_wait(func() -> bool: return host.players.size() == before + 1), "arrivée par " + here)
+	host.send({"k": "kick", "id": host.players[-1].id})
+	_check(_wait(func() -> bool: return bad.refused == "kicked"), "intrus non expulsé")
+	var again: RefCounted = join.call("Autre nom")
+	_check(_wait(func() -> bool: return again.refused == "kicked")
+			and _room.members.size() == before, "expulsé revenu : « %s »" % again.refused)
+	for p: RefCounted in [bad, again]:
+		_players.erase(p)
+		p.close()
 
 
 ## Ce que dit un hôte trafiqué : place hors liste, mode inconnu ; et l'ancienne partie se tait.

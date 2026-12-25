@@ -10,6 +10,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
+const Weather := preload("res://src/world/weather.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -59,6 +60,8 @@ func _run() -> void:
 	_test_finale_pace()
 	_test_claims()
 	_test_claims_combat()
+	_test_run_cost()
+	_test_secret_seed()
 	_test_replay()
 	_test_separation()
 	_test_human_respite()
@@ -783,6 +786,73 @@ func _test_claims_combat() -> void:
 		_claim(sim, a, a.pos + Vector3(Rules.GUARD_SPEED * Rules.TICK, 0, 0))
 		refusals += int(1 in sim.refused)
 	_check(refusals == 0, "marche garde levée : %d refus" % refusals)
+
+
+## La course se paie au mètre accepté : ni une direction nulle, ni des positions
+## groupées, ni la demande de course coupée au moment de l'envoi ne l'évitent.
+func _test_run_cost() -> void:
+	var sim := _arena()
+	var a := sim.fighters[0]
+	var speed := Rules.RUN_SPEED * Rules.TICK
+	# [tics entre deux positions, course coupée à l'envoi, vitesse, coût attendu en 4 s]
+	var full := Rules.RUN_DRAIN * 4.0
+	for case: Array in [[1, false, speed, full], [1, false, 0.0, 0.0], [4, false, speed, full],
+			[8, false, speed, full], [2, true, speed, full]]:
+		_put(sim, a, -30.0, LINE_Z)
+		sim._budget.erase(a.id)
+		sim._ran_until.clear()
+		a.intent.aim = Vector3.RIGHT
+		a.intent.move_dir = Vector3.ZERO
+		a.intent.run = true
+		for k in 20:
+			sim.step()
+		a.stamina = Rules.MAX_STAMINA
+		var sign := 1.0
+		var refusals := 0
+		for k in 80:
+			if (k + 1) % int(case[0]) == 0:
+				if absf(a.pos.x + 30.0) > 8.0:
+					sign = -signf(a.pos.x + 30.0)
+					a.intent.aim = Vector3.RIGHT * sign
+				a.intent.run = not case[1]
+				a.intent.has_claim = true
+				a.intent.claim = a.pos + Vector3(sign * float(case[2]) * int(case[0]), 0, 0)
+				sim.step()
+				refusals += int(a.id in sim.refused)
+				a.intent.run = true
+			else:
+				sim.step()
+		var spent := Rules.MAX_STAMINA - a.stamina
+		_check(refusals == 0 and absf(spent - float(case[3])) < 1.5,
+				"course %s : %.1f d'endurance au lieu de %.1f, %d refus" % [case, spent, case[3], refusals])
+
+
+## En réseau, l'accueil ne porte que le numéro public : un invité ne recalcule ni le butin
+## ni les départs, et voit le même ciel que l'hôte. Sans numéro public, rien ne change.
+func _test_secret_seed() -> void:
+	var seeds := MatchServer.draw_seeds()
+	_check(seeds != MatchServer.draw_seeds() and seeds[1] > 0, "numéros non tirés au sort")
+	var host := MatchServer.new()
+	host.start(_data, seeds[0], 1, "solo", "", seeds[1])
+	var welcome: Dictionary = host.take_messages(1)[0]
+	_check(welcome.match_seed == seeds[1] and not seeds[0] in welcome.values(), "secret envoyé")
+	var guess := MatchSim.new()
+	guess.setup(_data, welcome.match_seed, 1)
+	_check(hash(guess.loot) != hash(host.sim.loot), "butin deviné")
+	var spawns := func(sim: MatchSim) -> Array:
+		return sim.fighters.map(func(f: Fighter) -> Vector3: return f.pos)
+	_check(spawns.call(guess) != spawns.call(host.sim), "départs devinés")
+	var sky := Weather.new()
+	sky.setup(_data.seed_value, welcome.match_seed, _data.settings)
+	for t: float in [0.0, 300.0, 900.0]:
+		_check(sky.at(t) == host.sim.weather.at(t), "météo différente à %.0f s" % t)
+	var other := MatchSim.new()
+	other.setup(_data, seeds[0] + 2, 1, "solo", seeds[1])
+	_check(hash(other.loot) != hash(host.sim.loot), "le secret ne change pas le butin")
+	var plain := MatchSim.new()
+	plain.setup(_data, 7, 1)
+	_check(plain.public_seed == 7 and plain.seed_for() == hash([_data.seed_value, 7]),
+			"hors ligne, la graine a changé")
 
 
 ## Même île et même numéro de partie, sans humain : même gagnant, même durée.

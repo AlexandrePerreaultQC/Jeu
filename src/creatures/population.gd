@@ -61,7 +61,7 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_cells.clear()
 	_assaults.clear()
 	# Un hasard à part : changer la faune ne déplace pas le butin.
-	rng.seed = hash([sim.data.seed_value, match_seed, "population"])
+	rng.seed = sim.seed_for("population")
 	_place_wildlife(sim, reach)
 	_place_villagers(sim, reach)
 	_place_garrison(sim)
@@ -70,7 +70,7 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_taverns(sim)
 	# En dernier et avec leur propre hasard : les autres gardent numéros et places.
 	var kept := rng.state
-	rng.seed = hash([sim.data.seed_value, match_seed, "habitants"])
+	rng.seed = sim.seed_for("habitants")
 	_place_newcomers(sim, reach)
 	_arm_guards()
 	rng.state = kept

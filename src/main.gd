@@ -565,8 +565,9 @@ func _online_process(delta: float) -> void:
 			client.update(delta)
 		return
 	if room != null and room.state == Room.State.STARTING:
-		_prepare_online(_random_seed(), _random_seed(), room.mode, room.humans(),
-				match_settings.duplicate())
+		var seeds := MatchServer.draw_seeds() # secret, public
+		_prepare_online(_random_seed(), seeds[0], room.mode, room.humans(),
+				match_settings.duplicate(), seeds[1])
 		return
 	if session.in_match and client == null:
 		client = MatchClient.new()
@@ -596,7 +597,7 @@ func _online_process(delta: float) -> void:
 ## Génère l'île (et, chez l'hôte, la partie) dans le fil.
 ## settings : chez l'hôte les siens, chez l'invité ceux reçus de l'hôte (bornés).
 func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, humans: int,
-		settings: Dictionary) -> void:
+		settings: Dictionary, public_seed := 0) -> void:
 	lobby.visible = false
 	_settings_panel.close()
 	_controls_panel.close()
@@ -606,7 +607,7 @@ func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, human
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_thread = Thread.new()
 	_thread.start(_generate.bind(seed_value, match_seed, rules_mode, "", maxi(humans, 1),
-			settings))
+			settings, public_seed))
 
 
 func _load_match_settings() -> void:
@@ -714,16 +715,16 @@ func _rehost(prepared: Dictionary, match_seed: int, rules_mode: String, crowned:
 
 
 func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: String,
-		humans := 1) -> MatchServer:
+		humans := 1, public_seed := 0) -> MatchServer:
 	var host: MatchServer = TrainingServer.new() if rules_mode == TrainingServer.MODE \
 			else MatchServer.new()
-	host.start(island, match_seed, humans, rules_mode, crowned)
+	host.start(island, match_seed, humans, rules_mode, crowned, public_seed)
 	return host
 
 
 ## Exécuté dans le fil : aucune manipulation de la scène ici.
 func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: String,
-		humans := 1, settings := {}) -> Dictionary:
+		humans := 1, settings := {}, public_seed := 0) -> Dictionary:
 	var island := IslandGenerator.generate(seed_value, settings)
 	# La carte se peint à côté pendant que le serveur se prépare : les deux ne font que lire l'île.
 	var painter: Thread = null
@@ -732,7 +733,7 @@ func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: St
 		painter.start(Callable(_view_script, "map_image").bind(island))
 	var host: MatchServer = null
 	if match_seed != 0:
-		host = _host(island, match_seed, rules_mode, crowned, humans)
+		host = _host(island, match_seed, rules_mode, crowned, humans, public_seed)
 	var map: Image = null if painter == null else painter.wait_to_finish()
 	return {"data": island, "map": map, "server": host}
 

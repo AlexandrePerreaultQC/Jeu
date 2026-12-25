@@ -8,7 +8,7 @@ const MODE := "training" ## clé de l'écran de départ ; la partie elle-même e
 
 
 func start(data: IslandData, match_seed: int, _humans: int,
-		_mode := Rules.DEFAULT_MODE, _crowned := "") -> void:
+		_mode := Rules.DEFAULT_MODE, _crowned := "", _public_seed := 0) -> void:
 	super.start(data, match_seed, 1)
 	(sim as TrainingSim).course.fix = false # la position de départ part avec l'accueil
 

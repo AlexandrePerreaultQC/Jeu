@@ -17,6 +17,7 @@ var _host := EnetHost.new()
 var _server: MatchServer
 var _island_seed := 1
 var _match_seed := 0
+var _public_seed := 0 ## le seul numéro que les joueurs reçoivent
 var _mode := Rules.DEFAULT_MODE
 var _wait := 30.0
 var _crowned: Array = []
@@ -45,10 +46,10 @@ func _initialize() -> void:
 		printerr("ÉCHEC : mode inconnu « %s »" % _mode)
 		quit(1)
 		return
+	var seeds := MatchServer.draw_seeds()
 	if _match_seed == 0:
-		var rng := RandomNumberGenerator.new()
-		rng.randomize()
-		_match_seed = rng.randi_range(1, 999999)
+		_match_seed = seeds[0]
+	_public_seed = seeds[1]
 	Engine.max_fps = 100
 	if _host.listen(port, Rules.FIGHTERS) != OK:
 		printerr("ÉCHEC : impossible d'écouter sur le port %d" % port)
@@ -68,7 +69,7 @@ func _process(delta: float) -> bool:
 			_host.poll()
 			var humans := _host.humans()
 			_server = MatchServer.new()
-			_server.start(island, _match_seed, humans, _mode)
+			_server.start(island, _match_seed, humans, _mode, "", _public_seed)
 			if not _crowned.is_empty(): # la vue de départ est déjà partie : suit au tic
 				_server.sim.crown.give(_server.sim, _crowned)
 			_host.begin(_server)
