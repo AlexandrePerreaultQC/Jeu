@@ -111,7 +111,21 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	ChurchPlan.place(self) # après tout : sans tirage
 	_mark_blocked()
 	CropPlan.place(d)
+	_seat_decor() # tout à la fin, sur le relief définitif
 	return d
+
+
+## Rien ne flotte : arbres, rochers, buissons et herbes descendent jusqu'au point le plus bas
+## de leur assise (IslandData.FOOTING). Sans tirage.
+func _seat_decor() -> void:
+	for list: Array in [d.trees, d.bushes, d.grass]:
+		for item: Dictionary in list:
+			var kind: String = "bush" if is_same(list, d.bushes) else ("grass" if is_same(list, d.grass) else item.kind)
+			var foot: Array = IslandData.FOOTING[kind]
+			var p: Vector3 = item.pos
+			var most: float = d.low_ground(p.x, p.z, float(foot[0]) * item.scale) + float(foot[1]) * item.scale
+			if p.y > most:
+				item.pos.y = most
 
 
 func _noise(offset: int, period: float, octaves := 1) -> FastNoiseLite:

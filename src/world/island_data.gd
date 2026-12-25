@@ -25,6 +25,10 @@ const BRIDGE_HALF_WIDTH := 3.0
 const WELL_OFFSET := Vector2(5.5, 5.5) ## du centre d'un village à son puits
 const BUSH_RADIUS := 1.6   ## feuillage à l'échelle 1
 const GRASS_RADIUS := 2.0  ## touffe de hautes herbes à l'échelle 1
+## Comment pose le décor planté, à l'échelle 1 : [rayon de son assise (m), de combien son
+## pied peut rester au-dessus du point le plus bas de cette assise sans rien montrer].
+const FOOTING := {"oak": [0.45, 0.0], "pine": [0.4, 0.0], "palm": [0.4, 0.0], "rock": [1.1, 0.1],
+		"bush": [1.0, 0.0], "grass": [1.0, 0.0]}
 const CROP_RADIUS := 1.35  ## touffe de culture à l'échelle 1 ; elles se recouvrent
 const BODY_CLEARANCE := 0.85 ## rayon du personnage (0,35) plus l'écart qu'il prend en suivant le chemin
 
@@ -73,6 +77,15 @@ func height_at(x: float, z: float) -> float:
 	var tz := fz - int(fz)
 	return lerpf(lerpf(heights[i], heights[i + 1], tx),
 			lerpf(heights[i + N], heights[i + N + 1], tx), tz)
+
+
+## Le sol le plus bas sous une assise ronde : ce qui est posé là ne laisse aucun vide dessous.
+func low_ground(x: float, z: float, radius: float) -> float:
+	var low := height_at(x, z)
+	for k in 16:
+		var a := k * TAU / 16.0
+		low = minf(low, height_at(x + cos(a) * radius, z + sin(a) * radius))
+	return low
 
 
 func slope_at(x: float, z: float) -> float:

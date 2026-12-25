@@ -53,7 +53,7 @@ static func make(data: IslandData) -> Dictionary:
 		for degrees: float in set_up.angles:
 			var p: Vector2 = lair.pos + Vector2.from_angle(float(lair.rot) + deg_to_rad(degrees)) \
 					* float(lair.radius) * float(set_up.at)
-			var at := Vector3(p.x, data.height_at(p.x, p.y), p.y)
+			var at := Vector3(p.x, data.low_ground(p.x, p.y, 1.0), p.y)
 			var hours := _nightfire(rng)
 			var phase := rng.randf() * TAU
 			out.fires.append({"pos": at, "at": hours, "phase": phase})
