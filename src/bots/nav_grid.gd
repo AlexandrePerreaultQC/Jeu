@@ -84,26 +84,36 @@ func setup(island: IslandData) -> void:
 
 
 ## Relie la case c à ses voisines « en avant » (+x, +z et les deux diagonales +z).
+## Passe sur toute l'île au chargement : peu d'appels, les murs et les ponts ne sont
+## regardés (_beside_ok) que près d'un bâtiment.
 func _link(c: int) -> void:
-	var hc := data.heights[c]
+	var heights := data.heights
+	var homes_near := homes.touch
+	var decks_near := decks.touch
+	var hc := heights[c]
 	var flat := IslandData.MAX_WALK_SLOPE * CELL
 	var slant := flat * 1.41421
+	var built := homes_near[c] | decks_near[c]
 	var n := c + 1
-	if _walk[n] == 1 and not _closed[c] & 1 and absf(data.heights[n] - hc) <= flat and _beside_ok(c, n):
+	if _walk[n] == 1 and not _closed[c] & 1 and absf(heights[n] - hc) <= flat \
+			and (built | homes_near[n] | decks_near[n] == 0 or _beside_ok(c, n)):
 		_moves[c] |= 1
 		_moves[n] |= 2
 	n = c + N
-	if _walk[n] == 1 and not _closed[c] & 2 and absf(data.heights[n] - hc) <= flat and _beside_ok(c, n):
+	if _walk[n] == 1 and not _closed[c] & 2 and absf(heights[n] - hc) <= flat \
+			and (built | homes_near[n] | decks_near[n] == 0 or _beside_ok(c, n)):
 		_moves[c] |= 4
 		_moves[n] |= 8
 	n = c + N + 1
-	if _walk[n] == 1 and not _closed[c] & 4 and absf(data.heights[n] - hc) <= slant \
-			and _blocked[c + 1] == 0 and _blocked[c + N] == 0 and _beside_ok(c, n):
+	if _walk[n] == 1 and not _closed[c] & 4 and absf(heights[n] - hc) <= slant \
+			and _blocked[c + 1] == 0 and _blocked[c + N] == 0 \
+			and (built | homes_near[n] | decks_near[n] == 0 or _beside_ok(c, n)):
 		_moves[c] |= 16
 		_moves[n] |= 128
 	n = c + N - 1
-	if _walk[n] == 1 and not _closed[c - 1] & 8 and absf(data.heights[n] - hc) <= slant \
-			and _blocked[c - 1] == 0 and _blocked[c + N] == 0 and _beside_ok(c, n):
+	if _walk[n] == 1 and not _closed[c - 1] & 8 and absf(heights[n] - hc) <= slant \
+			and _blocked[c - 1] == 0 and _blocked[c + N] == 0 \
+			and (built | homes_near[n] | decks_near[n] == 0 or _beside_ok(c, n)):
 		_moves[c] |= 32
 		_moves[n] |= 64
 

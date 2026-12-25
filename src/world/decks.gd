@@ -22,7 +22,7 @@ var list: Array[Dictionary] = []
 var clusters := {}    ## clé -> {nodes, links, entries}
 ## Par case de la grille de l'île : 1 si un plan (élargi du corps) peut la toucher. Presque
 ## partout 0 : on répond alors tout de suite.
-var _touch := PackedByteArray()
+var touch := PackedByteArray()
 var _cells := {}
 var _data: IslandData
 
@@ -32,8 +32,8 @@ func setup(data: IslandData) -> void:
 	list.clear()
 	clusters.clear()
 	_cells.clear()
-	_touch.resize(IslandData.N * IslandData.N)
-	_touch.fill(0)
+	touch.resize(IslandData.N * IslandData.N)
+	touch.fill(0)
 	for k in data.buildings.size():
 		var b := data.buildings[k]
 		var plan := DeckPlan.make(b)
@@ -92,7 +92,7 @@ func _mark(deck: Dictionary) -> void:
 			var at := _data.cell_pos(iz * N + ix)
 			var local: Vector3 = deck.inv * Vector3(at.x, 0, at.y)
 			if zone.has_point(Vector2(local.x, local.z)):
-				_touch[iz * N + ix] = 1
+				touch[iz * N + ix] = 1
 
 
 func _register(deck: Dictionary) -> void:
@@ -141,11 +141,11 @@ func _join(key: String, xf: Transform3D, plan: Dictionary) -> void:
 
 ## Un plan peut-il toucher cette case de la grille de l'île ?
 func touches(cell: int) -> bool:
-	return _touch[cell] == 1
+	return touch[cell] == 1
 
 
 func _near(x: float, z: float) -> Array:
-	if _touch[_data.index_at(x, z)] == 0:
+	if touch[_data.index_at(x, z)] == 0:
 		return []
 	return _cells.get(Vector2i(floori(x / HASH), floori(z / HASH)), [])
 
@@ -213,7 +213,7 @@ func holds(pos: Vector3) -> String:
 
 ## Sur un plancher et nettement au-dessus du relief.
 func raised(pos: Vector3) -> bool:
-	return _touch[_data.index_at(pos.x, pos.z)] == 1 \
+	return touch[_data.index_at(pos.x, pos.z)] == 1 \
 			and pos.y - _data.height_at(pos.x, pos.z) > RAISED and holds(pos) != ""
 
 
