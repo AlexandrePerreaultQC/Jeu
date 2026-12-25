@@ -149,6 +149,11 @@ func flush(pos: Vector3, _kind := "") -> void:
 	player.play(Catalog.EVENTS.takeoff, pos)
 
 
+## La sélection change sur l'écran de départ (main_menu.gd).
+func hover() -> void:
+	player.play_own(Catalog.EVENTS.hover)
+
+
 ## Grande annonce à l'écran (hud.gd).
 func announce() -> void:
 	player.play_own(Catalog.EVENTS.banner)

@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Liste des défis, par-dessus l'écran de départ ou de fin. La liste vient de challenges.gd :
 ## rien à changer ici pour un défi de plus. Touche J ou Échap pour fermer.
 
+const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Challenges := preload("res://src/game/challenges.gd")
 
 const KEY := KEY_J           ## ouvre et ferme la liste
@@ -11,7 +12,7 @@ const CARD := Vector2(580, 0)
 const TITLE_FONT := 19
 const FONT := 15
 
-const BACK := Color(0.04, 0.06, 0.10)
+const BACK := MenuTheme.BACK
 const PANEL := Color(0.10, 0.13, 0.18)
 const DONE_PANEL := Color(0.17, 0.15, 0.08)
 const TEXT := Color(0.96, 0.95, 0.90)
@@ -31,6 +32,7 @@ func _init() -> void:
 	back.color = BACK
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	back.mouse_filter = Control.MOUSE_FILTER_STOP # rien ne passe à ce qui est dessous
+	back.theme = MenuTheme.theme()
 	add_child(back)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
