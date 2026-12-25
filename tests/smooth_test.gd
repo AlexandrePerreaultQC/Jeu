@@ -6,6 +6,9 @@ extends SceneTree
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const Player := preload("res://src/player/player.gd")
 const Smooth := preload("res://src/view/smooth.gd")
+const CombatAnim := preload("res://src/view/combat_anim.gd")
+const FighterView := preload("res://src/view/fighter_view.gd")
+const Rules := preload("res://src/game/rules.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 
 const PATH := "user://smooth_test.json"
@@ -64,6 +67,7 @@ func _run() -> void:
 	for k in 144:
 		fast *= 1.0 - Smooth.share(0.25, 1.0 / 144.0)
 	_check(absf(slow - fast) < 0.001, "rotation différente selon la cadence")
+	_contact()
 	_settings()
 	await _buttons()
 	var failed := _failures > 0 or _errors.count > 0
@@ -71,6 +75,28 @@ func _run() -> void:
 			"ÉCHEC" if failed else "OK", mean, still, _failures, _errors.count])
 	OS.remove_logger(_errors)
 	quit(1 if failed else 0)
+
+
+## Au corps à corps, à la portée de chaque arme, la pointe arrive sur la cible à l'impact ;
+## de près, aucun pas ; après le coup, le corps revient à sa place.
+func _contact() -> void:
+	for weapon: String in ["fists", "dagger", "axe", "sword", "mace", "spear"]:
+		var stats: Dictionary = Rules.WEAPONS[weapon]
+		var length := FighterView.weapon_reach(weapon)
+		var tip := CombatAnim.strike_point(weapon, length)
+		var anim := CombatAnim.new()
+		anim.equip(weapon)
+		anim.play_attack(weapon)
+		anim.close_in(stats.range, length)
+		anim.advance(stats.windup)
+		var pose := anim.pose(0.0, 0.0, 0.0)
+		var short: float = float(stats.range) - float(CombatAnim.CONTACT.body) - (float(pose.step) - tip.z)
+		_check(short < 0.05, "%s : la pointe s'arrête à %.2f m de la cible" % [weapon, short])
+		anim.advance(Rules.RECOVERY + 0.01)
+		_check(float(anim.pose(0.0, 0.0, 0.0).step) < 0.001, "%s : le pas reste après le coup" % weapon)
+		anim.play_attack(weapon)
+		anim.close_in(0.8, length)
+		_check(anim.step == 0.0, "%s : un pas de trop de près" % weapon)
 
 
 ## Le choix se garde, à côté de l'affichage et des ombres, sans les effacer.

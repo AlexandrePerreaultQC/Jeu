@@ -30,6 +30,7 @@ const FEEL := {
 	"break": {"lean": 0.2, "push": 0.22, "seconds": 0.3, "shake_deal": 0.05, "shake_take": 0.08,
 			"stop": 0.08, "burst": {}},
 }
+const BURST_FRONT := 0.18 ## l'éclat est sur le corps touché : d'autant devant son axe
 const SHAKE_SECONDS := 0.18
 const SHAKE_SPEED := 70.0 ## oscillations (rad/s)
 const SHAKE_MAX := 0.1    ## mètres, à réglage plein

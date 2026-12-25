@@ -236,6 +236,16 @@ func play_attack(attack_weapon: String) -> void:
 	_set_weapon(attack_weapon)
 
 
+## Le coup en cours vise un corps à « gap » mètres : la silhouette s'en approche.
+func close_in(gap: float) -> void:
+	anim.close_in(gap, weapon_reach(anim.attack_weapon))
+
+
+static func weapon_reach(of_weapon: String) -> float:
+	return maxf(-LootView.weapon_mesh(of_weapon).get_aabb().position.z, 0.1) \
+			if of_weapon != "fists" else 0.1
+
+
 ## Coup arrêté par la garde : recul du bras et étincelles, plus vives pour une parade.
 func play_block(parry: bool, broken: bool) -> void:
 	if dying:
@@ -433,7 +443,7 @@ func _animate(delta: float) -> void:
 	else:
 		_rig.rotation = Vector3(p.lean - float(CombatAnim.GAIT.lean) * run * run, p.twist, 0)
 		_rig.position = Vector3(0, _saddle - Rules.CROUCH_DROP * _crouch_k - CombatAnim.stride_dip(_phase, run)
-				- float(CombatAnim.GAIT.land_dip) * land, 0.0 if _saddle > 0.0 else -p.lunge)
+				- float(CombatAnim.GAIT.land_dip) * land, 0.0 if _saddle > 0.0 else -(p.lunge + p.step))
 	if _kick != "":
 		_kick_time += delta
 		if not anim.rolling():
@@ -444,6 +454,8 @@ func _animate(delta: float) -> void:
 			_kick = ""
 	var trail := anim.swoosh()
 	_swoosh.visible = trail.visible
+	_swoosh.transform = Transform3D(Basis(Vector3.UP, anim.bend), Vector3.FORWARD * p.step) \
+			if _saddle <= 0.0 else Transform3D(Basis.IDENTITY, Vector3.UP * _saddle)
 	if trail.visible:
 		_swoosh.mesh = trail_mesh(anim.attack_weapon, trail.frame)
 	if _spark_time >= 0.0:

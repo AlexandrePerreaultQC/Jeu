@@ -10,6 +10,10 @@ const FADE := 0.1           ## fondu quand une pose est interrompue
 const TRAIL_FRAMES := 6     ## images de la traînée pendant la frappe
 const TRAIL_TAIL := 2       ## images où elle s'efface après l'impact
 const WIND_EXTRA := 0.2     ## pleine charge : l'arme recule d'autant au-delà de la pose armée
+## La touche se joue plus loin que le bras ne porte : le coup s'accompagne d'un pas vers la
+## cible et le corps pivote pour que la pointe y arrive. Apparence seule, la portée est dans
+## Rules. « body » : de l'axe de la cible à sa surface, lame un peu enfoncée.
+const CONTACT := {"body": 0.12, "step_max": 1.1, "turn_max": 0.4, "half_width": 0.45}
 
 ## Gestes de coup, un par style (« strike » dans Rules.WEAPONS). Chaque clé : bras droit,
 ## bras gauche, arme (rad), torsion, buste, avancée. « armed » arme levée, « mid » milieu
@@ -111,6 +115,9 @@ var playing := false         ## il joue de l'instrument qu'il tient
 var _aim_k := 0.0
 var attack := -1.0          ## secondes depuis le départ du coup, -1 sinon
 var attack_weapon := "fists"
+var step := 0.0              ## pas de plus vers la cible à l'impact (m), voir close_in
+var bend := 0.0              ## et pivot (rad) pour amener la pointe dessus
+var advanced := 0.0          ## part du pas faite dans la dernière pose rendue
 var slow_windup := 0.0      ## élan propre à ce porteur (le seigneur), 0 : celui de l'arme
 var _swap := -1.0
 var _old := "fists"
@@ -150,10 +157,32 @@ func cancel() -> void:
 func play_attack(weapon: String) -> void:
 	_blend()
 	_charge_k = 0.0
+	step = 0.0
+	bend = 0.0
 	attack = 0.0
 	attack_weapon = weapon
 	shown = weapon
 	_swap = -1.0
+
+
+## Le coup qui part vise un corps dont l'axe est à « gap » mètres, droit devant.
+func close_in(gap: float, weapon_length: float) -> void:
+	var tip := strike_point(attack_weapon, weapon_length)
+	step = clampf(gap - float(CONTACT.body) + tip.z, 0.0, float(CONTACT.step_max))
+	bend = clampf(atan2(tip.x, maxf(step - tip.z, 0.5)), -float(CONTACT.turn_max),
+			float(CONTACT.turn_max))
+
+
+## Où la pointe va le plus loin devant le corps pendant la frappe (repère du modèle, -Z
+## devant, sans pas de plus) : une taille passe devant puis finit sur le côté.
+static func strike_point(weapon: String, length: float) -> Vector3:
+	var best := Vector3.ZERO
+	for frame in TRAIL_FRAMES:
+		for pair: Array in trail_points(weapon, length, frame):
+			var at: Vector3 = pair[0]
+			if absf(at.x) <= float(CONTACT.half_width) and at.z < best.z:
+				best = at
+	return best
 
 
 ## Élan du coup en cours.
@@ -208,6 +237,8 @@ func advance(delta: float) -> void:
 		if attack < 0.0: # il chargeait déjà quand on l'a aperçu
 			attack = windup() * RAISE
 			attack_weapon = equipped
+			step = 0.0
+			bend = 0.0
 		_charge_k = move_toward(_charge_k, Rules.charge_power(charge), delta * 2.0)
 	if attack >= 0.0:
 		attack += delta
@@ -345,7 +376,7 @@ func _carry_basis(held: Dictionary) -> Basis:
 func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 	var p := {"la": Vector3(base_l, 0, 0), "ra": Vector3(base_r, 0, 0), "hand": rest_hand,
 			"aim": Vector3.ZERO, "shield": _rest_shield(base_l), "twist": 0.0, "lean": 0.0,
-			"lunge": 0.0, "legs": NAN, "aimed": 0.0, "free": 1.0}
+			"lunge": 0.0, "step": 0.0, "legs": NAN, "aimed": 0.0, "free": 1.0}
 	var held: Dictionary = CARRY.get(shown, {})
 	p.ra.z = held.get("out", 0.0) # arme : bras un peu écarté du corps
 	if held.has("string"):
@@ -410,13 +441,15 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 		p.lean = lerpf(p.lean, 0.42 + w, k)
 		p.twist = lerpf(p.twist, w * 2.0, k)
 		p.shield = (p.shield as Transform3D).interpolate_with(_rest_shield_at(p.la), k)
-	_last = {"ra": p.ra, "la": p.la, "hand": p.hand, "twist": p.twist, "lean": p.lean, "lunge": p.lunge}
+	_last = {"ra": p.ra, "la": p.la, "hand": p.hand, "twist": p.twist, "lean": p.lean, "lunge": p.lunge,
+			"step": p.step}
 	if _fade > 0.0:
 		var back := _fade / FADE
 		for key: String in ["ra", "la"]:
 			p[key] = (p[key] as Vector3).lerp(_from[key], back)
-		for key: String in ["hand", "twist", "lean", "lunge"]:
+		for key: String in ["hand", "twist", "lean", "lunge", "step"]:
 			p[key] = lerpf(p[key], _from[key], back)
+	advanced = p.step
 	return p
 
 
@@ -571,6 +604,11 @@ func _attack_pose(p: Dictionary) -> void:
 	p.twist = now[3]
 	p.lean = now[4]
 	p.lunge = now[5]
+	# Le pas part avec la frappe, atteint la cible à l'impact et revient avec le bras.
+	var reach := smoothstep(wind * RAISE, wind, attack) if attack < wind \
+			else 1.0 - smoothstep(0.0, 1.0, (attack - wind) / Rules.RECOVERY)
+	p.step = step * reach
+	p.twist += bend * reach
 	if charge >= 0.0 and _charge_k >= 0.999: # pleine charge : le bras tremble
 		p.ra.x += sin(_clock * 40.0) * 0.035
 	p.shield = _rest_shield_at(p.la)
