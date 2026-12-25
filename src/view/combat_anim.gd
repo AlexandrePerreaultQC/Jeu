@@ -24,6 +24,11 @@ const STRIKES := {
 		"armed": [Vector3(3.1, 0.0, 0.3), Vector3(2.4, -0.3, 0), -0.15, -0.2, 0.28, -0.1],
 		"mid": [Vector3(2.2, 0.0, 0.1), Vector3(1.6, -0.4, 0), -0.95, 0.0, -0.05, 0.2],
 		"hit": [Vector3(1.05, 0.0, -0.05), Vector3(0.8, -0.3, 0), -1.5, 0.1, -0.4, 0.4]},
+	# Masse : la tête part de loin derrière l'épaule, tout le corps la suit et plonge avec.
+	"mace": {
+		"armed": [Vector3(3.35, -0.45, 0.45), Vector3(1.3, 0.5, -0.5), 0.55, -0.7, 0.3, -0.14],
+		"mid": [Vector3(2.45, -0.15, 0.2), Vector3(0.5, 0.2, -0.45), -0.55, -0.1, 0.02, 0.2],
+		"hit": [Vector3(0.8, 0.25, -0.05), Vector3(-0.6, 0, -0.45), -1.5, 0.35, -0.48, 0.52]},
 	"thrust": { # estoc : tiré en arrière, l'arme reste à plat
 		"armed": [Vector3(-0.8, 0.0, 0.2), Vector3(1.1, -0.55, 0), 0.8, -0.6, 0.1, -0.1],
 		"mid": [Vector3(0.45, 0.0, 0.08), Vector3(1.25, -0.5, 0), -0.45, -0.2, -0.08, 0.3],
@@ -65,6 +70,8 @@ const CARRY := {
 	"leech_blade": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.45, "yaw": 0.38, "roll": 0.75},
 	"dagger": {"arm": [0.1, 0.45], "out": 0.19, "pitch": 0.35, "yaw": 0.4, "roll": 0.7},
 	"axe": {"arm": [0.1, 0.45], "out": 0.16, "pitch": 0.95, "yaw": 0.2, "roll": 0.0},
+	# Masse : posée sur l'épaule, tête en arrière.
+	"mace": {"arm": [0.85, 1.05], "out": 0.14, "pitch": 2.25, "yaw": 0.12, "roll": 0.0},
 	"spear": {"arm": [0.1, 0.45], "out": 0.18, "pitch": 1.36, "yaw": 0.0, "roll": 0.0},
 	# Luth : tenu par le manche, la caisse en avant et vers le sol, la table vers l'extérieur.
 	"lute": {"arm": [0.1, 0.45], "out": 0.21, "pitch": -0.55, "yaw": 0.3, "roll": 1.9},
@@ -526,6 +533,8 @@ static func _mix(a: Array, b: Array, k: float) -> Array:
 static func style(weapon: String) -> String:
 	if Rules.WEAPONS.get(weapon, {}).get("speed", 0.0) > 0.0:
 		return "shot"
+	if STRIKES.has(weapon): # geste propre à cette arme
+		return weapon
 	return Rules.WEAPONS.get(weapon, {}).get("strike", "slash")
 
 

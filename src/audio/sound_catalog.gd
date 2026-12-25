@@ -70,20 +70,30 @@ const SOUNDS := {
 			"len": 0.18, "peak": 0.6, "layers": [
 				{"hp": 1500.0, "lp": [6000.0, 2500.0], "a": 0.09, "d": 30.0},
 				{"src": "tri", "f": [320.0, 190.0], "a": 0.08, "d": 30.0, "gain": 0.2}]},
-	"hit_blade": {"volume": -6.0, "range": 34.0, "pitch": 0.08, "variants": 3, "priority": 3, "limit": 5,
+	"hit_blade": {"volume": -4.0, "range": 34.0, "pitch": 0.08, "variants": 3, "priority": 3, "limit": 5,
 			"len": 0.24, "layers": [
+				{"hp": 3000.0, "len": 0.012, "a": 0.0005, "d": 200.0, "gain": 1.2},
 				{"hp": 1400.0, "d": 45.0, "gain": 0.8},
 				{"src": "sine", "f": [230.0, 75.0], "d": 22.0},
 				{"src": "tri", "f": 2350.0, "d": 30.0, "gain": 0.2}]},
-	"hit_heavy": {"volume": -4.0, "range": 40.0, "pitch": 0.06, "variants": 3, "priority": 3, "limit": 5,
+	"hit_heavy": {"volume": -3.0, "range": 40.0, "pitch": 0.06, "variants": 3, "priority": 3, "limit": 5,
 			"len": 0.34, "peak": 0.85, "layers": [
+				{"hp": 2000.0, "len": 0.014, "a": 0.0005, "d": 180.0, "gain": 1.1},
 				{"src": "sine", "f": [160.0, 45.0], "d": 13.0},
 				{"lp": [2500.0, 500.0], "d": 25.0, "gain": 0.9},
 				{"bp": [[900.0, 3.0]], "d": 40.0, "gain": 0.8}]},
-	"hit_blunt": {"volume": -8.0, "range": 26.0, "pitch": 0.1, "variants": 3, "priority": 3, "limit": 5,
+	"hit_blunt": {"volume": -6.0, "range": 26.0, "pitch": 0.1, "variants": 3, "priority": 3, "limit": 5,
 			"len": 0.17, "layers": [
+				{"bp": [[1800.0, 2.0]], "len": 0.02, "a": 0.0005, "d": 140.0, "gain": 1.2},
 				{"src": "sine", "f": [150.0, 65.0], "d": 28.0},
 				{"lp": 1100.0, "d": 45.0, "gain": 0.8}]},
+	"hit_mace": {"volume": -3.0, "range": 40.0, "pitch": 0.06, "variants": 3, "priority": 3, "limit": 5,
+			"len": 0.4, "peak": 0.85, "layers": [
+				{"hp": 1600.0, "len": 0.016, "a": 0.0005, "d": 170.0, "gain": 1.2},
+				{"src": "sine", "f": [120.0, 38.0], "d": 11.0},
+				{"lp": 700.0, "d": 30.0, "gain": 0.9},
+				{"src": "tri", "f": 470.0, "d": 18.0, "gain": 0.3},
+				{"src": "sine", "f": 1130.0, "d": 22.0, "gain": 0.18}]},
 	"hit_arrow": {"volume": -6.0, "range": 34.0, "pitch": 0.08, "variants": 3, "priority": 3, "limit": 5,
 			"len": 0.15, "layers": [
 				{"src": "sine", "f": [260.0, 85.0], "d": 38.0},
@@ -371,7 +381,7 @@ const WEAPON_SOUNDS := {
 	"troll_club": {"swing": "swing_heavy", "hit": "hit_heavy"},
 	"leech_blade": {"swing": "swing_light", "hit": "hit_blade"},
 	"axe": {"swing": "swing_heavy", "hit": "hit_heavy"},
-	"mace": {"swing": "swing_heavy", "hit": "hit_blunt"},
+	"mace": {"swing": "swing_heavy", "hit": "hit_mace"},
 	"spear": {"swing": "swing_thrust", "hit": "hit_blade"},
 	"bow": {"swing": "", "shot": "bow_release", "hit": "hit_arrow"},
 	"crossbow": {"swing": "", "shot": "crossbow", "hit": "hit_arrow"},
