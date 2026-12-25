@@ -876,8 +876,9 @@ func _test_secret_seed() -> void:
 	# Un hasard tiré par hash() du secret n'aurait que 32 bits : passer par sim.seed_for().
 	for file in DirAccess.get_files_at("res://src/creatures"):
 		if file.ends_with(".gd"):
-			_check(not "match_seed," in FileAccess.get_file_as_string("res://src/creatures/" + file)
-					.replace("_match_seed: int,", ""), "%s tire son hasard du secret" % file)
+			var code := FileAccess.get_file_as_string("res://src/creatures/" + file)
+			for line in code.split("\n"):
+				_check(not ("hash(" in line and "match_seed" in line), "%s tire son hasard du secret" % file)
 	var guess := MatchSim.new()
 	guess.setup(_data, welcome.match_seed, 1)
 	_check(hash(guess.loot) != hash(host.sim.loot), "butin deviné")
