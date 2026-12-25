@@ -1,38 +1,49 @@
-// node tools/relais-bogues/essai.mjs : le relais, avec un faux GitHub et de faux limiteurs.
+// node tools/relais-bogues/essai.mjs : le relais, avec un faux GitHub.
 import assert from 'node:assert/strict';
-import relay, { issue } from './relais.mjs';
+import relay from './relais.mjs';
 
 const REPORT = "== Description ==\nLe troll vole @quelqu'un ![x](http://a)\n\n== Jeu ==\nversion : 0.1.0\n";
-let sent = [];
-let github = 201;
+const env = { DEPOT: 'moi/prive', CLE_GITHUB: 'secret' };
+let made = []; // fiches demandées
+let made_status = 201;
+let list = []; // fiches déjà là, la plus récente d'abord
 globalThis.fetch = async (url, options) => {
-  sent.push({ url, options });
-  return new Response('{}', { status: github });
+  assert.ok(url.startsWith('https://api.github.com/repos/moi/prive/issues'));
+  assert.equal(options.headers.Authorization, 'Bearer secret');
+  if (options.method !== 'POST') return Response.json(list);
+  made.push(JSON.parse(options.body));
+  return new Response('{}', { status: made_status });
 };
-const env = (left = 9) => ({
-  DEPOT: 'moi/prive', CLE_GITHUB: 'secret',
-  PAR_JOUEUR: { limit: async () => ({ success: left-- > 0 }) }, TOTAL: { limit: async () => ({ success: true }) },
-});
-const post = (body, e = env()) => relay.fetch(new Request('https://r/', { method: 'POST', body }), e);
+let players = 0;
+const post = async (body, player = `joueur ${players++}`) =>
+  (await relay.fetch(new Request('https://r/', { method: 'POST', body, headers: { 'CF-Connecting-IP': player } }), env)).status;
+const card = async (text) => {
+  assert.equal(await post(text), 201);
+  return made.at(-1);
+};
 
-assert.equal((await post(REPORT)).status, 201);
-assert.equal(sent[0].url, 'https://api.github.com/repos/moi/prive/issues');
-const made = JSON.parse(sent[0].options.body);
-assert.ok(made.title.startsWith('Bogue : Le troll vole') && !/[@[\]]/.test(made.title), made.title);
-assert.ok(made.body.startsWith('```text\n') && made.body.includes('version : 0.1.0'));
+const first = await card(REPORT);
+assert.ok(first.title.startsWith('Bogue : Le troll vole') && !/[@[\]]/.test(first.title), first.title);
+assert.ok(first.body.startsWith('```text\n') && first.body.includes('version : 0.1.0'));
 
-sent = [];
-assert.equal((await relay.fetch(new Request('https://r/'), env())).status, 405);
-assert.equal((await post('publicité')).status, 400);
-assert.equal((await post(REPORT + 'x'.repeat(70000))).status, 413);
-assert.equal((await post(REPORT, env(0))).status, 429);
-assert.equal(sent.length, 0, 'rien ne part vers GitHub');
-github = 401;
-assert.equal((await post(REPORT)).status, 502);
+// Ce qui est refusé ne crée pas de fiche.
+made = [];
+assert.equal((await relay.fetch(new Request('https://r/'), env)).status, 405);
+assert.equal(await post('publicité'), 400);
+assert.equal(await post(REPORT + 'x'.repeat(70000)), 413);
+const now = new Date().toISOString();
+list = Array(30).fill({ created_at: now });
+assert.equal(await post(REPORT), 429, 'trop de fiches en une heure');
+list = [...Array(29).fill({ created_at: now }), { created_at: '2020-01-01T00:00:00Z' }];
+assert.equal(made.length, 0);
+for (const wanted of [201, 201, 201, 429]) assert.equal(await post(REPORT, 'le même'), wanted);
+made_status = 401;
+assert.equal(await post(REPORT), 502);
+made_status = 201;
 
 // On ne sort pas du bloc de texte, et la fiche tient chez GitHub.
-const sly = issue('== Description ==\n````\n@tous\n````');
+const sly = await card('== Description ==\n````\n@tous\n````');
 assert.ok(sly.body.startsWith('`````text\n') && sly.body.endsWith('\n`````'));
-assert.ok(issue(`== Description ==\n${'`'.repeat(60000)}`).body.length < 65536);
-assert.equal(issue('== Description ==\n\n\n== Jeu ==\n').title, 'Bogue : sans description');
+assert.ok((await card(`== Description ==\n${'`'.repeat(60000)}`)).body.length < 65536);
+assert.equal((await card('== Description ==\n\n\n== Jeu ==\n')).title, 'Bogue : sans description');
 console.log('RÉSUMÉ relais : 0 échec(s)');
