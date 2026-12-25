@@ -48,6 +48,10 @@ const TREE_TINTS := {
 	"palm": [Color(1.0, 1.0, 1.0), Color(1.14, 1.03, 0.80)],
 	"rock": [Color(1.0, 1.0, 1.0), Color(1.08, 1.02, 0.92), Color(0.88, 0.90, 0.94)],
 }
+const LEAF_SHADE := Vector2(0.62, 1.22) ## clarté du feuillage, du bas au sommet de l'arbre
+## Étages d'un sapin vu de près : hauteur, rayon, montée.
+const PINE_TIERS := [Vector3(1.5, 2.45, 2.4), Vector3(2.6, 2.1, 2.3), Vector3(3.7, 1.75, 2.2),
+		Vector3(4.8, 1.4, 2.0), Vector3(5.9, 1.0, 2.1)]
 const TREE_GROVE := 45.0 ## mètres : les arbres voisins tirent vers la même teinte
 const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
 const ThroneHall := preload("res://src/world/throne_hall.gd")
@@ -1045,38 +1049,87 @@ static func _frond(mb: MeshBuilder, top: Vector3, angle: float, length: float, r
 				mb.tri(t[0], p2, p1, under)
 
 
-func _tree_mesh(kind: String, detail: bool) -> ArrayMesh:
+## level : 0 de près, 1 à moyenne distance, 2 au loin. Les trois ont la même silhouette.
+func _tree_mesh(kind: String, level: int) -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var id := Transform3D.IDENTITY
 	var bark := Color(0.43, 0.29, 0.17)
 	match kind:
 		"oak":
 			var leaf := Color(0.34, 0.55, 0.20)
-			if detail:
+			if level < 2:
 				mb.cone(id, Vector3.ZERO, 0.42, 0.28, 3.0, 5, bark)
+				if level == 0: # racines et maîtresses branches
+					for k in 4:
+						var out := Transform3D(Basis(Vector3.UP, k * 1.7), Vector3.ZERO)
+						mb.hexa(out, [Vector3(-0.12, -0.2, 0.2), Vector3(0.12, -0.2, 0.2), Vector3(0.09, -0.2, 0.85), Vector3(-0.09, -0.2, 0.85)],
+								[Vector3(-0.08, 0.7, 0.2), Vector3(0.08, 0.7, 0.2), Vector3(0.04, 0.0, 0.8), Vector3(-0.04, 0.0, 0.8)], bark.darkened(0.12))
+				var from := mb.verts.size()
 				mb.blob(Vector3(0, 4.3, 0), Vector3(2.7, 2.1, 2.7), leaf, 0.12, 3)
 				mb.blob(Vector3(1.0, 5.6, 0.4), Vector3(1.8, 1.5, 1.8), leaf.lightened(0.08), 0.12, 5)
+				if level == 0: # masses de feuillage qui cassent la boule
+					mb.blob(Vector3(-1.5, 4.9, 0.9), Vector3(1.45, 1.15, 1.45), leaf.lightened(0.05), 0.16, 6)
+					mb.blob(Vector3(-0.7, 4.0, -1.9), Vector3(1.4, 1.1, 1.3), leaf.darkened(0.06), 0.16, 7)
+					mb.blob(Vector3(1.9, 3.9, -0.8), Vector3(1.3, 1.05, 1.4), leaf.darkened(0.03), 0.16, 8)
+					mb.blob(Vector3(0.9, 3.7, 1.9), Vector3(1.35, 1.0, 1.2), leaf, 0.16, 9)
+				_shade_leaves(mb, from, 2.4, 6.8)
 			else:
 				mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, leaf)
 				mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, leaf.lightened(0.08))
 		"pine":
 			var leaf := Color(0.17, 0.40, 0.27)
-			if detail:
+			if level == 0:
 				mb.cone(id, Vector3.ZERO, 0.35, 0.2, 2.0, 5, bark)
+				var from := mb.verts.size()
+				for k in PINE_TIERS.size():
+					var tier: Vector3 = PINE_TIERS[k]
+					_pine_tier(mb, tier.x, tier.y, tier.z, leaf.lightened(0.03 * k), k * 0.37)
+				_shade_leaves(mb, from, 1.2, 8.0)
+			elif level == 1:
+				mb.cone(id, Vector3.ZERO, 0.35, 0.2, 2.0, 5, bark)
+				var from := mb.verts.size()
 				mb.cone(id, Vector3(0, 1.6, 0), 2.4, 0.0, 3.4, 6, leaf)
 				mb.cone(id, Vector3(0, 3.4, 0), 1.9, 0.0, 3.0, 6, leaf.lightened(0.05), 0.5)
 				mb.cone(id, Vector3(0, 5.2, 0), 1.35, 0.0, 2.8, 6, leaf.lightened(0.10), 1.0)
+				_shade_leaves(mb, from, 1.2, 8.0)
 			else:
 				mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4, leaf)
 		"palm":
-			_palm(mb, detail)
+			_palm(mb, level < 2)
 		"rock":
 			var grey := Color(0.54, 0.51, 0.48)
 			mb.blob(Vector3(0, 0.5, 0), Vector3(1.6, 1.1, 1.3), grey, 0.28, 11)
-			if detail:
+			if level < 2:
 				mb.blob(Vector3(1.2, 0.2, 0.5), Vector3(0.7, 0.55, 0.7), grey.darkened(0.08), 0.3, 12)
 	# Au loin et pour les rochers : la matière unie, sans vent.
-	return mb.mesh(_leaves if detail and kind != "rock" and _leaves != null else _solid)
+	return mb.mesh(_leaves if level < 2 and kind != "rock" and _leaves != null else _solid)
+
+
+## Un étage de sapin : branches en pointe qui retombent, creux entre elles.
+static func _pine_tier(mb: MeshBuilder, y: float, radius: float, rise: float, color: Color, turn: float) -> void:
+	const POINTS := 9
+	var top := Vector3(0, y + rise, 0)
+	var heart := Vector3(0, y + 0.35, 0)
+	for k in POINTS:
+		var a := turn + TAU * k / POINTS
+		var half := PI / POINTS
+		var reach := radius * (1.0 + 0.10 * sin(k * 2.3 + turn * 5.0))
+		var tip := Vector3(cos(a) * reach, y - 0.12, sin(a) * reach)
+		var left := Vector3(cos(a - half), 0, sin(a - half)) * radius * 0.74 + Vector3.UP * (y + 0.22)
+		var right := Vector3(cos(a + half), 0, sin(a + half)) * radius * 0.74 + Vector3.UP * (y + 0.22)
+		mb.tri(top, tip, left, color)
+		mb.tri(top, right, tip, color)
+		mb.tri(heart, left, tip, color.darkened(0.35))
+		mb.tri(heart, tip, right, color.darkened(0.35))
+
+
+## Feuillage plus sombre en bas et dessous, plus clair en haut : du volume sans ombre à calculer.
+static func _shade_leaves(mb: MeshBuilder, from: int, low: float, high: float) -> void:
+	for v in range(from, mb.verts.size()):
+		var up := clampf(inverse_lerp(low, high, mb.verts[v].y), 0.0, 1.0)
+		var shade := lerpf(LEAF_SHADE.x, LEAF_SHADE.y, up * 0.75 + (mb.normals[v].y * 0.5 + 0.5) * 0.25)
+		var c := mb.colors[v]
+		mb.colors[v] = Color(c.r * shade * (1.0 + 0.10 * up), c.g * shade, c.b * shade, c.a)
 
 
 func _build_vegetation() -> void:
@@ -1089,11 +1142,11 @@ func _build_vegetation() -> void:
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(t)
-	var near := {}
-	var far := {}
+	var meshes := {} # sorte -> formes, de près à loin
 	for kind: String in ["oak", "pine", "palm", "rock"]:
-		near[kind] = _tree_mesh(kind, true)
-		far[kind] = _tree_mesh(kind, false)
+		meshes[kind] = [_tree_mesh(kind, 0), _tree_mesh(kind, 1), _tree_mesh(kind, 2)]
+	# Bornes des trois formes ; palmiers et rochers n'en ont que deux.
+	var reach := [0.0, display.tree_near + PROP_CHUNK * 0.71, display.tree_detail, 0.0]
 	var trunk_shapes := {}
 	for key: Array in groups:
 		var kind: String = key[0]
@@ -1102,11 +1155,14 @@ func _build_vegetation() -> void:
 		var centre := Vector3((cell.x + 0.5) * PROP_CHUNK, 0, (cell.y + 0.5) * PROP_CHUNK)
 		for t: Dictionary in list:
 			centre.y += t.pos.y / list.size()
-		for detail: bool in [true, false]:
+		var two: bool = kind == "palm" or kind == "rock"
+		for level in 3:
+			if two and level == 1:
+				continue
 			var multi := MultiMesh.new()
 			multi.transform_format = MultiMesh.TRANSFORM_3D
 			multi.use_colors = true
-			multi.mesh = near[kind] if detail else far[kind]
+			multi.mesh = meshes[kind][level]
 			multi.instance_count = list.size()
 			for k in list.size():
 				var t: Dictionary = list[k]
@@ -1116,10 +1172,9 @@ func _build_vegetation() -> void:
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = multi
 			node.position = centre
-			if detail:
-				node.visibility_range_end = display.tree_detail
-			else:
-				node.visibility_range_begin = display.tree_detail
+			node.visibility_range_begin = reach[level]
+			node.visibility_range_end = reach[2 if two and level == 0 else level + 1]
+			if level == 2:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(node)
 		for t: Dictionary in list:
