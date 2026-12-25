@@ -30,6 +30,14 @@ const ALSO_SHOWN: Array[String] = [
 		"Verr. maj", "normal", "oui", "non"]
 
 
+## _run attend des images : la fin est dite par quit().
+func _process(_delta: float) -> bool:
+	if not _started:
+		_started = true
+		_run()
+	return false
+
+
 func _run() -> void:
 	OS.add_logger(_errors)
 	_test_choice()

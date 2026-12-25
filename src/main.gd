@@ -54,6 +54,8 @@ const SoundPanel := preload("res://src/ui/sound_panel.gd")
 const TalkSettings := preload("res://src/dialogue/talk_settings.gd")
 const BugReport := preload("res://src/report/bug_report.gd")
 const BugPanel := preload("res://src/ui/bug_panel.gd")
+const Updater := preload("res://src/update/updater.gd")
+const UpdatePanel := preload("res://src/ui/update_panel.gd")
 const Language := preload("res://src/text/language.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
@@ -110,6 +112,8 @@ var _wildlife: WildlifeView ## oiseaux, fumée, insectes : décor, chez ce joueu
 var _sound: SoundSystem
 var _sound_panel: SoundPanel
 var _bug_panel: BugPanel
+var _updater: Updater
+var _update_panel: UpdatePanel
 var _controls_panel: ControlsPanel
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
@@ -149,6 +153,13 @@ func _ready() -> void:
 	_bug_panel = BugPanel.new()
 	_bug_panel.facts = _bug_facts
 	add_child(_bug_panel)
+	_updater = Updater.new()
+	add_child(_updater)
+	_update_panel = UpdatePanel.new()
+	add_child(_update_panel)
+	_update_panel.setup(_updater)
+	_updater.found.connect(_on_update_found)
+	_updater.finished.connect(_on_updated)
 	_controls_panel = ControlsPanel.new()
 	add_child(_controls_panel)
 	_controls_panel.closed.connect(_on_controls_closed)
@@ -210,6 +221,9 @@ func _ready() -> void:
 			join_game(LobbyScreen.load_prefs().name, target[0], port, code)
 	elif ask_mode:
 		_show_menu(seed_value)
+		if _keep_saves and _updater.usable():
+			_updater.clean()
+			_updater.look()
 		if crashed:
 			_bug_panel.open(true)
 	else:
@@ -246,7 +260,7 @@ func _show_menu(seed_value: int) -> void:
 			_next_language)
 	_menu.dress_options()
 	_menu.cover([_challenge_panel, _wardrobe, _sound_panel, _controls_panel, _settings_panel,
-			_bug_panel]
+			_bug_panel, _update_panel]
 			as Array[CanvasLayer])
 	_menu.backdrop.apply_quality(quality)
 	if first_time:
@@ -708,6 +722,19 @@ func _on_settings_changed(chosen: Dictionary) -> void:
 
 func _show_sound() -> void:
 	_sound_panel.open(_sound.values)
+
+
+## Proposée à l'écran de départ seulement : jamais par-dessus une partie ou une salle.
+func _on_update_found(update: Dictionary) -> void:
+	if _menu != null and not _bug_panel.visible:
+		_update_panel.open(update)
+
+
+## Le programme sur le disque a changé : ne plus rien y lire, repartir aussitôt.
+func _on_updated(problem: String) -> void:
+	if problem == "":
+		_updater.restart()
+		get_tree().quit()
 
 
 ## La partie en cours, pour un rapport de bogue : ni nom, ni adresse, ni code d'invitation.

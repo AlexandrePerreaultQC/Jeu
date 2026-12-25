@@ -8,6 +8,14 @@ const BugPanel := preload("res://src/ui/bug_panel.gd")
 const FOLDER := "user://essai_bogue"
 
 
+## _run attend des images : la fin est dite par quit().
+func _process(_delta: float) -> bool:
+	if not _started:
+		_started = true
+		_run()
+	return false
+
+
 func _run() -> void:
 	OS.add_logger(_errors)
 	_clean()
