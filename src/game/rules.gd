@@ -134,6 +134,7 @@ const SHIELD_LEAK: Array[float] = [1.0, 0.2, 0.1, 0.03]
 const SHIELD_DRAIN: Array[float] = [1.0, 0.7, 0.5, 0.35]
 
 const GATE_SURVIVORS := 10
+const MAX_PLAYERS_GATE := 50  ## partie pleine, pour laquelle valent les deux seuils de survivants
 const GATE_TIME := 1200.0
 ## Annonce anticipée de l'ouverture : à ce temps avant GATE_TIME, ou à ce nombre de vivants.
 const GATE_WARNING_SECONDS := 60.0
@@ -502,6 +503,12 @@ static func nearest_pickup(pos: Vector3, items: Array, armor: int, supplies: Dic
 			best = dist
 			found = item
 	return found
+
+
+## Survivants qui font ouvrir le château, en proportion du nombre de joueurs au départ
+## (10 sur 50) : une petite partie ne commence pas portes ouvertes. 0 : seul le temps compte.
+static func gate_survivors(settings := {}) -> int:
+	return mini(GATE_SURVIVORS, int(int(settings.get("players", MAX_PLAYERS_GATE)) * GATE_SURVIVORS / MAX_PLAYERS_GATE))
 
 
 ## État de la brume. gate_time : instant de l'ouverture, ou -1 si les portes sont fermées.

@@ -828,7 +828,8 @@ func _update_banner(delta: float) -> void:
 	if training: # ni survivants à compter, ni château qui s'ouvre
 		return
 	if not _warned and not _client.gates_open:
-		if _client.alive <= Rules.GATE_WARNING_SURVIVORS:
+		var survivors := Rules.gate_survivors(_client.settings)
+		if survivors > 0 and _client.alive <= survivors + Rules.GATE_WARNING_SURVIVORS - Rules.GATE_SURVIVORS:
 			_warned = true
 			_show_banner("Plus que %d survivants : le château va s'ouvrir" % _client.alive)
 		elif _client.time >= Rules.gate_after(_client.settings) - Rules.GATE_WARNING_SECONDS:
@@ -1119,8 +1120,11 @@ func _update_status(p: Vector3) -> void:
 		_gates_label.text = "Portes du château : OUVERTES"
 		_gates_label.add_theme_color_override("font_color", GOLD)
 	else:
-		_gates_label.text = "Portes fermées — ouverture à %d survivants ou à %s de jeu" \
-				% [Rules.GATE_SURVIVORS, _clock(Rules.gate_after(_client.settings))]
+		var survivors := Rules.gate_survivors(_client.settings)
+		var when := "%s de jeu" % _clock(Rules.gate_after(_client.settings))
+		if survivors > 0:
+			when = "%d survivants ou à %s" % [survivors, when]
+		_gates_label.text = "Portes fermées — ouverture à " + when
 
 
 func _update_gear(me: Dictionary) -> void:

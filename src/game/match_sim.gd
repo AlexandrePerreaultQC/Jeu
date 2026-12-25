@@ -320,7 +320,7 @@ func _sky_now() -> Dictionary:
 
 func _check_gates() -> void:
 	if winner_id == 0 and gate_time < 0.0 \
-			and (alive_count <= Rules.GATE_SURVIVORS or time >= Rules.gate_after(data.settings) - 0.001):
+			and (alive_count <= Rules.gate_survivors(data.settings) or time >= Rules.gate_after(data.settings) - 0.001):
 		gate_time = time
 		ground.gates_open = true
 		events.append({"t": "gates"})
