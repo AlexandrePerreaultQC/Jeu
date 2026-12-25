@@ -57,6 +57,7 @@ Ajouts du 2026-12-22 (après-midi) :
 Ajout suivant :
 
 - **Mode Duo avec un allié** (fait, voir `duo.md` ; reste le salon pour jouer à deux humains, étape 5).
+- **Équipes de 3, 4, 6 et 8, jetons d'âmes et résurrection à l'église** (fait, voir `equipes.md`).
 - **Maisons pas toutes pareilles** (fait, voir `monde.md`) : longues, en L, à étage, en L à étage, et de grandes demeures à cour dans les hautes villes ; on entre partout.
 - **Taverne, musicien et luth** (fait, voir `musique.md` ; les airs restent à juger à l'oreille).
 

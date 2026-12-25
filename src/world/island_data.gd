@@ -48,6 +48,7 @@ var trees: Array[Dictionary] = []      ## {kind, pos: Vector3, rot, scale}
 var bushes: Array[Dictionary] = []     ## {pos: Vector3, rot, scale} ; on s'y cache, sans collision
 var grass: Array[Dictionary] = []      ## hautes herbes {pos, rot, scale} ; on s'y cache accroupi
 var spawns := PackedVector3Array()
+var churches: Array[Dictionary] = [] ## {pos, y, rot, altar: Vector2 (parvis), village} (church_plan.gd)
 
 
 func index_at(x: float, z: float) -> int:

@@ -14,7 +14,7 @@ const MOUNT_HOLD := 0.8
 static func can_pick(me: Dictionary, items: Array, pos: Vector3) -> bool:
 	if me.is_empty() or me.get("mount", "") != "":
 		return false
-	if not me.get("chest_near", {}).is_empty():
+	if me.get("church", "") == "ready" or not me.get("chest_near", {}).is_empty():
 		return true
 	return not Rules.nearest_pickup(pos, items, me.armor, me.get("supplies", {}), me.arrows,
 			me.get("shield", 0), me.get("boots", 0)).is_empty()

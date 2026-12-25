@@ -68,6 +68,8 @@ func setup(info: Dictionary) -> void:
 			body.scale = Vector3.ONE * (1.0 if amount < 2 else 1.2)
 		"potion":
 			body = _instance(_potion_mesh())
+		"soul":
+			body = _instance(_soul_mesh())
 		"shield":
 			body = _instance(shield_mesh(amount))
 			body.scale = Vector3.ONE * 1.1
@@ -85,7 +87,7 @@ func tier() -> int:
 			return clampi(amount, 1, 3)
 		"bandage":
 			return 1
-		"potion":
+		"potion", "soul":
 			return 2
 		"shield":
 			return clampi(amount, 1, 3)
@@ -416,6 +418,20 @@ static func _potion_mesh() -> ArrayMesh:
 	mb.box(id, Vector3(-0.09, 0.28, -0.08), Vector3(0.09, 0.37, 0.08), WOOD)
 	_cache["potion"] = mb.mesh(material())
 	return _cache["potion"]
+
+
+## Une petite flamme d'âme, blanche, qui luit même la nuit.
+static func _soul_mesh() -> ArrayMesh:
+	if _cache.has("soul"):
+		return _cache["soul"]
+	var mb := MeshBuilder.new()
+	mb.blob(Vector3.ZERO, Vector3(0.2, 0.2, 0.2), Color(0.95, 0.98, 1.0))
+	mb.cone(Transform3D.IDENTITY, Vector3(0, 0.12, 0), 0.14, 0.0, 0.34, 6, Color(0.70, 0.88, 1.0))
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.vertex_color_use_as_albedo = true
+	_cache["soul"] = mb.mesh(glow)
+	return _cache["soul"]
 
 
 static func _arrows_mesh() -> ArrayMesh:

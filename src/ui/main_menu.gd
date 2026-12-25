@@ -83,21 +83,35 @@ func setup(entries: Array, friends: Array, extras: Array) -> void:
 	var holder: BoxContainer = modes.buttons.values()[0].get_parent()
 	holder.add_theme_constant_override("separation", 9)
 	var number := 1
+	var line: Control = null ## la rangée des équipes de 3 et plus
+	var plain := 0           ## modes à bouton entier
 	for key: String in modes.buttons:
 		var button: Button = modes.buttons[key]
 		var first := number == 1
+		var compact: bool = Rules.MODES.get(key, {}).get("compact", false)
 		if first:
 			button.text = "JOUER"
+		elif compact:
+			line = button.get_parent()
+			button.text = str(Rules.MODES[key].short)
+			button.tooltip_text = "Équipes : touche %d" % number
 		elif Rules.MODES.has(key):
 			button.text = "Jouer en " + str(Rules.MODES[key].name).to_lower()
 		else:
 			button.text = button.text.get_slice(" · ", 1)
-		_dress(button, str(number), first)
+		var size := button.custom_minimum_size
+		_dress(button, "" if compact else str(number), first)
+		if compact:
+			button.custom_minimum_size = Vector2(size.x, HEIGHT)
+			button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		plain += int(Rules.MODES.has(key) and not compact)
 		number += 1
 	_first.main = modes.buttons.values()[0]
-	# « Jouer avec des amis » après les modes de Rules, avant l'entraînement.
+	# Les équipes après les modes, puis « Jouer avec des amis », avant l'entraînement.
+	if line != null:
+		holder.move_child(line, plain)
 	var with_friends := _button(holder, "Jouer avec des amis", "", show_page.bind("friends"))
-	holder.move_child(with_friends, Rules.MODES.size())
+	holder.move_child(with_friends, plain + int(line != null))
 	for entry: Array in entries:
 		_button(page, entry[0], entry[1], entry[2])
 	_button(page, "Options d'affichage et son", "", show_page.bind("options"))
