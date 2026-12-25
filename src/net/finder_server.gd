@@ -172,6 +172,17 @@ func _note_activity(client: Dictionary, msg: Dictionary) -> void:
 			acted = true
 		if typeof(pos) == TYPE_VECTOR3 and (acted or not client.has("acted_pos")):
 			client.acted_pos = pos
+		# Guetter compte aussi : tourner la visée, s'accroupir ou se relever.
+		var aim: Variant = msg.get("aim")
+		if typeof(aim) == TYPE_VECTOR3:
+			var turned: bool = aim.angle_to(client.get("acted_aim", aim)) > FinderRules.IDLE_AIM_RAD
+			if turned or not client.has("acted_aim"):
+				client.acted_aim = aim
+			acted = acted or turned
+		var crouch: Variant = msg.get("crouch")
+		if typeof(crouch) == TYPE_BOOL:
+			acted = acted or crouch != client.get("acted_crouch", false)
+			client.acted_crouch = crouch
 	if acted:
 		client.acted_at = _now
 
@@ -331,16 +342,16 @@ func _place(party: Array) -> bool:
 			continue
 		if best == null or room.peers.size() > best.peers.size():
 			best = room
-	# Une même adresse ne peut pas accaparer toutes les salles.
-	var limit := FinderRules.ROOMS_PER_ADDRESS
-	if rooms.size() + int(best == null) >= max_rooms:
-		limit = FinderRules.ROOMS_PER_ADDRESS_FULL
-	for member: int in party:
-		var mine := rooms.filter(func(r: Dictionary) -> bool: return r != best \
-				and r.peers.any(func(p: int) -> bool: return clients[p].address == clients[member].address))
-		if mine.size() >= limit:
-			return false
 	if best == null:
+		# Une même adresse ne peut pas ouvrir toutes les salles.
+		var limit := FinderRules.ROOMS_PER_ADDRESS
+		if rooms.size() + 1 >= max_rooms:
+			limit = FinderRules.ROOMS_PER_ADDRESS_FULL
+		for member: int in party:
+			var mine := rooms.filter(func(r: Dictionary) -> bool: return r.peers.any(
+					func(p: int) -> bool: return clients[p].address == clients[member].address))
+			if mine.size() >= limit:
+				return false
 		if rooms.size() >= max_rooms and not _reclaim():
 			return false
 		best = {"mode": mode, "state": State.WAITING, "peers": [], "bots": [], "parties": [],
@@ -378,12 +389,22 @@ func _can_leave(peer: int) -> bool:
 	return sim.winner_id != 0 or not sim.fighters[client.fighter - 1].alive
 
 
+## Mort ou vainqueur depuis moins que la durée de l'écran de fin : il le regarde encore.
+func _sees_end(peer: int) -> bool:
+	if not _can_leave(peer):
+		return false
+	var client: Dictionary = clients[peer]
+	if client.get("out_at", 0) == 0:
+		client.out_at = _now
+	return _now - client.out_at < NetRules.END_SECONDS * 1000.0
+
+
 ## Serveur plein et des gens attendent : ferme une partie où aucun humain ne joue encore.
 func _reclaim() -> bool:
 	for room: Dictionary in rooms:
 		if room.state != State.PLAYING or room.peers.any(func(p: int) -> bool:
-				return not _can_leave(p) and (_now - maxi(clients[p].get("acted_at", 0),
-						room.since)) / 1000.0 < idle_match):
+				return _sees_end(p) or (not _can_leave(p) and (_now - maxi(
+						clients[p].get("acted_at", 0), room.since)) / 1000.0 < idle_match)):
 			continue
 		var left: Array = room.peers.duplicate()
 		_finish(room)
@@ -534,6 +555,7 @@ func _begin(room: Dictionary, game: RefCounted) -> void:
 	var taken: Array = []
 	for peer: int in room.peers:
 		taken.append(clients[peer].fighter)
+		clients[peer].out_at = 0
 	for id: int in game.seats:
 		if not id in taken: # parti pendant la préparation
 			game.sim.drop_human(id)
@@ -678,6 +700,8 @@ func tick_matches() -> void:
 			_send_match(room)
 			if sim.winner_id != 0:
 				room.end_left -= Rules.TICK
+		for peer: int in room.peers:
+			_sees_end(peer) # date la mort ou la victoire
 		if room.end_left <= 0.0 or (_now - room.since) / 1000.0 > FinderRules.MATCH_MAX_S:
 			_finish(room)
 	if _peer != null:

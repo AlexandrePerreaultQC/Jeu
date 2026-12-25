@@ -308,6 +308,22 @@ func _rules() -> void:
 			"ménage", 30000)
 	_server.idle_match = FinderRules.IDLE_MATCH_S
 
+	await _full_server()
+
+	# Guetter (visée, accroupissement) est une activité ; ne toucher à rien n'en est pas une.
+	var watch := {}
+	var still := {"k": "move", "dir": Vector3.ZERO, "pos": Vector3.ZERO, "aim": Vector3.FORWARD,
+			"crouch": false}
+	_server._note_activity(watch, still)
+	_server._note_activity(watch, still)
+	_check(not watch.has("acted_at"), "immobile compté comme actif")
+	_server._note_activity(watch, still.merged({"aim": Vector3.RIGHT}, true))
+	_check(watch.has("acted_at"), "visée ignorée")
+	watch.erase("acted_at")
+	_server._note_activity(watch, still.merged({"aim": Vector3.RIGHT, "crouch": true}, true))
+	_check(watch.has("acted_at"), "accroupissement ignoré")
+	_check(FinderRules.IDLE_MATCH_S >= 180.0, "délai d'inactivité trop court")
+
 	# Les tables par adresse sont purgées.
 	_server._bad["10.1.1.1"] = {"count": 3, "until": 0}
 	_server._connects["10.1.1.1"] = {"count": 3, "until": 0}
@@ -316,6 +332,57 @@ func _rules() -> void:
 	await _spin(100)
 	_check(not _server._bad.has("10.1.1.1") and not _server._connects.has("10.1.1.1")
 			and not _server._buckets.has("10.1.1.1"), "tables non purgées")
+
+
+func _full_server() -> void:
+	_server.settings.players = 4
+	_server.max_rooms = 2
+	_server.bots_after = 0.0
+	_server.start_after = 0.0
+	var a := _connect("Proche1")
+	await _wait(func() -> bool: return a.state == "home", "accueil", 8000)
+	_named("Proche1").address = "10.0.1.1"
+	a.search("solo")
+	await _wait(func() -> bool: return (_named("Proche1").room != null
+			and _named("Proche1").room.state == FinderServer.State.LOADING), "partie du proche")
+	var room: Dictionary = _named("Proche1").room
+	_named("Proche1").ready = true
+	await _wait(func() -> bool: return room.state == FinderServer.State.PLAYING, "en jeu", 8000)
+	# Un proche (même adresse) rejoint une salle d'attente ouverte par un autre.
+	_server.bots_after = 600.0
+	_server.start_after = 600.0
+	var other := _connect("Autre")
+	var b := _connect("Proche2")
+	await _wait(func() -> bool: return other.state == "home" and b.state == "home", "accueil", 8000)
+	_named("Autre").address = "10.0.1.2"
+	_named("Proche2").address = "10.0.1.1"
+	other.search("solo")
+	await _wait(func() -> bool: return _named("Autre").room != null, "salle ouverte", 5000)
+	b.search("solo")
+	await _spin(500)
+	_check(_named("Proche2").room != null and _named("Proche2").room == _named("Autre").room,
+			"proche refusé d'une salle d'attente")
+	_drop(other)
+	_drop(b)
+	await _wait(func() -> bool: return _server.rooms.size() == 1, "salle vide retirée", 5000)
+	# Serveur plein : l'écran de fin du mort n'est pas coupé tout de suite.
+	_server.max_rooms = 1
+	var sim: RefCounted = room.game.sim
+	sim._die(sim.fighters[_named("Proche1").fighter - 1], 0, "mist")
+	sim.alive_count -= 1
+	room.end_left = 1000.0
+	var late := _connect("Suivant")
+	await _wait(func() -> bool: return late.state == "home", "accueil", 8000)
+	_named("Suivant").address = "10.0.1.3"
+	late.search("solo")
+	await _spin(1000)
+	_check(late.state == "queued" and room in _server.rooms, "écran de fin coupé")
+	_named("Proche1").out_at -= int(NetRules.END_SECONDS * 1000.0)
+	await _wait(func() -> bool: return not room in _server.rooms, "salle libérée après la fin", 5000)
+	for client: RefCounted in _extra.duplicate():
+		_drop(client)
+	await _wait(func() -> bool: return _server.clients.is_empty() and _server.rooms.is_empty(),
+			"ménage", 30000)
 
 
 func _hostile() -> void:
