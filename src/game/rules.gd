@@ -270,9 +270,10 @@ const FINALE: Array[Array] = [
 ## l'équipe porte la tenue de son premier membre. L'ordre des entrées (les compacts en
 ## dernier) donne les touches 1, 2…
 const MODES := {
-	"solo": {"name": "Solo", "short": "Solo", "team_size": 1, "left": "Survivants", "team": "combattant"},
+	"solo": {"name": "Solo", "short": "Solo", "team_size": 1, "left": "Survivants", "team": "combattant",
+			"finder": true},
 	"duo": {"name": "Duo avec un allié", "short": "Duo", "team_size": 2, "left": "Duos restants",
-			"team": "duo"},
+			"team": "duo", "finder": true},
 	"trio": {"name": "Équipes de 3", "short": "Par 3", "team_size": 3, "left": "Équipes restantes",
 			"team": "trio", "compact": true, "uniform": true},
 	"quad": {"name": "Équipes de 4", "short": "Par 4", "team_size": 4, "left": "Équipes restantes",
@@ -282,6 +283,8 @@ const MODES := {
 	"eight": {"name": "Équipes de 8", "short": "Par 8", "team_size": 8, "left": "Équipes restantes",
 			"team": "octuor", "compact": true, "uniform": true},
 }
+## « finder » : proposé par la recherche de parties en ligne (finder_server.gd ne sait pas encore
+## placer les équipes dont la taille ne divise pas le nombre de joueurs).
 const DEFAULT_MODE := "solo"
 const ALLY_COLOR := Color(1.0, 0.36, 0.74) ## rose vif, lisible sur l'herbe, le sable et le ciel
 
