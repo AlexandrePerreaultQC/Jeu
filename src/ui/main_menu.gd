@@ -54,7 +54,7 @@ func _init() -> void:
 	column.add_theme_constant_override("separation", 18)
 	column.custom_minimum_size.x = WIDTH
 	margin.add_child(column)
-	_build_title(column)
+	column.add_child(title())
 	for name: String in ["main", "friends", "options"]:
 		var page := VBoxContainer.new()
 		page.add_theme_constant_override("separation", 9)
@@ -281,10 +281,10 @@ func _build_shade() -> void:
 	_root.add_child(shade)
 
 
-func _build_title(parent: Control) -> void:
-	var title := VBoxContainer.new()
-	title.add_theme_constant_override("separation", -8)
-	parent.add_child(title)
+## Le titre du jeu, aussi pour la vidéo d'intro (intro.gd).
+static func title(size := 1.0) -> VBoxContainer:
+	var made := VBoxContainer.new()
+	made.add_theme_constant_override("separation", -8)
 	for line: Array in [["BATTLE ROYALE", 66, MenuTheme.TEXT, 2], ["SUR L'ÎLE", 46, MenuTheme.GOLD, 12]]:
 		var font := FontVariation.new()
 		font.base_font = ThemeDB.fallback_font
@@ -293,10 +293,11 @@ func _build_title(parent: Control) -> void:
 		var label := Label.new()
 		label.text = line[0]
 		label.add_theme_font_override("font", font)
-		label.add_theme_font_size_override("font_size", line[1])
+		label.add_theme_font_size_override("font_size", roundi(line[1] * size))
 		label.add_theme_color_override("font_color", line[2])
 		label.add_theme_color_override("font_outline_color", MenuTheme.INK)
 		label.add_theme_constant_override("outline_size", 10)
 		label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
 		label.add_theme_constant_override("shadow_offset_y", 7)
-		title.add_child(label)
+		made.add_child(label)
+	return made
