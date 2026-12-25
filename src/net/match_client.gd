@@ -6,6 +6,8 @@ const Rules := preload("res://src/game/rules.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Tracks := preload("res://src/game/tracks.gd")
+const Language := preload("res://src/text/language.gd")
+const Names := preload("res://src/net/names.gd")
 
 const TRACKS_KEPT := 1500 ## au plus, les plus récentes
 
@@ -176,10 +178,11 @@ func _read(msg: Dictionary) -> void:
 		"looks":
 			looks.merge(msg.all, true)
 		"names":
-			names.merge(msg.all, true)
+			for id: Variant in msg.all:
+				names[id] = Names.shown(msg.all[id])
 		"left":
 			names.erase(msg.id)
-			fighter_left.emit(msg.id, msg.name)
+			fighter_left.emit(msg.id, Names.shown(msg.name))
 		"fix":
 			fix_pos = msg.pos
 			_move = {} # la position en attente est périmée
@@ -262,7 +265,7 @@ func won() -> bool:
 
 ## « Alix » pour un joueur, sinon « combattant 7 ».
 func title(id: int) -> String:
-	return names[id] if names.has(id) else "combattant %d" % id
+	return names[id] if names.has(id) else Language.t("combattant %d") % id
 
 
 ## « Un loup », ou "" si ce numéro est celui d'un combattant.

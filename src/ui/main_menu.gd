@@ -9,6 +9,7 @@ const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Backdrop := preload("res://src/ui/menu_backdrop.gd")
 const Rules := preload("res://src/game/rules.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
+const Language := preload("res://src/text/language.gd")
 
 signal chosen(mode: String)
 signal hovered ## la sélection change : petit son
@@ -62,7 +63,7 @@ func _init() -> void:
 		_pages[name] = page
 	options = _pages.options
 	var version := Label.new()
-	version.text = "Version %s · réseau %d" % [
+	version.text = Language.t("Version %s · réseau %d") % [
 			ProjectSettings.get_setting("application/config/version", "0"), NetRules.PROTOCOL]
 	version.add_theme_font_size_override("font_size", 16)
 	version.add_theme_color_override("font_color", MenuTheme.FADED)
@@ -89,7 +90,7 @@ func setup(entries: Array, friends: Array, extras: Array) -> void:
 		if first:
 			button.text = "JOUER"
 		elif Rules.MODES.has(key):
-			button.text = "Jouer en " + str(Rules.MODES[key].name).to_lower()
+			button.text = Language.t("Jouer en %s") % Language.t(Rules.MODES[key].name).to_lower()
 		else:
 			button.text = button.text.get_slice(" · ", 1)
 		_dress(button, str(number), first)

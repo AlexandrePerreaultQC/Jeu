@@ -3,6 +3,7 @@ extends RefCounted
 ## événements et l'état de la partie, réussite, passage à la suivante. Les leçons sont
 ## dans lessons.gd. Une condition nouvelle : un cas de plus dans _measure().
 
+const Language := preload("res://src/text/language.gd")
 const Lessons := preload("res://src/training/lessons.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
@@ -285,14 +286,15 @@ func state(sim: RefCounted) -> Dictionary:
 	var data := lesson()
 	var goals: Array = []
 	for k in data.goals.size():
-		goals.append([data.goals[k][2], _progress[k], data.goals[k][1]])
-	var line := note
+		goals.append([Language.t(data.goals[k][2]), _progress[k], data.goals[k][1]])
+	var line := Language.t(note)
 	var guard: Fighter = _actors.get("villager")
 	if _fled and guard != null and _done_at < 0.0:
-		line = "Recherché ! Garde à %d m (au moins %d)." % [
+		line = Language.t("Recherché ! Garde à %d m (au moins %d).") % [
 				roundi(sim.fighters[ME - 1].pos.distance_to(guard.pos)), roundi(Lessons.ESCAPE_GAP)]
 	return {"finished": false, "index": index, "count": list.size(), "key": data.key,
-			"title": data.title, "text": data.text, "keys": data.keys, "goals": goals,
+			"title": Language.t(data.title), "text": Language.t(data.text),
+			"keys": Language.t(data.keys), "goals": goals,
 			"done": _done_at >= 0.0, "successes": successes, "note": line, "mark": _mark(sim)}
 
 

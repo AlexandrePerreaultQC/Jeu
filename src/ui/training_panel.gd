@@ -3,6 +3,7 @@ extends CanvasLayer
 ## vers ce qu'il faut atteindre, et le message de fin. Lit la leçon sur le serveur local ;
 ## ne demande que passer, revenir, recommencer ou partir.
 
+const Language := preload("res://src/text/language.gd")
 const Controls := preload("res://src/player/controls.gd")
 const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
@@ -176,7 +177,7 @@ func _show_buttons() -> void:
 		return
 	_controls_seen = Controls.revision
 	for entry: Array in _keyed:
-		(entry[0] as Button).text = Controls.fill(entry[1])
+		(entry[0] as Button).text = Controls.fill(Language.t(entry[1]))
 
 
 func _skip() -> void:
@@ -217,18 +218,18 @@ func _process(_delta: float) -> void:
 	_marker.queue_redraw()
 	if finished:
 		return
-	_count.text = "Leçon %d sur %d" % [_state.index + 1, _state.count]
-	_title.text = _state.title
-	_text.text = String(_state.text).replace("\n", " ")
-	_keys.text = "Touches : " + Controls.fill(_state.keys)
+	_count.text = Language.t("Leçon %d sur %d") % [_state.index + 1, _state.count]
+	_title.text = Language.t(_state.title)
+	_text.text = Language.t(_state.text).replace("\n", " ")
+	_keys.text = Language.t("Touches : ") + Controls.fill(Language.t(_state.keys))
 	_show_buttons()
 	var lines := PackedStringArray()
 	for goal: Array in _state.goals:
 		var reached: bool = goal[1] >= float(goal[2]) - 0.001
-		lines.append("%s %s : %d / %d" % ["✔" if reached else "•", goal[0],
+		lines.append(Language.t("%s %s : %d / %d") % ["✔" if reached else "•", Language.t(goal[0]),
 				floori(goal[1] + 0.001), ceili(goal[2])])
 	_goals.text = "\n".join(lines)
-	_note.text = _state.note
+	_note.text = Language.t(_state.note)
 	_note.visible = _state.note != ""
 	_style.border_color = DONE if _state.done else Color(GOLD, 0.35)
 	_panel.reset_size() # le panneau se resserre quand le texte raccourcit

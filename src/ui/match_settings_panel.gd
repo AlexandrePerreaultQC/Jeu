@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
+const Language := preload("res://src/text/language.gd")
 
 signal changed(settings: Dictionary)
 signal closed
@@ -70,7 +71,7 @@ func open(settings: Dictionary) -> void:
 	values = MatchSettings.clean(settings)
 	for key: String in controls:
 		_show_value(key)
-	_file_line.text = "" if path == "" else "Fichier (modifiable à la main) : " \
+	_file_line.text = "" if path == "" else Language.t("Fichier (modifiable à la main) : ") \
 			+ ProjectSettings.globalize_path(path)
 	visible = true
 
@@ -107,7 +108,7 @@ func _add_row(grid: GridContainer, entry: Dictionary) -> void:
 	if entry.has("choices"):
 		var list := OptionButton.new()
 		for choice: String in entry.choices:
-			list.add_item(choice)
+			list.add_item(Language.t(choice))
 		list.custom_minimum_size.x = 220
 		list.focus_mode = Control.FOCUS_NONE
 		list.item_selected.connect(func(index: int) -> void: _set_value(key, index))
@@ -124,8 +125,8 @@ func _add_row(grid: GridContainer, entry: Dictionary) -> void:
 		slider.value_changed.connect(func(value: float) -> void: _set_value(key, roundi(value)))
 		row.add_child(slider)
 		controls[key] = slider
-	_label(row, "%s %s" % [entry.help, "" if entry.has("choices")
-			else "(%d à %d)" % [entry.min, entry.max]], 14, FADED)
+	_label(row, "%s %s" % [Language.t(entry.help), "" if entry.has("choices")
+			else Language.t("(%d à %d)") % [entry.min, entry.max]], 14, FADED)
 
 
 func _set_value(key: String, value: int) -> void:
@@ -144,12 +145,12 @@ func _show_value(key: String) -> void:
 	(control as HSlider).set_value_no_signal(values[key])
 	for entry in MatchSettings.SETTINGS:
 		if entry.key == key:
-			_labels[key].text = "%d%s" % [values[key], entry.unit]
+			_labels[key].text = "%d%s" % [values[key], Language.t(entry.unit)]
 
 
 func _keep() -> void:
 	if path != "" and not MatchSettings.save(values, path):
-		_file_line.text = "Impossible d'écrire " + ProjectSettings.globalize_path(path)
+		_file_line.text = Language.t("Impossible d'écrire ") + ProjectSettings.globalize_path(path)
 	changed.emit(values.duplicate())
 
 

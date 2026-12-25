@@ -3,6 +3,7 @@ extends "res://tests/run_tests.gd"
 ## godot --headless --path . -s tests/langue_test.gd
 
 const Language := preload("res://src/text/language.gd")
+const Characters := preload("res://src/dialogue/characters.gd") # prénoms : dans toutes les langues
 const MainMenu := preload("res://src/ui/main_menu.gd")
 
 const TEMP := "user://langue_essai.json"
@@ -11,9 +12,19 @@ const SKIPPED_FOLDERS: Array[String] = ["res://src/text"]
 ## Fichiers sans aucun texte pour le joueur (journal du serveur, noms d'os ou de nœuds).
 const SKIPPED_FILES: Array[String] = ["res://src/net/server_main.gd"]
 ## Chaînes qui ressemblent à du texte mais que le joueur ne lit jamais.
-const NOT_SHOWN: Array[String] = []
+const NOT_SHOWN: Array[String] = [
+		"Langue / Language : ", "island_view.gd absent ou invalide : l'île n'est pas affichée.",
+		"Battle royale sur l'ile", "votre allié", "hôte", "Button", "Label", "Master", "Appoint",
+		"Vitres", "Halos", "Taches", "Torches", "Braseros", "Flammes", "Mer", "Riviere",
+		"Sillages", "Soleil", "Relief", "Eau", "Battant", "Vegetation", "Buissons",
+		"faune ajoutée", "Condition de leçon inconnue : "]
 ## Textes courts en minuscules, que la recherche ne reconnaît pas d'elle-même.
-const ALSO_SHOWN: Array[String] = []
+const ALSO_SHOWN: Array[String] = [
+		"J · Fermer", "O · Son", "O · Retour", "P · Personnaliser", "P · Retour",
+		"{restart} : rejouer", "{jump} : sauter",
+		"{attack} : attaquer\n{interact} : prendre, ouvrir", "Courir, galoper",
+		"S'accroupir (vol : descendre)", "Attaquer, tirer", "Bloquer, viser", "Ramasser, ouvrir",
+		"Verr. maj", "normal", "oui", "non"]
 
 
 func _run() -> void:
@@ -84,7 +95,7 @@ func _test_nothing_missing() -> void:
 			continue
 		var words := Language.table(key)
 		for text: String in texts:
-			if not words.has(text) and not text in NOT_SHOWN:
+			if not words.has(text) and not text in NOT_SHOWN and not text in Characters.NAMES:
 				_fail("%s : sans traduction (%s) : %s" % [key, texts[text], text.c_escape()])
 
 

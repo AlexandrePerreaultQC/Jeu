@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Challenges := preload("res://src/game/challenges.gd")
+const Language := preload("res://src/text/language.gd")
 
 const KEY := KEY_J           ## ouvre et ferme la liste
 const BUTTON_TEXT := "J · Défis"
@@ -121,7 +122,8 @@ func open(state: Dictionary) -> void:
 		card.title.add_theme_color_override("font_color", GOLD if finished else TEXT)
 		card.progress.add_theme_color_override("font_color", GOLD if finished else FADED)
 		card.progress.text = Challenges.progress_text(state, key)
-	_count.text = "%d accompli%s sur %d" % [done, "s" if done > 1 else "", _cards.size()]
+	_count.text = (Language.t("%d accomplis sur %d") if done > 1
+			else Language.t("%d accompli sur %d")) % [done, _cards.size()]
 	_scroll.scroll_vertical = 0
 	visible = true
 	get_parent().move_child(self, -1) # reçoit les touches avant le reste

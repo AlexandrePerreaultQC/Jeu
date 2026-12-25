@@ -7,6 +7,7 @@ const SPAN := 180.0          ## degrés visibles d'un bord à l'autre
 const TICK_STEP := 15
 const NAMES := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
 const Rules := preload("res://src/game/rules.gd")
+const Language := preload("res://src/text/language.gd")
 const BACK := Color(0.06, 0.08, 0.11, 0.6)
 const TEXT := Color(0.96, 0.95, 0.90)
 const NORTH := Color(1.0, 0.45, 0.35)
@@ -67,7 +68,7 @@ func _draw() -> void:
 		if x < 8.0 or x > size.x - 8.0:
 			continue
 		if NAMES.has(angle):
-			_write(NAMES[angle], x, 22.0, 20 if angle % 90 == 0 else 14, NORTH if angle == 0 else TEXT)
+			_write(String(NAMES[angle]).replace("O", Language.t("Ouest").left(1)), x, 22.0, 20 if angle % 90 == 0 else 14, NORTH if angle == 0 else TEXT)
 		else:
 			draw_line(Vector2(x, 10), Vector2(x, 20), Color(TEXT, 0.6), 2.0)
 	# Le château : un losange, retenu au bord du bandeau quand il est derrière.
@@ -87,5 +88,5 @@ func _draw() -> void:
 	for angle in crowns:
 		var base := Vector2(clampf(x_of(angle), 10.0, size.x - 10.0), 11.0)
 		draw_crown(self, base, 1.0)
-	_write("Château %d m%s" % [distance, " (ouvert)" if opened else ""],
+	_write(Language.t("Château %d m%s") % [distance, Language.t(" (ouvert)") if opened else ""],
 			clampf(at.x, 70.0, size.x - 70.0), size.y + 16.0, 14, CASTLE)

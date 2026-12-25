@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Controls := preload("res://src/player/controls.gd")
+const Language := preload("res://src/text/language.gd")
 
 signal closed
 
@@ -69,7 +70,7 @@ func _ready() -> void:
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_theme_constant_override("separation", 20)
 	page.add_child(foot)
-	for spec: Array in [["Par défaut", restore], ["%s · Retour" % Controls.MENU_LABEL, close]]:
+	for spec: Array in [["Par défaut", restore], [Language.t("%s · Retour") % Controls.MENU_LABEL, close]]:
 		var button := _button(foot, spec[0], 22, spec[1])
 		button.custom_minimum_size = Vector2(260, 44)
 	_show_keys()
@@ -98,7 +99,7 @@ func _build_row(parent: Control, action: String) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	parent.add_child(row)
-	var name_label := _label(row, 18, TEXT, Controls.table()[action].name)
+	var name_label := _label(row, 18, TEXT, Controls.action_name(action))
 	name_label.custom_minimum_size.x = NAME_WIDTH
 	_names[action] = name_label
 	buttons[action] = []
@@ -133,7 +134,7 @@ func listen(action: String, slot: int) -> void:
 	_action = action
 	_slot = slot
 	_show_keys()
-	_say(WAITING % Controls.table()[action].name, GOLD)
+	_say(Language.t(WAITING) % Controls.action_name(action), GOLD)
 
 
 func restore() -> void:
@@ -156,8 +157,8 @@ func _assign(code: String) -> void:
 		return
 	var told := PackedStringArray()
 	for other in moved:
-		told.append("« %s » : %s" % [Controls.table()[other].name, Controls.labels(other)])
-	_say("%s était déjà prise. Maintenant, %s." % [Controls.code_name(code), ", ".join(told)],
+		told.append(Language.t("« %s » : %s") % [Controls.action_name(other), Controls.labels(other)])
+	_say(Language.t("%s était déjà prise. Maintenant, %s.") % [Controls.code_name(code), ", ".join(told)],
 			WARNING)
 
 

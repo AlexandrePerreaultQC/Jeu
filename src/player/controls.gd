@@ -13,6 +13,7 @@ const Rules := preload("res://src/game/rules.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
 const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const TalkSettings := preload("res://src/dialogue/talk_settings.gd")
+const Language := preload("res://src/text/language.gd")
 
 const PATH := "user://controls.json"
 const MAX_BYTES := 8192
@@ -97,11 +98,20 @@ static func table() -> Dictionary:
 				continue
 			var number := 0
 			for kind: String in Rules.CONSUMABLES:
-				_table[SUPPLY_PREFIX + kind] = {"group": "fight",
+				_table[SUPPLY_PREFIX + kind] = {"group": "fight", "supply": kind,
 						"name": "Soin : %s" % String(Rules.CONSUMABLES[kind].name).to_lower(),
 						"keys": [SUPPLY_FIRST_KEY + number]}
 				number += 1
 	return _table
+
+
+## Le nom d'une action dans la langue choisie. La table est bâtie avant le choix de la
+## langue : on traduit ici, à l'usage.
+static func action_name(action: String) -> String:
+	var entry: Dictionary = table()[action]
+	if entry.has("supply"):
+		return Language.t("Soin : %s") % Language.t(Rules.CONSUMABLES[entry.supply].name).to_lower()
+	return Language.t(entry.name)
 
 
 ## Les actions choisies par un chiffre, dans l'ordre : les deux armes puis les soins. Étal
@@ -340,17 +350,19 @@ static func code_name(code: String) -> String:
 	if code == "":
 		return "—"
 	if MOUSE_NAMES.has(code):
-		return MOUSE_NAMES[code]
+		return Language.t(MOUSE_NAMES[code])
 	var parts := code.split(":")
 	var key := parts[1].to_int()
 	if parts[0] == "k":
 		key = _printed(key)
-	var text: String = KEY_NAMES.get(key, OS.get_keycode_string(key))
+	var text: String = Language.t(KEY_NAMES[key]) if KEY_NAMES.has(key) \
+			else OS.get_keycode_string(key)
 	if parts.size() > 2:
 		var right := parts[2] == "2"
-		text += " droit" if right and key != KEY_SHIFT else (" droite" if right else " gauche")
 		if key == KEY_SHIFT:
-			text = "Maj droite" if right else "Maj gauche"
+			text = Language.t("Maj droite") if right else Language.t("Maj gauche")
+		else:
+			text = (Language.t("%s droit") if right else Language.t("%s gauche")) % text
 	return text
 
 
@@ -368,7 +380,7 @@ static func labels(action: String) -> String:
 	for code: String in _bindings[action]:
 		if code != "":
 			names.append(code_name(code))
-	return "—" if names.is_empty() else " ou ".join(names)
+	return "—" if names.is_empty() else Language.t(" ou ").join(names)
 
 
 ## Les quatre touches de marche : « Z Q S D ».

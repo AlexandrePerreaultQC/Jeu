@@ -23,6 +23,7 @@ const CONVOY_NEWS := {"start": "Un convoi richement chargé prend la route : voi
 		"looted": "Le convoi est tombé : son chargement est à terre"}
 const Controls := preload("res://src/player/controls.gd")
 const Interaction := preload("res://src/player/interaction.gd")
+const Language := preload("res://src/text/language.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
 const DROP_MARKS := {30: 7.0, 50: 5.0}
@@ -219,7 +220,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.convoy_attacked.connect(func() -> void:
 			_announce("Les gardes du convoi vous attaquent", THEFT))
 		client.fighter_left.connect(func(_id: int, who: String) -> void:
-			_announce("%s est parti : un bot prend sa place" % who, FADED))
+			_announce(Language.t("%s est parti : un bot prend sa place") % who, FADED))
 		client.fighter_blocked.connect(_on_blocked)
 		client.too_tired.connect(_on_tired)
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
@@ -477,7 +478,7 @@ func _build_end() -> void:
 	challenges.focus_mode = Control.FOCUS_NONE
 	challenges.pressed.connect(challenges_requested.emit)
 	buttons.add_child(challenges)
-	_centered(box, 26, GOLD).text = Controls.fill(replay_hint)
+	_centered(box, 26, GOLD).text = Controls.fill(Language.t(replay_hint))
 	if can_choose:
 		_centered(box, 20).text = "Ou changer de mode :"
 		var choice := ModeMenu.new()
@@ -664,40 +665,40 @@ static func camera_setback(camera: Camera3D, feet: Vector3) -> float:
 
 func _who(id: int) -> String:
 	if id == _client.my_id:
-		return "Vous"
+		return Language.t("Vous")
 	if _client.is_ally(id):
-		return "Votre allié"
+		return Language.t("Votre allié")
 	var creature := _client.creature_title(id)
 	if creature != "":
 		return creature
-	return _client.names.get(id, "Combattant %d" % id)
+	return _client.names.get(id, Language.t("Combattant %d") % id)
 
 
 ## Un combattant en complément : son nom, ou « le combattant 7 ».
 func _of(id: int) -> String:
-	return _client.names[id] if _client.names.has(id) else "le " + _client.title(id)
+	return _client.names[id] if _client.names.has(id) else Language.t("le combattant %d") % id
 
 
 func _cause_name(cause: String) -> String:
-	return Rules.cause(cause).get("name", cause)
+	return Language.t(Rules.cause(cause).get("name", cause))
 
 
 func _on_died(id: int, by: int, cause: String, rank: int) -> void:
 	var text: String
 	var color := TEXT
 	if cause == "mist" or by == 0:
-		text = "Vous avez péri dans la brume" if id == _client.my_id \
-				else "%s a péri dans la brume" % _who(id)
+		text = Language.t("Vous avez péri dans la brume") if id == _client.my_id \
+				else Language.t("%s a péri dans la brume") % _who(id)
 	elif id == _client.my_id:
-		text = "%s vous a éliminé (%s)" % [_who(by), _cause_name(cause)]
+		text = Language.t("%s vous a éliminé (%s)") % [_who(by), _cause_name(cause)]
 	elif by == _client.my_id:
-		text = "Vous avez éliminé %s (%s)" % [_of(id), _cause_name(cause)]
+		text = Language.t("Vous avez éliminé %s (%s)") % [_of(id), _cause_name(cause)]
 		color = GOLD
 	elif _client.is_ally(id):
-		text = "%s a éliminé votre allié (%s)" % [_who(by), _cause_name(cause)]
+		text = Language.t("%s a éliminé votre allié (%s)") % [_who(by), _cause_name(cause)]
 		color = DANGER
 	else:
-		text = "%s a éliminé %s (%s)" % [_who(by), _of(id), _cause_name(cause)]
+		text = Language.t("%s a éliminé %s (%s)") % [_who(by), _of(id), _cause_name(cause)]
 	if id == _client.my_id:
 		_death_rank = rank
 		_killer = text
@@ -732,12 +733,12 @@ func _on_heal_refused(why: String) -> void:
 
 ## Le texte du rappel : court ou complet.
 func _fill_help() -> void:
-	var text: String = HELP if _client == null \
+	var text: String = Language.t(HELP) if _client == null \
 			else match_help(restart_help)
 	if _client == null:
 		text = text % Controls.MENU_LABEL
 	if not _help_full:
-		text = HELP_SHORT % (WALK_SHORT if _client == null else MATCH_SHORT)
+		text = Language.t(HELP_SHORT) % Language.t(WALK_SHORT if _client == null else MATCH_SHORT)
 	_controls_seen = Controls.revision
 	_help.text = Controls.fill(text)
 	_help.add_theme_font_size_override("font_size", HELP_FULL_SIZE if _help_full else HELP_SHORT_SIZE)
@@ -750,10 +751,10 @@ static func match_help(restart := "{restart} : nouvelle partie") -> String:
 	var last := ""
 	for kind: String in Rules.CONSUMABLES:
 		last = Controls.label(Controls.SUPPLY_PREFIX + kind)
-		lines.append("%s : %s" % [last, String(Rules.CONSUMABLES[kind].name).to_lower()])
-	var supplies := "%s\n%s tenu + %s à %s : jeter" % [" — ".join(lines), Controls.label("drop"),
+		lines.append(Language.t("%s : %s") % [last, Language.t(Rules.CONSUMABLES[kind].name).to_lower()])
+	var supplies := Language.t("%s\n%s tenu + %s à %s : jeter") % [" — ".join(lines), Controls.label("drop"),
 			Controls.label("slot1"), last]
-	return Controls.fill(MATCH_HELP % [supplies, restart, Controls.MENU_LABEL])
+	return Controls.fill(Language.t(MATCH_HELP) % [supplies, Language.t(restart), Controls.MENU_LABEL])
 
 
 func _on_tired() -> void:
@@ -794,7 +795,8 @@ func _on_gates() -> void:
 	_announce("Les portes du château s'ouvrent !", GOLD)
 	_warned = true
 	# Sans appel de cor : l'ouverture des portes a son propre son (game_sounds.gd).
-	_show_banner("Les portes du château s'ouvrent !\n%s" % Catalog.CASTLE.announce, false)
+	_show_banner(Language.t("Les portes du château s'ouvrent !\n%s")
+			% Language.t(Catalog.CASTLE.announce), false)
 
 
 func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
@@ -819,7 +821,8 @@ static func din_hint(from: Vector3, to: Vector3, who: String) -> String:
 	if way.length() < DIN_NEAR:
 		return ""
 	var sector := posmod(roundi(atan2(way.x, -way.y) / (PI * 0.25)), 8)
-	return "On se bat contre %s %s, à %d m" % [who, DIN_WAYS[sector], roundi(way.length() / 10.0) * 10]
+	return Language.t("On se bat contre %s %s, à %d m") % [Language.t(who), Language.t(DIN_WAYS[sector]),
+			roundi(way.length() / 10.0) * 10]
 
 
 ## call : la faire sonner (signal banner_called).
@@ -847,7 +850,7 @@ func _on_crown(id: int, from: int) -> void:
 	elif id == 0:
 		_announce("La couronne a disparu" if from != _client.my_id else "Votre couronne est perdue", TEXT)
 	else:
-		_announce("%s prend la couronne" % _who(id), GOLD)
+		_announce(Language.t("%s prend la couronne") % _who(id), GOLD)
 
 
 ## Annonce anticipée, une seule fois : peu de temps ou peu de survivants avant l'ouverture.
@@ -858,10 +861,10 @@ func _update_banner(delta: float) -> void:
 		var survivors := Rules.gate_survivors(_client.settings)
 		if survivors > 0 and _client.alive <= survivors + Rules.GATE_WARNING_SURVIVORS - Rules.GATE_SURVIVORS:
 			_warned = true
-			_show_banner("Plus que %d survivants : le château va s'ouvrir" % _client.alive)
+			_show_banner(Language.t("Plus que %d survivants : le château va s'ouvrir") % _client.alive)
 		elif _client.time >= Rules.gate_after(_client.settings) - Rules.GATE_WARNING_SECONDS:
 			_warned = true
-			_show_banner("Le château s'ouvre dans %s" % _clock(Rules.gate_after(_client.settings) - _client.time))
+			_show_banner(Language.t("Le château s'ouvre dans %s") % _clock(Rules.gate_after(_client.settings) - _client.time))
 	_banner_time = maxf(_banner_time - delta, 0.0)
 	_banner.visible = _banner_time > 0.0
 	_banner.modulate.a = clampf(_banner_time, 0.0, 1.0)
@@ -897,13 +900,14 @@ func _show_end() -> void:
 		rank = 1 if won else _death_rank
 	if rank <= 0:
 		rank = (_client.alive if size == 1 else _client.teams) + 1
-	_end_title.text = "VICTOIRE" if won else "DÉFAITE"
+	_end_title.text = Language.t("VICTOIRE") if won else Language.t("DÉFAITE")
 	_end_title.add_theme_color_override("font_color", GOLD if won else DANGER)
 	var kills: int = _client.me.kills
-	var lines := "Rang %d sur %d — %d %s" % [rank, ceili(float(_client.fighter_count) / size), kills,
-			"élimination" if kills < 2 else "éliminations"]
+	var lines := Language.t("Rang %d sur %d — %d %s") % [rank,
+			ceili(float(_client.fighter_count) / size), kills,
+			Language.t("élimination") if _one(kills) else Language.t("éliminations")]
 	if won and not _client.me.alive:
-		lines += "\nVotre allié a remporté la partie pour vous deux"
+		lines += Language.t("\nVotre allié a remporté la partie pour vous deux")
 	if not won:
 		if _killer != "":
 			lines += "\n" + _killer
@@ -923,18 +927,24 @@ func _show_end() -> void:
 	_map_root.visible = false
 
 
+## Le singulier : « 0 élimination » en français, « 0 eliminations » en anglais.
+static func _one(count: int) -> bool:
+	return count == 1 or (count == 0 and Language.current == Language.DEFAULT)
+
+
 ## « Gagnant : combattant 7 », ou les membres de l'équipe gagnante.
 func _winners(size: int) -> String:
 	if size == 1 or _client.winner_team < 0:
-		return "Gagnant : %s" % _client.title(_client.winner_id)
+		return Language.t("Gagnant : %s") % _client.title(_client.winner_id)
 	var ids := PackedStringArray()
 	var named := PackedStringArray()
 	for id in range(_client.winner_team * size + 1, mini((_client.winner_team + 1) * size, _client.fighter_count) + 1):
 		ids.append(str(id))
 		named.append(_client.title(id))
-	if ids.size() > 0 and Array(named).any(func(n: String) -> bool: return not n.begins_with("combattant ")):
-		return "Gagnants : %s" % " et ".join(named)
-	return "Gagnants : le %s des combattants %s" % [Rules.MODES[_client.mode].team, " et ".join(ids)]
+	if Array(ids).any(func(id: String) -> bool: return _client.names.has(id.to_int())):
+		return Language.t("Gagnants : %s") % Language.t(" et ").join(named)
+	return Language.t("Gagnants : le %s des combattants %s") % [
+			Language.t(Rules.MODES[_client.mode].team), Language.t(" et ").join(ids)]
 
 
 ## Mort, et le serveur me fait regarder quelqu'un (l'allié, ou un autre à ma demande).
@@ -970,14 +980,14 @@ func _update_allies(p: Vector3) -> void:
 		var to: Vector3 = mate.pos - p
 		var held: String = mate.weapons[clampi(mate.slot, 0, 1)]
 		row.bar.value = mate.hp if mate.alive else 0.0
-		row.health.text = "Vie : %d / %d" % [ceili(mate.hp), roundi(Rules.MAX_HP)] if mate.alive \
-				else "à terre"
-		var line := "Allié — à %d m — %s" % [roundi(Vector2(to.x, to.z).length()),
-				Rules.WEAPONS[held if held != "" else "fists"].name]
+		row.health.text = Language.t("Vie : %d / %d") % [ceili(mate.hp), roundi(Rules.MAX_HP)] if mate.alive \
+				else Language.t("à terre")
+		var line := Language.t("Allié — à %d m — %s") % [roundi(Vector2(to.x, to.z).length()),
+				Language.t(Rules.WEAPONS[held if held != "" else "fists"].name)]
 		if not mate.alive:
-			line = "Allié — à terre"
+			line = Language.t("Allié — à terre")
 		elif not _client.me.alive:
-			line = "Allié — %s" % Rules.WEAPONS[held if held != "" else "fists"].name
+			line = Language.t("Allié — %s") % Language.t(Rules.WEAPONS[held if held != "" else "fists"].name)
 		row.title.text = line
 		row.title.add_theme_color_override("font_color", Rules.ALLY_COLOR if mate.alive else FADED)
 		if mate.alive and _client.me.alive:
@@ -1023,20 +1033,20 @@ func _process(delta: float) -> void:
 	# Le rappel s'efface après quelques secondes ; la carte ou F1 le font revenir.
 	_help.modulate.a = 1.0 if _map_root.visible or _help_full else clampf(HELP_SECONDS - _age, 0.0, 1.0)
 	var p := _player.global_position
-	var zone := _data.zone_name(p.x, p.z)
+	var zone := Language.t(_data.zone_name(p.x, p.z))
 	for lair in _data.lairs + _data.caves:
 		if Vector2(p.x, p.z).distance_to(lair.pos) < float(lair.clear):
-			zone = "%s — %s" % [lair.spec.name, zone]
+			zone = "%s — %s" % [Language.t(lair.spec.name), zone]
 	for place in _data.places: # le nom du lieu où l'on se trouve
 		var spec: Dictionary = PlaceCatalog.PLACES[place.kind]
 		if Vector2(p.x, p.z).distance_to(place.pos) < float(spec.clear):
-			zone = "%s — %s" % [spec.name, zone]
-	var text := "%s\nChâteau : %d m\nÎle n° %d" % [zone,
+			zone = "%s — %s" % [Language.t(spec.name), zone]
+	var text := Language.t("%s\nChâteau : %d m\nÎle n° %d") % [zone,
 			roundi(Vector2(p.x, p.z).length()), _data.seed_value]
 	if _player.flying:
-		text += "\nVol libre"
+		text += Language.t("\nVol libre")
 	elif _player.swimming:
-		text += "\nÀ la nage"
+		text += Language.t("\nÀ la nage")
 	_info.text = text
 	var camera := get_viewport().get_camera_3d()
 	var look := -camera.global_basis.z if camera != null \
@@ -1115,7 +1125,7 @@ static func _clock(seconds: float) -> String:
 
 func _update_status(p: Vector3) -> void:
 	_wanted_label.visible = _client.me.get("wanted", false)
-	_wanted_label.text = "RECHERCHÉ — sans nouveau crime, les gardes vous oublient dans %s" \
+	_wanted_label.text = Language.t("RECHERCHÉ — sans nouveau crime, les gardes vous oublient dans %s") \
 			% _clock(_client.me.get("wanted_left", 0.0))
 	for label: Label in [_status, _mist_label, _edge_label, _gates_label]:
 		label.visible = not training
@@ -1123,50 +1133,50 @@ func _update_status(p: Vector3) -> void:
 	if training:
 		return
 	var rules: Dictionary = Rules.MODES[_client.mode]
-	_status.text = "%s : %d    %s" % [rules.left,
+	_status.text = Language.t("%s : %d    %s") % [Language.t(rules.left),
 			_client.alive if rules.team_size == 1 else _client.teams, _clock(floorf(_client.time))]
 	var mist: Dictionary = _client.mist
 	var line: String
 	var truce := MatchSettings.value(_client.settings, "truce")
 	if _client.time < truce:
-		line = "Trêve : %d s — aucun dégât entre combattants" % ceili(truce - _client.time)
+		line = Language.t("Trêve : %d s — aucun dégât entre combattants") % ceili(truce - _client.time)
 	elif mist.shrinking:
-		line = "La brume avance — encore %s" % _clock(mist.left)
+		line = Language.t("La brume avance — encore %s") % _clock(mist.left)
 	elif mist.left > 0.0:
-		line = "Brume immobile — prochaine phase dans %s" % _clock(mist.left)
+		line = Language.t("Brume immobile — prochaine phase dans %s") % _clock(mist.left)
 	else:
-		line = "La brume a tout recouvert"
+		line = Language.t("La brume a tout recouvert")
 	_mist_label.text = line
 	var out: float = Vector2(p.x, p.z).length() - float(mist.radius)
 	if out > 0.0:
-		_edge_label.text = "DANS LA BRUME — zone sûre à %d m (%d PV/s)" % [ceili(out), roundi(mist.damage)]
+		_edge_label.text = Language.t("DANS LA BRUME — zone sûre à %d m (%d PV/s)") % [ceili(out), roundi(mist.damage)]
 		_edge_label.add_theme_color_override("font_color", DANGER)
 	else:
-		_edge_label.text = "Bord de la brume à %d m" % floori(-out)
+		_edge_label.text = Language.t("Bord de la brume à %d m") % floori(-out)
 		_edge_label.add_theme_color_override("font_color", TEXT)
 	if _client.gates_open:
-		_gates_label.text = "Portes du château : OUVERTES"
+		_gates_label.text = Language.t("Portes du château : OUVERTES")
 		_gates_label.add_theme_color_override("font_color", GOLD)
 	else:
 		var survivors := Rules.gate_survivors(_client.settings)
-		var when := "%s de jeu" % _clock(Rules.gate_after(_client.settings))
-		if survivors > 0:
-			when = "%d survivants ou à %s" % [survivors, when]
-		_gates_label.text = "Portes fermées — ouverture à " + when
+		var at := _clock(Rules.gate_after(_client.settings))
+		_gates_label.text = Language.t("Portes fermées — ouverture à %s de jeu") % at if survivors <= 0 \
+				else Language.t("Portes fermées — ouverture à %d survivants ou à %s de jeu") % [survivors, at]
 
 
 func _update_gear(me: Dictionary) -> void:
 	var hp: float = me.hp
 	_health_bar.max_value = Rules.MAX_HP
 	_health_bar.value = hp
-	_health_label.text = "Vie : %d / %d" % [ceili(hp), roundi(Rules.MAX_HP)]
+	_health_label.text = Language.t("Vie : %d / %d") % [ceili(hp), roundi(Rules.MAX_HP)]
 	var fill := HEALTH if hp > 50.0 else (Color(0.90, 0.62, 0.15) if hp > 25.0 else Color(0.85, 0.18, 0.12))
 	(_health_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = fill
 	var boots: int = me.get("boots", 0)
-	_boots_label.text = "Bottes : aucune" if boots <= 0 else "%s (+%d %% de vitesse)" \
-			% [Rules.BOOT_NAMES[clampi(boots, 1, 3)], roundi((Rules.boot_pace(boots) - 1.0) * 100.0)]
+	_boots_label.text = Language.t("Bottes : aucune") if boots <= 0 else Language.t("%s (+%d %% de vitesse)") \
+			% [Language.t(Rules.BOOT_NAMES[clampi(boots, 1, 3)]), roundi((Rules.boot_pace(boots) - 1.0) * 100.0)]
 	var armor: int = me.armor
-	_armor_label.text = "Armure : aucune" if armor <= 0 else "Armure : niveau %d (-%d %% de dégâts)" \
+	_armor_label.text = Language.t("Armure : aucune") if armor <= 0 \
+			else Language.t("Armure : niveau %d (-%d %% de dégâts)") \
 			% [armor, roundi((1.0 - Rules.ARMOR_FACTOR[clampi(armor, 0, 3)]) * 100.0)]
 	var weapons: Array = me.weapons
 	var shield: int = me.get("shield", 0)
@@ -1176,15 +1186,15 @@ func _update_gear(me: Dictionary) -> void:
 	for i in 2:
 		var held: String = weapons[i]
 		var active: bool = me.slot == i
-		var title: String = "%d · %s" % [i + 1, Rules.WEAPONS[held].name if held != "" else
-				("Poings" if active else "vide")]
+		var title: String = "%d · %s" % [i + 1, Language.t(Rules.WEAPONS[held].name) if held != "" else
+				(Language.t("Poings") if active else Language.t("vide"))]
 		if shield > 0 and (held != "" or active) \
 				and Rules.usable_shield(held if held != "" else "fists", shield) > 0:
-			title += "\n+ %s" % Rules.SHIELD_NAMES[shield]
+			title += "\n+ %s" % Language.t(Rules.SHIELD_NAMES[shield])
 			shield_shown = true
 		var waiting := not active and held != "" and stowed > 0.05
 		if waiting:
-			title += "\nprêt dans %s s" % ("%.1f" % stowed).replace(".", ",")
+			title += Language.t("\nprêt dans %s s") % Language.decimal(stowed)
 		_slot_labels[i].text = title
 		_slot_labels[i].add_theme_color_override("font_color", GOLD if active else TEXT)
 		_slot_bars[i].visible = waiting
@@ -1194,22 +1204,24 @@ func _update_gear(me: Dictionary) -> void:
 		_slot_panels[i].add_theme_stylebox_override("panel",
 				_style(PANEL, GOLD if active else Color(0, 0, 0, 0)))
 	var current: String = weapons[clampi(me.slot, 0, 1)]
-	var head := "Flèches : %d" % me.arrows
+	var head := Language.t("Flèches : %d") % me.arrows
 	if Rules.is_instrument(current): # instrument en main : l'air à la place des flèches
-		head = SONG_PLAYING % [Tunes.TUNES[me.air].name, Controls.label("attack")] \
-				if me.has("air") else SONG_IDLE % Controls.label("attack")
+		head = Language.t(SONG_PLAYING) % [Language.t(Tunes.TUNES[me.air].name), Controls.label("attack")] \
+				if me.has("air") else Language.t(SONG_IDLE) % Controls.label("attack")
 		head += "\n" # une ligne vide avant le sac
 	_ammo_label.text = "%s\n%s" % [head, bag_text(me.get("supplies", {}))]
 	if current != "" and float(Rules.WEAPONS[current].speed) > 0.0 and int(me.arrows) == 0:
-		_ammo_label.text = "Sans flèche : coups de poing !\n" + _ammo_label.text
+		_ammo_label.text = Language.t("Sans flèche : coups de poing !\n") + _ammo_label.text
 	if not shield_shown:
-		_ammo_label.text = "%s au dos\n%s" % [Rules.SHIELD_NAMES[shield], _ammo_label.text]
+		_ammo_label.text = Language.t("%s au dos\n%s") % [Language.t(Rules.SHIELD_NAMES[shield]),
+				_ammo_label.text]
 	_heal_box.visible = me.heal_left > 0.0
 	var kind: String = me.get("heal_item", "")
 	if not Rules.CONSUMABLES.has(kind):
 		kind = "bandage"
 	var item: Dictionary = Rules.CONSUMABLES[kind]
-	_heal_label.text = "%s : +%d PV… (frapper, rouler ou être touché annule)" % [item.name,
+	_heal_label.text = Language.t("%s : +%d PV… (frapper, rouler ou être touché annule)") % [
+			Language.t(item.name),
 			roundi(item.heal)]
 	_heal_bar.max_value = item.seconds
 	_heal_bar.value = float(item.seconds) - float(me.heal_left)
@@ -1218,22 +1230,22 @@ func _update_gear(me: Dictionary) -> void:
 ## « Caché » ou « Visible », comme le serveur en juge.
 func _update_stealth(me: Dictionary) -> void:
 	var hidden: bool = me.get("hidden", false)
-	var text := "Caché" if hidden else "Visible"
+	var text := Language.t("Caché") if hidden else Language.t("Visible")
 	if me.get("crouched", false):
-		text += " · accroupi"
+		text += Language.t(" · accroupi")
 	_stealth_label.text = text
 	_stealth_label.add_theme_color_override("font_color", HIDDEN_COLOR if hidden else TEXT)
 
 
 ## Le sac : places prises, puis une ligne par sorte avec sa touche.
 static func bag_text(supplies: Dictionary) -> String:
-	var lines := "Sac : %d / %d    %s : se soigner" % [Rules.bag_count(supplies), Rules.BAG_SIZE,
+	var lines := Language.t("Sac : %d / %d    %s : se soigner") % [Rules.bag_count(supplies), Rules.BAG_SIZE,
 			Controls.label("heal")]
 	var last := ""
 	for kind: String in Rules.CONSUMABLES:
 		last = Controls.label(Controls.SUPPLY_PREFIX + kind)
-		lines += "\n%s · %s × %d" % [last, Rules.CONSUMABLES[kind].name, supplies.get(kind, 0)]
-	return lines + "\n%s + %s à %s : jeter" % [Controls.label("drop"), Controls.label("slot1"), last]
+		lines += "\n%s · %s × %d" % [last, Language.t(Rules.CONSUMABLES[kind].name), supplies.get(kind, 0)]
+	return lines + Language.t("\n%s + %s à %s : jeter") % [Controls.label("drop"), Controls.label("slot1"), last]
 
 
 ## Jaune, orange quand une roulade n'est plus possible, clignotante après un geste refusé.
@@ -1248,7 +1260,7 @@ func _update_stamina(delta: float, me: Dictionary) -> void:
 		back = Color(0.85, 0.15, 0.1)
 	(_stamina_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = fill
 	(_stamina_bar.get_theme_stylebox("background") as StyleBoxFlat).bg_color = back
-	_stamina_label.text = "Trop fatigué !" if _tired > 0.0 else "Endurance"
+	_stamina_label.text = Language.t("Trop fatigué !") if _tired > 0.0 else Language.t("Endurance")
 
 
 ## Les échanges du marchand voisin, ou l'invitation à les voir.
@@ -1259,13 +1271,13 @@ func _update_trade(me: Dictionary) -> void:
 	if trade.is_empty():
 		return
 	if not open:
-		var offer := "%s : échanger avec %s" % [Controls.label("trade"),
-				Catalog.KINDS[trade.kind].name]
+		var offer := Language.t("%s : échanger avec %s") % [Controls.label("trade"),
+				Language.t(Catalog.KINDS[trade.kind].name)]
 		_mount_label.text = offer if not _mount_label.visible else _mount_label.text + "\n" + offer
 		_mount_label.visible = true
 		return
 	_mount_label.visible = false
-	_trade_title.text = "%s — %s : fermer" % [Catalog.title(trade.kind), Controls.label("trade")]
+	_trade_title.text = Language.t("%s — %s : fermer") % [Catalog.title(trade.kind), Controls.label("trade")]
 	for k in _trade_lines.size():
 		var line := _trade_lines[k]
 		line.visible = k < trade.deals.size()
@@ -1273,7 +1285,7 @@ func _update_trade(me: Dictionary) -> void:
 			continue
 		var deal: Dictionary = trade.deals[k]
 		var why := Trading.problem(deal, me)
-		line.text = "%s · Donner %s  →  recevoir %s%s" % [Controls.label(Controls.numbered()[k]),
+		line.text = Language.t("%s · Donner %s  →  recevoir %s%s") % [Controls.label(Controls.numbered()[k]),
 				Trading.label(deal.give),
 				Trading.label(deal.get), "" if why == "" else "  (%s)" % why]
 		line.add_theme_color_override("font_color", TEXT if why == "" else FADED)
@@ -1289,16 +1301,16 @@ func _update_mount(me: Dictionary, p: Vector3) -> void:
 		var full: float = Catalog.KINDS[kind].hp
 		_horse_bar.max_value = full
 		_horse_bar.value = me.mount_hp
-		_horse_label.text = "%s : %d / %d" % [Catalog.title(kind), ceili(me.mount_hp), roundi(full)]
+		_horse_label.text = Language.t("%s : %d / %d") % [Catalog.title(kind), ceili(me.mount_hp), roundi(full)]
 		_mount_label.visible = true
-		_mount_label.text = "%s : descendre" % key
+		_mount_label.text = Language.t("%s : descendre") % key
 		return
 	var near: String = me.get("mount_near", "")
 	var taking: bool = Controls.share_key("mount", "interact") and (Interaction.can_pick(me, _client.loot.values(), p)
 			or (_player.has_method("interact_action") and _player.interact_action() != "mount"))
 	_mount_label.visible = near != "" and not taking
 	if _mount_label.visible:
-		_mount_label.text = "%s : monter %s" % [key, Catalog.KINDS[near].name]
+		_mount_label.text = Language.t("%s : monter %s") % [key, Language.t(Catalog.KINDS[near].name)]
 
 
 ## L'objet que « ramasser » prendra ; à défaut, le plus proche à portée et pourquoi
@@ -1311,8 +1323,8 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 	var key := Controls.label("interact")
 	if not chest.is_empty(): # la touche ouvre le coffre avant de ramasser
 		_pickup_label.visible = true
-		_pickup_label.text = "%s : %s" % [key,
-				"voler dans le coffre" if chest.owned else "ouvrir le coffre"]
+		_pickup_label.text = Language.t("%s : %s") % [key,
+				Language.t("voler dans le coffre") if chest.owned else Language.t("ouvrir le coffre")]
 		_pickup_label.add_theme_color_override("font_color", THEFT if chest.owned else GOLD)
 		return
 	var shield: int = me.get("shield", 0)
@@ -1334,36 +1346,37 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 	var note := ""
 	if Rules.CONSUMABLES.has(best.kind):
 		var item: Dictionary = Rules.CONSUMABLES[best.kind]
-		name_text = item.name if int(best.amount) <= 1 else "%s (%d)" % [item.name, best.amount]
+		name_text = Language.t(item.name) if int(best.amount) <= 1 \
+				else "%s (%d)" % [Language.t(item.name), best.amount]
 		if Rules.bag_room(supplies, best.kind) <= 0:
-			note = " — sac plein (%s + chiffre : jeter)" % Controls.label("drop") if Rules.bag_count(supplies) >= Rules.BAG_SIZE \
-					else " — vous en avez assez"
+			note = Language.t(" — sac plein (%s + chiffre : jeter)") % Controls.label("drop") \
+					if Rules.bag_count(supplies) >= Rules.BAG_SIZE else Language.t(" — vous en avez assez")
 	else:
 		match best.kind:
 			"weapon":
-				name_text = Rules.WEAPONS[best.item].name
+				name_text = Language.t(Rules.WEAPONS[best.item].name)
 				if int(best.amount) > 0:
-					name_text += " (+%d flèches)" % best.amount
+					name_text += Language.t(" (+%d flèches)") % best.amount
 				var weapons: Array = me.weapons
 				if weapons[0] != "" and weapons[1] != "" and weapons[me.slot] != best.item:
-					note = " — remplace %s" % Rules.WEAPONS[weapons[me.slot]].name
+					note = Language.t(" — remplace %s") % Language.t(Rules.WEAPONS[weapons[me.slot]].name)
 			"armor":
-				name_text = "Armure niveau %d" % best.amount
+				name_text = Language.t("Armure niveau %d") % best.amount
 				if int(best.amount) <= int(me.armor):
-					note = " — pas meilleure que la vôtre"
+					note = Language.t(" — pas meilleure que la vôtre")
 			"boots":
-				name_text = Rules.BOOT_NAMES[clampi(best.amount, 1, 3)]
+				name_text = Language.t(Rules.BOOT_NAMES[clampi(best.amount, 1, 3)])
 				if int(best.amount) <= int(me.get("boots", 0)):
-					note = " — pas meilleures que les vôtres"
+					note = Language.t(" — pas meilleures que les vôtres")
 			"shield":
-				name_text = Rules.SHIELD_NAMES[clampi(best.amount, 1, 3)]
+				name_text = Language.t(Rules.SHIELD_NAMES[clampi(best.amount, 1, 3)])
 				if int(best.amount) <= shield:
-					note = " — pas meilleur que le vôtre"
+					note = Language.t(" — pas meilleur que le vôtre")
 			_:
-				name_text = "Flèches (%d)" % best.amount
+				name_text = Language.t("Flèches (%d)") % best.amount
 				if int(me.arrows) >= Rules.MAX_ARROWS:
-					note = " — carquois plein"
+					note = Language.t(" — carquois plein")
 	var owned: bool = best.get("owner", -1) >= 0
-	var verb := "voler" if owned else "prendre"
-	_pickup_label.text = "%s%s%s" % ["%s : %s " % [key, verb] if takes else "", name_text, note]
+	var verb := Language.t("voler") if owned else Language.t("prendre")
+	_pickup_label.text = "%s%s%s" % [Language.t("%s : %s ") % [key, verb] if takes else "", name_text, note]
 	_pickup_label.add_theme_color_override("font_color", THEFT if owned and takes else GOLD)

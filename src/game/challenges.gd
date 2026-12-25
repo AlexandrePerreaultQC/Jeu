@@ -3,6 +3,7 @@ extends RefCounted
 ## Ajouter un défi = une ligne dans LIST. Il n'y a du code à écrire que pour une donnée
 ## que personne ne compte encore (voir stats.gd). Aucun nœud.
 
+const Language := preload("res://src/text/language.gd")
 const Stats := preload("res://src/game/stats.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
 
@@ -115,7 +116,7 @@ static func _text_of(of: String, value: float) -> String:
 
 static func description(key: String) -> String:
 	var c: Dictionary = LIST[key]
-	return String(c.text).replace("{goal}", _text_of(c.of, c.goal))
+	return Language.t(c.text).replace("{goal}", _text_of(c.of, c.goal))
 
 
 ## « 3 / 5 » pour un total, « Meilleure partie : 2 / 3 » sinon ; "" s'il n'y a rien à dire.
@@ -123,13 +124,13 @@ static func progress_text(state: Dictionary, key: String) -> String:
 	var c: Dictionary = LIST[key]
 	var value := float(state.get("progress", {}).get(key, 0.0))
 	if is_done(state, key):
-		return "Accompli"
+		return Language.t("Accompli")
 	if c.get("at_most", false):
-		return "" if value <= 0.0 else "Meilleur rang : %d" % int(value)
+		return "" if value <= 0.0 else Language.t("Meilleur rang : %d") % int(value)
 	if c.goal <= 1:
 		return ""
 	var line := "%s / %s" % [_text_of(c.of, value), _text_of(c.of, c.goal)]
-	return line if c.get("total", false) else "Meilleure partie : " + line
+	return line if c.get("total", false) else Language.t("Meilleure partie : ") + line
 
 
 ## Fichier absent ou abîmé : on repart de rien. D'une autre version : on garde ce que l'on

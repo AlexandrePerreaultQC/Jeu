@@ -307,12 +307,12 @@ func _add_display_buttons(box: VBoxContainer) -> void:
 
 
 func _quality_text() -> String:
-	return "Affichage : " + DisplaySettings.PRESETS[quality].name
+	return Language.t("Affichage : ") + Language.t(DisplaySettings.PRESETS[quality].name)
 
 
 func _shadows_text() -> String:
-	return "Ombres : " + (DisplaySettings.ON if DisplaySettings.has_shadows(quality, shadows) \
-			else DisplaySettings.OFF)
+	return Language.t("Ombres : ") + Language.t(DisplaySettings.ON
+			if DisplaySettings.has_shadows(quality, shadows) else DisplaySettings.OFF)
 
 
 # --- Réseau (docs/reseau.md) -------------------------------------------------
@@ -364,7 +364,7 @@ func host_game(player_name: String, port := NetRules.DEFAULT_PORT) -> void:
 	var secret := Invite.new_secret()
 	var opened := Room.new()
 	if opened.open(port, {"secret": secret.hex_encode(), "identity": identity}) != OK:
-		lobby.show_form(true, "Impossible d'ouvrir les ports %d et %d (jeu déjà ouvert ?)"
+		lobby.show_form(true, Language.t("Impossible d'ouvrir les ports %d et %d (jeu déjà ouvert ?)")
 				% [port, port + NetRules.CERT_PORT_OFFSET])
 		return
 	room = opened
@@ -448,35 +448,35 @@ func _show_invite() -> void:
 	if _mapper != null and not _mapper.done:
 		lobby.show_invite("", "Ouverture du port sur votre box…", false)
 		return
-	var ports := "%d et %d" % [_room_port, _room_port + NetRules.CERT_PORT_OFFSET]
+	var ports := Language.t("%d et %d") % [_room_port, _room_port + NetRules.CERT_PORT_OFFSET]
 	var failed := _mapper != null and not _mapper.ok
 	var shared := failed and _mapper.why == "private" # double box ou CGNAT : Radmin seulement
 	var reach := PortMapper.reach(_invite_address())
 	var lines := PackedStringArray()
 	var trouble: bool = _invite.wrong != ""
 	if trouble:
-		lines.append("« %s » : adresse mal saisie (ex. 93.184.216.34), pas dans le code."
+		lines.append(Language.t("« %s » : adresse mal saisie (ex. 93.184.216.34), pas dans le code.")
 				% _invite.wrong)
 	if reach == "radmin":
-		lines.append("Code pour Radmin VPN : vos amis doivent avoir rejoint votre réseau Radmin.")
+		lines.append(Language.t("Code pour Radmin VPN : vos amis doivent avoir rejoint votre réseau Radmin."))
 	elif shared:
 		trouble = true
-		lines.append("RÉSEAU LOCAL SEULEMENT : ce code ne marche pas par Internet.")
-		lines.append(PortMapper.FAILURES.private + " Utilisez Radmin VPN.")
+		lines.append(Language.t("RÉSEAU LOCAL SEULEMENT : ce code ne marche pas par Internet."))
+		lines.append(Language.t(PortMapper.FAILURES.private) + Language.t(" Utilisez Radmin VPN."))
 	else:
 		if reach == "local":
 			trouble = true
-			lines.append("RÉSEAU LOCAL SEULEMENT : saisissez votre adresse publique (ou Radmin), "
-					+ "puis Entrée.")
+			lines.append(Language.t("RÉSEAU LOCAL SEULEMENT : saisissez votre adresse publique (ou Radmin), "
+					+ "puis Entrée."))
 		elif _invite.typed == "" and _mapper != null and _mapper.ok:
-			lines.append("Port ouvert : vos amis peuvent vous rejoindre par Internet.")
+			lines.append(Language.t("Port ouvert : vos amis peuvent vous rejoindre par Internet."))
 		else:
-			lines.append("Code pour Internet : il marche si les ports UDP %s sont redirigés vers ce PC."
+			lines.append(Language.t("Code pour Internet : il marche si les ports UDP %s sont redirigés vers ce PC.")
 					% ports)
 		if failed:
 			trouble = true
-			lines.append(PortMapper.FAILURES[_mapper.why])
-			lines.append("Redirigez les ports UDP %s vers ce PC, ou utilisez Radmin VPN." % ports)
+			lines.append(Language.t(PortMapper.FAILURES[_mapper.why]))
+			lines.append(Language.t("Redirigez les ports UDP %s vers ce PC, ou utilisez Radmin VPN.") % ports)
 	lobby.show_invite(invite_code(), "\n".join(lines), trouble,
 			failed or reach == "local" or _invite.wrong != "",
 			"Adresse Radmin (26.…), puis Entrée" if shared else "")
@@ -914,7 +914,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud.can_choose = mode == Mode.OFFLINE
 	_hud.training = training
 	if mode == Mode.ONLINE:
-		_hud.restart_help = "{restart} (deux fois) : " + ("arrêter la partie" if room != null else "quitter")
+		_hud.restart_help = Language.t("{restart} (deux fois) : arrêter la partie") if room != null \
+				else Language.t("{restart} (deux fois) : quitter")
 		_hud.replay_hint = "{restart} : ramener tout le monde à la salle" if room != null \
 				else "Retour à la salle d'attente dans un instant — {restart} : quitter"
 	_hud.extra_choices = [[TrainingServer.MODE, "Entraînement"]]
@@ -1110,7 +1111,7 @@ func _restart_pressed() -> void:
 			and client.winner_id == 0
 	if playing and Time.get_ticks_msec() > _confirm_until:
 		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
-		_notice.text = "Partie en cours : appuyez encore sur %s pour l'abandonner" \
+		_notice.text = Language.t("Partie en cours : appuyez encore sur %s pour l'abandonner") \
 				% Controls.label("restart")
 		_notice.visible = true
 		return
@@ -1124,8 +1125,9 @@ func _leave_pressed() -> void:
 		return
 	if client.winner_id == 0 and Time.get_ticks_msec() > _confirm_until:
 		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
-		_notice.text = Controls.fill("Appuyez encore sur {restart} pour arrêter la partie (retour à la salle)" \
-				if room != null else "Appuyez encore sur {restart} pour quitter la partie")
+		_notice.text = Controls.fill(Language.t(
+				"Appuyez encore sur {restart} pour arrêter la partie (retour à la salle)" \
+				if room != null else "Appuyez encore sur {restart} pour quitter la partie"))
 		_notice.visible = true
 		return
 	_notice.visible = false

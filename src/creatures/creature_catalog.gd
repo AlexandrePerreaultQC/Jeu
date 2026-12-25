@@ -34,6 +34,8 @@ extends RefCounted
 ## place. reset : secondes sans intrus après lesquelles elle reprend toute sa vie.
 ## boss : sa vie s'affiche au-dessus de lui ; `fallen` est annoncé à sa mort. fierce :
 ## sous la moitié de sa vie, il accélère (boss_catalog.gd).
+const Language := preload("res://src/text/language.gd")
+
 const KINDS := {
 	"rabbit": {"name": "un lapin", "temper": "shy", "hp": 8.0, "pace": 1.12, "notice": 13.0,
 			"roam": 14.0, "leash": 90.0, "tall": 0.4, "girth": 0.0,
@@ -320,5 +322,5 @@ static func is_resident(kind: String) -> bool:
 
 ## « Un loup » : pour commencer une phrase.
 static func title(kind: String) -> String:
-	var text: String = KINDS[kind].name
+	var text := Language.t(KINDS[kind].name)
 	return text.substr(0, 1).to_upper() + text.substr(1)

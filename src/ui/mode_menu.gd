@@ -4,6 +4,7 @@ extends VBoxContainer
 ## départ, à l'écran de fin et à la fin de l'entraînement.
 
 const Rules := preload("res://src/game/rules.gd")
+const Language := preload("res://src/text/language.gd")
 
 signal chosen(mode: String)
 
@@ -27,7 +28,7 @@ func setup(font_size: int, width: float, row := false, extras: Array = []) -> vo
 		choices.append([key, Rules.MODES[key].name])
 	for choice: Array in choices + extras:
 		var button := Button.new()
-		button.text = "%d · %s" % [buttons.size() + 1, choice[1]]
+		button.text = "%d · %s" % [buttons.size() + 1, Language.t(choice[1])]
 		button.add_theme_font_size_override("font_size", font_size)
 		button.custom_minimum_size = Vector2(width, font_size * 2.2)
 		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

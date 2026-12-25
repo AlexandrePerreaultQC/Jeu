@@ -4,6 +4,7 @@ extends RefCounted
 ## Ajouter un record : une ligne dans RECORDS et, s'il lit une autre donnée de la partie,
 ## la clé correspondante dans le résultat donné à update.
 
+const Language := preload("res://src/text/language.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
 
 const PATH := "user://records.json"
@@ -56,7 +57,7 @@ static func update(records: Dictionary, mode: String, result: Dictionary) -> Dic
 		if better:
 			out[name_key] = value
 			if had and record.has("news"):
-				news.append(record.news)
+				news.append(Language.t(record.news))
 	return {"records": out, "news": news}
 
 
@@ -65,8 +66,8 @@ static func summary(records: Dictionary, mode: String) -> String:
 	var parts := PackedStringArray()
 	for key: String in RECORDS:
 		if records.has(_key(key, mode)):
-			parts.append("%s : %d" % [RECORDS[key].label, records[_key(key, mode)]])
-	return "" if parts.is_empty() else "Vos records — " + " · ".join(parts)
+			parts.append(Language.t("%s : %d") % [Language.t(RECORDS[key].label), records[_key(key, mode)]])
+	return "" if parts.is_empty() else Language.t("Vos records — ") + " · ".join(parts)
 
 
 ## Fichier absent, abîmé ou illisible : on repart de rien. Seuls les nombres positifs des

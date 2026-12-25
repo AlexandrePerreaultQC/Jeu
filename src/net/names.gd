@@ -2,6 +2,16 @@ extends RefCounted
 ## Noms des joueurs : tout ce qui vient du réseau passe par clean().
 
 const NetRules := preload("res://src/net/net_rules.gd")
+const Language := preload("res://src/text/language.gd")
+
+
+## Le nom donné d'office (« Joueur », « Joueur 2 ») se lit dans la langue de chacun ;
+## un nom choisi reste tel quel. Seulement pour l'affichage.
+static func shown(name: String) -> String:
+	if name != NetRules.NAME_DEFAULT and not (name.begins_with(NetRules.NAME_DEFAULT + " ")
+			and name.get_slice(" ", 1).is_valid_int()):
+		return name
+	return Language.t(NetRules.NAME_DEFAULT) + name.substr(NetRules.NAME_DEFAULT.length())
 
 
 ## Lettres latines (accents compris), chiffres et - _ ' . ; le reste disparaît (caractères

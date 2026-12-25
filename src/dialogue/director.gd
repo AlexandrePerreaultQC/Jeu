@@ -8,6 +8,7 @@ extends RefCounted
 ## remarques et conversations sont tirées du numéro d'île, de l'habitant et de l'heure de
 ## la partie : deux joueurs voisins lisent les mêmes.
 
+const Language := preload("res://src/text/language.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const SimGround := preload("res://src/game/sim_ground.gd")
 const Weather := preload("res://src/world/weather.gd")
@@ -20,7 +21,7 @@ const TalkRules := preload("res://src/dialogue/talk_rules.gd")
 
 signal said(bubble: Dictionary) ## une réplique commence
 
-## Répliques à l'écran : {id, name, trade, text, situation, cry, priority, start, until,
+## Répliques à l'écran : {id, name, trade, text, line, situation, cry, priority, start, until,
 ## pitch, sound, target (Vector3 vers qui il se tourne, INF : personne), partner (numéro de qui
 ## l'écoute, 0 sinon)}
 var bubbles: Array[Dictionary] = []
@@ -522,7 +523,7 @@ func say(info: Dictionary, situation: String, target: Vector3, slot := -1) -> bo
 	# Un avertissement ou un cri doit toujours partir : la plus ancienne revient.
 	var oldest := ""
 	for text in lines:
-		if not bubbles.any(func(b: Dictionary) -> bool: return b.text == text) \
+		if not bubbles.any(func(b: Dictionary) -> bool: return b.line == text) \
 				and (oldest == "" or _recent.rfind(text) < _recent.rfind(oldest)):
 			oldest = text
 	return oldest != "" and _show(info, situation, oldest, rule.priority, cry, target)
@@ -552,8 +553,10 @@ func _show(info: Dictionary, situation: String, text: String, priority: int, cry
 	_recent.append(text)
 	if _recent.size() > TalkRules.RECENT:
 		_recent.pop_front()
-	var bubble := {"id": info.id, "name": who.name, "trade": (Lines.TRADES_FEMININE if who.feminine else Lines.TRADES)[Lines.ROLES[info.kind][0]],
-			"text": text, "situation": situation, "cry": cry, "priority": priority, "start": _clock,
+	var trades: Dictionary = Lines.TRADES_FEMININE if who.feminine else Lines.TRADES
+	# « line » : la réplique en français, la clé ; « text » : ce qu'on lit.
+	var bubble := {"id": info.id, "name": who.name, "trade": Language.t(trades[Lines.ROLES[info.kind][0]]),
+			"text": Language.t(text), "line": text, "situation": situation, "cry": cry, "priority": priority, "start": _clock,
 			"until": _clock + duration(text), "pitch": who.pitch, "sound": who.sound, "target": target, "partner": partner}
 	bubbles.append(bubble)
 	said.emit(bubble)

@@ -4,6 +4,7 @@ extends VBoxContainer
 
 const Controls := preload("res://src/player/controls.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Language := preload("res://src/text/language.gd")
 
 const TEXT := Color(0.96, 0.95, 0.90)
 const BAR_SIZE := Vector2(320, 22)
@@ -57,21 +58,24 @@ func _line(font_size: int) -> Label:
 ## watch : voir MatchClient.watch ; name_text : nom affiché ; restart : R est disponible.
 func show_watch(watch: Dictionary, name_text: String, restart: bool) -> void:
 	var ally: bool = watch.ally
-	_title.text = "Votre allié se bat encore" if ally else "Vous regardez : %s" % name_text
+	_title.text = Language.t("Votre allié se bat encore") if ally \
+			else Language.t("Vous regardez : %s") % name_text
 	_title.add_theme_color_override("font_color", Rules.ALLY_COLOR if ally else TEXT)
 	_bar.value = watch.hp
-	_health.text = "Vie : %d / %d" % [ceili(watch.hp), roundi(Rules.MAX_HP)]
+	_health.text = Language.t("Vie : %d / %d") % [ceili(watch.hp), roundi(Rules.MAX_HP)]
 	var armor: int = watch.armor
-	_gear.text = "%s%s — %d %s" % [Rules.WEAPONS[watch.weapon].name,
-			("" if armor <= 0 else " — armure %d" % armor)
-			+ ("" if int(watch.get("boots", 0)) <= 0 else " — bottes %d" % watch.boots), watch.kills,
-			"élimination" if watch.kills < 2 else "éliminations"]
+	_gear.text = "%s%s — %d %s" % [Language.t(Rules.WEAPONS[watch.weapon].name),
+			("" if armor <= 0 else Language.t(" — armure %d") % armor)
+			+ ("" if int(watch.get("boots", 0)) <= 0 else Language.t(" — bottes %d") % watch.boots),
+			watch.kills,
+			Language.t("élimination") if watch.kills == 1
+					or (watch.kills == 0 and Language.current == Language.DEFAULT) else Language.t("éliminations")]
 	var keys := PackedStringArray()
 	if not ally:
-		keys.append("%s ou %s : changer de combattant" % [Controls.label("attack"),
+		keys.append(Language.t("%s ou %s : changer de combattant") % [Controls.label("attack"),
 				Controls.label("block")])
-		keys.append("%s : mes résultats" % Controls.label("watch"))
+		keys.append(Language.t("%s : mes résultats") % Controls.label("watch"))
 	if restart:
-		keys.append("%s : nouvelle partie" % Controls.label("restart"))
+		keys.append(Language.t("%s : nouvelle partie") % Controls.label("restart"))
 	_keys.text = " — ".join(keys)
 	_keys.visible = not keys.is_empty()

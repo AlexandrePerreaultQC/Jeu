@@ -4,6 +4,7 @@ extends VBoxContainer
 
 const Stats := preload("res://src/game/stats.gd")
 const Challenges := preload("res://src/game/challenges.gd")
+const Language := preload("res://src/text/language.gd")
 
 const TEXT := Color(0.96, 0.95, 0.90)
 const FADED := Color(0.72, 0.71, 0.68)
@@ -83,7 +84,8 @@ func fill(stats: Dictionary, records: String, news: PackedStringArray, done: Arr
 	_panel.visible = not stats.is_empty()
 	for key: String in _values:
 		_values[key].text = Stats.text(key, float(stats.get(key, 0.0)))
-	_news.text = "Nouveau record : %s !" % " et ".join(news)
+	_news.text = Language.t("Nouveau record : %s !") % Language.t(" et ").join(PackedStringArray(
+			Array(news).map(func(n: String) -> String: return Language.t(n))))
 	_news.visible = not news.is_empty()
 	_records.text = records
 	_records.visible = records != ""
@@ -94,9 +96,10 @@ static func challenge_line(done: Array) -> String:
 		return ""
 	var names := PackedStringArray()
 	for key: String in done.slice(0, NAMED):
-		names.append(Challenges.LIST[key].title)
-	var line := "Défi%s accompli%s : %s" % ["s" if done.size() > 1 else "",
-			"s" if done.size() > 1 else "", ", ".join(names)]
+		names.append(Language.t(Challenges.LIST[key].title))
+	var line := (Language.t("Défis accomplis : %s") if done.size() > 1
+			else Language.t("Défi accompli : %s")) % ", ".join(names)
 	if done.size() > NAMED:
-		line += " et %d autre%s" % [done.size() - NAMED, "s" if done.size() > NAMED + 1 else ""]
+		line += (Language.t(" et %d autres") if done.size() > NAMED + 1
+				else Language.t(" et %d autre")) % (done.size() - NAMED)
 	return line
