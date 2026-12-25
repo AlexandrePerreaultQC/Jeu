@@ -385,15 +385,21 @@ func _start_roll(delta: float) -> void:
 			_roll_wait = 0.0
 			action_requested.emit("roll", _roll_angle())
 			return
-		var charging: bool = combat.get("charge", -1.0) >= 0.0 # la roulade l'annule
-		if (_busy_left > 0.0 and not charging) or (combat.windup > 0.0 and not charging) or combat.recover > 0.0 or combat.stagger > 0.0 \
-				or combat.roll_left > 0.0:
+		if roll_must_wait(combat, _busy_left, wants_attack):
 			return
 	var angle := _roll_angle()
 	_roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(angle))
 	_roll_left = Rules.ROLL_SECONDS
 	_roll_wait = 0.0
 	action_requested.emit("roll", angle)
+
+
+## La roulade demandée doit-elle attendre ? Tant que le clic est tenu, elle annule la
+## charge ; relâché, le coup part (même si l'instantané dit encore « en charge »).
+static func roll_must_wait(state: Dictionary, busy_left: float, holding: bool) -> bool:
+	var charging: bool = holding and state.get("charge", -1.0) >= 0.0
+	return (not charging and (busy_left > 0.0 or state.windup > 0.0)) or state.recover > 0.0 \
+			or state.stagger > 0.0 or state.roll_left > 0.0
 
 
 ## Retient un coup qui part (à appeler à chaque pas physique).

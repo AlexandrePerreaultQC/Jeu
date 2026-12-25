@@ -372,9 +372,13 @@ func _act(f: Fighter, dt: float) -> void:
 		Riding.restrain(f)
 	f.crouched = _crouches(f) # avant le ramassage : un témoin juge la posture
 	_read_block(f, dt)
-	# Une roulade ou une garde demandée abandonne la charge.
+	# Une roulade ou une garde possible abandonne la charge ; refusée, elle la laisse.
 	if f.charge >= 0.0 and (i.roll or i.block):
-		_cancel_charge(f, 0.0)
+		if i.roll and f.stamina < Rules.ROLL_COST - 0.001:
+			_tired(f)
+			i.roll = false
+		if (i.roll and _has_footing(f)) or (i.block and _may_guard(f)):
+			_cancel_charge(f, 0.0)
 	# L'échange attend la fin du geste en cours.
 	if i.slot >= 0:
 		if i.slot > 1 or i.slot == f.active_slot:
@@ -431,6 +435,17 @@ func _act(f: Fighter, dt: float) -> void:
 	f.guard = i.block and able and f.guard_lock == 0 and f.stamina > 0.0 and not f.busy()
 	if f.guard:
 		f.heal_left = 0.0 # lever la garde annule le soin, sans consommer le bandage
+
+
+## La garde peut se lever : arme ou bouclier, souffle, et pas bloquée par l'épuisement.
+func _may_guard(f: Fighter) -> bool:
+	return Rules.can_guard(f.weapon(), f.shield) and f.stamina > 0.0 and (f.guard_lock == 0
+			or (f.guard_lock == 2 and f.stamina >= Rules.GUARD_REARM - 0.001))
+
+
+## Ni en mer profonde ni en l'air : la roulade a un appui.
+func _has_footing(f: Fighter) -> bool:
+	return not _swims(f) and f.pos.y <= ground.ground_y(f.pos.x, f.pos.z, f.pos.y) + AIR_HEIGHT
 
 
 ## Pourquoi ce soin ne peut pas commencer ; "" s'il le peut (textes : hud.gd).
@@ -542,9 +557,7 @@ func _tired(f: Fighter) -> void:
 
 ## Roulade demandée et possible : refusée dans la mer profonde ou en l'air.
 func _start_roll(f: Fighter) -> void:
-	var floor_y := ground.ground_y(f.pos.x, f.pos.z, f.pos.y)
-	var deep := _swims(f)
-	if deep or f.pos.y > floor_y + AIR_HEIGHT:
+	if not _has_footing(f):
 		return
 	f.roll_wait = 0.0
 	if not _spend(f, Rules.ROLL_COST):
@@ -585,6 +598,9 @@ func _move(f: Fighter, dt: float) -> void:
 				false, f.guard, false, false, f.aiming, f.draw >= 0.0, f.crouched, hp, f.boots)
 		if f.mount != null: # le souffle et les blessures du cavalier ne freinent pas le cheval
 			rate = Riding.stats(f.mount.kind).run
+		elif f.charge >= float(Rules.CHARGE.lag) and f.roll_left <= 0.0:
+			# Le client n'apprend sa charge qu'après un aller-retour : d'où le délai.
+			rate = minf(rate, Rules.CHARGE.speed)
 		rate *= CLAIM_SLACK
 		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,
 				CLAIM_MARGIN + rate * CLAIM_BANK)
@@ -862,7 +878,8 @@ func _start_attack(f: Fighter) -> void:
 ## Le serveur mesure lui-même la tenue ; un appui bref ne change rien au coup.
 func _step_charge(f: Fighter, dt: float) -> void:
 	var key := f.swing
-	f.held = f.held and f.intent.hold
+	# En selle, pas de charge : le clic tenu reste un coup ordinaire.
+	f.held = f.held and f.intent.hold and f.mount == null
 	if not Rules.can_charge(key):
 		return
 	var stats: Dictionary = Rules.WEAPONS[key]

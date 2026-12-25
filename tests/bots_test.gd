@@ -48,6 +48,7 @@ func _run() -> void:
 		_check_kill(s, data)
 	var first := IslandGenerator.generate(seeds[0])
 	_check_defence(first)
+	_check_charge_answer(first)
 	_check_duels(first)
 	_check_rails()
 	_check_field_loop()
@@ -278,6 +279,48 @@ func _check_defence(data: IslandData) -> void:
 	# Le socle seul ne garde ni ne roule : la comparaison attend les règles.
 	if stopped.get("axe", 0.0) > 0.0 and stopped.get("dagger", 1.0) >= stopped.axe:
 		_fail("la dague est arrêtée aussi souvent que la hache")
+
+
+## Face à une charge tenue 1,2 s, les bots gardent, reculent ou l'interrompent.
+func _check_charge_answer(data: IslandData) -> void:
+	var seen := {"blocked": 0, "broken": 0, "back": 0}
+	for duel in 30:
+		var arena := _arena(data, duel + 1, 1, 1.5)
+		var sim: MatchSim = arena.sim
+		var attacker := sim.fighters[0]
+		var bot := sim.fighters[1]
+		attacker.weapons[0] = "sword"
+		bot.weapons[0] = "sword"
+		for i in 10:
+			arena.director.update()
+			bot.intent.attack = false
+			sim.step()
+		bot.pos = arena.to
+		bot.stamina = 100.0
+		bot.swing = ""
+		attacker.intent.aim = (arena.to - arena.from).normalized()
+		var outcome := ""
+		var back := false
+		for i in 40:
+			attacker.intent.attack = i < 24
+			attacker.intent.hold = i < 24
+			attacker.hp = 100.0
+			attacker.stamina = 100.0
+			arena.director.update()
+			sim.step()
+			back = back or (attacker.charge >= 0.0 and bot.pos.distance_to(attacker.pos) > 2.6)
+			for e: Dictionary in sim.events:
+				if outcome == "" and e.t == "blocked" and e.id == bot.id:
+					outcome = "blocked"
+				elif outcome == "" and e.t == "charge_cancel" and e.id == attacker.id:
+					outcome = "broken"
+		if outcome == "" and back:
+			outcome = "back"
+		if outcome != "":
+			seen[outcome] += 1
+	print("réponses à la charge sur 30 : %s" % [seen])
+	if seen.blocked < 4 or seen.broken < 1 or seen.back < 1:
+		_fail("les bots répondent mal à la charge : %s" % [seen])
 
 
 ## La grille ne propose aucun pas au travers d'un muret, plus mince qu'une case.

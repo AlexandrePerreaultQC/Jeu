@@ -104,9 +104,10 @@ const RECOVERY := 0.2          ## après l'impact
 ## raise : part de l'élan passée à armer (là se décide la charge) ; grace : tenue sans
 ## effet ; full : tenue pour la pleine charge ; hold : au-delà, le coup part seul ;
 ## damage et cost : facteurs à pleine charge ; upkeep : endurance par seconde ensuite ;
+## lag : secondes tolérées avant que le serveur impose speed à un humain (latence) ;
 ## speed : marche au plus ; broken_by : dégâts reçus d'un coup qui annulent la charge.
 const CHARGE := {"raise": 0.7, "grace": 0.1, "full": 1.0, "hold": 3.0, "damage": 1.5,
-		"cost": 1.8, "upkeep": 6.0, "speed": 3.0, "broken_by": 15.0}
+		"cost": 1.8, "upkeep": 6.0, "speed": 3.0, "broken_by": 15.0, "lag": 0.5}
 const SWAP_SECONDS := 0.3
 const ROLL_COST := 25.0
 const ROLL_SECONDS := 0.45

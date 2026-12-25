@@ -45,10 +45,10 @@ La Lame du seigneur (42 dégâts, 2,8 m, un coup toutes les 0,8 s) est la meille
 ### Attaque chargée (mêlée)
 
 - Tenir l'attaque : à 70 % de l'élan, si le bouton n'a pas été lâché, l'arme reste levée ; relâcher frappe (les 30 % restants). Un appui bref donne le coup d'avant, au même instant.
-- Pleine charge en 1 s : dégâts × 1,5, coût × 1,8, puis 6/s d'endurance. Le coup part seul après 3 s ou à bout de souffle. Marche à 3 m/s au plus.
-- Roulade, garde, vacillement ou coup reçu de 15 dégâts ou plus l'annulent, sans rendre le coût. Un coup lancé sans charge garde les règles d'avant. L'arc et l'arbalète ne changent pas.
+- Pleine charge en 1 s : dégâts × 1,5, coût × 1,8, puis 6/s d'endurance. Le coup part seul après 3 s ou à bout de souffle. Marche à 3 m/s au plus : après `lag` (0,5 s, le temps que le client l'apprenne), le serveur refuse les positions d'un humain plus rapides. Pas de charge à cheval : le clic tenu y reste un coup ordinaire.
+- Roulade ou garde possibles (refusées faute de souffle, elles la laissent), vacillement ou coup reçu de 15 dégâts ou plus l'annulent, sans rendre le coût. Un coup lancé sans charge garde les règles d'avant. L'arc et l'arbalète ne changent pas.
 - Le serveur mesure la durée d'après `move.attack` ; aucun message n'annonce une charge. Chiffres : `Rules.CHARGE`. Réseau : `charge` (secondes, -1 sinon) dans `snap.me` et `snap.fighters[]`, événements `release` et `charge_cancel` (protocole 12).
-- Bots : 5 à 15 % des coups (le double contre une cible en garde ou sans défense), tenus 0,5 à 1,1 s ; ils rejugent leur défense au relâchement.
+- Bots : 5 à 15 % des coups (le double contre une cible en garde ou sans défense), tenus 0,5 à 1,1 s ; Face à une charge visible, ils gardent, reculent ou frappent pour l'interrompre (`ANSWER_*`, selon leur adresse), ou rien ; hors garde tenue, ils rejugent leur défense au relâchement.
 - Gestes de coup par arme : `strike` dans `WEAPONS`, poses dans `STRIKES` (`combat_anim.gd`), traînée calculée sur le chemin de la pointe.
 
 ### Bouclier et garde

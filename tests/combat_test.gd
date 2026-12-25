@@ -8,6 +8,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const BotBrain := preload("res://src/bots/bot_brain.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
+const Player := preload("res://src/player/player.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const LINE_Z := 35.0 ## bande dégagée de la cour, entre le donjon et le mur
@@ -55,6 +56,7 @@ func _run() -> void:
 	_test_ballistics()
 	_test_charge()
 	_test_melee_charge()
+	_test_charge_limits()
 	_test_backpedal()
 	_test_breath()
 	_test_hurt_pace()
@@ -147,6 +149,52 @@ func _swing(sim: MatchSim) -> void:
 	_step(sim, 1 + _hold_ticks(a))
 	a.intent.attack = false
 	_step(sim, ticks + (4 if Rules.WEAPONS[a.weapon()].speed > 0.0 else 0))
+
+
+## Un humain en charge, qui propose des positions à « speed » après « lag » tics de course.
+func _charge_claims(speed: float, lag: int) -> Array:
+	var sim := _pair("sword")
+	var a := sim.fighters[0]
+	_put(sim, a, -28.0, LINE_Z)
+	a.intent.run = true
+	a.intent.attack = true
+	a.intent.hold = true
+	_step(sim, 6)
+	var from := a.pos.x
+	var refused := 0
+	for t in 40:
+		var pace := Rules.RUN_SPEED if t < lag else speed
+		a.intent.has_claim = true
+		a.intent.claim = a.pos + Vector3(pace * Rules.TICK, 0, 0)
+		_step(sim)
+		refused += int(a.id in sim.refused)
+	return [refused, a.pos.x - from]
+
+
+## Vitesse imposée en charge, et roulade refusée qui ne coûte pas la charge.
+func _test_charge_limits() -> void:
+	var cheat := _charge_claims(Rules.RUN_SPEED, 0)
+	_check(cheat[0] > 0 and cheat[1] < Rules.RUN_SPEED * 1.6,
+			"course en charge : %d refus, %.1f m" % cheat)
+	var honest := _charge_claims(Rules.CHARGE.speed, 8) # 0,4 s d'aller-retour
+	_check(honest[0] == 0, "client honnête en retard refusé %d fois" % honest[0])
+	for stamina: float in [Rules.ROLL_COST - 5.0, Rules.MAX_STAMINA]:
+		var sim := _pair("sword")
+		var a := sim.fighters[0]
+		a.intent.attack = true
+		a.intent.hold = true
+		_step(sim, 10)
+		a.stamina = stamina
+		a.intent.roll = true
+		_events.clear()
+		_step(sim)
+		var rolls := stamina >= Rules.ROLL_COST
+		_check((a.charge < 0.0) == rolls and (a.roll_left > 0.0) == rolls
+				and (_count("tired", a.id) == 0) == rolls,
+				"roulade en charge à %.0f de souffle : charge %.2f" % [stamina, a.charge])
+	var state := {"charge": 0.5, "windup": 0.05, "recover": 0.0, "stagger": 0.0, "roll_left": 0.0}
+	_check(not Player.roll_must_wait(state, 0.0, true), "clic tenu : la roulade part tout de suite")
+	_check(Player.roll_must_wait(state, 0.0, false), "clic relâché : la roulade attend le coup")
 
 
 ## Mêlée chargée : tenir suspend l'élan ; la puissance et le coût sont comptés ici.
