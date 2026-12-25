@@ -107,6 +107,14 @@ const DETAILS: Array[Dictionary] = [
 ]
 
 
+## Herbe rase autour du joueur, sauf en affichage léger : des touffes toutes pareilles, de la
+## couleur du sol sous elles. every : une touffe tous les tant de m² au plus épais ; bare : part
+## des prés laissée rase, par taches de « patch » mètres ; tip : ce que gagne le bout du brin.
+const LAWN := {"every": 0.6, "bare": 0.28, "patch": 9.0, "blades": 20, "spread": 0.75,
+		"height": [0.11, 0.27], "width": 0.032, "range": 38.0, "tip": Color(1.50, 1.38, 1.05),
+		"foot": 0.80}
+
+
 ## Ce point (ou à moins de margin) est-il sur les pavés de ce village : la haute ville
 ## entière, la place du puits d'un bourg de l'arrière-pays ?
 static func paved(village: Dictionary, p: Vector2, margin := 0.0) -> bool:

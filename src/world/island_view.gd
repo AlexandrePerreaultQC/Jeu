@@ -99,6 +99,7 @@ var _solid: StandardMaterial3D
 var _built: Material            ## murs et toits : pierres, planches, tuiles (ou _solid en léger)
 var _leaves: ShaderMaterial     ## arbres proches : au vent (immobiles en léger), troués devant la caméra
 var _tufts: ShaderMaterial      ## touffes et fleurs du sol au vent ; null en léger
+var _lawn: ShaderMaterial       ## herbe rase ; null en léger
 var _wind := -1.0
 var _ground: ShaderMaterial     ## la matière du relief
 var _details: GroundDetails     ## cailloux, touffes et fleurs près du joueur
@@ -130,6 +131,7 @@ func build(island) -> void:
 	_built = _solid
 	_leaves = null
 	_tufts = null
+	_lawn = null
 	_wind = -1.0
 	if display.surface_detail:
 		var built := ShaderMaterial.new()
@@ -169,9 +171,12 @@ func build(island) -> void:
 	_details = GroundDetails.new()
 	add_child(_details)
 	var marks := _ground_marks(data)
-	_details.setup(data, _tufts if _tufts != null else _solid, func(i: int) -> float:
-			return _ground_color(data, marks, i, data.heights[i], _up(data, i)).a,
-			display.surface_detail)
+	if _tufts != null:
+		_lawn = _tufts.duplicate()
+		_lawn.set_shader_parameter("shrink_far", Style.LAWN.range)
+	_details.setup(data, _tufts if _tufts != null else _solid, func(i: int) -> Color:
+			return _ground_color(data, marks, i, data.heights[i], _up(data, i)),
+			display.surface_detail, _lawn)
 	set_wind(Surface.wind_strength({}))
 	# Les corps entrent dans la scène une fois remplis : ajouter les formes une à une
 	# à un corps déjà en place refait sa collision à chaque fois (plus d'une seconde).
@@ -1217,6 +1222,7 @@ func set_wind(wind: float) -> void:
 	if _tufts != null:
 		_leaves.set_shader_parameter("amplitude", Surface.sway("trees", wind))
 		_tufts.set_shader_parameter("amplitude", Surface.sway("tufts", wind))
+		_lawn.set_shader_parameter("amplitude", Surface.sway("tufts", wind))
 
 
 ## Feuillages qui s'ouvrent autour du joueur, chez lui seulement.
