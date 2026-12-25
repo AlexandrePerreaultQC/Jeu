@@ -1,0 +1,53 @@
+extends RefCounted
+## Réglages du serveur de recherche de partie (docs/serveur.md). Que des données.
+
+const BOTS_AFTER_S := 30.0    ## attente avant que les places vides commencent à se remplir
+const START_AFTER_S := 90.0   ## départ au plus tard ; la salle est alors complétée
+const RAMP_MARGIN_S := 5.0    ## la salle finit de se remplir un peu avant le départ
+const BOT_JITTER := Vector2(0.3, 1.7) ## irrégularité entre deux arrivées
+const MAX_ROOMS := 4          ## parties en même temps (un tic coûte 3 à 13 ms, 20 tics/s)
+const MAX_PLAYERS := 100      ## joueurs connectés en même temps
+const ROOMS_PER_ADDRESS := 2  ## salles différentes occupées depuis une même adresse
+const CONNECTS_PER_MINUTE := 40 ## nouvelles connexions d'une même adresse
+const ADDRESS_RATE := 240.0   ## messages par seconde, toutes connexions d'une adresse
+const ADDRESS_BURST := 600.0
+const IDLE_MS := 1800000      ## sans recherche ni partie : déconnecté
+const MATCH_MAX_S := 2700.0   ## une partie bloquée libère sa salle
+
+const CODE_LENGTH := 6        ## code de groupe : 30 bits, tirés par Crypto
+const CODE_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" ## 32 signes, sans 0 O 1 I
+const BAD_JOINS := 10         ## codes faux d'une même adresse avant blocage (net_rules.BLOCK_MS)
+
+const UPNP_RENEW_S := 18000.0 ## la box referme au bout de 6 h : redemander avant
+const STATUS_S := 300.0       ## ligne d'état dans la console
+
+## Côté joueur.
+const DEFAULT_SERVER := ""    ## adresse proposée à la première recherche
+const ADDRESS_FILE := "adresse_serveur.txt" ## à côté du jeu : remplace DEFAULT_SERVER
+const PINS := "user://serveurs.json" ## empreinte retenue par serveur
+const PINS_KEPT := 20
+
+## Messages non bloquants du serveur.
+const NOTES := {
+	"no_group": "Ce code de groupe n'existe pas",
+	"blocked": "Trop de codes faux : attendez 5 minutes",
+	"group_full": "Ce groupe est complet",
+	"group_busy": "Ce groupe cherche déjà ou joue : réessayez dans un moment",
+	"friend_busy": "Un ami du groupe est encore en partie",
+	"not_leader": "C'est le chef du groupe qui lance la recherche",
+	"queued": "Serveur chargé : vous partirez dès qu'une place se libère",
+	"too_big": "Ce groupe est trop grand pour une partie de ce serveur",
+}
+
+## Noms tirés pour compléter les salles.
+const FIRST_NAMES: Array[String] = ["Alex", "Sam", "Julie", "Max", "Léa", "Nico", "Sophie",
+		"Tom", "Émilie", "Kevin", "Manu", "Chloé", "Seb", "Marie", "Hugo", "Sarah", "Félix",
+		"Camille", "Jonathan", "Audrey", "Vincent", "Mélanie", "Olivier", "Noémie", "Gab",
+		"Laurie", "Simon", "Catherine", "Dom", "Raph", "Zoé", "Mathieu", "Élodie", "Jérémie",
+		"Amélie", "Will", "Karine", "Louis", "Anaïs", "PL", "Jade", "Xavier", "Rosalie", "Antoine"]
+const NICKNAMES: Array[String] = ["Loup", "Renard", "Corbeau", "Sanglier", "Faucon", "Ours",
+		"Lynx", "Hibou", "Castor", "Orignal", "Ninja", "Pirate", "Chevalier", "Viking",
+		"Archer", "Patate", "Poutine", "Tornade", "Ombre", "Frimas", "Caillou", "Biscuit",
+		"Pixel", "Grizzly", "Marmotte", "Brume", "Silex", "Bandit"]
+const ADJECTIVES: Array[String] = ["Noir", "Rouge", "Gris", "Fou", "Zen", "Sauvage", "Masqué",
+		"Vif", "Sournois", "Royal", "Perdu", "Givré"]

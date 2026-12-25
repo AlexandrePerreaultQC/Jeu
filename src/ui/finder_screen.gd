@@ -1,0 +1,186 @@
+extends "res://src/ui/lobby_screen.gd"
+## « Trouver une partie » : adresse du serveur, recherche, groupe et attente. Même forme que
+## lobby_screen.gd pour main.gd (show_form, show_room).
+
+const FinderClient := preload("res://src/net/finder_client.gd")
+const FinderRules := preload("res://src/net/finder_rules.gd")
+
+signal opened(client: RefCounted) ## la liaison est lancée : à main.gd de la faire vivre
+
+const SERVER_PREFS := "user://recherche.json"
+const LIST_HEIGHT := 260.0
+const COLUMNS := 3
+
+var client: FinderClient
+var look := Callable() ## la tenue du moment (Cosmetics.encode)
+
+var _server_field: LineEdit
+var _join_field: LineEdit
+var _layout := ""
+var _count: Label
+var _timer: Label
+var _list: GridContainer
+var _note: Label
+
+
+## Adresse mémorisée, sinon le fichier à côté du jeu, sinon le défaut.
+static func server_address() -> String:
+	var read: Variant = LocalFile.read(SERVER_PREFS, 1024).get("server")
+	if typeof(read) == TYPE_STRING and read != "":
+		return read
+	var beside := OS.get_executable_path().get_base_dir().path_join(FinderRules.ADDRESS_FILE)
+	if FileAccess.file_exists(beside):
+		var file := FileAccess.open(beside, FileAccess.READ)
+		if file != null and file.get_length() <= 256:
+			return file.get_line().strip_edges()
+	return FinderRules.DEFAULT_SERVER
+
+
+func show_form(_host: bool, error := "") -> void:
+	var changed := client != null and client.changed_print
+	var key := client.server_key if client != null else ""
+	client = null
+	_layout = ""
+	_clear()
+	_line("Trouver une partie", 44, TEXT)
+	_line("Votre nom", 20, FADED)
+	_name_field = _field(load_prefs().name, NetRules.NAME_DEFAULT, NetRules.NAME_MAX)
+	_line("Adresse du serveur", 20, FADED)
+	_server_field = _field(server_address(), "exemple : 203.0.113.5", 110)
+	_button("Se connecter").pressed.connect(connect_to_server)
+	for field: LineEdit in [_name_field, _server_field]:
+		field.text_submitted.connect(func(_text: String) -> void: connect_to_server())
+	_button("Retour").pressed.connect(left.emit)
+	if error != "":
+		var line := _line(error, 22, DANGER)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.custom_minimum_size.x = 900.0
+	if changed:
+		_button("Le serveur a été réinstallé : oublier l'ancienne identité").pressed.connect(
+				func() -> void:
+					FinderClient.forget(key)
+					show_form(false))
+
+
+func connect_to_server() -> void:
+	var target := parse_address(_server_field.text)
+	if target.is_empty():
+		show_form(false, "Saisissez l'adresse du serveur")
+		return
+	if save_prefs:
+		var prefs := load_prefs()
+		prefs.name = _name_field.text
+		LocalFile.write(PREFS, prefs)
+		LocalFile.write(SERVER_PREFS, {"server": _server_field.text.strip_edges()})
+	var made := FinderClient.open(target[0], target[1], _name_field.text,
+			look.call() if look.is_valid() else "", save_prefs)
+	if made == null:
+		show_form(false, "Adresse invalide")
+		return
+	client = made
+	_clear()
+	_layout = ""
+	_line("Connexion au serveur…", 30, TEXT)
+	_button("Annuler").pressed.connect(left.emit)
+	opened.emit(client)
+
+
+func show_room(players: Array, me: int, mode: String, _port: int,
+		_fighters := Rules.FIGHTERS) -> void:
+	if client == null:
+		return
+	var waiting := client.state != "home"
+	var layout := "%s %s %s %d" % [client.state, client.code, client.leader,
+			int(client.code != "" and not waiting)]
+	if layout != _layout:
+		_layout = layout
+		_build(waiting)
+	_note.text = client.note
+	if waiting:
+		_count.text = "%s — %d joueurs sur %d" % [Rules.MODES[mode].name, players.size(),
+				client.fighters]
+		if client.state == "queued":
+			_count.text = "Serveur chargé : en attente d'une place"
+	_list.columns = COLUMNS if players.size() > 4 else 1
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	for k in players.size():
+		var label := Label.new()
+		label.text = players[k].name + (" (vous)" if k == me else "")
+		label.add_theme_font_size_override("font_size", 18)
+		var friend: bool = players[k].id in client.friends
+		label.add_theme_color_override("font_color", GOLD if friend else TEXT)
+		label.custom_minimum_size.x = 260.0
+		label.clip_text = true
+		_list.add_child(label)
+
+
+func _build(waiting: bool) -> void:
+	_clear()
+	_join_field = null
+	var title := "Recherche d'une partie" if waiting else "Trouver une partie"
+	if client.state == "starting":
+		title = "La partie commence…"
+	_line(title, 40, TEXT)
+	if client.code != "":
+		_line("Code du groupe : %s" % client.code, 30, GOLD)
+		if not waiting:
+			_button("Copier le code").pressed.connect(func() -> void:
+				DisplayServer.clipboard_set(client.code))
+	_count = _line("", 22, FADED)
+	_timer = _line("", 20, FADED)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	scroll.custom_minimum_size = Vector2(0, LIST_HEIGHT if waiting else 100.0)
+	_box.add_child(scroll)
+	_list = GridContainer.new()
+	_list.add_theme_constant_override("h_separation", 24)
+	scroll.add_child(_list)
+	if not waiting:
+		if client.leader:
+			var row := _row()
+			for key: String in Rules.MODES:
+				_button("Recherche " + str(Rules.MODES[key].name).to_lower(), row, 275.0) \
+						.pressed.connect(func() -> void: client.search(key))
+		else:
+			_line("Le chef du groupe lance la recherche.", 22, FADED)
+		if client.code == "":
+			_button("Créer un groupe").pressed.connect(func() -> void: client.create_group())
+			var row := _row()
+			_join_field = LineEdit.new()
+			_join_field.placeholder_text = "Code d'un ami"
+			_join_field.max_length = 16
+			_join_field.custom_minimum_size = Vector2(275, 46)
+			_join_field.add_theme_font_size_override("font_size", 24)
+			row.add_child(_join_field)
+			_join_field.text_submitted.connect(func(text: String) -> void: client.join_group(text))
+			_button("Rejoindre le groupe", row, 275.0).pressed.connect(
+					func() -> void: client.join_group(_join_field.text))
+		else:
+			_button("Quitter le groupe").pressed.connect(func() -> void: client.leave_group())
+		_button("Personnaliser").pressed.connect(wardrobe_requested.emit)
+		_button("Quitter le serveur").pressed.connect(left.emit)
+	elif client.state != "starting":
+		if client.leader:
+			_button("Annuler la recherche").pressed.connect(func() -> void: client.cancel())
+		if client.code != "":
+			_button("Quitter le groupe").pressed.connect(func() -> void: client.leave_group())
+		_button("Quitter le serveur").pressed.connect(left.emit)
+	_note = _line("", 20, DANGER)
+
+
+func _row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	_box.add_child(row)
+	return row
+
+
+func _process(_delta: float) -> void:
+	if client == null or client.state != "room" or not is_instance_valid(_timer):
+		return
+	var seconds := maxi(ceili((client.start_in_ms - Time.get_ticks_msec()) / 1000.0), 0)
+	_timer.text = "Départ dans %d s au plus" % seconds

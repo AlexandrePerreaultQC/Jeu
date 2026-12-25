@@ -1,0 +1,243 @@
+extends SceneTree
+## Serveur de recherche de partie : le serveur ici, trois joueurs dans leurs processus (par le
+## jeu lui-même), et des clients hostiles. Tout en DTLS sur 127.0.0.1.
+## godot --headless --path . -s tests/finder_test.gd -- --port=7796
+
+const ErrorCounter := preload("res://tests/error_counter.gd")
+const FinderServer := preload("res://src/net/finder_server.gd")
+const FinderClient := preload("res://src/net/finder_client.gd")
+const FinderRules := preload("res://src/net/finder_rules.gd")
+const EnetLink := preload("res://src/net/enet_link.gd")
+const NetRules := preload("res://src/net/net_rules.gd")
+
+const LIMIT_MS := 300000
+const CODE_FILE := "user://finder_code.txt"
+const FOLDER := "user://finder_test"
+
+var _errors := ErrorCounter.new()
+var _port := 7796
+var _failures := 0
+var _checks := 0
+var _server := FinderServer.new()
+var _identity := {}
+var _extra: Array = [] ## clients dans ce processus
+var _pids := {}
+var _start := 0
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _check(ok: bool, message: String) -> bool:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		print("ÉCHEC : %s" % message)
+	return ok
+
+
+func _pump() -> void:
+	_server.poll()
+	_server.tick_matches()
+	for client: RefCounted in _extra:
+		client.update()
+
+
+func _wait(condition: Callable, what: String, ms := 90000) -> bool:
+	var end := Time.get_ticks_msec() + ms
+	while not condition.call():
+		if Time.get_ticks_msec() > end or Time.get_ticks_msec() - _start > LIMIT_MS:
+			_check(false, "trop long : " + what)
+			_finish()
+			await create_timer(100.0).timeout
+		_pump()
+		await process_frame
+	return true
+
+
+func _spin(ms: int) -> void:
+	var end := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < end:
+		_pump()
+		await process_frame
+
+
+func _finish() -> void:
+	for role: String in _pids:
+		if OS.is_process_running(_pids[role]):
+			OS.kill(_pids[role])
+	for client: RefCounted in _extra:
+		client.close()
+	_server.close()
+	print("RÉSUMÉ : serveur de recherche, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
+			_checks, _failures, _errors.count])
+	quit(0 if _failures == 0 and _errors.count == 0 else 1)
+
+
+func _connect(name: String) -> RefCounted:
+	var client := FinderClient.open("127.0.0.1", _port, name, "", false)
+	_extra.append(client)
+	return client
+
+
+func _drop(client: RefCounted) -> void:
+	client.close()
+	_extra.erase(client)
+
+
+func _spawn(role: String) -> void:
+	_pids[role] = OS.create_process(OS.get_executable_path(), ["--headless", "--path",
+			ProjectSettings.globalize_path("res://"), "--log-file", "user://finder_%s.log" % role,
+			"-s", "tests/finder_peer.gd", "--", "--role=" + role, "--port=%d" % _port])
+
+
+func _ended(role: String) -> void:
+	await _wait(func() -> bool: return not OS.is_process_running(_pids[role]), "fin de " + role)
+	if not _check(OS.get_process_exit_code(_pids[role]) == 0, "le joueur %s a échoué" % role):
+		for line in FileAccess.get_file_as_string("user://finder_%s.log" % role).split("\n"):
+			if line.contains("PAIR") or line.contains("ERROR"):
+				print(line)
+
+
+func _named(name: String) -> Dictionary:
+	for peer: int in _server.clients:
+		if _server.clients[peer].name == name:
+			return _server.clients[peer]
+	return {}
+
+
+## Tue tous les combattants hors de l'équipe de « keep ».
+func _end_match(room: Dictionary, keep: int) -> void:
+	var sim: RefCounted = room.game.sim
+	var team: int = sim.fighters[keep - 1].team
+	for f: RefCounted in sim.fighters:
+		if f.alive and f.team != team:
+			sim._die(f, 0, "mist")
+			sim.alive_count -= 1
+	room.end_left = 1.0
+
+
+func _run() -> void:
+	OS.add_logger(_errors)
+	_start = Time.get_ticks_msec()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--port="):
+			_port = arg.substr(7).to_int()
+	DirAccess.remove_absolute(CODE_FILE)
+	DirAccess.make_dir_recursive_absolute(FOLDER)
+	for file in ["serveur.key", "serveur.crt"]:
+		DirAccess.remove_absolute(FOLDER.path_join(file))
+	_identity = FinderServer.identity(FOLDER)
+	_check(not _identity.is_empty() and FinderServer.identity(FOLDER).print == _identity.print,
+			"identité non gardée d'un lancement à l'autre")
+	_server.log_line = func(_text: String) -> void: pass
+	_server.bots_after = 4.0
+	_server.start_after = 16.0
+	_server.settings.players = 8
+	if not _check(_server.open(_port, _identity) == OK, "serveur non ouvert"):
+		_finish()
+		return
+
+	# --- Trois joueurs : groupe en duo, joueur seul, bots, deux parties.
+	for role: String in ["chef", "ami", "solo"]:
+		_spawn(role)
+	await _wait(func() -> bool: return (_server.rooms.size() == 1
+			and _server.rooms[0].peers.size() == 3), "trois joueurs dans la même salle")
+	var room: Dictionary = _server.rooms[0]
+	_check(room.bots.is_empty(), "des bots avant le délai")
+	await _wait(func() -> bool: return room.state == FinderServer.State.PLAYING, "partie")
+	var chef := _named("Pair chef")
+	var friend := _named("Pair ami")
+	var solo := _named("Pair solo")
+	var sim: RefCounted = room.game.sim
+	_check(sim.fighters.size() == 8 and sim.fighters.filter(
+			func(f: RefCounted) -> bool: return f.human).size() == 3, "places de la partie")
+	var team := func(client: Dictionary) -> int: return sim.fighters[client.fighter - 1].team
+	_check(team.call(chef) == team.call(friend) and team.call(solo) != team.call(chef),
+			"amis pas dans la même équipe")
+	var left: int = solo.fighter
+	await _ended("solo")
+	await _wait(func() -> bool: return not sim.fighters[left - 1].human, "départ repris par le jeu")
+	await _spin(3000)
+	_end_match(room, chef.fighter)
+	await _wait(func() -> bool: return _server.played == 1, "fin de la première partie")
+	await _wait(func() -> bool: return (_server.rooms.size() == 1
+			and _server.rooms[0].state == FinderServer.State.PLAYING), "seconde partie")
+	room = _server.rooms[0]
+	await _spin(6000) # que les deux aient la leur à l'écran
+	await _ended("chef")
+	await _ended("ami")
+	await _wait(func() -> bool: return (_server.rooms.is_empty() and _server.clients.is_empty()
+			and _server.groups.is_empty()), "ménage après les départs")
+
+	# --- Assez de joueurs : aucun bot. Serveur plein : on attend.
+	_server.settings.players = 2
+	_server.max_rooms = 1
+	var a := _connect("A")
+	var b := _connect("B")
+	var c := _connect("C")
+	await _wait(func() -> bool: return (a.state == "home" and b.state == "home"
+			and c.state == "home"), "accueil")
+	a.search("solo")
+	b.search("solo")
+	await _wait(func() -> bool: return (_server.rooms.size() == 1
+			and _server.rooms[0].state != FinderServer.State.WAITING), "salle pleine", 5000)
+	_check(_server.rooms[0].bots.is_empty(), "des bots malgré assez de joueurs")
+	c.search("solo")
+	await _wait(func() -> bool: return c.state == "queued", "file d'attente", 5000)
+	_check(_server.rooms.size() == 1, "plafond de salles dépassé")
+	for client: RefCounted in [a, b, c]:
+		_drop(client)
+	await _wait(func() -> bool: return _server.rooms.is_empty(), "salle vide retirée")
+
+	await _hostile()
+	_finish()
+
+
+func _hostile() -> void:
+	# Autre version.
+	var old := _connect("Vieux")
+	old._greeted = true
+	await _wait(func() -> bool: return old._link.is_open(), "liaison")
+	old._link.send({"k": "hello", "v": NetRules.PROTOCOL - 1, "name": "x", "look": ""})
+	await _wait(func() -> bool: return old.refused == "version", "version refusée", 5000)
+	_drop(old)
+	# Codes devinés au hasard : bloqué, même avec le bon code ensuite.
+	var host := _connect("Hote")
+	var thief := _connect("Voleur")
+	await _wait(func() -> bool: return host.state == "home" and thief.state == "home", "accueil")
+	host.create_group()
+	await _wait(func() -> bool: return host.code.length() == FinderRules.CODE_LENGTH, "code", 5000)
+	for k in FinderRules.BAD_JOINS:
+		thief.join_group("AAAAA%d" % k)
+	thief.join_group(host.code)
+	await _spin(1000)
+	_check(thief.code == "" and thief.note == FinderRules.NOTES.blocked, "devinettes non bloquées")
+	# Messages d'un autre type et ordres sans droit.
+	thief.send({"k": "search", "mode": 7})
+	thief.send({"k": "join", "code": 12})
+	thief.send({"k": "mode", "v": "duo"})
+	thief.send({"k": "start"})
+	thief.send({"k": "move", "pos": Vector3.ZERO})
+	await _spin(500)
+	_check(_server.rooms.is_empty() and _server.clients.size() == 2, "ordre hostile obéi")
+	# Déluge d'ordures : expulsé, les autres restent.
+	var before: int = _server.kicked
+	thief._link._peer.set_target_peer(MultiplayerPeer.TARGET_PEER_SERVER)
+	for k in 200:
+		thief._link._peer.put_packet("n'importe quoi".to_utf8_buffer())
+	await _wait(func() -> bool: return _server.kicked > before and thief.lost, "expulsion", 8000)
+	_check(_server.clients.size() == 1, "l'honnête a été expulsé")
+	_drop(thief)
+	_drop(host)
+	# Empreinte différente de celle retenue : refus clair.
+	var other := PackedByteArray()
+	other.resize(NetRules.PRINT_BYTES)
+	var link := EnetLink.new()
+	link.connect_invite({"address": "127.0.0.1", "port": _port, "print": other, "pinned": true})
+	var spy := FinderClient.new(link, "Espion", "")
+	_extra.append(spy)
+	await _wait(func() -> bool: return spy.lost, "refus de l'empreinte", 8000)
+	_check(spy.changed_print and spy.lost_why.contains("identité"), "message d'identité changée")
+	_drop(spy)

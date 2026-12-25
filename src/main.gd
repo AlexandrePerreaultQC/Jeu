@@ -24,6 +24,7 @@ const Room := preload("res://src/net/room.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
+const FinderScreen := preload("res://src/ui/finder_screen.gd")
 const Invite := preload("res://src/net/invite.gd")
 const Secure := preload("res://src/net/secure.gd")
 const PortMapper := preload("res://src/net/port_mapper.gd")
@@ -213,7 +214,8 @@ func _show_menu(seed_value: int) -> void:
 			[_plain(ChallengePanel.BUTTON_TEXT), "J", _show_challenges],
 			[SettingsPanel.BUTTON_TEXT, "", _show_match_settings],
 			[_plain(ControlsPanel.BUTTON_TEXT), Controls.MENU_LABEL, _controls_panel.open]],
-			[["Héberger en réseau", "H", show_network_form.bind(true)],
+			[["Trouver une partie", "", find_game],
+			["Héberger en réseau", "H", show_network_form.bind(true)],
 			["Rejoindre une partie", "N", show_network_form.bind(false)]],
 			[[TrainingServer.MODE, "Entraînement"]])
 	_menu.add_option(_plain(SoundPanel.BUTTON_TEXT), "O", _show_sound)
@@ -297,6 +299,24 @@ func show_network_form(host: bool) -> void:
 	_close_menu()
 	_open_lobby_screen()
 	lobby.show_form(host)
+
+
+## « Trouver une partie » : un serveur de recherche (docs/serveur.md).
+func find_game() -> void:
+	_close_menu()
+	var screen := FinderScreen.new()
+	screen.save_prefs = _keep_saves
+	screen.look = func() -> String: return Cosmetics.encode(look)
+	screen.left.connect(leave_network)
+	screen.wardrobe_requested.connect(_show_wardrobe)
+	screen.opened.connect(func(client_link: RoomClient) -> void:
+		mode = Mode.ONLINE
+		training = false
+		session = client_link
+		session.lobby_changed.connect(_on_lobby_changed, CONNECT_DEFERRED))
+	lobby = screen
+	add_child(screen)
+	screen.show_form(false)
 
 
 func _close_menu() -> void:

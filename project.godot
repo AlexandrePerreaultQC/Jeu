@@ -5,6 +5,8 @@ config_version=5
 config/name="Battle royale sur l'île"
 config/version="0.1.0"
 run/main_scene="res://src/main.tscn"
+run/main_scene.serveur="res://src/net/finder_main.tscn"
+run/flush_stdout_on_print.serveur=true
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]

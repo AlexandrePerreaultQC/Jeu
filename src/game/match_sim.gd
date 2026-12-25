@@ -58,6 +58,7 @@ var time := 0.0
 var gate_time := -1.0
 var truce := Rules.TRUCE ## secondes sans dégâts entre combattants
 var mist: Dictionary = {}
+var seats := {} ## numéro -> true : places des joueurs ; vide : les « humans » premiers
 var fighters: Array[Fighter] = []
 var alive_count := 0
 var population := Population.new() ## animaux et habitants
@@ -146,7 +147,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	for n in count:
 		var f := Fighter.new()
 		f.id = n + 1
-		f.human = n < humans
+		f.human = n < humans if seats.is_empty() else seats.has(n + 1)
 		f.team = Rules.team_of(f.id, team_size)
 		# Une plage par équipe ; les coéquipiers y partent côte à côte.
 		var spawn: Vector3 = data.spawns[order[f.team % order.size()]]

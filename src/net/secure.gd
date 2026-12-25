@@ -79,6 +79,8 @@ class Beacon extends RefCounted:
 class Fetch extends RefCounted:
 	var certificate: X509Certificate ## null tant qu'il n'est pas arrivé
 	var wrong := false               ## un certificat est arrivé, mais pas le bon
+	var trust_first := false         ## premier contact avec un serveur : sans empreinte connue
+	var seen: PackedByteArray        ## empreinte du certificat accepté
 	var _peer := PacketPeerUDP.new()
 	var _print: PackedByteArray
 	var _asked_at := -NetRules.CERT_RETRY_MS
@@ -93,10 +95,11 @@ class Fetch extends RefCounted:
 			if got.slice(0, MAGIC.length()).get_string_from_ascii() != MAGIC:
 				continue
 			var pem := got.slice(MAGIC.length())
-			if not pem.is_empty() and digest_of(pem) == _print:
+			if not pem.is_empty() and (digest_of(pem) == _print or (trust_first and _print.is_empty())):
 				var loaded := X509Certificate.new()
 				if loaded.load_from_string(pem.get_string_from_ascii()) == OK:
 					certificate = loaded
+					seen = digest_of(pem)
 			else:
 				wrong = true
 		if certificate == null and now - _asked_at >= NetRules.CERT_RETRY_MS:
