@@ -20,6 +20,8 @@ var start_after := FinderRules.START_AFTER_S
 var settings := MatchSettings.defaults() ## réglages de toutes les parties
 var played := 0      ## parties terminées
 var idle_match := FinderRules.IDLE_MATCH_S
+var max_players := FinderRules.MAX_PLAYERS
+var match_script: GDScript = FinderMatch ## remplacé par le test de charge (mesures)
 
 var clients := {}    ## pair -> {name, look, group, room, searching, mode, dirty, sent_at, ...}
 var groups := {}     ## code -> {code, peers: Array, mode}
@@ -40,7 +42,7 @@ func open(port: int, identity: Dictionary) -> Error:
 	_rng.seed = Crypto.new().generate_random_bytes(8).decode_s64(0)
 	_ticked_at = Time.get_ticks_msec()
 	bind_ip = FinderRules.BIND_IP
-	return listen(port, FinderRules.MAX_PLAYERS + NetRules.MAX_WAITING, NetRules.SPARE, identity)
+	return listen(port, max_players + NetRules.MAX_WAITING, NetRules.SPARE, identity)
 
 
 ## La clé et le certificat du serveur, gardés dans « folder » : créés au premier lancement.
@@ -209,7 +211,7 @@ func _hello(from: int, msg: Dictionary) -> void:
 	var why := ""
 	if version != NetRules.PROTOCOL:
 		why = "version"
-	elif clients.size() >= FinderRules.MAX_PLAYERS:
+	elif clients.size() >= max_players:
 		why = "server_full"
 	if why != "":
 		_put(from, {"k": "refused", "why": why})
@@ -513,7 +515,7 @@ func _seat(room: Dictionary) -> Dictionary:
 func _prepare(room: Dictionary) -> void:
 	var seating := _seat(room)
 	var count: int = seating.count
-	var game := FinderMatch.new()
+	var game: RefCounted = match_script.new()
 	room.names = {}
 	var spare: Array = room.bots.duplicate()
 	_shuffle(spare)

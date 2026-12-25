@@ -17,6 +17,8 @@ const Stats := preload("res://src/game/stats.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BossCatalog := preload("res://src/creatures/boss_catalog.gd")
 const Routine := preload("res://src/creatures/routine_catalog.gd")
+const Visibility := preload("res://src/net/visibility.gd")
+const Crown := preload("res://src/game/crown.gd")
 
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
@@ -37,6 +39,10 @@ var _sent := {}    ## id -> traces déjà envoyées (Tracks.new_sent)
 var _spectate := Spectate.new() ## ce que regardent les joueurs morts
 var looks := {}    ## id -> apparence (Cosmetics.encode), pour tous les combattants
 var _chosen := {}  ## id -> true : ce joueur a déjà choisi
+## En réseau : ne pas envoyer les adversaires lointains et cachés (visibility.gd).
+var hide_unseen := false
+var _sight := Visibility.new()
+var _shots := {}   ## flèche -> {id -> true} : à qui son départ a été envoyé
 
 
 ## Les deux numéros d'une partie en réseau, sans lien entre eux : [secret (64 bits, ne
@@ -66,6 +72,9 @@ func start(data: IslandData, match_seed: int, humans: int,
 	_spectate.clear()
 	looks.clear()
 	_chosen.clear()
+	_sight.clear()
+	_shots.clear()
+	hide_unseen = public_seed != 0
 	for f in sim.fighters:
 		looks[f.id] = Cosmetics.encode(Cosmetics.default_look() if f.human
 				else Cosmetics.random_look(sim.public_seed, f.id))
@@ -96,6 +105,7 @@ func tick() -> void:
 	for id: int in _clicked.keys():
 		sim.fighters[id - 1].intent.attack = _held.get(id, false)
 	_clicked.clear()
+	_sight.observe(sim)
 	for id: int in _queues.keys():
 		var f := sim.fighters[id - 1]
 		if not f.human:
@@ -117,6 +127,7 @@ func tick() -> void:
 		if id in sim.refused:
 			queue.append({"k": "fix", "pos": f.pos})
 		# L'instantané d'abord : l'interface lit « me » quand les signaux partent.
+		# Chacun son tic : le coût des instantanés ne tombe pas sur le même.
 		if urgent or sim.tick % snapshot_ticks == 0:
 			queue.append(_snapshot(f))
 		queue.append_array(events)
@@ -126,11 +137,31 @@ func tick() -> void:
 			var found := sim.tracks.message(_viewpoint(f), sim.team_ids(f), _sent[id])
 			if not found.is_empty():
 				queue.append(found)
+	for e in sim.events:
+		if e.t == "arrow_end":
+			_shots.erase(e.arrow)
+
+
+## Ce joueur peut-il recevoir ce combattant ? Un mort dont toute l'équipe est tombée
+## regarde sans filtre : il n'a plus personne à renseigner.
+func _sees(f: Fighter, other: Fighter) -> bool:
+	var eye := _eye(f)
+	if not hide_unseen or other == f or other == eye or Fighter.allied(f, other) \
+			or (not f.alive and not sim.members(f.team).any(
+					func(m: Fighter) -> bool: return m.alive)):
+		return Vector2(other.pos.x - eye.pos.x, other.pos.z - eye.pos.z).length() \
+				<= Rules.SEE_FIGHTERS
+	return _sight.sees(sim, eye, other)
 
 
 func _concerns(e: Dictionary, f: Fighter) -> bool:
 	if e.t in PRIVATE_EVENTS:
 		return e.id == f.id
+	if e.t == "arrow":
+		return _concerns_arrow(e, f)
+	if e.t == "arrow_end" and hide_unseen and e.get("by", 0) != f.id \
+			and not _shots.get(e.arrow, {}).has(f.id):
+		return false
 	if e.t in PUBLIC_EVENTS or e.get("id", 0) == f.id or e.get("by", 0) == f.id:
 		return true
 	var pos: Vector3
@@ -142,20 +173,40 @@ func _concerns(e: Dictionary, f: Fighter) -> bool:
 		"bell": # la cloche d'un village s'entend de loin
 			pos = e.pos
 			hearing = Routine.BELL.hear
-		"arrow":
-			pos = e.from
 		"arrow_end":
 			pos = e.pos
 		_:
-			pos = sim.being(e.id).pos
+			var actor: Fighter = sim.being(e.id)
+			if actor.kind == "" and not _sees(f, actor):
+				return false
+			pos = actor.pos
 	var eye := _viewpoint(f)
 	return Vector2(pos.x - eye.x, pos.z - eye.z).length() <= hearing
 
 
+## Le départ d'une flèche donne la place du tireur : seulement s'il est déjà connu, ou si
+## elle passe près du joueur.
+func _concerns_arrow(e: Dictionary, f: Fighter) -> bool:
+	var eye := _viewpoint(f)
+	var sent: bool = e.by == f.id
+	if not sent and Vector2(e.from.x - eye.x, e.from.z - eye.z).length() <= Rules.SEE_FIGHTERS:
+		var shooter: Fighter = sim.being(e.by)
+		sent = shooter.kind != "" or _sees(f, shooter) or Visibility.passes_near(e, eye)
+	if sent and hide_unseen:
+		if not _shots.has(e.arrow):
+			_shots[e.arrow] = {}
+		_shots[e.arrow][f.id] = true
+	return sent
+
+
 ## D'où ce joueur regarde : son corps, ou celui qu'il suit s'il est tombé.
 func _viewpoint(f: Fighter) -> Vector3:
+	return _eye(f).pos
+
+
+func _eye(f: Fighter) -> Fighter:
 	var seen := _spectate.watched(sim, f)
-	return f.pos if seen == null else seen.pos
+	return f if seen == null else seen
 
 
 ## L'état des coéquipiers, où qu'ils soient, vivants ou non.
@@ -175,7 +226,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 	var horse := Riding.available(sim, f)
 	var others: Array[Dictionary] = []
 	for o in sim.fighters_near(eye, Rules.SEE_FIGHTERS):
-		if o != f:
+		if o != f and _sees(f, o):
 			others.append({"id": o.id, "pos": o.pos, "heading": o.heading, "speed": o.speed,
 					"weapon": o.weapon(), "armor": o.armor, "boots": o.boots, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw, "charge": o.charge,
@@ -212,13 +263,23 @@ func _snapshot(f: Fighter) -> Dictionary:
 	var watch := {} if seen == null else {"id": seen.id, "pos": seen.pos, "hp": seen.hp,
 			"weapon": seen.weapon(), "armor": seen.armor, "boots": seen.boots, "kills": seen.kills,
 			"ally": Fighter.allied(f, seen)}
+	# Une monture ne doit pas trahir un cavalier caché, ni le repère d'une couronne.
+	var beasts := sim.population.infos(eye, Rules.SEE_CREATURES)
+	if hide_unseen:
+		beasts = beasts.filter(func(c: Dictionary) -> bool:
+			return c.rider == 0 or _sees(f, sim.fighters[c.rider - 1]))
+	var crowns := sim.crown.marks(sim, f.id, eye)
+	if hide_unseen:
+		for mark: Dictionary in crowns:
+			if not _sees(f, sim.fighters[mark.id - 1]):
+				mark.pos = (mark.pos as Vector3).snappedf(Crown.MARK_ROUND)
 	return {"k": "snap", "watch": watch, "time": sim.time, "alive": sim.alive_count, "teams": sim.teams_alive(), "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"chests": sim.chests.open_ids(eye, Rules.SEE_LOOT),
-			"creatures": sim.population.infos(eye, Rules.SEE_CREATURES),
+			"creatures": beasts,
 			"allies": _allies(f), "wear": sim.tracks.clock,
 			"convoy": sim.population.convoy.mark(),
-			"crowns": sim.crown.marks(sim, f.id, eye)}
+			"crowns": crowns}
 
 
 ## Message d'un joueur : types et valeurs vérifiés, tout le reste est ignoré.

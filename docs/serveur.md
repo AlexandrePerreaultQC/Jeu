@@ -34,7 +34,7 @@ Réglages : `src/net/finder_rules.gd`. Facultatif : un `reglages.json` ([reglage
 
 ## Capacité et sécurité
 
-4 parties à la fois et 100 joueurs connectés au plus ; un tic de partie coûte 3 à 13 ms (20 par seconde) sur la machine d'essai, un seul cœur : prévoir un processeur correct, ou `--salles=2` sur une petite machine. Au-delà, les joueurs attendent.
+4 parties à la fois et 100 joueurs connectés au plus ; au-delà, les joueurs attendent. Tout tient sur un seul cœur : sur la machine d'essai, une partie de 50 joueurs en prend la moitié, deux le remplissent (images en retard), quatre le dépassent. Pour beaucoup de joueurs, mettre `--salles=2`, voire `--salles=1`. Mesure : `godot --headless --path . -s tools/load_test.gd` (serveur et faux joueurs sur la même machine).
 
 Liaison chiffrée (DTLS). Le jeu retient l'empreinte du serveur à la première connexion : **la toute première n'est pas vérifiée** (l'empreinte affichée par le serveur sert à comparer avec `user://serveurs.json`). Limites par adresse (connexions, messages, codes faux), décodage strict, aucun joueur n'a de droits sur les autres. Non protégé : un déluge de trafic contre la machine elle-même.
 
