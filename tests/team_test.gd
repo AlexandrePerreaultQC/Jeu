@@ -7,6 +7,7 @@ extends "res://tests/creatures_test.gd"
 const MatchSim := preload("res://src/game/match_sim.gd")
 const Tracks := preload("res://src/game/tracks.gd")
 const Teamwork := preload("res://src/bots/teamwork.gd")
+const PingRules := preload("res://src/game/ping_rules.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotBrain := preload("res://src/bots/bot_brain.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -31,6 +32,7 @@ func _tests() -> void:
 	_test_allied_marks()
 	_test_no_twin_loot()
 	_test_formation()
+	_test_ping()
 
 
 ## En équipe de 8 : après une marche, les alliés ne sont pas entassés sur le meneur.
@@ -64,6 +66,28 @@ func _test_formation() -> void:
 			closest = minf(closest, _gap(a, sim.fighters[j]))
 	print("  formation à 8 : plus proches %.1f m, plus loin %.1f m" % [closest, farthest])
 	_check(closest >= 1.6 and farthest <= 12.0, "formation : %.1f m, %.1f m" % [closest, farthest])
+
+
+## Repère : l'hôte borne et limite, seule l'équipe le reçoit, le bot allié s'y rend.
+func _test_ping() -> void:
+	var all := _duo(4)
+	var sim := _server.sim
+	var goal := _at(_place + Vector2(25.0, 0.0))
+	_server.receive(1, {"k": "ping", "pos": Vector3(NAN, 0, 0)})
+	_server.receive(1, {"k": "ping", "pos": goal + Vector3(PingRules.RANGE * 2.0, 0, 0)})
+	_check(sim.pings.of_team(sim, 0).is_empty(), "repère impossible accepté")
+	_server.receive(1, {"k": "ping", "pos": goal})
+	_server.receive(1, {"k": "ping", "pos": goal + Vector3(3, 0, 0)})
+	var marks := sim.pings.of_team(sim, 0)
+	_check(marks.size() == 1 and _flat(marks[0].pos).distance_to(_flat(goal)) < 0.1,
+			"repère ou fréquence : %s" % [marks])
+	_check(_server._snapshot(all[0]).pings.size() == 1 and _server._snapshot(all[2]).pings.is_empty(),
+			"le repère ne va pas à la seule équipe")
+	_run_for(8.0)
+	_check(_flat(all[1].pos).distance_to(_flat(goal)) < 8.0,
+			"l'allié reste à %.1f m du repère" % _flat(all[1].pos).distance_to(_flat(goal)))
+	_run_for(PingRules.SECONDS)
+	_check(sim.pings.of_team(sim, 0).is_empty(), "le repère ne s'efface pas")
 
 
 ## Lieux isolés : les objets au hasard sont tirés sans remise.

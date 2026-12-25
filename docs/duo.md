@@ -28,6 +28,10 @@ Le meneur est l'humain de l'équipe, sinon le plus petit numéro encore vivant. 
 - Meneur à cheval : il prend un cheval proche, sinon il court. Meneur mort : il joue comme un bot ordinaire.
 - Meneur bot seulement : il ralentit ou attend son coéquipier, et ne prend pas le seul cheval.
 
+## Repère d'équipe
+
+X (reconfigurable ; manette : RB + RT) pose un repère là où l'on vise, à 300 m au plus. Seule l'équipe le voit (monde, carte, boussole) et l'entend, 12 s, un par joueur, au plus un toutes les 1,5 s. L'hôte valide la portée et la fréquence et ne le met que dans les instantanés de l'équipe. Les alliés bots s'y rendent quand ils n'ont ni ennemi, ni brume, ni soin à faire. Réglages : `src/game/ping_rules.gd`.
+
 ## Où changer quoi
 
 | Pour changer | Fichier |
@@ -54,7 +58,7 @@ Sur le serveur, les équipes suivent les numéros : les joueurs 1 et 2 sont ense
 - L'allié ne court pas plus vite que le joueur : distancé, il ne revient qu'à l'arrêt ou au pas.
 - Il ne traverse pas l'eau profonde à la nage.
 - Il ne réagit qu'aux coups qui touchent ou qu'on bloque, pas à une flèche qui manque.
-- On ne peut pas lui donner d'ordre.
+- Le seul ordre possible est le repère d'équipe (ci-dessous).
 
 ## Tests et mesures
 

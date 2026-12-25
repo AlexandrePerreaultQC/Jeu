@@ -14,6 +14,7 @@ const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const Riding := preload("res://src/game/riding.gd")
+const PingRules := preload("res://src/game/ping_rules.gd")
 
 # --- Réglages (mètres et secondes) ---
 const FOLLOW_NEAR := 5.0      ## assez près du meneur : on s'arrête
@@ -174,9 +175,35 @@ func accepts(f: Fighter, other: Fighter) -> bool:
 			or _flat(other.pos).distance_to(_flat(leader.pos)) <= ENGAGE_REACH
 
 
-## Trop loin du meneur pour se battre, sauf si l'on vient d'être touché.
+## Se rendre au repère d'un coéquipier humain et l'y attendre. Vrai si l'on s'en occupe.
+func go_ping(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, safe: float) -> bool:
+	if sim.team_size <= 1:
+		return false
+	var f: Fighter = brain.f
+	var mark := sim.pings.latest(sim, f.team)
+	if mark.is_empty():
+		return false
+	var at := _flat(mark.pos)
+	if at.length() > safe or pos.distance_to(at) > PingRules.BOT_REACH:
+		return false
+	var offset := FORMATION[_rank_in_team(sim, f) % FORMATION.size()] * PingRules.BOT_SPREAD
+	var high: bool = nav.decks.raised(mark.pos) or nav.decks.raised(f.pos)
+	if not high and nav.straight_clear(at, at + offset):
+		at += offset
+	if pos.distance_to(at) <= PingRules.BOT_ARRIVE and (not high or _same_level(f.pos, mark.pos)):
+		brain.halt()
+	elif high:
+		if not brain.climb_to(nav, pos, mark.pos, true):
+			brain.walk_field(at, true)
+	elif not brain.walk_to(nav, pos, at, true):
+		brain.walk_field(at, true)
+	return true
+
+
+## Trop loin du meneur pour se battre, sauf si l'on vient d'être touché ou envoyé au loin.
 func strayed(sim: MatchSim, f: Fighter) -> bool:
 	return leader != null and sim.time - f.last_hurt_time > 3.0 \
+			and sim.pings.latest(sim, f.team).is_empty() \
 			and _flat(f.pos).distance_to(_flat(leader.pos)) > LEASH
 
 

@@ -251,6 +251,10 @@ const SOUNDS := {
 						"len": 0.12, "d": 35.0},
 				{"src": "sine", "f": 4200.0, "times": [4, 6], "every": 0.06, "jitter": 0.07, "spread": 0.18,
 						"len": 0.08, "d": 55.0, "gain": 0.5}]},
+	"ping": {"volume": -9.0, "range": 20.0, "pitch": 0.0, "variants": 1, "priority": 2, "limit": 2,
+			"len": 0.4, "peak": 0.55, "layers": [
+				{"src": "sine", "f": 880.0, "len": 0.14, "d": 18.0},
+				{"src": "sine", "f": 1320.0, "at": 0.13, "len": 0.26, "d": 12.0}]},
 	"alarm": {"volume": -3.0, "range": 75.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 1,
 			"len": 0.75, "peak": 0.85, "color": 0.04, "layers": [
 				{"src": "saw", "f": [250.0, 330.0], "len": 0.22, "bp": [[750.0, 5.0], [1300.0, 6.0, 0.8],
@@ -431,7 +435,7 @@ const EVENTS := {
 	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
 	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
 	"click": "click", "hover": "hover", "banner": "horn", "takeoff": "wings", "bell": "bell",
-	"land": "land", "low_health": "heartbeat",
+	"land": "land", "low_health": "heartbeat", "ping": "ping",
 }
 ## Retomber d'un saut ou d'une chute : « air » secondes en l'air au moins.
 const LANDING := {"air": 0.3}
