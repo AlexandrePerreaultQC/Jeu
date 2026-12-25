@@ -8,6 +8,7 @@ const ArmorView := preload("res://src/view/armor_view.gd")
 const BootsView := preload("res://src/view/boots_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
+const HitFeel := preload("res://src/view/hit_feel.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BodyMesh := preload("res://src/view/body_mesh.gd")
@@ -80,7 +81,12 @@ var _nock: MeshInstance3D
 var _sparks: MeshInstance3D
 var _spark_time := -1.0
 var _spark_parry := false
-var _hurt := 0.0
+var _hurt := 0.0          ## temps restant de l'éclair rouge
+var _kick := ""           ## recul en cours (clé de HitFeel.FEEL)
+var _kick_time := 0.0
+var _kick_heft := 1.0
+var _kick_away := Vector3.BACK ## dans le repère du modèle
+var _freeze := 0.0        ## arrêt d'image du geste, en secondes
 var _dead_time := 0.0
 var _ally_mark: Label3D
 var _crown: CrownView
@@ -249,13 +255,33 @@ func play_roll(dir: Vector3) -> void:
 		anim.play_roll(dir)
 
 
-func play_hurt() -> void:
+## « kind » : clé de HitFeel.FEEL ; « from » : place du frappeur (INF : coup de face).
+func play_hurt(kind := "hit", from := Vector3.INF, heft := 1.0) -> void:
 	if dying:
 		return
+	kick(kind, from, heft)
 	_hurt = 0.18
 	var flash := _flash_material()
 	for m in _meshes:
 		m.material_overlay = flash
+
+
+## Recul visuel, sans déplacer le combattant.
+func kick(kind: String, from := Vector3.INF, heft := 1.0) -> void:
+	_kick = kind
+	_kick_time = 0.0
+	_kick_heft = heft
+	var away := Vector3.BACK
+	if from != Vector3.INF:
+		var d := Basis(Vector3.UP, -rotation.y) * (position - from)
+		d.y = 0.0
+		if d.length_squared() > 0.0001:
+			away = d.normalized()
+	_kick_away = away
+
+
+func freeze(seconds: float) -> void:
+	_freeze = maxf(_freeze, seconds)
 
 
 ## Tombe, reste au sol un moment, s'enfonce puis se supprime.
@@ -358,7 +384,8 @@ func _animate(delta: float) -> void:
 		# En l'air : jambes repliées, l'une devant l'autre.
 		_legs[i].rotation.x = lerpf(_legs[i].rotation.x, 0.35 if i == 0 else -0.35, _air_k)
 		_knees[i].rotation.x = lerpf(_knees[i].rotation.x, -float(CombatAnim.GAIT.air_knee), _air_k)
-	anim.advance(delta)
+	anim.advance(0.0 if _freeze > 0.0 else delta)
+	_freeze = maxf(_freeze - delta, 0.0)
 	_set_weapon(anim.shown)
 	var left := swing * 0.8
 	var right := -swing * 0.8
@@ -405,6 +432,14 @@ func _animate(delta: float) -> void:
 		_rig.rotation = Vector3(p.lean - float(CombatAnim.GAIT.lean) * run * run, p.twist, 0)
 		_rig.position = Vector3(0, _saddle - Rules.CROUCH_DROP * _crouch_k - CombatAnim.stride_dip(_phase, run)
 				- float(CombatAnim.GAIT.land_dip) * land, 0.0 if _saddle > 0.0 else -p.lunge)
+	if _kick != "":
+		_kick_time += delta
+		if not anim.rolling():
+			var back := HitFeel.recoil(_kick, _kick_heft, _kick_away, _kick_time)
+			_rig.rotation += back.tilt
+			_rig.position += back.offset
+		if _kick_time >= float(HitFeel.FEEL[_kick].seconds):
+			_kick = ""
 	var trail := anim.swoosh()
 	_swoosh.visible = trail.visible
 	if trail.visible:
@@ -419,8 +454,6 @@ func _animate(delta: float) -> void:
 			_spark_time = -1.0
 	if _hurt > 0.0:
 		_hurt -= delta
-		if not anim.rolling():
-			_rig.rotation.x += sin(maxf(_hurt, 0.0) / 0.18 * PI) * 0.25
 		if _hurt <= 0.0:
 			for m in _meshes:
 				m.material_overlay = null

@@ -478,6 +478,32 @@ func _combat(client, view: Node3D, hud: CanvasLayer, player: FakePlayer) -> void
 	_check(view.get_child_count() > 0, "affichage en place")
 	client.me.slot = 0
 
+	# Sensation des coups : éclat pour le touché, secousse seulement si j'en suis.
+	view.feel = {"shake": 1.0, "stop": true}
+	view._shake = 0.0
+	view._freeze = 0.0
+	view._anim.equipped = "sword" # à distance, pas d'arrêt d'image pour le tireur
+	client.fighter_hurt.emit(2, 3, 10.0)
+	_check(view._bursts.has(2) and view._shake == 0.0 and view._fighters[2]._kick == "hit",
+			"coup entre autres : éclat et recul, sans secousse")
+	client.fighter_hurt.emit(2, client.my_id, 10.0)
+	var plain: float = view._shake
+	client.headshot.emit(2, client.my_id)
+	_check(view._shake > plain and plain > 0.0 and view._fighters[2]._kick == "head" and view._freeze > 0.0,
+			"mon coup à la tête : plus fort qu'un coup ordinaire")
+	view.feel = {"shake": 0.0, "stop": false}
+	view._shake = 0.0
+	view._freeze = 0.0
+	client.fighter_hurt.emit(client.my_id, 2, 10.0)
+	_check(view._shake == 0.0 and view._freeze == 0.0 and view._kick == "hit",
+			"secousses coupées : il reste le recul et l'éclat")
+	await _wait(0.6)
+	_check(view._kick == "" and not is_instance_valid(view._bursts[2])
+			and player.body().position.is_zero_approx(), "recul et éclat finis")
+	var feel_script: GDScript = load("res://src/view/hit_feel.gd")
+	var off: Dictionary = feel_script.load_settings(PackedStringArray(["--secousses=0"]), "user://absent.json")
+	_check(off.shake == 0.0 and not off.stop, "--secousses=0")
+
 	# La pose d'impact tombe à la fin de l'élan.
 	var anim_script: GDScript = load("res://src/view/combat_anim.gd")
 	var rules: GDScript = load("res://src/game/rules.gd")
