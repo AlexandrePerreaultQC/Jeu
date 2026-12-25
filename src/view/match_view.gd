@@ -221,7 +221,7 @@ func _fall_player() -> void:
 	add_child(corpse)
 	corpse.setup({"id": _client.my_id, "pos": _player.global_position,
 			"heading": 0.0 if heading == null else heading, "armor": _client.me.armor,
-			"boots": _client.me.boots,
+			"boots": _client.me.get("boots", 0),
 			"look": Cosmetics.encode(_mine)})
 	corpse.play_death()
 	_anim.stop()
@@ -354,7 +354,7 @@ func _update_player(delta: float) -> void:
 	_fist.visible = true
 	_update_armor(me.armor)
 	for node in _boot_nodes: # posées sur les genoux trouvés par _update_armor
-		node.mesh = BootsView.mesh(me.boots, LootView.material())
+		node.mesh = BootsView.mesh(me.get("boots", 0), LootView.material())
 
 	var arm := anchor.get_parent() as Node3D
 	var shield_hold: Node3D = _player.shield_anchor() if _player.has_method("shield_anchor") else null
