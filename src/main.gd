@@ -4,7 +4,7 @@ extends Node3D
 ## (héberger ou rejoindre, docs/reseau.md). Options après « -- » :
 ## --seed=N, --promenade (l'île seule), --code=… (rejoindre par un code d'invitation),
 ## --connect=adresse:port (adresse à la place de celle du code), --mode=duo
-## (clés de Rules.MODES), --training (l'entraînement). Lancé sans option, le jeu demande d'abord le mode.
+## (clés de Rules.MODES), --training (l'entraînement), --langue=en (docs/langues.md). Lancé sans option, le jeu demande d'abord le mode.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -49,6 +49,7 @@ const SoundSystem := preload("res://src/audio/sound_system.gd")
 const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const SoundPanel := preload("res://src/ui/sound_panel.gd")
 const TalkSettings := preload("res://src/dialogue/talk_settings.gd")
+const Language := preload("res://src/text/language.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -119,6 +120,7 @@ var _confirm_until := 0
 
 func _ready() -> void:
 	_rng.randomize()
+	_choose_language()
 	_sound = SoundSystem.new() # avant les écrans : leurs boutons cliquent
 	_sound.configure(get_tree().current_scene == self)
 	add_child(_sound)
@@ -223,6 +225,9 @@ func _show_menu(seed_value: int) -> void:
 		if _keep_saves:
 			TalkSettings.save_choice(talk))
 	speech.pressed.connect(func() -> void: speech.text = TalkSettings.label(talk))
+	# Dans les deux langues : on doit pouvoir revenir en arrière sans lire celle-ci.
+	_menu.add_option("Langue / Language : " + Language.LANGUAGES[Language.current].name, "",
+			_next_language)
 	_menu.dress_options()
 	_menu.cover([_challenge_panel, _wardrobe, _sound_panel, _controls_panel, _settings_panel]
 			as Array[CanvasLayer])
@@ -240,6 +245,26 @@ func _show_menu(seed_value: int) -> void:
 		if not training:
 			match_mode = key
 		new_island(seed_value))
+
+
+## Avant tous les écrans : ils composent leurs textes en se construisant.
+func _choose_language() -> void:
+	if Language.chosen: # l'écran de départ vient d'être refait par _next_language()
+		return
+	Language.chosen = true
+	if get_tree().current_scene == self:
+		Language.apply(Language.load_choice())
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--langue="):
+			Language.apply(arg.substr(9))
+
+
+## Langue suivante, puis l'écran de départ est refait à neuf dans cette langue.
+func _next_language() -> void:
+	Language.apply(Language.next(Language.current))
+	if _keep_saves:
+		Language.save_choice(Language.current)
+		get_tree().reload_current_scene()
 
 
 ## « P · Personnaliser » devient « Personnaliser » (le raccourci s'affiche à part).
