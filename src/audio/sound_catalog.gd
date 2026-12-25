@@ -389,6 +389,7 @@ const WEAPON_SOUNDS := {
 	"troll_club": {"swing": "swing_heavy", "hit": "hit_heavy"},
 	"leech_blade": {"swing": "swing_light", "hit": "hit_blade"},
 	"axe": {"swing": "swing_heavy", "hit": "hit_heavy"},
+	"mace": {"swing": "swing_heavy", "hit": "hit_blunt"},
 	"spear": {"swing": "swing_thrust", "hit": "hit_blade"},
 	"bow": {"swing": "", "shot": "bow_release", "hit": "hit_arrow"},
 	"crossbow": {"swing": "", "shot": "crossbow", "hit": "hit_arrow"},
