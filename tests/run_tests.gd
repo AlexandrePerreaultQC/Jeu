@@ -91,7 +91,7 @@ func _fail(message: String) -> void:
 
 func _fingerprint(d: IslandData) -> int:
 	var all := [d.heights, d.inland, d.river_dist, d.road_dist, d.blocked, d.castle_y,
-			d.rivers, d.roads, d.villages, d.buildings, d.bridges, d.trees, d.bushes, d.grass, d.spawns]
+			d.rivers, d.roads, d.villages, d.buildings, d.bridges, d.trees, d.bushes, d.grass, d.crops, d.spawns]
 	return hash(var_to_bytes(all))
 
 

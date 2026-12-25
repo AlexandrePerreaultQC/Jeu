@@ -218,6 +218,34 @@ func _test_cover() -> void:
 	f.last_hurt_time = -1000.0
 	_put(f, _open)
 	_check(not sim.is_hidden(f), "caché en terrain nu")
+	_crops(f)
+
+
+## Un champ cache un homme debout, et bouche la vue de part en part à hauteur d'homme.
+func _crops(f: Fighter) -> void:
+	var sim := _server.sim
+	var ground := sim.ground
+	var fields := _data.buildings.filter(func(b: Dictionary) -> bool: return b.kind == "field")
+	_check(not fields.is_empty() and not _data.crops.is_empty(), "aucun champ cultivé")
+	var hidden := 0
+	var masked := 0
+	for b: Dictionary in fields:
+		var along: Vector2 = Vector2.RIGHT.rotated(-b.rot) * (b.size.x * 0.5 + 3.0)
+		var middle := Vector2(b.pos.x, b.pos.z)
+		f.pos = _at(middle)
+		f.crouched = false
+		f.speed = 0.0
+		hidden += int(sim.is_hidden(f))
+		# Un trait à plat, à hauteur d'yeux au milieu du champ : le relief n'y change rien.
+		var eye := _at(middle) + Vector3.UP * Rules.SHOT_HEIGHT
+		var way := Vector3(along.x, 0, along.y)
+		masked += int(ground.crops_between(eye - way, eye + way))
+		_check(not ground.crops_between(eye - way + Vector3.UP * 4.0, eye + way + Vector3.UP * 4.0),
+				"un champ bouche la vue d'en haut")
+		var out := way.normalized()
+		_check(not ground.crops_between(eye - way, eye - way - out * 1.5), "un champ bouche la vue hors de lui")
+	_check(hidden == fields.size(), "debout dans un champ : caché %d fois sur %d" % [hidden, fields.size()])
+	_check(masked == fields.size(), "vue bouchée par %d champs sur %d" % [masked, fields.size()])
 
 
 ## Un bot voit moins loin quelqu'un d'accroupi à découvert.

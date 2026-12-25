@@ -1003,9 +1003,10 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 	_enemy_seen = found != null
 
 
-## Ne remarque pas quelqu'un de caché (buisson, hautes herbes).
+## Ne remarque pas quelqu'un de caché (buisson, hautes herbes, cultures) ou derrière un champ.
 func _overlooks(sim: MatchSim, other: Fighter, dist: float) -> bool:
-	return dist > (HIDDEN_TRACK if other == _enemy else HIDDEN_SIGHT) and sim.is_hidden(other)
+	return dist > (HIDDEN_TRACK if other == _enemy else HIDDEN_SIGHT) \
+			and sim.unseen_from(f.pos + Vector3.UP * (Rules.SHOT_HEIGHT + f.lift), other)
 
 
 func _ranged_slot() -> int:

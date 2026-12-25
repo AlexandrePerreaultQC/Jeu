@@ -146,7 +146,8 @@ func _keep_foe(c: Creature) -> Fighter:
 			leash *= Catalog.SEEK_LEASH
 		# Même loin de chez lui, on rend les coups.
 		var near_home := _flat(c.pos).distance_to(c.home) < leash or _recent_hitter(c) == foe
-		if gap < sight and near_home and _engages(c, foe) and not (gap > HIDDEN_SIGHT and _sim.is_hidden(foe)):
+		if gap < sight and near_home and _engages(c, foe) \
+				and not (gap > HIDDEN_SIGHT and _sim.unseen_from(_eye(c), foe)):
 			return foe
 		c.given_up[c.foe] = _sim.time + GIVE_UP_SECONDS
 	_calm(c)
@@ -241,7 +242,7 @@ func _nearest(c: Creature, reach: float, only_wanted := false, among: Variant = 
 			continue
 		if gap >= best or (only_wanted and not f.wanted) or c.given_up.get(f.id, 0.0) > _sim.time:
 			continue
-		if gap > HIDDEN_SIGHT and _sim.is_hidden(f):
+		if gap > HIDDEN_SIGHT and _sim.unseen_from(_eye(c), f):
 			continue
 		if _seeks(c, f):
 			best = gap
@@ -252,12 +253,16 @@ func _nearest(c: Creature, reach: float, only_wanted := false, among: Variant = 
 			share *= Catalog.SNEAK_NOTICE
 		if share < 1.0 and gap > reach * share:
 			continue
-		if not _sim.ground.line_clear(c.pos + Vector3.UP * minf(c.tall, Rules.SHOT_HEIGHT),
+		if not _sim.ground.line_clear(_eye(c),
 				f.pos + Vector3.UP * Rules.SHOT_HEIGHT):
 			continue
 		best = gap
 		found = f
 	return found
+
+
+static func _eye(c: Creature) -> Vector3:
+	return c.pos + Vector3.UP * minf(c.tall, Rules.SHOT_HEIGHT)
 
 
 ## Les semblables tout proches s'en prennent au même adversaire.

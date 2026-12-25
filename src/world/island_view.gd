@@ -5,6 +5,8 @@ const CaveMesh := preload("res://src/world/cave_mesh.gd")
 const Massif := preload("res://src/world/massif.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const CropPlan := preload("res://src/world/crop_plan.gd")
+const CropMesh := preload("res://src/world/crop_mesh.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const DeckMesh := preload("res://src/world/deck_mesh.gd")
@@ -87,6 +89,7 @@ var glow_material: StandardMaterial3D ## flammes et lanternes
 var water: WaterView                ## mer et rivières (reflets réglés par ambience.gd)
 var bush_material: ShaderMaterial
 var grass_material: ShaderMaterial
+var crop_material: ShaderMaterial
 var fires := PackedVector3Array()     ## par maison : où poser sa lumière
 var lit: Array[bool] = []             ## par maison : a-t-elle un âtre ?
 var lids: Array[Node3D] = []          ## couvercles des coffres, dans l'ordre de Chests.sites
@@ -155,6 +158,7 @@ func build(island) -> void:
 	_build_vegetation()
 	_build_bushes()
 	_build_grass()
+	_build_crops()
 	_flush_chunks()
 	_flush_fine(_fine, FACADE_CHUNK, display.facade_range)
 	_flush_fine(_inner, INNER_CHUNK, display.interior_range)
@@ -558,7 +562,7 @@ func _build_buildings() -> void:
 			_ when BuildingPlan.enterable(b.kind): _home(chunk, xf, b, depth)
 			_ when BuildingPlan.is_prop(b.kind): _prop(chunk, xf, b)
 			"well": _well(mb, body, xf, depth)
-			"field": _field(mb, xf, s)
+			"field": pass # les cultures : _build_crops
 			"church": _church(mb, body, xf, s, depth)
 			"castle_wall", "town_wall": _wall(mb, body, xf, s, depth, b.tint)
 			"castle_tower": _castle_tower(mb, body, xf, s, depth)
@@ -701,21 +705,6 @@ func _church(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, d
 		for z: float in [-3.0, 0.5]:
 			mb.box(xf, Vector3(side * hx - 0.06, 1.8, z - 0.5), Vector3(side * hx + 0.06, 4.2, z + 0.5), GLASS)
 	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
-
-
-## Rangées de cultures qui suivent le sol (sans collision).
-func _field(mb: MeshBuilder, xf: Transform3D, s: Vector3) -> void:
-	var rows := 6
-	for r in rows:
-		var z := (r + 0.5) / rows * s.z - s.z * 0.5
-		var crop := Color(0.86, 0.72, 0.28) if r % 3 != 2 else Color(0.40, 0.62, 0.22)
-		for k in 9:
-			var x := (k + 0.5) / 9.0 * s.x - s.x * 0.5
-			var p := xf * Vector3(x, 0, z)
-			p.y = data.height_at(p.x, p.z) - 0.1
-			var local := Transform3D(xf.basis, p)
-			mb.hexa(local, [Vector3(-1.0, 0, -0.45), Vector3(1.0, 0, -0.45), Vector3(1.0, 0, 0.45), Vector3(-1.0, 0, 0.45)],
-					[Vector3(-0.95, 0.75, -0.1), Vector3(0.95, 0.75, -0.1), Vector3(0.95, 0.75, 0.1), Vector3(-0.95, 0.75, 0.1)], crop)
 
 
 ## Créneaux le long de x, au bord z.
@@ -1224,6 +1213,7 @@ func set_wind(wind: float) -> void:
 	_wind = wind
 	bush_material.set_shader_parameter("sway_amount", Surface.sway("bush", wind))
 	grass_material.set_shader_parameter("sway_amount", Surface.sway("grass", wind))
+	crop_material.set_shader_parameter("sway_amount", Surface.sway("crops", wind))
 	if _tufts != null:
 		_leaves.set_shader_parameter("amplitude", Surface.sway("trees", wind))
 		_tufts.set_shader_parameter("amplitude", Surface.sway("tufts", wind))
@@ -1233,6 +1223,7 @@ func set_wind(wind: float) -> void:
 func set_viewer(pos: Vector3) -> void:
 	bush_material.set_shader_parameter("viewer", pos)
 	grass_material.set_shader_parameter("viewer", pos)
+	crop_material.set_shader_parameter("viewer", pos)
 	_leaves.set_shader_parameter("viewer", pos)
 	_details.update(pos)
 
@@ -1260,16 +1251,35 @@ func _grass_mesh(blades: int, width: float) -> ArrayMesh:
 
 
 func _build_grass() -> void:
-	grass_material = ShaderMaterial.new()
-	grass_material.shader = BushShader
-	grass_material.set_shader_parameter("keep_normal", true)
+	grass_material = _plant_material()
+	_plant(data.grass, [_grass_mesh(GRASS_BLADES[0], 0.05), _grass_mesh(GRASS_BLADES[1], 0.12)],
+			display.grass_range)
+
+
+## Les champs restent dessinés jusqu'à l'horizon.
+func _build_crops() -> void:
+	crop_material = _plant_material()
+	for kind: String in CropPlan.CROPS:
+		_plant(data.crops.filter(func(patch: Dictionary) -> bool: return patch.kind == kind),
+				[CropMesh.near(kind, crop_material), CropMesh.far(kind, crop_material)], 0.0)
+
+
+static func _plant_material() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = BushShader
+	material.set_shader_parameter("keep_normal", true)
+	return material
+
+
+## Touffes d'une même sorte, par morceaux : meshes, de près puis de loin ; reach : portée du
+## dessin (0 : sans limite).
+func _plant(patches: Array, meshes: Array, reach: float) -> void:
 	var groups := {}
-	for patch in data.grass:
+	for patch: Dictionary in patches:
 		var key := Vector2i(floori(patch.pos.x / BUSH_CHUNK), floori(patch.pos.z / BUSH_CHUNK))
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(patch)
-	var meshes := [_grass_mesh(GRASS_BLADES[0], 0.05), _grass_mesh(GRASS_BLADES[1], 0.12)]
 	for key: Vector2i in groups:
 		var list: Array = groups[key]
 		var centre := Vector3((key.x + 0.5) * BUSH_CHUNK, 0, (key.y + 0.5) * BUSH_CHUNK)
@@ -1289,7 +1299,7 @@ func _build_grass() -> void:
 			node.position = centre
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visibility_range_begin = 0.0 if level == 0 else display.grass_detail
-			node.visibility_range_end = display.grass_detail if level == 0 else display.grass_range
+			node.visibility_range_end = display.grass_detail if level == 0 else reach
 			add_child(node)
 
 

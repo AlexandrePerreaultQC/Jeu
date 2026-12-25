@@ -46,7 +46,9 @@ void fragment() {
 	ALBEDO = COLOR.rgb;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	if (!FRONT_FACING && !keep_normal) {
+	if (keep_normal) {
+		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	} else if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
 }

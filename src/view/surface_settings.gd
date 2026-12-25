@@ -27,6 +27,7 @@ const WIND := {"base": 0.2, "cloud": 0.2, "rain": 0.6, "fog": -0.25}
 const SWAY := {
 	"bush": [0.024, 0.042],
 	"grass": [0.03, 0.065],
+	"crops": [0.02, 0.05],
 	"trees": [0.05, 0.24],  ## mètres à la cime
 	"tufts": [0.012, 0.045], ## mètres, petites touffes et fleurs du sol
 }

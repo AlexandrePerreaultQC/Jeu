@@ -8,6 +8,7 @@ const Decks := preload("res://src/world/decks.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const Massif := preload("res://src/world/massif.gd")
+const CropPlan := preload("res://src/world/crop_plan.gd")
 
 const HASH := 64.0           ## côté des cases de recherche des bâtiments
 const DEPTH := 6.0           ## fondations sous le pied d'un bâtiment
@@ -25,6 +26,7 @@ const COVER_SHARE := 0.8      ## part du rayon d'une cachette où l'on est bien 
 const COVERS := {
 	"bushes": {"radius": IslandData.BUSH_RADIUS, "standing": true},
 	"grass": {"radius": IslandData.GRASS_RADIUS, "standing": false},
+	"crops": {"radius": IslandData.CROP_RADIUS, "standing": true},
 }
 
 var gates_open := false
@@ -38,6 +40,7 @@ var _hall_claims := ThroneHall.shrunk_walls(CLAIM_SKIN)
 var _bridges: Array[Dictionary] = []
 var _boxes := {}             ## Vector2i -> Array des bâtiments proches
 var _turrets: Array[Dictionary] = [] ## tourelles rondes du donjon
+var _fields := {}            ## Vector2i (HASH) -> Array des champs proches {inv, half, top}
 var _covers := {}            ## sorte -> (Vector2i -> Array de Vector3 : x, z, rayon)
 ## Par case de l'île : 1 si aucune maison, aucun plancher ni aucun pont ne peut la toucher.
 ## Le sol y est le relief seul : on répond sans rien chercher (la plupart des pas).
@@ -54,6 +57,7 @@ func setup(data: IslandData) -> void:
 	_walk_from = Vector3.INF
 	_bridges.clear()
 	_boxes.clear()
+	_fields.clear()
 	_turrets = data.keep_turrets()
 	homes.setup(data)
 	decks.setup(data)
@@ -77,8 +81,12 @@ func setup(data: IslandData) -> void:
 		_bridges.append({"inv": xf.affine_inverse(), "half": b.length * 0.5, "low": low,
 				"high": high, "y": b.pos.y, "x": b.pos.x, "z": b.pos.z,
 				"reach": b.length * 0.5 + maxf(low.x, high.x) + IslandData.BRIDGE_HALF_WIDTH})
-	for b in data.buildings:
-		if b.kind == "field" or b.kind == "town_tower" or BuildingPlan.enterable(b.kind) \
+	for index in data.buildings.size():
+		var b: Dictionary = data.buildings[index]
+		if b.kind == "field":
+			_add_field(b, CropPlan.CROPS[CropPlan.sort_of(data, index)].height)
+			continue
+		if b.kind == "town_tower" or BuildingPlan.enterable(b.kind) \
 				or BuildingPlan.is_prop(b.kind): # les tours de rempart : voir decks
 			continue
 		if b.kind == "castle_keep":
@@ -94,6 +102,48 @@ func setup(data: IslandData) -> void:
 					_boxes[key] = []
 				_boxes[key].append(box)
 	_mark_plain()
+
+
+func _add_field(b: Dictionary, top: float) -> void:
+	var field := {"inv": Transform2D(-b.rot, Vector2(b.pos.x, b.pos.z)).affine_inverse(),
+			"half": Vector2(b.size.x, b.size.z) * 0.5, "top": top}
+	var radius: float = field.half.length()
+	for cx in range(floori((b.pos.x - radius) / HASH), floori((b.pos.x + radius) / HASH) + 1):
+		for cz in range(floori((b.pos.z - radius) / HASH), floori((b.pos.z + radius) / HASH) + 1):
+			_fields.get_or_add(Vector2i(cx, cz), []).append(field)
+
+
+## Des cultures bouchent-elles la vue entre ces deux points ? Pas les murs ni le relief : voir
+## line_clear. Les flèches, elles, passent.
+func crops_between(a: Vector3, b: Vector3) -> bool:
+	var from := Vector2(a.x, a.z)
+	var to := Vector2(b.x, b.z)
+	var length := from.distance_to(to)
+	if length < CropPlan.THICK:
+		return false
+	for cx in range(floori(minf(a.x, b.x) / HASH), floori(maxf(a.x, b.x) / HASH) + 1):
+		for cz in range(floori(minf(a.z, b.z) / HASH), floori(maxf(a.z, b.z) / HASH) + 1):
+			for field: Dictionary in _fields.get(Vector2i(cx, cz), []):
+				var start: Vector2 = field.inv * from
+				var way: Vector2 = field.inv * to - start
+				var enter := 0.0
+				var leave := 1.0
+				for axis in 2:
+					var half: float = field.half[axis]
+					if absf(way[axis]) < 0.0001:
+						if absf(start[axis]) > half:
+							leave = -1.0
+						continue
+					var t0: float = (-half - start[axis]) / way[axis]
+					var t1: float = (half - start[axis]) / way[axis]
+					enter = maxf(enter, minf(t0, t1))
+					leave = minf(leave, maxf(t0, t1))
+				if (leave - enter) * length < CropPlan.THICK:
+					continue
+				var p := a.lerp(b, (enter + leave) * 0.5)
+				if p.y < _data.height_at(p.x, p.z) + float(field.top):
+					return true
+	return false
 
 
 ## Range les cases où il n'y a que le relief (voir « _plain »).
