@@ -14,6 +14,9 @@ const MAX_WALK_SLOPE := 0.9 ## pente (tangente) franchissable à pied, environ 4
 const MAX_FACE_SLOPE := 1.05 ## plus forte pente d'un triangle longé ou traversé (le personnage cale à 48 degrés)
 const MAX_WADE := 1.4     ## profondeur d'eau où l'on marche encore
 const FAR := 1000.0
+## Les huit pas d'une case à sa voisine (les quatre droits d'abord), et leur bit dans les pas coupés.
+const STEPS := [1, -1, N, -N, N + 1, N - 1, -N + 1, -N - 1]
+const STEP_BITS := [1, 1, 2, 2, 4, 8, 8, 4]
 ## Rayons de collision à l'échelle 1, et largeur d'un demi-pont (garde-corps).
 const TRUNK_RADIUS := 0.38
 const ROCK_RADIUS := 1.25
@@ -113,54 +116,101 @@ func zone_name(x: float, z: float) -> String:
 
 
 ## Remplit, pour chaque case, la case suivante sur le chemin à pied vers le château.
-## -1 : inaccessible. Une porte pointe vers elle-même.
-func walk_field() -> PackedInt32Array:
+## -1 : inaccessible. Une porte pointe vers elle-même. `ways` : walk_obstacles() déjà calculé.
+func walk_field(ways: Array = []) -> PackedInt32Array:
 	var next := PackedInt32Array()
 	next.resize(N * N)
 	next.fill(-1)
-	var steep := _steep_faces()
-	var closed := _closed_steps()
+	if ways.is_empty():
+		ways = walk_obstacles()
 	var queue := PackedInt32Array()
 	for g in gate_fronts():
 		var start := index_at(g.x, g.y)
 		next[start] = start
 		queue.append(start)
-	var offsets := [1, -1, N, -N, N + 1, N - 1, -N + 1, -N - 1]
 	var head := 0
 	while head < queue.size():
 		var c := queue[head]
 		head += 1
-		var hc := heights[c]
-		var cx := c % N
-		if cx == 0 or cx == N - 1 or c < N or c >= N * (N - 1):
+		if _on_edge(c):
 			continue
 		for k in 8:
-			var o: int = offsets[k]
-			var n := c + o
-			if next[n] != -1 or blocked[n] != 0:
-				continue
-			var hn := heights[n]
-			if hn < -MAX_WADE:
-				continue
-			var run := CELL if k < 4 else CELL * 1.41421
-			if absf(hn - hc) > MAX_WALK_SLOPE * run:
-				continue
-			# Aucun des six triangles autour de la case d'arrivée ne doit être trop raide :
-			# le personnage les frôle en coupant les virages.
-			if steep[n] & 1 or steep[n - 1] or steep[n - N] or steep[n - N - 1] & 2:
-				continue
-			var bit: int = [1, 1, 2, 2, 4, 8, 8, 4][k]
-			var key := mini(c, n) - (1 if bit == 8 else 0)
-			if closed[key] & bit:
-				continue
-			if k >= 4:
-				# Pas de passage en diagonale entre deux coins de mur.
-				var dx := 1 if (o == N + 1 or o == -N + 1) else -1
-				if blocked[c + dx] != 0 or blocked[c + o - dx] != 0:
-					continue
-			next[n] = c
-			queue.append(n)
+			var n: int = c + STEPS[k]
+			if next[n] == -1 and _can_step(c, k, ways):
+				next[n] = c
+				queue.append(n)
 	return next
+
+
+## Longueur (m) du plus court chemin à pied depuis les cases `starts`, INF au-delà de `limit`.
+## `ways` : walk_obstacles(), à donner quand on demande plusieurs chemins sur la même île.
+func walk_distances(starts: PackedInt32Array, limit := INF, ways: Array = []) -> PackedFloat32Array:
+	if ways.is_empty():
+		ways = walk_obstacles()
+	var dist := PackedFloat32Array()
+	dist.resize(N * N)
+	dist.fill(INF)
+	for c in starts:
+		dist[c] = 0.0
+	# File par tranches de CELL mètres, le plus petit pas : une tranche entamée ne change plus.
+	var buckets: Array[PackedInt32Array] = [starts.duplicate(), PackedInt32Array(), PackedInt32Array()]
+	var slice := 0
+	var done := PackedByteArray()
+	done.resize(N * N)
+	while not (buckets[0].is_empty() and buckets[1].is_empty() and buckets[2].is_empty()):
+		var current := buckets[0]
+		buckets = [buckets[1], buckets[2], PackedInt32Array()]
+		for c in current:
+			if done[c] == 1 or _on_edge(c):
+				continue
+			done[c] = 1
+			for k in 8:
+				var n: int = c + STEPS[k]
+				var total := dist[c] + (CELL if k < 4 else CELL * 1.41421)
+				if total < dist[n] and total <= limit and _can_step(c, k, ways):
+					dist[n] = total
+					buckets[clampi(int(total / CELL) - slice - 1, 0, 2)].append(n)
+		slice += 1
+	return dist
+
+
+## Ce qui gêne la marche : [faces trop raides, pas coupés].
+func walk_obstacles() -> Array:
+	return [_steep_faces(), _closed_steps()]
+
+
+func _on_edge(c: int) -> bool:
+	var cx := c % N
+	return cx == 0 or cx == N - 1 or c < N or c >= N * (N - 1)
+
+
+## Peut-on passer de la case c à sa voisine dans la direction STEPS[k] ?
+func _can_step(c: int, k: int, ways: Array) -> bool:
+	var o: int = STEPS[k]
+	var n := c + o
+	if blocked[n] != 0:
+		return false
+	var hn := heights[n]
+	if hn < -MAX_WADE:
+		return false
+	var run := CELL if k < 4 else CELL * 1.41421
+	if absf(hn - heights[c]) > MAX_WALK_SLOPE * run:
+		return false
+	# Aucun des six triangles autour de la case d'arrivée ne doit être trop raide :
+	# le personnage les frôle en coupant les virages.
+	var steep: PackedByteArray = ways[0]
+	if steep[n] & 1 or steep[n - 1] or steep[n - N] or steep[n - N - 1] & 2:
+		return false
+	var bit: int = STEP_BITS[k]
+	var closed: PackedByteArray = ways[1]
+	if closed[mini(c, n) - (1 if bit == 8 else 0)] & bit:
+		return false
+	if k >= 4:
+		# Pas de passage en diagonale entre deux coins de mur.
+		var dx := 1 if (o == N + 1 or o == -N + 1) else -1
+		if blocked[c + dx] != 0 or blocked[c + o - dx] != 0:
+			return false
+	return true
 
 
 ## Par case (indice de son coin -x -z) : bit 1 si le triangle 00-10-01 est trop

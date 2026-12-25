@@ -98,8 +98,9 @@ static func _sector_items(sim: RefCounted, at: Vector2, loot: Dictionary) -> Arr
 
 static func _place_items(rng: RandomNumberGenerator, loot: Dictionary) -> Array:
 	var out := []
+	var items: Array = loot.get("chest_items", loot.items)
 	for k in rng.randi_range(loot.chest[0], loot.chest[1]):
-		out.append(loot.items[rng.randi_range(0, loot.items.size() - 1)])
+		out.append(items[rng.randi_range(0, items.size() - 1)])
 	return out
 
 

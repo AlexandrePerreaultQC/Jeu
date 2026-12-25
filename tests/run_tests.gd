@@ -1,14 +1,17 @@
 extends SceneTree
-## Vérifie les données de nombreuses îles. Options après « -- » : --count=100 --first=1
+## Vérifie les données de nombreuses îles. Options après « -- » : --count=100 --first=1 --size=90
 
 const GroundStyle := preload("res://src/world/ground_style.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Homes := preload("res://src/world/homes.gd")
+const StartPlaces := preload("res://src/world/start_places.gd")
+const GameRules := preload("res://src/game/rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const SPAWN_COUNT := 50
 const SPAWN_GAP := 30.0
+const LOOT_RUN_MAX := 20.0  ## secondes de course au plus d'un départ à un lieu avec du butin
 const SEA_REACH := 60.0      ## un départ doit avoir la mer à moins de cette distance
 const SHORE_INLAND := 0.12   ## et rester dans la bande côtière
 const FLAT_TOLERANCE := 0.5  ## dénivelé permis sous le château et devant ses portes
@@ -19,6 +22,7 @@ var _started := false
 var _failures := 0
 var _failed_islands := {}
 var _seed := 0
+var _walks: Array[float] = [] ## marche de chaque départ jusqu'au butin (m)
 
 
 func _process(_delta: float) -> bool:
@@ -35,11 +39,14 @@ func _run() -> void:
 	OS.add_logger(_errors)
 	var count := 100
 	var first := 1
+	var size := 100
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--count="):
 			count = arg.substr(8).to_int()
 		elif arg.begins_with("--first="):
 			first = arg.substr(8).to_int()
+		elif arg.begins_with("--size="):
+			size = arg.substr(7).to_int()
 	if count < 1:
 		printerr("ÉCHEC : --count doit être au moins 1")
 		quit(1)
@@ -50,19 +57,23 @@ func _run() -> void:
 	var again := [first, first + count / 2, first + count - 1]
 	for s in range(first, first + count):
 		_seed = s
-		var d := IslandGenerator.generate(s)
+		var d := IslandGenerator.generate(s, {"map_size": size})
 		_check_island(d)
 		var print_now := _fingerprint(d)
 		var relief := hash(d.heights)
 		if prints.has(relief):
 			_fail("relief identique à celui de l'île %d" % prints[relief])
 		prints[relief] = s
-		if s in again and _fingerprint(IslandGenerator.generate(s)) != print_now:
+		if s in again and _fingerprint(IslandGenerator.generate(s, {"map_size": size})) != print_now:
 			_fail("le même numéro ne redonne pas les mêmes données")
 		if (s - first + 1) % 10 == 0:
 			print("… %d/%d" % [s - first + 1, count])
 
 	var errors := _errors.count
+	_walks.sort()
+	if not _walks.is_empty():
+		print("marche d'un départ au butin : médiane %.0f m, pire %.0f m" % [
+				_walks[_walks.size() / 2], _walks[-1]])
 	print("RÉSUMÉ : %d île(s), %d en échec, %d échec(s), %d erreur(s) de script, %.0f s" % [
 			count, _failed_islands.size(), _failures, errors,
 			(Time.get_ticks_msec() - start) / 1000.0])
@@ -84,6 +95,7 @@ func _fingerprint(d: IslandData) -> int:
 func _check_island(d: IslandData) -> void:
 	var next := d.walk_field()
 	_check_spawns(d, next)
+	_check_starts(d, next)
 	_check_castle(d)
 	_check_border(d)
 	_check_rivers(d)
@@ -143,6 +155,27 @@ func _check_spawns(d: IslandData, next: PackedInt32Array) -> void:
 			closest = minf(closest, Vector2(pa.x - pb.x, pa.z - pb.z).length())
 	if closest < SPAWN_GAP:
 		_fail("deux départs à %.1f m l'un de l'autre" % closest)
+
+
+## Du butin à courte course de chaque départ, et pas de plage derrière un grand détour.
+func _check_starts(d: IslandData, next: PackedInt32Array) -> void:
+	var walk := d.walk_distances(StartPlaces.goal_cells(d))
+	var limit := minf(StartPlaces.START.walk_max, LOOT_RUN_MAX * GameRules.RUN_SPEED)
+	var worst := 0.0
+	var detour := 0.0
+	for p in d.spawns:
+		var i := d.index_at(p.x, p.z)
+		_walks.append(walk[i])
+		worst = maxf(worst, walk[i])
+		var length := 0.0
+		while next[i] >= 0 and next[i] != i:
+			length += d.cell_pos(i).distance_to(d.cell_pos(next[i]))
+			i = next[i]
+		detour = maxf(detour, length / (Vector2(p.x, p.z).length() - IslandData.CASTLE_HALF - 10.0))
+	if worst > limit:
+		_fail("un départ à %.0f m de marche de tout butin" % worst)
+	if detour > StartPlaces.START.detour_max:
+		_fail("un départ au chemin %.2f fois plus long que tout droit" % detour)
 
 
 func _check_castle(d: IslandData) -> void:

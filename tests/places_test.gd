@@ -80,7 +80,9 @@ func _test_places() -> void:
 			_check(homes.open_cell(d, home.outside, reach) >= 0 and homes.walk_clear(home.outside, home.inside),
 					"île %d : porte de %s %d bouchée" % [s, place.kind, k])
 		for kind: String in PlaceCatalog.PLACES:
-			_check(found.get(kind, 0) >= 1 and found.get(kind, 0) <= PlaceCatalog.PLACES[kind].count,
+			# Un lieu « à la demande » (campement) peut manquer sur une île qui n'en a pas besoin.
+			var least := 0 if PlaceCatalog.PLACES[kind].get("on_demand", false) else 1
+			_check(found.get(kind, 0) >= least and found.get(kind, 0) <= PlaceCatalog.PLACES[kind].count,
 					"île %d : %d %s" % [s, found.get(kind, 0), kind])
 	var again := IslandGenerator.generate(_seed)
 	_check(again.places == _data.places, "deux fois la même île, des lieux différents")

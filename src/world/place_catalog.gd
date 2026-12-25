@@ -16,9 +16,12 @@ extends RefCounted
 ## clear     : rayon sans arbre
 ## shore     : au bord de l'eau, porte vers les terres (avec late)
 ## late      : placé après les départs et la forêt, qui restent les mêmes
+## start     : lieu avec du butin qui peut servir une plage de départ (start_places.gd)
+## on_demand : pas de nombre visé ; bâti seulement là où une plage n'a rien (count au plus)
 ## crew      : habitants du lieu [sorte de créature, place (repère du lieu), chance]
 ## loot      : butin posé au sol. each : un de chaque ; random : tirés au hasard dans items ;
 ##             yard : points dehors (repère du lieu) ; chest : objets d'un coffre [min, max]
+##             chest_items : ce que tire le coffre, si ce n'est pas items
 ##             chest_sector : le coffre est rempli comme ceux d'un village du secteur, avec ce
 ##             nombre de niveaux en plus (au plus 3) ; sans lui, il tire dans items
 
@@ -53,7 +56,7 @@ const PROPS := {
 
 const PLACES := {
 	"cabin": {
-		"name": "Chalet abandonné", "count": 8,
+		"name": "Chalet abandonné", "count": 8, "start": true,
 		"buildings": [["cabin", Vector2.ZERO, 0.0]],
 		"pad": Vector2(8.0, 8.0),
 		"zones": [[0.10, 0.24], [0.24, 0.45], [0.45, 0.85]],
@@ -62,7 +65,7 @@ const PLACES := {
 		"loot": {"each": [], "random": 3, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2]},
 	},
 	"sawmill": {
-		"name": "Scierie", "count": 3,
+		"name": "Scierie", "count": 3, "start": true,
 		"buildings": [["sawmill", Vector2.ZERO, 0.0],
 				["log_pile", Vector2(-7.6, -0.8), 0.0],
 				["plank_stack", Vector2(7.2, -0.8), 0.0],
@@ -98,7 +101,7 @@ const PLACES := {
 				"chest_sector": 0},
 	},
 	"wreck": {
-		"name": "Épave", "count": 3, "shore": true,
+		"name": "Épave", "count": 3, "shore": true, "start": true,
 		"late": true,
 		"buildings": [["wreck", Vector2.ZERO, 0.0], ["fallen_mast", Vector2(-4.9, -0.6), 0.14]],
 		"pad": Vector2(11.0, 16.0),
@@ -107,6 +110,20 @@ const PLACES := {
 		"height": [0.6, 3.0], "slope": 0.2, "forest": false, "clear": 13.0,
 		"loot": {"each": [], "random": 2, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
 				"chest_sector": 0},
+	},
+	"outpost": {
+		"name": "Campement", "count": 24, "start": true,
+		"late": true, "on_demand": true,
+		"buildings": [["outpost", Vector2.ZERO, 0.0]],
+		"pad": Vector2(9.0, 9.0),
+		"zones": [[0.0, 0.5]],
+		"gap": {"village": 40.0, "road": 7.0, "river": 11.0, "spawn": 40.0, "castle": 210.0, "place": 88.0},
+		"height": [1.2, 80.0], "slope": 0.19, "forest": false, "clear": 12.5,
+		# Une arme simple dehors, un soin dans le coffre : peu d'objets, il y a beaucoup de
+		# campements et les villages doivent rester les lieux riches.
+		"loot": {"each": [["weapon", "axe", 0]], "random": 0,
+				"items": [["weapon", "axe", 0]], "yard": [], "chest": [1, 1],
+				"chest_items": [["bandage", "", 1], ["food", "", 1]]},
 	},
 	"bandit_camp": {
 		"name": "Camp de bandits", "count": 3,

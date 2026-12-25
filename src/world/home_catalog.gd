@@ -233,6 +233,23 @@ const BASE := {
 		],
 		"spots": [Vector2(-1.2, 0.0), Vector2(1.2, 1.4), Vector2(0.0, -2.6), Vector2(-0.6, 3.0)],
 	},
+	# Un campement à ciel ouvert : une tente, un feu, un coffre.
+	"outpost": {
+		"floor": "earth",
+		"size_min": Vector3(8.0, 3.0, 8.0), "size_max": Vector3(8.0, 3.0, 8.0),
+		"wall": 0.3, "door_at": 0.0, "door_w": 4.0, "door_h": 2.4,
+		"floor_color": Color(0.48, 0.38, 0.24), "map_color": Color(0.16, 0.45, 0.55),
+		"blocks": [
+			["tent", -3.6, -3.6, -0.6, -1.4],
+			["wood", 3.3, -3.4, 3.6, 0.4, 1.1], ["wood", -3.6, 1.6, -3.3, 3.4, 1.1],
+		],
+		"furniture": [
+			["campfire", Vector2.ZERO, Vector2(1.6, 1.4), Vector3(1.1, 0.45, 1.1)],
+			["chest", Vector2.ZERO, Vector2(1.0, -3.4), Vector3(1.1, 0.6, 0.7)],
+			["crate", Vector2.ZERO, Vector2(2.4, -3.4), Vector3(0.8, 0.7, 0.8)],
+		],
+		"spots": [Vector2(-1.4, 0.2), Vector2(0.6, -1.2), Vector2(-0.8, 1.5)],
+	},
 	# Palissade ouverte sur le devant, trois tentes contre elle, un feu et un fanion.
 	"bandit_camp": {
 		"floor": "earth",
