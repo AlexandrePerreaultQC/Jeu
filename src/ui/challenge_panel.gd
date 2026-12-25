@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Challenges := preload("res://src/game/challenges.gd")
+const Language := preload("res://src/text/language.gd")
 
 const KEY := KEY_J           ## ouvre et ferme la liste
 const BUTTON_TEXT := "J · Défis"
@@ -13,11 +14,11 @@ const TITLE_FONT := 19
 const FONT := 15
 
 const BACK := Color(MenuTheme.BACK, 0.96)
-const PANEL := Color(0.10, 0.13, 0.18)
-const DONE_PANEL := Color(0.17, 0.15, 0.08)
-const TEXT := Color(0.96, 0.95, 0.90)
-const FADED := Color(0.72, 0.71, 0.68)
-const GOLD := Color(1.0, 0.82, 0.30)
+const PANEL := MenuTheme.PANEL
+const DONE_PANEL := MenuTheme.GOLD_PANEL
+const TEXT := MenuTheme.TEXT
+const FADED := MenuTheme.FADED
+const GOLD := MenuTheme.GOLD
 
 var _count: Label
 var _scroll: ScrollContainer
@@ -42,7 +43,7 @@ func _init() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	margin.add_child(box)
-	var title := _label(box, 40, TEXT)
+	var title := _label(box, MenuTheme.TITLE_FONT, TEXT)
 	title.text = "Défis"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_count = _label(box, 18, GOLD)
@@ -62,8 +63,8 @@ func _init() -> void:
 		_cards[key] = _card(key)
 	var shut := Button.new()
 	shut.text = "J · Fermer"
-	shut.add_theme_font_size_override("font_size", 20)
-	shut.custom_minimum_size = Vector2(240, 40)
+	shut.add_theme_font_size_override("font_size", MenuTheme.BUTTON_FONT)
+	shut.custom_minimum_size = MenuTheme.BACK_SIZE
 	shut.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	shut.focus_mode = Control.FOCUS_NONE
 	shut.pressed.connect(close)
@@ -99,14 +100,7 @@ func _card(key: String) -> Dictionary:
 
 
 static func _style(color: Color, border: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_content_margin_all(8)
-	style.set_corner_radius_all(8)
-	style.corner_detail = 1
-	style.border_color = border
-	style.set_border_width_all(2)
-	return style
+	return MenuTheme.panel(border, color)
 
 
 ## state : voir Challenges.update.
@@ -117,11 +111,12 @@ func open(state: Dictionary) -> void:
 		var finished := Challenges.is_done(state, key)
 		done += int(finished)
 		card.panel.add_theme_stylebox_override("panel",
-				_style(DONE_PANEL, GOLD) if finished else _style(PANEL, PANEL))
+				_style(DONE_PANEL, GOLD) if finished else _style(PANEL, Color(MenuTheme.EDGE, 0.5)))
 		card.title.add_theme_color_override("font_color", GOLD if finished else TEXT)
 		card.progress.add_theme_color_override("font_color", GOLD if finished else FADED)
 		card.progress.text = Challenges.progress_text(state, key)
-	_count.text = "%d accompli%s sur %d" % [done, "s" if done > 1 else "", _cards.size()]
+	_count.text = (Language.t("%d accomplis sur %d") if done > 1
+			else Language.t("%d accompli sur %d")) % [done, _cards.size()]
 	_scroll.scroll_vertical = 0
 	visible = true
 	get_parent().move_child(self, -1) # reçoit les touches avant le reste

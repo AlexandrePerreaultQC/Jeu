@@ -87,3 +87,15 @@ Ajouts du 2026-12-24 :
 
 - **Brume finale plus lente** (fait) : au plus 3 m/s (`Rules.FINALE_SPEED`), sous la marche.
 - **Bottes** (fait) : 3 niveaux (`Rules.BOOT_PACE`, +6, +12, +18 % à pied), meilleures vers le centre, visibles, lâchées à la mort ; toujours sous le plus lent des chevaux.
+
+Ajouts du 2026-12-25 (fil de la finition) :
+
+- **Langues** (fait, voir `langues.md`) : français et anglais.
+- **Interface** (fait) : une palette (`src/ui/menu_theme.gd`), icônes par code (`src/ui/icons.gd`), écran de partie découpé (`src/ui/hud_*.gd`).
+- **Tutoriel de 2 minutes, facultatif** (fait, voir `entrainement.md`).
+- **Charabia des habitants, sous-titré** (fait, voir `paroles.md`).
+- **Journal des plantages et « Signaler un bogue »** (fait, voir `bogues.md`).
+- **Export Mac non signé** (préréglage « Mac » prêt, jamais essayé sur un Mac) : seulement aux sorties importantes. `godot --headless --path . --export-release Mac build/BattleRoyale-mac.zip`
+- **Site de téléchargement** : version à regarder faite, rien en ligne sans l'accord d'Alexandre.
+- **Mise à jour automatique** : après le site.
+- **Vidéo d'intro en dessin animé** : en tout dernier, brouillon d'abord.

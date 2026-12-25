@@ -52,6 +52,7 @@ func _run() -> void:
 		if first == null:
 			first = data
 		_test_course(data)
+		_test_tutorial(data)
 	_seed = seeds[0]
 	_test_setup(first)
 	_test_navigation(first)
@@ -71,8 +72,9 @@ func _run() -> void:
 
 # --- Le joueur simulé --------------------------------------------------------
 
-func _start(data: RefCounted) -> void:
+func _start(data: RefCounted, course := Lessons.FULL) -> void:
 	_server = TrainingServer.new()
+	_server.course_key = course
 	_server.start(data, 5, 1)
 	_sim = _server.sim
 	_course = _sim.course
@@ -147,14 +149,14 @@ func _goal(k: int) -> float:
 
 ## La leçon demandée est-elle réussie ? Attend ensuite la suivante.
 func _passed(number: int, before: int) -> void:
-	var key: String = Lessons.LESSONS[number].key
+	var key: String = _course.list[number].key
 	_check(_course.successes == before + 1,
 			"leçon « %s » non réussie : %s" % [key, _course.state(_sim)])
 	if _course.successes != before + 1:
 		_course.skip(_sim)
 		return
 	_wait(Lessons.HOLD + 0.2)
-	_check(_course.finished if number == Lessons.LESSONS.size() - 1 else _course.index == number + 1,
+	_check(_course.finished if number == _course.list.size() - 1 else _course.index == number + 1,
 			"après « %s » : leçon %d, finie %s" % [key, _course.index, _course.finished])
 
 
@@ -175,6 +177,43 @@ func _test_course(data: RefCounted) -> void:
 	_check(_course.finished and _course.state(_sim).finished, "l'entraînement ne se termine pas")
 	_wait(3.0)
 	_check(_sim.winner_id == 0, "la partie se termine après la dernière leçon")
+
+
+## Le tutoriel court : ses six leçons, jouées par le même joueur ; la dernière est une carte
+## qui attend la touche « suivante ». Le parcours complet, lui, ne change pas.
+func _test_tutorial(data: RefCounted) -> void:
+	_check(Lessons.of(Lessons.FULL) == Lessons.LESSONS, "le parcours complet a changé")
+	_start(data, Lessons.QUICK)
+	var keys := _course.list.map(func(l: Dictionary) -> String: return l.key)
+	_check(keys == ["move", "attack", "guard", "heal", "chest", "goal"], "tutoriel : %s" % [keys])
+	_check(_course.state(_sim).count == 6 and _server.course_key == Lessons.QUICK, "compteur")
+	var began := _sim.time
+	var times := PackedStringArray()
+	for number in _course.list.size() - 1:
+		var key: String = _course.list[number].key
+		var before := _course.successes
+		var start := _sim.time
+		if key == "guard":
+			var dummy := _approach(2.0)
+			for k in 600:
+				if _course.successes > before:
+					break
+				_stay(_aim_at(dummy.pos), false, true)
+		else:
+			call("_play_" + key, before)
+		times.append("%s %.0f s" % [key, _sim.time - start])
+		_passed(number, before)
+	_wait(10.0)
+	var card := _course.state(_sim)
+	_check(card.key == "goal" and card.goals.is_empty() and not card.done and not card.finished,
+			"la carte du but ne reste pas à l'écran : %s" % [card])
+	_server.skip()
+	_tick()
+	_check(_course.finished and _sim.winner_id == 0 and _me.alive, "le tutoriel ne se termine pas")
+	_server.previous()
+	_check(_course.index == 5 and not _course.finished, "revoir la carte")
+	print("île %d : tutoriel joué en %.0f s (%s ; %.0f s sur la carte)" % [
+			_seed, _sim.time - began, ", ".join(times), 10.0])
 
 
 func _mark() -> Vector3:
@@ -579,7 +618,26 @@ func _test_scene() -> void:
 	await _frames(10)
 	_press(KEY_3)
 	await _loaded(main)
-	_check(main.training and main.server is TrainingServer, "la touche 3 ne lance pas l'entraînement")
+	_check(main.training and main.server is TrainingServer
+			and main.server.course_key == Lessons.QUICK, "la touche 3 ne lance pas le tutoriel")
+	await _frames(30)
+	_check(main._training_panel._count.text == "Leçon 1 sur 6", "compteur du tutoriel")
+	for k in 6:
+		_press(KEY_N)
+		await _frames(4)
+	await create_timer(1.2).timeout
+	_check(main._training_panel._end.visible, "pas de fin du tutoriel")
+	_check(not main._recorded and main.records.is_empty(), "le tutoriel compte")
+	_press(KEY_3) # continuer avec l'entraînement complet
+	await _loaded(main)
+	_check(main.server is TrainingServer and main.server.course_key == Lessons.FULL,
+			"la fin du tutoriel ne mène pas à l'entraînement complet")
+	_press(KEY_BACKSPACE)
+	await _frames(10)
+	_press(KEY_4)
+	await _loaded(main)
+	_check(main.training and main.server is TrainingServer
+			and main.server.course_key == Lessons.FULL, "la touche 4 ne lance pas l'entraînement")
 	if not (main.server is TrainingServer):
 		return
 	var hud: CanvasLayer = main._hud
@@ -604,7 +662,7 @@ func _test_scene() -> void:
 	_press(KEY_BACKSPACE)
 	await _frames(10)
 	_check(main._menu != null and main.server == null and not main.training, "pas de retour au menu")
-	_press(KEY_3)
+	_press(KEY_4)
 	await _loaded(main)
 	for k in Lessons.LESSONS.size():
 		_press(KEY_N)

@@ -2,6 +2,7 @@ extends RefCounted
 ## Troc avec les marchands, sans monnaie : un objet contre un autre. Tout se règle ici ;
 ## un habitant devient marchand quand sa ligne du catalogue nomme un étal (`stall`).
 
+const Language := preload("res://src/text/language.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
@@ -54,45 +55,45 @@ static func belongings(f: Fighter) -> Dictionary:
 ## Pourquoi cet échange est impossible ("" s'il est possible).
 static func problem(deal: Dictionary, me: Dictionary) -> String:
 	if deal.left <= 0:
-		return "épuisé"
+		return Language.t("épuisé")
 	var give: Array = deal.give
 	var supplies: Dictionary = me.supplies.duplicate()
 	var arrows: int = me.arrows
 	match give[0]:
 		"weapon":
 			if me.weapons[me.slot] == "" or Rules.is_instrument(me.weapons[me.slot]):
-				return "il faut une arme en main"
+				return Language.t("il faut une arme en main")
 			if me.weapons[me.slot] == deal.get[1]:
-				return "vous l'avez déjà"
+				return Language.t("vous l'avez déjà")
 		"arrows":
 			arrows -= int(give[2])
 			if arrows < 0:
-				return "pas assez de flèches"
+				return Language.t("pas assez de flèches")
 		_:
 			supplies[give[0]] = int(supplies.get(give[0], 0)) - int(give[2])
 			if supplies[give[0]] < 0:
-				return "il vous en manque %d" % -supplies[give[0]]
+				return Language.t("il vous en manque %d") % -supplies[give[0]]
 	var kind: String = deal.get[0]
 	if Rules.CONSUMABLES.has(kind):
-		return "" if Rules.bag_room(supplies, kind) >= int(deal.get[2]) else "sac plein"
+		return "" if Rules.bag_room(supplies, kind) >= int(deal.get[2]) else Language.t("sac plein")
 	return "" if Rules.wants({"kind": kind, "item": deal.get[1], "amount": deal.get[2]},
-			me.armor, supplies, arrows, me.shield) else "vous avez déjà aussi bien"
+			me.armor, supplies, arrows, me.shield) else Language.t("vous avez déjà aussi bien")
 
 
-## « Bandage × 2 »
+## « Bandage × 2 », dans la langue du joueur.
 static func label(thing: Array) -> String:
 	match thing[0]:
 		"weapon":
 			if thing[1] == "":
-				return "l'arme en main"
-			return Rules.WEAPONS[thing[1]].name + (" (+%d flèches)" % thing[2] if thing[2] > 0 else "")
+				return Language.t("l'arme en main")
+			return Language.t(Rules.WEAPONS[thing[1]].name) + (Language.t(" (+%d flèches)") % thing[2] if thing[2] > 0 else "")
 		"armor":
-			return "Armure niveau %d" % thing[2]
+			return Language.t("Armure niveau %d") % thing[2]
 		"shield":
-			return Rules.SHIELD_NAMES[thing[2]]
+			return Language.t(Rules.SHIELD_NAMES[thing[2]])
 		"arrows":
-			return "Flèches × %d" % thing[2]
-	return "%s × %d" % [Rules.CONSUMABLES[thing[0]].name, thing[2]]
+			return Language.t("Flèches × %d") % thing[2]
+	return "%s × %d" % [Language.t(Rules.CONSUMABLES[thing[0]].name), thing[2]]
 
 
 # --- Serveur (sim : MatchSim) ------------------------------------------------

@@ -17,7 +17,9 @@ client sait déjà : rien de plus sur le réseau, le serveur et les bots n'en sa
 | Le réglage et sa touche | `src/dialogue/talk_settings.gd` |
 | Qui parle et quand | `src/dialogue/director.gd` |
 | Les bulles | `src/view/speech_view.gd` |
-| Le babil | `babble_*` dans `src/audio/sound_catalog.gd` |
+| La voix : syllabes, mélodie, émotions, volume, portée, nombre à la fois, rebond de la bulle | `src/dialogue/voice_rules.gd` |
+| La suite de syllabes d'une réplique | `src/dialogue/voice.gd` |
+| La lecture des voix | `src/audio/talk_voice.gd` |
 
 ## Ajouter une réplique
 
@@ -36,8 +38,8 @@ qui parle (les prénoms sont mêlés), pas de vulgarité.
 
 ## Ajouter un caractère
 
-Une entrée dans `TRAITS` (nom, hauteur de voix, babil, entrain), et ses répliques dans
-`TRAIT_LINES`.
+Une entrée dans `TRAITS` (nom, hauteur de voix, débit, mélodie, entrain), et ses répliques
+dans `TRAIT_LINES`.
 
 ## Ajouter une situation
 
@@ -49,6 +51,20 @@ la déclenche dans `director.gd`.
 
 Sa sorte dans `ROLES`, avec son rôle. Le rôle `rich` (bourgeois) n'a pas encore d'habitant
 à lui : les riches marchands y puisent en plus de leurs répliques de métier.
+
+## La voix
+
+Un charabia sans aucune vraie voix ni fichier : une douzaine de syllabes fabriquées au
+lancement (son `talk` du catalogue, une variante par syllabe), enchaînées selon la
+réplique française, donc la même dans les deux langues. La bulle en est le sous-titre.
+Le nombre de syllabes suit la longueur (14 au plus), la ponctuation fait les pauses, « ? »
+fait monter la fin, « ! » rend plus fort et plus vif. Le caractère et le prénom donnent
+hauteur et débit ; la situation donne l'émotion (`SITUATION_EMOTIONS`). Elle dure 2,6 s au
+plus et finit avant la bulle. Deux voix à la fois, sous tous les autres sons : pas et
+combat ne sont jamais remplacés par elle. Nouvelle situation émue : une ligne dans
+`SITUATION_EMOTIONS`. Écouter :
+
+    godot --headless --path . -s tools/export_talk.gd -- --wav=captures/voix
 
 ## Ce qui ne doit pas changer
 

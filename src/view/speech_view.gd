@@ -10,10 +10,11 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const Director := preload("res://src/dialogue/director.gd")
 const TalkRules := preload("res://src/dialogue/talk_rules.gd")
 const TalkSettings := preload("res://src/dialogue/talk_settings.gd")
+const VoiceRules := preload("res://src/dialogue/voice_rules.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 
-## Une voix à faire entendre (sound_system.gd).
-signal spoke(pos: Vector3, sound: String, pitch: float)
+## Une voix à faire entendre (src/audio/talk_voice.gd).
+signal spoke(voice: Dictionary)
 
 const LAYER := 0                     ## sous le HUD
 const AIM_ZONE := Vector2(300, 240)  ## rectangle libre au centre de l'écran
@@ -114,9 +115,34 @@ func shown() -> Array[Dictionary]:
 func _on_said(bubble: Dictionary) -> void:
 	if not TalkSettings.MODES[mode].voice:
 		return
-	var info: Dictionary = _client.creatures.get(bubble.id, {})
-	if not info.is_empty():
-		spoke.emit(info.pos, bubble.sound, bubble.pitch)
+	if _client.creatures.has(bubble.id):
+		spoke.emit({"id": bubble.id, "priority": bubble.priority, "syllables": bubble.syllables,
+				"where": _voice_at.bind(bubble), "loud": _voice_gain.bind(bubble.cry)})
+
+
+## D'où vient la voix de cette bulle ; INF quand elle doit se taire (bulle partie, voix
+## coupées).
+func _voice_at(bubble: Dictionary) -> Vector3:
+	if not TalkSettings.MODES[mode].voice \
+			or not director.bubbles.any(func(b: Dictionary) -> bool: return is_same(b, bubble)):
+		return Vector3.INF
+	return _client.creatures.get(bubble.id, {}).get("pos", Vector3.INF)
+
+
+func _voice_gain(cry: bool) -> float:
+	return VoiceRules.FIGHT_GAIN if _busy_hands() and not cry else 1.0
+
+
+## Petit saut de la bulle (pixels) au départ de chaque syllabe ; rien pendant que je me bats.
+func _bounce(bubble: Dictionary) -> float:
+	if _busy_hands():
+		return 0.0
+	var time := director.since(bubble)
+	for k in range(bubble.syllables.size() - 1, -1, -1):
+		var age: float = time - float(bubble.syllables[k].at)
+		if age >= 0.0:
+			return VoiceRules.BOUNCE_PIXELS * sin(PI * minf(age / VoiceRules.BOUNCE_SECONDS, 1.0))
+	return 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -214,7 +240,7 @@ func _layout(camera: Camera3D, look: bool) -> void:
 		var rect := _place(Rect2(point - Vector2(want.x * 0.5, want.y), want), size, aim, placed)
 		if rect.size == Vector2.ZERO:
 			continue
-		panel.position = rect.position
+		panel.position = rect.position + Vector2.UP * _bounce(b)
 		panel.size = rect.size
 		panel.modulate.a = FIGHT_FADE if busy and not b.cry else 1.0
 		panel.visible = true

@@ -4,6 +4,10 @@ extends SceneTree
 ## godot --headless --path . -s tests/sound_test.gd
 
 const Catalog := preload("res://src/audio/sound_catalog.gd")
+const TalkVoice := preload("res://src/audio/talk_voice.gd")
+const Voice := preload("res://src/dialogue/voice.gd")
+const VoiceRules := preload("res://src/dialogue/voice_rules.gd")
+const Characters := preload("res://src/dialogue/characters.gd")
 const Synth := preload("res://src/audio/synth.gd")
 const Library := preload("res://src/audio/sound_library.gd")
 const SoundPlayer := preload("res://src/audio/sound_player.gd")
@@ -68,6 +72,7 @@ func _run() -> void:
 	_test_ambience()
 	_test_settings()
 	_test_pool()
+	_test_talk()
 	await _test_output()
 	_test_signals()
 	_test_silences()
@@ -140,8 +145,8 @@ func _test_library() -> void:
 				else:
 					_check(absf(x[0]) < 0.05 and absf(x[-1]) < 0.02, "%s : clic au début ou à la fin" % name)
 	print("sons en mémoire : %.1f Mo" % (bytes / 1048576.0))
-	for name: String in ["step_grass", "wolf_cry", "forge"]:
-		var again := Synth.stream(Catalog.entry(name), name, 0)
+	for name: String in ["step_grass", "wolf_cry", "forge", "talk"]:
+		var again := Synth.stream(Catalog.recipe(name, 0), name, 0)
 		_check(again.data == (_library.get_variants(name)[0] as AudioStreamWAV).data, "%s : pas reproductible" % name)
 
 
@@ -333,6 +338,60 @@ func _test_pool() -> void:
 	_check(pool.play("death", Vector3(1, 0, 0)), "un son important se tait quand tout est pris")
 	pool.stop_all()
 	_check(pool.busy() == 0, "arrêt")
+	root.remove_child(pool)
+	pool.free()
+
+
+## Les voix des habitants : peu à la fois, à portée, et jamais à la place d'un autre son.
+func _test_talk() -> void:
+	var pool := SoundPlayer.new()
+	root.add_child(pool)
+	pool.setup(_library)
+	pool.set_process(false)
+	var heard: Array = []
+	pool.played.connect(func(name: String, _p: Vector3, gain: float, _o: bool) -> void: heard.append([name, gain]))
+	var talk := TalkVoice.new()
+	talk.setup(pool)
+	var syllables := Voice.of(Characters.of(1, 1001), "Holà ! Vous venez de la côte ?", "welcome", 4.0)
+	var speaker := func(id: int, distance: float, priority := 3) -> Dictionary:
+		return {"id": id, "priority": priority, "syllables": syllables,
+				"where": func() -> Vector3: return Vector3(distance, 0, 0), "loud": func() -> float: return 1.0}
+	_check(not talk.start(speaker.call(1, VoiceRules.RANGE + 1.0)), "voix entendue hors de portée")
+	_check(talk.start(speaker.call(1, 4.0)) and heard.size() == 1, "la première syllabe attend")
+	_check(talk.start(speaker.call(2, 6.0)), "deuxième voix refusée")
+	_check(not talk.start(speaker.call(3, 8.0)) and talk.count() == VoiceRules.MAX_VOICES, "trop de voix")
+	_check(talk.start(speaker.call(3, 2.0)) and talk.speaking(3) and not talk.speaking(2), "le plus proche ne passe pas")
+	_check(talk.start(speaker.call(4, 9.0, 9)) and talk.speaking(4), "un cri ne passe pas")
+	_check(talk.count() == VoiceRules.MAX_VOICES, "trop de voix : %d" % talk.count())
+	heard.clear()
+	for k in 200:
+		pool._process(1.0 / 60.0)
+		talk.tick(1.0 / 60.0)
+		_check(pool.busy("talk") <= VoiceRules.MAX_VOICES * VoiceRules.OVERLAP, "trop de syllabes à la fois")
+	_check(talk.count() == 0 and heard.size() >= syllables.size(), "la voix ne finit pas : %d" % heard.size())
+	var mute := {"on": true}
+	var cut: Dictionary = speaker.call(5, 3.0)
+	cut.where = func() -> Vector3: return Vector3(3, 0, 0) if mute.on else Vector3.INF
+	talk.start(cut)
+	mute.on = false
+	heard.clear()
+	talk.tick(0.5)
+	_check(talk.count() == 0 and heard.is_empty(), "une bulle partie parle encore")
+	# Tous les lecteurs pris par des pas, même plus lointains : la voix se tait.
+	pool.stop_all()
+	var taken := 0
+	for name: String in Catalog.SOUNDS:
+		if name != "talk":
+			for k in int(Catalog.SOUNDS[name].limit):
+				if taken < Catalog.VOICES and pool.play(name, Vector3(0.5 * Catalog.SOUNDS[name].range, 0, 0)):
+					taken += 1
+	_check(pool.busy() == Catalog.VOICES, "lecteurs pas tous pris : %d" % pool.busy())
+	_check(not pool.play("talk", Vector3(0.1, 0, 0)), "la voix a pris la place d'un autre son")
+	for name: String in Catalog.SOUNDS:
+		if name != "talk":
+			_check(int(Catalog.SOUNDS[name].priority) > VoiceRules.PRIORITY, "%s : sous la voix" % name)
+	for name: String in ["step_grass", "step_stone", "hit_blade", "swing_light"]:
+		_check(Catalog.SOUNDS[name].volume > VoiceRules.VOLUME, "voix plus forte que %s" % name)
 	root.remove_child(pool)
 	pool.free()
 

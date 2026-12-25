@@ -1,6 +1,7 @@
 extends RefCounted
 ## Réglage des paroles, gardé dans user://. Aucun nœud.
 
+const Language := preload("res://src/text/language.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
 
 const PATH := "user://talk.json"
@@ -24,7 +25,7 @@ static func next(mode: String) -> String:
 
 
 static func label(mode: String) -> String:
-	return "Paroles des habitants : " + MODES[clean(mode)].name
+	return Language.t("Paroles des habitants : ") + Language.t(MODES[clean(mode)].name)
 
 
 static func load_choice(path := PATH) -> String:

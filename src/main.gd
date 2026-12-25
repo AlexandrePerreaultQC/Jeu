@@ -4,7 +4,8 @@ extends Node3D
 ## (héberger ou rejoindre, docs/reseau.md). Options après « -- » :
 ## --seed=N, --promenade (l'île seule), --code=… (rejoindre par un code d'invitation),
 ## --connect=adresse:port (adresse à la place de celle du code), --mode=duo
-## (clés de Rules.MODES), --training (l'entraînement). Lancé sans option, le jeu demande d'abord le mode.
+## (clés de Rules.MODES), --training (l'entraînement complet),
+## --tutoriel (le tutoriel de 2 minutes), --langue=en (docs/langues.md). Lancé sans option, le jeu demande d'abord le mode.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -46,10 +47,16 @@ const DisplaySettings := preload("res://src/view/display_settings.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
 const TrainingPanel := preload("res://src/ui/training_panel.gd")
 const TrainingMemory := preload("res://src/training/training_memory.gd")
+const Lessons := preload("res://src/training/lessons.gd")
 const SoundSystem := preload("res://src/audio/sound_system.gd")
 const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const SoundPanel := preload("res://src/ui/sound_panel.gd")
 const TalkSettings := preload("res://src/dialogue/talk_settings.gd")
+const BugReport := preload("res://src/report/bug_report.gd")
+const BugPanel := preload("res://src/ui/bug_panel.gd")
+const Updater := preload("res://src/update/updater.gd")
+const UpdatePanel := preload("res://src/ui/update_panel.gd")
+const Language := preload("res://src/text/language.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -64,6 +71,7 @@ var match_mode := Rules.DEFAULT_MODE ## hors ligne : clé de Rules.MODES
 var ask_mode := false ## montrer l'écran de départ (les outils peuvent le demander)
 var _menu: MainMenu
 var training := false ## entraînement (docs/entrainement.md), hors ligne seulement
+var course_key := Lessons.FULL ## à l\'entraînement, le parcours (Lessons.COURSES)
 var first_time := false ## tout premier lancement : l'entraînement est mis en avant
 var _training_panel: TrainingPanel
 var crown_memory := "" ## qui a gagné la partie précédente (crown.gd)
@@ -103,6 +111,9 @@ var _lights: LightsView ## fenêtres, torches et feux du soir
 var _wildlife: WildlifeView ## oiseaux, fumée, insectes : décor, chez ce joueur seulement
 var _sound: SoundSystem
 var _sound_panel: SoundPanel
+var _bug_panel: BugPanel
+var _updater: Updater
+var _update_panel: UpdatePanel
 var _controls_panel: ControlsPanel
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
@@ -120,6 +131,7 @@ var _confirm_until := 0
 
 func _ready() -> void:
 	_rng.randomize()
+	_choose_language()
 	_sound = SoundSystem.new() # avant les écrans : leurs boutons cliquent
 	_sound.configure(get_tree().current_scene == self)
 	add_child(_sound)
@@ -138,6 +150,16 @@ func _ready() -> void:
 	add_child(_sound_panel)
 	_sound_panel.changed.connect(_sound.set_values)
 	_sound_panel.settled.connect(_sound.save)
+	_bug_panel = BugPanel.new()
+	_bug_panel.facts = _bug_facts
+	add_child(_bug_panel)
+	_updater = Updater.new()
+	add_child(_updater)
+	_update_panel = UpdatePanel.new()
+	add_child(_update_panel)
+	_update_panel.setup(_updater)
+	_updater.found.connect(_on_update_found)
+	_updater.finished.connect(_on_updated)
 	_controls_panel = ControlsPanel.new()
 	add_child(_controls_panel)
 	_controls_panel.closed.connect(_on_controls_closed)
@@ -163,8 +185,9 @@ func _ready() -> void:
 			quality = DisplaySettings.clean(arg.substr(12))
 		elif arg.begins_with("--ombres="):
 			shadows = DisplaySettings.clean_shadows(arg.substr(9))
-		elif arg == "--training":
+		elif arg == "--training" or arg == "--tutoriel":
 			training = true
+			course_key = Lessons.FULL if arg == "--training" else Lessons.QUICK
 			asked = true
 		elif arg == "--promenade":
 			mode = Mode.WALK
@@ -187,6 +210,7 @@ func _ready() -> void:
 		challenges = Challenges.load_state()
 		look = Cosmetics.load_look()
 		first_time = not TrainingMemory.seen()
+	var crashed := _keep_saves and BugReport.begin()
 	_start_seed = seed_value
 	if mode == Mode.ONLINE:
 		var target := LobbyScreen.parse_override(address)
@@ -197,6 +221,11 @@ func _ready() -> void:
 			join_game(LobbyScreen.load_prefs().name, target[0], port, code)
 	elif ask_mode:
 		_show_menu(seed_value)
+		if _keep_saves and _updater.usable():
+			_updater.clean()
+			_updater.look()
+		if crashed:
+			_bug_panel.open(true)
 	else:
 		new_island(seed_value)
 
@@ -217,7 +246,7 @@ func _show_menu(seed_value: int) -> void:
 			[["Trouver une partie", "", find_game],
 			["Héberger en réseau", "H", show_network_form.bind(true)],
 			["Rejoindre une partie", "N", show_network_form.bind(false)]],
-			[[TrainingServer.MODE, "Entraînement"]])
+			[_course_choice(Lessons.QUICK), _course_choice(Lessons.FULL)])
 	_menu.add_option(_plain(SoundPanel.BUTTON_TEXT), "O", _show_sound)
 	_add_display_buttons(_menu.options)
 	var speech := _menu.add_option(TalkSettings.label(talk), "", func() -> void:
@@ -225,23 +254,66 @@ func _show_menu(seed_value: int) -> void:
 		if _keep_saves:
 			TalkSettings.save_choice(talk))
 	speech.pressed.connect(func() -> void: speech.text = TalkSettings.label(talk))
+	_menu.add_option(BugPanel.BUTTON_TEXT, "", _bug_panel.open.bind(false))
+	# Dans les deux langues : on doit pouvoir revenir en arrière sans lire celle-ci.
+	_menu.add_option("Langue / Language : " + Language.LANGUAGES[Language.current].name, "",
+			_next_language)
 	_menu.dress_options()
-	_menu.cover([_challenge_panel, _wardrobe, _sound_panel, _controls_panel, _settings_panel]
+	_menu.cover([_challenge_panel, _wardrobe, _sound_panel, _controls_panel, _settings_panel,
+			_bug_panel, _update_panel]
 			as Array[CanvasLayer])
 	_menu.backdrop.apply_quality(quality)
 	if first_time:
-		_menu.put_forward(TrainingServer.MODE,
-				"Première fois ? L'entraînement montre tout en quelques minutes (touche 3).")
+		_menu.put_forward(Lessons.COURSES[Lessons.QUICK].mode,
+				"Première fois ? Le tutoriel est facultatif (touche 3).")
 	_menu.chosen.connect(func(key: String) -> void:
 		_menu.queue_free()
 		_menu = null
 		first_time = false
 		if _keep_saves:
 			TrainingMemory.mark_seen()
-		training = key == TrainingServer.MODE
-		if not training:
-			match_mode = key
+		_take_choice(key)
 		new_island(seed_value))
+
+
+## Un choix de l'écran de départ ou de fin : un mode de jeu, ou un parcours d'entraînement.
+func _take_choice(key: String) -> void:
+	var picked := Lessons.course_for(key)
+	training = picked != ""
+	if training:
+		course_key = picked
+	else:
+		match_mode = key
+
+
+## Le [clé, nom] d'un parcours, pour les boutons de choix.
+func _course_choice(course: String) -> Array:
+	return [Lessons.COURSES[course].mode, Lessons.COURSES[course].menu]
+
+
+## La clé de ce qu'on va jouer.
+func _wanted_mode() -> String:
+	return Lessons.COURSES[course_key].mode if training else match_mode
+
+
+## Avant tous les écrans : ils composent leurs textes en se construisant.
+func _choose_language() -> void:
+	if Language.chosen: # l'écran de départ vient d'être refait par _next_language()
+		return
+	Language.chosen = true
+	if get_tree().current_scene == self:
+		Language.apply(Language.load_choice())
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--langue="):
+			Language.apply(arg.substr(9))
+
+
+## Langue suivante, puis l'écran de départ est refait à neuf dans cette langue.
+func _next_language() -> void:
+	Language.apply(Language.next(Language.current))
+	if _keep_saves:
+		Language.save_choice(Language.current)
+		get_tree().reload_current_scene()
 
 
 ## « P · Personnaliser » devient « Personnaliser » (le raccourci s'affiche à part).
@@ -284,12 +356,12 @@ func _add_display_buttons(box: VBoxContainer) -> void:
 
 
 func _quality_text() -> String:
-	return "Affichage : " + DisplaySettings.PRESETS[quality].name
+	return Language.t("Affichage : ") + Language.t(DisplaySettings.PRESETS[quality].name)
 
 
 func _shadows_text() -> String:
-	return "Ombres : " + (DisplaySettings.ON if DisplaySettings.has_shadows(quality, shadows) \
-			else DisplaySettings.OFF)
+	return Language.t("Ombres : ") + Language.t(DisplaySettings.ON
+			if DisplaySettings.has_shadows(quality, shadows) else DisplaySettings.OFF)
 
 
 # --- Réseau (docs/reseau.md) -------------------------------------------------
@@ -359,7 +431,7 @@ func host_game(player_name: String, port := NetRules.DEFAULT_PORT) -> void:
 	var secret := Invite.new_secret()
 	var opened := Room.new()
 	if opened.open(port, {"secret": secret.hex_encode(), "identity": identity}) != OK:
-		lobby.show_form(true, "Impossible d'ouvrir les ports %d et %d (jeu déjà ouvert ?)"
+		lobby.show_form(true, Language.t("Impossible d'ouvrir les ports %d et %d (jeu déjà ouvert ?)")
 				% [port, port + NetRules.CERT_PORT_OFFSET])
 		return
 	room = opened
@@ -443,35 +515,35 @@ func _show_invite() -> void:
 	if _mapper != null and not _mapper.done:
 		lobby.show_invite("", "Ouverture du port sur votre box…", false)
 		return
-	var ports := "%d et %d" % [_room_port, _room_port + NetRules.CERT_PORT_OFFSET]
+	var ports := Language.t("%d et %d") % [_room_port, _room_port + NetRules.CERT_PORT_OFFSET]
 	var failed := _mapper != null and not _mapper.ok
 	var shared := failed and _mapper.why == "private" # double box ou CGNAT : Radmin seulement
 	var reach := PortMapper.reach(_invite_address())
 	var lines := PackedStringArray()
 	var trouble: bool = _invite.wrong != ""
 	if trouble:
-		lines.append("« %s » : adresse mal saisie (ex. 93.184.216.34), pas dans le code."
+		lines.append(Language.t("« %s » : adresse mal saisie (ex. 93.184.216.34), pas dans le code.")
 				% _invite.wrong)
 	if reach == "radmin":
-		lines.append("Code pour Radmin VPN : vos amis doivent avoir rejoint votre réseau Radmin.")
+		lines.append(Language.t("Code pour Radmin VPN : vos amis doivent avoir rejoint votre réseau Radmin."))
 	elif shared:
 		trouble = true
-		lines.append("RÉSEAU LOCAL SEULEMENT : ce code ne marche pas par Internet.")
-		lines.append(PortMapper.FAILURES.private + " Utilisez Radmin VPN.")
+		lines.append(Language.t("RÉSEAU LOCAL SEULEMENT : ce code ne marche pas par Internet."))
+		lines.append(Language.t(PortMapper.FAILURES.private) + Language.t(" Utilisez Radmin VPN."))
 	else:
 		if reach == "local":
 			trouble = true
-			lines.append("RÉSEAU LOCAL SEULEMENT : saisissez votre adresse publique (ou Radmin), "
-					+ "puis Entrée.")
+			lines.append(Language.t("RÉSEAU LOCAL SEULEMENT : saisissez votre adresse publique (ou Radmin), "
+					+ "puis Entrée."))
 		elif _invite.typed == "" and _mapper != null and _mapper.ok:
-			lines.append("Port ouvert : vos amis peuvent vous rejoindre par Internet.")
+			lines.append(Language.t("Port ouvert : vos amis peuvent vous rejoindre par Internet."))
 		else:
-			lines.append("Code pour Internet : il marche si les ports UDP %s sont redirigés vers ce PC."
+			lines.append(Language.t("Code pour Internet : il marche si les ports UDP %s sont redirigés vers ce PC.")
 					% ports)
 		if failed:
 			trouble = true
-			lines.append(PortMapper.FAILURES[_mapper.why])
-			lines.append("Redirigez les ports UDP %s vers ce PC, ou utilisez Radmin VPN." % ports)
+			lines.append(Language.t(PortMapper.FAILURES[_mapper.why]))
+			lines.append(Language.t("Redirigez les ports UDP %s vers ce PC, ou utilisez Radmin VPN.") % ports)
 	lobby.show_invite(invite_code(), "\n".join(lines), trouble,
 			failed or reach == "local" or _invite.wrong != "",
 			"Adresse Radmin (26.…), puis Entrée" if shared else "")
@@ -652,6 +724,32 @@ func _show_sound() -> void:
 	_sound_panel.open(_sound.values)
 
 
+## Proposée à l'écran de départ seulement : jamais par-dessus une partie ou une salle.
+func _on_update_found(update: Dictionary) -> void:
+	if _menu != null and not _bug_panel.visible:
+		_update_panel.open(update)
+
+
+## Le programme sur le disque a changé : ne plus rien y lire, repartir aussitôt.
+func _on_updated(problem: String) -> void:
+	if problem == "":
+		_updater.restart()
+		get_tree().quit()
+
+
+## La partie en cours, pour un rapport de bogue : ni nom, ni adresse, ni code d'invitation.
+func _bug_facts() -> Dictionary:
+	return {
+		"réseau": NetRules.PROTOCOL,
+		"île": data.seed_value if data != null else _start_seed,
+		"mode": Mode.keys()[mode],
+		"mode de jeu": TrainingServer.MODE if training else match_mode,
+		"réglages": match_settings,
+		"affichage": quality,
+		"langue": Language.current,
+	}
+
+
 func _show_wardrobe() -> void:
 	_wardrobe.open(look)
 
@@ -695,7 +793,7 @@ func new_island(seed_value: int) -> void:
 	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
 	_thread = Thread.new()
 	_thread.start(_generate.bind(seed_value, match_seed,
-			TrainingServer.MODE if training else match_mode, crown_memory, 1,
+			_wanted_mode(), crown_memory, 1,
 			{} if training else match_settings.duplicate()))
 
 
@@ -723,7 +821,7 @@ func _next_island() -> void:
 		new_island(_random_seed())
 		return
 	_leave_island()
-	var wanted := TrainingServer.MODE if training else match_mode
+	var wanted := _wanted_mode()
 	_thread = _next.take([wanted, crown_memory],
 			_rehost.bind(_random_seed(), wanted, crown_memory))
 
@@ -736,8 +834,10 @@ func _rehost(prepared: Dictionary, match_seed: int, rules_mode: String, crowned:
 
 func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: String,
 		humans := 1, public_seed := 0) -> MatchServer:
-	var host: MatchServer = TrainingServer.new() if rules_mode == TrainingServer.MODE \
-			else MatchServer.new()
+	var course := Lessons.course_for(rules_mode)
+	var host: MatchServer = TrainingServer.new() if course != "" else MatchServer.new()
+	if course != "":
+		(host as TrainingServer).course_key = course
 	host.start(island, match_seed, humans, rules_mode, crowned, public_seed)
 	return host
 
@@ -909,12 +1009,13 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud.can_choose = mode == Mode.OFFLINE
 	_hud.training = training
 	if mode == Mode.ONLINE:
-		_hud.restart_help = "{restart} (deux fois) : " + ("arrêter la partie" if room != null else "quitter")
+		_hud.restart_help = Language.t("{restart} (deux fois) : arrêter la partie") if room != null \
+				else Language.t("{restart} (deux fois) : quitter")
 		_hud.replay_hint = "{restart} : ramener tout le monde à la salle" if room != null \
 				else "Retour à la salle d'attente dans un instant — {restart} : quitter"
 	if session != null and session.has_method("go_home"): # serveur de recherche
 		_hud.replay_hint = "{restart} : revenir à la recherche de partie (groupe gardé)"
-	_hud.extra_choices = [[TrainingServer.MODE, "Entraînement"]]
+	_hud.extra_choices = [_course_choice(Lessons.FULL)] # une seule entrée : l'écran est chargé
 	_hud.mode_chosen.connect(_on_mode_chosen)
 	_hud.challenges_requested.connect(_show_challenges)
 	_hud.banner_called.connect(_sound.announce)
@@ -989,9 +1090,7 @@ func _remember_winner(memory: String) -> void:
 
 ## Autre mode (ou l'entraînement) choisi à l'écran de fin.
 func _on_mode_chosen(key: String) -> void:
-	training = key == TrainingServer.MODE
-	if not training:
-		match_mode = key
+	_take_choice(key)
 	_next_island()
 
 
@@ -1107,7 +1206,7 @@ func _restart_pressed() -> void:
 			and client.winner_id == 0
 	if playing and Time.get_ticks_msec() > _confirm_until:
 		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
-		_notice.text = "Partie en cours : appuyez encore sur %s pour l'abandonner" \
+		_notice.text = Language.t("Partie en cours : appuyez encore sur %s pour l'abandonner") \
 				% Controls.label("restart")
 		_notice.visible = true
 		return
@@ -1126,8 +1225,9 @@ func _leave_pressed() -> void:
 		return
 	if client.winner_id == 0 and Time.get_ticks_msec() > _confirm_until:
 		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
-		_notice.text = Controls.fill("Appuyez encore sur {restart} pour arrêter la partie (retour à la salle)" \
-				if room != null else "Appuyez encore sur {restart} pour quitter la partie")
+		_notice.text = Controls.fill(Language.t(
+				"Appuyez encore sur {restart} pour arrêter la partie (retour à la salle)" \
+				if room != null else "Appuyez encore sur {restart} pour quitter la partie"))
 		_notice.visible = true
 		return
 	_notice.visible = false
@@ -1180,6 +1280,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	if _keep_saves:
+		BugReport.end()
 	_close_ports() # en quittant le jeu, la box est refermée avant de partir
 	for old in _closing:
 		old.wait()

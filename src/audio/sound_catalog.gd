@@ -9,6 +9,8 @@ extends RefCounted
 ## Ambiances (LOOPS) : loop, et « level » : nom de la mesure qui en dose le volume
 ## (ambient_sounds.gd, levels()).
 
+const VoiceRules := preload("res://src/dialogue/voice_rules.gd")
+
 const VOICES := 24   ## lecteurs 3D, réutilisés
 const UI_VOICES := 6 ## lecteurs sans position (boutons, annonces, ce qui m'arrive)
 const FULL_WITHIN := 0.2 ## plein volume (jamais plus) jusqu'à cette part de la portée
@@ -156,31 +158,11 @@ const SOUNDS := {
 				{"lp": 700.0, "at": 0.63, "len": 0.2, "d": 22.0, "gain": 0.45}]},
 	"tired": {"volume": -12.0, "range": 8.0, "pitch": 0.08, "variants": 2, "priority": 1, "limit": 1,
 			"len": 0.5, "peak": 0.45, "layers": [{"bp": [[850.0, 2.0], [1800.0, 3.0, 0.4]], "bell": true}]},
-	# Babil des habitants : quelques syllabes, à la hauteur de chacun (characters.gd).
-	"babble_calm": {"volume": -17.0, "range": 18.0, "pitch": 0.04, "variants": 3, "priority": 0, "limit": 2,
-			"len": 0.92, "peak": 0.5, "color": 0.1, "layers": [
-				{"src": "saw", "f": [160.0, 150.0], "times": 5, "every": 0.15, "jitter": 0.02, "spread": 0.18,
-						"len": 0.11, "bp": [[650.0, 5.0], [1250.0, 6.0, 0.6]], "bell": true},
-				{"src": "tri", "f": [160.0, 150.0], "times": 5, "every": 0.15, "jitter": 0.02, "spread": 0.18,
-						"len": 0.11, "lp": 900.0, "bell": true, "gain": 0.4}]},
-	"babble_lively": {"volume": -17.0, "range": 18.0, "pitch": 0.04, "variants": 3, "priority": 0, "limit": 2,
-			"len": 0.84, "peak": 0.5, "color": 0.1, "layers": [
-				{"src": "saw", "f": [185.0, 200.0], "times": 7, "every": 0.1, "jitter": 0.02, "spread": 0.18,
-						"len": 0.08, "bp": [[650.0, 5.0], [1250.0, 6.0, 0.6]], "bell": true},
-				{"src": "tri", "f": [185.0, 200.0], "times": 7, "every": 0.1, "jitter": 0.02, "spread": 0.18,
-						"len": 0.08, "lp": 900.0, "bell": true, "gain": 0.4}]},
-	"babble_gruff": {"volume": -17.0, "range": 18.0, "pitch": 0.04, "variants": 3, "priority": 0, "limit": 2,
-			"len": 0.86, "peak": 0.5, "color": 0.1, "layers": [
-				{"src": "saw", "f": [135.0, 110.0], "times": 4, "every": 0.17, "jitter": 0.02, "spread": 0.18,
-						"len": 0.12, "bp": [[650.0, 5.0], [1250.0, 6.0, 0.6]], "bell": true, "am": [38.0, 0.5]},
-				{"src": "tri", "f": [135.0, 110.0], "times": 4, "every": 0.17, "jitter": 0.02, "spread": 0.18,
-						"len": 0.12, "lp": 900.0, "bell": true, "gain": 0.4}]},
-	"babble_soft": {"volume": -17.0, "range": 18.0, "pitch": 0.04, "variants": 3, "priority": 0, "limit": 2,
-			"len": 0.79, "peak": 0.5, "color": 0.1, "layers": [
-				{"src": "saw", "f": [190.0, 215.0], "times": 5, "every": 0.13, "jitter": 0.02, "spread": 0.18,
-						"len": 0.085, "bp": [[650.0, 5.0], [1250.0, 6.0, 0.6]], "bell": true, "vib": [9.0, 0.05]},
-				{"src": "tri", "f": [190.0, 215.0], "times": 5, "every": 0.13, "jitter": 0.02, "spread": 0.18,
-						"len": 0.085, "lp": 900.0, "bell": true, "gain": 0.4}]},
+	# La voix des habitants : une variante par syllabe (voice_rules.gd, qui en règle tout).
+	"talk": {"volume": VoiceRules.VOLUME, "range": VoiceRules.RANGE, "pitch": 0.0,
+			"variants": 12, "priority": VoiceRules.PRIORITY,
+			"limit": VoiceRules.MAX_VOICES * VoiceRules.OVERLAP, "len": VoiceRules.SYLLABLE_SECONDS,
+			"peak": VoiceRules.PEAK, "color": 0.0, "syllables": true},
 	# --- Bêtes --------------------------------------------------------------------
 	# Un groupe d'oiseaux qui s'envole : battements d'ailes serrés qui s'éloignent.
 	"wings": {"volume": -9.0, "range": 55.0, "pitch": 0.12, "variants": 3, "priority": 1, "limit": 3,
@@ -477,6 +459,16 @@ const STALE_SECONDS := 0.5 ## sans instantané nouveau depuis ce temps : plus de
 
 static func entry(name: String) -> Dictionary:
 	return SOUNDS[name] if SOUNDS.has(name) else LOOPS.get(name, {})
+
+
+## La recette d'une variante : celle du son, ou la syllabe de ce numéro.
+static func recipe(name: String, variant: int) -> Dictionary:
+	var found := entry(name)
+	if not found.get("syllables", false):
+		return found
+	var made := found.duplicate()
+	made["layers"] = VoiceRules.layers(variant)
+	return made
 
 
 static func weapon_sound(weapon: String, what: String) -> String:

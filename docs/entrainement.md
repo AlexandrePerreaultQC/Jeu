@@ -4,21 +4,25 @@
 
 ## En jeu
 
-- Écran de départ : bouton « Entraînement », touche 3. Le même choix est proposé à l'écran de fin d'une partie. Au tout premier lancement, il est mis en avant (mémoire : `user://entrainement.json`).
+- Toujours facultatif. Écran de départ : « Tutoriel (2 minutes) » (touche 3) et « Entraînement complet » (touche 4). Au tout premier lancement, le tutoriel est mis en avant (mémoire : `user://entrainement.json`) ; « JOUER » reste libre. L'écran de fin d'une partie ne propose que l'entraînement complet (touche 3). Ligne de commande : `--tutoriel`, `--training`.
 - La vraie île, la vraie simulation et les vraies règles, près d'un village côtier. Aucun autre joueur ; la brume ne touche personne, les portes restent fermées, le ciel reste celui du matin, la partie ne finit pas. À bout de vie, on se relève au départ et la leçon reprend, les buts déjà atteints restant acquis (pendant l'affichage de la réussite ou sur l'écran de fin, la chute ne relance rien).
 - La leçon se remet en place, avec un mot, quand elle ne peut plus se finir : on est recherché (sauf si c'est son but), un personnage est mort ou le marchand a pris peur, un objet nécessaire a disparu.
 - Parade : la garde doit avoir été baissée, puis levée juste avant l'impact. Appuyer 0,25 à 0,30 s après le début du coup de hache pare.
 - Clavier : N passer, P leçon précédente, R recommencer, Retour arrière : menu. Les mêmes sont en boutons (Échap libère la souris).
-- À la fin : boutons Solo et Duo (1 et 2), revoir la dernière leçon, menu. Revenir à une leçon reprend la souris.
+- À la fin : boutons Solo et Duo (1 et 2), revoir la dernière leçon, menu ; après le tutoriel, aussi l'entraînement complet (3). Revenir à une leçon reprend la souris.
 - Rien ne compte pour les records, les défis ni la couronne.
 
 ## Les leçons
 
 Bouger et courir, attaquer, bloquer et parer, rouler, tirer à l'arc, changer d'arme, se soigner, ouvrir un coffre, monter à cheval, échanger avec un marchand, se cacher, voler sans être vu, semer un garde.
 
+## Les parcours
+
+`COURSES` dans `src/training/lessons.gd`. Complet : les treize leçons ci-dessus. Tutoriel : bouger, attaquer, bloquer (deux coups, sans la parade : champ `changes`), se soigner, ouvrir un coffre, puis une carte sur le but de la partie (`CARDS`, sans but à atteindre, passée avec la touche « suivante »).
+
 ## Ajouter, retirer ou déplacer une leçon
 
-Une entrée de `LESSONS` dans `src/training/lessons.gd` (les champs y sont décrits). L'ordre du tableau est l'ordre du jeu.
+Une entrée de `LESSONS` dans `src/training/lessons.gd` (les champs y sont décrits), et sa clé dans les parcours qui la jouent : la liste `lessons` d'un parcours donne l'ordre du jeu.
 
 Si la leçon dépend d'un objet que le joueur peut jeter ou consommer, le nommer dans `needs`. Si être recherché en fait partie, `wanted_ok`.
 
