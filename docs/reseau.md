@@ -16,7 +16,7 @@ Si la box ne suffit pas, l'écran dit pourquoi : UPnP désactivé ou absent, ref
 ## Ce qui est protégé, et ce qui ne l'est pas
 
 - Toute la partie et le secret passent en **DTLS** (ENet). Le certificat est public : il est servi en clair sur le port 7778, et l'invité ne l'accepte que si son empreinte (SHA-256, 64 bits) est celle du code, puis n'a confiance qu'en lui. Un intermédiaire ne peut ni lire ni se faire passer pour l'hôte, **à condition que le code lui-même n'ait pas été intercepté ou modifié** : le donner en message privé.
-- Sans le bon secret (40 bits), on n'entre pas ; cinq essais faux bloquent l'adresse cinq minutes (l'écran le dit). Le certificat est servi 10 fois par seconde au plus à une même adresse, 200 en tout.
+- Sans le bon secret (40 bits), on n'entre pas ; cinq essais faux bloquent l'adresse cinq minutes (l'écran le dit). Le certificat est servi 10 fois par seconde au plus à une même adresse, 30 à un même préfixe (/24, /64), 200 en tout.
 - Non protégé : qui a le code peut entrer et connaît l'adresse de l'hôte ; l'hôte voit celle des invités ; l'hôte peut tricher ; un malveillant qui connaît l'adresse peut encombrer le port (le jeu limite connexions et débit, pas le réseau) ; le serveur sans salle (`server_main.gd`, développement) reste en clair et sans code.
 
 ## Pendant et après la partie

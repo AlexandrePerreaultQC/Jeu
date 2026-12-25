@@ -36,6 +36,7 @@ func listen(port: int, max_humans: int, spare := NetRules.SPARE, identity := {})
 	if err != OK:
 		_peer = null
 		return err
+	_peer.host.channel_limit(NetRules.CHANNELS)
 	if not identity.is_empty():
 		err = _peer.host.dtls_server_setup(TLSOptions.server(identity.key, identity.cert))
 		if err == OK:
@@ -126,7 +127,13 @@ func poll(now := -1) -> void:
 		read += 1
 		var from := _peer.get_packet_peer()
 		var bytes := _peer.get_packet()
-		if not _gates.has(from) or not _allow(from):
+		if not _gates.has(from):
+			continue
+		if bytes.size() > NetRules.MAX_PACKET: # le jeu n'en envoie jamais : sans sursis
+			kicked += 1
+			kick(from)
+			continue
+		if not _allow(from):
 			continue
 		var msg := Codec.read(bytes)
 		if msg.is_empty():
