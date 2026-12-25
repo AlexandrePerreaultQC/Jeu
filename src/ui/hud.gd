@@ -54,6 +54,27 @@ const HELP := "{forward+}, {left+},\n{back+}, {right+} : marcher\n" \
 		+ "{map} : carte — {mute} : couper le son\n{restart} : nouvelle île\n" \
 		+ "Échap : libérer la souris\n%s : changer les touches\n" \
 		+ "{help} : réduire"
+## Les mêmes à la manette (pad_rules.gd).
+const PAD_HELP := "{walk} : marcher\n{run} : courir\n{jump} : sauter\n" \
+		+ "Stick droit : regarder\n" \
+		+ "{drop} tenu + stick droit : distance de caméra\n" \
+		+ "{fly} : vol libre ({jump} : monter, {crouch} : descendre)\n" \
+		+ "{map} : carte — {mute} : couper le son\n{restart} : nouvelle île\n" \
+		+ "{menu} : toutes les commandes\n{help} : réduire"
+const PAD_MATCH_HELP := "{walk} : marcher — {run} : courir\n" \
+		+ "Stick droit : regarder\n" \
+		+ "{jump} : sauter — {crouch} : s'accroupir\n" \
+		+ "{attack} : attaquer — {roll} : rouler\n" \
+		+ "{block} (maintenu) : bloquer, parer, viser\n" \
+		+ "Arc : maintenir {attack}, relâcher\n" \
+		+ "{swap} : changer d'arme\n" \
+		+ "{interact} : prendre, ouvrir, monter à cheval\n" \
+		+ "{trade} : échanger avec un marchand\n" \
+		+ "{heal} : se soigner\n%s\n" \
+		+ "{map} : carte\n" \
+		+ "{drop} tenu + stick droit : distance de caméra\n" \
+		+ "%s\n{talk} : paroles des habitants\n{mute} : couper le son\n" \
+		+ "{menu} : toutes les commandes\n{help} : réduire"
 const MATCH_HELP := "{walk} : marcher — {run} : courir\n" \
 		+ "{jump} : sauter — {crouch} : s'accroupir\n" \
 		+ "{attack} : attaquer\n" \
@@ -691,10 +712,13 @@ func _on_heal_refused(why: String) -> void:
 
 ## Le texte du rappel : court ou complet.
 func _fill_help() -> void:
-	var text: String = Language.t(HELP) if _client == null \
-			else match_help(restart_help)
-	if _client == null:
-		text = text % Controls.MENU_LABEL
+	var text: String
+	if _client != null:
+		text = match_help(restart_help)
+	elif Controls.pad_active:
+		text = Language.t(PAD_HELP)
+	else:
+		text = Language.t(HELP) % Controls.MENU_LABEL
 	if not _help_full:
 		text = Language.t(HELP_SHORT) % Language.t(WALK_SHORT if _client == null else MATCH_SHORT)
 	_controls_seen = Controls.revision
@@ -711,6 +735,9 @@ static func match_help(restart := "{restart} : nouvelle partie") -> String:
 	for kind: String in Rules.CONSUMABLES:
 		last = Controls.label(Controls.SUPPLY_PREFIX + kind)
 		lines.append(Language.t("%s : %s") % [last, Language.t(Rules.CONSUMABLES[kind].name).to_lower()])
+	if Controls.pad_active:
+		return Controls.fill(Language.t(PAD_MATCH_HELP) % ["%s\n%s" % [" — ".join(lines), Arms.drop_line()],
+				Language.t(restart)])
 	var supplies := Language.t("%s\n%s tenu + %s à %s : jeter") % [" — ".join(lines), Controls.label("drop"),
 			Controls.label("slot1"), last]
 	return Controls.fill(Language.t(MATCH_HELP) % [supplies, Language.t(restart), Controls.MENU_LABEL])
@@ -1170,7 +1197,7 @@ func _update_trade(me: Dictionary) -> void:
 			continue
 		var deal: Dictionary = trade.deals[k]
 		var why := Trading.problem(deal, me)
-		line.text = Language.t("%s · Donner %s  →  recevoir %s%s") % [Controls.label(Controls.numbered()[k]),
+		line.text = Language.t("%s · Donner %s  →  recevoir %s%s") % [Controls.deal_label(k),
 				Trading.label(deal.give),
 				Trading.label(deal.get), "" if why == "" else "  (%s)" % why]
 		MenuTheme.tint(line, TEXT if why == "" else FADED)
@@ -1230,7 +1257,7 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 		name_text = Language.t(item.name) if int(best.amount) <= 1 \
 				else "%s (%d)" % [Language.t(item.name), best.amount]
 		if Rules.bag_room(supplies, best.kind) <= 0:
-			note = Language.t(" — sac plein (%s + chiffre : jeter)") % Controls.label("drop") \
+			note = Arms.full_bag_note() \
 					if Rules.bag_count(supplies) >= Rules.BAG_SIZE else Language.t(" — vous en avez assez")
 	else:
 		match best.kind:

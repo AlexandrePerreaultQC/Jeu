@@ -35,7 +35,7 @@ const TEXTS := {
 	"Galop (s)": "Gallop (s)",
 	"Échanger avec un marchand": "Trade with a merchant",
 	"Approchez du colporteur, ouvrez son étal et échangez\nde la nourriture contre un bandage.": "Go to the pedlar, open the stall and trade\nsome food for a bandage.",
-	"{trade} : ouvrir l'étal  —  {slot1} : conclure": "{trade}: open the stall  —  {slot1}: deal",
+	"{trade} : ouvrir l'étal  —  {deal1} : conclure": "{trade}: open the stall  —  {deal1}: deal",
 	"Échange conclu": "Trade made",
 	"S'accroupir et se cacher": "Crouch and hide",
 	"Accroupi dans un buisson ou de hautes herbes, immobile,\non devient « Caché » (en bas à gauche).": "Crouch still in a bush or tall grass\nto become \"Hidden\" (bottom left).",

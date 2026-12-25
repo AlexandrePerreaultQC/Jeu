@@ -6,6 +6,7 @@ const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Icons := preload("res://src/ui/icons.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Controls := preload("res://src/player/controls.gd")
+const Pad := preload("res://src/player/pad_rules.gd")
 const Tunes := preload("res://src/audio/tunes.gd")
 const Language := preload("res://src/text/language.gd")
 
@@ -17,6 +18,7 @@ const SONG_PLAYING := "« %s »\n%s : arrêter"
 const SONG_IDLE := "%s : jouer\n(on vous entend de loin)"
 const HEADER := "Sac : %d / %d    %s : se soigner"
 const DROP := "\n%s + %s à %s : jeter"
+const PAD_DROP := "%s tenu + %s, %s ou une touche fléchée : jeter" ## à la manette
 
 var _stowed_total := 0.0 ## plus long délai vu pour l'ensemble rangé
 var _slots: Array[Dictionary] = [] ## {panel, key, icon, name, extra, wait}
@@ -132,10 +134,19 @@ static func bag_header(supplies: Dictionary) -> String:
 
 ## La ligne « jeter » : la touche de jet et un chiffre.
 static func drop_line() -> String:
+	if Controls.pad_active:
+		return Language.t(PAD_DROP) % [Controls.label("drop"),
+				Controls.pad_name(Pad.BUTTONS.slot1[1]), Controls.pad_name(Pad.BUTTONS.slot2[1])]
 	var last := ""
 	for kind: String in Rules.CONSUMABLES:
 		last = Controls.label(Controls.SUPPLY_PREFIX + kind)
 	return Language.t(DROP) % [Controls.label("drop"), Controls.label("slot1"), last]
+
+
+## Après le nom d'un soin par terre, le sac plein.
+static func full_bag_note() -> String:
+	var text := " — sac plein (%s + touche fléchée : jeter)" if Controls.pad_active else " — sac plein (%s + chiffre : jeter)"
+	return Language.t(text) % Controls.label("drop")
 
 
 ## me : MatchClient.me.
@@ -151,6 +162,8 @@ func show_arms(me: Dictionary) -> void:
 		var active: bool = me.slot == i
 		var shown := held if held != "" else ("fists" if active else "")
 		card.key.text = str(i + 1)
+		if Controls.pad_active: # un seul bouton passe de l'une à l'autre
+			card.key.text = "" if active else Controls.label("swap")
 		card.name.text = Language.t(Rules.WEAPONS[shown].name) if shown != "" else Language.t("vide")
 		card.icon.set_icon(shown, MenuTheme.GOLD if active else MenuTheme.TEXT)
 		MenuTheme.tint(card.name, MenuTheme.GOLD if active else
@@ -192,7 +205,7 @@ func show_arms(me: Dictionary) -> void:
 	for kind: String in _cells:
 		var cell: Dictionary = _cells[kind]
 		var count: int = supplies.get(kind, 0)
-		cell.key.text = Controls.label(Controls.SUPPLY_PREFIX + kind)
+		cell.key.text = Controls.short_label(Controls.SUPPLY_PREFIX + kind)
 		cell.count.text = str(count)
 		MenuTheme.tint(cell.count, MenuTheme.TEXT if count > 0 else MenuTheme.FADED)
 		cell.icon.set_icon(kind, MenuTheme.TEXT if count > 0 else Color(MenuTheme.FADED, 0.35))

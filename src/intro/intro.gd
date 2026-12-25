@@ -93,7 +93,8 @@ func advance(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	var key: bool = event is InputEventKey and event.pressed and event.keycode in SKIP_KEYS
+	var key: bool = (event is InputEventKey and event.pressed and event.keycode in SKIP_KEYS) \
+			or (event is InputEventJoypadButton and event.pressed)
 	if _playing and (key or (event is InputEventMouseButton and event.pressed)):
 		get_viewport().set_input_as_handled()
 		stop()

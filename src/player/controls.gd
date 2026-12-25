@@ -14,6 +14,7 @@ const LocalFile := preload("res://src/game/local_file.gd")
 const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const TalkSettings := preload("res://src/dialogue/talk_settings.gd")
 const Language := preload("res://src/text/language.gd")
+const Pad := preload("res://src/player/pad_rules.gd")
 
 const PATH := "user://controls.json"
 const MAX_BYTES := 8192
@@ -82,6 +83,10 @@ const SIDED := [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META] ## touches en double sur
 static var revision := 0      ## augmente à chaque changement : les aides se réécrivent
 static var _table := {}       ## ACTIONS et les soins, construite une fois
 static var _bindings := {}    ## clé -> Array de SLOTS textes
+## La manette (pad_rules.gd, tenue à jour par gamepad.gd). Ses boutons ne se choisissent pas.
+static var pad_active := false ## on joue à la manette : les aides montrent ses boutons
+static var pad_device := 0     ## la manette qui sert
+static var pad_brand := "xbox"
 
 
 static func _static_init() -> void:
@@ -287,13 +292,89 @@ static func save(path := PATH) -> void:
 
 ## Cet évènement est-il un appui (sans répétition) sur une touche de l'action ?
 static func hit(event: InputEvent, action: String) -> bool:
+	if event is InputEventJoypadButton:
+		return event.pressed and _pad_means(action, event.button_index)
 	return (event is InputEventKey or event is InputEventMouseButton) and event.pressed \
 			and not event.is_echo() and event.is_action(PREFIX + action)
 
 
 ## Une touche de l'action est-elle tenue ?
 static func held(action: String) -> bool:
-	return Input.is_action_pressed(PREFIX + action)
+	return Input.is_action_pressed(PREFIX + action) or pad_held(action)
+
+
+# --- Manette ------------------------------------------------------------------
+
+static func pad_held(action: String) -> bool:
+	if not pad_active or not Pad.BUTTONS.has(action):
+		return false
+	var bound: Variant = Pad.BUTTONS[action]
+	var button: int = bound[1] if bound is Array else bound
+	return pad_down(button) and _pad_means(action, button)
+
+
+static func pad_down(button: int) -> bool:
+	return Input.is_joy_button_pressed(pad_device, button as JoyButton)
+
+
+## Ce bouton vaut-il cette action, MODIFIER tenu ou non ?
+static func _pad_means(action: String, button: int) -> bool:
+	var bound: Variant = Pad.BUTTONS.get(action, -1)
+	var modified := button != Pad.MODIFIER and pad_down(Pad.MODIFIER)
+	if bound is Array:
+		return modified and bound[1] == button
+	if bound != button:
+		return false
+	# MODIFIER tenu, une autre action a pris ce bouton.
+	return not modified or not Pad.BUTTONS.values().any(func(other: Variant) -> bool:
+			return other is Array and other[1] == button)
+
+
+## Un stick, mis en forme ; rien si l'on joue au clavier.
+static func pad_stick(left: bool, curve := 1.0) -> Vector2:
+	if not pad_active:
+		return Vector2.ZERO
+	return Pad.shape(Vector2(
+			Input.get_joy_axis(pad_device, JOY_AXIS_LEFT_X if left else JOY_AXIS_RIGHT_X),
+			Input.get_joy_axis(pad_device, JOY_AXIS_LEFT_Y if left else JOY_AXIS_RIGHT_Y)), curve)
+
+
+## Passe de la manette au clavier, ou l'inverse : les aides se réécrivent.
+static func use_pad(on: bool, device := 0, brand := "xbox") -> void:
+	if on == pad_active and (not on or (device == pad_device and brand == pad_brand)):
+		return
+	pad_active = on
+	if on:
+		pad_device = device
+		pad_brand = brand
+	revision += 1
+
+
+static func pad_name(button: int) -> String:
+	return Language.t(Pad.name_of(button, pad_brand))
+
+
+## Le bouton de l'action : « LB », « RB + Y » ; « — » s'il n'y en a pas.
+static func pad_label(action: String) -> String:
+	if not Pad.BUTTONS.has(action):
+		return "—"
+	var bound: Variant = Pad.BUTTONS[action]
+	return "%s + %s" % [pad_name(bound[0]), pad_name(bound[1])] if bound is Array else pad_name(bound)
+
+
+## Étal ouvert : l'échange que choisit cet appui, -1 pour aucun.
+static func deal_hit(event: InputEvent) -> int:
+	if event is InputEventJoypadButton:
+		return Pad.DEALS.find(event.button_index) if event.pressed else -1
+	var keys := numbered()
+	for k in keys.size():
+		if hit(event, keys[k]):
+			return k
+	return -1
+
+
+static func deal_label(k: int) -> String:
+	return pad_name(Pad.DEALS[k]) if pad_active else label(numbered()[k])
 
 
 static func _apply() -> void:
@@ -368,14 +449,23 @@ static func code_name(code: String) -> String:
 
 ## La touche principale de l'action, pour les aides.
 static func label(action: String) -> String:
+	if pad_active:
+		return pad_label(action)
 	for code: String in _bindings[action]:
 		if code != "":
 			return code_name(code)
 	return "—"
 
 
+## Comme label(), en un signe pour les touches fléchées de la manette.
+static func short_label(action: String) -> String:
+	return Pad.SIGNS.get(Pad.BUTTONS.get(action), label(action)) if pad_active else label(action)
+
+
 ## Toutes les touches de l'action : « Clic droit ou V ».
 static func labels(action: String) -> String:
+	if pad_active:
+		return pad_label(action)
 	var names := PackedStringArray()
 	for code: String in _bindings[action]:
 		if code != "":
@@ -385,13 +475,20 @@ static func labels(action: String) -> String:
 
 ## Les quatre touches de marche : « Z Q S D ».
 static func walk_keys() -> String:
+	if pad_active:
+		return Language.t(Pad.WALK)
 	return " ".join(PackedStringArray(["forward", "left", "back", "right"].map(label)))
 
 
+## Ce qui ouvre l'écran des commandes.
+static func menu_label() -> String:
+	return pad_name(Pad.MENU) if pad_active else MENU_LABEL
+
+
 ## Remplace dans un texte {action} par sa touche, {action+} par toutes ses touches et
-## {walk} par les touches de marche.
+## {walk} par les touches de marche, {deal1} par le choix du premier échange, {menu}.
 static func fill(text: String) -> String:
-	var values := {"walk": walk_keys()}
+	var values := {"walk": walk_keys(), "deal1": deal_label(0), "menu": menu_label()}
 	for action: String in table():
 		values[action] = label(action)
 		values[action + "+"] = labels(action)

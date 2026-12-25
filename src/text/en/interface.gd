@@ -316,4 +316,28 @@ const TEXTS := {
 	"À l'église, un allié peut revenir.": "At the church, an ally can return.",
 	"La brume se referme. Un seul portera la couronne.": "The mist closes in. Only one will wear the crown.",
 	"Échap : passer": "Esc: skip",
+	# Manette
+	"Manette détectée : %s": "Gamepad detected: %s",
+	"Manette détectée": "Gamepad detected",
+	"Manette débranchée": "Gamepad unplugged",
+	"Stick gauche": "Left stick",
+	"Stick droit": "Right stick",
+	"Affichage": "View",
+	"Menu": "Menu",
+	"Croix": "Cross",
+	"Rond": "Circle",
+	"Carré": "Square",
+	"Triangle": "Triangle",
+	"Share": "Share",
+	"Options": "Options",
+	"Majuscules": "Capitals",
+	"Effacer": "Erase",
+	"Terminé": "Done",
+	"%s : effacer — %s : terminer": "%s: erase — %s: done",
+	"%s tenu + %s, %s ou une touche fléchée : jeter": "Hold %s + %s, %s or the D-pad: drop",
+	" — sac plein (%s + touche fléchée : jeter)": " — bag full (%s + D-pad: drop)",
+	"{walk} : marcher\n{run} : courir\n{jump} : sauter\nStick droit : regarder\n{drop} tenu + stick droit : distance de caméra\n{fly} : vol libre ({jump} : monter, {crouch} : descendre)\n{map} : carte — {mute} : couper le son\n{restart} : nouvelle île\n{menu} : toutes les commandes\n{help} : réduire":
+			"{walk}: walk\n{run}: run\n{jump}: jump\nRight stick: look\nHold {drop} + right stick: camera distance\n{fly}: free flight ({jump}: up, {crouch}: down)\n{map}: map — {mute}: mute\n{restart}: new island\n{menu}: all controls\n{help}: less",
+	"{walk} : marcher — {run} : courir\nStick droit : regarder\n{jump} : sauter — {crouch} : s'accroupir\n{attack} : attaquer — {roll} : rouler\n{block} (maintenu) : bloquer, parer, viser\nArc : maintenir {attack}, relâcher\n{swap} : changer d'arme\n{interact} : prendre, ouvrir, monter à cheval\n{trade} : échanger avec un marchand\n{heal} : se soigner\n%s\n{map} : carte\n{drop} tenu + stick droit : distance de caméra\n%s\n{talk} : paroles des habitants\n{mute} : couper le son\n{menu} : toutes les commandes\n{help} : réduire":
+			"{walk}: walk — {run}: run\nRight stick: look\n{jump}: jump — {crouch}: crouch\n{attack}: attack — {roll}: roll\n{block} (hold): block, parry, aim\nBow: hold {attack}, release\n{swap}: switch weapon\n{interact}: take, open, mount a horse\n{trade}: trade with a merchant\n{heal}: heal\n%s\n{map}: map\nHold {drop} + right stick: camera distance\n%s\n{talk}: villagers' lines\n{mute}: mute\n{menu}: all controls\n{help}: less",
 }

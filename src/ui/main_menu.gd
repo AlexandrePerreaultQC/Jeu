@@ -247,6 +247,7 @@ func _dress(button: Button, hint: String, main_one: bool) -> void:
 		key.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		key.offset_right = -18
 		key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		key.add_to_group(MenuTheme.KEY_HINTS)
 		button.add_child(key)
 	button.mouse_entered.connect(button.grab_focus)
 	button.focus_entered.connect(func() -> void:

@@ -13,6 +13,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const BodyMesh := preload("res://src/view/body_mesh.gd")
 const Controls := preload("res://src/player/controls.gd")
+const Pad := preload("res://src/player/pad_rules.gd")
 const Interaction := preload("res://src/player/interaction.gd")
 
 ## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
@@ -40,6 +41,8 @@ const AIM_CONVERGE_ANGLE := 12.0 ## degrés
 const AIM_CONVERGE_MIN := 1.0    ## mètres devant le personnage
 const FOV := 70.0
 const AIM_FOV := 48.0
+const ZOOM_RANGE := Vector2(2.0, 16.0)  ## recul de la caméra, au plus près et au plus loin
+const PITCH_RANGE := Vector2(-1.35, 1.0) ## regard, vers le bas et vers le haut
 const PIVOT_HEIGHT := 2.25    ## la visée, au centre de l'écran, passe au-dessus de la tête
 const AIM_PIVOT_HEIGHT := 2.0
 const CROUCH_CAMERA_DROP := 0.35 ## la caméra descend un peu avec le joueur accroupi
@@ -107,6 +110,7 @@ var _distance := 5.0     ## recul choisi à la molette
 var online_camera := false ## partie en réseau : caméra bornée (Rules.ONLINE_CAMERA_*)
 var _aim_blend := 0.0
 var _seat := 0.0         ## hauteur de selle suivie par la caméra
+var _pad_run := false        ## manette : un appui fait courir jusqu'à relâcher le stick
 var _capture_click := false ## le clic qui reprend la souris n'attaque pas
 var _roll_wait := 0.0    ## roulade demandée, encore valable
 var _roll_left := 0.0    ## roulade en cours, chez le joueur
@@ -271,10 +275,24 @@ func _read_keyboard() -> void:
 	wants_block = _mouse_captured() and Controls.held("block")
 	var x := float(Controls.held("right")) - float(Controls.held("left"))
 	var z := float(Controls.held("back")) - float(Controls.held("forward"))
-	var local := Vector3(x, 0.0, z).limit_length(1.0)
+	var stick := Controls.pad_stick(true)
+	_pad_run = _pad_run and stick.length() >= Pad.RUN_STOPS and not wants_crouch
+	var local := Vector3(x + stick.x, 0.0, z + stick.y).limit_length(1.0)
 	var basis_used := _camera.global_basis if flying else _yaw.global_basis
-	set_intent(basis_used * local, Controls.held("jump"), Controls.held("run"))
+	set_intent(basis_used * local, Controls.held("jump"), Controls.held("run") or _pad_run)
 	wants_descend = Controls.held("crouch") or Controls.held("roll")
+
+
+## Le regard au stick droit ; MODIFIER tenu, il recule ou rapproche la caméra.
+func _look_with_pad(delta: float) -> void:
+	if input_blocked or not Controls.pad_active or not _mouse_captured():
+		return
+	if Controls.pad_down(Pad.MODIFIER):
+		_distance = clampf(_distance + Controls.pad_stick(false).y * Pad.ZOOM * delta, ZOOM_RANGE.x, ZOOM_RANGE.y)
+		return
+	var turn := Controls.pad_stick(false, Pad.CURVE) * Pad.TURN * delta * (_camera.fov / FOV)
+	_yaw.rotation.y -= turn.x
+	_pitch.rotation.x = clampf(_pitch.rotation.x - turn.y, PITCH_RANGE.x, PITCH_RANGE.y)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -285,17 +303,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		var motion: Vector2 = event.screen_relative * 0.0025
 		motion *= _camera.fov / FOV # plus fin en visée
 		_yaw.rotation.y -= motion.x
-		_pitch.rotation.x = clampf(_pitch.rotation.x - motion.y, -1.35, 1.0)
+		_pitch.rotation.x = clampf(_pitch.rotation.x - motion.y, PITCH_RANGE.x, PITCH_RANGE.y)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_distance = maxf(_distance - 0.8, 2.0)
+			_distance = maxf(_distance - 0.8, ZOOM_RANGE.x)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_distance = minf(_distance + 0.8, 16.0)
+			_distance = minf(_distance + 0.8, ZOOM_RANGE.y)
 		elif event.button_index == MOUSE_BUTTON_LEFT and not captured:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			_capture_click = true
 		elif captured:
 			_press(event, captured)
+	elif event is InputEventJoypadButton and event.pressed:
+		if captured or _mouse_captured():
+			_press(event, true)
+		else: # comme le clic : le premier appui reprend la main, sans agir
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			_capture_click = true
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == Controls.CANCEL_KEY:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -312,15 +336,19 @@ func _press(event: InputEvent, captured: bool) -> void:
 		return
 	if not allow_fly and Controls.hit(event, "crouch"): # en promenade : descendre
 		wants_crouch = not wants_crouch
-	# Armes puis soins ; « jeter » tenu : on jette. Étal ouvert : ils choisissent l'échange.
+	if event is InputEventJoypadButton and Controls.hit(event, "run"):
+		_pad_run = not _pad_run
+		wants_crouch = wants_crouch and not _pad_run
+	if trading and Controls.deal_hit(event) >= 0:
+		if Controls.deal_hit(event) < combat.trade.deals.size():
+			action_requested.emit("trade", Controls.deal_hit(event))
+		return
+	# Armes puis soins ; « jeter » tenu : on jette. Étal ouvert, ils ont déjà choisi l'échange.
 	var numbered := Controls.numbered()
 	for number in numbered.size():
 		if not Controls.hit(event, numbered[number]):
 			continue
-		if trading:
-			if number < combat.trade.deals.size():
-				action_requested.emit("trade", number)
-		elif Controls.held("drop"):
+		if Controls.held("drop"):
 			action_requested.emit("drop", number)
 		elif number < 2:
 			action_requested.emit("slot", number)
@@ -507,6 +535,11 @@ func camera_reach() -> float:
 
 
 # --- Mouvement ---------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if local_control:
+		_look_with_pad(delta)
+
 
 func _physics_process(delta: float) -> void:
 	if local_control:

@@ -1,10 +1,12 @@
 extends CanvasLayer
 ## Écran « Contrôles » : les actions de controls.gd, leurs touches, et comment les changer.
 ## Cliquer sur une touche, puis appuyer sur la nouvelle touche ou le nouveau bouton de
-## souris. Échap annule, Suppr vide la case. F2 ou Échap ferment l'écran.
+## souris. Échap annule, Suppr vide la case. F2 ou Échap ferment l'écran. À droite, les
+## boutons de la manette (pad_rules.gd), qui ne se changent pas ici.
 
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Controls := preload("res://src/player/controls.gd")
+const Pad := preload("res://src/player/pad_rules.gd")
 const Language := preload("res://src/text/language.gd")
 
 signal closed
@@ -15,8 +17,9 @@ const WAITING := "%s : appuyez sur une touche ou un bouton de souris (Échap : a
 ## Colonnes de l'écran : les groupes de chacune, dans l'ordre.
 const COLUMNS := [["move", "fight"], ["act", "other"]]
 const ROW_HEIGHT := 29.0
-const NAME_WIDTH := 300.0
-const KEY_WIDTH := 190.0
+const NAME_WIDTH := 270.0
+const KEY_WIDTH := 150.0
+const PAD_WIDTH := 170.0 ## le bouton de manette, montré seulement
 
 const BACK := MenuTheme.FRAME
 const TEXT := MenuTheme.TEXT
@@ -27,6 +30,8 @@ const WARNING := MenuTheme.DANGER
 var keep_saves := false ## écrire user://controls.json : le jeu, pas un test
 var buttons := {}       ## action -> [Button, Button]
 var _names := {}        ## action -> Label
+var _pads := {}         ## action -> Label, son bouton de manette
+var _seen := -1         ## Controls.revision affichée
 var _status: Label
 var _action := ""       ## en attente d'une touche pour cette action ; "" : aucune
 var _slot := 0
@@ -108,6 +113,9 @@ func _build_row(parent: Control, action: String) -> void:
 		button.custom_minimum_size = Vector2(KEY_WIDTH, ROW_HEIGHT)
 		button.clip_text = true
 		buttons[action].append(button)
+	_pads[action] = _label(row, 17, FADED, "")
+	_pads[action].custom_minimum_size.x = PAD_WIDTH
+	_pads[action].clip_text = true
 
 
 func open() -> void:
@@ -174,15 +182,26 @@ func _say(text: String, color: Color) -> void:
 
 ## Une action sans touche ou en conflit (fichier modifié à la main) est en rouge.
 func _show_keys() -> void:
+	_seen = Controls.revision
 	for action: String in buttons:
-		var wrong := Controls.label(action) == "—" or not Controls.conflicts(action).is_empty()
+		var none := range(Controls.SLOTS).all(func(k: int) -> bool: return Controls.binding(action, k) == "")
+		var wrong := none or not Controls.conflicts(action).is_empty()
 		(_names[action] as Label).add_theme_color_override("font_color",
 				WARNING if wrong else TEXT)
+		var stick: bool = Controls.table()[action].group == "move" and not Pad.BUTTONS.has(action)
+		_pads[action].text = Language.t(Pad.WALK) if stick else Controls.pad_label(action)
+		_pads[action].add_theme_color_override("font_color", GOLD if Controls.pad_active else FADED)
 		for slot in Controls.SLOTS:
 			var button: Button = buttons[action][slot]
 			var waiting := action == _action and slot == _slot
 			button.text = "…" if waiting else Controls.code_name(Controls.binding(action, slot))
 			button.add_theme_color_override("font_color", GOLD if waiting else TEXT)
+
+
+## Une manette branchée pendant qu'on regarde : ses boutons prennent leur couleur.
+func _process(_delta: float) -> void:
+	if visible and _seen != Controls.revision:
+		_show_keys()
 
 
 ## Ouvert, l'écran garde le clavier pour lui ; en attente d'une touche, la souris aussi.

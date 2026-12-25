@@ -2,6 +2,7 @@ extends RefCounted
 ## Style commun des menus et de l'écran de partie : couleurs et un seul Theme. Coins taillés d'un seul
 ## coup (facettes nettes), couleurs unies. Police par défaut du moteur, graissée pour le titre.
 
+const KEY_HINTS := "raccourcis" ## groupe des raccourcis clavier écrits sur les boutons, cachés à la manette
 const BACK := Color(0.055, 0.095, 0.145)
 const PANEL := Color(0.095, 0.150, 0.215)
 const HOVER := Color(0.150, 0.230, 0.320)

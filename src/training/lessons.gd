@@ -94,7 +94,7 @@ const LESSONS: Array[Dictionary] = [
 			"goals": [["gallop", 1.5, "Galop (s)"]]},
 	{"key": "trade", "title": "Échanger avec un marchand",
 			"text": "Approchez du colporteur, ouvrez son étal et échangez\nde la nourriture contre un bandage.",
-			"keys": "{trade} : ouvrir l'étal  —  {slot1} : conclure",
+			"keys": "{trade} : ouvrir l'étal  —  {deal1} : conclure",
 			"gear": {"supplies": {"food": 2}}, "needs": [["food", "", 2]],
 			"merchant": {"at": Vector2(-3, -2), "deals": [{"give": ["food", "", 2],
 					"get": ["bandage", "", 1], "left": 3}]},
