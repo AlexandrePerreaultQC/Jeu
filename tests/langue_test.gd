@@ -4,13 +4,15 @@ extends "res://tests/run_tests.gd"
 
 const Language := preload("res://src/text/language.gd")
 const Characters := preload("res://src/dialogue/characters.gd") # prénoms : dans toutes les langues
+const FinderRules := preload("res://src/net/finder_rules.gd")
 const MainMenu := preload("res://src/ui/main_menu.gd")
 
 const TEMP := "user://langue_essai.json"
 const SOURCES := "res://src"
 const SKIPPED_FOLDERS: Array[String] = ["res://src/text"]
 ## Fichiers sans aucun texte pour le joueur (journal du serveur, noms d'os ou de nœuds).
-const SKIPPED_FILES: Array[String] = ["res://src/net/server_main.gd"]
+const SKIPPED_FILES: Array[String] = ["res://src/net/server_main.gd",
+		"res://src/net/finder_main.gd", "res://src/net/finder_server.gd"]
 ## Chaînes qui ressemblent à du texte mais que le joueur ne lit jamais.
 const NOT_SHOWN: Array[String] = [
 		"Langue / Language : ", "island_view.gd absent ou invalide : l'île n'est pas affichée.",
@@ -94,8 +96,9 @@ func _test_nothing_missing() -> void:
 		if key == Language.DEFAULT:
 			continue
 		var words := Language.table(key)
+		var names := Characters.NAMES + FinderRules.FIRST_NAMES + FinderRules.NICKNAMES + FinderRules.ADJECTIVES
 		for text: String in texts:
-			if not words.has(text) and not text in NOT_SHOWN and not text in Characters.NAMES:
+			if not words.has(text) and not text in NOT_SHOWN and not text in names:
 				_fail("%s : sans traduction (%s) : %s" % [key, texts[text], text.c_escape()])
 
 
