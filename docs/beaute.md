@@ -202,3 +202,15 @@ Gros plans des personnages : `tools/capture_body.gd`.
 | Eau | vagues et dentelle d'écume tirées d'un bruit doux (`water_common.gdshaderinc`, réglages dans `water_settings.gd`) ; la rivière prend la couleur de la mer à l'embouchure |
 | Ombre des creux | `crevices.gdshader` lit la profondeur au centre des points ; sinon elle laisse des points et des traits sur le sol |
 | Rien ne flotte | `tools/audit_sol.gd` écrit toute la géométrie posée, `tools/audit_sol.py` mesure l'écart avec le sol ; ni rocher ni buisson sur une paroi (`STEEPEST_SEAT`), ni herbe à travers un plancher |
+
+## Chasse aux défauts (2026-12-26)
+
+`tools/capture_tour.gd` fait la tournée d'une ou plusieurs îles à hauteur de joueur (villages,
+lieux, repaires, grottes, ponts, rivières, rivages, églises, château).
+
+| Défaut | Ce qui a été fait |
+|---|---|
+| Rivière qui finit en rectangle dans la mer | elle s'effiloche dans la mer (`mouth_fade`) |
+| Source coupée net, large comme la rivière | un filet qui s'élargit (`source_length`) |
+| Sol des camps et rampes des ponts en faux plancher | un aplat (alpha 1) prend le veinage du bois : la terre porte `RAW_ROCK` |
+| Églises : fentes noires sur les flancs | fenêtres en ogive encadrées de pierre |
