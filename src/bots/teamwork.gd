@@ -341,10 +341,13 @@ func follow(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, safe: 
 	if sim.dragon.active and DragonPlan.beyond_gate(site, leader.pos) \
 			and not DragonPlan.beyond_gate(site, f.pos):
 		var foot := DragonPlan.point(site, float(site.foot) + FOOT_WAIT, 0.0)
-		if pos.distance_to(foot) > FOLLOW_NEAR:
-			brain.walk_to(nav, pos, foot, pos.distance_to(foot) > FOLLOW_RUN)
-		else:
+		if foot.length() > safe: # la brume passe avant l'attente
+			foot = foot.limit_length(maxf(safe - 2.0, 0.0))
+		var gap := pos.distance_to(foot)
+		if gap <= FOLLOW_NEAR:
 			brain.halt()
+		elif not brain.walk_to(nav, pos, foot, gap > FOLLOW_RUN):
+			_catch_up(sim, brain, nav, pos, foot, gap > FOLLOW_RUN)
 		return
 	var target := _flat(leader.pos)
 	if target.length() > safe:

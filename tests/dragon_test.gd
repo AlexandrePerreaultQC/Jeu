@@ -555,8 +555,10 @@ func _test_follower() -> void:
 	var leader: Fighter = server.bots.brains[mate.id].team.leader
 	for f in sim.fighters:
 		f.alive = f == mate or f == leader
-	var court: Vector2 = site.court
-	mate.pos = Vector3(court.x, sim.ground.ground_y(court.x, court.y), court.y)
+	# Il part de loin, dans le prolongement du sentier : il doit venir à la placette.
+	var start := DragonPlan.point(site, float(site.foot) + 45.0, 0.0)
+	_check(sim.ground.is_free(start.x, start.y), "le départ d'essai du coéquipier n'est pas libre")
+	mate.pos = Vector3(start.x, sim.ground.ground_y(start.x, start.y), start.y)
 	var top := Vector3(site.pos.x, site.y, site.pos.y)
 	var went_up := false
 	for k in roundi(20.0 / Rules.TICK):
