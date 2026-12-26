@@ -8,7 +8,7 @@ const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const FONT_REGULAR := "res://assets/fonts/barlow-condensed-latin-600-normal.woff2"
 const FONT_STRONG := "res://assets/fonts/barlow-condensed-latin-800-normal.woff2"
 
-const ACCENT := Color(1.0, 0.83, 0.35)        ## case en main, endurance
+const ACCENT := Color("6ee1f0")             ## bleu givre (Brume nordique) : case en main, endurance
 const PLATE := Color(0.02, 0.04, 0.07, 0.45)  ## fond léger derrière ce qui doit se lire
 const PLATE_ACTIVE := Color(0.02, 0.04, 0.07, 0.68)
 const SHADE := Color(0, 0, 0, 0.85)           ## contour des textes posés sur le décor

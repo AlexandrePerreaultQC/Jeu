@@ -150,8 +150,8 @@ func show_arms(me: Dictionary) -> void:
 		if Controls.pad_active: # un seul bouton passe de l'une à l'autre
 			card.key.text = "" if active else Controls.label("swap")
 		card.name.text = Language.t(Rules.WEAPONS[shown].name) if shown != "" else Language.t("vide")
-		card.icon.set_icon(shown, MenuTheme.GOLD if active else MenuTheme.TEXT)
-		MenuTheme.tint(card.name, MenuTheme.GOLD if active else
+		card.icon.set_icon(shown, Style.ACCENT if active else MenuTheme.TEXT)
+		MenuTheme.tint(card.name, Style.ACCENT if active else
 				(MenuTheme.TEXT if held != "" else MenuTheme.FADED))
 		var extra := ""
 		if shield > 0 and shown != "" and Rules.usable_shield(shown, shield) > 0:
