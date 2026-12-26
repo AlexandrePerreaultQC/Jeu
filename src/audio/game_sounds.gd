@@ -71,6 +71,7 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 		_sounds.play(Catalog.BOSS_SOUNDS.get(kind, ""), pos))
 	client.dragon_news.connect(_on_dragon_news)
 	client.boss_warned.connect(_on_warned)
+	client.boss_rested.connect(_on_rested)
 
 
 func _process(delta: float) -> void:
@@ -168,6 +169,14 @@ func _on_warned(id: int, move: String, _zones: Array, seconds: float) -> void:
 	var found: Dictionary = Catalog.MOVE_SOUNDS.get(move, {})
 	if not found.is_empty():
 		_later.append({"at": _clock + maxf(seconds - float(found.lead), 0.0), "sound": found.sound, "id": id})
+
+
+## Un boss reprend son souffle : on l'entend haleter jusqu'au bout.
+func _on_rested(id: int, seconds: float, _spent: bool) -> void:
+	var at := 0.2
+	while at < seconds:
+		_later.append({"at": _clock + at, "sound": Catalog.PANT.sound, "id": id})
+		at += float(Catalog.PANT.every)
 
 
 ## Le bruit d'une attaque part au moment où elle porte, si son auteur est toujours là.

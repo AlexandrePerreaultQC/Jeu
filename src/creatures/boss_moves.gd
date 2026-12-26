@@ -11,6 +11,7 @@ const CHEST := 1.0
 const MARGIN := 0.3      ## un combattant touché à moitié dans la zone l'est
 const LEVEL := 3.0       ## au-dessus ou au-dessous de cela, la zone ne touche pas
 const DASH_STEP := 0.5
+const SCATTER_NEAR := 9.0  ## « scatter » : les zones tombent à au plus cette distance de la cible
 
 
 ## Part des dégâts d'un coup porté depuis « from » : réduite hors de son repaire. origin :
@@ -41,7 +42,8 @@ static func step(sim: RefCounted) -> void:
 				var done: Dictionary = m.cast
 				m.erase("cast")
 				_resolve(sim, c, done)
-				_chain(sim, c, done)
+				if not _chain(sim, c, done):
+					_rest(sim, c)
 		elif m.get("want", "") != "":
 			_start(sim, c, m.want)
 			m.want = ""
@@ -65,25 +67,69 @@ static func _start(sim: RefCounted, c: RefCounted, key: String, locked := Vector
 	var zones: Array = zones_for(sim, c, move, target, dir)
 	var rage: float = Catalog.RAGE_COOLDOWN if enraged(c) else 1.0
 	var windup: float = float(move.windup) * (Catalog.RAGE_WINDUP
-			if c.stats.has("fierce") and enraged(c) else 1.0)
+			if c.stats.has("fierce") and enraged(c) else 1.0) \
+			* (1.0 + sim.population.rng.randf() * Catalog.WINDUP_JITTER)
 	m.cast = {"key": key, "at": sim.time + windup, "zones": zones, "dir": dir}
 	m.busy_until = sim.time + windup + float(move.recover)
 	if not m.has("ready"):
 		m.ready = {}
 	m.ready[key] = m.busy_until + float(move.cooldown) * rage
 	c.engaged_until = m.busy_until
+	m.count = int(m.get("count", 0)) + 1
+	var recent: Array = m.get("recent", [])
+	recent.append(key)
+	if recent.size() > Catalog.MEMORY:
+		recent.pop_front()
+	m.recent = recent
+	var seen: Dictionary = m.get("seen", {})
+	seen[key] = m.get("casts", 0)
+	m.seen = seen
+	m.casts = int(m.get("casts", 0)) + 1
 	sim.events.append({"t": "warn", "id": c.id, "move": key, "zones": zones, "seconds": windup})
 	if c.stats.get("din", true) and sim.time - float(m.get("din", -1000.0)) >= Catalog.DIN_EVERY:
 		m.din = sim.time
 		sim.events.append({"t": "din", "id": c.id, "pos": c.pos, "kind": c.kind})
 
 
-## L'attaque enchaînée, contre le même adversaire.
-static func _chain(sim: RefCounted, c: RefCounted, done: Dictionary) -> void:
-	var move: Dictionary = Catalog.MOVES[done.key]
-	var next: String = move.get("then", "")
-	if next != "":
-		_start(sim, c, next, done.dir if Catalog.MOVES[next].has("chain") else Vector2.ZERO)
+## L'attaque enchaînée, contre le même adversaire. Faux : aucune cette fois.
+static func _chain(sim: RefCounted, c: RefCounted, done: Dictionary) -> bool:
+	var next := follow_up(Catalog.MOVES[done.key].get("then", ""), sim.population.rng.randf())
+	if next == "":
+		return false
+	_start(sim, c, next, done.dir if Catalog.MOVES[next].has("chain") else Vector2.ZERO)
+	return c.boss.has("cast")
+
+
+## « then » : un nom, ou {nom: chance}. roll : tirage de 0 à 1.
+static func follow_up(then: Variant, roll: float) -> String:
+	if then is String:
+		return then
+	for key: String in then:
+		roll -= float(then[key])
+		if roll < 0.0:
+			return key
+	return ""
+
+
+## Le répit après une attaque : on le voit haleter. Fatigué (assez d'attaques), il s'arrête
+## plus longtemps encore.
+static func _rest(sim: RefCounted, c: RefCounted) -> void:
+	var m: Dictionary = c.boss
+	if m.get("aloft", false):
+		return
+	if not m.has("limit"):
+		m.limit = sim.population.rng.randi_range(Catalog.TIRED_AFTER[0], Catalog.TIRED_AFTER[1])
+	var spent: bool = int(m.get("count", 0)) >= int(m.limit)
+	var until: float = float(m.get("busy_until", sim.time))
+	if spent:
+		until = maxf(until, sim.time) + sim.population.rng.randf_range(
+				Catalog.TIRED_SECONDS[0], Catalog.TIRED_SECONDS[1])
+		m.busy_until = until
+		c.engaged_until = until
+		m.count = 0
+		m.erase("limit")
+	if spent or until - sim.time >= Catalog.PANT_FROM:
+		sim.events.append({"t": "rest", "id": c.id, "seconds": until - sim.time, "spent": spent})
 
 
 ## Les zones annoncées : {shape, pos (Vector3 au sol), dir (Vector2), radius, inner, angle,
@@ -94,12 +140,29 @@ static func zones_for(sim: RefCounted, c: RefCounted, move: Dictionary, target: 
 	if move.shape == "":
 		return zones
 	var centres: Array[Vector3] = []
+	var dirs: Array[Vector2] = [] # la direction de chaque zone ; sinon « dir », tournée
+	dir = dir.rotated(deg_to_rad(float(move.get("turn", 0.0))))
 	match move.at:
 		"self":
 			centres.append(c.pos)
 		"front":
 			var p: Vector2 = Vector2(c.pos.x, c.pos.z) + dir * float(move.offset)
 			centres.append(Vector3(p.x, c.pos.y, p.y))
+		"fan":
+			for k in int(move.count):
+				centres.append(c.pos)
+				dirs.append(dir.rotated(deg_to_rad((k - (int(move.count) - 1) * 0.5) * float(move.spread))))
+		"path":
+			for k in int(move.count):
+				var p: Vector2 = Vector2(c.pos.x, c.pos.z) + dir * (float(move.offset) + k * float(move.step))
+				centres.append(_floor(sim, p))
+		"scatter":
+			centres.append(target.pos)
+			var rng: RandomNumberGenerator = sim.population.rng
+			var aim := Vector2(target.pos.x, target.pos.z)
+			while centres.size() < int(move.count):
+				var p := aim + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * SCATTER_NEAR
+				centres.append(_floor(sim, p))
 		"target":
 			centres.append(target.pos)
 			for f: RefCounted in sim.fighters_near(target.pos, float(c.stats.pursuit)):
@@ -111,11 +174,15 @@ static func zones_for(sim: RefCounted, c: RefCounted, move: Dictionary, target: 
 			while centres.size() < int(move.count):
 				var side := Vector2.from_angle(sim.population.rng.randf() * TAU) * float(move.radius) * 1.8
 				centres.append(target.pos + Vector3(side.x, 0.0, side.y))
-	for p in centres:
-		zones.append({"shape": move.shape, "pos": p, "dir": dir, "radius": move.get("radius", 0.0),
+	for k in centres.size():
+		zones.append({"shape": move.shape, "pos": centres[k], "dir": dirs[k] if k < dirs.size() else dir, "radius": move.get("radius", 0.0),
 				"inner": move.get("inner", 0.0), "angle": move.get("angle", 0.0),
 				"length": move.get("length", 0.0), "width": move.get("width", 0.0)})
 	return zones
+
+
+static func _floor(sim: RefCounted, p: Vector2) -> Vector3:
+	return Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)
 
 
 ## Ce point est-il dans la zone, à « margin » près ?
@@ -163,6 +230,10 @@ static func _resolve(sim: RefCounted, c: RefCounted, cast: Dictionary) -> void:
 			_blink(sim, c)
 		"leap":
 			_leap(sim, c, cast.zones[0].pos)
+		"retreat":
+			var back: Vector2 = Vector2(c.pos.x, c.pos.z) - (cast.dir as Vector2) * float(move.back)
+			back = c.home + (back - c.home).limit_length(float(c.stats.arena))
+			_leap(sim, c, Vector3(back.x, c.pos.y, back.y))
 
 
 static func _dash(sim: RefCounted, c: RefCounted, dir: Vector2, length: float) -> void:

@@ -64,7 +64,26 @@ func think(c: Creature) -> void:
 				first = key
 		if first == "" and "mage_blink" in ready:
 			first = "mage_blink"
-		m.want = first if first != "" else ready[_rng.randi_range(0, ready.size() - 1)]
+		# Au sort, sans reprendre ses dernières attaques tant qu'il en a d'autres.
+		var recent: Array = m.get("recent", [])
+		var fresh: Array = ready.filter(func(k: String) -> bool: return not k in recent)
+		var pool: Array = ready if fresh.is_empty() else fresh
+		m.want = first if first != "" else _draw(pool, m)
+
+
+## Au sort, les attaques pas encore montrées d'abord ; ensuite, plus une n'a pas servi depuis
+## longtemps, plus elle a de chances.
+func _draw(pool: Array, m: Dictionary) -> String:
+	var seen: Dictionary = m.get("seen", {})
+	var never: Array = pool.filter(func(k: String) -> bool: return not seen.has(k))
+	if not never.is_empty():
+		return never[_rng.randi_range(0, never.size() - 1)]
+	var total := int(m.get("casts", 0))
+	var weights := PackedFloat32Array()
+	for key: String in pool:
+		var age := mini(total - int(seen.get(key, -Moves.STALE)), Moves.STALE)
+		weights.append(float(age * age * age) + 1.0)
+	return pool[_rng.rand_weighted(weights)]
 
 
 ## Le plus proche des intrus, ou qui le frappe ; l'adversaire en cours garde l'avantage.
