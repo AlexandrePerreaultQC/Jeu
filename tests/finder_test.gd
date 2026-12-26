@@ -446,7 +446,9 @@ func _teams() -> void:
 	_check(sim.fighters.size() == 10 and first > 0 and second > 0
 			and sim.fighters[first - 1].team == sim.fighters[second - 1].team, "équipe de 4")
 	var uniform: bool = sim.fighters.all(func(f: RefCounted) -> bool:
-		return room.game.looks[f.id] == room.game.looks[sim.members(f.team)[0].id])
+		# La même tenue pour tous ; le visage et les cheveux restent à chacun.
+		var look: String = room.game.looks[f.id]
+		return look == Cosmetics.team_dress(look, room.game.looks[sim.members(f.team)[0].id]))
 	_check(uniform, "tenue d'équipe remplacée par la garde-robe")
 	_check(room.game.looks[second] == _named("Ami1").look, "tenue d'équipe : pas celle d'un ami")
 	_check(room.names.size() == 10, "places sans nom")
