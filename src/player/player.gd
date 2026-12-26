@@ -797,8 +797,8 @@ func _move_body(delta: float) -> void:
 ## Ma tenue et mon blason (cosmetics.gd) ; à appeler après add_child.
 func set_look(look: Dictionary) -> void:
 	var mine := Cosmetics.clean(look)
-	var outfit: Dictionary = Cosmetics.OUTFITS[mine.outfit]
-	_model.dress(Body.outfit_colors(outfit), outfit.pattern)
+	_model.set_person(mine)
+	_model.dress(Body.look_colors(mine), Cosmetics.OUTFITS[mine.outfit].pattern)
 	_badge.mesh = CosmeticMesh.badges(mine.crest, false)
 
 
