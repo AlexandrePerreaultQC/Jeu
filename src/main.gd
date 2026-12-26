@@ -127,6 +127,7 @@ var threaded_match := false
 var prepare_ahead := false ## générer l'île dès l'écran de départ : le jeu seulement
 var warm_views := false ## préparer les silhouettes pendant le chargement (warmup.gd) : le jeu seulement
 var _match_view: Node3D
+var _island_warning := false ## à dire : l'île générée ici n'est pas celle de l'hôte
 var _spectator: Spectator ## regarder la partie après la mort
 var _ambience: Ambience
 var _lights: LightsView ## fenêtres, torches et feux du soir
@@ -1127,6 +1128,9 @@ func _physics_process(delta: float) -> void:
 	player.blockers = near
 	if player.slipping:
 		_hud.tell_slip()
+	if _island_warning and player.controls_enabled: # pas sous l'écran d'arrivée, qui le masquerait
+		_island_warning = false
+		_hud.warn_island()
 	client.update(delta)
 	_spectator.follow(delta)
 	if _view.has_method("set_open_chests"):
@@ -1232,6 +1236,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud.banner_called.connect(_sound.announce)
 	add_child(_hud)
 	_hud.setup(data, player, map, client)
+	_island_warning = client != null and not client.island_matches()
 	if client != null:
 		_spectator = Spectator.new()
 		add_child(_spectator)

@@ -34,6 +34,8 @@ func update() -> void:
 		nav.open_gates()
 		for brain: BotBrain in brains.values():
 			brain.on_gates_opened()
+	if sim.ground.dragon_open and not nav.dragon_open:
+		nav.open_dragon()
 	nav.advance(FIELD_BUDGET)
 	paths_left = PATHS_PER_TICK
 	searches_left = SEARCHES_PER_TICK

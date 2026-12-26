@@ -36,6 +36,8 @@ const SPARE_DEFAULT := 10.0 ## taille prêtée à un bâtiment qui n'en dit rien
 const SPARE_MARGIN := 8.0 ## autour d'un bâtiment, porte comprise, le sol ne bouge pas
 const SPARE_ROAD := 4.0   ## ni à cette distance d'une route
 const SPARE_MOVED := 0.05
+const TOP_RIM := 8.0     ## le haut de la falaise : à moins de cela du plateau (deux cases)
+const TOP_DROP := 4.0    ## et moins que cela sous lui
 const ON_PATH := 3.0     ## à moins de cela au-dessus ou au-dessous du sentier, on y est
 
 
@@ -369,7 +371,14 @@ static func in_gate(dragon: Dictionary, p: Vector2) -> bool:
 ## Sur le plateau du sommet ?
 static func on_plateau(dragon: Dictionary, p: Vector3) -> bool:
 	return not dragon.is_empty() and Vector2(p.x, p.z).distance_to(dragon.pos) < Catalog.PLATEAU + 2.0 \
-			and p.y > float(dragon.y) - 4.0
+			and p.y > float(dragon.y) - TOP_DROP
+
+
+## Au sommet, rebord compris ? Plus large que le plateau : on n'y arrive que de la corniche
+## ou du plateau, et qui en frôle le bord y revient.
+static func at_top(dragon: Dictionary, p: Vector3) -> bool:
+	return not dragon.is_empty() and Vector2(p.x, p.z).distance_to(dragon.pos) < Catalog.PLATEAU + TOP_RIM \
+			and p.y > float(dragon.y) - TOP_DROP
 
 
 ## Au-delà de la porte : sur la corniche ou sur le sommet.

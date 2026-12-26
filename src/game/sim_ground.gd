@@ -288,7 +288,9 @@ func is_free(x: float, z: float, y := NAN) -> bool:
 			return false
 	if gates_open and (_in_gateway(x, z) or ThroneHall.in_doorway(x, z)):
 		return true
-	if dragon_open and DragonPlan.in_gate(_data.dragon, Vector2(x, z)):
+	# Ouverte, ses cases ne bloquent plus, même pour les points de leur pourtour.
+	if dragon_open and (DragonPlan.in_gate(_data.dragon, Vector2(x, z))
+			or DragonPlan.in_gate(_data.dragon, _data.cell_pos(i))):
 		return true
 	if not is_nan(_bridge_y(x, z)):
 		return true

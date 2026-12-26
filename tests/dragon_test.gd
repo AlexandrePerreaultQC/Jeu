@@ -57,6 +57,10 @@ func _run() -> void:
 	_test_reach_and_reward()
 	_test_frost()
 	_test_mark()
+	_test_reach_of_news()
+	_test_cliff()
+	_test_bots_path()
+	_test_island_print()
 	_test_views()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_checks, _failures, _errors.count])
@@ -439,6 +443,127 @@ func _test_mark() -> void:
 	_check(snap.dragon.has("c"), "l'instantané d'un joueur lointain n'a pas le dragon")
 	var client := MatchClient.new()
 	_check(client.dragon.is_empty(), "le client croit connaître un dragon")
+
+
+## L'avancement de l'énigme ne part qu'à qui peut le percevoir, et le joueur reste juste en
+## entrant et sortant de portée.
+func _test_reach_of_news() -> void:
+	_begin()
+	var sim := _server.sim
+	var quest: DragonQuest = sim.dragon
+	var site: Dictionary = _data.dragon
+	var far := Vector3(site.gate.x + DragonCatalog.GATE_HEAR + 30.0, 0, site.gate.y)
+	var court := Vector3(site.court.x, site.court_y, site.court.y)
+	var middle := Vector3(site.gate.x + DragonCatalog.FRESCO_SIGHT + 40.0, 0, site.gate.y)
+	quest.lit = 1
+	_check(quest.mark(sim, far).is_empty(), "l'avancement de l'énigme part à toute l'île")
+	_check(int(quest.mark(sim, court).lit) == 1, "sur la placette, l'écho juste ne se sait pas")
+	_check(int(quest.mark(sim, middle).lit) == 0, "les échos se comptent hors de portée de voix")
+	var client := MatchClient.new()
+	var view := DragonSiteView.new()
+	root.add_child(view)
+	view.setup(_data, client)
+	client.dragon = quest.mark(sim, court)
+	view._process(0.1)
+	_check(view._crystals[quest.order[0]].visible, "le cristal ne s'allume pas sur la placette")
+	client.dragon = quest.mark(sim, far)
+	view._process(0.1)
+	_check(not view._crystals[quest.order[0]].visible and not view._figures[0].visible,
+			"sorti de portée, le joueur garde un écho périmé")
+	quest.open(sim)
+	quest.egg_hits = 2
+	_check(quest.mark(sim, far).is_empty(), "la porte ouverte se sait de toute l'île")
+	_check(int(quest.mark(sim, middle).s) == DragonQuest.OPEN, "à portée de voix, la porte reste dite close")
+	_check(int(quest.mark(sim, middle).lit) == 0 and int(quest.mark(sim, middle).egg) == 0,
+			"échos ou coups sur l'œuf perçus de trop loin")
+	var top := Vector3(site.pos.x, site.y, site.pos.y)
+	_check(int(quest.mark(sim, top).s) == DragonQuest.OPEN and int(quest.mark(sim, top).egg) == 2,
+			"du sommet, la montagne ne se sait pas")
+	client.dragon = quest.mark(sim, court)
+	view._process(0.1)
+	client.dragon = quest.mark(sim, far)
+	view._process(0.1)
+	_check(view._open and view._egg.visible and view._crystals.all(func(n: Node3D) -> bool: return n.visible),
+			"une porte vue ouverte se referme en s'éloignant")
+	quest.hatch(sim)
+	_check(int(quest.mark(sim, far).s) == DragonQuest.AWAKE, "le dragon éveillé n'est plus public")
+	view.queue_free()
+
+
+## Porte ouverte : le sommet se gagne par la corniche, pas par la falaise.
+func _test_cliff() -> void:
+	var f := _begin()
+	var sim := _server.sim
+	var site: Dictionary = _data.dragon
+	sim.dragon.open(sim)
+	var out := Vector2.from_angle(float(site.turn0) + PI)
+	var low: Vector2 = site.pos + out * (DragonCatalog.PLATEAU + DragonPlan.TOP_RIM + 6.0)
+	var edge: Vector2 = site.pos + out * (DragonCatalog.PLATEAU - 1.0)
+	var top := Vector3(edge.x, site.y, edge.y)
+	f.pos = Vector3(low.x, _data.height_at(low.x, low.y), low.y)
+	_check(not sim.dragon.claim_ok(sim, f, top), "on entre sur le plateau depuis la falaise")
+	var ledge := DragonPlan.point(site, 6.0, 0.0)
+	f.pos = Vector3(ledge.x, DragonPlan.ramp_y(site, 6.0), ledge.y)
+	var arrival := DragonPlan.point(site, 0.0, -DragonCatalog.RAMP_HALF)
+	_check(sim.dragon.claim_ok(sim, f, Vector3(arrival.x, site.y, arrival.y)), "la corniche ne mène plus au sommet")
+	var rim: Vector2 = site.pos + out * (DragonCatalog.PLATEAU + 3.0)
+	f.pos = Vector3(rim.x, site.y - 2.0, rim.y)
+	_check(sim.dragon.claim_ok(sim, f, top), "du bord du plateau, on ne revient pas")
+	# Au pied de la paroi, le relief affiché passe sous le sol calculé : la position est admise.
+	var wall := DragonPlan.point(site, float(site.foot) - 14.0, -4.9)
+	var floor_y := _data.height_at(wall.x, wall.y)
+	var path := DragonPlan.ramp_y(site, float(site.foot) - 14.0)
+	_check(floor_y - path > 2.0, "l'endroit d'essai n'est plus au pied de la paroi (%.1f m)" % (floor_y - path))
+	f.pos = Vector3(wall.x, path, wall.y)
+	sim._budget.erase(f.id)
+	sim._footing.erase(f.id)
+	_check(sim._apply_claim(f, f.pos), "un joueur au pied de la paroi est refusé")
+
+
+## La porte ouverte, les bots trouvent le chemin du sommet, sur chaque île, pas à pas permis.
+func _test_bots_path() -> void:
+	for seed_value: int in SEEDS:
+		var d: IslandData = _data if seed_value == SEEDS[0] else IslandGenerator.generate(seed_value)
+		var server := MatchServer.new()
+		server.start(d, 1, 1)
+		var nav: RefCounted = server.nav
+		var court: int = nav.nearest_walkable(d.dragon.court)
+		var top: int = d.index_at(d.dragon.pos.x, d.dragon.pos.y)
+		_check(nav.field_to(d.dragon.pos)[court] < 0, "île %d : les bots montent porte close" % seed_value)
+		server.sim.dragon.open(server.sim)
+		server.tick()
+		var field: PackedInt32Array = nav.field_to(d.dragon.pos)
+		_check(nav.dragon_open and field[court] >= 0, "île %d : porte ouverte, les bots ne trouvent pas le sommet" % seed_value)
+		var c := court
+		var walked := true
+		while field[court] >= 0 and c != field[c] and walked:
+			var a := d.cell_pos(c)
+			var b := d.cell_pos(field[c])
+			for k in range(1, 9):
+				var p := a.lerp(b, k / 8.0)
+				walked = walked and server.sim.ground.is_free(p.x, p.y)
+			c = field[c]
+		_check(walked, "île %d : le chemin des bots traverse un obstacle" % seed_value)
+		_check(field[court] < 0 or d.cell_pos(c).distance_to(d.cell_pos(top)) < 8.0, "île %d : le chemin n'arrive pas" % seed_value)
+
+
+## L'accueil porte une empreinte de l'île : le joueur dont l'île diffère le sait.
+func _test_island_print() -> void:
+	_begin()
+	var welcome: Dictionary = _server.take_messages(1)[0]
+	_check(welcome.k == "welcome" and welcome.island is PackedFloat64Array, "pas d'empreinte dans l'accueil")
+	var client := MatchClient.new()
+	client._read(welcome)
+	client.data = _data
+	_check(client.island_matches(), "la même île passe pour différente")
+	client.data = IslandGenerator.generate(SEEDS[1])
+	_check(not client.island_matches(), "une autre île passe pour la même")
+	client.data = _data
+	var kept := _data.blocked.duplicate()
+	for k in 40:
+		_data.blocked[k] = 1 - mini(_data.blocked[k], 1)
+	_check(not client.island_matches(), "des passages différents ne se voient pas")
+	_data.blocked = kept
 
 
 ## Les vues se montent et s'animent sans erreur, pour chaque attaque et jusqu'à la mort.

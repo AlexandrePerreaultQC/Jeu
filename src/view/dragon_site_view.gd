@@ -181,14 +181,13 @@ func _on_news(what: String, info: Dictionary) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	var mark: Dictionary = _client.dragon
-	if mark.is_empty():
-		return
-	var state: int = mark.s
+	# {} : trop loin pour rien percevoir de l'énigme ; une porte vue ouverte le reste.
+	var state: int = mark.get("s", DragonQuest.SEALED)
 	# Qui lit la stèle connaît l'ordre : les échos déjà donnés s'en déduisent, même pour qui arrive.
 	var order: Array = mark.get("order", [])
-	if state >= DragonQuest.OPEN:
+	if state >= DragonQuest.OPEN or _open:
 		_lit.assign(range(_statues.size()))
-	elif int(mark.lit) == 0:
+	elif int(mark.get("lit", 0)) == 0:
 		_lit.clear()
 	elif not order.is_empty():
 		_lit.assign(order.slice(0, int(mark.lit)))
