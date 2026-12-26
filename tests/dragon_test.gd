@@ -58,6 +58,7 @@ func _run() -> void:
 	_test_frost()
 	_test_mark()
 	_test_views()
+	_test_follower()
 	_test_bot_quest()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_checks, _failures, _errors.count])
@@ -369,6 +370,15 @@ func _test_flights() -> void:
 		_check(not beast.boss.get("aloft", false), "il ne revient pas de son envol")
 		_check(_events("warn").any(func(e: Dictionary) -> bool: return e.move == DragonCatalog.RAIN), "pas de pluie de givre pendant l'envol")
 		_check(_events("warn").any(func(e: Dictionary) -> bool: return e.move == DragonCatalog.LANDING), "il se repose sans prévenir")
+	# Emporté hors du plateau par un élan ou un bond, il y est ramené (sur la corniche, il
+	# n'en remontait jamais).
+	beast.hp = float(beast.stats.hp)
+	var out := (site.pos as Vector2) + Vector2.from_angle(1.0) * (DragonCatalog.PLATEAU + 9.0)
+	beast.pos = Vector3(out.x, site.y - 10.0, out.y)
+	sim.population.moved(beast)
+	_ticks(Rules.TICK, safe)
+	_check(DragonPlan.on_plateau(site, beast.pos) and absf(beast.pos.y - float(site.y)) < 0.5,
+			"tombé sur la corniche, il y reste")
 	# En vol, hors d'atteinte des lames.
 	beast.boss.aloft = true
 	beast.pos = top + Vector3(0, DragonCatalog.FLIGHT_HEIGHT, 0)
@@ -521,3 +531,44 @@ func _test_views() -> void:
 		view._process(0.1)
 	site.queue_free()
 	views.queue_free()
+
+
+## Meneur parti sur la montagne : son coéquipier l'attend au pied, au lieu d'osciller à la
+## porte.
+func _test_follower() -> void:
+	var server := MatchServer.new()
+	server.start(_data, 1, 0, "duo")
+	var sim := server.sim
+	var site: Dictionary = _data.dragon
+	sim.dragon.open(sim)
+	sim.tick = roundi(START / Rules.TICK)
+	sim.time = START
+	server.tick()
+	var mate: Fighter = null
+	for f in sim.fighters:
+		var brain: RefCounted = server.bots.brains.get(f.id)
+		if mate == null and brain != null and brain.team.leader != null:
+			mate = f
+	_check(mate != null, "aucun coéquipier à suivre")
+	if mate == null:
+		return
+	var leader: Fighter = server.bots.brains[mate.id].team.leader
+	for f in sim.fighters:
+		f.alive = f == mate or f == leader
+	# Il part de loin, dans le prolongement du sentier : il doit venir à la placette.
+	var start := DragonPlan.point(site, float(site.foot) + 45.0, 0.0)
+	_check(sim.ground.is_free(start.x, start.y), "le départ d'essai du coéquipier n'est pas libre")
+	mate.pos = Vector3(start.x, sim.ground.ground_y(start.x, start.y), start.y)
+	var top := Vector3(site.pos.x, site.y, site.pos.y)
+	var went_up := false
+	for k in roundi(20.0 / Rules.TICK):
+		leader.pos = top
+		leader.hp = Rules.MAX_HP
+		mate.hp = Rules.MAX_HP
+		server.tick()
+		went_up = went_up or DragonPlan.beyond_gate(site, mate.pos)
+	var foot := DragonPlan.point(site, float(site.foot) + 10.0, 0.0)
+	_check(not went_up, "le coéquipier s'engage au-delà de la porte")
+	_check(Vector2(mate.pos.x, mate.pos.z).distance_to(foot) < 9.0,
+			"le coéquipier n'attend pas au pied du sentier (%.0f m)" % Vector2(mate.pos.x, mate.pos.z).distance_to(foot))
+

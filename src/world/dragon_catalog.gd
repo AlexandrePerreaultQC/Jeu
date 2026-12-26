@@ -48,6 +48,9 @@ const STRIKE_PAUSE := 0.4    ## s entre deux coups comptés sur la pierre ou l'�
 const FRESCO_SIGHT := 90.0   ## la fresque n'est envoyée qu'à cette distance (m)
 
 # --- L'œuf, l'arrivée et le vol (game/dragon_quest.gd) ---
+## Au sol, il ne quitte jamais le plateau : ni marche, ni élan, ni bond ne le mènent au-delà
+## de ce rayon (m) du milieu (tombé sur la corniche, il n'en remonterait pas).
+const HOLD_RADIUS := PLATEAU - 1.5
 const EGG_HITS := 3
 const EGG_RADIUS := 1.4
 const GROUP := 9600          ## numéro de bande du dragon (population.gd)

@@ -10,6 +10,8 @@ extends SceneTree
 ## --wild         réglages de partie tirés au sort (match_settings.gd)
 ## --beach        avec le choix de la plage
 ## --online       numéro secret et adversaires cachés, comme en réseau
+## --dragon       le sentier ouvert d'emblée, des bots et les joueurs fictifs posés sur la
+##                montagne avec de bonnes armes, l'œuf brisé après DRAGON_HATCH s
 ## --trace=ID,DE,A  suit ce combattant ou cette créature entre ces secondes de jeu (rejouer la
 ##                  même partie avec les mêmes autres options)
 
@@ -24,6 +26,7 @@ const LocalLink := preload("res://src/net/local_link.gd")
 const Wire := preload("res://src/net/wire.gd")
 const Codec := preload("res://src/net/codec.gd")
 const Trading := preload("res://src/game/trading.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const MAX_TICKS := 28 * 60 * 20
@@ -35,6 +38,8 @@ const CIRCLE_ROOM := 6.0
 const EXAMPLES := 6            ## exemples gardés par sorte d'anomalie et par partie
 const SINK := 0.6              ## m sous le sol
 const HOVER := 1.5             ## m au-dessus
+const DRAGON_HATCH := 40.0     ## s de jeu avant que l'œuf se brise (--dragon)
+const DRAGON_BOTS := 12        ## bots posés sur la montagne (--dragon)
 
 
 ## Le lien d'un joueur fictif : tout passe par le codage du réseau.
@@ -63,6 +68,7 @@ var _trails := {}    ## numéro -> Array de relevés [place, veut avancer]
 var _flagged := {}   ## numéro -> instant du dernier signalement
 var _dice := RandomNumberGenerator.new()
 var _trace := []     ## [numéro, de, à] de --trace
+var _dragon := false ## --dragon
 
 
 func _process(_delta: float) -> bool:
@@ -86,6 +92,7 @@ func _run() -> void:
 	if args.has("trace"):
 		var parts: PackedStringArray = args.trace.split(",")
 		_trace = [int(parts[0]), float(parts[1]), float(parts[2])]
+	_dragon = args.has("dragon")
 	var bad := 0
 	for k in int(args.matches):
 		var number := int(args.first) + k
@@ -147,6 +154,10 @@ func _play(number: int, mode: String, monkeys: int, wild: bool, beach: bool, onl
 		players.append({"client": client, "link": link, "f": sim.fighters[id - 1], "goal": 0,
 				"until": 0.0, "act": {}})
 	var errors := _errors.count
+	var dragon_fight := _dragon and sim.dragon.active
+	var dragon_log := {"start": -1.0, "end": -1.0, "hp": 1.0, "flights": 0, "resets": 0}
+	var last_share := 1.0
+	var posted := false
 	var deaths := []
 	var over := 0
 	var gates_at := -1.0
@@ -162,6 +173,25 @@ func _play(number: int, mode: String, monkeys: int, wild: bool, beach: bool, onl
 		worst = maxf(worst, (Time.get_ticks_usec() - before) / 1000.0)
 		if sim.tick == 0:
 			continue # choix de la plage
+		if dragon_fight:
+			if not posted:
+				posted = true
+				_post_on_mountain(monkeys)
+			if sim.dragon.state < sim.dragon.AWAKE and sim.time >= DRAGON_HATCH:
+				sim.dragon.hatch(sim)
+				dragon_log.start = sim.time
+			var beast: Fighter = sim.dragon.beast
+			if beast != null:
+				var share: float = beast.hp / float(beast.stats.hp)
+				if not beast.pos.is_finite() or is_nan(share) or share > 1.001:
+					_note("dragon impossible", {"pos": str(beast.pos), "share": share})
+				if share > last_share + 0.3:
+					dragon_log.resets += 1
+				last_share = share
+				dragon_log.hp = snappedf(minf(dragon_log.hp, maxf(share, 0.0)), 0.01)
+				dragon_log.flights = maxi(dragon_log.flights, sim.dragon._flights)
+				if not beast.alive and dragon_log.end < 0.0:
+					dragon_log.end = sim.time
 		for e in sim.events:
 			if e.t == "died":
 				var f: Fighter = sim.fighters[e.id - 1]
@@ -206,7 +236,37 @@ func _play(number: int, mode: String, monkeys: int, wild: bool, beach: bool, onl
 			"time": sim.time, "gates": gates_at, "deaths": deaths, "winner": winner, "counts": sim.counts,
 			"left": stock, "found": _found, "worst_ms": worst, "tally": _tally(),
 			"real": (Time.get_ticks_msec() - start) / 1000.0}
+	if dragon_fight:
+		result["dragon"] = dragon_log
 	return result
+
+
+## Pose les joueurs fictifs sur le plateau, et des bots sur la placette, la corniche et le
+## sommet, pour voir ce qu'ils y font (ils n'y montent pas d'eux-mêmes).
+func _post_on_mountain(monkeys: int) -> void:
+	var sim := _server.sim
+	var dragon: Dictionary = sim.data.dragon
+	sim.dragon.open(sim)
+	var ids: Array = range(1, monkeys + 1)
+	for k in DRAGON_BOTS:
+		ids.append(monkeys + 1 + k)
+	for k in ids.size():
+		var f: Fighter = sim.fighters[ids[k] - 1]
+		var p: Vector2
+		var y: float = dragon.y
+		if f.human or k % 3 == 0: # le plateau
+			p = (dragon.pos as Vector2) + Vector2.from_angle(k * 2.4) * (10.0 + k % 3 * 3.0)
+		else: # la corniche, du haut jusqu'à la placette
+			var along := _dice.randf() * (float(dragon.foot) + 8.0)
+			p = DragonPlan.point(dragon, along, _dice.randf_range(-4.0, 4.0))
+			y = DragonPlan.ramp_y(dragon, along)
+		if not sim.ground.is_free(p.x, p.y, y):
+			continue
+		f.pos = Vector3(p.x, sim.ground.ground_y(p.x, p.y, y), p.y)
+		if f.human or k % 3 == 0:
+			f.weapons[0] = "sword"
+			f.armor = 3
+			f.shield = 2
 
 
 func _tally() -> Dictionary:
@@ -296,7 +356,7 @@ func _look_ground(f: Fighter) -> void:
 		floor_y = maxf(floor_y, sim.SWIM_Y)
 	if f.pos.y < floor_y - SINK:
 		_once("sous le sol", f, what)
-	elif f.pos.y > floor_y + HOVER and not f.human:
+	elif f.pos.y > floor_y + HOVER and not f.human and not (f.kind != "" and f.boss.get("aloft", false)):
 		_once("en l'air", f, what)
 	if not f.human and f.mount == null and not sim.ground.is_free(f.pos.x, f.pos.z, f.pos.y):
 		var key := "mur%d" % f.id
@@ -351,6 +411,8 @@ func _near(p: Vector3) -> String:
 		out.append("pont")
 	if maxf(absf(p.x), absf(p.z)) < 64.0:
 		out.append("château")
+	if not sim.data.dragon.is_empty() and Vector2(p.x, p.z).distance_to(sim.data.dragon.pos) < 90.0:
+		out.append("montagne")
 	if sim.data.height_at(p.x, p.z) < 0.0:
 		out.append("eau")
 	if sim.ground.decks.raised(p):
@@ -476,7 +538,13 @@ func _monkey(player: Dictionary) -> void:
 			gap = dist
 			enemy = other
 	var target := Vector2.ZERO
-	if enemy != null and _server.nav.straight_clear(here, Vector2(enemy.pos.x, enemy.pos.z)):
+	var beast: Fighter = sim.dragon.beast
+	if beast != null and beast.alive and DragonPlan.on_plateau(sim.data.dragon, f.pos) \
+			and _dice.randf() < 0.9:
+		target = Vector2(beast.pos.x, beast.pos.z)
+		enemy = beast
+		gap = f.pos.distance_to(beast.pos)
+	elif enemy != null and _server.nav.straight_clear(here, Vector2(enemy.pos.x, enemy.pos.z)):
 		target = Vector2(enemy.pos.x, enemy.pos.z)
 	else:
 		if sim.gate_time < 0.0:

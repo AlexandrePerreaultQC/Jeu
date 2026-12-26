@@ -38,7 +38,7 @@ S'il perd de vue tout le monde, il reprend sa vie et le combat recommence du dé
 ## Essais
 
 - `tests/dragon_test.gd` : montagne, énigme, porte, verglas, œuf, arrivée, envols, gel, butin, vues.
-- `godot --headless --path . -s tools/bench_bosses.gd -- mist_dragon` : 16 combats d'un joueur simulé (épée, armure 3, bouclier 2) qui esquive bien. Le 26 décembre : 16 victoires sur 16 en 3 minutes environ, 72 PV restants en moyenne. Un humain esquive moins bien : la difficulté réelle reste à juger par Alexandre.
+- `godot --headless --path . -s tools/bench_bosses.gd -- mist_dragon` : 16 combats d'un joueur simulé (épée, armure 3, bouclier 2) qui esquive bien. Le 26 décembre : 16 victoires sur 16 en 3 minutes environ, 72 PV restants en moyenne. Selon l'île, la montagne et ses rochers changent le résultat : 11 sur 16 sur l'île 1, 15 sur 16 sur l'île 2, 16 sur 16 sur l'île 3 (sans aucune mort). Un humain esquive moins bien : la difficulté réelle reste à juger par Alexandre.
 - Images : `tools/capture_dragon.gd`.
 
 ## Limites connues
@@ -50,6 +50,10 @@ S'il perd de vue tout le monde, il reprend sa vie et le combat recommence du dé
 ## Où la montagne se pose
 
 `dragon_plan.gd` bâtit la montagne sur le plus haut sommet où elle tient, puis vérifie que le sol n'a bougé ni sous un bâtiment, ni devant une porte, ni sur une route, et qu'on vient à pied jusqu'à la placette ; sinon il défait et essaie une autre corniche ou un autre sommet (`BUILDS`, `PER_SUMMIT`). Sur 40 îles d'essai, 39 ont leur dragon ; une île sans place n'a ni montagne ni quête (`IslandData.dragon` vide), et tout le reste marche.
+
+## Au sol, il reste sur son plateau
+
+Un élan ou un bond pouvait le faire tomber sur la corniche, d'où il ne remontait jamais (trouvé par la chasse aux bogues du 26 décembre). `dragon_quest.hold`, après les déplacements et les attaques, le ramène à `HOLD_RADIUS` du milieu.
 
 ## Règles ajoutées à la relecture
 

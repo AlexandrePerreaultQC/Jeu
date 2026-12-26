@@ -358,6 +358,7 @@ func step() -> void:
 		_recover(turns[k], spans[k])
 	dragon.step(self)
 	BossMoves.step(self)
+	dragon.hold(self)
 	_move_arrows()
 	for k in turns.size():
 		if turns[k].kind == "": # les bêtes et les habitants ne craignent pas la brume
