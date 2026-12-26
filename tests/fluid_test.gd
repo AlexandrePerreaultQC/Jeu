@@ -58,6 +58,7 @@ func _run() -> void:
 	_test_sharpness()
 	_test_crumbs()
 	await _test_warmup()
+	await _test_ahead()
 	print("RÉSUMÉ : fluidité, %d vérification(s), %d échec(s), %d erreur(s)" % [_checks, _failures, _errors.count])
 	quit(1 if _failures > 0 or _errors.count > 0 else 0)
 
@@ -132,10 +133,10 @@ func _test_crumbs() -> void:
 	var mb := MeshBuilder.new()
 	mb.box(Transform3D.IDENTITY, Vector3.ZERO, Vector3.ONE * 4.0, Color.WHITE)
 	mb.box(Transform3D.IDENTITY, Vector3.ZERO, Vector3.ONE * 0.1, Color.RED)
-	var kept := mb._without_crumbs([0.3, 0.8])
+	var kept := mb.without_crumbs([0.3, 0.8])
 	_check(kept[0.3].size() == 36 and kept[0.8].size() == 36, "seule la petite boîte part")
-	_check(mb.mesh(null, [0.3]).surface_get_array_index_len(0) == 72, "de près, tout est là")
-	_check(mb._without_crumbs([9.0]).is_empty(), "un maillage ne disparaît jamais en entier")
+	_check(mb.mesh(null, kept).surface_get_array_index_len(0) == 72, "de près, tout est là")
+	_check(mb.without_crumbs([9.0]).is_empty(), "un maillage ne disparaît jamais en entier")
 
 
 func _test_warmup() -> void:
@@ -150,3 +151,26 @@ func _test_warmup() -> void:
 	for k in Warmup.FRAMES + 2:
 		await process_frame
 	_check(done[0] and not is_instance_valid(warmup), "retiré après quelques images")
+
+
+## L'île se prépare dans l'écran de départ ; « Jouer » la prend, sauf si les réglages ont changé.
+func _test_ahead() -> void:
+	var main: Node = load("res://src/main.tscn").instantiate()
+	main.ask_mode = true
+	main.prepare_ahead = true
+	root.add_child(main)
+	await process_frame
+	_check(main._next.pending(), "une partie se prépare dès l'écran de départ")
+	var wanted: int = main._start_seed
+	main.match_settings.merge({"players": 20}, true)
+	_check(not main._next_ready(), "d'autres réglages : à refaire")
+	main._next.discard()
+	_check(not main._next.pending(), "abandonner n'attend pas")
+	main._prepare_next(wanted)
+	main._menu.chosen.emit("duo")
+	_check(main._thread != null and not main._next.pending(), "« Jouer » prend la partie préparée")
+	while main.data == null:
+		await process_frame
+	_check(main.data.seed_value == wanted and main.server.sim.mode == "duo", "la bonne île, le bon mode")
+	main.queue_free()
+	await process_frame

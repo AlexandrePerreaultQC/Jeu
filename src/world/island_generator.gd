@@ -76,11 +76,12 @@ var _coarse_river := PackedByteArray()
 var _size := 1.0              ## facteur du rayon de l'île (réglage « map_size »)
 
 
-static func generate(seed_value: int, settings := {}) -> IslandData:
-	return new()._run(seed_value, settings)
+## stop : liste vide ; y mettre quelque chose, d'un autre fil, abandonne l'île (rend null).
+static func generate(seed_value: int, settings := {}, stop := []) -> IslandData:
+	return new()._run(seed_value, settings, stop)
 
 
-func _run(seed_value: int, settings: Dictionary) -> IslandData:
+func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	d = IslandData.new()
 	d.seed_value = seed_value
 	d.settings = MatchSettings.clean(settings)
@@ -90,6 +91,8 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	_carve_rivers()
 	_place_villages()
 	_build_roads()
+	if not stop.is_empty():
+		return null
 	_place_castle()
 	_place_houses()
 	_place_stairs()
@@ -98,6 +101,8 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	_mark_blocked()
 	_fix_shut_courtyards()
 	_place_spawns()
+	if not stop.is_empty():
+		return null
 	_grow_trees()
 	_place_places(true) # après les départs et la forêt : ni l'un ni l'autre ne changent
 	_mark_blocked()
@@ -105,10 +110,14 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	CratePlan.place(d) # à part : son propre hasard, rien d'autre ne change
 	_grow_bushes()
 	_grow_grass()
+	if not stop.is_empty():
+		return null
 	VillageDecor.place(d) # il évite tout le reste sans rien déplacer
 	_clear_paved_plants() # après le décor : sans tirage, rien d'autre ne change
 	LairPlan.place(d) # en dernier, avec son propre hasard
 	CavePlan.place(d)
+	if not stop.is_empty():
+		return null
 	_mark_blocked()
 	if _size < 1.0:
 		_drop_shut_homes()
@@ -120,6 +129,8 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 		next = d.walk_field(ways)
 	StartPlaces.place(self, ways, next) # tout à la fin : le reste de l'île ne change pas
 	ChurchPlan.place(self) # après tout : sans tirage
+	if not stop.is_empty():
+		return null
 	_mark_blocked()
 	CropPlan.place(d)
 	_ensure_roads()
