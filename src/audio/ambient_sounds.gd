@@ -9,6 +9,7 @@ const Library := preload("res://src/audio/sound_library.gd")
 const Settings := preload("res://src/audio/sound_settings.gd")
 const Surface := preload("res://src/audio/surface.gd")
 const LightPlan := preload("res://src/view/light_plan.gd")
+const Massif := preload("res://src/world/massif.gd")
 
 const EVERY := 0.25    ## secondes entre deux mesures
 const SILENT := 0.002  ## en deçà, la boucle s'arrête
@@ -66,6 +67,7 @@ static func measure(data: IslandData, pos: Vector3, sky: Dictionary, mist: Dicti
 	if not mist.is_empty():
 		haze = 1.0 - smoothstep(0.0, set_up.mist_near, float(mist.radius) - here.length())
 	var roof: float = set_up.indoor if indoors else 1.0
+	roof *= lerpf(1.0, set_up.cave, Massif.under_rock(data, pos)) # sous la roche
 	var flames := 0.0
 	for fire: Dictionary in fires:
 		if fire.at == LightPlan.ALWAYS or night >= set_up.fire_night:

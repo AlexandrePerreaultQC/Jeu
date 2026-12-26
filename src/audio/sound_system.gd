@@ -15,6 +15,7 @@ const MusicLibrary := preload("res://src/audio/music_library.gd")
 const MusicSounds := preload("res://src/audio/music_sounds.gd")
 const MusicDirector := preload("res://src/audio/music_director.gd")
 const AmbientSounds := preload("res://src/audio/ambient_sounds.gd")
+const CaveDrips := preload("res://src/audio/cave_drips.gd")
 
 const EARS := 1.6 ## hauteur des oreilles au-dessus des pieds
 
@@ -27,6 +28,7 @@ var path := Settings.PATH
 var _unsaved := false
 var game: GameSounds
 var ambient: AmbientSounds
+var drips: CaveDrips             ## gouttes des cavernes
 var music: MusicSounds          ## null sans partie
 var tunes := MusicLibrary.new() ## les airs fabriqués, gardés d'une île à l'autre
 var director: MusicDirector     ## la musique d'accompagnement, menu compris
@@ -108,17 +110,21 @@ func attach(data: IslandData, client: MatchClient, body: Node3D, sky: Node = nul
 	ambient = AmbientSounds.new()
 	add_child(ambient)
 	ambient.setup(data, client, body, surface, library, sky)
+	drips = CaveDrips.new()
+	add_child(drips)
+	drips.setup(data, player)
 
 
 func detach() -> void:
 	if director != null:
 		director.leave()
-	for node: Node in [game, ambient, music, _ears]:
+	for node: Node in [game, ambient, drips, music, _ears]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
 	game = null
 	ambient = null
+	drips = null
 	music = null
 	_ears = null
 	_body = null

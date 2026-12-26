@@ -6,6 +6,7 @@ extends SceneTree
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const CaveMesh := preload("res://src/world/cave_mesh.gd")
+const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -29,6 +30,7 @@ func _process(_delta: float) -> bool:
 		var data := IslandGenerator.generate(seed_value)
 		_test_plants(data, seed_value)
 		_test_fires(data, seed_value)
+		_test_wall_torches(data, seed_value)
 		_test_lair_blocks(data, seed_value)
 		_test_gates(data, seed_value)
 		_test_details(data, seed_value)
@@ -69,6 +71,35 @@ func _test_fires(data: IslandData, seed_value: int) -> void:
 			var rise := data.height_at(at.x, at.z) - at.y
 			_check(air <= GAP and rise <= 0.5, "île %d, %s : brasero en l'air (%.2f m) ou enterré (%.2f m)" % [
 					seed_value, lair.kind, air, rise])
+
+
+## Les torches des parois touchent la roche : aucune ne flotte, aucune ne manque.
+func _test_wall_torches(data: IslandData, seed_value: int) -> void:
+	for lair: Dictionary in data.mountains:
+		var torches: Array
+		var walls := PackedVector3Array()
+		if lair.has("net"):
+			var parts := CaveNetMesh.build(data, lair)
+			torches = parts.torches
+			walls = parts.faces
+			_check(torches.size() == lair.net.torches.size(), "île %d, %s : %d torche(s) au mur sur %d" % [
+					seed_value, lair.kind, torches.size(), lair.net.torches.size()])
+		else:
+			torches = CaveMesh.wall_torches(data, lair, lair.spec)
+			walls = CaveMesh.ring_faces(data, lair)
+			_check(torches.size() == lair.spec.massif.torches.size(), "île %d, %s : torche(s) sans paroi" % [
+					seed_value, lair.kind])
+		var worst := 0.0
+		for torch: Dictionary in torches:
+			var at: Vector3 = torch.at
+			var air := absf(at.y - data.height_at(at.x, at.z)) # le relief, pour les parois qui en sont
+			var from: Vector3 = at + torch.out * 0.5
+			for i in range(0, walls.size(), 3):
+				var hit: Variant = Geometry3D.ray_intersects_triangle(from, -torch.out, walls[i], walls[i + 1], walls[i + 2])
+				if hit != null:
+					air = minf(air, (hit as Vector3).distance_to(at))
+			worst = maxf(worst, air)
+		_check(worst <= 0.1, "île %d, %s : une torche flotte à %.2f m de la paroi" % [seed_value, lair.kind, worst])
 
 
 ## Les blocs des repaires et des grottes : les quatre coins de leur pied (0,5 m sous « pos »

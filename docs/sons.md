@@ -86,6 +86,14 @@ détail est en tête de `synth.gd`.
   n'envoie rien de plus. Le relief et le décor ne comptent pas.
 - Ce qui m'arrive (mes pas, mes coups, mes soins) sort sans position.
 
+## Cavernes
+
+Des gouttes (`drip`, six enregistrements avec leurs échos) tombent à intervalles
+irréguliers autour de l'auditeur, sous la roche (`cave_drips.gd`, réglage `DRIPS`) ; le
+vent, les oiseaux et la mer y sont étouffés (`AMBIENCE.cave`). La pénombre et les torches
+des parois : `src/view/cave_settings.gd` (places des torches de la caverne du troll :
+`lair_catalog.gd`).
+
 ## Retour au tireur
 
 - Tête : `headshot` (claquement sec, choc grave, tintement de métal), entendu à toute
