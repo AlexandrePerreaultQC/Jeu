@@ -124,6 +124,12 @@ func _test_views() -> void:
 	farmer.setup({"id": 9, "kind": "farmer", "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
 			"weapon": "fists", "armor": 0})
 	_check(farmer._badge.mesh == null and farmer._trim == farmer._tunic, "habitant sans blason ni parement")
+	# Il se tourne un peu vers qui lui parle, puis s'arrête là : il ne tourne pas sur lui-même.
+	for frame in 600:
+		farmer.look_toward(Vector3(3.0, 0.0, 0.5))
+		farmer._process(1.0 / 144.0)
+	_check(absf(farmer.rotation.y) <= ResidentView.BODY_TURN + 0.01,
+			"habitant qui regarde quelqu'un : tourné de %.2f rad" % farmer.rotation.y)
 	farmer.free()
 	var horse := AnimalView.new()
 	root.add_child(horse)
