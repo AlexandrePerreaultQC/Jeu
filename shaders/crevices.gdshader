@@ -5,7 +5,7 @@ uniform sampler2D depth_map : hint_depth_texture, filter_nearest, repeat_disable
 uniform float radius = 0.9;    // mètres
 uniform float strength = 0.95;
 uniform float far = 70.0;
-const int TAPS = 10;
+const int TAPS = 8;
 void vertex() {
 	POSITION = vec4(VERTEX.xy * 2.0, 1.0, 1.0);
 }

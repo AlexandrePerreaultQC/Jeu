@@ -7,7 +7,7 @@ uniform vec3 sun_way = vec3(0.0, 0.5, 1.0); // vers le soleil, dans le monde
 uniform vec3 color : source_color = vec3(1.0, 0.80, 0.50);
 uniform float strength = 0.55;
 uniform float reach = 0.85;
-const int STEPS = 18;
+const int STEPS = 12;
 varying flat vec3 sun_at; // position du soleil à l'écran, z : devant ou non
 void vertex() {
 	POSITION = vec4(VERTEX.xy * 2.0, 1.0, 1.0);
@@ -25,7 +25,7 @@ void fragment() {
 		for (int k = 0; k < STEPS; k++) {
 			float d = texture(depth_map, clamp(p, vec2(0.001), vec2(0.999))).r;
 			light += (d <= 0.00002 ? 1.0 : 0.0) * left;
-			left *= 0.946;
+			left *= 0.92;
 			p += stride;
 		}
 		light /= float(STEPS) * 0.62;
