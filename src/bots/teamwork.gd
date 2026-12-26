@@ -15,6 +15,7 @@ const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const Riding := preload("res://src/game/riding.gd")
 const PingRules := preload("res://src/game/ping_rules.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 
 # --- Réglages (mètres et secondes) ---
 const FOLLOW_NEAR := 5.0      ## assez près du meneur : on s'arrête
@@ -68,6 +69,7 @@ const CRUMB_LOOK := 8         ## repères examinés en avant, à chaque réflexi
 const CRUMB_HERE := 4.0       ## repère à portée de main : le dernier posé l'emporte
 const CRUMB_LOST := 30.0      ## trace plus loin : on cherche un chemin droit au meneur
 const PASS_WIDE := 1.8      ## écart pour contourner un coéquipier qui barre la route
+const FOOT_WAIT := 10.0       ## meneur sur la montagne du dragon : attente à tant de m du sentier
 const HOP := 30.0             ## bond vers le meneur quand aucun chemin court n'y mène
 
 var leader: Fighter = null
@@ -333,6 +335,17 @@ func follow(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, safe: 
 	if _horse(sim, brain, nav, pos):
 		return
 	var f: Fighter = brain.f
+	# Meneur sur la montagne du dragon : la grille des chemins n'y monte pas. Le suivre menait
+	# au-delà de la porte, d'où l'on redescendait aussitôt, sans fin. On attend au pied.
+	var site: Dictionary = sim.data.dragon
+	if sim.dragon.active and DragonPlan.beyond_gate(site, leader.pos) \
+			and not DragonPlan.beyond_gate(site, f.pos):
+		var foot := DragonPlan.point(site, float(site.foot) + FOOT_WAIT, 0.0)
+		if pos.distance_to(foot) > FOLLOW_NEAR:
+			brain.walk_to(nav, pos, foot, pos.distance_to(foot) > FOLLOW_RUN)
+		else:
+			brain.halt()
+		return
 	var target := _flat(leader.pos)
 	if target.length() > safe:
 		target = target.limit_length(maxf(safe - 2.0, 0.0))

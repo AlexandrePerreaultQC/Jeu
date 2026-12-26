@@ -58,6 +58,7 @@ func _run() -> void:
 	_test_frost()
 	_test_mark()
 	_test_views()
+	_test_follower()
 	_test_bot_quest()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_checks, _failures, _errors.count])
@@ -530,3 +531,42 @@ func _test_views() -> void:
 		view._process(0.1)
 	site.queue_free()
 	views.queue_free()
+
+
+## Meneur parti sur la montagne : son coéquipier l'attend au pied, au lieu d'osciller à la
+## porte.
+func _test_follower() -> void:
+	var server := MatchServer.new()
+	server.start(_data, 1, 0, "duo")
+	var sim := server.sim
+	var site: Dictionary = _data.dragon
+	sim.dragon.open(sim)
+	sim.tick = roundi(START / Rules.TICK)
+	sim.time = START
+	server.tick()
+	var mate: Fighter = null
+	for f in sim.fighters:
+		var brain: RefCounted = server.bots.brains.get(f.id)
+		if mate == null and brain != null and brain.team.leader != null:
+			mate = f
+	_check(mate != null, "aucun coéquipier à suivre")
+	if mate == null:
+		return
+	var leader: Fighter = server.bots.brains[mate.id].team.leader
+	for f in sim.fighters:
+		f.alive = f == mate or f == leader
+	var court: Vector2 = site.court
+	mate.pos = Vector3(court.x, sim.ground.ground_y(court.x, court.y), court.y)
+	var top := Vector3(site.pos.x, site.y, site.pos.y)
+	var went_up := false
+	for k in roundi(20.0 / Rules.TICK):
+		leader.pos = top
+		leader.hp = Rules.MAX_HP
+		mate.hp = Rules.MAX_HP
+		server.tick()
+		went_up = went_up or DragonPlan.beyond_gate(site, mate.pos)
+	var foot := DragonPlan.point(site, float(site.foot) + 10.0, 0.0)
+	_check(not went_up, "le coéquipier s'engage au-delà de la porte")
+	_check(Vector2(mate.pos.x, mate.pos.z).distance_to(foot) < 9.0,
+			"le coéquipier n'attend pas au pied du sentier (%.0f m)" % Vector2(mate.pos.x, mate.pos.z).distance_to(foot))
+
