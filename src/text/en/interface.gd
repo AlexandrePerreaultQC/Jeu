@@ -2,6 +2,12 @@ extends RefCounted
 ## Anglais : menus et écran de jeu (src/ui, src/main.gd, src/player). Mode d'emploi : docs/langues.md.
 
 const TEXTS := {
+	# Affichage en partie et menu Échap
+	"{help} : touches  ·  %s : menu": "{help}: keys  ·  %s: menu",
+	"Reprendre": "Resume",
+	"Quitter la partie": "Leave the match",
+	"Confirmer : quitter la partie": "Confirm: leave the match",
+	"%d survivants · %d éliminations · %s": "%d survivors · %d eliminations · %s",
 	"{ping} : repère d'équipe": "{ping}: team marker",
 	"Poser un repère d'équipe": "Place a team marker",
 	"Repère d'un allié à %d m": "Ally marker %d m away",
@@ -138,7 +144,7 @@ const TEXTS := {
 	"{jump} : sauter": "{jump}: jump",
 	"{attack} : attaquer\n{interact} : prendre, ouvrir": "{attack}: attack\n{interact}: take, open",
 	"{forward+}, {left+},\n{back+}, {right+} : marcher\n{run} : courir\n{jump} : sauter\nSouris : regarder\nMolette : distance de caméra\n{fly} : vol libre ({jump} : monter, {crouch} : descendre)\n{map} : carte — {mute} : couper le son\n{restart} : nouvelle île\nÉchap : libérer la souris\n%s : changer les touches\n{help} : réduire": "{forward+}, {left+},\n{back+}, {right+}: walk\n{run}: run\n{jump}: jump\nMouse: look\nWheel: camera distance\n{fly}: free flight ({jump}: up, {crouch}: down)\n{map}: map — {mute}: mute\n{restart}: new island\nEsc: release the mouse\n%s: change keys\n{help}: collapse",
-	"{walk} : marcher — {run} : courir\n{jump} : sauter — {crouch} : s'accroupir\n{attack} : attaquer\n{block+} (maintenu) : bloquer, parer\n{roll+} : rouler\nArc : maintenir {attack}, relâcher\nArc : {block+} pour viser\n{swap+}, {slot1}, {slot2} : armes\n{interact} : prendre, ouvrir\n{mount} : monter à cheval, descendre\n{trade} : échanger avec un marchand\n{talk} : paroles des habitants\n{heal} : se soigner\n%s\n{map} : carte — Molette : distance de caméra\n%s — {mute} : couper le son\nÉchap : libérer la souris\n%s : changer les touches\n{help} : réduire": "{walk}: walk — {run}: run\n{jump}: jump — {crouch}: crouch\n{attack}: attack\n{block+} (hold): block, parry\n{roll+}: roll\nBow: hold {attack}, release\nBow: {block+} to aim\n{swap+}, {slot1}, {slot2}: weapons\n{interact}: take, open\n{mount}: mount, dismount\n{trade}: trade with a merchant\n{talk}: villager chatter\n{heal}: heal\n%s\n{map}: map — Wheel: camera distance\n%s — {mute}: mute\nEsc: release the mouse\n%s: change keys\n{help}: collapse",
+	"{walk} : marcher — {run} : courir\n{jump} : sauter — {crouch} : s'accroupir\n{attack} : attaquer\n{block+} (maintenu) : bloquer, parer\n{roll+} : rouler\nArc : maintenir {attack}, relâcher\nArc : {block+} pour viser\n{swap+}, {slot1}, {slot2} : armes\n{interact} : prendre, ouvrir\n{mount} : monter à cheval, descendre\n{trade} : échanger avec un marchand\n{talk} : paroles des habitants\n{heal} : se soigner\n%s\n{map} : carte — Molette : distance de caméra\n%s — {mute} : couper le son\nÉchap : menu\n%s : changer les touches\n{help} : réduire": "{walk}: walk — {run}: run\n{jump}: jump — {crouch}: crouch\n{attack}: attack\n{block+} (hold): block, parry\n{roll+}: roll\nBow: hold {attack}, release\nBow: {block+} to aim\n{swap+}, {slot1}, {slot2}: weapons\n{interact}: take, open\n{mount}: mount, dismount\n{trade}: trade with a merchant\n{talk}: villager chatter\n{heal}: heal\n%s\n{map}: map — Wheel: camera distance\n%s — {mute}: mute\nEsc: menu\n%s: change keys\n{help}: collapse",
 	"%s\n%s tenu + %s à %s : jeter": "%s\nHold %s + %s to %s: drop",
 	"{restart} : nouvelle partie": "{restart}: new match",
 	"{restart} : rejouer": "{restart}: play again",

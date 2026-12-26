@@ -1,5 +1,5 @@
 extends Control
-## Boussole : bandeau des directions autour du regard, avec le repère du château
+## Boussole : directions sans cadre, posées sur le jeu, autour du regard, avec le repère du château
 ## (centre de la brume). Le nord est vers -Z, comme en haut de la carte.
 
 const SIZE := Vector2(560, 34)
@@ -11,6 +11,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Language := preload("res://src/text/language.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Icons := preload("res://src/ui/icons.gd")
+const Style := preload("res://src/ui/hud_style.gd")
 const PingRules := preload("res://src/game/ping_rules.gd")
 const TEXT := MenuTheme.TEXT
 const NORTH := MenuTheme.DANGER
@@ -62,9 +63,10 @@ func x_of(angle: float) -> float:
 
 
 func _write(text: String, x: float, y: float, font_size: int, color: Color) -> void:
-	var font := ThemeDB.fallback_font
+	var font := Style.font(true)
 	var at := Vector2(x - font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x * 0.5, y)
-	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color(0, 0, 0, 0.85))
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Style.OUTLINE,
+			Color(0, 0, 0, 0.6 * color.a))
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
@@ -79,28 +81,25 @@ static func draw_crown(on: CanvasItem, at: Vector2, scale_px: float) -> void:
 
 
 func _draw() -> void:
-	# Bandeau aux coins taillés, comme les panneaux.
-	var c := float(MenuTheme.HUD_CUT)
-	var frame := PackedVector2Array([Vector2(c, 0), Vector2(size.x - c, 0), Vector2(size.x, c),
-			Vector2(size.x, size.y - c), Vector2(size.x - c, size.y), Vector2(c, size.y),
-			Vector2(0, size.y - c), Vector2(0, c)])
-	draw_colored_polygon(frame, MenuTheme.GAME_PANEL)
-	draw_polyline(frame + PackedVector2Array([frame[0]]), Color(MenuTheme.EDGE, 0.7), 2.0, true)
 	for angle in range(0, 360, TICK_STEP):
 		var x := x_of(angle)
 		if x < 8.0 or x > size.x - 8.0:
 			continue
+		# Pas de cadre : le bandeau s'efface vers ses deux bouts.
+		var fade := clampf((0.5 - absf(x / size.x - 0.5)) * 4.0, 0.0, 1.0)
 		if NAMES.has(angle):
-			_write(String(NAMES[angle]).replace("O", Language.t("Ouest").left(1)), x, 22.0, 20 if angle % 90 == 0 else 14, NORTH if angle == 0 else TEXT)
+			_write(String(NAMES[angle]).replace("O", Language.t("Ouest").left(1)), x, 22.0,
+					23 if angle % 90 == 0 else 17, Color(NORTH if angle == 0 else TEXT, fade))
 		else:
-			draw_line(Vector2(x, 10), Vector2(x, 20), Color(TEXT, 0.6), 2.0)
+			draw_line(Vector2(x, 10), Vector2(x, 20), Color(0, 0, 0, 0.4 * fade), 4.0)
+			draw_line(Vector2(x, 10), Vector2(x, 20), Color(TEXT, 0.75 * fade), 2.0)
 	# Le château : un losange, retenu au bord du bandeau quand il est derrière.
 	var at := Vector2(clampf(x_of(castle), 8.0, size.x - 8.0), size.y - 4.0)
 	var diamond := PackedVector2Array([at + Vector2(0, -8), at + Vector2(7, 0), at + Vector2(0, 8),
 			at + Vector2(-7, 0)])
 	draw_colored_polygon(diamond, CASTLE)
 	draw_polyline(diamond + PackedVector2Array([diamond[0]]), Color.BLACK, 1.5)
-	draw_line(Vector2(size.x * 0.5, 0), Vector2(size.x * 0.5, 6), Color.WHITE, 3.0)
+	draw_line(Vector2(size.x * 0.5, 27), Vector2(size.x * 0.5, 34), Style.ACCENT, 3.0)
 	# Les alliés : un triangle en haut du bandeau, retenu au bord comme le château.
 	for angle in allies:
 		var top := Vector2(clampf(x_of(angle), 8.0, size.x - 8.0), 0.0)
@@ -118,4 +117,4 @@ func _draw() -> void:
 		var base := Vector2(clampf(x_of(angle), 10.0, size.x - 10.0), 11.0)
 		draw_crown(self, base, 1.0)
 	_write(Language.t("Château %d m%s") % [distance, Language.t(" (ouvert)") if opened else ""],
-			clampf(at.x, 70.0, size.x - 70.0), size.y + 16.0, 14, CASTLE)
+			clampf(at.x, 70.0, size.x - 70.0), size.y + 18.0, 17, CASTLE)
