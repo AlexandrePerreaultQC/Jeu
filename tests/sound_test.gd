@@ -532,6 +532,7 @@ func _test_signals() -> void:
 	_check(_heard.size() == 1 and not _heard[0].own, "tête d'un autre : sur sa cible")
 	_expect(["headshot"], "tête d'un autre")
 	_client.fighters.erase(3)
+	_test_confirm()
 	_client.fighter_rolled.emit(2, Vector3.FORWARD)
 	_expect(["roll"], "roulade")
 	_client.item_picked.emit(2, 4)
@@ -606,6 +607,26 @@ func _test_signals() -> void:
 
 
 ## Ce que le client ne voit pas ne s'entend pas.
+## Le « toc » du tireur : au loin seulement, pour moi seul, jamais avec le tintement de tête.
+func _test_confirm() -> void:
+	_fighter(3, 40.0)
+	_client.fighter_hurt.emit(3, 1, 10.0)
+	_tick()
+	_check(_heard.any(func(h: Dictionary) -> bool: return h.name == "hit_confirm" and h.own), "toc au loin")
+	_names()
+	_client.fighter_hurt.emit(3, 1, 10.0)
+	_client.headshot.emit(3, 1)
+	_tick()
+	var names := _names()
+	_check(names.has("headshot") and not names.has("hit_confirm"), "tête sans toc : %s" % [names])
+	for case: Array in [[3, 2, 40.0], [3, 1, 2.0]]: # le coup d'un autre ; le mien au contact
+		_fighter(3, case[2])
+		_client.fighter_hurt.emit(case[0], case[1], 10.0)
+		_tick()
+		_check(not _names().has("hit_confirm"), "toc de trop : %s" % [case])
+	_client.fighters.erase(3)
+
+
 func _test_silences() -> void:
 	_client.fighters.clear()
 	_client.creatures.clear()

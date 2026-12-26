@@ -4,12 +4,14 @@ extends SceneTree
 ##     --resolution 1280x720 --path . -s tools/film_intro.gd -- --at=0.5,3 --out=captures [--only=loup]
 ## (--at : part de chaque plan, de 0 à 1)
 ## Film : ajouter avant « -- » --write-movie intro.avi --fixed-fps 30, sans --at.
-## Avec --only=loup en plus, un seul plan, sans le son : les plans se tournent en parallèle.
+## Avec --only=loup en plus, un seul plan : les plans se tournent en parallèle. Le son
+## se prend dans le film entier, avec --son : rien n'est dessiné, c'est vite fait.
 
 const Intro := preload("res://src/intro/intro.gd")
 const Film := preload("res://src/intro/film.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
+const Library := preload("res://src/audio/sound_library.gd")
 const Language := preload("res://src/text/language.gd")
 const STEP := 1.0 / 30.0
 
@@ -28,6 +30,8 @@ func _run() -> void:
 			out = arg.get_slice("=", 1)
 		elif arg.begins_with("--only="):
 			only = arg.get_slice("=", 1)
+		elif arg == "--son": # la bande sonore seule : rien n'est dessiné (il faut --fixed-fps)
+			RenderingServer.render_loop_enabled = false
 		elif arg.begins_with("--at="):
 			shares = arg.get_slice("=", 1).split_floats(",")
 		elif arg.begins_with("--langue="):
@@ -35,7 +39,11 @@ func _run() -> void:
 	var intro := Intro.new()
 	root.add_child(intro)
 	intro.finished.connect(quit)
-	intro.play(IslandGenerator.generate(Film.ISLAND), DisplaySettings.resolve("normal"))
+	var library := Library.new()
+	library.build()
+	intro.play(IslandGenerator.generate(Film.ISLAND), DisplaySettings.resolve("normal"), library)
+	if "--sans-musique" in OS.get_cmdline_user_args(): # pour mesurer les bruitages seuls
+		intro._music.volume_db = -80.0
 	if shares.is_empty() and only == "":
 		return
 	DirAccess.make_dir_recursive_absolute(out)

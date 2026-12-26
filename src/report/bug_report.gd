@@ -2,6 +2,7 @@ extends RefCounted
 ## Journal des plantages et rapport de bogue (docs/bogues.md). Tout reste sur cet
 ## ordinateur : le jeu n'envoie rien, c'est le joueur qui transmet le fichier. Aucun nœud.
 
+const Version := preload("res://src/update/version.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
 
 const FOLDER := "user://signalements"
@@ -55,7 +56,7 @@ static func compose(words: String, facts: Dictionary, logs: Array) -> String:
 ## Ce que tout rapport contient ; main.gd y ajoute la partie en cours.
 static func machine_facts() -> Dictionary:
 	return {
-		"version": ProjectSettings.get_setting("application/config/version", "0"),
+		"version": Version.VERSION,
 		"date": Time.get_datetime_string_from_system(),
 		"système": "%s %s" % [OS.get_name(), OS.get_version()],
 		"processeur": "%s (%d)" % [OS.get_processor_name(), OS.get_processor_count()],
