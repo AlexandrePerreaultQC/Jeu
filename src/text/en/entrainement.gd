@@ -81,4 +81,8 @@ const TEXTS := {
 	"Le but de la partie": "The goal of a match",
 	"Soyez le dernier debout.\nLa brume se referme : surveillez la carte.\nLe château s'ouvre à la fin : le meilleur butin y est.": "Be the last one standing.\nThe mist closes in: watch the map.\nThe castle opens near the end: the best loot is inside.",
 	"{lesson_next} pour terminer": "{lesson_next} to finish",
+	# Autels de brume (docs/pouvoirs.md)
+	"Utiliser un pouvoir": "Use a power",
+	"Sur l'île, des autels de brume donnent un pouvoir : priez-y sans bouger.\nVoici la boule de feu : lancez-en deux sur le mannequin.": "Mist altars on the island grant a power: pray there without moving.\nThis is the fireball: throw two at the dummy.",
+	"Boules de feu": "Fireballs",
 }

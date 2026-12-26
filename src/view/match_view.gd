@@ -23,6 +23,7 @@ const SpeechView := preload("res://src/view/speech_view.gd")
 const HitFeel := preload("res://src/view/hit_feel.gd")
 const HitBurst := preload("res://src/view/hit_burst.gd")
 const Rules := preload("res://src/game/rules.gd")
+const PowerView := preload("res://src/view/power_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
@@ -85,6 +86,9 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	add_child(rituals)
 	add_child(pings)
 	client.fighter_revived.connect(_on_revived)
+	var powers := PowerView.new()
+	add_child(powers)
+	powers.setup(data, client, player)
 	mist = MistView.new()
 	add_child(mist)
 	mist.setup(client)
@@ -262,7 +266,8 @@ func _on_blocked(id: int, by: int, parry: bool, broken: bool) -> void:
 ## La roulade part tout de suite chez le joueur : son animation aussi. « v » est l'angle
 ## en degrés ; sans assez d'endurance, la demande ne sert qu'à signaler la fatigue.
 func _on_action(action: String, value: int) -> void:
-	if action == "roll" and _client.me.get("stamina", 0.0) >= Rules.ROLL_COST:
+	if action == "roll" and _client.me.get("power", "") != "dash" \
+			and _client.me.get("stamina", 0.0) >= Rules.ROLL_COST:
 		_anim.play_roll(Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(value)))
 		_predicted = Rules.ROLL_SECONDS + 0.3
 

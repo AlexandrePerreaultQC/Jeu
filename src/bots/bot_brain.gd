@@ -15,6 +15,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Teamwork := preload("res://src/bots/teamwork.gd")
 const ReviveRules := preload("res://src/game/revive_rules.gd")
 const Tracker := preload("res://src/bots/tracker.gd")
+const PowerUse := preload("res://src/bots/power_use.gd")
 const Tactics := preload("res://src/bots/tactics.gd")
 const DragonHunt := preload("res://src/bots/dragon_hunt.gd")
 const LairRaid := preload("res://src/bots/lair_raid.gd")
@@ -147,6 +148,7 @@ var director: WeakRef  ## référence faible : le directeur détient déjà ses 
 var mode := Mode.IDLE
 var team := Teamwork.new()  ## jeu d'équipe (inerte en solo)
 var tracker := Tracker.new() ## pistage
+var powers := PowerUse.new() ## autels et pouvoirs
 var _obstacles := Obstacles.new() ## troncs et rochers de la partie (vide avant le premier pas)
 var tactics := Tactics.new() ## ruses : cachette, fuite, flanc, encerclement
 var dragon := DragonHunt.new() ## la quête du Dragon de brume
@@ -723,8 +725,8 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	team.update(sim, f)
 	var boss: RefCounted = director.get_ref()
 	tactics.update(sim, boss.brains)
-	if sim.revival.active.has(f.id) and not _pressed(pos):
-		mode = Mode.HEAL # immobile jusqu'au bout du rituel
+	if (sim.revival.active.has(f.id) or f.channel >= 0.0) and not _pressed(pos):
+		mode = Mode.HEAL # immobile jusqu'au bout du rituel ou de la prière
 		_enemy = null
 		_move = Move.NONE
 		return
@@ -869,6 +871,11 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 
 	# Un coffre à fouiller, une fois le sol ramassé.
 	if _find_chest(sim, nav, pos, safe):
+		return
+
+	# Un autel voisin, s'il n'a pas encore de pouvoir.
+	if _enemy == null and powers.seek(sim, self, nav, pos, safe):
+		mode = Mode.LOOT
 		return
 
 	# En équipe, on reste avec le meneur plutôt que d'aller de son côté.
@@ -1832,6 +1839,7 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	_face_charge(sim, nav)
 	_defend(sim, nav)
 	_dodge(sim, nav)
+	powers.steer(sim, self, _enemy, mode == Mode.FLEE, _skill)
 
 
 ## Court-on ? La course coûte : on garde une réserve, sauf si sa vie en dépend.

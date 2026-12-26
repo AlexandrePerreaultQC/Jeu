@@ -26,6 +26,12 @@ signal match_over(winner_id: int)
 signal position_fixed(pos: Vector3)
 signal fighter_blocked(id: int, by: int, parry: bool, broken: bool)
 signal fighter_rolled(id: int, dir: Vector3)
+signal fighter_dashed(id: int)
+signal power_gained(id: int, power: String)
+signal power_used(id: int, power: String)
+signal altar_woken(id: int, altar: int)
+signal fireball_fired(shot: int, from: Vector3, dir: Vector3)
+signal fireball_ended(shot: int, pos: Vector3)
 signal too_tired
 signal heal_interrupted
 signal heal_refused(why: String) ## « full », « empty », « healing » ou « busy »
@@ -74,7 +80,9 @@ var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking"
 ## chest_near ({} sans coffre à portée, sinon {owned : l'ouvrir est un vol}),
 ## trade ({} loin d'un marchand, sinon {id, kind, deals}, voir trading.gd)}
 var me := {"hp": 100.0, "armor": 0, "boots": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
-		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "charge": -1.0, "kills": 0, "rank": 0, "alive": true,
+		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "charge": -1.0, "kills": 0,
+		"power": "", "power_cd": 0.0, "sprint_left": 0.0, "cast_left": 0.0, "channel": -1.0,
+		"altar_near": -1, "altars": 0, "rank": 0, "alive": true,
 		"shield": 0, "stamina": 100.0, "winded": false, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,
 		"hidden": false, "crouched": false, "wanted": false, "wanted_left": 0.0, "mount": "", "mount_hp": 0.0,
@@ -350,7 +358,20 @@ func _read_event(e: Dictionary) -> void:
 		"blocked":
 			fighter_blocked.emit(e.id, e.by, e.parry, e.broken)
 		"roll":
-			fighter_rolled.emit(e.id, e.dir)
+			if e.get("dash", false):
+				fighter_dashed.emit(e.id)
+			else:
+				fighter_rolled.emit(e.id, e.dir)
+		"power_gain":
+			power_gained.emit(e.id, e.power)
+		"power_use":
+			power_used.emit(e.id, e.power)
+		"channel":
+			altar_woken.emit(e.id, e.altar)
+		"fireball":
+			fireball_fired.emit(e.shot, e.pos, e.dir)
+		"fireball_end":
+			fireball_ended.emit(e.shot, e.pos)
 		"tired":
 			too_tired.emit()
 		"interrupted":
