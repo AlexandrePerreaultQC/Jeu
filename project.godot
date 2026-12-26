@@ -10,6 +10,10 @@ run/main_scene.serveur="res://src/boot/server_boot.tscn"
 run/flush_stdout_on_print.serveur=true
 run/main_scene.essai_boss="res://boss_lab/boss_lab.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
+config/icon="res://assets/logo/icone.png"
+boot_splash/bg_color=Color(0.082353, 0.235294, 0.207843, 1)
+boot_splash/image="res://assets/logo/demarrage.png"
+boot_splash/stretch_mode=0
 
 [display]
 
@@ -28,4 +32,6 @@ window/stretch/aspect="expand"
 textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+limits/opengl/max_lights_per_object=16
+limits/opengl/max_renderable_lights=48
 anti_aliasing/quality/msaa_3d=2

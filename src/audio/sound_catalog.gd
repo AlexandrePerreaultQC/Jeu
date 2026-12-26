@@ -51,6 +51,12 @@ const SOUNDS := {
 				{"hp": 300.0, "lp": [3800.0, 800.0], "a": 0.012, "d": 14.0},
 				{"times": [5, 8], "every": 0.03, "jitter": 0.07, "spread": 0.5, "len": 0.035, "bp": [[900.0, 4.0]], "bell": true, "gain": 1.6},
 				{"lp": 350.0, "len": 0.12, "a": 0.004, "d": 30.0, "gain": 0.8}]},
+	# Une goutte qui tombe dans une caverne, avec ses échos (DRIPS, cave_drips.gd).
+	"drip": {"volume": -9.0, "range": 26.0, "pitch": 0.14, "variants": 6, "priority": 0, "limit": 4,
+			"len": 1.1, "peak": 0.6, "layers": [
+				{"src": "sine", "f": [900.0, 1900.0], "len": 0.045, "a": 0.001, "d": 60.0},
+				{"src": "sine", "f": [900.0, 1900.0], "at": 0.19, "len": 0.045, "a": 0.001, "d": 60.0, "gain": 0.35},
+				{"src": "sine", "f": [900.0, 1900.0], "at": 0.41, "len": 0.045, "a": 0.001, "d": 60.0, "gain": 0.14}]},
 	# --- Gestes et armes ------------------------------------------------------------
 	"roll": {"volume": -9.0, "range": 28.0, "pitch": 0.08, "variants": 3, "priority": 1, "limit": 4,
 			"len": 0.45, "peak": 0.65, "layers": [
@@ -488,6 +494,11 @@ const LOOPS := {
 			{"bp": [[465.0, 11.0]], "am": [0.5, 0.95], "gain": 1.2}]},
 }
 
+## Gouttes des cavernes (cave_drips.gd). every : secondes entre deux ; around : distance à
+## l'auditeur (m) ; gain : force au hasard ; check : dehors, on regarde si souvent (s).
+const DRIPS := {"sound": "drip", "every": [0.5, 2.8], "around": [2.0, 14.0], "gain": [0.45, 1.0],
+		"tries": 8, "check": 0.5}
+
 ## Dosage des ambiances (ambient_sounds.gd).
 const AMBIENCE := {
 	"fade": 2.5,          ## secondes pour passer de rien à plein
@@ -511,6 +522,7 @@ const AMBIENCE := {
 	"fire_far": 16.0,     ## on ne l'entend plus au-delà
 	"fire_night": 0.3,    ## part de nuit à partir de laquelle les feux du soir brûlent
 	"indoor": 0.4,        ## dehors, entendu de l'intérieur
+	"cave": 0.15,         ## dehors, entendu du fond d'une caverne
 }
 
 ## Sons d'armes : élan et impact. Une arme absente d'ici prend « default ».

@@ -45,7 +45,10 @@ const LAIRS := {
 				"half": 6.5, "bank": 11.0, "approach": 16.0,
 				"cap": 29.0, "ceiling": 15.0, "drop": 4.0, "peak": 48.0, "lean": 9.0,
 				"tunnel": 9.5, "mouth": 41.0, "max_relief": 30.0,
-				"trees": 90, "rocks": 26},
+				"trees": 90, "rocks": 26,
+				# Torches des parois : [départ vers l'entrée, en travers, direction en degrés].
+				"torches": [[0.0, 0.0, 85.0], [0.0, 0.0, -85.0], [0.0, 0.0, 155.0], [0.0, 0.0, -155.0],
+						[31.0, 0.0, 90.0], [31.0, 0.0, -90.0]]},
 		# Braseros qui brûlent jour et nuit : [vers l'entrée, en travers] (m).
 		"fires": [[5.5, 14.5], [-15.5, 0.0], [5.5, -14.5], [31.0, 5.5]],
 	},
