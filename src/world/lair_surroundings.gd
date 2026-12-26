@@ -96,5 +96,5 @@ static func _free(d: IslandData, p: Vector2) -> bool:
 
 
 static func _prop(d: IslandData, rng: RandomNumberGenerator, kind: String, p: Vector2, size: Vector3) -> void:
-	d.buildings.append({"kind": kind, "rot": rng.randf() * TAU, "size": size, "tint": rng.randf(), "lair": true,
+	d.buildings.append({"kind": kind, "rot": rng.randf() * TAU, "size": size, "tint": rng.randf(), "lair": true, "clue": true,
 			"pos": Vector3(p.x, d.height_at(p.x, p.y), p.y)})

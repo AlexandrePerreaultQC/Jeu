@@ -246,6 +246,10 @@ func _seat_decor() -> void:
 	for tree: Dictionary in d.trees:
 		if tree.kind in ["oak", "pine"] and _on_sand(tree.pos):
 			tree.kind = "palm"
+	# Les restes autour des repaires sont posés avant la montagne du dragon et les derniers chemins.
+	for b: Dictionary in d.buildings:
+		if b.get("clue", false):
+			b.pos.y = d.low_ground(b.pos.x, b.pos.z, maxf(b.size.x, b.size.z) * 0.5)
 	for list: Array in [d.trees, d.bushes, d.grass]:
 		for item: Dictionary in list:
 			var kind: String = "bush" if is_same(list, d.bushes) else ("grass" if is_same(list, d.grass) else item.kind)
