@@ -17,6 +17,8 @@ sont en CC0 (« Musiques », ci-dessous).
   jouées seulement si un enregistrement manque ; voir `musique.md`.
 - **Musique de la vidéo d'intro** (`assets/music/intro.ogg`) : composée pour ce jeu et
   calculée par `tools/music/compose_intro.py`, sans échantillon ni morceau existant.
+- **Logo Brume Nordique** (`assets/logo/`) : dessin original fait pour le studio, sans modèle
+  existant.
 - **Textes** (interface, paroles des habitants) : écrits pour ce jeu, par des agents pour
   l'essentiel, comme le reste du code.
 
