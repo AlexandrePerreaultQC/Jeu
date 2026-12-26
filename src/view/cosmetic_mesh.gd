@@ -8,7 +8,8 @@ const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BADGE := Vector2(0.11, 0.13) ## demi-largeur et demi-hauteur de l'écu sur le corps
 const BARE := Vector3(0, 1.08, -0.184)   ## sur la tunique, sous la pèlerine
 const ARMORED := Vector3(0, 1.20, -0.212) ## devant le plastron et son arête
-const BAG := Vector3(0, 1.12, 0.372)     ## dans le dos : cousu sur le sac
+const BAG_RISE := 0.13 ## le sac est monté d'autant dans tools/blender/corps.py
+const BAG := Vector3(0, 1.12 + BAG_RISE, 0.372) ## dans le dos : cousu sur le sac
 const BORDER := Color(0.08, 0.06, 0.05)
 const LAYER := 0.004
 
