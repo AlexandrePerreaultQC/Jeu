@@ -49,6 +49,9 @@ func _run() -> void:
 	for spot in spots:
 		var eye := Vector3(spot.x, maxf(data.height_at(spot.x, spot.y), 0.0) + EYE, spot.y)
 		view._details.update(eye)
+		while view._details.pending():
+			view._details.update(eye)
+			OS.delay_msec(1)
 		var nodes := view.find_children("*", "GeometryInstance3D", true, false)
 		for k in DIRECTIONS:
 			views += 1

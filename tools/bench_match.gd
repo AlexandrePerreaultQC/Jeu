@@ -35,6 +35,7 @@ func _run() -> void:
 	_main = load("res://src/main.tscn").instantiate()
 	_main.match_mode = "solo"
 	_main.threaded_match = not "--sans-fil" in OS.get_cmdline_user_args()
+	_main.warm_views = true
 	root.add_child(_main)
 	await _loaded()
 	var before := Time.get_ticks_msec()

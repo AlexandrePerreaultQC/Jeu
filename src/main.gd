@@ -32,6 +32,7 @@ const Secure := preload("res://src/net/secure.gd")
 const PortMapper := preload("res://src/net/port_mapper.gd")
 const MatchView := preload("res://src/view/match_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
+const Warmup := preload("res://src/view/warmup.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
 const WildlifeView := preload("res://src/view/wildlife_view.gd")
 const Weather := preload("res://src/world/weather.gd")
@@ -118,6 +119,7 @@ var _runner: MatchRunner ## hors ligne : fait avancer « server » et relie le c
 ## Calculer la partie hors ligne sur un autre cœur (match_runner.gd) : le jeu seulement. Les
 ## tests et les outils touchent à « server » entre deux images ; « --sans-fil » le coupe.
 var threaded_match := false
+var warm_views := false ## préparer les silhouettes pendant le chargement (warmup.gd) : le jeu seulement
 var _match_view: Node3D
 var _spectator: Spectator ## regarder la partie après la mort
 var _ambience: Ambience
@@ -229,6 +231,7 @@ func _ready() -> void:
 	# Un outil ou un test qui charge la scène lui-même n'a pas d'écran à passer.
 	ask_mode = ask_mode or (not asked and mode == Mode.OFFLINE and get_tree().current_scene == self)
 	_keep_saves = get_tree().current_scene == self
+	warm_views = warm_views or _keep_saves
 	if _keep_saves:
 		DisplaySettings.apply_frames(frame_cap, vsync)
 	_controls_panel.keep_saves = _keep_saves
@@ -1122,9 +1125,19 @@ func _show_island(island: IslandData, map: Image) -> void:
 		add_child(_landing_view)
 		_landing_view.setup(data, client, player)
 	_late = 0.0
-	_loading.visible = false
+	if warm_views and client != null:
+		var warmup := Warmup.new()
+		_view.add_child(warmup)
+		warmup.setup(get_viewport().get_camera_3d())
+		warmup.finished.connect(_hide_loading)
+	else:
+		_hide_loading()
 	if lobby != null:
 		lobby.visible = false
+
+
+func _hide_loading() -> void:
+	_loading.visible = false
 
 
 ## Hors ligne, quand le sort de mon équipe est joué : la prochaine couronne ira au gagnant,
