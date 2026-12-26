@@ -190,7 +190,7 @@ func _test_placement() -> void:
 	for kind: String in Catalog.KINDS:
 		if Catalog.KINDS[kind].has("convoy"): # n'arrive qu'à l'événement (convoy_test.gd)
 			_check(not found.has(kind), "%s présent avant le convoi" % kind)
-		elif Catalog.KINDS[kind].get("summoned", false): # n'existe qu'une fois appelé (dragon_test.gd)
+		elif Catalog.KINDS[kind].get("summoned", false): # n'existe qu'une fois appelé (dragon_test.gd, meteor_test.gd)
 			_check(not found.has(kind), "%s présent sans avoir été appelé" % kind)
 		elif kind in cave_only: # une sorte des grottes : là exactement où leur niveau la demande
 			_check(found.has(kind) == (kind in in_caves), "%s : présent %s, attendu %s" % [kind, found.has(kind), kind in in_caves])

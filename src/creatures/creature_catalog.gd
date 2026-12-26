@@ -222,7 +222,7 @@ const KINDS := {
 	# roams : sans repaire, son « chez-lui » le suit ; hunt : il marche vers qui est aussi
 	# près. monster : les gardes l'attaquent (et lui les frappe).
 	"magma_golem": {"name": "le golem de magma", "temper": "hunter", "boss": true,
-			"fallen": "Le golem de magma s'est effondré !", "monster": true, "roams": true,
+			"fallen": "Le golem de magma s'est effondré !", "monster": true, "roams": true, "summoned": true,
 			"moves": ["magma_fist", "magma_sweep", "magma_backhand", "magma_stomp", "magma_shockwave",
 					"magma_charge", "magma_leap", "magma_boulder", "magma_eruption", "magma_fissure",
 					"magma_fan", "magma_breath", "magma_burst"],
