@@ -63,5 +63,5 @@ Une planche par scène, une ligne par arme. `--scene=film` sort une image par tr
 seconde, à assembler avec ffmpeg. Les pièces du corps (coude, taille, cheville) viennent de
 `tools/blender/` : voir `docs/modeles.md`.
 
-Loin de la caméra, les autres combattants ne refont leur pose qu'une image sur 2, 3 ou 4
+Loin de la caméra, les autres combattants ne refont leur pose qu'une image sur 2 (dès 12 m), 3 ou 4
 (`POSE_RATES` dans `fighter_view.gd`).
