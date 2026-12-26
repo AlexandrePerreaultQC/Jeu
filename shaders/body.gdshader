@@ -37,7 +37,8 @@ void fragment() {
 	}
 	ALBEDO = color;
 	bool shiny = zone == METAL;
-	METALLIC = shiny ? 0.35 : 0.0;
+	ALBEDO *= shiny ? 1.25 : 1.0;
+	METALLIC = shiny ? 0.2 : 0.0;
 	ROUGHNESS = shiny ? 0.45 : 0.95;
 	SPECULAR = shiny ? 0.6 : 0.15;
 }

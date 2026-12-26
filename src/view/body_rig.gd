@@ -19,6 +19,7 @@ var torso: MeshInstance3D
 var head: MeshInstance3D
 var fist: MeshInstance3D
 var gear := {}                   ## pièce d'armure (Body.ARMOR) et « boot » -> nœuds
+var extras: Array[MeshInstance3D] = [] ## pièces de métier, toujours portées
 var meshes: Array[MeshInstance3D] = []
 
 var _kit := TRAVELLER
@@ -32,11 +33,11 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 	_reach = reach
 	torso = _part(self, _skin)
 	head = _part(self, _skin)
-	gear = {"torso": [_part(torso)], "head": [_part(head)], "arm": [], "shin": [], "boot": [], "extras": []}
+	gear = {"torso": [_part(torso)], "head": [_part(head)], "arm": [], "shin": [], "boot": []}
 	for name: String in kit.extras:
 		var extra := _part(torso)
 		extra.mesh = Body.piece(name)
-		gear.extras.append(extra)
+		extras.append(extra)
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var letter := "g" if i == 0 else "d"
@@ -81,6 +82,8 @@ func dress(colors: Dictionary, pattern := "uni") -> void:
 	for part: String in gear:
 		for node: MeshInstance3D in gear[part]:
 			node.material_override = Body.paint(colors, "uni", true)
+	for node in extras:
+		node.material_override = Body.paint(colors, "uni", true)
 
 
 func wear(armor: int, boots: int) -> void:

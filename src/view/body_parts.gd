@@ -31,13 +31,22 @@ static func piece(name: String) -> ArrayMesh:
 ## La matière d'une tenue. colors : clés de BASE (les autres gardent leur valeur) ; pattern :
 ## clé de Cosmetics.PATTERNS ; worn : pour l'équipement (equipement.py) au lieu du corps.
 static func paint(colors: Dictionary, pattern := "uni", worn := false) -> ShaderMaterial:
+	return _painted(colors, pattern, "equipement" if worn else "corps")
+
+
+## La matière des armes et boucliers (armes.py), sans teinture.
+static func weapon_paint() -> ShaderMaterial:
+	return _painted({}, "uni", "armes")
+
+
+static func _painted(colors: Dictionary, pattern: String, picture: String) -> ShaderMaterial:
 	var all := BASE.duplicate()
 	all.merge(colors, true)
-	var key := "%s/%s/%s" % [all.values().map(func(c: Color) -> String: return c.to_html(false)), pattern, worn]
+	var key := "%s/%s/%s" % [all.values().map(func(c: Color) -> String: return c.to_html(false)), pattern, picture]
 	if not _cache.has(key):
 		var material := ShaderMaterial.new()
 		material.shader = BodyShader
-		material.set_shader_parameter("skin", Decor.picture("equipement" if worn else "corps"))
+		material.set_shader_parameter("skin", Decor.picture(picture))
 		var tints := PackedVector3Array()
 		for tint in TINTS:
 			var c: Color = all.get(tint, Color.WHITE)

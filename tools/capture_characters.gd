@@ -34,6 +34,18 @@ const VIEWS := {
 		["resident", 1.1, 0.0, PI, {"kind": "militia", "weapon": "bow"}],
 		["fighter", 1.8, 0.0, -0.3, {"armor": 3, "boots": 3, "look": "azur/tour/noire"}],
 		["fighter", 2.6, 0.0, -0.4, {"armor": 0, "boots": 2, "look": "soleil/lune/noire"}]]},
+	"armes": {"cam": [Vector3(0, 1.5, -5.2), Vector3(0, 1.0, 0)], "fov": 36.0, "actors": [
+		["fighter", -2.2, 0.0, 0.5, {"weapon": "dagger", "shield": 1, "look": "azur/uni/courte"}],
+		["fighter", -1.3, 0.0, 0.5, {"weapon": "axe", "shield": 2, "look": "azur/uni/courte"}],
+		["fighter", -0.4, 0.0, 0.5, {"weapon": "mace", "shield": 3, "look": "azur/uni/courte"}],
+		["fighter", 0.5, 0.0, 0.7, {"weapon": "bow", "look": "azur/uni/courte"}],
+		["fighter", 1.3, 0.0, 0.7, {"weapon": "crossbow", "look": "azur/uni/courte"}],
+		["fighter", 2.2, 0.0, 0.7, {"weapon": "spear", "look": "azur/uni/courte"}]]},
+	"rares": {"cam": [Vector3(0, 1.5, -5.2), Vector3(0, 1.0, 0)], "fov": 36.0, "actors": [
+		["fighter", -1.8, 0.0, 0.5, {"weapon": "sword", "look": "azur/uni/courte"}],
+		["fighter", -0.6, 0.0, 0.5, {"weapon": "lordblade", "look": "azur/uni/courte"}],
+		["fighter", 0.6, 0.0, 0.5, {"weapon": "leech_blade", "look": "azur/uni/courte"}],
+		["fighter", 1.8, 0.0, 0.7, {"weapon": "troll_club", "look": "azur/uni/courte"}]]},
 	"action": {"cam": [Vector3(0, 2.0, -7.6), Vector3(0, 0.9, 0)], "fov": 33.0, "actors": [
 		["fighter", -2.45, 0.0, 1.35, {"armor": 0, "weapon": "fists", "speed": 7.0}],
 		["fighter", -1.15, 0.0, 1.0, {"armor": 1, "weapon": "sword", "speed": 4.2}],
