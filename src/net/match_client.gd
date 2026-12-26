@@ -37,6 +37,7 @@ signal bell_rung(pos: Vector3) ## la cloche d'un village sonne
 signal traded ## un échange est conclu
 signal crime_seen(crime: String) ## « theft » ou « assault » : on devient recherché
 signal forgiven ## les gardes ont oublié
+signal pinged(by: int, pos: Vector3) ## un repère vient d'être posé par mon équipe
 signal crown_passed(id: int, from: int) ## « id » vaut 0 si la couronne disparaît
 signal convoy_news(state: String) ## « start », « arrived », « lost » ou « looted »
 signal convoy_attacked ## les gardes du convoi m'ont vu
@@ -97,6 +98,8 @@ var tracks: Array[Dictionary] = []
 var wear := 0.0 ## usure actuelle : l'âge d'une trace est wear - born
 var convoy := {} ## le convoi en route : {pos, to}, {} sinon
 var crowns: Array = [] ## autres porteurs de couronne à portée de repère : {id, pos}
+var pings: Array = []  ## repères de mon équipe : {by, pos, at}
+var _pinged := {}      ## numéro -> instant du dernier repère annoncé
 var rituals: Array = [] ## résurrections en cours assez proches : {pos, left}
 ## Objets proches : id -> {id, kind, item, amount, pos, owner (village volé, -1 sinon)}
 var loot := {}
@@ -155,6 +158,12 @@ func send_action(action: String, value: int) -> void:
 		if action == "trade": # l'échange lu à l'écran, pas celui d'un autre marchand
 			msg["to"] = me.trade.get("id", 0)
 		_link.send(msg)
+
+
+## Pose un repère pour l'équipe ; l'hôte le valide.
+func send_ping(pos: Vector3) -> void:
+	if _link != null:
+		_link.send({"k": "ping", "pos": pos})
 
 
 ## Mort : 0 regarder la partie, 1 combattant suivant, -1 précédent (spectate.gd).
@@ -229,6 +238,11 @@ func _read_snapshot(msg: Dictionary) -> void:
 		loot[item.id] = item
 	crowns = msg.get("crowns", [])
 	rituals = msg.get("rituals", [])
+	pings = msg.get("pings", [])
+	for mark: Dictionary in pings:
+		if _pinged.get(mark.by, -1.0) != mark.at:
+			_pinged[mark.by] = mark.at
+			pinged.emit(mark.by, mark.pos)
 	convoy = msg.get("convoy", {})
 	wear = msg.get("wear", wear)
 	tracks = tracks.filter(func(t: Dictionary) -> bool: return wear - t.born < Tracks.KINDS[t.kind].life)

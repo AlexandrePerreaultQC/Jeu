@@ -35,8 +35,9 @@ func give(sim: RefCounted, ids: Array) -> void:
 			bearers.append(id)
 
 
-## D'après le souvenir : l'équipe du joueur, ou une équipe de bots tirée du numéro de
-## partie (sans toucher au hasard de la partie).
+## D'après le souvenir : le ou les humains de l'équipe du joueur, ou un seul bot d'une
+## équipe tirée du numéro de partie (sans toucher au hasard de la partie). Les alliés
+## du gagnant ne sont pas couronnés d'office.
 func inherit(sim: RefCounted, memory: String, match_seed: int) -> void:
 	var teams := {}
 	for f: Fighter in sim.fighters:
@@ -47,7 +48,12 @@ func inherit(sim: RefCounted, memory: String, match_seed: int) -> void:
 	var pick := RandomNumberGenerator.new()
 	pick.seed = hash([match_seed, "couronne"])
 	var team: int = wanted[0] if memory == PLAYER else wanted[pick.randi_range(0, wanted.size() - 1)]
-	give(sim, sim.members(team).map(func(f: Fighter) -> int: return f.id))
+	var winners: Array = sim.members(team)
+	if memory == PLAYER:
+		winners = winners.filter(func(f: Fighter) -> bool: return f.human)
+	else:
+		winners = winners.slice(0, 1)
+	give(sim, winners.map(func(f: Fighter) -> int: return f.id))
 
 
 ## Un combattant est mort : sa couronne passe à celui qui l'a éliminé, s'il est un

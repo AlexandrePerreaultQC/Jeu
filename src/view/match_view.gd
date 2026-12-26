@@ -6,6 +6,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const RitualView := preload("res://src/view/ritual_view.gd")
+const PingView := preload("res://src/view/ping_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
@@ -39,6 +40,7 @@ var _fighters := {}  ## id -> FighterView
 var _missing := {}   ## id -> secondes d'absence
 var _dead := {}      ## id -> true
 var rituals := RitualView.new() ## colonnes de lumière des résurrections
+var pings := PingView.new() ## repères de l'équipe
 var _loot := {}      ## id -> LootView
 var _arrows := {}    ## numéro -> {node, dir, speed, age, end, left, gone}
 var _held: MeshInstance3D
@@ -79,6 +81,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	_player = player
 	_mine = Cosmetics.decode(client.my_look)
 	add_child(rituals)
+	add_child(pings)
 	client.fighter_revived.connect(_on_revived)
 	mist = MistView.new()
 	add_child(mist)
@@ -123,6 +126,7 @@ func _process(delta: float) -> void:
 		return
 	_sync_fighters(delta)
 	rituals.sync(_client.rituals)
+	pings.sync(_client.pings)
 	_wear_uniform()
 	_sync_loot()
 	_move_arrows(delta)

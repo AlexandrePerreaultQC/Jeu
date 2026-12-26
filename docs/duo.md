@@ -17,15 +17,20 @@ Demande d'Alexandre : « ajouter le mode groupe de 2 avoir un alier ça pourrait
 
 Le meneur est l'humain de l'équipe, sinon le plus petit numéro encore vivant. Les duos de bots jouent avec le même code.
 
-- Il suit à 5 m environ, court pour rattraper, s'écarte s'il est collé. Il entre avec le meneur dans les maisons, ou attend à côté de la porte s'il n'y a pas de place. Le joueur le traverse : il ne bloque jamais un passage.
+- Il suit à 5 m environ, court pour rattraper, s'écarte s'il est collé. En équipe de plus de deux, chacun tient sa place autour du meneur (`FORMATION` dans `teamwork.gd`) et garde ses distances avec les autres. Il entre avec le meneur dans les maisons, ou attend à côté de la porte s'il n'y a pas de place. Le joueur le traverse : il ne bloque jamais un passage.
 - Il prend pour ennemi celui qui frappe son équipe ou celui que le meneur frappe (combattant, garde, bête dangereuse), sans s'éloigner de plus de 25 m du meneur. Il ne tire pas quand le meneur est sur la ligne.
-- Il fouille près du meneur. Avec un meneur humain, il ne vole pas et lui laisse ce qui lui sert à moins de 6 m.
+- Il fouille autour du meneur : ramasse armes et armures, ouvre les coffres. Avec un meneur humain il va jusqu'à 20 m à l'arrêt, 16 m au pas, 10 m en course, lui laisse ce qui lui sert à moins de 6 m, et laisse un objet à un allié plus près qui en a besoin.
+- Il vole parfois (environ un allié sur trois selon le village), avec les conséquences habituelles : témoins, gardes, avis de recherche.
 - Meneur sous 50 PV et sans soin : il dépose un bandage ou de la nourriture à ses pieds (30 s entre deux dons).
 - Il se soigne et fuit comme les autres bots, vers le meneur si possible.
 - Il ne reste pas mourir dans la brume pour un meneur qui s'y attarde.
 - Meneur sur un rempart, une tour ou à l'étage : il monte le rejoindre (à 3 m), ne fouille que ce qui est au même niveau, et redescend avec lui.
 - Meneur à cheval : il prend un cheval proche, sinon il court. Meneur mort : il joue comme un bot ordinaire.
 - Meneur bot seulement : il ralentit ou attend son coéquipier, et ne prend pas le seul cheval.
+
+## Repère d'équipe
+
+X (reconfigurable ; manette : RB + RT) pose un repère là où l'on vise, à 300 m au plus. Seule l'équipe le voit (monde, carte, boussole) et l'entend, 12 s, un par joueur, au plus un toutes les 1,5 s. L'hôte valide la portée et la fréquence et ne le met que dans les instantanés de l'équipe. Les alliés bots s'y rendent quand ils n'ont ni ennemi, ni brume, ni soin à faire. Réglages : `src/game/ping_rules.gd`.
 
 ## Où changer quoi
 
@@ -53,7 +58,7 @@ Sur le serveur, les équipes suivent les numéros : les joueurs 1 et 2 sont ense
 - L'allié ne court pas plus vite que le joueur : distancé, il ne revient qu'à l'arrêt ou au pas.
 - Il ne traverse pas l'eau profonde à la nage.
 - Il ne réagit qu'aux coups qui touchent ou qu'on bloque, pas à une flèche qui manque.
-- On ne peut pas lui donner d'ordre.
+- Le seul ordre possible est le repère d'équipe (ci-dessous).
 
 ## Tests et mesures
 

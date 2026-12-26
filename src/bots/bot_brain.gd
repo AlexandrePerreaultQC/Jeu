@@ -780,6 +780,10 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	if team.give(sim, self, nav, pos):
 		return
 
+	# Un repère posé par un coéquipier : on s'y rend.
+	if _enemy == null and team.go_ping(sim, self, nav, pos, safe):
+		return
+
 	# Une musique ou un combat de boss entendu : aller y voir, et s'en mêler.
 	if _enemy == null:
 		_listen(sim)

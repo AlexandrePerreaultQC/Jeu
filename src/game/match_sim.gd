@@ -16,6 +16,7 @@ const Chests := preload("res://src/game/chests.gd")
 const Population := preload("res://src/creatures/population.gd")
 const Tracks := preload("res://src/game/tracks.gd")
 const Crown := preload("res://src/game/crown.gd")
+const Pings := preload("res://src/game/pings.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
 const Stats := preload("res://src/game/stats.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
@@ -68,6 +69,7 @@ var population := Population.new() ## animaux et habitants
 var chests := Chests.new()
 var tracks := Tracks.new()
 var crown := Crown.new()
+var pings := Pings.new() ## repères d'équipe
 var revival := Revival.new()
 var loot: Dictionary = {}
 var winner_id := 0
@@ -131,6 +133,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_tired_at.clear()
 	tracks.setup()
 	crown.reset()
+	pings.clear()
 	revival.clear()
 	_roll_wanted.clear()
 	_hits.clear()

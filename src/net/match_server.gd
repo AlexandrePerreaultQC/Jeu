@@ -295,7 +295,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"creatures": beasts,
 			"allies": _allies(f), "rituals": sim.revival.marks(sim, eye), "wear": sim.tracks.clock,
 			"convoy": sim.population.convoy.mark(),
-			"crowns": crowns}
+			"crowns": crowns, "pings": sim.pings.of_team(sim, f.team)}
 
 
 ## Message d'un joueur : types et valeurs vérifiés, tout le reste est ignoré.
@@ -316,6 +316,10 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 		_receive_look(fighter_id, msg.get("v"))
 		return
 	if not f.alive:
+		return
+	if kind == "ping":
+		if typeof(msg.get("pos")) == TYPE_VECTOR3:
+			sim.pings.place(sim, f, msg.pos)
 		return
 	if kind == "move":
 		_receive_move(f, msg)

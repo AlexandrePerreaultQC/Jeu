@@ -14,7 +14,7 @@ clavier dès qu'on touche une touche ou la souris. Les textes d'aide suivent.
 En partie (noms Xbox) : stick gauche marcher, stick droit regarder, RT attaquer, LT bloquer ou viser,
 A sauter, B rouler, X ramasser ou monter à cheval, Y changer d'arme, LB se soigner, L3 courir,
 R3 s'accroupir, touches fléchées pour les soins (haut, gauche, droite) et l'étal (bas), Affichage
-pour la carte, Menu pour toutes les commandes. RB tenu change le rôle des autres boutons : avec LB,
+pour la carte, Menu pour toutes les commandes. RB + RT pose un repère d'équipe. RB tenu change le rôle des autres boutons : avec LB,
 Y ou une touche fléchée, on jette ; avec le stick droit, on règle la distance de la caméra.
 
 Dans les menus : A valide, B revient, le stick droit fait défiler.
