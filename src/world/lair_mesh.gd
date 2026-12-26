@@ -10,6 +10,9 @@ const MOSS := Color(0.27, 0.34, 0.20, Surface.RAW_ROCK)
 const STONE := Color(0.55, 0.55, 0.58, Surface.RAW_ROCK)
 const RUIN := Color(0.42, 0.40, 0.42, Surface.RAW_ROCK)
 const RUNE := Color(0.45, 0.85, 1.0)
+const BONE := Color(0.82, 0.79, 0.68)
+const RUST := Color(0.36, 0.27, 0.22)
+const DEADWOOD := Color(0.33, 0.28, 0.23)
 
 
 static func build(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3, tint: float) -> void:
@@ -61,6 +64,33 @@ static func build(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3
 				_block(mb, xf, rng, Vector3(x, -0.5, -h.z), Vector3(x + w, size.y * rng.randf_range(0.6, 1.0), h.z),
 						RUIN.darkened(rng.randf_range(0.0, 0.2)))
 				x += w
+		"bones": # ossements épars : quelques os et parfois un crâne
+			for k in 5:
+				var turned := xf * Transform3D(Basis(Vector3.UP, rng.randf() * TAU),
+						Vector3(rng.randf_range(-h.x, h.x) * 0.7, 0.0, rng.randf_range(-h.z, h.z) * 0.7))
+				var long := rng.randf_range(0.35, 0.8)
+				mb.box(turned, Vector3(-long * 0.5, 0.0, -0.04), Vector3(long * 0.5, 0.09, 0.04), BONE.darkened(rng.randf() * 0.2))
+				for end: float in [-long * 0.5, long * 0.5]:
+					mb.box(turned, Vector3(end - 0.05, 0.0, -0.08), Vector3(end + 0.05, 0.11, 0.08), BONE)
+			if rng.randf() < 0.6:
+				_block(mb, xf, rng, Vector3(-0.17, 0.0, -0.19), Vector3(0.17, 0.3, 0.19), BONE)
+				for side: float in [-0.08, 0.08]:
+					mb.box(xf, Vector3(side - 0.045, 0.13, -0.2), Vector3(side + 0.045, 0.21, -0.17), DEADWOOD.darkened(0.6))
+		"relic": # une épée ou une lance plantée de travers, abandonnée là
+			var lean := xf * Transform3D(Basis(Vector3(1, 0, 0), rng.randf_range(-0.35, 0.35))
+					* Basis(Vector3(0, 0, 1), rng.randf_range(-0.35, 0.35)), Vector3.ZERO)
+			mb.box(lean, Vector3(-0.06, -0.2, -0.015), Vector3(0.06, size.y * 0.7, 0.015), RUST.lightened(0.15))
+			mb.box(lean, Vector3(-0.22, size.y * 0.7, -0.04), Vector3(0.22, size.y * 0.76, 0.04), RUST)
+			mb.box(lean, Vector3(-0.035, size.y * 0.76, -0.035), Vector3(0.035, size.y, 0.035), DEADWOOD)
+		"deadtree": # un tronc nu et ses moignons de branches
+			_block(mb, xf, rng, Vector3(-0.24, -0.4, -0.24), Vector3(0.24, size.y * 0.55, 0.24), DEADWOOD)
+			_block(mb, xf, rng, Vector3(-0.15, size.y * 0.55, -0.15), Vector3(0.15, size.y, 0.15), DEADWOOD.darkened(0.1))
+			for k in 4:
+				var at := Transform3D(Basis(Vector3.UP, k * PI * 0.5 + rng.randf()) * Basis(Vector3(0, 0, 1), rng.randf_range(0.35, 0.9)),
+						Vector3(0, size.y * rng.randf_range(0.45, 0.85), 0))
+				var long := rng.randf_range(0.8, 1.9)
+				mb.box(xf * at, Vector3(0.0, -0.07, -0.07), Vector3(long, 0.07, 0.07), DEADWOOD.darkened(0.15))
+				mb.box(xf * at, Vector3(long * 0.6, 0.0, -0.04), Vector3(long * 0.68, long * 0.45, 0.04), DEADWOOD.darkened(0.15))
 		"grave":
 			mb.box(xf, Vector3(-h.x, -0.3, -h.z), Vector3(h.x, 0.35, h.z), RUIN.darkened(0.2))
 			mb.box(xf, Vector3(-h.x * 0.7, 0.35, -h.z * 0.5), Vector3(h.x * 0.7, size.y * 0.8, h.z * 0.5), RUIN)

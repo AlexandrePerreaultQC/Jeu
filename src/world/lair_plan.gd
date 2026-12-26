@@ -7,6 +7,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Catalog := preload("res://src/world/lair_catalog.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const Massif := preload("res://src/world/massif.gd")
+const Surroundings := preload("res://src/world/lair_surroundings.gd")
 
 const CELL := IslandData.CELL
 const N := IslandData.N
@@ -31,11 +32,20 @@ static func place(d: IslandData) -> void:
 		var y := d.height_at(at.x, at.y)
 		var reach := outer_radius(spec)
 		_flatten(d, at, y, reach + 2.0)
-		_clear(d, at, reach + 3.0)
+		_settle(d, at, reach + 3.0)
 		var turn := rng.randf() * TAU
 		d.lairs.append({"kind": kind, "spec": spec, "pos": at, "y": d.height_at(at.x, at.y),
 				"radius": float(spec.radius), "clear": reach, "rot": turn})
 		build(d, rng, spec, at, turn)
+		_surround(d, d.lairs[-1])
+
+
+## Les abords, avec leur propre hasard : les repaires restent aux mêmes places.
+static func _surround(d: IslandData, lair: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([d.seed_value, "around", lair.kind])
+	Surroundings.thin(d, lair, rng)
+	Surroundings.scatter(d, lair, rng)
 
 
 ## Un repaire creusé : la montagne d'abord, puis les parois et les abris de la salle.
@@ -50,6 +60,7 @@ static func _place_cave(d: IslandData, rng: RandomNumberGenerator, kind: String,
 			"radius": float(spec.radius), "clear": outer_radius(spec), "rot": turn})
 	Massif.register(d, d.lairs[-1])
 	build(d, rng, spec, at, turn)
+	_surround(d, d.lairs[-1])
 
 
 static func _find_massif(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary) -> Dictionary:
@@ -83,7 +94,7 @@ static func _find_massif(d: IslandData, rng: RandomNumberGenerator, spec: Dictio
 static func outer_radius(spec: Dictionary) -> float:
 	if spec.has("massif"):
 		return spec.massif.foot
-	var r: float = spec.radius + spec.ring.size.z * 0.5
+	var r: float = spec.radius + spec.ring.size.z * 0.5 + spec.ring.get("ragged", {}).get("out", 0.0)
 	if not spec.outer.is_empty():
 		r = spec.radius + spec.outer[2] + spec.outer[3].z * 0.5
 	return r
@@ -95,11 +106,25 @@ static func build(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary, a
 	var level := d.height_at(at.x, at.y) if spec.has("massif") else NAN
 	var ring: Dictionary = spec.ring
 	var count: int = ring.count
+	var ragged: Dictionary = ring.get("ragged", {})
+	var loose := RandomNumberGenerator.new()
+	loose.seed = hash([d.seed_value, "ring", ring.kind])
 	for k in count:
 		if k in ring.gaps:
 			continue
 		var a := turn + k * TAU / count
-		_add(d, rng, ring.kind, at + Vector2.from_angle(a) * float(spec.radius), PI * 0.5 - a, ring.size, level)
+		var far := float(spec.radius)
+		var rot := PI * 0.5 - a
+		var size: Vector3 = ring.size
+		if not ragged.is_empty():
+			if loose.randf() < float(ragged.missing):
+				continue
+			a += loose.randf_range(-1.0, 1.0) * float(ragged.shift) * TAU / count
+			far += loose.randf_range(-float(ragged["in"]), float(ragged.out))
+			rot = PI * 0.5 - a + loose.randf_range(-0.5, 0.5)
+			size.y *= loose.randf_range(ragged.scale[0], ragged.scale[1])
+			size.x *= loose.randf_range(0.7, 1.1)
+		_add(d, rng, ring.kind, at + Vector2.from_angle(a) * far, rot, size, level)
 	for line: Array in spec.cover:
 		var a := turn + deg_to_rad(line[2])
 		_add(d, rng, line[0], at + Vector2.from_angle(a) * float(line[1]), PI * 0.5 - a, line[3], level)
@@ -194,20 +219,11 @@ static func _flatten(d: IslandData, p: Vector2, y: float, flat: float) -> void:
 				d.heights[i] = lerpf(y, d.heights[i], smoothstep(flat, reach, dist))
 
 
-## Retire la végétation de la clairière et repose celle du raccord sur le sol.
-static func _clear(d: IslandData, p: Vector2, radius: float) -> void:
+## Repose sur le sol la végétation que l'aplanissement a déplacée.
+static func _settle(d: IslandData, p: Vector2, radius: float) -> void:
 	var lists: Array = [d.trees, d.bushes, d.grass]
 	for k in lists.size():
-		var kept: Array[Dictionary] = []
 		for item: Dictionary in lists[k]:
 			var at := Vector2(item.pos.x, item.pos.z)
-			var dist := at.distance_to(p)
-			if dist < radius:
-				continue
-			if dist < radius + Catalog.BLEND:
+			if at.distance_to(p) < radius + Catalog.BLEND:
 				item.pos.y = d.height_at(at.x, at.y) - (0.15 if k == 0 else 0.0)
-			kept.append(item)
-		match k:
-			0: d.trees = kept
-			1: d.bushes = kept
-			2: d.grass = kept
