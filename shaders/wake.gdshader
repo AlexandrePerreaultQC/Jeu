@@ -19,17 +19,12 @@ uniform float churn_fade = 0.12;
 uniform float opacity = 0.85;
 uniform float fade_start = 2.0;
 
-float hash(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 
 void fragment() {
 	vec2 q = vec2(UV.x, UV.y - TIME * flow_speed) / foam_cell;
-	vec2 s = vec2(q.x - q.y * 0.57735, q.y * 1.1547);
-	float upper = step(1.0, fract(s.x) + fract(s.y));
-	float bits = hash(floor(s) * 2.0 + vec2(upper, upper * 3.0));
+	float veins = 1.0 - abs(texture(noise_map, q / 32.0).r * 2.0 - 1.0);
+	float bits = clamp(veins * 0.65 + texture(noise_map, q * 2.7 / 32.0).r * 0.35, 0.0, 1.0);
 	vec2 off = abs(UV) - UV2;
 	float rim = length(max(off, 0.0));
 	float foam = step(rim, rim_width + bits * rim_ragged);

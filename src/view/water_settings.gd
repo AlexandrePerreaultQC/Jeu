@@ -9,7 +9,7 @@ const COMMON := {
 	"foam_cell": 0.85,       # taille des éclats d'écume (mer et rivières ont la leur)
 	"foam_night": Color(0.72, 0.70, 0.64), # la nuit : gris tiède, pour ne pas virer au bleu vif
 	"rain_ripple": 0.55,     # force des rides de pluie
-	"detail_near": 45.0,     # au-delà, les facettes s'aplanissent peu à peu…
+	"detail_near": 45.0,     # au-delà, les vagues s'aplanissent peu à peu…
 	"detail_far": 270.0,     # … et disparaissent
 	"glint_sharp": 140.0,    # reflet de l'astre : plus grand = plus serré
 	"glint_power": 1.3,
@@ -21,26 +21,25 @@ const COMMON := {
 }
 
 const SEA := {
-	"shallow": Color(0.36, 0.83, 0.76),
-	"middle": Color(0.10, 0.54, 0.69),
-	"deep": Color(0.045, 0.23, 0.43),
+	"shallow": Color(0.34, 0.70, 0.65),
+	"middle": Color(0.09, 0.44, 0.54),
+	"deep": Color(0.04, 0.20, 0.34),
 	"middle_depth": 2.8,     # profondeur de la couleur du milieu
 	"deep_depth": 11.0,
-	"facet_size": 3.6,
-	"wave_height": 0.20,     # houle dessinée : la surface ne bouge pas
+	"wave_size": 2.6,
+	"wave_slope": 0.26,      # vagues dessinées par la lumière : la surface ne bouge pas
 	"wave_tone": 0.32,       # crêtes plus claires, creux plus sombres
 	"wave_speed": 1.0,
 	"foam_edge": 0.26,       # profondeur sous laquelle le bord est blanc
 	"surf_depth": 1.1,       # les rouleaux naissent à cette profondeur…
 	"surf_gap": 0.85,        # … à cet écart de profondeur les uns des autres
 	"surf_speed": 0.20,
-	"foam_cell": 0.40,
-	"wobble": 0.4,           # ondulation des arêtes, en mètres
-	"far_tilt": 0.12,        # pente gardée par les facettes au loin
+	"foam_cell": 0.55,
+	"far_tilt": 0.12,        # pente gardée par les vagues au loin
 	"patch_tone": 0.07,      # grandes plaques de houle
 	"foam_jitter": 0.2,      # bord d'écume déchiqueté…
 	"foam_breathe": 0.07,    # … et qui respire
-	"roll_width": 0.20,      # épaisseur d'un rouleau
+	"roll_width": 0.34,      # épaisseur d'un rouleau
 	"roll_strength": 0.85,
 	"alpha_near": 0.55,      # opacité au bord…
 	"alpha_deep": 0.97,      # … et au large
@@ -52,23 +51,26 @@ const SEA := {
 }
 
 const RIVER := {
-	"shallow": Color(0.33, 0.61, 0.62),
-	"deep": Color(0.10, 0.34, 0.50),
+	"shallow": Color(0.33, 0.52, 0.47),
+	"deep": Color(0.08, 0.29, 0.36),
 	"full_depth": 0.95,
-	"facet_size": 1.7,
-	"wave_height": 0.075,
+	"wave_size": 1.3,
+	"wave_slope": 0.26,
 	"wave_tone": 0.30,
 	"flow_speed": 1.7,       # mètres par seconde
 	"foam_edge": 0.05,
-	"streaks": 0.13,         # part des cases qui portent un filet d'écume
+	"streaks": 0.36,         # part de l'eau que couvrent les filets d'écume
 	"streak_tone": 0.34,
-	"rapids": 0.0,           # part d'éclats d'écume dans les fortes pentes (0 : filets seuls)
-	"wobble": 0.4,            # ondulation des arêtes, en mètres
-	"foam_cell": 0.35,
+	"rapids": 0.35,          # part d'éclats d'écume dans les fortes pentes (0 : filets seuls)
+	"mouth_shallow": Color(0.44, 0.64, 0.55), # la mer sur le sable, vue par transparence…
+	"mouth_deep": Color(0.20, 0.49, 0.51),    # … et à cette profondeur
+	"mouth_depth": 1.8,
+	"mouth_height": Vector2(0.05, 0.9),       # hauteurs entre lesquelles la rivière en prend la couleur
+	"foam_cell": 0.45,
 	"far_tilt": 0.15,
 	"foam_jitter": 0.22,
 	"foam_opacity": 0.75,
-	"lane_size": Vector2(0.75, 3.4), # une case de filet : largeur, longueur
+	"lane_size": Vector2(0.42, 4.2), # un filet : largeur, longueur
 	"steep_streaks": 0.25,   # filets ajoutés en eau vive
 	"rain_ripple": 0.6,
 }
