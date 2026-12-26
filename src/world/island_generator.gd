@@ -80,7 +80,7 @@ const BUSHES := {"gap": 16.0, "group": 3, "anywhere": 0.10, "forest_edge": 0.24,
 ## qui donnent un arbre au cœur, et « edge » la part du rayon, au bord, où elle décroît.
 const WOODS := {"bands": [[0.12, 0.30], [0.20, 0.40], [0.30, 0.55], [0.45, 0.70], [0.55, 0.85], [0.25, 0.60]],
 		"radius": [60.0, 95.0], "gap": 6.0, "chance": 0.72, "edge": 0.3, "apart": 60.0,
-		"village": 25.0, "tries": 400, "trunks": 3.0, "places": 20.0}
+		"village": 25.0, "tries": 400, "trunks": 3.0, "places": 40.0}
 
 ## Hautes herbes : un essai tous les `gap` mètres ; `group` touffes au plus, et plus
 ## souvent dans les prés (bruit au-dessus de `meadow_from`).
