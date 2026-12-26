@@ -192,3 +192,13 @@ Gros plans des personnages : `tools/capture_body.gd`.
 | Défis, personnage, son, réglages sur fond uni | voile sur l'île animée du menu et cadre (`VEIL`, `FRAME`, `frame()` dans `src/ui/menu_theme.gd`) |
 | Annonces du haut illisibles sur le ciel et le sable | bandeau sombre derrière (`src/ui/hud.gd`) |
 | Un arbre qui remplit l'écran | troué en points entre la caméra et le joueur, jamais au-delà, ombres entières, tous les affichages (`CAMERA_CLEAR` dans `src/view/surface_settings.gd`) |
+
+## Sol, eau et décor posé (26 décembre)
+
+| Sujet | Maintenant |
+|---|---|
+| Sol | plus de facettes : roche et neige naissent de la pente et de l'altitude dans `shaders/ground_common.gdshaderinc` ; sable, terre et pavés sont des parts par sommet (`LAYERS` dans `ground_style.gd`) au bord déchiré |
+| Montagnes creuses | leur dehors se peint avec le même shader que le relief (`_build_crust`) |
+| Eau | vagues et dentelle d'écume tirées d'un bruit doux (`water_common.gdshaderinc`, réglages dans `water_settings.gd`) ; la rivière prend la couleur de la mer à l'embouchure |
+| Ombre des creux | `crevices.gdshader` lit la profondeur au centre des points ; sinon elle laisse des points et des traits sur le sol |
+| Rien ne flotte | `tools/audit_sol.gd` écrit toute la géométrie posée, `tools/audit_sol.py` mesure l'écart avec le sol ; ni rocher ni buisson sur une paroi (`STEEPEST_SEAT`), ni herbe à travers un plancher |

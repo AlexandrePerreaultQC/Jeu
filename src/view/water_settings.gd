@@ -11,8 +11,8 @@ const COMMON := {
 	"rain_ripple": 0.55,     # force des rides de pluie
 	"detail_near": 45.0,     # au-delà, les vagues s'aplanissent peu à peu…
 	"detail_far": 270.0,     # … et disparaissent
-	"glint_sharp": 140.0,    # reflet de l'astre : plus grand = plus serré
-	"glint_power": 1.3,
+	"glint_sharp": 420.0,    # reflet de l'astre : plus grand = plus serré
+	"glint_power": 0.9,
 	"glint_path": 0.8,       # colonne de reflets vers l'astre, jusqu'à l'horizon
 	"reflect_min": 0.04,     # part du ciel reflétée vue de dessus
 	"reflect_max": 0.42,     # et au ras de l'eau
