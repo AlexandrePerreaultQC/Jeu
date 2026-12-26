@@ -20,7 +20,7 @@ const BUSH := {"skin": "feuilles", "heart": Vector3(0, 0.5, 0), "depth_reach": 1
 		"tint": Vector3(0.82, 0.92, 0.80), "through": Vector3(0.14, 0.18, 0.06)}
 ## Le cœur plein du buisson, sous les feuilles.
 const BUSH_CORE := {"skin": "feuilles", "heart": Vector3(0, 0.5, 0), "depth_reach": 6.0,
-		"tint": Vector3(0.82, 0.92, 0.80)}
+		"tint": Vector3(0.42, 0.52, 0.40)}
 ## Arbres du jeu -> modèle de près, à moyenne distance, et matière de leurs feuilles.
 const TREES := {
 	"oak": {"near": "chene", "far": "chene_loin", "leaf": "chene"},
