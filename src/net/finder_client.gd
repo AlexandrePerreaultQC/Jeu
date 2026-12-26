@@ -19,6 +19,13 @@ var remember := true   ## écrire les empreintes (le jeu, pas un test)
 var rejoin := ""       ## code du groupe à retrouver après un redémarrage (mise à jour)
 var _rejoin_at := 0
 var _rejoin_tries := 0
+var _address := ""  ## "" : liaison donnée toute faite (tests), pas d'autre paire à essayer
+var _ports: Array[int] = []
+var _port_index := 0
+var _attempt := 0
+var _give_up_at := 0 ## sans réponse à cet instant : essayer l'autre paire
+var _move := false
+var _search_again := ""
 
 
 static func pins(path := FinderRules.PINS) -> Dictionary:
@@ -35,23 +42,81 @@ static func forget(key: String, path := FinderRules.PINS) -> void:
 static func open(address: String, port: int, name: String, look: String,
 		keep := true) -> RefCounted:
 	var key := "%s:%d" % [address, port]
-	var known: Variant = pins().get(key, "") if keep else ""
-	var print := PackedByteArray()
-	if typeof(known) == TYPE_STRING and known.length() == NetRules.PRINT_BYTES * 2 \
-			and known.is_valid_hex_number():
-		print = known.hex_decode()
-	var link := EnetLink.new()
-	if link.connect_invite({"address": address, "port": port, "print": print,
-			"trust_first": print.is_empty(), "pinned": not print.is_empty()}) != OK:
+	var link := _dial(address, port, _pinned(key) if keep else PackedByteArray())
+	if link == null:
 		return null
 	var client: RefCounted = load("res://src/net/finder_client.gd").new(link, name, look)
 	client.server_key = key
 	client.remember = keep
+	client._address = address
+	client._ports.assign([port, port + NetRules.PAIR_OFFSET] if port + NetRules.PAIR_OFFSET
+			< 65535 else [port])
+	client._give_up_at = Time.get_ticks_msec() + FinderRules.FALLBACK_MS[0]
 	return client
+
+
+static func _pinned(key: String) -> PackedByteArray:
+	var known: Variant = pins().get(key, "")
+	if typeof(known) == TYPE_STRING and known.length() == NetRules.PRINT_BYTES * 2 \
+			and known.is_valid_hex_number():
+		return known.hex_decode()
+	return PackedByteArray()
+
+
+## Empreinte connue exigée ; sans empreinte, le premier certificat est accepté.
+static func _dial(address: String, port: int, print: PackedByteArray) -> RefCounted:
+	var link := EnetLink.new()
+	if link.connect_invite({"address": address, "port": port, "print": print,
+			"trust_first": print.is_empty(), "pinned": not print.is_empty()}) != OK:
+		return null
+	return link
+
+
+## Passe à l'autre paire du même serveur : même identité exigée.
+func _switch() -> bool:
+	var print := _pinned(server_key) if remember else PackedByteArray()
+	var seen: Variant = _link.get("seen_print")
+	if print.is_empty() and typeof(seen) == TYPE_PACKED_BYTE_ARRAY:
+		print = seen
+	var next := (_port_index + 1) % _ports.size()
+	var link := _dial(_address, _ports[next], print)
+	if link == null:
+		return false
+	_link.close()
+	_link = link
+	_port_index = next
+	_greeted = false
+	state = ""
+	code = ""
+	lost = false
+	lost_why = ""
+	return true
+
+
+## Sans réponse, ou renvoyé par un serveur qui cède sa place.
+func _follow_pair() -> void:
+	if _move:
+		_move = false
+		if _ports.size() > 1:
+			_attempt = 0
+			_give_up_at = Time.get_ticks_msec() + FinderRules.FALLBACK_MS[0]
+			_switch()
+		return
+	if state != "" or refused != "" or _ports.size() < 2 or _link.get("changed_print") == true \
+			or _attempt >= FinderRules.FALLBACK_MS.size():
+		return
+	if lost or Time.get_ticks_msec() >= _give_up_at:
+		_attempt += 1
+		if _attempt < FinderRules.FALLBACK_MS.size():
+			_give_up_at = Time.get_ticks_msec() + FinderRules.FALLBACK_MS[_attempt]
+		_switch()
 
 
 func update() -> void:
 	super.update()
+	if _link != null and _address != "":
+		_follow_pair()
+	_try_search()
 	_try_rejoin()
 	if not lost or _link == null:
 		return
@@ -68,6 +133,16 @@ func _read(msg: Dictionary) -> void:
 	if typeof(kind) != TYPE_STRING:
 		return
 	match kind:
+		"moved":
+			var version: Variant = msg.get("v")
+			if typeof(version) != TYPE_INT or version != NetRules.PROTOCOL:
+				refused = "version" # la nouvelle version du serveur : mettre le jeu à jour
+				return
+			_search_again = mode if state == "queued" and code == "" else ""
+			rejoin = code if code != "" else rejoin
+			_rejoin_at = 0
+			_rejoin_tries = 0
+			_move = true
 		"note":
 			var why: Variant = msg.get("why")
 			if typeof(why) == TYPE_STRING and FinderRules.NOTES.has(why):
@@ -133,6 +208,14 @@ func _keep_print() -> void:
 	while known.size() > FinderRules.PINS_KEPT:
 		known.erase(known.keys()[0])
 	LocalFile.write(FinderRules.PINS, known)
+
+
+## Joueur seul renvoyé pendant qu'il attendait une place : sa recherche repart.
+func _try_search() -> void:
+	if _search_again != "" and state == "home":
+		var wanted := _search_again
+		_search_again = ""
+		search(wanted)
 
 
 ## Redemande l'ancien groupe ; le serveur le recrée s'il a disparu avec ses membres. Tant

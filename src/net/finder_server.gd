@@ -24,6 +24,7 @@ var max_players := FinderRules.MAX_PLAYERS
 var match_script: GDScript = FinderMatch ## remplacé par le test de charge (mesures)
 var beach_choice := false ## chacun choisit sa plage avant la partie (finder_main.gd)
 
+var successor := 0   ## protocole de la nouvelle version qui a pris la relève, 0 sinon
 var clients := {}    ## pair -> {name, look, group, room, searching, mode, dirty, sent_at, ...}
 var groups := {}     ## code -> {code, peers: Array, mode}
 var rooms: Array[Dictionary] = [] ## {mode, state, peers, bots, teams: voir pack(), ...}
@@ -71,6 +72,24 @@ static func identity(folder: String) -> Dictionary:
 ## Numéro d'un nom dans les listes : au hasard, il ne dit rien de qui le porte.
 func _new_id() -> int:
 	return 1 + (Crypto.new().generate_random_bytes(4).decode_u32(0) >> 1)
+
+
+# --- Relève par une nouvelle version -------------------------------------------
+
+## La nouvelle version écoute sur l'autre paire de ports : plus aucune salle ne s'ouvre ici,
+## qui n'est pas en partie ou en salle y est renvoyé. 0 : reprendre (elle s'est arrêtée).
+func retire(protocol: int) -> void:
+	successor = protocol
+
+
+## Plus personne : ce serveur peut s'éteindre.
+func drained() -> bool:
+	return clients.is_empty() and rooms.is_empty() and _thread == null
+
+
+func _move(peer: int) -> void:
+	_put(peer, {"k": "moved", "v": successor})
+	_peer.get_peer(peer).peer_disconnect_later()
 
 
 # --- Connexions ---------------------------------------------------------------
@@ -128,6 +147,8 @@ func _message(from: int, msg: Dictionary) -> void:
 		_strike(from)
 		return
 	var client: Dictionary = clients[from]
+	if client.get("moved", false):
+		return
 	match kind:
 		"search":
 			var mode: Variant = msg.get("mode")
@@ -209,6 +230,9 @@ func _hello(from: int, msg: Dictionary) -> void:
 	if not _waiting.has(from):
 		return
 	_waiting.erase(from)
+	if successor > 0 and version >= NetRules.PAIRS_SINCE:
+		_move(from)
+		return
 	var why := ""
 	if version != NetRules.PROTOCOL:
 		why = "version"
@@ -691,6 +715,11 @@ func poll(now := -1) -> void:
 		if not clients.has(peer):
 			continue
 		var client: Dictionary = clients[peer]
+		if successor > 0 and client.room == null:
+			if not client.get("moved", false):
+				client.moved = true
+				_move(peer)
+			continue
 		if client.searching and client.room == null and _party(peer)[0] == peer:
 			_place(_party(peer))
 		if client.room != null or client.searching:
@@ -713,7 +742,7 @@ func poll(now := -1) -> void:
 			_prepare(room) # une île à la fois
 	for peer: int in clients:
 		var client: Dictionary = clients[peer]
-		if client.dirty and _now - client.sent_at >= NetRules.ANNOUNCE_MS \
+		if client.dirty and not client.get("moved", false) and _now - client.sent_at >= NetRules.ANNOUNCE_MS \
 				and (client.room == null or client.room.state == State.WAITING):
 			_send_state(peer)
 

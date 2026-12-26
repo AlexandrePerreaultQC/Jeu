@@ -22,7 +22,8 @@ jamais un pack plus ancien que le programme. Un pack dont le démarrage n'est pa
 de base, et cette version n'est plus reprise (`user://maj/mauvais`) ; publier la suivante.
 
 Un pack ne change ni le démarreur, ni la clé, ni les réglages de `project.godot` (lus avant
-le montage), ni le serveur, à mettre à jour à part.
+le montage). Le serveur de recherche prend le même pack, sans couper ses parties
+([serveur.md](serveur.md)) ; son démarreur est `src/boot/server_boot.gd`.
 
 Le groupe retrouvé : le client redemande son code avec `back` ; si le groupe a disparu avec
 ses membres, le serveur le recrée sous le même code (ce code manqué compte comme un faux).

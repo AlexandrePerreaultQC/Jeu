@@ -42,14 +42,18 @@ static func program_key() -> String:
 
 
 ## Monte le meilleur pack vérifié, s'il y en a un. Rend sa version, "" pour la version de base.
-static func mount(folder: String, public_key: String, base: String, key: String) -> String:
+## serveur : n'efface rien (l'autre processus lit peut-être son pack) et n'écarte que la
+## version qui a échoué, pas les plus anciennes (voir pick).
+static func mount(folder: String, public_key: String, base: String, key: String,
+		server := false) -> String:
 	if FileAccess.file_exists(folder.path_join(TRIAL)): # le démarrage précédent a échoué
 		var failed := _text(folder.path_join(TRIAL))
 		if newer(failed, bad(folder)) or bad(folder) == "":
 			_write(folder.path_join(BAD), failed)
 		DirAccess.remove_absolute(folder.path_join(TRIAL))
-	var version := pick(folder, public_key, base, key)
-	_clean(folder, version)
+	var version := pick(folder, public_key, base, key, server)
+	if not server:
+		_clean(folder, version)
 	if version == "":
 		return ""
 	_write(folder.path_join(TRIAL), version) # effacé par confirm(), une fois le jeu affiché
@@ -61,12 +65,14 @@ static func mount(folder: String, public_key: String, base: String, key: String)
 
 ## La version la plus récente dont l'annonce est signée et le pack intact ; jamais plus
 ## ancienne que le programme, ni qu'un pack qui a échoué.
-static func pick(folder: String, public_key: String, base: String, key: String) -> String:
+static func pick(folder: String, public_key: String, base: String, key: String,
+		only_bad := false) -> String:
 	var best := ""
-	var floor_version := base if newer(base, bad(folder)) or bad(folder) == "" else bad(folder)
+	var failed := bad(folder)
+	var floor_version := base if only_bad or failed == "" or newer(base, failed) else failed
 	for name in _files(folder):
 		var version := name.trim_suffix(".json")
-		if name.ends_with(".json") and newer(version, floor_version) \
+		if name.ends_with(".json") and newer(version, floor_version) and version != failed \
 				and (best == "" or newer(version, best)) \
 				and _whole(folder, version, public_key, key):
 			best = version

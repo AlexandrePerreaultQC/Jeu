@@ -25,6 +25,7 @@ var version: String = Version.VERSION
 var store := Boot.FOLDER
 var program_key := Boot.program_key()
 var system := OS.get_name()
+var other_systems: Array[String] = [] ## paquets de repli dont le pack convient aussi (serveur)
 
 var update := {}
 var ready_data := false ## un pack est rangé : il n'y a plus qu'à redémarrer
@@ -69,8 +70,11 @@ func look() -> void:
 		return
 	# Un pack qui a fait échouer le démarrage n'est pas repris.
 	var bad := Boot.bad(store)
-	var next := Feed.read(raw, signature, public_key,
-			bad if Feed.newer(bad, version) else version, system)
+	var floor_version := bad if Feed.newer(bad, version) else version
+	var next := Feed.read(raw, signature, public_key, floor_version, system)
+	for other in other_systems:
+		if next.is_empty():
+			next = Feed.read(raw, signature, public_key, floor_version, other)
 	if next.is_empty():
 		return
 	var known: bool = update.get("version") == next.version

@@ -14,6 +14,9 @@ const FinderNames := preload("res://src/net/finder_names.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const FinderScreen := preload("res://src/ui/finder_screen.gd")
+const ServerUpdate := preload("res://src/net/server_update.gd")
+const Updater := preload("res://src/update/updater.gd")
+const Boot := preload("res://src/boot/boot.gd")
 
 const LIMIT_MS := 300000
 const CODE_FILE := "user://finder_code.txt"
@@ -26,6 +29,7 @@ var _checks := 0
 var _server := FinderServer.new()
 var _identity := {}
 var _extra: Array = [] ## clients dans ce processus
+var _next_server: FinderServer ## la relève, sur l'autre paire de ports
 var _pids := {}
 var _start := 0
 
@@ -45,6 +49,9 @@ func _check(ok: bool, message: String) -> bool:
 func _pump() -> void:
 	_server.poll()
 	_server.tick_matches()
+	if _next_server != null:
+		_next_server.poll()
+		_next_server.tick_matches()
 	for client: RefCounted in _extra:
 		client.update()
 
@@ -202,6 +209,8 @@ func _run() -> void:
 	await _hostile()
 	_quotas()
 	await _flooded()
+	await _relay()
+	await _failed_successor()
 	_finish()
 
 
@@ -554,6 +563,108 @@ func _flooded() -> void:
 	for client: RefCounted in _extra.duplicate():
 		_drop(client)
 	await _wait(func() -> bool: return _server.clients.is_empty(), "ménage", 30000)
+
+
+func _quiet_server(port: int) -> FinderServer:
+	var server := FinderServer.new()
+	server.log_line = func(_text: String) -> void: pass
+	server.settings.players = 2
+	server.bots_after = 600.0
+	server.start_after = 600.0
+	_check(server.open(port, _identity) == OK, "serveur non ouvert sur %d" % port)
+	return server
+
+
+## Relève : l'ancien finit sa partie, les autres passent sur l'autre paire avec leur groupe,
+## les nouveaux aussi ; et sans l'ancien, on trouve encore le nouveau.
+func _relay() -> void:
+	_server.close()
+	_server = _quiet_server(_port)
+	var next_port := _port + NetRules.PAIR_OFFSET
+	var player := _connect("Joueur")
+	var other := _connect("Adversaire")
+	await _wait(func() -> bool: return player.state == "home" and other.state == "home", "accueil")
+	player.search("solo")
+	other.search("solo")
+	await _wait(func() -> bool: return (_server.rooms.size() == 1
+			and _server.rooms[0].state == FinderServer.State.LOADING), "partie sur l'ancien")
+	var room: Dictionary = _server.rooms[0]
+	for peer: int in room.peers:
+		_server.clients[peer].ready = true
+	var chief := _connect("Chef")
+	await _wait(func() -> bool: return chief.state == "home", "accueil", 8000)
+	chief.create_group()
+	await _wait(func() -> bool: return chief.code != "", "groupe", 8000)
+	var friend := _connect("Copine")
+	await _wait(func() -> bool: return friend.state == "home", "accueil", 8000)
+	friend.join_group(chief.code)
+	await _wait(func() -> bool: return friend.code != "", "groupe rejoint", 8000)
+	var code: String = chief.code
+
+	_next_server = _quiet_server(next_port)
+	_server.retire(NetRules.PROTOCOL)
+	await _wait(func() -> bool: return (_next_server.clients.size() == 2
+			and _next_server.groups.get(code, {}).get("peers", []).size() == 2
+			and chief.state == "home" and friend.code == code), "groupe passé au nouveau", 20000)
+	_check(not chief.over() and not friend.over(), "liaison dite perdue pendant la relève")
+	_check(room in _server.rooms and room.state == FinderServer.State.PLAYING
+			and _server.clients.size() == 2 and not _server.drained(), "partie en cours coupée")
+	var late := _connect("Nouveau")
+	await _wait(func() -> bool: return late.state == "home", "nouveau renvoyé", 20000)
+	_check(_next_server.clients.size() == 3 and _server.clients.size() == 2,
+			"nouvel arrivant resté sur l'ancien")
+	late.search("solo")
+	await _wait(func() -> bool: return late.state == "room", "salle du nouveau", 8000)
+	_check(_server.rooms.size() == 1, "l'ancien a ouvert une salle")
+	_end_match(room, _server.clients[room.peers[0]].fighter)
+	await _wait(func() -> bool: return _server.drained(), "ancien vidé", 30000)
+	await _wait(func() -> bool: return (player.state == "home" and other.state == "home"
+			and _next_server.clients.size() == 5), "joueurs de la partie passés au nouveau", 20000)
+	_server.close()
+	# L'ancien est éteint : l'adresse habituelle mène quand même au nouveau.
+	var after := _connect("Apres")
+	await _wait(func() -> bool: return after.state == "home" or after.over(), "autre paire", 30000)
+	_check(after.state == "home" and _next_server.clients.size() == 6, "nouveau introuvable")
+	# Une version que ce client ne parle pas : il est dit périmé, pour se mettre à jour.
+	_server = _quiet_server(_port)
+	_server.retire(NetRules.PROTOCOL + 1)
+	var stale := _connect("Perime")
+	await _wait(func() -> bool: return stale.over(), "version périmée", 20000)
+	_check(stale.refused == "version", "périmé non signalé : %s" % stale.lost_why)
+	# La relève s'arrête : l'ancien reprend les arrivants.
+	_server.retire(0)
+	var back := _connect("Retour")
+	await _wait(func() -> bool: return back.state == "home", "reprise", 20000)
+	_check(_server.clients.size() == 1, "l'ancien n'a pas repris")
+	for client: RefCounted in _extra.duplicate():
+		_drop(client)
+	_next_server.close()
+	_next_server = null
+
+
+## Une nouvelle version qui s'arrête sans écouter : l'ancienne continue et ne la reprend pas.
+func _failed_successor() -> void:
+	var update := ServerUpdate.new()
+	update.server = _server
+	update.base_port = _port
+	update.folder = FOLDER
+	update.updater = Updater.new()
+	update.updater.store = FOLDER.path_join("maj")
+	update.updater.update = {"version": "9.9.9"}
+	DirAccess.remove_absolute(update.updater.store.path_join(Boot.BAD))
+	_check(not update.is_free(0) and update.is_free(1), "ports libres mal jugés")
+	DirAccess.make_dir_recursive_absolute(update.updater.store)
+	FileAccess.open(update.updater.store.path_join("9.9.9.pck"), FileAccess.WRITE).store_string("x")
+	update._child = OS.create_process(OS.get_executable_path(), ["--headless", "--version"])
+	update._deadline = Time.get_ticks_msec() + 30000
+	await _wait(func() -> bool:
+		update._process(0.0)
+		return update._child == 0, "abandon de la nouvelle version", 40000)
+	_check(_server.successor == 0 and Boot.bad(update.updater.store) == "9.9.9"
+			and not FileAccess.file_exists(update.updater.store.path_join("9.9.9.pck")),
+			"version qui ne démarre pas non écartée")
+	update.updater.free()
+	update.free()
 
 
 ## Une demande de connexion ENet que personne n'achèvera.

@@ -697,9 +697,16 @@ func _online_process(delta: float) -> void:
 		_show_invite()
 	session.update()
 	if session.over():
+		# Serveur de recherche passé à une version plus récente : la prendre, puis y revenir.
+		var back := {}
+		if session.refused == "version" and session.has_method("go_home"):
+			back = {"screen": "finder", "server": session.server_key,
+					"group": session.code if session.code != "" else session.rejoin}
 		leave_network(NetRules.REFUSALS[session.refused] if session.refused != ""
 				else ("L'hôte a fermé la salle" if session.closed
 				else (session.lost_why if session.lost_why != "" else "Connexion perdue ou impossible")))
+		if not back.is_empty():
+			_update_to(back)
 		return
 	# Un nouvel accueil (invité figé pendant la fin et la relance) : l'ancienne partie part.
 	if client != null and session.game != _game:
@@ -804,6 +811,13 @@ func _must_update(wanted: Dictionary) -> bool:
 		if _updater.data_only():
 			_updater.install()
 	return true
+
+
+## Cherche la nouvelle version sans attendre la prochaine lecture de l'annonce.
+func _update_to(wanted: Dictionary) -> void:
+	if _updater.update.is_empty() and _updater.usable():
+		await _updater.look()
+	_must_update(wanted)
 
 
 ## Données : téléchargées en silence, même en pleine partie. Programme entier : proposé à

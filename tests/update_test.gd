@@ -265,6 +265,16 @@ func _test_boot() -> void:
 	_expect(pick.call("0.1.0") == "", "version fautive reprise")
 	_stored(folder, "0.2.1")
 	_expect(pick.call("0.1.0") == "0.2.1", "le correctif d'une version fautive est refusé")
+	# Le serveur : après une version fautive, la dernière bonne reste ; rien n'est effacé.
+	_clean(folder)
+	_stored(folder, "0.2.0")
+	_stored(folder, "0.3.0")
+	Boot._write(folder + "/mauvais", "0.4.0")
+	_stored(folder, "0.4.0")
+	_expect(Boot.pick(folder, _public, "0.1.0", key, true) == "0.3.0", "dernière bonne version perdue")
+	_expect(Boot.pick(folder, _public, "0.1.0", key) == "", "le jeu reprend une version d'avant")
+	Boot.mount(folder, _public, "0.1.0", key, true)
+	_expect(FileAccess.file_exists(folder + "/0.2.0.pck"), "le serveur a effacé un pack")
 
 
 ## Retour au groupe après un redémarrage : recréé sous le même code, sans permettre de sonder.
@@ -333,4 +343,14 @@ func _test_data() -> void:
 	updater.look()
 	await _serve(func() -> bool: return not updater._looking)
 	_expect(updater.update.is_empty(), "pack fautif reproposé")
+	# Le serveur n'a pas de paquet à lui : le pack du jeu lui convient.
+	DirAccess.remove_absolute(updater.store + "/mauvais")
+	updater.system = "Serveur"
+	updater.look()
+	await _serve(func() -> bool: return not updater._looking)
+	_expect(updater.update.is_empty(), "paquet inconnu accepté")
+	updater.other_systems.assign(["Windows"])
+	updater.look()
+	await _serve(func() -> bool: return not updater._looking)
+	_expect(updater.data_only(), "pack du jeu refusé au serveur")
 	updater.free()
