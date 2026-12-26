@@ -339,6 +339,15 @@ func _test_flights() -> void:
 		_check(not beast.boss.get("aloft", false), "il ne revient pas de son envol")
 		_check(_events("warn").any(func(e: Dictionary) -> bool: return e.move == DragonCatalog.RAIN), "pas de pluie de givre pendant l'envol")
 		_check(_events("warn").any(func(e: Dictionary) -> bool: return e.move == DragonCatalog.LANDING), "il se repose sans prévenir")
+	# Emporté hors du plateau par un élan ou un bond, il y est ramené (sur la corniche, il
+	# n'en remontait jamais).
+	beast.hp = float(beast.stats.hp)
+	var out := (site.pos as Vector2) + Vector2.from_angle(1.0) * (DragonCatalog.PLATEAU + 9.0)
+	beast.pos = Vector3(out.x, site.y - 10.0, out.y)
+	sim.population.moved(beast)
+	_ticks(Rules.TICK, safe)
+	_check(DragonPlan.on_plateau(site, beast.pos) and absf(beast.pos.y - float(site.y)) < 0.5,
+			"tombé sur la corniche, il y reste")
 	# En vol, hors d'atteinte des lames.
 	beast.boss.aloft = true
 	beast.pos = top + Vector3(0, DragonCatalog.FLIGHT_HEIGHT, 0)

@@ -4,7 +4,7 @@ extends RefCounted
 ## son combat est celui d'un boss (creatures/boss_brain.gd, boss_moves.gd). Réglages :
 ## world/dragon_catalog.gd. Aucun nœud de scène.
 ##
-## Interface : setup, step (une fois par tic), struck (un coup de mêlée vient de partir),
+## Interface : setup, step et hold (une fois par tic), struck (un coup de mêlée vient de partir),
 ## claim_ok et run_bonus (positions des joueurs), carry (verglas des bots et des bêtes),
 ## mark (ce qu'un joueur en reçoit), et pour les essais : open, hatch.
 
@@ -241,6 +241,18 @@ func _cast(sim: RefCounted, move: String) -> void:
 	if best != null:
 		beast.foe = best.id
 		beast.boss.want = move
+
+
+## Après les déplacements et les attaques (match_sim.gd) : au sol, il reste sur son plateau.
+func hold(sim: RefCounted) -> void:
+	if state != AWAKE or not beast.alive or beast.boss.get("aloft", false):
+		return
+	var off := Vector2(beast.pos.x, beast.pos.z) - (_site.pos as Vector2)
+	var at: Vector2 = (_site.pos as Vector2) + off.limit_length(Catalog.HOLD_RADIUS)
+	var held := Vector3(at.x, _site.y, at.y)
+	if off.length() > Catalog.HOLD_RADIUS or absf(beast.pos.y - held.y) > 0.5:
+		beast.pos = held
+		sim.population.moved(beast)
 
 
 # --- Les joueurs et le sentier -------------------------------------------------
