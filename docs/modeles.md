@@ -37,7 +37,7 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 ## Ajouter
 
 - Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z) et une entrée dans `WEAPONS`.
-- Un animal : une entrée dans `SHAPES`, puis relancer `betes.py` et `graver.gd`.
+- Un animal : une entrée dans `SHAPES`, puis relancer `betes.py` et `graver.gd`. Son tronc suit `BODY`, ou un profil à lui nommé dans `BODIES` (chevaux, canidés, ours, lapin) ; les chevaux ont aussi leur encolure et leur tête (`horse_head`) et leurs jambes (`HORSE_FORE`, `HORSE_HIND`). Pour les voir en grand : `tools/capture_gestes.gd -- --scene=portraits --armes=horse,deer`.
 - Une tenue de métier : `tenue_…` dans `equipement.py` et une entrée dans `TRADES`.
 
 ## Voir

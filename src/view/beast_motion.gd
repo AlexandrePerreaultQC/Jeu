@@ -13,11 +13,11 @@ const GRAVITY := 9.8
 ## reach : chemin du pied au sol, au plus (part de la patte).
 const GAITS := {
 	"walk": {"beats": [0.25, 0.75, 0.0, 0.5], "duty": 0.62, "lift": 0.16, "bob": 0.012, "beat": 2.0,
-			"pitch": 0.012, "roll": 0.028, "reach": 0.85},
+			"pitch": 0.012, "roll": 0.028, "reach": 0.78},
 	"trot": {"beats": [0.0, 0.5, 0.5, 0.0], "duty": 0.44, "lift": 0.26, "bob": 0.04, "beat": 2.0,
 			"pitch": 0.015, "roll": 0.012, "reach": 0.95},
 	"gallop": {"beats": [0.52, 0.64, 0.0, 0.13], "duty": 0.27, "lift": 0.40, "bob": 0.05, "beat": 1.0,
-			"pitch": 0.09, "roll": 0.0, "reach": 0.95},
+			"pitch": 0.09, "roll": 0.0, "reach": 0.86},
 	"bound": {"beats": [0.50, 0.55, 0.0, 0.04], "duty": 0.30, "lift": 0.55, "bob": 0.16, "beat": 1.0,
 			"pitch": 0.16, "roll": 0.0, "reach": 1.0},
 }
@@ -28,7 +28,7 @@ const STRIDE := {"base": 1.25, "gain": 1.75}
 const SHIFT := 5.0          ## vivacité du changement d'allure (1/s)
 const PICKUP := 14.0        ## m/s² : la vitesse montrée rejoint la vraie sans à-coup
 ## Le corps descend d'autant (part de la patte) : debout, puis en pleine course.
-const CROUCH := [0.0, 0.04]
+const CROUCH := [0.0, 0.07]
 ## Dans les virages : le corps se couche (rad par rad/s), la tête regarde où l'on va.
 const TURN := {"roll": 0.05, "roll_max": 0.22, "head": 0.22, "head_max": 0.6, "smooth": 7.0}
 ## Au repos : souffle, tête qui broute ou flaire, regard, poids d'une patte sur l'autre.
@@ -71,7 +71,7 @@ var _stance: Array[Vector3] = [] ## où chaque pied se pose, au repos
 var _bound := false
 var _attack_style := "bite"
 var _beats: Array[float] = [0.25, 0.75, 0.0, 0.5]
-var _now := {"duty": 0.62, "lift": 0.16, "bob": 0.012, "beat": 2.0, "pitch": 0.012, "roll": 0.028, "reach": 0.85}
+var _now := {"duty": 0.62, "lift": 0.16, "bob": 0.012, "beat": 2.0, "pitch": 0.012, "roll": 0.028, "reach": 0.78}
 var _clock := 0.0
 var _bank := 0.0
 var _look := 0.0
