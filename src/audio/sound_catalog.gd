@@ -286,6 +286,41 @@ const SOUNDS := {
 						[1100.0, 5.0, 0.4]], "a": 0.15, "r": 0.5, "am": [19.0, 0.6]},
 				{"src": "sine", "f": [55.0, 30.0], "times": 3, "every": 0.45, "len": 0.4, "d": 9.0, "gain": 1.1},
 				{"lp": 500.0, "a": 0.2, "r": 0.5, "gain": 0.4}]},
+	# --- Le Dragon de brume (world/dragon_catalog.gd) ---------------------------------
+	# Son cri d'arrivée : un hurlement aigu qui tombe sur un grondement ; toute l'île l'entend.
+	"dragon_cry": {"volume": 0.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+			"len": 3.2, "peak": 0.85, "layers": [
+				{"src": "saw", "f": [780.0, 290.0], "vib": [9.0, 0.05], "len": 2.4, "bp": [[900.0, 3.0], [1900.0, 4.0, 0.7],
+						[3100.0, 5.0, 0.3]], "a": 0.12, "r": 0.9, "am": [37.0, 0.45]},
+				{"src": "saw", "f": [96.0, 52.0], "vib": [5.0, 0.08], "at": 0.5, "len": 2.6, "bp": [[220.0, 3.0], [560.0, 4.0, 0.8]],
+						"a": 0.5, "r": 0.9, "am": [17.0, 0.6], "gain": 0.9},
+				{"hp": 1200.0, "lp": [6000.0, 2000.0], "len": 2.6, "a": 0.2, "r": 1.0, "gain": 0.25}]},
+	"dragon_roar": {"volume": 0.0, "range": 900.0, "pitch": 0.06, "variants": 2, "priority": 3, "limit": 2,
+			"len": 1.9, "peak": 0.85, "layers": [
+				{"src": "saw", "f": [82.0, 50.0], "vib": [6.0, 0.08], "bp": [[230.0, 3.0], [540.0, 4.0, 0.8],
+						[1250.0, 5.0, 0.4]], "a": 0.12, "r": 0.6, "am": [21.0, 0.6]},
+				{"src": "saw", "f": [460.0, 250.0], "len": 1.1, "bp": [[1000.0, 4.0], [2100.0, 5.0, 0.5]], "a": 0.08, "r": 0.5,
+						"am": [33.0, 0.5], "gain": 0.5},
+				{"lp": 700.0, "a": 0.2, "r": 0.6, "gain": 0.4}]},
+	# Une statue répond juste : une note de cristal ; faux : la pierre gronde.
+	"echo_chime": {"volume": -3.0, "range": 70.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 2,
+			"len": 1.6, "peak": 0.7, "layers": [
+				{"src": "sine", "f": 660.0, "d": 3.0}, {"src": "sine", "f": 1320.0, "d": 4.5, "gain": 0.4},
+				{"src": "sine", "f": 1985.0, "d": 6.0, "gain": 0.2}, {"hp": 3000.0, "len": 0.03, "d": 120.0, "gain": 0.4}]},
+	"echo_wrong": {"volume": -2.0, "range": 70.0, "pitch": 0.04, "variants": 1, "priority": 3, "limit": 1,
+			"len": 1.3, "peak": 0.8, "layers": [
+				{"src": "saw", "f": [70.0, 44.0], "bp": [[200.0, 3.0], [480.0, 4.0, 0.6]], "a": 0.02, "r": 0.6, "am": [13.0, 0.7]},
+				{"lp": 400.0, "a": 0.01, "d": 5.0, "gain": 0.8}]},
+	# La glace qui se fend : la porte du sentier, l'œuf.
+	"ice_crack": {"volume": -1.0, "range": 260.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 2.4, "peak": 0.8, "layers": [
+				{"src": "noise", "times": [9, 14], "every": 0.14, "jitter": 0.5, "len": 0.05, "hp": 2500.0, "d": 70.0},
+				{"src": "sine", "times": [5, 8], "every": 0.25, "jitter": 0.5, "f": [2400.0, 900.0], "len": 0.09, "d": 40.0, "gain": 0.35},
+				{"lp": [900.0, 200.0], "at": 0.3, "len": 2.0, "a": 0.3, "r": 0.8, "gain": 0.7}]},
+	"egg_crack": {"volume": -4.0, "range": 70.0, "pitch": 0.08, "variants": 2, "priority": 3, "limit": 2,
+			"len": 0.5, "peak": 0.75, "layers": [
+				{"src": "noise", "times": [4, 6], "every": 0.05, "jitter": 0.5, "len": 0.03, "hp": 1800.0, "d": 90.0},
+				{"src": "sine", "f": [320.0, 140.0], "len": 0.2, "d": 22.0, "gain": 0.6}]},
 	"spell_roar": {"volume": -1.0, "range": 360.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
 			"len": 1.4, "peak": 0.8, "layers": [
 				{"src": "sine", "f": [180.0, 720.0], "vib": [13.0, 0.08], "a": 0.3, "r": 0.5},
@@ -384,6 +419,7 @@ const WEAPON_SOUNDS := {
 	"lordblade": {"swing": "swing_heavy", "hit": "hit_heavy"},
 	"troll_club": {"swing": "swing_heavy", "hit": "hit_heavy"},
 	"leech_blade": {"swing": "swing_light", "hit": "hit_blade"},
+	"frost_blade": {"swing": "swing_light", "hit": "hit_blade"},
 	"axe": {"swing": "swing_heavy", "hit": "hit_heavy"},
 	"mace": {"swing": "swing_heavy", "hit": "hit_mace"},
 	"spear": {"swing": "swing_thrust", "hit": "hit_blade"},
@@ -409,10 +445,15 @@ const ANIMAL_SOUNDS := {
 	"troll": {"cry": "bear_cry"},
 	"sorcerer": {"cry": "spell_roar"},
 	"cursed_knight": {"cry": "block"},
+	"mist_dragon": {"cry": "dragon_roar"},
 }
+## Le boss caché : nouvelle (MatchClient.dragon_news) -> son. « own » : entendu de toute l'île.
+const DRAGON_SOUNDS := {"echo": "echo_chime", "echo_wake": "echo_wrong", "dragon_gate": "ice_crack", "egg": "egg_crack",
+		"dragon_cry": "dragon_cry", "dragon_roar": "dragon_roar"}
 ## Mini-boss : le fracas entendu de loin à chacune de leurs attaques.
 const BOSS_SOUNDS := {"troll": "troll_roar", "sorcerer": "spell_roar", "cursed_knight": "knight_clang",
 		"lord": "knight_clang"}
+const ECHO_STEP := 1.26 ## d'une statue à la suivante, la note monte d'une tierce
 const FLEE_SPEED := 4.0 ## au-delà, une bête court : elle charge ou elle fuit
 const CRY_REST := 4.0   ## secondes avant qu'une même bête ne crie de nouveau en courant
 

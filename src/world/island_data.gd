@@ -51,6 +51,7 @@ var caves: Array[Dictionary] = []    ## grottes, comme les repaires, avec tier :
 var mountains: Array[Dictionary] = [] ## repaires et grottes creusés dans une montagne (massif.gd)
 var rock_cells := {}                 ## case -> la montagne qui en peint le sol
 var caps := {}                       ## case creusée -> altitude de la montagne au-dessus (carte, versants)
+var dragon := {}                     ## la montagne du Dragon de brume (dragon_plan.gd), {} sans elle
 var bridges: Array[Dictionary] = []    ## {pos: Vector3, rot, length}
 var trees: Array[Dictionary] = []      ## {kind, pos: Vector3, rot, scale}
 var bushes: Array[Dictionary] = []     ## {pos: Vector3, rot, scale} ; on s'y cache, sans collision

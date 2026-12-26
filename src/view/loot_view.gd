@@ -23,8 +23,10 @@ const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0
 
 ## Arme du jeu -> pièce de tools/blender/armes.py.
 const WEAPONS := {"dagger": "dague", "sword": "epee", "lordblade": "epee_seigneur", "troll_club": "massue_troll",
-		"leech_blade": "lame_sangsue", "lute": "luth", "axe": "hache", "mace": "masse", "spear": "lance",
+		"leech_blade": "lame_sangsue", "frost_blade": "lame_givre", "lute": "luth", "axe": "hache", "mace": "masse", "spear": "lance",
 		"bow": "arc", "crossbow": "arbalete"}
+## Armes peintes ailleurs que dans l'image commune « armes » : arme -> image.
+const PICTURES := {"frost_blade": "sommet"}
 ## Boucliers par niveau : rond de bois, écu de fer, écu du chevalier maudit.
 const SHIELDS: Array[String] = ["bouclier_1", "bouclier_2", "bouclier_3"]
 const BOW_TIP := Vector3(0, 0.30, 0.75) ## bout de l'arc, où s'attache la corde
@@ -175,14 +177,14 @@ static func weapon_mesh(weapon: String, pull := 0.0) -> ArrayMesh:
 		"crossbow":
 			for side: float in [-1.0, 1.0]:
 				_bar(strings, Vector3(side * 0.42, -0.42, -0.03), Vector3(0, -0.2, -0.07), 0.006, WHITE)
-	_cache[key] = _painted(WEAPONS[weapon], strings)
+	_cache[key] = _painted(WEAPONS[weapon], strings, PICTURES.get(weapon, ""))
 	return _cache[key]
 
 
 ## Pièce peinte, avec sa matière ; strings : cordes dessinées par code, qui peuvent bouger.
-static func _painted(piece: String, strings: MeshBuilder = null) -> ArrayMesh:
+static func _painted(piece: String, strings: MeshBuilder = null, picture := "") -> ArrayMesh:
 	var mesh: ArrayMesh = Body.piece(piece).duplicate()
-	mesh.surface_set_material(0, Body.weapon_paint())
+	mesh.surface_set_material(0, Body.weapon_paint() if picture == "" else Body.own_paint({}, picture))
 	if strings != null and not strings.is_empty():
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, strings.mesh(material()).surface_get_arrays(0))
 		mesh.surface_set_material(1, material())

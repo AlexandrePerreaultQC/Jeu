@@ -100,3 +100,7 @@ Ajouts du 2026-12-25 (fil de la finition) :
 - **Mise à jour automatique** : après le site.
 - **Manette** : fait (`docs/manette.md`), détectée dès qu'on la branche. Restent : boutons au choix, vibrations.
 - **Vidéo d'intro en dessin animé** : troisième brouillon tourné le 26 décembre (plage stable vue du ciel, personne d’immobile, roulades, coups au contact, plans calés sur la musique). Un plan se tourne seul avec `--only=` (`tools/film_intro.gd`). Avis d'Alexandre attendu ; ne pas brancher au démarrage avant son accord.
+
+Ajouts du 2026-12-26 :
+
+- **Dragon de brume, boss caché** (fait, voir `dragon.md`) : énigme des trois échos, montée verglacée, œuf au sommet de la plus haute montagne, combat visible de loin, lame de givre. Difficulté jamais essayée par un humain. Restent : bots qui tentent l'énigme, collision du dragon chez le joueur.

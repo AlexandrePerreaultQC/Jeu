@@ -73,7 +73,7 @@ static func _start(sim: RefCounted, c: RefCounted, key: String, locked := Vector
 	m.ready[key] = m.busy_until + float(move.cooldown) * rage
 	c.engaged_until = m.busy_until
 	sim.events.append({"t": "warn", "id": c.id, "move": key, "zones": zones, "seconds": windup})
-	if sim.time - float(m.get("din", -1000.0)) >= Catalog.DIN_EVERY:
+	if c.stats.get("din", true) and sim.time - float(m.get("din", -1000.0)) >= Catalog.DIN_EVERY:
 		m.din = sim.time
 		sim.events.append({"t": "din", "id": c.id, "pos": c.pos, "kind": c.kind})
 

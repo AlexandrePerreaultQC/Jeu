@@ -88,6 +88,7 @@ var parry_ready := false
 ## Garde tombée à bout d'endurance ou brisée : 1 = bouton à relâcher, 2 = nouvel
 ## appui attendu avec assez d'endurance, 0 = libre.
 var guard_lock := 0
+var chill_until := 0.0             ## gelé jusqu'à cet instant : ralenti (Rules.CHILL_PACE)
 var steady_until := 0.0            ## pas de vacillement avant cet instant
 var stowed_cooldown := 0.0         ## délai de l'ensemble rangé
 var engaged_until := -1.0

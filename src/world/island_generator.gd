@@ -15,6 +15,7 @@ const CropPlan := preload("res://src/world/crop_plan.gd")
 const Homes := preload("res://src/world/homes.gd")
 const LairPlan := preload("res://src/world/lair_plan.gd")
 const CavePlan := preload("res://src/world/cave_plan.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const StartPlaces := preload("res://src/world/start_places.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const N := IslandData.N
@@ -118,6 +119,7 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	if _open_ways(towns, next):
 		ways = d.walk_obstacles()
 		next = d.walk_field(ways)
+	DragonPlan.place(d, next) # sans tirage, loin des rivages : rien d'autre ne change
 	StartPlaces.place(self, ways, next) # tout à la fin : le reste de l'île ne change pas
 	ChurchPlan.place(self) # après tout : sans tirage
 	_mark_blocked()

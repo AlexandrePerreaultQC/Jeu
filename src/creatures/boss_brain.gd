@@ -11,6 +11,8 @@ const SLACK := 1.5     ## marge autour de la distance qu'il garde
 
 func think(c: Creature) -> void:
 	var m := c.boss
+	if m.get("aloft", false): # en vol : dragon_quest.gd le mène
+		return
 	_mend(c)
 	var foe := _pick_target(c)
 	if foe == null:
@@ -89,7 +91,8 @@ func steer(c: Creature, dt: float) -> void:
 	var m := c.boss
 	var intent := c.intent
 	var foe: Fighter = _sim.being(c.foe) if c.foe != 0 else null
-	if m.has("cast") or _sim.time < float(m.get("busy_until", 0.0)) or m.get("want", "") != "":
+	if m.has("cast") or _sim.time < float(m.get("busy_until", 0.0)) or m.get("want", "") != "" \
+			or m.get("aloft", false):
 		intent.move_dir = Vector3.ZERO
 		intent.attack = false
 		intent.block = false

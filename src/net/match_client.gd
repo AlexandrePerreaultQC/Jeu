@@ -44,6 +44,9 @@ signal convoy_attacked ## les gardes du convoi m'ont vu
 signal fighter_left(id: int, name: String) ## un joueur est parti, un bot le remplace
 signal fighter_revived(id: int, by: int) ## revenu à l'église
 signal ritual_started
+## Le boss caché (game/dragon_quest.gd) : « echo » {k, ok, n}, « echo_wake », « dragon_gate »,
+## « egg » {n}, « dragon_cry », « dragon_roar » ; toujours avec « pos ».
+signal dragon_news(what: String, info: Dictionary)
 signal ritual_broken(why: String) ## « hit », « moved » ou « closed »
 
 var data: IslandData
@@ -91,6 +94,7 @@ var allies := {}
 ## shield, guard, stagger, rider (numéro du cavalier, 0 sinon)}, et au besoin sleep (couché)
 ## ou crouch (à l'abri)
 var creatures := {}
+var dragon := {}       ## DragonQuest.mark : {s (état), lit, egg, order (près de la stèle), c (le dragon)}
 ## Coffres ouverts proches : numéro -> true (chests.gd).
 var open_chests := {}
 ## Coffres de plage proches : {id, pos, open}.
@@ -249,6 +253,12 @@ func _read_snapshot(msg: Dictionary) -> void:
 		_kinds[info.id] = info.kind
 		if not _gone.has(info.id):
 			creatures[info.id] = info
+	# Le dragon se voit de toute l'île : il s'ajoute aux créatures proches.
+	dragon = msg.get("dragon", {})
+	var beast: Dictionary = dragon.get("c", {})
+	if not beast.is_empty() and not _gone.has(beast.id):
+		_kinds[beast.id] = beast.kind
+		creatures[beast.id] = beast
 	open_chests.clear()
 	for id: int in msg.get("chests", PackedInt32Array()):
 		open_chests[id] = true
@@ -389,6 +399,8 @@ func _read_event(e: Dictionary) -> void:
 			chest_opened.emit(e.id, e.chest)
 		"gates":
 			_open_gates()
+		"echo", "echo_wake", "dragon_gate", "egg", "dragon_cry", "dragon_roar":
+			dragon_news.emit(e.t, e)
 		"revived":
 			_gone.erase(e.id)
 			if e.id == my_id:

@@ -1,0 +1,48 @@
+# Le Dragon de brume (boss caché)
+
+Demandé par Alexandre le 26 décembre 2026. Rien ne l'annonce sur la carte : il faut le trouver.
+
+## Ce que vit le joueur
+
+1. **La placette.** Au pied de la plus haute montagne, trois statues (renard, corbeau, loup), une stèle et une porte de glace qui barre le sentier. La stèle montre les trois bêtes dans un ordre, marqué d'un, deux et trois points ; cet ordre change à chaque partie.
+2. **L'énigme des trois échos.** On frappe les statues au corps à corps, dans l'ordre de la stèle. Un écho juste allume un cristal et chante une note. Une erreur remet tout à zéro et réveille trois gobelins. Le bon ordre fend la glace.
+3. **La montée.** Une corniche fait presque le tour de la montagne, le vide d'un côté, avec des replats. Des plaques de verglas emportent vers le bas qui s'y tient debout : les petites se contournent, les deux grandes barrent tout le sentier et se passent accroupi.
+4. **Le nid.** Au sommet, un grand plateau, six rochers et un œuf. Le dragon n'est pas là.
+5. **L'œuf.** Trois coups le brisent. Le dragon paraît alors loin dans le ciel en criant (toute l'île l'entend et lit l'annonce), descend en spirale en dix secondes et se pose au milieu du plateau.
+6. **Le combat.** Il mord, fouette de la queue, bondit, et souffle une brume glacée qui blesse et gèle (on avance presque deux fois moins vite pendant quelques secondes) ; les rochers arrêtent le souffle. À deux tiers puis un tiers de sa vie, il s'envole, tourne au-dessus du plateau en faisant pleuvoir le givre, puis se repose lourdement : il reste alors planté un long moment, c'est l'heure de frapper. On ne le touche qu'au sol, au corps à corps (ou à l'arc). Une tourmente couronne le sommet pendant tout le combat : on la voit de loin, et ses rugissements portent à 900 m.
+7. **La récompense.** La lame de givre (ses coups gèlent), deux potions et une armure de niveau 3.
+
+S'il perd de vue tout le monde, il reprend sa vie et le combat recommence du début.
+
+## Où changer quoi
+
+| Pour changer | Fichier |
+| --- | --- |
+| Taille du plateau, pente et largeur du sentier, replats, rochers, verglas, statues, coups de l'œuf, arrivée et envols | `src/world/dragon_catalog.gd` |
+| Vie, armure, butin du dragon | `mist_dragon` dans `KINDS`, `src/creatures/creature_catalog.gd` |
+| Ses attaques (portée, élan, repos, cadence) | `dragon_…` dans `MOVES`, `src/creatures/boss_catalog.gd` |
+| Dégâts et gel de ses attaques, lame de givre, force du gel | `ATTACKS`, `WEAPONS`, `CHILL_PACE` dans `src/game/rules.gd` |
+| Silhouette, attitudes et gestes | `SHAPE`, `POSES`, `GESTURES` dans `src/view/dragon_view.gd` |
+| Statues, stèle, porte, verglas, tourmente | constantes de `src/view/dragon_site_view.gd` |
+| Sons | `dragon_cry`, `dragon_roar`, `echo_…`, `ice_crack`, `egg_crack` et `DRAGON_SOUNDS` dans `src/audio/sound_catalog.gd` |
+| Annonces | `DRAGON_NEWS` dans `src/ui/hud.gd` |
+| Modèles | `tools/blender/dragon.py` (le dragon), `tools/blender/sommet.py` (le lieu, la lame) |
+
+## Comment c'est fait
+
+- `src/world/dragon_plan.gd` pose la montagne à la fin de la génération : il choisit le plus haut sommet où tout tient, le coiffe d'un plateau, taille la corniche, vérifie que la placette est accessible et le sommet fermé, sinon il défait et essaie ailleurs. Une petite île sans relief n'a pas de dragon (`IslandData.dragon` vide).
+- `src/game/dragon_quest.gd` tient l'état de la partie (`SEALED`, `OPEN`, `AWAKE`, `DONE`) : énigme, porte, œuf, arrivée, envols. Le combat au sol est celui des autres boss (`boss_brain.gd`, `boss_moves.gd`).
+- Les joueurs bougent chez eux : le serveur refuse de traverser la porte close et de remonter le verglas debout (`claim_ok`).
+- Le serveur n'envoie l'ordre des statues qu'aux joueurs proches de la stèle ; le dragon, lui, est envoyé à tout le monde.
+
+## Essais
+
+- `tests/dragon_test.gd` : montagne, énigme, porte, verglas, œuf, arrivée, envols, gel, butin, vues.
+- `godot --headless --path . -s tools/bench_bosses.gd -- mist_dragon` : 16 combats d'un joueur simulé (épée, armure 3, bouclier 2) qui esquive bien. Le 26 décembre : 16 victoires sur 16 en 3 minutes environ, 72 PV restants en moyenne. Un humain esquive moins bien : la difficulté réelle reste à juger par Alexandre.
+- Images : `tools/capture_dragon.gd`.
+
+## Limites connues
+
+- Les bots ne résolvent pas l'énigme et ne montent pas : seuls des joueurs réveillent le dragon.
+- Tard dans la partie, la brume peut recouvrir la montagne.
+- Le dragon n'a pas de collision chez le joueur : on peut entrer dans son corps à l'écran (le serveur, lui, compte bien sa carrure pour les coups).

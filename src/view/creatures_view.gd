@@ -9,8 +9,11 @@ const GoblinView := preload("res://src/view/goblin_view.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const CartView := preload("res://src/view/cart_view.gd")
+const DragonView := preload("res://src/view/dragon_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 
+## Vue d'une créature dont le catalogue nomme la sienne (« view »).
+const VIEWS := {"goblin": GoblinView, "dragon": DragonView}
 const GRACE := 0.25 ## avant de retirer un disparu : le message de mort peut suivre
 
 var _client: MatchClient
@@ -82,7 +85,7 @@ func _process(delta: float) -> void:
 			continue
 		var view: Node3D = CartView.new() if Catalog.KINDS[info.kind].has("cart") \
 				else BossView.new() if Catalog.KINDS[info.kind].has("figure") \
-				else GoblinView.new() if Catalog.KINDS[info.kind].get("view", "") == "goblin" \
+				else VIEWS[Catalog.KINDS[info.kind].view].new() if Catalog.KINDS[info.kind].has("view") \
 				else ResidentView.new() if Catalog.is_resident(info.kind) \
 				else CaveBeastView.new() if AnimalView.SHAPES[info.kind].has("form") else AnimalView.new()
 		view.delay = _client.view_delay

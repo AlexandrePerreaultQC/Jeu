@@ -61,6 +61,22 @@ const MOVES := {
 	"lord_charge": {"shape": "line", "at": "self", "length": 24.0, "width": 3.0, "windup": 0.8,
 			"recover": 1.3, "cooldown": 5.0, "near": 5.0, "far": 40.0, "effect": "dash",
 			"cause": "lord_charge", "sight": true},
+	# Le Dragon de brume (world/dragon_catalog.gd). Son souffle s'arrête aux rochers du
+	# plateau ; après chaque attaque il reste longtemps planté. « dragon_rain » et
+	# « dragon_slam » ne se lancent que pendant et après ses envols (game/dragon_quest.gd).
+	"dragon_breath": {"gesture": "breath", "shape": "cone", "at": "self", "radius": 17.0, "angle": 26.0, "windup": 1.5,
+			"recover": 2.6, "cooldown": 8.0, "near": 0.0, "far": 22.0, "cause": "frost_breath", "sight": true},
+	"dragon_bite": {"gesture": "bite", "shape": "cone", "at": "self", "radius": 6.5, "angle": 40.0, "windup": 0.85,
+			"recover": 1.6, "cooldown": 3.6, "near": 0.0, "far": 7.5, "cause": "dragon_bite", "sight": true, "lunge": 2.5},
+	"dragon_tail": {"gesture": "tail", "shape": "circle", "at": "self", "radius": 6.2, "windup": 1.2, "recover": 1.8,
+			"cooldown": 7.5, "near": 0.0, "far": 5.5, "cling": 2.5, "cause": "dragon_tail", "sight": true},
+	"dragon_pounce": {"gesture": "rear", "shape": "circle", "at": "target", "radius": 5.0, "count": 1, "windup": 1.1,
+			"recover": 1.6, "cooldown": 8.0, "near": 10.0, "far": 40.0, "effect": "leap", "cause": "dragon_pounce"},
+	"dragon_rain": {"gesture": "", "shape": "circle", "at": "target", "radius": 3.4, "count": 3, "windup": 1.4,
+			"recover": 0.2, "cooldown": 0.0, "near": 0.0, "far": 80.0, "cause": "frost_shard", "falls": "frost",
+			"chain": true},
+	"dragon_slam": {"gesture": "rear", "shape": "circle", "at": "self", "radius": 7.5, "windup": 1.5, "recover": 3.4,
+			"cooldown": 0.0, "near": 0.0, "far": 80.0, "cause": "dragon_slam", "chain": true},
 	"lord_quake": {"shape": "circle", "at": "self", "radius": 5.0, "windup": 0.95, "recover": 1.4,
 			"cooldown": 7.0, "near": 0.0, "far": 3.2, "cling": 2.0, "cause": "lord_quake",
 			"sight": true},

@@ -1000,6 +1000,8 @@ func _physics_process(delta: float) -> void:
 			if player.global_position.distance_squared_to(at) < 9.0:
 				near.append(at)
 	player.blockers = near
+	if player.slipping:
+		_hud.tell_slip()
 	client.update(delta)
 	_spectator.follow(delta)
 	if _view.has_method("set_open_chests"):

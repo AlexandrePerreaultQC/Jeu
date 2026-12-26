@@ -8,6 +8,7 @@ const Decks := preload("res://src/world/decks.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const Massif := preload("res://src/world/massif.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const Obstacles := preload("res://src/game/obstacles.gd")
 const CropPlan := preload("res://src/world/crop_plan.gd")
 
@@ -31,6 +32,7 @@ const COVERS := {
 }
 
 var gates_open := false
+var dragon_open := false     ## la porte du sentier du dragon (dragon_plan.gd) est ouverte
 var homes := Homes.new()     ## bâtiments où l'on entre
 var decks := Decks.new()     ## escaliers, remparts, étages
 var obstacles := Obstacles.new() ## troncs, rochers et décor que bots et bêtes contournent
@@ -271,6 +273,8 @@ func is_free(x: float, z: float, y := NAN) -> bool:
 		if not decks.is_free(x, z, _data.height_at(x, z)):
 			return false
 	if gates_open and (_in_gateway(x, z) or ThroneHall.in_doorway(x, z)):
+		return true
+	if dragon_open and DragonPlan.in_gate(_data.dragon, Vector2(x, z)):
 		return true
 	if not is_nan(_bridge_y(x, z)):
 		return true

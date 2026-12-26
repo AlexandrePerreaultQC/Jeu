@@ -120,6 +120,8 @@ func _falling(what: String, radius: float) -> MeshInstance3D:
 		"fire":
 			mb.blob(Vector3(0, 0.8, 0), Vector3(0.7, 0.9, 0.7), Color(1.0, 0.45, 0.05))
 			mb.blob(Vector3(0, 1.8, 0), Vector3(0.4, 0.7, 0.4), Color(1.0, 0.8, 0.2))
+		"frost": # un glaçon du Dragon de brume
+			mb.cone(Transform3D.IDENTITY, Vector3(0, 0.0, 0), 0.0, 0.34, 1.9, 6, Color(0.72, 0.9, 1.0))
 		"spear":
 			mb.box(Transform3D.IDENTITY, Vector3(-0.05, 0.3, -0.05), Vector3(0.05, 3.0, 0.05), LootView.WOOD)
 			mb.cone(Transform3D.IDENTITY, Vector3(0, 0.0, 0), 0.0, 0.16, 0.4, 6, LootView.STEEL)

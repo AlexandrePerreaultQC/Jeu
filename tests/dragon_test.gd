@@ -1,0 +1,483 @@
+extends SceneTree
+## Le Dragon de brume : la montagne, l'énigme des trois échos, la porte, le verglas, l'œuf,
+## l'arrivée du ciel, les envols, le gel, la lame de givre, et ce qu'on en voit et entend.
+## godot --headless --path . -s tests/dragon_test.gd
+
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const IslandData := preload("res://src/world/island_data.gd")
+const DragonCatalog := preload("res://src/world/dragon_catalog.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
+const DragonQuest := preload("res://src/game/dragon_quest.gd")
+const Rules := preload("res://src/game/rules.gd")
+const MatchServer := preload("res://src/net/match_server.gd")
+const MatchClient := preload("res://src/net/match_client.gd")
+const Fighter := preload("res://src/game/fighter.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Moves := preload("res://src/creatures/boss_catalog.gd")
+const BossMoves := preload("res://src/creatures/boss_moves.gd")
+const DragonView := preload("res://src/view/dragon_view.gd")
+const DragonSiteView := preload("res://src/view/dragon_site_view.gd")
+const CreaturesView := preload("res://src/view/creatures_view.gd")
+const LootView := preload("res://src/view/loot_view.gd")
+const Sounds := preload("res://src/audio/sound_catalog.gd")
+const Hud := preload("res://src/ui/hud.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const SEEDS := [1, 2, 8]
+const START := 100.0
+
+var _errors := ErrorCounter.new()
+var _started := false
+var _checks := 0
+var _failures := 0
+var _data: IslandData
+var _server: MatchServer
+var _heard: Array = []       ## événements depuis le dernier _begin
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		quit(1)
+		return true
+	_started = true
+	_run()
+	return false
+
+
+func _run() -> void:
+	OS.add_logger(_errors)
+	_test_data()
+	for seed_value: int in SEEDS:
+		_test_mountain(seed_value)
+	_data = IslandGenerator.generate(SEEDS[0])
+	_test_riddle()
+	_test_gate_and_ice()
+	_test_egg_and_arrival()
+	_test_flights()
+	_test_reach_and_reward()
+	_test_frost()
+	_test_mark()
+	_test_views()
+	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
+			_checks, _failures, _errors.count])
+	quit(0 if _failures == 0 and _errors.count == 0 else 1)
+
+
+func _check(ok: bool, message: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		print("ÉCHEC : %s" % message)
+
+
+## Une partie neuve où seul le joueur 1 vit.
+func _begin() -> Fighter:
+	_server = MatchServer.new()
+	_server.start(_data, 1, 1)
+	var sim := _server.sim
+	for f in sim.fighters:
+		f.alive = f.id == 1
+	sim.tick = roundi(START / Rules.TICK)
+	sim.time = START
+	_heard.clear()
+	var f: Fighter = sim.fighters[0]
+	f.weapons[0] = "sword"
+	f.active_slot = 0
+	return f
+
+
+func _ticks(seconds: float, each := Callable()) -> void:
+	for k in roundi(seconds / Rules.TICK):
+		if each.is_valid():
+			each.call(k)
+		_server.tick()
+		_heard.append_array(_server.sim.events)
+
+
+func _events(kind: String) -> Array:
+	return _heard.filter(func(e: Dictionary) -> bool: return e.t == kind)
+
+
+## Le joueur va se planter devant ce point et le frappe une fois.
+func _strike(f: Fighter, target: Vector3, from: Vector2) -> void:
+	var side := (from - Vector2(target.x, target.z)).normalized()
+	var p := Vector2(target.x, target.z) + side * 2.2
+	f.pos = Vector3(p.x, _server.sim.ground.ground_y(p.x, p.y), p.y)
+	f.stamina = Rules.MAX_STAMINA
+	f.hp = Rules.MAX_HP
+	var before := _heard.size()
+	_ticks(1.6, func(k: int) -> void:
+		f.intent.aim = Vector3(-side.x, 0.0, -side.y)
+		f.intent.attack = k < 2 and _heard.size() == before)
+	f.intent.attack = false
+	_ticks(DragonCatalog.STRIKE_PAUSE + 0.5)
+
+
+func _statue(k: int) -> Vector3:
+	var at: Vector2 = _data.dragon.statues[k]
+	return Vector3(at.x, _data.dragon.court_y, at.y)
+
+
+func _solve(f: Fighter) -> void:
+	for k: int in _server.sim.dragon.order:
+		_strike(f, _statue(k), _data.dragon.court)
+
+
+func _test_data() -> void:
+	var kind: Dictionary = Catalog.KINDS[DragonCatalog.KIND]
+	for key: String in kind.moves:
+		_check(Moves.MOVES.has(key), "attaque inconnue : %s" % key)
+		var gesture: String = Moves.MOVES[key].get("gesture", "")
+		_check(gesture == "" or DragonView.GESTURES.has(gesture), "%s : pas de geste" % key)
+		_check(Rules.ATTACKS.has(Moves.MOVES[key].cause), "%s : cause inconnue" % key)
+	for gesture: Dictionary in DragonView.GESTURES.values():
+		_check(DragonView.POSES.has(gesture.wind) and DragonView.POSES.has(gesture.strike), "geste sans attitude")
+	_check(Moves.MOVES.has(DragonCatalog.RAIN) and Moves.MOVES.has(DragonCatalog.LANDING), "attaques d'envol inconnues")
+	_check(kind.drops.any(func(d: Array) -> bool: return d[1] == "frost_blade"), "il ne laisse pas la lame de givre")
+	_check(Rules.WEAPONS.frost_blade.chill > 0.0 and Rules.cause("frost_breath").chill > 0.0, "ni la lame ni le souffle ne gèlent")
+	_check("dragon_cry" in MatchServer.PUBLIC_EVENTS, "le cri du dragon n'est pas pour toute l'île")
+	for what: String in Sounds.DRAGON_SOUNDS:
+		_check(Sounds.SOUNDS.has(Sounds.DRAGON_SOUNDS[what]), "son inconnu : %s" % what)
+	_check(float(Sounds.SOUNDS[Sounds.DRAGON_SOUNDS.dragon_cry].range) <= 0.0, "le cri d'arrivée a une portée")
+	_check(float(Sounds.SOUNDS[Sounds.DRAGON_SOUNDS.dragon_roar].range) >= DragonCatalog.ROAR_HEAR, "le rugissement porte moins loin que sa nouvelle")
+	for what: String in Hud.DRAGON_NEWS:
+		_check(Sounds.DRAGON_SOUNDS.has(what), "annonce sans son : %s" % what)
+	_check(LootView.weapon_mesh("frost_blade") != null, "la lame de givre n'a pas de forme")
+	_check(DragonCatalog.ICE.any(func(patch: Array) -> bool: return float(patch[2]) >= DragonCatalog.RAMP_HALF), "aucun verglas ne barre le sentier")
+
+
+## La montagne : toujours la même pour un numéro d'île, un plateau assez grand, la placette
+## accessible, le sommet fermé tant que la porte l'est.
+func _test_mountain(seed_value: int) -> void:
+	var d := IslandGenerator.generate(seed_value)
+	var site: Dictionary = d.dragon
+	_check(not site.is_empty(), "île %d : pas de montagne du dragon" % seed_value)
+	if site.is_empty():
+		return
+	var again: Dictionary = IslandGenerator.generate(seed_value).dragon
+	_check(again.pos == site.pos and again.statues == site.statues and again.foot == site.foot, "île %d : la montagne change" % seed_value)
+	var top: float = site.y
+	var flat := true
+	var highest := -INF
+	for a in 12:
+		for r: float in [0.0, DragonCatalog.PLATEAU * 0.5, DragonCatalog.PLATEAU - 4.0]:
+			var p: Vector2 = site.pos + Vector2.from_angle(a * TAU / 12.0) * r
+			flat = flat and absf(d.height_at(p.x, p.y) - top) < 0.6
+	for i in d.heights.size():
+		highest = maxf(highest, d.heights[i])
+	_check(flat, "île %d : le plateau n'est pas plat" % seed_value)
+	_check(top >= highest - 0.6, "île %d : le sommet du dragon n'est pas le plus haut (%.1f pour %.1f)" % [seed_value, top, highest])
+	_check(DragonCatalog.PLATEAU >= float(Catalog.KINDS[DragonCatalog.KIND].arena), "plateau plus petit que l'arène du dragon")
+	var walk := d.walk_field()
+	var court: Vector2 = site.court
+	_check(walk[d.index_at(court.x, court.y)] >= 0, "île %d : la placette est inaccessible" % seed_value)
+	_check(walk[d.index_at(site.pos.x, site.pos.y)] < 0, "île %d : on monte au sommet sans ouvrir la porte" % seed_value)
+	for k in site.statues.size():
+		var at: Vector2 = site.statues[k]
+		_check(at.distance_to(court) <= DragonPlan.COURT + 4.0, "île %d : statue hors de la placette" % seed_value)
+	# La corniche monte sans marche infranchissable, du pied au plateau.
+	var steep := 0.0
+	var s := 2.0
+	while s < float(site.foot) - 2.0:
+		var a := DragonPlan.point(site, s, 0.0)
+		var b := DragonPlan.point(site, s + 2.0, 0.0)
+		steep = maxf(steep, absf(d.height_at(a.x, a.y) - d.height_at(b.x, b.y)) / maxf(a.distance_to(b), 0.01))
+		s += 2.0
+	_check(steep < IslandData.MAX_WALK_SLOPE, "île %d : sentier trop raide (%.2f)" % [seed_value, steep])
+	_check(d.buildings.filter(func(b: Dictionary) -> bool:
+		return b.kind == "boulder" and Vector2(b.pos.x, b.pos.z).distance_to(site.pos) < DragonCatalog.PLATEAU).size() == DragonCatalog.ROCKS,
+			"île %d : pas de rochers où se couvrir" % seed_value)
+	print("Île %d : sommet à %.0f m, sentier de %.0f m, pente au plus %.2f" % [seed_value, top, float(site.foot), steep])
+
+
+## Les trois échos : une erreur remet à zéro et réveille des gobelins, le bon ordre ouvre.
+func _test_riddle() -> void:
+	var f := _begin()
+	var sim := _server.sim
+	var quest: DragonQuest = sim.dragon
+	var order: Array[int] = quest.order
+	var sorted := order.duplicate()
+	sorted.sort()
+	_check(sorted == [0, 1, 2], "l'ordre n'est pas un mélange des trois statues : %s" % [order])
+	var other := MatchServer.new()
+	other.start(_data, 2, 1)
+	var orders := {}
+	for match_seed in 12:
+		var probe := MatchServer.new()
+		probe.start(_data, match_seed + 1, 1)
+		orders[str(probe.sim.dragon.order)] = true
+	_check(orders.size() >= 3, "l'ordre ne change pas d'une partie à l'autre (%d sur 12)" % orders.size())
+	# Une flèche ne compte pas ; un coup à côté non plus.
+	var loot_before := sim.population.list.size()
+	_strike(f, _statue(order[0]), _data.dragon.court)
+	_check(quest.lit == 1 and _events("echo").size() == 1 and _events("echo")[0].ok, "le premier écho juste ne répond pas")
+	_strike(f, _statue(order[2]), _data.dragon.court)
+	_check(quest.lit == 0 and quest.state == DragonQuest.SEALED, "une erreur ne remet pas l'énigme à zéro")
+	_check(_events("echo_wake").size() == 1, "une erreur ne réveille rien")
+	var woken := sim.population.list.filter(func(c: RefCounted) -> bool: return c.alive and c.group == DragonCatalog.WAKE_GROUP)
+	_check(woken.size() == DragonCatalog.WAKE_COUNT and sim.population.list.size() == loot_before + DragonCatalog.WAKE_COUNT,
+			"%d gobelin(s) réveillé(s) au lieu de %d" % [woken.size(), DragonCatalog.WAKE_COUNT])
+	for c in woken:
+		c.alive = false
+	_check(not sim.ground.dragon_open, "la porte est ouverte avant l'énigme")
+	_solve(f)
+	_check(quest.state == DragonQuest.OPEN and sim.ground.dragon_open, "le bon ordre n'ouvre pas la porte")
+	_check(_events("dragon_gate").size() == 1, "la porte s'ouvre sans le dire")
+	var gate: Vector2 = _data.dragon.gate
+	_check(sim.ground.is_free(gate.x, gate.y), "la porte ouverte barre encore le sentier")
+	# Ouverte, les statues ne répondent plus.
+	var echoes := _events("echo").size()
+	_strike(f, _statue(0), _data.dragon.court)
+	_check(_events("echo").size() == echoes, "une statue répond encore, la porte ouverte")
+
+
+## Les positions des joueurs : pas à travers la porte close, pas debout en remontant le verglas.
+func _test_gate_and_ice() -> void:
+	var f := _begin()
+	var sim := _server.sim
+	var site: Dictionary = _data.dragon
+	var middle: float = float(site.foot) - DragonPlan.GATE_BACK - DragonPlan.GATE_DEPTH * 0.5
+	var low := DragonPlan.point(site, middle + 0.6, 0.0)
+	var high := DragonPlan.point(site, middle - 0.6, 0.0)
+	f.pos = Vector3(low.x, _data.height_at(low.x, low.y), low.y)
+	var claim := Vector3(high.x, _data.height_at(high.x, high.y), high.y)
+	_check(not sim.dragon.claim_ok(sim, f, claim), "un joueur traverse la porte close")
+	_check(not sim.ground.is_free(site.gate.x, site.gate.y), "la porte close ne barre pas les bots")
+	sim.dragon.open(sim)
+	_check(sim.dragon.claim_ok(sim, f, claim), "un joueur ne passe pas la porte ouverte")
+	var patch: Dictionary = site.ice.filter(func(p: Dictionary) -> bool: return float(p.radius) >= DragonCatalog.RAMP_HALF)[0]
+	var down := Vector3(patch.dir.x, 0.0, patch.dir.y)
+	f.pos = Vector3(patch.pos.x, _data.height_at(patch.pos.x, patch.pos.y), patch.pos.y)
+	_check(DragonPlan.slide(_data, f.pos, false).normalized().dot(down) > 0.99, "le verglas ne pousse pas vers le bas du sentier")
+	_check(DragonPlan.slide(_data, f.pos, true) == Vector3.ZERO, "accroupi, on glisse quand même")
+	_check(DragonPlan.slide(_data, f.pos + Vector3.UP * 3.0, false) == Vector3.ZERO, "on glisse en l'air")
+	f.crouched = false
+	f.intent.crouch = false
+	_check(not sim.dragon.claim_ok(sim, f, f.pos - down * (DragonCatalog.ICE_SLACK + 0.5)), "on remonte le verglas debout")
+	_check(sim.dragon.claim_ok(sim, f, f.pos + down * 2.0), "on ne peut pas redescendre le verglas")
+	_check(sim.dragon.run_bonus(sim, f) >= DragonCatalog.SLIDE_SPEED, "le verglas emporte sans que le serveur l'accepte")
+	f.crouched = true
+	_check(sim.dragon.claim_ok(sim, f, f.pos - down * (DragonCatalog.ICE_SLACK + 0.5)), "accroupi, on ne remonte pas le verglas")
+	_check(DragonCatalog.SLIDE_SPEED > Rules.RUN_SPEED, "on remonte le verglas en courant")
+	# Un bot debout y est emporté.
+	f.crouched = false
+	var before := f.pos
+	sim.dragon.carry(sim, f, 0.5)
+	_check((f.pos - before).dot(down) > 1.0, "le verglas n'emporte pas un bot")
+
+
+## L'œuf : trois coups, puis le dragon paraît loin dans le ciel, crie, descend et se pose.
+func _test_egg_and_arrival() -> void:
+	var f := _begin()
+	var sim := _server.sim
+	var quest: DragonQuest = sim.dragon
+	var site: Dictionary = _data.dragon
+	var egg: Vector3 = site.egg
+	_check(sim.population.list.all(func(c: RefCounted) -> bool: return c.kind != DragonCatalog.KIND), "le dragon est là avant l'œuf")
+	_strike(f, egg, site.pos + Vector2(6, 0))
+	_check(quest.egg_hits == 0, "l'œuf se frappe avant que la porte soit ouverte")
+	quest.open(sim)
+	for k in DragonCatalog.EGG_HITS:
+		_check(quest.state == DragonQuest.OPEN, "l'œuf se brise en %d coup(s)" % k)
+		_strike(f, egg, site.pos + Vector2(6, 0))
+	_check(quest.state == DragonQuest.AWAKE and quest.beast != null, "trois coups ne brisent pas l'œuf")
+	_check(_events("egg").size() == DragonCatalog.EGG_HITS and _events("dragon_cry").size() == 1, "l'œuf ou le cri ne s'annoncent pas")
+	var cry: Dictionary = _events("dragon_cry")[0]
+	var top := Vector3(site.pos.x, site.y, site.pos.y)
+	_check(cry.pos.y - top.y > DragonCatalog.ARRIVE_HEIGHT * 0.5 and Vector2(cry.pos.x - top.x, cry.pos.z - top.z).length() > DragonCatalog.ARRIVE_FAR * 0.5,
+			"il ne paraît pas loin dans le ciel")
+	var beast: RefCounted = quest.beast
+	_heard.clear()
+	# Le dernier coup sur l'œuf a déjà laissé passer un peu de sa descente.
+	var seen := {"lowest": INF} # un dictionnaire : une lambda ne change pas une variable d'ici
+	_ticks(DragonCatalog.ARRIVE_SECONDS - 4.0, func(_k: int) -> void:
+		f.hp = Rules.MAX_HP
+		seen.lowest = minf(seen.lowest, beast.pos.y - top.y))
+	_check(beast.boss.get("aloft", false) and seen.lowest > 0.2, "il se pose avant la fin de sa descente")
+	_check(_events("warn").is_empty(), "il attaque pendant son arrivée")
+	_check(_events("hurt").is_empty(), "il blesse pendant son arrivée")
+	_ticks(6.0, func(_k: int) -> void: f.hp = Rules.MAX_HP)
+	_check(not beast.boss.get("aloft", false) and beast.pos.distance_to(top) < 1.0, "il ne se pose pas au milieu du plateau")
+	_check(_events("warn").any(func(e: Dictionary) -> bool: return e.move == DragonCatalog.LANDING), "son atterrissage ne s'annonce pas")
+	_check(not _events("dragon_roar").is_empty() or beast.foe != 0, "il ne s'en prend à personne")
+
+
+## Blessé, il reprend son vol et fait pleuvoir le givre, puis se repose : un long moment pour frapper.
+func _test_flights() -> void:
+	var f := _begin()
+	var sim := _server.sim
+	var site: Dictionary = _data.dragon
+	sim.dragon.hatch(sim)
+	var beast: RefCounted = sim.dragon.beast
+	var top := Vector3(site.pos.x, site.y, site.pos.y)
+	f.pos = top + Vector3(9, 0, 0)
+	var safe := func(_k: int) -> void:
+		f.hp = Rules.MAX_HP
+		f.pos = top + Vector3(9, 0, 0)
+	_ticks(DragonCatalog.ARRIVE_SECONDS + 5.0, safe)
+	_check(not beast.boss.get("aloft", false), "il ne s'est pas posé")
+	for share: float in DragonCatalog.TAKEOFF_AT:
+		beast.hp = float(beast.stats.hp) * share - 1.0
+		_heard.clear()
+		var seen := {"flew": false, "high": 0.0}
+		_ticks(DragonCatalog.FLIGHT_SECONDS + 9.0, func(k: int) -> void:
+			safe.call(k)
+			beast.hp = float(beast.stats.hp) * share - 1.0
+			seen.flew = seen.flew or beast.boss.get("aloft", false)
+			seen.high = maxf(seen.high, beast.pos.y - top.y))
+		_check(seen.flew and seen.high > DragonCatalog.FLIGHT_HEIGHT * 0.8, "à %d %% de sa vie, il ne s'envole pas" % roundi(share * 100.0))
+		_check(not beast.boss.get("aloft", false), "il ne revient pas de son envol")
+		_check(_events("warn").any(func(e: Dictionary) -> bool: return e.move == DragonCatalog.RAIN), "pas de pluie de givre pendant l'envol")
+		_check(_events("warn").any(func(e: Dictionary) -> bool: return e.move == DragonCatalog.LANDING), "il se repose sans prévenir")
+	# En vol, hors d'atteinte des lames.
+	beast.boss.aloft = true
+	beast.pos = top + Vector3(0, DragonCatalog.FLIGHT_HEIGHT, 0)
+	_check(absf(beast.pos.y - f.pos.y) >= Rules.MELEE_HEIGHT, "en vol, une épée l'atteint")
+	beast.boss.erase("aloft")
+	_check(not Catalog.KINDS[DragonCatalog.KIND].get("din", true), "son fracas attirerait tous les bots")
+
+
+## Une épée le touche malgré sa taille, et sa mort laisse la lame de givre.
+func _test_reach_and_reward() -> void:
+	var f := _begin()
+	var sim := _server.sim
+	var site: Dictionary = _data.dragon
+	sim.dragon.hatch(sim)
+	var beast: RefCounted = sim.dragon.beast
+	var top := Vector3(site.pos.x, site.y, site.pos.y)
+	beast.boss.erase("aloft")
+	sim.dragon._flight.since = -1000.0
+	beast.pos = top
+	sim.population.moved(beast)
+	var reach: float = float(Rules.WEAPONS.sword.range) + beast.girth - 0.15
+	_check(beast.girth > 1.0, "le dragon n'a pas de carrure")
+	var before: float = beast.hp
+	f.pos = top + Vector3(reach, 0, 0)
+	f.stamina = Rules.MAX_STAMINA
+	_ticks(1.2, func(k: int) -> void:
+		f.hp = Rules.MAX_HP
+		f.pos = top + Vector3(reach, 0, 0)
+		f.intent.aim = Vector3(-1, 0, 0)
+		f.intent.attack = k < 2)
+	f.intent.attack = false
+	_check(beast.hp < before, "une épée au bout de sa portée ne touche pas le dragon (à %.1f m)" % reach)
+	beast.hp = 1.0
+	_ticks(3.0, func(k: int) -> void:
+		f.hp = Rules.MAX_HP
+		f.stamina = Rules.MAX_STAMINA
+		f.pos = top + Vector3(reach - 0.5, 0, 0)
+		f.intent.aim = Vector3(-1, 0, 0)
+		f.intent.attack = k % 2 == 0)
+	_check(not beast.alive and sim.dragon.state == DragonQuest.DONE, "le dragon ne meurt pas")
+	var found := sim.loot.values().filter(func(item: Dictionary) -> bool:
+		return item.kind == "weapon" and item.item == "frost_blade" and item.pos.distance_to(top) < 8.0)
+	_check(found.size() == 1, "sa mort ne laisse pas la lame de givre")
+	# Aucune autre lame de givre dans le butin de l'île.
+	var fresh := MatchServer.new()
+	fresh.start(_data, 3, 1)
+	_check(fresh.sim.loot.values().all(func(item: Dictionary) -> bool: return item.get("item", "") != "frost_blade"),
+			"une lame de givre traîne dans le butin")
+	_check(fresh.sim.loot.values().all(func(item: Dictionary) -> bool: return not DragonPlan.on_plateau(site, item.pos)),
+			"du butin attend sur le plateau fermé")
+
+
+## Le souffle et la lame de givre gèlent : on avance moins vite, un moment.
+func _test_frost() -> void:
+	var f := _begin()
+	var sim := _server.sim
+	var court: Vector2 = _data.dragon.court
+	var victim: Fighter = sim.fighters[1]
+	victim.alive = true
+	victim.hp = Rules.MAX_HP
+	victim.armor = 0
+	victim.shield = 0
+	f.weapons[0] = "frost_blade"
+	var here := Vector3(court.x, sim.ground.ground_y(court.x, court.y), court.y)
+	_ticks(2.5, func(k: int) -> void:
+		f.pos = here
+		victim.pos = here + Vector3(1.6, 0, 0)
+		victim.hp = Rules.MAX_HP
+		f.stamina = Rules.MAX_STAMINA
+		f.intent.aim = Vector3(1, 0, 0)
+		f.intent.attack = k % 2 == 0)
+	f.intent.attack = false
+	_check(victim.chill_until > sim.time, "la lame de givre ne gèle pas")
+	_check(_server._snapshot(victim).me.chill > 0.0, "le joueur gelé ne le sait pas")
+	_check(Rules.CHILL_PACE < 1.0 and Rules.CHILL_PACE > 0.3, "gel sans effet ou paralysant")
+	var until: float = victim.chill_until
+	_ticks(float(Rules.WEAPONS.frost_blade.chill) + 0.5, func(_k: int) -> void: f.pos = here + Vector3(0, 0, 30))
+	_check(sim.time > until, "le gel ne finit pas")
+
+
+## L'ordre des statues n'est donné qu'à qui peut lire la stèle ; le dragon se voit de partout.
+func _test_mark() -> void:
+	var f := _begin()
+	var sim := _server.sim
+	var site: Dictionary = _data.dragon
+	var stele := Vector3(site.stele.x, 0, site.stele.y)
+	_check(sim.dragon.mark(sim, stele + Vector3(5, 0, 0)).get("order", []) == sim.dragon.order, "la stèle ne montre pas l'ordre")
+	_check(not sim.dragon.mark(sim, stele + Vector3(DragonCatalog.FRESCO_SIGHT + 20.0, 0, 0)).has("order"), "l'ordre se lit de loin")
+	_check(not sim.dragon.mark(sim, stele).has("c"), "le dragon se voit avant l'œuf")
+	sim.dragon.hatch(sim)
+	var far := Vector3(-IslandData.HALF * 0.8, 0, -IslandData.HALF * 0.8)
+	var mark: Dictionary = sim.dragon.mark(sim, far)
+	_check(mark.has("c") and mark.c.kind == DragonCatalog.KIND and mark.c.aloft, "le dragon ne se voit pas de toute l'île")
+	_check(not mark.has("order"), "l'ordre reste donné après l'ouverture")
+	f.pos = far
+	_ticks(0.2)
+	var snap: Dictionary = _server._snapshot(f)
+	_check(snap.dragon.has("c"), "l'instantané d'un joueur lointain n'a pas le dragon")
+	var client := MatchClient.new()
+	_check(client.dragon.is_empty(), "le client croit connaître un dragon")
+
+
+## Les vues se montent et s'animent sans erreur, pour chaque attaque et jusqu'à la mort.
+func _test_views() -> void:
+	var f := _begin()
+	var sim := _server.sim
+	var client := MatchClient.new()
+	client.dragon = {"s": DragonQuest.SEALED, "lit": 1, "egg": 0, "order": sim.dragon.order}
+	var site := DragonSiteView.new()
+	root.add_child(site)
+	site.setup(_data, client)
+	client.dragon_news.emit("echo", {"k": sim.dragon.order[0], "ok": true, "n": 1, "pos": Vector3.ZERO})
+	site._process(0.1)
+	_check(site._crystals[sim.dragon.order[0]].visible and not site._crystals[sim.dragon.order[1]].visible, "le cristal de l'écho juste ne s'allume pas")
+	_check(site._figures.all(func(n: Node3D) -> bool: return n.visible), "la stèle ne montre pas les trois bêtes")
+	_check(site._figures[0].mesh == site._statues[sim.dragon.order[0]].mesh, "la stèle ne montre pas le bon ordre")
+	_check(is_instance_valid(site._wall), "rien ne barre la porte close chez le joueur")
+	client.dragon = {"s": DragonQuest.OPEN, "lit": 3, "egg": 1}
+	site._process(0.1)
+	_check(site._open and site._egg.visible, "la porte reste close à l'écran, ou l'œuf a disparu")
+	sim.dragon.hatch(sim)
+	var info: Dictionary = sim.dragon.mark(sim, f.pos).c
+	client.dragon = {"s": DragonQuest.AWAKE, "lit": 3, "egg": 3, "c": info}
+	client.creatures = {info.id: info}
+	site._process(0.1)
+	_check(not site._egg.visible and site._shell.visible and site._storm.emitting, "l'œuf brisé ou la tourmente ne se voient pas")
+	var views := CreaturesView.new()
+	root.add_child(views)
+	views.setup(client)
+	views._process(0.1)
+	var view: Node3D = views._views.get(info.id)
+	_check(view is DragonView, "le dragon n'a pas sa vue")
+	if view is DragonView:
+		for step in 20:
+			view._process(0.1)
+		_check(float(view._pose.flap) > 0.9, "en vol, il ne bat pas des ailes")
+		info.aloft = false
+		for key: String in Catalog.KINDS[DragonCatalog.KIND].moves:
+			var zones := BossMoves.zones_for(sim, sim.dragon.beast, Moves.MOVES[key], f, Vector2(1, 0))
+			client.boss_warned.emit(info.id, key, zones, float(Moves.MOVES[key].windup))
+			for step in 40:
+				view.apply(info)
+				view._process(0.1)
+				if key == "dragon_breath" and step == roundi(float(Moves.MOVES[key].windup) / 0.1) + 2:
+					_check(view._mist.emitting, "le souffle ne se voit pas")
+			_check(view._gesture == "", "%s : le geste ne finit pas" % key)
+		_check(absf(float(view._pose.twist)) < 0.2 and float(view._pose.flap) < 0.1, "il ne revient pas à son attitude de repos")
+		client.creature_slain.emit(info.id, 1, info.kind)
+		_check(view.dying, "il ne meurt pas à l'écran")
+		view._process(0.1)
+	site.queue_free()
+	views.queue_free()

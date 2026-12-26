@@ -215,6 +215,17 @@ const KINDS := {
 			"figure": "knight",
 			"drops": [["shield", "", 3, 1.0], ["armor", "", 3, 1.0], ["potion", "", 1, 1.0]]},
 
+	# Le Dragon de brume, boss caché (world/dragon_catalog.gd) : il n'existe qu'une fois son
+	# œuf brisé (game/dragon_quest.gd). view : sa vue à part (creatures_view.gd). din : faux,
+	# les bots n'accourent pas à son combat. wingspan : pour l'affichage.
+	"mist_dragon": {"name": "le Dragon de brume", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
+			"fallen": "Le Dragon de brume est tombé !",
+			"moves": ["dragon_breath", "dragon_bite", "dragon_tail", "dragon_pounce", "dragon_rain", "dragon_slam"],
+			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,
+			"leash": 34.0, "pursuit": 70.0, "arena": 17.0, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
+			"reset": 40.0, "fierce": true, "still": true,
+			"drops": [["weapon", "frost_blade", 0, 1.0], ["potion", "", 2, 1.0], ["armor", "", 3, 1.0]]},
+
 	# Le convoi (convoy.gd) : sa charrette et ses gardes, en plus, le temps de l'événement.
 	"cart": {"name": "la charrette du convoi", "temper": "tame", "convoy": true, "driven": true,
 			"cart": true, "hp": 320.0, "pace": 1.0, "notice": 0.0, "roam": 0.0, "leash": 0.0,

@@ -25,7 +25,7 @@ const LandingRules := preload("res://src/game/landing_rules.gd")
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
-const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield", "convoy", "revived"]
+const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield", "convoy", "revived", "dragon_cry"]
 const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused", "warded", "convoy_crime", "ritual_begin", "ritual_broken"]
 
 var sim: MatchSim
@@ -218,6 +218,9 @@ func _concerns(e: Dictionary, f: Fighter) -> bool:
 		return true
 	var pos: Vector3
 	var hearing := Rules.SEE_FIGHTERS
+	if e.has("reach"): # ce qui s'entend d'un lieu, jusqu'à cette distance
+		var from := _viewpoint(f)
+		return Vector2(e.pos.x - from.x, e.pos.z - from.z).length() <= float(e.reach)
 	match e.t:
 		"din": # un combat de boss s'entend de loin
 			pos = e.pos
@@ -309,7 +312,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"chest_near": sim.chests.prompt(sim, f),
 			"trade": Trading.offer(sim, f), "crown": sim.crown.has(f.id),
 			"souls": sim.revival.souls(sim, f), "church": sim.revival.state(sim, f),
-			"ritual": sim.revival.left(f.id)}
+			"ritual": sim.revival.left(f.id), "chill": maxf(f.chill_until - sim.time, 0.0)}
 	if f.tune >= 0:
 		me["air"] = f.tune
 		me["air_t"] = f.tune_since
@@ -334,7 +337,8 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"creatures": beasts,
 			"allies": _allies(f), "rituals": sim.revival.marks(sim, eye), "wear": sim.tracks.clock,
 			"convoy": sim.population.convoy.mark(),
-			"crowns": crowns, "pings": sim.pings.of_team(sim, f.team)}
+			"crowns": crowns, "pings": sim.pings.of_team(sim, f.team),
+			"dragon": sim.dragon.mark(sim, eye)}
 
 
 ## Message d'un joueur : types et valeurs vérifiés, tout le reste est ignoré.

@@ -23,10 +23,12 @@ const MatchSettings := preload("res://src/game/match_settings.gd")
 const Revival := preload("res://src/game/revival.gd")
 const ReviveRules := preload("res://src/game/revive_rules.gd")
 const LandingRules := preload("res://src/game/landing_rules.gd")
+const DragonQuest := preload("res://src/game/dragon_quest.gd")
 
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
 const CHEST := 1.0           ## hauteur de la ligne de vue en mêlée
+const WIDEST := 2.0          ## plus grand rayon de corps (Fighter.girth) cherché autour d'un coup
 const CLAIM_AIR := 2.0     ## hauteur qu'un saut peut gagner, avec de la marge
 const CLAIM_SLACK := 1.15   ## tolérance sur la vitesse des humains
 const CLAIM_MARGIN := 1.0
@@ -72,6 +74,7 @@ var tracks := Tracks.new()
 var crown := Crown.new()
 var pings := Pings.new() ## repères d'équipe
 var revival := Revival.new()
+var dragon := DragonQuest.new() ## le boss caché de la montagne
 var loot: Dictionary = {}
 var winner_id := 0
 var winner_team := -1
@@ -166,6 +169,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	CaveLoot.fill(self, match_seed, reach)
 	chests.setup(self)
 	population.setup(self, match_seed, reach)
+	dragon.setup(self)
 	_update_awake()
 
 
@@ -351,6 +355,7 @@ func step() -> void:
 		f.intent.lower = false
 	for k in turns.size():
 		_recover(turns[k], spans[k])
+	dragon.step(self)
 	BossMoves.step(self)
 	_move_arrows()
 	for k in turns.size():
@@ -669,7 +674,9 @@ func _move(f: Fighter, dt: float) -> void:
 		_pay_run(f, sprint, hp, dt)
 		if sprint:
 			_ran_until[f.id] = tick + roundi(CLAIM_BANK / Rules.TICK)
-		rate *= CLAIM_SLACK
+		if time < f.chill_until and f.mount == null:
+			rate *= Rules.CHILL_PACE
+		rate = (rate + dragon.run_bonus(self, f)) * CLAIM_SLACK
 		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,
 				CLAIM_MARGIN + rate * CLAIM_BANK)
 	else:
@@ -689,6 +696,8 @@ func _move(f: Fighter, dt: float) -> void:
 					speed *= float(f.tempo.get("move", 1.0))
 				if f.charge >= 0.0:
 					speed = minf(speed, Rules.CHARGE.speed)
+				if time < f.chill_until:
+					speed *= Rules.CHILL_PACE
 			var step := dir * speed * (minf(dt, f.roll_left) if rolling else dt)
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir (vérifié
 			# seulement quand le pas est refusé : c'est rare).
@@ -711,6 +720,7 @@ func _move(f: Fighter, dt: float) -> void:
 			to.y = ground.walk_y(f.pos, to)
 			if not _barred(f, to):
 				f.pos = to
+		dragon.carry(self, f, dt)
 	var moved := Vector2(f.pos.x - before.x, f.pos.z - before.z)
 	f.speed = moved.length() / dt
 	if fighter:
@@ -926,6 +936,7 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	# On n'entre pas dans la roche d'une montagne ; qui s'y trouve déjà peut bouger et sortir.
 	if ok and Massif.is_wall(data, claim):
 		ok = Massif.is_wall(data, f.pos)
+	ok = ok and dragon.claim_ok(self, f, claim)
 	if ok:
 		if claim.y - maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
 				or ground.homes.on_solid(claim, CLAIM_STANDING):
@@ -1087,9 +1098,10 @@ func _impact(f: Fighter) -> void:
 	var flat := Vector2(aim.x, aim.z)
 	if flat.length_squared() < 0.0001:
 		flat = Vector2(0, -1).rotated(-f.heading)
+	dragon.struck(self, f, flat, stats.range, stats.angle)
 	var best: Fighter = null
 	var best_dist: float = stats.range + 0.001
-	for other in _targets(f, f.pos, best_dist + 1.0):
+	for other in _targets(f, f.pos, best_dist + WIDEST):
 		if other == f or other.rolling_safe():
 			continue
 		var to := Vector2(other.pos.x - f.pos.x, other.pos.z - f.pos.z)
@@ -1396,6 +1408,9 @@ func _resolve(hp_before: Dictionary) -> void:
 			if taker.alive and taker.hp > 0.0 and taker.kind == "":
 				taker.hp = minf(taker.hp + leech, Rules.MAX_HP)
 		f.hp -= d.amount
+		var chill: float = Rules.cause(d.cause).get("chill", 0.0)
+		if chill > 0.0:
+			f.chill_until = maxf(f.chill_until, time + chill)
 		if d.by != 0: # un coup reçu interrompt le soin ; la brume non
 			f.last_hurt_by = d.by
 			f.last_hurt_time = time

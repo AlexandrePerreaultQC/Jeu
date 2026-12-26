@@ -67,6 +67,7 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	client.bell_rung.connect(func(pos: Vector3) -> void: _sounds.play(Catalog.EVENTS.bell, pos))
 	client.boss_din.connect(func(_id: int, pos: Vector3, kind: String) -> void:
 		_sounds.play(Catalog.BOSS_SOUNDS.get(kind, ""), pos))
+	client.dragon_news.connect(_on_dragon_news)
 
 
 func _process(delta: float) -> void:
@@ -417,6 +418,18 @@ func _on_chest(id: int, _chest: int) -> void:
 
 func _on_traded() -> void:
 	_sounds.play_own(Catalog.EVENTS.trade)
+
+
+## L'énigme, la porte, l'œuf et les cris du Dragon de brume. Un écho faux ne chante pas.
+func _on_dragon_news(what: String, info: Dictionary) -> void:
+	var sound: String = Catalog.DRAGON_SOUNDS.get(what, "")
+	if what == "echo" and not info.ok:
+		return
+	if float(Catalog.SOUNDS[sound].range) <= 0.0:
+		_sounds.play_own(sound)
+	else:
+		# Chaque statue a sa note : la mélodie des trois échos se retient.
+		_sounds.play(sound, info.pos, 1.0, 1.0, pow(Catalog.ECHO_STEP, float(info.k)) if what == "echo" else 1.0)
 
 
 func _on_gates() -> void:

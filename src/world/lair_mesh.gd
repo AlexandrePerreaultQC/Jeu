@@ -3,11 +3,13 @@ extends RefCounted
 ## remplit sa boîte de collision ; les pointes et surplombs sont au-dessus des têtes.
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const Surface := preload("res://src/view/surface_settings.gd")
 
-const ROCK := Color(0.36, 0.34, 0.33)
+# L'alpha dit la matière : de la pierre, pas des planches (surface_settings.gd).
+const ROCK := Color(0.36, 0.34, 0.33, Surface.STONE)
 const MOSS := Color(0.27, 0.34, 0.20)
-const STONE := Color(0.55, 0.55, 0.58)
-const RUIN := Color(0.42, 0.40, 0.42)
+const STONE := Color(0.55, 0.55, 0.58, Surface.STONE)
+const RUIN := Color(0.42, 0.40, 0.42, Surface.STONE)
 const RUNE := Color(0.45, 0.85, 1.0)
 
 

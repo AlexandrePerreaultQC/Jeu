@@ -28,9 +28,18 @@ const PingRules := preload("res://src/game/ping_rules.gd")
 const CONVOY_NEWS := {"start": "Un convoi richement chargé prend la route : voir la carte",
 		"arrived": "Le convoi est arrivé à bon port", "lost": "La brume a englouti le convoi",
 		"looted": "Le convoi est tombé : son chargement est à terre"}
+## Le boss caché (MatchClient.dragon_news) : nouvelle -> [texte, grande annonce ?].
+const DRAGON_NEWS := {"echo_wake": ["L'écho se brise : quelque chose s'éveille sous la pierre", false],
+		"dragon_gate": ["La glace se fend : le sentier de la montagne est ouvert", true],
+		"egg": ["La coquille se fissure…", false],
+		"dragon_cry": ["Un cri déchire le ciel : le Dragon de brume s'est éveillé sur la montagne !", true]}
+const ECHO_NEWS := "Un écho répond : %d sur %d"
+const ICE_HINT := "Verglas : accroupissez-vous pour ne pas glisser"
+const ICE_HINT_EVERY := 6.0
 const Controls := preload("res://src/player/controls.gd")
 const Interaction := preload("res://src/player/interaction.gd")
 const Language := preload("res://src/text/language.gd")
+const DragonCatalog := preload("res://src/world/dragon_catalog.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
 const DROP_MARKS := {30: 7.0, 50: 5.0}
@@ -131,6 +140,7 @@ var replay_hint := "{restart} : rejouer" ## à l'écran de fin (en réseau : la 
 var _controls_seen := -1 ## Controls.revision du texte d'aide affiché
 var extra_choices: Array = [] ## à l'écran de fin, après les modes : des [clé, nom]
 var _din_told := -INF
+var _slip_told := -INF
 var training := false   ## entraînement : ni aide des touches, ni compteurs de partie
 var show_results := false ## mort et spectateur : l'écran de fin est demandé
 var records_text := ""    ## records personnels, hors ligne (records.gd)
@@ -239,6 +249,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
 		client.crime_seen.connect(_on_crime)
 		client.creature_slain.connect(_on_creature_slain)
+		client.dragon_news.connect(_on_dragon_news)
 		client.boss_din.connect(_on_din)
 		client.forgiven.connect(func() -> void: _announce("Les gardes vous ont oublié", GOLD))
 		client.headshot.connect(_on_headshot)
@@ -807,6 +818,22 @@ func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
 	if text != "":
 		_announce(text, GOLD)
 		_show_banner(text)
+
+
+func _on_dragon_news(what: String, info: Dictionary) -> void:
+	if what == "echo" and info.ok and int(info.n) < DragonCatalog.ECHOES.size():
+		_announce(Language.t(ECHO_NEWS) % [info.n, DragonCatalog.ECHOES.size()], GOLD)
+	if DRAGON_NEWS.has(what):
+		_announce(DRAGON_NEWS[what][0], GOLD)
+		if DRAGON_NEWS[what][1]:
+			_show_banner(DRAGON_NEWS[what][0])
+
+
+## Le joueur glisse sur le verglas de la montagne (main.gd le dit) : un conseil, de temps en temps.
+func tell_slip() -> void:
+	if _client.time - _slip_told >= ICE_HINT_EVERY:
+		_slip_told = _client.time
+		_call(ICE_HINT, DANGER)
 
 
 ## Un combat de boss au loin : où aller pour s'en mêler.

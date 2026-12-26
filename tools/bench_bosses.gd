@@ -1,7 +1,7 @@
 extends SceneTree
 ## Cadence des mini-boss et durée d'un combat contre un joueur simulé qui lit les annonces
 ## (épée, armure 3, bouclier 2, île 1).
-## godot --headless --path . -s tools/bench_bosses.gd -- troll|sorcerer|cursed_knight
+## godot --headless --path . -s tools/bench_bosses.gd -- troll|sorcerer|cursed_knight|mist_dragon
 const Gen := preload("res://src/world/island_generator.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
@@ -55,12 +55,21 @@ func _fight(kind: String, s: int, real: bool) -> Dictionary:
 			c.alive = false
 			c.span_ticks = 0
 	sim.population._cells.clear()
-	sim.population._cells[boss.cell] = [boss]
 	sim.tick = roundi(100.0 / Rules.TICK)
 	sim.time = 100.0
+	var turn := 0.0
+	var home: Vector2
+	if boss == null: # le boss caché : il arrive du ciel une fois son œuf brisé
+		sim.dragon.hatch(sim)
+		boss = sim.dragon.beast
+		home = data.dragon.pos
+	else:
+		sim.population._cells[boss.cell] = [boss]
+		turn = data.lairs[sim.population.bosses.find(boss)].rot
+		home = Vector2(boss.pos.x, boss.pos.z)
 	var f = sim.fighters[0]
 	f.human = false
-	var p := Vector2(boss.pos.x, boss.pos.z) + Vector2.from_angle(data.lairs[sim.population.bosses.find(boss)].rot + s * 0.1) * 6.0
+	var p := home + Vector2.from_angle(turn + s * 0.1) * 6.0
 	f.pos = Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)
 	f.weapons[0] = "sword"
 	f.active_slot = 0

@@ -15,6 +15,7 @@ const Controls := preload("res://src/player/controls.gd")
 const Pad := preload("res://src/player/pad_rules.gd")
 const Interaction := preload("res://src/player/interaction.gd")
 const PingRules := preload("res://src/game/ping_rules.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 
 ## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
 signal ping_requested(pos: Vector3)
@@ -85,6 +86,7 @@ var _mount_hold := 0.0      ## voir Interaction.MOUNT_HOLD
 
 var flying := false
 var swimming := false
+var slipping := false      ## le verglas m'emporte en ce moment
 var heading := 0.0 ## rotation Y du personnage ; l'avant est -Z
 var rescue_count := 0
 
@@ -595,6 +597,8 @@ func _walk_or_swim(delta: float) -> void:
 	swimming = data != null and p.y <= SWIM_Y + 0.15 and data.height_at(p.x, p.z) < SWIM_Y
 	var flat := Vector3(move_dir.x, 0.0, move_dir.z).limit_length(1.0)
 	var speed := _ground_speed()
+	if combat.get("chill", 0.0) > 0.0 and ride.is_empty(): # gelé : le serveur juge de même
+		speed *= Rules.CHILL_PACE
 	if swimming:
 		speed = minf(SWIM_RUN_SPEED if _may_run() else SWIM_SPEED, speed)
 	if _roll_left > 0.0:
@@ -609,6 +613,10 @@ func _walk_or_swim(delta: float) -> void:
 	elif _camera != null and ride.is_empty() and flat != Vector3.ZERO: # reculer est plus lent
 		speed *= Rules.pace_factor(flat, aim_direction())
 	var pace := Vector2(flat.x, flat.z) * speed
+	if data != null: # le verglas de la montagne emporte qui s'y tient debout
+		var slip := DragonPlan.slide(data, p, crouching)
+		slipping = slip != Vector3.ZERO
+		pace += Vector2(slip.x, slip.z)
 	if not ride.is_empty(): # une monture a de l'élan
 		pace = Vector2(velocity.x, velocity.z).move_toward(pace, float(ride.grip) * delta)
 	velocity.x = pace.x

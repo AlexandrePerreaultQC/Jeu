@@ -195,6 +195,11 @@ const WEAPONS := {
 	"leech_blade": {"name": "Lame-sangsue", "damage": 23.0, "range": 2.3, "cooldown": 0.7, "angle": 50.0,
 			"speed": 0.0, "strike": "slash", "hands": 1, "windup": 0.25, "cost": 13.0, "crush": 0.8, "leak": 0.45,
 			"value": 4.4, "tier": 3, "middle": -0.4, "blade": true, "leech": 6.0},
+	# Lame du Dragon de brume. « chill » : secondes pendant lesquelles la victime d'un coup qui
+	# blesse est ralentie (CHILL_PACE).
+	"frost_blade": {"name": "Lame de givre", "damage": 33.0, "range": 2.6, "cooldown": 0.75, "angle": 55.0,
+			"speed": 0.0, "strike": "slash", "hands": 1, "windup": 0.25, "cost": 14.0, "crush": 1.2, "leak": 0.4,
+			"value": 4.6, "tier": 3, "middle": -0.5, "blade": true, "chill": 2.5},
 	# « instrument » : se porte, se jette et se ramasse comme une arme, mais ne frappe, ne
 	# garde et ne pare rien ; le clic gauche joue un air (music.gd). « plays » : son
 	# répertoire dans tunes.gd. Qui décide si un combattant est armé doit l'écarter avec
@@ -230,7 +235,14 @@ const ATTACKS := {
 	"whirl": {"name": "Tourbillon du chevalier", "damage": 32.0, "speed": 0.0, "crush": 1.5},
 	"cleave": {"name": "Taille du chevalier", "damage": 36.0, "speed": 0.0, "crush": 1.4},
 	"javelin": {"name": "Javelot du chevalier", "damage": 30.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"frost_breath": {"name": "Souffle de brume glacée", "damage": 34.0, "speed": 0.0, "crush": 1.0, "unblockable": true, "chill": 4.0},
+	"frost_shard": {"name": "Pluie de givre", "damage": 22.0, "speed": 0.0, "crush": 1.0, "unblockable": true, "chill": 2.5},
+	"dragon_bite": {"name": "Morsure du dragon", "damage": 38.0, "speed": 0.0, "crush": 2.0},
+	"dragon_tail": {"name": "Queue du dragon", "damage": 28.0, "speed": 0.0, "crush": 2.2},
+	"dragon_slam": {"name": "Atterrissage du dragon", "damage": 40.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
+	"dragon_pounce": {"name": "Bond du dragon", "damage": 36.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
 }
+const CHILL_PACE := 0.55 ## gelé (« chill » d'une arme ou d'une attaque) : facteur de vitesse
 
 ## Clés : -1 près d'un départ, 1 à 3 niveau du village, 4 salle du trône.
 ## « supplies » : poids de chaque objet de soin quand le tirage donne un soin.
