@@ -562,7 +562,7 @@ func _flush_fine(menu: Dictionary, side: float, reach: float) -> void:
 		for i in mb.verts.size():
 			mb.verts[i] -= centre
 		var node := MeshInstance3D.new()
-		node.mesh = mb.mesh(_solid)
+		node.mesh = mb.mesh(_built)
 		node.position = centre
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end = reach
@@ -741,7 +741,7 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 ## Un couvercle à part, pour pouvoir le relever.
 func _add_lid(chunk: Dictionary, hinge: Transform3D, box: AABB, reach: float) -> void:
 	var node := MeshInstance3D.new()
-	node.mesh = HomeMesh.chest_lid(box, _solid)
+	node.mesh = HomeMesh.chest_lid(box, _built)
 	node.transform = hinge
 	node.visibility_range_end = reach
 	chunk.node.add_child(node)

@@ -9,6 +9,10 @@ const TILES := 0.25
 const STONE := 0.5
 const PLANKS := 0.75
 
+## Matière de l'habillage des maisons, par « facade » et par « cover » de HomeCatalog.
+const FACADES := {"boards": PLANKS, "logs": PLANKS, "timber": PLASTER, "ashlar": PLASTER}
+const COVERS := {"thatch": PLANKS, "shingle": PLANKS, "tiles": TILES, "slate": TILES}
+
 ## Largeur d'une image peinte sur les murs et toits, en mètres. Noms : ceux de built.gdshader.
 const BUILT := {"plank_span": 1.36, "stone_span": 3.6, "tile_span": 3.0, "plaster_span": 2.8}
 

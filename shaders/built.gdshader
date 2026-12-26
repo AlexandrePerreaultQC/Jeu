@@ -8,6 +8,7 @@ uniform sampler2D stone : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tiles : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D plaster : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float hue = 0.9; // part des écarts de couleur de la photo
 uniform vec3 mood = vec3(0.94, 0.88, 0.76);
 // Largeur d'une image, en mètres.
 uniform float plank_span;
@@ -51,6 +52,8 @@ void fragment() {
 	// Salissures : coulures et boue, qui cassent les grands aplats.
 	float stain = texture(dirt, at / 7.0).r;
 	color *= mood * (0.40 + 1.20 * grain) * mix(0.86, 1.08, stain);
+	float warm = (skin.a - 0.5) * hue; // points plus chauds ou plus froids de la photo
+	color *= vec3(1.0 + warm, 1.0, 1.0 - warm);
 	float grey = dot(color, vec3(0.3, 0.59, 0.11));
 	color = mix(vec3(grey), color, 0.92);
 	if (!OUTPUT_IS_SRGB) {

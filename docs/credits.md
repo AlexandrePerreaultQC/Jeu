@@ -2,8 +2,8 @@
 
 ## Dans le dépôt
 
-Aucune ressource externe : ni image, ni modèle 3D, ni police, ni enregistrement sonore
-(vérifié sur la liste des fichiers suivis : scripts, scène, shaders, réglages et textes).
+Aucun modèle 3D ni police externe. Les seules images externes sont les photos de matières
+notées plus bas (« Photos de matières »), toutes en domaine public.
 Le seul fichier de son, `assets/music/intro.ogg`, sort de notre propre programme (ci-dessous).
 
 - **Formes et textures** : maillages construits par le code (`src/world/`, `src/view/`),
@@ -28,8 +28,21 @@ Le seul fichier de son, `assets/music/intro.ogg`, sort de notre propre programme
 
 ## Modèles et textures
 
-`assets/style/` et `assets/decor/` : modèles et textures créés par code pour ce projet (`tools/blender/`), sans
-ressource externe. Blender sert seulement d'outil.
+`assets/style/` et `assets/decor/` : modèles créés par code pour ce projet
+(`tools/blender/`). Blender sert seulement d'outil. Les textures sont peintes par code, sauf
+les huit ci-dessous.
+
+### Photos de matières
+
+`herbe_sol`, `terre`, `roche`, `pierre`, `bois`, `enduit`, `tuiles` et `ecorce`
+(`assets/style/*.png`, `assets/decor/images/*.res`) sont préparées par `tools/blender/photos.py`
+à partir de photos retouchées par nous.
+
+- **Œuvre** : « 50 free textures 5 - with normalmaps », par **rubberduck**
+- **Source** : https://opengameart.org/content/50-free-textures-5-with-normalmaps
+- **Licence** : CC0 1.0 (domaine public), indiquée sur la page de la source, consultée le
+  26 décembre 2026 : https://creativecommons.org/publicdomain/zero/1.0/
+- **Photos utilisées** : 209, 217, 219, 220, 232, 233, 234 et 237
 
 ## Ajouter une ressource
 

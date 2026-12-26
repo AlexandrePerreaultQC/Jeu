@@ -1,6 +1,6 @@
 # Modèles peints (Blender)
 
-Tous les modèles et toutes les textures sont créés par code dans `tools/blender/`, sans ressource externe. Ambiance de fantastique rustique (formes simples, peinture à gros grain, lumière chaude) avec une identité propre : ne reprendre aucun personnage, symbole, texture ou silhouette d'un autre jeu.
+Tous les modèles sont créés par code dans `tools/blender/`. Les textures aussi, sauf huit matières (sol, murs, toits, écorce) tirées de photos en domaine public : `photos.py`, sources dans [credits.md](credits.md). Ambiance de fantastique rustique (formes simples, peinture à gros grain, lumière chaude) avec une identité propre : ne reprendre aucun personnage, symbole, texture ou silhouette d'un autre jeu.
 
 ## Refaire
 
@@ -10,6 +10,7 @@ Tous les modèles et toutes les textures sont créés par code dans `tools/blend
 
 | Script | Contenu | Montage dans le jeu |
 |---|---|---|
+| `photos.py` | photos de matières (à lancer après `textures.py`, dont il remplace huit images), puis `graver.gd` | `src/view/decor.gd` |
 | `nature.py`, `textures.py` | arbres, buissons, rochers, images du sol et des murs | `src/view/decor.gd` |
 | `corps.py` | corps en pièces articulées (buste, bassin, bras, avant-bras, cuisse, tibia, pied, poings), vêtements, tête | `src/view/body_parts.gd`, `body_rig.gd` |
 | `equipement.py` | armures, bottes, coiffures, tenues de métier | `body_parts.gd` (`ARMOR`, `BOOTS`), `resident_view.gd` (`HATS`, `TRADES`) |

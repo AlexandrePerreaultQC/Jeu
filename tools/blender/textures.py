@@ -1,6 +1,7 @@
 """Textures peintes par code, sans raccord. python textures.py <dossier>
 Sols et murs : la clarté est dans le rouge (autour du milieu : le jeu garde ses couleurs), le
-relief dans le vert et le bleu (pente en x et en y). Feuillages : images découpées."""
+relief dans le vert et le bleu (pente en x et en y). Feuillages : images découpées.
+Lancer photos.py ensuite : il remplace les sols, les murs et l'écorce par de vraies photos."""
 import math, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
