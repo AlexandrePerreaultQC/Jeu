@@ -330,6 +330,7 @@ func _test_screen() -> void:
 	screen.buttons[6].pressed.emit()
 	step.call()
 	await process_frame
+	await process_frame # l'écran s'affiche à l'image suivante
 	_check(client.landing.mine == 6 and screen.active() and screen.buttons[6].is_visible_in_tree(),
 			"bouton de plage")
 	_land(server)
