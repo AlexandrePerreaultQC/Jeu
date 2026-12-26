@@ -4,6 +4,7 @@ extends "res://src/view/fighter_view.gd"
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
+const WorkView := preload("res://src/view/work_view.gd")
 
 const STRAW := Color(0.88, 0.74, 0.40)
 const HAIR := Color(0.27, 0.17, 0.10)
@@ -49,6 +50,11 @@ var _turn := 0.0            ## écart actuel du corps au cap
 var _head_turn := 0.0
 var _lift := 0.0            ## debout sur une estrade
 var _sleeping := false      ## couché sur le dos
+var _work := ""             ## poste où il travaille (world/work_spots.gd), ou rien
+var _work_yaw := 0.0
+var _work_clock := 0.0
+var _work_left := 0.0       ## sans rappel, il lâche l'outil
+var _tool: MeshInstance3D
 
 
 func setup(info: Dictionary) -> void:
@@ -88,11 +94,72 @@ func look_toward(point: Vector3) -> void:
 	_gaze_left = GAZE_SECONDS
 
 
+## work_view.gd : il est à son poste, tourné vers son ouvrage.
+func work(place: String, yaw: float, clock: float) -> void:
+	_work = place
+	_work_yaw = yaw
+	_work_clock = clock
+	_work_left = GAZE_SECONDS
+
+
+func working() -> bool:
+	return _work_left > 0.0 and not dying and not _sleeping
+
+
+## Le marteau qui monte et retombe, ou la canne tenue à deux mains, posés sur la pose.
+func _animate(delta: float) -> void:
+	super._animate(delta)
+	_work_left -= delta
+	var busy := working()
+	if busy and _tool == null:
+		_tool = MeshInstance3D.new()
+		_tool.mesh = _tool_mesh(_work)
+		_rig.hand.add_child(_tool)
+	if _tool != null:
+		_tool.visible = busy
+	if not busy:
+		return
+	_weapon_node.visible = false
+	if _work == "forge":
+		# Lever lent, frappe sèche.
+		var beat := fposmod(_work_clock / WorkView.BEAT, 1.0)
+		var up := smoothstep(0.0, WorkView.IMPACT - 0.14, beat) if beat < WorkView.IMPACT - 0.14 \
+				else 1.0 - smoothstep(WorkView.IMPACT - 0.14, WorkView.IMPACT, beat)
+		_pose.hands[1] = Vector3(0.22, 1.02, -0.50).lerp(Vector3(0.38, 1.55, -0.12), up)
+		_pose.hands[0] = Vector3(-0.16, 1.0, -0.46)
+		_pose.weapon = Basis(Vector3.RIGHT, lerpf(-0.25, 1.35, up))
+		_pose.chest.x -= lerpf(0.24, 0.05, up)
+	else:
+		var bob := sin(_work_clock * 1.3)
+		_pose.hands[1] = Vector3(0.18, 1.12 + 0.02 * bob, -0.38)
+		_pose.hands[0] = Vector3(-0.02, 0.98, -0.26)
+		_pose.weapon = Basis(Vector3.RIGHT, 0.32 + 0.04 * bob)
+		_pose.chest.x -= 0.08
+	_pose.fist_axis = _pose.weapon * Vector3.FORWARD
+	_pose.grip_k = 0.0
+	_rig.pose(_pose)
+
+
+static func _tool_mesh(place: String) -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	var id := Transform3D.IDENTITY
+	var wood := Color(0.40, 0.27, 0.15)
+	if place == "forge":
+		mb.box(id, Vector3(-0.022, -0.022, -0.36), Vector3(0.022, 0.022, 0.08), wood)
+		mb.box(id, Vector3(-0.055, -0.09, -0.46), Vector3(0.055, 0.09, -0.34), Color(0.24, 0.25, 0.28))
+	else:
+		mb.box(id, Vector3(-0.018, -0.018, -2.3), Vector3(0.018, 0.018, 0.25), wood)
+		mb.box(id, Vector3(-0.004, -1.9, -2.3), Vector3(0.004, 0.0, -2.292), Color(0.85, 0.86, 0.88))
+	return mb.mesh(LootView.material())
+
+
 func _turn_to_gaze(delta: float) -> void:
 	var want := 0.0
 	var head_want := 0.0
 	_gaze_left -= delta
-	if _gaze_left > 0.0 and _speed < 0.3 and not dying and not _sleeping:
+	if working():
+		want = angle_difference(rotation.y, _work_yaw)
+	elif _gaze_left > 0.0 and _speed < 0.3 and not dying and not _sleeping:
 		var to := _gaze - position
 		if Vector2(to.x, to.z).length() > 0.2:
 			var off := angle_difference(rotation.y, atan2(-to.x, -to.z))

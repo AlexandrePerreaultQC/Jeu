@@ -14,7 +14,26 @@ la partie ni sur le réseau (`src/view/wildlife_view.gd`).
   la pluie. Les maisons abandonnées ne sont connues que du serveur : certaines fument aussi.
 - **Papillons** de jour dans les hautes herbes, **lucioles** la nuit près des buissons et des
   rivières ; ni les uns ni les autres sous la pluie.
+- **Poissons** sur les hauts-fonds et dans les rivières : ils filent quand on approche, et
+  l'un saute de temps en temps (`FISH`).
+- **Fanion** au vent sur le campanile de chaque village ; herbes, arbres et linge bougent avec
+  le même vent.
+- **Feux de camp** : une mince fumée même éteints (`EMBERS`).
+- **Pluie** : le sol s'assombrit, des flaques se forment sur le plat, puis sèche en une minute
+  (`WETTING`, `DRYING` dans `src/view/ambience.gd`).
 - Les lieux ne dépendent que du numéro de l'île ; les mouvements sont propres à chaque écran.
+
+## Métiers, volets et traces
+
+- **Forgeron et pêcheur** : des villageois ordinaires à un poste (`src/world/work_spots.gd`,
+  `JOBS` dans `src/creatures/routine_catalog.gd`). Outils et gestes : `src/view/work_view.gd`,
+  `resident_view.gd` ; son `anvil`.
+- **Volets** : un combat à 30 m les rabat à demi pendant 25 s (`src/view/shutters_view.gd`).
+  À demi seulement, pour ne cacher personne.
+- **Herbe couchée** : un pas dans les hautes herbes couche des brins (`CRUSHED`,
+  `src/view/tracks_view.gd`).
+- **Chats** près des maisons (`village_life_catalog.gd`).
+- Marché le matin et repas vers 12 h 45 : `DAYS` dans `routine_catalog.gd`.
 
 ## Où changer quoi
 
@@ -29,7 +48,8 @@ la partie ni sur le réseau (`src/view/wildlife_view.gd`).
 Le niveau léger coupe papillons et lucioles, dessine la moitié des oiseaux de chaque groupe
 et moins loin, et moins de cheminées. Les envols sont les mêmes.
 
-Images : `tools/capture_wildlife.gd`. Essais : `tests/wildlife_test.gd`.
+Images : `tools/capture_wildlife.gd`, `tools/capture_life.gd`. Essais : `tests/wildlife_test.gd`,
+`tests/life_test.gd`.
 
 ## Cours des villages
 

@@ -154,6 +154,11 @@ func flush(pos: Vector3, _kind := "") -> void:
 	player.play(Catalog.EVENTS.takeoff, pos)
 
 
+## Un coup de marteau à l'enclume (work_view.gd).
+func anvil(pos: Vector3) -> void:
+	player.play(Catalog.EVENTS.anvil, pos)
+
+
 ## La sélection change sur l'écran de départ (main_menu.gd).
 func hover() -> void:
 	player.play_own(Catalog.EVENTS.hover)
