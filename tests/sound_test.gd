@@ -146,8 +146,31 @@ func _test_library() -> void:
 					_check(absf(x[0]) < 0.05 and absf(x[-1]) < 0.02, "%s : clic au début ou à la fin" % name)
 	print("sons en mémoire : %.1f Mo" % (bytes / 1048576.0))
 	for name: String in ["step_grass", "wolf_cry", "forge", "talk"]:
-		var again := Synth.stream(Catalog.recipe(name, 0), name, 0)
-		_check(again.data == (_library.get_variants(name)[0] as AudioStreamWAV).data, "%s : pas reproductible" % name)
+		var recipe := Catalog.recipe(name, 0)
+		_check(Synth.stream(recipe, name, 0).data == Synth.stream(recipe, name, 0).data,
+				"%s : synthèse de repli pas reproductible" % name)
+		_check(Library.make(name, 0).data == (_library.get_variants(name)[0] as AudioStreamWAV).data,
+				"%s : pas reproductible" % name)
+	_test_files()
+
+
+## Chaque fichier d'assets/sounds sert une variante du catalogue ; sans fichier, la synthèse.
+func _test_files() -> void:
+	var expected := {}
+	for table: Dictionary in [Catalog.SOUNDS, Catalog.LOOPS]:
+		for name: String in table:
+			for k in int(table[name].get("variants", 1)):
+				expected[Library.file_path(name, k).get_file()] = true
+	var found := 0
+	for file in DirAccess.get_files_at(Library.FOLDER):
+		if file.ends_with(".wav"):
+			found += 1
+			_check(expected.has(file), "enregistrement que rien ne lit : %s" % file)
+	_check(found > 100, "enregistrements absents : %d" % found)
+	for name: String in ["step_grass", "headshot", "bow_release", "sea"]:
+		_check(FileAccess.file_exists(Library.file_path(name, 0)), "%s : enregistrement absent" % name)
+	_check(not FileAccess.file_exists(Library.file_path("talk", 0)) and Library.make("talk", 0).data.size() > 0,
+			"sans fichier, pas de repli sur la synthèse")
 
 
 ## Toutes les références du catalogue mènent à un son.

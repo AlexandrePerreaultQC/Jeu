@@ -1,10 +1,14 @@
 extends RefCounted
-## Les sons fabriqués, une seule fois : nom -> variantes (AudioStreamWAV). La synthèse
+## Les sons, préparés une seule fois : nom -> variantes (AudioStreamWAV). Un enregistrement
+## (assets/sounds/<nom>_<variante>.wav, voir docs/sons.md) passe avant la recette ; sans
+## fichier, le son est synthétisé. La préparation
 ## tourne dans un fil à part pour ne pas retarder le jeu ; tant qu'un son n'est pas prêt,
 ## il est simplement muet.
 
 const Catalog := preload("res://src/audio/sound_catalog.gd")
 const Synth := preload("res://src/audio/synth.gd")
+
+const FOLDER := "res://assets/sounds" ## enregistrements, gardés tels quels à l'export
 
 var build_msec := 0 ## durée de la dernière fabrication
 
@@ -38,7 +42,7 @@ func build() -> void:
 			for k in int(table[name].get("variants", 1)):
 				if _stop:
 					return
-				made.append(Synth.stream(Catalog.recipe(name, k), name, k))
+				made.append(make(name, k))
 			_lock.lock()
 			_sounds[name] = made
 			_lock.unlock()
@@ -51,3 +55,21 @@ func get_variants(name: String) -> Array:
 	var found: Array = _sounds.get(name, [])
 	_lock.unlock()
 	return found
+
+
+static func file_path(name: String, variant: int) -> String:
+	return "%s/%s_%d.wav" % [FOLDER, name, variant]
+
+
+## Une variante : son enregistrement, sinon sa synthèse.
+static func make(name: String, variant: int) -> AudioStreamWAV:
+	var recipe := Catalog.recipe(name, variant)
+	var path := file_path(name, variant)
+	if FileAccess.file_exists(path):
+		var sound := AudioStreamWAV.load_from_file(path, {"compress/mode": 0})
+		if sound != null:
+			if recipe.get("loop", false):
+				sound.loop_mode = AudioStreamWAV.LOOP_FORWARD
+				sound.loop_end = int(sound.data.size() / 2.0)
+			return sound
+	return Synth.stream(recipe, name, variant)
