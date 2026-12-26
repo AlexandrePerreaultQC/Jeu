@@ -19,10 +19,13 @@ const SHELTER_HOMES := 4     ## maisons proches, sous les toits desquelles il ne
 const HALL_HEIGHT := 2.3   ## lanternes de scène, au-dessus de l'estrade
 const LAMP_REACH := 70.0
 const SKY_EVERY := 0.1       ## secondes entre deux mises à jour du ciel
+const WETTING := 12.0        ## secondes d'averse pour que le sol soit trempé
+const DRYING := 50.0         ## et pour sécher ensuite
 const NEAR_EVERY := 0.25     ## et entre deux recherches des maisons proches
 
 var haze := 1.0 ## part de la brume de l'air qu'on garde : moins, vu de très haut
 var sky_now := {}            ## dernier état appliqué (Weather.at)
+var wetness := 0.0           ## sol : 0 sec, 1 trempé
 
 var _frozen := {}
 var _view: IslandView
@@ -204,6 +207,12 @@ func _apply(state: Dictionary, time: float) -> void:
 	_view.glow_material.albedo_color = Color.WHITE
 	_view.set_night(night)
 	_view.set_wind(Surface.wind_strength(state))
+	var rain: float = state.rain
+	var goal := clampf(rain * 1.6, 0.0, 1.0)
+	wetness = move_toward(wetness, goal, SKY_EVERY / (WETTING if goal > wetness else DRYING))
+	if not _frozen.is_empty():
+		wetness = goal
+	_view.set_wet(wetness)
 
 	_rain.visible = state.rain > 0.01
 	_rain_material.set_shader_parameter("strength", state.rain)

@@ -125,6 +125,13 @@ const SOUNDS := {
 				{"src": "sine", "f": 3710.0, "d": 11.0, "gain": 0.6},
 				{"src": "sine", "f": 5230.0, "d": 15.0, "gain": 0.35},
 				{"hp": 3000.0, "d": 120.0, "gain": 0.9}]},
+	# Le marteau du forgeron : un tintement mat et bref, à part du choc des lames.
+	"anvil": {"volume": -15.0, "range": 30.0, "pitch": 0.03, "variants": 2, "priority": 0, "limit": 2,
+			"len": 0.4, "peak": 0.6, "layers": [
+				{"src": "sine", "f": 980.0, "d": 14.0},
+				{"src": "sine", "f": 2630.0, "d": 22.0, "gain": 0.5},
+				{"src": "sine", "f": [160.0, 90.0], "len": 0.05, "d": 60.0, "gain": 0.6},
+				{"hp": 2500.0, "len": 0.012, "d": 300.0, "gain": 0.5}]},
 	"guard_break": {"volume": -3.0, "range": 45.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 3,
 			"len": 0.6, "peak": 0.85,
 			"layers": [
@@ -611,7 +618,7 @@ const EVENTS := {
 	"guard_break": "guard_break", "headshot": "headshot", "confirm": "hit_confirm", "stuck": "arrow_stick",
 	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
 	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
-	"click": "click", "hover": "hover", "banner": "horn", "takeoff": "wings", "bell": "bell",
+	"click": "click", "hover": "hover", "banner": "horn", "takeoff": "wings", "bell": "bell", "anvil": "anvil",
 	"land": "land", "low_health": "heartbeat", "ping": "ping",
 	"altar": "altar_hum", "power_gain": "echo_chime", "dash": "dash", "leap": "swing_heavy",
 	"sprint": "wings", "fire": "fire_cast", "boom": "fire_boom",

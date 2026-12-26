@@ -1,5 +1,5 @@
 extends Node3D
-## Poules, chiens et linge dans les cours des villages. Affichage seul : ni collision, ni
+## Poules, chiens, chats et linge dans les cours des villages. Affichage seul : ni collision, ni
 ## cible, ni message. Les places sortent du numéro de l'île, donc les mêmes chez tous ;
 ## les promenades sont propres à chaque écran. Valeurs : village_life_catalog.gd.
 
@@ -26,7 +26,7 @@ const FOOT_REACH := 30.0    ## au-delà, un bâtiment ne gêne pas
 
 var yards := PackedVector2Array()  ## places des basses-cours
 var lines: Array[Vector3] = []     ## (x, z, angle) des cordes à linge
-var animals: Array[Dictionary] = [] ## {node, dog, home, at, goal, wait}
+var animals: Array[Dictionary] = [] ## {node, kind (« hen », « dog », « cat »), home, at, goal, wait}
 
 var _data: IslandData
 var _client: RefCounted
@@ -63,11 +63,11 @@ func setup(data: IslandData, client: RefCounted, player: Node3D, display: Dictio
 			if p != Vector2.INF:
 				yards.append(p)
 				for n in _rng.randi_range(Data.HENS[0], Data.HENS[1]):
-					_add_animal(p, false, _rng.randi(), display.yard_animals)
+					_add_animal(p, "hen", _rng.randi(), display.yard_animals)
 		for k in int(Data.DOGS[tier]):
 			var p := _beside(houses, 1.0)
 			if p != Vector2.INF:
-				_add_animal(p, true, _rng.randi(), display.yard_animals)
+				_add_animal(p, "dog", _rng.randi(), display.yard_animals)
 		for k in int(Data.LINES[tier]):
 			# D'abord une par basse-cour, juste à côté ; les autres près d'une maison.
 			var p := _near(yards[first + k]) if first + k < yards.size() else Vector2.INF
@@ -75,6 +75,10 @@ func setup(data: IslandData, client: RefCounted, player: Node3D, display: Dictio
 				p = _beside(houses, Data.SPAN * 0.6)
 			if p != Vector2.INF:
 				lines.append(Vector3(p.x, p.y, _rng.randf() * TAU))
+		for k in int(Data.CATS[tier]):
+			var p := _beside(houses, 0.4)
+			if p != Vector2.INF:
+				_add_animal(p, "cat", _rng.randi(), display.yard_animals)
 	if display.laundry:
 		_hang_lines()
 
@@ -114,7 +118,7 @@ func _ground(p: Vector2) -> Vector3:
 	return Vector3(p.x, _data.height_at(p.x, p.y), p.y)
 
 
-func _add_animal(home: Vector2, dog: bool, pick: int, shown: bool) -> void:
+func _add_animal(home: Vector2, kind: String, pick: int, shown: bool) -> void:
 	# Tiré même sans dessin : le profil ne doit pas déplacer les places suivantes.
 	var at := home + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.0, 1.5)
 	var turn := _rng.randf() * TAU
@@ -122,7 +126,17 @@ func _add_animal(home: Vector2, dog: bool, pick: int, shown: bool) -> void:
 		return
 	var mb := MeshBuilder.new()
 	var id := Transform3D.IDENTITY
-	if dog:
+	if kind == "cat":
+		var coat: Color = Data.CAT_COLORS[pick % Data.CAT_COLORS.size()]
+		mb.box(id, Vector3(-0.09, 0.14, -0.2), Vector3(0.09, 0.32, 0.2), coat)
+		mb.box(id, Vector3(-0.08, 0.26, -0.34), Vector3(0.08, 0.41, -0.18), coat.lightened(0.08))
+		for x: float in [-0.07, 0.03]:
+			mb.box(id, Vector3(x, 0.41, -0.29), Vector3(x + 0.04, 0.48, -0.25), coat.darkened(0.2))
+		mb.box(id, Vector3(-0.025, 0.28, 0.2), Vector3(0.025, 0.52, 0.25), coat)
+		for x: float in [-0.085, 0.045]:
+			for z: float in [-0.18, 0.13]:
+				mb.box(id, Vector3(x, 0.0, z), Vector3(x + 0.04, 0.15, z + 0.04), coat.darkened(0.15))
+	elif kind == "dog":
 		var coat: Color = Data.DOG_COLORS[pick % Data.DOG_COLORS.size()]
 		mb.box(id, Vector3(-0.15, 0.3, -0.35), Vector3(0.15, 0.6, 0.35), coat)
 		mb.box(id, Vector3(-0.13, 0.5, -0.62), Vector3(0.13, 0.78, -0.32), coat.lightened(0.1))
@@ -150,7 +164,7 @@ func _add_animal(home: Vector2, dog: bool, pick: int, shown: bool) -> void:
 	node.visibility_range_end = Data.SEEN
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
-	animals.append({"node": node, "dog": dog, "home": home, "at": at, "goal": at, "wait": 0.0})
+	animals.append({"node": node, "kind": kind, "home": home, "at": at, "goal": at, "wait": 0.0})
 
 
 func _hang_lines() -> void:
@@ -217,14 +231,16 @@ func update(delta: float, eye: Vector3) -> void:
 			if _client != null:
 				passers.append_array(_client.bodies())
 		var at: Vector2 = a.at
-		var speed := Data.DOG_WALK if a.dog else Data.HEN_WALK
+		var pet: Dictionary = Data.PETS[a.kind]
+		var speed: float = pet.walk
+		var flee: float = pet.flee
 		var scare := Vector2.INF
-		if not a.dog:
+		if flee > 0.0:
 			for p in passers:
-				if at.distance_squared_to(Vector2(p.x, p.z)) < Data.FLEE * Data.FLEE:
+				if at.distance_squared_to(Vector2(p.x, p.z)) < flee * flee:
 					scare = Vector2(p.x, p.z)
 		if scare != Vector2.INF:
-			speed = Data.HEN_RUN
+			speed = pet.run
 			a.goal = at + scare.direction_to(at) * 2.0
 			a.wait = 0.0
 		else:

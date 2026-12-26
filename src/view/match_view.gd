@@ -11,6 +11,8 @@ const LootView := preload("res://src/view/loot_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const BellView := preload("res://src/view/bell_view.gd")
+const WorkView := preload("res://src/view/work_view.gd")
+const ShuttersView := preload("res://src/view/shutters_view.gd")
 const DragonSiteView := preload("res://src/view/dragon_site_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
@@ -32,6 +34,7 @@ const STUCK_SECONDS := 4.0 ## flèche plantée
 const MAX_FLIGHT := 2.5
 
 var mist: MistView
+var work: WorkView ## forgerons et pêcheurs à leur poste
 var tracks: TracksView
 var speech: SpeechView     ## ce que disent les habitants
 var _crown: CrownView      ## la mienne, si je la porte
@@ -106,6 +109,12 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	_creatures = creatures
 	add_child(creatures)
 	creatures.setup(client)
+	work = WorkView.new()
+	add_child(work)
+	work.setup(data, client, creatures)
+	var shutters := ShuttersView.new()
+	add_child(shutters)
+	shutters.setup(data, client, player)
 	speech = SpeechView.new()
 	add_child(speech)
 	speech.setup(data, client, player, creatures)

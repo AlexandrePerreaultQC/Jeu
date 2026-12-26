@@ -4,13 +4,17 @@ extends RefCounted
 const HEN_YARDS := {1: 3, 2: 2, 3: 1}   ## basses-cours par village, selon son niveau
 const HENS := [3, 5]
 const DOGS := {1: 1, 2: 2, 3: 2}        ## chiens par village
+const CATS := {1: 2, 2: 2, 3: 3}        ## chats par village, près des maisons
+const CAT_COLORS: Array[Color] = [Color(0.16, 0.14, 0.13), Color(0.80, 0.48, 0.18), Color(0.55, 0.53, 0.50), Color(0.90, 0.88, 0.84)]
 const LINES := {1: 2, 2: 3, 3: 3}       ## cordes à linge par village
 const ACTIVE := 60.0                    ## m : au-delà, les bêtes ne bougent plus
 const SEEN := 80.0                      ## m : au-delà, rien n'est dessiné
-const FLEE := 3.5                       ## m : une poule fuit qui approche autant
-const HEN_WALK := 0.5
-const HEN_RUN := 3.2
-const DOG_WALK := 0.9
+## Allure de chaque bête de cour (m/s) ; flee : elle fuit qui approche autant (m, 0 : jamais).
+const PETS := {
+	"hen": {"walk": 0.5, "run": 3.2, "flee": 3.5},
+	"dog": {"walk": 0.9, "run": 0.9, "flee": 0.0},
+	"cat": {"walk": 0.45, "run": 4.0, "flee": 2.5},
+}
 const GIVE_UP := 8.0             ## secondes de marche avant de renoncer à un but
 const ROAM := 3.0                       ## m autour de leur place
 const HEN_COLORS: Array[Color] = [Color(0.92, 0.90, 0.84), Color(0.62, 0.36, 0.18), Color(0.22, 0.20, 0.20)]

@@ -1267,6 +1267,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_match_view.speech.mode = talk
 		_match_view.speech.keep_saves = _keep_saves
 		_match_view.speech.spoke.connect(_sound.speak)
+		_match_view.work.hammered.connect(_sound.anvil)
 		player.action_requested.connect(client.send_action)
 		player.ping_requested.connect(client.send_ping)
 		client.position_fixed.connect(_on_position_fixed)
