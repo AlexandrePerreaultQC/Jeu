@@ -27,6 +27,7 @@ const Revival := preload("res://src/game/revival.gd")
 const ReviveRules := preload("res://src/game/revive_rules.gd")
 const LandingRules := preload("res://src/game/landing_rules.gd")
 const DragonQuest := preload("res://src/game/dragon_quest.gd")
+const Meteor := preload("res://src/game/meteor.gd")
 
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
@@ -79,6 +80,7 @@ var crown := Crown.new()
 var pings := Pings.new() ## repères d'équipe
 var revival := Revival.new()
 var dragon := DragonQuest.new() ## le boss caché de la montagne
+var meteor := Meteor.new() ## la météorite et son golem de magma
 var loot: Dictionary = {}
 var winner_id := 0
 var winner_team := -1
@@ -176,6 +178,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	population.setup(self, match_seed, reach)
 	dragon.setup(self)
 	powers.setup(self)
+	meteor.setup(self)
 	_update_awake()
 
 
@@ -277,7 +280,12 @@ func being(id: int) -> Fighter:
 ## un combattant, toute créature. Une créature n'en touche pas d'autres.
 func _targets(by: Fighter, pos: Vector3, radius: float) -> Array[Fighter]:
 	if by.kind != "":
-		return fighters_near(pos, radius)
+		var reached := fighters_near(pos, radius)
+		if by.stats.temper == "guard": # les gardes s'en prennent aussi aux monstres
+			for c in population.near(pos, radius):
+				if c.stats.get("monster", false):
+					reached.append(c)
+		return reached
 	# Un cavalier et sa monture ne font qu'une cible : Riding.part les départage.
 	# Ni les alliés ni leur monture : coups et flèches les traversent.
 	var found: Array[Fighter] = []
@@ -365,6 +373,7 @@ func step() -> void:
 	dragon.step(self)
 	BossMoves.step(self)
 	dragon.hold(self)
+	meteor.step(self)
 	_move_arrows()
 	powers.step(self, turns, spans)
 	for k in turns.size():
@@ -1315,6 +1324,11 @@ func _head_shot(a: Dictionary, target: Fighter) -> bool:
 	return (flat * t).distance_to(to) <= Rules.HEAD_RADIUS \
 			and Rules.is_head(Rules.arrow_point(a.from, a.dir, a.speed, t).y - target.pos.y - target.lift,
 					target.tall - target.height())
+
+
+## Tue sur le coup, garde et armure comprises (l'impact de la météorite).
+func crush(f: Fighter, cause: String) -> void:
+	_damage.append({"to": f, "by": 0, "amount": f.hp + Rules.MAX_HP, "cause": cause})
 
 
 ## Coup d'arme : la garde puis les dégâts sont appliqués à la fin du tic, tous

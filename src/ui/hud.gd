@@ -11,6 +11,10 @@ const Rules := preload("res://src/game/rules.gd")
 const Techniques := preload("res://src/game/techniques.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Trading := preload("res://src/game/trading.gd")
+const METEOR_NEWS := "Une météorite tombe du ciel près du plus grand tueur !"
+const METEOR_HUNTED := "La météorite tombe près de VOUS : écartez-vous !"
+const METEOR_LANDED := "Un golem de magma sort du cratère !"
+const METEOR_COLOR := Color(1.0, 0.5, 0.1)
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Icons := preload("res://src/ui/icons.gd")
 const MapMarks := preload("res://src/ui/map_marks.gd")
@@ -249,6 +253,13 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 			_announce(CONVOY_NEWS[state], GOLD)
 			if state == "start":
 				_show_banner(CONVOY_NEWS[state]))
+		client.meteor_called.connect(func(_pos: Vector3, _seconds: float, hunter: int) -> void:
+			var text := METEOR_HUNTED if hunter == client.my_id else METEOR_NEWS
+			_announce(text, DANGER)
+			_show_banner(text))
+		client.meteor_hit.connect(func(_pos: Vector3) -> void:
+			_announce(METEOR_LANDED, METEOR_COLOR)
+			_show_banner(METEOR_LANDED))
 		client.convoy_attacked.connect(func() -> void:
 			_announce("Les gardes du convoi vous attaquent", THEFT))
 		client.fighter_left.connect(func(_id: int, who: String) -> void:
@@ -565,6 +576,7 @@ func _draw_circles() -> void:
 					spot + Vector2(long * 0.7, -long * 0.3), line[0], line[1])
 	_draw_allies()
 	_draw_convoy(scale_px)
+	_draw_meteor(scale_px)
 	for mark: Dictionary in _client.pings:
 		var spot := (Vector2(mark.pos.x, mark.pos.z) + Vector2.ONE * IslandData.HALF) * scale_px
 		_circles.draw_arc(spot, 11.0, 0.0, TAU, 24, Color.BLACK, 6.0, true)
@@ -574,6 +586,18 @@ func _draw_circles() -> void:
 		var at := (Vector2(mark.pos.x, mark.pos.z) + Vector2.ONE * IslandData.HALF) \
 				/ (IslandData.HALF * 2.0) * side
 		Compass.draw_crown(_circles, at, 1.6)
+
+
+## Sur la carte : le point d'impact de la météorite, puis son cratère.
+func _draw_meteor(scale_px: float) -> void:
+	if _client.meteor.is_empty():
+		return
+	var pos: Vector3 = _client.meteor.pos
+	var at := (Vector2(pos.x, pos.z) + Vector2.ONE * IslandData.HALF) * scale_px
+	_circles.draw_circle(at, 9.0, Color.BLACK)
+	_circles.draw_circle(at, 6.5, METEOR_COLOR)
+	if float(_client.meteor.left) > 0.0:
+		_circles.draw_arc(at, 15.0, 0.0, TAU, 24, DANGER, 3.0, true)
 
 
 ## Sur la carte : le convoi (carré doré) et le trait jusqu'au bourg où il va.
@@ -1169,6 +1193,9 @@ func _process(delta: float) -> void:
 	if _client != null:
 		for mark: Dictionary in _client.pings:
 			marked.append(Compass.bearing_of(mark.pos - p))
+	# La météorite, tant qu'elle tombe : un repère de plus sur la boussole.
+	if _client != null and float(_client.meteor.get("left", 0.0)) > 0.0:
+		marked.append(Compass.bearing_of(_client.meteor.pos - p))
 	_compass.pings = marked
 	_compass.point(look, p, _client != null and _client.gates_open)
 	if _client != null:

@@ -31,6 +31,7 @@ const Invite := preload("res://src/net/invite.gd")
 const Secure := preload("res://src/net/secure.gd")
 const PortMapper := preload("res://src/net/port_mapper.gd")
 const MatchView := preload("res://src/view/match_view.gd")
+const MeteorView := preload("res://src/view/meteor_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const Sharpness := preload("res://src/view/sharpness.gd")
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
@@ -1260,6 +1261,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_match_view = MatchView.new()
 		add_child(_match_view)
 		_match_view.setup(data, client, player)
+		var meteor_view := MeteorView.new()
+		_match_view.add_child(meteor_view)
+		meteor_view.setup(data, client)
 		_match_view.speech.mode = talk
 		_match_view.speech.keep_saves = _keep_saves
 		_match_view.speech.spoke.connect(_sound.speak)

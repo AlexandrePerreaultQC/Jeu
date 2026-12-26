@@ -181,6 +181,9 @@ const SOUNDS := {
 				{"lp": 700.0, "at": 0.63, "len": 0.2, "d": 22.0, "gain": 0.55}]},
 	"tired": {"volume": -12.0, "range": 8.0, "pitch": 0.08, "variants": 2, "priority": 1, "limit": 1,
 			"len": 0.5, "peak": 0.45, "layers": [{"bp": [[850.0, 2.0], [1800.0, 3.0, 0.4]], "bell": true}]},
+	# Un boss essoufflé : plus grave et plus fort que la fatigue d'un combattant.
+	"boss_pant": {"volume": -6.0, "range": 35.0, "pitch": 0.08, "variants": 2, "priority": 2, "limit": 2,
+			"len": 0.6, "peak": 0.6, "layers": [{"bp": [[420.0, 2.0], [900.0, 3.0, 0.4]], "bell": true}]},
 	# La voix des habitants : une variante par syllabe (voice_rules.gd, qui en règle tout).
 	"talk": {"volume": VoiceRules.VOLUME, "range": VoiceRules.RANGE, "pitch": 0.0,
 			"variants": 12, "priority": VoiceRules.PRIORITY,
@@ -310,6 +313,24 @@ const SOUNDS := {
 				{"src": "sine", "f": 1408.0, "times": 2, "every": 0.85, "len": 0.6, "d": 6.0, "gain": 0.5},
 				{"src": "sine", "f": 293.0, "times": 2, "every": 0.85, "len": 0.9, "d": 2.8, "gain": 0.7},
 				{"hp": 2500.0, "times": 2, "every": 0.85, "len": 0.03, "d": 120.0, "gain": 0.6}]},
+	# --- La météorite et le golem de magma : toute l'île les entend -----------------
+	# Un sifflement grave qui monte pendant la chute.
+	"meteor_fall": {"volume": -4.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+			"len": 6.0, "peak": 0.8, "layers": [
+				{"lp": [300.0, 2600.0], "a": 4.5, "r": 0.8, "gain": 0.9},
+				{"src": "saw", "f": [52.0, 130.0], "vib": [7.0, 0.04], "lp": 500.0, "a": 4.0, "r": 0.8, "gain": 0.6},
+				{"src": "sine", "f": [1500.0, 420.0], "a": 3.5, "r": 1.0, "gain": 0.12}]},
+	"meteor_impact": {"volume": 0.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+			"len": 3.5, "peak": 0.9, "layers": [
+				{"src": "sine", "f": [70.0, 24.0], "d": 1.6},
+				{"lp": [3000.0, 120.0], "d": 2.2, "gain": 1.1},
+				{"hp": 1500.0, "d": 14.0, "gain": 0.5}]},
+	"golem_roar": {"volume": 0.0, "range": 360.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 1.8, "peak": 0.85, "layers": [
+				{"src": "saw", "f": [54.0, 36.0], "vib": [5.0, 0.1], "bp": [[170.0, 3.0], [420.0, 4.0, 0.8]],
+						"a": 0.2, "r": 0.6, "am": [13.0, 0.7]},
+				{"lp": 900.0, "a": 0.1, "r": 0.6, "am": [23.0, 0.8], "gain": 0.6},
+				{"src": "sine", "f": [44.0, 26.0], "times": 3, "every": 0.5, "len": 0.45, "d": 8.0, "gain": 1.1}]},
 	# --- Mini-boss : on les entend de loin ------------------------------------------
 	"troll_roar": {"volume": 0.0, "range": 360.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
 			"len": 1.6, "peak": 0.85, "layers": [
@@ -535,7 +556,7 @@ const DRAGON_SOUNDS := {"echo": "echo_chime", "echo_wake": "echo_wrong", "dragon
 		"dragon_cry": "dragon_cry", "dragon_roar": "dragon_roar"}
 ## Mini-boss : le fracas entendu de loin à chacune de leurs attaques.
 const BOSS_SOUNDS := {"troll": "troll_roar", "sorcerer": "spell_roar", "cursed_knight": "knight_clang",
-		"lord": "knight_clang"}
+		"lord": "knight_clang", "magma_golem": "golem_roar"}
 ## Attaque de boss annoncée (boss_catalog.gd) -> son, « lead » secondes avant qu'elle porte.
 const MOVE_SOUNDS := {
 	"dragon_breath": {"sound": "dragon_breath", "lead": 0.3},
@@ -543,7 +564,17 @@ const MOVE_SOUNDS := {
 	"dragon_tail": {"sound": "dragon_tail", "lead": 0.35},
 	"dragon_pounce": {"sound": "dragon_stomp", "lead": 0.05},
 	"dragon_slam": {"sound": "dragon_stomp", "lead": 0.05},
+	"dragon_claw": {"sound": "dragon_bite", "lead": 0.2},
+	"dragon_backclaw": {"sound": "dragon_tail", "lead": 0.35},
+	"dragon_wings": {"sound": "dragon_wings", "lead": 0.3},
+	"dragon_fork": {"sound": "dragon_breath", "lead": 0.3},
+	"dragon_stomp": {"sound": "dragon_stomp", "lead": 0.05},
+	"dragon_rift": {"sound": "dragon_bite", "lead": 0.2},
+	"dragon_cage": {"sound": "dragon_stomp", "lead": 0.05},
+	"dragon_hail": {"sound": "dragon_stomp", "lead": 0.05},
 }
+## Boss essoufflé (MatchClient.boss_rested) : son halètement, toutes les « every » secondes.
+const PANT := {"sound": "boss_pant", "every": 0.77}
 ## Bête en vol -> son de ses battements d'ailes, un toutes les « every » secondes.
 const WINGBEATS := {"mist_dragon": {"sound": "dragon_wings", "every": 1.85}}
 const ECHO_STEP := 1.26 ## d'une statue à la suivante, la note monte d'une tierce

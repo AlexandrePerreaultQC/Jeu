@@ -14,6 +14,9 @@ func think(c: Creature) -> void:
 	if m.get("aloft", false): # en vol : dragon_quest.gd le mène
 		return
 	_mend(c)
+	if c.stats.has("roams"):
+		c.home = _flat(c.pos)
+		_unstick(c)
 	var foe := _pick_target(c)
 	if foe == null:
 		c.foe = 0
@@ -32,6 +35,8 @@ func think(c: Creature) -> void:
 		elif c.stats.has("still"):
 			_stop(c)
 			c.heading = PI
+		elif c.stats.has("hunt"):
+			_prowl(c)
 		return
 	c.foe = foe.id
 	m.fought = _sim.time
@@ -64,7 +69,41 @@ func think(c: Creature) -> void:
 				first = key
 		if first == "" and "mage_blink" in ready:
 			first = "mage_blink"
-		m.want = first if first != "" else ready[_rng.randi_range(0, ready.size() - 1)]
+		# Au sort, sans reprendre ses dernières attaques tant qu'il en a d'autres.
+		var recent: Array = m.get("recent", [])
+		var fresh: Array = ready.filter(func(k: String) -> bool: return not k in recent)
+		var pool: Array = ready if fresh.is_empty() else fresh
+		m.want = first if first != "" else _draw(pool, m)
+
+
+## Sans personne en vue, il marche vers le combattant le plus proche, qu'il sent de loin.
+func _prowl(c: Creature) -> void:
+	var near: Fighter = null
+	for f in _sim.fighters_near(c.pos, float(c.stats.hunt)):
+		if not _sim.is_hidden(f) and (near == null or c.pos.distance_to(f.pos) < c.pos.distance_to(near.pos)):
+			near = f
+	if near == null:
+		_stop(c)
+		return
+	c.hurry = false
+	if c.path_at >= c.path.size():
+		var pos := _flat(c.pos)
+		_go(c, pos + (_flat(near.pos) - pos).limit_length(float(c.stats.arena)))
+
+
+## Au sort, les attaques pas encore montrées d'abord ; ensuite, plus une n'a pas servi depuis
+## longtemps, plus elle a de chances.
+func _draw(pool: Array, m: Dictionary) -> String:
+	var seen: Dictionary = m.get("seen", {})
+	var never: Array = pool.filter(func(k: String) -> bool: return not seen.has(k))
+	if not never.is_empty():
+		return never[_rng.randi_range(0, never.size() - 1)]
+	var total := int(m.get("casts", 0))
+	var weights := PackedFloat32Array()
+	for key: String in pool:
+		var age := mini(total - int(seen.get(key, -Moves.STALE)), Moves.STALE)
+		weights.append(float(age * age * age) + 1.0)
+	return pool[_rng.rand_weighted(weights)]
 
 
 ## Le plus proche des intrus, ou qui le frappe ; l'adversaire en cours garde l'avantage.
@@ -73,7 +112,12 @@ func _pick_target(c: Creature) -> Fighter:
 	var best: Fighter = null
 	var best_score := INF
 	var hitter := _recent_hitter(c)
-	for f in _sim.fighters_near(home, float(c.stats.pursuit)):
+	var around := _sim.fighters_near(home, float(c.stats.pursuit))
+	if c.stats.get("monster", false): # les gardes qui viennent à lui
+		for other in _sim.population.near(home, float(c.stats.pursuit)):
+			if other.stats.temper == "guard" and (other.foe == c.id or other == hitter):
+				around.append(other)
+	for f in around:
 		var from_home := _flat(f.pos).distance_to(c.home)
 		if not _engages(c, f) or (from_home > float(c.stats.leash) and f != hitter and f.id != c.foe):
 			continue

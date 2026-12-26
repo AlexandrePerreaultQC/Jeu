@@ -83,6 +83,23 @@ func _test_data() -> void:
 			_check(Rules.ATTACKS.has(move.cause), "%s : cause inconnue" % key)
 			# Le temps d'annonce suffit à sortir à pied, ou à rouler.
 			_check(float(move.windup) >= 0.8 or move.shape == "", "%s : annonce trop courte" % key)
+	_test_variety()
+
+
+## Chaque boss a au moins dix attaques qui blessent et qu'il lance de lui-même, et toute
+## attaque enchaînée est des siennes.
+func _test_variety() -> void:
+	for kind: String in Catalog.KINDS:
+		var moves: Array = Catalog.KINDS[kind].get("moves", [])
+		if moves.is_empty():
+			continue
+		var own := moves.filter(func(k: String) -> bool:
+				return Moves.MOVES[k].shape != "" and not Moves.MOVES[k].has("chain"))
+		_check(own.size() >= 10, "%s : %d attaques seulement" % [kind, own.size()])
+		for key: String in moves:
+			var then: Variant = Moves.MOVES[key].get("then", "")
+			for next: String in [then] if then is String else then.keys():
+				_check(next == "" or next in moves, "%s : enchaîne sur %s, inconnue de %s" % [key, next, kind])
 
 
 func _test_places() -> void:
