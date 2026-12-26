@@ -43,7 +43,7 @@ S'il perd de vue tout le monde, il reprend sa vie et le combat recommence du dé
 
 ## Limites connues
 
-- Les bots ne résolvent pas l'énigme et ne montent pas : seuls des joueurs réveillent le dragon.
+- Des bots tentent aussi la quête (`src/bots/dragon_hunt.gd`) : au plus trois, dans certaines parties, près de la montagne et en état. Ils lisent la stèle, frappent les statues, montent, réveillent le dragon, se mettent derrière un rocher pour se soigner et redescendent. En parties de bots, le dragon s'éveille environ une fois sur six ; un humain ne l'a pas encore vu.
 - Tard dans la partie, la brume peut recouvrir la montagne.
 - Le dragon n'a pas de collision chez le joueur : on peut entrer dans son corps à l'écran (le serveur, lui, compte bien sa carrure pour les coups).
 

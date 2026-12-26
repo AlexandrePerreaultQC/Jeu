@@ -16,11 +16,12 @@ const Teamwork := preload("res://src/bots/teamwork.gd")
 const ReviveRules := preload("res://src/game/revive_rules.gd")
 const Tracker := preload("res://src/bots/tracker.gd")
 const Tactics := preload("res://src/bots/tactics.gd")
+const DragonHunt := preload("res://src/bots/dragon_hunt.gd")
 const LairRaid := preload("res://src/bots/lair_raid.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 
-enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW, HIDE }
+enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW, HIDE, QUEST }
 enum Move { NONE, DIRECT, PATH, FIELD, CLIMB }
 enum Defence { NONE, GUARD, ROLL, PARRY }
 
@@ -148,6 +149,7 @@ var team := Teamwork.new()  ## jeu d'équipe (inerte en solo)
 var tracker := Tracker.new() ## pistage
 var _obstacles := Obstacles.new() ## troncs et rochers de la partie (vide avant le premier pas)
 var tactics := Tactics.new() ## ruses : cachette, fuite, flanc, encerclement
+var dragon := DragonHunt.new() ## la quête du Dragon de brume
 var raid := LairRaid.new()  ## expéditions contre les mini-boss
 
 var _reaction := 0.6
@@ -247,6 +249,7 @@ func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
 	_charge_rng.seed = hash([sim.rng.seed, fighter.id])
 	raid.parties = boss.raids
 	tactics.setup(sim, fighter)
+	dragon.setup(sim, fighter, boss.hunters)
 	tactics.active = not boss.plain.has(fighter.id)
 	_reaction = sim.rng.randf_range(0.4, 0.9)
 	_error = deg_to_rad(sim.rng.randf_range(3.0, 7.0))
@@ -301,6 +304,23 @@ func walk_field(target: Vector2, run: bool) -> void:
 	mode = Mode.FOLLOW
 	_run = run
 	_field(target)
+
+
+## Gestes demandés par dragon_hunt.gd.
+func quest_halt() -> void:
+	mode = Mode.QUEST
+	_move = Move.NONE
+
+
+func quest_walk() -> void: # dragon_hunt.gd conduit lui-même, à chaque tic
+	mode = Mode.QUEST
+	_move = Move.NONE
+
+
+func quest_direct(target: Vector2) -> void:
+	mode = Mode.QUEST
+	_run = true
+	_direct(target)
 
 
 ## Il voit lui-même l'ennemi contre qui il se bat : ses coéquipiers peuvent venir l'aider.
@@ -723,6 +743,10 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 			_high_time = -INF
 		tracker.saw(sim, _enemy)
 
+	# Perché sur la montagne du dragon sans plus rien à y faire : redescendre d'abord.
+	if dragon.descend(sim, self):
+		return
+
 	# 1. La brume, en partant assez tôt.
 	var safe := team.safe_radius(sim, _safe_radius(sim, pos))
 	if pos.length() > safe:
@@ -831,6 +855,10 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	if _enemy == null and (_revive(sim, nav, pos, safe) or _disturb(sim, nav, pos, safe)):
 		return
 
+	# La quête du Dragon de brume.
+	if _enemy == null and dragon.go(sim, self, nav, pos, safe):
+		return
+
 	# Une expédition contre un mini-boss : elle passe avant le butin du chemin.
 	if raid.go(sim, self, nav, pos):
 		return
@@ -922,7 +950,7 @@ func _armed() -> bool:
 
 
 func _shuns(other: Fighter) -> bool:
-	if other.kind == "":
+	if other.kind == "" or dragon.hunting(other):
 		return false
 	if other.stats.get("outlaw", false):
 		return _frail()
@@ -1007,7 +1035,7 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 	var best := INF
 	var eye := f.pos + Vector3.UP * Rules.SHOT_HEIGHT
 	for other in near:
-		if other == f or not other.alive or Fighter.allied(f, other) or raid.friend(f, other):
+		if other == f or not other.alive or Fighter.allied(f, other) or raid.friend(f, other) or dragon.friend(f, other):
 			continue
 		var score := pos.distance_to(_flat(other.pos))
 		if other == _enemy:
@@ -1800,6 +1828,7 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 			intent.aim = Vector3(_enemy.pos.x - pos.x, 0, _enemy.pos.z - pos.y).normalized()
 		if dir != Vector2.ZERO:
 			intent.aim = Vector3(dir.x, 0, dir.y).normalized()
+	dragon.steer(sim, f)
 	_face_charge(sim, nav)
 	_defend(sim, nav)
 	_dodge(sim, nav)
