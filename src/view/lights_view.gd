@@ -90,7 +90,7 @@ func setup(data: IslandData, display: Dictionary) -> void:
 		_spot(f.pos + Vector3.UP * 1.2, f.at, f.phase)
 	_scatter("Torches", torches, _torch_mesh(solid), null, reach, false)
 	_scatter("Braseros", braziers, _brazier_mesh(solid), null, reach, false)
-	_scatter("Flammes", flames, _flame_mesh(), flame, reach, true)
+	_scatter("Flammes", flames, flame_mesh(), flame, reach, true)
 
 	for k in int(display.outdoor_lights):
 		var lamp := OmniLight3D.new()
@@ -228,7 +228,7 @@ static func _brazier_mesh(material: Material) -> ArrayMesh:
 	return mb.mesh(material)
 
 
-static func _flame_mesh() -> ArrayMesh:
+static func flame_mesh() -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var xf := Transform3D.IDENTITY
 	mb.cone(xf, Vector3.ZERO, 0.13, 0.0, 0.42, 5, FLAME)

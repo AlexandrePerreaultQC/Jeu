@@ -128,6 +128,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	_clear_paved_plants() # après le décor : sans tirage, rien d'autre ne change
 	LairPlan.place(d) # en dernier, avec son propre hasard
 	CavePlan.place(d)
+	LairPlan.surround(d)
 	if not stop.is_empty():
 		return null
 	_mark_blocked()

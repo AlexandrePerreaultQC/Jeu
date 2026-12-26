@@ -32,6 +32,8 @@ func setup(client: MatchClient) -> void:
 	client.creature_slain.connect(_on_slain)
 	client.boss_warned.connect(func(id: int, move: String, zones: Array, seconds: float) -> void:
 		_tell(id, "play_warn", [move, zones, seconds]))
+	client.boss_rested.connect(func(id: int, seconds: float, spent: bool) -> void:
+		_tell(id, "play_rest", [seconds, spent]))
 
 
 ## Montée, une bête porte la robe choisie par son cavalier.

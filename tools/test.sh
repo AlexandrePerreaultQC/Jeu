@@ -13,6 +13,7 @@ start=$(date +%s)
 
 declare -A CMD=(
 	[combat]="-s tests/combat_test.gd"
+	[pouvoirs]="-s tests/powers_test.gd"
 	[controls]="-s tests/controls_test.gd"
 	[pad]="-s tests/pad_test.gd"
 	[rules]="-s tests/rules_test.gd"
@@ -37,6 +38,7 @@ declare -A CMD=(
 	[essai]="-s tests/boss_lab_test.gd"
 	[lairs]="-s tests/lairs_test.gd"
 	[dragon]="-s tests/dragon_test.gd"
+	[meteor]="-s tests/meteor_test.gd"
 	[caves]="-s tests/caves_test.gd"
 	[sol]="-s tests/grounded_test.gd"
 	[chemins]="-s tests/roads_test.gd"
@@ -50,6 +52,7 @@ declare -A CMD=(
 	[tracks]="-s tests/tracks_test.gd"
 	[crown]="-s tests/crown_test.gd"
 	[fin]="-s tests/end_test.gd"
+	[pause]="-s tests/pause_test.gd"
 	[stats]="-s tests/stats_test.gd"
 	[challenges]="-s tests/challenges_test.gd"
 	[cosmetics]="-s tests/cosmetics_test.gd"
@@ -83,7 +86,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby lobbyfil finder invite internet online guest combat creatures routines boss lairs dragon essai caves riding trading places team revive fin stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings)
+	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby lobbyfil finder invite internet online guest combat creatures routines boss lairs dragon essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs meteor)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -100,6 +103,7 @@ elif [ "$MODE" = rapide ]; then
 		case $f in
 			src/world/dragon_*|src/game/dragon_*|src/view/dragon_*|src/view/mist_puffs.gd) sel[dragon]=1 ;;
 			src/bots/lair_raid.gd|src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/world/massif.gd|src/world/cave_mesh.gd|src/view/boss_*) sel[lairs]=1 ;;
+			src/game/meteor*|src/creatures/boss_*|src/view/meteor_view.gd|src/bots/bot_brain.gd) sel[meteor]=1 ;;
 		esac
 		case $f in
 			src/world/cave_*|src/world/massif.gd|src/world/lair_plan.gd|src/game/cave_loot.gd|src/view/cave_beast_view.gd|src/view/goblin_view.gd|src/ui/map_marks.gd|src/creatures/creature_catalog.gd|tests/caves_test.gd) sel[caves]=1 ;;
@@ -139,11 +143,12 @@ elif [ "$MODE" = rapide ]; then
 			src/dialogue/*|src/view/speech_view.gd|tests/dialogue_test.gd|tools/talk_walk.gd) sel[routines]=1; sel[dialogue]=1; sel[view]=1 ;;
 			src/world/*) sel[chemins]=1; sel[sol]=1; sel[emprises]=1; sel[obstacles]=1; sel[visibility]=1; sel[routines]=1; sel[water]=1; sel[lights]=1; sel[wildlife]=1; sel[vie]=1; sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[claims]=1; sel[training]=1; sel[stairs]=1; sel[stealth]=1; sel[places]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
 			src/creatures/*) sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stairs]=1; sel[stats]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1; sel[sound]=1; sel[dialogue]=1 ;;
-			src/game/*|src/net/*) sel[obstacles]=1; sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[stairs]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[revive]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[claims]=1; sel[net]=1; sel[visibility]=1; sel[lobby]=1; sel[finder]=1; sel[invite]=1; sel[internet]=1; sel[online]=1; sel[guest]=1; sel[parties]=1; sel[sound]=1; sel[dialogue]=1 ;;
+			src/powers/*|tests/powers_test.gd|src/world/altar_plan.gd) sel[pouvoirs]=1; sel[combat]=1; sel[rules]=1; sel[claims]=1; sel[net]=1; sel[training]=1; sel[view]=1; sel[sound]=1; sel[parties]=1 ;;
+			src/game/*|src/net/*) sel[pouvoirs]=1; sel[obstacles]=1; sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[stairs]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[revive]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[claims]=1; sel[net]=1; sel[visibility]=1; sel[lobby]=1; sel[finder]=1; sel[invite]=1; sel[internet]=1; sel[online]=1; sel[guest]=1; sel[parties]=1; sel[sound]=1; sel[dialogue]=1 ;;
 			src/bots/*) sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[boss]=1; sel[stairs]=1; sel[tracks]=1; sel[team]=1; sel[revive]=1; sel[places]=1; sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
-			src/ui/*) sel[finder]=1; sel[controls]=1; sel[pad]=1; sel[invite]=1; sel[guest]=1; sel[online]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[crown]=1; sel[view]=1; sel[aim]=1; sel[sound]=1 ;;
+			src/ui/*) sel[finder]=1; sel[controls]=1; sel[pad]=1; sel[invite]=1; sel[guest]=1; sel[online]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[pause]=1; sel[crown]=1; sel[view]=1; sel[aim]=1; sel[sound]=1 ;;
 			src/view/*|shaders/*) sel[gestes]=1; sel[smooth]=1; sel[routines]=1; sel[water]=1; sel[lights]=1; sel[cosmetics]=1; sel[tracks]=1; sel[crown]=1; sel[view]=1 ;;
-			src/player/*|src/main.*) sel[gestes]=1; sel[smooth]=1; sel[controls]=1; sel[pad]=1; sel[crates]=1; sel[guest]=1; sel[online]=1; sel[cosmetics]=1; sel[training]=1; sel[stairs]=1; sel[challenges]=1; sel[fin]=1; sel[stealth]=1; sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1; sel[sound]=1 ;;
+			src/player/*|src/main.*) sel[gestes]=1; sel[smooth]=1; sel[controls]=1; sel[pad]=1; sel[crates]=1; sel[guest]=1; sel[online]=1; sel[cosmetics]=1; sel[training]=1; sel[stairs]=1; sel[challenges]=1; sel[fin]=1; sel[pause]=1; sel[stealth]=1; sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1; sel[sound]=1 ;;
 			src/audio/*|src/ui/sound_panel.gd) sel[music]=1; sel[sound]=1; sel[fin]=1; sel[training]=1 ;;
 			tests/fluid_test.gd|tools/bench_*.gd|tools/count_view.gd) sel[fluide]=1 ;;
 			tests/grounded_test.gd) sel[sol]=1 ;;
@@ -168,6 +173,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/boss_test.gd) sel[boss]=1 ;;
 			tests/lairs_test.gd) sel[lairs]=1 ;;
 			tests/dragon_test.gd) sel[dragon]=1 ;;
+			tests/meteor_test.gd) sel[meteor]=1 ;;
 			tests/caves_test.gd) sel[caves]=1 ;;
 			tests/team_test.gd) sel[team]=1 ;;
 			tests/landing_test.gd) ;;
@@ -175,6 +181,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/tracks_test.gd) sel[tracks]=1 ;;
 			tests/crown_test.gd) sel[crown]=1 ;;
 			tests/end_test.gd) sel[fin]=1 ;;
+			tests/pause_test.gd) sel[pause]=1 ;;
 			tests/stats_test.gd) sel[stats]=1 ;;
 			tests/challenges_test.gd) sel[challenges]=1 ;;
 			tests/cosmetics_test.gd) sel[cosmetics]=1 ;;

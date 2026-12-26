@@ -124,7 +124,7 @@ const KINDS := {
 	# revenir de bon cœur ; earshot : des coups donnés à cette distance l'effraient.
 	"musician": {"name": "un musicien", "temper": "meek", "resident": true, "hp": 50.0, "pace": 0.95,
 			"notice": 14.0, "roam": 1.0, "leash": 40.0, "weapon": "lute",
-			"post": true, "plays": "tavern", "loops": 2, "calm": 12.0, "earshot": 9.0,
+			"post": true, "plays": "tavern", "loops": 4, "calm": 12.0, "earshot": 9.0,
 			"drops": [["weapon", "lute", 0, 1.0], ["food", "", 1, 0.4]],
 			"look": {"tunic": Color(0.74, 0.24, 0.36), "hat": "feather"}},
 	"patron": {"name": "un habitué", "temper": "meek", "resident": true, "hp": 55.0, "pace": 0.85,
@@ -195,25 +195,41 @@ const KINDS := {
 	# keep : distance qu'il garde. figure : silhouette (view/boss_view.gd).
 	"troll": {"name": "le troll des cavernes", "temper": "hunter", "boss": true,
 			"fallen": "Le troll des cavernes est tombé !",
-			"moves": ["troll_slam", "troll_sweep", "troll_boulder"],
+			"moves": ["troll_slam", "troll_sweep", "troll_boulder", "troll_stomp", "troll_shockwave",
+					"troll_backhand", "troll_charge", "troll_jump", "troll_rockfall", "troll_fissure", "troll_clap"],
 			"hp": 240.0, "pace": 0.82, "think": 2, "turn": 14.0, "notice": 26.0, "armor": 1, "roam": 5.0,
 			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 20.0, "keep": 3.0, "tall": 3.6, "girth": 0.9,
 			"figure": "troll",
 			"drops": [["weapon", "troll_club", 0, 1.0], ["potion", "", 2, 1.0], ["food", "", 3, 1.0]]},
 	"sorcerer": {"name": "le sorcier des pierres", "temper": "hunter", "boss": true,
 			"fallen": "Le sorcier des pierres est tombé !",
-			"moves": ["mage_blink", "mage_nova", "mage_embers", "mage_bolt"],
+			"moves": ["mage_blink", "mage_nova", "mage_embers", "mage_bolt", "mage_bolt2", "mage_fan",
+					"mage_cross", "mage_cage", "mage_comet", "mage_trail", "mage_hail", "mage_burst", "mage_flames"],
 			"hp": 330.0, "pace": 0.68, "notice": 28.0, "roam": 5.0,
 			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 18.0, "keep": 9.0, "tall": 2.4, "girth": 0.2,
 			"figure": "sorcerer",
 			"drops": [["weapon", "leech_blade", 0, 1.0], ["potion", "", 2, 1.0]]},
 	"cursed_knight": {"name": "le chevalier maudit", "temper": "hunter", "boss": true,
 			"fallen": "Le chevalier maudit est tombé !",
-			"moves": ["knight_charge", "knight_whirl", "knight_cleave", "knight_javelin"],
+			"moves": ["knight_charge", "knight_whirl", "knight_cleave", "knight_javelin", "knight_thrust",
+					"knight_backhand", "knight_leap", "knight_ward", "knight_cross", "knight_blades", "knight_vault"],
 			"hp": 420.0, "pace": 0.78, "notice": 28.0, "armor": 2, "roam": 6.0,
 			"leash": 23.0, "pursuit": 60.0, "arena": 15.0, "den": 20.0, "keep": 2.5, "tall": 2.6, "girth": 0.45,
 			"figure": "knight",
 			"drops": [["shield", "", 3, 1.0], ["armor", "", 3, 1.0], ["potion", "", 1, 1.0]]},
+
+	# Le golem de magma (game/meteor.gd) : il n'existe qu'une fois la météorite tombée.
+	# roams : sans repaire, son « chez-lui » le suit ; hunt : il marche vers qui est aussi
+	# près. monster : les gardes l'attaquent (et lui les frappe).
+	"magma_golem": {"name": "le golem de magma", "temper": "hunter", "boss": true,
+			"fallen": "Le golem de magma s'est effondré !", "monster": true, "roams": true,
+			"moves": ["magma_fist", "magma_sweep", "magma_backhand", "magma_stomp", "magma_shockwave",
+					"magma_charge", "magma_leap", "magma_boulder", "magma_eruption", "magma_fissure",
+					"magma_fan", "magma_breath", "magma_burst"],
+			"hp": 650.0, "pace": 0.8, "think": 2, "turn": 8.0, "notice": 60.0, "armor": 1, "roam": 6.0,
+			"leash": 60.0, "pursuit": 60.0, "hunt": 140.0, "arena": 30.0, "keep": 3.2, "tall": 4.4,
+			"girth": 1.0, "reset": 90.0, "figure": "magma",
+			"drops": [["armor", "", 3, 1.0], ["shield", "", 3, 1.0], ["potion", "", 3, 1.0], ["food", "", 3, 1.0]]},
 
 	# Le Dragon de brume, boss caché (world/dragon_catalog.gd) : il n'existe qu'une fois son
 	# œuf brisé (game/dragon_quest.gd). view : sa vue à part (creatures_view.gd). din : faux,
@@ -221,7 +237,9 @@ const KINDS := {
 	"mist_dragon": {"name": "le Dragon de brume", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
 			"summoned": true,
 			"fallen": "Le Dragon de brume est tombé !",
-			"moves": ["dragon_breath", "dragon_bite", "dragon_tail", "dragon_pounce", "dragon_rain", "dragon_slam"],
+			"moves": ["dragon_breath", "dragon_bite", "dragon_tail", "dragon_pounce", "dragon_rain", "dragon_slam",
+					"dragon_claw", "dragon_backclaw", "dragon_wings", "dragon_fork", "dragon_stomp", "dragon_rift",
+					"dragon_cage", "dragon_hail"],
 			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,
 			"leash": 34.0, "pursuit": 70.0, "arena": 17.0, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
 			"reset": 40.0, "fierce": true, "still": true,
@@ -239,7 +257,9 @@ const KINDS := {
 
 	"lord": {"name": "le seigneur du château", "temper": "hunter", "resident": true, "boss": true,
 			"fallen": "Le seigneur du château est tombé !",
-			"moves": ["lord_slash", "lord_backslash", "lord_finisher", "lord_leap", "lord_charge", "lord_quake"],
+			"moves": ["lord_slash", "lord_backslash", "lord_finisher", "lord_leap", "lord_charge", "lord_quake",
+					"lord_thrust", "lord_spin", "lord_crown", "lord_flank", "lord_backflank", "lord_cross",
+					"lord_swords", "lord_rift", "lord_feint"],
 			"hp": 420.0, "pace": 1.02, "notice": 60.0, "weapon": "lordblade", "armor": 2,
 			"strength": 0.9, "roam": 0.0, "leash": 120.0, "pursuit": 60.0, "arena": 30.0,
 			"keep": 2.4, "domain": 18.0, "still": true, "reset": 8.0, "fierce": true,
@@ -341,6 +361,7 @@ const WITNESS_NEAR := 3.0       ## plus près, il remarque même de dos
 const WANTED_SECONDS := 90.0
 
 ## Hors-la-loi : les gardes le cherchent, même sans le voir, et le suivent plus loin.
+const MONSTER_SIGHT := 45.0  ## un garde attaque un monstre aussi près
 const ALARM_RADIUS := 90.0      ## au moment du crime, les gardes à cette distance accourent
 const SEEK_RADIUS := 60.0       ## ensuite, un garde part à sa recherche dès cette distance
 const SEEK_LEASH := 2.0         ## facteur de `leash` pendant cette recherche

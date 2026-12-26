@@ -15,6 +15,7 @@ const Settings := preload("res://src/audio/sound_settings.gd")
 const Surface := preload("res://src/audio/surface.gd")
 const GameSounds := preload("res://src/audio/game_sounds.gd")
 const AmbientSounds := preload("res://src/audio/ambient_sounds.gd")
+const CaveDrips := preload("res://src/audio/cave_drips.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
@@ -152,6 +153,37 @@ func _test_library() -> void:
 		_check(Library.make(name, 0).data == (_library.get_variants(name)[0] as AudioStreamWAV).data,
 				"%s : pas reproductible" % name)
 	_test_files()
+	_test_drips()
+
+
+## Les gouttes : sous la roche seulement, autour de l'auditeur, à intervalles irréguliers.
+func _test_drips() -> void:
+	var pool := SoundPlayer.new()
+	root.add_child(pool)
+	pool.setup(_library)
+	var data := IslandGenerator.generate(1)
+	var drips := CaveDrips.new()
+	drips.setup(data, pool)
+	var spots: Array[Vector3] = []
+	pool.played.connect(func(name: String, pos: Vector3, _gain: float, _own: bool) -> void:
+		if name == "drip":
+			spots.append(pos))
+	pool.listener = Vector3(0, 500, 0)
+	for k in 200:
+		drips._process(0.1)
+		pool._process(0.1)
+	_check(spots.is_empty(), "gouttes à ciel ouvert")
+	for cave: Dictionary in data.mountains:
+		spots.clear()
+		pool.listener = Vector3(cave.pos.x, data.height_at(cave.pos.x, cave.pos.y) + 1.6, cave.pos.y)
+		for k in 200:
+			drips._process(0.1)
+			pool._process(0.1)
+		_check(spots.size() >= 5, "%s : %d goutte(s) en 20 s" % [cave.kind, spots.size()])
+		for p in spots:
+			_check(pool.listener.distance_to(p) < float(Catalog.SOUNDS.drip.range), "goutte trop loin")
+	drips.free()
+	pool.queue_free()
 
 
 ## Chaque fichier d'assets/sounds sert une variante du catalogue ; sans fichier, la synthèse.

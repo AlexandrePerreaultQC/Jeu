@@ -25,6 +25,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	mist = _mist_now()
 	sky = _sky_now()
 	arena = Arena.find(self)
+	meteor.phase = meteor.Phase.OFF
 	for f in fighters:
 		f.alive = f.human
 	alive_count = humans

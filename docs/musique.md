@@ -14,7 +14,9 @@ l'arrête.
 
 | Pour changer | Fichier |
 | --- | --- |
-| Un air (ajouter un air = ajouter une entrée) | `TUNES` dans `src/audio/tunes.gd` |
+| Un air (ajouter un air = une entrée, et son enregistrement) | `TUNES` dans `src/audio/tunes.gd`, `TUNE_FILES` dans `music_catalog.gd` |
+| Musique d'une situation (morceaux, volume, fondu) | `MOODS` dans `src/audio/music_catalog.gd` |
+| Volume général de la musique, durée d'un combat, distances | constantes de `music_catalog.gd` |
 | Timbre des cordes, niveau, résonance | constantes de `src/audio/music_library.gd` |
 | Volume, nombre d'airs à la fois, étouffement par les murs | `src/audio/music_sounds.gd` |
 | Portée du luth, ouïe des bots | `MUSIC_RANGE`, `MUSIC_BOT_HEARING` (`src/game/rules.gd`) |
@@ -32,8 +34,27 @@ l'arrête.
 - Réseau : `air` (numéro) et `air_t` (début) accompagnent un joueur ou un habitant seulement
   pendant qu'il joue. Aucun message nouveau du client : le clic d'attaque ordinaire suffit, et le
   serveur décide. `PROTOCOL` vaut 6.
-- Son : synthèse de cordes pincées (Karplus-Strong), calculée dans un fil à part à la première
-  écoute. Chaque client reprend l'air au bon endroit d'après `air_t`.
+- Son : un enregistrement (`assets/music/`) ; s'il manque, synthèse de cordes pincées
+  (Karplus-Strong), calculée dans un fil à part. Chaque client reprend l'air au bon endroit
+  d'après `air_t`. Le musicien change d'air après `loops` durées de `tunes.gd`.
+
+## La musique d'accompagnement
+
+`src/audio/music_director.gd` choisit la situation et fond un morceau dans le suivant. Volume :
+curseur « Musique » (écran Son).
+
+| Situation | Fichier(s) `assets/music/` |
+| --- | --- |
+| Menu, choix de la plage | `menu` |
+| Exploration de jour | `day_meadow` puis `day_harvest` |
+| Nuit | `night` |
+| Combat (9 s après le dernier coup) | `combat_1`, `combat_2`, à tour de rôle |
+| Boss de repaire, seigneur (à 24 m) | `boss` |
+| Dragon (à 60 m) | `dragon` |
+| Portes du château ouvertes | `final` |
+| Victoire, défaite ou mort (une fois) | `victory`, `defeat` |
+
+Près d'un musicien ou d'un luth (30 m), elle se tait, sauf en combat.
 
 ## La taverne sur l'île
 
@@ -43,9 +64,9 @@ bouge pas. Une haute ville peut donc n'avoir qu'un manoir en L au lieu de deux.
 
 ## Vérification
 
-`tests/music_test.gd`. Images : `tools/capture_tavern.gd`. Les airs sont originaux, composés
-pour ce jeu. Leur justesse, leur niveau et leurs raccords de boucle ont été mesurés ; leur
-beauté et leur timbre restent à juger à l'oreille.
+`tests/music_test.gd`. Images : `tools/capture_tavern.gd`. Les enregistrements sont en CC0
+(`credits.md`), égalisés à -18 LUFS (airs : -17) ; les airs de synthèse ne servent que de
+repli. Choix des morceaux et raccords restent à juger à l'oreille.
 
 ## La vidéo d'intro
 

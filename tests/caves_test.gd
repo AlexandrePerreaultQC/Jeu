@@ -253,7 +253,8 @@ func _test_roof(data: IslandData, cave: Dictionary) -> void:
 	var linings := PackedVector3Array()
 	for mb: MeshBuilder in parts.pieces:
 		linings.append_array(mb.verts)
-	linings.append_array(parts.outside.verts)
+	for front: MeshBuilder in parts.fronts:
+		linings.append_array(front.verts)
 	for k in range(0, linings.size(), 3):
 		var lo := linings[k].min(linings[k + 1]).min(linings[k + 2])
 		var hi := linings[k].max(linings[k + 1]).max(linings[k + 2])

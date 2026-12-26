@@ -4,6 +4,7 @@ extends Node3D
 const CaveMesh := preload("res://src/world/cave_mesh.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
+const CaveTorches := preload("res://src/view/cave_torches.gd")
 const Massif := preload("res://src/world/massif.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
@@ -25,6 +26,7 @@ const BushShader := preload("res://shaders/bush.gdshader")
 const GroundShader := preload("res://shaders/ground.gdshader")
 const GroundLightShader := preload("res://shaders/ground_light.gdshader")
 const Style := preload("res://src/world/ground_style.gd")
+const Surroundings := preload("res://src/world/lair_surroundings.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
 const VillageDressing := preload("res://src/view/village_dressing.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
@@ -374,6 +376,12 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 				kind = Style.KIND_DIRT
 				break
 		c = c.lerp(FOREST, marks[i] / 255.0)
+		# Aux abords d'un repaire, le sol s'abîme peu à peu.
+		var blight := Surroundings.ground(island, p)
+		if blight[1] > 0.0:
+			c = c.lerp(blight[0], blight[1])
+			if blight[1] > 0.6:
+				kind = Style.KIND_DIRT
 	var k := 0.97 + noise * 0.05
 	return Color(c.r * k, c.g * k, c.b * k, kind)
 
@@ -708,6 +716,10 @@ func _build_lair_roofs() -> void:
 		var crust := MeshBuilder.new()
 		rock.set_faces(CaveMesh.build(chunk.mb, crust, data, lair, spec, _peak_trees))
 		_build_crust(crust, centre)
+		var torches := CaveMesh.wall_torches(data, lair, spec)
+		for torch: Dictionary in torches:
+			CaveNetMesh.bracket(chunk.mb, torch)
+		_add_torches(chunk, torches)
 		_collide(chunk.body, rock, Transform3D.IDENTITY)
 		for at: Vector3 in CaveMesh.fires(data, lair, spec):
 			CaveMesh.brazier(chunk.mb, chunk.glow, at)
@@ -748,9 +760,9 @@ func _build_cave(cave: Dictionary) -> void:
 	rock.backface_collision = true
 	rock.set_faces(parts.faces)
 	_collide(chunk.body, rock, Transform3D.IDENTITY)
-	chunk.mb.verts.append_array(parts.outside.verts)
-	chunk.mb.normals.append_array(parts.outside.normals)
-	chunk.mb.colors.append_array(parts.outside.colors)
+	# Chaque face à part : fondue dans le bloc, elle dépasserait la limite de lumières par maillage.
+	for front: MeshBuilder in parts.fronts:
+		_place(chunk.node, front, _built, front.without_crumbs(WALL_CRUMBS))
 	for mb: MeshBuilder in parts.pieces:
 		if mb.is_empty():
 			continue
@@ -763,20 +775,13 @@ func _build_cave(cave: Dictionary) -> void:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		node.visibility_range_end = CAVE_SEEN
 		chunk.node.add_child(node)
-	var torch: Dictionary = CaveNetMesh.TORCH
-	for k in cave.net.torches.size():
-		var at: Vector3 = cave.net.torches[k]
-		CaveNetMesh.flame(chunk.glow, at)
-		var light := OmniLight3D.new()
-		light.light_color = torch.light
-		light.omni_range = torch.range
-		light.light_energy = torch.energy
-		light.light_specular = 0.0
-		light.position = at + Vector3.UP * (float(torch.tall) + 0.5)
-		light.distance_fade_enabled = true
-		# Celles des entrées, posées les premières, se voient de loin (une sur deux suffit).
-		light.distance_fade_begin = torch.mouth_seen if k < cave.net.mouths.size() * 2 and k % 2 == 0 else torch.seen
-		chunk.node.add_child(light)
+	_add_torches(chunk, parts.torches)
+
+
+func _add_torches(chunk: Dictionary, torches: Array) -> void:
+	var node := CaveTorches.new()
+	node.setup(torches)
+	chunk.node.add_child(node)
 
 
 ## Le plan et le maillage d'une maison, null pour les autres bâtiments. Plusieurs à la fois.

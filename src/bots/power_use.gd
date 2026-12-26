@@ -1,0 +1,85 @@
+extends RefCounted
+## Ce qu'un bot fait des autels et des pouvoirs : aller en chercher un quand rien ne
+## presse, puis s'en servir. Le Dash n'a rien à demander : il remplace la roulade.
+
+const Rules := preload("res://src/game/rules.gd")
+const PowerRules := preload("res://src/powers/power_rules.gd")
+
+const SEEK := 70.0              ## il ne fait pas un plus grand détour pour un autel
+const CHANCE := 0.04            ## par tic, quand l'occasion est là
+const FIRE_NEAR := 7.0
+const FIRE_FAR := 28.0
+const FIRE_KEEP := 20.0         ## endurance gardée après l'incantation
+const FIRE_ERROR := 0.06        ## erreur de visée (radians) du bot le moins habile
+const ESCAPE_GAP := 10.0        ## en fuite, ennemi plus près : bond pour s'en défaire
+const CHASE_GAP := Vector2(9.0, 16.0) ## bond pour fondre sur l'ennemi
+const SPRINT_GAP := 18.0
+
+var _altar := -1                ## autel visé
+
+
+## Aller prier à un autel voisin ? Vrai si le bot s'en occupe à ce tour.
+func seek(sim: RefCounted, brain: RefCounted, nav: RefCounted, pos: Vector2, safe: float) -> bool:
+	var f: RefCounted = brain.f
+	if f.power != "" or f.mount != null or brain.team.leader != null:
+		return false
+	_altar = -1
+	var best := SEEK
+	for k in sim.powers.altars.size():
+		var at: Vector3 = sim.powers.altars[k].pos
+		var spot := Vector2(at.x, at.z)
+		if sim.time >= sim.powers.rest_until[k] and pos.distance_to(spot) < best \
+				and spot.length() < safe:
+			best = pos.distance_to(spot)
+			_altar = k
+	if _altar < 0:
+		return false
+	var at: Vector3 = sim.powers.altars[_altar].pos
+	if sim.powers.altar_near(sim, f) == _altar:
+		brain.halt()
+		f.intent.pickup = Rules.PICK_NEAREST
+		return true
+	return brain.walk_to(nav, pos, Vector2(at.x, at.z), false)
+
+
+## À chaque tic, après la conduite : prier sans bouger, ou lancer son pouvoir.
+func steer(sim: RefCounted, brain: RefCounted, enemy: RefCounted, fleeing: bool,
+		skill: float) -> void:
+	var f: RefCounted = brain.f
+	var intent: RefCounted = f.intent
+	if f.channel >= 0.0:
+		intent.move_dir = Vector3.ZERO
+		intent.run = false
+		return
+	if f.power == "" or enemy == null or not enemy.alive:
+		return
+	var to: Vector3 = enemy.pos - f.pos
+	var gap := Vector2(to.x, to.z).length()
+	if f.cast_left > 0.0: # il suit sa cible jusqu'au lancer
+		var chest: Vector3 = enemy.pos + Vector3.UP * 1.0 - (f.pos + Vector3.UP * Rules.SHOT_HEIGHT)
+		intent.aim = chest.normalized().rotated(Vector3.UP,
+				sin(f.id + floorf(sim.time)) * FIRE_ERROR * (1.0 - skill))
+		return
+	if f.power_cd > 0.0 or f.busy():
+		return
+	var dir := Vector3(to.x, 0.0, to.z).normalized()
+	match f.power:
+		"fire":
+			if gap >= FIRE_NEAR and gap <= FIRE_FAR \
+					and f.stamina >= PowerRules.POWERS.fire.cost + FIRE_KEEP \
+					and sim.rng.randf() < CHANCE \
+					and sim.ground.line_clear(f.pos + Vector3.UP * 1.4, enemy.pos + Vector3.UP):
+				_use(intent, dir)
+		"leap":
+			if fleeing and gap < ESCAPE_GAP and sim.rng.randf() < CHANCE:
+				_use(intent, -dir)
+			elif not fleeing and gap > CHASE_GAP.x and gap < CHASE_GAP.y and sim.rng.randf() < CHANCE:
+				_use(intent, dir)
+		"sprint":
+			if (fleeing or gap > SPRINT_GAP) and intent.run:
+				_use(intent, dir)
+
+
+static func _use(intent: RefCounted, dir: Vector3) -> void:
+	intent.power = true
+	intent.power_dir = dir

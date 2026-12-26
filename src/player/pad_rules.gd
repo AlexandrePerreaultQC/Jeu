@@ -16,6 +16,7 @@ const BUTTONS := {
 	"jump": JOY_BUTTON_A,
 	"roll": JOY_BUTTON_B,
 	"interact": JOY_BUTTON_X,
+	"power": [MODIFIER, LT],
 	"mount": JOY_BUTTON_X,
 	"swap": JOY_BUTTON_Y,
 	"watch": JOY_BUTTON_Y,
