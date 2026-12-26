@@ -619,6 +619,8 @@ func _walk_or_swim(delta: float) -> void:
 		pace += Vector2(slip.x, slip.z)
 	if not ride.is_empty(): # une monture a de l'élan
 		pace = Vector2(velocity.x, velocity.z).move_toward(pace, float(ride.grip) * delta)
+	if slipping: # debout sur le verglas, rien ne remonte : ni bottes, ni monture
+		pace = DragonPlan.no_climb(data, p, pace)
 	velocity.x = pace.x
 	velocity.z = pace.y
 	if swimming:

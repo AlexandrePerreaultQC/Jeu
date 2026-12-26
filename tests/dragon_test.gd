@@ -259,6 +259,16 @@ func _test_gate_and_ice() -> void:
 	f.crouched = true
 	_check(sim.dragon.claim_ok(sim, f, f.pos - down * (DragonCatalog.ICE_SLACK + 0.5)), "accroupi, on ne remonte pas le verglas")
 	_check(DragonCatalog.SLIDE_SPEED > Rules.RUN_SPEED, "on remonte le verglas en courant")
+	# Le joueur debout ne remonte pas, même plus vite que la glissade (bottes, monture) ;
+	# et se dire accroupi tout en courant ne trompe pas le serveur.
+	var fast := Vector2(-down.x, -down.z) * 13.0
+	_check(DragonPlan.no_climb(_data, f.pos, fast).dot(Vector2(down.x, down.z)) >= -0.001, "une monture remonte le verglas")
+	_check(DragonPlan.no_climb(_data, f.pos, -fast).is_equal_approx(-fast), "le verglas freine la descente")
+	f.crouched = false
+	f.intent.crouch = true
+	sim.dragon.claim_ok(sim, f, f.pos + down * 5.0) # remet le compte à zéro
+	_check(not sim.dragon.claim_ok(sim, f, f.pos - down * (DragonCatalog.ICE_SLACK + 0.5)), "se dire accroupi suffit à remonter le verglas")
+	f.intent.crouch = false
 	# Un bot debout y est emporté.
 	f.crouched = false
 	var before := f.pos

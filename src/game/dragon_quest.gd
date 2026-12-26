@@ -27,6 +27,8 @@ var beast: Creature = null   ## le dragon, une fois l'œuf brisé
 var _site := {}              ## IslandData.dragon
 var _struck_at := -1000.0
 var _woke_at := -1000.0
+var _wakes := 0               ## réveils déjà faits (Catalog.WAKE_MAX)
+var _woken: Array = []        ## les derniers réveillés
 var _roared_at := -1000.0
 var _flights := 0            ## envols déjà faits depuis qu'il a toute sa vie
 var _flight := {}            ## vol en cours : {since, seconds, from (angle), arrive}
@@ -99,15 +101,18 @@ func _echo(sim: RefCounted, f: Fighter, k: int) -> void:
 
 ## Une erreur réveille ce qui dort sous la placette.
 func _wake(sim: RefCounted) -> void:
-	if sim.time - _woke_at < Catalog.WAKE_PAUSE:
+	if sim.time - _woke_at < Catalog.WAKE_PAUSE or _wakes >= Catalog.WAKE_MAX \
+			or _woken.any(func(c: RefCounted) -> bool: return c.alive):
 		return
 	_woke_at = sim.time
+	_wakes += 1
+	_woken.clear()
 	var court: Vector2 = _site.court
 	var count := 0
 	for attempt in Catalog.WAKE_COUNT * 6:
 		var p := court + Vector2.from_angle(sim.population.rng.randf() * TAU) * (DragonPlan.COURT - 2.0)
 		if sim.ground.is_free(p.x, p.y):
-			sim.population.add(sim, Catalog.WAKE_KIND, p, Catalog.WAKE_GROUP, -1)
+			_woken.append(sim.population.add(sim, Catalog.WAKE_KIND, p, Catalog.WAKE_GROUP, -1))
 			count += 1
 			if count >= Catalog.WAKE_COUNT:
 				break
@@ -247,7 +252,7 @@ func claim_ok(sim: RefCounted, f: Fighter, claim: Vector3) -> bool:
 		return true
 	if state == SEALED and DragonPlan.beyond_gate(_site, claim) != DragonPlan.beyond_gate(_site, f.pos):
 		return false
-	var push := DragonPlan.slide(sim.data, f.pos, f.crouched or f.intent.crouch)
+	var push := DragonPlan.slide(sim.data, f.pos, f.crouched)
 	if push == Vector3.ZERO:
 		_drift.erase(f.id)
 		return true

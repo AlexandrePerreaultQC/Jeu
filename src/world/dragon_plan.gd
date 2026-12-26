@@ -67,9 +67,14 @@ static func place(d: IslandData, walk: PackedInt32Array) -> bool:
 			var after := d.walk_field() if _spares(d, before[0]) else PackedInt32Array()
 			if not after.is_empty() and after[d.index_at(low.x, low.y)] >= 0 \
 					and after[d.index_at(best.court.x, best.court.y)] >= 0:
+				# Meublée, porte close : le sommet ne doit se rejoindre par aucun autre côté.
+				var homes := d.buildings.size()
 				d.dragon = best
 				_furnish(d, best)
-				return true
+				if d.walk_field()[d.index_at(best.pos.x, best.pos.y)] < 0:
+					return true
+				d.dragon = {}
+				d.buildings.resize(homes)
 			d.heights = before[0]
 			d.blocked = before[1]
 			d.trees = before[2]
@@ -377,6 +382,15 @@ static func beyond_gate(dragon: Dictionary, p: Vector3) -> bool:
 	return where.x >= 0.0 and where.x < float(dragon.foot) - GATE_BACK - GATE_DEPTH * 0.5 \
 			and absf(where.y) <= Catalog.RAMP_HALF + 1.0 \
 			and absf(p.y - ramp_y(dragon, where.x)) < ON_PATH + absf(where.y)
+
+
+## Cette vitesse à plat, sans sa part qui remonte le verglas où l'on se tient debout.
+static func no_climb(d: IslandData, p: Vector3, pace: Vector2) -> Vector2:
+	var push := slide(d, p, false)
+	if push == Vector3.ZERO:
+		return pace
+	var down := Vector2(push.x, push.z).normalized()
+	return pace - down * minf(pace.dot(down), 0.0)
 
 
 ## La poussée du verglas sur qui se tient debout : vers le bas du sentier. ZERO ailleurs.

@@ -674,7 +674,7 @@ func _move(f: Fighter, dt: float) -> void:
 		_pay_run(f, sprint, hp, dt)
 		if sprint:
 			_ran_until[f.id] = tick + roundi(CLAIM_BANK / Rules.TICK)
-		if time < f.chill_until and f.mount == null:
+		if time < f.chill_until and f.mount == null and f.roll_left <= 0.0: # la roulade garde son élan
 			rate *= Rules.CHILL_PACE
 		rate = (rate + dragon.run_bonus(self, f)) * CLAIM_SLACK
 		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,

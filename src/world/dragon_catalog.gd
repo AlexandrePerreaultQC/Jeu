@@ -23,7 +23,7 @@ const ROCK_RING := 15.0
 const ROCK_SIZE := Vector3(2.8, 3.0, 2.8)
 
 # --- La montée glissante ---
-const SLIDE_SPEED := 8.0     ## m/s : un peu plus que la course, on recule même en courant
+const SLIDE_SPEED := 8.0     ## m/s vers le bas ; debout, on ne remonte jamais (dragon_plan.no_climb)
 const SLIDE_HEIGHT := 1.6    ## au-dessus du sol : en l'air, on ne glisse pas
 ## Plaques de verglas : [part de la montée, écart au milieu du sentier (m), rayon]. Debout, on
 ## est emporté ; accroupi, on tient. Les petites se contournent ; les deux grandes barrent tout
@@ -43,6 +43,7 @@ const WAKE_KIND := "goblin"  ## ce qu'une erreur réveille
 const WAKE_COUNT := 3
 const WAKE_GROUP := 9500     ## numéro de leur bande (population.gd)
 const WAKE_PAUSE := 25.0     ## s avant qu'une autre erreur en réveille d'autres
+const WAKE_MAX := 3         ## réveils par partie, au plus ; aucun tant que les précédents vivent
 const STRIKE_PAUSE := 0.4    ## s entre deux coups comptés sur la pierre ou l'œuf
 const FRESCO_SIGHT := 90.0   ## la fresque n'est envoyée qu'à cette distance (m)
 

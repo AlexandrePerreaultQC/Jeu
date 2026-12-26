@@ -50,3 +50,9 @@ S'il perd de vue tout le monde, il reprend sa vie et le combat recommence du dé
 ## Où la montagne se pose
 
 `dragon_plan.gd` bâtit la montagne sur le plus haut sommet où elle tient, puis vérifie que le sol n'a bougé ni sous un bâtiment, ni devant une porte, ni sur une route, et qu'on vient à pied jusqu'à la placette ; sinon il défait et essaie une autre corniche ou un autre sommet (`BUILDS`, `PER_SUMMIT`). Sur 40 îles d'essai, 39 ont leur dragon ; une île sans place n'a ni montagne ni quête (`IslandData.dragon` vide), et tout le reste marche.
+
+## Règles ajoutées à la relecture
+
+- Debout sur le verglas, rien ne remonte : ni bottes, ni monture (`DragonPlan.no_climb`, chez le client ; le serveur ne croit que l'accroupissement qu'il a lui-même constaté).
+- Les gobelins de l'énigme : au plus `WAKE_MAX` réveils par partie, et aucun tant que les précédents vivent.
+- Une montagne dont le sommet se rejoindrait porte close est défaite (vérifié à la génération).
