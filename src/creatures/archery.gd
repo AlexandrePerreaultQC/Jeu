@@ -28,6 +28,7 @@ static func arm(c: Creature, weapon: String) -> void:
 	var gear: Dictionary = Catalog.RANGED[weapon]
 	var stats := c.stats.duplicate()
 	stats.merge(gear.stats, true)
+	stats.merge(c.stats.get("aim", {}), true)
 	var drops: Array = c.stats.drops.filter(func(d: Array) -> bool:
 		return d[0] != "weapon" and d[0] != "shield")
 	drops.push_front(["weapon", weapon, Rules.WEAPON_ARROWS, float(gear.drop)])
@@ -43,7 +44,7 @@ static func arm(c: Creature, weapon: String) -> void:
 
 
 ## A-t-il le droit de tirer sur celui-là ? Un garde : un hors-la-loi ou qui vient de le
-## frapper. La garnison : qui est dans sa cour (« domain »).
+## frapper. La garnison : qui est dans sa cour (« domain »). Un chasseur : tout le monde.
 static func may_hit(sim: RefCounted, c: Creature, f: Fighter, grudge: float) -> bool:
 	var hit_back: bool = c.last_hurt_by == f.id and sim.time - c.last_hurt_time <= grudge
 	if not Leash.allows(c, f, hit_back):
@@ -53,7 +54,7 @@ static func may_hit(sim: RefCounted, c: Creature, f: Fighter, grudge: float) -> 
 	if c.stats.has("domain"):
 		return sim.ground.gates_open \
 				and maxf(absf(f.pos.x), absf(f.pos.z)) <= float(c.stats.domain)
-	return f.wanted
+	return f.wanted or c.stats.temper == "hunter"
 
 
 ## À portée, en vue, et personne d'autre que des cibles permises sur le trajet.

@@ -95,7 +95,7 @@ elif [ "$MODE" = rapide ]; then
 			src/bots/lair_raid.gd|src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/world/massif.gd|src/world/cave_mesh.gd|src/view/boss_*) sel[lairs]=1 ;;
 		esac
 		case $f in
-			src/world/cave_*|src/world/massif.gd|src/world/lair_plan.gd|src/game/cave_loot.gd|src/view/cave_beast_view.gd|src/creatures/creature_catalog.gd|tests/caves_test.gd) sel[caves]=1 ;;
+			src/world/cave_*|src/world/massif.gd|src/world/lair_plan.gd|src/game/cave_loot.gd|src/view/cave_beast_view.gd|src/view/goblin_view.gd|src/ui/map_marks.gd|src/creatures/creature_catalog.gd|tests/caves_test.gd) sel[caves]=1 ;;
 		esac
 		case $f in
 			src/game/*|src/net/*|src/world/*|src/ui/match_settings_panel.gd|src/creatures/population.gd) sel[settings]=1 ;;

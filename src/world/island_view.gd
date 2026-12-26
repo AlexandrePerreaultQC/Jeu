@@ -2,6 +2,8 @@ extends Node3D
 ## Affichage et collisions d'une île, entièrement dérivés de l'IslandData.
 
 const CaveMesh := preload("res://src/world/cave_mesh.gd")
+const CaveNet := preload("res://src/world/cave_net.gd")
+const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
 const Massif := preload("res://src/world/massif.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
@@ -33,6 +35,7 @@ const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
 
+const CAVE_SEEN := 150.0      ## m : l'intérieur d'une grotte n'est pas dessiné de plus loin
 const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
 const PROP_CHUNK := 256.0      ## côté des morceaux de bâtiments et d'arbres
 const BUSH_CHUNK := 64.0       ## petits morceaux : on n'en dessine que les proches
@@ -295,12 +298,9 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 	var kind := Style.KIND_GRASS
 	var lair: Variant = island.rock_cells.get(i)
 	if lair != null:
-		var spec: Dictionary = lair.spec
-		if spec.has("floor") and p.distance_to(lair.pos) < float(lair.radius) + 4.0:
-			c = (spec.floor as Color).darkened(0.12 * noise)
-			return Color(c.r, c.g, c.b, Style.KIND_ROCK)
-		if Massif.is_rocky(spec.massif, lair, p, up):
-			c = CaveMesh.ROCK.darkened(0.12 * noise)
+		var sort := Massif.ground_sort(island, lair, i, p, up)
+		if sort > 0:
+			c = (lair.spec.floor if sort == 2 else CaveMesh.ROCK as Color).darkened(0.12 * noise)
 			return Color(c.r, c.g, c.b, Style.KIND_ROCK)
 	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 3.0:
 		c = PAVING
@@ -404,6 +404,12 @@ func _build_terrain() -> void:
 	_ground = _ground_material()
 	if not display.surface_detail:
 		_ground.shader = GroundLightShader
+	var covers := {} # carré du relief au-dessus d'une galerie -> son réseau
+	for lair: Dictionary in data.caves:
+		for z in lair.net.size.y - 1:
+			for x in lair.net.size.x - 1:
+				if CaveNetMesh.covers(lair.net, z * lair.net.size.x + x):
+					covers[int(lair.net.first) + z * N + x] = lair.net
 	var root := Node3D.new()
 	root.name = "Relief"
 	add_child(root)
@@ -435,6 +441,8 @@ func _build_terrain() -> void:
 					# Distance au chemin, dans l'ordre des sommets posés par tri().
 					for j: int in [i, i + 1, i + N, i + 1, i + N + 1, i + N]:
 						mb.uvs.append(Vector2(_road_at(j), 0.0))
+					if covers.has(i):
+						_cover(mb, covers[i], i, marks, Vector3(x, 0.0, z))
 			if mb.is_empty():
 				continue
 			var node := MeshInstance3D.new()
@@ -453,6 +461,25 @@ func _build_terrain() -> void:
 	collision.shape = shape
 	collision.scale = Vector3.ONE * HEIGHT_SCALE
 	body.add_child(collision)
+
+
+## La montagne au-dessus d'une galerie, peinte comme le relief dont elle est la suite.
+func _cover(mb: MeshBuilder, net: Dictionary, i: int, marks: PackedByteArray, at: Vector3) -> void:
+	var points: Array[Vector3] = []
+	var tones: Array[Color] = []
+	for o: int in [0, 1, N, N + 1]:
+		@warning_ignore("integer_division")
+		var step := Vector3(o % N, 0.0, o / N) * CELL
+		points.append(at + step + Vector3.UP * net.skin[CaveNet.slot(net, i + o)])
+		var c := _ground_color(data, marks, i + o, points[-1].y, 1.0, false)
+		if CaveNet.kind_at(net, i + o) in [CaveNet.FLOOR, CaveNet.NOOK]: # pas la couleur du sol, celle de la roche
+			c = Color(CaveMesh.ROCK.r, CaveMesh.ROCK.g, CaveMesh.ROCK.b, Style.KIND_ROCK)
+		tones.append(c)
+	for t: Array in [[0, 2, 1], [1, 2, 3]]:
+		mb.tri(points[t[0]], points[t[1]], points[t[2]],
+				_facet(tones[t[0]], tones[t[1]], tones[t[2]], points[t[0]], points[t[1]], points[t[2]]))
+		for k in 3:
+			mb.uvs.append(Vector2(Style.ROAD_FAR, 0.0))
 
 
 ## Distance au chemin le plus proche, telle que le shader du sol la lit.
@@ -589,6 +616,9 @@ func _build_buildings() -> void:
 ## et braseros. La collision de la roche retient la caméra ; on n'y marche pas.
 func _build_lair_roofs() -> void:
 	for lair: Dictionary in data.mountains:
+		if lair.has("net"):
+			_build_cave(lair)
+			continue
 		var spec: Dictionary = lair.spec
 		var centre := Vector3(lair.pos.x, lair.y, lair.pos.y)
 		var chunk := _chunk(centre)
@@ -607,6 +637,47 @@ func _build_lair_roofs() -> void:
 			light.distance_fade_enabled = true
 			light.distance_fade_begin = CaveMesh.FIRE_SEEN
 			chunk.node.add_child(light)
+
+
+## Une grotte en réseau : l'intérieur par morceaux, chacun avec ses torches, montrés de près
+## seulement ; la face des entrées et leurs feux, de loin aussi.
+func _build_cave(cave: Dictionary) -> void:
+	var centre := Vector3(cave.pos.x, cave.y, cave.pos.y)
+	var chunk := _chunk(centre)
+	var parts := CaveNetMesh.build(data, cave)
+	var rock := ConcavePolygonShape3D.new()
+	rock.backface_collision = true
+	rock.set_faces(parts.faces)
+	_collide(chunk.body, rock, Transform3D.IDENTITY)
+	chunk.mb.verts.append_array(parts.outside.verts)
+	chunk.mb.normals.append_array(parts.outside.normals)
+	chunk.mb.colors.append_array(parts.outside.colors)
+	for mb: MeshBuilder in parts.pieces:
+		if mb.is_empty():
+			continue
+		var middle := mb.verts[0]
+		mb.verts = Transform3D(Basis.IDENTITY, -middle) * mb.verts
+		var node := MeshInstance3D.new()
+		node.mesh = mb.mesh(_solid)
+		node.position = middle
+		# La montagne seule laisserait passer du soleil : ses crêtes sortent du champ des ombres.
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		node.visibility_range_end = CAVE_SEEN
+		chunk.node.add_child(node)
+	var torch: Dictionary = CaveNetMesh.TORCH
+	for k in cave.net.torches.size():
+		var at: Vector3 = cave.net.torches[k]
+		CaveNetMesh.flame(chunk.glow, at)
+		var light := OmniLight3D.new()
+		light.light_color = torch.light
+		light.omni_range = torch.range
+		light.light_energy = torch.energy
+		light.light_specular = 0.0
+		light.position = at + Vector3.UP * (float(torch.tall) + 0.5)
+		light.distance_fade_enabled = true
+		# Celles des entrées, posées les premières, se voient de loin (une sur deux suffit).
+		light.distance_fade_begin = torch.mouth_seen if k < cave.net.mouths.size() * 2 and k % 2 == 0 else torch.seen
+		chunk.node.add_child(light)
 
 
 ## Bâtiment où l'on entre : maillage d'après son plan, collisions des mêmes murs.
@@ -1373,28 +1444,27 @@ func _plant(patches: Array, meshes: Array, reach: float) -> void:
 
 # --- Carte ------------------------------------------------------------------
 
-## Entrée d'une caverne sur la carte : contour clair, puis bouche noire (m).
-const MAP_MOUTH := [Vector2(22.0, 26.0), Vector2(13.0, 17.0)]
-
-
 ## Carte vue de dessus : un pixel par point de grille.
 static func map_image(island) -> Image:
 	var d: IslandData = island
 	var marks := _ground_marks(d)
 	var img := Image.create_empty(N, N, false, Image.FORMAT_RGB8)
 	var light := Vector3(-0.6, 0.7, -0.4).normalized()
+	var heights := d.heights.duplicate() # vu du ciel : les montagnes creusées sont entières
+	for i: int in d.caps:
+		heights[i] = d.caps[i]
 	for iz in N:
 		for ix in N:
 			var i := iz * N + ix
-			var h := d.heights[i]
-			var dx := d.heights[iz * N + mini(ix + 1, N - 1)] - d.heights[iz * N + maxi(ix - 1, 0)]
-			var dz := d.heights[mini(iz + 1, N - 1) * N + ix] - d.heights[maxi(iz - 1, 0) * N + ix]
+			var h := heights[i]
+			var dx := heights[iz * N + mini(ix + 1, N - 1)] - heights[iz * N + maxi(ix - 1, 0)]
+			var dz := heights[mini(iz + 1, N - 1) * N + ix] - heights[maxi(iz - 1, 0) * N + ix]
 			var normal := Vector3(-dx, 2.0 * CELL, -dz).normalized()
 			var c: Color
 			if h < 0.0:
 				c = Color(0.36, 0.73, 0.74).lerp(Color(0.10, 0.30, 0.50), clampf(-h / 10.0, 0.0, 1.0))
 			else:
-				c = _ground_color(d, marks, i, h, normal.y)
+				c = CaveMesh.ROCK if d.caps.has(i) else _ground_color(d, marks, i, h, normal.y)
 				var shade := clampf(1.0 + (normal.dot(light) - light.y) * 0.9, 0.6, 1.3)
 				c = Color(c.r * shade, c.g * shade, c.b * shade)
 				if marks[i] > 40 and marks[i] < 255:
@@ -1407,6 +1477,8 @@ static func map_image(island) -> Image:
 	for b in d.bridges:
 		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, Vector2(b.length + 4.0, 8), WOOD_DARK)
 	for b in d.buildings:
+		if b.get("lair", false) and d.caps.has(d.index_at(b.pos.x, b.pos.z)):
+			continue # sous la roche
 		var colors := {"well": GLASS,
 				"field": Color(0.85, 0.72, 0.30), "town_wall": Color(0.32, 0.30, 0.30), "town_tower": Color(0.25, 0.22, 0.22),
 				"castle_wall": Color(0.30, 0.28, 0.30), "castle_tower": SLATE.darkened(0.2),
@@ -1423,11 +1495,6 @@ static func map_image(island) -> Image:
 			continue
 		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, size, HomeCatalog.HOMES[b.kind].map_color
 				if BuildingPlan.enterable(b.kind) else colors[b.kind])
-	for lair: Dictionary in d.mountains: # les entrées des cavernes : une bouche noire cernée de clair
-		for way: Vector2 in Massif.entries(lair):
-			var mouth: Vector2 = lair.pos + way * float(lair.spec.massif.mouth)
-			_map_rect(img, mouth, -way.angle(), MAP_MOUTH[0], CaveMesh.ROCK.lightened(0.7))
-			_map_rect(img, mouth, -way.angle(), MAP_MOUTH[1], Color(0.04, 0.03, 0.04))
 	return img
 
 

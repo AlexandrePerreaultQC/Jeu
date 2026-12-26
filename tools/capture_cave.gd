@@ -1,7 +1,7 @@
 extends SceneTree
-## Images de la caverne du troll, ou de la première grotte de la sorte donnée, dehors et dedans.
+## Images de la caverne du troll, ou d'une grotte de la sorte donnée, dehors et dedans.
 ## xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . \
-##     -s tools/capture_cave.gd -- --seed=1 --out=captures [--quality=minimal] [--kind=bat_tunnel]
+##     -s tools/capture_cave.gd -- --seed=1 --out=captures [--quality=minimal] [--kind=goblin_warren [--nth=2]]
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const IslandView := preload("res://src/world/island_view.gd")
@@ -12,6 +12,9 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const Player := preload("res://src/player/player.gd")
+const CaveNet := preload("res://src/world/cave_net.gd")
+const Population := preload("res://src/creatures/population.gd")
+const MatchServer := preload("res://src/net/match_server.gd")
 
 var _viewport: SubViewport
 var _camera: Camera3D
@@ -28,11 +31,14 @@ func _run() -> void:
 	await process_frame
 	var seed_value := 1
 	var kind := "troll_cave"
+	var nth := 1
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="):
 			seed_value = arg.get_slice("=", 1).to_int()
 		elif arg.begins_with("--kind="):
 			kind = arg.get_slice("=", 1)
+		elif arg.begins_with("--nth="):
+			nth = arg.get_slice("=", 1).to_int()
 		elif arg.begins_with("--out="):
 			_out = arg.get_slice("=", 1)
 		elif arg.begins_with("--quality="):
@@ -62,8 +68,14 @@ func _run() -> void:
 	view.setup(client)
 	var lair: Dictionary
 	for l in data.mountains:
-		if l.kind == kind and lair.is_empty():
-			lair = l
+		if l.kind == kind:
+			nth -= 1
+			if nth == 0:
+				lair = l
+	if lair.has("net"):
+		await _net(data, lair, client, "%s_%s_%d_" % [kind, _quality, seed_value])
+		quit()
+		return
 	var at := Vector3(lair.pos.x, lair.y, lair.pos.y)
 	var dir := Vector3(cos(lair.rot), 0, sin(lair.rot))
 	var side := Vector3(-dir.z, 0, dir.x)
@@ -142,3 +154,49 @@ func _render(shot: String, eye: Vector3) -> void:
 	await process_frame
 	_viewport.get_texture().get_image().save_png("%s/%s.png" % [_out, shot])
 	print("Image : ", shot)
+
+
+## Une grotte en réseau : la carte, dehors, chaque entrée, puis les galeries et les salles à
+## hauteur de joueur, avec ses vrais monstres.
+func _net(data, cave: Dictionary, client: MatchClient, p: String) -> void:
+	IslandView.map_image(data).save_png("%s/%scarte.png" % [_out, p])
+	var server := MatchServer.new()
+	server.start(data, 1, 0)
+	for c in server.sim.population.list:
+		if c.group == Population.CAVE_GROUP + data.caves.find(cave):
+			client.creatures[c.id] = {"id": c.id, "kind": c.kind, "heading": c.heading, "pos": c.pos, "speed": 0.0,
+					"weapon": c.weapon(), "armor": c.armor, "shield": c.shield, "rider": 0}
+	await create_timer(0.8).timeout
+	var at := Vector3(cave.pos.x, cave.y, cave.pos.y)
+	# Du côté d'une entrée : le terrain y est dégagé.
+	var front: Vector2 = cave.net.mouths[0].dir
+	var far := at + Vector3(front.x, 0.0, front.y).rotated(Vector3.UP, 0.4) * 150.0
+	far.y = data.height_at(far.x, far.z) + 45.0
+	await _shot(p + "loin", far, at + Vector3.UP * 8.0)
+	for k in cave.net.mouths.size():
+		var mouth: Dictionary = cave.net.mouths[k]
+		var out := Vector3(mouth.dir.x, 0, mouth.dir.y)
+		var side := Vector3(-out.z, 0, out.x)
+		var foot := _on(data, CaveNet.mouth_spot(cave, mouth))
+		await _shot(p + "entree%d" % k, foot + out * 34.0 + side * 9.0 + Vector3.UP * 6.0, foot + Vector3.UP * 4.0)
+		await _shot(p + "seuil%d" % k, foot + out * 6.0 + Vector3.UP * 2.6, foot - out * 10.0 + Vector3.UP * 1.6)
+	for k in cave.net.ways.size():
+		var way: Array = cave.net.ways[k]
+		var a := _on(data, CaveNet.spot(cave, Vector2(way[0])))
+		var b := _on(data, CaveNet.spot(cave, Vector2(way[1])))
+		await _shot(p + "galerie%d" % k, a + Vector3.UP * 2.5, b + Vector3.UP * 1.5)
+	for room: Dictionary in cave.net.rooms:
+		var half := (Vector2(room.half) * 4.0 - Vector2(2.5, 2.5))
+		var a := _on(data, CaveNet.spot(cave, Vector2(room.at)) + half * Vector2(-1, -0.6))
+		var b := _on(data, CaveNet.spot(cave, Vector2(room.at)) + half * Vector2(0.4, 0.3))
+		await _shot(p + "salle_" + room.name, a + Vector3.UP * 2.8, b + Vector3.UP * 0.8)
+	for id: int in client.creatures: # un portrait du premier de chaque sorte
+		var c: Dictionary = client.creatures[id]
+		if client.creatures.values().filter(func(o: Dictionary) -> bool: return o.kind == c.kind)[0].id != id:
+			continue
+		var look := Vector3(-sin(c.heading), 0, -cos(c.heading))
+		await _shot(p + "portrait_" + c.kind, c.pos + look * 2.3 + Vector3(0.7, 1.5, 0.4), c.pos + Vector3.UP * 0.7)
+
+
+func _on(data, p: Vector2) -> Vector3:
+	return Vector3(p.x, data.height_at(p.x, p.y), p.y)

@@ -192,22 +192,32 @@ vue (`Massif.ray_hit`), et retient la caméra côté client ; on n'y marche pas.
 la lumière ambiante baisse (`CAVE_DIM`, `ambience.gd`), la pluie ne tombe pas, et les
 braseros (`fires`) brûlent jour et nuit, aussi en qualité minimale.
 
-Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_cave.gd -- --seed=1 --out=captures [--quality=minimal] [--kind=bat_tunnel]`
+Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_cave.gd -- --seed=1 --out=captures [--quality=minimal] [--kind=goblin_warren] [--nth=2]`
 
 ## Les grottes
 
-En plus de la caverne du troll : deux « Boyaux des chauves-souris » (deux entrées, on traverse
-la montagne) et deux « Antres des araignées » (une entrée, creusés de préférence dans un relief
-naturel). Tout est dans `cave_catalog.gd` : pour ajouter une grotte, ajouter une entrée dans
-`CAVES` (montagne, salle, feux, zones, monstres, places du butin). `cave_plan.gd` les bâtit
-après les repaires, avec leur propre hasard, avec les mêmes `massif.gd` et `cave_mesh.gd` que
-le troll. Une place est refusée si la montagne coupait un passage ou si la gorge était trop
-raide ; il manque donc parfois une grotte (3,3 par île en moyenne sur les îles 1 à 100, dont
-toujours au moins une traversante).
+En plus de la caverne du troll (une grande salle, l'arène du boss) : des réseaux de galeries,
+de salles et d'embranchements sous la montagne. Tout est dans `cave_catalog.gd` :
 
-- Monstres (`crew`) et butin (`LOOT`) dépendent du niveau du secteur (`zone_tier`) : faibles
-  sur la côte, forts dans les hautes terres. Les armes uniques restent aux boss.
-- Traverser fait gagner environ 30 m sur 180 par rapport au tour : un raccourci modeste.
-- Limite du relief en carte de hauteurs : une grotte est une salle et des couloirs à ciel
-  ouvert recouverts d'une voûte. Pas d'étages, pas de galerie sous un terrain où l'on marche.
-- Sur la carte, chaque entrée est une bouche noire cernée de clair.
+- `LAYOUTS` : les plans, en cases de 4 m (couloirs `ways`, salles `rooms` avec leur rôle,
+  entrées `mouths`), tournés et retournés au hasard. `warren` (3 entrées, 5 salles), `passage`
+  (droit au travers) et `elbow` (deux flancs voisins).
+- `CAVES` : « Terrier des gobelins » (deux par île, toujours au moins un), « Boyaux des
+  chauves-souris », « Antre des araignées ». Pour ajouter une grotte, ajouter une entrée.
+- `SHAPE`, `TORCHES`, `PATROL`, `LOOT` : forme, éclairage, rondes et butin. Monstres et butin
+  dépendent du niveau du secteur (`zone_tier`) : faibles sur la côte, forts vers le centre.
+  Les armes uniques restent aux boss.
+
+| Fichier | Rôle |
+|---|---|
+| `cave_plan.gd` | choisit la place : jamais sur une route, un bâtiment ou une rivière, et refusée si une salle ou une entrée n'est plus reliée à pied au reste de l'île |
+| `cave_net.gd` | creuse le réseau dans le relief, dit où est la roche (murs, flèches, vue) |
+| `cave_net_mesh.gd` | dessine la paroi, le sol, les étais, les torches et la face des entrées |
+
+Le relief est une carte de hauteurs : les galeries y sont des tranchées, et la montagne
+au-dessus (`data.caps`) est dessinée par-dessus. On ne marche donc pas sur la montagne, et
+deux galeries ne passent pas l'une sur l'autre. Les cases contre la paroi sont fermées aux
+chemins des bots et des créatures (`net.edges`), qui restent au milieu des galeries.
+
+Sur la carte, la montagne garde son vrai relief et chaque entrée porte une petite arche
+(`src/ui/map_marks.gd`).

@@ -24,6 +24,8 @@ Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPE
 
 Les monstres des grottes (`bat`, `spider`, `brood_spider`) sont placés par `crew` dans `src/world/cave_catalog.gd` ; leur silhouette, sans quatre pattes, a une clé `form` dans `SHAPES` et se dessine dans `src/view/cave_beast_view.gd`.
 
+Les gobelins (`goblin`, `goblin_archer`, `goblin_chief`) sont des chasseurs armés, dessinés par `src/view/goblin_view.gd` (`view` dans `KINDS`). `archer` les fait tirer à l'arc, avec la portée, la cadence et l'écart de `aim`. La bande partage une ronde de salle en salle (`PATROL` dans `cave_catalog.gd`) ; elle l'abandonne pour attaquer, puis la reprend.
+
 ## Caractères
 
 - `shy` (lapin, cerf) : fuit tout combattant qui approche. Marcher, s'accroupir, rester immobile ou se cacher permet de s'approcher davantage.

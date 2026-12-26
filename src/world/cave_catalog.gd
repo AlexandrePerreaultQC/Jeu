@@ -1,80 +1,157 @@
 extends RefCounted
-## Grottes creusées dans des montagnes, en plus de la caverne du troll (lair_catalog.gd).
-## Que des données : pour ajouter une grotte, on ajoute une entrée dans CAVES. cave_plan.gd
-## les bâtit, cave_loot.gd les remplit, cave_mesh.gd les dessine.
+## Grottes creusées dans des montagnes, en plus de la caverne du troll (lair_catalog.gd) : des
+## réseaux de galeries, de salles et d'embranchements. Que des données.
+## Ajouter une grotte : une entrée dans CAVES. Ajouter un tracé : une entrée dans LAYOUTS.
+## cave_net.gd calcule leur forme, cave_plan.gd les place, cave_loot.gd les remplit,
+## cave_net_mesh.gd les dessine.
 ##
-## count   : nombre visé par île (un échec de placement est toléré)
+## CAVES. count : nombre visé par île (un échec de placement est toléré)
 ## zones   : bandes « inland » (0 rivage, 1 centre), prises à tour de rôle
-## radius, ring, cover, outer, floor, fires : comme dans lair_catalog.gd
-## massif  : la montagne, comme dans lair_catalog.gd. through : une seconde entrée à
-##           l'opposé, la grotte traverse. max_gap : écart de niveau toléré entre la salle et
-##           le terrain devant une entrée. max_fill, max_dig : de combien le terrain naturel
-##           peut descendre sous le sol de la salle, et s'élever au-dessus.
+## layouts : tracés possibles (LAYOUTS), du préféré au plus facile à loger
+## must    : bande « inland » élargie pour la première, si ses zones n'ont pas de place : on
+##           veut en trouver une sur chaque île
+## floor   : couleur du sol. sign : ce qui signale l'entrée (cave_net_mesh.gd « SIGNS »)
 ## crew    : par niveau de secteur (1 côte, 2 arrière-pays, 3 hautes terres), ses monstres
-##           [sorte (creature_catalog.gd), nombre]
-## spots   : où attend le butin [vers l'entrée, en travers] (m)
-## nest    : les monstres se tiennent à cette distance au plus du milieu de la salle
+##           [sorte (creature_catalog.gd), nombre, où : rôle d'une salle, ou « patrol » : la
+##           bande fait le tour des salles]
 
 const Rules := preload("res://src/game/rules.gd")
 
-## Montagne commune aux petites grottes.
-const HILL := {"floor": 17.0, "rim": 23.0, "crest": 29.0, "cliff": 37.0, "foot": 56.0,
-		"height": 19.0, "back": 7.0, "talus": 3.0, "rugged": 0.2,
-		"half": 6.5, "bank": 11.0, "approach": 14.0,
-		"cap": 23.0, "ceiling": 11.5, "drop": 3.0, "peak": 34.0, "lean": 5.0,
-		"tunnel": 7.0, "mouth": 34.0, "max_gap": 7.0, "max_fill": 14.0, "max_dig": 40.0,
-		"trees": 60, "rocks": 16}
-## La même, percée de part en part.
-const PIERCED := {"floor": 17.0, "rim": 23.0, "crest": 29.0, "cliff": 37.0, "foot": 56.0,
-		"height": 19.0, "back": 9.0, "talus": 3.0, "rugged": 0.2,
-		"half": 6.5, "bank": 11.0, "approach": 14.0,
-		"cap": 23.0, "ceiling": 11.5, "drop": 3.0, "peak": 34.0, "lean": 0.0,
-		"tunnel": 7.0, "mouth": 34.0, "max_gap": 7.0, "max_fill": 14.0, "max_dig": 40.0,
-		"trees": 60, "rocks": 16, "through": true}
-
-const CAVES := {
-	"bat_tunnel": {
-		"name": "Boyau des chauves-souris", "count": 2, "zones": [[0.13, 0.27], [0.32, 0.55]],
-		"radius": 15.0, "massif": PIERCED,
-		"ring": {"kind": "rockwall", "count": 16, "size": Vector3(6.4, 8.0, 5.0), "gaps": [15, 0, 1, 7, 8, 9]},
-		"cover": [["boulder", 7.5, 60.0, Vector3(2.4, 2.8, 2.4)], ["boulder", 7.5, 240.0, Vector3(2.4, 2.6, 2.4)]],
-		"outer": [], "floor": Color(0.38, 0.34, 0.31),
-		"fires": [[0.0, 10.5], [0.0, -10.5], [25.0, 5.2], [-25.0, -5.2]],
-		"crew": {1: [["bat", 3]], 2: [["bat", 4], ["spider", 1]], 3: [["bat", 4], ["spider", 2]]},
-		"spots": [Vector2(3.0, 9.0), Vector2(-3.0, -9.0), Vector2(-4.0, 8.5), Vector2(4.0, -8.5)],
-		"nest": 6.0,
+## Tracés, en cases de 4 m, le long des axes et des diagonales seulement (c'est ce qui garantit
+## une galerie praticable) ; chaque île les tourne et les retourne.
+## rooms  : nom -> [centre, demi-côtés, hauteur (m), rôle]. Rôles : hall (la salle du
+##          milieu, en premier), store (butin), den (repaire).
+## ways   : galeries, d'un point à l'autre. Écart entre deux axes : 4 cases ; entre un axe et
+##          le bord d'une salle : 3.
+## mouths : entrées [point, direction vers dehors].
+## boulders : rochers à couvert dans les salles.
+const LAYOUTS := {
+	# Trois entrées, une boucle au levant et une crypte au sud.
+	"warren": {
+		"rooms": {
+			"hall": [Vector2i(0, 0), Vector2i(3, 2), 7.5, "hall"],
+			"den": [Vector2i(-7, -6), Vector2i(2, 2), 6.5, "den"],
+			"nook": [Vector2i(7, -8), Vector2i(2, 1), 5.5, "store"],
+			"store": [Vector2i(7, 7), Vector2i(2, 2), 6.5, "store"],
+			"crypt": [Vector2i(-7, 8), Vector2i(2, 2), 6.0, "den"],
+		},
+		"ways": [
+			[Vector2i(-11, 3), Vector2i(-8, 3), Vector2i(-5, 0), Vector2i(-3, 0)],
+			[Vector2i(3, 0), Vector2i(6, 0), Vector2i(8, -2), Vector2i(11, -2)],
+			[Vector2i(0, -2), Vector2i(0, -6), Vector2i(-5, -6)],
+			[Vector2i(0, -6), Vector2i(2, -8), Vector2i(5, -8)],
+			[Vector2i(0, 2), Vector2i(0, 5), Vector2i(2, 7), Vector2i(5, 7)],
+			[Vector2i(8, 5), Vector2i(8, -2)],
+			[Vector2i(0, 5), Vector2i(-3, 8), Vector2i(-5, 8)],
+			[Vector2i(-7, 10), Vector2i(-7, 12)],
+		],
+		"mouths": [[Vector2i(-11, 3), Vector2i(-1, 0)], [Vector2i(11, -2), Vector2i(1, 0)],
+				[Vector2i(-7, 12), Vector2i(0, 1)]],
+		"boulders": [Vector2(-1.4, -0.9), Vector2(1.6, 1.0)],
 	},
-	"spider_den": {
-		"name": "Antre des araignées", "count": 2, "zones": [[0.55, 0.90], [0.27, 0.55]],
-		"radius": 15.0, "massif": HILL,
-		"ring": {"kind": "rockwall", "count": 16, "size": Vector3(6.4, 8.0, 5.0), "gaps": [15, 0, 1]},
-		"cover": [["boulder", 7.0, 75.0, Vector3(2.4, 3.0, 2.4)], ["boulder", 7.0, 285.0, Vector3(2.4, 2.6, 2.4)]],
-		"outer": [], "floor": Color(0.36, 0.33, 0.28),
-		"fires": [[-10.5, 0.0], [5.0, 10.0], [25.0, -5.2]],
-		"crew": {1: [["spider", 2]], 2: [["spider", 3]], 3: [["spider", 3], ["brood_spider", 1]]},
-		"spots": [Vector2(-8.0, 3.0), Vector2(-8.0, -3.0), Vector2(-6.0, 6.0), Vector2(-6.0, -6.0)],
-		"nest": 6.0,
+	# On traverse, ou l'on se perd dans les deux boucles.
+	"passage": {
+		"rooms": {
+			"hall": [Vector2i(0, 0), Vector2i(2, 2), 7.0, "hall"],
+			"nook": [Vector2i(5, -7), Vector2i(2, 1), 5.5, "store"],
+			"pit": [Vector2i(-5, 6), Vector2i(2, 2), 6.0, "store"],
+		},
+		"ways": [
+			[Vector2i(-9, -2), Vector2i(-6, -2), Vector2i(-4, 0), Vector2i(-2, 0)],
+			[Vector2i(2, 0), Vector2i(4, 0), Vector2i(6, 2), Vector2i(9, 2)],
+			[Vector2i(0, -2), Vector2i(0, -5), Vector2i(2, -7), Vector2i(3, -7)],
+			[Vector2i(5, -6), Vector2i(5, -1), Vector2i(4, 0)],
+			[Vector2i(0, 2), Vector2i(0, 4), Vector2i(-2, 6), Vector2i(-3, 6)],
+			[Vector2i(-5, 4), Vector2i(-5, 1), Vector2i(-4, 0)],
+		],
+		"mouths": [[Vector2i(-9, -2), Vector2i(-1, 0)], [Vector2i(9, 2), Vector2i(1, 0)]],
+		"boulders": [Vector2(0.9, -0.9)],
+	},
+	# Une grande salle à l'écart, deux entrées en équerre.
+	"elbow": {
+		"rooms": {
+			"hall": [Vector2i(3, 0), Vector2i(3, 3), 8.0, "hall"],
+			"den": [Vector2i(-5, -6), Vector2i(2, 2), 6.0, "store"],
+			"pit": [Vector2i(-3, 6), Vector2i(2, 1), 5.5, "store"],
+		},
+		"ways": [
+			[Vector2i(-9, 1), Vector2i(-6, 1), Vector2i(-5, 0), Vector2i(0, 0)],
+			[Vector2i(-5, -4), Vector2i(-5, 0)],
+			[Vector2i(3, -3), Vector2i(3, -7), Vector2i(4, -8), Vector2i(4, -10)],
+			[Vector2i(-3, -6), Vector2i(3, -6)],
+			[Vector2i(3, 3), Vector2i(3, 5), Vector2i(2, 6), Vector2i(-1, 6)],
+			[Vector2i(-5, 6), Vector2i(-6, 5), Vector2i(-6, 1)],
+		],
+		"mouths": [[Vector2i(-9, 1), Vector2i(-1, 0)], [Vector2i(4, -10), Vector2i(0, -1)]],
+		"boulders": [Vector2(1.6, 1.4), Vector2(4.4, -1.4)],
 	},
 }
+
+const CAVES := {
+	"goblin_warren": {
+		"name": "Terrier des gobelins", "count": 2, "zones": [[0.16, 0.50], [0.50, 0.92]],
+		"must": [0.10, 0.95], "layouts": ["warren", "elbow", "passage"], "floor": Color(0.38, 0.32, 0.25), "sign": "skulls",
+		"crew": {
+			1: [["goblin", 2, "hall"], ["goblin", 2, "patrol"]],
+			2: [["goblin", 2, "hall"], ["goblin", 3, "patrol"], ["goblin_archer", 1, "hall"], ["goblin", 1, "store"]],
+			3: [["goblin_chief", 1, "hall"], ["goblin", 2, "hall"], ["goblin", 3, "patrol"],
+					["goblin_archer", 2, "store"]]},
+	},
+	"bat_tunnel": {
+		"name": "Boyau des chauves-souris", "count": 1, "zones": [[0.13, 0.40]],
+		"layouts": ["passage"], "floor": Color(0.38, 0.34, 0.31), "sign": "",
+		"crew": {1: [["bat", 3, "hall"]], 2: [["bat", 4, "hall"], ["spider", 1, "store"]],
+				3: [["bat", 4, "hall"], ["spider", 2, "store"]]},
+	},
+	"spider_den": {
+		"name": "Antre des araignées", "count": 1, "zones": [[0.30, 0.90]],
+		"layouts": ["elbow"], "floor": Color(0.36, 0.33, 0.28), "sign": "webs",
+		"crew": {1: [["spider", 2, "hall"]], 2: [["spider", 2, "hall"], ["spider", 1, "store"]],
+				3: [["brood_spider", 1, "hall"], ["spider", 2, "hall"], ["spider", 1, "store"]]},
+	},
+}
+
+## La patrouille : pause à chaque salle (s), écart entre ses membres (m), et distance à
+## laquelle elle s'estime arrivée.
+const PATROL := {"rest": [4.0, 9.0], "spread": 2.2, "arrive": 4.0}
+
+## Forme commune (m). half : demi-largeur d'une galerie ; tall : sa hauteur ; round : exposant
+## de sa coupe (2 : ellipse, plus : plus carrée).
+## cover : la montagne dépasse le sol d'autant au moins, et le terrain naturel de « rise » ;
+## crag : la pointe, en plus ; rugged : part tirée au bruit ; lumps : bosses du sommet. cliff : la falaise descend
+## jusqu'à cette distance du vide, à « talus » m du sol ; foot : le pied.
+## approach : cases creusées devant une entrée. max_gap : écart de niveau entre deux entrées ;
+## max_fill, max_dig : de combien le terrain naturel peut descendre sous le sol, et s'élever
+## au-dessus. dip : de combien une salle s'enfonce ou s'élève au plus ; slope : pente permise.
+const SHAPE := {"half": 4.0, "tall": 5.2, "round": 2.6, "cover": 12.0, "rise": 11.0,
+		"crag": 27.0, "rugged": 0.7, "lumps": 9.0, "cliff": 12.0, "talus": 3.0, "foot": 30.0, "approach": 8,
+		"max_gap": 9.0, "max_fill": 16.0, "max_dig": 45.0, "dip": 2.2, "slope": 0.45,
+		"trees": 46, "rocks": 14}
+
+## Feux. step : une torche tous les tant de m de galerie ; aside : à cette distance de l'axe ;
+## porch : devant une entrée, [vers dehors, en travers].
+const TORCHES := {"step": 14.0, "aside": 3.0, "porch": Vector2(1.6, 3.1)}
+## Étais de bois le long des galeries : un tous les tant de m.
+const PROPS_STEP := 13.0
 
 ## Butin d'une grotte, par niveau de secteur : « each » une fois chacun, puis « random »
 ## tirés sans remise dans « items ». Un peu mieux qu'un village du secteur, gardé par des
 ## monstres ; toujours en dessous des mini-boss et du château.
 const LOOT := {
-	1: {"each": [["bandage", "", 1]], "random": 2, "items": [["weapon", "spear", 0],
+	1: {"each": [["bandage", "", 1]], "random": 3, "items": [["weapon", "spear", 0],
 			["weapon", "bow", Rules.WEAPON_ARROWS], ["shield", "", 1], ["armor", "", 1]]},
-	2: {"each": [["bandage", "", 2]], "random": 2, "items": [["weapon", "sword", 0],
+	2: {"each": [["bandage", "", 2]], "random": 3, "items": [["weapon", "sword", 0],
 			["weapon", "mace", 0], ["shield", "", 1], ["armor", "", 2], ["boots", "", 2]]},
-	3: {"each": [["potion", "", 1]], "random": 3, "items": [["weapon", "crossbow", Rules.WEAPON_ARROWS],
+	3: {"each": [["potion", "", 1]], "random": 4, "items": [["weapon", "crossbow", Rules.WEAPON_ARROWS],
 			["weapon", "sword", 0], ["shield", "", 2], ["armor", "", 3], ["boots", "", 3]]},
 }
 
-## Distances minimales (m) entre le bord d'une montagne et le reste (« lair » : de milieu à
+## Distances minimales (m) entre le vide d'une grotte et le reste (« lair » : de milieu à
 ## milieu).
-const GAP := {"village": 30.0, "road": 8.0, "river": 10.0, "spawn": 60.0, "castle": 180.0,
-		"place": 30.0, "lair": 150.0}
+const GAP := {"village": 36.0, "road": 8.0, "river": 10.0, "spawn": 85.0, "castle": 180.0,
+		"place": 42.0, "lair": 140.0, "building": 36.0}
 const CENTRE := [240.0, 860.0] ## distance du centre de l'île où chercher
-const CANDIDATES := 2500
-const KEEP := 8                ## places convenables comparées
+const CANDIDATES := 4000
+const KEEP := 6                ## places convenables comparées
 const AROUND := 56.0           ## on doit pouvoir faire le tour sans s'éloigner davantage du pied
 const LOST_MAX := 4            ## recoins (cases de 4 m) du pied qui peuvent s'en trouver isolés

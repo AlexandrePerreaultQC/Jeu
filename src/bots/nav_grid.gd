@@ -9,6 +9,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Homes := preload("res://src/world/homes.gd")
 const Decks := preload("res://src/world/decks.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
+const CaveNet := preload("res://src/world/cave_net.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
@@ -72,6 +73,9 @@ func setup(island: IslandData) -> void:
 			if _blocked[n] == 0 and heights[n] >= -IslandData.MAX_WADE and not (_steep[n] & 1
 					or _steep[n - 1] or _steep[n - N] or _steep[n - N - 1] & 2):
 				_walk[n] = 1
+	for cave in data.caves:
+		for c in CaveNet.edge_cells(cave.net):
+			_walk[c] = 0
 	for c in range(N, N * (N - 1)):
 		if _walk[c] == 1:
 			_link(c)

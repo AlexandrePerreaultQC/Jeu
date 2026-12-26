@@ -3,6 +3,7 @@ extends RefCounted
 ## fait la résurrection. Placée tout à la fin, sans tirage du générateur : le reste de
 ## l'île ne change pas.
 
+const CaveNet := preload("res://src/world/cave_net.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 
 const TIERS := [3]                        ## niveaux de village qui ont leur église
@@ -10,6 +11,7 @@ const SIZE := Vector3(8.0, 6.0, 12.0)
 const PARVIS := 3.5                       ## du mur de la porte au milieu du parvis
 const FROM := 12.0                        ## au-delà du rayon de la ville : de…
 const TO := 90.0                          ## … à
+const MOUTH_GAP := 60.0                   ## de l'entrée d'une grotte
 const TURNS := 32                         ## directions essayées
 const SLOPE := 0.35
 const WAY_GAP := 9.0                      ## des routes et des rivières
@@ -69,6 +71,10 @@ static func _fits(d: IslandData, p: Vector2, altar: Vector2, rot: float) -> bool
 	for list: Array in [d.lairs, d.caves]:
 		for lair: Dictionary in list:
 			if p.distance_to(lair.pos) < float(lair.radius) + 25.0:
+				return false
+	for cave: Dictionary in d.caves:
+		for mouth: Dictionary in cave.net.mouths: # personne ne bâtit devant une entrée
+			if p.distance_to(CaveNet.mouth_spot(cave, mouth)) < MOUTH_GAP:
 				return false
 	for s in d.spawns:
 		if Vector2(s.x, s.z).distance_to(p) < 30.0:

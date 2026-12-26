@@ -111,7 +111,7 @@ func _test_details(data: IslandData, seed_value: int) -> void:
 	var worst := 0.0
 	for lair: Dictionary in data.mountains:
 		for k in 600:
-			var p: Vector2 = lair.pos + Vector2.from_angle(k * 2.4) * sqrt(k / 600.0) * float(lair.spec.massif.foot)
+			var p: Vector2 = lair.pos + Vector2.from_angle(k * 2.4) * sqrt(k / 600.0) * (float(lair.clear) if lair.has("net") else float(lair.spec.massif.foot))
 			var size := 0.25
 			var y := GroundDetails.seat(data, p, size)
 			worst = maxf(worst, _air(data, Vector3(p.x, y - size * 0.2, p.y), size))

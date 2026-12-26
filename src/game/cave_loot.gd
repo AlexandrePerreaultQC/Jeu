@@ -1,11 +1,13 @@
 extends RefCounted
-## Butin des grottes (world/cave_catalog.gd « LOOT »), posé au sol de leur salle. Son hasard
+## Butin des grottes (world/cave_catalog.gd « LOOT »), posé au sol de leurs salles à butin. Son hasard
 ## est à part : le reste du butin de l'île ne change pas.
 
 const Catalog := preload("res://src/world/cave_catalog.gd")
 const LootTable := preload("res://src/game/loot_table.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
-const Massif := preload("res://src/world/massif.gd")
+const CaveNet := preload("res://src/world/cave_net.gd")
+
+const APART := 1.5 ## m du milieu de la salle au plus
 
 
 ## sim : MatchSim (non préchargé ici pour éviter une boucle) ; reach : IslandData.walk_field().
@@ -14,12 +16,14 @@ static func fill(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> v
 	rng.seed = sim.seed_for("caves")
 	var plenty := MatchSettings.factor(sim.data.settings, "loot")
 	for cave: Dictionary in sim.data.caves:
-		var spots: Array = cave.spec.spots
+		var rooms: Array = CaveNet.rooms(cave, "store")
 		var items := draw(rng, cave.tier, plenty)
 		var taken: Array[Vector2] = []
 		for k in items.size():
 			var item: Array = items[k]
-			var p := LootTable.open_near(sim, reach, Massif.point(cave, spots[k % spots.size()]), taken)
+			var room: Dictionary = rooms[k % rooms.size()]
+			var near := CaveNet.spot(cave, Vector2(room.at)) + Vector2.from_angle(k * 2.4) * APART
+			var p := LootTable.open_near(sim, reach, near, taken)
 			if p == Vector2.INF:
 				continue
 			taken.append(p)

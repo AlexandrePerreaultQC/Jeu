@@ -184,6 +184,8 @@ static func _strip(mb: MeshBuilder, rng: RandomNumberGenerator, grid: Array, col
 ## Places des braseros au sol. Là où le sol n'est pas plat sous lui (parois d'une galerie),
 ## le brasero est ramené vers l'axe : ni flamme ni pierre en l'air.
 static func fires(data: IslandData, lair: Dictionary, spec: Dictionary) -> PackedVector3Array:
+	if lair.has("net"): # les torches d'un réseau (cave_net_mesh.gd)
+		return lair.net.torches
 	var out := PackedVector3Array()
 	var dir := Vector2.from_angle(lair.rot)
 	for at: Array in spec.fires:

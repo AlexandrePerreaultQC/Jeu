@@ -81,7 +81,7 @@ Non retenus pour l'instant (les équipes l'ont été depuis, en mode Duo) : arti
 
 ## Tâches mises de côté
 
-- **Grottes** (Lieux uniques) : reprises et faites, par des montagnes creusées à voûte rapportée (`monde.md`, « Les grottes »). Restent hors de portée du relief en carte de hauteurs : les étages et les galeries sous un terrain où l'on marche.
+- **Grottes** (Lieux uniques) : reprises et faites, par des réseaux de tunnels à torches, à plusieurs entrées, tenus par des gobelins, des araignées ou des chauves-souris (`monde.md`, « Les grottes »). Restent hors de portée du relief en carte de hauteurs : les étages et les galeries sous un terrain où l'on marche.
 
 Ajouts du 2026-12-24 :
 

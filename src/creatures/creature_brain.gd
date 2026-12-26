@@ -18,6 +18,7 @@ const Archery := preload("res://src/creatures/archery.gd")
 const Routine := preload("res://src/creatures/routine_catalog.gd")
 const Leash := preload("res://src/creatures/leash.gd")
 const ConvoyData := preload("res://src/creatures/convoy_catalog.gd")
+const Patrol := preload("res://src/world/cave_catalog.gd").PATROL
 
 const FLEE_STEP := 12.0       ## longueur d'une course de fuite
 const FLEE_SECONDS := 4.0
@@ -441,6 +442,9 @@ func _stroll(c: Creature) -> void:
 	if c.returning:
 		_return_to_post(c)
 		return
+	if not c.round.is_empty():
+		_patrol(c)
+		return
 	if not c.day.is_empty() and _follow_day(c):
 		return
 	if c.path_at < c.path.size() or _sim.time < c.rest_until:
@@ -464,6 +468,29 @@ func _stroll(c: Creature) -> void:
 		if _nav.straight_clear(pos, target):
 			_set_path(c, PackedVector2Array([target]))
 			return
+
+
+## La patrouille : toute la bande va d'une étape à l'autre. Le premier arrivé donne le temps de
+## la pause ; ensuite l'étape change pour tous. « home » suit : la laisse part de là.
+func _patrol(c: Creature) -> void:
+	var stops: PackedVector2Array = c.round.stops
+	var stop := stops[int(c.round.at) % stops.size()]
+	c.home = stop
+	if _flat(c.pos).distance_to(stop) <= float(Patrol.arrive):
+		if float(c.round.until) < 0.0:
+			c.round.until = _sim.time + _rng.randf_range(Patrol.rest[0], Patrol.rest[1])
+		elif _sim.time >= float(c.round.until):
+			c.round.at = (int(c.round.at) + 1) % stops.size()
+			c.round.until = -1.0
+			c.rest_until = 0.0
+			return
+		if c.path_at >= c.path.size():
+			return
+	if c.path_at < c.path.size() or _sim.time < c.rest_until:
+		return
+	c.rest_until = _sim.time + 0.5
+	if not _go(c, stop + Vector2.from_angle(c.id * 2.4) * float(Patrol.spread)):
+		c.rest_until = _sim.time + TRAVEL_RETRY
 
 
 ## Un garde du convoi suit sa place à côté de la charrette (convoy.gd la déplace).

@@ -33,7 +33,7 @@ const RALLY_SIZE := 2         ## assez pour attaquer
 const RALLY_SECONDS := 25.0   ## seul depuis si longtemps : on y va quand même
 const TRUCE_NEAR := 100.0       ## la trêve entre compagnons vaut jusqu'à cette distance
 const HEAL_UNDER := 75.0      ## entre deux assauts, on se soigne sous cette vie
-const LOOT_SECONDS := 20.0    ## après la chute et le combat qui suit, pour aller au butin
+const LOOT_SECONDS := 35.0    ## après la chute et le combat qui suit, pour revenir au butin (on se poursuit loin)
 const LOOT_STAND := 4.0
 ## Venir au fracas d'un combat (participer ou contester).
 const DIN_REACH := 350.0       ## aussi loin que les joueurs entendent le fracas

@@ -31,6 +31,7 @@ const FOOTING := {"oak": [0.45, 0.0], "pine": [0.4, 0.0], "palm": [0.4, 0.0], "r
 		"bush": [1.0, 0.0], "grass": [1.0, 0.0]}
 const CROP_RADIUS := 1.35  ## touffe de culture à l'échelle 1 ; elles se recouvrent
 const BODY_CLEARANCE := 0.85 ## rayon du personnage (0,35) plus l'écart qu'il prend en suivant le chemin
+const SLOPE_DRIFT := 0.6     ## écart de plus autour d'un tronc, par unité de pente : on y glisse contre lui
 
 var seed_value := 0
 var settings := MatchSettings.defaults() ## réglages de la partie (match_settings.gd)
@@ -49,6 +50,7 @@ var lairs: Array[Dictionary] = []    ## repaires des mini-boss {kind, spec (LAIR
 var caves: Array[Dictionary] = []    ## grottes, comme les repaires, avec tier : niveau du secteur (cave_plan.gd)
 var mountains: Array[Dictionary] = [] ## repaires et grottes creusés dans une montagne (massif.gd)
 var rock_cells := {}                 ## case -> la montagne qui en peint le sol
+var caps := {}                       ## case creusée -> altitude de la montagne au-dessus (carte, versants)
 var bridges: Array[Dictionary] = []    ## {pos: Vector3, rot, length}
 var trees: Array[Dictionary] = []      ## {kind, pos: Vector3, rot, scale}
 var bushes: Array[Dictionary] = []     ## {pos: Vector3, rot, scale} ; on s'y cache, sans collision
@@ -279,7 +281,11 @@ func _closed_steps() -> PackedByteArray:
 	for t in trees:
 		var radius: float = (ROCK_RADIUS if t.kind == "rock" else TRUNK_RADIUS) * snappedf(t.scale, 0.1)
 		var p := Vector2(t.pos.x, t.pos.z)
-		closed = _close_near(closed, p, p, radius + BODY_CLEARANCE)
+		closed = _close_near(closed, p, p, radius + BODY_CLEARANCE + SLOPE_DRIFT * minf(slope_at(p.x, p.y), 1.0))
+	for cave in caves: # contre la paroi d'une galerie
+		for c: Vector2i in cave.net.edges:
+			var p: Vector2 = cave.pos + Vector2(c) * CELL
+			closed = _close_near(closed, p, p, BODY_CLEARANCE)
 	for b in bridges:
 		var centre := Vector2(b.pos.x, b.pos.z)
 		var along: Vector2 = Vector2.RIGHT.rotated(-b.rot) * (b.length * 0.5)

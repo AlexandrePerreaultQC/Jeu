@@ -6,7 +6,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Homes := preload("res://src/world/homes.gd")
 const StartPlaces := preload("res://src/world/start_places.gd")
-const Massif := preload("res://src/world/massif.gd")
+const CaveNet := preload("res://src/world/cave_net.gd")
 const GameRules := preload("res://src/game/rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -24,6 +24,7 @@ var _failures := 0
 var _failed_islands := {}
 var _seed := 0
 var _cave_count := 0
+var _warren_count := 0
 var _walks: Array[float] = [] ## marche de chaque départ jusqu'au butin (m)
 
 
@@ -71,7 +72,7 @@ func _run() -> void:
 		if (s - first + 1) % 10 == 0:
 			print("… %d/%d" % [s - first + 1, count])
 
-	print("grottes : %d" % _cave_count)
+	print("grottes : %d, dont %d terriers de gobelins" % [_cave_count, _warren_count])
 	var errors := _errors.count
 	_walks.sort()
 	if not _walks.is_empty():
@@ -107,29 +108,28 @@ func _check_island(d: IslandData) -> void:
 	_check_caves(d, next)
 
 
-## Au moins une grotte traversante ; on entre à pied dans chacune, par chaque entrée, et
-## personne ne monte sur sa montagne.
+## Au moins une grotte ; on entre à pied dans chacune par chaque entrée (elles traversent
+## toutes), on y gagne chaque salle, et personne ne monte sur sa montagne.
 func _check_caves(d: IslandData, next: PackedInt32Array) -> void:
-	var pierced := 0
 	for cave: Dictionary in d.caves:
-		var massif: Dictionary = cave.spec.massif
 		_cave_count += 1
-		pierced += int(massif.get("through", false))
-		if not _reaches_gate(d, next, d.index_at(cave.pos.x, cave.pos.y)):
-			_fail("%s : salle inaccessible" % cave.kind)
-		for way: Vector2 in Massif.entries(cave):
-			for r: float in [massif.mouth, massif.foot + massif.approach]:
-				var p: Vector2 = cave.pos + way * r
-				if not _reaches_gate(d, next, d.index_at(p.x, p.y)):
-					_fail("%s : entrée inaccessible à %.0f m" % [cave.kind, r])
-		var span := ceili(float(massif.crest) / IslandData.CELL)
-		for iz in range(-span, span + 1):
-			for ix in range(-span, span + 1):
-				var i := d.index_at(cave.pos.x, cave.pos.y) + iz * IslandData.N + ix
-				if d.cell_pos(i).distance_to(cave.pos) < float(massif.crest) and next[i] >= 0 \
-						and d.heights[i] > float(cave.y) + float(massif.tunnel):
-					_fail("%s : on monte sur la montagne" % cave.kind)
-	if pierced == 0:
+		_warren_count += int(cave.kind == "goblin_warren")
+		var spots: Array[Vector2] = []
+		for room: Dictionary in cave.net.rooms:
+			spots.append(CaveNet.spot(cave, Vector2(room.at)))
+		for mouth: Dictionary in cave.net.mouths:
+			spots.append(CaveNet.mouth_spot(cave, mouth))
+			spots.append(CaveNet.mouth_spot(cave, mouth, float(CaveNet.SHAPE.approach) * IslandData.CELL))
+		for p in spots:
+			if not _reaches_gate(d, next, d.index_at(p.x, p.y)):
+				_fail("%s : salle ou entrée inaccessible en %s" % [cave.kind, p])
+		if cave.net.mouths.size() < 2:
+			_fail("%s ne traverse pas" % cave.kind)
+		for k in cave.net.kind.size():
+			var i: int = int(cave.net.first) + (k / int(cave.net.size.x)) * IslandData.N + k % int(cave.net.size.x)
+			if cave.net.kind[k] in [CaveNet.ROCK, CaveNet.NOOK] and next[i] >= 0:
+				_fail("%s : on monte sur la montagne" % cave.kind)
+	if d.caves.is_empty():
 		_fail("aucune grotte traversante")
 
 

@@ -20,6 +20,7 @@ const Alarm := preload("res://src/creatures/alarm.gd")
 const Convoy := preload("res://src/creatures/convoy.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
+const CaveNet := preload("res://src/world/cave_net.gd")
 
 const FIRST_ID := 1001
 const HASH := 16.0           ## côté des cases de recherche : un village en tient des dizaines
@@ -27,6 +28,7 @@ const GARRISON_GROUP := 999
 const CREW_GROUP := 2000     ## bande des habitants du premier lieu ; puis un par lieu
 const LAIR_GROUP := 3000
 const CAVE_GROUP := 4000     ## bande de la première grotte ; puis une par grotte
+const ROOM_SHARE := 0.65     ## les monstres d'une salle se tiennent dans cette part du milieu
 const HUMAN_WAKE := 140.0     ## un humain à cette distance : il vit à chaque tic
 const BOT_WAKE := 55.0        ## un bot : un tic sur Rules.SLEEP_TICKS
 const WAKE_EVERY := 10        ## tics entre deux vérifications
@@ -246,17 +248,30 @@ func _place_bosses(sim: RefCounted) -> void:
 		casters.append(c)
 
 
-## Les monstres des grottes (CaveCatalog « crew »), selon le niveau du secteur.
+## Les monstres des grottes (CaveCatalog « crew »), selon le niveau du secteur, chacun dans une
+## salle de son rôle. « patrol » : une bande qui fait le tour de toutes les salles.
 func _place_caves(sim: RefCounted) -> void:
 	var share := MatchSettings.factor(sim.data.settings, "animals")
 	for k in sim.data.caves.size():
 		var cave: Dictionary = sim.data.caves[k]
 		for line: Array in cave.spec.crew[cave.tier]:
+			var rooms: Array = CaveNet.rooms(cave, line[2])
+			var round := {}
+			if line[2] == "patrol":
+				var stops := PackedVector2Array()
+				for room: Dictionary in rooms:
+					stops.append(CaveNet.spot(cave, Vector2(room.at)))
+				round = {"stops": stops, "at": rng.randi_range(0, stops.size() - 1), "until": -1.0}
 			for n in roundi(int(line[1]) * share):
+				var room: Dictionary = rooms[n % rooms.size() if round.is_empty() else round.at]
 				for attempt in 40:
-					var p: Vector2 = cave.pos + Vector2.from_angle(rng.randf() * TAU) * float(cave.spec.nest) * sqrt(rng.randf())
+					var p := CaveNet.spot(cave, Vector2(room.at) + Vector2(room.half) * ROOM_SHARE
+							* Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)))
 					if sim.ground.is_free(p.x, p.y):
-						_add(sim, line[0], p, CAVE_GROUP + k, -1)
+						var c := _add(sim, line[0], p, CAVE_GROUP + k, -1)
+						c.round = round
+						if c.stats.has("archer"):
+							Archery.arm(c, c.stats.archer)
 						break
 
 

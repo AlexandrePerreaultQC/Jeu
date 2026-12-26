@@ -1,10 +1,14 @@
 extends RefCounted
-## La montagne d'une caverne (« massif » de lair_catalog.gd et de cave_catalog.gd) : le relief relevé autour d'une
+## La montagne d'une caverne (« massif » de lair_catalog.gd) : le relief relevé autour d'une
 ## salle au sol plat, une gorge jusqu'à l'entrée, et la roche de la voûte pour la simulation.
 ## Le terrain ne permet pas de surplomb : la voûte est à part (cave_mesh.gd la dessine), et
 ## une falaise tout autour empêche de monter dessus. Aucun nœud de scène.
+##
+## C'est aussi la porte d'entrée pour toutes les montagnes creusées (d.mountains) : celles qui
+## ont un réseau de galeries (« net ») sont lues par cave_net.gd.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const CaveNet := preload("res://src/world/cave_net.gd")
 
 const CELL := IslandData.CELL
 const N := IslandData.N
@@ -82,53 +86,6 @@ static func survey(d: IslandData, p: Vector2, massif: Dictionary, walk: PackedIn
 	return {"pos": p, "y": y, "turn": turn, "relief": high - low, "score": score}
 
 
-## Comme survey(), pour une grotte creusée dans le relief tel qu'il est : le sol de la salle est
-## au niveau du terrain devant l'entrée (ou à mi-hauteur des deux), la montagne peut s'élever
-## derrière. {} si rien ne convient.
-static func survey_flank(d: IslandData, p: Vector2, massif: Dictionary, walk: PackedInt32Array) -> Dictionary:
-	var ground := PackedFloat32Array()
-	for ring: float in [0.0, 0.3, 0.6, 0.9]:
-		for s in 12:
-			var q := p + Vector2.from_angle(s * TAU / 12.0) * float(massif.foot) * ring
-			ground.append(d.height_at(q.x, q.y))
-	var low := INF
-	var high := -INF
-	var mean := 0.0
-	for h in ground:
-		low = minf(low, h)
-		high = maxf(high, h)
-		mean += h / ground.size()
-	if low < 2.0:
-		return {}
-	var end: float = massif.foot + massif.approach
-	var doors := PackedFloat32Array() # altitude devant chaque entrée possible, NAN sans accès
-	for k in DIRECTIONS:
-		var dir := Vector2.from_angle(k * TAU / DIRECTIONS)
-		var ok := true
-		for r: float in [end + 2.0, end + 8.0]:
-			ok = ok and walk[d.index_at(p.x + dir.x * r, p.y + dir.y * r)] >= 0
-		var q := p + dir * end
-		doors.append(d.height_at(q.x, q.y) if ok else NAN)
-	var best := {}
-	@warning_ignore("integer_division")
-	var half := DIRECTIONS / 2
-	var through: bool = massif.get("through", false)
-	for k in (half if through else DIRECTIONS):
-		var y := doors[k]
-		var other := doors[k + half] if through else y
-		if is_nan(y) or is_nan(other):
-			continue
-		var gap := absf(y - other) * 0.5
-		y = (y + other) * 0.5
-		if y < 2.0 or gap > float(massif.max_gap) or low < y - float(massif.max_fill) \
-				or high > y + float(massif.max_dig):
-			continue
-		var score := gap * 2.0 - 0.6 * clampf(mean - y, -10.0, 25.0)
-		if best.is_empty() or score < best.score:
-			best = {"pos": p, "y": y, "turn": k * TAU / DIRECTIONS, "score": score}
-	return best
-
-
 ## Relève le terrain autour de la salle et repose la végétation.
 static func raise(d: IslandData, rng: RandomNumberGenerator, massif: Dictionary, at: Vector2, y: float,
 		turn: float) -> void:
@@ -170,37 +127,9 @@ static func shape(d: IslandData, rng: RandomNumberGenerator, massif: Dictionary,
 				d.blocked[i] = 1
 
 
-## Va-t-on à pied du milieu de la salle jusqu'au terrain devant chaque entrée, sur le relief
-## qui vient d'être posé ?
-static func gorge_open(d: IslandData, massif: Dictionary, at: Vector2, turn: float) -> bool:
-	var end: float = massif.foot + massif.approach
-	for way: float in ([1.0, -1.0] if massif.get("through", false) else [1.0]):
-		var dir := Vector2.from_angle(turn) * way
-		var goals: Array[int] = []
-		for r: float in [massif.mouth, end]:
-			goals.append(d.index_at(at.x + dir.x * r, at.y + dir.y * r))
-		var start := d.index_at(at.x, at.y)
-		var seen := {start: true}
-		var queue: Array[int] = [start]
-		while not queue.is_empty():
-			var c: int = queue.pop_back()
-			for step: int in IslandData.STEPS:
-				var n := c + step
-				var to := d.cell_pos(n) - at
-				if seen.has(n) or absf(to.cross(dir)) > float(massif.bank) or to.dot(dir) < -CELL \
-						or to.dot(dir) > end + CELL * 2.0 or not _gentle(d, n):
-					continue
-				seen[n] = true
-				queue.append(n)
-		for goal in goals:
-			if not seen.has(goal):
-				return false
-	return true
-
-
 ## Peut-on se tenir sur cette case ? Aucun des six triangles autour n'est trop raide (comme
 ## IslandData.walk_field).
-static func _gentle(d: IslandData, n: int) -> bool:
+static func gentle(d: IslandData, n: int) -> bool:
 	if d.blocked[n] != 0:
 		return false
 	var h := d.heights
@@ -221,8 +150,6 @@ static func _profile(massif: Dictionary, noise: FastNoiseLite, p: Vector2, to: V
 	var a := dir.angle_to(to)
 	var spurs := 0.5 + 0.5 * sin(a * 5.0 + 2.0 * sin(a * 2.0))
 	var crest: float = (float(massif.height) + float(massif.back) * back * spurs) * rough
-	if massif.has("max_fill"): # creusée dans la pente : la paroi couvre toujours la voûte
-		crest = maxf(crest, y + float(massif.height) * rough - ground)
 	if r < float(massif.rim):
 		return lerpf(y, ground + crest, smoothstep(massif.floor, massif.rim, r))
 	if r < float(massif.crest):
@@ -274,14 +201,32 @@ static func is_wall(d: IslandData, p: Vector3) -> bool:
 	if d.blocked[i] != 1:
 		return false
 	for lair: Dictionary in d.mountains:
+		if lair.has("net"):
+			if CaveNet.kind_at(lair.net, i) in [CaveNet.ROCK, CaveNet.NOOK]:
+				return true
+			continue
 		var r: float = d.cell_pos(i).distance_to(lair.pos)
 		if r > float(lair.spec.massif.floor) + 0.5 and r < float(lair.spec.massif.crest):
 			return true
 	return false
 
 
-## Versants à peindre en roche (le sol trop pentu l'est déjà partout).
-static func is_rocky(massif: Dictionary, lair: Dictionary, p: Vector2, up: float) -> bool:
+## Sol d'une montagne creusée : 2 celui de la salle ou des galeries, 1 la roche, 0 le terrain
+## ordinaire (trop pentu, il est déjà en roche partout). up : composante verticale de la normale.
+static func ground_sort(d: IslandData, lair: Dictionary, i: int, p: Vector2, up: float) -> int:
+	if not lair.has("net"):
+		if lair.spec.has("floor") and p.distance_to(lair.pos) < float(lair.radius) + 4.0:
+			return 2
+		return int(_is_rocky(lair.spec.massif, lair, p, up))
+	match CaveNet.kind_at(lair.net, i):
+		CaveNet.FLOOR, CaveNet.PORCH:
+			return 2
+		CaveNet.ROCK, CaveNet.NOOK:
+			return 1
+	return int(up < 0.93)
+
+
+static func _is_rocky(massif: Dictionary, lair: Dictionary, p: Vector2, up: float) -> bool:
 	var r := p.distance_to(lair.pos)
 	if r < float(massif.cliff) and up < 0.93:
 		return true
@@ -314,6 +259,11 @@ static func point(lair: Dictionary, local: Vector2) -> Vector2:
 
 ## Direction vers chaque entrée.
 static func entries(lair: Dictionary) -> Array[Vector2]:
+	if lair.has("net"):
+		var ways: Array[Vector2] = []
+		for mouth: Dictionary in lair.net.mouths:
+			ways.append(Vector2(mouth.dir))
+		return ways
 	var dir := Vector2.from_angle(lair.rot)
 	var out: Array[Vector2] = [dir]
 	if lair.spec.massif.get("through", false):
@@ -321,9 +271,24 @@ static func entries(lair: Dictionary) -> Array[Vector2]:
 	return out
 
 
+## Où s'ouvre chaque entrée, dans l'ordre d'entries().
+static func mouths(lair: Dictionary) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if lair.has("net"):
+		for mouth: Dictionary in lair.net.mouths:
+			out.append(CaveNet.mouth_spot(lair, mouth))
+	else:
+		for way in entries(lair):
+			out.append(lair.pos + way * float(lair.spec.massif.mouth))
+	return out
+
+
 ## Note une montagne dans l'île, et les cases dont elle peint le sol.
 static func register(d: IslandData, lair: Dictionary) -> void:
 	d.mountains.append(lair)
+	if lair.has("net"):
+		_register_net(d, lair)
+		return
 	# Le sommet couvre la paroi la plus haute.
 	var top: float = lair.spec.massif.peak
 	for k in 36:
@@ -333,7 +298,23 @@ static func register(d: IslandData, lair: Dictionary) -> void:
 	var reach: float = lair.spec.massif.cliff
 	for iz in range(maxi(ceili((lair.pos.y - reach + HALF) / CELL), 0), mini(floori((lair.pos.y + reach + HALF) / CELL), N - 1) + 1):
 		for ix in range(maxi(ceili((lair.pos.x - reach + HALF) / CELL), 0), mini(floori((lair.pos.x + reach + HALF) / CELL), N - 1) + 1):
-			d.rock_cells[iz * N + ix] = lair
+			var i := iz * N + ix
+			d.rock_cells[i] = lair
+			var share := d.cell_pos(i).distance_to(lair.pos) / (float(lair.spec.massif.cap) + TOP_RIM)
+			if share < 1.0: # vue du ciel, la montagne est entière
+				d.caps[i] = maxf(d.heights[i], lerpf(float(lair.y) + top, d.heights[i], share))
+
+
+static func _register_net(d: IslandData, lair: Dictionary) -> void:
+	var net: Dictionary = lair.net
+	for z in net.size.y:
+		for x in net.size.x:
+			var k: int = z * net.size.x + x
+			var i: int = int(net.first) + z * N + x
+			if net.kind[k] != CaveNet.OUT or net.dist[k] < float(CaveNet.SHAPE.cliff):
+				d.rock_cells[i] = lair
+			if net.kind[k] in [CaveNet.FLOOR, CaveNet.NOOK]:
+				d.caps[i] = net.skin[k]
 
 
 ## Dessous de la roche au-dessus de ce point, en mètres au-dessus du sol de la salle ;
@@ -350,7 +331,11 @@ static func ceiling(massif: Dictionary, local: Vector2) -> float:
 
 ## Fraction du segment parcourue avant la roche d'une voûte ; 1 s'il n'en rencontre pas.
 static func ray_hit(d: IslandData, a: Vector3, b: Vector3) -> float:
+	var best := 1.0
 	for lair: Dictionary in d.mountains:
+		if lair.has("net"):
+			best = minf(best, _net_hit(d, lair, a, b))
+			continue
 		var massif: Dictionary = lair.spec.massif
 		var near := Geometry2D.get_closest_point_to_segment(lair.pos, Vector2(a.x, a.z), Vector2(b.x, b.z))
 		if near.distance_to(lair.pos) > float(massif.mouth) + float(massif.bank):
@@ -360,13 +345,31 @@ static func ray_hit(d: IslandData, a: Vector3, b: Vector3) -> float:
 			var p := a.lerp(b, float(k) / steps)
 			var high: float = p.y - lair.y
 			if high < float(lair.peak) and high >= ceiling(massif, _facing_entry(massif, lair, p)):
-				return float(maxi(k - 1, 0)) / steps
+				best = minf(best, float(maxi(k - 1, 0)) / steps)
+				break
+	return best
+
+
+static func _net_hit(d: IslandData, lair: Dictionary, a: Vector3, b: Vector3) -> float:
+	var net: Dictionary = lair.net
+	var near := Geometry2D.get_closest_point_to_segment(lair.pos, Vector2(a.x, a.z), Vector2(b.x, b.z))
+	if near.distance_to(lair.pos) > float(lair.clear):
+		return 1.0
+	var steps := maxi(ceili(a.distance_to(b) / RAY_STEP), 1)
+	for k in steps + 1:
+		if CaveNet.solid(d, net, a.lerp(b, float(k) / steps)):
+			return float(maxi(k - 1, 0)) / steps
 	return 1.0
 
 
 ## 0 dehors, 1 au fond d'une caverne.
 static func under_rock(d: IslandData, p: Vector3) -> float:
 	for lair: Dictionary in d.mountains:
+		if lair.has("net"):
+			var inside := CaveNet.depth(d, lair, p)
+			if inside > 0.0:
+				return inside
+			continue
 		var massif: Dictionary = lair.spec.massif
 		var local := _facing_entry(massif, lair, p)
 		var top := ceiling(massif, local)
@@ -383,6 +386,11 @@ static func shelters(d: IslandData, eye: Vector3) -> Array[Projection]:
 	var out: Array[Projection] = []
 	for lair: Dictionary in d.mountains:
 		if Vector2(eye.x, eye.z).distance_to(lair.pos) > RAIN_REACH:
+			continue
+		if lair.has("net"):
+			for box: Array in CaveNet.dry_boxes(lair, eye):
+				out.append(Projection(Transform3D(Basis.from_scale(Vector3.ONE / (box[2] as Vector3)), Vector3.ZERO)
+						* Transform3D(Basis(Vector3.UP, -float(box[1])), box[0]).affine_inverse()))
 			continue
 		var massif: Dictionary = lair.spec.massif
 		var inward := Transform3D(Basis(Vector3.UP, -float(lair.rot)),

@@ -22,6 +22,8 @@ extends RefCounted
 ## drops : [sorte d'objet, objet, quantité, chance].
 ## outlaw : hors-la-loi d'un lieu (PlaceCatalog « crew ») : ce n'est pas un témoin, et le
 ## frapper ou le tuer n'est pas un crime.
+## view : silhouette à part parmi les habitants (creatures_view.gd). archer : tire avec cette
+## arme (archery.gd) ; aim : ses propres réglages, par-dessus ceux de RANGED.
 ## domain : demi-côté de la salle gardée. entry : on ne la blesse qu'entré d'au moins tant de
 ## m depuis la porte ; heal_after, heal : sans personne d'entré depuis tant de secondes, elle
 ## reprend cette part de sa vie par seconde. defers : ne frappe pas pendant que celui-ci arme.
@@ -72,6 +74,26 @@ const KINDS := {
 			"weapon": "claws", "strength": 0.75, "grace": 0.7, "armor": 1,
 			"roam": 4.0, "leash": 34.0, "tall": 1.5, "girth": 0.8,
 			"drops": [["potion", "", 1, 1.0], ["bandage", "", 2, 1.0]]},
+
+	# Les gobelins, par bandes ; une part fait le tour des galeries (CaveCatalog « patrol »).
+	# Seuls ils cèdent vite : c'est le nombre, et le chef, qui font le danger.
+	"goblin": {"name": "un gobelin", "temper": "hunter", "resident": true, "outlaw": true, "view": "goblin",
+			"hp": 34.0, "pace": 1.04, "notice": 17.0, "weapon": "dagger", "strength": 0.42, "grace": 0.55,
+			"swing": {"cooldown": 1.1}, "roam": 5.0, "leash": 45.0, "tall": 1.35,
+			"drops": [["weapon", "dagger", 0, 0.3], ["food", "", 1, 0.35], ["bandage", "", 1, 0.25]],
+			"look": {"skin": Color(0.40, 0.52, 0.22), "tunic": Color(0.42, 0.24, 0.16), "scale": 0.76, "hat": "none",
+					"tunics": [Color(0.42, 0.24, 0.16), Color(0.36, 0.33, 0.26), Color(0.48, 0.16, 0.12)],
+					"hats": ["none", "rag", "pot"]}},
+	"goblin_archer": {"name": "un gobelin archer", "temper": "hunter", "resident": true, "outlaw": true, "view": "goblin",
+			"hp": 28.0, "pace": 1.0, "notice": 21.0, "weapon": "dagger", "strength": 0.4, "grace": 0.7,
+			"archer": "bow", "aim": {"strength": 0.36, "grace": 0.9}, "roam": 4.0, "leash": 45.0, "tall": 1.35,
+			"drops": [["arrows", "", 8, 0.6], ["food", "", 1, 0.3]],
+			"look": {"skin": Color(0.47, 0.55, 0.26), "tunic": Color(0.26, 0.31, 0.22), "scale": 0.74, "hat": "rag"}},
+	"goblin_chief": {"name": "un chef gobelin", "temper": "hunter", "resident": true, "outlaw": true, "view": "goblin",
+			"hp": 95.0, "pace": 1.0, "notice": 19.0, "weapon": "mace", "armor": 1, "shield": 1, "strength": 0.55,
+			"grace": 0.5, "swing": {"cooldown": 1.4}, "block": 0.25, "roam": 3.0, "leash": 45.0, "tall": 1.7,
+			"drops": [["weapon", "mace", 0, 0.7], ["potion", "", 1, 1.0], ["shield", "", 2, 0.4]],
+			"look": {"skin": Color(0.32, 0.43, 0.20), "tunic": Color(0.46, 0.12, 0.10), "scale": 0.97, "hat": "bones"}},
 
 	"pony": {"name": "un poney", "temper": "tame", "hp": 60.0, "pace": 1.1, "notice": 10.0,
 			"roam": 14.0, "leash": 90.0, "tall": 1.2, "girth": 0.3,

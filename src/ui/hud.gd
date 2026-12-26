@@ -12,6 +12,7 @@ const MatchSettings := preload("res://src/game/match_settings.gd")
 const Trading := preload("res://src/game/trading.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Icons := preload("res://src/ui/icons.gd")
+const MapMarks := preload("res://src/ui/map_marks.gd")
 const Vitals := preload("res://src/ui/hud_vitals.gd")
 const Arms := preload("res://src/ui/hud_arms.gd")
 const TopBlock := preload("res://src/ui/hud_top.gd")
@@ -513,6 +514,7 @@ func _draw_circles() -> void:
 		for k in dashes:
 			var a := k * TAU / dashes
 			_circles.draw_arc(centre, maxf(next, 1.0), a, a + TAU / dashes * 0.6, 4, Color.WHITE, 2.5, true)
+	MapMarks.caves(_circles, _data, scale_px)
 	for church: Dictionary in _data.churches:
 		var spot: Vector2 = (church.pos + Vector2.ONE * IslandData.HALF) * scale_px
 		for line: Array in [[Color.BLACK, 8.0, 1.5], [Color.WHITE, 4.0, 0.0]]:
