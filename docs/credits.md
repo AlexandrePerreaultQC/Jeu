@@ -2,8 +2,11 @@
 
 ## Dans le dépôt
 
-Aucun modèle 3D ni police externe. Les seules ressources externes sont les photos de matières
-et les enregistrements sonores d'`assets/sounds/`, tous en CC0 (ci-dessous).
+Aucun modèle 3D externe. Les ressources externes sont les photos de matières et les
+enregistrements sonores d'`assets/sounds/`, tous en CC0 (ci-dessous), et la police de
+l'affichage en jeu : Barlow Condensed (`assets/fonts/`, © The Barlow Project Authors,
+https://github.com/jpt/barlow, SIL Open Font License 1.1, texte dans
+`assets/fonts/LICENSE-barlow.txt`).
 `assets/music/intro.ogg` sort de notre propre programme.
 
 - **Formes et textures** : maillages construits par le code (`src/world/`, `src/view/`),
@@ -20,7 +23,7 @@ et les enregistrements sonores d'`assets/sounds/`, tous en CC0 (ci-dessous).
 
 - **Godot Engine 4.8** (https://godotengine.org), licence MIT. Il n'est pas dans le dépôt,
   mais il est inclus dans le jeu exporté.
-- Le texte à l'écran utilise la police par défaut du moteur, fournie par Godot sous sa
+- Le texte des menus utilise la police par défaut du moteur, fournie par Godot sous sa
   propre licence (SIL Open Font License).
 - Une version distribuée du jeu doit joindre les mentions de licence de Godot et de ses
   composants : https://godotengine.org/license et `Engine.get_license_info()`. Ce n'est pas
