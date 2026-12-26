@@ -41,6 +41,7 @@ const CELL := IslandData.CELL
 const HALF := IslandData.HALF
 
 const CAVE_SEEN := 150.0      ## m : l'intérieur d'une grotte n'est pas dessiné de plus loin
+const SHARP_CREST := 2.5       ## crête plus haute que ses flancs (m) : la diagonale de la case se retourne
 const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
 const PROP_CHUNK := 256.0      ## côté des morceaux d'arbres
 const BLOCK_CHUNK := 256.0     ## côté des blocs de bâtiments : leurs corps, portes et feux
@@ -491,18 +492,30 @@ func _terrain_chunk(cx: int, cz: int, tones: PackedColorArray, covers: Dictionar
 			var p10 := Vector3(x + CELL, h10, z)
 			var p01 := Vector3(x, h01, z + CELL)
 			var p11 := Vector3(x + CELL, h11, z + CELL)
-			# Même diagonale (10-01) que la collision de Jolt.
-			_soil(mb, p00, p01, p10, tones[i], tones[i + N], tones[i + 1])
-			_soil(mb, p10, p01, p11, tones[i + 1], tones[i + N], tones[i + N + 1])
+			# Même diagonale (10-01) que la collision de Jolt, sauf sur une arête à pic où l'on ne
+			# marche pas : l'autre suit la crête, sans dents de scie.
+			var corners: Array[int] = [i, i + 1, i + N, i + 1, i + N + 1, i + N]
+			if _crested(h00, h10, h01, h11):
+				_soil(mb, p00, p01, p11, tones[i], tones[i + N], tones[i + N + 1])
+				_soil(mb, p00, p11, p10, tones[i], tones[i + N + 1], tones[i + 1])
+				corners = [i, i + N + 1, i + N, i, i + 1, i + N + 1]
+			else:
+				_soil(mb, p00, p01, p10, tones[i], tones[i + N], tones[i + 1])
+				_soil(mb, p10, p01, p11, tones[i + 1], tones[i + N], tones[i + N + 1])
 			# Distance au chemin et pentes arrondies, dans l'ordre des sommets posés par tri().
 			var from := mb.normals.size() - 6
-			for j: int in [i, i + 1, i + N, i + 1, i + N + 1, i + N]:
+			for j: int in corners:
 				mb.uvs.append(Vector2(_road_at(j), 0.0))
 				mb.normals[from] = _normal(data, j)
 				from += 1
 			if covers.has(i):
 				_cover(mb, covers[i], i, marks, Vector3(x, 0.0, z))
 	return mb
+
+
+## Vrai si la case porte une crête aiguë dans le sens de sa diagonale 00-11.
+static func _crested(h00: float, h10: float, h01: float, h11: float) -> bool:
+	return (h00 + h11 - h10 - h01) * 0.5 > SHARP_CREST
 
 
 ## Résultats de work(0) à work(count - 1), calculés sur tous les cœurs à la fois.
@@ -527,7 +540,8 @@ func _cover(mb: MeshBuilder, net: Dictionary, i: int, marks: PackedByteArray, at
 		if CaveNet.kind_at(net, i + o) in [CaveNet.FLOOR, CaveNet.NOOK]: # pas la couleur du sol, celle de la roche
 			c = Color(CaveMesh.ROCK.r, CaveMesh.ROCK.g, CaveMesh.ROCK.b, Style.KIND_ROCK)
 		tones.append(c)
-	for t: Array in [[0, 2, 1], [1, 2, 3]]:
+	var crested := _crested(points[0].y, points[1].y, points[2].y, points[3].y)
+	for t: Array in ([[0, 2, 3], [0, 3, 1]] if crested else [[0, 2, 1], [1, 2, 3]]):
 		_soil(mb, points[t[0]], points[t[1]], points[t[2]], tones[t[0]], tones[t[1]], tones[t[2]])
 		for k in 3:
 			mb.uvs.append(Vector2(Style.ROAD_FAR, 0.0))

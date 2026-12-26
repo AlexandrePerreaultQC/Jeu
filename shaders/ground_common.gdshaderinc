@@ -34,11 +34,13 @@ uniform vec3 snow_color = vec3(0.77, 0.81, 0.87);
 uniform vec2 rock_up = vec2(0.72, 0.82);
 uniform vec2 rock_height = vec2(78.0, 96.0);
 uniform vec2 snow_height = vec2(94.0, 108.0);
+uniform vec2 relief_seen = vec2(12.0, 60.0); // le relief de la roche s'efface entre ces distances (m)
 uniform vec2 snow_up = vec2(0.50, 0.64);
 
 varying vec3 world;
 varying vec3 world_normal;
 varying vec4 layer; // sable, terre, pavés, roche
+varying float bare_wall; // 1 : falaise ou neige
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -63,7 +65,8 @@ Soil flat_soil(sampler2D skin, vec2 q, vec3 color, float rough) {
 	return Soil(printed(color, mix(vec2(0.5), spread(skin, q), rough)), vec3(g.x, 0.0, g.y));
 }
 
-Soil cliff(vec3 color, vec3 up, float ragged) {
+// « near » : 1 de près, 0 au loin, où le relief de la photo ne ferait que des carrés.
+Soil cliff(vec3 color, vec3 up, float ragged, float near) {
 	vec3 w = pow(abs(up), vec3(4.0));
 	w /= w.x + w.y + w.z;
 	vec2 a = vec2(world.z, -world.y) / 6.5;
@@ -89,19 +92,20 @@ Soil cliff(vec3 color, vec3 up, float ragged) {
 	color *= mood * mix(0.84, 1.12, wide_tone(world.xz + world.y));
 	// Couches de roche : des bandes penchées, par endroits seulement, plus sombres ou plus chaudes.
 	float side = world.x * 0.8 + world.z * 0.6;
-	float level = world.y + side * 0.11 + noise(vec2(side * 0.035, world.y * 0.03)) * 14.0;
-	float shown = smoothstep(0.35, 0.70, noise(vec2(side * 0.028 + 5.0, world.y * 0.045))) * (1.0 - w.y);
+	float level = world.y + side * 0.11 + noise(vec2(side * 0.035, world.y * 0.03)) * 14.0
+			+ (noise(vec2(side * 0.13, world.y * 0.16)) - 0.5) * 7.0;
+	float shown = smoothstep(0.45, 0.85, noise(vec2(side * 0.028 + 5.0, world.y * 0.045))) * (1.0 - w.y);
 	float band = noise(vec2(level * 0.30, side * 0.02));
 	float thin = noise(vec2(level * 1.1 + ragged * 1.6, side * 0.05 + 9.0));
 	float tone = mix(0.5, band * 0.65 + thin * 0.35, 0.35 + 0.65 * shown);
-	color *= mix(vec3(0.76, 0.77, 0.82), vec3(1.18, 1.13, 1.05), smoothstep(0.2, 0.8, tone));
+	color *= mix(vec3(0.80, 0.81, 0.85), vec3(1.13, 1.09, 1.03), smoothstep(0.2, 0.8, tone));
 	bump.y += (thin - 0.5) * 0.45 * shown;
 #ifdef FINE
 	// De près, le grain fin que la photo étirée n'a plus.
 	vec2 close = w.x > w.z ? a : c;
 	grain = mix(grain, texture(rock_skin, (w.y > 0.5 ? b : close) * 4.3).ra, 0.3);
 #endif
-	return Soil(printed(color, grain), bump * 1.5);
+	return Soil(printed(color, grain), bump * mix(0.25, 1.5, near));
 }
 
 // Part d'une matière, au bord déchiré par le bruit ; franche au cœur de chaque zone.
@@ -151,7 +155,7 @@ void fragment() {
 		float moss = smoothstep(0.62, 0.86, up.y + (ragged - 0.5) * 0.7) * (1.0 - den)
 				* (1.0 - smoothstep(rock_height.x, rock_height.y, high)) * 0.55;
 		color = mix(color, meadow(base, world.xz), moss);
-		Soil rock = cliff(color, up, ragged);
+		Soil rock = cliff(color, up, ragged, 1.0 - smoothstep(relief_seen.x, relief_seen.y, length(VERTEX)));
 		soil.color = mix(soil.color, rock.color, stone);
 		soil.bump = mix(soil.bump, rock.bump, stone);
 	}
@@ -187,6 +191,15 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	// Les prés gardent peu l'ombre des pentes ; les falaises la montrent toute.
-	vec3 face = normalize(mix(mix(up, vec3(0.0, 1.0, 0.0), 0.6), up, max(stone, snowy)));
+	bare_wall = max(stone, snowy);
+	vec3 face = normalize(mix(mix(up, vec3(0.0, 1.0, 0.0), 0.6), up, bare_wall));
 	NORMAL = normalize((VIEW_MATRIX * vec4(face + soil.bump, 0.0)).xyz);
+}
+
+// Une paroi rasée par le soleil se couvrirait de carrés sombres (les points de la carte
+// d'ombre) : sa lumière s'éteint en douceur avant d'en arriver là.
+void light() {
+	float facing = dot(normalize((VIEW_MATRIX * vec4(world_normal, 0.0)).xyz), LIGHT);
+	float open = mix(1.0, smoothstep(0.05, 0.40, facing), bare_wall);
+	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * open * ATTENUATION * LIGHT_COLOR / PI;
 }
