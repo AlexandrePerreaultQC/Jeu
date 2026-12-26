@@ -1,8 +1,12 @@
 extends RefCounted
 ## Réglages du jeu en réseau (docs/reseau.md). Que des données.
 
-const PROTOCOL := 26            ## à augmenter quand les messages ou les îles changent
+const PROTOCOL := 27            ## à augmenter quand les messages ou les îles changent
 const DEFAULT_PORT := 7777
+## Serveur de recherche : deux paires de ports (7777/7778 et 7779/7780), pour qu'une nouvelle
+## version démarre à côté de l'ancienne (docs/serveur.md). Écart entre les deux paires.
+const PAIR_OFFSET := 2
+const PAIRS_SINCE := 27 ## premier protocole qui comprend « allez sur l'autre paire »
 const MAX_PLAYERS := 16        ## humains, hôte compris ; les places restantes : des bots
 ## Places ENet en plus : refuser poliment, et surtout absorber les demandes de connexion
 ## jamais achevées, qu'ENet garde jusqu'à 30 s sans les signaler au jeu (4095 au plus).

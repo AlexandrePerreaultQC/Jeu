@@ -1,8 +1,11 @@
 extends RefCounted
 ## L'annonce d'une version : {"version": "0.2.0", "notes": "…", "packages": {"Windows":
-## {"url", "size", "sha256", "file"}}}. Rien n'y est cru avant la signature. Aucun nœud.
+## {"url", "size", "sha256", "file", "data": {"url", "size", "sha256", "program"}}}}. « url »
+## est le programme entier ; « data », facultatif, le seul pack de données, pour le programme
+## « program ». Les clients 0.4.0 ignorent « data ». Rien n'y est cru avant la signature. Aucun nœud.
 
 const Rules := preload("res://src/update/update_rules.gd")
+const Boot := preload("res://src/boot/boot.gd")
 
 
 ## L'annonce signée et plus récente que « current », {} sinon.
@@ -21,50 +24,42 @@ static func read(raw: PackedByteArray, signature: PackedByteArray, public_key: S
 	var found: Variant = packages.get(system)
 	if typeof(found) != TYPE_DICTIONARY:
 		return {}
-	var url: Variant = found.get("url")
-	var size: Variant = found.get("size")
-	var digest: Variant = found.get("sha256")
+	var out := _download(found)
 	var file: Variant = found.get("file")
-	if typeof(url) != TYPE_STRING or not (url as String).begins_with("https://") \
-			or typeof(size) != TYPE_FLOAT or size < 1.0 or size > Rules.PACKAGE_MAX \
-			or typeof(digest) != TYPE_STRING or (digest as String).length() != 64 \
-			or typeof(file) != TYPE_STRING or file == "":
+	if out.is_empty() or typeof(file) != TYPE_STRING or file == "":
 		return {}
 	var notes: Variant = json.data.get("notes")
-	return {"version": version, "url": url, "size": int(size), "sha256": (digest as String).to_lower(),
-			"file": file, "notes": (notes as String).left(Rules.NOTES_MAX) if typeof(notes) == TYPE_STRING else ""}
+	out.merge({"version": version, "file": file, "data": {},
+			"notes": (notes as String).left(Rules.NOTES_MAX) if typeof(notes) == TYPE_STRING else ""})
+	var data: Variant = found.get("data")
+	if typeof(data) == TYPE_DICTIONARY and typeof(data.get("program")) == TYPE_STRING:
+		var pack := _download(data)
+		if not pack.is_empty():
+			pack["program"] = data.program
+			out.data = pack
+	return out
+
+
+## {url, size, sha256} bien formés (https seulement), {} sinon.
+static func _download(found: Dictionary) -> Dictionary:
+	var url: Variant = found.get("url")
+	var size: Variant = found.get("size")
+	var digest_text: Variant = found.get("sha256")
+	if typeof(url) != TYPE_STRING or not (url as String).begins_with("https://") \
+			or typeof(size) != TYPE_FLOAT or size < 1.0 or size > Rules.PACKAGE_MAX \
+			or typeof(digest_text) != TYPE_STRING or (digest_text as String).length() != 64:
+		return {}
+	return {"url": url, "size": int(size), "sha256": (digest_text as String).to_lower()}
 
 
 static func signed(raw: PackedByteArray, signature: PackedByteArray, public_key: String) -> bool:
-	if public_key == "" or signature.is_empty() or signature.size() > Rules.SIGNATURE_MAX:
-		return false
-	var key := CryptoKey.new()
-	if key.load_from_string(public_key, true) != OK:
-		return false
-	return Crypto.new().verify(HashingContext.HASH_SHA256, digest(raw), signature, key)
+	return Boot.signed(raw, signature, public_key)
 
 
 static func digest(bytes: PackedByteArray) -> PackedByteArray:
-	var context := HashingContext.new()
-	context.start(HashingContext.HASH_SHA256)
-	context.update(bytes)
-	return context.finish()
+	return Boot.digest(bytes)
 
 
 ## « 0.10.0 » est plus récente que « 0.9.3 » ; une version mal écrite ne l'est jamais.
 static func newer(version: String, current: String) -> bool:
-	var a := _numbers(version)
-	var b := _numbers(current)
-	return not a.is_empty() and not b.is_empty() and a > b
-
-
-static func _numbers(version: String) -> Array:
-	var parts := version.split(".")
-	if parts.size() != 3:
-		return []
-	var out: Array = []
-	for part in parts:
-		if not part.is_valid_int() or part.length() > 6 or part.to_int() < 0:
-			return []
-		out.append(part.to_int())
-	return out
+	return Boot.newer(version, current)

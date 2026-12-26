@@ -114,13 +114,13 @@ elif [ "$MODE" = rapide ]; then
 			src/intro/*|src/view/*|src/world/*|src/audio/tunes.gd|src/ui/main_menu.gd|tests/intro_test.gd) sel[intro]=1 ;;
 		esac
 		case $f in
-			src/update/*|src/ui/update_panel.gd|src/main.gd|tests/update_test.gd|tools/sign_release.gd) sel[maj]=1 ;;
+			src/boot/*|src/update/*|src/ui/update_panel.gd|src/main.gd|tests/update_test.gd|tools/sign_release.gd) sel[maj]=1 ;;
 		esac
 		case $f in
 			src/game/landing*|src/game/beaches.gd|src/game/chests.gd|src/game/match_sim.gd|src/net/*|src/ui/landing_screen.gd|src/view/landing_view.gd|src/main.gd|tests/landing_test.gd) sel[arrivee]=1 ;;
 		esac
 		case $f in
-			*.md|*.uid|src/text/*|src/intro/*|tests/intro_test.gd|tools/film_intro.gd|shaders/ink.gdshader|shaders/cartoon.gdshader|tests/langue_test.gd|src/report/*|tests/bug_test.gd|src/update/*|tests/update_test.gd|tools/sign_release.gd|boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|tools/Tester-boss.bat) ;;
+			*.md|*.uid|src/text/*|src/intro/*|tests/intro_test.gd|tools/film_intro.gd|shaders/ink.gdshader|shaders/cartoon.gdshader|tests/langue_test.gd|src/report/*|tests/bug_test.gd|src/boot/*|src/update/*|tests/update_test.gd|tools/sign_release.gd|boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|tools/Tester-boss.bat) ;;
 			src/dialogue/*|src/view/speech_view.gd|tests/dialogue_test.gd|tools/talk_walk.gd) sel[routines]=1; sel[dialogue]=1; sel[view]=1 ;;
 			src/world/*) sel[chemins]=1; sel[sol]=1; sel[emprises]=1; sel[obstacles]=1; sel[visibility]=1; sel[routines]=1; sel[water]=1; sel[lights]=1; sel[wildlife]=1; sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[claims]=1; sel[training]=1; sel[stairs]=1; sel[stealth]=1; sel[places]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
 			src/creatures/*) sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stairs]=1; sel[stats]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1; sel[sound]=1; sel[dialogue]=1 ;;
