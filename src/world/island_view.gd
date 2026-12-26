@@ -129,7 +129,9 @@ var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouve
 var _door_shapes: Array[CollisionShape3D] = []
 var _gates_open := false
 
-static var lanes := -1 ## calculs menés à la fois par _spread, -1 : autant que de cœurs
+## Calculs menés à la fois par _spread. Pas plus : sur 28 fils, le décor se construit deux fois
+## plus lentement que sur 6 (tools/bench_load.gd).
+static var lanes := 6
 
 
 func build(island) -> void:
