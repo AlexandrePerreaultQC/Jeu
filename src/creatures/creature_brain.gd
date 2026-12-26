@@ -151,7 +151,8 @@ func _keep_foe(c: Creature) -> Fighter:
 		return null
 	var foe := _sim.being(c.foe)
 	# Un garde ne poursuit que les hors-la-loi et qui vient de le frapper.
-	var just: bool = c.stats.temper != "guard" or foe.wanted or _recent_hitter(c) == foe
+	var just: bool = c.stats.temper != "guard" or foe.wanted or _is_monster(foe) \
+			or _recent_hitter(c) == foe
 	# Au-delà de la laisse, il abandonne sans rancune : il reprendra s'il le revoit près.
 	if foe.alive and just and Leash.allows(c, foe, _recent_hitter(c) == foe):
 		var gap := c.pos.distance_to(foe.pos)
@@ -233,10 +234,25 @@ func _find_foe(c: Creature) -> Fighter:
 	if hitter != null and _engages(c, hitter):
 		return hitter
 	if temper == "guard":
-		return _nearest(c, Catalog.SEEK_RADIUS, true)
+		var beast := _monster_near(c)
+		return beast if beast != null else _nearest(c, Catalog.SEEK_RADIUS, true)
 	if temper == "escort":
 		return _nearest(c, _notice(c), false, _sim.population.convoy.culprits)
 	return _nearest(c, c.stats.close if temper == "defend" else _notice(c))
+
+
+static func _is_monster(f: Fighter) -> bool:
+	return f.kind != "" and f.stats.get("monster", false)
+
+
+## Un monstre (le golem de magma) près de ce garde, ou null.
+func _monster_near(c: Creature) -> Fighter:
+	for other in _sim.population.near(c.pos, Catalog.MONSTER_SIGHT):
+		if _is_monster(other) and Leash.allows(c, other, false) \
+				and c.given_up.get(other.id, 0.0) <= _sim.time \
+				and _sim.ground.line_clear(_eye(c), other.pos + Vector3.UP * Rules.SHOT_HEIGHT):
+			return other
+	return null
 
 
 ## Celui qui vient de le frapper.

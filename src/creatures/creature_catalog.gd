@@ -218,6 +218,19 @@ const KINDS := {
 			"figure": "knight",
 			"drops": [["shield", "", 3, 1.0], ["armor", "", 3, 1.0], ["potion", "", 1, 1.0]]},
 
+	# Le golem de magma (game/meteor.gd) : il n'existe qu'une fois la météorite tombée.
+	# roams : sans repaire, son « chez-lui » le suit ; hunt : il marche vers qui est aussi
+	# près. monster : les gardes l'attaquent (et lui les frappe).
+	"magma_golem": {"name": "le golem de magma", "temper": "hunter", "boss": true,
+			"fallen": "Le golem de magma s'est effondré !", "monster": true, "roams": true,
+			"moves": ["magma_fist", "magma_sweep", "magma_backhand", "magma_stomp", "magma_shockwave",
+					"magma_charge", "magma_leap", "magma_boulder", "magma_eruption", "magma_fissure",
+					"magma_fan", "magma_breath", "magma_burst"],
+			"hp": 650.0, "pace": 0.8, "think": 2, "turn": 8.0, "notice": 60.0, "armor": 1, "roam": 6.0,
+			"leash": 60.0, "pursuit": 60.0, "hunt": 140.0, "arena": 30.0, "keep": 3.2, "tall": 4.4,
+			"girth": 1.0, "reset": 90.0, "figure": "magma",
+			"drops": [["armor", "", 3, 1.0], ["shield", "", 3, 1.0], ["potion", "", 3, 1.0], ["food", "", 3, 1.0]]},
+
 	# Le Dragon de brume, boss caché (world/dragon_catalog.gd) : il n'existe qu'une fois son
 	# œuf brisé (game/dragon_quest.gd). view : sa vue à part (creatures_view.gd). din : faux,
 	# les bots n'accourent pas à son combat. summoned : aucun au début de la partie. wingspan : pour l'affichage.
@@ -348,6 +361,7 @@ const WITNESS_NEAR := 3.0       ## plus près, il remarque même de dos
 const WANTED_SECONDS := 90.0
 
 ## Hors-la-loi : les gardes le cherchent, même sans le voir, et le suivent plus loin.
+const MONSTER_SIGHT := 45.0  ## un garde attaque un monstre aussi près
 const ALARM_RADIUS := 90.0      ## au moment du crime, les gardes à cette distance accourent
 const SEEK_RADIUS := 60.0       ## ensuite, un garde part à sa recherche dès cette distance
 const SEEK_LEASH := 2.0         ## facteur de `leash` pendant cette recherche

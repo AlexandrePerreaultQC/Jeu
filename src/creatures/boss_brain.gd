@@ -14,6 +14,9 @@ func think(c: Creature) -> void:
 	if m.get("aloft", false): # en vol : dragon_quest.gd le mène
 		return
 	_mend(c)
+	if c.stats.has("roams"):
+		c.home = _flat(c.pos)
+		_unstick(c)
 	var foe := _pick_target(c)
 	if foe == null:
 		c.foe = 0
@@ -32,6 +35,8 @@ func think(c: Creature) -> void:
 		elif c.stats.has("still"):
 			_stop(c)
 			c.heading = PI
+		elif c.stats.has("hunt"):
+			_prowl(c)
 		return
 	c.foe = foe.id
 	m.fought = _sim.time
@@ -71,6 +76,21 @@ func think(c: Creature) -> void:
 		m.want = first if first != "" else _draw(pool, m)
 
 
+## Sans personne en vue, il marche vers le combattant le plus proche, qu'il sent de loin.
+func _prowl(c: Creature) -> void:
+	var near: Fighter = null
+	for f in _sim.fighters_near(c.pos, float(c.stats.hunt)):
+		if not _sim.is_hidden(f) and (near == null or c.pos.distance_to(f.pos) < c.pos.distance_to(near.pos)):
+			near = f
+	if near == null:
+		_stop(c)
+		return
+	c.hurry = false
+	if c.path_at >= c.path.size():
+		var pos := _flat(c.pos)
+		_go(c, pos + (_flat(near.pos) - pos).limit_length(float(c.stats.arena)))
+
+
 ## Au sort, les attaques pas encore montrées d'abord ; ensuite, plus une n'a pas servi depuis
 ## longtemps, plus elle a de chances.
 func _draw(pool: Array, m: Dictionary) -> String:
@@ -92,7 +112,12 @@ func _pick_target(c: Creature) -> Fighter:
 	var best: Fighter = null
 	var best_score := INF
 	var hitter := _recent_hitter(c)
-	for f in _sim.fighters_near(home, float(c.stats.pursuit)):
+	var around := _sim.fighters_near(home, float(c.stats.pursuit))
+	if c.stats.get("monster", false): # les gardes qui viennent à lui
+		for other in _sim.population.near(home, float(c.stats.pursuit)):
+			if other.stats.temper == "guard" and (other.foe == c.id or other == hitter):
+				around.append(other)
+	for f in around:
 		var from_home := _flat(f.pos).distance_to(c.home)
 		if not _engages(c, f) or (from_home > float(c.stats.leash) and f != hitter and f.id != c.foe):
 			continue

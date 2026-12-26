@@ -43,6 +43,8 @@ signal pinged(by: int, pos: Vector3) ## un repère vient d'être posé par mon �
 signal crown_passed(id: int, from: int) ## « id » vaut 0 si la couronne disparaît
 signal convoy_news(state: String) ## « start », « arrived », « lost » ou « looted »
 signal convoy_attacked ## les gardes du convoi m'ont vu
+signal meteor_called(pos: Vector3, seconds: float, hunter: int) ## la météorite apparaît dans le ciel
+signal meteor_hit(pos: Vector3)
 signal fighter_left(id: int, name: String) ## un joueur est parti, un bot le remplace
 signal fighter_revived(id: int, by: int) ## revenu à l'église
 signal ritual_started
@@ -110,6 +112,7 @@ var landing := {}
 var tracks: Array[Dictionary] = []
 var wear := 0.0 ## usure actuelle : l'âge d'une trace est wear - born
 var convoy := {} ## le convoi en route : {pos, to}, {} sinon
+var meteor := {} ## la météorite (game/meteor.gd, mark) : {pos, left, fall, radius}, {} sinon
 var crowns: Array = [] ## autres porteurs de couronne à portée de repère : {id, pos}
 var pings: Array = []  ## repères de mon équipe : {by, pos, at}
 var _pinged := {}      ## numéro -> instant du dernier repère annoncé
@@ -285,6 +288,7 @@ func _read_snapshot(msg: Dictionary) -> void:
 			_pinged[mark.by] = mark.at
 			pinged.emit(mark.by, mark.pos)
 	convoy = msg.get("convoy", {})
+	meteor = msg.get("meteor", {})
 	wear = msg.get("wear", wear)
 	tracks = tracks.filter(func(t: Dictionary) -> bool: return wear - t.born < Tracks.KINDS[t.kind].life)
 	if msg.gates:
@@ -386,6 +390,10 @@ func _read_event(e: Dictionary) -> void:
 			forgiven.emit()
 		"convoy":
 			convoy_news.emit(e.state)
+		"meteor":
+			meteor_called.emit(e.pos, e.seconds, e.hunter)
+		"meteor_impact":
+			meteor_hit.emit(e.pos)
 		"convoy_crime":
 			convoy_attacked.emit()
 		"crown":

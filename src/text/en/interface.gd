@@ -146,6 +146,9 @@ const TEXTS := {
 	"{restart} (deux fois) : quitter": "{restart} (twice): leave",
 	"Partie en cours : appuyez encore sur %s pour l'abandonner": "Match in progress: press %s again to give up",
 	# En partie : annonces et fil
+	"Une météorite tombe du ciel près du plus grand tueur !": "A meteorite is falling near the deadliest killer!",
+	"La météorite tombe près de VOUS : écartez-vous !": "The meteorite is falling near YOU: get clear!",
+	"Un golem de magma sort du cratère !": "A magma golem climbs out of the crater!",
 	"Un convoi richement chargé prend la route : voir la carte": "A richly loaded convoy sets out: check the map",
 	"Le convoi est arrivé à bon port": "The convoy has arrived safely",
 	"La brume a englouti le convoi": "The mist has swallowed the convoy",

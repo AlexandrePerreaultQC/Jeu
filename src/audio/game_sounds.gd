@@ -70,6 +70,11 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	client.boss_din.connect(func(_id: int, pos: Vector3, kind: String) -> void:
 		_sounds.play(Catalog.BOSS_SOUNDS.get(kind, ""), pos))
 	client.dragon_news.connect(_on_dragon_news)
+	client.meteor_called.connect(func(_pos: Vector3, _seconds: float, _hunter: int) -> void:
+		_sounds.play_own("meteor_fall"))
+	client.meteor_hit.connect(func(pos: Vector3) -> void:
+		_sounds.play_own("meteor_impact")
+		_sounds.play("golem_roar", pos))
 	client.boss_warned.connect(_on_warned)
 	client.boss_rested.connect(_on_rested)
 

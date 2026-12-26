@@ -26,7 +26,7 @@ const LandingRules := preload("res://src/game/landing_rules.gd")
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
-const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield", "convoy", "revived", "dragon_cry"]
+const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield", "convoy", "revived", "dragon_cry", "meteor", "meteor_impact"]
 const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused", "warded", "convoy_crime", "ritual_begin", "ritual_broken"]
 
 var sim: MatchSim
@@ -338,7 +338,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"beach": sim.chests.beach_near(eye, Rules.SEE_LOOT),
 			"creatures": beasts,
 			"allies": _allies(f), "rituals": sim.revival.marks(sim, eye), "wear": sim.tracks.clock,
-			"convoy": sim.population.convoy.mark(),
+			"convoy": sim.population.convoy.mark(), "meteor": sim.meteor.mark(sim.time),
 			"crowns": crowns, "pings": sim.pings.of_team(sim, f.team),
 			"dragon": sim.dragon.mark(sim, eye)}
 

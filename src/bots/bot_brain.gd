@@ -52,6 +52,7 @@ const WARN_SEEN_SKILLED := 0.95
 const WARN_REACT_MIN := 0.18
 const WARN_REACT_MAX := 0.45
 const WARN_MARGIN := 0.8
+const METEOR_BERTH := 14.0  ## si près du point d'impact, il s'écarte (MeteorRules.RADIUS et une marge)
 const WARN_NEAR := 2.5     ## si près d'une zone annoncée, il s'en méfie et n'y entre pas
 const WARN_ROLL := 0.22
 ## Marge gardée en deçà de la brume, et rayon sous lequel elle n'est plus entière :
@@ -485,6 +486,11 @@ func _way_out(nav: NavGrid, pos: Vector2) -> Vector2:
 
 ## Écrit la sortie de zone ; elle passe avant le reste.
 func _dodge(sim: MatchSim, nav: NavGrid) -> void:
+	# La météorite se voit de loin : tout bot qui est dessous s'en écarte.
+	var threat := sim.meteor.threat()
+	if threat != Vector3.INF and _flat(f.pos).distance_to(_flat(threat)) < METEOR_BERTH:
+		_flee_meteor(nav, _flat(threat))
+		return
 	if _zones.is_empty() or sim.time < _zones_act:
 		return
 	if sim.time > _zones_at + Rules.TICK:
@@ -507,6 +513,24 @@ func _dodge(sim: MatchSim, nav: NavGrid) -> void:
 	if caught and dir != Vector2.ZERO and _zones_at - sim.time <= WARN_ROLL and f.stamina >= Rules.ROLL_COST:
 		intent.roll = true
 		intent.roll_dir = Vector3(dir.x, 0, dir.y)
+
+
+func _flee_meteor(nav: NavGrid, centre: Vector2) -> void:
+	var pos := _flat(f.pos)
+	var away := centre.direction_to(pos) if centre.distance_to(pos) > 0.1 else Vector2.RIGHT
+	var dir := away
+	for turn: float in [0.0, 0.8, -0.8, 1.6, -1.6]: # un mur devant : de biais
+		if nav.straight_clear(pos, pos + away.rotated(turn) * 4.0):
+			dir = away.rotated(turn)
+			break
+	var intent := f.intent
+	intent.move_dir = Vector3(dir.x, 0, dir.y)
+	intent.run = true
+	intent.crouch = false
+	intent.block = false
+	intent.attack = false
+	intent.hold = false
+	_charge_until = -1.0
 
 
 ## L'ennemi suivi, ou quelqu'un devant soi.

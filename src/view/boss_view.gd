@@ -16,6 +16,7 @@ const WindedMark := preload("res://src/view/winded_mark.gd")
 const SHAPES := {
 	"troll": {"model": "troll", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7], "held": "troll_club"},
 	"sorcerer": {"model": "sorcier", "size": 1.3, "arm": [0.34, 1.38], "hip": [0.13, 0.7], "held": ""},
+	"magma": {"model": "golem", "paint": "golem", "size": 2.45, "arm": [0.60, 1.40], "hip": [0.25, 0.70], "held": ""},
 	"knight": {"model": "chevalier", "size": 1.35, "arm": [0.42, 1.42], "hip": [0.16, 0.85], "held": "sword"},
 }
 const BAR := 10
@@ -288,7 +289,8 @@ func _fall() -> void:
 func _part(parent: Node3D, piece: String, at := Vector3.ZERO) -> Node3D:
 	var node := MeshInstance3D.new()
 	node.mesh = Body.piece(piece)
-	node.material_override = Body.monster_paint()
+	node.material_override = Body.monster_paint() if not _shape.has("paint") \
+			else Body.own_paint({}, _shape.paint)
 	node.position = at
 	parent.add_child(node)
 	return node

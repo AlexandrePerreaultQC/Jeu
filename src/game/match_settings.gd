@@ -45,6 +45,8 @@ const SETTINGS: Array[Dictionary] = [
 	{"key": "weather", "name": "Météo", "help": "Au hasard, ou la même toute la partie.",
 			"min": 0, "max": 5, "step": 1, "default": 0, "unit": "",
 			"choices": ["Au hasard", "Clair", "Nuages", "Pluie", "Averse", "Brouillard"]},
+	{"key": "golem", "name": "Golem de magma", "help": "Une météorite tombe en milieu de partie ; un boss en sort.",
+			"min": 0, "max": 1, "step": 1, "default": 1, "unit": "", "choices": ["Non", "Oui"]},
 	{"key": "convoy", "name": "Convoi", "help": "Une charrette à attaquer, une fois par partie.",
 			"min": 0, "max": 1, "step": 1, "default": 1, "unit": "", "choices": ["Non", "Oui"]},
 	{"key": "convoy_time", "name": "Départ du convoi", "help": "Temps après le début (à 30 s près).",

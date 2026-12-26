@@ -36,6 +36,7 @@ declare -A CMD=(
 	[essai]="-s tests/boss_lab_test.gd"
 	[lairs]="-s tests/lairs_test.gd"
 	[dragon]="-s tests/dragon_test.gd"
+	[meteor]="-s tests/meteor_test.gd"
 	[caves]="-s tests/caves_test.gd"
 	[sol]="-s tests/grounded_test.gd"
 	[chemins]="-s tests/roads_test.gd"
@@ -99,6 +100,7 @@ elif [ "$MODE" = rapide ]; then
 		case $f in
 			src/world/dragon_*|src/game/dragon_*|src/view/dragon_*|src/view/mist_puffs.gd) sel[dragon]=1 ;;
 			src/bots/lair_raid.gd|src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/world/massif.gd|src/world/cave_mesh.gd|src/view/boss_*) sel[lairs]=1 ;;
+			src/game/meteor*|src/creatures/boss_*|src/view/meteor_view.gd|src/bots/bot_brain.gd) sel[meteor]=1 ;;
 		esac
 		case $f in
 			src/world/cave_*|src/world/massif.gd|src/world/lair_plan.gd|src/game/cave_loot.gd|src/view/cave_beast_view.gd|src/view/goblin_view.gd|src/ui/map_marks.gd|src/creatures/creature_catalog.gd|tests/caves_test.gd) sel[caves]=1 ;;
@@ -163,6 +165,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/boss_test.gd) sel[boss]=1 ;;
 			tests/lairs_test.gd) sel[lairs]=1 ;;
 			tests/dragon_test.gd) sel[dragon]=1 ;;
+			tests/meteor_test.gd) sel[meteor]=1 ;;
 			tests/caves_test.gd) sel[caves]=1 ;;
 			tests/team_test.gd) sel[team]=1 ;;
 			tests/landing_test.gd) ;;
