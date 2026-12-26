@@ -96,7 +96,7 @@ func _facts() -> Dictionary:
 		return facts
 	for beast: Dictionary in _client.creatures.values():
 		var stats: Dictionary = Creatures.KINDS[beast.kind]
-		if not stats.get("boss", false):
+		if not stats.get("boss", false) or beast.get("wake", 1.0) <= 0.0: # il dort encore
 			continue
 		var gap: float = here.global_position.distance_to(beast.pos)
 		if stats.get("view", "") == "dragon":

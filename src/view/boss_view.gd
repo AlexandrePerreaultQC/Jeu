@@ -292,6 +292,8 @@ func _sleep(delta: float) -> void:
 		"lying": # sur le dos, la poitrine qui se soulève
 			_rig.rotation.x = PI * 0.5 * (1.0 - up)
 			_rig.position.y = 0.45 * size * (1.0 - up)
+			# Son milieu sur sa place : on le touche là où on le voit.
+			_rig.position.z = -0.5 * float(Catalog.KINDS[_kind].tall) * (1.0 - up)
 			_rig.scale.z = size * (1.0 + 0.05 * sin(_wake_marks.time * 1.6) * (1.0 - up))
 		"buried":
 			_rig.position.y = -float(Catalog.KINDS[_kind].tall) * (1.0 - up)
