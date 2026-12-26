@@ -360,7 +360,7 @@ func step() -> void:
 	for k in turns.size():
 		var f := turns[k]
 		Music.step(self, f)
-		if Rules.is_instrument(f.weapon()):
+		if Rules.is_weaponless(f.weapon()):
 			f.draw = -1.0
 		elif f.draw >= 0.0:
 			_hold_bow(f, spans[k])
@@ -1057,7 +1057,7 @@ func _start_attack(f: Fighter) -> void:
 		key = "fists"
 	var stats: Dictionary = Rules.WEAPONS[key]
 	# Sans le souffle qu'il faut pour l'élan, le coup part quand même, sans élan.
-	var rush: bool = Techniques.rushing(f) and stats.speed <= 0.0 and not Rules.is_instrument(key) \
+	var rush: bool = Techniques.rushing(f) and stats.speed <= 0.0 and not Rules.is_weaponless(key) \
 			and f.stamina >= Techniques.cost(stats.cost, true) - 0.001
 	if not _spend(f, Techniques.cost(stats.cost, rush)):
 		return

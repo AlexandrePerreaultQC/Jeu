@@ -38,6 +38,27 @@ const CARRY := {
 			"ready": [Vector3(0.13, 1.06, -0.33), Vector3(0.02, 0.74, -0.67)], "swing": 0.06,
 			"grip": -0.20, "grip_when": "ready",
 			"guard": [Vector3(0.20, 1.22, -0.38), Vector3(-0.74, 0.62, -0.24), -0.18]},
+	# Marteau : sur l'épaule comme la masse du troll, à deux mains pour frapper.
+	"warhammer": {"rest": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.62, 0.77)],
+			"run": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.66, 0.74)],
+			"ready": [Vector3(0.13, 1.08, -0.32), Vector3(0.16, 0.88, -0.45)], "swing": 0.06,
+			"grip": -0.20, "grip_when": "ready",
+			"guard": [Vector3(0.24, 1.14, -0.36), Vector3(-0.84, 0.53, -0.10), 0.30]},
+	# Hallebarde : portée comme la lance, mais elle s'abat.
+	"halberd": {"rest": [Vector3(0.47, 1.13, -0.17), Vector3(0.02, 0.99, -0.06)],
+			"run": [Vector3(0.44, 0.93, -0.02), Vector3(0.05, 0.36, -0.93)],
+			"ready": [Vector3(0.13, 1.10, -0.33), Vector3(0.10, 0.80, -0.59)], "swing": 0.2,
+			"grip": -0.115, "grip_when": "ready",
+			"guard": [Vector3(0.25, 1.14, -0.34), Vector3(-0.90, 0.42, -0.10), 0.42]},
+	"cutlass": {"rest": [Vector3(0.42, 0.95, -0.15), Vector3(0.38, -0.34, -0.86)],
+			"run": [Vector3(0.40, 1.02, -0.08), Vector3(0.42, 0.85, -0.70)],
+			"ready": [Vector3(0.27, 1.10, -0.33), Vector3(-0.02, 0.62, -0.78)], "swing": 0.55,
+			"guard": [Vector3(0.22, 1.26, -0.40), Vector3(-0.70, 0.66, -0.26), 0.0]},
+	# Longue-vue : au bout du bras, lentille vers l'avant.
+	"spyglass": {"rest": [Vector3(0.40, 0.93, -0.12), Vector3(0.20, -0.45, -0.87)],
+			"run": [Vector3(0.38, 1.02, -0.10), Vector3(0.20, 0.10, -0.97)],
+			"ready": [Vector3(0.26, 1.25, -0.34), Vector3(-0.05, 0.10, -0.99)], "swing": 0.6,
+			"guard": [Vector3(0.16, 1.42, -0.36), Vector3(-0.05, 0.02, -0.99), 0.0]},
 	# Lance : plantée à côté de soi, à l'horizontale en courant, à deux mains en garde.
 	"spear": {"rest": [Vector3(0.47, 1.13, -0.17), Vector3(0.02, 0.99, -0.06)],
 			"run": [Vector3(0.44, 0.93, -0.02), Vector3(0.05, 0.36, -0.93)],

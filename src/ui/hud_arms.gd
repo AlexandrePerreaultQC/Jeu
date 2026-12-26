@@ -181,11 +181,14 @@ func show_arms(me: Dictionary) -> void:
 	if instrument:
 		_ammo_label.text = Language.t(SONG_PLAYING) % [Language.t(Tunes.TUNES[me.air].name),
 				Controls.label("attack")] if me.has("air") else Language.t(SONG_IDLE) % Controls.label("attack")
+	elif not Rules.scope(current).is_empty():
+		_ammo_label.text = Language.t("%s : regarder") % Controls.label("block")
 	else:
 		_ammo_label.text = str(me.arrows)
-	_ammo_icon.visible = instrument or (not on_slot and int(me.arrows) > 0)
+	var spyglass := not Rules.scope(current).is_empty()
+	_ammo_icon.visible = instrument or spyglass or (not on_slot and int(me.arrows) > 0)
 	_ammo_label.visible = _ammo_icon.visible
-	_ammo_icon.set_icon(current if instrument else "arrow", MenuTheme.TEXT)
+	_ammo_icon.set_icon(current if instrument or spyglass else "arrow", MenuTheme.TEXT)
 	var warnings := PackedStringArray()
 	if current != "" and float(Rules.WEAPONS[current].speed) > 0.0 and int(me.arrows) == 0:
 		warnings.append(Language.t("Sans flèche : coups de poing !\n").strip_edges())

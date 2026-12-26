@@ -36,6 +36,7 @@ const STEP_HEIGHT := 0.4      ## marche franchie sans sauter (bord de pont, pier
 const SWIM_Y := -1.25         ## hauteur des pieds à la nage (mer à y = 0)
 const MIN_GAP := Rules.MIN_SEPARATION
 const AIM_BLEND := 0.15       ## secondes pour passer en visée
+const SCOPE_BLEND := 0.2      ## secondes pour porter la longue-vue à l'œil
 const SEAT_BLEND := 0.5       ## secondes par mètre pour suivre la montée en selle
 const AIM_DISTANCE := 2.6     ## recul de la caméra en visée
 const AIM_SHOULDER := 0.85     ## décalage vers l'épaule droite
@@ -70,6 +71,7 @@ var combat: Dictionary = {}  ## copie de client.me ; vide en promenade
 var controls_enabled := true ## faux après la mort
 var healing := false         ## un soin en cours empêche de courir
 var aiming := false          ## visée à l'arc ou à l'arbalète
+var scoping := false         ## l'œil à la longue-vue
 var aim_pitch := 0.0         ## hauteur de la visée (radians), pour la pose
 var allow_fly := false       ## vol libre, en promenade seulement
 var blockers := PackedVector3Array() ## pieds des combattants proches, à ne pas traverser
@@ -102,6 +104,8 @@ var _last_heading := 0.0
 var _distance := 5.0     ## recul choisi à la molette
 var online_camera := false ## partie en réseau : caméra bornée (Rules.ONLINE_CAMERA_*)
 var _aim_blend := 0.0
+var _scope_blend := 0.0
+var _scope_fov := FOV
 var _seat := 0.0         ## hauteur de selle suivie par la caméra
 var _pad_run := false        ## manette : un appui fait courir jusqu'à relâcher le stick
 var _capture_click := false ## le clic qui reprend la souris n'attaque pas
@@ -505,7 +509,7 @@ func _note_attack(delta: float) -> void:
 			or combat.stagger > 0.0 or combat.roll_left > 0.0 or combat.get("cast_left", 0.0) > 0.0:
 		return
 	var held: String = combat.weapons[combat.slot]
-	if Rules.is_instrument(held): # on joue, on ne frappe pas
+	if Rules.is_weaponless(held): # on joue ou l'on regarde, on ne frappe pas
 		return
 	if held == "" or (Rules.WEAPONS[held].speed > 0.0 and combat.arrows <= 0):
 		held = "fists"
@@ -534,7 +538,7 @@ func _ground_speed() -> float:
 				and Rules.can_guard(weapon if weapon != "" else "fists", combat.shield)
 		swinging = combat.windup > 0.0
 		staggered = combat.stagger > 0.0
-	var speed := Rules.move_speed(_may_run(), healing, guarding, swinging, staggered, aiming,
+	var speed := Rules.move_speed(_may_run(), healing, guarding, swinging, staggered, aiming or scoping,
 			_drawing(), crouching, combat.get("hp", Rules.MAX_HP), combat.get("boots", 0))
 	if _may_run() and combat.get("sprint_left", 0.0) > 0.0:
 		speed *= float(PowerRules.POWERS.sprint.pace)
@@ -592,7 +596,26 @@ func _update_aim(delta: float) -> void:
 	_arm.position.x = AIM_SHOULDER * k
 	_seat = move_toward(_seat, saddle(), delta / SEAT_BLEND)
 	_yaw.position.y = lerpf(PIVOT_HEIGHT, AIM_PIVOT_HEIGHT, k) + _seat - CROUCH_CAMERA_DROP * crouch_blend
+	_update_scope(delta)
 
+
+## La longue-vue : l'œil à la lunette, la caméra revient sur le personnage, qu'on cache.
+func _update_scope(delta: float) -> void:
+	var glass := {}
+	if (wants_block or wants_attack) and controls_enabled and not flying and not swimming \
+			and _roll_left <= 0.0 and not combat.is_empty() and combat.stagger <= 0.0 and combat.roll_left <= 0.0:
+		glass = Rules.scope(combat.weapons[combat.slot])
+	scoping = not glass.is_empty()
+	_scope_blend = move_toward(_scope_blend, 1.0 if scoping else 0.0, delta / SCOPE_BLEND)
+	_model.visible = _scope_blend < 0.5
+	if _scope_blend <= 0.0:
+		return
+	var k := smoothstep(0.0, 1.0, _scope_blend)
+	if scoping:
+		_scope_fov = glass.fov
+	_camera.fov = lerpf(_camera.fov, _scope_fov, k)
+	_arm.spring_length = lerpf(_arm.spring_length, 0.0, k)
+	_arm.position.x = lerpf(_arm.position.x, 0.0, k)
 
 ## Recul de la caméra : la molette, bornée en réseau en longueur et en hauteur.
 func camera_reach() -> float:
