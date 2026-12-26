@@ -2,8 +2,8 @@ extends RefCounted
 ## Génère une île à partir d'un numéro. Le même numéro et les mêmes réglages donnent
 ## toujours la même île.
 
-const IslandData := preload("res://src/world/island_data.gd")
 const GroundStyle := preload("res://src/world/ground_style.gd")
+const IslandData := preload("res://src/world/island_data.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -240,6 +240,11 @@ func _seat_decor() -> void:
 		return d.slope_at(item.pos.x, item.pos.z) <= STEEPEST_SEAT.get(kind, INF)
 	d.trees = d.trees.filter(func(t: Dictionary) -> bool: return holds.call(t, t.kind))
 	d.bushes = d.bushes.filter(holds.bind("bush"))
+	# Sur le sable ne poussent que des palmiers : un chêne ou un sapin planté là en devient un
+	# (même tronc, même place).
+	for tree: Dictionary in d.trees:
+		if tree.kind in ["oak", "pine"] and _on_sand(tree.pos):
+			tree.kind = "palm"
 	for list: Array in [d.trees, d.bushes, d.grass]:
 		for item: Dictionary in list:
 			var kind: String = "bush" if is_same(list, d.bushes) else ("grass" if is_same(list, d.grass) else item.kind)
@@ -248,6 +253,16 @@ func _seat_decor() -> void:
 			var most: float = d.low_ground(p.x, p.z, float(foot[0]) * item.scale) + float(foot[1]) * item.scale
 			if p.y > most:
 				item.pos.y = most
+
+
+## Un des quatre coins de la case sous p est-il peint en sable ?
+func _on_sand(p: Vector3) -> bool:
+	var corner := int(clampf((p.z + HALF) / CELL, 0.0, N - 2)) * N + int(clampf((p.x + HALF) / CELL, 0.0, N - 2))
+	for i: int in [corner, corner + 1, corner + N, corner + N + 1]:
+		var at := d.cell_pos(i)
+		if d.heights[i] < GroundStyle.SHORE_HEIGHT and d.inland[i] < GroundStyle.shore_at(at, GroundStyle.grain(at)):
+			return true
+	return false
 
 
 func _noise(offset: int, period: float, octaves := 1) -> FastNoiseLite:
