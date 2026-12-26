@@ -37,15 +37,16 @@ static func place(d: IslandData) -> void:
 		d.lairs.append({"kind": kind, "spec": spec, "pos": at, "y": d.height_at(at.x, at.y),
 				"radius": float(spec.radius), "clear": reach, "rot": turn})
 		build(d, rng, spec, at, turn)
-		_surround(d, d.lairs[-1])
 
 
-## Les abords, avec leur propre hasard : les repaires restent aux mêmes places.
-static func _surround(d: IslandData, lair: Dictionary) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([d.seed_value, "around", lair.kind])
-	Surroundings.thin(d, lair, rng)
-	Surroundings.scatter(d, lair, rng)
+## Les abords de chaque repaire : après les grottes (island_generator.gd), pour qu'ils ne
+## déplacent rien, et avec leur propre hasard.
+static func surround(d: IslandData) -> void:
+	for lair: Dictionary in d.lairs:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([d.seed_value, "around", lair.kind])
+		Surroundings.thin(d, lair, rng)
+		Surroundings.scatter(d, lair, rng)
 
 
 ## Un repaire creusé : la montagne d'abord, puis les parois et les abris de la salle.
@@ -60,7 +61,6 @@ static func _place_cave(d: IslandData, rng: RandomNumberGenerator, kind: String,
 			"radius": float(spec.radius), "clear": outer_radius(spec), "rot": turn})
 	Massif.register(d, d.lairs[-1])
 	build(d, rng, spec, at, turn)
-	_surround(d, d.lairs[-1])
 
 
 static func _find_massif(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary) -> Dictionary:
@@ -94,7 +94,7 @@ static func _find_massif(d: IslandData, rng: RandomNumberGenerator, spec: Dictio
 static func outer_radius(spec: Dictionary) -> float:
 	if spec.has("massif"):
 		return spec.massif.foot
-	var r: float = spec.radius + spec.ring.size.z * 0.5 + spec.ring.get("ragged", {}).get("out", 0.0)
+	var r: float = spec.radius + spec.ring.size.z * 0.5
 	if not spec.outer.is_empty():
 		r = spec.radius + spec.outer[2] + spec.outer[3].z * 0.5
 	return r
@@ -118,6 +118,7 @@ static func build(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary, a
 		var size: Vector3 = ring.size
 		if not ragged.is_empty():
 			if loose.randf() < float(ragged.missing):
+				rng.randf() # le tirage de sa teinte : les repaires suivants gardent leur place
 				continue
 			a += loose.randf_range(-1.0, 1.0) * float(ragged.shift) * TAU / count
 			far += loose.randf_range(-float(ragged["in"]), float(ragged.out))

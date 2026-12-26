@@ -51,7 +51,7 @@ const LAIRS := {
 	},
 	"standing_stones": {
 		"name": "Cercle des pierres levées", "boss": "sorcerer", "zone": [0.45, 0.85], "radius": 17.0,
-		"ring": {"kind": "menhir", "count": 11, "size": Vector3(2.4, 6.0, 1.6), "gaps": [],
+		"ring": {"kind": "menhir", "count": 12, "size": Vector3(2.4, 6.0, 1.6), "gaps": [],
 				"ragged": {"in": 1.0, "out": 5.0, "shift": 0.4, "scale": [0.4, 1.35], "missing": 0.2}},
 		"around": {"ground": Color(0.30, 0.27, 0.34), "strength": 0.85, "near": 14.0, "far": 62.0,
 				"core": 1.0, "dead": 0.45, "clues": [

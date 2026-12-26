@@ -157,7 +157,7 @@ const MOVES := {
 			"then": {"lord_backflank": 0.7}},
 	"lord_backflank": {"shape": "cone", "at": "self", "radius": 4.4, "angle": 70.0, "turn": -60.0, "windup": 0.6,
 			"recover": 1.2, "cooldown": 4.0, "near": 0.0, "far": 4.5, "cause": "lord_slash", "sight": true},
-	"lord_cross": {"shape": "line", "at": "fan", "count": 4, "spread": 90.0, "length": 12.0, "width": 2.0,
+	"lord_cross": {"shape": "line", "at": "fan", "count": 4, "spread": 90.0, "turn": 45.0, "length": 12.0, "width": 2.0,
 			"windup": 1.0, "recover": 1.3, "cooldown": 8.0, "near": 0.0, "far": 11.0, "cause": "lord_charge", "sight": true},
 	"lord_swords": {"shape": "circle", "at": "scatter", "radius": 1.9, "count": 7, "windup": 1.3, "recover": 1.1,
 			"cooldown": 11.0, "near": 0.0, "far": 40.0, "cause": "lord_leap", "falls": "spear"},
@@ -167,9 +167,9 @@ const MOVES := {
 			"cooldown": 9.0, "near": 0.0, "far": 4.0, "effect": "retreat", "back": 6.0,
 			"then": {"lord_leap": 0.5, "lord_charge": 0.5}, "cause": "lord_slash", "sight": true},
 	# --- Dragon de brume, suite ---------------------------------------------
-	"dragon_claw": {"gesture": "bite", "shape": "cone", "at": "self", "radius": 7.5, "angle": 50.0, "turn": 55.0,
+	"dragon_claw": {"gesture": "bite", "shape": "cone", "at": "self", "radius": 7.5, "angle": 55.0, "turn": 40.0,
 			"windup": 0.9, "recover": 1.4, "cooldown": 4.5, "near": 0.0, "far": 7.5, "cause": "dragon_bite", "sight": true},
-	"dragon_backclaw": {"gesture": "tail", "shape": "cone", "at": "self", "radius": 7.5, "angle": 50.0, "turn": -55.0,
+	"dragon_backclaw": {"gesture": "tail", "shape": "cone", "at": "self", "radius": 7.5, "angle": 55.0, "turn": -40.0,
 			"windup": 0.9, "recover": 1.4, "cooldown": 4.5, "near": 0.0, "far": 7.5, "cause": "dragon_tail", "sight": true},
 	"dragon_wings": {"gesture": "rear", "shape": "ring", "at": "self", "inner": 5.0, "radius": 13.0, "windup": 1.5,
 			"recover": 2.0, "cooldown": 10.0, "near": 0.0, "far": 12.0, "cause": "dragon_wings", "sight": true},
@@ -178,7 +178,7 @@ const MOVES := {
 	"dragon_stomp": {"gesture": "rear", "shape": "circle", "at": "self", "radius": 4.8, "windup": 1.0, "recover": 1.3,
 			"cooldown": 6.0, "near": 0.0, "far": 4.8, "cause": "dragon_tail", "sight": true},
 	"dragon_rift": {"gesture": "bite", "shape": "circle", "at": "path", "radius": 2.0, "count": 5, "offset": 5.0, "step": 3.6,
-			"windup": 1.3, "recover": 1.8, "cooldown": 8.0, "near": 0.0, "far": 24.0, "cause": "frost_shard", "falls": "frost"},
+			"windup": 1.3, "recover": 1.8, "cooldown": 8.0, "near": 3.0, "far": 21.0, "cause": "frost_shard", "falls": "frost"},
 	"dragon_cage": {"gesture": "rear", "shape": "ring", "at": "target", "inner": 2.2, "radius": 6.5, "count": 1,
 			"windup": 1.3, "recover": 1.6, "cooldown": 10.0, "near": 0.0, "far": 40.0, "cause": "frost_shard", "falls": "frost"},
 	"dragon_hail": {"gesture": "rear", "shape": "circle", "at": "scatter", "radius": 2.4, "count": 8, "windup": 1.6,
@@ -192,7 +192,7 @@ const WINDUP_JITTER := 0.2   ## l'annonce dure jusqu'à tant de plus : on ne la 
 ## tant de secondes, penché et haletant : le moment de frapper.
 const TIRED_AFTER := [5, 8]
 const TIRED_SECONDS := [2.4, 3.4]
-const PANT_FROM := 1.0       ## après une attaque, un répit au moins aussi long se voit haleter
+const PANT_FROM := 1.5       ## après une attaque, un répit au moins aussi long se voit haleter
 
 const RAGE_UNDER := 0.5     ## sous cette part de vie, il enchaîne plus vite
 const RAGE_COOLDOWN := 0.65 ## facteur des délais entre deux attaques

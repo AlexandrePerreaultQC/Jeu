@@ -73,7 +73,7 @@ static func scatter(d: IslandData, lair: Dictionary, rng: RandomNumberGenerator)
 			var angle := float(lair.rot) + rng.randf_range(-0.5, 0.5) * arc
 			var dist := lerpf(float(clue.from), float(clue.to), pow(rng.randf(), 1.5))
 			var at := centre + Vector2.from_angle(angle) * dist
-			if not _free(d, at, float(lair.radius)):
+			if not _free(d, at):
 				continue
 			var size: Vector3 = clue.size
 			size *= rng.randf_range(0.7, 1.25)
@@ -81,10 +81,13 @@ static func scatter(d: IslandData, lair: Dictionary, rng: RandomNumberGenerator)
 			placed += 1
 
 
-static func _free(d: IslandData, p: Vector2, radius: float) -> bool:
+static func _free(d: IslandData, p: Vector2) -> bool:
 	var i := d.index_at(p.x, p.y)
 	if d.height_at(p.x, p.y) < 1.5 or d.road_dist[i] < 4.0 or d.river_dist[i] < 4.0 or d.rock_cells.has(i):
 		return false
+	for cave: Dictionary in d.caves:
+		if p.distance_to(cave.pos) < float(cave.clear):
+			return false
 	for b in d.buildings:
 		var reach: float = maxf(b.size.x, b.size.z) * 0.5 + CLUE_GAP
 		if Vector2(b.pos.x, b.pos.z).distance_squared_to(p) < reach * reach:
