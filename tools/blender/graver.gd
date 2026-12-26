@@ -6,7 +6,7 @@ extends SceneTree
 const FROM := "res://assets/style/"
 const TO := "res://assets/decor/"
 const PICTURES := "res://assets/decor/images/"
-const PHOTO_SIZE := 1024
+const LARGE := 1024 ## côté à partir duquel une image est compressée (points)
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
 const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet"]
@@ -62,10 +62,10 @@ func _texture(name: String) -> void:
 	image.generate_mipmaps()
 	var texture := PortableCompressedTexture2D.new()
 	texture.keep_compressed_buffer = true # sans quoi rien n'est écrit dans le fichier
-	# Les grandes photos (photos.py) restent compressées dans la carte graphique : quatre fois
-	# moins de mémoire et de disque. Les images peintes, plus petites, gardent chaque pixel.
-	var photo := image.get_width() >= PHOTO_SIZE
-	texture.create_from_image(image, PortableCompressedTexture2D.COMPRESSION_MODE_S3TC if photo \
+	# Les grandes images, photos ou peintes, restent compressées dans la carte graphique : six
+	# fois moins de mémoire, sans différence visible. Les petites gardent chaque pixel.
+	var large := image.get_width() >= LARGE
+	texture.create_from_image(image, PortableCompressedTexture2D.COMPRESSION_MODE_S3TC if large \
 			else PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
 	print(name, " ", image.get_size(), " ", error_string(ResourceSaver.save(texture, PICTURES + name + ".res", ResourceSaver.FLAG_COMPRESS)))
 

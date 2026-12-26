@@ -61,5 +61,19 @@
 "village": 0.158,
 "wind": 0.193,
 "wings": 0.162,
-"wolf_cry": 0.285
+"wolf_cry": 0.285,
+"dragon_cry": 0.3,
+"dragon_roar": 0.3,
+"dragon_hurt": 0.24,
+"dragon_wings": 0.2,
+"dragon_bite": 0.28,
+"dragon_tail": 0.26,
+"dragon_stomp": 0.3,
+"dragon_breath": 0.22,
+"dragon_death": 0.28,
+"ice_crack": 0.2,
+"egg_crack": 0.2,
+"echo_chime": 0.2,
+"echo_wrong": 0.22,
+"fire": 0.1
 }

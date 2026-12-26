@@ -42,6 +42,8 @@ const OFF := "non"
 ## à laquelle une torche reçoit une vraie lumière.
 ## Vie ambiante (wildlife_view.gd) : « bird_range » : portée des oiseaux ; « bird_share » : part
 ## de chaque groupe qui est dessinée ; « *_max », « butterflies », « fireflies » : nombres au plus.
+## « puff_share » : part des bouffées de brume du dragon ; moins nombreuses, elles sont plus
+## opaques (mist_puffs.gd).
 const PRESETS := {
 	"normal": {"name": "normal", "shadows": true, "msaa": Viewport.MSAA_4X, "shadow_splits": 2, "shadow_range": 220.0, "shadow_atlas": 4096, "scale": 1.0,
 			"facade_range": 130.0, "fill_light": true, "water_detail": true, "surface_detail": true, "screen_effects": true, "interior_range": 60.0, "dressing_range": 150.0,
@@ -50,7 +52,7 @@ const PRESETS := {
 			"light_range": 450.0, "house_lamps": 4, "hall_lamps": 1,
 			"outdoor_lights": 3, "outdoor_light_range": 45.0,
 			"bird_range": 150.0, "bird_share": 1.0, "bird_max": 64, "smoke_range": 240.0,
-			"smoke_max": 14, "butterflies": 48, "fireflies": 120,
+			"smoke_max": 14, "butterflies": 48, "fireflies": 120, "puff_share": 1.0,
 			"yard_animals": true, "laundry": true},
 	"leger": {"name": "léger (PC modeste)", "shadows": true, "msaa": Viewport.MSAA_4X, "shadow_splits": 1, "shadow_range": 70.0, "shadow_atlas": 4096, "scale": 0.75,
 			"facade_range": 70.0, "fill_light": false, "water_detail": false, "surface_detail": false, "screen_effects": false, "interior_range": 40.0, "dressing_range": 90.0,
@@ -59,7 +61,7 @@ const PRESETS := {
 			"light_range": 220.0, "house_lamps": 0, "hall_lamps": 0,
 			"outdoor_lights": 0, "outdoor_light_range": 0.0,
 			"bird_range": 100.0, "bird_share": 0.5, "bird_max": 24, "smoke_range": 120.0,
-			"smoke_max": 6, "butterflies": 0, "fireflies": 0,
+			"smoke_max": 6, "butterflies": 0, "fireflies": 0, "puff_share": 0.5,
 			"yard_animals": true, "laundry": true},
 	# Proche des premiers graphiques : ni lissage, 3D à 60 % de la fenêtre, ombres courtes
 	# sur une petite image (elle divise par deux leur coût).
@@ -72,7 +74,7 @@ const PRESETS := {
 			"light_range": 220.0, "house_lamps": 0, "hall_lamps": 0,
 			"outdoor_lights": 0, "outdoor_light_range": 0.0,
 			"bird_range": 100.0, "bird_share": 0.5, "bird_max": 24, "smoke_range": 120.0,
-			"smoke_max": 6, "butterflies": 0, "fireflies": 0,
+			"smoke_max": 6, "butterflies": 0, "fireflies": 0, "puff_share": 0.35,
 			"yard_animals": false, "laundry": false},
 }
 

@@ -12,6 +12,11 @@ const BodyMotion := preload("res://src/view/body_motion.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Gestures := preload("res://src/view/gestures.gd")
 const Rules := preload("res://src/game/rules.gd")
+const AnimalView := preload("res://src/view/animal_view.gd")
+const BossView := preload("res://src/view/boss_view.gd")
+const BossMotion := preload("res://src/view/boss_motion.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const BeastMotion := preload("res://src/view/beast_motion.gd")
 
 const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
 
@@ -35,6 +40,8 @@ func _run() -> void:
 	_walk()
 	_strikes()
 	_roll()
+	_beasts()
+	_bosses()
 	var failed := _failures > 0 or _errors.count > 0
 	print("RÉSUMÉ gestes : %s (%d échec(s), %d erreur(s))" % ["ÉCHEC" if failed else "OK", _failures, _errors.count])
 	OS.remove_logger(_errors)
@@ -174,3 +181,108 @@ func _roll() -> void:
 	_check(lowest > 0.02, "roulade : un os descend à %.2f m" % lowest)
 	_check(not anim.rolling() and _rig.transform.is_equal_approx(Transform3D.IDENTITY), "roulade : pas remis debout")
 	_rig.transform = Transform3D.IDENTITY
+
+
+## Les bêtes : chaque pied arrive où l'allure le pose, un pied posé ne glisse pas, la bête
+## morte finit couchée sur le sol, et les cotes des pattes sont celles de Blender.
+func _beasts() -> void:
+	var blender := FileAccess.get_file_as_string("res://tools/blender/betes.py")
+	for hind in 2:
+		var name := "arriere" if hind == 1 else "avant"
+		for key: String in ["slack", "knee"]:
+			var found := RegEx.create_from_string("LEG_%s = \\{.*'%s': ([0-9.]+)" % [key.to_upper(), name]).search(blender)
+			_check(found != null and is_equal_approx(float(found.get_string(1)), float(AnimalView.LEG_PARTS[key][hind])),
+					"pattes : « %s » %s diffère entre animal_view.gd et betes.py" % [key, name])
+	for kind: String in AnimalView.SHAPES:
+		var shape: Dictionary = AnimalView.SHAPES[kind]
+		if shape.has("form"):
+			continue
+		_check(BeastMotion.ATTACKS.has(shape.get("attack", "bite")), "%s : attaque inconnue" % kind)
+		var view := AnimalView.new()
+		root.add_child(view)
+		view.setup({"id": 4, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+		view.set_process(false)
+		var motion: BeastMotion = view._motion
+		for speed: float in [0.0, 1.2, 3.5, 8.0]:
+			view._speed = speed
+			var last: Array[Vector3] = []
+			var planted := 0
+			for frame in 150:
+				view._animate(1.0 / 60.0)
+				if frame < 60: # le temps de prendre son allure
+					continue
+				var step := speed / 60.0
+				for k in 4:
+					var foot: Vector3 = view._feet[k].global_position
+					var gap := foot.distance_to(motion.feet[k])
+					_check(gap < 0.04 + 0.05 * float(shape.leg), "%s à %.1f m/s : pied %d à %.2f m de son appui" % [kind, speed, k, gap])
+					_check(motion.feet[k].y > -0.001, "%s à %.1f m/s : pied %d sous le sol" % [kind, speed, k])
+					if last.size() == 4 and motion.feet[k].y < 0.0005 and last[k].y < 0.0005 and speed > 0.0:
+						planted += 1
+						var slid := absf((motion.feet[k].z - last[k].z) - step)
+						_check(slid < step * 0.12, "%s à %.1f m/s : le pied %d glisse de %.3f m" % [kind, speed, k, slid])
+				last = motion.feet.duplicate()
+			_check(speed == 0.0 or planted > 10, "%s à %.1f m/s : aucun pied ne se pose" % [kind, speed])
+		view.play_attack("fangs")
+		view.play_hurt()
+		for frame in 40:
+			view._animate(1.0 / 60.0)
+		view._speed = 0.0
+		view.play_death()
+		for frame in 120:
+			view._dead_time += 1.0 / 60.0
+			view._animate_death(1.0 / 60.0)
+		var low := INF
+		var high := -INF
+		for bone: Node3D in view._feet + view._knees + [view._head]:
+			low = minf(low, bone.global_position.y)
+			high = maxf(high, bone.global_position.y)
+		_check(low > -0.08 and high < float(shape.wide) + float(shape.leg) + 0.3,
+				"%s mort : os entre %.2f et %.2f m" % [kind, low, high])
+		view.free()
+
+
+## Les mini-boss : chaque silhouette a son allure, un pied posé ne glisse pas, la jambe
+## d'appui touche le sol, et le boss mort finit couché.
+func _bosses() -> void:
+	for kind: String in Catalog.KINDS:
+		var figure: String = Catalog.KINDS[kind].get("figure", "")
+		if not BossView.SHAPES.has(figure):
+			continue
+		_check(BossMotion.STYLES.has(figure), "%s : pas d'allure dans boss_motion.gd" % kind)
+		var view := BossView.new()
+		root.add_child(view)
+		view.setup({"id": 5, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "health": 1.0})
+		view.set_process(false)
+		var motion: BossMotion = view._motion
+		var leg := float(BossView.SHAPES[figure].hip[1]) * float(BossView.SHAPES[figure].size)
+		for speed: float in [0.0, 1.5, float(BossMotion.STYLES[figure].full)]:
+			view._speed = speed
+			var last: Array[Vector3] = []
+			var was: Array[bool] = []
+			var planted := 0
+			for frame in 180:
+				view._process(1.0 / 60.0)
+				if frame < 60: # le temps de prendre son allure
+					continue
+				for k in 2:
+					if not motion.planted[k]:
+						continue
+					var reach: float = view._legs[k].position.distance_to(motion.feet[k])
+					_check(absf(reach - leg) < 0.02 * leg or reach < leg,
+							"%s à %.1f m/s : la jambe %d ne touche pas le sol (%.2f m pour %.2f)" % [kind, speed, k, reach, leg])
+					if last.size() == 2 and was[k] and speed > 0.0:
+						planted += 1
+						var slid := absf((motion.feet[k].z - last[k].z) - speed / 60.0)
+						_check(slid < speed / 60.0 * 0.12, "%s à %.1f m/s : le pied %d glisse de %.3f m" % [kind, speed, k, slid])
+				last = motion.feet.duplicate()
+				was = motion.planted.duplicate()
+			_check(speed == 0.0 or planted > 10, "%s à %.1f m/s : aucun pied ne se pose" % [kind, speed])
+		view.play_hurt()
+		view._process(0.05)
+		_check(view._rig.rotation.x > 0.02, "%s : touché, il ne recule pas le buste" % kind)
+		view.play_death()
+		for frame in 240:
+			view._process(1.0 / 60.0)
+		_check(absf(absf(view._rig.rotation.x) - PI * 0.5) < 0.15, "%s mort : il ne finit pas couché" % kind)
+		view.free()

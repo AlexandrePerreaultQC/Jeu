@@ -38,6 +38,10 @@ BODY = [[-0.93, 0.26, 0.6, 0.14, 0.52], [-0.70, 0.02, 1.0, 0.0, 0.88], [-0.28, 0
 # Pattes : [descente, recul, demi-largeur, demi-épaisseur], en parts de la longueur et de la grosseur.
 FORELEG = [[-0.10, 0.0, 1.0, 1.5], [0.10, 0.0, 1.25, 1.6], [0.30, 0.0, 1.0, 1.15], [0.50, -0.015, 0.80, 0.90], [0.57, -0.02, 0.92, 1.02], [0.68, -0.008, 0.62, 0.68], [0.86, 0.0, 0.62, 0.68], [0.92, 0.0, 0.80, 0.90]]
 HINDLEG = [[-0.10, 0.0, 1.1, 1.9], [0.12, -0.01, 1.35, 2.0], [0.30, -0.035, 1.1, 1.45], [0.46, 0.045, 0.80, 1.0], [0.56, 0.09, 0.80, 1.0], [0.68, 0.075, 0.62, 0.72], [0.86, 0.015, 0.62, 0.70], [0.92, 0.0, 0.80, 0.90]]
+# Pattes plus longues que la hauteur de l'épaule (SLACK) : debout, elles sont déjà un peu pliées.
+# KNEE : part de la patte au-dessus du genou ou du jarret. Les mêmes que LEG_PARTS dans animal_view.gd.
+LEG_SLACK = {'avant': 1.05, 'arriere': 1.13}
+LEG_KNEE = {'avant': 0.52, 'arriere': 0.50}
 beasts = []
 
 
@@ -242,27 +246,39 @@ for kind, s in SHAPES.items():
             head += [paint(mask, plate), paint(spike((0, mid + h * 0.45, -out_ - l * 0.75), (0, mid + h * 0.80, front - 0.10), 0.022, 6), brass)]
     part(kind + '_tete', head)
 
-    # --- Pattes, depuis l'épaule ou la hanche ---
+    # --- Pattes en trois pièces : haut (depuis l'épaule ou la hanche), bas (depuis le genou
+    # ou le jarret) et pied (depuis le sol). Droites : c'est le jeu qui les plie. ---
     t, down = s['thick'] / 2, lo + 0.06
     for name, joints in (('avant', FORELEG), ('arriere', HINDLEG)):
         fine = 0.72 if rider or kind == 'deer' else 1.0
-        rows = [[0, -down * a, down * b, t * c * (1 if a < 0.4 else fine + (1 - fine) * 0.5), down * 0.06 + t * 0.2, t * e * (1 if a < 0.4 else fine + (1 - fine) * 0.4)] for a, b, c, e in joints]
-        cut = 5
-        tris = 230 if rider or kind == 'bear' else 170
+        full = down * LEG_SLACK[name]
+        knee = full * LEG_KNEE[name]
+        foot = full - knee # du genou au sol
+        wide = lambda a, c: t * c * (1 if a < 0.4 else fine + (1 - fine) * 0.5)
+        deep = lambda a, e: t * e * (1 if a < 0.4 else fine + (1 - fine) * 0.4)
+        rows = [[0, -full * a, 0, wide(a, c), down * 0.06 + t * 0.2, deep(a, e)] for a, b, c, e in joints]
+        at = next(k for k, r in enumerate(rows) if -r[1] > knee)
+        f = (knee + rows[at - 1][1]) / (rows[at - 1][1] - rows[at][1])
+        joint = [0, -knee, 0] + [rows[at - 1][k] + (rows[at][k] - rows[at - 1][k]) * f for k in (3, 4, 5)]
+        joint[3] *= 1.12; joint[5] *= 1.12 # l'articulation, un peu plus grosse : les deux pièces s'y recouvrent
+        lower = lambda r: [r[0], r[1] + knee, r[2], r[3], r[4], r[5]]
+        tris = 130 if rider or kind == 'bear' else 100
         voxel = max(0.006, t * 0.17)
-        leg = [paint(fuse(chain(rows, 4), tris, voxel, 2), limb)]
+        part(kind + '_' + name, [paint(fuse(chain(rows[:at] + [joint], 4), tris, voxel, 2), limb)])
+        shin = [paint(fuse(chain([lower(joint)] + [lower(r) for r in rows[at:]], 4), tris, voxel, 2), limb)]
         if kind == 'fox' or kind in ('horse', 'pony'):
-            leg.append(paint(fuse(chain([[r[0], r[1], r[2], r[3] * 1.08, r[4], r[5] * 1.08] for r in rows[cut:]], 4), 90, voxel, 1), sock if kind != 'pony' else white))
+            shin.append(paint(fuse(chain([[r[0], r[1] + knee, r[2], r[3] * 1.08, r[4], r[5] * 1.08] for r in rows[5:]], 4), 90, voxel, 1), sock if kind != 'pony' else white))
+        part(kind + '_' + name + '_bas', shin)
         if kind in HOOVED:
-            hoof = [[-down, t * 1.02, t * 1.25, 0, -t * 0.30], [-down + min(0.075, down * 0.2), t * 0.80, t * 0.92, 0, -t * 0.04]]
-            leg.append(paint(loft(hoof, 12), horn))
+            hoof = [[0, t * 1.02, t * 1.25, 0, -t * 0.30], [min(0.075, down * 0.2), t * 0.80, t * 0.92, 0, -t * 0.04]]
+            sole = [paint(loft(hoof, 12), horn)]
             if kind in ('deer', 'boar'):
-                leg.append(paint(box((0, -down * 0.965, -t * 1.0), (t * 0.10, down * 0.035, t * 0.70), 0), dark))
+                sole.append(paint(box((0, down * 0.035, -t * 1.0), (t * 0.10, down * 0.035, t * 0.70), 0), dark))
         else:
-            paw = [ball((0, -down + t * 0.55, -t * 0.55), (t * 1.05, t * 0.55, t * 1.35))] + [ball((x * t, -down + t * 0.42, -t * 1.55), (t * 0.36, t * 0.40, t * 0.52), detail=2) for x in (-0.66, 0.0, 0.66)]
-            leg.append(paint(fuse(paw, 120, voxel, 1), sock if kind == 'fox' else limb))
-            leg.append(paint(join([spike((x * t, -down + t * 0.40, -t * 1.90), (x * t, -down + t * 0.12, -t * (2.6 if kind == 'bear' else 2.25)), t * 0.13, 4) for x in (-0.66, 0.0, 0.66)], 'griffes'), dark))
-        part(kind + '_' + name, leg)
+            paw = [ball((0, t * 0.55, -t * 0.55), (t * 1.05, t * 0.55, t * 1.35))] + [ball((x * t, t * 0.42, -t * 1.55), (t * 0.36, t * 0.40, t * 0.52), detail=2) for x in (-0.66, 0.0, 0.66)]
+            sole = [paint(fuse(paw, 120, voxel, 1), sock if kind == 'fox' else limb)]
+            sole.append(paint(join([spike((x * t, t * 0.40, -t * 1.90), (x * t, t * 0.12, -t * (2.6 if kind == 'bear' else 2.25)), t * 0.13, 4) for x in (-0.66, 0.0, 0.66)], 'griffes'), dark))
+        part(kind + '_' + name + '_pied', sole)
 
 total = 0
 for ob in beasts:

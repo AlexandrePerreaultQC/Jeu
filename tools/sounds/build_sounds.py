@@ -34,7 +34,6 @@ SOURCES = {
     "bear": ("bear-growls", "U.S. Fish & Wildlife Service (dépôt : AntumDeluge)", "Bear Growls"),
     "boar": ("boar-0", "fvcalderan", "Boar"),
     "wings": ("large-wings-flap", "AntumDeluge (d'après dave.des)", "Large Wings Flap"),
-    "chest": ("100-cc0-metal-and-wood-sfx", "rubberduck", "100 CC0 metal and wood SFX"),
     "coins": ("coin-sounds", "syncopika", "coin sounds"),
     "anvil": ("blacksmiths-hammer", "VishwaJai", "Blacksmith's Hammer"),
     "rain": ("rain-loopable", "Ylmir", "Rain (loopable)"),
@@ -42,6 +41,26 @@ SOURCES = {
     "park": ("park-ambiences", "Thimras", "Park ambiences"),
     "birds": ("ambient-bird-sounds", "isaiah658", "Ambient Bird Sounds"),
     "crickets": ("crickets-ambient-noise-loopable", "Wolfgang_", "Crickets Ambient Noise - loopable"),
+    "tired": ("breathing-tired", "mikeask", "Breathing Tired"),
+    "heart": ("heartbeat-single-sound", "Independent.nu (déposé par qubodup)", "Heartbeat (single sound)"),
+    "fire": ("fireplace-sound-loop", "PagDev", "Fireplace Sound loop"),
+    "flap": ("dragon-flap-0", "VishwaJai", "Dragon Flap"),
+    "roar": ("cc0-deep-monster-roar", "trazzz123", "CC0 Deep Monster Roar"),
+    "troll": ("big-scary-troll-sounds", "Darsycho", "Big scary troll sounds"),
+    "sfx1": ("100-cc0-sfx", "rubberduck", "100 CC0 SFX"),
+    "dings": ("bell-dingschimes", "PWL", "Bell dings/chimes"),
+    "horn": ("their-coming-generic-horn-sound", "StumpyStrust", "Their Coming (generic horn sound)"),
+    "ui": ("51-ui-sound-effects-buttons-switches-and-clicks", "Kenney", "51 UI sound effects"),
+    "woosh": ("wind-whoosh-loop", "SketchMan3", "wind whoosh loop"),
+    "breath": ("ghost-breath", "qubodup", "Ghost breath"),
+    "frost": ("ice-spells", "bart", "Ice spells"),
+    "shatter": ("ice-breakingshattering", "IgnasD", "Ice breaking/shattering"),
+    "man": ("voice-clip-pack-male-adventurer-rpg", "wolfwoot (Brandon Song)", "Voice Clip Pack - Male Adventurer RPG"),
+    "monsters": ("monster-sound-pack-volume-1", "Ogrebane", "Monster Sound Pack, Volume 1"),
+    "creature": ("80-cc0-creature-sfx", "rubberduck", "80 CC0 creature SFX"),
+    "creature2": ("80-cc0-creture-sfx-2", "rubberduck", "80 CC0 creture SFX #2"),
+    "magic": ("80-cc0-rpg-sfx", "rubberduck", "80 CC0 RPG SFX"),
+    "bones": ("deep-bone-crackbreak-sfx", "Zane Little Music", "Deep Bone Crack/Break SFX"),
 }
 
 used = {}  # fichier de sortie -> sources
@@ -198,6 +217,7 @@ def build():
     twig = lambda i, **kw: S("tiny", "wood-twigs-break-0%d.wav" % i, **kw)
     crack = lambda i, **kw: S("metalwood", "wood_cracking_0%d.ogg" % i, **kw)
 
+    bone = lambda i, **kw: S("bones", "Deep Break %d.wav" % i, **kw)
     # Pas
     for k, side in enumerate(["L1", "R1", "L2", "R2"]):
         mix("step_grass", k, [S("steps", "*SandL1.flac".replace("L1", side))])
@@ -225,9 +245,11 @@ def build():
         mix("hit_blade", k, [meat([0, 4, 7][k], dur=0.2, decay=14), thud(k + 1, gain=0.9, lp=2500, decay=15),
                              clash(k + 3, hp=2500, gain=0.2, dur=0.12, decay=25)])
         mix("hit_heavy", k, [thud(k + 1, pitch=0.72, gain=1.0), meat([1, 8, 12][k], pitch=0.8, gain=0.9),
-                             crack(k + 1, gain=0.35, dur=0.18)])
-        mix("hit_blunt", k, [thud(k + 4, pitch=0.9), boot(k + 1, gain=0.3, lp=2000)])
-        mix("hit_mace", k, [thud(k + 7, pitch=0.65), twig(1 + k % 2, gain=0.6, dur=0.2, pitch=0.8),
+                             bone(k + 1, gain=0.55, dur=0.2, decay=8)])
+        mix("hit_blunt", k, [thud(k + 4, pitch=0.8, lp=2200), meat([2, 4, 7][k], gain=0.45, lp=1500, dur=0.09),
+                             bone(k + 4, gain=0.3, pitch=1.2, dur=0.07)])
+        mix("hit_mace", k, [thud(k + 7, pitch=0.65), bone(k + 7, gain=0.8, dur=0.25, pitch=0.9),
+                            meat([1, 8, 12][k], gain=0.4, pitch=0.8, dur=0.15),
                             metal(k + 1, gain=0.25, lp=2500, decay=8)])
         mix("hit_arrow", k, [thud(k + 2, pitch=1.3, lp=3000), meat([2, 4, 7][k], gain=0.6, pitch=1.25, dur=0.1)])
         mix("hit_confirm", k, [thud(k + 1, pitch=1.6, hp=250, lp=3500, dur=0.08)])
@@ -267,7 +289,8 @@ def build():
     # Bêtes
     for k, file in enumerate(["dog-snarl.flac", "dog-growl.flac", "dog-grumble.flac"]):
         mix("wolf_cry", k, [S("dog", file, pitch=0.88, dur=0.72)])
-        mix("boar_cry", k, [S("boar", "boar_0.ogg", pitch=[1.0, 0.88, 1.12][k])])
+        mix("boar_cry", k, [S("boar", "boar_0.ogg", pitch=[1.0, 0.88, 1.12][k]),
+                            S("creature", "grunt_02.ogg", pitch=[0.9, 1.0, 1.15][k], gain=0.55, lp=900)])
     for k in range(2):
         mix("bear_cry", k, [S("bear", "bear_0%d.ogg" % (k + 1), dur=1.15)])
         mix("troll_roar", k, [S("bear", "bear_0%d.ogg" % (k + 1), pitch=0.68),
@@ -277,11 +300,12 @@ def build():
                                 S("metalwood", "metal_sheet_0%d.ogg" % (k + 1), at=0.55, gain=0.6)])
     for k in range(3):
         mix("wings", k, [S("wings", "*.ogg", pitch=[1.5, 1.75, 1.35][k])])
-    # Sabots : un coup = bois creux + terre, sans métal.
+    # Sabots : la corne sur un sol dur (pas sur la pierre, grave) et la terre qui répond.
     def clop(i, at):
-        return [wood(1 + i % 9, pitch=0.75, lp=2200, dur=0.09, at=at, decay=20),
-                thud(1 + i % 10, pitch=0.85, lp=900, at=at, gain=0.8, dur=0.1),
-                boot(1 + i % 4, at=at, gain=0.25)]
+        side = ["L1", "R1", "L2", "R2"][i % 4]
+        return [S("steps", "*Stone%s.flac" % side, pitch=0.72, lp=3200, dur=0.09, at=at, decay=25),
+                thud(1 + i % 10, pitch=0.6, lp=350, at=at, gain=0.9, dur=0.1),
+                S("steps", "*Sand%s.flac" % side, pitch=0.8, lp=1800, at=at, gain=0.3, dur=0.09)]
     for k in range(4):
         mix("hoof_walk", k, clop(k, 0.0))
     for k in range(3):
@@ -305,6 +329,7 @@ def build():
                      S("metalwood", "metal_sheet_01.ogg", pitch=0.5, gain=0.3, lp=1500),
                      S("metalwood", "wood_slam_01.ogg", at=2.25, pitch=0.6),
                      thud(7, at=2.25, pitch=0.5, gain=0.8)])
+    more(mix)
     # Ambiances
     loop("wind", load("park", "park_ambience_wind.wav")[60 * RATE:70 * RATE], 0.11)
     # La mer : quatre vagues qui se chevauchent, la dernière revenant sur le début.
@@ -323,6 +348,152 @@ def build():
         a = int(at * RATE)
         forge[a:a + len(anvil)] += anvil * (1.0 if i % 4 else 0.75)
     loop("forge", forge, 0.05)
+    loop("fire", load("fire", "fire.wav")[6 * RATE:15 * RATE], 0.07)
+    # Le village : des bribes sans mots, de loin, avec un peu de vaisselle et de bois.
+    rng = np.random.default_rng(7)
+    size = int(CATALOG["village"]["len"] * RATE) + int(0.6 * RATE)
+    murmur = np.zeros(size)
+    bits = [syllable(k)[1] for k in range(len(SYLLABLE_SOURCES))]
+    for at in np.arange(0.0, size / RATE, 0.05):
+        x = bits[rng.integers(len(bits))]
+        ratio = rng.uniform(0.75, 1.5)
+        x = fade(np.interp(np.arange(0, len(x) - 1, ratio), np.arange(len(x)), x), 0.03, 0.05)
+        first = int((at + rng.uniform(0, 0.1)) * RATE)
+        np.add.at(murmur, (np.arange(len(x)) + first) % size, x * rng.uniform(0.15, 0.8))
+    for name, at, gain in [("dishes_01", 1.3, 0.25), ("wooden_02", 3.4, 0.3), ("dishes_03", 5.9, 0.2)]:
+        x = S("sfx1", name + ".ogg", dur=0.6, lp=2500)[1]
+        np.add.at(murmur, (np.arange(len(x)) + int(at * RATE)) % size, x * gain)
+    spec = np.fft.rfft(murmur)
+    spec /= np.sqrt(1 + (np.fft.rfftfreq(size, 1 / RATE) / 1600.0) ** 4)
+    loop("village", np.fft.irfft(spec, size), 0.06)
+    # La brume : un souffle grave qui tourne, et des soupirs très lents.
+    wind_ = S("woosh", "*.ogg", pitch=0.6, lp=900)[1]
+    size = int(CATALOG["mist"]["len"] * RATE) + int(0.6 * RATE)
+    mist = np.resize(wind_, size) * 0.7
+    sigh = fade(S("breath", "*.flac", pitch=0.45, lp=1100)[1], 0.8, 1.0)
+    for at in (0.5, 4.6):
+        np.add.at(mist, (np.arange(len(sigh)) + int(at * RATE)) % size, sigh * 0.5)
+    loop("mist", mist, 0.09)
+
+
+# Une syllabe par entrée : (source, fichier). Des cris et des grognements : aucun mot.
+SYLLABLE_SOURCES = [("man", "hurt0.wav"), ("man", "jump0.wav"), ("creature2", "human_03.ogg"),
+                    ("man", "hurt2.wav"), ("creature2", "human_06.ogg"), ("man", "attack3.wav"),
+                    ("creature2", "human_05.ogg"), ("man", "hurt5.wav"), ("creature2", "human_02.ogg"),
+                    ("man", "attack6.wav"), ("creature2", "human_07.ogg"), ("man", "hurt7.wav")]
+# Résonances des voyelles (voice_rules.gd) : elles différencient les syllabes.
+VOWELS = {"a": (730, 1090), "e": (500, 1750), "i": (320, 2200), "o": (480, 850), "u": (340, 750)}
+ORDER = "aoieauoiaeou"
+VOICE_F0 = 165.0
+
+
+def pitch_of(x):
+    """(netteté, hauteur) d'un court extrait, par autocorrélation."""
+    x = x - x.mean()
+    spec = np.fft.rfft(x, len(x) * 2)
+    ac = np.fft.irfft(np.abs(spec) ** 2)[:len(x)]
+    lo, hi = RATE // 500, RATE // 75
+    lag = lo + int(np.argmax(ac[lo:hi]))
+    return ac[lag] / max(ac[0], 1e-9), RATE / lag
+
+
+def syllable(k):
+    """La voyelle la plus nette du fichier, ramenée à la hauteur de base des habitants."""
+    key, file = SYLLABLE_SOURCES[k]
+    x = load(key, file)
+    size = int(0.2 * RATE)
+    best = max(range(0, max(1, len(x) - size), RATE // 100),
+               key=lambda i: pitch_of(x[i:i + size])[0] * np.sqrt(np.mean(x[i:i + size] ** 2)))
+    piece = x[best:best + size * 2]
+    ratio = VOICE_F0 / pitch_of(piece[:size])[1]
+    while ratio < 0.7:
+        ratio *= 2.0
+    while ratio > 1.45:
+        ratio /= 2.0
+    piece = np.interp(np.arange(0, len(piece) - 1, ratio), np.arange(len(piece)), piece)
+    piece = piece[:int(0.155 * RATE)]
+    spec = np.fft.rfft(piece, len(piece) * 2)
+    f = np.fft.rfftfreq(len(piece) * 2, 1 / RATE)
+    shape = 0.35 + sum(g / (1 + ((f - hz) / 130.0) ** 2) for hz, g in zip(VOWELS[ORDER[k]], (1.6, 1.0)))
+    shape *= (f > 90) / np.sqrt(1 + (f / 3500.0) ** 4)
+    piece = np.fft.irfft(spec * shape)[:len(piece)]
+    piece /= max(np.abs(piece).max(), 1e-9)
+    return (0, fade(piece, 0.022, 0.05))
+
+
+def more(mix):
+    """Voix, gestes, boss, Dragon de brume et interface."""
+    thud = lambda i, **kw: S("thud", "impact.%d.ogg" % i, **kw)
+    bone = lambda i, **kw: S("bones", "Deep Break %d.wav" % i, **kw)
+    ice = lambda n, **kw: S("shatter", "LedasLuzta%s.ogg" % n, **kw)
+    ding = lambda i, **kw: S("dings", "bell_ding%d.wav" % i, **kw)
+    gong = lambda i, **kw: S("sfx1", "gong_0%d.ogg" % i, **kw)
+    troll = lambda i, **kw: S("troll", "troll-roars*.ogg", ev=i, **kw)
+    deep = lambda **kw: S("roar", "monster_roar.wav", **kw)
+    breath = lambda **kw: S("breath", "ghostbreath.flac", **kw)
+    for k in range(len(SYLLABLE_SOURCES)):
+        mix("talk", k, [syllable(k)])
+    for k in range(2):
+        mix("tired", k, [S("tired", "*.wav", start=[0.0, 1.3][k], dur=0.5, r=0.12)])
+        mix("click", k, [S("ui", "click%d.wav" % [1, 3][k])])
+        mix("hover", k, [S("ui", "rollover%d.wav" % [2, 4][k], dur=0.04, r=0.01)])
+        mix("ping", k, [S("magic", "item_wood_0%d.ogg" % (k + 1), dur=0.12),
+                        ding(2, at=0.11, pitch=1.0 + 0.1 * k, gain=0.6, decay=9)])
+        mix("horn", k, [S("horn", ["theircoming_0.ogg", "theircoming3_0.ogg"][k], pitch=0.62, lp=2200,
+                          r=0.3, gate=0.3)])
+    mix("heartbeat", 0, [S("heart", "*.flac", dur=0.48, hp=45, lp=400)])
+
+    # La cloche : deux coups de métal grave, longs à s'éteindre.
+    def stroke(at):
+        return [gong(1, at=at, pitch=0.62, gain=0.9), ding(3, at=at, pitch=0.8, gain=0.7)]
+    mix("bell", 0, stroke(0.0) + stroke(0.85))
+
+    # Le chevreuil aboie : un aboiement sec, un peu étouffé.
+    for k in range(3):
+        mix("deer_cry", k, [S("creature", "barking_0%d.ogg" % (1 + k % 2), pitch=[1.0, 0.92, 1.18][k],
+                              dur=0.42, lp=3000, hp=200)])
+    for k in range(2):
+        mix("spell_roar", k, [breath(pitch=0.7 + 0.1 * k, gain=0.8),
+                              S("magic", "spell_fire_0%d.ogg" % [3, 4][k], pitch=0.6, gain=0.6, lp=3000),
+                              S("creature2", "roar_0%d.ogg" % (4 + 2 * k), pitch=0.7, at=0.55, gain=0.8)])
+        mix("ice_crack", k, [ice("5", pitch=0.6), ice("4", at=0.35 + 0.1 * k, pitch=0.5),
+                             bone(2 + k, pitch=0.6, at=0.7, gain=0.6), ice("33", at=1.0, pitch=0.55),
+                             S("frost", "coldsnap.wav", pitch=0.55, at=0.2, gain=0.35, lp=3000)])
+        mix("egg_crack", k, [ice("2", pitch=0.9 + 0.15 * k), bone(9 + k, gain=0.7, dur=0.3),
+                             ice("", at=0.2, gain=0.5, pitch=1.1, dur=0.28)])
+    mix("echo_chime", 0, [ding(3, pitch=1.0), ding(3, at=0.01, pitch=2.0, gain=0.3, decay=4)])
+    mix("echo_wrong", 0, [gong(2, pitch=0.45), S("magic", "stones_01.ogg", pitch=0.6, gain=0.6),
+                          troll(2, pitch=0.6, gain=0.4, dur=1.0, lp=700)])
+    mix("dragon_cry", 0, [S("monsters", "Monster-2.wav", pitch=0.42, gain=0.6),
+                          S("creature", "scream_01.ogg", pitch=0.5, at=0.15, gain=0.6, lp=4000),
+                          deep(pitch=1.1, at=0.6, gain=1.0),
+                          S("bear", "bear_01.ogg", pitch=0.6, at=0.9, gain=0.7)])
+    for k in range(2):
+        mix("dragon_roar", k, [deep(start=[0.0, 2.6][k], pitch=1.0, dur=1.8, r=0.35),
+                               troll(k, pitch=0.6, gain=0.7),
+                               S("bear", "bear_0%d.ogg" % (k + 1), pitch=0.55, gain=0.6)])
+        mix("dragon_hurt", k, [S("creature2", "roar_0%d.ogg" % (4 + k), pitch=0.62),
+                               S("monsters", "Monster-%d.wav" % [6, 7][k], pitch=0.45, gain=0.45)])
+        mix("dragon_wings", k, [S("flap", "dragonflap.wav", start=0.0, dur=1.05, pitch=[1.5, 1.35][k], hp=90, r=0.2),
+                                S("wings", "*.ogg", pitch=[0.55, 0.5][k], gain=0.9, hp=80, lp=2500),
+                                S("swish", "swish-%d.wav" % [7, 9][k], pitch=0.45, gain=0.4, at=0.08)])
+        mix("dragon_bite", k, [S("monsters", "Monster-%d.wav" % [5, 8][k], pitch=0.5, gain=0.8),
+                               bone(5 + k, pitch=0.8, at=0.12, gain=1.0, dur=0.3),
+                               thud(3 + k, at=0.12, pitch=0.55, gain=0.8)])
+        mix("dragon_tail", k, [S("swish", "swish-%d.wav" % [7, 9][k], pitch=0.4),
+                               thud(7 + k, at=0.3, pitch=0.45), S("magic", "stones_0%d.ogg" % (2 + k), at=0.32, pitch=0.7, gain=0.5)])
+    mix("dragon_stomp", 0, [thud(7, pitch=0.35), thud(9, at=0.04, pitch=0.5),
+                            S("sfx1", "explosion.ogg", pitch=0.55, lp=700, gain=0.7),
+                            S("magic", "stones_04.ogg", at=0.12, pitch=0.6, gain=0.55),
+                            ice("4", at=0.2, pitch=0.6, gain=0.35)])
+    mix("dragon_breath", 0, [breath(pitch=0.55, gain=1.0), S("woosh", "*.ogg", pitch=1.5, gain=0.7),
+                             S("frost", "coldsnap.wav", pitch=0.7, at=0.1, gain=0.45),
+                             deep(start=1.0, pitch=0.9, dur=1.8, gain=0.4, lp=600)])
+    mix("dragon_death", 0, [deep(pitch=0.78, dur=2.6, r=0.6),
+                            S("creature2", "die_01.ogg", pitch=0.45, at=0.1, gain=0.6),
+                            troll(3, at=1.1, pitch=0.5, gain=0.5),
+                            thud(7, at=2.5, pitch=0.35), S("magic", "stones_03.ogg", at=2.55, pitch=0.5, gain=0.6),
+                            S("sfx1", "explosion.ogg", at=2.5, pitch=0.5, lp=400, gain=0.6)])
 
 
 def read_catalog():
@@ -335,6 +506,10 @@ def read_catalog():
         peak = re.search(r'"peak": ([\d.]+)', body)
         if size:
             found[name] = {"len": float(size.group(1)), "peak": float(peak.group(1)) if peak else 0.8}
+    # La syllabe des habitants est réglée dans voice_rules.gd.
+    voice = open(os.path.join(ROOT, "src", "dialogue", "voice_rules.gd"), encoding="utf-8").read()
+    found["talk"] = {k: float(re.search(r"const %s := ([\d.]+)" % c, voice).group(1))
+                     for k, c in (("len", "SYLLABLE_SECONDS"), ("peak", "PEAK"))}
     return found
 
 

@@ -54,8 +54,9 @@ Sa sorte dans `ROLES`, avec son rôle. Le rôle `rich` (bourgeois) n'a pas encor
 
 ## La voix
 
-Un charabia sans aucune vraie voix ni fichier : une douzaine de syllabes fabriquées au
-lancement (son `talk` du catalogue, une variante par syllabe), enchaînées selon la
+Un charabia sans mots : une douzaine de syllabes (son `talk` du catalogue, une variante
+par syllabe), tirées de cris et de grognements enregistrés (`sons.md` ; sans fichier, la
+synthèse), enchaînées selon la
 réplique française, donc la même dans les deux langues. La bulle en est le sous-titre.
 Le nombre de syllabes suit la longueur (14 au plus), la ponctuation fait les pauses, « ? »
 fait monter la fin, « ! » rend plus fort et plus vif. Le caractère et le prénom donnent
