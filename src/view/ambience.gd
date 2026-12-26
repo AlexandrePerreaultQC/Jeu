@@ -9,7 +9,7 @@ const Homes := preload("res://src/world/homes.gd")
 const SkyShader := preload("res://shaders/sky.gdshader")
 const RainShader := preload("res://shaders/rain.gdshader")
 const Massif := preload("res://src/world/massif.gd")
-const CAVE_DIM := 0.65 ## part de la lumière ambiante qui reste dans une caverne
+const Cave := preload("res://src/view/cave_settings.gd")
 const Sky3D := preload("res://src/view/sky_settings.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
 
@@ -35,6 +35,11 @@ var _rain_material: ShaderMaterial
 var _lamps: Array[OmniLight3D] = []
 var _data: IslandData
 var _ambient := 0.0     ## lumière ambiante du moment, à ciel ouvert
+var _ambient_color := Color.WHITE
+var _fill_energy := 0.0
+var _fog_color := Color.WHITE
+var _scatter := 0.0
+var _inside := -1.0     ## 0 à ciel ouvert, 1 au fond d'une caverne ; -1 : pas encore mesuré
 var _hall: OmniLight3D  ## seconde lumière chaude, sur l'estrade de la taverne la plus proche (ou null)
 var _sky_wait := 0.0
 var _near_wait := 0.0
@@ -105,9 +110,7 @@ func update(time: float, delta: float, viewer: Vector3, eye: Vector3) -> void:
 	if _near_wait <= 0.0:
 		_near_wait = NEAR_EVERY
 		_find_homes(eye)
-	# Sous la roche d'une caverne, le jour n'entre guère : ses braseros prennent le relais.
-	if _data != null:
-		_view.environment.ambient_light_energy = _ambient * lerpf(1.0, CAVE_DIM, Massif.under_rock(_data, eye))
+	_shade(delta, eye)
 	_flicker += delta
 	var night: float = sky_now.night
 	for k in _lamps.size():
@@ -182,7 +185,7 @@ func _apply(state: Dictionary, time: float) -> void:
 		# côté au crépuscule, pour garder les dernières lueurs sur ce qui lui fait face.
 		_fill.rotation = Vector3(-deg_to_rad(Sky3D.FILL_HEIGHT), _azimuth(hour) + PI * (1.0 - glow), 0.0)
 		_fill.light_color = now.fill
-		_fill.light_energy = fill
+		_fill_energy = fill
 	else:
 		ambient = ambient.lerp(now.fill, fill)
 		energy += fill * Sky3D.FILL_TO_AMBIENT
@@ -190,11 +193,10 @@ func _apply(state: Dictionary, time: float) -> void:
 	if not shadows:
 		_view.sun.light_energy *= float(now.flat_sun)
 		energy *= float(now.flat_ambient)
-	env.ambient_light_color = ambient
+	_ambient_color = ambient
 	_ambient = energy
-	env.ambient_light_energy = energy
-	env.fog_light_color = now.fog
-	env.fog_sun_scatter = now.scatter
+	_fog_color = now.fog
+	_scatter = now.scatter
 	env.fog_density = Sky3D.fog_density(state.fog, state.rain, night, golden) * haze
 	if _view.effects != null:
 		_view.effects.set_sun(_view.sun.basis.z, now.sun, golden, 0.0 if is_moon else smoothstep(0.0, 0.8, strength) * (1.0 - grey))
@@ -206,6 +208,21 @@ func _apply(state: Dictionary, time: float) -> void:
 	_rain.visible = state.rain > 0.01
 	_rain_material.set_shader_parameter("strength", state.rain)
 	_rain_material.set_shader_parameter("tone", low.lightened(0.25))
+
+
+## Sous la roche, le ciel n'entre plus : l'ambiance tombe, les torches prennent le relais.
+## La même au fond quels que soient l'heure et le niveau d'affichage.
+func _shade(delta: float, eye: Vector3) -> void:
+	var target := 0.0 if _data == null else Massif.under_rock(_data, eye)
+	_inside = target if _inside < 0.0 else move_toward(_inside, target, delta / float(Cave.AMBIENT.fade))
+	var env := _view.environment
+	env.ambient_light_color = _ambient_color.lerp(Cave.AMBIENT.color, _inside)
+	env.ambient_light_energy = lerpf(_ambient, Cave.AMBIENT.energy, _inside)
+	# La brume garde sa densité (on ne voit pas mieux dehors depuis l'ombre), pas sa clarté.
+	env.fog_light_color = _fog_color.lerp(Cave.AMBIENT.haze, _inside)
+	env.fog_sun_scatter = _scatter * (1.0 - _inside)
+	if _fill != null:
+		_fill.light_energy = _fill_energy * (1.0 - _inside)
 
 
 ## Cap du soleil sur le tour complet, sans saut au fil des heures.
