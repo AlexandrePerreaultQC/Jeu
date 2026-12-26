@@ -85,7 +85,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby lobbyfil finder invite internet online guest combat creatures routines boss lairs dragon essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls pad settings pouvoirs)
+	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby lobbyfil finder invite internet online guest combat creatures routines boss lairs dragon essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls pad settings pouvoirs meteor)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)

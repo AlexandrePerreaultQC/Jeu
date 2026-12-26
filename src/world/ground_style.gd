@@ -7,17 +7,17 @@ const IslandData := preload("res://src/world/island_data.gd")
 
 # Couleurs. Le soleil et le ciel les éclaircissent d'un bon tiers à l'écran : les tenir
 # un peu plus sombres que ce qu'on veut voir.
-const SAND := Color(0.72, 0.61, 0.43)
-const SAND_WET := Color(0.56, 0.45, 0.30)
+const SAND := Color(0.62, 0.58, 0.5)
+const SAND_WET := Color(0.45, 0.42, 0.37)
 const SEABED := Color(0.56, 0.55, 0.40)
-const GRASS := Color(0.35, 0.48, 0.23)
-const GRASS_HIGH := Color(0.46, 0.51, 0.25)
-const FOREST := Color(0.21, 0.37, 0.18)
-const ROCK := Color(0.50, 0.44, 0.39)
+const GRASS := Color(0.29, 0.42, 0.31)
+const GRASS_HIGH := Color(0.42, 0.46, 0.33)
+const FOREST := Color(0.13, 0.28, 0.23)
+const ROCK := Color(0.4, 0.43, 0.47)
 const SNOW := Color(0.77, 0.81, 0.87)
-const DIRT := Color(0.58, 0.43, 0.27)
+const DIRT := Color(0.45, 0.38, 0.31)
 const BANK := Color(0.48, 0.40, 0.26)
-const PAVING := Color(0.55, 0.50, 0.43)
+const PAVING := Color(0.45, 0.47, 0.48)
 const SOIL := Color(0.44, 0.30, 0.18)
 
 # Sorte de sol, rangée dans l'alpha de la couleur des sommets (le sol est opaque) : le
