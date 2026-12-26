@@ -17,6 +17,7 @@ const VIEWS := {"goblin": GoblinView, "dragon": DragonView}
 const GRACE := 0.25 ## avant de retirer un disparu : le message de mort peut suivre
 
 var _client: MatchClient
+var _mounts := {}  ## cavalier -> sa monture (ids)
 var _views := {}    ## numéro -> AnimalView ou ResidentView
 var _missing := {}  ## numéro -> secondes d'absence
 var _applied := {}  ## numéro -> dernier état montré
@@ -39,6 +40,13 @@ func _coat(id: int, info: Dictionary) -> void:
 		var rider: int = info.get("rider", 0)
 		_views[id].set_coat("naturelle" if rider == 0 else
 				Cosmetics.decode(_client.looks.get(rider, "")).horse)
+
+
+## Ce que fait la selle du cavalier « rider » (animal_view.gd, seat()), vide s'il est à pied
+## ou si sa monture n'est pas affichée.
+func seat_of(rider: int) -> Dictionary:
+	var view: Variant = _views.get(_mounts.get(rider, 0))
+	return view.seat() if view is AnimalView else {}
 
 
 ## La tête d'un habitant affiché, INF s'il ne l'est pas.
@@ -93,6 +101,8 @@ func _process(delta: float) -> void:
 	for id: int in _client.creatures:
 		var info: Dictionary = _client.creatures[id]
 		_missing.erase(id)
+		if info.get("rider", 0) != 0:
+			_mounts[info.rider] = id
 		if info.get("rider", 0) == _client.my_id and _client.my_id != 0:
 			_drop(id) # la monture du joueur est dessinée avec lui
 			continue

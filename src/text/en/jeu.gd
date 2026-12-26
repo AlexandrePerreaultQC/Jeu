@@ -2,6 +2,10 @@ extends RefCounted
 ## Anglais : armes, objets, créatures, défis, tenues, réglages (src/game, src/creatures, src/world). Mode d'emploi : docs/langues.md.
 
 const TEXTS := {
+	"Riposte !": "Riposte!",
+	"Dans le dos !": "From behind!",
+	"Enchaînement !": "Combo!",
+	"Coup d'élan !": "Running strike!",
 	"Tenir bon": "Hold Fast",
 	"Rester en vie {goal} au chrono dans une partie.": "Stay alive for {goal} on the clock in one match.",
 	"Le dernier carré": "The Last Stand",

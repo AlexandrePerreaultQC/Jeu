@@ -94,6 +94,7 @@ const GLASS := Color(0.16, 0.19, 0.24)
 const BACK := Transform3D(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3.ZERO) ## demi-tour
 const BANNER := Color(0.70, 0.13, 0.13)
 const CHURCH_WALL := Color(0.92, 0.89, 0.80, Surface.STONE)
+const CHURCH_TRIM := Color(0.99, 0.96, 0.86, Surface.STONE)
 const CHURCH_GOLD := Color(0.95, 0.76, 0.25)
 
 var data: IslandData
@@ -320,10 +321,9 @@ static func _ground_marks(island: IslandData) -> PackedByteArray:
 static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h: float, up: float,
 		relief := false) -> Color:
 	var p: Vector2 = island.cell_pos(i)
-	var noise := fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
+	var noise := Style.grain(p)
 	var patch := sin(p.x * 0.031 + sin(p.y * 0.017) * 2.0) * sin(p.y * 0.027)
-	var shore := Style.SHORE_LINE + Style.SHORE_WOBBLE \
-			* (sin(p.x * 0.093 + p.y * 0.041) + sin(p.y * 0.117 - p.x * 0.067) + noise - 0.5)
+	var shore := Style.shore_at(p, noise)
 	var c: Color
 	var kind := Style.KIND_GRASS
 	var lair: Variant = island.rock_cells.get(i)
@@ -348,7 +348,7 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 	elif island.river_dist[i] < 2.5:
 		c = BANK
 		kind = Style.KIND_DIRT
-	elif island.inland[i] < shore and h < 4.5:
+	elif island.inland[i] < shore and h < Style.SHORE_HEIGHT:
 		c = Style.SAND_WET.lerp(SAND, clampf(h / Style.WET_HEIGHT, 0.0, 1.0))
 		kind = Style.KIND_SAND
 	elif not relief and h > 100.0 + 14.0 * patch and up > 0.55:
@@ -901,8 +901,30 @@ func _church(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, d
 	mb.box(xf, Vector3(-0.8, s.y + 3.6, hz + 0.05), Vector3(0.8, s.y + 5.8, hz + 0.14), GLASS)
 	for side: float in [-1.0, 1.0]:
 		for z: float in [-3.0, 0.5]:
-			mb.box(xf, Vector3(side * hx - 0.06, 1.8, z - 0.5), Vector3(side * hx + 0.06, 4.2, z + 0.5), GLASS)
+			_church_window(mb, xf, side * hx, z)
 	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
+
+
+## Fenêtre en ogive d'un flanc (x), centrée en z : vitrail, meneau, pierres d'encadrement et
+## pointe au-dessus. Sans relief de collision.
+func _church_window(mb: MeshBuilder, xf: Transform3D, x: float, z: float) -> void:
+	var out := signf(x)
+	var at := xf * Transform3D(Basis.IDENTITY, Vector3(x, 0, z))
+	var slab := func(z0: float, z1: float, y0: float, y1: float, depth: float, color: Color) -> void:
+		mb.box(at, Vector3(minf(0.0, out * depth), y0, z0), Vector3(maxf(0.0, out * depth), y1, z1), color)
+	slab.call(-0.5, 0.5, 1.8, 3.8, 0.05, GLASS)
+	for k in 3: # la pointe, en trois marches
+		var half := 0.38 - k * 0.14
+		slab.call(-half, half, 3.8 + k * 0.2, 4.0 + k * 0.2, 0.05, GLASS)
+		for s: float in [-1.0, 1.0]:
+			slab.call(minf(s * half, s * (half + 0.2)), maxf(s * half, s * (half + 0.2)),
+					3.8 + k * 0.2, 4.02 + k * 0.2, 0.16, CHURCH_TRIM)
+	slab.call(-0.1, 0.1, 4.4, 4.62, 0.16, CHURCH_TRIM)
+	for s: float in [-1.0, 1.0]:
+		slab.call(minf(s * 0.5, s * 0.68), maxf(s * 0.5, s * 0.68), 1.8, 3.8, 0.16, CHURCH_TRIM)
+	slab.call(-0.82, 0.82, 1.62, 1.82, 0.24, CHURCH_TRIM) # l'appui
+	slab.call(-0.035, 0.035, 1.82, 4.3, 0.08, CHURCH_TRIM)
+	slab.call(-0.5, 0.5, 2.95, 3.02, 0.08, CHURCH_TRIM)
 
 
 ## Créneaux le long de x, au bord z.
@@ -1164,7 +1186,8 @@ func _build_bridges() -> void:
 			var top: Array = []
 			for v: Vector3 in bottom:
 				top.append(v + Vector3(0, 1.2, 0))
-			mb.hexa(xf, bottom, top, DIRT.darkened(0.1))
+			# De la terre : un aplat prendrait le veinage du bois.
+			mb.hexa(xf, bottom, top, Color(DIRT.darkened(0.1), Surface.RAW_ROCK))
 			var shape := ConvexPolygonShape3D.new()
 			shape.points = PackedVector3Array(bottom + top)
 			_collide(body, shape, xf)

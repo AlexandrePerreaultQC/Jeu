@@ -20,6 +20,7 @@ const CASTLE_Y := 6.0
 const CASTLE_HALF := 7.0  ## demi-côté de l'enceinte
 const CASTLE_FLAT := Vector2(14.0, 19.0) ## terrain plat jusque-là, puis la pente ; plus large que les tours d'angle
 const CASTLE_ROOT := 4.0  ## fondations sous le sol : jamais de jour sous un mur
+const GRASS_FROM := 2.4  ## altitude sous laquelle le sol est (ou touche) le sable
 const PEAKS := [[Vector2(-17, -10), 19.0, 14.0], [Vector2(-7, -20), 13.0, 11.0]] ## lieu, hauteur, rayon
 
 const SEA := Color(0.13, 0.42, 0.62)
@@ -32,6 +33,7 @@ const ROOF := Color(0.72, 0.23, 0.17)
 const WOOD := Color(0.45, 0.29, 0.17)
 const LEAF := Color(0.16, 0.43, 0.24)
 
+var _land: Array[PackedVector3Array] = [] ## les triangles du sol, pour y poser le décor
 var _viewport := SubViewport.new()
 var _orbit := Node3D.new()
 var _clouds := Node3D.new()
@@ -221,7 +223,28 @@ func _build_land(mb: MeshBuilder) -> void:
 					color = ROCK
 				elif h > 1.6:
 					color = GRASS
+				_land.append(PackedVector3Array(t))
 				_face(mb, t[0], t[1], t[2], Vector3.UP, color.darkened(_rng.randf() * 0.09))
+
+
+## Le sol tel qu'il est dessiné sous p (la formule _height ne suit pas les pans du maillage).
+func _ground(p: Vector2) -> float:
+	for t in _land:
+		var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(p.x, 100.0, p.y), Vector3.DOWN,
+				t[0], t[1], t[2])
+		if hit == null:
+			hit = Geometry3D.ray_intersects_triangle(Vector3(p.x, 100.0, p.y), Vector3.DOWN, t[0], t[2], t[1])
+		if hit != null:
+			return (hit as Vector3).y
+	return -1.0
+
+
+## Le plus bas sous une assise ronde : rien ne reste en l'air.
+func _low_ground(p: Vector2, radius: float) -> float:
+	var low := _ground(p)
+	for k in 8:
+		low = minf(low, _ground(p + Vector2.from_angle(k * TAU / 8.0) * radius))
+	return low
 
 
 func _build_castle(mb: MeshBuilder) -> void:
@@ -251,18 +274,18 @@ func _build_scenery(mb: MeshBuilder) -> void:
 		var angle := _rng.randf() * TAU
 		var share := sqrt(_rng.randf_range(0.04, 0.6))
 		var p := Vector2(cos(angle), sin(angle)) * RADIUS * share
-		var h := _height(p, share)
-		if p.distance_to(CASTLE) < 12.0 or h < 2.2 or h > 9.0:
-			continue
-		var at := Vector3(p.x, h - 0.6, p.y)
 		var size := _rng.randf_range(0.8, 1.3)
+		# Que sur l'herbe, à l'écart du sable : tout autour du pied doit être au-dessus.
+		if p.distance_to(CASTLE) < 12.0 or _low_ground(p, 2.5) < GRASS_FROM or _ground(p) > 9.0:
+			continue
+		var at := Vector3(p.x, _low_ground(p, 0.4 * size) - 0.1, p.y)
 		_cone(mb, at, 0.3 * size, 1.2 * size, 1.0, 5, WOOD)
 		var green := LEAF.lightened(_rng.randf() * 0.14)
 		_cone(mb, at + Vector3.UP * size, 1.5 * size, 2.4 * size, 0.0, 6, green)
 		_cone(mb, at + Vector3.UP * size * 2.2, 1.1 * size, 2.0 * size, 0.0, 6, green.lightened(0.06))
 	for spot: Vector2 in [Vector2(16, 12), Vector2(21, 7), Vector2(18, 1), Vector2(10, 19)]:
 		var xf := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU),
-				Vector3(spot.x, _height(spot, spot.length() / RADIUS) - 0.2, spot.y))
+				Vector3(spot.x, _low_ground(spot, 1.7) - 0.1, spot.y))
 		mb.box(xf, Vector3(-1.4, 0, -1.0), Vector3(1.4, 1.7, 1.0), Color(0.93, 0.87, 0.72))
 		mb.gable(xf, 1.4, 1.0, 1.7, 1.2, ROOF, Color(0.93, 0.87, 0.72))
 	var boat := Transform3D(Basis(Vector3.UP, 0.6), Vector3(30, 0, 30))
