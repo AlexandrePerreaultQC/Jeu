@@ -10,8 +10,8 @@ const Rules := preload("res://src/game/rules.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Language := preload("res://src/text/language.gd")
 
-const BUTTON := Vector2(196, 62)
-const NAMES_SHOWN := 2 ## alliés nommés sur une plage, au-delà : « +3 »
+const BUTTON := Vector2(214, 62)
+const NAMES_SHOWN := 1 ## alliés nommés sur une plage, au-delà : « +3 »
 
 var buttons: Array[Button] = []
 var skip_button := Button.new()
@@ -61,7 +61,7 @@ func setup(data: IslandData, map: Image, client: MatchClient) -> void:
 		button.size = BUTTON
 		button.custom_minimum_size = BUTTON
 		button.clip_text = true
-		button.add_theme_font_size_override("font_size", 17)
+		button.add_theme_font_size_override("font_size", 16)
 		button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		button.pressed.connect(choose.bind(k))
 		_back.add_child(button)
@@ -139,16 +139,22 @@ func _show_choice(state: Dictionary, view: Vector2) -> void:
 		var names := PackedStringArray()
 		if state.mine == k:
 			names.append(Language.t("Vous"))
+		# Les amis par leur nom, les alliés bots comptés.
 		var allies := 0
+		var others := 0
 		for id: int in state.allies:
 			if state.allies[id] == k:
 				allies += 1
-				if allies <= NAMES_SHOWN:
-					names.append(_client.title(id))
-		if allies > NAMES_SHOWN:
-			names.append("+%d" % (allies - NAMES_SHOWN))
-		buttons[k].text = "%s : %d\n%s" % [Language.t(_beaches[k].name), state.counts[k],
-				", ".join(names)]
+				if _client.names.has(id) and names.size() <= NAMES_SHOWN:
+					names.append(_client.names[id])
+				else:
+					others += 1
+		if others > 0:
+			names.append(Language.t("alliés : %d") % others)
+		var second := str(state.counts[k])
+		if not names.is_empty():
+			second += " — " + ", ".join(names)
+		buttons[k].text = "%s\n%s" % [Language.t(_beaches[k].name), second]
 		var mine: bool = state.mine == k
 		var ally: bool = allies > 0
 		buttons[k].add_theme_stylebox_override("normal", MenuTheme.box(

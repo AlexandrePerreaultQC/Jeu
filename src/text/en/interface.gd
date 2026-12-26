@@ -354,6 +354,7 @@ const TEXTS := {
 	"{walk} : marcher — {run} : courir\nStick droit : regarder\n{jump} : sauter — {crouch} : s'accroupir\n{attack} : attaquer — {roll} : rouler\n{block} (maintenu) : bloquer, parer, viser\nArc : maintenir {attack}, relâcher\n{swap} : changer d'arme\n{interact} : prendre, ouvrir, monter à cheval\n{trade} : échanger avec un marchand\n{heal} : se soigner\n%s\n{map} : carte\n{drop} tenu + stick droit : distance de caméra\n%s\n{talk} : paroles des habitants\n{mute} : couper le son\n{menu} : toutes les commandes\n{help} : réduire":
 			"{walk}: walk — {run}: run\nRight stick: look\n{jump}: jump — {crouch}: crouch\n{attack}: attack — {roll}: roll\n{block} (hold): block, parry, aim\nBow: hold {attack}, release\n{swap}: switch weapon\n{interact}: take, open, mount a horse\n{trade}: trade with a merchant\n{heal}: heal\n%s\n{map}: map\nHold {drop} + right stick: camera distance\n%s\n{talk}: villagers' lines\n{mute}: mute\n{menu}: all controls\n{help}: less",
 	# Arrivée en barque (docs/arrivee.md)
+	"alliés : %d": "allies: %d",
 	"Choisissez votre plage": "Choose your beach",
 	"Départ dans %d s": "Setting off in %d s",
 	"Débarquement dans %d s": "Landing in %d s",

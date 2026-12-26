@@ -36,11 +36,12 @@ func _run() -> void:
 		await process_frame
 	await _wait(1.0)
 	await _shot("plage_0_vide")
-	await _wait(11.0)
+	var landing: RefCounted = _main.server.landing
 	_main.client.send_beach(2)
+	while landing.left > 18.0: # le rendu logiciel fait avancer lentement
+		await process_frame
 	await _wait(1.0)
 	await _shot("plage_1_choix")
-	var landing: RefCounted = _main.server.landing
 	while landing.phase == 0:
 		await process_frame
 	await _wait(2.0)

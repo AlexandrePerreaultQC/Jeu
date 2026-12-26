@@ -14,6 +14,7 @@ const LocalLink := preload("res://src/net/local_link.gd")
 const Room := preload("res://src/net/room.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
+const LandingScreen := preload("res://src/ui/landing_screen.gd")
 const Codec := preload("res://src/net/codec.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -57,6 +58,7 @@ func _run() -> void:
 	_test_crowd()
 	_test_modes()
 	_test_network()
+	await _test_screen()
 	_check(_errors.count == 0, "%d erreur(s) de script ou du moteur" % _errors.count)
 	print("RÉSUMÉ landing_test : %d vérification(s), %d échec(s)" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
@@ -299,3 +301,39 @@ func _test_network() -> void:
 	server.tick()
 	_check(not server.landing.active(), "un joueur parti bloque la partie")
 	room.close()
+
+
+## Clavier et boutons (la souris et la manette pressent les mêmes).
+func _test_screen() -> void:
+	var server := _server(1)
+	var client := MatchClient.new()
+	client.setup(LocalLink.new(server, 1), _data)
+	client.update(0.0)
+	var screen := LandingScreen.new()
+	root.add_child(screen)
+	screen.setup(_data, null, client)
+	var step := func() -> void:
+		server.tick()
+		for k in LandingRules.RESEND_TICKS:
+			server.tick()
+		client.update(0.0)
+	var key := func(code: int) -> void:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.pressed = true
+		screen._input(event)
+		step.call()
+	key.call(KEY_3)
+	_check(client.landing.mine == 2, "clavier : chiffre")
+	key.call(KEY_RIGHT)
+	_check(client.landing.mine == 3, "clavier : flèche")
+	screen.buttons[6].pressed.emit()
+	step.call()
+	await process_frame
+	_check(client.landing.mine == 6 and screen.active() and screen.buttons[6].is_visible_in_tree(),
+			"bouton de plage")
+	_land(server)
+	client.update(0.0)
+	key.call(KEY_SPACE)
+	_check(not screen.active(), "clavier : passer la barque")
+	screen.queue_free()

@@ -77,6 +77,8 @@ func _process(delta: float) -> void:
 		_player.visible = not sailing
 		if sailing:
 			camera.make_current()
+			# À terre, il regarde vers l'intérieur de l'île.
+			_player.place(state.spot + Vector3.UP * 0.3, Vector3(0, _data.castle_y, 0))
 		else:
 			camera.clear_current()
 	if not sailing:
