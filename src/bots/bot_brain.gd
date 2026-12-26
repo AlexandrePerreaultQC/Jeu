@@ -746,6 +746,10 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 		_flee(sim, nav, pos, _flat(_enemy.pos))
 		return
 
+	# Perdu de vue en lui tournant le dos : on finit de fuir, sinon on revenait le voir.
+	if _enemy == null and mode == Mode.FLEE and sim.time < _flee_until:
+		return
+
 	# 3. Le combat.
 	if _enemy != null and sim.time >= sim.truce - 1.0 and not team.strayed(sim, f):
 		_fight(sim, nav, pos, gap)

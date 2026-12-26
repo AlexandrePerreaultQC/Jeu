@@ -42,6 +42,7 @@ const CLAIM_TURN_REGEN := 0.25 ## mètres de ce pardon rendus par seconde
 const CLAIM_STANDING := 0.5  ## écart au sol en deçà duquel un humain est posé
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const AIR_HEIGHT := 1.5      ## au-dessus du sol : en l'air, pas de roulade
+const HEAD_ON := 0.05        ## produit de deux directions au-delà duquel des bots se font face
 const MATE_GAP := 1.6         ## écart entre coéquipiers au départ
 const TIRED_EVERY := 0.5     ## secondes entre deux événements « tired »
 
@@ -790,6 +791,11 @@ func _separate() -> void:
 				continue
 			var b := living[j]
 			if a.human and b.human:
+				continue
+			# Deux coéquipiers bots qui marchent l'un vers l'autre (escalier, porte, coin de
+			# maison) se repoussaient sans fin : ceux-là se croisent.
+			if not a.human and not b.human and Fighter.allied(a, b) \
+					and a.intent.move_dir.dot(b.intent.move_dir) < -HEAD_ON:
 				continue
 			var gap := Rules.MIN_SEPARATION + a.girth + b.girth
 			var dx := b.pos.x - a.pos.x

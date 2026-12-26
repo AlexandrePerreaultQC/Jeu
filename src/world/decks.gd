@@ -12,6 +12,8 @@ const KNEE := 0.5
 const HEAD := 1.8
 const STEP := 0.7     ## un plancher plus haut que cela au-dessus des pieds n'est pas le sien
 const ON := 0.8       ## écart de hauteur en deçà duquel on est « dessus »
+const OFF_LINK := 0.15       ## m : au-delà, on n'est plus sur le passage
+const LINE_STEP := 0.1       ## pas de vérification d'une ligne sur un plancher
 const ON_STEPS := 0.2  ## au-delà du plancher du rez-de-chaussée : sur les marches
 const RAISED := 0.8   ## au-delà, au-dessus du relief : en hauteur
 const DROP := 0.9     ## un bot ne descend pas de plus que cela d'un pas
@@ -423,7 +425,29 @@ func route(from: Vector3, to: Vector3) -> Dictionary:
 			if far > 0.12 and far + cost[k] - far * 0.001 < score:
 				score = far + cost[k] - far * 0.001
 				target = nodes[k]
-	return {} if target == Vector3.INF else {"step": Vector2(target.x, target.z)}
+	if target == Vector3.INF:
+		return {}
+	# Écarté du passage (poussé, roulade) : la ligne droite accrochait le coin d'un escalier et
+	# le bot restait figé là-haut. Il se replace d'abord sur le passage.
+	if float(close[1]) > OFF_LINK and not _walkable(from, target):
+		var link: Vector2i = close[0]
+		target = Geometry3D.get_closest_point_to_segment(from, nodes[link.x], nodes[link.y])
+	return {"step": Vector2(target.x, target.z)}
+
+
+## La ligne droite au sol de a vers b reste-t-elle sur des appuis libres ?
+func _walkable(a: Vector3, b: Vector3) -> bool:
+	var y := a.y
+	var count := maxi(ceili(Vector2(b.x - a.x, b.z - a.z).length() / LINE_STEP), 1)
+	for k in range(1, count + 1):
+		var p := a.lerp(b, float(k) / count)
+		var deck := height(p.x, p.z, y)
+		if is_nan(deck):
+			continue
+		y = deck
+		if not is_free(p.x, p.z, y):
+			return false
+	return true
 
 
 ## [passage le plus proche de p, sa distance].
