@@ -4,7 +4,7 @@ Demande d'Alexandre : barre d'endurance, roulade, blocage, deux ensembles d'arme
 
 **Idée** : chaque coup s'annonce, coûte de l'endurance et se punit. La hache casse les gardes, l'épée est polyvalente, la dague est trop rapide pour être lue, la lance tient à distance, le bouclier arrête les flèches.
 
-**Hors de cette tâche** : coup dans le dos, verrouillage de cible, sons, combat à cheval, soins et inventaire limité (tâches suivantes).
+**Hors de cette tâche** (le coup dans le dos est venu depuis, voir « Techniques ») : verrouillage de cible, sons, combat à cheval, soins et inventaire limité (tâches suivantes).
 
 ## 1. Règles
 
@@ -73,6 +73,19 @@ La Lame du seigneur (42 dégâts, 2,8 m, un coup toutes les 0,8 s) est la meille
 - Coût 25, 0,45 s à 9 m/s, soit environ 4 m. **Intouchable les 0,3 premières secondes** (mêlée et flèches, pas la brume).
 - Direction du déplacement voulu ; sans direction, en arrière de la visée. Elle annule un soin, s'arrête aux obstacles et ne traverse pas un combattant.
 - Impossible dans la mer profonde ou en l'air. Demandée trop tôt, elle est gardée 0,25 s, puis oubliée.
+
+### Techniques
+
+Entre combattants seulement (ni bêtes, ni habitants, ni mini-boss). Chiffres dans `src/game/techniques.gd`. Les bonus ne s'additionnent ni entre eux ni avec l'attaque chargée ; le plus fort compte, puis la tête s'applique comme avant (le pire coup possible ne change donc pas). Le texte s'affiche pour celui qui frappe et pour la victime.
+
+| Technique | Condition | Dégâts |
+|---|---|---|
+| Riposte | coup dans les 1,6 s après une parade | × 1,4 |
+| Dans le dos | le corps de la victime est tourné à plus de 120° de l'attaquant | × 1,3 |
+| Enchaînement | 3e coup passé d'affilée sur la même victime (2 s entre deux) ; un coup gardé rompt la série | × 1,35 |
+| Coup d'élan | coup lancé en courant ; coûte 25 % d'endurance de plus | × 1,2 |
+
+Et un coup de mêlée qui passe fait tomber l'arc bandé (la flèche reste au carquois).
 
 ### Deux ensembles
 

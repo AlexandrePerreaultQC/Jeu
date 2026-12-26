@@ -40,6 +40,7 @@ var _data: IslandData
 var _client: MatchClient
 var _player: Node3D
 var _fighters := {}  ## id -> FighterView
+var _creatures: CreaturesView
 var _missing := {}   ## id -> secondes d'absence
 var _dead := {}      ## id -> true
 var _reborn := {} ## revenus à l'église, pas encore revus : ils brilleront
@@ -102,6 +103,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	add_child(summit)
 	summit.setup(data, client)
 	var creatures := CreaturesView.new()
+	_creatures = creatures
 	add_child(creatures)
 	creatures.setup(client)
 	speech = SpeechView.new()
@@ -124,6 +126,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	client.charge_cancelled.connect(_on_cancelled)
 	client.fighter_hurt.connect(_on_hurt)
 	client.headshot.connect(_on_headshot)
+	client.technique.connect(_on_technique)
 	client.fighter_died.connect(_on_died)
 	client.arrow_fired.connect(_on_arrow_fired)
 	client.arrow_ended.connect(_on_arrow_ended)
@@ -160,6 +163,7 @@ func _sync_fighters(delta: float) -> void:
 		else:
 			var view := FighterView.new()
 			view.delay = _client.view_delay
+			view.seat_of = _creatures.seat_of.bind(id)
 			add_child(view)
 			info = info.duplicate()
 			info["look"] = look
@@ -291,6 +295,11 @@ func _on_hurt(id: int, by: int, _amount: float) -> void:
 ## Suit fighter_hurt : le coup à la tête remplace le coup ordinaire.
 func _on_headshot(id: int, by: int) -> void:
 	_feel("head", id, by)
+
+
+## Un coup de technique se sent plus lourd (« technique » dans hit_feel.gd).
+func _on_technique(id: int, by: int, _key: String) -> void:
+	_feel("technique", id, by)
 
 
 ## Arme de celui qui frappe, "" s'il est inconnu.
@@ -582,6 +591,9 @@ func _update_horse(kind: String) -> void:
 	if _horse != null:
 		var velocity: Vector3 = _player.velocity
 		_horse.lead(_player.ride_heading, Vector2(velocity.x, velocity.z).length())
+	var motion: BodyMotion = _player.get("motion")
+	if motion != null: # le cavalier suit sa selle
+		motion.seat = _horse.seat() if _horse != null else {}
 
 
 func _update_shield(hold: Node3D) -> void:

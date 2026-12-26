@@ -16,7 +16,8 @@ const Riding := preload("res://src/game/riding.gd")
 ## « hand » (coude sous l'épaule, poignée sous le coude), « left_fist » (faux : main ouverte).
 const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac", "hips": "bassin",
 		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": []}
-const RIDER_KNEE := 0.35 ## pli du genou en selle (rad)
+const RIDER_KNEE := 0.95 ## pli du genou en selle (rad)
+const RIDER_HEEL := 0.70 ## le pied reste presque à plat, talon bas (rad)
 
 var hips: Node3D
 var chest: Node3D                ## porte bras, tête, sac, arme au dos
@@ -187,9 +188,7 @@ func _pose_arm(i: int, target: Vector3, pole: Vector3) -> void:
 
 func _pose_leg(i: int, p: BodyPose) -> void:
 	if p.ride:
-		Riding.pose_leg(legs[i], i, true, p.ride_twist)
-		knees[i].rotation = Vector3(-RIDER_KNEE, 0, 0)
-		ankles[i].rotation = Vector3(RIDER_KNEE - 0.4, 0, 0)
+		_pose_rider_leg(i, p)
 		return
 	var foot := turn(p.foot_turn[i])
 	var into := hips.transform.affine_inverse()
@@ -202,6 +201,21 @@ func _pose_leg(i: int, p: BodyPose) -> void:
 	legs[i].basis = bend[0]
 	knees[i].rotation = Vector3(-float(bend[1]), 0, 0)
 	ankles[i].basis = (legs[i].basis * knees[i].basis).transposed() * into.basis * foot
+
+
+## En selle : le pied reste à l'étrier (là où il est quand le cavalier est assis, immobile) et
+## la jambe se plie ou se tend quand le bassin se lève, bascule ou redescend.
+func _pose_rider_leg(i: int, p: BodyPose) -> void:
+	var side := -1.0 if i == 0 else 1.0
+	Riding.pose_leg(legs[i], i, true, p.ride_twist)
+	var seated := legs[i].basis
+	var stirrup := legs[i].position + seated * (Body.KNEE + Basis(Vector3.RIGHT, -RIDER_KNEE) * Body.ANKLE)
+	var into := hips.transform.affine_inverse()
+	var pole := into.basis * (Basis(Vector3.UP, p.ride_twist) * Vector3(side * 0.6, 0.2, -1))
+	var bend := Limbs.solve(legs[i].position, into * stirrup, -Body.KNEE.y, -Body.ANKLE.y, pole, -1.0)
+	legs[i].basis = bend[0]
+	knees[i].rotation = Vector3(-float(bend[1]), 0, 0)
+	ankles[i].basis = (legs[i].basis * knees[i].basis).transposed() * into.basis * seated * Basis(Vector3.RIGHT, RIDER_HEEL - RIDER_KNEE)
 
 
 ## Debout, immobile, bras le long du corps.

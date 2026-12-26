@@ -32,7 +32,7 @@ const GATE_DEPTH := 7.0  ## épaisseur de la bande fermée par la porte
 const GATE_BACK := 1.0   ## elle finit à cette distance du pied du sentier
 const TURN_MAX := 5.3    ## la corniche fait moins d'un tour (radians)
 const MOVED := 0.5       ## le sol a bougé d'autant : la végétation n'y reste pas
-const START_SLACK := 0.05 ## le départ de la corniche déborde d'autant (radians)
+const START_SLACK := 0.18 ## le départ de la corniche déborde d'autant (radians) : plus d'une case, sinon une encoche coupe l'arrivée au sommet
 const SPARE_DEFAULT := 10.0 ## taille prêtée à un bâtiment qui n'en dit rien (m)
 const SPARE_MARGIN := 8.0 ## autour d'un bâtiment, porte comprise, le sol ne bouge pas
 const SPARE_ROAD := 4.0   ## ni à cette distance d'une route
@@ -320,6 +320,9 @@ static func _shape(d: IslandData, dragon: Dictionary) -> void:
 					var drop := path - (where.y - Catalog.RAMP_HALF + rough) * Catalog.CLIFF
 					solid = drop > ground + 1.0
 					h = maxf(ground, minf(drop, path))
+					# En tranchée, une case de plus : sinon la pente de la berge pince le sentier.
+					if where.y <= Catalog.RAMP_HALF + CELL:
+						h = minf(h, path)
 			# La placette des statues, de plain-pied avec le bas du sentier.
 			var near := p.distance_to(court)
 			if near < COURT + COURT_BLEND and not on_path:

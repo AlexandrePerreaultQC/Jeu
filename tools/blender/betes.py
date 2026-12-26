@@ -1,13 +1,17 @@
 """Les animaux : tronc, tête et pattes de chaque bête (src/view/animal_view.gd les anime).
-python betes.py <dossier>
+python betes.py <dossier> [--seulement=horse,pony] [--apercu]
 Les cotes viennent de SHAPES dans animal_view.gd : une seule source. Pelage, crins et tapis sont
 peints en gris : le jeu leur donne la couleur de la robe."""
 import math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from forme import *
+import cheval
 
 OUT = os.path.abspath(sys.argv[1])
+# --seulement=horse,pony : ces bêtes seulement ; --apercu : sans peinture (pour regarder vite).
+ONLY = [a.split('=')[1].split(',') for a in sys.argv[2:] if a.startswith('--seulement=')]
+QUICK = '--apercu' in sys.argv
 VIEW = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/view/animal_view.gd')
 clear()
 C = lambda r, g, b: tuple(((v / 255) ** 2.2) for v in (r, g, b))
@@ -31,7 +35,7 @@ source = open(VIEW, encoding='utf8').read()
 block = source[source.index('const SHAPES := {') + len('const SHAPES := '):]
 block = block[:block.index('\n}') + 2]
 block = re.sub(r'#.*', '', block)
-SHAPES = {k: v for k, v in eval(block, {'Color': lambda *c: c}).items() if 'form' not in v}
+SHAPES = {k: v for k, v in eval(block, {'Color': lambda *c: c}).items() if 'form' not in v and (not ONLY or k in ONLY[0])}
 HOOVED = ('deer', 'boar', 'pony', 'horse', 'courser', 'warhorse')
 # Tronc : [place sur la longueur, relevé du ventre, part de la bosse, creux du dos, largeur].
 BODY = [[-0.93, 0.26, 0.6, 0.14, 0.52], [-0.70, 0.02, 1.0, 0.0, 0.88], [-0.28, 0.02, 0.72, 0.01, 0.98], [0.16, 0.12, 0.30, 0.03, 0.88], [0.62, 0.06, 0.0, 0.0, 0.94], [0.92, 0.24, 0.0, 0.12, 0.62]]
@@ -79,80 +83,9 @@ def wraps(z0, z1, w, cy, half, low, grow, material, rows=5, seg=16, flare=0.0, r
     return paint(ob, material)
 
 
-# Chevaux. Tronc : garrot marqué, dos un peu creux, croupe ronde, poitrail profond, flanc relevé.
-HORSE_BODY = [[-0.97, 0.34, 0.2, 0.26, 0.50], [-0.74, 0.05, 1.0, 0.0, 0.84], [-0.38, 0.0, 0.45, 0.06, 0.97], [0.04, 0.05, 0.0, 0.04, 1.0], [0.44, 0.17, 0.0, 0.03, 0.93], [0.74, 0.14, 0.25, 0.0, 1.0], [0.96, 0.34, 0.0, 0.17, 0.66]]
-# Jambes : avant-bras et cuisse musclés, genou et jarret marqués, canon fin, boulet, paturon.
-HORSE_FORE = [[-0.10, 0.0, 1.20, 1.7], [0.08, 0.0, 1.22, 1.7], [0.26, 0.0, 1.02, 1.38], [0.42, 0.0, 0.80, 1.0], [0.50, 0.0, 0.88, 1.0], [0.56, 0.0, 0.80, 0.90], [0.64, 0.0, 0.55, 0.62], [0.84, 0.0, 0.54, 0.62], [0.90, 0.0, 0.72, 0.82], [0.95, 0.0, 0.60, 0.70]]
-HORSE_HIND = [[-0.10, 0.0, 1.30, 2.1], [0.10, 0.0, 1.35, 2.2], [0.28, 0.0, 1.10, 1.75], [0.42, 0.0, 0.85, 1.22], [0.49, 0.0, 0.82, 1.10], [0.56, 0.0, 0.76, 0.98], [0.64, 0.0, 0.56, 0.66], [0.84, 0.0, 0.54, 0.64], [0.90, 0.0, 0.72, 0.82], [0.95, 0.0, 0.60, 0.70]]
-# Quel tronc pour quelle bête (BODY sinon), et de combien son cou est plus gros à la base.
-BODIES = {'wolf': CANINE_BODY, 'fox': CANINE_BODY, 'bear': BEAR_BODY, 'rabbit': RABBIT_BODY,
-          'pony': HORSE_BODY, 'horse': HORSE_BODY, 'courser': HORSE_BODY, 'warhorse': HORSE_BODY}
+# Quel tronc pour quelle bête (BODY sinon ; les chevaux ont le leur dans cheval.py), et de combien son cou est plus gros à la base.
+BODIES = {'wolf': CANINE_BODY, 'fox': CANINE_BODY, 'bear': BEAR_BODY, 'rabbit': RABBIT_BODY}
 NECKS = {'deer': 1.5, 'bear': 1.3}
-HEAD_DROP = 0.82 # la tête pend de tant sous l'horizontale (rad)
-
-
-def horse_head(s, face):
-    """Encolure et tête d'un cheval, depuis l'attache du cou : encolure épaisse à la base et
-    arquée, tête longue portée vers le bas, ganaches, chanfrein droit, naseaux."""
-    out_, rise = s['neck']
-    w, d = s['wide'] / 2, s['deep']
-    hw, h, l = s['head'][0] / 2, s['head'][1], s['head'][2]
-    sw, sh, sl = s['snout'][0] / 2, s['snout'][1], s['snout'][2]
-    long = l + sl
-    poll = (0, rise, -out_)
-    along = (0, -math.sin(HEAD_DROP), -math.cos(HEAD_DROP)) # de la nuque au bout du nez
-    brow = (0, math.cos(HEAD_DROP), -math.sin(HEAD_DROP))   # du côté du chanfrein
-    at = lambda f, up=0.0, x=0.0: (x, poll[1] + along[1] * f * long + brow[1] * up, poll[2] + along[2] * f * long + brow[2] * up)
-    neck = chain([[0, -d * 0.16, 0.10, w * 0.66, d * 0.40, d * 0.34],
-                  [0, rise * 0.30 + 0.02, -out_ * 0.26, w * 0.50, d * 0.30, d * 0.27],
-                  [0, rise * 0.66 + 0.03, -out_ * 0.60, hw * 1.02, h * 0.66, h * 0.58],
-                  [0, rise * 0.97, -out_ * 0.95, hw * 0.90, h * 0.50, h * 0.46]], 6)
-    skull = chain([[*at(0.06, h * 0.02), hw * 0.88, h * 0.42, h * 0.42],
-                   [*at(0.30, 0.0), hw * 0.98, h * 0.46, h * 0.44],
-                   [*at(0.58, h * 0.03), hw * 0.74, h * 0.33, h * 0.33],
-                   [*at(0.82, h * 0.03), sw * 0.86, sh * 0.44, sh * 0.44],
-                   [*at(0.95, 0.0), sw * 0.98, sh * 0.50, sh * 0.46]], 6)
-    for side in (-1, 1):
-        skull.append(ball(at(0.24, -h * 0.20, side * hw * 0.50), (hw * 0.46, h * 0.34, h * 0.30))) # ganache
-        skull.append(ball(at(0.26, h * 0.30, side * hw * 0.62), (hw * 0.34, h * 0.10, h * 0.14)))  # arcade
-        skull.append(ball(at(0.97, sh * 0.16, side * sw * 0.58), (sw * 0.46, sh * 0.30, sh * 0.26))) # naseau
-    skull.append(ball(at(0.93, -sh * 0.34), (sw * 0.70, sh * 0.26, sh * 0.30))) # lèvre du bas
-    head = [paint(fuse(neck + skull, 900, max(0.008, h * 0.045), 3), face)]
-    er = h * 0.088
-    for side in (-1, 1):
-        head.append(paint(ball(at(0.985, sh * 0.20, side * sw * 0.74), (sw * 0.16, sh * 0.15, sh * 0.10), detail=2), dark))
-        eye = at(0.27, h * 0.16, side * hw * 0.90)
-        head.append(paint(ball(eye, (er, er, er * 1.15), detail=2), dark))
-        head.append(paint(ball((eye[0] + side * er * 0.7, eye[1] + er * 0.4, eye[2] - er * 0.5), (er * 0.26,) * 3, detail=1), glint))
-        head += ear(at(0.02, h * 0.34, side * hw * 0.55), h * 0.52, h * 0.15, side * 0.14, face, -0.25)
-    head.append(paint(ball(at(0.90, -sh * 0.30), (sw * 0.86, sh * 0.03, sh * 0.22), detail=2), dark)) # bouche
-    # Crinière : une crête le long de l'encolure, des mèches qui tombent d'un côté, un toupet.
-    crest = [(0, d * 0.26, 0.16), (0, rise * 0.34 + d * 0.30, -out_ * 0.20), (0, rise * 0.70 + h * 0.66, -out_ * 0.56), (0, rise + h * 0.48, -out_ * 0.96)]
-    head.append(paint(fuse(chain([[0, c[1] - 0.02, c[2], 0.030, 0.045, 0.045] for c in crest], 14), 500, 0.007, 6), mane))
-    locks = []
-    n = 22
-    for k in range(n):
-        f = k / (n - 1) * 3
-        i = min(int(f), 2)
-        c = mix(crest[i], crest[i + 1], f - i)
-        half = hw * 1.0 + (w * 0.62 - hw) * (1 - f / 3) # demi-largeur de l'encolure à cet endroit
-        drop = 0.26 + 0.05 * (k % 3) - 0.03 * f
-        locks.append(spike((0.0, c[1] + 0.015, c[2]), (half * 0.95 + 0.02, c[1] - drop, c[2] + 0.05 + 0.02 * (k % 2)), 0.050, 5))
-        locks.append(spike((0.0, c[1] + 0.012, c[2] + 0.02), (-half * 0.55, c[1] - drop * 0.35, c[2] + 0.05), 0.040, 4))
-    locks += [spike(at(0.0, h * 0.46, x), at(0.36 - abs(x) * 2.0, h * 0.44, x * 2.2), 0.034, 4) for x in (-0.03, 0.0, 0.03)]
-    head.append(paint(join(locks, 'criniere'), mane))
-    # Licol : muserolle, têtière, montants, anneaux.
-    ring = lambda f, rx, ry: [ball((rx * math.cos(a), at(f, ry * math.sin(a))[1], at(f, ry * math.sin(a))[2]), (0.011, 0.011, 0.013), detail=1) for a in [math.tau * k / 26 for k in range(26)]]
-    head.append(paint(fuse(ring(0.70, sw * 1.12, sh * 0.62), 150, 0.009, 1), leather))
-    head.append(paint(fuse(ring(0.10, hw * 1.02, h * 0.50), 170, 0.010, 1), leather))
-    for side in (-1, 1):
-        head.append(paint(fuse(chain([[*at(0.10, 0.0, side * hw * 1.02), 0.008, 0.012, 0.012], [*at(0.70, 0.0, side * sw * 1.12), 0.008, 0.012, 0.012]], 9), 70, 0.007, 1), leather))
-        head.append(paint(ball(at(0.70, -sh * 0.10, side * sw * 1.16), (0.010, 0.024, 0.024), detail=2), brass))
-    if 'bard' in s: # chanfrein de fer
-        mask = fuse([ball(at(0.24, h * 0.22), (hw * 0.86, h * 0.30, h * 0.34)), ball(at(0.62, h * 0.16), (sw * 0.92, sh * 0.34, long * 0.26), (HEAD_DROP, 0, 0))], 200, 0.013, 2)
-        head += [paint(mask, plate), paint(spike(at(0.20, h * 0.42), at(0.34, h * 0.95), 0.024, 6), brass)]
-    return head
-
 
 def part(name, pieces, angle=60):
     ob = join(pieces, name)
@@ -170,19 +103,22 @@ for kind, s in SHAPES.items():
                   belly=(lo, lo + d * 0.45, 1.12 if rider or kind == 'bear' else 1.45))
     limb = matter('robe_patte_' + kind, *GREY, 18, (1, 1, 0.35), fine=60, grain=0.35, ao=1.2, belly=None)
     face = matter('robe_tete_' + kind, *GREY, 18, (1, 0.5, 1), fine=60, grain=0.3 if rider else 0.45, ao=1.2, belly=(s['neck'][1] - s['head'][1] * 0.35, s['neck'][1] + s['head'][1] * 0.2, 1.1 if rider or kind in ('bear', 'boar') else 1.4))
+    mats = dict(limb=limb, mane=mane, leather=leather, brass=brass, dark=dark, glint=glint, plate=plate, sock=sock, horn=horn, ear=ear)
 
     # --- Tronc ---
-    rows = []
-    for f, low, hump, dip, wide in BODIES.get(kind, BODY):
-        top, bottom = hi + up * hump - d * dip, lo + d * low
-        rows.append([0, (top + bottom) / 2, z * f, w * wide, (top - bottom) / 2, z * 0.20])
-    trunk = chain(rows, 4, 3)
-    for side in (-1, 1): # épaules et cuisses
-        bulk = 1.12 if rider else 1.0
-        trunk.append(ball((side * w * 0.48, lo + d * 0.46, -0.35 * size), (w * 0.52 * bulk, d * 0.44 * bulk, size * 0.125 * bulk)))
-        trunk.append(ball((side * w * 0.48, lo + d * 0.50, 0.35 * size), (w * 0.56 * bulk, d * 0.47 * bulk, size * 0.145 * bulk)))
-    trunk.append(ball((0, hi - d * 0.28, -z * 0.92), (w * 0.62, d * 0.30, z * 0.22))) # naissance du cou
-    body = [paint(fuse(trunk, 900 if rider or kind == 'bear' else 620, grain, 4), coat)]
+    if rider:
+        body = [paint(fuse(cheval.trunk(s), 2600, 0.014, 5), coat)]
+    else:
+        rows = []
+        for f, low, hump, dip, wide in BODIES.get(kind, BODY):
+            top, bottom = hi + up * hump - d * dip, lo + d * low
+            rows.append([0, (top + bottom) / 2, z * f, w * wide, (top - bottom) / 2, z * 0.20])
+        trunk = chain(rows, 4, 3)
+        for side in (-1, 1): # épaules et cuisses
+            trunk.append(ball((side * w * 0.48, lo + d * 0.46, -0.35 * size), (w * 0.52, d * 0.44, size * 0.125)))
+            trunk.append(ball((side * w * 0.48, lo + d * 0.50, 0.35 * size), (w * 0.56, d * 0.47, size * 0.145)))
+        trunk.append(ball((0, hi - d * 0.28, -z * 0.92), (w * 0.62, d * 0.30, z * 0.22))) # naissance du cou
+        body = [paint(fuse(trunk, 900 if kind == 'bear' else 620, grain, 4), coat)]
     if s['extra'] in ('ears', 'antlers'):
         r = 0.055 if kind == 'rabbit' else 0.06
         body.append(paint(fuse([ball((0, hi - 0.05, z + 0.02), (r, r * 1.2, r)), ball((0, hi - 0.01, z + 0.05), (r * 0.6, r, r * 0.6))], 120, 0.012, 1), white))
@@ -214,16 +150,13 @@ for kind, s in SHAPES.items():
         body.append(paint(join(tufts, 'poils'), coat if kind == 'bear' else sock))
     if rider:
         cy, half = lo + d * 0.5, d * 0.5
-        end = lo * 0.58 # la queue tombe jusqu'au jarret
-        tail = chain([[0, hi - 0.10, z * 0.93, 0.05, 0.055, 0.055], [0, hi - 0.17, z + 0.13, 0.065, 0.07, 0.06], [0, (hi + end) / 2, z + 0.21, 0.085, 0.16, 0.07], [0, end + 0.12, z + 0.19, 0.06, 0.14, 0.05]], 5)
-        body.append(paint(fuse(tail, 240, 0.018, 2), mane))
-        body.append(paint(join([spike((0.055 * math.cos(a), end + 0.22 - 0.02 * k, z + 0.195 + 0.035 * math.sin(a)), (0.05 * math.cos(a), end - 0.10 - 0.05 * (k % 3), z + 0.17 + 0.04 * math.sin(a)), 0.030, 4) for k in range(8) for a in [math.tau * k / 8]], 'queue'), mane))
+        body += cheval.tail(s, mane)
         if 'bard' in s:
-            body += [wraps(z * 0.30, z * 1.02, w * 0.98, cy, half, lo - 0.05, 0.050, rug, 4, 14, 0.03), wraps(-z * 1.04, -z * 0.42, w * 0.94, cy, half + up, lo - 0.02, 0.050, rug, 4, 14, 0.03)]
+            body += [wraps(z * 0.30, z * 1.02, w * 1.12, cy, half, lo - 0.05, 0.050, rug, 4, 14, 0.03), wraps(-z * 1.04, -z * 0.42, w * 1.06, cy, half + up, lo - 0.02, 0.050, rug, 4, 14, 0.03)]
             for k in range(3): # écailles de la croupe et du garrot
-                body.append(wraps(z * (0.40 + 0.19 * k), z * (0.62 + 0.19 * k), w * 0.98, cy, half, hi - 0.20 - 0.02 * k, 0.075 - 0.004 * k, plate, 2, 12))
-            body.append(wraps(-z * 0.98, -z * 0.60, w * 0.94, cy, half + up, hi - 0.22, 0.070, plate, 2, 12))
-            body.append(paint(fuse([ball((0, lo + d * 0.45, -z * 1.02), (w * 0.80, d * 0.24, 0.07))], 160, 0.018, 1), plate))
+                body.append(wraps(z * (0.40 + 0.19 * k), z * (0.62 + 0.19 * k), w * 1.12, cy, half, hi - 0.20 - 0.02 * k, 0.075 - 0.004 * k, plate, 2, 12))
+            body.append(wraps(-z * 0.98, -z * 0.60, w * 1.06, cy, half + up, hi - 0.22, 0.070, plate, 2, 12))
+            body.append(paint(fuse([ball((0, lo + d * 0.45, -z * 1.02), (w * 0.90, d * 0.24, 0.07))], 160, 0.018, 1), plate))
         body.append(wraps(-0.33, 0.29, w * 0.98, cy, half, lo + d * 0.35, 0.020, rug, 4, 14, 0.012))
         for edge in (-0.325, 0.285):
             body.append(wraps(edge - 0.018, edge + 0.018, w * 0.98, cy, half, lo + d * 0.35, 0.026, leather, 1, 14, 0.012))
@@ -240,7 +173,7 @@ for kind, s in SHAPES.items():
 
     # --- Tête, depuis l'attache du cou ---
     if rider:
-        part(kind + '_tete', horse_head(s, face))
+        part(kind + '_tete', cheval.head(s, dict(mats, face=face)))
     else:
         out_, rise = s['neck']
         hw, h, l = s['head'][0] / 2, s['head'][1], s['head'][2]
@@ -307,7 +240,13 @@ for kind, s in SHAPES.items():
     # --- Pattes en trois pièces : haut (depuis l'épaule ou la hanche), bas (depuis le genou
     # ou le jarret) et pied (depuis le sol). Droites : c'est le jeu qui les plie. ---
     t, down = s['thick'] / 2, lo + 0.06
-    for name, joints in (('avant', HORSE_FORE if rider else FORELEG), ('arriere', HORSE_HIND if rider else HINDLEG)):
+    for name, joints in (('avant', FORELEG), ('arriere', HINDLEG)):
+        if rider:
+            dark_leg = {'horse': sock, 'warhorse': sock, 'pony': white}.get(kind)
+            top, low, hoof = cheval.leg(s, name == 'arriere', down * LEG_SLACK[name], down * LEG_SLACK[name] * LEG_KNEE[name], t, mats, dark_leg)
+            for piece, forms in (('', top), ('_bas', low), ('_pied', hoof)):
+                part(kind + '_' + name + piece, forms)
+            continue
         fine = 0.72 if kind == 'deer' else 1.0
         full = down * LEG_SLACK[name]
         knee = full * LEG_KNEE[name]
@@ -320,12 +259,12 @@ for kind, s in SHAPES.items():
         joint = [0, -knee, 0] + [rows[at - 1][k] + (rows[at][k] - rows[at - 1][k]) * f for k in (3, 4, 5)]
         joint[3] *= 1.12; joint[5] *= 1.12 # l'articulation, un peu plus grosse : les deux pièces s'y recouvrent
         lower = lambda r: [r[0], r[1] + knee, r[2], r[3], r[4], r[5]]
-        tris = 130 if rider or kind == 'bear' else 100
+        tris = 130 if kind == 'bear' else 100
         voxel = max(0.006, t * 0.17)
         part(kind + '_' + name, [paint(fuse(chain(rows[:at] + [joint], 4), tris, voxel, 2), limb)])
         shin = [paint(fuse(chain([lower(joint)] + [lower(r) for r in rows[at:]], 4), tris, voxel, 2), limb)]
-        if kind == 'fox' or kind in ('horse', 'pony'):
-            shin.append(paint(fuse(chain([[r[0], r[1] + knee, r[2], r[3] * 1.08, r[4], r[5] * 1.08] for r, j in zip(rows, joints) if j[0] >= (0.62 if rider else 0.60)], 4), 90, voxel, 1), sock if kind != 'pony' else white))
+        if kind == 'fox':
+            shin.append(paint(fuse(chain([[r[0], r[1] + knee, r[2], r[3] * 1.08, r[4], r[5] * 1.08] for r in rows[5:]], 4), 90, voxel, 1), sock))
         part(kind + '_' + name + '_bas', shin)
         if kind in HOOVED:
             hoof = [[0, t * 1.02, t * 1.25, 0, -t * 0.30], [min(0.075, down * 0.2), t * 0.80, t * 0.92, 0, -t * 0.04]]
@@ -344,6 +283,9 @@ for ob in beasts:
     total += len(ob.data.loop_triangles)
     print(ob.name, len(ob.data.loop_triangles))
 print('triangles', total)
-unwrap(beasts)
-bake(beasts, 2048, OUT + '/betes.png', 12)
-export(beasts, OUT + '/betes.glb')
+if QUICK: # formes seules, sans peinture : pour juger un modèle en quelques secondes
+    export(beasts, OUT + '/betes.glb')
+else:
+    unwrap(beasts)
+    bake(beasts, 2048, OUT + '/betes.png', 12)
+    export(beasts, OUT + '/betes.glb')

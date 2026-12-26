@@ -550,10 +550,17 @@ func _test_cliff() -> void:
 	f.pos = Vector3(rim.x, site.y - 2.0, rim.y)
 	_check(sim.dragon.claim_ok(sim, f, top), "du bord du plateau, on ne revient pas")
 	# Au pied de la paroi, le relief affiché passe sous le sol calculé : la position est admise.
-	var wall := DragonPlan.point(site, float(site.foot) - 14.0, -4.9)
-	var floor_y := _data.height_at(wall.x, wall.y)
-	var path := DragonPlan.ramp_y(site, float(site.foot) - 14.0)
-	_check(floor_y - path > 2.0, "l'endroit d'essai n'est plus au pied de la paroi (%.1f m)" % (floor_y - path))
+	# L'endroit dépend de l'île : on prend le premier où l'écart se voit, au-dessus de la porte.
+	var wall := Vector2.ZERO
+	var path := 0.0
+	var gap := 0.0
+	var s := float(site.foot) - 14.0
+	while gap <= 2.0 and s > 8.0:
+		wall = DragonPlan.point(site, s, -4.9)
+		path = DragonPlan.ramp_y(site, s)
+		gap = _data.height_at(wall.x, wall.y) - path
+		s -= 1.0
+	_check(gap > 2.0, "aucun endroit d'essai au pied de la paroi (%.1f m)" % gap)
 	f.pos = Vector3(wall.x, path, wall.y)
 	sim._budget.erase(f.id)
 	sim._footing.erase(f.id)

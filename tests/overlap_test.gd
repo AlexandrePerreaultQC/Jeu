@@ -152,6 +152,15 @@ func _test_gates(seed_value: int) -> void:
 	for a in arches.size():
 		for c in a:
 			_check(arches[a].distance_to(arches[c]) > 20.0, "île %d : deux portes côte à côte en %s" % [seed_value, arches[a]])
+	for b in data.buildings: # le chemin passe au milieu de la porte, jamais sous un pilier
+		if b.kind != "gate_post":
+			continue
+		var side := Vector2(b.size.x * 0.5 + 1.5, 0).rotated(-b.rot)
+		var post := Vector2(b.pos.x, b.pos.z)
+		for road: PackedVector2Array in data.roads:
+			for k in road.size() - 1:
+				_check(Geometry2D.segment_intersects_segment(road[k], road[k + 1], post - side, post + side) == null,
+						"île %d : un chemin passe sous le pilier en %s" % [seed_value, post])
 	for v in data.villages:
 		if v.tier == 3:
 			_check(arches.any(func(p: Vector3) -> bool: return Vector2(p.x, p.z).distance_to(v.pos) < v.radius + 12.0),

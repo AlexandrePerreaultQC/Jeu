@@ -2,8 +2,8 @@ extends RefCounted
 ## Génère une île à partir d'un numéro. Le même numéro et les mêmes réglages donnent
 ## toujours la même île.
 
-const IslandData := preload("res://src/world/island_data.gd")
 const GroundStyle := preload("res://src/world/ground_style.gd")
+const IslandData := preload("res://src/world/island_data.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -34,6 +34,7 @@ const BANK_SLOPE := 0.55
 ## rive dessine les triangles du relief. Longueurs en mètres.
 const RIVER_SHORE := 1.4      ## ligne d'eau, au-delà du bord du lit
 const SHORE_SLOPE := 0.34
+const LEVEE := {"top": 9.0, "slope": 0.6} ## berge basse : plate jusqu'à top (sinon l'eau d'un torrent en déborde), puis en talus
 const SHORE_REACH := 4.5      ## largeur de cette pente douce, vers la terre
 ## Tracé : la grille grossière ne connaît que huit directions ; on l'assouplit, puis il ondule.
 const RIVER_RELAX := 4        ## passes d'assouplissement
@@ -43,6 +44,7 @@ const ROAD_MAX_GRADE := 0.65         ## dénivelé par mètre entre deux points 
 # Dernière passe, qui garantit les chemins praticables (tests/roads_test.gd).
 const ROAD_WALK_GRADE := 0.5         ## dénivelé par mètre entre deux points sous un chemin
 const ROAD_WALK_REACH := 7.0         ## demi-largeur assurée (couvre les cases autour du chemin)
+const ROAD_WALK_WIDE := 12.0         ## la même, pour rouvrir un village coupé (parois collées au chemin)
 const ROAD_WALK_BANK := 4.5          ## m : plus près d'une rivière, c'est son lit (pont)
 const LEVEL_REACH := 30.0            ## jusqu'où le replat d'un lieu peut changer le sol
 
@@ -131,10 +133,16 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	_mark_blocked()
 	if _size < 1.0:
 		_drop_shut_homes()
+	_ensure_roads() # ici aussi : aplanir un chemin après avoir mesuré les départs fausserait la mesure
 	var ways := d.walk_obstacles()
 	var next := d.walk_field(ways)
 	var towns := d.villages.map(func(v: Dictionary) -> Vector2: return v.pos)
 	if _open_ways(towns, next):
+		ways = d.walk_obstacles()
+		next = d.walk_field(ways)
+	# Un gué trop raide ou une paroi collée au chemin coupe encore un village : on aplanit plus large.
+	if towns.any(func(p: Vector2) -> bool: return next[d.index_at(p.x, p.y)] < 0):
+		_ensure_roads(true)
 		ways = d.walk_obstacles()
 		next = d.walk_field(ways)
 	var redone := DragonPlan.place(d, next) # sans tirage, loin des rivages : rien d'autre ne change
@@ -179,8 +187,8 @@ func _open_ways(spots: Array, next: PackedInt32Array) -> bool:
 ## Les chemins sont toujours praticables : quoi qu'aient fait les étapes précédentes (rives,
 ## montagnes, aplanissements, adoucissement inachevé), aucun dénivelé sous un chemin ne
 ## dépasse ROAD_WALK_GRADE. Le sol des bâtiments, du château et le lit des rivières ne
-## bougent pas. Sans tirage.
-func _ensure_roads() -> void:
+## bougent pas, sauf aux gués si « reopen » (et plus large). Sans tirage.
+func _ensure_roads(reopen := false) -> void:
 	var fixed := PackedByteArray()
 	fixed.resize(N * N)
 	for b in d.buildings:
@@ -193,8 +201,9 @@ func _ensure_roads() -> void:
 	var under := PackedByteArray()
 	under.resize(N * N)
 	var cells := PackedInt32Array()
+	var reach_max := ROAD_WALK_WIDE if reopen else ROAD_WALK_REACH
 	for i in N * N:
-		if d.road_dist[i] < ROAD_WALK_REACH and d.river_dist[i] >= ROAD_WALK_BANK:
+		if d.road_dist[i] < reach_max and (reopen or d.river_dist[i] >= ROAD_WALK_BANK):
 			under[i] = 1
 			if fixed[i] == 0 and d.cell_pos(i).length() > CASTLE_FLAT:
 				cells.append(i)
@@ -231,6 +240,11 @@ func _seat_decor() -> void:
 		return d.slope_at(item.pos.x, item.pos.z) <= STEEPEST_SEAT.get(kind, INF)
 	d.trees = d.trees.filter(func(t: Dictionary) -> bool: return holds.call(t, t.kind))
 	d.bushes = d.bushes.filter(holds.bind("bush"))
+	# Sur le sable ne poussent que des palmiers : un chêne ou un sapin planté là en devient un
+	# (même tronc, même place).
+	for tree: Dictionary in d.trees:
+		if tree.kind in ["oak", "pine"] and _on_sand(tree.pos):
+			tree.kind = "palm"
 	for list: Array in [d.trees, d.bushes, d.grass]:
 		for item: Dictionary in list:
 			var kind: String = "bush" if is_same(list, d.bushes) else ("grass" if is_same(list, d.grass) else item.kind)
@@ -239,6 +253,16 @@ func _seat_decor() -> void:
 			var most: float = d.low_ground(p.x, p.z, float(foot[0]) * item.scale) + float(foot[1]) * item.scale
 			if p.y > most:
 				item.pos.y = most
+
+
+## Un des quatre coins de la case sous p est-il peint en sable ?
+func _on_sand(p: Vector3) -> bool:
+	var corner := int(clampf((p.z + HALF) / CELL, 0.0, N - 2)) * N + int(clampf((p.x + HALF) / CELL, 0.0, N - 2))
+	for i: int in [corner, corner + 1, corner + N, corner + N + 1]:
+		var at := d.cell_pos(i)
+		if d.heights[i] < GroundStyle.SHORE_HEIGHT and d.inland[i] < GroundStyle.shore_at(at, GroundStyle.grain(at)):
+			return true
+	return false
 
 
 func _noise(offset: int, period: float, octaves := 1) -> FastNoiseLite:
@@ -411,8 +435,9 @@ func _carve_rivers() -> void:
 				+ maxf(out - SHORE_REACH, 0.0) * (BANK_SLOPE - SHORE_SLOPE)
 		var h := minf(d.heights[i], bank)
 		# Une berge basse retient l'eau quand le terrain voisin est plus bas.
-		if dist < 9.0 and h > -0.5:
-			h = maxf(h, minf(water + 0.4, bank))
+		# Vers le dehors elle redescend en talus : un mur de terre couperait le passage à pied.
+		if d.heights[i] > -0.5:
+			h = maxf(h, minf(water + 0.4 - maxf(dist - LEVEE.top, 0.0) * LEVEE.slope, bank))
 		d.heights[i] = h
 
 
@@ -471,6 +496,8 @@ func _wander(pts: PackedVector3Array) -> PackedVector3Array:
 				+ sin(along[k] / float(MEANDER.wave_small) * TAU + phase * 2.3) * 0.3
 		push *= float(MEANDER.reach) * minf(minf(along[k], along[-1] - along[k]) / float(MEANDER.ends), 1.0)
 		out[k] += Vector3(side.x, 0, side.y) * push
+		# Le tracé a quitté le creux de la vallée : l'eau reste dans le sol, sans jamais remonter.
+		out[k].y = maxf(minf(out[k - 1].y, minf(out[k].y, d.height_at(out[k].x, out[k].z) - 0.6)), out[-1].y)
 	return out
 
 
@@ -992,6 +1019,11 @@ func _double_openings(centre: Vector2, radius: float) -> Dictionary:
 		for near: int in [posmod(s - 1, SIDES), (s + 1) % SIDES]:
 			if open.has(near) and not out.has(near):
 				out[s] = true
+	for s: int in open: # chaque chemin passe droit au milieu de sa porte
+		if _crossed(open[s]) and not out.has(s):
+			var mid := centre + _outward(s) * radius
+			var side := _along(s) * half
+			_reroute(centre, mid - side, mid + side, mid + _along(s) * _arch_at(_road_crossing(mid, side), half), _outward(s))
 	return out
 
 

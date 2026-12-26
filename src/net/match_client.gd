@@ -4,6 +4,7 @@ extends RefCounted
 const IslandPrint := preload("res://src/world/island_print.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Techniques := preload("res://src/game/techniques.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Tracks := preload("res://src/game/tracks.gd")
@@ -16,6 +17,7 @@ signal charge_cancelled(id: int) ## un coup chargé abandonné
 signal fighter_attacked(id: int, weapon: String)
 signal fighter_hurt(id: int, by: int, amount: float)
 signal headshot(id: int, by: int) ## suit fighter_hurt quand le coup a touché la tête
+signal technique(id: int, by: int, key: String) ## coup de technique (techniques.gd)
 signal fighter_died(id: int, by: int, cause: String, rank: int)
 signal arrow_fired(arrow: int, by: int, from: Vector3, dir: Vector3, speed: float, weapon: String)
 signal arrow_ended(arrow: int, pos: Vector3)
@@ -382,6 +384,9 @@ func _read_event(e: Dictionary) -> void:
 			fighter_hurt.emit(e.id, e.by, e.amount)
 			if e.get("head", false):
 				headshot.emit(e.id, e.by)
+			var tech := str(e.get("tech", ""))
+			if Techniques.TECHNIQUES.has(tech):
+				technique.emit(e.id, e.by, tech)
 		"slain":
 			_gone[e.id] = true
 			_kinds[e.id] = e.kind

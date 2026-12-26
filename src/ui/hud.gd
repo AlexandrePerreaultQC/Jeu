@@ -8,6 +8,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Techniques := preload("res://src/game/techniques.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Trading := preload("res://src/game/trading.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
@@ -264,6 +265,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.boss_din.connect(_on_din)
 		client.forgiven.connect(func() -> void: _announce("Les gardes vous ont oublié", GOLD))
 		client.headshot.connect(_on_headshot)
+		client.technique.connect(_on_technique)
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
 		client.heal_refused.connect(_on_heal_refused)
 		client.boss_warded.connect(func() -> void: _call(WARDED, TEXT))
@@ -795,6 +797,14 @@ func _on_headshot(id: int, by: int) -> void:
 	if not mine and by != _client.my_id:
 		return
 	_call("Tête !", DANGER if mine else GOLD)
+
+
+## Suit « Tête ! » : la technique, plus rare à lire, la remplace.
+func _on_technique(id: int, by: int, key: String) -> void:
+	var mine := id == _client.my_id
+	if not mine and by != _client.my_id:
+		return
+	_call(Techniques.TECHNIQUES[key].label, DANGER if mine else GOLD)
 
 
 ## Tintement bref, fabriqué ici : aucun fichier son.
