@@ -6,9 +6,10 @@ extends Node3D
 const Body := preload("res://src/view/body_parts.gd")
 
 ## Ce qu'on porte sous l'armure, une entrée par sorte de personne ; « _armored » : ce qui en
-## reste quand une armure ou un casque prend la place ; hat : coiffure sans casque.
+## reste quand une armure ou un casque prend la place ; hat : coiffure sans casque ; extras :
+## pièces de métier par-dessus le buste.
 const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac",
-		"head": "tete_chaperon", "head_armored": "tete", "hat": ""}
+		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": []}
 
 var arms: Array[Node3D] = []     ## gauche, puis droite
 var legs: Array[Node3D] = []
@@ -31,7 +32,11 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 	_reach = reach
 	torso = _part(self, _skin)
 	head = _part(self, _skin)
-	gear = {"torso": [_part(torso)], "head": [_part(head)], "arm": [], "shin": [], "boot": []}
+	gear = {"torso": [_part(torso)], "head": [_part(head)], "arm": [], "shin": [], "boot": [], "extras": []}
+	for name: String in kit.extras:
+		var extra := _part(torso)
+		extra.mesh = Body.piece(name)
+		gear.extras.append(extra)
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var letter := "g" if i == 0 else "d"

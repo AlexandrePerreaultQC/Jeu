@@ -227,6 +227,145 @@ hat('bonnet', paint(fuse([ball((0, 1.715, 0.015), (0.134, 0.105, 0.150)), ball((
 hat('beret', paint(fuse([ball((0.025, 1.775, 0.025), (0.205, 0.050, 0.210), (0.10, 0, -0.12))], 260, 0.010, 1), tunic),
     paint(band([[1.705, 0.138, 0.154, 0, 0.012], [1.745, 0.137, 0.153, 0, 0.012]], 20), tunic), quill(0.150, gold, 0.18))
 
+# --- Tenues de métier : posées sur le buste de corps.py ---
+PROFILE = [[0.565, 0.262, 0.205, 0.005], [0.70, 0.250, 0.196, 0.004], [0.86, 0.216, 0.162, 0.0], [0.95, 0.200, 0.146, 0.0],
+           [1.12, 0.230, 0.156, 0.0], [1.28, 0.268, 0.170, 0.002], [1.39, 0.272, 0.152, 0.008], [1.45, 0.185, 0.118, 0.010], [1.50, 0.10, 0.09, 0.012]]
+
+
+def girth(y):
+    for p, q in zip(PROFILE, PROFILE[1:]):
+        if y <= q[0]:
+            f = max(0.0, (y - p[0]) / (q[0] - p[0]))
+            return [p[k] + (q[k] - p[k]) * f for k in (1, 2, 3)]
+    return PROFILE[-1][1:]
+
+
+def drape(rows, material, grow=0.012, back=False, thick=0.010, seg=8):
+    """Étoffe plaquée sur le buste ; rows : [y, bord gauche, bord droit]."""
+    way = 1 if back else -1
+    outer, inner = [], []
+    for y, a, b in rows:
+        rx, rz, off = girth(y)
+        for k in range(seg + 1):
+            x = a + (b - a) * k / seg
+            for g, store in ((grow + thick, outer), (grow - 0.02, inner)):
+                q = min(abs(x) / (rx + g), 0.995)
+                store.append((x, y, off + way * (rz + g) * math.sqrt(1 - q * q)))
+    n, w = len(outer), seg + 1
+    faces = []
+    for r in range(len(rows) - 1):
+        for k in range(seg):
+            i = r * w + k
+            faces += [(i, i + 1, i + w + 1, i + w), (n + i, n + i + w, n + i + w + 1, n + i + 1)]
+    edge = [k for k in range(w)] + [r * w + seg for r in range(1, len(rows))] + [(len(rows) - 1) * w + k for k in range(seg - 1, -1, -1)] + [r * w for r in range(len(rows) - 2, 0, -1)]
+    faces += [(i, j, n + j, n + i) for i, j in zip(edge, edge[1:] + edge[:1])]
+    return paint(mesh('etoffe', outer + inner, faces), material)
+
+
+def around(y0, y1, grow, material):
+    a, b = girth(y0), girth(y1)
+    return paint(band([[y0, a[0] + grow, a[1] + grow, 0, a[2]], [(y0 + y1) / 2, (a[0] + b[0]) / 2 + grow + 0.006, (a[1] + b[1]) / 2 + grow + 0.006, 0, b[2]], [y1, b[0] + grow, b[1] + grow, 0, b[2]]], 24), material)
+
+
+def strap(x0, y0, x1, y1, material, back=False, wide=0.036):
+    rows = [[y0 + (y1 - y0) * k / 7, x0 + (x1 - x0) * k / 7 - wide, x0 + (x1 - x0) * k / 7 + wide] for k in range(8)]
+    return drape(rows, material, 0.010, back, 0.010, 2)
+
+
+def fur(material, grow=0.0):
+    tufts = []
+    for k in range(26):
+        a = math.tau * k / 26
+        tufts.append(ball((math.cos(a) * (0.205 + grow), 1.455 + 0.012 * math.sin(k * 2.4), 0.010 + math.sin(a) * (0.150 + grow * 0.6)), (0.060, 0.044, 0.050), detail=2))
+    return paint(fuse(tufts, 420, 0.012, 1), material)
+
+
+pelt = matter('fourrure', C(150, 134, 112), C(226, 214, 192), 34, (1, 2, 1), grain=0.6, ao=1.3)
+murk = matter('fourrure_sombre', C(52, 42, 36), C(104, 88, 74), 34, (1, 2, 1), grain=0.6, ao=1.3)
+wine = matter('pourpre', C(64, 14, 22), C(112, 30, 40), 9, weave=0.13, grain=0.35)
+purse = lambda x, m: paint(fuse([ball((x, 0.80, -0.085), (0.052, 0.066, 0.046)), ball((x, 0.862, -0.085), (0.030, 0.024, 0.028))], 130, 0.009, 1), m)
+SKIRT = [0.60, 0.70, 0.80, 0.90]
+part('tenue_fermier', [drape([[y, -0.150, 0.150] for y in SKIRT + [1.00, 1.10]] + [[1.19, -0.120, 0.120]], linen, 0.026), drape([[0.70, -0.075, 0.075], [0.78, -0.080, 0.080]], linen, 0.036)] +
+     [strap(s * 0.105, 1.18, s * 0.135, 1.455, leather, wide=0.020) for s in (-1, 1)] + [strap(s * 0.105, 1.00, s * 0.135, 1.455, leather, True, 0.020) for s in (-1, 1)])
+part('tenue_villageois', [drape([[y, -0.140, 0.140] for y in [0.58] + SKIRT[1:] + [1.00]] + [[1.10, -0.115, 0.115]], leather, 0.026), around(0.880, 0.950, 0.018, dark),
+     paint(box((0.205, 0.80, -0.075), (0.014, 0.080, 0.014), 0.005), straw), paint(box((0.205, 0.875, -0.075), (0.026, 0.020, 0.040), 0.006), iron)])
+part('tenue_bourgeois', [drape([[y, -0.120 - (0.95 - y) * 0.10, 0.120 + (0.95 - y) * 0.10] for y in SKIRT], tunic, 0.022), around(0.885, 0.945, 0.016, gold),
+     paint(band([[1.425, 0.215, 0.150, 0, 0.010], [1.470, 0.185, 0.142, 0, 0.012], [1.500, 0.120, 0.112, 0, 0.012]], 24), linen),
+     studs([(0, y, -0.178 - (0.012 if y > 1.1 else 0)) for y in (1.04, 1.12, 1.20, 1.28)], gold, 0.013)])
+part('tenue_pauvre', [drape([[1.02, -0.165, -0.050], [1.17, -0.170, -0.040]], linen, 0.004, seg=4), drape([[0.66, 0.055, 0.180], [0.80, 0.045, 0.165]], dark, 0.012, seg=4),
+     drape([[1.10, 0.02, 0.15], [1.24, 0.03, 0.17]], leather, 0.004, True, seg=4), paint(ridge([(-0.20, 0.905, -0.10), (0, 0.90, -0.185), (0.20, 0.905, -0.10)], 0.013, 0.013), straw)])
+part('tenue_marchand', [paint(fuse([ball((0, 1.02, -0.075), (0.212, 0.180, 0.150))], 260, 0.012, 1), tunic), fur(pelt), around(0.872, 0.920, 0.030, gold), purse(0.225, leather),
+     paint(join([ball((math.sin(a) * 0.125, 1.34 - math.cos(a) * 0.125, -0.195 - 0.026 * math.cos(a)), (0.014, 0.014, 0.010), detail=1) for a in [-1.5 + 0.2 * k for k in range(16)]], 'chaine'), gold),
+     paint(ball((0, 1.195, -0.222), (0.034, 0.036, 0.012), detail=2), gold)])
+pack = [paint(fuse([box((0, 1.17, 0.275), (0.200, 0.290, 0.112), 0.05)], 220, 0.014, 2), straw), paint(fuse([ball((-0.06, 1.51, 0.27), (0.150, 0.080, 0.105)), ball((0.10, 1.50, 0.28), (0.095, 0.075, 0.090))], 220, 0.012, 2), red)]
+pack += [paint(box((0, y, 0.275), (0.208, 0.012, 0.120), 0.008), leather) for y in (0.98, 1.17, 1.36)]
+pack += [paint(ridge([(-0.20, 1.60, 0.30), (0.20, 1.60, 0.30)], 0.045, 0.045), linen), purse(0.215, leather)] + [strap(s * 0.130, 0.96, s * 0.150, 1.455, leather, wide=0.024) for s in (-1, 1)]
+part('tenue_colporteur', pack)
+part('tenue_milice', [strap(-0.185, 0.93, 0.165, 1.445, leather), strap(-0.185, 0.93, 0.165, 1.445, leather, True), paint(box((0.0, 1.20, -0.186), (0.030, 0.024, 0.008), 0.005), iron)])
+
+
+def tabard(back):
+    return drape([[0.575, -0.165, 0.165]] + [[y, -0.155, 0.155] for y in SKIRT[1:]] + [[1.00, -0.150, 0.150], [1.15, -0.155, 0.155], [1.30, -0.160, 0.160], [1.42, -0.135, 0.135]], tunic, 0.026, back)
+
+
+hem = lambda back, m: drape([[0.572, -0.168, 0.168], [0.605, -0.166, 0.166]], m, 0.030, back)
+part('tenue_soldat', [tabard(False), tabard(True), hem(False, linen), hem(True, linen), around(0.885, 0.940, 0.036, leather)] +
+     [drape([[1.00, -0.024, 0.024], [1.15, -0.024, 0.024], [1.33, -0.024, 0.024]], linen, 0.031, b, seg=2) for b in (False, True)] + [drape([[1.17, -0.095, 0.095], [1.215, -0.095, 0.095]], linen, 0.031, b) for b in (False, True)])
+part('tenue_garde', [tabard(False), tabard(True), hem(False, gold), hem(True, gold), around(0.885, 0.940, 0.036, dark)] +
+     [drape([[1.13, -0.152, 0.152], [1.21, -0.154, 0.154]], gold, 0.031, b) for b in (False, True)] + [paint(ball((0, 1.31, -0.212), (0.044, 0.044, 0.010), detail=2), gold)])
+sash = [around(0.865, 0.965, 0.020, red), drape([[0.62, 0.075, 0.150], [0.75, 0.070, 0.145], [0.90, 0.065, 0.140]], red, 0.032, seg=3), strap(-0.185, 0.96, 0.165, 1.445, dark), strap(-0.185, 0.96, 0.165, 1.445, dark, True)]
+sash += [paint(box((0.03 * k - 0.06, 1.12 + 0.045 * k, -0.194), (0.007, 0.034, 0.010), 0.003, (0, 0, 0.5)), iron) for k in range(4)]
+copy = lambda obs: [bpy.data.objects.new(o.name, o.data.copy()) for o in obs]
+
+
+def bandit(chief):
+    out = copy(sash)
+    for o in out:
+        bpy.context.collection.objects.link(o)
+    out.append(paint(fuse([ball((-0.320, 1.41, 0), (0.115, 0.085, 0.120), (0, 0, 0.3))], 130, 0.012, 1), red))
+    if chief:
+        out += [fur(murk, 0.03), cape(0.62, 0.20, wine)]
+    return out
+
+
+def cape(low, wide, material):
+    """Cape dans le dos : plis au bas, serrée aux épaules."""
+    verts, faces, seg, rows = [], [], 18, 7
+    for r in range(rows):
+        f = r / (rows - 1)
+        y = 1.46 + (low - 1.46) * f
+        for k in range(seg + 1):
+            a = -1.0 + 2.0 * k / seg
+            fold = 0.020 * f * math.sin(a * 13)
+            x = a * (0.225 + (wide - 0.10) * f)
+            verts.append((x, y, 0.150 + 0.16 * f + fold - 0.055 * a * a * (1 - f * 0.6)))
+    for r in range(rows - 1):
+        for k in range(seg):
+            i = r * (seg + 1) + k
+            faces.append((i, i + 1, i + seg + 2, i + seg + 1))
+    ob = mesh('cape', verts, faces)
+    apply(ob, 'SOLIDIFY', thickness=0.014, offset=0.0)
+    return paint(ob, material)
+
+
+part('tenue_bandit', bandit(False))
+part('tenue_chef', bandit(True))
+for o in sash:
+    bpy.data.objects.remove(o)
+lordly = [cape(0.20, 0.32, wine), fur(pelt, 0.035), around(0.865, 0.940, 0.026, gold), tabard(False), hem(False, gold), paint(ball((0, 1.24, -0.205), (0.060, 0.070, 0.014), detail=2), gold), paint(ball((0, 1.24, -0.218), (0.028, 0.034, 0.012), detail=2), red)]
+for s in (-1, 1):
+    lordly += shoulder(s, gold, bronze, 0.135, 3)
+part('tenue_seigneur', lordly)
+part('tenue_musicien', [around(0.872, 0.935, 0.018, gold), cape(0.86, 0.14, sage), paint(band([[1.400, 0.290, 0.180, 0, 0.008], [1.452, 0.215, 0.150, 0, 0.010], [1.500, 0.115, 0.108, 0, 0.012]], 24), sage), paint(ball((0.10, 1.40, -0.175), (0.024, 0.024, 0.010), detail=2), gold)])
+part('tenue_patron', [drape([[0.94, s * 0.055, s * 0.175], [1.10, s * 0.050, s * 0.190], [1.30, s * 0.055, s * 0.215], [1.43, s * 0.085, s * 0.170]], leather, 0.012, seg=5) for s in (-1, 1)] +
+     [drape([[0.94, -0.17, 0.17], [1.10, -0.19, 0.19], [1.30, -0.215, 0.215], [1.43, -0.15, 0.15]], leather, 0.012, True), drape([[y, -0.150, 0.150] for y in SKIRT], linen, 0.024),
+      paint(band([[0.72, 0.040, 0.040, 0.232, -0.085], [0.80, 0.036, 0.036, 0.232, -0.085], [0.812, 0.040, 0.040, 0.232, -0.085]], 12), iron)])
+quiver = [paint(fuse([loft([[-0.30, 0.050, 0.044, 0, 0], [0.22, 0.066, 0.058, 0, 0], [0.24, 0.070, 0.062, 0, 0]], 14)], 160, 0.010, 1), leather)]
+quiver += [paint(box((x, 0.34, z), (0.016, 0.055, 0.003), 0.002, (0, x * 9, 0)), plume) for x, z in ((-0.03, 0.01), (0.0, -0.02), (0.03, 0.015), (0.005, 0.03))]
+q = join(quiver, 'carquois')
+q.data.transform(Matrix.Translation(vec((0.05, 1.20, 0.225))) @ Euler((0, 0.45, 0)).to_matrix().to_4x4())
+part('carquois', [q])
+
 total = 0
 for ob in parts:
     ob.data.calc_loop_triangles()

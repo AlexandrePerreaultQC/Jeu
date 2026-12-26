@@ -28,7 +28,9 @@ void fragment() {
 			vec2 p = vec2(at.x / MOTIF_AREA.x * sign(at.z), (at.y - MOTIF_AREA.y) / (MOTIF_AREA.z - MOTIF_AREA.y));
 			tint = mix(tint, tints[TRIM], texture(motif, vec2(p.x * 0.5 + 0.5, 1.0 - p.y)).r);
 		}
-		color *= 2.0 * tint;
+		// Teinture végétale : un peu rabattue, jamais fluo.
+		tint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, 0.84);
+		color *= 1.85 * tint;
 	}
 	if (!OUTPUT_IS_SRGB) {
 		color = pow(max(color, vec3(0.0)), vec3(2.2));

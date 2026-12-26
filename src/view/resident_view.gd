@@ -8,6 +8,14 @@ const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const STRAW := Color(0.88, 0.74, 0.40)
 const HAIR := Color(0.27, 0.17, 0.10)
 const FUR := Color(0.88, 0.84, 0.76)
+## Tenue de métier de chaque sorte d'habitant (body_parts.gd) ; sans entrée : la tunique seule.
+const TRADES := {
+	"farmer": "tenue_fermier", "villager": "tenue_villageois", "burgher": "tenue_bourgeois",
+	"pauper": "tenue_pauvre", "merchant": "tenue_marchand", "pedlar": "tenue_colporteur",
+	"militia": "tenue_milice", "soldier": "tenue_soldat", "castle_guard": "tenue_garde",
+	"bandit": "tenue_bandit", "bandit_chief": "tenue_chef", "lord": "tenue_seigneur",
+	"musician": "tenue_musicien", "patron": "tenue_patron",
+}
 ## Coiffures du catalogue : la tête (body_parts.gd) et ce qu'elle porte.
 const HATS := {
 	"none": ["tete_barbe", ""], "straw": ["tete_nue", "chapeau_paille"], "kettle": ["tete", "chapel"],
@@ -38,7 +46,6 @@ var _gaze := Vector3.ZERO
 var _gaze_left := 0.0
 var _turn := 0.0            ## écart actuel du corps au cap
 var _head_turn := 0.0
-var _extras: MeshInstance3D  ## tablier, baudrier, hotte… par-dessus le corps
 var _lift := 0.0            ## debout sur une estrade
 var _sleeping := false      ## couché sur le dos
 
@@ -54,13 +61,9 @@ func setup(info: Dictionary) -> void:
 	_variant = tunic * hats.size() + hat
 	_hat = hats[hat]
 	_quiver = Catalog.RANGED.has(info.get("weapon", ""))
-	_extras = MeshInstance3D.new()
-	_extras.visibility_range_end = DETAIL
 	var dressed := info.duplicate()
 	dressed["tunic"] = tunics[tunic]
 	super.setup(dressed)
-	_torso.add_child(_extras)
-	_meshes.append(_extras)
 	add_child(_marks)
 	anim.slow_windup = Catalog.KINDS[_kind].get("swing", {}).get("windup", 0.0)
 	scale = Vector3.ONE * float(Catalog.KINDS[_kind].look.get("scale", 1.0))
@@ -163,7 +166,6 @@ func play_death() -> void:
 func _set_armor(level: int) -> void:
 	armor = level
 	_rig.wear(level, boots)
-	_extras.mesh = _dress("extras", _add_extras)
 	_far.mesh = _dress("far", func(mb: MeshBuilder) -> void:
 		_add_outfit(mb, level)
 		_add_face(mb)
@@ -174,7 +176,12 @@ func _set_armor(level: int) -> void:
 
 func _kit() -> Dictionary:
 	var worn: Array = HATS[_hat]
-	return {"torso": "torse_nu", "torso_armored": "torse_nu", "head": worn[0], "head_armored": worn[0], "hat": worn[1]}
+	var extras: Array[String] = []
+	if TRADES.has(_kind):
+		extras.append(TRADES[_kind])
+	if _quiver:
+		extras.append("carquois")
+	return {"torso": "torse_nu", "torso_armored": "torse_nu", "head": worn[0], "head_armored": worn[0], "hat": worn[1], "extras": extras}
 
 
 func _dress(part: String, fill: Callable) -> ArrayMesh:
@@ -182,10 +189,7 @@ func _dress(part: String, fill: Callable) -> ArrayMesh:
 	if not _cache.has(key):
 		var mb := MeshBuilder.new()
 		fill.call(mb)
-		if mb.is_empty():
-			_cache[key] = null
-		else:
-			_keep(key, mb)
+		_keep(key, mb)
 	return _cache[key]
 
 
@@ -194,6 +198,7 @@ func _add_outfit(mb: MeshBuilder, level: int) -> void:
 	_add_extras(mb)
 
 
+## Tenue de métier de la silhouette lointaine ; de près : TRADES.
 func _add_extras(mb: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
 	if _quiver: # carquois de cuir en biais, empennages clairs
