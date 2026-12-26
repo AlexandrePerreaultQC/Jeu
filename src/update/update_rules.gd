@@ -2,7 +2,7 @@ extends RefCounted
 ## Mise à jour automatique (docs/mise-a-jour.md) : où regarder et à qui se fier. Aucun nœud.
 
 ## Adresse de l'annonce, sur le site du jeu. Vide : le jeu ne regarde nulle part.
-const FEED_URL := "https://alexandreperreaultqc.github.io/Jeu/annonce.json"
+const FEED_URL := "https://brume-nordique.github.io/annonce.json"
 ## Clé publique (PEM) de celui qui publie. Sans elle, aucune mise à jour n'est acceptée.
 const PUBLIC_KEY := """-----BEGIN PUBLIC KEY-----
 MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArL4gVu3rtoxRO53FC2xe
