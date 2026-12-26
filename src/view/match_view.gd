@@ -39,6 +39,7 @@ var _data: IslandData
 var _client: MatchClient
 var _player: Node3D
 var _fighters := {}  ## id -> FighterView
+var _creatures: CreaturesView
 var _missing := {}   ## id -> secondes d'absence
 var _dead := {}      ## id -> true
 var _reborn := {} ## revenus à l'église, pas encore revus : ils brilleront
@@ -98,6 +99,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	add_child(summit)
 	summit.setup(data, client)
 	var creatures := CreaturesView.new()
+	_creatures = creatures
 	add_child(creatures)
 	creatures.setup(client)
 	speech = SpeechView.new()
@@ -156,6 +158,7 @@ func _sync_fighters(delta: float) -> void:
 		else:
 			var view := FighterView.new()
 			view.delay = _client.view_delay
+			view.seat_of = _creatures.seat_of.bind(id)
 			add_child(view)
 			info = info.duplicate()
 			info["look"] = look
@@ -577,6 +580,9 @@ func _update_horse(kind: String) -> void:
 	if _horse != null:
 		var velocity: Vector3 = _player.velocity
 		_horse.lead(_player.ride_heading, Vector2(velocity.x, velocity.z).length())
+	var motion: BodyMotion = _player.get("motion")
+	if motion != null: # le cavalier suit sa selle
+		motion.seat = _horse.seat() if _horse != null else {}
 
 
 func _update_shield(hold: Node3D) -> void:

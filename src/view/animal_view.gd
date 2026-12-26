@@ -159,6 +159,16 @@ func lead(heading: float, speed: float) -> void:
 	_speed = speed
 
 
+## Ce que fait la selle, pour le cavalier (body_motion.gd, seat) : hauteur (m), tangage et
+## roulis (rad), tour de pattes, allure, 0 à 1 selon qu'elle avance.
+func seat() -> Dictionary:
+	var m := _motion
+	if m == null or m.dead >= 0.0:
+		return {}
+	return {"rise": m.body_at.y, "pitch": m.body_turn.x, "roll": m.body_turn.z, "phase": m.phase,
+			"pace": m.pace, "moving": m.moving}
+
+
 func play_attack(_weapon: String) -> void:
 	_bite = 0.0
 	if _motion != null:

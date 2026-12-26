@@ -41,6 +41,7 @@ var anim := CombatAnim.new()
 var dying := false
 var crouched := false
 
+var seat_of := Callable() ## donne ce que fait sa selle (creatures_view.gd, seat_of)
 var _saddle := 0.0        ## hauteur de la selle, 0 à pied
 var _mount_heading := 0.0 ## où regarde la monture : les jambes du cavalier la suivent
 var _tunic := Color.WHITE
@@ -379,6 +380,7 @@ func _read_motion(delta: float) -> Dictionary:
 	_last_turn = rotation.y
 	# Au-delà de dix fois le seuil, c'est un déplacement d'un coup, pas une chute.
 	var limit := float(BodyMotion.LAND.fall)
+	_motion.seat = seat_of.call() if _saddle > 0.0 and seat_of.is_valid() else {}
 	return {"velocity": Basis(Vector3.UP, -rotation.y) * _way * _speed, "turn": turn,
 			"airborne": absf(fall) > float(BodyMotion.AIR.speed) and absf(fall) < limit * 10.0,
 			"fall": fall if fall < limit * 10.0 else 0.0, "crouched": crouched, "mounted": _saddle > 0.0,

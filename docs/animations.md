@@ -95,3 +95,14 @@ buste plie à la taille (`WAIST`). Un geste qui se tasse (`dip`) devient une fen
 sa propre vue.
 
 Planches : `--scene=betes` (`--armes=wolf,bear` pour choisir) et `--scene=boss`.
+
+## En selle
+
+Le cavalier suit sa monture : `animal_view.gd` dit ce que fait la selle (`seat()` : hauteur,
+tangage, roulis, tour de pattes, allure) et `body_motion.gd` (`_ride`) pose le bassin, le buste
+et les mains dessus. Les réglages sont dans `RIDE`, une entrée par allure de `GAITS` : de
+combien il se lève de la selle (`post`), se penche (`lean`), bascule (`rock`), suit l'encolure
+des mains (`give`). Les pieds restent aux étriers : `body_rig.gd` (`_pose_rider_leg`) plie la
+jambe selon la hauteur du bassin. Le lien se fait par `seat_of` (`creatures_view.gd` pour les
+autres cavaliers, `match_view.gd` pour le joueur) ; sans lui, l'allure est devinée à la vitesse
+(`RIDE_GUESS`). Planche : `--scene=cavalier`.
