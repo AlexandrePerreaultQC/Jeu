@@ -2,6 +2,7 @@ extends RefCounted
 ## Les animaux et les habitants d'une partie : placement, recherche, crimes et morts.
 ## MatchSim les fait agir ; creature_director.gd décide pour eux.
 
+const BossWake := preload("res://src/creatures/boss_wake.gd")
 const Stats := preload("res://src/game/stats.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const IslandData := preload("res://src/world/island_data.gd")
@@ -70,6 +71,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_garrison(sim)
 	_place_crews(sim)
 	_place_bosses(sim)
+	for c in casters:
+		BossWake.start(sim, c)
 	_place_taverns(sim)
 	# En dernier et avec leur propre hasard : les autres gardent numéros et places.
 	var kept := rng.state
@@ -396,6 +399,8 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 				_infos[c.id]["crouch"] = true
 			if c.stats.get("boss", false):
 				_infos[c.id]["health"] = c.hp / float(c.stats.hp)
+				if BossWake.busy(c):
+					_infos[c.id]["wake"] = BossWake.progress(_sim.get_ref(), c)
 		out.append(_infos[c.id])
 	return out
 
@@ -409,6 +414,15 @@ func _enter(c: Creature) -> void:
 	if not _cells.has(c.cell):
 		_cells[c.cell] = []
 	_cells[c.cell].append(c)
+
+
+## Absent (boss_wake.gd) : personne ne le voit ni ne le touche, jusqu'à « show ».
+func hide(c: Creature) -> void:
+	_cells.get(c.cell, []).erase(c)
+
+
+func show(c: Creature) -> void:
+	_enter(c)
 
 
 ## Pose une créature ailleurs, sans marcher : seulement quand personne ne peut le voir.

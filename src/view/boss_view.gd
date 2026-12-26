@@ -11,6 +11,7 @@ const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const Gestures := preload("res://src/view/boss_gestures.gd")
 const BossMotion := preload("res://src/view/boss_motion.gd")
 const WindedMark := preload("res://src/view/winded_mark.gd")
+const WakeMarks := preload("res://src/view/wake_marks.gd")
 
 ## model : début du nom de ses pièces (monstres.py) ; size : facteur de taille ; arm : [écart à l'axe, hauteur de l'épaule] ; hip : [écart, hauteur].
 const SHAPES := {
@@ -64,6 +65,8 @@ var _dash_from := Vector3.ZERO
 var _dusted := 0.0           ## mètres déjà semés de poussière
 var _marks := ZoneMarks.new() ## les zones annoncées, au sol
 var _winded := WindedMark.new()
+var _wake := 1.0 ## part faite de son lever : 0 endormi, 1 debout (boss_wake.gd)
+var _wake_marks := WakeMarks.new()
 
 
 func setup(info: Dictionary) -> void:
@@ -78,6 +81,8 @@ func setup(info: Dictionary) -> void:
 	var tall := float(Catalog.KINDS[_kind].tall)
 	_winded.setup(Vector3(0, tall * 0.66, -0.3 * float(_shape.size)), tall + 1.4, float(_shape.size))
 	add_child(_winded)
+	_wake_marks.setup(Catalog.KINDS[_kind].get("sleep", {}).get("how", ""), tall)
+	add_child(_wake_marks)
 	apply(info)
 
 
@@ -85,6 +90,9 @@ func apply(info: Dictionary) -> void:
 	if dying:
 		return
 	_speed = info.get("speed", 0.0)
+	_wake = info.get("wake", 1.0)
+	_wake_marks.show_wake(_wake)
+	_bar.visible = _wake >= 1.0
 	var pos: Vector3 = info.get("pos", _to)
 	if _dash_due > 0.0 and pos.distance_to(_to) > DASH_MIN:
 		_dash_due = 0.0
@@ -192,6 +200,9 @@ func _process(delta: float) -> void:
 		if _dead > DEATH_SECONDS:
 			queue_free()
 		return
+	if _wake < 1.0:
+		_sleep(delta)
+		return
 	_dash_due = maxf(_dash_due - delta, 0.0)
 	if charging():
 		_rush(delta)
@@ -264,6 +275,32 @@ func _stand(turn: Vector3, dip: float) -> void:
 		_legs[k].position = hip
 		_legs[k].rotation = Vector3(pitch, turn.y * HIP_TWIST, out)
 		_legs[k].scale = Vector3.ONE * size
+
+
+## Pas encore debout : couché sur le dos, sous terre, ou en train d'apparaître.
+func _sleep(delta: float) -> void:
+	position = _to
+	rotation.y = _turn
+	_wake_marks.advance(delta)
+	var up := smoothstep(0.0, 1.0, _wake)
+	var size := float(_shape.size)
+	var how: String = Catalog.KINDS[_kind].sleep.how
+	_rig.scale = Vector3.ONE * size
+	_rig.rotation = Vector3.ZERO
+	_rig.position = Vector3.ZERO
+	match how:
+		"lying": # sur le dos, la poitrine qui se soulève
+			_rig.rotation.x = PI * 0.5 * (1.0 - up)
+			_rig.position.y = 0.45 * size * (1.0 - up)
+			_rig.scale.z = size * (1.0 + 0.05 * sin(_wake_marks.time * 1.6) * (1.0 - up))
+		"buried":
+			_rig.position.y = -float(Catalog.KINDS[_kind].tall) * (1.0 - up)
+		"vanished":
+			_rig.scale = Vector3(size * up, size * (0.3 + 0.7 * up), size * up)
+			_rig.rotation.y = TAU * (1.0 - up)
+	for k in 2:
+		_arms[k].rotation = Vector3(0.0, 0.0, (0.5 if k == 0 else -0.5) * (1.0 - up))
+		_legs[k].transform = _rig.transform * Transform3D(Basis.IDENTITY, _hips[k])
 
 
 ## Sa mort : les genoux lâchent, puis il bascule et s'étale, les jambes suivant le corps.

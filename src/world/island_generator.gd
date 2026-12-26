@@ -1487,7 +1487,7 @@ func _clear_late_places() -> void:
 
 func _mark_blocked() -> void:
 	for b in d.buildings:
-		if b.kind == "field":
+		if b.kind == "field" or PlaceCatalog.PROPS.get(b.kind, {}).get("flat", false):
 			continue
 		if b.kind == "castle_keep":
 			_mark_hall()

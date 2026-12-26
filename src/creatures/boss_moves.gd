@@ -5,6 +5,7 @@ extends RefCounted
 const Catalog := preload("res://src/creatures/boss_catalog.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
+const BossWake := preload("res://src/creatures/boss_wake.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 
 const CHEST := 1.0
@@ -37,7 +38,9 @@ static func step(sim: RefCounted) -> void:
 		if not c.alive:
 			continue
 		var m: Dictionary = c.boss
-		if m.has("cast"):
+		if BossWake.busy(c):
+			BossWake.step(sim, c)
+		elif m.has("cast"):
 			if sim.time >= float(m.cast.at) - 0.001:
 				var done: Dictionary = m.cast
 				m.erase("cast")
@@ -93,20 +96,25 @@ static func _start(sim: RefCounted, c: RefCounted, key: String, locked := Vector
 
 ## L'attaque enchaînée, contre le même adversaire. Faux : aucune cette fois.
 static func _chain(sim: RefCounted, c: RefCounted, done: Dictionary) -> bool:
-	var next := follow_up(Catalog.MOVES[done.key].get("then", ""), sim.population.rng.randf())
+	var next := follow_up(Catalog.MOVES[done.key].get("then", ""), sim.population.rng.randf(),
+			c.boss.get("seen", {}))
 	if next == "":
 		return false
 	_start(sim, c, next, done.dir if Catalog.MOVES[next].has("chain") else Vector2.ZERO)
 	return c.boss.has("cast")
 
 
-## « then » : un nom, ou {nom: chance}. roll : tirage de 0 à 1.
-static func follow_up(then: Variant, roll: float) -> String:
+## « then » : un nom, ou {nom: chance}. roll : tirage de 0 à 1. seen : les attaques déjà
+## montrées ; quand il enchaîne, il préfère une qu'on n'a pas encore vue.
+static func follow_up(then: Variant, roll: float, seen := {}) -> String:
 	if then is String:
 		return then
 	for key: String in then:
 		roll -= float(then[key])
 		if roll < 0.0:
+			for other: String in then:
+				if not seen.has(other):
+					return other
 			return key
 	return ""
 

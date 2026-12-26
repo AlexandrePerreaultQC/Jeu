@@ -10,6 +10,7 @@ const MOSS := Color(0.27, 0.34, 0.20, Surface.RAW_ROCK)
 const STONE := Color(0.55, 0.55, 0.58, Surface.RAW_ROCK)
 const RUIN := Color(0.42, 0.40, 0.42, Surface.RAW_ROCK)
 const RUNE := Color(0.45, 0.85, 1.0)
+const DIRT := Color(0.30, 0.22, 0.14)
 const BONE := Color(0.82, 0.79, 0.68)
 const RUST := Color(0.36, 0.27, 0.22)
 const DEADWOOD := Color(0.33, 0.28, 0.23)
@@ -64,6 +65,10 @@ static func build(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3
 				_block(mb, xf, rng, Vector3(x, -0.5, -h.z), Vector3(x + w, size.y * rng.randf_range(0.6, 1.0), h.z),
 						RUIN.darkened(rng.randf_range(0.0, 0.2)))
 				x += w
+		"mound": # la terre remuée d'une tombe
+			_block(mb, xf, rng, Vector3(-h.x, -0.2, -h.z), Vector3(h.x, size.y * 0.6, h.z), DIRT)
+			_block(mb, xf, rng, Vector3(-h.x * 0.65, size.y * 0.6, -h.z * 0.8), Vector3(h.x * 0.65, size.y, h.z * 0.8),
+					DIRT.darkened(0.15))
 		"bones": # ossements épars : quelques os et parfois un crâne
 			for k in 5:
 				var turned := xf * Transform3D(Basis(Vector3.UP, rng.randf() * TAU),

@@ -29,7 +29,6 @@ const LAIRS := {
 					{"kind": "bones", "count": 22, "from": 40.0, "to": 100.0, "arc": 80.0, "size": Vector3(1.6, 0.5, 1.6)},
 					{"kind": "deadtree", "count": 9, "from": 55.0, "to": 100.0, "arc": 110.0, "size": Vector3(1.0, 5.0, 1.0)},
 					{"kind": "cart", "count": 2, "from": 55.0, "to": 90.0, "arc": 50.0, "size": Vector3(2.6, 1.2, 1.4)},
-					{"kind": "boulder", "count": 8, "from": 60.0, "to": 95.0, "size": Vector3(1.6, 1.4, 1.6)},
 				]},
 		# La montagne creusée (massif.gd relève le terrain, cave_mesh.gd pose la voûte). Rayons
 		# depuis le milieu de la salle : floor, sol plat ; rim, haut de la paroi ; crest, bord
@@ -58,7 +57,7 @@ const LAIRS := {
 				"ragged": {"in": 1.0, "out": 5.0, "shift": 0.4, "scale": [0.4, 1.35], "missing": 0.2}},
 		"around": {"ground": Color(0.30, 0.27, 0.34), "strength": 0.85, "near": 14.0, "far": 62.0,
 				"core": 1.0, "dead": 0.45, "clues": [
-					{"kind": "menhir", "count": 9, "from": 25.0, "to": 58.0, "size": Vector3(1.0, 1.6, 0.8)},
+					{"kind": "menhir", "count": 9, "from": 25.0, "to": 58.0, "size": Vector3(1.0, 2.4, 0.8)},
 					{"kind": "bones", "count": 12, "from": 15.0, "to": 45.0, "size": Vector3(1.3, 0.4, 1.3)},
 					{"kind": "deadtree", "count": 8, "from": 23.0, "to": 55.0, "size": Vector3(1.0, 4.5, 1.0)},
 				]},
@@ -69,16 +68,17 @@ const LAIRS := {
 	"cursed_field": {
 		"name": "Champ du chevalier maudit", "boss": "cursed_knight", "zone": [0.25, 0.65], "radius": 19.0,
 		"ring": {"kind": "ruinwall", "count": 16, "size": Vector3(5.6, 2.8, 1.2), "gaps": [0, 4, 9, 13],
-				"ragged": {"in": 0.5, "out": 6.0, "shift": 0.45, "scale": [0.3, 1.2], "missing": 0.35}},
+				"ragged": {"in": 0.5, "out": 6.0, "shift": 0.45, "scale": [0.8, 1.2], "missing": 0.35}},
 		"around": {"ground": Color(0.38, 0.30, 0.17), "strength": 0.9, "near": 16.0, "far": 66.0,
 				"core": 1.0, "dead": 0.35, "clues": [
 					{"kind": "relic", "count": 22, "from": 12.0, "to": 55.0, "size": Vector3(0.6, 1.5, 0.6)},
-					{"kind": "grave", "count": 10, "from": 23.0, "to": 55.0, "size": Vector3(1.1, 1.5, 0.5)},
+					{"kind": "grave", "count": 10, "from": 23.0, "to": 55.0, "size": Vector3(1.1, 2.2, 0.5)},
 					{"kind": "bones", "count": 10, "from": 14.0, "to": 45.0, "size": Vector3(1.4, 0.4, 1.4)},
-					{"kind": "ruinwall", "count": 5, "from": 28.0, "to": 55.0, "size": Vector3(3.6, 1.2, 0.8)},
+					{"kind": "ruinwall", "count": 5, "from": 28.0, "to": 55.0, "size": Vector3(3.6, 2.4, 0.8)},
 					{"kind": "cart", "count": 2, "from": 24.0, "to": 45.0, "size": Vector3(2.6, 1.2, 1.4)},
 				]},
-		"cover": [["grave", 7.0, 20.0, Vector3(1.4, 2.2, 0.6)], ["grave", 9.5, 100.0, Vector3(1.4, 2.2, 0.6)],
+		"cover": [["mound", 0.0, 0.0, Vector3(1.8, 0.35, 2.8)], ["grave", 4.5, 180.0, Vector3(1.6, 2.4, 0.6)],
+				["grave", 7.0, 20.0, Vector3(1.4, 2.2, 0.6)], ["grave", 9.5, 100.0, Vector3(1.4, 2.2, 0.6)],
 				["grave", 7.0, 170.0, Vector3(1.4, 2.2, 0.6)], ["grave", 9.5, 250.0, Vector3(1.4, 2.2, 0.6)],
 				["grave", 7.5, 320.0, Vector3(1.4, 2.2, 0.6)]],
 		"outer": [],
