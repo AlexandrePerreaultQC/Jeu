@@ -140,7 +140,7 @@ func _message(from: int, msg: Dictionary) -> void:
 		"join":
 			var code: Variant = msg.get("code")
 			if typeof(code) == TYPE_STRING:
-				_join_group(from, (code as String).strip_edges().to_upper())
+				_join_group(from, (code as String).strip_edges().to_upper(), msg.get("back") == true)
 		"leave":
 			if client.room == null or client.room.state == State.WAITING:
 				_leave_room(from)
@@ -231,6 +231,11 @@ func _note(peer: int, why: String) -> void:
 	_put(peer, {"k": "note", "why": why})
 
 
+static func _is_code(code: String) -> bool:
+	return code.length() == FinderRules.CODE_LENGTH \
+			and range(code.length()).all(func(i: int) -> bool: return code[i] in FinderRules.CODE_LETTERS)
+
+
 ## Les pairs qui jouent ensemble : le groupe, ou soi seul. Le premier est le chef.
 func _party(peer: int) -> Array:
 	var code: String = clients[peer].group
@@ -259,7 +264,9 @@ func _create_group(peer: int) -> void:
 	clients[peer].dirty = true
 
 
-func _join_group(peer: int, code: String) -> void:
+## back : retour après une mise à jour ; le groupe disparu avec ses membres est recréé sous le
+## même code. Ce code manqué compte comme un faux : on ne peut pas en sonder à volonté.
+func _join_group(peer: int, code: String, back := false) -> void:
 	if _busy(peer):
 		return
 	var address: String = clients[peer].address
@@ -273,7 +280,13 @@ func _join_group(peer: int, code: String) -> void:
 		seen.count += 1
 		seen.until = _now + NetRules.BLOCK_MS
 		_bad[address] = seen
-		_note(peer, "no_group")
+		if back and _is_code(code):
+			_leave_group(peer)
+			groups[code] = {"code": code, "peers": [peer]}
+			clients[peer].group = code
+			clients[peer].dirty = true
+		else:
+			_note(peer, "no_group")
 		return
 	var group: Dictionary = groups[code]
 	if clients[peer].group == code:

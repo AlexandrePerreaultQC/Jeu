@@ -3,12 +3,22 @@ extends "res://tests/run_tests.gd"
 ## godot --headless --path . -s tests/update_test.gd
 
 const Feed := preload("res://src/update/update_feed.gd")
+const Boot := preload("res://src/boot/boot.gd")
+const Version := preload("res://src/update/version.gd")
+const Resume := preload("res://src/update/resume.gd")
+const FinderServer := preload("res://src/net/finder_server.gd")
 const Updater := preload("res://src/update/updater.gd")
 const UpdatePanel := preload("res://src/ui/update_panel.gd")
 
 const FOLDER := "user://essai_maj"
 const PORT := 47811
 const NEW := "LE NOUVEAU JEU"
+
+## Sans réseau : les notes du serveur ne partent nulle part.
+class Quiet extends FinderServer:
+	func _put(_peer_id: int, _msg: Dictionary) -> void:
+		pass
+
 
 var _key: CryptoKey
 var _public := ""
@@ -33,11 +43,14 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(FOLDER)
 	_test_versions()
 	_test_feed()
+	_test_boot()
+	_test_rejoin()
 	var idle := Updater.new()
 	_expect(not idle.usable(), "active sans adresse ni clé")
 	idle.free()
 	_expect(_server.listen(PORT, "127.0.0.1") == OK, "port d'essai pris")
 	await _test_install()
+	await _test_data()
 	_server.stop()
 	_clean()
 	_expect(_errors.count == 0, "%d erreur(s) de script ou du moteur" % _errors.count)
@@ -50,11 +63,13 @@ func _expect(ok: bool, what: String) -> void:
 		_fail(what)
 
 
-func _clean() -> void:
-	if DirAccess.dir_exists_absolute(FOLDER):
-		for name in DirAccess.get_files_at(FOLDER):
-			DirAccess.remove_absolute(FOLDER.path_join(name))
-		DirAccess.remove_absolute(FOLDER)
+func _clean(folder := FOLDER) -> void:
+	if DirAccess.dir_exists_absolute(folder):
+		for sub in DirAccess.get_directories_at(folder):
+			_clean(folder.path_join(sub))
+		for name in DirAccess.get_files_at(folder):
+			DirAccess.remove_absolute(folder.path_join(name))
+		DirAccess.remove_absolute(folder)
 
 
 func _test_versions() -> void:
@@ -184,3 +199,138 @@ func _serve(done: Callable) -> void:
 					"200 OK" if _files.has(path) else "404 Not Found", body.size()]).to_utf8_buffer() + body)
 			peer.disconnect_from_host()
 		await process_frame
+
+
+## Une annonce avec pack de données, telle que sign_release.gd l'écrit.
+func _data_announce(version: String, pack: PackedByteArray, url := "https://exemple.invalid/d.pck",
+		key := "") -> PackedByteArray:
+	return JSON.stringify({"version": version, "notes": "Neuf", "packages": {"Windows": {
+			"url": "https://exemple.invalid/jeu.zip", "size": 10, "sha256": "a".repeat(64), "file": "jeu.exe",
+			"data": {"url": url, "size": pack.size(), "sha256": Feed.digest(pack).hex_encode(),
+			"program": Boot.program_key() if key == "" else key}}}}).to_utf8_buffer()
+
+
+func _stored(folder: String, version: String, content := "PACK", key := "") -> void:
+	var pack := content.to_utf8_buffer()
+	var raw := _data_announce(version, pack, "https://exemple.invalid/d.pck", key)
+	_expect(Boot.store(folder, version, pack, raw, _sign(raw)), "pack non rangé")
+
+
+## Le choix du démarreur : signé, intact, plus récent, pour ce programme, et pas déjà fautif.
+func _test_boot() -> void:
+	_expect(Version.VERSION == ProjectSettings.get_setting("application/config/version"),
+			"src/update/version.gd et project.godot ne disent pas la même version")
+	_expect(not FileAccess.get_file_as_string("res://src/boot/boot.gd").contains("preload(\"res://"),
+			"le démarreur précharge un script du jeu")
+	var folder := FOLDER + "/demarreur"
+	var key := Boot.program_key()
+	var pick := func(base: String) -> String: return Boot.pick(folder, _public, base, key)
+	_stored(folder, "0.2.0")
+	_stored(folder, "0.3.0")
+	_expect(pick.call("0.1.0") == "0.3.0", "le pack le plus récent n'est pas choisi")
+	_expect(pick.call("0.3.0") == "" and pick.call("0.4.0") == "", "retour en arrière")
+	FileAccess.open(folder + "/0.3.0.pck", FileAccess.WRITE).store_string("PACX")
+	_expect(pick.call("0.1.0") == "0.2.0", "pack modifié monté")
+	_stored(folder, "0.3.0")
+	var other := _data_announce("0.3.0", "PACK".to_utf8_buffer())
+	FileAccess.open(folder + "/0.3.0.sig", FileAccess.WRITE).store_buffer(
+			_sign(other, Crypto.new().generate_rsa(2048)))
+	_expect(pick.call("0.1.0") == "0.2.0", "annonce d'un autre signataire acceptée")
+	_stored(folder, "0.3.0", "PACK", "9.9.9/1")
+	_expect(pick.call("0.1.0") == "0.2.0", "pack d'un autre programme monté")
+	for part: String in [".json", ".sig", ".pck"]: # une vieille annonce renommée
+		DirAccess.copy_absolute(folder + "/0.2.0" + part, folder + "/0.8.0" + part)
+	_expect(pick.call("0.1.0") == "0.2.0", "version renommée acceptée")
+	# Un démarrage jamais confirmé : la base revient, et ce pack n'est plus repris.
+	_clean(folder)
+	_stored(folder, "0.2.0", "pas un pack")
+	_expect(Boot.mount(folder, _public, "0.1.0", key) == "", "pack illisible monté")
+	_expect(not FileAccess.file_exists(folder + "/essai"), "essai laissé sans montage")
+	var packer := PCKPacker.new()
+	packer.pck_start(FOLDER + "/vrai.pck")
+	FileAccess.open(FOLDER + "/temoin.txt", FileAccess.WRITE).store_string("monté")
+	packer.add_file("res://essai_maj_temoin.txt", FOLDER + "/temoin.txt")
+	packer.flush()
+	var pack := FileAccess.get_file_as_bytes(FOLDER + "/vrai.pck")
+	var raw := _data_announce("0.2.0", pack)
+	Boot.store(folder, "0.2.0", pack, raw, _sign(raw))
+	_expect(Boot.mount(folder, _public, "0.1.0", key) == "0.2.0"
+			and FileAccess.get_file_as_string("res://essai_maj_temoin.txt") == "monté", "pack non monté")
+	Boot.confirm(folder)
+	_expect(Boot.mount(folder, _public, "0.1.0", key) == "0.2.0", "pack confirmé abandonné")
+	_expect(Boot.mount(folder, _public, "0.1.0", key) == "", "pack fautif remonté")
+	_expect(Boot.bad(folder) == "0.2.0" and not FileAccess.file_exists(folder + "/0.2.0.pck"),
+			"pack fautif gardé")
+	_stored(folder, "0.2.0")
+	_expect(pick.call("0.1.0") == "", "version fautive reprise")
+	_stored(folder, "0.2.1")
+	_expect(pick.call("0.1.0") == "0.2.1", "le correctif d'une version fautive est refusé")
+
+
+## Retour au groupe après un redémarrage : recréé sous le même code, sans permettre de sonder.
+func _test_rejoin() -> void:
+	var server := Quiet.new()
+	for id: int in [1, 2, 3]:
+		server.clients[id] = {"address": "a%d" % id, "group": "", "room": null, "searching": false,
+				"dirty": false}
+	server._message(1, {"k": "join", "code": "ABCDEF", "back": true})
+	server._message(2, {"k": "join", "code": "ABCDEF", "back": true})
+	_expect(server.groups.get("ABCDEF", {}).get("peers") == [1, 2], "groupe non retrouvé")
+	server._message(3, {"k": "join", "code": "O0O0O0", "back": true})
+	_expect(server.clients[3].group == "" and server._bad["a3"].count == 1, "code impossible créé")
+	for i in 20:
+		server._message(3, {"k": "join", "code": "BBBB%s%s" % ["ABCDEFGHJKLMNPQRSTUV"[i], "A"], "back": true})
+		server._message(3, {"k": "leave"})
+	_expect(server._bad["a3"].count == 10, "codes manqués non comptés")
+	var path := FOLDER + "/reprise.json"
+	Resume.save({"screen": "finder", "group": "ABCDEF"}, path)
+	_expect(Resume.take(path).get("group") == "ABCDEF" and Resume.take(path).is_empty(), "reprise")
+
+
+## Le pack seul : pris d'office, rangé sous user://, sans toucher au programme.
+func _test_data() -> void:
+	var pack := "LES NOUVELLES DONNEES".to_utf8_buffer()
+	_files["/d.pck"] = pack
+	var raw := _data_announce("0.2.0", pack)
+	_files["/annonce.json"] = raw
+	_files["/annonce.json.sig"] = _sign(raw)
+	var read := Feed.read(raw, _sign(raw), _public, "0.1.0", "Windows")
+	_expect(read.data.get("program") == Boot.program_key() and read.url.ends_with("jeu.zip"),
+			"annonce à pack mal lue")
+	var program := FOLDER + "/jeu"
+	FileAccess.open(program, FileAccess.WRITE).store_string("l'ancien")
+	var updater := Updater.new()
+	updater.program = program
+	updater.store = FOLDER + "/maj"
+	updater.public_key = _public
+	updater.system = "Windows"
+	updater.version = "0.1.0"
+	updater.feed_url = "http://127.0.0.1:%d/annonce.json" % PORT
+	updater.finished.connect(func(problem: String) -> void: _problems.append(problem))
+	root.add_child(updater)
+	updater.look()
+	await _serve(func() -> bool: return not updater.update.is_empty())
+	_expect(updater.data_only(), "pack non reconnu")
+	updater.update.data.url = "http://127.0.0.1:%d/d.pck" % PORT # l'annonce exige https
+	updater.update.data.sha256 = "0".repeat(64)
+	await _install(updater)
+	_expect(_problems.back() == Updater.BROKEN and not updater.ready_data
+			and not DirAccess.dir_exists_absolute(updater.store), "pack faux rangé")
+	updater.update.data.sha256 = Feed.digest(pack).hex_encode()
+	await _install(updater)
+	_expect(_problems.back() == "" and updater.ready_data, "pack non pris : %s" % _problems.back())
+	_expect(Boot.pick(updater.store, _public, "0.1.0", Boot.program_key()) == "0.2.0",
+			"le démarreur refuse le pack rangé")
+	_expect(FileAccess.get_file_as_string(program) == "l'ancien"
+			and not FileAccess.file_exists(program + ".nouveau"), "programme touché")
+	# Un autre programme (Godot changé) : il faut tout télécharger, avec le oui du joueur.
+	updater.ready_data = false
+	updater.program_key = "9.9.9/1"
+	_expect(not updater.data_only(), "pack proposé à un programme qui ne peut le monter")
+	updater.program_key = Boot.program_key()
+	Boot._write(updater.store + "/mauvais", "0.2.0")
+	updater.update = {}
+	updater.look()
+	await _serve(func() -> bool: return not updater._looking)
+	_expect(updater.update.is_empty(), "pack fautif reproposé")
+	updater.free()

@@ -4,7 +4,8 @@ config_version=5
 
 config/name="Battle royale sur l'île"
 config/version="0.4.0"
-run/main_scene="res://src/main.tscn"
+config/program=1
+run/main_scene="res://src/boot/boot.tscn"
 run/main_scene.serveur="res://src/net/finder_main.tscn"
 run/flush_stdout_on_print.serveur=true
 run/main_scene.essai_boss="res://boss_lab/boss_lab.tscn"

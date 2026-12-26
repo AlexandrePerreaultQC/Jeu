@@ -1,14 +1,36 @@
 # Mise à jour automatique
 
-À l'écran de départ, le jeu exporté lit `annonce.json` sur le site. Si une version plus
-récente y est annoncée et bien signée, il la propose ; au oui du joueur, il la télécharge,
-la vérifie, remplace son propre fichier et redémarre. Sans réseau, rien ne se passe.
-« Plus tard » laisse jouer seul ; pour jouer en ligne, la mise à jour est redemandée
-(`_must_update()` dans `src/main.gd`).
+Le jeu exporté lit `annonce.json` sur le site au lancement, puis toutes les 10 minutes. Sans
+réseau, rien ne se passe. Il y a deux sortes de mises à jour.
+
+- **Données seules (le cas normal)** : un pack `.pck` (environ 15 Mo aujourd'hui), pris
+  d'office en arrière-plan, rangé sous `user://maj`. Rien n'est touché à côté du programme.
+  Appliqué par un redémarrage de quelques secondes : tout de suite à l'écran de départ, sinon
+  à la fin de la partie (hors ligne : en lançant la suivante ; serveur de recherche : de
+  retour à l'accueil, avec le même serveur et le même groupe). Dans la salle d'un hôte, on
+  attend d'en être sorti : redémarrer l'hôte changerait son code.
+- **Programme entier** : quand la version de Godot ou `config/program` change. Proposé à
+  l'écran de départ, avec le oui du joueur, comme avant : il remplace son fichier et
+  redémarre. « Plus tard » laisse jouer seul ; en ligne, il est redemandé.
+
+## Le démarreur
+
+`src/boot/boot.gd` (scène principale) monte le pack avant tout, sans aucun `preload`. À chaque
+lancement il revérifie signature, version, programme visé, taille et SHA-256. Il ne prend
+jamais un pack plus ancien que le programme. Un pack dont le démarrage n'est pas confirmé
+(`main.gd`, après quelques images) est abandonné au lancement suivant : retour à la version
+de base, et cette version n'est plus reprise (`user://maj/mauvais`) ; publier la suivante.
+
+Un pack ne change ni le démarreur, ni la clé, ni les réglages de `project.godot` (lus avant
+le montage), ni le serveur, à mettre à jour à part.
+
+Le groupe retrouvé : le client redemande son code avec `back` ; si le groupe a disparu avec
+ses membres, le serveur le recrée sous le même code (ce code manqué compte comme un faux).
+Le premier revenu en devient le chef. Un serveur plus ancien : un nouveau groupe est créé.
 
 **Allumée depuis la version 0.2.1** (la 0.2.0 regardait une autre adresse et ne doit pas être
-publiée) : `FEED_URL` (https://brume-nordique.github.io/) et
-`PUBLIC_KEY` sont dans `src/update/update_rules.gd`. Sans annonce en ligne, rien n'est proposé.
+publiée) : l'annonce est sur https://brume-nordique.github.io/.
+`FEED_URL` est dans `src/update/update_rules.gd`, la clé publique dans `src/boot/boot.gd`. Sans annonce en ligne, rien n'est proposé.
 
 Le site et les programmes sont dans un dépôt à part, `brume-nordique/brume-nordique.github.io`,
 publié tel quel par GitHub Pages. Le programme y porte le nom fixe `BattleRoyale-Windows.zip`,
@@ -26,12 +48,18 @@ compte de la personne qui publie. Aucun nom de personne dans ce dépôt, auteur 
 
 ## Publier une version
 
-1. Augmenter `config/version` dans `project.godot`, exporter, mettre `BattleRoyale.exe` dans
-   un zip.
-2. `tools/sign_release.gd` (mode d'emploi en tête) écrit `annonce.json` et `annonce.json.sig`.
-3. Mettre le zip en ligne d'abord, puis les deux fichiers.
+1. Augmenter `config/version` dans `project.godot` **et** `VERSION` dans
+   `src/update/version.gd`. Si Godot, `project.godot` (autre que la version),
+   `export_presets.cfg` ou `src/boot/` ont changé, augmenter aussi `config/program`.
+2. Exporter le programme (`BattleRoyale.exe` dans un zip) et le pack :
+   `godot --headless --export-pack Windows build/donnees-X.Y.Z.pck`.
+3. `tools/sign_release.gd` (mode d'emploi en tête) écrit `annonce.json` et `annonce.json.sig`.
+   `--data` ajoute le pack ; les clients 0.4.0 l'ignorent et prennent le programme entier,
+   une dernière fois, ce qui les fait passer à ce système. Le programme doit donc toujours
+   être en ligne, à la même version.
+4. Mettre en ligne le zip et le pack d'abord, puis les deux fichiers.
 
-Le remplacement renomme le programme en marche en `.ancien`, puis met le nouveau à sa place ;
-`.ancien` est effacé au lancement suivant. Le jeu redémarre aussitôt : ses données sont dans
-le même fichier que lui. **À essayer sous un vrai Windows avant la première publication**
-(l'essai automatique tourne sous Linux). Sur Mac, à faire à la main depuis le site.
+Le remplacement du programme renomme le fichier en marche en `.ancien`, puis met le nouveau à
+sa place ; `.ancien` est effacé au lancement suivant. **À essayer sous un vrai Windows avant
+la première publication**, les deux sortes (essais faits sous Linux). Sur Mac, à faire à la
+main depuis le site.

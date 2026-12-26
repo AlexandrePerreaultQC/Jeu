@@ -5,6 +5,7 @@ extends "res://src/net/room_client.gd"
 const FinderRules := preload("res://src/net/finder_rules.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
+const UpdateRules := preload("res://src/update/update_rules.gd")
 
 var state := ""        ## "" (pas encore reçu), "home", "queued", "room", "starting"
 var code := ""         ## code de mon groupe, "" seul
@@ -15,6 +16,9 @@ var start_in_ms := 0   ## instant du départ au plus tard
 var server_key := ""   ## « adresse:port »
 var changed_print := false
 var remember := true   ## écrire les empreintes (le jeu, pas un test)
+var rejoin := ""       ## code du groupe à retrouver après un redémarrage (mise à jour)
+var _rejoin_at := 0
+var _rejoin_tries := 0
 
 
 static func pins(path := FinderRules.PINS) -> Dictionary:
@@ -48,6 +52,7 @@ static func open(address: String, port: int, name: String, look: String,
 
 func update() -> void:
 	super.update()
+	_try_rejoin()
 	if not lost or _link == null:
 		return
 	changed_print = _link.changed_print
@@ -67,6 +72,10 @@ func _read(msg: Dictionary) -> void:
 			var why: Variant = msg.get("why")
 			if typeof(why) == TYPE_STRING and FinderRules.NOTES.has(why):
 				note = FinderRules.NOTES[why]
+				if rejoin != "" and why in ["no_group", "blocked", "group_full"]:
+					if why == "no_group": # serveur plus ancien : au moins un groupe
+						create_group()
+					rejoin = ""
 				lobby_changed.emit()
 		"closed":
 			lost = true
@@ -124,6 +133,19 @@ func _keep_print() -> void:
 	while known.size() > FinderRules.PINS_KEPT:
 		known.erase(known.keys()[0])
 	LocalFile.write(FinderRules.PINS, known)
+
+
+## Redemande l'ancien groupe ; le serveur le recrée s'il a disparu avec ses membres. Tant
+## que les amis finissent leur partie (« group_busy »), on réessaie.
+func _try_rejoin() -> void:
+	if rejoin == "" or state != "home":
+		return
+	if code != "" or _rejoin_tries >= UpdateRules.REJOIN_TRIES: # retrouvé, ou un autre choisi
+		rejoin = ""
+	elif Time.get_ticks_msec() >= _rejoin_at:
+		_rejoin_at = Time.get_ticks_msec() + UpdateRules.REJOIN_EVERY_MS
+		_rejoin_tries += 1
+		send({"k": "join", "code": rejoin, "back": true})
 
 
 func search(wanted: String) -> void:
