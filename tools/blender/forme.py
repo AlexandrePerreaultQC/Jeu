@@ -5,6 +5,9 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 
 
+ALONE = True # les creux d'une pièce ne comptent pas ses voisines, rangées au même endroit
+
+
 def vec(p):
     """Du repère du jeu à celui de Blender (z en haut)."""
     return Vector((p[0], -p[2], p[1]))
@@ -86,6 +89,15 @@ def spike(foot, tip, r, seg=4):
     return mesh('meche', verts, faces)
 
 
+def mix(a, b, f):
+    return [x + (y - x) * f for x, y in zip(a, b)]
+
+
+def chain(points, steps=4, detail=2):
+    """Suite de boules serrées ; points : [x, y, z, rx, ry, rz]."""
+    return [ball(p[:3], p[3:], detail=detail) for a, b in zip(points, points[1:]) for k in range(steps) for p in [mix(a, b, k / steps)]] + [ball(points[-1][:3], points[-1][3:], detail=detail)]
+
+
 def join(obs, name):
     only(*obs)
     if len(obs) > 1:
@@ -133,8 +145,9 @@ def soft(ob, angle=50):
     return ob
 
 
-def matter(name, low, high, scale=30.0, stretch=(1, 1, 1), weave=0.0, fine=140.0, grain=0.25, ao=1.2):
-    """Couleur peinte par code : taches larges, grain, trame de tissu, creux assombris."""
+def matter(name, low, high, scale=30.0, stretch=(1, 1, 1), weave=0.0, fine=140.0, grain=0.25, ao=1.2, belly=None):
+    """Couleur peinte par code : taches larges, grain, trame de tissu, creux assombris.
+    belly : (bas, haut, force) éclaircit la matière sous une hauteur, comme un ventre."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     t = m.node_tree
@@ -179,8 +192,18 @@ def matter(name, low, high, scale=30.0, stretch=(1, 1, 1), weave=0.0, fine=140.0
     shade = n.new('ShaderNodeAmbientOcclusion')
     shade.inputs['Distance'].default_value = 0.22
     shade.samples = 16
+    shade.only_local = ALONE
     soft_ao = math_node('ADD', math_node('MULTIPLY', math_node('POWER', shade.outputs['AO'], ao), 0.68), 0.32)
     tone = math_node('MULTIPLY', soft_ao, tone)
+    if belly is not None:
+        split = n.new('ShaderNodeSeparateXYZ')
+        link(coord.outputs['Object'], split.inputs[0])
+        rise = n.new('ShaderNodeMapRange')
+        rise.interpolation_type = 'SMOOTHSTEP'
+        for key, value in zip(('From Min', 'From Max', 'To Min', 'To Max'), (belly[0], belly[1], belly[2], 1.0)):
+            rise.inputs[key].default_value = value
+        link(math_node('ADD', split.outputs['Z'], math_node('MULTIPLY', math_node('SUBTRACT', noise(scale, 2.0), 0.5), (belly[1] - belly[0]) * 0.6)), rise.inputs['Value'])
+        tone = math_node('MULTIPLY', tone, rise.outputs[0])
     mix = n.new('ShaderNodeVectorMath')
     mix.operation = 'SCALE'
     link(ramp.outputs[0], mix.inputs[0])

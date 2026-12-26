@@ -58,6 +58,7 @@ const OAK_FAR := Color(0.40, 0.47, 0.24)
 const PINE_FAR := Color(0.19, 0.33, 0.24)
 const TREE_GROVE := 45.0 ## mètres : les arbres voisins tirent vers la même teinte
 const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
+const CastleDress := preload("res://src/world/castle_dress.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const DOOR_ANGLE := 1.54
 
@@ -81,6 +82,7 @@ const WOOD_DARK := Color(0.29, 0.18, 0.10)
 const TILE := Color(0.72, 0.31, 0.19)
 const SLATE := Color(0.26, 0.31, 0.41, Surface.TILES)
 const GLASS := Color(0.16, 0.19, 0.24)
+const BACK := Transform3D(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3.ZERO) ## demi-tour
 const BANNER := Color(0.70, 0.13, 0.13)
 const CHURCH_WALL := Color(0.92, 0.89, 0.80, Surface.STONE)
 const CHURCH_GOLD := Color(0.95, 0.76, 0.25)
@@ -745,9 +747,16 @@ func _wall(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 	mb.box(xf, Vector3(-hx, s.y - 0.35, -hz - 0.2), Vector3(hx, s.y - 0.05, hz + 0.2), STONE_DARK)
 	for k in int(s.x / 8.0):
 		var x: float = -hx + (k + 0.5) * s.x / int(s.x / 8.0)
-		mb.box(xf, Vector3(x - 0.15, s.y * 0.45, -hz - 0.04), Vector3(x + 0.15, s.y * 0.7, hz + 0.04), GLASS)
+		if s.y > 8.0:
+			for face: Transform3D in [xf, xf * BACK]:
+				CastleDress.slit(mb, face, x if face == xf else -x, s.y * 0.45, hz, STONE_DARK)
+		else:
+			mb.box(xf, Vector3(x - 0.15, s.y * 0.45, -hz - 0.04), Vector3(x + 0.15, s.y * 0.7, hz + 0.04), GLASS)
 	var merlon := 1.2 if s.y > 8.0 else 0.75
 	if s.y > 8.0: # les remparts des bourgs ont leur parapet dans DeckPlan
+		for face: Transform3D in [xf, xf * BACK]:
+			CastleDress.buttresses(mb, face, hx, hz, s.y, depth, color)
+			CastleDress.corbels(mb, face, hx, hz, s.y - 0.35, STONE_DARK)
 		_merlons(mb, xf, hx, hz - 0.2, s.y, color, merlon)
 	if s.z > 3.0:
 		_merlons(mb, xf, hx, -hz + 0.2, s.y, color, merlon)
@@ -776,8 +785,10 @@ func _castle_tower(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vect
 	_flag(mb, xf, Vector3(0, s.y + 7.0, 0), 4.5)
 	for side in 4:
 		var turned := xf * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO)
+		CastleDress.quoins(mb, turned, hx, hz, 1.4, s.y - 1.2, STONE_DARK)
+		CastleDress.corbels(mb, turned, hx, hz, s.y - 1.2, STONE_DARK)
 		for y: float in [6.0, 12.0]:
-			mb.box(turned, Vector3(-0.25, y, hz - 0.1), Vector3(0.25, y + 1.8, hz + 0.08), GLASS)
+			CastleDress.slit(mb, turned, 0.0, y, hz, STONE_DARK)
 	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
 
 
@@ -816,6 +827,11 @@ func _gate(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 	mb.box(xf, Vector3(-OPEN_X - 0.45, OPEN_H, hz - 0.1), Vector3(OPEN_X + 0.45, OPEN_H + 0.8, hz + 0.3), STONE_DARK)
 	mb.box(xf, Vector3(-hx - 0.3, s.y - 0.8, -hz - 0.3), Vector3(hx + 0.3, s.y, hz + 0.3), STONE_DARK)
 	_crown(mb, xf, hx + 0.3, hz + 0.3, s.y, 1.1)
+	CastleDress.quoins(mb, xf, hx, hz, 2.0, s.y - 0.8, STONE_DARK)
+	CastleDress.corbels(mb, xf, hx, hz, s.y - 0.8, STONE_DARK)
+	CastleDress.grate(mb, xf, OPEN_X, OPEN_H, hz - 0.5)
+	for side: float in [-1.0, 1.0]:
+		CastleDress.lantern(mb, xf, side * 4.0, 4.6, hz)
 	# Les deux battants, chacun sur son pivot.
 	for side: float in [-1.0, 1.0]:
 		var pivot := Node3D.new()
@@ -868,8 +884,9 @@ func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 		_merlons(mb, turned, OUTER, OUTER - 0.4, HIGH, STONE, 1.2)
 		_merlons(mb, turned, HALF, HALF + 0.4, HIGH, STONE_DARK, 0.8)
 		mb.box(turned, Vector3(-OUTER, HIGH - 0.45, HALF - 0.15), Vector3(OUTER, HIGH - 0.05, HALF), STONE_DARK)
+		CastleDress.corbels(mb, turned, OUTER, OUTER, HIGH, STONE_DARK)
 		for x: float in [-11.0, 11.0]:
-			mb.box(turned, Vector3(x - 0.3, 3.0, OUTER), Vector3(x + 0.3, 5.5, OUTER + 0.06), GLASS)
+			CastleDress.slit(mb, turned, x, 3.4, OUTER, STONE_DARK)
 		if side == 0:
 			continue # le mur de la porte n'a pas de bannières intérieures
 		for x: float in [-9.0, 9.0]:
@@ -895,6 +912,8 @@ func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 		for z: float in [-HALF + 0.9, HALF - 0.9]:
 			mb.cone(xf, Vector3(x, 0, z), 0.25, 0.4, 1.3, 6, STONE_DARK)
 			mb.cone(xf, Vector3(x, 1.3, z), 0.35, 0.0, 0.7, 5, Color(1.0, 0.55, 0.12))
+	for side: float in [-1.0, 1.0]:
+		CastleDress.lantern(mb, xf, side * (DOOR + 1.1), 4.4, OUTER)
 	# La porte : encadrement dehors, et deux battants qui s'ouvrent vers la cour.
 	for side: float in [-1.0, 1.0]:
 		mb.box(xf, Vector3(side * DOOR - 0.45, 0, OUTER - 0.1), Vector3(side * DOOR + 0.45, DOOR_H, OUTER + 0.35), STONE_DARK)

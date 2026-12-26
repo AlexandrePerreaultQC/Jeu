@@ -19,6 +19,7 @@ const HAND := Vector3(0.0, -0.53, -0.03)
 const TINTS: Array[String] = ["", "tunic", "trim", "cloth", "hood", "skin", "hair", ""]
 const BASE := {"tunic": Color(0.55, 0.16, 0.13), "trim": Color(0.68, 0.54, 0.29), "cloth": Color(0.31, 0.29, 0.25),
 		"hood": Color(0.15, 0.37, 0.40), "skin": Color(0.77, 0.56, 0.43), "hair": Color(0.33, 0.21, 0.12)}
+const RUG := Color(0.55, 0.20, 0.14) ## tapis de selle ordinaire
 const MOTIF_SIZE := 64 ## côté de l'image d'un motif, en points
 
 static var _cache := {}
@@ -37,6 +38,21 @@ static func paint(colors: Dictionary, pattern := "uni", worn := false) -> Shader
 ## La matière des armes et boucliers (armes.py), sans teinture.
 static func weapon_paint() -> ShaderMaterial:
 	return _painted({}, "uni", "armes")
+
+
+## La matière des mini-boss (monstres.py), sans teinture.
+static func monster_paint() -> ShaderMaterial:
+	return _painted({}, "uni", "monstres")
+
+
+## Celle des bêtes des grottes (monstres.py) : poil et peau aux couleurs de leur forme.
+static func cave_paint(shape: Dictionary) -> ShaderMaterial:
+	return _painted({"tunic": shape.coat, "trim": shape.skin}, "uni", "monstres")
+
+
+## La matière d'une bête (betes.py) : robe, crins et tapis aux couleurs de sa forme.
+static func beast_paint(shape: Dictionary) -> ShaderMaterial:
+	return _painted({"tunic": shape.coat, "hair": shape.get("mane", shape.coat), "trim": shape.get("cloth", RUG)}, "uni", "betes")
 
 
 static func _painted(colors: Dictionary, pattern: String, picture: String) -> ShaderMaterial:

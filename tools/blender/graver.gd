@@ -8,10 +8,11 @@ const TO := "res://assets/decor/"
 const PICTURES := "res://assets/decor/images/"
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
-const DRESSED := ["corps", "equipement", "armes"]
+const DRESSED := ["corps", "equipement", "armes", "betes", "monstres"]
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
-## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte.
-const ZONES := {"tunique": 1, "galon": 2, "braies": 3, "chaperon": 4, "peau": 5, "cheveux": 6, "metal": 7}
+## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
+const ZONES := {"tunique": 1, "galon": 2, "braies": 3, "chaperon": 4, "peau": 5, "cheveux": 6, "metal": 7, "lueur": 8,
+		"robe": 1, "tapis": 2, "crins": 6}
 ## Pièces fondues en une seule maille : un seul dessin par os.
 const TOGETHER := {
 	"torse_equipe": ["buste", "pelerine", "sac"],

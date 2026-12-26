@@ -8,6 +8,7 @@ extends SceneTree
 const Player := preload("res://src/player/player.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
+const CaveBeastView := preload("res://src/view/cave_beast_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 
@@ -58,6 +59,10 @@ const VIEWS := {
 	"grandes_betes": {"cam": [Vector3(0, 2.4, -10.0), Vector3(0, 1.05, 0)], "fov": 36.0, "actors": [
 		["animal", -3.7, 0.0, 1.15, {"kind": "bear"}], ["animal", -1.25, 0.0, 1.15, {"kind": "pony"}],
 		["animal", 1.15, 0.0, 1.15, {"kind": "horse"}], ["animal", 3.6, 0.0, 1.15, {"kind": "warhorse"}]]},
+	"renard": {"cam": [Vector3(0, 1.3, -4.2), Vector3(0, 0.55, 0)], "fov": 34.0, "actors": [
+		["animal", -1.3, 0.0, 0.7, {"kind": "fox"}], ["animal", -0.1, 0.0, 0.5, {"kind": "wolf"}], ["animal", 1.4, 0.2, -0.6, {"kind": "courser"}]]},
+	"grottes": {"cam": [Vector3(0, 1.9, -6.4), Vector3(0, 0.9, 0)], "fov": 36.0, "actors": [
+		["cave", -2.3, 0.0, 0.5, {"kind": "bat"}], ["cave", -0.4, 0.0, 0.5, {"kind": "spider"}], ["cave", 2.0, 0.4, -0.5, {"kind": "brood_spider"}]]},
 	"boss": {"cam": [Vector3(0, 2.6, -11.0), Vector3(0, 1.45, 0)], "fov": 36.0, "actors": [
 		["boss", -3.2, 0.0, -0.35, {"kind": "troll"}], ["boss", 0.0, 0.0, 0.0, {"kind": "sorcerer"}],
 		["boss", 3.0, 0.0, 0.35, {"kind": "cursed_knight"}]]},
@@ -203,6 +208,8 @@ func _actor(holder: Node3D, entry: Array) -> Node3D:
 			node = ResidentView.new()
 		"animal":
 			node = AnimalView.new()
+		"cave":
+			node = CaveBeastView.new()
 		"boss":
 			node = BossView.new()
 	holder.add_child(node)

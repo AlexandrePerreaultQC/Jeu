@@ -7,6 +7,9 @@ import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from forme import *
+import forme
+
+forme.ALONE = False # un seul corps assemblé : la pèlerine ombre le buste
 
 OUT = os.path.abspath(sys.argv[1])
 clear()

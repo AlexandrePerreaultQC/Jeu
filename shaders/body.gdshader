@@ -10,6 +10,7 @@ const int TUNIC = 1;
 const int TRIM = 2;
 const int HOOD = 4;
 const int METAL = 7;
+const int GLOWING = 8; // yeux, orbes et malédictions : brillent dans le noir
 // Le motif couvre le buste : demi-largeur, bas et haut, en mètres.
 const vec3 MOTIF_AREA = vec3(0.30, 0.90, 1.46);
 varying vec3 at;
@@ -22,7 +23,7 @@ void vertex() {
 }
 void fragment() {
 	vec3 color = texture(skin, UV).rgb;
-	if (zone != 0 && zone != METAL) {
+	if (zone != 0 && zone < METAL) {
 		vec3 tint = tints[zone];
 		if (patterned && chest > 0.5 && (zone == TUNIC || zone == HOOD)) {
 			vec2 p = vec2(at.x / MOTIF_AREA.x * sign(at.z), (at.y - MOTIF_AREA.y) / (MOTIF_AREA.z - MOTIF_AREA.y));
@@ -38,6 +39,7 @@ void fragment() {
 	ALBEDO = color;
 	bool shiny = zone == METAL;
 	ALBEDO *= shiny ? 1.25 : 1.0;
+	EMISSION = zone == GLOWING ? color * 1.3 : vec3(0.0);
 	METALLIC = shiny ? 0.2 : 0.0;
 	ROUGHNESS = shiny ? 0.45 : 0.95;
 	SPECULAR = shiny ? 0.6 : 0.15;
