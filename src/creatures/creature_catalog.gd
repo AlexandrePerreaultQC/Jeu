@@ -200,6 +200,7 @@ const KINDS := {
 			"hp": 240.0, "pace": 0.82, "think": 2, "turn": 14.0, "notice": 26.0, "armor": 1, "roam": 5.0,
 			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 20.0, "keep": 3.0, "tall": 3.6, "girth": 0.9,
 			"figure": "troll",
+			"sleep": {"how": "lying", "range": 14.0, "sneak": 2.5, "rise": 1.8},
 			"drops": [["weapon", "troll_club", 0, 1.0], ["potion", "", 2, 1.0], ["food", "", 3, 1.0]]},
 	"sorcerer": {"name": "le sorcier des pierres", "temper": "hunter", "boss": true,
 			"fallen": "Le sorcier des pierres est tombé !",
@@ -208,6 +209,7 @@ const KINDS := {
 			"hp": 330.0, "pace": 0.68, "notice": 28.0, "roam": 5.0,
 			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 18.0, "keep": 9.0, "tall": 2.4, "girth": 0.2,
 			"figure": "sorcerer",
+			"sleep": {"how": "vanished", "range": 12.0, "sneak": 12.0, "rise": 2.0},
 			"drops": [["weapon", "leech_blade", 0, 1.0], ["potion", "", 2, 1.0]]},
 	"cursed_knight": {"name": "le chevalier maudit", "temper": "hunter", "boss": true,
 			"fallen": "Le chevalier maudit est tombé !",
@@ -216,6 +218,7 @@ const KINDS := {
 			"hp": 420.0, "pace": 0.78, "notice": 28.0, "armor": 2, "roam": 6.0,
 			"leash": 23.0, "pursuit": 60.0, "arena": 15.0, "den": 20.0, "keep": 2.5, "tall": 2.6, "girth": 0.45,
 			"figure": "knight",
+			"sleep": {"how": "buried", "range": 13.0, "sneak": 13.0, "rise": 2.6},
 			"drops": [["shield", "", 3, 1.0], ["armor", "", 3, 1.0], ["potion", "", 1, 1.0]]},
 
 	# Le Dragon de brume, boss caché (world/dragon_catalog.gd) : il n'existe qu'une fois son
@@ -251,6 +254,7 @@ const KINDS := {
 			"strength": 0.9, "roam": 0.0, "leash": 120.0, "pursuit": 60.0, "arena": 30.0,
 			"keep": 2.4, "domain": 18.0, "still": true, "reset": 8.0, "fierce": true,
 			"entry": 3.0, "heal_after": 1.5, "heal": 0.12,
+			"sleep": {"how": "seated", "range": 35.0, "sneak": 12.0, "rise": 1.4, "seat": Vector2(0, -16.2)},
 			"tall": 2.3, "girth": 0.3,
 			"drops": [["weapon", "lordblade", 0, 1.0], ["armor", "", 3, 1.0], ["shield", "", 2, 1.0],
 					["potion", "", 2, 1.0]],

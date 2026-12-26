@@ -49,6 +49,7 @@ func _run() -> void:
 		_test_fight(kind)
 		_test_drop(kind)
 		_test_bot_dodges(kind)
+	_test_wake()
 	_test_outside(40.0)
 	_test_outside(62.0)
 	_test_no_blind_spot()
@@ -84,6 +85,44 @@ func _test_data() -> void:
 			# Le temps d'annonce suffit à sortir à pied, ou à rouler.
 			_check(float(move.windup) >= 0.8 or move.shape == "", "%s : annonce trop courte" % key)
 	_test_variety()
+
+
+## Un boss dort, est absent ou siège tant qu'on ne l'approche pas ; accroupi, il faut venir tout
+## près ; frappé, il se lève ; il ne se rendort jamais.
+func _test_wake() -> void:
+	for kind: String in ["troll", "sorcerer", "cursed_knight"]:
+		var stats: Dictionary = Catalog.KINDS[kind]
+		var sleep: Dictionary = stats.sleep
+		var boss := _arena(kind)
+		var sim := _server.sim
+		var f: Fighter = sim.fighters[0]
+		var hidden: bool = sleep.how in ["buried", "vanished"]
+		_put(f, boss, float(sleep.range) + 4.0)
+		_run_for(3.0)
+		_check(boss.boss.has("asleep"), "%s : réveillé de loin" % kind)
+		_check(sim.population.near(boss.pos, 5.0).has(boss) != hidden, "%s : présence avant son réveil" % kind)
+		if float(sleep.sneak) < float(sleep.range) - 3.0:
+			f.crouched = true
+			f.intent.crouch = true
+			_put(f, boss, float(sleep.sneak) + 3.0)
+			_run_for(2.0)
+			_check(boss.boss.has("asleep"), "%s : réveillé par qui s'approche accroupi" % kind)
+			f.crouched = false
+			f.intent.crouch = false
+		_put(f, boss, 5.0)
+		var events := _run_for(float(sleep.rise) * 0.5)
+		_check(not boss.boss.has("asleep") and boss.boss.has("risen"), "%s : ne se lève pas" % kind)
+		_check(sim.population.near(boss.pos, 5.0).has(boss), "%s : toujours absent" % kind)
+		_check(events.filter(func(e: Dictionary) -> bool: return e.t == "warn").is_empty(),
+				"%s attaque avant d'être debout" % kind)
+		_put(f, boss, 200.0)
+		_run_for(30.0)
+		_check(not boss.boss.has("asleep") and not boss.boss.has("risen"), "%s : rendormi" % kind)
+	var troll := _arena("troll")
+	_put(_server.sim.fighters[0], troll, 40.0)
+	troll.last_hurt_by = _server.sim.fighters[0].id
+	_run_for(0.2)
+	_check(not troll.boss.has("asleep"), "frappé, le troll dort encore")
 
 
 ## Chaque boss a au moins dix attaques qui blessent et qu'il lance de lui-même, et toute
@@ -144,7 +183,9 @@ func _arena(kind: String, humans := 1) -> Creature:
 			c.alive = false
 			c.span_ticks = 0
 	sim.population._cells.clear()
-	sim.population._cells[boss.cell] = [boss]
+	# Un boss encore absent le reste (boss_wake.gd).
+	sim.population._cells[boss.cell] = [] if boss.boss.has("asleep") \
+			and boss.stats.sleep.how in ["buried", "vanished"] else [boss]
 	for f in sim.fighters:
 		f.alive = f.id <= humans
 	sim.tick = roundi(START / Rules.TICK)

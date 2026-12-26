@@ -4,6 +4,7 @@ extends "res://src/creatures/creature_brain.gd"
 
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const Cast := preload("res://src/creatures/boss_moves.gd")
+const BossWake := preload("res://src/creatures/boss_wake.gd")
 
 const SWITCH := 0.75   ## il change de cible si l'autre est à moins de cette part de la distance
 const SLACK := 1.5     ## marge autour de la distance qu'il garde
@@ -11,7 +12,7 @@ const SLACK := 1.5     ## marge autour de la distance qu'il garde
 
 func think(c: Creature) -> void:
 	var m := c.boss
-	if m.get("aloft", false): # en vol : dragon_quest.gd le mène
+	if m.get("aloft", false) or BossWake.busy(c): # en vol (dragon_quest.gd) ou endormi
 		return
 	_mend(c)
 	var foe := _pick_target(c)
@@ -111,7 +112,7 @@ func steer(c: Creature, dt: float) -> void:
 	var intent := c.intent
 	var foe: Fighter = _sim.being(c.foe) if c.foe != 0 else null
 	if m.has("cast") or _sim.time < float(m.get("busy_until", 0.0)) or m.get("want", "") != "" \
-			or m.get("aloft", false):
+			or m.get("aloft", false) or BossWake.busy(c):
 		intent.move_dir = Vector3.ZERO
 		intent.attack = false
 		intent.block = false

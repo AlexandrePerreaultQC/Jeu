@@ -125,7 +125,9 @@ static func build(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary, a
 			rot = PI * 0.5 - a + loose.randf_range(-0.5, 0.5)
 			size.y *= loose.randf_range(ragged.scale[0], ragged.scale[1])
 			size.x *= loose.randf_range(0.7, 1.1)
-		_add(d, rng, ring.kind, at + Vector2.from_angle(a) * far, rot, size, level)
+		var spot := at + Vector2.from_angle(a) * far
+		_add(d, rng, ring.kind, spot, rot, size, Surroundings.footing(d, spot, size)
+				if not ragged.is_empty() and is_nan(level) else level)
 	for line: Array in spec.cover:
 		var a := turn + deg_to_rad(line[2])
 		_add(d, rng, line[0], at + Vector2.from_angle(a) * float(line[1]), PI * 0.5 - a, line[3], level)

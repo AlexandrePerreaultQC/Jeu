@@ -6,6 +6,9 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const WindedMark := preload("res://src/view/winded_mark.gd")
 
+## Assis (le seigneur sur son trône) : cuisses et genoux pliés (rad), recul sur le siège (m).
+const SEATED := {"bend": 1.5, "back": 0.75}
+
 ## Essoufflé (le seigneur) : buste penché (rad), qui monte et descend au rythme « rate ».
 const PANT := {"lean": 0.42, "heave": 0.1, "rate": 1.3}
 
@@ -40,6 +43,7 @@ const LYING_HEIGHT := 0.2 ## épaisseur d'un dormeur au-dessus du sol
 
 const BAR := 10 ## crans de la barre de vie du seigneur
 
+var _wake := 1.0 ## un boss qui se lève : 0 assis, 1 debout
 var _winded: WindedMark ## créé à son premier répit (les boss seuls)
 var _kind := ""
 var _variant := 0          ## tenue : couleur et coiffure, d'après son numéro
@@ -78,8 +82,10 @@ func apply(info: Dictionary) -> void:
 	super.apply(info)
 	_lift = info.get("lift", 0.0)
 	_sleeping = info.get("sleep", false)
+	_wake = info.get("wake", 1.0)
 	if info.has("health") and not dying:
 		_show_health(info.health)
+		_bar.visible = _wake >= 1.0
 
 
 ## Sommet de la tête, là où il est affiché.
@@ -165,6 +171,17 @@ func _process(delta: float) -> void:
 				_rig.rotation.x = 0.0
 			if _sleeping:
 				_lie_down()
+			if _wake < 1.0:
+				_stay_seated()
+
+
+func _stay_seated() -> void:
+	var down := 1.0 - smoothstep(0.0, 1.0, _wake)
+	for i in 2:
+		_rig.legs[i].basis = Basis(Vector3.RIGHT, float(SEATED.bend) * down)
+		_rig.knees[i].rotation = Vector3(-float(SEATED.bend) * down, 0, 0)
+		_rig.ankles[i].basis = Basis.IDENTITY
+	_rig.position.z = float(SEATED.back) * down
 
 
 ## Allongé sur le dos, immobile, les bras le long du corps.

@@ -154,6 +154,15 @@ reprises, enchaînements au hasard, annonce de durée variable. **Essoufflement*
 5 à 8 attaques le boss s'arrête, plié et haletant, « Essoufflé ! » au-dessus de lui ; les
 longs répits se voient aussi (`boss_moves.gd`, `view/winded_mark.gd`, réglages `TIRED_*`).
 
+**Absents ou endormis** : aucun boss n'attend debout. Le troll dort couché (s'approcher
+accroupi le laisse dormir, sauf de tout près), le chevalier sort d'un tertre, le sorcier
+apparaît dans une fumée violette, le seigneur est assis sur son trône et se lève ; le Dragon
+de brume attend l'œuf. S'approcher ou frapper réveille, et un boss réveillé ne se rendort
+pas. Réglages : `sleep` dans `creature_catalog.gd` ; `creatures/boss_wake.gd`,
+`view/wake_marks.gd`.
+
+**Annonces** au sol en bleu givre (`view/zone_marks.gd`, style « Brume nordique »).
+
 **Abords** : pas de rond net. Les enceintes sont écroulées (`ragged`), le sol s'abîme peu à
 peu, les arbres s'éclaircissent et meurent, des os et des restes annoncent le repaire
 (`around` dans `lair_catalog.gd`, `world/lair_surroundings.gd`).
