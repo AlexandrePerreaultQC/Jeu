@@ -927,7 +927,7 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 			and absf(claim.x) <= limit and absf(claim.z) <= limit
 	if ok:
 		var floor_y := maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y)
-		ok = claim.y >= floor_y - 2.0 and claim.y <= floor_y + 15.0
+		ok = claim.y >= floor_y - 2.0 - dragon.floor_slack(self, claim) and claim.y <= floor_y + 15.0
 		# On ne s'élève pas dans les airs : on monte une pente ou un escalier en avançant.
 		var under := maxf(ground.ground_y(claim.x, claim.z, f.pos.y), SWIM_Y)
 		# Loin au-dessus du sol : un saut depuis le dernier appui, ou une chute (on ne

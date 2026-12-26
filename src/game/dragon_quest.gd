@@ -257,12 +257,16 @@ func hold(sim: RefCounted) -> void:
 
 # --- Les joueurs et le sentier -------------------------------------------------
 
-## La position qu'annonce un joueur est-elle permise ? Refusées : franchir la porte close, et
-## remonter debout sur le verglas (un jeu honnête y est emporté vers le bas).
+## La position qu'annonce un joueur est-elle permise ? Refusées : franchir la porte close,
+## une fois ouverte gagner le sommet par la falaise, et remonter debout sur le verglas (un jeu
+## honnête y est emporté vers le bas).
 func claim_ok(sim: RefCounted, f: Fighter, claim: Vector3) -> bool:
 	if not active:
 		return true
 	if state == SEALED and DragonPlan.beyond_gate(_site, claim) != DragonPlan.beyond_gate(_site, f.pos):
+		return false
+	if state != SEALED and DragonPlan.at_top(_site, claim) and not DragonPlan.at_top(_site, f.pos) \
+			and not DragonPlan.beyond_gate(_site, f.pos):
 		return false
 	var push := DragonPlan.slide(sim.data, f.pos, f.crouched)
 	if push == Vector3.ZERO:
@@ -274,6 +278,15 @@ func claim_ok(sim: RefCounted, f: Fighter, claim: Vector3) -> bool:
 		return false
 	_drift[f.id] = drift
 	return true
+
+
+## Au pied de la paroi, la corniche affichée passe plus bas que le sol calculé (deux façons de
+## relier les points du relief, très raide ici) : de combien l'accorder à cette position.
+func floor_slack(sim: RefCounted, claim: Vector3) -> float:
+	if not active or not DragonPlan.beyond_gate(_site, claim) or DragonPlan.on_plateau(_site, claim):
+		return 0.0
+	var s := DragonPlan.locate(_site, Vector2(claim.x, claim.z)).x
+	return maxf(sim.data.height_at(claim.x, claim.z) - DragonPlan.ramp_y(_site, s), 0.0)
 
 
 ## Vitesse de plus (m/s) accordée à un joueur que le verglas emporte.
@@ -296,13 +309,25 @@ func carry(sim: RefCounted, f: Fighter, dt: float) -> void:
 		f.pos = to
 
 
-## Ce qu'un joueur qui regarde de « eye » reçoit. L'ordre des statues n'est donné qu'à qui
-## peut lire la stèle ; le dragon, lui, se voit de partout.
+## Ce qu'un joueur qui regarde de « eye » reçoit. L'avancement de l'énigme ne part qu'à qui peut
+## le percevoir : la porte d'aussi loin qu'on l'entend (ou depuis la montagne), les échos près de
+## la placette ou de la stèle, l'œuf près de lui, l'ordre devant la stèle. {} : rien à savoir
+## d'ici. Une fois le dragon éveillé, tout est public, et il se voit de partout.
 func mark(sim: RefCounted, eye: Vector3) -> Dictionary:
 	if not active:
 		return {}
-	var out := {"s": state, "lit": lit, "egg": egg_hits}
-	if state == SEALED and Vector2(eye.x, eye.z).distance_to(_site.stele) <= Catalog.FRESCO_SIGHT:
+	var public := state >= AWAKE
+	var at := Vector2(eye.x, eye.z)
+	if not public and at.distance_to(_site.gate) > Catalog.GATE_HEAR \
+			and not DragonPlan.beyond_gate(_site, eye):
+		return {}
+	var reads := at.distance_to(_site.stele) <= Catalog.FRESCO_SIGHT
+	var hears := at.distance_to(_site.court) <= Catalog.ECHO_HEAR
+	var egg: Vector3 = _site.egg
+	# Les clés sont toujours là (0 : pas perçu d'ici) : la porte ouverte compte tous les échos.
+	var out := {"s": state, "lit": lit if public or hears or reads else 0,
+			"egg": egg_hits if public or at.distance_to(Vector2(egg.x, egg.z)) <= Catalog.ECHO_HEAR else 0}
+	if state == SEALED and reads:
 		out["order"] = order
 	if state == AWAKE and beast.alive:
 		out["c"] = {"id": beast.id, "kind": beast.kind, "pos": beast.pos, "heading": beast.heading,

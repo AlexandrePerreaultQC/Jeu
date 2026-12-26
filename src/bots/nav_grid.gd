@@ -9,12 +9,16 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Homes := preload("res://src/world/homes.gd")
 const Decks := preload("res://src/world/decks.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
+const DragonCatalog := preload("res://src/world/dragon_catalog.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
 
 const MAX_FIELDS := 24
+const LEDGE_HALF := 5.0   ## la grille garde les cases à moins de cela du milieu de la corniche
+const LEDGE_LEVEL := 1.5  ## et à la hauteur du sentier
 const COURT := 28.0      ## points de la cour visés, sur les axes, hors du donjon
 const DOOR_REACH := 9.0  ## au plus près, on vise la porte sans repasser par la grille
 const END_REACH := 6.0   ## dernier pas hors grille vers le point demandé
@@ -25,6 +29,7 @@ const KEY_HALL := -4     ## champ vers le milieu de la salle du trône
 
 var data: IslandData
 var gates_open := false
+var dragon_open := false   ## le passage de la porte du sentier du dragon est ajouté
 var homes := Homes.new()
 var decks := Decks.new()
 
@@ -48,6 +53,7 @@ var _building := false
 func setup(island: IslandData) -> void:
 	data = island
 	gates_open = false
+	dragon_open = false
 	_steps.resize(256)
 	for mask in 256:
 		var steps := PackedInt32Array()
@@ -163,6 +169,53 @@ func open_gates() -> void:
 	_building = false
 	_pending.erase(KEY_COURT)
 	_pending.erase(KEY_HALL)
+
+
+## Ajoute la porte et la corniche du dragon, l'énigme résolue. La corniche, praticable par
+## construction, échappe au critère des faces raides : entre ses falaises, la grille de 4 m la
+## croit coupée. On n'en prend que le milieu (LEDGE_HALF).
+func open_dragon() -> void:
+	if dragon_open or data.dragon.is_empty():
+		return
+	dragon_open = true
+	var dragon := data.dragon
+	var heights := data.heights
+	var centre := data.index_at(dragon.pos.x, dragon.pos.y)
+	var reach := ceili((DragonPlan._radius(dragon.depth[int(dragon.foot)]) + DragonCatalog.RAMP_HALF) / CELL)
+	var ledge := {}
+	for dz in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var n := centre + dz * N + dx
+			var p := data.cell_pos(n)
+			# Le bord du plateau aussi : la corniche doit s'y raccorder.
+			if p.distance_to(dragon.pos) <= DragonCatalog.PLATEAU + CELL * 0.5:
+				if _blocked[n] == 0 and homes.touch[n] == 0:
+					_walk[n] = 1
+					ledge[n] = true
+				continue
+			var where := DragonPlan.locate(dragon, p)
+			if where.x < 0.0 or where.x > float(dragon.foot) or absf(where.y) > LEDGE_HALF:
+				continue
+			if DragonPlan.in_gate(dragon, p):
+				_blocked[n] = 0
+			if _blocked[n] == 0 and absf(heights[n] - DragonPlan.ramp_y(dragon, where.x)) < LEDGE_LEVEL:
+				_walk[n] = 1
+				ledge[n] = true
+	var flat := IslandData.MAX_WALK_SLOPE * CELL
+	for c: int in ledge:
+		for k in 8:
+			var n: int = c + _offsets[k]
+			# En biais, sans couper le coin d'une case pleine.
+			if k >= 4 and (_blocked[c + (1 if posmod(n, N) > posmod(c, N) else -1)] != 0
+					or _blocked[c + (N if n > c else -N)] != 0):
+				continue
+			if _walk[n] == 1 and _blocked[c] == 0 and _blocked[n] == 0 and homes.touch[n] == 0 \
+					and absf(heights[n] - heights[c]) <= flat * (1.0 if k < 4 else 1.41421):
+				_moves[c] |= 1 << k
+				_moves[n] |= 1 << _offsets.find(c - n)
+	# Tout champ calculé porte close ignore ce passage.
+	_fields.clear()
+	_building = false
 
 
 func is_walkable(cell: int) -> bool:

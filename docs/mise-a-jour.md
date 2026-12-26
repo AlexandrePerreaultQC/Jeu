@@ -3,7 +3,7 @@
 Le jeu exporté lit `annonce.json` sur le site au lancement, puis toutes les 10 minutes. Sans
 réseau, rien ne se passe. Il y a deux sortes de mises à jour.
 
-- **Données seules (le cas normal)** : un pack `.pck` (environ 15 Mo aujourd'hui), pris
+- **Données seules (le cas normal)** : un pack `.pck` (environ 28 Mo aujourd'hui), pris
   d'office en arrière-plan, rangé sous `user://maj`. Rien n'est touché à côté du programme.
   Appliqué par un redémarrage de quelques secondes : tout de suite à l'écran de départ, sinon
   à la fin de la partie (hors ligne : en lançant la suivante ; serveur de recherche : de

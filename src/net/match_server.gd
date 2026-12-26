@@ -1,6 +1,7 @@
 extends RefCounted
 ## Fait tourner une partie et parle aux joueurs.
 
+const IslandPrint := preload("res://src/world/island_print.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
@@ -85,9 +86,10 @@ func start(data: IslandData, match_seed: int, humans: int,
 		looks[f.id] = Cosmetics.encode(Cosmetics.default_look() if f.human
 				else Cosmetics.random_look(sim.public_seed, f.id))
 	_dress_teams()
+	var island := IslandPrint.of(data)
 	for f in sim.fighters:
 		if f.human:
-			_queues[f.id] = [{"k": "welcome", "id": f.id, "seed": data.seed_value,
+			_queues[f.id] = [{"k": "welcome", "island": island, "id": f.id, "seed": data.seed_value,
 					"match_seed": sim.public_seed, "mode": sim.mode,
 					"fighters": sim.fighters.size(), "rules": data.settings.duplicate()}, {"k": "looks", "all": looks.duplicate()},
 					{"k": "fix", "pos": f.pos}, _snapshot(f)]

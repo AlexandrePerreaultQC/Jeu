@@ -1,6 +1,7 @@
 extends RefCounted
 ## Ce que ce joueur sait de la partie, hors ligne comme en réseau.
 
+const IslandPrint := preload("res://src/world/island_print.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
@@ -57,6 +58,7 @@ var names := {}   ## id -> nom des joueurs humains (en réseau)
 var time := 0.0
 var alive := 50
 var gates_open := false
+var _island_print := PackedFloat64Array() ## l'île de l'hôte (island_print.gd)
 var winner_id := 0
 var winner_team := -1
 var mode := Rules.DEFAULT_MODE ## clé de Rules.MODES, reçue à l'accueil
@@ -193,6 +195,12 @@ func request_watch(step: int) -> void:
 		_link.send({"k": "watch", "v": step})
 
 
+## Mon île (data) est-elle celle de l'hôte ? Vrai aussi sans île ou sans empreinte reçue.
+func island_matches() -> bool:
+	return data == null or _island_print.is_empty() \
+			or IslandPrint.same(_island_print, IslandPrint.of(data))
+
+
 func _read(msg: Dictionary) -> void:
 	match msg.get("k"):
 		"welcome":
@@ -205,6 +213,8 @@ func _read(msg: Dictionary) -> void:
 					else Rules.FIGHTERS
 			teams = fighter_count
 			match_seed = msg.match_seed
+			var island: Variant = msg.get("island")
+			_island_print = island if island is PackedFloat64Array else PackedFloat64Array()
 			var wanted: Variant = msg.get("mode")
 			mode = wanted if typeof(wanted) == TYPE_STRING and Rules.MODES.has(wanted) \
 					else Rules.DEFAULT_MODE

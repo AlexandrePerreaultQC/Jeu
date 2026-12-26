@@ -408,6 +408,19 @@ func _test_data() -> void:
 	_expect(_problems.back() == Updater.UNREACHABLE and not updater.busy(), "téléchargement muet sans fin")
 	_mute = null
 	updater.update.data.url = "http://127.0.0.1:%d/d.pck" % PORT
+	# Empreinte et écriture hors du fil du jeu : des images passent pendant qu'elles durent.
+	var big := PackedByteArray()
+	big.resize(28 * 1024 * 1024)
+	var kept: Dictionary = updater.update.data.duplicate()
+	updater.update.data.merge({"size": big.size(), "sha256": Feed.digest(big).hex_encode()}, true)
+	var frames := [0]
+	var count := func() -> void: frames[0] += int(updater.busy())
+	process_frame.connect(count)
+	_expect(await updater._keep(big) == "", "gros pack non rangé")
+	process_frame.disconnect(count)
+	_expect(frames[0] >= 3, "le jeu fige pendant l'empreinte et l'écriture du pack (%d image(s))" % frames[0])
+	_clean(updater.store)
+	updater.update.data = kept
 	await _install(updater)
 	_expect(_problems.back() == "" and updater.ready_data, "pack non pris : %s" % _problems.back())
 	_expect(Boot.pick(updater.store, _public, "0.1.0", Boot.program_key()) == "0.2.0",

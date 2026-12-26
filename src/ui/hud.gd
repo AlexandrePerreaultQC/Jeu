@@ -821,6 +821,11 @@ func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
 		_show_banner(text)
 
 
+## L'île générée ici n'est pas celle de l'hôte (MatchClient.island_matches).
+func warn_island() -> void:
+	_announce(Language.t("Votre île diffère de celle de l'hôte : mettez le jeu à jour"), DANGER)
+
+
 func _on_dragon_news(what: String, info: Dictionary) -> void:
 	if what == "echo" and info.ok and int(info.n) < DragonCatalog.ECHOES.size():
 		_announce(Language.t(ECHO_NEWS) % [info.n, DragonCatalog.ECHOES.size()], GOLD)
