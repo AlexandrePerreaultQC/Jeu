@@ -27,9 +27,9 @@ la partie ni sur le réseau (`src/view/wildlife_view.gd`).
 
 - **Forgeron et pêcheur** : des villageois ordinaires à un poste (`src/world/work_spots.gd`,
   `JOBS` dans `src/creatures/routine_catalog.gd`). Outils et gestes : `src/view/work_view.gd`,
-  `resident_view.gd` ; son `anvil`.
-- **Volets** : un combat à 30 m les rabat à demi pendant 25 s (`src/view/shutters_view.gd`).
-  À demi seulement, pour ne cacher personne.
+  allure des postes dans `src/view/work_catalog.gd` ; son `anvil`.
+- **Volets** : un combat à 30 m les entrouvre vers la fenêtre pendant 25 s
+  (`src/view/shutters_view.gd`). À peine : les flèches les traversent, ils ne cachent personne.
 - **Herbe couchée** : un pas dans les hautes herbes couche des brins (`CRUSHED`,
   `src/view/tracks_view.gd`).
 - **Chats** près des maisons (`village_life_catalog.gd`).

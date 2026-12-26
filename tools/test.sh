@@ -108,7 +108,7 @@ elif [ "$MODE" = rapide ]; then
 			boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|project.godot|src/main.gd|src/creatures/creature_catalog.gd|src/world/lair_*) sel[essai]=1 ;;
 		esac
 		case $f in
-			src/view/wildlife_*|src/view/work_view.gd|src/view/shutters_view.gd|src/view/tracks_view.gd|src/view/village_*|src/world/work_spots.gd|tests/life_test.gd) sel[vie]=1 ;;
+			src/view/wildlife_*|src/view/work_view.gd|src/view/work_catalog.gd|src/view/shutters_view.gd|src/view/tracks_view.gd|src/view/village_*|src/world/work_spots.gd|tests/life_test.gd) sel[vie]=1 ;;
 		esac
 		case $f in
 			src/game/*|src/net/*|src/world/*|src/ui/match_settings_panel.gd|src/creatures/population.gd) sel[settings]=1 ;;

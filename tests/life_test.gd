@@ -13,6 +13,10 @@ const WildlifeView := preload("res://src/view/wildlife_view.gd")
 const ShuttersView := preload("res://src/view/shutters_view.gd")
 const TracksView := preload("res://src/view/tracks_view.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
+const MatchServer := preload("res://src/net/match_server.gd")
+const Routine := preload("res://src/creatures/routine.gd")
+const WorkCatalog := preload("res://src/view/work_catalog.gd")
+const Routines := preload("res://src/creatures/routine_catalog.gd")
 
 var _errors := ErrorCounter.new()
 var _checks := 0
@@ -35,6 +39,7 @@ func _run() -> void:
 	await process_frame
 	var data := IslandGenerator.generate(1)
 	_test_spots(data)
+	_test_jobs(data)
 	_test_fish(data)
 	_test_shutters(data)
 	_test_grass(data)
@@ -55,6 +60,21 @@ func _test_spots(data: RefCounted) -> void:
 		var p: Vector2 = spot.pos
 		_check(data.height_at(p.x, p.y) >= 0.2, "poste dans l'eau %s" % p)
 		_check(data.blocked[data.index_at(p.x, p.y)] == 0, "poste dans un obstacle %s" % p)
+
+
+func _test_jobs(data: RefCounted) -> void:
+	for job: Dictionary in Routines.JOBS.values():
+		_check(WorkCatalog.WORK.has(job.place), "métier sans allure : %s" % job.place)
+	var server := MatchServer.new()
+	server.start(data, 1, 2)
+	var held := {}
+	for c: RefCounted in server.sim.population.routine.list:
+		var step: Dictionary = c.day.get("craft", {})
+		if step.get("place", "") in WorkCatalog.WORK:
+			held[step.place] = true
+	_check(held.has("forge") and held.has("shore"), "personne au travail : %s" % held)
+	_check(Routine.place_at("villager", 8.0) == "market", "marché du matin")
+	_check(Routine.place_at("villager", 13.2) == "meal", "repas")
 
 
 func _test_fish(data: RefCounted) -> void:

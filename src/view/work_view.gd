@@ -8,13 +8,13 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const WorkSpots := preload("res://src/world/work_spots.gd")
 const LootView := preload("res://src/view/loot_view.gd")
+const Catalog := preload("res://src/view/work_catalog.gd")
+const Routines := preload("res://src/creatures/routine_catalog.gd")
 
 const SEEN := 90.0        ## au-delà, les outils ne sont plus dessinés
 const ACTIVE := 45.0      ## au-delà, personne ne s'anime
 const AT_POST := 2.0      ## à cette distance de son poste, il travaille
 const STILL := 0.3        ## m/s
-const BEAT := 1.3         ## secondes par coup de marteau
-const IMPACT := 0.62      ## part du battement où le marteau touche
 const SPARKS := 10
 const SPARK_TIME := 0.35
 
@@ -37,13 +37,12 @@ func setup(data: IslandData, client: MatchClient, creatures: Node) -> void:
 	_creatures = creatures
 	spots = WorkSpots.find(data)
 	var material := LootView.material()
-	var forge := _forge_mesh(material)
-	var shore := _shore_mesh(material)
+	var props := {"forge": _forge_mesh(material), "basket": _basket_mesh(material)}
 	for spot in spots:
-		var forge_spot: bool = spot.place == "forge"
-		var at: Vector2 = spot.pos + spot.face * (0.75 if forge_spot else -0.1)
+		var entry: Dictionary = Catalog.WORK[spot.place]
+		var at: Vector2 = spot.pos + spot.face * float(entry.ahead)
 		var node := MeshInstance3D.new()
-		node.mesh = forge if forge_spot else shore
+		node.mesh = props[entry.prop]
 		node.position = Vector3(at.x, data.height_at(at.x, at.y), at.y)
 		node.rotation.y = atan2(-spot.face.x, -spot.face.y) # -z vers l'ouvrage
 		node.visibility_range_end = SEEN
@@ -86,7 +85,7 @@ static func _forge_mesh(material: Material) -> ArrayMesh:
 
 
 ## Un panier de poisson et un seau.
-static func _shore_mesh(material: Material) -> ArrayMesh:
+static func _basket_mesh(material: Material) -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var id := Transform3D.IDENTITY
 	mb.cone(id, Vector3(0.62, -0.05, 0.15), 0.2, 0.26, 0.34, 9, Color(0.60, 0.46, 0.24))
@@ -112,20 +111,30 @@ func update(delta: float, eye: Vector3) -> void:
 		if post.distance_squared_to(eye) > ACTIVE * ACTIVE:
 			continue
 		var at: Vector2 = spot.pos
+		var entry: Dictionary = Catalog.WORK[spot.place]
 		for id: int in _client.creatures:
 			var info: Dictionary = _client.creatures[id]
 			var pos: Vector3 = info.pos
-			if Vector2(pos.x - at.x, pos.z - at.y).length_squared() > AT_POST * AT_POST \
+			# Seul un habitant du métier : ni garde, ni bête, ni passant d'une autre sorte.
+			if not _has_job(info.kind, spot.place) or Vector2(pos.x - at.x, pos.z - at.y).length_squared() > AT_POST * AT_POST \
 					or float(info.get("speed", 0.0)) > STILL or info.get("sleep", false) \
 					or info.get("crouch", false):
 				continue
 			_creatures.work(id, spot.place, spot.yaw, _clock)
-			if spot.place == "forge" and floorf(before / BEAT - IMPACT) < floorf(_clock / BEAT - IMPACT):
+			var beat: float = entry.beat
+			if entry.impact >= 0.0 and floorf(before / beat - entry.impact) < floorf(_clock / beat - entry.impact):
 				_spark_at = spot.anvil
 				_spark_age = 0.0
 				hammered.emit(spot.anvil)
 			break
 	_fly_sparks(delta)
+
+
+static func _has_job(kind: String, place: String) -> bool:
+	for job: Dictionary in Routines.JOBS.values():
+		if job.place == place and job.kind == kind:
+			return true
+	return false
 
 
 func _fly_sparks(delta: float) -> void:

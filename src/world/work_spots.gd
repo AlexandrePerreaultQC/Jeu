@@ -8,7 +8,7 @@ const BuildingPlan := preload("res://src/world/building_plan.gd")
 
 const FORGE_GAP := 2.2     ## du mur au poste (m)
 const SHORE_REACH := 220.0  ## l'eau du pêcheur, au plus à cette distance du village
-const WATER_REACH := 4.0   ## le pêcheur se tient à cette distance de l'eau au plus
+const WATER_REACH := 2.6   ## sous le fil de la canne : là, il faut de l'eau
 const ROAD_CLEAR := 2.0    ## hors des chemins
 const CLEAR := 1.0         ## à distance de tout bâtiment (m)
 
@@ -53,7 +53,7 @@ static func _shore(data: IslandData, village: int, near: Array) -> Dictionary:
 		for k in 40:
 			var p: Vector2 = v.pos + Vector2.from_angle(k * TAU / 40) * float(ring)
 			var h := data.height_at(p.x, p.y)
-			if h < 0.2 or h > 4.0:
+			if h < 0.2 or h > 1.2:
 				continue
 			for a in 8:
 				var dir := Vector2.from_angle(a * TAU / 8)

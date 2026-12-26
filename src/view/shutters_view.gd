@@ -1,7 +1,7 @@
 extends Node3D
 ## Quand on se bat tout près, les volets des maisons de village se rabattent à demi. Affichage
-## seul. À demi seulement : la fenêtre reste ouverte au milieu, on n'y cache personne et les
-## flèches passent comme avant.
+## seul. Les battants ne font qu'avancer un peu sur la fenêtre : ni les flèches ni la vue des
+## bots ne les connaissent, ils ne doivent donc cacher personne.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
@@ -12,7 +12,7 @@ const LootView := preload("res://src/view/loot_view.gd")
 
 const NEAR := 30.0        ## un combat à cette distance ferme les volets (m)
 const HOLD := 25.0        ## secondes sans coups avant de rouvrir
-const LEAF := 0.3         ## part de la fenêtre que couvre chaque battant
+const LEAF := 0.12        ## part de la fenêtre que couvre chaque battant
 const SEEN := 110.0
 const WOOD := Color(0.36, 0.23, 0.12)
 

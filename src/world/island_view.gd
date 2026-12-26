@@ -1358,6 +1358,8 @@ func set_night(night: float) -> void:
 ## wet : de 0 (sec) à 1 (trempé), d'après la pluie passée.
 func set_wet(wet: float) -> void:
 	_ground.set_shader_parameter("wet", wet)
+	if _lawn != null:
+		_lawn.set_shader_parameter("wet", wet)
 
 
 ## wind : de 0 (calme) à 1 (grand vent), d'après la météo.

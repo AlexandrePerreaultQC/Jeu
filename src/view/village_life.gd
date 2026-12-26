@@ -231,25 +231,16 @@ func update(delta: float, eye: Vector3) -> void:
 			if _client != null:
 				passers.append_array(_client.bodies())
 		var at: Vector2 = a.at
-		# Les poules et les chats fuient qui approche ; les chiens restent.
-		var speed := Data.DOG_WALK
-		var flee := 0.0
-		var run := 0.0
-		if a.kind == "hen":
-			speed = Data.HEN_WALK
-			flee = Data.FLEE
-			run = Data.HEN_RUN
-		elif a.kind == "cat":
-			speed = Data.CAT_WALK
-			flee = Data.CAT_FLEE
-			run = Data.CAT_RUN
+		var pet: Dictionary = Data.PETS[a.kind]
+		var speed: float = pet.walk
+		var flee: float = pet.flee
 		var scare := Vector2.INF
 		if flee > 0.0:
 			for p in passers:
 				if at.distance_squared_to(Vector2(p.x, p.z)) < flee * flee:
 					scare = Vector2(p.x, p.z)
 		if scare != Vector2.INF:
-			speed = run
+			speed = pet.run
 			a.goal = at + scare.direction_to(at) * 2.0
 			a.wait = 0.0
 		else:
