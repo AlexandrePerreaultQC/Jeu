@@ -1,6 +1,5 @@
 extends RefCounted
-## L'armure portée, ajoutée par-dessus le corps : la même pour le joueur, les bots et les
-## autres. Une entrée de STYLES par niveau ; la couleur est celle de l'objet au sol
+## L'armure des silhouettes lointaines (fighter_view.gd) ; de près : body_parts.gd. Une entrée de STYLES par niveau ; la couleur est celle de l'objet au sol
 ## (LootView.ARMOR_COLORS). Chaque pièce est une maille à poser sur son os.
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
@@ -38,23 +37,8 @@ const STYLES: Array[Dictionary] = [
 ]
 const PARTS: Array[String] = ["torso", "head", "arm", "shin"]
 
-static var _cache := {}
-
-
-## Maille d'une pièce, null sans armure ou si ce niveau n'a pas la pièce. Repères : buste
-## et tête dans celui du modèle, bras à l'épaule, jambière au genou.
-static func mesh(part: String, level: int, accent: Color, shoulder_x := 0.36) -> ArrayMesh:
-	if level <= 0:
-		return null
-	var key := "%s%d%s%.2f" % [part, mini(level, 3), accent.to_html(), shoulder_x]
-	if not _cache.has(key):
-		var mb := MeshBuilder.new()
-		add(mb, Transform3D.IDENTITY, part, level, accent, shoulder_x)
-		_cache[key] = null if mb.is_empty() else mb.mesh(LootView.material())
-	return _cache[key]
-
-
-## La même pièce ajoutée à une maille en construction (silhouette lointaine).
+## Ajoute une pièce à une maille en construction. Repères : buste et tête dans celui du modèle,
+## bras à l'épaule, jambière au genou.
 static func add(mb: MeshBuilder, xf: Transform3D, part: String, level: int, accent: Color,
 		shoulder_x := 0.36) -> void:
 	if level <= 0:

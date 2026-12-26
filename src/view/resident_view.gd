@@ -8,6 +8,13 @@ const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const STRAW := Color(0.88, 0.74, 0.40)
 const HAIR := Color(0.27, 0.17, 0.10)
 const FUR := Color(0.88, 0.84, 0.76)
+## Coiffures du catalogue : la tête (body_parts.gd) et ce qu'elle porte.
+const HATS := {
+	"none": ["tete_barbe", ""], "straw": ["tete_nue", "chapeau_paille"], "kettle": ["tete", "chapel"],
+	"greathelm": ["tete", "heaume"], "lord": ["tete", "heaume_seigneur"], "hood": ["tete", "capuche"],
+	"hood_chief": ["tete", "capuche_chef"], "feather": ["tete_nue", "chapeau_plume"],
+	"coif": ["tete", "coiffe"], "cap": ["tete_nue", "bonnet"], "velvet": ["tete_nue", "beret"],
+}
 const RED := Color(0.72, 0.09, 0.07) ## la couleur des bandits
 
 ## Regard vers qui l'on parle. Le serveur garde le cap (c'est lui qui juge les témoins) :
@@ -31,6 +38,7 @@ var _gaze := Vector3.ZERO
 var _gaze_left := 0.0
 var _turn := 0.0            ## écart actuel du corps au cap
 var _head_turn := 0.0
+var _extras: MeshInstance3D  ## tablier, baudrier, hotte… par-dessus le corps
 var _lift := 0.0            ## debout sur une estrade
 var _sleeping := false      ## couché sur le dos
 
@@ -46,9 +54,13 @@ func setup(info: Dictionary) -> void:
 	_variant = tunic * hats.size() + hat
 	_hat = hats[hat]
 	_quiver = Catalog.RANGED.has(info.get("weapon", ""))
+	_extras = MeshInstance3D.new()
+	_extras.visibility_range_end = DETAIL
 	var dressed := info.duplicate()
 	dressed["tunic"] = tunics[tunic]
 	super.setup(dressed)
+	_torso.add_child(_extras)
+	_meshes.append(_extras)
 	add_child(_marks)
 	anim.slow_windup = Catalog.KINDS[_kind].get("swing", {}).get("windup", 0.0)
 	scale = Vector3.ONE * float(Catalog.KINDS[_kind].look.get("scale", 1.0))
@@ -150,9 +162,8 @@ func play_death() -> void:
 
 func _set_armor(level: int) -> void:
 	armor = level
-	_torso.mesh = _dress("torso", func(mb: MeshBuilder) -> void: _add_outfit(mb, level))
-	_head.mesh = _dress("head", _add_face)
-	_set_limb_armor(level)
+	_rig.wear(level, boots)
+	_extras.mesh = _dress("extras", _add_extras)
 	_far.mesh = _dress("far", func(mb: MeshBuilder) -> void:
 		_add_outfit(mb, level)
 		_add_face(mb)
@@ -161,18 +172,30 @@ func _set_armor(level: int) -> void:
 			_add_limb(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.37, 1.38, 0)), _tunic))
 
 
+func _kit() -> Dictionary:
+	var worn: Array = HATS[_hat]
+	return {"torso": "torse_nu", "torso_armored": "torse_nu", "head": worn[0], "head_armored": worn[0], "hat": worn[1]}
+
+
 func _dress(part: String, fill: Callable) -> ArrayMesh:
 	var key := "resident/%s/%d%s/%s" % [_kind, _variant, "q" if _quiver else "", part]
 	if not _cache.has(key):
 		var mb := MeshBuilder.new()
 		fill.call(mb)
-		_keep(key, mb)
+		if mb.is_empty():
+			_cache[key] = null
+		else:
+			_keep(key, mb)
 	return _cache[key]
 
 
 func _add_outfit(mb: MeshBuilder, level: int) -> void:
-	var id := Transform3D.IDENTITY
 	_add_torso(mb, _tunic, level)
+	_add_extras(mb)
+
+
+func _add_extras(mb: MeshBuilder) -> void:
+	var id := Transform3D.IDENTITY
 	if _quiver: # carquois de cuir en biais, empennages clairs
 		var tilt := Transform3D(Basis(Vector3.BACK, -0.45), Vector3(0.06, 1.2, 0.29))
 		mb.box(tilt, Vector3(-0.08, -0.33, -0.06), Vector3(0.08, 0.27, 0.07), LEATHER.darkened(0.2))

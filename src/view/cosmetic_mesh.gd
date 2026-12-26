@@ -6,9 +6,9 @@ const LootView := preload("res://src/view/loot_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 
 const BADGE := Vector2(0.11, 0.13) ## demi-largeur et demi-hauteur de l'écu sur le corps
-const BADGE_Y := 1.19
-const BARE_Z := 0.178              ## devant la tunique
-const ARMOR_Z := 0.228             ## devant le plastron et son arête
+const BARE := Vector3(0, 1.08, -0.184)   ## sur la tunique, sous la pèlerine
+const ARMORED := Vector3(0, 1.20, -0.212) ## devant le plastron et son arête
+const BAG := Vector3(0, 1.12, 0.372)     ## dans le dos : cousu sur le sac
 const BORDER := Color(0.08, 0.06, 0.05)
 const LAYER := 0.004
 
@@ -46,14 +46,13 @@ static func escutcheon(mb: MeshBuilder, crest: String, centre: Vector3, half: Ve
 		flat(mb, shape, entry.ink, layer.call(2, 0.86))
 
 
-## Écu sur la poitrine et dans le dos, par-dessus la tunique ou le plastron. null sans blason.
+## Écu sur la poitrine et sur le sac. null sans blason.
 static func badges(crest: String, armored: bool) -> ArrayMesh:
 	var key := "badges/%s/%d" % [crest, int(armored)]
 	if not _cache.has(key):
 		var mb := MeshBuilder.new()
-		var z := ARMOR_Z if armored else BARE_Z
-		escutcheon(mb, crest, Vector3(0, BADGE_Y, -z), BADGE, true)
-		escutcheon(mb, crest, Vector3(0, BADGE_Y, z), BADGE, false)
+		escutcheon(mb, crest, ARMORED if armored else BARE, BADGE, true)
+		escutcheon(mb, crest, BAG, BADGE, false)
 		_cache[key] = null if mb.is_empty() else mb.mesh(LootView.material())
 	return _cache[key]
 

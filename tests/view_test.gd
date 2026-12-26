@@ -6,26 +6,25 @@ extends SceneTree
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const ISLAND := 1
 
+const BodyRig := preload("res://src/view/body_rig.gd")
+
+
 class FakePlayer extends Node3D:
 	var heading := 0.0
 	var flying := false
 	var swimming := false
 	signal action_requested(action: String, value: int)
 
-	var _body := Node3D.new()
-	var _left := Node3D.new()
-	var _right := Node3D.new()
-	var _hand := Node3D.new()
+	var _body := BodyRig.new()
 	var _shield := Node3D.new()
 
 	func _init() -> void:
 		add_child(_body)
-		_body.add_child(_left)
-		_body.add_child(_right)
-		_left.position = Vector3(-0.35, 1.38, 0)
-		_right.position = Vector3(0.35, 1.38, 0)
-		_left.add_child(_shield)
-		_right.add_child(_hand)
+		_body.build()
+		_body.arms[0].add_child(_shield)
+
+	func wear(armor: int, boots: int) -> void:
+		_body.wear(armor, boots)
 
 	func body() -> Node3D:
 		return _body
@@ -34,7 +33,7 @@ class FakePlayer extends Node3D:
 		return _shield
 
 	func hand_anchor() -> Node3D:
-		return _hand
+		return _body.hand
 
 
 var _errors := ErrorCounter.new()
@@ -416,17 +415,19 @@ func _armor(client, view: Node3D, player: FakePlayer) -> void:
 		client.fighters[2].armor = level
 		await _wait(0.1)
 		var pieces := {}
-		for piece: Dictionary in view._armor_nodes:
-			if piece.node.mesh != null:
-				pieces[piece.part] = piece.node.mesh
+		var gear: Dictionary = (player.body() as BodyRig).gear
+		for part: String in gear:
+			if gear[part][0].mesh != null:
+				pieces[part] = gear[part][0].mesh
 		if level == 0:
 			_check(pieces.is_empty(), "armure retirée du joueur")
 		else:
 			_check(pieces.has("torso") and pieces.has("head"), "armure niveau %d du joueur" % level)
 		var other: MeshInstance3D = view._fighters[2]._torso
-		_check(not seen.has(other.mesh), "buste distinct au niveau %d" % level)
-		seen[other.mesh] = true
-	_check(view._armor_nodes[0].node.get_parent() == player.body(), "armure accrochée au joueur")
+		var worn: Array = [other.mesh, view._fighters[2]._rig.gear.torso[0].mesh]
+		_check(not seen.has(worn), "buste distinct au niveau %d" % level)
+		seen[worn] = true
+	_check(player.is_ancestor_of((player.body() as BodyRig).gear.torso[0]), "armure accrochée au joueur")
 
 
 ## Nouveaux états et signaux pour les cinquante combattants.

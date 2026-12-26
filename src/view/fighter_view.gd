@@ -13,6 +13,8 @@ const HitFeel := preload("res://src/view/hit_feel.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BodyMesh := preload("res://src/view/body_mesh.gd")
+const Body := preload("res://src/view/body_parts.gd")
+const BodyRig := preload("res://src/view/body_rig.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
@@ -41,10 +43,10 @@ var _pattern := "uni"
 var _crest := "aucun"
 var _look := ""           ## dernière apparence appliquée (cosmetics.gd)
 var _ally := false
-var _sleeves: Array[MeshInstance3D] = []
+var _colors := {}         ## couleurs du corps (body_parts.gd)
 var _badge: MeshInstance3D
 var _shield_badge: MeshInstance3D
-var _rig: Node3D
+var _rig: BodyRig
 var _arms: Array[Node3D] = []
 var _legs: Array[Node3D] = []
 var _knees: Array[Node3D] = []
@@ -53,11 +55,7 @@ var _head: MeshInstance3D
 var _far: MeshInstance3D
 var _hand: Node3D
 var _weapon_node: MeshInstance3D
-var _fist: MeshInstance3D
 var _lute: MeshInstance3D  ## l'instrument tenu à deux mains pendant qu'il joue
-var _bracers: Array[MeshInstance3D] = []
-var _greaves: Array[MeshInstance3D] = []
-var _boots: Array[MeshInstance3D] = []
 var _swoosh: MeshInstance3D
 var _body: StaticBody3D
 var _meshes: Array[MeshInstance3D] = []
@@ -99,6 +97,7 @@ func setup(info: Dictionary) -> void:
 	var outfits: Array = Cosmetics.OUTFITS.keys()
 	_tunic = info.get("tunic", Cosmetics.OUTFITS[outfits[int(info.get("id", 0)) % outfits.size()]].tunic)
 	_trim = _tunic
+	_colors = {"tunic": _tunic, "hood": _tunic}
 	if info.has("look"):
 		_read_look(info.look, info.get("ally", false))
 	armor = -1
@@ -157,8 +156,7 @@ func set_look(code: String, ally := false) -> void:
 	if code == _look and ally == _ally:
 		return
 	_read_look(code, ally)
-	for sleeve in _sleeves:
-		sleeve.mesh = _arm_mesh(_tunic, _trim)
+	_rig.dress(_colors, _pattern)
 	_set_armor(maxi(armor, 0))
 
 
@@ -171,6 +169,7 @@ func _read_look(code: String, ally: bool) -> void:
 	_trim = outfit.trim
 	_pattern = outfit.pattern
 	_crest = look.crest
+	_colors = Body.outfit_colors(outfit)
 
 
 ## La silhouette visée et la maille lointaine baissent avec le corps.
@@ -486,7 +485,8 @@ func _breathe(delta: float, run: float) -> void:
 	_head.position.y = float(CombatAnim.GAIT.breath_rise) * air
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
-		_arms[i].position = Vector3(side * 0.37, 1.38 + float(CombatAnim.GAIT.breath_rise) * air, -side * sway * 0.2)
+		_arms[i].position = Body.SHOULDER * Vector3(side, 1, 1) \
+				+ Vector3(0, float(CombatAnim.GAIT.breath_rise) * air, -side * sway * 0.2)
 	# Une main libre s'écarte à peine du corps en respirant.
 	_arms[0].rotation.z -= float(CombatAnim.GAIT.breath_arm) * (0.5 + 0.5 * air) * calm
 
@@ -510,37 +510,18 @@ func _animate_death(delta: float) -> void:
 # --- Construction ------------------------------------------------------------
 
 func _build() -> void:
-	_rig = Node3D.new()
+	_rig = BodyRig.new()
 	add_child(_rig)
-	_torso = _part(_rig, Vector3.ZERO)
-	_head = _part(_rig, Vector3.ZERO)
-	for side: float in [-1.0, 1.0]:
-		var leg := Node3D.new()
-		leg.position = Vector3(side * 0.14, 0.82, 0)
-		_rig.add_child(leg)
-		_part(leg, Vector3.ZERO).mesh = _thigh_mesh()
-		var knee := Node3D.new()
-		knee.position.y = -0.41
-		leg.add_child(knee)
-		_part(knee, Vector3.ZERO).mesh = _shin_mesh()
-		_greaves.append(_part(knee, Vector3.ZERO))
-		_boots.append(_part(knee, Vector3.ZERO))
-		_knees.append(knee)
-		_legs.append(leg)
-		var arm := Node3D.new()
-		arm.position = Vector3(side * 0.37, 1.38, 0)
-		_rig.add_child(arm)
-		var sleeve := _part(arm, Vector3.ZERO)
-		sleeve.mesh = _arm_mesh(_tunic, _trim)
-		_sleeves.append(sleeve)
-		_bracers.append(_part(arm, Vector3.ZERO))
-		_arms.append(arm)
-	_hand = Node3D.new()
-	_hand.position = Vector3(0, -0.52, 0)
-	_arms[1].add_child(_hand)
+	_rig.build(_kit(), DETAIL)
+	_rig.dress(_colors, _pattern)
+	_meshes.append_array(_rig.meshes)
+	_torso = _rig.torso
+	_head = _rig.head
+	_arms = _rig.arms
+	_legs = _rig.legs
+	_knees = _rig.knees
+	_hand = _rig.hand
 	_weapon_node = _part(_hand, Vector3.ZERO)
-	_fist = _part(_hand, Vector3.ZERO)
-	_fist.mesh = LootView.fist_mesh(SKIN)
 	_lute = _part(_rig, Vector3.ZERO)
 	_lute.visible = false
 	_shield = _part(_arms[0], Vector3.ZERO)
@@ -577,6 +558,11 @@ func _build() -> void:
 	add_child(_body)
 
 
+## Ce que porte cette personne sous son armure (BodyRig).
+func _kit() -> Dictionary:
+	return BodyRig.TRAVELLER
+
+
 func _part(parent: Node3D, pos: Vector3) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.position = pos
@@ -601,30 +587,20 @@ func _set_weapon(value: String) -> void:
 		return
 	weapon = value
 	_weapon_node.mesh = LootView.weapon_mesh(value)
-	_fist.basis = CombatAnim.fist_basis(value)
+	_rig.fist.basis = CombatAnim.fist_basis(value)
 
 
 func _set_armor(level: int) -> void:
 	armor = level
-	_torso.mesh = _torso_mesh(_tunic, level, _trim, _pattern)
-	_head.mesh = _head_mesh(_tunic, level, _trim)
+	_rig.wear(level, boots)
 	_far.mesh = _far_mesh(_tunic, level, _trim, _pattern, boots)
 	_badge.mesh = CosmeticMesh.badges(_crest, level > 0)
 	_shield_badge.mesh = CosmeticMesh.badge(_crest, Vector2(0.14, 0.17), true)
-	_set_limb_armor(level)
 
 
 func _set_boots(level: int) -> void:
 	boots = level
-	for node in _boots:
-		node.mesh = BootsView.mesh(level, LootView.material())
 	_set_armor(maxi(armor, 0)) # la silhouette lointaine les porte aussi
-
-
-func _set_limb_armor(level: int) -> void:
-	for i in 2:
-		_bracers[i].mesh = ArmorView.mesh("arm", level, _tunic)
-		_greaves[i].mesh = ArmorView.mesh("shin", level, _tunic)
 
 
 static func _keep(key: String, mb: MeshBuilder) -> ArrayMesh:
@@ -669,50 +645,7 @@ static func _add_leg(mb: MeshBuilder, xf: Transform3D) -> void:
 	BodyMesh.shin(mb, xf * Transform3D(Basis.IDENTITY, Vector3(0, -0.41, 0)), CLOTH)
 
 
-static func _torso_mesh(tunic: Color, level: int, trim: Color, pattern: String) -> ArrayMesh:
-	var key := "t%s%d%s%s" % [tunic.to_html(), level, trim.to_html(), pattern]
-	if _cache.has(key):
-		return _cache[key]
-	var mb := MeshBuilder.new()
-	_add_torso(mb, tunic, level, trim, pattern)
-	return _keep(key, mb)
-
-
-static func _head_mesh(tunic: Color, level: int, trim: Color) -> ArrayMesh:
-	var key := "h%s%d%s" % [tunic.to_html(), level, trim.to_html()]
-	if _cache.has(key):
-		return _cache[key]
-	var mb := MeshBuilder.new()
-	_add_head(mb, tunic, level, trim)
-	return _keep(key, mb)
-
-
-static func _arm_mesh(tunic: Color, trim: Color) -> ArrayMesh:
-	var key := "a" + tunic.to_html() + trim.to_html()
-	if _cache.has(key):
-		return _cache[key]
-	var mb := MeshBuilder.new()
-	_add_limb(mb, Transform3D.IDENTITY, tunic, trim)
-	return _keep(key, mb)
-
-
-## La jambe de _add_leg, coupée au genou pour pouvoir la plier.
-static func _thigh_mesh() -> ArrayMesh:
-	if _cache.has("thigh"):
-		return _cache["thigh"]
-	var mb := MeshBuilder.new()
-	BodyMesh.thigh(mb, Transform3D.IDENTITY, CLOTH)
-	return _keep("thigh", mb)
-
-
-static func _shin_mesh() -> ArrayMesh:
-	if _cache.has("shin"):
-		return _cache["shin"]
-	var mb := MeshBuilder.new()
-	BodyMesh.shin(mb, Transform3D.IDENTITY, CLOTH)
-	return _keep("shin", mb)
-
-
+## Silhouette du lointain, au-delà de DETAIL.
 static func _far_mesh(tunic: Color, level: int, trim: Color, pattern: String, boot := 0) -> ArrayMesh:
 	var key := "f%s%d%s%s%d" % [tunic.to_html(), level, trim.to_html(), pattern, boot]
 	if _cache.has(key):

@@ -18,7 +18,7 @@ const RED := Color(0.82, 0.14, 0.12)
 ## Couleur du halo par valeur : commun, correct, bon, rare.
 const TIERS: Array[Color] = [Color(0.85, 0.87, 0.85), Color(0.35, 0.90, 0.35),
 		Color(0.30, 0.62, 1.0), Color(1.0, 0.72, 0.15)]
-const BootsView := preload("res://src/view/boots_view.gd")
+const Body := preload("res://src/view/body_parts.gd")
 const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0.66), Color(0.90, 0.80, 0.45)]
 
 static var _cache := {}
@@ -42,7 +42,7 @@ func setup(info: Dictionary) -> void:
 	_model = Node3D.new()
 	_model.position.y = 0.75
 	add_child(_model)
-	var body: MeshInstance3D
+	var body: Node3D
 	match kind:
 		"weapon":
 			body = _instance(weapon_mesh(item))
@@ -57,9 +57,16 @@ func setup(info: Dictionary) -> void:
 				body.position.y = -0.2
 			body.scale = Vector3.ONE * 1.15
 		"armor":
-			body = _instance(armor_mesh(amount))
+			body = _instance(Body.armor("torso", amount))
+			body.material_override = Body.paint({}, "uni", true)
+			body.position.y = -1.15 # la pièce est à hauteur d'épaules
 		"boots":
-			body = _instance(boots_mesh(amount))
+			body = Node3D.new()
+			for side: float in [-1.0, 1.0]:
+				var boot := _instance(Body.boot(amount))
+				boot.material_override = Body.paint({}, "uni", true)
+				boot.position = Vector3(side * 0.15, 0.28, 0.04)
+				body.add_child(boot)
 			body.scale = Vector3.ONE * 1.6
 		"bandage":
 			body = _instance(_bandage_mesh())
@@ -249,25 +256,6 @@ static func weapon_mesh(weapon: String, pull := 0.0) -> ArrayMesh:
 	return _cache[key]
 
 
-## Poing fermé autour d'une poignée placée à l'origine, le long de Z : paume, quatre
-## doigts repliés et pouce. Se pose dans le repère de l'arme.
-static func fist_mesh(skin: Color) -> ArrayMesh:
-	var key := "fist" + skin.to_html()
-	if _cache.has(key):
-		return _cache[key]
-	var mb := MeshBuilder.new()
-	var id := Transform3D.IDENTITY
-	mb.box(id, Vector3(-0.088, -0.075, -0.062), Vector3(0.04, 0.075, 0.072), skin)
-	for k in 4:
-		var z := -0.062 + k * 0.034
-		var shade := skin.darkened(0.06 if k % 2 == 0 else 0.18)
-		mb.box(id, Vector3(0.02, -0.082, z), Vector3(0.09, 0.06, z + 0.031), shade)
-		mb.box(id, Vector3(-0.04, 0.045, z), Vector3(0.06, 0.088, z + 0.031), shade)
-	mb.box(id, Vector3(-0.095, 0.035, -0.082), Vector3(0.015, 0.098, -0.035), skin.darkened(0.1)) # pouce
-	_cache[key] = mb.mesh(material())
-	return _cache[key]
-
-
 ## Flèche ou carreau, pointe vers -Z, centre à l'origine.
 static func arrow_mesh(weapon: String) -> ArrayMesh:
 	var bolt := weapon == "crossbow"
@@ -304,38 +292,6 @@ static func _bar(mb: MeshBuilder, a: Vector3, b: Vector3, r: float, color: Color
 	var xf := Transform3D(Basis.looking_at(dir, up), (a + b) * 0.5)
 	var half := a.distance_to(b) * 0.5
 	mb.box(xf, Vector3(-r, -r, -half), Vector3(r, r, half), color)
-
-
-## La paire posée au sol, centrée.
-static func boots_mesh(level: int) -> ArrayMesh:
-	var lv := clampi(level, 1, 3)
-	var key := "boots%d" % lv
-	if not _cache.has(key):
-		var mb := MeshBuilder.new()
-		for side: float in [-1.0, 1.0]:
-			BootsView.add(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.15, 0.28, 0.04)), lv)
-		_cache[key] = mb.mesh(material())
-	return _cache[key]
-
-
-static func armor_mesh(level: int) -> ArrayMesh:
-	var lv := clampi(level, 1, 3)
-	var key := "armor%d" % lv
-	if _cache.has(key):
-		return _cache[key]
-	var mb := MeshBuilder.new()
-	var id := Transform3D.IDENTITY
-	var c: Color = ARMOR_COLORS[lv - 1]
-	mb.hexa(id, [Vector3(-0.22, -0.32, -0.14), Vector3(0.22, -0.32, -0.14), Vector3(0.22, -0.32, 0.14), Vector3(-0.22, -0.32, 0.14)],
-			[Vector3(-0.32, 0.22, -0.17), Vector3(0.32, 0.22, -0.17), Vector3(0.32, 0.22, 0.17), Vector3(-0.32, 0.22, 0.17)], c)
-	for side: float in [-1.0, 1.0]:
-		mb.box(id, Vector3(side * 0.34 - 0.13, 0.14, -0.19), Vector3(side * 0.34 + 0.13, 0.34, 0.19), c.darkened(0.2))
-	mb.box(id, Vector3(-0.24, -0.36, -0.16), Vector3(0.24, -0.27, 0.16), LEATHER)
-	# Un chevron par niveau.
-	for k in lv:
-		mb.box(id, Vector3(-0.13, -0.16 + k * 0.12, -0.19), Vector3(0.13, -0.1 + k * 0.12, 0.19), c.darkened(0.45))
-	_cache[key] = mb.mesh(material())
-	return _cache[key]
 
 
 ## Bouclier debout, face vers -Z, centré à l'origine. 1 : rond de bois ; 2 : écu de fer.
