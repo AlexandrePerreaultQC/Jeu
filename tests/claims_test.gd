@@ -63,7 +63,8 @@ func _run() -> void:
 		for k in RUNS:
 			var angle := TAU * k / RUNS + rng.randf() * 0.5
 			var at := centre + Vector3(cos(angle), 0, sin(angle)) * reach
-			if not sim.ground.is_free(at.x, at.z):
+			# Ni dans un obstacle, ni sur une paroi où personne ne tient debout.
+			if not sim.ground.is_free(at.x, at.z) or _too_steep(data, at):
 				continue
 			at.y = sim.ground.ground_y(at.x, at.z) + 0.2
 			var player := Player.new()
@@ -120,6 +121,14 @@ func _run() -> void:
 	print("RÉSUMÉ : joueur honnête, île %d, %d positions, %d refusée(s), sortes %s, %d erreur(s) de script" % [
 			seed_value, sent, refused, done.keys(), _errors.count])
 	quit(0 if ok else 1)
+
+
+## La pente sous les pieds, sur un pas, dépasse-t-elle ce qu'un joueur peut tenir ?
+func _too_steep(data: IslandData, at: Vector3) -> bool:
+	const STEP := 0.25
+	var dx := data.height_at(at.x + STEP, at.z) - data.height_at(at.x - STEP, at.z)
+	var dz := data.height_at(at.x, at.z + STEP) - data.height_at(at.x, at.z - STEP)
+	return Vector2(dx, dz).length() / (2.0 * STEP) > tan(deg_to_rad(Player.MAX_FLOOR_ANGLE))
 
 
 ## Gel du serveur de 1 à 3 s : le joueur honnête court (autour d'une maison aussi), ses
