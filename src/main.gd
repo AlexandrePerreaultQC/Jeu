@@ -317,7 +317,6 @@ func _show_menu(seed_value: int) -> void:
 	_menu.cover([_challenge_panel, _wardrobe, _sound_panel, _controls_panel, _settings_panel,
 			_bug_panel, _update_panel]
 			as Array[CanvasLayer])
-	_menu.backdrop.apply_quality(quality)
 	if first_time:
 		_menu.put_forward(Lessons.COURSES[Lessons.QUICK].mode,
 				"Première fois ? Le tutoriel est facultatif (touche 3).")
@@ -461,9 +460,7 @@ func _add_display_buttons(box: VBoxContainer) -> void:
 			DisplaySettings.save_choice(quality, DisplaySettings.PATH, shadows)
 	display.pressed.connect(func() -> void:
 		quality = DisplaySettings.next(quality)
-		keep.call()
-		if _menu != null:
-			_menu.backdrop.apply_quality(quality))
+		keep.call())
 	shade.pressed.connect(func() -> void:
 		shadows = DisplaySettings.toggle_shadows(quality, shadows)
 		keep.call())

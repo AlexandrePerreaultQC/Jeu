@@ -609,6 +609,9 @@ func _test_raid() -> void:
 	var looted := false
 	for k in roundi(150.0 / Rules.TICK):
 		_server.tick()
+		if k == 0: # le niveau est tiré au sort, et les plus prudents n'y vont pas (LairRaid.SKILL)
+			for f: Fighter in party:
+				_server.bots.brains[f.id]._skill = LairRaid.SKILL + 0.15
 		for e in sim.events:
 			if e.t == "hurt" and e.id == boss.id:
 				hit[e.by] = true
