@@ -7,6 +7,7 @@ var verts := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
 var uvs := PackedVector2Array() ## facultatif : envoyé seulement s'il couvre tous les sommets
+var layers := PackedByteArray() ## de même, quatre octets par sommet (CUSTOM0 du shader)
 
 
 func append(other: RefCounted) -> void:
@@ -14,6 +15,7 @@ func append(other: RefCounted) -> void:
 	normals.append_array(other.normals)
 	colors.append_array(other.colors)
 	uvs.append_array(other.uvs)
+	layers.append_array(other.layers)
 
 
 func is_empty() -> bool:
@@ -125,6 +127,27 @@ func blob(centre: Vector3, radius: Vector3, color: Color, jitter := 0.0, seed_va
 
 
 ## lods : formes allégées pour le lointain (without_crumbs).
+## Donne ces quatre octets (matières du sol) aux sommets posés depuis le dernier appel.
+func set_layers(four: PackedByteArray) -> void:
+	@warning_ignore("integer_division")
+	for k in verts.size() - layers.size() / 4:
+		layers.append_array(four)
+
+
+## Efface les facettes : chaque point prend la normale moyenne des triangles qui s'y touchent.
+func smooth() -> void:
+	var sums := {}
+	for i in range(0, verts.size(), 3):
+		var push := (verts[i + 2] - verts[i]).cross(verts[i + 1] - verts[i]) # sa longueur : l'aire
+		for k in 3:
+			var at := verts[i + k].snappedf(0.01)
+			sums[at] = (sums.get(at, Vector3.ZERO) as Vector3) + push
+	for i in verts.size():
+		var n: Vector3 = sums[verts[i].snappedf(0.01)]
+		if n.length_squared() > 0.000001:
+			normals[i] = n.normalized()
+
+
 func mesh(material: Material, lods := {}) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -133,10 +156,14 @@ func mesh(material: Material, lods := {}) -> ArrayMesh:
 	arrays[Mesh.ARRAY_COLOR] = colors
 	if uvs.size() == verts.size():
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var format := 0
+	if layers.size() == verts.size() * 4:
+		arrays[Mesh.ARRAY_CUSTOM0] = layers
+		format = Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	if not lods.is_empty():
 		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range(verts.size()))
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods, format)
 	m.surface_set_material(0, material)
 	return m
 

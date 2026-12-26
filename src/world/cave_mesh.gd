@@ -6,11 +6,13 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Massif := preload("res://src/world/massif.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 
+const Style := preload("res://src/world/ground_style.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
 
 const ROCK := Color(0.37, 0.35, 0.34, Surface.RAW_ROCK)
 const MOSS := Color(0.28, 0.34, 0.21, Surface.RAW_ROCK)
-const PINE := Color(0.13, 0.27, 0.17)
+const TREE_SIZE := 0.75 ## taille des sapins semés sur la montagne
+const TREE_SINK := 0.5  ## m : leur pied descend dans la roche en pente
 const WOOD := Color(0.30, 0.20, 0.12)
 const FLAME := Color(1.0, 0.55, 0.12)
 const FIRE_LIGHT := Color(1.0, 0.58, 0.24)
@@ -22,22 +24,28 @@ const BRAZIER_STEP := 0.25  ## dénivelé toléré sous lui
 
 const ARCH := 2.5    ## la voûte de la galerie monte d'autant au milieu
 const SEGMENTS := 40
+## Le dehors : la pente décide (roche, mousse, neige) ; les aiguilles, toujours de roche.
+const BY_SLOPE: Array[int] = [0, 0, 0, 0]
+const ALL_ROCK: Array[int] = [0, 0, 0, 255]
 const BIG_CAP := 29.0 ## la voûte du troll : les aiguilles d'un sommet plus petit rapetissent d'autant
 
 
-## Pose la roche dans « mb » et rend ses triangles, pour la collision qui retient la caméra.
-static func build(mb: MeshBuilder, data: IslandData, lair: Dictionary, spec: Dictionary) -> PackedVector3Array:
+## Pose la roche et rend ses triangles, pour la collision qui retient la caméra. mb : l'intérieur ;
+## crust : le dehors, peint par le shader du sol comme la montagne ; trees : ses sapins.
+static func build(mb: MeshBuilder, crust: MeshBuilder, data: IslandData, lair: Dictionary, spec: Dictionary,
+		trees: Array[Dictionary]) -> PackedVector3Array:
 	var massif: Dictionary = spec.massif
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(float(lair.rot) * 1000000.0) + 7
 	var from := mb.verts.size()
 	var origin := Vector3(lair.pos.x, lair.y, lair.pos.y)
 	_vault(mb, rng, massif, origin, lair.rot)
-	_summit(mb, rng, data, massif, origin, lair.rot, lair.peak)
+	_summit(crust, rng, data, massif, origin, lair.rot, lair.peak, trees)
 	for way: Vector2 in Massif.entries(lair):
 		var out := Vector3(way.x, 0, way.y)
-		_gallery(mb, rng, data, massif, origin, out, Vector3(-out.z, 0, out.x))
-	return mb.verts.slice(from)
+		_gallery(mb, crust, rng, data, massif, origin, out, Vector3(-out.z, 0, out.x))
+	crust.set_layers(PackedByteArray(BY_SLOPE))
+	return mb.verts.slice(from) + crust.verts
 
 
 ## Dessous de la salle : des facettes sombres et des stalactites.
@@ -64,7 +72,7 @@ static func _vault(mb: MeshBuilder, rng: RandomNumberGenerator, massif: Dictiona
 
 ## Le sommet qui recouvre la salle, des bords de la paroi jusqu'à la pointe, avec ses pins.
 static func _summit(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandData, massif: Dictionary,
-		origin: Vector3, turn: float, peak: float) -> void:
+		origin: Vector3, turn: float, peak: float, trees: Array[Dictionary]) -> void:
 	var reach: float = float(massif.cap) + Massif.TOP_RIM
 	var shares := [0.0, 0.18, 0.38, 0.58, 0.78, 0.92, 1.0]
 	var edges := PackedFloat32Array()
@@ -88,6 +96,7 @@ static func _summit(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandDat
 					sin(a) * r) + back * pow(1.0 - share, 1.5))
 		grid.append(ring)
 	_strip(mb, rng, grid, ROCK, true)
+	mb.set_layers(PackedByteArray(BY_SLOPE))
 	# Des aiguilles autour de la pointe : une crête, pas un dôme.
 	var share_size := float(massif.cap) / BIG_CAP
 	for k in 9:
@@ -95,19 +104,18 @@ static func _summit(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandDat
 		var foot: Vector3 = (grid[ring] as PackedVector3Array)[(k * SEGMENTS / 9 + rng.randi_range(0, 3)) % SEGMENTS]
 		var tall := (rng.randf_range(7.0, 14.0) - ring * 2.0) * share_size
 		mb.cone(Transform3D.IDENTITY, foot + Vector3.DOWN * 3.0, rng.randf_range(3.5, 6.0) * share_size, 0.0, tall, 5,
-				ROCK.lightened(rng.randf_range(-0.05, 0.12)), rng.randf() * TAU)
+				Style.ROCK.lightened(rng.randf_range(-0.05, 0.12)), rng.randf() * TAU)
+	mb.set_layers(PackedByteArray(ALL_ROCK))
 	for k in 80:
 		var ring := rng.randi_range(2, shares.size() - 2)
 		var at: Vector3 = (grid[ring] as PackedVector3Array)[rng.randi_range(0, SEGMENTS - 1)]
 		var size := rng.randf_range(0.8, 1.4)
-		mb.cone(Transform3D.IDENTITY, at + Vector3.DOWN, 0.3 * size, 0.2 * size, 2.4 * size, 5, WOOD)
-		mb.cone(Transform3D.IDENTITY, at + Vector3.UP * size * 0.6, 1.8 * size, 0.0, 3.4 * size, 6,
-				PINE.darkened(rng.randf_range(0.0, 0.2)))
-		mb.cone(Transform3D.IDENTITY, at + Vector3.UP * size * 2.4, 1.3 * size, 0.0, 2.8 * size, 6, PINE)
+		trees.append({"kind": "pine", "pos": at + Vector3.DOWN * TREE_SINK, "rot": rng.randf_range(0.0, TAU),
+				"scale": size * TREE_SIZE, "bare": true})
 
 
 ## Galerie d'entrée : sa voûte, le dos de roche au-dessus et la face de la falaise, percée.
-static func _gallery(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandData, massif: Dictionary,
+static func _gallery(mb: MeshBuilder, crust: MeshBuilder, rng: RandomNumberGenerator, data: IslandData, massif: Dictionary,
 		origin: Vector3, dir: Vector3, side: Vector3) -> void:
 	var bank := float(massif.bank) + 2.0
 	var acrosses := [-bank, -8.5, -6.0, -3.0, 0.0, 3.0, 6.0, 8.5, bank]
@@ -130,7 +138,7 @@ static func _gallery(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandDa
 		under.append(low)
 		over.append(high)
 	_strip(mb, rng, under, ROCK.darkened(0.4), false, false)
-	_strip(mb, rng, over, ROCK, true, false)
+	_strip(crust, rng, over, ROCK, true, false)
 	# La face : en bas l'ouverture, sur les côtés des piliers jusqu'au sol.
 	var front: PackedVector3Array = under[-1]
 	var crest: PackedVector3Array = over[-1]
@@ -147,8 +155,8 @@ static func _gallery(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandDa
 	for row in 3:
 		for k in acrosses.size() - 1:
 			var shade := ROCK.darkened(rng.randf_range(-0.08, 0.22))
-			_facing(mb, rows[row][k], rows[row][k + 1], rows[row + 1][k + 1], dir, shade)
-			_facing(mb, rows[row][k], rows[row + 1][k + 1], rows[row + 1][k], dir, shade.darkened(0.05))
+			_facing(crust, rows[row][k], rows[row][k + 1], rows[row + 1][k + 1], dir, shade)
+			_facing(crust, rows[row][k], rows[row + 1][k + 1], rows[row + 1][k], dir, shade.darkened(0.05))
 	# Dents de pierre au bord de la bouche.
 	for k in range(1, acrosses.size() - 1):
 		var long := rng.randf_range(0.5, 1.5)

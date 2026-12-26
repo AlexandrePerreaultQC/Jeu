@@ -124,6 +124,7 @@ var _details: GroundDetails     ## cailloux, touffes et fleurs près du joueur
 var _bodies: Array[Array] = [] ## [parent, corps] à attacher à la fin de build
 var _chunks := {}              ## Vector2i -> {body, node, walls (Vector2i -> MeshBuilder), glow}
 var _fine := {}                ## Vector2i -> MeshBuilder : menu dessin des maisons
+var _peak_trees: Array[Dictionary] = [] ## sapins sans collision des montagnes (cave_mesh.gd)
 var _inner := {}               ## de même, pour les intérieurs
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
 var _door_shapes: Array[CollisionShape3D] = []
@@ -142,6 +143,7 @@ func build(island) -> void:
 	_chunks.clear()
 	_fine.clear()
 	_inner.clear()
+	_peak_trees.clear()
 	_doors.clear()
 	fires.clear()
 	lit.clear()
@@ -312,10 +314,10 @@ static func _ground_marks(island: IslandData) -> PackedByteArray:
 
 
 ## Couleur du sol au point de grille i ; up = composante verticale de la normale.
-## L'alpha porte la sorte de sol (Style.KIND_*). road : faux pour le relief, dont le
-## shader dessine lui-même les chemins.
+## L'alpha porte la sorte de sol (Style.KIND_*). relief : vrai pour le relief, dont le shader
+## dessine lui-même les chemins, la roche des pentes et la neige.
 static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h: float, up: float,
-		road := true) -> Color:
+		relief := false) -> Color:
 	var p: Vector2 = island.cell_pos(i)
 	var noise := fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
 	var patch := sin(p.x * 0.031 + sin(p.y * 0.017) * 2.0) * sin(p.y * 0.027)
@@ -326,7 +328,8 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 	var lair: Variant = island.rock_cells.get(i)
 	if lair != null:
 		var sort := Massif.ground_sort(island, lair, i, p, up)
-		if sort > 0:
+		# Une paroi raide : la même roche que les autres falaises, dessinée par le shader.
+		if sort == 2 or (sort == 1 and not (relief and up < Style.CLIFFS.rock_up.x)):
 			c = (lair.spec.floor if sort == 2 else CaveMesh.ROCK as Color).darkened(0.12 * noise)
 			return Color(c.r, c.g, c.b, Style.KIND_ROCK)
 	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 3.0:
@@ -335,7 +338,7 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 	elif h < -0.3:
 		c = Style.SAND_WET.lerp(SEABED, clampf(-h / 8.0, 0.0, 1.0))
 		kind = Style.KIND_SAND
-	elif road and island.road_dist[i] < Style.ROAD_HALF and island.river_dist[i] > 0.0:
+	elif not relief and island.road_dist[i] < Style.ROAD_HALF and island.river_dist[i] > 0.0:
 		c = DIRT
 		kind = Style.KIND_DIRT
 	elif marks[i] == 255:
@@ -347,13 +350,13 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 	elif island.inland[i] < shore and h < 4.5:
 		c = Style.SAND_WET.lerp(SAND, clampf(h / Style.WET_HEIGHT, 0.0, 1.0))
 		kind = Style.KIND_SAND
-	elif h > 100.0 + 14.0 * patch and up > 0.55:
+	elif not relief and h > 100.0 + 14.0 * patch and up > 0.55:
 		c = SNOW
 		kind = Style.KIND_PAVING
-	elif up < Style.ROCK_SLOPE:
+	elif not relief and up < Style.ROCK_SLOPE:
 		c = ROCK.darkened(0.08 * noise)
 		kind = Style.KIND_ROCK
-	elif h > 82.0 + 10.0 * patch:
+	elif not relief and h > 82.0 + 10.0 * patch:
 		c = ROCK.lerp(GRASS_HIGH, 0.25)
 		kind = Style.KIND_ROCK
 	else:
@@ -374,26 +377,12 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 	return Color(c.r * k, c.g * k, c.b * k, kind)
 
 
-## Une seule couleur pour un triangle du relief : la moyenne de ses coins, la roche si sa
-## propre pente l'exige, et un écart de clarté d'une facette à l'autre.
-static func _facet(ca: Color, cb: Color, cc: Color, a: Vector3, b: Vector3, c: Vector3) -> Color:
-	var color := Color((ca.r + cb.r + cc.r) / 3.0, (ca.g + cb.g + cc.g) / 3.0, (ca.b + cb.b + cc.b) / 3.0)
-	# La sorte du milieu : deux coins sur trois l'emportent.
-	var kind := maxf(minf(ca.a, cb.a), minf(maxf(ca.a, cb.a), cc.a))
-	if kind == Style.KIND_GRASS and (b - a).cross(c - a).normalized().y < Style.ROCK_SLOPE:
-		color = ROCK
-		kind = Style.KIND_ROCK
-	var x := a.x + b.x + c.x
-	var z := a.z + b.z + c.z
-	var tone := 1.0 + (fposmod(sin(x * 3.171 + z * 7.533) * 43758.5453, 1.0) - 0.5) \
-			* Style.FACET_TONE[int(kind * 4.0 + 0.5)]
-	return Color(color.r * tone, color.g * tone, color.b * tone, kind)
-
-
 static func _ground_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = GroundShader
 	Decor.dress(m, Decor.GROUND)
+	for name: String in Style.CLIFFS:
+		m.set_shader_parameter(name, Style.CLIFFS[name])
 	m.set_shader_parameter("road_color", Style.DIRT)
 	m.set_shader_parameter("road_half", Style.ROAD_HALF)
 	m.set_shader_parameter("road_soft", Style.ROAD_SOFT)
@@ -401,12 +390,25 @@ static func _ground_material() -> ShaderMaterial:
 	return m
 
 
+## Un triangle du relief : à chaque coin sa couleur et la part de chaque matière, que le shader
+## fond l'une dans l'autre d'un bord irrégulier.
+static func _soil(mb: MeshBuilder, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
+	mb.shaded_tri(a, b, c, Color(ca, 1.0), Color(cb, 1.0), Color(cc, 1.0))
+	for tone: Color in [ca, cc, cb]:
+		for kind: float in Style.LAYERS:
+			mb.layers.append(255 if is_equal_approx(tone.a, kind) else 0)
+
+
 ## Composante verticale de la normale au point de grille i.
 static func _up(island: IslandData, i: int) -> float:
+	return _normal(island, i).y
+
+
+static func _normal(island: IslandData, i: int) -> Vector3:
 	var h := island.heights
 	var dx := h[mini(i + 1, N * N - 1)] - h[maxi(i - 1, 0)]
 	var dz := h[mini(i + N, N * N - 1)] - h[maxi(i - N, 0)]
-	return Vector3(-dx, 2.0 * CELL, -dz).normalized().y
+	return Vector3(-dx, 2.0 * CELL, -dz).normalized()
 
 
 # --- Relief -----------------------------------------------------------------
@@ -420,7 +422,7 @@ func _build_terrain() -> void:
 			line.resize(N)
 			for i in range(iz * N, (iz + 1) * N):
 				if h[i] >= -12.0:
-					line[i - iz * N] = _ground_color(data, marks, i, h[i], _up(data, i), false)
+					line[i - iz * N] = _ground_color(data, marks, i, h[i], _up(data, i), true)
 			return line):
 		tones.append_array(row)
 	_ground = _ground_material()
@@ -490,11 +492,14 @@ func _terrain_chunk(cx: int, cz: int, tones: PackedColorArray, covers: Dictionar
 			var p01 := Vector3(x, h01, z + CELL)
 			var p11 := Vector3(x + CELL, h11, z + CELL)
 			# Même diagonale (10-01) que la collision de Jolt.
-			mb.tri(p00, p01, p10, _facet(tones[i], tones[i + N], tones[i + 1], p00, p01, p10))
-			mb.tri(p10, p01, p11, _facet(tones[i + 1], tones[i + N], tones[i + N + 1], p10, p01, p11))
-			# Distance au chemin, dans l'ordre des sommets posés par tri().
+			_soil(mb, p00, p01, p10, tones[i], tones[i + N], tones[i + 1])
+			_soil(mb, p10, p01, p11, tones[i + 1], tones[i + N], tones[i + N + 1])
+			# Distance au chemin et pentes arrondies, dans l'ordre des sommets posés par tri().
+			var from := mb.normals.size() - 6
 			for j: int in [i, i + 1, i + N, i + 1, i + N + 1, i + N]:
 				mb.uvs.append(Vector2(_road_at(j), 0.0))
+				mb.normals[from] = _normal(data, j)
+				from += 1
 			if covers.has(i):
 				_cover(mb, covers[i], i, marks, Vector3(x, 0.0, z))
 	return mb
@@ -518,13 +523,12 @@ func _cover(mb: MeshBuilder, net: Dictionary, i: int, marks: PackedByteArray, at
 		@warning_ignore("integer_division")
 		var step := Vector3(o % N, 0.0, o / N) * CELL
 		points.append(at + step + Vector3.UP * net.skin[CaveNet.slot(net, i + o)])
-		var c := _ground_color(data, marks, i + o, points[-1].y, 1.0, false)
+		var c := _ground_color(data, marks, i + o, points[-1].y, 1.0, true)
 		if CaveNet.kind_at(net, i + o) in [CaveNet.FLOOR, CaveNet.NOOK]: # pas la couleur du sol, celle de la roche
 			c = Color(CaveMesh.ROCK.r, CaveMesh.ROCK.g, CaveMesh.ROCK.b, Style.KIND_ROCK)
 		tones.append(c)
 	for t: Array in [[0, 2, 1], [1, 2, 3]]:
-		mb.tri(points[t[0]], points[t[1]], points[t[2]],
-				_facet(tones[t[0]], tones[t[1]], tones[t[2]], points[t[0]], points[t[1]], points[t[2]]))
+		_soil(mb, points[t[0]], points[t[1]], points[t[2]], tones[t[0]], tones[t[1]], tones[t[2]])
 		for k in 3:
 			mb.uvs.append(Vector2(Style.ROAD_FAR, 0.0))
 
@@ -687,7 +691,9 @@ func _build_lair_roofs() -> void:
 		var chunk := _chunk(centre)
 		var rock := ConcavePolygonShape3D.new()
 		rock.backface_collision = true
-		rock.set_faces(CaveMesh.build(chunk.mb, data, lair, spec))
+		var crust := MeshBuilder.new()
+		rock.set_faces(CaveMesh.build(chunk.mb, crust, data, lair, spec, _peak_trees))
+		_build_crust(crust, centre)
 		_collide(chunk.body, rock, Transform3D.IDENTITY)
 		for at: Vector3 in CaveMesh.fires(data, lair, spec):
 			CaveMesh.brazier(chunk.mb, chunk.glow, at)
@@ -700,6 +706,22 @@ func _build_lair_roofs() -> void:
 			light.distance_fade_enabled = true
 			light.distance_fade_begin = CaveMesh.FIRE_SEEN
 			chunk.node.add_child(light)
+
+
+## Le dehors d'une montagne creuse, peint par le shader du sol : roche, mousse et neige s'y
+## posent comme sur le relief autour.
+func _build_crust(crust: MeshBuilder, centre: Vector3) -> void:
+	crust.verts = Transform3D(Basis.IDENTITY, -centre) * crust.verts
+	crust.smooth()
+	for i in crust.verts.size():
+		if crust.layers[i * 4 + 3] == 0: # pas de roche imposée : l'herbe d'altitude, puis la pente
+			crust.colors[i] = Style.GRASS_HIGH
+	crust.uvs.resize(crust.verts.size())
+	crust.uvs.fill(Vector2(Style.ROAD_FAR, 0.0))
+	var node := MeshInstance3D.new()
+	node.mesh = crust.mesh(_ground)
+	node.position = centre
+	add_child(node)
 
 
 ## Une grotte en réseau : l'intérieur par morceaux, chacun avec ses torches, montrés de près
@@ -1144,6 +1166,7 @@ func _plain_tree(kind: String, far: bool) -> ArrayMesh:
 	match kind:
 		"oak":
 			if far:
+				mb.cone(id, Vector3.ZERO, 0.5, 0.35, 2.4, 3, WOOD_DARK)
 				mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, OAK_FAR)
 				mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, OAK_FAR.lightened(0.08))
 			else:
@@ -1152,19 +1175,20 @@ func _plain_tree(kind: String, far: bool) -> ArrayMesh:
 				mb.blob(Vector3(0.1, 5.3, 0), Vector3(1.5, 1.1, 1.5), OAK_FAR, 0.12, 5)
 		"pine":
 			mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4 if far else 7, PINE_FAR)
-			if not far:
-				mb.cone(id, Vector3.ZERO, 0.30, 0.2, 2.0, 5, WOOD_DARK)
+			mb.cone(id, Vector3.ZERO, 0.30, 0.2, 2.0, 3 if far else 5, WOOD_DARK)
 		"rock":
 			mb.blob(Vector3(0, 0.45, 0), Vector3(1.55, 1.15, 1.25), Color(0.54, 0.51, 0.48), 0.2, 11)
 	return mb.mesh(_solid)
 
 
+## Les sapins semés sur les montagnes creuses s'ajoutent à ceux de l'île, sans collision :
+## personne n'y monte.
 func _build_vegetation() -> void:
 	var root := Node3D.new()
 	root.name = "Vegetation"
 	add_child(root)
 	var groups := {} # [kind, Vector2i] -> liste d'arbres
-	for t in data.trees:
+	for t: Dictionary in data.trees + _peak_trees:
 		var key := [t.kind, Vector2i(floori(t.pos.x / PROP_CHUNK), floori(t.pos.z / PROP_CHUNK))]
 		if not groups.has(key):
 			groups[key] = []
@@ -1212,6 +1236,8 @@ func _build_vegetation() -> void:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(node)
 		for t: Dictionary in list:
+			if t.get("bare", false):
+				continue
 			# Une forme par type et par taille arrondie : l'échelle est dans la forme.
 			var size := snappedf(t.scale, 0.1)
 			var id := [kind, size]
@@ -1385,7 +1411,8 @@ func _plant(patches: Array, meshes: Array, reach: float) -> void:
 			for k in list.size():
 				var patch: Dictionary = list[k]
 				var basis := Basis(Vector3.UP, patch.rot).scaled(Vector3.ONE * patch.scale)
-				multi.set_instance_transform(k, Transform3D(basis, patch.pos - centre))
+				var lean := _lean(patch.pos, IslandData.GRASS_RADIUS * patch.scale)
+				multi.set_instance_transform(k, Transform3D(lean * basis, patch.pos - centre))
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = multi
 			node.position = centre
@@ -1393,6 +1420,14 @@ func _plant(patches: Array, meshes: Array, reach: float) -> void:
 			node.visibility_range_begin = 0.0 if level == 0 else display.grass_detail
 			node.visibility_range_end = display.grass_detail if level == 0 else reach
 			add_child(node)
+
+
+## Couche une touffe le long du sol sans pencher ses brins : chacun garde sa hauteur, et aucun
+## ne reste en l'air du côté qui descend.
+func _lean(at: Vector3, reach: float) -> Basis:
+	var dx := (data.height_at(at.x + reach, at.z) - data.height_at(at.x - reach, at.z)) / (2.0 * reach)
+	var dz := (data.height_at(at.x, at.z + reach) - data.height_at(at.x, at.z - reach)) / (2.0 * reach)
+	return Basis(Vector3(1.0, dx, 0.0), Vector3.UP, Vector3(0.0, dz, 1.0))
 
 
 # --- Carte ------------------------------------------------------------------

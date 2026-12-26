@@ -62,6 +62,7 @@ const HOUSING := {"tries": 1800, "per_home": 90, "gap": 1.6, "porch_gap": 2.0, "
 
 
 ## Buissons : un essai tous les `gap` mètres, chance selon le lieu, `group` au plus.
+const STEEPEST_SEAT := {"rock": 1.2, "bush": 0.75} ## pente au-delà de laquelle il ne tient plus
 const BUSHES := {"gap": 16.0, "group": 3, "anywhere": 0.10, "forest_edge": 0.24,
 		"road": 0.34, "road_reach": 14.0, "village": 0.45, "village_reach": 16.0}
 
@@ -214,8 +215,13 @@ func _ensure_roads() -> void:
 
 
 ## Rien ne flotte : arbres, rochers, buissons et herbes descendent jusqu'au point le plus bas
-## de leur assise (IslandData.FOOTING). Sans tirage.
+## de leur assise (IslandData.FOOTING). Sur une paroi à pic, un rocher ou un buisson ne tiendrait
+## pas : on le retire. Sans tirage.
 func _seat_decor() -> void:
+	var holds := func(item: Dictionary, kind: String) -> bool:
+		return d.slope_at(item.pos.x, item.pos.z) <= STEEPEST_SEAT.get(kind, INF)
+	d.trees = d.trees.filter(func(t: Dictionary) -> bool: return holds.call(t, t.kind))
+	d.bushes = d.bushes.filter(holds.bind("bush"))
 	for list: Array in [d.trees, d.bushes, d.grass]:
 		for item: Dictionary in list:
 			var kind: String = "bush" if is_same(list, d.bushes) else ("grass" if is_same(list, d.grass) else item.kind)
