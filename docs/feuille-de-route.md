@@ -97,6 +97,6 @@ Ajouts du 2026-12-25 (fil de la finition) :
 - **Journal des plantages et « Signaler un bogue »** (fait, voir `bogues.md`).
 - **Export Mac non signé** (préréglage « Mac » prêt, jamais essayé sur un Mac) : seulement aux sorties importantes. `godot --headless --path . --export-release Mac build/BattleRoyale-mac.zip`
 - **Site de téléchargement** : version à regarder faite, rien en ligne sans l'accord d'Alexandre.
-- **Mise à jour automatique** : après le site.
+- **Mise à jour automatique** : faite (`mise-a-jour.md`), par pack de données, le serveur sans couper ses parties (`serveur.md`). Allumée depuis la 0.2.1 ; à essayer sous un vrai Windows.
 - **Manette** : fait (`docs/manette.md`), détectée dès qu'on la branche. Restent : boutons au choix, vibrations.
-- **Vidéo d'intro en dessin animé** : deuxième brouillon tourné le 26 décembre avec le nouveau style (coups au contact, loups hors des arbres, 30 images par seconde, plans calés sur la musique). Un plan se tourne seul avec `--only=` (`tools/film_intro.gd`). Avis d'Alexandre attendu ; ne pas brancher au démarrage avant son accord.
+- **Vidéo d'intro en dessin animé** : troisième brouillon tourné le 26 décembre (plage stable vue du ciel, personne d’immobile, roulades, coups au contact, plans calés sur la musique). Depuis : bruitages du jeu (`noises.gd`, `noises` et `air` de chaque plan) et résurrection refaite (`src/view/ritual_view.gd`, la même en partie). Quatrième brouillon tourné le 26 décembre avec la nouvelle tenue de l'arc. Un plan se tourne seul avec `--only=` (`tools/film_intro.gd`). Avis d'Alexandre attendu ; ne pas brancher au démarrage avant son accord.

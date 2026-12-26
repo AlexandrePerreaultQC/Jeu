@@ -127,25 +127,30 @@ chief += [paint(spike((x, 0.49, 0.34), (x * 1.05, 0.34, 0.35), 0.06, 4), hide) f
 part('gobelin_chef', chief)
 
 # --- Membres ---
+ELBOW = 0.28
 for s in (-1, 1):
     side = 'g' if s < 0 else 'd'
-    arm = fuse(chain([[0, 0.02, 0.0, 0.074, 0.070, 0.078], [0, -0.14, 0.0, 0.050, 0.060, 0.054], [0, -0.27, 0.0, 0.062, 0.060, 0.066],
-                      [0, -0.43, 0.0, 0.058, 0.066, 0.062], [0, -0.56, -0.012, 0.032, 0.036, 0.038]], 5), 260, 0.010, 2)
-    pieces = [paint(arm, skin), paint(loft([[-0.485, 0.056, 0.060, 0, -0.005], [-0.345, 0.069, 0.073, 0, 0.0]], 12), hide)]
+    # Haut du bras, puis avant-bras autour du coude (goblin_view.gd, ELBOW).
+    arm = fuse(chain([[0, 0.02, 0.0, 0.074, 0.070, 0.078], [0, -0.14, 0.0, 0.050, 0.060, 0.054], [0, -ELBOW, 0.0, 0.060, 0.058, 0.064]], 5), 150, 0.010, 2)
+    part('gobelin_bras_' + side, [paint(arm, skin)])
+    down = lambda y: y + ELBOW
+    arm = fuse(chain([[0, 0, 0.0, 0.060, 0.058, 0.064], [0, down(-0.43), 0.0, 0.058, 0.066, 0.062], [0, down(-0.56), -0.012, 0.032, 0.036, 0.038]], 5), 170, 0.010, 2)
+    pieces = [paint(arm, skin), paint(loft([[down(-0.485), 0.056, 0.060, 0, -0.005], [down(-0.345), 0.069, 0.073, 0, 0.0]], 12), hide)]
     for y in (-0.375, -0.455):
         r = 0.069 + (y + 0.345) * 0.09
-        pieces.append(paint(loft([[y - 0.010, r + 0.004, r + 0.008, 0, -0.002], [y + 0.010, r + 0.004, r + 0.008, 0, -0.002]], 12), rope))
+        pieces.append(paint(loft([[down(y) - 0.010, r + 0.004, r + 0.008, 0, -0.002], [down(y) + 0.010, r + 0.004, r + 0.008, 0, -0.002]], 12), rope))
     if s < 0: # la main gauche, ouverte et griffue ; la droite tient l'arme : pièce à part
-        pieces.append(paint(fuse([ball((0, -0.610, -0.014), (0.046, 0.068, 0.062))] + [ball((0.012, -0.672, -0.052 + 0.034 * k), (0.018, 0.045, 0.017)) for k in range(3)], 180, 0.007, 1), shade))
-        pieces += [paint(spike((0.012, -0.705, -0.052 + 0.034 * k), (0.022, -0.752, -0.064 + 0.034 * k), 0.012, 4), bone) for k in range(3)]
-    part('gobelin_bras_' + side, pieces)
+        pieces.append(paint(fuse([ball((0, down(-0.610), -0.014), (0.046, 0.068, 0.062))] + [ball((0.012, down(-0.672), -0.052 + 0.034 * k), (0.018, 0.045, 0.017)) for k in range(3)], 180, 0.007, 1), shade))
+        pieces += [paint(spike((0.012, down(-0.705), -0.052 + 0.034 * k), (0.022, down(-0.752), -0.064 + 0.034 * k), 0.012, 4), bone) for k in range(3)]
+    part('gobelin_avant_bras_' + side, pieces)
     thigh = fuse([loft([[-0.44, 0.056, 0.062, 0, -0.022], [-0.22, 0.086, 0.096, 0, -0.022], [0.02, 0.094, 0.104, -s * 0.008, 0]])], 130, 0.014, 2)
     part('gobelin_cuisse_' + side, [paint(thigh, shade)])
     shin = fuse([loft([[-0.39, 0.040, 0.045, 0, 0.030], [-0.20, 0.062, 0.072, 0, 0.032], [0.02, 0.056, 0.062, 0, 0]]), ball((0, -0.01, -0.02), (0.062, 0.055, 0.066))], 150, 0.012, 2)
     foot = fuse([ball((0, -0.385, -0.02), (0.072, 0.034, 0.105)), ball((0, -0.37, 0.035), (0.050, 0.045, 0.055))]
                 + [ball(((k - 1) * 0.060, -0.392, -0.160 - 0.02 * (k == 1)), (0.028, 0.024, 0.065)) for k in range(3)], 220, 0.008, 1)
     claws = [spike(((k - 1) * 0.060, -0.392, -0.205 - 0.02 * (k == 1)), ((k - 1) * 0.068, -0.408, -0.270 - 0.02 * (k == 1)), 0.016, 4) for k in range(3)]
-    part('gobelin_tibia_' + side, [paint(shin, shade), paint(foot, shade), paint(join(claws, 'griffes'), bone)])
+    part('gobelin_tibia_' + side, [paint(shin, shade)])
+    part('gobelin_pied_' + side, [paint(foot, shade), paint(join(claws, 'griffes'), bone)])
 
 # --- Poing fermé sur une poignée posée à l'origine, le long de z (repère des armes) ---
 hold = [paint(fuse([ball((-0.034, -0.006, 0.004), (0.042, 0.058, 0.060))], 120, 0.007, 2), skin)]

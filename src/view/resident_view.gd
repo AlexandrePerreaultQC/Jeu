@@ -101,6 +101,7 @@ func _turn_to_gaze(delta: float) -> void:
 	_head_turn = move_toward(_head_turn, head_want, TURN_SPEED * delta)
 	rotation.y += _turn
 	_head.rotation.y = _head_turn
+	_motion.glances = _gaze_left <= 0.0
 
 
 func _show_health(share: float) -> void:
@@ -148,10 +149,7 @@ func _process(delta: float) -> void:
 func _lie_down() -> void:
 	_rig.rotation = Vector3(PI * 0.5, 0, 0)
 	_rig.position = Vector3(0, LYING_HEIGHT, 0)
-	for k in 2:
-		_arms[k].rotation = Vector3.ZERO
-		_legs[k].rotation = Vector3.ZERO
-		_knees[k].rotation = Vector3.ZERO
+	_rig.rest()
 	_far.rotation.x = PI * 0.5
 	_far.position.y = LYING_HEIGHT
 
@@ -181,7 +179,7 @@ func _kit() -> Dictionary:
 		extras.append(TRADES[_kind])
 	if _quiver:
 		extras.append("carquois")
-	return {"torso": "torse_nu", "torso_armored": "torse_nu", "head": worn[0], "head_armored": worn[0], "hat": worn[1], "extras": extras}
+	return {"torso": "torse_nu", "torso_armored": "torse_nu", "hips": "bassin", "head": worn[0], "head_armored": worn[0], "hat": worn[1], "extras": extras}
 
 
 func _dress(part: String, fill: Callable) -> ArrayMesh:

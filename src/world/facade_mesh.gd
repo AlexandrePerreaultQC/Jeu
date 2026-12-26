@@ -31,6 +31,14 @@ const COVERS := {
 	"slate": {"rows": 8, "tile": 0.6, "odd": 0.2},
 	"shingle": {"rows": 6, "tile": 0.5, "odd": 0.3},
 }
+## Écarts de clarté d'une pièce à l'autre. Discrets : la matière vient des textures, et des
+## rectangles trop marqués donnent un air de jeu de blocs.
+const TONES := {
+	"stone_dark": [0.03, 0.08], "stone_light": 0.05,
+	"tile_dark": [0.05, 0.12], "tile_light": [0.03, 0.08],
+	"row_dark": 0.03, "row_light": 0.025,
+	"patch": 0.05,
+}
 const BANNERS: Array[Color] = [Color(0.68, 0.10, 0.10), Color(0.12, 0.24, 0.55),
 		Color(0.13, 0.40, 0.22), Color(0.45, 0.14, 0.45)]
 ## Ombre peinte dans les couleurs des sommets : bande sous l'avant-toit et au pied du mur.
@@ -244,7 +252,7 @@ static func _timber(mb: MeshBuilder, detail: MeshBuilder, f: Transform3D, spans:
 		if rng.randf() < 0.5:
 			var px := rng.randf_range(x0, x1 - 0.4)
 			_clipped(detail, f, spans, Rect2(px, rng.randf_range(0.5, high - 0.4),
-					rng.randf_range(0.25, 0.6), rng.randf_range(0.15, 0.4)), wall.darkened(0.12))
+					rng.randf_range(0.25, 0.6), rng.randf_range(0.15, 0.4)), wall.darkened(TONES.patch))
 	if gable > 0.0:
 		_beam(mb, f, Vector2(0, height), Vector2(0, height + gable - 0.2), wood)
 		var mid := height + gable * 0.45
@@ -281,8 +289,8 @@ static func _ashlar(mb: MeshBuilder, f: Transform3D, spans: Array[Rect2], half: 
 		while x < reach - 0.3:
 			var w := minf(rng.randf_range(0.7, 1.4), reach - x)
 			if rng.randf() < 0.22:
-				var tone := wall.darkened(rng.randf_range(0.07, 0.17)) if rng.randf() < 0.6 \
-						else wall.lightened(0.14)
+				var tone := wall.darkened(rng.randf_range(TONES.stone_dark[0], TONES.stone_dark[1])) if rng.randf() < 0.6 \
+						else wall.lightened(TONES.stone_light)
 				var area := Rect2(x, y + JOINT, w - JOINT, COURSE - JOINT)
 				if y < height:
 					_clipped(mb, f, spans, area, tone)
@@ -388,7 +396,7 @@ static func _tiles(mb: MeshBuilder, xf: Transform3D, pan: Dictionary, pieces: Ar
 	for row in rows:
 		var u0 := float(row) / rows
 		var u1 := float(row + 1) / rows
-		var tone := base.lightened(0.06) if row % 2 == 0 else base.darkened(0.07)
+		var tone := base.lightened(TONES.row_light) if row % 2 == 0 else base.darkened(TONES.row_dark)
 		strip.call(from, to, u0, u1, tone, LIFT)
 		if cover == "thatch":
 			# Bord effiloché : des brins qui pendent sur le rang du dessous.
@@ -408,8 +416,8 @@ static func _tiles(mb: MeshBuilder, xf: Transform3D, pan: Dictionary, pieces: Ar
 			if rng.randf() >= float(spec.odd):
 				continue
 			var x := from + k * w + (row % 2) * w * 0.5
-			var odd := base.darkened(rng.randf_range(0.14, 0.26)) if rng.randf() < 0.55 \
-					else base.lightened(rng.randf_range(0.12, 0.22))
+			var odd := base.darkened(rng.randf_range(TONES.tile_dark[0], TONES.tile_dark[1])) if rng.randf() < 0.55 \
+					else base.lightened(rng.randf_range(TONES.tile_light[0], TONES.tile_light[1]))
 			strip.call(x, minf(x + w - 0.04, to), u0 + 0.16 / rows, u1, odd, LIFT + 0.008)
 
 

@@ -1,17 +1,18 @@
 # Modèles peints (Blender)
 
-Tous les modèles et toutes les textures sont créés par code dans `tools/blender/`, sans ressource externe. Ambiance de fantastique rustique (formes simples, peinture à gros grain, lumière chaude) avec une identité propre : ne reprendre aucun personnage, symbole, texture ou silhouette d'un autre jeu.
+Tous les modèles sont créés par code dans `tools/blender/`. Les textures aussi, sauf huit matières (sol, murs, toits, écorce) tirées de photos en domaine public : `photos.py`, sources dans [credits.md](credits.md). Ambiance de fantastique rustique (formes simples, peinture à gros grain, lumière chaude) avec une identité propre : ne reprendre aucun personnage, symbole, texture ou silhouette d'un autre jeu.
 
 ## Refaire
 
 1. `python3 -m venv v && v/bin/pip install bpy pillow scipy`
 2. `v/bin/python tools/blender/<script>.py assets/style` (un script par famille, ci-dessous)
-3. `godot --headless --path . -s tools/blender/graver.gd` : range tout dans `assets/decor/`, que le jeu lit sans import, avec des formes allégées pour le lointain.
+3. `godot --headless --path . -s tools/blender/graver.gd` : range tout dans `assets/decor/`, que le jeu lit sans import, avec des formes allégées pour le lointain. Pour ne refaire qu'une famille : `-- --seulement=corps,equipement,gobelins`.
 
 | Script | Contenu | Montage dans le jeu |
 |---|---|---|
+| `photos.py` | photos de matières (à lancer après `textures.py`, dont il remplace huit images), puis `graver.gd` | `src/view/decor.gd` |
 | `nature.py`, `textures.py` | arbres, buissons, rochers, images du sol et des murs | `src/view/decor.gd` |
-| `corps.py` | corps, vêtements, tête, poing | `src/view/body_parts.gd`, `body_rig.gd` |
+| `corps.py` | corps en pièces articulées (buste, bassin, bras, avant-bras, cuisse, tibia, pied, poings), vêtements, tête | `src/view/body_parts.gd`, `body_rig.gd` |
 | `equipement.py` | armures, bottes, coiffures, tenues de métier | `body_parts.gd` (`ARMOR`, `BOOTS`), `resident_view.gd` (`HATS`, `TRADES`) |
 | `armes.py` | armes et boucliers | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
 | `betes.py` | animaux et montures ; lit ses cotes dans `SHAPES` de `animal_view.gd` | `animal_view.gd` |
@@ -19,6 +20,10 @@ Tous les modèles et toutes les textures sont créés par code dans `tools/blend
 | `gobelins.py` | gobelins : membres, coiffures, parure du chef | `goblin_view.gd` (`HEADGEAR`, `GRIP`), `body_rig.gd` (« atlas ») |
 
 Les outils communs (formes fondues, peinture, cuisson) sont dans `forme.py`. Le château reste construit par `island_view.gd` ; sa pierre taillée est dans `src/world/castle_dress.gd`.
+
+## Pièces articulées
+
+Le corps se plie au coude, à la taille, au genou et à la cheville (`docs/animations.md`). Les cotes des articulations sont en tête de `corps.py` et de `gobelins.py`, et les mêmes dans `body_parts.gd` (`ELBOW`, `WAIST`, `ANKLE`) : les changer aux deux endroits. `graver.gd` coupe seul les armures et les tenues à la taille (`…_bas`) ; les bottes sortent en deux pièces (`botte_N`, `pied_botte_N`).
 
 ## Couleurs
 

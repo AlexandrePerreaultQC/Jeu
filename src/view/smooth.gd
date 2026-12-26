@@ -2,7 +2,7 @@ extends RefCounted
 ## Fluidité de ce qu'on voit, à toute cadence d'affichage : dates des positions reçues et
 ## rotations adoucies.
 
-const CombatAnim := preload("res://src/view/combat_anim.gd")
+const BodyMotion := preload("res://src/view/body_motion.gd")
 
 const REFERENCE_FPS := 60.0 ## cadence à laquelle les parts « par image » ont été réglées
 
@@ -21,4 +21,4 @@ static func share(part: float, delta: float) -> float:
 ## Vers « target » sans saut, à la vitesse de rotation des silhouettes.
 static func turn(from: float, target: float, delta: float) -> float:
 	return rotate_toward(from, from + angle_difference(from, target),
-			delta * float(CombatAnim.GAIT.turn_speed))
+			delta * BodyMotion.TURN_SPEED)

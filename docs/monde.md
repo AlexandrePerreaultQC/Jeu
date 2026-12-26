@@ -21,7 +21,7 @@
 | Aspect des hautes herbes | `GRASS_*` dans `src/world/island_view.gd` |
 | Quelle cachette couvre un homme debout, nouvelle sorte | `COVERS` dans `src/game/sim_ground.gd` |
 | Vitesse accroupi, hauteur, portées réduites, conditions pour être caché | « Discrétion » dans `src/game/rules.gd` ; `HIDDEN_*` dans `bot_brain.gd` |
-| Pose accroupie | `CROUCH_*` dans `src/view/combat_anim.gd` |
+| Pose accroupie | `CROUCH` dans `src/view/body_motion.gd` (`docs/animations.md`) |
 | Messages de soin refusé | `HEAL_REFUSALS` dans `src/ui/hud.gd` |
 | Durée du jour, heures, sortes de temps et leurs chances, effet sur la vue | constantes en tête de `src/world/weather.gd` |
 | Couleurs du ciel, force des lumières, pluie | constantes en tête de `src/view/ambience.gd` |

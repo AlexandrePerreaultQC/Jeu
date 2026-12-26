@@ -1,7 +1,7 @@
 extends SceneTree
 ## Salle d'attente, sécurité et parties en réseau : des pairs ENet sur 127.0.0.1, dont des
 ## pairs hostiles, dans un seul processus.
-## godot --headless --path . -s tests/lobby_test.gd -- --port=7793
+## godot --headless --path . -s tests/lobby_test.gd -- --port=7793 [--fil]
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -122,6 +122,7 @@ func _dropped(peer: ENetMultiplayerPeer) -> bool:
 
 
 func _run() -> void:
+	_room.thread.threaded = "--fil" in OS.get_cmdline_user_args() # les tics sur un autre cœur
 	OS.add_logger(_errors)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--port="):

@@ -1,8 +1,22 @@
 # Sons et ambiance
 
-Tous les sons sont fabriqués par le code au lancement (`AudioStreamWAV`) : aucun fichier
-son dans le dépôt, rien à créditer. Le serveur et la simulation n'en savent rien.
-La musique du luth a son propre fabricant : voir `musique.md`.
+La plupart des sons sont des **enregistrements CC0** (`assets/sounds/`, sources dans
+`credits.md`) ; les autres sont fabriqués par le code au lancement. Le serveur et la
+simulation n'en savent rien. La musique du luth a son propre fabricant : voir `musique.md`.
+
+## Enregistrements et repli
+
+- `assets/sounds/<nom>_<variante>.wav` (mono, 22 050 Hz, 16 bits) remplace la recette du
+  même nom. Fichier absent : la synthèse de `SOUNDS` / `LOOPS` prend sa place.
+- La durée (`len`), le volume, la portée et les variantes restent dans le catalogue ; un
+  fichier doit durer exactement `len`.
+- Les `.import` à côté disent `importer="keep"` : Godot garde le WAV tel quel, et
+  `export_presets.cfg` l'inclut (`include_filter`).
+- Refaire les fichiers : `python3 -I tools/sounds/build_sounds.py --src=DOSSIER`
+  (ffmpeg et numpy ; découpes, mélanges et hauteurs y sont en données, sources en tête).
+- Restent synthétiques : voix des habitants (`talk`), essoufflement (`tired`), hennissement,
+  cerf, rugissement du sorcier, cloche, cor, `ping`, survol et clic des menus, cœur,
+  murmure du village et brume.
 
 ## Où changer quoi
 
@@ -41,6 +55,9 @@ Les autres fichiers : `synth.gd` (les briques), `sound_library.gd` (fabrication 
 2. Le nommer là où il sert (`EVENTS`, `WEAPON_SOUNDS`...). Un événement nouveau demande
    en plus une ligne dans `game_sounds.gd`.
 
+Pour un enregistrement à la place : une entrée dans `build_sounds.py`, et son niveau dans
+`tools/sounds/levels.json`.
+
 Une couche part d'un bruit (`noise`) ou d'une onde (`sine`, `saw`, `square`, `tri`), passe
 par les filtres (`lp`, `hp`, résonances `bp`), puis une enveloppe (attaque `a`, décroissance
 `d`, relâche `r`, ou cloche `bell`). `times`, `every`, `jitter` et `spread` la répètent. Le
@@ -59,6 +76,19 @@ détail est en tête de `synth.gd`.
   jugé une fois à son départ sur la géométrie de l'île que le client a déjà : le serveur
   n'envoie rien de plus. Le relief et le décor ne comptent pas.
 - Ce qui m'arrive (mes pas, mes coups, mes soins) sort sans position.
+
+## Retour au tireur
+
+- Tête : `headshot` (claquement sec, choc grave, tintement de métal), entendu à toute
+  distance par celui qui tire et par celui qui reçoit.
+- Corps au-delà de `CONFIRM.from` mètres : `hit_confirm`, un « toc » mat, pour moi seul.
+- Rien de plus n'est envoyé : les mêmes annonces « hurt » que le marqueur du HUD.
+
+## Parti pris
+
+Du réaliste : de vrais enregistrements d'abord. En synthèse, des matières (bruit filtré, transitoires, résonances `bp` du bois, du cuir, du métal), des
+graves, pas de bips, de carrés purs ni de petites mélodies. `drive` sature doucement une
+couche. La hauteur varie un peu à chaque lecture (`pitch`).
 
 ## Réglage
 

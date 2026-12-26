@@ -4,10 +4,14 @@ extends "res://src/net/enet_host.gd"
 ## (LOCAL, voir local_link()) ; lui seul choisit le mode et lance la partie.
 ## poll() à chaque image ; quand « state » passe à STARTING, préparer un MatchServer avec
 ## humans() joueurs et appeler begin() ; puis tick() à 20/s tant que ready_to_tick().
+## « thread.threaded » (le jeu seulement) : les tics se calculent sur un autre cœur ; attendre
+## alors que busy() soit faux avant le tic suivant.
 
 const MatchServer := preload("res://src/net/match_server.gd")
 const Names := preload("res://src/net/names.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+
+const ServerThread := preload("res://src/net/server_thread.gd")
 
 const LOCAL := 1 ## l'hôte (ENet ne donne jamais ce numéro à un client)
 
@@ -46,6 +50,8 @@ var members: Array[Dictionary] = []
 var crowned: Array[int] = []        ## pairs de l'équipe gagnante précédente (couronne)
 var secret := ""                    ## secret du code d'invitation ; "" : entrée libre
 var max_waiting := NetRules.MAX_WAITING
+
+var thread := ServerThread.new()    ## tout accès à « server » en cours de partie passe par lui
 
 var _local: HostLink
 var _waiting := {}   ## pair -> instant de connexion, pas encore présenté
@@ -113,6 +119,7 @@ func _right_secret(from: int, key: Variant) -> bool:
 
 
 func poll(now := -1) -> void:
+	busy() # un tic fini part tout de suite
 	super.poll(now)
 	for id: int in _waiting.keys():
 		if _now - _waiting[id] > NetRules.HELLO_MS:
@@ -121,6 +128,10 @@ func poll(now := -1) -> void:
 		_apply_profiles()
 		if _dirty and _now - _announced_at >= NetRules.ANNOUNCE_MS:
 			_send_lobby()
+
+
+func _excuse_stall(seconds: float) -> void:
+	thread.later(server.sim.excuse_stall.bind(seconds))
 
 
 func _left(id: int) -> void:
@@ -133,7 +144,7 @@ func _left(id: int) -> void:
 	if state == State.LOBBY:
 		_announce()
 	elif server != null and m.fighter > 0:
-		server.sim.drop_human(m.fighter) # un bot prend sa place
+		thread.later(server.sim.drop_human.bind(m.fighter)) # un bot prend sa place
 		for other in members:
 			_send(other.peer, {"k": "left", "id": m.fighter, "name": m.name})
 
@@ -168,7 +179,9 @@ func _message(from: int, msg: Dictionary) -> void:
 				m.ready = true
 		_:
 			if (state == State.LOADING or state == State.PLAYING) and m.fighter > 0:
-				server.receive(m.fighter, msg)
+				# L'hôte réutilise ses messages ; ceux du réseau sont déjà à nous.
+				thread.later(server.receive.bind(m.fighter,
+						msg.duplicate(true) if from == LOCAL and thread.threaded else msg))
 
 
 ## Se présenter, ou changer de nom et de tenue dans la salle.
@@ -329,9 +342,18 @@ func ready_to_tick(now := -1) -> bool:
 
 ## Un tic de partie ; après la victoire, retour à la salle au bout d'un moment.
 func tick() -> void:
+	thread.settle() # le tic précédent a pu finir la partie
 	if not ready_to_tick():
 		return
-	server.tick()
+	thread.run(server.tick, _after_tick)
+
+
+## Le tic lancé est-il encore en calcul ?
+func busy() -> bool:
+	return thread.busy()
+
+
+func _after_tick() -> void:
 	flush()
 	if server.sim.winner_id != 0:
 		if not _noted:
@@ -365,6 +387,7 @@ func _give_crowns() -> void:
 
 ## Fin de la partie (ou abandon par l'hôte) : tout le monde revient dans la salle.
 func finish() -> void:
+	thread.settle()
 	if state == State.LOBBY:
 		return
 	flush()
@@ -378,11 +401,13 @@ func finish() -> void:
 
 
 func _collect() -> void:
-	if server == null or _local == null:
+	if server == null or _local == null or busy():
 		return
 	var m := member(LOCAL)
 	if not m.is_empty() and m.fighter > 0:
-		_local.inbox.append_array(server.take_messages(m.fighter))
+		for msg: Dictionary in server.take_messages(m.fighter):
+			# Les autres messages deviennent des octets ; ceux-ci seraient partagés avec le calcul.
+			_local.inbox.append(msg.duplicate(true) if thread.threaded else msg)
 
 
 func _send(peer: int, msg: Dictionary) -> void:
@@ -395,6 +420,7 @@ func _send(peer: int, msg: Dictionary) -> void:
 
 ## L'hôte s'en va : chacun est prévenu avant la coupure.
 func close() -> void:
+	thread.settle()
 	if _peer != null:
 		for m in members:
 			_send(m.peer, {"k": "closed"})

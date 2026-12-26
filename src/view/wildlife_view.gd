@@ -17,6 +17,8 @@ const Catalog := preload("res://src/view/wildlife_catalog.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 
 const NEAR_EVERY := 0.5 ## secondes entre deux recherches de ce qui est proche
+const SMOKE_EVERY := 1.0 / 30.0 ## secondes entre deux mouvements de la fumée, lente
+const THREAT_EVERY := 0.1      ## et entre deux recherches de ce qui dérange les oiseaux
 const HASH := 32.0      ## côté des cases où sont rangés les lieux des insectes
 
 signal took_off(pos: Vector3, kind: String) ## un groupe d'oiseaux s'envole (le son)
@@ -48,6 +50,9 @@ var _butterflies: MultiMeshInstance3D
 var _fireflies: MultiMeshInstance3D
 var _clock := 0.0
 var _near_wait := 0.0
+var _smoke_wait := 0.0
+var _threat_wait := 0.0
+var _near_threats: Array[Vector4] = [] ## ce qui dérange les oiseaux, à la dernière recherche
 
 
 func setup(data: IslandData, client: MatchClient, player: Node3D, sky: Node = null,
@@ -93,7 +98,10 @@ func update(delta: float, eye: Vector3, sky: Dictionary) -> void:
 	var night: float = sky.get("night", 0.0)
 	var rain: float = sky.get("rain", 0.0)
 	_update_birds(delta, eye, night)
-	_update_smoke(hour, night, rain)
+	_smoke_wait -= delta
+	if _smoke_wait <= 0.0:
+		_smoke_wait = SMOKE_EVERY
+		_update_smoke(hour, night, rain)
 	_update_butterflies(night, rain)
 	_update_fireflies(night, rain)
 
@@ -454,7 +462,11 @@ func _update_birds(delta: float, eye: Vector3, night: float) -> void:
 		elif group.air: # trop loin pour qu'on le voie : déjà reposé
 			_land(group)
 	active.sort()
-	var threats := _threats() if not active.is_empty() else ([] as Array[Vector4])
+	_threat_wait -= delta
+	if _threat_wait <= 0.0:
+		_threat_wait = THREAT_EVERY
+		_near_threats = _threats() if not active.is_empty() else ([] as Array[Vector4])
+	var threats := _near_threats
 	var drawn := {}
 	for kind: String in _bodies:
 		drawn[kind] = 0
