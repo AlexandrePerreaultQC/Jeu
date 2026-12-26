@@ -9,6 +9,7 @@ const LootView := preload("res://src/view/loot_view.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const Gestures := preload("res://src/view/boss_gestures.gd")
+const BossMotion := preload("res://src/view/boss_motion.gd")
 
 ## model : début du nom de ses pièces (monstres.py) ; size : facteur de taille ; arm : [écart à l'axe, hauteur de l'épaule] ; hip : [écart, hauteur].
 const SHAPES := {
@@ -25,6 +26,9 @@ const DASH_SECONDS := 0.45   ## durée à l'écran d'une charge (la simulation l
 const DASH_LATE := 0.6       ## le saut de position arrive au plus aussi tard après l'impact
 const DASH_MIN := 1.5        ## en deçà, ce n'est pas le bond de la charge
 const DASH_LEAN := 0.55      ## il fonce penché en avant (rad)
+const DASH_PACE := 2.2       ## il court à tant de fois son pas de marche
+const WAIST := 0.75          ## part d'une inclinaison du buste qui plie à la taille, le bassin restant sur les pieds
+const HIP_TWIST := 0.3       ## part de la vrille du buste que suivent les jambes
 const DUST := Color(0.55, 0.47, 0.36)
 const DUST_EVERY := 1.6      ## un nuage de poussière tous les tant de mètres
 const DUST_SECONDS := 0.7
@@ -42,7 +46,6 @@ var _bar: Label3D
 var _to := Vector3.ZERO
 var _turn := 0.0
 var _speed := 0.0
-var _phase := 0.0
 var _gesture := ""           ## geste d'attaque en cours (boss_gestures.gd)
 var _elapsed := 0.0          ## secondes depuis son annonce
 var _windup := 1.0
@@ -50,7 +53,8 @@ var _pose: Dictionary = Gestures.REST.duplicate()
 var _from: Dictionary = Gestures.REST ## pose au départ du geste
 var _held: MeshInstance3D    ## l'arme au poing, s'il en a une
 var _prop: MeshInstance3D    ## ce qu'un geste lui met dans les mains
-var _hurt := 0.0
+var _motion := BossMotion.new() ## pas, souffle, sursaut, chute
+var _hips: Array[Vector3] = [] ## les hanches, dans le repère du corps
 var _dead := 0.0
 var _dash_due := 0.0         ## une charge est annoncée : le prochain bond se montre
 var _dash := 1.0             ## part faite de la charge à l'écran, 1 hors charge
@@ -96,7 +100,7 @@ func play_attack(_weapon: String) -> void:
 
 
 func play_hurt() -> void:
-	_hurt = 0.15
+	_motion.flinch()
 
 
 func play_block(_parry: bool, _broken: bool) -> void:
@@ -105,6 +109,8 @@ func play_block(_parry: bool, _broken: bool) -> void:
 
 func play_death() -> void:
 	dying = true
+	_motion.die()
+	_prop.visible = false
 	_bar.visible = false
 	_marks.clear()
 
@@ -136,12 +142,10 @@ func _rush(delta: float) -> void:
 		_puff(_dash_from.lerp(_to, _dusted / maxf(length, 0.01)))
 		_dusted += DUST_EVERY
 	rotation.y = _turn
-	_phase += delta * 22.0
+	_motion.advance(delta, float(BossMotion.STYLES[Catalog.KINDS[_kind].figure].full) * DASH_PACE)
+	_stand(Vector3(-DASH_LEAN if _dash < 1.0 else 0.0, 0.0, 0.0), 0.0)
 	for k in 2:
-		var side := 1.0 if k == 0 else -1.0
-		_legs[k].rotation.x = sin(_phase) * side * 0.9
-		_arms[k].rotation.x = 1.3 # l'arme pointée devant lui
-	_rig.rotation.x = -DASH_LEAN if _dash < 1.0 else 0.0
+		_arms[k].rotation = Vector3(1.3, 0.0, 0.0) # l'arme pointée devant lui
 
 
 func _puff(at: Vector3) -> void:
@@ -169,7 +173,8 @@ func telling() -> bool:
 func _process(delta: float) -> void:
 	if dying:
 		_dead += delta
-		_rig.rotation.x = -minf(_dead * 2.2, 1.0) * PI * 0.5
+		_motion.advance(delta, 0.0)
+		_fall()
 		if _dead > DEATH_SECONDS:
 			queue_free()
 		return
@@ -183,17 +188,11 @@ func _process(delta: float) -> void:
 	position = position.lerp(_to, minf(delta / maxf(delay, 0.03), 1.0))
 	rotation.y = lerp_angle(rotation.y, _turn,
 			minf(delta * float(Catalog.KINDS[_kind].get("turn", TURN)), 1.0))
-	_phase += delta * _speed * 1.7 / float(_shape.size)
-	var swing := sin(_phase) * minf(_speed / 3.0, 1.0) * 0.55
-	for k in 2:
-		_legs[k].rotation.x = swing * (1.0 if k == 0 else -1.0)
-	_animate(delta, swing)
-	_hurt = maxf(_hurt - delta, 0.0)
-	_rig.position.x = sin(_hurt * 90.0) * 0.06 if _hurt > 0.0 else 0.0
+	_animate(delta)
 
 
-## Le buste et les bras : le geste d'attaque en cours, sinon le balancement de la marche.
-func _animate(delta: float, swing: float) -> void:
+## Le buste et les bras : le geste d'attaque en cours, par-dessus la marche et le souffle.
+func _animate(delta: float) -> void:
 	var prop := false
 	if _gesture != "":
 		_elapsed += delta
@@ -203,18 +202,67 @@ func _animate(delta: float, swing: float) -> void:
 		if _elapsed >= Gestures.length(_windup):
 			_gesture = ""
 	else:
-		var walk: Dictionary = Gestures.REST.duplicate()
-		walk.r = Vector3(-swing * 0.6, 0, 0)
-		walk.l = Vector3(swing * 0.6, 0, 0)
-		_pose = Gestures.mix(_pose, walk, minf(delta * EASE, 1.0))
-	_arms[0].rotation = _pose.r
-	_arms[1].rotation = _pose.l
-	_rig.rotation = Vector3(_pose.lean, _pose.twist, 0.0)
-	_rig.position.y = -float(_pose.dip)
+		_pose = Gestures.mix(_pose, Gestures.REST, minf(delta * EASE, 1.0))
+	_motion.advance(delta, _speed, float(_pose.dip))
+	var m := _motion
+	# Pendant un geste, les bras sont au geste : la marche ne s'y ajoute qu'au repos.
+	var loose := 1.0 if _gesture == "" else 0.0
+	_arms[0].rotation = _pose.r + m.arms[0] * loose
+	_arms[1].rotation = _pose.l + m.arms[1] * loose
+	_stand(Vector3(float(_pose.lean) + m.lean, float(_pose.twist) + m.yaw, m.roll), m.dip)
 	_prop.visible = prop
 	if _held != null:
 		_held.rotation.x = _pose.wrist
 		_held.visible = not prop
+
+
+## Pose le corps tourné de « turn » et les jambes : le buste plie à la taille, le bassin
+## descend juste assez pour que les jambes, raides, gardent les pieds où boss_motion.gd les veut.
+func _stand(turn: Vector3, dip: float) -> void:
+	var size := float(_shape.size)
+	var leg := float(_shape.hip[1]) * size
+	var m := _motion
+	_rig.rotation = turn
+	# Souffle et sursaut gonflent ou tassent le buste : les jambes, raides, ne plient pas.
+	_rig.scale = Vector3(size, size * (1.0 + (m.rise - dip) / (leg * 2.0)), size)
+	var hip_high := Vector3(0, leg, 0)
+	var slip := _rig.basis.orthonormalized() * hip_high - hip_high # où l'inclinaison emporte le bassin
+	_rig.position = Vector3(m.sway - slip.x * WAIST, 0.0, -slip.z * WAIST)
+	var drop := -INF
+	for k in 2:
+		if m.planted[k]:
+			var hip := _rig.transform * _hips[k]
+			var flat := Vector2(m.feet[k].x - hip.x, m.feet[k].z - hip.z).length()
+			drop = maxf(drop, hip.y - sqrt(maxf(leg * leg - flat * flat, leg * leg * 0.25)))
+	_rig.position.y -= drop
+	for k in 2:
+		var hip := _rig.transform * _hips[k]
+		var to := m.feet[k] - hip
+		var pitch := atan2(-to.z, -to.y)
+		var out := atan2(to.x, Vector2(to.y, to.z).length())
+		if not m.planted[k]: # le pied levé passe en s'écartant, faute de genou
+			var clear := acos(clampf(hip.y / maxf(leg * cos(pitch), 0.01), 0.0, 1.0))
+			out += clear * (1.0 if k == 0 else -1.0)
+		_legs[k].position = hip
+		_legs[k].rotation = Vector3(pitch, turn.y * HIP_TWIST, out)
+		_legs[k].scale = Vector3.ONE * size
+
+
+## Sa mort : les genoux lâchent, puis il bascule et s'étale, les jambes suivant le corps.
+func _fall() -> void:
+	var size := float(_shape.size)
+	var leg := float(_shape.hip[1]) * size
+	var m := _motion
+	var drop := m.death_drop()
+	var angle := m.death_angle()
+	_rig.scale = Vector3(size, size * m.squash, size)
+	_rig.rotation = Vector3(m.lean + angle, 0.0, m.roll)
+	var lying := sin(absf(angle))
+	_rig.position = Vector3(m.sway, lerpf(-drop, m.death_rest(), lying), 0.0)
+	var knees := acos(clampf(1.0 - drop / leg, 0.0, 1.0)) * (1.0 - m.fall)
+	for k in 2:
+		_arms[k].rotation = m.arms[k]
+		_legs[k].transform = _rig.transform * Transform3D(Basis(Vector3.RIGHT, -knees), _hips[k])
 
 
 # --- Silhouettes -------------------------------------------------------------
@@ -231,6 +279,7 @@ func _part(parent: Node3D, piece: String, at := Vector3.ZERO) -> Node3D:
 
 func _build() -> void:
 	_rig = Node3D.new()
+	_rig.rotation_order = EULER_ORDER_YXZ
 	_rig.scale = Vector3.ONE * float(_shape.size)
 	add_child(_rig)
 	var figure: String = _shape.model
@@ -239,8 +288,10 @@ func _build() -> void:
 		var arm := _part(_rig, figure + "_bras",
 				Vector3(side * float(_shape.arm[0]), _shape.arm[1], 0))
 		_arms.append(arm)
-		_legs.append(_part(_rig, figure + "_jambe",
-				Vector3(side * float(_shape.hip[0]), _shape.hip[1], 0)))
+		# Les jambes ne suivent pas le buste : elles restent sur leurs pieds (_stand).
+		var hip := Vector3(side * float(_shape.hip[0]), _shape.hip[1], 0)
+		_hips.append(hip)
+		_legs.append(_part(self, figure + "_jambe", hip * float(_shape.size)))
 	if _shape.held != "":
 		_held = MeshInstance3D.new()
 		_held.mesh = LootView.weapon_mesh(_shape.held)
@@ -249,6 +300,8 @@ func _build() -> void:
 		_arms[0].add_child(_held)
 	_prop = _part(_rig, "rocher_lance", Vector3(0, 2.3, 0))
 	_prop.visible = false
+	_motion.start(Catalog.KINDS[_kind].figure, float(_shape.hip[1]) * float(_shape.size),
+			float(_shape.hip[0]) * float(_shape.size), float(hash(_kind) % 97))
 	_bar = Label3D.new()
 	_bar.modulate = Color(1.0, 0.82, 0.3)
 	_bar.outline_size = 14

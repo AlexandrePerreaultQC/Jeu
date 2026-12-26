@@ -15,7 +15,7 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `corps.py` | corps en pièces articulées (buste, bassin, bras, avant-bras, cuisse, tibia, pied, poings), vêtements, tête | `src/view/body_parts.gd`, `body_rig.gd` |
 | `equipement.py` | armures, bottes, coiffures, tenues de métier | `body_parts.gd` (`ARMOR`, `BOOTS`), `resident_view.gd` (`HATS`, `TRADES`) |
 | `armes.py` | armes et boucliers | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
-| `betes.py` | animaux et montures ; lit ses cotes dans `SHAPES` de `animal_view.gd` | `animal_view.gd` |
+| `betes.py` | animaux et montures, chaque patte en trois pièces (haut, bas, pied) ; lit ses cotes dans `SHAPES` de `animal_view.gd` | `animal_view.gd` |
 | `monstres.py` | troll, sorcier, chevalier maudit, chauve-souris, araignées | `boss_view.gd`, `cave_beast_view.gd` (`model`) |
 | `gobelins.py` | gobelins : membres, coiffures, parure du chef | `goblin_view.gd` (`HEADGEAR`, `GRIP`), `body_rig.gd` (« atlas ») |
 | `dragon.py` | le Dragon de brume, une pièce par os (image `dragon`) | `dragon_view.gd` (`SHAPE` : mêmes cotes) |
