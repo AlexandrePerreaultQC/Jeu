@@ -31,6 +31,7 @@ declare -A CMD=(
 	[creatures]="-s tests/creatures_test.gd"
 	[routines]="-s tests/routines_test.gd"
 	[boss]="-s tests/boss_test.gd"
+	[essai]="-s tests/boss_lab_test.gd"
 	[lairs]="-s tests/lairs_test.gd"
 	[caves]="-s tests/caves_test.gd"
 	[sol]="-s tests/grounded_test.gd"
@@ -77,7 +78,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee chemins sol emprises smooth obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby finder invite internet online guest combat creatures routines boss lairs caves riding trading places team revive fin stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls pad settings)
+	want=(arrivee chemins sol emprises smooth obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby finder invite internet online guest combat creatures routines boss lairs essai caves riding trading places team revive fin stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls pad settings)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -93,6 +94,9 @@ elif [ "$MODE" = rapide ]; then
 		# À part : ces fichiers tombent aussi dans les grands cas qui suivent.
 		case $f in
 			src/bots/lair_raid.gd|src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/world/massif.gd|src/world/cave_mesh.gd|src/view/boss_*) sel[lairs]=1 ;;
+		esac
+		case $f in
+			boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|project.godot|src/main.gd|src/creatures/creature_catalog.gd|src/world/lair_*) sel[essai]=1 ;;
 		esac
 		case $f in
 			src/world/cave_*|src/world/massif.gd|src/world/lair_plan.gd|src/game/cave_loot.gd|src/view/cave_beast_view.gd|src/creatures/creature_catalog.gd|tests/caves_test.gd) sel[caves]=1 ;;
@@ -116,7 +120,7 @@ elif [ "$MODE" = rapide ]; then
 			src/game/landing*|src/game/beaches.gd|src/game/chests.gd|src/game/match_sim.gd|src/net/*|src/ui/landing_screen.gd|src/view/landing_view.gd|src/main.gd|tests/landing_test.gd) sel[arrivee]=1 ;;
 		esac
 		case $f in
-			*.md|*.uid|src/text/*|src/intro/*|tests/intro_test.gd|tools/film_intro.gd|shaders/ink.gdshader|shaders/cartoon.gdshader|tests/langue_test.gd|src/report/*|tests/bug_test.gd|src/update/*|tests/update_test.gd|tools/sign_release.gd) ;;
+			*.md|*.uid|src/text/*|src/intro/*|tests/intro_test.gd|tools/film_intro.gd|shaders/ink.gdshader|shaders/cartoon.gdshader|tests/langue_test.gd|src/report/*|tests/bug_test.gd|src/update/*|tests/update_test.gd|tools/sign_release.gd|boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|tools/Tester-boss.bat) ;;
 			src/dialogue/*|src/view/speech_view.gd|tests/dialogue_test.gd|tools/talk_walk.gd) sel[routines]=1; sel[dialogue]=1; sel[view]=1 ;;
 			src/world/*) sel[chemins]=1; sel[sol]=1; sel[emprises]=1; sel[obstacles]=1; sel[visibility]=1; sel[routines]=1; sel[water]=1; sel[lights]=1; sel[wildlife]=1; sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[claims]=1; sel[training]=1; sel[stairs]=1; sel[stealth]=1; sel[places]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
 			src/creatures/*) sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stairs]=1; sel[stats]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1; sel[sound]=1; sel[dialogue]=1 ;;
