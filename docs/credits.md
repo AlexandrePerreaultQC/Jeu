@@ -26,9 +26,9 @@ Le seul fichier de son, `assets/music/intro.ogg`, sort de notre propre programme
   composants : https://godotengine.org/license et `Engine.get_license_info()`. Ce n'est pas
   encore fait dans le jeu.
 
-## Essai de style
+## Modèles et textures
 
-`assets/style/` : modèles et textures créés par code pour ce projet (`tools/blender/`), sans
+`assets/style/` et `assets/decor/` : modèles et textures créés par code pour ce projet (`tools/blender/`), sans
 ressource externe. Blender sert seulement d'outil.
 
 ## Ajouter une ressource
