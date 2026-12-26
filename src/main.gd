@@ -20,7 +20,7 @@ const MatchSettings := preload("res://src/game/match_settings.gd")
 const SettingsPanel := preload("res://src/ui/match_settings_panel.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
-const LocalLink := preload("res://src/net/local_link.gd")
+const MatchRunner := preload("res://src/net/match_runner.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
 const Room := preload("res://src/net/room.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
@@ -114,6 +114,10 @@ var _invite := {}             ## {secret, print, typed, wrong} : de quoi écrire
 var _hosted: Dictionary = {} ## île et partie préparées par l'hôte, pas encore montrées
 var _start_seed := 1
 var _link: RefCounted
+var _runner: MatchRunner ## hors ligne : fait avancer « server » et relie le client
+## Calculer la partie hors ligne sur un autre cœur (match_runner.gd) : le jeu seulement. Les
+## tests et les outils touchent à « server » entre deux images ; « --sans-fil » le coupe.
+var threaded_match := false
 var _match_view: Node3D
 var _spectator: Spectator ## regarder la partie après la mort
 var _ambience: Ambience
@@ -187,6 +191,8 @@ func _ready() -> void:
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
 	beach_choice = beach_choice or (get_tree().current_scene == self
 			and not "--sans-barque" in OS.get_cmdline_user_args())
+	threaded_match = threaded_match or (get_tree().current_scene == self
+			and not "--sans-fil" in OS.get_cmdline_user_args())
 	if get_tree().current_scene == self: # choix gardé ; l'option ci-dessous l'emporte
 		quality = DisplaySettings.load_choice()
 		shadows = DisplaySettings.load_shadows()
@@ -955,11 +961,8 @@ func _process(delta: float) -> void:
 			server = result.server
 			_show_island(result.data, result.map)
 		return
-	if server != null:
-		_late = minf(_late + delta, Rules.TICK * MAX_TICKS)
-		while _late >= Rules.TICK:
-			_late -= Rules.TICK
-			server.tick()
+	if _runner != null:
+		_runner.advance(delta)
 
 
 ## Heure et météo suivent le temps du serveur, sans à-coups entre deux instantanés.
@@ -1022,7 +1025,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_add_missing_lights()
 
 	if mode == Mode.OFFLINE:
-		_link = LocalLink.new(server, 1)
+		# L'écran de l'entraînement lit son serveur à chaque image : pas de fil pour lui.
+		_runner = MatchRunner.new(server, 1, MAX_TICKS, threaded_match and not training)
+		_link = _runner
 		client = MatchClient.new()
 		client.setup(_link, data)
 		client.my_look = Cosmetics.encode(look)
@@ -1233,6 +1238,9 @@ func _free_island() -> void:
 	# Hors ligne, la partie disparaît avec l'île ; en réseau, voir leave_network.
 	if mode != Mode.ONLINE:
 		client = null
+		if _runner != null: # un calcul en cours finit avant que la partie disparaisse
+			_runner.close()
+			_runner = null
 		server = null
 		_link = null
 	player = null
