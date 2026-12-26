@@ -26,7 +26,7 @@ const DEATH_SECONDS := 5.0
 const SNAP_DISTANCE := 8.0
 ## Plus loin, la pose est refaite moins souvent : [distance (m), images par pose]. Au-delà de
 ## DETAIL, seule la maille lointaine se voit : aucune pose.
-const POSE_RATES: Array = [[60.0, 4], [35.0, 3], [18.0, 2]]
+const POSE_RATES: Array = [[60.0, 4], [30.0, 3], [12.0, 2]]
 
 const SKIN := BodyMesh.SKIN
 const LEATHER := Color(0.30, 0.19, 0.11)
