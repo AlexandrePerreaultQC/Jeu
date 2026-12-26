@@ -122,6 +122,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	client.charge_cancelled.connect(_on_cancelled)
 	client.fighter_hurt.connect(_on_hurt)
 	client.headshot.connect(_on_headshot)
+	client.technique.connect(_on_technique)
 	client.fighter_died.connect(_on_died)
 	client.arrow_fired.connect(_on_arrow_fired)
 	client.arrow_ended.connect(_on_arrow_ended)
@@ -289,6 +290,11 @@ func _on_hurt(id: int, by: int, _amount: float) -> void:
 ## Suit fighter_hurt : le coup à la tête remplace le coup ordinaire.
 func _on_headshot(id: int, by: int) -> void:
 	_feel("head", id, by)
+
+
+## Un coup de technique se sent plus lourd (« technique » dans hit_feel.gd).
+func _on_technique(id: int, by: int, _key: String) -> void:
+	_feel("technique", id, by)
 
 
 ## Arme de celui qui frappe, "" s'il est inconnu.
