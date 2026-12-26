@@ -112,13 +112,43 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	_mark_blocked()
 	if _size < 1.0:
 		_drop_shut_homes()
-	StartPlaces.place(self) # tout à la fin : le reste de l'île ne change pas
+	var ways := d.walk_obstacles()
+	var next := d.walk_field(ways)
+	var towns := d.villages.map(func(v: Dictionary) -> Vector2: return v.pos)
+	if _open_ways(towns, next):
+		ways = d.walk_obstacles()
+		next = d.walk_field(ways)
+	StartPlaces.place(self, ways, next) # tout à la fin : le reste de l'île ne change pas
 	ChurchPlan.place(self) # après tout : sans tirage
 	_mark_blocked()
 	CropPlan.place(d)
 	_ensure_roads()
+	# Le relief refait des chemins a pu couper un passage voisin.
+	_open_ways(towns + Array(d.spawns).map(func(s: Vector3) -> Vector2: return Vector2(s.x, s.z)), d.walk_field())
 	_seat_decor() # tout à la fin, sur le relief définitif
 	return d
+
+
+## Un lieu (« spots ») que des troncs ou des rochers coupent du château : on retire ceux qui
+## bordent le plus court chemin, jusqu'au terrain déjà relié. Vrai si un arbre est tombé. Sans tirage.
+func _open_ways(spots: Array, next: PackedInt32Array) -> bool:
+	var shut := spots.filter(func(p: Vector2) -> bool: return next[d.index_at(p.x, p.y)] < 0)
+	if shut.is_empty():
+		return false
+	var trees := d.trees
+	d.trees = []
+	var bare := d.walk_field()
+	d.trees = trees
+	for spot: Vector2 in shut:
+		var c := d.index_at(spot.x, spot.y)
+		while bare[c] >= 0 and bare[c] != c and next[c] < 0:
+			var a := d.cell_pos(c)
+			var b := d.cell_pos(bare[c])
+			d.trees = d.trees.filter(func(t: Dictionary) -> bool:
+				var p := Vector2(t.pos.x, t.pos.z)
+				return Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) >= d.tree_gap(t))
+			c = bare[c]
+	return d.trees.size() < trees.size()
 
 
 ## Les chemins sont toujours praticables : quoi qu'aient fait les étapes précédentes (rives,

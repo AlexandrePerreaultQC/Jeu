@@ -454,13 +454,13 @@ static func furnish(d: IslandData, cave: Dictionary) -> void:
 		for other in torches:
 			if Vector2(other.x, other.z).distance_to(p) < float(Catalog.TORCHES.step) * 0.45:
 				return
-		torches.append(Vector3(p.x, d.low_ground(p.x, p.y, 0.15), p.y))
+		torches.append(Vector3(p.x, d.low_ground(p.x, p.y, Catalog.TORCHES.foot), p.y))
 	for mouth: Dictionary in net.mouths:
 		var out := Vector2(mouth.dir)
 		var at := mouth_spot(cave, mouth)
 		for side: float in [-1.0, 1.0]:
 			var p: Vector2 = at + out * Catalog.TORCHES.porch.x + out.orthogonal() * side * Catalog.TORCHES.porch.y
-			torches.append(Vector3(p.x, d.low_ground(p.x, p.y, 0.15), p.y))
+			torches.append(Vector3(p.x, d.low_ground(p.x, p.y, Catalog.TORCHES.foot), p.y))
 		frames.append([at - out * 0.8, out])
 	for room: Dictionary in net.rooms:
 		# Contre les parois qui n'ont pas de galerie au milieu : près des coins.

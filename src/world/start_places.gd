@@ -20,10 +20,9 @@ const START := {"walk_max": 140.0, "arrive": 12.0, "camp": "outpost", "detour_ma
 		"detour_margin": 0.04,		"stride": 2, "shift": 0.01, "apart": 40.0, "keep": 42.0}
 
 
-static func place(gen: RefCounted) -> void:
+## ways, next : walk_obstacles() et walk_field() de l'île à cet instant.
+static func place(gen: RefCounted, ways: Array, next: PackedInt32Array) -> void:
 	var d: IslandData = gen.d
-	var ways := d.walk_obstacles()
-	var next := d.walk_field(ways)
 	var goals := goal_cells(d)
 	var dist := d.walk_distances(goals, START.walk_max, ways)
 	# Les départs trop loin du château passent d'abord : le campement se bâtit là où ils vont.

@@ -272,6 +272,12 @@ func bridge_ramp(bridge: Dictionary, end: float) -> Vector2:
 	return Vector2(run, rise)
 
 
+## À moins de cette distance (m) d'un tronc ou d'un rocher, aucun chemin ne passe.
+func tree_gap(t: Dictionary) -> float:
+	var radius: float = (ROCK_RADIUS if t.kind == "rock" else TRUNK_RADIUS) * snappedf(t.scale, 0.1)
+	return radius + BODY_CLEARANCE + SLOPE_DRIFT * minf(slope_at(t.pos.x, t.pos.z), 1.0)
+
+
 ## Pas coupés par un tronc, un rocher ou un garde-corps de pont. Par case (indice
 ## de son coin -x -z) : bit 1 pour le pas vers +x, 2 vers +z, 4 pour la diagonale
 ## 00-11, 8 pour la diagonale 10-01.
@@ -279,9 +285,8 @@ func _closed_steps() -> PackedByteArray:
 	var closed := PackedByteArray()
 	closed.resize(N * N)
 	for t in trees:
-		var radius: float = (ROCK_RADIUS if t.kind == "rock" else TRUNK_RADIUS) * snappedf(t.scale, 0.1)
 		var p := Vector2(t.pos.x, t.pos.z)
-		closed = _close_near(closed, p, p, radius + BODY_CLEARANCE + SLOPE_DRIFT * minf(slope_at(p.x, p.y), 1.0))
+		closed = _close_near(closed, p, p, tree_gap(t))
 	for cave in caves: # contre la paroi d'une galerie
 		for c: Vector2i in cave.net.edges:
 			var p: Vector2 = cave.pos + Vector2(c) * CELL

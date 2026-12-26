@@ -129,8 +129,9 @@ const SHAPE := {"half": 4.0, "tall": 5.2, "round": 2.6, "cover": 12.0, "rise": 1
 		"trees": 46, "rocks": 14}
 
 ## Feux. step : une torche tous les tant de m de galerie ; aside : à cette distance de l'axe ;
-## porch : devant une entrée, [vers dehors, en travers].
-const TORCHES := {"step": 14.0, "aside": 3.0, "porch": Vector2(1.6, 3.1)}
+## porch : devant une entrée, [vers dehors, en travers] ; foot : rayon d'assise, posé au plus bas
+## de son sol pour ne jamais flotter.
+const TORCHES := {"foot": 1.1, "step": 14.0, "aside": 3.0, "porch": Vector2(1.6, 3.1)}
 ## Étais de bois le long des galeries : un tous les tant de m.
 const PROPS_STEP := 13.0
 
