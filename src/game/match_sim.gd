@@ -3,6 +3,7 @@ extends RefCounted
 
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Techniques := preload("res://src/game/techniques.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const SimGround := preload("res://src/game/sim_ground.gd")
 const CaveLoot := preload("res://src/game/cave_loot.gd")
@@ -985,7 +986,8 @@ func _start_attack(f: Fighter) -> void:
 	if Rules.WEAPONS[key].speed > 0.0 and f.arrows <= 0:
 		key = "fists"
 	var stats: Dictionary = Rules.WEAPONS[key]
-	if not _spend(f, stats.cost):
+	var rush: bool = Techniques.rushing(f) and stats.speed <= 0.0 and not Rules.is_instrument(key)
+	if not _spend(f, Techniques.cost(stats.cost, rush)):
 		return
 	f.heal_left = 0.0 # attaquer annule le soin sans consommer le bandage
 	f.guard = false
@@ -997,6 +999,7 @@ func _start_attack(f: Fighter) -> void:
 		return
 	f.swing_from = f.pos
 	f.swing = key
+	f.swing_rush = rush
 	f.held = f.intent.hold
 	f.charge = -1.0
 	f.swing_power = 0.0
@@ -1128,10 +1131,12 @@ func _impact(f: Fighter) -> void:
 		var height := minf(Rules.SHOT_HEIGHT, f.tall) + f.lift - (best.pos.y - f.pos.y) \
 				+ (aim.y / level * best_dist if level > 0.1 else 0.0)
 		best = Riding.part(self, best, height)
+		var technique := Techniques.judge(time, f, best)
 		if level > 0.1 and best.upright:
 			head = Rules.is_head(height - best.lift, best.tall - best.height())
-		_hit(best, f.id, float(stats.damage) * lerpf(1.0, Rules.CHARGE.damage, f.swing_power) * Riding.charge(f), key,
-				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head, f.swing_from)
+		_hit(best, f.id, float(stats.damage) * lerpf(1.0, Rules.CHARGE.damage, f.swing_power)
+				* Riding.charge(f) * Techniques.factor(technique), key,
+				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head, f.swing_from, technique)
 
 
 ## Soin en cours, course et retour de l'endurance.
@@ -1248,7 +1253,7 @@ func _head_shot(a: Dictionary, target: Fighter) -> bool:
 ## Coup d'arme : la garde puis les dégâts sont appliqués à la fin du tic, tous
 ## ensemble. from : direction d'où vient le coup, vue de la cible.
 func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
-		head := false, origin := Vector3.INF) -> void:
+		head := false, origin := Vector3.INF, technique := "") -> void:
 	if time <= truce:
 		return
 	var from_who := being(by)
@@ -1262,7 +1267,7 @@ func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
 			damage *= ward
 			events.append({"t": "warded", "id": by, "target": target.id})
 	_hits.append({"to": target, "by": by, "damage": damage, "cause": cause, "from": from,
-			"head": head})
+			"head": head, "tech": technique})
 
 
 ## La garde de la cible couvre-t-elle ce coup ?
@@ -1297,6 +1302,8 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 		var shield := Rules.usable_shield(f.weapon(), f.shield)
 		hit.shield = shield
 		hit.parry = f.parry_ready and f.block_age <= Rules.PARRY_WINDOW + 0.001
+		if hit.parry and melee:
+			Techniques.parried(time, f)
 		if not hit.parry:
 			hit.drain = Rules.ARROW_SHIELD_DRAIN if not melee else \
 					hit.damage * float(Rules.cause(hit.cause).crush) * Rules.SHIELD_DRAIN[shield]
@@ -1337,11 +1344,14 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 					passing *= float(Rules.WEAPONS[f.weapon()].leak)
 			events.append({"t": "blocked", "id": f.id, "by": hit.by, "amount": hit.drain,
 					"parry": hit.parry, "broken": broke})
+		if not _is_ranged(hit.cause):
+			Techniques.landed(time, being(hit.by), f, hit.tech, hit.blocked and not broken.has(f.id))
 		if passing > 0.0:
 			# La tête ne pèse pas sur la garde, seulement sur ce qui passe.
 			if hit.head:
 				passing *= Rules.HEAD_ARROW if _is_ranged(hit.cause) else Rules.HEAD_MELEE
 			passed.append({"to": f, "by": hit.by, "cause": hit.cause, "head": hit.head,
+					"tech": "" if hit.blocked else hit.tech,
 					"amount": passing * Rules.ARMOR_FACTOR[f.armor]})
 	# Les coups d'armes avant la brume, pour l'attribution d'une mort.
 	_damage = passed + _damage
@@ -1425,6 +1435,10 @@ func _resolve(hp_before: Dictionary) -> void:
 			Music.stop(f) # la musique s'arrête net
 			if f.kind == "":
 				revival.stop(self, f, "hit")
+			if Techniques.BREAKS_DRAW and f.draw >= 0.0 and f.kind == "" \
+					and being(d.by).kind == "" and not _is_ranged(d.cause):
+				f.draw = -1.0
+				f.recover_left = Rules.RECOVERY
 			if f.charge >= 0.0 and d.amount >= float(Rules.CHARGE.broken_by):
 				_cancel_charge(f, Rules.RECOVERY)
 		if not d.get("silent", false):
@@ -1432,6 +1446,8 @@ func _resolve(hp_before: Dictionary) -> void:
 					"amount": mist.damage if d.cause == "mist" else d.amount}
 			if d.get("head", false):
 				hurt["head"] = true
+			if d.get("tech", "") != "":
+				hurt["tech"] = d.tech
 			events.append(hurt)
 		if f.hp <= 0.0001 and f.kind != "":
 			f.hp = 0.0

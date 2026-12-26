@@ -74,6 +74,19 @@ La Lame du seigneur (42 dégâts, 2,8 m, un coup toutes les 0,8 s) est la meille
 - Direction du déplacement voulu ; sans direction, en arrière de la visée. Elle annule un soin, s'arrête aux obstacles et ne traverse pas un combattant.
 - Impossible dans la mer profonde ou en l'air. Demandée trop tôt, elle est gardée 0,25 s, puis oubliée.
 
+### Techniques
+
+Entre combattants seulement (ni bêtes, ni habitants, ni mini-boss). Chiffres dans `src/game/techniques.gd`. Les bonus ne s'additionnent pas entre eux ; le plus fort compte, puis la charge et la tête s'appliquent comme avant. Le texte s'affiche pour celui qui frappe et pour la victime.
+
+| Technique | Condition | Dégâts |
+|---|---|---|
+| Riposte | coup dans les 1,6 s après une parade | × 1,4 |
+| Dans le dos | la victime vise à plus de 120° de l'attaquant | × 1,3 |
+| Enchaînement | 3e coup passé d'affilée sur la même victime (2 s entre deux) ; un coup gardé rompt la série | × 1,35 |
+| Coup d'élan | coup lancé en courant ; coûte 25 % d'endurance de plus | × 1,2 |
+
+Et un coup de mêlée qui passe fait tomber l'arc bandé (la flèche reste au carquois).
+
 ### Deux ensembles
 
 - Un ensemble est une case d'arme, avec le bouclier si l'arme tient à une main. `weapons` et `active_slot` ne changent pas.
