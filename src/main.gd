@@ -32,6 +32,7 @@ const Secure := preload("res://src/net/secure.gd")
 const PortMapper := preload("res://src/net/port_mapper.gd")
 const MatchView := preload("res://src/view/match_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
+const Sharpness := preload("res://src/view/sharpness.gd")
 const Warmup := preload("res://src/view/warmup.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
 const WildlifeView := preload("res://src/view/wildlife_view.gd")
@@ -1018,6 +1019,10 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_view = _view_script.new()
 		_view.display = DisplaySettings.resolve(quality, shadows)
 		get_viewport().scaling_3d_scale = _view.display.scale
+		if _keep_saves:
+			var sharpness := Sharpness.new()
+			sharpness.setup(_view.display.scale)
+			_view.add_child(sharpness)
 		get_viewport().msaa_3d = _view.display.msaa
 		add_child(_view)
 		_view.build(data)

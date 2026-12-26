@@ -117,7 +117,9 @@ func blob(centre: Vector3, radius: Vector3, color: Color, jitter := 0.0, seed_va
 		tri(p[f[0]], p[f[1]], p[f[2]], color)
 
 
-func mesh(material: Material) -> ArrayMesh:
+## crumbs : tailles croissantes (m). De loin, les triangles plus petits qu'une taille ne sont plus
+## dessinés dès qu'elle tient dans un point de l'écran : la carte graphique choisit seule.
+func mesh(material: Material, crumbs: Array[float] = []) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -125,7 +127,33 @@ func mesh(material: Material) -> ArrayMesh:
 	arrays[Mesh.ARRAY_COLOR] = colors
 	if uvs.size() == verts.size():
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var lods := {}
+	if not crumbs.is_empty():
+		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range(verts.size()))
+		lods = _without_crumbs(crumbs)
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 	m.surface_set_material(0, material)
 	return m
+
+
+## Pour chaque taille, les sommets des triangles dont un côté au moins l'atteint.
+func _without_crumbs(sizes: Array[float]) -> Dictionary:
+	var kept: Array[PackedInt32Array] = []
+	kept.resize(sizes.size())
+	for i in range(0, verts.size(), 3):
+		var a := verts[i]
+		var b := verts[i + 1]
+		var c := verts[i + 2]
+		var side := maxf(a.distance_squared_to(b), maxf(b.distance_squared_to(c), c.distance_squared_to(a)))
+		for k in sizes.size():
+			if side < sizes[k] * sizes[k]:
+				break
+			kept[k].append(i)
+			kept[k].append(i + 1)
+			kept[k].append(i + 2)
+	var out := {}
+	for k in sizes.size():
+		if not kept[k].is_empty() and kept[k].size() < verts.size():
+			out[sizes[k]] = kept[k]
+	return out

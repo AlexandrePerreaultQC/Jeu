@@ -1,0 +1,152 @@
+extends SceneTree
+## Fluidité : la partie calculée sur un autre cœur est la même que sur le fil principal, les
+## messages gardent leur ordre, l'image 3D perd et reprend sa netteté sans osciller, les
+## miettes de murs lointaines partent seules, toutes les silhouettes se préparent.
+## godot --headless --path . -s tests/fluid_test.gd
+
+const ErrorCounter := preload("res://tests/error_counter.gd")
+const Generator := preload("res://src/world/island_generator.gd")
+const Rules := preload("res://src/game/rules.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const MatchServer := preload("res://src/net/match_server.gd")
+const MatchRunner := preload("res://src/net/match_runner.gd")
+const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const DisplaySettings := preload("res://src/view/display_settings.gd")
+const Sharpness := preload("res://src/view/sharpness.gd")
+const Warmup := preload("res://src/view/warmup.gd")
+
+const TICKS := 120
+
+var _errors := ErrorCounter.new()
+var _checks := 0
+var _failures := 0
+
+
+## Un serveur lent, qui note ce qui lui arrive.
+class SlowServer extends RefCounted:
+	var log: Array = []
+	var shared := {"pos": [0]} ## le même objet à chaque tic, comme un vrai instantané
+
+	func tick() -> void:
+		OS.delay_msec(20)
+		shared.pos[0] += 1
+		log.append("tic")
+
+	func receive(_id: int, msg: Dictionary) -> void:
+		log.append(msg.n)
+
+	func take_messages(_id: int) -> Array[Dictionary]:
+		return [shared]
+
+
+func _initialize() -> void:
+	OS.add_logger(_errors)
+	_run()
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		printerr("ÉCHEC : %s" % what)
+
+
+func _run() -> void:
+	await process_frame # la racine entre dans la scène
+	_test_order()
+	_test_same_match()
+	_test_sharpness()
+	_test_crumbs()
+	await _test_warmup()
+	print("RÉSUMÉ : fluidité, %d vérification(s), %d échec(s), %d erreur(s)" % [_checks, _failures, _errors.count])
+	quit(1 if _failures > 0 or _errors.count > 0 else 0)
+
+
+func _test_order() -> void:
+	var server := SlowServer.new()
+	var runner := MatchRunner.new(server, 1, 5, true)
+	runner.advance(Rules.TICK)
+	_check(runner.busy(), "le tic se calcule à part")
+	var msg := {"n": 1}
+	runner.send(msg)
+	msg.n = 2 # l'appelant réutilise son message
+	runner.send(msg)
+	_check(runner.poll().is_empty(), "rien à lire pendant le calcul")
+	runner.settle()
+	_check(server.log == ["tic", 1, 2], "messages livrés après le tic, dans l'ordre")
+	var first: Dictionary = runner.poll()[0]
+	runner.advance(Rules.TICK)
+	runner.settle()
+	_check(first.pos[0] == 1, "l'affichage a sa propre copie")
+	runner.advance(Rules.TICK)
+	runner.close()
+	_check(server.log.count("tic") == 3, "fermer attend la fin du calcul")
+	runner.advance(1.0)
+	runner.send({"n": 3})
+	_check(runner.poll().is_empty() and server.log.count("tic") == 3, "fermé, plus rien ne bouge")
+
+
+## La même partie, avec et sans fil : mêmes places, mêmes vies.
+func _test_same_match() -> void:
+	var data := Generator.generate(1)
+	var ends: Array[Array] = []
+	for threaded: bool in [false, true]:
+		var server := MatchServer.new()
+		server.start(data, 7, 1)
+		var runner := MatchRunner.new(server, 1, 1, threaded)
+		for k in TICKS:
+			runner.advance(Rules.TICK)
+			if k % 10 == 0:
+				runner.send({"type": "slot", "slot": 0})
+			runner.settle()
+			runner.poll()
+		var end := []
+		for f in server.sim.fighters:
+			end.append([f.id, f.pos, f.hp])
+		ends.append(end)
+		runner.close()
+	_check(ends[0].size() == Rules.FIGHTERS, "cinquante combattants")
+	_check(ends[0] == ends[1], "même partie avec et sans fil")
+
+
+func _test_sharpness() -> void:
+	var s := DisplaySettings.SHARPNESS
+	_check(Sharpness.next_share(1.0, 0.0) == 1.0, "temps inconnu : on ne touche à rien")
+	_check(Sharpness.next_share(1.0, 5.0) == 1.0, "jamais plus net que le préréglage")
+	_check(Sharpness.next_share(1.0, s.slow_ms + 1.0) < 1.0, "carte à la peine : moins de points")
+	for full_ms: float in [8.0, 16.0, 20.0, 40.0]: # temps à pleine netteté
+		var share := 1.0
+		var seen: Array[float] = []
+		for k in 20:
+			share = Sharpness.next_share(share, full_ms * share * share)
+			seen.append(share)
+		_check(share >= s.floor - 0.001, "%d ms : pas sous le plancher" % full_ms)
+		_check(is_equal_approx(seen[-1], seen[-2]), "%d ms : la netteté se fixe" % full_ms)
+	var back: float = s.floor
+	for k in 20:
+		back = Sharpness.next_share(back, 3.0 * back * back)
+	_check(is_equal_approx(back, 1.0), "le calme revenu, tout redevient net")
+
+
+func _test_crumbs() -> void:
+	var mb := MeshBuilder.new()
+	mb.box(Transform3D.IDENTITY, Vector3.ZERO, Vector3.ONE * 4.0, Color.WHITE)
+	mb.box(Transform3D.IDENTITY, Vector3.ZERO, Vector3.ONE * 0.1, Color.RED)
+	var kept := mb._without_crumbs([0.3, 0.8])
+	_check(kept[0.3].size() == 36 and kept[0.8].size() == 36, "seule la petite boîte part")
+	_check(mb.mesh(null, [0.3]).surface_get_array_index_len(0) == 72, "de près, tout est là")
+	_check(mb._without_crumbs([9.0]).is_empty(), "un maillage ne disparaît jamais en entier")
+
+
+func _test_warmup() -> void:
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	var warmup := Warmup.new()
+	root.add_child(warmup)
+	warmup.setup(camera)
+	var done := [false]
+	warmup.finished.connect(func() -> void: done[0] = true)
+	_check(warmup.get_child_count() > Catalog.KINDS.size(), "toutes les bêtes et des combattants")
+	for k in Warmup.FRAMES + 2:
+		await process_frame
+	_check(done[0] and not is_instance_valid(warmup), "retiré après quelques images")

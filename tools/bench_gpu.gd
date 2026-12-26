@@ -2,7 +2,7 @@ extends SceneTree
 ## Coût du dessin sur une vraie carte graphique (à lancer sur un PC, pas ici) : temps du
 ## processeur graphique et du processeur par image, à des points de vue fixes, puis ce que
 ## chaque famille de décor ou réglage y prend (on l'enlève et on compare).
-## godot --rendering-driver opengl3 --resolution 1920x1080 --disable-vsync --path . \
+## godot --rendering-driver opengl3 --disable-vsync --path . \
 ##     -s tools/bench_gpu.gd -- [--seed=1] [--affichage=normal] [--frames=40] [--bref]
 ## --bref : seulement les totaux.
 
@@ -11,6 +11,7 @@ const IslandView := preload("res://src/world/island_view.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 
 const EYE := 3.0
+const SIZE := Vector2i(1920, 1080)
 const SETTLE := 4 ## images ignorées après chaque changement
 
 var _view: Node3D
@@ -24,6 +25,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	root.mode = Window.MODE_WINDOWED # le projet demande une fenêtre agrandie
+	root.size = SIZE
 	var seed_value := 1
 	var quality := DisplaySettings.DEFAULT
 	var brief := false
@@ -48,6 +51,7 @@ func _run() -> void:
 	_camera.far = 3000.0
 	root.add_child(_camera)
 	_camera.current = true
+	await process_frame # la taille et la caméra sont en place
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	_choose(data)
 	print("BANC %s, %s, %s, %d x %d" % [RenderingServer.get_video_adapter_name(), OS.get_processor_name(),

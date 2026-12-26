@@ -41,8 +41,13 @@ const CELL := IslandData.CELL
 const HALF := IslandData.HALF
 
 const CAVE_SEEN := 150.0      ## m : l'intérieur d'une grotte n'est pas dessiné de plus loin
-const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
-const PROP_CHUNK := 256.0      ## côté des morceaux de bâtiments et d'arbres
+const TERRAIN_CHUNK := 32      ## cases par morceau de relief (128 m)
+const PROP_CHUNK := 128.0      ## côté des morceaux d'arbres
+const BLOCK_CHUNK := 256.0     ## côté des blocs de bâtiments : leurs corps, portes et feux
+const WALL_CHUNK := 64.0       ## côté des morceaux de murs : on ne dessine que ceux qu'on regarde
+## Tailles (m) des petits morceaux de murs que l'on cesse de dessiner quand ils tiennent dans
+## un point de l'écran (MeshBuilder.mesh).
+const WALL_CRUMBS: Array[float] = [0.3, 0.8]
 const BUSH_CHUNK := 64.0       ## petits morceaux : on n'en dessine que les proches
 const FACADE_CHUNK := 48.0     ## morceaux du menu dessin des maisons
 const INNER_CHUNK := 24.0      ## morceaux des intérieurs : petits, leur portée est courte
@@ -117,7 +122,7 @@ var _wind := -1.0
 var _ground: ShaderMaterial     ## la matière du relief
 var _details: GroundDetails     ## cailloux, touffes et fleurs près du joueur
 var _bodies: Array[Array] = [] ## [parent, corps] à attacher à la fin de build
-var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
+var _chunks := {}              ## Vector2i -> {body, node, walls (Vector2i -> MeshBuilder), glow}
 var _fine := {}                ## Vector2i -> MeshBuilder : menu dessin des maisons
 var _inner := {}               ## de même, pour les intérieurs
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
@@ -520,29 +525,37 @@ func _build_water() -> void:
 # --- Bâtiments --------------------------------------------------------------
 
 func _chunk(p: Vector3) -> Dictionary:
-	var key := Vector2i(floori(p.x / PROP_CHUNK), floori(p.z / PROP_CHUNK))
+	var key := Vector2i(floori(p.x / BLOCK_CHUNK), floori(p.z / BLOCK_CHUNK))
 	if not _chunks.has(key):
-		var centre := Vector3((key.x + 0.5) * PROP_CHUNK, 0, (key.y + 0.5) * PROP_CHUNK)
 		var holder := Node3D.new()
 		holder.name = "Bloc_%d_%d" % [key.x, key.y]
 		add_child(holder)
-		_chunks[key] = {"mb": MeshBuilder.new(), "glow": MeshBuilder.new(), "body": _body(holder), "node": holder, "centre": centre}
-	return _chunks[key]
+		_chunks[key] = {"body": _body(holder), "node": holder, "walls": {}, "glow": MeshBuilder.new()}
+	var chunk: Dictionary = _chunks[key].duplicate()
+	chunk.mb = _fine_chunk(chunk.walls, WALL_CHUNK, p)
+	return chunk
 
 
 func _flush_chunks() -> void:
-	for chunk in _chunks.values():
-		for lit: bool in [true, false]:
-			var mb: MeshBuilder = chunk.mb if lit else chunk.glow
-			if mb.is_empty():
-				continue
-			mb.verts = Transform3D(Basis.IDENTITY, -chunk.centre) * mb.verts
-			var node := MeshInstance3D.new()
-			node.mesh = mb.mesh(_built if lit else glow_material)
-			node.position = chunk.centre
-			if not lit:
-				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			chunk.node.add_child(node)
+	for chunk: Dictionary in _chunks.values():
+		for mb: MeshBuilder in chunk.walls.values():
+			_place(chunk.node, mb, _built, WALL_CRUMBS)
+		var glow := _place(chunk.node, chunk.glow, glow_material)
+		if glow != null:
+			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Pose un maillage donné en coordonnées de l'île, centré sur lui-même.
+func _place(parent: Node3D, mb: MeshBuilder, material: Material, crumbs: Array[float] = []) -> MeshInstance3D:
+	if mb.is_empty():
+		return null
+	var centre := mb.verts[0]
+	mb.verts = Transform3D(Basis.IDENTITY, -centre) * mb.verts
+	var node := MeshInstance3D.new()
+	node.mesh = mb.mesh(material, crumbs)
+	node.position = centre
+	parent.add_child(node)
+	return node
 
 
 func _fine_chunk(menu: Dictionary, side: float, p: Vector3) -> MeshBuilder:

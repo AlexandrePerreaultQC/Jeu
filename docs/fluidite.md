@@ -1,0 +1,23 @@
+# Fluidité
+
+But : une partie à 50 sans à-coups, même sur un PC modeste.
+
+## Ce qui fait la fluidité
+
+- **La partie se calcule sur un autre cœur** (`src/net/match_runner.gd`), hors ligne. L'image n'attend jamais un tic. Pendant un calcul, ne pas toucher à `server` depuis l'affichage : passer par `send()` et `poll()`. L'entraînement et les tests restent sur le fil principal. `--sans-fil` coupe ce partage pour comparer.
+- **Les silhouettes se préparent pendant le chargement** (`src/view/warmup.gd`) : chaque arme et chaque bête des catalogues est dessinée une fois derrière l'écran de chargement. Rien à ajouter pour une nouvelle.
+- **L'herbe et les petits objets du sol se calculent à part** (`src/view/ground_details.gd`), morceau par morceau, puis se posent d'un coup.
+- **La netteté suit la carte graphique** (`src/view/sharpness.gd`) : au-delà de `slow_ms`, l'image 3D perd un cran ; elle le reprend dès qu'il tiendrait. L'interface reste nette. Bornes : `SHARPNESS` dans `src/view/display_settings.gd`.
+- **On ne dessine que les morceaux regardés** : murs par 64 m, relief et arbres par 128 m (`WALL_CHUNK`, `TERRAIN_CHUNK`, `PROP_CHUNK` dans `src/world/island_view.gd`). Les détails de murs (`WALL_CRUMBS`) plus petits qu'un point de l'écran ne sont pas dessinés. Des morceaux plus petits coûtent plus d'appels de dessin au processeur.
+
+Aucun de ces réglages ne change ce qu'un joueur caché laisse voir : les distances des arbres, des buissons et des champs restent celles du profil « normal ».
+
+## Mesurer
+
+| Outil | Mesure |
+|---|---|
+| `tools/bench_match.gd` | durée de chaque image d'une vraie partie, au milieu des combats |
+| `tools/bench_gpu.gd` | temps de la carte graphique, par famille de décor (sur un vrai PC) |
+| `tools/count_view.gd` | triangles et appels de dessin, sans carte graphique |
+
+Les commandes sont en tête de chaque fichier. Les durées dépendent de la machine : comparer deux versions l'une après l'autre, rien d'autre ne tournant. Test : `tests/fluid_test.gd`.
