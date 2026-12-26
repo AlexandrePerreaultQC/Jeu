@@ -42,7 +42,12 @@ const HALF := IslandData.HALF
 
 const CAVE_SEEN := 150.0      ## m : l'intérieur d'une grotte n'est pas dessiné de plus loin
 const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
-const PROP_CHUNK := 256.0      ## côté des morceaux de bâtiments et d'arbres
+const PROP_CHUNK := 256.0      ## côté des morceaux d'arbres
+const BLOCK_CHUNK := 256.0     ## côté des blocs de bâtiments : leurs corps, portes et feux
+const WALL_CHUNK := 64.0       ## côté des morceaux de murs : on ne dessine que ceux qu'on regarde
+## Tailles (m) des petits morceaux de murs que l'on cesse de dessiner quand ils tiennent dans
+## un point de l'écran (MeshBuilder.mesh).
+const WALL_CRUMBS: Array[float] = [0.3, 0.8]
 const BUSH_CHUNK := 64.0       ## petits morceaux : on n'en dessine que les proches
 const FACADE_CHUNK := 48.0     ## morceaux du menu dessin des maisons
 const INNER_CHUNK := 24.0      ## morceaux des intérieurs : petits, leur portée est courte
@@ -117,12 +122,16 @@ var _wind := -1.0
 var _ground: ShaderMaterial     ## la matière du relief
 var _details: GroundDetails     ## cailloux, touffes et fleurs près du joueur
 var _bodies: Array[Array] = [] ## [parent, corps] à attacher à la fin de build
-var _chunks := {}              ## Vector2i -> {mb: MeshBuilder, body: StaticBody3D}
+var _chunks := {}              ## Vector2i -> {body, node, walls (Vector2i -> MeshBuilder), glow}
 var _fine := {}                ## Vector2i -> MeshBuilder : menu dessin des maisons
 var _inner := {}               ## de même, pour les intérieurs
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
 var _door_shapes: Array[CollisionShape3D] = []
 var _gates_open := false
+
+## Calculs menés à la fois par _spread. Pas plus : sur 28 fils, le décor se construit deux fois
+## plus lentement que sur 6 (tools/bench_load.gd).
+static var lanes := 6
 
 
 func build(island) -> void:
@@ -406,10 +415,14 @@ func _build_terrain() -> void:
 	var marks := _ground_marks(data)
 	var h := data.heights
 	var tones := PackedColorArray()
-	tones.resize(N * N)
-	for i in N * N:
-		if h[i] >= -12.0:
-			tones[i] = _ground_color(data, marks, i, h[i], _up(data, i), false)
+	for row: PackedColorArray in _spread(N, func(iz: int) -> PackedColorArray:
+			var line := PackedColorArray()
+			line.resize(N)
+			for i in range(iz * N, (iz + 1) * N):
+				if h[i] >= -12.0:
+					line[i - iz * N] = _ground_color(data, marks, i, h[i], _up(data, i), false)
+			return line):
+		tones.append_array(row)
 	_ground = _ground_material()
 	if not display.surface_detail:
 		_ground.shader = GroundLightShader
@@ -424,40 +437,18 @@ func _build_terrain() -> void:
 	add_child(root)
 	@warning_ignore("integer_division")
 	var chunks := (N - 1) / TERRAIN_CHUNK
-	for cz in chunks:
-		for cx in chunks:
-			var mb := MeshBuilder.new()
-			var centre := Vector3((cx + 0.5) * TERRAIN_CHUNK * CELL - HALF, 0, (cz + 0.5) * TERRAIN_CHUNK * CELL - HALF)
-			for iz in range(cz * TERRAIN_CHUNK, (cz + 1) * TERRAIN_CHUNK):
-				for ix in range(cx * TERRAIN_CHUNK, (cx + 1) * TERRAIN_CHUNK):
-					var i := iz * N + ix
-					var h00 := h[i]
-					var h10 := h[i + 1]
-					var h01 := h[i + N]
-					var h11 := h[i + N + 1]
-					# Le fond profond est caché par la mer.
-					if maxf(maxf(h00, h10), maxf(h01, h11)) < -9.0:
-						continue
-					var x := ix * CELL - HALF - centre.x
-					var z := iz * CELL - HALF - centre.z
-					var p00 := Vector3(x, h00, z)
-					var p10 := Vector3(x + CELL, h10, z)
-					var p01 := Vector3(x, h01, z + CELL)
-					var p11 := Vector3(x + CELL, h11, z + CELL)
-					# Même diagonale (10-01) que la collision de Jolt.
-					mb.tri(p00, p01, p10, _facet(tones[i], tones[i + N], tones[i + 1], p00, p01, p10))
-					mb.tri(p10, p01, p11, _facet(tones[i + 1], tones[i + N], tones[i + N + 1], p10, p01, p11))
-					# Distance au chemin, dans l'ordre des sommets posés par tri().
-					for j: int in [i, i + 1, i + N, i + 1, i + N + 1, i + N]:
-						mb.uvs.append(Vector2(_road_at(j), 0.0))
-					if covers.has(i):
-						_cover(mb, covers[i], i, marks, Vector3(x, 0.0, z))
-			if mb.is_empty():
-				continue
-			var node := MeshInstance3D.new()
-			node.mesh = mb.mesh(_ground)
-			node.position = centre
-			root.add_child(node)
+	var built := _spread(chunks * chunks, func(k: int) -> MeshBuilder:
+			@warning_ignore("integer_division")
+			return _terrain_chunk(k % chunks, k / chunks, tones, covers, marks))
+	for k in built.size():
+		var mb: MeshBuilder = built[k]
+		if mb.is_empty():
+			continue
+		var node := MeshInstance3D.new()
+		node.mesh = mb.mesh(_ground)
+		@warning_ignore("integer_division")
+		node.position = _terrain_centre(k % chunks, k / chunks)
+		root.add_child(node)
 	var shape := HeightMapShape3D.new()
 	shape.map_width = N
 	shape.map_depth = N
@@ -470,6 +461,53 @@ func _build_terrain() -> void:
 	collision.shape = shape
 	collision.scale = Vector3.ONE * HEIGHT_SCALE
 	body.add_child(collision)
+
+
+static func _terrain_centre(cx: int, cz: int) -> Vector3:
+	return Vector3((cx + 0.5) * TERRAIN_CHUNK * CELL - HALF, 0, (cz + 0.5) * TERRAIN_CHUNK * CELL - HALF)
+
+
+## Un morceau de relief. Plusieurs se calculent à la fois : ne fait que lire l'île.
+func _terrain_chunk(cx: int, cz: int, tones: PackedColorArray, covers: Dictionary,
+		marks: PackedByteArray) -> MeshBuilder:
+	var h: PackedFloat32Array = data.heights
+	var mb := MeshBuilder.new()
+	var centre := _terrain_centre(cx, cz)
+	for iz in range(cz * TERRAIN_CHUNK, (cz + 1) * TERRAIN_CHUNK):
+		for ix in range(cx * TERRAIN_CHUNK, (cx + 1) * TERRAIN_CHUNK):
+			var i := iz * N + ix
+			var h00 := h[i]
+			var h10 := h[i + 1]
+			var h01 := h[i + N]
+			var h11 := h[i + N + 1]
+			# Le fond profond est caché par la mer.
+			if maxf(maxf(h00, h10), maxf(h01, h11)) < -9.0:
+				continue
+			var x := ix * CELL - HALF - centre.x
+			var z := iz * CELL - HALF - centre.z
+			var p00 := Vector3(x, h00, z)
+			var p10 := Vector3(x + CELL, h10, z)
+			var p01 := Vector3(x, h01, z + CELL)
+			var p11 := Vector3(x + CELL, h11, z + CELL)
+			# Même diagonale (10-01) que la collision de Jolt.
+			mb.tri(p00, p01, p10, _facet(tones[i], tones[i + N], tones[i + 1], p00, p01, p10))
+			mb.tri(p10, p01, p11, _facet(tones[i + 1], tones[i + N], tones[i + N + 1], p10, p01, p11))
+			# Distance au chemin, dans l'ordre des sommets posés par tri().
+			for j: int in [i, i + 1, i + N, i + 1, i + N + 1, i + N]:
+				mb.uvs.append(Vector2(_road_at(j), 0.0))
+			if covers.has(i):
+				_cover(mb, covers[i], i, marks, Vector3(x, 0.0, z))
+	return mb
+
+
+## Résultats de work(0) à work(count - 1), calculés sur tous les cœurs à la fois.
+## « work » ne fait que lire l'île et ne touche à aucun nœud.
+static func _spread(count: int, work: Callable) -> Array:
+	var out := []
+	out.resize(count)
+	var task := WorkerThreadPool.add_group_task(func(k: int) -> void: out[k] = work.call(k), count, lanes, true, "île")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	return out
 
 
 ## La montagne au-dessus d'une galerie, peinte comme le relief dont elle est la suite.
@@ -520,29 +558,43 @@ func _build_water() -> void:
 # --- Bâtiments --------------------------------------------------------------
 
 func _chunk(p: Vector3) -> Dictionary:
-	var key := Vector2i(floori(p.x / PROP_CHUNK), floori(p.z / PROP_CHUNK))
+	var key := Vector2i(floori(p.x / BLOCK_CHUNK), floori(p.z / BLOCK_CHUNK))
 	if not _chunks.has(key):
-		var centre := Vector3((key.x + 0.5) * PROP_CHUNK, 0, (key.y + 0.5) * PROP_CHUNK)
 		var holder := Node3D.new()
 		holder.name = "Bloc_%d_%d" % [key.x, key.y]
 		add_child(holder)
-		_chunks[key] = {"mb": MeshBuilder.new(), "glow": MeshBuilder.new(), "body": _body(holder), "node": holder, "centre": centre}
-	return _chunks[key]
+		_chunks[key] = {"body": _body(holder), "node": holder, "walls": {}, "glow": MeshBuilder.new()}
+	var chunk: Dictionary = _chunks[key].duplicate()
+	chunk.mb = _fine_chunk(chunk.walls, WALL_CHUNK, p)
+	return chunk
 
 
 func _flush_chunks() -> void:
-	for chunk in _chunks.values():
-		for lit: bool in [true, false]:
-			var mb: MeshBuilder = chunk.mb if lit else chunk.glow
-			if mb.is_empty():
-				continue
-			mb.verts = Transform3D(Basis.IDENTITY, -chunk.centre) * mb.verts
-			var node := MeshInstance3D.new()
-			node.mesh = mb.mesh(_built if lit else glow_material)
-			node.position = chunk.centre
-			if not lit:
-				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			chunk.node.add_child(node)
+	var walls: Array[Array] = [] # [bloc, MeshBuilder]
+	for chunk: Dictionary in _chunks.values():
+		for mb: MeshBuilder in chunk.walls.values():
+			if not mb.is_empty():
+				walls.append([chunk.node, mb])
+	var lods := _spread(walls.size(), func(k: int) -> Dictionary: return walls[k][1].without_crumbs(WALL_CRUMBS))
+	for k in walls.size():
+		_place(walls[k][0], walls[k][1], _built, lods[k])
+	for chunk: Dictionary in _chunks.values():
+		var glow := _place(chunk.node, chunk.glow, glow_material)
+		if glow != null:
+			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Pose un maillage donné en coordonnées de l'île, centré sur lui-même.
+func _place(parent: Node3D, mb: MeshBuilder, material: Material, lods := {}) -> MeshInstance3D:
+	if mb.is_empty():
+		return null
+	var centre := mb.verts[0]
+	mb.verts = Transform3D(Basis.IDENTITY, -centre) * mb.verts
+	var node := MeshInstance3D.new()
+	node.mesh = mb.mesh(material, lods)
+	node.position = centre
+	parent.add_child(node)
+	return node
 
 
 func _fine_chunk(menu: Dictionary, side: float, p: Vector3) -> MeshBuilder:
@@ -595,7 +647,9 @@ func _foundation(xf: Transform3D, hx: float, hz: float) -> float:
 
 
 func _build_buildings() -> void:
-	for b in data.buildings:
+	var homes := _spread(data.buildings.size(), _draw_home)
+	for k in data.buildings.size():
+		var b: Dictionary = data.buildings[k]
 		var pos: Vector3 = b.pos
 		var xf := Transform3D(Basis(Vector3.UP, b.rot), pos)
 		var chunk := _chunk(pos)
@@ -604,7 +658,7 @@ func _build_buildings() -> void:
 		var s: Vector3 = b.size
 		var depth := _foundation(xf, s.x * 0.5, s.z * 0.5)
 		match b.kind:
-			_ when BuildingPlan.enterable(b.kind): _home(chunk, xf, b, depth)
+			_ when BuildingPlan.enterable(b.kind): _home(chunk, xf, b, depth, homes[k])
 			_ when BuildingPlan.is_prop(b.kind): _prop(chunk, xf, b)
 			"well": _well(mb, body, xf, depth)
 			"field": pass # les cultures : _build_crops
@@ -689,12 +743,27 @@ func _build_cave(cave: Dictionary) -> void:
 		chunk.node.add_child(light)
 
 
+## Le plan et le maillage d'une maison, null pour les autres bâtiments. Plusieurs à la fois.
+func _draw_home(k: int) -> Variant:
+	var b: Dictionary = data.buildings[k]
+	if not BuildingPlan.enterable(b.kind):
+		return null
+	var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+	var out := {"plan": BuildingPlan.make(b), "walls": MeshBuilder.new(), "glow": MeshBuilder.new(),
+			"detail": MeshBuilder.new(), "inner": MeshBuilder.new()}
+	HomeMesh.build(out.walls, out.glow, xf, b, out.plan, _foundation(xf, b.size.x * 0.5, b.size.z * 0.5),
+			out.detail, out.inner)
+	return out
+
+
 ## Bâtiment où l'on entre : maillage d'après son plan, collisions des mêmes murs.
-func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> void:
-	var plan := BuildingPlan.make(b)
+func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, drawn: Dictionary) -> void:
+	var plan: Dictionary = drawn.plan
 	var body: StaticBody3D = chunk.body
-	HomeMesh.build(chunk.mb, chunk.glow, xf, b, plan, depth, _fine_chunk(_fine, FACADE_CHUNK, b.pos),
-			_fine_chunk(_inner, INNER_CHUNK, b.pos))
+	chunk.mb.append(drawn.walls)
+	chunk.glow.append(drawn.glow)
+	_fine_chunk(_fine, FACADE_CHUNK, b.pos).append(drawn.detail)
+	_fine_chunk(_inner, INNER_CHUNK, b.pos).append(drawn.inner)
 	for wing: Dictionary in plan.wings:
 		var r: Rect2 = wing.rect
 		_collide_box(body, xf, Vector3(r.position.x, -depth, r.position.y), Vector3(r.end.x, BuildingPlan.FLOOR, r.end.y))

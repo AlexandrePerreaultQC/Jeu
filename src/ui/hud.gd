@@ -186,6 +186,7 @@ var _heal_box: PanelContainer
 var _heal_bar: ProgressBar
 var _pickup_label: Label
 var _crosshair: Control
+var _crosshair_alive := false ## le réticule changeait à l'image d'avant
 var _feed: VBoxContainer
 var _flash: ColorRect
 var _end: ColorRect
@@ -1159,7 +1160,11 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_update_mount(me, p, delta)
 	_update_trade(me)
 	_update_pickup(me, p)
-	_crosshair.queue_redraw()
+	# Au repos, le réticule ne change pas : on ne le redessine qu'en visant ou en touchant.
+	var alive: bool = _hit_marker > 0.0 or _player.get("aiming") == true or float(me.get("draw", -1.0)) >= 0.0
+	if alive or _crosshair_alive:
+		_crosshair.queue_redraw()
+	_crosshair_alive = alive
 
 
 static func _clock(seconds: float) -> String:

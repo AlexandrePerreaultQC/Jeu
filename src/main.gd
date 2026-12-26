@@ -20,7 +20,7 @@ const MatchSettings := preload("res://src/game/match_settings.gd")
 const SettingsPanel := preload("res://src/ui/match_settings_panel.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
-const LocalLink := preload("res://src/net/local_link.gd")
+const MatchRunner := preload("res://src/net/match_runner.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
 const Room := preload("res://src/net/room.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
@@ -32,6 +32,8 @@ const Secure := preload("res://src/net/secure.gd")
 const PortMapper := preload("res://src/net/port_mapper.gd")
 const MatchView := preload("res://src/view/match_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
+const Sharpness := preload("res://src/view/sharpness.gd")
+const Warmup := preload("res://src/view/warmup.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
 const WildlifeView := preload("res://src/view/wildlife_view.gd")
 const Weather := preload("res://src/world/weather.gd")
@@ -99,6 +101,7 @@ var frame_cap := DisplaySettings.DEFAULT_CAP ## images par seconde au plus, 0 : 
 var vsync := true ## synchro verticale
 var talk := TalkSettings.DEFAULT ## clé de TalkSettings.MODES
 var _next := NextMatch.new() ## la partie suivante, préparée d'avance
+var _next_seed := 0           ## son île
 var _next_settings := {}     ## les réglages avec lesquels elle l'a été
 var match_settings := MatchSettings.defaults() ## réglages de la prochaine partie
 var _settings_panel: SettingsPanel
@@ -117,6 +120,12 @@ var _invite := {}             ## {secret, print, typed, wrong} : de quoi écrire
 var _hosted: Dictionary = {} ## île et partie préparées par l'hôte, pas encore montrées
 var _start_seed := 1
 var _link: RefCounted
+var _runner: MatchRunner ## hors ligne : fait avancer « server » et relie le client
+## Calculer la partie sur un autre cœur (server_thread.gd) : le jeu seulement. Les
+## tests et les outils touchent à « server » entre deux images ; « --sans-fil » le coupe.
+var threaded_match := false
+var prepare_ahead := false ## générer l'île dès l'écran de départ : le jeu seulement
+var warm_views := false ## préparer les silhouettes pendant le chargement (warmup.gd) : le jeu seulement
 var _match_view: Node3D
 var _spectator: Spectator ## regarder la partie après la mort
 var _ambience: Ambience
@@ -193,6 +202,8 @@ func _ready() -> void:
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
 	beach_choice = beach_choice or (get_tree().current_scene == self
 			and not "--sans-barque" in OS.get_cmdline_user_args())
+	threaded_match = threaded_match or (get_tree().current_scene == self
+			and not "--sans-fil" in OS.get_cmdline_user_args())
 	if get_tree().current_scene == self: # choix gardé ; l'option ci-dessous l'emporte
 		quality = DisplaySettings.load_choice()
 		shadows = DisplaySettings.load_shadows()
@@ -229,6 +240,8 @@ func _ready() -> void:
 	# Un outil ou un test qui charge la scène lui-même n'a pas d'écran à passer.
 	ask_mode = ask_mode or (not asked and mode == Mode.OFFLINE and get_tree().current_scene == self)
 	_keep_saves = get_tree().current_scene == self
+	warm_views = warm_views or _keep_saves
+	prepare_ahead = prepare_ahead or _keep_saves
 	if _keep_saves:
 		DisplaySettings.apply_frames(frame_cap, vsync)
 	_controls_panel.keep_saves = _keep_saves
@@ -267,6 +280,8 @@ func _ready() -> void:
 func _show_menu(seed_value: int) -> void:
 	_start_seed = seed_value
 	_loading.visible = false
+	if prepare_ahead:
+		_prepare_next(seed_value)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_menu = MainMenu.new()
 	add_child(_menu)
@@ -496,6 +511,7 @@ func host_game(player_name: String, port := NetRules.DEFAULT_PORT) -> void:
 	var identity := Secure.identity()
 	var secret := Invite.new_secret()
 	var opened := Room.new()
+	opened.thread.threaded = threaded_match
 	if opened.open(port, {"secret": secret.hex_encode(), "identity": identity}) != OK:
 		lobby.show_form(true, Language.t("Impossible d'ouvrir les ports %d et %d (jeu déjà ouvert ?)")
 				% [port, port + NetRules.CERT_PORT_OFFSET])
@@ -624,6 +640,7 @@ func _close_ports() -> void:
 
 func _enter_room(link: RefCounted, player_name: String) -> void:
 	mode = Mode.ONLINE
+	_next.discard() # l'île préparée dans le menu ne servira pas
 	training = false
 	session = RoomClient.new(link, player_name, Cosmetics.encode(look))
 	# Différé : le message peut arriver au milieu d'une image de jeu.
@@ -754,7 +771,7 @@ func _online_process(delta: float) -> void:
 		return
 	if room != null and server != null:
 		_late = minf(_late + delta, Rules.TICK * MAX_TICKS)
-		while _late >= Rules.TICK and room.state != Room.State.LOBBY:
+		while _late >= Rules.TICK and room.state != Room.State.LOBBY and not room.busy():
 			_late -= Rules.TICK
 			room.tick()
 
@@ -942,10 +959,13 @@ func _random_seed() -> int:
 func new_island(seed_value: int) -> void:
 	if _thread != null:
 		return
-	_next.discard()
-	_leave_island()
 	if _keep_saves: # le fichier a pu être modifié à la main
 		_load_match_settings()
+	if mode == Mode.OFFLINE and seed_value == _next_seed and _next_ready():
+		_take_next()
+		return
+	_next.discard()
+	_leave_island()
 	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
 	_thread = Thread.new()
 	_thread.start(_generate.bind(seed_value, match_seed,
@@ -974,11 +994,18 @@ func _next_island() -> void:
 		return
 	if _keep_saves:
 		_load_match_settings()
-	# Préparée avec d'autres réglages : on recommence.
-	var rules := MatchSettings.defaults() if training else match_settings
-	if not _next.pending() or _next_settings != rules:
+	if _next_ready():
+		_take_next()
+	else:
 		new_island(_random_seed())
-		return
+
+
+## Une partie est-elle préparée, avec les réglages qu'il faut ?
+func _next_ready() -> bool:
+	return _next.pending() and _next_settings == (MatchSettings.defaults() if training else match_settings)
+
+
+func _take_next() -> void:
 	_leave_island()
 	var wanted := _wanted_mode()
 	_thread = _next.take([wanted, crown_memory],
@@ -1004,8 +1031,10 @@ func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: Str
 
 ## Exécuté dans le fil : aucune manipulation de la scène ici.
 func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: String,
-		humans := 1, settings := {}, public_seed := 0) -> Dictionary:
-	var island := IslandGenerator.generate(seed_value, settings)
+		humans := 1, settings := {}, public_seed := 0, stop := []) -> Dictionary:
+	var island := IslandGenerator.generate(seed_value, settings, stop)
+	if island == null: # abandonnée en route
+		return {}
 	# La carte se peint à côté pendant que le serveur se prépare : les deux ne font que lire l'île.
 	var painter: Thread = null
 	if _view_script != null:
@@ -1054,11 +1083,8 @@ func _process(delta: float) -> void:
 			server = result.server
 			_show_island(result.data, result.map)
 		return
-	if server != null:
-		_late = minf(_late + delta, Rules.TICK * MAX_TICKS)
-		while _late >= Rules.TICK:
-			_late -= Rules.TICK
-			server.tick()
+	if _runner != null:
+		_runner.advance(delta)
 
 
 ## Heure et météo suivent le temps du serveur, sans à-coups entre deux instantanés.
@@ -1111,6 +1137,10 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_view = _view_script.new()
 		_view.display = DisplaySettings.resolve(quality, shadows)
 		get_viewport().scaling_3d_scale = _view.display.scale
+		if _keep_saves:
+			var sharpness := Sharpness.new()
+			sharpness.setup(_view.display.scale)
+			_view.add_child(sharpness)
 		get_viewport().msaa_3d = _view.display.msaa
 		add_child(_view)
 		_view.build(data)
@@ -1121,7 +1151,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_add_missing_lights()
 
 	if mode == Mode.OFFLINE:
-		_link = LocalLink.new(server, 1)
+		# L'écran de l'entraînement lit son serveur à chaque image : pas de fil pour lui.
+		_runner = MatchRunner.new(server, 1, MAX_TICKS, threaded_match and not training)
+		_link = _runner
 		client = MatchClient.new()
 		client.setup(_link, data)
 		client.my_look = Cosmetics.encode(look)
@@ -1216,9 +1248,19 @@ func _show_island(island: IslandData, map: Image) -> void:
 		add_child(_landing_view)
 		_landing_view.setup(data, client, player)
 	_late = 0.0
-	_loading.visible = false
+	if warm_views and client != null:
+		var warmup := Warmup.new()
+		_view.add_child(warmup)
+		warmup.setup(get_viewport().get_camera_3d())
+		warmup.finished.connect(_hide_loading)
+	else:
+		_hide_loading()
 	if lobby != null:
 		lobby.visible = false
+
+
+func _hide_loading() -> void:
+	_loading.visible = false
 
 
 ## Hors ligne, quand le sort de mon équipe est joué : la prochaine couronne ira au gagnant,
@@ -1250,10 +1292,18 @@ func _record() -> void:
 	_hud.records_text = Records.summary(records, match_mode)
 	_hud.new_records = result.news
 	_record_challenges(rank)
+	_prepare_next(_random_seed())
+
+
+## Prépare d'avance une partie hors ligne sur cette île.
+func _prepare_next(seed_value: int) -> void:
+	if _next.pending():
+		return
+	_next_seed = seed_value
 	_next_settings = match_settings.duplicate()
-	_next.prepare([match_mode, crown_memory],
-			_generate.bind(_random_seed(), _random_seed(), match_mode, crown_memory, 1,
-					_next_settings))
+	var stop := []
+	_next.prepare([match_mode, crown_memory], _generate.bind(seed_value, _random_seed(), match_mode,
+			crown_memory, 1, _next_settings, 0, stop), stop)
 
 
 ## Les défis suivent le même sort que les records : une fois par partie finie.
@@ -1332,6 +1382,9 @@ func _free_island() -> void:
 	# Hors ligne, la partie disparaît avec l'île ; en réseau, voir leave_network.
 	if mode != Mode.ONLINE:
 		client = null
+		if _runner != null: # un calcul en cours finit avant que la partie disparaisse
+			_runner.close()
+			_runner = null
 		server = null
 		_link = null
 	player = null
@@ -1470,11 +1523,11 @@ func _exit_tree() -> void:
 	if _keep_saves:
 		Boot.release() # fermeture normale : pas un échec de démarrage (boot.gd)
 		BugReport.end()
+	_next.close()
 	_close_ports() # en quittant le jeu, la box est refermée avant de partir
 	for old in _closing:
 		old.wait()
 	_closing.clear()
-	_next.discard()
 	if _thread != null:
 		_thread.wait_to_finish()
 		_thread = null

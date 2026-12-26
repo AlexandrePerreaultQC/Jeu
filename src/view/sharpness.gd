@@ -1,0 +1,58 @@
+extends Node
+## Netteté automatique : quand la carte graphique ne suit plus, l'image 3D se calcule avec
+## moins de points (l'interface reste nette), puis redevient nette dès que ça se calme.
+## Ne se fie qu'au temps de la carte graphique : un processeur lent ne rend jamais flou.
+## Une carte qui ne donne pas ce temps (0) garde la netteté du préréglage.
+
+const DisplaySettings := preload("res://src/view/display_settings.gd")
+
+const EVERY := 0.5 ## secondes entre deux décisions
+
+var _base := 1.0  ## netteté du préréglage, jamais dépassée
+var _share := 1.0 ## part de cette netteté en ce moment
+var _wait := EVERY
+var _sum := 0.0
+var _count := 0
+
+
+func setup(scale: float) -> void:
+	name = "Nettete"
+	_base = scale
+
+
+func _ready() -> void:
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+
+
+func _exit_tree() -> void:
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), false)
+	get_viewport().scaling_3d_scale = _base
+
+
+func _process(delta: float) -> void:
+	_sum += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+	_count += 1
+	_wait -= delta
+	if _wait > 0.0:
+		return
+	var share := next_share(_share, _sum / _count)
+	if share != _share:
+		_share = share
+		get_viewport().scaling_3d_scale = _base * share
+	_wait = EVERY
+	_sum = 0.0
+	_count = 0
+
+
+## Part suivante, un cran à la fois, selon le temps moyen de la carte graphique (ms).
+## On ne remonte que si le cran du dessus tient aussi : la netteté n'oscille pas.
+static func next_share(share: float, gpu_ms: float) -> float:
+	var s := DisplaySettings.SHARPNESS
+	if gpu_ms <= 0.0:
+		return share
+	if gpu_ms > s.slow_ms:
+		return maxf(share - s.step, s.floor)
+	var up := minf(share + s.step, 1.0)
+	if gpu_ms * pow(up / share, 2.0) < s.easy_ms: # au pire, le temps suit le nombre de points
+		return up
+	return share

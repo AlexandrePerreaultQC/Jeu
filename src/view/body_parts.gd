@@ -32,7 +32,11 @@ static var _cache := {}
 
 
 static func piece(name: String) -> ArrayMesh:
-	return load(FOLDER % name) if name != "" else null
+	if name == "":
+		return null
+	if not _cache.has(name): # gardée : sinon relue du disque dès que plus personne ne la porte
+		_cache[name] = load(FOLDER % name)
+	return _cache[name]
 
 
 static func has_piece(name: String) -> bool:

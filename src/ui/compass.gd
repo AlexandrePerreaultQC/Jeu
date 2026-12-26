@@ -5,6 +5,7 @@ extends Control
 const SIZE := Vector2(560, 34)
 const SPAN := 180.0          ## degrés visibles d'un bord à l'autre
 const TICK_STEP := 15
+const REDRAW := 0.25         ## degrés : en deçà, le bandeau n'est pas redessiné
 const NAMES := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
 const Rules := preload("res://src/game/rules.gd")
 const Language := preload("res://src/text/language.gd")
@@ -22,6 +23,7 @@ var opened := false
 var allies := PackedFloat32Array() ## directions des coéquipiers debout
 var crowns := PackedFloat32Array() ## directions des autres porteurs de couronne
 var pings := PackedFloat32Array() ## directions des repères de l'équipe
+var _shown := [] ## ce que montre le dernier dessin
 
 
 func _init() -> void:
@@ -39,7 +41,19 @@ func point(look: Vector3, pos: Vector3, gates_open: bool) -> void:
 	castle = bearing_of(-pos)
 	distance = roundi(Vector2(pos.x, pos.z).length())
 	opened = gates_open
-	queue_redraw()
+	# Le redessiner coûte bien plus que comparer : rien si l'on n'a presque pas tourné.
+	var now := [snappedf(bearing, REDRAW), snappedf(castle, REDRAW), distance, opened,
+			_rounded(allies), _rounded(crowns), _rounded(pings), Language.current]
+	if now != _shown:
+		_shown = now
+		queue_redraw()
+
+
+static func _rounded(angles: PackedFloat32Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for angle in angles:
+		out.append(snappedf(angle, REDRAW))
+	return out
 
 
 ## Abscisse d'une direction sur le bandeau ; hors du bandeau si elle n'est pas visible.

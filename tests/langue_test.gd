@@ -20,7 +20,7 @@ const NOT_SHOWN: Array[String] = [
 		"Battle royale sur l'ile", "votre allié", "hôte", "Button", "Label", "Master", "Appoint",
 		"Vitres", "Halos", "Taches", "Torches", "Braseros", "Flammes", "Mer", "Riviere",
 		"Sillages", "Soleil", "Relief", "Eau", "Battant", "Vegetation", "Buissons",
-		"faune ajoutée", "île", "réglages", "réseau", "mode de jeu", "Condition de leçon inconnue : "]
+		"faune ajoutée", "Nettete", "Prechauffage", "partie", "sol", "île", "réglages", "réseau", "mode de jeu", "Condition de leçon inconnue : "]
 ## Textes courts en minuscules, que la recherche ne reconnaît pas d'elle-même.
 const ALSO_SHOWN: Array[String] = [
 		"J · Fermer", "O · Son", "O · Retour", "P · Personnaliser", "P · Retour",
