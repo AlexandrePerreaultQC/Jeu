@@ -171,7 +171,7 @@ const PLACES := {
 		# Un maître et deux hommes, devant la brèche de la poupe.
 		"crew": [["wreck_master", Vector2(0.0, 9.0), 1.0], ["wrecker", Vector2(-3.0, 10.0), 1.0],
 				["wrecker", Vector2(3.0, 10.0), 0.6]],
-		"loot": {"each": [], "random": 2, "items": Rules.BASIC_ITEMS,
+		"loot": {"each": [], "random": 0, "items": Rules.BASIC_ITEMS,
 				"yard": [], "chest": [2, 3], "chest_sector": 1},
 	},
 }
