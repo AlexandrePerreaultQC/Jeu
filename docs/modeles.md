@@ -16,6 +16,7 @@ Tous les modèles et toutes les textures sont créés par code dans `tools/blend
 | `armes.py` | armes et boucliers | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
 | `betes.py` | animaux et montures ; lit ses cotes dans `SHAPES` de `animal_view.gd` | `animal_view.gd` |
 | `monstres.py` | troll, sorcier, chevalier maudit, chauve-souris, araignées | `boss_view.gd`, `cave_beast_view.gd` (`model`) |
+| `gobelins.py` | gobelins : membres, coiffures, parure du chef | `goblin_view.gd` (`HEADGEAR`, `GRIP`), `body_rig.gd` (« atlas ») |
 
 Les outils communs (formes fondues, peinture, cuisson) sont dans `forme.py`. Le château reste construit par `island_view.gd` ; sa pierre taillée est dans `src/world/castle_dress.gd`.
 

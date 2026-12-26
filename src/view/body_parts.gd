@@ -35,6 +35,11 @@ static func paint(colors: Dictionary, pattern := "uni", worn := false) -> Shader
 	return _painted(colors, pattern, "equipement" if worn else "corps")
 
 
+## La même chose pour un peuple à sa propre image (gobelins.py : « gobelins »).
+static func own_paint(colors: Dictionary, picture: String, pattern := "uni") -> ShaderMaterial:
+	return _painted(colors, pattern, picture)
+
+
 ## La matière des armes et boucliers (armes.py), sans teinture.
 static func weapon_paint() -> ShaderMaterial:
 	return _painted({}, "uni", "armes")

@@ -8,7 +8,7 @@ const TO := "res://assets/decor/"
 const PICTURES := "res://assets/decor/images/"
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
-const DRESSED := ["corps", "equipement", "armes", "betes", "monstres"]
+const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins"]
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
 const ZONES := {"tunique": 1, "galon": 2, "braies": 3, "chaperon": 4, "peau": 5, "cheveux": 6, "metal": 7, "lueur": 8,
@@ -33,10 +33,13 @@ func _initialize() -> void:
 	for file: String in DirAccess.get_files_at(ProjectSettings.globalize_path(FROM)):
 		if file.ends_with(".png"):
 			_texture(file.get_basename())
+	# Seuls les scripts relancés sont rangés : les autres ressources restent telles quelles.
 	for model: String in MODELS:
-		_model(model)
+		if FileAccess.file_exists(FROM + model + ".glb"):
+			_model(model)
 	for model: String in DRESSED:
-		_dressed(model)
+		if FileAccess.file_exists(FROM + model + ".glb"):
+			_dressed(model)
 	quit()
 
 

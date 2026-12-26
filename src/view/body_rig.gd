@@ -7,7 +7,8 @@ const Body := preload("res://src/view/body_parts.gd")
 
 ## Ce qu'on porte sous l'armure, une entrée par sorte de personne ; « _armored » : ce qui en
 ## reste quand une armure ou un casque prend la place ; hat : coiffure sans casque ; extras :
-## pièces de métier par-dessus le buste.
+## pièces de métier par-dessus le buste. Facultatifs, pour un peuple au corps à lui : « atlas »
+## (son image et le début du nom de ses pièces) et « hand » (sa poignée, sous l'épaule).
 const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac",
 		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": []}
 
@@ -42,21 +43,27 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 		var side := -1.0 if i == 0 else 1.0
 		var letter := "g" if i == 0 else "d"
 		var leg := _bone(self, Body.HIP * Vector3(side, 1, 1))
-		_part(leg, _skin).mesh = Body.piece("cuisse_" + letter)
+		_part(leg, _skin).mesh = _limb("cuisse_" + letter)
 		var knee := _bone(leg, Body.KNEE)
-		_part(knee, _skin).mesh = Body.piece("tibia_" + letter)
+		_part(knee, _skin).mesh = _limb("tibia_" + letter)
 		gear.shin.append(_part(knee))
 		gear.boot.append(_part(knee))
 		legs.append(leg)
 		knees.append(knee)
 		var arm := _bone(self, Body.SHOULDER * Vector3(side, 1, 1))
-		_part(arm, _skin).mesh = Body.piece("bras_" + letter)
+		_part(arm, _skin).mesh = _limb("bras_" + letter)
 		gear.arm.append(_part(arm))
 		arms.append(arm)
-	hand = _bone(arms[1], Body.HAND)
+	hand = _bone(arms[1], kit.get("hand", Body.HAND))
 	fist = _part(hand, _skin)
-	fist.mesh = Body.piece("poing")
+	fist.mesh = _limb("poing")
 	wear(0, 0)
+
+
+## Le nom d'un membre, chez les humains ou chez un peuple à son image.
+func _limb(part_name: String) -> ArrayMesh:
+	var own: String = _kit.get("atlas", "")
+	return Body.piece(part_name if own == "" else own.trim_suffix("s") + "_" + part_name)
 
 
 func _bone(parent: Node3D, at: Vector3) -> Node3D:
@@ -77,13 +84,25 @@ func _part(parent: Node3D, list: Array[MeshInstance3D] = []) -> MeshInstance3D:
 
 ## colors et pattern : voir Body.paint.
 func dress(colors: Dictionary, pattern := "uni") -> void:
+	var own: String = _kit.get("atlas", "")
 	for node in _skin:
-		node.material_override = Body.paint(colors, pattern)
+		node.material_override = Body.paint(colors, pattern) if own == "" \
+				else Body.own_paint(colors, own, pattern)
 	for part: String in gear:
 		for node: MeshInstance3D in gear[part]:
 			node.material_override = Body.paint(colors, "uni", true)
 	for node in extras:
 		node.material_override = Body.paint(colors, "uni", true)
+	if own == "":
+		return
+	# Coiffure et pièces de métier de ce peuple : dans son image, pas celle des humains.
+	var mine := Body.own_paint(colors, own)
+	if _kit.hat != "":
+		gear.head[0].material_override = mine
+	var names: Array = _kit.extras
+	for k in names.size():
+		if String(names[k]).begins_with(own.trim_suffix("s") + "_"):
+			extras[k].material_override = mine
 
 
 func wear(armor: int, boots: int) -> void:
