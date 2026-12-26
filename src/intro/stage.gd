@@ -21,10 +21,17 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Ink := preload("res://shaders/ink.gdshader")
 
+const ReviveRules := preload("res://src/game/revive_rules.gd")
 const Rules := preload("res://src/game/rules.gd")
 const HitFeel := preload("res://src/view/hit_feel.gd")
 const HitBurst := preload("res://src/view/hit_burst.gd")
 
+const Sounds := preload("res://src/audio/sound_catalog.gd")
+
+## Un bruit : une entrée de SoundCatalog.SOUNDS, sa place, son volume relatif.
+signal noise(name: String, at: Vector3, gain: float)
+
+const STEP_GAIN := 0.8
 const STILL := 0.05         ## m/s : en deçà, on regarde « face »
 const NEAR := 0.05          ## plan le plus proche dessiné, sauf « near » du plan
 const BITE_WINDUP := 0.2    ## secondes entre le bond d'une bête et sa morsure
@@ -55,6 +62,7 @@ var _frame := Transform3D()      ## repère du plan (colonnes : droite, haut, av
 var _actors: Array[Dictionary] = [] ## {node, role, cue}
 var _places := {}
 var _t := 0.0
+var _said := 0                   ## bruits du plan (« noises ») déjà faits
 var _struck := 0                 ## coups déjà partis
 var _landing: Array = []         ## coups en route : [seconde du choc, entrée de « strikes »]
 var _shaken := 0                 ## secousses déjà passées
@@ -78,6 +86,7 @@ func setup(island: IslandData, display: Dictionary) -> void:
 	_mist.setup(_client)
 	_rituals = RitualView.new()
 	add_child(_rituals)
+	_rituals.set_process(false) # avancé avec le plan
 	camera.far = 5000.0
 	add_child(camera)
 	camera.make_current()
@@ -100,6 +109,7 @@ func start(shot: Dictionary) -> void:
 	_actors.clear()
 	_shot = shot
 	_t = 0.0
+	_said = 0
 	_struck = 0
 	_landing.clear()
 	_shaken = 0
@@ -109,18 +119,22 @@ func start(shot: Dictionary) -> void:
 	camera.near = shot.get("near", NEAR)
 	_mist.visible = shot.has("mist")
 	_client.mist.radius = shot.mist[0][1] if shot.has("mist") else 5000.0
-	_rituals.sync([])
+	_rituals.clear()
 	var sky := {"hour": shot.hour, "night": Weather.night_at_hour(shot.hour), "kind": "clair",
 			"rain": 0.0, "fog": 0.0, "cloud": shot.cloud}
 	_ambience.haze = shot.get("haze", 1.0)
 	_ambience.freeze(sky)
 	for role: Dictionary in shot.get("cast", []):
-		_actors.append({"node": _enter(role), "role": role, "cue": 0, "rolled": 0})
+		_actors.append({"node": _enter(role), "role": role, "cue": 0, "rolled": 0, "stride": fposmod(_actors.size() * 0.37, 1.0)})
 	advance(0.0)
 
 
 func advance(delta: float) -> void:
 	_t += delta
+	var noises: Array = _shot.get("noises", [])
+	while _said < noises.size() and _t >= float(noises[_said][0]):
+		noise.emit(noises[_said][1], _ground(Vector2(noises[_said][2], noises[_said][3])), noises[_said][4])
+		_said += 1
 	_fight()
 	for actor in _actors:
 		if actor.role.as != "boat":
@@ -128,8 +142,11 @@ func advance(delta: float) -> void:
 	if _shot.has("mist"):
 		var part: Array = Film.between(_shot.mist, _t)
 		_client.mist.radius = lerpf(part[0][1], part[1][1], part[2])
-	if _shot.has("beam") and _t >= float(_shot.beam):
-		_rituals.sync([{"pos": _ground(Vector2.ZERO)}])
+	if _shot.has("beam"):
+		var part := inverse_lerp(float(_shot.beam[0]), float(_shot.beam[1]), _t)
+		_rituals.sync([{"pos": _ground(Vector2.ZERO), "left": ReviveRules.SECONDS * (1.0 - part)}] \
+				if part >= 0.0 and part < 1.0 else [])
+		_rituals.advance(delta)
 	if _shot.has("gates") and _t >= float(_shot.gates):
 		_view.open_gates()
 	var keys: Array = Film.between(_shot.camera, _t)
@@ -187,8 +204,12 @@ func _play(actor: Dictionary, delta: float) -> void:
 	while int(actor.rolled) < rolls.size() and _t >= float(rolls[actor.rolled]):
 		var way: Vector2 = Film.along(role.path, float(rolls[actor.rolled]) + Rules.ROLL_SECONDS * 0.5)[1]
 		node.play_roll(_frame.basis * Vector3(way.x, 0, way.y))
+		noise.emit(Sounds.EVENTS.roll, node.position, 1.0)
 		actor.rolled += 1
-	node.visible = _t >= float(role.get("from", 0.0))
+	var shown: bool = _t >= float(role.get("from", 0.0))
+	if shown and not node.visible and role.has("lift"):
+		_rituals.shine(node)
+	node.visible = shown
 	var info := _info(role, _t)
 	var foe := -1
 	for turn: Array in role.get("foes", []):
@@ -201,11 +222,30 @@ func _play(actor: Dictionary, delta: float) -> void:
 	if role.as == "fighter":
 		info.weapon = role.weapon
 		info.shield = role.get("shield", 0)
+		if node.visible and not node.dying:
+			_walk(actor, info, delta)
 	node.apply(info)
 	node._process(delta)
 	if role.as != "boss": # le boss glisse vers sa place ; les autres y sont
 		node.position = info.pos
 		node.rotation.y = info.heading
+
+
+## Les pas, à la cadence du jeu, sur le sol du plan.
+func _walk(actor: Dictionary, info: Dictionary, delta: float) -> void:
+	var steps := Sounds.STEPS
+	if info.speed < steps.min_speed or not _shot.has("floor"):
+		return
+	actor.stride += delta * (float(steps.base) + float(steps.per_speed) * info.speed) / PI
+	if actor.stride >= 1.0:
+		actor.stride = fposmod(actor.stride, 1.0)
+		var pace: Dictionary = steps.run if info.speed >= steps.run_speed else steps.walk
+		noise.emit(Sounds.STEP_SURFACES[_shot.floor], info.pos, float(pace.gain) * STEP_GAIN)
+
+
+## Le cri d'une bête ou d'un boss ; « » pour qui n'en a pas.
+func _cry(id: int) -> String:
+	return Sounds.ANIMAL_SOUNDS.get(_actors[id].role.get("kind", ""), {}).get("cry", "")
 
 
 ## Les coups : l'élan de l'arme, puis le choc sur la victime.
@@ -217,6 +257,7 @@ func _fight() -> void:
 		var by: Node3D = _actors[strike[1]].node
 		by.play_attack(strike[2])
 		var fighter := by is FighterView
+		noise.emit(Sounds.weapon_sound(strike[2], "swing") if fighter else _cry(strike[1]), by.position, 1.0)
 		var lands: float = float(strike[0]) + (float(Rules.WEAPONS[strike[2]].windup) if fighter else BITE_WINDUP)
 		if fighter: # l'écart au moment du choc : ils courent peut-être encore l'un vers l'autre
 			var from: Vector3 = _info(_actors[strike[1]].role, lands).pos
@@ -237,12 +278,18 @@ func _land(strike: Array) -> void:
 	_shake = Vector2(float(feel.shake_deal) * heft * SHAKE_GAIN, 0.0)
 	if kind == "parry":
 		to.play_block(true, false)
+		noise.emit(Sounds.EVENTS.parry, to.position, 1.0)
 		by.kick("break", to.position, 1.0)
 		return
 	if to is FighterView:
 		to.play_hurt(kind, by.position, heft)
 	else:
 		to.play_hurt()
+	noise.emit(Sounds.weapon_sound(strike[2], "hit"), to.position, 1.0)
+	if to is FighterView:
+		noise.emit(Sounds.EVENTS.death if strike[4] == "fall" else Sounds.EVENTS.hurt, to.position, 1.0)
+	else:
+		noise.emit(_cry(strike[3]), to.position, 1.0)
 	var burst := HitBurst.new()
 	burst.setup(kind)
 	add_child(burst)
@@ -269,7 +316,9 @@ func _info(role: Dictionary, t: float) -> Dictionary:
 	var step: Array = Film.along(role.path, t)
 	var pace: Vector2 = step[1]
 	var toward: Vector2 = pace if pace.length() > STILL else role.get("face", Vector2(0, 1))
-	return {"id": 0, "pos": _ground(step[0]), "heading": _heading(toward), "speed": pace.length()}
+	var lift := Film.lifted(role, t)
+	return {"id": 0, "pos": _ground(step[0]) + Vector3.UP * lift.x, "heading": _heading(toward) + lift.y,
+			"speed": pace.length()}
 
 
 # --- Lieux -------------------------------------------------------------------
