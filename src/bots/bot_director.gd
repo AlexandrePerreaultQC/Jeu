@@ -11,11 +11,14 @@ const AWAKE_THINK := 4       ## tics entre deux réflexions, éveillé (5/s)
 const ASLEEP_THINK := 20     ## endormi (1/s)
 const ASLEEP_FIGHT := 5      ## endormi et en combat (4/s)
 const PATHS_PER_TICK := 2    ## recherches A* permises par tic
+const SEARCHES_PER_TICK := 1 ## recherches d'abri permises par tic
 
 var sim: MatchSim
 var nav: NavGrid
 var brains := {}             ## id -> BotBrain
 var paths_left := 0
+var searches_left := 0       ## recherches d'abri permises à ce tic (tactics.gd)
+var plain := {}              ## numéros des bots sans ruse (tools/bench_bots.gd)
 var raids := {}              ## troupes parties contre les mini-boss (lair_raid.gd)
 
 
@@ -33,6 +36,7 @@ func update() -> void:
 			brain.on_gates_opened()
 	nav.advance(FIELD_BUDGET)
 	paths_left = PATHS_PER_TICK
+	searches_left = SEARCHES_PER_TICK
 	_hear()
 	for f in sim.fighters:
 		if not f.alive or f.human:
@@ -69,6 +73,9 @@ func _hear() -> void:
 					brain.on_din(sim, Vector3(home.x, e.pos.y, home.y))
 		if e.t == "revived":
 			brains.erase(e.id) # il repart de l'église l'esprit neuf
+		if e.t == "hurt" and brains.has(e.id):
+			var struck: BotBrain = brains[e.id]
+			struck.tactics.on_hurt(sim, e.by, struck.mode == BotBrain.Mode.FLEE)
 		if (e.t == "hurt" or e.t == "blocked") and sim.team_size > 1:
 			_tell_teams(e.id, e.by)
 		if e.t == "attack":
