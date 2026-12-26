@@ -1,23 +1,36 @@
 extends Node3D
-## Un corps peint monté sur ses os : bras, jambes et genoux pivotent, chaque pièce se change
-## selon l'armure. Le même pour le joueur (player.gd) et tous les autres (fighter_view.gd).
-## build(), puis dress() pour les couleurs et wear() pour l'équipement ; animé par l'appelant.
+## Un corps peint monté sur ses os : bassin, buste, tête, bras avec coudes et poignets, jambes
+## avec genoux et chevilles ; chaque pièce se change selon l'armure. Le même pour le joueur
+## (player.gd) et tous les autres (fighter_view.gd). build(), puis dress() pour les couleurs et
+## wear() pour l'équipement ; pose() le met dans une pose (body_pose.gd).
 
 const Body := preload("res://src/view/body_parts.gd")
+const BodyPose := preload("res://src/view/body_pose.gd")
+const Limbs := preload("res://src/view/limbs.gd")
+const Riding := preload("res://src/game/riding.gd")
 
 ## Ce qu'on porte sous l'armure, une entrée par sorte de personne ; « _armored » : ce qui en
-## reste quand une armure ou un casque prend la place ; hat : coiffure sans casque ; extras :
-## pièces de métier par-dessus le buste. Facultatifs, pour un peuple au corps à lui : « atlas »
-## (son image et le début du nom de ses pièces) et « hand » (sa poignée, sous l'épaule).
-const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac",
+## reste quand une armure ou un casque prend la place ; hips : le bas de la tunique ; hat :
+## coiffure sans casque ; extras : pièces de métier par-dessus le buste. Facultatifs, pour un
+## peuple au corps à lui : « atlas » (son image et le début du nom de ses pièces), « elbow » et
+## « hand » (coude sous l'épaule, poignée sous le coude), « left_fist » (faux : main ouverte).
+const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac", "hips": "bassin",
 		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": []}
+const RIDER_KNEE := 0.35 ## pli du genou en selle (rad)
 
+var hips: Node3D
+var chest: Node3D                ## porte bras, tête, sac, arme au dos
+var neck: Node3D
 var arms: Array[Node3D] = []     ## gauche, puis droite
+var elbows: Array[Node3D] = []
+var wrists: Array[Node3D] = []   ## portent les poings
 var legs: Array[Node3D] = []
 var knees: Array[Node3D] = []
-var hand: Node3D                 ## porte l'arme et le poing droit
+var ankles: Array[Node3D] = []
+var hand: Node3D                 ## porte l'arme : poignée à l'origine, pointe vers -Z
 var torso: MeshInstance3D
 var head: MeshInstance3D
+var skirt: MeshInstance3D
 var fist: MeshInstance3D
 var gear := {}                   ## pièce d'armure (Body.ARMOR) et « boot » -> nœuds
 var extras: Array[MeshInstance3D] = [] ## pièces de métier, toujours portées
@@ -26,38 +39,75 @@ var meshes: Array[MeshInstance3D] = []
 var _kit := TRAVELLER
 var _skin: Array[MeshInstance3D] = [] ## le corps ; le reste de « gear » est l'équipement
 var _reach := 0.0
+var _upper := 0.0                ## longueurs des bras
+var _fore := 0.0
+var _fore_tilt := 0.0            ## la poignée est un peu devant l'axe de l'avant-bras
 
 
 ## reach : distance où l'on cesse de dessiner les pièces (0 : jamais).
 func build(kit := TRAVELLER, reach := 0.0) -> void:
 	_kit = kit
 	_reach = reach
-	torso = _part(self, _skin)
-	head = _part(self, _skin)
-	gear = {"torso": [_part(torso)], "head": [_part(head)], "arm": [], "shin": [], "boot": []}
+	hips = _bone(self, Vector3.ZERO)
+	chest = _bone(self, Vector3.ZERO)
+	neck = _bone(chest, Body.NECK)
+	torso = _part(chest, _skin)
+	skirt = _part(hips, _skin)
+	skirt.mesh = Body.piece(kit.get("hips", ""))
+	head = _part(neck, _skin)
+	head.position = -Body.NECK # pièces dans le repère du modèle
+	gear = {"torso": [_part(torso)], "waist": [_part(hips)], "head": [_part(head)], "arm": [], "shin": [],
+			"boot": [], "foot": []}
 	for name: String in kit.extras:
-		var extra := _part(torso)
-		extra.mesh = Body.piece(name)
-		extras.append(extra)
+		_extra(torso, name)
+		if Body.has_piece(name + Body.LOWER):
+			_extra(hips, name + Body.LOWER)
+	var elbow: Vector3 = kit.get("elbow", Body.ELBOW)
+	var hold: Vector3 = kit.get("hand", Body.HAND - Body.ELBOW)
+	_upper = elbow.length()
+	_fore = hold.length()
+	_fore_tilt = atan2(-hold.z, -hold.y)
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var letter := "g" if i == 0 else "d"
-		var leg := _bone(self, Body.HIP * Vector3(side, 1, 1))
+		var leg := _bone(hips, Body.HIP * Vector3(side, 1, 1))
 		_part(leg, _skin).mesh = _limb("cuisse_" + letter)
 		var knee := _bone(leg, Body.KNEE)
 		_part(knee, _skin).mesh = _limb("tibia_" + letter)
 		gear.shin.append(_part(knee))
 		gear.boot.append(_part(knee))
+		var ankle := _bone(knee, Body.ANKLE)
+		var foot := _part(ankle, _skin)
+		foot.mesh = _limb("pied_" + letter)
+		gear.foot.append(_part(ankle))
+		for piece: MeshInstance3D in [foot, gear.foot[i]]:
+			piece.position = -Body.ANKLE # cotes prises depuis le genou
 		legs.append(leg)
 		knees.append(knee)
-		var arm := _bone(self, Body.SHOULDER * Vector3(side, 1, 1))
+		ankles.append(ankle)
+		var arm := _bone(chest, Body.SHOULDER * Vector3(side, 1, 1))
 		_part(arm, _skin).mesh = _limb("bras_" + letter)
-		gear.arm.append(_part(arm))
+		var joint := _bone(arm, elbow)
+		_part(joint, _skin).mesh = _limb("avant_bras_" + letter)
+		var bracer := _part(joint)
+		bracer.position = -elbow # canon : cotes prises depuis l'épaule
+		gear.arm.append(bracer)
 		arms.append(arm)
-	hand = _bone(arms[1], kit.get("hand", Body.HAND))
-	fist = _part(hand, _skin)
+		elbows.append(joint)
+		wrists.append(_bone(joint, hold))
+	hand = _bone(elbows[1], hold)
+	fist = _part(wrists[1], _skin)
 	fist.mesh = _limb("poing")
+	if kit.get("left_fist", true):
+		_part(wrists[0], _skin).mesh = _limb("poing_g")
 	wear(0, 0)
+	rest()
+
+
+func _extra(parent: Node3D, name: String) -> void:
+	var node := _part(parent)
+	node.mesh = Body.piece(name)
+	extras.append(node)
 
 
 ## Le nom d'un membre, chez les humains ou chez un peuple à son image.
@@ -81,6 +131,95 @@ func _part(parent: Node3D, list: Array[MeshInstance3D] = []) -> MeshInstance3D:
 	meshes.append(node)
 	return node
 
+
+# --- Pose --------------------------------------------------------------------
+
+## Rotation d'une partie du corps : roulis, puis lacet, puis bascule vers l'avant du modèle.
+static func turn(angles: Vector3) -> Basis:
+	return Basis.from_euler(angles, EULER_ORDER_XYZ)
+
+
+## Place du buste (ou du bassin) dans le modèle : il pivote à la taille.
+static func trunk(at: Vector3, angles: Vector3) -> Transform3D:
+	var basis := turn(angles)
+	return Transform3D(basis, at + Body.WAIST - basis * Body.WAIST)
+
+
+## Le poing autour d'un manche : le manche selon -Z, le poignet du côté de l'avant-bras.
+static func fist_basis(axis: Vector3, forearm: Vector3, side: float) -> Basis:
+	var x := forearm - axis * forearm.dot(axis)
+	if x.length_squared() < 0.0025: # manche dans le prolongement du bras
+		x = Vector3.UP - axis * axis.y
+	x = x.normalized() * side
+	return Basis(x, x.cross(axis), -axis)
+
+
+func pose(p: BodyPose) -> void:
+	hips.transform = trunk(p.hips_at, p.hips)
+	chest.transform = trunk(p.hips_at, p.chest)
+	neck.basis = chest.basis.transposed() * turn(p.head)
+	_pose_arm(1, p.hands[1], p.poles[1])
+	var fore: Basis = arms[1].basis * elbows[1].basis
+	var inverse := fore.transposed()
+	hand.basis = inverse * p.weapon
+	hand.position = wrists[1].position + hand.basis * Vector3(0, 0, p.slide)
+	var haft := p.fist_axis.normalized()
+	wrists[1].basis = inverse * fist_basis(haft, -fore.y, 1.0)
+	var left := p.hands[0]
+	if p.grip_k > 0.0:
+		left = left.lerp(p.hands[1] + haft * p.grip, p.grip_k)
+	_pose_arm(0, left, p.poles[0])
+	fore = arms[0].basis * elbows[0].basis
+	var axis := -fore.z
+	if p.grip_k > 0.0:
+		# Le poing gauche se referme sur le manche sans se retourner.
+		axis = axis.slerp(haft if haft.dot(axis) > -0.99 else axis, p.grip_k)
+	wrists[0].basis = fore.transposed() * fist_basis(axis.normalized(), -fore.y, -1.0)
+	for i in 2:
+		_pose_leg(i, p)
+
+
+func _pose_arm(i: int, target: Vector3, pole: Vector3) -> void:
+	var bend := Limbs.solve(arms[i].position, target, _upper, _fore, pole, 1.0)
+	arms[i].basis = bend[0]
+	elbows[i].rotation = Vector3(float(bend[1]) - _fore_tilt, 0, 0)
+
+
+func _pose_leg(i: int, p: BodyPose) -> void:
+	if p.ride:
+		Riding.pose_leg(legs[i], i, true, p.ride_twist)
+		knees[i].rotation = Vector3(-RIDER_KNEE, 0, 0)
+		ankles[i].rotation = Vector3(RIDER_KNEE - 0.4, 0, 0)
+		return
+	var foot := turn(p.foot_turn[i])
+	var into := hips.transform.affine_inverse()
+	var ankle := into * (p.feet[i] + foot * Vector3(0, Body.ANKLE_HEIGHT, 0))
+	var side := -1.0 if i == 0 else 1.0
+	legs[i].position = Body.HIP * Vector3(side, 1, 1)
+	# Le genou va du côté où pointe le pied, un peu vers l'extérieur.
+	var pole := into.basis * (Basis(Vector3.UP, p.foot_turn[i].y) * Vector3(side * 0.12, 0, -1))
+	var bend := Limbs.solve(legs[i].position, ankle, -Body.KNEE.y, -Body.ANKLE.y, pole, -1.0)
+	legs[i].basis = bend[0]
+	knees[i].rotation = Vector3(-float(bend[1]), 0, 0)
+	ankles[i].basis = (legs[i].basis * knees[i].basis).transposed() * into.basis * foot
+
+
+## Debout, immobile, bras le long du corps.
+func rest() -> void:
+	for node: Node3D in [hips, chest]:
+		node.transform = Transform3D.IDENTITY
+	for list: Array[Node3D] in [arms, elbows, legs, knees, ankles, wrists]:
+		for node in list:
+			node.basis = Basis.IDENTITY
+	neck.basis = Basis.IDENTITY
+	hand.basis = Basis.IDENTITY
+	hand.position = wrists[1].position
+	for i in 2:
+		legs[i].position = Body.HIP * Vector3(-1.0 if i == 0 else 1.0, 1, 1)
+		wrists[i].basis = fist_basis(Vector3.FORWARD, Vector3.DOWN, -1.0 if i == 0 else 1.0)
+
+
+# --- Tenue -------------------------------------------------------------------
 
 ## colors et pattern : voir Body.paint.
 func dress(colors: Dictionary, pattern := "uni") -> void:
@@ -112,8 +251,9 @@ func wear(armor: int, boots: int) -> void:
 		helmet = Body.piece(_kit.hat)
 	head.mesh = Body.piece(_kit.head_armored if helmet != null and _kit.hat == "" else _kit.head)
 	gear.head[0].mesh = helmet
-	for part: String in ["torso", "arm", "shin"]:
+	for part: String in ["torso", "waist", "arm", "shin"]:
 		for node: MeshInstance3D in gear[part]:
 			node.mesh = Body.armor(part, armor)
-	for node: MeshInstance3D in gear.boot:
-		node.mesh = Body.boot(boots)
+	for i in 2:
+		gear.boot[i].mesh = Body.boot(boots)
+		gear.foot[i].mesh = Body.boot(boots, true)

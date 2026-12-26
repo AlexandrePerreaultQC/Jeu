@@ -8,6 +8,7 @@ const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Backdrop := preload("res://src/ui/menu_backdrop.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Version := preload("res://src/update/version.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const Language := preload("res://src/text/language.gd")
 
@@ -64,7 +65,7 @@ func _init() -> void:
 	options = _pages.options
 	var version := Label.new()
 	version.text = Language.t("Version %s · réseau %d") % [
-			ProjectSettings.get_setting("application/config/version", "0"), NetRules.PROTOCOL]
+			Version.VERSION, NetRules.PROTOCOL]
 	version.add_theme_font_size_override("font_size", 16)
 	version.add_theme_color_override("font_color", MenuTheme.FADED)
 	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)

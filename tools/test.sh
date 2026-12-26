@@ -26,6 +26,7 @@ declare -A CMD=(
 	[net]="-s tests/net_test.gd"
 	[visibility]="-s tests/visibility_test.gd"
 	[view]="-s tests/view_test.gd"
+	[gestes]="-s tests/gestures_test.gd"
 	[smooth]="--fixed-fps 144 -s tests/smooth_test.gd"
 	[obstacles]="-s tests/obstacles_test.gd"
 	[wildlife]="-s tests/wildlife_test.gd"
@@ -80,7 +81,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol emprises smooth obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby lobbyfil finder invite internet online guest combat creatures routines boss lairs essai caves riding trading places team revive fin stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls pad settings)
+	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby lobbyfil finder invite internet online guest combat creatures routines boss lairs essai caves riding trading places team revive fin stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls pad settings)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -122,21 +123,21 @@ elif [ "$MODE" = rapide ]; then
 			src/intro/*|src/view/*|src/world/*|src/audio/tunes.gd|src/ui/main_menu.gd|tests/intro_test.gd) sel[intro]=1 ;;
 		esac
 		case $f in
-			src/update/*|src/ui/update_panel.gd|src/main.gd|tests/update_test.gd|tools/sign_release.gd) sel[maj]=1 ;;
+			src/boot/*|src/update/*|src/ui/update_panel.gd|src/main.gd|tests/update_test.gd|tools/sign_release.gd) sel[maj]=1 ;;
 		esac
 		case $f in
 			src/game/landing*|src/game/beaches.gd|src/game/chests.gd|src/game/match_sim.gd|src/net/*|src/ui/landing_screen.gd|src/view/landing_view.gd|src/main.gd|tests/landing_test.gd) sel[arrivee]=1 ;;
 		esac
 		case $f in
-			*.md|*.uid|src/text/*|src/intro/*|tests/intro_test.gd|tools/film_intro.gd|shaders/ink.gdshader|shaders/cartoon.gdshader|tests/langue_test.gd|src/report/*|tests/bug_test.gd|src/update/*|tests/update_test.gd|tools/sign_release.gd|boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|tools/Tester-boss.bat) ;;
+			*.md|*.uid|src/text/*|src/intro/*|tests/intro_test.gd|tools/film_intro.gd|shaders/ink.gdshader|shaders/cartoon.gdshader|tests/langue_test.gd|src/report/*|tests/bug_test.gd|src/boot/*|src/update/*|tests/update_test.gd|tools/sign_release.gd|boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|tools/Tester-boss.bat) ;;
 			src/dialogue/*|src/view/speech_view.gd|tests/dialogue_test.gd|tools/talk_walk.gd) sel[routines]=1; sel[dialogue]=1; sel[view]=1 ;;
 			src/world/*) sel[chemins]=1; sel[sol]=1; sel[emprises]=1; sel[obstacles]=1; sel[visibility]=1; sel[routines]=1; sel[water]=1; sel[lights]=1; sel[wildlife]=1; sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[claims]=1; sel[training]=1; sel[stairs]=1; sel[stealth]=1; sel[places]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
 			src/creatures/*) sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stairs]=1; sel[stats]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1; sel[sound]=1; sel[dialogue]=1 ;;
 			src/game/*|src/net/*) sel[obstacles]=1; sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[stairs]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[revive]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[claims]=1; sel[net]=1; sel[visibility]=1; sel[lobby]=1; sel[finder]=1; sel[invite]=1; sel[internet]=1; sel[online]=1; sel[guest]=1; sel[parties]=1; sel[sound]=1; sel[dialogue]=1 ;;
 			src/bots/*) sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[boss]=1; sel[stairs]=1; sel[tracks]=1; sel[team]=1; sel[revive]=1; sel[places]=1; sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
 			src/ui/*) sel[finder]=1; sel[controls]=1; sel[pad]=1; sel[invite]=1; sel[guest]=1; sel[online]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[crown]=1; sel[view]=1; sel[aim]=1; sel[sound]=1 ;;
-			src/view/*|shaders/*) sel[smooth]=1; sel[routines]=1; sel[water]=1; sel[lights]=1; sel[cosmetics]=1; sel[tracks]=1; sel[crown]=1; sel[view]=1 ;;
-			src/player/*|src/main.*) sel[smooth]=1; sel[controls]=1; sel[pad]=1; sel[crates]=1; sel[guest]=1; sel[online]=1; sel[cosmetics]=1; sel[training]=1; sel[stairs]=1; sel[challenges]=1; sel[fin]=1; sel[stealth]=1; sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1; sel[sound]=1 ;;
+			src/view/*|shaders/*) sel[gestes]=1; sel[smooth]=1; sel[routines]=1; sel[water]=1; sel[lights]=1; sel[cosmetics]=1; sel[tracks]=1; sel[crown]=1; sel[view]=1 ;;
+			src/player/*|src/main.*) sel[gestes]=1; sel[smooth]=1; sel[controls]=1; sel[pad]=1; sel[crates]=1; sel[guest]=1; sel[online]=1; sel[cosmetics]=1; sel[training]=1; sel[stairs]=1; sel[challenges]=1; sel[fin]=1; sel[stealth]=1; sel[aim]=1; sel[combat]=1; sel[walk]=1; sel[view]=1; sel[sound]=1 ;;
 			src/audio/*|src/ui/sound_panel.gd) sel[music]=1; sel[sound]=1; sel[fin]=1; sel[training]=1 ;;
 			tests/fluid_test.gd|tools/bench_*.gd|tools/count_view.gd) sel[fluide]=1 ;;
 			tests/grounded_test.gd) sel[sol]=1 ;;
@@ -182,6 +183,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/internet_test.gd|tools/udp_relay.gd) sel[internet]=1 ;;
 			tests/online_test.gd|tests/online_peer.gd) sel[online]=1 ;;
 			tests/view_test.gd) sel[view]=1 ;;
+			tests/gestures_test.gd) sel[gestes]=1 ;;
 			tests/guest_test.gd) sel[guest]=1 ;;
 			tests/aim_test.gd) sel[aim]=1 ;;
 			tests/stealth_test.gd) sel[stealth]=1 ;;

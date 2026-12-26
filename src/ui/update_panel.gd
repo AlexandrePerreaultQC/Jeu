@@ -7,6 +7,8 @@ const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Updater := preload("res://src/update/updater.gd")
 
 const WIDTH := 640.0
+const DOWNLOADING := "Téléchargement…"
+const RESTARTING := "Mise à jour : le jeu redémarre…"
 const CALM := "Le jeu redémarrera tout seul. Vos réglages et vos records sont gardés."
 const ONLINE := "Pour jouer en ligne, tout le monde doit avoir la dernière version. Le jeu redémarrera tout seul."
 
@@ -78,9 +80,24 @@ func open(update: Dictionary, online := false) -> void:
 	_notes.text = update.notes
 	_notes.visible = update.notes != ""
 	_state.text = ONLINE if online else CALM
-	_bar.visible = false
+	_bar.visible = _updater.data_only() # les données se téléchargent d'office
+	_go.visible = not _updater.data_only()
+	if _bar.visible:
+		_state.text = DOWNLOADING
 	visible = true
-	_go.grab_focus()
+	(_later if _bar.visible else _go).grab_focus()
+
+
+## Juste avant le redémarrage.
+func restarting(update: Dictionary) -> void:
+	_title.text = Language.t("Version %s disponible") % update.version
+	_notes.text = update.notes
+	_notes.visible = update.notes != ""
+	_state.text = RESTARTING
+	_bar.visible = false
+	_go.visible = false
+	_later.visible = false
+	visible = true
 
 
 func close() -> void:
@@ -91,7 +108,7 @@ func _start() -> void:
 	_go.disabled = true
 	_later.disabled = true
 	_bar.visible = true
-	_state.text = "Téléchargement…"
+	_state.text = DOWNLOADING
 	_updater.install()
 
 

@@ -15,12 +15,18 @@ const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BodyMesh := preload("res://src/view/body_mesh.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const BodyRig := preload("res://src/view/body_rig.gd")
+const BodyPose := preload("res://src/view/body_pose.gd")
+const BodyMotion := preload("res://src/view/body_motion.gd")
+const Gestures := preload("res://src/view/gestures.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
 const DEATH_SECONDS := 5.0
 const SNAP_DISTANCE := 8.0
+## Plus loin, la pose est refaite moins souvent : [distance (m), images par pose]. Au-delà de
+## DETAIL, seule la maille lointaine se voit : aucune pose.
+const POSE_RATES: Array = [[60.0, 4], [35.0, 3], [18.0, 2]]
 
 const SKIN := BodyMesh.SKIN
 const LEATHER := Color(0.30, 0.19, 0.11)
@@ -47,9 +53,6 @@ var _colors := {}         ## couleurs du corps (body_parts.gd)
 var _badge: MeshInstance3D
 var _shield_badge: MeshInstance3D
 var _rig: BodyRig
-var _arms: Array[Node3D] = []
-var _legs: Array[Node3D] = []
-var _knees: Array[Node3D] = []
 var _torso: MeshInstance3D
 var _head: MeshInstance3D
 var _far: MeshInstance3D
@@ -62,16 +65,15 @@ var _meshes: Array[MeshInstance3D] = []
 var _samples: Array[Dictionary] = [] ## {t, pos, heading}
 var _clock := 0.0
 var _speed := 0.0
-var _crouch_k := 0.0
+var _motion := BodyMotion.new()
+var _pose := BodyPose.new()
+var _last_pos := Vector3.ZERO
+var _last_turn := 0.0
+var _way := Vector3.FORWARD ## direction de la marche, dans le monde
+var _wait := 0            ## images avant la prochaine pose
+var _owed := 0.0          ## temps écoulé depuis la dernière
 var _capsule: CapsuleShape3D
 var _capsule_node: CollisionShape3D
-var _phase := 0.0
-var _gait := 0.0          ## allure affichée (m/s)
-var _air_k := 0.0         ## pose de saut, de 0 à 1
-var _breath := 0.0
-var _land_left := 0.0     ## réception en cours, en secondes
-var _last_y := 0.0
-var _fall := 0.0          ## vitesse de chute à l'image d'avant (m/s)
 var _shield: MeshInstance3D
 var _shield_level := 0
 var _back: MeshInstance3D
@@ -87,6 +89,7 @@ var _kick_heft := 1.0
 var _kick_away := Vector3.BACK ## dans le repère du modèle
 var _freeze := 0.0        ## arrêt d'image du geste, en secondes
 var _dead_time := 0.0
+var _death := "back"      ## clé de Gestures.DEATH
 var _ally_mark: Label3D
 var _crown: CrownView
 
@@ -105,8 +108,8 @@ func setup(info: Dictionary) -> void:
 	weapon = ""
 	_build()
 	position = info.get("pos", Vector3.ZERO)
-	_last_y = position.y
-	_breath = float(info.get("id", 0)) # tous ne respirent pas ensemble
+	_last_pos = position
+	_motion.start(float(info.get("id", 0)))
 	rotation.y = info.get("heading", 0.0)
 	_samples = [{"t": _clock, "pos": position, "heading": rotation.y}]
 	apply(info)
@@ -193,18 +196,16 @@ func _sit(height: float) -> void:
 	if _ally_mark != null:
 		_ally_mark.position += up
 	_saddle = height
-	for k in 2:
-		Riding.pose_leg(_legs[k], k, false)
 
 
 ## Porte la couronne (crown.gd) : elle suit la tête, accroupi ou en selle.
 func set_crowned(value: bool) -> void:
 	if value and _crown == null:
 		_crown = CrownView.new()
-		add_child(_crown)
+		_crown.position = Vector3.UP * CrownView.HEIGHT - Body.NECK
+		_rig.neck.add_child(_crown)
 	if _crown != null:
 		_crown.visible = value
-		_crown.position.y = CrownView.HEIGHT + _saddle - (Rules.CROUCH_DROP if crouched else 0.0)
 
 
 func crowned() -> bool:
@@ -304,15 +305,10 @@ func play_death() -> void:
 	anim.stop()
 	_swoosh.visible = false
 	_sparks.visible = false
-	_arms[0].rotation = Vector3.ZERO
-	_arms[1].rotation = Vector3.ZERO
-	_legs[0].rotation = Vector3.ZERO
-	_legs[1].rotation = Vector3.ZERO
-	_knees[0].rotation = Vector3.ZERO
-	_knees[1].rotation = Vector3.ZERO
+	_death = "front" if _kick_away.z < -0.2 else "back" # il tombe du côté où le coup le pousse
+	_motion.fill(_pose)
+	_pose.grip_k = 0.0
 	_body.collision_layer = 0
-	_torso.rotation = Vector3.ZERO
-	_badge.rotation = Vector3.ZERO
 	for m in _meshes:
 		m.material_overlay = null
 	if _weapon_node != null:
@@ -333,8 +329,24 @@ func _process(delta: float) -> void:
 		_animate_death(delta)
 		return
 	_interpolate(delta)
-	_watch_fall(delta)
-	_animate(delta)
+	_owed += delta
+	_wait -= 1
+	if _wait <= 0:
+		_wait = _pose_rate()
+		_animate(_owed)
+		_owed = 0.0
+
+
+## Une pose toutes les combien d'images, selon la distance à la caméra.
+func _pose_rate() -> int:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null or _kick != "":
+		return 1
+	var far := camera.global_position.distance_to(global_position)
+	for step: Array in POSE_RATES:
+		if far > float(step[0]):
+			return step[1]
+	return 1
 
 
 func _interpolate(delta: float) -> void:
@@ -352,67 +364,41 @@ func _interpolate(delta: float) -> void:
 	rotation.y = Smooth.turn(rotation.y, lerp_angle(a.heading, b.heading, k), delta)
 
 
-## Une chute rapide qui s'arrête net : il fléchit sur ses jambes.
-func _watch_fall(delta: float) -> void:
-	if delta <= 0.0:
-		return
-	var fall := (_last_y - position.y) / delta
-	_last_y = position.y
+## Comment il se déplace, d'après ce qu'on voit de lui : direction, virage, chute.
+func _read_motion(delta: float) -> Dictionary:
+	var moved := position - _last_pos
+	_last_pos = position
+	var fall := -moved.y / delta
+	var flat := Vector3(moved.x, 0, moved.z)
+	if flat.length() > 0.2 * delta:
+		_way = flat.normalized()
+	var turn := angle_difference(_last_turn, rotation.y) / delta
+	_last_turn = rotation.y
 	# Au-delà de dix fois le seuil, c'est un déplacement d'un coup, pas une chute.
-	if _fall > float(CombatAnim.GAIT.land_fall) and _fall < float(CombatAnim.GAIT.land_fall) * 10.0 \
-			and fall < 1.0 and _saddle <= 0.0:
-		_land_left = CombatAnim.GAIT.land_seconds
-	_fall = fall
-	var air := absf(fall) > float(CombatAnim.GAIT.air_speed) \
-			and absf(fall) < float(CombatAnim.GAIT.land_fall) * 10.0 and _saddle <= 0.0
-	_air_k = move_toward(_air_k, 1.0 if air else 0.0, delta / float(CombatAnim.GAIT.air_blend))
+	var limit := float(BodyMotion.LAND.fall)
+	return {"velocity": Basis(Vector3.UP, -rotation.y) * _way * _speed, "turn": turn,
+			"airborne": absf(fall) > float(BodyMotion.AIR.speed) and absf(fall) < limit * 10.0,
+			"fall": fall if fall < limit * 10.0 else 0.0, "crouched": crouched, "mounted": _saddle > 0.0,
+			"saddle_twist": wrapf(_mount_heading - rotation.y, -PI, PI)}
 
 
 func _animate(delta: float) -> void:
-	# L'allure rejoint la vitesse sans à-coup : départ et arrêt glissent.
-	_gait = move_toward(_gait, _speed, delta * float(CombatAnim.GAIT.pickup))
-	if _gait > 0.3 and _saddle <= 0.0:
-		_phase += delta * (4.0 + _gait * 1.1)
-	var run := clampf(_gait / 7.5, 0.0, 1.0)
-	var swing := sin(_phase) * run
-	if _saddle > 0.0: # à califourchon, jambes tendues
-		swing = 0.0
-		run = 0.0
-		_crouch_k = 0.0
-		var twist := wrapf(_mount_heading - rotation.y, -PI, PI)
-		for i in 2:
-			Riding.pose_leg(_legs[i], i, true, twist)
-	else:
-		_crouch_k = move_toward(_crouch_k, 1.0 if crouched else 0.0, delta / CombatAnim.CROUCH_BLEND)
-		_legs[0].rotation.x = CombatAnim.crouch_leg(0, swing, _crouch_k)
-		_legs[1].rotation.x = CombatAnim.crouch_leg(1, -swing, _crouch_k)
-	_land_left = maxf(_land_left - delta, 0.0)
-	var land := CombatAnim.landing(_land_left)
-	for i in 2:
-		var bend := CombatAnim.stride_knee(_phase, 1.0 if i == 0 else -1.0, run * (1.0 - _crouch_k))
-		_knees[i].rotation.x = CombatAnim.crouch_knee(i, _crouch_k) + bend - float(CombatAnim.GAIT.land_knee) * land
-		_legs[i].rotation.x += float(CombatAnim.GAIT.land_knee) * 0.5 * land
-		# En l'air : jambes repliées, l'une devant l'autre.
-		_legs[i].rotation.x = lerpf(_legs[i].rotation.x, 0.35 if i == 0 else -0.35, _air_k)
-		_knees[i].rotation.x = lerpf(_knees[i].rotation.x, -float(CombatAnim.GAIT.air_knee), _air_k)
+	_set_weapon(anim.shown)
+	if delta > 0.0:
+		_motion.want_ready = anim.on_guard()
+		_motion.advance(delta, _read_motion(delta))
 	anim.advance(0.0 if _freeze > 0.0 else delta)
 	_freeze = maxf(_freeze - delta, 0.0)
 	_set_weapon(anim.shown)
-	var left := swing * 0.8
-	var right := -swing * 0.8
-	var rest := 0.0
-	if anim.shown != "fists":
-		right = right * 0.35 + 0.35 # arme tenue un peu en avant, bien visible
-		var held := CombatAnim.carry(anim.shown, right)
-		right = held.x
-		rest = held.y
-	anim.stride = swing
-	anim.crouch = _crouch_k
-	anim.mounted = _saddle > 0.0
-	var p := anim.pose(left, right, rest)
-	_arms[0].rotation = p.la
-	_arms[1].rotation = p.ra
-	_hand.basis = CombatAnim.hand_basis(p, _arms[1].basis, anim.shown)
+	if _kick != "":
+		_kick_time += delta
+		var back := HitFeel.recoil(_kick, _kick_heft, _kick_away, _kick_time)
+		anim.kick(back.tilt, back.offset)
+		if _kick_time >= float(HitFeel.FEEL[_kick].seconds):
+			_kick = ""
+	_motion.fill(_pose)
+	anim.apply(_pose, _motion)
+	_rig.pose(_pose)
 	var playing := anim.playing_now()
 	_weapon_node.visible = not playing
 	if anim.shown == "bow": # la corde suit la main qui bande
@@ -421,12 +407,6 @@ func _animate(delta: float) -> void:
 	if playing:
 		_lute.mesh = LootView.weapon_mesh(anim.shown)
 		_lute.transform = anim.lute_transform()
-	if not is_nan(p.legs):
-		_legs[0].rotation.x = p.legs
-		_legs[1].rotation.x = p.legs
-		_knees[0].rotation.x = -float(CombatAnim.GAIT.roll_knee)
-		_knees[1].rotation.x = -float(CombatAnim.GAIT.roll_knee)
-	_breathe(delta, run)
 	var stowed := anim.back_weapon()
 	if stowed != _back_weapon:
 		_back_weapon = stowed
@@ -437,28 +417,18 @@ func _animate(delta: float) -> void:
 	if _nock.visible:
 		_nock.transform = anim.nock_transform()
 	if _shield_level > 0:
-		_shield.transform = _arms[0].transform.affine_inverse() * (p.shield as Transform3D)
+		_shield.transform = anim.shield_transform(_rig)
 	if anim.rolling():
 		# La vue porte déjà l'orientation : on la retire de la rotation d'ensemble.
 		_rig.transform = Transform3D(Basis(Vector3.UP, -rotation.y)) * anim.roll_transform(rotation.y)
 	else:
-		_rig.rotation = Vector3(p.lean - float(CombatAnim.GAIT.lean) * run * run, p.twist, 0)
-		_rig.position = Vector3(0, _saddle - Rules.CROUCH_DROP * _crouch_k - CombatAnim.stride_dip(_phase, run)
-				- float(CombatAnim.GAIT.land_dip) * land, 0.0 if _saddle > 0.0 else -(p.lunge + p.step))
-	if _kick != "":
-		_kick_time += delta
-		if not anim.rolling():
-			var back := HitFeel.recoil(_kick, _kick_heft, _kick_away, _kick_time)
-			_rig.rotation += back.tilt
-			_rig.position += back.offset
-		if _kick_time >= float(HitFeel.FEEL[_kick].seconds):
-			_kick = ""
+		_rig.transform = Transform3D(Basis.IDENTITY, Vector3(0, _saddle, 0.0 if _saddle > 0.0 else -anim.advanced))
 	var trail := anim.swoosh()
 	_swoosh.visible = trail.visible
-	_swoosh.transform = Transform3D(Basis(Vector3.UP, anim.bend), Vector3.FORWARD * p.step) \
+	_swoosh.transform = Transform3D(Basis(Vector3.UP, anim.bend), Vector3.FORWARD * anim.advanced) \
 			if _saddle <= 0.0 else Transform3D(Basis.IDENTITY, Vector3.UP * _saddle)
 	if trail.visible:
-		_swoosh.mesh = trail_mesh(anim.attack_weapon, trail.frame)
+		_swoosh.mesh = trail_mesh(anim.attack_weapon, trail.frame, anim.variant)
 	if _spark_time >= 0.0:
 		_spark_time += delta
 		var length := 0.32 if _spark_parry else 0.22
@@ -474,32 +444,29 @@ func _animate(delta: float) -> void:
 				m.material_overlay = null
 
 
-## Les épaules tournent avec la foulée ; à l'arrêt, la tête et les bras montent avec le souffle.
-func _breathe(delta: float, run: float) -> void:
-	_breath += delta * float(CombatAnim.GAIT.breath_speed)
-	var calm := 1.0 - minf(run * 3.0, 1.0)
-	var air := sin(_breath) * calm
-	var sway := sin(_phase) * float(CombatAnim.GAIT.sway) * run
-	_torso.rotation.y = sway
-	_badge.rotation.y = sway
-	_head.position.y = float(CombatAnim.GAIT.breath_rise) * air
-	for i in 2:
-		var side := -1.0 if i == 0 else 1.0
-		_arms[i].position = Body.SHOULDER * Vector3(side, 1, 1) \
-				+ Vector3(0, float(CombatAnim.GAIT.breath_rise) * air, -side * sway * 0.2)
-	# Une main libre s'écarte à peine du corps en respirant.
-	_arms[0].rotation.z -= float(CombatAnim.GAIT.breath_arm) * (0.5 + 0.5 * air) * calm
-
-
+## Les genoux lâchent, puis le corps bascule et s'étale.
 func _animate_death(delta: float) -> void:
 	_dead_time += delta
-	var k := minf(_dead_time / 0.6, 1.0)
-	_rig.rotation = Vector3(k * k * PI * 0.5, 0, 0) # bascule sur le dos
-	_rig.position = Vector3(0, 0.18 * k, 0)
-	_arms[0].rotation = Vector3(2.4 * k, 0, -0.5 * k)
-	_arms[1].rotation = Vector3(2.0 * k, 0, 0.6 * k)
-	_legs[0].rotation.x = 0.15 * k
-	_legs[1].rotation.x = -0.1 * k
+	var how: Dictionary = Gestures.DEATH
+	var side: Dictionary = how[_death]
+	var buckle := smoothstep(0.0, float(how.buckle), _dead_time)
+	var fall := clampf((_dead_time - float(how.buckle) * 0.5) / float(how.fall), 0.0, 1.0)
+	fall *= fall # il tombe de plus en plus vite
+	if fall < 1.0 or _dead_time - delta < float(how.buckle) + float(how.fall):
+		var pose := BodyPose.new()
+		pose.copy(_pose)
+		pose.ride = false
+		pose.hips_at = pose.hips_at.lerp(Vector3(0, how.drop, 0), buckle * (1.0 - fall))
+		pose.chest = pose.chest.lerp(side.chest, buckle)
+		pose.hips = pose.hips.lerp(Vector3.ZERO, buckle)
+		pose.head = pose.head.lerp(side.head, buckle)
+		for i in 2:
+			pose.hands[i] = pose.hands[i].lerp(side.hands[i], fall)
+			pose.feet[i] = pose.feet[i].lerp(side.feet[i], fall)
+			pose.foot_turn[i] = pose.foot_turn[i].lerp(Vector3(-0.7, 0, 0), fall)
+		_rig.pose(pose)
+		_rig.rotation = Vector3(float(side.tilt) * fall, 0, 0)
+	_rig.position = Vector3(0, float(side.rise) * fall, 0)
 	var sink := _dead_time - (DEATH_SECONDS - 1.0)
 	if sink > 0.0:
 		_rig.position.y -= sink * 0.6
@@ -517,19 +484,16 @@ func _build() -> void:
 	_meshes.append_array(_rig.meshes)
 	_torso = _rig.torso
 	_head = _rig.head
-	_arms = _rig.arms
-	_legs = _rig.legs
-	_knees = _rig.knees
 	_hand = _rig.hand
 	_weapon_node = _part(_hand, Vector3.ZERO)
-	_lute = _part(_rig, Vector3.ZERO)
+	_lute = _part(_rig.chest, Vector3.ZERO)
 	_lute.visible = false
-	_shield = _part(_arms[0], Vector3.ZERO)
+	_shield = _part(_rig.chest, Vector3.ZERO)
 	_shield.visible = false
 	_shield_badge = _part(_shield, Vector3(0, 0, -0.06))
-	_badge = _part(_rig, Vector3.ZERO)
-	_back = _part(_rig, Vector3.ZERO)
-	_nock = _part(_rig, Vector3.ZERO)
+	_badge = _part(_rig.chest, Vector3.ZERO)
+	_back = _part(_rig.chest, Vector3.ZERO)
+	_nock = _part(_rig.chest, Vector3.ZERO)
 	_nock.mesh = LootView.arrow_mesh("bow")
 	_nock.visible = false
 	_sparks = MeshInstance3D.new()
@@ -587,7 +551,6 @@ func _set_weapon(value: String) -> void:
 		return
 	weapon = value
 	_weapon_node.mesh = LootView.weapon_mesh(value)
-	_rig.fist.basis = CombatAnim.fist_basis(value)
 
 
 func _set_armor(level: int) -> void:
@@ -674,17 +637,17 @@ static func _trail_material() -> Material:
 
 
 ## Traînée d'une arme à une image de la frappe, le long du chemin réel de sa pointe.
-static func trail_mesh(of_weapon: String, frame: int) -> ArrayMesh:
-	var key := "trail/%s/%d" % [of_weapon, frame]
+static func trail_mesh(of_weapon: String, frame: int, variant := 0) -> ArrayMesh:
+	var key := "trail/%s/%d/%d" % [of_weapon, variant, frame]
 	if _cache.has(key):
 		return _cache[key]
 	var length := -LootView.weapon_mesh(of_weapon).get_aabb().position.z
-	var points := CombatAnim.trail_points(of_weapon, maxf(length, 0.3), frame)
+	var points := CombatAnim.trail_points(of_weapon, maxf(length, 0.3), frame, variant)
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _trail_material())
 	for n in points.size() - 1:
-		var faint := Color(1, 1, 1, 0.7 * n / (points.size() - 1.0))
-		var bright := Color(1, 1, 1, 0.7 * (n + 1) / (points.size() - 1.0))
+		var faint := Color(1, 1, 1, 0.5 * n / (points.size() - 1.0))
+		var bright := Color(1, 1, 1, 0.5 * (n + 1) / (points.size() - 1.0))
 		for corner: Array in [[n, 0], [n, 1], [n + 1, 1], [n, 0], [n + 1, 1], [n + 1, 0]]:
 			mesh.surface_set_color(faint if corner[0] == n else bright)
 			mesh.surface_add_vertex(points[corner[0]][corner[1]])

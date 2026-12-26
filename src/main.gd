@@ -59,6 +59,8 @@ const BugReport := preload("res://src/report/bug_report.gd")
 const BugPanel := preload("res://src/ui/bug_panel.gd")
 const Updater := preload("res://src/update/updater.gd")
 const UpdatePanel := preload("res://src/ui/update_panel.gd")
+const Boot := preload("res://src/boot/boot.gd")
+const Resume := preload("res://src/update/resume.gd")
 const Language := preload("res://src/text/language.gd")
 const LandingScreen := preload("res://src/ui/landing_screen.gd")
 const LandingView := preload("res://src/view/landing_view.gd")
@@ -66,6 +68,7 @@ const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
 const OFFLINE_DELAY := 0.085 ## retard d'affichage hors ligne : un tic, plus une image lente
+const BOOTED_FRAMES := 10 ## images affichées avant de juger bon le pack monté (boot.gd)
 
 enum Mode { OFFLINE, WALK, ONLINE }
 
@@ -133,6 +136,9 @@ var _sound_panel: SoundPanel
 var _bug_panel: BugPanel
 var _updater: Updater
 var _update_panel: UpdatePanel
+var _after_update := {} ## ce que le joueur voulait faire quand la mise à jour s'est imposée
+var _restarting := false
+var _frames := 0
 var _controls_panel: ControlsPanel
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
@@ -259,11 +265,13 @@ func _ready() -> void:
 			join_game(LobbyScreen.load_prefs().name, target[0], port, code)
 	elif ask_mode:
 		_show_menu(seed_value)
+		var resume := Resume.take() if _keep_saves else {}
 		if _keep_saves and _updater.usable():
 			_updater.clean()
-			_updater.look()
-		if crashed:
+			_updater.watch()
+		if crashed and resume.is_empty():
 			_bug_panel.open(true)
+		_resume(resume)
 	else:
 		new_island(seed_value)
 
@@ -437,7 +445,7 @@ func _shadows_text() -> String:
 
 ## « Héberger » (host) ou « Rejoindre » : saisie du nom et de l'adresse.
 func show_network_form(host: bool) -> void:
-	if _must_update():
+	if _must_update({"screen": "host" if host else "join"}):
 		return
 	_close_menu()
 	_open_lobby_screen()
@@ -446,7 +454,7 @@ func show_network_form(host: bool) -> void:
 
 ## « Trouver une partie » : un serveur de recherche (docs/serveur.md).
 func find_game() -> void:
-	if _must_update():
+	if _must_update({"screen": "finder"}):
 		return
 	_close_menu()
 	var screen := FinderScreen.new()
@@ -706,9 +714,16 @@ func _online_process(delta: float) -> void:
 		_show_invite()
 	session.update()
 	if session.over():
+		# Serveur de recherche passé à une version plus récente : la prendre, puis y revenir.
+		var back := {}
+		if session.refused == "version" and session.has_method("go_home"):
+			back = {"screen": "finder", "server": session.server_key,
+					"group": session.code if session.code != "" else session.rejoin}
 		leave_network(NetRules.REFUSALS[session.refused] if session.refused != ""
 				else ("L'hôte a fermé la salle" if session.closed
 				else (session.lost_why if session.lost_why != "" else "Connexion perdue ou impossible")))
+		if not back.is_empty():
+			_update_to(back)
 		return
 	# Un nouvel accueil (invité figé pendant la fin et la relance) : l'ancienne partie part.
 	if client != null and session.game != _game:
@@ -799,26 +814,100 @@ func _show_sound() -> void:
 	_sound_panel.open(_sound.values)
 
 
-## Proposée à l'écran de départ seulement : jamais par-dessus une partie ou une salle.
-## En ligne, tous à la même version : une mise à jour remise à plus tard est redemandée.
-## Seul, on joue sans elle ; sans réseau ou sans annonce, rien n'est demandé.
-func _must_update() -> bool:
+## En ligne, tous à la même version : une mise à jour en attente passe d'abord. Les données
+## seules se prennent d'office puis le jeu revient à « wanted » ; le programme entier est
+## redemandé. Sans réseau ou sans annonce, rien n'est demandé.
+func _must_update(wanted: Dictionary) -> bool:
 	if _updater.update.is_empty():
 		return false
-	_update_panel.open(_updater.update, true)
+	_after_update = wanted
+	if _updater.ready_data:
+		_apply_update(wanted)
+	else:
+		_update_panel.open(_updater.update, true)
+		if _updater.data_only():
+			_updater.install()
 	return true
 
 
+## Cherche la nouvelle version sans attendre la prochaine lecture de l'annonce.
+func _update_to(wanted: Dictionary) -> void:
+	if _updater.update.is_empty() and _updater.usable():
+		await _updater.look()
+	_must_update(wanted)
+
+
+## Données : téléchargées en silence, même en pleine partie. Programme entier : proposé à
+## l'écran de départ seulement, jamais par-dessus une partie ou une salle.
 func _on_update_found(update: Dictionary) -> void:
-	if _menu != null and not _bug_panel.visible:
+	if _updater.data_only():
+		_updater.install()
+	elif _menu != null and not _bug_panel.visible:
 		_update_panel.open(update)
 
 
-## Le programme sur le disque a changé : ne plus rien y lire, repartir aussitôt.
 func _on_updated(problem: String) -> void:
-	if problem == "":
-		_updater.restart()
-		get_tree().quit()
+	if problem != "" or _updater.ready_data: # données : appliquées dès que possible (_process)
+		if not _update_panel.visible:
+			_after_update = {}
+		return
+	# Le programme sur le disque a changé : ne plus rien y lire, repartir aussitôt.
+	_updater.restart()
+	get_tree().quit()
+
+
+## Un moment où redémarrer ne coupe rien : l'écran de départ sans panneau ouvert, ou
+## l'accueil du serveur de recherche (entre deux parties). Jamais en partie, ni dans la salle
+## d'un hôte (son code ne survivrait pas), ni pendant une saisie.
+func _can_apply() -> bool:
+	for panel: CanvasLayer in [_wardrobe, _challenge_panel, _sound_panel, _controls_panel,
+			_settings_panel, _bug_panel]:
+		if panel.visible:
+			return false
+	if _menu != null:
+		return true
+	return session != null and session.has_method("go_home") and not session.in_match \
+			and session.state == "home" and lobby != null and lobby.visible
+
+
+## Quelques secondes : note où l'on est, quitte, relance. « state » vide : le déduire.
+func _apply_update(state := {}) -> void:
+	if _restarting:
+		return
+	_restarting = true
+	if state.is_empty() and session != null and session.has_method("go_home"):
+		state = {"screen": "finder", "server": session.server_key,
+				"group": session.code if session.code != "" else session.rejoin}
+	if _keep_saves and not state.is_empty():
+		Resume.save(state)
+	_update_panel.restarting(_updater.update)
+	await get_tree().create_timer(1.0).timeout # le temps de le lire
+	if session != null:
+		session.close() # le serveur nous retire tout de suite du groupe
+	_updater.restart()
+	get_tree().quit()
+
+
+## Après le redémarrage : le même écran, le même serveur, le même groupe.
+func _resume(state: Dictionary) -> void:
+	var play: Variant = state.get("play")
+	var screen: Variant = state.get("screen")
+	if typeof(play) == TYPE_STRING and (Rules.MODES.has(play) or Lessons.course_for(play) != ""):
+		_close_menu()
+		_take_choice(play)
+		new_island(_start_seed)
+	elif screen == "host" or screen == "join":
+		show_network_form(screen == "host")
+	elif screen == "finder":
+		find_game()
+		var server_key: Variant = state.get("server")
+		if typeof(server_key) != TYPE_STRING or server_key == "":
+			return
+		lobby._server_field.text = server_key
+		lobby.connect_to_server()
+		var group: Variant = state.get("group")
+		if session != null and typeof(group) == TYPE_STRING:
+			session.rejoin = group
 
 
 ## La partie en cours, pour un rapport de bogue : ni nom, ni adresse, ni code d'invitation.
@@ -900,6 +989,9 @@ func _leave_island() -> void:
 func _next_island() -> void:
 	if _thread != null:
 		return
+	if _updater.ready_data: # la partie est finie : c'est le moment
+		_apply_update({"play": _wanted_mode()})
+		return
 	if _keep_saves:
 		_load_match_settings()
 	if _next_ready():
@@ -963,6 +1055,13 @@ func _on_controls_closed() -> void:
 
 
 func _process(delta: float) -> void:
+	_frames += 1
+	if _frames == BOOTED_FRAMES and _keep_saves:
+		Boot.confirm()
+	if _updater.ready_data and _can_apply():
+		_apply_update(_after_update)
+	if _restarting:
+		return
 	if player != null: # en partie, le jeu continue : mon personnage s'arrête
 		var landing := client != null and not client.landing.is_empty()
 		player.input_blocked = _controls_panel.visible or landing
@@ -1422,6 +1521,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _exit_tree() -> void:
 	if _keep_saves:
+		Boot.release() # fermeture normale : pas un échec de démarrage (boot.gd)
 		BugReport.end()
 	_next.close()
 	_close_ports() # en quittant le jeu, la box est refermée avant de partir
