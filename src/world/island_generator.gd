@@ -105,8 +105,8 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 		return null
 	_place_castle()
 	_place_houses()
-	_place_stairs()
 	_place_gates()
+	_place_stairs() # après les portes : un pilier peut couper le chemin d'un escalier
 	_place_places(false)
 	_mark_blocked()
 	_fix_shut_courtyards()
@@ -965,27 +965,108 @@ func _wall_opens(p: Vector2, length: float, side: int) -> bool:
 	return d.road_dist[i] < length * 0.5 + 4.0 or side % 5 == 0 or d.river_dist[i] < 6.0
 
 
-## Les pans à refermer : ouverts sans qu'une route les traverse, juste à côté d'une autre
-## ouverture. Sans cela, deux portes se touchent quand la route arrive près d'un angle.
+## Les pans à refermer, pour que deux portes ne se touchent jamais : ceux qu'aucune route ne
+## traverse à côté d'une autre ouverture, et, quand deux chemins arrivent au même endroit, le
+## second (son chemin rejoint alors la porte voisine).
 func _double_openings(centre: Vector2, radius: float) -> Dictionary:
 	const SIDES: int = DeckPlan.WALL.sides
 	var half := radius * tan(PI / SIDES) + 0.3
-	var open := {} # pan -> traversé par une route
+	var open := {} # pan -> traversée des routes (_road_crossing)
 	var out := {}
 	for s in SIDES:
-		var a := (s + 0.5) * TAU / SIDES
-		var p := centre + Vector2.from_angle(a) * radius
+		var p := centre + Vector2.from_angle((s + 0.5) * TAU / SIDES) * radius
 		if _wall_opens(p, half * 2.0, s) and d.river_dist[d.index_at(p.x, p.y)] >= 6.0:
-			open[s] = _road_crossing(p, Vector2.from_angle(a).orthogonal() * half) != Vector2(INF, -INF)
+			open[s] = _road_crossing(p, _along(s) * half)
 	for s: int in open:
-		if open[s]:
+		var next := (s + 1) % SIDES
+		if not open.has(next) or not _crossed(open[s]) or not _crossed(open[next]) or out.has(s) or out.has(next):
 			continue
-		var before := posmod(s - 1, SIDES)
-		var after := posmod(s + 1, SIDES)
-		if open.get(before, false) or open.get(after, false) \
-				or (open.has(before) and not out.has(before)) or (open.has(after) and after < s and not out.has(after)):
-			out[s] = true
+		var gate := centre + _outward(s) * radius + _along(s) * _arch_at(open[s], half)
+		var other := centre + _outward(next) * radius
+		if gate.distance_to(other + _along(next) * _arch_at(open[next], half)) < TOWN_GATE.apart:
+			out[next] = true
+			_reroute(centre, other - _along(next) * half, other + _along(next) * half, gate, _outward(s))
+	for s: int in open:
+		if _crossed(open[s]):
+			continue
+		for near: int in [posmod(s - 1, SIDES), (s + 1) % SIDES]:
+			if open.has(near) and not out.has(near):
+				out[s] = true
 	return out
+
+
+static func _outward(side: int) -> Vector2:
+	return Vector2.from_angle((side + 0.5) * TAU / int(DeckPlan.WALL.sides))
+
+
+static func _along(side: int) -> Vector2:
+	return _outward(side).orthogonal()
+
+
+static func _crossed(crossing: Vector2) -> bool:
+	return crossing.x <= crossing.y
+
+
+## Où se dresse l'arche d'un pan, depuis son milieu : là où passent les routes, sans déborder.
+static func _arch_at(crossing: Vector2, half: float) -> float:
+	if not _crossed(crossing):
+		return 0.0
+	var width := maxf(TOWN_GATE.passage, crossing.y - crossing.x + 6.0)
+	var room := maxf(half - width * 0.5 - (PlaceCatalog.PROPS.gate_post.size as Vector3).x, 0.0)
+	return clampf((crossing.x + crossing.y) * 0.5, -room, room)
+
+
+## Les routes qui traversaient le pan a-b passent par la porte « gate », et le sol suit.
+func _reroute(centre: Vector2, a: Vector2, b: Vector2, gate: Vector2, out: Vector2) -> void:
+	var ends := {} # les carrefours restent en place
+	for road: PackedVector2Array in d.roads:
+		ends[road[0]] = true
+		ends[road[-1]] = true
+	var moved: Array[Vector2] = []
+	for n in d.roads.size():
+		var road: PackedVector2Array = d.roads[n]
+		var line := PackedVector2Array()
+		var hits: Array[Vector2] = []
+		for k in road.size():
+			line.append(road[k])
+			if k == road.size() - 1:
+				break
+			var hit: Variant = Geometry2D.segment_intersects_segment(road[k], road[k + 1], a, b)
+			if hit == null:
+				continue
+			hits.append(hit)
+			var way: Array[Vector2] = [gate + out * TOWN_GATE.approach, gate, gate - out * TOWN_GATE.approach]
+			if road[k].distance_to(centre) < road[k + 1].distance_to(centre):
+				way.reverse()
+			line.append_array(PackedVector2Array(way))
+		if hits.is_empty():
+			continue
+		moved.append_array(hits)
+		var kept := PackedVector2Array()
+		for p in line:
+			var close := hits.any(func(h: Vector2) -> bool: return h.distance_to(p) < TOWN_GATE.approach)
+			if not close or road.find(p) < 0 or ends.has(p):
+				kept.append(p)
+		d.roads[n] = kept
+	for hit in moved:
+		_repaint_roads(hit)
+
+
+## Recalcule la distance au chemin autour d'un point, d'après les tracés.
+func _repaint_roads(at: Vector2) -> void:
+	const REACH := 48.0 # au-delà de tout ce qui a bougé, plus la portée d'un chemin
+	const FULL := 24.0
+	var lines: Array[PackedVector2Array] = []
+	for road: PackedVector2Array in d.roads:
+		for k in road.size() - 1:
+			if Geometry2D.get_closest_point_to_segment(at, road[k], road[k + 1]).distance_to(at) < REACH + FULL:
+				lines.append(PackedVector2Array([road[k], road[k + 1]]))
+	_for_cells(at, REACH, func(i: int, _dist: float) -> void:
+		var p := d.cell_pos(i)
+		var nearest := FAR
+		for line in lines:
+			nearest = minf(nearest, Geometry2D.get_closest_point_to_segment(p, line[0], line[1]).distance_to(p))
+		d.road_dist[i] = nearest if nearest <= FULL else FAR)
 
 
 ## Où les routes traversent un pan [mid - reach, mid + reach] : [plus petite, plus grande]
@@ -1003,8 +1084,9 @@ func _road_crossing(mid: Vector2, reach: Vector2) -> Vector2:
 
 ## Portes des hautes villes : à chaque ouverture du rempart, deux piliers et une arche là où
 ## passe la route (au milieu sans route), deux battants ouverts vers le bourg et des courtines
-## jusqu'au rempart. passage : largeur libre au moins ; clear : jeu voulu autour des maisons.
-const TOWN_GATE := {"passage": 8.0, "clear": 0.3}
+## jusqu'au rempart. passage : largeur libre au moins ; clear : jeu voulu autour des maisons ;
+## apart : deux portes plus proches n'en font qu'une ; approach : ligne droite de part et d'autre.
+const TOWN_GATE := {"passage": 8.0, "clear": 0.3, "apart": 24.0, "approach": 8.0}
 
 
 func _place_gates() -> void:
@@ -1036,14 +1118,10 @@ func _place_gates() -> void:
 			var half := radius * tan(PI / SIDES) + 0.3
 			# La route traverse-t-elle ce pan, et où ?
 			var crossing := _road_crossing(mid, along * half)
-			var lo := crossing.x
-			var hi := crossing.y
 			var width: float = TOWN_GATE.passage
-			var at := 0.0
-			if lo != INF:
-				width = maxf(width, hi - lo + 6.0)
-				var room := maxf(half - width * 0.5 - post.x, 0.0)
-				at = clampf((lo + hi) * 0.5, -room, room)
+			if _crossed(crossing):
+				width = maxf(width, crossing.y - crossing.x + 6.0)
+			var at := _arch_at(crossing, half)
 			if width * 0.5 + post.x > half + 0.5:
 				continue # la route longe le pan : il reste ouvert
 			for end: float in [-1.0, 1.0]:
