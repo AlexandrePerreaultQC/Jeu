@@ -39,7 +39,8 @@ const IRON := Color(0.20, 0.19, 0.21)
 const FRAME := {"half": 3.15, "tall": 3.3, "thick": 0.16}
 
 
-## {pieces: morceaux de l'intérieur [MeshBuilder], outside: MeshBuilder de la face des entrées,
+## {pieces: morceaux de l'intérieur [MeshBuilder], fronts: la face de chaque entrée, une par une [MeshBuilder] (séparées : le rendu limite
+## les lumières par maillage),
 ## faces: triangles pour la collision (caméra, joueur), torches: [{at (sur la paroi), out,
 ## flame, entrance}]}.
 static func build(data: IslandData, cave: Dictionary) -> Dictionary:
@@ -51,20 +52,22 @@ static func build(data: IslandData, cave: Dictionary) -> Dictionary:
 	for mb: MeshBuilder in pieces.values():
 		faces.append_array(mb.verts)
 	faces.append_array(cover(data, cave))
-	var outside := MeshBuilder.new()
-	for k in cave.net.mouths.size():
-		_face(outside, rng, data, cave, cave.net.mouths[k])
-	faces.append_array(outside.verts)
-	var torches := _wall_torches(data, cave, pieces.values(), outside)
+	var fronts: Array[MeshBuilder] = []
+	for mouth: Dictionary in cave.net.mouths:
+		var front := MeshBuilder.new()
+		_face(front, rng, data, cave, mouth)
+		faces.append_array(front.verts)
+		fronts.append(front)
+	var torches := _wall_torches(data, cave, pieces.values(), fronts)
 	_floor(pieces, data, cave)
 	for frame: Array in cave.net.frames:
 		_frame(_piece(pieces, frame[0]), data, frame[0], frame[1])
 	for torch: Dictionary in torches:
-		var mb := outside if torch.entrance else _piece(pieces, Vector2(torch.at.x, torch.at.z))
+		var mb: MeshBuilder = fronts[torch.mouth] if torch.entrance else _piece(pieces, Vector2(torch.at.x, torch.at.z))
 		bracket(mb, torch)
-	for mouth: Dictionary in cave.net.mouths:
-		_sign(outside, rng, data, cave, mouth)
-	return {"pieces": pieces.values(), "outside": outside, "faces": faces, "torches": torches}
+	for k in cave.net.mouths.size():
+		_sign(fronts[k], rng, data, cave, cave.net.mouths[k])
+	return {"pieces": pieces.values(), "fronts": fronts, "faces": faces, "torches": torches}
 
 
 static func _piece(pieces: Dictionary, p: Vector2) -> MeshBuilder:
@@ -370,7 +373,7 @@ static func _frame(mb: MeshBuilder, data: IslandData, at: Vector2, along: Vector
 
 ## Les torches, accrochées à la roche la plus proche des places prévues (net.torches) ; à
 ## l'entrée, de part et d'autre de l'arche, sur la face.
-static func _wall_torches(data: IslandData, cave: Dictionary, pieces: Array, outside: MeshBuilder) -> Array:
+static func _wall_torches(data: IslandData, cave: Dictionary, pieces: Array, fronts: Array[MeshBuilder]) -> Array:
 	var rock := PackedVector3Array()
 	for mb: MeshBuilder in pieces:
 		rock.append_array(mb.verts)
@@ -386,7 +389,7 @@ static func _wall_torches(data: IslandData, cave: Dictionary, pieces: Array, out
 			var side := Vector3(-dir.z, 0, dir.x) * (1.0 if k % 2 == 0 else -1.0)
 			var aim := Vector3(foot.x, data.height_at(foot.x, foot.y) + float(WALL_TORCH.up), foot.y) \
 					+ side * float(WALL_TORCH.porch) + dir * 0.6
-			found = _on_face(outside.verts, aim, side, dir)
+			found = _on_face(fronts[k >> 1].verts, aim, side, dir)
 		else:
 			var aim := Vector3(at.x, data.height_at(at.x, at.z) + float(WALL_TORCH.up), at.z)
 			found = _on_wall(rock, aim, aim)
@@ -394,7 +397,7 @@ static func _wall_torches(data: IslandData, cave: Dictionary, pieces: Array, out
 			continue
 		var mount := Transform3D(Basis.looking_at(-found.out, Vector3.UP), found.at)
 		out.append({"at": found.at, "out": found.out, "flame": mount * (WALL_TORCH.flame as Vector3),
-				"entrance": k < porches})
+				"entrance": k < porches, "mouth": k >> 1})
 	return out
 
 

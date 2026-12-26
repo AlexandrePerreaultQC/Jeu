@@ -753,9 +753,9 @@ func _build_cave(cave: Dictionary) -> void:
 	rock.backface_collision = true
 	rock.set_faces(parts.faces)
 	_collide(chunk.body, rock, Transform3D.IDENTITY)
-	chunk.mb.verts.append_array(parts.outside.verts)
-	chunk.mb.normals.append_array(parts.outside.normals)
-	chunk.mb.colors.append_array(parts.outside.colors)
+	# Chaque face à part : fondue dans le bloc, elle dépasserait la limite de lumières par maillage.
+	for front: MeshBuilder in parts.fronts:
+		_place(chunk.node, front, _built, front.without_crumbs(WALL_CRUMBS))
 	for mb: MeshBuilder in parts.pieces:
 		if mb.is_empty():
 			continue
