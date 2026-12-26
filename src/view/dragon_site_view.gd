@@ -22,9 +22,13 @@ const FIGURE_SIZE := 0.2          ## les bêtes posées sur la stèle
 const CRYSTAL_HEIGHT := 3.4       ## le cristal d'un écho juste, au-dessus de sa statue
 const CRYSTAL_SPIN := 1.6
 const SHAKE_SECONDS := 0.5        ## une statue ou l'œuf frappé tremble
+## Assise : un objet large se pose au plus bas du sol sous lui (rayon « reach » de chaque
+## sorte, en mètres pour une taille de 1), un peu enfoncé, pour que rien ne flotte en pente.
+const SEAT := {"statue": 0.95, "stele": 1.9, "gate": 2.3, "sink": 0.12, "sink_max": 1.2, "samples": 10}
+const GATE_INSET := 0.72          ## elles restent en deçà du bord du sentier (part de sa largeur)
 const GATE_SHARDS := 4            ## buissons de glace en travers du sentier
 const GATE_HEIGHT := 8.0          ## hauteur de ce qui barre le passage
-const GATE_SINK := 7.5            ## la porte s'enfonce d'autant en s'ouvrant
+const GATE_SINK := 9.0            ## la porte s'enfonce d'autant en s'ouvrant
 const GATE_SECONDS := 2.8
 const ICE := Color(0.42, 0.72, 0.92, 0.9)
 const ICE_LIFT := 0.16            ## le verglas, juste au-dessus du sol
@@ -80,6 +84,18 @@ func _on_ground(p: Vector2) -> Vector3:
 	return Vector3(p.x, _data.height_at(p.x, p.y), p.y)
 
 
+## Comme _on_ground, mais assis au plus bas du sol dans ce rayon (voir SEAT).
+func _seated(p: Vector2, reach: float) -> Vector3:
+	var at := _on_ground(p)
+	var low := at.y
+	for k: int in SEAT.samples:
+		for part: float in [0.5, 1.0]:
+			var q := p + Vector2.from_angle(TAU * k / SEAT.samples) * reach * part
+			low = minf(low, _data.height_at(q.x, q.y))
+	at.y = maxf(low, at.y - float(SEAT.sink_max)) - float(SEAT.sink)
+	return at
+
+
 ## Cap d'un objet dont l'avant (-z) regarde de « from » vers « to ».
 static func _facing(from: Vector2, to: Vector2) -> float:
 	var d := to - from
@@ -90,12 +106,12 @@ func _build_court() -> void:
 	var gate: Vector2 = _site.gate
 	for k in Catalog.ECHOES.size():
 		var at: Vector2 = _site.statues[k]
-		var statue := _piece("statue_" + Catalog.ECHOES[k], _on_ground(at), _facing(at, gate), STATUE_SIZE)
+		var statue := _piece("statue_" + Catalog.ECHOES[k], _seated(at, SEAT.statue * STATUE_SIZE), _facing(at, gate), STATUE_SIZE)
 		_statues.append(statue)
 		var crystal := _piece("cristal_echo", Vector3(0, CRYSTAL_HEIGHT / STATUE_SIZE, 0), 0.0, 1.6, statue)
 		crystal.visible = false
 		_crystals.append(crystal)
-	var stele := _piece("stele", _on_ground(_site.stele), _facing(_site.stele, _site.court))
+	var stele := _piece("stele", _seated(_site.stele, SEAT.stele), _facing(_site.stele, _site.court))
 	for shelf: Vector3 in SHELVES:
 		var figure := _piece("statue_" + Catalog.ECHOES[0], shelf, 0.0, FIGURE_SIZE, stele)
 		figure.visible = false
@@ -110,8 +126,9 @@ func _build_gate() -> void:
 	var turn := atan2(-dir.x, -dir.y)
 	var width := Catalog.RAMP_HALF * 2.0
 	for k in GATE_SHARDS:
-		var across := (k + 0.5) / GATE_SHARDS * width - width * 0.5
-		_piece("porte_givre", _on_ground(DragonPlan.point(_site, s, across)), turn + k * 2.1, 1.0 + 0.12 * (k % 2), _gate)
+		var across := ((k + 0.5) / GATE_SHARDS - 0.5) * width * GATE_INSET
+		var size := 1.0 + 0.12 * (k % 2)
+		_piece("porte_givre", _seated(DragonPlan.point(_site, s, across), SEAT.gate * size), turn + k * 2.1, size, _gate)
 	_wall = StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()

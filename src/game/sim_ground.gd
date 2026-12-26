@@ -288,7 +288,7 @@ func is_free(x: float, z: float, y := NAN) -> bool:
 			return false
 	if gates_open and (_in_gateway(x, z) or ThroneHall.in_doorway(x, z)):
 		return true
-	# Ouverte, ses cases ne bloquent plus, même pour les points de leur pourtour.
+	# La case entière : la grille l'a bloquée d'après son coin, le point peut en déborder.
 	if dragon_open and (DragonPlan.in_gate(_data.dragon, Vector2(x, z))
 			or DragonPlan.in_gate(_data.dragon, _data.cell_pos(i))):
 		return true

@@ -2,9 +2,18 @@ extends SceneTree
 ## Planches des poses et des coups d'un combattant, sans île : une ligne par arme.
 ## xvfb-run -a godot --rendering-driver opengl3 --path . -s tools/capture_gestes.gd -- --out=captures
 ##     [--vue=profil|face|dos|dessus] [--scene=repos,course,coups,suite,divers] [--armes=sword,axe]
+## scene=betes : les animaux (repos, pas, course, attaque, mort).
+## scene=boss : les mini-boss (repos, marche, une attaque, coup reçu, mort).
 ## scene=film : une image par trentième de seconde de tout l'enchaînement, pour en faire un clip.
 
 const FighterView := preload("res://src/view/fighter_view.gd")
+const AnimalView := preload("res://src/view/animal_view.gd")
+const Riding := preload("res://src/game/riding.gd")
+const BEASTS := ["rabbit", "fox", "boar", "deer", "wolf", "bear", "horse"]
+const BossView := preload("res://src/view/boss_view.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const BossMoves := preload("res://src/creatures/boss_catalog.gd")
+const BOSSES := {"troll": "troll_slam", "sorcerer": "mage_nova", "cursed_knight": "knight_cleave"}
 const GoblinView := preload("res://src/view/goblin_view.gd")
 const GOBLINS := ["goblin", "goblin_archer", "goblin_chief"]
 const Rules := preload("res://src/game/rules.gd")
@@ -231,6 +240,76 @@ func _goblin(info: Dictionary) -> FighterView:
 	goblin.set_process(false)
 	_play(goblin, 0.5)
 	return goblin
+
+
+## Les bêtes : repos, pas, course, attaque, coup reçu, mort. --armes=wolf,bear pour choisir.
+func _betes(asked: Array, file: String) -> void:
+	var kinds: Array = asked if AnimalView.SHAPES.has(asked[0]) else BEASTS
+	var acts: Array = [[0.0, 0.5], [0.0, 2.2], [1.6, 0.6], [1.6, 0.12], [1.6, 0.12], [-1.0, 0.5], [-1.0, 0.07], [-1.0, 0.07],
+			["attack", 0.1], ["", 0.12], ["", 0.12], ["death", 0.3], ["", 2.0]]
+	var sheet := Image.create(TILE.x * acts.size(), TILE.y * kinds.size(), false, Image.FORMAT_RGB8)
+	for r in kinds.size():
+		var shape: Dictionary = AnimalView.SHAPES[kinds[r]]
+		var beast := AnimalView.new()
+		_view.add_child(beast)
+		beast.setup({"id": 3, "kind": kinds[r], "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+		beast.set_process(false)
+		_camera.size = clampf(float(shape.long) * 2.0 + float(shape.leg), 1.3, 4.2)
+		_look(Vector3(0, (float(shape.leg) + float(shape.deep)) * 0.6, 0), _camera.size * 0.25)
+		for c in acts.size():
+			var act: Variant = acts[c][0]
+			if act is float:
+				beast._speed = float(Riding.stats(kinds[r]).get("run", 7.0)) if act < 0.0 else float(act)
+			elif act == "attack":
+				beast._speed = 0.0
+				beast.play_attack("fangs")
+			elif act == "death":
+				beast.play_death()
+			for k in roundi(float(acts[c][1]) * 60.0):
+				beast._process(STEP)
+				beast.position = Vector3.ZERO
+			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, TILE), Vector2i(c, r) * TILE)
+		beast.free()
+	sheet.save_png(_out.path_join(file))
+	_camera.size = 2.6
+
+
+## Les mini-boss : repos, marche, leur attaque (élan, tenue, impact, suite), coup reçu, mort.
+func _boss(_asked: Array, file: String) -> void:
+	var acts: Array = [["", 0.5], ["", 1.6], ["walk", 0.8], ["", 0.15], ["", 0.15], ["", 0.15], ["warn", 0.35], ["", 0.4],
+			["hit", 0.0], ["", 0.15], ["", 0.5], ["hurt", 0.08], ["death", 0.35], ["", 0.5], ["", 2.0]]
+	var sheet := Image.create(TILE.x * acts.size(), TILE.y * BOSSES.size(), false, Image.FORMAT_RGB8)
+	var r := 0
+	for kind: String in BOSSES:
+		var boss := BossView.new()
+		_view.add_child(boss)
+		boss.setup({"id": 3, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0, "health": 1.0})
+		boss.set_process(false)
+		_camera.size = float(Catalog.KINDS[kind].tall) * 1.45
+		_look(Vector3(0, float(Catalog.KINDS[kind].tall) * 0.42, 0), _camera.size * 0.2)
+		var windup: float = BossMoves.MOVES[BOSSES[kind]].windup
+		for c in acts.size():
+			var seconds: float = acts[c][1]
+			match acts[c][0]:
+				"walk":
+					boss._speed = float(Catalog.KINDS[kind].pace) * Rules.WALK_SPEED
+				"warn":
+					boss._speed = 0.0
+					boss.play_warn(BOSSES[kind], [], windup)
+				"hit":
+					seconds = windup - 0.75
+				"hurt":
+					boss.play_hurt()
+				"death":
+					boss.play_death()
+					_camera.size *= 1.5
+			for k in roundi(seconds * 60.0):
+				boss._process(STEP)
+			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, TILE), Vector2i(c, r) * TILE)
+		r += 1
+		boss.free()
+	sheet.save_png(_out.path_join(file))
+	_camera.size = 2.6
 
 
 ## Tout l'enchaînement, image par image : film_0001.png…

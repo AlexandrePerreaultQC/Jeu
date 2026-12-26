@@ -19,6 +19,7 @@ var brains := {}             ## id -> BotBrain
 var paths_left := 0
 var searches_left := 0       ## recherches d'abri permises à ce tic (tactics.gd)
 var plain := {}              ## numéros des bots sans ruse (tools/bench_bots.gd)
+var hunters := {}             ## bots partis chercher le Dragon de brume (dragon_hunt.gd)
 var raids := {}              ## troupes parties contre les mini-boss (lair_raid.gd)
 
 
@@ -27,6 +28,7 @@ func setup(match_sim: MatchSim, grid: NavGrid) -> void:
 	nav = grid
 	brains.clear()
 	raids.clear()
+	hunters.clear()
 
 
 func update() -> void:

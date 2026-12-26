@@ -169,7 +169,7 @@ func _test_files() -> void:
 	_check(found > 100, "enregistrements absents : %d" % found)
 	for name: String in ["step_grass", "headshot", "bow_release", "sea"]:
 		_check(FileAccess.file_exists(Library.file_path(name, 0)), "%s : enregistrement absent" % name)
-	_check(not FileAccess.file_exists(Library.file_path("talk", 0)) and Library.make("talk", 0).data.size() > 0,
+	_check(not FileAccess.file_exists(Library.file_path("neigh", 0)) and Library.make("neigh", 0).data.size() > 0,
 			"sans fichier, pas de repli sur la synthèse")
 
 

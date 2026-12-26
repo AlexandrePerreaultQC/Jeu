@@ -81,6 +81,15 @@ func _run() -> void:
 	var away := ((court - gate) * Vector3(1, 0, 1)).normalized()
 	await _shot("dragon_placette", gate + away * 4.0 + Vector3.UP * 4.5, court + away * 8.0 + Vector3.UP * 1.5)
 	await _shot("dragon_porte", court + Vector3.UP * 4.0, gate + Vector3.UP * 3.0)
+	# De près, de côté et d'en haut : rien ne doit flotter au-dessus de la pente.
+	var across := Vector3(-away.z, 0, away.x)
+	var views := {"cote": across * 8.0 + away * 4.0, "cote_2": -across * 8.0 + away * 4.0,
+			"amont": -away * 10.0, "amont_2": -away * 7.0 + across * 6.0}
+	for key: String in views:
+		var eye: Vector3 = gate + views[key]
+		eye.y = data.height_at(eye.x, eye.z) + 2.2
+		await _shot("dragon_porte_" + key, eye, gate + Vector3.UP * 1.0)
+	await _shot("dragon_statues_dos", court + away * 13.0 + across * 4.0 + Vector3.UP * 1.2, court + Vector3.UP * 1.0)
 	var stele := Vector3(dragon.stele.x, data.height_at(dragon.stele.x, dragon.stele.y), dragon.stele.y)
 	var read := ((court - stele) * Vector3(1, 0, 1)).normalized()
 	await _shot("dragon_stele", stele + read * 5.0 + Vector3.UP * 2.2, stele + Vector3.UP * 1.4)

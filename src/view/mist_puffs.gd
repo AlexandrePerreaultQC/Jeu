@@ -10,6 +10,9 @@ extends MultiMeshInstance3D
 
 const DOT := 64 ## côté de l'image d'une bouffée, en points
 
+## Part des bouffées montrées, selon l'affichage (display_settings.gd, « puff_share »). Moins
+## nombreuses, elles sont plus opaques : la brume cache autant et coûte moins à dessiner.
+static var share := 1.0
 static var _dot: ImageTexture
 
 var emitting := false
@@ -33,7 +36,9 @@ static func dot() -> ImageTexture:
 
 
 func setup(look: Dictionary) -> void:
-	_look = look
+	_look = look.duplicate()
+	_look.amount = maxi(ceili(float(look.amount) * share), 1)
+	_look.color = Color(look.color, denser(look.color.a, share))
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -49,13 +54,18 @@ func setup(look: Dictionary) -> void:
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
 	multimesh.mesh = quad
-	multimesh.instance_count = look.amount
+	multimesh.instance_count = _look.amount
 	multimesh.visible_instance_count = 0
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	top_level = true # les bouffées restent où elles sont nées
 	var reach: float = (float(look.ring.radius) if look.has("ring") else float(look.speed[1]) * float(look.seconds)) \
 			+ float(look.size) + float(look.speed[1]) * float(look.seconds)
 	custom_aabb = AABB(-Vector3.ONE * reach, Vector3.ONE * reach * 2.0)
+
+
+## Opacité d'une bouffée quand il n'en reste que cette part, pour un même voile d'ensemble.
+static func denser(alpha: float, part: float) -> float:
+	return 1.0 - pow(1.0 - alpha, 1.0 / maxf(part, 0.01))
 
 
 func _process(delta: float) -> void:

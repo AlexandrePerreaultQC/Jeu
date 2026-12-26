@@ -79,12 +79,16 @@ part('stele', stele)
 part('cristal_echo', [paint(join([spike((0, 0, 0), (0, 0.42, 0), 0.15, 6), spike((0, 0, 0), (0, -0.30, 0), 0.15, 6)], 'cristal'), glow)], 20)
 
 # Porte de glace : un buisson de lames gelées, que la vue répète en travers du sentier.
+ROOT = 5.0  # profondeur des racines (m)
 shards = []
 for k in range(11):
     a = math.tau * k / 11 + random.random()
     r = 0.25 + 1.35 * random.random()
     x, z = math.cos(a) * r * 1.25, math.sin(a) * r * 0.6
-    shards.append(spike((x, -0.3, z), (x * 1.5 + random.uniform(-0.3, 0.3), 2.6 + 3.2 * (1.0 - r / 1.7) + random.random(), z * 1.6), 0.42 + 0.35 * random.random(), 6))
+    width = 0.42 + 0.35 * random.random()
+    shards.append(spike((x, -0.3, z), (x * 1.5 + random.uniform(-0.3, 0.3), 2.6 + 3.2 * (1.0 - r / 1.7) + random.random(), z * 1.6), width, 6))
+    # Sa racine : la lame continue sous terre, pour ne jamais flotter au-dessus d'une pente.
+    shards.append(spike((x, -0.3, z), (x * 0.85, -ROOT, z * 0.85), width, 6))
 part('porte_givre', [paint(join(shards, 'lames'), ice)], 25)
 part('glacon', [paint(spike((0, 1.7, 0), (0, 0, 0), 0.30, 6), ice)], 25)
 

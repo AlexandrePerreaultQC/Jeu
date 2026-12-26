@@ -62,6 +62,7 @@ func _run() -> void:
 	_test_bots_path()
 	_test_island_print()
 	_test_views()
+	_test_bot_quest()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_checks, _failures, _errors.count])
 	quit(0 if _failures == 0 and _errors.count == 0 else 1)
@@ -125,6 +126,35 @@ func _statue(k: int) -> Vector3:
 func _solve(f: Fighter) -> void:
 	for k: int in _server.sim.dragon.order:
 		_strike(f, _statue(k), _data.dragon.court)
+
+
+## Un bot en état, parti pour la quête : il lit la stèle, ouvre la porte, monte et brise l'œuf.
+func _test_bot_quest() -> void:
+	var server := MatchServer.new()
+	server.start(_data, 1, 0, "solo")
+	var sim := server.sim
+	for f in sim.fighters:
+		f.alive = f.id == 1
+	for c in sim.population.list.duplicate():
+		sim.population.remove(c)
+	var bot := sim.fighters[0]
+	var court: Vector2 = _data.dragon.court
+	bot.pos = Vector3(court.x, sim.ground.ground_y(court.x, court.y), court.y)
+	bot.weapons[0] = "sword"
+	bot.armor = 3
+	sim.alive_count = Rules.FIGHTERS
+	sim.tick = roundi(100.0 / Rules.TICK)
+	sim.time = 100.0
+	server.tick()
+	var hunt: RefCounted = server.bots.brains[bot.id].dragon
+	hunt.step = hunt.Step.READ
+	hunt._since = sim.time
+	hunt._asked = true
+	server.bots.hunters[bot.id] = true
+	while sim.time < 280.0 and sim.dragon.state < DragonQuest.AWAKE:
+		server.tick()
+	_check(sim.dragon.state == DragonQuest.AWAKE, "un bot n'arrive pas à réveiller le dragon (état %d, étape %d)"
+			% [sim.dragon.state, hunt.step])
 
 
 func _test_data() -> void:

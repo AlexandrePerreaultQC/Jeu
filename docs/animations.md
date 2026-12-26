@@ -1,4 +1,4 @@
-# Mouvements du personnage
+# Mouvements du personnage, des animaux et des boss
 
 Tous les corps à deux jambes (joueur, combattants, habitants, gobelins) bougent avec le même
 système. Apparence seule : rien ici ne change une portée, une vitesse ni une zone touchée.
@@ -65,3 +65,33 @@ seconde, à assembler avec ffmpeg. Les pièces du corps (coude, taille, cheville
 
 Loin de la caméra, les autres combattants ne refont leur pose qu'une image sur 2 (dès 12 m), 3 ou 4
 (`POSE_RATES` dans `fighter_view.gd`).
+
+## Les animaux
+
+`src/view/beast_motion.gd` (aucun nœud) décide où va chaque pied ; `animal_view.gd` plie les
+pattes pour l'atteindre. Chaque patte a trois pièces (haut, bas, pied) découpées par
+`tools/blender/betes.py` : les cotes `LEG_PARTS` de `animal_view.gd` doivent rester égales à
+`LEG_SLACK` et `LEG_KNEE` de `betes.py` (le test le vérifie).
+
+| Pour changer… | Table (en tête de `beast_motion.gd`) |
+|---|---|
+| le pas, le trot, le galop, les bonds du lapin | `GAITS` (ordre des pattes, temps au sol, hauteur du pied, rebond) |
+| la vitesse où l'on change d'allure | `PACES`, `STRIDE` |
+| le souffle, la tête qui broute ou regarde | `IDLE`, `HEAD` |
+| une attaque (morsure, coup de bois, de boutoir, de patte, ruade) | `ATTACKS` ; l'animal la choisit par `"attack"` dans `SHAPES` |
+| le sursaut, la chute | `FLINCH`, `DEATH` |
+
+Une nouvelle allure ou attaque est une entrée de plus ; un animal la prend par `"pace"` ou
+`"attack"` dans `SHAPES`. Chauve-souris et araignées (`cave_beast_view.gd`) gardent leurs gestes.
+
+## Les mini-boss
+
+Leurs attaques restent dans `boss_gestures.gd`. Tout le reste est dans `src/view/boss_motion.gd`
+(aucun nœud), une entrée de `STYLES` par silhouette : longueur du pas, roulis sur la jambe
+d'appui, balancement des bras, souffle, regard, sursaut, et la chute (`death` : à genoux, un
+temps, puis face contre terre ou sur le dos). Leurs jambes sont d'une pièce : `boss_view.gd`
+(`_stand`) laisse les pieds où `boss_motion.gd` les pose et descend le bassin d'autant ; le
+buste plie à la taille (`WAIST`). Un geste qui se tasse (`dip`) devient une fente. Le dragon a
+sa propre vue.
+
+Planches : `--scene=betes` (`--armes=wolf,bear` pour choisir) et `--scene=boss`.
