@@ -15,7 +15,7 @@ const RIDER_HEIGHT := 1.2     ## un coup plus haut que cela touche le cavalier, 
 const CHARGE := 1.3           ## facteur des dégâts de mêlée au galop
 const CHARGE_SPEED := 7.0     ## vitesse (m/s) à partir de laquelle on charge
 const FALL_STAGGER := 0.8     ## vacillement quand la monture est tuée sous soi
-const LEGS := Vector2(0.75, 0.5) ## pose en selle : jambes en avant et écartées (radians)
+const LEGS := Vector2(1.0, 0.45) ## pose en selle : cuisses en avant et écartées (radians)
 const STEP_ASIDE := 1.3       ## écart de la monture quand on descend
 ## Tir en selle : au galop, visé ou non, le trait s'écarte d'au plus ces degrés de plus.
 const GALLOP_SPREAD := 2.5
