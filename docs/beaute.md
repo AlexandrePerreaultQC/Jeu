@@ -214,3 +214,7 @@ lieux, repaires, grottes, ponts, rivières, rivages, églises, château).
 | Source coupée net, large comme la rivière | un filet qui s'élargit (`source_length`) |
 | Sol des camps et rampes des ponts en faux plancher | un aplat (alpha 1) prend le veinage du bois : la terre porte `RAW_ROCK` |
 | Églises : fentes noires sur les flancs | fenêtres en ogive encadrées de pierre |
+| Rivières en facettes | tracé adouci et sinueux (`_wander`), rive en une seule pente (`RIVER_SHORE`, `SHORE_SLOPE`), berge basse (`LEVEE`) dans `island_generator.gd` |
+| Deux portes de ville côte à côte, chemin sous un pilier | `TOWN_GATE` : écart minimal, et le chemin passe droit au milieu de l'arche (`_reroute`) |
+| Chemins coupés après coup | `_ensure_roads` passe avant la mesure des départs ; un village encore coupé rouvre son chemin plus large (`ROAD_WALK_WIDE`) |
+| Buissons troués, chaume uni, cheminées en planches | coque de feuilles pleine (`nature.py`), textures `chaume` et `fumee` (`textures.py`), cheminées de pierre (`home_mesh.gd`) |

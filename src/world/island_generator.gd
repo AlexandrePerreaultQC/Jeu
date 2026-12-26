@@ -34,7 +34,7 @@ const BANK_SLOPE := 0.55
 ## rive dessine les triangles du relief. Longueurs en mètres.
 const RIVER_SHORE := 1.4      ## ligne d'eau, au-delà du bord du lit
 const SHORE_SLOPE := 0.34
-const LEVEE := {"top": 4.0, "slope": 0.6} ## berge basse : plate jusqu'à top, puis en talus
+const LEVEE := {"top": 9.0, "slope": 0.6} ## berge basse : plate jusqu'à top (sinon l'eau d'un torrent en déborde), puis en talus
 const SHORE_REACH := 4.5      ## largeur de cette pente douce, vers la terre
 ## Tracé : la grille grossière ne connaît que huit directions ; on l'assouplit, puis il ondule.
 const RIVER_RELAX := 4        ## passes d'assouplissement
