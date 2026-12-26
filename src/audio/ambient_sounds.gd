@@ -1,5 +1,5 @@
 extends Node
-## Les ambiances en boucle : vent, mer, pluie, oiseaux, grillons, village, forge, brume.
+## Les ambiances en boucle : vent, mer, pluie, oiseaux, grillons, village, forge, brume, feu.
 ## Chacune suit une mesure de la partie, entre 0 et 1, et se fond doucement.
 
 const IslandData := preload("res://src/world/island_data.gd")
@@ -8,6 +8,7 @@ const Catalog := preload("res://src/audio/sound_catalog.gd")
 const Library := preload("res://src/audio/sound_library.gd")
 const Settings := preload("res://src/audio/sound_settings.gd")
 const Surface := preload("res://src/audio/surface.gd")
+const LightPlan := preload("res://src/view/light_plan.gd")
 
 const EVERY := 0.25    ## secondes entre deux mesures
 const SILENT := 0.002  ## en deçà, la boucle s'arrête
@@ -24,6 +25,7 @@ var _surface: Surface
 var _library: Library
 var _sky_source: Node ## la vue « ambience », qui porte sky_now
 var _players := {}
+var _fires: Array = [] ## torches et braseros : {pos, at (heures)}
 var _wait := 0.0
 
 
@@ -35,6 +37,8 @@ func setup(data: IslandData, client: MatchClient, body: Node3D, surface: Surface
 	_surface = surface
 	_library = library
 	_sky_source = sky_source
+	var lights := LightPlan.make(data)
+	_fires = lights.torches + lights.fires
 	for name: String in Catalog.LOOPS:
 		var player := AudioStreamPlayer.new()
 		player.bus = Settings.AMBIENCE
@@ -45,7 +49,7 @@ func setup(data: IslandData, client: MatchClient, body: Node3D, surface: Surface
 
 ## Toutes les mesures, à cet endroit, sous ce ciel. mist : {radius} de la partie, {} sans.
 static func measure(data: IslandData, pos: Vector3, sky: Dictionary, mist: Dictionary,
-		indoors: bool) -> Dictionary:
+		indoors: bool, fires: Array = []) -> Dictionary:
 	var set_up := Catalog.AMBIENCE
 	var night: float = sky.get("night", 0.0)
 	var rain: float = sky.get("rain", 0.0)
@@ -62,6 +66,11 @@ static func measure(data: IslandData, pos: Vector3, sky: Dictionary, mist: Dicti
 	if not mist.is_empty():
 		haze = 1.0 - smoothstep(0.0, set_up.mist_near, float(mist.radius) - here.length())
 	var roof: float = set_up.indoor if indoors else 1.0
+	var flames := 0.0
+	for fire: Dictionary in fires:
+		if fire.at == LightPlan.ALWAYS or night >= set_up.fire_night:
+			var far: float = pos.distance_to(fire.pos)
+			flames = maxf(flames, 1.0 - smoothstep(set_up.fire_near, set_up.fire_far, far))
 	return {
 		"wind": clampf(set_up.wind_base + maxf(pos.y, 0.0) / set_up.wind_height
 				+ rain * set_up.wind_rain, 0.0, 1.0) * roof,
@@ -74,6 +83,7 @@ static func measure(data: IslandData, pos: Vector3, sky: Dictionary, mist: Dicti
 		"village": village * lerpf(1.0, set_up.village_night, night),
 		"forge": forge * (1.0 - night),
 		"mist": haze,
+		"fire": flames,
 	}
 
 
@@ -91,7 +101,7 @@ func _process(delta: float) -> void:
 		if _client != null and not _client.me.alive and not _client.watch.is_empty():
 			pos = _client.watch.pos
 		var mist: Dictionary = {} if _client == null else _client.mist
-		levels = measure(_data, pos, sky, mist, _surface.indoors(pos))
+		levels = measure(_data, pos, sky, mist, _surface.indoors(pos), _fires)
 	for name: String in Catalog.LOOPS:
 		_blend(name, delta)
 

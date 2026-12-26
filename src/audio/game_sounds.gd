@@ -32,6 +32,7 @@ var _beat := 0.0 ## attente avant le prochain battement de cœur
 var _hp := 0.0
 var _interrupted := false
 var _live := true   ## la partie avance : sinon plus un pas, plus une bête
+var _later: Array[Dictionary] = [] ## attaques annoncées : {at, sound, id}
 var _time := -1.0   ## heure du dernier instantané
 var _stale := 0.0   ## secondes sans instantané nouveau
 
@@ -69,6 +70,7 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	client.boss_din.connect(func(_id: int, pos: Vector3, kind: String) -> void:
 		_sounds.play(Catalog.BOSS_SOUNDS.get(kind, ""), pos))
 	client.dragon_news.connect(_on_dragon_news)
+	client.boss_warned.connect(_on_warned)
 
 
 func _process(delta: float) -> void:
@@ -83,6 +85,7 @@ func _process(delta: float) -> void:
 	if _client != null:
 		_surface.ground.gates_open = _client.gates_open
 	_watch_link(delta)
+	_strikes()
 	_me(delta)
 	if _client == null:
 		return
@@ -142,6 +145,8 @@ func _follow(id: int, info: Dictionary, kind: String, delta: float) -> void:
 		return
 	if animal and not Creatures.KINDS[kind].get("boss", false):
 		_watch_run(state, kind, pos, speed)
+	if Catalog.WINGBEATS.has(kind) and info.get("aloft", false):
+		_flap(state, Catalog.WINGBEATS[kind], pos, delta)
 	if pos.distance_squared_to(_sounds.listener) > HEAR * HEAR:
 		return
 	var mount: String = info.get("mount", "")
@@ -149,6 +154,32 @@ func _follow(id: int, info: Dictionary, kind: String, delta: float) -> void:
 		_hooves(state, pos, speed, delta, false)
 	elif not animal and state.roll <= 0.0:
 		_steps(state, pos, speed, state.crouch, delta, false)
+
+
+## Les grandes ailes : elles portent bien au-delà des pas.
+func _flap(state: Dictionary, beat: Dictionary, pos: Vector3, delta: float) -> void:
+	state.beat = float(state.get("beat", 0.0)) - delta
+	if state.beat <= 0.0:
+		state.beat = float(beat.every)
+		_sounds.play(beat.sound, pos)
+
+
+func _on_warned(id: int, move: String, _zones: Array, seconds: float) -> void:
+	var found: Dictionary = Catalog.MOVE_SOUNDS.get(move, {})
+	if not found.is_empty():
+		_later.append({"at": _clock + maxf(seconds - float(found.lead), 0.0), "sound": found.sound, "id": id})
+
+
+## Le bruit d'une attaque part au moment où elle porte, si son auteur est toujours là.
+func _strikes() -> void:
+	for k in range(_later.size() - 1, -1, -1):
+		var due := _later[k]
+		if _clock < float(due.at):
+			continue
+		_later.remove_at(k)
+		var info: Dictionary = _client.creatures.get(due.id, {}) if _client != null else {}
+		if not info.is_empty():
+			_sounds.play(due.sound, info.pos)
 
 
 ## Une bête qui se met à courir : elle charge ou elle détale.
@@ -393,7 +424,8 @@ func _on_slain(id: int, _by: int, kind: String) -> void:
 		return
 	source.kind = kind
 	if _animal(source):
-		_cry(source)
+		var voices: Dictionary = Catalog.ANIMAL_SOUNDS.get(kind, {})
+		_emit(voices.get("death", voices.get("cry", "")), source)
 	else:
 		_emit(Catalog.EVENTS.death, source)
 

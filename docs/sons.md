@@ -14,9 +14,18 @@ simulation n'en savent rien. La musique du luth a son propre fabricant : voir `m
   `export_presets.cfg` l'inclut (`include_filter`).
 - Refaire les fichiers : `python3 -I tools/sounds/build_sounds.py --src=DOSSIER`
   (ffmpeg et numpy ; découpes, mélanges et hauteurs y sont en données, sources en tête).
-- Restent synthétiques : voix des habitants (`talk`), essoufflement (`tired`), hennissement,
-  cerf, rugissement du sorcier, cloche, cor, `ping`, survol et clic des menus, cœur,
-  murmure du village et brume.
+- Reste synthétique : le hennissement (`neigh`) : aucun enregistrement CC0 trouvé.
+- La voix des habitants (`talk`) est faite de voyelles tirées de cris et de grognements,
+  sans aucun mot, ramenées à une hauteur commune ; la hauteur et le débit de chacun
+  s'ajoutent à la lecture (`paroles.md`).
+- Substituts : le chevreuil est un aboiement, la cloche un gong et un tintement graves, le
+  cor un effet de cor de cinéma.
+
+## Le Dragon de brume
+
+Cri d'arrivée et rugissements : `DRAGON_SOUNDS`. Blessure et mort : `ANIMAL_SOUNDS`. Souffle,
+morsure, queue, retombées : `MOVE_SOUNDS` (joués quand le coup porte). Battements d'ailes
+en vol : `WINGBEATS`.
 
 ## Où changer quoi
 
@@ -29,7 +38,7 @@ simulation n'en savent rien. La musique du luth a son propre fabricant : voir `m
 | Quel son pour quel événement | `EVENTS` |
 | Sons de pas par sol, cadence, discrétion | `STEP_SURFACES`, `STEPS`, `CROUCH_QUIET` |
 | Allures des sabots | `GAITS` |
-| Quand et jusqu'où on entend les ambiances | `AMBIENCE` |
+| Quand et jusqu'où on entend les ambiances (dont les feux) | `AMBIENCE` |
 | Nombre de lecteurs | `VOICES`, `UI_VOICES` |
 | Ce qu'est le sol à un endroit | `src/audio/surface.gd` ; dans un bâtiment, `floor` dans `HOMES` (`src/world/home_catalog.gd`) |
 | Volumes de départ | `SLIDERS` dans `src/audio/sound_settings.gd` |

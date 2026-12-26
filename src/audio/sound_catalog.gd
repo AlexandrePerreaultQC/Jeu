@@ -333,6 +333,31 @@ const SOUNDS := {
 				{"src": "saw", "f": [460.0, 250.0], "len": 1.1, "bp": [[1000.0, 4.0], [2100.0, 5.0, 0.5]], "a": 0.08, "r": 0.5,
 						"am": [33.0, 0.5], "gain": 0.5},
 				{"lp": 700.0, "a": 0.2, "r": 0.6, "gain": 0.4}]},
+	"dragon_hurt": {"volume": -2.0, "range": 260.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 1,
+			"len": 0.8, "peak": 0.8, "layers": [
+				{"src": "saw", "f": [210.0, 90.0], "bp": [[500.0, 3.0], [1200.0, 4.0, 0.5]], "a": 0.03, "r": 0.3, "am": [27.0, 0.6]}]},
+	"dragon_death": {"volume": 0.0, "range": 900.0, "pitch": 0.05, "variants": 1, "priority": 3, "limit": 1,
+			"len": 3.2, "peak": 0.85, "layers": [
+				{"src": "saw", "f": [110.0, 30.0], "len": 2.6, "bp": [[240.0, 3.0], [600.0, 4.0, 0.6]], "a": 0.1, "r": 1.0, "am": [15.0, 0.6]},
+				{"src": "sine", "f": [60.0, 30.0], "at": 2.5, "len": 0.6, "d": 6.0}]},
+	"dragon_wings": {"volume": -5.0, "range": 400.0, "pitch": 0.05, "variants": 2, "priority": 2, "limit": 2,
+			"len": 1.1, "peak": 0.75, "layers": [
+				{"lp": [700.0, 150.0], "a": 0.15, "d": 6.0, "r": 0.2}]},
+	"dragon_breath": {"volume": -1.0, "range": 200.0, "pitch": 0.05, "variants": 1, "priority": 3, "limit": 1,
+			"len": 2.2, "peak": 0.8, "layers": [
+				{"hp": 600.0, "lp": [5000.0, 2000.0], "a": 0.15, "r": 0.6}]},
+	"dragon_bite": {"volume": -2.0, "range": 90.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 0.6, "peak": 0.85, "layers": [
+				{"hp": 900.0, "len": 0.05, "d": 80.0},
+				{"src": "sine", "f": [120.0, 45.0], "d": 12.0}]},
+	"dragon_tail": {"volume": -2.0, "range": 90.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 0.8, "peak": 0.8, "layers": [
+				{"lp": [300.0, 1500.0], "bell": true, "len": 0.4},
+				{"src": "sine", "f": [90.0, 35.0], "at": 0.3, "len": 0.45, "d": 9.0}]},
+	"dragon_stomp": {"volume": 0.0, "range": 260.0, "pitch": 0.05, "variants": 1, "priority": 3, "limit": 2,
+			"len": 1.4, "peak": 0.85, "layers": [
+				{"src": "sine", "f": [70.0, 28.0], "d": 5.0},
+				{"lp": 500.0, "d": 6.0, "gain": 0.8}]},
 	# Une statue répond juste : une note de cristal ; faux : la pierre gronde.
 	"echo_chime": {"volume": -3.0, "range": 70.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 2,
 			"len": 1.6, "peak": 0.7, "layers": [
@@ -401,6 +426,10 @@ const LOOPS := {
 					"r": 0.04},
 			{"src": "sine", "times": 6, "every": 0.6667, "at": 0.23, "f": 4150.0, "len": 0.18, "am": [26.0, 1.0],
 					"a": 0.02, "r": 0.04, "gain": 0.4}]},
+	"fire": {"volume": -13.0, "level": "fire", "loop": true, "len": 8.0, "rate": 22050, "rms": 0.07, "layers": [
+			{"lp": 500.0, "hp": 80.0, "am": [0.375, 0.5]},
+			{"src": "noise", "times": 60, "every": 0.13, "jitter": 0.1, "spread": 0.5, "len": 0.006, "hp": 1500.0,
+					"d": 500.0, "gain": 1.4}]},
 	"village": {"volume": -17.0, "level": "village", "loop": true, "len": 8.0, "rate": 11025, "rms": 0.08, "layers": [
 			{"src": "saw", "times": 34, "every": 0.23, "jitter": 0.3, "spread": 0.3, "f": [135.0, 115.0],
 					"len": 0.18, "bp": [[520.0, 4.0], [1100.0, 5.0, 0.5]], "bell": true},
@@ -441,6 +470,9 @@ const AMBIENCE := {
 	"forge_near": -20.0,  ## comme village_near
 	"forge_far": 30.0,
 	"mist_near": 60.0,    ## la brume gronde à cette distance de son bord
+	"fire_near": 2.0,     ## plein volume à cette distance d'un feu
+	"fire_far": 16.0,     ## on ne l'entend plus au-delà
+	"fire_night": 0.3,    ## part de nuit à partir de laquelle les feux du soir brûlent
 	"indoor": 0.4,        ## dehors, entendu de l'intérieur
 }
 
@@ -466,7 +498,8 @@ const WEAPON_SOUNDS := {
 }
 
 ## Cris des bêtes : « cry » quand elle attaque, est touchée ou meurt ; « flee » quand elle
-## détale ; « charge » quand elle se met à courir pour attaquer. Une bête absente est muette.
+## détale ; « charge » quand elle se met à courir pour attaquer ; « death » (sinon « cry »)
+## quand elle meurt. Une bête absente est muette.
 const ANIMAL_SOUNDS := {
 	"wolf": {"cry": "wolf_cry", "charge": "wolf_cry"},
 	"bear": {"cry": "bear_cry", "charge": "bear_cry"},
@@ -479,7 +512,7 @@ const ANIMAL_SOUNDS := {
 	"troll": {"cry": "bear_cry"},
 	"sorcerer": {"cry": "spell_roar"},
 	"cursed_knight": {"cry": "block"},
-	"mist_dragon": {"cry": "dragon_roar"},
+	"mist_dragon": {"cry": "dragon_hurt", "death": "dragon_death"},
 }
 ## Le boss caché : nouvelle (MatchClient.dragon_news) -> son. « own » : entendu de toute l'île.
 const DRAGON_SOUNDS := {"echo": "echo_chime", "echo_wake": "echo_wrong", "dragon_gate": "ice_crack", "egg": "egg_crack",
@@ -487,6 +520,16 @@ const DRAGON_SOUNDS := {"echo": "echo_chime", "echo_wake": "echo_wrong", "dragon
 ## Mini-boss : le fracas entendu de loin à chacune de leurs attaques.
 const BOSS_SOUNDS := {"troll": "troll_roar", "sorcerer": "spell_roar", "cursed_knight": "knight_clang",
 		"lord": "knight_clang"}
+## Attaque de boss annoncée (boss_catalog.gd) -> son, « lead » secondes avant qu'elle porte.
+const MOVE_SOUNDS := {
+	"dragon_breath": {"sound": "dragon_breath", "lead": 0.3},
+	"dragon_bite": {"sound": "dragon_bite", "lead": 0.2},
+	"dragon_tail": {"sound": "dragon_tail", "lead": 0.35},
+	"dragon_pounce": {"sound": "dragon_stomp", "lead": 0.05},
+	"dragon_slam": {"sound": "dragon_stomp", "lead": 0.05},
+}
+## Bête en vol -> son de ses battements d'ailes, un toutes les « every » secondes.
+const WINGBEATS := {"mist_dragon": {"sound": "dragon_wings", "every": 1.85}}
 const ECHO_STEP := 1.26 ## d'une statue à la suivante, la note monte d'une tierce
 const FLEE_SPEED := 4.0 ## au-delà, une bête court : elle charge ou elle fuit
 const CRY_REST := 4.0   ## secondes avant qu'une même bête ne crie de nouveau en courant
