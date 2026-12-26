@@ -3,6 +3,7 @@ extends SceneTree
 ## joueurs simulés de boss_duel.gd), butin, bots, retrait devant la brume, affichage et fin.
 ## godot --headless --path . -s tests/boss_test.gd -- --seed=1
 
+const SHOW_SECONDS := 150.0  ## par phase : le tirage (quatorze attaques) doit pouvoir toutes les montrer
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
@@ -261,7 +262,7 @@ func _test_attacks() -> void:
 	var moves := {}
 	var shortest := 99.0
 	for phase in 2:
-		for k in roundi(60.0 / Rules.TICK):
+		for k in roundi(SHOW_SECONDS / Rules.TICK):
 			if k % 160 == 80: # il s'éloigne d'un coup : bond ou charge
 				_put(f, Vector2(-14 if lord.pos.x > 0 else 14, 14 if lord.pos.z < 0 else -14))
 			elif k % 160 == 0:

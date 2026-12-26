@@ -8,6 +8,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const DragonCatalog := preload("res://src/world/dragon_catalog.gd")
 const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const DragonQuest := preload("res://src/game/dragon_quest.gd")
+const DragonHunt := preload("res://src/bots/dragon_hunt.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
@@ -64,6 +65,7 @@ func _run() -> void:
 	_test_island_print()
 	_test_views()
 	_test_follower()
+	_test_around_rock()
 	_test_bot_quest()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_checks, _failures, _errors.count])
@@ -131,6 +133,22 @@ func _solve(f: Fighter) -> void:
 
 
 ## Un bot en état, parti pour la quête : il lit la stèle, ouvre la porte, monte et brise l'œuf.
+## Derrière un rocher, le bot blessé en fait le tour au lieu de pousser contre lui.
+func _test_around_rock() -> void:
+	var rocks: Array = _data.dragon.rocks
+	for rock: Vector2 in rocks:
+		for k in 8:
+			var side := Vector2.from_angle(TAU * k / 8.0)
+			var pos := rock + side * 2.4
+			var goal := rock - side * DragonHunt.COVER
+			var nearest := INF
+			for step in 200:
+				pos = pos.move_toward(DragonHunt.around(rocks, pos, goal), 0.2)
+				nearest = minf(nearest, pos.distance_to(rock))
+			_check(pos.distance_to(goal) < 0.5 and nearest > DragonCatalog.ROCK_SIZE.x / 2.0,
+					"rocher %s, côté %d : arrivé à %.1f m, passé à %.1f m" % [rock, k, pos.distance_to(goal), nearest])
+
+
 func _test_bot_quest() -> void:
 	var server := MatchServer.new()
 	server.start(_data, 1, 0, "solo")
