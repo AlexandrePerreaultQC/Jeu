@@ -22,6 +22,9 @@ const Compass := preload("res://src/ui/compass.gd")
 const Style := preload("res://src/ui/hud_style.gd")
 const Minimap := preload("res://src/ui/minimap.gd")
 const RitualPanel := preload("res://src/ui/ritual_panel.gd")
+const PowerRules := preload("res://src/powers/power_rules.gd")
+const PowerPanel := preload("res://src/ui/power_panel.gd")
+const AltarPlan := preload("res://src/world/altar_plan.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
 const EndStats := preload("res://src/ui/end_stats.gd")
@@ -209,6 +212,8 @@ var _end_title: Label
 var _end_detail: Label
 var _end_stats: EndStats
 var _ritual: RitualPanel
+var _powers: PowerPanel
+var _altars: Array[Dictionary] = []
 var _death_rank := 0
 var _killer := ""
 var _hit_marker := 0.0
@@ -253,6 +258,11 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.fighter_revived.connect(_on_revived)
 		client.ritual_broken.connect(func(why: String) -> void:
 			_announce(RITUAL_BROKEN.get(why, "Le rituel est interrompu"), DANGER))
+		client.power_gained.connect(func(id: int, key: String) -> void:
+			if id == client.my_id:
+				var stats: Dictionary = PowerRules.POWERS[key]
+				_announce(Language.t("Pouvoir reçu : %s. %s") % [Language.t(stats.name),
+						Language.t(stats.hint)], stats.color))
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
 		client.crime_seen.connect(_on_crime)
 		client.creature_slain.connect(_on_creature_slain)
@@ -357,6 +367,10 @@ func _build_game() -> void:
 	_status = _top.status
 	_wanted_label = _top.wanted
 
+	_powers = PowerPanel.new()
+	_game.add_child(_powers)
+	_anchor(_powers, Vector2(0.5, 0.64), Vector2.ZERO)
+	_altars = AltarPlan.make(_data)
 	_ritual = RitualPanel.new()
 	_game.add_child(_ritual)
 	_anchor(_ritual, Vector2(0.5, 0.74), Vector2.ZERO)
@@ -1200,6 +1214,9 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_hint.visible = not training and not spectating and _age < Style.HINT_SECONDS
 	_update_allies(p)
 	_update_status(p)
+	_powers.visible = not spectating
+	var near: int = me.get("altar_near", -1)
+	_powers.show_state(me, _altars[near].power if near >= 0 and near < _altars.size() else "")
 	_ritual.visible = not spectating
 	_ritual.show_state(me, _client.rituals, p, Rules.MODES[_client.mode].team_size > 1,
 			_client.allies.values().any(func(a: Dictionary) -> bool: return not a.alive))

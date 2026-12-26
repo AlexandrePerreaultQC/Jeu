@@ -11,6 +11,8 @@ const TalkVoice := preload("res://src/audio/talk_voice.gd")
 const Settings := preload("res://src/audio/sound_settings.gd")
 const Surface := preload("res://src/audio/surface.gd")
 const GameSounds := preload("res://src/audio/game_sounds.gd")
+const AltarPlan := preload("res://src/world/altar_plan.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
 const MusicLibrary := preload("res://src/audio/music_library.gd")
 const MusicSounds := preload("res://src/audio/music_sounds.gd")
 const AmbientSounds := preload("res://src/audio/ambient_sounds.gd")
@@ -93,6 +95,8 @@ func attach(data: IslandData, client: MatchClient, body: Node3D, sky: Node = nul
 	game = GameSounds.new()
 	add_child(game)
 	game.setup(client, body, player, surface)
+	if MatchSettings.value(data.settings, "powers") != 0:
+		game.altars = AltarPlan.make(data)
 	if client != null:
 		music = MusicSounds.new()
 		add_child(music)

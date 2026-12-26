@@ -220,6 +220,8 @@ const WEAPONS := {
 ## Attaques des mini-boss (creatures/boss_catalog.gd) : ce ne sont pas des armes, on ne les
 ## tient pas. crush : ce qu'elles coûtent au bouclier ; unblockable : à esquiver.
 const ATTACKS := {
+	# Pouvoir des autels (src/powers) ; « speed » : un bouclier l'arrête, pas une arme.
+	"fireball": {"name": "Boule de feu", "damage": 40.0, "speed": 24.0, "crush": 1.5},
 	"lord_slash": {"name": "Lame du seigneur", "damage": 22.0, "speed": 0.0, "crush": 1.0},
 	"lord_finisher": {"name": "Coup de grâce du seigneur", "damage": 30.0, "speed": 0.0, "crush": 1.6},
 	"lord_leap": {"name": "Bond du seigneur", "damage": 38.0, "speed": 0.0, "crush": 2.0, "unblockable": true},

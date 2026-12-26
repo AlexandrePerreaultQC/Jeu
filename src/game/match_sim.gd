@@ -3,6 +3,8 @@ extends RefCounted
 
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Powers := preload("res://src/powers/powers.gd")
+const PowerRules := preload("res://src/powers/power_rules.gd")
 const Techniques := preload("res://src/game/techniques.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const SimGround := preload("res://src/game/sim_ground.gd")
@@ -101,6 +103,7 @@ var _hits: Array[Dictionary] = [] ## coups reçus ce tic, avant la garde
 var _struck_at := {}         ## id -> instant du dernier coup donné
 var _tired_at := {}          ## id -> instant du dernier « tired »
 var _roll_wanted := {}       ## id -> direction de la roulade demandée
+var powers := Powers.new()   ## autels de brume et pouvoirs (src/powers)
 
 
 func setup(island: IslandData, match_seed: int, humans: int,
@@ -172,6 +175,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	chests.setup(self)
 	population.setup(self, match_seed, reach)
 	dragon.setup(self)
+	powers.setup(self)
 	_update_awake()
 
 
@@ -353,6 +357,7 @@ func step() -> void:
 		elif f.draw >= 0.0:
 			_hold_bow(f, spans[k])
 		elif f.intent.attack and f.cooldown < 0.001 and not f.busy():
+			f.channel = -1.0
 			_start_attack(f)
 		f.intent.lower = false
 	for k in turns.size():
@@ -361,6 +366,7 @@ func step() -> void:
 	BossMoves.step(self)
 	dragon.hold(self)
 	_move_arrows()
+	powers.step(self, turns, spans)
 	for k in turns.size():
 		if turns[k].kind == "": # les bêtes et les habitants ne craignent pas la brume
 			_mist_damage(turns[k], spans[k])
@@ -442,7 +448,7 @@ func _act(f: Fighter, dt: float) -> void:
 	_read_block(f, dt)
 	# Une roulade ou une garde possible abandonne la charge ; refusée, elle la laisse.
 	if f.charge >= 0.0 and (i.roll or i.block):
-		if i.roll and f.stamina < Rules.ROLL_COST - 0.001:
+		if i.roll and f.stamina < Powers.roll_cost(f) - 0.001:
 			_tired(f)
 			i.roll = false
 		if (i.roll and _has_footing(f)) or (i.block and _may_guard(f)):
@@ -454,8 +460,10 @@ func _act(f: Fighter, dt: float) -> void:
 		elif not f.busy():
 			_swap(f)
 			i.slot = -1
+	powers.act(self, f)
 	if i.roll:
 		i.roll = false
+		f.channel = -1.0
 		f.roll_wait = Rules.ROLL_BUFFER
 		_roll_wanted[f.id] = i.roll_dir
 	if f.roll_wait > 0.0 and not f.busy():
@@ -469,6 +477,8 @@ func _act(f: Fighter, dt: float) -> void:
 		i.trade = -1
 	# La touche de ramassage ouvre d'abord le coffre à portée (voir Chests.first).
 	if i.pickup == Rules.PICK_NEAREST and (revival.active.has(f.id) or revival.start(self, f)):
+		i.pickup = -1
+	if i.pickup == Rules.PICK_NEAREST and powers.start_channel(self, f):
 		i.pickup = -1
 	if i.pickup == Rules.PICK_NEAREST:
 		var chest := chests.first(self, f)
@@ -550,6 +560,7 @@ func _count_down(f: Fighter, dt: float) -> void:
 	f.recover_left = _less(f.recover_left, dt)
 	f.stagger_left = _less(f.stagger_left, dt)
 	f.roll_left = _less(f.roll_left, dt)
+	powers.count_down(f, dt)
 	f.roll_wait = _less(f.roll_wait, dt)
 	f.stamina_wait = _less(f.stamina_wait, dt)
 
@@ -608,6 +619,24 @@ static func _is_ranged(key: String) -> bool:
 	return key != "" and Rules.cause(key).speed > 0.0
 
 
+## Ce que src/powers demande à la simulation.
+func spend(f: Fighter, cost: float) -> bool:
+	return _spend(f, cost)
+
+
+func has_footing(f: Fighter) -> bool:
+	return _has_footing(f)
+
+
+func targets(by: Fighter, pos: Vector3, radius: float) -> Array[Fighter]:
+	return _targets(by, pos, radius)
+
+
+func hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
+		head := false, origin := Vector3.INF) -> void:
+	_hit(target, by, damage, cause, from, head, origin)
+
+
 ## Paie un geste, ou le refuse faute d'endurance.
 func _spend(f: Fighter, cost: float) -> bool:
 	if f.stamina < cost - 0.001:
@@ -630,7 +659,7 @@ func _start_roll(f: Fighter) -> void:
 	if not _has_footing(f):
 		return
 	f.roll_wait = 0.0
-	if not _spend(f, Rules.ROLL_COST):
+	if not _spend(f, Powers.roll_cost(f)):
 		return
 	var wanted: Vector3 = _roll_wanted.get(f.id, Vector3.ZERO)
 	var dir := Vector3(wanted.x, 0.0, wanted.z)
@@ -639,20 +668,25 @@ func _start_roll(f: Fighter) -> void:
 	if dir.length_squared() < 0.0001:
 		dir = Vector3.BACK.rotated(Vector3.UP, f.heading)
 	f.roll_dir = dir.normalized()
-	f.roll_left = Rules.ROLL_SECONDS
+	f.dashing = f.power == "dash"
+	f.roll_left = Powers.roll_seconds(f)
 	f.crouched = false
 	f.heal_left = 0.0
 	f.draw = -1.0
 	f.guard = false
 	counts.rolls += 1
-	events.append({"t": "roll", "id": f.id, "dir": f.roll_dir})
+	var rolled := {"t": "roll", "id": f.id, "dir": f.roll_dir}
+	if f.dashing:
+		rolled["dash"] = true
+		powers.counts.dash += 1
+	events.append(rolled)
 
 
 func _move(f: Fighter, dt: float) -> void:
 	var i := f.intent
 	var before := f.pos
 	var fighter := f.kind == ""
-	var sprint := i.run and not (fighter and f.winded) and f.tune < 0 # on ne court pas en jouant
+	var sprint := i.run and not (fighter and f.winded and not Powers.sprinting(f)) and f.tune < 0 # on ne court pas en jouant
 	var hp := f.hp if fighter else Rules.MAX_HP
 	if f.human:
 		_claimed = 0.0
@@ -667,8 +701,15 @@ func _move(f: Fighter, dt: float) -> void:
 			if kept:
 				_apply_claim(f, i.claim)
 		# La course n'est permise que si le client la demande et a du souffle.
-		var rate := Rules.ROLL_SPEED if f.roll_left > 0.0 else Rules.move_speed(sprint,
+		var rate := Powers.roll_speed(f) if f.roll_left > 0.0 else Rules.move_speed(sprint,
 				false, f.guard, false, false, f.aiming, f.draw >= 0.0, f.crouched, hp, f.boots)
+		if f.roll_left <= 0.0:
+			if sprint and f.sprint_grace > 0.0:
+				rate *= float(PowerRules.POWERS.sprint.pace)
+			if f.cast_left > PowerRules.LAG:
+				rate = minf(rate, PowerRules.POWERS.fire.move)
+			if f.leap_left > 0.0:
+				rate = maxf(rate, PowerRules.POWERS.leap.speed)
 		if f.mount != null: # le souffle et les blessures du cavalier ne freinent pas le cheval
 			rate = Riding.stats(f.mount.kind).run
 		elif f.charge >= float(Rules.CHARGE.lag) and f.roll_left <= 0.0:
@@ -687,14 +728,22 @@ func _move(f: Fighter, dt: float) -> void:
 		var rolling := f.roll_left > 0.0
 		if rolling:
 			dir = f.roll_dir
+		var leaping := f.leap_left > 0.0
+		if leaping:
+			dir = f.leap_dir
 		if dir != Vector3.ZERO:
-			var speed := Rules.ROLL_SPEED
-			if f.mount != null:
+			var speed := Powers.roll_speed(f)
+			if leaping:
+				speed = PowerRules.POWERS.leap.speed
+			elif f.mount != null:
 				speed = Riding.speed(Riding.stats(f.mount.kind), i.run, f.stagger_left > 0.0)
 			elif not rolling:
 				speed = Rules.move_speed(sprint, f.heal_left > 0.0, f.guard, f.swing != "",
 						f.stagger_left > 0.0, false, f.draw >= 0.0, f.crouched, hp, f.boots) \
 						* Rules.pace_factor(dir, i.aim) * f.pace
+				speed *= Powers.run_pace(f) if sprint else 1.0
+				if f.cast_left > 0.0:
+					speed = minf(speed, PowerRules.POWERS.fire.move)
 				if f.swing != "":
 					speed *= float(f.tempo.get("move", 1.0))
 				if f.charge >= 0.0:
@@ -702,6 +751,8 @@ func _move(f: Fighter, dt: float) -> void:
 				if time < f.chill_until:
 					speed *= Rules.CHILL_PACE
 			var step := dir * speed * (minf(dt, f.roll_left) if rolling else dt)
+			if leaping: # jugé au sol : le bond ne franchit ni mur ni porte
+				f.pos.y = f.leap_base
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir (vérifié
 			# seulement quand le pas est refusé : c'est rare).
 			var to := f.pos + step
@@ -723,6 +774,12 @@ func _move(f: Fighter, dt: float) -> void:
 			to.y = ground.walk_y(f.pos, to)
 			if not _barred(f, to):
 				f.pos = to
+			if leaping:
+				f.leap_base = f.pos.y
+				var t := PowerRules.leap_seconds() - f.leap_left + dt
+				f.pos.y += maxf(PowerRules.leap_up() * t - 0.5 * PowerRules.GRAVITY * t * t, 0.0)
+				if f.leap_left - dt < 0.001:
+					f.pos.y = f.leap_base
 		dragon.carry(self, f, dt)
 	var moved := Vector2(f.pos.x - before.x, f.pos.z - before.z)
 	f.speed = moved.length() / dt
@@ -754,6 +811,7 @@ func _move(f: Fighter, dt: float) -> void:
 ## de course juste avant d'envoyer la position ne l'efface pas.
 func _pay_run(f: Fighter, sprint: bool, hp: float, dt: float) -> void:
 	if _claimed <= 0.001 or f.kind != "" or f.mount != null or f.roll_left > 0.0 \
+			or f.sprint_grace > 0.0 \
 			or not (sprint or tick <= int(_ran_until.get(f.id, -1))) \
 			or not _faster_than_walk(f) or _swims(f):
 		return
@@ -929,13 +987,16 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	if ok:
 		var floor_y := maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y)
 		ok = claim.y >= floor_y - 2.0 - dragon.floor_slack(self, claim) and claim.y <= floor_y + 15.0
+		# Un bond accordé monte plus haut qu'un saut, jamais plus que sa hauteur.
+		var lift: float = PowerRules.POWERS.leap.height if f.leap_left > 0.0 else 0.0
 		# On ne s'élève pas dans les airs : on monte une pente ou un escalier en avançant.
 		var under := maxf(ground.ground_y(claim.x, claim.z, f.pos.y), SWIM_Y)
 		# Loin au-dessus du sol : un saut depuis le dernier appui, ou une chute (on ne
 		# remonte pas). Sans ce repère, de petits pas vers le haut répétés feraient voler.
 		if not _footing.has(f.id):
 			_footing[f.id] = f.pos.y
-		if claim.y > under + CLAIM_AIR and claim.y > maxf(_footing[f.id] + CLAIM_AIR, f.pos.y):
+		if claim.y > under + CLAIM_AIR + lift \
+				and claim.y > maxf(_footing[f.id] + CLAIM_AIR + lift, f.pos.y):
 			ok = false
 	if ok and gate_time < 0.0:
 		ok = _in_castle(claim) == _in_castle(f.pos)
@@ -1160,12 +1221,14 @@ func _recover(f: Fighter, dt: float) -> void:
 			f.guard_lock = 1
 		return
 	if f.running:
+		if f.sprint_left > 0.0:
+			return
 		if not _claimants.has(f.id): # qui envoie sa position paie au mètre (_pay_run)
 			f.stamina = maxf(f.stamina - Rules.RUN_DRAIN * dt, 0.0)
 		f.stamina_wait = Rules.STAMINA_DELAY
 		_breathe(f)
 		return
-	if f.stamina_wait > 0.0 or f.draw >= 0.0 or f.swing != "" or f.roll_left > 0.0 or f.stamina >= Rules.MAX_STAMINA:
+	if f.stamina_wait > 0.0 or f.draw >= 0.0 or f.swing != "" or f.roll_left > 0.0 or f.cast_left > 0.0 or f.stamina >= Rules.MAX_STAMINA:
 		return
 	f.stamina = minf(f.stamina + Rules.STAMINA_REGEN * dt, Rules.MAX_STAMINA)
 
@@ -1393,6 +1456,8 @@ func _discard(f: Fighter, slot: int) -> void:
 ## Vacillement : le coup lancé, la garde et le soin sont perdus.
 func _stagger(f: Fighter, seconds: float) -> void:
 	f.stagger_left = maxf(f.stagger_left, seconds)
+	f.cast_left = 0.0
+	f.channel = -1.0
 	f.swing = ""
 	f.charge = -1.0
 	f.draw = -1.0
@@ -1436,6 +1501,7 @@ func _resolve(hp_before: Dictionary) -> void:
 			f.last_hurt_by = d.by
 			f.last_hurt_time = time
 			interrupt(f)
+			f.channel = -1.0
 			Music.stop(f) # la musique s'arrête net
 			if f.kind == "":
 				revival.stop(self, f, "hit")
@@ -1518,6 +1584,7 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	f.stagger_left = 0.0
 	f.roll_left = 0.0
 	f.roll_wait = 0.0
+	Powers.clear(f)
 	f.guard = false
 	f.aiming = false
 	f.crouched = false
