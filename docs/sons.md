@@ -60,6 +60,19 @@ détail est en tête de `synth.gd`.
   n'envoie rien de plus. Le relief et le décor ne comptent pas.
 - Ce qui m'arrive (mes pas, mes coups, mes soins) sort sans position.
 
+## Retour au tireur
+
+- Tête : `headshot` (claquement sec, choc grave, tintement de métal), entendu à toute
+  distance par celui qui tire et par celui qui reçoit.
+- Corps au-delà de `CONFIRM.from` mètres : `hit_confirm`, un « toc » mat, pour moi seul.
+- Rien de plus n'est envoyé : les mêmes annonces « hurt » que le marqueur du HUD.
+
+## Parti pris
+
+Des matières (bruit filtré, transitoires, résonances `bp` du bois, du cuir, du métal), des
+graves, pas de bips, de carrés purs ni de petites mélodies. `drive` sature doucement une
+couche. La hauteur varie un peu à chaque lecture (`pitch`).
+
 ## Réglage
 
 Au menu de départ, « O · Son » : volumes général, effets et ambiance (bus `Master`, `Effets`,
