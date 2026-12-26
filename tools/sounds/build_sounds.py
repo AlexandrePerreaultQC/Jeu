@@ -42,7 +42,7 @@ SOURCES = {
     "birds": ("ambient-bird-sounds", "isaiah658", "Ambient Bird Sounds"),
     "crickets": ("crickets-ambient-noise-loopable", "Wolfgang_", "Crickets Ambient Noise - loopable"),
     "tired": ("breathing-tired", "mikeask", "Breathing Tired"),
-    "heart": ("heartbeat-single-sound", "qubodup", "Heartbeat (single sound)"),
+    "heart": ("heartbeat-single-sound", "Independent.nu (déposé par qubodup)", "Heartbeat (single sound)"),
     "fire": ("fireplace-sound-loop", "PagDev", "Fireplace Sound loop"),
     "flap": ("dragon-flap-0", "VishwaJai", "Dragon Flap"),
     "roar": ("cc0-deep-monster-roar", "trazzz123", "CC0 Deep Monster Roar"),

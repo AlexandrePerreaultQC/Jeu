@@ -80,7 +80,7 @@ mélanges de ces originaux (`tools/sounds/build_sounds.py`). Aucun ne vient d'un
 | Fantozzi's Footsteps (Grass/Sand & Stone) (Fantozzi (découpe : qubodup)) | https://opengameart.org/content/fantozzis-footsteps-grasssand-stone | `Fantozzi-SandL1.flac`, `Fantozzi-SandL2.flac`, `Fantozzi-SandR1.flac`, `Fantozzi-SandR2.flac`, `Fantozzi-StoneL1.flac`, `Fantozzi-StoneL2.flac`, `Fantozzi-StoneR1.flac`, `Fantozzi-StoneR2.flac` | `hoof_gallop`, `hoof_trot`, `hoof_walk`, `step_earth`, `step_grass`, `step_stone` |
 | Fireplace Sound loop (PagDev) | https://opengameart.org/content/fireplace-sound-loop | `fire.wav` | `fire` |
 | Ghost breath (qubodup) | https://opengameart.org/content/ghost-breath | `ghostbreath.flac` | `dragon_breath`, `mist`, `spell_roar` |
-| Heartbeat (single sound) (qubodup) | https://opengameart.org/content/heartbeat-single-sound | `heartbeat.mp3_.flac` | `heartbeat` |
+| Heartbeat (single sound) (Independent.nu, déposé par qubodup) | https://opengameart.org/content/heartbeat-single-sound | `heartbeat.mp3_.flac` | `heartbeat` |
 | Ice breaking/shattering (IgnasD) | https://opengameart.org/content/ice-breakingshattering | `LedasLuzta.ogg`, `LedasLuzta2.ogg`, `LedasLuzta33.ogg`, `LedasLuzta4.ogg`, `LedasLuzta5.ogg` | `dragon_stomp`, `egg_crack`, `ice_crack` |
 | Ice spells (bart) | https://opengameart.org/content/ice-spells | `coldsnap.wav` | `dragon_breath`, `ice_crack` |
 | Large Wings Flap (AntumDeluge (d'après dave.des)) | https://opengameart.org/content/large-wings-flap | `wings_flap_large.ogg` | `dragon_wings`, `wings` |
