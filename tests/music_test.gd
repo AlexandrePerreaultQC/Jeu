@@ -5,6 +5,8 @@ extends "res://tests/creatures_test.gd"
 const Tunes := preload("res://src/audio/tunes.gd")
 const MusicLibrary := preload("res://src/audio/music_library.gd")
 const MusicSounds := preload("res://src/audio/music_sounds.gd")
+const Recordings := preload("res://src/audio/music_catalog.gd")
+const MusicDirector := preload("res://src/audio/music_director.gd")
 const Synth := preload("res://src/audio/synth.gd")
 const Trading := preload("res://src/game/trading.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
@@ -14,6 +16,7 @@ const BotBrain := preload("res://src/bots/bot_brain.gd")
 
 func _tests() -> void:
 	_test_tunes()
+	_test_recordings()
 	_test_taverns()
 	_test_stop_and_resume()
 	_test_killed()
@@ -57,6 +60,38 @@ func _test_tunes() -> void:
 	var sound := library.stream(0)
 	_check(sound != null and sound.loop_mode == AudioStreamWAV.LOOP_FORWARD
 			and sound.loop_end == sound.data.size() / 2, "l'air ne boucle pas")
+
+
+# --- Les morceaux enregistrés ------------------------------------------------
+
+func _test_recordings() -> void:
+	_check(Recordings.TUNE_FILES.size() == Tunes.TUNES.size(), "un air sans enregistrement")
+	var files := Recordings.TUNE_FILES.duplicate()
+	for mood: String in Recordings.MOODS:
+		files.append_array(Recordings.MOODS[mood].tracks)
+		_check(Recordings.MOODS[mood].fallback < Tunes.TUNES.size(), "%s : air de repli" % mood)
+	for file: String in files:
+		_check(Recordings.recording(file, true) != null, "morceau manquant : %s" % file)
+	_check(Recordings.recording("absent", true) == null, "un fichier absent donne un son")
+	var here := {"playing": true, "island": true, "alive": true}
+	for line: Array in [[{}, "menu"], [{"island": true}, "day"], [here, "day"],
+			[here.merged({"night": 1.0}), "night"], [here.merged({"final": true}), "final"],
+			[here.merged({"final": true, "combat": true}), "combat"],
+			[here.merged({"combat": true, "boss": true}), "boss"],
+			[here.merged({"boss": true, "dragon": true}), "dragon"],
+			[here.merged({"alive": false}, true), "defeat"],
+			[here.merged({"over": true}), "defeat"],
+			[here.merged({"over": true, "won": true}), "victory"]]:
+		_check(Recordings.mood(line[0]) == line[1], "situation %s : %s" % [line[0], Recordings.mood(line[0])])
+	var library := MusicLibrary.new()
+	var director := MusicDirector.new()
+	root.add_child(director)
+	director.setup(library)
+	director._process(0.1)
+	_check(director.mood == "menu" and director.current().playing, "pas de musique au menu")
+	root.remove_child(director)
+	director.free()
+	library.finish()
 
 
 # --- La taverne ---------------------------------------------------------------

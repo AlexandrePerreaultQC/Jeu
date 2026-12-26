@@ -124,7 +124,7 @@ const KINDS := {
 	# revenir de bon cœur ; earshot : des coups donnés à cette distance l'effraient.
 	"musician": {"name": "un musicien", "temper": "meek", "resident": true, "hp": 50.0, "pace": 0.95,
 			"notice": 14.0, "roam": 1.0, "leash": 40.0, "weapon": "lute",
-			"post": true, "plays": "tavern", "loops": 2, "calm": 12.0, "earshot": 9.0,
+			"post": true, "plays": "tavern", "loops": 4, "calm": 12.0, "earshot": 9.0,
 			"drops": [["weapon", "lute", 0, 1.0], ["food", "", 1, 0.4]],
 			"look": {"tunic": Color(0.74, 0.24, 0.36), "hat": "feather"}},
 	"patron": {"name": "un habitué", "temper": "meek", "resident": true, "hp": 55.0, "pace": 0.85,
