@@ -39,6 +39,8 @@ const PATH_REFRESH := 4.0     ## la cible a bougé d'autant : nouveau chemin
 const POST_SLACK := 0.5        ## à cette distance de sa place, il y est
 const SCARE_SECONDS := 1.5     ## un coup reçu près de lui l'effraie s'il date d'aussi peu
 const TRAVEL_RETRY := 4.0      ## sans chemin vers sa place, il réessaie après ce temps
+const STUCK_TIME := 4.0        ## moins de STUCK_DIST en ce temps avec un chemin : coincé
+const STUCK_DIST := 0.6
 
 var paths_left := 0
 var any_wanted := true ## un hors-la-loi quelque part ? Sinon, inutile d'en chercher un
@@ -61,6 +63,7 @@ static func _flat(p: Vector3) -> Vector2:
 # --- Réflexion ---------------------------------------------------------------
 
 func think(c: Creature) -> void:
+	_unstick(c)
 	_mend(c)
 	var foe := _keep_foe(c)
 	if c.stats.has("reset"):
@@ -99,6 +102,19 @@ func think(c: Creature) -> void:
 	else:
 		c.cowering = false
 		_stroll(c)
+
+
+## Un chemin qui n'avance plus (poussé contre un mur ou un meuble) est abandonné : le
+## prochain part d'où il est. Sans cela, l'habitant restait contre le mur toute la partie.
+func _unstick(c: Creature) -> void:
+	var pos := _flat(c.pos)
+	if c.path_at >= c.path.size() or pos.distance_to(c.anchor) > STUCK_DIST:
+		c.anchor = pos
+		c.anchor_at = _sim.time
+	elif _sim.time - c.anchor_at > STUCK_TIME:
+		c.anchor_at = _sim.time
+		c.path = PackedVector2Array()
+		c.rest_until = 0.0
 
 
 # --- Alerte au village (alarm.gd) ---------------------------------------------

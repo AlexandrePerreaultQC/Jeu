@@ -179,6 +179,7 @@ var _mark_id := 0             ## cible dont on compte les flèches sans effet
 var _mark_hp := 0.0           ## sa vie à la dernière flèche utile
 var _mark_arrows := 0         ## et les flèches qu'on avait alors
 var _flee_until := 0.0
+var _fled := 0              ## celui qu'on fuit
 var _last_threat := Vector2.INF
 
 var _loot := -1
@@ -763,6 +764,11 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 		_flee(sim, nav, pos, _flat(_enemy.pos))
 		return
 
+	# Perdu de vue en lui tournant le dos : on finit de fuir, sinon on revenait le voir.
+	if _enemy == null and mode == Mode.FLEE and sim.time < _flee_until \
+			and sim.being(_fled).alive and _run_off(sim, nav, pos, _last_threat):
+		return
+
 	# 3. Le combat.
 	if _enemy != null and sim.time >= sim.truce - 1.0 and not team.strayed(sim, f):
 		if tactics.lie_in_wait(sim, self, nav, pos, gap, _enemy, safe) \
@@ -1252,6 +1258,8 @@ func _go_center(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
 	mode = Mode.FLEE
 	_run = true
+	if _enemy != null:
+		_fled = _enemy.id
 	# On renonce au village d'où vient la menace : y retourner ferait un va-et-vient.
 	if _village >= 0:
 		var v: Dictionary = sim.data.villages[_village]
@@ -1281,13 +1289,21 @@ func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
 			return
 	if tactics.retreat(sim, self, nav, pos, threat):
 		return
+	if _run_off(sim, nav, pos, threat):
+		return
+	# Acculé : on se bat.
+	_fight(sim, nav, pos, pos.distance_to(threat))
+
+
+## S'éloigne tout droit de la menace, au besoin de biais. Faux si rien n'est libre.
+func _run_off(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> bool:
+	var away := (pos - threat).normalized()
 	for turn: float in [0.0, 0.6, -0.6, 1.3, -1.3, 2.0, -2.0]:
 		var target := pos + away.rotated(turn * _strafe) * 14.0
 		if target.length() < float(sim.mist.radius) and nav.straight_clear(pos, target):
 			_direct(target)
-			return
-	# Acculé : on se bat.
-	_fight(sim, nav, pos, pos.distance_to(threat))
+			return true
+	return false
 
 
 ## Intérêt d'un objet, 0 s'il est inutile.
