@@ -15,6 +15,7 @@ const SWING_PART := 0.35     ## au plus cette part de l'élan
 const COCK := 0.22           ## pendant qu'il tient, il arme encore un peu plus (rad)
 const FOLLOW := 0.22         ## il reste sur sa frappe (s)
 const BACK := 0.4            ## retour au repos (s)
+const PANT_RATE := 1.3       ## halètements par seconde, essoufflé
 
 ## raise : haut de l'élan ; strike : pose à l'impact. swing : frappe plus longue. prop :
 ## objet tenu à deux mains au-dessus de la tête, lâché pendant la frappe.
@@ -39,6 +40,24 @@ const GESTURES := {
 	"burst": {
 		"raise": {"r": Vector3(3.0, 0, 0.25), "l": Vector3(3.0, 0, -0.25), "lean": 0.2},
 		"strike": {"r": Vector3(0.4, 0, 1.6), "l": Vector3(0.4, 0, -1.6), "lean": -0.15, "dip": 0.15}},
+	# Un pied levé, les bras écartés pour l'élan, puis tout le poids d'un coup.
+	"stomp": {
+		"raise": {"r": Vector3(2.3, 0, 1.0), "l": Vector3(2.3, 0, -1.0), "lean": 0.3},
+		"strike": {"r": Vector3(0.2, 0, 0.5), "l": Vector3(0.2, 0, -0.5), "lean": -0.35, "dip": 0.4}},
+	# L'arme ramenée à gauche, puis un revers vers la droite.
+	"backhand": {
+		"raise": {"r": Vector3(2.0, 0, -0.9), "l": Vector3(0.6, 0, -0.9), "wrist": -0.9, "twist": 1.1},
+		"strike": {"r": Vector3(1.4, 0, 0.9), "l": Vector3(-0.2, 0, -0.4), "wrist": -1.4, "twist": -1.0,
+				"lean": -0.15, "dip": 0.1}},
+	# Ramassé sur lui-même, puis les bras jetés en avant : il bondit.
+	"leap": {
+		"raise": {"r": Vector3(2.2, 0, 0.6), "l": Vector3(2.2, 0, -0.6), "lean": -0.35, "dip": 0.45},
+		"strike": {"r": Vector3(1.1, 0, 0.1), "l": Vector3(1.1, 0, -0.1), "wrist": -1.2, "lean": -0.5, "dip": 0.15}},
+	# L'arme tirée en arrière, puis une estocade droit devant.
+	"lunge": {
+		"raise": {"r": Vector3(-0.5, 0, 0.3), "l": Vector3(1.4, 0, -0.2), "wrist": -1.5, "twist": -0.8},
+		"strike": {"r": Vector3(1.6, 0, -0.1), "l": Vector3(-0.3, 0, -0.5), "wrist": -1.55, "twist": 0.35,
+				"lean": -0.4, "dip": 0.15}},
 	# Une main levée qui appelle le ciel, puis rabattue.
 	"call": {
 		"raise": {"r": Vector3(3.1, 0, 0.2), "l": Vector3(0.5, 0, -0.7), "lean": 0.18},
@@ -72,6 +91,14 @@ const GESTURES := {
 		"strike": {"r": Vector3(0.9, 0, -0.1), "l": Vector3(-0.2, 0, -0.3), "wrist": -0.6, "twist": 0.4,
 				"lean": -0.35}},
 }
+
+
+## Essoufflé : plié en deux, bras pendants, le dos qui monte et descend. « weight » : part
+## de la pose ; breath : secondes, pour le halètement.
+static func panting(pose: Dictionary, breath: float, weight: float) -> Dictionary:
+	var heave := sin(breath * TAU * PANT_RATE)
+	return mix(pose, REST.merged({"r": Vector3(0.45 + 0.12 * heave, 0, -0.15), "l": Vector3(0.45 + 0.12 * heave, 0, 0.15),
+			"wrist": -0.2, "lean": -0.5 + 0.14 * heave, "dip": 0.22 - 0.07 * heave}, true), weight)
 
 
 static func swing_time(gesture: String, windup: float) -> float:

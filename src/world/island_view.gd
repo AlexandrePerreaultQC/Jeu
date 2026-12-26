@@ -25,6 +25,7 @@ const BushShader := preload("res://shaders/bush.gdshader")
 const GroundShader := preload("res://shaders/ground.gdshader")
 const GroundLightShader := preload("res://shaders/ground_light.gdshader")
 const Style := preload("res://src/world/ground_style.gd")
+const Surroundings := preload("res://src/world/lair_surroundings.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
 const VillageDressing := preload("res://src/view/village_dressing.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
@@ -374,6 +375,12 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 				kind = Style.KIND_DIRT
 				break
 		c = c.lerp(FOREST, marks[i] / 255.0)
+		# Aux abords d'un repaire, le sol s'abîme peu à peu.
+		var blight := Surroundings.ground(island, p)
+		if blight[1] > 0.0:
+			c = c.lerp(blight[0], blight[1])
+			if blight[1] > 0.6:
+				kind = Style.KIND_DIRT
 	var k := 0.97 + noise * 0.05
 	return Color(c.r * k, c.g * k, c.b * k, kind)
 

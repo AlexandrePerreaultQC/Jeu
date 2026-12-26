@@ -34,7 +34,8 @@ const ARROW_SECONDS := 3.0    ## durée de vol examinée
 const ARROW_STEP := 0.2
 ## Ce qui fait du bruit : événement -> champs qui nomment ses auteurs.
 const NOISES := {"attack": ["id"], "release": ["id"], "roll": ["id"], "hurt": ["id"],
-		"blocked": ["id", "by"], "arrow": ["by"], "picked": ["id"], "opened": ["id"]}
+		"blocked": ["id", "by"], "arrow": ["by"], "picked": ["id"], "opened": ["id"],
+		"power_use": ["id"], "fireball": ["id"]}
 
 var _noisy := {} ## numéro -> instant jusqu'auquel on l'entend
 ## Proche ou entendu : un état par sens, « qui regarde » puis « qui est vu » ; clé ->

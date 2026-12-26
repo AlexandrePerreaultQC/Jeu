@@ -10,11 +10,13 @@ const Body := preload("res://src/view/body_parts.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const Gestures := preload("res://src/view/boss_gestures.gd")
 const BossMotion := preload("res://src/view/boss_motion.gd")
+const WindedMark := preload("res://src/view/winded_mark.gd")
 
 ## model : début du nom de ses pièces (monstres.py) ; size : facteur de taille ; arm : [écart à l'axe, hauteur de l'épaule] ; hip : [écart, hauteur].
 const SHAPES := {
 	"troll": {"model": "troll", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7], "held": "troll_club"},
 	"sorcerer": {"model": "sorcier", "size": 1.3, "arm": [0.34, 1.38], "hip": [0.13, 0.7], "held": ""},
+	"magma": {"model": "golem", "paint": "golem", "size": 2.45, "arm": [0.60, 1.40], "hip": [0.25, 0.70], "held": ""},
 	"knight": {"model": "chevalier", "size": 1.35, "arm": [0.42, 1.42], "hip": [0.16, 0.85], "held": "sword"},
 }
 const BAR := 10
@@ -61,6 +63,7 @@ var _dash := 1.0             ## part faite de la charge à l'écran, 1 hors char
 var _dash_from := Vector3.ZERO
 var _dusted := 0.0           ## mètres déjà semés de poussière
 var _marks := ZoneMarks.new() ## les zones annoncées, au sol
+var _winded := WindedMark.new()
 
 
 func setup(info: Dictionary) -> void:
@@ -72,6 +75,9 @@ func setup(info: Dictionary) -> void:
 	rotation.y = _turn
 	_build()
 	add_child(_marks)
+	var tall := float(Catalog.KINDS[_kind].tall)
+	_winded.setup(Vector3(0, tall * 0.66, -0.3 * float(_shape.size)), tall + 1.4, float(_shape.size))
+	add_child(_winded)
 	apply(info)
 
 
@@ -110,6 +116,7 @@ func play_block(_parry: bool, _broken: bool) -> void:
 func play_death() -> void:
 	dying = true
 	_motion.die()
+	_winded.stop()
 	_prop.visible = false
 	_bar.visible = false
 	_marks.clear()
@@ -123,9 +130,16 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 	_elapsed = 0.0
 	_windup = maxf(seconds, 0.01)
 	_from = _pose.duplicate()
-	if Moves.MOVES[move].get("effect", "") == "dash":
+	if Moves.MOVES[move].get("effect", "") in ["dash", "retreat"]:
 		_dash_due = seconds + DASH_LATE
 	_marks.show_zones(move, zones, seconds)
+	_winded.stop()
+
+
+## Il reprend son souffle, « seconds » durant ; spent : à bout.
+func play_rest(seconds: float, spent: bool) -> void:
+	if not dying:
+		_winded.start(seconds, spent)
 
 
 ## Vrai pendant qu'on le voit foncer.
@@ -203,6 +217,10 @@ func _animate(delta: float) -> void:
 			_gesture = ""
 	else:
 		_pose = Gestures.mix(_pose, Gestures.REST, minf(delta * EASE, 1.0))
+	# Essoufflé : sitôt sa frappe finie, il se plie et halète.
+	if _winded.left > 0.0 and (_gesture == "" or _elapsed >= _windup + Gestures.FOLLOW):
+		_gesture = ""
+		_pose = Gestures.panting(_pose, _winded.time, minf(delta * EASE, 1.0) * _winded.weight())
 	_motion.advance(delta, _speed, float(_pose.dip))
 	var m := _motion
 	# Pendant un geste, les bras sont au geste : la marche ne s'y ajoute qu'au repos.
@@ -271,7 +289,8 @@ func _fall() -> void:
 func _part(parent: Node3D, piece: String, at := Vector3.ZERO) -> Node3D:
 	var node := MeshInstance3D.new()
 	node.mesh = Body.piece(piece)
-	node.material_override = Body.monster_paint()
+	node.material_override = Body.monster_paint() if not _shape.has("paint") \
+			else Body.own_paint({}, _shape.paint)
 	node.position = at
 	parent.add_child(node)
 	return node

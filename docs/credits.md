@@ -2,15 +2,19 @@
 
 ## Dans le dépôt
 
-Aucun modèle 3D ni police externe. Les seules ressources externes sont les photos de matières
-et les enregistrements sonores d'`assets/sounds/`, tous en CC0 (ci-dessous).
-`assets/music/intro.ogg` sort de notre propre programme.
+Aucun modèle 3D externe. Les ressources externes sont les photos de matières et les
+enregistrements sonores d'`assets/sounds/`, tous en CC0 (ci-dessous), et la police de
+l'affichage en jeu : Barlow Condensed (`assets/fonts/`, © The Barlow Project Authors,
+https://github.com/jpt/barlow, SIL Open Font License 1.1, texte dans
+`assets/fonts/LICENSE-barlow.txt`).
+`assets/music/intro.ogg` sort de notre propre programme ; les autres musiques
+sont en CC0 (« Musiques », ci-dessous).
 
 - **Formes et textures** : maillages construits par le code (`src/world/`, `src/view/`),
   matières et ciel par les shaders de `shaders/`.
 - **Sons** : enregistrements CC0 et, pour le reste, synthèse par le code, voir `sons.md`.
-- **Airs** : des listes de notes dans `src/audio/tunes.gd`, notées comme composées pour
-  ce jeu ; voir `musique.md`.
+- **Airs de repli** : des listes de notes dans `src/audio/tunes.gd`, composées pour ce jeu,
+  jouées seulement si un enregistrement manque ; voir `musique.md`.
 - **Musique de la vidéo d'intro** (`assets/music/intro.ogg`) : composée pour ce jeu et
   calculée par `tools/music/compose_intro.py`, sans échantillon ni morceau existant.
 - **Textes** (interface, paroles des habitants) : écrits pour ce jeu, par des agents pour
@@ -20,7 +24,7 @@ et les enregistrements sonores d'`assets/sounds/`, tous en CC0 (ci-dessous).
 
 - **Godot Engine 4.8** (https://godotengine.org), licence MIT. Il n'est pas dans le dépôt,
   mais il est inclus dans le jeu exporté.
-- Le texte à l'écran utilise la police par défaut du moteur, fournie par Godot sous sa
+- Le texte des menus utilise la police par défaut du moteur, fournie par Godot sous sa
   propre licence (SIL Open Font License).
 - Une version distribuée du jeu doit joindre les mentions de licence de Godot et de ses
   composants : https://godotengine.org/license et `Engine.get_license_info()`. Ce n'est pas
@@ -95,6 +99,33 @@ mélanges de ces originaux (`tools/sounds/build_sounds.py`). Aucun ne vient d'un
 | Voice Clip Pack - Male Adventurer RPG (wolfwoot (Brandon Song)) | https://opengameart.org/content/voice-clip-pack-male-adventurer-rpg | `attack3.wav`, `attack6.wav`, `hurt0.wav`, `hurt2.wav`, `hurt5.wav`, `hurt7.wav`, `jump0.wav` | `talk`, `village` |
 | Water Splash and sand footsteps (Peludo) | https://opengameart.org/content/water-splash-and-sand-footsteps | `sand_footsteps_0.mp3`, `splash2_0.wav` | `step_sand`, `step_water` |
 | wind whoosh loop (SketchMan3) | https://opengameart.org/content/wind-whoosh-loop | `wind woosh loop.ogg` | `dragon_breath`, `mist` |
+
+## Musiques (`assets/music/`)
+
+Licence de toutes : **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/), relevée sur
+la page de chaque morceau sur opengameart.org le 2026-12-26. Aucune ne vient d'un jeu commercial.
+Coupées, raccordées en boucle, égalisées et converties en Ogg Vorbis.
+
+| Titre (auteur) | Page | Fichier d'origine | Dans le jeu |
+| --- | --- | --- | --- |
+| Medieval: Exploration (RandomMind) | https://opengameart.org/content/medieval-exploration | `Exploration.wav` | `menu.ogg` |
+| GrassLands Theme (DST) | https://opengameart.org/content/grasslands-theme | `DST-GrassLands.mp3` | `day_meadow.ogg` |
+| Medieval: Harvest Season (RandomMind) | https://opengameart.org/content/medieval-harvest-season | `harvestseason.wav` | `day_harvest.ogg` |
+| Fantasy: Rising Moon (RandomMind) | https://opengameart.org/content/fantasy-rising-moon | `Rising_Moon_0.mp3` | `night.ogg` |
+| Medieval: Battle (RandomMind) | https://opengameart.org/content/medieval-battle | `battle_1.wav` | `combat_1.ogg` |
+| Battle Theme A (cynicmusic) | https://opengameart.org/content/battle-theme-a | `battleThemeA.mp3` | `combat_2.ogg` |
+| Determined Pursuit (epic orchestra loop) (Emma_MA) | https://opengameart.org/content/determined-pursuit-epic-orchestra-loop | `determined_pursuit_loop.wav` | `boss.ogg` |
+| Orchestral Battle Theme (QaziJamJam) (Emma_MA) | https://opengameart.org/content/qazijamjam-orchestral-battle-theme | `QaziJamJam.wav` | `dragon.ogg` |
+| The Final Battle (skrjablin) | https://opengameart.org/content/the-final-battle | `the_final_battle.ogg` | `final.ogg` |
+| Medieval: Victory Theme (RandomMind) | https://opengameart.org/content/medieval-victory-theme | `victory.wav` | `victory.ogg` |
+| Medieval: Defeat Theme (RandomMind) | https://opengameart.org/content/medieval-defeat-theme | `defeat.wav` | `defeat.ogg` |
+| Medieval: The Old Tower Inn (RandomMind) | https://opengameart.org/content/medieval-the-old-tower-inn | `Loop_The_Old_Tower_Inn.wav` | `tavern_inn.ogg` |
+| Medieval: Minstrel Dance (RandomMind) | https://opengameart.org/content/medieval-minstrel-dance | `Loop_Minstrel_Dance_0.wav` | `tavern_dance.ogg` |
+| If my Complaints Could Passions Move (John Dowland, 1597) (Of Far Different Nature) | https://opengameart.org/content/historic-renaissance-music-from-1597-if-my-complaints-could-passions-move-by-john-dowland | `… Move_0.mp3` | `tavern_lament.ogg` |
+| Medieval: Market Day (RandomMind) | https://opengameart.org/content/medieval-market-day | `Loop_Market_Day.wav` | `tavern_market.ogg` |
+| Medieval: The Bard's Tale (RandomMind) | https://opengameart.org/content/medieval-the-bards-tale | `Loop_The_Bards_Tale.wav` | `lute_bard.ogg` |
+| Medieval: Rejoicing (RandomMind) | https://opengameart.org/content/medieval-rejoicing | `Loop_Rejoicing.wav` | `lute_rejoicing.ogg` |
+| Medieval: King's Feast (RandomMind) | https://opengameart.org/content/medieval-kings-feast | `Loop_Kings_Feast_0.wav` | `lute_feast.ogg` |
 
 ## Ajouter une ressource
 

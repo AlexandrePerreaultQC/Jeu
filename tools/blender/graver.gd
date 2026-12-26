@@ -9,7 +9,7 @@ const PICTURES := "res://assets/decor/images/"
 const LARGE := 1024 ## côté à partir duquel une image est compressée (points)
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
-const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet"]
+const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet", "perso", "golem"]
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
 const ZONES := {"tunique": 1, "galon": 2, "braies": 3, "chaperon": 4, "peau": 5, "cheveux": 6, "metal": 7, "lueur": 8,
@@ -22,6 +22,23 @@ const TOGETHER := {
 	"tete_chaperon": ["tete", "chaperon"],
 	"tete_nue": ["tete", "cheveux"],
 	"tete_barbe": ["tete", "cheveux", "barbe"],
+}
+## Pièces du corps aussi rangées seules, pour la personnalisation (cosmetics.gd).
+const ALONE: Array[String] = ["tete", "cheveux", "barbe"]
+## Le chaperon en deux : « capuchon » (tout sauf les cheveux) et « meches » (eux seuls).
+const HOOD_PIECE := "chaperon"
+const HAIR_ZONE := 6
+## Silhouette féminine : les mêmes pièces, retaillées (mêmes articulations, même image).
+## Chaque fichier « …_f » reprend une liste de TOGETHER ou une pièce ; SHAPES dit, par pièce,
+## la largeur et la profondeur à chaque hauteur : [hauteur, largeur, profondeur].
+const FEMALE := {"torse_equipe_f": "torse_equipe", "torse_nu_f": "torse_nu", "torse_sac_f": "torse_sac",
+		"bassin_f": "bassin"}
+const SHAPES := {
+	"buste": [[0.84, 0.94, 0.94], [0.95, 0.80, 0.84], [1.08, 0.74, 0.82], [1.20, 0.84, 0.95],
+			[1.27, 0.90, 1.12], [1.34, 0.86, 0.98], [1.45, 0.82, 0.88], [1.52, 0.90, 0.90]],
+	"pelerine": [[1.20, 0.76, 0.90], [1.42, 0.78, 0.90], [1.55, 0.86, 0.92]],
+	"sac": [[0.80, 0.90, 0.97], [1.30, 0.86, 0.95]],
+	"bassin": [[0.55, 1.07, 1.05], [0.72, 1.08, 1.05], [0.86, 0.96, 0.92], [0.92, 0.82, 0.86], [0.96, 0.80, 0.84]],
 }
 ## Vêtements qui descendent sous la taille : le bas (« …_bas ») suit le bassin, le haut le buste.
 ## Les capes et les sacs, plus loin derrière que « back », restent d'une pièce.
@@ -111,7 +128,13 @@ func _dressed(name: String) -> void:
 	for piece: String in pieces:
 		if name != "corps" or not TOGETHER.values().any(func(list: Array) -> bool: return piece in list):
 			wanted[piece] = [piece]
-	wanted.merge({"tete": ["tete"]} if name == "corps" else {})
+	if name == "corps":
+		for piece: String in ALONE:
+			wanted[piece] = [piece]
+		wanted.erase(HOOD_PIECE)
+		wanted.merge({"capuchon": [HOOD_PIECE], "meches": [HOOD_PIECE]})
+		for file: String in FEMALE:
+			wanted[file] = wanted[FEMALE[file]] if wanted.has(FEMALE[file]) else [FEMALE[file]]
 	for file: String in wanted:
 		var split: bool = WAIST.pieces.any(func(start: String) -> bool: return file.begins_with(start))
 		var tools: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()] # haut, bas
@@ -124,6 +147,8 @@ func _dressed(name: String) -> void:
 				var arrays := mesh.surface_get_arrays(k)
 				var zone := _zone(mesh.surface_get_material(k))
 				var color := Color(zone / 8.0, 1.0 if piece in PATTERNED else 0.0, 0.0)
+				if (file == "capuchon" and zone == HAIR_ZONE) or (file == "meches" and zone != HAIR_ZONE):
+					continue
 				var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 				var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 				for t in range(0, index.size(), 3):
@@ -131,14 +156,31 @@ func _dressed(name: String) -> void:
 					var low := int(split and middle.y < float(WAIST.height) and middle.z < float(WAIST.back))
 					for i in index.slice(t, t + 3):
 						tools[low].set_color(color)
-						tools[low].set_normal(arrays[Mesh.ARRAY_NORMAL][i])
+						var vertex := at[i]
+						var normal: Vector3 = arrays[Mesh.ARRAY_NORMAL][i]
+						if FEMALE.has(file) and SHAPES.has(piece):
+							var factor := _factor(SHAPES[piece], vertex.y)
+							vertex *= Vector3(factor.x, 1.0, factor.y)
+							normal = (normal / Vector3(factor.x, 1.0, factor.y)).normalized()
+						tools[low].set_normal(normal)
 						tools[low].set_uv(arrays[Mesh.ARRAY_TEX_UV][i])
-						tools[low].add_vertex(at[i])
+						tools[low].add_vertex(vertex)
 					corners[low] += 3
 		for low in 2:
 			if corners[low] > 0:
 				_save(tools[low], file + ("_bas" if low == 1 else ""), corners[low], name)
 	scene.free()
+
+
+## Largeur et profondeur d'une silhouette à la hauteur y.
+func _factor(keys: Array, y: float) -> Vector2:
+	var low: Array = keys[0]
+	for high: Array in keys:
+		if y <= high[0]:
+			var t := clampf(inverse_lerp(low[0], high[0], y), 0.0, 1.0) if high[0] > low[0] else 1.0
+			return Vector2(lerpf(low[1], high[1], t), lerpf(low[2], high[2], t))
+		low = high
+	return Vector2(low[1], low[2])
 
 
 func _save(st: SurfaceTool, file: String, corners: int, material: String) -> void:

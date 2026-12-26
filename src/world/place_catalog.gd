@@ -56,6 +56,10 @@ const PROPS := {
 	"menhir": {"shape": "menhir", "size": Vector3(2.4, 6.5, 1.6), "wall": true, "map_color": Color(0.60, 0.70, 0.85)},
 	"ruinwall": {"shape": "ruinwall", "size": Vector3(6.4, 3.0, 1.2), "wall": true, "map_color": Color(0.45, 0.20, 0.45)},
 	"grave": {"shape": "grave", "size": Vector3(1.4, 2.2, 0.6), "wall": true, "map_color": Color(0.45, 0.20, 0.45)},
+	# Restes des abords d'un repaire (lair_surroundings.gd) ; sans « wall » : on les enjambe.
+	"bones": {"shape": "bones", "size": Vector3(1.6, 0.5, 1.6), "map_color": Color(0.80, 0.77, 0.66)},
+	"relic": {"shape": "relic", "size": Vector3(0.6, 1.5, 0.6), "map_color": Color(0.45, 0.45, 0.50)},
+	"deadtree": {"shape": "deadtree", "size": Vector3(1.0, 5.0, 1.0), "wall": true, "map_color": Color(0.30, 0.24, 0.18)},
 }
 
 const PLACES := {
