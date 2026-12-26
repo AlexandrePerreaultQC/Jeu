@@ -8,14 +8,15 @@ const PLASTER := 0.0
 const TILES := 0.25
 const STONE := 0.5
 const PLANKS := 0.75
+const THATCH := 0.875
 const RAW_ROCK := PLASTER ## roche brute des cavernes et des ruines : grain irrégulier, sans joints
 
 ## Matière de l'habillage des maisons, par « facade » et par « cover » de HomeCatalog.
 const FACADES := {"boards": PLANKS, "logs": PLANKS, "timber": PLASTER, "ashlar": PLASTER}
-const COVERS := {"thatch": PLANKS, "shingle": PLANKS, "tiles": TILES, "slate": TILES}
+const COVERS := {"thatch": THATCH, "shingle": PLANKS, "tiles": TILES, "slate": TILES}
 
 ## Largeur d'une image peinte sur les murs et toits, en mètres. Noms : ceux de built.gdshader.
-const BUILT := {"plank_span": 1.36, "stone_span": 3.6, "tile_span": 3.0, "plaster_span": 2.8}
+const BUILT := {"plank_span": 1.36, "stone_span": 3.6, "tile_span": 3.0, "plaster_span": 2.8, "straw_span": 1.7}
 
 ## Force du vent (0 à 1) d'après le temps (Weather.at) : base, puis ce qu'ajoute chaque état.
 const WIND := {"base": 0.2, "cloud": 0.2, "rain": 0.6, "fog": -0.25}

@@ -12,6 +12,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const Decor := preload("res://src/view/decor.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const Catalog := preload("res://src/view/wildlife_catalog.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
@@ -733,10 +734,17 @@ static func _wing_mesh(side: float, material: Material) -> ArrayMesh:
 	return mb.mesh(material)
 
 
-static func _puff_mesh() -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	mb.blob(Vector3.ZERO, Vector3(0.6, 0.5, 0.6), Color.WHITE, 0.2, 5)
-	return mb.mesh(_material(true, true))
+## Une bouffée : une image douce, toujours tournée vers la caméra.
+static func _puff_mesh() -> QuadMesh:
+	var material := _material(true, true)
+	material.albedo_texture = Decor.picture("fumee")
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.billboard_keep_scale = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2.ONE * 1.7
+	mesh.material = material
+	return mesh
 
 
 ## Deux ailes en losange, envergure 2.

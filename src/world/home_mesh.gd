@@ -16,6 +16,8 @@ const RoofPlan := preload("res://src/world/roof_plan.gd")
 const FLOOR := BuildingPlan.FLOOR
 const STONE := Color(0.66, 0.63, 0.58, Surface.STONE)
 const STONE_DARK := Color(0.50, 0.47, 0.45, Surface.STONE)
+const POT := Color(0.56, 0.33, 0.23, Surface.PLASTER) ## terre cuite, sur les cheminées
+const POT_HIGH := 0.34
 const WOOD := Color(0.45, 0.29, 0.16)
 const WOOD_DARK := Color(0.29, 0.18, 0.10)
 const PLANK := Color(0.55, 0.39, 0.24)
@@ -791,3 +793,15 @@ static func _chimney(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, height:
 	var parts := RoofPlan.chimney(plan, height)
 	for k in parts.size():
 		mb.box(xf, parts[k].position, parts[k].end, STONE_DARK if k == 0 else STONE)
+	if parts.size() < 2:
+		return
+	# Un collier de pierre sous le chapeau, un pied plus large et un pot de terre cuite.
+	var stack: AABB = parts[0]
+	var cap: AABB = parts[1]
+	var ring := Vector3(0.05, 0, 0.05)
+	mb.box(xf, Vector3(stack.position.x, cap.position.y - 0.34, stack.position.z) - ring,
+			Vector3(stack.end.x, cap.position.y - 0.2, stack.end.z) + ring, STONE)
+	mb.box(xf, stack.position - ring * 2.0, Vector3(stack.end.x, height * 0.62, stack.end.z) + ring * 2.0, STONE_DARK)
+	var top := Vector3(cap.get_center().x, cap.end.y, cap.get_center().z)
+	mb.cone(xf, top, 0.2, 0.15, POT_HIGH, 8, POT)
+	mb.cone(xf, top + Vector3(0, POT_HIGH, 0), 0.18, 0.18, 0.05, 8, POT.darkened(0.25))

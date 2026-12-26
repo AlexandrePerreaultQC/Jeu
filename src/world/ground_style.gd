@@ -62,6 +62,7 @@ const TOWN_PAVING_INSET := 3.0 ## la haute ville est pavée jusqu'à tant de mè
 # 25 cm) et sans collision : ils ne cachent personne et ne gênent aucun pas.
 # on : sorte de sol ; shape : « pebble », « shell », « tuft » ou « flower » ;
 # every : un essai tous les tant de m² ; size : rayon (ou hauteur) du plus petit au plus grand.
+const LAWN_SLOPE := 0.75 ## plus raide, le shader montre la roche : aucun brin (voir rock_up)
 const DETAIL_RANGE := 45.0 ## au-delà, rien n'est dessiné
 const DETAIL_CHUNK := 24.0 ## côté d'un morceau, un seul appel de dessin
 ## every : un essai tous les tant de m² ; « extra » : pas en affichage léger ; « cluster » :

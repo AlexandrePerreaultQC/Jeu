@@ -65,7 +65,7 @@ const BASE := {
 		"front": [0.55], "back": [], "right": [0.0], "left": [0.25],
 		"plinth": false, "hearth_side": 1, "facade": "boards", "cover": "thatch",
 		"wall_colors": [WOOD, Color(0.62, 0.47, 0.30)],
-		"roof_colors": [Color(0.80, 0.63, 0.29), Color(0.64, 0.504, 0.232)],
+		"roof_colors": [Color(0.66, 0.55, 0.35), Color(0.53, 0.45, 0.31)],
 		"trim": WOOD_DARK, "map_color": Color(0.60, 0.4725, 0.2175),
 		"furniture": [
 			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(2.1, 0.55, 1.0)],
