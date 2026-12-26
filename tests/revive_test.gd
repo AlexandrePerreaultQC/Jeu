@@ -2,6 +2,7 @@ extends "res://tests/team_test.gd"
 ## Équipes de 3, 4, 6 et 8, et résurrection à l'église contre des jetons d'âmes.
 ## godot --headless --path . -s tests/revive_test.gd -- --seed=1
 
+const Cosmetics := preload("res://src/game/cosmetics.gd")
 const ReviveRules := preload("res://src/game/revive_rules.gd")
 
 
@@ -26,7 +27,8 @@ func _test_modes() -> void:
 		_check(not Fighter.allied(sim.fighters[0], sim.fighters[size]), "%s : équipes mêlées" % mode)
 		for f in sim.members(0):
 			_check(_gap(sim.fighters[0], f) < 25.0, "%s : départ à %.0f m" % [mode, _gap(sim.fighters[0], f)])
-			_check(server.looks[f.id] == server.looks[1], "%s : tenue différente" % mode)
+			_check(Cosmetics.team_dress(server.looks[f.id], server.looks[1]) == server.looks[f.id],
+					"%s : tenue différente" % mode)
 		# Un invité qui choisit sa tenue ne change pas celle de l'équipe.
 		server.receive(2, {"k": "look", "v": "3,2,1"})
 		_check(server.looks[2] == server.looks[1], "%s : l'invité change la tenue commune" % mode)

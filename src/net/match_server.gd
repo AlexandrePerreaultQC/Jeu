@@ -106,7 +106,7 @@ func start(data: IslandData, match_seed: int, humans: int,
 func _dress_teams() -> void:
 	if Rules.MODES[sim.mode].get("uniform", false):
 		for f in sim.fighters:
-			looks[f.id] = looks[_uniform_source(f.team)]
+			looks[f.id] = Cosmetics.team_dress(looks[f.id], looks[_uniform_source(f.team)])
 
 
 ## Le membre dont l'équipe porte la tenue.

@@ -14,6 +14,7 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `nature.py`, `textures.py` | arbres, buissons, rochers, images du sol et des murs | `src/view/decor.gd` |
 | `corps.py` | corps en pièces articulées (buste, bassin, bras, avant-bras, cuisse, tibia, pied, poings), vêtements, tête | `src/view/body_parts.gd`, `body_rig.gd` |
 | `equipement.py` | armures, bottes, coiffures, tenues de métier | `body_parts.gd` (`ARMOR`, `BOOTS`), `resident_view.gd` (`HATS`, `TRADES`) |
+| `perso.py` | visage féminin, coiffures et barbes de la personnalisation (image `perso`) | `cosmetics.gd`, `body_rig.gd` |
 | `armes.py` | armes et boucliers | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
 | `betes.py` | animaux et montures, chaque patte en trois pièces (haut, bas, pied) ; lit ses cotes dans `SHAPES` de `animal_view.gd` | `animal_view.gd` |
 | `monstres.py` | troll, sorcier, chevalier maudit, chauve-souris, araignées | `boss_view.gd`, `cave_beast_view.gd` (`model`) |

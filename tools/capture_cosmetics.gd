@@ -114,6 +114,25 @@ func _run() -> void:
 	camera.fov = 40
 	await _shot("perso_loin", 5)
 
+	# Les personnages : tête nue, sous le chaperon, sous le casque.
+	var people := ["homme/halee/nue/courts/chatain/pleine", "femme/claire/nue/longs/roux/aucune",
+			"homme/brune/nue/crete/noir/courte", "femme/porcelaine/nue/queue/blond/aucune",
+			"homme/ebene/nue/rase/noir/longue", "femme/doree/nue/tresses/chatain/aucune",
+			"homme/claire/nue/longs/cendre/moustache"]
+	camera.position = Vector3(0, 1.62, 3.1)
+	camera.rotation = Vector3(-0.02, 0, 0)
+	camera.fov = 50
+	for shot: Array in [["perso_tete_nue", "nue", 0], ["perso_chaperon", "chaperon", 0], ["perso_casque", "nue", 2]]:
+		for child in views.get_children():
+			child.free()
+		for i in people.size():
+			var view: Node3D = fighter.new()
+			views.add_child(view)
+			view.setup({"id": i + 1, "pos": Vector3((i - 3) * 1.0, 0, 0), "heading": PI, "weapon": "fists",
+					"armor": shot[2], "shield": 0, "look": "%s/aucun/naturelle/%s" % [outfits[(i + 1) % outfits.size()],
+					(people[i] as String).replace("/nue/", "/%s/" % shot[1])]})
+		await _shot(shot[0], 10)
+
 	for child in views.get_children():
 		child.free()
 	var coats: Array = Cosmetics.COATS.keys()
