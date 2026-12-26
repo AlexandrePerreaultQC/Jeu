@@ -59,6 +59,8 @@ func setup(sim: RefCounted) -> void:
 	var places := {}        ## indice du bâtiment principal -> sorte de lieu
 	for place in sim.data.places:
 		places[place.building] = place.kind
+	var up_rng := RandomNumberGenerator.new() # à part : les autres tirages ne bougent pas
+	up_rng.seed = sim.seed_for("coffres-etage")
 	for chest in list:
 		var home: Dictionary = sim.ground.homes.list[chest.home]
 		if not _by_home.has(chest.home):
@@ -66,7 +68,8 @@ func setup(sim: RefCounted) -> void:
 		_by_home[chest.home].append(chest)
 		if home.village >= 0:
 			chest.village = -1 if home.vacant else home.village
-			chest.items = _village_items(sim.rng, sim.data.villages[home.village].tier)
+			chest.items = _village_items(up_rng if chest.upstairs else sim.rng,
+					sim.data.villages[home.village].tier)
 		elif places.has(home.index):
 			var loot: Dictionary = PlaceCatalog.PLACES[places[home.index]].loot
 			if loot.has("chest_sector"):

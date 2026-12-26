@@ -20,6 +20,7 @@ const Hud := preload("res://src/ui/hud.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const START := 100.0
+const DODGE_SECONDS := 120.0 ## assez d'attaques pour que la proportion esquivée soit stable
 const SEEDS := [1, 2, 3, 8, 15, 42]
 
 var _errors := ErrorCounter.new()
@@ -254,7 +255,7 @@ func _test_bot_dodges(kind: String) -> void:
 	var warned := 0
 	var caught := 0
 	var due: Array = []
-	for k in roundi(40.0 / Rules.TICK):
+	for k in roundi(DODGE_SECONDS / Rules.TICK):
 		_server.tick()
 		f.hp = Rules.MAX_HP
 		boss.hp = boss.stats.hp
@@ -269,7 +270,7 @@ func _test_bot_dodges(kind: String) -> void:
 			elif e.t == "hurt" and e.id == f.id and not due.is_empty():
 				caught += 1
 				due.pop_front()
-	_check(warned >= 4 and caught * 2 < warned, "%s : le bot n'esquive pas (%d sur %d)" % [kind, caught, warned])
+	_check(warned >= 12 and caught * 2 < warned, "%s : le bot n'esquive pas (%d sur %d)" % [kind, caught, warned])
 
 
 ## Tireur dehors : ses carreaux portent à peine, il en est averti, et la vie du boss ne
