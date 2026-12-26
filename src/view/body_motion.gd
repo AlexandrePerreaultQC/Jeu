@@ -52,7 +52,20 @@ const LAND := {"seconds": 0.34, "fall": 4.5, "drop": 0.20, "lean": -0.24, "hands
 const SWIM := {"lean": -0.95, "pelvis": -0.75, "head": 0.30, "speed": 4.2, "kick": 0.20,
 		"near": Vector3(0.10, 1.30, -0.28), "far": Vector3(0.12, 1.62, -0.42), "wide": Vector3(0.50, 1.44, -0.05)}
 ## En selle : mains aux rênes, le corps suit le galop.
-const SADDLE := {"hand": Vector3(0.11, 1.03, -0.36), "lean": [-0.03, -0.20], "bounce": 0.030, "speed": 9.0}
+## seat : le bassin est posé sur la selle, tant au-dessus de la hauteur de selle des règles (m).
+const SADDLE := {"hand": Vector3(0.11, 1.03, -0.36), "lean": -0.03, "smooth": 7.0, "seat": 0.10}
+## En selle, par allure de la monture (GAITS de beast_motion.gd ; « walk » sinon). lean : buste
+## penché (rad, < 0 en avant) ; post : il se lève de la selle (m) et cycle : tant de fois par
+## tour de pattes ; stand : il reste soulevé (m) ; rock : le bassin bascule d'avant en arrière
+## (rad) ; sway : roulis du bassin (rad) ; give : les mains suivent l'encolure (m) ; follow :
+## part du tangage de la monture que prend le bassin, le buste restant droit.
+const RIDE := {
+	"walk": {"lean": -0.03, "post": 0.0, "cycle": 2.0, "stand": 0.0, "rock": 0.035, "sway": 0.05, "give": 0.02, "follow": 0.8},
+	"trot": {"lean": -0.10, "post": 0.06, "cycle": 1.0, "stand": 0.01, "rock": 0.03, "sway": 0.015, "give": 0.012, "follow": 0.8},
+	"gallop": {"lean": -0.40, "post": 0.03, "cycle": 1.0, "stand": 0.07, "rock": 0.10, "sway": 0.0, "give": 0.07, "follow": 0.6},
+}
+## Sans monture connue (seat vide) : allure devinée à la vitesse [m/s, allure], tours par mètre.
+const RIDE_GUESS := {"paces": [[7.0, "gallop"], [3.0, "trot"], [0.0, "walk"]], "turns": 0.38}
 const PICKUP := 26.0       ## m/s² : l'allure affichée rejoint la vitesse sans à-coup
 const TURN_SPEED := 20.0   ## rad/s : demi-tour rapide mais continu
 const CROUCH_BLEND := 0.15 ## secondes pour s'accroupir ou se relever
@@ -68,6 +81,9 @@ var land_left := 0.0
 var swim := 0.0
 var mounted := false
 var saddle_twist := 0.0
+## Ce que fait la selle (animal_view.gd, seat()) : rise, pitch, roll, phase, pace, moving.
+## Vide : l'allure est devinée à la vitesse.
+var seat := {}
 var glances := true         ## faux quand quelqu'un d'autre tourne sa tête
 var swing := 0.0            ## balancement des bras, -1 à 1 : jambe gauche devant à 1
 var run := 0.0              ## allure de 0 à 1
@@ -81,6 +97,8 @@ var _push := Vector3.ZERO
 var _bank := 0.0
 var _fall := 0.0
 var _mount_speed := 0.0
+var _ride_turns := 0.0      ## tours de pattes devinés, sans monture connue
+var _ride_now := {}         ## réglages de RIDE, fondus d'une allure à l'autre
 
 
 ## seed : pour que tous ne respirent pas ensemble.
@@ -101,6 +119,9 @@ func advance(delta: float, now: Dictionary) -> void:
 	saddle_twist = now.get("saddle_twist", 0.0)
 	var speed := velocity.length()
 	_mount_speed = speed if mounted else 0.0
+	if mounted:
+		_ride_turns += delta * _mount_speed * float(RIDE_GUESS.turns)
+		_ride_blend(delta, seat.get("pace", _guess_pace()))
 	var afoot := 0.0 if mounted else speed
 	gait = move_toward(gait, afoot, delta * PICKUP)
 	run = clampf(gait / RUN, 0.0, 1.0)
@@ -321,12 +342,40 @@ func _swim(p: BodyPose) -> void:
 
 
 func _ride(p: BodyPose) -> void:
-	var pace := clampf(_mount_speed / 10.0, 0.0, 1.0)
-	var beat := sin(_clock * float(SADDLE.speed)) * pace
-	p.hips = Vector3.ZERO
-	p.hips_at = Vector3(0, absf(beat) * float(SADDLE.bounce), 0)
-	p.chest.x = lerpf(SADDLE.lean[0], SADDLE.lean[1], pace) + beat * 0.05
-	p.head = Vector3(p.chest.x * 0.2, p.head.y, 0)
+	var on := seat
+	if on.is_empty():
+		on = {"rise": 0.0, "pitch": 0.0, "roll": 0.0, "phase": _ride_turns, "moving": clampf(_mount_speed, 0.0, 1.0)}
+	if _ride_now.is_empty():
+		_ride_blend(0.0, on.get("pace", _guess_pace()))
+	var moving: float = on.moving
+	var turns: float = float(on.phase) * TAU
+	var style: Dictionary = _ride_now
+	var up: float = (0.5 - 0.5 * cos(turns * float(style.cycle))) * float(style.post) + float(style.stand)
+	var rock: float = sin(turns * float(style.cycle) - 0.6) * float(style.rock) * moving
+	var sway: float = sin(turns) * float(style.sway) * moving
+	var pitch: float = float(on.pitch) * float(style.follow)
+	p.hips = Vector3(pitch + rock, 0, float(on.roll) + sway)
+	p.hips_at = Vector3(0, float(SADDLE.seat) + float(on.rise) + up * moving, 0)
+	p.chest.x = lerpf(float(SADDLE.lean), float(style.lean), moving) - (pitch + rock) * 0.6
+	p.chest.z = -(float(on.roll) + sway) * 0.7
+	p.head = Vector3(-p.chest.x * 0.35, p.head.y, sway * 0.3)
+	var give: float = sin(turns * float(style.cycle) - 0.9) * float(style.give) * moving
 	for i in 2:
 		p.hands[i] = (SADDLE.hand as Vector3) * Vector3(-1 if i == 0 else 1, 1, 1) \
-				+ Vector3(0, beat * 0.02, beat * 0.03)
+				+ Vector3(0, float(SADDLE.seat) + float(on.rise) + up * moving * 0.4, -give)
+
+
+func _guess_pace() -> String:
+	for step: Array in RIDE_GUESS.paces:
+		if _mount_speed >= float(step[0]):
+			return step[1]
+	return "walk"
+
+
+## Fond les réglages de selle vers ceux de l'allure « pace ».
+func _ride_blend(delta: float, pace: String) -> void:
+	var want: Dictionary = RIDE.get(pace, RIDE.walk)
+	if _ride_now.is_empty():
+		_ride_now = want.duplicate()
+	for key: String in want:
+		_ride_now[key] = lerpf(_ride_now[key], want[key], minf(delta * float(SADDLE.smooth), 1.0))
