@@ -65,16 +65,21 @@ func setup(info: Dictionary) -> void:
 				body.position.y = -0.2
 			body.scale = Vector3.ONE * 1.15
 		"armor":
-			body = _instance(Body.armor("torso", amount))
-			body.material_override = Body.paint({}, "uni", true)
+			body = Node3D.new()
+			for part: String in ["torso", "waist"]:
+				if Body.armor(part, amount) != null:
+					var plate := _instance(Body.armor(part, amount))
+					plate.material_override = Body.paint({}, "uni", true)
+					body.add_child(plate)
 			body.position.y = -1.15 # la pièce est à hauteur d'épaules
 		"boots":
 			body = Node3D.new()
 			for side: float in [-1.0, 1.0]:
-				var boot := _instance(Body.boot(amount))
-				boot.material_override = Body.paint({}, "uni", true)
-				boot.position = Vector3(side * 0.15, 0.28, 0.04)
-				body.add_child(boot)
+				for foot: bool in [false, true]:
+					var boot := _instance(Body.boot(amount, foot))
+					boot.material_override = Body.paint({}, "uni", true)
+					boot.position = Vector3(side * 0.15, 0.28, 0.04)
+					body.add_child(boot)
 			body.scale = Vector3.ONE * 1.6
 		"bandage":
 			body = _instance(_bandage_mesh())

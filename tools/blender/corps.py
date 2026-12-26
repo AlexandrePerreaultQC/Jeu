@@ -92,9 +92,14 @@ chin = fuse([ball((0, 1.535, -0.075), (0.078, 0.050, 0.052)), ball((0, 1.500, -0
 part('barbe', (0, 0, 0), [paint(chin, hair)])
 
 # --- Buste ---
+ELBOW = 0.265 # de l'épaule au coude ; ANKLE : la cheville sous le genou (src/view/body_parts.gd)
+ANKLE = -0.335
 body = [paint(fuse([loft([[0.84, 0.170, 0.118, 0, 0], [0.95, 0.192, 0.138, 0, 0], [1.12, 0.228, 0.152, 0, 0],
                          [1.28, 0.268, 0.164, 0, 0.004], [1.39, 0.272, 0.150, 0, 0.008], [1.45, 0.185, 0.115, 0, 0.01], [1.50, 0.09, 0.08, 0, 0.012]]),
                    ball((0.10, 1.27, -0.075), (0.115, 0.10, 0.085)), ball((-0.10, 1.27, -0.075), (0.115, 0.10, 0.085))], 520, 0.014, 4), tunic)]
+part('buste', (0, 0, 0), body)
+# Le bassin reste au-dessus des jambes quand le buste se penche ou se tourne.
+body = []
 skirt = loft([[0.565, 0.262, 0.205, 0, 0.005], [0.70, 0.250, 0.196, 0, 0.004], [0.86, 0.216, 0.160, 0, 0], [0.90, 0.20, 0.146, 0, 0]], 36, 0.055, 9)
 body.append(paint(skirt, tunic))
 body.append(paint(loft([[0.552, 0.268, 0.211, 0, 0.005], [0.592, 0.264, 0.207, 0, 0.005]], 36, 0.055, 9), trim))
@@ -105,7 +110,7 @@ body.append(paint(box((0.052, 0.80, -0.182), (0.017, 0.085, 0.008), 0.004, (0.12
 pouch = fuse([box((-0.165, 0.835, -0.125), (0.052, 0.058, 0.036), 0.02), ], 120, 0.010, 2)
 body.append(paint(pouch, pale))
 body.append(paint(box((-0.165, 0.868, -0.130), (0.056, 0.028, 0.040), 0.012), leather))
-part('buste', (0, 0, 0), body)
+part('bassin', (0, 0, 0), body)
 body = []
 # Pèlerine crantée : des languettes en écusson, bordées d'or.
 body.append(paint(loft([[1.315, 0.425, 0.232, 0, 0.008], [1.40, 0.418, 0.215, 0, 0.008], [1.475, 0.345, 0.180, 0, 0.010], [1.505, 0.200, 0.150, 0, 0.016], [1.528, 0.125, 0.105, 0, 0.030]], 32), cloth))
@@ -145,42 +150,45 @@ part('sac', (0, 0, 0), body)
 # --- Membres ---
 for s in (-1, 1):
     side = 'g' if s < 0 else 'd'
-    sleeve = fuse([ball((-s * 0.02, -0.025, 0), (0.090, 0.088, 0.092)),
-                   loft([[-0.315, 0.072, 0.080, 0, -0.008], [-0.24, 0.078, 0.086, 0, 0], [-0.10, 0.085, 0.092, 0, 0.004], [0.03, 0.080, 0.088, -s * 0.01, 0]])], 240, 0.013, 3)
-    arm = [paint(sleeve, tunic), paint(loft([[-0.325, 0.080, 0.088, 0, -0.008], [-0.292, 0.079, 0.087, 0, -0.007]], 14), trim)]
-    arm.append(paint(loft([[-0.475, 0.050, 0.055, 0, -0.022], [-0.40, 0.058, 0.064, 0, -0.016], [-0.30, 0.066, 0.073, 0, -0.008]], 12), leather))
-    for y, r in ((-0.345, 0.066), (-0.39, 0.063), (-0.435, 0.059)): # lanières
-        arm.append(paint(loft([[y - 0.009, r, r + 0.006, 0, -0.014], [y + 0.009, r + 0.002, r + 0.008, 0, -0.014]], 12), pale))
-    fist = fuse([ball((0, -0.520, -0.028), (0.042, 0.058, 0.056)), ball((-s * 0.012, -0.562, -0.048), (0.040, 0.038, 0.048)),
-                 ball((-s * 0.030, -0.515, -0.072), (0.016, 0.034, 0.018), (0.4, 0, 0)), loft([[-0.52, 0.034, 0.040, 0, -0.025], [-0.45, 0.036, 0.040, 0, -0.020]])], 170, 0.008, 1)
-    if s < 0: # la main droite tient l'arme : pièce à part
-        arm.append(paint(fist, skin))
-    else:
-        bpy.data.objects.remove(fist)
-    part('bras_' + side, (s * 0.305, 1.375, 0), arm)
+    # Haut du bras, puis avant-bras : une boule de tissu commune au coude, où l'un tourne dans l'autre.
+    sleeve = fuse([ball((-s * 0.02, -0.025, 0), (0.090, 0.088, 0.092)), ball((0, -ELBOW, 0.002), (0.070, 0.072, 0.074)),
+                   loft([[-ELBOW, 0.066, 0.070, 0, 0.002], [-0.20, 0.076, 0.082, 0, 0.002], [-0.10, 0.085, 0.092, 0, 0.004], [0.03, 0.080, 0.088, -s * 0.01, 0]])], 240, 0.013, 3)
+    part('bras_' + side, (s * 0.305, 1.375, 0), [paint(sleeve, tunic)])
+    down = lambda y: y + ELBOW # cotes prises depuis l'épaule
+    cuff = fuse([ball((0, 0, 0.002), (0.069, 0.071, 0.073)), loft([[down(-0.325), 0.072, 0.080, 0, -0.008], [0, 0.066, 0.070, 0, 0.0]])], 130, 0.012, 2)
+    arm = [paint(cuff, tunic), paint(loft([[down(-0.335), 0.077, 0.085, 0, -0.009], [down(-0.308), 0.076, 0.084, 0, -0.008]], 14), trim)]
+    arm.append(paint(loft([[down(-0.475), 0.048, 0.053, 0, -0.022], [down(-0.40), 0.058, 0.064, 0, -0.016], [down(-0.30), 0.064, 0.071, 0, -0.008]], 12), leather))
+    for y, r in ((-0.355, 0.065), (-0.395, 0.063), (-0.435, 0.059)): # lanières
+        arm.append(paint(loft([[down(y) - 0.009, r, r + 0.006, 0, -0.014], [down(y) + 0.009, r + 0.002, r + 0.008, 0, -0.014]], 12), pale))
+    arm.append(paint(ball((0, down(-0.482), -0.024), (0.034, 0.034, 0.038), detail=2), skin)) # poignet
+    part('avant_bras_' + side, (s * 0.305, 1.375 - ELBOW, 0), arm)
     leg = [paint(fuse([loft([[-0.44, 0.077, 0.084, 0, 0], [-0.30, 0.088, 0.096, 0, 0.004], [-0.12, 0.096, 0.104, 0, 0.004], [0.03, 0.074, 0.082, -s * 0.012, 0]])], 150, 0.016, 2), pants)]
     leg.append(paint(fuse([ball((0, -0.415, -0.012), (0.082, 0.062, 0.088))], 80, 0.014, 1), pants))
     part('cuisse_' + side, (s * 0.115, 0.82, 0), leg)
     shin = [paint(loft([[-0.17, 0.072, 0.078, 0, 0.010], [-0.08, 0.080, 0.088, 0, 0.012], [0.02, 0.074, 0.082, 0, 0.0]], 12), pants)]
-    shin.append(paint(fuse([loft([[-0.40, 0.066, 0.076, 0, 0.010], [-0.30, 0.068, 0.076, 0, 0.012], [-0.13, 0.090, 0.098, 0, 0.012]]),
-                            ball((0, -0.372, -0.050), (0.068, 0.050, 0.125)), ball((0, -0.385, -0.120), (0.062, 0.036, 0.062))], 260, 0.012, 3), leather))
+    shin.append(paint(fuse([loft([[ANKLE, 0.062, 0.070, 0, 0.008], [-0.30, 0.066, 0.074, 0, 0.010], [-0.13, 0.090, 0.098, 0, 0.012]]),
+                            ball((0, ANKLE, 0.008), (0.066, 0.062, 0.074))], 170, 0.012, 2), leather))
     shin.append(paint(loft([[-0.185, 0.108, 0.116, 0, 0.012], [-0.115, 0.100, 0.108, 0, 0.012], [-0.105, 0.088, 0.096, 0, 0.012]], 14), pale))
     for y in (-0.245, -0.31):
         shin.append(paint(loft([[y - 0.010, 0.081 + (y + 0.27) * 0.12, 0.089 + (y + 0.27) * 0.12, 0, 0.011], [y + 0.010, 0.082 + (y + 0.27) * 0.12, 0.090 + (y + 0.27) * 0.12, 0, 0.011]], 12), pale))
-    sole = loft([[-0.412, 0.070, 0.150, 0, -0.045], [-0.392, 0.074, 0.156, 0, -0.045]], 14)
-    shin.append(paint(sole, dark))
     part('tibia_' + side, (s * 0.115, 0.41, 0), shin)
+    # Le pied tourne à la cheville ; cotes toujours prises depuis le genou.
+    foot = [paint(fuse([ball((0, ANKLE, 0.008), (0.066, 0.062, 0.074)), loft([[-0.40, 0.066, 0.076, 0, 0.010], [ANKLE, 0.064, 0.072, 0, 0.008]]),
+                        ball((0, -0.372, -0.050), (0.068, 0.050, 0.125)), ball((0, -0.385, -0.120), (0.062, 0.036, 0.062))], 220, 0.012, 3), leather)]
+    foot.append(paint(loft([[-0.412, 0.070, 0.150, 0, -0.045], [-0.392, 0.074, 0.156, 0, -0.045]], 14), dark))
+    part('pied_' + side, (s * 0.115, 0.41, 0), foot)
 
 
 # --- Poing fermé sur une poignée posée à l'origine, le long de z (repère des armes) ---
-hold = [paint(fuse([ball((-0.030, -0.006, 0.004), (0.036, 0.050, 0.050)), ball((-0.052, -0.012, 0.018), (0.034, 0.040, 0.040))], 150, 0.007, 2), skin)]
-for k in range(4): # doigts repliés, l'un contre l'autre
-    z = -0.040 + k * 0.0265
-    r = 0.0145 - 0.001 * abs(k - 1)
-    arc = [(-0.036, 0.040), (-0.008, 0.044), (0.022, 0.032), (0.034, 0.004), (0.026, -0.024), (0.002, -0.034)]
-    hold.append(paint(fuse([ball((x, y, z), (r, r, r), detail=2) for a, b in zip(arc, arc[1:]) for f in (0, 0.5) for x, y in [(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)]], 80, 0.006, 1), skin))
-hold.append(paint(fuse([ball((-0.030 + 0.012 * k, 0.034 + 0.008 * math.sin(k), -0.050 - 0.003 * k), (0.017, 0.015, 0.015), detail=2) for k in range(4)], 70, 0.006, 1), skin))
-part('poing', (0, 0, 0), hold)
+for m, name in ((1, 'poing'), (-1, 'poing_g')):
+    hold = [paint(fuse([ball((-m * 0.030, -0.006, 0.004), (0.036, 0.050, 0.050)), ball((-m * 0.052, -0.012, 0.018), (0.034, 0.040, 0.040))], 150, 0.007, 2), skin)]
+    for k in range(4): # doigts repliés, l'un contre l'autre
+        z = -0.040 + k * 0.0265
+        r = 0.0145 - 0.001 * abs(k - 1)
+        arc = [(-0.036, 0.040), (-0.008, 0.044), (0.022, 0.032), (0.034, 0.004), (0.026, -0.024), (0.002, -0.034)]
+        hold.append(paint(fuse([ball((m * x, y, z), (r, r, r), detail=2) for a, b in zip(arc, arc[1:]) for f in (0, 0.5) for x, y in [(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)]], 80, 0.006, 1), skin))
+    hold.append(paint(fuse([ball((m * (-0.030 + 0.012 * k), 0.034 + 0.008 * math.sin(k), -0.050 - 0.003 * k), (0.017, 0.015, 0.015), detail=2) for k in range(4)], 70, 0.006, 1), skin))
+    part(name, (0, 0, 0), hold)
 
 total = 0
 for ob in parts:

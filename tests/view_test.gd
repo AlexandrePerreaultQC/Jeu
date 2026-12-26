@@ -21,7 +21,7 @@ class FakePlayer extends Node3D:
 	func _init() -> void:
 		add_child(_body)
 		_body.build()
-		_body.arms[0].add_child(_shield)
+		_body.chest.add_child(_shield)
 
 	func wear(armor: int, boots: int) -> void:
 		_body.wear(armor, boots)
@@ -470,7 +470,7 @@ func _combat(client, view: Node3D, hud: CanvasLayer, player: FakePlayer) -> void
 	await _wait(0.6)
 	var other: Node3D = view._fighters[2]
 	_check(other._back.mesh != null and other._nock.visible, "arme au dos et flèche d'un combattant")
-	_check(view._back.visible and view._nock.visible and view._back.get_parent() == player.body(),
+	_check(view._back.visible and view._nock.visible and view._back.get_parent() == player.body().chest,
 			"arme au dos et flèche du joueur")
 	client.me.draw = -1.0
 	client.me.slot = 0
@@ -520,6 +520,8 @@ func _combat(client, view: Node3D, hud: CanvasLayer, player: FakePlayer) -> void
 
 	# La pose d'impact tombe à la fin de l'élan.
 	var anim_script: GDScript = load("res://src/view/combat_anim.gd")
+	var pose_script: GDScript = load("res://src/view/body_pose.gd")
+	var motion_script: GDScript = load("res://src/view/body_motion.gd")
 	var rules: GDScript = load("res://src/game/rules.gd")
 	for weapon: String in rules.WEAPONS:
 		var anim = anim_script.new()
@@ -527,8 +529,13 @@ func _combat(client, view: Node3D, hud: CanvasLayer, player: FakePlayer) -> void
 		anim.play_attack(weapon)
 		var windup: float = rules.WEAPONS[weapon].windup
 		anim.advance(windup)
-		var pose: Dictionary = anim.pose(0.0, 0.0, 0.0)
-		var impact: Vector3 = anim_script.strike_keys(weapon)[1][0]
-		_check((pose.ra as Vector3).is_equal_approx(impact), "impact à la fin de l'élan : %s" % weapon)
+		if not anim_script.is_ranged(weapon):
+			var pose: RefCounted = pose_script.new()
+			var motion: RefCounted = motion_script.new()
+			motion.fill(pose)
+			anim.advance(0.0)
+			anim.apply(pose, motion)
+			var hit: Array = anim_script.move_of(weapon).hit
+			_check((pose.hands[1] as Vector3).is_equal_approx(hit[0]), "impact à la fin de l'élan : %s" % weapon)
 		anim.advance(rules.RECOVERY + 0.001)
 		_check(anim.attack < 0.0, "retour en %.1f s : %s" % [rules.RECOVERY, weapon])
