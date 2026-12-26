@@ -281,6 +281,8 @@ Toujours en code, sur les silhouettes actuelles, pour le joueur comme pour les a
 
 ## 5. Bots (développeur-créatures)
 
+**Ruses** (`src/bots/tactics.gd`, tempéraments dans `tempers.gd` : `bold`, `sly`, `careful`) : un bot fuit vers une cachette ou derrière un mur, s'y soigne et s'y fait oublier ; rompt à un contre plusieurs ou sous les flèches ; guette parfois dans un buisson puis bondit ; prend par le dos ou en zigzag ; en équipe, encercle, vient aider et attend les siens. Frappé deux fois en fuyant, il fait face. Au plus une recherche d'abri par tic. Comparer avec et sans : `godot --headless --path . -s tools/bench_bots.gd -- --matches=6`.
+
 Chaque bot reçoit à sa création, avec `sim.rng`, un niveau `_skill` entre 0 et 1, qui place ses chances dans les fourchettes ci-dessous. Il est sans rapport avec les habitants de l'île.
 
 | Situation | Comportement |

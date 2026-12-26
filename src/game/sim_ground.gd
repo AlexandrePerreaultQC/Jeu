@@ -178,6 +178,20 @@ func in_cover(pos: Vector3, crouched: bool) -> bool:
 	return false
 
 
+## Cachettes d'un homme accroupi autour d'un point : x, z, rayon. Une cachette à cheval sur
+## deux cases peut revenir deux fois.
+func covers_near(pos: Vector2, reach: float) -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	for sort: String in COVERS:
+		var cells: Dictionary = _covers[sort]
+		for cx in range(floori((pos.x - reach) / COVER_HASH), floori((pos.x + reach) / COVER_HASH) + 1):
+			for cz in range(floori((pos.y - reach) / COVER_HASH), floori((pos.y + reach) / COVER_HASH) + 1):
+				for patch: Vector3 in cells.get(Vector2i(cx, cz), []):
+					if pos.distance_squared_to(Vector2(patch.x, patch.y)) <= reach * reach:
+						found.append(patch)
+	return found
+
+
 func _in(pos: Vector3, sort: String) -> bool:
 	var near: Variant = _covers[sort].get(
 			Vector2i(floori(pos.x / COVER_HASH), floori(pos.z / COVER_HASH)))

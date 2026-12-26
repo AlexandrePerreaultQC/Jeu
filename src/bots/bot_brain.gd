@@ -15,11 +15,12 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Teamwork := preload("res://src/bots/teamwork.gd")
 const ReviveRules := preload("res://src/game/revive_rules.gd")
 const Tracker := preload("res://src/bots/tracker.gd")
+const Tactics := preload("res://src/bots/tactics.gd")
 const LairRaid := preload("res://src/bots/lair_raid.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 
-enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW }
+enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW, HIDE }
 enum Move { NONE, DIRECT, PATH, FIELD, CLIMB }
 enum Defence { NONE, GUARD, ROLL, PARRY }
 
@@ -146,6 +147,7 @@ var mode := Mode.IDLE
 var team := Teamwork.new()  ## jeu d'équipe (inerte en solo)
 var tracker := Tracker.new() ## pistage
 var _obstacles := Obstacles.new() ## troncs et rochers de la partie (vide avant le premier pas)
+var tactics := Tactics.new() ## ruses : cachette, fuite, flanc, encerclement
 var raid := LairRaid.new()  ## expéditions contre les mini-boss
 
 var _reaction := 0.6
@@ -164,6 +166,7 @@ var _run := true
 
 var _enemy: Fighter = null
 var _enemy_seen := false
+var _told := false          ## ennemi connu par un coéquipier, sans le voir soi-même
 var _spotted := 0.0         ## instant où l'ennemi a été aperçu, au plus tôt à la fin de la trêve
 var _engaged := -1.0        ## instant où un humain est devenu frappable
 var _in_reach_at := 0.0     ## dernière fois qu'il l'était
@@ -242,6 +245,8 @@ func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
 	director = weakref(boss)
 	_charge_rng.seed = hash([sim.rng.seed, fighter.id])
 	raid.parties = boss.raids
+	tactics.setup(sim, fighter)
+	tactics.active = not boss.plain.has(fighter.id)
 	_reaction = sim.rng.randf_range(0.4, 0.9)
 	_error = deg_to_rad(sim.rng.randf_range(3.0, 7.0))
 	_strafe = 1.0 if sim.rng.randf() < 0.5 else -1.0
@@ -254,7 +259,7 @@ func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
 
 
 func in_combat() -> bool:
-	return mode == Mode.FIGHT or mode == Mode.FLEE
+	return mode == Mode.FIGHT or mode == Mode.FLEE or (mode == Mode.HIDE and _enemy != null)
 
 
 # --- Gestes demandés par teamwork.gd ----------------------------------------
@@ -295,6 +300,11 @@ func walk_field(target: Vector2, run: bool) -> void:
 	mode = Mode.FOLLOW
 	_run = run
 	_field(target)
+
+
+## Il voit lui-même l'ennemi contre qui il se bat : ses coéquipiers peuvent venir l'aider.
+func sees_foe() -> bool:
+	return _enemy != null and not _told and in_combat()
 
 
 ## Marche vers une trace (tracker.gd). Faux s'il n'y a pas de chemin court.
@@ -675,7 +685,7 @@ func think(sim: MatchSim, nav: NavGrid) -> void:
 ## À terre pour se battre, se soigner et ramasser.
 func _wants_down() -> bool:
 	match mode:
-		Mode.HEAL:
+		Mode.HEAL, Mode.HIDE:
 			return true
 		Mode.FIGHT:
 			return _enemy != null and _flat(f.pos).distance_to(_flat(_enemy.pos)) < FIGHT_DISMOUNT \
@@ -690,6 +700,8 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	_goal_y = NAN
 	_shed_instrument()
 	team.update(sim, f)
+	var boss: RefCounted = director.get_ref()
+	tactics.update(sim, boss.brains)
 	if sim.revival.active.has(f.id) and not _pressed(pos):
 		mode = Mode.HEAL # immobile jusqu'au bout du rituel
 		_enemy = null
@@ -702,6 +714,7 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	var gap := pos.distance_to(_flat(_enemy.pos)) if _enemy != null else INF
 	if _enemy != null:
 		_last_threat = _flat(_enemy.pos)
+		tactics.saw_threat(sim)
 		if nav.decks.raised(_enemy.pos):
 			_high_at = _enemy.pos
 			_high_time = sim.time
@@ -722,10 +735,13 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 
 	# 2. Soin et fuite.
 	if f.heal_left > 0.0 and gap >= SAFE_GAP:
+		tactics.low = sim.ground.in_cover(f.pos, true)
 		mode = Mode.HEAL
 		_move = Move.NONE
 		return
 	if f.hp < HEAL_UNDER and Rules.bag_count(f.supplies) > 0 and gap >= SAFE_GAP:
+		if tactics.heal_in_cover(sim, self, nav, pos, _last_threat, safe):
+			return
 		mode = Mode.HEAL
 		_move = Move.NONE
 		f.intent.heal = true
@@ -733,9 +749,10 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	# Fuir sous 25 PV avec un soin ; en début de partie, rompre le combat plus
 	# tôt, même sans bandage.
 	var early := sim.gate_time < 0.0 and sim.time < BOLD_AFTER
-	if _enemy != null and ((Rules.bag_count(f.supplies) > 0 and (f.hp < FLEE_UNDER
-			or (f.hp < HEAL_UNDER and sim.time < _flee_until)))
-			or (early and f.hp < EARLY_FLEE)):
+	if _enemy != null and not tactics.at_bay(sim) and ((Rules.bag_count(f.supplies) > 0
+			and (f.hp < FLEE_UNDER or (f.hp < HEAL_UNDER and sim.time < _flee_until)))
+			or (early and f.hp < EARLY_FLEE)
+			or tactics.wants_out(sim, self, nav, pos, gap, _enemy, safe)):
 		_flee(sim, nav, pos, _flat(_enemy.pos))
 		return
 
@@ -748,7 +765,14 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 
 	# 3. Le combat.
 	if _enemy != null and sim.time >= sim.truce - 1.0 and not team.strayed(sim, f):
+		if tactics.lie_in_wait(sim, self, nav, pos, gap, _enemy, safe) \
+				or tactics.wait_for_mates(sim, self, nav, pos, gap, _enemy):
+			return
 		_fight(sim, nav, pos, gap)
+		return
+
+	# Échappé, encore mal en point : il se fait oublier.
+	if _enemy == null and tactics.lie_low(sim, self, nav, pos, _last_threat, safe):
 		return
 
 	# Touché sans voir le tireur : on va voir de son côté.
@@ -986,6 +1010,7 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 			score *= 0.6
 		if sim.revival.active.has(other.id):
 			score *= 0.5
+		score *= tactics.favours(other)
 		if score >= best or _ignored.get(-other.id, 0.0) > sim.time or _gave_up(sim, other):
 			continue
 		var gap := pos.distance_to(_flat(other.pos))
@@ -1002,6 +1027,14 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 	if help != null and _ignored.get(-help.id, 0.0) <= sim.time and not _gave_up(sim, help) \
 			and not _overlooks(sim, help, pos.distance_to(_flat(help.pos))):
 		found = help
+	var told := false
+	if found == null and sim.time >= sim.truce and _armed():
+		help = tactics.called(pos)
+		if help != null and team.accepts(f, help) and _ignored.get(-help.id, 0.0) <= sim.time \
+				and not _gave_up(sim, help):
+			found = help
+			told = true
+	_told = told
 	if found != _enemy:
 		_enemy = found
 		_spotted = maxf(sim.time, sim.truce)
@@ -1044,7 +1077,7 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 	var far := 7.0 if f.active_slot == ranged else 9.0
 	var lair_boss: bool = _enemy.kind != "" and _enemy.stats.has("moves")
 	if ranged >= 0 and f.arrows > 0 and (melee < 0 or f.weapons[melee] == ""
-			or (gap > far and sim.time >= _melee_until and not lair_boss)):
+			or (gap > far and sim.time >= _melee_until and not lair_boss and not tactics.pouncing(sim))):
 		slot = ranged
 	elif melee >= 0:
 		slot = melee
@@ -1114,6 +1147,9 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 			_step(sim, nav, pos, [side, -side])
 			return
 		_move = Move.NONE
+		return
+	var way := tactics.way_in(sim, nav, pos, target, gap, _enemy, _skill)
+	if way != target and _approach(nav, pos, way):
 		return
 	if not _approach(nav, pos, team.around(sim, f, nav, target)):
 		# Impossible à atteindre : on l'oublie un moment.
@@ -1243,6 +1279,8 @@ func _flee(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> void:
 		if to.length() > Teamwork.FLEE_LEASH and to.normalized().dot(away) > Teamwork.FLEE_THROUGH \
 				and _approach(nav, pos, pos + to):
 			return
+	if tactics.retreat(sim, self, nav, pos, threat):
+		return
 	for turn: float in [0.0, 0.6, -0.6, 1.3, -1.3, 2.0, -2.0]:
 		var target := pos + away.rotated(turn * _strafe) * 14.0
 		if target.length() < float(sim.mist.radius) and nav.straight_clear(pos, target):
@@ -1727,7 +1765,8 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	if to.length() > 0.05:
 		dir = to.normalized() * minf(1.0, to.length() / maxf(pace, 0.01))
 	intent.move_dir = Vector3(dir.x, 0, dir.y)
-	intent.crouch = mode == Mode.FOLLOW and team.crouches(f)
+	intent.crouch = (mode == Mode.FOLLOW and team.crouches(f)) \
+			or (tactics.low and (mode == Mode.HIDE or mode == Mode.HEAL))
 	intent.run = sprint and not intent.crouch
 	intent.attack = false
 	intent.hold = sim.time < _charge_until
@@ -1737,10 +1776,12 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 		_winded = false
 	# En fuite, on tourne le dos : reculer face à l'ennemi serait trop lent.
 	var turned := mode == Mode.FLEE and _enemy != null and pos.distance_to(_flat(_enemy.pos)) > 3.0
-	if _enemy != null and _enemy.alive and mode != Mode.HEAL and not turned:
+	if _enemy != null and _enemy.alive and mode != Mode.HEAL and mode != Mode.HIDE and not turned:
 		_shoot(sim, dt)
 	else:
 		intent.lower = f.draw >= 0.0
+		if mode == Mode.HIDE and _move == Move.NONE and _enemy != null: # il guette
+			intent.aim = Vector3(_enemy.pos.x - pos.x, 0, _enemy.pos.z - pos.y).normalized()
 		if dir != Vector2.ZERO:
 			intent.aim = Vector3(dir.x, 0, dir.y).normalized()
 	_face_charge(sim, nav)
@@ -1867,6 +1908,8 @@ func _maybe_charge(sim: MatchSim, weapon: String) -> void:
 		var chance := lerpf(CHARGE_CHANCE_WEAK, CHARGE_CHANCE_SKILLED, _skill)
 		if _enemy.guard or _enemy.stagger_left > 0.0 or _enemy.heal_left > 0.0:
 			chance *= 2.0
+		if tactics.pouncing(sim):
+			chance = maxf(chance, Tactics.POUNCE_CHARGE)
 		_charge_until = -1.0
 		if f.stamina >= Rules.WEAPONS[weapon].cost * Rules.CHARGE.cost + Rules.ROLL_COST \
 				and _charge_rng.randf() < chance:

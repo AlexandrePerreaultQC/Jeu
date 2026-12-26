@@ -53,6 +53,7 @@ func _run() -> void:
 	_check_rails()
 	_check_field_loop()
 	_check_judgement(first)
+	_check_tactics(first)
 	_check_deep_water()
 	for s in seeds.slice(0, matches):
 		_check_match(s, IslandGenerator.generate(s))
@@ -440,6 +441,38 @@ func _check_judgement(data: IslandData) -> void:
 	foe.heal_left = 2.0
 	if not brain._spends(sim, "sword"):
 		_fail("le soin adverse n'est pas saisi")
+
+
+## Les ruses (src/bots/tactics.gd) : faire face quand on est rattrapé, rompre contre plusieurs,
+## se cacher, et rien de tout cela pour un bot sans ruse.
+func _check_tactics(data: IslandData) -> void:
+	var arena := _arena(data, 1, 0, 3.0)
+	var sim: MatchSim = arena.sim
+	var nav: NavGrid = arena.director.nav
+	arena.director.update()
+	var f := sim.fighters[0]
+	var foe := sim.fighters[1]
+	var brain: BotBrain = arena.director.brains[f.id]
+	var pos := Vector2(f.pos.x, f.pos.z)
+	brain.tactics.on_hurt(sim, foe.id, true)
+	brain.tactics.on_hurt(sim, foe.id, true)
+	if not brain.tactics.at_bay(sim):
+		_fail("frappé deux fois en fuyant, il ne fait pas face")
+	# Deux assaillants et peu de vie : il rompt.
+	sim.fighters[2].alive = true
+	sim.fighters[2].pos = f.pos
+	f.hp = 20.0
+	brain.tactics.on_hurt(sim, 3, false)
+	if not brain.tactics.wants_out(sim, brain, nav, pos, 3.0, foe, 1000.0):
+		_fail("à un contre deux et presque mort, il ne rompt pas")
+	var patch: Vector3 = Vector3(data.bushes[0].pos)
+	if sim.ground.covers_near(Vector2(patch.x, patch.z), 1.0).is_empty():
+		_fail("aucune cachette trouvée sur un buisson")
+	brain.tactics.active = false
+	if brain.tactics.wants_out(sim, brain, nav, pos, 3.0, foe, 1000.0) \
+			or brain.tactics.way_in(sim, nav, pos, Vector2(foe.pos.x, foe.pos.z), 3.0, foe, 1.0) \
+					!= Vector2(foe.pos.x, foe.pos.z):
+		_fail("un bot sans ruse ruse quand même")
 
 
 ## À la nage, un cheval à portée ne se monte pas : le bot restait à côté.
