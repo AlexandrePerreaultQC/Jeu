@@ -118,11 +118,54 @@ func _test_wake() -> void:
 		_put(f, boss, 200.0)
 		_run_for(30.0)
 		_check(not boss.boss.has("asleep") and not boss.boss.has("risen"), "%s : rendormi" % kind)
+	_test_absent_stays_absent()
+	_test_archers_wait()
 	var troll := _arena("troll")
 	_put(_server.sim.fighters[0], troll, 40.0)
 	troll.last_hurt_by = _server.sim.fighters[0].id
 	_run_for(0.2)
 	_check(not troll.boss.has("asleep"), "frappé, le troll dort encore")
+
+
+## Une bête qui passe sur un boss absent ne le pousse pas et ne le fait pas paraître ; réveillé,
+## il n'est rangé qu'une fois.
+func _test_absent_stays_absent() -> void:
+	var boss := _arena("cursed_knight")
+	var sim := _server.sim
+	_put(sim.fighters[0], boss, 60.0)
+	var beast: Creature
+	for c in sim.population.list:
+		if not c.alive and not c.stats.has("moves") and c.kind != "":
+			beast = c
+			break
+	beast.alive = true
+	beast.span_ticks = 1
+	var at := boss.pos
+	for k in 20:
+		beast.pos = boss.pos + Vector3(0.6, 0.0, 0.0)
+		sim.population._enter(beast)
+		_run_for(Rules.TICK)
+		sim.population._cells.get(beast.cell, []).erase(beast)
+	_check(boss.pos.distance_to(at) < 0.01, "boss absent poussé par une bête")
+	_check(not sim.population.near(boss.pos, 5.0).has(boss), "boss absent devenu touchable")
+	boss.last_hurt_by = sim.fighters[0].id
+	_run_for(0.2)
+	_check(sim.population.near(boss.pos, 5.0).count(boss) == 1, "boss réveillé rangé deux fois")
+
+
+## Les bots ne visent pas un boss absent : ils vont d'abord sur son repaire.
+func _test_archers_wait() -> void:
+	var boss := _arena("cursed_knight")
+	var sim := _server.sim
+	var f: Fighter = sim.fighters[0]
+	_put(f, boss, 20.0)
+	f.hp = 100.0
+	var raid := LairRaid.new()
+	raid.parties = {boss.id: {f.id: true}}
+	raid._boss = boss
+	raid._arrived = sim.time - LairRaid.RALLY_SECONDS - 1.0
+	_check(raid.quarry(sim, f) == null, "les bots visent un boss absent")
+	_check(raid._ready_for(sim, f) == boss, "les bots n'avancent pas sur le repaire")
 
 
 ## Chaque boss a au moins dix attaques qui blessent et qu'il lance de lui-même, et toute
@@ -310,6 +353,9 @@ func _test_bot_dodges(kind: String) -> void:
 	f.armor = 3
 	f.shield = 2
 	_put(f, boss, 4.0)
+	# L'esquive se juge en plein combat : le réveil a son propre test.
+	boss.boss.erase("asleep")
+	sim.population.show(boss)
 	var warned := 0
 	var caught := 0
 	var due: Array = []

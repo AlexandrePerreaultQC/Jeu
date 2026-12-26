@@ -418,10 +418,14 @@ func _enter(c: Creature) -> void:
 
 ## Absent (boss_wake.gd) : personne ne le voit ni ne le touche, jusqu'à « show ».
 func hide(c: Creature) -> void:
+	c.unseen = true
 	_cells.get(c.cell, []).erase(c)
 
 
 func show(c: Creature) -> void:
+	if not c.unseen:
+		return
+	c.unseen = false
 	_enter(c)
 
 
@@ -435,7 +439,7 @@ func relocate(c: Creature, p: Vector2) -> void:
 
 ## À appeler après tout déplacement.
 func moved(c: Creature) -> void:
-	if _key(c.pos) != c.cell:
+	if not c.unseen and _key(c.pos) != c.cell:
 		_cells[c.cell].erase(c)
 		_enter(c)
 

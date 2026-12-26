@@ -917,7 +917,7 @@ func _separate_creatures(turns: Array[Fighter]) -> void:
 			living.append(f)
 			spots.append(Vector2(f.pos.x, f.pos.z))
 	for c in turns:
-		if c.kind == "":
+		if c.kind == "" or c.unseen: # un absent ne cède la place à personne
 			continue
 		var at := Vector2(c.pos.x, c.pos.z)
 		var near: Array[Fighter] = []
