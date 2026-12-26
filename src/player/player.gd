@@ -4,7 +4,8 @@ extends CharacterBody3D
 ## le joueur local, les bots et le réseau l'écriront de la même façon.
 
 const IslandData := preload("res://src/world/island_data.gd")
-const CombatAnim := preload("res://src/view/combat_anim.gd")
+const BodyMotion := preload("res://src/view/body_motion.gd")
+const BodyPose := preload("res://src/view/body_pose.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
@@ -58,8 +59,6 @@ var move_dir := Vector3.ZERO ## direction voulue dans le monde, longueur <= 1
 var wants_jump := false
 var wants_run := false
 var wants_descend := false   ## vol libre seulement
-var _gait := 0.0             ## allure affichée, qui rejoint la vitesse sans à-coup
-var _air_k := 0.0            ## pose de saut, de 0 à 1
 var wants_attack := false    ## maintenu
 var wants_block := false     ## maintenu
 var wants_crouch := false    ## bascule ; courir ou sauter relève
@@ -94,17 +93,9 @@ var _arm: SpringArm3D
 var _camera: Camera3D
 var _model: BodyRig
 var _badge: MeshInstance3D     ## mon blason, cousu sur le sac
-var _legs: Array[Node3D] = []
-var _knees: Array[Node3D] = []
-var _arms: Array[Node3D] = []
-var _phase := 0.0
-var _breath := 0.0
-var _land_left := 0.0    ## réception en cours, en secondes
-var _fall := 0.0         ## vitesse de chute avant de toucher le sol
-var body_dip := 0.0          ## affaissement du corps (course, réception), pour l'affichage
-var stride := 0.0            ## foulée, de -1 à 1, pour les poses d'arme
-var _hand: Node3D
-var _shield: Node3D
+var motion := BodyMotion.new() ## ma démarche, reprise par match_view.gd
+var _pose := BodyPose.new()
+var _last_heading := 0.0
 var _distance := 5.0     ## recul choisi à la molette
 var online_camera := false ## partie en réseau : caméra bornée (Rules.ONLINE_CAMERA_*)
 var _aim_blend := 0.0
@@ -246,7 +237,7 @@ func _target_distance(from: Vector3, origin: Vector3, dir: Vector3) -> float:
 
 ## Main droite : l'arme y est accrochée par l'affichage.
 func hand_anchor() -> Node3D:
-	return _hand
+	return _model.hand
 
 
 ## Modèle entier : l'affichage y pose les animations de combat.
@@ -254,9 +245,9 @@ func body() -> Node3D:
 	return _model
 
 
-## Avant-bras gauche : le bouclier y est accroché par l'affichage.
+## Buste : le bouclier y est accroché par l'affichage, qui le tient à l'avant-bras.
 func shield_anchor() -> Node3D:
-	return _shield
+	return _model.chest
 
 
 ## Traverse tout, pour suivre un allié une fois mort.
@@ -520,7 +511,7 @@ func _update_crouch(delta: float) -> void:
 		crouching = combat.windup <= 0.0 and combat.stagger <= 0.0 and combat.roll_left <= 0.0 \
 				and combat.get("draw", -1.0) < 0.0
 	crouch_blend = 0.0 if not ride.is_empty() else move_toward(crouch_blend,
-			1.0 if crouching else 0.0, delta / CombatAnim.CROUCH_BLEND)
+			1.0 if crouching else 0.0, delta / BodyMotion.CROUCH_BLEND)
 
 
 # --- Visée -------------------------------------------------------------------
@@ -693,7 +684,6 @@ func _animate(delta: float) -> void:
 	if speed > 0.3 and _roll_left <= 0.0:
 		heading = lerp_angle(heading, atan2(-velocity.x, -velocity.z), minf(delta * 12.0, 1.0))
 		_model.rotation.y = heading
-		_phase += delta * (4.0 + speed * 1.1)
 	var swinging: bool = not combat.is_empty() and combat.windup > 0.0
 	# À reculons, on reste tourné vers ce qu'on regarde.
 	var backing: bool = _yaw != null and speed > 0.3 and Vector2(velocity.x, velocity.z).normalized().dot(
@@ -703,7 +693,7 @@ func _animate(delta: float) -> void:
 			and _roll_left <= 0.0:
 		# Demi-tour rapide mais continu, sans saut de pose.
 		heading = rotate_toward(heading, heading + angle_difference(heading, _yaw.rotation.y),
-				delta * float(CombatAnim.GAIT.turn_speed))
+				delta * BodyMotion.TURN_SPEED)
 		_model.rotation.y = heading
 	aim_pitch = 0.0
 	if (aiming or drawing) and _camera != null and _roll_left <= 0.0: # regarde la cible, pas l'axe de la caméra
@@ -711,50 +701,23 @@ func _animate(delta: float) -> void:
 		heading = atan2(-aim.x, -aim.z)
 		_model.rotation.y = heading
 		aim_pitch = asin(clampf(aim.y, -1.0, 1.0))
-	_gait = move_toward(_gait, speed, delta * float(CombatAnim.GAIT.pickup))
-	_air_k = move_toward(_air_k, 0.0 if is_on_floor() or flying or swimming or not ride.is_empty() else 1.0,
-			delta / float(CombatAnim.GAIT.air_blend))
-	var swing := sin(_phase) * clampf(_gait / RUN_SPEED, 0.0, 1.0) * 1.0
-	if flying:
-		swing = 0.0
-	stride = swing if ride.is_empty() else 0.0
-	var saddle_twist := wrapf(ride_heading - _model.rotation.y, -PI, PI)
-	for i in 2:
-		var side := 1.0 if i == 0 else -1.0
-		Riding.pose_leg(_legs[i], i, false)
-		if swimming:
-			# Brasse : bras devant, jambes qui battent.
-			_arms[i].rotation.x = 1.9 + sin(_phase + i * PI) * 0.8
-			_legs[i].rotation.x = -0.4 + sin(_phase * 1.6 + i * PI) * 0.3
-		elif not ride.is_empty(): # à califourchon
-			_arms[i].rotation.x = 0.5
-			Riding.pose_leg(_legs[i], i, true, saddle_twist)
-		else:
-			_arms[i].rotation.x = lerpf(-swing * side * 0.8, 0.5, _air_k)
-			_legs[i].rotation.x = lerpf(CombatAnim.crouch_leg(i, swing * side, crouch_blend), 0.35 * side, _air_k)
-		_knees[i].rotation.x = CombatAnim.crouch_knee(i, crouch_blend)
-	_animate_body(delta, _gait)
+	_move_body(delta)
 
 
-## Genoux à la course, réception et souffle ; match_view baisse le corps (body_dip).
-func _animate_body(delta: float, speed: float) -> void:
-	var grounded := is_on_floor() and ride.is_empty() and not swimming and not flying
-	var run := clampf(speed / RUN_SPEED, 0.0, 1.0) if grounded and speed > 0.3 else 0.0
-	if grounded and _fall > float(CombatAnim.GAIT.land_fall):
-		_land_left = CombatAnim.GAIT.land_seconds
-	_fall = 0.0 if grounded or swimming or flying else -velocity.y
-	_land_left = maxf(_land_left - delta, 0.0) if grounded else 0.0
-	var land := CombatAnim.landing(_land_left)
-	_breath += delta * float(CombatAnim.GAIT.breath_speed)
-	var air := sin(_breath) * (1.0 - minf(run * 3.0, 1.0))
-	for i in 2:
-		var side := 1.0 if i == 0 else -1.0
-		var bend := CombatAnim.stride_knee(_phase, side, run * (1.0 - crouch_blend))
-		bend = lerpf(bend, -float(CombatAnim.GAIT.air_knee), _air_k)
-		_knees[i].rotation.x += bend - float(CombatAnim.GAIT.land_knee) * land
-		_legs[i].rotation.x += float(CombatAnim.GAIT.land_knee) * 0.5 * land
-		_arms[i].position.y = Body.SHOULDER.y + float(CombatAnim.GAIT.breath_rise) * air
-	body_dip = CombatAnim.stride_dip(_phase, run) + float(CombatAnim.GAIT.land_dip) * land
+## La marche, le souffle, le saut (body_motion.gd). match_view.gd reprend « motion » pour y
+## ajouter l'arme et les coups.
+func _move_body(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var afoot := ride.is_empty() and not swimming and not flying
+	var turn := angle_difference(_last_heading, _model.rotation.y) / delta
+	_last_heading = _model.rotation.y
+	motion.advance(delta, {"velocity": Vector3.ZERO if flying else Basis(Vector3.UP, -_model.rotation.y) * velocity,
+			"turn": turn, "crouched": crouching, "airborne": afoot and not is_on_floor(), "fall": -velocity.y,
+			"swimming": swimming, "mounted": not ride.is_empty(),
+			"saddle_twist": wrapf(ride_heading - _model.rotation.y, -PI, PI)})
+	motion.fill(_pose)
+	_model.pose(_pose)
 
 
 ## Ma tenue et mon blason (cosmetics.gd) ; à appeler après add_child.
@@ -778,13 +741,6 @@ func _build_model() -> void:
 	_model.dress(Body.outfit_colors(Cosmetics.OUTFITS[Cosmetics.default_look().outfit]))
 	_badge = MeshInstance3D.new()
 	_model.torso.add_child(_badge)
-	_arms = _model.arms
-	_legs = _model.legs
-	_knees = _model.knees
-	_hand = _model.hand
-	_shield = Node3D.new()
-	_shield.position = Vector3(0, -0.45, 0)
-	_arms[0].add_child(_shield)
 
 
 func _build_camera() -> void:

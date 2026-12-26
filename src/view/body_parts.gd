@@ -8,12 +8,18 @@ const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BodyShader := preload("res://shaders/body.gdshader")
 const FOLDER := "res://assets/decor/corps/%s.res"
 
-## Articulations, dans le repère du modèle : épaule et hanche droites, genou sous la hanche,
-## poignée de l'arme sous l'épaule.
+## Articulations, dans le repère du modèle : épaule et hanche droites, taille, nuque ; puis coude
+## et poignée de l'arme sous l'épaule, genou sous la hanche, cheville sous le genou.
 const SHOULDER := Vector3(0.305, 1.375, 0.0)
 const HIP := Vector3(0.115, 0.82, 0.0)
 const KNEE := Vector3(0.0, -0.41, 0.0)
 const HAND := Vector3(0.0, -0.53, -0.03)
+const ELBOW := Vector3(0.0, -0.265, 0.0)
+const ANKLE := Vector3(0.0, -0.335, 0.0)
+const ANKLE_HEIGHT := 0.077 ## de la semelle à la cheville
+const WAIST := Vector3(0.0, 0.93, 0.0)
+const NECK := Vector3(0.0, 1.47, 0.01)
+const LOWER := "_bas" ## fin du nom des bas de vêtement, qui suivent le bassin (graver.gd)
 
 ## Zones teintées, dans l'ordre des numéros de graver.gd (0 et 7 : couleurs peintes).
 const TINTS: Array[String] = ["", "tunic", "trim", "cloth", "hood", "skin", "hair", ""]
@@ -27,6 +33,10 @@ static var _cache := {}
 
 static func piece(name: String) -> ArrayMesh:
 	return load(FOLDER % name) if name != "" else null
+
+
+static func has_piece(name: String) -> bool:
+	return ResourceLoader.exists(FOLDER % name)
 
 
 ## La matière d'une tenue. colors : clés de BASE (les autres gardent leur valeur) ; pattern :
@@ -104,6 +114,7 @@ static func _motif(pattern: String) -> ImageTexture:
 ## L'équipement porté : pièces par niveau (0 : aucune). Ajouter un niveau = une colonne.
 const ARMOR := {
 	"torso": ["", "armure_1", "armure_2", "armure_3"],
+	"waist": ["", "", "armure_2_bas", "armure_3_bas"],
 	"head": ["", "casque_1", "casque_2", "casque_3"],
 	"arm": ["", "", "canon_2", "canon_3"],
 	"shin": ["", "", "", "jambiere_3"],
@@ -115,5 +126,7 @@ static func armor(part: String, level: int) -> ArrayMesh:
 	return piece(ARMOR[part][clampi(level, 0, 3)])
 
 
-static func boot(level: int) -> ArrayMesh:
-	return piece(BOOTS[clampi(level, 0, 3)])
+## foot : le pied au lieu de la tige.
+static func boot(level: int, foot := false) -> ArrayMesh:
+	var name := BOOTS[clampi(level, 0, 3)]
+	return piece("pied_" + name if foot and name != "" else name)

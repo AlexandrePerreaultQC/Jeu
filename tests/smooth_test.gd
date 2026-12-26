@@ -7,6 +7,8 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 const Player := preload("res://src/player/player.gd")
 const Smooth := preload("res://src/view/smooth.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
+const BodyMotion := preload("res://src/view/body_motion.gd")
+const BodyPose := preload("res://src/view/body_pose.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
@@ -89,14 +91,23 @@ func _contact() -> void:
 		anim.play_attack(weapon)
 		anim.close_in(stats.range, length)
 		anim.advance(stats.windup)
-		var pose := anim.pose(0.0, 0.0, 0.0)
-		var short: float = float(stats.range) - float(CombatAnim.CONTACT.body) - (float(pose.step) - tip.z)
+		_pose(anim)
+		var short: float = float(stats.range) - float(CombatAnim.CONTACT.body) - (anim.advanced - tip.z)
 		_check(short < 0.05, "%s : la pointe s'arrête à %.2f m de la cible" % [weapon, short])
 		anim.advance(Rules.RECOVERY + 0.01)
-		_check(float(anim.pose(0.0, 0.0, 0.0).step) < 0.001, "%s : le pas reste après le coup" % weapon)
+		_pose(anim)
+		_check(anim.advanced < 0.001, "%s : le pas reste après le coup" % weapon)
 		anim.play_attack(weapon)
 		anim.close_in(0.8, length)
 		_check(anim.step == 0.0, "%s : un pas de trop de près" % weapon)
+
+
+## Le combat posé par-dessus un corps immobile, comme à l'écran.
+func _pose(anim: CombatAnim) -> void:
+	var motion := BodyMotion.new()
+	var pose := BodyPose.new()
+	motion.fill(pose)
+	anim.apply(pose, motion)
 
 
 ## Le choix se garde, à côté de l'affichage et des ombres, sans les effacer.

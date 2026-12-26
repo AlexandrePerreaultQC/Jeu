@@ -5,8 +5,9 @@ extends "res://src/view/resident_view.gd"
 ## tunic, hat (« none », « rag », « pot », « bones »).
 
 const ATLAS := "gobelins"
-## Ses bras sont plus longs : la poignée, sous l'épaule.
-const GRIP := Vector3(0.0, -0.61, -0.02)
+## Ses bras sont plus longs : le coude sous l'épaule, la poignée sous le coude.
+const ELBOW := Vector3(0.0, -0.28, 0.0)
+const GRIP := Vector3(0.0, -0.33, -0.02)
 ## Coiffures du catalogue ; « extras » : ce qui vient avec, sur le buste (le chef).
 const HEADGEAR := {
 	"none": {"hat": "gobelin_crete", "extras": []},
@@ -25,7 +26,8 @@ func _kit() -> Dictionary:
 	if _quiver:
 		extras.append("carquois")
 	return {"torso": "gobelin_torse", "torso_armored": "gobelin_torse", "head": "gobelin_tete",
-			"head_armored": "gobelin_tete", "hat": worn.hat, "extras": extras, "atlas": ATLAS, "hand": GRIP}
+			"head_armored": "gobelin_tete", "hat": worn.hat, "extras": extras, "atlas": ATLAS,
+			"elbow": ELBOW, "hand": GRIP, "left_fist": false}
 
 
 func _build() -> void:

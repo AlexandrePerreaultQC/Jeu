@@ -13,6 +13,9 @@ const CreaturesView := preload("res://src/view/creatures_view.gd")
 const BellView := preload("res://src/view/bell_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
+const Body := preload("res://src/view/body_parts.gd")
+const BodyMotion := preload("res://src/view/body_motion.gd")
+const BodyPose := preload("res://src/view/body_pose.gd")
 const TracksView := preload("res://src/view/tracks_view.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
 const SpeechView := preload("res://src/view/speech_view.gd")
@@ -49,6 +52,7 @@ var _worn := Vector2i(-1, -1) ## armure et bottes sur mon corps
 var _mine := Cosmetics.default_look() ## mon apparence
 var _swoosh: MeshInstance3D
 var _anim := CombatAnim.new()
+var _pose := BodyPose.new()
 var _shield: MeshInstance3D
 var _shield_level := 0
 var _back: MeshInstance3D
@@ -453,15 +457,13 @@ func _free_arrow(id: int) -> void:
 
 func _update_crown() -> void:
 	var wears: bool = _client.me.alive and _client.me.get("crown", false)
-	if wears and _crown == null:
+	if wears and _crown == null and _player.has_method("body"):
 		_crown = CrownView.new()
 		_crown.size = CrownView.OWN_SIZE
-		add_child(_crown)
+		_crown.position = Vector3.UP * CrownView.OWN_HEIGHT - Body.NECK
+		_player.body().neck.add_child(_crown) # elle suit la tête
 	if _crown != null:
 		_crown.visible = wears
-		var body: Node3D = _player.body() if _player.has_method("body") else null
-		_crown.global_position = _player.get_global_transform_interpolated().origin + Vector3.UP * (CrownView.OWN_HEIGHT
-				+ (body.position.y if body != null else 0.0))
 
 
 ## L'arme est accrochée à la main du joueur et le bouclier à son avant-bras ; player.gd
@@ -515,27 +517,17 @@ func _update_player(delta: float) -> void:
 		_worn = worn
 		_player.wear(worn.x, worn.y)
 
-	var arm := anchor.get_parent() as Node3D
-	var shield_hold: Node3D = _player.shield_anchor() if _player.has_method("shield_anchor") else null
-	var other := shield_hold.get_parent() as Node3D if shield_hold != null else null
-	# Au repos, l'arme est dressée : sinon le corps la cache à la caméra.
-	var held := Vector2(arm.rotation.x, 0.0)
-	if _anim.shown != "fists":
-		held = CombatAnim.carry(_anim.shown, arm.rotation.x)
-	var stride: Variant = _player.get("stride")
-	var blend: Variant = _player.get("crouch_blend")
-	_anim.stride = 0.0 if stride == null else float(stride)
-	_anim.crouch = 0.0 if blend == null else float(blend)
-	_anim.mounted = _saddle() > 0.0
-	var pose := _anim.pose(other.rotation.x if other != null else 0.0, held.x, held.y)
-	arm.rotation = pose.ra
-	if other != null:
-		other.rotation = pose.la
-	_held.basis = CombatAnim.hand_basis(pose, arm.basis, _anim.shown)
-	_fist.basis = _held.basis * CombatAnim.fist_basis(_anim.shown)
-	_update_shield(shield_hold, pose)
-	_update_body(pose)
+	# La démarche vient de player.gd ; l'arme, les coups et la garde se posent dessus.
+	var motion: BodyMotion = _player.get("motion")
+	if motion == null:
+		motion = BodyMotion.new()
+	motion.want_ready = _anim.on_guard()
 	_update_kick(delta)
+	motion.fill(_pose)
+	_anim.apply(_pose, motion)
+	_player.body().pose(_pose)
+	_update_shield(_player.shield_anchor() if _player.has_method("shield_anchor") else null)
+	_update_body()
 	_update_lute()
 	_update_horse(me.get("mount", ""))
 	_update_extras()
@@ -543,7 +535,7 @@ func _update_player(delta: float) -> void:
 	var trail := _anim.swoosh()
 	_swoosh.visible = trail.visible
 	if trail.visible:
-		_swoosh.mesh = FighterView.trail_mesh(_anim.attack_weapon, trail.frame)
+		_swoosh.mesh = FighterView.trail_mesh(_anim.attack_weapon, trail.frame, _anim.variant)
 		_swoosh.global_position = _player.get_global_transform_interpolated().origin + Vector3.UP * _saddle() \
 				+ Vector3.FORWARD.rotated(Vector3.UP, _player_yaw()) * _anim.advanced
 		_swoosh.rotation.y = _player_yaw() + _anim.bend
@@ -577,7 +569,7 @@ func _update_horse(kind: String) -> void:
 		_horse.lead(_player.ride_heading, Vector2(velocity.x, velocity.z).length())
 
 
-func _update_shield(hold: Node3D, pose: Dictionary) -> void:
+func _update_shield(hold: Node3D) -> void:
 	if hold == null:
 		return
 	if not is_instance_valid(_shield):
@@ -592,13 +584,12 @@ func _update_shield(hold: Node3D, pose: Dictionary) -> void:
 		_shield.mesh = LootView.shield_mesh(_anim.shield)
 	_shield_level = _anim.shield
 	_shield.visible = _shield_level > 0
-	var parent := (hold.get_parent() as Node3D).transform * hold.transform
-	_shield.transform = parent.affine_inverse() * (pose.shield as Transform3D)
+	_shield.transform = _anim.shield_transform(_player.body())
 
 
 ## Arme rangée au dos et flèche encochée.
 func _update_extras() -> void:
-	var body: Node3D = _player.body() if _player.has_method("body") else null
+	var body: Node3D = _player.body().chest if _player.has_method("body") else null
 	if body == null:
 		return
 	if not is_instance_valid(_back):
@@ -622,7 +613,7 @@ func _update_extras() -> void:
 
 ## Pendant qu'on joue, l'instrument quitte la main et se tient en travers du ventre.
 func _update_lute() -> void:
-	var body: Node3D = _player.body() if _player.has_method("body") else null
+	var body: Node3D = _player.body().chest if _player.has_method("body") else null
 	if body == null:
 		return
 	if not is_instance_valid(_lute):
@@ -631,7 +622,6 @@ func _update_lute() -> void:
 	var playing := _anim.playing_now()
 	_lute.visible = playing
 	_held.visible = not playing
-	_fist.visible = not playing
 	if playing:
 		_lute.mesh = LootView.weapon_mesh(_anim.shown)
 		_lute.transform = _anim.lute_transform()
@@ -643,51 +633,32 @@ func _hide_extras() -> void:
 		_nock.visible = false
 
 
-## Buste penché et roulade. L'orientation (rotation.y) reste à player.gd.
-func _update_body(pose: Dictionary) -> void:
+## Roulade, selle et pas vers la cible ; l'orientation (rotation.y) reste à player.gd.
+func _update_body() -> void:
 	var body: Node3D = _player.body() if _player.has_method("body") else null
 	if body == null:
 		return
 	if _anim.rolling():
 		body.transform = _anim.roll_transform(_player_yaw())
-		for part in body.get_children():
-			# Les jambes pivotent aux hanches : on les replie.
-			if part is Node3D and not part is MeshInstance3D and absf(part.position.y - 0.82) < 0.05:
-				part.rotation.x = pose.legs
 		return
 	_reset_player()
-	body.position.y = _saddle()
-	# Le buste suit le coup : torsion des épaules et pas en avant.
-	body.rotation = Vector3(pose.lean, _player_yaw() + float(pose.twist), 0)
-	var lunge := Vector3.FORWARD.rotated(Vector3.UP, _player_yaw()) \
-			* (float(pose.lunge) * 0.6 + float(pose.step))
-	body.position.x = lunge.x
-	body.position.z = lunge.z
-	var blend: Variant = _player.get("crouch_blend")
-	if blend != null:
-		body.position.y = _saddle() - Rules.CROUCH_DROP * float(blend)
-	var dip: Variant = _player.get("body_dip")
-	if dip != null:
-		body.position.y -= float(dip)
+	body.position = Vector3.UP * _saddle() + Vector3.FORWARD.rotated(Vector3.UP, _player_yaw()) \
+			* (_anim.advanced if _saddle() <= 0.0 else 0.0)
 
 
-## Mon recul, par-dessus la pose du buste (_update_body la refait à chaque image).
+## Mon recul : le buste plie sous le coup, les pieds restent au sol.
 func _update_kick(delta: float) -> void:
 	if _kick == "":
 		return
 	_kick_time += delta
-	var body: Node3D = _player.body() if _player.has_method("body") else null
-	if body != null and not _anim.rolling():
-		var turn := Basis(Vector3.UP, _player_yaw())
-		var away := Vector3.BACK
-		if _kick_from != Vector3.INF:
-			var d := turn.inverse() * (_player.global_position - _kick_from)
-			d.y = 0.0
-			if d.length_squared() > 0.0001:
-				away = d.normalized()
-		var back := HitFeel.recoil(_kick, _kick_heft, away, _kick_time)
-		body.rotation += back.tilt
-		body.position += turn * (back.offset as Vector3)
+	var away := Vector3.BACK
+	if _kick_from != Vector3.INF:
+		var d := Basis(Vector3.UP, -_player_yaw()) * (_player.global_position - _kick_from)
+		d.y = 0.0
+		if d.length_squared() > 0.0001:
+			away = d.normalized()
+	var back := HitFeel.recoil(_kick, _kick_heft, away, _kick_time)
+	_anim.kick(back.tilt, back.offset)
 	if _kick_time >= float(HitFeel.FEEL[_kick].seconds):
 		_kick = ""
 
