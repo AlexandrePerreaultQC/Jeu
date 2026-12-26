@@ -342,6 +342,11 @@ func slow_down() -> void:
 	_run = false
 
 
+## Le point visé sur le trajet en cours ; Vector2.INF sans trajet.
+func heading() -> Vector2:
+	return _path[_path_at] if _move == Move.PATH and _path_at < _path.size() else Vector2.INF
+
+
 func detour_until() -> float:
 	return _detour_until
 

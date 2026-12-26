@@ -545,6 +545,7 @@ func _test_bots_contest() -> void:
 func _test_raid() -> void:
 	var boss := _arena("troll", 0)
 	var sim := _server.sim
+	sim.dragon.active = false # une seule envie à la fois : l'expédition
 	var party: Array = [sim.fighters[0], sim.fighters[1]]
 	for f: Fighter in sim.fighters.slice(0, 20): # assez de vivants pour partir
 		f.alive = true

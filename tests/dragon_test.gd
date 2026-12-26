@@ -59,6 +59,7 @@ func _run() -> void:
 	_test_mark()
 	_test_reach_of_news()
 	_test_cliff()
+	_test_wall_foot()
 	_test_bots_path()
 	_test_island_print()
 	_test_views()
@@ -549,22 +550,34 @@ func _test_cliff() -> void:
 	var rim: Vector2 = site.pos + out * (DragonCatalog.PLATEAU + 3.0)
 	f.pos = Vector3(rim.x, site.y - 2.0, rim.y)
 	_check(sim.dragon.claim_ok(sim, f, top), "du bord du plateau, on ne revient pas")
-	# Au pied de la paroi, le relief affiché passe sous le sol calculé : la position est admise.
-	# L'endroit dépend de l'île : on prend le premier où l'écart se voit, au-dessus de la porte.
-	var wall := Vector2.ZERO
-	var path := 0.0
+
+
+## Au pied de la paroi, le relief affiché passe sous le sol calculé : la position est admise.
+## L'endroit dépend de l'île : on prend la première où l'écart se voit, au-dessus de la porte.
+func _test_wall_foot() -> void:
 	var gap := 0.0
-	var s := float(site.foot) - 14.0
-	while gap <= 2.0 and s > 8.0:
-		wall = DragonPlan.point(site, s, -4.9)
-		path = DragonPlan.ramp_y(site, s)
-		gap = _data.height_at(wall.x, wall.y) - path
-		s -= 1.0
+	var home := _data
+	for seed_value: int in SEEDS:
+		_data = home if seed_value == SEEDS[0] else IslandGenerator.generate(seed_value)
+		var site: Dictionary = _data.dragon
+		var s := float(site.foot) - 14.0
+		while gap <= 2.0 and s > 8.0:
+			var wall := DragonPlan.point(site, s, -4.9)
+			var path := DragonPlan.ramp_y(site, s)
+			gap = _data.height_at(wall.x, wall.y) - path
+			s -= 1.0
+			if gap > 2.0:
+				var f := _begin()
+				var sim := _server.sim
+				sim.dragon.open(sim)
+				f.pos = Vector3(wall.x, path, wall.y)
+				sim._budget.erase(f.id)
+				sim._footing.erase(f.id)
+				_check(sim._apply_claim(f, f.pos), "île %d : un joueur au pied de la paroi est refusé" % seed_value)
+		if gap > 2.0:
+			break
+	_data = home
 	_check(gap > 2.0, "aucun endroit d'essai au pied de la paroi (%.1f m)" % gap)
-	f.pos = Vector3(wall.x, path, wall.y)
-	sim._budget.erase(f.id)
-	sim._footing.erase(f.id)
-	_check(sim._apply_claim(f, f.pos), "un joueur au pied de la paroi est refusé")
 
 
 ## La porte ouverte, les bots trouvent le chemin du sommet, sur chaque île, pas à pas permis.
