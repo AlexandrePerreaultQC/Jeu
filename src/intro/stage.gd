@@ -25,6 +25,8 @@ const Rules := preload("res://src/game/rules.gd")
 const HitFeel := preload("res://src/view/hit_feel.gd")
 const HitBurst := preload("res://src/view/hit_burst.gd")
 
+const STILL := 0.05         ## m/s : en deçà, on regarde « face »
+const NEAR := 0.05          ## plan le plus proche dessiné, sauf « near » du plan
 const BITE_WINDUP := 0.2    ## secondes entre le bond d'une bête et sa morsure
 const BEAST_CHEST := 0.6    ## hauteur de l'éclat sur une bête
 const BURST_OUT := 0.35     ## l'éclat se voit devant le corps touché
@@ -104,6 +106,7 @@ func start(shot: Dictionary) -> void:
 	_shake = Vector2.ZERO
 	_frame = _place(shot.place)
 	camera.fov = shot.fov
+	camera.near = shot.get("near", NEAR)
 	_mist.visible = shot.has("mist")
 	_client.mist.radius = shot.mist[0][1] if shot.has("mist") else 5000.0
 	_rituals.sync([])
@@ -112,7 +115,7 @@ func start(shot: Dictionary) -> void:
 	_ambience.haze = shot.get("haze", 1.0)
 	_ambience.freeze(sky)
 	for role: Dictionary in shot.get("cast", []):
-		_actors.append({"node": _enter(role), "role": role, "cue": 0})
+		_actors.append({"node": _enter(role), "role": role, "cue": 0, "rolled": 0})
 	advance(0.0)
 
 
@@ -180,6 +183,11 @@ func _play(actor: Dictionary, delta: float) -> void:
 	while int(actor.cue) < cues.size() and _t >= float(cues[actor.cue][0]):
 		node.callv(cues[actor.cue][1], cues[actor.cue][2])
 		actor.cue += 1
+	var rolls: Array = role.get("rolls", [])
+	while int(actor.rolled) < rolls.size() and _t >= float(rolls[actor.rolled]):
+		var way: Vector2 = Film.along(role.path, float(rolls[actor.rolled]) + Rules.ROLL_SECONDS * 0.5)[1]
+		node.play_roll(_frame.basis * Vector3(way.x, 0, way.y))
+		actor.rolled += 1
 	node.visible = _t >= float(role.get("from", 0.0))
 	var info := _info(role, _t)
 	var foe := -1
@@ -221,6 +229,8 @@ func _fight() -> void:
 func _land(strike: Array) -> void:
 	var by: Node3D = _actors[strike[1]].node
 	var to: Node3D = _actors[strike[3]].node
+	if strike[4] == "miss":
+		return
 	var kind: String = "head" if strike[4] == "fall" else strike[4]
 	var heft := HitFeel.weight(strike[2])
 	var feel: Dictionary = HitFeel.FEEL[kind]
@@ -256,14 +266,10 @@ func _tremble(delta: float) -> void:
 
 ## Où il est, où il regarde et à quelle allure, d'après son chemin.
 func _info(role: Dictionary, t: float) -> Dictionary:
-	var part: Array = Film.between(role.path, t)
-	var a := Vector2(part[0][1], part[0][2])
-	var b := Vector2(part[1][1], part[1][2])
-	var span: float = float(part[1][0]) - float(part[0][0])
-	var moving: bool = a != b and t >= float(part[0][0])
-	var toward: Vector2 = b - a if moving else role.get("face", Vector2(0, 1))
-	return {"id": 0, "pos": _ground(a.lerp(b, part[2])), "heading": _heading(toward),
-			"speed": a.distance_to(b) / span if moving else 0.0}
+	var step: Array = Film.along(role.path, t)
+	var pace: Vector2 = step[1]
+	var toward: Vector2 = pace if pace.length() > STILL else role.get("face", Vector2(0, 1))
+	return {"id": 0, "pos": _ground(step[0]), "heading": _heading(toward), "speed": pace.length()}
 
 
 # --- Lieux -------------------------------------------------------------------
