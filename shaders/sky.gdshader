@@ -1,6 +1,6 @@
 shader_type sky;
-// Ciel du jour et de la nuit : dégradé, lueur du côté de l'astre, soleil ou lune à pans,
-// étoiles, nuages aux contours anguleux en deux tons. Sans TIME : le ciel n'est recalculé
+// Ciel du jour et de la nuit : dégradé, lueur du côté de l'astre, soleil ou lune,
+// étoiles, nuages peints en volutes. Sans TIME : le ciel n'est recalculé
 // que lorsque ambience.gd change un réglage.
 
 uniform vec3 top : source_color = vec3(0.22, 0.47, 0.84);
@@ -23,21 +23,17 @@ float hash(vec2 p) {
 	return fract((q.x + q.y) * q.z);
 }
 
-// Bruit linéaire sur des triangles : ses courbes de niveau sont des lignes brisées.
-float facets(vec2 p) {
-	// Grille de triangles équilatéraux (un autre sens d'inclinaison étire les amas).
-	vec2 s = vec2(p.x - p.y * 0.57735, p.y * 1.1547);
-	vec2 i = floor(s);
-	vec2 f = s - i;
-	float upper = step(1.0, f.x + f.y);
-	vec2 a = i + vec2(upper);
-	vec2 w = mix(f, 1.0 - f, upper);
-	return hash(a) * (1.0 - w.x - w.y) + hash(i + vec2(1.0 - upper, upper)) * w.x
-			+ hash(i + vec2(upper, 1.0 - upper)) * w.y;
+float puff(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+			mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
 float heap(vec2 p) {
-	return facets(p) * 0.68 + facets(p * 2.3 + 7.0) * 0.25 + facets(p * 5.1) * 0.07;
+	p += (vec2(puff(p * 0.9 + 3.0), puff(p * 0.9 + 19.0)) - 0.5) * 0.7;
+	return puff(p) * 0.52 + puff(p * 2.1 + 7.0) * 0.25 + puff(p * 4.3 + 1.0) * 0.13 + puff(p * 8.9) * 0.07 + puff(p * 17.0) * 0.03;
 }
 
 // Distance à un centre, mesurée comme pour un polygone à n côtés.
@@ -87,7 +83,7 @@ void sky() {
 		vec3 right = normalize(cross(to_disc, vec3(0.0, 1.0, 0.001)));
 		vec3 above = cross(right, to_disc);
 		vec2 p = vec2(dot(dir, right), dot(dir, above)) / disc_size;
-		float shape = smoothstep(1.04, 0.96, polygon(p, 11.0));
+		float shape = smoothstep(1.04, 0.96, length(p));
 		vec3 face = disc_color;
 		if (moon > 0.5) {
 			face *= 1.0 - 0.11 * step(polygon(p - vec2(-0.32, 0.22), 6.0), 0.30)
@@ -103,12 +99,12 @@ void sky() {
 		vec2 p = dir.xz / (dir.y + 0.75) * 5.0 + vec2(drift, drift * 0.4);
 		float n = heap(p);
 		float edge = mix(0.80, 0.22, cloud);
-		float veil = smoothstep(edge, edge + 0.025, n) * smoothstep(0.02, 0.16, dir.y) * min(cloud * 4.0, 1.0);
+		float veil = smoothstep(edge - 0.02, edge + 0.13, n) * smoothstep(0.02, 0.16, dir.y) * min(cloud * 4.0, 1.0);
 		if (veil > 0.0) {
 			// Le même amas un peu plus loin du soleil : le bord tourné vers lui est clair.
 			float inner = heap(p + normalize(to_disc.xz + vec2(0.00001)) * 0.22);
-			float dark = smoothstep(edge + 0.02, edge + 0.05, inner) * 0.6
-					+ smoothstep(edge + 0.15, edge + 0.19, n) * 0.4;
+			float dark = smoothstep(edge, edge + 0.22, inner) * 0.6
+					+ smoothstep(edge + 0.08, edge + 0.32, n) * 0.4;
 			vec3 tone = mix(cloud_color, cloud_shade, dark);
 			tone = mix(tone, glow_color, clamp(glow * pow(facing, 5.0) * (1.0 - dark) * 0.6, 0.0, 1.0));
 			// Vers l'horizon, les nuages se perdent dans la brume.

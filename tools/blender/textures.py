@@ -238,4 +238,24 @@ def needles():
     cut(im, 'aiguilles', 256)
 
 
-leaves(); needles()
+def frond():
+    """Palme : nervure au milieu, folioles serrées vers le bout ; pied en bas de l'image."""
+    n = 1024
+    im = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    r = np.random.default_rng(12)
+    for k in range(40):
+        f = k / 39
+        y, l = 1010 - f * 900, 500 * (0.45 + 0.55 * math.sin(math.pi * min(f * 1.15 + 0.12, 1.0)))
+        for s in (-1, 1):
+            t = r.uniform(0.80, 1.10)
+            end = (512 + s * l, y - 110 - 90 * f)
+            for half, tone in ((-1, 1.08), (1, 0.86)):
+                d.polygon([(512, y), (512 + s * l * 0.45, y - 58 + half * 15), end, (512 + s * l * 0.5, y - 60)], fill=(int(140 * t * tone), int(170 * t * tone), int(84 * t * tone), 255))
+    d.line([(512, 1023), (512, 40)], fill=(150, 138, 82, 255), width=16)
+    cut(im, 'palme', 256)
+
+
+leaves(); needles(); frond()
+# Bruit doux sans raccord (32 cases) : remplace un calcul par une lecture dans les shaders.
+Image.fromarray((noise(32, 101, 256) * 255).astype('uint8')).save(f'{OUT}/bruit.png')

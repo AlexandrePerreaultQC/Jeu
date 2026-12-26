@@ -14,12 +14,12 @@ extends RefCounted
 const MOMENTS := {
 	"day": {
 		"top": Color(0.22, 0.47, 0.84), "low": Color(0.73, 0.85, 0.93),
-		"sun": Color(1.0, 0.92, 0.75), "sun_energy": 0.92,
-		"ambient": Color(0.62, 0.72, 0.93), "ambient_energy": 0.56,
+		"sun": Color(1.0, 0.84, 0.62), "sun_energy": 1.08,
+		"ambient": Color(0.60, 0.70, 0.86), "ambient_energy": 0.50,
 		"fill": Color(0.62, 0.74, 1.0), "fill_energy": 0.16,
 		"glow": Color(0.98, 0.96, 0.88), "glow_strength": 0.20,
 		"cloud": Color(1.0, 0.99, 0.96), "cloud_shade": Color(0.73, 0.80, 0.91),
-		"fog": Color(0.70, 0.82, 0.94), "scatter": 0.06,
+		"fog": Color(0.60, 0.71, 0.80), "scatter": 0.25,
 		"flat_sun": 2.2, "flat_ambient": 1.8,
 	},
 	"rain": {
@@ -34,12 +34,12 @@ const MOMENTS := {
 	},
 	"golden": {
 		"top": Color(0.25, 0.42, 0.75), "low": Color(1.0, 0.73, 0.47),
-		"sun": Color(1.0, 0.60, 0.24), "sun_energy": 1.18,
-		"ambient": Color(0.72, 0.64, 0.86), "ambient_energy": 0.56,
+		"sun": Color(1.0, 0.68, 0.38), "sun_energy": 1.2,
+		"ambient": Color(0.64, 0.66, 0.86), "ambient_energy": 0.52,
 		"fill": Color(0.55, 0.58, 1.0), "fill_energy": 0.20,
 		"glow": Color(1.0, 0.58, 0.18), "glow_strength": 0.90,
 		"cloud": Color(1.0, 0.86, 0.66), "cloud_shade": Color(0.66, 0.56, 0.74),
-		"fog": Color(0.85, 0.72, 0.66), "scatter": 0.28,
+		"fog": Color(0.80, 0.68, 0.56), "scatter": 0.28,
 		"flat_sun": 2.4, "flat_ambient": 1.6,
 	},
 	"dusk": {
@@ -66,7 +66,7 @@ const MOMENTS := {
 
 ## Heure dorée : poids plein à moins de FULL heures de l'aube ou du soir, nul au-delà de NONE.
 const GOLDEN_FULL := 0.7
-const GOLDEN_NONE := 3.0
+const GOLDEN_NONE := 4.0
 ## Part de la lueur du crépuscule et de l'heure dorée qu'un ciel couvert efface.
 const GREY_HIDES := 0.85
 const CLOUD_GREY := 0.6      ## part de la couverture nuageuse qui grise le ciel
@@ -83,9 +83,15 @@ const FOG_DIMS := 0.08
 
 ## Brouillard (densité exponentielle). Par beau temps de jour, seul « haze » agit : le
 ## lointain bleuit. La nuit, sous la pluie ou dans la brume, la densité est la même
-## qu'avant (le plus grand des deux) : on n'y voit ni mieux ni moins bien.
+## qu'avant (le plus grand des deux) : on n'y voit ni mieux ni moins bien. « golden » : brume
+## en plus à l'heure dorée.
 const FOG := {"base": 0.0001, "fog": 0.012, "fog_power": 1.6, "rain": 0.0012,
-		"night": 0.0012, "haze": 0.00045}
+		"night": 0.0012, "haze": 0.0022, "golden": 0.0034}
+## Part de la brume qui voile aussi le ciel, de jour par beau temps.
+const SKY_HAZE := 0.35
+
+## Éclat des clartés (profils « screen_effects »).
+const GLOW := {"intensity": 0.35, "threshold": 1.0}
 
 const MOON_GLINT := 0.55      ## force du reflet de la lune sur l'eau, face à celui du soleil
 const DISC := {"sun": 0.036, "moon": 0.044} ## rayon à l'écran (en direction)
@@ -101,6 +107,7 @@ static func blend(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 	return out
 
 
-static func fog_density(fog: float, rain: float, night: float) -> float:
+## golden : poids de l'heure dorée ; sa brume s'efface la nuit et sous les nuages.
+static func fog_density(fog: float, rain: float, night: float, golden := 0.0) -> float:
 	var weather: float = FOG.base + FOG.fog * pow(fog, FOG.fog_power) + FOG.rain * rain + FOG.night * night
-	return maxf(weather, FOG.haze)
+	return maxf(weather, (FOG.haze + FOG.golden * golden) * (1.0 - night))

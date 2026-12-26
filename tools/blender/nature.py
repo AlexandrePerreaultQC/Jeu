@@ -9,7 +9,7 @@ from forme import *
 OUT = os.path.abspath(sys.argv[1])
 clear()
 KIND = {}
-for name in ('ecorce', 'feuilles', 'aiguilles', 'herbe', 'roche'):
+for name in ('ecorce', 'feuilles', 'aiguilles', 'palme', 'herbe', 'roche', 'coeur'):
     KIND[name] = bpy.data.materials.new(name)
 
 
@@ -86,7 +86,8 @@ class Sheet:
 made = []
 
 
-def pine(name, seed, tall):
+def pine(name, seed, tall, far=False):
+    """far : la même silhouette avec moins de cartes, plus larges."""
     rng = random.Random(seed)
     s = Sheet()
     lean = [(rng.uniform(-0.10, 0.10), rng.uniform(-0.10, 0.10)) for _ in range(6)]
@@ -94,34 +95,34 @@ def pine(name, seed, tall):
     for k in range(1, 6):
         y = tall * k / 5.0
         path.append(((lean[k][0] * k * 0.3, y, lean[k][1] * k * 0.3), 0.25 * (1 - k / 5.2)))
-    s.tube(path, 7, 2.0, seed)
+    s.tube(path[:3] if far else path, 5 if far else 7, 2.0, seed)
     y = 1.7
     turn = 0.0
     while y < tall - 0.2:
         up = (y - 1.7) / (tall - 1.7)
         long = 2.65 * (1.0 - up) ** 0.8 + 0.35
-        count = 7 if up < 0.6 else 5
+        count = 4 if far else 7 if up < 0.6 else 5
         turn += 0.7
         for k in range(count):
             a = turn + math.tau * k / count + rng.uniform(-0.2, 0.2)
             out = Vector((math.cos(a), 0, math.sin(a)))
             side = Vector((-math.sin(a), 0, math.cos(a)))
             l = long * rng.uniform(0.82, 1.15)
-            rise = 0.18 + up * 0.5
+            rise = -0.12 + up * 0.5 if far else 0.18 + up * 0.5
             foot = out * 0.05 + Vector((0, y + rng.uniform(-0.12, 0.12), 0))
-            s.card(foot, side + Vector((0, rng.uniform(-0.3, 0.3), 0)), out + Vector((0, rise, 0)), l * 0.62, l, 'aiguilles', (0, -l * (0.30 + 0.22 * (1 - up)), 0))
-        y += 0.46 - 0.14 * up
+            s.card(foot, side + Vector((0, rng.uniform(-0.3, 0.3), 0)), out + Vector((0, rise, 0)), l * (1.05 if far else 0.62), l, 'aiguilles', None if far else (0, -l * (0.30 + 0.22 * (1 - up)), 0))
+        y += (0.46 - 0.14 * up) * (1.9 if far else 1.0)
     for k in range(3):
         a = k * 1.05
         s.card((0, tall - 0.55, 0), (math.cos(a), 0, math.sin(a)), (0, 1, 0), 0.55, 1.15, 'aiguilles')
     made.append(s.build(name))
 
 
-def oak(name, seed):
+def oak(name, seed, far=False):
     rng = random.Random(seed)
     s = Sheet()
-    s.tube([((0, -0.3, 0), 0.55), ((0.02, 0.3, 0), 0.36), ((0.08, 1.3, 0.03), 0.29), ((0.0, 2.4, 0.06), 0.26), ((0.12, 3.5, 0), 0.20), ((0.2, 4.8, 0.05), 0.08)], 8, 2.0, seed)
-    for k in range(5): # racines
+    s.tube([((0, -0.3, 0), 0.55), ((0.02, 0.3, 0), 0.36), ((0.08, 1.3, 0.03), 0.29), ((0.0, 2.4, 0.06), 0.26), ((0.12, 3.5, 0), 0.20), ((0.2, 4.8, 0.05), 0.08)], 5 if far else 8, 2.0, seed)
+    for k in range(0 if far else 5): # racines
         a = k * 1.27 + 0.3
         s.tube([((math.cos(a) * 0.15, 0.42, math.sin(a) * 0.15), 0.16), ((math.cos(a) * 0.55, 0.06, math.sin(a) * 0.55), 0.10), ((math.cos(a) * 0.95, -0.12, math.sin(a) * 0.95), 0.05)], 5, 1.0, k)
     masses = [((0.1, 5.3, 0.0), 1.7)]
@@ -131,30 +132,58 @@ def oak(name, seed):
         l = 2.1 - k * 0.10
         end = (math.cos(a) * l, y + 1.0 + rng.uniform(0, 0.4), math.sin(a) * l)
         mid = (math.cos(a) * l * 0.5, y + 0.35, math.sin(a) * l * 0.5)
-        s.tube([((0.03, y - 0.1, 0.03), 0.13), (mid, 0.09), (end, 0.035)], 5, 1.0, k + 9)
+        if not far:
+            s.tube([((0.03, y - 0.1, 0.03), 0.13), (mid, 0.09), (end, 0.035)], 5, 1.0, k + 9)
         masses.append((end, 1.15 + rng.uniform(-0.1, 0.2)))
     for centre, r in masses:
-        for k in range(int(20 * r * r)):
+        for k in range(int((6 if far else 20) * r * r)):
             d = Vector((rng.gauss(0, 1), rng.gauss(0.15, 1), rng.gauss(0, 1))).normalized()
             p = Vector(centre) + Vector((d.x * r, d.y * r * 0.72, d.z * r)) * rng.uniform(0.62, 1.0)
             side = d.cross(Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)))).normalized()
             up = side.cross(d + Vector((rng.uniform(-.9, .9), rng.uniform(-.9, .9), rng.uniform(-.9, .9)))).normalized()
-            size = rng.uniform(0.85, 1.25)
+            size = rng.uniform(1.45, 1.9) if far else rng.uniform(0.85, 1.25)
             s.card(p - up * size * 0.5, side, up, size, size, 'feuilles')
     made.append(s.build(name))
 
 
-def bush(name, seed):
+def bush(name, seed, far=False):
+    """Un cœur sombre et plein sous les feuilles : on ne voit jamais au travers."""
     rng = random.Random(seed)
     s = Sheet()
     for centre, r in [((0, 0.85, 0), 1.25), ((0.75, 0.6, 0.5), 0.85), ((-0.8, 0.65, 0.35), 0.85), ((0.1, 0.6, -0.85), 0.85), ((-0.1, 1.5, 0.05), 0.7)]:
-        for k in range(int(26 * r * r) + 6):
+        for k in range(int((7 if far else 26) * r * r) + (2 if far else 6)):
             d = Vector((rng.gauss(0, 1), rng.gauss(0.2, 1), rng.gauss(0, 1))).normalized()
             p = Vector(centre) + Vector((d.x * r, d.y * r * 0.9, d.z * r)) * rng.uniform(0.6, 1.0)
             side = d.cross(Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)))).normalized()
             up = side.cross(d).normalized()
-            size = rng.uniform(0.65, 0.95)
+            size = rng.uniform(1.15, 1.5) if far else rng.uniform(0.65, 0.95)
             s.card(p - up * size * 0.5, side, up, size, size, 'feuilles')
+    rings, around = 3 if far else 4, 6 if far else 8
+    ball_at = lambda k, j: (math.cos(math.tau * j / around) * math.sin(math.pi * k / rings) * 1.12, 0.78 - math.cos(math.pi * k / rings) * 0.92, math.sin(math.tau * j / around) * math.sin(math.pi * k / rings) * 1.12)
+    for k in range(rings):
+        for j in range(around):
+            s.quad([ball_at(k, j), ball_at(k + 1, j), ball_at(k + 1, j + 1), ball_at(k, j + 1)], [(0.5, 0.5)] * 4, 'coeur')
+    made.append(s.build(name))
+
+
+def palm(name, seed):
+    """Même tronc penché que la collision, palmes arquées en bandes pliées."""
+    rng = random.Random(seed)
+    s = Sheet()
+    axis = lambda y: (1.3 * (max(y, 0) / 5.8) ** 2, y, 0)
+    s.tube([(axis(-0.6), 0.44), (axis(0.1), 0.36)] + [(axis(5.8 * k / 7), 0.33 - 0.15 * k / 7 + 0.02 * (k % 2)) for k in range(1, 8)], 8, 2.0, seed, 1.4)
+    top = Vector(axis(5.8))
+    for k in range(11):
+        a = math.tau * k / 11 + rng.uniform(-0.15, 0.15)
+        out, side = Vector((math.cos(a), 0, math.sin(a))), Vector((-math.sin(a), 0, math.cos(a)))
+        long, rise = (2.9, 1.6) if k % 2 else (3.5, 0.7)
+        spine = [top + out * long * u + Vector((0, rise * 2 * u - (rise + 1.5) * u * u, 0)) for u in (0, 0.3, 0.6, 0.85, 1.05)]
+        for n in range(4):
+            v0, v1 = n / 4, (n + 1) / 4
+            for q in (-1, 1): # deux moitiés pliées en V
+                drop = Vector((0, -0.22, 0))
+                e0, e1 = spine[n] + side * q * 0.62 + drop, spine[n + 1] + side * q * 0.62 + drop
+                s.quad([tuple(spine[n]), tuple(e0), tuple(e1), tuple(spine[n + 1])], [(0.5, v0), (0.5 + q * 0.5, v0), (0.5 + q * 0.5, v1), (0.5, v1)], 'palme')
     made.append(s.build(name))
 
 
@@ -168,6 +197,9 @@ def grass(name, seed, count, spread, tall):
         turn, h = rng.uniform(0, math.tau), tall * rng.uniform(0.6, 1.25)
         side = Vector((math.cos(turn), 0, math.sin(turn))) * rng.uniform(0.010, 0.016)
         lean = Vector((-side.z, 0, side.x)).normalized() * h * rng.uniform(0.15, 0.55)
+        if k % 3: # deux brins sur trois : un simple triangle, l'œil ne voit que la masse
+            s.quad([tuple(foot - side), tuple(foot + side), tuple(foot + Vector((0, h * 0.9, 0)) + lean * 0.7)], [(0, 0), (1, 0), (0.5, 1)], 'herbe')
+            continue
         mid, top = foot + Vector((0, h * 0.55, 0)) + lean * 0.3, foot + Vector((0, h, 0)) + lean
         s.quad([tuple(foot - side), tuple(foot + side), tuple(mid + side * 0.75), tuple(mid - side * 0.75)], [(0, 0), (1, 0), (1, 0.55), (0, 0.55)], 'herbe')
         s.quad([tuple(mid - side * 0.75), tuple(mid + side * 0.75), tuple(top)], [(0, 0.55), (1, 0.55), (0.5, 1)], 'herbe')
@@ -177,7 +209,11 @@ def grass(name, seed, count, spread, tall):
 pine('sapin', 3, 8.4)
 oak('chene', 5)
 bush('buisson', 8)
-grass('herbe', 4, 26, 0.62, 0.25)
+pine('sapin_loin', 3, 8.4, True)
+oak('chene_loin', 5, True)
+bush('buisson_loin', 8, True)
+palm('palmier', 6)
+grass('herbe', 4, 24, 0.66, 0.25)
 
 # --- Rocher : une boule bosselée par le bruit, facettes douces, mousse dessus. ---
 C = lambda r, g, b: tuple(((v / 255) ** 2.2) for v in (r, g, b))
