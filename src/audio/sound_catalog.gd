@@ -181,6 +181,9 @@ const SOUNDS := {
 				{"lp": 700.0, "at": 0.63, "len": 0.2, "d": 22.0, "gain": 0.55}]},
 	"tired": {"volume": -12.0, "range": 8.0, "pitch": 0.08, "variants": 2, "priority": 1, "limit": 1,
 			"len": 0.5, "peak": 0.45, "layers": [{"bp": [[850.0, 2.0], [1800.0, 3.0, 0.4]], "bell": true}]},
+	# Un boss essoufflé : plus grave et plus fort que la fatigue d'un combattant.
+	"boss_pant": {"volume": -6.0, "range": 35.0, "pitch": 0.08, "variants": 2, "priority": 2, "limit": 2,
+			"len": 0.6, "peak": 0.6, "layers": [{"bp": [[420.0, 2.0], [900.0, 3.0, 0.4]], "bell": true}]},
 	# La voix des habitants : une variante par syllabe (voice_rules.gd, qui en règle tout).
 	"talk": {"volume": VoiceRules.VOLUME, "range": VoiceRules.RANGE, "pitch": 0.0,
 			"variants": 12, "priority": VoiceRules.PRIORITY,
@@ -527,7 +530,17 @@ const MOVE_SOUNDS := {
 	"dragon_tail": {"sound": "dragon_tail", "lead": 0.35},
 	"dragon_pounce": {"sound": "dragon_stomp", "lead": 0.05},
 	"dragon_slam": {"sound": "dragon_stomp", "lead": 0.05},
+	"dragon_claw": {"sound": "dragon_bite", "lead": 0.2},
+	"dragon_backclaw": {"sound": "dragon_tail", "lead": 0.35},
+	"dragon_wings": {"sound": "dragon_wings", "lead": 0.3},
+	"dragon_fork": {"sound": "dragon_breath", "lead": 0.3},
+	"dragon_stomp": {"sound": "dragon_stomp", "lead": 0.05},
+	"dragon_rift": {"sound": "dragon_bite", "lead": 0.2},
+	"dragon_cage": {"sound": "dragon_stomp", "lead": 0.05},
+	"dragon_hail": {"sound": "dragon_stomp", "lead": 0.05},
 }
+## Boss essoufflé (MatchClient.boss_rested) : son halètement, toutes les « every » secondes.
+const PANT := {"sound": "boss_pant", "every": 0.77}
 ## Bête en vol -> son de ses battements d'ailes, un toutes les « every » secondes.
 const WINGBEATS := {"mist_dragon": {"sound": "dragon_wings", "every": 1.85}}
 const ECHO_STEP := 1.26 ## d'une statue à la suivante, la note monte d'une tierce

@@ -4,6 +4,10 @@ extends "res://src/view/fighter_view.gd"
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
+const WindedMark := preload("res://src/view/winded_mark.gd")
+
+## Essoufflé (le seigneur) : buste penché (rad), qui monte et descend au rythme « rate ».
+const PANT := {"lean": 0.42, "heave": 0.1, "rate": 1.3}
 
 const STRAW := Color(0.88, 0.74, 0.40)
 const HAIR := Color(0.27, 0.17, 0.10)
@@ -36,6 +40,7 @@ const LYING_HEIGHT := 0.2 ## épaisseur d'un dormeur au-dessus du sol
 
 const BAR := 10 ## crans de la barre de vie du seigneur
 
+var _winded: WindedMark ## créé à son premier répit (les boss seuls)
 var _kind := ""
 var _variant := 0          ## tenue : couleur et coiffure, d'après son numéro
 var _hat := "none"
@@ -127,6 +132,18 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 	anim.slow_windup = seconds
 	super.play_attack(weapon)
 	_marks.show_zones(move, zones, seconds)
+	if _winded != null:
+		_winded.stop()
+
+
+func play_rest(seconds: float, spent: bool) -> void:
+	if dying:
+		return
+	if _winded == null:
+		_winded = WindedMark.new()
+		_winded.setup(Vector3(0, 1.55, -0.35), 2.85, 1.0)
+		add_child(_winded)
+	_winded.start(seconds, spent)
 
 
 ## Vrai tant qu'une zone est au sol.
@@ -147,6 +164,11 @@ func _process(delta: float) -> void:
 				_rig.position.y = _lift
 			_far.position.y = _lift
 			_far.rotation.x = 0.0
+			if _winded != null and _winded.left > 0.0: # plié en deux, il halète
+				_rig.rotation.x = -(float(PANT.lean) + float(PANT.heave)
+						* sin(_winded.time * TAU * float(PANT.rate))) * _winded.weight()
+			elif _winded != null:
+				_rig.rotation.x = 0.0
 			if _sleeping:
 				_lie_down()
 
@@ -162,6 +184,8 @@ func _lie_down() -> void:
 
 func play_death() -> void:
 	super.play_death()
+	if _winded != null:
+		_winded.stop()
 	if _bar != null:
 		_bar.visible = false
 	_marks.clear()

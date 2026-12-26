@@ -144,9 +144,19 @@ vite sous la moitié de leur vie.
 
 | Boss | Repaire | Attaques (zones annoncées au sol) | Butin propre |
 | --- | --- | --- | --- |
-| Troll des cavernes | caverne de rochers | écrasement (disque), balayage (cône), rocher lancé | massue du troll (lente, à deux mains, brise les gardes) |
-| Sorcier des pierres | pierres levées | anneau (sûr tout contre lui), braises, trait en ligne, disparition | lame sangsue (rend de la vie à chaque coup) |
-| Chevalier maudit | champ de tombes | charge en ligne, tourbillon, taille en cône, javelots | écu maudit (bouclier de niveau 3) et armure |
+| Troll des cavernes | caverne de rochers | 11 : écrasement, balayage, revers, claquement, piétinement, onde, charge, bond, rocher, éboulement, fissure | massue du troll (lente, à deux mains, brise les gardes) |
+| Sorcier des pierres | pierres levées écroulées | 11 et la disparition : anneau, braises, trait (parfois double), éventail, croix, cage, comète, sillon, grêle, souffle, flammes | lame sangsue (rend de la vie à chaque coup) |
+| Chevalier maudit | champ de tombes | 11 : charge, tourbillon, taille, javelots, estocade, revers, bond, onde de bouclier, croix, pluie de lames, saut en arrière | écu maudit (bouclier de niveau 3) et armure |
+
+Le seigneur du château et le Dragon de brume en ont autant. Pour qu'on ne les apprenne pas
+par cœur : tirage au sort qui montre d'abord ce qu'on n'a pas vu et évite les dernières
+reprises, enchaînements au hasard, annonce de durée variable. **Essoufflement** : toutes les
+5 à 8 attaques le boss s'arrête, plié et haletant, « Essoufflé ! » au-dessus de lui ; les
+longs répits se voient aussi (`boss_moves.gd`, `view/winded_mark.gd`, réglages `TIRED_*`).
+
+**Abords** : pas de rond net. Les enceintes sont écroulées (`ragged`), le sol s'abîme peu à
+peu, les arbres s'éclaircissent et meurent, des os et des restes annoncent le repaire
+(`around` dans `lair_catalog.gd`, `world/lair_surroundings.gd`).
 
 Chaque attaque a son geste (`gesture`) : le boss lève son arme ou ses bras, tient, puis
 frappe à l'instant exact des dégâts. Poses et durées dans `src/view/boss_gestures.gd`

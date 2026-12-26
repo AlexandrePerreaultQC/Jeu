@@ -33,6 +33,7 @@ signal creature_slain(id: int, by: int, kind: String)
 signal boss_warded ## mon coup, porté de hors du repaire, a à peine porté
 signal boss_yielded ## la garnison quitte la salle du trône devant la brume
 signal boss_warned(id: int, move: String, zones: Array, seconds: float) ## une attaque s'annonce
+signal boss_rested(id: int, seconds: float, spent: bool) ## un boss reprend son souffle
 signal boss_din(id: int, pos: Vector3, kind: String) ## fracas d'un combat, parfois lointain
 signal bell_rung(pos: Vector3) ## la cloche d'un village sonne
 signal traded ## un échange est conclu
@@ -372,6 +373,8 @@ func _read_event(e: Dictionary) -> void:
 			boss_yielded.emit()
 		"warn":
 			boss_warned.emit(e.id, e.move, e.zones, e.seconds)
+		"rest":
+			boss_rested.emit(e.id, e.seconds, e.spent)
 		"din":
 			_kinds[e.id] = e.kind
 			boss_din.emit(e.id, e.pos, e.kind)

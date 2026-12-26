@@ -345,7 +345,7 @@ static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Ve
 	const CUT := Color(0.83, 0.66, 0.42)
 	var h := size * 0.5
 	match shape:
-		"crag", "rockwall", "boulder", "menhir", "ruinwall", "grave":
+		"crag", "rockwall", "boulder", "menhir", "ruinwall", "grave", "bones", "relic", "deadtree":
 			LairMesh.build(mb, xf, shape, size, tint)
 		"cart", "hay", "barrels", "crates", "firewood", "stall", "rack":
 			DecorMesh.build(mb, xf, shape, size, tint)
