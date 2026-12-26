@@ -207,13 +207,13 @@ func _fight() -> void:
 		var strike: Array = strikes[_struck]
 		_struck += 1
 		var by: Node3D = _actors[strike[1]].node
-		var to: Node3D = _actors[strike[3]].node
 		by.play_attack(strike[2])
-		var windup := BITE_WINDUP
-		if by is FighterView:
-			by.close_in(by.position.distance_to(to.position))
-			windup = Rules.WEAPONS[strike[2]].windup
-		_landing.append([float(strike[0]) + windup, strike])
+		var fighter := by is FighterView
+		var lands: float = float(strike[0]) + (float(Rules.WEAPONS[strike[2]].windup) if fighter else BITE_WINDUP)
+		if fighter: # l'écart au moment du choc : ils courent peut-être encore l'un vers l'autre
+			var from: Vector3 = _info(_actors[strike[1]].role, lands).pos
+			by.close_in(from.distance_to(_info(_actors[strike[3]].role, lands).pos))
+		_landing.append([lands, strike])
 	while not _landing.is_empty() and _t >= float(_landing[0][0]):
 		_land(_landing.pop_front()[1])
 
