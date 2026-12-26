@@ -22,6 +22,7 @@ const HALF := IslandData.HALF
 const COURT := 14.0      ## rayon de la placette des statues, au pied du sentier
 const COURT_RELIEF := 6.0 ## elle n'est perchée nulle part de plus que cela (m)
 const COURT_BLEND := 12.0 ## largeur de son raccord au terrain
+const HOME_GAP := 24.0   ## le sentier passe au moins à cette distance d'un bâtiment (m)
 const TRIES := 400       ## sommets essayés, du plus haut au plus bas
 const SPACING := 24.0    ## écart entre deux sommets essayés
 const HIGH := 0.45       ## on ne cherche qu'au-dessus de cette part du plus haut relief
@@ -40,18 +41,20 @@ const ON_PATH := 3.0     ## à moins de cela au-dessus ou au-dessous du sentier,
 
 
 ## walk : IslandData.walk_field() de l'île telle qu'elle est, avant la montagne (le pied du
-## sentier doit s'y rejoindre). Rend vrai si le relief a changé : les chemins sont à refaire.
-static func place(d: IslandData, walk: PackedInt32Array) -> bool:
+## sentier doit s'y rejoindre). Rend les chemins refaits si le relief a changé : [walk_obstacles(),
+## walk_field()], sinon [].
+static func place(d: IslandData, walk: PackedInt32Array) -> Array:
 	var top := 0.0
 	for h in d.heights:
 		top = maxf(top, h)
 	var y := top + Catalog.SUMMIT_RISE
 	var built := 0
+	var homes_near := _homes_by_cell(d)
 	for spot in _summits(d, top):
 		var ways: Array[Dictionary] = []
 		for k in Catalog.DIRECTIONS * 2:
 			@warning_ignore("integer_division")
-			var way := _trace(d, spot, (k / 2) * TAU / Catalog.DIRECTIONS, 1.0 if k % 2 == 0 else -1.0, y, walk)
+			var way := _trace(d, spot, (k / 2) * TAU / Catalog.DIRECTIONS, 1.0 if k % 2 == 0 else -1.0, y, walk, homes_near)
 			if not way.is_empty():
 				ways.append(way)
 		ways.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.foot < b.foot)
@@ -61,18 +64,19 @@ static func place(d: IslandData, walk: PackedInt32Array) -> bool:
 		for best: Dictionary in ways.slice(0, PER_SUMMIT):
 			var before := [d.heights.duplicate(), d.blocked.duplicate(), d.trees, d.bushes, d.grass]
 			_shape(d, best)
-			_clear(d, best, before[0])
 			built += 1
-			var low := point(best, float(best.foot) - 2.0, 0.0)
-			var after := d.walk_field() if _spares(d, before[0]) else PackedInt32Array()
-			if not after.is_empty() and after[d.index_at(low.x, low.y)] >= 0 \
-					and after[d.index_at(best.court.x, best.court.y)] >= 0:
+			var obstacles := []
+			if _spares(d, before[0]):
+				_clear(d, best, before[0])
+				obstacles = d.walk_obstacles()
+			if not obstacles.is_empty() and _reached(d, best, obstacles):
 				# Meublée, porte close : le sommet ne doit se rejoindre par aucun autre côté.
 				var homes := d.buildings.size()
 				d.dragon = best
 				_furnish(d, best)
-				if d.walk_field()[d.index_at(best.pos.x, best.pos.y)] < 0:
-					return true
+				var after := d.walk_field(obstacles) # la porte ne change ni les pentes ni les troncs
+				if after[d.index_at(best.pos.x, best.pos.y)] < 0:
+					return [obstacles, after]
 				d.dragon = {}
 				d.buildings.resize(homes)
 			d.heights = before[0]
@@ -81,8 +85,19 @@ static func place(d: IslandData, walk: PackedInt32Array) -> bool:
 			d.bushes = before[3]
 			d.grass = before[4]
 			if built >= BUILDS:
-				return false
-	return false
+				return []
+	return []
+
+
+## Vient-on à pied jusqu'au pied du sentier et sur la placette ?
+static func _reached(d: IslandData, dragon: Dictionary, ways: Array) -> bool:
+	var low := point(dragon, float(dragon.foot) - 2.0, 0.0)
+	var goals: Array[int] = [d.index_at(low.x, low.y)]
+	var court := d.index_at(dragon.court.x, dragon.court.y)
+	if not court in goals:
+		goals.append(court)
+	var walk := d.walk_field(ways, goals)
+	return goals.all(func(c: int) -> bool: return walk[c] >= 0)
 
 
 ## Le relief n'a bougé ni sous un bâtiment ou devant sa porte, ni sur une route.
@@ -137,7 +152,7 @@ static func _on_landing(s: float) -> bool:
 ## à temps un sol où l'on vient à pied (plus haut, elle traverse les crêtes en tranchée), ou
 ## si elle croise une route, une rivière ou un bâtiment.
 static func _trace(d: IslandData, at: Vector2, turn0: float, hand: float, y: float,
-		walk: PackedInt32Array) -> Dictionary:
+		walk: PackedInt32Array, homes_near: Dictionary) -> Dictionary:
 	var depth := PackedFloat32Array()
 	var turns := PackedFloat32Array()
 	var z := 0.0
@@ -155,7 +170,7 @@ static func _trace(d: IslandData, at: Vector2, turn0: float, hand: float, y: flo
 			ground = minf(ground, d.height_at(q.x, q.y))
 		if ground < 2.0 or a > TURN_MAX:
 			return {}
-		if s % 8 == 0 and not _free(d, p):
+		if s % 8 == 0 and not _free(d, p, homes_near):
 			return {}
 		var court := p + Vector2.from_angle(turn0 + hand * (a + PI * 0.5)) * Catalog.STATUE_BACK
 		if s > 20 and y - z <= ground and walk[d.index_at(p.x, p.y)] >= 0 \
@@ -175,7 +190,7 @@ static func _trace(d: IslandData, at: Vector2, turn0: float, hand: float, y: flo
 	# du piton peut la dominer d'un côté).
 	dragon.court = point(dragon, foot + Catalog.STATUE_BACK, 0.0)
 	dragon.court_y = ramp_y(dragon, foot)
-	if not _free(d, dragon.court):
+	if not _free(d, dragon.court, homes_near):
 		return {}
 	for k in 8:
 		var q: Vector2 = dragon.court + Vector2.from_angle(k * TAU / 8.0) * COURT
@@ -185,14 +200,26 @@ static func _trace(d: IslandData, at: Vector2, turn0: float, hand: float, y: flo
 
 
 ## Ni route, ni rivière, ni bâtiment ici.
-static func _free(d: IslandData, p: Vector2) -> bool:
+static func _free(d: IslandData, p: Vector2, homes_near: Dictionary) -> bool:
 	var i := d.index_at(p.x, p.y)
 	if d.road_dist[i] < 10.0 or d.river_dist[i] < 10.0:
 		return false
-	for b: Dictionary in d.buildings:
-		if Vector2(b.pos.x, b.pos.z).distance_squared_to(p) < 24.0 * 24.0:
+	for at: Vector2 in homes_near.get(Vector2i((p / HOME_GAP).floor()), []):
+		if at.distance_squared_to(p) < HOME_GAP * HOME_GAP:
 			return false
 	return true
+
+
+## Case de HOME_GAP mètres -> les bâtiments de cette case et des huit voisines.
+static func _homes_by_cell(d: IslandData) -> Dictionary:
+	var out := {}
+	for b: Dictionary in d.buildings:
+		var at := Vector2(b.pos.x, b.pos.z)
+		var cell := Vector2i((at / HOME_GAP).floor())
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				out.get_or_add(cell + Vector2i(dx, dz), []).append(at)
+	return out
 
 
 ## Altitude du sentier à « s » mètres du plateau.

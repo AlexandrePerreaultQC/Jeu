@@ -9,11 +9,14 @@ But : une partie à 50 sans à-coups, même sur un PC modeste.
 - **L'herbe et les petits objets du sol se calculent à part** (`src/view/ground_details.gd`), morceau par morceau, puis se posent d'un coup.
 - **La netteté suit la carte graphique** (`src/view/sharpness.gd`) : au-delà de `slow_ms`, l'image 3D perd un cran ; elle le reprend dès qu'il tiendrait. L'interface reste nette. Bornes : `SHARPNESS` dans `src/view/display_settings.gd`.
 - **On ne dessine que les morceaux regardés** : murs par 64 m, relief et arbres par 256 m (`WALL_CHUNK`, `TERRAIN_CHUNK`, `PROP_CHUNK` dans `src/world/island_view.gd`). Les détails de murs (`WALL_CRUMBS`) plus petits qu'un point de l'écran ne sont pas dessinés. Des morceaux plus petits coûtent plus d'appels de dessin au processeur : relief et arbres en 128 m l'ont ralenti de 40 % sur un vrai PC, sans rien gagner à l'image.
+- **Les images de 1024 points et plus restent compressées dans la carte graphique** (`tools/blender/graver.gd`) : celles des bêtes, des tenues et du dragon y prennent six fois moins de mémoire.
+- **La brume du dragon a moins de bouffées sur les affichages léger et minimal** (`puff_share`), chacune plus opaque pour un voile d'ensemble proche.
 
 ## Le chargement
 
 - **L'île se prépare dès l'écran de départ** (`prepare_ahead` dans `src/main.gd`, `src/game/next_match.gd`), comme pendant l'écran de fin. D'autres réglages, une partie en réseau : elle est abandonnée en route.
 - **Le relief, les maisons et les formes allégées se calculent sur plusieurs cœurs** (`_spread`, au plus `lanes` à la fois, dans `island_view.gd`). Ce qui y passe ne fait que lire l'île et ne touche à aucun nœud ; l'ordre des morceaux, donc l'île, reste le même.
+- **La montagne du dragon s'essaie à moindre coût** (`src/world/dragon_plan.gd`) : une marche sur l'île (`walk_field`) est ce qui coûte le plus. Vérifier d'abord ce qui est rapide, donner à `until` les cases voulues pour s'arrêter dès qu'elles sont atteintes, et réutiliser les obstacles déjà calculés.
 
 Aucun de ces réglages ne change ce qu'un joueur caché laisse voir : les distances des arbres, des buissons et des champs restent celles du profil « normal ».
 

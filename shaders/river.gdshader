@@ -1,15 +1,16 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 
-// Rivière : opaque pour éviter les superpositions visibles dans les virages. Les facettes et
-// les filets d'écume descendent avec le courant (UV : travers et long, en mètres).
+// Rivière : opaque pour éviter les superpositions visibles dans les virages. Les vagues et
+// les filets d'écume descendent avec le courant (UV : travers et long, en mètres). Près de la
+// mer, la couleur rejoint celle de la mer sur le sable.
 #include "res://shaders/water_common.gdshaderinc"
 
 uniform vec3 shallow : source_color = vec3(0.34, 0.69, 0.70);
 uniform vec3 deep : source_color = vec3(0.075, 0.38, 0.58);
 uniform float full_depth = 0.95;
-uniform float facet_size = 1.7;
-uniform float wave_height = 0.075;
+uniform float wave_size = 1.3;
+uniform float wave_slope = 0.16;
 uniform float wave_tone = 0.4;
 uniform float flow_speed = 1.7;
 uniform float foam_edge = 0.13;
@@ -21,7 +22,10 @@ uniform float foam_jitter = 0.22;
 uniform float foam_opacity = 0.75;
 uniform vec2 lane_size = vec2(0.75, 3.4);
 uniform float steep_streaks = 0.25;
-uniform float wobble = 0.4;
+uniform vec3 mouth_shallow : source_color = vec3(0.5, 0.7, 0.6);
+uniform vec3 mouth_deep : source_color = vec3(0.1, 0.5, 0.6);
+uniform float mouth_depth = 2.8;
+uniform vec2 mouth_height = vec2(0.05, 0.9);
 
 varying vec2 flow;
 varying float steep;
@@ -33,6 +37,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (world.y < 0.0) {
+		discard; // sous la mer, qui se dessine elle-même
+	}
 	float depth = world.y - ground_at(world.xz);
 	float far = length(VERTEX);
 	float near = 1.0 - smoothstep(detail_near, detail_far, far);
@@ -42,30 +49,28 @@ void fragment() {
 	float crest = 0.0;
 	float twinkle = 0.0;
 	if (detail) {
-		vec2 centre;
-		vec4 f = facet(q + vec2(sin(q.y * 0.7), sin(q.x * 0.9)) * wobble, facet_size, TIME * 0.6, centre);
-		vec2 local = f.xy * wave_height * facet_size * mix(far_tilt, 1.0, near);
+		vec3 w = waves(q * vec2(1.0, 0.65) / wave_size, TIME * 0.6);
+		vec2 local = w.xy * vec2(1.0, 0.65) * wave_slope * (1.0 + steep) * mix(far_tilt, 1.0, near);
 		vec2 along = normalize(flow + vec2(0.00001));
 		slope = vec2(-along.y, along.x) * local.x + along * local.y;
-		crest = (f.z + (f.w - 0.5) * 0.5) * near;
-		twinkle = fract(f.w * 7.0 + f.z * 0.8 + TIME * 0.2);
+		crest = (w.z - 0.5) * near;
+		twinkle = w.z;
 	}
-	vec3 color = mix(shallow, deep, smoothstep(0.08, full_depth, depth));
+	float mouth = 1.0 - smoothstep(mouth_height.x, mouth_height.y, world.y);
+	vec3 color = mix(mix(shallow, deep, smoothstep(0.08, full_depth, depth)),
+			mix(mouth_shallow, mouth_deep, smoothstep(0.1, mouth_depth, depth)), mouth);
 	color *= 1.0 + crest * wave_tone;
 
 	// Filets d'écume étirés dans le courant, plus nombreux en eau vive.
-	vec2 lane = q / lane_size;
-	lane.y += hash(vec2(floor(lane.x), 7.0));
-	vec2 id = floor(lane);
-	vec2 inside = fract(lane) - 0.5;
-	float line = step(hash(id), streaks + steep * steep_streaks)
-			* step(abs(inside.x + (hash(id + 5.0) - 0.5) * 0.4) * 3.5 + abs(inside.y) * 1.25, 0.6);
+	float strand = noise(q / lane_size + 17.0) * 0.6 + noise(q / lane_size * vec2(2.3, 1.4) + 3.0) * 0.4;
+	float line = smoothstep(0.0, 0.16, strand - 1.0 + streaks + steep * steep_streaks) * (1.0 - mouth);
+	line *= detail ? smoothstep(0.30, 0.75, lace(q * vec2(1.0, 0.5), TIME)) : 0.5;
 	vec3 froth = mix(foam_color, foam_night, night);
 	color = mix(color, froth, line * streak_tone * near);
 
-	float bits = shard(q, TIME) * near + 0.5 * (1.0 - near);
-	float foam = step(depth + (bits - 0.5) * foam_jitter, foam_edge);
-	foam = max(foam, step(1.0 - steep * rapids, bits) * step(0.0001, steep * rapids));
+	float bits = detail ? mix(0.5, lace(q, TIME), near) : 0.5;
+	float foam = 1.0 - smoothstep(foam_edge * 0.5, foam_edge * 1.6, depth + (bits - 0.5) * foam_jitter);
+	foam = max(foam, smoothstep(1.0 - steep * rapids, 1.15 - steep * rapids, bits));
 	if (detail && rain > 0.0 && far < ripple_range) {
 		foam = max(foam, ripples(world.xz, TIME) * rain_ripple * (1.0 - far / ripple_range));
 	}

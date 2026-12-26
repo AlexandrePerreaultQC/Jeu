@@ -1,7 +1,9 @@
-// Ce que la mer et les rivières partagent : hauteur du sol, facettes, écume, reflets, pluie.
+// Ce que la mer et les rivières partagent : hauteur du sol, vagues, écume, reflets, pluie.
 // Réglages : src/view/water_settings.gd.
 
 uniform sampler2D height_map : filter_nearest, repeat_disable;
+// Bruit doux de 32 cases (assets/decor/bruit), comme pour le sol.
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform float half_size = 1024.0;
 uniform float grid_cell = 4.0;
 uniform bool detail = true;
@@ -56,49 +58,32 @@ float hash(vec2 p) {
 	return fract((q.x + q.y) * q.z);
 }
 
-// Trois houles croisées, en unités de « wave_height ».
-float swell(vec2 p, float t) {
-	return sin(dot(p, vec2(0.52, 0.31)) + t * 1.25) * 0.5
-			+ sin(dot(p, vec2(-0.27, 0.71)) + t * 1.7) * 0.32
-			+ sin(dot(p, vec2(0.93, -0.88)) + t * 2.3) * 0.18;
+float noise(vec2 p) {
+	return texture(noise_map, p / 32.0).r;
 }
 
-// La facette triangulaire sous le point q : pente de la houle (xy), hauteur moyenne (z),
-// hasard (w) ; « centre » reçoit son milieu.
-vec4 facet(vec2 q, float size, float t, out vec2 centre) {
-	vec2 p = q / size;
-	vec2 s = vec2(p.x - p.y * 0.57735, p.y * 1.1547);
-	vec2 i = floor(s);
-	vec2 f = s - i;
-	float upper = step(1.0, f.x + f.y);
-	vec2 a = i + vec2(upper);
-	vec2 b = i + vec2(1.0 - upper, upper);
-	vec2 c = i + vec2(upper, 1.0 - upper);
-	a = vec2(a.x + a.y * 0.5, a.y * 0.866025) * size;
-	b = vec2(b.x + b.y * 0.5, b.y * 0.866025) * size;
-	c = vec2(c.x + c.y * 0.5, c.y * 0.866025) * size;
-	float ha = swell(a, t);
-	float hb = swell(b, t);
-	float hc = swell(c, t);
-	vec2 e1 = b - a;
-	vec2 e2 = c - a;
-	float area = e1.x * e2.y - e1.y * e2.x;
-	vec2 slope = vec2((hb - ha) * e2.y - (hc - ha) * e1.y, (hc - ha) * e1.x - (hb - ha) * e2.x) / area;
-	centre = (a + b + c) / 3.0;
-	return vec4(slope, (ha + hb + hc) / 3.0, hash(i * 2.0 + vec2(upper, upper * 7.0)));
+// Deux trains de vagues qui se croisent, en cases de bruit : hauteur de 0 à 1.
+float waves_height(vec2 p, float t) {
+	return noise(p + vec2(0.31, 0.22) * t) * 0.6
+			+ noise(vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) * 2.1 - vec2(0.42, -0.17) * t) * 0.4;
 }
 
-// Éclat d'écume : un hasard par petit triangle, qui change par moments.
-float shard(vec2 q, float t) {
+// Pente (xy) et hauteur (z) des vagues sous le point p.
+vec3 waves(vec2 p, float t) {
+	const float STEP = 0.22;
+	float h = waves_height(p, t);
+	return vec3(waves_height(p + vec2(STEP, 0.0), t) - h, waves_height(p + vec2(0.0, STEP), t) - h, h * STEP) / STEP;
+}
+
+// Dentelle d'écume, de 0 (eau) à 1 (blanc) : des veines qui se font et se défont.
+float lace(vec2 q, float t) {
 	vec2 p = q / foam_cell;
-	vec2 s = vec2(p.x - p.y * 0.57735, p.y * 1.1547);
-	vec2 i = floor(s);
-	float upper = step(1.0, fract(s.x) + fract(s.y));
-	float h = hash(i * 2.0 + vec2(upper, upper * 3.0));
-	return abs(fract(h + t * 0.13) * 2.0 - 1.0);
+	float drift = noise(p * 0.6 + vec2(t * 0.11, -t * 0.07));
+	float veins = 1.0 - abs(noise(p + drift * 2.2 + vec2(0.0, t * 0.09)) * 2.0 - 1.0);
+	return clamp(veins * 0.65 + noise(p * 2.7 - t * 0.13) * 0.35, 0.0, 1.0);
 }
 
-// Cercle à six pans qui s'élargit dans une case : les rides d'une goutte.
+// Cercle qui s'élargit dans une case : les rides d'une goutte.
 float ripples(vec2 at, float t) {
 	vec2 p = at / ripple_cell;
 	vec2 cell = floor(p);
@@ -108,7 +93,7 @@ float ripples(vec2 at, float t) {
 	}
 	float age = fract(t * 1.3 + h * 7.0);
 	vec2 d = fract(p) - 0.5 - (vec2(hash(cell + 3.0), hash(cell + 9.0)) - 0.5) * 0.3;
-	float r = max(abs(d.x) * 0.866 + abs(d.y) * 0.5, abs(d.y));
+	float r = length(d);
 	return smoothstep(0.06, 0.02, abs(r - age * 0.34)) * (1.0 - age);
 }
 
@@ -116,7 +101,7 @@ vec3 sky_colour(vec3 dir) {
 	return mix(sky_horizon, sky_top, pow(clamp(dir.y, 0.0, 1.0), 0.52));
 }
 
-// Reflets : « seen » = vers l'œil, « n » = normale de la facette. Rend la part du ciel (w)
+// Reflets : « seen » = vers l'œil, « n » = normale de la vague. Rend la part du ciel (w)
 // et la lumière à ajouter (xyz), éclat de l'astre compris.
 vec4 mirror(vec3 seen, vec3 n, float twinkle) {
 	float grazing = pow(1.0 - clamp(dot(n, seen), 0.0, 1.0), 4.0);
@@ -133,6 +118,6 @@ vec4 mirror(vec3 seen, vec3 n, float twinkle) {
 	float aligned = max(dot(heading, normalize(glint_dir.xz + vec2(0.00001))), 0.0);
 	float flat_view = 1.0 - clamp(seen.y * 2.5, 0.0, 1.0);
 	float low = 1.0 - smoothstep(0.55, 0.95, normalize(glint_dir).y);
-	star += pow(aligned, 90.0) * flat_view * low * glint_path * step(0.5, twinkle) * 2.0;
+	star += pow(aligned, 90.0) * flat_view * low * glint_path * smoothstep(0.45, 0.7, twinkle) * 2.0;
 	return vec4(sky_colour(back) * share + glint_color * star * glint, share);
 }

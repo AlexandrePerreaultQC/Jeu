@@ -16,7 +16,7 @@ func _build(_name: String) -> void:
 	_head.position.y = float(_shape.fly)
 	_rig.add_child(_head)
 	var bat: bool = _shape.form == "bat"
-	_part(_head, _piece("corps"))
+	_part(_head, "corps")
 	for k in (2 if bat else LEGS):
 		var side := -1.0 if k % 2 == 0 else 1.0
 		var limb := Node3D.new()
@@ -26,7 +26,7 @@ func _build(_name: String) -> void:
 		if not bat:
 			limb.rotation.y = side * (0.75 - 0.5 * row)
 		_head.add_child(limb)
-		_part(limb, _piece(("aile_" if bat else "patte_") + ("g" if side < 0.0 else "d")))
+		_part(limb, ("aile_" if bat else "patte_") + ("g" if side < 0.0 else "d"))
 		_limbs.append(limb)
 	_body = StaticBody3D.new()
 	_body.collision_layer = FighterView.AIM_LAYER
@@ -73,6 +73,14 @@ func _animate(delta: float) -> void:
 		if _hurt <= 0.0:
 			for m in _meshes:
 				m.material_overlay = null
+
+
+## Bascule sur le flanc, puis s'enfonce.
+func _animate_death(_delta: float) -> void:
+	var k := minf(_dead_time / 0.5, 1.0)
+	_rig.rotation = Vector3(0, 0, k * k * PI * 0.5)
+	_rig.position = Vector3(0, float(_shape.wide) * 0.5 * k
+			- maxf(_dead_time - (DEATH_SECONDS - 1.0), 0.0) * 0.9, 0)
 
 
 func _piece(part: String) -> ArrayMesh:

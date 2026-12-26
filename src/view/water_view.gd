@@ -3,6 +3,7 @@ extends Node3D
 ## hauteurs de l'île : rien à demander au rendu. set_sky() accorde les reflets au ciel.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const Decor := preload("res://src/view/decor.gd")
 const Settings := preload("res://src/view/water_settings.gd")
 const SeaShader := preload("res://shaders/sea.gdshader")
 const RiverShader := preload("res://shaders/river.gdshader")
@@ -14,7 +15,7 @@ const WAKE_LIFT := 0.035
 var _materials: Array[ShaderMaterial] = [] ## mer, rivières et sillages : accordés au ciel
 
 
-## detail : facettes animées, rides de pluie et écume des piles (pas en affichage léger).
+## detail : vagues animées, rides de pluie et écume des piles (pas en affichage léger).
 func setup(data: IslandData, detail: bool) -> void:
 	var image := Image.create_from_data(IslandData.N, IslandData.N, false, Image.FORMAT_RF,
 			data.heights.to_byte_array())
@@ -53,6 +54,7 @@ func _water_material(shader: Shader, settings: Dictionary, heights: Texture2D, d
 	for group: Dictionary in [Settings.COMMON, settings]:
 		for key: String in group:
 			material.set_shader_parameter(key, group[key])
+	Decor.dress(material, Decor.BLADES)
 	material.set_shader_parameter("height_map", heights)
 	material.set_shader_parameter("half_size", IslandData.HALF)
 	material.set_shader_parameter("grid_cell", IslandData.CELL)
@@ -176,6 +178,7 @@ func _build_wakes(data: IslandData) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = WakeShader
 	material.render_priority = 1
+	Decor.dress(material, Decor.BLADES)
 	for key: String in Settings.WAKE:
 		material.set_shader_parameter(key, Settings.WAKE[key])
 	material.set_shader_parameter("trail_length", Settings.WAKE_DOWN)

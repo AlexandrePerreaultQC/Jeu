@@ -14,7 +14,7 @@ const GRASS := Color(0.35, 0.48, 0.23)
 const GRASS_HIGH := Color(0.46, 0.51, 0.25)
 const FOREST := Color(0.21, 0.37, 0.18)
 const ROCK := Color(0.50, 0.44, 0.39)
-const SNOW := Color(0.90, 0.92, 0.95)
+const SNOW := Color(0.77, 0.81, 0.87)
 const DIRT := Color(0.58, 0.43, 0.27)
 const BANK := Color(0.48, 0.40, 0.26)
 const PAVING := Color(0.55, 0.50, 0.43)
@@ -33,9 +33,17 @@ const SHORE_LINE := 0.075     ## part vers l'intérieur où finit le sable
 const SHORE_WOBBLE := 0.014   ## irrégularité de cette limite
 const SHORE_DRY := 0.022      ## largeur de la bande d'herbe sèche au bord du sable
 const WET_HEIGHT := 0.9       ## sous cette altitude, le sable est mouillé
-## Écart de clarté entre deux facettes voisines du relief, par sorte de sol (sable, roche,
-## pavés, terre, herbe) : la roche garde ses éclats, l'herbe et le sable restent doux.
-const FACET_TONE: Array[float] = [0.05, 0.11, 0.07, 0.05, 0.045]
+## Matières rangées dans CUSTOM0 (r, v, b, a) pour ground_common.gdshaderinc ; ce qui reste
+## est de l'herbe, et de la roche ou de la neige selon la pente et l'altitude.
+const LAYERS: Array[float] = [KIND_SAND, KIND_DIRT, KIND_PAVING, KIND_ROCK]
+## Roche des pentes et neige des sommets, dessinées par le shader du sol (mêmes noms).
+const CLIFFS := {
+	"rock_color": ROCK, "snow_color": SNOW,
+	"rock_up": Vector2(0.72, 0.82),    ## composante verticale de la normale : tout roche, tout herbe
+	"rock_height": Vector2(78.0, 96.0), ## altitude : l'herbe s'arrête, tout est roche
+	"snow_height": Vector2(94.0, 108.0),
+	"snow_up": Vector2(0.50, 0.64),
+}
 
 # Chemins : le shader du sol les découpe d'après la distance au milieu du chemin (mètres),
 # bousculée par du bruit pour que le bord ne suive pas la grille du relief.

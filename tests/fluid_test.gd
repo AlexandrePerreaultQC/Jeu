@@ -15,6 +15,10 @@ const DisplaySettings := preload("res://src/view/display_settings.gd")
 const Sharpness := preload("res://src/view/sharpness.gd")
 const Warmup := preload("res://src/view/warmup.gd")
 
+const MistPuffs := preload("res://src/view/mist_puffs.gd")
+const PICTURES := "res://assets/decor/images/"
+const LARGE := 1024 ## côté à partir duquel une image doit être compressée (graver.gd)
+
 const TICKS := 120
 
 var _errors := ErrorCounter.new()
@@ -57,6 +61,8 @@ func _run() -> void:
 	_test_same_match()
 	_test_sharpness()
 	_test_crumbs()
+	_test_puffs()
+	_test_pictures()
 	await _test_warmup()
 	await _test_ahead()
 	print("RÉSUMÉ : fluidité, %d vérification(s), %d échec(s), %d erreur(s)" % [_checks, _failures, _errors.count])
@@ -137,6 +143,37 @@ func _test_crumbs() -> void:
 	_check(kept[0.3].size() == 36 and kept[0.8].size() == 36, "seule la petite boîte part")
 	_check(mb.mesh(null, kept).surface_get_array_index_len(0) == 72, "de près, tout est là")
 	_check(mb.without_crumbs([9.0]).is_empty(), "un maillage ne disparaît jamais en entier")
+
+
+## La brume du dragon : moins de bouffées sur un PC modeste, mais le même voile.
+func _test_puffs() -> void:
+	var look := {"amount": 80, "seconds": 7.0, "size": 20.0, "speed": [1.0, 3.5], "color": Color(1, 1, 1, 0.5)}
+	for profile: String in DisplaySettings.PRESETS:
+		var share: float = DisplaySettings.PRESETS[profile].puff_share
+		MistPuffs.share = share
+		var puffs := MistPuffs.new()
+		puffs.setup(look)
+		_check(puffs.multimesh.instance_count == ceili(80.0 * share), "%s : le nombre de bouffées suit le profil" % profile)
+		puffs.free()
+		var veil := pow(1.0 - MistPuffs.denser(0.5, share), share)
+		_check(is_equal_approx(veil, 0.5), "%s : le voile de brume garde son opacité" % profile)
+	MistPuffs.share = 1.0
+	_check(look.color.a == 0.5 and look.amount == 80, "les réglages de la brume ne sont pas modifiés")
+
+
+## Les grandes images du décor sont compressées dans la carte graphique.
+func _test_pictures() -> void:
+	var large := 0
+	for file in DirAccess.get_files_at(PICTURES):
+		if not file.ends_with(".res"):
+			continue
+		var image: Image = (load(PICTURES + file) as Texture2D).get_image()
+		if image.get_width() < LARGE:
+			continue
+		large += 1
+		_check(image.is_compressed(), "%s : grande image non compressée" % file)
+		_check(image.has_mipmaps(), "%s : image sans version réduite pour le lointain" % file)
+	_check(large >= 8, "les grandes images sont vérifiées")
 
 
 func _test_warmup() -> void:
