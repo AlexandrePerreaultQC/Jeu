@@ -140,7 +140,8 @@ func zone_name(x: float, z: float) -> String:
 
 ## Remplit, pour chaque case, la case suivante sur le chemin à pied vers le château.
 ## -1 : inaccessible. Une porte pointe vers elle-même. `ways` : walk_obstacles() déjà calculé.
-func walk_field(ways: Array = []) -> PackedInt32Array:
+## `until` : s'arrêter dès que toutes ces cases sont atteintes (le reste du champ est alors incomplet).
+func walk_field(ways: Array = [], until: Array[int] = []) -> PackedInt32Array:
 	var next := PackedInt32Array()
 	next.resize(N * N)
 	next.fill(-1)
@@ -157,6 +158,7 @@ func walk_field(ways: Array = []) -> PackedInt32Array:
 	var closed: PackedByteArray = ways[1]
 	var flat := MAX_WALK_SLOPE * CELL
 	var slant := MAX_WALK_SLOPE * (CELL * 1.41421)
+	var waiting := until.size()
 	var head := 0
 	while head < queue.size():
 		var c := queue[head]
@@ -184,6 +186,10 @@ func walk_field(ways: Array = []) -> PackedInt32Array:
 					continue
 			next[n] = c
 			queue.append(n)
+			if waiting > 0 and n in until:
+				waiting -= 1
+				if waiting == 0:
+					return next
 	return next
 
 
