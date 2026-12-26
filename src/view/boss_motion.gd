@@ -33,7 +33,7 @@ const STYLES := {
 	"magma": {"step": 0.9, "full": 3.6, "wide": 1.2, "roll": 0.09, "sway": 0.2, "yaw": 0.22,
 			"lean": 0.07, "arms": 0.42, "splay": 0.14, "lag": 0.1,
 			"breath": [0.24, 0.045, 0.05], "shift": [0.08, 0.10], "glance": [0.13, 0.12],
-			"flinch": [0.12, 0.08],
+			"flinch": [0.20, 0.10],
 			"death": {"buckle": 0.6, "knees": 0.45, "hold": 0.5, "fall": 0.7, "way": -1.0,
 					"rest": 0.60, "squash": 0.75}},
 	"knight": {"step": 0.85, "full": 3.6, "wide": 1.1, "roll": 0.035, "sway": 0.06, "yaw": 0.12,

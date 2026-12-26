@@ -8,10 +8,11 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 
 # --- Réglages (mètres et secondes) ---
-const COME_FROM := Vector3(-170.0, 420.0, -110.0) ## d'où elle arrive, depuis le point visé
-const SIZE := 5.0             ## rayon de la roche
-const TRAIL := 26             ## flammes de la traînée
-const TRAIL_STEP := 3.6
+const COME_FROM := Vector3(-150.0, 330.0, -100.0) ## d'où elle arrive, depuis le point visé
+const SIZE := 10.0            ## rayon de la roche
+const TRAIL := 34             ## flammes de la traînée
+const TRAIL_STEP := 5.0
+const BEAM_HEIGHT := 260.0    ## colonne de lueur au point visé, vue de très loin
 const FLASH_SECONDS := 1.6
 const WAVE_REACH := 32.0      ## l'onde de poussière s'étend jusque-là
 const SCORCH := 1.7           ## le sol brûlé déborde le point d'impact de ce facteur
@@ -30,6 +31,7 @@ var _radius := 1.0
 var _ball: Node3D
 var _flames: Array[MeshInstance3D] = []
 var _aim: MeshInstance3D
+var _beam: MeshInstance3D
 var _crater: Node3D
 var _burst: Node3D
 var _light: OmniLight3D
@@ -87,11 +89,12 @@ func _reset() -> void:
 
 
 func _clear_fall() -> void:
-	for node: Node in [_ball, _aim]:
+	for node: Node in [_ball, _aim, _beam]:
 		if node != null:
 			node.queue_free()
 	_ball = null
 	_aim = null
+	_beam = null
 	_flames.clear()
 
 
@@ -158,6 +161,18 @@ func _build_fall() -> void:
 	_ball.position = _spot + COME_FROM
 	_aim = _ground_disk(_radius, _radius, 0.16, _glowing(AIM))
 	add_child(_aim)
+	var column := CylinderMesh.new()
+	column.top_radius = 0.4
+	column.bottom_radius = 2.2
+	column.height = BEAM_HEIGHT
+	column.cap_top = false
+	column.cap_bottom = false
+	column.material = _glowing(Color(1.0, 0.4, 0.08, 0.13))
+	_beam = MeshInstance3D.new()
+	_beam.mesh = column
+	_beam.position = _spot + Vector3.UP * BEAM_HEIGHT * 0.5
+	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_beam)
 
 
 ## Un disque qui épouse le sol, au bord irrégulier entre « low » et « high » mètres.
@@ -170,8 +185,12 @@ func _ground_disk(low: float, high: float, lift: float, material: Material) -> M
 	var segments := 40
 	var rings := 8
 	var edge: Array[float] = []
+	var phase := rng.randf() * TAU
 	for k in segments:
-		edge.append(rng.randf_range(low, high))
+		# Des lobes larges et un peu de grain : ni rond net, ni étoile.
+		var a := k * TAU / segments
+		var wave := 0.5 + 0.3 * sin(a * 3.0 + phase) + 0.2 * sin(a * 5.0 - phase * 2.0)
+		edge.append(lerpf(low, high, clampf(wave + rng.randf_range(-0.12, 0.12), 0.0, 1.0)))
 	var point := func(k: int, r: int) -> Vector3:
 		var p := Vector2.from_angle(k * TAU / segments) * edge[k % segments] * float(r) / rings
 		var x := _spot.x + p.x
@@ -239,7 +258,7 @@ func _build_crater() -> void:
 func _smoke(off: Vector3) -> CPUParticles3D:
 	var smoke := CPUParticles3D.new()
 	smoke.position = _spot + off
-	smoke.amount = 14
+	smoke.amount = 36
 	smoke.lifetime = 4.5
 	smoke.preprocess = 4.0
 	smoke.direction = Vector3.UP
@@ -247,11 +266,18 @@ func _smoke(off: Vector3) -> CPUParticles3D:
 	smoke.gravity = Vector3(0.25, 0.3, 0.1)
 	smoke.initial_velocity_min = 0.7
 	smoke.initial_velocity_max = 1.4
-	smoke.scale_amount_min = 0.5
-	smoke.scale_amount_max = 1.3
+	smoke.scale_amount_min = 0.3
+	smoke.scale_amount_max = 1.0
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.3))
+	grow.add_point(Vector2(0.6, 1.0))
+	grow.add_point(Vector2(1.0, 0.1))
+	smoke.scale_amount_curve = grow
+	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	smoke.emission_sphere_radius = 0.9
 	var mb := MeshBuilder.new()
-	mb.blob(Vector3.ZERO, Vector3.ONE * 0.55, Color.WHITE)
-	smoke.mesh = mb.mesh(_glowing(Color(0.16, 0.13, 0.12, 0.28)))
+	mb.blob(Vector3.ZERO, Vector3.ONE * 0.5, Color.WHITE)
+	smoke.mesh = mb.mesh(_glowing(Color(0.14, 0.12, 0.12, 0.17)))
 	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return smoke
 
@@ -265,9 +291,9 @@ func _build_burst() -> void:
 	var wave := Node3D.new()
 	_burst.add_child(wave)
 	var dust := _glowing(Color(0.45, 0.37, 0.30, 0.6))
-	for k in 28:
-		var puff := _blob(Vector3(1.6, 1.1, 1.6), Color.WHITE, dust)
-		puff.position = Vector3(cos(k * TAU / 28.0), 0.0, sin(k * TAU / 28.0))
+	for k in 44:
+		var puff := _blob(Vector3(1.2, 0.8, 1.2) * (1.0 + 0.6 * absf(sin(k * 2.7))), Color.WHITE, dust)
+		puff.position = Vector3(cos(k * TAU / 44.0), 0.0, sin(k * TAU / 44.0))
 		wave.add_child(puff)
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.6, 0.25)
@@ -292,7 +318,7 @@ func _animate_burst(delta: float) -> void:
 	var reach := lerpf(3.0, WAVE_REACH, out)
 	for i in wave.get_child_count():
 		var puff: MeshInstance3D = wave.get_child(i)
-		var p := Vector2.from_angle(i * TAU / wave.get_child_count()) * reach
+		var p := Vector2.from_angle(i * TAU / wave.get_child_count()) * reach * (1.0 + 0.3 * sin(i * 4.3))
 		puff.position = Vector3(p.x, _data.height_at(_spot.x + p.x, _spot.z + p.y) - _spot.y + 0.8, p.y)
 		puff.scale = Vector3.ONE * lerpf(0.8, 2.2, out) * (1.0 - k)
 	_light.light_energy = 8.0 * (1.0 - k)

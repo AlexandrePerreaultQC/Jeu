@@ -24,7 +24,7 @@ var _retry_at := 0.0
 
 
 func setup(sim: RefCounted) -> void:
-	_rng.seed = sim.seed_for("météorite")
+	_rng.seed = sim.seed_for("meteor")
 	phase = Phase.WAITING if MatchSettings.value(sim.data.settings, "golem") > 0 else Phase.OFF
 	spot = Vector3.ZERO
 	impact_at = 0.0
@@ -125,7 +125,8 @@ func fits(sim: RefCounted, p: Vector2) -> bool:
 	for k in 17:
 		var q := p if k == 16 else p + Vector2.from_angle(k * TAU / 8.0) * Data.CLEAR * (1.0 if k < 8 else 0.5)
 		if not sim.ground.is_free(q.x, q.y) or not sim.ground.homes.at(q.x, q.y).is_empty() \
-				or absf(data.height_at(q.x, q.y) - base) > Data.LEVEL:
+				or absf(data.height_at(q.x, q.y) - base) > Data.LEVEL \
+				or sim.ground.in_cover(Vector3(q.x, data.height_at(q.x, q.y), q.y), true):
 			return false
 	for f: Fighter in sim.fighters:
 		if f.alive and Vector2(f.pos.x, f.pos.z).distance_to(p) < Data.EMPTY:
