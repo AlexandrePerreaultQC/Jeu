@@ -480,8 +480,11 @@ func _catch_up(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, tar
 	var best := INF
 	for k in _crumbs.size():
 		var d := pos.distance_squared_to(_crumbs[k])
-		if d <= best or (d < CRUMB_HERE * CRUMB_HERE and nav.straight_clear(pos, _crumbs[k])):
-			best = maxf(d, CRUMB_HERE * CRUMB_HERE)
+		if d < CRUMB_HERE * CRUMB_HERE and nav.straight_clear(pos, _crumbs[k]):
+			best = CRUMB_HERE * CRUMB_HERE
+			nearest = k
+		elif d <= best and (d >= CRUMB_HERE * CRUMB_HERE or best > CRUMB_HERE * CRUMB_HERE):
+			best = d
 			nearest = k
 	if nearest >= 0 and best < CRUMB_LOST * CRUMB_LOST:
 		for k in range(mini(nearest + CRUMB_LOOK, _crumbs.size() - 1), nearest - 1, -1):
