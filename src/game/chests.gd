@@ -34,7 +34,8 @@ var _by_home := {}          ## indice de maison -> Array de ses coffres
 static func sites(homes: Array) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for home: Dictionary in homes:
-		for item: Dictionary in home.plan.furniture:
+		# Rez-de-chaussée puis étage : l'affichage les numérote dans le même ordre.
+		for item: Dictionary in home.plan.furniture + home.plan.above:
 			if item.kind != "chest":
 				continue
 			var box: AABB = item.box
@@ -43,7 +44,9 @@ static func sites(homes: Array) -> Array[Dictionary]:
 			var deep := box.size.z if front.x == 0.0 else box.size.x
 			var top: Vector3 = home.xf * Vector3(c.x, box.end.y + 0.1, c.z)
 			var stand: Vector3 = home.xf * (c + front * (deep * 0.5 + STAND))
-			out.append({"id": out.size(), "home": home.id, "pos": top,
+			var floor_y: float = home.floor_y + box.position.y - BuildingPlan.FLOOR
+			out.append({"id": out.size(), "home": home.id, "pos": top, "floor": floor_y,
+					"upstairs": box.position.y > BuildingPlan.FLOOR + SAME_FLOOR,
 					"stand": Vector2(stand.x, stand.z), "village": -1, "open": false, "items": []})
 	return out
 
@@ -56,6 +59,8 @@ func setup(sim: RefCounted) -> void:
 	var places := {}        ## indice du bâtiment principal -> sorte de lieu
 	for place in sim.data.places:
 		places[place.building] = place.kind
+	var up_rng := RandomNumberGenerator.new() # à part : les autres tirages ne bougent pas
+	up_rng.seed = sim.seed_for("coffres-etage")
 	for chest in list:
 		var home: Dictionary = sim.ground.homes.list[chest.home]
 		if not _by_home.has(chest.home):
@@ -63,7 +68,8 @@ func setup(sim: RefCounted) -> void:
 		_by_home[chest.home].append(chest)
 		if home.village >= 0:
 			chest.village = -1 if home.vacant else home.village
-			chest.items = _village_items(sim.rng, sim.data.villages[home.village].tier)
+			chest.items = _village_items(up_rng if chest.upstairs else sim.rng,
+					sim.data.villages[home.village].tier)
 		elif places.has(home.index):
 			var loot: Dictionary = PlaceCatalog.PLACES[places[home.index]].loot
 			if loot.has("chest_sector"):
@@ -117,7 +123,7 @@ func available(sim: RefCounted, f: Fighter) -> Dictionary:
 	for chest: Dictionary in _by_home.get(home.id, []):
 		var at: Vector3 = chest.pos
 		var gap := Vector2(at.x - f.pos.x, at.z - f.pos.z).length()
-		if not chest.open and gap <= best and absf(f.pos.y - home.floor_y) <= SAME_FLOOR \
+		if not chest.open and gap <= best and absf(f.pos.y - chest.floor) <= SAME_FLOOR \
 				and sim.ground.line_clear(f.pos + Vector3.UP * EYE, at):
 			best = gap
 			found = chest
@@ -149,8 +155,8 @@ func open(sim: RefCounted, f: Fighter, id: int) -> bool:
 	for item: Array in chest.items:
 		var p := _spot(sim, chest, taken)
 		taken.append(p)
-		sim.add_loot(item[0], item[1], item[2], Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y),
-				chest.village)
+		var y: float = chest.floor if chest.upstairs else sim.ground.ground_y(p.x, p.y)
+		sim.add_loot(item[0], item[1], item[2], Vector3(p.x, y, p.y), chest.village)
 	chest.items = []
 	if chest.village >= 0:
 		sim.population.theft(f)
@@ -162,6 +168,10 @@ func open(sim: RefCounted, f: Fighter, id: int) -> bool:
 func _spot(sim: RefCounted, chest: Dictionary, taken: Array[Vector2]) -> Vector2:
 	var home: Dictionary = sim.ground.homes.list[chest.home]
 	var stand: Vector2 = chest.stand
+	if chest.upstairs: # devant le coffre, l'un à côté de l'autre le long de lui
+		var lid: Vector3 = chest.pos
+		var side := (stand - Vector2(lid.x, lid.z)).orthogonal().normalized()
+		return stand + side * SPREAD * [0.0, 1.0, -1.0][taken.size() % 3]
 	var local: Vector3 = home.inv * Vector3(stand.x, 0, stand.y)
 	var room: Rect2 = home.plan.wings[0].rect # l'aile du coffre
 	for wing: Dictionary in home.plan.wings:

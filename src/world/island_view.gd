@@ -629,6 +629,8 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float) -> v
 		_collide_box(body, xf, box.position, box.end)
 	for item: Dictionary in plan.furniture:
 		_collide_box(body, xf, item.box.position, item.box.end)
+	# Couvercles dans l'ordre de Chests.sites (l'étage a ses propres collisions, decks.gd).
+	for item: Dictionary in plan.furniture + plan.above:
 		if item.kind == "chest":
 			# Dedans, le couvercle disparaît avec son coffre ; à ciel ouvert, le coffre reste.
 			var reach: float = LID_SIGHT if plan.get("open", false) else minf(LID_SIGHT, display.interior_range)
@@ -689,6 +691,8 @@ func set_open_chests(open: Dictionary) -> void:
 func _prop(chunk: Dictionary, xf: Transform3D, b: Dictionary) -> void:
 	var box := BuildingPlan.prop_box(b)
 	HomeMesh.build_prop(chunk.mb, xf, PlaceCatalog.PROPS[b.kind].shape, b.size, b.tint)
+	if b.has("span"): # porte de ville : l'arche au-dessus du passage
+		HomeMesh.gate_arch(chunk.mb, xf, b.size, b.span)
 	_collide_box(chunk.body, xf, box.position, box.end)
 
 

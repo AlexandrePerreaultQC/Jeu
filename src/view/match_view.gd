@@ -6,6 +6,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const RitualView := preload("res://src/view/ritual_view.gd")
+const PingView := preload("res://src/view/ping_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
@@ -39,6 +40,7 @@ var _fighters := {}  ## id -> FighterView
 var _missing := {}   ## id -> secondes d'absence
 var _dead := {}      ## id -> true
 var rituals := RitualView.new() ## colonnes de lumière des résurrections
+var pings := PingView.new() ## repères de l'équipe
 var _loot := {}      ## id -> LootView
 var _arrows := {}    ## numéro -> {node, dir, speed, age, end, left, gone}
 var _held: MeshInstance3D
@@ -79,6 +81,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	_player = player
 	_mine = Cosmetics.decode(client.my_look)
 	add_child(rituals)
+	add_child(pings)
 	client.fighter_revived.connect(_on_revived)
 	mist = MistView.new()
 	add_child(mist)
@@ -123,6 +126,7 @@ func _process(delta: float) -> void:
 		return
 	_sync_fighters(delta)
 	rituals.sync(_client.rituals)
+	pings.sync(_client.pings)
 	_wear_uniform()
 	_sync_loot()
 	_move_arrows(delta)
@@ -201,8 +205,31 @@ func _sync_loot() -> void:
 func _on_attacked(id: int, weapon: String) -> void:
 	if id == _client.my_id:
 		_anim.play_attack(weapon)
+		if not Rules.WEAPONS[weapon].speed > 0.0 and _saddle() <= 0.0 and is_instance_valid(_player):
+			var gap := _gap_ahead(id, _player.global_position, _player.heading, weapon)
+			_anim.close_in(gap, FighterView.weapon_reach(weapon))
 	elif _fighters.has(id):
 		_fighters[id].play_attack(weapon)
+		var info: Dictionary = _client.fighters.get(id, {})
+		if not Rules.WEAPONS[weapon].speed > 0.0 and info.get("mount", "") == "" and info.has("pos"):
+			_fighters[id].close_in(_gap_ahead(id, info.pos, info.heading, weapon))
+
+
+## Distance du corps que ce coup peut toucher, droit devant ; 0 s'il n'y en a pas.
+func _gap_ahead(by: int, from: Vector3, heading: float, weapon: String) -> float:
+	var forward := Vector2(0, -1).rotated(-heading)
+	var reach: float = Rules.WEAPONS[weapon].range
+	var best := 0.0
+	for id: int in _client.fighters.keys() + _client.creatures.keys() + [_client.my_id]:
+		var at := _where(id)
+		if id == by or at == Vector3.INF or absf(at.y - from.y) >= Rules.MELEE_HEIGHT:
+			continue
+		var to := Vector2(at.x - from.x, at.z - from.z)
+		var gap := to.length()
+		if gap <= reach + 0.3 and absf(forward.angle_to(to)) < CombatAnim.CONTACT.turn_max * 2.0 \
+				and (best == 0.0 or gap < best):
+			best = gap
+	return best
 
 
 func _on_cancelled(id: int) -> void:
@@ -314,7 +341,7 @@ func _burst(kind: String, id: int, at: Vector3, from: Vector3) -> void:
 	add_child(burst)
 	var toward := Vector3.ZERO
 	if from != Vector3.INF:
-		toward = Vector3(from.x - at.x, 0, from.z - at.z).normalized() * 0.42
+		toward = Vector3(from.x - at.x, 0, from.z - at.z).normalized() * HitFeel.BURST_FRONT
 	burst.position = at + toward + Vector3.UP * float(HitFeel.FEEL[kind].burst.height)
 	_bursts[id] = burst
 
@@ -438,7 +465,7 @@ func _update_crown() -> void:
 	if _crown != null:
 		_crown.visible = wears
 		var body: Node3D = _player.body() if _player.has_method("body") else null
-		_crown.global_position = _player.global_position + Vector3.UP * (CrownView.OWN_HEIGHT
+		_crown.global_position = _player.get_global_transform_interpolated().origin + Vector3.UP * (CrownView.OWN_HEIGHT
 				+ (body.position.y if body != null else 0.0))
 
 
@@ -486,6 +513,8 @@ func _update_player(delta: float) -> void:
 	if _anim.shown != _held_weapon:
 		_held_weapon = _anim.shown
 		_held.mesh = LootView.weapon_mesh(_held_weapon)
+	if _held_weapon == "bow": # la corde suit la main qui bande
+		_held.mesh = LootView.weapon_mesh("bow", _anim.string_pull())
 	_held.visible = true
 	_fist.visible = true
 	_update_armor(me.armor)
@@ -521,8 +550,9 @@ func _update_player(delta: float) -> void:
 	_swoosh.visible = trail.visible
 	if trail.visible:
 		_swoosh.mesh = FighterView.trail_mesh(_anim.attack_weapon, trail.frame)
-		_swoosh.global_position = _player.global_position + Vector3.UP * _saddle()
-		_swoosh.rotation.y = _player_yaw()
+		_swoosh.global_position = _player.get_global_transform_interpolated().origin + Vector3.UP * _saddle() \
+				+ Vector3.FORWARD.rotated(Vector3.UP, _player_yaw()) * _anim.advanced
+		_swoosh.rotation.y = _player_yaw() + _anim.bend
 	_update_sparks(delta)
 
 
@@ -667,7 +697,8 @@ func _update_body(pose: Dictionary) -> void:
 	body.position.y = _saddle()
 	# Le buste suit le coup : torsion des épaules et pas en avant.
 	body.rotation = Vector3(pose.lean, _player_yaw() + float(pose.twist), 0)
-	var lunge := Vector3.FORWARD.rotated(Vector3.UP, _player_yaw()) * float(pose.lunge) * 0.6
+	var lunge := Vector3.FORWARD.rotated(Vector3.UP, _player_yaw()) \
+			* (float(pose.lunge) * 0.6 + float(pose.step))
 	body.position.x = lunge.x
 	body.position.z = lunge.z
 	var blend: Variant = _player.get("crouch_blend")
@@ -718,7 +749,7 @@ func _update_sparks(delta: float) -> void:
 	var k := _spark_time / (0.32 if _spark_parry else 0.22)
 	var yaw := _player_yaw()
 	_sparks.visible = k < 1.0
-	_sparks.global_position = _player.global_position + Vector3.UP * (1.3 + _saddle()) \
+	_sparks.global_position = _player.get_global_transform_interpolated().origin + Vector3.UP * (1.3 + _saddle()) \
 			+ Vector3.FORWARD.rotated(Vector3.UP, yaw) * 0.66
 	_sparks.rotation.y = yaw
 	_sparks.scale = Vector3.ONE * lerpf(0.5, 1.25, sqrt(minf(k, 1.0)))

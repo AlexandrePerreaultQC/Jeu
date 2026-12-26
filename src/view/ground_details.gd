@@ -153,7 +153,7 @@ func _place(mb: MeshBuilder, entry: Dictionary, p: Vector2, origin: Vector3,
 	var i: int = _data.index_at(p.x, p.y)
 	if _data.blocked[i] != 0 or _ground_at.call(i).a != float(entry.on):
 		return
-	var y: float = _data.height_at(p.x, p.y)
+	var y: float = seat(_data, p, size)
 	if y < 0.15:
 		return
 	var at := Vector3(p.x, y, p.y) - origin
@@ -163,6 +163,12 @@ func _place(mb: MeshBuilder, entry: Dictionary, p: Vector2, origin: Vector3,
 	var bends: bool = entry.shape in ["tuft", "flower"]
 	for v in range(from, mb.verts.size()):
 		mb.uvs.append(Vector2(clampf((mb.verts[v].y - at.y) / size, 0.0, 1.0) if bends else 0.0, 0.0))
+
+
+## Hauteur où poser un petit objet de rayon « size » : sur une pente, au plus bas, pour que
+## rien ne dépasse dans le vide.
+static func seat(data: IslandData, p: Vector2, size: float) -> float:
+	return data.low_ground(p.x, p.y, size)
 
 
 static func _shape(mb: MeshBuilder, shape: String, at: Vector3, size: float, turn: float,

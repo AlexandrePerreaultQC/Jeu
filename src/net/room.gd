@@ -44,7 +44,6 @@ var fighters := Rules.FIGHTERS ## combattants réglés par l'hôte, pour l'affic
 ## {id, peer, name, look, fighter, ready, wanted : profil demandé [nom, tenue], changed_at}
 var members: Array[Dictionary] = []
 var crowned: Array[int] = []        ## pairs de l'équipe gagnante précédente (couronne)
-var _crowned_bot := false           ## un bot était aussi de cette équipe
 var secret := ""                    ## secret du code d'invitation ; "" : entrée libre
 var max_waiting := NetRules.MAX_WAITING
 
@@ -343,7 +342,8 @@ func tick() -> void:
 			finish()
 
 
-## Toute l'équipe gagnante est couronnée, même un coéquipier tombé avant la fin.
+## Les joueurs de l'équipe gagnante sont couronnés, même tombés avant la fin ; pas leurs
+## alliés bots.
 func _note_winners() -> void:
 	var team: Array = server.sim.members(server.sim.winner_team)
 	var ids := team.map(func(f: RefCounted) -> int: return f.id)
@@ -351,19 +351,14 @@ func _note_winners() -> void:
 	for m in members:
 		if m.fighter in ids:
 			crowned.append(m.peer)
-	_crowned_bot = not crowned.is_empty() and team.any(func(f: RefCounted) -> bool: return not f.human)
 
 
-## Les gagnants encore là ; si un bot complétait leur équipe, son successeur aussi.
+## Les gagnants encore là.
 func _give_crowns() -> void:
 	var ids := []
 	for m in members:
 		if m.peer in crowned:
 			ids.append(m.fighter)
-			if _crowned_bot:
-				for f: RefCounted in server.sim.members(server.sim.fighters[m.fighter - 1].team):
-					if not f.human:
-						ids.append(f.id)
 	if not ids.is_empty():
 		server.sim.crown.give(server.sim, ids)
 

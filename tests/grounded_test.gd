@@ -1,0 +1,125 @@
+extends SceneTree
+## Rien ne flotte : arbres, rochers, buissons, herbes, braseros, blocs des repaires et des
+## grottes, petits objets du sol touchent le sol ou une paroi.
+## godot --headless --path . -s tests/grounded_test.gd
+
+const IslandData := preload("res://src/world/island_data.gd")
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const CaveMesh := preload("res://src/world/cave_mesh.gd")
+const HomeMesh := preload("res://src/world/home_mesh.gd")
+const GroundDetails := preload("res://src/view/ground_details.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const SEEDS: Array[int] = [1, 7, 531010, 345674]
+const GAP := 0.15 ## m de jour tolérés sous une assise
+
+var _errors := ErrorCounter.new()
+var _checks := 0
+var _failures := 0
+var _started := false
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		quit(1)
+		return true
+	_started = true
+	OS.add_logger(_errors)
+	for seed_value in SEEDS:
+		var data := IslandGenerator.generate(seed_value)
+		_test_plants(data, seed_value)
+		_test_fires(data, seed_value)
+		_test_lair_blocks(data, seed_value)
+		_test_gates(data, seed_value)
+		_test_details(data, seed_value)
+	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
+			_checks, _failures, _errors.count])
+	quit(0 if _failures == 0 and _errors.count == 0 else 1)
+	return false
+
+
+## Le plus grand jour sous une assise ronde, sondée plus finement que ne le fait l'île.
+func _air(data: IslandData, at: Vector3, radius: float) -> float:
+	var out := at.y - data.height_at(at.x, at.z)
+	for ring: float in [0.5, 1.0]:
+		for k in 16:
+			var a := k * TAU / 16.0
+			out = maxf(out, at.y - data.height_at(at.x + cos(a) * radius * ring, at.z + sin(a) * radius * ring))
+	return out
+
+
+func _test_plants(data: IslandData, seed_value: int) -> void:
+	var lists := {"trees": data.trees, "bush": data.bushes, "grass": data.grass}
+	for label: String in lists:
+		var worst := 0.0
+		var where := Vector3.ZERO
+		for item: Dictionary in lists[label]:
+			var foot: Array = IslandData.FOOTING[item.kind if label == "trees" else label]
+			var air: float = _air(data, item.pos, float(foot[0]) * item.scale) - float(foot[1]) * item.scale
+			if air > worst:
+				worst = air
+				where = item.pos
+		_check(worst <= GAP, "île %d, %s : un décor flotte de %.2f m en %s" % [seed_value, label, worst, where])
+
+
+func _test_fires(data: IslandData, seed_value: int) -> void:
+	for lair: Dictionary in data.mountains:
+		for at: Vector3 in CaveMesh.fires(data, lair, lair.spec):
+			var air := _air(data, at, CaveMesh.BRAZIER_RADIUS)
+			var rise := data.height_at(at.x, at.z) - at.y
+			_check(air <= GAP and rise <= 0.5, "île %d, %s : brasero en l'air (%.2f m) ou enterré (%.2f m)" % [
+					seed_value, lair.kind, air, rise])
+
+
+## Les blocs des repaires et des grottes : les quatre coins de leur pied (0,5 m sous « pos »
+## au moins) sont sous le sol.
+func _test_lair_blocks(data: IslandData, seed_value: int) -> void:
+	var worst := 0.0
+	var where := ""
+	for b: Dictionary in data.buildings:
+		if not b.get("lair", false):
+			continue
+		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+		for x: float in [-0.5, 0.5]:
+			for z: float in [-0.3, 0.3]:
+				var p: Vector3 = xf * Vector3(x * b.size.x, 0.0, z * b.size.z)
+				var air: float = b.pos.y - 0.3 - data.height_at(p.x, p.z)
+				if air > worst:
+					worst = air
+					where = "%s en %s" % [b.kind, b.pos]
+	_check(worst <= GAP, "île %d : un bloc flotte de %.2f m (%s)" % [seed_value, worst, where])
+
+
+## Les portes des villes : la maçonnerie descend GATE_DEEP m sous « pos », les battants de GATE_SILL.
+func _test_gates(data: IslandData, seed_value: int) -> void:
+	var worst := 0.0
+	for b: Dictionary in data.buildings:
+		if not b.kind.begins_with("gate_"):
+			continue
+		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+		var foot := -(HomeMesh.GATE_SILL if b.kind == "gate_leaf" else HomeMesh.GATE_DEEP)
+		for x: float in [-0.5, 0.0, 0.5]:
+			for z: float in [-0.5, 0.5]:
+				var p: Vector3 = xf * Vector3(x * b.size.x, 0.0, z * b.size.z)
+				worst = maxf(worst, b.pos.y + foot - data.height_at(p.x, p.z))
+	_check(worst <= 0.25, "île %d : une porte flotte de %.2f m" % [seed_value, worst])
+
+
+## Les cailloux et touffes semés près du joueur, autour des montagnes (là où les pentes sont
+## les plus raides).
+func _test_details(data: IslandData, seed_value: int) -> void:
+	var worst := 0.0
+	for lair: Dictionary in data.mountains:
+		for k in 600:
+			var p: Vector2 = lair.pos + Vector2.from_angle(k * 2.4) * sqrt(k / 600.0) * float(lair.spec.massif.foot)
+			var size := 0.25
+			var y := GroundDetails.seat(data, p, size)
+			worst = maxf(worst, _air(data, Vector3(p.x, y - size * 0.2, p.y), size))
+	_check(worst <= GAP, "île %d : un caillou flotte de %.2f m" % [seed_value, worst])
+
+
+func _check(ok: bool, message: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		print("ÉCHEC : " + message)

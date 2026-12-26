@@ -2,6 +2,9 @@ extends RefCounted
 ## Anglais : menus et écran de jeu (src/ui, src/main.gd, src/player). Mode d'emploi : docs/langues.md.
 
 const TEXTS := {
+	"{ping} : repère d'équipe": "{ping}: team marker",
+	"Poser un repère d'équipe": "Place a team marker",
+	"Repère d'un allié à %d m": "Ally marker %d m away",
 	# Écran de départ et pages
 	"JOUER": "PLAY",
 	"Retour": "Back",
@@ -20,6 +23,9 @@ const TEXTS := {
 	"léger (PC modeste)": "light (modest PC)",
 	"minimal (PC très faible)": "minimal (very weak PC)",
 	"Ombres : ": "Shadows: ",
+	"Images/s : ": "FPS: ",
+	"illimité": "unlimited",
+	"Synchro : ": "V-sync: ",
 	"oui": "yes",
 	"non": "no",
 	"Génération de l'île…": "Generating the island…",

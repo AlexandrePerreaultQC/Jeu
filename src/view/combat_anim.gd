@@ -10,6 +10,10 @@ const FADE := 0.1           ## fondu quand une pose est interrompue
 const TRAIL_FRAMES := 6     ## images de la traînée pendant la frappe
 const TRAIL_TAIL := 2       ## images où elle s'efface après l'impact
 const WIND_EXTRA := 0.2     ## pleine charge : l'arme recule d'autant au-delà de la pose armée
+## La touche se joue plus loin que le bras ne porte : le coup s'accompagne d'un pas vers la
+## cible et le corps pivote pour que la pointe y arrive. Apparence seule, la portée est dans
+## Rules. « body » : de l'axe de la cible à sa surface, lame un peu enfoncée.
+const CONTACT := {"body": 0.12, "step_max": 1.1, "turn_max": 0.4, "half_width": 0.45}
 
 ## Gestes de coup, un par style (« strike » dans Rules.WEAPONS). Chaque clé : bras droit,
 ## bras gauche, arme (rad), torsion, buste, avancée. « armed » arme levée, « mid » milieu
@@ -75,13 +79,17 @@ const CARRY := {
 	"spear": {"arm": [0.1, 0.45], "out": 0.18, "pitch": 1.36, "yaw": 0.0, "roll": 0.0},
 	# Luth : tenu par le manche, la caisse en avant et vers le sol, la table vers l'extérieur.
 	"lute": {"arm": [0.1, 0.45], "out": 0.21, "pitch": -0.55, "yaw": 0.3, "roll": 1.9},
-	# Arc : porté à l'oblique, la branche du haut vers l'avant, corde sous le poing.
-	# rest : avancée du bras (radians) ; swing : son balancement à la course. En degrés :
-	# tilt : élévation de l'arc (90 = dressé) ; cant : haut écarté du corps ; string : côté
-	# de la corde, de « vers le corps » (0) à « vers le haut » (90), négatif vers le sol.
-	# crouch_tilt : presque à plat pour ne pas toucher terre ; ride_* : en selle.
-	"bow": {"rest": 0.45, "swing": 0.18, "out": 0.36, "tilt": 60.0, "cant": 0.0, "string": -45.0,
-			"crouch_tilt": 8.0, "ride_tilt": 70.0, "ride_rest": 1.0},
+	# Arc : tenu dressé devant le corps, un peu en travers, la corde vers le milieu.
+	# rest : avancée du bras (radians) ; out : son écart (négatif : ramené devant) ; swing :
+	# son balancement à la marche. En degrés : tilt : élévation de l'arc (90 = dressé) ;
+	# cant : haut écarté du corps ; string : côté de la corde, de « vers le corps » (0) à
+	# « vers l'arrière » (90). crouch_* : couché en travers pour ne pas toucher terre ; ride_* :
+	# en selle. En visée (radians) : aim_in : bras de l'arc ramené devant le visage ; aim_yaw
+	# et pull_yaw : la main de la corde, à la corde puis bandée. En mètres : brace : de la
+	# poignée à la corde au repos ; pull : de combien on la tire.
+	"bow": {"rest": 0.75, "swing": 0.08, "out": -0.42, "tilt": 90.0, "cant": 18.0, "string": 0.0,
+			"crouch_cant": 62.0, "ride_cant": 14.0, "ride_rest": 1.0, "ride_out": 0.05,
+			"aim_in": -0.4, "aim_yaw": -1.18, "pull_yaw": -0.55, "brace": 0.30, "pull": 0.32},
 	# Arbalète : basse, pointée devant et vers le sol. Sa crosse suit l'axe -Y.
 	"crossbow": {"arm": [0.15, 0.45], "out": 0.16, "pitch": 1.15, "yaw": 0.12, "roll": 0.0,
 			"fist": Vector3(PI * 0.5, 0, 0)},
@@ -111,6 +119,9 @@ var playing := false         ## il joue de l'instrument qu'il tient
 var _aim_k := 0.0
 var attack := -1.0          ## secondes depuis le départ du coup, -1 sinon
 var attack_weapon := "fists"
+var step := 0.0              ## pas de plus vers la cible à l'impact (m), voir close_in
+var bend := 0.0              ## et pivot (rad) pour amener la pointe dessus
+var advanced := 0.0          ## part du pas faite dans la dernière pose rendue
 var slow_windup := 0.0      ## élan propre à ce porteur (le seigneur), 0 : celui de l'arme
 var _swap := -1.0
 var _old := "fists"
@@ -150,10 +161,32 @@ func cancel() -> void:
 func play_attack(weapon: String) -> void:
 	_blend()
 	_charge_k = 0.0
+	step = 0.0
+	bend = 0.0
 	attack = 0.0
 	attack_weapon = weapon
 	shown = weapon
 	_swap = -1.0
+
+
+## Le coup qui part vise un corps dont l'axe est à « gap » mètres, droit devant.
+func close_in(gap: float, weapon_length: float) -> void:
+	var tip := strike_point(attack_weapon, weapon_length)
+	step = clampf(gap - float(CONTACT.body) + tip.z, 0.0, float(CONTACT.step_max))
+	bend = clampf(atan2(tip.x, maxf(step - tip.z, 0.5)), -float(CONTACT.turn_max),
+			float(CONTACT.turn_max))
+
+
+## Où la pointe va le plus loin devant le corps pendant la frappe (repère du modèle, -Z
+## devant, sans pas de plus) : une taille passe devant puis finit sur le côté.
+static func strike_point(weapon: String, length: float) -> Vector3:
+	var best := Vector3.ZERO
+	for frame in TRAIL_FRAMES:
+		for pair: Array in trail_points(weapon, length, frame):
+			var at: Vector3 = pair[0]
+			if absf(at.x) <= float(CONTACT.half_width) and at.z < best.z:
+				best = at
+	return best
 
 
 ## Élan du coup en cours.
@@ -208,6 +241,8 @@ func advance(delta: float) -> void:
 		if attack < 0.0: # il chargeait déjà quand on l'a aperçu
 			attack = windup() * RAISE
 			attack_weapon = equipped
+			step = 0.0
+			bend = 0.0
 		_charge_k = move_toward(_charge_k, Rules.charge_power(charge), delta * 2.0)
 	if attack >= 0.0:
 		attack += delta
@@ -331,8 +366,8 @@ static func carry(weapon: String, base_r: float) -> Vector2:
 ## Orientation dans le modèle d'une arme portée par direction (l'arc) : -Z le long de la
 ## branche du haut, +Y du côté de la corde.
 func _carry_basis(held: Dictionary) -> Basis:
-	var tilt: float = held.ride_tilt if mounted else lerpf(held.tilt, held.crouch_tilt, crouch)
-	var lean := Basis(Vector3.BACK, -deg_to_rad(held.cant)) * Basis(Vector3.RIGHT, deg_to_rad(tilt))
+	var cant: float = held.ride_cant if mounted else lerpf(held.cant, held.crouch_cant, crouch)
+	var lean := Basis(Vector3.BACK, -deg_to_rad(cant)) * Basis(Vector3.RIGHT, deg_to_rad(held.tilt))
 	var side := deg_to_rad(held.string)
 	var string_dir := lean * Vector3(-cos(side), sin(side), 0) # perpendiculaire à l'axe
 	var back := -(lean * Vector3.FORWARD)
@@ -345,11 +380,13 @@ func _carry_basis(held: Dictionary) -> Basis:
 func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 	var p := {"la": Vector3(base_l, 0, 0), "ra": Vector3(base_r, 0, 0), "hand": rest_hand,
 			"aim": Vector3.ZERO, "shield": _rest_shield(base_l), "twist": 0.0, "lean": 0.0,
-			"lunge": 0.0, "legs": NAN, "aimed": 0.0, "free": 1.0}
+			"lunge": 0.0, "step": 0.0, "legs": NAN, "aimed": 0.0, "free": 1.0}
 	var held: Dictionary = CARRY.get(shown, {})
 	p.ra.z = held.get("out", 0.0) # arme : bras un peu écarté du corps
 	if held.has("string"):
 		p.ra.x = float(held.ride_rest) if mounted else float(held.rest) + float(held.swing) * stride
+		if mounted: # à côté de l'encolure
+			p.ra.z = held.ride_out
 		p.carry = _carry_basis(held)
 	if _roll >= 0.0:
 		p.la = Vector3(1.3, -0.4, 0)
@@ -380,8 +417,13 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 		p.ra = (p.ra as Vector3).lerp(Vector3(up, 0, 0), _aim_k)
 		p.la = (p.la as Vector3).lerp(Vector3(up, -0.4, 0), _aim_k)
 		p.hand = lerpf(p.hand, 0.0, _aim_k)
-		if draw >= 0.0 and Rules.can_draw(shown):
-			# La main de la corde revient vers la joue, les épaules tournent.
+		if held.has("string"):
+			# L'arc devant le visage, l'autre main à la corde, qu'elle ramène vers la joue.
+			p.elevation = elevation
+			p.ra.z = lerpf(p.ra.z, held.aim_in, _aim_k)
+			var yaw: float = held.aim_yaw + held.pull_yaw * maxf(draw, 0.0)
+			p.la = (p.la as Vector3).lerp(Vector3(up, yaw, 0), _aim_k)
+		elif draw >= 0.0 and Rules.can_draw(shown):
 			p.la = Vector3(up - 0.3 * draw, -0.4 - 0.6 * draw, 0)
 			p.twist -= 0.3 * draw
 	if attack >= 0.0 and not shouldered:
@@ -410,13 +452,15 @@ func pose(base_l: float, base_r: float, rest_hand: float) -> Dictionary:
 		p.lean = lerpf(p.lean, 0.42 + w, k)
 		p.twist = lerpf(p.twist, w * 2.0, k)
 		p.shield = (p.shield as Transform3D).interpolate_with(_rest_shield_at(p.la), k)
-	_last = {"ra": p.ra, "la": p.la, "hand": p.hand, "twist": p.twist, "lean": p.lean, "lunge": p.lunge}
+	_last = {"ra": p.ra, "la": p.la, "hand": p.hand, "twist": p.twist, "lean": p.lean, "lunge": p.lunge,
+			"step": p.step}
 	if _fade > 0.0:
 		var back := _fade / FADE
 		for key: String in ["ra", "la"]:
 			p[key] = (p[key] as Vector3).lerp(_from[key], back)
-		for key: String in ["hand", "twist", "lean", "lunge"]:
+		for key: String in ["hand", "twist", "lean", "lunge", "step"]:
 			p[key] = lerpf(p[key], _from[key], back)
+	advanced = p.step
 	return p
 
 
@@ -485,7 +529,18 @@ func back_transform() -> Transform3D:
 ## Flèche encochée, dans le repère du modèle : elle recule avec la corde.
 func nock_transform() -> Transform3D:
 	var tilt := Basis(Vector3.RIGHT, elevation)
-	return Transform3D(tilt, Vector3(0.33, 1.38, 0) + tilt * Vector3(0, 0, -0.92 + 0.4 * maxf(draw, 0.0)))
+	# La queue de la flèche (0,45 m derrière son milieu) reste sur la corde ; la main de l'arc
+	# est à un bras (0,52 m) devant l'épaule.
+	var bow: Dictionary = CARRY.bow
+	var x: float = 0.37 + 0.52 * sin(float(bow.aim_in))
+	var tail: float = -0.52 * cos(float(bow.aim_in) * 0.5) + float(bow.brace) \
+			+ float(bow.pull) * maxf(draw, 0.0)
+	return Transform3D(tilt, Vector3(x, 1.38, 0) + tilt * Vector3(0, 0, tail - 0.45))
+
+
+## De combien la corde est tirée (m), pour le dessin de l'arc.
+func string_pull() -> float:
+	return float(CARRY.bow.pull) * maxf(draw, 0.0) if nocked() and shown == "bow" else 0.0
 
 
 func nocked() -> bool:
@@ -571,6 +626,11 @@ func _attack_pose(p: Dictionary) -> void:
 	p.twist = now[3]
 	p.lean = now[4]
 	p.lunge = now[5]
+	# Le pas part avec la frappe, atteint la cible à l'impact et revient avec le bras.
+	var reach := smoothstep(wind * RAISE, wind, attack) if attack < wind \
+			else 1.0 - smoothstep(0.0, 1.0, (attack - wind) / Rules.RECOVERY)
+	p.step = step * reach
+	p.twist += bend * reach
 	if charge >= 0.0 and _charge_k >= 0.999: # pleine charge : le bras tremble
 		p.ra.x += sin(_clock * 40.0) * 0.035
 	p.shield = _rest_shield_at(p.la)
@@ -588,9 +648,10 @@ static func hand_basis(p: Dictionary, arm: Basis, weapon: String) -> Basis:
 				across.orthonormalized(), p.get("aim_k", 1.0))
 	var carried: Dictionary = CARRY.get(weapon, {})
 	if carried.has("string"):
-		# Arc : du port à la visée (bras tendu pour tirer, la corde passe vers la main gauche).
-		var drawn := clampf(((p.ra as Vector3).x - 0.85) / 0.72, 0.0, 1.0)
-		var shot := Basis(Vector3.RIGHT, p.hand) * Basis(Vector3.BACK, lerpf(-1.05, 0.8, drawn))
+		# Arc : du port à la visée (dressé, la corde vers l'archer).
+		var upright := Basis(Vector3.RIGHT, p.get("elevation", 0.0)) \
+				* Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+		var shot: Basis = arm.orthonormalized().inverse() * upright
 		var worn: Basis = shot
 		if p.has("carry"):
 			var local: Basis = arm.orthonormalized().inverse() * (p.carry as Basis)

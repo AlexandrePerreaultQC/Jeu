@@ -1,6 +1,7 @@
 extends Node3D
 ## Un animal : silhouette facettée à quatre pattes, marche, attaque, coup reçu et mort.
 
+const Smooth := preload("res://src/view/smooth.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
@@ -127,7 +128,7 @@ func apply(info: Dictionary) -> void:
 		_samples.clear()
 	elif _clock - float(last.t) > delay:
 		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
-	_samples.append({"t": _clock, "pos": info.pos, "heading": info.heading})
+	_samples.append({"t": Smooth.stamp(_clock), "pos": info.pos, "heading": info.heading})
 
 
 ## La monture prend la robe de son cavalier ; « naturelle » la lui rend.
@@ -200,11 +201,11 @@ func _process(delta: float) -> void:
 			queue_free()
 		return
 	if not led:
-		_interpolate()
+		_interpolate(delta)
 	_animate(delta)
 
 
-func _interpolate() -> void:
+func _interpolate(delta: float) -> void:
 	var t := _clock - delay
 	while _samples.size() > 2 and float(_samples[1].t) <= t:
 		_samples.pop_front()
@@ -214,7 +215,7 @@ func _interpolate() -> void:
 	var k := clampf((t - float(a.t)) / span, 0.0, 1.0) if span > 0.0001 else 1.0
 	position = (a.pos as Vector3).lerp(b.pos, k)
 	# Demi-tour progressif : une bête ne pivote pas d'un coup.
-	rotation.y = lerp_angle(rotation.y, lerp_angle(a.heading, b.heading, k), 0.25)
+	rotation.y = lerp_angle(rotation.y, lerp_angle(a.heading, b.heading, k), Smooth.share(0.25, delta))
 
 
 func _animate(delta: float) -> void:

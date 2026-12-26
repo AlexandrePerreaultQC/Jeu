@@ -226,13 +226,15 @@ const KINDS := {
 
 ## La garnison, dans la salle du trône dès le début (sa porte est close) : chaque ligne,
 ## sorte et place (m) par rapport au centre ; le trône et la porte se font face sur z.
-## yield_radius : quand la brume finale se resserre à ce rayon, la garnison se retire et la
-## salle n'est plus qu'un abri : la partie finit toujours.
+## press_radius : quand la brume finale se resserre à ce rayon, même les bots mal armés entrent
+## dans la salle. yield_radius : à ce rayon la garnison se retirerait ; 0 : jamais, le seigneur
+## reste jusqu'au bout.
 const CASTLE := {
 	"crew": [["lord", Vector2(0, -12)], ["castle_guard", Vector2(-10, -7)],
 			["castle_guard", Vector2(10, -7)]],
 	"announce": "Le seigneur attend dans la salle du trône. Y entrer n'est pas obligé.",
-	"yield_radius": 40.0,
+	"press_radius": 40.0,
+	"yield_radius": 0.0,
 	"yield_announce": "La brume gagne le trône : le seigneur et sa garde se retirent.",
 }
 

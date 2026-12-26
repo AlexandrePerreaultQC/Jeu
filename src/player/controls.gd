@@ -50,6 +50,7 @@ const ACTIONS := {
 	"interact": {"name": "Ramasser, ouvrir", "group": "act", "keys": [KEY_E]},
 	"mount": {"name": "Monter à cheval, descendre", "group": "act", "keys": [KEY_E]},
 	"trade": {"name": "Échanger avec un marchand", "group": "act", "keys": [KEY_T]},
+	"ping": {"name": "Poser un repère d'équipe", "group": "act", "keys": [KEY_X]},
 	"map": {"name": "Carte", "group": "other", "keys": ["letter:%d" % KEY_M]},
 	"help": {"name": "Aide des touches", "group": "other", "keys": [KEY_F1]},
 	"talk": {"name": "Paroles des habitants", "group": "other",

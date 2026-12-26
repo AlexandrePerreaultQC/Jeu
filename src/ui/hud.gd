@@ -23,6 +23,7 @@ const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
 const EndStats := preload("res://src/ui/end_stats.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Crown := preload("res://src/game/crown.gd")
+const PingRules := preload("res://src/game/ping_rules.gd")
 const CONVOY_NEWS := {"start": "Un convoi richement chargé prend la route : voir la carte",
 		"arrived": "Le convoi est arrivé à bon port", "lost": "La brume a englouti le convoi",
 		"looted": "Le convoi est tombé : son chargement est à terre"}
@@ -216,6 +217,11 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.gates_opened.connect(_on_gates)
 		client.match_over.connect(_on_over)
 		client.crown_passed.connect(_on_crown)
+		client.pinged.connect(func(by: int, pos: Vector3) -> void:
+			if by != client.my_id:
+				_announce(Language.t("Repère d'un allié à %d m") % roundi(Vector2(
+						pos.x - _player.global_position.x, pos.z - _player.global_position.z).length()),
+						PingRules.COLOR))
 		client.convoy_news.connect(func(state: String) -> void:
 			_announce(CONVOY_NEWS[state], GOLD)
 			if state == "start":
@@ -516,6 +522,11 @@ func _draw_circles() -> void:
 					spot + Vector2(long * 0.7, -long * 0.3), line[0], line[1])
 	_draw_allies()
 	_draw_convoy(scale_px)
+	for mark: Dictionary in _client.pings:
+		var spot := (Vector2(mark.pos.x, mark.pos.z) + Vector2.ONE * IslandData.HALF) * scale_px
+		_circles.draw_arc(spot, 11.0, 0.0, TAU, 24, Color.BLACK, 6.0, true)
+		_circles.draw_arc(spot, 11.0, 0.0, TAU, 24, PingRules.COLOR, 3.0, true)
+		_circles.draw_circle(spot, 3.5, PingRules.COLOR)
 	for mark: Dictionary in _client.crowns:
 		var at := (Vector2(mark.pos.x, mark.pos.z) + Vector2.ONE * IslandData.HALF) \
 				/ (IslandData.HALF * 2.0) * side
@@ -717,6 +728,8 @@ func _fill_help() -> void:
 	var text: String
 	if _client != null:
 		text = match_help(restart_help)
+		if Rules.MODES[_client.mode].team_size > 1:
+			text += "\n" + Language.t("{ping} : repère d'équipe")
 	elif Controls.pad_active:
 		text = Language.t(PAD_HELP)
 	else:
@@ -1078,6 +1091,11 @@ func _process(delta: float) -> void:
 		for mark: Dictionary in _client.crowns:
 			bearings.append(Compass.bearing_of(mark.pos - p))
 	_compass.crowns = bearings
+	var marked := PackedFloat32Array()
+	if _client != null:
+		for mark: Dictionary in _client.pings:
+			marked.append(Compass.bearing_of(mark.pos - p))
+	_compass.pings = marked
 	_compass.point(look, p, _client != null and _client.gates_open)
 	if _client != null:
 		_update_game(delta, p)

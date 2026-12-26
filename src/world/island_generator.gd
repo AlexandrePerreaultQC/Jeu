@@ -31,6 +31,10 @@ const RIVER_DEPTH := 1.0
 const BANK_SLOPE := 0.55
 const ROAD_GRADE_REACH := 14.0       ## demi-largeur adoucie autour d'une route
 const ROAD_MAX_GRADE := 0.65         ## dénivelé par mètre entre deux points de route
+# Dernière passe, qui garantit les chemins praticables (tests/roads_test.gd).
+const ROAD_WALK_GRADE := 0.5         ## dénivelé par mètre entre deux points sous un chemin
+const ROAD_WALK_REACH := 7.0         ## demi-largeur assurée (couvre les cases autour du chemin)
+const ROAD_WALK_BANK := 4.5          ## m : plus près d'une rivière, c'est son lit (pont)
 const LEVEL_REACH := 30.0            ## jusqu'où le replat d'un lieu peut changer le sol
 
 ## Par niveau : nombre de villages, rayon, bande de distance au rivage, nombre de maisons et
@@ -89,6 +93,7 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	_place_castle()
 	_place_houses()
 	_place_stairs()
+	_place_gates()
 	_place_places(false)
 	_mark_blocked()
 	_fix_shut_courtyards()
@@ -111,7 +116,69 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	ChurchPlan.place(self) # après tout : sans tirage
 	_mark_blocked()
 	CropPlan.place(d)
+	_ensure_roads()
+	_seat_decor() # tout à la fin, sur le relief définitif
 	return d
+
+
+## Les chemins sont toujours praticables : quoi qu'aient fait les étapes précédentes (rives,
+## montagnes, aplanissements, adoucissement inachevé), aucun dénivelé sous un chemin ne
+## dépasse ROAD_WALK_GRADE. Le sol des bâtiments, du château et le lit des rivières ne
+## bougent pas. Sans tirage.
+func _ensure_roads() -> void:
+	var fixed := PackedByteArray()
+	fixed.resize(N * N)
+	for b in d.buildings:
+		var reach := Vector2(b.size.x, b.size.z).length() * 0.5 + 1.0
+		var at := Vector2(b.pos.x, b.pos.z)
+		for iz in range(maxi(ceili((at.y - reach + HALF) / CELL), 0), mini(floori((at.y + reach + HALF) / CELL), N - 1) + 1):
+			for ix in range(maxi(ceili((at.x - reach + HALF) / CELL), 0), mini(floori((at.x + reach + HALF) / CELL), N - 1) + 1):
+				if Vector2(ix * CELL - HALF, iz * CELL - HALF).distance_to(at) <= reach:
+					fixed[iz * N + ix] = 1
+	var under := PackedByteArray()
+	under.resize(N * N)
+	var cells := PackedInt32Array()
+	for i in N * N:
+		if d.road_dist[i] < ROAD_WALK_REACH and d.river_dist[i] >= ROAD_WALK_BANK:
+			under[i] = 1
+			if fixed[i] == 0 and d.cell_pos(i).length() > CASTLE_FLAT:
+				cells.append(i)
+	var movable := PackedByteArray()
+	movable.resize(N * N)
+	for i in cells:
+		movable[i] = 1
+	for pass_i in 400:
+		var changed := false
+		for i in cells:
+			for o: int in [1, -1, N, -N, N + 1, N - 1, -N + 1, -N - 1]:
+				var j := i + o
+				if under[j] == 0:
+					continue
+				var most := ROAD_WALK_GRADE * CELL * (1.0 if absi(o) == 1 or absi(o) == N else 1.41421)
+				var excess := absf(d.heights[i] - d.heights[j]) - most
+				if excess <= 0.05:
+					continue
+				var move := excess * signf(d.heights[j] - d.heights[i])
+				if movable[j] == 1:
+					move *= 0.5
+					d.heights[j] -= move
+				d.heights[i] += move
+				changed = true
+		if not changed:
+			break
+
+
+## Rien ne flotte : arbres, rochers, buissons et herbes descendent jusqu'au point le plus bas
+## de leur assise (IslandData.FOOTING). Sans tirage.
+func _seat_decor() -> void:
+	for list: Array in [d.trees, d.bushes, d.grass]:
+		for item: Dictionary in list:
+			var kind: String = "bush" if is_same(list, d.bushes) else ("grass" if is_same(list, d.grass) else item.kind)
+			var foot: Array = IslandData.FOOTING[kind]
+			var p: Vector3 = item.pos
+			var most: float = d.low_ground(p.x, p.z, float(foot[0]) * item.scale) + float(foot[1]) * item.scale
+			if p.y > most:
+				item.pos.y = most
 
 
 func _noise(offset: int, period: float, octaves := 1) -> FastNoiseLite:
@@ -789,6 +856,98 @@ func _place_town_wall(index: int, centre: Vector2, radius: float) -> void:
 			_add_building("town_tower", p, PI * 0.5 - a, 
 					Vector3(DeckPlan.TOWER.side, DeckPlan.TOWER.height, DeckPlan.TOWER.side), y)
 			d.buildings[-1].merge({"ring": index, "walk": DeckPlan.WALL.height})
+
+
+## Portes des hautes villes : à chaque ouverture du rempart, deux piliers et une arche là où
+## passe la route (au milieu sans route), deux battants ouverts vers le bourg et des courtines
+## jusqu'au rempart. passage : largeur libre au moins ; clear : jeu voulu autour des maisons.
+const TOWN_GATE := {"passage": 8.0, "clear": 0.3}
+
+
+func _place_gates() -> void:
+	var walls := d.buildings.filter(func(b: Dictionary) -> bool: return b.kind == "town_wall")
+	var standing := {}
+	for b: Dictionary in walls:
+		standing[[b.ring, b.side]] = true
+	const SIDES: int = DeckPlan.WALL.sides
+	var post: Vector3 = PlaceCatalog.PROPS.gate_post.size
+	var leaf: Vector3 = PlaceCatalog.PROPS.gate_leaf.size
+	var others := d.buildings.filter(func(b: Dictionary) -> bool: return b.kind != "field")
+	for index in d.villages.size():
+		var v := d.villages[index]
+		if v.tier != 3:
+			continue
+		var centre: Vector2 = v.pos
+		var radius: float = v.radius
+		var y := d.height_at(centre.x, centre.y)
+		for side in SIDES:
+			if standing.has([index, side]):
+				continue
+			var a := (side + 0.5) * TAU / SIDES
+			var mid := centre + Vector2.from_angle(a) * radius
+			if d.river_dist[d.index_at(mid.x, mid.y)] < 6.0:
+				continue
+			var rot := PI * 0.5 - a
+			var along := Vector2(1, 0).rotated(-rot)
+			var out := Vector2(0, 1).rotated(-rot)
+			var half := radius * tan(PI / SIDES) + 0.3
+			# La route traverse-t-elle ce pan, et où ?
+			var lo := INF
+			var hi := -INF
+			for road: PackedVector2Array in d.roads:
+				for k in road.size() - 1:
+					var hit: Variant = Geometry2D.segment_intersects_segment(road[k], road[k + 1],
+							mid - along * half, mid + along * half)
+					if hit != null:
+						var t := (hit as Vector2 - mid).dot(along)
+						lo = minf(lo, t)
+						hi = maxf(hi, t)
+			var width: float = TOWN_GATE.passage
+			var at := 0.0
+			if lo != INF:
+				width = maxf(width, hi - lo + 6.0)
+				var room := maxf(half - width * 0.5 - post.x, 0.0)
+				at = clampf((lo + hi) * 0.5, -room, room)
+			if width * 0.5 + post.x > half + 0.5:
+				continue # la route longe le pan : il reste ouvert
+			for end: float in [-1.0, 1.0]:
+				var edge := at + end * (width * 0.5 + post.x * 0.5)
+				var piece := _gate_piece(others, "gate_post", mid + along * edge, rot, post, y)
+				if piece.is_empty():
+					continue
+				if end < 0.0:
+					piece.span = width
+				_gate_piece(others, "gate_leaf", mid + along * (at + end * (width * 0.5 + leaf.x * 0.5))
+						- out * (post.z * 0.5 + leaf.z * 0.5), rot, leaf, y)
+				var from := at + end * (width * 0.5 + post.x)
+				var length := half - end * from
+				if length > 1.0:
+					var wing: Vector3 = PlaceCatalog.PROPS.gate_wing.size
+					_gate_piece(others, "gate_wing", mid + along * (from + end * length * 0.5), rot,
+							Vector3(length, wing.y, wing.z), y)
+
+
+## Pose une pièce de porte si elle ne traverse aucun bâtiment ; {} sinon. L'arche n'est
+## tendue que si ses deux piliers tiennent.
+func _gate_piece(others: Array, kind: String, p: Vector2, rot: float, size: Vector3, y: float) -> Dictionary:
+	var mine := _footprint(p, rot, Vector2(size.x, size.z) * 0.5 - Vector2.ONE * 0.05)
+	for o: Dictionary in others:
+		var at := Vector2(o.pos.x, o.pos.z)
+		if at.distance_to(p) > 40.0 or o.kind.begins_with("town_"):
+			continue
+		var grow: float = TOWN_GATE.clear
+		if not Geometry2D.intersect_polygons(mine, _footprint(at, o.rot,
+				Vector2(o.size.x, o.size.z) * 0.5 + Vector2.ONE * grow)).is_empty():
+			return {}
+	_add_building(kind, p, rot, size, y, 0.0)
+	return d.buildings[-1]
+
+
+static func _footprint(p: Vector2, rot: float, half: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		out.append(p + (c * half).rotated(-rot))
+	return out
 
 
 func _place_fields(centre: Vector2, radius: float) -> void:

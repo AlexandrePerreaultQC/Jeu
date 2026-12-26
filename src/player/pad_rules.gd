@@ -35,6 +35,7 @@ const BUTTONS := {
 	"lesson_next": [MODIFIER, JOY_BUTTON_A],
 	"lesson_previous": [MODIFIER, JOY_BUTTON_X],
 	"lesson_quit": [MODIFIER, JOY_BUTTON_DPAD_DOWN],
+	"ping": [MODIFIER, RT],
 	"help": [MODIFIER, JOY_BUTTON_BACK],
 	"restart": [MODIFIER, JOY_BUTTON_START],
 	"fly": [MODIFIER, JOY_BUTTON_B],

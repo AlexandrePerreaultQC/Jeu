@@ -1,6 +1,7 @@
 extends Node3D
 ## Un autre combattant : silhouette facettée, arme, attaque, coup reçu et mort.
 
+const Smooth := preload("res://src/view/smooth.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
@@ -147,7 +148,7 @@ func apply(info: Dictionary) -> void:
 	elif _clock - float(last.t) > delay:
 		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement.
 		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
-	_samples.append({"t": _clock, "pos": pos, "heading": heading})
+	_samples.append({"t": Smooth.stamp(_clock), "pos": pos, "heading": heading})
 
 
 ## Change la tenue et le blason. L'allié porte la sienne : seul le signe rose au-dessus
@@ -233,6 +234,16 @@ func play_attack(attack_weapon: String) -> void:
 		return
 	anim.play_attack(attack_weapon)
 	_set_weapon(attack_weapon)
+
+
+## Le coup en cours vise un corps à « gap » mètres : la silhouette s'en approche.
+func close_in(gap: float) -> void:
+	anim.close_in(gap, weapon_reach(anim.attack_weapon))
+
+
+static func weapon_reach(of_weapon: String) -> float:
+	return maxf(-LootView.weapon_mesh(of_weapon).get_aabb().position.z, 0.1) \
+			if of_weapon != "fists" else 0.1
 
 
 ## Coup arrêté par la garde : recul du bras et étincelles, plus vives pour une parade.
@@ -322,12 +333,12 @@ func _process(delta: float) -> void:
 	if dying:
 		_animate_death(delta)
 		return
-	_interpolate()
+	_interpolate(delta)
 	_watch_fall(delta)
 	_animate(delta)
 
 
-func _interpolate() -> void:
+func _interpolate(delta: float) -> void:
 	var t := _clock - delay
 	while _samples.size() > 2 and float(_samples[1].t) <= t:
 		_samples.pop_front()
@@ -338,7 +349,8 @@ func _interpolate() -> void:
 	var span: float = b.t - a.t
 	var k := clampf((t - float(a.t)) / span, 0.0, 1.0) if span > 0.0001 else 1.0
 	position = (a.pos as Vector3).lerp(b.pos, k)
-	rotation.y = lerp_angle(a.heading, b.heading, k)
+	# Volte-face rapide mais continue, à la même allure que la mienne.
+	rotation.y = Smooth.turn(rotation.y, lerp_angle(a.heading, b.heading, k), delta)
 
 
 ## Une chute rapide qui s'arrête net : il fléchit sur ses jambes.
@@ -404,6 +416,8 @@ func _animate(delta: float) -> void:
 	_hand.basis = CombatAnim.hand_basis(p, _arms[1].basis, anim.shown)
 	var playing := anim.playing_now()
 	_weapon_node.visible = not playing
+	if anim.shown == "bow": # la corde suit la main qui bande
+		_weapon_node.mesh = LootView.weapon_mesh("bow", anim.string_pull())
 	_lute.visible = playing
 	if playing:
 		_lute.mesh = LootView.weapon_mesh(anim.shown)
@@ -431,7 +445,7 @@ func _animate(delta: float) -> void:
 	else:
 		_rig.rotation = Vector3(p.lean - float(CombatAnim.GAIT.lean) * run * run, p.twist, 0)
 		_rig.position = Vector3(0, _saddle - Rules.CROUCH_DROP * _crouch_k - CombatAnim.stride_dip(_phase, run)
-				- float(CombatAnim.GAIT.land_dip) * land, 0.0 if _saddle > 0.0 else -p.lunge)
+				- float(CombatAnim.GAIT.land_dip) * land, 0.0 if _saddle > 0.0 else -(p.lunge + p.step))
 	if _kick != "":
 		_kick_time += delta
 		if not anim.rolling():
@@ -442,6 +456,8 @@ func _animate(delta: float) -> void:
 			_kick = ""
 	var trail := anim.swoosh()
 	_swoosh.visible = trail.visible
+	_swoosh.transform = Transform3D(Basis(Vector3.UP, anim.bend), Vector3.FORWARD * p.step) \
+			if _saddle <= 0.0 else Transform3D(Basis.IDENTITY, Vector3.UP * _saddle)
 	if trail.visible:
 		_swoosh.mesh = trail_mesh(anim.attack_weapon, trail.frame)
 	if _spark_time >= 0.0:

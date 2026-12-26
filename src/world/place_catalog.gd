@@ -46,6 +46,10 @@ const PROPS := {
 	"rack": {"shape": "rack", "size": Vector3(2.2, 1.2, 0.6), "map_color": Color(0.45, 0.29, 0.16)},
 	# Repaires des mini-boss (lair_catalog.gd, formes dans lair_mesh.gd, taille au choix du
 	# repaire). « wall » : arrête aussi les déplacements proposés par les joueurs.
+	# Portes des hautes villes (IslandGenerator._place_gates).
+	"gate_post": {"shape": "gatepost", "size": Vector3(1.6, 6.4, 2.2), "wall": true, "map_color": Color(0.25, 0.22, 0.22)},
+	"gate_wing": {"shape": "gatewing", "size": Vector3(4.0, 4.5, 1.6), "wall": true, "map_color": Color(0.32, 0.30, 0.30)},
+	"gate_leaf": {"shape": "gateleaf", "size": Vector3(0.3, 4.4, 3.6), "wall": true, "map_color": Color(0.36, 0.22, 0.12)},
 	"crag": {"shape": "crag", "size": Vector3(7.0, 8.0, 6.0), "wall": true, "map_color": Color(0.30, 0.28, 0.27)},
 	"rockwall": {"shape": "rockwall", "size": Vector3(7.0, 9.0, 5.0), "wall": true, "map_color": Color(0.30, 0.28, 0.27)},
 	"boulder": {"shape": "boulder", "size": Vector3(2.6, 3.0, 2.6), "wall": true, "map_color": Color(0.36, 0.34, 0.33)},

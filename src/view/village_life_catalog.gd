@@ -11,6 +11,7 @@ const FLEE := 3.5                       ## m : une poule fuit qui approche autan
 const HEN_WALK := 0.5
 const HEN_RUN := 3.2
 const DOG_WALK := 0.9
+const GIVE_UP := 8.0             ## secondes de marche avant de renoncer à un but
 const ROAM := 3.0                       ## m autour de leur place
 const HEN_COLORS: Array[Color] = [Color(0.92, 0.90, 0.84), Color(0.62, 0.36, 0.18), Color(0.22, 0.20, 0.20)]
 const DOG_COLORS: Array[Color] = [Color(0.55, 0.40, 0.24), Color(0.20, 0.17, 0.15), Color(0.72, 0.62, 0.45)]

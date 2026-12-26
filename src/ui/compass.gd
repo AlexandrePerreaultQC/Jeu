@@ -10,6 +10,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Language := preload("res://src/text/language.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Icons := preload("res://src/ui/icons.gd")
+const PingRules := preload("res://src/game/ping_rules.gd")
 const TEXT := MenuTheme.TEXT
 const NORTH := MenuTheme.DANGER
 const CASTLE := MenuTheme.GOLD
@@ -20,6 +21,7 @@ var distance := 0
 var opened := false
 var allies := PackedFloat32Array() ## directions des coéquipiers debout
 var crowns := PackedFloat32Array() ## directions des autres porteurs de couronne
+var pings := PackedFloat32Array() ## directions des repères de l'équipe
 
 
 func _init() -> void:
@@ -91,6 +93,12 @@ func _draw() -> void:
 		var mark := PackedVector2Array([top + Vector2(-7, -3), top + Vector2(7, -3), top + Vector2(0, 10)])
 		draw_colored_polygon(mark, Rules.ALLY_COLOR)
 		draw_polyline(mark + PackedVector2Array([mark[0]]), Color.BLACK, 1.5)
+	for angle in pings:
+		var mid := Vector2(clampf(x_of(angle), 8.0, size.x - 8.0), size.y * 0.5)
+		var gem := PackedVector2Array([mid + Vector2(0, -12), mid + Vector2(6, 0),
+				mid + Vector2(0, 12), mid + Vector2(-6, 0)])
+		draw_colored_polygon(gem, PingRules.COLOR)
+		draw_polyline(gem + PackedVector2Array([gem[0]]), Color.BLACK, 1.5)
 	# Les couronnes adverses : retenues au bord du bandeau elles aussi.
 	for angle in crowns:
 		var base := Vector2(clampf(x_of(angle), 10.0, size.x - 10.0), 11.0)

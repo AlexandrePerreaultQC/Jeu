@@ -52,7 +52,7 @@ func _run() -> void:
 	_test_fall()
 	_test_bots()
 	_test_bot_thresholds()
-	_test_yield()
+	_test_stay()
 	_test_views()
 	_test_ending()
 	print("RÉSUMÉ : île %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
@@ -376,32 +376,29 @@ func _test_bot_thresholds() -> void:
 		_check(not _server.bots.brains[f.id]._shuns(c), "un bot à 80 PV fuit %s" % c.kind)
 
 
-## La brume finale gagne la salle : la garnison se retire, sans butin ; la porte reste
-## ouverte et les bots s'y rejoignent.
-func _test_yield() -> void:
+## La brume finale gagne la salle : le seigneur et sa garde restent là, et la partie finit
+## quand même.
+func _test_stay() -> void:
 	var f := _arena()
 	f.human = false
 	var other := _server.sim.fighters[1]
 	other.human = false
 	_put(f, Vector2(0, 30))
 	_put(other, Vector2(30, 0))
-	f.hp = 1e6
-	other.hp = 1e6
-	var loot := _server.sim.loot.size()
 	# Portes ouvertes tôt : la première resserre est allongée d'environ 133 s (FINALE_SPEED).
 	_server.sim.tick = roundi((_server.sim.gate_time + 434.0) / Rules.TICK)
 	_server.sim.time = _server.sim.tick * Rules.TICK
 	var events := _run_for(1.0)
-	_check(events.any(func(e: Dictionary) -> bool: return e.t == "yield"), "pas d'annonce du retrait")
-	_check(_garrison().all(func(c: Creature) -> bool: return not c.alive), "la garnison reste")
-	_check(_server.sim.loot.size() == loot, "son retrait laisse du butin")
-	var met := false
-	for k in roundi(50.0 / Rules.TICK):
+	_check(not events.any(func(e: Dictionary) -> bool: return e.t == "yield"), "le retrait est annoncé")
+	_check(_garrison().all(func(c: Creature) -> bool: return c.alive), "la garnison s'en va")
+	var stayed := true
+	for k in roundi(400.0 / Rules.TICK):
 		_server.tick()
-		met = met or (f.pos.distance_to(other.pos) < 4.0)
-		if _server.sim.winner_id != 0:
+		stayed = stayed and (not _lord() == null and _lord().alive)
+		if _server.sim.winner_id != 0 or _server.sim.alive_count == 0:
 			break
-	_check(met or _server.sim.winner_id != 0, "les derniers ne se rejoignent pas : %s et %s" % [f.pos, other.pos])
+	_check(stayed, "le seigneur ne reste pas jusqu'au bout")
+	_check(_server.sim.winner_id != 0 or _server.sim.alive_count == 0, "la partie ne finit pas")
 
 
 func _test_views() -> void:

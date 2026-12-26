@@ -7,6 +7,7 @@ extends "res://tests/creatures_test.gd"
 const MatchSim := preload("res://src/game/match_sim.gd")
 const Tracks := preload("res://src/game/tracks.gd")
 const Teamwork := preload("res://src/bots/teamwork.gd")
+const PingRules := preload("res://src/game/ping_rules.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotBrain := preload("res://src/bots/bot_brain.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -30,6 +31,63 @@ func _tests() -> void:
 	_test_network()
 	_test_allied_marks()
 	_test_no_twin_loot()
+	_test_formation()
+	_test_ping()
+
+
+## En équipe de 8 : après une marche, les alliés ne sont pas entassés sur le meneur.
+func _test_formation() -> void:
+	_server = MatchServer.new()
+	_server.start(_data, 1, 1, "eight")
+	var sim := _server.sim
+	for c in sim.population.list:
+		c.alive = false
+		c.span_ticks = 0
+	sim.population._cells.clear()
+	for id: int in sim.loot.keys():
+		sim.remove_loot(id)
+	sim.chests.list.clear()
+	for f in sim.fighters:
+		f.alive = f.id <= 8
+	sim.alive_count = 40
+	sim.tick = roundi(START / Rules.TICK)
+	sim.time = START
+	if _place == Vector2.INF:
+		_place = _find_place()
+	for f in sim.fighters.slice(0, 8):
+		_put(f, Vector2(f.id - 1, 0.0))
+	_run_for(12.0)
+	var closest := INF
+	var farthest := 0.0
+	for i in 8:
+		var a: Fighter = sim.fighters[i]
+		farthest = maxf(farthest, _gap(a, sim.fighters[0]))
+		for j in range(i + 1, 8):
+			closest = minf(closest, _gap(a, sim.fighters[j]))
+	print("  formation à 8 : plus proches %.1f m, plus loin %.1f m" % [closest, farthest])
+	_check(closest >= 1.6 and farthest <= 12.0, "formation : %.1f m, %.1f m" % [closest, farthest])
+
+
+## Repère : l'hôte borne et limite, seule l'équipe le reçoit, le bot allié s'y rend.
+func _test_ping() -> void:
+	var all := _duo(4)
+	var sim := _server.sim
+	var goal := _at(_place + Vector2(25.0, 0.0))
+	_server.receive(1, {"k": "ping", "pos": Vector3(NAN, 0, 0)})
+	_server.receive(1, {"k": "ping", "pos": goal + Vector3(PingRules.RANGE * 2.0, 0, 0)})
+	_check(sim.pings.of_team(sim, 0).is_empty(), "repère impossible accepté")
+	_server.receive(1, {"k": "ping", "pos": goal})
+	_server.receive(1, {"k": "ping", "pos": goal + Vector3(3, 0, 0)})
+	var marks := sim.pings.of_team(sim, 0)
+	_check(marks.size() == 1 and _flat(marks[0].pos).distance_to(_flat(goal)) < 0.1,
+			"repère ou fréquence : %s" % [marks])
+	_check(_server._snapshot(all[0]).pings.size() == 1 and _server._snapshot(all[2]).pings.is_empty(),
+			"le repère ne va pas à la seule équipe")
+	_run_for(8.0)
+	_check(_flat(all[1].pos).distance_to(_flat(goal)) < 8.0,
+			"l'allié reste à %.1f m du repère" % _flat(all[1].pos).distance_to(_flat(goal)))
+	_run_for(PingRules.SECONDS)
+	_check(sim.pings.of_team(sim, 0).is_empty(), "le repère ne s'efface pas")
 
 
 ## Lieux isolés : les objets au hasard sont tirés sans remise.
@@ -414,8 +472,14 @@ func _test_gift() -> void:
 
 func _test_loot() -> void:
 	# [objet, distance au meneur, à un village, pris par l'allié]
-	for case: Array in [["sword", 3.0, -1, false], ["sword", 9.0, -1, true], ["sword", 9.0, 0, false],
-			["sword", 22.0, -1, false]]:
+	# L'allié vole dans certains villages seulement : un de chaque sorte.
+	var mates := _duo(2)
+	var probe := Teamwork.new()
+	probe.update(_server.sim, mates[1])
+	var honest: int = range(200).filter(func(v: int) -> bool: return not probe._steals(v))[0]
+	var thief: int = range(200).filter(func(v: int) -> bool: return probe._steals(v))[0]
+	for case: Array in [["sword", 3.0, -1, false], ["sword", 9.0, -1, true], ["sword", 9.0, honest, false],
+			["sword", 9.0, thief, true], ["sword", 22.0, -1, false]]:
 		var all := _duo(2)
 		var sim := _server.sim
 		var at: float = case[1]
@@ -423,6 +487,24 @@ func _test_loot() -> void:
 		_put(all[1], Vector2(3.0, 2.0))
 		_run_for(6.0)
 		_check((case[0] in all[1].weapons) == case[3], "butin %s : pris = %s" % [case, case[0] in all[1].weapons])
+	# Meneur au pas ou à l'arrêt, l'allié va chercher plus loin qu'auprès d'un meneur bot.
+	var far := _duo(2)
+	_server.sim.add_loot("weapon", "sword", 0, _at(_place + Vector2(18.0, 0)))
+	_put(far[1], Vector2(3.0, 2.0))
+	_run_for(8.0)
+	_check("sword" in far[1].weapons, "arme à 18 m non ramassée")
+	_test_theft()
+
+
+## Selon le village, un allié vole ou non ; ni jamais, ni toujours.
+func _test_theft() -> void:
+	var all := _duo(2)
+	var team := Teamwork.new()
+	team.update(_server.sim, all[1])
+	var bold := 0
+	for village in 200:
+		bold += int(team._steals(village))
+	_check(bold > 40 and bold < 100, "part de villages volés : %d sur 200" % bold)
 
 
 func _test_mist() -> void:

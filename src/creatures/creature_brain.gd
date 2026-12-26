@@ -602,7 +602,8 @@ func steer(c: Creature, dt: float) -> void:
 		else:
 			_set_path(c, PackedVector2Array([way.get("step", way.get("to"))]))
 	var slack := maxf(pace * 0.6, 0.3) if c.climb_goal == Vector3.INF else CLIMB_SLACK
-	while c.path_at < c.path.size() and pos.distance_to(c.path[c.path_at]) <= slack:
+	while c.path_at < c.path.size() and (pos.distance_to(c.path[c.path_at]) <= slack
+			or _sim.ground.obstacles.hides(pos, c.path[c.path_at], c.girth)):
 		c.path_at += 1
 	var dir := Vector2.ZERO
 	if c.path_at < c.path.size():

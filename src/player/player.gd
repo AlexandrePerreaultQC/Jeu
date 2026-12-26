@@ -15,8 +15,10 @@ const BodyMesh := preload("res://src/view/body_mesh.gd")
 const Controls := preload("res://src/player/controls.gd")
 const Pad := preload("res://src/player/pad_rules.gd")
 const Interaction := preload("res://src/player/interaction.gd")
+const PingRules := preload("res://src/game/ping_rules.gd")
 
 ## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
+signal ping_requested(pos: Vector3)
 signal action_requested(action: String, value: int)
 
 const WALK_SPEED := 4.2
@@ -121,6 +123,11 @@ var _busy_left := 0.0
 
 
 func _ready() -> void:
+	# Seul le corps est lissé entre deux pas de physique (il entraîne le reste) : ce qui
+	# tourne ou s'anime à chaque image, caméra comprise, ne doit pas l'être une seconde fois.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	child_entered_tree.connect(func(child: Node) -> void:
+		child.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF)
 	collision_layer = 2
 	collision_mask = 1
 	floor_max_angle = deg_to_rad(MAX_FLOOR_ANGLE)
@@ -181,6 +188,20 @@ func aim_direction() -> Vector3:
 	if aim.length() < 0.5 or aim.dot(dir) <= 0.0:
 		return dir
 	return aim.normalized()
+
+
+## Ce que vise le centre de l'écran, pour y poser un repère.
+func ping_point() -> Vector3:
+	if _camera == null or not is_inside_tree():
+		return global_position
+	var dir := -_camera.global_basis.z
+	# À partir du personnage : ce qui est entre la caméra et lui ne compte pas.
+	var from := _camera.global_position \
+			+ dir * maxf((global_position - _camera.global_position).dot(dir), 0.0)
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * PingRules.RANGE, 1 | 8,
+			[get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.position if not hit.is_empty() else from + dir * PingRules.FALLBACK
 
 
 ## Hauteur de la selle, 0 à pied.
@@ -365,6 +386,8 @@ func _press(event: InputEvent, captured: bool) -> void:
 		action_requested.emit("pickup", 0)
 	if mount:
 		action_requested.emit("mount", 0)
+	if Controls.hit(event, "ping"):
+		ping_requested.emit(ping_point())
 	if Controls.hit(event, "trade"):
 		trading = not trading and not combat.get("trade", {}).is_empty()
 	if Controls.hit(event, "heal"):
@@ -539,6 +562,8 @@ func camera_reach() -> float:
 func _process(delta: float) -> void:
 	if local_control:
 		_look_with_pad(delta)
+	# La silhouette s'anime à chaque image affichée, pas seulement à chaque pas de physique.
+	_animate(delta)
 
 
 func _physics_process(delta: float) -> void:
@@ -558,7 +583,6 @@ func _physics_process(delta: float) -> void:
 		_walk_or_swim(delta)
 		_keep_apart(delta)
 	_keep_in_world()
-	_animate(delta)
 
 
 func _fly(delta: float) -> void:

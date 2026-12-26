@@ -1,0 +1,139 @@
+extends SceneTree
+## Rien n'est posé à travers autre chose : meubles (les deux niveaux), escalier, coffres,
+## points de butin, habitués, décor des bourgs.
+## godot --headless --path . -s tests/overlap_test.gd
+
+const IslandData := preload("res://src/world/island_data.gd")
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const BuildingPlan := preload("res://src/world/building_plan.gd")
+const DeckPlan := preload("res://src/world/deck_plan.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const SEEDS: Array[int] = [1, 7, 531010, 345674]
+const SEATS := ["bench", "stage"] ## un habitué peut s'y tenir
+const MASONRY := ["gate_post", "gate_wing"] ## se joignent comme les pans d'un rempart
+const LOOT_CLEAR := 0.2           ## m : un objet à terre reste hors des meubles
+
+var _errors := ErrorCounter.new()
+var _checks := 0
+var _failures := 0
+var _seen := {}
+var _started := false
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		quit(1)
+		return true
+	_started = true
+	OS.add_logger(_errors)
+	for kind: String in HomeCatalog.HOMES:
+		var style: Dictionary = HomeCatalog.HOMES[kind]
+		var low: Vector3 = style.size_min
+		var high: Vector3 = style.get("size_max", low)
+		for k in 5:
+			_test_home({"kind": kind, "size": low.lerp(high, k / 4.0), "rot": 0.0, "pos": Vector3.ZERO})
+	for seed_value in SEEDS:
+		var data := IslandGenerator.generate(seed_value)
+		for b: Dictionary in data.buildings:
+			if BuildingPlan.enterable(b.kind):
+				_test_home(b)
+		_test_decor(data, seed_value)
+	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [
+			_checks, _failures, _errors.count])
+	quit(0 if _failures == 0 and _errors.count == 0 else 1)
+	return false
+
+
+static func _crosses(a: AABB, b: AABB) -> bool:
+	return a.grow(-0.01).intersects(b.grow(-0.01))
+
+
+func _test_home(b: Dictionary) -> void:
+	var plan := BuildingPlan.make(b)
+	var deck: Dictionary = DeckPlan.make(b) if HomeCatalog.HOMES[b.kind].has("upstairs") else {}
+	var items: Array = plan.furniture + plan.above
+	for i in items.size():
+		var a: Dictionary = items[i]
+		for j in range(i + 1, items.size()):
+			_check(not _crosses(a.box, items[j].box), "%s : %s à travers %s" % [b.kind, a.kind, items[j].kind])
+		for wall: AABB in plan.walls:
+			_check(not _crosses(a.box, wall), "%s : %s dans un mur" % [b.kind, a.kind])
+		for ramp: Dictionary in deck.get("ramps", []):
+			if ramp.has("outside"):
+				continue
+			for step: AABB in DeckPlan.steps(ramp):
+				_check(not _crosses(a.box, step), "%s : %s dans l'escalier" % [b.kind, a.kind])
+	var spots: Array[Vector3] = []
+	for spot: Vector2 in plan.spots:
+		spots.append(Vector3(spot.x, BuildingPlan.FLOOR, spot.y))
+	for spot: Vector3 in deck.get("spots", []):
+		spots.append(spot)
+	for spot in spots:
+		for a: Dictionary in items:
+			_check(not _crosses(a.box, AABB(spot - Vector3(LOOT_CLEAR, -0.02, LOOT_CLEAR),
+					Vector3(LOOT_CLEAR * 2.0, 0.3, LOOT_CLEAR * 2.0))),
+					"%s : butin %s dans %s" % [b.kind, spot, a.kind])
+	var crew: Array = plan.get("crew", [])
+	for i in crew.size():
+		var at := Vector3(crew[i].at.x, BuildingPlan.FLOOR + float(crew[i].lift) + 0.05, crew[i].at.y)
+		var body := AABB(at - Vector3(0.25, 0, 0.25), Vector3(0.5, 1.6, 0.5))
+		for a: Dictionary in items:
+			_check(a.kind in SEATS or not _crosses(a.box, body), "%s : un %s dans %s" % [b.kind, crew[i].kind, a.kind])
+		for j in range(i + 1, crew.size()):
+			_check((crew[i].at as Vector2).distance_to(crew[j].at) > 0.5, "%s : deux habitués l'un sur l'autre" % b.kind)
+
+
+## Les emprises du décor plein des bourgs ne se recoupent ni entre elles ni avec les maisons.
+func _test_decor(data: IslandData, seed_value: int) -> void:
+	var solid: Array[Dictionary] = []
+	for b: Dictionary in data.buildings:
+		if BuildingPlan.is_prop(b.kind) and not b.get("lair", false):
+			solid.append(b)
+	for i in solid.size():
+		var a: Dictionary = solid[i]
+		for b: Dictionary in data.buildings:
+			if b == a or b.get("lair", false) or b.kind == "field" \
+					or Vector2(a.pos.x - b.pos.x, a.pos.z - b.pos.z).length() > 30.0 \
+					or (BuildingPlan.is_prop(b.kind) and solid.find(b) <= i) \
+					or not (BuildingPlan.is_prop(b.kind) or BuildingPlan.enterable(b.kind)):
+				continue
+			if a.kind in MASONRY and b.kind in MASONRY:
+				continue
+			_check(not _overlap(a, b), "île %d : %s à travers %s en %s" % [seed_value, a.kind, b.kind, a.pos])
+
+
+## Deux rectangles tournés se recoupent-ils (axes séparateurs) ? Une maison compte par ses murs.
+static func _overlap(a: Dictionary, b: Dictionary) -> bool:
+	for pa: PackedVector2Array in _shapes(a):
+		for pb: PackedVector2Array in _shapes(b):
+			if not Geometry2D.intersect_polygons(pa, pb).is_empty():
+				return true
+	return false
+
+
+static func _shapes(b: Dictionary) -> Array:
+	var boxes: Array = []
+	if BuildingPlan.enterable(b.kind):
+		var plan := BuildingPlan.make(b)
+		boxes = plan.walls + plan.furniture.map(func(i: Dictionary) -> AABB: return i.box)
+	else:
+		boxes = [BuildingPlan.prop_box(b)]
+	var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+	return boxes.map(func(box: AABB) -> PackedVector2Array:
+		var s: AABB = box.grow(-0.02)
+		var out := PackedVector2Array()
+		for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+			var p := xf * Vector3(s.position.x + s.size.x * c.x, 0, s.position.z + s.size.z * c.y)
+			out.append(Vector2(p.x, p.z))
+		return out)
+
+
+func _check(ok: bool, message: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		if not _seen.has(message):
+			_seen[message] = true
+			print("ÉCHEC : " + message)

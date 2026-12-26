@@ -2,6 +2,7 @@ extends RefCounted
 ## Cerveau d'un bot. think() choisit quoi faire ; steer() remplit les intentions
 ## juste avant le pas du combattant.
 
+const Obstacles := preload("res://src/game/obstacles.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Fighter := preload("res://src/game/fighter.gd")
@@ -144,6 +145,7 @@ var director: WeakRef  ## référence faible : le directeur détient déjà ses 
 var mode := Mode.IDLE
 var team := Teamwork.new()  ## jeu d'équipe (inerte en solo)
 var tracker := Tracker.new() ## pistage
+var _obstacles := Obstacles.new() ## troncs et rochers de la partie (vide avant le premier pas)
 var raid := LairRaid.new()  ## expéditions contre les mini-boss
 
 var _reaction := 0.6
@@ -778,6 +780,10 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	if team.give(sim, self, nav, pos):
 		return
 
+	# Un repère posé par un coéquipier : on s'y rend.
+	if _enemy == null and team.go_ping(sim, self, nav, pos, safe):
+		return
+
 	# Une musique ou un combat de boss entendu : aller y voir, et s'en mêler.
 	if _enemy == null:
 		_listen(sim)
@@ -1194,7 +1200,7 @@ func _go_center(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 		return
 	if nav.gates_open:
 		# Tant que la brume laisse la cour, qui n'est pas de taille n'entre pas dans la salle.
-		if float(sim.mist.radius) > float(Catalog.CASTLE.yield_radius) and _barred(sim, Vector2.ZERO):
+		if float(sim.mist.radius) > float(Catalog.CASTLE.press_radius) and _barred(sim, Vector2.ZERO):
 			var side := roundi(pos.angle() / (PI * 0.5))
 			_field(Vector2(NavGrid.COURT, 0).rotated(side * PI * 0.5))
 			return
@@ -1497,7 +1503,8 @@ func _find_chest(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> bool
 			return false
 		f.intent.open = chest.id
 		return true
-	if _loot_gap < 0.3 or not _approach(nav, pos, chest.stand):
+	_goal_y = chest.floor # un coffre peut être à l'étage
+	if (_loot_gap < 0.3 and absf(f.pos.y - chest.floor) < 1.0) or not _approach(nav, pos, chest.stand):
 		_ignored_chests[_chest] = sim.time + 90.0
 		_chest = -1
 		return false
@@ -1671,6 +1678,7 @@ func _check_stuck(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 # --- Conduite ---------------------------------------------------------------
 
 func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
+	_obstacles = sim.ground.obstacles
 	var intent := f.intent
 	var pos := _flat(f.pos)
 	var sprint := _sprints()
@@ -1682,7 +1690,8 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 		Move.DIRECT:
 			target = _goal
 		Move.PATH:
-			while _path_at < _path.size() and pos.distance_to(_path[_path_at]) <= _slack(nav, pace):
+			while _path_at < _path.size() and (pos.distance_to(_path[_path_at]) <= _slack(nav, pace)
+					or _obstacles.hides(pos, _path[_path_at])):
 				_path_at += 1
 			if _path_at < _path.size():
 				target = _path[_path_at]
@@ -1763,7 +1772,7 @@ func _field_step(nav: NavGrid, field: PackedInt32Array, pos: Vector2) -> Vector2
 	var goal := Vector2.ZERO if _to_gates else _goal
 	if _way != Vector2.INF and goal == _way_goal:
 		var gap := pos.distance_to(_way)
-		if gap > WAY_REACHED and gap < WAY_LOST:
+		if gap > WAY_REACHED and gap < WAY_LOST and not _obstacles.hides(pos, _way):
 			return _way
 	var next := nav.follow(field, pos)
 	# Dans et contre une maison, les points sont serrés : on suit pas à pas.

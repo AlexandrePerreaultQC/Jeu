@@ -21,19 +21,18 @@ func _tests() -> void:
 
 func _test_inherit() -> void:
 	for mode: String in Rules.MODES:
-		var size: int = Rules.MODES[mode].team_size
 		var sim := MatchSim.new()
 		sim.setup(_data, 5, 1, mode)
 		var spawn := sim.fighters[7].pos
 		var draw := sim.rng.state
 		sim.crown.inherit(sim, Crown.PLAYER, 5)
-		_check(sim.crown.bearers == sim.members(0).map(func(f: Fighter) -> int: return f.id),
-				"%s, joueur gagnant : %s" % [mode, sim.crown.bearers])
+		_check(sim.crown.bearers == [1],
+				"%s, joueur gagnant : lui seul, pas ses alliés : %s" % [mode, sim.crown.bearers])
 		sim.crown.inherit(sim, Crown.BOT, 5)
 		var bots := sim.crown.bearers.duplicate()
 		var team: int = sim.fighters[bots[0] - 1].team
-		_check(bots.size() == size and sim.members(team).all(func(f: Fighter) -> bool:
-				return not f.human and f.id in bots), "%s, bot gagnant : %s" % [mode, bots])
+		_check(bots.size() == 1 and sim.members(team).all(func(f: Fighter) -> bool:
+				return not f.human), "%s, bot gagnant : un seul : %s" % [mode, bots])
 		sim.crown.inherit(sim, Crown.BOT, 5)
 		_check(sim.crown.bearers == bots and sim.rng.state == draw and sim.fighters[7].pos == spawn,
 				"%s : la couronne change le hasard de la partie" % mode)
@@ -45,9 +44,9 @@ func _test_inherit() -> void:
 		_check(sim.crown.bearers == [3], "porteurs fournis : %s" % [sim.crown.bearers])
 	var server := MatchServer.new()
 	server.start(_data, 5, 1, "duo", Crown.PLAYER)
-	_check(server.sim.crown.bearers == [1, 2], "duo : %s" % [server.sim.crown.bearers])
+	_check(server.sim.crown.bearers == [1], "duo : %s" % [server.sim.crown.bearers])
 	var first := server.take_messages(1)
-	_check(first.any(func(m: Dictionary) -> bool: return m.k == "snap" and m.me.crown and m.allies[0].crown),
+	_check(first.any(func(m: Dictionary) -> bool: return m.k == "snap" and m.me.crown and not m.allies[0].crown),
 			"le premier instantané ne dit pas la couronne")
 
 

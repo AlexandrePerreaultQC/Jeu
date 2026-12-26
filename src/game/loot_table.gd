@@ -27,6 +27,11 @@ const TREE_FOOT := [1.6, 3.4] ## près des départs : distance (m) au pied d'un 
 const HALL_RING := [10.0, 16.0]
 
 
+## Chances qu'un objet rangé dans une maison à étage attende en haut (s'il y a de la place),
+## sans changer le compte du village. Les coffres de l'étage sont des meubles « above » de
+## home_catalog.gd.
+const UPSTAIRS_CHANCE := 0.75
+
 ## Rend walk_field(), long à calculer, pour qui en a besoin ensuite.
 ## sim : MatchSim (non préchargé ici pour éviter une boucle).
 static func fill(sim: RefCounted) -> PackedInt32Array:
@@ -34,6 +39,8 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 	var rng: RandomNumberGenerator = sim.rng
 	var reach: PackedInt32Array = data.walk_field()
 	var plenty := MatchSettings.factor(data.settings, "loot")
+	var up_rng := RandomNumberGenerator.new() # à part : les autres tirages ne bougent pas
+	up_rng.seed = sim.seed_for("butin-etage")
 	for spawn in data.spawns:
 		var centre := Vector2(spawn.x, spawn.z)
 		var at := _by_tree(data, rng, reach, centre, 15.0, 40.0)
@@ -71,6 +78,8 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 			left.erase(room)
 			var spots: Array = room.spots
 			var spot: Variant = spots.pop_at(rng.randi_range(0, spots.size() - 1))
+			if spot is Vector2:
+				spot = _go_up(up_rng, spots, spot)
 			if spots.is_empty(): # pleine
 				rooms.erase(room)
 				left.erase(room)
@@ -89,6 +98,19 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 		_add(sim, 4, roll(rng), at)
 	_fill_places(sim, reach)
 	return reach
+
+
+## L'objet monte à l'étage de la maison, s'il y reste un point libre : celui d'en bas est
+## alors rendu à la maison.
+static func _go_up(rng: RandomNumberGenerator, spots: Array, spot: Vector2) -> Variant:
+	for up: Variant in spots:
+		if up is Vector3:
+			if rng.randf() >= UPSTAIRS_CHANCE:
+				break
+			spots.erase(up)
+			spots.append(spot)
+			return up
+	return spot
 
 
 ## Butin des lieux isolés (PlaceCatalog) : « each » une fois chacun, « random » au hasard.
@@ -167,6 +189,8 @@ static func _by_wall(sim: RefCounted, village: int, reach: PackedInt32Array) -> 
 	var rng: RandomNumberGenerator = sim.rng
 	var v := data.villages[village]
 	var near := data.buildings.filter(func(b: Dictionary) -> bool:
+		if b.kind.begins_with("gate_"): # pas de butin dans le passage, à travers les battants
+			return false
 		return b.get("village", -1) == village or (b.kind == "well"
 				and Vector2(b.pos.x, b.pos.z).distance_to(v.pos) < float(v.radius)))
 	for attempt in 80:

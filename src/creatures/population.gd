@@ -426,7 +426,7 @@ func step_dt(c: Creature, sim: RefCounted) -> float:
 
 ## Réveille ou endort, par petits lots.
 func update_awake(sim: RefCounted) -> void:
-	if not _yielded and sim.gate_time >= 0.0 \
+	if not _yielded and sim.gate_time >= 0.0 and float(Catalog.CASTLE.yield_radius) > 0.0 \
 			and float(sim.mist.radius) <= float(Catalog.CASTLE.yield_radius):
 		_yield_hall(sim)
 	_wake_all(sim, range(sim.tick % WAKE_EVERY, list.size(), WAKE_EVERY))
