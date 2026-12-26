@@ -26,6 +26,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	root.mode = Window.MODE_WINDOWED # le projet demande une fenêtre agrandie
+	await process_frame # Windows quitte le plein écran à l'image suivante
+	await process_frame
 	root.size = SIZE
 	var seed_value := 1
 	var quality := DisplaySettings.DEFAULT

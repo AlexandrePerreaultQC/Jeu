@@ -41,8 +41,8 @@ const CELL := IslandData.CELL
 const HALF := IslandData.HALF
 
 const CAVE_SEEN := 150.0      ## m : l'intérieur d'une grotte n'est pas dessiné de plus loin
-const TERRAIN_CHUNK := 32      ## cases par morceau de relief (128 m)
-const PROP_CHUNK := 128.0      ## côté des morceaux d'arbres
+const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
+const PROP_CHUNK := 256.0      ## côté des morceaux d'arbres
 const BLOCK_CHUNK := 256.0     ## côté des blocs de bâtiments : leurs corps, portes et feux
 const WALL_CHUNK := 64.0       ## côté des morceaux de murs : on ne dessine que ceux qu'on regarde
 ## Tailles (m) des petits morceaux de murs que l'on cesse de dessiner quand ils tiennent dans
@@ -128,6 +128,8 @@ var _inner := {}               ## de même, pour les intérieurs
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
 var _door_shapes: Array[CollisionShape3D] = []
 var _gates_open := false
+
+static var lanes := -1 ## calculs menés à la fois par _spread, -1 : autant que de cœurs
 
 
 func build(island) -> void:
@@ -501,7 +503,7 @@ func _terrain_chunk(cx: int, cz: int, tones: PackedColorArray, covers: Dictionar
 static func _spread(count: int, work: Callable) -> Array:
 	var out := []
 	out.resize(count)
-	var task := WorkerThreadPool.add_group_task(func(k: int) -> void: out[k] = work.call(k), count, -1, true, "Île")
+	var task := WorkerThreadPool.add_group_task(func(k: int) -> void: out[k] = work.call(k), count, lanes, true, "île")
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	return out
 

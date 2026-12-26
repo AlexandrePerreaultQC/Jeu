@@ -57,7 +57,7 @@ func update(viewer: Vector3) -> void:
 		_chunks[_key] = _show(_made)
 	if not _wanted.is_empty():
 		_key = _wanted.pop_back()
-		_task = WorkerThreadPool.add_task(_compute.bind(_key), false, "Sol")
+		_task = WorkerThreadPool.add_task(_compute.bind(_key), false, "sol")
 
 
 func _settle() -> void:

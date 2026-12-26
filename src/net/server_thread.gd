@@ -16,7 +16,7 @@ func run(work: Callable, done := Callable()) -> void:
 	settle()
 	_done = done
 	if threaded:
-		_task = WorkerThreadPool.add_task(work, true, "Partie")
+		_task = WorkerThreadPool.add_task(work, true, "partie")
 	else:
 		work.call()
 		_finish()
