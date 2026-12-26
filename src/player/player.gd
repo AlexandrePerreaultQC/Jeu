@@ -149,6 +149,10 @@ func set_intent(direction: Vector3, jump: bool, run: bool) -> void:
 
 ## Pose le personnage et le tourne (avec la caméra) vers un point.
 func place(pos: Vector3, look_at_point: Vector3) -> void:
+	# Posé au sol, mais sous les triangles de la collision : on serait pris dans le relief.
+	# (Plus bas que le sol, c'est une grotte : on n'y touche pas.)
+	if data != null and pos.y >= data.height_at(pos.x, pos.z) - 0.05:
+		pos.y = maxf(pos.y, data.surface_at(pos.x, pos.z))
 	global_position = pos
 	velocity = Vector3.ZERO
 	var to := look_at_point - pos
