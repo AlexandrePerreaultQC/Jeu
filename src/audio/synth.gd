@@ -6,6 +6,7 @@ extends RefCounted
 ## Couche : {src: "noise" | "sine" | "saw" | "square" | "tri", gain,
 ##   at (s), len (s), f (Hz, ou [début, fin]), lp / hp (Hz, ou [début, fin]),
 ##   bp: [[Hz, finesse, gain], ...] (résonances : voix, bois, métal),
+##   drive (saturation douce, pour un choc plus dense),
 ##   a (attaque, s), d (décroissance exponentielle, 1/s), r (relâche, s), bell (cloche),
 ##   vib: [Hz, part], am: [Hz, profondeur 0 à 1],
 ##   times (répétitions, ou [min, max]), every (s entre deux), jitter (s au hasard),
@@ -117,6 +118,7 @@ static func _voice(layer: Dictionary, count: int, rate: int, pitch: float,
 		am_rate = maxf(roundf(am_rate * whole), 1.0) / whole
 	var am_phase := rng.randf() * TAU
 	var phase := rng.randf() if src != "sine" else 0.0
+	var drive := float(layer.get("drive", 0.0))
 	var smooth := 0.0
 	var smooth2 := 0.0
 	var base := 0.0
@@ -149,6 +151,8 @@ static func _voice(layer: Dictionary, count: int, rate: int, pitch: float,
 		if high > 0.0:
 			base += high_k * (v - base)
 			v -= base
+		if drive > 0.0:
+			v = tanh(v * drive) / tanh(drive)
 		out[i] = v
 	if layer.has("bp"):
 		out = _resonate(out, layer.bp, rate, pitch)

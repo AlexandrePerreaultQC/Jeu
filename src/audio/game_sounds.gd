@@ -26,6 +26,7 @@ var _weapons := {} ## numéro -> arme de son dernier coup
 var _arrows := {}  ## flèches en vol dont on a entendu partir la corde
 var _predicted := 0.0 ## ma roulade, entendue sans attendre le serveur
 var _heal := 0.0
+var _confirm := false ## un coup au corps au loin, à confirmer à la prochaine image
 var _air := 0.0 ## secondes passées en l'air (saut, chute)
 var _beat := 0.0 ## attente avant le prochain battement de cœur
 var _hp := 0.0
@@ -70,6 +71,10 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 
 
 func _process(delta: float) -> void:
+	# Différé : un coup à la tête, annoncé juste après la blessure, prend sa place.
+	if _confirm:
+		_confirm = false
+		_sounds.play_own(Catalog.EVENTS.confirm)
 	if not is_instance_valid(_player) or not _player.is_inside_tree():
 		return
 	_clock += delta
@@ -341,6 +346,8 @@ func _bodies_near(pos: Vector3) -> bool:
 
 
 func _on_hurt(id: int, by: int, _amount: float) -> void:
+	if by == _client.my_id and id != by and _far(id):
+		_confirm = true
 	var source := _source(id, true)
 	if source.is_empty():
 		return
@@ -353,6 +360,13 @@ func _on_hurt(id: int, by: int, _amount: float) -> void:
 		_emit(Catalog.EVENTS.hurt, source, 1.0 if by > 0 else Catalog.MIST_HURT_GAIN)
 
 
+## Ma cible est-elle au loin (ou déjà hors de vue) ?
+func _far(id: int) -> bool:
+	var source := _source(id, true)
+	return source.is_empty() or not is_instance_valid(_player) \
+			or _player.global_position.distance_to(source.pos) > Catalog.CONFIRM.from
+
+
 func _on_blocked(id: int, _by: int, parry: bool, broken: bool) -> void:
 	var what: String = "parry" if parry else "guard_break" if broken else "block"
 	_emit(Catalog.EVENTS[what], _source(id))
@@ -360,6 +374,8 @@ func _on_blocked(id: int, _by: int, parry: bool, broken: bool) -> void:
 
 ## Un seul tintement : le mien (donné ou reçu, même de très loin), sinon placé sur la cible.
 func _on_headshot(id: int, by: int) -> void:
+	if by == _client.my_id:
+		_confirm = false
 	if id == _client.my_id or by == _client.my_id:
 		_sounds.play_own(Catalog.EVENTS.headshot)
 	else:

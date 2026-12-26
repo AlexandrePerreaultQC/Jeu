@@ -6,9 +6,13 @@ const Film := preload("res://src/intro/film.gd")
 const Intro := preload("res://src/intro/intro.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 
+const Sounds := preload("res://src/audio/sound_catalog.gd")
+
 const LENGTH := Vector2(30.0, 45.0) ## secondes, demandé par Alexandre
 const CAPTIONS := 3
 const STEP := 0.25
+const LIVELY := 0.3     ## m/s
+const STILL_MAX := 0.3  ## secondes
 
 var _problems: Array[String] = []
 
@@ -63,11 +67,39 @@ func _test_script() -> void:
 		for track: Array in tracks:
 			for k in track.size() - 1:
 				_expect(float(track[k][0]) < float(track[k + 1][0]), "%s : secondes en désordre" % shot.name)
+		_test_lively(shot)
+		_expect(not shot.has("air") or Sounds.LOOPS.has(shot.air), "%s : ambiance inconnue" % shot.name)
+		_expect(not shot.has("floor") or Sounds.STEP_SURFACES.has(shot.floor), "%s : sol inconnu" % shot.name)
+		for sound: Array in shot.get("noises", []):
+			_expect(Sounds.SOUNDS.has(sound[1]), "%s : bruit inconnu : %s" % [shot.name, sound[1]])
 	_expect(captions == CAPTIONS, "%d phrases" % captions)
 	var music := AudioStreamOggVorbis.load_from_file(ProjectSettings.globalize_path(Film.MUSIC))
 	_expect(music != null, "musique introuvable")
 	if music != null:
 		_expect(absf(music.get_length() - total) < 1.5, "la musique dure %.1f s, le film %.1f" % [music.get_length(), total])
+
+
+## Alexandre, 26 décembre : personne ne reste planté. Un mort et un boss qui frappe, si.
+func _test_lively(shot: Dictionary) -> void:
+	var cast: Array = shot.get("cast", [])
+	for k in cast.size():
+		var role: Dictionary = cast[k]
+		if not role.as in ["fighter", "animal"]:
+			continue
+		var end: float = shot.seconds
+		for strike: Array in shot.get("strikes", []):
+			if strike[3] == k and strike[4] == "fall":
+				end = minf(end, strike[0])
+		var still := 0.0
+		var worst := 0.0
+		var t: float = role.get("from", 0.0)
+		while t < end:
+			var pace: float = (Film.along(role.path, t)[1] as Vector2).length()
+			pace += absf(Film.lifted(role, t + 0.05).x - Film.lifted(role, t).x) / 0.05
+			still = still + 0.05 if pace < LIVELY else 0.0
+			worst = maxf(worst, still)
+			t += 0.05
+		_expect(worst <= STILL_MAX, "%s : l'acteur %d reste planté %.2f s" % [shot.name, k, worst])
 
 
 func _test_skip(intro: Intro, ends: Array) -> void:

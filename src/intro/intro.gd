@@ -11,6 +11,8 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Language := preload("res://src/text/language.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const MainMenu := preload("res://src/ui/main_menu.gd")
+const Noises := preload("res://src/intro/noises.gd")
+const Library := preload("res://src/audio/sound_library.gd")
 const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const Paint := preload("res://shaders/cartoon.gdshader")
 
@@ -24,6 +26,7 @@ var _caption := MenuTheme.label(34, MenuTheme.TEXT, 10)
 var _skip := MenuTheme.label(16, MenuTheme.FADED)
 var _title: Control
 var _music := AudioStreamPlayer.new()
+var _noises: Noises ## null : la musique seule
 var _shot := -1
 var _t := 0.0
 var _playing := false
@@ -60,9 +63,15 @@ func _init() -> void:
 	add_child(stage)
 
 
-## display : DisplaySettings.resolve(…) ; data : Film.ISLAND, déjà générée.
-func play(data: IslandData, display: Dictionary) -> void:
+## display : DisplaySettings.resolve(…) ; data : Film.ISLAND, déjà générée ; library : les
+## sons fabriqués du jeu, pour les bruitages.
+func play(data: IslandData, display: Dictionary, library: Library = null) -> void:
 	stage.setup(data, display)
+	if library != null:
+		_noises = Noises.new()
+		add_child(_noises)
+		_noises.setup(library)
+		stage.noise.connect(_noises.hear)
 	_music.stream = load(Film.MUSIC)
 	_music.volume_db = VOLUME
 	_music.bus = SoundSettings.EFFECTS
@@ -78,12 +87,16 @@ func _process(delta: float) -> void:
 
 func advance(delta: float) -> void:
 	_t += delta
-	if _t >= float(Film.SHOTS[_shot].seconds):
+	var over := _t - float(Film.SHOTS[_shot].seconds)
+	if over >= 0.0: # le reste passe au plan suivant, pour rester calé sur la musique
 		_next()
 		if not _playing:
 			return
-	else:
-		stage.advance(delta)
+		_t = over
+		delta = over
+	stage.advance(delta)
+	if _noises != null:
+		_noises.advance(delta, stage.camera.global_position)
 	_dress()
 
 
@@ -98,6 +111,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func stop() -> void:
 	_playing = false
 	_music.stop()
+	if _noises != null:
+		_noises.stop()
 	finished.emit()
 
 
@@ -109,6 +124,8 @@ func _next() -> void:
 		return
 	var shot: Dictionary = Film.SHOTS[_shot]
 	_caption.text = shot.get("caption", "")
+	if _noises != null:
+		_noises.start(shot)
 	stage.start(shot)
 	_dress()
 
