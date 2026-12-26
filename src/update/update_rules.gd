@@ -11,6 +11,7 @@ const FEED_MAX := preload("res://src/boot/boot.gd").FEED_MAX ## octets
 const SIGNATURE_MAX := preload("res://src/boot/boot.gd").SIGNATURE_MAX
 const PACKAGE_MAX := 400 * 1024 * 1024
 const FEED_TIMEOUT := 8.0             ## secondes ; sans réponse, on joue sans rien dire
+const STALL_TIMEOUT := 30.0           ## secondes sans un octet : téléchargement abandonné
 const REDIRECTS := 5                  ## GitHub renvoie ses téléchargements ailleurs
 const NOTES_MAX := 300                ## signes de nouveautés affichés
 const NEW_SUFFIX := ".nouveau"

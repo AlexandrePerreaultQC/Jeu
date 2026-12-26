@@ -74,15 +74,19 @@ func check() -> void:
 
 
 ## Les deux ports d'une paire sont libres.
-func is_free(on_pair: int) -> bool:
+static func pair_free(port: int, on_pair: int) -> bool:
 	for offset: int in [0, NetRules.CERT_PORT_OFFSET]:
 		var probe := PacketPeerUDP.new()
-		var free := probe.bind(base_port + on_pair * NetRules.PAIR_OFFSET + offset,
+		var free := probe.bind(port + on_pair * NetRules.PAIR_OFFSET + offset,
 				FinderRules.BIND_IP) == OK
 		probe.close()
 		if not free:
 			return false
 	return true
+
+
+func is_free(on_pair: int) -> bool:
+	return pair_free(base_port, on_pair)
 
 
 ## Seul serveur en marche : les packs d'avant ne servent plus.

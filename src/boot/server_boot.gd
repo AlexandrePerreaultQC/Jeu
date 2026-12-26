@@ -17,7 +17,8 @@ static func folder() -> String:
 
 
 func _ready() -> void:
-	if not OS.has_feature("editor") and not "--sans-maj" in OS.get_cmdline_user_args():
+	# Même avec --sans-maj : le pack déjà vérifié reste monté, on n'en cherche plus d'autre.
+	if not OS.has_feature("editor"):
 		var boot: GDScript = load(BOOT)
 		boot.mount(folder().path_join(STORE), boot.PUBLIC_KEY,
 				ProjectSettings.get_setting("application/config/version", ""),

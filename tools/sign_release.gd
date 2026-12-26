@@ -13,6 +13,17 @@ const Rules := preload("res://src/update/update_rules.gd")
 const Boot := preload("res://src/boot/boot.gd")
 const Version := preload("res://src/update/version.gd")
 
+## Lancé dans un projet vide : on n'y voit que ce que le pack apporte.
+const PROBE := """extends SceneTree
+func _initialize() -> void:
+	if ProjectSettings.load_resource_pack(OS.get_cmdline_user_args()[0]) \\
+			and ResourceLoader.exists("res://src/main.tscn"):
+		var version: GDScript = load("res://src/update/version.gd")
+		if version != null:
+			print("PACK=", version.get_script_constant_map().get("VERSION", ""))
+	quit()
+"""
+
 
 func _initialize() -> void:
 	var options := {}
@@ -50,6 +61,9 @@ func _sign(options: Dictionary) -> int:
 			or options.version != ProjectSettings.get_setting("application/config/version"):
 		printerr("ÉCHEC : --version, project.godot et src/update/version.gd doivent concorder")
 		return 1
+	if not packed.is_empty() and pack_version(packed[0]) != options.version:
+		printerr("ÉCHEC : le pack de --data ne contient pas le jeu à la version %s" % options.version)
+		return 1
 	var package := _describe(part[1], part[2])
 	package["file"] = part[3]
 	if not packed.is_empty():
@@ -68,6 +82,33 @@ func _sign(options: Dictionary) -> int:
 	FileAccess.open(path + Rules.SIGNATURE_SUFFIX, FileAccess.WRITE).store_buffer(signature)
 	print("Écrit : %s et sa signature" % path)
 	return 0
+
+
+## La version du jeu que contient un pack, "" si on ne l'y trouve pas.
+static func pack_version(pack: String) -> String:
+	if not pack.is_absolute_path():
+		pack = ProjectSettings.globalize_path("res://").path_join(pack)
+	var folder := OS.get_user_data_dir().path_join("sonde-%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(folder)
+	var files := {"project.godot": "config_version=5\n", "probe.gd": PROBE}
+	for name: String in files:
+		var file := FileAccess.open(folder.path_join(name), FileAccess.WRITE)
+		file.store_string(files[name])
+		file.close()
+	var output: Array = []
+	OS.execute(OS.get_executable_path(),
+			["--headless", "--path", folder, "-s", "probe.gd", "--", pack], output)
+	for name in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(name))
+	for sub in DirAccess.get_directories_at(folder): # « .godot », s'il a été créé
+		for name in DirAccess.get_files_at(folder.path_join(sub)):
+			DirAccess.remove_absolute(folder.path_join(sub).path_join(name))
+		DirAccess.remove_absolute(folder.path_join(sub))
+	DirAccess.remove_absolute(folder)
+	for line in "".join(output).split("\n"):
+		if line.begins_with("PACK="):
+			return line.trim_prefix("PACK=").strip_edges()
+	return ""
 
 
 func _describe(path: String, url: String) -> Dictionary:

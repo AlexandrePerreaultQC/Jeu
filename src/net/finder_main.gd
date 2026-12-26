@@ -60,8 +60,17 @@ func _ready() -> void:
 	if FileAccess.file_exists(chosen):
 		server.settings = MatchSettings.clean(LocalFile.read(chosen, MatchSettings.MAX_BYTES))
 	var port := _listened()
-	var opened := port >= 1 and port <= 65534 and server.open(port, identity) == OK
 	var store := _folder.path_join(ServerBoot.STORE)
+	# Lancé à la main alors qu'un serveur tient l'autre paire (après une relève) : à deux,
+	# aucun ne se mettrait plus à jour.
+	if not _successor and not ServerUpdate.pair_free(_port, 1 - _pair):
+		var other := _port + (1 - _pair) * NetRules.PAIR_OFFSET
+		Boot.confirm(store)
+		_fail(("Les ports UDP %d et %d sont pris : un serveur tourne sans doute déjà. "
+				+ "Arrêtez-le, puis relancez.") % [other, other + NetRules.CERT_PORT_OFFSET],
+				ServerUpdate.EXIT_BUSY)
+		return
+	var opened := port >= 1 and port <= 65534 and server.open(port, identity) == OK
 	Boot.confirm(store) # arrivé ici, le pack monté n'est pas en cause
 	if not opened:
 		_fail("Impossible d'écouter sur les ports UDP %d et %d (serveur déjà lancé ?)"

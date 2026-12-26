@@ -25,6 +25,7 @@ var version: String = Version.VERSION
 var store := Boot.FOLDER
 var program_key := Boot.program_key()
 var system := OS.get_name()
+var stall_timeout := Rules.STALL_TIMEOUT
 var other_systems: Array[String] = [] ## paquets de repli dont le pack convient aussi (serveur)
 
 var update := {}
@@ -114,10 +115,22 @@ func install() -> void:
 	_package.use_threads = true
 	add_child(_package)
 	var bytes := PackedByteArray()
+	var answer: Array = []
+	_package.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray,
+			body: PackedByteArray) -> void: answer.append_array([result, code, body]))
 	if _package.request(target.url) == OK:
-		var answer: Array = await _package.request_completed
-		if answer[0] == HTTPRequest.RESULT_SUCCESS and answer[1] == 200:
-			bytes = answer[3]
+		# Pas de durée totale (gros fichier, petite liaison), mais plus rien reçu : abandon.
+		var got := -1
+		var moved := Time.get_ticks_msec()
+		while answer.is_empty() and Time.get_ticks_msec() - moved < stall_timeout * 1000.0:
+			await get_tree().process_frame
+			if _package.get_downloaded_bytes() != got:
+				got = _package.get_downloaded_bytes()
+				moved = Time.get_ticks_msec()
+		if answer.is_empty():
+			_package.cancel_request()
+		elif answer[0] == HTTPRequest.RESULT_SUCCESS and answer[1] == 200:
+			bytes = answer[2]
 	_package.queue_free()
 	_package = null
 	var problem := UNREACHABLE

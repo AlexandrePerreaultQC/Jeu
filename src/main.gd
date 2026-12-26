@@ -1468,6 +1468,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _exit_tree() -> void:
 	if _keep_saves:
+		Boot.release() # fermeture normale : pas un échec de démarrage (boot.gd)
 		BugReport.end()
 	_close_ports() # en quittant le jeu, la box est refermée avant de partir
 	for old in _closing:

@@ -25,9 +25,10 @@ Toutes les 2 minutes, le serveur lit la même annonce signée que le jeu ([mise-
 - Les salles déjà ouvertes et les parties en cours finissent avec leur version, puis l'ancien s'éteint. À la mise à jour suivante, les rôles s'inversent.
 - Jamais plus de deux serveurs : rien n'est cherché tant que l'ancien tourne.
 - La nouvelle version n'écoute pas dans les 60 s, ou s'arrête : l'ancienne continue et ne la reprend plus (`maj/mauvais`) ; publier la suivante.
-- Après un redémarrage de la machine, relancer le même fichier : il reprend la version vérifiée la plus récente de `maj/`, sur 7777.
+- Après un redémarrage de la machine, relancer le même fichier : il reprend la version vérifiée la plus récente de `maj/`, sur 7777 (deux démarrages ratés l'écartent).
 - Quand Godot ou `config/program` change, le pack ne suffit pas : le serveur l'écrit, remplacer le fichier à la main (garder `serveur.key` et `serveur.crt`).
-- Désactiver : `--sans-maj` (le serveur tourne tel quel). Réglages : `AUTO_UPDATE`, `UPDATE_CHECK_S`, `SUCCESSOR_TIMEOUT_S` dans `src/net/finder_rules.gd` ; `PACKAGES` dans `src/net/server_update.gd`.
+- Désactiver : `--sans-maj`. Le serveur ne cherche plus de version ; il monte toujours le pack déjà vérifié de `maj/` (effacer ce dossier pour revenir à la version du programme).
+- Lancé à la main alors qu'un serveur tient l'autre paire de ports (après une relève), il s'arrête et le dit : arrêter celui qui tourne d'abord. Réglages : `AUTO_UPDATE`, `UPDATE_CHECK_S`, `SUCCESSOR_TIMEOUT_S` dans `src/net/finder_rules.gd` ; `PACKAGES` dans `src/net/server_update.gd`.
 - Sous Linux avec systemd : `KillMode=process` (sinon la nouvelle version est tuée quand l'ancienne s'éteint) et pas de `Restart=always`. Le service ne suit plus le nouveau processus : l'arrêter avec `pkill -f BattleRoyaleServeur`.
 - Sous Windows, la nouvelle version ouvre sa propre fenêtre (jamais essayé).
 

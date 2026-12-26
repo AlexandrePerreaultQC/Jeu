@@ -3,8 +3,9 @@ extends Node
 ## ouvre le jeu. Il fait partie du programme, qu'un pack ne remplace pas : AUCUN preload ici
 ## (un script chargé avant le montage resterait l'ancien), et changer ce fichier oblige à
 ## augmenter « application/config/program » dans project.godot.
-## user://maj : <version>.pck, <version>.json (l'annonce), <version>.sig ; « essai » (pack dont
-## le démarrage n'est pas confirmé), « mauvais » (dernier pack qui a échoué).
+## user://maj : <version>.pck, <version>.json (l'annonce), <version>.sig ; « essai » (démarrage
+## non confirmé : version, processus, échecs), « mauvais » (dernier pack écarté), « actif-N »
+## (le processus N tourne avec un pack monté).
 
 ## Clé publique (PEM) de celui qui publie. Sans elle, aucune mise à jour n'est acceptée.
 const PUBLIC_KEY := """-----BEGIN PUBLIC KEY-----
@@ -23,6 +24,9 @@ const GAME := "res://src/main.tscn"
 const FOLDER := "user://maj"
 const TRIAL := "essai"
 const BAD := "mauvais"
+const ALIVE := "actif-"
+const TRIES := 2 ## démarrages non confirmés avant d'écarter un pack
+const VERSION_SCRIPT := "res://src/update/version.gd"
 const FEED_MAX := 8192
 const SIGNATURE_MAX := 1024
 
@@ -46,21 +50,81 @@ static func program_key() -> String:
 ## version qui a échoué, pas les plus anciennes (voir pick).
 static func mount(folder: String, public_key: String, base: String, key: String,
 		server := false) -> String:
-	if FileAccess.file_exists(folder.path_join(TRIAL)): # le démarrage précédent a échoué
-		var failed := _text(folder.path_join(TRIAL))
-		if newer(failed, bad(folder)) or bad(folder) == "":
-			_write(folder.path_join(BAD), failed)
-		DirAccess.remove_absolute(folder.path_join(TRIAL))
+	var trial := _text(folder.path_join(TRIAL)).split(" ", false)
+	# Un autre démarrage en cours n'est pas un échec : on ne touche pas à son essai.
+	var starting := trial.size() > 1 and _other_alive(trial[1].to_int())
+	var failures := 0
+	if not trial.is_empty() and not starting: # le démarrage précédent a échoué
+		failures = 1 + (trial[2].to_int() if trial.size() > 2 else 0)
+		if failures >= TRIES:
+			_condemn(folder, trial[0])
+		confirm(folder)
 	var version := pick(folder, public_key, base, key, server)
-	if not server:
+	if not server and not starting and not _in_use(folder):
 		_clean(folder, version)
 	if version == "":
 		return ""
-	_write(folder.path_join(TRIAL), version) # effacé par confirm(), une fois le jeu affiché
-	if ProjectSettings.load_resource_pack(folder.path_join(version + ".pck"), true):
-		return version
-	confirm(folder)
-	return ""
+	if not starting: # effacé par confirm(), une fois le jeu affiché
+		_write(folder.path_join(TRIAL), "%s %d %d" % [version, OS.get_process_id(),
+				failures if not trial.is_empty() and trial[0] == version else 0])
+	var mounted := ProjectSettings.load_resource_pack(folder.path_join(version + ".pck"), true)
+	# Illisible, ou pas la version annoncée : le reprendre relancerait le jeu sans fin.
+	if not mounted or _content_version() != version:
+		_condemn(folder, version)
+		confirm(folder)
+	if not mounted:
+		return ""
+	if not server:
+		_write(folder.path_join(ALIVE + str(OS.get_process_id())), "")
+	return version
+
+
+## Fermeture normale : ni un échec de démarrage, ni un pack encore lu.
+static func release(folder := FOLDER) -> void:
+	var trial := _text(folder.path_join(TRIAL)).split(" ", false)
+	if trial.size() > 1 and trial[1].to_int() == OS.get_process_id():
+		confirm(folder)
+	var mine := folder.path_join(ALIVE + str(OS.get_process_id()))
+	if FileAccess.file_exists(mine):
+		DirAccess.remove_absolute(mine)
+
+
+static func _condemn(folder: String, version: String) -> void:
+	if newer(version, bad(folder)) or bad(folder) == "":
+		_write(folder.path_join(BAD), version)
+
+
+## La version que disent les données montées (load, pas preload : après le montage).
+static func _content_version() -> String:
+	var script := ResourceLoader.load(VERSION_SCRIPT, "",
+			ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	return "" if script == null else str(script.get_script_constant_map().get("VERSION", ""))
+
+
+## Une autre instance tourne avec un pack ; les marques des processus morts sont effacées.
+static func _in_use(folder: String) -> bool:
+	var used := false
+	for name in _files(folder):
+		if name.begins_with(ALIVE):
+			if _other_alive(name.trim_prefix(ALIVE).to_int()):
+				used = true
+			else:
+				DirAccess.remove_absolute(folder.path_join(name))
+	return used
+
+
+## Ce processus existe et n'est pas le nôtre. OS.is_process_running ne voit que les enfants.
+static func _other_alive(pid: int) -> bool:
+	if pid <= 0 or pid == OS.get_process_id():
+		return false
+	var output: Array = []
+	if OS.has_feature("windows"):
+		var only := " ".join(["PID", "eq", str(pid)])
+		OS.execute("tasklist", ["/FI", only, "/NH", "/FO", "CSV"], output)
+		return "".join(output).contains("\"%d\"" % pid)
+	if OS.has_feature("macos"):
+		return OS.execute("ps", ["-p", str(pid)], output) == 0
+	return DirAccess.dir_exists_absolute("/proc/%d" % pid)
 
 
 ## La version la plus récente dont l'annonce est signée et le pack intact ; jamais plus
@@ -182,7 +246,7 @@ static func _bytes(path: String, limit: int) -> PackedByteArray:
 
 
 static func _text(path: String) -> String:
-	return _bytes(path, 32).get_string_from_utf8()
+	return _bytes(path, 64).get_string_from_utf8()
 
 
 static func _write(path: String, text: String) -> void:

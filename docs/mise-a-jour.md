@@ -18,8 +18,11 @@ réseau, rien ne se passe. Il y a deux sortes de mises à jour.
 `src/boot/boot.gd` (scène principale) monte le pack avant tout, sans aucun `preload`. À chaque
 lancement il revérifie signature, version, programme visé, taille et SHA-256. Il ne prend
 jamais un pack plus ancien que le programme. Un pack dont le démarrage n'est pas confirmé
-(`main.gd`, après quelques images) est abandonné au lancement suivant : retour à la version
-de base, et cette version n'est plus reprise (`user://maj/mauvais`) ; publier la suivante.
+(`main.gd`, après quelques images, ou une fermeture normale) deux fois de suite est abandonné :
+retour à la version de base. Un pack qui ne se monte pas, ou dont `version.gd` ne dit pas la
+version annoncée, est écarté au premier essai. Une version écartée n'est plus reprise
+(`user://maj/mauvais`) ; publier la suivante. Avec deux fenêtres ouvertes, la seconde ne compte
+pas le démarrage de la première comme un échec et n'efface pas son pack.
 
 Un pack ne change ni le démarreur, ni la clé, ni les réglages de `project.godot` (lus avant
 le montage). Le serveur de recherche prend le même pack, sans couper ses parties
@@ -55,7 +58,7 @@ compte de la personne qui publie. Aucun nom de personne dans ce dépôt, auteur 
 2. Exporter le programme (`BattleRoyale.exe` dans un zip) et le pack :
    `godot --headless --export-pack Windows build/donnees-X.Y.Z.pck`.
 3. `tools/sign_release.gd` (mode d'emploi en tête) écrit `annonce.json` et `annonce.json.sig`.
-   `--data` ajoute le pack ; les clients 0.4.0 l'ignorent et prennent le programme entier,
+   `--data` ajoute le pack, après avoir vérifié qu'il contient le jeu à cette version ; les clients 0.4.0 l'ignorent et prennent le programme entier,
    une dernière fois, ce qui les fait passer à ce système. Le programme doit donc toujours
    être en ligne, à la même version.
 4. Mettre en ligne le zip et le pack d'abord, puis les deux fichiers.

@@ -211,6 +211,7 @@ func _run() -> void:
 	await _flooded()
 	await _relay()
 	await _failed_successor()
+	await _second_server()
 	_finish()
 
 
@@ -665,6 +666,19 @@ func _failed_successor() -> void:
 			"version qui ne démarre pas non écartée")
 	update.updater.free()
 	update.free()
+
+
+## Relancé à la main alors qu'un serveur tient l'autre paire : il s'arrête.
+func _second_server() -> void:
+	var pid := OS.create_process(OS.get_executable_path(), ["--headless", "--path",
+			ProjectSettings.globalize_path("res://"), "res://src/net/finder_main.tscn", "--",
+			"--port=%d" % (_port - NetRules.PAIR_OFFSET), "--sans-upnp", "--sans-maj",
+			"--dossier=" + ProjectSettings.globalize_path(FOLDER)])
+	await _wait(func() -> bool: return not OS.is_process_running(pid), "arrêt du second serveur", 30000)
+	if OS.is_process_running(pid):
+		OS.kill(pid)
+	else:
+		_check(OS.get_process_exit_code(pid) == ServerUpdate.EXIT_BUSY, "second serveur mal arrêté")
 
 
 ## Une demande de connexion ENet que personne n'achèvera.

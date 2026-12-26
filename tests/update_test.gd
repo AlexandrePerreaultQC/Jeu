@@ -9,6 +9,7 @@ const Resume := preload("res://src/update/resume.gd")
 const FinderServer := preload("res://src/net/finder_server.gd")
 const Updater := preload("res://src/update/updater.gd")
 const UpdatePanel := preload("res://src/ui/update_panel.gd")
+const SignRelease := preload("res://tools/sign_release.gd")
 
 const FOLDER := "user://essai_maj"
 const PORT := 47811
@@ -25,6 +26,7 @@ var _public := ""
 var _files := {} ## chemin -> octets, servis par _serve()
 var _server := TCPServer.new()
 var _problems: Array[String] = []
+var _mute: StreamPeerTCP ## réponse commencée, jamais finie
 
 
 ## _run attend des images : la fin est dite par quit().
@@ -44,6 +46,8 @@ func _run() -> void:
 	_test_versions()
 	_test_feed()
 	_test_boot()
+	_test_sign()
+	_restore_version()
 	_test_rejoin()
 	var idle := Updater.new()
 	_expect(not idle.usable(), "active sans adresse ni clé")
@@ -195,6 +199,10 @@ func _serve(done: Callable) -> void:
 				peer.poll()
 			var path: String = peer.get_utf8_string(peer.get_available_bytes()).get_slice(" ", 1)
 			var body: PackedByteArray = _files.get(path, PackedByteArray())
+			if path == "/muet":
+				_mute = peer
+				peer.put_data("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\ndebut".to_utf8_buffer())
+				continue
 			peer.put_data(("HTTP/1.1 %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % [
 					"200 OK" if _files.has(path) else "404 Not Found", body.size()]).to_utf8_buffer() + body)
 			peer.disconnect_from_host()
@@ -214,6 +222,23 @@ func _stored(folder: String, version: String, content := "PACK", key := "") -> v
 	var pack := content.to_utf8_buffer()
 	var raw := _data_announce(version, pack, "https://exemple.invalid/d.pck", key)
 	_expect(Boot.store(folder, version, pack, raw, _sign(raw)), "pack non rangé")
+
+
+## Les packs d'essai ont été montés sur res:// puis effacés : la suite (main.tscn) doit
+## retrouver un version.gd lisible.
+func _restore_version() -> void:
+	_real_pack(Version.VERSION)
+	DirAccess.copy_absolute(FOLDER + "/vrai.pck", FOLDER + "/reste.pck")
+	_expect(ProjectSettings.load_resource_pack(FOLDER + "/reste.pck"), "version.gd non remis")
+
+
+## La publication refuse un pack qui n'apporte pas la version annoncée.
+func _test_sign() -> void:
+	var path := ProjectSettings.globalize_path(FOLDER + "/vrai.pck")
+	_real_pack("0.2.0", true)
+	_expect(SignRelease.pack_version(path) == "0.2.0", "version du pack mal lue")
+	FileAccess.open(path, FileAccess.WRITE).store_string("pas un pack")
+	_expect(SignRelease.pack_version(path) == "", "pack illisible accepté")
 
 
 ## Le choix du démarreur : signé, intact, plus récent, pour ce programme, et pas déjà fautif.
@@ -245,19 +270,27 @@ func _test_boot() -> void:
 	_clean(folder)
 	_stored(folder, "0.2.0", "pas un pack")
 	_expect(Boot.mount(folder, _public, "0.1.0", key) == "", "pack illisible monté")
-	_expect(not FileAccess.file_exists(folder + "/essai"), "essai laissé sans montage")
-	var packer := PCKPacker.new()
-	packer.pck_start(FOLDER + "/vrai.pck")
-	FileAccess.open(FOLDER + "/temoin.txt", FileAccess.WRITE).store_string("monté")
-	packer.add_file("res://essai_maj_temoin.txt", FOLDER + "/temoin.txt")
-	packer.flush()
-	var pack := FileAccess.get_file_as_bytes(FOLDER + "/vrai.pck")
-	var raw := _data_announce("0.2.0", pack)
-	Boot.store(folder, "0.2.0", pack, raw, _sign(raw))
+	_expect(not FileAccess.file_exists(folder + "/essai") and Boot.bad(folder) == "0.2.0"
+			and pick.call("0.1.0") == "", "pack illisible repris sans fin")
+	_clean(folder)
+	# Des données qui ne sont pas à la version annoncée : écartées aussitôt.
+	_store_pack(folder, "0.2.0", _real_pack("0.1.5"))
+	Boot.mount(folder, _public, "0.1.0", key)
+	_expect(Boot.bad(folder) == "0.2.0" and pick.call("0.1.0") == "",
+			"pack d'une autre version repris sans fin")
+	_clean(folder)
+	_store_pack(folder, "0.2.0", _real_pack("0.2.0"))
 	_expect(Boot.mount(folder, _public, "0.1.0", key) == "0.2.0"
 			and FileAccess.get_file_as_string("res://essai_maj_temoin.txt") == "monté", "pack non monté")
 	Boot.confirm(folder)
 	_expect(Boot.mount(folder, _public, "0.1.0", key) == "0.2.0", "pack confirmé abandonné")
+	Boot.release(folder) # fermé avant la confirmation
+	_expect(not FileAccess.file_exists(folder + "/essai"), "essai gardé à la fermeture normale")
+	_test_instances(folder, key)
+	# Deux démarrages jamais confirmés : la base revient, et ce pack n'est plus repris.
+	Boot.confirm(folder)
+	Boot.mount(folder, _public, "0.1.0", key)
+	_expect(Boot.mount(folder, _public, "0.1.0", key) == "0.2.0", "écarté après un seul échec")
 	_expect(Boot.mount(folder, _public, "0.1.0", key) == "", "pack fautif remonté")
 	_expect(Boot.bad(folder) == "0.2.0" and not FileAccess.file_exists(folder + "/0.2.0.pck"),
 			"pack fautif gardé")
@@ -275,6 +308,48 @@ func _test_boot() -> void:
 	_expect(Boot.pick(folder, _public, "0.1.0", key) == "", "le jeu reprend une version d'avant")
 	Boot.mount(folder, _public, "0.1.0", key, true)
 	_expect(FileAccess.file_exists(folder + "/0.2.0.pck"), "le serveur a effacé un pack")
+
+
+## scene : la scène principale en plus (dans ce processus-ci elle remplacerait la vraie).
+func _real_pack(version: String, scene := false) -> PackedByteArray:
+	var packer := PCKPacker.new()
+	packer.pck_start(FOLDER + "/vrai.pck")
+	var files := {"res://essai_maj_temoin.txt": "monté", "res://src/update/version.gd": "extends RefCounted\nconst VERSION := \"%s\"\n" % version}
+	if scene:
+		files["res://src/main.tscn"] = "[gd_scene format=3]\n"
+	var index := 0
+	for path: String in files:
+		index += 1
+		var source := FOLDER + "/source%d" % index
+		FileAccess.open(source, FileAccess.WRITE).store_string(files[path])
+		packer.add_file(path, source)
+	packer.flush()
+	return FileAccess.get_file_as_bytes(FOLDER + "/vrai.pck")
+
+
+func _store_pack(folder: String, version: String, pack: PackedByteArray) -> void:
+	var raw := _data_announce(version, pack)
+	_expect(Boot.store(folder, version, pack, raw, _sign(raw)), "pack non rangé")
+
+
+## Une autre instance (un processus bien vivant) démarre ou joue : rien n'est écarté ni effacé.
+func _test_instances(folder: String, key: String) -> void:
+	var alive := 4 if OS.has_feature("windows") else 1
+	_stored(folder, "0.1.5")
+	Boot._write(folder + "/essai", "0.2.0 %d 1" % alive)
+	_expect(Boot.mount(folder, _public, "0.1.0", key) == "0.2.0", "démarrage en cours pris pour un échec")
+	_expect(Boot.bad(folder) == "" and Boot._text(folder + "/essai") == "0.2.0 %d 1" % alive
+			and FileAccess.file_exists(folder + "/0.1.5.pck"), "l'autre démarrage a été dérangé")
+	Boot.confirm(folder)
+	Boot._write(folder + "/actif-%d" % alive, "")
+	Boot._write(folder + "/actif-999999999", "")
+	Boot.mount(folder, _public, "0.1.0", key)
+	_expect(FileAccess.file_exists(folder + "/0.1.5.pck")
+			and not FileAccess.file_exists(folder + "/actif-999999999"), "pack effacé sous une instance")
+	Boot.release(folder)
+	DirAccess.remove_absolute(folder + "/actif-%d" % alive)
+	Boot.mount(folder, _public, "0.1.0", key)
+	_expect(not FileAccess.file_exists(folder + "/0.1.5.pck"), "vieux pack gardé")
 
 
 ## Retour au groupe après un redémarrage : recréé sous le même code, sans permettre de sonder.
@@ -327,6 +402,12 @@ func _test_data() -> void:
 	_expect(_problems.back() == Updater.BROKEN and not updater.ready_data
 			and not DirAccess.dir_exists_absolute(updater.store), "pack faux rangé")
 	updater.update.data.sha256 = Feed.digest(pack).hex_encode()
+	updater.stall_timeout = 0.5
+	updater.update.data.url = "http://127.0.0.1:%d/muet" % PORT
+	await _install(updater)
+	_expect(_problems.back() == Updater.UNREACHABLE and not updater.busy(), "téléchargement muet sans fin")
+	_mute = null
+	updater.update.data.url = "http://127.0.0.1:%d/d.pck" % PORT
 	await _install(updater)
 	_expect(_problems.back() == "" and updater.ready_data, "pack non pris : %s" % _problems.back())
 	_expect(Boot.pick(updater.store, _public, "0.1.0", Boot.program_key()) == "0.2.0",
