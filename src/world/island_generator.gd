@@ -74,6 +74,14 @@ const STEEPEST_SEAT := {"rock": 1.2, "bush": 0.75} ## pente au-delà de laquelle
 const BUSHES := {"gap": 16.0, "group": 3, "anywhere": 0.10, "forest_edge": 0.24,
 		"road": 0.34, "road_reach": 14.0, "village": 0.45, "village_reach": 16.0}
 
+## Vrais bois : des taches rondes bien plus serrées que la forêt ordinaire, à hasard à part.
+## « bands » : bande « inland » de chaque bois (0 rivage, 1 centre) ; leur nombre est celui
+## des bois visés. « gap » : un essai tous les tant de mètres ; « chance » : part des essais
+## qui donnent un arbre au cœur, et « edge » la part du rayon, au bord, où elle décroît.
+const WOODS := {"bands": [[0.12, 0.30], [0.20, 0.40], [0.30, 0.55], [0.45, 0.70], [0.55, 0.85], [0.25, 0.60]],
+		"radius": [60.0, 95.0], "gap": 6.0, "chance": 0.72, "edge": 0.3, "apart": 60.0,
+		"village": 25.0, "tries": 400}
+
 ## Hautes herbes : un essai tous les `gap` mètres ; `group` touffes au plus, et plus
 ## souvent dans les prés (bruit au-dessus de `meadow_from`).
 const GRASS_PATCHES := {"gap": 20.0, "group": 4, "anywhere": 0.07, "meadow": 0.45,
@@ -114,6 +122,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	if not stop.is_empty():
 		return null
 	_grow_trees()
+	_grow_woods()
 	_place_places(true) # après les départs et la forêt : ni l'un ni l'autre ne changent
 	_mark_blocked()
 	_clear_late_places()
@@ -1606,6 +1615,67 @@ func _grow_trees() -> void:
 				continue
 			d.trees.append({"kind": kind, "pos": Vector3(x, d.height_at(x, z) - 0.15, z),
 					"rot": rng.randf() * TAU, "scale": rng.randf_range(0.75, 1.35)})
+
+
+## Les bois (WOODS), après la forêt ordinaire, qui reste la même.
+func _grow_woods() -> void:
+	var local := RandomNumberGenerator.new()
+	local.seed = hash([d.seed_value, "woods"])
+	var woods: Array[Vector3] = [] # x, z, rayon
+	for band: Array in WOODS.bands:
+		var radius := local.randf_range(WOODS.radius[0], WOODS.radius[1])
+		for attempt in int(WOODS.tries):
+			var p := Vector2.from_angle(local.randf() * TAU) * local.randf_range(120.0, PlaceCatalog.FARTHEST)
+			if _wood_fits(p, radius, band, woods):
+				woods.append(Vector3(p.x, p.y, radius))
+				break
+	var gap: float = WOODS.gap
+	# Une seule trame pour tous : deux bois voisins ne s'empilent pas.
+	var taken := {}
+	for wood in woods:
+		var centre := Vector2(wood.x, wood.y)
+		var first := Vector2i(floori((wood.x - wood.z) / gap), floori((wood.y - wood.z) / gap))
+		var span := ceili(wood.z * 2.0 / gap) + 1
+		for iz in span:
+			for ix in span:
+				var cell := first + Vector2i(ix, iz)
+				var p := (Vector2(cell) + Vector2(local.randf(), local.randf())) * gap
+				var roll := local.randf()
+				var turn := local.randf() * TAU
+				var size := local.randf_range(0.8, 1.4)
+				var out: float = p.distance_to(centre) / wood.z
+				if taken.has(cell) or out > 1.0 \
+						or roll > float(WOODS.chance) * clampf((1.0 - out) / float(WOODS.edge), 0.0, 1.0):
+					continue
+				if not _tree_fits(p):
+					continue
+				taken[cell] = true
+				var h := d.height_at(p.x, p.y)
+				d.trees.append({"kind": "pine" if h + local.randf_range(-12.0, 12.0) > 42.0 else "oak",
+						"pos": Vector3(p.x, h - 0.15, p.y), "rot": turn, "scale": size})
+
+
+func _wood_fits(p: Vector2, radius: float, band: Array, woods: Array[Vector3]) -> bool:
+	var i := d.index_at(p.x, p.y)
+	if d.inland[i] < band[0] or d.inland[i] > band[1] or d.heights[i] < 2.0 or d.heights[i] > 80.0 \
+			or d.slope_at(p.x, p.y) > 0.4 or p.length() < IslandData.CASTLE_HALF + radius + 30.0:
+		return false
+	for v in d.villages:
+		if p.distance_to(v.pos) < float(v.radius) + radius * 0.5 + float(WOODS.village):
+			return false
+	return woods.all(func(w: Vector3) -> bool:
+			return p.distance_to(Vector2(w.x, w.y)) > radius + w.z + float(WOODS.apart))
+
+
+## Un arbre tient-il ici, avec les mêmes dégagements que la forêt ordinaire ?
+func _tree_fits(p: Vector2) -> bool:
+	var i := d.index_at(p.x, p.y)
+	if d.heights[i] < 1.4 or d.heights[i] > 88.0 or d.inland[i] < 0.085 or d.blocked[i] != 0 \
+			or d.river_dist[i] < 4.0 or d.road_dist[i] < 5.5 or d.slope_at(p.x, p.y) > 0.75:
+		return false
+	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 22.0:
+		return false
+	return not (_in_village(p) or _in_place(p) or _near_spawn(p))
 
 
 ## Buissons où se cacher : par petits groupes, surtout en lisière de forêt, au bord des

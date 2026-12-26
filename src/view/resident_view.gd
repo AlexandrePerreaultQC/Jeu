@@ -13,7 +13,8 @@ const TRADES := {
 	"farmer": "tenue_fermier", "villager": "tenue_villageois", "burgher": "tenue_bourgeois",
 	"pauper": "tenue_pauvre", "merchant": "tenue_marchand", "pedlar": "tenue_colporteur",
 	"militia": "tenue_milice", "soldier": "tenue_soldat", "castle_guard": "tenue_garde",
-	"bandit": "tenue_bandit", "bandit_chief": "tenue_chef", "lord": "tenue_seigneur",
+	"bandit": "tenue_bandit", "bandit_chief": "tenue_chef",
+	"wrecker": "tenue_bandit", "wreck_master": "tenue_chef", "lord": "tenue_seigneur",
 	"musician": "tenue_musicien", "patron": "tenue_patron",
 }
 ## Coiffures du catalogue : la tête (body_parts.gd) et ce qu'elle porte.
@@ -257,13 +258,13 @@ func _add_extras(mb: MeshBuilder) -> void:
 			for z: float in [-0.235, 0.205]:
 				mb.box(id, Vector3(-0.19, 0.62, z), Vector3(0.19, 1.42, z + 0.03), _tunic)
 			mb.box(id, Vector3(-0.19, 1.14, -0.248), Vector3(0.19, 1.24, -0.23), LootView.GOLD)
-		"bandit", "bandit_chief": # ceinture et épaule rouges, baudrier
+		"bandit", "bandit_chief", "wrecker", "wreck_master": # ceinture et épaule rouges, baudrier
 			mb.box(id, Vector3(-0.27, 0.86, -0.24), Vector3(0.27, 1.0, 0.23), RED)
 			mb.box(id, Vector3(0.14, 0.62, -0.25), Vector3(0.25, 0.9, -0.2), RED.darkened(0.15))
 			mb.blob(Vector3(-0.36, 1.45, 0.0), Vector3(0.16, 0.11, 0.18), RED)
 			mb.hexa(id, [Vector3(-0.25, 0.98, -0.23), Vector3(-0.13, 0.98, -0.23), Vector3(-0.13, 0.98, -0.19), Vector3(-0.25, 0.98, -0.19)],
 					[Vector3(0.13, 1.45, -0.23), Vector3(0.25, 1.45, -0.23), Vector3(0.25, 1.45, -0.19), Vector3(0.13, 1.45, -0.19)], LEATHER)
-			if _kind == "bandit_chief": # col de fourrure et cape courte
+			if _kind in ["bandit_chief", "wreck_master"]: # col de fourrure et cape courte
 				mb.box(id, Vector3(-0.33, 1.38, -0.21), Vector3(0.33, 1.52, 0.23), FUR.darkened(0.45))
 				mb.box(id, Vector3(-0.3, 0.55, 0.2), Vector3(0.3, 1.42, 0.27), RED.darkened(0.25))
 		"lord": # cape, col de fourrure, épaulières et plastron d'or

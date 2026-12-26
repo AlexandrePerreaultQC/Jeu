@@ -489,6 +489,9 @@ const WEAPON_SOUNDS := {
 	"axe": {"swing": "swing_heavy", "hit": "hit_heavy"},
 	"mace": {"swing": "swing_heavy", "hit": "hit_mace"},
 	"spear": {"swing": "swing_thrust", "hit": "hit_blade"},
+	"warhammer": {"swing": "swing_heavy", "hit": "hit_mace"},
+	"halberd": {"swing": "swing_heavy", "hit": "hit_heavy"},
+	"cutlass": {"swing": "swing_light", "hit": "hit_blade"},
 	"bow": {"swing": "", "shot": "bow_release", "hit": "hit_arrow"},
 	"crossbow": {"swing": "", "shot": "crossbow", "hit": "hit_arrow"},
 	"lute": {"swing": "", "hit": ""}, # il ne frappe pas : son seul son est sa musique

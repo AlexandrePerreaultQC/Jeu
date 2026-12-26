@@ -197,6 +197,54 @@ lute = [paint(back, wood), paint(table, pale), paint(rose, ebony), paint(box((0,
 lute += [paint(box((x, 0.39, 0.040), (0.0016, 0.455, 0.0016), 0), gut) for x in (-0.018, -0.006, 0.006, 0.018)] + [paint(box((0, -0.075 - 0.028 * k, -0.040 - 0.032 * k), (0.060, 0.007, 0.007), 0.003), pale) for k in range(4)]
 finish('luth', lute)
 
+# Marteau de guerre : long manche, tête carrée d'un côté (vers -z), bec de l'autre.
+finish('marteau', [tube(-0.42, 0.98, 0.025, wood, 12, 1.08), paint(fuse([box((0, 0.92, -0.02), (0.060, 0.078, 0.105), 0.016), box((0, 0.92, -0.135), (0.072, 0.092, 0.030), 0.012)], 200, 0.008, 1), iron),
+                   paint(spike((0, 0.92, 0.07), (0, 0.885, 0.26), 0.038, 6), iron), paint(spike((0, 0.98, 0), (0, 1.11, 0), 0.026, 6), steel),
+                   paint(loft([[0.81, 0.033, 0.033, 0, 0], [0.845, 0.040, 0.040, 0, 0]], 12), brass)] + wrap(-0.36, 0.12, 0.030, grip, 0.034) + knob(-0.44, 0.040, iron))
+
+
+def halberd_axe():
+    """Fer de hallebarde : un croissant évasé vers -z, à la hauteur du haut de la hampe."""
+    rows = [(-0.020, 0.018, 1.36, 1.56), (-0.10, 0.013, 1.37, 1.55), (-0.18, 0.008, 1.31, 1.61), (-0.245, 0.0012, 1.25, 1.67)]
+    verts, faces = [], []
+    for z, t, a, b in rows:
+        m = (a + b) / 2
+        verts += [(-t, a, z), (t, a, z), (t * 1.2, m, z), (t, b, z), (-t, b, z), (-t * 1.2, m, z)]
+    for k in range(len(rows) - 1):
+        for j in range(6):
+            l = (j + 1) % 6
+            faces.append((k * 6 + j, k * 6 + l, k * 6 + 6 + l, k * 6 + 6 + j))
+    n = (len(rows) - 1) * 6
+    faces += [tuple(range(6)), tuple(n + j for j in range(6))]
+    return mesh('fer_hallebarde', verts, faces)
+
+
+finish('hallebarde', [paint(halberd_axe(), steel), tube(-0.78, 1.58, 0.021, wood, 12, 0.94), paint(blade(1.60, 2.02, 0.040, 0.011), steel),
+                      paint(spike((0, 1.46, 0.02), (0, 1.50, 0.19), 0.026, 6), iron), paint(loft([[1.30, 0.028, 0.028, 0, 0], [1.36, 0.033, 0.033, 0, 0]], 12), brass),
+                      paint(loft([[1.56, 0.026, 0.026, 0, 0], [1.63, 0.020, 0.016, 0, 0]], 12), iron), paint(loft([[-0.80, 0.008, 0.008, 0, 0], [-0.74, 0.026, 0.026, 0, 0], [-0.70, 0.024, 0.024, 0, 0]], 10), iron)] + wrap(-0.12, 0.14, 0.025, grip, 0.034))
+
+
+def cutlass():
+    """Sabre d'abordage : lame courte, large vers la pointe, à peine courbée."""
+    verts, faces, n = [], [], 11
+    for k in range(n):
+        f = k / (n - 1)
+        x = 0.075 * f * f
+        w = 0.040 + 0.020 * f if f < 0.8 else 0.056 * (1 - f) / 0.2 + 0.0015
+        y = 0.10 + 0.72 * f
+        t = 0.010 * (1 - f * 0.7)
+        verts += [(x - w * 0.8, y, 0), (x, y, t), (x + w, y, 0), (x, y, -t)]
+    for k in range(n - 1):
+        for j in range(4):
+            l = (j + 1) % 4
+            faces.append((k * 4 + j, k * 4 + l, k * 4 + 4 + l, k * 4 + 4 + j))
+    faces += [(0, 1, 2, 3), tuple((n - 1) * 4 + j for j in range(4))]
+    return mesh('sabre', verts, faces)
+
+
+basket = [ball((0.052 * math.sin(a), -0.135 + 0.215 * a / math.pi, 0), (0.011, 0.016, 0.016), detail=1) for a in [math.pi * k / 12 for k in range(13)]]
+finish('sabre', [paint(cutlass(), steel), quillons(0.085, 0.075, 0.015, 0.0, brass, 160), paint(fuse(basket, 140, 0.006, 1), brass)] + wrap(-0.12, 0.07, 0.020, grip) + knob(-0.145, 0.028, brass))
+
 # --- Boucliers : debout, face vers -z ---
 def plate(outline, bulge, thick, material, grow=1.0):
     """Plaque bombée ; outline : contour (x, y), centre à l'origine."""

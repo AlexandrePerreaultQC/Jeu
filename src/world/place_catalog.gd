@@ -157,4 +157,21 @@ const PLACES := {
 				"items": [["weapon", "bow", Rules.WEAPON_ARROWS]], "yard": [], "chest": [1, 2],
 				"chest_items": [["food", "", 1], ["arrows", "", Rules.ARROW_BUNDLE], ["weapon", "dagger", 0]]},
 	},
+	# La seule épave gardée : de quoi tenter un joueur près de la plage, contre un combat.
+	# En dernier : les lieux d'avant restent où ils étaient.
+	"wrecker_wreck": {
+		"name": "Épave des naufrageurs", "count": 2, "shore": true,
+		"late": true,
+		"buildings": [["wreck", Vector2.ZERO, 0.0], ["fallen_mast", Vector2(-4.9, -0.6), 0.14],
+				["barrels", Vector2(5.4, 3.0), 1.57], ["crates", Vector2(5.4, -1.0), 1.57]],
+		"pad": Vector2(13.0, 16.0),
+		"zones": [[0.0, 0.085]],
+		"gap": {"village": 40.0, "road": 10.0, "river": 14.0, "spawn": 50.0, "castle": 300.0, "place": 90.0},
+		"height": [0.6, 3.0], "slope": 0.2, "forest": false, "clear": 13.0,
+		# Un maître et deux hommes, devant la brèche de la poupe.
+		"crew": [["wreck_master", Vector2(0.0, 9.0), 1.0], ["wrecker", Vector2(-3.0, 10.0), 1.0],
+				["wrecker", Vector2(3.0, 10.0), 0.6]],
+		"loot": {"each": [["weapon", "cutlass", 0]], "random": 2, "items": Rules.BASIC_ITEMS,
+				"yard": [], "chest": [2, 3], "chest_sector": 1},
+	},
 }

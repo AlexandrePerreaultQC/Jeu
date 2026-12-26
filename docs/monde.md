@@ -221,3 +221,9 @@ chemins des bots et des créatures (`net.edges`), qui restent au milieu des gale
 
 Sur la carte, la montagne garde son vrai relief et chaque entrée porte une petite arche
 (`src/ui/map_marks.gd`).
+
+## Contenu ajouté le 26 décembre (soir)
+
+- **Bois** : six taches de forêt bien plus serrées (`WOODS` dans `src/world/island_generator.gd` : bandes, rayon, serrage).
+- **Épave des naufrageurs** : deux par île au plus, près de l'eau, gardées (`"wrecker_wreck"` dans `src/world/place_catalog.gd` ; `wrecker` et `wreck_master` dans `src/creatures/creature_catalog.gd`). Le maître laisse un sabre d'abordage. Les épaves simples restent sans garde.
+- **Armes** : marteau de guerre, hallebarde (deux mains, villages moyens et riches) et sabre d'abordage (naufrageurs seulement). Fiches dans `WEAPONS` (`src/game/rules.gd`).
