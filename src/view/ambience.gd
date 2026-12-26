@@ -21,6 +21,7 @@ const LAMP_REACH := 70.0
 const SKY_EVERY := 0.1       ## secondes entre deux mises à jour du ciel
 const NEAR_EVERY := 0.25     ## et entre deux recherches des maisons proches
 
+var haze := 1.0 ## part de la brume de l'air qu'on garde : moins, vu de très haut
 var sky_now := {}            ## dernier état appliqué (Weather.at)
 
 var _frozen := {}
@@ -194,8 +195,10 @@ func _apply(state: Dictionary, time: float) -> void:
 	env.ambient_light_energy = energy
 	env.fog_light_color = now.fog
 	env.fog_sun_scatter = now.scatter
-	env.fog_density = Sky3D.fog_density(state.fog, state.rain, night)
-	env.fog_sky_affect = clampf(state.fog * 0.9 + state.rain * 0.3, 0.0, 0.95)
+	env.fog_density = Sky3D.fog_density(state.fog, state.rain, night, golden) * haze
+	if _view.effects != null:
+		_view.effects.set_sun(_view.sun.basis.z, now.sun, golden, 0.0 if is_moon else smoothstep(0.0, 0.8, strength) * (1.0 - grey))
+	env.fog_sky_affect = clampf(maxf(state.fog * 0.9 + state.rain * 0.3, Sky3D.SKY_HAZE * (1.0 - night)), 0.0, 0.95)
 	_view.glow_material.albedo_color = Color.WHITE
 	_view.set_night(night)
 	_view.set_wind(Surface.wind_strength(state))

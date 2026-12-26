@@ -30,6 +30,11 @@ const VillageDressing := preload("res://src/view/village_dressing.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
 const BuiltShader := preload("res://shaders/built.gdshader")
 const FoliageShader := preload("res://shaders/foliage.gdshader")
+const BladesShader := preload("res://shaders/blades.gdshader")
+const BushLeavesShader := preload("res://shaders/bush_leaves.gdshader")
+const Decor := preload("res://src/view/decor.gd")
+const ScreenEffects := preload("res://src/view/screen_effects.gd")
+const Sky3D := preload("res://src/view/sky_settings.gd")
 
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -51,16 +56,14 @@ const TREE_TINTS := {
 	"palm": [Color(1.0, 1.0, 1.0), Color(1.14, 1.03, 0.80)],
 	"rock": [Color(1.0, 1.0, 1.0), Color(1.08, 1.02, 0.92), Color(0.88, 0.90, 0.94)],
 }
-const LEAF_SHADE := Vector2(0.62, 1.22) ## clarté du feuillage, du bas au sommet de l'arbre
-## Étages d'un sapin vu de près : hauteur, rayon, montée.
-const PINE_TIERS := [Vector3(1.5, 2.45, 2.4), Vector3(2.6, 2.1, 2.3), Vector3(3.7, 1.75, 2.2),
-		Vector3(4.8, 1.4, 2.0), Vector3(5.9, 1.0, 2.1)]
+## Couleur moyenne des feuillages peints, pour les arbres du lointain.
+const OAK_FAR := Color(0.40, 0.47, 0.24)
+const PINE_FAR := Color(0.19, 0.33, 0.24)
 const TREE_GROVE := 45.0 ## mètres : les arbres voisins tirent vers la même teinte
 const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
+const CastleDress := preload("res://src/world/castle_dress.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const DOOR_ANGLE := 1.54
-const PALM_HEIGHT := 5.8
-const PALM_LEAN := 1.3
 
 const SAND := Style.SAND
 const SEABED := Style.SEABED
@@ -82,6 +85,7 @@ const WOOD_DARK := Color(0.29, 0.18, 0.10)
 const TILE := Color(0.72, 0.31, 0.19)
 const SLATE := Color(0.26, 0.31, 0.41, Surface.TILES)
 const GLASS := Color(0.16, 0.19, 0.24)
+const BACK := Transform3D(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3.ZERO) ## demi-tour
 const BANNER := Color(0.70, 0.13, 0.13)
 const CHURCH_WALL := Color(0.92, 0.89, 0.80, Surface.STONE)
 const CHURCH_GOLD := Color(0.95, 0.76, 0.25)
@@ -95,6 +99,7 @@ var environment: Environment
 var glow_material: StandardMaterial3D ## flammes et lanternes
 var water: WaterView                ## mer et rivières (reflets réglés par ambience.gd)
 var bush_material: ShaderMaterial
+var _bush_core: ShaderMaterial     ## le cœur plein, sous les feuilles
 var grass_material: ShaderMaterial
 var crop_material: ShaderMaterial
 var fires := PackedVector3Array()     ## par maison : où poser sa lumière
@@ -104,9 +109,10 @@ var _open_lids := {}
 
 var _solid: StandardMaterial3D
 var _built: Material            ## murs et toits : pierres, planches, tuiles (ou _solid en léger)
-var _leaves: ShaderMaterial     ## arbres proches : au vent (immobiles en léger), troués devant la caméra
+var _leaves := {}               ## matières des arbres (decor.gd) : au vent (immobiles en léger), trouées devant la caméra
 var _tufts: ShaderMaterial      ## touffes et fleurs du sol au vent ; null en léger
 var _lawn: ShaderMaterial       ## herbe rase ; null en léger
+var effects: ScreenEffects      ## ombre des creux et rayons ; null en léger
 var _wind := -1.0
 var _ground: ShaderMaterial     ## la matière du relief
 var _details: GroundDetails     ## cailloux, touffes et fleurs près du joueur
@@ -135,27 +141,30 @@ func build(island) -> void:
 	_door_shapes.clear()
 	_gates_open = false
 	_solid = _material()
-	_built = _solid
-	_leaves = null
 	_tufts = null
 	_lawn = null
+	effects = null
 	_wind = -1.0
+	var built := ShaderMaterial.new()
+	built.shader = BuiltShader
+	Decor.dress(built, Surface.BUILT)
+	Decor.dress(built, Decor.WALLS)
+	_built = built
 	if display.surface_detail:
-		var built := ShaderMaterial.new()
-		built.shader = BuiltShader
-		for key: String in Surface.BUILT:
-			built.set_shader_parameter(key, Surface.BUILT[key])
-		_built = built
 		_tufts = ShaderMaterial.new()
 		_tufts.shader = FoliageShader
 		_tufts.set_shader_parameter("by_uv", true)
 		_tufts.set_shader_parameter("speed", 2.1)
+	if display.screen_effects:
+		effects = ScreenEffects.new()
+		add_child(effects)
 	# Dans tous les affichages : la caméra qui passe dans un arbre voit la même chose.
-	_leaves = ShaderMaterial.new()
-	_leaves.shader = FoliageShader
-	_leaves.set_shader_parameter("near_reach", Surface.CAMERA_CLEAR.reach)
-	_leaves.set_shader_parameter("near_left", Surface.CAMERA_CLEAR.left)
-	_leaves.set_shader_parameter("amplitude", 0.0)
+	_leaves = Decor.leaves()
+	for name: String in _leaves:
+		_leaves[name].set_shader_parameter("amplitude", 0.0)
+		if name != "roche":
+			_leaves[name].set_shader_parameter("near_reach", Surface.CAMERA_CLEAR.reach)
+			_leaves[name].set_shader_parameter("near_left", Surface.CAMERA_CLEAR.left)
 	glow_material = _material()
 	glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_build_sky()
@@ -179,8 +188,11 @@ func build(island) -> void:
 	add_child(_details)
 	var marks := _ground_marks(data)
 	if _tufts != null:
-		_lawn = _tufts.duplicate()
-		_lawn.set_shader_parameter("shrink_far", Style.LAWN.range)
+		_lawn = ShaderMaterial.new()
+		_lawn.shader = BladesShader
+		_lawn.render_priority = ScreenEffects.CREVICES.rank + 1
+		_lawn.set_shader_parameter("reach", Style.LAWN.range)
+		Decor.dress(_lawn, Decor.BLADES)
 	_details.setup(data, _tufts if _tufts != null else _solid, func(i: int) -> Color:
 			return _ground_color(data, marks, i, data.heights[i], _up(data, i)),
 			display.surface_detail, _lawn)
@@ -249,6 +261,12 @@ func _build_sky() -> void:
 	env.fog_light_color = Color(0.73, 0.83, 0.91)
 	env.fog_density = 0.0001
 	env.fog_sky_affect = 0.0
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC # dans tous les profils : même image
+	if display.screen_effects:
+		env.glow_enabled = true
+		env.glow_intensity = Sky3D.GLOW.intensity
+		env.glow_bloom = 0.0
+		env.glow_hdr_threshold = Sky3D.GLOW.threshold
 	var world_env := WorldEnvironment.new()
 	world_env.name = "Ciel"
 	world_env.environment = env
@@ -366,20 +384,11 @@ static func _facet(ca: Color, cb: Color, cc: Color, a: Vector3, b: Vector3, c: V
 static func _ground_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = GroundShader
-	m.set_shader_parameter("cell_size", PackedFloat32Array(Style.GRAIN_SIZE))
-	m.set_shader_parameter("cell_tone", PackedFloat32Array(Style.GRAIN_TONE))
-	m.set_shader_parameter("cell_tint", PackedFloat32Array(Style.GRAIN_TINT))
-	m.set_shader_parameter("cell_tilt", PackedFloat32Array(Style.GRAIN_TILT))
-	m.set_shader_parameter("cobble_size", Style.COBBLE_SIZE)
-	m.set_shader_parameter("cobble_tone", Style.COBBLE_TONE)
-	m.set_shader_parameter("cobble_joint", Style.COBBLE_JOINT)
+	Decor.dress(m, Decor.GROUND)
 	m.set_shader_parameter("road_color", Style.DIRT)
 	m.set_shader_parameter("road_half", Style.ROAD_HALF)
 	m.set_shader_parameter("road_soft", Style.ROAD_SOFT)
 	m.set_shader_parameter("road_jag", Vector2(Style.ROAD_JAG[0], Style.ROAD_JAG[1]))
-	m.set_shader_parameter("patch_tint", Style.PATCH_TINT)
-	m.set_shader_parameter("patch_strength", Style.PATCH_STRENGTH)
-	m.set_shader_parameter("patch_tone", Style.PATCH_TONE)
 	return m
 
 
@@ -809,9 +818,16 @@ func _wall(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 	mb.box(xf, Vector3(-hx, s.y - 0.35, -hz - 0.2), Vector3(hx, s.y - 0.05, hz + 0.2), STONE_DARK)
 	for k in int(s.x / 8.0):
 		var x: float = -hx + (k + 0.5) * s.x / int(s.x / 8.0)
-		mb.box(xf, Vector3(x - 0.15, s.y * 0.45, -hz - 0.04), Vector3(x + 0.15, s.y * 0.7, hz + 0.04), GLASS)
+		if s.y > 8.0:
+			for face: Transform3D in [xf, xf * BACK]:
+				CastleDress.slit(mb, face, x if face == xf else -x, s.y * 0.45, hz, STONE_DARK)
+		else:
+			mb.box(xf, Vector3(x - 0.15, s.y * 0.45, -hz - 0.04), Vector3(x + 0.15, s.y * 0.7, hz + 0.04), GLASS)
 	var merlon := 1.2 if s.y > 8.0 else 0.75
 	if s.y > 8.0: # les remparts des bourgs ont leur parapet dans DeckPlan
+		for face: Transform3D in [xf, xf * BACK]:
+			CastleDress.buttresses(mb, face, hx, hz, s.y, depth, color)
+			CastleDress.corbels(mb, face, hx, hz, s.y - 0.35, STONE_DARK)
 		_merlons(mb, xf, hx, hz - 0.2, s.y, color, merlon)
 	if s.z > 3.0:
 		_merlons(mb, xf, hx, -hz + 0.2, s.y, color, merlon)
@@ -840,8 +856,10 @@ func _castle_tower(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vect
 	_flag(mb, xf, Vector3(0, s.y + 7.0, 0), 4.5)
 	for side in 4:
 		var turned := xf * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO)
+		CastleDress.quoins(mb, turned, hx, hz, 1.4, s.y - 1.2, STONE_DARK)
+		CastleDress.corbels(mb, turned, hx, hz, s.y - 1.2, STONE_DARK)
 		for y: float in [6.0, 12.0]:
-			mb.box(turned, Vector3(-0.25, y, hz - 0.1), Vector3(0.25, y + 1.8, hz + 0.08), GLASS)
+			CastleDress.slit(mb, turned, 0.0, y, hz, STONE_DARK)
 	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
 
 
@@ -880,6 +898,11 @@ func _gate(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 	mb.box(xf, Vector3(-OPEN_X - 0.45, OPEN_H, hz - 0.1), Vector3(OPEN_X + 0.45, OPEN_H + 0.8, hz + 0.3), STONE_DARK)
 	mb.box(xf, Vector3(-hx - 0.3, s.y - 0.8, -hz - 0.3), Vector3(hx + 0.3, s.y, hz + 0.3), STONE_DARK)
 	_crown(mb, xf, hx + 0.3, hz + 0.3, s.y, 1.1)
+	CastleDress.quoins(mb, xf, hx, hz, 2.0, s.y - 0.8, STONE_DARK)
+	CastleDress.corbels(mb, xf, hx, hz, s.y - 0.8, STONE_DARK)
+	CastleDress.grate(mb, xf, OPEN_X, OPEN_H, hz - 0.5)
+	for side: float in [-1.0, 1.0]:
+		CastleDress.lantern(mb, xf, side * 4.0, 4.6, hz)
 	# Les deux battants, chacun sur son pivot.
 	for side: float in [-1.0, 1.0]:
 		var pivot := Node3D.new()
@@ -932,8 +955,9 @@ func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 		_merlons(mb, turned, OUTER, OUTER - 0.4, HIGH, STONE, 1.2)
 		_merlons(mb, turned, HALF, HALF + 0.4, HIGH, STONE_DARK, 0.8)
 		mb.box(turned, Vector3(-OUTER, HIGH - 0.45, HALF - 0.15), Vector3(OUTER, HIGH - 0.05, HALF), STONE_DARK)
+		CastleDress.corbels(mb, turned, OUTER, OUTER, HIGH, STONE_DARK)
 		for x: float in [-11.0, 11.0]:
-			mb.box(turned, Vector3(x - 0.3, 3.0, OUTER), Vector3(x + 0.3, 5.5, OUTER + 0.06), GLASS)
+			CastleDress.slit(mb, turned, x, 3.4, OUTER, STONE_DARK)
 		if side == 0:
 			continue # le mur de la porte n'a pas de bannières intérieures
 		for x: float in [-9.0, 9.0]:
@@ -959,6 +983,8 @@ func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 		for z: float in [-HALF + 0.9, HALF - 0.9]:
 			mb.cone(xf, Vector3(x, 0, z), 0.25, 0.4, 1.3, 6, STONE_DARK)
 			mb.cone(xf, Vector3(x, 1.3, z), 0.35, 0.0, 0.7, 5, Color(1.0, 0.55, 0.12))
+	for side: float in [-1.0, 1.0]:
+		CastleDress.lantern(mb, xf, side * (DOOR + 1.1), 4.4, OUTER)
 	# La porte : encadrement dehors, et deux battants qui s'ouvrent vers la cour.
 	for side: float in [-1.0, 1.0]:
 		mb.box(xf, Vector3(side * DOOR - 0.45, 0, OUTER - 0.1), Vector3(side * DOOR + 0.45, DOOR_H, OUTER + 0.35), STONE_DARK)
@@ -1041,170 +1067,27 @@ func _build_bridges() -> void:
 
 # --- Végétation et rochers --------------------------------------------------
 
-## Axe du tronc du palmier : droit au pied (comme sa collision), puis courbé vers +x.
-static func _palm_axis(y: float) -> Vector3:
-	var u := maxf(y, 0.0) / PALM_HEIGHT
-	return Vector3(PALM_LEAN * u * u, y, 0)
-
-
-static func _palm(mb: MeshBuilder, detail: bool) -> void:
-	var bark := Color(0.56, 0.40, 0.24)
-	var sides := 7 if detail else 4
-	var count := 9 if detail else 3
-	# Chaque anneau s'évase puis le suivant repart plus étroit ; un rebord les raccorde.
-	var ys := PackedFloat32Array([-0.6]) # le pied s'enfonce dans le sol
-	for k in count + 1:
-		ys.append(PALM_HEIGHT * k / count)
-	var last: Array[Vector3] = []
-	for k in ys.size() - 1:
-		var narrow := lerpf(0.33, 0.18, maxf(ys[k], 0.0) / PALM_HEIGHT)
-		var wide := lerpf(0.33, 0.18, ys[k + 1] / PALM_HEIGHT) * 1.09
-		var low := _palm_ring(ys[k], 0.44 if k == 0 else narrow, sides)
-		var high := _palm_ring(ys[k + 1], 0.40 if k == 0 else wide, sides)
-		var tone := bark.darkened(0.12 * (k % 2))
-		for j in sides:
-			var l := (j + 1) % sides
-			mb.quad(low[j], low[l], high[l], high[j], tone)
-			if not last.is_empty():
-				mb.quad(last[j], last[l], low[l], low[j], tone)
-		last = high
-	var top := _palm_axis(PALM_HEIGHT)
-	for j in sides:
-		mb.tri(last[j], last[(j + 1) % sides], top + Vector3(0, 0.15, 0), bark.darkened(0.2))
-	var leaf := Color(0.27, 0.58, 0.20)
-	var fronds := 8 if detail else 6
-	for k in fronds:
-		var high := k % 2 == 1
-		_frond(mb, top, k * TAU / fronds + 0.3, 2.9 if high else 3.4, 1.5 if high else 0.6,
-				leaf.lightened(0.10) if high else leaf, 5 if detail else 3)
-	if not detail:
-		return
-	mb.blob(top + Vector3(0, 0.08, 0), Vector3(0.3, 0.36, 0.3), Color(0.40, 0.50, 0.18))
-	for k in 4:
-		var a := k * TAU / 4.0 + 0.7
-		mb.blob(top + Vector3(cos(a) * 0.28, -0.3 - 0.08 * (k % 2), sin(a) * 0.28), Vector3.ONE * 0.2,
-				Color(0.36, 0.23, 0.12).lightened(0.08 * (k % 2)))
-
-
-static func _palm_ring(y: float, radius: float, sides: int) -> Array[Vector3]:
-	var centre := _palm_axis(y)
-	var up := (_palm_axis(y + 0.05) - _palm_axis(y - 0.05)).normalized()
-	var u := up.cross(Vector3.BACK).normalized()
-	var v := up.cross(u)
-	var ring: Array[Vector3] = []
-	for j in sides:
-		var a := j * TAU / sides
-		ring.append(centre + (u * cos(a) + v * sin(a)) * radius)
-	return ring
-
-
-## Palme : nervure arquée qui part du sommet, folioles en dents de scie, visible des deux côtés.
-static func _frond(mb: MeshBuilder, top: Vector3, angle: float, length: float, rise: float, color: Color, steps: int) -> void:
-	var out := Vector3(cos(angle), 0, sin(angle))
-	var side := Vector3(-out.z, 0, out.x)
-	var spine: Array[Vector3] = []
-	for k in steps + 1:
-		var u := float(k) / steps
-		spine.append(top + out * length * u + Vector3(0, rise * 2.0 * u - (rise + 1.3) * u * u, 0))
-	for k in steps:
-		var a := spine[k]
-		var b := spine[k + 1]
-		var w := 0.7 * (1.0 - 0.55 * float(k) / steps)
-		var end := 1.0 - float(k + 1) / (steps + 1)
-		for s: float in [-1.0, 1.0]:
-			# Limbe continu, en dents de scie : chaque dent dépasse vers le bout et retombe.
-			var inner := a + side * s * w * 0.45 * (1.0 if k > 0 else 0.0) - Vector3(0, w * 0.15, 0)
-			var point := a.lerp(b, 1.15) + side * s * w * (0.5 + end * 0.6) - Vector3(0, w * 0.4, 0)
-			# Dessus clair, dessous sombre : le sens des triangles dépend du côté.
-			var under := color.darkened(0.15)
-			for t: Array in [[a, b, point], [a, point, inner]]:
-				var p1: Vector3 = t[1] if s < 0.0 else t[2]
-				var p2: Vector3 = t[2] if s < 0.0 else t[1]
-				mb.tri(t[0], p1, p2, color if s > 0.0 else color.darkened(0.07))
-				mb.tri(t[0], p2, p1, under)
-
-
-## level : 0 de près, 1 à moyenne distance, 2 au loin. Les trois ont la même silhouette.
-func _tree_mesh(kind: String, level: int) -> ArrayMesh:
+## Formes simples et pleines : l'arbre au loin (far), ou son ombre, bien moins chère que celle
+## de milliers de feuilles découpées.
+func _plain_tree(kind: String, far: bool) -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var id := Transform3D.IDENTITY
-	var bark := Color(0.43, 0.29, 0.17)
 	match kind:
 		"oak":
-			var leaf := Color(0.34, 0.55, 0.20)
-			if level < 2:
-				mb.cone(id, Vector3.ZERO, 0.42, 0.28, 3.0, 5, bark)
-				if level == 0: # racines et maîtresses branches
-					for k in 4:
-						var out := Transform3D(Basis(Vector3.UP, k * 1.7), Vector3.ZERO)
-						mb.hexa(out, [Vector3(-0.12, -0.2, 0.2), Vector3(0.12, -0.2, 0.2), Vector3(0.09, -0.2, 0.85), Vector3(-0.09, -0.2, 0.85)],
-								[Vector3(-0.08, 0.7, 0.2), Vector3(0.08, 0.7, 0.2), Vector3(0.04, 0.0, 0.8), Vector3(-0.04, 0.0, 0.8)], bark.darkened(0.12))
-				var from := mb.verts.size()
-				mb.blob(Vector3(0, 4.3, 0), Vector3(2.7, 2.1, 2.7), leaf, 0.12, 3)
-				mb.blob(Vector3(1.0, 5.6, 0.4), Vector3(1.8, 1.5, 1.8), leaf.lightened(0.08), 0.12, 5)
-				if level == 0: # masses de feuillage qui cassent la boule
-					mb.blob(Vector3(-1.5, 4.9, 0.9), Vector3(1.45, 1.15, 1.45), leaf.lightened(0.05), 0.16, 6)
-					mb.blob(Vector3(-0.7, 4.0, -1.9), Vector3(1.4, 1.1, 1.3), leaf.darkened(0.06), 0.16, 7)
-					mb.blob(Vector3(1.9, 3.9, -0.8), Vector3(1.3, 1.05, 1.4), leaf.darkened(0.03), 0.16, 8)
-					mb.blob(Vector3(0.9, 3.7, 1.9), Vector3(1.35, 1.0, 1.2), leaf, 0.16, 9)
-				_shade_leaves(mb, from, 2.4, 6.8)
+			if far:
+				mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, OAK_FAR)
+				mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, OAK_FAR.lightened(0.08))
 			else:
-				mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, leaf)
-				mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, leaf.lightened(0.08))
+				mb.cone(id, Vector3.ZERO, 0.36, 0.26, 3.0, 5, WOOD_DARK)
+				mb.blob(Vector3(0, 4.2, 0), Vector3(2.6, 1.6, 2.6), OAK_FAR, 0.12, 3)
+				mb.blob(Vector3(0.1, 5.3, 0), Vector3(1.5, 1.1, 1.5), OAK_FAR, 0.12, 5)
 		"pine":
-			var leaf := Color(0.17, 0.40, 0.27)
-			if level == 0:
-				mb.cone(id, Vector3.ZERO, 0.35, 0.2, 2.0, 5, bark)
-				var from := mb.verts.size()
-				for k in PINE_TIERS.size():
-					var tier: Vector3 = PINE_TIERS[k]
-					_pine_tier(mb, tier.x, tier.y, tier.z, leaf.lightened(0.03 * k), k * 0.37)
-				_shade_leaves(mb, from, 1.2, 8.0)
-			elif level == 1:
-				mb.cone(id, Vector3.ZERO, 0.35, 0.2, 2.0, 5, bark)
-				var from := mb.verts.size()
-				mb.cone(id, Vector3(0, 1.6, 0), 2.4, 0.0, 3.4, 6, leaf)
-				mb.cone(id, Vector3(0, 3.4, 0), 1.9, 0.0, 3.0, 6, leaf.lightened(0.05), 0.5)
-				mb.cone(id, Vector3(0, 5.2, 0), 1.35, 0.0, 2.8, 6, leaf.lightened(0.10), 1.0)
-				_shade_leaves(mb, from, 1.2, 8.0)
-			else:
-				mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4, leaf)
-		"palm":
-			_palm(mb, level < 2)
+			mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4 if far else 7, PINE_FAR)
+			if not far:
+				mb.cone(id, Vector3.ZERO, 0.30, 0.2, 2.0, 5, WOOD_DARK)
 		"rock":
-			var grey := Color(0.54, 0.51, 0.48)
-			mb.blob(Vector3(0, 0.5, 0), Vector3(1.6, 1.1, 1.3), grey, 0.28, 11)
-			if level < 2:
-				mb.blob(Vector3(1.2, 0.2, 0.5), Vector3(0.7, 0.55, 0.7), grey.darkened(0.08), 0.3, 12)
-	# Au loin et pour les rochers : la matière unie, sans vent.
-	return mb.mesh(_leaves if level < 2 and kind != "rock" and _leaves != null else _solid)
-
-
-## Un étage de sapin : branches en pointe qui retombent, creux entre elles.
-static func _pine_tier(mb: MeshBuilder, y: float, radius: float, rise: float, color: Color, turn: float) -> void:
-	const POINTS := 9
-	var top := Vector3(0, y + rise, 0)
-	var heart := Vector3(0, y + 0.35, 0)
-	for k in POINTS:
-		var a := turn + TAU * k / POINTS
-		var half := PI / POINTS
-		var reach := radius * (1.0 + 0.10 * sin(k * 2.3 + turn * 5.0))
-		var tip := Vector3(cos(a) * reach, y - 0.12, sin(a) * reach)
-		var left := Vector3(cos(a - half), 0, sin(a - half)) * radius * 0.74 + Vector3.UP * (y + 0.22)
-		var right := Vector3(cos(a + half), 0, sin(a + half)) * radius * 0.74 + Vector3.UP * (y + 0.22)
-		mb.tri(top, tip, left, color)
-		mb.tri(top, right, tip, color)
-		mb.tri(heart, left, tip, color.darkened(0.35))
-		mb.tri(heart, tip, right, color.darkened(0.35))
-
-
-## Feuillage plus sombre en bas et dessous, plus clair en haut : du volume sans ombre à calculer.
-static func _shade_leaves(mb: MeshBuilder, from: int, low: float, high: float) -> void:
-	for v in range(from, mb.verts.size()):
-		var up := clampf(inverse_lerp(low, high, mb.verts[v].y), 0.0, 1.0)
-		var shade := lerpf(LEAF_SHADE.x, LEAF_SHADE.y, up * 0.75 + (mb.normals[v].y * 0.5 + 0.5) * 0.25)
-		var c := mb.colors[v]
-		mb.colors[v] = Color(c.r * shade * (1.0 + 0.10 * up), c.g * shade, c.b * shade, c.a)
+			mb.blob(Vector3(0, 0.45, 0), Vector3(1.55, 1.15, 1.25), Color(0.54, 0.51, 0.48), 0.2, 11)
+	return mb.mesh(_solid)
 
 
 func _build_vegetation() -> void:
@@ -1219,10 +1102,14 @@ func _build_vegetation() -> void:
 		groups[key].append(t)
 	var meshes := {} # sorte -> formes, de près à loin
 	for kind: String in ["oak", "pine", "palm", "rock"]:
-		meshes[kind] = [_tree_mesh(kind, 0), _tree_mesh(kind, 1), _tree_mesh(kind, 2)]
-	# Bornes des trois formes ; palmiers et rochers n'en ont que deux.
+		meshes[kind] = [Decor.tree(kind, false, _leaves), Decor.tree(kind, true, _leaves),
+				_plain_tree(kind, true) if kind != "palm" else Decor.tree(kind, true, _leaves),
+				_plain_tree(kind, false) if kind != "palm" else null]
+	# Bornes des trois formes ; palmiers et rochers n'en ont que deux. La quatrième ne sert
+	# qu'aux ombres des chênes et des sapins, jusqu'où on les calcule.
 	var fine: bool = display.tree_near > 0.0
 	var reach := [0.0, display.tree_near + PROP_CHUNK * 0.71 if fine else 0.0, display.tree_detail, 0.0]
+	var shade_reach: float = display.shadow_range + PROP_CHUNK * 0.71
 	var trunk_shapes := {}
 	for key: Array in groups:
 		var kind: String = key[0]
@@ -1232,8 +1119,8 @@ func _build_vegetation() -> void:
 		for t: Dictionary in list:
 			centre.y += t.pos.y / list.size()
 		var two: bool = kind == "palm" or kind == "rock"
-		for level in 3:
-			if (two and level == 1) or (not two and level == 0 and not fine):
+		for level in 4:
+			if (two and level in [1, 3]) or (not two and level == 0 and not fine):
 				continue
 			var multi := MultiMesh.new()
 			multi.transform_format = MultiMesh.TRANSFORM_3D
@@ -1248,9 +1135,11 @@ func _build_vegetation() -> void:
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = multi
 			node.position = centre
-			node.visibility_range_begin = reach[level]
-			node.visibility_range_end = reach[2 if two and level == 0 else level + 1]
-			if level == 2:
+			node.visibility_range_begin = reach[level] if level < 3 else 0.0
+			node.visibility_range_end = shade_reach if level == 3 else reach[2 if two and level == 0 else level + 1]
+			if level == 3:
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			elif level == 2 or not two:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(node)
 		for t: Dictionary in list:
@@ -1279,24 +1168,14 @@ static func _tree_tint(kind: String, t: Dictionary) -> Color:
 	return Color(tint.r * shade, tint.g * shade, tint.b * shade * 0.95)
 
 
-## Trois boules cabossées ; assez haut et touffu pour cacher un homme debout.
-func _bush_mesh(detail: bool) -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var leaf := Color(0.30, 0.50, 0.19)
-	if detail:
-		mb.blob(Vector3(0, 0.95, 0), Vector3(1.45, 1.25, 1.45), leaf, 0.14, 21)
-		mb.blob(Vector3(0.75, 0.65, 0.55), Vector3(1.0, 0.85, 1.0), leaf.darkened(0.10), 0.16, 22)
-		mb.blob(Vector3(-0.8, 0.7, 0.35), Vector3(0.95, 0.9, 0.95), leaf.lightened(0.07), 0.16, 23)
-		mb.blob(Vector3(0.1, 0.65, -0.85), Vector3(1.0, 0.85, 0.9), leaf.darkened(0.05), 0.16, 24)
-		mb.blob(Vector3(-0.1, 1.65, 0.05), Vector3(0.85, 0.65, 0.85), leaf.lightened(0.12), 0.14, 25)
-	else:
-		mb.blob(Vector3(0, 0.9, 0), Vector3(1.6, 1.35, 1.6), leaf, 0.14, 21)
-	return mb.mesh(bush_material)
-
-
 func _build_bushes() -> void:
 	bush_material = ShaderMaterial.new()
-	bush_material.shader = BushShader
+	bush_material.shader = BushLeavesShader
+	Decor.dress(bush_material, Decor.BUSH)
+	var core: ShaderMaterial = bush_material.duplicate()
+	Decor.dress(core, Decor.BUSH_CORE)
+	_bush_core = core
+	var skins := {"feuilles": bush_material, "coeur": core}
 	var root := Node3D.new()
 	root.name = "Buissons"
 	add_child(root)
@@ -1306,8 +1185,8 @@ func _build_bushes() -> void:
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(bush)
-	var near := _bush_mesh(true)
-	var far := _bush_mesh(false)
+	var near := Decor.model("buisson", skins)
+	var far := Decor.model("buisson_loin", skins)
 	for key: Vector2i in groups:
 		var list: Array = groups[key]
 		var centre := Vector3((key.x + 0.5) * BUSH_CHUNK, 0, (key.y + 0.5) * BUSH_CHUNK)
@@ -1349,21 +1228,26 @@ func set_wind(wind: float) -> void:
 	if absf(wind - _wind) < 0.01:
 		return
 	_wind = wind
-	bush_material.set_shader_parameter("sway_amount", Surface.sway("bush", wind))
+	for bush: ShaderMaterial in [bush_material, _bush_core]:
+		bush.set_shader_parameter("sway_amount", Surface.sway("bush", wind))
 	grass_material.set_shader_parameter("sway_amount", Surface.sway("grass", wind))
 	crop_material.set_shader_parameter("sway_amount", Surface.sway("crops", wind))
 	if _tufts != null:
-		_leaves.set_shader_parameter("amplitude", Surface.sway("trees", wind))
+		for name: String in _leaves:
+			if not Decor.LEAVES[name].get("still", false):
+				_leaves[name].set_shader_parameter("amplitude", Surface.sway("trees", wind))
 		_tufts.set_shader_parameter("amplitude", Surface.sway("tufts", wind))
-		_lawn.set_shader_parameter("amplitude", Surface.sway("tufts", wind))
+		_lawn.set_shader_parameter("wind", wind)
 
 
 ## Feuillages qui s'ouvrent autour du joueur, chez lui seulement.
 func set_viewer(pos: Vector3) -> void:
 	bush_material.set_shader_parameter("viewer", pos)
+	_bush_core.set_shader_parameter("viewer", pos)
 	grass_material.set_shader_parameter("viewer", pos)
 	crop_material.set_shader_parameter("viewer", pos)
-	_leaves.set_shader_parameter("viewer", pos)
+	for name: String in _leaves:
+		_leaves[name].set_shader_parameter("viewer", pos)
 	_details.update(pos)
 
 

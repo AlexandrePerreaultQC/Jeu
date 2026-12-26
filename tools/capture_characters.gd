@@ -2,12 +2,13 @@ extends SceneTree
 ## Gros plans des personnages, des bêtes et des boss aux mêmes cadrages d'une version à
 ## l'autre (planche avant/après), et compte des triangles de chacun.
 ## xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --fixed-fps 30 --path . \
-##     -s tools/capture_characters.gd -- --out=captures/perso [--mesure]
+##     -s tools/capture_characters.gd -- --out=captures/perso [--mesure] [--only=face,dos]
 ## Avec --foule : 50 combattants et 30 bêtes en mouvement, triangles, appels et durée.
 
 const Player := preload("res://src/player/player.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
+const CaveBeastView := preload("res://src/view/cave_beast_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 
@@ -23,6 +24,29 @@ const VIEWS := {
 	"visages": {"cam": [Vector3(0, 1.75, -3.0), Vector3(0, 1.55, 0)], "fov": 30.0, "actors": [
 		["fighter", -0.93, 0.0, 0.25, {"armor": 0, "weapon": "fists"}], ["resident", -0.31, 0.0, 0.1, {"kind": "pauper"}],
 		["resident", 0.31, 0.0, -0.1, {"kind": "militia"}], ["player", 0.93, 0.0, -0.3, {}]]},
+	"metiers": {"cam": [Vector3(0, 1.5, -6.6), Vector3(0, 0.98, 0)], "fov": 34.0, "actors": [
+		["resident", -2.4, 0.0, 0.35, {"kind": "villager"}], ["resident", -1.6, 0.0, 0.3, {"kind": "burgher"}],
+		["resident", -0.8, 0.0, 0.2, {"kind": "pedlar"}], ["resident", 0.0, 0.0, 0.0, {"kind": "musician"}],
+		["resident", 0.8, 0.0, -0.2, {"kind": "patron"}], ["resident", 1.6, 0.0, -0.3, {"kind": "bandit"}],
+		["resident", 2.4, 0.0, -0.35, {"kind": "castle_guard"}]]},
+	"dos": {"cam": [Vector3(0, 1.5, -6.6), Vector3(0, 0.98, 0)], "fov": 34.0, "actors": [
+		["resident", -2.4, 0.0, PI - 0.4, {"kind": "bandit_chief"}], ["resident", -1.6, 0.0, 0.2, {"kind": "bandit_chief"}],
+		["resident", -0.7, 0.0, 0.1, {"kind": "lord"}], ["resident", 0.3, 0.0, PI - 0.4, {"kind": "lord"}],
+		["resident", 1.1, 0.0, PI, {"kind": "militia", "weapon": "bow"}],
+		["fighter", 1.8, 0.0, -0.3, {"armor": 3, "boots": 3, "look": "azur/tour/noire"}],
+		["fighter", 2.6, 0.0, -0.4, {"armor": 0, "boots": 2, "look": "soleil/lune/noire"}]]},
+	"armes": {"cam": [Vector3(0, 1.5, -5.2), Vector3(0, 1.0, 0)], "fov": 36.0, "actors": [
+		["fighter", -2.2, 0.0, 0.5, {"weapon": "dagger", "shield": 1, "look": "azur/uni/courte"}],
+		["fighter", -1.3, 0.0, 0.5, {"weapon": "axe", "shield": 2, "look": "azur/uni/courte"}],
+		["fighter", -0.4, 0.0, 0.5, {"weapon": "mace", "shield": 3, "look": "azur/uni/courte"}],
+		["fighter", 0.5, 0.0, 0.7, {"weapon": "bow", "look": "azur/uni/courte"}],
+		["fighter", 1.3, 0.0, 0.7, {"weapon": "crossbow", "look": "azur/uni/courte"}],
+		["fighter", 2.2, 0.0, 0.7, {"weapon": "spear", "look": "azur/uni/courte"}]]},
+	"rares": {"cam": [Vector3(0, 1.5, -5.2), Vector3(0, 1.0, 0)], "fov": 36.0, "actors": [
+		["fighter", -1.8, 0.0, 0.5, {"weapon": "sword", "look": "azur/uni/courte"}],
+		["fighter", -0.6, 0.0, 0.5, {"weapon": "lordblade", "look": "azur/uni/courte"}],
+		["fighter", 0.6, 0.0, 0.5, {"weapon": "leech_blade", "look": "azur/uni/courte"}],
+		["fighter", 1.8, 0.0, 0.7, {"weapon": "troll_club", "look": "azur/uni/courte"}]]},
 	"action": {"cam": [Vector3(0, 2.0, -7.6), Vector3(0, 0.9, 0)], "fov": 33.0, "actors": [
 		["fighter", -2.45, 0.0, 1.35, {"armor": 0, "weapon": "fists", "speed": 7.0}],
 		["fighter", -1.15, 0.0, 1.0, {"armor": 1, "weapon": "sword", "speed": 4.2}],
@@ -35,6 +59,10 @@ const VIEWS := {
 	"grandes_betes": {"cam": [Vector3(0, 2.4, -10.0), Vector3(0, 1.05, 0)], "fov": 36.0, "actors": [
 		["animal", -3.7, 0.0, 1.15, {"kind": "bear"}], ["animal", -1.25, 0.0, 1.15, {"kind": "pony"}],
 		["animal", 1.15, 0.0, 1.15, {"kind": "horse"}], ["animal", 3.6, 0.0, 1.15, {"kind": "warhorse"}]]},
+	"renard": {"cam": [Vector3(0, 1.3, -4.2), Vector3(0, 0.55, 0)], "fov": 34.0, "actors": [
+		["animal", -1.3, 0.0, 0.7, {"kind": "fox"}], ["animal", -0.1, 0.0, 0.5, {"kind": "wolf"}], ["animal", 1.4, 0.2, -0.6, {"kind": "courser"}]]},
+	"grottes": {"cam": [Vector3(0, 1.9, -6.4), Vector3(0, 0.9, 0)], "fov": 36.0, "actors": [
+		["cave", -2.3, 0.0, 0.5, {"kind": "bat"}], ["cave", -0.4, 0.0, 0.5, {"kind": "spider"}], ["cave", 2.0, 0.4, -0.5, {"kind": "brood_spider"}]]},
 	"boss": {"cam": [Vector3(0, 2.6, -11.0), Vector3(0, 1.45, 0)], "fov": 36.0, "actors": [
 		["boss", -3.2, 0.0, -0.35, {"kind": "troll"}], ["boss", 0.0, 0.0, 0.0, {"kind": "sorcerer"}],
 		["boss", 3.0, 0.0, 0.35, {"kind": "cursed_knight"}]]},
@@ -49,11 +77,14 @@ func _run() -> void:
 	await process_frame
 	var out := "captures/perso"
 	var measure := false
+	var only := PackedStringArray()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			out = arg.get_slice("=", 1)
 		elif arg == "--mesure":
 			measure = true
+		elif arg.begins_with("--only="):
+			only = arg.get_slice("=", 1).split(",")
 	DirAccess.make_dir_recursive_absolute(out)
 	var viewport := SubViewport.new()
 	viewport.size = SIZE
@@ -91,6 +122,8 @@ func _run() -> void:
 		return
 
 	for view: String in VIEWS:
+		if not only.is_empty() and not view in only:
+			continue
 		var shot: Dictionary = VIEWS[view]
 		var holder := Node3D.new()
 		viewport.add_child(holder)
@@ -175,6 +208,8 @@ func _actor(holder: Node3D, entry: Array) -> Node3D:
 			node = ResidentView.new()
 		"animal":
 			node = AnimalView.new()
+		"cave":
+			node = CaveBeastView.new()
 		"boss":
 			node = BossView.new()
 	holder.add_child(node)

@@ -281,7 +281,8 @@ func _view(shot: String, spot: Vector3, ahead: Vector3, pitch := -0.14, sky := {
 	state.merge(sky, true)
 	state.night = Weather.night_at_hour(state.hour)
 	_main._ambience.freeze(state)
-	for k in 24:
+	for k in 24: # seules les dernières images sont dessinées (--fixed-fps obligatoire)
+		RenderingServer.render_loop_enabled = k >= 18
 		_me.hp = 100.0
 		await process_frame
 	await RenderingServer.frame_post_draw

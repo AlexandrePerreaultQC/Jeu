@@ -18,8 +18,16 @@ const RED := Color(0.82, 0.14, 0.12)
 ## Couleur du halo par valeur : commun, correct, bon, rare.
 const TIERS: Array[Color] = [Color(0.85, 0.87, 0.85), Color(0.35, 0.90, 0.35),
 		Color(0.30, 0.62, 1.0), Color(1.0, 0.72, 0.15)]
-const BootsView := preload("res://src/view/boots_view.gd")
+const Body := preload("res://src/view/body_parts.gd")
 const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0.66), Color(0.90, 0.80, 0.45)]
+
+## Arme du jeu -> pièce de tools/blender/armes.py.
+const WEAPONS := {"dagger": "dague", "sword": "epee", "lordblade": "epee_seigneur", "troll_club": "massue_troll",
+		"leech_blade": "lame_sangsue", "lute": "luth", "axe": "hache", "mace": "masse", "spear": "lance",
+		"bow": "arc", "crossbow": "arbalete"}
+## Boucliers par niveau : rond de bois, écu de fer, écu du chevalier maudit.
+const SHIELDS: Array[String] = ["bouclier_1", "bouclier_2", "bouclier_3"]
+const BOW_TIP := Vector3(0, 0.30, 0.75) ## bout de l'arc, où s'attache la corde
 
 static var _cache := {}
 
@@ -42,7 +50,7 @@ func setup(info: Dictionary) -> void:
 	_model = Node3D.new()
 	_model.position.y = 0.75
 	add_child(_model)
-	var body: MeshInstance3D
+	var body: Node3D
 	match kind:
 		"weapon":
 			body = _instance(weapon_mesh(item))
@@ -57,9 +65,16 @@ func setup(info: Dictionary) -> void:
 				body.position.y = -0.2
 			body.scale = Vector3.ONE * 1.15
 		"armor":
-			body = _instance(armor_mesh(amount))
+			body = _instance(Body.armor("torso", amount))
+			body.material_override = Body.paint({}, "uni", true)
+			body.position.y = -1.15 # la pièce est à hauteur d'épaules
 		"boots":
-			body = _instance(boots_mesh(amount))
+			body = Node3D.new()
+			for side: float in [-1.0, 1.0]:
+				var boot := _instance(Body.boot(amount))
+				boot.material_override = Body.paint({}, "uni", true)
+				boot.position = Vector3(side * 0.15, 0.28, 0.04)
+				body.add_child(boot)
 			body.scale = Vector3.ONE * 1.6
 		"bandage":
 			body = _instance(_bandage_mesh())
@@ -149,123 +164,29 @@ static func weapon_mesh(weapon: String, pull := 0.0) -> ArrayMesh:
 	var key := "w_" + weapon + ("" if pull == 0.0 else str(pull))
 	if _cache.has(key):
 		return _cache[key]
-	var mb := MeshBuilder.new()
-	var id := Transform3D.IDENTITY
+	if not WEAPONS.has(weapon):
+		return null
+	var strings := MeshBuilder.new()
 	match weapon:
-		"dagger":
-			mb.box(id, Vector3(-0.035, -0.035, -0.08), Vector3(0.035, 0.035, 0.14), LEATHER)
-			mb.box(id, Vector3(-0.12, -0.04, -0.12), Vector3(0.12, 0.04, -0.07), GOLD)
-			_blade(mb, -0.12, -0.55, 0.065, STEEL)
-		"sword":
-			mb.box(id, Vector3(-0.04, -0.04, -0.08), Vector3(0.04, 0.04, 0.2), LEATHER)
-			mb.box(id, Vector3(-0.07, -0.07, 0.2), Vector3(0.07, 0.07, 0.3), GOLD)
-			mb.box(id, Vector3(-0.22, -0.045, -0.14), Vector3(0.22, 0.045, -0.07), GOLD)
-			_blade(mb, -0.14, -1.15, 0.085, STEEL)
-		"lordblade": # large lame sombre, longue garde dorée et pierre rouge
-			mb.box(id, Vector3(-0.045, -0.045, -0.08), Vector3(0.045, 0.045, 0.3), LEATHER)
-			mb.box(id, Vector3(-0.09, -0.09, 0.3), Vector3(0.09, 0.09, 0.44), GOLD)
-			mb.box(id, Vector3(-0.34, -0.055, -0.17), Vector3(0.34, 0.055, -0.07), GOLD)
-			mb.box(id, Vector3(-0.05, -0.075, -0.16), Vector3(0.05, 0.075, -0.08), RED)
-			_blade(mb, -0.17, -1.55, 0.14, STEEL.darkened(0.25))
-			mb.box(id, Vector3(-0.025, -0.05, -1.25), Vector3(0.025, 0.05, -0.22), RED)
-		"troll_club": # tronc noueux hérissé de fer
-			mb.box(id, Vector3(-0.05, -0.05, -0.55), Vector3(0.05, 0.05, 0.25), LEATHER)
-			mb.box(id, Vector3(-0.13, -0.13, -1.25), Vector3(0.13, 0.13, -0.5), WOOD)
-			mb.box(id, Vector3(-0.17, -0.17, -1.5), Vector3(0.17, 0.17, -1.15), WOOD.darkened(0.2))
-			for z: float in [-1.4, -1.15, -0.85]:
-				mb.box(id, Vector3(-0.26, -0.035, z), Vector3(0.26, 0.035, z + 0.07), IRON)
-				mb.box(id, Vector3(-0.035, -0.26, z - 0.1), Vector3(0.035, 0.26, z - 0.03), IRON)
-		"leech_blade": # lame courbe violette, veines rouges
-			mb.box(id, Vector3(-0.035, -0.035, -0.08), Vector3(0.035, 0.035, 0.2), Color(0.12, 0.08, 0.14))
-			mb.box(id, Vector3(-0.15, -0.04, -0.13), Vector3(0.15, 0.04, -0.07), Color(0.20, 0.10, 0.26))
-			mb.box(id, Vector3(-0.06, -0.06, 0.2), Vector3(0.06, 0.06, 0.3), RED)
-			_blade(mb, -0.13, -1.0, 0.09, Color(0.62, 0.30, 0.82))
-			mb.box(id, Vector3(-0.015, -0.035, -0.8), Vector3(0.015, 0.035, -0.18), RED)
-		"lute": # tenu par le manche : chevillier renversé, caisse en poire, table côté +Y
-			var pale := Color(0.86, 0.62, 0.30)
-			var dark := Color(0.34, 0.18, 0.08)
-			# Chevillier cassé vers l'arrière et ses chevilles.
-			mb.hexa(id, [Vector3(-0.04, -0.03, 0.06), Vector3(0.04, -0.03, 0.06), Vector3(0.04, 0.02, 0.06), Vector3(-0.04, 0.02, 0.06)],
-					[Vector3(-0.03, -0.22, 0.2), Vector3(0.03, -0.22, 0.2), Vector3(0.03, -0.18, 0.22), Vector3(-0.03, -0.18, 0.22)], dark)
-			for k in 3:
-				mb.box(id, Vector3(-0.09, -0.07 - 0.05 * k, 0.09 + 0.035 * k), Vector3(0.09, -0.045 - 0.05 * k, 0.115 + 0.035 * k), pale)
-			mb.box(id, Vector3(-0.045, -0.025, -0.45), Vector3(0.045, 0.025, 0.07), dark) # manche
-			# La caisse : tranches successives, fond bombé, table claire et rosace.
-			var rings := [[-0.42, 0.06, 0.05], [-0.52, 0.14, 0.09], [-0.66, 0.215, 0.14],
-					[-0.82, 0.21, 0.135], [-0.95, 0.13, 0.08], [-1.0, 0.05, 0.03]]
-			for k in rings.size() - 1:
-				var a: Array = rings[k]
-				var b: Array = rings[k + 1]
-				var near := [Vector3(-a[1] * 0.55, -a[2], a[0]), Vector3(a[1] * 0.55, -a[2], a[0]),
-						Vector3(a[1], 0.02, a[0]), Vector3(-a[1], 0.02, a[0])]
-				var far := [Vector3(-b[1] * 0.55, -b[2], b[0]), Vector3(b[1] * 0.55, -b[2], b[0]),
-						Vector3(b[1], 0.02, b[0]), Vector3(-b[1], 0.02, b[0])]
-				mb.hexa(id, near, far, WOOD if k % 2 == 0 else WOOD.darkened(0.15))
-				mb.quad(Vector3(-a[1], 0.022, a[0]), Vector3(a[1], 0.022, a[0]), Vector3(b[1], 0.022, b[0]),
-						Vector3(-b[1], 0.022, b[0]), pale)
-				mb.quad(Vector3(-b[1], 0.022, b[0]), Vector3(b[1], 0.022, b[0]), Vector3(a[1], 0.022, a[0]),
-						Vector3(-a[1], 0.022, a[0]), pale)
-			mb.cone(id, Vector3(0, 0.02, -0.66), 0.065, 0.065, 0.006, 10, dark) # rosace
-			mb.box(id, Vector3(-0.08, 0.022, -0.86), Vector3(0.08, 0.04, -0.83), dark) # chevalet
-			for x: float in [-0.022, 0.0, 0.022]: # cordes
-				mb.box(id, Vector3(x - 0.003, 0.04, -0.85), Vector3(x + 0.003, 0.046, 0.05), WHITE)
-		"axe":
-			mb.box(id, Vector3(-0.04, -0.04, -0.85), Vector3(0.04, 0.04, 0.2), WOOD)
-			# Fer : large tranchant d'un seul côté.
-			# Demi-tour autour du manche : le fer est dessiné vers +Y puis retourné.
-			var flip := Transform3D(Basis(Vector3.BACK, PI), Vector3.ZERO)
-			mb.hexa(flip, [Vector3(-0.04, 0.0, -0.82), Vector3(0.04, 0.0, -0.82), Vector3(0.04, 0.0, -0.62), Vector3(-0.04, 0.0, -0.62)],
-					[Vector3(-0.012, 0.36, -0.95), Vector3(0.012, 0.36, -0.95), Vector3(0.012, 0.36, -0.52), Vector3(-0.012, 0.36, -0.52)], STEEL)
-			mb.box(flip, Vector3(-0.055, -0.13, -0.81), Vector3(0.055, 0.04, -0.63), IRON)
-		"mace": # manche, collier de fer et tête à quatre ailettes
-			mb.box(id, Vector3(-0.035, -0.035, -0.7), Vector3(0.035, 0.035, 0.18), WOOD)
-			mb.box(id, Vector3(-0.055, -0.055, -0.72), Vector3(0.055, 0.055, -0.66), IRON)
-			mb.box(id, Vector3(-0.09, -0.09, -0.94), Vector3(0.09, 0.09, -0.72), IRON)
-			mb.box(id, Vector3(-0.19, -0.025, -0.91), Vector3(0.19, 0.025, -0.75), STEEL)
-			mb.box(id, Vector3(-0.025, -0.19, -0.91), Vector3(0.025, 0.19, -0.75), STEEL)
-			mb.box(id, Vector3(-0.025, -0.025, -1.04), Vector3(0.025, 0.025, -0.94), STEEL)
-		"spear":
-			mb.box(id, Vector3(-0.03, -0.03, -1.5), Vector3(0.03, 0.03, 0.8), WOOD)
-			mb.box(id, Vector3(-0.05, -0.05, -1.55), Vector3(0.05, 0.05, -1.42), RED)
-			_blade(mb, -1.55, -2.0, 0.09, STEEL)
 		"bow":
-			var pts := [Vector3(0, 0.30, -0.75), Vector3(0, 0.08, -0.45), Vector3(0, 0.0, 0),
-					Vector3(0, 0.08, 0.45), Vector3(0, 0.30, 0.75)]
-			for k in 4:
-				_bar(mb, pts[k], pts[k + 1], 0.035, WOOD)
-			_bar(mb, pts[0], Vector3(0, 0.30 + pull, 0), 0.008, WHITE)
-			_bar(mb, Vector3(0, 0.30 + pull, 0), pts[4], 0.008, WHITE)
-			mb.box(id, Vector3(-0.045, -0.045, -0.09), Vector3(0.045, 0.045, 0.09), LEATHER)
+			var nock := Vector3(0, BOW_TIP.y + pull, 0)
+			for side: float in [-1.0, 1.0]:
+				_bar(strings, Vector3(0, BOW_TIP.y, side * BOW_TIP.z), nock, 0.006, WHITE)
 		"crossbow":
-			mb.box(id, Vector3(-0.055, -0.62, -0.08), Vector3(0.055, 0.14, 0.04), WOOD)
-			_bar(mb, Vector3(-0.42, -0.42, -0.03), Vector3(0, -0.6, -0.03), 0.038, IRON)
-			_bar(mb, Vector3(0.42, -0.42, -0.03), Vector3(0, -0.6, -0.03), 0.038, IRON)
-			_bar(mb, Vector3(-0.42, -0.42, -0.03), Vector3(0, -0.2, -0.09), 0.008, WHITE)
-			_bar(mb, Vector3(0.42, -0.42, -0.03), Vector3(0, -0.2, -0.09), 0.008, WHITE)
-			mb.box(id, Vector3(-0.015, -0.7, -0.115), Vector3(0.015, -0.18, -0.085), STEEL)
-		_:
-			return null
-	_cache[key] = mb.mesh(material())
+			for side: float in [-1.0, 1.0]:
+				_bar(strings, Vector3(side * 0.42, -0.42, -0.03), Vector3(0, -0.2, -0.07), 0.006, WHITE)
+	_cache[key] = _painted(WEAPONS[weapon], strings)
 	return _cache[key]
 
 
-## Poing fermé autour d'une poignée placée à l'origine, le long de Z : paume, quatre
-## doigts repliés et pouce. Se pose dans le repère de l'arme.
-static func fist_mesh(skin: Color) -> ArrayMesh:
-	var key := "fist" + skin.to_html()
-	if _cache.has(key):
-		return _cache[key]
-	var mb := MeshBuilder.new()
-	var id := Transform3D.IDENTITY
-	mb.box(id, Vector3(-0.088, -0.075, -0.062), Vector3(0.04, 0.075, 0.072), skin)
-	for k in 4:
-		var z := -0.062 + k * 0.034
-		var shade := skin.darkened(0.06 if k % 2 == 0 else 0.18)
-		mb.box(id, Vector3(0.02, -0.082, z), Vector3(0.09, 0.06, z + 0.031), shade)
-		mb.box(id, Vector3(-0.04, 0.045, z), Vector3(0.06, 0.088, z + 0.031), shade)
-	mb.box(id, Vector3(-0.095, 0.035, -0.082), Vector3(0.015, 0.098, -0.035), skin.darkened(0.1)) # pouce
-	_cache[key] = mb.mesh(material())
-	return _cache[key]
+## Pièce peinte, avec sa matière ; strings : cordes dessinées par code, qui peuvent bouger.
+static func _painted(piece: String, strings: MeshBuilder = null) -> ArrayMesh:
+	var mesh: ArrayMesh = Body.piece(piece).duplicate()
+	mesh.surface_set_material(0, Body.weapon_paint())
+	if strings != null and not strings.is_empty():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, strings.mesh(material()).surface_get_arrays(0))
+		mesh.surface_set_material(1, material())
+	return mesh
 
 
 ## Flèche ou carreau, pointe vers -Z, centre à l'origine.
@@ -288,15 +209,6 @@ static func _arrow(mb: MeshBuilder, xf: Transform3D, half: float, thick: float, 
 	mb.box(xf, Vector3(-0.008, -0.07, half - 0.16), Vector3(0.008, 0.07, half), RED)
 
 
-## Lame plate à pointe, entre la garde (z0) et la pointe (z1 < z0).
-static func _blade(mb: MeshBuilder, z0: float, z1: float, w: float, color: Color) -> void:
-	var shoulder := z1 + (z0 - z1) * 0.2
-	mb.box(Transform3D.IDENTITY, Vector3(-w, -0.018, shoulder), Vector3(w, 0.018, z0), color)
-	mb.hexa(Transform3D.IDENTITY,
-			[Vector3(-0.005, -0.006, z1), Vector3(0.005, -0.006, z1), Vector3(w, -0.018, shoulder), Vector3(-w, -0.018, shoulder)],
-			[Vector3(-0.005, 0.006, z1), Vector3(0.005, 0.006, z1), Vector3(w, 0.018, shoulder), Vector3(-w, 0.018, shoulder)], color)
-
-
 ## Barre carrée entre deux points.
 static func _bar(mb: MeshBuilder, a: Vector3, b: Vector3, r: float, color: Color) -> void:
 	var dir := (b - a).normalized()
@@ -306,80 +218,12 @@ static func _bar(mb: MeshBuilder, a: Vector3, b: Vector3, r: float, color: Color
 	mb.box(xf, Vector3(-r, -r, -half), Vector3(r, r, half), color)
 
 
-## La paire posée au sol, centrée.
-static func boots_mesh(level: int) -> ArrayMesh:
-	var lv := clampi(level, 1, 3)
-	var key := "boots%d" % lv
-	if not _cache.has(key):
-		var mb := MeshBuilder.new()
-		for side: float in [-1.0, 1.0]:
-			BootsView.add(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.15, 0.28, 0.04)), lv)
-		_cache[key] = mb.mesh(material())
-	return _cache[key]
-
-
-static func armor_mesh(level: int) -> ArrayMesh:
-	var lv := clampi(level, 1, 3)
-	var key := "armor%d" % lv
-	if _cache.has(key):
-		return _cache[key]
-	var mb := MeshBuilder.new()
-	var id := Transform3D.IDENTITY
-	var c: Color = ARMOR_COLORS[lv - 1]
-	mb.hexa(id, [Vector3(-0.22, -0.32, -0.14), Vector3(0.22, -0.32, -0.14), Vector3(0.22, -0.32, 0.14), Vector3(-0.22, -0.32, 0.14)],
-			[Vector3(-0.32, 0.22, -0.17), Vector3(0.32, 0.22, -0.17), Vector3(0.32, 0.22, 0.17), Vector3(-0.32, 0.22, 0.17)], c)
-	for side: float in [-1.0, 1.0]:
-		mb.box(id, Vector3(side * 0.34 - 0.13, 0.14, -0.19), Vector3(side * 0.34 + 0.13, 0.34, 0.19), c.darkened(0.2))
-	mb.box(id, Vector3(-0.24, -0.36, -0.16), Vector3(0.24, -0.27, 0.16), LEATHER)
-	# Un chevron par niveau.
-	for k in lv:
-		mb.box(id, Vector3(-0.13, -0.16 + k * 0.12, -0.19), Vector3(0.13, -0.1 + k * 0.12, 0.19), c.darkened(0.45))
-	_cache[key] = mb.mesh(material())
-	return _cache[key]
-
-
-## Bouclier debout, face vers -Z, centré à l'origine. 1 : rond de bois ; 2 : écu de fer.
+## Bouclier debout, face vers -Z, centré à l'origine.
 static func shield_mesh(level: int) -> ArrayMesh:
-	var lv := clampi(level, 1, 3)
-	var key := "shield%d" % lv
-	if _cache.has(key):
-		return _cache[key]
-	var mb := MeshBuilder.new()
-	var outline: Array[Vector2] = []
-	if lv == 1:
-		for k in 8:
-			var a := (k + 0.5) * TAU / 8.0
-			outline.append(Vector2(cos(a), sin(a)) * 0.33)
-		_plate(mb, outline, 1.0, -0.02, 0.035, WOOD.darkened(0.35))
-		_plate(mb, outline, 0.82, -0.045, -0.02, WOOD.lightened(0.12))
-		# Joints des planches et umbo de fer.
-		for x: float in [-0.1, 0.1]:
-			mb.box(Transform3D.IDENTITY, Vector3(x - 0.009, -0.25, -0.052), Vector3(x + 0.009, 0.25, -0.045), LEATHER)
-		mb.box(Transform3D.IDENTITY, Vector3(-0.08, -0.08, -0.09), Vector3(0.08, 0.08, -0.045), IRON)
-	else:
-		outline = [Vector2(-0.32, 0.36), Vector2(-0.33, 0.02), Vector2(-0.2, -0.27), Vector2(0, -0.45),
-				Vector2(0.2, -0.27), Vector2(0.33, 0.02), Vector2(0.32, 0.36)]
-		var cursed := lv == 3 # l'écu du chevalier maudit : noir à croix violette
-		var emblem := Color(0.70, 0.35, 0.95) if cursed else GOLD
-		_plate(mb, outline, 1.12 if cursed else 1.0, -0.02, 0.035, Color(0.10, 0.09, 0.13) if cursed else STEEL)
-		_plate(mb, outline, 0.82, -0.045, -0.02, Color(0.18, 0.16, 0.22) if cursed else IRON.darkened(0.12))
-		mb.box(Transform3D.IDENTITY, Vector3(-0.045, -0.3, -0.065), Vector3(0.045, 0.27, -0.045), emblem)
-		mb.box(Transform3D.IDENTITY, Vector3(-0.22, 0.05, -0.067), Vector3(0.22, 0.14, -0.045), emblem)
-	_cache[key] = mb.mesh(material())
-	return _cache[key]
-
-
-## Plaque convexe : contour mis à l'échelle, extrudé entre les profondeurs z0 (devant) et z1.
-static func _plate(mb: MeshBuilder, outline: Array[Vector2], k: float, z0: float, z1: float,
-		color: Color) -> void:
-	var n := outline.size()
-	for i in n:
-		var a := outline[i] * k
-		var b := outline[(i + 1) % n] * k
-		mb.tri(Vector3(0, 0, z0), Vector3(b.x, b.y, z0), Vector3(a.x, a.y, z0), color)
-		mb.tri(Vector3(0, 0, z1), Vector3(a.x, a.y, z1), Vector3(b.x, b.y, z1), color)
-		mb.quad(Vector3(a.x, a.y, z0), Vector3(b.x, b.y, z0), Vector3(b.x, b.y, z1), Vector3(a.x, a.y, z1),
-				color.darkened(0.2))
+	var piece: String = SHIELDS[clampi(level, 1, SHIELDS.size()) - 1]
+	if not _cache.has(piece):
+		_cache[piece] = _painted(piece)
+	return _cache[piece]
 
 
 static func _bandage_mesh() -> ArrayMesh:

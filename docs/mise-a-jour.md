@@ -6,11 +6,14 @@ la vérifie, remplace son propre fichier et redémarre. Sans réseau, rien ne se
 « Plus tard » laisse jouer seul ; pour jouer en ligne, la mise à jour est redemandée
 (`_must_update()` dans `src/main.gd`).
 
-**Allumée depuis la version 0.2.0** : `FEED_URL` (page GitHub du projet, dossier `docs/`) et
+**Allumée depuis la version 0.2.1** (la 0.2.0 regardait une autre adresse et ne doit pas être
+publiée) : `FEED_URL` (https://brume-nordique.github.io/) et
 `PUBLIC_KEY` sont dans `src/update/update_rules.gd`. Sans annonce en ligne, rien n'est proposé.
 
-Le site est `docs/index.html` : GitHub Pages publie le dossier `docs/`. Les programmes sont dans
-les « Releases » du dépôt, sous le nom fixe `BattleRoyale-Windows.zip`.
+Le site et les programmes sont dans un dépôt à part, `brume-nordique/brume-nordique.github.io`,
+publié tel quel par GitHub Pages. Le programme y porte le nom fixe `BattleRoyale-Windows.zip`,
+à la racine, à côté de `annonce.json`. Il n'est pas dans les « Releases » : elles affichent le
+compte de la personne qui publie. Aucun nom de personne dans ce dépôt, auteur des commits compris.
 
 ## Sécurité
 

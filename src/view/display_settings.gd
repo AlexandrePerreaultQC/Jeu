@@ -34,6 +34,7 @@ const OFF := "non"
 ## « fill_light » : lumière d'appoint sans ombre (sky_settings.gd).
 ## « surface_detail » : pierres, planches et tuiles des murs, taches et bords irréguliers
 ## du sol, petits détails en plus, arbres et touffes au vent ;
+## « screen_effects » : ombre au pied des objets, rayons du soleil, éclat des clartés (screen_effects.gd) ;
 ## « water_detail » : facettes animées, rides de pluie et écume des piles (water_view.gd).
 ## Lumières du soir (lights_view.gd, ambience.gd) : « light_range » : portée des vitres, halos et
 ## torches ; « house_lamps », « hall_lamps », « outdoor_lights » : vraies lumières au plus (âtres,
@@ -43,7 +44,7 @@ const OFF := "non"
 ## de chaque groupe qui est dessinée ; « *_max », « butterflies », « fireflies » : nombres au plus.
 const PRESETS := {
 	"normal": {"name": "normal", "shadows": true, "msaa": Viewport.MSAA_4X, "shadow_splits": 2, "shadow_range": 220.0, "shadow_atlas": 4096, "scale": 1.0,
-			"facade_range": 130.0, "fill_light": true, "water_detail": true, "surface_detail": true, "interior_range": 60.0, "dressing_range": 150.0,
+			"facade_range": 130.0, "fill_light": true, "water_detail": true, "surface_detail": true, "screen_effects": true, "interior_range": 60.0, "dressing_range": 150.0,
 			"tree_near": 60.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0,
 			"light_range": 450.0, "house_lamps": 4, "hall_lamps": 1,
@@ -52,7 +53,7 @@ const PRESETS := {
 			"smoke_max": 14, "butterflies": 48, "fireflies": 120,
 			"yard_animals": true, "laundry": true},
 	"leger": {"name": "léger (PC modeste)", "shadows": true, "msaa": Viewport.MSAA_4X, "shadow_splits": 1, "shadow_range": 70.0, "shadow_atlas": 4096, "scale": 0.75,
-			"facade_range": 70.0, "fill_light": false, "water_detail": false, "surface_detail": false, "interior_range": 40.0, "dressing_range": 90.0,
+			"facade_range": 70.0, "fill_light": false, "water_detail": false, "surface_detail": false, "screen_effects": false, "interior_range": 40.0, "dressing_range": 90.0,
 			"tree_near": 0.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0,
 			"light_range": 220.0, "house_lamps": 0, "hall_lamps": 0,
@@ -65,7 +66,7 @@ const PRESETS := {
 	# Les oiseaux restent ceux de « leger » : leur envol signale qui approche.
 	"minimal": {"name": "minimal (PC très faible)", "shadows": true, "msaa": Viewport.MSAA_DISABLED,
 			"shadow_splits": 1, "shadow_range": 70.0, "shadow_atlas": 1024, "scale": 0.6,
-			"facade_range": 40.0, "fill_light": false, "water_detail": false, "surface_detail": false, "interior_range": 40.0, "dressing_range": 60.0,
+			"facade_range": 40.0, "fill_light": false, "water_detail": false, "surface_detail": false, "screen_effects": false, "interior_range": 40.0, "dressing_range": 60.0,
 			"tree_near": 0.0, "tree_detail": 450.0, "bush_detail": 110.0, "bush_range": 420.0,
 			"grass_detail": 70.0, "grass_range": 260.0,
 			"light_range": 220.0, "house_lamps": 0, "hall_lamps": 0,

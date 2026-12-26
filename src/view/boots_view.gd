@@ -1,7 +1,6 @@
 extends RefCounted
-## Les bottes portées, par-dessus celles du corps (body_mesh.gd) : la même maille pour le
-## joueur, les bots et les autres, à poser sur l'os du genou. Une entrée de STYLES par
-## niveau. L'objet au sol (loot_view.gd) reprend ces mailles.
+## Les bottes des silhouettes lointaines (fighter_view.gd) ; de près : body_parts.gd.
+## Une entrée de STYLES par niveau.
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 
@@ -12,9 +11,6 @@ const STYLES: Array[Dictionary] = [
 	{"color": Color(0.55, 0.60, 0.68), "top": -0.18, "cap": true, "wings": false},
 	{"color": Color(0.95, 0.76, 0.22), "top": -0.13, "cap": true, "wings": true},
 ]
-
-static var _cache := {}
-
 
 ## Ajoute une botte (repère du genou : semelle à -0,41, pointe vers -Z).
 static func add(mb: MeshBuilder, xf: Transform3D, level: int) -> void:
@@ -36,14 +32,3 @@ static func add(mb: MeshBuilder, xf: Transform3D, level: int) -> void:
 				mb.box(xf, Vector3(side * 0.13 - 0.018, -0.30 + k * 0.055, 0.02),
 						Vector3(side * 0.13 + 0.018, -0.265 + k * 0.055, 0.14 + k * 0.05),
 						Color(0.97, 0.96, 0.90))
-
-
-## Maille d'une botte, null sans bottes.
-static func mesh(level: int, material: Material) -> ArrayMesh:
-	if level <= 0:
-		return null
-	if not _cache.has(level):
-		var mb := MeshBuilder.new()
-		add(mb, Transform3D.IDENTITY, level)
-		_cache[level] = mb.mesh(material)
-	return _cache[level]

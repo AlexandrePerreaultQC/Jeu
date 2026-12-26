@@ -9,9 +9,8 @@ const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
-const MeshBuilder := preload("res://src/world/mesh_builder.gd")
-const LootView := preload("res://src/view/loot_view.gd")
-const BodyMesh := preload("res://src/view/body_mesh.gd")
+const Body := preload("res://src/view/body_parts.gd")
+const BodyRig := preload("res://src/view/body_rig.gd")
 const Controls := preload("res://src/player/controls.gd")
 const Pad := preload("res://src/player/pad_rules.gd")
 const Interaction := preload("res://src/player/interaction.gd")
@@ -93,10 +92,8 @@ var _yaw: Node3D
 var _pitch: Node3D
 var _arm: SpringArm3D
 var _camera: Camera3D
-var _model: Node3D
-var _torso_node: MeshInstance3D  ## les pièces à la couleur de la tenue
-var _sleeves: Array[MeshInstance3D] = []
-var _dressing: Array[MeshInstance3D] = [] ## motif, blason et poignets de la tenue
+var _model: BodyRig
+var _badge: MeshInstance3D     ## mon blason, cousu sur le sac
 var _legs: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _arms: Array[Node3D] = []
@@ -756,96 +753,35 @@ func _animate_body(delta: float, speed: float) -> void:
 		bend = lerpf(bend, -float(CombatAnim.GAIT.air_knee), _air_k)
 		_knees[i].rotation.x += bend - float(CombatAnim.GAIT.land_knee) * land
 		_legs[i].rotation.x += float(CombatAnim.GAIT.land_knee) * 0.5 * land
-		_arms[i].position.y = 1.38 + float(CombatAnim.GAIT.breath_rise) * air
+		_arms[i].position.y = Body.SHOULDER.y + float(CombatAnim.GAIT.breath_rise) * air
 	body_dip = CombatAnim.stride_dip(_phase, run) + float(CombatAnim.GAIT.land_dip) * land
+
 
 ## Ma tenue et mon blason (cosmetics.gd) ; à appeler après add_child.
 func set_look(look: Dictionary) -> void:
 	var mine := Cosmetics.clean(look)
 	var outfit: Dictionary = Cosmetics.OUTFITS[mine.outfit]
-	_color_tunic(outfit.tunic)
-	for node in _dressing:
-		node.free()
-	_dressing.clear()
-	var mb := MeshBuilder.new()
-	CosmeticMesh.pattern(mb, outfit.pattern, outfit.trim, 0.93, 1.45)
-	# Le blason est cousu sur le sac : c'est ce que je vois de moi.
-	CosmeticMesh.escutcheon(mb, mine.crest, Vector3(0, 1.14, 0.306), CosmeticMesh.BADGE, false)
-	if not mb.is_empty():
-		_dress(_model, mb)
-	for arm in _arms:
-		var cuff := MeshBuilder.new()
-		BodyMesh.cuff(cuff, Transform3D.IDENTITY, outfit.trim)
-		_dress(arm, cuff)
+	_model.dress(Body.outfit_colors(outfit), outfit.pattern)
+	_badge.mesh = CosmeticMesh.badges(mine.crest, false)
 
 
-func _dress(parent: Node3D, mb: MeshBuilder) -> void:
-	_dressing.append(_part(parent, mb))
+## L'armure et les bottes portées (match_view.gd).
+func wear(armor: int, boots: int) -> void:
+	_model.wear(armor, boots)
 
 
-func _part(parent: Node3D, mb: MeshBuilder) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = mb.mesh(LootView.material())
-	parent.add_child(node)
-	return node
-
-
-func _color_tunic(tunic: Color) -> void:
-	var mb := MeshBuilder.new()
-	BodyMesh.torso(mb, tunic)
-	_torso_node.mesh = mb.mesh(LootView.material())
-	for sleeve in _sleeves:
-		var arm := MeshBuilder.new()
-		BodyMesh.arm(arm, Transform3D.IDENTITY, tunic)
-		sleeve.mesh = arm.mesh(LootView.material())
-
-
-## Mêmes formes que les autres (body_mesh.gd), avec capuchon et sac à dos.
+## Mêmes formes que les autres (body_rig.gd). Le poing droit s'oriente avec l'arme.
 func _build_model() -> void:
-	_model = Node3D.new()
+	_model = BodyRig.new()
 	add_child(_model)
-	var tunic: Color = Cosmetics.OUTFITS[Cosmetics.default_look().outfit].tunic
-	var cloth := Color(0.33, 0.30, 0.24)
-	var bag := Color(0.42, 0.31, 0.18)
-	_torso_node = MeshInstance3D.new()
-	_model.add_child(_torso_node)
-	var mb := MeshBuilder.new()
-	BodyMesh.face(mb)
-	BodyMesh.hood(mb, BodyMesh.LEATHER.lightened(0.08))
-	# Sac à dos : le corps, le rabat, le rouleau de couchage.
-	mb.box(Transform3D.IDENTITY, Vector3(-0.20, 0.89, 0.16), Vector3(0.20, 1.34, 0.30), bag)
-	mb.box(Transform3D.IDENTITY, Vector3(-0.21, 1.26, 0.155), Vector3(0.21, 1.39, 0.304), bag.darkened(0.22))
-	for side: float in [-1.0, 1.0]: # bretelles
-		mb.box(Transform3D.IDENTITY, Vector3(side * 0.16 - 0.025, 0.96, -0.183), Vector3(side * 0.16 + 0.025, 1.42, -0.162), bag.darkened(0.3))
-	BodyMesh.loft(mb, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(0, 0.88, 0.24)),
-			[[-0.23, 0.07, 0.07, 0.0], [0.23, 0.07, 0.07, 0.0]], Color(0.55, 0.50, 0.38))
-	_part(_model, mb)
-	for side: float in [-1.0, 1.0]:
-		var leg := Node3D.new()
-		leg.position = Vector3(side * 0.14, 0.82, 0)
-		_model.add_child(leg)
-		var thigh := MeshBuilder.new()
-		BodyMesh.thigh(thigh, Transform3D.IDENTITY, cloth)
-		_part(leg, thigh)
-		var knee := Node3D.new()
-		knee.position.y = -0.41
-		leg.add_child(knee)
-		var shin := MeshBuilder.new()
-		BodyMesh.shin(shin, Transform3D.IDENTITY, cloth)
-		_part(knee, shin)
-		_knees.append(knee)
-		_legs.append(leg)
-		var arm := Node3D.new()
-		arm.position = Vector3(side * 0.35, 1.38, 0)
-		_model.add_child(arm)
-		var sleeve := MeshInstance3D.new()
-		arm.add_child(sleeve)
-		_sleeves.append(sleeve)
-		_arms.append(arm)
-	_color_tunic(tunic)
-	_hand = Node3D.new()
-	_hand.position = Vector3(0, -0.55, -0.05)
-	_arms[1].add_child(_hand)
+	_model.build()
+	_model.dress(Body.outfit_colors(Cosmetics.OUTFITS[Cosmetics.default_look().outfit]))
+	_badge = MeshInstance3D.new()
+	_model.torso.add_child(_badge)
+	_arms = _model.arms
+	_legs = _model.legs
+	_knees = _model.knees
+	_hand = _model.hand
 	_shield = Node3D.new()
 	_shield.position = Vector3(0, -0.45, 0)
 	_arms[0].add_child(_shield)

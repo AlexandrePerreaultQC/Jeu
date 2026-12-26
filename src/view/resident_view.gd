@@ -8,6 +8,21 @@ const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const STRAW := Color(0.88, 0.74, 0.40)
 const HAIR := Color(0.27, 0.17, 0.10)
 const FUR := Color(0.88, 0.84, 0.76)
+## Tenue de métier de chaque sorte d'habitant (body_parts.gd) ; sans entrée : la tunique seule.
+const TRADES := {
+	"farmer": "tenue_fermier", "villager": "tenue_villageois", "burgher": "tenue_bourgeois",
+	"pauper": "tenue_pauvre", "merchant": "tenue_marchand", "pedlar": "tenue_colporteur",
+	"militia": "tenue_milice", "soldier": "tenue_soldat", "castle_guard": "tenue_garde",
+	"bandit": "tenue_bandit", "bandit_chief": "tenue_chef", "lord": "tenue_seigneur",
+	"musician": "tenue_musicien", "patron": "tenue_patron",
+}
+## Coiffures du catalogue : la tête (body_parts.gd) et ce qu'elle porte.
+const HATS := {
+	"none": ["tete_barbe", ""], "straw": ["tete_nue", "chapeau_paille"], "kettle": ["tete", "chapel"],
+	"greathelm": ["tete", "heaume"], "lord": ["tete", "heaume_seigneur"], "hood": ["tete", "capuche"],
+	"hood_chief": ["tete", "capuche_chef"], "feather": ["tete_nue", "chapeau_plume"],
+	"coif": ["tete", "coiffe"], "cap": ["tete_nue", "bonnet"], "velvet": ["tete_nue", "beret"],
+}
 const RED := Color(0.72, 0.09, 0.07) ## la couleur des bandits
 
 ## Regard vers qui l'on parle. Le serveur garde le cap (c'est lui qui juge les témoins) :
@@ -150,15 +165,23 @@ func play_death() -> void:
 
 func _set_armor(level: int) -> void:
 	armor = level
-	_torso.mesh = _dress("torso", func(mb: MeshBuilder) -> void: _add_outfit(mb, level))
-	_head.mesh = _dress("head", _add_face)
-	_set_limb_armor(level)
+	_rig.wear(level, boots)
 	_far.mesh = _dress("far", func(mb: MeshBuilder) -> void:
 		_add_outfit(mb, level)
 		_add_face(mb)
 		for side: float in [-1.0, 1.0]:
 			_add_leg(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.14, 0.82, 0)))
 			_add_limb(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.37, 1.38, 0)), _tunic))
+
+
+func _kit() -> Dictionary:
+	var worn: Array = HATS[_hat]
+	var extras: Array[String] = []
+	if TRADES.has(_kind):
+		extras.append(TRADES[_kind])
+	if _quiver:
+		extras.append("carquois")
+	return {"torso": "torse_nu", "torso_armored": "torse_nu", "head": worn[0], "head_armored": worn[0], "hat": worn[1], "extras": extras}
 
 
 func _dress(part: String, fill: Callable) -> ArrayMesh:
@@ -171,8 +194,13 @@ func _dress(part: String, fill: Callable) -> ArrayMesh:
 
 
 func _add_outfit(mb: MeshBuilder, level: int) -> void:
-	var id := Transform3D.IDENTITY
 	_add_torso(mb, _tunic, level)
+	_add_extras(mb)
+
+
+## Tenue de métier de la silhouette lointaine ; de près : TRADES.
+func _add_extras(mb: MeshBuilder) -> void:
+	var id := Transform3D.IDENTITY
 	if _quiver: # carquois de cuir en biais, empennages clairs
 		var tilt := Transform3D(Basis(Vector3.BACK, -0.45), Vector3(0.06, 1.2, 0.29))
 		mb.box(tilt, Vector3(-0.08, -0.33, -0.06), Vector3(0.08, 0.27, 0.07), LEATHER.darkened(0.2))

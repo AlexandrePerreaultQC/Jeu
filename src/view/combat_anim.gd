@@ -3,6 +3,7 @@ extends RefCounted
 ## Aucun nœud : FighterView et MatchView appliquent la pose rendue par pose().
 ## Les durées viennent de Rules : la pose d'impact tombe à la fin de l'élan.
 
+const Body := preload("res://src/view/body_parts.gd")
 const Rules := preload("res://src/game/rules.gd")
 
 const RAISE: float = Rules.CHARGE.raise ## part de l'élan passée à armer, le reste à frapper
@@ -103,7 +104,7 @@ var stagger := false
 var stride := 0.0            ## foulée, de -1 à 1 : le bras qui porte l'arc la suit
 var crouch := 0.0            ## accroupi, de 0 à 1
 var mounted := false
-var back_z := 0.28          ## profondeur du bouclier porté au dos
+var back_z := 0.42          ## profondeur du bouclier porté au dos
 var guard_x := -0.17        ## décalage du bouclier en garde (le joueur est vu de dos)
 
 var aiming := false         ## arc ou arbalète épaulés
@@ -303,8 +304,8 @@ static func trail_points(weapon: String, length: float, frame: int) -> Array:
 		var k := n / 8.0
 		var now := _strike_at(keys, lerpf(tail, head, k))
 		var rig := Transform3D(Basis.from_euler(Vector3(now[4], now[3], 0)), Vector3(0, 0, -float(now[5])))
-		var hand := rig * Transform3D(Basis.from_euler(now[0]), Vector3(0.37, 1.38, 0)) \
-				* Transform3D(Basis(Vector3.RIGHT, now[2]), Vector3(0, -0.52, 0))
+		var hand := rig * Transform3D(Basis.from_euler(now[0]), Body.SHOULDER) \
+				* Transform3D(Basis(Vector3.RIGHT, now[2]), Body.HAND)
 		var tip := hand * Vector3(0, 0, -length)
 		if flat:
 			var half := Vector3.UP * (0.02 + 0.09 * k)
@@ -532,10 +533,10 @@ func nock_transform() -> Transform3D:
 	# La queue de la flèche (0,45 m derrière son milieu) reste sur la corde ; la main de l'arc
 	# est à un bras (0,52 m) devant l'épaule.
 	var bow: Dictionary = CARRY.bow
-	var x: float = 0.37 + 0.52 * sin(float(bow.aim_in))
+	var x: float = Body.SHOULDER.x + 0.52 * sin(float(bow.aim_in))
 	var tail: float = -0.52 * cos(float(bow.aim_in) * 0.5) + float(bow.brace) \
 			+ float(bow.pull) * maxf(draw, 0.0)
-	return Transform3D(tilt, Vector3(x, 1.38, 0) + tilt * Vector3(0, 0, tail - 0.45))
+	return Transform3D(tilt, Vector3(x, Body.SHOULDER.y, 0) + tilt * Vector3(0, 0, tail - 0.45))
 
 
 ## De combien la corde est tirée (m), pour le dessin de l'arc.
@@ -551,7 +552,7 @@ func nocked() -> bool:
 func _rest_shield_at(arm: Vector3) -> Transform3D:
 	if not _on_arm():
 		return _on_back()
-	var bone := Transform3D(Basis.from_euler(arm), Vector3(-0.37, 1.38, 0))
+	var bone := Transform3D(Basis.from_euler(arm), Body.SHOULDER * Vector3(-1, 1, 1))
 	return bone * Transform3D(Basis(Vector3.UP, 1.15), Vector3(-0.14, -0.4, -0.02))
 
 

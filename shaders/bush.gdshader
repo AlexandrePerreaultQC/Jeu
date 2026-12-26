@@ -1,5 +1,5 @@
 shader_type spatial;
-// Feuillage des buissons : se troue tout près de la caméra et autour du joueur caché,
+// Hautes herbes et champs (buissons : bush_leaves.gdshader) : se trouent tout près de la caméra et autour du joueur caché,
 // pour que lui voie encore. Trame de points : ni tri ni transparence à calculer.
 render_mode cull_disabled, specular_disabled;
 

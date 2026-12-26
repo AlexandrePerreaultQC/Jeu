@@ -21,6 +21,16 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Ink := preload("res://shaders/ink.gdshader")
 
+const Rules := preload("res://src/game/rules.gd")
+const HitFeel := preload("res://src/view/hit_feel.gd")
+const HitBurst := preload("res://src/view/hit_burst.gd")
+
+const BITE_WINDUP := 0.2    ## secondes entre le bond d'une bête et sa morsure
+const BEAST_CHEST := 0.6    ## hauteur de l'éclat sur une bête
+const BURST_OUT := 0.35     ## l'éclat se voit devant le corps touché
+const SHAKE_GAIN := 1.6     ## une vidéo secoue un peu plus que le jeu
+const SHAKE_SECONDS := 0.3
+const SHAKE_SPEED := 55.0
 const EYE_CLEAR := 0.6      ## la caméra reste au moins à cette hauteur du sol
 const WILD_TREES := 14      ## un sous-bois : au moins tant d'arbres autour…
 const WILD_RING := Vector2(13.0, 32.0) ## … entre ces distances, et aucun plus près
@@ -43,7 +53,10 @@ var _frame := Transform3D()      ## repère du plan (colonnes : droite, haut, av
 var _actors: Array[Dictionary] = [] ## {node, role, cue}
 var _places := {}
 var _t := 0.0
-var _owed := 0.0                 ## temps pas encore dessiné par les personnages
+var _struck := 0                 ## coups déjà partis
+var _landing: Array = []         ## coups en route : [seconde du choc, entrée de « strikes »]
+var _shaken := 0                 ## secousses déjà passées
+var _shake := Vector2.ZERO       ## [mètres, secondes écoulées]
 
 
 func setup(island: IslandData, display: Dictionary) -> void:
@@ -85,7 +98,10 @@ func start(shot: Dictionary) -> void:
 	_actors.clear()
 	_shot = shot
 	_t = 0.0
-	_owed = 0.0
+	_struck = 0
+	_landing.clear()
+	_shaken = 0
+	_shake = Vector2.ZERO
 	_frame = _place(shot.place)
 	camera.fov = shot.fov
 	_mist.visible = shot.has("mist")
@@ -93,6 +109,7 @@ func start(shot: Dictionary) -> void:
 	_rituals.sync([])
 	var sky := {"hour": shot.hour, "night": Weather.night_at_hour(shot.hour), "kind": "clair",
 			"rain": 0.0, "fog": 0.0, "cloud": shot.cloud}
+	_ambience.haze = shot.get("haze", 1.0)
 	_ambience.freeze(sky)
 	for role: Dictionary in shot.get("cast", []):
 		_actors.append({"node": _enter(role), "role": role, "cue": 0})
@@ -101,13 +118,10 @@ func start(shot: Dictionary) -> void:
 
 func advance(delta: float) -> void:
 	_t += delta
-	_owed += delta
-	var draw := _owed >= 1.0 / Film.DRAWINGS or delta == 0.0
+	_fight()
 	for actor in _actors:
 		if actor.role.as != "boat":
-			_play(actor, draw)
-	if draw:
-		_owed = fmod(_owed, 1.0 / Film.DRAWINGS)
+			_play(actor, delta)
 	if _shot.has("mist"):
 		var part: Array = Film.between(_shot.mist, _t)
 		_client.mist.radius = lerpf(part[0][1], part[1][1], part[2])
@@ -120,6 +134,7 @@ func advance(delta: float) -> void:
 	var eye := _frame * (keys[0][1] as Vector3).lerp(keys[1][1], k)
 	eye.y = maxf(eye.y, data.height_at(eye.x, eye.z) + EYE_CLEAR)
 	camera.look_at_from_position(eye, _frame * (keys[0][2] as Vector3).lerp(keys[1][2], k))
+	_tremble(delta)
 	_ambience.update(_t, delta, eye, eye)
 	_lights.update(delta, eye, _ambience.sky_now)
 
@@ -153,30 +168,90 @@ func _enter(role: Dictionary) -> Node3D:
 	node.delay = 0.0
 	add_child(node)
 	node.setup(info)
-	node.set_process(false) # animé à la main, à Film.DRAWINGS poses par seconde
+	node.set_process(false) # animé à la main
 	node.visible = float(role.get("from", 0.0)) <= 0.0
 	return node
 
 
-func _play(actor: Dictionary, draw: bool) -> void:
+func _play(actor: Dictionary, delta: float) -> void:
 	var role: Dictionary = actor.role
 	var node: Node3D = actor.node
 	var cues: Array = role.get("cues", [])
 	while int(actor.cue) < cues.size() and _t >= float(cues[actor.cue][0]):
 		node.callv(cues[actor.cue][1], cues[actor.cue][2])
 		actor.cue += 1
-	if not draw:
-		return
 	node.visible = _t >= float(role.get("from", 0.0))
 	var info := _info(role, _t)
+	var foe := -1
+	for turn: Array in role.get("foes", []):
+		if _t >= float(turn[0]):
+			foe = turn[1]
+	if foe >= 0:
+		var gap: Vector3 = _info(_actors[foe].role, _t).pos - info.pos
+		if gap.length() < Film.FOE_NEAR:
+			info.heading = atan2(-gap.x, -gap.z)
 	if role.as == "fighter":
 		info.weapon = role.weapon
 		info.shield = role.get("shield", 0)
 	node.apply(info)
-	node._process(1.0 / Film.DRAWINGS)
+	node._process(delta)
 	if role.as != "boss": # le boss glisse vers sa place ; les autres y sont
 		node.position = info.pos
 		node.rotation.y = info.heading
+
+
+## Les coups : l'élan de l'arme, puis le choc sur la victime.
+func _fight() -> void:
+	var strikes: Array = _shot.get("strikes", [])
+	while _struck < strikes.size() and _t >= float(strikes[_struck][0]):
+		var strike: Array = strikes[_struck]
+		_struck += 1
+		var by: Node3D = _actors[strike[1]].node
+		by.play_attack(strike[2])
+		var fighter := by is FighterView
+		var lands: float = float(strike[0]) + (float(Rules.WEAPONS[strike[2]].windup) if fighter else BITE_WINDUP)
+		if fighter: # l'écart au moment du choc : ils courent peut-être encore l'un vers l'autre
+			var from: Vector3 = _info(_actors[strike[1]].role, lands).pos
+			by.close_in(from.distance_to(_info(_actors[strike[3]].role, lands).pos))
+		_landing.append([lands, strike])
+	while not _landing.is_empty() and _t >= float(_landing[0][0]):
+		_land(_landing.pop_front()[1])
+
+
+func _land(strike: Array) -> void:
+	var by: Node3D = _actors[strike[1]].node
+	var to: Node3D = _actors[strike[3]].node
+	var kind: String = "head" if strike[4] == "fall" else strike[4]
+	var heft := HitFeel.weight(strike[2])
+	var feel: Dictionary = HitFeel.FEEL[kind]
+	_shake = Vector2(float(feel.shake_deal) * heft * SHAKE_GAIN, 0.0)
+	if kind == "parry":
+		to.play_block(true, false)
+		by.kick("break", to.position, 1.0)
+		return
+	if to is FighterView:
+		to.play_hurt(kind, by.position, heft)
+	else:
+		to.play_hurt()
+	var burst := HitBurst.new()
+	burst.setup(kind)
+	add_child(burst)
+	var toward := (by.position - to.position) * Vector3(1, 0, 1)
+	var high: float = feel.burst.height if to is FighterView else BEAST_CHEST if to is AnimalView else feel.burst.height
+	burst.position = to.position + toward.normalized() * minf(BURST_OUT, toward.length() * 0.5) + Vector3.UP * high
+	if strike[4] == "fall":
+		to.play_death()
+
+
+func _tremble(delta: float) -> void:
+	var shakes: Array = _shot.get("shakes", [])
+	while _shaken < shakes.size() and _t >= float(shakes[_shaken][0]):
+		_shake = Vector2(shakes[_shaken][1], 0.0)
+		_shaken += 1
+	_shake.y += delta
+	var left := maxf(1.0 - _shake.y / SHAKE_SECONDS, 0.0)
+	camera.h_offset = sin(_shake.y * SHAKE_SPEED) * _shake.x * left
+	camera.v_offset = cos(_shake.y * SHAKE_SPEED * 1.3) * _shake.x * left
 
 
 ## Où il est, où il regarde et à quelle allure, d'après son chemin.

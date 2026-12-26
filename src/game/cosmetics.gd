@@ -9,11 +9,13 @@ extends RefCounted
 const LocalFile := preload("res://src/game/local_file.gd")
 
 ## tunic : couleur vue de loin (tunique et bonnet) ; trim : parements (poignets, bande du
-## bonnet, motif) ; pattern : clé de PATTERNS. La forme du bonnet ne change jamais : c'est
+## bonnet, motif) ; pattern : clé de PATTERNS ; hood : couleur du chaperon et de la pèlerine,
+## celle de la tunique par défaut. La forme du bonnet ne change jamais : c'est
 ## elle qui distingue un joueur d'un habitant. Couleurs vives : ni camouflage, ni le rose
 ## de l'allié, ni les tenues des habitants.
 const OUTFITS := {
-	"grenat": {"name": "Grenat", "tunic": Color(0.55, 0.16, 0.13), "trim": Color(0.93, 0.78, 0.38), "pattern": "uni"},
+	"grenat": {"name": "Grenat", "tunic": Color(0.55, 0.16, 0.13), "trim": Color(0.93, 0.78, 0.38), "pattern": "uni",
+			"hood": Color(0.15, 0.37, 0.40)},
 	"azur": {"name": "Azur", "tunic": Color(0.16, 0.38, 0.78), "trim": Color(0.93, 0.92, 0.85), "pattern": "pal"},
 	"soleil": {"name": "Bouton d'or", "tunic": Color(0.90, 0.68, 0.14), "trim": Color(0.24, 0.14, 0.34), "pattern": "fasce"},
 	"violette": {"name": "Violette", "tunic": Color(0.46, 0.22, 0.62), "trim": Color(0.95, 0.80, 0.25), "pattern": "chevron"},

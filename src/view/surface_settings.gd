@@ -9,15 +9,8 @@ const TILES := 0.25
 const STONE := 0.5
 const PLANKS := 0.75
 
-## Dessin des matières : tailles en mètres, écarts de clarté, assombrissement des joints,
-## distances (début et fin de l'effacement). Noms : ceux des réglages de built.gdshader.
-const BUILT := {
-	"block_size": Vector2(1.3, 0.62), "block_tone": 0.09,
-	"tile_size": Vector2(0.55, 0.45), "tile_tone": 0.12,
-	"plank_width": 0.34, "plank_tone": 0.1,
-	"plaster_size": 1.1, "plaster_tone": 0.022,
-	"joint_dark": 0.2, "detail_near": 40.0, "detail_far": 110.0,
-}
+## Largeur d'une image peinte sur les murs et toits, en mètres. Noms : ceux de built.gdshader.
+const BUILT := {"plank_span": 1.36, "stone_span": 3.6, "tile_span": 3.0, "plaster_span": 2.8}
 
 ## Force du vent (0 à 1) d'après le temps (Weather.at) : base, puis ce qu'ajoute chaque état.
 const WIND := {"base": 0.2, "cloud": 0.2, "rain": 0.6, "fog": -0.25}

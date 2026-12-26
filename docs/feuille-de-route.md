@@ -99,4 +99,4 @@ Ajouts du 2026-12-25 (fil de la finition) :
 - **Site de téléchargement** : version à regarder faite, rien en ligne sans l'accord d'Alexandre.
 - **Mise à jour automatique** : après le site.
 - **Manette** : fait (`docs/manette.md`), détectée dès qu'on la branche. Restent : boutons au choix, vibrations.
-- **Vidéo d'intro en dessin animé** : premier brouillon vu par Alexandre le 25 décembre. Refaire après les corrections du monde (eau des plages, chien dans l'arbre, mouvements fluides, combats qui se répondent), en calant les plans sur la nouvelle musique de bataille. Ne pas brancher au démarrage avant son accord.
+- **Vidéo d'intro en dessin animé** : deuxième brouillon tourné le 26 décembre avec le nouveau style (coups au contact, loups hors des arbres, 30 images par seconde, plans calés sur la musique). Un plan se tourne seul avec `--only=` (`tools/film_intro.gd`). Avis d'Alexandre attendu ; ne pas brancher au démarrage avant son accord.

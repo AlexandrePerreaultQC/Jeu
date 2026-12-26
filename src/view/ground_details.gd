@@ -6,6 +6,7 @@ extends Node3D
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const Style := preload("res://src/world/ground_style.gd")
+const Decor := preload("res://src/view/decor.gd")
 
 const MOVE_STEP := 6.0 ## mètres marchés avant de chercher les morceaux à faire
 
@@ -14,7 +15,6 @@ var _material: Material
 var _extras := true           ## entrées « extra » de Style.DETAILS
 var _ground_at: Callable     ## case de la grille -> couleur du sol, sa sorte dans l'alpha (Style.KIND_*)
 var _lawn: ArrayMesh         ## une touffe d'herbe rase, ou null
-var _patches := FastNoiseLite.new()
 var _chunks := {}            ## Vector2i -> Node3D, ou null s'il n'y a rien
 var _wanted: Array[Vector2i] = []
 var _last := Vector3.INF
@@ -27,9 +27,7 @@ func setup(data: IslandData, material: Material, ground_at: Callable, extras := 
 	_data = data
 	_material = material
 	_ground_at = ground_at
-	_lawn = _lawn_mesh(lawn) if lawn != null else null
-	_patches.seed = data.seed_value
-	_patches.frequency = 1.0 / (float(Style.LAWN.patch) * 2.0)
+	_lawn = Decor.model("herbe", {"herbe": lawn}) if lawn != null else null
 
 
 ## À chaque image ; un seul morceau est fait à la fois, pour éviter les à-coups.
@@ -114,9 +112,8 @@ func _sow(corner: Vector2, origin: Vector3, rng: RandomNumberGenerator) -> Multi
 		for ix in count:
 			var p := corner + Vector2(ix + rng.randf(), iz + rng.randf()) * step
 			var turn := rng.randf() * TAU
-			var size := rng.randf_range(0.75, 1.25)
-			var thick := _patches.get_noise_2d(p.x, p.y) * 0.5 + 0.5 - float(Style.LAWN.bare)
-			if thick < rng.randf() * 0.15 or maxf(absf(p.x), absf(p.y)) > IslandData.HALF - 4.0:
+			var size := rng.randf_range(Style.LAWN.size[0], Style.LAWN.size[1])
+			if maxf(absf(p.x), absf(p.y)) > IslandData.HALF - 4.0:
 				continue
 			var i := _data.index_at(p.x, p.y)
 			if not grounds.has(i):
@@ -125,7 +122,7 @@ func _sow(corner: Vector2, origin: Vector3, rng: RandomNumberGenerator) -> Multi
 			var ground: Color = grounds[i]
 			if ground.a != Style.KIND_GRASS:
 				continue
-			spots.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size * (0.8 + thick)),
+			spots.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size),
 					Vector3(p.x, _data.height_at(p.x, p.y), p.y) - origin))
 			tints.append(Color(ground.r, ground.g, ground.b))
 	if spots.is_empty():
@@ -143,28 +140,6 @@ func _sow(corner: Vector2, origin: Vector3, rng: RandomNumberGenerator) -> Multi
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end = float(Style.LAWN.range) + side * 0.75
 	return node
-
-
-## Des brins en rond, foncés au pied ; blancs à la couleur près, que donne chaque touffe.
-static func _lawn_mesh(material: Material) -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var draw := RandomNumberGenerator.new()
-	draw.seed = 53
-	for k in int(Style.LAWN.blades):
-		var at := Vector2.from_angle(k * 2.4) * float(Style.LAWN.spread) * sqrt((k + 0.5) / float(Style.LAWN.blades))
-		var foot := Vector3(at.x, -0.03, at.y)
-		var wide := Vector3(float(Style.LAWN.width), 0, 0).rotated(Vector3.UP, draw.randf() * TAU)
-		var top := foot + Vector3(draw.randf_range(-0.09, 0.09),
-				draw.randf_range(Style.LAWN.height[0], Style.LAWN.height[1]) + 0.03, draw.randf_range(-0.09, 0.09))
-		var low := Color.WHITE * float(Style.LAWN.foot)
-		var tip: Color = Style.LAWN.tip
-		mb.shaded_tri(foot - wide, foot + wide, top, low, low, tip)
-		mb.shaded_tri(foot + wide, foot - wide, top, low, low, tip)
-		for v in 2:
-			mb.uvs.append_array([Vector2.ZERO, Vector2(1, 0), Vector2.ZERO]) # le bout vient en deuxième
-	for i in mb.normals.size(): # éclairées comme le sol
-		mb.normals[i] = Vector3.UP
-	return mb.mesh(material)
 
 
 ## Un objet en p, si le sol s'y prête.

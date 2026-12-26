@@ -1,0 +1,114 @@
+extends RefCounted
+## Les corps peints : pièces faites dans Blender (tools/blender/corps.py et equipement.py),
+## rangées par graver.gd dans assets/decor/corps, et la matière qui leur donne les couleurs
+## d'une tenue. Les mêmes pour le joueur, les bots et les habitants. Apparence seule.
+
+const Decor := preload("res://src/view/decor.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+const BodyShader := preload("res://shaders/body.gdshader")
+const FOLDER := "res://assets/decor/corps/%s.res"
+
+## Articulations, dans le repère du modèle : épaule et hanche droites, genou sous la hanche,
+## poignée de l'arme sous l'épaule.
+const SHOULDER := Vector3(0.305, 1.375, 0.0)
+const HIP := Vector3(0.115, 0.82, 0.0)
+const KNEE := Vector3(0.0, -0.41, 0.0)
+const HAND := Vector3(0.0, -0.53, -0.03)
+
+## Zones teintées, dans l'ordre des numéros de graver.gd (0 et 7 : couleurs peintes).
+const TINTS: Array[String] = ["", "tunic", "trim", "cloth", "hood", "skin", "hair", ""]
+const BASE := {"tunic": Color(0.55, 0.16, 0.13), "trim": Color(0.68, 0.54, 0.29), "cloth": Color(0.31, 0.29, 0.25),
+		"hood": Color(0.15, 0.37, 0.40), "skin": Color(0.77, 0.56, 0.43), "hair": Color(0.33, 0.21, 0.12)}
+const RUG := Color(0.55, 0.20, 0.14) ## tapis de selle ordinaire
+const MOTIF_SIZE := 64 ## côté de l'image d'un motif, en points
+
+static var _cache := {}
+
+
+static func piece(name: String) -> ArrayMesh:
+	return load(FOLDER % name) if name != "" else null
+
+
+## La matière d'une tenue. colors : clés de BASE (les autres gardent leur valeur) ; pattern :
+## clé de Cosmetics.PATTERNS ; worn : pour l'équipement (equipement.py) au lieu du corps.
+static func paint(colors: Dictionary, pattern := "uni", worn := false) -> ShaderMaterial:
+	return _painted(colors, pattern, "equipement" if worn else "corps")
+
+
+## La matière des armes et boucliers (armes.py), sans teinture.
+static func weapon_paint() -> ShaderMaterial:
+	return _painted({}, "uni", "armes")
+
+
+## La matière des mini-boss (monstres.py), sans teinture.
+static func monster_paint() -> ShaderMaterial:
+	return _painted({}, "uni", "monstres")
+
+
+## Celle des bêtes des grottes (monstres.py) : poil et peau aux couleurs de leur forme.
+static func cave_paint(shape: Dictionary) -> ShaderMaterial:
+	return _painted({"tunic": shape.coat, "trim": shape.skin}, "uni", "monstres")
+
+
+## La matière d'une bête (betes.py) : robe, crins et tapis aux couleurs de sa forme.
+static func beast_paint(shape: Dictionary) -> ShaderMaterial:
+	return _painted({"tunic": shape.coat, "hair": shape.get("mane", shape.coat), "trim": shape.get("cloth", RUG)}, "uni", "betes")
+
+
+static func _painted(colors: Dictionary, pattern: String, picture: String) -> ShaderMaterial:
+	var all := BASE.duplicate()
+	all.merge(colors, true)
+	var key := "%s/%s/%s" % [all.values().map(func(c: Color) -> String: return c.to_html(false)), pattern, picture]
+	if not _cache.has(key):
+		var material := ShaderMaterial.new()
+		material.shader = BodyShader
+		material.set_shader_parameter("skin", Decor.picture(picture))
+		var tints := PackedVector3Array()
+		for tint in TINTS:
+			var c: Color = all.get(tint, Color.WHITE)
+			tints.append(Vector3(c.r, c.g, c.b))
+		material.set_shader_parameter("tints", tints)
+		var shapes: Array = Cosmetics.PATTERNS[pattern]
+		material.set_shader_parameter("patterned", not shapes.is_empty())
+		if not shapes.is_empty():
+			material.set_shader_parameter("motif", _motif(pattern))
+		_cache[key] = material
+	return _cache[key]
+
+
+## Les couleurs d'une tenue de cosmetics.gd.
+static func outfit_colors(outfit: Dictionary) -> Dictionary:
+	return {"tunic": outfit.tunic, "trim": outfit.trim, "hood": outfit.get("hood", outfit.tunic)}
+
+
+## Dessine un motif (polygones de Cosmetics.PATTERNS) dans une petite image.
+static func _motif(pattern: String) -> ImageTexture:
+	var key := "motif/" + pattern
+	if not _cache.has(key):
+		var image := Image.create(MOTIF_SIZE, MOTIF_SIZE, false, Image.FORMAT_L8)
+		for y in MOTIF_SIZE:
+			for x in MOTIF_SIZE:
+				var p := Vector2((x + 0.5) / MOTIF_SIZE * 2.0 - 1.0, 1.0 - (y + 0.5) / MOTIF_SIZE)
+				for shape: Array in Cosmetics.PATTERNS[pattern]:
+					if Geometry2D.is_point_in_polygon(p, PackedVector2Array(shape)):
+						image.set_pixel(x, y, Color.WHITE)
+		_cache[key] = ImageTexture.create_from_image(image)
+	return _cache[key]
+
+
+## L'équipement porté : pièces par niveau (0 : aucune). Ajouter un niveau = une colonne.
+const ARMOR := {
+	"torso": ["", "armure_1", "armure_2", "armure_3"],
+	"head": ["", "casque_1", "casque_2", "casque_3"],
+	"arm": ["", "", "canon_2", "canon_3"],
+	"shin": ["", "", "", "jambiere_3"],
+}
+const BOOTS: Array[String] = ["", "botte_1", "botte_2", "botte_3"]
+
+
+static func armor(part: String, level: int) -> ArrayMesh:
+	return piece(ARMOR[part][clampi(level, 0, 3)])
+
+
+static func boot(level: int) -> ArrayMesh:
+	return piece(BOOTS[clampi(level, 0, 3)])

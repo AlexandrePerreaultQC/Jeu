@@ -43,26 +43,10 @@ const ROAD_HALF := 3.3        ## demi-largeur d'un chemin de terre
 const ROAD_FAR := 12.0        ## distance rangée loin de tout chemin
 const ROAD_SOFT := 0.25       ## demi-largeur du fondu au bord
 const ROAD_JAG := [1.7, 0.7]  ## avancées et reculs du bord : grands, petits
-## Grandes taches douces : teinte qui multiplie l'herbe par endroits, et sa force.
-const PATCH_TINT := Color(1.14, 1.03, 0.74)
-const PATCH_STRENGTH := 0.55
-const PATCH_TONE := 0.09      ## écart de clarté des taches moyennes
 ## Le sol éclairci la nuit (et à demi au crépuscule) : sans cela, les verts et les sables
 ## assombris cacheraient mieux un combattant qu'avant.
 const NIGHT_LIFT := 0.33
 
-# Grain dessiné par le shader, dans l'ordre des sortes (sable, roche, pavés, terre, herbe) :
-# côté d'une petite facette en mètres, écart de clarté, écart de teinte, inclinaison de la
-# normale (la facette accroche plus ou moins la lumière).
-const GRAIN_SIZE: Array[float] = [0.9, 2.3, 1.5, 0.8, 1.1]
-const GRAIN_TONE: Array[float] = [0.035, 0.075, 0.06, 0.06, 0.06]
-const GRAIN_TINT: Array[float] = [0.02, 0.03, 0.02, 0.035, 0.07]
-const GRAIN_TILT: Array[float] = [0.04, 0.34, 0.08, 0.06, 0.08]
-
-# Pavés dessinés par le shader sur les sols pavés (bourgs riches, places, cour).
-const COBBLE_SIZE := Vector2(0.85, 0.6) ## mètres
-const COBBLE_TONE := 0.11     ## écart de clarté d'un pavé à l'autre
-const COBBLE_JOINT := 0.24    ## assombrissement des joints
 const SQUARE_RADIUS := 10.0   ## place pavée autour du puits d'un bourg de l'arrière-pays
 const TOWN_PAVING_INSET := 3.0 ## la haute ville est pavée jusqu'à tant de mètres de son bord
 
@@ -107,12 +91,10 @@ const DETAILS: Array[Dictionary] = [
 ]
 
 
-## Herbe rase autour du joueur, sauf en affichage léger : des touffes toutes pareilles, de la
-## couleur du sol sous elles. every : une touffe tous les tant de m² au plus épais ; bare : part
-## des prés laissée rase, par taches de « patch » mètres ; tip : ce que gagne le bout du brin.
-const LAWN := {"every": 0.6, "bare": 0.28, "patch": 9.0, "blades": 20, "spread": 0.75,
-		"height": [0.11, 0.27], "width": 0.032, "range": 38.0, "tip": Color(1.50, 1.38, 1.05),
-		"foot": 0.80}
+## Herbe rase autour du joueur, sauf en affichage léger : des touffes de vrais brins (modèle
+## « herbe » de decor.gd) de la couleur du sol sous elles (blades.gdshader). every : une touffe
+## tous les tant de m² ; range : portée ; size : de la plus petite à la plus grande.
+const LAWN := {"every": 0.6, "range": 38.0, "size": [0.85, 1.35]}
 
 
 ## Ce point (ou à moins de margin) est-il sur les pavés de ce village : la haute ville

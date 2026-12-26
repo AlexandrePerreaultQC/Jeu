@@ -3,14 +3,15 @@ extends SceneTree
 ## Images : xvfb-run -a -s "-screen 0 1280x720x24" godot --audio-driver Dummy --rendering-driver opengl3 \
 ##     --resolution 1280x720 --path . -s tools/film_intro.gd -- --at=0.5,3 --out=captures [--only=loup]
 ## (--at : part de chaque plan, de 0 à 1)
-## Film : ajouter avant « -- » --write-movie intro.avi --fixed-fps 24, sans --at.
+## Film : ajouter avant « -- » --write-movie intro.avi --fixed-fps 30, sans --at.
+## Avec --only=loup en plus, un seul plan, sans le son : les plans se tournent en parallèle.
 
 const Intro := preload("res://src/intro/intro.gd")
 const Film := preload("res://src/intro/film.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const Language := preload("res://src/text/language.gd")
-const STEP := 1.0 / 24.0
+const STEP := 1.0 / 30.0
 
 
 func _initialize() -> void:
@@ -35,7 +36,7 @@ func _run() -> void:
 	root.add_child(intro)
 	intro.finished.connect(quit)
 	intro.play(IslandGenerator.generate(Film.ISLAND), DisplaySettings.resolve("normal"))
-	if shares.is_empty():
+	if shares.is_empty() and only == "":
 		return
 	DirAccess.make_dir_recursive_absolute(out)
 	intro.set_process(false)
@@ -45,6 +46,10 @@ func _run() -> void:
 			continue
 		intro._shot = k - 1
 		intro._next()
+		if shares.is_empty():
+			for frame in roundi(float(shot.seconds) / STEP):
+				await process_frame
+				intro.advance(STEP)
 		var t := 0.0
 		for share in shares:
 			while t < share * float(shot.seconds) - STEP:
