@@ -92,6 +92,7 @@ chin = fuse([ball((0, 1.535, -0.075), (0.078, 0.050, 0.052)), ball((0, 1.500, -0
 part('barbe', (0, 0, 0), [paint(chin, hair)])
 
 # --- Buste ---
+BAG_RISE = 0.13 # le sac monté entre les omoplates (m)
 ELBOW = 0.265 # de l'épaule au coude ; ANKLE : la cheville sous le genou (src/view/body_parts.gd)
 ANKLE = -0.335
 body = [paint(fuse([loft([[0.84, 0.170, 0.118, 0, 0], [0.95, 0.192, 0.138, 0, 0], [1.12, 0.228, 0.152, 0, 0],
@@ -131,7 +132,9 @@ part('pelerine', (0, 0, 0), body)
 body = []
 for s in (-1, 1): # bretelles
     body.append(paint(box((s * 0.150, 1.10, -0.158), (0.023, 0.185, 0.009), 0.005, (-0.06, 0, s * 0.10)), pale))
-# Sac : corps, rabat, poche, courroies, couverture roulée.
+# Sac : corps, rabat, poche, courroies, couverture roulée. Dessiné bas, puis monté de BAG_RISE
+# (même valeur que CosmeticMesh.BAG_RISE, pour le blason cousu dessus).
+bag_from = len(body)
 bag = fuse([box((0, 1.06, 0.245), (0.178, 0.185, 0.082), 0.05), ball((0, 0.99, 0.275), (0.165, 0.125, 0.085))], 260, 0.016, 5)
 body.append(paint(bag, pale))
 body.append(paint(fuse([box((0, 1.185, 0.250), (0.186, 0.075, 0.094), 0.035), box((0, 1.10, 0.335), (0.120, 0.060, 0.014), 0.012)], 200, 0.012, 3), leather))
@@ -145,6 +148,8 @@ for s in (-1, 1):
     band = loft([[-0.016, 0.071, 0.071, 0, 0], [0.016, 0.071, 0.071, 0, 0]], 12)
     band.data.transform(Matrix.Translation(vec((s * 0.12, 0.865, 0.262))) @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
     body.append(paint(band, leather))
+for piece in body[bag_from:]:
+    piece.data.transform(Matrix.Translation(vec((0, BAG_RISE, 0))))
 part('sac', (0, 0, 0), body)
 
 # --- Membres ---
