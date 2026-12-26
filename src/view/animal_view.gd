@@ -17,7 +17,7 @@ const HURT_SECONDS := 0.18
 ## Pattes [avant, arrière] : slack, longueur de la patte en parts de la hauteur de l'épaule
 ## (debout, elle est déjà un peu pliée) ; knee : part de la patte au-dessus du genou ou du
 ## jarret. Les mêmes que LEG_SLACK et LEG_KNEE dans tools/blender/betes.py.
-const LEG_PARTS := {"slack": [1.05, 1.13], "knee": [0.52, 0.50]}
+const LEG_PARTS := {"slack": [1.02, 1.09], "knee": [0.52, 0.50]}
 
 ## Formes, en mètres. leg : longueur des pattes ; long, wide, deep : corps ; hump : dos
 ## plus haut à l'avant ; neck : [avancée, montée] de la tête ; head : [largeur, hauteur,
@@ -26,8 +26,8 @@ const LEG_PARTS := {"slack": [1.05, 1.13], "knee": [0.52, 0.50]}
 ## par mètre des monstres des grottes.
 ## « mane » : monture sellée ; mane : couleur des crins ; bard et cloth : armure et caparaçon.
 const SHAPES := {
-	"rabbit": {"coat": Color(0.62, 0.52, 0.42), "leg": 0.10, "long": 0.40, "wide": 0.20, "deep": 0.20,
-			"hump": -0.04, "neck": [0.03, 0.05], "head": [0.14, 0.14, 0.16], "snout": [0.08, 0.07, 0.05],
+	"rabbit": {"coat": Color(0.62, 0.52, 0.42), "leg": 0.10, "long": 0.34, "wide": 0.20, "deep": 0.20,
+			"hump": 0.05, "neck": [0.03, 0.03], "head": [0.14, 0.14, 0.16], "snout": [0.08, 0.07, 0.05],
 			"thick": 0.05, "gait": 2.2, "hop": 0.16, "extra": "ears", "pace": "bound"},
 	"fox": {"coat": Color(0.80, 0.36, 0.10), "leg": 0.28, "long": 0.72, "wide": 0.22, "deep": 0.25,
 			"hump": 0.02, "neck": [0.10, 0.12], "head": [0.19, 0.17, 0.18], "snout": [0.08, 0.07, 0.17],
@@ -42,7 +42,7 @@ const SHAPES := {
 			"hump": 0.07, "neck": [0.14, 0.14], "head": [0.25, 0.24, 0.26], "snout": [0.13, 0.12, 0.22],
 			"thick": 0.09, "gait": 1.1, "hop": 0.07, "extra": "brush"},
 	"bear": {"coat": Color(0.32, 0.20, 0.12), "leg": 0.55, "long": 1.65, "wide": 0.85, "deep": 0.80,
-			"hump": 0.20, "neck": [0.18, 0.02], "head": [0.46, 0.44, 0.42], "snout": [0.24, 0.20, 0.24],
+			"hump": 0.20, "neck": [0.28, -0.02], "head": [0.46, 0.44, 0.42], "snout": [0.24, 0.20, 0.24],
 			"thick": 0.24, "gait": 0.75, "hop": 0.05, "extra": "round", "attack": "swipe"},
 	# Monstres des grottes (cave_beast_view.gd) : « form » ; ici leg, wide, deep et long ne
 	# donnent que la boîte de visée.
@@ -52,18 +52,18 @@ const SHAPES := {
 			"eyes": Color(0.95, 0.25, 0.12), "leg": 0.0, "wide": 1.3, "deep": 1.0, "long": 1.5, "gait": 1.0},
 	"brood_spider": {"form": "spider", "model": "araignee", "size": 1.9, "fly": 0.0, "coat": Color(0.48, 0.26, 0.34), "skin": Color(0.72, 0.68, 0.52),
 			"eyes": Color(0.95, 0.25, 0.12), "leg": 0.0, "wide": 2.2, "deep": 1.7, "long": 2.5, "gait": 0.6},
-	"pony": {"coat": Color(0.63, 0.49, 0.33), "leg": 0.62, "long": 1.35, "wide": 0.52, "deep": 0.52,
-			"hump": 0.02, "neck": [0.30, 0.42], "head": [0.22, 0.26, 0.30], "snout": [0.16, 0.17, 0.24],
-			"thick": 0.13, "gait": 0.6, "hop": 0.08, "extra": "mane", "mane": Color(0.88, 0.82, 0.66)},
-	"horse": {"coat": Color(0.45, 0.26, 0.14), "leg": 0.86, "long": 1.65, "wide": 0.56, "deep": 0.58,
-			"hump": 0.02, "neck": [0.40, 0.60], "head": [0.22, 0.28, 0.34], "snout": [0.16, 0.18, 0.28],
-			"thick": 0.14, "gait": 0.5, "hop": 0.09, "extra": "mane", "mane": Color(0.10, 0.07, 0.06)},
-	"courser": {"coat": Color(0.80, 0.79, 0.76), "leg": 0.95, "long": 1.70, "wide": 0.52, "deep": 0.56,
-			"hump": 0.03, "neck": [0.44, 0.66], "head": [0.21, 0.27, 0.35], "snout": [0.15, 0.17, 0.29],
-			"thick": 0.12, "gait": 0.45, "hop": 0.10, "extra": "mane", "mane": Color(0.36, 0.36, 0.40)},
-	"warhorse": {"coat": Color(0.17, 0.14, 0.14), "leg": 0.92, "long": 1.75, "wide": 0.64, "deep": 0.64,
-			"hump": 0.03, "neck": [0.40, 0.62], "head": [0.25, 0.30, 0.35], "snout": [0.18, 0.19, 0.28],
-			"thick": 0.17, "gait": 0.5, "hop": 0.07, "extra": "mane", "mane": Color(0.07, 0.06, 0.07),
+	"pony": {"coat": Color(0.63, 0.49, 0.33), "leg": 0.60, "long": 1.35, "wide": 0.56, "deep": 0.54,
+			"hump": 0.04, "neck": [0.34, 0.44], "head": [0.21, 0.27, 0.28], "snout": [0.15, 0.16, 0.22],
+			"thick": 0.15, "gait": 0.6, "hop": 0.08, "extra": "mane", "mane": Color(0.88, 0.82, 0.66)},
+	"horse": {"coat": Color(0.45, 0.26, 0.14), "leg": 0.80, "long": 1.65, "wide": 0.60, "deep": 0.66,
+			"hump": 0.06, "neck": [0.50, 0.64], "head": [0.22, 0.29, 0.34], "snout": [0.15, 0.17, 0.28],
+			"thick": 0.165, "gait": 0.5, "hop": 0.09, "extra": "mane", "mane": Color(0.10, 0.07, 0.06)},
+	"courser": {"coat": Color(0.80, 0.79, 0.76), "leg": 0.86, "long": 1.70, "wide": 0.56, "deep": 0.66,
+			"hump": 0.07, "neck": [0.54, 0.70], "head": [0.21, 0.28, 0.35], "snout": [0.14, 0.16, 0.29],
+			"thick": 0.15, "gait": 0.45, "hop": 0.10, "extra": "mane", "mane": Color(0.36, 0.36, 0.40)},
+	"warhorse": {"coat": Color(0.17, 0.14, 0.14), "leg": 0.84, "long": 1.75, "wide": 0.68, "deep": 0.73,
+			"hump": 0.06, "neck": [0.50, 0.66], "head": [0.24, 0.31, 0.35], "snout": [0.17, 0.19, 0.28],
+			"thick": 0.19, "gait": 0.5, "hop": 0.07, "extra": "mane", "mane": Color(0.07, 0.06, 0.07),
 			"bard": Color(0.62, 0.65, 0.70), "cloth": Color(0.13, 0.24, 0.47)},
 }
 

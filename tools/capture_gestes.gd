@@ -3,6 +3,7 @@ extends SceneTree
 ## xvfb-run -a godot --rendering-driver opengl3 --path . -s tools/capture_gestes.gd -- --out=captures
 ##     [--vue=profil|face|dos|dessus] [--scene=repos,course,coups,suite,divers] [--armes=sword,axe]
 ## scene=betes : les animaux (repos, pas, course, attaque, mort).
+## scene=portraits : les animaux immobiles, en grand, de profil, de trois quarts avant et arrière.
 ## scene=boss : les mini-boss (repos, marche, une attaque, coup reçu, mort).
 ## scene=film : une image par trentième de seconde de tout l'enchaînement, pour en faire un clip.
 
@@ -271,6 +272,36 @@ func _betes(asked: Array, file: String) -> void:
 			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, TILE), Vector2i(c, r) * TILE)
 		beast.free()
 	sheet.save_png(_out.path_join(file))
+	_camera.size = 2.6
+
+
+## Les modèles des bêtes, en grand : profil, trois quarts avant, trois quarts arrière.
+func _portraits(asked: Array, file: String) -> void:
+	var kinds: Array = asked if AnimalView.SHAPES.has(asked[0]) else BEASTS
+	var tile := Vector2i(640, 520)
+	var yaws: Array = [PI * 0.5, PI * 0.78, 0.45]
+	_view.size = tile
+	var sheet := Image.create(tile.x * yaws.size(), tile.y * kinds.size(), false, Image.FORMAT_RGB8)
+	var keep := _yaw
+	for r in kinds.size():
+		var shape: Dictionary = AnimalView.SHAPES[kinds[r]]
+		var beast := AnimalView.new()
+		_view.add_child(beast)
+		beast.setup({"id": 3, "kind": kinds[r], "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+		beast.set_process(false)
+		beast._motion._clock = 0.0 # tête haute, sans brouter
+		for k in 30:
+			beast._process(STEP)
+		var high := float(shape.leg) + float(shape.deep) + maxf(float(shape.neck[1]), 0.0) + float(shape.head[1])
+		_camera.size = maxf(float(shape.long) + (float(shape.neck[0]) + float(shape.head[2]) + float(shape.snout[2])) * 1.2, high) * 1.12
+		for c in yaws.size():
+			_yaw = yaws[c]
+			_look(Vector3(0, high * 0.48, -(float(shape.neck[0]) + float(shape.head[2])) * 0.5), _camera.size * 0.22)
+			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, tile), Vector2i(c, r) * tile)
+		beast.free()
+	sheet.save_png(_out.path_join(file))
+	_yaw = keep
+	_view.size = TILE
 	_camera.size = 2.6
 
 
