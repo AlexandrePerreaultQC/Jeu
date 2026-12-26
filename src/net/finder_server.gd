@@ -22,6 +22,7 @@ var played := 0      ## parties terminées
 var idle_match := FinderRules.IDLE_MATCH_S
 var max_players := FinderRules.MAX_PLAYERS
 var match_script: GDScript = FinderMatch ## remplacé par le test de charge (mesures)
+var beach_choice := false ## chacun choisit sa plage avant la partie (finder_main.gd)
 
 var clients := {}    ## pair -> {name, look, group, room, searching, mode, dirty, sent_at, ...}
 var groups := {}     ## code -> {code, peers: Array, mode}
@@ -583,6 +584,7 @@ func _prepare(room: Dictionary) -> void:
 	var seating := _seat(room)
 	var count: int = seating.count
 	var game: RefCounted = match_script.new()
+	game.beach_choice = beach_choice
 	game.captains = seating.captains
 	room.names = {}
 	var spare: Array = room.bots.duplicate()

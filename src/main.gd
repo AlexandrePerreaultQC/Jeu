@@ -58,6 +58,8 @@ const BugPanel := preload("res://src/ui/bug_panel.gd")
 const Updater := preload("res://src/update/updater.gd")
 const UpdatePanel := preload("res://src/ui/update_panel.gd")
 const Language := preload("res://src/text/language.gd")
+const LandingScreen := preload("res://src/ui/landing_screen.gd")
+const LandingView := preload("res://src/view/landing_view.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -71,6 +73,11 @@ var mode := Mode.OFFLINE
 var match_mode := Rules.DEFAULT_MODE ## hors ligne : clé de Rules.MODES
 var ask_mode := false ## montrer l'écran de départ (les outils peuvent le demander)
 var _menu: MainMenu
+## Choisir sa plage avant la partie (docs/arrivee.md) : le jeu seulement, sauf demande
+## (tests, outils) ; « --sans-barque » le coupe.
+var beach_choice := false
+var _landing_screen: LandingScreen
+var _landing_view: LandingView
 var training := false ## entraînement (docs/entrainement.md), hors ligne seulement
 var course_key := Lessons.FULL ## à l\'entraînement, le parcours (Lessons.COURSES)
 var first_time := false ## tout premier lancement : l'entraînement est mis en avant
@@ -178,6 +185,8 @@ func _ready() -> void:
 	var address := ""
 	var code := ""
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
+	beach_choice = beach_choice or (get_tree().current_scene == self
+			and not "--sans-barque" in OS.get_cmdline_user_args())
 	if get_tree().current_scene == self: # choix gardé ; l'option ci-dessous l'emporte
 		quality = DisplaySettings.load_choice()
 		shadows = DisplaySettings.load_shadows()
@@ -896,6 +905,7 @@ func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: Str
 	var host: MatchServer = TrainingServer.new() if course != "" else MatchServer.new()
 	if course != "":
 		(host as TrainingServer).course_key = course
+	host.beach_choice = beach_choice and course == ""
 	host.start(island, match_seed, humans, rules_mode, crowned, public_seed)
 	return host
 
@@ -925,7 +935,12 @@ func _on_controls_closed() -> void:
 
 func _process(delta: float) -> void:
 	if player != null: # en partie, le jeu continue : mon personnage s'arrête
-		player.input_blocked = _controls_panel.visible
+		var landing := client != null and not client.landing.is_empty()
+		player.input_blocked = _controls_panel.visible or landing
+		if _hud != null:
+			_hud.visible = not landing
+		if _landing_screen != null:
+			_landing_screen.blocked = _controls_panel.visible or _bug_panel.visible
 	_update_ambience(delta)
 	if _notice.visible and Time.get_ticks_msec() > _confirm_until:
 		_notice.visible = false
@@ -963,10 +978,12 @@ func _update_ambience(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if client == null or player == null:
 		return
-	_waiting_label.visible = mode == Mode.ONLINE and client.time <= 0.0
+	var landing := not client.landing.is_empty()
+	_waiting_label.visible = mode == Mode.ONLINE and client.time <= 0.0 and not landing
 	var me: Dictionary = client.me
 	# En réseau, rien ne bouge tant que la partie n'a pas commencé : le serveur ramènerait.
 	player.controls_enabled = me.alive and client.winner_id == 0 and not _waiting_label.visible \
+			and not landing \
 			and not (training and (server as TrainingServer).lesson_state().finished)
 	player.healing = me.heal_left > 0.0
 	player.combat = me.duplicate()
@@ -1016,6 +1033,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 	if client != null:
 		client.data = data
 		client.update(0.0) # accueil et position de départ
+
 
 	player = Player.new()
 	player.data = data
@@ -1091,6 +1109,13 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_training_panel.setup(server as TrainingServer, player)
 		_training_panel.quit_requested.connect(_quit_training)
 		_training_panel.mode_chosen.connect(_on_mode_chosen)
+	if client != null:
+		_landing_screen = LandingScreen.new()
+		add_child(_landing_screen)
+		_landing_screen.setup(data, map, client)
+		_landing_view = LandingView.new()
+		add_child(_landing_view)
+		_landing_view.setup(data, client, player)
 	_late = 0.0
 	_loading.visible = false
 	if lobby != null:
@@ -1191,13 +1216,16 @@ func _free_island() -> void:
 	_notice.visible = false
 	_waiting_label.visible = false
 	_sound.detach()
-	for node: Node in [_training_panel, _spectator, _hud, _wildlife, _lights, _ambience, _match_view, player, _view]:
+	for node: Node in [_training_panel, _spectator, _hud, _landing_screen,
+			_landing_view, _wildlife, _lights, _ambience, _match_view, player, _view]:
 		if node != null:
 			remove_child(node)
 			node.queue_free()
 	_hud = null
 	_training_panel = null
 	_spectator = null
+	_landing_screen = null
+	_landing_view = null
 	_match_view = null
 	_ambience = null
 	_wildlife = null

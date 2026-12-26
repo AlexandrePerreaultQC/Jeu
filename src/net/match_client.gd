@@ -93,6 +93,11 @@ var allies := {}
 var creatures := {}
 ## Coffres ouverts proches : numéro -> true (chests.gd).
 var open_chests := {}
+## Coffres de plage proches : {id, pos, open}.
+var beach_chests: Array = []
+## Avant la partie (landing.gd) : {phase : « choose » ou « sail », left, mine (-1 : pas
+## encore), counts, allies : id -> plage, spot, skipped} ; {} en partie.
+var landing := {}
 ## Traces reçues et pas encore effacées : {kind, pos, way, born (usure)} (tracks.gd).
 var tracks: Array[Dictionary] = []
 var wear := 0.0 ## usure actuelle : l'âge d'une trace est wear - born
@@ -166,6 +171,17 @@ func send_ping(pos: Vector3) -> void:
 		_link.send({"k": "ping", "pos": pos})
 
 
+## Avant la partie : viser cette plage, puis passer la barque ; l'hôte valide.
+func send_beach(beach: int) -> void:
+	if _link != null:
+		_link.send({"k": "beach", "v": beach})
+
+
+func send_skip() -> void:
+	if _link != null:
+		_link.send({"k": "skip"})
+
+
 ## Mort : 0 regarder la partie, 1 combattant suivant, -1 précédent (spectate.gd).
 func request_watch(step: int) -> void:
 	if _link != null:
@@ -203,6 +219,8 @@ func _read(msg: Dictionary) -> void:
 			position_fixed.emit(msg.pos)
 		"snap":
 			_read_snapshot(msg)
+		"landing":
+			landing = {} if msg.phase == "done" else msg
 		"tracks":
 			_read_tracks(msg)
 		"event":
@@ -233,6 +251,7 @@ func _read_snapshot(msg: Dictionary) -> void:
 	open_chests.clear()
 	for id: int in msg.get("chests", PackedInt32Array()):
 		open_chests[id] = true
+	beach_chests = msg.get("beach", [])
 	loot.clear()
 	for item: Dictionary in msg.loot:
 		loot[item.id] = item

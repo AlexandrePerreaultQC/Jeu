@@ -22,6 +22,7 @@ const Stats := preload("res://src/game/stats.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Revival := preload("res://src/game/revival.gd")
 const ReviveRules := preload("res://src/game/revive_rules.gd")
+const LandingRules := preload("res://src/game/landing_rules.gd")
 
 const LOOT_HASH := 32.0
 const BODY_LOW := 0.2        ## bas de l'axe du corps, pour les flèches (haut : Fighter.tall)
@@ -158,10 +159,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 		f.human = n < humans if seats.is_empty() else seats.has(n + 1)
 		f.team = Rules.team_of(f.id, team_size)
 		# Une plage par équipe ; les coéquipiers y partent côte à côte.
-		var spawn: Vector3 = data.spawns[order[f.team % order.size()]]
-		spawn = _beside(spawn, n % team_size)
-		f.pos = Vector3(spawn.x, ground.ground_y(spawn.x, spawn.z), spawn.z)
-		f.heading = atan2(f.pos.x, f.pos.z)
+		_put_ashore(f, data.spawns[order[f.team % order.size()]])
 		fighters.append(f)
 	alive_count = fighters.size()
 	var reach := LootTable.fill(self)
@@ -169,6 +167,31 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	chests.setup(self)
 	population.setup(self, match_seed, reach)
 	_update_awake()
+
+
+## Une plage par équipe ; les coéquipiers y partent côte à côte, face à l'intérieur.
+func _put_ashore(f: Fighter, spawn: Vector3) -> void:
+	var at := _beside(spawn, (f.id - 1) % team_size)
+	f.pos = Vector3(at.x, ground.ground_y(at.x, at.z), at.z)
+	f.heading = atan2(f.pos.x, f.pos.z)
+
+
+## Débarquement après le choix des plages (landing.gd) : « places » : équipe -> indice du
+## départ. Chaque équipe trouve à côté un coffre d'arme de base.
+func land(places: Dictionary) -> void:
+	for f in fighters:
+		_put_ashore(f, data.spawns[places[f.team]])
+		_footing.erase(f.id)
+		_budget.erase(f.id)
+	var chest_rng := RandomNumberGenerator.new()
+	chest_rng.seed = seed_for("coffres-plage")
+	for team: int in places:
+		var spawn := data.spawns[places[team]]
+		var item: Array = LandingRules.CHEST_ITEMS[chest_rng.randi_range(0,
+				LandingRules.CHEST_ITEMS.size() - 1)]
+		chests.add_beach(self, spawn, item)
+	_update_awake()
+	population.update_awake(self)
 
 
 ## Graine d'un des hasards de la partie. En réseau, elle vient du numéro secret par

@@ -1,0 +1,19 @@
+# Arrivée en barque avec choix de la plage
+
+Demande du joueur : ne plus se retrouver à dix au même endroit à se frapper à coups de poing.
+
+- Avant la partie, la carte s'affiche : chacun vise la plage de son choix (libre, sans réservation). Chaque plage montre combien la visent ; on voit les choix de son équipe.
+- 45 s pour choisir ; dès que les 50 ont choisi, le décompte tombe à 5 s. Les bots se décident à des moments étalés (3 à 26 s), avec des tempéraments : foncer là où l'on se bouscule, au hasard, ou à l'écart. Les alliés bots suivent leur joueur. Sans choix : plage au hasard.
+- La barque accoste (6 s, passable : la partie commence quand tous les joueurs l'ont passée, ou au bout des 6 s).
+- Les équipes sont posées le long de la côte, sur les départs de l'île (chacun a son butin proche), à bonne distance les unes des autres ; les équipes avec un joueur sont servies les premières. Une plage pleine déborde sur la côte voisine. Chaque équipe a un coffre d'arme de base à côté.
+- Souris, clavier (flèches ou 1 à 8, Espace pour passer) et manette.
+- La simulation n'avance pas pendant ce temps ; l'hôte seul juge. Pas à l'entraînement. `-- --sans-barque` la coupe (jeu et serveurs) ; dans le code, l'option est `MatchServer.beach_choice`, coupée par défaut (tests, outils, parties de bots).
+
+| Pour changer | Fichier |
+| --- | --- |
+| Durées, plages, écarts, coffre, bots | `src/game/landing_rules.gd` |
+| Déroulement du choix | `src/game/landing.gd` |
+| Plages et étalement | `src/game/beaches.gd` |
+| Écran de choix, barque | `src/ui/landing_screen.gd`, `src/view/landing_view.gd` |
+
+Tests : `tests/landing_test.gd`. Images : `tools/capture_landing.gd`.

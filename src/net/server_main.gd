@@ -69,6 +69,7 @@ func _process(delta: float) -> bool:
 			_host.poll()
 			var humans := _host.humans()
 			_server = MatchServer.new()
+			_server.beach_choice = not "--sans-barque" in OS.get_cmdline_user_args()
 			_server.start(island, _match_seed, humans, _mode, "", _public_seed)
 			if not _crowned.is_empty(): # la vue de départ est déjà partie : suit au tic
 				_server.sim.crown.give(_server.sim, _crowned)

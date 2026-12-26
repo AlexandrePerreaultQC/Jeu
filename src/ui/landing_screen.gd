@@ -1,0 +1,178 @@
+extends CanvasLayer
+## La carte où l'on choisit sa plage, puis le bandeau de l'arrivée en barque (landing.gd).
+## Souris : un clic sur une plage. Clavier : flèches ou 1 à 8, Espace pour passer la barque.
+## Manette : ce sont des boutons ordinaires (pad_menu.gd).
+
+const MatchClient := preload("res://src/net/match_client.gd")
+const IslandData := preload("res://src/world/island_data.gd")
+const Beaches := preload("res://src/game/beaches.gd")
+const Rules := preload("res://src/game/rules.gd")
+const MenuTheme := preload("res://src/ui/menu_theme.gd")
+const Language := preload("res://src/text/language.gd")
+
+const BUTTON := Vector2(196, 62)
+const NAMES_SHOWN := 2 ## alliés nommés sur une plage, au-delà : « +3 »
+
+var buttons: Array[Button] = []
+var skip_button := Button.new()
+var blocked := false ## un autre écran est par-dessus : le clavier n'est pas pour nous
+
+var _client: MatchClient
+var _beaches: Array[Dictionary] = []
+var _root := Control.new()
+var _back := ColorRect.new()
+var _map := TextureRect.new()
+var _title := MenuTheme.label(34, MenuTheme.GOLD)
+var _timer := MenuTheme.label(28)
+var _hint := MenuTheme.label(20, MenuTheme.FADED)
+var _seen: Dictionary = {}
+var _left := 0.0
+var _was_shown := false
+
+
+func _init() -> void:
+	layer = 5
+
+
+func setup(data: IslandData, map: Image, client: MatchClient) -> void:
+	_client = client
+	_beaches = Beaches.list(data)
+	_root.theme = MenuTheme.theme()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP # un clic à côté ne reprend pas la souris
+	_root.visible = false
+	add_child(_root)
+	_back.color = MenuTheme.BACK
+	_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_back)
+	if map != null:
+		_map.texture = ImageTexture.create_from_image(map)
+	_map.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_back.add_child(_map)
+	for label: Label in [_title, _timer, _hint]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root.add_child(label)
+	for k in _beaches.size():
+		var button := Button.new()
+		button.focus_mode = Control.FOCUS_NONE
+		button.size = BUTTON
+		button.custom_minimum_size = BUTTON
+		button.clip_text = true
+		button.add_theme_font_size_override("font_size", 17)
+		button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		button.pressed.connect(choose.bind(k))
+		_back.add_child(button)
+		buttons.append(button)
+	skip_button.focus_mode = Control.FOCUS_NONE
+	skip_button.custom_minimum_size = Vector2(300, 48)
+	skip_button.pressed.connect(func() -> void: _client.send_skip())
+	_root.add_child(skip_button)
+
+
+func choose(beach: int) -> void:
+	if _client.landing.get("phase") == "choose":
+		_client.send_beach(beach)
+
+
+## La phase est-elle en cours ?
+func active() -> bool:
+	return _client != null and not _client.landing.is_empty()
+
+
+func _process(delta: float) -> void:
+	if _client == null:
+		return
+	var state := _client.landing
+	_root.visible = not state.is_empty()
+	if state.is_empty():
+		if _was_shown:
+			_was_shown = false
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return
+	_was_shown = true
+	if not blocked:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if not is_same(state, _seen):
+		_seen = state
+		_left = state.left
+	_left = maxf(_left - delta, 0.0)
+	var choosing: bool = state.phase == "choose"
+	_back.visible = choosing
+	_title.visible = choosing
+	skip_button.visible = not choosing
+	var view := _root.size
+	_place(_title, 6.0, view)
+	_place(_timer, 50.0 if choosing else 24.0, view)
+	_place(_hint, view.y - 34.0, view)
+	if choosing:
+		_show_choice(state, view)
+	else:
+		_timer.text = Language.t("Débarquement dans %d s") % ceili(_left)
+		skip_button.disabled = state.skipped
+		skip_button.text = Language.t("En attente des autres joueurs…" if state.skipped
+				else "Passer la traversée")
+		skip_button.size = skip_button.custom_minimum_size
+		skip_button.position = Vector2((view.x - skip_button.size.x) * 0.5, view.y - 100.0)
+		_hint.text = Language.t("Espace : passer")
+
+
+func _place(label: Label, y: float, view: Vector2) -> void:
+	label.position = Vector2(0, y)
+	label.size = Vector2(view.x, 0)
+
+
+func _show_choice(state: Dictionary, view: Vector2) -> void:
+	_title.text = Language.t("Choisissez votre plage")
+	_timer.text = Language.t("Départ dans %d s") % ceili(_left)
+	_hint.text = Language.t("Clic, flèches, 1 à 8 ou manette : choisir — on peut changer jusqu'au départ")
+	var side := minf(view.x - BUTTON.x, view.y - 130.0) - 30.0
+	var corner := Vector2((view.x - side) * 0.5, 100.0)
+	_map.position = corner
+	_map.size = Vector2(side, side)
+	for k in buttons.size():
+		var rel: Vector2 = (_beaches[k].pos + Vector2.ONE * IslandData.HALF) / (IslandData.HALF * 2.0)
+		var at := corner + rel * side - BUTTON * 0.5
+		buttons[k].position = at.clamp(Vector2(4, 90), view - BUTTON - Vector2(4, 36))
+		var names := PackedStringArray()
+		if state.mine == k:
+			names.append(Language.t("Vous"))
+		var allies := 0
+		for id: int in state.allies:
+			if state.allies[id] == k:
+				allies += 1
+				if allies <= NAMES_SHOWN:
+					names.append(_client.title(id))
+		if allies > NAMES_SHOWN:
+			names.append("+%d" % (allies - NAMES_SHOWN))
+		buttons[k].text = "%s : %d\n%s" % [Language.t(_beaches[k].name), state.counts[k],
+				", ".join(names)]
+		var mine: bool = state.mine == k
+		var ally: bool = allies > 0
+		buttons[k].add_theme_stylebox_override("normal", MenuTheme.box(
+				MenuTheme.GOLD_PANEL if mine else MenuTheme.PANEL,
+				MenuTheme.GOLD if mine else (Rules.ALLY_COLOR if ally else MenuTheme.EDGE)))
+
+
+func _input(event: InputEvent) -> void:
+	if blocked or not active() or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	var key: int = event.physical_keycode
+	if _client.landing.phase == "sail":
+		if key in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+			_client.send_skip()
+			get_viewport().set_input_as_handled()
+		return
+	var mine: int = _client.landing.mine
+	var wanted := -1
+	if key >= KEY_1 and key < KEY_1 + buttons.size():
+		wanted = key - KEY_1
+	elif key in [KEY_RIGHT, KEY_DOWN]:
+		wanted = posmod(mine + 1, buttons.size())
+	elif key in [KEY_LEFT, KEY_UP]:
+		wanted = posmod(maxi(mine, 0) - 1, buttons.size())
+	if wanted >= 0:
+		choose(wanted)
+		get_viewport().set_input_as_handled()

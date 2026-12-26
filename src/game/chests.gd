@@ -7,6 +7,7 @@ extends RefCounted
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const LootTable := preload("res://src/game/loot_table.gd")
+const LandingRules := preload("res://src/game/landing_rules.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 
@@ -28,6 +29,7 @@ const SPREAD := 0.55        ## écart entre les objets tombés
 var list: Array[Dictionary] = []
 
 var _by_home := {}          ## indice de maison -> Array de ses coffres
+var _beach: Array[Dictionary] = [] ## dehors, posés au débarquement (home : -1)
 
 
 ## Les coffres d'une île, sans contenu. L'affichage les numérote de la même façon.
@@ -56,6 +58,7 @@ static func sites(homes: Array) -> Array[Dictionary]:
 func setup(sim: RefCounted) -> void:
 	list = sites(sim.ground.homes.list)
 	_by_home.clear()
+	_beach.clear()
 	var places := {}        ## indice du bâtiment principal -> sorte de lieu
 	for place in sim.data.places:
 		places[place.building] = place.kind
@@ -76,6 +79,35 @@ func setup(sim: RefCounted) -> void:
 				chest.items = _sector_items(sim, Vector2(home.xf.origin.x, home.xf.origin.z), loot)
 			else:
 				chest.items = _place_items(sim.rng, loot)
+
+
+## Un coffre posé sur la plage, à côté d'un départ, à l'intérieur des terres.
+func add_beach(sim: RefCounted, spawn: Vector3, item: Array) -> void:
+	var here := Vector2(spawn.x, spawn.z)
+	var inland := -here.normalized()
+	var at := here + inland * LandingRules.CHEST_AWAY
+	for turn: float in [0.0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2]:
+		var p := here + inland.rotated(turn) * LandingRules.CHEST_AWAY
+		if sim.ground.is_free(p.x, p.y) and sim.data.height_at(p.x, p.y) > 0.2:
+			at = p
+			break
+	var stand := at.move_toward(here, STAND)
+	var y: float = sim.ground.ground_y(at.x, at.y)
+	var chest := {"id": list.size(), "home": -1,
+			"pos": Vector3(at.x, y + LandingRules.CHEST_HEIGHT, at.y),
+			"floor": sim.ground.ground_y(stand.x, stand.y), "upstairs": false, "stand": stand,
+			"village": -1, "open": false, "items": [item.duplicate()]}
+	list.append(chest)
+	_beach.append(chest)
+
+
+## Les coffres de plage autour d'un point : les joueurs ne les connaissent que par là.
+func beach_near(pos: Vector3, radius: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for chest in _beach:
+		if Vector2(chest.pos.x - pos.x, chest.pos.z - pos.z).length() <= radius:
+			out.append({"id": chest.id, "pos": chest.pos, "open": chest.open})
+	return out
 
 
 static func _village_items(rng: RandomNumberGenerator, tier: int) -> Array:
@@ -116,11 +148,9 @@ func available(sim: RefCounted, f: Fighter) -> Dictionary:
 	if not f.alive or f.mount != null:
 		return {}
 	var home: Dictionary = sim.ground.homes.at(f.pos.x, f.pos.z)
-	if home.is_empty():
-		return {}
 	var found := {}
 	var best := REACH
-	for chest: Dictionary in _by_home.get(home.id, []):
+	for chest: Dictionary in (_beach if home.is_empty() else _by_home.get(home.id, []) + _beach):
 		var at: Vector3 = chest.pos
 		var gap := Vector2(at.x - f.pos.x, at.z - f.pos.z).length()
 		if not chest.open and gap <= best and absf(f.pos.y - chest.floor) <= SAME_FLOOR \
@@ -166,8 +196,10 @@ func open(sim: RefCounted, f: Fighter, id: int) -> bool:
 ## Où tombe un objet : près du coffre, sur un point libre que l'on rejoint en ligne droite,
 ## et assez loin des murs pour ne pas être pris du dehors.
 func _spot(sim: RefCounted, chest: Dictionary, taken: Array[Vector2]) -> Vector2:
-	var home: Dictionary = sim.ground.homes.list[chest.home]
 	var stand: Vector2 = chest.stand
+	if chest.home < 0: # sur la plage : devant le coffre
+		return stand
+	var home: Dictionary = sim.ground.homes.list[chest.home]
 	if chest.upstairs: # devant le coffre, l'un à côté de l'autre le long de lui
 		var lid: Vector3 = chest.pos
 		var side := (stand - Vector2(lid.x, lid.z)).orthogonal().normalized()

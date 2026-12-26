@@ -353,4 +353,20 @@ const TEXTS := {
 			"{walk}: walk\n{run}: run\n{jump}: jump\nRight stick: look\nHold {drop} + right stick: camera distance\n{fly}: free flight ({jump}: up, {crouch}: down)\n{map}: map — {mute}: mute\n{restart}: new island\n{menu}: all controls\n{help}: less",
 	"{walk} : marcher — {run} : courir\nStick droit : regarder\n{jump} : sauter — {crouch} : s'accroupir\n{attack} : attaquer — {roll} : rouler\n{block} (maintenu) : bloquer, parer, viser\nArc : maintenir {attack}, relâcher\n{swap} : changer d'arme\n{interact} : prendre, ouvrir, monter à cheval\n{trade} : échanger avec un marchand\n{heal} : se soigner\n%s\n{map} : carte\n{drop} tenu + stick droit : distance de caméra\n%s\n{talk} : paroles des habitants\n{mute} : couper le son\n{menu} : toutes les commandes\n{help} : réduire":
 			"{walk}: walk — {run}: run\nRight stick: look\n{jump}: jump — {crouch}: crouch\n{attack}: attack — {roll}: roll\n{block} (hold): block, parry, aim\nBow: hold {attack}, release\n{swap}: switch weapon\n{interact}: take, open, mount a horse\n{trade}: trade with a merchant\n{heal}: heal\n%s\n{map}: map\nHold {drop} + right stick: camera distance\n%s\n{talk}: villagers' lines\n{mute}: mute\n{menu}: all controls\n{help}: less",
+	# Arrivée en barque (docs/arrivee.md)
+	"Choisissez votre plage": "Choose your beach",
+	"Départ dans %d s": "Setting off in %d s",
+	"Débarquement dans %d s": "Landing in %d s",
+	"Passer la traversée": "Skip the crossing",
+	"Espace : passer": "Space: skip",
+	"Clic, flèches, 1 à 8 ou manette : choisir — on peut changer jusqu'au départ":
+			"Click, arrows, 1 to 8 or gamepad: choose — you can change until you set off",
+	"Plage de l'est": "East beach",
+	"Plage du sud-est": "South-east beach",
+	"Plage du sud": "South beach",
+	"Plage du sud-ouest": "South-west beach",
+	"Plage de l'ouest": "West beach",
+	"Plage du nord-ouest": "North-west beach",
+	"Plage du nord": "North beach",
+	"Plage du nord-est": "North-east beach",
 }

@@ -1,0 +1,301 @@
+extends SceneTree
+## Arrivée en barque : choix des plages, décompte, étalement des équipes, coffres, réseau.
+## godot --headless --path . -s tests/landing_test.gd -- --port=7831
+
+const IslandData := preload("res://src/world/island_data.gd")
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const Rules := preload("res://src/game/rules.gd")
+const LandingRules := preload("res://src/game/landing_rules.gd")
+const Landing := preload("res://src/game/landing.gd")
+const Beaches := preload("res://src/game/beaches.gd")
+const MatchServer := preload("res://src/net/match_server.gd")
+const MatchClient := preload("res://src/net/match_client.gd")
+const LocalLink := preload("res://src/net/local_link.gd")
+const Room := preload("res://src/net/room.gd")
+const RoomClient := preload("res://src/net/room_client.gd")
+const EnetLink := preload("res://src/net/enet_link.gd")
+const Codec := preload("res://src/net/codec.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const APART := 35.0 ## jamais deux équipes plus près que cela
+const TOGETHER := 20.0
+
+var _errors := ErrorCounter.new()
+var _data: IslandData
+var _port := 7831
+var _failures := 0
+var _checks := 0
+var _started := false
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		quit(1)
+		return true
+	_started = true
+	_run()
+	return false
+
+
+func _check(ok: bool, message: String) -> bool:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		print("ÉCHEC : " + message)
+	return ok
+
+
+func _run() -> void:
+	OS.add_logger(_errors)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--port="):
+			_port = arg.substr(7).to_int()
+	_data = IslandGenerator.generate(1)
+	_test_beaches()
+	_test_option()
+	_test_choice()
+	_test_crowd()
+	_test_modes()
+	_test_network()
+	_check(_errors.count == 0, "%d erreur(s) de script ou du moteur" % _errors.count)
+	print("RÉSUMÉ landing_test : %d vérification(s), %d échec(s)" % [_checks, _failures])
+	quit(0 if _failures == 0 else 1)
+
+
+func _server(humans: int, mode := "solo", choice := true, island := _data,
+		match_seed := 3) -> MatchServer:
+	var server := MatchServer.new()
+	server.beach_choice = choice
+	server.start(island, match_seed, humans, mode)
+	return server
+
+
+func _ticks(server: MatchServer, seconds: float) -> void:
+	for k in ceili(seconds / Rules.TICK):
+		server.tick()
+
+
+## Jusqu'au débarquement, avant que la partie avance.
+func _land(server: MatchServer) -> void:
+	for k in ceili(LandingRules.CHOICE_SECONDS / Rules.TICK) + 2:
+		if server.landing.phase != Landing.Phase.CHOOSE:
+			return
+		server.tick()
+
+
+## Passe la barque.
+func _finish(server: MatchServer) -> void:
+	for f in server.sim.fighters:
+		if f.human:
+			server.receive(f.id, {"k": "skip"})
+	_ticks(server, 0.1)
+
+
+func _test_beaches() -> void:
+	var list := Beaches.list(_data)
+	_check(list.size() == LandingRules.BEACHES.size(), "nombre de plages")
+	_check(list == Beaches.list(IslandGenerator.generate(1)), "plages non déterministes")
+	for k in list.size():
+		_check(Beaches.of(Vector3(list[k].pos.x, 0, list[k].pos.y)) == k, "plage %d mal placée" % k)
+
+
+## Sans l'option, la partie commence tout de suite, comme avant.
+func _test_option() -> void:
+	var server := _server(1, "solo", false)
+	server.tick()
+	_check(server.landing == null and server.sim.tick == 1, "l'option coupée retient la partie")
+	_check(server.sim.chests.beach_near(Vector3.ZERO, 5000.0).is_empty(), "coffres sans arrivée")
+
+
+func _test_choice() -> void:
+	var server := _server(2, "duo") # deux amis, une même équipe
+	var client := MatchClient.new()
+	client.setup(LocalLink.new(server, 1), _data)
+	client.update(0.0)
+	_check(client.landing.get("phase") == "choose" and client.landing.mine == -1, "pas d'annonce")
+	for bad: Variant in [-1, 8, "2", 1.0, null]:
+		server.receive(1, {"k": "beach", "v": bad})
+	server.receive(3, {"k": "beach", "v": 1}) # un bot
+	server.receive(1, {"k": "skip"}) # trop tôt
+	server.receive(1, {"k": "move", "dir": Vector3.FORWARD, "aim": Vector3.FORWARD,
+			"pos": Vector3.ZERO, "run": false, "attack": true})
+	_check(server.landing.choices.is_empty() and not server.sim.fighters[0].intent.attack,
+			"message refusé pris en compte")
+	server.receive(1, {"k": "beach", "v": 2})
+	server.receive(1, {"k": "beach", "v": 5}) # on change d'avis
+	client.send_beach(6)
+	_ticks(server, 0.5)
+	client.update(0.0)
+	_check(client.landing.mine == 6, "choix non retenu")
+	var told: Dictionary = server.landing.message(2)
+	_check(told.allies.get(1) == 6 and told.allies.size() == 1, "choix de l'allié invisible")
+	_check(server.landing.message(3).allies.size() <= 1
+			and not server.landing.message(3).allies.has(1), "choix d'un adversaire détaillé")
+	# Les bots se décident à des moments étalés.
+	var moments := {}
+	var before := server.landing.choices.size()
+	for k in int(30.0 / Rules.TICK):
+		server.tick()
+		if server.landing.choices.size() != before:
+			before = server.landing.choices.size()
+			moments[k] = true
+	_check(moments.size() > 10, "bots pas étalés : %d moments" % moments.size())
+	var counts := server.landing.counts()
+	var total := 0
+	for n in counts:
+		total += n
+	_check(total == server.landing.choices.size() and total == 49, "compteurs : %s" % counts)
+	_check(Array(counts).filter(func(n: int) -> bool: return n > 0).size() >= 4, "bots peu variés")
+	_check(server.sim.tick == 0 and server.landing.left > LandingRules.ALL_CHOSEN_SECONDS,
+			"décompte raccourci trop tôt")
+	server.receive(2, {"k": "beach", "v": 6})
+	server.tick()
+	_check(server.landing.left <= LandingRules.ALL_CHOSEN_SECONDS, "tout le monde a choisi : pas de 5 s")
+	_ticks(server, LandingRules.ALL_CHOSEN_SECONDS)
+	_check(server.landing.phase == Landing.Phase.SAIL, "la barque ne part pas")
+	client.update(0.0)
+	_check(client.landing.phase == "sail" and client.fix_pos == server.sim.fighters[0].pos
+			and client.landing.spot == client.fix_pos, "place de débarquement non envoyée")
+	_check_landed(server, "duo")
+	_check(absf(angle_difference(_angle(server.sim.fighters[0].pos),
+			6 * TAU / LandingRules.BEACHES.size())) < 0.6, "l'équipe n'est pas à sa plage")
+	server.receive(1, {"k": "skip"})
+	server.tick()
+	_check(server.landing.active(), "un seul joueur passe la barque pour deux")
+	server.receive(2, {"k": "skip"})
+	server.tick()
+	server.tick()
+	client.update(0.0)
+	_check(not server.landing.active() and client.landing.is_empty() and server.sim.tick >= 1,
+			"la partie ne commence pas")
+	_test_chest(server)
+
+
+func _test_chest(server: MatchServer) -> void:
+	var sim: RefCounted = server.sim
+	var f: RefCounted = sim.fighters[0]
+	var near: Array = sim.chests.beach_near(f.pos, 10.0)
+	if not _check(not near.is_empty(), "pas de coffre près de l'équipe"):
+		return
+	var chest: Dictionary = sim.chests.list[near[0].id]
+	f.pos = Vector3(chest.stand.x, chest.floor, chest.stand.y)
+	_check(sim.chests.open(sim, f, chest.id), "coffre de plage impossible à ouvrir")
+	var found: Array = sim.loot_near(f.pos, Rules.PICKUP_RANGE).filter(
+			func(item: Dictionary) -> bool: return item.kind == "weapon")
+	_check(not found.is_empty(), "pas d'arme au pied du coffre")
+
+
+func _angle(pos: Vector3) -> float:
+	return atan2(pos.z, pos.x)
+
+
+## Membres ensemble, équipes écartées, un coffre chacune.
+func _check_landed(server: MatchServer, label: String) -> void:
+	var sim: RefCounted = server.sim
+	var closest := INF
+	for f: RefCounted in sim.fighters:
+		for other: RefCounted in sim.fighters:
+			var gap: float = f.pos.distance_to(other.pos)
+			if other.team != f.team:
+				closest = minf(closest, gap)
+			elif gap > TOGETHER:
+				_check(false, "%s : équipe %d éclatée (%.0f m)" % [label, f.team, gap])
+		_check(not sim.chests.beach_near(f.pos, TOGETHER).is_empty(), "%s : sans coffre" % label)
+		_check(sim.ground.is_free(f.pos.x, f.pos.z), "%s : débarqué dans un mur" % label)
+	_check(closest >= APART, "%s : deux équipes à %.0f m" % [label, closest])
+	_check(sim.chests.beach_near(Vector3.ZERO, 5000.0).size()
+			== (sim.fighters.size() - 1) / sim.team_size + 1, "%s : nombre de coffres" % label)
+
+
+## Tout le monde sur la même plage, puis personne ne choisit.
+func _test_crowd() -> void:
+	var server := _server(50)
+	for f in server.sim.fighters:
+		server.receive(f.id, {"k": "beach", "v": 0})
+	_land(server)
+	_check_landed(server, "50 sur une plage")
+	_finish(server)
+	_check(not server.landing.active(), "50 joueurs : pas fini")
+	var first := _server(1)
+	var second := _server(1)
+	_land(first)
+	_land(second)
+	_check(first.landing.choices.has(1), "sans choix : pas de plage au hasard")
+	_check(first.sim.fighters.all(func(f: RefCounted) -> bool:
+			return f.pos == second.sim.fighters[f.id - 1].pos), "débarquement non reproductible")
+
+
+func _test_modes() -> void:
+	for mode: String in Rules.MODES:
+		var size: int = Rules.MODES[mode].team_size
+		var server := _server(mini(size, 2), mode)
+		server.sim.drop_human(1) # parti pendant le choix : rien ne bloque
+		_land(server)
+		_check_landed(server, mode)
+		_finish(server)
+		_check(not server.landing.active(), "%s : bloqué" % mode)
+	var small := IslandGenerator.generate(2, {"players": 2})
+	var server := _server(1, "solo", true, small)
+	_land(server)
+	_check_landed(server, "deux combattants")
+	_finish(server)
+	_check(server.sim.fighters.size() == 2 and not server.landing.active(), "partie à deux")
+
+
+## L'hôte et un invité, par le réseau.
+func _test_network() -> void:
+	for msg: Dictionary in [{"k": "beach", "v": 3}, {"k": "skip"}]:
+		_check(Codec.read(var_to_bytes(msg)) == msg, "message refusé par la garde : %s" % msg)
+	var room := Room.new()
+	if not _check(room.open(_port) == OK, "ouverture de la salle"):
+		return
+	var link := EnetLink.new()
+	link.connect_to("127.0.0.1", _port)
+	var sessions: Array[RoomClient] = [RoomClient.new(room.local_link(), "Hôte", ""),
+			RoomClient.new(link, "Ami", "")]
+	var wait := func(done: Callable) -> bool:
+		var end := Time.get_ticks_msec() + 5000
+		while Time.get_ticks_msec() < end:
+			room.poll()
+			for s in sessions:
+				s.update()
+			if done.call():
+				return true
+			OS.delay_msec(5)
+		return false
+	if not _check(wait.call(func() -> bool: return sessions[1].players.size() == 2), "salle"):
+		return
+	sessions[0].send({"k": "start"})
+	var server := MatchServer.new()
+	server.beach_choice = true
+	server.start(_data, 3, room.humans(), "solo")
+	room.begin(server)
+	_check(wait.call(func() -> bool: return sessions[1].in_match), "accueil")
+	var clients: Array[MatchClient] = []
+	for s in sessions:
+		var client := MatchClient.new()
+		client.setup(s.match_link(), _data)
+		clients.append(client)
+		s.send({"k": "ready"})
+	var play := func(done: Callable) -> bool:
+		return wait.call(func() -> bool:
+			room.tick()
+			for c in clients:
+				c.update(0.05)
+			return done.call())
+	_check(play.call(func() -> bool: return not clients[1].landing.is_empty()), "choix non annoncé")
+	clients[1].send_beach(4)
+	_check(play.call(func() -> bool: return server.landing.choices.get(2) == 4),
+			"choix de l'invité perdu")
+	_check(play.call(func() -> bool: return clients[0].landing.get("counts",
+			PackedInt32Array([0, 0, 0, 0, 0]))[4] >= 1), "compteur non reçu par l'hôte")
+	# L'invité décroche : la phase continue et se termine.
+	link.close()
+	server.receive(1, {"k": "beach", "v": 1})
+	for k in int(LandingRules.CHOICE_SECONDS / Rules.TICK) + 2:
+		server.tick()
+	server.receive(1, {"k": "skip"})
+	server.sim.drop_human(2)
+	server.tick()
+	_check(not server.landing.active(), "un joueur parti bloque la partie")
+	room.close()

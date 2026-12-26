@@ -23,6 +23,7 @@ var _folder := ""
 func _ready() -> void:
 	Engine.max_fps = 100
 	_folder = OS.get_executable_path().get_base_dir()
+	server.beach_choice = not "--sans-barque" in OS.get_cmdline_user_args()
 	for arg in OS.get_cmdline_user_args():
 		var value := arg.get_slice("=", 1)
 		match arg.get_slice("=", 0):

@@ -19,6 +19,8 @@ const BossCatalog := preload("res://src/creatures/boss_catalog.gd")
 const Routine := preload("res://src/creatures/routine_catalog.gd")
 const Visibility := preload("res://src/net/visibility.gd")
 const Crown := preload("res://src/game/crown.gd")
+const Landing := preload("res://src/game/landing.gd")
+const LandingRules := preload("res://src/game/landing_rules.gd")
 
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
@@ -41,6 +43,10 @@ var looks := {}    ## id -> apparence (Cosmetics.encode), pour tous les combatta
 var _chosen := {}  ## id -> true : ce joueur a déjà choisi
 ## En réseau : ne pas envoyer les adversaires lointains et cachés (visibility.gd).
 var hide_unseen := false
+## Option de partie : choisir sa plage avant de commencer (à fixer avant start()).
+var beach_choice := false
+var landing: Landing ## null sans cette option
+var _landing_ticks := 0
 var _sight := Visibility.new()
 var _shots := {}   ## flèche -> {id -> true} : à qui son départ a été envoyé
 
@@ -85,6 +91,13 @@ func start(data: IslandData, match_seed: int, humans: int,
 					"match_seed": sim.public_seed, "mode": sim.mode,
 					"fighters": sim.fighters.size(), "rules": data.settings.duplicate()}, {"k": "looks", "all": looks.duplicate()},
 					{"k": "fix", "pos": f.pos}, _snapshot(f)]
+	landing = null
+	_landing_ticks = 0
+	if beach_choice:
+		landing = Landing.new()
+		landing.start(sim)
+		for id: int in _queues:
+			_queues[id].append(landing.message(id))
 
 
 ## Tenue commune : toute l'équipe porte celle de son premier membre (modes « uniform »).
@@ -110,6 +123,9 @@ func _new_bots() -> BotDirector:
 
 func tick() -> void:
 	if sim.winner_id != 0:
+		return
+	if landing != null and landing.active():
+		_tick_landing()
 		return
 	bots.update()
 	creatures.update()
@@ -154,6 +170,23 @@ func tick() -> void:
 	for e in sim.events:
 		if e.t == "arrow_end":
 			_shots.erase(e.arrow)
+
+
+## Avant la partie (landing.gd) : la simulation attend.
+func _tick_landing() -> void:
+	var landed := landing.step(Rules.TICK)
+	_landing_ticks += 1
+	var tell := landing.changed or _landing_ticks % LandingRules.RESEND_TICKS == 0
+	landing.changed = false
+	for id: int in _queues.keys():
+		var f := sim.fighters[id - 1]
+		if not f.human:
+			_queues.erase(id)
+			continue
+		if landed:
+			_queues[id].append_array([{"k": "fix", "pos": f.pos}, _snapshot(f)])
+		if tell:
+			_queues[id].append(landing.message(id))
 
 
 ## Ce joueur peut-il recevoir ce combattant ? Un mort dont toute l'équipe est tombée
@@ -292,6 +325,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 	return {"k": "snap", "watch": watch, "time": sim.time, "alive": sim.alive_count, "teams": sim.teams_alive(), "gates": sim.gate_time >= 0.0,
 			"mist": sim.mist.duplicate(), "me": me, "fighters": others, "loot": loot,
 			"chests": sim.chests.open_ids(eye, Rules.SEE_LOOT),
+			"beach": sim.chests.beach_near(eye, Rules.SEE_LOOT),
 			"creatures": beasts,
 			"allies": _allies(f), "rituals": sim.revival.marks(sim, eye), "wear": sim.tracks.clock,
 			"convoy": sim.population.convoy.mark(),
@@ -314,6 +348,12 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 		return
 	if kind == "look": # une seule fois : on ne change pas de couleurs en plein combat
 		_receive_look(fighter_id, msg.get("v"))
+		return
+	if landing != null and landing.active(): # rien d'autre ne compte avant la partie
+		if kind == "beach":
+			landing.choose(fighter_id, msg.get("v"))
+		elif kind == "skip":
+			landing.skip(fighter_id)
 		return
 	if not f.alive:
 		return
