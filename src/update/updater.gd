@@ -1,25 +1,38 @@
 extends Node
 ## Cherche une version plus récente, la télécharge, la vérifie et remplace le jeu
-## (docs/mise-a-jour.md). Rien ne se fait sans le oui du joueur, hors la recherche.
+## (docs/mise-a-jour.md). Deux sortes : les données seules (un pack rangé sous user://, monté
+## par le démarreur au prochain lancement), prises d'office ; le programme entier, quand Godot
+## ou le programme change, seulement avec le oui du joueur.
 
 const Rules := preload("res://src/update/update_rules.gd")
 const Feed := preload("res://src/update/update_feed.gd")
+const Boot := preload("res://src/boot/boot.gd")
+const Version := preload("res://src/update/version.gd")
 
 signal found(update: Dictionary)      ## une version signée et plus récente existe
 signal finished(problem: String)      ## "" : prêt à redémarrer ; sinon la raison
 
 const BROKEN := "Le fichier reçu n'est pas le bon : rien n'a été changé"
 const UNREACHABLE := "Téléchargement impossible : réessayez plus tard"
+const UNWRITABLE := "Impossible d'enregistrer la mise à jour (disque plein ?)"
 const LOCKED := "Impossible de remplacer le jeu dans ce dossier : téléchargez-le depuis le site"
 
 ## Remplaçables par les tests.
 var feed_url := Rules.FEED_URL
 var public_key := Rules.PUBLIC_KEY
 var program := OS.get_executable_path()
-var version: String = ProjectSettings.get_setting("application/config/version", "0.0.0")
+var version: String = Version.VERSION
+var store := Boot.FOLDER
+var program_key := Boot.program_key()
 var system := OS.get_name()
+var stall_timeout := Rules.STALL_TIMEOUT
+var other_systems: Array[String] = [] ## paquets de repli dont le pack convient aussi (serveur)
 
 var update := {}
+var ready_data := false ## un pack est rangé : il n'y a plus qu'à redémarrer
+var _feed := PackedByteArray()
+var _signature := PackedByteArray()
+var _looking := false
 var _package: HTTPRequest ## en cours
 
 
@@ -35,52 +48,118 @@ func clean() -> void:
 			DirAccess.remove_absolute(program + suffix)
 
 
+## Cherche maintenant, puis de temps en temps tant que le jeu tourne.
+func watch() -> void:
+	var timer := Timer.new()
+	timer.wait_time = Rules.CHECK_EVERY
+	timer.autostart = true
+	timer.timeout.connect(look)
+	add_child(timer)
+	look()
+
+
 func look() -> void:
-	var raw := await _get_bytes(feed_url, Rules.FEED_MAX)
-	if raw.is_empty():
+	if _looking or _package != null or ready_data:
 		return
-	var signature := await _get_bytes(feed_url + Rules.SIGNATURE_SUFFIX, Rules.SIGNATURE_MAX)
-	update = Feed.read(raw, signature, public_key, version, system)
-	if not update.is_empty():
+	_looking = true
+	var raw := await _get_bytes(feed_url, Rules.FEED_MAX)
+	var signature := PackedByteArray()
+	if not raw.is_empty():
+		signature = await _get_bytes(feed_url + Rules.SIGNATURE_SUFFIX, Rules.SIGNATURE_MAX)
+	_looking = false
+	if raw.is_empty() or _package != null:
+		return
+	# Un pack qui a fait échouer le démarrage n'est pas repris.
+	var bad := Boot.bad(store)
+	var floor_version := bad if Feed.newer(bad, version) else version
+	var next := Feed.read(raw, signature, public_key, floor_version, system)
+	for other in other_systems:
+		if next.is_empty():
+			next = Feed.read(raw, signature, public_key, floor_version, other)
+	if next.is_empty():
+		return
+	var known: bool = update.get("version") == next.version
+	update = next
+	_feed = raw
+	_signature = signature
+	if data_only() or not known: # le programme entier n'est proposé qu'une fois
 		found.emit(update)
+
+
+## La mise à jour trouvée tient dans un pack que ce programme peut monter.
+func data_only() -> bool:
+	return not update.is_empty() and not update.get("data", {}).is_empty() \
+			and update.data.program == program_key
+
+
+func busy() -> bool:
+	return _package != null
 
 
 ## Télécharge et met en place « update ». finished() dit la suite.
 func install() -> void:
-	if update.is_empty() or _package != null:
+	if update.is_empty() or _package != null or ready_data:
 		return
+	var data := data_only()
+	var target: Dictionary = update.data if data else update
 	var draft := program + Rules.NEW_SUFFIX
-	var probe := FileAccess.open(draft, FileAccess.WRITE) # avant de tout télécharger
-	if probe == null:
-		finished.emit(LOCKED)
-		return
-	probe.close()
+	if not data:
+		var probe := FileAccess.open(draft, FileAccess.WRITE) # avant de tout télécharger
+		if probe == null:
+			finished.emit(LOCKED)
+			return
+		probe.close()
 	_package = HTTPRequest.new()
 	_package.max_redirects = Rules.REDIRECTS
-	_package.body_size_limit = update.size
+	_package.body_size_limit = target.size
 	_package.use_threads = true
 	add_child(_package)
 	var bytes := PackedByteArray()
-	if _package.request(update.url) == OK:
-		var answer: Array = await _package.request_completed
-		if answer[0] == HTTPRequest.RESULT_SUCCESS and answer[1] == 200:
-			bytes = answer[3]
+	var answer: Array = []
+	_package.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray,
+			body: PackedByteArray) -> void: answer.append_array([result, code, body]))
+	if _package.request(target.url) == OK:
+		# Pas de durée totale (gros fichier, petite liaison), mais plus rien reçu : abandon.
+		var got := -1
+		var moved := Time.get_ticks_msec()
+		while answer.is_empty() and Time.get_ticks_msec() - moved < stall_timeout * 1000.0:
+			await get_tree().process_frame
+			if _package.get_downloaded_bytes() != got:
+				got = _package.get_downloaded_bytes()
+				moved = Time.get_ticks_msec()
+		if answer.is_empty():
+			_package.cancel_request()
+		elif answer[0] == HTTPRequest.RESULT_SUCCESS and answer[1] == 200:
+			bytes = answer[2]
 	_package.queue_free()
 	_package = null
-	var problem := UNREACHABLE if bytes.is_empty() else _replace(bytes, draft)
-	if problem != "" and FileAccess.file_exists(draft):
+	var problem := UNREACHABLE
+	if not bytes.is_empty():
+		problem = _keep(bytes) if data else _replace(bytes, draft)
+	if problem != "" and not data and FileAccess.file_exists(draft):
 		DirAccess.remove_absolute(draft)
+	ready_data = data and problem == ""
 	finished.emit(problem)
 
 
 ## Part téléchargée, de 0 à 1.
 func progress() -> float:
-	return 0.0 if _package == null else clampf(float(_package.get_downloaded_bytes()) / update.size, 0.0, 1.0)
+	if _package == null:
+		return 0.0
+	var target: Dictionary = update.data if data_only() else update
+	return clampf(float(_package.get_downloaded_bytes()) / target.size, 0.0, 1.0)
 
 
 ## Relance le jeu à jour ; à l'appelant de quitter ensuite.
 func restart() -> void:
 	OS.create_process(program, [])
+
+
+## Range le pack sous user:// ; rien à côté du programme n'est touché.
+func _keep(bytes: PackedByteArray) -> String:
+	if bytes.size() != update.data.size or Feed.digest(bytes).hex_encode() != update.data.sha256:
+		return BROKEN
+	return "" if Boot.store(store, update.version, bytes, _feed, _signature) else UNWRITABLE
 
 
 ## Le programme en marche se renomme, même sous Windows ; il ne s'efface qu'au lancement suivant.

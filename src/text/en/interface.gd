@@ -306,6 +306,8 @@ const TEXTS := {
 	"Mettre à jour": "Update",
 	"Plus tard": "Later",
 	"Téléchargement…": "Downloading…",
+	"Mise à jour : le jeu redémarre…": "Updating: the game is restarting…",
+	"Impossible d'enregistrer la mise à jour (disque plein ?)": "Could not save the update (disk full?)",
 	"Le fichier reçu n'est pas le bon : rien n'a été changé": "The file received is not the right one: nothing was changed",
 	"Téléchargement impossible : réessayez plus tard": "Download failed: try again later",
 	"Impossible de remplacer le jeu dans ce dossier : téléchargez-le depuis le site": "Cannot replace the game in this folder: download it from the website",

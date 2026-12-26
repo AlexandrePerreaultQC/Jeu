@@ -73,6 +73,7 @@ func _run() -> void:
 			_port = arg.substr(7).to_int()
 	_main = load("res://src/main.tscn").instantiate()
 	_main.ask_mode = true
+	_main.threaded_match = true # comme le vrai jeu
 	root.add_child(_main)
 	await process_frame
 	_main.host_game("Hôte du test", _port) # « hôte » réservé au début : devient « Joueur »

@@ -15,7 +15,24 @@ Au premier lancement, il écrit à côté de lui `serveur.key` (secret, ne jamai
 
 ## Ports
 
-**UDP 7777 et 7778.** Le serveur tente de les ouvrir sur la box (UPnP). Sinon : les rediriger à la main vers cet ordinateur ; chez un hébergeur, les autoriser dans son pare-feu. Les joueurs saisissent l'adresse publique (`adresse` ou `adresse:port`).
+**UDP 7777 à 7780.** Deux paires : 7777/7778 et 7779/7780. Une seule sert, sauf pendant une mise à jour. Le serveur tente d'ouvrir sur la box (UPnP) la paire qu'il écoute. Sinon : rediriger les quatre à la main vers cet ordinateur ; chez un hébergeur, les autoriser dans son pare-feu. Les joueurs saisissent l'adresse publique (`adresse` ou `adresse:port`) : le jeu essaie les deux paires, sans réglage. Avec `--port=N` : N à N+3.
+
+## Mise à jour sans couper les parties
+
+Toutes les 2 minutes, le serveur lit la même annonce signée que le jeu ([mise-a-jour.md](mise-a-jour.md)). Il prend le pack de données (celui d'un paquet « Serveur », sinon celui de « Windows » : rien de plus à publier), le range dans `maj/` à côté de lui, et lance la nouvelle version dans un second processus, sur l'autre paire de ports.
+
+- L'ancien n'ouvre plus de salle : qui est à l'accueil ou arrive passe sur le nouveau (groupe gardé). Un jeu pas encore à jour se met à jour d'abord.
+- Les salles déjà ouvertes et les parties en cours finissent avec leur version, puis l'ancien s'éteint. À la mise à jour suivante, les rôles s'inversent.
+- Jamais plus de deux serveurs : rien n'est cherché tant que l'ancien tourne.
+- La nouvelle version n'écoute pas dans les 60 s, ou s'arrête : l'ancienne continue et ne la reprend plus (`maj/mauvais`) ; publier la suivante.
+- Après un redémarrage de la machine, relancer le même fichier : il reprend la version vérifiée la plus récente de `maj/`, sur 7777 (deux démarrages ratés l'écartent).
+- Quand Godot ou `config/program` change, le pack ne suffit pas : le serveur l'écrit, remplacer le fichier à la main (garder `serveur.key` et `serveur.crt`).
+- Désactiver : `--sans-maj`. Le serveur ne cherche plus de version ; il monte toujours le pack déjà vérifié de `maj/` (effacer ce dossier pour revenir à la version du programme).
+- Lancé à la main alors qu'un serveur tient l'autre paire de ports (après une relève), il s'arrête et le dit : arrêter celui qui tourne d'abord. Réglages : `AUTO_UPDATE`, `UPDATE_CHECK_S`, `SUCCESSOR_TIMEOUT_S` dans `src/net/finder_rules.gd` ; `PACKAGES` dans `src/net/server_update.gd`.
+- Sous Linux avec systemd : `KillMode=process` (sinon la nouvelle version est tuée quand l'ancienne s'éteint) et pas de `Restart=always`. Le service ne suit plus le nouveau processus : l'arrêter avec `pkill -f BattleRoyaleServeur`.
+- Sous Windows, la nouvelle version ouvre sa propre fenêtre (jamais essayé).
+
+Un serveur d'avant cette fonction doit être remplacé à la main une fois.
 
 Pour proposer l'adresse d'avance aux joueurs : un fichier `adresse_serveur.txt` (une ligne) à côté du jeu, ou `DEFAULT_SERVER` dans `src/net/finder_rules.gd`.
 
@@ -31,7 +48,7 @@ Pour proposer l'adresse d'avance aux joueurs : un fichier `adresse_serveur.txt` 
 - Une adresse occupe 2 salles au plus, une seule s'il s'agit de la dernière libre ou si tout est pris. Serveur plein et des joueurs en attente : une partie sans humain vivant et actif (3 min sans bouger, viser, s'accroupir ni agir) est fermée.
 - IPv4 seulement.
 
-Réglages : `src/net/finder_rules.gd`. Facultatif : un `reglages.json` ([reglages.md](reglages.md)) à côté du serveur. Options : `-- --port=7777 --salles=1 --bots-apres=30 --depart-apres=90 --sans-upnp --dossier=…`.
+Réglages : `src/net/finder_rules.gd`. Facultatif : un `reglages.json` ([reglages.md](reglages.md)) à côté du serveur. Options : `-- --port=7777 --salles=1 --bots-apres=30 --depart-apres=90 --sans-upnp --sans-maj --dossier=…`.
 
 ## Capacité et sécurité
 
@@ -39,7 +56,7 @@ Réglages : `src/net/finder_rules.gd`. Facultatif : un `reglages.json` ([reglage
 
 Liaison chiffrée (DTLS). Le jeu retient l'empreinte du serveur à la première connexion : **la toute première n'est pas vérifiée** (l'empreinte affichée par le serveur sert à comparer avec `user://serveurs.json`). Limites par adresse (connexions, messages, codes faux), décodage strict, aucun joueur n'a de droits sur les autres. Non protégé : un déluge de trafic contre la machine elle-même.
 
-Certificat (port 7778) : jamais plus gros en réponse qu'en demande ; quota par adresse, par préfixe (/24, /64) et global rechargé en continu (`CERT_*` dans `src/net/net_rules.gd`). Un paquet plus gros que ce que le jeu envoie coupe la liaison.
+Certificat (port 7778, ou 7780) : jamais plus gros en réponse qu'en demande ; quota par adresse, par préfixe (/24, /64) et global rechargé en continu (`CERT_*` dans `src/net/net_rules.gd`). Un paquet plus gros que ce que le jeu envoie coupe la liaison.
 
 **Avant la connexion, le jeu ne voit rien.** Godot 4.8 ne montre ni les poignées chiffrées ni les demandes ENet inachevées, ne permet ni d'en borner la durée ou le nombre par adresse, ni de limiter la taille d'un paquet avant son assemblage (jusqu'à 32 Mio par liaison). `refuse_new_connections` refuserait aussi les joueurs honnêtes, et la limite de débit d'ENet repose sur la bonne foi du client : ni l'un ni l'autre n'est utilisé. Quelqu'un qui insiste peut donc encore occuper la mémoire ou les places et empêcher d'entrer. La parade est le pare-feu.
 
@@ -48,9 +65,9 @@ Certificat (port 7778) : jamais plus gros en réponse qu'en demande ; quota par 
 À lancer en administrateur (à refaire au redémarrage, ou enregistrer avec `iptables-persistent`). Par adresse : débit de nouvelles liaisons, liaisons simultanées, débit de paquets. Assez large pour 8 joueurs derrière une même box.
 
 ```
-iptables -I INPUT -p udp --dport 7777:7778 -m conntrack --ctstate NEW -m hashlimit --hashlimit-mode srcip --hashlimit-above 20/second --hashlimit-burst 60 --hashlimit-name jeu-neuf -j DROP
-iptables -I INPUT -p udp --dport 7777 -m conntrack --ctstate NEW -m connlimit --connlimit-above 48 --connlimit-mask 32 -j DROP
-iptables -I INPUT -p udp --dport 7777:7778 -m hashlimit --hashlimit-mode srcip --hashlimit-above 1500/second --hashlimit-burst 3000 --hashlimit-name jeu-debit -j DROP
+iptables -I INPUT -p udp --dport 7777:7780 -m conntrack --ctstate NEW -m hashlimit --hashlimit-mode srcip --hashlimit-above 20/second --hashlimit-burst 60 --hashlimit-name jeu-neuf -j DROP
+iptables -I INPUT -p udp -m multiport --dports 7777,7779 -m conntrack --ctstate NEW -m connlimit --connlimit-above 48 --connlimit-mask 32 -j DROP
+iptables -I INPUT -p udp --dport 7777:7780 -m hashlimit --hashlimit-mode srcip --hashlimit-above 1500/second --hashlimit-burst 3000 --hashlimit-name jeu-debit -j DROP
 ```
 
 ### Pare-feu Windows
@@ -58,7 +75,7 @@ iptables -I INPUT -p udp --dport 7777:7778 -m hashlimit --hashlimit-mode srcip -
 Le pare-feu de Windows ne sait pas limiter un débit. On peut seulement bloquer une adresse gênante (PowerShell administrateur) :
 
 ```
-New-NetFirewallRule -DisplayName "Jeu : blocage" -Direction Inbound -Protocol UDP -LocalPort 7777,7778 -RemoteAddress 203.0.113.5 -Action Block
+New-NetFirewallRule -DisplayName "Jeu : blocage" -Direction Inbound -Protocol UDP -LocalPort 7777-7780 -RemoteAddress 203.0.113.5 -Action Block
 ```
 
 Pour un serveur ouvert à des inconnus : Linux, ou un hébergeur ou une box qui filtre. Aucun pare-feu local ne protège d'un trafic qui sature la connexion, ni tout à fait de quelqu'un qui a beaucoup d'adresses.

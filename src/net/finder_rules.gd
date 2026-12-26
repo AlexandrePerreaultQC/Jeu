@@ -24,6 +24,14 @@ const CODE_LENGTH := 6        ## code de groupe : 30 bits, tirés par Crypto
 const CODE_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" ## 32 signes, sans 0 O 1 I
 const BAD_JOINS := 10         ## codes faux d'une même adresse avant blocage (net_rules.BLOCK_MS)
 
+## Mise à jour du serveur par les données seules (docs/serveur.md). Coupée par « --sans-maj ».
+const AUTO_UPDATE := true
+const UPDATE_CHECK_S := 120.0    ## entre deux lectures de l'annonce
+const SUCCESSOR_TIMEOUT_S := 60.0 ## la nouvelle version doit écouter avant ; sinon abandonnée
+
+## Côté joueur : sans réponse sur un port, essayer l'autre paire (puis revenir, plus long).
+const FALLBACK_MS: Array[int] = [4000, 8000]
+
 const UPNP_RENEW_S := 18000.0 ## la box referme au bout de 6 h : redemander avant
 const STATUS_S := 300.0       ## ligne d'état dans la console
 

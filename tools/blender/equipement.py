@@ -158,22 +158,28 @@ part('jambiere_3', [paint(band([[-0.300, 0.086, 0.096, 0, 0.010], [-0.19, 0.114,
                     paint(ridge([(0, -0.27, -0.090), (0, -0.19, -0.116), (0, -0.11, -0.108)], 0.009, 0.009), bronze)])
 
 # --- Bottes : par-dessus celles du corps ---
+ANKLE = -0.335 # comme corps.py : la tige reste à la jambe, le pied tourne
+
+
 def boot(level, main, edge, top):
-    out = [paint(fuse([loft([[-0.400, 0.078, 0.088, 0, 0.010], [-0.30, 0.080, 0.088, 0, 0.012], [top, 0.104, 0.112, 0, 0.012]]),
-                       ball((0, -0.368, -0.052), (0.080, 0.056, 0.138)), ball((0, -0.380, -0.128), (0.073, 0.043, 0.072))], 280, 0.012, 2), main)]
+    out = [paint(fuse([loft([[ANKLE, 0.074, 0.082, 0, 0.009], [-0.30, 0.080, 0.088, 0, 0.012], [top, 0.104, 0.112, 0, 0.012]]),
+                       ball((0, ANKLE, 0.008), (0.076, 0.070, 0.084))], 200, 0.012, 2), main)]
     out.append(paint(band([[top - 0.045, 0.110, 0.118, 0, 0.012], [top + 0.012, 0.114, 0.122, 0, 0.012]], 16), edge))
-    out.append(paint(band([[-0.418, 0.084, 0.170, 0, -0.047], [-0.394, 0.086, 0.172, 0, -0.047]], 16), black))
+    foot = [paint(fuse([ball((0, ANKLE, 0.008), (0.076, 0.070, 0.084)), loft([[-0.400, 0.078, 0.088, 0, 0.010], [ANKLE, 0.074, 0.082, 0, 0.009]]),
+                        ball((0, -0.368, -0.052), (0.080, 0.056, 0.138)), ball((0, -0.380, -0.128), (0.073, 0.043, 0.072))], 240, 0.012, 2), main)]
+    foot.append(paint(band([[-0.418, 0.084, 0.170, 0, -0.047], [-0.394, 0.086, 0.172, 0, -0.047]], 16), black))
     if level == 1:
-        for y in (-0.25, -0.32):
+        for y in (-0.235, -0.285):
             out.append(paint(band([[y - 0.010, 0.094, 0.102, 0, 0.011], [y + 0.010, 0.095, 0.103, 0, 0.011]], 14), edge))
     else: # bout ferré
-        out.append(paint(fuse([ball((0, -0.378, -0.150), (0.070, 0.046, 0.062))], 90, 0.010, 1), edge))
-        out.append(paint(ridge([(0, -0.31, -0.090), (0, top - 0.05, -0.104)], 0.010, 0.010), edge))
+        foot.append(paint(fuse([ball((0, -0.378, -0.150), (0.070, 0.046, 0.062))], 90, 0.010, 1), edge))
+        out.append(paint(ridge([(0, -0.29, -0.088), (0, top - 0.05, -0.104)], 0.010, 0.010), edge))
     if level == 3: # plumes à la cheville
         for s in (-1, 1):
             for k in range(3):
-                out.append(paint(spike((s * 0.096, -0.31 + k * 0.032, 0.03), (s * (0.125 + 0.012 * k), -0.255 + k * 0.060, 0.165 + 0.02 * k), 0.022, 5), plume))
+                out.append(paint(spike((s * 0.096, -0.29 + k * 0.032, 0.03), (s * (0.125 + 0.012 * k), -0.235 + k * 0.060, 0.165 + 0.02 * k), 0.022, 5), plume))
     part('botte_%d' % level, out)
+    part('pied_botte_%d' % level, foot)
 
 
 boot(1, leather, dark, -0.150)

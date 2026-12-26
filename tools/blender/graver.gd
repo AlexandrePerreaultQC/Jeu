@@ -1,11 +1,12 @@
 extends SceneTree
 ## Range les modèles et textures de Blender (assets/style, ignoré par le jeu) en ressources que
 ## Godot lit sans import : assets/decor/*.res. À relancer après chaque script Python.
-## godot --headless --path . -s tools/blender/graver.gd
+## godot --headless --path . -s tools/blender/graver.gd [-- --seulement=corps,equipement]
 
 const FROM := "res://assets/style/"
 const TO := "res://assets/decor/"
 const PICTURES := "res://assets/decor/images/"
+const PHOTO_SIZE := 1024
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
 const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet"]
@@ -22,25 +23,38 @@ const TOGETHER := {
 	"tete_nue": ["tete", "cheveux"],
 	"tete_barbe": ["tete", "cheveux", "barbe"],
 }
+## Vêtements qui descendent sous la taille : le bas (« …_bas ») suit le bassin, le haut le buste.
+## Les capes et les sacs, plus loin derrière que « back », restent d'une pièce.
+const WAIST := {"pieces": ["armure_", "tenue_"], "height": 0.915, "back": 0.25}
 ## Pièces du buste : le motif de la tenue s'y dessine (vert des sommets).
 const PATTERNED := ["buste", "pelerine"]
 const LOD_ANGLES := Vector2(60.0, 25.0) ## réunion et coupure des normales, en degrés
 
 
+var _only: PackedStringArray = [] ## vide : tout
+
+
 func _initialize() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seulement="):
+			_only = arg.get_slice("=", 1).split(",")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(PICTURES))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TO + "corps"))
 	for file: String in DirAccess.get_files_at(ProjectSettings.globalize_path(FROM)):
-		if file.ends_with(".png"):
+		if file.ends_with(".png") and _wanted(file.get_basename()):
 			_texture(file.get_basename())
 	# Seuls les scripts relancés sont rangés : les autres ressources restent telles quelles.
 	for model: String in MODELS:
-		if FileAccess.file_exists(FROM + model + ".glb"):
+		if FileAccess.file_exists(FROM + model + ".glb") and _wanted(model):
 			_model(model)
 	for model: String in DRESSED:
-		if FileAccess.file_exists(FROM + model + ".glb"):
+		if FileAccess.file_exists(FROM + model + ".glb") and _wanted(model):
 			_dressed(model)
 	quit()
+
+
+func _wanted(name: String) -> bool:
+	return _only.is_empty() or name in _only
 
 
 func _texture(name: String) -> void:
@@ -48,7 +62,11 @@ func _texture(name: String) -> void:
 	image.generate_mipmaps()
 	var texture := PortableCompressedTexture2D.new()
 	texture.keep_compressed_buffer = true # sans quoi rien n'est écrit dans le fichier
-	texture.create_from_image(image, PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
+	# Les grandes photos (photos.py) restent compressées dans la carte graphique : quatre fois
+	# moins de mémoire et de disque. Les images peintes, plus petites, gardent chaque pixel.
+	var photo := image.get_width() >= PHOTO_SIZE
+	texture.create_from_image(image, PortableCompressedTexture2D.COMPRESSION_MODE_S3TC if photo \
+			else PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
 	print(name, " ", image.get_size(), " ", error_string(ResourceSaver.save(texture, PICTURES + name + ".res", ResourceSaver.FLAG_COMPRESS)))
 
 
@@ -95,29 +113,42 @@ func _dressed(name: String) -> void:
 			wanted[piece] = [piece]
 	wanted.merge({"tete": ["tete"]} if name == "corps" else {})
 	for file: String in wanted:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var tris := 0
+		var split: bool = WAIST.pieces.any(func(start: String) -> bool: return file.begins_with(start))
+		var tools: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()] # haut, bas
+		var corners := [0, 0]
+		for st in tools:
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for piece: String in wanted[file]:
 			var mesh: Mesh = pieces[piece].mesh
 			for k in mesh.get_surface_count():
 				var arrays := mesh.surface_get_arrays(k)
 				var zone := _zone(mesh.surface_get_material(k))
 				var color := Color(zone / 8.0, 1.0 if piece in PATTERNED else 0.0, 0.0)
-				for i: int in arrays[Mesh.ARRAY_INDEX]:
-					st.set_color(color)
-					st.set_normal(arrays[Mesh.ARRAY_NORMAL][i])
-					st.set_uv(arrays[Mesh.ARRAY_TEX_UV][i])
-					st.add_vertex(arrays[Mesh.ARRAY_VERTEX][i])
-					tris += 1
-		st.index()
-		var light := ImporterMesh.new()
-		light.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, null, name)
-		light.generate_lods(LOD_ANGLES.x, LOD_ANGLES.y, [])
-		@warning_ignore("integer_division")
-		print(file, " ", tris / 3, ", formes allégées : ", light.get_surface_lod_count(0), " ",
-				error_string(ResourceSaver.save(light.get_mesh(), TO + "corps/" + file + ".res", ResourceSaver.FLAG_COMPRESS)))
+				var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+				var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				for t in range(0, index.size(), 3):
+					var middle := (at[index[t]] + at[index[t + 1]] + at[index[t + 2]]) / 3.0
+					var low := int(split and middle.y < float(WAIST.height) and middle.z < float(WAIST.back))
+					for i in index.slice(t, t + 3):
+						tools[low].set_color(color)
+						tools[low].set_normal(arrays[Mesh.ARRAY_NORMAL][i])
+						tools[low].set_uv(arrays[Mesh.ARRAY_TEX_UV][i])
+						tools[low].add_vertex(at[i])
+					corners[low] += 3
+		for low in 2:
+			if corners[low] > 0:
+				_save(tools[low], file + ("_bas" if low == 1 else ""), corners[low], name)
 	scene.free()
+
+
+func _save(st: SurfaceTool, file: String, corners: int, material: String) -> void:
+	st.index()
+	var light := ImporterMesh.new()
+	light.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, null, material)
+	light.generate_lods(LOD_ANGLES.x, LOD_ANGLES.y, [])
+	@warning_ignore("integer_division")
+	print(file, " ", corners / 3, ", formes allégées : ", light.get_surface_lod_count(0), " ",
+			error_string(ResourceSaver.save(light.get_mesh(), TO + "corps/" + file + ".res", ResourceSaver.FLAG_COMPRESS)))
 
 
 func _zone(material: Material) -> int:

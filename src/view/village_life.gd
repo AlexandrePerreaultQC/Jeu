@@ -21,6 +21,9 @@ void fragment() {
 }
 """
 
+const FOOT_HASH := 32.0     ## côté des cases où l'on range les bâtiments
+const FOOT_REACH := 30.0    ## au-delà, un bâtiment ne gêne pas
+
 var yards := PackedVector2Array()  ## places des basses-cours
 var lines: Array[Vector3] = []     ## (x, z, angle) des cordes à linge
 var animals: Array[Dictionary] = [] ## {node, dog, home, at, goal, wait}
@@ -28,7 +31,7 @@ var animals: Array[Dictionary] = [] ## {node, dog, home, at, goal, wait}
 var _data: IslandData
 var _client: RefCounted
 var _player: Node3D
-var _footprints: Array[Dictionary] = []
+var _footprints := {} ## case (FOOT_HASH) -> Array des bâtiments qui peuvent la toucher
 var _obstacles := Obstacles.new()
 var _rng := RandomNumberGenerator.new()
 var _walk := RandomNumberGenerator.new()
@@ -43,8 +46,11 @@ func setup(data: IslandData, client: RefCounted, player: Node3D, display: Dictio
 	_rng.seed = hash([data.seed_value, "cours"])
 	for b in data.buildings:
 		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
-		_footprints.append({"at": Vector2(b.pos.x, b.pos.z), "inv": xf.affine_inverse(),
-				"half": Vector2(b.size.x, b.size.z) * 0.5})
+		var foot := {"at": Vector2(b.pos.x, b.pos.z), "inv": xf.affine_inverse(),
+				"half": Vector2(b.size.x, b.size.z) * 0.5}
+		for cx in range(floori((b.pos.x - FOOT_REACH) / FOOT_HASH), floori((b.pos.x + FOOT_REACH) / FOOT_HASH) + 1):
+			for cz in range(floori((b.pos.z - FOOT_REACH) / FOOT_HASH), floori((b.pos.z + FOOT_REACH) / FOOT_HASH) + 1):
+				_footprints.get_or_add(Vector2i(cx, cz), []).append(foot)
 	# Les places sont tirées même si le profil ne les dessine pas.
 	for index in data.villages.size():
 		var houses := data.buildings.filter(func(b: Dictionary) -> bool: return b.get("village", -1) == index)
@@ -95,8 +101,8 @@ func _near(yard: Vector2) -> Vector2:
 
 
 func _free(p: Vector2, clear: float) -> bool:
-	for f in _footprints:
-		if p.distance_squared_to(f.at) > 900.0:
+	for f: Dictionary in _footprints.get(Vector2i((p / FOOT_HASH).floor()), []):
+		if p.distance_squared_to(f.at) > FOOT_REACH * FOOT_REACH:
 			continue
 		var local: Vector3 = f.inv * Vector3(p.x, 0.0, p.y)
 		if absf(local.x) < f.half.x + clear and absf(local.z) < f.half.y + clear:

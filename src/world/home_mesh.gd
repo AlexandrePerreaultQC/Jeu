@@ -14,8 +14,8 @@ const DecorMesh := preload("res://src/world/decor_mesh.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 
 const FLOOR := BuildingPlan.FLOOR
-const STONE := Color(0.66, 0.63, 0.58)
-const STONE_DARK := Color(0.50, 0.47, 0.45)
+const STONE := Color(0.66, 0.63, 0.58, Surface.STONE)
+const STONE_DARK := Color(0.50, 0.47, 0.45, Surface.STONE)
 const WOOD := Color(0.45, 0.29, 0.16)
 const WOOD_DARK := Color(0.29, 0.18, 0.10)
 const PLANK := Color(0.55, 0.39, 0.24)
@@ -43,8 +43,8 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		return
 	var wall: Color = (style.wall_colors[0] as Color).lerp(style.wall_colors[1], tint)
 	var roof: Color = (style.roof_colors[0] as Color).lerp(style.roof_colors[1], tint)
-	wall = FacadeMesh.shade(wall, tint)
-	roof = FacadeMesh.shade(roof, 1.0 - tint)
+	wall = Color(FacadeMesh.shade(wall, tint), Surface.FACADES.get(style.get("facade", ""), Surface.PLASTER))
+	roof = Color(FacadeMesh.shade(roof, 1.0 - tint), Surface.COVERS.get(style.get("cover", ""), Surface.PLANKS))
 	var trim: Color = style.trim
 	# « detail » : le menu dessin (sans ombre, caché au loin). Tout ce qui ne se voit que de près
 	# y va ; l'intérieur va dans « inner » : les grandes maisons ne coûtent presque rien de plus au loin.
@@ -318,7 +318,7 @@ static func _wear(mb: MeshBuilder, xf: Transform3D, plan: Dictionary,
 
 
 ## Décor d'un lieu (PlaceCatalog.PROPS), dessiné à l'intérieur de sa boîte de collision.
-const GATE_STONE := Color(0.52, 0.50, 0.49)
+const GATE_STONE := Color(0.52, 0.50, 0.49, Surface.STONE)
 const GATE_DARK := Color(0.36, 0.34, 0.34)
 const GATE_ROOF := Color(0.30, 0.24, 0.30)
 const GATE_WOOD := Color(0.45, 0.29, 0.16)

@@ -65,6 +65,7 @@ const CRUMB_STEP := 2.0       ## écart entre deux repères de la trace du meneu
 const CRUMB_STEP_INDOORS := 0.6
 const CRUMBS := 250           ## longueur de la trace gardée
 const CRUMB_LOOK := 8         ## repères examinés en avant, à chaque réflexion
+const CRUMB_HERE := 4.0       ## repère à portée de main : le dernier posé l'emporte
 const CRUMB_LOST := 30.0      ## trace plus loin : on cherche un chemin droit au meneur
 const PASS_WIDE := 1.8      ## écart pour contourner un coéquipier qui barre la route
 const HOP := 30.0             ## bond vers le meneur quand aucun chemin court n'y mène
@@ -473,11 +474,16 @@ func _catch_up(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, tar
 	# Bloqué il y a un instant : on laisse faire le détour de bot_brain.
 	if sim.time < brain.detour_until():
 		return
+	# Le repère le plus récent tout près : le plus proche faisait tourner sans fin quand la
+	# trace repasse sur elle-même (on revenait à son ancien passage, puis au nouveau).
 	var nearest := -1
 	var best := INF
 	for k in _crumbs.size():
 		var d := pos.distance_squared_to(_crumbs[k])
-		if d <= best:
+		if d < CRUMB_HERE * CRUMB_HERE and nav.straight_clear(pos, _crumbs[k]):
+			best = CRUMB_HERE * CRUMB_HERE
+			nearest = k
+		elif d <= best and (d >= CRUMB_HERE * CRUMB_HERE or best > CRUMB_HERE * CRUMB_HERE):
 			best = d
 			nearest = k
 	if nearest >= 0 and best < CRUMB_LOST * CRUMB_LOST:

@@ -1,8 +1,10 @@
 extends RefCounted
-## La partie suivante, préparée dans un fil pendant l'écran de fin : au moment de relancer,
+## La partie suivante, préparée dans un fil pendant l'écran de départ ou de fin : au moment de lancer,
 ## l'île, sa carte et la partie sont souvent déjà prêtes. Une seule d'avance.
 
 var _thread: Thread
+var _stop := []             ## rempli dès que le fil n'est plus attendu
+var _leaving: Array[Thread] = [] ## abandonnés, encore en train de finir
 var _key := [] ## ce dont la partie préparée dépend (mode, couronne)
 
 
@@ -11,11 +13,14 @@ func pending() -> bool:
 
 
 ## build : rend {data, map, server}. Sans effet si une partie est déjà en préparation.
-func prepare(key: Array, build: Callable) -> void:
+## stop : liste que « build » consulte ; dès qu'elle n'est plus vide, il s'arrête.
+func prepare(key: Array, build: Callable, stop := []) -> void:
+	_reap()
 	if _thread == null:
 		_key = key
+		_stop = stop
 		_thread = Thread.new()
-		_thread.start(build)
+		_thread.start(build, Thread.PRIORITY_LOW) # l'écran montré reste fluide
 
 
 ## Le fil à attendre pour lancer la partie, null si rien n'a été préparé. Si la clé a changé,
@@ -30,8 +35,25 @@ func take(key: Array, rehost: Callable) -> Thread:
 	return again
 
 
-## Abandonne la préparation. Attend la fin du fil.
+## Abandonne la préparation, sans attendre.
 func discard() -> void:
 	if _thread != null:
-		_thread.wait_to_finish()
+		_stop.append(true)
+		_leaving.append(_thread)
 		_thread = null
+	_reap()
+
+
+## En quittant le jeu : abandonne et attend la fin des fils.
+func close() -> void:
+	discard()
+	for old in _leaving:
+		old.wait_to_finish()
+	_leaving.clear()
+
+
+func _reap() -> void:
+	for old: Thread in _leaving.duplicate():
+		if not old.is_alive():
+			old.wait_to_finish()
+			_leaving.erase(old)

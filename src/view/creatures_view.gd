@@ -19,6 +19,7 @@ const GRACE := 0.25 ## avant de retirer un disparu : le message de mort peut sui
 var _client: MatchClient
 var _views := {}    ## numéro -> AnimalView ou ResidentView
 var _missing := {}  ## numéro -> secondes d'absence
+var _applied := {}  ## numéro -> dernier état montré
 
 
 func setup(client: MatchClient) -> void:
@@ -53,6 +54,16 @@ func look_toward(id: int, point: Vector3) -> void:
 		view.look_toward(point)
 
 
+## La vue d'une sorte de créature, encore vide (setup).
+static func make(kind: String) -> Node3D:
+	var entry: Dictionary = Catalog.KINDS[kind]
+	return CartView.new() if entry.has("cart") \
+			else BossView.new() if entry.has("figure") \
+			else VIEWS[entry.view].new() if entry.has("view") \
+			else ResidentView.new() if Catalog.is_resident(kind) \
+			else CaveBeastView.new() if AnimalView.SHAPES[kind].has("form") else AnimalView.new()
+
+
 func _drop(id: int) -> void:
 	if _views.has(id):
 		_views[id].queue_free()
@@ -80,14 +91,12 @@ func _process(delta: float) -> void:
 			_drop(id) # la monture du joueur est dessinée avec lui
 			continue
 		if _views.has(id):
-			_views[id].apply(info)
-			_coat(id, info)
+			if not is_same(info, _applied.get(id)): # le même instantané sert à plusieurs images
+				_views[id].apply(info)
+				_applied[id] = info
+				_coat(id, info)
 			continue
-		var view: Node3D = CartView.new() if Catalog.KINDS[info.kind].has("cart") \
-				else BossView.new() if Catalog.KINDS[info.kind].has("figure") \
-				else VIEWS[Catalog.KINDS[info.kind].view].new() if Catalog.KINDS[info.kind].has("view") \
-				else ResidentView.new() if Catalog.is_resident(info.kind) \
-				else CaveBeastView.new() if AnimalView.SHAPES[info.kind].has("form") else AnimalView.new()
+		var view := make(info.kind)
 		view.delay = _client.view_delay
 		add_child(view)
 		view.setup(info)

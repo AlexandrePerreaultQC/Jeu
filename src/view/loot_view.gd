@@ -67,16 +67,21 @@ func setup(info: Dictionary) -> void:
 				body.position.y = -0.2
 			body.scale = Vector3.ONE * 1.15
 		"armor":
-			body = _instance(Body.armor("torso", amount))
-			body.material_override = Body.paint({}, "uni", true)
+			body = Node3D.new()
+			for part: String in ["torso", "waist"]:
+				if Body.armor(part, amount) != null:
+					var plate := _instance(Body.armor(part, amount))
+					plate.material_override = Body.paint({}, "uni", true)
+					body.add_child(plate)
 			body.position.y = -1.15 # la pièce est à hauteur d'épaules
 		"boots":
 			body = Node3D.new()
 			for side: float in [-1.0, 1.0]:
-				var boot := _instance(Body.boot(amount))
-				boot.material_override = Body.paint({}, "uni", true)
-				boot.position = Vector3(side * 0.15, 0.28, 0.04)
-				body.add_child(boot)
+				for foot: bool in [false, true]:
+					var boot := _instance(Body.boot(amount, foot))
+					boot.material_override = Body.paint({}, "uni", true)
+					boot.position = Vector3(side * 0.15, 0.28, 0.04)
+					body.add_child(boot)
 			body.scale = Vector3.ONE * 1.6
 		"bandage":
 			body = _instance(_bandage_mesh())
@@ -191,6 +196,15 @@ static func _painted(piece: String, strings: MeshBuilder = null, picture := "") 
 	return mesh
 
 
+## Demi-épaisseurs d'une flèche (m) : hampe, carreau, pointe, empennage (et sa tranche).
+const ARROW_SHAFT := 0.008
+const BOLT_SHAFT := 0.013
+const ARROW_HEAD := 0.022
+const ARROW_HEAD_LENGTH := 0.085
+const ARROW_FLETCH := 0.038
+const ARROW_FLETCH_EDGE := 0.003
+
+
 ## Flèche ou carreau, pointe vers -Z, centre à l'origine.
 static func arrow_mesh(weapon: String) -> ArrayMesh:
 	var bolt := weapon == "crossbow"
@@ -199,16 +213,16 @@ static func arrow_mesh(weapon: String) -> ArrayMesh:
 		return _cache[key]
 	var mb := MeshBuilder.new()
 	var half := 0.28 if bolt else 0.45
-	_arrow(mb, Transform3D.IDENTITY, half, 0.028 if bolt else 0.018, IRON if bolt else WOOD)
+	_arrow(mb, Transform3D.IDENTITY, half, BOLT_SHAFT if bolt else ARROW_SHAFT, IRON if bolt else WOOD)
 	_cache[key] = mb.mesh(material())
 	return _cache[key]
 
 
 static func _arrow(mb: MeshBuilder, xf: Transform3D, half: float, thick: float, shaft: Color) -> void:
 	mb.box(xf, Vector3(-thick, -thick, -half), Vector3(thick, thick, half), shaft)
-	mb.box(xf, Vector3(-0.05, -0.05, -half - 0.12), Vector3(0.05, 0.05, -half), STEEL)
-	mb.box(xf, Vector3(-0.07, -0.008, half - 0.16), Vector3(0.07, 0.008, half), WHITE)
-	mb.box(xf, Vector3(-0.008, -0.07, half - 0.16), Vector3(0.008, 0.07, half), RED)
+	mb.box(xf, Vector3(-ARROW_HEAD, -ARROW_HEAD, -half - ARROW_HEAD_LENGTH), Vector3(ARROW_HEAD, ARROW_HEAD, -half), STEEL)
+	mb.box(xf, Vector3(-ARROW_FLETCH, -ARROW_FLETCH_EDGE, half - 0.14), Vector3(ARROW_FLETCH, ARROW_FLETCH_EDGE, half), WHITE)
+	mb.box(xf, Vector3(-ARROW_FLETCH_EDGE, -ARROW_FLETCH, half - 0.14), Vector3(ARROW_FLETCH_EDGE, ARROW_FLETCH, half), RED)
 
 
 ## Barre carrée entre deux points.
@@ -290,7 +304,7 @@ static func _arrows_mesh() -> ArrayMesh:
 	var upright := Basis(Vector3.RIGHT, PI * 0.5)
 	for k in 5:
 		var off := Vector3((k - 2) * 0.09, 0.0, 0.06 if k % 2 == 0 else -0.06)
-		_arrow(mb, Transform3D(upright, off), 0.4, 0.018, WOOD)
+		_arrow(mb, Transform3D(upright, off), 0.4, ARROW_SHAFT, WOOD)
 	mb.box(Transform3D.IDENTITY, Vector3(-0.23, -0.07, -0.11), Vector3(0.23, 0.07, 0.11), LEATHER)
 	_cache["arrows"] = mb.mesh(material())
 	return _cache["arrows"]

@@ -109,6 +109,10 @@ func kick(id: int) -> void:
 	_peer.disconnect_peer(id, true)
 
 
+func _excuse_stall(seconds: float) -> void:
+	server.sim.excuse_stall(seconds)
+
+
 ## now : horloge en millisecondes (les tests peuvent l'imposer).
 func poll(now := -1) -> void:
 	if _peer == null:
@@ -117,7 +121,7 @@ func poll(now := -1) -> void:
 	# Le serveur a gelé : les joueurs ont continué d'avancer pendant ce temps.
 	var lost := (at - _now) / 1000.0 - Rules.TICK * NetRules.MAX_TICKS
 	if server != null and lost > 0.0:
-		server.sim.excuse_stall(lost)
+		_excuse_stall(lost)
 	_now = at
 	if _beacon != null:
 		_beacon.poll(_now)

@@ -640,17 +640,9 @@ func _hands() -> void:
 				if who == 1:
 					target = _view._fighters[2]
 				var id := 1 if who == 0 else 2
-				var stride := 1.0 if state.ends_with("course") else 0.7
-				if state == "marche_arriere":
-					stride = -0.7
-				if moving:
-					if who == 0:
-						_player._arms[1].rotation.x = stride * 0.8
-						_player._arms[0].rotation.x = -stride * 0.8
-						_player._legs[1].rotation.x = -stride
-						_player._legs[0].rotation.x = stride
-					else:
-						target._phase = -signf(stride) * PI * 0.5 - (4.0 + speed * 1.1) / 30.0
+				if moving: # les jambes au plus écarté
+					var motion: RefCounted = _player.motion if who == 0 else target._motion
+					motion.phase = 0.97
 					await _frames(1)
 				elif state == "elan" or state == "impact":
 					var windup: float = Rules.WEAPONS[weapon].windup

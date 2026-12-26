@@ -49,7 +49,7 @@ La Lame du seigneur (42 dégâts, 2,8 m, un coup toutes les 0,8 s) est la meille
 - Roulade ou garde possibles (refusées faute de souffle, elles la laissent), vacillement ou coup reçu de 15 dégâts ou plus l'annulent, sans rendre le coût. Un coup lancé sans charge garde les règles d'avant. L'arc et l'arbalète ne changent pas.
 - Le serveur mesure la durée d'après `move.attack` ; aucun message n'annonce une charge. Chiffres : `Rules.CHARGE`. Réseau : `charge` (secondes, -1 sinon) dans `snap.me` et `snap.fighters[]`, événements `release` et `charge_cancel` (protocole 12).
 - Bots : 5 à 15 % des coups (le double contre une cible en garde ou sans défense), tenus 0,5 à 1,1 s ; Face à une charge visible, ils gardent, reculent ou frappent pour l'interrompre (`ANSWER_*`, selon leur adresse), ou rien ; hors garde tenue, ils rejugent leur défense au relâchement.
-- Gestes de coup par arme : `strike` dans `WEAPONS`, poses dans `STRIKES` (`combat_anim.gd`), traînée calculée sur le chemin de la pointe.
+- Gestes de coup par arme : `strike` dans `WEAPONS`, poses dans `STRIKES` (`src/view/gestures.gd`, voir `docs/animations.md`), traînée calculée sur le chemin de la pointe.
 
 ### Bouclier et garde
 
@@ -280,6 +280,8 @@ Toujours en code, sur les silhouettes actuelles, pour le joueur comme pour les a
 - La caméra ne tourne jamais avec la roulade.
 
 ## 5. Bots (développeur-créatures)
+
+**Ruses** (`src/bots/tactics.gd`, tempéraments dans `tempers.gd` : `bold`, `sly`, `careful`) : un bot fuit vers une cachette ou derrière un mur, s'y soigne et s'y fait oublier ; rompt à un contre plusieurs ou sous les flèches ; guette parfois dans un buisson puis bondit ; prend par le dos ou en zigzag ; en équipe, encercle, vient aider et attend les siens. Frappé deux fois en fuyant, il fait face. Au plus une recherche d'abri par tic. Comparer avec et sans : `godot --headless --path . -s tools/bench_bots.gd -- --matches=6`.
 
 Chaque bot reçoit à sa création, avec `sim.rng`, un niveau `_skill` entre 0 et 1, qui place ses chances dans les fourchettes ci-dessous. Il est sans rapport avec les habitants de l'île.
 

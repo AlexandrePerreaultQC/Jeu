@@ -1,7 +1,8 @@
 extends Node3D
 ## Petits objets du sol (cailloux, coquillages, touffes, fleurs) autour du joueur, pour
 ## donner de l'échelle. Affichage seul : faits au fil de la marche, sans collision. Le même
-## morceau d'île donne toujours les mêmes objets. Réglages : ground_style.gd.
+## morceau d'île donne toujours les mêmes objets. Chaque morceau est calculé sur un autre cœur
+## (_compute) : il prendrait à lui seul presque toute une image. Réglages : ground_style.gd.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
@@ -9,6 +10,8 @@ const Style := preload("res://src/world/ground_style.gd")
 const Decor := preload("res://src/view/decor.gd")
 
 const MOVE_STEP := 6.0 ## mètres marchés avant de chercher les morceaux à faire
+const NO_TASK := -1
+const FLOATS := 16      ## par touffe dans MultiMesh.buffer : placement (12) et couleur (4)
 
 var _data: IslandData
 var _material: Material
@@ -18,6 +21,9 @@ var _lawn: ArrayMesh         ## une touffe d'herbe rase, ou null
 var _chunks := {}            ## Vector2i -> Node3D, ou null s'il n'y a rien
 var _wanted: Array[Vector2i] = []
 var _last := Vector3.INF
+var _task := NO_TASK
+var _key := Vector2i.ZERO    ## le morceau en calcul
+var _made := {}              ## son résultat : {origin, mb, lawn}
 
 
 ## lawn : matière de l'herbe rase ; null, il n'y en a pas.
@@ -30,14 +36,34 @@ func setup(data: IslandData, material: Material, ground_at: Callable, extras := 
 	_lawn = Decor.model("herbe", {"herbe": lawn}) if lawn != null else null
 
 
-## À chaque image ; un seul morceau est fait à la fois, pour éviter les à-coups.
+func _exit_tree() -> void:
+	_settle()
+
+
+## Reste-t-il des morceaux à faire ou à montrer ?
+func pending() -> bool:
+	return _task != NO_TASK or not _wanted.is_empty()
+
+
+## À chaque image ; un seul morceau est fait à la fois.
 func update(viewer: Vector3) -> void:
 	if viewer.distance_squared_to(_last) > MOVE_STEP * MOVE_STEP:
 		_last = viewer
 		_plan(Vector2(viewer.x, viewer.z))
+	if _task != NO_TASK:
+		if not WorkerThreadPool.is_task_completed(_task):
+			return
+		_settle()
+		_chunks[_key] = _show(_made)
 	if not _wanted.is_empty():
-		var key: Vector2i = _wanted.pop_back()
-		_chunks[key] = _make(key)
+		_key = _wanted.pop_back()
+		_task = WorkerThreadPool.add_task(_compute.bind(_key), false, "sol")
+
+
+func _settle() -> void:
+	if _task != NO_TASK:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = NO_TASK
 
 
 ## Les morceaux à portée, les plus proches en fin de liste ; les lointains sont retirés.
@@ -50,7 +76,8 @@ func _plan(at: Vector2) -> void:
 	for dz in range(-span, span + 1):
 		for dx in range(-span, span + 1):
 			var key := centre + Vector2i(dx, dz)
-			if not _chunks.has(key) and _centre(key).distance_to(at) < Style.DETAIL_RANGE + half:
+			if not _chunks.has(key) and not (_task != NO_TASK and key == _key) \
+					and _centre(key).distance_to(at) < Style.DETAIL_RANGE + half:
 				_wanted.append(key)
 	_wanted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 			return _centre(a).distance_squared_to(at) > _centre(b).distance_squared_to(at))
@@ -65,7 +92,8 @@ static func _centre(key: Vector2i) -> Vector2:
 	return (Vector2(key) + Vector2(0.5, 0.5)) * Style.DETAIL_CHUNK
 
 
-func _make(key: Vector2i) -> Node3D:
+## Exécuté dans le fil de calcul : ne lit que l'île, ne touche pas à la scène.
+func _compute(key: Vector2i) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(_data.seed_value, key.x, key.y))
 	var side := Style.DETAIL_CHUNK
@@ -83,7 +111,16 @@ func _make(key: Vector2i) -> Node3D:
 				if entry.has("cluster"):
 					p += Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(entry.spread)
 				_place(mb, entry, p, origin, rng)
-	var lawn := _sow(corner, origin, rng) if _lawn != null else null
+	_made = {"origin": origin, "mb": mb,
+			"lawn": _sow(corner, origin, rng) if _lawn != null else PackedFloat32Array()}
+
+
+## Le morceau calculé, dans la scène ; null s'il est vide.
+func _show(made: Dictionary) -> Node3D:
+	var side := Style.DETAIL_CHUNK
+	var mb: MeshBuilder = made.mb
+	var origin: Vector3 = made.origin
+	var lawn := _lawn_node(made.lawn)
 	if mb.is_empty():
 		if lawn != null:
 			lawn.position = origin
@@ -100,11 +137,10 @@ func _make(key: Vector2i) -> Node3D:
 	return node
 
 
-## L'herbe rase d'un morceau, null s'il n'y pousse rien.
-func _sow(corner: Vector2, origin: Vector3, rng: RandomNumberGenerator) -> MultiMeshInstance3D:
+## L'herbe rase d'un morceau, au format de MultiMesh.buffer.
+func _sow(corner: Vector2, origin: Vector3, rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var side := Style.DETAIL_CHUNK
-	var spots: Array[Transform3D] = []
-	var tints: Array[Color] = []
+	var out := PackedFloat32Array()
 	var grounds := {} # case -> couleur : une vingtaine de touffes par case
 	var step := sqrt(float(Style.LAWN.every))
 	var count := int(side / step)
@@ -122,23 +158,27 @@ func _sow(corner: Vector2, origin: Vector3, rng: RandomNumberGenerator) -> Multi
 			var ground: Color = grounds[i]
 			if ground.a != Style.KIND_GRASS:
 				continue
-			spots.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size),
-					Vector3(p.x, _data.height_at(p.x, p.y), p.y) - origin))
-			tints.append(Color(ground.r, ground.g, ground.b))
-	if spots.is_empty():
+			var b := Basis(Vector3.UP, turn).scaled(Vector3.ONE * size)
+			var at := Vector3(p.x, _data.height_at(p.x, p.y), p.y) - origin
+			out.append_array([b.x.x, b.y.x, b.z.x, at.x, b.x.y, b.y.y, b.z.y, at.y,
+					b.x.z, b.y.z, b.z.z, at.z, ground.r, ground.g, ground.b, 1.0])
+	return out
+
+
+func _lawn_node(tufts: PackedFloat32Array) -> MultiMeshInstance3D:
+	if tufts.is_empty():
 		return null
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = true
 	multi.mesh = _lawn
-	multi.instance_count = spots.size()
-	for k in spots.size():
-		multi.set_instance_transform(k, spots[k])
-		multi.set_instance_color(k, tints[k])
+	@warning_ignore("integer_division")
+	multi.instance_count = tufts.size() / FLOATS
+	multi.buffer = tufts
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = multi
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.visibility_range_end = float(Style.LAWN.range) + side * 0.75
+	node.visibility_range_end = float(Style.LAWN.range) + Style.DETAIL_CHUNK * 0.75
 	return node
 
 
