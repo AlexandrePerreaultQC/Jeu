@@ -182,10 +182,10 @@ func _show_fighter(id: int, pos: Vector3, key: String, sprint: bool, cast: bool,
 func _ghost(pos: Vector3, color: Color) -> void:
 	var node := MeshInstance3D.new()
 	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.26
-	mesh.height = 1.5
+	mesh.radius = 0.2
+	mesh.height = 1.3
 	node.mesh = mesh
-	node.material_override = _material(Color(color, 0.35), 1.0)
+	node.material_override = _material(Color(color, 0.18), 1.0)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = pos + Vector3.UP * 0.85
 	add_child(node)

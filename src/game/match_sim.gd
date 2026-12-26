@@ -789,7 +789,7 @@ func _move(f: Fighter, dt: float) -> void:
 	f.running = fighter and sprint and f.mount == null and f.roll_left <= 0.0 \
 			and (moved.length_squared() > 0.000001
 					or (f.human and i.move_dir.length_squared() > 0.01)) \
-			and _faster_than_walk(f) and not _swims(f) and f.sprint_left <= 0.0
+			and _faster_than_walk(f) and not _swims(f)
 	if f.heal_left > 0.0 and f.roll_left <= 0.0:
 		f.heal_drift = maxf(f.heal_drift + moved.length()
 				- Rules.walk_speed(f.boots) * Rules.HEAL_PACE * dt, 0.0)
