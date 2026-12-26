@@ -25,52 +25,75 @@ const COURT_BLEND := 12.0 ## largeur de son raccord au terrain
 const TRIES := 400       ## sommets essayés, du plus haut au plus bas
 const SPACING := 24.0    ## écart entre deux sommets essayés
 const HIGH := 0.45       ## on ne cherche qu'au-dessus de cette part du plus haut relief
-const BUILDS := 4        ## montagnes bâties puis défaites, au plus, avant de renoncer
+const BUILDS := 8        ## montagnes bâties puis défaites, au plus, avant de renoncer
+const PER_SUMMIT := 2    ## corniches essayées par sommet, de la plus courte à la plus longue
 const GATE_DEPTH := 7.0  ## épaisseur de la bande fermée par la porte
 const GATE_BACK := 1.0   ## elle finit à cette distance du pied du sentier
 const TURN_MAX := 5.3    ## la corniche fait moins d'un tour (radians)
 const MOVED := 0.5       ## le sol a bougé d'autant : la végétation n'y reste pas
 const START_SLACK := 0.05 ## le départ de la corniche déborde d'autant (radians)
+const SPARE_DEFAULT := 10.0 ## taille prêtée à un bâtiment qui n'en dit rien (m)
+const SPARE_MARGIN := 8.0 ## autour d'un bâtiment, porte comprise, le sol ne bouge pas
+const SPARE_ROAD := 4.0   ## ni à cette distance d'une route
+const SPARE_MOVED := 0.05
 const ON_PATH := 3.0     ## à moins de cela au-dessus ou au-dessous du sentier, on y est
 
 
 ## walk : IslandData.walk_field() de l'île telle qu'elle est, avant la montagne (le pied du
-## sentier doit s'y rejoindre).
-static func place(d: IslandData, walk: PackedInt32Array) -> void:
+## sentier doit s'y rejoindre). Rend vrai si le relief a changé : les chemins sont à refaire.
+static func place(d: IslandData, walk: PackedInt32Array) -> bool:
 	var top := 0.0
 	for h in d.heights:
 		top = maxf(top, h)
 	var y := top + Catalog.SUMMIT_RISE
 	var built := 0
 	for spot in _summits(d, top):
-		var best := {}
+		var ways: Array[Dictionary] = []
 		for k in Catalog.DIRECTIONS * 2:
 			@warning_ignore("integer_division")
 			var way := _trace(d, spot, (k / 2) * TAU / Catalog.DIRECTIONS, 1.0 if k % 2 == 0 else -1.0, y, walk)
-			if not way.is_empty() and (best.is_empty() or way.foot < best.foot):
-				best = way
-		if best.is_empty():
-			continue
-		# On bâtit, puis on vérifie qu'on vient bien à pied jusqu'au pied du sentier (au-delà,
-		# la corniche est praticable par construction) ; sinon on défait.
-		var before := [d.heights.duplicate(), d.blocked.duplicate(), d.trees, d.bushes, d.grass]
-		_shape(d, best)
-		_clear(d, best, before[0])
-		built += 1
-		var low := point(best, float(best.foot) - 2.0, 0.0)
-		var after := d.walk_field()
-		if after[d.index_at(low.x, low.y)] < 0 or after[d.index_at(best.court.x, best.court.y)] < 0:
+			if not way.is_empty():
+				ways.append(way)
+		ways.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.foot < b.foot)
+		# On bâtit, puis on vérifie que rien de bâti n'a bougé et qu'on vient bien à pied
+		# jusqu'au pied du sentier (au-delà, la corniche est praticable par construction) ;
+		# sinon on défait et on essaie la corniche suivante.
+		for best: Dictionary in ways.slice(0, PER_SUMMIT):
+			var before := [d.heights.duplicate(), d.blocked.duplicate(), d.trees, d.bushes, d.grass]
+			_shape(d, best)
+			_clear(d, best, before[0])
+			built += 1
+			var low := point(best, float(best.foot) - 2.0, 0.0)
+			var after := d.walk_field() if _spares(d, before[0]) else PackedInt32Array()
+			if not after.is_empty() and after[d.index_at(low.x, low.y)] >= 0 \
+					and after[d.index_at(best.court.x, best.court.y)] >= 0:
+				d.dragon = best
+				_furnish(d, best)
+				return true
 			d.heights = before[0]
 			d.blocked = before[1]
 			d.trees = before[2]
 			d.bushes = before[3]
 			d.grass = before[4]
 			if built >= BUILDS:
-				return
-			continue
-		d.dragon = best
-		_furnish(d, best)
-		return
+				return false
+	return false
+
+
+## Le relief n'a bougé ni sous un bâtiment ou devant sa porte, ni sur une route.
+static func _spares(d: IslandData, old: PackedFloat32Array) -> bool:
+	for b: Dictionary in d.buildings:
+		var size: Vector3 = b.get("size", Vector3.ONE * SPARE_DEFAULT)
+		var reach := maxf(size.x, size.z) * 0.75 + SPARE_MARGIN
+		@warning_ignore("integer_division")
+		for iz in range(d.index_at(0, b.pos.z - reach) / N, d.index_at(0, b.pos.z + reach) / N + 1):
+			for ix in range(d.index_at(b.pos.x - reach, 0) % N, d.index_at(b.pos.x + reach, 0) % N + 1):
+				if absf(d.heights[iz * N + ix] - old[iz * N + ix]) > SPARE_MOVED:
+					return false
+	for i in old.size():
+		if d.road_dist[i] < SPARE_ROAD and absf(d.heights[i] - old[i]) > SPARE_MOVED:
+			return false
+	return true
 
 
 ## Les places les plus hautes où tient le plateau, à l'écart des villages, routes et repaires.

@@ -203,7 +203,7 @@ static func fake_me() -> Dictionary:
 			"stowed_cooldown": 0.0, "hidden": false, "crouched": false, "wanted": false,
 			"wanted_left": 0.0, "mount": "", "mount_hp": 0.0, "mount_near": "", "chest_near": {},
 			"trade": {}, "crown": false,
-			"souls": 0, "church": "", "ritual": -1.0}
+			"souls": 0, "church": "", "ritual": -1.0, "chill": 0.0}
 
 
 func _stop() -> void:

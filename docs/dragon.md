@@ -46,3 +46,7 @@ S'il perd de vue tout le monde, il reprend sa vie et le combat recommence du dé
 - Les bots ne résolvent pas l'énigme et ne montent pas : seuls des joueurs réveillent le dragon.
 - Tard dans la partie, la brume peut recouvrir la montagne.
 - Le dragon n'a pas de collision chez le joueur : on peut entrer dans son corps à l'écran (le serveur, lui, compte bien sa carrure pour les coups).
+
+## Où la montagne se pose
+
+`dragon_plan.gd` bâtit la montagne sur le plus haut sommet où elle tient, puis vérifie que le sol n'a bougé ni sous un bâtiment, ni devant une porte, ni sur une route, et qu'on vient à pied jusqu'à la placette ; sinon il défait et essaie une autre corniche ou un autre sommet (`BUILDS`, `PER_SUMMIT`). Sur 40 îles d'essai, 39 ont leur dragon ; une île sans place n'a ni montagne ni quête (`IslandData.dragon` vide), et tout le reste marche.

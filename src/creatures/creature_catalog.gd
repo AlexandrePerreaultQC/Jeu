@@ -217,8 +217,9 @@ const KINDS := {
 
 	# Le Dragon de brume, boss caché (world/dragon_catalog.gd) : il n'existe qu'une fois son
 	# œuf brisé (game/dragon_quest.gd). view : sa vue à part (creatures_view.gd). din : faux,
-	# les bots n'accourent pas à son combat. wingspan : pour l'affichage.
+	# les bots n'accourent pas à son combat. summoned : aucun au début de la partie. wingspan : pour l'affichage.
 	"mist_dragon": {"name": "le Dragon de brume", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
+			"summoned": true,
 			"fallen": "Le Dragon de brume est tombé !",
 			"moves": ["dragon_breath", "dragon_bite", "dragon_tail", "dragon_pounce", "dragon_rain", "dragon_slam"],
 			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,

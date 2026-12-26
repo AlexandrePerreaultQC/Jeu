@@ -13,6 +13,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Archery := preload("res://src/creatures/archery.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
+const CreaturesView := preload("res://src/view/creatures_view.gd")
 const CaveCatalog := preload("res://src/world/cave_catalog.gd")
 const Massif := preload("res://src/world/massif.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -153,7 +154,8 @@ func _test_catalog() -> void:
 		var weapon: String = stats.get("weapon", "fists")
 		_check(Rules.WEAPONS.has(weapon) and Rules.WEAPONS[weapon].speed == 0.0, "%s : arme %s" % [kind, weapon])
 		_check(Catalog.is_resident(kind) == stats.has("look"), "%s : tenue manquante" % kind)
-		_check(Catalog.is_resident(kind) or stats.has("cart") or AnimalView.SHAPES.has(kind) or BossView.SHAPES.has(stats.get("figure", "")),
+		_check(Catalog.is_resident(kind) or stats.has("cart") or AnimalView.SHAPES.has(kind) or BossView.SHAPES.has(stats.get("figure", ""))
+				or CreaturesView.VIEWS.has(stats.get("view", "")),
 				"%s : pas de forme" % kind)
 		if stats.temper == "defend":
 			_check(stats.has("close"), "%s : distance de charge manquante" % kind)
@@ -188,6 +190,8 @@ func _test_placement() -> void:
 	for kind: String in Catalog.KINDS:
 		if Catalog.KINDS[kind].has("convoy"): # n'arrive qu'à l'événement (convoy_test.gd)
 			_check(not found.has(kind), "%s présent avant le convoi" % kind)
+		elif Catalog.KINDS[kind].get("summoned", false): # n'existe qu'une fois appelé (dragon_test.gd)
+			_check(not found.has(kind), "%s présent sans avoir été appelé" % kind)
 		elif kind in cave_only: # une sorte des grottes : là exactement où leur niveau la demande
 			_check(found.has(kind) == (kind in in_caves), "%s : présent %s, attendu %s" % [kind, found.has(kind), kind in in_caves])
 		else:

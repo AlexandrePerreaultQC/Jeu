@@ -119,7 +119,9 @@ func _run(seed_value: int, settings: Dictionary) -> IslandData:
 	if _open_ways(towns, next):
 		ways = d.walk_obstacles()
 		next = d.walk_field(ways)
-	DragonPlan.place(d, next) # sans tirage, loin des rivages : rien d'autre ne change
+	if DragonPlan.place(d, next): # sans tirage, loin des rivages : rien d'autre ne change
+		ways = d.walk_obstacles()
+		next = d.walk_field(ways)
 	StartPlaces.place(self, ways, next) # tout à la fin : le reste de l'île ne change pas
 	ChurchPlan.place(self) # après tout : sans tirage
 	_mark_blocked()
