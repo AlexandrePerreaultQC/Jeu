@@ -138,7 +138,7 @@ def oak(name, seed):
             d = Vector((rng.gauss(0, 1), rng.gauss(0.15, 1), rng.gauss(0, 1))).normalized()
             p = Vector(centre) + Vector((d.x * r, d.y * r * 0.72, d.z * r)) * rng.uniform(0.62, 1.0)
             side = d.cross(Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)))).normalized()
-            up = side.cross(d + Vector((rng.uniform(-.5, .5), rng.uniform(-.5, .5), rng.uniform(-.5, .5)))).normalized()
+            up = side.cross(d + Vector((rng.uniform(-.9, .9), rng.uniform(-.9, .9), rng.uniform(-.9, .9)))).normalized()
             size = rng.uniform(0.85, 1.25)
             s.card(p - up * size * 0.5, side, up, size, size, 'feuilles')
     made.append(s.build(name))
@@ -159,21 +159,25 @@ def bush(name, seed):
 
 
 def grass(name, seed, count, spread, tall):
+    """Une touffe de vrais brins : deux étages, courbés, larges de deux centimètres."""
     rng = random.Random(seed)
     s = Sheet()
     for k in range(count):
-        a = k * 2.4
-        d = spread * math.sqrt((k + 0.5) / count)
-        turn = rng.uniform(0, math.pi)
-        h = tall * rng.uniform(0.7, 1.25)
-        s.card((math.cos(a) * d, -0.04, math.sin(a) * d), (math.cos(turn), 0, math.sin(turn)), (rng.uniform(-.2, .2), 1, rng.uniform(-.2, .2)), h * 1.25, h, 'herbe')
+        a, d = k * 2.4, spread * math.sqrt((k + 0.5) / count)
+        foot = Vector((math.cos(a) * d, -0.03, math.sin(a) * d))
+        turn, h = rng.uniform(0, math.tau), tall * rng.uniform(0.6, 1.25)
+        side = Vector((math.cos(turn), 0, math.sin(turn))) * rng.uniform(0.010, 0.016)
+        lean = Vector((-side.z, 0, side.x)).normalized() * h * rng.uniform(0.15, 0.55)
+        mid, top = foot + Vector((0, h * 0.55, 0)) + lean * 0.3, foot + Vector((0, h, 0)) + lean
+        s.quad([tuple(foot - side), tuple(foot + side), tuple(mid + side * 0.75), tuple(mid - side * 0.75)], [(0, 0), (1, 0), (1, 0.55), (0, 0.55)], 'herbe')
+        s.quad([tuple(mid - side * 0.75), tuple(mid + side * 0.75), tuple(top)], [(0, 0.55), (1, 0.55), (0.5, 1)], 'herbe')
     made.append(s.build(name))
 
 
 pine('sapin', 3, 8.4)
 oak('chene', 5)
 bush('buisson', 8)
-grass('herbe', 4, 5, 0.42, 0.34)
+grass('herbe', 4, 26, 0.62, 0.25)
 
 # --- Rocher : une boule bosselée par le bruit, facettes douces, mousse dessus. ---
 C = lambda r, g, b: tuple(((v / 255) ** 2.2) for v in (r, g, b))
@@ -220,7 +224,7 @@ stones = join([rock((0, 0.45, 0), (1.55, 1.15, 1.25), 1), rock((1.25, 0.15, 0.55
 paint(stones, stone)
 soft(stones, 38)
 unwrap([stones])
-bake([stones], 256, OUT + '/rocher.png')
+bake([stones], 512, OUT + '/rocher.png')
 stones.data.materials.clear()
 stones.data.materials.append(KIND['roche'])
 made.append(stones)

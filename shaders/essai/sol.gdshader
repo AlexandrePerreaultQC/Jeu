@@ -1,17 +1,21 @@
 shader_type spatial;
 #define FINE
+#include "res://shaders/essai/pre.gdshaderinc"
 // Sol : une couleur unie par facette du relief, puis de petites facettes dessinées ici
 // (un maillage en triangles d'environ un mètre) pour donner l'échelle sans géométrie en
 // plus. La sorte de sol est dans l'alpha du sommet (ground_style.gd) ; UV.x porte la
 // distance au milieu du chemin le plus proche, pour le dessiner ici avec un bord irrégulier.
 render_mode specular_disabled;
-uniform sampler2D grass_skin : filter_nearest_mipmap, repeat_enable;
-uniform sampler2D earth_skin : filter_nearest_mipmap, repeat_enable;
-uniform sampler2D rock_skin : filter_nearest_mipmap, repeat_enable;
-uniform vec3 mood = vec3(0.86, 0.88, 0.70);
+uniform sampler2D grass_skin : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D stone_skin : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_skin : filter_linear_mipmap_anisotropic, repeat_enable;
 
 float spread(sampler2D skin, vec2 p) { // deux échelles : la répétition ne se voit pas
 	return texture(skin, p).r * 0.72 + texture(skin, p.yx * 0.23 + 0.37).r * 0.28;
+}
+
+vec2 slope(sampler2D skin, vec2 p) {
+	return texture(skin, p).gb * 2.0 - 1.0;
 }
 
 // Par sorte : sable, roche, pavés, terre, herbe.
@@ -40,20 +44,6 @@ uniform float patch_tone = 0.09;
 
 varying vec3 world;
 varying vec3 world_normal;
-
-float hash(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
-
-float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-			mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -93,33 +83,56 @@ void fragment() {
 	float b = hash(id + vec2(17.0, 43.0)) - 0.5;
 	float near = 1.0 - smoothstep(detail_near, detail_far, length(VERTEX));
 	vec3 color = base * (1.0 + lift);
-	float wide = noise(world.xz * 0.055) * 0.6 + noise(world.xz * 0.23) * 0.4;
 	float grain;
+	vec3 bump = vec3(0.0); // relief lu dans l'image, dans le monde
+	float bumpy = 1.0;
 	if (kind == 4) {
-		// Herbe : plaques d'herbe sèche et de terre nue qui affleurent.
-		grain = spread(grass_skin, world.xz / 3.0);
-		color *= mix(vec3(1.0), vec3(1.14, 1.02, 0.72), smoothstep(0.40, 0.70, wide) * 0.75);
-		float bare = smoothstep(0.60, 0.66, noise(world.xz * 0.31 + 11.0) * 0.6 + noise(world.xz * 1.9) * 0.28 + texture(earth_skin, world.xz / 5.0).r * 0.24);
-		color = mix(color, vec3(0.42, 0.33, 0.20), bare * 0.75);
-		grain = mix(grain, spread(earth_skin, world.xz / 3.0), bare);
+		// Le dessin des brins couchés, puis la terre nue par endroits.
+		float bare = bare_ground(world.xz);
+		vec2 q = world.xz / 3.4;
+		grain = mix(0.5, spread(grass_skin, q), 0.75);
+		vec2 g = slope(grass_skin, q);
+		color = meadow(color, world.xz);
+		vec3 soil = vec3(0.45, 0.36, 0.23) * mix(0.88, 1.08, wide_tone(world.xz));
+		float edge = smoothstep(0.35, 0.65, bare + (grain - 0.5) * 0.9);
+		color = mix(color, soil, edge * 0.85);
+		grain = mix(grain, spread(earth_skin, world.xz / 2.6), edge);
+		g = mix(g, slope(earth_skin, world.xz / 2.6), edge);
+		bump = vec3(g.x, 0.0, g.y);
 	} else if (kind == 1) {
 		vec3 w = pow(abs(world_normal), vec3(4.0));
 		w /= w.x + w.y + w.z;
-		grain = spread(rock_skin, world.zy / 6.0) * w.x + spread(rock_skin, world.xz / 6.0) * w.y + spread(rock_skin, world.xy / 6.0) * w.z;
+		vec2 a = vec2(world.z, -world.y) / 6.5;
+		vec2 b = world.xz / 6.5;
+		vec2 c = vec2(world.x, -world.y) / 6.5;
+		grain = spread(rock_skin, a) * w.x + spread(rock_skin, b) * w.y + spread(rock_skin, c) * w.z;
+		vec2 ga = slope(rock_skin, a) * w.x;
+		vec2 gb = slope(rock_skin, b) * w.y;
+		vec2 gc = slope(rock_skin, c) * w.z;
+		bump = vec3(gb.x + gc.x, -ga.y - gc.y, ga.x + gb.y);
+		color *= mood * mix(0.84, 1.12, wide_tone(world.xz + world.y));
+		bumpy = 1.5;
 	} else if (kind == 2) {
-		grain = spread(rock_skin, world.xz / 3.6);
+		grain = spread(stone_skin, world.xz / 3.0);
+		vec2 g = slope(stone_skin, world.xz / 3.0);
+		bump = vec3(g.x, 0.0, g.y);
+		color *= mood * mix(0.90, 1.08, wide_tone(world.xz));
 	} else {
-		grain = spread(earth_skin, world.xz / 3.4);
+		grain = spread(earth_skin, world.xz / 2.6);
+		vec2 g = slope(earth_skin, world.xz / 2.6);
+		bump = vec3(g.x, 0.0, g.y);
+		color *= mix(0.88, 1.08, wide_tone(world.xz));
 	}
-	color *= mood * (0.40 + 1.20 * grain) * mix(0.84, 1.12, wide);
-	color = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, 0.86);
+	color *= 0.42 + 1.16 * grain;
 	if (!OUTPUT_IS_SRGB) {
 		color = pow(color, vec3(2.2));
 	}
 	ALBEDO = color;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	vec3 face = world_normal;
 	if (kind != 1) { // le relief perd ses facettes, les falaises gardent les leurs
-		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.7));
+		face = normalize(mix(face, vec3(0.0, 1.0, 0.0), 0.6));
 	}
+	NORMAL = normalize((VIEW_MATRIX * vec4(face + bump * bumpy, 0.0)).xyz);
 }

@@ -2,11 +2,11 @@ shader_type spatial;
 // Essai de style : les couleurs du jeu, avec un grain de planche, pierre, tuile ou enduit
 // lu dans de petites images grises. Même code de matière que shaders/built.gdshader.
 render_mode specular_disabled, diffuse_burley;
-uniform sampler2D wood : filter_nearest_mipmap, repeat_enable;
-uniform sampler2D stone : filter_nearest_mipmap, repeat_enable;
-uniform sampler2D tiles : filter_nearest_mipmap, repeat_enable;
-uniform sampler2D plaster : filter_nearest_mipmap, repeat_enable;
-uniform sampler2D dirt : filter_nearest_mipmap, repeat_enable;
+uniform sampler2D wood : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D stone : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tiles : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D plaster : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D dirt : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 mood = vec3(0.94, 0.88, 0.76);
 varying vec3 world;
 varying vec3 facing;
@@ -20,23 +20,33 @@ void fragment() {
 	bool lying = abs(facing.y) > 0.92;
 	vec2 along = lying ? vec2(1.0, 0.0) : normalize(vec2(-facing.z, facing.x));
 	vec2 at = vec2(dot(world.xz, along), lying ? world.z : -world.y);
-	float grain;
+	vec4 skin;
+	float bumpy = 1.0;
 	if (kind == 3) {
-		grain = texture(wood, at / 1.36).r;
+		skin = texture(wood, at / 1.36);
 	} else if (kind == 2) {
-		grain = texture(stone, at / 4.2).r;
+		skin = texture(stone, at / 3.6);
 	} else if (kind == 1) {
-		grain = texture(tiles, at * vec2(1.0, 1.35) / 3.2).r;
+		skin = texture(tiles, at * vec2(1.0, 1.35) / 3.0);
+		bumpy = 1.3;
 	} else if (kind == 0) {
-		grain = texture(plaster, at / 2.6).r;
+		skin = texture(plaster, at / 2.8);
+		bumpy = 0.7;
 	} else {
-		grain = texture(wood, at / 1.9).r * 0.7 + 0.16;
+		skin = texture(wood, at / 1.9);
+		skin.r = skin.r * 0.7 + 0.16;
 	}
+	float grain = skin.r;
+	vec3 across = vec3(along.x, 0.0, along.y);
+	vec3 down = normalize(cross(across, facing));
+	down *= (lying ? down.z : -down.y) < 0.0 ? -1.0 : 1.0;
+	vec2 g = (skin.gb * 2.0 - 1.0) * bumpy;
+	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(facing) + across * g.x + down * g.y, 0.0)).xyz);
 	// Salissures : coulures et boue, qui cassent les grands aplats.
 	float stain = texture(dirt, at / 7.0).r;
-	color *= mood * (0.42 + 1.12 * grain) * mix(0.80, 1.14, stain);
+	color *= mood * (0.40 + 1.20 * grain) * mix(0.86, 1.08, stain);
 	float grey = dot(color, vec3(0.3, 0.59, 0.11));
-	color = mix(vec3(grey), color, 0.82);
+	color = mix(vec3(grey), color, 0.92);
 	if (!OUTPUT_IS_SRGB) {
 		color = pow(max(color, vec3(0.0)), vec3(2.2));
 	}

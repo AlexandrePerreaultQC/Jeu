@@ -11,6 +11,7 @@ var _swap := {}          ## ancienne maille -> nouvelle
 var _scene: Dictionary = {}
 var _leaf_mats: Array[ShaderMaterial] = []
 var _rays: MeshInstance3D
+var _screens: Array[MeshInstance3D] = []
 
 
 func _tour() -> void:
@@ -89,7 +90,7 @@ func _mood(hour: float) -> void:
 	var env: Environment = view.environment
 	var low := clampf((hour - 14.0) / 4.0, 0.0, 1.0)
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.60, 0.72, 0.80).lerp(Color(0.80, 0.66, 0.52), low)
+	env.fog_light_color = Color(0.58, 0.71, 0.82).lerp(Color(0.80, 0.68, 0.56), low)
 	env.fog_density = lerpf(0.0022, 0.0062, low)
 	env.fog_sun_scatter = 0.25
 	env.fog_sky_affect = 0.45
@@ -166,7 +167,7 @@ func _dress_world() -> void:
 	var oak := _made("chene", {"ecorce": bark, "feuilles": _cards("feuilles", {"heart": Vector3(0, 4.2, 0), "through": Vector3(0.18, 0.22, 0.07), "near_reach": 9.0})})
 	var bush := _made("buisson", {"feuilles": _cards("feuilles", {"heart": Vector3(0, 0.5, 0), "tint": Vector3(0.82, 0.92, 0.80), "sway": 0.02, "through": Vector3(0.14, 0.18, 0.06)})})
 	var rock := _made("rocher", {"roche": stone})
-	var grass := _made("herbe", {"herbe": _cards("herbe", {"puff": 0.0, "shrink_far": 38.0, "through": Vector3(0.25, 0.25, 0.08)})})
+	var grass := _made("herbe", {"herbe": _blades()})
 	# Les anciennes mailles se retrouvent par leur dossier : Vegetation, Buissons, herbe rase.
 	var kinds := {}
 	for t: Dictionary in _data.trees:
@@ -183,7 +184,7 @@ func _dress_world() -> void:
 	view._details._lawn = grass
 	_swap[grass] = grass
 	# Sol et murs : mêmes couleurs, autre dessin.
-	var skins := {"grass_skin": "herbe_sol", "earth_skin": "terre", "rock_skin": "roche"}
+	var skins := {"grass_skin": "herbe_sol", "earth_skin": "terre", "rock_skin": "roche", "stone_skin": "pierre"}
 	view._ground.shader = load("res://shaders/essai/sol.gdshader")
 	for key: String in skins:
 		view._ground.set_shader_parameter(key, _skin(skins[key]))
@@ -191,21 +192,36 @@ func _dress_world() -> void:
 	view._built.shader = load("res://shaders/essai/murs.gdshader")
 	for key: String in skins:
 		view._built.set_shader_parameter(key, _skin(skins[key]))
-	for m: StandardMaterial3D in [view._solid]: # les armes restent lisses
-		m.albedo_texture = _bright("roche")
-		m.uv1_triplanar = true
-		m.uv1_scale = Vector3.ONE * 0.7
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	_rays = MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	_rays.mesh = quad
-	_rays.extra_cull_margin = 16000.0
-	var ray := ShaderMaterial.new()
-	ray.shader = load("res://shaders/essai/rayons.gdshader")
-	ray.render_priority = 100
-	_rays.material_override = ray
-	_main.player._camera.add_child(_rays)
-	_rays.position.z = -1.0
+	view._solid.albedo_texture = _bright("roche")
+	view._solid.uv1_triplanar = true
+	view._solid.uv1_scale = Vector3.ONE * 0.4
+	_main._ambience._sky.shader = load("res://shaders/essai/ciel.gdshader")
+	if not OS.get_cmdline_user_args().has("--sans-creux"):
+		_screen("creux", -120)
+	_rays = _screen("rayons", 100)
+
+
+## Un calcul sur toute l'image, posé devant la caméra ; les petits rangs d'abord.
+func _screen(shader: String, rank: int) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = QuadMesh.new()
+	node.extra_cull_margin = 16000.0
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/essai/%s.gdshader" % shader)
+	m.render_priority = rank
+	node.material_override = m
+	_main.player._camera.add_child(node)
+	node.position.z = -1.0
+	_screens.append(node)
+	return node
+
+
+func _blades() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/essai/brins.gdshader")
+	m.render_priority = -100
+	return m
 
 
 ## Une image grise éclaircie : elle ne fait qu'ajouter du grain aux couleurs unies.
@@ -232,6 +248,17 @@ func _dress_hero() -> void:
 	for node: MeshInstance3D in player._model.find_children("*", "MeshInstance3D", true, false):
 		if not keep.any(func(k: Node) -> bool: return k.is_ancestor_of(node)):
 			node.layers = 0
+	for node: MeshInstance3D in player._hand.find_children("*", "MeshInstance3D", true, false):
+		node.layers = 0
+	var steel := StandardMaterial3D.new()
+	steel.albedo_texture = _skin("armes")
+	steel.metallic = 0.35
+	steel.metallic_specular = 0.7
+	steel.roughness = 0.42
+	var sword := MeshInstance3D.new()
+	sword.mesh = (_load_scene("armes.glb")["epee"] as MeshInstance3D).mesh
+	sword.material_override = steel
+	player._hand.add_child(sword)
 	var skin := _plain("heros")
 	var parts := _load_scene("heros.glb")
 	for name: String in parts:
@@ -275,6 +302,8 @@ func _portrait(spot: Vector3, ahead: Vector3) -> void:
 	var at: Vector3 = player.global_position
 	camera.look_at_from_position(at + front * 3.3 + Vector3.UP * 1.45, at + Vector3.UP * 1.02)
 	camera.make_current()
+	for node in _screens:
+		node.reparent(camera, false)
 	for k in 4:
 		await process_frame
 	await RenderingServer.frame_post_draw

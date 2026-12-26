@@ -2,7 +2,7 @@ shader_type spatial;
 // Essai de style : feuillage en cartes découpées dans une petite image, éclairé comme une masse.
 render_mode cull_disabled, specular_disabled, diffuse_burley;
 
-uniform sampler2D skin : source_color, filter_nearest_mipmap, repeat_disable;
+uniform sampler2D skin : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 heart = vec3(0.0, 4.0, 0.0); // centre de la masse, pour des normales douces
 uniform float puff = 0.8;                 // 0 : normale de la carte, 1 : normale de la masse
 uniform float sway = 0.05;                // mètres
@@ -44,12 +44,16 @@ void vertex() {
 
 void fragment() {
 	vec4 c = texture(skin, UV);
+	vec2 texel = max(abs(dFdx(UV)), abs(dFdy(UV))) * vec2(textureSize(skin, 0));
+	c.a *= 1.0 + 0.28 * max(0.0, log2(max(texel.x, texel.y))); // au loin, le feuillage reste plein
 	if (c.a < 0.42 || bayer(FRAGCOORD.xy) >= shown) {
 		discard;
 	}
 	// Le cœur de la masse est plus sombre : profondeur sans calcul de lumière en plus.
 	float shade = puff > 0.0 ? mix(0.42, 1.0, depth_in) : 1.0;
-	ALBEDO = c.rgb * COLOR.rgb * tint * shade;
+	vec3 hue = c.rgb * COLOR.rgb * tint;
+	hue = mix(vec3(dot(hue, vec3(0.3, 0.59, 0.11))), hue, 0.80);
+	ALBEDO = hue * shade;
 	BACKLIGHT = through * c.rgb * 2.0;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
