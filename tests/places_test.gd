@@ -106,7 +106,7 @@ func _test_loot_of_places() -> void:
 			_check(near.size() == loot.each.size() + int(loot.random), "%s : %d objets" % [place.kind, near.size()])
 			for thing: Array in loot.each:
 				_check([thing[0], thing[1], -1] in near, "%s sans %s %s" % [place.kind, thing[0], thing[1]])
-			var allowed: Array = loot.items.map(func(t: Array) -> Array: return [t[0], t[1], -1])
+			var allowed: Array = (loot.items + loot.each).map(func(t: Array) -> Array: return [t[0], t[1], -1])
 			_check(near.all(func(l: Array) -> bool: return l in allowed), "%s : %s" % [place.kind, near])
 
 

@@ -80,7 +80,7 @@ const BUSHES := {"gap": 16.0, "group": 3, "anywhere": 0.10, "forest_edge": 0.24,
 ## qui donnent un arbre au cœur, et « edge » la part du rayon, au bord, où elle décroît.
 const WOODS := {"bands": [[0.12, 0.30], [0.20, 0.40], [0.30, 0.55], [0.45, 0.70], [0.55, 0.85], [0.25, 0.60]],
 		"radius": [60.0, 95.0], "gap": 6.0, "chance": 0.72, "edge": 0.3, "apart": 60.0,
-		"village": 25.0, "tries": 400, "trunks": 3.0}
+		"village": 25.0, "tries": 400, "trunks": 3.0, "places": 20.0}
 
 ## Hautes herbes : un essai tous les `gap` mètres ; `group` touffes au plus, et plus
 ## souvent dans les prés (bruit au-dessus de `meadow_from`).
@@ -122,10 +122,10 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	if not stop.is_empty():
 		return null
 	_grow_trees()
-	_grow_woods()
 	_place_places(true) # après les départs et la forêt : ni l'un ni l'autre ne changent
 	_mark_blocked()
 	_clear_late_places()
+	_grow_woods() # après les lieux : les bois les contournent
 	CratePlan.place(d) # à part : son propre hasard, rien d'autre ne change
 	_grow_bushes()
 	_grow_grass()
@@ -1655,7 +1655,7 @@ func _grow_woods() -> void:
 				if taken.has(cell) or out > 1.0 \
 						or roll > float(WOODS.chance) * clampf((1.0 - out) / float(WOODS.edge), 0.0, 1.0):
 					continue
-				if not _tree_fits(p) or _trunk_near(p, standing):
+				if _near_place(p, float(WOODS.places)) or not _tree_fits(p) or _trunk_near(p, standing):
 					continue
 				taken[cell] = true
 				var h := d.height_at(p.x, p.y)
@@ -1673,6 +1673,12 @@ func _wood_fits(p: Vector2, radius: float, band: Array, woods: Array[Vector3]) -
 			return false
 	return woods.all(func(w: Vector3) -> bool:
 			return p.distance_to(Vector2(w.x, w.y)) > radius + w.z + float(WOODS.apart))
+
+
+## À moins de « margin » mètres de la clairière d'un lieu ?
+func _near_place(p: Vector2, margin: float) -> bool:
+	return d.places.any(func(place: Dictionary) -> bool:
+			return p.distance_to(place.pos) < float(PlaceCatalog.PLACES[place.kind].clear) + margin)
 
 
 ## Un tronc à moins de WOODS.trunks mètres ?
