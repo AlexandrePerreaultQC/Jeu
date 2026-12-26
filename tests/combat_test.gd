@@ -1131,19 +1131,28 @@ func _hurt_by_swing(sim: MatchSim) -> float:
 	return Rules.MAX_HP - b.hp
 
 
+## Face à face, corps compris.
+func _facing(weapon: String) -> MatchSim:
+	var sim := _pair(weapon)
+	sim.fighters[0].heading = -PI * 0.5
+	sim.fighters[1].heading = PI * 0.5
+	return sim
+
+
 func _test_techniques() -> void:
 	var base: float = Rules.WEAPONS.sword.damage
 	var all := Techniques.TECHNIQUES
-	# De face : rien. De dos : bonus.
-	var sim := _pair("sword")
+	# De face : rien. De dos : bonus. C'est le corps qui compte, pas la visée.
+	var sim := _facing("sword")
 	_check(is_equal_approx(_hurt_by_swing(sim), base), "de face, les dégâts de l'arme")
-	sim = _pair("sword", "sword", 0, 180.0)
+	sim = _facing("sword")
+	sim.fighters[1].heading = -PI * 0.5
 	_events.clear()
 	_check(is_equal_approx(_hurt_by_swing(sim), base * all.back.damage), "coup dans le dos")
 	_check(_events.any(func(e: Dictionary) -> bool: return e.t == "hurt" and e.get("tech") == "back"),
 			"l'événement annonce la technique")
 	# Enchaînement : le troisième coup d'affilée, puis la série repart.
-	sim = _pair("sword")
+	sim = _facing("sword")
 	_hurt_by_swing(sim)
 	_hurt_by_swing(sim)
 	_check(is_equal_approx(_hurt_by_swing(sim), base * all.combo.damage), "troisième coup d'affilée")
@@ -1152,22 +1161,37 @@ func _test_techniques() -> void:
 	_hurt_by_swing(sim)
 	_step(sim, _ticks_of(all.combo.window) + 2)
 	_check(is_equal_approx(_hurt_by_swing(sim), base), "série trop vieille oubliée")
-	# Riposte : après la parade de b, son coup est plus fort, une seule fois.
-	sim = _pair("sword", "sword")
+	# Un coup gardé rompt la série.
+	sim = _facing("sword")
+	_hurt_by_swing(sim)
+	sim.fighters[1].intent.block = true
+	_step(sim, _ticks_of(Rules.PARRY_WINDOW) + 4)
+	_hurt_by_swing(sim)
+	_check(sim.fighters[0].chain == 0, "un coup gardé rompt la série")
+	# Une vraie parade ouvre la riposte, une seule fois.
+	sim = _facing("sword")
 	var a := sim.fighters[0]
 	var b := sim.fighters[1]
-	Techniques.parried(sim.time, b)
-	a.hp = Rules.MAX_HP
+	b.block_rest = 1.0
+	a.intent.attack = true
+	_step(sim, 1)
+	a.intent.attack = false
+	_step(sim, _ticks_of(Rules.WEAPONS.sword.windup) - 2)
+	b.intent.block = true
+	_events.clear()
+	_step(sim, 4)
+	_check(_events.any(func(e: Dictionary) -> bool: return e.t == "blocked" and e.parry), "parade")
 	_check(Techniques.judge(sim.time, b, a) == "riposte", "riposte après parade")
 	_check(Techniques.judge(sim.time, b, a) == "", "une seule riposte par parade")
-	# Élan : en courant, plus fort et plus cher.
-	sim = _pair("sword")
-	a = sim.fighters[0]
-	a.running = true
-	_check(Techniques.rushing(a), "un coureur frappe avec élan")
-	a.swing_rush = true
-	_check(Techniques.judge(sim.time, a, sim.fighters[1]) == "rush", "coup d'élan")
-	_check(Techniques.cost(10.0, true) > 10.0, "le coup d'élan essouffle plus")
+	# Élan : en courant, plus fort et plus cher ; sans ce souffle, coup ordinaire.
+	for enough: bool in [true, false]:
+		sim = _facing("sword")
+		a = sim.fighters[0]
+		a.running = true
+		a.cooldown = 0.0
+		a.stamina = Rules.WEAPONS.sword.cost * (all.rush.cost if enough else 1.0)
+		sim._start_attack(a)
+		_check(a.swing == "sword" and a.swing_rush == enough, "coup d'élan selon le souffle")
 	# Un coup de mêlée fait tomber l'arc bandé, sans perdre la flèche.
 	sim = _pair("sword", "bow")
 	b = sim.fighters[1]

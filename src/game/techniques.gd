@@ -1,8 +1,8 @@
 extends RefCounted
 ## Techniques de corps à corps (docs/combat.md, « Techniques »). Entre combattants seulement :
 ## les bêtes, les habitants et les mini-boss gardent leurs réglages.
-## Régler une technique = changer son entrée ; les bonus ne s'additionnent pas, le plus fort
-## compte (la charge et la tête s'y ajoutent comme avant).
+## Régler une technique = changer son entrée ; les bonus ne s'additionnent ni entre eux ni
+## avec la charge, le plus fort compte (la tête s'y ajoute comme avant).
 
 const Fighter := preload("res://src/game/fighter.gd")
 
@@ -10,7 +10,7 @@ const Fighter := preload("res://src/game/fighter.gd")
 const TECHNIQUES := {
 	# Après une parade : le coup suivant, dans les « window » secondes.
 	"riposte": {"label": "Riposte !", "damage": 1.4, "window": 1.6},
-	# La victime vise à plus de « angle » degrés de l'attaquant.
+	# Le corps de la victime est tourné à plus de « angle » degrés de l'attaquant.
 	"back": {"label": "Dans le dos !", "damage": 1.3, "angle": 120.0},
 	# Le coup qui suit « hits » coups passés sur la même victime, à « window » secondes près.
 	# Un coup gardé rompt la série.
@@ -62,9 +62,7 @@ static func factor(key: String) -> float:
 
 
 static func _behind(f: Fighter, target: Fighter) -> bool:
-	var look := Vector2(target.intent.aim.x, target.intent.aim.z)
-	if look.length_squared() < 0.0001:
-		look = Vector2(0, -1).rotated(-target.heading)
+	var look := Vector2(0, -1).rotated(-target.heading) # le corps, pas la caméra
 	var from := Vector2(f.pos.x - target.pos.x, f.pos.z - target.pos.z)
 	return from.length_squared() > 0.0025 \
 			and absf(look.angle_to(from)) > deg_to_rad(TECHNIQUES.back.angle)

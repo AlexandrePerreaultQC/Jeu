@@ -986,7 +986,9 @@ func _start_attack(f: Fighter) -> void:
 	if Rules.WEAPONS[key].speed > 0.0 and f.arrows <= 0:
 		key = "fists"
 	var stats: Dictionary = Rules.WEAPONS[key]
-	var rush: bool = Techniques.rushing(f) and stats.speed <= 0.0 and not Rules.is_instrument(key)
+	# Sans le souffle qu'il faut pour l'élan, le coup part quand même, sans élan.
+	var rush: bool = Techniques.rushing(f) and stats.speed <= 0.0 and not Rules.is_instrument(key) \
+			and f.stamina >= Techniques.cost(stats.cost, true) - 0.001
 	if not _spend(f, Techniques.cost(stats.cost, rush)):
 		return
 	f.heal_left = 0.0 # attaquer annule le soin sans consommer le bandage
@@ -1029,6 +1031,7 @@ func _step_charge(f: Fighter, dt: float) -> void:
 	if f.charge < 0.0:
 		if f.held and not f.intent.block and f.windup_left <= strike + 0.001:
 			f.charge = 0.0
+			f.swing_rush = false # armer une charge arrête l'élan
 			f.engaged_until = time + Rules.ENGAGED_SECONDS
 		return
 	if f.intent.lower: # un bot renonce
@@ -1134,8 +1137,9 @@ func _impact(f: Fighter) -> void:
 		var technique := Techniques.judge(time, f, best)
 		if level > 0.1 and best.upright:
 			head = Rules.is_head(height - best.lift, best.tall - best.height())
-		_hit(best, f.id, float(stats.damage) * lerpf(1.0, Rules.CHARGE.damage, f.swing_power)
-				* Riding.charge(f) * Techniques.factor(technique), key,
+		# Charge et technique ne se multiplient pas : la plus forte compte.
+		var boost := maxf(lerpf(1.0, Rules.CHARGE.damage, f.swing_power), Techniques.factor(technique))
+		_hit(best, f.id, float(stats.damage) * boost * Riding.charge(f), key,
 				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head, f.swing_from, technique)
 
 
@@ -1345,13 +1349,13 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 			events.append({"t": "blocked", "id": f.id, "by": hit.by, "amount": hit.drain,
 					"parry": hit.parry, "broken": broke})
 		if not _is_ranged(hit.cause):
-			Techniques.landed(time, being(hit.by), f, hit.tech, hit.blocked and not broken.has(f.id))
+			Techniques.landed(time, being(hit.by), f, hit.get("tech", ""), hit.blocked and not broken.has(f.id))
 		if passing > 0.0:
 			# La tête ne pèse pas sur la garde, seulement sur ce qui passe.
 			if hit.head:
 				passing *= Rules.HEAD_ARROW if _is_ranged(hit.cause) else Rules.HEAD_MELEE
 			passed.append({"to": f, "by": hit.by, "cause": hit.cause, "head": hit.head,
-					"tech": "" if hit.blocked else hit.tech,
+					"tech": "" if hit.blocked and not broken.has(f.id) else hit.get("tech", ""),
 					"amount": passing * Rules.ARMOR_FACTOR[f.armor]})
 	# Les coups d'armes avant la brume, pour l'attribution d'une mort.
 	_damage = passed + _damage
