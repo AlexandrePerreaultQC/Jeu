@@ -80,7 +80,7 @@ const BUSHES := {"gap": 16.0, "group": 3, "anywhere": 0.10, "forest_edge": 0.24,
 ## qui donnent un arbre au cœur, et « edge » la part du rayon, au bord, où elle décroît.
 const WOODS := {"bands": [[0.12, 0.30], [0.20, 0.40], [0.30, 0.55], [0.45, 0.70], [0.55, 0.85], [0.25, 0.60]],
 		"radius": [60.0, 95.0], "gap": 6.0, "chance": 0.72, "edge": 0.3, "apart": 60.0,
-		"village": 25.0, "tries": 400}
+		"village": 25.0, "tries": 400, "trunks": 3.0}
 
 ## Hautes herbes : un essai tous les `gap` mètres ; `group` touffes au plus, et plus
 ## souvent dans les prés (bruit au-dessus de `meadow_from`).
@@ -1630,6 +1630,14 @@ func _grow_woods() -> void:
 				woods.append(Vector3(p.x, p.y, radius))
 				break
 	var gap: float = WOODS.gap
+	# Les arbres déjà là, rangés par case : on ne plante pas un tronc contre un autre.
+	var standing := {}
+	for tree in d.trees:
+		var at := Vector2(tree.pos.x, tree.pos.z)
+		var key := Vector2i((at / float(WOODS.trunks)).floor())
+		if not standing.has(key):
+			standing[key] = PackedVector2Array()
+		standing[key].append(at)
 	# Une seule trame pour tous : deux bois voisins ne s'empilent pas.
 	var taken := {}
 	for wood in woods:
@@ -1647,7 +1655,7 @@ func _grow_woods() -> void:
 				if taken.has(cell) or out > 1.0 \
 						or roll > float(WOODS.chance) * clampf((1.0 - out) / float(WOODS.edge), 0.0, 1.0):
 					continue
-				if not _tree_fits(p):
+				if not _tree_fits(p) or _trunk_near(p, standing):
 					continue
 				taken[cell] = true
 				var h := d.height_at(p.x, p.y)
@@ -1665,6 +1673,18 @@ func _wood_fits(p: Vector2, radius: float, band: Array, woods: Array[Vector3]) -
 			return false
 	return woods.all(func(w: Vector3) -> bool:
 			return p.distance_to(Vector2(w.x, w.y)) > radius + w.z + float(WOODS.apart))
+
+
+## Un tronc à moins de WOODS.trunks mètres ?
+func _trunk_near(p: Vector2, standing: Dictionary) -> bool:
+	var reach: float = WOODS.trunks
+	var cell := Vector2i((p / reach).floor())
+	for dz in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			for at in standing.get(cell + Vector2i(dx, dz), PackedVector2Array()):
+				if at.distance_squared_to(p) < reach * reach:
+					return true
+	return false
 
 
 ## Un arbre tient-il ici, avec les mêmes dégagements que la forêt ordinaire ?

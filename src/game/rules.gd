@@ -182,7 +182,7 @@ const WEAPONS := {
 	# Vif et peu coûteux, mauvais contre les gardes. Ne se trouve que sur les épaves des naufrageurs.
 	"cutlass": {"name": "Sabre d'abordage", "damage": 22.0, "range": 2.1, "cooldown": 0.55, "angle": 55.0, "speed": 0.0,
 			"strike": "slash", "hands": 1, "windup": 0.18, "cost": 10.0, "crush": 0.6, "leak": 0.45,
-			"value": 3.8, "tier": 2, "middle": -0.33, "blade": true},
+			"value": 3.4, "tier": 2, "middle": -0.33, "blade": true},
 	"spear": {"name": "Lance", "damage": 26.0, "range": 3.2, "cooldown": 0.9, "angle": 25.0, "speed": 0.0,
 			"strike": "thrust", "hands": 2, "windup": 0.25, "cost": 14.0, "crush": 0.9, "leak": 0.45,
 			"value": 3.2, "tier": 1, "middle": -0.6},
@@ -219,6 +219,12 @@ const WEAPONS := {
 			"hands": 2, "windup": 0.0, "cost": 0.0, "crush": 0.0, "leak": 1.0,
 			"value": 0.0, "tier": 2, "middle": -0.3, "instrument": true,
 			"plays": "traveller"},
+	# « tool » : un objet qui se tient dans une case d'arme sans frapper ni garder.
+	# « scope » : attaque ou garde tenue, on regarde à travers ; « fov » : champ de vision
+	# (degrés, plus petit grossit plus). Qui décide si l'on est armé : is_weaponless().
+	"spyglass": {"name": "Longue-vue", "damage": 0.0, "range": 0.0, "cooldown": 0.4, "angle": 0.0, "speed": 0.0,
+			"hands": 1, "windup": 0.0, "cost": 0.0, "crush": 0.0, "leak": 1.0,
+			"value": 0.0, "tier": 2, "middle": -0.12, "tool": true, "scope": {"fov": 14.0}},
 	# Armes naturelles des animaux.
 	"tusks": {"name": "Défenses", "damage": 18.0, "range": 1.9, "cooldown": 1.5, "angle": 50.0, "speed": 0.0,
 			"hands": 1, "windup": 0.35, "cost": 12.0, "crush": 1.2, "leak": 1.0},
@@ -262,9 +268,9 @@ const LOOT := {
 	-1: {"count": 1, "weapons": ["dagger", "axe"], "armor": [], "shield": [], "boots": [], "supplies": {}},
 	1: {"count": 5, "weapons": ["dagger", "axe", "spear", "bow"], "armor": [1], "shield": [1], "boots": [1],
 			"supplies": {"food": 0.6, "bandage": 0.4}},
-	2: {"count": 7, "weapons": ["axe", "sword", "mace", "spear", "halberd", "bow"], "armor": [1, 2], "shield": [1], "boots": [1, 2],
+	2: {"count": 7, "weapons": ["axe", "sword", "mace", "spear", "halberd", "bow", "spyglass"], "armor": [1, 2], "shield": [1], "boots": [1, 2],
 			"supplies": {"food": 0.35, "bandage": 0.55, "potion": 0.1}},
-	3: {"count": 10, "weapons": ["sword", "mace", "warhammer", "halberd", "spear", "bow", "crossbow"], "armor": [2, 3], "shield": [1, 2], "boots": [2, 3],
+	3: {"count": 10, "weapons": ["sword", "mace", "warhammer", "halberd", "spear", "bow", "crossbow", "spyglass"], "armor": [2, 3], "shield": [1, 2], "boots": [2, 3],
 			"supplies": {"food": 0.1, "bandage": 0.6, "potion": 0.3}},
 	4: {"count": 16, "weapons": ["sword", "crossbow"], "armor": [3], "shield": [2], "boots": [3],
 			"supplies": {"bandage": 0.5, "potion": 0.5}},
@@ -339,11 +345,21 @@ static func usable_shield(weapon: String, shield: int) -> int:
 ## L'arc et l'arbalète ne gardent pas. Le bouclier ne change rien à la réponse,
 ## toutes les autres armes pouvant garder seules.
 static func can_guard(weapon: String, _shield: int) -> bool:
-	return WEAPONS[weapon].speed == 0.0 and not is_instrument(weapon)
+	return WEAPONS[weapon].speed == 0.0 and not is_weaponless(weapon)
 
 
 static func is_instrument(weapon: String) -> bool:
 	return WEAPONS.get(weapon, {}).get("instrument", false)
+
+
+## Tenu en main sans être une arme : instrument ou outil.
+static func is_weaponless(weapon: String) -> bool:
+	return is_instrument(weapon) or WEAPONS.get(weapon, {}).get("tool", false)
+
+
+## Ce qu'on voit à travers l'objet tenu ; vide si ce n'est pas une lunette.
+static func scope(weapon: String) -> Dictionary:
+	return WEAPONS.get(weapon, {}).get("scope", {})
 
 
 ## Une musique jouée s'entend jusque-là (m), dehors ; les bots, eux, la remarquent d'un peu
@@ -409,7 +425,7 @@ static func charge_power(held: float) -> float:
 
 ## Seule la mêlée se charge.
 static func can_charge(weapon: String) -> bool:
-	return WEAPONS.has(weapon) and WEAPONS[weapon].speed == 0.0 and not is_instrument(weapon)
+	return WEAPONS.has(weapon) and WEAPONS[weapon].speed == 0.0 and not is_weaponless(weapon)
 
 
 static func draw_power(draw: float) -> float:

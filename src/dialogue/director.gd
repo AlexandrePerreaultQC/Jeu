@@ -208,7 +208,7 @@ func _answer_events(near: Array[Dictionary]) -> void:
 func _address(near: Array[Dictionary]) -> void:
 	var me: Dictionary = _client.me
 	var held: String = me.weapons[me.slot]
-	var armed := held != "" and held != "fists" and not Rules.is_instrument(held) # un luth n'inquiète personne
+	var armed := held != "" and held != "fists" and not Rules.is_weaponless(held) # un luth n'inquiète personne
 	if me.wanted:
 		if _clock - _wanted_at >= TalkRules.WANTED_GAP:
 			for info in near:
@@ -316,7 +316,7 @@ func _greet(info: Dictionary, who: Dictionary) -> void:
 ## Une arme qui frappe rangée dans l'autre case ?
 static func _weapon_on_back(me: Dictionary) -> bool:
 	var other: String = me.weapons[1 - int(me.slot)]
-	return other != "" and not Rules.is_instrument(other)
+	return other != "" and not Rules.is_weaponless(other)
 
 
 ## Suis-je près de ce qui appartient au village ?

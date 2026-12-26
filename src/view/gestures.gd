@@ -68,6 +68,11 @@ const CARRY := {
 			"run": [Vector3(0.40, 1.02, -0.08), Vector3(0.42, 0.85, -0.70)],
 			"ready": [Vector3(0.27, 1.10, -0.33), Vector3(-0.02, 0.62, -0.78)], "swing": 0.55,
 			"guard": [Vector3(0.22, 1.26, -0.40), Vector3(-0.70, 0.66, -0.26), 0.0]},
+	# Longue-vue : au bout du bras, lentille vers l'avant.
+	"spyglass": {"rest": [Vector3(0.40, 0.93, -0.12), Vector3(0.20, -0.45, -0.87)],
+			"run": [Vector3(0.38, 1.02, -0.10), Vector3(0.20, 0.10, -0.97)],
+			"ready": [Vector3(0.26, 1.25, -0.34), Vector3(-0.05, 0.10, -0.99)], "swing": 0.6,
+			"guard": [Vector3(0.16, 1.42, -0.36), Vector3(-0.05, 0.02, -0.99), 0.0]},
 	# Lance : plantée à côté de soi, à l'horizontale en courant, à deux mains en garde.
 	"spear": {"rest": [Vector3(0.47, 1.13, -0.17), Vector3(0.02, 0.99, -0.06)],
 			"run": [Vector3(0.44, 0.93, -0.02), Vector3(0.05, 0.36, -0.93)],

@@ -206,6 +206,16 @@ func _add_outfit(mb: MeshBuilder, level: int) -> void:
 ## Tenue de métier de la silhouette lointaine ; de près : TRADES.
 func _add_extras(mb: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
+	var look: Dictionary = Catalog.KINDS[_kind].look
+	if look.get("sash", false): # hors-la-loi : ceinture et épaule rouges, baudrier
+		mb.box(id, Vector3(-0.27, 0.86, -0.24), Vector3(0.27, 1.0, 0.23), RED)
+		mb.box(id, Vector3(0.14, 0.62, -0.25), Vector3(0.25, 0.9, -0.2), RED.darkened(0.15))
+		mb.blob(Vector3(-0.36, 1.45, 0.0), Vector3(0.16, 0.11, 0.18), RED)
+		mb.hexa(id, [Vector3(-0.25, 0.98, -0.23), Vector3(-0.13, 0.98, -0.23), Vector3(-0.13, 0.98, -0.19), Vector3(-0.25, 0.98, -0.19)],
+				[Vector3(0.13, 1.45, -0.23), Vector3(0.25, 1.45, -0.23), Vector3(0.25, 1.45, -0.19), Vector3(0.13, 1.45, -0.19)], LEATHER)
+	if look.get("collar", false): # chef : col de fourrure et cape courte
+		mb.box(id, Vector3(-0.33, 1.38, -0.21), Vector3(0.33, 1.52, 0.23), FUR.darkened(0.45))
+		mb.box(id, Vector3(-0.3, 0.55, 0.2), Vector3(0.3, 1.42, 0.27), RED.darkened(0.25))
 	if _quiver: # carquois de cuir en biais, empennages clairs
 		var tilt := Transform3D(Basis(Vector3.BACK, -0.45), Vector3(0.06, 1.2, 0.29))
 		mb.box(tilt, Vector3(-0.08, -0.33, -0.06), Vector3(0.08, 0.27, 0.07), LEATHER.darkened(0.2))
@@ -258,15 +268,6 @@ func _add_extras(mb: MeshBuilder) -> void:
 			for z: float in [-0.235, 0.205]:
 				mb.box(id, Vector3(-0.19, 0.62, z), Vector3(0.19, 1.42, z + 0.03), _tunic)
 			mb.box(id, Vector3(-0.19, 1.14, -0.248), Vector3(0.19, 1.24, -0.23), LootView.GOLD)
-		"bandit", "bandit_chief", "wrecker", "wreck_master": # ceinture et épaule rouges, baudrier
-			mb.box(id, Vector3(-0.27, 0.86, -0.24), Vector3(0.27, 1.0, 0.23), RED)
-			mb.box(id, Vector3(0.14, 0.62, -0.25), Vector3(0.25, 0.9, -0.2), RED.darkened(0.15))
-			mb.blob(Vector3(-0.36, 1.45, 0.0), Vector3(0.16, 0.11, 0.18), RED)
-			mb.hexa(id, [Vector3(-0.25, 0.98, -0.23), Vector3(-0.13, 0.98, -0.23), Vector3(-0.13, 0.98, -0.19), Vector3(-0.25, 0.98, -0.19)],
-					[Vector3(0.13, 1.45, -0.23), Vector3(0.25, 1.45, -0.23), Vector3(0.25, 1.45, -0.19), Vector3(0.13, 1.45, -0.19)], LEATHER)
-			if _kind in ["bandit_chief", "wreck_master"]: # col de fourrure et cape courte
-				mb.box(id, Vector3(-0.33, 1.38, -0.21), Vector3(0.33, 1.52, 0.23), FUR.darkened(0.45))
-				mb.box(id, Vector3(-0.3, 0.55, 0.2), Vector3(0.3, 1.42, 0.27), RED.darkened(0.25))
 		"lord": # cape, col de fourrure, épaulières et plastron d'or
 			var cape: Color = Catalog.KINDS[_kind].look.cape
 			mb.hexa(id, [Vector3(-0.44, 0.22, 0.34), Vector3(0.44, 0.22, 0.34), Vector3(0.44, 0.22, 0.40), Vector3(-0.44, 0.22, 0.40)],

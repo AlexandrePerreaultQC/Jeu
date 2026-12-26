@@ -180,26 +180,27 @@ const KINDS := {
 			"hp": 60.0, "pace": 1.02, "notice": 20.0, "weapon": "axe", "strength": 0.38, "grace": 0.55,
 			"swing": {"cooldown": 1.7}, "block": 0.15, "roam": 4.0, "leash": 55.0, "pursuit": 100.0,
 			"drops": [["weapon", "axe", 0, 0.5], ["food", "", 1, 0.5], ["bandage", "", 1, 0.5]],
-			"look": {"tunic": Color(0.17, 0.13, 0.11), "hat": "hood"}},
+			"look": {"tunic": Color(0.17, 0.13, 0.11), "hat": "hood", "sash": true}},
 	"bandit_chief": {"name": "un chef de bandits", "temper": "hunter", "resident": true, "outlaw": true,
 			"hp": 84.0, "pace": 1.02, "notice": 22.0, "weapon": "sword", "armor": 1, "strength": 0.5,
 			"grace": 0.5, "swing": {"cooldown": 1.5}, "block": 0.3, "roam": 3.0, "leash": 55.0, "pursuit": 100.0,
 			"tall": 1.95,
 			"drops": [["weapon", "sword", 0, 0.8], ["armor", "", 1, 0.6], ["bandage", "", 2, 0.8]],
-			"look": {"tunic": Color(0.17, 0.13, 0.11), "hat": "hood_chief", "scale": 1.12}},
+			"look": {"tunic": Color(0.17, 0.13, 0.11), "hat": "hood_chief", "scale": 1.12, "sash": true, "collar": true}},
 
 	# Naufrageurs : ils gardent leur épave, près des plages ; moins forts que les bandits.
 	"wrecker": {"name": "un naufrageur", "temper": "hunter", "resident": true, "outlaw": true,
 			"hp": 50.0, "pace": 1.0, "notice": 16.0, "weapon": "dagger", "strength": 0.34, "grace": 0.65,
 			"swing": {"cooldown": 1.7}, "block": 0.1, "roam": 3.0, "leash": 40.0, "pursuit": 70.0,
 			"drops": [["weapon", "dagger", 0, 0.4], ["food", "", 1, 0.5], ["bandage", "", 1, 0.5]],
-			"look": {"tunic": Color(0.12, 0.24, 0.27), "hat": "hood"}},
+			"look": {"tunic": Color(0.12, 0.24, 0.27), "hat": "hood", "sash": true}},
 	"wreck_master": {"name": "un maître naufrageur", "temper": "hunter", "resident": true, "outlaw": true,
 			"hp": 75.0, "pace": 1.02, "notice": 18.0, "weapon": "cutlass", "armor": 1, "strength": 0.45,
 			"grace": 0.55, "swing": {"cooldown": 1.5}, "block": 0.25, "roam": 2.0, "leash": 40.0, "pursuit": 70.0,
 			"tall": 1.95,
-			"drops": [["weapon", "cutlass", 0, 1.0], ["potion", "", 1, 0.6], ["bandage", "", 2, 0.8]],
-			"look": {"tunic": Color(0.12, 0.24, 0.27), "hat": "hood_chief", "scale": 1.1}},
+			"drops": [["weapon", "cutlass", 0, 1.0], ["potion", "", 1, 0.6], ["bandage", "", 2, 0.8],
+					["weapon", "spyglass", 0, 0.7]],
+			"look": {"tunic": Color(0.12, 0.24, 0.27), "hat": "hood_chief", "scale": 1.1, "sash": true, "collar": true}},
 
 	# Mini-boss, un par repaire (world/lair_catalog.gd). moves : leurs attaques
 	# (boss_catalog.gd). leash : il s'en prend à qui est à cette distance du milieu de son

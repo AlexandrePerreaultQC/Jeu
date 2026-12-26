@@ -944,7 +944,7 @@ func _safe_radius(sim: MatchSim, pos: Vector2) -> float:
 
 func _armed() -> bool:
 	for w in f.weapons:
-		if w != "" and not Rules.is_instrument(w) and (Rules.WEAPONS[w].speed == 0.0 or f.arrows > 0):
+		if w != "" and not Rules.is_weaponless(w) and (Rules.WEAPONS[w].speed == 0.0 or f.arrows > 0):
 			return true
 	return false
 
@@ -987,7 +987,7 @@ func _frail() -> bool:
 ## Un luth en bandoulière (repris à un joueur parti) : il encombre une case d'arme, on le pose.
 func _shed_instrument() -> void:
 	for i in 2:
-		if Rules.is_instrument(f.weapons[i]):
+		if Rules.is_weaponless(f.weapons[i]):
 			f.intent.drop = i
 
 
@@ -1094,7 +1094,7 @@ func _melee_slot() -> int:
 	var best := -1
 	for i in 2:
 		var w: String = f.weapons[i]
-		if (w == "" or Rules.WEAPONS[w].speed == 0.0) and not Rules.is_instrument(w) \
+		if (w == "" or Rules.WEAPONS[w].speed == 0.0) and not Rules.is_weaponless(w) \
 				and (best < 0 or Rules.weapon_value(w) > Rules.weapon_value(f.weapons[best])):
 			best = i
 	return best

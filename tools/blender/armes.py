@@ -245,6 +245,11 @@ def cutlass():
 basket = [ball((0.052 * math.sin(a), -0.135 + 0.215 * a / math.pi, 0), (0.011, 0.016, 0.016), detail=1) for a in [math.pi * k / 12 for k in range(13)]]
 finish('sabre', [paint(cutlass(), steel), quillons(0.085, 0.075, 0.015, 0.0, brass, 160), paint(fuse(basket, 140, 0.006, 1), brass)] + wrap(-0.12, 0.07, 0.020, grip) + knob(-0.145, 0.028, brass))
 
+# Longue-vue : trois tubes de laiton emboîtés, poignée gainée de cuir, lentilles sombres.
+finish('longue_vue', [tube(-0.14, 0.07, 0.031, grip, 14), tube(0.07, 0.21, 0.025, brass, 14), tube(0.21, 0.34, 0.019, brass, 14),
+                      paint(ball((0, 0.342, 0), (0.017, 0.008, 0.017), detail=2), black), paint(ball((0, -0.145, 0), (0.022, 0.008, 0.022), detail=2), black)]
+       + [paint(loft([[y - 0.010, r, r, 0, 0], [y + 0.010, r, r, 0, 0]], 14), brass) for y, r in ((-0.13, 0.035), (0.07, 0.035), (0.21, 0.029), (0.335, 0.023))])
+
 # --- Boucliers : debout, face vers -z ---
 def plate(outline, bulge, thick, material, grow=1.0):
     """Plaque bombée ; outline : contour (x, y), centre à l'origine."""

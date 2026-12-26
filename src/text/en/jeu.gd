@@ -138,6 +138,8 @@ const TEXTS := {
 	"Marteau de guerre": "War hammer",
 	"Hallebarde": "Halberd",
 	"Sabre d'abordage": "Cutlass",
+	"Longue-vue": "Spyglass",
+	"%s : regarder": "%s: look through",
 	"Lance": "Spear",
 	"Arc": "Bow",
 	"Arbalète": "Crossbow",

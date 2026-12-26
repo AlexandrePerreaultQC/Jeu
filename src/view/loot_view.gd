@@ -24,7 +24,7 @@ const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0
 ## Arme du jeu -> pièce de tools/blender/armes.py.
 const WEAPONS := {"dagger": "dague", "sword": "epee", "lordblade": "epee_seigneur", "troll_club": "massue_troll",
 		"leech_blade": "lame_sangsue", "frost_blade": "lame_givre", "lute": "luth", "axe": "hache", "mace": "masse", "spear": "lance",
-		"warhammer": "marteau", "halberd": "hallebarde", "cutlass": "sabre",
+		"warhammer": "marteau", "halberd": "hallebarde", "cutlass": "sabre", "spyglass": "longue_vue",
 		"bow": "arc", "crossbow": "arbalete"}
 ## Armes peintes ailleurs que dans l'image commune « armes » : arme -> image.
 const PICTURES := {"frost_blade": "sommet"}

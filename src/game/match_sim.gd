@@ -347,7 +347,7 @@ func step() -> void:
 	for k in turns.size():
 		var f := turns[k]
 		Music.step(self, f)
-		if Rules.is_instrument(f.weapon()):
+		if Rules.is_weaponless(f.weapon()):
 			f.draw = -1.0
 		elif f.draw >= 0.0:
 			_hold_bow(f, spans[k])

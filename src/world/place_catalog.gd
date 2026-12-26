@@ -90,7 +90,7 @@ const PLACES := {
 		"zones": [[0.30, 0.55], [0.55, 0.85]],
 		"gap": {"village": 45.0, "road": 16.0, "river": 16.0, "spawn": 70.0, "castle": 200.0, "place": 90.0},
 		"height": [2.5, 95.0], "slope": 0.19, "forest": false, "clear": 11.0,
-		"loot": {"each": [], "random": 1, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
+		"loot": {"each": [["weapon", "spyglass", 0]], "random": 1, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
 				"chest_sector": 0},
 	},
 	"ruin_chapel": {
@@ -171,7 +171,7 @@ const PLACES := {
 		# Un maître et deux hommes, devant la brèche de la poupe.
 		"crew": [["wreck_master", Vector2(0.0, 9.0), 1.0], ["wrecker", Vector2(-3.0, 10.0), 1.0],
 				["wrecker", Vector2(3.0, 10.0), 0.6]],
-		"loot": {"each": [["weapon", "cutlass", 0]], "random": 2, "items": Rules.BASIC_ITEMS,
+		"loot": {"each": [], "random": 2, "items": Rules.BASIC_ITEMS,
 				"yard": [], "chest": [2, 3], "chest_sector": 1},
 	},
 }

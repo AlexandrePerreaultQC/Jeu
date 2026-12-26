@@ -124,7 +124,7 @@ func _walk() -> void:
 ## Chaque coup de chaque arme : la main droite suit le geste, la gauche reste sur le manche.
 func _strikes() -> void:
 	for weapon: String in _carried():
-		if CombatAnim.is_ranged(weapon) or Rules.is_instrument(weapon):
+		if CombatAnim.is_ranged(weapon) or Rules.is_weaponless(weapon):
 			continue
 		var held: Dictionary = Gestures.CARRY.get(weapon, {})
 		for turn_of in (Gestures.STRIKES[CombatAnim.style(weapon)] as Array).size():

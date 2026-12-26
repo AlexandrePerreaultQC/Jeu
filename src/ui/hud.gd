@@ -12,6 +12,7 @@ const MatchSettings := preload("res://src/game/match_settings.gd")
 const Trading := preload("res://src/game/trading.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Icons := preload("res://src/ui/icons.gd")
+const SpyglassView := preload("res://src/ui/spyglass_view.gd")
 const MapMarks := preload("res://src/ui/map_marks.gd")
 const Vitals := preload("res://src/ui/hud_vitals.gd")
 const Arms := preload("res://src/ui/hud_arms.gd")
@@ -175,6 +176,7 @@ var _age := 0.0
 # Partie
 var _game: Control          ## tout ce qui disparaît à la fin
 var _status: Label
+var _scope: Control
 var _top: TopBlock
 var _wanted_label: Label
 var _stamina_bar: ProgressBar
@@ -337,6 +339,9 @@ func _build_game() -> void:
 	_full(_flash, self)
 	move_child(_flash, 0)
 	_game = Control.new()
+	_scope = SpyglassView.new()
+	_scope.visible = false
+	_game.add_child(_scope)
 	_game.theme = MenuTheme.theme()
 	_full(_game, self)
 
@@ -1193,6 +1198,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_update_trade(me)
 	_update_pickup(me, p)
 	# Au repos, le réticule ne change pas : on ne le redessine qu'en visant ou en touchant.
+	_scope.visible = _player.get("scoping") == true
 	var alive: bool = _hit_marker > 0.0 or _player.get("aiming") == true or float(me.get("draw", -1.0)) >= 0.0
 	if alive or _crosshair_alive:
 		_crosshair.queue_redraw()
