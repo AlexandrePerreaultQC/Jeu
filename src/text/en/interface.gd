@@ -45,6 +45,7 @@ const TEXTS := {
 	"Son coupé": "Sound muted",
 	"Son rétabli": "Sound on",
 	"Général": "Master volume",
+	"Musique": "Music",
 	"Effets": "Effects",
 	"Ambiance": "Ambience",
 	"La ronde des tonneaux": "The Barrel Round",
