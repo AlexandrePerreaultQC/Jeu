@@ -150,17 +150,39 @@ func walk_field(ways: Array = []) -> PackedInt32Array:
 		var start := index_at(g.x, g.y)
 		next[start] = start
 		queue.append(start)
+	# Les critères de _can_step, déroulés ici : la génération de l'île fait plusieurs de ces
+	# parcours, et l'appel de fonction par voisine en doublait presque le temps.
+	var steep: PackedByteArray = ways[0]
+	var closed: PackedByteArray = ways[1]
+	var flat := MAX_WALK_SLOPE * CELL
+	var slant := MAX_WALK_SLOPE * (CELL * 1.41421)
 	var head := 0
 	while head < queue.size():
 		var c := queue[head]
 		head += 1
-		if _on_edge(c):
+		var cx := c % N
+		if cx == 0 or cx == N - 1 or c < N or c >= N * (N - 1):
 			continue
+		var hc := heights[c]
 		for k in 8:
-			var n: int = c + STEPS[k]
-			if next[n] == -1 and _can_step(c, k, ways):
-				next[n] = c
-				queue.append(n)
+			var o: int = STEPS[k]
+			var n := c + o
+			if next[n] != -1 or blocked[n] != 0:
+				continue
+			var hn := heights[n]
+			if hn < -MAX_WADE or absf(hn - hc) > (flat if k < 4 else slant):
+				continue
+			if steep[n] & 1 or steep[n - 1] or steep[n - N] or steep[n - N - 1] & 2:
+				continue
+			var bit: int = STEP_BITS[k]
+			if closed[mini(c, n) - (1 if bit == 8 else 0)] & bit:
+				continue
+			if k >= 4:
+				var dx := 1 if (o == N + 1 or o == -N + 1) else -1
+				if blocked[c + dx] != 0 or blocked[c + o - dx] != 0:
+					continue
+			next[n] = c
+			queue.append(n)
 	return next
 
 

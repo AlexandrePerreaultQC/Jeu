@@ -93,6 +93,10 @@ func _mark(deck: Dictionary) -> void:
 			var local: Vector3 = deck.inv * Vector3(at.x, 0, at.y)
 			if zone.has_point(Vector2(local.x, local.z)):
 				touch[iz * N + ix] = 1
+	# La même zone vue de l'île : hors de ce rectangle, le plan est écarté sans calcul.
+	var area: AABB = deck.xf * AABB(Vector3(zone.position.x, 0, zone.position.y),
+			Vector3(zone.size.x, 0, zone.size.y))
+	deck.area = Rect2(area.position.x, area.position.z, area.size.x, area.size.z)
 
 
 func _register(deck: Dictionary) -> void:
@@ -165,7 +169,10 @@ func _surface(x: float, z: float, from: float) -> Array:
 	var best := NAN
 	var found := {}
 	var draw := ""
+	var here := Vector2(x, z)
 	for deck: Dictionary in _near(x, z):
+		if not (deck.area as Rect2).has_point(here):
+			continue
 		var local: Vector3 = deck.inv * Vector3(x, 0, z)
 		var base: float = deck.xf.origin.y
 		for part: Dictionary in deck.plan.floors:
@@ -273,7 +280,10 @@ static func _within_pan(a: Vector3, b: Vector3, pan: Dictionary) -> Array[Vector
 
 ## Rien de dur ici pour un corps dont les pieds sont à la hauteur « level » ?
 func is_free(x: float, z: float, level: float) -> bool:
+	var here := Vector2(x, z)
 	for deck: Dictionary in _near(x, z):
+		if not (deck.area as Rect2).has_point(here):
+			continue
 		var local: Vector3 = deck.inv * Vector3(x, 0, z)
 		var feet: float = level - deck.xf.origin.y
 		for box: AABB in deck.hard:
@@ -292,10 +302,11 @@ func is_free(x: float, z: float, level: float) -> bool:
 ## mince qu'un pas n'est pas manqué.
 func segment_free(a: Vector3, b: Vector3) -> bool:
 	var seen := {}
+	var span := Rect2(a.x, a.z, 0.0, 0.0).expand(Vector2(b.x, b.z))
 	for cx in range(floori(minf(a.x, b.x) / HASH), floori(maxf(a.x, b.x) / HASH) + 1):
 		for cz in range(floori(minf(a.z, b.z) / HASH), floori(maxf(a.z, b.z) / HASH) + 1):
 			for deck: Dictionary in _cells.get(Vector2i(cx, cz), []):
-				if seen.has(deck.index):
+				if not span.intersects(deck.area, true) or seen.has(deck.index):
 					continue
 				seen[deck.index] = true
 				var from: Vector3 = deck.inv * a
