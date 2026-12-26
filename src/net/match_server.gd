@@ -134,6 +134,7 @@ func tick() -> void:
 	if landing != null and landing.active():
 		_tick_landing()
 		return
+	sim.hold_still()
 	bots.update()
 	creatures.update()
 	sim.spectated = _spectate.targets()

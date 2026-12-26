@@ -58,10 +58,14 @@ static func run_pace(f: Fighter) -> float:
 # --- Tour d'un combattant ----------------------------------------------------
 
 func count_down(f: Fighter, dt: float) -> void:
-	f.power_cd = maxf(f.power_cd - dt, 0.0)
-	f.sprint_left = maxf(f.sprint_left - dt, 0.0)
-	f.sprint_grace = maxf(f.sprint_grace - dt, 0.0)
-	f.leap_left = maxf(f.leap_left - dt, 0.0)
+	if f.power_cd != 0.0:
+		f.power_cd = maxf(f.power_cd - dt, 0.0)
+	if f.sprint_left != 0.0:
+		f.sprint_left = maxf(f.sprint_left - dt, 0.0)
+	if f.sprint_grace != 0.0:
+		f.sprint_grace = maxf(f.sprint_grace - dt, 0.0)
+	if f.leap_left != 0.0:
+		f.leap_left = maxf(f.leap_left - dt, 0.0)
 
 
 ## Geste « pouvoir » demandé. « dir » : direction voulue (bond).

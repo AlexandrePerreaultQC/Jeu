@@ -369,7 +369,19 @@ static func is_instrument(weapon: String) -> bool:
 
 ## Tenu en main sans être une arme : instrument ou outil.
 static func is_weaponless(weapon: String) -> bool:
-	return is_instrument(weapon) or WEAPONS.get(weapon, {}).get("tool", false)
+	return _weaponless.has(weapon)
+
+
+## Demandé plusieurs fois par combattant et par tic : trié une fois, puis seulement lu.
+static var _weaponless := _sort_weaponless()
+
+
+static func _sort_weaponless() -> Dictionary:
+	var found := {}
+	for weapon: String in WEAPONS:
+		if is_instrument(weapon) or WEAPONS[weapon].get("tool", false):
+			found[weapon] = true
+	return found
 
 
 ## Ce qu'on voit à travers l'objet tenu ; vide si ce n'est pas une lunette.

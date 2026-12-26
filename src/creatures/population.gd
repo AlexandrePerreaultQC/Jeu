@@ -366,8 +366,9 @@ func near(pos: Vector3, radius: float) -> Array[Creature]:
 			if cell == null:
 				continue
 			for c: Creature in cell:
-				var dx := c.pos.x - pos.x
-				var dz := c.pos.z - pos.z
+				var at := c.pos
+				var dx := at.x - pos.x
+				var dz := at.z - pos.z
 				if dx * dx + dz * dz <= radius * radius:
 					found.append(c)
 	return found
@@ -480,14 +481,15 @@ func _wake_all(sim: RefCounted, indexes: Array) -> void:
 
 
 func _wake(c: Creature, humans: PackedVector3Array, anyone: PackedVector3Array) -> void:
+	var at := c.pos
 	for p in humans:
-		if p.distance_squared_to(c.pos) < HUMAN_WAKE * HUMAN_WAKE:
+		if p.distance_squared_to(at) < HUMAN_WAKE * HUMAN_WAKE:
 			c.span_ticks = 1
 			return
 	c.span_ticks = 0
 	var calm: bool = c.foe == 0 and c.duty == "" and c.stats.temper in CALM_TEMPERS
 	for p in anyone:
-		var gap := p.distance_squared_to(c.pos)
+		var gap := p.distance_squared_to(at)
 		if gap < BOT_WAKE * BOT_WAKE:
 			c.span_ticks = CALM_TICKS if calm else Rules.SLEEP_TICKS
 			if not calm or gap < BOT_CLOSE * BOT_CLOSE:

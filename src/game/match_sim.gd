@@ -78,6 +78,8 @@ var mist: Dictionary = {}
 var seats := {} ## numéro -> true : places des joueurs ; vide : les « humans » premiers
 var fighters: Array[Fighter] = []
 var alive_count := 0
+var _still: Array[Fighter] = []        ## vivants relevés par hold_still(), vide sinon
+var _still_at := PackedVector2Array()  ## leurs places
 var population := Population.new() ## animaux et habitants
 var chests := Chests.new()
 var tracks := Tracks.new()
@@ -273,7 +275,11 @@ func watched() -> Array[Fighter]:
 	for f in fighters:
 		if f.human:
 			teams[f.team] = true
-	return fighters.filter(func(f: Fighter) -> bool: return f.alive and (teams.has(f.team) or spectated.has(f.id)))
+	var found: Array[Fighter] = []
+	for f in fighters:
+		if f.alive and (teams.has(f.team) or spectated.has(f.id)):
+			found.append(f)
+	return found
 
 
 ## Un combattant, un animal ou un habitant, par son numéro.
@@ -314,6 +320,7 @@ func step_dt(f: Fighter) -> float:
 
 
 func step() -> void:
+	_still.clear()
 	events.clear()
 	refused.clear()
 	if winner_id != 0:
@@ -365,6 +372,9 @@ func step() -> void:
 	for k in turns.size():
 		var f := turns[k]
 		Music.step(self, f)
+		if f.draw < 0.0 and not f.intent.attack: # rien à lancer : le cas courant
+			f.intent.lower = false
+			continue
 		if Rules.is_weaponless(f.weapon()):
 			f.draw = -1.0
 		elif f.draw >= 0.0:
@@ -566,17 +576,25 @@ func _crouches(f: Fighter) -> bool:
 	return data.height_at(f.pos.x, f.pos.z) >= SWIM_Y or f.pos.y > SWIM_Y + 0.15
 
 
+## Presque tous les comptes sont à zéro : ceux-là ne coûtent qu'une lecture.
 func _count_down(f: Fighter, dt: float) -> void:
-	f.cooldown = _less(f.cooldown, dt)
-	f.stowed_cooldown = _less(f.stowed_cooldown, dt)
-	if f.charge < 0.0: # la charge suspend l'élan
+	if f.cooldown != 0.0:
+		f.cooldown = _less(f.cooldown, dt)
+	if f.stowed_cooldown != 0.0:
+		f.stowed_cooldown = _less(f.stowed_cooldown, dt)
+	if f.charge < 0.0 and f.windup_left != 0.0: # la charge suspend l'élan
 		f.windup_left = _less(f.windup_left, dt)
-	f.recover_left = _less(f.recover_left, dt)
-	f.stagger_left = _less(f.stagger_left, dt)
-	f.roll_left = _less(f.roll_left, dt)
+	if f.recover_left != 0.0:
+		f.recover_left = _less(f.recover_left, dt)
+	if f.stagger_left != 0.0:
+		f.stagger_left = _less(f.stagger_left, dt)
+	if f.roll_left != 0.0:
+		f.roll_left = _less(f.roll_left, dt)
 	powers.count_down(f, dt)
-	f.roll_wait = _less(f.roll_wait, dt)
-	f.stamina_wait = _less(f.stamina_wait, dt)
+	if f.roll_wait != 0.0:
+		f.roll_wait = _less(f.roll_wait, dt)
+	if f.stamina_wait != 0.0:
+		f.stamina_wait = _less(f.stamina_wait, dt)
 
 
 ## À bout de souffle (quelle qu'en soit la cause), on ne court plus avant RUN_REARM.
@@ -862,18 +880,17 @@ func _separate() -> void:
 	var living: Array[Fighter] = fighters.filter(func(f: Fighter) -> bool: return f.alive)
 	# Presque toutes les paires sont loin : les places sont tenues à part, pour les écarter
 	# sans relire les combattants.
-	var at := PackedVector3Array()
+	var at := PackedVector2Array()
 	var widest := 0.0
 	for f in living:
-		at.append(f.pos)
+		at.append(Vector2(f.pos.x, f.pos.z))
 		widest = maxf(widest, f.girth)
 	var reach := Rules.MIN_SEPARATION + 2.0 * widest + 0.001
 	var far := reach * reach
 	for i in living.size():
 		var a := living[i]
 		for j in range(i + 1, living.size()):
-			var between := at[j] - at[i]
-			if between.x * between.x + between.z * between.z > far:
+			if at[i].distance_squared_to(at[j]) > far:
 				continue
 			var b := living[j]
 			if a.human and b.human:
@@ -903,8 +920,8 @@ func _separate() -> void:
 				var moved_b := _push(b, push * (0.5 if moved_a else 1.0))
 				if moved_a and not moved_b:
 					_push(a, -push * 0.5)
-			at[i] = a.pos
-			at[j] = b.pos
+			at[i] = Vector2(a.pos.x, a.pos.z)
+			at[j] = Vector2(b.pos.x, b.pos.z)
 
 
 ## Une créature cède la place aux combattants et à ses semblables.
@@ -939,17 +956,19 @@ func _separate_creatures(turns: Array[Fighter]) -> void:
 
 ## Pousse un bot sans l'enfoncer dans un obstacle : au besoin le long du mur.
 func _push(f: Fighter, offset: Vector2) -> bool:
-	var free := ground.is_free(f.pos.x, f.pos.z, f.pos.y)
 	var raised := ground.decks.raised(f.pos)
 	var side := offset.orthogonal()
 	for step: Vector2 in [offset, Vector2(offset.x, 0.0), Vector2(0.0, offset.y), side, -side]:
+		if step.length_squared() < 0.0001:
+			continue
 		var x := f.pos.x + step.x
 		var z := f.pos.z + step.y
 		if not f.human: # poussé contre un tronc, on glisse autour
 			var round_it := ground.around(f.pos, Vector3(x, f.pos.y, z), f.girth if f.kind != "" else 0.0)
 			x = round_it.x
 			z = round_it.z
-		if step.length_squared() < 0.0001 or (free and not ground.is_free(x, z, f.pos.y)) \
+		# Un combattant déjà pris dans un obstacle peut en sortir ; vérifié en dernier, c'est rare.
+		if (not ground.is_free(x, z, f.pos.y) and ground.is_free(f.pos.x, f.pos.z, f.pos.y)) \
 				or (raised and not ground.can_move(f.pos, Vector3(x, f.pos.y, z))) \
 				or _barred(f, Vector3(x, ground.ground_y(x, z, f.pos.y), z)):
 			continue
@@ -1793,12 +1812,40 @@ func sight_factor(f: Fighter) -> float:
 ## les parcourir tous coûte moins qu'entretenir une grille.
 func fighters_near(pos: Vector3, radius: float) -> Array[Fighter]:
 	var found: Array[Fighter] = []
+	var most := radius * radius
+	if not _still.is_empty():
+		# Personne ne bouge : les places relevées écartent d'abord les plus loin.
+		var here := Vector2(pos.x, pos.z)
+		var loose := most * 1.001 + 0.01
+		for k in _still_at.size():
+			if _still_at[k].distance_squared_to(here) > loose:
+				continue
+			var f := _still[k]
+			var dx := f.pos.x - pos.x
+			var dz := f.pos.z - pos.z
+			if dx * dx + dz * dz <= most:
+				found.append(f)
+		return found
 	for f in fighters:
-		var dx := f.pos.x - pos.x
-		var dz := f.pos.z - pos.z
-		if f.alive and dx * dx + dz * dz <= radius * radius:
+		if not f.alive:
+			continue
+		var at := f.pos
+		var dx := at.x - pos.x
+		var dz := at.z - pos.z
+		if dx * dx + dz * dz <= most:
 			found.append(f)
 	return found
+
+
+## Pendant que les bots et les bêtes réfléchissent, personne ne bouge ni ne meurt : les
+## places sont relevées une fois pour toutes leurs recherches. step() les oublie.
+func hold_still() -> void:
+	_still.clear()
+	_still_at.clear()
+	for f in fighters:
+		if f.alive:
+			_still.append(f)
+			_still_at.append(Vector2(f.pos.x, f.pos.z))
 
 
 func loot_near(pos: Vector3, radius: float) -> Array[Dictionary]:
