@@ -6,8 +6,10 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Massif := preload("res://src/world/massif.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 
-const ROCK := Color(0.37, 0.35, 0.34)
-const MOSS := Color(0.28, 0.34, 0.21)
+const Surface := preload("res://src/view/surface_settings.gd")
+
+const ROCK := Color(0.37, 0.35, 0.34, Surface.RAW_ROCK)
+const MOSS := Color(0.28, 0.34, 0.21, Surface.RAW_ROCK)
 const PINE := Color(0.13, 0.27, 0.17)
 const WOOD := Color(0.30, 0.20, 0.12)
 const FLAME := Color(1.0, 0.55, 0.12)

@@ -8,6 +8,7 @@ const PLASTER := 0.0
 const TILES := 0.25
 const STONE := 0.5
 const PLANKS := 0.75
+const RAW_ROCK := PLASTER ## roche brute des cavernes et des ruines : grain irrégulier, sans joints
 
 ## Matière de l'habillage des maisons, par « facade » et par « cover » de HomeCatalog.
 const FACADES := {"boards": PLANKS, "logs": PLANKS, "timber": PLASTER, "ashlar": PLASTER}

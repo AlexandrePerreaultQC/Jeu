@@ -25,7 +25,9 @@ const BUMP := 0.22         ## cabosses de la paroi, en part de sa forme (vers la
 const PIECE := 6           ## cases par morceau
 const FLOOR_LIFT := 0.04   ## le sol dessiné par-dessus celui du relief
 
-const ROCK := Color(0.40, 0.37, 0.35)
+const Surface := preload("res://src/view/surface_settings.gd")
+
+const ROCK := Color(0.40, 0.37, 0.35, Surface.RAW_ROCK)
 const WOOD := Color(0.36, 0.24, 0.14)
 const FLAME := Color(1.0, 0.55, 0.12)
 const BONE := Color(0.86, 0.82, 0.70)

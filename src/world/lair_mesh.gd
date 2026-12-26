@@ -4,10 +4,12 @@ extends RefCounted
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 
-const ROCK := Color(0.36, 0.34, 0.33)
-const MOSS := Color(0.27, 0.34, 0.20)
-const STONE := Color(0.55, 0.55, 0.58)
-const RUIN := Color(0.42, 0.40, 0.42)
+const Surface := preload("res://src/view/surface_settings.gd")
+
+const ROCK := Color(0.36, 0.34, 0.33, Surface.RAW_ROCK)
+const MOSS := Color(0.27, 0.34, 0.20, Surface.RAW_ROCK)
+const STONE := Color(0.55, 0.55, 0.58, Surface.RAW_ROCK)
+const RUIN := Color(0.42, 0.40, 0.42, Surface.RAW_ROCK)
 const RUNE := Color(0.45, 0.85, 1.0)
 
 
