@@ -39,6 +39,10 @@ const CLAIM_MARGIN := 1.0
 const CLAIM_BANK := 0.5      ## secondes d'avance au plus, pour les paquets groupés
 const CLAIM_CHEST := 1.0     ## hauteur du trait qui ne doit traverser ni mur ni porte
 const CLAIM_SLIDE := 1.0     ## descente par mètre au-delà de laquelle on glisse, on ne marche pas
+## Dévaler une paroi (plus raide que CLAIM_SLIDE) : la chute devient de la distance au sol,
+## gratuite jusqu'à la hauteur perdue, à ce débit (m/s) et avec cette réserve (m) au plus.
+const CLAIM_SLIDE_SPEED := 14.0
+const CLAIM_SLIDE_BANK := 7.0
 const CLAIM_FALL := 1.0      ## au-delà, c'est une chute : le trait reste à la hauteur de départ
 const CLAIM_STALL_MAX := 3.0 ## secondes de gel du serveur rendues aux joueurs, au plus
 const CLAIM_STALL_TICKS := 20 ## tics pendant lesquels ce temps rendu reste utilisable
@@ -62,6 +66,7 @@ var public_seed := 0
 var _match_seed := 0
 var _secret := false ## match_seed est gardé chez l'hôte : voir seed_for
 var _turn := {}     ## id -> pardon de volte-face restant (CLAIM_TURN)
+var _slide := {}             ## id -> mètres de glissade encore offerts (CLAIM_SLIDE_BANK)
 var _claimed := 0.0  ## distance acceptée d'un humain à ce tic
 var _claimants := {} ## id -> true : sa position vient de lui, sa course se paie au mètre
 var _ran_until := {} ## id -> tic jusqu'auquel ses positions viennent d'une course
@@ -700,6 +705,8 @@ func _move(f: Fighter, dt: float) -> void:
 	if f.human:
 		_claimed = 0.0
 		_turn[f.id] = minf(_turn.get(f.id, CLAIM_TURN) + CLAIM_TURN_REGEN * dt, CLAIM_TURN)
+		_slide[f.id] = minf(_slide.get(f.id, CLAIM_SLIDE_BANK) + CLAIM_SLIDE_SPEED * dt,
+				CLAIM_SLIDE_BANK)
 		if i.has_claim:
 			i.has_claim = false
 			_claimants[f.id] = true
@@ -976,12 +983,16 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	var dist := Vector2(claim.x - f.pos.x, claim.z - f.pos.z).length()
 	var budget: float = _budget.get(f.id, CLAIM_MARGIN)
 	var forgiven := 0.0
+	var carried := 0.0
+	var drop := ground.ground_y(f.pos.x, f.pos.z, f.pos.y) \
+			- ground.ground_y(claim.x, claim.z, f.pos.y)
 	# À reculons ou de côté, chaque mètre coûte davantage (la roulade exceptée).
 	# Ni à qui glisse le long d'une paroi : la pente l'emporte, pas ses jambes.
 	# La pente est celle du sol, jamais la hauteur annoncée par le client.
-	if f.roll_left <= 0.0 and f.mount == null and dist > 0.02 \
-			and ground.ground_y(f.pos.x, f.pos.z, f.pos.y) - ground.ground_y(claim.x, claim.z, f.pos.y) \
-					<= dist * CLAIM_SLIDE:
+	if drop > dist * CLAIM_SLIDE:
+		carried = minf(minf(dist, drop), _slide.get(f.id, CLAIM_SLIDE_BANK))
+		dist -= carried
+	elif f.roll_left <= 0.0 and f.mount == null and dist > 0.02:
 		var last := Rules.pace_factor(claim - f.pos, f.intent.aim)
 		var own := last if aim == Vector3.ZERO else Rules.pace_factor(claim - f.pos, aim)
 		if tick <= _grace_until: # après un gel du serveur, la rafale couvre des secondes
@@ -1021,6 +1032,7 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 			_footing[f.id] = claim.y
 		f.pos = claim
 		_turn[f.id] = _turn.get(f.id, CLAIM_TURN) - forgiven
+		_slide[f.id] = _slide.get(f.id, CLAIM_SLIDE_BANK) - carried
 		_claimed += dist
 		_budget[f.id] = budget - dist
 		if dist > budget and grace > 0.0:
