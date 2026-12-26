@@ -14,12 +14,18 @@ var phase := Phase.CHOOSE
 var left := Data.CHOICE_SECONDS
 var choices := {}  ## numéro de combattant -> plage visée
 var changed := true ## à annoncer sans attendre
+## Vrai sur le serveur de recherche : rien ne doit distinguer un bot d'un joueur. Chaque bot
+## se décide à son moment, suit son joueur avec un délai et une seule fois, et la barque
+## met toujours le même temps.
+var masked := false
 
 var _sim: MatchSim
 var _rng := RandomNumberGenerator.new()
 var _elapsed := 0.0
 var _bot_at := {}   ## équipe -> instant où ses bots se décident, faute de joueur
 var _skipped := {}  ## numéro -> true : ne veut pas voir la barque
+var _due := {}      ## « masked » : numéro d'un bot -> instant où il choisit
+var _led := {}      ## « masked » : équipe -> true : ses bots savent qu'un joueur a choisi
 
 
 func start(sim: MatchSim) -> void:
@@ -32,6 +38,13 @@ func start(sim: MatchSim) -> void:
 	_skipped.clear()
 	_bot_at.clear()
 	changed = true
+	_due.clear()
+	_led.clear()
+	if masked:
+		for f in sim.fighters:
+			if not f.human:
+				_due[f.id] = _rng.randf_range(Data.BOT_FIRST, Data.BOT_LAST)
+		return
 	for team in _teams():
 		_bot_at[team] = _rng.randf_range(Data.BOT_FIRST, Data.BOT_LAST)
 
@@ -47,14 +60,18 @@ func choose(id: int, beach: Variant) -> bool:
 			or id < 1 or id > _sim.fighters.size() or not _sim.fighters[id - 1].human:
 		return false
 	choices[id] = beach
-	_follow(_sim.fighters[id - 1].team, beach)
+	var team: int = _sim.fighters[id - 1].team
+	if masked:
+		_call_bots(team)
+	else:
+		_follow(team, beach)
 	changed = true
 	return true
 
 
 ## Passer la barque : elle s'arrête quand tous les joueurs l'ont passée.
 func skip(id: int) -> bool:
-	if phase != Phase.SAIL or id < 1 or id > _sim.fighters.size():
+	if masked or phase != Phase.SAIL or id < 1 or id > _sim.fighters.size():
 		return false
 	_skipped[id] = true
 	return true
@@ -69,12 +86,19 @@ func step(dt: float) -> bool:
 	if left < 0.001: # les restes de calcul ne font pas un tic de plus
 		left = 0.0
 	if phase == Phase.SAIL:
-		if left <= 0.0 or _sim.fighters.all(func(f: Fighter) -> bool:
-				return not f.human or _skipped.has(f.id)):
+		if left <= 0.0 or (not masked and _sim.fighters.all(func(f: Fighter) -> bool:
+				return not f.human or _skipped.has(f.id))):
 			phase = Phase.DONE
 			left = 0.0
 			changed = true
 		return false
+	for id: int in _due.keys():
+		if _elapsed >= _due[id]:
+			_due.erase(id)
+			var f := _sim.fighters[id - 1]
+			var picked := _team_choice(f.team)
+			choices[id] = picked if picked >= 0 else _bot_pick()
+			changed = true
 	for team: int in _bot_at.keys():
 		if _elapsed >= _bot_at[team] and not _has_human(team):
 			_bot_at.erase(team)
@@ -111,7 +135,7 @@ func message(id: int) -> Dictionary:
 	return {"k": "landing", "phase": PHASE_NAMES[phase], "left": left,
 			"mine": choices.get(id, -1), "counts": counts(), "allies": allies,
 			"spot": f.pos if phase != Phase.CHOOSE else Vector3.ZERO,
-			"skipped": _skipped.has(id)}
+			"skipped": _skipped.has(id), "fixed": masked}
 
 
 func _teams() -> Array:
@@ -120,6 +144,28 @@ func _teams() -> Array:
 
 func _has_human(team: int) -> bool:
 	return _sim.members(team).any(func(f: Fighter) -> bool: return f.human)
+
+
+## Le premier choix d'un joueur de l'équipe : chaque allié bot le rejoindra plus tard.
+func _call_bots(team: int) -> void:
+	if _led.has(team):
+		return
+	_led[team] = true
+	for f in _sim.members(team):
+		if not f.human:
+			_due[f.id] = _elapsed + _rng.randf_range(Data.FOLLOW_DELAY.x, Data.FOLLOW_DELAY.y)
+
+
+## La plage du premier joueur de l'équipe qui a choisi, sinon d'un coéquipier ; -1 : aucune.
+func _team_choice(team: int) -> int:
+	var out := -1
+	for f in _sim.members(team):
+		if choices.has(f.id):
+			if f.human:
+				return choices[f.id]
+			if out < 0:
+				out = choices[f.id]
+	return out
 
 
 ## Les alliés bots suivent : le choix du premier joueur qui en a fait un, sinon « beach ».
@@ -168,6 +214,7 @@ func _land() -> void:
 		var tied := votes.keys().filter(func(b: int) -> bool: return votes[b] == top)
 		wanted[team] = tied[_rng.randi_range(0, tied.size() - 1)]
 		for f in _sim.members(team):
-			if not f.human:
+			# « masked » : un choix déjà affiché ne saute pas au débarquement.
+			if not f.human and not (masked and choices.has(f.id)):
 				choices[f.id] = wanted[team]
 	_sim.land(Beaches.assign(_sim.data, wanted, _rng, _teams().filter(_has_human)))

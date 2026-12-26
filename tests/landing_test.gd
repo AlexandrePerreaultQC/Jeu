@@ -11,6 +11,7 @@ const Beaches := preload("res://src/game/beaches.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const LocalLink := preload("res://src/net/local_link.gd")
+const FinderMatch := preload("res://src/net/finder_match.gd")
 const Room := preload("res://src/net/room.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
@@ -57,6 +58,7 @@ func _run() -> void:
 	_test_choice()
 	_test_crowd()
 	_test_modes()
+	_test_finder()
 	_test_network()
 	await _test_screen()
 	_check(_errors.count == 0, "%d erreur(s) de script ou du moteur" % _errors.count)
@@ -242,6 +244,56 @@ func _test_modes() -> void:
 	_check_landed(server, "deux combattants")
 	_finish(server)
 	_check(server.sim.fighters.size() == 2 and not server.landing.active(), "partie à deux")
+
+
+## Serveur de recherche : ni les alliés bots ni la barque ne trahissent qui est un joueur.
+func _test_finder() -> void:
+	var server := FinderMatch.new()
+	server.beach_choice = true
+	server.seats = {1: true}
+	server.start(_data, 3, 1, _team_mode())
+	var landing: Landing = server.landing
+	if not _check(landing != null and landing.masked, "recherche : arrivée non masquée"):
+		return
+	var mates: Array = server.sim.members(0).map(func(f: RefCounted) -> int: return f.id)
+	mates.erase(1)
+	_ticks(server, 1.0)
+	server.receive(1, {"k": "beach", "v": 2})
+	_check(landing.message(1).allies.is_empty(), "recherche : allié bot qui copie à l'instant")
+	var moments := {}
+	for k in ceili(LandingRules.FOLLOW_DELAY.y / Rules.TICK) + 1:
+		server.tick()
+		for id: int in mates:
+			if landing.choices.has(id) and not moments.has(id):
+				moments[id] = k
+	_check(moments.size() == mates.size() and mates.all(func(id: int) -> bool:
+			return landing.choices[id] == 2), "recherche : alliés bots sans suivre")
+	_check(moments.values().min() >= floori(LandingRules.FOLLOW_DELAY.x / Rules.TICK) - 1,
+			"recherche : allié bot trop prompt")
+	_check(moments.size() < 2 or moments.values().min() != moments.values().max(),
+			"recherche : alliés bots tous au même instant")
+	server.receive(1, {"k": "beach", "v": 5})
+	_ticks(server, LandingRules.FOLLOW_DELAY.y)
+	_check(mates.all(func(id: int) -> bool: return landing.choices[id] == 2),
+			"recherche : changement recopié")
+	_land(server)
+	_check(mates.all(func(id: int) -> bool: return landing.choices[id] == 2),
+			"recherche : choix affiché qui saute au débarquement")
+	server.receive(1, {"k": "skip"})
+	_ticks(server, LandingRules.SAIL_SECONDS - 0.5)
+	_check(landing.phase == Landing.Phase.SAIL and landing.message(1).fixed,
+			"recherche : la barque d'un joueur seul s'écourte")
+	_ticks(server, 1.0)
+	_check(not landing.active(), "recherche : la barque n'accoste pas")
+
+
+## Le mode aux plus grandes équipes.
+func _team_mode() -> String:
+	var out := "solo"
+	for mode: String in Rules.MODES:
+		if Rules.MODES[mode].team_size > Rules.MODES[out].team_size:
+			out = mode
+	return out
 
 
 ## L'hôte et un invité, par le réseau.

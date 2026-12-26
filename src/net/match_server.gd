@@ -94,7 +94,7 @@ func start(data: IslandData, match_seed: int, humans: int,
 	landing = null
 	_landing_ticks = 0
 	if beach_choice:
-		landing = Landing.new()
+		landing = _new_landing()
 		landing.start(sim)
 		for id: int in _queues:
 			_queues[id].append(landing.message(id))
@@ -110,6 +110,11 @@ func _dress_teams() -> void:
 ## Le membre dont l'équipe porte la tenue.
 func _uniform_source(team: int) -> int:
 	return sim.members(team)[0].id
+
+
+## Remplacé par le serveur de recherche (finder_match.gd).
+func _new_landing() -> Landing:
+	return Landing.new()
 
 
 ## Remplacés par l'entraînement (src/training/training_server.gd).

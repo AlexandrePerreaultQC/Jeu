@@ -102,7 +102,9 @@ func _process(delta: float) -> void:
 	var choosing: bool = state.phase == "choose"
 	_back.visible = choosing
 	_title.visible = choosing
-	skip_button.visible = not choosing
+	var skippable: bool = not choosing and not state.get("fixed", false)
+	skip_button.visible = skippable
+	_hint.visible = choosing or skippable
 	var view := _root.size
 	_place(_title, 6.0, view)
 	_place(_timer, 50.0 if choosing else 24.0, view)

@@ -14,6 +14,12 @@ func _new_sim() -> MatchSim:
 	return out
 
 
+func _new_landing() -> Landing:
+	var out := super._new_landing()
+	out.masked = true
+	return out
+
+
 func _uniform_source(team: int) -> int:
 	return captains.get(team, super._uniform_source(team))
 

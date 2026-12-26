@@ -91,7 +91,10 @@ static func _is_melee(cause: String) -> bool:
 
 ## La sorte de lieu isolé où se trouve ce coffre, "" dans un village.
 static func _chest_place(sim: RefCounted, chest: int) -> String:
-	var building: int = sim.ground.homes.list[sim.chests.list[chest].home].index
+	var home: int = sim.chests.list[chest].home
+	if home < 0: # coffre de plage : dehors
+		return ""
+	var building: int = sim.ground.homes.list[home].index
 	for place: Dictionary in sim.data.places:
 		if place.building == building:
 			return place.kind

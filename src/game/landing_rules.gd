@@ -6,6 +6,8 @@ const ALL_CHOSEN_SECONDS := 5.0 ## dès que tout le monde a choisi
 const SAIL_SECONDS := 6.0      ## la barque approche (passable)
 const BOT_FIRST := 3.0         ## les bots choisissent à des moments étalés entre ces deux-là
 const BOT_LAST := 26.0
+## Serveur de recherche (landing.gd, « masked ») : un allié bot suit son joueur après ce délai.
+const FOLLOW_DELAY := Vector2(2.0, 10.0)
 ## Tempéraments des bots : « crowd » > 0 vise là où l'on se bouscule (l'action), < 0 la fuit.
 const TEMPERS: Array[Dictionary] = [
 	{"crowd": 1.2, "weight": 0.3}, # fonceurs

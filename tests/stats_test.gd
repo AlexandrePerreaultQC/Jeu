@@ -5,12 +5,14 @@ extends "res://tests/creatures_test.gd"
 
 const Stats := preload("res://src/game/stats.gd")
 const Records := preload("res://src/game/records.gd")
+const LandingRules := preload("res://src/game/landing_rules.gd")
 
 const TEST_PATH := "user://records_test.json" ## jamais le fichier du joueur
 
 
 func _tests() -> void:
 	_test_data()
+	_test_beach_chest()
 	_test_combat()
 	_test_actions()
 	_test_messages_stats()
@@ -33,6 +35,16 @@ func _test_data() -> void:
 	_check(Stats.text("survived", 125.9) == "2:05" and Stats.text("accuracy", -1.0) == "—"
 			and Stats.text("accuracy", 0.5) == "50 %" and Stats.text("on_foot", 12.4) == "12 m",
 			"formats")
+
+
+## Un coffre de plage n'est dans aucune maison : aucun lieu isolé.
+func _test_beach_chest() -> void:
+	_arena()
+	var sim := _server.sim
+	sim.chests.add_beach(sim, sim.fighters[0].pos, LandingRules.CHEST_ITEMS[0])
+	var id: int = sim.chests.list.size() - 1
+	_check(sim.chests.list[id].home == -1 and Stats._chest_place(sim, id) == "",
+			"coffre de plage compté dans un lieu")
 
 
 func _test_combat() -> void:

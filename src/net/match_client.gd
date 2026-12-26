@@ -96,7 +96,8 @@ var open_chests := {}
 ## Coffres de plage proches : {id, pos, open}.
 var beach_chests: Array = []
 ## Avant la partie (landing.gd) : {phase : « choose » ou « sail », left, mine (-1 : pas
-## encore), counts, allies : id -> plage, spot, skipped} ; {} en partie.
+## encore), counts, allies : id -> plage, spot, skipped,
+## fixed : traversée qu'on ne passe pas} ; {} en partie.
 var landing := {}
 ## Traces reçues et pas encore effacées : {kind, pos, way, born (usure)} (tracks.gd).
 var tracks: Array[Dictionary] = []
