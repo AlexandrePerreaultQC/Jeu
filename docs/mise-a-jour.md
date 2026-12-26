@@ -24,6 +24,13 @@ compte de la personne qui publie. Aucun nom de personne dans ce dépôt, auteur 
 - L'annonce donne la taille et l'empreinte du fichier ; un écart, et rien n'est changé.
 - Jamais de retour à une version plus ancienne, jamais d'adresse autre que https.
 
+## Mac et Linux
+
+Le site offre aussi `BattleRoyale-Mac.zip` (préréglage « Mac », Intel et Apple, signature ad hoc
+seulement : macOS demande une autorisation) et `BattleRoyale-Linux.zip` (préréglage « Linux »).
+L'annonce ne contient que Windows : sur Mac et Linux, la nouvelle version se reprend sur le site.
+Fabriquer les trois depuis le même commit, sinon les joueurs ne peuvent pas jouer ensemble.
+
 ## Publier une version
 
 1. Augmenter `config/version` dans `project.godot`, exporter, mettre `BattleRoyale.exe` dans

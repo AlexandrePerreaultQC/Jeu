@@ -37,6 +37,7 @@ var _player: Node3D
 var _fighters := {}  ## id -> FighterView
 var _missing := {}   ## id -> secondes d'absence
 var _dead := {}      ## id -> true
+var _reborn := {} ## revenus à l'église, pas encore revus : ils brilleront
 var rituals := RitualView.new() ## colonnes de lumière des résurrections
 var pings := PingView.new() ## repères de l'équipe
 var _loot := {}      ## id -> LootView
@@ -155,6 +156,8 @@ func _sync_fighters(delta: float) -> void:
 			if ally:
 				view.mark_ally(Rules.ALLY_COLOR)
 			_fighters[id] = view
+			if _reborn.erase(id):
+				rituals.shine(view)
 	for id in _fighters.keys():
 		if _client.fighters.has(id):
 			continue
@@ -178,8 +181,11 @@ func _wear_uniform() -> void:
 ## Revenu à l'église : on le revoit.
 func _on_revived(id: int, _by: int) -> void:
 	_dead.erase(id)
+	_reborn[id] = true
 	if id == _client.my_id and is_instance_valid(_player):
 		_player.visible = true
+		_reborn.erase(id)
+		rituals.shine(_player)
 
 
 func _sync_loot() -> void:

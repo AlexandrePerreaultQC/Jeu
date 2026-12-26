@@ -40,16 +40,17 @@ const SOUNDS := {
 				{"src": "sine", "f": [210.0, 100.0], "d": 45.0, "gain": 0.6},
 				{"bp": [[1400.0, 5.0]], "d": 60.0, "gain": 1.2}]},
 	"step_wood": {"volume": -12.0, "range": 30.0, "pitch": 0.08, "variants": 4, "priority": 0, "limit": 8,
-			"len": 0.19, "peak": 0.7, "layers": [
-				{"src": "sine", "f": [150.0, 120.0], "d": 26.0},
-				{"src": "tri", "f": 330.0, "d": 40.0, "gain": 0.45},
-				{"bp": [[500.0, 6.0], [1100.0, 8.0, 0.6]], "d": 35.0, "gain": 1.6},
-				{"lp": 1500.0, "d": 90.0, "gain": 0.7}]},
+			"len": 0.19, "peak": 0.7,
+			"layers": [
+				{"src": "sine", "f": [110.0, 80.0], "d": 30.0, "gain": 0.8},
+				{"bp": [[260.0, 5.0], [640.0, 7.0, 0.6], [1180.0, 8.0, 0.3]], "d": 38.0, "gain": 2.4},
+				{"lp": 1500.0, "d": 90.0, "gain": 0.8}]},
 	"step_water": {"volume": -11.0, "range": 34.0, "pitch": 0.12, "variants": 4, "priority": 0, "limit": 8,
-			"len": 0.36, "peak": 0.65, "layers": [
-				{"hp": 500.0, "lp": [5000.0, 1200.0], "a": 0.012, "d": 14.0},
-				{"src": "sine", "times": [3, 5], "every": 0.045, "jitter": 0.06, "spread": 0.4,
-						"f": [500.0, 1150.0], "len": 0.045, "a": 0.008, "d": 55.0, "gain": 0.45}]},
+			"len": 0.36, "peak": 0.65,
+			"layers": [
+				{"hp": 300.0, "lp": [3800.0, 800.0], "a": 0.012, "d": 14.0},
+				{"times": [5, 8], "every": 0.03, "jitter": 0.07, "spread": 0.5, "len": 0.035, "bp": [[900.0, 4.0]], "bell": true, "gain": 1.6},
+				{"lp": 350.0, "len": 0.12, "a": 0.004, "d": 30.0, "gain": 0.8}]},
 	# --- Gestes et armes ------------------------------------------------------------
 	"roll": {"volume": -9.0, "range": 28.0, "pitch": 0.08, "variants": 3, "priority": 1, "limit": 4,
 			"len": 0.45, "peak": 0.65, "layers": [
@@ -57,25 +58,31 @@ const SOUNDS := {
 				{"src": "sine", "f": [110.0, 55.0], "at": 0.28, "len": 0.15, "d": 28.0, "gain": 0.6},
 				{"lp": 900.0, "at": 0.29, "len": 0.14, "d": 35.0, "gain": 0.8}]},
 	"swing_light": {"volume": -10.0, "range": 20.0, "pitch": 0.1, "variants": 3, "priority": 1, "limit": 5,
-			"len": 0.15, "peak": 0.55, "layers": [{"hp": 2200.0, "lp": [4000.0, 9000.0], "bell": true}]},
+			"len": 0.15, "peak": 0.55,
+			"layers": [
+				{"hp": 900.0, "lp": [2200.0, 5200.0], "bell": true}]},
 	"swing_medium": {"volume": -9.0, "range": 24.0, "pitch": 0.08, "variants": 3, "priority": 1, "limit": 5,
-			"len": 0.25, "peak": 0.65, "layers": [
-				{"hp": 700.0, "lp": [1200.0, 5000.0], "bell": true},
-				{"bp": [[1800.0, 4.0]], "bell": true, "gain": 0.5}]},
+			"len": 0.25, "peak": 0.65,
+			"layers": [
+				{"hp": 320.0, "lp": [600.0, 3000.0], "bell": true},
+				{"bp": [[950.0, 2.0]], "bell": true, "gain": 0.6}]},
 	"swing_heavy": {"volume": -7.0, "range": 28.0, "pitch": 0.06, "variants": 3, "priority": 1, "limit": 5,
-			"len": 0.40, "peak": 0.75, "layers": [
-				{"hp": 140.0, "lp": [350.0, 2000.0], "bell": true},
-				{"bp": [[480.0, 3.0]], "bell": true, "gain": 0.9}]},
+			"len": 0.4, "peak": 0.75,
+			"layers": [
+				{"hp": 80.0, "lp": [220.0, 1200.0], "bell": true},
+				{"bp": [[290.0, 2.0]], "bell": true, "gain": 0.9}]},
 	"swing_thrust": {"volume": -9.0, "range": 24.0, "pitch": 0.08, "variants": 3, "priority": 1, "limit": 5,
-			"len": 0.18, "peak": 0.6, "layers": [
-				{"hp": 1500.0, "lp": [6000.0, 2500.0], "a": 0.09, "d": 30.0},
-				{"src": "tri", "f": [320.0, 190.0], "a": 0.08, "d": 30.0, "gain": 0.2}]},
+			"len": 0.18, "peak": 0.6,
+			"layers": [
+				{"hp": 700.0, "lp": [3800.0, 1500.0], "a": 0.09, "d": 30.0},
+				{"bp": [[520.0, 2.0]], "a": 0.08, "d": 30.0, "gain": 0.5}]},
 	"hit_blade": {"volume": -4.0, "range": 34.0, "pitch": 0.08, "variants": 3, "priority": 3, "limit": 5,
-			"len": 0.24, "layers": [
-				{"hp": 3000.0, "len": 0.012, "a": 0.0005, "d": 200.0, "gain": 1.2},
-				{"hp": 1400.0, "d": 45.0, "gain": 0.8},
-				{"src": "sine", "f": [230.0, 75.0], "d": 22.0},
-				{"src": "tri", "f": 2350.0, "d": 30.0, "gain": 0.2}]},
+			"len": 0.24,
+			"layers": [
+				{"hp": 2600.0, "len": 0.012, "a": 0.0005, "d": 220.0, "gain": 1.1},
+				{"hp": 700.0, "lp": [4500.0, 900.0], "a": 0.002, "d": 40.0, "gain": 0.9},
+				{"src": "sine", "f": [170.0, 55.0], "d": 24.0, "drive": 2.0},
+				{"bp": [[2850.0, 14.0], [4200.0, 16.0, 0.5]], "len": 0.14, "d": 28.0, "gain": 0.8}]},
 	"hit_heavy": {"volume": -3.0, "range": 40.0, "pitch": 0.06, "variants": 3, "priority": 3, "limit": 5,
 			"len": 0.34, "peak": 0.85, "layers": [
 				{"hp": 2000.0, "len": 0.014, "a": 0.0005, "d": 180.0, "gain": 1.1},
@@ -88,23 +95,23 @@ const SOUNDS := {
 				{"src": "sine", "f": [150.0, 65.0], "d": 28.0},
 				{"lp": 1100.0, "d": 45.0, "gain": 0.8}]},
 	"hit_mace": {"volume": -3.0, "range": 40.0, "pitch": 0.06, "variants": 3, "priority": 3, "limit": 5,
-			"len": 0.4, "peak": 0.85, "layers": [
-				{"hp": 1600.0, "len": 0.016, "a": 0.0005, "d": 170.0, "gain": 1.2},
-				{"src": "sine", "f": [120.0, 38.0], "d": 11.0},
-				{"lp": 700.0, "d": 30.0, "gain": 0.9},
-				{"src": "tri", "f": 470.0, "d": 18.0, "gain": 0.3},
-				{"src": "sine", "f": 1130.0, "d": 22.0, "gain": 0.18}]},
+			"len": 0.4, "peak": 0.85,
+			"layers": [
+				{"hp": 1400.0, "len": 0.016, "a": 0.0005, "d": 170.0, "gain": 1.1},
+				{"src": "sine", "f": [115.0, 36.0], "d": 11.0, "drive": 2.5},
+				{"lp": 600.0, "d": 28.0, "gain": 1.0},
+				{"bp": [[430.0, 8.0], [1130.0, 14.0, 0.4]], "d": 20.0, "gain": 1.0}]},
 	"hit_arrow": {"volume": -6.0, "range": 34.0, "pitch": 0.08, "variants": 3, "priority": 3, "limit": 5,
 			"len": 0.15, "layers": [
 				{"src": "sine", "f": [260.0, 85.0], "d": 38.0},
 				{"hp": 2500.0, "d": 100.0, "gain": 0.6},
 				{"lp": 800.0, "d": 50.0, "gain": 0.6}]},
 	"block": {"volume": -5.0, "range": 40.0, "pitch": 0.07, "variants": 3, "priority": 3, "limit": 4,
-			"len": 0.25, "layers": [
-				{"src": "sine", "f": [190.0, 120.0], "d": 24.0},
-				{"src": "tri", "f": 610.0, "d": 30.0, "gain": 0.5},
-				{"src": "sine", "f": 1370.0, "d": 25.0, "gain": 0.35},
-				{"hp": 1200.0, "d": 80.0, "gain": 0.7}]},
+			"len": 0.25,
+			"layers": [
+				{"src": "sine", "f": [140.0, 85.0], "d": 26.0, "drive": 2.0},
+				{"bp": [[310.0, 8.0], [760.0, 10.0, 0.7], [1680.0, 12.0, 0.35]], "d": 24.0, "gain": 2.6},
+				{"hp": 900.0, "lp": 3500.0, "d": 90.0, "gain": 0.7}]},
 	"parry": {"volume": -4.0, "range": 45.0, "pitch": 0.04, "variants": 2, "priority": 3, "limit": 4,
 			"len": 0.65, "color": 0.03, "layers": [
 				{"src": "sine", "f": 1480.0, "d": 7.0},
@@ -113,49 +120,65 @@ const SOUNDS := {
 				{"src": "sine", "f": 5230.0, "d": 15.0, "gain": 0.35},
 				{"hp": 3000.0, "d": 120.0, "gain": 0.9}]},
 	"guard_break": {"volume": -3.0, "range": 45.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 3,
-			"len": 0.6, "peak": 0.85, "layers": [
-				{"lp": [6000.0, 700.0], "d": 12.0},
-				{"src": "square", "f": [520.0, 130.0], "lp": 1800.0, "d": 8.0, "gain": 0.5},
-				{"src": "sine", "f": [120.0, 45.0], "d": 10.0, "gain": 0.8},
-				{"times": [6, 9], "every": 0.035, "jitter": 0.06, "len": 0.02, "hp": 1500.0, "d": 180.0,
-						"gain": 0.7}]},
-	"headshot": {"volume": -4.0, "range": 45.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 3,
-			"len": 0.22, "peak": 0.85, "layers": [
-				{"hp": 900.0, "d": 55.0},
-				{"src": "sine", "f": [1900.0, 420.0], "d": 28.0, "gain": 0.7},
-				{"src": "sine", "f": [190.0, 60.0], "d": 24.0, "gain": 0.8}]},
+			"len": 0.6, "peak": 0.85,
+			"layers": [
+				{"lp": [5000.0, 500.0], "d": 12.0, "drive": 2.0},
+				{"bp": [[240.0, 6.0], [610.0, 9.0, 0.7], [1450.0, 11.0, 0.4]], "d": 11.0, "gain": 2.0},
+				{"src": "sine", "f": [110.0, 38.0], "d": 10.0, "gain": 0.8},
+				{"times": [6, 9], "every": 0.035, "jitter": 0.06, "len": 0.025, "hp": 900.0, "lp": 4500.0, "d": 160.0, "gain": 0.6}]},
+	"headshot": {"volume": -2.0, "range": 45.0, "pitch": 0.04, "variants": 3, "priority": 3, "limit": 3,
+			"len": 0.34, "peak": 0.9, "color": 0.02,
+			"layers": [
+				{"hp": 2500.0, "len": 0.02, "a": 0.0004, "d": 260.0, "drive": 3.0, "gain": 1.1},
+				{"src": "sine", "f": [210.0, 70.0], "len": 0.09, "a": 0.001, "d": 45.0, "drive": 2.5, "gain": 0.9},
+				{"bp": [[3200.0, 6.0]], "len": 0.05, "a": 0.0004, "d": 110.0, "gain": 1.6},
+				{"src": "sine", "f": 2140.0, "at": 0.006, "a": 0.0008, "d": 17.0, "r": 0.05, "gain": 0.55},
+				{"src": "sine", "f": 3385.0, "at": 0.006, "a": 0.0008, "d": 24.0, "r": 0.05, "gain": 0.38},
+				{"src": "sine", "f": 5270.0, "at": 0.006, "len": 0.2, "a": 0.0008, "d": 38.0, "gain": 0.2}]},
+	"hit_confirm": {"volume": -9.0, "range": 1.0, "pitch": 0.07, "variants": 3, "priority": 3, "limit": 2,
+			"len": 0.09, "peak": 0.7,
+			"layers": [
+				{"bp": [[1150.0, 3.0]], "len": 0.04, "a": 0.0006, "d": 120.0, "gain": 2.0},
+				{"src": "sine", "f": [190.0, 90.0], "a": 0.001, "d": 55.0},
+				{"hp": 2500.0, "len": 0.008, "a": 0.0004, "d": 350.0, "gain": 0.5}]},
 	"bow_draw": {"volume": -16.0, "range": 11.0, "pitch": 0.08, "variants": 2, "priority": 1, "limit": 3,
 			"len": 0.75, "peak": 0.5, "layers": [
 				{"src": "saw", "f": [55.0, 120.0], "bp": [[950.0, 5.0], [1900.0, 8.0, 0.5]], "a": 0.25,
 						"r": 0.2, "am": [23.0, 0.9]},
 				{"hp": 2500.0, "a": 0.3, "r": 0.3, "gain": 0.06}]},
 	"bow_release": {"volume": -7.0, "range": 34.0, "pitch": 0.06, "variants": 3, "priority": 2, "limit": 5,
-			"len": 0.35, "layers": [
-				{"src": "tri", "f": [205.0, 165.0], "vib": [38.0, 0.05], "d": 13.0},
-				{"src": "saw", "f": [410.0, 340.0], "lp": 2200.0, "d": 26.0, "gain": 0.4},
-				{"hp": 1800.0, "d": 40.0, "gain": 0.5}]},
+			"len": 0.35,
+			"layers": [
+				{"src": "sine", "f": [125.0, 95.0], "vib": [34.0, 0.07], "d": 15.0, "drive": 1.8},
+				{"bp": [[240.0, 9.0], [520.0, 9.0, 0.5]], "d": 20.0, "gain": 2.0},
+				{"hp": 1200.0, "lp": [6000.0, 1500.0], "a": 0.004, "d": 24.0, "gain": 0.6}]},
 	"crossbow": {"volume": -6.0, "range": 36.0, "pitch": 0.05, "variants": 3, "priority": 2, "limit": 5,
-			"len": 0.3, "layers": [
-				{"hp": 2500.0, "len": 0.02, "d": 200.0},
-				{"src": "tri", "f": [140.0, 105.0], "at": 0.025, "len": 0.25, "d": 18.0},
-				{"src": "square", "f": 85.0, "at": 0.025, "len": 0.12, "lp": 900.0, "d": 35.0, "gain": 0.7},
-				{"at": 0.025, "len": 0.08, "bp": [[2100.0, 3.0]], "d": 70.0, "gain": 0.9}]},
+			"len": 0.3,
+			"layers": [
+				{"hp": 2000.0, "len": 0.018, "a": 0.0005, "d": 220.0},
+				{"src": "sine", "f": [130.0, 70.0], "at": 0.025, "len": 0.2, "d": 24.0, "drive": 2.5},
+				{"at": 0.025, "len": 0.2, "bp": [[330.0, 7.0], [870.0, 9.0, 0.6], [2100.0, 6.0, 0.3]], "d": 26.0, "gain": 2.2}]},
 	"arrow_stick": {"volume": -8.0, "range": 28.0, "pitch": 0.1, "variants": 3, "priority": 1, "limit": 4,
-			"len": 0.32, "peak": 0.7, "layers": [
-				{"src": "sine", "f": [300.0, 150.0], "len": 0.09, "d": 45.0},
-				{"hp": 1800.0, "len": 0.03, "d": 150.0, "gain": 0.7},
-				{"src": "tri", "f": 720.0, "at": 0.02, "len": 0.3, "am": [34.0, 1.0], "d": 12.0, "gain": 0.35}]},
+			"len": 0.32, "peak": 0.7,
+			"layers": [
+				{"src": "sine", "f": [190.0, 90.0], "len": 0.09, "d": 45.0},
+				{"len": 0.06, "bp": [[520.0, 7.0], [1350.0, 9.0, 0.5]], "d": 60.0, "gain": 2.4},
+				{"hp": 2000.0, "len": 0.02, "a": 0.0005, "d": 180.0, "gain": 0.7},
+				{"at": 0.03, "len": 0.28, "bp": [[640.0, 10.0]], "am": [34.0, 1.0], "d": 13.0, "gain": 0.9}]},
 	# --- Voix ---------------------------------------------------------------------
-	"hurt": {"volume": -9.0, "range": 30.0, "pitch": 0.14, "variants": 4, "priority": 2, "limit": 4,
-			"len": 0.24, "color": 0.12, "layers": [
-				{"src": "saw", "f": [190.0, 125.0], "bp": [[720.0, 5.0], [1180.0, 6.0, 0.7]], "a": 0.015, "d": 11.0},
-				{"bp": [[900.0, 2.0]], "a": 0.01, "d": 18.0, "gain": 0.2}]},
+	"hurt": {"volume": -9.0, "range": 30.0, "pitch": 0.12, "variants": 4, "priority": 2, "limit": 4,
+			"len": 0.24, "color": 0.1,
+			"layers": [
+				{"src": "saw", "f": [135.0, 88.0], "vib": [27.0, 0.06], "bp": [[560.0, 4.0], [980.0, 5.0, 0.6]], "a": 0.012, "d": 12.0, "gain": 0.8},
+				{"bp": [[620.0, 2.0], [1500.0, 2.0, 0.4]], "a": 0.008, "d": 14.0, "gain": 0.9},
+				{"lp": 500.0, "len": 0.08, "d": 45.0, "gain": 0.4}]},
 	"death": {"volume": -6.0, "range": 45.0, "pitch": 0.1, "variants": 3, "priority": 3, "limit": 4,
-			"len": 0.9, "color": 0.1, "layers": [
-				{"src": "saw", "f": [185.0, 68.0], "vib": [6.0, 0.04], "len": 0.62,
-						"bp": [[600.0, 5.0], [1000.0, 6.0, 0.7], [2500.0, 8.0, 0.2]], "a": 0.03, "r": 0.25},
-				{"src": "sine", "f": [100.0, 45.0], "at": 0.62, "len": 0.25, "d": 16.0, "gain": 0.35},
-				{"lp": 700.0, "at": 0.63, "len": 0.2, "d": 22.0, "gain": 0.45}]},
+			"len": 0.9, "color": 0.08,
+			"layers": [
+				{"src": "saw", "f": [125.0, 52.0], "vib": [23.0, 0.05], "len": 0.62, "bp": [[450.0, 4.0], [820.0, 5.0, 0.6]], "a": 0.03, "r": 0.3, "gain": 0.8},
+				{"len": 0.62, "bp": [[520.0, 2.0], [1300.0, 2.0, 0.35]], "a": 0.05, "d": 4.0, "r": 0.3, "gain": 0.7},
+				{"src": "sine", "f": [90.0, 40.0], "at": 0.62, "len": 0.25, "d": 16.0, "gain": 0.5},
+				{"lp": 700.0, "at": 0.63, "len": 0.2, "d": 22.0, "gain": 0.55}]},
 	"tired": {"volume": -12.0, "range": 8.0, "pitch": 0.08, "variants": 2, "priority": 1, "limit": 1,
 			"len": 0.5, "peak": 0.45, "layers": [{"bp": [[850.0, 2.0], [1800.0, 3.0, 0.4]], "bell": true}]},
 	# La voix des habitants : une variante par syllabe (voice_rules.gd, qui en règle tout).
@@ -172,27 +195,30 @@ const SOUNDS := {
 				{"times": [7, 10], "every": 0.075, "jitter": 0.04, "len": 0.03, "hp": 1400.0, "lp": 5000.0,
 						"bell": true, "gain": 0.45},
 				{"hp": 500.0, "lp": [2400.0, 900.0], "a": 0.08, "d": 5.0, "gain": 0.2}]},
-	"hoof_walk": {"volume": -12.0, "range": 40.0, "pitch": 0.1, "variants": 4, "priority": 1, "limit": 6,
-			"len": 0.12, "peak": 0.65, "layers": [
-				{"src": "sine", "f": [520.0, 330.0], "d": 60.0},
-				{"bp": [[1150.0, 3.0]], "d": 65.0, "gain": 1.2},
-				{"src": "sine", "f": [130.0, 70.0], "d": 45.0, "gain": 0.6}]},
-	"hoof_trot": {"volume": -10.0, "range": 48.0, "pitch": 0.08, "variants": 3, "priority": 1, "limit": 6,
-			"len": 0.24, "peak": 0.7, "layers": [
-				{"src": "sine", "f": [500.0, 310.0], "times": 2, "every": 0.11, "len": 0.09, "d": 60.0},
-				{"bp": [[1100.0, 3.0]], "times": 2, "every": 0.11, "len": 0.08, "d": 65.0, "gain": 1.2},
-				{"src": "sine", "f": [125.0, 65.0], "times": 2, "every": 0.11, "len": 0.1, "d": 40.0, "gain": 0.8}]},
-	"hoof_gallop": {"volume": -7.0, "range": 60.0, "pitch": 0.07, "variants": 3, "priority": 2, "limit": 6,
-			"len": 0.33, "peak": 0.8, "layers": [
-				{"src": "sine", "f": [480.0, 290.0], "times": 3, "every": 0.095, "jitter": 0.01, "len": 0.09, "d": 55.0},
-				{"bp": [[1000.0, 3.0]], "times": 3, "every": 0.095, "jitter": 0.01, "len": 0.08, "d": 60.0, "gain": 1.1},
-				{"src": "sine", "f": [110.0, 55.0], "times": 3, "every": 0.095, "jitter": 0.01, "len": 0.12, "d": 30.0},
-				{"lp": 600.0, "d": 9.0, "a": 0.03, "gain": 0.4}]},
+	"hoof_walk": {"volume": -12.0, "range": 40.0, "pitch": 0.09, "variants": 4, "priority": 1, "limit": 6,
+			"len": 0.12, "peak": 0.65,
+			"layers": [
+				{"times": 1, "every": 0.0, "jitter": 0.012, "len": 0.09, "bp": [[340.0, 5.0], [820.0, 6.0, 0.5]], "d": 60.0, "gain": 2.4},
+				{"src": "sine", "f": [100.0, 48.0], "times": 1, "every": 0.0, "jitter": 0.012, "len": 0.09, "d": 42.0, "drive": 1.8},
+				{"times": 1, "every": 0.0, "jitter": 0.012, "len": 0.09, "hp": 900.0, "lp": 2800.0, "d": 130.0, "gain": 0.35}]},
+	"hoof_trot": {"volume": -10.0, "range": 48.0, "pitch": 0.09, "variants": 3, "priority": 1, "limit": 6,
+			"len": 0.24, "peak": 0.7,
+			"layers": [
+				{"times": 2, "every": 0.11, "jitter": 0.012, "len": 0.09, "bp": [[340.0, 5.0], [820.0, 6.0, 0.5]], "d": 60.0, "gain": 2.4},
+				{"src": "sine", "f": [100.0, 48.0], "times": 2, "every": 0.11, "jitter": 0.012, "len": 0.09, "d": 42.0, "drive": 1.8},
+				{"times": 2, "every": 0.11, "jitter": 0.012, "len": 0.09, "hp": 900.0, "lp": 2800.0, "d": 130.0, "gain": 0.35}]},
+	"hoof_gallop": {"volume": -7.0, "range": 60.0, "pitch": 0.09, "variants": 3, "priority": 2, "limit": 6,
+			"len": 0.33, "peak": 0.8,
+			"layers": [
+				{"times": 3, "every": 0.095, "jitter": 0.012, "len": 0.09, "bp": [[340.0, 5.0], [820.0, 6.0, 0.5]], "d": 50.0, "gain": 2.4},
+				{"src": "sine", "f": [100.0, 48.0], "times": 3, "every": 0.095, "jitter": 0.012, "len": 0.09, "d": 42.0, "drive": 1.8},
+				{"times": 3, "every": 0.095, "jitter": 0.012, "len": 0.09, "hp": 900.0, "lp": 2800.0, "d": 130.0, "gain": 0.35}]},
 	"neigh": {"volume": -8.0, "range": 55.0, "pitch": 0.08, "variants": 2, "priority": 2, "limit": 2,
-			"len": 0.9, "peak": 0.7, "layers": [
-				{"src": "saw", "f": [980.0, 420.0], "vib": [11.0, 0.11], "bp": [[1300.0, 3.0], [2600.0, 4.0, 0.6]],
-						"a": 0.04, "r": 0.25, "am": [11.0, 0.5]},
-				{"hp": 1500.0, "at": 0.6, "len": 0.25, "d": 14.0, "gain": 0.08}]},
+			"len": 0.9, "peak": 0.7,
+			"layers": [
+				{"src": "saw", "f": [620.0, 260.0], "vib": [12.0, 0.1], "bp": [[850.0, 3.0], [1900.0, 4.0, 0.5]], "a": 0.04, "r": 0.25, "am": [12.0, 0.6]},
+				{"bp": [[1100.0, 2.0]], "a": 0.05, "r": 0.3, "am": [12.0, 0.8], "gain": 0.3},
+				{"lp": 1200.0, "at": 0.6, "len": 0.28, "d": 12.0, "gain": 0.3}]},
 	"wolf_cry": {"volume": -6.0, "range": 60.0, "pitch": 0.08, "variants": 3, "priority": 3, "limit": 3,
 			"len": 0.75, "layers": [
 				{"src": "saw", "f": [95.0, 125.0], "len": 0.45, "bp": [[450.0, 3.0], [1100.0, 4.0, 0.6]],
@@ -206,29 +232,30 @@ const SOUNDS := {
 						[1400.0, 5.0, 0.3]], "a": 0.12, "r": 0.35, "am": [24.0, 0.6]},
 				{"lp": 900.0, "hp": 100.0, "a": 0.15, "r": 0.4, "am": [24.0, 0.7], "gain": 0.3}]},
 	"boar_cry": {"volume": -7.0, "range": 45.0, "pitch": 0.1, "variants": 3, "priority": 2, "limit": 3,
-			"len": 0.7, "layers": [
-				{"src": "saw", "f": [145.0, 100.0], "times": 3, "every": 0.14, "jitter": 0.02, "len": 0.11,
-						"bp": [[520.0, 4.0], [1250.0, 5.0, 0.5]], "a": 0.01, "d": 18.0, "am": [48.0, 0.8]},
-				{"src": "saw", "f": [620.0, 840.0], "at": 0.43, "len": 0.25, "bp": [[1600.0, 4.0]],
-						"a": 0.04, "r": 0.1, "gain": 0.5, "vib": [18.0, 0.05]}]},
+			"len": 0.7,
+			"layers": [
+				{"src": "saw", "f": [105.0, 72.0], "times": 3, "every": 0.14, "jitter": 0.02, "len": 0.11, "bp": [[380.0, 4.0], [900.0, 5.0, 0.5]], "a": 0.01, "d": 18.0, "am": [41.0, 0.85]},
+				{"times": 3, "every": 0.14, "len": 0.1, "bp": [[700.0, 2.0]], "a": 0.01, "d": 25.0, "gain": 0.5},
+				{"src": "saw", "f": [380.0, 520.0], "at": 0.43, "len": 0.25, "bp": [[1100.0, 3.0]], "a": 0.04, "r": 0.1, "gain": 0.45, "vib": [23.0, 0.08]}]},
 	"deer_cry": {"volume": -9.0, "range": 50.0, "pitch": 0.1, "variants": 3, "priority": 2, "limit": 2,
-			"len": 0.45, "peak": 0.65, "layers": [
-				{"src": "saw", "f": [760.0, 520.0], "vib": [14.0, 0.07], "bp": [[900.0, 4.0], [2300.0, 5.0, 0.6]],
-						"a": 0.025, "d": 6.0, "r": 0.1}]},
+			"len": 0.45, "peak": 0.65,
+			"layers": [
+				{"src": "saw", "f": [390.0, 250.0], "vib": [17.0, 0.07], "bp": [[620.0, 4.0], [1500.0, 5.0, 0.5]], "a": 0.02, "d": 6.0, "r": 0.1, "am": [29.0, 0.5]},
+				{"bp": [[900.0, 2.0]], "a": 0.02, "d": 10.0, "gain": 0.45}]},
 	# --- Objets -------------------------------------------------------------------
 	"chest_open": {"volume": -6.0, "range": 30.0, "pitch": 0.05, "variants": 2, "priority": 2, "limit": 3,
-			"len": 0.9, "layers": [
-				{"hp": 2000.0, "len": 0.04, "d": 110.0, "gain": 0.7},
-				{"src": "saw", "f": [70.0, 135.0], "at": 0.08, "len": 0.5, "bp": [[680.0, 7.0], [1500.0, 9.0, 0.5]],
-						"a": 0.1, "r": 0.1, "am": [13.0, 0.7], "gain": 1.6},
-				{"src": "sine", "f": [130.0, 80.0], "at": 0.56, "len": 0.14, "d": 28.0, "gain": 0.8},
-				{"src": "sine", "f": 1760.0, "at": 0.62, "len": 0.27, "d": 11.0, "gain": 0.18},
-				{"src": "sine", "f": 2640.0, "at": 0.68, "len": 0.21, "d": 13.0, "gain": 0.14}]},
-	"pickup": {"volume": -9.0, "range": 16.0, "pitch": 0.04, "variants": 2, "priority": 1, "limit": 3,
-			"len": 0.18, "peak": 0.55, "layers": [
-				{"src": "tri", "f": 660.0, "len": 0.08, "d": 30.0},
-				{"src": "tri", "f": 990.0, "at": 0.06, "len": 0.12, "d": 25.0},
-				{"hp": 1500.0, "len": 0.06, "d": 70.0, "gain": 0.35}]},
+			"len": 0.9,
+			"layers": [
+				{"len": 0.05, "bp": [[1900.0, 9.0], [3100.0, 11.0, 0.5]], "a": 0.0005, "d": 80.0, "gain": 2.0},
+				{"src": "saw", "f": [42.0, 78.0], "at": 0.08, "len": 0.5, "bp": [[430.0, 8.0], [1050.0, 10.0, 0.5]], "a": 0.1, "r": 0.1, "am": [11.0, 0.7], "gain": 1.8},
+				{"src": "sine", "f": [95.0, 55.0], "at": 0.56, "len": 0.2, "d": 22.0, "drive": 2.0},
+				{"at": 0.56, "len": 0.25, "bp": [[240.0, 5.0], [610.0, 7.0, 0.5]], "d": 20.0, "gain": 1.6}]},
+	"pickup": {"volume": -9.0, "range": 16.0, "pitch": 0.1, "variants": 3, "priority": 1, "limit": 3,
+			"len": 0.18, "peak": 0.55,
+			"layers": [
+				{"hp": 500.0, "lp": [2600.0, 1100.0], "len": 0.12, "a": 0.012, "d": 26.0},
+				{"times": [2, 3], "every": 0.028, "jitter": 0.02, "len": 0.04, "bp": [[2300.0, 12.0], [3700.0, 14.0, 0.5]], "a": 0.0005, "d": 80.0, "gain": 1.0},
+				{"src": "sine", "f": [150.0, 90.0], "len": 0.07, "d": 50.0, "gain": 0.5}]},
 	"heal": {"volume": -10.0, "range": 14.0, "pitch": 0.08, "variants": 2, "priority": 1, "limit": 1,
 			"len": 0.7, "peak": 0.5, "layers": [
 				{"times": 3, "every": 0.2, "jitter": 0.05, "len": 0.2, "hp": 900.0, "lp": [2500.0, 5000.0],
@@ -236,25 +263,27 @@ const SOUNDS := {
 	"land": {"volume": -11.0, "range": 14.0, "pitch": 0.08, "variants": 3, "priority": 1, "limit": 2,
 			"len": 0.22, "peak": 0.5, "layers": [
 				{"src": "sine", "f": [110.0, 55.0], "d": 22.0, "a": 0.003},
-				{"src": "noise", "lp": 900.0, "d": 30.0, "a": 0.004, "g": 0.6}]},
+				{"src": "noise", "lp": 900.0, "d": 30.0, "a": 0.004, "gain": 0.6}]},
 	"heartbeat": {"volume": -10.0, "range": 1.0, "pitch": 0.0, "variants": 1, "priority": 2, "limit": 1,
 			"len": 0.5, "peak": 0.55, "color": 0.0, "layers": [
 				{"src": "sine", "f": [75.0, 48.0], "len": 0.2, "d": 20.0, "a": 0.008},
 				{"src": "sine", "f": [66.0, 44.0], "at": 0.22, "len": 0.28, "d": 18.0, "a": 0.008, "g": 0.7}]},
-	"heal_done": {"volume": -9.0, "range": 14.0, "pitch": 0.0, "variants": 1, "priority": 2, "limit": 1,
-			"len": 0.55, "peak": 0.55, "color": 0.0, "layers": [
-				{"src": "sine", "f": 660.0, "d": 7.0, "a": 0.01},
-				{"src": "sine", "f": 990.0, "at": 0.1, "len": 0.45, "d": 7.0, "a": 0.01}]},
-	"trade": {"volume": -8.0, "range": 20.0, "pitch": 0.05, "variants": 2, "priority": 2, "limit": 2,
-			"len": 0.5, "peak": 0.6, "layers": [
-				{"src": "sine", "f": 2650.0, "times": [5, 7], "every": 0.05, "jitter": 0.06, "spread": 0.22,
-						"len": 0.12, "d": 35.0},
-				{"src": "sine", "f": 4200.0, "times": [4, 6], "every": 0.06, "jitter": 0.07, "spread": 0.18,
-						"len": 0.08, "d": 55.0, "gain": 0.5}]},
-	"ping": {"volume": -9.0, "range": 20.0, "pitch": 0.0, "variants": 1, "priority": 2, "limit": 2,
-			"len": 0.4, "peak": 0.55, "layers": [
-				{"src": "sine", "f": 880.0, "len": 0.14, "d": 18.0},
-				{"src": "sine", "f": 1320.0, "at": 0.13, "len": 0.26, "d": 12.0}]},
+	"heal_done": {"volume": -9.0, "range": 14.0, "pitch": 0.05, "variants": 2, "priority": 2, "limit": 1,
+			"len": 0.55, "peak": 0.55,
+			"layers": [
+				{"hp": 350.0, "lp": [1800.0, 3200.0], "len": 0.14, "bell": true, "gain": 0.8},
+				{"at": 0.13, "len": 0.06, "bp": [[780.0, 5.0]], "a": 0.001, "d": 60.0, "gain": 2.0},
+				{"at": 0.2, "len": 0.34, "bp": [[520.0, 2.0], [1250.0, 2.5, 0.4]], "a": 0.1, "d": 9.0, "r": 0.08}]},
+	"trade": {"volume": -8.0, "range": 20.0, "pitch": 0.07, "variants": 3, "priority": 2, "limit": 2,
+			"len": 0.5, "peak": 0.6,
+			"layers": [
+				{"times": [5, 8], "every": 0.045, "jitter": 0.06, "spread": 0.3, "len": 0.09, "bp": [[2900.0, 22.0], [4450.0, 25.0, 0.6], [6100.0, 25.0, 0.3]], "a": 0.0005, "d": 40.0, "gain": 2.0},
+				{"hp": 300.0, "lp": 1800.0, "len": 0.25, "a": 0.03, "d": 12.0, "gain": 0.35}]},
+	"ping": {"volume": -8.0, "range": 20.0, "pitch": 0.03, "variants": 2, "priority": 2, "limit": 2,
+			"len": 0.4, "peak": 0.6,
+			"layers": [
+				{"len": 0.18, "bp": [[520.0, 18.0], [1270.0, 20.0, 0.4]], "a": 0.0008, "d": 22.0, "gain": 3.0},
+				{"at": 0.13, "len": 0.26, "bp": [[660.0, 18.0], [1610.0, 20.0, 0.4]], "a": 0.0008, "d": 16.0, "gain": 3.0}]},
 	"alarm": {"volume": -3.0, "range": 75.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 1,
 			"len": 0.75, "peak": 0.85, "color": 0.04, "layers": [
 				{"src": "saw", "f": [250.0, 330.0], "len": 0.22, "bp": [[750.0, 5.0], [1300.0, 6.0, 0.8],
@@ -268,10 +297,12 @@ const SOUNDS := {
 				{"lp": 180.0, "len": 2.5, "a": 0.4, "r": 0.5, "gain": 1.2},
 				{"src": "sine", "f": [85.0, 40.0], "at": 2.3, "len": 0.5, "d": 9.0},
 				{"lp": 1200.0, "at": 2.3, "len": 0.3, "d": 20.0, "gain": 0.6}]},
-	"horn": {"volume": -7.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
-			"len": 1.2, "peak": 0.65, "color": 0.0, "layers": [
-				{"src": "saw", "f": [325.0, 332.0], "lp": 1400.0, "a": 0.08, "r": 0.5},
-				{"src": "sine", "f": [495.0, 498.0], "a": 0.1, "r": 0.5, "gain": 0.5}]},
+	"horn": {"volume": -7.0, "range": 0.0, "pitch": 0.02, "variants": 2, "priority": 3, "limit": 1,
+			"len": 1.2, "peak": 0.65, "color": 0.0,
+			"layers": [
+				{"src": "saw", "f": [146.0, 150.0], "lp": 800.0, "a": 0.12, "r": 0.5, "vib": [5.0, 0.006]},
+				{"src": "saw", "f": [219.0, 222.0], "lp": 900.0, "a": 0.16, "r": 0.5, "gain": 0.45},
+				{"bp": [[440.0, 2.0]], "a": 0.1, "r": 0.5, "gain": 0.18}]},
 	# La cloche du village : deux battements par coup (le serveur la fait sonner).
 	"bell": {"volume": -3.0, "range": 260.0, "pitch": 0.01, "variants": 1, "priority": 3, "limit": 3,
 			"len": 1.8, "peak": 0.8, "layers": [
@@ -298,12 +329,15 @@ const SOUNDS := {
 				{"src": "sine", "f": 523.0, "times": 3, "every": 0.38, "len": 0.5, "d": 8.0},
 				{"src": "sine", "f": 1397.0, "times": 3, "every": 0.38, "len": 0.4, "d": 10.0, "gain": 0.7},
 				{"hp": 2000.0, "times": 3, "every": 0.38, "len": 0.05, "d": 80.0, "gain": 0.8}]},
-	"hover": {"volume": -22.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 2, "limit": 1,
-			"len": 0.04, "peak": 0.35, "color": 0.0, "layers": [{"src": "sine", "f": 640.0, "d": 130.0}]},
-	"click": {"volume": -12.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 2,
-			"len": 0.06, "peak": 0.5, "color": 0.0, "layers": [
-				{"src": "sine", "f": [1100.0, 800.0], "d": 90.0},
-				{"hp": 3000.0, "len": 0.012, "d": 300.0, "gain": 0.5}]},
+	"hover": {"volume": -22.0, "range": 0.0, "pitch": 0.08, "variants": 2, "priority": 2, "limit": 1,
+			"len": 0.04, "peak": 0.35,
+			"layers": [
+				{"bp": [[1700.0, 3.0]], "a": 0.0008, "d": 160.0}]},
+	"click": {"volume": -12.0, "range": 0.0, "pitch": 0.06, "variants": 2, "priority": 3, "limit": 2,
+			"len": 0.06, "peak": 0.5,
+			"layers": [
+				{"bp": [[850.0, 6.0], [2100.0, 8.0, 0.5]], "a": 0.0006, "d": 110.0, "gain": 2.0},
+				{"hp": 2500.0, "len": 0.008, "a": 0.0004, "d": 350.0, "gain": 0.4}]},
 }
 
 ## Ambiances : des boucles, chacune dosée par une mesure de la partie (« level »).
@@ -431,12 +465,14 @@ const STEP_SURFACES := {"grass": "step_grass", "sand": "step_sand", "stone": "st
 ## Gestes et événements : quel son, pour quoi.
 const EVENTS := {
 	"roll": "roll", "draw": "bow_draw", "block": "block", "parry": "parry",
-	"guard_break": "guard_break", "headshot": "headshot", "stuck": "arrow_stick",
+	"guard_break": "guard_break", "headshot": "headshot", "confirm": "hit_confirm", "stuck": "arrow_stick",
 	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
 	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
 	"click": "click", "hover": "hover", "banner": "horn", "takeoff": "wings", "bell": "bell",
 	"land": "land", "low_health": "heartbeat", "ping": "ping",
 }
+## Coup au corps que je donne à plus de « from » mètres : un « toc » pour moi seul.
+const CONFIRM := {"from": 6.0}
 ## Retomber d'un saut ou d'une chute : « air » secondes en l'air au moins.
 const LANDING := {"air": 0.3}
 ## Cœur qui bat quand la vie passe sous « hp » : un battement toutes les « every » secondes.
