@@ -221,7 +221,11 @@ static func _resolve(sim: RefCounted, c: RefCounted, cast: Dictionary) -> void:
 	var struck := {}
 	for zone: Dictionary in cast.zones:
 		var reach: float = maxf(zone.radius, zone.length) + 2.0
-		for f: RefCounted in sim.fighters_near(zone.pos, reach):
+		var caught: Array = sim.fighters_near(zone.pos, reach)
+		if c.stats.get("monster", false): # ses coups atteignent aussi les gardes
+			caught.append_array(sim.population.near(zone.pos, reach).filter(
+					func(o: RefCounted) -> bool: return o != c and o.stats.temper == "guard"))
+		for f: RefCounted in caught:
 			if struck.has(f.id) or f.rolling_safe() or not inside(zone, f.pos):
 				continue
 			if move.get("sight", false) and not sim.ground.line_clear(c.pos + Vector3.UP * CHEST,

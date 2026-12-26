@@ -16,6 +16,7 @@ const TURNS := 32                         ## directions essayées
 const SLOPE := 0.35
 const WAY_GAP := 9.0                      ## des routes et des rivières
 const BUILDING_GAP := 11.0
+const GATE_GAP := 26.0                    ## des portes de ville : le terrain aplani les creuserait
 const PLANT_CLEAR := 11.0                 ## rayon sans arbre ni buisson
 
 
@@ -67,6 +68,8 @@ static func _fits(d: IslandData, p: Vector2, altar: Vector2, rot: float) -> bool
 		var half := Vector2(b.size.x, b.size.z).length() * 0.5
 		var at := Vector2(b.pos.x, b.pos.z)
 		if at.distance_to(p) < half + reach + BUILDING_GAP - 6.0 or at.distance_to(altar) < half + 4.0:
+			return false
+		if b.kind.begins_with("gate_") and at.distance_to(p) < GATE_GAP:
 			return false
 	for list: Array in [d.lairs, d.caves]:
 		for lair: Dictionary in list:

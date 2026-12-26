@@ -192,6 +192,21 @@ Pour changer ou ajouter :
 
 Tests : `tests/lairs_test.gd`. Images : `tools/capture_lairs.gd`.
 
+## La météorite et le golem de magma
+
+Au milieu de la partie (après 2 min 30 s dès qu'il reste 60 % des combattants, au plus tard à
+5 min, jamais après l'ouverture du château), une météorite tombe en 16 s dans un endroit vide à
+20-45 m du combattant qui a le plus d'éliminations au début de la chute (plus loin faute de
+place). Elle se voit de toute l'île (boule de feu, colonne de lueur, carte, boussole, son).
+À 7 m de l'impact, on meurt quoi qu'on porte. Du cratère sort le golem de magma : 13 attaques,
+essoufflement, sans repaire (il vous voit à 60 m et marche vers qui est à 140 m). Les gardes à
+45 m l'attaquent et ses coups les atteignent. Les bots s'écartent de la chute.
+
+Réglages : `game/meteor_rules.gd` (moment, chute, place visée), `magma_golem` dans
+`creature_catalog.gd`, attaques `magma_*` dans `boss_catalog.gd` et `rules.gd`, apparence dans
+`view/meteor_view.gd` et `tools/blender/golem.py`. Réglage de partie « Golem de magma » (oui
+ou non). Essais : `tests/meteor_test.gd` ; images : `tools/capture_meteor.gd`.
+
 ## Le convoi
 
 Une fois par partie (réglages « Convoi » et « Départ du convoi »), une charrette et son escorte

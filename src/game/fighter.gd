@@ -2,6 +2,7 @@ extends RefCounted
 ## État d'un combattant sur le serveur. Seul MatchSim le modifie, sauf `intent`.
 
 const Rules := preload("res://src/game/rules.gd")
+const PowerRules := preload("res://src/powers/power_rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 
 class Intent extends RefCounted:
@@ -15,6 +16,8 @@ class Intent extends RefCounted:
 	var lower := false             ## geste unique : abaisser l'arc sans tirer (bots)
 	var roll := false              ## geste unique
 	var roll_dir := Vector3.ZERO
+	var power := false             ## geste unique : utiliser le pouvoir
+	var power_dir := Vector3.ZERO
 	# Gestes uniques : MatchSim les remet à -1 ou false après usage.
 	var pickup := -1               ## numéro d'objet, ou Rules.PICK_NEAREST
 	var slot := -1                 ## 0 ou 1 : arme à prendre en main
@@ -76,11 +79,29 @@ var windup_left := 0.0
 var held := false                  ## l'attaque est tenue sans interruption depuis le départ
 var charge := -1.0                 ## secondes de charge (élan suspendu), -1 sinon
 var swing_power := 0.0             ## puissance du coup lancé, de 0 à 1
+var swing_rush := false            ## coup lancé en pleine course (techniques.gd)
+var riposte_until := -1.0          ## après une parade, jusqu'à cet instant
+var chain := 0                     ## coups passés d'affilée sur « chain_id »
+var chain_id := 0
+var chain_until := -1.0
 var recover_left := 0.0            ## reprise ou échange
 var stagger_left := 0.0
 var roll_left := 0.0
 var roll_dir := Vector3.ZERO
 var roll_wait := 0.0               ## roulade demandée, encore valable
+var dashing := false               ## la roulade en cours est un Dash
+# Pouvoir des autels de brume (src/powers).
+var power := ""                    ## clé de PowerRules.POWERS, "" : aucun
+var power_cd := 0.0
+var sprint_left := 0.0
+var sprint_grace := 0.0            ## vitesse tolérée encore un peu (latence)
+var cast_left := 0.0               ## incantation en cours
+var channel := -1.0                ## secondes de prière restantes, -1 sinon
+var channel_altar := -1
+var channel_from := Vector3.ZERO
+var leap_left := 0.0               ## bond en cours
+var leap_dir := Vector3.ZERO
+var leap_base := 0.0               ## sol du bond (bots)
 var guard := false                 ## garde réellement levée
 var block_age := -1.0              ## depuis l'appui ; -1 bouton relâché
 var block_rest := 1.0              ## durée du dernier relâchement
@@ -130,11 +151,15 @@ func height() -> float:
 	return tall - (Rules.CROUCH_DROP if crouched else 0.0)
 
 
-## Un geste est en cours : élan, reprise, vacillement ou roulade.
+## Un geste est en cours : élan, reprise, vacillement, roulade, incantation ou bond.
 func busy() -> bool:
-	return swing != "" or recover_left > 0.0 or stagger_left > 0.0 or roll_left > 0.0
+	return swing != "" or recover_left > 0.0 or stagger_left > 0.0 or roll_left > 0.0 \
+			or cast_left > 0.0 or leap_left > PowerRules.LAG
 
 
 ## Intouchable au début de la roulade.
 func rolling_safe() -> bool:
+	if dashing:
+		return roll_left > float(PowerRules.POWERS.dash.seconds) \
+				- float(PowerRules.POWERS.dash.safe) + 0.001
 	return roll_left > Rules.ROLL_SECONDS - Rules.ROLL_SAFE + 0.001

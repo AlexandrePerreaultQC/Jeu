@@ -11,6 +11,7 @@ const DeckPlan := preload("res://src/world/deck_plan.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const SEEDS: Array[int] = [1, 7, 531010, 345674]
+const GATE_SEEDS: Array[int] = [976882, 1, 7, 987293] ## la première avait deux portes côte à côte
 const SEATS := ["bench", "stage"] ## un habitué peut s'y tenir
 const MASONRY := ["gate_post", "gate_wing"] ## se joignent comme les pans d'un rempart
 const LOOT_CLEAR := 0.2           ## m : un objet à terre reste hors des meubles
@@ -34,6 +35,8 @@ func _process(_delta: float) -> bool:
 		var high: Vector3 = style.get("size_max", low)
 		for k in 5:
 			_test_home({"kind": kind, "size": low.lerp(high, k / 4.0), "rot": 0.0, "pos": Vector3.ZERO})
+	for seed_value in GATE_SEEDS:
+		_test_gates(seed_value)
 	for seed_value in SEEDS:
 		var data := IslandGenerator.generate(seed_value)
 		for b: Dictionary in data.buildings:
@@ -137,3 +140,28 @@ func _check(ok: bool, message: String) -> void:
 		if not _seen.has(message):
 			_seen[message] = true
 			print("ÉCHEC : " + message)
+
+
+## Deux portes d'une même enceinte ne se touchent jamais, et chaque enceinte en a au moins une.
+func _test_gates(seed_value: int) -> void:
+	var data := IslandGenerator.generate(seed_value)
+	var arches: Array[Vector3] = []
+	for b in data.buildings:
+		if b.kind == "gate_post" and b.has("span"):
+			arches.append(b.pos)
+	for a in arches.size():
+		for c in a:
+			_check(arches[a].distance_to(arches[c]) > 20.0, "île %d : deux portes côte à côte en %s" % [seed_value, arches[a]])
+	for b in data.buildings: # le chemin passe au milieu de la porte, jamais sous un pilier
+		if b.kind != "gate_post":
+			continue
+		var side := Vector2(b.size.x * 0.5 + 1.5, 0).rotated(-b.rot)
+		var post := Vector2(b.pos.x, b.pos.z)
+		for road: PackedVector2Array in data.roads:
+			for k in road.size() - 1:
+				_check(Geometry2D.segment_intersects_segment(road[k], road[k + 1], post - side, post + side) == null,
+						"île %d : un chemin passe sous le pilier en %s" % [seed_value, post])
+	for v in data.villages:
+		if v.tier == 3:
+			_check(arches.any(func(p: Vector3) -> bool: return Vector2(p.x, p.z).distance_to(v.pos) < v.radius + 12.0),
+					"île %d : enceinte sans porte" % seed_value)

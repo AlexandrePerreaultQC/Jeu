@@ -26,7 +26,7 @@ const LOG := 0.32          ## hauteur d'un rondin
 const QUOIN_DEEP := 0.2    ## profondeur d'une pierre d'angle sous la face du mur
 ## Couvertures : rangs par pan, largeur d'une tuile, part de tuiles d'une autre teinte.
 const COVERS := {
-	"thatch": {"rows": 4, "tile": 0.45, "odd": 0.0},
+	"thatch": {"rows": 4, "tile": 0.3, "odd": 0.0},
 	"tiles": {"rows": 7, "tile": 0.55, "odd": 0.22},
 	"slate": {"rows": 8, "tile": 0.6, "odd": 0.2},
 	"shingle": {"rows": 6, "tile": 0.5, "odd": 0.3},
@@ -402,10 +402,10 @@ static func _tiles(mb: MeshBuilder, xf: Transform3D, pan: Dictionary, pieces: Ar
 			# Bord effiloché : des brins qui pendent sur le rang du dessous.
 			for k in count:
 				var x := from + k * w
-				var fall := rng.randf_range(0.03, 0.11)
+				var fall := rng.randf_range(0.02, 0.06)
 				var tip := maxf(u0 - fall, -0.04)
 				var point := x + w * rng.randf_range(0.2, 0.8)
-				var straw := tone.darkened(rng.randf_range(0.0, 0.22))
+				var straw := tone.darkened(rng.randf_range(0.0, 0.10))
 				var root := Vector2(x + w * 0.5, u0 + 0.015)
 				if pieces.any(func(p: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(root, p)):
 					_skyward(mb, at.call(x, u0 + 0.015, LIFT + 0.02), at.call(x + w, u0 + 0.015, LIFT + 0.02),

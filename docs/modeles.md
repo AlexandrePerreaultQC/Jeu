@@ -14,8 +14,9 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `nature.py`, `textures.py` | arbres, buissons, rochers, images du sol et des murs | `src/view/decor.gd` |
 | `corps.py` | corps en pièces articulées (buste, bassin, bras, avant-bras, cuisse, tibia, pied, poings), vêtements, tête | `src/view/body_parts.gd`, `body_rig.gd` |
 | `equipement.py` | armures, bottes, coiffures, tenues de métier | `body_parts.gd` (`ARMOR`, `BOOTS`), `resident_view.gd` (`HATS`, `TRADES`) |
+| `perso.py` | visage féminin, coiffures et barbes de la personnalisation (image `perso`) | `cosmetics.gd`, `body_rig.gd` |
 | `armes.py` | armes et boucliers | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
-| `betes.py` | animaux et montures, chaque patte en trois pièces (haut, bas, pied) ; lit ses cotes dans `SHAPES` de `animal_view.gd` | `animal_view.gd` |
+| `betes.py`, `cheval.py` | animaux et montures, chaque patte en trois pièces (haut, bas, pied) ; lit ses cotes dans `SHAPES` de `animal_view.gd`. Les chevaux sont dans `cheval.py` (tronc `TRUNK`, muscles `MUSCLES`, jambes, tête, crins). Pour juger une forme en quelques secondes : `betes.py <dossier> --seulement=horse --apercu` (sans peinture) | `animal_view.gd` |
 | `monstres.py` | troll, sorcier, chevalier maudit, chauve-souris, araignées | `boss_view.gd`, `cave_beast_view.gd` (`model`) |
 | `gobelins.py` | gobelins : membres, coiffures, parure du chef | `goblin_view.gd` (`HEADGEAR`, `GRIP`), `body_rig.gd` (« atlas ») |
 | `dragon.py` | le Dragon de brume, une pièce par os (image `dragon`) | `dragon_view.gd` (`SHAPE` : mêmes cotes) |
@@ -37,7 +38,7 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 ## Ajouter
 
 - Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z) et une entrée dans `WEAPONS`.
-- Un animal : une entrée dans `SHAPES`, puis relancer `betes.py` et `graver.gd`. Son tronc suit `BODY`, ou un profil à lui nommé dans `BODIES` (chevaux, canidés, ours, lapin) ; les chevaux ont aussi leur encolure et leur tête (`horse_head`) et leurs jambes (`HORSE_FORE`, `HORSE_HIND`). Pour les voir en grand : `tools/capture_gestes.gd -- --scene=portraits --armes=horse,deer`.
+- Un animal : une entrée dans `SHAPES`, puis relancer `betes.py` et `graver.gd`. Son tronc suit `BODY`, ou un profil à lui nommé dans `BODIES` (canidés, ours, lapin) ; les chevaux sont à part, dans `cheval.py`. Pour les voir en grand : `tools/capture_gestes.gd -- --scene=portraits --armes=horse,deer`.
 - Une tenue de métier : `tenue_…` dans `equipement.py` et une entrée dans `TRADES`.
 
 ## Voir

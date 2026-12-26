@@ -31,6 +31,7 @@ const Invite := preload("res://src/net/invite.gd")
 const Secure := preload("res://src/net/secure.gd")
 const PortMapper := preload("res://src/net/port_mapper.gd")
 const MatchView := preload("res://src/view/match_view.gd")
+const MeteorView := preload("res://src/view/meteor_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const Sharpness := preload("res://src/view/sharpness.gd")
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
@@ -65,6 +66,7 @@ const Resume := preload("res://src/update/resume.gd")
 const Language := preload("res://src/text/language.gd")
 const LandingScreen := preload("res://src/ui/landing_screen.gd")
 const LandingView := preload("res://src/view/landing_view.gd")
+const PauseMenu := preload("res://src/ui/pause_menu.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -128,6 +130,7 @@ var threaded_match := false
 var prepare_ahead := false ## générer l'île dès l'écran de départ : le jeu seulement
 var warm_views := false ## préparer les silhouettes pendant le chargement (warmup.gd) : le jeu seulement
 var _match_view: Node3D
+var _island_warning := false ## à dire : l'île générée ici n'est pas celle de l'hôte
 var _spectator: Spectator ## regarder la partie après la mort
 var _ambience: Ambience
 var _lights: LightsView ## fenêtres, torches et feux du soir
@@ -141,6 +144,7 @@ var _after_update := {} ## ce que le joueur voulait faire quand la mise à jour 
 var _restarting := false
 var _frames := 0
 var _controls_panel: ControlsPanel
+var _pause: PauseMenu ## Échap en partie
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
 var _loading_label: Label
@@ -193,6 +197,7 @@ func _ready() -> void:
 	_controls_panel = ControlsPanel.new()
 	add_child(_controls_panel)
 	_controls_panel.closed.connect(_on_controls_closed)
+	_build_pause()
 	add_child(Gamepad.new())
 	_settings_panel = SettingsPanel.new()
 	add_child(_settings_panel)
@@ -364,6 +369,65 @@ func _next_language() -> void:
 	if _keep_saves:
 		Language.save_choice(Language.current)
 		get_tree().reload_current_scene()
+
+
+# --- Menu en partie -------------------------------------------------------------
+
+func _build_pause() -> void:
+	_pause = PauseMenu.new()
+	add_child(_pause)
+	_pause.resumed.connect(_close_pause)
+	_pause.map_requested.connect(func() -> void:
+		_close_pause()
+		_hud.toggle_map())
+	_pause.controls_requested.connect(_controls_panel.open)
+	_pause.sound_requested.connect(_show_sound)
+	_pause.quit_requested.connect(_quit_match)
+
+
+## En pleine partie ou en spectateur, sans autre écran devant.
+func _can_pause() -> bool:
+	if _pause.visible or _hud == null or client == null or not _hud.visible or _hud.at_end() \
+			or _menu != null or (lobby != null and lobby.visible) or _loading.visible:
+		return false
+	for panel: CanvasLayer in [_wardrobe, _challenge_panel, _sound_panel, _controls_panel,
+			_settings_panel, _bug_panel, _update_panel]:
+		if panel.visible:
+			return false
+	return true
+
+
+func _open_pause() -> void:
+	for row: Node in _pause.options.get_children(): # les choix d'affichage du moment
+		row.free()
+	_add_display_buttons(_pause.options)
+	_add_frame_buttons(_pause.options)
+	(_pause.options.get_child(-1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_update_pause()
+	_pause.open()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_pause() -> void:
+	_pause.close()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _update_pause() -> void:
+	_pause.show_stats(client.alive, int(client.me.get("kills", 0)), Hud.clock_text(client.time))
+
+
+## « Quitter la partie » : en réseau comme un second R ; sinon l'écran de départ.
+func _quit_match() -> void:
+	_pause.close()
+	if mode == Mode.ONLINE:
+		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
+		_leave_pressed()
+	elif _thread == null and data != null:
+		var seed_value := data.seed_value
+		_leave_island()
+		training = false
+		_show_menu(seed_value)
 
 
 ## « P · Personnaliser » devient « Personnaliser » (le raccourci s'affiche à part).
@@ -1051,6 +1115,7 @@ func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: St
 ## En refermant les commandes, les écrans à boutons gardent la souris.
 func _on_controls_closed() -> void:
 	if (_hud != null and _hud.at_end()) \
+			or _pause.visible \
 			or (training and server != null and (server as TrainingServer).lesson_state().finished):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -1065,7 +1130,12 @@ func _process(delta: float) -> void:
 		return
 	if player != null: # en partie, le jeu continue : mon personnage s'arrête
 		var landing := client != null and not client.landing.is_empty()
-		player.input_blocked = _controls_panel.visible or landing
+		if _pause.visible:
+			if _hud == null or _hud.at_end(): # la partie a fini derrière le menu
+				_pause.close()
+			elif client != null:
+				_update_pause()
+		player.input_blocked = _controls_panel.visible or landing or _pause.visible
 		if _hud != null:
 			_hud.visible = not landing
 		if _landing_screen != null:
@@ -1128,6 +1198,9 @@ func _physics_process(delta: float) -> void:
 	player.blockers = near
 	if player.slipping:
 		_hud.tell_slip()
+	if _island_warning and player.controls_enabled: # pas sous l'écran d'arrivée, qui le masquerait
+		_island_warning = false
+		_hud.warn_island()
 	client.update(delta)
 	_spectator.follow(delta)
 	if _view.has_method("set_open_chests"):
@@ -1188,6 +1261,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_match_view = MatchView.new()
 		add_child(_match_view)
 		_match_view.setup(data, client, player)
+		var meteor_view := MeteorView.new()
+		_match_view.add_child(meteor_view)
+		meteor_view.setup(data, client)
 		_match_view.speech.mode = talk
 		_match_view.speech.keep_saves = _keep_saves
 		_match_view.speech.spoke.connect(_sound.speak)
@@ -1234,6 +1310,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud.banner_called.connect(_sound.announce)
 	add_child(_hud)
 	_hud.setup(data, player, map, client)
+	_island_warning = client != null and not client.island_matches()
 	if client != null:
 		_spectator = Spectator.new()
 		add_child(_spectator)
@@ -1365,6 +1442,7 @@ func _add_missing_lights() -> void:
 func _free_island() -> void:
 	if _match_view != null:
 		talk = _match_view.speech.mode # changé avec B en partie
+	_pause.close()
 	_confirm_until = 0
 	_notice.visible = false
 	_waiting_label.visible = false
@@ -1490,6 +1568,19 @@ func _toggle_mute() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _settings_panel.visible: # la page garde le clavier
+		return
+	# Échap (ou Menu à la manette) : ouvre et ferme le menu en partie.
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		var pad_menu: bool = key == Controls.MENU_KEY and event.has_meta(Gamepad.MINE)
+		if _pause.visible and (key == Controls.CANCEL_KEY or pad_menu) and not _controls_panel.visible \
+				and not _sound_panel.visible:
+			_close_pause()
+			return
+		if (key == Controls.CANCEL_KEY or pad_menu) and _can_pause():
+			_open_pause()
+			return
+	if _pause.visible:
 		return
 	# F2 : depuis l'écran de départ comme en partie (le jeu continue derrière).
 	if event is InputEventKey and event.pressed and not event.echo and not _loading.visible \

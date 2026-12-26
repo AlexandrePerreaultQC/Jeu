@@ -31,6 +31,7 @@ const TEXTS := {
 	"Quitter la salle": "Leave room",
 	"Copier le code": "Copy code",
 	"Code copié": "Code copied",
+	"Votre île diffère de celle de l'hôte : mettez le jeu à jour": "Your island differs from the host's: update the game",
 	"Préparation du code…": "Preparing the code…",
 	"Expulser": "Kick",
 	# Invitation chez l'hôte (main.gd)

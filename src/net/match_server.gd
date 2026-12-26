@@ -1,6 +1,7 @@
 extends RefCounted
 ## Fait tourner une partie et parle aux joueurs.
 
+const IslandPrint := preload("res://src/world/island_print.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
@@ -24,8 +25,8 @@ const LandingRules := preload("res://src/game/landing_rules.gd")
 
 const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
-const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade"]
-const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield", "convoy", "revived", "dragon_cry"]
+const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade", "power"]
+const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield", "convoy", "revived", "dragon_cry", "meteor", "meteor_impact"]
 const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused", "warded", "convoy_crime", "ritual_begin", "ritual_broken"]
 
 var sim: MatchSim
@@ -85,9 +86,10 @@ func start(data: IslandData, match_seed: int, humans: int,
 		looks[f.id] = Cosmetics.encode(Cosmetics.default_look() if f.human
 				else Cosmetics.random_look(sim.public_seed, f.id))
 	_dress_teams()
+	var island := IslandPrint.of(data)
 	for f in sim.fighters:
 		if f.human:
-			_queues[f.id] = [{"k": "welcome", "id": f.id, "seed": data.seed_value,
+			_queues[f.id] = [{"k": "welcome", "island": island, "id": f.id, "seed": data.seed_value,
 					"match_seed": sim.public_seed, "mode": sim.mode,
 					"fighters": sim.fighters.size(), "rules": data.settings.duplicate()}, {"k": "looks", "all": looks.duplicate()},
 					{"k": "fix", "pos": f.pos}, _snapshot(f)]
@@ -104,7 +106,7 @@ func start(data: IslandData, match_seed: int, humans: int,
 func _dress_teams() -> void:
 	if Rules.MODES[sim.mode].get("uniform", false):
 		for f in sim.fighters:
-			looks[f.id] = looks[_uniform_source(f.team)]
+			looks[f.id] = Cosmetics.team_dress(looks[f.id], looks[_uniform_source(f.team)])
 
 
 ## Le membre dont l'équipe porte la tenue.
@@ -286,6 +288,8 @@ func _snapshot(f: Fighter) -> Dictionary:
 					"weapon": o.weapon(), "armor": o.armor, "boots": o.boots, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw, "charge": o.charge,
 					"crouch": o.crouched, "crown": sim.crown.has(o.id),
+					"power": o.power, "sprint": o.sprint_left > 0.0, "cast": o.cast_left > 0.0,
+					"channel": o.channel >= 0.0,
 					"stowed": o.weapons[1 - o.active_slot],
 					"mount": o.mount.kind if o.mount != null else ""})
 			if o.mount != null: # le cavalier vise où il veut, ses jambes suivent la monture
@@ -304,6 +308,9 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"shield": f.shield, "stamina": f.stamina, "winded": f.winded, "windup": f.windup_left if f.charge < 0.0 else maxf(f.windup_left, Rules.TICK),
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
+			"power": f.power, "power_cd": f.power_cd, "sprint_left": f.sprint_left,
+			"cast_left": f.cast_left, "channel": f.channel, "altar_near": sim.powers.altar_near(sim, f),
+			"altars": sim.powers.rested_mask(sim.time),
 			"hidden": sim.is_hidden(f), "crouched": f.crouched, "wanted": f.wanted,
 			"wanted_left": clampf(f.wanted_until - sim.time, 0.0, Catalog.WANTED_SECONDS) if f.wanted else 0.0,
 			"mount": f.mount.kind if f.mount != null else "",
@@ -336,7 +343,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"beach": sim.chests.beach_near(eye, Rules.SEE_LOOT),
 			"creatures": beasts,
 			"allies": _allies(f), "rituals": sim.revival.marks(sim, eye), "wear": sim.tracks.clock,
-			"convoy": sim.population.convoy.mark(),
+			"convoy": sim.population.convoy.mark(), "meteor": sim.meteor.mark(sim.time),
 			"crowns": crowns, "pings": sim.pings.of_team(sim, f.team),
 			"dragon": sim.dragon.mark(sim, eye)}
 
@@ -390,6 +397,9 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 		elif a == "roll" and v >= 0 and v < 360:
 			f.intent.roll = true
 			f.intent.roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(v))
+		elif a == "power" and v >= 0 and v < 360:
+			f.intent.power = true
+			f.intent.power_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(v))
 		elif a == "trade" and v >= 0 and v < Trading.DEALS and typeof(to) == TYPE_INT:
 			f.intent.trade = v
 			f.intent.trade_with = to

@@ -260,3 +260,32 @@ def frond():
 leaves(); needles(); frond()
 # Bruit doux sans raccord (32 cases) : remplace un calcul par une lecture dans les shaders.
 Image.fromarray((noise(32, 101, 256) * 255).astype('uint8')).save(f'{OUT}/bruit.png')
+
+
+# Chaume : longues tiges couchées dans la pente, par bottes, avec quelques brins clairs.
+big = Image.new('L', (N, N * 3), 90)
+d = ImageDraw.Draw(big)
+r = np.random.default_rng(31)
+for k in range(5200):
+    x, y, l = r.uniform(0, N), r.uniform(0, N), r.uniform(60, 190)
+    lean = r.normal(0, 0.05) * l
+    tone = int(62 + 92 * k / 5200 + r.uniform(-34, 34))
+    for ox in (-N, 0, N):
+        for oy in (0, N, 2 * N):
+            if -20 < x + ox < N + 20:
+                d.line([(x + ox, y + oy), (x + ox + lean, y + oy + l)], fill=tone, width=int(r.integers(1, 4)))
+stalks = np.asarray(big.filter(ImageFilter.GaussianBlur(0.6)).crop((0, N, N, 2 * N)), 'float32') / 255
+save('chaume', stalks * 0.95 + cloud((9, 3), 33) * 0.30 - 0.03, stalks, 2.0)
+# Comme les photos : l'alpha dit si le point est plus chaud ou plus froid (mousse, paille neuve).
+straw = Image.open(f'{OUT}/chaume.png')
+straw.putalpha(Image.fromarray(((0.5 + (cloud(6, 35) - 0.5) * 0.35) * 255).astype('uint8')))
+straw.save(f'{OUT}/chaume.png')
+
+# Bouffée de fumée : blanche, ronde, au bord mangé par le bruit ; tout est dans l'alpha.
+S = 128
+y, x = np.mgrid[0:S, 0:S].astype('float32') / (S - 1) * 2 - 1
+soft = np.array(Image.fromarray((cloud(5, 41) * 255).astype('uint8')).resize((S, S)), 'float32') / 255
+puff = np.clip(1 - np.hypot(x, y) - (soft - 0.5) * 0.7, 0, 1) * (np.hypot(x, y) < 0.98)
+shade = np.clip(0.86 + (soft - 0.5) * 0.5 - y * 0.08, 0, 1)
+alpha = np.clip(puff * 1.5, 0, 1) ** 1.3 * step(0, 0.2, 1 - np.hypot(x, y))
+Image.fromarray((np.stack([shade] * 3 + [alpha], -1) * 255).astype('uint8'), 'RGBA').save(f'{OUT}/fumee.png')

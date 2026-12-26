@@ -21,6 +21,7 @@ const DIRECTIONS := 24    ## orientations essayées pour l'entrée
 const UNDER_FADE := 6.0   ## m sur lesquels la pénombre s'installe à l'entrée
 const TOP_RIM := 5.0      ## le sommet dépasse la voûte d'autant et s'enfonce dans la paroi
 const TOP_RISE := 6.0     ## la pointe est à cette hauteur au moins au-dessus de la paroi
+const FOOT_RISE := 0.3     ## m : au pied d'une paroi, le sol n'a pas encore monté de plus que cela
 const RAIN_REACH := 120.0
 
 
@@ -197,7 +198,10 @@ static func plant(d: IslandData, rng: RandomNumberGenerator, massif: Dictionary,
 ## Ce point tombe-t-il sur la paroi ou la crête d'une montagne (cases pleines posées par
 ## raise) ? Le serveur y refuse les humains venus d'à côté (match_sim.gd).
 static func is_wall(d: IslandData, p: Vector3) -> bool:
-	var i := d.index_at(p.x, p.z)
+	return _wall_cell(d, d.index_at(p.x, p.z)) and not _at_foot(d, p)
+
+
+static func _wall_cell(d: IslandData, i: int) -> bool:
 	if d.blocked[i] != 1:
 		return false
 	for lair: Dictionary in d.mountains:
@@ -209,6 +213,19 @@ static func is_wall(d: IslandData, p: Vector3) -> bool:
 		if r > float(lair.spec.massif.floor) + 0.5 and r < float(lair.spec.massif.crest):
 			return true
 	return false
+
+
+## Au pied de la paroi, dans une case de roche mais encore sur le sol plat d'à côté : la paroi
+## ne monte qu'à mi-case, et un joueur honnête marche jusqu'à elle.
+static func _at_foot(d: IslandData, p: Vector3) -> bool:
+	var low := -1
+	var x := floorf((p.x + HALF) / CELL) * CELL - HALF
+	var z := floorf((p.z + HALF) / CELL) * CELL - HALF
+	for corner: Vector2 in [Vector2(x, z), Vector2(x + CELL, z), Vector2(x, z + CELL), Vector2(x + CELL, z + CELL)]:
+		var i := d.index_at(corner.x, corner.y)
+		if low < 0 or d.heights[i] < d.heights[low]:
+			low = i
+	return d.height_at(p.x, p.z) < d.heights[low] + FOOT_RISE and not _wall_cell(d, low)
 
 
 ## Sol d'une montagne creusée : 2 celui de la salle ou des galeries, 1 la roche, 0 le terrain

@@ -313,6 +313,24 @@ const SOUNDS := {
 				{"src": "sine", "f": 1408.0, "times": 2, "every": 0.85, "len": 0.6, "d": 6.0, "gain": 0.5},
 				{"src": "sine", "f": 293.0, "times": 2, "every": 0.85, "len": 0.9, "d": 2.8, "gain": 0.7},
 				{"hp": 2500.0, "times": 2, "every": 0.85, "len": 0.03, "d": 120.0, "gain": 0.6}]},
+	# --- La météorite et le golem de magma : toute l'île les entend -----------------
+	# Un sifflement grave qui monte pendant la chute.
+	"meteor_fall": {"volume": -4.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+			"len": 6.0, "peak": 0.8, "layers": [
+				{"lp": [300.0, 2600.0], "a": 4.5, "r": 0.8, "gain": 0.9},
+				{"src": "saw", "f": [52.0, 130.0], "vib": [7.0, 0.04], "lp": 500.0, "a": 4.0, "r": 0.8, "gain": 0.6},
+				{"src": "sine", "f": [1500.0, 420.0], "a": 3.5, "r": 1.0, "gain": 0.12}]},
+	"meteor_impact": {"volume": 0.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+			"len": 3.5, "peak": 0.9, "layers": [
+				{"src": "sine", "f": [70.0, 24.0], "d": 1.6},
+				{"lp": [3000.0, 120.0], "d": 2.2, "gain": 1.1},
+				{"hp": 1500.0, "d": 14.0, "gain": 0.5}]},
+	"golem_roar": {"volume": 0.0, "range": 360.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 1.8, "peak": 0.85, "layers": [
+				{"src": "saw", "f": [54.0, 36.0], "vib": [5.0, 0.1], "bp": [[170.0, 3.0], [420.0, 4.0, 0.8]],
+						"a": 0.2, "r": 0.6, "am": [13.0, 0.7]},
+				{"lp": 900.0, "a": 0.1, "r": 0.6, "am": [23.0, 0.8], "gain": 0.6},
+				{"src": "sine", "f": [44.0, 26.0], "times": 3, "every": 0.5, "len": 0.45, "d": 8.0, "gain": 1.1}]},
 	# --- Mini-boss : on les entend de loin ------------------------------------------
 	"troll_roar": {"volume": 0.0, "range": 360.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
 			"len": 1.6, "peak": 0.85, "layers": [
@@ -366,6 +384,22 @@ const SOUNDS := {
 			"len": 1.6, "peak": 0.7, "layers": [
 				{"src": "sine", "f": 660.0, "d": 3.0}, {"src": "sine", "f": 1320.0, "d": 4.5, "gain": 0.4},
 				{"src": "sine", "f": 1985.0, "d": 6.0, "gain": 0.2}, {"hp": 3000.0, "len": 0.03, "d": 120.0, "gain": 0.4}]},
+	# Pouvoirs : l'appel discret d'un autel, le Dash, l'incantation et l'explosion.
+	"altar_hum": {"volume": -9.0, "range": 34.0, "pitch": 0.0, "variants": 1, "priority": 1, "limit": 2,
+			"len": 1.8, "peak": 0.5, "layers": [
+				{"src": "sine", "f": 392.0, "a": 0.4, "r": 0.8, "d": 1.0},
+				{"src": "sine", "f": 588.0, "a": 0.6, "r": 0.8, "d": 1.0, "gain": 0.5}]},
+	"dash": {"volume": -6.0, "range": 34.0, "pitch": 0.08, "variants": 3, "priority": 2, "limit": 4,
+			"len": 0.24, "peak": 0.65, "layers": [
+				{"hp": 600.0, "lp": [6000.0, 900.0], "bell": true}]},
+	"fire_cast": {"volume": -3.0, "range": 55.0, "pitch": 0.04, "variants": 2, "priority": 3, "limit": 3,
+			"len": 0.8, "peak": 0.7, "layers": [
+				{"lp": [200.0, 2600.0], "hp": 90.0, "a": 0.5, "r": 0.1},
+				{"src": "sine", "f": [110.0, 440.0], "a": 0.5, "gain": 0.5}]},
+	"fire_boom": {"volume": 0.0, "range": 120.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 3,
+			"len": 0.9, "peak": 0.85, "layers": [
+				{"src": "sine", "f": [110.0, 32.0], "d": 7.0, "drive": 2.0},
+				{"lp": [2500.0, 250.0], "d": 8.0, "gain": 1.1}]},
 	"echo_wrong": {"volume": -2.0, "range": 70.0, "pitch": 0.04, "variants": 1, "priority": 3, "limit": 1,
 			"len": 1.3, "peak": 0.8, "layers": [
 				{"src": "saw", "f": [70.0, 44.0], "bp": [[200.0, 3.0], [480.0, 4.0, 0.6]], "a": 0.02, "r": 0.6, "am": [13.0, 0.7]},
@@ -522,7 +556,7 @@ const DRAGON_SOUNDS := {"echo": "echo_chime", "echo_wake": "echo_wrong", "dragon
 		"dragon_cry": "dragon_cry", "dragon_roar": "dragon_roar"}
 ## Mini-boss : le fracas entendu de loin à chacune de leurs attaques.
 const BOSS_SOUNDS := {"troll": "troll_roar", "sorcerer": "spell_roar", "cursed_knight": "knight_clang",
-		"lord": "knight_clang"}
+		"lord": "knight_clang", "magma_golem": "golem_roar"}
 ## Attaque de boss annoncée (boss_catalog.gd) -> son, « lead » secondes avant qu'elle porte.
 const MOVE_SOUNDS := {
 	"dragon_breath": {"sound": "dragon_breath", "lead": 0.3},
@@ -567,6 +601,8 @@ const EVENTS := {
 	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
 	"click": "click", "hover": "hover", "banner": "horn", "takeoff": "wings", "bell": "bell",
 	"land": "land", "low_health": "heartbeat", "ping": "ping",
+	"altar": "altar_hum", "power_gain": "echo_chime", "dash": "dash", "leap": "swing_heavy",
+	"sprint": "wings", "fire": "fire_cast", "boom": "fire_boom",
 }
 ## Coup au corps que je donne à plus de « from » mètres : un « toc » pour moi seul.
 const CONFIRM := {"from": 6.0}

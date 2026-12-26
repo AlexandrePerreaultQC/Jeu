@@ -34,6 +34,7 @@ var _feed := PackedByteArray()
 var _signature := PackedByteArray()
 var _looking := false
 var _package: HTTPRequest ## en cours
+var _keeping := false     ## le pack reçu se vérifie et se range dans un autre fil
 
 
 ## Le jeu exporté seulement : ni l'éditeur, ni un test, ni sans adresse ou sans clé.
@@ -59,7 +60,7 @@ func watch() -> void:
 
 
 func look() -> void:
-	if _looking or _package != null or ready_data:
+	if _looking or busy() or ready_data:
 		return
 	_looking = true
 	var raw := await _get_bytes(feed_url, Rules.FEED_MAX)
@@ -67,7 +68,7 @@ func look() -> void:
 	if not raw.is_empty():
 		signature = await _get_bytes(feed_url + Rules.SIGNATURE_SUFFIX, Rules.SIGNATURE_MAX)
 	_looking = false
-	if raw.is_empty() or _package != null:
+	if raw.is_empty() or busy():
 		return
 	# Un pack qui a fait échouer le démarrage n'est pas repris.
 	var bad := Boot.bad(store)
@@ -93,12 +94,12 @@ func data_only() -> bool:
 
 
 func busy() -> bool:
-	return _package != null
+	return _package != null or _keeping
 
 
 ## Télécharge et met en place « update ». finished() dit la suite.
 func install() -> void:
-	if update.is_empty() or _package != null or ready_data:
+	if update.is_empty() or busy() or ready_data:
 		return
 	var data := data_only()
 	var target: Dictionary = update.data if data else update
@@ -135,7 +136,10 @@ func install() -> void:
 	_package = null
 	var problem := UNREACHABLE
 	if not bytes.is_empty():
-		problem = _keep(bytes) if data else _replace(bytes, draft)
+		if data:
+			problem = await _keep(bytes)
+		else:
+			problem = _replace(bytes, draft)
 	if problem != "" and not data and FileAccess.file_exists(draft):
 		DirAccess.remove_absolute(draft)
 	ready_data = data and problem == ""
@@ -145,7 +149,7 @@ func install() -> void:
 ## Part téléchargée, de 0 à 1.
 func progress() -> float:
 	if _package == null:
-		return 0.0
+		return 1.0 if _keeping else 0.0
 	var target: Dictionary = update.data if data_only() else update
 	return clampf(float(_package.get_downloaded_bytes()) / target.size, 0.0, 1.0)
 
@@ -155,11 +159,29 @@ func restart() -> void:
 	OS.create_process(program, [])
 
 
-## Range le pack sous user:// ; rien à côté du programme n'est touché.
+## Range le pack sous user:// ; rien à côté du programme n'est touché. Empreinte et écriture
+## (des dizaines de Mo) dans un autre fil : ni la partie ni le serveur ne figent.
 func _keep(bytes: PackedByteArray) -> String:
-	if bytes.size() != update.data.size or Feed.digest(bytes).hex_encode() != update.data.sha256:
-		return BROKEN
-	return "" if Boot.store(store, update.version, bytes, _feed, _signature) else UNWRITABLE
+	_keeping = true
+	var out: Array[String] = [UNWRITABLE]
+	var job := _verify_and_store.bind(out, bytes, int(update.data.size), str(update.data.sha256),
+			store, str(update.version), _feed, _signature)
+	var task := WorkerThreadPool.add_task(job)
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	_keeping = false
+	return out[0]
+
+
+## Dans le fil : ne touche à rien du nœud. out[0] reçoit la suite, comme finished().
+static func _verify_and_store(out: Array[String], bytes: PackedByteArray, size: int,
+		sha256: String, folder: String, wanted: String, feed: PackedByteArray,
+		signature: PackedByteArray) -> void:
+	if bytes.size() != size or Feed.digest(bytes).hex_encode() != sha256:
+		out[0] = BROKEN
+	elif Boot.store(folder, wanted, bytes, feed, signature):
+		out[0] = ""
 
 
 ## Le programme en marche se renomme, même sous Windows ; il ne s'efface qu'au lancement suivant.

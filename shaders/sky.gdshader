@@ -3,6 +3,10 @@ shader_type sky;
 // étoiles, nuages peints en volutes. Sans TIME : le ciel n'est recalculé
 // que lorsque ambience.gd change un réglage.
 
+uniform vec3 aurora_low = vec3(0.10, 0.85, 0.55);  // bas du voile
+uniform vec3 aurora_high = vec3(0.45, 0.25, 0.80); // haut du voile
+uniform float aurora_height = 0.22;                // au-dessus de l'horizon
+uniform float aurora_strength = 0.85;
 uniform vec3 top : source_color = vec3(0.22, 0.47, 0.84);
 uniform vec3 horizon : source_color = vec3(0.73, 0.85, 0.93);
 uniform vec3 glow_color : source_color = vec3(1.0, 0.95, 0.85);
@@ -74,6 +78,15 @@ void sky() {
 				+ star_layer(dir, 230.0, 0.006 + 0.02 * band) * 0.7) * high;
 	}
 
+	// Aurore boréale : un voile ondulant au-dessus de l'horizon, avec les étoiles.
+	if (stars > 0.0 && dir.y > 0.03) {
+		float x = atan(dir.x, dir.z) * 3.0;
+		float wave = aurora_height + 0.09 * sin(x * 1.3) + 0.05 * sin(x * 3.1 + 2.0);
+		float h = dir.y - wave;
+		float veil = smoothstep(-0.02, 0.015, h) * exp(-max(h, 0.0) * 7.0);
+		float rays = 0.35 + 0.65 * heap(vec2(x * 3.5, dir.y * 1.5));
+		c += mix(aurora_low, aurora_high, smoothstep(0.02, 0.28, h)) * veil * rays * stars * aurora_strength;
+	}
 	// Halo puis disque, à pans comme le reste.
 	float halo = facing * facing;
 	halo *= halo;

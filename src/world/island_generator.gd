@@ -2,8 +2,8 @@ extends RefCounted
 ## Génère une île à partir d'un numéro. Le même numéro et les mêmes réglages donnent
 ## toujours la même île.
 
-const IslandData := preload("res://src/world/island_data.gd")
 const GroundStyle := preload("res://src/world/ground_style.gd")
+const IslandData := preload("res://src/world/island_data.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -30,11 +30,21 @@ const CASTLE_FLAT := 85.0
 const SPAWN_COUNT := 50
 const RIVER_DEPTH := 1.0
 const BANK_SLOPE := 0.55
+## Rives : autour de la ligne d'eau, le sol suit une seule pente sur plus d'une case, sinon la
+## rive dessine les triangles du relief. Longueurs en mètres.
+const RIVER_SHORE := 1.4      ## ligne d'eau, au-delà du bord du lit
+const SHORE_SLOPE := 0.34
+const LEVEE := {"top": 9.0, "slope": 0.6} ## berge basse : plate jusqu'à top (sinon l'eau d'un torrent en déborde), puis en talus
+const SHORE_REACH := 4.5      ## largeur de cette pente douce, vers la terre
+## Tracé : la grille grossière ne connaît que huit directions ; on l'assouplit, puis il ondule.
+const RIVER_RELAX := 4        ## passes d'assouplissement
+const MEANDER := {"reach": 3.6, "wave": 74.0, "wave_small": 31.0, "ends": 40.0}
 const ROAD_GRADE_REACH := 14.0       ## demi-largeur adoucie autour d'une route
 const ROAD_MAX_GRADE := 0.65         ## dénivelé par mètre entre deux points de route
 # Dernière passe, qui garantit les chemins praticables (tests/roads_test.gd).
 const ROAD_WALK_GRADE := 0.5         ## dénivelé par mètre entre deux points sous un chemin
 const ROAD_WALK_REACH := 7.0         ## demi-largeur assurée (couvre les cases autour du chemin)
+const ROAD_WALK_WIDE := 12.0         ## la même, pour rouvrir un village coupé (parois collées au chemin)
 const ROAD_WALK_BANK := 4.5          ## m : plus près d'une rivière, c'est son lit (pont)
 const LEVEL_REACH := 30.0            ## jusqu'où le replat d'un lieu peut changer le sol
 
@@ -97,8 +107,8 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 		return null
 	_place_castle()
 	_place_houses()
-	_place_stairs()
 	_place_gates()
+	_place_stairs() # après les portes : un pilier peut couper le chemin d'un escalier
 	_place_places(false)
 	_mark_blocked()
 	_fix_shut_courtyards()
@@ -124,10 +134,16 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	_mark_blocked()
 	if _size < 1.0:
 		_drop_shut_homes()
+	_ensure_roads() # ici aussi : aplanir un chemin après avoir mesuré les départs fausserait la mesure
 	var ways := d.walk_obstacles()
 	var next := d.walk_field(ways)
 	var towns := d.villages.map(func(v: Dictionary) -> Vector2: return v.pos)
 	if _open_ways(towns, next):
+		ways = d.walk_obstacles()
+		next = d.walk_field(ways)
+	# Un gué trop raide ou une paroi collée au chemin coupe encore un village : on aplanit plus large.
+	if towns.any(func(p: Vector2) -> bool: return next[d.index_at(p.x, p.y)] < 0):
+		_ensure_roads(true)
 		ways = d.walk_obstacles()
 		next = d.walk_field(ways)
 	var redone := DragonPlan.place(d, next) # sans tirage, loin des rivages : rien d'autre ne change
@@ -172,8 +188,8 @@ func _open_ways(spots: Array, next: PackedInt32Array) -> bool:
 ## Les chemins sont toujours praticables : quoi qu'aient fait les étapes précédentes (rives,
 ## montagnes, aplanissements, adoucissement inachevé), aucun dénivelé sous un chemin ne
 ## dépasse ROAD_WALK_GRADE. Le sol des bâtiments, du château et le lit des rivières ne
-## bougent pas. Sans tirage.
-func _ensure_roads() -> void:
+## bougent pas, sauf aux gués si « reopen » (et plus large). Sans tirage.
+func _ensure_roads(reopen := false) -> void:
 	var fixed := PackedByteArray()
 	fixed.resize(N * N)
 	for b in d.buildings:
@@ -186,8 +202,9 @@ func _ensure_roads() -> void:
 	var under := PackedByteArray()
 	under.resize(N * N)
 	var cells := PackedInt32Array()
+	var reach_max := ROAD_WALK_WIDE if reopen else ROAD_WALK_REACH
 	for i in N * N:
-		if d.road_dist[i] < ROAD_WALK_REACH and d.river_dist[i] >= ROAD_WALK_BANK:
+		if d.road_dist[i] < reach_max and (reopen or d.river_dist[i] >= ROAD_WALK_BANK):
 			under[i] = 1
 			if fixed[i] == 0 and d.cell_pos(i).length() > CASTLE_FLAT:
 				cells.append(i)
@@ -224,6 +241,11 @@ func _seat_decor() -> void:
 		return d.slope_at(item.pos.x, item.pos.z) <= STEEPEST_SEAT.get(kind, INF)
 	d.trees = d.trees.filter(func(t: Dictionary) -> bool: return holds.call(t, t.kind))
 	d.bushes = d.bushes.filter(holds.bind("bush"))
+	# Sur le sable ne poussent que des palmiers : un chêne ou un sapin planté là en devient un
+	# (même tronc, même place).
+	for tree: Dictionary in d.trees:
+		if tree.kind in ["oak", "pine"] and _on_sand(tree.pos):
+			tree.kind = "palm"
 	for list: Array in [d.trees, d.bushes, d.grass]:
 		for item: Dictionary in list:
 			var kind: String = "bush" if is_same(list, d.bushes) else ("grass" if is_same(list, d.grass) else item.kind)
@@ -232,6 +254,16 @@ func _seat_decor() -> void:
 			var most: float = d.low_ground(p.x, p.z, float(foot[0]) * item.scale) + float(foot[1]) * item.scale
 			if p.y > most:
 				item.pos.y = most
+
+
+## Un des quatre coins de la case sous p est-il peint en sable ?
+func _on_sand(p: Vector3) -> bool:
+	var corner := int(clampf((p.z + HALF) / CELL, 0.0, N - 2)) * N + int(clampf((p.x + HALF) / CELL, 0.0, N - 2))
+	for i: int in [corner, corner + 1, corner + N, corner + N + 1]:
+		var at := d.cell_pos(i)
+		if d.heights[i] < GroundStyle.SHORE_HEIGHT and d.inland[i] < GroundStyle.shore_at(at, GroundStyle.grain(at)):
+			return true
+	return false
 
 
 func _noise(offset: int, period: float, octaves := 1) -> FastNoiseLite:
@@ -385,45 +417,89 @@ func _carve_rivers() -> void:
 			var p := _coarse_pos(c)
 			pts.append(Vector3(p.x, level[c], p.y))
 			if _coarse_river[c] == 1:
+				pts[-1] = _confluence(pts[-1])
 				break
 			_coarse_river[c] = 1
-		var line := _smooth(pts)
+		var line := _smooth(_wander(pts))
 		_ease_surface(line)
 		var width := rng.randf_range(8.0, 12.0)
 		d.rivers.append({"points": line, "width": width})
-		for p in line:
-			_stamp_river(p, width * 0.5, nearest_surface)
+		for k in line.size() - 1:
+			_stamp_river(line[k], line[k + 1], width * 0.5, nearest_surface)
 	for i in N * N:
 		var dist := d.river_dist[i]
 		if dist >= 60.0:
 			continue
-		var bed := nearest_surface[i] - RIVER_DEPTH
-		var h := d.heights[i]
-		if dist <= 0.0:
-			h = minf(h, bed)
-		else:
-			h = minf(h, bed + dist * BANK_SLOPE)
-			# Une berge basse retient l'eau quand le terrain voisin est plus bas.
-			if dist > 2.0 and dist < 9.0 and h > -0.5:
-				h = maxf(h, minf(nearest_surface[i] + 0.4, bed + dist * BANK_SLOPE))
+		var water := nearest_surface[i]
+		var out := dist - RIVER_SHORE
+		var bank := water + maxf(out * SHORE_SLOPE, -RIVER_DEPTH) \
+				+ maxf(out - SHORE_REACH, 0.0) * (BANK_SLOPE - SHORE_SLOPE)
+		var h := minf(d.heights[i], bank)
+		# Une berge basse retient l'eau quand le terrain voisin est plus bas.
+		# Vers le dehors elle redescend en talus : un mur de terre couperait le passage à pied.
+		if d.heights[i] > -0.5:
+			h = maxf(h, minf(water + 0.4 - maxf(dist - LEVEE.top, 0.0) * LEVEE.slope, bank))
 		d.heights[i] = h
 
 
-func _stamp_river(p: Vector3, half_width: float, nearest_surface: PackedFloat32Array) -> void:
+## Distance au lit et altitude de l'eau autour d'un tronçon, de a vers b.
+func _stamp_river(a: Vector3, b: Vector3, half_width: float, nearest_surface: PackedFloat32Array) -> void:
 	const REACH := 60.0
-	var x0 := maxi(ceili((p.x - REACH + HALF) / CELL), 0)
-	var x1 := mini(floori((p.x + REACH + HALF) / CELL), N - 1)
-	var z0 := maxi(ceili((p.z - REACH + HALF) / CELL), 0)
-	var z1 := mini(floori((p.z + REACH + HALF) / CELL), N - 1)
+	var x0 := maxi(ceili((minf(a.x, b.x) - REACH + HALF) / CELL), 0)
+	var x1 := mini(floori((maxf(a.x, b.x) + REACH + HALF) / CELL), N - 1)
+	var z0 := maxi(ceili((minf(a.z, b.z) - REACH + HALF) / CELL), 0)
+	var z1 := mini(floori((maxf(a.z, b.z) + REACH + HALF) / CELL), N - 1)
+	var run := Vector2(b.x - a.x, b.z - a.z)
+	var step := run / maxf(run.length_squared(), 0.0001)
 	for iz in range(z0, z1 + 1):
-		var dz := iz * CELL - HALF - p.z
+		var dz := iz * CELL - HALF - a.z
 		for ix in range(x0, x1 + 1):
-			var dx := ix * CELL - HALF - p.x
-			var dist := sqrt(dx * dx + dz * dz) - half_width
+			var dx := ix * CELL - HALF - a.x
+			var t := clampf(dx * step.x + dz * step.y, 0.0, 1.0)
+			var ex := dx - run.x * t
+			var ez := dz - run.y * t
+			var dist := sqrt(ex * ex + ez * ez) - half_width
 			var i := iz * N + ix
 			if dist < d.river_dist[i]:
 				d.river_dist[i] = dist
-				nearest_surface[i] = p.y
+				nearest_surface[i] = lerpf(a.y, b.y, t)
+
+
+## Le point le plus proche sur une rivière déjà tracée : l'affluent s'y jette.
+func _confluence(p: Vector3) -> Vector3:
+	var best := p
+	var nearest := INF
+	for river in d.rivers:
+		for q: Vector3 in river.points:
+			var dist := Vector2(q.x - p.x, q.z - p.z).length()
+			if dist < nearest:
+				nearest = dist
+				best = Vector3(q.x, minf(p.y, q.y), q.z)
+	return best
+
+
+## Assouplit un tracé venu de la grille, puis le fait onduler ; source et embouchure restent.
+## Ne tire rien au hasard principal : le reste de l'île ne change pas.
+func _wander(pts: PackedVector3Array) -> PackedVector3Array:
+	for pass_i in RIVER_RELAX:
+		var before := pts.duplicate()
+		for k in range(1, pts.size() - 1):
+			var mid := (before[k - 1] + before[k + 1]) * 0.5
+			pts[k] = Vector3(lerpf(before[k].x, mid.x, 0.6), before[k].y, lerpf(before[k].z, mid.z, 0.6))
+	var along := PackedFloat32Array([0.0])
+	for k in range(1, pts.size()):
+		along.append(along[k - 1] + Vector2(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z).length())
+	var phase := pts[0].x * 0.13 + pts[0].z * 0.07
+	var out := pts.duplicate()
+	for k in range(1, pts.size() - 1):
+		var side := Vector2(pts[k + 1].z - pts[k - 1].z, pts[k - 1].x - pts[k + 1].x).normalized()
+		var push := sin(along[k] / float(MEANDER.wave) * TAU + phase) * 0.7 \
+				+ sin(along[k] / float(MEANDER.wave_small) * TAU + phase * 2.3) * 0.3
+		push *= float(MEANDER.reach) * minf(minf(along[k], along[-1] - along[k]) / float(MEANDER.ends), 1.0)
+		out[k] += Vector3(side.x, 0, side.y) * push
+		# Le tracé a quitté le creux de la vallée : l'eau reste dans le sol, sans jamais remonter.
+		out[k].y = maxf(minf(out[k - 1].y, minf(out[k].y, d.height_at(out[k].x, out[k].z) - 0.6)), out[-1].y)
+	return out
 
 
 ## Adoucit les marches de la surface en ne faisant que l'abaisser : elle ne monte
@@ -894,13 +970,14 @@ func _clear_ground(area: Dictionary) -> bool:
 
 func _place_town_wall(index: int, centre: Vector2, radius: float) -> void:
 	const SIDES: int = DeckPlan.WALL.sides
+	var doubles := _double_openings(centre, radius)
 	for s in SIDES:
 		var a := (s + 0.5) * TAU / SIDES
 		var p := centre + Vector2.from_angle(a) * radius
 		var length := 2.0 * radius * tan(PI / SIDES) + 0.6
 		var i := d.index_at(p.x, p.y)
 		# Une ouverture par route, plus quatre passages fixes.
-		if d.road_dist[i] < length * 0.5 + 4.0 or s % 5 == 0 or d.river_dist[i] < 6.0:
+		if _wall_opens(p, length, s) and not doubles.has(s):
 			continue
 		var y := d.height_at(centre.x, centre.y) # un chemin de ronde de niveau
 		_add_building("town_wall", p, PI * 0.5 - a, Vector3(length, DeckPlan.WALL.height, DeckPlan.WALL.thick), y)
@@ -911,10 +988,138 @@ func _place_town_wall(index: int, centre: Vector2, radius: float) -> void:
 			d.buildings[-1].merge({"ring": index, "walk": DeckPlan.WALL.height})
 
 
+func _wall_opens(p: Vector2, length: float, side: int) -> bool:
+	var i := d.index_at(p.x, p.y)
+	return d.road_dist[i] < length * 0.5 + 4.0 or side % 5 == 0 or d.river_dist[i] < 6.0
+
+
+## Les pans à refermer, pour que deux portes ne se touchent jamais : ceux qu'aucune route ne
+## traverse à côté d'une autre ouverture, et, quand deux chemins arrivent au même endroit, le
+## second (son chemin rejoint alors la porte voisine).
+func _double_openings(centre: Vector2, radius: float) -> Dictionary:
+	const SIDES: int = DeckPlan.WALL.sides
+	var half := radius * tan(PI / SIDES) + 0.3
+	var open := {} # pan -> traversée des routes (_road_crossing)
+	var out := {}
+	for s in SIDES:
+		var p := centre + Vector2.from_angle((s + 0.5) * TAU / SIDES) * radius
+		if _wall_opens(p, half * 2.0, s) and d.river_dist[d.index_at(p.x, p.y)] >= 6.0:
+			open[s] = _road_crossing(p, _along(s) * half)
+	for s: int in open:
+		var next := (s + 1) % SIDES
+		if not open.has(next) or not _crossed(open[s]) or not _crossed(open[next]) or out.has(s) or out.has(next):
+			continue
+		var gate := centre + _outward(s) * radius + _along(s) * _arch_at(open[s], half)
+		var other := centre + _outward(next) * radius
+		if gate.distance_to(other + _along(next) * _arch_at(open[next], half)) < TOWN_GATE.apart:
+			out[next] = true
+			_reroute(centre, other - _along(next) * half, other + _along(next) * half, gate, _outward(s))
+	for s: int in open:
+		if _crossed(open[s]):
+			continue
+		for near: int in [posmod(s - 1, SIDES), (s + 1) % SIDES]:
+			if open.has(near) and not out.has(near):
+				out[s] = true
+	for s: int in open: # chaque chemin passe droit au milieu de sa porte
+		if _crossed(open[s]) and not out.has(s):
+			var mid := centre + _outward(s) * radius
+			var side := _along(s) * half
+			_reroute(centre, mid - side, mid + side, mid + _along(s) * _arch_at(_road_crossing(mid, side), half), _outward(s))
+	return out
+
+
+static func _outward(side: int) -> Vector2:
+	return Vector2.from_angle((side + 0.5) * TAU / int(DeckPlan.WALL.sides))
+
+
+static func _along(side: int) -> Vector2:
+	return _outward(side).orthogonal()
+
+
+static func _crossed(crossing: Vector2) -> bool:
+	return crossing.x <= crossing.y
+
+
+## Où se dresse l'arche d'un pan, depuis son milieu : là où passent les routes, sans déborder.
+static func _arch_at(crossing: Vector2, half: float) -> float:
+	if not _crossed(crossing):
+		return 0.0
+	var width := maxf(TOWN_GATE.passage, crossing.y - crossing.x + 6.0)
+	var room := maxf(half - width * 0.5 - (PlaceCatalog.PROPS.gate_post.size as Vector3).x, 0.0)
+	return clampf((crossing.x + crossing.y) * 0.5, -room, room)
+
+
+## Les routes qui traversaient le pan a-b passent par la porte « gate », et le sol suit.
+func _reroute(centre: Vector2, a: Vector2, b: Vector2, gate: Vector2, out: Vector2) -> void:
+	var ends := {} # les carrefours restent en place
+	for road: PackedVector2Array in d.roads:
+		ends[road[0]] = true
+		ends[road[-1]] = true
+	var moved: Array[Vector2] = []
+	for n in d.roads.size():
+		var road: PackedVector2Array = d.roads[n]
+		var line := PackedVector2Array()
+		var hits: Array[Vector2] = []
+		for k in road.size():
+			line.append(road[k])
+			if k == road.size() - 1:
+				break
+			var hit: Variant = Geometry2D.segment_intersects_segment(road[k], road[k + 1], a, b)
+			if hit == null:
+				continue
+			hits.append(hit)
+			var way: Array[Vector2] = [gate + out * TOWN_GATE.approach, gate, gate - out * TOWN_GATE.approach]
+			if road[k].distance_to(centre) < road[k + 1].distance_to(centre):
+				way.reverse()
+			line.append_array(PackedVector2Array(way))
+		if hits.is_empty():
+			continue
+		moved.append_array(hits)
+		var kept := PackedVector2Array()
+		for p in line:
+			var close := hits.any(func(h: Vector2) -> bool: return h.distance_to(p) < TOWN_GATE.approach)
+			if not close or road.find(p) < 0 or ends.has(p):
+				kept.append(p)
+		d.roads[n] = kept
+	for hit in moved:
+		_repaint_roads(hit)
+
+
+## Recalcule la distance au chemin autour d'un point, d'après les tracés.
+func _repaint_roads(at: Vector2) -> void:
+	const REACH := 48.0 # au-delà de tout ce qui a bougé, plus la portée d'un chemin
+	const FULL := 24.0
+	var lines: Array[PackedVector2Array] = []
+	for road: PackedVector2Array in d.roads:
+		for k in road.size() - 1:
+			if Geometry2D.get_closest_point_to_segment(at, road[k], road[k + 1]).distance_to(at) < REACH + FULL:
+				lines.append(PackedVector2Array([road[k], road[k + 1]]))
+	_for_cells(at, REACH, func(i: int, _dist: float) -> void:
+		var p := d.cell_pos(i)
+		var nearest := FAR
+		for line in lines:
+			nearest = minf(nearest, Geometry2D.get_closest_point_to_segment(p, line[0], line[1]).distance_to(p))
+		d.road_dist[i] = nearest if nearest <= FULL else FAR)
+
+
+## Où les routes traversent un pan [mid - reach, mid + reach] : [plus petite, plus grande]
+## distance au milieu ; (INF, -INF) si aucune.
+func _road_crossing(mid: Vector2, reach: Vector2) -> Vector2:
+	var out := Vector2(INF, -INF)
+	for road: PackedVector2Array in d.roads:
+		for k in road.size() - 1:
+			var hit: Variant = Geometry2D.segment_intersects_segment(road[k], road[k + 1], mid - reach, mid + reach)
+			if hit != null:
+				var t := (hit as Vector2 - mid).dot(reach.normalized())
+				out = Vector2(minf(out.x, t), maxf(out.y, t))
+	return out
+
+
 ## Portes des hautes villes : à chaque ouverture du rempart, deux piliers et une arche là où
 ## passe la route (au milieu sans route), deux battants ouverts vers le bourg et des courtines
-## jusqu'au rempart. passage : largeur libre au moins ; clear : jeu voulu autour des maisons.
-const TOWN_GATE := {"passage": 8.0, "clear": 0.3}
+## jusqu'au rempart. passage : largeur libre au moins ; clear : jeu voulu autour des maisons ;
+## apart : deux portes plus proches n'en font qu'une ; approach : ligne droite de part et d'autre.
+const TOWN_GATE := {"passage": 8.0, "clear": 0.3, "apart": 24.0, "approach": 8.0}
 
 
 func _place_gates() -> void:
@@ -945,22 +1150,11 @@ func _place_gates() -> void:
 			var out := Vector2(0, 1).rotated(-rot)
 			var half := radius * tan(PI / SIDES) + 0.3
 			# La route traverse-t-elle ce pan, et où ?
-			var lo := INF
-			var hi := -INF
-			for road: PackedVector2Array in d.roads:
-				for k in road.size() - 1:
-					var hit: Variant = Geometry2D.segment_intersects_segment(road[k], road[k + 1],
-							mid - along * half, mid + along * half)
-					if hit != null:
-						var t := (hit as Vector2 - mid).dot(along)
-						lo = minf(lo, t)
-						hi = maxf(hi, t)
+			var crossing := _road_crossing(mid, along * half)
 			var width: float = TOWN_GATE.passage
-			var at := 0.0
-			if lo != INF:
-				width = maxf(width, hi - lo + 6.0)
-				var room := maxf(half - width * 0.5 - post.x, 0.0)
-				at = clampf((lo + hi) * 0.5, -room, room)
+			if _crossed(crossing):
+				width = maxf(width, crossing.y - crossing.x + 6.0)
+			var at := _arch_at(crossing, half)
 			if width * 0.5 + post.x > half + 0.5:
 				continue # la route longe le pan : il reste ouvert
 			for end: float in [-1.0, 1.0]:

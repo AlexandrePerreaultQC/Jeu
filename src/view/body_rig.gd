@@ -8,6 +8,7 @@ const Body := preload("res://src/view/body_parts.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const Limbs := preload("res://src/view/limbs.gd")
 const Riding := preload("res://src/game/riding.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
 
 ## Ce qu'on porte sous l'armure, une entrée par sorte de personne ; « _armored » : ce qui en
 ## reste quand une armure ou un casque prend la place ; hips : le bas de la tunique ; hat :
@@ -15,8 +16,11 @@ const Riding := preload("res://src/game/riding.gd")
 ## peuple au corps à lui : « atlas » (son image et le début du nom de ses pièces), « elbow » et
 ## « hand » (coude sous l'épaule, poignée sous le coude), « left_fist » (faux : main ouverte).
 const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac", "hips": "bassin",
-		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": []}
-const RIDER_KNEE := 0.35 ## pli du genou en selle (rad)
+		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": [], "person": true}
+## La silhouette « femme » : pièces « …_f » et bras un peu plus fins.
+const SLIM := Vector3(0.88, 1.0, 0.9)
+const RIDER_KNEE := 0.95 ## pli du genou en selle (rad)
+const RIDER_HEEL := 0.70 ## le pied reste presque à plat, talon bas (rad)
 
 var hips: Node3D
 var chest: Node3D                ## porte bras, tête, sac, arme au dos
@@ -36,6 +40,13 @@ var gear := {}                   ## pièce d'armure (Body.ARMOR) et « boot » -
 var extras: Array[MeshInstance3D] = [] ## pièces de métier, toujours portées
 var meshes: Array[MeshInstance3D] = []
 
+var _person := {}                ## apparence (cosmetics.gd) ; vide : le voyageur de base
+var _features: Array[MeshInstance3D] = [] ## coiffe, mèches ou cheveux, ce qui pend, barbe
+var _armor := 0
+var _boots := 0
+var _colors := {}                ## dernières couleurs posées (dress)
+var _pattern := "uni"
+var _arm_meshes: Array[MeshInstance3D] = []
 var _kit := TRAVELLER
 var _skin: Array[MeshInstance3D] = [] ## le corps ; le reste de « gear » est l'équipement
 var _reach := 0.0
@@ -56,6 +67,10 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 	skirt.mesh = Body.piece(kit.get("hips", ""))
 	head = _part(neck, _skin)
 	head.position = -Body.NECK # pièces dans le repère du modèle
+	_features = []
+	if kit.get("person", false):
+		for i in 4:
+			_features.append(_part(head))
 	gear = {"torso": [_part(torso)], "waist": [_part(hips)], "head": [_part(head)], "arm": [], "shin": [],
 			"boot": [], "foot": []}
 	for name: String in kit.extras:
@@ -86,9 +101,12 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 		knees.append(knee)
 		ankles.append(ankle)
 		var arm := _bone(chest, Body.SHOULDER * Vector3(side, 1, 1))
-		_part(arm, _skin).mesh = _limb("bras_" + letter)
+		var upper := _part(arm, _skin)
+		upper.mesh = _limb("bras_" + letter)
 		var joint := _bone(arm, elbow)
-		_part(joint, _skin).mesh = _limb("avant_bras_" + letter)
+		var fore := _part(joint, _skin)
+		fore.mesh = _limb("avant_bras_" + letter)
+		_arm_meshes.append_array([upper, fore])
 		var bracer := _part(joint)
 		bracer.position = -elbow # canon : cotes prises depuis l'épaule
 		gear.arm.append(bracer)
@@ -187,9 +205,7 @@ func _pose_arm(i: int, target: Vector3, pole: Vector3) -> void:
 
 func _pose_leg(i: int, p: BodyPose) -> void:
 	if p.ride:
-		Riding.pose_leg(legs[i], i, true, p.ride_twist)
-		knees[i].rotation = Vector3(-RIDER_KNEE, 0, 0)
-		ankles[i].rotation = Vector3(RIDER_KNEE - 0.4, 0, 0)
+		_pose_rider_leg(i, p)
 		return
 	var foot := turn(p.foot_turn[i])
 	var into := hips.transform.affine_inverse()
@@ -202,6 +218,21 @@ func _pose_leg(i: int, p: BodyPose) -> void:
 	legs[i].basis = bend[0]
 	knees[i].rotation = Vector3(-float(bend[1]), 0, 0)
 	ankles[i].basis = (legs[i].basis * knees[i].basis).transposed() * into.basis * foot
+
+
+## En selle : le pied reste à l'étrier (là où il est quand le cavalier est assis, immobile) et
+## la jambe se plie ou se tend quand le bassin se lève, bascule ou redescend.
+func _pose_rider_leg(i: int, p: BodyPose) -> void:
+	var side := -1.0 if i == 0 else 1.0
+	Riding.pose_leg(legs[i], i, true, p.ride_twist)
+	var seated := legs[i].basis
+	var stirrup := legs[i].position + seated * (Body.KNEE + Basis(Vector3.RIGHT, -RIDER_KNEE) * Body.ANKLE)
+	var into := hips.transform.affine_inverse()
+	var pole := into.basis * (Basis(Vector3.UP, p.ride_twist) * Vector3(side * 0.6, 0.2, -1))
+	var bend := Limbs.solve(legs[i].position, into * stirrup, -Body.KNEE.y, -Body.ANKLE.y, pole, -1.0)
+	legs[i].basis = bend[0]
+	knees[i].rotation = Vector3(-float(bend[1]), 0, 0)
+	ankles[i].basis = (legs[i].basis * knees[i].basis).transposed() * into.basis * seated * Basis(Vector3.RIGHT, RIDER_HEEL - RIDER_KNEE)
 
 
 ## Debout, immobile, bras le long du corps.
@@ -221,8 +252,15 @@ func rest() -> void:
 
 # --- Tenue -------------------------------------------------------------------
 
+## Silhouette, coiffure et barbe d'une apparence (cosmetics.gd) ; les couleurs : dress().
+func set_person(look: Dictionary) -> void:
+	_person = look
+	wear(_armor, _boots)
+
 ## colors et pattern : voir Body.paint.
 func dress(colors: Dictionary, pattern := "uni") -> void:
+	_colors = colors
+	_pattern = pattern
 	var own: String = _kit.get("atlas", "")
 	for node in _skin:
 		node.material_override = Body.paint(colors, pattern) if own == "" \
@@ -232,6 +270,7 @@ func dress(colors: Dictionary, pattern := "uni") -> void:
 			node.material_override = Body.paint(colors, "uni", true)
 	for node in extras:
 		node.material_override = Body.paint(colors, "uni", true)
+	_paint_person()
 	if own == "":
 		return
 	# Coiffure et pièces de métier de ce peuple : dans son image, pas celle des humains.
@@ -245,6 +284,8 @@ func dress(colors: Dictionary, pattern := "uni") -> void:
 
 
 func wear(armor: int, boots: int) -> void:
+	_armor = armor
+	_boots = boots
 	torso.mesh = Body.piece(_kit.torso_armored if armor > 0 else _kit.torso)
 	var helmet := Body.armor("head", armor)
 	if _kit.hat != "": # une coiffure de métier ne se retire pas
@@ -257,3 +298,38 @@ func wear(armor: int, boots: int) -> void:
 	for i in 2:
 		gear.boot[i].mesh = Body.boot(boots)
 		gear.foot[i].mesh = Body.boot(boots, true)
+	if not _person.is_empty():
+		_wear_person(helmet != null)
+
+
+## Remplace la tête et les formes selon l'apparence ; les couleurs sont posées par dress().
+func _wear_person(helmet: bool) -> void:
+	var female: bool = _person.body == "femme"
+	var suffix := "_f" if female else ""
+	torso.mesh = Body.piece((_kit.torso_armored if _armor > 0 else _kit.torso) + suffix)
+	skirt.mesh = Body.piece(_kit.hips + suffix)
+	for node in _arm_meshes:
+		node.scale = SLIM if female else Vector3.ONE
+	_put(head, "visage_f" if female else "tete")
+	var style: Dictionary = Cosmetics.HAIRSTYLES[_person.hair]
+	var hooded: bool = not helmet and _person.head == "chaperon"
+	var bare := not helmet and not hooded
+	_put(_features[0], "capuchon" if hooded else "")
+	_put(_features[1], style.bare if bare else (style.locks if hooded else ""))
+	_put(_features[2], "" if bare else style.hanging)
+	_put(_features[3], Cosmetics.BEARDS[_person.beard].piece)
+	_paint_person()
+
+
+## Chaque pièce de l'apparence dans son image : corps.py ou perso.py.
+func _paint_person() -> void:
+	if _person.is_empty() or _colors.is_empty():
+		return
+	for node: MeshInstance3D in _features + [head]:
+		node.material_override = Body.person_paint(_colors) \
+				if node.get_meta("piece", "") in Body.PERSON_PIECES else Body.paint(_colors, _pattern)
+
+
+func _put(node: MeshInstance3D, name: String) -> void:
+	node.mesh = Body.piece(name)
+	node.set_meta("piece", name)

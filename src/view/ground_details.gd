@@ -174,7 +174,7 @@ func _sow(corner: Vector2, origin: Vector3, rng: RandomNumberGenerator) -> Packe
 				grounds[i] = _ground_at.call(i) if _data.blocked[i] == 0 and _data.road_dist[i] > Style.ROAD_HALF + 1.5 \
 						else Color(0, 0, 0, 0)
 			var ground: Color = grounds[i]
-			if ground.a != Style.KIND_GRASS or _indoors(p):
+			if ground.a != Style.KIND_GRASS or _indoors(p) or _data.slope_at(p.x, p.y) > Style.LAWN_SLOPE:
 				continue
 			var b := Basis(Vector3.UP, turn).scaled(Vector3.ONE * size)
 			var at := Vector3(p.x, _data.height_at(p.x, p.y), p.y) - origin
@@ -210,6 +210,8 @@ func _place(mb: MeshBuilder, entry: Dictionary, p: Vector2, origin: Vector3,
 		return
 	var i: int = _data.index_at(p.x, p.y)
 	if _data.blocked[i] != 0 or _ground_at.call(i).a != float(entry.on) or _indoors(p):
+		return
+	if entry.on == Style.KIND_GRASS and _data.slope_at(p.x, p.y) > Style.LAWN_SLOPE:
 		return
 	var y: float = seat(_data, p, size)
 	if y < 0.15:

@@ -4,6 +4,8 @@ extends SceneTree
 ##     [--vue=profil|face|dos|dessus] [--scene=repos,course,coups,suite,divers] [--armes=sword,axe]
 ## scene=betes : les animaux (repos, pas, course, attaque, mort).
 ## scene=portraits : les animaux immobiles, en grand, de profil, de trois quarts avant et arrière.
+## scene=cavalier : un cavalier sur sa monture, à l'arrêt, au pas, au trot, au galop
+##     (--armes=horse,film : plus une image par trentième de seconde, pour un clip).
 ## scene=boss : les mini-boss (repos, marche, une attaque, coup reçu, mort).
 ## scene=film : une image par trentième de seconde de tout l'enchaînement, pour en faire un clip.
 
@@ -301,6 +303,54 @@ func _portraits(asked: Array, file: String) -> void:
 		beast.free()
 	sheet.save_png(_out.path_join(file))
 	_yaw = keep
+	_view.size = TILE
+	_camera.size = 2.6
+
+
+## Le cavalier et sa monture : arrêt, pas, trot, galop, quatre images par allure.
+func _cavalier(asked: Array, file: String) -> void:
+	var kind: String = asked[0] if AnimalView.SHAPES.has(asked[0]) else "horse"
+	var speeds: Array = [0.0, 1.6, 4.5, 11.0]
+	var tile := Vector2i(520, 520)
+	_view.size = tile
+	_camera.size = 3.6
+	_look(Vector3(0, 1.35, -0.3), 0.6)
+	var sheet := Image.create(tile.x * 4, tile.y * speeds.size(), false, Image.FORMAT_RGB8)
+	var beast := AnimalView.new()
+	_view.add_child(beast)
+	beast.setup({"id": 3, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+	beast.set_process(false)
+	beast._motion._clock = 0.0
+	var rider := _fighter("sword", {"mount": kind})
+	rider.seat_of = beast.seat
+	for r in speeds.size():
+		beast._speed = speeds[r]
+		rider._speed = speeds[r]
+		for c in 4:
+			# Un quart de tour de pattes entre deux images.
+			var from: float = beast._motion.phase
+			for k in 240:
+				beast._process(STEP)
+				beast.position = Vector3.ZERO
+				rider._animate(STEP)
+				if k >= 50 and (speeds[r] == 0.0 or fposmod(beast._motion.phase - from, 1.0) >= 0.25) and (c > 0 or k >= 90):
+					break
+			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, tile), Vector2i(c, r) * tile)
+	if asked.has("film"): # --armes=horse,film : en plus, une image par trentième de seconde
+		var n := 0
+		for speed: float in speeds:
+			beast._speed = speed
+			rider._speed = speed
+			for k in 150:
+				beast._process(STEP)
+				beast.position = Vector3.ZERO
+				rider._animate(STEP)
+				if k % 2 == 1:
+					n += 1
+					(await _shot()).save_jpg(_out.path_join("cavalier_%04d.jpg" % n), 0.92)
+	beast.free()
+	rider.free()
+	sheet.save_png(_out.path_join(file))
 	_view.size = TILE
 	_camera.size = 2.6
 

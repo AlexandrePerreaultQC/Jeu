@@ -19,8 +19,8 @@ const LEAVES := {
 const BUSH := {"skin": "feuilles", "heart": Vector3(0, 0.5, 0), "depth_reach": 1.5, "puff": 0.8,
 		"tint": Vector3(0.82, 0.92, 0.80), "through": Vector3(0.14, 0.18, 0.06)}
 ## Le cœur plein du buisson, sous les feuilles.
-const BUSH_CORE := {"skin": "feuilles", "heart": Vector3(0, 0.5, 0), "depth_reach": 6.0,
-		"tint": Vector3(0.42, 0.52, 0.40)}
+const BUSH_CORE := {"skin": "feuilles", "heart": Vector3(0, 0.5, 0), "depth_reach": 3.0, "solid": 1.0,
+		"tint": Vector3(0.62, 0.72, 0.60)}
 ## Arbres du jeu -> modèle de près, à moyenne distance, et matière de leurs feuilles.
 const TREES := {
 	"oak": {"near": "chene", "far": "chene_loin", "leaf": "chene"},
@@ -31,7 +31,7 @@ const TREES := {
 ## Images lues par les shaders du sol et des murs : réglage du shader -> image.
 const GROUND := {"grass_skin": "herbe_sol", "earth_skin": "terre", "rock_skin": "roche",
 		"stone_skin": "pierre", "noise_map": "bruit"}
-const WALLS := {"wood": "bois", "stone": "pierre", "tiles": "tuiles", "plaster": "enduit", "dirt": "terre"}
+const WALLS := {"wood": "bois", "stone": "pierre", "tiles": "tuiles", "plaster": "enduit", "straw": "chaume", "dirt": "terre"}
 const BLADES := {"noise_map": "bruit"}
 
 

@@ -26,7 +26,7 @@ class Sheet:
         self.uv += uvs
         self.m.append(kind)
 
-    def tube(self, path, seg=7, turns=2.0, seed=0, stretch=2.2):
+    def tube(self, path, seg=7, turns=2.0, seed=0, stretch=1.0):
         """Tronc ou branche : path = [(point, rayon)]."""
         rng = random.Random(seed)
         bump = [rng.uniform(0.86, 1.14) for _ in range(seg)]
@@ -150,7 +150,19 @@ def bush(name, seed, far=False):
     """Un cœur sombre et plein sous les feuilles : on ne voit jamais au travers."""
     rng = random.Random(seed)
     s = Sheet()
-    for centre, r in [((0, 0.85, 0), 1.25), ((0.75, 0.6, 0.5), 0.85), ((-0.8, 0.65, 0.35), 0.85), ((0.1, 0.6, -0.85), 0.85), ((-0.1, 1.5, 0.05), 0.7)]:
+    # Des feuilles réparties à égale distance sur tout le cœur : au hasard, il en resterait à nu.
+    middle, wide, tall = Vector((0, 0.78, 0)), 1.12, 0.92
+    count = 20 if far else 58
+    for k in range(count):
+        y = 1 - 2 * (k + 0.5) / count
+        a = k * 2.39996
+        d = Vector((math.cos(a) * math.sqrt(1 - y * y), y, math.sin(a) * math.sqrt(1 - y * y)))
+        p = middle + Vector((d.x * wide, d.y * tall, d.z * wide)) * rng.uniform(1.02, 1.12)
+        side = d.cross(Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)))).normalized()
+        up = side.cross(d + Vector((rng.uniform(-.25, .25), rng.uniform(-.25, .25), rng.uniform(-.25, .25)))).normalized()
+        size = rng.uniform(1.25, 1.5) if far else rng.uniform(0.85, 1.05)
+        s.card(p - up * size * 0.5, side, up, size, size, 'feuilles')
+    for centre, r in [((0.75, 0.6, 0.5), 0.85), ((-0.8, 0.65, 0.35), 0.85), ((0.1, 0.6, -0.85), 0.85), ((-0.1, 1.5, 0.05), 0.7)]:
         for k in range(int((7 if far else 26) * r * r) + (2 if far else 6)):
             d = Vector((rng.gauss(0, 1), rng.gauss(0.2, 1), rng.gauss(0, 1))).normalized()
             p = Vector(centre) + Vector((d.x * r, d.y * r * 0.9, d.z * r)) * rng.uniform(0.6, 1.0)
@@ -159,10 +171,10 @@ def bush(name, seed, far=False):
             size = rng.uniform(1.15, 1.5) if far else rng.uniform(0.65, 0.95)
             s.card(p - up * size * 0.5, side, up, size, size, 'feuilles')
     rings, around = 3 if far else 4, 6 if far else 8
-    ball_at = lambda k, j: (math.cos(math.tau * j / around) * math.sin(math.pi * k / rings) * 1.12, 0.78 - math.cos(math.pi * k / rings) * 0.92, math.sin(math.tau * j / around) * math.sin(math.pi * k / rings) * 1.12)
+    ball_at = lambda k, j: (math.cos(math.tau * j / around) * math.sin(math.pi * k / rings) * wide, middle.y - math.cos(math.pi * k / rings) * tall, math.sin(math.tau * j / around) * math.sin(math.pi * k / rings) * wide)
     for k in range(rings):
         for j in range(around):
-            s.quad([ball_at(k, j), ball_at(k + 1, j), ball_at(k + 1, j + 1), ball_at(k, j + 1)], [(0.5, 0.5)] * 4, 'coeur')
+            s.quad([ball_at(k, j), ball_at(k + 1, j), ball_at(k + 1, j + 1), ball_at(k, j + 1)], [(j * 0.5, k * 0.5), (j * 0.5, k * 0.5 + 0.5), (j * 0.5 + 0.5, k * 0.5 + 0.5), (j * 0.5 + 0.5, k * 0.5)], 'coeur')
     made.append(s.build(name))
 
 

@@ -11,8 +11,11 @@ const TalkVoice := preload("res://src/audio/talk_voice.gd")
 const Settings := preload("res://src/audio/sound_settings.gd")
 const Surface := preload("res://src/audio/surface.gd")
 const GameSounds := preload("res://src/audio/game_sounds.gd")
+const AltarPlan := preload("res://src/world/altar_plan.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
 const MusicLibrary := preload("res://src/audio/music_library.gd")
 const MusicSounds := preload("res://src/audio/music_sounds.gd")
+const MusicDirector := preload("res://src/audio/music_director.gd")
 const AmbientSounds := preload("res://src/audio/ambient_sounds.gd")
 
 const EARS := 1.6 ## hauteur des oreilles au-dessus des pieds
@@ -28,6 +31,7 @@ var game: GameSounds
 var ambient: AmbientSounds
 var music: MusicSounds          ## null sans partie
 var tunes := MusicLibrary.new() ## les airs fabriqués, gardés d'une île à l'autre
+var director: MusicDirector     ## la musique d'accompagnement, menu compris
 
 var _body: Node3D
 var _client: MatchClient
@@ -48,6 +52,9 @@ func _ready() -> void:
 	add_child(player)
 	player.setup(library)
 	talk.setup(player)
+	director = MusicDirector.new()
+	add_child(director)
+	director.setup(tunes)
 	get_tree().node_added.connect(_on_node_added)
 
 
@@ -93,17 +100,23 @@ func attach(data: IslandData, client: MatchClient, body: Node3D, sky: Node = nul
 	game = GameSounds.new()
 	add_child(game)
 	game.setup(client, body, player, surface)
+	if MatchSettings.value(data.settings, "powers") != 0:
+		game.altars = AltarPlan.make(data)
 	if client != null:
 		music = MusicSounds.new()
 		add_child(music)
 		music.setup(client, body, tunes)
 		music.occluder = surface.walled
+		director.sounds = music
+	director.watch(client, sky)
 	ambient = AmbientSounds.new()
 	add_child(ambient)
 	ambient.setup(data, client, body, surface, library, sky)
 
 
 func detach() -> void:
+	if director != null:
+		director.leave()
 	for node: Node in [game, ambient, music, _ears]:
 		if node != null:
 			remove_child(node)

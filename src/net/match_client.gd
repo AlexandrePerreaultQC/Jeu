@@ -1,8 +1,10 @@
 extends RefCounted
 ## Ce que ce joueur sait de la partie, hors ligne comme en réseau.
 
+const IslandPrint := preload("res://src/world/island_print.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Techniques := preload("res://src/game/techniques.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Tracks := preload("res://src/game/tracks.gd")
@@ -15,6 +17,7 @@ signal charge_cancelled(id: int) ## un coup chargé abandonné
 signal fighter_attacked(id: int, weapon: String)
 signal fighter_hurt(id: int, by: int, amount: float)
 signal headshot(id: int, by: int) ## suit fighter_hurt quand le coup a touché la tête
+signal technique(id: int, by: int, key: String) ## coup de technique (techniques.gd)
 signal fighter_died(id: int, by: int, cause: String, rank: int)
 signal arrow_fired(arrow: int, by: int, from: Vector3, dir: Vector3, speed: float, weapon: String)
 signal arrow_ended(arrow: int, pos: Vector3)
@@ -25,6 +28,12 @@ signal match_over(winner_id: int)
 signal position_fixed(pos: Vector3)
 signal fighter_blocked(id: int, by: int, parry: bool, broken: bool)
 signal fighter_rolled(id: int, dir: Vector3)
+signal fighter_dashed(id: int)
+signal power_gained(id: int, power: String)
+signal power_used(id: int, power: String)
+signal altar_woken(id: int, altar: int)
+signal fireball_fired(shot: int, from: Vector3, dir: Vector3)
+signal fireball_ended(shot: int, pos: Vector3)
 signal too_tired
 signal heal_interrupted
 signal heal_refused(why: String) ## « full », « empty », « healing » ou « busy »
@@ -42,6 +51,8 @@ signal pinged(by: int, pos: Vector3) ## un repère vient d'être posé par mon �
 signal crown_passed(id: int, from: int) ## « id » vaut 0 si la couronne disparaît
 signal convoy_news(state: String) ## « start », « arrived », « lost » ou « looted »
 signal convoy_attacked ## les gardes du convoi m'ont vu
+signal meteor_called(pos: Vector3, seconds: float, hunter: int) ## la météorite apparaît dans le ciel
+signal meteor_hit(pos: Vector3)
 signal fighter_left(id: int, name: String) ## un joueur est parti, un bot le remplace
 signal fighter_revived(id: int, by: int) ## revenu à l'église
 signal ritual_started
@@ -58,6 +69,7 @@ var names := {}   ## id -> nom des joueurs humains (en réseau)
 var time := 0.0
 var alive := 50
 var gates_open := false
+var _island_print := PackedFloat64Array() ## l'île de l'hôte (island_print.gd)
 var winner_id := 0
 var winner_team := -1
 var mode := Rules.DEFAULT_MODE ## clé de Rules.MODES, reçue à l'accueil
@@ -73,7 +85,9 @@ var mist := {"radius": 1000.0, "next_radius": 1000.0, "left": 180.0, "shrinking"
 ## chest_near ({} sans coffre à portée, sinon {owned : l'ouvrir est un vol}),
 ## trade ({} loin d'un marchand, sinon {id, kind, deals}, voir trading.gd)}
 var me := {"hp": 100.0, "armor": 0, "boots": 0, "weapons": ["", ""], "slot": 0, "arrows": 0, "bandages": 0,
-		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "charge": -1.0, "kills": 0, "rank": 0, "alive": true,
+		"supplies": {}, "heal_left": 0.0, "heal_item": "", "cooldown": 0.0, "draw": -1.0, "charge": -1.0, "kills": 0,
+		"power": "", "power_cd": 0.0, "sprint_left": 0.0, "cast_left": 0.0, "channel": -1.0,
+		"altar_near": -1, "altars": 0, "rank": 0, "alive": true,
 		"shield": 0, "stamina": 100.0, "winded": false, "windup": 0.0, "recover": 0.0, "stagger": 0.0,
 		"roll_left": 0.0, "guard": false, "guard_lock": false, "stowed_cooldown": 0.0,
 		"hidden": false, "crouched": false, "wanted": false, "wanted_left": 0.0, "mount": "", "mount_hp": 0.0,
@@ -108,6 +122,7 @@ var landing := {}
 var tracks: Array[Dictionary] = []
 var wear := 0.0 ## usure actuelle : l'âge d'une trace est wear - born
 var convoy := {} ## le convoi en route : {pos, to}, {} sinon
+var meteor := {} ## la météorite (game/meteor.gd, mark) : {pos, left, fall, radius}, {} sinon
 var crowns: Array = [] ## autres porteurs de couronne à portée de repère : {id, pos}
 var pings: Array = []  ## repères de mon équipe : {by, pos, at}
 var _pinged := {}      ## numéro -> instant du dernier repère annoncé
@@ -194,6 +209,12 @@ func request_watch(step: int) -> void:
 		_link.send({"k": "watch", "v": step})
 
 
+## Mon île (data) est-elle celle de l'hôte ? Vrai aussi sans île ou sans empreinte reçue.
+func island_matches() -> bool:
+	return data == null or _island_print.is_empty() \
+			or IslandPrint.same(_island_print, IslandPrint.of(data))
+
+
 func _read(msg: Dictionary) -> void:
 	match msg.get("k"):
 		"welcome":
@@ -206,6 +227,8 @@ func _read(msg: Dictionary) -> void:
 					else Rules.FIGHTERS
 			teams = fighter_count
 			match_seed = msg.match_seed
+			var island: Variant = msg.get("island")
+			_island_print = island if island is PackedFloat64Array else PackedFloat64Array()
 			var wanted: Variant = msg.get("mode")
 			mode = wanted if typeof(wanted) == TYPE_STRING and Rules.MODES.has(wanted) \
 					else Rules.DEFAULT_MODE
@@ -275,6 +298,7 @@ func _read_snapshot(msg: Dictionary) -> void:
 			_pinged[mark.by] = mark.at
 			pinged.emit(mark.by, mark.pos)
 	convoy = msg.get("convoy", {})
+	meteor = msg.get("meteor", {})
 	wear = msg.get("wear", wear)
 	tracks = tracks.filter(func(t: Dictionary) -> bool: return wear - t.born < Tracks.KINDS[t.kind].life)
 	if msg.gates:
@@ -341,7 +365,20 @@ func _read_event(e: Dictionary) -> void:
 		"blocked":
 			fighter_blocked.emit(e.id, e.by, e.parry, e.broken)
 		"roll":
-			fighter_rolled.emit(e.id, e.dir)
+			if e.get("dash", false):
+				fighter_dashed.emit(e.id)
+			else:
+				fighter_rolled.emit(e.id, e.dir)
+		"power_gain":
+			power_gained.emit(e.id, e.power)
+		"power_use":
+			power_used.emit(e.id, e.power)
+		"channel":
+			altar_woken.emit(e.id, e.altar)
+		"fireball":
+			fireball_fired.emit(e.shot, e.pos, e.dir)
+		"fireball_end":
+			fireball_ended.emit(e.shot, e.pos)
 		"tired":
 			too_tired.emit()
 		"interrupted":
@@ -352,6 +389,9 @@ func _read_event(e: Dictionary) -> void:
 			fighter_hurt.emit(e.id, e.by, e.amount)
 			if e.get("head", false):
 				headshot.emit(e.id, e.by)
+			var tech := str(e.get("tech", ""))
+			if Techniques.TECHNIQUES.has(tech):
+				technique.emit(e.id, e.by, tech)
 		"slain":
 			_gone[e.id] = true
 			_kinds[e.id] = e.kind
@@ -376,6 +416,10 @@ func _read_event(e: Dictionary) -> void:
 			forgiven.emit()
 		"convoy":
 			convoy_news.emit(e.state)
+		"meteor":
+			meteor_called.emit(e.pos, e.seconds, e.hunter)
+		"meteor_impact":
+			meteor_hit.emit(e.pos)
 		"convoy_crime":
 			convoy_attacked.emit()
 		"crown":

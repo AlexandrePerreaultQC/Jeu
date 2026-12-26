@@ -13,35 +13,21 @@ extends RefCounted
 ## « ready » (en garde et pendant les coups) ou « always » ; edge : côté du tranchant dans la
 ## maille (Vector3.RIGHT : fil selon X) ; up : l'arme se tient droite (arc, arbalète), sa
 ## maille debout ; guard : [main, direction, grip] pour parer sans bouclier.
+## Toutes les armes à une main se tiennent pareil (demande d'Alexandre) : le poing près de la
+## hanche, l'arme droit devant soi, la pointe à peine relevée ; plus haute en courant et en garde.
+const ONE_HAND := {"rest": [Vector3(0.31, 0.98, -0.22), Vector3(0.0, 0.12, -0.99)],
+		"run": [Vector3(0.33, 1.05, -0.16), Vector3(0.0, 0.42, -0.91)],
+		"ready": [Vector3(0.27, 1.10, -0.33), Vector3(0.0, 0.62, -0.78)], "swing": 0.45,
+		"guard": [Vector3(0.22, 1.26, -0.40), Vector3(-0.70, 0.66, -0.26), 0.0]}
 const CARRY := {
-	# Épée : au bout du bras, pointe vers le sol, un peu dehors pour rester visible de dos.
-	"sword": {"rest": [Vector3(0.42, 0.95, -0.15), Vector3(0.38, -0.34, -0.86)],
-			"run": [Vector3(0.40, 1.02, -0.08), Vector3(0.42, 0.85, -0.70)],
-			"ready": [Vector3(0.27, 1.10, -0.33), Vector3(-0.02, 0.62, -0.78)], "swing": 0.55,
-			"guard": [Vector3(0.22, 1.26, -0.40), Vector3(-0.70, 0.66, -0.26), 0.0]},
-	"leech_blade": {"rest": [Vector3(0.42, 0.95, -0.15), Vector3(0.38, -0.34, -0.86)],
-			"run": [Vector3(0.40, 1.02, -0.08), Vector3(0.42, 0.85, -0.70)],
-			"ready": [Vector3(0.27, 1.10, -0.33), Vector3(-0.02, 0.62, -0.78)], "swing": 0.55,
-			"guard": [Vector3(0.22, 1.26, -0.40), Vector3(-0.70, 0.66, -0.26), 0.0]},
-	"frost_blade": {"rest": [Vector3(0.42, 0.95, -0.15), Vector3(0.38, -0.34, -0.86)],
-			"run": [Vector3(0.40, 1.02, -0.08), Vector3(0.42, 0.85, -0.70)],
-			"ready": [Vector3(0.27, 1.10, -0.33), Vector3(-0.02, 0.62, -0.78)], "swing": 0.55,
-			"guard": [Vector3(0.22, 1.26, -0.40), Vector3(-0.70, 0.66, -0.26), 0.0]},
-	"dagger": {"rest": [Vector3(0.40, 0.93, -0.12), Vector3(0.25, -0.30, -0.92)],
-			"run": [Vector3(0.36, 1.05, -0.12), Vector3(0.25, 0.50, -0.90)],
-			"ready": [Vector3(0.24, 1.17, -0.36), Vector3(-0.10, 0.36, -0.93)], "swing": 0.8,
-			"guard": [Vector3(0.18, 1.28, -0.42), Vector3(-0.75, 0.60, -0.28), 0.0]},
-	# Hache : pendue à la main, le fer vers le bas ; à deux mains pour frapper et garder.
-	"axe": {"rest": [Vector3(0.42, 0.93, -0.10), Vector3(0.22, -0.40, -0.89)],
-			"run": [Vector3(0.40, 1.04, -0.10), Vector3(0.24, 0.62, -0.75)],
+	"sword": ONE_HAND, "leech_blade": ONE_HAND, "frost_blade": ONE_HAND, "dagger": ONE_HAND, "mace": ONE_HAND,
+	# Hache : portée comme les armes à une main ; à deux mains pour frapper et garder.
+	"axe": {"rest": [Vector3(0.31, 0.98, -0.22), Vector3(0.0, 0.12, -0.99)],
+			"run": [Vector3(0.33, 1.05, -0.16), Vector3(0.0, 0.42, -0.91)],
 			"ready": [Vector3(0.13, 1.10, -0.33), Vector3(0.10, 0.80, -0.59)], "swing": 0.5,
 			"grip": -0.115, "grip_when": "ready", "edge": Vector3.DOWN,
 			"guard": [Vector3(0.24, 1.14, -0.36), Vector3(-0.84, 0.53, -0.10), 0.42]},
-	# Masse : posée sur l'épaule, tête en arrière.
-	"mace": {"rest": [Vector3(0.36, 1.27, -0.27), Vector3(0.10, 0.58, 0.81)],
-			"run": [Vector3(0.36, 1.27, -0.27), Vector3(0.10, 0.62, 0.78)],
-			"ready": [Vector3(0.30, 1.14, -0.30), Vector3(0.10, 0.86, -0.50)], "swing": 0.08,
-			"guard": [Vector3(0.24, 1.22, -0.40), Vector3(-0.72, 0.65, -0.24), 0.0]},
+	# Massue du troll et lame du seigneur : posées sur l'épaule, tête en arrière.
 	"troll_club": {"rest": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.62, 0.77)],
 			"run": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.66, 0.74)],
 			"ready": [Vector3(0.13, 1.08, -0.32), Vector3(0.16, 0.88, -0.45)], "swing": 0.06,

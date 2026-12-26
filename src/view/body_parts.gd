@@ -25,6 +25,9 @@ const LOWER := "_bas" ## fin du nom des bas de vêtement, qui suivent le bassin 
 const TINTS: Array[String] = ["", "tunic", "trim", "cloth", "hood", "skin", "hair", ""]
 const BASE := {"tunic": Color(0.55, 0.16, 0.13), "trim": Color(0.68, 0.54, 0.29), "cloth": Color(0.31, 0.29, 0.25),
 		"hood": Color(0.15, 0.37, 0.40), "skin": Color(0.77, 0.56, 0.43), "hair": Color(0.33, 0.21, 0.12)}
+## Les pièces peintes dans leur image à elles (perso.py).
+const PERSON_PIECES: Array[String] = ["visage_f", "chev_longs", "chev_queue", "chev_tresses", "chev_crete",
+		"pan_longs", "pan_queue", "pan_tresses", "barbe_courte", "barbe_longue", "moustache"]
 const RUG := Color(0.55, 0.20, 0.14) ## tapis de selle ordinaire
 const MOTIF_SIZE := 64 ## côté de l'image d'un motif, en points
 
@@ -93,6 +96,20 @@ static func _painted(colors: Dictionary, pattern: String, picture: String) -> Sh
 			material.set_shader_parameter("motif", _motif(pattern))
 		_cache[key] = material
 	return _cache[key]
+
+
+## La matière des pièces de la personnalisation (perso.py) : peau et cheveux.
+static func person_paint(colors: Dictionary) -> ShaderMaterial:
+	return _painted(colors, "uni", "perso")
+
+
+## Les couleurs d'une apparence de cosmetics.gd : tenue, chaperon, peau et cheveux.
+static func look_colors(look: Dictionary) -> Dictionary:
+	var colors := outfit_colors(Cosmetics.OUTFITS[look.outfit])
+	colors.hood = Cosmetics.HOODS[look.hood].get("color", colors.hood)
+	colors.skin = Cosmetics.SKINS[look.skin].color
+	colors.hair = Cosmetics.HAIR_COLORS[look.hair_color].color
+	return colors
 
 
 ## Les couleurs d'une tenue de cosmetics.gd.

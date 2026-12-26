@@ -9,6 +9,7 @@ const Body := preload("res://src/view/body_parts.gd")
 const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
+const FighterView := preload("res://src/view/fighter_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Gestures := preload("res://src/view/gestures.gd")
 const Rules := preload("res://src/game/rules.gd")
@@ -42,6 +43,7 @@ func _run() -> void:
 	_roll()
 	_beasts()
 	_bosses()
+	_riders()
 	var failed := _failures > 0 or _errors.count > 0
 	print("RÉSUMÉ gestes : %s (%d échec(s), %d erreur(s))" % ["ÉCHEC" if failed else "OK", _failures, _errors.count])
 	OS.remove_logger(_errors)
@@ -286,3 +288,49 @@ func _bosses() -> void:
 			view._process(1.0 / 60.0)
 		_check(absf(absf(view._rig.rotation.x) - PI * 0.5) < 0.15, "%s mort : il ne finit pas couché" % kind)
 		view.free()
+
+
+## En selle : le cavalier suit sa monture (il monte et descend avec elle, se lève au trot, se
+## penche au galop), ses pieds restent près des étriers, et chaque allure a ses réglages.
+func _riders() -> void:
+	for pace: String in BeastMotion.GAITS:
+		_check(pace == "bound" or BodyMotion.RIDE.has(pace), "en selle : pas de réglage pour l'allure « %s »" % pace)
+	for key: String in BodyMotion.RIDE.walk:
+		for pace: String in BodyMotion.RIDE:
+			_check(BodyMotion.RIDE[pace].has(key), "en selle : « %s » manque à l'allure « %s »" % [key, pace])
+	var beast := AnimalView.new()
+	root.add_child(beast)
+	beast.setup({"id": 4, "kind": "horse", "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+	beast.set_process(false)
+	var rider := FighterView.new()
+	root.add_child(rider)
+	rider.setup({"id": 5, "weapon": "sword", "armor": 0, "look": "azur/uni/courte", "mount": "horse"})
+	rider.set_process(false)
+	rider.seat_of = beast.seat
+	var leans := {}
+	for speed: float in [0.0, 1.6, 4.5, 11.0]:
+		beast._speed = speed
+		rider._speed = speed
+		var low := INF
+		var high := -INF
+		var lean := 0.0
+		for frame in 240:
+			beast._animate(1.0 / 60.0)
+			rider._animate(1.0 / 60.0)
+			if frame < 120:
+				continue
+			var hips: Node3D = rider._rig.hips
+			low = minf(low, hips.position.y - float(beast.seat().rise))
+			high = maxf(high, hips.position.y - float(beast.seat().rise))
+			lean += rider._rig.chest.rotation.x / 120.0
+			for i in 2:
+				var ankle: Vector3 = rider._rig.ankles[i].global_position - rider._rig.global_position
+				_check(ankle.y > -0.05 and ankle.y < 0.75 and absf(ankle.x) < 0.75,
+						"en selle à %.1f m/s : le pied %d quitte l'étrier (%s)" % [speed, i, ankle])
+		leans[speed] = lean
+		_check(high - low < 0.12, "en selle à %.1f m/s : le cavalier décolle de %.2f m" % [speed, high - low])
+		if speed == 4.5:
+			_check(high - low > 0.02, "en selle au trot : le cavalier ne se lève pas")
+	_check(leans[11.0] < leans[0.0] - 0.15, "en selle au galop : le cavalier ne se penche pas")
+	beast.free()
+	rider.free()

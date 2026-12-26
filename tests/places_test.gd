@@ -553,6 +553,7 @@ func _bait_run(kit: Dictionary) -> Dictionary:
 	var f := _arena(0)
 	var sim := _server.sim
 	sim.fighters[1].human = true
+	sim.dragon.active = false # près de sa montagne, un bot équipé partirait plutôt pour la quête
 	for id: int in sim.loot.keys():
 		sim.remove_loot(id)
 	var home := _site_home(sim, "bandit_camp")
@@ -624,9 +625,14 @@ func _test_half_equipped_bot_avoids() -> void:
 func _test_camp_rushes_shooter() -> void:
 	var f := _arena()
 	_put(f, Vector2.ZERO)
+	# Du côté où rien ne barre la charge : le terrain dégagé ne l'est qu'à 28 m.
+	var side := 0.0
+	while side < TAU and not _server.nav.straight_clear(_place + Vector2(50, 0).rotated(side), _place):
+		side += TAU / 16.0
+	_check(side < TAU, "aucun côté dégagé pour la charge")
 	var crew: Array[Creature] = []
 	for k in 3:
-		var c := _spawn("bandit", Vector2(50, k * 3.0 - 3.0))
+		var c := _spawn("bandit", Vector2(50, k * 3.0 - 3.0).rotated(side))
 		c.group = 2000
 		crew.append(c)
 	var far: float = crew[0].pos.distance_to(f.pos)

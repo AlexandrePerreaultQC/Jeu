@@ -7,6 +7,7 @@ render_mode cull_disabled, specular_disabled, diffuse_burley;
 uniform vec3 viewer = vec3(0.0, -1000.0, 0.0);
 // Balancement, en mètres par mètre de hauteur (surface_settings.gd, selon la météo).
 uniform float sway_amount = 0.03;
+uniform float solid = 0.0; // 1 : le cœur plein, où l'image ne découpe rien
 
 varying float shown;
 
@@ -29,9 +30,10 @@ void vertex() {
 
 void fragment() {
 	vec4 c = card(UV);
-	if (c.a < 0.42 || bayer(FRAGCOORD.xy) >= shown) {
+	if (c.a + solid < 0.42 || bayer(FRAGCOORD.xy) >= shown) {
 		discard;
 	}
+	c.rgb *= mix(1.0, mix(0.45, 1.0, clamp(c.a, 0.0, 1.0)), solid); // entre les feuilles du cœur, l'ombre
 	ALBEDO = painted(c.rgb, COLOR.rgb, depth_in);
 	BACKLIGHT = through * c.rgb * 2.0;
 	ROUGHNESS = 1.0;

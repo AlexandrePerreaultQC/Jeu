@@ -220,6 +220,8 @@ const WEAPONS := {
 ## Attaques des mini-boss (creatures/boss_catalog.gd) : ce ne sont pas des armes, on ne les
 ## tient pas. crush : ce qu'elles coûtent au bouclier ; unblockable : à esquiver.
 const ATTACKS := {
+	# Pouvoir des autels (src/powers) ; « speed » : un bouclier l'arrête, pas une arme.
+	"fireball": {"name": "Boule de feu", "damage": 40.0, "speed": 24.0, "crush": 1.5},
 	"lord_slash": {"name": "Lame du seigneur", "damage": 22.0, "speed": 0.0, "crush": 1.0},
 	"lord_finisher": {"name": "Coup de grâce du seigneur", "damage": 30.0, "speed": 0.0, "crush": 1.6},
 	"lord_leap": {"name": "Bond du seigneur", "damage": 38.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
@@ -246,6 +248,13 @@ const ATTACKS := {
 	"dragon_bite": {"name": "Morsure du dragon", "damage": 38.0, "speed": 0.0, "crush": 2.0},
 	"dragon_tail": {"name": "Queue du dragon", "damage": 28.0, "speed": 0.0, "crush": 2.2},
 	"dragon_slam": {"name": "Atterrissage du dragon", "damage": 40.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
+	"meteor": {"name": "Météorite", "damage": 1000.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"magma_fist": {"name": "Poing du golem", "damage": 34.0, "speed": 0.0, "crush": 2.2, "unblockable": true},
+	"magma_sweep": {"name": "Revers du golem", "damage": 26.0, "speed": 0.0, "crush": 2.0},
+	"magma_charge": {"name": "Charge du golem", "damage": 34.0, "speed": 0.0, "crush": 2.4},
+	"magma_quake": {"name": "Séisme du golem", "damage": 28.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
+	"magma_rock": {"name": "Roche en fusion", "damage": 30.0, "speed": 0.0, "crush": 1.5, "unblockable": true},
+	"magma_fire": {"name": "Lave du golem", "damage": 26.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
 	"dragon_pounce": {"name": "Bond du dragon", "damage": 36.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
 }
 const CHILL_PACE := 0.55 ## gelé (« chill » d'une arme ou d'une attaque) : facteur de vitesse

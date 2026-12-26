@@ -1,12 +1,13 @@
 shader_type spatial;
 // Murs, toits et boiseries : couleurs des sommets, avec planches, pierres, tuiles ou enduit
 // peints (assets/decor) et leur relief. La matière est dans l'alpha du sommet (opaque) :
-// 1 uni, 0.75 planches, 0.5 pierre, 0.25 tuiles, 0 enduit. Tailles : surface_settings.gd.
+// 1 uni, 0.875 chaume, 0.75 planches, 0.5 pierre, 0.25 tuiles, 0 enduit. Tailles : surface_settings.gd.
 render_mode specular_disabled, diffuse_burley;
 uniform sampler2D wood : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D stone : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tiles : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D plaster : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D straw : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float hue = 0.9; // part des écarts de couleur de la photo
 uniform vec3 mood = vec3(0.94, 0.88, 0.76);
@@ -15,6 +16,7 @@ uniform float plank_span;
 uniform float stone_span;
 uniform float tile_span;
 uniform float plaster_span;
+uniform float straw_span;
 varying vec3 world;
 varying vec3 facing;
 void vertex() {
@@ -29,7 +31,10 @@ void fragment() {
 	vec2 at = vec2(dot(world.xz, along), lying ? world.z : -world.y);
 	vec4 skin;
 	float bumpy = 1.0;
-	if (kind == 3) {
+	if (COLOR.a > 0.82 && COLOR.a < 0.94) {
+		skin = texture(straw, at / straw_span);
+		bumpy = 1.2;
+	} else if (kind == 3) {
 		skin = texture(wood, at / plank_span);
 	} else if (kind == 2) {
 		skin = texture(stone, at / stone_span);
