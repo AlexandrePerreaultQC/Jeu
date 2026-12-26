@@ -43,6 +43,7 @@ var _quiver := false       ## un carquois au dos : c'est un tireur
 var _bar: Label3D          ## nom et vie d'un « boss »
 var _marks := ZoneMarks.new() ## zones des attaques annoncées (boss)
 var _gaze := Vector3.ZERO
+var _turned := 0.0   ## part du regard ajoutée au cap à la dernière image
 var _gaze_left := 0.0
 var _turn := 0.0            ## écart actuel du corps au cap
 var _head_turn := 0.0
@@ -100,6 +101,7 @@ func _turn_to_gaze(delta: float) -> void:
 	_turn = move_toward(_turn, want, TURN_SPEED * delta)
 	_head_turn = move_toward(_head_turn, head_want, TURN_SPEED * delta)
 	rotation.y += _turn
+	_turned = _turn
 	_head.rotation.y = _head_turn
 	_motion.glances = _gaze_left <= 0.0
 
@@ -133,6 +135,10 @@ func telling() -> bool:
 
 
 func _process(delta: float) -> void:
+	# Le regard s'ajoute au cap reçu sans s'y accumuler : sans ce retrait, le lissage du cap
+	# n'arrivait plus à le rattraper et l'habitant tournait sur lui-même sans fin.
+	rotation.y -= _turned
+	_turned = 0.0
 	super._process(delta)
 	if _rig != null:
 		_turn_to_gaze(delta)
