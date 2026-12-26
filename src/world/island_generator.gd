@@ -992,6 +992,11 @@ func _double_openings(centre: Vector2, radius: float) -> Dictionary:
 		for near: int in [posmod(s - 1, SIDES), (s + 1) % SIDES]:
 			if open.has(near) and not out.has(near):
 				out[s] = true
+	for s: int in open: # chaque chemin passe droit au milieu de sa porte
+		if _crossed(open[s]) and not out.has(s):
+			var mid := centre + _outward(s) * radius
+			var side := _along(s) * half
+			_reroute(centre, mid - side, mid + side, mid + _along(s) * _arch_at(_road_crossing(mid, side), half), _outward(s))
 	return out
 
 
