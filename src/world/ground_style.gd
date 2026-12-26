@@ -31,6 +31,7 @@ const KIND_GRASS := 1.0
 const ROCK_SLOPE := 0.76      ## en dessous (composante verticale de la normale) : roche
 const SHORE_LINE := 0.075     ## part vers l'intérieur où finit le sable
 const SHORE_WOBBLE := 0.014   ## irrégularité de cette limite
+const SHORE_HEIGHT := 4.5     ## au-dessus de cette altitude, plus de sable
 const SHORE_DRY := 0.022      ## largeur de la bande d'herbe sèche au bord du sable
 const WET_HEIGHT := 0.9       ## sous cette altitude, le sable est mouillé
 ## Matières rangées dans CUSTOM0 (r, v, b, a) pour ground_common.gdshaderinc ; ce qui reste
@@ -113,3 +114,12 @@ static func paved(village: Dictionary, p: Vector2, margin := 0.0) -> bool:
 		return p.distance_to(village.pos) < float(village.radius) - TOWN_PAVING_INSET + margin
 	return village.tier == 2 \
 			and p.distance_to(village.pos + IslandData.WELL_OFFSET) < SQUARE_RADIUS + margin
+
+
+## Part vers l'intérieur où le sable finit au point p (noise : grain du point, de 0 à 1).
+static func shore_at(p: Vector2, noise: float) -> float:
+	return SHORE_LINE + SHORE_WOBBLE * (sin(p.x * 0.093 + p.y * 0.041) + sin(p.y * 0.117 - p.x * 0.067) + noise - 0.5)
+
+
+static func grain(p: Vector2) -> float:
+	return fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)

@@ -321,10 +321,9 @@ static func _ground_marks(island: IslandData) -> PackedByteArray:
 static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h: float, up: float,
 		relief := false) -> Color:
 	var p: Vector2 = island.cell_pos(i)
-	var noise := fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
+	var noise := Style.grain(p)
 	var patch := sin(p.x * 0.031 + sin(p.y * 0.017) * 2.0) * sin(p.y * 0.027)
-	var shore := Style.SHORE_LINE + Style.SHORE_WOBBLE \
-			* (sin(p.x * 0.093 + p.y * 0.041) + sin(p.y * 0.117 - p.x * 0.067) + noise - 0.5)
+	var shore := Style.shore_at(p, noise)
 	var c: Color
 	var kind := Style.KIND_GRASS
 	var lair: Variant = island.rock_cells.get(i)
@@ -349,7 +348,7 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 	elif island.river_dist[i] < 2.5:
 		c = BANK
 		kind = Style.KIND_DIRT
-	elif island.inland[i] < shore and h < 4.5:
+	elif island.inland[i] < shore and h < Style.SHORE_HEIGHT:
 		c = Style.SAND_WET.lerp(SAND, clampf(h / Style.WET_HEIGHT, 0.0, 1.0))
 		kind = Style.KIND_SAND
 	elif not relief and h > 100.0 + 14.0 * patch and up > 0.55:
