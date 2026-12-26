@@ -4,7 +4,7 @@ But : une partie à 50 sans à-coups, même sur un PC modeste.
 
 ## Ce qui fait la fluidité
 
-- **La partie se calcule sur un autre cœur** (`src/net/match_runner.gd`), hors ligne. L'image n'attend jamais un tic. Pendant un calcul, ne pas toucher à `server` depuis l'affichage : passer par `send()` et `poll()`. L'entraînement et les tests restent sur le fil principal. `--sans-fil` coupe ce partage pour comparer.
+- **La partie se calcule sur un autre cœur** (`src/net/server_thread.gd`), hors ligne (`match_runner.gd`) et chez celui qui héberge une salle (`room.gd`). L'image n'attend jamais un tic. Pendant un calcul, ne pas toucher à `server` : passer par `send()` et `poll()`, ou par `thread.later()` dans la salle. L'entraînement, le serveur dédié et les tests restent sur le fil principal. `--sans-fil` coupe ce partage pour comparer.
 - **Les silhouettes se préparent pendant le chargement** (`src/view/warmup.gd`) : chaque arme et chaque bête des catalogues est dessinée une fois derrière l'écran de chargement. Rien à ajouter pour une nouvelle.
 - **L'herbe et les petits objets du sol se calculent à part** (`src/view/ground_details.gd`), morceau par morceau, puis se posent d'un coup.
 - **La netteté suit la carte graphique** (`src/view/sharpness.gd`) : au-delà de `slow_ms`, l'image 3D perd un cran ; elle le reprend dès qu'il tiendrait. L'interface reste nette. Bornes : `SHARPNESS` dans `src/view/display_settings.gd`.

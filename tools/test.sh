@@ -17,6 +17,7 @@ declare -A CMD=(
 	[pad]="-s tests/pad_test.gd"
 	[rules]="-s tests/rules_test.gd"
 	[lobby]="-s tests/lobby_test.gd"
+	[lobbyfil]="-s tests/lobby_test.gd -- --fil --port=7791"
 	[finder]="-s tests/finder_test.gd"
 	[invite]="-s tests/invite_test.gd"
 	[internet]="-s tests/internet_test.gd"
@@ -79,7 +80,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol emprises smooth obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby finder invite internet online guest combat creatures routines boss lairs essai caves riding trading places team revive fin stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls pad settings)
+	want=(arrivee fluide chemins sol emprises smooth obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby lobbyfil finder invite internet online guest combat creatures routines boss lairs essai caves riding trading places team revive fin stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife lights water controls pad settings)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -109,7 +110,10 @@ elif [ "$MODE" = rapide ]; then
 			src/*.gd|tests/langue_test.gd) sel[langue]=1 ;;
 		esac
 		case $f in
-			src/net/match_*|src/view/warmup.gd|src/view/sharpness.gd|src/view/fighter_view.gd|src/view/*_view.gd|src/view/display_settings.gd|src/world/mesh_builder.gd|src/main.gd) sel[fluide]=1 ;;
+			src/net/*|tests/lobby_test.gd) sel[lobbyfil]=1 ;;
+		esac
+		case $f in
+			src/net/server_thread.gd|src/net/match_*|src/view/warmup.gd|src/view/sharpness.gd|src/view/fighter_view.gd|src/view/*_view.gd|src/view/display_settings.gd|src/world/mesh_builder.gd|src/main.gd) sel[fluide]=1 ;;
 		esac
 		case $f in
 			src/report/*|src/ui/bug_panel.gd|src/main.gd|tests/bug_test.gd) sel[bogue]=1 ;;

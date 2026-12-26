@@ -117,7 +117,7 @@ var _hosted: Dictionary = {} ## île et partie préparées par l'hôte, pas enco
 var _start_seed := 1
 var _link: RefCounted
 var _runner: MatchRunner ## hors ligne : fait avancer « server » et relie le client
-## Calculer la partie hors ligne sur un autre cœur (match_runner.gd) : le jeu seulement. Les
+## Calculer la partie sur un autre cœur (server_thread.gd) : le jeu seulement. Les
 ## tests et les outils touchent à « server » entre deux images ; « --sans-fil » le coupe.
 var threaded_match := false
 var warm_views := false ## préparer les silhouettes pendant le chargement (warmup.gd) : le jeu seulement
@@ -498,6 +498,7 @@ func host_game(player_name: String, port := NetRules.DEFAULT_PORT) -> void:
 	var identity := Secure.identity()
 	var secret := Invite.new_secret()
 	var opened := Room.new()
+	opened.thread.threaded = threaded_match
 	if opened.open(port, {"secret": secret.hex_encode(), "identity": identity}) != OK:
 		lobby.show_form(true, Language.t("Impossible d'ouvrir les ports %d et %d (jeu déjà ouvert ?)")
 				% [port, port + NetRules.CERT_PORT_OFFSET])
@@ -749,7 +750,7 @@ func _online_process(delta: float) -> void:
 		return
 	if room != null and server != null:
 		_late = minf(_late + delta, Rules.TICK * MAX_TICKS)
-		while _late >= Rules.TICK and room.state != Room.State.LOBBY:
+		while _late >= Rules.TICK and room.state != Room.State.LOBBY and not room.busy():
 			_late -= Rules.TICK
 			room.tick()
 
