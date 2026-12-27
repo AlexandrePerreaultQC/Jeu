@@ -397,22 +397,43 @@ const SOUNDS := {
 			"len": 1.6, "peak": 0.7, "layers": [
 				{"src": "sine", "f": 660.0, "d": 3.0}, {"src": "sine", "f": 1320.0, "d": 4.5, "gain": 0.4},
 				{"src": "sine", "f": 1985.0, "d": 6.0, "gain": 0.2}, {"hp": 3000.0, "len": 0.03, "d": 120.0, "gain": 0.4}]},
-	# Pouvoirs : l'appel discret d'un autel, le Dash, l'incantation et l'explosion.
+	# Pouvoirs. L'autel : son appel discret, une note par pierre pendant la prière, le don.
 	"altar_hum": {"volume": -9.0, "range": 34.0, "pitch": 0.0, "variants": 1, "priority": 1, "limit": 2,
-			"len": 1.8, "peak": 0.5, "layers": [
-				{"src": "sine", "f": 392.0, "a": 0.4, "r": 0.8, "d": 1.0},
-				{"src": "sine", "f": 588.0, "a": 0.6, "r": 0.8, "d": 1.0, "gain": 0.5}]},
-	"dash": {"volume": -6.0, "range": 34.0, "pitch": 0.08, "variants": 3, "priority": 2, "limit": 4,
-			"len": 0.24, "peak": 0.65, "layers": [
-				{"hp": 600.0, "lp": [6000.0, 900.0], "bell": true}]},
-	"fire_cast": {"volume": -3.0, "range": 55.0, "pitch": 0.04, "variants": 2, "priority": 3, "limit": 3,
-			"len": 0.8, "peak": 0.7, "layers": [
-				{"lp": [200.0, 2600.0], "hp": 90.0, "a": 0.5, "r": 0.1},
-				{"src": "sine", "f": [110.0, 440.0], "a": 0.5, "gain": 0.5}]},
-	"fire_boom": {"volume": 0.0, "range": 120.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 3,
-			"len": 0.9, "peak": 0.85, "layers": [
-				{"src": "sine", "f": [110.0, 32.0], "d": 7.0, "drive": 2.0},
-				{"lp": [2500.0, 250.0], "d": 8.0, "gain": 1.1}]},
+			"len": 3.4, "peak": 0.5, "layers": [
+				{"src": "sine", "f": 196.0, "a": 0.9, "r": 1.7},
+				{"src": "sine", "f": 392.0, "a": 1.1, "r": 1.6, "gain": 0.4},
+				{"src": "sine", "f": 523.0, "a": 1.4, "r": 1.4, "gain": 0.25}]},
+	"prayer": {"volume": -7.0, "range": 40.0, "pitch": 0.0, "variants": 1, "priority": 2, "limit": 6,
+			"len": 1.7, "peak": 0.6, "layers": [
+				{"src": "sine", "f": 392.0, "a": 0.02, "d": 2.0, "r": 0.8},
+				{"src": "sine", "f": 1082.0, "a": 0.01, "d": 5.0, "gain": 0.2}]},
+	"power_gain": {"volume": -3.0, "range": 70.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 3,
+			"len": 3.0, "peak": 0.75, "layers": [
+				{"src": "sine", "f": 261.6, "d": 1.2, "r": 1.4},
+				{"src": "sine", "f": 523.3, "d": 1.6, "r": 1.4, "gain": 0.5},
+				{"src": "sine", "f": 784.0, "at": 0.07, "d": 2.2, "gain": 0.3},
+				{"lp": [1700.0, 400.0], "len": 0.7, "d": 5.0, "gain": 0.3}]},
+	# Le Dash perce la brume, le Sprint prend le vent, le Bond s'arrache du sol.
+	"dash": {"volume": -5.0, "range": 34.0, "pitch": 0.06, "variants": 3, "priority": 2, "limit": 4,
+			"len": 0.5, "peak": 0.7, "layers": [
+				{"hp": 300.0, "lp": [5000.0, 600.0], "a": 0.01, "d": 7.0}]},
+	"sprint": {"volume": -6.0, "range": 34.0, "pitch": 0.05, "variants": 2, "priority": 2, "limit": 3,
+			"len": 1.6, "peak": 0.65, "layers": [
+				{"hp": 120.0, "lp": [1800.0, 500.0], "a": 0.14, "r": 1.1}]},
+	"leap": {"volume": -5.0, "range": 34.0, "pitch": 0.05, "variants": 2, "priority": 2, "limit": 3,
+			"len": 0.85, "peak": 0.7, "layers": [
+				{"hp": 200.0, "lp": [900.0, 3000.0], "a": 0.05, "r": 0.6}]},
+	# Boule de feu : l'incantation dure celle de POWERS.fire, puis le lancer et l'explosion.
+	"fire_cast": {"volume": -4.0, "range": 55.0, "pitch": 0.03, "variants": 2, "priority": 3, "limit": 3,
+			"len": 0.8, "peak": 0.75, "layers": [
+				{"lp": [200.0, 2600.0], "hp": 90.0, "a": 0.6, "r": 0.05}]},
+	"fire_throw": {"volume": -3.0, "range": 70.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 3,
+			"len": 1.0, "peak": 0.8, "layers": [
+				{"lp": [2600.0, 300.0], "a": 0.02, "d": 3.0, "r": 0.5}]},
+	"fire_boom": {"volume": 0.0, "range": 130.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 3,
+			"len": 2.2, "peak": 0.85, "layers": [
+				{"src": "sine", "f": [110.0, 32.0], "d": 5.0, "drive": 2.0},
+				{"lp": [2500.0, 250.0], "d": 3.0, "r": 0.9, "gain": 1.1}]},
 	"echo_wrong": {"volume": -2.0, "range": 70.0, "pitch": 0.04, "variants": 1, "priority": 3, "limit": 1,
 			"len": 1.3, "peak": 0.8, "layers": [
 				{"src": "saw", "f": [70.0, 44.0], "bp": [[200.0, 3.0], [480.0, 4.0, 0.6]], "a": 0.02, "r": 0.6, "am": [13.0, 0.7]},
@@ -632,9 +653,13 @@ const EVENTS := {
 	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
 	"click": "click", "hover": "hover", "banner": "horn", "takeoff": "wings", "bell": "bell", "anvil": "anvil",
 	"land": "land", "low_health": "heartbeat", "ping": "ping",
-	"altar": "altar_hum", "power_gain": "echo_chime", "dash": "dash", "leap": "swing_heavy",
-	"sprint": "wings", "fire": "fire_cast", "boom": "fire_boom",
+	"altar": "altar_hum", "prayer": "prayer", "power_gain": "power_gain", "dash": "dash",
+	"leap": "leap", "sprint": "sprint", "fire": "fire_cast", "throw": "fire_throw", "boom": "fire_boom",
 }
+## Autels de brume. Éveillé, un autel appelle toutes les « every » secondes. Pendant une prière,
+## chaque pierre qui s'allume a sa note : « notes », facteurs de hauteur, de la première pierre
+## à la dernière (une gamme ouverte, sans tierce : froide sans être triste).
+const ALTAR := {"every": 4.2, "notes": [0.667, 0.749, 0.891, 1.0, 1.335]}
 ## Coup au corps que je donne à plus de « from » mètres : un « toc » pour moi seul.
 const CONFIRM := {"from": 6.0}
 ## Retomber d'un saut ou d'une chute : « air » secondes en l'air au moins.

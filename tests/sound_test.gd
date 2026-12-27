@@ -22,6 +22,7 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Creatures := preload("res://src/creatures/creature_catalog.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const PowerRules := preload("res://src/powers/power_rules.gd")
 const Hud := preload("res://src/ui/hud.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const OutputMeter := preload("res://tools/output_meter.gd")
@@ -76,6 +77,7 @@ func _run() -> void:
 	_test_talk()
 	await _test_output()
 	_test_signals()
+	_test_powers()
 	_test_silences()
 	_test_movement()
 	_test_frozen()
@@ -728,6 +730,64 @@ func _test_confirm() -> void:
 		_tick()
 		_check(not _names().has("hit_confirm"), "toc de trop : %s" % [case])
 	_client.fighters.erase(3)
+
+
+## Tout ce qu'on vient d'entendre est ce son-là, et vient de là.
+func _only(name: String, pos: Vector3) -> bool:
+	return _heard.all(func(h: Dictionary) -> bool:
+		return h.name == name and not h.own and h.pos.is_equal_approx(pos))
+
+
+## Pouvoirs : l'appel des autels éveillés, une note par pierre pendant la prière, la boule de
+## feu de l'incantation à l'explosion.
+func _test_powers() -> void:
+	var notes: Array = Catalog.ALTAR.notes
+	var whole: float = PowerRules.ALTAR.channel
+	var stones := _near(3.0)
+	_client.fighters.clear()
+	_client.creatures.clear()
+	_tick(1.5)
+	_names()
+	_game.altars = [{"power": "dash", "pos": stones}, {"power": "fire", "pos": _near(500.0)},
+			{"power": "sprint", "pos": _near(-9.0)}]
+	_client.me.altars = 1 << 2 # le troisième dort, le deuxième est trop loin
+	_tick(float(Catalog.ALTAR.every) + STEP)
+	_check(_heard.size() in [1, 2] and _only(Catalog.EVENTS.altar, stones), "appel des autels : %s" % [_heard])
+	_client.me.altars = 7 # tous dorment : on n'entend plus que les prières
+	_names()
+	_fighter(3, 4.0, {"channel": true})
+	for id: int in [1, 3]:
+		_client.me.channel = whole if id == 1 else -1.0
+		_client.altar_woken.emit(id, 0)
+		_tick(whole * 0.5)
+		var half := _heard.size()
+		_tick(whole * 0.5)
+		_check(half >= 2 and half < notes.size() and _heard.size() == notes.size()
+				and _only(Catalog.EVENTS.prayer, stones), "prière de %d : %d puis %s" % [id, half, _heard])
+		_names()
+	# Interrompue, plus une note ; un autel inconnu ne fait rien.
+	_client.me.channel = whole
+	_client.altar_woken.emit(1, 0)
+	_tick(whole * 0.5)
+	_client.me.channel = -1.0
+	_names()
+	_client.altar_woken.emit(3, 99)
+	_tick(whole)
+	_expect([], "prière interrompue")
+	var steps := {
+		"fire": _client.power_used.emit.bind(3, "fire"), "sprint": _client.power_used.emit.bind(3, "sprint"),
+		"leap": _client.power_used.emit.bind(3, "leap"), "dash": _client.fighter_dashed.emit.bind(3, Vector3.RIGHT),
+		"power_gain": _client.power_gained.emit.bind(3, "fire"),
+		"throw": _client.fireball_fired.emit.bind(1, _near(4.0), Vector3.RIGHT),
+		"boom": _client.fireball_ended.emit.bind(1, _near(20.0)),
+	}
+	for event: String in steps:
+		(steps[event] as Callable).call()
+		_expect([Catalog.EVENTS[event]], event)
+	# L'incantation s'entend jusqu'au moment où la boule part.
+	_check(is_equal_approx(Catalog.SOUNDS[Catalog.EVENTS.fire].len, PowerRules.POWERS.fire.cast), "durée de l'incantation")
+	_game.altars = []
+	_client.fighters.clear()
 
 
 func _test_silences() -> void:

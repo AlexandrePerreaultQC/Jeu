@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Fabrique assets/sounds/*.wav à partir d'enregistrements CC0 (opengameart.org).
+"""Fabrique assets/sounds/*.wav à partir d'enregistrements CC0 (opengameart.org, archive.org).
 
-    python3 -I tools/sounds/build_sounds.py --src=DOSSIER
+    python3 -I tools/sounds/build_sounds.py --src=DOSSIER [--only=pouvoirs]
 
 DOSSIER : un sous-dossier par source de SOURCES (nom = clé), avec les fichiers
 téléchargés depuis la page indiquée et décompressés. Il faut ffmpeg et numpy.
+--only : une seule famille de PARTS, avec ses seules sources ; les autres sons ne bougent pas.
 La durée de chaque son vient de son entrée « len » dans sound_catalog.gd, son niveau
 de levels.json (celui de la synthèse qu'il remplace). Voir docs/credits.md.
 """
@@ -15,7 +16,7 @@ RATE = 22050
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "assets", "sounds")
 
-# clé : (page sur opengameart.org/content/, auteur, titre)
+# clé : (page sur opengameart.org/content/ ou adresse entière, auteur, titre)
 SOURCES = {
     "steps": ("fantozzis-footsteps-grasssand-stone", "Fantozzi (découpe : qubodup)", "Fantozzi's Footsteps (Grass/Sand & Stone)"),
     "beach": ("water-splash-and-sand-footsteps", "Peludo", "Water Splash and sand footsteps"),
@@ -62,6 +63,13 @@ SOURCES = {
     "magic": ("80-cc0-rpg-sfx", "rubberduck", "80 CC0 RPG SFX"),
     "bones": ("deep-bone-crackbreak-sfx", "Zane Little Music", "Deep Bone Crack/Break SFX"),
     "drips": ("dripping-water-loop", "qubodup", "Dripping water loop"),
+    "fireball": ("fireball-1", "Julien Matthey (dépôt : diligentcircle)", "Fireball"),
+    "bowls": ("https://archive.org/details/Designers-Choice-Collection-Bells", "Nicholas A. Judy", "The Designer's Choice UCS Collection - BELLS"),
+    "film_air": ("https://archive.org/details/SSE_Library_AIR", "USC Cinema, Sunset Editorial", "SSE Library: AIR"),
+    "film_swoosh": ("https://archive.org/details/SSE_Library_SWOOSHES", "USC Cinema, Sunset Editorial", "SSE Library: SWOOSHES"),
+    "film_wind": ("https://archive.org/details/SSE_Library_WIND", "USC Cinema, Sunset Editorial", "SSE Library: WIND"),
+    "film_fire": ("https://archive.org/details/SSE_Library_FIRE", "USC Cinema, Sunset Editorial", "SSE Library: FIRE"),
+    "film_boom": ("https://archive.org/details/SSE_Library_EXPLOSIONS", "USC Cinema, Sunset Editorial", "SSE Library: EXPLOSIONS"),
 }
 
 used = {}  # fichier de sortie -> sources
@@ -118,8 +126,9 @@ def fade(x, a=0.002, r=0.02):
 
 
 def S(key, pattern, ev=None, start=None, dur=None, gain=1.0, pitch=1.0, lp=0, hp=0, at=0.0,
-      decay=0.0, r=0.04, gate=0.06):
-    """Une couche : un extrait, normalisé à 1, coupé à son attaque, réglé, posé à « at »."""
+      decay=0.0, a=0.001, r=0.04, gate=0.06):
+    """Une couche : un extrait, normalisé à 1, coupé à son attaque, réglé, posé à « at ».
+    a, r : montée et descente (s) ; dur : durée une fois la hauteur changée."""
     x = load(key, pattern)
     if ev is not None:
         found = events(x)
@@ -144,7 +153,7 @@ def S(key, pattern, ev=None, start=None, dur=None, gain=1.0, pitch=1.0, lp=0, hp
     if decay:
         x = x * np.exp(-decay * np.arange(len(x)) / RATE)
     x = x / max(np.abs(x).max(), 1e-9)
-    return (int(at * RATE), fade(x, 0.001, r) * gain)
+    return (int(at * RATE), fade(x, a, r) * gain)
 
 
 def loud_rms(x):
@@ -333,6 +342,7 @@ def build():
                      S("metalwood", "wood_slam_01.ogg", at=2.25, pitch=0.6),
                      thud(7, at=2.25, pitch=0.5, gain=0.8)])
     more(mix)
+    powers(mix)
     drips(mix)
     # Ambiances
     loop("wind", load("park", "park_ambience_wind.wav")[60 * RATE:70 * RATE], 0.11)
@@ -500,6 +510,81 @@ def more(mix):
                             S("sfx1", "explosion.ogg", at=2.5, pitch=0.5, lp=400, gain=0.6)])
 
 
+# Hauteurs des deux métaux de l'autel, et la gamme ouverte où ils sonnent ensemble (Hz).
+CHIME_HZ, GONG_HZ, SINGING_HZ = 2229.1, 282.5, 570.0
+G3, C4, G4, C5, G5, C6 = 196.0, 261.6, 392.0, 523.3, 784.0, 1046.5
+
+
+def powers(mix):
+    """Pouvoirs : l'autel et sa prière, le don, le Dash, le Sprint, le Bond, la Boule de feu."""
+    # Un bol qui chante : la note pure du carillon et le métal plus rauque du gong, accordés.
+    chime = lambda hz, **kw: S("bowls", "*Meditation Chime*", pitch=hz / CHIME_HZ, **kw)
+    gong = lambda hz, **kw: S("bowls", "*Soft Crash*", pitch=hz / GONG_HZ, hp=0.7 * hz, **kw)
+    singing = lambda hz, **kw: S("film_wind", "*Spooky singing*", pitch=hz / SINGING_HZ, **kw)
+    puff = lambda start, **kw: S("film_air", "*Steam or fire*", start=start, **kw)
+    whoosh = lambda start, **kw: S("film_swoosh", "*Processed swishes*", start=start, **kw)
+    rocket = lambda **kw: S("film_swoosh", "*Fireworks launching*", start=0.06, **kw)
+    gust = lambda start, **kw: S("film_wind", "*sped up*", start=start, **kw)
+    cloth = lambda **kw: S("rpg", "cloth.wav", **kw)
+    powder = lambda start, **kw: S("film_boom", "*Black powder*", start=start, **kw)
+    ball = lambda start, **kw: S("fireball", "fireball.wav", start=start, **kw)
+    crackle = lambda start, **kw: S("fire", "fire.wav", start=start, **kw)
+
+    # L'appel : aucun coup, une onde qui enfle et se retire, et le vent qui chante dedans.
+    mix("altar_hum", 0, [gong(G3, start=0.3, a=0.9, r=1.7, dur=3.4, gain=0.7),
+                         chime(G4, start=0.4, a=1.1, r=1.6, dur=3.4, gain=0.34),
+                         chime(C5, start=0.4, a=1.4, r=1.4, dur=3.4, gain=0.2),
+                         singing(C5, start=4.5, a=1.0, r=1.6, dur=3.4, gain=0.5, lp=1700)])
+    # Une pierre s'allume : le bol effleuré. Sa hauteur monte à chaque pierre (PRAYER).
+    mix("prayer", 0, [gong(G4, dur=1.7, a=0.012, r=0.9, decay=2.4, gain=0.55),
+                      chime(G4, start=0.3, dur=1.7, a=0.02, r=0.8, decay=1.5, gain=0.7),
+                      chime(G5, start=0.3, dur=1.4, a=0.015, r=0.7, decay=3.0, gain=0.22),
+                      singing(G4, start=6.6, dur=1.6, a=0.35, r=0.8, gain=0.3, lp=1500)])
+    # Le don : le bol frappé pour de bon, ses harmoniques qui s'ouvrent, et la brume qui part.
+    mix("power_gain", 0, [gong(C4, dur=3.0, r=1.4, decay=0.6, gain=1.0),
+                          chime(C5, start=0.3, a=0.01, dur=2.9, r=1.5, decay=0.9, gain=0.5),
+                          chime(G5, start=0.3, at=0.07, a=0.01, dur=2.6, r=1.3, decay=1.5, gain=0.28),
+                          chime(C6, start=0.3, at=0.15, a=0.01, dur=2.2, r=1.2, decay=2.2, gain=0.16),
+                          puff(17.86, dur=0.7, a=0.02, r=0.55, lp=1700, gain=0.3),
+                          singing(C5, start=6.8, at=0.1, dur=2.4, a=0.5, r=1.4, gain=0.3, lp=1900)])
+    # Dash : la brume percée d'un coup, puis ce qui se referme derrière.
+    for k in range(3):
+        mix("dash", k, [puff([2.47, 8.06, 9.11][k], dur=0.34, a=0.004, r=0.28, pitch=[0.8, 0.72, 0.88][k],
+                             lp=2600, decay=5, gain=0.7),
+                        whoosh([11.14, 13.17, 7.88][k], dur=0.45, r=0.3, pitch=[0.95, 0.85, 1.05][k], gain=0.9),
+                        gust([1.4, 2.6, 4.1][k], dur=0.5, a=0.05, r=0.35, lp=700, gain=0.45),
+                        cloth(pitch=1.25 + 0.12 * k, dur=0.2, gain=0.25)])
+    # Sprint : une rafale qui le prend dans le dos, et deux battements d'ailes légers.
+    for k in range(2):
+        flap = lambda at, gain: S("wings", "*.ogg", at=at, pitch=[1.9, 2.1][k], gain=gain, hp=250, dur=0.24)
+        mix("sprint", k, [gust([1.1, 3.9][k], dur=1.5, a=0.14, r=1.1, gain=0.9, hp=120),
+                          whoosh([12.1, 17.2][k], dur=0.6, a=0.03, r=0.35, pitch=0.62, gain=0.6),
+                          flap(0.02, 0.4), flap(0.24, 0.28)])
+    # Bond : l'appui, l'air qui siffle en montant, l'étoffe qui claque.
+    for k in range(2):
+        mix("leap", k, [rocket(dur=0.55, r=0.35, pitch=[0.8, 0.7][k], lp=3000, gain=0.8),
+                        gust([2.0, 5.2][k], at=0.04, dur=0.75, a=0.1, r=0.55, gain=0.55),
+                        cloth(at=0.05, pitch=[1.0, 1.15][k], dur=0.3, gain=0.4)])
+    # Boule de feu. L'incantation enfle jusqu'au lancer : tout son poids est à la fin.
+    for k in range(2):
+        mix("fire_cast", k, [powder([6.24, 9.0][k], dur=0.3, r=0.24, hp=150, gain=0.35),
+                             ball(0.0, dur=0.8, pitch=[0.84, 0.92][k], r=0.05, gate=0.03, gain=1.0),
+                             crackle([7.0, 10.5][k], dur=0.8, a=0.4, r=0.05, hp=700, gain=0.3)])
+        mix("fire_throw", k, [S("film_fire", "*Flare whoosh*", start=0.2, dur=0.85, r=0.5,
+                                pitch=[1.0, 0.88][k], gain=0.8),
+                              ball(0.62, dur=1.0, r=0.6, pitch=[1.1, 1.0][k], gain=0.7),
+                              whoosh([13.1, 11.1][k], dur=0.5, r=0.3, pitch=0.7, gain=0.45)])
+    # L'explosion : le coup sec, le ventre grave, le feu qui s'étale et les mottes qui retombent.
+    for k in range(2):
+        mix("fire_boom", k, [S("sfx1", "explosion.ogg", pitch=[0.8, 0.72][k], lp=3500, gain=0.9),
+                             S("film_boom", "*falling debris*", dur=2.2, r=0.9, pitch=[1.0, 0.86][k], gain=0.8),
+                             powder([1.18, 9.0][k], dur=0.8, r=0.5, pitch=0.8, gain=0.6),
+                             S("film_boom", "*Napalm bomb*", start=0.5, at=0.04, dur=1.4, a=0.05, r=0.9,
+                               pitch=1.15, lp=2200, gain=0.45),
+                             S("magic", "stones_0%d.ogg" % (3 + k), at=0.5, pitch=0.8, gain=0.12),
+                             crackle([12.0, 16.0][k], at=0.35, dur=1.8, a=0.2, r=1.2, hp=900, gain=0.12)])
+
+
 # Instants (s) des gouttes isolées de l'enregistrement de cave.
 DRIP_ONSETS = [1.52, 2.7, 5.56, 9.57, 12.7, 13.56]
 
@@ -531,16 +616,20 @@ def read_catalog():
     return found
 
 
+# Ce que --only peut refaire seul.
+PARTS = {"tout": lambda: build(), "pouvoirs": lambda: powers(mix), "gouttes": lambda: drips(mix)}
+
 if __name__ == "__main__":
     args = argparse.ArgumentParser()
     args.add_argument("--src", required=True)
+    args.add_argument("--only", choices=PARTS, default="tout", help="une seule famille de sons")
     args.add_argument("--list", help="écrit ici la liste fichier -> sources (JSON)")
     opts = args.parse_args()
     SRC = opts.src
     CATALOG = read_catalog()
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "levels.json")) as f:
         LEVELS = json.load(f)
-    build()
+    PARTS[opts.only]()
     if opts.list:
         with open(opts.list, "w") as f:
             json.dump(used, f, indent=1)

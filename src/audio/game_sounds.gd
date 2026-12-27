@@ -31,6 +31,7 @@ var _confirm := false ## un coup au corps au loin, à confirmer à la prochaine 
 var _air := 0.0 ## secondes passées en l'air (saut, chute)
 var _beat := 0.0 ## attente avant le prochain battement de cœur
 var _hum := 0.0  ## attente avant le prochain appel d'un autel
+var _prayers := {} ## numéro -> {altar, since, notes} : prières entendues, et leurs notes déjà sonnées
 var altars: Array[Dictionary] = [] ## autels de l'île (altar_plan.gd), posés par sound_system
 var _hp := 0.0
 var _interrupted := false
@@ -69,8 +70,11 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 		_emit(Catalog.EVENTS.power_gain, _source(id)))
 	client.power_used.connect(func(id: int, key: String) -> void:
 		_emit(Catalog.EVENTS[key], _source(id)))
-	client.altar_woken.connect(func(id: int, _altar: int) -> void:
-		_emit(Catalog.EVENTS.altar, _source(id)))
+	client.altar_woken.connect(func(id: int, altar: int) -> void:
+		if altar < altars.size():
+			_prayers[id] = {"altar": altar, "since": 0.0, "notes": 0})
+	client.fireball_fired.connect(func(_shot: int, from: Vector3, _dir: Vector3) -> void:
+		_sounds.play(Catalog.EVENTS.throw, from))
 	client.fireball_ended.connect(func(_shot: int, pos: Vector3) -> void:
 		_sounds.play(Catalog.EVENTS.boom, pos))
 	client.heal_interrupted.connect(_on_interrupted)
@@ -108,6 +112,7 @@ func _process(delta: float) -> void:
 	_strikes()
 	_me(delta)
 	_call_altars(delta)
+	_ring_stones(delta)
 	if _client == null:
 		return
 	for id: int in _client.fighters:
@@ -128,11 +133,28 @@ func _call_altars(delta: float) -> void:
 	_hum -= delta
 	if _hum > 0.0 or _client == null or not _live:
 		return
-	_hum = 3.5
+	_hum = Catalog.ALTAR.every
 	var mask: int = _client.me.get("altars", 0)
 	for k in altars.size():
-		if mask & (1 << k) == 0 and _player.global_position.distance_to(altars[k].pos) < 34.0:
+		if mask & (1 << k) == 0: # trop loin, le lecteur le refuse
 			_sounds.play(Catalog.EVENTS.altar, altars[k].pos)
+
+
+## Pendant une prière, chaque pierre qui s'allume sonne à sa hauteur, du côté de l'autel.
+## Interrompue, plus une note. L'annonce peut devancer de peu l'état du combattant.
+func _ring_stones(delta: float) -> void:
+	var notes: Array = Catalog.ALTAR.notes
+	for id: int in _prayers.keys():
+		var prayer: Dictionary = _prayers[id]
+		var praying: bool = _live and (float(_client.me.get("channel", -1.0)) >= 0.0 if id == _client.my_id
+				else _client.fighters.get(id, {}).get("channel", false))
+		if prayer.notes >= notes.size() or (not praying and prayer.since > JUST_SEEN):
+			_prayers.erase(id)
+			continue
+		if praying and prayer.since >= prayer.notes * float(PowerRules.ALTAR.channel) / notes.size():
+			_sounds.play(Catalog.EVENTS.prayer, altars[prayer.altar].pos, 1.0, 1.0, notes[prayer.notes])
+			prayer.notes += 1
+		prayer.since += delta
 
 
 # --- Ce qu'on voit bouger ------------------------------------------------------
