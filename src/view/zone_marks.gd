@@ -6,9 +6,9 @@ const Moves := preload("res://src/creatures/boss_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 
-const WARN := Color(0.05, 0.50, 1.0, 0.45)  ## bleu givre (style A), assez soutenu sur sable et neige
-const FILL := Color(0.10, 0.68, 1.0, 0.58)
-const FLASH := Color(0.9, 1.0, 1.0, 0.8)
+const WARN := Color(1.0, 0.16, 0.08, 0.22)
+const FILL := Color(1.0, 0.24, 0.08, 0.36)
+const FLASH := Color(1.0, 0.78, 0.35, 0.7)
 const FLASH_SECONDS := 0.3
 const FALL_SECONDS := 0.45   ## durée de la chute d'un rocher, d'une braise ou d'un javelot
 const FALL_HEIGHT := 14.0

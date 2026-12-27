@@ -161,7 +161,7 @@ de brume attend l'œuf. S'approcher ou frapper réveille, et un boss réveillé 
 pas. Réglages : `sleep` dans `creature_catalog.gd` ; `creatures/boss_wake.gd`,
 `view/wake_marks.gd`.
 
-**Annonces** au sol en bleu givre (`view/zone_marks.gd`, style « Brume nordique »).
+**Annonces** au sol en rouge (`view/zone_marks.gd`), au choix d'Alexandre, même avec le style « Brume nordique ».
 
 **Abords** : pas de rond net. Les enceintes sont écroulées (`ragged`), le sol s'abîme peu à
 peu, les arbres s'éclaircissent et meurent, des os et des restes annoncent le repaire
