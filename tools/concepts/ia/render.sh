@@ -20,8 +20,8 @@ done
 godot --headless --audio-driver Dummy --path . -s tools/blender/graver.gd -- --seulement="$FAMILIES" >"$LOG" 2>&1 \
   || { tail -30 "$LOG"; exit 1; }
 grep -E "SCRIPT ERROR|^ERROR" "$LOG" | head -5 || true
-cp "$HERE/portraits.gd" tools/_portraits.gd
+cp "${SCRIPT:-$HERE/portraits.gd}" tools/_portraits.gd  # SCRIPT= pour une autre mise en scène
 timeout 600 xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --fixed-fps 30 --path . \
   -s tools/_portraits.gd -- --type="$TYPE" --kind="$KIND" --out="$OUT" "$@" >"$LOG" 2>&1 || { tail -30 "$LOG"; exit 1; }
-grep -E "^image|SCRIPT ERROR|^ERROR" "$LOG" | head -12 || true
-ls "$OUT"_*.png
+grep -E "^image|^lueur|^lumières|SCRIPT ERROR|^ERROR" "$LOG" | head -40 || true
+ls -d "$OUT"* 2>/dev/null || true
