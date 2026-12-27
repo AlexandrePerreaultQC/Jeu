@@ -28,6 +28,8 @@ import opus_peinture as T
 F = np.float32
 STEP = 1.5 if DRAFT else 1.0
 QUALITY = dict(size=1024, samples=8) if DRAFT else dict(size=2048, samples=32)
+if L.LIGHT:
+    QUALITY = dict(size=1024, samples=32)
 rnd = random.Random(21)
 MOSS = ((24, 34, 16), (66, 84, 34), (130, 138, 66))
 SKIN = dict(low=(62, 62, 46), high=(130, 124, 92), warm=(136, 100, 72), cool=(66, 82, 60))

@@ -30,6 +30,8 @@ import opus_peinture as T
 F = np.float32
 STEP = 1.5 if DRAFT and not FACE else 1.0
 QUALITY = dict(size=1024, samples=8) if DRAFT else dict(size=2048, samples=24)
+if L.LIGHT:
+    QUALITY = dict(size=1024, samples=24)
 rnd = random.Random(22)
 SLATE = dict(low=(32, 40, 44), high=(76, 88, 90), warm=(82, 76, 66), cool=(38, 60, 64))
 PALE = (112, 105, 88)
