@@ -37,6 +37,7 @@ var _gift_name: Label
 var _gift_hint: Label
 var _dashes: Array[Dash] = [] ## les traits de part et d'autre du titre
 var _gift_time := -1.0     ## négatif : aucune annonce en cours
+var _gift_worn := false    ## depuis, l'état du joueur a montré un pouvoir : le perdre finit l'annonce
 var _was_waiting := false  ## la recharge courait à l'image d'avant
 
 
@@ -140,8 +141,11 @@ func _show_held(me: Dictionary) -> void:
 	held.visible = me.alive and key != ""
 	if not held.visible:
 		_was_waiting = false
-		_gift_time = -1.0
+		# En salle, l'annonce peut devancer d'un instant l'état qui la confirme.
+		if _gift_worn or not me.alive:
+			_gift_time = -1.0
 		return
+	_gift_worn = true
 	var stats: Dictionary = PowerRules.POWERS[key]
 	var wait: float = me.get("power_cd", 0.0)
 	var lasting: float = me.get("sprint_left", 0.0)
@@ -194,6 +198,7 @@ func gain(key: String) -> void:
 	for dash in _dashes:
 		dash.tint(Looks.ink(key))
 	_gift_time = 0.0
+	_gift_worn = false
 
 
 func _process(delta: float) -> void:

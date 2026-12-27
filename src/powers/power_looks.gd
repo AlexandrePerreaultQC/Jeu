@@ -1,7 +1,8 @@
 extends RefCounted
 ## Ce qu'on voit de chaque pouvoir : que des données, lues par src/view/powers/ et par
 ## l'affichage (src/ui/power_*.gd). Un pouvoir de plus = une entrée dans LOOKS, une dans
-## POWERS (power_rules.gd) et son icône dans icons.gd, qui sert aussi d'emblème sur l'autel.
+## POWERS (power_rules.gd), son icône dans icons.gd, qui sert aussi d'emblème sur l'autel, et
+## son bruit dans EVENTS (sound_catalog.gd).
 ## Les noms des réglages sont ceux des shaders (shaders/power_*.gdshader).
 
 const PowerRules := preload("res://src/powers/power_rules.gd")

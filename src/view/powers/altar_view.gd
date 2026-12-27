@@ -124,7 +124,7 @@ func pray(share: float, heart: Vector3) -> void:
 ## awake : il a un pouvoir à donner ; from : la caméra. Vrai s'il vient de s'éveiller.
 func advance(delta: float, awake: bool, from: Vector3) -> bool:
 	_clock += delta
-	var woke := awake and _awake >= 0.0 and _awake < 0.01
+	var woke := awake and _awake == 0.0
 	if _awake < 0.0:
 		_awake = 1.0 if awake else 0.0
 	elif awake:

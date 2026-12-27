@@ -427,7 +427,7 @@ const SOUNDS := {
 	"fire_cast": {"volume": -4.0, "range": 55.0, "pitch": 0.03, "variants": 2, "priority": 3, "limit": 3,
 			"len": 0.8, "peak": 0.75, "layers": [
 				{"lp": [200.0, 2600.0], "hp": 90.0, "a": 0.6, "r": 0.05}]},
-	"fire_throw": {"volume": -3.0, "range": 70.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 3,
+	"fire_throw": {"volume": -3.0, "range": 55.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 3,
 			"len": 1.0, "peak": 0.8, "layers": [
 				{"lp": [2600.0, 300.0], "a": 0.02, "d": 3.0, "r": 0.5}]},
 	"fire_boom": {"volume": 0.0, "range": 130.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 3,

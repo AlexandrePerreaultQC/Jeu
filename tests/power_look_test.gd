@@ -17,6 +17,7 @@ const Ghosts := preload("res://src/view/powers/ghosts.gd")
 const PowerSamples := preload("res://src/view/powers/power_samples.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
+const Catalog := preload("res://src/audio/sound_catalog.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const STEP := 1.0 / 60.0
@@ -25,6 +26,9 @@ const JOLT := 12.0 ## un membre qui change de vitesse de plus que ça en une ima
 
 class FakePlayer extends Node3D:
 	signal action_requested(action: String, value: int)
+	var standing := true
+	func is_on_floor() -> bool:
+		return standing
 
 
 var _errors := ErrorCounter.new()
@@ -67,11 +71,12 @@ func _frames(count: int) -> void:
 		await process_frame
 
 
-## Un pouvoir ajouté aux règles doit avoir son apparence et son icône.
+## Un pouvoir ajouté aux règles doit avoir son apparence, son icône et son bruit.
 func _test_data() -> void:
 	for key: String in PowerRules.POWERS:
 		_check(Looks.LOOKS.has(key), "sans apparence dans power_looks.gd : %s" % key)
 		_check(Icons.has(key), "sans icône : %s" % key)
+		_check(Catalog.SOUNDS.has(Catalog.EVENTS.get(key, "")), "sans bruit dans EVENTS (sound_catalog.gd) : %s" % key)
 
 
 ## Chaque réglage donné à une matière existe dans son shader : une faute de frappe dans
@@ -181,17 +186,35 @@ func _test_effects() -> void:
 	walk.call(0.1)
 	_check(not view._dashes.has(3), "Dash d'un disparu : on le suit encore")
 
-	# Bond : une retombée, une seule, là où il touche le sol.
+	# Bond : une retombée, une seule, au moment où il se pose, dans l'herbe ou sur un rempart.
 	client.fighters[4] = _info(4, Vector3(0, 0, 9), {"power": "leap"})
-	walk.call(2.0)
-	client.power_used.emit(4, "leap")
-	var landings := [0]
-	walk.call(2.0, func(t: float) -> void:
-		var before: int = view._bursts.size()
-		client.fighters[4].pos = Vector3(8.0 * minf(t, 1.0), maxf(20.0 * t * (1.0 - t), 0.0), 9)
-		if t > 0.9 and before > 0 and view._bursts[-1]._seconds == float(Looks.BURSTS.landing.seconds):
-			landings[0] = before)
-	_check(landings[0] == 1 and view._flights.is_empty(), "retombée du bond : %d, %s" % [landings[0], view._flights])
+	for deck: float in [0.0, 3.0]:
+		walk.call(2.0)
+		client.power_used.emit(4, "leap")
+		var seen := {"count": 0, "late": INF, "down": -1.0}
+		walk.call(2.0, func(t: float) -> void:
+			var high := 20.0 * t * (1.0 - t)
+			if t > 0.5 and high <= deck and seen.down < 0.0:
+				seen.down = t
+			var landed: bool = not view._bursts.is_empty() \
+					and view._bursts[-1]._seconds == float(Looks.BURSTS.landing.seconds) and view._bursts[-1]._age <= STEP * 1.5
+			if landed and t > 0.5:
+				seen.count += 1
+				seen.late = t - seen.down if seen.down >= 0.0 else -1.0
+			client.fighters[4].pos = Vector3(8.0 * minf(t, 1.0), maxf(high, deck if t > 0.5 else 0.0), 9))
+		_check(seen.count == 1 and absf(seen.late) < 0.1 and view._flights.is_empty(),
+				"retombée du bond à %.0f m : %s" % [deck, seen])
+	# En salle, la réponse du serveur me trouve déjà en l'air : la poussière reste où j'ai pris appui.
+	client.me.power = "leap"
+	player.position = Vector3(3, 0, 3)
+	walk.call(0.1)
+	player.standing = false
+	walk.call(0.1, func(t: float) -> void: player.position = Vector3(3, 14.0 * t, 3.0 - 8.0 * t))
+	client.power_used.emit(1, "leap")
+	_check(view._bursts[-1].position.is_equal_approx(Vector3(3, 0, 3)), "départ de mon bond : %s" % view._bursts[-1].position)
+	player.position = Vector3(3, 0, 0)
+	player.standing = true
+	walk.call(5.0)
 
 	# Sprint, puis boule de feu : la main, le vol, l'éclat, la fumée.
 	client.fighters[4].merge({"power": "sprint", "sprint": true}, true)
@@ -240,9 +263,13 @@ func _test_altar() -> void:
 		_check(lit == 0.0 and is_equal_approx(altar._charge, 0.6), "%s : la prière n'allume pas les runes" % key)
 		turn.call(1.0, true)
 		_check(altar._charge == 0.0, "%s : prière interrompue, les runes restent allumées" % key)
-		turn.call(1.5, false)
-		_check(not altar._emblem.is_visible_in_tree() and not altar._veil.visible, "%s : endormi, il brille encore" % key)
-		_check(turn.call(0.1, true), "%s : son réveil n'est pas annoncé" % key)
+		for rate: float in [30.0, 60.0, 144.0, 240.0]: # un seul réveil, quel que soit l'écran
+			turn.call(1.5, false)
+			_check(not altar._emblem.is_visible_in_tree() and not altar._veil.visible, "%s : endormi, il brille encore" % key)
+			var woken := 0
+			for k in roundi(rate * 0.2):
+				woken += int(altar.advance(1.0 / rate, true, near))
+			_check(woken == 1, "%s : %d réveils à %.0f images par seconde" % [key, woken, rate])
 		altar.advance(STEP, true, near + Vector3(AltarView.DETAILS_KEEP + 5.0, 0, 0))
 		_check(altar._details == null, "%s : ses détails restent au loin" % key)
 		altar.free()
@@ -340,7 +367,17 @@ func _test_panel() -> void:
 	panel._process(PowerPanel.GIFT.come + PowerPanel.GIFT.stay + PowerPanel.GIFT.leave)
 	await _frames(2)
 	_check(_middle_texts(panel).is_empty(), "l'annonce d'un pouvoir reste à l'écran")
+	# En salle, elle peut devancer d'un instant l'état qui la confirme : elle reste quand même.
+	panel.show_state(_me(), "")
+	panel.gain("fire")
+	panel.show_state(_me(), "")
+	panel._process(STEP)
+	_check(not _middle_texts(panel).is_empty(), "pouvoir reçu avant l'état : l'annonce disparaît")
+	panel.show_state(_me({"power": "fire"}), "")
+	panel._process(STEP)
+	_check(not _middle_texts(panel).is_empty(), "pouvoir reçu, puis l'état : l'annonce disparaît")
 	panel.show_state(_me({"alive": false, "power": "fire"}), "fire")
-	_check(not panel.held.visible and not panel.card.visible, "mort : le panneau reste")
+	panel._process(STEP)
+	_check(not panel.held.visible and not panel.card.visible and _middle_texts(panel).is_empty(), "mort : le panneau reste")
 	panel.queue_free()
 	await process_frame

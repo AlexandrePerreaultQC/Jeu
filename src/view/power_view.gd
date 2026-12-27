@@ -18,6 +18,8 @@ const NEAR := 70.0         ## au-delà, ni lueurs, ni silhouettes, ni ailes
 const FIRE_LATE := 0.5     ## la fin d'un vol ne nous a pas été dite : on l'éteint
 const ALOFT := 0.4         ## en l'air quand on est à plus de ça au-dessus du sol (m)
 const FLIGHT_MAX := 4.0    ## secondes : un bond jamais retombé est oublié
+const FALLING := 1.5       ## il tombe quand il descend plus vite que ça (m/s)
+const BROKEN := 0.4        ## il s'est posé quand il ne lui reste que cette part de sa plus grande chute
 const HEART := 0.95        ## la poitrine de qui prie, un genou en terre (m)
 const PRAYER_DRIFT := 0.08 ## écart avec le serveur, en part de prière, avant de s'y recaler
 
@@ -33,7 +35,9 @@ var _altars: Array[AltarView] = []
 var _prayers := {}         ## numéro -> {altar, share} : qui prie, et où il en est
 var _bearers := {}         ## numéro -> BearerView
 var _dashes := {}          ## numéro -> {left, dir, next (m avant la prochaine silhouette), last}
-var _flights := {}         ## numéro -> {key, left, up (il a quitté le sol)} : bonds en cours
+var _flights := {}         ## bonds en cours, numéro -> {key, left, up (il a quitté le sol), high (m, à
+                           ## l'image d'avant), fall (sa plus grande vitesse de chute, m/s)}
+var _stood := Vector3.INF  ## mon dernier appui : en salle, l'annonce de mon bond me trouve déjà en l'air
 var _balls := {}           ## numéro du tir -> {view, left}
 var _fires: Array[FireView] = [] ## vols finis, dont les braises restent
 var _bursts: Array[BurstView] = []
@@ -73,11 +77,15 @@ func _on_dashed(id: int, dir: Vector3) -> void:
 
 func _on_used(id: int, key: String) -> void:
 	var look: Dictionary = Looks.LOOKS.get(key, {})
-	if look.has("start") and not _place(id).is_empty():
-		_burst(look.start, key, _place(id).at)
+	var place := _place(id)
+	if place.is_empty():
+		return
+	var leaps := look.has("lands")
+	if look.has("start"):
+		_burst(look.start, key, _stood if leaps and id == _client.my_id and _stood != Vector3.INF else place.at)
 		_glaze(id, key)
-	if look.has("lands"):
-		_flights[id] = {"key": key, "left": FLIGHT_MAX, "up": false}
+	if leaps:
+		_flights[id] = {"key": key, "left": FLIGHT_MAX, "up": false, "high": place.at.y, "fall": 0.0}
 
 
 func _on_gained(id: int, key: String) -> void:
@@ -187,6 +195,8 @@ func _process(delta: float) -> void:
 	if _client == null or not is_instance_valid(_player) or not _player.is_inside_tree():
 		return
 	_ghosts.advance(delta)
+	if _player.has_method("is_on_floor") and _player.is_on_floor():
+		_stood = _player.get_global_transform_interpolated().origin
 	var here := {}
 	var praying := {} # numéro -> sa part de prière, ou -1 si on ne la connaît pas
 	if _client.me.get("alive", false):
@@ -267,13 +277,18 @@ func _follow_dash(id: int, place: Dictionary, delta: float) -> void:
 		_burst(Looks.LOOKS.dash.stop, "dash", place.at)
 
 
-## Il quitte le sol, puis le retrouve : la poussière de la retombée.
+## Il quitte le sol, puis se pose : la poussière de la retombée. Posé, c'est au ras du sol ou,
+## sur un rempart ou un pont, dès que sa chute s'arrête.
 func _follow_flight(id: int, place: Dictionary, delta: float) -> void:
 	var flight: Dictionary = _flights[id]
 	var at: Vector3 = place.at
 	var aloft := at.y - float(ground.call(at.x, at.z)) > ALOFT
+	var fall: float = (flight.high - at.y) / maxf(delta, 0.001)
+	var stopped: bool = flight.fall > FALLING and fall < flight.fall * BROKEN
+	flight.high = at.y
+	flight.fall = maxf(flight.fall, fall)
 	flight.left -= delta
-	if flight.up and not aloft:
+	if flight.up and (stopped or not aloft):
 		_burst(Looks.LOOKS[flight.key].lands, flight.key, at)
 		_flights.erase(id)
 	elif flight.left <= 0.0:

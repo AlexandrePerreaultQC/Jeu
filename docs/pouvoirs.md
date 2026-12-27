@@ -61,8 +61,9 @@ Rien ici ne change une règle : la vue ne lit que ce que le client sait déjà.
 | couper les autels | réglage de partie « Autels de brume » |
 
 **Ajouter un pouvoir** : une entrée dans `POWERS` (règles), une dans `LOOKS` (apparence), son
-icône dans `icons.gd`, qui sert aussi d'emblème sur l'autel. Un éclat nouveau est une entrée de
-`BURSTS`, faite des pièces de `power_parts.gd`. Tout ce qui est dans ces tables est dessiné une
+icône dans `icons.gd`, qui sert aussi d'emblème sur l'autel, et son bruit dans `EVENTS`
+(`sound_catalog.gd`), à la même clé. Le test « lueurs » dit ce qui manque. Un éclat nouveau est
+une entrée de `BURSTS`, faite des pièces de `power_parts.gd`. Tout ce qui est dans ces tables est dessiné une
 fois derrière l'écran de chargement (`power_samples.gd`), sans rien à ajouter.
 
 Retirer un pouvoir de `POWERS` suffit : son apparence reste utilisable. Un saut qui annonce
@@ -84,4 +85,4 @@ autels, « lueurs » (`tests/power_look_test.gd`) pour l'apparence : chaque rég
 shader, tout effet disparaît après usage, aucun geste ne saute d'une image à l'autre.
 
 Le serveur décide de tout ; il n'accepte la vitesse du Sprint et la hauteur du bond que si le
-pouvoir a été accordé. Protocole réseau 29.
+pouvoir a été accordé. Le numéro du protocole réseau est dans `src/net/net_rules.gd`.
