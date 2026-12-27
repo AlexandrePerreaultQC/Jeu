@@ -27,7 +27,6 @@ const Compass := preload("res://src/ui/compass.gd")
 const Style := preload("res://src/ui/hud_style.gd")
 const Minimap := preload("res://src/ui/minimap.gd")
 const RitualPanel := preload("res://src/ui/ritual_panel.gd")
-const PowerRules := preload("res://src/powers/power_rules.gd")
 const PowerPanel := preload("res://src/ui/power_panel.gd")
 const AltarPlan := preload("res://src/world/altar_plan.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
@@ -273,9 +272,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 			_announce(RITUAL_BROKEN.get(why, "Le rituel est interrompu"), DANGER))
 		client.power_gained.connect(func(id: int, key: String) -> void:
 			if id == client.my_id:
-				var stats: Dictionary = PowerRules.POWERS[key]
-				_announce(Language.t("Pouvoir reçu : %s. %s") % [Language.t(stats.name),
-						Language.t(stats.hint)], stats.color))
+				_powers.gain(key))
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
 		client.crime_seen.connect(_on_crime)
 		client.creature_slain.connect(_on_creature_slain)
@@ -384,8 +381,7 @@ func _build_game() -> void:
 	_wanted_label = _top.wanted
 
 	_powers = PowerPanel.new()
-	_game.add_child(_powers)
-	_anchor(_powers, Vector2(0.5, 0.64), Vector2.ZERO)
+	_full(_powers, _game)
 	_altars = AltarPlan.make(_data)
 	_ritual = RitualPanel.new()
 	_game.add_child(_ritual)
