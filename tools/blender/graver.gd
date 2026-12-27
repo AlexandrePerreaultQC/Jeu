@@ -15,9 +15,10 @@ const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers"]
 ## Familles très détaillées, rangées pour peser le moins possible dans le jeu (le zip Mac est près
-## de la limite de GitHub) : côté réduit de leur image (toujours compressée) et sommets sur 16 bits.
-const HEAVY := {"troll_mousse": 768, "troll_epaves": 768, "troll_clochers": 768,
-		"massue_mousse": 512, "massue_epaves": 512, "massue_clochers": 512}
+## de la limite de GitHub) : maille allégée (_halved), sommets sur 16 bits et côté réduit de leur
+## image (toujours compressée).
+const HEAVY := {"troll_mousse": 512, "troll_epaves": 512, "troll_clochers": 512,
+		"massue_mousse": 320, "massue_epaves": 320, "massue_clochers": 320}
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
 const ZONES := {"tunique": 1, "galon": 2, "braies": 3, "chaperon": 4, "peau": 5, "cheveux": 6, "metal": 7, "lueur": 8,
@@ -59,6 +60,11 @@ const WAIST := {"pieces": ["armure_", "tenue_"], "height": 0.915, "back": 0.25}
 ## Pièces du buste : le motif de la tenue s'y dessine (vert des sommets).
 const PATTERNED := ["buste", "pelerine"]
 const LOD_ANGLES := Vector2(60.0, 25.0) ## réunion et coupure des normales, en degrés
+const HEAVY_ANGLE := 90.0 ## réunion des normales quand on allège une maille très détaillée
+const HEAVY_NORMAL := 1.0 / 32.0 ## pas d'arrondi de ses normales
+const HEAVY_UV := 1.0 / 2048.0 ## et de ses points dans l'image
+## Pièces qui ne servent plus : le troll d'origine, remplacé par les trois trolls.
+const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe"]
 
 
 var _only: PackedStringArray = [] ## vide : tout
@@ -151,6 +157,8 @@ func _dressed(name: String) -> void:
 		for file: String in RESHAPED:
 			wanted[file] = wanted[RESHAPED[file]] if wanted.has(RESHAPED[file]) else [RESHAPED[file]]
 	for file: String in wanted:
+		if file in DROPPED:
+			continue
 		var split: bool = WAIST.pieces.any(func(start: String) -> bool: return file.begins_with(start))
 		var tools: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()] # haut, bas
 		var corners := [0, 0]
@@ -201,10 +209,52 @@ func _factor(keys: Array, y: float) -> Vector2:
 	return Vector2(low[1], low[2])
 
 
+## La première forme allégée que Godot tire d'une maille (la moitié des triangles) devient la maille
+## elle-même ; les sommets qui ne servent plus sont retirés.
+func _halved(arrays: Array) -> Array:
+	var light := ImporterMesh.new()
+	light.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	light.generate_lods(HEAVY_ANGLE, LOD_ANGLES.y, [])
+	if light.get_surface_lod_count(0) == 0:
+		return arrays
+	var from := light.get_surface_arrays(0)
+	var index := PackedInt32Array()
+	var kept := PackedInt32Array() # anciens numéros des sommets gardés, dans l'ordre d'emploi
+	var place := {}
+	for i in light.get_surface_lod_indices(0, 0):
+		if not place.has(i):
+			place[i] = kept.size()
+			kept.append(i)
+		index.append(place[i])
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	for k: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR]:
+		var source: Variant = from[k]
+		var copy: Variant = source.duplicate()
+		copy.resize(kept.size())
+		for j in kept.size():
+			copy[j] = source[kept[j]]
+		out[k] = copy
+	# Valeurs arrondies, invisible à l'œil : le zip les tasse bien mieux.
+	var normals: PackedVector3Array = out[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = out[Mesh.ARRAY_TEX_UV]
+	for j in kept.size():
+		normals[j] = normals[j].snappedf(HEAVY_NORMAL).normalized()
+		uvs[j] = uvs[j].snappedf(HEAVY_UV)
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_TEX_UV] = uvs
+	out[Mesh.ARRAY_INDEX] = index
+	return out
+
+
 func _save(st: SurfaceTool, file: String, corners: int, material: String) -> void:
 	st.index()
+	var arrays := st.commit_to_arrays()
+	if HEAVY.has(material):
+		arrays = _halved(arrays)
+		corners = arrays[Mesh.ARRAY_INDEX].size()
 	var light := ImporterMesh.new()
-	light.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, null, material,
+	light.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, null, material,
 			Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if HEAVY.has(material) else 0)
 	light.generate_lods(LOD_ANGLES.x, LOD_ANGLES.y, [])
 	@warning_ignore("integer_division")

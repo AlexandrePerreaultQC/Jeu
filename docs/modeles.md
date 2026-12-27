@@ -30,7 +30,7 @@ Le troll des cavernes (mousse), le troll des épaves et le troll des clochers so
 2. `python integrer.py <dossier> <mousse|epaves|clochers> <copie du jeu>`
 3. `godot --headless --path . -s tools/blender/graver.gd -- --seulement=troll_<thème>,massue_<thème>`
 
-Dans `boss_view.gd`, chaque troll a son entrée de `SHAPES` (pièces, image, massue, lumières) : la figure `troll` est celui de la mousse, `troll_epaves` et `troll_clochers` les deux autres. Leurs images sont réduites (`HEAVY` dans `graver.gd`) pour que le zip Mac reste sous la limite de GitHub. Ne pas baisser `LIGHT_SHARE` (`opus_lib.py`) : à 0,30, le torse du troll des clochers se troue.
+Dans `boss_view.gd`, chaque troll a son entrée de `SHAPES` (pièces, image, massue, lumières) : la figure `troll` est celui de la mousse, `troll_epaves` et `troll_clochers` les deux autres. Pour que le zip Mac reste sous la limite de GitHub, `graver.gd` allège leurs mailles de moitié et réduit leurs images (`HEAVY`), et ne range plus le troll d'origine de `monstres.py` (`DROPPED`). Ne pas baisser `LIGHT_SHARE` (`opus_lib.py`) : à 0,30, le torse du troll des clochers se troue.
 
 Les outils communs (formes fondues, peinture, cuisson) sont dans `forme.py`. Le château reste construit par `island_view.gd` ; sa pierre taillée est dans `src/world/castle_dress.gd`.
 

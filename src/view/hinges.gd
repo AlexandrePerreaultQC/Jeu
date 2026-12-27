@@ -8,13 +8,11 @@ extends RefCounted
 const Limbs := preload("res://src/view/limbs.gd") # os du haut et pli d'un membre à deux os
 
 ## Où plient les membres ; sole : le dessous du pied ; blend : demi-hauteur du pli (m).
-const STOCK := {"elbow": Vector3(0, -0.36, 0.02), "knee": Vector3(0, -0.33, -0.03),
-		"ankle": Vector3(0, -0.60, 0.01), "sole": Vector3(0, -0.70, 0.0), "blend": 0.07}
-const OPUS := {"elbow": Vector3(0, -0.34, 0.045), "knee": Vector3(0, -0.31, -0.04),
+const TROLL := {"elbow": Vector3(0, -0.34, 0.045), "knee": Vector3(0, -0.31, -0.04),
 		"ankle": Vector3(0, -0.585, 0.03), "sole": Vector3(0, -0.70, 0.0), "blend": 0.065}
 ## Par modèle (début du nom des pièces, clé « model » de BossView.SHAPES). Sans entrée : membres
 ## raides, comme avant.
-const JOINTS := {"troll": STOCK, "troll_mousse": OPUS, "troll_epaves": OPUS, "troll_clochers": OPUS}
+const JOINTS := {"troll_mousse": TROLL, "troll_epaves": TROLL, "troll_clochers": TROLL}
 
 const SOFT: Array[String] = ["cuir_troll", "derme", "metal_derme", "peau"] ## la chair plie en douceur
 const RIGID := 0.2          ## hors chair, un morceau moins haut que ça (m) suit d'un bloc
