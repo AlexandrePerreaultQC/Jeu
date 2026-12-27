@@ -1,14 +1,18 @@
-"""Cheveux, barbes, sourcils et fourrures : des mèches guides peignées sur la peau, fondues en un
-seul volume, puis peintes brin par brin dans le sens de chaque mèche.
+"""Cheveux, barbes, sourcils et fourrures : des mèches guides peignées sur la peau.
 
-Une mèche guide = une ligne, sa grosseur, et la normale de la peau sous elle. La peinture
-retrouve pour chaque point la mèche la plus proche : les brins suivent donc toujours le poil."""
+Une mèche guide = une ligne, sa grosseur, et la normale de la peau sous elle. Elle devient un
+ruban en pointe (ribbons), peint avec une tuile de brins (lock_tile), posé sur un dessous lisse
+(under) dont les brins peints (paint) suivent les mêmes guides : on ne voit jamais la peau entre
+les mèches, et rien ne ressemble à des éclats."""
 import math
 
+import bpy
 import numpy as np
 from scipy.spatial import cKDTree
 
+import kit
 import opus_lib as L
+import opus_peinture as T
 
 F = np.float32
 DOWN = np.array([0.0, -1.0, 0.0])
@@ -48,6 +52,55 @@ class Locks:
         for P, R, N, f in zip(self.lines, self.radii, self.normals, self.flat):
             field.path(P, R, k, len(P), flat=(N[len(P) // 3], f))
         return field
+
+    def ribbons(self, name, mat, rows=6, wide=1.15, bow=0.42, round_=0.62, variants=4, seed=1, lift=0.0014):
+        """Rubans : un par mèche, bombés en travers (bow), normales adoucies par celles de la peau.
+        Tuile : S du pied (0) à la pointe (1), V en travers ; variants dessins au hasard."""
+        rnd = np.random.default_rng(seed)
+        verts, faces, uvs, nors = [], [], [], []
+        base = 0
+        ci, si = math.cos(round_), math.sin(round_)
+        for line, rad, nor in zip(self.lines, self.radii, self.normals):
+            s = L.arc_length(line)
+            if s[-1] < 1e-5:
+                continue
+            t = np.linspace(0, s[-1], rows)
+            P = np.stack([np.interp(t, s, line[:, k]) for k in range(3)], 1)
+            N = L.unit(np.stack([np.interp(t, s, nor[:, k]) for k in range(3)], 1))
+            W = np.interp(t, s, rad)[:, None] * wide
+            way = L.unit(np.gradient(P, axis=0))
+            B = L.unit(np.cross(way, N))
+            N = np.cross(B, way)
+            P = P + N * rnd.uniform(0, lift)
+            grid = np.stack([P - B * W - N * W * bow, P + N * W * 0.10, P + B * W - N * W * bow], 1)
+            nn = np.stack([N * ci - B * si, N, N * ci + B * si], 1)
+            k = int(rnd.integers(0, variants))
+            v = np.array([0.0, 0.5, 1.0]) if rnd.random() < 0.5 else np.array([1.0, 0.5, 0.0])
+            u = np.linspace(0, 1, rows)
+            for i in range(rows - 1):
+                for j in range(2):
+                    q = (i * 3 + j, i * 3 + j + 1, (i + 1) * 3 + j + 1, (i + 1) * 3 + j)
+                    faces.append(tuple(base + a for a in q))
+                    uvs += [(u[a // 3] + T.VARIANT * k, v[a % 3]) for a in q]
+                    nors += [nn[a // 3, a % 3] for a in q]
+            verts.append(grid.reshape(-1, 3))
+            base += rows * 3
+        v = np.concatenate(verts).astype(F)
+        me = bpy.data.meshes.new(name)
+        me.vertices.add(len(v))
+        me.vertices.foreach_set('co', np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1).ravel())
+        f = np.array(faces, np.int32)
+        me.loops.add(f.size)
+        me.loops.foreach_set('vertex_index', f.ravel())
+        me.polygons.add(len(f))
+        me.polygons.foreach_set('loop_start', np.arange(0, f.size, 4, dtype=np.int32))
+        me.uv_layers.new(name='param').uv.foreach_set('vector', np.array(uvs, F).ravel())
+        me.attributes.new('wn', 'FLOAT_VECTOR', 'CORNER').data.foreach_set('vector', np.array(nors, F).ravel())
+        me.update(calc_edges=True)
+        me.materials.append(kit.material(mat))
+        ob = bpy.data.objects.new(name, me)
+        bpy.context.scene.collection.objects.link(ob)
+        return ob
 
     def tree(self):
         """Points échantillonnés le long des mèches, pour la peinture."""
@@ -106,6 +159,69 @@ class Locks:
         groove = L.step(-20, -420, t.C1)
         col = col * (1 - dark * groove)[:, None]
         return col, 0.00045 * a + 0.00030 * b + 0.0004 * c - 0.0009 * groove
+
+
+def lock_tile(root, mid, tip, seed=0, strands=22, grey=None, wave=0.035, contrast=0.5, edge=0.55, gloss=0.16):
+    """Tuile d'une mèche : brins fins, pied sombre, reflet doux au milieu, bords dans l'ombre (la
+    mèche paraît ronde). grey : (couleur, part) de brins blanchis."""
+    root, mid, tip = (np.asarray(k, F) for k in (root, mid, tip))
+
+    def paint(u, v):
+        x = u - 0.5
+        bend = u + wave * np.sin(v * 5.0 + seed * 1.3) * (0.3 + v) + 0.03 * L.gnoise(np.stack([u * 3, v * 2.2, 0 * u + seed], 1).astype(F), seed + 5)
+        gather = 0.5 + (bend - 0.5) * (1 + 0.9 * v)                 # les brins se rejoignent à la pointe
+
+        def streak(count, along, k):
+            return L.gnoise(np.stack([gather * count, v * along, 0 * u + k * 7.3 + seed], 1).astype(F), seed + k)
+        a, b, c = streak(strands * 0.42, 1.0, 0), streak(strands, 1.5, 1), streak(strands * 2.3, 2.6, 2)
+        lum = 0.5 + contrast * (0.42 * a + 0.55 * b + 0.42 * c)
+        col = L.mix(root, mid, np.clip(L.step(0.0, 0.38, v + 0.15 * a) * 0.9 + (lum - 0.5) * 0.6, 0, 1))
+        col = L.mix(col, tip, np.clip(L.step(0.30, 1.0, v + 0.20 * b) * 0.65 + (lum - 0.5) * 0.9, 0, 1) * 0.9)
+        if grey is not None:
+            g = L.step(0.62 - grey[1], 0.90 - grey[1], 0.5 + 0.9 * b + 0.5 * a)
+            col = L.mix(col, np.asarray(grey[0], F), g * 0.9)
+        col = col * np.clip(0.55 + 0.90 * lum, 0.35, 1.35)[:, None]
+        shine = np.exp(-(((v - 0.36 - 0.06 * a) / 0.15) ** 2)) * np.exp(-((x / 0.30) ** 2)) * np.clip(0.5 + 1.2 * b, 0, 1.4)
+        col = L.mix(col, np.minimum(tip * 1.30 + 26, 255), shine * gloss)
+        col = col * (1 - edge * L.step(0.26, 0.50, np.abs(x) - 0.03 * b))[:, None]
+        return np.minimum(col, 255) * (0.62 + 0.38 * L.step(0.0, 0.22, v))[:, None]
+    return paint
+
+
+def lock_swatch(root, mid, tip, seed=0, long=0.075, wide=0.017, variants=5, res=2.2, **more):
+    """L'échantillon partagé par toutes les mèches d'une couleur."""
+    tiles = [lock_tile(root, mid, tip, seed + 11 * k, **more) for k in range(variants)]
+
+    class Mix(T.Swatch):
+        def recipe(self, t):
+            c, h = np.zeros((len(t), 3), F), np.zeros(len(t), F)
+            for k in np.unique(t.K):
+                m = np.nonzero(t.K == k)[0]
+                c[m] = tiles[int(k) % len(tiles)](t.V[m], t.S[m])
+            return c * F(self.shade), h
+    return Mix(None, long, wide, res, unit=True, variants=variants, shade=0.95)
+
+
+def under(field, mask, thick, step=None, sink=0.004, lo=None, hi=None, extra=None):
+    """Le dessous lisse d'une chevelure : la peau gonflée de thick là où mask(points) vaut 1, et
+    enfoncée ailleurs. extra(volume) : ajoute des masses (longue barbe, chignon)."""
+    if step is None:
+        g = field.copy()
+    else:
+        lo = [a[0] for a in field.ax] if lo is None else lo
+        hi = [a[-1] for a in field.ax] if hi is None else hi
+        g = L.Field(*[L.ticks(a, b, step) for a, b in zip(lo, hi)])
+        x, y, z = np.meshgrid(*g.ax, indexing='ij')
+        g.d = field.value(np.stack([x.ravel(), y.ravel(), z.ravel()], 1)).reshape(g.d.shape)
+
+    def grow(P, N):
+        m = np.asarray(mask(P), F)
+        t = np.asarray(thick(P), F) if callable(thick) else F(thick)
+        return m * t - (1 - m) * F(sink)
+    g.push(grow)
+    if extra:
+        extra(g)
+    return g
 
 
 def comb(field, root, way, length, steps=9, lift=(0.004, 0.010, 0.003), gravity=0.25, sway=0.0, rnd=None, curl=0.0, stiff=0.7, free=0.0):

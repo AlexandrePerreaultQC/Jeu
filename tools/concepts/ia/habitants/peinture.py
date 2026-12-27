@@ -9,6 +9,7 @@ import time
 import bpy
 import numpy as np
 from PIL import Image
+from scipy.spatial import cKDTree
 
 import forme
 import kit
@@ -56,6 +57,118 @@ def shift(obs, by):
     return obs
 
 
+def _labels(ob):
+    """Îlot de chaque face : coins qui partagent un sommet et un même point du dépliage."""
+    me = ob.data
+    nl = len(me.loops)
+    uv, vi = np.empty(nl * 2, F), np.empty(nl, np.int32)
+    me.uv_layers['UVMap'].uv.foreach_get('vector', uv)
+    me.loops.foreach_get('vertex_index', vi)
+    uv = uv.reshape(-1, 2)
+    start, total = np.empty(len(me.polygons), np.int32), np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get('loop_start', start)
+    me.polygons.foreach_get('loop_total', total)
+    face = np.repeat(np.arange(len(start)), total)
+    key = np.stack([vi.astype(np.int64), np.round(uv[:, 0] * 20000).astype(np.int64), np.round(uv[:, 1] * 20000).astype(np.int64)], 1)
+    _, node = np.unique(key, axis=0, return_inverse=True)
+    node = node.ravel()
+    lab = np.arange(len(start))
+    while True:
+        low = np.full(node.max() + 1, 1 << 40)
+        np.minimum.at(low, node, lab[face])
+        new = lab.copy()
+        np.minimum.at(new, face, low[node])
+        if np.array_equal(new, lab):
+            return lab, uv, face
+        lab = new
+
+
+def _folded(ob, real, size=2200):
+    """Faces cachées par une autre du même îlot, une fois les îlots écartés les uns des autres."""
+    lab, uv, face = _labels(ob)
+    names, isl = np.unique(lab, return_inverse=True)
+    li = isl[face]
+    lo, hi = np.full((len(names), 2), 1e9), np.full((len(names), 2), -1e9)
+    np.minimum.at(lo, li, uv)
+    np.maximum.at(hi, li, uv)
+    box = hi - lo
+    k = 0.93 / math.sqrt(max((box[:, 0] * box[:, 1]).sum() * 1.9, 1e-9))
+    for _ in range(8):                                      # rangement en étagères
+        w, h = box[:, 0] * k + 0.002, box[:, 1] * k + 0.002
+        at, x, y, tall = np.zeros((len(names), 2)), 0.0, 0.0, 0.0
+        for i in np.argsort(-h):
+            if x + w[i] > 1:
+                x, y, tall = 0.0, y + tall, 0.0
+            at[i] = x, y
+            x, tall = x + w[i], max(tall, h[i])
+        if y + tall <= 1:
+            break
+        k *= 0.88
+    me = ob.data
+    me.uv_layers['UVMap'].uv.foreach_set('vector', ((uv - lo[li]) * k + at[li] + 0.001).astype(F).ravel())
+    under = T._hidden(ob, real, np.ones(len(me.polygons), bool), size)
+    me.uv_layers['UVMap'].uv.foreach_set('vector', uv.ravel())
+    return under
+
+
+def _flat(ob, real, chosen):
+    """Dernier recours : chaque face choisie devient un îlot à elle seule, donc sans chevauchement."""
+    me = ob.data
+    n = len(me.loops)
+    uv = np.empty(n * 2, F)
+    me.uv_layers['UVMap'].uv.foreach_get('vector', uv)
+    uv = uv.reshape(-1, 2)
+    co = real.reshape(-1, 3).astype(float)
+    for j, k in enumerate(np.nonzero(chosen)[0]):
+        p = me.polygons[k]
+        l = list(p.loop_indices)
+        q = co[[me.loops[i].vertex_index for i in l]]
+        x = L.unit(q[1] - q[0])
+        z = L.unit(np.cross(q[1] - q[0], q[-1] - q[0]))
+        y = np.cross(z, x)
+        uv[l] = np.stack([(q - q[0]) @ x + 10.0 + 3.0 * j, (q - q[0]) @ y], 1)
+    me.uv_layers['UVMap'].uv.foreach_set('vector', uv.ravel())
+
+
+def _project(obs, regions, limit):
+    """Aplatit les sculptures comme opus_peinture, sans jamais laisser deux faces l'une sur l'autre."""
+    T._project(obs, regions, limit)
+    for ob in obs:
+        real = np.empty(len(ob.data.vertices) * 3, F)
+        ob.data.vertices.foreach_get('co', real)
+        under = _folded(ob, real)
+        if under.any():
+            _flat(ob, real, under)
+            if under.sum() > 24:
+                print('   %s : %d faces dépliées à part' % (ob.name, under.sum()))
+
+
+def _unwrap(obs, density, regions, limit, quick, margin=0.0011):
+    """Dépliage complet ; quick : rangement rapide, moins serré (brouillons)."""
+    free = [ob for ob in obs if 'param' not in ob.data.uv_layers]
+    for ob in obs:
+        me = ob.data
+        if 'UVMap' not in me.uv_layers:
+            me.uv_layers.new(name='UVMap')
+            if 'param' in me.uv_layers:
+                flat = np.empty(len(me.loops) * 2, F)
+                me.uv_layers['param'].uv.foreach_get('vector', flat)
+                me.uv_layers['UVMap'].uv.foreach_set('vector', flat)
+        me.uv_layers.active = me.uv_layers['UVMap']
+    _project(free, regions, limit)
+    T._islands(obs, density)
+    forme.only(*obs)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.context.scene.tool_settings.use_uv_select_sync = True
+    bpy.ops.uv.select_all(action='SELECT')
+    if quick:
+        bpy.ops.uv.pack_islands(rotate=True, rotate_method='AXIS_ALIGNED', scale=True, margin_method='SCALED', margin=margin * 2, shape_method='AABB')
+    else:
+        bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, margin_method='FRACTION', margin=margin, shape_method='CONCAVE')
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
 def _ao(obs, spots, size, samples, distance):
     """Occlusion : chaque objet à sa place de repos (spots), les groupes écartés entre eux."""
     image = bpy.data.images.new('ao', size, size)
@@ -88,8 +201,52 @@ def _ao(obs, spots, size, samples, distance):
     return a.reshape(size, size, 4)[::-1, :, 0].copy()
 
 
+def _read_ao(occ, index, P, N, iy, ix, step):
+    """L'occlusion, cuite à demi-taille, relue sans passer d'un îlot à l'autre : un point ne prend
+    que des mesures voisines aussi dans l'espace ; un îlot trop petit prend celles d'à côté."""
+    small = len(occ)
+    four = np.stack([index[0::2, 0::2], index[0::2, 1::2], index[1::2, 0::2], index[1::2, 1::2]], -1)
+    rep = four.max(-1)
+    q = P[np.maximum(four, 0)]
+    whole = (four >= 0).all(-1) & (np.linalg.norm(q - q.mean(2, keepdims=True), axis=-1).max(-1) < step * 6)
+    rep = np.where(whole, rep, -1)
+    fy, fx = np.clip((iy + 0.5) / 2 - 0.5, 0, small - 1.001), np.clip((ix + 0.5) / 2 - 0.5, 0, small - 1.001)
+    y0, x0 = fy.astype(int), fx.astype(int)
+    ay, ax = fy - y0, fx - x0
+    total, out = np.zeros(len(P)), np.zeros(len(P))
+    for dy, dx, w in ((0, 0, (1 - ay) * (1 - ax)), (0, 1, (1 - ay) * ax), (1, 0, ay * (1 - ax)), (1, 1, ay * ax)):
+        r = rep[y0 + dy, x0 + dx]
+        ok = r >= 0
+        near = ok & (((P[np.maximum(r, 0)] - P) ** 2).sum(1) < (step * 7) ** 2) & ((N[np.maximum(r, 0)] * N).sum(1) > 0.2)
+        w = (w + 0.02) * near
+        total += w
+        out += w * occ[y0 + dy, x0 + dx]
+    lost = np.nonzero(total < 0.02)[0]
+    out = out / np.maximum(total, 1e-6)
+    if len(lost):
+        yy, xx = np.nonzero(rep >= 0)
+        r = rep[yy, xx]
+        tree = cKDTree(P[r] + N[r] * 0.005)
+        d, i = tree.query(P[lost] + N[lost] * 0.005, k=4, workers=4)
+        w = 1 / (d + 0.0004)
+        out[lost] = (occ[yy, xx][i] * w).sum(1) / w.sum(1)
+    return out.astype(F)
+
+
+def _check(recipes, names):
+    """Essaie chaque recette sur quelques points : une faute se voit tout de suite, pas à la fin."""
+    g = np.random.default_rng(1)
+    n = 12
+    v = lambda *k: g.uniform(-0.05, 0.05, k).astype(F)
+    for name in names:
+        t = T.Texels(P=v(n, 3), N=L.unit(v(n, 3)).astype(F), F=L.unit(v(n, 3)).astype(F), G=v(n), S=v(n), V=v(n), C1=v(n), C2=v(n), O=np.ones(n, F), R=np.full(n, 0.001, F), U=v(n), K=np.zeros(n, np.int8))
+        c, h = recipes[name](t)
+        if np.shape(c) != (n, 3) or np.shape(h) != (n,):
+            raise ValueError('recette %s : formes %s et %s' % (name, np.shape(c), np.shape(h)))
+
+
 def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66, ao_distance=0.13, density=None, regions=None,
-           relief=0.85, shadows=None, rest=None, limit=62, angle=55):
+           relief=0.85, shadows=None, rest=None, limit=62, angle=55, quick=False):
     """pieces : {pièce: [objets]} ; path : sans extension (écrit .png et .glb) ; rest : {pièce:
     (groupe, décalage)} place de repos, pour les ombres ; le reste comme opus_peinture.finish."""
     swatches, shadows, rest = swatches or {}, shadows or {}, rest or {}
@@ -119,8 +276,9 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
             sheets[-1]['res'] = float(s.res)
             x0 += 1.7 + max(s.long + s.over, s.wide)
     solo = [ob for ob in everything if not ob['shared']] + sheets
+    _check(recipes, sorted({sl.material.name for ob in solo for sl in ob.material_slots}))
     fields = {ob.name: L.FIELDS.get(ob.name) for ob in everything}
-    T.unwrap(solo, lambda ob, p: np.full(len(p), ob['res'], F) if 'res' in ob else density(ob, p), regions, limit)
+    _unwrap(solo, lambda ob, p: np.full(len(p), ob['res'], F) if 'res' in ob else density(ob, p), regions, limit, quick)
     for ob in everything:
         if 'twin' in ob:
             source = bpy.data.objects[ob['twin']].data
@@ -148,6 +306,7 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     P, N, Nf = (np.zeros((n, 3), F) for _ in range(3))
     G, C1, C2, Hv = (np.zeros(n, F) for _ in range(4))
     S = np.zeros((n, 2), F)
+    inner = np.zeros(n, F)
     mat, kind = np.full(n, -1, np.int32), np.zeros(n, np.int8)
     names = sorted({s.material.name for ob in solo for s in ob.material_slots})
     share, owner = {}, np.zeros(n, np.int32)
@@ -160,6 +319,9 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
         owner[m] = index
         P[m], N[m], Nf[m], G[m], S[m] = T._corner_data(ob, tl, tv, tri[m] - base, W[m])
         kind[m] = ob.get('variante', 0)
+        if 'dedans' in ob:                                        # l'intérieur d'un ourlet est dans l'ombre
+            lim, sign = ob['dedans']
+            inner[m] = L.step(0.0, 0.004, (S[m, 0] - F(lim)) * F(sign))
         slots = np.empty(count, np.int32)
         ob.data.loop_triangles.foreach_get('material_index', slots)
         mat[m] = np.array([names.index(s.material.name) for s in ob.material_slots], np.int32)[slots[tri[m] - base]]
@@ -179,12 +341,7 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     med = float(np.median(gap[(right >= 0) & (gap > 0)]))
     near = T._neighbours(index, P, max(med * 8, 0.006))
     pitch = T._pitch(P, near)
-    # occlusion cuite à demi-taille : lue en douceur, puis lissée sans passer d'un îlot à l'autre
-    fy, fx = np.clip((iy + 0.5) / 2 - 0.5, 0, small - 1.001), np.clip((ix + 0.5) / 2 - 0.5, 0, small - 1.001)
-    y0, x0_ = fy.astype(int), fx.astype(int)
-    ay, ax_ = (fy - y0).astype(F), (fx - x0_).astype(F)
-    O = (occ[y0, x0_] * (1 - ay) * (1 - ax_) + occ[y0, x0_ + 1] * (1 - ay) * ax_ + occ[y0 + 1, x0_] * ay * (1 - ax_) + occ[y0 + 1, x0_ + 1] * ay * ax_)
-    O = T._blur(O, near, 2)
+    O = _read_ao(occ, index, P, N, iy, ix, med)
     tick('points')
     color, H, bend = np.zeros((n, 3), F), np.zeros(n, F), np.empty((n, 3), F)
     for k, name in enumerate(names):
@@ -213,7 +370,7 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     shade *= 1 + np.where(broad < 0, 0.20, 0.09) * broad
     shade *= 1 + 0.05 * U
     f = 1 - ao * (1 - np.clip(O, 0, 1) ** 1.15)
-    dark = np.maximum(f * shade, 0.13)
+    dark = np.maximum(f * shade, 0.13) * (1 - 0.62 * inner)
     dark = np.where(eyes, 0.42 + 0.58 * f, dark)
     color = np.where(glow[:, None], color, color * dark[:, None] ** bend)
     img = np.zeros((size, size, 3), F)

@@ -23,7 +23,8 @@ BUILD = {
     'sex': 'h',          # h ou f
     'fat': 0.0,          # -1 maigre, +1 ventru
     'muscle': 0.4,
-    'shoulders': 0.0,    # épaules plus larges (mm)
+    'shoulders': 14.0,   # épaules plus larges (mm)
+    'cap': 30.0,         # avancée du vêtement sur l'épaule (mm) : elle couvre la tête de manche
     'hunch': 0.0,        # dos voûté (mm)
     'inset': 0.040,      # rentre le haut du bras vers le buste (m) : l'os, lui, ne bouge pas
     'limb': 1.0,         # grosseur des bras et des jambes
@@ -98,7 +99,7 @@ def torso_table(build):
         x = x * (1 + fat * (0.30 * belly + 0.16 * _bell(y, 860, 130) + 0.10 * _bell(y, 1250, 120)))
         f = f * (1 - 0.13 * lean * _bell(y, 1130, 260))
         x = x * (1 - 0.10 * lean * _bell(y, 1130, 260))
-        x = x + side * b['shoulders'] * _bell(y, 1375, 95)
+        x = x + side * (b['shoulders'] * _bell(y, 1375, 95) + b['cap'] * _bell(y, 1392, 36))
         f = f + (0.35 * b['shoulders'] + 9 * (b['muscle'] - 0.4)) * front * _bell(y, 1290, 80)
         hump = b['hunch'] * _bell(y, 1380, 130)
         f = f - np.where(f < 0, hump, hump * 0.45)

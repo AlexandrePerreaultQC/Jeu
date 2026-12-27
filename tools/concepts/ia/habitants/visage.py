@@ -114,7 +114,7 @@ def _table(face):
 class Head:
     """Une tête : son volume (field), son repère (at, pts) et ses repères anatomiques."""
 
-    def __init__(self, face=None, eye_y=1.662, eye_z=0.012, scale=1.08, step=0.0014, pitch=0.0):
+    def __init__(self, face=None, eye_y=1.662, eye_z=0.012, scale=1.08, step=0.0014, pitch=0.0, chest=None):
         self.face = dict(FACE)
         for key, value in (face or {}).items():
             if key not in FACE:
@@ -128,13 +128,15 @@ class Head:
         g = self.face['eye_gap'] / 1000.0
         far = -(self.face['long'] - 1) * 0.07
         self.field = L.Field(
-            s * axis((-0.122, -0.092, big), (-0.092, -g - 0.019, t), (-g - 0.019, -g + 0.018, eye), (-g + 0.018, g - 0.018, t), (g - 0.018, g + 0.019, eye), (g + 0.019, 0.092, t), (0.092, 0.122, big)),
-            o[1] + s * axis((-0.225, -0.125 + far, big), (-0.125 + far, -0.080 + far, t), (-0.080 + far, -0.062 + far, eye), (-0.062 + far, -0.014, t), (-0.014, 0.014, eye), (0.014, 0.068, t), (0.068, 0.128, big)),
+            s * axis((-0.150, -0.122, big * 2), (-0.122, -0.092, big), (-0.092, -g - 0.019, t), (-g - 0.019, -g + 0.018, eye), (-g + 0.018, g - 0.018, t), (g - 0.018, g + 0.019, eye), (g + 0.019, 0.092, t), (0.092, 0.122, big), (0.122, 0.150, big * 2)),
+            o[1] + s * axis((-0.290, -0.225, big * 2), (-0.225, -0.125 + far, big), (-0.125 + far, -0.080 + far, t), (-0.080 + far, -0.062 + far, eye), (-0.062 + far, -0.014, t), (-0.014, 0.014, eye), (0.014, 0.068, t), (0.068, 0.128, big)),
             o[2] + s * axis((-0.142, -0.100, t), (-0.100, -0.072, eye), (-0.072, 0.036, t), (0.036, 0.116, big)))
         self.hd = Local(self.field, o, pitch, s)
         self.eyes = []
         self._base()
         self._features()
+        if chest is not None:
+            self._chest(chest)
 
     # repère
 
@@ -201,6 +203,25 @@ class Head:
                 d = np.maximum(d, np.sqrt(rho * rho + (y[j] - ys[-1]) ** 2))
             f.d[:, j, :] = d * s
         self.ell((0, 60, -5), (65 * self.face['wide'], 58.5, 80), 14, both=False)   # calotte ronde
+
+    def _chest(self, table):
+        """Le haut du buste (table de anatomie.torso_table), fondu au bas du cou."""
+        f = self.field
+        ys, ang, tab = table
+        ny = int(np.searchsorted(f.ax[1], 1.50))
+        X, Y, Z = f.ax[0][:, None, None], f.ax[1][None, :ny, None], f.ax[2][None, None, :]
+        rho = np.hypot(X, Z)
+        a = np.arctan2(np.abs(X), -Z)
+        fa = np.interp(a.ravel(), ang, np.arange(len(ang))).reshape(a.shape)
+        fy = np.interp(f.ax[1][:ny], ys, np.arange(len(ys)))
+        out = np.empty((len(f.ax[0]), ny, len(f.ax[2])), F)
+        for j in range(ny):
+            i = min(int(fy[j]), len(ys) - 2)
+            row = tab[i] * (1 - fy[j] + i) + tab[i + 1] * (fy[j] - i)
+            r = np.interp(fa[:, 0, :].ravel(), np.arange(len(ang)), row).reshape(fa[:, 0, :].shape)
+            out[:, j, :] = (rho[:, 0, :] - r) * 0.8
+        slope = f.ax[1][None, :ny, None] - F(1.452) - 0.10 * Z          # s'arrête au bas du cou
+        f.blend((slice(None), slice(0, ny), slice(None)), np.maximum(out, slope * F(0.9)), 0.034)
 
     def _features(self):
         p = self.face
@@ -379,7 +400,7 @@ class Head:
             q = np.clip((age - 0.25) * 1.5, 0.15, 1.1)
             for j, (y, w) in enumerate(((37, 34), (47, 40), (57, 38), (66, 28))[:2 + int(age > 0.45) + int(age > 0.7)]):
                 pts = [(x, y + 1.6 * math.sin(x * 0.10 + j * 1.9) - 0.0018 * x * x, 94 - 0.012 * x * x) for x in np.linspace(-w, w, 9)]
-                self.stroke(pts, 3.6, 1.15 * q, 0.6 * q, 0.5, 30, 0.5, 40 + j, both=False)
+                self.stroke(pts, 3.6, 0.90 * q, 0.45 * q, 0.5, 30, 0.5, 40 + j, both=False)
         if fr or age > 0.4:
             q = max(fr, (age - 0.4))
             self.stroke([(6.0, 9, 96), (7.5, 19, 98), (6.6, 28, 97)], 3.0, 1.7 * q, 0.7 * q, 0.5, wobble=0.3)

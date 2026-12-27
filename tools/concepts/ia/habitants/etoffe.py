@@ -300,17 +300,53 @@ class Etoffe:
             t = t[:, :1] + (t - t[:, :1] + self.wide / 2) % self.wide - self.wide / 2
         return (s * w).sum(1), (t * w).sum(1)
 
+    def spot(self, y, angle=0.0, center=(0.0, 0.0)):
+        """(S, V) du point de l'étoffe à la hauteur y, vu sous cet angle (0 : devant, + : côté +x)."""
+        P = self.P.reshape(-1, 3)
+        a = np.arctan2(P[:, 0] - center[0], -(P[:, 2] - center[1]))
+        d = np.abs((a - angle + math.pi) % math.tau - math.pi) * 0.15 + np.abs(P[:, 1] - y)
+        i = int(np.argmin(d))
+        m = self.P.shape[1]
+        return float(self.S.reshape(-1)[i]), float(self.V[i % m])
+
+    def frayed(self, amount=0.03, seed=1, freq=9.0, zig=0.5):
+        """Le même vêtement au bas déchiré : chaque colonne s'arrête plus ou moins haut (m)."""
+        rnd = np.random.default_rng(seed)
+        n, m = self.P.shape[:2]
+        a = np.arange(m) / m * math.tau
+        w = 0.5 + 0.5 * np.array([L.gnoise(np.array([[math.cos(x) * freq / 6, math.sin(x) * freq / 6, seed * 3.1]], F), seed)[0] for x in a]) * 1.6
+        w = np.clip(w * (1 - zig) + zig * rnd.random(m), 0, 1) * amount
+        up = np.cumsum(np.linalg.norm(np.diff(self.P[::-1], axis=0), axis=2), 0)[::-1]      # longueur qui reste
+        up = np.concatenate([up, np.zeros((1, m))])
+        out = Etoffe.__new__(Etoffe)
+        P, S = self.P.copy(), self.S.copy()
+        reach = amount * 2.2
+        for k in range(m):
+            t = up[:, k]                                       # distance au bord, décroissante
+            new = np.where(t < reach, w[k] + t * (reach - w[k]) / reach, t)
+            for c in range(3):
+                P[:, k, c] = np.interp(new, t[::-1], self.P[::-1, k, c])
+            S[:, k] = np.interp(new, t[::-1], self.S[::-1, k])
+        out.__init__(P, S, self.V, self.wide, self.closed, self.flip)
+        for name in ('ys', 'row', 'axis', 'angles'):
+            if hasattr(self, name):
+                setattr(out, name, getattr(self, name))
+        return out
+
     # pièces du jeu
 
-    def object(self, name, mat, tris, rows=None, cols=None, top=None, bottom=None, hem=0.0, back=0.0, lining=None, weight=None, extra=None):
-        """Maille allégée d'une partie de l'étoffe. rows, cols : tranches (début, fin compris) ;
-        top, bottom : (centre, part) d'une calotte qui referme le tube vers une articulation ;
-        hem : retour d'ourlet vers l'intérieur (m) ; back : épaisseur d'une nappe vue des deux
-        côtés, dont l'envers prend la matière lining. Rend une liste d'objets."""
+    def _part(self, rows, cols):
         n, m = self.P.shape[:2]
         r0, r1 = (0, n - 1) if rows is None else (max(rows[0], 0), min(rows[1], n - 1))
         c0, c1 = (0, m - 1) if cols is None else cols
-        closed = self.closed and cols is None
+        return r0, r1, c0, c1, self.closed and cols is None
+
+    def object(self, name, mat, tris, rows=None, cols=None, top=None, bottom=None, back=0.0, lining=None, weight=None, edge=0.12):
+        """Maille allégée d'une partie de l'étoffe. rows, cols : tranches (début, fin compris) ;
+        top, bottom : (centre, part) d'une calotte qui referme le tube vers une articulation ;
+        back : épaisseur d'une nappe vue des deux côtés, dont l'envers prend la matière lining ;
+        edge : finesse gardée aux bords (petit = plus fin). Rend une liste d'objets."""
+        r0, r1, c0, c1, closed = self._part(rows, cols)
         P = self.P[r0:r1 + 1, c0:c1 + 1]
         S = self.S[r0:r1 + 1, c0:c1 + 1]
         add_top, add_low = [], []
@@ -325,17 +361,11 @@ class Etoffe:
             size = np.linalg.norm(flat, axis=1, keepdims=True)
             for t in np.linspace(0, part * math.pi / 2, 7)[1:]:
                 out.append((c + along * math.cos(t) + flat * math.cos(t) + axis * size * math.sin(t), sr + sign * size[:, 0] * t))
-        body = [q for q, _ in add_top[::-1]] + list(P) + [q for q, _ in add_low]
-        coords = [q for _, q in add_top[::-1]] + list(S) + [q for _, q in add_low]
-        if hem and bottom is None:                          # ourlet replié : le bas a une épaisseur
-            nor = self.N[r1, c0:c1 + 1]
-            up = L.unit(P[-4] - P[-1])
-            body += [P[-1] - nor * 0.004, P[-1] - nor * 0.0055 + up * hem]
-            coords += [S[-1] + 0.004, S[-1] + 0.004 + hem]
-        G, SS = np.array(body), np.array(coords)
+        G = np.array([q for q, _ in add_top[::-1]] + list(P) + [q for q, _ in add_low])
+        SS = np.array([q for _, q in add_top[::-1]] + list(S) + [q for _, q in add_low])
         rows_, cols_ = G.shape[:2]
         faces = grid_faces(rows_, cols_, closed)
-        if not self.flip:
+        if self.flip:
             faces = faces[:, ::-1]
         me_v = G.reshape(-1, 3)
         ob = _object(name, me_v, faces)
@@ -346,15 +376,18 @@ class Etoffe:
             forme.only(ob)
             mod = ob.modifiers.new('m', 'DECIMATE')
             mod.ratio = ratio
-            if weight is not None:
-                grp = ob.vertex_groups.new(name='poids')
-                w = np.round(np.clip(weight(me_v), 0.02, 1.0), 2)
-                for value in np.unique(w):
-                    grp.add(np.nonzero(w == value)[0].tolist(), float(value), 'REPLACE')
-                mod.vertex_group, mod.vertex_group_factor = 'poids', 0.003
+            w = np.ones((rows_, cols_)) if weight is None else np.clip(weight(me_v), 0.02, 1.0).reshape(rows_, cols_)
+            w[len(add_top)] = np.minimum(w[len(add_top)], edge)
+            w[rows_ - 1 - len(add_low)] = np.minimum(w[rows_ - 1 - len(add_low)], edge)
+            if not closed:
+                w[:, 0], w[:, -1] = np.minimum(w[:, 0], edge), np.minimum(w[:, -1], edge)
+            w = np.round(w.ravel(), 2)
+            grp = ob.vertex_groups.new(name='poids')
+            for value in np.unique(w):
+                grp.add(np.nonzero(w == value)[0].tolist(), float(value), 'REPLACE')
+            mod.vertex_group, mod.vertex_group_factor = 'poids', 0.003
             bpy.ops.object.modifier_apply(modifier='m')
             ob.vertex_groups.clear()
-        # coordonnées de tissu : sur la grille allongée des calottes et de l'ourlet
         V = np.append(self.V, self.wide)[c0:c1 + 1] if not closed else self.V
         _param(ob, G, SS, V, self.wide if closed else None, ref_tree)
         L.own_normals(ob, _Grid(G, self.flip, closed))
@@ -363,6 +396,63 @@ class Etoffe:
         if back:
             out.append(_lining(ob, lining or mat, back, self))
         return out
+
+    def turned(self):
+        """La même étoffe, rangées et colonnes échangées : hem() borde alors ses côtés."""
+        out = Etoffe.__new__(Etoffe)
+        out.P, out.N, out.S = self.P.transpose(1, 0, 2), self.N.transpose(1, 0, 2), np.repeat(np.asarray(self.V)[:, None], len(self.P), 1)
+        out.V, out.wide, out.closed, out.flip = self.S[:, 0], float(self.S[-1, 0]), False, not self.flip
+        out.source = self
+        return out
+
+    def plug(self, name, mat, drop=0.045, center=None, row=2, step=2, off=0.006):
+        """Fond sombre d'une encolure ou d'une manche : on ne voit jamais au travers du vêtement."""
+        P = (self.P[row] - self.N[row] * off)[::step]
+        c = P.mean(0) - np.array([0, drop, 0]) if center is None else np.asarray(center, float)
+        mid = P * 0.45 + c * 0.55 - np.array([0, drop * 0.35, 0])
+        n = len(P)
+        bag = L.Kitbag()
+        bag.grid(mat, np.stack([P, mid, np.tile(c, (n, 1))]), np.array([0, 0.03, 0.06]), np.linspace(0, 0.3, n + 1), closed=True)
+        return bag.objects(name, 60, fix=False)
+
+    def hem(self, name, mat, edge='low', width=0.016, back=0.030, out=0.0012, thick=0.0045, step=2, rows=None, cols=None):
+        """Ourlet : une bande cousue sur le bord, qui tourne vers l'intérieur. edge : low ou high
+        (col, taille). La peinture assombrit ce qui est tourné vers le corps."""
+        r0, r1, c0, c1, closed = self._part(rows, cols)
+        sign = 1 if edge == 'low' else -1
+        end = r1 if edge == 'low' else r0
+        rise = np.linalg.norm(np.diff(self.P[r0:r1 + 1], axis=0), axis=2).mean()
+        k = max(int(round(width / rise)), 1)
+        deep = max(int(round(back / rise)), 1)
+        i0 = int(np.clip(end - sign * k, r0, r1))
+        i1 = int(np.clip(end - sign * deep, r0, r1))
+        mid = int(round((i0 + end) / 2))
+        take = np.arange(c0, c1 + 1, step)
+        if not closed and take[-1] != c1:
+            take = np.append(take, c1)
+        G, S = [], []
+        way = L.unit(self.P[end] - self.P[int(np.clip(end - sign * 3, r0, r1))])
+        for r, off, more in ((i0, 0.0, 0), (i0, out, 0), (mid, out + 0.0004, 0), (end, out, 0), (end, -thick * 0.5, 0.0016), (end, -thick, 0), (i1, -thick, 0)):
+            G.append((self.P[r] + self.N[r] * off + way * more)[take])
+            S.append(self.S[r][take])
+        G, S = np.array(G), np.array(S)
+        length = np.concatenate([np.zeros((1, G.shape[1])), np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=2), 0)])
+        S = S[:1] + sign * length
+        if edge != 'low':
+            G, S = G[::-1], S[::-1]
+        faces = grid_faces(*G.shape[:2], closed)
+        if self.flip:
+            faces = faces[:, ::-1]
+        ob = _object(name, G.reshape(-1, 3), faces)
+        ob.data.materials.append(kit.material(mat))
+        full = np.append(self.V, self.wide) if not closed else self.V
+        _param(ob, G, S, full[take], self.wide if closed else None, cKDTree(G.reshape(-1, 3)))
+        L.own_normals(ob, _Grid(G, self.flip, closed))
+        L.FIELDS[ob.name] = getattr(self, 'source', self)
+        # au-delà de cette coordonnée, l'étoffe est tournée vers le corps
+        lim = float(np.median(S[4 if edge == 'low' else 2]))
+        ob['dedans'] = [lim, float(sign)]
+        return [ob]
 
 
 class _Grid:
@@ -475,33 +565,73 @@ class _Reverse:
 
 # --- Coupes ---------------------------------------------------------------------
 
-def around_torso(table, ys, m=136, lift=0.008, ease=0.10, stretch=1.03, flare=None, belt=None, tight=None):
+def _soft(a, b, x):
+    k = np.clip((x - a) / (b - a), 0, 1)
+    return k * k * (3 - 2 * k)
+
+
+def neckline(front=-0.030, back=0.012, side=0.0, sharp=2.0, point=0.0):
+    """Encolure : écart de hauteur (m) devant, derrière et sur les épaules ; sharp : plus grand,
+    plus étroite ; point : fente devant (m)."""
+    def drop(a):
+        c = np.cos(a)
+        d = side + (front - side) * np.clip(c, 0, 1) ** sharp + (back - side) * np.clip(-c, 0, 1) ** sharp
+        return d - point * np.exp(-((np.minimum(a, math.tau - a) / 0.16) ** 2))
+    return drop
+
+
+def around_torso(table, ys, m=136, lift=0.008, ease=0.10, stretch=1.03, flare=None, belt=None, tight=None, neck=None, neck_to=1.33, span=None):
     """Tube autour du buste (table de anatomie.torso_table). ys : hauteurs des rangées, de haut en
     bas ; ease : tissu en trop, en part du tour ; flare(y) : évasement (m) sous la taille ;
-    belt : (y, demi-hauteur) serré à la taille ; tight(y) : aisance selon la hauteur.
-    Rend (départ, coupe, épingles)."""
+    belt : (y, demi-hauteur) serré à la taille ; tight(y) : aisance selon la hauteur ;
+    neck : encolure (neckline), qui s'efface à la hauteur neck_to ; span : (début, fin) en radians
+    pour une nappe ouverte (gilet, tablier, cape). Rend (départ, coupe, épingles)."""
     tys, ang, tab = table
-    a = np.arange(m) / m * math.tau
-    fold = np.where(a <= math.pi, a, math.tau - a)
+    a = np.arange(m) / m * math.tau if span is None else np.linspace(span[0], span[1], m)
+    fold = np.abs((a + math.pi) % math.tau - math.pi)
+    fi = np.interp(fold, ang, np.arange(len(ang)))
+    f0 = np.minimum(fi.astype(int), len(ang) - 2)
+    fw = fi - f0
+    way = np.stack([np.sin(a), 0 * a, -np.cos(a)], 1)
+    dip = neck(a) if neck is not None else 0 * a
     P, R, W = [], [], []
     ys = np.asarray(ys, float)
     # la coupe s'allonge un peu : l'étoffe blouse au-dessus de la ceinture
     drop = np.concatenate([[0], np.cumsum(-np.diff(ys) * stretch)])
     for i, y in enumerate(ys):
-        row = np.array([np.interp(y, tys, tab[:, j]) for j in range(tab.shape[1])])
-        r = np.interp(fold, ang, row) + lift
+        yy = y + dip * _soft(neck_to, ys[0], y)
+        yi = np.interp(yy, tys, np.arange(len(tys)))
+        y0 = np.minimum(yi.astype(int), len(tys) - 2)
+        yw = yi - y0
+        r = (tab[y0, f0] * (1 - fw) + tab[y0, f0 + 1] * fw) * (1 - yw) + (tab[y0 + 1, f0] * (1 - fw) + tab[y0 + 1, f0 + 1] * fw) * yw + lift
         e = ease if tight is None else tight(y)
         fl = flare(y) if flare else 0.0
-        way = np.stack([np.sin(a), 0 * a, -np.cos(a)], 1)
         cinch = 0.0
         if belt is not None:
             cinch = float(np.clip(1 - (abs(y - belt[0]) - belt[1]) / 0.05, 0, 1))
         wide = r * (1 + e * (1 - cinch) * 0.6) + fl
-        P.append(way * wide[:, None] + np.array([0, y, 0]))
+        P.append(way * wide[:, None] + np.stack([0 * a, yy, 0 * a], 1))
         cut = r * (1 + e) + fl * 1.10
-        R.append(way * cut[:, None] + np.array([0, ys[0] - drop[i], 0]))
+        R.append(way * cut[:, None] + np.stack([0 * a, ys[0] - drop[i] + (yy - y), 0 * a], 1))
         W.append(np.full(m, 1.0 if belt is not None and abs(y - belt[0]) <= belt[1] else 0.0))
     return np.array(P), np.array(R), np.array(W)
+
+
+def _tube(C, T, N, r, stretch, ease, m):
+    """Anneaux de centre C, le long de T, à partir de N (devant), et leur coupe : un tube droit dont
+    chaque colonne garde sa vraie longueur (une tête de manche est plus longue dehors)."""
+    a = np.arange(m) / m * math.tau
+    # angle 0 : devant (-z) ; croît vers +x quand le membre descend, comme le buste
+    ring = np.cos(a)[None, :, None] * N[:, None] + np.sin(a)[None, :, None] * np.cross(T, N)[:, None]
+    P = C[:, None] + ring * r[:, None, None]
+    seg = np.linalg.norm(np.diff(P, axis=0), axis=2)
+    seg = np.maximum(seg, 0.35 * seg.mean(1, keepdims=True))
+    k = np.asarray(stretch, float)
+    k = np.interp(np.linspace(0, 1, len(seg)), np.linspace(0, 1, len(k)), k)[:, None] if k.ndim else k
+    down = np.concatenate([np.zeros((1, m)), np.cumsum(seg * k, 0)])
+    flat = np.cos(a)[:, None] * np.array([0, 0, -1.0]) + np.sin(a)[:, None] * np.array([1.0, 0, 0])
+    R = flat[None] * (r * (1 + ease))[:, None, None] - down[..., None] * np.array([0, 1.0, 0])
+    return P, R
 
 
 def around_limb(points, radii, m=56, step=STEP, ease=0.12, stretch=1.10):
@@ -514,46 +644,82 @@ def around_limb(points, radii, m=56, step=STEP, ease=0.12, stretch=1.10):
     C = np.stack([np.interp(t, s, axis[:, k]) for k in range(3)], 1)
     r = np.interp(t / s[-1], np.linspace(0, 1, len(radii)), radii)
     T, N, B = L.frames(C, np.array([0.0, 0.0, -1.0]))
-    a = np.arange(m) / m * math.tau
-    # angle 0 : devant (-z) ; croît vers +x, comme le buste
-    ring = np.cos(a)[None, :, None] * N[:, None] - np.sin(a)[None, :, None] * B[:, None]
-    P = C[:, None] + ring * r[:, None, None]
-    down = t * stretch
-    straight = np.stack([0 * t, -down, 0 * t], 1)
-    flat = np.cos(a)[:, None] * np.array([0, 0, -1.0]) + np.sin(a)[:, None] * np.array([1.0, 0, 0])
-    R = straight[:, None] + flat[None] * (r * (1 + ease))[:, None, None]
-    return P, R
+    return _tube(C, T, N, r, stretch, ease, m)
+
+
+def around_arm(radii, to=-0.462, m=56, step=STEP, ease=0.14, stretch=1.14, armpit=(-0.112, -0.096), head=0.068, elbow=-0.265, lean=0.12):
+    """Manche montée : une tête de manche en éventail autour de l'aisselle (armpit, repère de
+    l'épaule), puis le bras. radii : du haut du bras à to. Rend (départ, coupe, axe)."""
+    A = np.array([armpit[0], armpit[1], 0.0])
+    end = math.pi / 2 - lean
+    turn = np.linspace(0.0, end, max(int(round(head * 2 * end / step * 0.8)), 6))
+    C = [A + head * np.array([math.sin(f), math.cos(f), 0]) for f in turn]
+    T = [np.array([math.cos(f), -math.sin(f), 0]) for f in turn]
+    low = L.spline([C[-1], C[-1] + T[-1] * 0.05, (-0.004, elbow, 0.004), (0, -0.36, -0.008), (0, -0.462, -0.023)], 90)
+    low = low[low[:, 1] >= to - 1e-6]
+    s = L.arc_length(low)
+    n = max(int(round(s[-1] / step)), 6)
+    q = np.linspace(0, s[-1], n + 1)[1:]
+    more = np.stack([np.interp(q, s, low[:, k]) for k in range(3)], 1)
+    C = np.concatenate([np.array(C), more])
+    T = L.unit(np.gradient(C, axis=0))
+    T[:len(turn)] = [np.array([math.cos(f), -math.sin(f), 0]) for f in turn]
+    N = np.tile(np.array([0.0, 0, -1.0]), (len(C), 1))
+    N = L.unit(N - (N * T).sum(1, keepdims=True) * T)
+    along = np.concatenate([np.zeros(len(turn)), q / q[-1]])
+    r = np.interp(along, np.linspace(0, 1, len(radii)), radii)
+    r[:len(turn)] = np.linspace(head * 0.98, r[len(turn)], len(turn))
+    k = np.concatenate([np.full(len(turn) - 1, 1.02), np.full(len(q), stretch)])
+    P, R = _tube(C, T, N, r, k, ease, m)
+    return P, R, C
 
 
 def torso_garment(build_table, body, top, hem, belt=None, m=136, lift=0.008, ease=0.10, stretch=1.03, flare=None, fabric='laine',
-                  frames=45, hold=0.012, tight=None, seed=1, extra=(), step=STEP, **more):
+                  frames=45, hold=0.012, tight=None, seed=1, extra=(), step=STEP, neck=None, neck_to=1.33, soften=2, arms=1.312, span=None, pins=None, **more):
     """Tunique, robe ou gilet fermé : tube du col (top) à l'ourlet (hem), serré à belt.
     Rend l'Etoffe ; .row(y) donne la rangée la plus proche d'une hauteur au départ."""
     # rangées serrées sur les épaules, où l'étoffe est presque couchée
     fine = np.arange(top, max(hem, 1.36), -step * 0.55) if top > 1.40 else np.array([top])
     rest_ = np.arange(fine[-1] - step, hem - 1e-6, -step)
     ys = np.concatenate([fine, rest_]) if len(rest_) else fine
-    P0, R, W = around_torso(build_table, ys, m, lift, ease, stretch, flare, belt, tight)
+    closed = span is None
+    P0, R, W = around_torso(build_table, ys, m, lift, ease, stretch, flare, belt, tight, neck, neck_to, span)
     W[ys > top - hold] = 1.0
-    P = simulate(P0, R, W, None, [body, *extra], True, frames, fabric, seed=seed, **more)
-    S, V, wide = lengths(R)
-    out = Etoffe(P, S, V, wide)
+    a = np.arange(m) / m * math.tau if closed else np.linspace(span[0], span[1], m)
+    if arms:                                  # l'emmanchure est cousue sous le bras
+        side = np.abs(np.abs(np.sin(a)) - 1) < 0.16
+        W[np.ix_(np.abs(ys - arms) < 0.012, side)] = 1.0
+    if pins is not None:                      # épingles en plus : pins(y, angle) de 0 à 1
+        W = np.maximum(W, np.clip(pins(ys[:, None], a[None, :]) * np.ones_like(W), 0, 1))
+    P = simulate(P0, R, W, None, [body, *extra], closed, frames, fabric, seed=seed, **more)
+    S, V, wide = lengths(R, closed)
+    out = Etoffe(relax(P, soften, closed) if soften else P, S, V, wide, closed)
+    out.angles = a
     out.ys = ys
     out.row = lambda y: int(np.argmin(np.abs(ys - y)))
     return out
 
 
-def limb_garment(points, radii, body, m=56, ease=0.12, stretch=1.10, hold=(2, 2), fabric='laine', frames=45, seed=1, slide=0.5, extra=(), **more):
-    """Manche ou jambe de pantalon : tube tenu en haut et au poignet (ou à la cheville)."""
-    P0, R = around_limb(points, radii, m, ease=ease, stretch=stretch)
-    n = len(P0)
+def _fallen(P0, R, body, hold, fabric, frames, slide, seed, extra, soften, axis, **more):
     W = np.zeros(P0.shape[:2])
     W[:hold[0]] = 1.0
     if hold[1]:
         W[-hold[1]:] = 1.0
     P = simulate(P0, R, W, None, [body, *extra], True, frames, fabric, gravity=slide, seed=seed, **more)
     S, V, wide = lengths(R)
-    out = Etoffe(P, S, V, wide)
-    out.axis = P0.mean(1)
+    out = Etoffe(relax(P, soften) if soften else P, S, V, wide)
+    out.axis = axis
     out.row = lambda y: int(np.argmin(np.abs(out.axis[:, 1] - y)))
     return out
+
+
+def limb_garment(points, radii, body, m=56, ease=0.12, stretch=1.10, hold=(2, 2), fabric='laine', frames=45, seed=1, slide=0.5, extra=(), soften=1, **more):
+    """Jambe de pantalon, ou tout tube tenu en haut et en bas, le long d'un axe."""
+    P0, R = around_limb(points, radii, m, ease=ease, stretch=stretch)
+    return _fallen(P0, R, body, hold, fabric, frames, slide, seed, extra, soften, P0.mean(1), **more)
+
+
+def sleeve(radii, body, to=-0.462, m=56, ease=0.14, stretch=1.14, hold=(3, 2), fabric='laine', frames=45, seed=1, slide=0.5, extra=(), soften=1, armpit=(-0.112, -0.096), head=0.068, **more):
+    """Manche montée sur l'épaule, dans le repère de l'épaule."""
+    P0, R, axis = around_arm(radii, to, m, ease=ease, stretch=stretch, armpit=armpit, head=head)
+    return _fallen(P0, R, body, hold, fabric, frames, slide, seed, extra, soften, axis, **more)
