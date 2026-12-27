@@ -129,6 +129,7 @@ Coupées, raccordées en boucle, égalisées et converties en Ogg Vorbis.
 | Medieval: The Bard's Tale (RandomMind) | https://opengameart.org/content/medieval-the-bards-tale | `Loop_The_Bards_Tale.wav` | `lute_bard.ogg` |
 | Medieval: Rejoicing (RandomMind) | https://opengameart.org/content/medieval-rejoicing | `Loop_Rejoicing.wav` | `lute_rejoicing.ogg` |
 | Medieval: King's Feast (RandomMind) | https://opengameart.org/content/medieval-kings-feast | `Loop_Kings_Feast_0.wav` | `lute_feast.ogg` |
+
 Les six musiques de boss ci-dessous : CC0 1.0, relevée sur chaque page le 2026-12-27.
 
 | Titre (auteur) | Page | Fichier d'origine | Dans le jeu |
