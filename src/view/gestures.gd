@@ -70,13 +70,13 @@ const CARRY := {
 			"run": [Vector3(0.42, 0.98, -0.10), Vector3(0.25, -0.40, -0.88)],
 			"ready": [Vector3(0.40, 1.02, -0.20), Vector3(0.20, 0.20, -0.95)], "swing": 0.5,
 			"guard": [Vector3(0.22, 1.26, -0.40), Vector3(-0.70, 0.66, -0.26), 0.0]},
-	# Arc : tenu par la poignée au bout du bras, couché le long du corps, la branche du haut
-	# devant, le bois contre l'avant-bras et la corde dessous : le bras ne passe jamais entre
-	# les deux. Direction : celle de la flèche ; up : la branche du haut. En garde, il se dresse.
-	"bow": {"rest": [Vector3(0.43, 0.96, -0.10), Vector3(-0.22, 0.86, 0.45)],
-			"run": [Vector3(0.43, 1.02, -0.06), Vector3(-0.25, 0.90, 0.36)],
-			"ready": [Vector3(0.36, 1.08, -0.26), Vector3(-0.25, -0.15, -0.95)], "swing": 0.45,
-			"up": Vector3(0.12, 0.45, -0.89), "crouch_up": Vector3(0.30, 0.16, -0.94)},
+	# Arc au repos : le coude plié, le bois couché le long de l'avant-bras et la corde dessous,
+	# sous le bras. Direction : celle de la flèche ; up : la branche du haut, vers l'arrière.
+	# En garde, il se dresse.
+	"bow": {"rest": [Vector3(0.36, 1.08, -0.30), Vector3(0.12, 0.97, 0.10)],
+			"run": [Vector3(0.37, 1.12, -0.27), Vector3(0.12, 0.97, 0.16)],
+			"ready": [Vector3(0.36, 1.08, -0.26), Vector3(-0.25, -0.15, -0.95)], "swing": 0.15,
+			"up": Vector3(-0.10, 0.12, -0.98), "crouch_up": Vector3(-0.10, 0.16, -0.98)},
 	# Arbalète : basse, en travers du corps, tenue à deux mains.
 	"crossbow": {"rest": [Vector3(0.15, 1.03, -0.21), Vector3(-0.76, -0.16, -0.63)],
 			"run": [Vector3(0.15, 1.07, -0.22), Vector3(-0.78, 0.10, -0.62)],

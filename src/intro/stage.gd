@@ -7,7 +7,6 @@ const IslandData := preload("res://src/world/island_data.gd")
 const IslandView := preload("res://src/world/island_view.gd")
 const Massif := preload("res://src/world/massif.gd")
 const Weather := preload("res://src/world/weather.gd")
-const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
@@ -16,7 +15,7 @@ const AnimalView := preload("res://src/view/animal_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const RitualView := preload("res://src/view/ritual_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
-const LootView := preload("res://src/view/loot_view.gd")
+const BoatView := preload("res://src/view/boat_view.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Ink := preload("res://shaders/ink.gdshader")
@@ -45,8 +44,6 @@ const WILD_TREES := 14      ## un sous-bois : au moins tant d'arbres autour…
 const WILD_RING := Vector2(13.0, 32.0) ## … entre ces distances, et aucun plus près
 const WILD_EMPTY := 60.0    ## mètres sans bâtiment
 const CAVE_YARD := 5.0      ## mètres devant la bouche de la caverne
-const HULL := Color(0.52, 0.32, 0.17)
-const SAIL := Color(0.96, 0.93, 0.84)
 
 var data: IslandData
 var camera := Camera3D.new()
@@ -137,7 +134,9 @@ func advance(delta: float) -> void:
 		_said += 1
 	_fight()
 	for actor in _actors:
-		if actor.role.as != "boat":
+		if actor.role.as == "boat": # d'abord les barques (premières de « cast ») : elles portent
+			_sail(actor, delta)
+		else:
 			_play(actor, delta)
 	if _shot.has("mist"):
 		var part: Array = Film.between(_shot.mist, _t)
@@ -163,12 +162,9 @@ func advance(delta: float) -> void:
 
 func _enter(role: Dictionary) -> Node3D:
 	if role.as == "boat":
-		var boat := MeshInstance3D.new()
-		boat.mesh = _boat_mesh()
+		var boat := BoatView.new(role.get("sail", 0))
 		add_child(boat)
-		var at := _ground(role.at)
-		at.y = maxf(at.y, 0.0) # à flot
-		boat.transform = Transform3D(Basis(Vector3.UP, _heading(Vector2(0, 1)) + float(role.turn)), at)
+		_steer(boat, role)
 		return boat
 	var info := _info(role, 0.0)
 	info.id = _actors.size() + 1
@@ -222,6 +218,18 @@ func _play(actor: Dictionary, delta: float) -> void:
 	if role.as == "fighter":
 		info.weapon = role.weapon
 		info.shield = role.get("shield", 0)
+		if role.has("aboard") and _t < float(role.leap) + BoatView.HOP_SECONDS:
+			node.apply(info)
+			node._process(delta)
+			node.position = info.pos
+			node.rotation.y = info.heading
+			if _t >= float(role.leap) and not actor.has("hopped"):
+				actor.hopped = true
+				noise.emit(Sounds.EVENTS.roll, info.pos, 0.6)
+			return
+		if role.has("aboard") and not actor.has("ashore"):
+			actor.ashore = true
+			noise.emit("step_water" if info.pos.y < 0.0 else "land", info.pos, 0.9)
 		if node.visible and not node.dying:
 			_walk(actor, info, delta)
 	node.apply(info)
@@ -241,6 +249,19 @@ func _walk(actor: Dictionary, info: Dictionary, delta: float) -> void:
 		actor.stride = fposmod(actor.stride, 1.0)
 		var pace: Dictionary = steps.run if info.speed >= steps.run_speed else steps.walk
 		noise.emit(Sounds.STEP_SURFACES[_shot.floor], info.pos, float(pace.gain) * STEP_GAIN)
+
+
+## Une barque : elle glisse sur son chemin, à flot, puis touche le sable à la fin.
+func _sail(actor: Dictionary, delta: float) -> void:
+	var role: Dictionary = actor.role
+	_steer(actor.node, role)
+	actor.node.advance(delta, (Film.along(role.path, _t)[1] as Vector2).length(), _t >= float(role.path[-1][0]))
+
+
+func _steer(boat: Node3D, role: Dictionary) -> void:
+	var at := _ground(Film.along(role.path, _t)[0])
+	at.y = 0.0
+	boat.transform = Transform3D(Basis(Vector3.UP, _heading(Vector2(0, 1)) + float(role.turn)), at)
 
 
 ## Le cri d'une bête ou d'un boss ; « » pour qui n'en a pas.
@@ -313,6 +334,13 @@ func _tremble(delta: float) -> void:
 
 ## Où il est, où il regarde et à quelle allure, d'après son chemin.
 func _info(role: Dictionary, t: float) -> Dictionary:
+	if role.has("aboard") and t < float(role.leap) + BoatView.HOP_SECONDS:
+		var boat: Node3D = _actors[role.aboard[0]].node
+		var seat: Vector3 = boat.seat(role.aboard[1])
+		var k := maxf(t - float(role.leap), 0.0) / BoatView.HOP_SECONDS
+		var shore: Vector3 = _ground(Film.along(role.path, 0.0)[0])
+		return {"id": 0, "pos": BoatView.hop(seat, shore, k) if k > 0.0 else seat, "heading": boat.rotation.y,
+				"speed": 0.0, "crouch": k <= 0.0 and int(role.aboard[1]) > 0}
 	var step: Array = Film.along(role.path, t)
 	var pace: Vector2 = step[1]
 	var toward: Vector2 = pace if pace.length() > STILL else role.get("face", Vector2(0, 1))
@@ -432,14 +460,3 @@ func _wild() -> Vector2:
 			if most >= WILD_TREES:
 				break
 	return best
-
-
-static func _boat_mesh() -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var xf := Transform3D()
-	mb.hexa(xf, [Vector3(-0.7, -0.3, -2.4), Vector3(0.7, -0.3, -2.4), Vector3(0.7, -0.3, 2.2), Vector3(-0.7, -0.3, 2.2)],
-			[Vector3(-1.2, 0.9, -3.4), Vector3(1.2, 0.9, -3.4), Vector3(1.2, 0.9, 2.6), Vector3(-1.2, 0.9, 2.6)], HULL)
-	mb.box(xf, Vector3(-0.09, 0.8, -0.3), Vector3(0.09, 5.6, -0.12), HULL.darkened(0.3))
-	mb.hexa(xf, [Vector3(-1.5, 1.6, -0.4), Vector3(1.5, 1.6, -0.4), Vector3(1.5, 1.6, -0.34), Vector3(-1.5, 1.6, -0.34)],
-			[Vector3(-1.2, 5.2, -0.4), Vector3(1.2, 5.2, -0.4), Vector3(1.2, 5.2, -0.34), Vector3(-1.2, 5.2, -0.34)], SAIL)
-	return mb.mesh(LootView.material())

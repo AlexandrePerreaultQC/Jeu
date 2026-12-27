@@ -6,6 +6,7 @@ const Film := preload("res://src/intro/film.gd")
 const Intro := preload("res://src/intro/intro.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 
+const BoatView := preload("res://src/view/boat_view.gd")
 const Sounds := preload("res://src/audio/sound_catalog.gd")
 
 const LENGTH := Vector2(30.0, 45.0) ## secondes, demandé par Alexandre
@@ -93,6 +94,11 @@ func _test_lively(shot: Dictionary) -> void:
 		var still := 0.0
 		var worst := 0.0
 		var t: float = role.get("from", 0.0)
+		if role.has("aboard"): # à bord, c'est la barque qui avance
+			t = float(role.leap) + BoatView.HOP_SECONDS
+			_expect(cast[role.aboard[0]].as == "boat", "%s : l'acteur %d n'est pas dans une barque" % [shot.name, k])
+			_expect(is_equal_approx(t, float(role.path[0][0])), "%s : l'acteur %d ne court pas dès qu'il touche terre" % [shot.name, k])
+			_expect(float(role.leap) >= float(cast[role.aboard[0]].path[-1][0]), "%s : l'acteur %d saute avant l'accostage" % [shot.name, k])
 		while t < end:
 			var pace: float = (Film.along(role.path, t)[1] as Vector2).length()
 			pace += absf(Film.lifted(role, t + 0.05).x - Film.lifted(role, t).x) / 0.05

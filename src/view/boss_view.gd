@@ -8,6 +8,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
+const Decor := preload("res://src/view/decor.gd")
 const Gestures := preload("res://src/view/boss_gestures.gd")
 const BossMotion := preload("res://src/view/boss_motion.gd")
 const WindedMark := preload("res://src/view/winded_mark.gd")
@@ -32,9 +33,13 @@ const DASH_LEAN := 0.55      ## il fonce penché en avant (rad)
 const DASH_PACE := 2.2       ## il court à tant de fois son pas de marche
 const WAIST := 0.75          ## part d'une inclinaison du buste qui plie à la taille, le bassin restant sur les pieds
 const HIP_TWIST := 0.3       ## part de la vrille du buste que suivent les jambes
-const DUST := Color(0.55, 0.47, 0.36)
+const DUST := Color(0.66, 0.58, 0.46, 0.75)
+const DUST_SIZE := 2.2
 const DUST_EVERY := 1.6      ## un nuage de poussière tous les tant de mètres
-const DUST_SECONDS := 0.7
+const DUST_SECONDS := 1.0
+## L'arme s'abat au sol : nuages en couronne et mottes projetées.
+const SLAM := {"puffs": 8, "big": 1.15, "clods": 9, "ring": 0.75, "throw": Vector2(1.2, 2.6), "high": Vector2(0.7, 1.7),
+		"seconds": 0.65, "clod": Color(0.27, 0.21, 0.15)}
 const BAR_PIXEL := 0.008
 
 var delay := 0.15
@@ -52,6 +57,7 @@ var _speed := 0.0
 var _gesture := ""           ## geste d'attaque en cours (boss_gestures.gd)
 var _elapsed := 0.0          ## secondes depuis son annonce
 var _windup := 1.0
+var _slammed := false        ## son arme a touché le sol, pour ce geste
 var _pose: Dictionary = Gestures.REST.duplicate()
 var _from: Dictionary = Gestures.REST ## pose au départ du geste
 var _held: MeshInstance3D    ## l'arme au poing, s'il en a une
@@ -136,6 +142,7 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 		return
 	_gesture = Moves.MOVES[move].get("gesture", "")
 	_elapsed = 0.0
+	_slammed = false
 	_windup = maxf(seconds, 0.01)
 	_from = _pose.duplicate()
 	if Moves.MOVES[move].get("effect", "") in ["dash", "retreat"]:
@@ -170,21 +177,65 @@ func _rush(delta: float) -> void:
 		_arms[k].rotation = Vector3(1.3, 0.0, 0.0) # l'arme pointée devant lui
 
 
-func _puff(at: Vector3) -> void:
+## Un nuage de poussière : une image douce, face à la caméra, qui gonfle, monte et s'efface.
+func _puff(at: Vector3, big := 1.0, drift := Vector3.ZERO) -> void:
+	if not is_inside_tree():
+		return
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	paint.billboard_keep_scale = true
+	paint.albedo_texture = Decor.picture("fumee")
+	paint.albedo_color = Color(DUST, 0.0)
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * DUST_SIZE * big
+	quad.material = paint
+	var node := MeshInstance3D.new()
+	node.mesh = quad
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.top_level = true
+	add_child(node)
+	var from := at + Vector3.UP * 0.35 * big
+	var fly := node.create_tween()
+	fly.tween_method(func(k: float) -> void:
+		var out := 1.0 - (1.0 - k) * (1.0 - k)
+		node.global_position = from + drift * out + Vector3.UP * 0.5 * big * out
+		node.scale = Vector3.ONE * lerpf(0.45, 1.25, out)
+		paint.albedo_color.a = DUST.a * minf(k / 0.08, 1.0) * (1.0 - k), 0.0, 1.0, DUST_SECONDS)
+	fly.tween_callback(node.queue_free)
+
+
+## La terre jaillit là où l'arme tombe, à « reach » (m, à sa taille) devant lui.
+func _slam(reach: float) -> void:
+	if reach <= 0.0 or not is_inside_tree():
+		return
+	var size := float(_shape.size)
+	var at := global_transform * Vector3(0, 0, -reach * size)
+	at.y = global_position.y
+	for k in int(SLAM.puffs):
+		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / float(SLAM.puffs))
+		_puff(at + way * 0.2 * size, float(SLAM.big), way * float(SLAM.ring) * size)
+	for k in int(SLAM.clods):
+		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * (k + randf()) / float(SLAM.clods))
+		_clod(at, way * randf_range(SLAM.throw.x, SLAM.throw.y), randf_range(SLAM.high.x, SLAM.high.y))
+
+
+## Une motte lancée de « at », qui retombe à « way » de là.
+func _clod(at: Vector3, way: Vector3, high: float) -> void:
 	var mb := MeshBuilder.new()
-	mb.blob(Vector3.ZERO, Vector3(0.6, 0.45, 0.6), DUST)
+	mb.blob(Vector3.ZERO, Vector3(0.13, 0.10, 0.12) * randf_range(0.7, 1.6), SLAM.clod)
 	var node := MeshInstance3D.new()
 	node.mesh = mb.mesh(LootView.material())
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.top_level = true
 	add_child(node)
-	node.position = at + Vector3.UP * 0.35
-	var fade := node.create_tween() if node.is_inside_tree() else null
-	if fade != null:
-		fade.set_parallel()
-		fade.tween_property(node, "scale", Vector3(2.0, 0.2, 2.0), DUST_SECONDS)
-		fade.tween_property(node, "position:y", at.y + 1.0, DUST_SECONDS)
-		fade.chain().tween_callback(node.queue_free)
+	var fly := node.create_tween()
+	fly.tween_method(func(k: float) -> void:
+		node.global_position = at + way * k + Vector3.UP * high * 4.0 * k * (1.0 - k)
+		node.rotation = Vector3(k * 7.0, k * 5.0, 0.0), 0.0, 1.0, float(SLAM.seconds))
+	fly.tween_property(node, "scale", Vector3.ONE * 0.01, 0.5)
+	fly.tween_callback(node.queue_free)
 
 
 ## Vrai tant qu'une zone est au sol.
@@ -224,12 +275,15 @@ func _animate(delta: float) -> void:
 		_pose = Gestures.sample(_gesture, _elapsed, _windup, _from)
 		prop = Gestures.GESTURES[_gesture].has("prop") \
 				and _elapsed < _windup - Gestures.swing_time(_gesture, _windup) * 0.5
-		if _elapsed >= Gestures.length(_windup):
+		if _elapsed >= _windup and not _slammed:
+			_slammed = true
+			_slam(Gestures.GESTURES[_gesture].get("slam", 0.0))
+		if _elapsed >= Gestures.length(_gesture, _windup):
 			_gesture = ""
 	else:
 		_pose = Gestures.mix(_pose, Gestures.REST, minf(delta * EASE, 1.0))
 	# Essoufflé : sitôt sa frappe finie, il se plie et halète.
-	if _winded.left > 0.0 and (_gesture == "" or _elapsed >= _windup + Gestures.FOLLOW):
+	if _winded.left > 0.0 and (_gesture == "" or _elapsed >= _windup + Gestures.follow_time(_gesture)):
 		_gesture = ""
 		_pose = Gestures.panting(_pose, _winded.time, minf(delta * EASE, 1.0) * _winded.weight())
 	_motion.advance(delta, _speed, float(_pose.dip))

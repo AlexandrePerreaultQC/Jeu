@@ -496,7 +496,7 @@ func _test_gestures() -> void:
 	view.setup({"id": 8, "kind": "troll", "pos": Vector3.ZERO, "health": 1.0})
 	var seconds: float = Moves.MOVES.troll_slam.windup
 	view.play_warn("troll_slam", [], seconds)
-	for k in roundi((Gestures.length(seconds) + 1.0) * 60.0):
+	for k in roundi((Gestures.length("overhead", seconds) + 1.0) * 60.0):
 		view._process(1.0 / 60.0)
 	_check(view._gesture == "" and view._arms[0].rotation.length() < 0.1, "le geste ne finit pas")
 	view.free()
