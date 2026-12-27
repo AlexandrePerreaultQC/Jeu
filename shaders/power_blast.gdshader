@@ -24,6 +24,7 @@ void vertex() {
 	dir = VERTEX;
 	mine = c.w * 3.7 + c.x;
 	float bump = lump(VERTEX.xy * 0.19 + mine) + lump(VERTEX.zy * 0.23 - mine) - 0.9;
+	bump += (textureLod(noise_map, VERTEX.xz * 0.24 + VERTEX.y * 0.21 + mine, 3.0).r - 0.5) * 0.65 * (1.0 - old);
 	float radius = reach * mix(0.34, 0.60, c.w) * grown;
 	vec3 at = way * reach * mix(0.25, 0.62, fract(c.w * 5.1)) * grown + vec3(0.0, rise * old * old, 0.0);
 	VERTEX = at + VERTEX * radius * (1.0 + bump * 0.8);
@@ -37,7 +38,8 @@ void fragment() {
 	vec3 color = heat(clamp(0.98 - burnt * 0.85, 0.0, 1.0));
 	color = mix(color, soot, smoothstep(0.62, 1.10, burnt) * 0.9);
 	// Le bord s'effiloche dès le début, tout le reste à la fin, de plus en plus flou.
-	float left = 1.28 - old * 1.25 - (1.0 - fire) * mix(0.35, 0.70, old) - (1.0 - facing) * mix(0.55, 0.95, old);
+	float rim = 1.0 - facing;
+	float left = 1.28 - old * 1.25 - (1.0 - fire) * mix(0.35, 0.70, old) - mix(rim * rim * 1.25, rim * 1.05, smoothstep(0.1, 0.5, old));
 	float cover = smoothstep(0.0, mix(0.22, 0.60, old), left) * (1.0 - smoothstep(0.55, 1.0, old)) * power;
 	ALBEDO = color * cover;
 	ALPHA = cover * mix(0.85, 1.0, smoothstep(0.4, 0.9, burnt));

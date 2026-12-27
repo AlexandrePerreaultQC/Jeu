@@ -122,6 +122,9 @@ elif [ "$MODE" = rapide ]; then
 			src/*.gd|tests/langue_test.gd) sel[langue]=1 ;;
 		esac
 		case $f in
+			src/view/powers/altar_view.gd|src/view/ground_details.gd|src/world/ground_style.gd) sel[pouvoirs]=1 ;;
+		esac
+		case $f in
 			src/powers/*|src/view/powers/*|src/view/power_view.gd|src/ui/power_*|src/ui/icons.gd|src/view/gestures.gd|shaders/power_*|tests/power_look_test.gd) sel[lueurs]=1 ;;
 		esac
 		case $f in

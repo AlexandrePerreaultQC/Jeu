@@ -11,12 +11,12 @@ const KEY := "fire"
 const UPRIGHT := Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP) ## la queue (+Z) vers le haut
 const HAND_LAG := 0.10  ## la flamme penche vers où était la main, tant de secondes avant
 const TRAIL_ROOM := 46.0
-const HALO := 0.36      ## force du halo
 
 var _clock := 0.0
 var _flame: MeshInstance3D
 var _paint: ShaderMaterial
 var _halo: MeshInstance3D
+var _heart: MeshInstance3D  ## en vol seulement
 var _lamp: OmniLight3D
 var _grains: Array[ShaderMaterial] = []
 var _wake: WakeView
@@ -28,18 +28,25 @@ var _ended := -1.0          ## secondes depuis la fin du vol, -1 : pas finie
 var _tail := 0.0            ## vie des dernières braises
 
 
-func _build(radius: float, halo: float, reach: float) -> void:
+func _build(radius: float, halo: Dictionary, reach: float) -> void:
 	_paint = Parts.paint("flame", KEY, {"seed": fposmod(position.x * 0.71 + position.z * 0.37, 1.0)}, 2)
 	_flame = Parts.show(self, Parts.comet(), _paint)
 	_flame.scale = Vector3.ONE * radius
-	_halo = Parts.halo(self, KEY, halo, {"hard": 2.0}, 1)
+	_halo = _glow(halo, 1)
 	_lamp = Parts.lamp(self, KEY, reach)
+
+
+func _glow(look: Dictionary, order: int, more := {}) -> MeshInstance3D:
+	var values := look.duplicate()
+	values.erase("radius")
+	values.merge(more)
+	return Parts.halo(self, KEY, look.radius, values, order)
 
 
 ## Une flamme dans la main : à placer à chaque image avec hold().
 func light() -> void:
 	var look: Dictionary = Looks.FIRE.hand
-	_build(look.radius, look.halo, 6.0)
+	_build(look.radius, look.halo, look.range)
 	_paint.set_shader_parameter("tail", look.tail)
 	_paint.set_shader_parameter("wild", 1.3)
 	_add("swarm", Looks.FIRE.gather, {"way": Parts.Way.GATHER}, self, 1.5)
@@ -58,11 +65,11 @@ func hold(at: Vector3, share: float, delta: float) -> void:
 	var up := (Vector3.UP + _lean).normalized()
 	_flame.basis = Basis(Quaternion(Vector3.UP, up)) * UPRIGHT * Basis.from_scale(
 			Vector3.ONE * float(look.radius) * lerpf(0.25, 1.0, grown) * Parts.flicker(_clock))
-	_halo.scale = Vector3.ONE * float(look.halo) * lerpf(0.4, 1.0, grown)
+	_halo.scale = Vector3.ONE * float(look.halo.radius) * lerpf(0.4, 1.0, grown)
 	_lamp.light_energy = float(look.energy) * grown * Parts.flicker(_clock)
 	for one: ShaderMaterial in [_paint, _halo.material_override] + _grains:
 		one.set_shader_parameter("clock", _clock)
-	_halo.material_override.set_shader_parameter("power", HALO * grown)
+	_halo.material_override.set_shader_parameter("power", float(look.halo.power) * grown)
 	for one in _grains: # les étincelles arrivent d'abord, puis tout est dans la boule
 		one.set_shader_parameter("power", smoothstep(0.0, 0.15, share) * (1.0 - smoothstep(0.85, 1.0, share)))
 
@@ -75,7 +82,7 @@ func fly(from: Vector3, dir: Vector3, speed: float) -> void:
 	_build(Looks.FIRE.radius, Looks.FIRE.halo, Looks.FIRE.lamp.range)
 	_flame.basis = Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT) \
 			* Basis.from_scale(Vector3.ONE * float(Looks.FIRE.radius))
-	_halo.material_override.set_shader_parameter("power", HALO)
+	_heart = _glow(Looks.FIRE.heart, 3, {"along": dir.normalized()})
 	# Les braises restent où elles sont nées : leur repère ne suit pas la boule.
 	var embers := _add("swarm", Looks.FIRE.trail, {"way": Parts.Way.TRAIL, "path": _speed}, self, TRAIL_ROOM)
 	embers.top_level = true
@@ -103,6 +110,7 @@ func end(at := Vector3.INF) -> void:
 	_ended = 0.0
 	_flame.visible = false
 	_halo.visible = false
+	_heart.visible = false
 	_lamp.visible = false
 	var flown := _clock if at == Vector3.INF else (at - _from).length() / maxf(_speed.length(), 0.01)
 	for one in _grains:

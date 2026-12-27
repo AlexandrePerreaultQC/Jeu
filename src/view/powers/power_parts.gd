@@ -121,8 +121,8 @@ static func bubble() -> SphereMesh:
 		var ball := SphereMesh.new()
 		ball.radius = 1.0
 		ball.height = 2.0
-		ball.radial_segments = 20
-		ball.rings = 10
+		ball.radial_segments = 32
+		ball.rings = 14
 		_cache.bubble = ball
 	return _cache.bubble
 

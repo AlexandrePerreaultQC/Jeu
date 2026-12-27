@@ -15,6 +15,7 @@ simulation n'en savent rien. La musique du luth a son propre fabricant : voir `m
   Exception : `hit_mace_0` reste en 16 bits (`compress/mode=0`), le QOA y créait une crête.
 - Refaire les fichiers : `python3 -I tools/sounds/build_sounds.py --src=DOSSIER`
   (ffmpeg et numpy ; découpes, mélanges et hauteurs y sont en données, sources en tête).
+  `--only=pouvoirs` ne refait que cette famille (`PARTS`).
 - Reste synthétique : le hennissement (`neigh`) : aucun enregistrement CC0 trouvé.
 - La voix des habitants (`talk`) est faite de voyelles tirées de cris et de grognements,
   sans aucun mot, ramenées à une hauteur commune ; la hauteur et le débit de chacun
@@ -28,6 +29,15 @@ Cri d'arrivée et rugissements : `DRAGON_SOUNDS`. Blessure et mort : `ANIMAL_SOU
 morsure, queue, retombées : `MOVE_SOUNDS` (joués quand le coup porte). Battements d'ailes
 en vol : `WINGBEATS`.
 
+## Les pouvoirs et les autels
+
+Vent, étoffe, flammes et explosion de cinéma, gongs et bols frappés doucement ; pas de coup de
+métal sec. L'autel éveillé souffle une note grave (`altar_hum`, toutes les `ALTAR.every`
+secondes). Pendant la prière (`prayer`), chaque pierre qui s'allume sonne depuis l'autel sur sa
+note de `ALTAR.notes` (`_ring_stones` dans `game_sounds.gd`) ; interrompue, elle s'arrête. Le
+pouvoir reçu a son accord (`power_gain`). La boule de feu a trois sons : l'incantation
+(`fire_cast`), le lancer (`fire_throw`), l'explosion (`fire_boom`).
+
 ## Où changer quoi
 
 | Pour changer | Fichier |
@@ -37,6 +47,7 @@ en vol : `WINGBEATS`.
 | Élan, tir et impact d'une arme | `WEAPON_SOUNDS` |
 | Cris des bêtes | `ANIMAL_SOUNDS` |
 | Quel son pour quel événement | `EVENTS` |
+| Notes et cadence des autels | `ALTAR` |
 | Sons de pas par sol, cadence, discrétion | `STEP_SURFACES`, `STEPS`, `CROUCH_QUIET` |
 | Allures des sabots | `GAITS` |
 | Quand et jusqu'où on entend les ambiances (dont les feux) | `AMBIENCE` |

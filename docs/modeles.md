@@ -20,6 +20,7 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `monstres.py` | troll, sorcier, chevalier maudit, chauve-souris, araignées | `boss_view.gd`, `cave_beast_view.gd` (`model`) |
 | `gobelins.py` | gobelins : membres, coiffures, parure du chef | `goblin_view.gd` (`HEADGEAR`, `GRIP`), `body_rig.gd` (« atlas ») |
 | `dragon.py` | le Dragon de brume, une pièce par os (image `dragon`) | `dragon_view.gd` (`SHAPE` : mêmes cotes) |
+| `autels.py` | les quatre autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
 | `sommet.py` | statues, stèle, porte de glace, nid, œuf, lame de givre (image `sommet`) | `dragon_site_view.gd`, `loot_view.gd` (`PICTURES`) |
 
 ## Les trois trolls

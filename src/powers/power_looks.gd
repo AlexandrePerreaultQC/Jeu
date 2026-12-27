@@ -139,9 +139,14 @@ const BURSTS := {
 			["lamp", {"energy": 2.0, "range": 8.0, "span": 0.6, "up": 1.3}]]},
 }
 
-## La boule de feu : dans la main pendant l'incantation, puis en vol (fire_view.gd).
-const FIRE := {"radius": 0.46, "halo": 1.45, "lamp": {"energy": 3.0, "range": 10.0},
-		"hand": {"radius": 0.15, "tail": 0.85, "above": 0.21, "halo": 0.55, "energy": 1.6},
+## La boule de feu : dans la main pendant l'incantation, puis en vol (fire_view.gd). « halo » :
+## son rayon (m), puis les réglages de power_halo ; « heart » : le cœur brûlant que voit celui
+## qui l'a lancée, sans lui la queue de la flamme le cacherait.
+const FIRE := {"radius": 0.46, "lamp": {"energy": 3.0, "range": 10.0},
+		"halo": {"radius": 1.45, "power": 0.55, "hard": 2.4, "veil": 0.85, "rim": 0.8},
+		"heart": {"radius": 0.62, "power": 1.0, "hard": 1.3, "veil": 0.9, "rim": 1.0},
+		"hand": {"radius": 0.15, "tail": 0.85, "above": 0.21, "energy": 1.6, "range": 6.0,
+				"halo": {"radius": 0.60, "power": 0.45, "hard": 2.2, "veil": 0.85, "rim": 0.8}},
 		"gather": {"count": 22, "span": 0.42, "reach": 0.75, "swirl": 2.6, "size": Vector2(0.008, 0.020), "stretch": 1.4},
 		"trail": {"count": 38, "span": 0.55, "reach": 0.32, "rise": 0.35, "fall": 1.4, "size": Vector2(0.012, 0.030), "stretch": 0.5}}
 

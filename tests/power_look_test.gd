@@ -84,7 +84,8 @@ func _test_settings() -> void:
 	var given: Array[Array] = [["stone", Looks.ALTAR.stone, []], ["dust", Looks.ALTAR.vapour, ["count", "up"]],
 			["swarm", Looks.ALTAR.motes, ["count", "up"]], ["swarm", Looks.ALTAR.stream, ["count", "up"]],
 			["swarm", Looks.FIRE.gather, ["count"]], ["swarm", Looks.FIRE.trail, ["count"]],
-			["ghost", Ghosts.GLAZE, []]]
+			["ghost", Ghosts.GLAZE, []], ["halo", Looks.FIRE.halo, ["radius"]], ["halo", Looks.FIRE.heart, ["radius"]],
+			["halo", Looks.FIRE.hand.halo, ["radius"]]]
 	for key: String in Looks.LOOKS:
 		var look: Dictionary = Looks.LOOKS[key]
 		given.append(["wisp", look.aura, ["count"]])
