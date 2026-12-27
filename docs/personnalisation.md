@@ -25,6 +25,7 @@ La clé sert à la sauvegarde et au réseau : la changer renvoie les joueurs à 
 - **Silhouettes** : même taille, mêmes articulations et même cible pour les deux.
 - **Équipes à tenue commune** : la tenue, le blason, la cape et le cheval sont communs ; chacun garde son personnage (`person` dans `SLOTS`).
 - **Armures** : mêmes formes et mêmes couleurs ; l'écu, petit, passe devant le plastron.
+- **Bouclier** : l'écu y remplace la bosse ou la croix de métal (`CosmeticMesh.shield`, tailles dans `ON_SHIELD`) ; sans blason, le bouclier garde ses ornements.
 - **Allié** : en Duo, il porte la tenue et le blason qu'il a choisis ; un triangle rose au-dessus de sa tête le désigne.
 - **Couronne** : au-dessus de la tête, inchangée.
 - **Chevaux** : la robe s'applique à la monture tant qu'on la chevauche. Sa taille, sa selle et son armure restent celles de sa sorte.
