@@ -225,8 +225,10 @@ def plate(bag, mat, P, thick=0.005, bead=0.0, sides='tblr', shift=0.0, inner=Tru
     order = slice(None) if flip else slice(None, None, -1)                   # faces tournées vers N
     bag.nappe(mat, out[:, order], S[:, order], V[order])
     under = P - N * thick
-    if inner:
-        bag.nappe(mat, under[:, order][:, ::-1], S[:, order][:, ::-1], V[order][::-1])
+    if inner:                                                                 # l'envers : une ligne et une colonne sur deux
+        i, j = np.unique([0, n // 2, n - 1]), np.unique(np.append(np.arange(0, m, 2), m - 1))
+        j = j[order]
+        bag.nappe(mat, under[np.ix_(i, j)][:, ::-1], S[np.ix_(i, j)][:, ::-1], V[j][::-1])
     edge = [(out[0], under[0], S[0], V, 0), (out[-1], under[-1], S[-1], V, 1), (out[:, 0], under[:, 0], S[:, 0], V[0], 2), (out[:, -1], under[:, -1], S[:, -1], V[-1], 3)]
     for a, b, s, v, k in edge:
         turn_ = (k in (0, 3)) != flip
@@ -340,6 +342,32 @@ def cross_outline(r, waist=0.16, flare=0.46, n=9):
         c, s = math.cos(k * math.pi / 2), math.sin(k * math.pi / 2)
         out.append(arm @ np.array([[c, s], [-s, c]]))
     return out
+
+
+def orb(bag, mat, at, r, up=(0, 1, 0), rows=6, sides=10, squash=1.0):
+    """Boule fermée par un seul point à chaque pôle : un anneau, même minuscule, y laisse un point
+    sombre qui se voit au milieu d'un œil qui luit."""
+    n = L.unit(up)
+    u = L.unit(np.cross(n, [0.31, 0.2, 0.93]))
+    w = np.cross(n, u)
+    a = np.arange(sides) / sides * math.tau
+    at = np.asarray(at, float)
+    P = [at + n * r * squash]
+    for b in np.linspace(0, math.pi, rows + 1)[1:-1]:
+        P += list(at + n * r * squash * math.cos(b) + r * math.sin(b) * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w))
+    P.append(at - n * r * squash)
+    faces, uvs, last = [], [], len(P) - 1
+    at_ = lambda i, k: 1 + (i - 1) * sides + k % sides
+    for k in range(sides):
+        v = k / sides, (k + 0.5) / sides, (k + 1) / sides
+        faces.append((0, at_(1, k), at_(1, k + 1)))
+        uvs += [(0.0, v[1]), (1 / rows, v[0]), (1 / rows, v[2])]
+        for i in range(1, rows - 1):
+            faces.append((at_(i, k), at_(i + 1, k), at_(i + 1, k + 1), at_(i, k + 1)))
+            uvs += [(i / rows, v[0]), ((i + 1) / rows, v[0]), ((i + 1) / rows, v[2]), (i / rows, v[2])]
+        faces.append((at_(rows - 1, k), last, at_(rows - 1, k + 1)))
+        uvs += [((rows - 1) / rows, v[0]), (1.0, v[1]), ((rows - 1) / rows, v[2])]
+    bag.add(mat, np.array(P), faces, uvs)
 
 
 def crumbs(ob, keep=80):

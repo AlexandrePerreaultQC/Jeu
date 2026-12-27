@@ -244,7 +244,7 @@ def build_body():
     print('ronces', flush=True)
     face(woven, dark)
     for s in (-1, 1):
-        K.ball(eyes, 'lueur_oeil', (s * EYES[0], EYES[1], EYES[2]), 0.0142, (s * 0.10, -0.05, -1), 7, 12)
+        R.orb(eyes, 'lueur_oeil', (s * EYES[0], EYES[1], EYES[2]), 0.0142, (s * 0.10, -0.05, -1), 7, 12)
     antlers(briar, helm)
     # cœur : une rose de braise dans la cage de ronces
     a0 = HOLE[0]
