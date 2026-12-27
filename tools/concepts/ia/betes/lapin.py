@@ -297,9 +297,9 @@ NEIGE = dict(flank=(116, 121, 131), saddle=(96, 98, 106), belly=(112, 118, 130),
 NEIGES = At.Palette.of((20, 24, 38), (32, 40, 64), (52, 62, 90), (92, 95, 105), (112, 117, 128), (130, 135, 144), root=.70)
 
 
-def lune(bag, mat, at, normal, up, r, phase, lift=.0022):
-    """Une phase de la lune en relief : phase 1 pleine, .5 demie, .15 croissant ; négative : l'autre
-    côté est éclairé."""
+def lune(bag, mat, field, at, normal, up, r, phase, lift=.0022):
+    """Une phase de la lune en relief, qui épouse le corps : phase 1 pleine, .5 demie, .15 croissant ;
+    négative : l'autre côté est éclairé."""
     n = L.unit(normal)
     v = np.asarray(up, float)
     v = L.unit(v - n * (v @ n))
@@ -307,13 +307,15 @@ def lune(bag, mat, at, normal, up, r, phase, lift=.0022):
     y = np.sin(np.linspace(-math.pi / 2, math.pi / 2, 9))
     w = np.sqrt(np.clip(1 - y * y, 0, 1))
     k = 1 - 2 * abs(phase)
-    c = np.asarray(at, float) + n * lift
-    side = lambda a, h: c + (u * a[:, None] + v * y[:, None]) * r + n * (h * r)
-    P = np.stack([side(k * w, 0), side((k + 1) / 2 * w, .16), side(w, 0), side((k + 1) / 2 * w, -.10)], 1)
-    bag.grid(mat, P, np.linspace(0, 1, 9), np.array([0, .5, 1.0, .5, 0]), closed=True)
+    side = lambda a: np.asarray(at, float) + (u * a[:, None] + v * y[:, None]) * r
+    rows = []
+    for a, h in ((k * w, 0), ((k + 1) / 2 * w, .16), (w, 0), ((k + 1) / 2 * w, -.10)):
+        q = field.settle(side(a))
+        rows.append(q + n * (lift + h * r))
+    bag.grid(mat, np.stack(rows, 1), np.linspace(0, 1, 9), np.array([0, .5, 1.0, .5, 0]), closed=True)
 
 
-PHASES = ((-.098, .232, .0100, .20), (-.058, .246, .0115, .50), (-.010, .256, .0145, 1.0), (.040, .262, .0115, -.50), (.084, .258, .0100, -.20))   # z, y, rayon, phase
+PHASES = ((-.074, .240, .0100, .20), (-.036, .251, .0115, .50), (.010, .258, .0145, 1.0), (.057, .261, .0115, -.50), (.099, .254, .0100, -.20))   # z, y, rayon, phase
 
 
 def autour_des_lunes(q):
@@ -342,7 +344,7 @@ def robe_lune(hd, C):
 def clair_de_lune(b, dressed, hd, p, cut):
     """Croissant au front, phases de la lune sur les flancs, dedans des oreilles qui luit."""
     trunk, head = dressed['corps'][0], dressed['tete'][0]
-    b.swatches['lueur_lune'] = T.Swatch(M.flat_tile((84, 108, 126), (126, 146, 158), 3, 5.0), .03, .03, 1.2, unit=True, shade=1.0)
+    b.swatches['lueur_lune'] = T.Swatch(M.speckle_tile((86, 88, 82), (58, 64, 68), 3), .03, .03, 1.2, unit=True, shade=1.0)
 
     def ear(u, v):
         x = np.abs(u - .5) * 2
@@ -353,7 +355,7 @@ def clair_de_lune(b, dressed, hd, p, cut):
     bag = L.Kitbag()
     q = head.settle(hd.at(0, .046, .044))[0]
     n = head.normal(q, .008)[0]
-    lune(bag, 'lueur_lune', q, n, hd.way(-.75, 1, -.6), .0120, .26, .0035)
+    lune(bag, 'lueur_lune', head, q, n, hd.way(-.75, 1, -.6), .0120, .26, .0012)
     for side in (1, -1):
         foot, P, out = oreille(side, p)
         line = L.spline(np.array([foot * .86 + P[3] * .14, P[1], P[2], foot * .16 + P[3] * .84]) + out * .0030, 8)
@@ -371,7 +373,7 @@ def clair_de_lune(b, dressed, hd, p, cut):
             if q is None:
                 continue
             nn = trunk.normal(q, .012)[0]
-            lune(bag, 'lueur_lune', q, nn, (0, 1, 0), r, ph * k, .0050)
+            lune(bag, 'lueur_lune', trunk, q, nn, (0, 1, 0), r, ph * k, .0045)
     b.bag('corps', bag, angle=60)
     b.lamp('tete', hd.at(0, .17, .11), (.55, .76, 1.0), .34, 1.1)
     b.lamp('corps', (0, .47, 0), (.55, .76, 1.0), .34, 1.3)

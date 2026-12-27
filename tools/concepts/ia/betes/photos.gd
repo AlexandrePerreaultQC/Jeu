@@ -10,6 +10,9 @@ const SCRIPTS := {"animal": "res://src/view/animal_view.gd", "cave": "res://src/
 const FOV := 24.0
 const STEP := 1.0 / 60.0
 const FILL := 0.86 ## part de l'image que la bête remplit
+## Sol : trois tons, mousse des bois ou roche des grottes.
+const GROUND := {"animal": [Color(0.21, 0.23, 0.16), Color(0.29, 0.31, 0.21), Color(0.27, 0.235, 0.185)],
+		"cave": [Color(0.20, 0.20, 0.21), Color(0.31, 0.30, 0.29), Color(0.25, 0.235, 0.22)]}
 ## yaw : la bête tourne le museau vers la gauche de l'image ; high : hauteur de la caméra (part
 ## de la distance) ; speed : allure (racine de g x patte) ; look : la tête se tourne vers nous.
 const VIEWS := {
@@ -19,9 +22,9 @@ const VIEWS := {
 	"cote": {"yaw": -1.5708, "high": 0.08, "size": Vector2i(1280, 960), "look": 0.0, "near": 1.0},
 	"devant": {"yaw": 0.0, "high": 0.10, "size": Vector2i(960, 960), "look": 0.0, "near": 1.0},
 	"dessus": {"yaw": 2.0, "high": 1.0, "size": Vector2i(960, 960), "look": 0.0, "near": 1.0},
-	"course": {"yaw": -0.95, "high": 0.14, "size": Vector2i(1280, 960), "look": 0.0, "near": 1.0, "speed": 2.1, "phase": 0.30},
+	"course": {"yaw": -0.95, "high": 0.14, "size": Vector2i(1280, 960), "look": 0.0, "near": 1.0, "speed": 2.1, "phase": 0.30, "beat": 2.6},
 	"pas": {"yaw": -1.2, "high": 0.12, "size": Vector2i(1280, 960), "look": 0.0, "near": 1.0, "speed": 0.4, "phase": 0.2},
-	"attaque": {"yaw": -0.75, "high": 0.14, "size": Vector2i(1280, 960), "look": 0.0, "near": 1.0, "strike": 0.45},
+	"attaque": {"yaw": -0.75, "high": 0.14, "size": Vector2i(1280, 960), "look": 0.0, "near": 1.0, "strike": 0.45, "bite": 0.40},
 	"nuit": {"yaw": -0.62, "high": 0.16, "size": Vector2i(1280, 960), "look": -0.22, "near": 1.0, "night": true},
 	"nuit_dos": {"yaw": 2.45, "high": 0.24, "size": Vector2i(960, 960), "look": 0.0, "near": 1.0, "night": true},
 }
@@ -117,7 +120,7 @@ func _stage() -> void:
 	_cam.current = true
 
 
-## Un sol de mousse et de terre, sans dessin qui se répète à l'œil.
+## Un sol de mousse et de terre (ou de roche), sans dessin qui se répète à l'œil.
 func _moss() -> ImageTexture:
 	var a := FastNoiseLite.new()
 	a.seed = 5
@@ -130,12 +133,13 @@ func _moss() -> ImageTexture:
 	var ia := a.get_seamless_image(512, 512)
 	var ib := b.get_seamless_image(512, 512)
 	var img := Image.create(512, 512, true, Image.FORMAT_RGB8)
+	var tones: Array = GROUND[_type]
 	for y in 512:
 		for x in 512:
 			var m := ia.get_pixel(x, y).r
 			var f := ib.get_pixel(x, y).r
-			var c := Color(0.21, 0.23, 0.16).lerp(Color(0.29, 0.31, 0.21), smoothstep(0.3, 0.7, m))
-			c = c.lerp(Color(0.27, 0.235, 0.185), smoothstep(0.55, 0.8, 1.0 - m) * 0.9)
+			var c := (tones[0] as Color).lerp(tones[1], smoothstep(0.3, 0.7, m))
+			c = c.lerp(tones[2], smoothstep(0.55, 0.8, 1.0 - m) * 0.9)
 			img.set_pixel(x, y, c * (0.72 + 0.5 * f))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
@@ -198,8 +202,17 @@ func _pose(how: Dictionary) -> void:
 	var motion: Object = _actor.get("_motion")
 	if motion == null:
 		_info.speed = how.get("speed", 0.0)
-		_actor.set("_speed", float(how.get("speed", 0.0)) * 3.0)
-		_actor.call("_process", STEP)
+		_actor.set("_speed", float(how.get("speed", 0.0)) * 2.4)
+		_actor.set("_bite", -1.0)
+		_actor.set("_phase", 0.0)
+		for k in 60: # l'allure s'établit
+			_actor.call("_animate", STEP)
+		_actor.set("_phase", float(how.get("beat", 0.7)))
+		_actor.call("_animate", STEP * 0.1)
+		if how.has("strike"):
+			_actor.call("play_attack", "")
+			for k in roundi(0.45 * float(how.get("bite", how.strike)) / STEP):
+				_actor.call("_animate", STEP)
 		return
 	motion.set("gait", 0.0)
 	motion.set("moving", 0.0)

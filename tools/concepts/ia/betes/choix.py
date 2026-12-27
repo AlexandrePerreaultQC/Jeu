@@ -17,6 +17,15 @@ BETES = {  # numéro : (nom, type du jeu, animal|cave, script)
 }
 
 CHOIX = {
+    '26.1': ('Le garenne du verger', "Un vrai lapin, oreille fendue, trèfle au coin de la bouche et fleurs de pommier dans le poil."),
+    '26.2': ('Le lièvre de lune', "Il porte la nuit sur son dos : les phases de la lune et le dedans des oreilles luisent. Pour le nord."),
+    '26.3': ('Le skvader', "La bête des vieux contes de chasse : un lièvre avec les ailes et la queue d'un coq de bruyère."),
+    '27.1': ('Le roux des bruyères', "Un vrai renard, une mèche de bruyère et une plume volée dans la gueule."),
+    '27.2': ("Le renard d'aurore", "Renard polaire dont la queue brûle comme une aurore boréale. Pour le nord gelé."),
+    '27.3': ('Le chapardeur', "Voleur de fermes : écharpe tricotée, sacoche pleine et trousseau de clés entre les dents."),
+    '28.1': ('Le roi des hautes futaies', "Grand cerf à quatorze cors, crinière sombre, lichen et fougères rousses pris dans les bois."),
+    '28.2': ('Le renne aux bois de glace', "La glace a gelé entre les pointes de sa ramure, comme un vitrail qui luit. Pour le nord."),
+    '28.3': ('Le porte-lanternes', "Ses bois sont des branches de pommier où pendent des lanternes de physalis, allumées la nuit."),
     '29.1': ('Le vieux solitaire', "Boue séchée, feuilles mortes dans les soies, défense cassée et flèches jamais retirées."),
     '29.2': ("Le sanglier aux soies d'or", "Sa crinière luit comme une braise d'or ; torque torsadé, défenses cerclées, runes au front."),
     '29.3': ("L'échappé des gobelins", "Monture de guerre qui a perdu son cavalier : tôles rouillées, peinture de guerre, lanterne verte."),
