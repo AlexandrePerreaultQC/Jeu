@@ -15,11 +15,24 @@ const WindedMark := preload("res://src/view/winded_mark.gd")
 const WakeMarks := preload("res://src/view/wake_marks.gd")
 const Hinges := preload("res://src/view/hinges.gd")
 
-## model : début du nom de ses pièces (monstres.py) ; size : facteur de taille ; arm : [écart à l'axe, hauteur de l'épaule] ; hip : [écart, hauteur].
+## model : début du nom de ses pièces (monstres.py, ou tools/concepts/ia/troll) ; paint : leur image, sinon celle des
+## monstres ; size : facteur de taille ; arm : [écart à l'axe, hauteur de l'épaule] ; hip : [écart, hauteur] ;
+## held : son arme ; club : la pièce de sa massue à lui, avec son image ; rock : image du rocher lancé ;
+## lights : lumières sur son buste (repère du modèle, taille 1), « flicker » pour une flamme qui danse.
 const SHAPES := {
-	"troll": {"model": "troll", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7], "held": "troll_club"},
+	# Les trois trolls : mêmes mesures et mêmes gestes, chacun son allure, sa massue et ses lumières.
+	"troll": {"model": "troll_mousse", "paint": "troll_mousse", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7],
+			"held": "troll_club", "club": "massue_mousse", "lights": [ # la pierre gravée sur son torse
+			{"at": Vector3(-0.07, 1.16, -0.40), "color": Color(0.35, 1.0, 0.9), "energy": 0.8, "range": 2.0}]},
+	"troll_epaves": {"model": "troll_epaves", "paint": "troll_epaves", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7],
+			"held": "troll_club", "club": "massue_epaves", "lights": [ # sa lanterne
+			{"at": Vector3(-0.12, 1.74, -0.54), "color": Color(1.0, 0.70, 0.38), "energy": 1.8, "range": 3.5, "flicker": true}]},
+	"troll_clochers": {"model": "troll_clochers", "paint": "troll_clochers", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7],
+			"held": "troll_club", "club": "massue_clochers", "lights": [ # les bougies de son clocher
+			{"at": Vector3(0.0, 2.04, 0.28), "color": Color(1.0, 0.66, 0.34), "energy": 1.7, "range": 3.8, "flicker": true},
+			{"at": Vector3(0.02, 1.94, -0.20), "color": Color(1.0, 0.66, 0.34), "energy": 1.1, "range": 2.8, "flicker": true}]},
 	"sorcerer": {"model": "sorcier", "size": 1.3, "arm": [0.34, 1.38], "hip": [0.13, 0.7], "held": ""},
-	"magma": {"model": "golem", "paint": "golem", "size": 2.45, "arm": [0.60, 1.40], "hip": [0.25, 0.70], "held": ""},
+	"magma": {"model": "golem", "paint": "golem", "rock": "golem", "size": 2.45, "arm": [0.60, 1.40], "hip": [0.25, 0.70], "held": ""},
 	"knight": {"model": "chevalier", "size": 1.35, "arm": [0.42, 1.42], "hip": [0.16, 0.85], "held": "sword"},
 }
 const BAR := 10
@@ -38,6 +51,7 @@ const GRIP := 0.4            ## le poignet suit cette part du pli du coude
 const CROUCH := 0.6          ## genoux articulés : part du tassement d'un geste prise en pliant
 const STANCE := 0.5          ## … et part qui reste en fente, un pied devant
 const HIP_TWIST := 0.3       ## part de la vrille du buste que suivent les jambes
+const LIGHT_FADE := 40.0     ## au-delà, ses lumières s'éteignent (m)
 const DUST := Color(0.66, 0.58, 0.46, 0.75)
 const DUST_SIZE := 2.2
 const DUST_EVERY := 1.6      ## un nuage de poussière tous les tant de mètres
@@ -79,6 +93,8 @@ var _marks := ZoneMarks.new() ## les zones annoncées, au sol
 var _winded := WindedMark.new()
 var _wake := 1.0 ## part faite de son lever : 0 endormi, 1 debout (boss_wake.gd)
 var _wake_marks := WakeMarks.new()
+var _flames: Array = []      ## [lumière, sa force] de celles qui dansent
+var _flicker := 0.0
 
 
 func setup(info: Dictionary) -> void:
@@ -251,6 +267,10 @@ func telling() -> bool:
 
 
 func _process(delta: float) -> void:
+	_flicker += delta
+	for k in _flames.size():
+		(_flames[k][0] as OmniLight3D).light_energy = float(_flames[k][1]) * (1.0
+				+ 0.14 * sin(_flicker * 11.0 + k * 2.1) + 0.08 * sin(_flicker * 27.0 + k * 5.3))
 	if dying:
 		_dead += delta
 		_motion.advance(delta, 0.0)
@@ -422,12 +442,27 @@ func _fall() -> void:
 
 # --- Silhouettes -------------------------------------------------------------
 
-## Une pièce peinte de tools/blender/monstres.py.
-func _part(parent: Node3D, piece: String, at := Vector3.ZERO) -> Node3D:
+## Une lumière portée (« lights » de SHAPES), sans ombre.
+func _light(parent: Node3D, data: Dictionary) -> void:
+	var light := OmniLight3D.new()
+	light.position = data.at
+	light.light_color = data.color
+	light.light_energy = data.energy
+	light.omni_range = data.range
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = LIGHT_FADE
+	light.distance_fade_length = LIGHT_FADE * 0.25
+	parent.add_child(light)
+	if data.get("flicker", false):
+		_flames.append([light, data.energy])
+
+## Une pièce peinte (tools/blender/monstres.py et les autres). paint : son image, si ce n'est pas
+## celle du boss.
+func _part(parent: Node3D, piece: String, at := Vector3.ZERO, paint := "") -> Node3D:
 	var node := MeshInstance3D.new()
 	node.mesh = Body.piece(piece)
-	node.material_override = Body.monster_paint() if not _shape.has("paint") \
-			else Body.own_paint({}, _shape.paint)
+	var picture: String = paint if paint != "" else _shape.get("paint", "")
+	node.material_override = Body.monster_paint() if picture == "" else Body.own_paint({}, picture)
 	node.position = at
 	parent.add_child(node)
 	return node
@@ -440,7 +475,9 @@ func _build() -> void:
 	add_child(_rig)
 	var figure: String = _shape.model
 	_joints = Hinges.of(figure)
-	_part(_rig, figure + "_corps")
+	var body := _part(_rig, figure + "_corps")
+	for lamp: Dictionary in _shape.get("lights", []):
+		_light(body, lamp)
 	for side: float in [1.0, -1.0]:
 		var arm := _part(_rig, figure + "_bras",
 				Vector3(side * float(_shape.arm[0]), _shape.arm[1], 0))
@@ -456,11 +493,15 @@ func _build() -> void:
 			Hinges.hinge(leg, _joints.knee, _joints.ankle)
 	if _shape.held != "":
 		_held = MeshInstance3D.new()
-		_held.mesh = LootView.weapon_mesh(_shape.held)
+		if _shape.has("club"):
+			_held.mesh = Body.piece(_shape.club)
+			_held.material_override = Body.own_paint({}, _shape.club)
+		else:
+			_held.mesh = LootView.weapon_mesh(_shape.held)
 		_held.position = HAND
 		_held.rotation.x = Gestures.REST.wrist
 		_arms[0].add_child(_held)
-	_prop = _part(_rig, "rocher_lance", Vector3(0, 2.3, 0))
+	_prop = _part(_rig, "rocher_lance", Vector3(0, 2.3, 0), _shape.get("rock", "monstres"))
 	_prop.visible = false
 	_motion.start(Catalog.KINDS[_kind].figure, float(_shape.hip[1]) * float(_shape.size),
 			float(_shape.hip[0]) * float(_shape.size), float(hash(_kind) % 97))

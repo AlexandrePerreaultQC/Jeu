@@ -19,13 +19,14 @@ extends RefCounted
 ## death : buckle : secondes pour tomber à genoux ; knees : de combien (part de la jambe) ;
 ## hold : secondes à genoux ; fall : secondes de chute ; way : -1 face contre terre, 1 sur le
 ## dos ; rest : hauteur du corps couché (m) ; squash : il s'affaisse (hauteur finale, 1 = non).
+const TROLL := {"step": 0.95, "full": 3.4, "wide": 1.25, "roll": 0.075, "sway": 0.16, "yaw": 0.20,
+		"lean": 0.10, "arms": 0.50, "splay": 0.10, "lag": 0.08,
+		"breath": [0.33, 0.035, 0.05], "shift": [0.11, 0.10], "glance": [0.17, 0.16],
+		"flinch": [0.20, 0.12], "lift": 0.22, "bob": 0.07, "elbow": 0.55,
+		"death": {"buckle": 0.45, "knees": 0.34, "hold": 0.25, "fall": 0.6, "way": -1.0,
+				"rest": 0.50, "squash": 1.0}}
 const STYLES := {
-	"troll": {"step": 0.95, "full": 3.4, "wide": 1.25, "roll": 0.075, "sway": 0.16, "yaw": 0.20,
-			"lean": 0.10, "arms": 0.50, "splay": 0.10, "lag": 0.08,
-			"breath": [0.33, 0.035, 0.05], "shift": [0.11, 0.10], "glance": [0.17, 0.16],
-			"flinch": [0.20, 0.12], "lift": 0.22, "bob": 0.07, "elbow": 0.55,
-			"death": {"buckle": 0.45, "knees": 0.34, "hold": 0.25, "fall": 0.6, "way": -1.0,
-					"rest": 0.50, "squash": 1.0}},
+	"troll": TROLL, "troll_epaves": TROLL, "troll_clochers": TROLL, # les trois trolls marchent pareil
 	"sorcerer": {"step": 0.45, "full": 3.0, "wide": 1.0, "roll": 0.02, "sway": 0.03, "yaw": 0.05,
 			"lean": 0.07, "arms": 0.16, "splay": 0.05, "lag": 0.12,
 			"breath": [0.27, 0.018, 0.04], "shift": [0.09, 0.03], "glance": [0.21, 0.22],
