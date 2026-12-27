@@ -2,7 +2,7 @@
 
 Les trolls ne supportent pas le son des cloches : celui-ci les a toutes volées, et le reste du
 sanctuaire avec. Un carillon au cou, un panneau de portail sculpté en tablier, un pagne de
-bardeaux, et pour massue la plus grosse cloche au bout de son mouton. L'aube l'a surpris une fois :
+bardeaux, et pour massue le mouton de la plus grosse cloche, ferré et clouté. L'aube l'a surpris une fois :
 des orgues de basalte lui ont poussé sur le dos, les épaules et le crâne, et la moitié de son
 visage est restée de pierre ; il y a planté les cierges de l'autel.
 
@@ -1021,11 +1021,11 @@ def grelot_paint(u, v):
 
 
 # =============================================================================
-# Massue : la cloche et son mouton
+# Massue : le mouton de la grosse cloche, ferré et clouté
 # =============================================================================
 
-def build_bell():
-    print('cloche', flush=True)
+def build_club():
+    print('massue', flush=True)
     f = L.Field(L.ticks(-0.16, 0.16, 0.0036 * STEP), L.ticks(-0.32, 1.60, 0.0050 * STEP), L.ticks(-0.16, 0.22, 0.0036 * STEP))
     f.path([(0, -0.225, 0), (0, 0.10, 0), (0, 0.34, 0.002), (0, 0.60, 0.008)], [0.047, 0.047, 0.050, 0.060], 0.02, 24)
     # mouton : grosse poutre chantournée où la cloche était pendue
@@ -1045,20 +1045,18 @@ def build_bell():
             f.stroke(f.settle([(s * 0.075, 0.70 + 0.05 * k, z) for k in range(15)]), 0.0060, 0.0065, 0.001, 0.2)
     f.push(lambda p, n: 0.0016 * L.fbm(p, np.array([40, 9, 40], F), 3, 3) - 0.0060 * L.step(0.92, 0.99, L.ridges(p + 0.02 * L.gnoise(p * 6, 4)[:, None], np.array([15, 2.4, 15], F), 1, 8)))
     wood = plain.object('mouton', 'chene', 1500, lambda p: np.where(p[:, 1] > 0.60, 0.7, 1.0), detail=f)
-    bells, iron, studs = L.Kitbag(), L.Kitbag(), L.Kitbag()
-    crown_, down = np.array([0.0, 1.110, -0.088]), np.array([0.0, 0.04, -1.0])
-    r, high = 0.212, 0.350
-    bell(bells, 'metal_cloche', crown_, down, r, high, 32, 0, 0.13, 5, face=(0, 1, 0))
-    clapper(iron, 'metal_chaine', crown_, down, r, high)
-    for q in (-1, 1):  # anses couronnées, passées dans les brides
-        for s in (-1, 1):
-            L.tube(bells, 'metal_anse', [crown_ + np.array([s * 0.030, q * 0.028, 0.010]) + np.array([s * 0.018 * math.sin(b), q * 0.030 * math.sin(b), 0.052 * (1 - math.cos(b)) * 0.5]) for b in np.linspace(0, math.pi, 7)], 0.0135, 6)
-    for y in (0.985, 1.235):  # brides de fer qui sanglent la cloche au mouton
-        ring = [(0.078, y, -0.052), (0.082, y, 0.020), (0.076, y, 0.100), (0.052, y, 0.156), (-0.052, y, 0.156), (-0.076, y, 0.100), (-0.082, y, 0.020), (-0.078, y, -0.052), (-0.040, y + (1.11 - y) * 0.35, -0.074), (0.040, y + (1.11 - y) * 0.35, -0.074)]
-        P = L.spline(ring + ring[:1], 27)[:-1]
-        K.strap(iron, 'metal_fer', plain, P, 0.044, 0.010, lift=0.001, n=17, closed=True, smooth=1, hollow=0.02)
-        for x, z, n_ in ((0.086, 0.030, (1, 0, 0)), (-0.086, 0.030, (-1, 0, 0)), (0.0, 0.166, (0, 0, 1))):
-            K.dome(studs, 'metal_clou', (x, y, z), n_, 0.0135, 0.7, 6, 1, 0.3, 1.2)
+    iron, studs = L.Kitbag(), L.Kitbag()
+    for y in (0.985, 1.235):  # brides de fer autour du mouton
+        ring = K.smooth_line(K.ring(plain, y, 22, center=(0, 0.04)), 2, True)
+        K.strap(iron, 'metal_fer', plain, ring, 0.046, 0.0100, n=13, closed=True, smooth=2, hollow=0.02)
+        for k in range(6):
+            q = np.asarray(ring[k * len(ring) // 6], float)
+            n_ = L.unit(q - np.array([0.0, y, 0.04]))
+            K.dome(studs, 'metal_clou', q + n_ * 0.010, n_, 0.0140, 0.7, 6, 1, 0.3, 1.2)
+    for y, long_ in ((0.820, 0.105), (1.110, 0.135), (1.370, 0.105)):  # gros clous de guerre devant
+        c = plain.settle((0.0, y, -0.06))[0]
+        K.spike(studs, 'metal_clou', c, (0, 0, -1), 0.026, long_, sides=4, collar=False)
+        K.dome(studs, 'metal_clou', c + np.array([0, 0, -0.001]), (0, 0, -1), 0.036, 0.22, 8, 1, 0.3, 1.12)
     for y, wd in ((0.640, 0.050), (1.462, 0.040)):
         ring = K.smooth_line(K.ring(plain, y, 22, center=(0, 0.02)), 2, True)
         K.strap(iron, 'metal_fer', plain, ring, wd, 0.0095, n=13, closed=True, smooth=2, hollow=0.02)
@@ -1080,7 +1078,7 @@ def build_bell():
     grip_y = np.linspace(-0.190, 0.330, 24)
     around = [max(float(np.linalg.norm(plain.around(y, a)[[0, 2]])) for a in np.arange(8) / 8 * math.tau) for y in grip_y]
     L.tube(iron, 'poignee', np.stack([grip_y * 0, grip_y, grip_y * 0], 1), np.array(around) + 0.0050 + 0.0018 * (np.arange(24) % 2), 9, caps=False)
-    club = [wood] + bells.objects('cloche', 60) + iron.objects('fer', 50) + studs.objects('pointes', 40)
+    club = [wood] + iron.objects('fer', 50) + studs.objects('pointes', 40)
 
     def chene(t):
         c, h = M.timber(t, (54, 40, 29), (122, 96, 68), 5, axis=1, rings=58, crack=1.0)
@@ -1101,10 +1099,8 @@ def build_bell():
     recipes = {
         'chene': chene,
         'metal_clou': lambda t: M.iron(t, (56, 52, 50), (108, 102, 96), (104, 54, 30), 0.45, 8, dents=0.5),
-        'metal_anse': lambda t: M.iron(t, (66, 46, 24), (146, 108, 56), (60, 104, 88), 0.55, 9, dents=0.4),
     }
     swatches = {**stolen_tiles(), 'poignee': T.Swatch(grip_wrap, 0.54, 0.36, 1.1),
-                'metal_cloche': T.Swatch(lambda t: t.by_variant(bronze), BELL_S, BELL_V * 1.0, 1.55, variants=1),
                 'metal_fer': T.Swatch(lambda t: M.iron(t, (44, 41, 40), (92, 86, 80), (104, 54, 30), 0.55, 6), 0.42, 0.065, 1.3, wrap=True, lie='across')}
     density = lambda ob, p: np.full(len(p), 1.0)
     return T.finish({'massue_troll': club}, os.path.join(DEST, 'armes.png'), os.path.join(DEST, 'armes.glb'), recipes, swatches, density=density, up=HELD_UP, lay=((1, 0, 0), (0, 0, 1), (0, -1, 0)), **QUALITY)
@@ -1118,4 +1114,4 @@ if __name__ == '__main__':
         L.FIELDS.clear()
         L.PLACES.clear()
         forme.clear()
-        build_bell()
+        build_club()
