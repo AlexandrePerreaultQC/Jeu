@@ -386,6 +386,8 @@ def troll(o):
             c = V(-0.35 + k * 0.14, 0.12, 2.3 - k * 0.02)
             tube(c, c + V(0, 0, 0.1), 0.018, 0.018, mat(BONE))
             ball(c + V(0, 0, 0.13), (0.07, 0.07, 0.045), mat('c0402a'))
+    if o.get('retouche'):
+        retouche_troll(o, head, rnd)
     if o.get('crystals'):
         crystals(V(0, 0.28, 2.18), 26, 0.55, 0.5, o['crystals'])
     if o.get('mohawk'):
@@ -415,6 +417,56 @@ def troll(o):
         tube(hand + V(-0.05, 0.05, -0.35), top, 0.06, 0.06, mat('6e4a2b'))
         for sx in (-1, 1):
             slab([top, top + V(sx * 0.42, 0, 0.26), top + V(sx * 0.52, 0, -0.08), top + V(sx * 0.4, 0, -0.42), top + V(0, 0, -0.26)], 0.05, mat('aab4bd', 0.35, 0.85))
+
+
+def retouche_troll(o, head, rnd):
+    """Retouches du troll choisi : mousse tombante, champignons, verrues, ceinture et regard."""
+    skin, dark = mat(o['skin'], 0.9, grain=0.3), mat(o['shade'], 0.95, grain=0.3)
+    moss, leather = mat(o['moss'], 1.0, grain=0.4), mat('3c2818', 0.7)
+    # arcades sourcilières, bouche, narines
+    for sx in (-1, 1):
+        tube(head + V(sx * 0.02, -0.31, 0.15), head + V(sx * 0.27, -0.23, 0.18), 0.07, 0.05, dark)
+        ball(head + V(sx * 0.045, -0.41, -0.05), 0.025, mat('1c160e'), 2)
+        ear = head + V(sx * 0.46, 0.05, 0.08)
+        rings([(ear + V(0, -0.05, -0.04), 0.05, 0.02), (ear + V(0, -0.05, -0.1), 0.05, 0.02)], mat('b8923a', 0.3, 0.9), 10, False)
+    tube(head + V(-0.17, -0.3, -0.17), head + V(0.17, -0.3, -0.17), 0.025, 0.025, mat('241a12'))
+    # verrues et taches sur les épaules et les bras
+    for sx in (-1, 1):
+        for _ in range(14):
+            d = V(sx * rnd.uniform(0.1, 1), rnd.uniform(-1, 0.3), rnd.uniform(-0.4, 1)).normalized()
+            ball(V(sx * 0.74, 0.08, 1.9) + d * 0.285, rnd.uniform(0.022, 0.045), dark, 2, False)
+    # mousse qui pend des épaules et du dos
+    for _ in range(46):
+        a = rnd.uniform(0.05, math.pi - 0.05)
+        top = V(math.cos(a) * 0.9, 0.16 + math.sin(a) * 0.5, rnd.uniform(1.72, 2.0))
+        cone(top, top + V(math.cos(a) * 0.03, 0.03, -rnd.uniform(0.18, 0.42)), rnd.uniform(0.035, 0.065), moss, 5)
+    # grappe de champignons sur l'épaule
+    for x, y, z, r in ((0.78, 0.06, 2.14, 0.16), (0.95, 0.12, 2.07, 0.11), (0.66, 0.2, 2.16, 0.09), (-0.82, 0.14, 2.1, 0.08)):
+        tube(V(x, y, z - 0.02), V(x, y, z + r * 1.2), r * 0.28, r * 0.22, mat(BONE))
+        cap = V(x, y, z + r * 1.3)
+        ball(cap, (r, r, r * 0.62), mat('b83a26', 0.7))
+        for k in range(5):
+            a = k * 1.3
+            ball(cap + V(math.cos(a) * r * 0.55, math.sin(a) * r * 0.55, r * 0.48), r * 0.13, mat(BONE), 2)
+    # bandoulière à pierre gravée, ceinture et crâne
+    strap = [V(-0.62, -0.2, 2.05), V(-0.3, -0.42, 1.68), V(0.05, -0.48, 1.38), V(0.42, -0.36, 1.08)]
+    for p, q in zip(strap, strap[1:]):
+        tube(p, q, 0.055, 0.055, leather)
+    ball(strap[2] + V(0, -0.05, 0), (0.11, 0.06, 0.13), mat('7a8078', 0.9, grain=0.4), 2, False)
+    ball(strap[2] + V(0, -0.115, 0), (0.035, 0.012, 0.06), mat('8fe3d6', 0.3, glow=2.5), 2)
+    ball(V(-0.27, -0.42, 0.9), (0.13, 0.11, 0.14), mat(BONE), 3)
+    eyes((-0.27, -0.525, 0.91), 0.048, 0.033, '181410')
+    # gourdin plus lourd, lié de cuir
+    hand, tip = V(1.02, -0.32, 0.52), V(1.55, -0.78, 1.72)
+    tube(hand + V(-0.08, 0.1, -0.2), hand.lerp(tip, 0.55), 0.09, 0.13, mat('6e4a2b', grain=0.4))
+    tube(hand.lerp(tip, 0.55), tip, 0.19, 0.27, mat('5c3e24', grain=0.5))
+    ball(tip, (0.27, 0.27, 0.24), mat('5c3e24', grain=0.5))
+    for f in (0.57, 0.93):
+        tube(hand.lerp(tip, f - 0.03), hand.lerp(tip, f + 0.03), 0.3 if f > 0.8 else 0.21, 0.3 if f > 0.8 else 0.21, leather, caps=False)
+    for k in range(13):
+        q = hand.lerp(tip, 0.66 + (k % 3) * 0.12)
+        a = k * 2.4
+        cone(q, q + V(math.cos(a) * 0.45, math.sin(a) * 0.45, 0.06), 0.055, mat(IRON, 0.4, 0.8), 6)
 
 
 def mage(o):
