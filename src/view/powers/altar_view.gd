@@ -203,11 +203,12 @@ func _nuee(kind: String, look: Dictionary, way: int, room: float) -> ShaderMater
 
 func _show_details(from: Vector3) -> void:
 	var all: Dictionary = Looks.ALTAR
+	var more: Dictionary = all.pray
 	var praying := _charge
 	for paint: ShaderMaterial in _paints.mist:
 		paint.set_shader_parameter("clock", _clock)
-		paint.set_shader_parameter("power", lerpf(0.35, 1.0, _awake) + praying * 0.4)
-		paint.set_shader_parameter("glow", 0.30 * _awake + 0.35 * praying)
+		paint.set_shader_parameter("power", lerpf(all.mist_look.asleep, 1.0, _awake) + praying * float(more.mist))
+		paint.set_shader_parameter("glow", float(all.mist_look.glow) * _awake + float(more.glow) * praying)
 	_paints.motes.set_shader_parameter("clock", _clock)
 	_paints.motes.set_shader_parameter("power", _awake)
 	if _paints.has("vapour"):
@@ -239,8 +240,8 @@ func _show_details(from: Vector3) -> void:
 	_halo.position = _emblem.position
 	_halo.visible = _emblem.visible
 	_halo.material_override.set_shader_parameter("clock", _clock)
-	_halo.material_override.set_shader_parameter("power", _awake * room * (float(look.shine) + 0.4 * praying))
-	_lamp.light_energy = _awake * float(all.lamp.energy) * (1.0 + praying * 1.2) \
+	_halo.material_override.set_shader_parameter("power", _awake * room * (float(look.shine) + float(more.halo) * praying))
+	_lamp.light_energy = _awake * float(all.lamp.energy) * (1.0 + praying * float(more.lamp)) \
 			* (Parts.flicker(_clock) if _paints.has("flame") else 1.0)
 	_stream.visible = praying > 0.0
 	if _stream.visible:

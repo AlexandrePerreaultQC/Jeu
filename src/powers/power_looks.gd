@@ -60,6 +60,7 @@ const ALTAR := {
 	"stone": {"moss": Color(0.24, 0.31, 0.15), "mossy": 0.75, "skin_span": 2.6},
 	# La brume au sol : deux nappes, [demi-côté, au-dessus du sol, épaisseur, tours par seconde].
 	"mist": [[4.8, 0.10, 0.60, 0.022], [3.7, 0.24, 0.42, 0.036]],
+	"mist_look": {"asleep": 0.35, "glow": 0.30}, # sa force quand l'autel dort, sa lueur éveillé
 	# Celle qui monte du bassin.
 	"vapour": {"count": 9, "span": 2.6, "reach": 0.24, "rise": 1.25, "swirl": 2.4, "size": Vector2(0.12, 0.24),
 			"grow": 1.2, "glow": 0.25, "power": 0.30, "up": 0.84},
@@ -73,6 +74,8 @@ const ALTAR := {
 	# La prière : des grains filent du bassin vers qui prie, puis l'emblème entre en lui.
 	"stream": {"count": 34, "span": 0.85, "reach": 0.40, "rise": 0.7, "swirl": 5.0, "size": Vector2(0.010, 0.030),
 			"stretch": 1.4, "up": 1.10},
+	# Ce qu'une prière ajoute, à son terme : à la brume, à sa lueur, au halo, à la lampe.
+	"pray": {"mist": 0.4, "glow": 0.35, "halo": 0.4, "lamp": 1.2},
 	"wake": 1.5, "sleep": 0.7,  # secondes pour s'éveiller, pour s'éteindre
 	"enter": 0.84,              # part de la prière où l'emblème quitte sa place
 }

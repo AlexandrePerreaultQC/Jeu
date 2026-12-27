@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_back, fog_disabled, shadows_disabled;
-// Boule de feu (fire_view.gd, aura_view.gd) : des coques de flammes emboîtées, rondes devant,
+// Boule de feu (fire_view.gd) et foyer d'un autel (altar_view.gd) : des coques de flammes emboîtées, rondes devant,
 // effilées derrière. Maille : power_parts.gd, comet(). COLOR.r : la coque, 0 dehors, 1 au
 // cœur ; UV.x : le tour ; UV.y : de l'avant (0) au bout de la queue (1).
 #include "res://shaders/power_common.gdshaderinc"

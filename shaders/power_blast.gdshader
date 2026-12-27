@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_back, fog_disabled, shadows_disabled;
-// L'explosion d'une boule de feu (fire_view.gd) : une grappe de bulles qui gonflent d'un coup,
+// L'explosion d'une boule de feu (burst_view.gd) : une grappe de bulles qui gonflent d'un coup,
 // passent du blanc au rouge puis à la suie, et s'effilochent. INSTANCE_CUSTOM : direction,
 // hauteur, retard et taille, de 0 à 1.
 #include "res://shaders/power_common.gdshaderinc"
