@@ -252,6 +252,8 @@ func _pose(how: Dictionary) -> void:
 
 
 func _shoot(view: String, how: Dictionary, args: Dictionary) -> void:
+	if args.has("lacet"): # le gros plan tourné autrement (radians)
+		how = how.merged({"yaw": float(args.lacet)}, true)
 	var size := Vector2i(Vector2(how.size) * float(args.taille))
 	_vp.size = size
 	_actor.rotation.y = how.yaw

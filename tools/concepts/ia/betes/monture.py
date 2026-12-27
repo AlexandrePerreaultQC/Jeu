@@ -558,7 +558,8 @@ def queue(b, q, bag, mat, field, long=.86, wide=.046, count=46, seed=1, puff=1.0
         spread_ = np.sin(t * 2.3) if tie is None else np.interp(t, [0, tie * .5, tie, tie + .25, 1], [.2, .5, .12, .9, .8])
         line = c + np.stack([fan[0] * spread_ + bend, -ln * t - .02 * t * (1 - t), fan[2] * spread_ + .05 * t * (1 - t)], 1)
         line = line + np.stack([t * 0, .30 * stream * t ** 1.5, stream * t ** 1.3], 1)
-        w = wide * rnd.uniform(.8, 1.2) * np.array([.62, .95, 1.0, .94, .78, .50, .05]) * puff * (1.35 if inner else .72)
+        line[0] = P[int(u * 19)] * .7 + c * .3                                              # chaque mèche sort du tronçon
+        w = wide * rnd.uniform(.8, 1.2) * np.array([.40, .95, 1.0, .94, .78, .50, .05]) * puff * (1.35 if inner else .72)
         meche(bag, mat, line, w, L.unit(np.array([math.cos(a), .1, math.sin(a) + .3])), .28, rnd, True if inner else k % 3 == 0, kind=int(kinds[rnd.integers(2 if inner else len(kinds))]))
     return root + np.array([0, -.10 - long * (tie or .5), .10 * puff])
 

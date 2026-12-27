@@ -1,138 +1,41 @@
 """Bardes : l'armure des destriers (PNJ 38). Chanfron sur la tête, crinet sur l'encolure, plaques du
-poitrail, des flancs et de la croupe, housse de drap. Chaque pièce est une grille de rayons lancés vers
-le corps : les bords sont nets, les lames se recouvrent et rien ne s'enfonce dans la peau."""
+poitrail et de la croupe, jambières, arçons, housses de drap et rangées de lamelles.
+
+Chaque pièce est une grille de rayons lancés vers le corps : les bords sont nets, les lames se
+recouvrent et rien ne s'enfonce dans la peau. Les repères (Corps, Cou, devant, coquille, visage)
+donnent les rayons ; feuille() en fait une plaque ou un tissu."""
 import math
 
-import bmesh
 import numpy as np
+from scipy.spatial import cKDTree
 
 import atelier as At
-from atelier import F, L, T, vol
+from atelier import F, L
 import harnais as H
 import monture as C
+import opus_atours as K
 import opus_matieres as M
-
-
-def pile(X, Y, Z):
-    return np.stack([X, Y, Z], -1).reshape(-1, 3).astype(F)
+import parures as R
 
 
 def ref(q, P):
     """Points de la bête -> cotes du cheval de référence (voir monture.Cotes)."""
-    return P[:, 0] / F(q.X), (P[:, 1] - F(q.lo)) / F(q.Y) + F(.80), P[:, 2] / F(q.Z)
+    return P[..., 0] / q.X, (P[..., 1] - q.lo) / q.Y + .80, P[..., 2] / q.Z
 
 
-# --- Lames ---------------------------------------------------------------------------------------------
+# --- Le volume où l'armure se pose -------------------------------------------------------------------------
 
-class Lames:
-    """Une plaque découpée en lames. place(P) -> (niveau, abscisse le long de la lame en mètres) ;
-    edges : les bords, croissants. Le bas de chaque lame est libre et s'écarte (flare, m) ; le haut
-    passe sous la suivante. scale : mètres par unité de niveau ; gap : jour entre deux lames (m)."""
-
-    def __init__(self, place, edges, scale=1.0, flare=.012, gap=0.0, power=1.5):
-        self.place, self.edges, self.scale = place, np.asarray(edges, F), scale
-        self.flare, self.gap, self.power = flare, gap, power
-
-    def __call__(self, P):
-        """Numéro de la lame, hauteur dans la lame (0 au bord libre, 1 en haut), abscisse (m), distance
-        à la coupe la plus proche (m), hauteur de la lame (m)."""
-        lv, u = self.place(P)
-        e = self.edges
-        k = np.clip(np.searchsorted(e, lv) - 1, 0, len(e) - 2)
-        high = e[k + 1] - e[k]
-        t = np.clip((lv - e[k]) / high, 0, 1)
-        near = np.full(len(lv), 1.0, F)
-        for x in e[1:-1]:
-            near = np.minimum(near, np.abs(lv - x) * F(self.scale))
-        return k, t.astype(F), np.asarray(u, F), near, high * F(self.scale)
+BALANT = {'avant': (-.64, -.32, 0, .30, .55, .81), 'arriere': (-1.02, -.70, -.35, 0, .30, .62)}      # pas, course et attaque, mesurés dans le jeu (rad, depuis le repos)
 
 
-def ecorcher(ob, field, skin, keep=None):
-    """Enlève l'envers d'une plaque, collé à la peau : personne ne le voit. keep(P) : là où l'envers
-    se voit (bas d'un drap qui pend)."""
-    me = ob.data
-    n = len(me.polygons)
-    c, m = np.empty(n * 3, F), np.empty(n * 3, F)
-    me.polygons.foreach_get('center', c)
-    me.polygons.foreach_get('normal', m)
-    c, m = (np.stack([a[0::3], a[2::3], -a[1::3]], 1) for a in (c, m))
-    away = (m * skin(c)).sum(1) < -.45
-    if keep is not None:
-        away &= ~keep(c)
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bm.faces.ensure_lookup_table()
-    bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(away)[0]], context='FACES')
-    bm.to_mesh(me)
-    bm.free()
-    if 'wn' in me.attributes:
-        me.attributes.remove(me.attributes['wn'])
-    L.own_normals(ob, field)
-    return ob
-
-
-def plaque(b, piece, name, field, box, region, recipe, lames=None, tris=1500, t=(.004, .014), pas=.0064, drop=None, relief=None,
-           rim=None, r=.003, keep=None, weight=None):
-    """Plaque posée sur un volume. box : (coin bas, coin haut) ; region(P) : distance signée au bord
-    (m, négative dedans) ; recipe(texels, distance au bord en mètres) ; relief(P) : bosses ajoutées (m) ; rim : (hauteur,
-    distance au bord, largeur) du bourrelet qui borde chaque lame. Rend le volume et inside."""
-    def border(P):
-        d = region(P)
-        if lames is not None and lames.gap:
-            d = np.maximum(d, F(lames.gap / 2) - lames(P)[3])
-        return d.astype(F)
-
-    def fold(X, Y, Z):
-        P = pile(X, Y, Z)
-        out = np.zeros(len(P), F)
-        if lames is not None:
-            out += F(lames.flare) * (1 - lames(P)[1]) ** F(lames.power)
-        if relief is not None:
-            out += relief(P)
-        if rim is not None:
-            out += F(rim[0]) * np.exp(-((-border(P) - F(rim[1])) / F(rim[2])) ** 2)
-        return out.reshape(np.shape(X)).astype(F)
-
-    def inside(X, Y, Z):
-        return border(pile(X, Y, Z)).reshape(np.shape(X))
-    f = H.drap(field, box[0], box[1], pas, inside, *t, drop=drop, fold=fold, r=r)
-    ob = f.object(name, name, tris, keep_largest=not (lames is not None and lames.gap))
-
-    def skin(P):
-        P = P.copy()
-        if drop is not None:
-            P[:, 1] = np.maximum(P[:, 1], F(drop))
-        return field.normal(P, .008)
-    ecorcher(ob, f, skin, keep)
-    b.put(piece, ob, lambda tx: recipe(tx, -border(tx.P.astype(F))), weight)
-    return f, border
-
-
-def recouvrir(field, *plates):
-    """Copie du volume, plaques comprises : crins, rênes et courroies s'y posent sans les traverser."""
-    out = field.copy()
-    for f in plates:
-        lo, hi = (np.array([a[i] for a in f.ax]) for i in (0, -1))
-        w = out.window(lo + .012, hi - .012)
-        if w is None:
-            continue
-        sl, X, Y, Z = w
-        P = np.stack([np.broadcast_to(a, np.broadcast_shapes(X.shape, Y.shape, Z.shape)) for a in (X, Y, Z)], -1).reshape(-1, 3).astype(F)
-        ok = np.all((P > lo) & (P < hi), 1)
-        v = np.full(len(P), 1.0, F)
-        v[ok] = f.value(P[ok])
-        out.d[sl] = np.minimum(out.d[sl], v.reshape(out.d[sl].shape))
-    return out
-
-
-def balayer(b, trunk, dressed, angles=(-.56, -.30, 0, .30, .56), k=.030):
+def balayer(b, trunk, dressed, balant=BALANT, k=.030):
     """Le tronc, plus tout ce que balaient les épaules et les cuisses en courant : ce qu'on pose dessus
     n'est jamais traversé par une jambe."""
     out = trunk.copy()
     X, Y, Z = np.meshgrid(*out.ax, indexing='ij')
     P = np.stack([np.abs(X).ravel(), Y.ravel(), Z.ravel()], 1).astype(F)
     d = np.full(len(P), 1.0, F)
-    for n in ('avant', 'arriere'):
+    for n, angles in balant.items():
         f, hip = dressed[n][0], b.joint(n).astype(F)
         lo, hi = (np.array([a[i] for a in f.ax], F) for i in (0, -1))
         for a in angles:
@@ -145,298 +48,44 @@ def balayer(b, trunk, dressed, angles=(-.56, -.30, 0, .30, .56), k=.030):
     return out
 
 
-# --- Où vont les pièces ---------------------------------------------------------------------------------
-
-def contour(q, pts, n=48):
-    """Zone du flanc dessinée de profil : points (z, y) du cheval de référence."""
-    shape = H.lisse(pts, n)
-
-    def region(P):
-        _, y, z = ref(q, P)
-        return H.polygone(z, y, shape) * F(q.Z)
-    return region
-
-
-def jambiere(b, dressed, piece, name, recipe, y0, y1, half=1.30, tris=240, t=(.002, .011), boss=.0, weight=None):
-    """Plaque du devant d'une jambe, de y0 à y1 (m) ; half : demi-tour couvert (rad) ; boss : bombé du
-    genou. Les deux jambes partagent la pièce."""
-    f, o, s = dressed[piece][0], b.joint(piece), b.joint(piece[:-3] + 'pied')
-    zs = np.linspace(y0, y1, 9)
-    mid = []
-    for y in zs:                                                                                   # milieu de la jambe à chaque hauteur
-        a, c = f.cast((o[0], y, o[2] - .4), (0, 0, 1), .8), f.cast((o[0], y, o[2] + .4), (0, 0, -1), .8)
-        mid.append((a[2] + c[2]) / 2 if a is not None and c is not None else o[2])
-
-    def region(P):
-        a = np.arctan2(np.abs(P[:, 0] - F(o[0])), -(P[:, 2] - np.interp(P[:, 1], zs, mid).astype(F)))
-        return np.maximum(np.maximum(F(y0) - P[:, 1], P[:, 1] - F(y1)) + F(.022) * (a / F(half)) ** 2, (a - F(half)) * F(.040)).astype(F)
-
-    def relief(P):
-        return (F(boss) * np.exp(-((P[:, 1] - F(o[1])) / F(.034)) ** 2)).astype(F)
-    box = ((o[0] - .10, y0 - .02, min(mid) - .13), (o[0] + .10, y1 + .02, max(mid) + .11))
-    return plaque(b, piece, name, f, box, region, recipe, None, tris, t, .0044, relief=relief, rim=(.0022, .005, .0038), r=.002, weight=weight)
+def gonfler(field, how):
+    """Copie du volume, gonflée de how(points) mètres : ce qu'on pose ensuite passe sur l'armure."""
+    out = field.copy()
+    X, Y, Z = np.meshgrid(*out.ax, indexing='ij')
+    P = np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1).astype(F)
+    near = np.abs(out.d.ravel()) < .09
+    h = np.zeros(len(P), F)
+    h[near] = how(P[near])
+    out.d = (out.d - h.reshape(out.d.shape)).astype(F)
+    return out
 
 
-def poitrine(q, low, high, end=1.85, zc=-.42):
-    """Zone du poitrail, déroulée autour de la poitrine. low, high : hauteurs (y de référence) selon
-    l'angle, de 0 (devant) à pi / 2 (sur le côté) : listes de (angle, y)."""
-    low, high = np.array(low, float), np.array(high, float)
+def par_dessus(field, sheets, more=.006, reach=.075):
+    """Le volume, épaissi là où des tissus (Feuilles) le couvrent : les plaques passent par-dessus."""
+    P = []
+    for f in sheets:
+        n, m = f.P.shape[:2]
+        for i in np.linspace(0, n - 1, n * 2 - 1):
+            for j in np.linspace(0, m - 1, m * 2 - 1):
+                P.append(f.at(i, j)[0])
+    P = np.array(P)
+    high = np.maximum(field.value(P.astype(F)).astype(float), 0)
+    P, high = P[high < .09], high[high < .09]
+    tree = cKDTree(P)
 
-    def angle(P):
-        x, y, z = ref(q, P)
-        return np.arctan2(np.abs(x) * F(1.10), -(z - F(zc))), y
-
-    def region(P):
-        a, y = angle(P)
-        d = np.maximum(np.interp(a, low[:, 0], low[:, 1]).astype(F) - y, y - np.interp(a, high[:, 0], high[:, 1]).astype(F)) * F(q.Y)
-        return np.maximum(d, (a - F(end)) * F(.30))
-    return region, angle
-
-
-def autour(q, P, half=.50, r=.34, zc=-.03):
-    """Abscisse autour du corps (m) : 0 au milieu du flanc, le long de z sur les côtés, en arc devant et
-    derrière."""
-    x, _, z = ref(q, P)
-    z = z - F(zc)
-    over = np.maximum(np.abs(z) - F(half), 0)
-    return (np.sign(z) * (np.minimum(np.abs(z), F(half)) * F(q.Z) + F(r) * np.arctan2(over, np.abs(x) + F(1e-4)))).astype(F)
+    def how(Q):
+        d, i = tree.query(Q, k=6, distance_upper_bound=reach)
+        w = np.where(np.isfinite(d), 1 / (d + .004) ** 2, 0)
+        h = (w * np.append(high, 0)[np.minimum(i, len(high))]).sum(1) / np.maximum(w.sum(1), 1e-9)
+        return ((h + more) * L.step(reach, reach * .5, np.minimum(d[:, 0], reach))).astype(F)
+    return gonfler(field, how)
 
 
-def descente(q, P, yc=1.15, r=.30, front=-.42, rear=.55):
-    """Longueur (m) depuis l'échine, en descendant sur le corps : les rangées d'écailles la suivent."""
-    x, y, z = ref(q, P)
-    far = np.hypot(x, np.maximum(np.maximum(F(front) - z, z - F(rear)), 0))
-    return (np.where(y > yc, F(r) * np.arctan2(far, np.maximum(y - F(yc), F(1e-4))), F(r * math.pi / 2) + F(yc) - y) * F(q.Y)).astype(F)
-
-
-class Cou:
-    """Repère de l'encolure : s, rang le long de sa ligne (0 au tronc, 1 à la nuque), et l'angle autour,
-    de 0 sur la crinière à pi sous la gorge."""
-
-    def __init__(self, b):
-        P, W, U, D = b.encolure
-        self.C = L.spline(P, 40).astype(F)
-        self.W, self.U, self.D = (L.spread(v, 40) for v in (W, U, D))
-        self.S = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(self.C, axis=0), axis=1))])
-        self.long = float(self.S[-1])
-        ax = L.unit(np.gradient(self.C, axis=0))
-        up = np.array(C.UP_NECK, float)
-        self.up = L.unit(up - ax * (ax @ up)[:, None])
-
-    def __call__(self, P):
-        _, at = L.seg_dist(P, self.C)
-        s = at / self.long
-        i = np.linspace(0, 1, 40)
-        o = np.stack([np.interp(s, self.S / self.long, self.C[:, k]) for k in range(3)], 1)
-        u = np.stack([np.interp(s, self.S / self.long, self.up[:, k]) for k in range(3)], 1)
-        v = P - o
-        a = (v * u).sum(1)
-        w, top, low = (np.interp(s, self.S / self.long, r) for r in (self.W, self.U, self.D))
-        return s.astype(F), np.arctan2(np.abs(v[:, 0]) / w, a / np.where(a > 0, top, low)).astype(F)
-
-    def at(self, s, a, side=1, out=.35):
-        """Point au large de la peau, au rang s et à l'angle a (à poser ensuite) ; et sa direction."""
-        i = np.interp(s, self.S / self.long, np.arange(40))
-        pick = lambda r: np.array([np.interp(i, np.arange(40), r[:, k]) for k in range(3)])
-        way = np.array([side * math.sin(a), 0, 0]) + pick(self.up) * math.cos(a)
-        return pick(self.C) + way * out, L.unit(way)
-
-    def rayons(self, s, a, out=.42):
-        """Rayons vers l'encolure : s de 0 (tronc) à 1 (nuque), a l'angle depuis la crinière (+ à droite)."""
-        s, a = np.broadcast_arrays(np.asarray(s, float), np.asarray(a, float))
-        pick = lambda r: np.stack([np.interp(s, self.S / self.long, r[:, k]) for k in range(3)], -1)
-        d = L.unit(np.stack([np.sin(a), a * 0, a * 0], -1) + pick(self.up) * np.cos(a)[..., None])
-        return pick(self.C) + d * out, -d
-
-    def region(self, s0, s1, a1, a0=-1.0):
-        """Zone du crinet : a1, a0 : angles (nombre ou fn(s))."""
-        def fn(P):
-            s, a = self(P)
-            hi = a1(s) if callable(a1) else F(a1)
-            lo = a0(s) if callable(a0) else F(a0)
-            d = np.maximum(F(s0) - s, s - F(s1)) * F(self.long)
-            return np.maximum(d, np.maximum(a - hi, lo - a) * F(.17)).astype(F)
-        return fn
-
-    def box(self, s0=0.0, s1=1.0, more=.06):
-        pick = self.C[int(s0 * 39):int(math.ceil(s1 * 39)) + 1]
-        r = float(max(self.U.max(), self.D.max())) + more
-        w = float(self.W.max()) + more
-        return (pick.min(0) - (0, r, r) - (w, 0, 0)).tolist(), (pick.max(0) + (0, r, r) + (w, 0, 0)).tolist()
-
-
-def chanfron(b, hd, head, name, recipe, tris=1700, t=(.004, .013), nose=.505, low=None, holes=.040, ears=.050, back=-.030, tip=.9, relief=None,
-             rim=(.0035, .007, .0050), eye=.012, pas=.0036, p={}, weight=1.5):
-    """Plaque de tête, de la nuque au bout du nez, trouée pour les yeux et les oreilles. low : bord bas,
-    liste de (avancée, hauteur) dans le repère de la tête ; relief(A) : bosses, dans ce repère."""
-    low = np.array(low or [(-.03, .000), (.02, -.036), (.10, -.058), (.20, -.050), (.27, -.022), (.33, -.004), (.42, .000), (.50, .010)], float)
-    at, gaze = np.array(C.EYE, F), L.unit(np.array(C.GAZE, float)).astype(F)
-    foot, E, _ = C.oreille(1, p)
-
-    def oeil(A):
-        d = np.stack([np.abs(A[:, 0]), A[:, 1], A[:, 2]], 1) - at
-        s = d @ gaze
-        return np.linalg.norm((d - s[:, None] * gaze) / np.array([1, .90, 1.12], F), axis=1) + np.where(s < 0, F(1), F(0))
-
-    def region(P):
-        A = hd.inv(P)
-        ax, y, z = np.abs(A[:, 0]), A[:, 1], A[:, 2]
-        d = np.maximum(np.maximum(F(back) - z, z - (F(nose) - F(tip) * ax)), np.interp(z, low[:, 0], low[:, 1]).astype(F) - y)
-        d = np.maximum(d, F(holes) - oeil(A))
-        d2, _ = L.seg_dist(np.stack([ax, y, z], 1).astype(F), np.array([foot, E[1], E[3]]))
-        return np.maximum(d, F(ears) - d2) * F(hd.s)
-
-    def bumps(P):
-        A = hd.inv(P)
-        out = F(eye) * np.exp(-((oeil(A) - F(holes) - F(.008)) / F(.0080)) ** 2)
-        return ((out + (relief(A) if relief else 0)) * F(hd.s)).astype(F)
-    c = hd.pts([(x, y, z) for x in (-.13, .13) for y in (float(low[:, 1].min()) - .05, .17) for z in (back - .04, nose + .04)])
-    return plaque(b, 'tete', name, head, (c.min(0), c.max(0)), region, recipe, None, tris, t, pas, relief=bumps, rim=rim, r=.0025, weight=weight)
-
-
-def housse(b, q, trunk, name, recipe, hem, neck, tris=2600, t=(.002, .011), z=(-1.05, .97), drop=1.08, flare=.032, waves=.010, pas=.0074, relief=None, weight=None):
-    """Grande housse de drap, du poitrail à la queue, qui tombe droit sous le ventre. hem(x, z) : hauteur
-    du bas ; neck : listes (angle, y) du bord haut autour de l'encolure (voir poitrine)."""
-    neck = np.array(neck, float)
-
-    def region(P):
-        x, y, zz = ref(q, P)
-        a = np.arctan2(np.abs(x) * F(1.10), -(zz + F(.42)))
-        d = (hem(x, zz) - y) * F(q.Y)
-        d = np.maximum(d, np.where(a < 1.75, (y - np.interp(a, neck[:, 0], neck[:, 1]).astype(F)) * F(q.Y), F(-1)))
-        d = np.maximum(d, np.maximum(F(z[0]) - zz, zz - F(z[1])) * F(q.Z))
-        tail = np.sqrt((x * F(q.X)) ** 2 + ((y - F(1.33)) * F(q.Y)) ** 2 + ((zz - F(.90)) * F(q.Z)) ** 2)
-        return np.maximum(d, F(.100) - tail).astype(F)
-
-    def out(P):
-        x, y, zz = ref(q, P)
-        down = np.clip((F(drop) - y) / F(.30), 0, 1.4)
-        arc = zz * F(q.Z) * 29 + np.abs(x) * 24
-        wave = np.sin(arc) + .5 * np.sin(arc * 1.9 + 1.3)
-        g = F(flare) * down + F(waves) * down * wave
-        return (g + (relief(P) if relief else 0)).astype(F)
-    box = ((-.47 * q.X, q(0, .56, 0)[1], z[0] * q.Z - .08), (.47 * q.X, H.dos(trunk, -.30 * q.Z) + .09, z[1] * q.Z + .08))
-    y0 = float(q(0, drop, 0)[1])
-    return plaque(b, 'corps', name, trunk, box, region, recipe, None, tris, t, pas, drop=y0, relief=out, r=.004, keep=lambda P: P[:, 1] < y0 - .10, weight=weight)
-
-
-# --- Plaques en grille -------------------------------------------------------------------------------------
-# Une plaque nette se décrit par une grille de rayons lancés vers le corps : chaque ligne et chaque
-# colonne tombe exactement où on la veut, les bords sont droits et le métal reste lisse.
-
-def viser(field, O, D, reach=1.4, step=.004):
-    """Points de la surface vus de O dans la direction D (grilles (..., 3)). Un rayon perdu prend la
-    distance de ses voisins. Rend (points, distances)."""
-    O, D = np.broadcast_arrays(np.asarray(O, float), L.unit(np.asarray(D, float)))
-    shape, o, d = O.shape[:-1], O.reshape(-1, 3), D.reshape(-1, 3)
-    t = np.arange(0, reach, step)
-    lo, hi = (np.array([a[i] for a in field.ax]) for i in (0, -1))
-    far = np.empty(len(o))
-    for k in range(0, len(o), 256):
-        P = o[k:k + 256, None] + d[k:k + 256, None] * t[:, None]
-        ok = np.all((P > lo + .004) & (P < hi - .004), -1)
-        v = np.full(ok.shape, 1.0)
-        v[ok] = field.value(P[ok])
-        hit = v < 0
-        i = hit.argmax(1)
-        r = np.arange(len(i))
-        a, b_ = v[r, np.maximum(i - 1, 0)], v[r, i]
-        far[k:k + 256] = np.where(hit.any(1), t[np.maximum(i - 1, 0)] + np.clip(a / (a - b_ + 1e-9), 0, 1) * step, np.nan)
-    far = far.reshape(shape)
-    if np.isnan(far).any():
-        mean = np.nanmedian(far)
-        for _ in range(40):
-            g = np.pad(far, 1, mode='edge') if far.ndim == 2 else far
-            if far.ndim != 2 or not np.isnan(far).any():
-                break
-            near_ = np.stack([g[:-2, 1:-1], g[2:, 1:-1], g[1:-1, :-2], g[1:-1, 2:]])
-            with np.errstate(all='ignore'):
-                import warnings
-                with warnings.catch_warnings():
-                    warnings.simplefilter('ignore')
-                    m = np.nanmean(near_, 0)
-            far = np.where(np.isnan(far), m, far)
-        far = np.where(np.isnan(far), mean, far)
-    return O + D * far[..., None], far
-
-
-class Feuille:
-    """Une plaque posée : points du dessus P et normales N (n, m, 3), abscisses s et v (m)."""
-
-    def __init__(self, P, N, s, v):
-        self.P, self.N, self.s, self.v = P, N, s, v
-
-    def at(self, i, j):
-        """Point et normale aux rangs i, j (nombres à virgule)."""
-        n, m = self.P.shape[:2]
-        i0, j0 = min(int(i), n - 2), min(int(j), m - 2)
-        a, b = i - i0, j - j0
-        mixed = lambda G: (G[i0, j0] * (1 - a) + G[i0 + 1, j0] * a) * (1 - b) + (G[i0, j0 + 1] * (1 - a) + G[i0 + 1, j0 + 1] * a) * b
-        return mixed(self.P), L.unit(mixed(self.N))
-
-
-def feuille(bag, mat, field, O, D, lift=.006, thick=.004, flare=0.0, tuck=0.0, relief=None, soft=3, reach=1.4, close=(True, False, True, True), swap=False, coords=None, hang=None, away=0.0, lining=None):
-    """Plaque de métal posée sur un volume. O, D : grille de rayons (n lignes, m colonnes, 3) ; la
-    première ligne est le bord libre, écarté de flare (m) ; la dernière glisse de tuck sous la voisine.
-    relief(P, s, v) : bosses (m). close : bords fermés jusqu'à la peau (libre, caché, début, fin).
-    Peinture : S = mètres depuis le bord libre, V = mètres depuis le milieu, G = mètres jusqu'au bout le
-    plus proche ; swap échange S et V (bandes répétées) ; coords : (S, V) voulus.
-    hang : lignes (nombre) qui pendent dans le vide sous le corps, écartées de away (m) au plus bas ;
-    lining : matière de l'envers de ces lignes. Rend la Feuille."""
-    O, D = np.broadcast_arrays(np.asarray(O, float), L.unit(np.asarray(D, float)))
-    skin, far = viser(field, O, D, reach)
-    for _ in range(soft):                                                                          # la plaque ne suit pas chaque poil
-        g = np.pad(far, 1, mode='edge')
-        far = np.minimum((g[:-2, 1:-1] + g[2:, 1:-1] + g[1:-1, :-2] + g[1:-1, 2:]) / 4 * .6 + far * .4, far)
-    if hang:                                                                                       # le tissu tombe droit depuis la dernière ligne posée
-        fall = np.linspace(1, 0, hang + 1)[:-1, None]
-        far[:hang] = np.minimum(far[hang][None] - away * fall, far[:hang])
-    P = O + D * far[..., None]
-    N = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))
-    N = L.unit(np.where(((N * D).sum(-1) > 0)[..., None], -N, N))
-    s = np.concatenate([np.zeros((1, P.shape[1])), np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=-1), 0)])
-    v = np.concatenate([np.zeros((P.shape[0], 1)), np.cumsum(np.linalg.norm(np.diff(P, axis=1), axis=-1), 1)], 1)
-    half = v[:, -1:] / 2
-    t = s / np.maximum(s[-1:], 1e-6)
-    up = lift + thick + flare * (1 - t) ** 1.6 - tuck * t ** 2.5
-    v = v - half
-    if relief is not None:
-        up = up + relief(P, s, v)
-    top = P + N * up[..., None]
-    S0, V0 = (s, v) if coords is None else (np.broadcast_to(c, s.shape) for c in coords)
-    grid = [top, N, up[..., None], S0[..., None], V0[..., None], (half - np.abs(v))[..., None]]
-    if hang:
-        grid[2] = np.full_like(grid[2], thick)                                                     # l'ourlet ne descend pas jusqu'à la peau
-    for axis, first, on in ((0, True, close[0]), (0, False, close[1]), (1, True, close[2]), (1, False, close[3])):
-        if on:                                                                                     # une ligne de plus, qui descend à la peau
-            G, NN, U, S, V, E = (np.take(A, [0 if first else -1], axis) for A in grid)
-            more = [G - NN * (U + .002), NN, U * 0, S - (.004 if axis == 0 and coords is None else 0), V, E]
-            grid = [np.concatenate([m, A] if first else [A, m], axis) for m, A in zip(more, grid)]
-    G, NN, _, S, V, E = grid
-    S, V, E = S[..., 0], V[..., 0], E[..., 0]
-    n, m = G.shape[:2]
-    faces, uvs = [], []
-    a, c = (V, S) if swap else (S, V)
-    flip = (np.cross(G[1, 1] - G[1, 0], G[1, 1] - G[0, 1]) @ NN[1, 1]) < 0
-    for i in range(n - 1):
-        for j in range(m - 1):
-            q = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)]
-            q = q[::-1] if flip else q
-            faces.append(tuple(x * m + y for x, y in q))
-            uvs += [(a[x, y], c[x, y]) for x, y in q]
-    bag.add(mat, G.reshape(-1, 3), faces, uvs, np.maximum(E, 0).reshape(-1))
-    if lining:
-        k = hang + 1
-        back, m = (top - N * (thick + .001))[:k], top.shape[1]
-        tri = lambda i, j: (i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j)
-        quads = [tri(i, j) if flip else tri(i, j)[::-1] for i in range(k - 1) for j in range(m - 1)]
-        bag.add(lining, back.reshape(-1, 3), quads, [(S0.reshape(-1)[c], V0.reshape(-1)[c]) for f in quads for c in f])
-    return Feuille(top, N, s, v)
-
+# --- Rayons ------------------------------------------------------------------------------------------------------
 
 class Corps:
     """Repère du corps, pour les plaques et les draps : s descend de l'échine le long du flanc (m), u court
-    du poitrail (-bout) à la queue (+bout)."""
+    du milieu du poitrail (-bout) au dessous de la queue (+bout)."""
 
     def __init__(self, q, yc=1.15, r=.30, half=.50, turn=.34, zc=-.03):
         self.q, self.yc, self.r, self.half, self.turn, self.zc = q, float(q(0, yc, 0)[1]), r * q.Y, half * q.Z, turn, zc * q.Z
@@ -458,10 +107,39 @@ class Corps:
         return A + d * out, -d
 
 
+class Cou:
+    """Repère de l'encolure : s, rang le long de sa ligne (0 au tronc, 1 à la nuque), et l'angle autour,
+    de 0 sur la crinière à pi sous la gorge (+ à droite)."""
+
+    def __init__(self, b):
+        P, W, U, D = b.encolure
+        self.C = L.spline(P, 40)
+        self.S = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(self.C, axis=0), axis=1))])
+        self.long = float(self.S[-1])
+        ax = L.unit(np.gradient(self.C, axis=0))
+        up = np.array(C.UP_NECK, float)
+        self.up = L.unit(up - ax * (ax @ up)[:, None])
+
+    def __call__(self, s, a, out=.30):
+        s, a = np.broadcast_arrays(np.asarray(s, float), np.asarray(a, float))
+        pick = lambda r: np.stack([np.interp(s, self.S / self.long, r[:, k]) for k in range(3)], -1)
+        d = L.unit(np.stack([np.sin(a), a * 0, a * 0], -1) + pick(self.up) * np.cos(a)[..., None])
+        return pick(self.C) + d * out, -d
+
+
+    def place(self, P):
+        """(s, angle sans signe) de points quelconques."""
+        _, at = L.seg_dist(np.asarray(P, F), self.C.astype(F))
+        s = at / self.long
+        pick = lambda r: np.stack([np.interp(s, self.S / self.long, r[:, k]) for k in range(3)], -1)
+        v = P - pick(self.C)
+        return s, np.arctan2(np.abs(v[:, 0]), (v * pick(self.up)).sum(1))
+
+
 def devant(q, y, a, zc=-.42, out=1.0):
     """Rayons autour de la poitrine : hauteur y (référence), angle a (0 devant, + à droite)."""
     y, a = np.broadcast_arrays(np.asarray(y, float), np.asarray(a, float))
-    d = L.unit(np.stack([np.sin(a), a * 0, -np.cos(a)], -1))
+    d = np.stack([np.sin(a), a * 0, -np.cos(a)], -1)
     o = np.stack([a * 0, q.lo + (y - .80) * q.Y, a * 0 + zc * q.Z], -1)
     return o + d * out, -d
 
@@ -478,34 +156,298 @@ def visage(hd, z, a, y0=-.010, out=.24):
     """Rayons autour de la tête : z de la nuque au nez, a l'angle (0 sur le chanfrein)."""
     z, a = np.broadcast_arrays(np.asarray(z, float), np.asarray(a, float))
     A = np.stack([out * np.sin(a), y0 + out * np.cos(a), z], -1)
-    B_ = np.stack([a * 0, a * 0 + y0, z], -1)
-    O, Q = hd.pts(A.reshape(-1, 3)).reshape(A.shape), hd.pts(B_.reshape(-1, 3)).reshape(A.shape)
+    O, Q = (hd.pts(G.reshape(-1, 3)).reshape(A.shape) for G in (A, np.stack([a * 0, a * 0 + y0, z], -1)))
     return O, L.unit(Q - O)
 
 
-def gonfler(field, how):
-    """Copie du volume, gonflée de how(points) mètres : ce qu'on pose ensuite passe sur l'armure."""
-    out = field.copy()
-    X, Y, Z = np.meshgrid(*out.ax, indexing='ij')
-    P = np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1).astype(F)
-    near_ = np.abs(out.d.ravel()) < .09
-    h = np.zeros(len(P), F)
-    h[near_] = how(P[near_])
-    out.d = (out.d - h.reshape(out.d.shape)).astype(F)
-    return out
+def viser(field, O, D, reach=1.4, step=.004):
+    """Distance, le long de chaque rayon (grille n x m), jusqu'à la surface. Un rayon perdu prend la
+    distance de ses voisins."""
+    shape, o, d = O.shape[:-1], O.reshape(-1, 3), D.reshape(-1, 3)
+    t = np.arange(0, reach, step)
+    lo, hi = (np.array([a[i] for a in field.ax]) for i in (0, -1))
+    far = np.empty(len(o))
+    for k in range(0, len(o), 256):
+        P = o[k:k + 256, None] + d[k:k + 256, None] * t[:, None]
+        ok = np.all((P > lo + .004) & (P < hi - .004), -1)
+        v = np.full(ok.shape, 1.0)
+        v[ok] = field.value(P[ok])
+        hit, r = v < 0, np.arange(len(P))
+        i = hit.argmax(1)
+        a, b = v[r, np.maximum(i - 1, 0)], v[r, i]
+        far[k:k + 256] = np.where(hit.any(1), t[np.maximum(i - 1, 0)] + np.clip(a / (a - b + 1e-9), 0, 1) * step, np.nan)
+    far = far.reshape(shape)
+    for _ in range(max(shape)):
+        lost = np.isnan(far)
+        if not lost.any():
+            break
+        g = np.pad(far, 1, mode='edge')
+        near = np.stack([g[:-2, 1:-1], g[2:, 1:-1], g[1:-1, :-2], g[1:-1, 2:]])
+        count = (~np.isnan(near)).sum(0)
+        far = np.where(lost & (count > 0), np.nansum(near, 0) / np.maximum(count, 1), far)
+    return far
 
 
-def fuir(f, cols, row=0.0, down=.010):
-    """Points d'une plaque, aux colonnes données (rangs), à down mètres du bord libre (rivets…)."""
+# --- Plaques et tissus --------------------------------------------------------------------------------------------
+
+class Feuille:
+    """Une plaque posée : points du dessus P et normales N (n, m, 3), abscisses s et v (m)."""
+
+    def __init__(self, P, N, s, v):
+        self.P, self.N, self.s, self.v = P, N, s, v
+
+    def at(self, i, j):
+        """Point et normale aux rangs i, j (nombres à virgule)."""
+        n, m = self.P.shape[:2]
+        i0, j0 = min(int(i), n - 2), min(int(j), m - 2)
+        a, b = i - i0, j - j0
+        mixed = lambda G: (G[i0, j0] * (1 - a) + G[i0 + 1, j0] * a) * (1 - b) + (G[i0, j0 + 1] * (1 - a) + G[i0 + 1, j0 + 1] * a) * b
+        return mixed(self.P), L.unit(mixed(self.N))
+
+    def bord(self, cols, down=.0):
+        """Points et normales aux colonnes données (rangs), à down mètres du bord libre."""
+        out = []
+        for j in cols:
+            k = min(int(round(j)), self.s.shape[1] - 1)
+            out.append(self.at(float(np.interp(down, self.s[:, k], np.arange(len(self.s)))), j))
+        return out
+
+
+def feuille(bag, mat, field, rays, lift=.006, thick=.004, flare=0.0, tuck=0.0, relief=None, soft=3, reach=1.4, close=(True, False, True, True), swap=False, coords=None, hang=0, away=0.0,
+            lining=None, grads=None):
+    """Plaque ou tissu posé sur un volume. rays : grille de rayons (n lignes, m colonnes) ; la première
+    ligne est le bord libre, écarté de flare (m) ; la dernière glisse de tuck sous la voisine.
+    relief(P, s, v) : bosses (m). close : bords fermés jusqu'à la peau (libre, caché, début, fin).
+    hang : nombre de lignes qui pendent dans le vide sous le corps, écartées de away (m) au plus bas ;
+    lining : matière de l'envers de ces lignes.
+    Peinture : S = mètres depuis le bord libre, V = mètres depuis le milieu (ou coords = (S, V)), G =
+    mètres jusqu'au plus proche des autres bords fermés ; swap échange S et V (bandes répétées). Rend la
+    Feuille."""
+    O, D = np.asarray(rays[0], float), L.unit(np.asarray(rays[1], float))
+    far = viser(field, O, D, reach)
+    for _ in range(soft):                                                                          # la plaque ne suit pas chaque poil
+        g = np.pad(far, 1, mode='edge')
+        far = np.minimum((g[:-2, 1:-1] + g[2:, 1:-1] + g[1:-1, :-2] + g[1:-1, 2:]) * .15 + far * .4, far)
+    if hang:                                                                                       # le tissu tombe droit depuis la dernière ligne posée
+        fall = np.linspace(1, 0, hang + 1)[:-1, None]
+        far[:hang] = far[hang] - away * fall
+    P = O + D * far[..., None]
+    N = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))
+    N = L.unit(np.where(((N * D).sum(-1) > 0)[..., None], -N, N))
+    s = np.concatenate([np.zeros((1, P.shape[1])), np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=-1), 0)])
+    v = np.concatenate([np.zeros((P.shape[0], 1)), np.cumsum(np.linalg.norm(np.diff(P, axis=1), axis=-1), 1)], 1)
+    half = v[:, -1:] / 2
+    v = v - half
+    t = s / np.maximum(s[-1:], 1e-6)
+    up = lift + thick + flare * (1 - t) ** 1.6 - tuck * t ** 2.5
+    if relief is not None:
+        up = up + relief(P, s, v)
+    top = P + N * up[..., None]
+    S0, V0 = (s, v) if coords is None else (np.broadcast_to(np.asarray(c, float), s.shape) for c in coords)
+    if grads is None:                                                                              # vraie distance aux bords : le filet reste droit même si le bord zigzague
+        edges = [e for e, on in ((P[-1], close[1]), (P[:, 0], close[2]), (P[:, -1], close[3])) if on]
+        E0 = np.min([L.seg_dist(P.reshape(-1, 3).astype(F), e)[0] for e in edges], 0).reshape(s.shape) if edges else s * 0 + 1
+    else:
+        E0 = np.broadcast_to(np.asarray(grads, float), s.shape)
+    down = np.where(np.arange(len(s))[:, None] < hang, thick * 1.2, up + .002)                     # l'ourlet d'un tissu qui pend ne descend pas jusqu'à la peau
+    grid = [top, N, down[..., None], S0[..., None], V0[..., None], E0[..., None]]
+    for axis, first, on in ((0, True, close[0]), (0, False, close[1]), (1, True, close[2]), (1, False, close[3])):
+        if on:                                                                                     # une ligne de plus, qui descend à la peau
+            G, NN, U, S, V, E = (np.take(A, [0 if first else -1], axis) for A in grid)
+            more = [G - NN * U, NN, U * 0, S - (.004 if axis == 0 and coords is None else 0), V, E]
+            grid = [np.concatenate([a, A] if first else [A, a], axis) for a, A in zip(more, grid)]
+    G, _, _, S, V, E = grid
+    S, V, E = S[..., 0], V[..., 0], E[..., 0]
+    a, c = (V, S) if swap else (S, V)
+    flip = (np.cross(np.diff(top, axis=1)[1:], np.diff(top, axis=0)[:, 1:]) * N[1:, 1:]).sum() < 0    # l'endroit regarde dehors
+
+    def mailler(where, G, a, c, E, flip):
+        n, m = G.shape[:2]
+        faces, uvs = [], []
+        for i in range(n - 1):
+            for j in range(m - 1):
+                k = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)]
+                k = k[::-1] if flip else k
+                faces.append(tuple(x * m + y for x, y in k))
+                uvs += [(a[x, y], c[x, y]) for x, y in k]
+        bag.add(where, G.reshape(-1, 3), faces, uvs, np.maximum(E, 0).reshape(-1))
+    mailler(mat, G, a, c, E, flip)
+    if lining:
+        k = hang + 1
+        a, c = (V0, S0) if swap else (S0, V0)
+        mailler(lining, (top - N * (thick * 1.2 + .001))[:k], a[:k], c[:k], E0[:k], not flip)
+    return Feuille(top, N, s, v)
+
+
+# --- Pièces d'armure --------------------------------------------------------------------------------------------------
+
+def _entre(rows, lo, hi):
+    return lo + (hi - lo) * np.linspace(0, 1, rows)[:, None]
+
+
+def crinet(bag, mat, field, cou, edges, low, slit=None, rows=4, cols=13, over=.013, gap=0.0, hook=0.0, **how):
+    """Lames d'encolure, du tronc à la nuque. edges : rangs des coupes ; low(s) : angle du bas ; slit :
+    demi-angle laissé aux crins (deux demi-lames) ; over : recouvrement, ou gap : jour entre les lames (m) ;
+    hook : pointe au bas du bord libre (rad). Rend [(rang de la lame, côté, Feuille)...]."""
     out = []
-    for j in cols:
-        k = min(int(j), f.s.shape[1] - 1)
-        i = float(np.interp(down, f.s[:, k], np.arange(f.s.shape[0]))) + row
-        out.append(f.at(i, j))
+    for k in range(len(edges) - 1):
+        s = _entre(rows, edges[k] + gap / 2 / cou.long, edges[k + 1] + (over if not gap else -gap / 2) / cou.long)
+        reach = low(s) + hook * np.linspace(1, 0, rows)[:, None] ** 1.5
+        t = np.linspace(0, 1, cols)
+        for side in ((1, -1) if slit is not None else (0,)):
+            a = side * (slit + (reach - slit) * t) if side else reach * (t * 2 - 1)
+            out.append((k, side, feuille(bag, mat, field, cou(s, a), reach=.34, close=(True, gap > 0 or k == len(edges) - 2, True, True), **how)))
     return out
 
 
-# --- Peintures ----------------------------------------------------------------------------------------------
+def poitrail(bag, mat, field, q, low, high, edges, end=1.60, rows=4, cols=21, over=.012, gap=0.0, hook=0.0, **how):
+    """Lames du poitrail, de bas en haut. low, high : hauteurs (y de référence) selon l'angle, listes de
+    (angle, y) ; edges : coupes, de 0 (bas) à 1 (haut). Rend les Feuilles."""
+    low, high = np.array(low, float), np.array(high, float)
+    out = []
+    for k in range(len(edges) - 1):
+        t = np.linspace(0, 1, rows)[:, None]
+        a = (end + hook * (1 - t) ** 1.5) * np.linspace(-1, 1, cols)
+        lo, hi = np.interp(np.abs(a), low[:, 0], low[:, 1]), np.interp(np.abs(a), high[:, 0], high[:, 1])
+        tall = (hi - lo) * q.Y
+        e0, e1 = edges[k] + gap / 2 / tall, edges[k + 1] + ((over if k < len(edges) - 2 else 0) if not gap else -gap / 2) / tall
+        out.append(feuille(bag, mat, field, devant(q, lo + (hi - lo) * (e0 + (e1 - e0) * t), a), close=(True, k == len(edges) - 2 or gap > 0, True, True), **how))
+    return out
+
+
+def croupe(bag, mat, field, q, edges, halves=(), end=1.36, slit=.27, rows=4, cols=17, over=.050, gap=0.0, cusp=0.0, **how):
+    """Lames de la croupe, en éventail d'une hanche à l'autre. edges : angles des coupes, de l'avant à la
+    queue ; halves : angles des demi-lames qui descendent de chaque côté de la queue ; over, gap : en
+    radians ; cusp : pointe du bord libre sur l'échine (rad). Rend [(rang, côté, Feuille)...]."""
+    out = []
+    t = np.linspace(0, 1, rows)[:, None]
+    for k in range(len(edges) - 1):
+        phi = end * np.linspace(-1, 1, cols)
+        free = edges[k + 1] - gap / 2 + cusp * np.exp(-(phi / .16) ** 2)
+        out.append((k, 0, feuille(bag, mat, field, coquille(q, free + (edges[k] + (gap / 2 if gap else -over) - free) * t, phi), close=(True, gap > 0, True, True), **how)))
+    for k in range(len(halves) - 1):
+        for side in (1, -1):
+            phi = side * (slit + (end - slit) * np.linspace(0, 1, cols // 2 + 2))
+            free = halves[k + 1] - gap / 2
+            out.append((len(edges) - 1 + k, side, feuille(bag, mat, field, coquille(q, free + (halves[k] + (gap / 2 if gap else -over) - free) * t, phi), close=(True, gap > 0, True, True), **how)))
+    return out
+
+
+FRONT = [  # chanfron : avancée depuis la nuque (m), demi-angle (degrés). Le creux laisse voir l'œil.
+    (.512, 6), (.500, 24), (.478, 38), (.440, 50), (.390, 60), (.340, 67), (.300, 69), (.275, 64), (.255, 53), (.238, 42), (.222, 33), (.206, 29), (.190, 32), (.175, 41), (.160, 53),
+    (.140, 62), (.112, 63), (.085, 57), (.060, 43), (.038, 24), (.016, 15), (-.010, 14), (-.036, 16)]
+
+
+def chanfron(b, bag, mat, hd, field, cols=13, shape=FRONT, **how):
+    """Plaque de tête, du nez à la nuque, échancrée autour des yeux. Rend la Feuille."""
+    z, a = np.array(shape, float).T
+    x = np.linspace(-1, 1, cols)
+    return feuille(bag, mat, field, visage(hd, z[:, None], np.radians(a)[:, None] * x), close=(True, True, True, True), reach=.24, **{**dict(lift=.0035, thick=.0045, soft=2), **how})
+
+
+def sur_chanfron(hd, high=.011, shape=FRONT):
+    """Pour gonfler() : l'épaisseur du chanfron sur la tête, où passent la bride et les bijoux."""
+    z, a = np.array(shape[::-1], float).T
+
+    def how(P):
+        A = hd.inv(P)
+        turn = np.arctan2(np.abs(A[:, 0]), A[:, 1] + F(.010))
+        return (F(high * hd.s) * L.step(.16, .02, turn - np.radians(np.interp(A[:, 2], z, a)).astype(F)) * L.step(-.055, -.036, A[:, 2]) * L.step(.530, .508, A[:, 2])).astype(F)
+    return how
+
+
+def oeillere(bag, mat, hd, field, r=(.047, .0405, .0330, .0315), high=(.001, .0130, .0120, .002), start=-62, end=236, n=17):
+    """Bourrelet de métal autour des yeux, ouvert vers le bas. S : en travers (m), V : le long (m)."""
+    a = np.radians(np.linspace(start, end, n))
+    for k in (1, -1):
+        E, g = hd.at(C.EYE[0] * k, C.EYE[1], C.EYE[2]), hd.way(C.GAZE[0] * k, C.GAZE[1], C.GAZE[2])
+        e1 = hd.way(0, 0, 1)
+        e1 = L.unit(e1 - g * (e1 @ g))
+        e2 = np.cross(g, e1)
+        e2 = e2 if e2 @ hd.way(0, 1, 0) > 0 else -e2
+        ring = e1 * np.cos(a)[:, None] * 1.10 + e2 * np.sin(a)[:, None] * .92
+        rows = np.stack([E + ring * r_ * hd.s for r_ in r], 0)
+        far = viser(field, rows + g * .10, np.broadcast_to(-g, rows.shape), .16)
+        P = rows + g * (.10 - far + np.array(high)[:, None] * hd.s)[..., None]
+        S = np.array([0, *np.cumsum(np.hypot(np.diff(r), np.diff(high)))])
+        V = a * r[1]
+        bag.grid(mat, P if k > 0 else P[:, ::-1], S, V if k > 0 else V[::-1], grads=np.full(P.shape[0] * n, .05))
+
+
+def jambiere(b, dressed, piece, mat, recipe, y0, y1, half=1.30, rows=8, cols=9, boss=0.0, **how):
+    """Plaque du devant d'une jambe, de y0 à y1 (m) ; half : demi-tour couvert (rad) ; boss : bombé du
+    genou. Les deux jambes partagent la pièce."""
+    f, o = dressed[piece][0], b.joint(piece)
+    y = np.linspace(y0, y1, rows)
+    mid = []
+    for h in y:
+        a, c = f.cast((o[0], h, o[2] - .4), (0, 0, 1), .8), f.cast((o[0], h, o[2] + .4), (0, 0, -1), .8)
+        mid.append((a[2] + c[2]) / 2 if a is not None and c is not None else o[2])
+    a = half * np.linspace(-1, 1, cols)
+    d = np.stack([np.sin(a), a * 0, -np.cos(a)], -1)[None]
+    O = np.stack([np.full(rows, o[0]), y, np.array(mid)], -1)[:, None] + d * .16
+    wing = .030 * (a / half) ** 2                                                                   # le haut et le bas s'arrondissent
+    O[..., 1] += np.linspace(1, -1, rows)[:, None] * wing
+    bag = L.Kitbag()
+    out = feuille(bag, mat, f, (O, np.broadcast_to(-d, O.shape)), close=(True, True, True, True), reach=.16, relief=lambda P, s, v: boss * np.exp(-((P[..., 1] - o[1]) / .034) ** 2 - (v / .040) ** 2),
+                  **{**dict(lift=.002, thick=.004, soft=2), **how})
+    b.bag(piece, bag, {mat: recipe}, angle=55, fix=False)
+    return out
+
+
+def arcons(bag, mat, q, seat, trunk, pommel=1.5, cantle=1.6, lift=0.0, cols=13, rows=8, **how):
+    """Le devant du pommeau et le dos du troussequin, bardés (voir harnais.selle). Rend les deux Feuilles."""
+    out = []
+    for z, y0, high, wide, way in ((-.228, .066 * pommel, .066 * pommel, .060, 1), (.246, .070 * cantle, .078 * cantle, .160, -1)):
+        yc = H.dos(trunk, (z + (.003 if way > 0 else -.011)) * q.Z) + lift + y0
+        t = np.linspace(0, 1, rows)[:, None]
+        h = -.45 + t * 1.42                                                                         # du bas au sommet
+        w = wide * q.X * np.sqrt(np.clip(1 - np.maximum(h, 0) ** 2 * .94, 0, 1)) * .97
+        x = np.linspace(-1, 1, cols)
+        O = np.stack([w * x, yc + h * high * np.sqrt(np.clip(1 - .55 * x ** 2 * (h > .2), .2, 1)), np.full((rows, cols), z * q.Z - way * .40)], -1)
+        out.append(feuille(bag, mat, seat, (O, np.broadcast_to(np.array([0, 0, 1.0 * way]), O.shape)), close=(True, True, True, True), reach=.62, **{**dict(lift=.007, thick=.004, soft=6), **how}))
+    return out
+
+
+def colle(field, o, ax, back, high):
+    """Volume épaissi d'un bourrelet autour de l'encolure : back, reculs depuis o le long de -ax ; high,
+    épaisseurs. Sert de support au col de fourrure et à ce qui passe dessus."""
+    return gonfler(field, lambda P: np.interp((np.asarray(o) - P) @ ax, back, high, 0, 0).astype(F))
+
+
+def col(bag, mat, meche, field, o, ax, up, back, spare=None, n=46, rows=((.03, .075, .55), (.24, .095, .10), (.46, .100, -.30), (.70, .105, -.60), (.93, .110, -.85)), wide=.024, seed=3, kinds=((1, 2), (0, 1, 2), (0, 1, 1, 2), (0, 1), (0, 1))):
+    """Col de fourrure posé sur le bourrelet de colle() : la peau, puis des rangs de mèches (part de la
+    largeur, longueur, penchant vers l'avant). spare = (centre, rayon) reste dégagé pour un fermoir."""
+    turn = lambda k, h: R.tour([field], o - ax * k, ax, up, n, h, .7, 3)
+    G = np.stack([turn(k, .002)[0] for k in back])
+    s = np.concatenate([np.zeros((1, n)), np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=-1), 0)])
+    edge = np.minimum(s, s[-1:] - s)
+    v = L.arc_length(np.vstack([G[2], G[2, :1]]))
+    out = turn(back[2], 0)[1]
+    if (np.cross(G[1:, 1:] - G[1:, :-1], G[1:, 1:] - G[:-1, 1:]) * out[None, 1:]).sum() < 0:         # l'endroit regarde dehors
+        G, edge = G[::-1], edge[::-1]
+    bag.grid(mat, G, np.concatenate([edge, edge[:, :1]], 1), v, closed=True, grads=np.full(G.shape[0] * n, .05))
+    for r_, (t, ln, lean) in enumerate(rows):
+        P, d = R.tour([field], o - ax * (back[0] + (back[-1] - back[0]) * t), ax, up, int(n * 1.35), -.004, .7, 3)
+        keep = np.ones(len(P), bool) if spare is None else np.linalg.norm(P - spare[0], axis=1) > spare[1]
+        C.pendre(bag, meche, field, P[keep], ln, wide, L.unit(d * .9 + ax * lean)[keep], .012, 3, .3, .9, seed + r_, r_ in (0, len(rows) - 1), .34, .45, kinds[r_], fall=L.unit(ax * (lean * .9) + np.array([0, -.55, 0])))
+
+
+def housse(bag, mat, field, corps, u, top, hem, drop, side, rows=7, hang=4, away=.030, wave=(.012, 27.0), lining=None, skirts=(True, False, True, True), **how):
+    """Un pan de tissu, d'un côté du corps : u, abscisses des colonnes ; top, hem : s du haut et du bas à
+    chaque colonne (m) ; drop : s où il quitte le corps et tombe droit. S : distance à l'ourlet, V : u."""
+    u = np.asarray(u, float)
+    top, hem = (np.broadcast_to(np.asarray(v, float), u.shape) for v in (top, hem))
+    drop = np.minimum(np.broadcast_to(np.asarray(drop, float), u.shape), hem - .02)
+    t = np.linspace(0, 1, rows)[:, None]
+    laid = drop + (np.minimum(top, drop - .02) - drop) * t
+    s = np.concatenate([hem + (drop - hem) * np.linspace(0, 1, hang + 1)[:-1, None], laid]) if hang else hem + (top - hem) * t
+    deep = np.clip((s - drop) / np.maximum(hem - drop, 1e-3), 0, 1) if hang else s * 0
+    ripple = lambda P, s_, v_: wave[0] * deep * (np.sin(u * wave[1] + side) + .5 * np.sin(u * wave[1] * 1.9 + 1.3))
+    return feuille(bag, mat, field, corps(s, u, side), relief=ripple, coords=(hem - s, u + 0 * s), hang=hang, away=away, lining=lining, close=skirts, **{**dict(lift=.003, thick=.004, soft=14), **how})
+
+
+# --- Peintures (S : distance au bord libre, G : distance au bout) ----------------------------------------------------------
 
 def rivets(u, v, step=.052, r=.0055):
     """Rangée de rivets le long de u ; v : distance à la rangée. Rend (masque, bombé)."""
@@ -513,59 +455,58 @@ def rivets(u, v, step=.052, r=.0055):
     return L.step(r * 1.15, r * .85, d), np.sqrt(np.clip(1 - (d / F(r)) ** 2, 0, 1))
 
 
-def bourrelet(d, at=.007, wide=.0045):
+def bourrelet(d, at=.0055, wide=.0035):
     """Bord roulé d'une plaque : 1 sur la crête du bourrelet."""
     return np.exp(-((d - F(at)) / F(wide)) ** 2)
 
 
-def mailles(t, u, v, low, high, size=.0145, seed=1):
-    """Cotte de mailles : anneaux en quinconce ; u, v en mètres."""
-    row = np.floor(v / (size * .60))
-    x, y = (u / size + .5 * (row % 2)) % 1 - .5, (v / (size * .60)) % 1 - .5
-    d = np.hypot(x, y * .72)
-    ring = np.exp(-((d - .32) / .115) ** 2)
-    on = t.fine(size * .45)
-    tone = L.gnoise(np.stack([np.floor(u / size + .5 * (row % 2)) * 7.1, row * 3.3, u * 0], 1).astype(F), seed)
-    light = (ring * (.72 + .55 * (y + .1)) * (1 + .25 * tone))
-    c = L.mix(np.asarray(low, F), np.asarray(high, F), np.clip(light * on + .42 * (1 - on), 0, 1.15))
-    c = L.mix(c, np.array((70, 44, 28), F), L.step(.18, .6, L.fbm(t.P, 9, 3, seed + 4)) * .30)
-    return c, .0016 * ring * on
+def mailles(low, high, size=.0145, seed=1, rust=(66, 44, 32)):
+    """Cotte de mailles (échantillon : S le long, V en descendant)."""
+    low, high, rust = (np.asarray(c, F) for c in (low, high, rust))
+
+    def paint(t):
+        u, v = t.S, t.V
+        row = np.floor(v / (size * .60))
+        x, y = (u / size + .5 * (row % 2)) % 1 - .5, (v / (size * .60)) % 1 - .5
+        ring = np.exp(-((np.hypot(x, y * .72) - .32) / .115) ** 2)
+        tone = L.gnoise(np.stack([np.floor(u / size + .5 * (row % 2)) * 7.1, row * 3.3, u * 0], 1).astype(F), seed)
+        c = L.mix(low, high, np.clip(ring * (.72 + .55 * (y + .1)) * (1 + .25 * tone), 0, 1.15))
+        return L.mix(c, rust, L.step(.18, .6, L.fbm(t.P, 9, 3, seed + 4)) * .30), .0016 * ring
+    return paint
 
 
-def lamelles(t, lames, metals, lace=(84, 36, 28), wide=.036, seed=2):
-    """Armure à lamelles : petites plaques lacées qui se chevauchent, une rangée par lame."""
-    k, h_, u, near, high = lames(t.P)
-    col = u / F(wide) + .5 * (k % 2)
-    i, x = np.floor(col), col % 1
-    tone = L.gnoise(np.stack([i * 5.3, k * 9.7, u * 0], 1).astype(F), seed)
-    low, mid = (np.asarray(m, F) for m in metals)
-    c = L.mix(low, mid, np.clip(.50 + .55 * tone + .28 * (x - .5), 0, 1))
-    a = L.fbm(t.P, 40, 3, seed + 2)
-    c = c * (1 + .14 * a)[:, None]
-    # contour : bas arrondi, bord gauche recouvert par la voisine
-    v = h_ * high
-    corner = np.hypot(np.maximum(np.abs(x - .5) - .28, 0) * wide, np.maximum(.010 - v, 0))
-    side = L.step(.10, .02, x)
-    dark = np.maximum(side, L.step(.0065, .0095, corner))
-    c = c * (1 - .72 * dark)[:, None]
-    edge = L.step(.90, .985, x) * (1 - dark)
-    c = L.mix(c, np.minimum(mid * 1.40 + 8, 210), edge * .55)
-    h = .0024 * x * (1 - dark) - .0010 * dark
-    # trous de laçage et lacets de cuir
-    for vx, vy in ((.40, .020), (.66, .020)):
-        hole = L.step(.0030, .0018, np.hypot((x - vx) * wide, v - vy))
-        c = c * (1 - .8 * hole)[:, None]
-        h = h - .0008 * hole
-    lace_ = L.step(.0048, .0034, np.abs(v - high * .66)) * L.step(.20, .27, x) * L.step(.86, .79, x)
-    twist = .8 + .3 * np.sin(u / .0030)
-    c = L.mix(c, np.asarray(lace, F) * twist[:, None], lace_ * .95)
-    return c, h + .0016 * lace_
+def lamelles(low, high, lace=(74, 36, 30), wide=.036, tall=.066, seed=2, frost=0.0, ice=(112, 120, 126)):
+    """Armure à lamelles (échantillon : S le long, V depuis le bas de la rangée) : petites plaques lacées
+    qui se chevauchent, bas arrondi ; frost : givre au bas des plaques."""
+    low, high, lace, ice = (np.asarray(c, F) for c in (low, high, lace, ice))
+
+    def paint(t):
+        i, x, v = np.floor(t.S / wide), (t.S / wide) % 1, t.V
+        tone = L.gnoise(np.stack([i * 5.3 + .5, v * 0, v * 0], 1).astype(F), seed)
+        a = L.fbm(t.P, 40, 3, seed + 2)
+        c = L.mix(low, high, np.clip(.50 + .55 * tone + .28 * (x - .5) + .25 * a, 0, 1))
+        corner = np.hypot(np.maximum(np.abs(x - .5) - .24, 0) * wide, np.maximum(.0125 - v, 0))
+        dark = np.maximum(L.step(.09, .02, x), L.step(.0090, .0112, corner))
+        rim = np.exp(-((corner - .0072) / .0016) ** 2) * (v < .014) * (1 - dark)
+        c = L.mix(c, np.minimum(high * 1.45, 210), np.maximum(L.step(.90, .985, x) * .55, rim * .6) * (1 - dark))
+        c = c * (1 - .80 * dark)[:, None]
+        h = .0026 * x * (1 - dark) - .0010 * dark + .0008 * rim
+        for vx, vy in ((.34, .024), (.70, .024)):                                                   # trous de laçage
+            hole = L.step(.0030, .0018, np.hypot((x - vx) * wide, v - vy))
+            c, h = c * (1 - .85 * hole)[:, None], h - .0008 * hole
+        cord = L.step(.0050, .0036, np.abs(v - tall * .62)) * L.step(.18, .25, x) * L.step(.88, .81, x)
+        c = L.mix(c, lace * (.8 + .3 * np.sin(t.S / .0028))[:, None], cord * .95)
+        c = c * (1 - .55 * L.step(tall * .80, tall * .96, v))[:, None]                              # sous la rangée du dessus
+        if frost:
+            m = np.clip(L.step(.030, .004, v + .012 * a) + .5 * L.step(.2, .7, a), 0, 1) * frost * (.75 + .5 * L.gnoise(t.P * F(330), seed + 5))
+            c = L.mix(c, ice, np.clip(m, 0, 1) * (1 - .7 * dark))
+        return c, h + .0016 * cord
+    return paint
 
 
-def givre(t, c, h, amount=1.0, color=(112, 122, 130), seed=31):
+def givre(t, c, h, amount=1.0, color=(108, 117, 124), seed=31):
     """Givre : blanc bleuté sur ce qui regarde le ciel et sur les arêtes, en cristaux fins."""
     n = L.fbm(t.P, 22, 4, seed)
     fine = L.gnoise(t.P * F(330), seed + 1)
-    m = L.step(.42, .98, t.N[:, 1] * .62 + .42 * n + .16 + .20 * L.step(20, 160, t.C1)) * amount
-    m = np.clip(m * (.78 + .5 * fine), 0, 1)
+    m = np.clip(L.step(.42, .98, t.N[:, 1] * .62 + .42 * n + .16 + .20 * L.step(20, 160, t.C1)) * amount * (.78 + .5 * fine), 0, 1)
     return L.mix(c, np.asarray(color, F) * (1 + .10 * fine)[:, None], m * .82), h + .0006 * m * (1 + fine)
