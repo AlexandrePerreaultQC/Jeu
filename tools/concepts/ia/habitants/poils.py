@@ -11,6 +11,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 import forme
+import maille
 import kit
 import opus_lib as L
 import opus_peinture as T
@@ -109,6 +110,13 @@ class Locks:
         ob = bpy.data.objects.new(name, me)
         bpy.context.scene.collection.objects.link(ob)
         return ob
+
+    def only(self, test):
+        """Garde les mèches dont la ligne passe le test."""
+        keep = [i for i, p in enumerate(self.lines) if test(p)]
+        for k in ('lines', 'radii', 'normals', 'flat'):
+            setattr(self, k, [getattr(self, k)[i] for i in keep])
+        return self
 
     def combed(self, least=0.30):
         """Retire les mèches qui partent à contresens de leurs voisines."""
@@ -285,6 +293,7 @@ def exposed(field, name, mat, tris, hidden, weight=None, crumbs=0.04):
         ob.vertex_groups.clear()
         L.unfold(ob, field)
     L.own_normals(ob, field)
+    maille.flatten(ob, field)
     L.FIELDS[ob.name] = field
     return ob
 

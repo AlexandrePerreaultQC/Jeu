@@ -39,25 +39,32 @@ def vielleur(draft, out):
     h = B.Habitant('02-musicien-1', {'muscle': 0.1, 'fat': -0.15, 'hunch': 14}, {
         'age': 0.80, 'fat': -0.35, 'nose': 1.10, 'nose_long': 4, 'nose_wide': 1.05, 'hump': 1.5, 'bag': 0.7, 'hood': 0.9, 'open_': 0.66, 'fold': 0.7, 'lip_up': 0.5, 'lip_low': 0.7, 'brow': 1.1, 'brow_y': 1.5, 'ear': 1.15,
         'cheekbone': 1.15, 'smile': 0.35, 'mouth': 24}, 'clair', 21, draft)
-    h.visage(red=0.9, spots=0.7, tired=0.7, dirt=0.12, brow_grey=1.0, brow_size=1.5, look=(0.10, 0.16), eyes=dict(iris=((150, 164, 170), (116, 132, 140), (150, 156, 150)), blind=0.92, red=0.35))
+    h.visage(hide=lambda v: h.head.local(v)[1] > 56, red=0.9, spots=0.7, tired=0.7, dirt=0.12, brow_grey=1.0, brow_size=1.5, look=(0.10, 0.16), eyes=dict(iris=((162, 156, 140), (120, 116, 104), (160, 154, 138)), blind=0.92, red=0.35))
     hd = h.head
     blanc = ((108, 96, 80), (160, 146, 124), (198, 184, 158))
     feutre = 'laine_feutre'
-    crown = [(5, 88), (30, 90), (56, 84), (76, 66), (86, 38), (90, 10), (91, 0)]
-    brim = [(100, -3), (122, -6), (146, -8), (166, -11)]
-    G = Q.brimmed(h, feutre, crown, brim, y=36, tilt=-0.10, roll=0.05, wave=lambda a, p: p * (13 * np.sin(2 * a + 0.7) + 7 * np.sin(3 * a + 2.0) - 10 * np.exp(-(((a + math.pi) % math.tau - math.pi) / 0.7) ** 2)),
-                  dent=lambda a, z: -13 * np.exp(-((np.asarray(z) - 90) / 16.0) ** 2) * np.cos(a - 0.4), under='laine_feutre_dessous', band=('cuir_ruban', 15), sides=38, fray=5.0, seed=4, thick=3.4)
+    crown = [(6, 84), (32, 86), (58, 80), (77, 62), (86, 36), (90, 10), (91, 0)]
+    brim = [(100, -3), (120, -6), (142, -8), (160, -11)]
+    G = Q.brimmed(h, feutre, crown, brim, y=38, tilt=0.03, roll=0.05, wave=lambda a, p: p * (9 * np.sin(2 * a + 0.7) + 6 * np.sin(3 * a + 2.0) - 12 * np.exp(-(((a + math.pi) % math.tau - math.pi) / 0.7) ** 2)),
+                  dent=lambda a, z: -11 * np.exp(-((np.asarray(z) - 86) / 12.0) ** 2) * np.cos(a - 0.4), turned=lambda a: 1.30 * np.exp(-(np.abs(((a + 0.10 + math.pi) % math.tau) - math.pi) / 0.80) ** 4),
+                  under='laine_feutre_dessous', band=('cuir_ruban', 15), sides=36, fray=4.0, seed=4, thick=3.4)
     bag = L.Kitbag()                                                        # plume et brins de bruyère au ruban
     p0 = hd.at(86, 46, -14)
     Q.feather(bag, 'plume_faisan', p0, (0.18, 0.62, 0.72), (1.0, 0.1, 0.2), 0.235, 0.034, bend=0.9, rows=10, seed=2)
     Q.feather(bag, 'plume_faisan', p0 + [0.002, -0.004, 0.006], (0.26, 0.35, 0.85), (1.0, 0.3, 0.2), 0.150, 0.026, bend=0.7, rows=8, seed=3, variant=1)
     h.add('tete', bag, 'plumes', 70)
-    bag = L.Kitbag()
-    for k, a in enumerate((-0.55, -0.20, 0.15)):                            # trois grelots au bord du chapeau
-        i = int((a % math.tau) / math.tau * 38)
-        Q.bell(bag, 'metal_grelot', G[-1][i] - [0, 0.002, 0], 0.0095)
+    bag = L.Kitbag()                                                        # insignes des villages, épinglés au bord relevé
+    n = len(G[-1])
+    at = lambda a, up: (G[-1][int(round((a % math.tau) / math.tau * n)) % n] * up + G[-3][int(round((a % math.tau) / math.tau * n)) % n] * (1 - up))
+    for a, up, r, mat in ((-0.10, 0.45, 0.0165, 'metal_insigne'), (-0.52, 0.55, 0.0120, 'metal_etain'), (0.30, 0.55, 0.0115, 'metal_etain')):
+        p = at(a, up)
+        d = L.unit(p - hd.at(0, 40, -6)) * [1, 0, 1]
+        K.disc(bag, mat, p + d * 0.0035, L.unit(d + [0, 0.10, 0]), (0, 1, 0), r, 0.30, 14, 0.003)
+    for a in (2.45, 2.80, -2.55):                                           # grelots au bord, derrière
+        i = int((a % math.tau) / math.tau * n)
+        Q.bell(bag, 'metal_grelot', G[-1][i] - [0, 0.002, 0], 0.0090)
     h.add('tete', bag, 'grelots', 60)
-    rim = under_hat(38)
+    rim = under_hat(40)
     long_ = lambda g: [g.path(hd.pts([(s * 60, 10, -22), (s * 66, -50, -22), (s * 62, -108, -10), (s * 54, -150, 4)]), np.array([22, 25, 22, 10]) * hd.scale / 1000, 0.018, 18) for s in (-1, 1)] + [g.path(hd.pts([(0, 0, -78), (0, -70, -70), (0, -140, -62)]), np.array([30, 34, 18]) * hd.scale / 1000, 0.03, 16, flat=((0, 0, 1), 0.7))]
     Q.hair(h, 'tete', blanc, line=[(-120, -120), (-60, -118), (-10, -64), (12, -8), (34, 34), (60, 60)], thick=6, length=0.100, gap=0.0145, size=0.0100, hat=rim, curl=0.004, sway=0.25, ears=False, extra=long_, tris=700,
            keep=lambda v: v[:, 1] > hd.at(0, 60, 0)[1], want=lambda v: (hd.local(v)[1] < 34) & (hd.local(v)[2] < 40))
@@ -68,18 +75,18 @@ def vielleur(draft, out):
     robe = h.wear(1.490, 0.290, belt=(0.985, 0.022), neck=E.neckline(-0.050, 0.010, point=0.03), fabric='laine', ease=0.16, stretch=1.05, flare=0.165, m=132, seed=12)
     robe = robe.frayed(0.030, seed=6, zig=0.3)
     manche = h.arm_cloth((0.078, 0.076, 0.074, 0.080, 0.084), 'laine', to=-0.415, ease=0.16, stretch=1.12, seed=5)
-    h.garment(robe, 'laine_manteau', (1500, 2900), 0.965, 'manteau', hem=0.012, collar=0.014)
+    h.garment(robe, 'laine_manteau', (1250, 2500), 0.965, 'manteau', hem=0.012, collar=0.014)
     h.tuck(robe)
     h.sleeve(manche, 'laine_manche', (850, 700), cuff=0.030, cuff_mat='laine_revers')
     h.forearms(360)
     braie = h.leg_cloth((0.086, 0.084, 0.078, 0.072, 0.062), 'laine', to=-0.640, ease=0.10, stretch=1.08)
     h.trousers(braie, 'laine_braie', (300, 450), cuff=0.0)
     f = C.shoe(h, 'cuir_botte', 'botte', 0.235, (900, 620), loose=0.007, cuff=0.034)
-    C.laces(h, f, 'lacet', count=4)
+    C.laces(h, f, 'lacet', count=3)
     env = h.envelope([robe])
     pelerine = D.mantle(h, env, top=1.516, low=1.205, side=0.44, front=0.86, back=1.0, seed=9)
     pelerine = pelerine.frayed(0.05, seed=8, zig=0.4)
-    D.sheet(h, pelerine, 'laine_pelerine', 'torse', 1900, 'pelerine', hem=0.012, thick=0.004, edges='low,high')
+    D.sheet(h, pelerine, 'laine_pelerine', 'torse', 1400, 'pelerine', hem=0.012, thick=0.004, edges='low,high', deep=0.07)
     env = h.envelope([robe, pelerine])
     h.belt(env, 0.985, 0.036, 'cuir_ceinture', buckle={'mat': 'metal_boucle', 'x': 0.10})
 
@@ -141,16 +148,25 @@ def vielleur(draft, out):
         c, hh = Mt.cloth(t, (66, 54, 44), (54, 46, 40), 'toile', 0.0030, nap=1.0, wear=0.9, dirt=0.4, fade=0.8, seed=56)
         return c, hh
     h.recipes[feutre] = feutre_
-    h.recipes['laine_feutre_dessous'] = lambda t: (feutre_(t)[0] * F(0.72), np.zeros(len(t), F))
-    h.dense['laine_feutre_dessous'] = 0.6
+    h.recipes['laine_feutre_dessous'] = lambda t: (feutre_(t)[0] * F(0.95), np.zeros(len(t), F))
+    h.dense['laine_feutre_dessous'] = 0.8
     h.recipes['cuir_ruban'] = lambda t: M.leather(t, (92, 62, 38), (152, 112, 72), 0.0, seed=7)
     for name, lo, hi, w in (('cuir_ceinture', (54, 36, 25), (104, 72, 48), 0.036), ('cuir_courroie', (66, 42, 27), (124, 84, 52), 0.030)):
         h.recipes[name] = lambda t, lo=lo, hi=hi, w=w: M.leather(t, lo, hi, w, seed=9)
     h.recipes['cuir_botte'] = lambda t: Mt.boot(t, (54, 40, 30), (104, 78, 54), 4, mud=0.7, ground=C.GROUND)
     h.recipes['metal_boucle'] = lambda t: M.iron(t, (76, 72, 66), (152, 144, 132), rust=(94, 60, 40), amount=0.4, seed=5)
-    h.swatches['metal_grelot'] = T.Swatch(None, 1, 1)
-    h.swatches.pop('metal_grelot')
     h.recipes['metal_grelot'] = Q.bell_paint()
+    def insigne(shell):                                                     # coquille de pèlerin, ou rosette d'étain
+        def paint(t):
+            c, hh = Mt.metal(t, (92, 84, 72), (196, 186, 166), 7, tarnish=(58, 54, 48)) if not shell else Mt.metal(t, (104, 74, 38), (214, 168, 94), 8)
+            x, y = t.S / (0.0165 if shell else 0.0118), t.V / (0.0165 if shell else 0.0118)
+            r, a = np.hypot(x, y), np.arctan2(y, x)
+            d = np.abs(np.sin(a * (7 if shell else 4))) + (r < 0.25) * 1.0
+            g = L.step(0.30, 0.10, d) * L.step(0.98, 0.85, r)
+            return c * (1 - 0.55 * g)[:, None], hh - 0.0006 * g
+        return paint
+    h.recipes['metal_insigne'], h.recipes['metal_etain'] = insigne(True), insigne(False)
+    h.dense.update({'metal_insigne': 1.8, 'metal_etain': 1.8})
     h.swatches['plume_faisan'] = Q.feather_swatch((112, 76, 46), (150, 112, 70), bars=6.0, bar=(44, 32, 26))
     h.recipes['bois_sebile'] = lambda t: M.timber(t, (96, 64, 40), (164, 118, 74), 6, axis=1, rings=90, crack=0.5)
     h.recipes['bois_flute'] = lambda t: M.timber(t, (110, 72, 42), (180, 130, 82), 7, axis=1, rings=130, crack=0.2)
@@ -158,7 +174,7 @@ def vielleur(draft, out):
     def canne(t):                                                            # peinte en blanc, usée
         c, hh = M.timber(t, (92, 68, 48), (146, 112, 78), 9, axis=1, rings=120, crack=0.8)
         n_ = Mt.noise(t, 26, 3, 9)
-        return L.mix(c, (206, 200, 184), L.step(-0.35, 0.05, n_) * 0.85), hh
+        return L.mix(c, (204, 194, 172), L.step(-0.62, -0.30, n_) * 0.88), hh
     h.recipes['bois_canne'] = canne
     h.cord_swatch('corde')
     h.cord_swatch('lacet', (62, 46, 32), (124, 98, 68))
@@ -190,36 +206,46 @@ def harpiste(draft, out):
     k = hd.scale / 1000
     masse = lambda g: g.ell(hd.at(0, -6, -72), np.array([56, 52, 40]) * k, 0.02)
     tete = Q.hair(h, 'tete', roux, line=[(-120, -78), (-60, -70), (-10, -34), (16, 14), (46, 44), (74, 62), (100, 70)], thick=7.5, length=0.075, gap=0.012, size=0.0085, style='raie', smooth=True, tris=1500, extra=masse, ears=True)
-    # tresse en couronne, puis deux longues tresses sur la poitrine
-    a = np.linspace(0, math.tau, 40, endpoint=True)
+    # tresse en couronne, à demi enfoncée dans les cheveux
     ring = []
-    for q in a:
-        y = 66 - 16 * (1 - math.cos(q)) / 2
+    for q in np.linspace(0, math.tau, 40, endpoint=False):
         d = np.array([math.sin(q), 0, -math.cos(q)])
-        p = tete.cast(hd.at(0, y, -8) + d * 0.24, -d)
-        ring.append(p + d * 0.004 if p is not None else hd.at(0, y, -8) + d * 0.09)
-    braid(h, 'tete', 'couronne', K.smooth_line(np.array(ring), 2), 0.0125, 15, roux, taper=1.0, up=L.unit(np.array(ring)[::1][np.linspace(0, 39, 210).astype(int)] - hd.at(0, 40, -8)) if False else (0, 1, 0), tris=1300)
-    lien = Q.headband(h, tete, 'metal_cercle', [(0, 47, 95), (70, 38, 0), (0, 20, -96)], 0.0075, 0.0022)
-    bag = L.Kitbag()                                                        # goutte d'ambre au front
-    p = hd.field.cast(hd.at(0, 41, 150), hd.at(0, 0, 0) - hd.at(0, 0, 100))
-    K.ball(bag, 'ambre', p + [0, -0.004, -0.004], 0.0062, (0, 1, 0), 6, 8, 1.35)
-    h.add('tete', bag, 'goutte', 80)
+        c = hd.at(0, 62 + 23 * math.cos(q), -8)                              # haute devant, basse derrière
+        p = tete.cast(c + d * 0.24, -d)
+        ring.append((p if p is not None else c + d * 0.09) - d * 0.0035)
+    ring = np.array(ring + ring[:1])
+    braid(h, 'tete', 'couronne', ring, 0.0115, 15, roux, taper=1.0, up=(0, 1, 0), tris=900)
+    line = []
+    for q in np.linspace(0, math.tau, 56, endpoint=False):                   # cercle d'argent, posé sur le front
+        d = np.array([math.sin(q), 0, -math.cos(q)])
+        c = hd.at(0, 33 + 15 * math.cos(q), -8)
+        p = [f.cast(c + d * 0.24, -d) for f in (tete, hd.field)]
+        p = max((v for v in p if v is not None), key=lambda v: (v - c) @ d)
+        line.append(p + d * 0.0024)
+    bag = L.Kitbag()
+    line = K.smooth_line(np.array(line), 3, True)
+    K.closed_tube(bag, 'metal_cercle', line, 0.0028, 6, (0, 1, 0))
+    p = line[0]
+    K.ball(bag, 'ambre', p + [0, -0.0085, -0.0015], 0.0060, (0, 1, 0), 6, 8, 1.35)
+    h.add('tete', bag, 'cercle', 80)
+    h.skin['freckles'] = 0.12
     h.hands('libre', 'libre', red=0.35)
 
-    chemise = h.wear(1.480, 0.115, belt=(1.020, 0.022), neck=E.neckline(-0.040, 0.006), fabric='lin', ease=0.12, stretch=1.03, flare=0.165, m=128, seed=21)
-    env = h.envelope([chemise])
-    robe = h.wear(1.462, 0.235, belt=(1.015, 0.024), over=env, neck=E.neckline(-0.085, -0.010, sharp=1.2), fabric='laine', ease=0.12, stretch=1.03, flare=0.150, m=132, seed=22, lift=0.006)
-    h.garment(chemise, 'lin_chemise', (0, 1700), name='chemise', hem=0.014, collar=0.012, show=0.42)
-    h.garment(robe, 'laine_robe', (1700, 2700), 1.000, 'robe', hem=0.012, collar=0.010)
+    chemise = h.wear(1.482, 1.05, neck=E.neckline(-0.040, 0.006), fabric='lin', ease=0.10, stretch=1.02, flare=0.02, m=104, seed=21, frames=30, lift=0.004)
+    robe = h.wear(1.462, 0.185, belt=(1.015, 0.024), neck=E.neckline(-0.085, -0.010, sharp=1.2), fabric='laine', ease=0.12, stretch=1.03, flare=0.150, m=132, seed=22, lift=0.0125)
+    h.garment(chemise, 'lin_chemise', (360, 0), name='chemise', collar=0.012, show=0)
+    h.garment(robe, 'laine_robe', (1700, 2900), 1.000, 'robe', hem=0.012, collar=0.010)
     h.tuck(chemise)
-    manche = h.arm_cloth((0.066, 0.062, 0.060, 0.060, 0.042), 'lin', to=-0.450, ease=0.14, stretch=1.14, seed=7)
-    h.sleeve(manche, 'lin_manche', (800, 700), cuff=0.018)
+    manche = h.arm_cloth((0.064, 0.062, 0.060, 0.060, 0.042), 'lin', to=-0.450, ease=0.14, stretch=1.14, seed=7)
+    h.sleeve(manche, 'lin_manche', (560, 700), cuff=0.018, head_rows=manche.row(-0.085))
+    mancheron = h.arm_cloth((0.076, 0.077, 0.079, 0.081, 0.083), 'laine', to=-0.150, ease=0.10, stretch=1.06, seed=9)
+    h.sleeve(mancheron, 'laine_mancheron', (420, 0), name='mancheron', cuff=0.012, inside=0.05)
     h.forearms(340)
     C.shoe(h, 'cuir_bottine', 'botte', 0.170, (850, 420), width=0.90, long=0.94)
 
     env = h.envelope([chemise, robe])
     cape = D.cape(h, env, top=1.492, low=0.300, half=0.95, flare=0.13, seed=24)
-    D.sheet(h, cape, 'laine_cape', 'torse', 2300, 'cape', hem=0.014, thick=0.004, hem_mat='laine_galon')
+    D.sheet(h, cape, 'laine_cape', 'torse', 1900, 'cape', hem=0.014, thick=0.004, hem_mat='laine_galon')
     env2 = h.envelope([chemise, robe, cape])
     bag = L.Kitbag()                                                        # fibules et rangs de perles
     fib = []
@@ -237,7 +263,7 @@ def harpiste(draft, out):
             line.append(p + [0, 0, -0.0055])
         line = K.resample(np.array(line), 23)
         for i, q in enumerate(line[1:-1]):
-            K.ball(bag, m_ if (i + j) % 3 else 'metal_perle', q, r * (1.0 if (i + j) % 3 else 0.86), (1, 0, 0), 4, 6)
+            K.ball(bag, m_ if (i + j) % 3 else 'metal_perle', q, r * (1.0 if (i + j) % 3 else 0.86), (1, 0, 0), 3, 6)
     h.add('torse', bag, 'fibules', 70)
     info = h.belt(env, 1.012, 0.030, 'laine_ceinture', thick=0.004)
     bag = L.Kitbag()                                                        # bouts de la ceinture tissée
@@ -270,29 +296,40 @@ def harpiste(draft, out):
     I.harpe(h, pl)
 
     # peinture
-    eau, brume, ecru = (62, 82, 72), (116, 114, 104), (180, 168, 142)
+    eau, brume, ecru = (68, 82, 72), (116, 114, 104), (180, 168, 142)
     fil = (212, 196, 152)
-    s_hem = float(robe.S[-1].max())
     neck_s = float(robe.S[0].mean())
+    s0, v0 = robe.spot(0.60, 0.0)
+    nuit, ocre = (46, 62, 60), (178, 132, 76)
 
     def robe_(t):
-        c, hh = Mt.cloth(t, eau, (50, 70, 66), 'chevron', 0.0030, wear=0.35, dirt=0.25, dirt_at=Mt.low(0.22, 0.34), seed=61)
-        c, hh = Mt.embroidery(t, c, hh, s_hem - 0.052, 0.050, 'vagues', fil, (44, 60, 58), wide=robe.wide, cell=0.060, edge=(176, 130, 74))
-        c, hh = Mt.embroidery(t, c, hh, s_hem - 0.098, 0.020, 'points', (176, 130, 74), None, wide=robe.wide, cell=0.022)
-        return Mt.embroidery(t, c, hh, neck_s + 0.024, 0.026, 'noeuds', fil, (44, 60, 58), wide=robe.wide, cell=0.034, edge=(176, 130, 74))
+        c, hh = Mt.cloth(t, eau, (54, 70, 64), 'chevron', 0.0030, wear=0.35, dirt=0.25, dirt_at=Mt.low(0.17, 0.30), seed=61)
+        x = (t.V - v0 + robe.wide / 2) % robe.wide - robe.wide / 2               # panneau du devant, bordé de nœuds
+        on = L.step(0.066, 0.063, np.abs(x)) * (t.P[:, 1] < 1.01)
+        pc, ph = Mt.cloth(t, (138, 134, 112), (118, 118, 100), 'serge', 0.0026, wear=0.3, dirt=0.35, dirt_at=Mt.low(0.17, 0.30), seed=67, pattern=Mt.stripes((104, 108, 94), 0.021, 0.16))
+        c, hh = L.mix(c, pc, on), hh * (1 - on) + ph * on
+        lim = lambda q: q.P[:, 1] < 1.01
+        for side in (-1, 1):
+            c, hh = Mt.embroidery(t, c, hh, v0 + side * 0.066, 0.026, 'noeuds', fil, nuit, axis='V', wide=robe.wide, cell=0.030, edge=ocre, limit=lim)
+        c, hh = Mt.embroidery(t, c, hh, robe.hem_at(t, 0.050), 0.062, 'vagues', fil, nuit, wide=robe.wide, cell=0.066, edge=ocre)
+        c, hh = Mt.embroidery(t, c, hh, robe.hem_at(t, 0.100), 0.020, 'points', ocre, None, wide=robe.wide, cell=0.022)
+        return Mt.embroidery(t, c, hh, neck_s + 0.024, 0.026, 'noeuds', fil, nuit, wide=robe.wide, cell=0.034, edge=ocre)
     h.recipes['laine_robe'] = robe_
+    m1 = float(mancheron.S[-1].mean())
+
+    def mancheron_(t):
+        c, hh = Mt.cloth(t, eau, (54, 70, 64), 'chevron', 0.0030, wear=0.35, seed=68)
+        return Mt.embroidery(t, c, hh, m1 - 0.026, 0.030, 'noeuds', fil, nuit, wide=mancheron.wide, cell=0.034, edge=ocre)
+    h.recipes['laine_mancheron'] = mancheron_
     h.recipes['lin_chemise'] = lambda t: Mt.cloth(t, ecru, (160, 150, 128), 'toile', 0.0022, wear=0.2, dirt=0.25, dirt_at=Mt.low(0.10, 0.22), seed=62)
-    w1 = float(manche.S[-1].max())
 
     def manche_(t):
         c, hh = Mt.cloth(t, ecru, (160, 150, 128), 'toile', 0.0022, wear=0.2, seed=63)
-        return Mt.embroidery(t, c, hh, w1 - 0.036, 0.030, 'losanges', (92, 112, 98), None, wide=manche.wide, cell=0.030, edge=(92, 112, 98))
+        return Mt.embroidery(t, c, hh, manche.hem_at(t, 0.036), 0.030, 'losanges', (92, 112, 98), None, wide=manche.wide, cell=0.030, edge=(92, 112, 98))
     h.recipes['lin_manche'] = manche_
-    low_ = float(cape.S[-1].max())
-
     def cape_(t):
         c, hh = Mt.cloth(t, brume, (98, 98, 92), 'serge', 0.0036, wear=0.4, melange=0.9, dirt=0.35, dirt_at=Mt.low(0.29, 0.44), nap=0.5, seed=64)
-        return Mt.embroidery(t, c, hh, low_ - 0.060, 0.046, 'grecque', (74, 92, 84), None, cell=0.050, edge=(74, 92, 84))
+        return Mt.embroidery(t, c, hh, cape.hem_at(t, 0.060), 0.046, 'grecque', (74, 92, 84), None, cell=0.050, edge=(74, 92, 84))
     h.recipes['laine_cape'] = cape_
     h.recipes['laine_galon'] = lambda t: Mt.cloth(t, (74, 92, 84), (60, 78, 72), 'chevron', 0.0026, seed=65)
 
@@ -303,12 +340,12 @@ def harpiste(draft, out):
         return Mt.embroidery(q, c, hh, 0.0, 0.026, 'losanges', (206, 160, 88), (112, 58, 46), cell=0.022, edge=(212, 196, 152))
     h.recipes['laine_ceinture'] = ceinture
     h.recipes['cuir_bottine'] = lambda t: Mt.boot(t, (70, 46, 32), (128, 90, 60), 5, mud=0.25, ground=C.GROUND)
-    h.recipes['metal_cercle'] = lambda t: Mt.metal(t, (112, 104, 92), (214, 204, 184), 5, tarnish=(70, 64, 56))
+    h.recipes['metal_cercle'] = lambda t: Mt.metal(t, (150, 140, 124), (236, 226, 204), 5, tarnish=(110, 102, 90))
     h.recipes['metal_perle'] = lambda t: Mt.metal(t, (112, 104, 92), (214, 204, 184), 6, tarnish=(70, 64, 56))
 
     def fibule(t):
         c, hh = Mt.metal(t, (104, 74, 38), (218, 172, 96), 7)
-        x, y = (t.S - 0.026) / 0.026, t.V / 0.026
+        x, y = t.S / 0.026, t.V / 0.026
         r, a_ = np.hypot(x, y), np.arctan2(y, x)
         knot = np.minimum(np.abs(np.abs(r - 0.62 - 0.14 * np.sin(a_ * 6))), np.abs(np.abs(r - 0.62 + 0.14 * np.sin(a_ * 6))))
         ring = np.minimum(np.abs(r - 0.92), np.abs(r - 0.30))
@@ -337,13 +374,13 @@ def bouffon(draft, out):
     h = B.Habitant('02-musicien-3', {'muscle': 0.25, 'fat': -0.20, 'shoulders': 12}, {
         'age': 0.42, 'fat': -0.20, 'nose': 1.12, 'nose_long': 5, 'tip_up': 2.5, 'nose_wide': 0.95, 'smile': 0.95, 'mouth': 27.5, 'lip_up': 0.7, 'brow': 0.8, 'brow_y': 3.0, 'chin': 4, 'chin_wide': 10, 'cheekbone': 1.25, 'fold': 0.8, 'squint': 0.25, 'eye': 1.05, 'bag': 0.35},
         'clair', 23, draft)
-    h.visage(red=1.0, tired=0.25, brows=(64, 40, 28), brow_size=1.05, beard=0.35, beard_color=(84, 56, 42), look=(-0.12, 0.02), eyes=dict(iris=((118, 96, 58), (66, 48, 30), (150, 118, 62)), red=0.2))
+    h.visage(hide=lambda v: (lambda x, y, z: (y > 73) | (z < 16) & (y > -125))(*h.head.local(v)), red=1.0, tired=0.25, brows=(64, 40, 28), brow_size=1.05, beard=0.35, beard_color=(84, 56, 42), look=(-0.12, 0.02), eyes=dict(iris=((118, 96, 58), (66, 48, 30), (150, 118, 62)), red=0.2))
     brun = ((58, 36, 24), (102, 66, 42), (146, 100, 64))
     Q.beard(h, 'bouc', brun, thick=4, long=34, wide=0.42, length=0.034, gap=0.0105, size=0.0070, mustache=1.05, edge=Q.BOUC, seed=5, tris=420)
     hd = h.head
     cornes = [([(s * 26, 74, -8), (s * 62, 118, -14), (s * 118, 132, -10), (s * 160, 96, 4), (s * 176, 40, 12)], [50, 38, 27, 18, 7]) for s in (-1, 1)]
     cornes.append(([(0, 70, -46), (0, 112, -92), (0, 116, -148), (0, 66, -190), (0, 10, -196)], [50, 40, 28, 18, 7]))
-    bonnet, tips = Q.horned(h, 'laine_bonnet', cornes, opening=(57, 78, -12), tris=2700)
+    bonnet, tips = Q.horned(h, 'laine_bonnet', cornes, opening=(57, 76, -13), low=-196, tris=2900)
     bag = L.Kitbag()
     for p, w in tips:
         Q.bell(bag, 'metal_grelot', p - w * 0.004, 0.0165, w)
@@ -373,7 +410,7 @@ def bouffon(draft, out):
     env = h.envelope([pourpoint])
     collet = D.mantle(h, env, top=1.512, low=1.150, side=0.52, front=0.92, back=1.0, flare=0.035, seed=33, fabric='drap')
     collet, dents = D.dags(collet, 12, 0.34, 'pointe', start=0.0)
-    D.sheet(h, collet, 'drap_collet', 'torse', 2300, 'collet', hem=0.007, thick=0.0035, edges='low,high', hem_mat='drap_lisere')
+    D.sheet(h, collet, 'drap_collet', 'torse', 2100, 'collet', hem=0.007, thick=0.0035, edges='low,high', hem_mat='drap_lisere', deep=0.08)
     bag = L.Kitbag()
     for c in dents:
         Q.bell(bag, 'metal_grelot', collet.P[-1, c] + collet.N[-1, c] * 0.002, 0.0100)
@@ -408,7 +445,7 @@ def bouffon(draft, out):
     K.strap(bag, 'soie_rouge', env, np.array([q for q in way if q is not None]), 0.026, 0.0030, 0.004, 60, smooth=4)
     h.add('torse', bag, 'courroie')
 
-    bleu, ocre, creme, vin = (74, 80, 84), (168, 122, 56), (196, 178, 138), (118, 44, 40)
+    bleu, ocre, creme, vin = (70, 78, 84), (150, 114, 62), (190, 174, 138), (112, 44, 40)
     diag = lambda a, b, seed: (lambda t: Mt.cloth(t, a, None, 'serge', 0.0026, wear=0.35, nap=0.4, seed=seed, pattern=Mt.stripes(b, 0.052, 0.16)))
 
     def mi_parti(first, second, seed, lozenge=None, seam_=True):
@@ -434,7 +471,7 @@ def bouffon(draft, out):
     h.recipes['laine_bonnet'] = mi_parti(bleu, ocre, 73)
     h.recipes['drap_manche_d'] = diag(ocre, creme, 74)
     h.recipes['drap_manche_g'] = diag(bleu, creme, 75)
-    h.recipes['laine_chausse_d'] = lambda t: Mt.cloth(t, ocre, (140, 100, 48), 'serge', 0.0024, wear=0.3, dirt=0.3, dirt_at=lambda P: np.full(len(P), 0.2, F), seed=76)
+    h.recipes['laine_chausse_d'] = lambda t: Mt.cloth(t, ocre, (126, 94, 50), 'serge', 0.0024, wear=0.3, dirt=0.3, dirt_at=lambda P: np.full(len(P), 0.2, F), seed=76)
     h.recipes['laine_chausse_g'] = lambda t: Mt.cloth(t, bleu, (60, 68, 74), 'serge', 0.0024, wear=0.3, dirt=0.3, dirt_at=lambda P: np.full(len(P), 0.2, F), seed=77)
     h.recipes['drap_lisere'] = lambda t: Mt.cloth(t, vin, (96, 36, 36), 'serge', 0.0022, seed=78)
     h.recipes['cuir_poulaine_d'] = lambda t: Mt.boot(t, (52, 56, 60), (96, 102, 106), 6, mud=0.25, ground=C.GROUND)

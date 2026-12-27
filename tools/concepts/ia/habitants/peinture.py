@@ -12,6 +12,7 @@ from PIL import Image
 from scipy.spatial import cKDTree
 
 import forme
+import maille
 import kit
 import opus_lib as L
 import opus_peinture as T
@@ -55,26 +56,6 @@ def shift(obs, by):
         R, at, k = L.PLACES.get(ob.name, (np.eye(3), np.zeros(3), 1.0))
         L.PLACES[ob.name] = (R, np.asarray(at, float) + by, k)
     return obs
-
-
-def _facing(ob):
-    """Une normale lissée ne tourne jamais le dos à sa face : sur une arête vive (bord d'étoffe),
-    elle rejoint celle de la face, sinon le triangle paraît noir."""
-    me = ob.data
-    n = np.empty(len(me.loops) * 3, F)
-    me.attributes['wn'].data.foreach_get('vector', n)
-    n = n.reshape(-1, 3)
-    f = np.empty(len(me.polygons) * 3, F)
-    me.polygons.foreach_get('normal', f)
-    f = f.reshape(-1, 3)
-    size = np.empty(len(me.polygons), np.int32)
-    me.polygons.foreach_get('loop_total', size)
-    f = np.repeat(np.stack([f[:, 0], f[:, 2], -f[:, 1]], 1), size, 0)
-    d = (n * f).sum(1)
-    bad = d < 0.35
-    if bad.any():
-        n[bad] = L.unit(f[bad] + (n[bad] - f[bad]) * L.step(0.0, 0.35, d[bad])[:, None])
-        me.attributes['wn'].data.foreach_set('vector', n.ravel())
 
 
 def _labels(ob):
@@ -148,6 +129,7 @@ def _flat(ob, real, chosen):
         y = np.cross(z, x)
         uv[l] = np.stack([(q - q[0]) @ x + 10.0 + 3.0 * j, (q - q[0]) @ y], 1)
     me.uv_layers['UVMap'].uv.foreach_set('vector', uv.ravel())
+    me.attributes.new('seul', 'BOOLEAN', 'FACE').data.foreach_set('value', np.asarray(chosen, bool))
 
 
 def _project(obs, regions, limit):
@@ -221,15 +203,16 @@ def _ao(obs, spots, size, samples, distance):
     return a.reshape(size, size, 4)[::-1, :, 0].copy()
 
 
-def _read_ao(occ, index, P, N, iy, ix, step):
+def _read_ao(occ, index, P, N, iy, ix, step, alone):
     """L'occlusion, cuite à demi-taille, relue sans passer d'un îlot à l'autre : un point ne prend
-    que des mesures voisines aussi dans l'espace ; un îlot trop petit prend celles d'à côté."""
+    que des mesures voisines aussi dans l'espace ; un îlot trop petit, ou une face dépliée à part
+    (alone), prend celles d'à côté."""
     small = len(occ)
     four = np.stack([index[0::2, 0::2], index[0::2, 1::2], index[1::2, 0::2], index[1::2, 1::2]], -1)
     rep = four.max(-1)
     q = P[np.maximum(four, 0)]
     whole = (four >= 0).all(-1) & (np.linalg.norm(q - q.mean(2, keepdims=True), axis=-1).max(-1) < step * 6)
-    rep = np.where(whole, rep, -1)
+    rep = np.where(whole & ~alone[np.maximum(rep, 0)], rep, -1)
     fy, fx = np.clip((iy + 0.5) / 2 - 0.5, 0, small - 1.001), np.clip((ix + 0.5) / 2 - 0.5, 0, small - 1.001)
     y0, x0 = fy.astype(int), fx.astype(int)
     ay, ax = fy - y0, fx - x0
@@ -241,7 +224,7 @@ def _read_ao(occ, index, P, N, iy, ix, step):
         w = (w + 0.02) * near
         total += w
         out += w * occ[y0 + dy, x0 + dx]
-    lost = np.nonzero(total < 0.02)[0]
+    lost = np.nonzero((total < 0.02) | alone)[0]
     out = out / np.maximum(total, 1e-6)
     if len(lost):
         yy, xx = np.nonzero(rep >= 0)
@@ -265,8 +248,51 @@ def _check(recipes, names):
             raise ValueError('recette %s : formes %s et %s' % (name, np.shape(c), np.shape(h)))
 
 
+def _inward(v, near, times=2):
+    """Au bord d'un îlot il manque des voisins pour mesurer une pente : on prend celle d'à côté."""
+    ids = np.arange(len(v))
+    whole = np.ones(len(v), bool)
+    for q in near:
+        whole &= q != ids
+    out = v.copy()
+    for _ in range(times):
+        b = np.nonzero(~whole)[0]
+        total, count = np.zeros((len(b), 3), F), np.zeros(len(b), F)
+        for q in near:
+            ok = whole[q[b]]
+            total += out[q[b]] * ok[:, None]
+            count += ok
+        got = count > 0
+        out[b[got]] = total[got] / count[got][:, None]
+        whole[b[got]] = True
+    out[~whole] = 0
+    return out
+
+
+def _seamless(v, index, P, N, iy, ix, step, band=3, reach=3.0):
+    """Raccorde une mesure d'un îlot à l'autre : au bord, chaque point prend la moyenne de ses
+    voisins dans l'espace, de quelque îlot qu'ils viennent."""
+    here = index >= 0
+    deep = here.copy()
+    edge = np.zeros(len(P), F)
+    for k in range(band):                                         # part de moyenne : forte au bord, nulle ensuite
+        pad = np.pad(deep, 1)
+        deep = deep & pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:]
+        edge = np.maximum(edge, np.where(deep[iy, ix], 0, 1 - k / band))
+    b = np.nonzero(edge > 0)[0]
+    if len(b) < 8:
+        return v
+    d, i = cKDTree(P[b]).query(P[b], k=9, distance_upper_bound=step * reach, workers=4)
+    ok = np.isfinite(d)
+    i = b[np.where(ok, i, 0)]
+    w = ok * np.clip((N[i] * N[b][:, None]).sum(-1), 0, 1) ** 2 * np.exp(-(np.where(ok, d, 0) / (step * 1.4)) ** 2)
+    out = v.copy()
+    out[b] = v[b] + ((w * v[i]).sum(1) / np.maximum(w.sum(1), 1e-6) - v[b]) * edge[b]
+    return out
+
+
 def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66, ao_distance=0.13, density=None, regions=None,
-           relief=0.85, shadows=None, rest=None, limit=62, angle=55, quick=False):
+           relief=0.85, shadows=None, rest=None, limit=62, angle=55, quick=False, probe=None):
     """pieces : {pièce: [objets]} ; path : sans extension (écrit .png et .glb) ; rest : {pièce:
     (groupe, décalage)} place de repos, pour les ombres ; le reste comme opus_peinture.finish."""
     swatches, shadows, rest = swatches or {}, shadows or {}, rest or {}
@@ -288,7 +314,7 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
         if 'wn' not in ob.data.attributes:
             forme.soft(ob, angle)
         elif not names[0].startswith('meche_'):
-            _facing(ob)
+            maille.facing(ob)
     sheets, x0 = [], 60.0
     for mat in sorted(used):
         s = swatches[mat]
@@ -328,7 +354,8 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     P, N, Nf = (np.zeros((n, 3), F) for _ in range(3))
     G, C1, C2, Hv = (np.zeros(n, F) for _ in range(4))
     S = np.zeros((n, 2), F)
-    inner = np.zeros(n, F)
+    inner, alone = np.zeros(n, F), np.zeros(n, bool)
+    Nb = np.zeros((n, 3), F)                                       # le vrai sens de la surface, entre les sommets
     mat, kind = np.full(n, -1, np.int32), np.zeros(n, np.int8)
     names = sorted({s.material.name for ob in solo for s in ob.material_slots})
     share, owner = {}, np.zeros(n, np.int32)
@@ -340,10 +367,16 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
             continue
         owner[m] = index
         P[m], N[m], Nf[m], G[m], S[m] = T._corner_data(ob, tl, tv, tri[m] - base, W[m])
+        Nb[m] = N[m]
         kind[m] = ob.get('variante', 0)
         if 'dedans' in ob:                                        # l'intérieur d'un ourlet est dans l'ombre
             lim, sign = ob['dedans']
             inner[m] = L.step(0.0, 0.004, (S[m, 0] - F(lim)) * F(sign))
+        if 'seul' in ob.data.attributes:
+            own, of = np.empty(len(ob.data.polygons), bool), np.empty(count, np.int32)
+            ob.data.attributes['seul'].data.foreach_get('value', own)
+            ob.data.loop_triangles.foreach_get('polygon_index', of)
+            alone[m] = own[of[tri[m] - base]]
         slots = np.empty(count, np.int32)
         ob.data.loop_triangles.foreach_get('material_index', slots)
         mat[m] = np.array([names.index(s.material.name) for s in ob.material_slots], np.int32)[slots[tri[m] - base]]
@@ -355,6 +388,8 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
             Hv[m] = np.clip(-field.value(Q) * F(k), -0.006, 0.006)
             C1[m] = field.curvature(Q, e) / F(k)
             C2[m] = field.curvature(Q, e * 3.5) / F(k)
+            fine = (field.normal(Q, e) @ R.T.astype(F)).astype(F)
+            Nb[m] = np.where(((fine * N[m]).sum(1) > 0.3)[:, None], fine, N[m])
     U = np.where(np.isin(mat, [k for k, name in enumerate(names) if name in swatches]), 0.0, N[:, 1]).astype(F)
     index = np.full((size, size), -1, np.int32)
     index[iy, ix] = np.arange(n, dtype=np.int32)
@@ -363,7 +398,7 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     med = float(np.median(gap[(right >= 0) & (gap > 0)]))
     near = T._neighbours(index, P, max(med * 8, 0.006))
     pitch = T._pitch(P, near)
-    O = _read_ao(occ, index, P, N, iy, ix, med)
+    O = _seamless(_read_ao(occ, index, P, N, iy, ix, med, alone), index, P, N, iy, ix, med)
     tick('points')
     color, H, bend = np.zeros((n, 3), F), np.zeros(n, F), np.empty((n, 3), F)
     for k, name in enumerate(names):
@@ -380,7 +415,7 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     eyes = np.isin(mat, [k for k, name in enumerate(names) if name.startswith('oeil')])
     inner = np.where(np.isin(mat, [k for k, name in enumerate(names) if name.startswith('fond')]), 0.9, inner)
     tick('recettes')
-    true = Nf - T._slope(Hv + H, P, near)
+    true = Nb - _inward(T._slope(H, P, near), near)
     true /= np.linalg.norm(true, axis=1, keepdims=True) + 1e-9
     sky = lambda v: 0.62 + 0.30 * v[:, 1] - 0.10 * v[:, 2]
     lit = np.clip(sky(true) / np.maximum(sky(N), 0.18), 0.50, 1.55)
@@ -395,6 +430,8 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     f = 1 - ao * (1 - np.clip(O, 0, 1) ** 1.15)
     dark = np.maximum(f * shade, 0.13 + 0.27 * inner) * (1 - 0.40 * inner)
     dark = np.where(eyes, 0.42 + 0.58 * f, dark)
+    if probe is not None:                                         # pour chercher d'où vient une tache
+        probe.update(P=P, N=N, Nb=Nb, iy=iy, ix=ix, index=index, O=O, lit=lit, pit=pit, hollow=hollow, broad=broad, dark=dark, base=color.mean(1), H=H, Hv=Hv)
     color = np.where(glow[:, None], color, color * dark[:, None] ** bend)
     img = np.zeros((size, size, 3), F)
     img[iy, ix] = color
@@ -427,7 +464,7 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
         me.shade_smooth()
         me.normals_split_custom_set(nor.tolist())
         me.uv_layers.active = me.uv_layers['UVMap']
-        for name in ('wn', 'grad'):
+        for name in ('wn', 'grad', 'seul'):
             if name in me.attributes:
                 me.attributes.remove(me.attributes[name])
         joined.append(ob)

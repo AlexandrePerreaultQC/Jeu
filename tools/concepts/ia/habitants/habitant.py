@@ -20,6 +20,7 @@ import numpy as np
 import anatomie as A
 import etoffe as E
 import forme
+import maille
 import matieres as Mt
 import opus_anatomie as OA
 import opus_atours as K
@@ -29,6 +30,18 @@ import opus_peinture as T
 import peinture as P
 import poils as H
 import visage as V
+
+_carve = L.Field.object
+
+
+def _carved(self, *args, **more):
+    """Toute sculpture passe par la réparation des éclats (maille.flatten)."""
+    ob = _carve(self, *args, **more)
+    maille.flatten(ob, self)
+    return ob
+
+
+L.Field.object = _carved
 
 F = np.float32
 EL, KN, AN = -0.265, -0.41, -0.335
@@ -362,18 +375,18 @@ class Habitant:
 
     def garment(self, cloth, mat, tris=(2600, 2600), waist=0.945, name='tunique', hem=0.016, collar=0.012, hem_mat=None, collar_mat=None, inside=0.05, plug=True, lined=True, show=None):
         """Range une tunique sur buste et bassin, de part et d'autre de la taille, avec son col et
-        son ourlet. lined : la jupe a un envers, on ne voit pas au travers quand il marche."""
+        son ourlet. lined : la jupe a un envers, on ne voit pas au travers quand il marche. show :
+        vêtement de dessous, dont on ne garde que le col et la jupe sous cette hauteur (0 : le col)."""
         w = cloth.row(waist)
         n = len(cloth.P)
         self.recipes['fond_ombre'] = lambda t: (np.tile(np.array([74, 60, 52], F), (len(t), 1)), np.zeros(len(t), F))
         self.dense['fond_ombre'] = 0.2
-        if show is not None:                  # vêtement de dessous : seulement sa jupe, sous show
-            self.pieces['bas'] += cloth.object(name + '_jupe', mat, tris[1], rows=(cloth.row(show), n - 1), back=0.003 if lined else 0.0, lining=mat + '_envers')
-            if lined:
-                self.inside(mat)
-            self.pieces['bas'] += cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside) if hem else []
+        if show is not None:                  # vêtement de dessous : seulement son col, et sa jupe sous show
+            if show:
+                self.skirt(cloth, name, mat, tris[1], (cloth.row(show), n - 1), lined)
+                self.pieces['bas'] += cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside) if hem else []
             if collar:
-                self.pieces['torse'] += cloth.object(name + '_haut', mat, 420, rows=(0, cloth.row(1.415))) + cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018)
+                self.pieces['torse'] += cloth.object(name + '_haut', mat, tris[0] or 420, rows=(0, cloth.row(1.415))) + cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018)
                 self.pieces['torse'] += cloth.plug(name + '_fond', 'fond_ombre')
             return
         up = 'torse' if w > 1 else 'bas'
@@ -382,9 +395,7 @@ class Habitant:
             self.pieces[up] += cloth.object(name, mat, sum(tris) if w <= 1 else tris[0])
         else:
             self.pieces['torse'] += cloth.object(name + '_buste', mat, tris[0], rows=(0, w + 2))
-            self.pieces['bas'] += cloth.object(name + '_jupe', mat, tris[1], rows=(w - 2, n - 1), back=0.003 if lined else 0.0, lining=mat + '_envers')
-            if lined:
-                self.inside(mat)
+            self.skirt(cloth, name, mat, tris[1], (w - 2, n - 1), lined)
         if collar:
             self.pieces[up] += cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018)
         if plug:
@@ -392,23 +403,37 @@ class Habitant:
         if hem:
             self.pieces[down] += cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside)
 
-    def tuck(self, cloth, rows=2, reach=0.05):
-        """Retire la gorge qui serait sous l'étoffe : seul ce que l'encolure laisse voir reste."""
-        m = cloth.P.shape[1]
+    def skirt(self, cloth, name, mat, tris, rows, lined=True, deep=0.24):
+        """La jupe d'un vêtement. Son envers ne monte que de deep au-dessus de l'ourlet : plus haut,
+        un fond sombre arrête le regard."""
+        obs = cloth.object(name + '_jupe', mat, tris, rows=rows, back=0.003 if lined else 0.0, lining=mat + '_envers')
+        self.pieces['bas'] += obs
+        if not lined:
+            return
+        self.inside(mat)
+        y = float(cloth.P[-1, :, 1].mean()) + deep
+        if cloth.closed and cloth.P[rows[0], :, 1].mean() > y + 0.08:
+            maille.clip(obs[1], lambda v: y - v[:, 1])
+            self.pieces['bas'] += cloth.plug(name + '_ombre', 'fond_ombre', -0.02, row=cloth.row(y - 0.012), step=4, off=0.0034, below=True)
 
+    def tuck(self, cloth, over=0.004, inside=0.036):
+        """Coupe la gorge là où l'étoffe la couvre : juste sous l'encolure (over) quand elle passe
+        dehors, plus bas (inside), sous le fond sombre, dans un col lâche."""
         rim = cloth.P[0]
-        a = np.arctan2(rim[:, 0], -rim[:, 2])
+        c = np.array([rim[:, 0].mean(), rim[:, 2].mean()])
+        turn = lambda p: np.arctan2(p[:, 0] - c[0], c[1] - p[:, 2])
+        a = turn(rim)
         k = np.argsort(a)
+        ry, rr = rim[k, 1], np.hypot(rim[k, 0] - c[0], rim[k, 2] - c[1])
 
-        def under(v):
-            d, i = cloth.tree.query(v.astype(float), distance_upper_bound=reach)
-            low = np.zeros(len(v), bool)
-            if cloth.closed:                      # sous la ligne du col, tout autour
-                low = v[:, 1] < np.interp(np.arctan2(v[:, 0], -v[:, 2]), a[k], rim[k, 1], period=math.tau) - 0.006
-            return low | np.isfinite(d) & (np.where(np.isfinite(d), i, 0) // m >= rows)
+        def seen(v):
+            b = turn(v)
+            y, r = np.interp(b, a[k], ry, period=math.tau), np.interp(b, a[k], rr, period=math.tau)
+            deep = over + (inside - over) * L.step(r - 0.002, r - 0.014, np.hypot(v[:, 0] - c[0], v[:, 2] - c[1]))
+            return v[:, 1] - y + deep
         for ob in self.pieces['tete']:
             if ob.name.startswith('visage'):
-                L.cull(ob, under)
+                maille.clip(ob, seen)
 
     def inside(self, mat, dark=0.62, dense=0.22):
         """L'envers d'une étoffe : la même, plus sombre et moins fine."""
@@ -498,9 +523,10 @@ class Habitant:
             self.pieces[piece] += bag.objects('boucle_%d' % int(y * 1000), 50)
         return info
 
-    def add(self, piece, bag, name, angle=50):
-        """Ajoute un sac de pièces paramétrées (opus_lib.Kitbag)."""
-        obs = bag.objects(name, angle)
+    def add(self, piece, bag, name, angle=50, fix=True):
+        """Ajoute un sac de pièces paramétrées (opus_lib.Kitbag). fix : cherche le dehors de chaque
+        pièce ; non pour une nappe ouverte, déjà dans le bon sens."""
+        obs = bag.objects(name, angle, fix)
         self.pieces.setdefault(piece, []).extend(obs)
         return obs
 

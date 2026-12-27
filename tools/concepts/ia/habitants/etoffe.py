@@ -309,6 +309,11 @@ class Etoffe:
         m = self.P.shape[1]
         return float(self.S.reshape(-1)[i]), float(self.V[i % m])
 
+    def hem_at(self, t, up=0.0, row=-1):
+        """S du bord (l'ourlet, ou une autre rangée) en face de chaque point peint, remonté de up :
+        un galon le suit même quand l'étoffe tombe de travers."""
+        return np.interp(t.V, self.V, self.S[row], period=self.wide if self.closed else None).astype(F) - F(up)
+
     def frayed(self, amount=0.03, seed=1, freq=9.0, zig=0.5):
         """Le même vêtement au bas déchiré : chaque colonne s'arrête plus ou moins haut (m)."""
         rnd = np.random.default_rng(seed)
@@ -418,14 +423,15 @@ class Etoffe:
         out.source = self
         return out
 
-    def plug(self, name, mat, drop=0.045, center=None, row=2, step=2, off=0.006):
-        """Fond sombre d'une encolure ou d'une manche : on ne voit jamais au travers du vêtement."""
+    def plug(self, name, mat, drop=0.045, center=None, row=2, step=2, off=0.006, below=False):
+        """Fond sombre d'une encolure ou d'une manche : on ne voit jamais au travers du vêtement.
+        below : vu d'en bas (l'intérieur d'une jupe)."""
         P = (self.P[row] - self.N[row] * off)[::step]
         c = P.mean(0) - np.array([0, drop, 0]) if center is None else np.asarray(center, float)
         mid = P * 0.45 + c * 0.55 - np.array([0, drop * 0.35, 0])
         n = len(P)
         G = np.stack([P, mid, np.tile(c, (n, 1))])
-        if np.cross(G[0, 1] - G[0, 0], G[1, 0] - G[0, 0])[1] < 0:      # il se voit d'en haut
+        if (np.cross(G[0, 1] - G[0, 0], G[1, 0] - G[0, 0])[1] < 0) != below:      # il se voit d'en haut
             G = G[:, ::-1]
         bag = L.Kitbag()
         bag.grid(mat, G, np.array([0, 0.03, 0.06]), np.linspace(0, 0.3, n + 1), closed=True)

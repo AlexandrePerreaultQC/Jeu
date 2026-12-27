@@ -134,7 +134,8 @@ def pecheur(draft, out):
 
 def fagots(draft, out):
     h = B.Habitant('01-pauvre-2', {'sex': 'f', 'muscle': 0.2, 'fat': -0.05, 'hunch': 20}, {**V.VIEILLE_FEMME, 'nose_long': 1, 'hump': 0.8}, 'clair', 12, draft)
-    h.visage(red=1.1, dirt=0.25, spots=0.9, tired=0.7, brow_grey=0.7, brow_size=0.75, eyes=dict(iris=((112, 110, 78), (70, 66, 46), (128, 104, 60)), red=0.35))
+    couvert = lambda v: (lambda x, y, z: (z < 22) & (y > -118) | (y > 80))(*h.head.local(v))     # tout ce que le fichu cache
+    h.visage(hide=couvert, red=1.1, dirt=0.25, spots=0.9, tired=0.7, brow_grey=0.7, brow_size=0.75, eyes=dict(iris=((112, 110, 78), (70, 66, 46), (128, 104, 60)), red=0.35))
     gris = ((92, 84, 74), (140, 130, 114), (178, 166, 144))
     fichu = Q.scarf(h, 'laine_fichu', front=62, thick=6.5, knot='menton', seed=5, tails=(0.100, 0.040), folds=8, tris=1700)
     hd = h.head
@@ -297,7 +298,7 @@ def veteran(draft, out):
     h.visage(red=0.8, dirt=0.4, tired=0.9, beard=0.95, beard_color=(74, 64, 56), brows=(74, 58, 46), brow_grey=0.35, brow_size=1.25,
              scars=[([(-54, 34, 74), (-46, 12, 82), (-38, -18, 86), (-37, -44, 80)], 3.4)], eyes=dict(iris=((104, 120, 118), (58, 72, 74), (120, 108, 78)), red=0.45))
     poivre = ((56, 48, 42), (92, 80, 70), (124, 112, 98))
-    tete = Q.hair(h, 'tete', poivre, line=[(-120, -96), (-60, -80), (-10, -36), (18, 10), (48, 60), (72, 84), (100, 92)], thick=8, length=lambda p: 0.085 if p[1] > hd.at(0, 0, 0)[1] else 0.042, gap=0.0135, size=0.0092, sway=0.35, curl=0.003, gravity=0.40, free=0.6, tris=900,
+    tete = Q.hair(h, 'tete', poivre, line=[(-120, -96), (-72, -84), (-46, -58), (-26, -14), (4, 8), (18, 12), (48, 60), (72, 84), (100, 92)], thick=8, length=lambda p: 0.085 if p[1] > hd.at(0, 0, 0)[1] else 0.042, gap=0.0135, size=0.0092, sway=0.35, curl=0.003, gravity=0.40, free=0.6, tris=900,
            grey=((150, 138, 120), 0.35), seed=9, style='raie', part=12)
     my = hd.mouth[1]
     # longue moustache tombante

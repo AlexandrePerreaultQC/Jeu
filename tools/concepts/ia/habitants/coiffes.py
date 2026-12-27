@@ -80,6 +80,12 @@ def _opening(hd, X, Y, Z, front, k):
     return (d * k).reshape(np.broadcast_shapes(X.shape, Y.shape, Z.shape)).astype(F)
 
 
+def _slab(hd, X, Y, Z, half):
+    """Distance (m) au plan qui aplatit chaque oreille, à half mm du milieu."""
+    x, _, _ = hd.local(np.stack([a.ravel() for a in np.broadcast_arrays(X, Y, Z)], 1))
+    return ((half - np.abs(x)) * hd.scale / 1000.0).reshape(np.broadcast_shapes(X.shape, Y.shape, Z.shape)).astype(F)
+
+
 def edge_of(h, vol, x0, y0, n=48, low=30.0, high=100.0, gap=0.0016):
     """Le bord d'une coiffe autour du visage : en partant du milieu (x0, y0 en mm), le premier point
     où elle dépasse la peau. Rend une ligne fermée, qui part du front."""
@@ -128,7 +134,12 @@ def scarf(h, mat, front=46.0, side=8.0, back=-46.0, thick=5.0, tris=1500, folds=
             g.path(hd.pts([(66, 8, 14), (60, -58, 20), (30, -112, 44)]), np.array([19, 20, 17]) * k, 0.014, 16, both=True)
             face_ = lambda X, Y, Z: _opening(hd, X, Y, Z, front - 7, k)              # au front, c'est la coiffe qui borde
             g.shape(face_, [a[0] for a in g.ax], [a[-1] for a in g.ax], 0.005, 'cut')
-    vol = cap_volume(h, line, thick, 5.0, extra=mass, room=0.024 if chin else 0.0)
+    head = None
+    if chin:                                     # l'étoffe est tendue sur l'oreille aplatie
+        head = hd.field.copy()
+        flat = lambda X, Y, Z: _slab(hd, X, Y, Z, 80.0)
+        head.shape(flat, [a[0] for a in head.ax], [a[-1] for a in head.ax], 0.010, 'cut')
+    vol = cap_volume(h, line, thick, 5.0, support=head, extra=mass, room=0.024 if chin else 0.0)
     at = {'nuque': (0, back + 6, -96), 'menton': (0, -128, 62), 'front': (0, front - 4, 98), None: (0, 60, -100)}[knot]
     c = hd.at(*at)
     rnd = np.random.default_rng(seed)
@@ -143,8 +154,8 @@ def scarf(h, mat, front=46.0, side=8.0, back=-46.0, thick=5.0, tris=1500, folds=
             r = 4 + 7 * k
             pts = [(s * 40, 92 - r * 0.5, 30 - r), (s * 80, 40 - r * 0.4, 20 - r), (s * 90, -28, 14 - r * 0.8), (s * 62, -100, 42 - r * 0.6)]
         q = vol.line(hd.pts(pts), 26)
-        deep = 0.0022 if chin else 0.0030
-        vol.stroke(q, 0.0085 + 0.004 * rnd.random(), deep, deep * 0.6, 0.45, wobble=0.003, seed=seed + k)
+        deep = 0.0011 if chin else 0.0030
+        vol.stroke(q, (0.0140 if chin else 0.0085) + 0.004 * rnd.random(), deep, deep * 0.6, 0.6 if chin else 0.45, wobble=0.003, seed=seed + k)
     vol.push(lambda P, N: 0.0011 * L.fbm(P, 34, 3, seed + 20))
     if knot:                                     # le nœud, puis deux bouts qui pendent
         d = L.unit(c - hd.at(0, at[1], 0))
@@ -172,7 +183,7 @@ def scarf(h, mat, front=46.0, side=8.0, back=-46.0, thick=5.0, tris=1500, folds=
             ln, wd = tails[0] * (1.0 if s > 0 else 0.8), tails[1]
             side_ = np.array([s, 0, 0.0])
             P = [c + d * 0.010, c + d * 0.020 + side_ * 0.016 + [0, -0.010, 0], c + d * 0.022 + side_ * 0.026 + [0, -ln * 0.55, 0], c + d * 0.014 + side_ * 0.030 + [0, -ln, 0]]
-            tail(bag, mat, P, np.array([0.35, 0.8, 1.0, 1.05]) * wd, d, seed + 3 + s)
+            tail(bag, mat, P, np.array([0.35, 0.8, 1.0, 1.05]) * wd, d + side_ * (0.9 if knot == 'nuque' else 0.25), seed + 3 + s)
         h.add('tete', bag, name + '_bouts')
     return vol
 
@@ -191,16 +202,19 @@ def tail(bag, mat, points, widths, up, seed=1, rows=7, thick=0.0022):
     bag.nappe(mat, top - N[:, None] * thick, np.repeat(S[:, None], 4, 1), V)
 
 
-def brimmed(h, mat, crown, brim, y=44.0, tilt=0.0, center=(0, -6), squash=(0.94, 1.10), wave=None, dent=None, under=None, name='chapeau', sides=34, band=None, thick=2.6, fray=0.0, seed=1, roll=0.0):
+def brimmed(h, mat, crown, brim, y=44.0, tilt=0.0, center=(0, -6), squash=(0.94, 1.10), wave=None, dent=None, under=None, name='chapeau', sides=34, band=None, thick=2.6, fray=0.0, seed=1, roll=0.0, turned=None):
     """Chapeau à bord, tourné puis déformé. crown : [(rayon, hauteur)...] du sommet au bas de la
     calotte (mm) ; brim : [(rayon, hauteur)...] de la calotte au bord ; wave(angle, part) : hauteur
-    en plus (mm) ; dent(angle, y) : creux de la calotte ; under : matière du dessous ;
-    band : (matière, hauteur mm). S descend du sommet au bord, V fait le tour (m)."""
+    en plus (mm) ; dent(angle, y) : creux de la calotte ; turned(angle) : de combien le bord se
+    relève contre la calotte (radians) ; under : matière du dessous ; band : (matière, hauteur mm).
+    S descend du sommet au bord, V fait le tour (m)."""
     hd = h.head
     rnd = np.random.default_rng(seed)
     a = np.arange(sides) / sides * math.tau
     ct, st = math.cos(tilt), math.sin(tilt)
     cr, sr = math.cos(roll), math.sin(roll)
+    r0, z0 = crown[-1]
+    up = np.asarray(turned(a), float) if turned is not None else np.zeros(sides)
 
     def ringed(r, z, part, inward=0.0):
         rr = np.full(sides, r - inward, float)
@@ -209,13 +223,20 @@ def brimmed(h, mat, crown, brim, y=44.0, tilt=0.0, center=(0, -6), squash=(0.94,
             zz = zz + wave(a, part)
         if part > 0 and fray:
             rr = rr + fray * part * part * np.convolve(np.tile(jag, 3), np.ones(3) / 3, 'same')[sides:2 * sides]
-        if part <= 0 and dent is not None:
-            zz = zz + dent(a, z)
+        if part <= 0 and dent is not None:                                   # au centre, le creux est le même tout autour
+            q = np.asarray(dent(a, z), float)
+            zz = zz + q.mean() + (q - q.mean()) * min(r / 45.0, 1.0)
+        if part > 0:                                                         # bord relevé, plié au pied de la calotte
+            q = up * min(part * 1.6, 1.0)
+            o, w = rr - r0, zz - z0
+            rr, zz = r0 + o * np.cos(q) - w * np.sin(q) + 2.0 * np.sin(q), z0 + o * np.sin(q) + w * np.cos(q)
         x, f = rr * np.sin(a) * squash[0], rr * np.cos(a) * squash[1]
         yy, ff = zz * ct - f * st, zz * st + f * ct                          # penché vers l'avant ou l'arrière
         xx, yy = x * cr - yy * sr, x * sr + yy * cr
         return np.array([hd.at(center[0] + xx[k], y + yy[k], center[1] + ff[k]) for k in range(sides)])
     jag = rnd.uniform(-1, 1, sides)
+    if crown[0][0] > 1:                                                      # le sommet se ferme
+        crown = [(0.4, crown[0][1])] + list(crown)
     rows = [ringed(r, z, 0) for r, z in crown] + [ringed(r, z, (k + 1) / len(brim)) for k, (r, z) in enumerate(brim)]
     G = np.array(rows)
     S = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=2).mean(1))])
@@ -224,18 +245,17 @@ def brimmed(h, mat, crown, brim, y=44.0, tilt=0.0, center=(0, -6), squash=(0.94,
     bag = L.Kitbag()
     bag.grid(mat, G, S, V, closed=True)
     low = [ringed(r, z - thick * (0.4 if k == len(brim) - 1 else 1.0), (k + 1) / len(brim)) for k, (r, z) in reversed(list(enumerate(brim)))]
-    low.append(ringed(crown[-1][0] - thick, crown[-1][1] - thick, 0))
-    low.append(ringed(crown[-1][0] - thick - 3, crown[-1][1] + 22, 0))
+    low.append(ringed(r0 - thick, z0 - thick, 0))
+    low.append(ringed(r0 - thick - 3, z0 + 22, 0))
     Gu = np.array([G[-1]] + low)
     Su = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Gu, axis=0), axis=2).mean(1))])
     bag.grid(under or mat, Gu, S[-1] + 0.001 + Su, V, closed=True)
     if band:
         bm, tall = band
-        r0, z0 = crown[-1]
         r1 = float(np.interp(z0 + tall, [z for _, z in crown[::-1]], [r for r, _ in crown[::-1]]))
         ring = np.array([ringed(r1 + 0.6, z0 + tall, 0), ringed(r1 + 2.6, z0 + tall - 1.2, 0), ringed(r0 + 3.0, z0 + 1.5, 0), ringed(r0 + 0.5, z0 + 0.2, 0)])
         bag.grid(bm, ring, np.array([0, 0.002, tall * 0.001 + 0.002, tall * 0.001 + 0.004]), V, closed=True)
-    h.add('tete', bag, name, 60)
+    h.add('tete', bag, name, 60, fix=False)
     return G
 
 
@@ -337,9 +357,9 @@ def horned(h, mat, horns, opening=(56.0, 74.0, -8.0), low=-150.0, tris=2600, nam
     c = hd.at(0, 0, 0)
     pts = np.concatenate([hd.pts(p) for p, _ in horns])
     s = step * h.step
-    f = L.Field(*[L.ticks(min(a, c[i] - 0.115) - 0.03, max(b, c[i] + 0.125) + 0.03, s) for i, (a, b) in enumerate(zip(pts.min(0), pts.max(0)))])
+    f = L.Field(*[L.ticks(min(a, c[i] - (0.115 if i != 1 else -low * k)) - 0.03, max(b, c[i] + 0.125) + 0.03, s) for i, (a, b) in enumerate(zip(pts.min(0), pts.max(0)))])
     f.ell(hd.at(0, 24, -12), np.array([80 + thick, 96 + thick, 98 + thick]) * k, 0.01)
-    f.path(hd.pts([(0, -30, -20), (0, -95, -20), (0, low - 10, -18)]), np.array([80, 68, 76]) * k, 0.030, 20)
+    f.path(hd.pts([(0, -30, -20), (0, -95, -20), (0, -150, -18), (0, low - 10, -14)]), np.array([80, 68, 74, 78 + max(-150 - low, 0) * 0.9]) * k, 0.030, 20)
     tips = []
     for p, r in horns:
         q = hd.pts(p)
@@ -437,7 +457,7 @@ def beard(h, name, colors, thick=6.0, long=0.0, wide=1.0, top=0.0, lips=(13.0, 1
         x, y, z = hd.local(v)
         ax = np.abs(x)
         rim = np.interp(ax, [0, 14, 30, 46, 62, 74], bord) * lg + top * smooth(20, 50, ax)
-        m = smooth(rim + 5, rim - 5, y) * smooth(low - 14, low, y) * smooth(-8, 6, z)
+        m = smooth(rim + 5, rim - 17, y) * smooth(low - 14, low, y) * smooth(-10, 14, z)        # le bord naît de la peau
         return m * smooth(1.0, 1.35, np.hypot(ax / lips[0], (y - my) / (lips[1] * 0.62)))
 
     def deep(v):
@@ -449,7 +469,7 @@ def beard(h, name, colors, thick=6.0, long=0.0, wide=1.0, top=0.0, lips=(13.0, 1
             for s in ((-1, 1) if fork else (0,)):
                 lip = 78 + hd.face['chin'] + thick          # l'avant du menton, barbe comprise : la suite descend de là
                 g.path(hd.pts([(s * 5, -84 * lg, lip - 6), (s * 7, -108 * lg, lip + 3), (s * (10 + fork * 0.4), -112 * lg - long * 0.55, lip + 1), (s * (8 + fork), -112 * lg - long, lip - 12)]), np.array([15 * wide, 26 * wide, 24 * wide, 7]) * k, 0.026, 24, flat=((0, 0, 1), 0.72))
-            g.path(hd.pts([(-34, -100 * lg, 58), (-26 * wide, -108 * lg - long * 0.45, 66), (-10, -108 * lg - long * 0.8, 66)]), np.array([19, 17, 7]) * k, 0.016, 14, flat=((0, 0, 1), 0.66), both=True)
+            g.path(hd.pts([(-34 * min(wide, 1.0), -100 * lg, 58), (-26 * wide, -108 * lg - long * 0.45, 66), (-10 * min(wide, 1.0), -108 * lg - long * 0.8, 66)]), np.array([19, 17, 7]) * min(wide * 1.2, 1.0) * k, 0.016, 14, flat=((0, 0, 1), 0.66), both=True)
         if shape:
             shape(g)
     vol = H.under(hd.field, mask, deep, extra=mass)
@@ -457,12 +477,13 @@ def beard(h, name, colors, thick=6.0, long=0.0, wide=1.0, top=0.0, lips=(13.0, 1
 
     def want(v):
         x, y, z = hd.local(v)
-        return (mask(v) > 0.55) | ((y < -112 * lg) & (y > y1 - 6) & (z > 34) & (hd.field.value(v) > 0.003))
+        return (mask(v) > 0.30) | ((y < -112 * lg) & (y > y1 - 6) & (z > 34) & (hd.field.value(v) > 0.003))
 
     def span(p):
         x, y, z = hd.local(p[None])
         return float(length * (0.8 + 0.5 * math.exp(-(float(x[0]) / 34) ** 2)) * (1.0 if y[0] > -100 else 0.85))
     lk = H.cover(vol, want, lambda p, n: np.array([p[0] / 0.06 * 0.12 * way[0], way[1], way[2]]), span, gap, size, seed=seed, lift=(-0.0015, 0.0025, 0.0005), gravity=gravity, free=0.6, steps=7, curl=curl, profile=(0.50, 0.95, 1.0, 0.78, 0.18))
+    lk.only(lambda p: p[0, 1] - p[-1, 1] > 0.45 * float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum()))
     if mustache:
         def lip(v):
             x, y, z = hd.local(v)

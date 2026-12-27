@@ -3,8 +3,10 @@ ce qui est déjà porté (Habitant.envelope) et gardent les coordonnées de tiss
 import math
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 import etoffe as E
+import maille
 import opus_atours as K
 import opus_lib as L
 
@@ -123,9 +125,10 @@ def shawl(h, env, top=1.500, low=1.02, neck=0.40, cross=0.62, fabric='laine', m=
     return out
 
 
-def sheet(h, cloth, mat, piece, tris, name, hem=0.010, thick=0.0035, edges='low,high,sides', hem_mat=None, inside=0.012, lining=None, halves=False):
+def sheet(h, cloth, mat, piece, tris, name, hem=0.010, thick=0.0035, edges='low,high,sides', hem_mat=None, inside=0.012, lining=None, halves=False, deep=None):
     """Range une nappe ouverte, vue des deux côtés, avec ses ourlets. halves : en deux moitiés
-    (les pans d'un châle croisé se recouvrent)."""
+    (les pans d'un châle croisé se recouvrent). deep : l'envers s'arrête à cette hauteur au-dessus du
+    bord du bas, quand la nappe est posée sur un autre vêtement."""
     if lining is None:
         h.inside(mat, 0.80, 0.35)
     if halves:
@@ -140,6 +143,9 @@ def sheet(h, cloth, mat, piece, tris, name, hem=0.010, thick=0.0035, edges='low,
         h.pieces[piece] += obs
         return obs
     obs = cloth.object(name, mat, tris, back=thick, lining=lining or mat + '_envers')
+    if deep:
+        rim = cKDTree(cloth.P[-1])
+        maille.clip(obs[1], lambda v: deep - rim.query(v.astype(float))[0])
     if hem:
         for e in ('low', 'high'):
             if e in edges:
