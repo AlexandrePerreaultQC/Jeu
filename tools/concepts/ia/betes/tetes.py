@@ -6,6 +6,7 @@ import numpy as np
 
 import atelier as At
 from atelier import F, L, vol
+import opus_anatomie as A
 import opus_matieres as M
 
 
@@ -18,6 +19,39 @@ def charniere(hinge, jaw):
         return (x, hinge[0] + dy * c - dq * s, hinge[1] + dy * s + dq * c)
     low.hinge, low.jaw = hinge, jaw
     return low
+
+
+def orbite(hd, eye, r, gaze, wide=1.10, tall=0.80, slant=0.0, lid=0.0035, k=0.010, brow=0.0):
+    """Paupières d'un œil placé sur le côté de la tête (herbivores) : comme eye_hole, mais la fente
+    s'ouvre dans le sens du regard. eye, gaze : côté droit, repère de la tête ; brow : arcade."""
+    c = np.asarray(eye, float)
+    g = L.unit(np.array([gaze[0], gaze[1], -gaze[2]], float))
+    e1 = np.array([0, 0, -1.0]) - g * (-g[2])
+    e1 = L.unit(e1)
+    e2 = np.cross(g, e1)
+    if e2[1] < 0:
+        e2 = -e2
+    e1, e2 = e1 * math.cos(slant) + e2 * math.sin(slant), e2 * math.cos(slant) - e1 * math.sin(slant)
+    if np.cross(e1, e2) @ g < 0:
+        e1 = -e1
+    turn_ = A.euler(np.stack([e1, e2, g], 1))
+    loc = lambda q: (q[0], q[1], -q[2])                                                        # repère du monde -> (x, y, f)
+    o = np.array([c[0], c[1], -c[2]])
+    hd.ell(c, (r + lid,) * 3, k, None, both=True)
+    if brow:
+        hd.ell(loc(o + e2 * r * 1.15 + g * r * 0.55), (r * 1.25, r * 0.42, r * 0.55), k, turn_, both=True)
+        hd.ell(loc(o + g * r * 0.95), (r * wide, r * tall, r * 0.85), 0.002, turn_, 'cut', both=True)
+    else:
+        hd.ell(loc(o + g * r * 0.95), (r * wide, r * tall, r * 0.85), 0.002, turn_, 'cut', both=True)
+    hd.ell(c, (r + 0.0008,) * 3, 0.0015, None, 'cut', both=True)
+    R_ = r + lid * 0.42
+    for sign, fat in ((1, (0.30, 0.62, 0.74, 0.62, 0.30)), (-1, (0.25, 0.48, 0.54, 0.48, 0.25))):
+        line = []
+        for j in range(9):
+            a = math.pi * j / 8
+            x, y = math.cos(a) * r * wide, sign * math.sin(a) * r * tall * 1.12
+            line.append(loc(o + e1 * x + e2 * y + g * math.sqrt(max(R_ * R_ - x * x - y * y, 1e-6))))
+        hd.path(line, [q * lid for q in fat], lid * 0.8, 18, both=True)
 
 
 def dents(b, hd, low, upper, lower, teeth=((150, 132, 98), (214, 204, 178)), weight=1.4):

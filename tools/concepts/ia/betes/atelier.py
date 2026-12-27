@@ -250,7 +250,7 @@ class Coiffeur:
 
     def __init__(self, b, dressed, guide, palette, coat, mat='poil', more=1.0):
         self.b, self.dressed, self.guide, self.palette, self.coat, self.mat, self.more = b, dressed, guide, palette, coat, mat, more
-        self.count = 0
+        self.count, self.mask = 0, None                      # mask(points) : 0 là où aucune mèche ne pousse
 
     def __call__(self, source, space, where, piece=None, guide=None, coat=None, **how):
         """space : écart entre mèches (m) ; where(points, normales) : 0 à 1 ; how : voir touffes."""
@@ -258,7 +258,8 @@ class Coiffeur:
         f = how.pop('field', f)
         self.count += 1
         seed = how.pop('seed', self.count)
-        roots, _ = pelage.semer(plain, lambda q: np.full(len(q), space / math.sqrt(self.more)), seed, where)
+        keep = where if self.mask is None else lambda q, n: where(q, n) * self.mask(q)
+        roots, _ = pelage.semer(plain, lambda q: np.full(len(q), space / math.sqrt(self.more)), seed, keep)
         if len(roots) == 0:
             return None
         mat, palette = how.pop('mat', self.mat), how.pop('palette', self.palette)

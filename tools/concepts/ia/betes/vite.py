@@ -697,8 +697,8 @@ def bake_ao(groups, size, samples, distance):
     for g, obs in enumerate(groups):
         soup = []
         for ob in obs:
-            if ob.name.startswith('meches_'):             # le poil laisse passer le jour
-                continue
+            if ob.name.startswith('meches_') or ob.material_slots[0].material.name.startswith('lueur_'):
+                continue                                  # le poil laisse passer le jour ; ce qui luit n'assombrit pas ses bords
             me = ob.data
             me.calc_loop_triangles()
             tv = np.empty(len(me.loop_triangles) * 3, np.int32)

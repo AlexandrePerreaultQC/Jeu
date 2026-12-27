@@ -239,7 +239,7 @@ def robe_nuit(hd, C):
     def coat(q):
         c = plain(q)
         tail = L.step(.36, .50, q.P[:, 2])
-        c = L.mix(c, voile(q.P) * .42, tail * L.step(.1, .8, q.s1) * .85)                      # la lumière teinte le poil de dessous
+        c = L.mix(c, voile(q.P) * .62, tail * L.step(-.2, .6, q.s1) * .95)                      # la lumière teinte le poil de dessous
         H = hd.inv(q.P)
         star = L.step(.030, .012, np.abs(H[:, 0]) + .55 * np.abs(H[:, 1] - .050) + .30 * np.abs(H[:, 2] - .034)) * L.step(.02, .035, H[:, 1])
         return L.mix(c, (138, 150, 170), star * .9)                                             # étoile du front
@@ -280,8 +280,8 @@ def aurore(b, dressed, hd, p, cut):
     lit = dict(mat='lueur_aurore', palette=AURORE, coat=lambda q: voile(q.P))
     on = lambda a, b_: lambda q, n: band(At.along(q, VOILE, .1)[1], a, b_, .02) * L.step(.34, .38, q[:, 2])
     cut('corps', .0125, on(.05, 1.0), long=1.0, wide=.20, lift=.13, segs=2)                       # dessous : poil de nuit
-    cut('corps', .0165, on(.12, 1.1), long=1.25, wide=.16, lift=.24, segs=3, closed=True, **lit)
-    cut('corps', .0260, on(.22, 1.1), long=2.3, wide=.085, lift=.34, segs=4, follow=.25, sag=-.55, bow=.10, thick=.35, closed=True, **lit)      # langues de lumière qui montent
+    cut('corps', .0165, on(.12, 1.1), long=1.20, wide=.25, lift=.20, segs=3, closed=True, **lit)
+    cut('corps', .0250, on(.20, 1.1), long=1.95, wide=.150, lift=.30, segs=4, follow=.35, sag=-.45, bow=.16, thick=.30, jitter=.32, closed=True, **lit)      # langues de lumière qui montent
     bag = L.Kitbag()
     for j in range(16):
         s = rnd.uniform(.35, 1.0)
@@ -318,8 +318,8 @@ def robe_croisee(hd, C):
 def butin(b, dressed, hd, p, cut):
     """Écharpe de laine, sacoche qui déborde, trousseau, perles, bracelets sur la queue."""
     trunk, head = dressed['corps'][0], dressed['tete'][0]
-    wine, ochre, cream = (106, 30, 27), (146, 98, 36), (150, 138, 112)
-    b.swatches['laine'] = R.tricot([(wine, .042), (ochre, .014), (wine, .014), (cream, .007), (wine, .007), (cream, .007), (wine, .014), (ochre, .014)], .357, .088, .0068, 3, 1.3)
+    blue, moss, rust, cream = (30, 58, 72), (72, 76, 42), (122, 62, 34), (148, 137, 112)                                  # tricotée avec des restes
+    b.swatches['laine'] = R.tricot([(blue, .0408), (cream, .0068), (blue, .0136), (cream, .0136), (moss, .0340), (rust, .0136), (moss, .0068), (rust, .0272), (blue, .0204)], .3536, .100, .0068, 3, 1.3)
     b.swatches['cuir'] = T.Swatch(lambda t: M.leather(t, (48, 30, 20), (108, 72, 44), width=.024, stitch=.010, seed=7), .40, .040, 1.2, wrap=True, lie='across', v0=-.004)
     b.swatches['metal_or'] = T.Swatch(lambda t: M.iron(t, (120, 86, 30), (206, 164, 84), (80, 52, 22), .25, 5, .5), .12, .05, 1.2, wrap=True, lie='across')
     b.swatches['metal_argent'] = T.Swatch(lambda t: M.iron(t, (112, 112, 112), (186, 184, 176), (70, 66, 60), .30, 6, .5), .12, .04, 1.2, wrap=True, lie='across')
@@ -331,7 +331,7 @@ def butin(b, dressed, hd, p, cut):
     bag = L.Kitbag()
     both = [trunk, head]
     # écharpe : deux tours et un pan qui flotte sur l'épaule
-    for (c, axis, wide, thick, seed) in (((0, .492, -.300), (0, .42, -.91), .066, .022, 2), ((0, .512, -.322), (.10, .62, -.78), .054, .019, 5)):
+    for (c, axis, wide, thick, seed) in (((0, .490, -.296), (0, .42, -.91), .082, .025, 2), ((0, .506, -.318), (.08, .55, -.83), .066, .024, 5)):
         P, o = R.tour(both, c, L.unit(axis), (0, -1, 0), 44, .000, .4, 10)
         R.echarpe(bag, 'laine', P, o, axis, wide, thick, 1.6, seed)
     q = trunk.cast((-.3, .500, -.268), (1, 0, 0))
@@ -353,16 +353,12 @@ def butin(b, dressed, hd, p, cut):
     line = [at(-.046, .026, .026), at(-.050, .004, .038), at(-.030, -.020, .046), at(-.004, -.006, .044), at(.010, .026, .030)]                                                                                          # collier de perles
     for c in L.spline(line, 19):
         K.ball(bag, 'perle', c, .0052, rows=3, sides=6)
-    # trousseau, de l'autre côté
+    # bourse, de l'autre côté
     side = trunk.cast((.3, .440, -.058), (-1, 0, 0))
     n = trunk.normal(side, .02)[0]
-    hoop = side + n * .016 + np.array([0, -.020, 0])
-    K.closed_tube(bag, 'metal_fer', [hoop + (np.array([0, 1.0, 0]) * math.cos(a) + np.array([0, 0, 1.0]) * math.sin(a)) * .020 for a in np.arange(14) / 14 * math.tau], .0024, 5, (1, 0, 0))
-    for j, (z, ln, mat) in enumerate(((-.55, .066, 'metal_fer'), (-.10, .080, 'metal_or'), (.40, .070, 'metal_fer'))):
-        R.cle(bag, mat, hoop + np.array([.004 * j, -.016, .012 * z]), (.05 * j, -1, z), (0, .2, 1 if j < 2 else -1), ln, .0024)
     # bourse et lanterne
     ob = K.pouch('bourse', 'cuir_bourse', 260, 3, .0036)
-    L.place(ob, side + n * .024 + np.array([0, -.022, .062]), (0, -math.pi / 2, 0), .50)
+    L.place(ob, side + n * .026 + np.array([0, -.018, .004]), (0, -math.pi / 2, 0), .62)
     b.put('corps', ob, lambda t: M.leather(t, (70, 30, 22), (128, 66, 42), seed=3), weight=1.3)
     top = trunk.cast((-.3, .480, .100), (1, 0, 0))
     hook = top + np.array([-.030, .010, 0])
@@ -377,12 +373,14 @@ def butin(b, dressed, hd, p, cut):
         P, o = R.tour([trunk], line[i], ax, (0, 1, 0), 26, .004 + r * .5, .2, 10)
         K.closed_tube(bag, mat, P, r, 7, np.array(o))
     b.bag('corps', bag, angle=40)
-    b.lamp('corps', fire, (1.0, .70, .34), 1.3, 1.6)
-    # clé entre les dents, anneau à l'oreille
+    b.lamp('corps', fire + np.array([-.045, 0, 0]), (1.0, .70, .34), 1.1, 1.5)
+    # trousseau qui pend de la gueule, anneau à l'oreille
     bag = L.Kitbag()
-    c = hd.at(0, -.0385, .140)
-    way = hd.way(1, .06, .10)
-    R.cle(bag, 'metal_fer', c - way * .066, way, hd.way(0, .35, 1), .126, .0036)
+    c, y, z = hd.at(-.0215, -.0505, .126), hd.way(0, 1, .1), hd.way(-.25, 0, 1)
+    K.closed_tube(bag, 'metal_fer', [c + (y * math.cos(a) + z * math.sin(a)) * .0165 * hd.s for a in np.arange(14) / 14 * math.tau], .0020, 5, hd.way(1, 0, 0))
+    for j, (lean, ln, mat) in enumerate(((.42, .056, 'metal_fer'), (.02, .070, 'metal_or'), (-.40, .060, 'metal_fer'))):
+        foot = c + (-y * math.cos(lean) + z * math.sin(lean)) * .0125 * hd.s + hd.way(-1, 0, 0) * (.0022 * (j - 1))
+        R.cle(bag, mat, foot, hd.way(-.10 + .05 * j, -1, .55 * lean), hd.way(-.25, 0, 1 if j != 1 else -1), ln, .0023)
     foot, E, o = ear(-1, p['ears'][1])
     e = hd.at(*(E[1] * .55 + E[2] * .45 + np.array([-.0235, 0, 0])))
     K.closed_tube(bag, 'metal_or', [e + (hd.way(-1, -.5, 0) * math.cos(a) + hd.way(-.3, .5, .9) * math.sin(a)) * .0125 for a in np.arange(12) / 12 * math.tau], .0021, 5, hd.way(0, .5, -.6))
@@ -392,7 +390,7 @@ def butin(b, dressed, hd, p, cut):
 MODELS = {
     '27.1': dict(colors=ROUX, palette=RUSTS, notch=1, after=plumes_gueule),
     '27.2': dict(colors=NUIT, palette=NUITS, coat=robe_nuit, tail_line=VOILE, tail=.82, brush=1.0, high=1.06, own_tail=True, rim=(14, 14, 20), nose=(22, 22, 30), ear_in=(70, 74, 92), ear_hair=(120, 130, 150),
-                 eye=((150, 255, 214), (30, 140, 130)), eye_dim=.85, claw=(60, 64, 78), after=aurore,
+                 eye=((96, 206, 166), (18, 96, 92)), eye_dim=.72, claw=(60, 64, 78), after=aurore,
                  before=lambda b, f, hd, p: (b.swatches.update(lueur_aurore=At.Meches(AURORE, seed=8, strands=5, shade=1.0)), p.update(paint=ciel(b)))),
     '27.3': dict(colors=CROISE, palette=CROISES, coat=robe_croisee, notch=1, ears=(.35, .05), locks=.80, head=.93, girth=1.0, eye=((214, 150, 50), (120, 66, 18)), after=butin),
 }
