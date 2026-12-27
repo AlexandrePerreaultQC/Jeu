@@ -111,7 +111,7 @@ Coupées, raccordées en boucle, égalisées et converties en Ogg Vorbis.
 
 | Titre (auteur) | Page | Fichier d'origine | Dans le jeu |
 | --- | --- | --- | --- |
-| Medieval: Exploration (RandomMind) | https://opengameart.org/content/medieval-exploration | `Exploration.wav` | `menu.ogg` |
+| Vikings at Shore, de « Viking Tales » (Eldritch Grim) | https://opengameart.org/content/viking-tales | `vikings_at_shore.wav` | `menu.ogg` (relevée le 2026-12-27) |
 | GrassLands Theme (DST) | https://opengameart.org/content/grasslands-theme | `DST-GrassLands.mp3` | `day_meadow.ogg` |
 | Medieval: Harvest Season (RandomMind) | https://opengameart.org/content/medieval-harvest-season | `harvestseason.wav` | `day_harvest.ogg` |
 | Fantasy: Rising Moon (RandomMind) | https://opengameart.org/content/fantasy-rising-moon | `Rising_Moon_0.mp3` | `night.ogg` |
