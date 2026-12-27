@@ -203,16 +203,44 @@ def _ao(obs, spots, size, samples, distance):
     return a.reshape(size, size, 4)[::-1, :, 0].copy()
 
 
-def _read_ao(occ, index, P, N, iy, ix, step, alone):
+def _calm(occ, rep, P, N, skin, reach=0.0055):
+    """Sur la peau, chaque mesure prend la médiane de ses voisines dans l'espace : un éclat de la
+    maille, à moitié enfoncé entre ses voisins, se croit à l'ombre et ferait une tache. Ailleurs,
+    seules les mesures isolées sont reprises. Les vrais creux sont peints d'après leur courbure."""
+    out = occ.copy()
+    for on, drop in ((skin, 0.0), (~skin, 0.30)):
+        yy, xx = np.nonzero((rep >= 0) & on[np.maximum(rep, 0)])
+        if len(yy) < 60:
+            continue
+        r = rep[yy, xx]
+        q, n, v = P[r], N[r], occ[yy, xx]
+        many = 28 if drop == 0.0 else 14
+        tree = cKDTree(q)
+        for a in range(0, len(q), 120000):
+            c = slice(a, a + 120000)
+            d, i = tree.query(q[c], k=many, distance_upper_bound=reach, workers=4)
+            ok = np.isfinite(d)
+            i = np.where(ok, i, 0)
+            ok &= (n[i] * n[c][:, None]).sum(-1) > 0.55
+            near = np.where(ok, v[i], np.nan)
+            near[:, 0] = v[c]
+            mid = np.nanmedian(near, axis=1)
+            out[yy[c], xx[c]] = np.where(v[c] < mid - drop, mid, v[c]) if drop else mid
+    return out
+
+
+def _read_ao(occ, index, P, N, iy, ix, step, alone, skin=None):
     """L'occlusion, cuite à demi-taille, relue sans passer d'un îlot à l'autre : un point ne prend
     que des mesures voisines aussi dans l'espace ; un îlot trop petit, ou une face dépliée à part
-    (alone), prend celles d'à côté."""
+    (alone), prend celles d'à côté. skin : points de peau, dont l'ombre est lissée."""
     small = len(occ)
     four = np.stack([index[0::2, 0::2], index[0::2, 1::2], index[1::2, 0::2], index[1::2, 1::2]], -1)
     rep = four.max(-1)
     q = P[np.maximum(four, 0)]
     whole = (four >= 0).all(-1) & (np.linalg.norm(q - q.mean(2, keepdims=True), axis=-1).max(-1) < step * 6)
     rep = np.where(whole & ~alone[np.maximum(rep, 0)], rep, -1)
+    if skin is not None:
+        occ = _calm(occ, rep, P, N, skin, max(0.0055, step * 5.0))
     fy, fx = np.clip((iy + 0.5) / 2 - 0.5, 0, small - 1.001), np.clip((ix + 0.5) / 2 - 0.5, 0, small - 1.001)
     y0, x0 = fy.astype(int), fx.astype(int)
     ay, ax = fy - y0, fx - x0
@@ -398,7 +426,10 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     med = float(np.median(gap[(right >= 0) & (gap > 0)]))
     near = T._neighbours(index, P, max(med * 8, 0.006))
     pitch = T._pitch(P, near)
-    O = _seamless(_read_ao(occ, index, P, N, iy, ix, med, alone), index, P, N, iy, ix, med)
+    skin = np.array([name.startswith('derme') for name in names] + [False])[mat]
+    # chaque pièce a son propre repère : on les écarte, sinon le poignet prend l'ombre du haut du bras
+    apart = P + np.array([spots.get(ob.name, (0, 0, 0)) for ob in solo], F)[owner]
+    O = _seamless(_read_ao(occ, index, apart, N, iy, ix, med, alone, skin), index, apart, N, iy, ix, med)
     tick('points')
     color, H, bend = np.zeros((n, 3), F), np.zeros(n, F), np.empty((n, 3), F)
     for k, name in enumerate(names):
@@ -431,7 +462,7 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     dark = np.maximum(f * shade, 0.13 + 0.27 * inner) * (1 - 0.40 * inner)
     dark = np.where(eyes, 0.42 + 0.58 * f, dark)
     if probe is not None:                                         # pour chercher d'où vient une tache
-        probe.update(P=P, N=N, Nb=Nb, iy=iy, ix=ix, index=index, O=O, lit=lit, pit=pit, hollow=hollow, broad=broad, dark=dark, base=color.mean(1), H=H, Hv=Hv)
+        probe.update(P=P, N=N, Nb=Nb, owner=owner, noms=np.array([ob.name for ob in solo]), iy=iy, ix=ix, index=index, O=O, lit=lit, pit=pit, hollow=hollow, broad=broad, dark=dark, base=color.mean(1), H=H, Hv=Hv)
     color = np.where(glow[:, None], color, color * dark[:, None] ** bend)
     img = np.zeros((size, size, 3), F)
     img[iy, ix] = color

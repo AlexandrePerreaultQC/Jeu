@@ -295,7 +295,7 @@ class Head:
         cor = my + 6.5 * sm - 0.5                                                              # commissures
         cf = 86.5 - 2.0 * abs(sm)
         self.ell((0, my + 1, 84), (30 - 3.0 * p['soft'], 19 - 2.0 * p['soft'], 14), 14, both=False)   # museau des dents
-        self.stroke([(0, my + 17, 100), (0, my + 9.5, 100)], 5.2, 1.9, 0.5, 0.15, both=False)   # philtrum
+        self.stroke([(0, my + 17, 100), (0, my + 9.5, 100)], 5.6, 1.15, 0.35, 0.15, both=False)   # philtrum
         self.path([(mw, cor, cf), (mw * 0.62, my + 3.1 + 1.6 * sm, 94), (mw * 0.20, my + 5.4 * (0.6 + 0.4 * lu), 98.6 + po), (0, my + 4.2 * (0.6 + 0.4 * lu), 98.8 + po)],
                   [1.2, 3.1 * lu, 4.0 * lu, 3.7 * lu], 3.4, 26)
         self.path([(mw * 0.94, cor - 0.8, cf), (mw * 0.55, my - 4.6 - g * 0.5 + 0.9 * sm, 93), (mw * 0.18, my - 6.4 - g, 96.6 + po), (0, my - 6.2 - g, 96.8 + po)],

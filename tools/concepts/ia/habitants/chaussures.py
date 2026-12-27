@@ -48,11 +48,18 @@ def field(kind='soulier', shaft=0.12, width=1.0, long=1.0, sole=0.009, heel=0.0,
     line = _footprint(width, long, point)
     wood = kind == 'sabot'
     base = GROUND + sole
+    if wood:                                     # sabot : bout pointu qui se relève
+        line = [(x * width, z * long, r * width) for x, z, r in ((0.000, 0.040, 0.0335), (0.004, 0.000, 0.0320), (0.007, -0.045, 0.0365), (0.005, -0.090, 0.0430), (0.000, -0.132, 0.0400), (-0.004, -0.170, 0.0290), (-0.005, -0.200, 0.0170), (-0.005, -0.222, 0.0075))]
     # le dessus : une voûte dont la hauteur dépend de la place le long du pied
     zs = np.array([0.075, 0.045, 0.010, -0.030, -0.075, -0.120, -0.160, -0.190, -0.215 - point])
-    hs = np.array([0.075, 0.092, 0.098, 0.088, 0.066, 0.050, 0.041, 0.034, 0.016 + point * 0.25]) * (1.10 if wood else 1.0)
+    hs = np.array([0.075, 0.092, 0.098, 0.088, 0.066, 0.050, 0.041, 0.034, 0.016 + point * 0.25])
+    if wood:
+        zs = np.array([0.080, 0.050, 0.015, -0.020, -0.048, -0.080, -0.120, -0.160, -0.195, -0.225, -0.236])
+        hs = np.array([0.066, 0.070, 0.074, 0.084, 0.090, 0.084, 0.066, 0.050, 0.038, 0.024, 0.014])
+    toe = lambda Z: 0.030 * np.clip((-Z / F(long) - F(0.128)) / F(0.10), 0, 1.15) ** 2 if wood else 0 * Z
 
     def upper(X, Y, Z):
+        Y = Y - toe(Z)
         flat = _chain2d(X, Z, line)
         h = np.interp(Z.ravel(), zs[::-1] * long, hs[::-1]).reshape(Z.shape).astype(F)
         y = np.clip((Y - base) / np.maximum(h, 0.01), -1, 1.6)
@@ -60,13 +67,14 @@ def field(kind='soulier', shaft=0.12, width=1.0, long=1.0, sole=0.009, heel=0.0,
         inset = 0.034 * width * (1 - np.sqrt(np.clip(1 - np.clip(y, 0, 1) ** 2.2, 0, 1)))
         side = flat + inset
         over = (Y - base - h) * F(0.8)
-        return np.maximum(side, over)
+        return np.maximum(np.maximum(side, over), F(GROUND + 0.004) - Y)
     lo, hi = [a[0] for a in f.ax], [a[-1] for a in f.ax]
     f.shape(upper, lo, hi, 0.006)
     # la semelle, un peu plus large, avec son talon
     grow = 0.0042 if not wood else 0.002
 
     def under(X, Y, Z):
+        Y = Y - toe(Z)
         flat = _chain2d(X, Z, line, grow)
         slab = np.maximum(Y - F(base + 0.001), F(GROUND) - Y)
         return np.maximum(flat, slab)
@@ -106,13 +114,14 @@ def field(kind='soulier', shaft=0.12, width=1.0, long=1.0, sole=0.009, heel=0.0,
             f.stroke(q, 0.0034, 0.0020, 0.0008, 0.0)
             f.stroke(f.line([(0.0, base + 0.01, 0.09), (0.0, ANKLE + 0.01, 0.07)], 14), 0.0032, 0.0018, 0.0006, 0.0)
     if wood:                                     # sabot : ouverture, bout relevé, copeaux du ciseau
-        f.ell((0.0, base + 0.108, 0.012), (0.036 * width, 0.060, 0.056), 0.008, op='cut')
-        f.ell((-0.004, base + 0.036, -0.186 * long), (0.020, 0.018, 0.026), 0.022, (-0.5, 0, 0))
+        f.ell((0.002, base + 0.092, 0.016), (0.0315 * width, 0.064, 0.050), 0.006, op='cut')
 
         def chip(P, N):
             d, _, k = L.cells(P, np.array([70, 70, 34], F), seed)
             return (-0.0011 * bumps * L.step(0.5, 0.1, d) + 0.0008 * (k - 0.5)).astype(F)
         f.push(chip)
+        q = f.line([(-0.036 * width, base + 0.052, -0.060), (-0.020 * width, base + 0.080, -0.074), (0.0, base + 0.090, -0.078), (0.022 * width, base + 0.080, -0.072), (0.040 * width, base + 0.052, -0.056)], 24)
+        f.stroke(q, 0.0040, 0.0016, 0.0008, 0.2)                              # filet taillé autour de l'ouverture
     if kind == 'bandes':                         # chiffons enroulés autour du pied et de la cheville
         def wrap(P, N):
             h = P[:, 1] - GROUND
@@ -148,6 +157,17 @@ def shoe(h, mat, kind='soulier', shaft=0.12, tris=(900, 500), **more):
         h.pieces['tibia_d'].append(_keep(f, -1).object('tige', mat, tris[1]))
     h.dense.setdefault(mat, 0.9)
     return f
+
+
+def foot_sock(h, mat, r=0.0400, piece='pied_d', tris=320):
+    """Le pied en bas ou en chaussette, vu par l'ouverture d'un sabot : cheville, talon, cou-de-pied.
+    r : rayon du bas à la cheville (etoffe.end), que la cheville du pied continue."""
+    st = 0.0024 * h.step
+    f = L.Field(L.ticks(-0.062, 0.062, st), L.ticks(GROUND + 0.016, ANKLE + 0.058, st), L.ticks(-0.140, 0.082, st))
+    f.ell((0.001, ANKLE, 0.012), np.array([0.965, 0.965, 0.965]) * r, 0.004)
+    f.path([(0.001, ANKLE - 0.002, 0.013), (0.002, GROUND + 0.044, 0.022)], np.array([0.95, 0.84]) * r, 0.012, 10)
+    f.path([(0.001, ANKLE - 0.004, 0.000), (0.003, GROUND + 0.062, -0.045), (0.003, GROUND + 0.046, -0.100)], np.array([0.84, 0.84, 0.72]) * r, 0.020, 14)
+    h.pieces[piece].append(f.object('pied_en_bas', mat, tris))
 
 
 def laces(h, f, mat, y0=None, count=4, wide=0.020, r=0.0021, eyelets=None):

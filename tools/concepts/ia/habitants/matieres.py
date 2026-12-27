@@ -27,7 +27,7 @@ def noise(t, freq, octaves=3, seed=0):
     return L.pmap(lambda p: L.fbm(p, freq, octaves, seed), t.P)
 
 
-def skin(t, tone='clair', age=0.3, seed=0, red=0.5, dirt=0.0, freckles=0.0, spots=0.0, veins=0.0, hairy=0.0, base=None):
+def skin(t, tone='clair', age=0.3, seed=0, red=0.5, dirt=0.0, freckles=0.0, spots=0.0, veins=0.0, hairy=0.0, base=None, freckle_at=1.0):
     """Peau humaine, sans les traits du visage. red : rougeurs ; dirt : crasse dans les creux."""
     hi, lo, blush, deep = (np.asarray(c, F) for c in (base or TONES[tone]))
     a, b = noise(t, 14, 4, seed + 1), noise(t, 5, 2, seed + 2)
@@ -44,9 +44,12 @@ def skin(t, tone='clair', age=0.3, seed=0, red=0.5, dirt=0.0, freckles=0.0, spot
         ln = L.step(0.80, 0.97, L.pmap(lambda p: L.ridges(p + 0.004 * L.gnoise(p * 40, seed + 6)[:, None], np.array([42, 120, 42], F), 2, seed + 5), t.P)) * t.fine(0.0022)
         c = c * (1 - 0.13 * q * ln)[:, None]
         h = h - 0.00025 * q * ln
-    if freckles:
-        d, _, k = L.pmap(lambda p: L.cells(p, 175, seed + 7), t.P)
-        c = L.mix(c, lo * F(0.72), L.step(0.34 * k, 0.34 * k - 0.16, d) * (k > 0.45) * freckles * 0.75)
+    if freckles:                                 # taches de rousseur : petites, serrées, jamais noires
+        tan = L.mix(lo, hi, 0.30) * np.array((0.90, 0.78, 0.68), F)
+        for freq, big, share in ((300, 0.36, 0.45), (200, 0.27, 0.62)):
+            d, _, k = L.pmap(lambda p: L.cells(p, freq, seed + 7 + freq), t.P)
+            on = L.step(big * k, big * k * 0.35, d) * (k > share) * L.step(-0.35, 0.30, noise(t, 34, 2, seed + 9))
+            c = L.mix(c, tan, np.clip(on * freckles * freckle_at, 0, 1) * 0.72)
     if spots:
         d, _, k = L.pmap(lambda p: L.cells(p + 0.004 * L.gnoise(p * 90, seed + 9)[:, None], 62, seed + 8), t.P)
         c = L.mix(c, lo * F(0.70), L.step(0.34 * k, 0.34 * k - 0.14, d) * (k > 0.62) * spots * 0.55)
@@ -77,9 +80,10 @@ def face(t, head, tone='clair', seed=0, red=0.6, beard=0.0, beard_color=(70, 58,
     p = head.face
     age = p['age']
     hi, lo, blush, deep = (np.asarray(c, F) for c in (base or TONES[tone]))
-    c, h = skin(t, tone, age, seed, red * 0.6, dirt * 0.7, freckles, spots, 0.0, base=base)
     x, y, f = head.local(t.P)
     ax = np.abs(x)
+    nose = L.step(74, 26, np.hypot(ax * 0.85, (y + 14) * 1.25)) * (f > 30)     # surtout le nez et les pommettes
+    c, h = skin(t, tone, age, seed, red * 0.6, dirt * 0.7, freckles, spots, 0.0, base=base, freckle_at=0.14 + 1.05 * nose)
     n1, n2 = noise(t, 40, 3, seed + 21), noise(t, 120, 2, seed + 22)
     nose_y = -37 * p['long'] - p['nose_long'] + p['tip_up']
 
@@ -415,6 +419,7 @@ MOTIFS = {  # frises : distance au trait dans une case de -0,5 à 0,5 (x le long
     'croix': lambda x, y: np.minimum(np.maximum(np.abs(x) - 0.30, np.abs(y)), np.maximum(np.abs(y) - 0.30, np.abs(x))),
     'feuilles': lambda x, y: np.minimum(np.abs(y - 0.16 * np.sin(x * math.tau)), np.minimum(np.hypot((x - 0.25) * 1.3, (y + 0.10) * 2.2 + (x - 0.25)) - 0.16, np.hypot((x + 0.25) * 1.3, (y - 0.10) * 2.2 + (x + 0.25)) - 0.16)),
     'points': lambda x, y: np.hypot(x, y) - 0.16,
+    'alveoles': lambda x, y: np.abs(np.maximum(np.abs(x) * 0.866 + np.abs(y) * 0.5, np.abs(y)) - 0.36),
     'grecque': lambda x, y: _dist_poly(x, y, [(-0.5, 0.3), (0.3, 0.3), (0.3, -0.3), (-0.2, -0.3), (-0.2, 0.05), (0.06, 0.05)]),
     'etoiles': lambda x, y: np.minimum(np.maximum(np.abs(x) - 0.34, np.abs(y) - 0.02 - 0.05 * (1 - np.abs(x) * 2)), np.minimum(np.maximum(np.abs(y) - 0.34, np.abs(x) - 0.02 - 0.05 * (1 - np.abs(y) * 2)), np.maximum(np.abs(np.abs(x) - np.abs(y)) - 0.03, np.hypot(x, y) - 0.26))),
 }

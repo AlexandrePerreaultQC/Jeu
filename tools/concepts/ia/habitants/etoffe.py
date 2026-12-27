@@ -338,6 +338,27 @@ class Etoffe:
                 setattr(out, name, getattr(self, name))
         return out
 
+    def tapered(self, part, reach=0.055, low=-0.085):
+        """Le même tube, dont le haut se resserre (part : ce qui reste au premier rang) sur reach
+        mètres : une tête de manche qui s'enfonce dans l'épaule sans montrer son bord. Au-dessus de
+        low, vue de côté, elle est ronde : ses coins descendent."""
+        c = self.P.mean(1, keepdims=True)
+        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c[:, 0], axis=0), axis=1))])
+        k = 1 - (1 - part) * (1 - L.step(0.0, reach, s))
+        P = c + (self.P - c) * k[:, None, None]
+        y, z = P[..., 1], P[..., 2]
+        head = y > low
+        if head.any():
+            z0 = (z[head].max() + z[head].min()) / 2
+            half = (z[head].max() - z[head].min()) / 2 * 1.01
+            dome = low + (y.max() - low) * np.sqrt(np.clip(1 - ((z - z0) / half) ** 2, 0, 1))
+            P[..., 1] = np.where(head, np.minimum(y, dome), y)
+        out = Etoffe(P, self.S, self.V, self.wide, self.closed, self.flip)
+        for name in ('ys', 'row', 'axis', 'angles'):
+            if hasattr(self, name):
+                setattr(out, name, getattr(self, name))
+        return out
+
     # pièces du jeu
 
     def _part(self, rows, cols):
@@ -346,26 +367,32 @@ class Etoffe:
         c0, c1 = (0, m - 1) if cols is None else cols
         return r0, r1, c0, c1, self.closed and cols is None
 
-    def object(self, name, mat, tris, rows=None, cols=None, top=None, bottom=None, back=0.0, lining=None, weight=None, edge=0.12):
+    def object(self, name, mat, tris, rows=None, cols=None, top=None, bottom=None, back=0.0, lining=None, weight=None, edge=0.12, under=0.035):
         """Maille allégée d'une partie de l'étoffe. rows, cols : tranches (début, fin compris) ;
-        top, bottom : (centre, part[, axe]) d'une calotte qui referme le tube vers une articulation ;
+        top, bottom : (centre, part[, axe[, bombé]]) d'une calotte qui referme le tube vers une articulation ;
+        under : de combien la moitié du bas passe sous l'autre à l'articulation ;
         back : épaisseur d'une nappe vue des deux côtés, dont l'envers prend la matière lining ;
         edge : finesse gardée aux bords (petit = plus fin). Rend une liste d'objets."""
         r0, r1, c0, c1, closed = self._part(rows, cols)
-        P = self.P[r0:r1 + 1, c0:c1 + 1]
+        P = self.P[r0:r1 + 1, c0:c1 + 1].copy()
         S = self.S[r0:r1 + 1, c0:c1 + 1]
+        if closed:                                # près d'une articulation, les plis se calment : les deux moitiés se croisent sans éclats
+            for spec, last in ((top, False), (bottom, True)):
+                if spec is not None and spec[0] is not None:
+                    _calm_joint(P, last, spec[0], under=under)
         add_top, add_low = [], []
         for spec, ring, sr, out, sign in ((top, P[0], S[0], add_top, -1), (bottom, P[-1], S[-1], add_low, 1)):
             if spec is None:
                 continue
             c, part = ring.mean(0) if spec[0] is None else np.asarray(spec[0], float), spec[1]
-            axis = L.unit(P[0].mean(0) - P[-1].mean(0)) * -sign if len(spec) < 3 else L.unit(np.asarray(spec[2], float))
+            axis = L.unit(P[0].mean(0) - P[-1].mean(0)) * -sign if len(spec) < 3 or spec[2] is None else L.unit(np.asarray(spec[2], float))
+            high = spec[3] if len(spec) > 3 else 1.0
             rad = ring - c
             along = (rad @ axis)[:, None] * axis
             flat = rad - along
             size = np.linalg.norm(flat, axis=1, keepdims=True)
             for t in np.linspace(0, part * math.pi / 2, 7)[1:]:
-                out.append((c + along * math.cos(t) + flat * math.cos(t) + axis * size * math.sin(t), sr + sign * size[:, 0] * t))
+                out.append((c + along * math.cos(t) + flat * math.cos(t) + axis * size * high * math.sin(t), sr + sign * size[:, 0] * t))
         G = np.array([q for q, _ in add_top[::-1]] + list(P) + [q for q, _ in add_low])
         SS = np.array([q for _, q in add_top[::-1]] + list(S) + [q for _, q in add_low])
         rows_, cols_ = G.shape[:2]
@@ -491,6 +518,28 @@ class _Grid:
         d, i = self.tree.query(np.asarray(Q, float), k=5)
         w = 1 / (d + 0.002)
         return L.unit(np.einsum('nk,nkd->nd', w, self.N[i])).astype(F)
+
+
+def _calm_joint(P, last, pivot, reach=0.036, most=0.88, under=0.045):
+    """Arrondit les derniers rangs d'un tube et les centre sur l'articulation. La moitié du bas (dont le
+    joint est au début) passe juste sous celle du haut : le pli du coude reste une ligne nette."""
+    n = len(P)
+    axis = L.unit(P[0].mean(0) - P[-1].mean(0))
+    end = P[-1 if last else 0].mean(0)
+    off = np.asarray(pivot, float) - end
+    off = off - (off @ axis) * axis
+    for i in (range(n - 1, -1, -1) if last else range(n)):
+        c = P[i].mean(0)
+        d = abs(float((c - end) @ axis))
+        if d > reach:
+            break
+        w = (1 - (d / reach) ** 2) ** 2
+        q = P[i] - c
+        al = q @ axis
+        fl = q - al[:, None] * axis
+        r = np.linalg.norm(fl, axis=1)
+        to = r.mean() * (1.0 if last else 1 - under)
+        P[i] = c + off * w + fl * (1 + most * w * (to / np.maximum(r, 1e-6) - 1))[:, None] + (al * (1 - most * w))[:, None] * axis
 
 
 def _param(ob, G, SS, V, wide, tree):
@@ -622,6 +671,8 @@ def around_torso(table, ys, m=136, lift=0.008, ease=0.10, stretch=1.03, flare=No
     ys = np.asarray(ys, float)
     A = angles(ys, m, span)
     lift = lift(np.linspace(0, 1, m)) if callable(lift) else lift
+    if neck is not None:                          # une encolure profonde s'efface plus bas : sinon ses rangées se croisent et le bord se replie
+        neck_to = min(neck_to, ys[0] + 1.65 * float(np.min(neck(np.linspace(0, math.tau, 181)))))
     P, R, W = [], [], []
     # la coupe s'allonge un peu : l'étoffe blouse au-dessus de la ceinture
     drop = np.concatenate([[0], np.cumsum(-np.diff(ys) * stretch)])

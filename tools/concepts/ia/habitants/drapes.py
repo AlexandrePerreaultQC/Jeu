@@ -7,6 +7,8 @@ from scipy.spatial import cKDTree
 
 import etoffe as E
 import maille
+import coiffes as Q
+import matieres as Mt
 import opus_atours as K
 import opus_lib as L
 
@@ -195,3 +197,119 @@ def dags(cloth, count, depth=0.18, shape='pointe', start=0.0):
     out = trimmed(cloth, 1 - depth * cut)
     tips = [int(round((k + 0.5 - start) / count * m)) % m for k in range(count)]
     return out, tips
+
+
+# --- Laine et fourrure aux bords --------------------------------------------------------
+
+def edges(cloth, sides='low,high,cotes'):
+    """Bords d'une nappe ouverte, en lignes qui se suivent : (points, normales, fermée)."""
+    P, N = cloth.P, cloth.N
+    parts = []
+    if 'high' in sides:
+        parts.append((P[0], N[0]))
+    if 'cotes' in sides:
+        parts.append((P[:, -1], N[:, -1]))
+    if 'low' in sides:
+        parts.append((P[-1][::-1], N[-1][::-1]))
+    if 'cotes' in sides:
+        parts.append((P[::-1, 0], N[::-1, 0]))
+    return np.concatenate([a for a, _ in parts]), np.concatenate([b for _, b in parts])
+
+
+def fluff(h, piece, name, mat, line, r=0.012, tris=900, closed=False, lumps=0.0035, freq=95.0, flat=0.85, normals=None, seed=1, gap=0.010):
+    """Bourrelet de laine bouclée le long d'une ligne : bord de gilet, revers, tour de capuche."""
+    line = np.asarray(line, float)
+    keep = np.concatenate([[True], np.linalg.norm(np.diff(line, axis=0), axis=1) > 1e-5])
+    line = line[keep]
+    if closed:
+        line = np.vstack([line, line[:1]])
+    s = L.arc_length(line)
+    n = max(int(s[-1] / gap), 8)
+    q = np.linspace(0, s[-1], n)
+    P = np.stack([np.interp(q, s, line[:, k]) for k in range(3)], 1)
+    rnd = np.random.default_rng(seed)
+    R = r * (1 + 0.16 * np.convolve(rnd.normal(0, 1, n + 2), np.ones(3) / 3, 'valid')[:n])
+    if closed:
+        R[-1] = R[0]
+    big = float(R.max()) + 0.014
+    f = L.Field(*[L.ticks(a - big, b + big, 0.0026 * h.step) for a, b in zip(P.min(0), P.max(0))])
+    for a in range(0, n - 1, 24):                                            # par tronçons : le volume reste étroit
+        b = min(a + 25, n)
+        f.path(P[a:b], R[a:b], 0.004, max(b - a, 4))
+
+    def curl(p, _):
+        d, _, k = L.cells(p, freq, seed)
+        return (lumps * (0.75 - d) + 0.0012 * (k - 0.5)).astype(F)
+    f.push(curl)
+    ob = f.object(name, mat, int(tris * (0.8 if h.draft else 1)))
+    h.pieces[piece].append(ob)
+    h.dense.setdefault(mat, 0.8)
+    return ob
+
+
+def fleece(light=(196, 180, 148), dark=(104, 86, 62), freq=95.0, seed=1, dirt=0.3):
+    """Laine de mouton bouclée, peinte sur les bosses de fluff."""
+    def paint(t):
+        d, e, k = L.pmap(lambda p: L.cells(p, freq, seed), t.P)
+        n = Mt.noise(t, 30, 3, seed + 2)
+        turn = np.sin(d * 26 + 6 * k + 2.5 * L.pmap(lambda p: L.gnoise(p * 300, seed + 3), t.P))         # la mèche s'enroule
+        c = L.mix(dark, light, np.clip(L.step(0.75, 0.20, d) * 0.75 + 0.18 * turn + 0.12 * n + 0.16, 0, 1))
+        c = L.mix(c, np.asarray(dark, F) * 0.8, L.step(0.10, 0.0, e - d) * 0.55)
+        if dirt:
+            c = L.mix(c, c * np.array((0.80, 0.70, 0.56), F), L.step(0.0, 0.6, n) * dirt)
+        return c, (0.0007 * turn).astype(F)
+    return paint
+
+
+def vest(h, env, top=1.485, low=0.80, gap=0.32, open_=None, fabric='cuir', m=112, step=0.0095, frames=36, lift=0.010, seed=5, ease=0.07, flare=0.02, belt=None, neck=None, **more):
+    """Gilet ouvert devant, posé sur ce qui est porté. gap : demi-ouverture en bas (rad), ou une
+    fonction de la hauteur."""
+    wide = gap if callable(gap) else lambda y: gap
+    return h.wear(top, low, belt, over=env, flare=flare, m=m, step=step, frames=frames, lift=lift, fabric=fabric, span=lambda y: (wide(y), math.tau - wide(y)), neck=neck, seed=seed, ease=ease, **more)
+
+
+def pompon(h, at, r, mat, piece='tete', tris=420, seed=3):
+    """Boule de laine coupée."""
+    at = np.asarray(at, float)
+    f = L.Field(*[L.ticks(c - r - 0.010, c + r + 0.010, 0.0022 * h.step) for c in at])
+    f.ell(at, (r, r * 0.92, r), 0.001)
+
+    def cut_(p, _):
+        d, _, k = L.cells(p, 190.0, seed)
+        return (0.0040 * (0.8 - d) + 0.0022 * (k - 0.5)).astype(F)
+    f.push(cut_)
+    h.pieces[piece].append(f.object('pompon', mat, tris))
+    h.dense.setdefault(mat, 1.0)
+
+
+def neckcloth(h, env, mat, y=1.474, r=0.0115, tilt=0.022, at=0.0, tails=(0.095, 0.036), folds=4, name='mouchoir', seed=2, piece='torse', knot=0.017):
+    """Mouchoir noué au cou : boudin plissé posé sur ce qui est porté, nœud et deux bouts. at : angle
+    du nœud (0 : devant, + : à droite) ; tails : longueur et largeur des bouts (None : cachés)."""
+    n, m = 56, 11
+    line = K.smooth_line(np.asarray(K.ring(env, y, n, tilt=tilt)), 5, True)
+    c = line.mean(0)
+    out = L.unit((line - c) * np.array([1, 0, 1]))
+    s = np.arange(n) / n * math.tau
+    rows = []
+    for k in range(m + 1):
+        q = k / m * math.tau
+        rr = r * (1 + 0.16 * np.sin(folds * q + 3.0 * np.sin(s + seed) + 5 * s / math.tau * 2))
+        rows.append(line + out * (r * 0.55 + rr * math.cos(q) * 0.85)[:, None] + np.array([0, 1.0, 0]) * (rr * math.sin(q) * 1.45)[:, None])
+    bag = L.Kitbag()
+    around = np.linalg.norm(np.roll(line, -1, 0) - line, axis=1)
+    bag.grid(mat, np.array(rows), np.linspace(0, math.tau * r * 1.2, m + 1), np.concatenate([[0], np.cumsum(around)]), closed=True)
+    d = np.array([math.sin(at), 0, -math.cos(at)])
+    side = np.array([math.cos(at), 0, math.sin(at)])
+    i = int(np.argmax((line - c) @ d))
+    p = line[i] + d * r * 1.5
+    if knot:
+        K.ball(bag, mat, p + d * 0.004, knot, d, 6, 10, 0.80)
+        K.ball(bag, mat, p + d * 0.010 - [0, 0.002, 0], knot * 0.62, side, 6, 8, 1.5)
+    if tails:
+        for k in (-1, 1):
+            ln = tails[0] * (1.0 if k > 0 else 0.82)
+            low = env.around(p[1] - ln, at + k * 0.16)
+            low = low + d * 0.012 if low is not None else p + side * k * 0.03 - [0, ln, 0]
+            Q.tail(bag, mat, [p + d * 0.004, p + d * 0.012 + side * k * 0.014 - [0, 0.012, 0], (p + low) / 2 + d * 0.010 + side * k * 0.010, low], np.array([0.35, 0.80, 1.0, 1.0]) * tails[1], d + side * k * 0.3, seed + 3 + k)
+    h.add(piece, bag, name, 70)
+    return p

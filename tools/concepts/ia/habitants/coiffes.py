@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 import opus_atours as K
+import maille
 import opus_lib as L
 import poils as H
 
@@ -259,20 +260,66 @@ def brimmed(h, mat, crown, brim, y=44.0, tilt=0.0, center=(0, -6), squash=(0.94,
     return G
 
 
-def beanie(h, mat, front=40.0, side=16.0, back=-30.0, tall=14.0, thick=5.0, slouch=0.0, tris=1100, roll=9.0, name='bonnet', roll_mat=None):
-    """Bonnet tricoté : calotte un peu molle et bord roulé."""
+class Crown:
+    """L'ouverture d'un chapeau (rendu par brimmed) : où s'arrêtent la peau et les cheveux. rows :
+    nombre de tours de la calotte. Se passe aussi à hair(hat=...)."""
+
+    def __init__(self, h, G, rows):
+        ring = np.asarray(G[rows], float)
+        self.c = ring.mean(0)
+        n = np.linalg.svd(ring - self.c)[2][2]
+        self.n = n * np.sign(n[1])
+        x, y, z = h.head.local(ring)
+        a = np.arctan2(x, z + 5.0)
+        k = np.argsort(a)
+        self.a, self.y = a[k].astype(float), y[k].astype(float)
+
+    def above(self, v):
+        """Hauteur (m) au-dessus du pied de la calotte."""
+        return (np.asarray(v, float) - self.c) @ self.n
+
+    def rim(self, a):
+        return np.interp(np.asarray(a, float), self.a, self.y, period=math.tau)
+
+    def trim(self, h, up=0.002, name='visage'):
+        """Coupe net la peau qui monterait dans le chapeau."""
+        for ob in h.pieces['tete']:
+            if ob.name.startswith(name):
+                maille.clip(ob, lambda v: up - self.above(v))
+
+
+def beanie(h, mat, front=40.0, side=16.0, back=-30.0, tall=14.0, thick=5.0, slouch=0.0, tris=1100, roll=9.0, name='bonnet', roll_mat=None, folds=0):
+    """Bonnet tricoté : calotte un peu molle et bord roulé. tall : hauteur au-dessus du crâne (mm) ;
+    slouch : la pointe retombe derrière ; folds : plis mous de la calotte."""
     hd = h.head
+    k = hd.scale / 1000.0
 
     def line(a):
         c = np.cos(a)
         return np.where(c > 0, side + (front - side) * np.abs(c) ** 1.3, side + (back - side) * np.abs(c) ** 1.3)
 
-    def puff(a, y):
-        return thick + tall * smooth(50, 118, y) + slouch * smooth(40, 110, y) * smooth(0.3, -1.0, np.cos(a))
-    vol = cap_volume(h, line, puff, 4.0)
-    if slouch:                                   # la pointe retombe derrière
-        vol.ell(hd.at(0, 104, -58), np.array([44, 26, 46]) * hd.scale / 1000, 0.030, (0.5, 0, 0))
-        vol.stroke(vol.line(hd.pts([(-48, 96, -10), (0, 122, -14), (48, 96, -10)]), 22), 0.013, 0.006, 0.002, 0.5)
+    def mass(g):
+        lo, hi = [q[0] for q in g.ax], [q[-1] for q in g.ax]
+        low = min(front, side) - 6
+        top = 112 + tall
+        c = max(low + 24, top - 62)
+        g.ell(hd.at(0, c, -14), np.array([75 + thick * 1.1, top - c, 91 + thick * 1.1]) * k, 0.012)
+        g.path(hd.pts([(0, side * 0.6 + back * 0.4 + 14, -14), (0, c + 6, -14)]), np.array([72 + thick, 74 + thick]) * k, 0.012, 8)
+        if slouch:                               # la pointe retombe derrière
+            g.path(hd.pts([(0, top - 34, -30), (0, top - 22, -74 - slouch), (0, top - 52 - slouch, -104 - slouch)]), np.array([56, 40, 24]) * k, 0.030, 16)
+
+        def under(X, Y, Z):
+            q = np.stack([u.ravel() for u in np.broadcast_arrays(X, Y, Z)], 1)
+            a, y, _ = around(hd, q)
+            return ((y - line(a)) * k).reshape(np.broadcast_shapes(X.shape, Y.shape, Z.shape)).astype(F)
+        g.shape(under, lo, hi, 0.003, 'cut')
+    vol = cap_volume(h, line, thick, 4.0, extra=mass if tall > 2 else None, room=0.024 + tall * k * 0.6 if tall > 2 else 0.0)
+    rnd = np.random.default_rng(4)
+    for j in range(folds):
+        q = j / folds * math.tau + 0.4
+        y1 = 112 + tall
+        pts = [(math.sin(q) * 66, y1 - 44, math.cos(q) * 78 - 14), (math.sin(q + 0.35) * 44, y1 - 14, math.cos(q + 0.35) * 50 - 16), (math.sin(q + 0.5) * 12, y1 - 2, math.cos(q + 0.5) * 12 - 18)]
+        vol.stroke(vol.line(hd.pts(pts), 20), 0.010 + 0.004 * rnd.random(), 0.0042, 0.0024, 0.5, wobble=0.003, seed=j)
     put(h, vol, name, mat, tris)
     if roll:
         bag = L.Kitbag()
@@ -295,9 +342,29 @@ def beanie(h, mat, front=40.0, side=16.0, back=-30.0, tall=14.0, thick=5.0, slou
     return vol
 
 
+def framed(h, rim, cy, cloths, skin=0.0030, cloth=0.0010):
+    """Coupe net la peau et l'étoffe de part et d'autre du bord d'une coiffe (rim), vu de face autour
+    de (0, cy) mm : aucune ne perce l'autre, l'ourlet cache les deux coupes."""
+    hd = h.head
+    x, y, _ = hd.local(np.asarray(rim, float))
+    a, r = np.arctan2(x, y - cy), np.hypot(x, y - cy)
+    k = np.argsort(a)
+    a, r = a[k], r[k]
+
+    def past(v):
+        x, y, z = hd.local(v)
+        return (np.hypot(x, y - cy) - np.interp(np.arctan2(x, y - cy), a, r, period=math.tau)) * hd.scale / 1000.0, z
+    for ob in list(h.pieces['tete']):
+        if ob.name.startswith('visage'):
+            maille.clip(ob, lambda v: (lambda d, z: np.where(z > 0, skin - d, 1.0))(*past(v)))
+        elif ob.name.split('.')[0] in cloths:
+            maille.clip(ob, lambda v: (lambda d, z: np.where(z > 0, d + cloth, 1.0))(*past(v)))
+
+
 def hood(h, mat, opening=(62.0, 78.0, -6.0), thick=11.0, back=26.0, peak=0.0, low=-150.0, tris=1900, folds=1.0, name='capuche', lining=None, seed=1):
     """Capuche relevée. opening : (demi-largeur, demi-hauteur, centre y) de l'ouverture ; back :
-    volume en plus derrière ; peak : pointe (mm) ; low : jusqu'où elle descend dans le cou."""
+    volume en plus derrière ; peak : pointe (mm) ; low : jusqu'où elle descend dans le cou. Rend
+    (volume, bord de l'ouverture)."""
     hd = h.head
     k = hd.scale / 1000.0
     f = L.Field(*hd.field.ax)
@@ -346,7 +413,7 @@ def hood(h, mat, opening=(62.0, 78.0, -6.0), thick=11.0, back=26.0, peak=0.0, lo
         bag = L.Kitbag()
         L.tube(bag, mat, K.smooth_line(np.array(rim), 3), 0.0042, 6)
         h.add('tete', bag, name + '_ourlet', 80)
-    return outer
+    return outer, np.array(rim)
 
 
 def horned(h, mat, horns, opening=(56.0, 74.0, -8.0), low=-150.0, tris=2600, name='bonnet_cornes', seed=1, thick=8.0, room=0.34, step=0.0030):
@@ -393,6 +460,7 @@ def horned(h, mat, horns, opening=(56.0, 74.0, -8.0), low=-150.0, tris=2600, nam
     f.push(lambda P, N: 0.0010 * L.fbm(P, 30, 3, seed + 9))
     rim = K.smooth_line(edge_of(h, f, 0.0, cy), 3, True)
     put(h, f, name, mat, tris)
+    framed(h, rim, cy, (name,))
     bag = L.Kitbag()
     K.closed_tube(bag, mat, rim, 0.0040, 5, f.normal(rim, 0.006).astype(float))
     h.add('tete', bag, name + '_bord', 80)
@@ -442,10 +510,10 @@ def combed(h, style='arriere', part=0.0, fall=1.0):
 BOUC = [-82, -90, -150, -190, -190, -190]
 
 
-def beard(h, name, colors, thick=6.0, long=0.0, wide=1.0, top=0.0, lips=(13.0, 18.0), length=0.040, gap=0.0145, size=0.0098, mustache=1.0, tris=1100, curl=0.0, seed=4, low=-150.0, fork=0.0, way=(2.2, -1.0, -0.12), gravity=0.5, shape=None, edge=None, **more):
+def beard(h, name, colors, thick=6.0, long=0.0, wide=1.0, top=0.0, lips=(13.0, 18.0), length=0.040, gap=0.0145, size=0.0098, mustache=1.0, tris=1100, curl=0.0, seed=4, low=-150.0, fork=0.0, way=(2.2, -1.0, -0.12), gravity=0.5, shape=None, edge=None, droop=0.62, **more):
     """Barbe. thick : épaisseur (mm) ; long : longueur sous le menton (mm) ; top : remonte (mm) sur
     les joues ; lips : demi-tailles dégagées autour de la bouche ; mustache : longueur, 0 pour
-    aucune ; fork : pointe fourchue (mm) ; edge : hauteurs du bord (mm), du milieu aux tempes
+    aucune ; droop : de combien elle tombe (0 : relevée de côté) ; fork : pointe fourchue (mm) ; edge : hauteurs du bord (mm), du milieu aux tempes
     (BOUC pour un bouc)."""
     hd = h.head
     k = hd.scale / 1000.0
@@ -472,6 +540,15 @@ def beard(h, name, colors, thick=6.0, long=0.0, wide=1.0, top=0.0, lips=(13.0, 1
             g.path(hd.pts([(-34 * min(wide, 1.0), -100 * lg, 58), (-26 * wide, -108 * lg - long * 0.45, 66), (-10 * min(wide, 1.0), -108 * lg - long * 0.8, 66)]), np.array([19, 17, 7]) * min(wide * 1.2, 1.0) * k, 0.016, 14, flat=((0, 0, 1), 0.66), both=True)
         if shape:
             shape(g)
+
+        def bouche(X, Y, Z):                    # la bouche reste dégagée, quelle que soit la masse de la barbe
+            q = np.stack([u.ravel() for u in np.broadcast_arrays(X, Y, Z)], 1)
+            x, y, z = hd.local(q)
+            e = smooth(1.02, 1.42, np.hypot(x / lips[0], (y - my + 1.5) / (lips[1] * 0.62)))
+            return (0.06 * e - hd.field.value(q) - 0.0035).reshape(np.broadcast_shapes(X.shape, Y.shape, Z.shape)).astype(F)
+        r = np.array([lips[0] * 1.6, lips[1] * 1.0, 1]) * k
+        c = hd.at(0, my, 90)
+        g.shape(bouche, [c[0] - r[0], c[1] - r[1], c[2] - 0.035], [c[0] + r[0], c[1] + r[1], c[2] + 0.050], 0.004, 'cut')
     vol = H.under(hd.field, mask, deep, extra=mass)
     y1 = -112 * lg - long
 
@@ -489,7 +566,7 @@ def beard(h, name, colors, thick=6.0, long=0.0, wide=1.0, top=0.0, lips=(13.0, 1
             x, y, z = hd.local(v)
             ax = np.abs(x)
             return (ax < 32) & (y < my + 21 - ax * 0.22) & (y > my + 9.0 - ax * 0.30) & (z > 68)
-        lk.extend(H.cover(hd.field, lip, lambda p, n: np.array([np.sign(p[0]) * (0.7 + abs(p[0]) * 12), -0.62, 0.05]), 0.030 * mustache, 0.0070, 0.0062, seed=seed + 2, lift=(0.0004, 0.0042, 0.0030), gravity=0.32, steps=6, curl=curl, profile=(0.45, 0.95, 1.0, 0.75, 0.16)))
+        lk.extend(H.cover(hd.field, lip, lambda p, n: np.array([np.sign(p[0]) * (0.7 + abs(p[0]) * 12), -droop, 0.05]), 0.030 * mustache, 0.0070, 0.0062, seed=seed + 2, lift=(0.0004, 0.0042, 0.0030), gravity=0.52 * droop, steps=6, curl=curl, profile=(0.45, 0.95, 1.0, 0.75, 0.16)))
     h.hair(name, vol, lk, colors, tris, rows=5, **more)
     return vol
 

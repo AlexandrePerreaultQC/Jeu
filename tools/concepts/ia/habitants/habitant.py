@@ -62,11 +62,15 @@ def ellipse(y, rx, rz, n=40, cx=0.0, cz=0.0):
     return np.stack([cx + rx * np.sin(a), np.full(n, y), cz - rz * np.cos(a)], 1)
 
 
-def cut(field, center, r, side, slack=0.0):
+def cut(field, center, r, side, slack=0.0, slim=0.0):
     """Coupe un membre à une articulation : side 1 garde ce qui est sous l'articulation, -1 ce qui est au-dessus ; le bout est
-    une boule de rayon r autour de l'os, pour plier sans trou."""
+    une boule de rayon r autour de l'os, pour plier sans trou. slim : le membre nu s'affine jusqu'à la
+    boule (pente), pour qu'aucune arête ne dépasse une fois plié."""
     f = field.copy()
     c = np.asarray(center, F)
+    if slim:
+        cone = lambda X, Y, Z: (np.hypot(X - c[0], Z - c[2]) - F(r + 0.0006) - F(slim) * np.maximum(np.abs(Y - c[1]) - F(0.003), 0)) * F(0.95)
+        f.shape(cone, [a[0] for a in f.ax], [a[-1] for a in f.ax], 0.009, 'keep')
 
     def d(X, Y, Z):
         plane = (Y - c[1]) * F(side) - F(slack)
@@ -87,6 +91,7 @@ class Habitant:
         self.step = 1.5 if draft else 1.0
         self.pieces = {k: [] for k in ('torse', 'tete', 'bas', 'bras_d', 'avant_bras_d', 'poing', 'cuisse_d', 'tibia_d', 'pied_d')}
         self.recipes, self.swatches, self.shadows = {}, {}, {}
+        self.clothes = []                        # noms des vêtements posés, que les ceintures serrent
         self.dense = {}                       # finesse par matière (1 : la moyenne)
         self.table = A.torso_table(self.b)
         self.pose = json.loads(json.dumps(REST))
@@ -167,7 +172,17 @@ class Habitant:
             # le regard : un peu vers l'avant, les deux yeux ensemble
             g = np.array([look[0], look[1], -1.0])
             OA.eyeball(bag, 'oeil', o, h.hd.R @ g, r, 8, 18)
+        if h.mouth[2] > 2:                                                 # il rit : les dents du haut
+            mw, my, g, sm = h.mouth
+            x = np.linspace(-0.74, 0.74, 9)
+            arc = lambda y, back: [h.at(u * mw, y + 6.0 * sm * u * u, 89.5 - back - 15 * u * u) for u in x]
+            dents = L.Kitbag()
+            dents.grid('ivoire_dents', np.array([arc(my + 6.0, 0.0), arc(my + 2.6, -2.0), arc(my - 0.46 * g - 1.2, -1.6)]), np.array([0.0, 4.0, 9.0]), x * mw)
+            self.add('tete', dents, 'dents', 70, fix=False)
         self.pieces['tete'] += [ob] + bag.objects('yeux', 70)
+        self.recipes['ivoire_dents'] = teeth
+        self.dense['ivoire_dents'] = 1.6
+        self.shadows['ivoire_dents'] = (0.22, 0.27, 0.30)                  # au fond de la bouche, elles restent claires
         age = h.face['age']
         self.recipes['derme_visage'] = lambda t: Mt.face(t, h, self.tone, self.seed, **skin)
         self.recipes['oeil'] = Mt.eye(**(eyes or {}))
@@ -236,14 +251,20 @@ class Habitant:
         self.recipes[name] = lambda t: Mt.skin(t, self.tone, seed=self.seed + 5, **opts)
 
     def forearms(self, tris=700, stain=None, hairy=0.0, upper=False):
-        """Avant-bras nus (manches retroussées) ; upper : bras nus aussi."""
+        """Avant-bras nus (manches retroussées) ; upper : bras nus aussi, ou seulement sous cette
+        hauteur (repère de l'épaule)."""
         f = A.arm(self.b, 0.0026 * self.step)
-        low = cut(f, (0, EL, 0.004), 0.040 * self.b['limb'], 1, 0.0)
+        low = cut(f, (0, EL, 0.004), 0.040 * self.b['limb'], 1, 0.0, 0.32)
+        k = self.b['limb'] * (0.86 if self.b['sex'] == 'f' else 1.0)
+        low.ell((0, EL + 0.010, 0.027), np.array([0.017, 0.020, 0.0155]) * k, 0.014)          # la pointe du coude suit l'avant-bras
         ob = low.object('avant_bras_nu', 'derme_bras', tris)
         self.pieces['avant_bras_d'] += P.shift([ob], (0, -EL, 0))
         if upper:
-            top = cut(f, (0, EL, 0.004), 0.040 * self.b['limb'], -1, 0.0)
-            self.pieces['bras_d'].append(top.object('bras_nu', 'derme_bras', tris))
+            top = cut(f, (0, EL, 0.004), 0.040 * self.b['limb'], -1, 0.0, 0.32)
+            ob = top.object('bras_nu', 'derme_bras', tris)
+            if upper is not True:
+                maille.clip(ob, lambda v: upper - v[:, 1])
+            self.pieces['bras_d'].append(ob)
         self._limb_skin('derme_bras', hairy=hairy, veins=0.35 * self.b['muscle'])
         if stain is not None:
             base = self.recipes['derme_bras']
@@ -305,13 +326,16 @@ class Habitant:
 
     # --- vêtements
 
-    def sleeve(self, cloth, mat, tris=(900, 700), name='manche', cuff=0.016, cuff_mat=None, inside=0.035, head_rows=0, grow=0.0):
-        """Range une manche montée (etoffe.sleeve, repère de l'épaule) sur bras et avant-bras."""
+    def sleeve(self, cloth, mat, tris=(900, 700), name='manche', cuff=0.016, cuff_mat=None, inside=0.035, head_rows=0, sink=None):
+        """Range une manche montée (etoffe.sleeve, repère de l'épaule) sur bras et avant-bras. sink : la
+        tête se resserre (part du premier rang), pour entrer dans une épaule étroite ou sans manche."""
+        if sink:
+            cloth = cloth.tapered(sink)
         n = len(cloth.P)
         e = cloth.row(EL)
         long_ = cloth.axis[-1][1] < EL - 0.03
-        joint = ((0, EL, 0.004), 0.75)
-        self.pieces['bras_d'] += cloth.object(name + '_haut', mat, tris[0], rows=(head_rows, e if long_ else n - 1), top=(None, 0.92, (-1, -0.12, 0)), bottom=joint if long_ else None)
+        joint = ((0, EL, 0.002), 0.996)
+        self.pieces['bras_d'] += cloth.object(name + '_haut', mat, tris[0], rows=(head_rows, e if long_ else n - 1), top=(None, 0.996, (-1, -0.12, 0)), bottom=((0, EL, 0.002), 0.996, None, 0.80) if long_ else None)
         low = cloth.object(name + '_bas', mat, tris[1], rows=(e, n - 1), top=joint) if long_ else []
         if cuff:
             band = cloth.hem(name + '_poignet', cuff_mat or mat, 'low', cuff, inside)
@@ -327,12 +351,40 @@ class Habitant:
         """Range une jambe de pantalon simulée (repère de la hanche) sur cuisse et tibia."""
         n = len(cloth.P)
         k = cloth.row(KN)
-        joint = ((0, KN, 0), 0.75)
-        self.pieces['cuisse_d'] += cloth.object(name + '_haut', mat, tris[0], rows=(0, k), bottom=joint)
-        low = cloth.object(name + '_bas', mat, tris[1], rows=(k, n - 1), top=joint)
+        joint = ((0, KN, 0), 0.996)
+        self.pieces['cuisse_d'] += cloth.object(name + '_haut', mat, tris[0], rows=(0, k), bottom=(joint[0], 0.996, None, 0.80), under=0.022)
+        low = cloth.object(name + '_bas', mat, tris[1], rows=(k, n - 1), top=joint, under=0.022)
         if cuff:
             low += cloth.hem(name + '_revers', cuff_mat or mat, 'low', cuff, 0.03)
         self.pieces['tibia_d'] += P.shift(low, (0, -KN, 0))
+
+    def stockings(self, cloth, mat, tris=700, top=-0.445, name='bas', ankle=False):
+        """Bas : la partie d'une jambe d'étoffe sous le genou (top, repère de la hanche). ankle : le
+        bout se ferme sur la cheville, où le pied (chaussures.foot_sock) le continue."""
+        n = len(cloth.P)
+        if ankle:
+            c = np.array([0.001, KN + AN, 0.012])
+            cloth.end = float(np.linalg.norm((cloth.P[-1] - cloth.P[-1].mean(0)) * [1, 0, 1], axis=1).mean())
+        obs = cloth.object(name, mat, tris, rows=(cloth.row(top), n - 1), bottom=(c, 0.996, None, 0.85) if ankle else None)
+        self.pieces['tibia_d'] += P.shift(obs, (0, -KN, 0))
+        return cloth
+
+    def turnover(self, cloth, mat, y, tall=0.040, out=0.0065, name='revers', piece='tibia_d', shift=-KN, step=2, up=0.006):
+        """Bord rabattu d'un bas ou d'une chaussette, à la hauteur y de l'étoffe : une bande épaisse
+        qui en épouse le tour et cache la jonction."""
+        r0, r1 = cloth.row(y + up), cloth.row(y - tall)
+        A_, B_ = cloth.P[r0][::step], cloth.P[r1][::step]
+        c0, c1 = A_.mean(0), B_.mean(0)
+        o0, o1 = L.unit((A_ - c0) * [1, 0, 1]), L.unit((B_ - c1) * [1, 0, 1])
+        rows = [A_ - o0 * 0.004 - [0, 0.006, 0], A_ + o0 * out * 0.35 + [0, 0.0015, 0], A_ * 0.86 + B_ * 0.14 + o0 * out * 1.05, A_ * 0.45 + B_ * 0.55 + o1 * out * 1.12, B_ * 0.94 + A_ * 0.06 + o1 * out, B_ + o1 * out * 0.45 - [0, 0.0015, 0], B_ - o1 * 0.003 + [0, 0.004, 0]]
+        G = np.array(rows)
+        S = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=2).mean(1))])
+        V = np.append(np.append(cloth.V, cloth.wide)[:-1][::step], cloth.wide)
+        bag = L.Kitbag()
+        bag.grid(mat, G, S, V, closed=True)
+        for ob in bag.objects(name, 60):
+            self.pieces[piece] += P.shift([ob], (0, shift, 0))
+        return bag
 
     def outline(self, env, ys=None, low=0.42):
         """Contour (hauteurs, angles, rayons) de ce qui est porté, pour tailler ce qui va par-dessus."""
@@ -373,12 +425,14 @@ class Habitant:
         self.worn.append(cloth)
         return cloth
 
-    def garment(self, cloth, mat, tris=(2600, 2600), waist=0.945, name='tunique', hem=0.016, collar=0.012, hem_mat=None, collar_mat=None, inside=0.05, plug=True, lined=True, show=None):
+    def garment(self, cloth, mat, tris=(2600, 2600), waist=0.945, name='tunique', hem=0.016, collar=0.012, hem_mat=None, collar_mat=None, inside=0.05, plug=True, lined=True, show=None, deep=1.415):
         """Range une tunique sur buste et bassin, de part et d'autre de la taille, avec son col et
         son ourlet. lined : la jupe a un envers, on ne voit pas au travers quand il marche. show :
-        vêtement de dessous, dont on ne garde que le col et la jupe sous cette hauteur (0 : le col)."""
+        vêtement de dessous, dont on ne garde que le col, jusqu'à la hauteur deep, et la jupe sous
+        cette hauteur (0 : le col)."""
         w = cloth.row(waist)
         n = len(cloth.P)
+        self.clothes.append(name)
         self.recipes['fond_ombre'] = lambda t: (np.tile(np.array([74, 60, 52], F), (len(t), 1)), np.zeros(len(t), F))
         self.dense['fond_ombre'] = 0.2
         if show is not None:                  # vêtement de dessous : seulement son col, et sa jupe sous show
@@ -386,7 +440,7 @@ class Habitant:
                 self.skirt(cloth, name, mat, tris[1], (cloth.row(show), n - 1), lined)
                 self.pieces['bas'] += cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside) if hem else []
             if collar:
-                self.pieces['torse'] += cloth.object(name + '_haut', mat, tris[0] or 420, rows=(0, cloth.row(1.415))) + cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018)
+                self.pieces['torse'] += cloth.object(name + '_haut', mat, tris[0] or 420, rows=(0, cloth.row(deep))) + cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018)
                 self.pieces['torse'] += cloth.plug(name + '_fond', 'fond_ombre')
             return
         up = 'torse' if w > 1 else 'bas'
@@ -416,9 +470,11 @@ class Habitant:
             maille.clip(obs[1], lambda v: y - v[:, 1])
             self.pieces['bas'] += cloth.plug(name + '_ombre', 'fond_ombre', -0.02, row=cloth.row(y - 0.012), step=4, off=0.0034, below=True)
 
-    def tuck(self, cloth, over=0.004, inside=0.036):
+    def tuck(self, cloth, over=0.004, inside=0.036, piece='tete', name='visage', keep=None):
         """Coupe la gorge là où l'étoffe la couvre : juste sous l'encolure (over) quand elle passe
-        dehors, plus bas (inside), sous le fond sombre, dans un col lâche."""
+        dehors, plus bas (inside), sous le fond sombre, dans un col lâche. piece, name : coupe de la
+        même façon un vêtement porté dessous ; keep(points) > 0 : ce qui reste quand même (ses épaules,
+        vues par les emmanchures)."""
         rim = cloth.P[0]
         c = np.array([rim[:, 0].mean(), rim[:, 2].mean()])
         turn = lambda p: np.arctan2(p[:, 0] - c[0], c[1] - p[:, 2])
@@ -430,10 +486,26 @@ class Habitant:
             b = turn(v)
             y, r = np.interp(b, a[k], ry, period=math.tau), np.interp(b, a[k], rr, period=math.tau)
             deep = over + (inside - over) * L.step(r - 0.002, r - 0.014, np.hypot(v[:, 0] - c[0], v[:, 2] - c[1]))
-            return v[:, 1] - y + deep
-        for ob in self.pieces['tete']:
-            if ob.name.startswith('visage'):
+            up = v[:, 1] - y + deep
+            return up if keep is None else np.maximum(up, keep(v))
+        for ob in self.pieces[piece]:
+            if ob.name.startswith(name):
                 maille.clip(ob, seen)
+
+    def beneath(self, cloth, piece, name, gap=0.0025, far=0.035, keep=None):
+        """Ce qui est porté dessous (objets de cette pièce dont le nom commence par name) rentre sous
+        l'étoffe au lieu d'en ressortir. keep(points) > 0 : laissé tel quel."""
+        P_, N_ = cloth.P.reshape(-1, 3), cloth.N.reshape(-1, 3)
+        for ob in self.pieces[piece]:
+            if ob.name.startswith(name):
+                v = L.points(ob).astype(float)
+                d, i = cloth.tree.query(v, workers=4)
+                s = ((v - P_[i]) * N_[i]).sum(1)
+                hit = (d < far) & (s > -gap)
+                if keep is not None:
+                    hit &= ~(keep(v) > 0)
+                v[hit] -= N_[i[hit]] * (s[hit] + gap)[:, None]
+                L.set_points(ob, v.astype(F))
 
     def inside(self, mat, dark=0.62, dense=0.22):
         """L'envers d'une étoffe : la même, plus sombre et moins fine."""
@@ -507,14 +579,79 @@ class Habitant:
             self.cord_swatch(mat)
         return c
 
+    def pouch(self, env, y, angle, mat='cuir_bourse', tris=400, seed=3, scale=0.9, piece='bas', drop=0.045, out=0.030, name='bourse', build=None):
+        """Bourse froncée pendue à la ceinture (y), à cet angle du corps (0 : devant, + : à droite).
+        build(nom, matière, triangles) : une autre forme, modelée face à -z."""
+        ob = build(name, mat, tris) if build else K.pouch(name, mat, tris, seed)
+        d = np.array([math.sin(angle), 0, -math.cos(angle)])
+        L.place(ob, env.around(y, angle) + d * out - [0, drop, 0], scale=scale, matrix=L.aim(d))
+        self.pieces[piece].append(ob)
+        return ob
+
     def cord_swatch(self, mat='corde', low=(84, 66, 42), high=(170, 144, 100), res=1.4, seed=3):
         self.swatches[mat] = T.Swatch(lambda t: M.cord(t, low, high, K.CORD, seed=seed), 0.1634, math.tau * K.CORD, res, wrap=True, lie='across')
 
-    def belt(self, env, y, width, mat='cuir_ceinture', piece='torse', thick=0.0055, tilt=0.0, buckle=None, n=52, lift=0.002, sway=None):
+    def press(self, info, y, width, slope=0.14, reach=0.034, sway=None, tilt=0.0):
+        """L'étoffe déjà posée passe sous la ceinture : aucun pli ne la traverse."""
+        Q_ = info[0] - info[1] * 0.0
+        a0 = np.arctan2(Q_[:, 0], -Q_[:, 2])
+        k = np.argsort(a0)
+        r0 = np.hypot(Q_[:, 0], Q_[:, 2])[k]
+        for piece in ('torse', 'bas'):
+            for ob in self.pieces[piece]:
+                if not ob.name.startswith(tuple(self.clothes)):
+                    continue
+                v = L.points(ob).astype(float)
+                a, r = np.arctan2(v[:, 0], -v[:, 2]), np.hypot(v[:, 0], v[:, 2])
+                yb = y - tilt * np.cos(a) + (np.array([sway(t) for t in a]) if sway else 0.0)
+                over = np.abs(v[:, 1] - yb) - width / 2 - 0.002
+                deep = 0.0062 if piece == 'torse' else 0.0140                # le bassin tourne sous la ceinture sans la traverser
+                most = np.interp(a, a0[k], r0, period=math.tau) - deep + (slope if piece == 'torse' else 0.30) * np.maximum(over, 0)
+                hit = (over < reach) & (r > most) & (r > 0.02)
+                if hit.any():
+                    v[hit, 0] *= (most / np.maximum(r, 1e-6))[hit]
+                    v[hit, 2] *= (most / np.maximum(r, 1e-6))[hit]
+                    L.set_points(ob, v.astype(F))
+
+    def armholes(self, env, name, want=0.084, y=1.340, lean=0.14, n=44):
+        """Taille les emmanchures d'un vêtement sans manches (objets du buste dont le nom commence par
+        name), au ras de la tête des manches. want : leur rayon. Rend les deux contours (points, axe),
+        à border d'un cordon ou de laine."""
+        rings, want = [], want * self.b['limb'] * (0.94 if self.b['sex'] == 'f' else 1.0)
+        q = np.arange(n) / n * math.tau
+        r = np.arange(0.012, 0.150, 0.0015)
+        for s in (1, -1):
+            a = L.unit(np.array([s, lean, 0.0]))
+            e1, e2 = L.unit(np.array([-s * lean, 1.0, 0.0])), np.array([0.0, 0.0, 1.0])
+            way = np.sin(q)[:, None] * e1 + np.cos(q)[:, None] * e2
+            for x in np.arange(0.290, 0.165, -0.005):                         # du bout de l'épaule vers le cou
+                c = np.array([s * x, y, 0.0])
+                v = env.value((c + way[:, None] * r[None, :, None]).reshape(-1, 3)).reshape(n, -1)
+                out = v > 0
+                far = np.where(out.any(1), r[out.argmax(1)], 0.150)
+                if np.median(far) >= want:
+                    break
+            far = np.minimum(far, np.median(far) * 1.22)
+            for _ in range(4):
+                far = (np.roll(far, 1) + 2 * far + np.roll(far, -1)) / 4
+            rings.append((c + way * far[:, None], a))
+
+            def kept(v):
+                w = v - c
+                p1, p2 = w @ e1, w @ e2
+                return np.maximum(-(w @ a), np.hypot(p1, p2) - np.interp(np.arctan2(p1, p2), q, far, period=math.tau) - 0.010)
+            for ob in self.pieces['torse']:
+                if ob.name.startswith(name):
+                    maille.clip(ob, kept)
+        return rings
+
+    def belt(self, env, y, width, mat='cuir_ceinture', piece='torse', thick=0.0055, tilt=0.0, buckle=None, n=52, lift=0.002, sway=None, press=True):
         """Ceinture qui serre ce qui est porté. Rend les repères de opus_atours.strap."""
         bag = L.Kitbag()
         line = K.smooth_line(K.ring(env, y, 40, tilt=tilt, sway=sway), 4, True)
         info = K.strap(bag, mat, env, line, width, thick, lift, n, closed=True, smooth=6)
+        if press and self.clothes:
+            self.press(info, y, width, tilt=tilt, sway=sway)
         self.pieces[piece] += bag.objects('ceinture_%s_%d' % (mat, int(y * 1000)), 50)
         if buckle:
             bag = L.Kitbag()
@@ -593,6 +730,16 @@ class Flipped:
 
     def curvature(self, Q, e=0.005):
         return self.field.curvature(self._q(Q), e)
+
+
+def teeth(t):
+    """Dents du haut : V en travers (mm), S vers le bas (mm)."""
+    w = 6.4
+    k = np.floor(t.V / w)
+    x = np.abs((t.V / w) % 1 - 0.5) * 2
+    c = np.tile(np.array((198, 180, 146), F), (len(t), 1)) * (0.95 + 0.06 * np.sin(k * 2.7 + 1))[:, None]
+    c = L.mix(c, (92, 56, 44), L.step(0.84, 1.0, x + 0.10 * L.step(6, 9, t.S)) * 0.8)
+    return L.mix(c, (150, 78, 66), L.step(3.2, 1.5, t.S - 1.6 * x * x)), np.zeros(len(t), F)
 
 
 def _flip(t):

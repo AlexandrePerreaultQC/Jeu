@@ -200,7 +200,7 @@ def braid(h, piece, name, points, radius, turns, colors, taper=0.7, up=(0, 0, -1
 
 def harpiste(draft, out):
     h = B.Habitant('02-musicien-2', {'sex': 'f', 'muscle': 0.15, 'fat': -0.05}, {**V.JEUNE_FEMME, 'smile': 0.35}, 'clair', 22, draft)
-    h.visage(red=0.7, freckles=0.75, tired=0.05, brows=(120, 66, 36), brow_size=0.85, makeup=0.25, lips=(168, 84, 74), eyes=dict(iris=((112, 138, 122), (60, 84, 78), (150, 132, 80)), red=0.05))
+    h.visage(red=0.7, freckles=1.0, tired=0.05, brows=(120, 66, 36), brow_size=0.85, makeup=0.25, lips=(168, 84, 74), eyes=dict(iris=((112, 138, 122), (60, 84, 78), (150, 132, 80)), red=0.05))
     hd = h.head
     roux = ((96, 46, 24), (156, 82, 42), (198, 120, 70))
     k = hd.scale / 1000
@@ -224,11 +224,11 @@ def harpiste(draft, out):
         line.append(p + d * 0.0024)
     bag = L.Kitbag()
     line = K.smooth_line(np.array(line), 3, True)
-    K.closed_tube(bag, 'metal_cercle', line, 0.0028, 6, (0, 1, 0))
+    K.closed_tube(bag, 'metal_cercle', line, 0.0023, 6, (0, 1, 0))
     p = line[0]
     K.ball(bag, 'ambre', p + [0, -0.0085, -0.0015], 0.0060, (0, 1, 0), 6, 8, 1.35)
     h.add('tete', bag, 'cercle', 80)
-    h.skin['freckles'] = 0.12
+    h.skin['freckles'] = 0.25
     h.hands('libre', 'libre', red=0.35)
 
     chemise = h.wear(1.482, 1.05, neck=E.neckline(-0.040, 0.006), fabric='lin', ease=0.10, stretch=1.02, flare=0.02, m=104, seed=21, frames=30, lift=0.004)
@@ -236,6 +236,7 @@ def harpiste(draft, out):
     h.garment(chemise, 'lin_chemise', (360, 0), name='chemise', collar=0.012, show=0)
     h.garment(robe, 'laine_robe', (1700, 2900), 1.000, 'robe', hem=0.012, collar=0.010)
     h.tuck(chemise)
+    h.tuck(robe, 0.020, 0.040, 'torse', 'chemise_haut')
     manche = h.arm_cloth((0.064, 0.062, 0.060, 0.060, 0.042), 'lin', to=-0.450, ease=0.14, stretch=1.14, seed=7)
     h.sleeve(manche, 'lin_manche', (560, 700), cuff=0.018, head_rows=manche.row(-0.085))
     mancheron = h.arm_cloth((0.076, 0.077, 0.079, 0.081, 0.083), 'laine', to=-0.150, ease=0.10, stretch=1.06, seed=9)
@@ -340,7 +341,7 @@ def harpiste(draft, out):
         return Mt.embroidery(q, c, hh, 0.0, 0.026, 'losanges', (206, 160, 88), (112, 58, 46), cell=0.022, edge=(212, 196, 152))
     h.recipes['laine_ceinture'] = ceinture
     h.recipes['cuir_bottine'] = lambda t: Mt.boot(t, (70, 46, 32), (128, 90, 60), 5, mud=0.25, ground=C.GROUND)
-    h.recipes['metal_cercle'] = lambda t: Mt.metal(t, (150, 140, 124), (236, 226, 204), 5, tarnish=(110, 102, 90))
+    h.recipes['metal_cercle'] = lambda t: Mt.metal(t, (116, 108, 94), (208, 198, 176), 5, tarnish=(78, 72, 62))
     h.recipes['metal_perle'] = lambda t: Mt.metal(t, (112, 104, 92), (214, 204, 184), 6, tarnish=(70, 64, 56))
 
     def fibule(t):
@@ -374,7 +375,7 @@ def bouffon(draft, out):
     h = B.Habitant('02-musicien-3', {'muscle': 0.25, 'fat': -0.20, 'shoulders': 12}, {
         'age': 0.42, 'fat': -0.20, 'nose': 1.12, 'nose_long': 5, 'tip_up': 2.5, 'nose_wide': 0.95, 'smile': 0.95, 'mouth': 27.5, 'lip_up': 0.7, 'brow': 0.8, 'brow_y': 3.0, 'chin': 4, 'chin_wide': 10, 'cheekbone': 1.25, 'fold': 0.8, 'squint': 0.25, 'eye': 1.05, 'bag': 0.35},
         'clair', 23, draft)
-    h.visage(hide=lambda v: (lambda x, y, z: (y > 73) | (z < 16) & (y > -125))(*h.head.local(v)), red=1.0, tired=0.25, brows=(64, 40, 28), brow_size=1.05, beard=0.35, beard_color=(84, 56, 42), look=(-0.12, 0.02), eyes=dict(iris=((118, 96, 58), (66, 48, 30), (150, 118, 62)), red=0.2))
+    h.visage(hide=lambda v: (lambda x, y, z: (z < 16) & (y > -125))(*h.head.local(v)), red=1.0, tired=0.25, brows=(64, 40, 28), brow_size=1.05, beard=0.35, beard_color=(84, 56, 42), look=(-0.12, 0.02), eyes=dict(iris=((118, 96, 58), (66, 48, 30), (150, 118, 62)), red=0.2))
     brun = ((58, 36, 24), (102, 66, 42), (146, 100, 64))
     Q.beard(h, 'bouc', brun, thick=4, long=34, wide=0.42, length=0.034, gap=0.0105, size=0.0070, mustache=1.05, edge=Q.BOUC, seed=5, tris=420)
     hd = h.head
