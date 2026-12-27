@@ -68,6 +68,7 @@ var _kind := ""
 var _shape: Dictionary
 var _rig: Node3D
 var _joints: Dictionary      ## coudes et genoux (hinges.gd), vide : membres raides
+var _lowered := 0.0          ## debout, de combien le bassin est descendu
 var _arms: Array[Node3D] = []
 var _legs: Array[Node3D] = []
 var _bar: Label3D
@@ -360,7 +361,8 @@ func _stand(turn: Vector3, dip: float) -> void:
 			var hip := _rig.transform * _hips[k]
 			var flat := Vector2(m.feet[k].x - hip.x, m.feet[k].z - hip.z).length()
 			drop = maxf(drop, hip.y - high - sqrt(maxf(long * long - flat * flat, long * long * 0.25)))
-	_rig.position.y -= maxf(drop, squat)
+	_rig.position.y -= drop if _joints.is_empty() else maxf(drop, squat) # raides, il faut aussi remonter
+	_lowered = maxf(-_rig.position.y, 0.0)
 	for k in 2:
 		var hip := _rig.transform * _hips[k]
 		var to := m.feet[k] - hip
@@ -423,7 +425,8 @@ func _fall() -> void:
 	var size := float(_shape.size)
 	var leg := float(_shape.hip[1]) * size
 	var m := _motion
-	var drop := m.death_drop()
+	# Genoux articulés : il part de sa posture, déjà fléchie, sans quoi ses pieds sauteraient.
+	var drop := m.death_drop() if _joints.is_empty() else maxf(m.death_drop(), _lowered)
 	var angle := m.death_angle()
 	_rig.scale = Vector3(size, size * m.squash, size)
 	_rig.rotation = Vector3(m.lean + angle, 0.0, m.roll)
