@@ -45,8 +45,11 @@ FACE = {  # réglages d'un visage ; 0 ou 1 : la moyenne
     'chin_wide': 13.0, 'cleft': 0.0,
     'brow': 1.0,                     # arcade sourcilière
     'brow_y': 0.0, 'frown': 0.0,     # hauteur des sourcils, froncement
+    'brow_tail': 0.0,                # bout du sourcil relevé (mm)
     'forehead': 0.0,                 # front fuyant (mm)
     'cheekbone': 1.0, 'cheek_y': 0.0,
+    'full': 0.0, 'orbit': 1.0,       # joues pleines ; orbites creusées
+    'soft': 0.0,                     # plans du visage fondus (0 à 1) : femmes, jeunes gens
     'eye': 1.0, 'eye_gap': 31.5, 'open_': 1.0, 'slant': 0.05, 'hood': 0.3, 'bag': 0.3, 'squint': 0.0,
     'nose': 1.0, 'nose_long': 0.0, 'nose_wide': 1.0, 'hump': 0.0, 'tip': 1.0, 'tip_up': 0.0, 'crooked': 0.0,
     'mouth': 25.0, 'lip_up': 1.0, 'lip_low': 1.0, 'smile': 0.0, 'gape': 0.0, 'mouth_y': 0.0, 'pout': 0.0,
@@ -56,6 +59,18 @@ FACE = {  # réglages d'un visage ; 0 ou 1 : la moyenne
     'neck': 1.0, 'adam': 1.0, 'jowl': 0.0,
     'crook': 1.0,                    # légère dissymétrie
 }
+
+
+# Visages types, à compléter : {**FEMME, 'nose': 0.9}
+JEUNE_FEMME = {'age': 0.08, 'fat': 0.05, 'full': 1.1, 'orbit': 0.3, 'soft': 0.9, 'jawline': 0.0, 'eye': 1.18, 'nose': 0.76, 'nose_long': -3, 'tip': 0.86, 'tip_up': 2.0, 'nose_wide': 0.86,
+               'long': 0.92, 'bag': 0.0, 'hood': 0.0, 'fold': 0.08, 'lip_up': 1.2, 'lip_low': 1.3, 'mouth': 22, 'smile': 0.2, 'brow': 0.15, 'brow_tail': 5.0, 'jaw': -7, 'chin': -1.0, 'chin_wide': 9,
+               'neck': 0.82, 'adam': 0, 'wide': 0.96, 'slant': 0.12, 'crook': 0.5}
+FEMME = {'age': 0.38, 'fat': 0.15, 'full': 0.8, 'orbit': 0.5, 'soft': 0.7, 'jawline': 0.15, 'eye': 1.10, 'nose': 0.86, 'nose_long': -1, 'tip': 0.9, 'nose_wide': 0.9, 'long': 0.95, 'bag': 0.2, 'hood': 0.2,
+         'fold': 0.25, 'lip_up': 0.95, 'lip_low': 1.05, 'mouth': 23, 'smile': 0.1, 'brow': 0.3, 'brow_tail': 3.5, 'jaw': -4, 'chin': -1, 'chin_wide': 11, 'neck': 0.88, 'adam': 0, 'cheekbone': 1.1,
+         'wide': 0.98, 'slant': 0.08, 'crook': 0.7}
+VIEILLE_FEMME = {'age': 0.74, 'fat': 0.20, 'full': 0.8, 'orbit': 0.6, 'soft': 0.45, 'jowl': 0.25, 'jawline': 0.0, 'eye': 1.10, 'nose': 0.84, 'hump': 0.6, 'nose_wide': 0.95, 'long': 0.92, 'bag': 0.45, 'hood': 0.5,
+                 'fold': 0.45, 'lip_up': 0.55, 'lip_low': 0.65, 'mouth': 22.5, 'smile': 0.45, 'brow': 0.35, 'brow_tail': 2.0, 'jaw': -5, 'chin': -1.5, 'chin_wide': 10, 'neck': 0.86, 'adam': 0,
+                 'open_': 0.95, 'squint': 0.12, 'cheekbone': 1.05, 'wide': 0.98}
 
 
 def axis(*parts):
@@ -77,7 +92,9 @@ def _table(face):
         # joues, bajoues, mâchoire
         cheek = math.exp(-((y + 52) / 30.0) ** 2)
         jaw = math.exp(-((y + 86) / 26.0) ** 2)
-        x = x + side * front * (5.5 * face['fat'] * cheek + (face['jaw'] + 4.0 * max(face['fat'], 0) + 5 * face['jowl']) * jaw)
+        # une mâchoire étroite l'est jusqu'à son bord, sinon le bas du visage fait une arête
+        slim = jaw if face['jaw'] > 0 or y > -86 else math.exp(-((min(y + 108, 0)) / 16.0) ** 2)
+        x = x + side * front * (5.5 * face['fat'] * cheek + (4.0 * max(face['fat'], 0) + 5 * face['jowl']) * jaw + face['jaw'] * slim)
         f = f + (2.5 * face['fat'] * cheek + 1.0 * face['jaw'] * jaw * side) * front * np.clip(x / 25.0, 0, 1) * (1 - 0.5 * side)
         if y <= -100:                                             # double menton, cou épais
             under = math.exp(-((y + 128) / 20.0) ** 2)
@@ -231,21 +248,30 @@ class Head:
         thin = max(-fat, 0)
         # --- arcade sourcilière, tempes, orbites
         by = p['brow_y']
-        self.path([(7, 16 + by * 0.4, 88), (22, 20 + by, 87.5), (38, 21 + by, 78.5), (52, 14 + by, 61)], [6.5 * b, 7.5 * b, 6.8 * b, 5.0], 13, 20)
+        tail = p['brow_tail']
+        self.path([(7, 16 + by * 0.4, 88), (22, 20 + by, 87.5), (38, 21 + by + 0.5 * tail, 78.5), (52, 14 + by + tail, 61)], [6.5 * b, 7.5 * b, 6.8 * b, 5.0 * min(0.4 + 0.6 * b, 1)], 13, 20)
         if p['frown']:
             self.lump(9, 15, 96, 12, 2.2 * p['frown'])
         self.lump(58, 26, 48, 24, -2.5 - 2.5 * thin)
         ex = p['eye_gap']
-        self.ell((ex - 13, 3, 95), (12, 12, 12), 9, (0, 0, 0), 'cut')
-        self.ell((ex + 3, 5, 98), (18, 10.5, 12.5), 9, (0, 0.15, -0.10), 'cut')
+        deep = 6.0 * (1 - p['orbit'])
+        self.ell((ex - 13, 3, 95 + deep), (12, 12, 12), 9, (0, 0, 0), 'cut')
+        self.ell((ex + 3, 5, 98 + deep), (18, 10.5, 12.5), 9, (0, 0.15, -0.10), 'cut')
         # --- pommettes et joues
         cy = -25 + p['cheek_y']
-        self.ell((43, dn(cy), 63), (17 * p['cheekbone'], 10, 15), 20, (0, 0.62, 0.15))
-        self.path([(61, dn(-42), -3), (57, dn(-76), 10), (44, dn(-97), 44), (22, dn(-108), 76)], np.array([6, 7.5, 7, 6]) * (0.55 + 0.45 * p['jawline']), 16, 22)   # os de la mâchoire
+        self.ell((43 * p['wide'], dn(cy), 63), (17 * p['cheekbone'], 10, 15), 20, (0, 0.62, 0.15))
+        # os de la mâchoire : il suit la largeur du visage, et s'efface sur un visage doux
+        j, w, jl = p['jaw'], p['wide'], p['jawline']
+        self.path([(61 * w, dn(-42), -3), (57 * w + 0.52 * j, dn(-76), 10), (44 * w + (0.98 if j < 0 else 0.84) * j, dn(-97), 44), (22 * w + (0.48 if j < 0 else 0.28) * j, dn(-108), 76)], np.array([6, 7.5, 7, 6]) * (0.55 + 0.45 * jl if jl > 0.7 else 0.20 + 0.95 * jl), 16, 22)
+        if p['full']:                                                   # joues pleines, sans creux sous la pommette
+            self.lump(47 * w, dn(-58), 62, 30, 4.2 * p['full'])
+            self.lump(24, dn(-88), 84, 20, 1.6 * p['full'])
         if thin or age > 0.55:
             self.lump(43, dn(-56), 72, 27, -5.0 * thin - 2.0 * max(age - 0.55, 0))
         if fat > 0:
             self.ell((36, dn(-46), 68), (19, 18, 14), 16)
+        if p['soft']:                                                   # visage doux : les plans se fondent avant de poser les traits
+            self._melt(0.0055 * self.scale, F(p['soft']))
         # --- nez
         ns, nl, nw, tip, up = p['nose'], p['nose_long'], p['nose_wide'], p['tip'], p['tip_up']
         ty = dn(-37) - nl + up
@@ -268,7 +294,7 @@ class Head:
         mw = mw + 2.0 * max(sm, 0)
         cor = my + 6.5 * sm - 0.5                                                              # commissures
         cf = 86.5 - 2.0 * abs(sm)
-        self.ell((0, my + 1, 84), (30, 19, 14), 14, both=False)                                 # museau des dents
+        self.ell((0, my + 1, 84), (30 - 3.0 * p['soft'], 19 - 2.0 * p['soft'], 14), 14, both=False)   # museau des dents
         self.stroke([(0, my + 17, 100), (0, my + 9.5, 100)], 5.2, 1.9, 0.5, 0.15, both=False)   # philtrum
         self.path([(mw, cor, cf), (mw * 0.62, my + 3.1 + 1.6 * sm, 94), (mw * 0.20, my + 5.4 * (0.6 + 0.4 * lu), 98.6 + po), (0, my + 4.2 * (0.6 + 0.4 * lu), 98.8 + po)],
                   [1.2, 3.1 * lu, 4.0 * lu, 3.7 * lu], 3.4, 26)
@@ -300,7 +326,7 @@ class Head:
             self.lump(mw + 9, my + 5, 80, 11, 2.4 * sm)
         if age > 0.5:
             q = (age - 0.5) * 2
-            self.stroke([(mw + 3, my - 7, 82), (mw + 5.5, my - 18, 76), (mw + 3.5, my - 28, 72)], 6.5, 1.2 * q, 0.6 * q, 0.6, wobble=0.6)
+            self.stroke([(mw + 3, my - 7, 82), (mw + 5.5, my - 18, 76), (mw + 3.5, my - 28, 72)], 8.5, 0.95 * q, 0.5 * q, 0.6, wobble=0.6)
             self.lump(41, dn(-86), 52, 17, 3.2 * q + 2.5 * p['jowl'])
         self._neck()
         self._ears()
@@ -308,6 +334,18 @@ class Head:
         if p['crook']:                                                  # aucun visage n'est symétrique
             k = 0.0011 * p['crook'] * self.scale
             self.field.push(lambda q, n: k * L.fbm(q, 16, 2, 31) + 0.35 * k * L.fbm(q, 45, 2, 32), band=0.02)
+
+    def _melt(self, sigma, w):
+        """Fond les plans du visage : moyenne locale qui respecte le pas variable de la grille."""
+        d = self.field.d
+        for k in range(3):
+            x = self.field.ax[k].astype(float)
+            u = (x[None, :] - x[:, None])
+            K = np.exp(-0.5 * (u / sigma) ** 2) * np.gradient(x)[None, :]
+            s0, s1, s2 = K.sum(1), (K * u).sum(1), (K * u * u).sum(1)
+            M = (K * (s2[:, None] - s1[:, None] * u) / (s0 * s2 - s1 * s1)[:, None]).astype(F)
+            d = np.moveaxis(np.tensordot(M, d, axes=(1, k)), 0, k)
+        self.field.d = (self.field.d * (1 - w) + d * w).astype(F)
 
     def _eyes(self):
         p = self.face
@@ -365,7 +403,8 @@ class Head:
             self.ell((0, -147 + dy, 31), (8.0, 12, 7.0 * p['adam']), 13, both=False)
         if p['age'] > 0.55:
             q = (p['age'] - 0.55) * 2.2
-            self.path([(9, -112 + dy, 62), (11, -140 + dy, 38), (10, -185 + dy, 36)], [2.0, 3.0, 2.0], 5, 18)
+            sink = lambda v: -20 + (v + 20) * (0.5 + 0.5 * k) - 2.5 * (1 - k) / 0.14
+            self.path([(9 * k, -112 + dy, sink(62)), (11 * k, -140 + dy, sink(38)), (10 * k, -185 + dy, sink(36))], [2.0, 3.0, 2.0], 5, 18)
 
     def _ears(self):
         """Oreille : plaque, ourlet, anthélix, conque, tragus, lobe."""
@@ -407,11 +446,11 @@ class Head:
         if age > 0.35:
             q = (age - 0.35) * 1.5
             for j, (dy, ln) in enumerate(((5.5, 14), (0.5, 17), (-5, 15), (-10, 12))):
-                self.stroke([(ex + a + 4.0, dy * 0.45, 74), (ex + a + 4 + ln * 0.55, dy * 1.05, 64), (ex + a + 4 + ln, dy * 1.9 - 1, 53)], 3.8, 0.70 * q, 0.35 * q, 0.6, 14, 0.4, 50 + j)
+                self.stroke([(ex + a + 4.0, dy * 0.45, 74), (ex + a + 4 + ln * 0.55, dy * 1.05, 64), (ex + a + 4 + ln, dy * 1.9 - 1, 53)], 5.0, 0.50 * q, 0.28 * q, 0.6, 14, 0.4, 50 + j)
         if age > 0.65:
             q = (age - 0.65) * 2.4
             mw, my, g, sm = self.mouth
             for j, x in enumerate((-13, -7.5, 7, 12.5)):                    # lèvre plissée
                 self.stroke([(x, my + 13, 98 - abs(x) * 0.3), (x * 0.94, my + 6.5, 99 - abs(x) * 0.3)], 2.2, 0.8 * q, 0.2, 0.7, 10, 0.2, 60 + j, both=False)
             for j in range(3):                                               # joues
-                self.stroke([(50 - 4 * j, -40 - 9 * j, 66 + 2 * j), (47 - 4 * j, -58 - 8 * j, 66 + 2 * j), (40 - 3 * j, -74 - 6 * j, 66)], 6.0, 0.35 * q * (1 - np.clip(p['fat'], 0, 1)), 0.2, 0.7, 18, 0.8, 70 + j)
+                self.stroke([(50 - 4 * j, -40 - 9 * j, 66 + 2 * j), (47 - 4 * j, -58 - 8 * j, 66 + 2 * j), (40 - 3 * j, -74 - 6 * j, 66)], 8.0, 0.26 * q * (1 - np.clip(p['fat'] + 0.6 * p['full'], 0, 1)), 0.2, 0.7, 18, 0.8, 70 + j)

@@ -155,3 +155,37 @@ def sheet(h, cloth, mat, piece, tris, name, hem=0.010, thick=0.0035, edges='low,
 def apron(h, env, top=0.965, low=0.42, half=0.80, fabric='lin', m=64, flare=0.075, seed=3, step=0.0095, frames=40, **more):
     """Tablier noué à la taille, posé sur la jupe."""
     return h.wear(top, low, None, over=env, flare=flare, m=m, step=step, frames=frames, lift=0.006, arms=None, fabric=fabric, span=(-half, half), seed=seed, ease=0.10, **more)
+
+
+def cape(h, env, top=1.505, low=0.30, half=1.25, fabric='laine', m=96, flare=0.16, step=0.0125, frames=44, lift=0.010, seed=6, ease=0.16, **more):
+    """Cape ouverte, posée sur les épaules et tombant dans le dos : elle laisse les bras libres.
+    half : demi-ouverture devant, au cou (rad) ; elle s'écarte jusque derrière les bras plus bas."""
+    def span(y):
+        k = float(np.clip((top - y) / 0.17, 0, 1))
+        a = half + (1.95 - half) * k ** 0.8 if half < 1.95 else half
+        return a, math.tau - a
+    return h.wear(top, low, None, over=env, flare=lambda y: flare * np.clip((1.30 - y) / (1.30 - low), 0, 1), m=m, step=step, frames=frames, lift=lift, arms=None, fabric=fabric, span=span, seed=seed, ease=ease, **more)
+
+
+def mantle(h, env, top=1.510, low=1.215, fabric='laine', side=0.50, front=0.95, back=1.0, flare=0.045, m=132, step=0.009, frames=34, lift=0.010, seed=6, ease=0.08, neck=None, **more):
+    """Collet court et fermé qui couvre les épaules (chaperon, pèlerine). side : part gardée sur les
+    épaules, pour que les bras bougent dessous."""
+    cloth = h.wear(top, low, None, over=env, flare=lambda y: flare * np.clip((1.42 - y) / (1.42 - low), 0, 1), m=m, step=step, frames=frames, lift=lift, arms=None, fabric=fabric, seed=seed, ease=ease, neck=neck, **more)
+    a = np.arange(m) / m * math.tau
+    c = np.cos(a)
+    keep = side + (np.where(c > 0, front, back) - side) * np.abs(c) ** 1.3
+    out = trimmed(cloth, keep)
+    h.worn[-1] = out
+    return out
+
+
+def dags(cloth, count, depth=0.18, shape='pointe', start=0.0):
+    """Bord découpé en dents. depth : part de la hauteur ; shape : pointe, feston ou creneau. Rend
+    (étoffe, colonnes des pointes)."""
+    n, m = cloth.P.shape[:2]
+    t = (np.arange(m) / m * count + start) % 1
+    u = np.abs(t - 0.5) * 2
+    cut = {'pointe': u, 'feston': 1 - np.sqrt(np.clip(1 - u ** 2, 0, 1)), 'creneau': L.step(0.55, 0.70, u)}[shape]
+    out = trimmed(cloth, 1 - depth * cut)
+    tips = [int(round((k + 0.5 - start) / count * m)) % m for k in range(count)]
+    return out, tips

@@ -269,18 +269,22 @@ class Habitant:
 
     # --- poils
 
-    def hair(self, name, support, locks, colors, tris=1200, piece='tete', skin=None, rows=6, wide=1.15, keep=None, grey=None, res=2.2, **tile):
+    def hair(self, name, support, locks, colors, tris=1200, piece='tete', skin=None, rows=6, wide=1.15, keep=None, grey=None, res=2.2, smooth=False, **tile):
         """Une chevelure ou une barbe : support (poils.under) et ses mèches guides. colors : (pied,
-        milieu, pointe) ; skin : volume de la peau, pour retirer ce qui est dessous."""
+        milieu, pointe) ; skin : volume de la peau, pour retirer ce qui est dessous ; smooth :
+        cheveux tirés, les mèches sont seulement peintes."""
         root, mid, tip = colors
         base, lock = 'poil_' + name, 'meche_' + name
         if tris:
             skin = skin or self.head.field
             ob = H.exposed(support, 'dessous_' + name, base, int(tris * (0.75 if self.draft else 1)), lambda v: (skin.value(v) < -0.0010) | (np.asarray(keep(v), bool) if keep is not None else False))
             self.pieces[piece].append(ob)
-            self.recipes[base] = lambda t: locks.paint(t, np.asarray(root) * 0.85, np.asarray(mid) * 0.88, np.asarray(mid), grey=grey, seed=self.seed)
-            self.dense.setdefault(base, 1.0)
-        if len(locks):
+            if smooth:
+                self.recipes[base] = lambda t: locks.paint(t, np.asarray(root) * 0.95, mid, tip, grey=grey, seed=self.seed, fine=0.45, contrast=1.5, shine=0.22, dark=0.35)
+            else:
+                self.recipes[base] = lambda t: locks.paint(t, np.asarray(root) * 0.85, np.asarray(mid) * 0.88, np.asarray(mid), grey=grey, seed=self.seed)
+            self.dense.setdefault(base, 2.0 if smooth else 1.0)
+        if len(locks) and not smooth:
             self.pieces[piece].append(locks.ribbons('meches_' + name, lock, rows, wide, seed=self.seed))
             if lock not in self.swatches:
                 self.swatches[lock] = H.lock_swatch(root, mid, tip, self.seed, res=res, grey=grey, **tile)
@@ -392,9 +396,16 @@ class Habitant:
         """Retire la gorge qui serait sous l'étoffe : seul ce que l'encolure laisse voir reste."""
         m = cloth.P.shape[1]
 
+        rim = cloth.P[0]
+        a = np.arctan2(rim[:, 0], -rim[:, 2])
+        k = np.argsort(a)
+
         def under(v):
             d, i = cloth.tree.query(v.astype(float), distance_upper_bound=reach)
-            return np.isfinite(d) & (np.where(np.isfinite(d), i, 0) // m >= rows)
+            low = np.zeros(len(v), bool)
+            if cloth.closed:                      # sous la ligne du col, tout autour
+                low = v[:, 1] < np.interp(np.arctan2(v[:, 0], -v[:, 2]), a[k], rim[k, 1], period=math.tau) - 0.006
+            return low | np.isfinite(d) & (np.where(np.isfinite(d), i, 0) // m >= rows)
         for ob in self.pieces['tete']:
             if ob.name.startswith('visage'):
                 L.cull(ob, under)

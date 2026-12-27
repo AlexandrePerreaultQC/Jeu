@@ -137,7 +137,7 @@ def face(t, head, tone='clair', seed=0, red=0.6, beard=0.0, beard_color=(70, 58,
     # sourcils peints : base des poils modelés, ou sourcils fins
     if brow_size:
         by = 18.5 + p['brow_y']
-        arch = by + 3.4 * np.sin(np.clip((ax - 9) / 40, 0, 1) * math.pi * 0.72) - 3.5 * np.clip((ax - 36) / 16, 0, 1) - 3.0 * p['frown'] * np.clip(1 - (ax - 8) / 16, 0, 1)
+        arch = by + 3.4 * np.sin(np.clip((ax - 9) / 40, 0, 1) * math.pi * 0.72) - 3.5 * np.clip((ax - 36) / 16, 0, 1) + 0.8 * p['brow_tail'] * np.clip((ax - 24) / 26, 0, 1) - 3.0 * p['frown'] * np.clip(1 - (ax - 8) / 16, 0, 1)
         thick = 3.6 * brow_size * np.clip((ax - 6) / 6, 0, 1) * np.clip((54 - ax) / 26, 0, 1) ** 0.7
         s = L.gnoise(np.stack([(x * 0.55 + y * np.sign(x) * 0.95) * 1.05, (y * 0.5 - ax * 0.4) * 0.20, f * 0.02], 1).astype(F), seed + 24)
         on = L.step(thick + 0.8, thick - 1.4, np.abs(y - arch) + 1.0 * s) * (f > 40)
@@ -158,7 +158,7 @@ def face(t, head, tone='clair', seed=0, red=0.6, beard=0.0, beard_color=(70, 58,
     if age > 0.3:
         q = min((age - 0.3) * 1.35, 1.0)
         for j, ln in enumerate(fine_lines(head)):
-            c, h = A.lines(t, c, h, [(ln[0], ln[1] / 1000 * head.scale, 0.0005 * q * ln[2])], 1 - 0.40 * q, seed + 30 + j)
+            c, h = A.lines(t, c, h, [(ln[0], ln[1] / 1000 * head.scale, 0.0004 * q * ln[2])], 1 - 0.22 * q, seed + 30 + j)
     for pts, width in scars:
         c, h = A.scar(t, c, h, head.skin(pts, 18), width / 1000, tuple(np.minimum(hi * 1.06, 255)), seed=seed + 60)
     return c, h

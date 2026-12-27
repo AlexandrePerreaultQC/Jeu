@@ -57,6 +57,26 @@ def shift(obs, by):
     return obs
 
 
+def _facing(ob):
+    """Une normale lissée ne tourne jamais le dos à sa face : sur une arête vive (bord d'étoffe),
+    elle rejoint celle de la face, sinon le triangle paraît noir."""
+    me = ob.data
+    n = np.empty(len(me.loops) * 3, F)
+    me.attributes['wn'].data.foreach_get('vector', n)
+    n = n.reshape(-1, 3)
+    f = np.empty(len(me.polygons) * 3, F)
+    me.polygons.foreach_get('normal', f)
+    f = f.reshape(-1, 3)
+    size = np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get('loop_total', size)
+    f = np.repeat(np.stack([f[:, 0], f[:, 2], -f[:, 1]], 1), size, 0)
+    d = (n * f).sum(1)
+    bad = d < 0.35
+    if bad.any():
+        n[bad] = L.unit(f[bad] + (n[bad] - f[bad]) * L.step(0.0, 0.35, d[bad])[:, None])
+        me.attributes['wn'].data.foreach_set('vector', n.ravel())
+
+
 def _labels(ob):
     """Îlot de chaque face : coins qui partagent un sommet et un même point du dépliage."""
     me = ob.data
@@ -267,6 +287,8 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
         used.update(n for n in names if n in swatches)
         if 'wn' not in ob.data.attributes:
             forme.soft(ob, angle)
+        elif not names[0].startswith('meche_'):
+            _facing(ob)
     sheets, x0 = [], 60.0
     for mat in sorted(used):
         s = swatches[mat]

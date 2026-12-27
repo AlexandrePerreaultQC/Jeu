@@ -9,6 +9,7 @@ import chaussures as C
 import coiffes as Q
 import drapes as D
 import objets as O
+import visage as V
 
 
 def salt(t, c, amount=0.6, color=(206, 204, 192), seed=0, where=1.0):
@@ -132,25 +133,23 @@ def pecheur(draft, out):
 # --- 1.2 -----------------------------------------------------------------------------
 
 def fagots(draft, out):
-    h = B.Habitant('01-pauvre-2', {'sex': 'f', 'muscle': 0.2, 'fat': -0.05, 'hunch': 20}, {
-        'age': 0.82, 'fat': 0.12, 'jowl': 0.20, 'jawline': 0.2, 'eye': 1.08, 'nose': 0.82, 'nose_long': 1, 'hump': 0.8, 'nose_wide': 0.95, 'long': 0.94, 'bag': 0.55, 'hood': 0.55, 'fold': 0.50, 'lip_up': 0.45, 'lip_low': 0.55, 'mouth': 22.5, 'smile': 0.45,
-        'brow': 0.50, 'jaw': -7, 'chin': -2.0, 'chin_wide': 8, 'neck': 0.86, 'adam': 0, 'open_': 0.95, 'squint': 0.12, 'cheekbone': 1.0, 'wide': 0.98}, 'clair', 12, draft)
+    h = B.Habitant('01-pauvre-2', {'sex': 'f', 'muscle': 0.2, 'fat': -0.05, 'hunch': 20}, {**V.VIEILLE_FEMME, 'nose_long': 1, 'hump': 0.8}, 'clair', 12, draft)
     h.visage(red=1.1, dirt=0.25, spots=0.9, tired=0.7, brow_grey=0.7, brow_size=0.75, eyes=dict(iris=((112, 110, 78), (70, 66, 46), (128, 104, 60)), red=0.35))
     gris = ((92, 84, 74), (140, 130, 114), (178, 166, 144))
-    fichu = Q.scarf(h, 'laine_fichu', front=56, thick=5.0, knot='menton', seed=5, tails=(0.100, 0.040), folds=8, tris=1700)
+    fichu = Q.scarf(h, 'laine_fichu', front=62, thick=6.5, knot='menton', seed=5, tails=(0.100, 0.040), folds=8, tris=1700)
     hd = h.head
 
     def front(v):
         x, y, z = hd.local(v)
-        return (y > 30) & (z > 44) & (np.abs(x) < 62)
-    Q.hair(h, 'tete', gris, line=[(-120, 150), (30, 120), (48, 32), (80, 40), (100, 42)], thick=5, length=0.050, gap=0.0125, size=0.0095, want=front, hat=fichu, part=2.0, tris=350, ears=False,
-           way=lambda p, n: np.array([np.sign(p[0] - 0.002) * 1.0, -0.35, 0.15]), gravity=0.15, sway=0.05)
+        return (y > 34) & (z > 20)
+    Q.hair(h, 'tete', gris, line=[(-120, 150), (10, 120), (30, 34), (46, 36), (80, 42), (100, 43)], thick=3.5, length=0.050, gap=0.0080, size=0.0060, want=front, hat=fichu, tuck=14, part=2.0, tris=700, ears=False, smooth=True,
+           way=lambda p, n: np.array([np.sign(p[0] - 0.002) * 1.0, -0.45, 0.15]), gravity=0.05, sway=0.02)
     h.hands('poing', 'poing', dirt=0.7, spots=0.9, red=0.9, bar=0.0145, bar_left=0.0120)
 
     robe = h.wear(1.480, 0.300, belt=(0.985, 0.022), neck=E.neckline(-0.050, 0.008), fabric='laine', ease=0.16, stretch=1.04, flare=0.185, m=132, seed=6)
     robe = robe.frayed(0.030, seed=6, zig=0.25)
     manche = h.arm_cloth((0.070, 0.066, 0.062, 0.060, 0.050), 'lin', to=-0.430, ease=0.20, stretch=1.18, seed=2)
-    h.garment(robe, 'laine_robe', (900, 2600), 0.965, 'robe', hem=0.012, collar=0.012)
+    h.garment(robe, 'laine_robe', (820, 2350), 0.965, 'robe', hem=0.012, collar=0.012)
     h.sleeve(manche, 'lin_manche', (750, 600), cuff=0.018)
     h.forearms(420)
     h.legs(feet=False, tris=(0, 420, 0), dirt=0.8)
@@ -171,7 +170,7 @@ def fagots(draft, out):
     env = h.envelope([robe, tablier])
     h.belt(env, 0.985, 0.030, 'lin_lien', thick=0.004)
     chale = D.shawl(h, env, top=1.505, low=0.985, neck=0.46, cross=0.60, side=0.44, back=1.0, front=0.90, seed=8, pinned=1.080)
-    D.sheet(h, chale, 'laine_chale', 'torse', 2400, 'chale', hem=0.012, thick=0.004, halves=True)
+    D.sheet(h, chale, 'laine_chale', 'torse', 2280, 'chale', hem=0.012, thick=0.004, halves=True)
     D.fringe(h, 'torse', 'brin_chale', chale, 0.050, gap=2, r=0.0017, seed=4, cols=(26, 108))
     h.tuck(robe)
 
@@ -219,7 +218,7 @@ def fagots(draft, out):
     h.recipes['laine_robe'] = robe_
     h.recipes['lin_manche'] = lambda t: Mt.cloth(t, (140, 126, 104), None, 'toile', 0.0026, dirt=0.6, wear=0.7, seed=32)
     tart = Mt.tartan(mousse, [(0.0, 0.16, (44, 50, 42), 1.0), (0.5, 0.10, (112, 96, 62), 0.8), (0.27, 0.035, (150, 134, 100), 0.7)], 0.095)
-    trous = [chale.spot(1.22, 2.6), chale.spot(1.12, 3.4), chale.spot(1.30, -2.5)]
+    trous = [chale.spot(1.22, 2.6), chale.spot(1.12, 3.4)]
 
     def chale_(t):
         c, hh = Mt.cloth(t, mousse, (52, 58, 46), 'serge', 0.0036, pattern=tart, wear=0.8, dirt=0.4, melange=0.8, seed=33)
@@ -298,7 +297,7 @@ def veteran(draft, out):
     h.visage(red=0.8, dirt=0.4, tired=0.9, beard=0.95, beard_color=(74, 64, 56), brows=(74, 58, 46), brow_grey=0.35, brow_size=1.25,
              scars=[([(-54, 34, 74), (-46, 12, 82), (-38, -18, 86), (-37, -44, 80)], 3.4)], eyes=dict(iris=((104, 120, 118), (58, 72, 74), (120, 108, 78)), red=0.45))
     poivre = ((56, 48, 42), (92, 80, 70), (124, 112, 98))
-    tete = Q.hair(h, 'tete', poivre, line=[(-120, -96), (-60, -80), (-10, -36), (18, 10), (48, 60), (72, 84), (100, 92)], thick=8, length=0.085, gap=0.0135, size=0.0092, sway=0.35, curl=0.003, gravity=0.40, free=0.6, tris=900,
+    tete = Q.hair(h, 'tete', poivre, line=[(-120, -96), (-60, -80), (-10, -36), (18, 10), (48, 60), (72, 84), (100, 92)], thick=8, length=lambda p: 0.085 if p[1] > hd.at(0, 0, 0)[1] else 0.042, gap=0.0135, size=0.0092, sway=0.35, curl=0.003, gravity=0.40, free=0.6, tris=900,
            grey=((150, 138, 120), 0.35), seed=9, style='raie', part=12)
     my = hd.mouth[1]
     # longue moustache tombante

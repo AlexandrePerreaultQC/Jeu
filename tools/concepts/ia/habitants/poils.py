@@ -110,6 +110,18 @@ class Locks:
         bpy.context.scene.collection.objects.link(ob)
         return ob
 
+    def combed(self, least=0.30):
+        """Retire les mèches qui partent à contresens de leurs voisines."""
+        if len(self.lines) < 12:
+            return self
+        way = np.array([L.unit(p[-1] - p[0]) for p in self.lines])
+        root = np.array([p[0] for p in self.lines])
+        _, i = cKDTree(root).query(root, k=9)
+        good = (way * L.unit(way[i[:, 1:]].sum(1))).sum(1) > least
+        for k in ('lines', 'radii', 'normals', 'flat'):
+            setattr(self, k, [v for v, g in zip(getattr(self, k), good) if g])
+        return self
+
     def tree(self):
         """Points échantillonnés le long des mèches, pour la peinture."""
         P, T, N, S, W, I = [], [], [], [], [], []
@@ -159,7 +171,7 @@ class Locks:
         col = L.mix(col, tip, np.clip(L.step(0.35, 1.0, f) * 0.55 + (lum - 0.5) * 1.1, 0, 1) * 0.85)
         if grey is not None:
             g = L.step(1 - grey[1] - 0.12, 1 - grey[1] + 0.12, tint * 0.75 + 0.25 * (0.5 + 0.5 * a) + 0.12 * c)
-            col = L.mix(col, np.asarray(grey[0], F) * (0.80 + 0.42 * lum)[:, None], g * 0.92)
+            col = L.mix(col, np.asarray(grey[0], F) * (0.62 + 0.34 * lum)[:, None], g * 0.50)
         col = col * (0.80 + 0.42 * lum)[:, None]
         # reflet doux sur le dessus des mèches, fond des sillons sombre
         gloss = np.exp(-(((t.U - 0.42 + 0.10 * c) / 0.26) ** 2)) * L.step(-0.2, 0.7, lum - 0.3)
@@ -372,7 +384,7 @@ def cover(field, want, way, length, gap, radius, seed=1, count=4000, lift=(0.002
         if float(field.value(pts[-1:])[0]) > stray or np.linalg.norm(pts[-1] - pts[0]) < 0.3 * ln:
             continue                                             # mèche échappée
         out.add(pts, r * np.interp(np.linspace(0, 1, steps + 1), np.linspace(0, 1, len(profile)), profile), nn, flat)
-    return out
+    return out.combed()
 
 
 def braid(points, radius, turns, normals=(0, 0, -1), seed=1, taper=0.55):
