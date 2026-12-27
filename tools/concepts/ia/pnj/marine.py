@@ -25,11 +25,18 @@ def cuivre(seed=0, verdigris=0.45, polish=0.6, dents=0.7, **more):
     return lambda t: E.laiton(t, seed=seed, verdigris=verdigris, polish=polish, dents=dents, **base)
 
 
-def lueur(center, edge, along=1.0):
-    """Verre éclairé du dedans : center là où il regarde, edge sur le tour."""
+def lueur(center, edge, high=0.0, ribs=8):
+    """Verre éclairé du dedans : center au milieu, edge vers les bords. high : hauteur d'une lentille
+    de fanal (S descend du haut), coupée en gradins sombres."""
     def paint(t):
-        d = np.clip(np.abs(t.N[:, 1]) * along + 0.25 * L.fbm(t.P, 60, 2, 3), 0, 1)
-        return L.mix(center, edge, d), np.zeros(len(t), F)
+        n = L.pmap(lambda q: L.fbm(q, 70, 2, 3), t.P)
+        if high:
+            u = np.clip(t.S / high, 0, 1)
+            d = np.abs(u - 0.52) * 1.9
+            d = d ** 1.6 + 0.55 * np.exp(-(((u * ribs) % 1 - 0.5) / 0.17) ** 2) + 0.20 * n
+        else:
+            d = np.abs(t.N[:, 1]) + 0.25 * n
+        return L.mix(center, edge, np.clip(d, 0, 1)), np.zeros(len(t), F)
     return paint
 
 
@@ -118,11 +125,11 @@ def flotteur(bag, at, r=0.045, verre='lueur_flotteur', corde='corde_filet', wire
     K.ball(bag, verre, c, r, u, 7, sides)
     s = L.unit(np.cross(u, (0.31, 0.2, 0.93)))
     w = np.cross(u, s)
-    a = np.arange(14) / 14 * math.tau
+    a = np.arange(12) / 12 * math.tau
     for k in range(3):
         d = s * math.cos(k / 3 * math.pi) + w * math.sin(k / 3 * math.pi)
-        K.closed_tube(bag, corde, [c + (u * math.cos(q) + d * math.sin(q)) * r * 1.03 for q in a], wire, 4, np.cross(u, d))
-    K.closed_tube(bag, corde, [c + (s * math.cos(q) + w * math.sin(q)) * r * 1.03 for q in a], wire, 4, u)
+        K.closed_tube(bag, corde, [c + (u * math.cos(q) + d * math.sin(q)) * r * 1.03 for q in a], wire, 3, np.cross(u, d))
+    K.closed_tube(bag, corde, [c + (s * math.cos(q) + w * math.sin(q)) * r * 1.03 for q in a], wire, 3, u)
     K.ball(bag, corde, c + u * r * 1.06, wire * 2.4, rows=4, sides=6)
     return c + u * r * 1.12
 

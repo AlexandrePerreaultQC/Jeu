@@ -5,7 +5,7 @@ extends SceneTree
 ## Arguments : --type=resident|goblin --kind=castle_guard --modele=/dossier --out=/prefixe
 ##   --vues=face,dos,cote,pres,marche,coup --bouclier=0..3 --arme=clé de rules.gd
 ##   --tete=y (hauteur du gros plan) --rayon=0.30 --nuit (le soir, pour les lumières)
-##   --decor=piliers|troncs|rochers|stalagmites (silhouettes derrière lui, pour la nuit)
+##   --decor=piliers|troncs|rochers|stalagmites|epave (silhouettes derrière lui, pour la nuit)
 ##   --marge=1.1 (de l'air autour) --entier (l'arme aussi dans le cadre du coup et de la marche) --lampe=x,y,z,portée,force,r,v,b;… (lumières portées, repère du modèle) --taille=900
 
 const FOV := 26.0
@@ -21,6 +21,7 @@ const DECORS := {
 	"troncs": {"low": 0.30, "high": 0.16, "tall": 9.0, "sides": 9, "count": 22, "lean": 0.05},
 	"rochers": {"low": 1.30, "high": 0.35, "tall": 3.4, "sides": 6, "count": 13, "lean": 0.16},
 	"stalagmites": {"low": 0.62, "high": 0.04, "tall": 2.7, "sides": 7, "count": 24, "lean": 0.07},
+	"epave": {"ribs": 9, "first": 2.3, "gap": 0.85, "wide": 2.3, "tall": 2.3, "thick": 0.095, "mast": 0.13, "turn": 0.38, "lean": 0.10, "strakes": [3, 5, 7]},
 }
 
 var _args := {}
@@ -123,6 +124,9 @@ func _backdrop(where: Node, shape: Dictionary) -> void:
 	var stone := StandardMaterial3D.new()
 	stone.albedo_color = Color(0.20, 0.21, 0.24)
 	stone.roughness = 1.0
+	if shape.has("ribs"):
+		_wreck(where, shape, stone, rng)
+		return
 	for k: int in shape.count:
 		var form := CylinderMesh.new()
 		var scale := rng.randf_range(0.75, 1.25)
@@ -139,6 +143,44 @@ func _backdrop(where: Node, shape: Dictionary) -> void:
 		node.position = Vector3(sin(turn) * far * 1.25, form.height * 0.48, cos(turn) * far)
 		node.rotation = Vector3(rng.randf_range(-1, 1) * shape.lean, rng.randf() * TAU, rng.randf_range(-1, 1) * shape.lean)
 		where.add_child(node)
+
+
+## Carcasse de navire échouée : membrures en U plus ou moins cassées, quelques bordés, mât penché et sa vergue.
+func _wreck(where: Node, shape: Dictionary, wood: Material, rng: RandomNumberGenerator) -> void:
+	var hull := Node3D.new()
+	hull.rotation = Vector3(0.0, shape.turn, shape.lean)
+	where.add_child(hull)
+	for side: float in [-1.0, 1.0]:
+		var before: Array[Vector3] = []
+		for k: int in shape.ribs:
+			var far: float = shape.first + k * shape.gap
+			var stop := rng.randf_range(0.62, 1.0)
+			var rib: Array[Vector3] = []
+			for i in 11:
+				var turn := i / 10.0 * 1.8 * stop
+				rib.append(Vector3(side * (0.15 + shape.wide * sin(turn)), shape.tall * (1.0 - cos(turn)) - 0.3, far))
+				if i > 0:
+					_beam(hull, rib[i - 1], rib[i], lerpf(shape.thick, shape.thick * 0.55, i / 10.0), wood)
+			for i: int in shape.strakes:
+				if not before.is_empty() and rng.randf() < 0.72:
+					_beam(hull, before[i], rib[i], shape.thick * 0.6, wood)
+			before = rib
+	_beam(hull, Vector3(-0.4, -0.3, 6.0), Vector3(-3.4, 6.2, 7.0), shape.mast, wood)
+	_beam(hull, Vector3(-3.9, 3.1, 6.4), Vector3(-0.4, 4.9, 6.6), shape.mast * 0.55, wood)
+
+
+func _beam(where: Node, from: Vector3, to: Vector3, radius: float, wood: Material) -> void:
+	var form := CylinderMesh.new()
+	form.bottom_radius = radius
+	form.top_radius = radius * 0.94
+	form.height = from.distance_to(to) * 1.06
+	form.radial_segments = 7
+	form.rings = 1
+	form.material = wood
+	var node := MeshInstance3D.new()
+	node.mesh = form
+	node.transform = Transform3D(Basis(Quaternion(Vector3.UP, (to - from).normalized())), (from + to) * 0.5)
+	where.add_child(node)
 
 
 func _settle(actor: Node3D, info: Dictionary, swap: Dictionary, frames: int) -> void:

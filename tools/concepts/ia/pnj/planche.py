@@ -57,6 +57,20 @@ FICHES = {
              bouclier=1, tete=1.62, rayon=0.44, lampes='0.42,1.66,-0.34,2.6,1.5,1.0,0.66,0.28;-0.42,1.66,-0.34,2.6,1.5,1.0,0.66,0.28;0.44,0.72,-0.38,1.1,0.5,0.35,1.0,0.45'),
         dict(titre='Maître Nœud', mots="Le bourreau du château a changé de camp : il porte sa potence sur le dos, une lanterne au bout de la corde, et son billot sert de bouclier.",
              bouclier=1, tete=1.62, rayon=0.44, lampes='-0.36,1.68,-0.22,3.4,2.6,1.0,0.62,0.26;-0.10,1.30,-1.15,2.6,1.1,1.0,0.68,0.36'))),
+    16: dict(nom='Naufrageur', type='resident', kind='bandit', arme='dagger', decor='epave', instant=2, choix=(
+        dict(titre="L'allumeur de faux feux", mots="Il trompe les navires avec un feu rouge et un feu vert accrochés à ses épaules : chapeau goudronné, ciré, amarres et crochet au poing.",
+             tete=1.60, rayon=0.42, lampes='-0.32,1.62,-0.30,2.4,2.0,1.0,0.16,0.10;0.32,1.62,-0.30,2.4,2.0,0.16,1.0,0.34;0,1.30,-1.3,2.4,0.5,1.0,0.86,0.70'),
+        dict(titre='Le plongeur de cloche', mots="Casque taillé dans un vieux chaudron, hublot ouvert, outres d'air dans le dos ; une méduse luit dans sa lanterne et du plomb leste sa jupe.",
+             tete=1.62, rayon=0.42, lampes='0,1.12,-0.55,2.0,1.5,0.20,0.95,0.90;0.02,1.62,-0.62,1.1,0.7,0.40,0.95,0.90;0.42,1.60,-0.10,1.2,0.8,0.15,1.0,0.75;-1.1,1.9,-0.9,2.6,1.3,1.0,0.62,0.30'),
+        dict(titre='La chasseuse de requins', mots="Elle porte la peau de sa prise, gueule ouverte en capuche, ailerons aux épaules ; harpons dans le dos et braise dans un coquillage.",
+             tete=1.66, rayon=0.44, lampes='0.40,0.86,-0.55,2.8,2.2,1.0,0.52,0.18;0,1.62,-1.0,1.8,0.9,1.0,0.66,0.40'))),
+    17: dict(nom='Maître naufrageur', type='resident', kind='bandit_chief', arme='sword', decor='epave', instant=2, choix=(
+        dict(titre='La Veuve des récifs', mots="Elle attend ses noyés en robe d'épouse : couronne de corail, voile en filet de perles, nom du navire à la ceinture, sabre pris dans le corail.",
+             tete=1.62, rayon=0.46, lampes='0.42,1.50,-0.40,2.4,1.7,0.24,1.0,0.80;-0.42,1.50,-0.40,2.4,1.7,0.24,1.0,0.80;0,1.20,-0.8,2.0,0.9,0.35,1.0,0.85'),
+        dict(titre='Le capitaine Baudroie', mots="Une armure de plongée forgée en poisson des abysses : son visage au fond de la gueule, une lampe qui pend devant, des poissons dans le ventre.",
+             tete=1.70, rayon=0.50, lampes='0,1.86,-0.62,3.0,2.6,0.30,0.72,1.0;0,1.17,-0.60,1.8,1.2,0.25,0.75,1.0'),
+        dict(titre='Le vieux baleinier', mots="Il a tué la baleine et porte ses os : mâchoire dressée derrière lui, côtes pour cuirasse, dents pour couronne, et le feu Saint-Elme au bout.",
+             tete=1.62, rayon=0.46, lampes='0,2.10,-0.35,3.2,2.2,0.52,0.42,1.0;-0.45,1.55,-0.60,2.0,1.1,0.55,0.50,1.0;0.45,1.55,-0.60,2.0,1.1,0.55,0.50,1.0'))),
 }
 
 
