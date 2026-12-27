@@ -38,7 +38,7 @@ CHOIX = {
     '32.1': ('La grande rousse', "Chauve-souris à tête de renard, fourrure rousse et vraies ailes de peau, aux doigts qui plient."),
     '32.2': ('Le vampire des cryptes', "Blême et ridé, longs crocs, voile de linceul aux pattes et collier de tombe dont les rubis luisent."),
     '32.3': ('La veilleuse des abîmes', "Le ciel de nuit est passé dans ses ailes : des constellations y luisent quand elle vole."),
-    '33.1': ('La loup des roches', "Une vraie araignée-loup : yeux qui brillent, un œil crevé, lichens sur le dos et vieilles flèches."),
+    '33.1': ("L'araignée-loup des roches", "Elle chasse sans toile : yeux qui brillent, un œil crevé, lichens sur le dos et vieilles flèches."),
     '33.2': ('La tisseuse de verre', "Carapace de verre ajourée comme une lanterne ; la lumière sort de son ventre et de ses pattes."),
     '33.3': ('La collectionneuse', "Elle porte le trésor de ses victimes et balance leur lanterne devant elle, comme un leurre."),
     '34.1': ('La mère aux œufs', "Ses petits grandissent dans des œufs d'ambre qui luisent ; les premiers éclos courent sur son dos."),
@@ -53,4 +53,7 @@ CHOIX = {
     '37.1': ('Le coursier du jarl', "Pur-sang doré : crinière nattée en losanges à anneaux d'or, drap au sapin et fanion qui claque."),
     '37.2': ("Le coursier d'orage", "Des éclairs luisent sous sa robe et le vent soulève ses crins ; galets à runes au poitrail."),
     '37.3': ('Le coureur des cimes', "Cheval primitif à jambes zébrées, sans aucun métal : peau de renne, os gravé, plumes et raquettes."),
+    '38.1': ('Le destrier de braise', "Un feu couve sous ses lames de fer noir : foyer grillagé au poitrail, corne au front, fers rougis."),
+    '38.2': ('Le destrier du nord gelé', "Lamelles de bronze, col de loup fermé par une pierre de lune, crête de glace et longs crins nattés."),
+    '38.3': ('Le destrier de parade', "Caparaçon matelassé semé de sapins d'or, acier cannelé bordé d'or, cimier de plumes et grelots."),
 }

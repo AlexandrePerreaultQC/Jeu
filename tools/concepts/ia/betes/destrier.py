@@ -178,8 +178,11 @@ def braisier(b, q, dressed, hd, p, cut):
         K.spike(hard, 'metal_forge', at, (n[0], 1.0, .55), .0110, .100 if j == 6 else .078, 6)
     # foyer du poitrail
     n = L.unit(np.array([0, .10, -1.0]))
-    c = f_poi[1].at(2, 10)[0] + n * .004
-    R.tourne(hard, 'metal_forge', c, n, [(-.030, .104), (.016, .104), (.024, .096), (.022, .084), (.004, .078)], 24)
+    c = f_poi[1].at(2, 10)[0]
+    near = np.concatenate([f.P.reshape(-1, 3) for f in f_poi])
+    near = near[np.linalg.norm((near - c)[:, :2], axis=1) < .105]
+    c = c + n * max(float(((near - c) @ n).max()) - .006, .004)                                     # tout le cercle passe devant les lames
+    R.tourne(hard, 'metal_forge', c, n, [(-.075, .104), (.016, .104), (.024, .096), (.022, .084), (.004, .078)], 24)
     R.tourne(glow, 'lueur_foyer', c - n * .008, n, [(0, .084), (.012, .062), (.022, .030), (.024, 0)], 16)
     x_, v = np.array([1.0, 0, 0]), L.unit(np.cross(n, (1, 0, 0)))
     v = v if v[1] > 0 else -v
@@ -290,6 +293,7 @@ def nord(b, q, dressed, hd, p, cut):
         b.swatches[name] = T.Swatch(B.lamelles(BRONZE_BAS, BRONZE, LACET, wide, tall, 2, frost), wide * 8, .088, 2.1, wrap=True, lie='across', v0=-.004, over=.08)
     b.swatches['metal_mailles'] = T.Swatch(B.mailles((17, 18, 20), (74, 76, 80)), .0145 * 18, .160, 1.7, wrap=True, lie='across', v0=-.004, over=.08)
     paint = {'metal_arcon': bronze(9, .5), 'metal_chanfron': bronze(11, .30, hd), 'loup_selle': fourrure, 'loup_col': fourrure}
+    b.shadows.update(loup_col=(.34, .35, .37), loup_selle=(.70, .72, .74))                        # l'ombre des mèches ne noircit pas la peau
     # lamelles : des rangées, du poitrail à la queue
     plates, soft, hard, ice = L.Kitbag(), L.Kitbag(), L.Kitbag(), L.Kitbag()
     root = q(0, 1.375, .905)
@@ -338,15 +342,15 @@ def nord(b, q, dressed, hd, p, cut):
     back = [.004, .022, .052, .090, .128, .160]
     ruff = B.colle(over, o, ax, back, [.0, .026, .044, .046, .032, .004])
     c = ruff.cast(o - ax * .095 - up * .8, up)
-    n = ruff.normal(c, .03)[0].astype(float)
-    c = c + n * .014
-    B.col(fur, 'loup_col', 'loup', ruff, o, ax, up, back, (c, .085))
+    n = L.unit(ruff.normal(c, .03)[0].astype(float) * .35 + np.array([0, .02, -.80]))
+    c = c + n * .026
+    B.col(fur, 'loup_col', 'loup', ruff, o, ax, up, back, (c + (0, .035, 0), .110))
     b.bag('corps', fur, paint, 60, False)
     # selle
     seat, _ = H.selle(b, q, trunk, 'cuir_siege', H.cuir((38, 24, 20), (74, 45, 36)), tris=1100, pommel=1.45, cantle=1.55, lift=.022)
     B.arcons(plates, 'metal_arcon', q, seat, trunk, 1.45, 1.55, .022)
     H.etriers(b, q, hard, 'cuir_bride', 'metal_bronze', over, size=1.05)
-    R.tourne(hard, 'metal_bronze', c, n, [(-.030, .070), (.006, .070), (.010, .063), (.006, .054), (.008, .036), (.014, .030)], 22)
+    R.tourne(hard, 'metal_bronze', c, n, [(-.050, .070), (.006, .070), (.010, .063), (.006, .054), (.008, .036), (.014, .030)], 22)
     for a in np.arange(8) * math.tau / 8:
         K.dome(hard, 'metal_bronze', c + n * .007 + np.array([math.cos(a), math.sin(a), 0]) * .046, n, .0062, .7, 6, 1)
     pierre(hard, c + n * .010, n, .027)
@@ -496,7 +500,7 @@ def parade(b, q, dressed, hd, p, cut):
     b.swatches['gland'] = T.Swatch(lambda u, v: L.mix(IVOIRE * .55, IVOIRE * 1.10, .5 + .5 * np.sin(u * 60 + 1.5 * np.sin(v * 5))), .07, .08, 1.1, unit=True)
     # caparaçon : un pan de chaque côté, languettes au bas
     count = 9
-    u0, u1 = -corps.bout, corps.bout - .062
+    u0, u1 = -corps.bout - .010, corps.bout - .062                                                 # les deux pans se croisent au milieu du poitrail
     u = np.linspace(u0, u1, count * 4 + 1)
     tongue = (u1 - u0) / count
     z = np.clip(u, -corps.half, corps.half) / q.Z + np.sign(u) * np.maximum(np.abs(u) - corps.half, 0) * .5
@@ -537,6 +541,7 @@ def parade(b, q, dressed, hd, p, cut):
         return c * (1 + .06 * w + .08 * L.fbm(t.P, 10, 3, 9))[:, None], .0036 * puff * plain + .0003 * w
     paint = {'soie_caparacon': caparacon, 'soie_doublure': lambda t: (IVOIRE * .55 * (1 + .12 * L.fbm(t.P, 14, 3, 2))[:, None], np.zeros(len(t), F)),
              'metal_poitrail': acier(3, .044), 'metal_croupe': acier(5, .044), 'metal_encolure': acier(7, .040, .0090, True), 'metal_chanfron': acier(8, 0, .0085, True), 'metal_arcon': acier(6)}
+    b.shadows.update({n: (.58, .57, .55) for n in ('metal_poitrail', 'metal_croupe', 'metal_encolure')})  # l'acier renvoie la lumière jusque sous la lame voisine
     cloth, plates, hard, pans = L.Kitbag(), L.Kitbag(), L.Kitbag(), []
     for side in (1, -1):
         f = B.housse(cloth, 'soie_caparacon', large, corps, u, top, hem, corps.bas(1.02), side, 13, 4, .030, (.010, 27.4), 'soie_doublure', (False, False, False, True), lift=.007)
@@ -603,7 +608,7 @@ def parade(b, q, dressed, hd, p, cut):
     root = q(0, 1.375, .905) + np.array([0, -.10 - .90 * .22, .10 * 1.12])
     L.tube(bag, 'metal_or', [root + (0, h, 0) for h in (.030, .018, -.010, -.022)], np.array([.034, .040, .040, .034]), 12)
     b.swatches['soie_ruban'] = T.Swatch(Y.soie((28, 47, 38), (118, 93, 50)), .22, .030, 1.2, wrap=True, lie='across', v0=-.015, over=.08)
-    Y.noeud(bag, 'soie_ruban', root + (0, .004, .040), (0, 0, 1), (0, 1, 0), .062, .24, 4)
+    Y.noeud(bag, 'soie_ruban', root + (0, .004, .090), (0, 0, 1), (0, 1, 0), .078, .26, 4)
     b.bag('corps', bag, angle=50)
     B.jambiere(b, dressed, 'avant_bas', 'metal_jambe', acier(12, 0, .0075), .190, b.joint('avant_bas')[1] + .052, 1.30, 8, 9, .012)
     C.fanons(b, q, dressed, 'criniere', .09, .150, 15, .018)
@@ -613,7 +618,7 @@ MODELS = {
     '38.1': dict(colors=CHARBON, mane=SUIE, after=braisier, bulk=1.02, neck=1.10, arch=1.20, chest=1.06, muscle=1.08, eye=((168, 92, 30), (112, 32, 8)), eye_mat='lueur_oeil', eye_dim=.80, ear=.95, ear_in=(30, 24, 24), ear_hair=(60, 52, 50),
                  rim=(8, 7, 7), nose=(28, 24, 25), hoof_dark=(18, 16, 17), hoof_light=(54, 48, 46), tris=dict(corps=3600, tete=5000)),
     '38.2': dict(colors=NEIGE, mane=BLANCHE, after=nord, bulk=1.02, neck=1.10, arch=1.18, chest=1.06, muscle=1.02, hair=1.25, puff=.022, eye=((104, 124, 138), (44, 62, 78)), ear=.98, ear_in=(92, 74, 70), ear_hair=(128, 124, 116),
-                 rim=(30, 26, 26), nose=(64, 54, 54), nose_pink=(122, 92, 86), hoof_dark=(48, 44, 42), hoof_light=(108, 100, 90), tris=dict(corps=3000, tete=5200)),
+                 rim=(30, 26, 26), nose=(64, 54, 54), nose_pink=(122, 92, 86), hoof_dark=(48, 44, 42), hoof_light=(108, 100, 90), tris=dict(corps=2400, tete=5200)),
     '38.3': dict(colors=BAI, mane=NOIRE, after=parade, bulk=1.0, neck=1.08, arch=1.24, chest=1.04, muscle=1.06, eye=((84, 48, 24), (36, 21, 13)), ear=.96, tris=dict(corps=3600, tete=5000)),
 }
 

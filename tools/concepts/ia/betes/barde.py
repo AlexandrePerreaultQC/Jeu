@@ -415,9 +415,10 @@ def colle(field, o, ax, back, high):
     return gonfler(field, lambda P: np.interp((np.asarray(o) - P) @ ax, back, high, 0, 0).astype(F))
 
 
-def col(bag, mat, meche, field, o, ax, up, back, spare=None, n=46, rows=((.03, .075, .55), (.24, .095, .10), (.46, .100, -.30), (.70, .105, -.60), (.93, .110, -.85)), wide=.024, seed=3, kinds=((1, 2), (0, 1, 2), (0, 1, 1, 2), (0, 1), (0, 1))):
+def col(bag, mat, meche, field, o, ax, up, back, spare=None, n=46, rows=((.02, .070, .35, 2.2), (.13, .095, .25, 1.9), (.28, .110, .0, 1.6), (.46, .115, -.30, 1.5), (.70, .120, -.60, 1.4), (.93, .125, -.85, 1.4)), wide=.022, seed=3,
+        kinds=((1, 2), (0, 1, 2), (0, 1, 2), (0, 1, 1, 2), (0, 1), (0, 1))):
     """Col de fourrure posé sur le bourrelet de colle() : la peau, puis des rangs de mèches (part de la
-    largeur, longueur, penchant vers l'avant). spare = (centre, rayon) reste dégagé pour un fermoir."""
+    largeur, longueur, penchant vers l'avant, serré). spare = (centre, rayon) reste dégagé pour un fermoir."""
     turn = lambda k, h: R.tour([field], o - ax * k, ax, up, n, h, .7, 3)
     G = np.stack([turn(k, .002)[0] for k in back])
     s = np.concatenate([np.zeros((1, n)), np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=-1), 0)])
@@ -427,10 +428,10 @@ def col(bag, mat, meche, field, o, ax, up, back, spare=None, n=46, rows=((.03, .
     if (np.cross(G[1:, 1:] - G[1:, :-1], G[1:, 1:] - G[:-1, 1:]) * out[None, 1:]).sum() < 0:         # l'endroit regarde dehors
         G, edge = G[::-1], edge[::-1]
     bag.grid(mat, G, np.concatenate([edge, edge[:, :1]], 1), v, closed=True, grads=np.full(G.shape[0] * n, .05))
-    for r_, (t, ln, lean) in enumerate(rows):
-        P, d = R.tour([field], o - ax * (back[0] + (back[-1] - back[0]) * t), ax, up, int(n * 1.35), -.004, .7, 3)
+    for r_, (t, ln, lean, tight) in enumerate(rows):
+        P, d = R.tour([field], o - ax * (back[0] + (back[-1] - back[0]) * t), ax, up, int(n * tight), -.004, .7, 3)
         keep = np.ones(len(P), bool) if spare is None else np.linalg.norm(P - spare[0], axis=1) > spare[1]
-        C.pendre(bag, meche, field, P[keep], ln, wide, L.unit(d * .9 + ax * lean)[keep], .012, 3, .3, .9, seed + r_, r_ in (0, len(rows) - 1), .34, .45, kinds[r_], fall=L.unit(ax * (lean * .9) + np.array([0, -.55, 0])))
+        C.pendre(bag, meche, field, P[keep], ln, wide, L.unit(d * .9 + ax * lean)[keep], .012, 3, .3, .9, seed + r_, r_ == len(rows) - 1, .17, .45, kinds[r_], fall=L.unit(ax * (lean * .9) + np.array([0, -.55, 0])))
 
 
 def housse(bag, mat, field, corps, u, top, hem, drop, side, rows=7, hang=4, away=.030, wave=(.012, 27.0), lining=None, skirts=(True, False, True, True), **how):

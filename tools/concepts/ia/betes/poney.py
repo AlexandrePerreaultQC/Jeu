@@ -557,10 +557,12 @@ def noeud(bag, mat, at, normal, up, size, long=.10, seed=1):
     v = L.unit(v - n * (v @ n))
     u = np.cross(v, n)
     at = np.asarray(at, float)
-    for s_ in (1, -1):
-        a = np.linspace(0, math.tau, 10)
-        loop = np.array([at + (u * s_ * (1 - math.cos(x)) * .55 + v * math.sin(x) * .32 + n * .30 * math.sin(x / 2)) * size for x in a])
-        H.laniere(bag, mat, loop, v, size * .40, .003)
+    t = np.linspace(0, 1, 7)
+    half = np.interp(t, [0, .25, .65, .90, 1], [.10, .30, .42, .34, .16]) * size
+    for s_ in (1, -1):                                                                              # chaque boucle, bombée, montre sa face
+        mid = at + (u * s_ * t[:, None] * 1.10 + v * (.14 * np.sin(math.pi * t))[:, None]) * size + n * .003
+        rows = [mid + v * (half * w)[:, None] + n * (np.sin(math.pi * t ** .8) * size * h)[:, None] for w, h in ((-1, .20), (0, .34), (1, .20), (1, .10), (0, .02), (-1, .10))]
+        bag.grid(mat, np.stack(rows, 1), t * size * 1.2, np.array([-1, 0, 1, 1, 0, -1, -1]) * .0135, closed=True)
         ruban(bag, mat, at + n * .004, L.unit(u * s_ * .45 - v), n, long, size * .40, seed + s_, .08)
     K.ball(bag, mat, at + n * size * .10, size * .17, n, 4, 7)
 
