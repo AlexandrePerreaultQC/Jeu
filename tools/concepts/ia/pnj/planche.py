@@ -50,13 +50,13 @@ FICHES = {
              tete=1.62, rayon=0.40, lampes='-0.36,0.86,-0.50,1.7,1.7,0.35,1.0,0.45;-0.9,1.7,-1.3,3.6,0.7,0.62,0.80,1.0'),
         dict(titre="L'échappé du gibet", mots="La corde encore au cou, un morceau de carcan sur la nuque, le V des voleurs au front ; il a gardé le fer rouge qui l'a marqué.",
              tete=1.60, rayon=0.38, lampes='0.42,0.72,-0.55,2.8,2.2,1.0,0.46,0.14;' + TORCHE))),
-    15: dict(nom='Chef de bandits', type='resident', kind='bandit_chief', arme='sword', decor='troncs', choix=(
+    15: dict(nom='Chef de bandits', type='resident', kind='bandit_chief', arme='sword', decor='troncs', instant=2, choix=(
         dict(titre='Dame Ronce', mots="Elle règne sur la forêt : auréole de ronces aux roses de braise, visage peint au jus de mûre, bouclier d'osier et de ronces, épée épineuse.",
-             bouclier=1, tete=1.62, rayon=0.44, lampes='0,1.92,-0.40,2.6,1.7,1.0,0.36,0.10;-0.30,1.10,-0.75,2.2,1.4,1.0,0.36,0.10'),
+             bouclier=1, tete=1.62, rayon=0.44, lampes='0,1.92,-0.40,2.6,1.4,1.0,0.48,0.20;-0.30,1.10,-0.75,2.2,1.2,1.0,0.46,0.18'),
         dict(titre='Le baron Suaire', mots="Il règne sur le cimetière : masque de crâne, couronne en grille de tombe, cierges allumés aux épaules, couvercle de cercueil pour bouclier.",
-             bouclier=1, tete=1.62, rayon=0.44, lampes='0.42,1.66,-0.34,2.6,1.5,1.0,0.66,0.28;-0.42,1.66,-0.34,2.6,1.5,1.0,0.66,0.28;0.42,0.75,-0.35,1.2,0.8,0.35,1.0,0.45'),
+             bouclier=1, tete=1.62, rayon=0.44, lampes='0.42,1.66,-0.34,2.6,1.5,1.0,0.66,0.28;-0.42,1.66,-0.34,2.6,1.5,1.0,0.66,0.28;0.44,0.72,-0.38,1.1,0.5,0.35,1.0,0.45'),
         dict(titre='Maître Nœud', mots="Le bourreau du château a changé de camp : il porte sa potence sur le dos, une lanterne au bout de la corde, et son billot sert de bouclier.",
-             bouclier=1, tete=1.62, rayon=0.44, lampes='-0.36,1.68,-0.22,3.4,2.6,1.0,0.62,0.26'))),
+             bouclier=1, tete=1.62, rayon=0.44, lampes='-0.36,1.68,-0.22,3.4,2.6,1.0,0.62,0.26;-0.10,1.30,-1.15,2.6,1.1,1.0,0.68,0.36'))),
 }
 
 

@@ -1066,6 +1066,7 @@ def trois():
     # Bras : manches retroussées, corde lovée sur l'épaule
     arm = B.manche(p, gros=1.14, ampleur=0.012, amp=0.008, mat='drap_manche', room=0.05, tris=760)
     b = L.Kitbag()
+    H.epauliere(b, 'cuir_epaule', (0.004, 0.004, 0.0), (0.127, 0.117, 0.131), (0.80, 0.60, 0.0), (1.22, 1.22), 6, 13, 0.005, 0.0)   # le fond de cuir où la corde est cousue
     e, d = epaule_corde(b, 'corde_gibet', (0.004, 0.004, 0.0), (0.134, 0.124, 0.138))
     K.rope(b, 'corde_gibet', [e - d * 0.010, e + d * 0.020 + (0.004, -0.014, 0), e + d * 0.026 + (0.006, -0.060, 0.004)], 0.0112, 8, sides=5)
     for k in range(6):
@@ -1144,7 +1145,7 @@ def trois():
             a = (j - 4) / 4 * 1.75
             out = np.array([math.sin(a), 0.0, -math.cos(a)])
             tail = np.array([0.012 * math.sin(a) + rnd.uniform(-0.006, 0.006), -0.052 * rnd.uniform(0.25, 1.0), -0.004])
-            lines.append(np.array([P[i] + out * thick[i] * (1.02 if i < 3 else 0.72) + (tail if i == 4 else 0) + np.array([0.005 * math.sin(i * 2.1 + j * 1.7), 0, 0]) for i in range(5)]))
+            lines.append(np.array([P[i] + out * thick[i] * (0.45, 0.98, 1.02, 0.72, 0.72)[i] + ((0, 0.010, 0) if i == 0 else tail if i == 4 else (0, 0, 0)) + np.array([0.005 * math.sin(i * 2.1 + j * 1.7), 0, 0]) for i in range(5)]))   # la racine est cachée dans la barbe
             up.append(out)
             wide.append(rnd.uniform(0.024, 0.031))
         q = P[3]
@@ -1179,7 +1180,7 @@ def trois():
     def mi_parti(t):
         """Casaque de bourreau : une moitié rouge, une moitié noire, la couture au milieu."""
         red, hr = ROUGE(t)
-        dark, hd = E.drap(t, (19, 18, 22), (58, 55, 60), 5, dirt=0.5, worn=0.5, mud=(0.68, 0.50))
+        dark, hd = E.drap(t, (15, 13, 14), (47, 42, 42), 5, dirt=0.5, worn=0.5, mud=(0.68, 0.50))
         x = t.P[:, 0] + 0.0014 * np.sin(t.P[:, 1] * 160)
         on = L.step(-0.0012, 0.0012, x)
         seam = L.step(0.0030, 0.0008, np.abs(x))
@@ -1208,8 +1209,8 @@ def trois():
             metal_fers=iron, metal_roue=acier(0.25, 0.9, 4, light=(140, 140, 146)), metal_laiton=lambda t: E.laiton(t, (66, 46, 24), (182, 138, 72), seed=4, verdigris=0.3), metal_lanterne=acier(0.45, 0.7, 8, dark=(16, 16, 18), light=(74, 74, 80)),
             bois_poteau=lambda t: M.timber(t, (52, 41, 33), (108, 88, 68), 5, axis=1, rings=80.0, crack=0.9), bois_traverse=lambda t: M.timber(t, (52, 41, 33), (108, 88, 68), 7, axis=0, rings=80.0, crack=0.9), bois_lien=lambda t: M.bark(t, (46, 35, 27), (100, 78, 58), (24, 18, 14), 7, 60.0, 5.0, 0.4), bois_ecriteau=ecriteau,
             papier_noeud=papier(encre_cagoule, '1000 ÉCUS', (0.106, 0.141), 3), papier_ronce=papier(encre_ronce, '900 ÉCUS', (0.104, 0.138), 5), papier_suaire=papier(encre_crane, '800 ÉCUS', (0.104, 0.138), 8),
-            drap_manche=lambda t: E.drap(t, (19, 18, 22), (60, 57, 62), 6, dirt=0.5, worn=0.5), drap_braies=lambda t: E.drap(t, (22, 20, 22), (62, 57, 58), 7, dirt=0.5, mud=(-0.30, -0.46)), chair_avant=V.main_nue('halee', 6, hairy=0.8, dirt=0.6, dirt_color=(56, 42, 32), tattoo=batons),
-            cuir_bracelet=E.cuir((24, 18, 16), (70, 51, 40), seed=7), cuir_lisere=E.cuir((20, 16, 14), (58, 43, 35), seed=5), cuir_gant=E.cuir((17, 15, 15), (56, 48, 45), seed=6), cuir_botte=B.cuir_botte((22, 18, 17), (64, 50, 41)), cuir_semelle=E.cuir((22, 18, 16), (52, 40, 32)),
+            drap_manche=lambda t: E.drap(t, (15, 13, 14), (47, 42, 42), 6, dirt=0.5, worn=0.5), drap_braies=lambda t: E.drap(t, (22, 20, 22), (62, 57, 58), 7, dirt=0.5, mud=(-0.30, -0.46)), chair_avant=V.main_nue('halee', 6, hairy=0.8, dirt=0.6, dirt_color=(56, 42, 32), tattoo=batons),
+            cuir_bracelet=E.cuir((24, 18, 16), (70, 51, 40), seed=7), cuir_epaule=E.cuir((22, 17, 15), (58, 43, 34), seed=9), cuir_lisere=E.cuir((20, 16, 14), (58, 43, 35), seed=5), cuir_gant=E.cuir((17, 15, 15), (56, 48, 45), seed=6), cuir_botte=B.cuir_botte((22, 18, 17), (64, 50, 41)), cuir_semelle=E.cuir((22, 18, 16), (52, 40, 32)),
             cuir_cagoule=E.cuir((13, 12, 13), (56, 50, 49), seed=8), fil_clair=E.uni((158, 138, 108)), poil_barbe=E.lisse(E.poil((12, 11, 12), (40, 37, 37), (92, 88, 86), seed=2)))
     p.tile(poil_meche=W.strands((12, 11, 12), (40, 37, 37), (98, 94, 92), 4, 30, wide=0.07, long=0.16), lueur_lampe=T.Swatch(M.lamp_tile((70, 30, 10), (206, 104, 28), (255, 196, 104), 6), 0.10, 0.20, 1.1, unit=True, shade=1.0))
     for k in ('torse_papier_noeud', 'bassin_papier_ronce', 'bassin_papier_suaire'):
