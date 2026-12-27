@@ -17,7 +17,7 @@ def c3(*v):
 
 # --- Métaux ------------------------------------------------------------------------
 
-def acier(t, dark=(52, 56, 64), light=(188, 194, 202), polish=0.75, rust=0.12, seed=0, dents=0.6, scratch=0.5, tint=None, grime=(34, 30, 30), rust_color=(120, 66, 38), edge=1.0, soot=0.0, rim=True):
+def acier(t, dark=(30, 31, 36), light=(136, 139, 148), polish=0.75, rust=0.12, seed=0, dents=0.6, scratch=0.5, tint=None, grime=(34, 30, 30), rust_color=(120, 66, 38), edge=1.0, soot=0.0, rim=True):
     """Tôle d'acier polie : reflets peints (sol sombre, horizon clair, ciel), bosses, rayures,
     arêtes brillantes, crasse et rouille dans les creux. soot : noirci au feu."""
     P = t.P
@@ -25,10 +25,15 @@ def acier(t, dark=(52, 56, 64), light=(188, 194, 202), polish=0.75, rust=0.12, s
     b = L.pmap(lambda p: L.fbm(p, 24, 3, seed + 2), P)
     d1, _, _ = L.pmap(lambda p: L.cells(p, 34, seed + 3), P)
     dent = L.step(0.60, 0.05, d1) * dents
-    tilt = t.N[:, 1] + 0.16 * a + 0.10 * b * dents - 0.10 * dent
-    mirror = np.interp(tilt, [-1.0, -0.40, -0.12, 0.02, 0.16, 0.34, 0.62, 1.0], [0.34, 0.12, 0.20, 0.52, 0.92, 0.60, 0.50, 0.86]).astype(F)
-    v = 0.46 + (mirror - 0.46) * polish + 0.10 * b
-    c = L.mix(dark, light, np.clip(v, 0, 1))
+    tilt = t.N[:, 1] + 0.13 * a + 0.08 * b * dents - 0.10 * dent
+    mirror = np.interp(tilt, [-1.0, -0.40, -0.12, 0.02, 0.16, 0.34, 0.62, 1.0], [0.42, 0.10, 0.12, 0.30, 0.66, 0.42, 0.40, 0.80]).astype(F)
+    # deux reflets francs : le soleil devant à gauche, un liseré de ciel derrière à droite
+    wob = t.N + 0.10 * np.stack([b, a, -b], 1)
+    s1 = np.clip(wob @ L.unit(np.array([-0.52, 0.42, -0.74], F)), 0, 1) ** 11
+    s2 = np.clip(wob @ L.unit(np.array([0.90, 0.10, -0.12], F)), 0, 1) ** 9
+    v = 0.26 + (mirror - 0.36) * 0.62 * polish + 0.62 * s1 * polish + 0.34 * s2 * polish + 0.08 * b
+    c = L.mix(dark, light, np.clip(v, 0, 1.15))
+    c = c * L.mix((1, 1, 1), (1.12, 1.0, 0.86), L.step(0.05, -0.6, t.N[:, 1]) * 0.7)   # la terre s'y reflète
     if tint is not None:
         c = L.mix(c, np.asarray(tint, F) * (0.5 + 0.7 * v)[:, None], 0.35)
     g = L.pmap(lambda p: L.gnoise(p, seed + 4), np.stack([P[:, 0] * 60 + P[:, 1] * 420, P[:, 1] * 60 - P[:, 0] * 420, P[:, 2] * 110], 1).astype(F))
@@ -52,7 +57,7 @@ def acier(t, dark=(52, 56, 64), light=(188, 194, 202), polish=0.75, rust=0.12, s
 def tranche(t, c, h, bright, width=0.0034, groove=0.0092, dark=0.50, deep=0.0011):
     """Bord d'une plaque posée par habits.coque ou fut : arête usée claire, puis une gorge."""
     d = t.G - 1
-    on = (t.G > 0.9995).astype(F)
+    on = ((t.G > 0.9995) & (t.G < 1.9)).astype(F)
     c = L.mix(c, np.minimum(np.asarray(bright, F), 255), on * L.step(width, width * 0.25, d) * 0.72)
     if groove:
         g = np.exp(-(((d - groove) / 0.0016) ** 2)) * on * t.fine(0.0030)
@@ -111,7 +116,7 @@ def anneaux(u, v, r=0.0074, wire=0.0021):
     return best, lit, best < -0.9
 
 
-def maille(t, dark=(44, 46, 52), light=(168, 172, 180), size=0.0074, center=(0.0, 0.0), radius=0.19, rust=0.18, seed=0, uv=None):
+def maille(t, dark=(34, 35, 40), light=(140, 143, 151), size=0.0105, center=(0.0, 0.0), radius=0.19, rust=0.18, seed=0, uv=None):
     """Cotte de mailles rivée, un peu rouillée ; uv : autres coordonnées (autour, vers le bas)."""
     u, v = _plan(t, center, radius) if uv is None else uv
     wob = L.pmap(lambda p: L.fbm(p, 16, 2, seed + 1), t.P)
@@ -123,8 +128,9 @@ def maille(t, dark=(44, 46, 52), light=(168, 172, 180), size=0.0074, center=(0.0
     c = L.mix(c, c * c3(1.05, 0.70, 0.48), red * 0.75)
     c = L.mix(c, c3(17, 16, 18), hole.astype(F) * 0.90)
     flat = L.mix(np.asarray(dark, F), np.asarray(light, F), 0.34 * np.ones(len(t), F))   # de loin : gris moyen
-    near = t.fine(size * 0.50)
-    c = L.mix(flat * (0.9 + 0.3 * a)[:, None], c, near)
+    near = t.fine(size * 0.42)
+    row = 0.86 + 0.20 * np.sin(v / (size * 2.48) * math.tau) * t.fine(size * 2.0)
+    c = L.mix(flat * (row + 0.10 * a)[:, None], c, near)
     c = L.mix(c, c3(20, 18, 18), L.step(-14, -90, t.C2) * 0.45)
     c = L.mix(c, np.minimum(c * 1.28 + 8, 255), L.step(20, 90, t.C2) * 0.45)
     return c, (0.0016 * np.clip(h, 0, 1.4)) * near
@@ -280,3 +286,156 @@ def bois_tile(low, high, seed=0):
         b = L.gnoise(np.stack([np.cos(u * math.tau) * 20, np.sin(u * math.tau) * 20, v * 7.0], 1).astype(F), seed + 1)
         return L.mix(low, high, np.clip(0.5 + 0.5 * a + 0.35 * b, 0, 1)) * (0.92 + 0.12 * b)[:, None]
     return paint
+
+
+def uni(color, grain=0.10, seed=0):
+    """Couleur unie, un peu de grain (cils, liens, doublures)."""
+    color = np.asarray(color, F)
+
+    def paint(t):
+        n = L.pmap(lambda p: L.fbm(p, 60, 2, seed), t.P)
+        return color * (1 + grain * n)[:, None], np.zeros(len(t), F)
+    return paint
+
+
+def poil(low, mid, high, along=(0, -1, 0), freq=150.0, seed=0, gloss=0.30):
+    """Barbe, cheveux ou fourrure peints brin à brin dans le sens along."""
+    import poils
+    way = poils.lay(along)
+    return lambda t: poils.fur(t, way, low, mid, high, freq, seed, None, gloss)
+
+
+def pan_brode(low, high, thread, motif=None, seed=0, wide=0.014, inset=0.010, lining=(60, 44, 34), **more):
+    """Pan d'étoffe à galon et motif : motif(V, S) -> part de fil, en mètres (centre, vers le bas)."""
+    thread = np.asarray(thread, F)
+
+    def paint(t):
+        c, h = drap(t, low, high, seed, **more)
+        d = t.G - 1
+        face = ((t.G > 0.9995) & (t.G < 1.9)).astype(F)
+        band = L.step(wide / 2 + 0.0008, wide / 2 - 0.0008, np.abs(d - inset - wide / 2)) * face
+        tress = 0.80 + 0.26 * np.sin((t.S + t.V) * 900) * t.fine(0.006)
+        c = L.mix(c, thread * tress[:, None], band * 0.92)
+        h = h + 0.0010 * band
+        if motif is not None:
+            m = np.clip(motif(t.V, t.S), 0, 1) * face
+            satin = 0.86 + 0.20 * np.sin((t.S - t.V) * 1500) * t.fine(0.0040)
+            c = L.mix(c, thread * satin[:, None], m * 0.94)
+            h = h + 0.0009 * m
+        return L.mix(c, np.asarray(lining, F) * (0.9 + 0.1 * tress)[:, None], L.step(1.9, 2.1, t.G)), h
+    return paint
+
+
+def chene(t, low=(58, 38, 24), high=(142, 102, 64), pitch=0.066, seed=0, wet=0.3, across=0, stain=None):
+    """Planches de chêne, fil vertical : veines longues, flammes, gerces, joints sombres. across :
+    axe en travers des planches ; stain(points) : coulures de fer (0 à 1)."""
+    P = t.P
+    u = P[:, across]
+    k = np.floor(u / pitch + 0.5)
+    dx = u - k * pitch
+    r = np.sin(k * 12.9898 + seed * 3.1) * 43758.5
+    r = (r - np.floor(r)).astype(F)
+    y = P[:, 1] + r * 3
+    side = P[:, 2 if across == 0 else 0]
+    bend = L.pmap(lambda p: L.gnoise(p, seed + 1), np.stack([k * 7.3, y * 2.6, k * 0], 1).astype(F))
+    veins = np.sin((dx * (150 + 60 * r) + 3.2 * bend + 5.0 * np.cos(y * (3 + 3 * r)) * dx / pitch) * 2.0 + r * 6)
+    g1 = L.pmap(lambda p: L.gnoise(p, seed + 2), np.stack([u * 230, y * 5.0, side * 40], 1).astype(F))
+    g2 = L.pmap(lambda p: L.gnoise(p, seed + 3), np.stack([u * 620, y * 13.0, side * 90], 1).astype(F)) * t.fine(0.0028)
+    v = 0.44 + 0.14 * veins + 0.26 * g1 + 0.24 * g2 + 0.26 * (r - 0.5)
+    c = L.mix(low, high, np.clip(v, 0, 1))
+    gerce = L.step(0.52, 0.72, L.pmap(lambda p: L.gnoise(p, seed + 4), np.stack([u * 150, y * 2.4, side * 30], 1).astype(F))) * t.fine(0.0035)
+    c = c * (1 - 0.55 * gerce)[:, None]
+    d = pitch / 2 - np.abs(dx)
+    c = L.mix(c, np.minimum(c * 1.28 + 6, 255), np.exp(-(((d - 0.0055) / 0.0022) ** 2)) * 0.55)
+    joint = L.step(0.0034, 0.0012, d)
+    c = c * (1 - 0.78 * joint)[:, None]
+    n = L.pmap(lambda p: L.fbm(p, 5, 3, seed + 9), P)
+    c = L.mix(c, (48, 42, 36), L.step(0.08, 0.50, n) * wet)
+    if stain is not None:
+        c = L.mix(c, (40, 34, 34), np.clip(stain(P), 0, 1) * 0.55)
+    c = L.mix(c, np.minimum(np.asarray(high, F) * 1.28, 255), L.step(50, 300, t.C1) * 0.55)
+    return c, -0.0011 * joint - 0.0006 * gerce + 0.0002 * g2
+
+
+def braises(t, seed=0, hot=(255, 208, 110), mid=(250, 112, 30), cold=(96, 20, 10), size=60.0):
+    """Charbons ardents : grains sombres, fentes blanches de chaleur."""
+    d1, d2, k = L.pmap(lambda p: L.cells(p, size, seed), t.P)
+    e = L.step(0.02, 0.42, d2 - d1)
+    n = L.pmap(lambda p: L.fbm(p, 24, 3, seed + 2), t.P)
+    c = L.mix(hot, mid, np.clip(e * 1.4 + 0.3 * n, 0, 1))
+    return L.mix(c, cold, L.step(0.25, 0.95, e + 0.45 * n + 0.35 * (k - 0.5))), np.zeros(len(t), F)
+
+
+def flamme_tile(core=(255, 240, 180), mid=(255, 160, 48), tip=(214, 52, 16)):
+    """Langue de feu : claire au pied, orange, rouge à la pointe (v)."""
+    core, mid, tip = (np.asarray(k, F) for k in (core, mid, tip))
+
+    def paint(u, v):
+        n = L.gnoise(np.stack([np.cos(u * math.tau) * 2, np.sin(u * math.tau) * 2, v * 4], 1).astype(F), 3)
+        w = v + 0.16 * n
+        return L.mix(L.mix(core, mid, L.step(0.05, 0.50, w)), tip, L.step(0.45, 1.0, w))
+    return paint
+
+
+def fil(t, dark=(38, 40, 46), light=(150, 154, 164), seed=0, long=0.9, notch=0.5, rust=0.08, fuller=0.72, tint=None):
+    """Lame affûtée (armures.lame_epee) : gorge sombre, arêtes nettes, tranchant blanc, reflets qui
+    glissent dans la longueur, ébréchures."""
+    x, s = np.clip(t.G, 0, 1), t.S
+    p = np.stack([t.V * 0 + np.round(t.V * 40), s * 5.0, x * 1.2], 1).astype(F)
+    n = L.pmap(lambda q: L.gnoise(q, seed), p)
+    streak = L.pmap(lambda q: L.gnoise(q, seed + 1), np.stack([t.V * 700, s * 14, x * 0], 1).astype(F)) * t.fine(0.0022)
+    band = np.exp(-(((s * 3.1 + 0.35 * x + 0.25 * n) % 1 - 0.5) / 0.17) ** 2)     # ciel couché en biais
+    v = 0.36 + 0.30 * band + 0.10 * n + 0.10 * streak
+    on = L.step(fuller + 0.02, fuller - 0.03, s / max(long, 1e-3))
+    v = v - 0.24 * L.step(0.27, 0.20, x) * on + 0.34 * np.exp(-(((x - 0.255) / 0.022) ** 2)) * on
+    v = v + 0.18 * L.step(0.77, 0.80, x) + 0.40 * L.step(0.90, 0.985, x)
+    c = L.mix(dark, light, np.clip(v, 0, 1.35))
+    if tint is not None:
+        c = c * (np.asarray(tint, F) / 128)
+    d = L.pmap(lambda q: L.gnoise(q, seed + 2), np.stack([t.V * 60, s * 60, x * 6], 1).astype(F))
+    c = L.mix(c, np.asarray(dark, F) * 0.8, L.step(0.45, 0.60, d) * L.step(0.86, 0.96, x) * notch)
+    if rust:
+        r = L.pmap(lambda q: L.fbm(q, 26, 3, seed + 3), t.P)
+        c = L.mix(c, (96, 60, 42), L.step(0.55 - rust, 0.75 - rust, r + 0.25 * L.step(0.12, 0.0, s)) * 0.7)
+    return c, 0.0006 * L.step(0.27, 0.24, x) * -on
+
+
+def fournaise(t, seed=0, core=(255, 176, 84), mid=(246, 108, 24), low=(168, 34, 10), dark=(64, 12, 8), size=9.0):
+    """Feu vu par une fente : clarté d'un seul tenant, plus rouge vers le bas, quelques charbons."""
+    n = L.pmap(lambda p: L.fbm(p * np.array([1, 0.45, 1], F), size * 3, 3, seed), t.P)
+    m = L.pmap(lambda p: L.fbm(p, size * 6, 3, seed + 4), t.P)
+    v = np.clip(0.62 + 0.75 * n, 0, 1)
+    c = L.mix(L.mix(low, mid, L.step(0.10, 0.52, v)), core, L.step(0.52, 0.95, v))
+    return L.mix(c, dark, L.step(0.30, 0.46, m) * 0.75), np.zeros(len(t), F)
+
+
+def pieces_cousues(t, c, h, spots, seed=0, thread=(196, 176, 132)):
+    """Rapiéçages : spots, liste de (centre 3D, taille, angle, couleur) cousus à gros points."""
+    for k, (at, size, angle, color) in enumerate(spots):
+        q = t.P - np.asarray(at, F)
+        near = np.nonzero((q * q).sum(1) < (size * 1.7) ** 2)[0]
+        if len(near) == 0:
+            continue
+        n = L.unit(t.N[near].mean(0) + 1e-6)
+        u = L.unit(np.cross([0, 1, 0], n) + 1e-6)
+        w = np.cross(n, u)
+        x, y = q[near] @ u.astype(F), q[near] @ w.astype(F)
+        ca, sa = math.cos(angle), math.sin(angle)
+        x, y = x * ca + y * sa, -x * sa + y * ca
+        e = np.maximum(np.abs(x) - size * 0.80, np.abs(y) - size) + 0.0016 * L.gnoise(q[near] * F(70), seed + k)
+        facing = (t.N[near] @ n.astype(F)) > 0.25
+        on = L.step(0.0012, -0.0012, e) * facing
+        weave = (0.92 + 0.10 * np.sin(x * 1300) * np.sin(y * 1300) * t.fine(0.003)[near] + 0.16 * L.fbm(q[near], 30, 3, seed + k))[:, None]
+        c[near] = L.mix(c[near], np.asarray(color, F) * weave, on * 0.96)
+        run = np.where(np.abs(x) - size * 0.80 > np.abs(y) - size, y, x)
+        st = np.exp(-(((e + 0.0040) / 0.0016) ** 2)) * L.step(0.30, 0.42, (run / 0.0105) % 1) * L.step(0.98, 0.86, (run / 0.0105) % 1)
+        c[near] = L.mix(c[near], np.asarray(thread, F), st * facing * 0.85 * t.fine(0.0028)[near])
+        edge = np.exp(-(((e - 0.0010) / 0.0022) ** 2)) * facing
+        c[near] = c[near] * (1 - 0.40 * edge)[:, None]
+        h[near] = h[near] + 0.0016 * on
+    return c, h
+
+
+def fourrure_tile(root, mid, tip, seed=0, count=22):
+    """Touffes de fourrure (franges, ourlets)."""
+    return M.strand_tile(root, mid, tip, seed, count, wave=0.05, gap=0.55)

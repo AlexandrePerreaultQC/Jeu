@@ -15,9 +15,10 @@ from atelier import STEP
 F = np.float32
 
 
-def tronc(carrure=1.0, poitrine=1.0, taille=1.0, hanches=1.0, ventre=0.0, femme=False, voute=0.0, step=0.0036, low=0.47, high=1.56, side=0.43, front=0.33, back=0.34):
+def tronc(carrure=1.0, poitrine=1.0, taille=1.0, hanches=1.0, ventre=0.0, femme=False, voute=0.0, plat=False, step=0.0036, low=0.47, high=1.56, side=0.43, front=0.33, back=0.34):
     """Du haut des cuisses à la base du cou, d'un seul tenant : bassin et torse y sont découpés
-    ensuite. ventre : bedaine ; voute : dos rond ; side, front, back : étendue du volume."""
+    ensuite. ventre : bedaine ; voute : dos rond ; plat : buste
+    lisse, pour une cuirasse ; side, front, back : étendue du volume."""
     f = L.Field(L.ticks(-side, side, step * STEP), L.ticks(low, high, step * STEP), L.ticks(-front, back, step * STEP))
     c, p, w, h = carrure, poitrine, taille, hanches * (1.06 if femme else 1.0)
     b = 0.030 * voute
@@ -27,10 +28,13 @@ def tronc(carrure=1.0, poitrine=1.0, taille=1.0, hanches=1.0, ventre=0.0, femme=
     f.ell((0, 1.320, 0.012 + b), (0.218 * c, 0.105, 0.112), 0.05)
     f.path([(-0.262 * c, 1.378, 0.004 + b * 0.4), (-0.12, 1.420, 0.012 + b), (0, 1.440, 0.014 + b), (0.12, 1.420, 0.012 + b), (0.262 * c, 1.378, 0.004 + b * 0.4)], [0.056, 0.062, 0.066, 0.062, 0.056], 0.04, 20)
     f.path([(0, 1.36, 0.012 + b), (0, 1.52, 0.004)], [0.090, 0.066], 0.05, 8)
-    if femme:
+    if plat:     # sous une cuirasse ou un matelas : pas de pectoraux
+        f.ell((0, 1.215, -0.050 * p), (0.176 * c, 0.165, 0.092), 0.06)
+    elif femme:
         f.ell((0.078, 1.225, -0.098), (0.074, 0.070, 0.062), 0.035, (0.12, 0.14, 0), both=True)
     else:
-        f.ell((0.092 * c, 1.262, -0.090 * p), (0.104, 0.072, 0.056), 0.040, (0.10, 0.20, -0.10), both=True)
+        f.ell((0.088 * c, 1.262, -0.078 * p), (0.108, 0.078, 0.048), 0.045, (0.10, 0.20, -0.10), both=True)
+        f.ell((0, 1.225, -0.082 * p), (0.110 * c, 0.095, 0.042), 0.045)
     f.ell((0.100 * c, 1.265, 0.100 + b * 1.2), (0.092, 0.110, 0.044), 0.045, both=True)
     f.ell((0.080, 0.800, 0.070), (0.088, 0.085, 0.070), 0.035, both=True)
     f.path([(0.115, 0.82, 0), (0.118, 0.70, -0.002), (0.116, low - 0.05, 0)], [0.104, 0.098, 0.088], 0.03, 8, both=True)

@@ -5,7 +5,7 @@ extends SceneTree
 ## Arguments : --type=resident|goblin --kind=castle_guard --modele=/dossier --out=/prefixe
 ##   --vues=face,dos,cote,pres,marche,coup --bouclier=0..3 --arme=clé de rules.gd
 ##   --tete=y (hauteur du gros plan) --rayon=0.30 --nuit (le soir, pour les lumières)
-##   --lampe=x,y,z,portée,force,r,v,b;… (lumières portées, repère du modèle) --taille=900
+##   --marge=1.1 (de l'air autour) --lampe=x,y,z,portée,force,r,v,b;… (lumières portées, repère du modèle) --taille=900
 
 const FOV := 26.0
 const VIEWS := {"face": -0.45, "dos": PI - 0.5, "cote": PI / 2 - 0.15, "pres": -0.35, "devant": 0.0,
@@ -90,7 +90,7 @@ func _run() -> void:
 			actor.play_attack(info.weapon)
 			await _settle(actor, info, swap, int(_args.get("instant", "11")))
 		var box := _box(actor)
-		var half := Vector2(maxf(box.size.x, box.size.z * 0.6), box.size.y) / 2.0
+		var half := Vector2(maxf(box.size.x, box.size.z * 0.6), box.size.y) / 2.0 * float(_args.get("marge", "1.0"))
 		var tan_v := tan(deg_to_rad(FOV) / 2.0)
 		var dist := maxf(half.y / tan_v, half.x / (tan_v * size.x / size.y)) * 1.10 + box.size.z / 2.0
 		var target := box.get_center()
@@ -165,7 +165,7 @@ func _mount(actor: Node3D, swap: Dictionary) -> void:
 ## Toutes les pièces d'un dossier : nom -> maille prête (zones dans la couleur des sommets).
 func _pieces(folder: String) -> Dictionary:
 	var out := {}
-	for name: String in ["corps", "arme"]:
+	for name: String in ["corps", "arme", "bouclier"]:
 		var path := folder.path_join(name + ".glb")
 		if not FileAccess.file_exists(path):
 			continue
@@ -230,6 +230,8 @@ func _box(actor: Node3D) -> AABB:
 	var first := true
 	for part: MeshInstance3D in actor.find_children("*", "MeshInstance3D", true, false):
 		if part.mesh == null or not part.is_visible_in_tree() or part.visibility_range_begin > 0.0:
+			continue
+		if part == actor._weapon_node or part == actor.get("_shield"):  # le cadre suit le corps, pas la lame
 			continue
 		var mine := part.global_transform * part.get_aabb()
 		box = mine if first else box.merge(mine)

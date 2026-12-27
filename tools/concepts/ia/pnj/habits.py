@@ -20,6 +20,11 @@ F = np.float32
 
 # --- Plis --------------------------------------------------------------------------
 
+def envers(t):
+    """1 sur l'envers d'une coque (doublure d'une cape), 0 sur l'endroit."""
+    return L.step(1.9, 2.1, t.G)
+
+
 def plis(p, way, freq=10.0, stretch=0.16, seed=0, sharp=1.5, warp=0.45):
     """Plis de tissu (0 à 1) couchés dans le sens way : crêtes rondes, creux larges."""
     d = np.broadcast_to(np.asarray(way, F), p.shape)
@@ -56,9 +61,14 @@ def couche(base, where, thick, name, mat, tris, relief=None, weight=None, lo=Non
     out.push(depth, lo, hi, band)
     if not mesh:
         return None, out
-    ob = out.object(name, mat, tris, weight, keep_largest=keep)
+    fine = weight
+    if callable(where):   # la maille reste serrée le long du bord, sinon il devient dentelé
+        def fine(p):
+            w = np.ones(len(p), F) if weight is None else np.asarray(weight(p), F)
+            return np.where(np.abs(where(p.astype(F))) < 2.2, np.minimum(w, 0.30), w)
+    ob = out.object(name, mat, tris, fine, keep_largest=keep)
     if callable(where):
-        L.cull(ob, lambda p: (base.value(p) < 0.0004) | (where(p.astype(F)) < -0.4))
+        L.cull(ob, lambda p: (base.value(p) < -0.0060) | (where(p.astype(F)) < -0.75))
     if hidden is not None:
         L.cull(ob, hidden)
     return ob, out
@@ -95,48 +105,51 @@ def clip_field(f, fn, k=0.004):
 
 # --- Coques --------------------------------------------------------------------------
 
-def coque(bag, mat, G, thick=0.005, normals=None, s0=0.0, v0=0.0, back=True, tiled=False):
-    """Nappe épaisse : G (n, m, 3), l'extérieur du côté des normales. S le long des rangs (m), V en
-    travers (m), centré ; tiled : de 0 à 1. Rend les normales."""
+def coque(bag, mat, G, thick=0.005, normals=None, s0=0.0, v0=0.0, tiled=False):
+    """Nappe épaisse et fermée : G (n, m, 3), l'extérieur du côté des normales. S le long des rangs
+    (m), V en travers (m), centré ; tiled : de 0 à 1. Le « grad » de la peinture (Texels.G) vaut
+    1 + distance au bord sur l'endroit, 3 sur l'envers. Rend les normales."""
     G = np.asarray(G, float)
     n, m = G.shape[:2]
     if normals is None:
-        a, b = np.gradient(G, axis=0), np.gradient(G, axis=1)
-        N = L.unit(np.cross(a, b))
+        N = L.unit(np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1)))
         c = G.reshape(-1, 3).mean(0) * np.array([0, 1, 0])
         if (N * (G - c)).sum() < 0:
             N = -N
     else:
         N = L.unit(np.broadcast_to(normals, G.shape))
     S = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=2).mean(1))]) + s0
-    wide = np.linalg.norm(np.diff(G, axis=1), axis=2).mean(0)
-    V = np.concatenate([[0], np.cumsum(wide)])
+    V = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(G, axis=1), axis=2).mean(0))])
     V = V - V[-1] / 2 + v0
     if tiled:
         S, V = (S - s0) / max(S[-1] - s0, 1e-6), (V - V[0]) / max(V[-1] - V[0], 1e-6)
-    SS = np.repeat(S[:, None], m, 1)
-    way = np.cross(G[1, 0] - G[0, 0], G[0, 1] - G[0, 0]) @ N[0, 0]
-    # nappe() tourne (rang, colonne) : l'endroit doit regarder vers N
-    D = 1.0 + _to_edge(G)
-    front, SF, VF, DF = (G, SS, V, D) if way > 0 else (G[:, ::-1], SS[:, ::-1], V[::-1], D[:, ::-1])
-    sheet(bag, mat, front, SF, VF, DF)
-    if back:
-        I = G - N * thick
-        inner, SI, VI = (I[:, ::-1], SS[:, ::-1], V[::-1]) if way > 0 else (I, SS, V)
-        bag.nappe(mat, inner, SI, VI)
-        loop = [(i, 0) for i in range(n)] + [(n - 1, j) for j in range(1, m)] + [(i, m - 1) for i in range(n - 2, -1, -1)] + [(0, j) for j in range(m - 2, 0, -1)]
-        idx = np.array(loop + loop[:1])
-        o, i_ = G[idx[:, 0], idx[:, 1]], I[idx[:, 0], idx[:, 1]]
-        edge = np.stack([o, i_], 1)
-        c0 = G[n // 2, m // 2]
-        q = np.cross(edge[1, 0] - edge[0, 0], edge[0, 1] - edge[0, 0]) @ (edge[0, 0] - c0)
-        if q < 0:
-            edge = edge[:, ::-1]
-        s = L.arc_length(edge[:, 0])
-        if tiled:
-            bag.nappe(mat, edge, np.repeat((s / s[-1])[:, None], 2, 1) * 0.2, np.array([0.0, 0.03]))
-        else:
-            bag.nappe(mat, edge, np.repeat(s[:, None], 2, 1), np.array([0, thick]) + V[-1] + 0.004)
+    P = np.concatenate([G.reshape(-1, 3), (G - N * thick).reshape(-1, 3)])
+    D = np.concatenate([1 + _to_edge(G).ravel(), np.full(n * m, 3.0)])
+    out = np.cross(G[1, 0] - G[0, 0], G[0, 1] - G[0, 0]) @ N[0, 0] > 0
+    faces, uvs = [], []
+
+    def quad(ids, st):
+        faces.append(tuple(ids if out else ids[::-1]))
+        uvs.extend(st if out else st[::-1])
+    k = n * m
+    for i in range(n - 1):
+        for j in range(m - 1):
+            st = [(S[i], V[j]), (S[i + 1], V[j]), (S[i + 1], V[j + 1]), (S[i], V[j + 1])]
+            ids = [i * m + j, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1]
+            quad(ids, st)
+            quad([q + k for q in ids][::-1], st[::-1])
+    e = 0.02 if tiled else thick
+    for i in range(n - 1):
+        for j, side in ((0, -1), (m - 1, 1)):
+            ids = [i * m + j, (i + 1) * m + j, (i + 1) * m + j + k, i * m + j + k]
+            st = [(S[i], V[j]), (S[i + 1], V[j]), (S[i + 1], V[j] + side * e), (S[i], V[j] + side * e)]
+            quad(ids[::-1] if side < 0 else ids, st[::-1] if side < 0 else st)
+    for j in range(m - 1):
+        for i, side in ((0, -1), (n - 1, 1)):
+            ids = [i * m + j, i * m + j + 1, i * m + j + 1 + k, i * m + j + k]
+            st = [(S[i], V[j]), (S[i], V[j + 1]), (S[i] + side * e, V[j + 1]), (S[i] + side * e, V[j])]
+            quad(ids if side < 0 else ids[::-1], st if side < 0 else st[::-1])
+    bag.add(mat, P, faces, uvs, D)
     return N
 
 
@@ -145,17 +158,6 @@ def _to_edge(G):
     down = np.concatenate([np.zeros((1, G.shape[1])), np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=2), 0)])
     side = np.concatenate([np.zeros((G.shape[0], 1)), np.cumsum(np.linalg.norm(np.diff(G, axis=1), axis=2), 1)], 1)
     return np.minimum(np.minimum(down, down[-1:] - down), np.minimum(side, side[:, -1:] - side))
-
-
-def sheet(bag, mat, P, S, V, D):
-    """Comme Kitbag.nappe, avec une valeur D par point pour la peinture (Texels.G)."""
-    n, m = P.shape[:2]
-    faces, uvs = [], []
-    for i in range(n - 1):
-        for k in range(m - 1):
-            faces.append((i * m + k, (i + 1) * m + k, (i + 1) * m + k + 1, i * m + k + 1))
-            uvs += [(S[i, k], V[k]), (S[i + 1, k], V[k]), (S[i + 1, k + 1], V[k + 1]), (S[i, k + 1], V[k + 1])]
-    bag.add(mat, P.reshape(-1, 3), faces, uvs, D.reshape(-1))
 
 
 def fut(bag, mat, field, ys, n=18, lift=0.006, center=(0.0, 0.0), thick=0.004, rim=0.0038, rim_mat=None, angles=None):
@@ -191,7 +193,7 @@ def bord(G):
     return np.array([G[i, j] for i, j in loop]), loop
 
 
-def jonc(bag, mat, G, N, r=0.004, sides=5, out=0.0, skip=()):
+def jonc(bag, mat, G, N, r=0.004, sides=4, out=0.0, skip=()):
     """Bord roulé d'une plaque. skip : côtés sans jonc ('haut', 'bas', 'gauche', 'droite')."""
     n, m = G.shape[:2]
     runs = {'haut': [(0, j) for j in range(m)], 'bas': [(n - 1, j) for j in range(m)], 'gauche': [(i, 0) for i in range(n)], 'droite': [(i, m - 1) for i in range(n)]}
@@ -274,10 +276,10 @@ def epauliere(bag, mat, center, radii, out=(1.0, 0.35, 0.0), spread_=(1.25, 1.15
 # --- Capes et pans ------------------------------------------------------------------
 
 def cape(bag, mat, neck, hem, a0=1.05, a1=None, wide=0.27, flare=0.13, depth=(0.150, 0.30), rows=14, cols=25, folds=7, fold=0.026, thick=0.007, jag=0.0, seed=1,
-         line=None, lining=None, center=(0.0, 0.02), drop=0.0, low_front=0.0):
+         center=(0.0, 0.02), drop=0.0, low_front=0.0):
     """Cape qui tombe des épaules (neck : hauteur du haut) jusqu'à hem. a0, a1 : angles couverts
-    (de a0 devant à droite, en passant par le dos, jusqu'à l'autre côté). lining : matière du
-    dedans. Rend (nappe, normales)."""
+    (de a0 devant à droite, en passant par le dos, jusqu'à l'autre côté). L'envers a t.G > 2.
+    Rend (nappe, normales)."""
     a1 = math.tau - a0 if a1 is None else a1
     rnd = np.random.default_rng(seed)
     phase, tilt = rnd.uniform(0, 6, 4), rnd.uniform(-0.3, 0.3)
@@ -300,14 +302,7 @@ def cape(bag, mat, neck, hem, a0=1.05, a1=None, wide=0.27, flare=0.13, depth=(0.
     N = L.unit(np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1)))
     if (N * (G - np.array([0, 0, 0]) - G.mean((0, 1)) * np.array([0, 1, 0]))).sum() < 0:
         N = -N
-    if lining is None:
-        coque(bag, mat, G, thick, N)
-    else:
-        coque(bag, mat, G, thick, N, back=False)
-        coque(bag, lining, G - N * thick, thick, -N, back=False)
-        P, loop = bord(G)
-        U = np.array([N[i, j] for i, j in loop])
-        K.closed_tube(bag, mat, P - U * thick * 0.5, thick * 0.75, 5, U)
+    coque(bag, mat, G, thick, N)
     return G, N
 
 
@@ -385,3 +380,44 @@ def rang(field, line, gap, offset=0.0, start=0.5):
     Q = np.stack([np.interp(d, s, P[:, k]) for k in range(3)], 1)
     Q = field.settle(Q, offset)
     return Q, field.normal(Q, 0.012).astype(float)
+
+
+def fusionne(bag, other, at=(0, 0, 0), turned=None, scale=1.0):
+    """Verse un sac dans un autre après l'avoir tourné (matrice) et déplacé : une lanterne modelée
+    debout peut ainsi pendre d'une lance couchée."""
+    M_ = np.eye(3) if turned is None else np.asarray(turned, float)
+    for mat, (vs, fs, us, gs) in other.parts.items():
+        mine = bag.parts.setdefault(mat, ([], [], [], []))
+        base = sum(len(v) for v in mine[0])
+        mine[0].extend((np.asarray(v, float) * scale @ M_.T + np.asarray(at, float)).astype(F) for v in vs)
+        mine[1].extend(tuple(base + i for i in f) for f in fs)
+        mine[2].extend(us)
+        mine[3].extend(gs)
+    other.parts = {}
+
+
+def baudrier(field, high, low, n=44, lift=0.0, center_z=0.0):
+    """Tour du corps en biais (bandoulière) : de l'épaule high (x, y) au flanc low (x, y)."""
+    a_, b_ = np.array([high[0], high[1], center_z]), np.array([low[0], low[1], center_z])
+    c, d = (a_ + b_) / 2, L.unit(a_ - b_)
+    out = []
+    for a in np.arange(n) / n * math.tau:
+        w = d * math.cos(a) + np.array([0, 0, -1.0]) * math.sin(a)
+        p = field.cast(c + w * 0.45, -w)
+        out.append(c + w * 0.15 if p is None else np.asarray(p, float) + w * lift)
+    return np.array(out)
+
+
+def rouleau(bag, mat, bout, center, half, r, seed=1, sag=0.012, sides=12, turns=3.2):
+    """Couverture roulée en travers du dos : corps et spirales aux bouts (matière bout)."""
+    c = np.asarray(center, float)
+    xs = np.linspace(-half, half, 9)
+    P = np.array([c + (x, -sag * (x / half) ** 2, 0) for x in xs])
+    L.tube(bag, mat, P, [r * (1 + 0.035 * math.sin(k * 2.1 + seed)) for k in range(9)], sides, up=(0, 0, 1))
+    for s in (-1, 1):
+        q = P[-1] if s > 0 else P[0]
+        a = np.linspace(0.5, turns * math.tau, int(turns * 9))
+        rr = r * 0.94 * a / a[-1]
+        S_ = np.array([q + (s * (0.003 + 0.004 * (1 - k / len(a))), math.cos(b) * u, math.sin(b) * u) for k, (b, u) in enumerate(zip(a, rr))])
+        L.tube(bag, bout, S_, r * 0.10, 4, up=(s, 0, 0))
+    return P

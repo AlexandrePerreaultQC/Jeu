@@ -68,6 +68,14 @@ class Perso:
         """Vide un Kitbag dans une pièce."""
         self.put(piece, bag.objects(piece, angle, fix))
 
+    def cache(self, start, hidden):
+        """Retire d'un objet les faces qu'une autre pièce cache : hidden(points) -> vrai."""
+        for obs in self.pieces.values():
+            for ob in obs:
+                if ob.name.startswith(start):
+                    L.cull(ob, hidden)
+        return self
+
     def paint(self, **recipes):
         self.recipes.update(recipes)
 
@@ -122,7 +130,7 @@ def dress_as_field(ob, field):
 
 # --- Aperçu rapide : argile, sans peinture ------------------------------------------
 
-def clay(path, objects=None, views=((0.45, 0.10), (1.55, 0.05), (0.0, 0.05)), target=(0, 1.60, 0), radius=0.24, size=(420, 480), samples=12):
+def clay(path, objects=None, views=((0.45, 0.10), (1.55, 0.05), (0.0, 0.05)), target=(0, 1.60, 0), radius=0.24, size=(420, 480), samples=12, keep_hidden=False):
     """Rendu d'argile des objets présents (lacet, hauteur) côte à côte, pour juger la sculpture."""
     import bpy
     from mathutils import Matrix, Vector
@@ -152,7 +160,7 @@ def clay(path, objects=None, views=((0.45, 0.10), (1.55, 0.05), (0.0, 0.05)), ta
     scene.world.node_tree.nodes['Background'].inputs[1].default_value = 0.55
     cam = bpy.data.objects.new('camera', bpy.data.cameras.new('camera'))
     cam.data.type = 'ORTHO'
-    cam.data.ortho_scale = radius * 2 * max(1.0, size[0] / size[1])
+    cam.data.ortho_scale = radius * 2 * max(1.0, size[0] / size[1])   # le plus grand côté
     scene.collection.objects.link(cam)
     scene.camera = cam
     scene.render.engine = 'CYCLES'
@@ -182,7 +190,58 @@ def clay(path, objects=None, views=((0.45, 0.10), (1.55, 0.05), (0.0, 0.05)), ta
         if ob.name in keep:
             for s, m in zip(ob.material_slots, keep[ob.name]):
                 s.material = m
-            ob.hide_render = False
+            if not keep_hidden:
+                ob.hide_render = False
     for ob in (sun, cam):
         bpy.data.objects.remove(ob)
     say('argile :', path)
+
+
+# --- Montage d'argile : toutes les pièces à leur place sur le squelette au repos -------
+
+JOINTS = {'torse': (0, 0, 0), 'bassin': (0, 0, 0), 'tete': (0, 0, 0), 'bras_d': tuple(SHOULDER), 'avant_bras_d': tuple(SHOULDER + ELBOW),
+          'poing_d': tuple(SHOULDER + ELBOW + HAND), 'cuisse_d': tuple(HIP), 'tibia_d': tuple(HIP + KNEE), 'pied_d': tuple(HIP + KNEE)}
+
+
+def apercu(perso, path, views=((0.45, 0.10), (3.6, 0.12)), target=(0, 0.92, 0), radius=1.02, size=(620, 760), samples=10, extra=()):
+    """Le personnage entier en argile, avant toute peinture. extra : (objets, décalage)."""
+    import bpy
+    from mathutils import Matrix
+    made = []
+    done = set()
+
+    def show(ob, at, mirror=False, turn=False):
+        c = bpy.data.objects.new('apercu_' + ob.name, ob.data)
+        bpy.context.collection.objects.link(c)
+        # repère Blender : (x, -z, y)
+        m = Matrix.Translation((at[0], -at[2], at[1]))
+        if turn:   # le poing : l'avant-bras vient d'en haut
+            m = m @ Matrix(((0, 0, 1, 0), (0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 0, 1)))
+        if mirror:
+            m = Matrix.Scale(-1, 4, (1, 0, 0)) @ m
+        c.matrix_world = m
+        for i, s in enumerate(ob.material_slots):
+            c.material_slots[i].link = 'DATA'
+        made.append(c)
+    for piece, obs in perso.pieces.items():
+        side = piece[-2:]
+        for ob in obs:
+            if side == '_g':
+                base = piece[:-2] + '_d'
+                show(ob, (-JOINTS[base][0],) + tuple(JOINTS[base][1:]), False, False)
+                continue
+            show(ob, JOINTS.get(piece, (0, 0, 0)), False, piece.startswith('poing'))
+            if side == '_d' and piece[:-2] + '_g' not in perso.pieces:
+                show(ob, JOINTS[piece], True, piece.startswith('poing'))
+        done.add(piece)
+    for obs, at in extra:
+        for ob in obs:
+            show(ob, at)
+    for ob in bpy.data.objects:
+        if ob.type == 'MESH':
+            ob.hide_render = ob not in made
+    clay(path, None, views, target, radius, size, samples, keep_hidden=True)
+    for c in made:
+        bpy.data.objects.remove(c)
+    for ob in bpy.data.objects:
+        ob.hide_render = False

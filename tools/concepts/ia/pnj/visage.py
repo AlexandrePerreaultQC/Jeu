@@ -25,7 +25,7 @@ TRAITS = dict(
     pommettes=1.0, joues=0.0,                       # joues : creuses (< 0) ou pleines (> 0)
     arcade=1.0, front=0.0,                          # saillie des arcades ; front fuyant (> 0)
     nez=1.0, nez_large=1.0, bosse=0.0, crochu=0.0, casse=0.0,
-    oeil=1.0, ecart=1.0, ouvert=0.47, pente=0.02, tombe=0.10, poches=0.35, froncement=0.0,
+    oeil=0.97, ecart=1.0, ouvert=0.41, pente=0.02, tombe=0.10, poches=0.35, froncement=0.0,
     levres=1.0, bouche=1.0, sourire=0.0, bee=0.0,   # sourire (> 0) ou moue (< 0) ; bouche entrouverte
     oreilles=1.0, rides=0.35, cou=1.0, gras=0.0, regard=(0.05, -0.05),
 )
@@ -69,8 +69,8 @@ class Visage:
         h.ell((0, -0.004, -0.012), (0.0705 * w, 0.0560, 0.0620), 0.024)
         h.ell((0, 0.044, 0.048 - 0.006 * t['front']), (0.0585 * w, 0.0470, 0.0455), 0.022)
         # masse du visage, puis mâchoire en fer à cheval et menton
-        h.ell((0, low(-0.034), 0.042), (0.0560 * w, 0.0700 * lg, 0.0490), 0.020)
-        j = t['machoire'] * (0.92 if fem else 1.0) * w
+        h.ell((0, low(-0.034), 0.042), (0.0560 * w * (0.95 if fem else 1.0), 0.0700 * lg, 0.0490), 0.020)
+        j = t['machoire'] * (0.86 if fem else 1.0) * w
         h.path([(-0.0500 * j, low(-0.024), -0.004), (-0.0455 * j, low(-0.066), 0.010), (-0.0325 * j, low(-0.0935), 0.050), (0, low(-0.1005), 0.0745),
                 (0.0325 * j, low(-0.0935), 0.050), (0.0455 * j, low(-0.066), 0.010), (0.0500 * j, low(-0.024), -0.004)],
                [0.0125, 0.0140, 0.0145, 0.0150, 0.0145, 0.0140, 0.0125], 0.020, 34)
@@ -124,10 +124,10 @@ class Visage:
         h.path(up, [lid * 0.30, lid * 0.66, lid * 0.78, lid * 0.68, lid * 0.30], 0.0045, 18, both=True)
         h.path(low, [lid * 0.25, lid * 0.44, lid * 0.50, lid * 0.44, lid * 0.25], 0.0050, 18, both=True)
         # pli de la paupière du haut, et poche dessous
-        h.stroke([(x - 0.0135, 0.0060, 0.0920), (x - 0.004, 0.0108, 0.0945), (x + 0.0080, 0.0100, 0.0890), (x + 0.0160, 0.0035, 0.0800)], 0.0028, 0.0024, 0.0005, 0.5, both=True)
+        h.stroke([(x - 0.0135, 0.0060, 0.0920), (x - 0.004, 0.0108, 0.0945), (x + 0.0080, 0.0100, 0.0890), (x + 0.0160, 0.0035, 0.0800)], 0.0028, 0.0021, 0.0004, 0.6, both=True)
         b = t['poches']
         if b:
-            h.stroke([(x - 0.0135, -0.0085, 0.0900), (x - 0.002, -0.0150, 0.0905), (x + 0.0110, -0.0130, 0.0835)], 0.0034, 0.0020 * b, 0.0012 * b, 0.6, both=True)
+            h.stroke([(x - 0.0135, -0.0085, 0.0900), (x - 0.002, -0.0150, 0.0905), (x + 0.0110, -0.0130, 0.0835)], 0.0044, 0.0015 * b, 0.0009 * b, 0.75, both=True)
         self.lash = [(px, py, pf + 0.0014) for px, py, pf in up]
 
     def _nose(self, h, t):
@@ -142,7 +142,7 @@ class Visage:
         h.ell((0.0128 * w, -0.0445, out(0.1025)), (0.0068 * w, 0.0074, 0.0100), 0.0050, (0.10, 0.25, 0.12), both=True)     # ailes
         h.ell((0, -0.0490, out(0.1045)), (0.0036, 0.0050, 0.0105), 0.004)                                                 # cloison
         h.path([(0.0062 * w, -0.0550, out(0.1095)), (0.0076 * w, -0.0490, out(0.1040)), (0.0080 * w, -0.0445, out(0.0990))], [0.0034, 0.0037, 0.0026], 0.0018, 8, 'cut', both=True)
-        h.stroke([(0.0165 * w, -0.0345, out(0.0975)), (0.0198 * w, -0.0430, out(0.0965)), (0.0180 * w, -0.0510, out(0.0945))], 0.0030, 0.0026, 0.0004, 0.5, both=True)
+        h.stroke([(0.0165 * w, -0.0345, out(0.0975)), (0.0198 * w, -0.0430, out(0.0965)), (0.0180 * w, -0.0510, out(0.0945))], 0.0036, 0.0016, 0.0003, 0.7, both=True)
         self.nose = (0, tip_y, tip_f)
 
     def _face(self, x, y, out=0.0):
@@ -155,24 +155,24 @@ class Visage:
         w, l, s, o = t['bouche'], t['levres'] * (1.18 if t['femme'] else 1.0), 0.0045 * t['sourire'], t['bee']
         lg = t['longueur']
         y = -0.0735 * lg
-        h.ell((0, y + 0.006, 0.0800), (0.0325, 0.0250, 0.0235), 0.016)                                                   # museau
-        h.path([(0, -0.0560, 0.1075), (0, y + 0.0110, 0.1072)], [0.0022, 0.0030], 0.004, 8, 'cut')                        # sillon du nez
+        h.ell((0, y + 0.006, 0.0790), (0.0310, 0.0250, 0.0225), 0.018)                                                   # museau
+        h.path([(0, -0.0560, 0.1080), (0, y + 0.0110, 0.1078)], [0.0022, 0.0030], 0.006, 8, 'cut')                        # sillon du nez
         self.mouth = y
         c, gap = 0.0255 * w, 0.0070 * o
         up = [(-c, s, -0.0008), (-0.0150 * w, 0.0034 + 0.3 * s, 0.0006), (-0.0055 * w, 0.0060, 0.0014), (0, 0.0049, 0.0010), (0.0055 * w, 0.0060, 0.0014), (0.0150 * w, 0.0034 + 0.3 * s, 0.0006), (c, s, -0.0008)]
         lo = [(-c, -0.0010 + s, -0.0008), (-0.0140 * w, -0.0052 - gap, 0.0002), (0, -0.0068 - gap, 0.0012), (0.0140 * w, -0.0052 - gap, 0.0002), (c, -0.0010 + s, -0.0008)]
         slit = [(-c * 1.02, 0.0002 + s, 0.0006), (-0.0130 * w, -0.0004 + 0.2 * s, 0.0034), (0, -0.0010, 0.0046), (0.0130 * w, -0.0004 + 0.2 * s, 0.0034), (c * 1.02, 0.0002 + s, 0.0006)]
         up, lo, slit = ([self._face(px, y + dy, df) for px, dy, df in line] for line in (up, lo, slit))
-        h.path(up, [0.0010, 0.0034 * l, 0.0043 * l, 0.0040 * l, 0.0043 * l, 0.0034 * l, 0.0010], 0.0050, 34)
-        h.path(lo, [0.0010, 0.0044 * l, 0.0054 * l, 0.0044 * l, 0.0010], 0.0050, 34)
+        h.path(up, [0.0006, 0.0019 * l, 0.0027 * l, 0.0025 * l, 0.0027 * l, 0.0019 * l, 0.0006], 0.0050, 34)
+        h.path(lo, [0.0006, 0.0025 * l, 0.0035 * l, 0.0025 * l, 0.0006], 0.0050, 34)
         self.lips = [up, lo]
         if o:
             h.ell((0, y - 0.0010 - gap * 0.5, 0.0940), (0.0205 * w, 0.0018 + gap * 0.62, 0.0215), 0.0020, None, 'cut')
         self.slit = slit
         if not o:
-            h.path(slit, [0.0008, 0.0016, 0.0018, 0.0016, 0.0008], 0.0014, 34, 'cut')
-        h.stroke([(-0.0150, y - 0.0165, 0.0970), (0, y - 0.0180, 0.1000), (0.0150, y - 0.0165, 0.0970)], 0.0062, 0.0028, 0.0008, 0.5)
-        h.stroke([(c * 1.08, y + 0.0020 + s, 0.0860), (c * 1.16, y - 0.0025 + s, 0.0820), (c * 1.14, y - 0.0090, 0.0820)], 0.0036, 0.0013, 0.0004, 0.5, both=True)
+            h.path(slit, [0.0004, 0.0009, 0.0011, 0.0009, 0.0004], 0.0014, 34, 'cut')
+        h.stroke([(-0.0160, y - 0.0160, 0.0970), (0, y - 0.0180, 0.1000), (0.0160, y - 0.0160, 0.0970)], 0.0085, 0.0017, 0.0, 0.8)
+        h.stroke([(c * 1.08, y + 0.0020 + s, 0.0860), (c * 1.16, y - 0.0025 + s, 0.0820), (c * 1.14, y - 0.0090, 0.0820)], 0.0042, 0.0005 + 0.0006 * t['rides'], 0.0, 0.8, both=True)
 
     def _ears(self, h, t):
         o, w = t['oreilles'], t['largeur']
@@ -201,21 +201,22 @@ class Visage:
     def _lines(self, h, t):
         r, fr = t['rides'], t['froncement']
         lg = t['longueur']
-        deep = 0.0010 + 0.0024 * r
-        h.stroke([(0.0190, -0.0390, 0.0960), (0.0268, -0.0540 * lg, 0.0890), (0.0310, -0.0720 * lg, 0.0800)], 0.0052, deep, 0.0010 * (0.4 + r), 0.55, both=True)   # sillon des joues
-        if r > 0.25:
+        soft = 0.35 if t['femme'] else 1.0
+        deep = (0.0004 + 0.0018 * r) * soft
+        h.stroke([(0.0190, -0.0390, 0.0960), (0.0268, -0.0540 * lg, 0.0890), (0.0310, -0.0720 * lg, 0.0800)], 0.0068, deep, 0.0007 * r * soft, 0.75, both=True)   # sillon des joues
+        if r > 0.45:
             for k, y in enumerate((0.036, 0.047, 0.058)):
-                h.stroke([(x * 0.040, y - 0.006 * x * x + 0.0012 * math.sin(5 * x + k), 0.09) for x in np.linspace(-1, 1, 9)], 0.0030, 0.0016 * r, 0.0007 * r, 0.6, wobble=0.0012, seed=k)
+                h.stroke([(x * 0.040, y - 0.006 * x * x + 0.0012 * math.sin(5 * x + k), 0.09) for x in np.linspace(-1, 1, 9)], 0.0036, 0.0010 * r, 0.0004 * r, 0.8, wobble=0.0012, seed=k)
             for k in range(3):   # patte d'oie
-                h.stroke([(0.0480, 0.0010 - 0.0035 * k, 0.0790), (0.0545, 0.0035 - 0.0070 * k, 0.0700), (0.0590, 0.0050 - 0.0100 * k, 0.0600)], 0.0024, 0.0014 * r, 0.0005 * r, 0.6, both=True)
-            h.stroke([(0.0230, -0.0190, 0.0930), (0.0330, -0.0255, 0.0880), (0.0440, -0.0270, 0.0780)], 0.0036, 0.0013 * r, 0.0005, 0.7, both=True)
+                h.stroke([(0.0480, 0.0010 - 0.0035 * k, 0.0790), (0.0545, 0.0035 - 0.0070 * k, 0.0700), (0.0590, 0.0050 - 0.0100 * k, 0.0600)], 0.0028, 0.0009 * r, 0.0003 * r, 0.8, both=True)
+            h.stroke([(0.0230, -0.0190, 0.0930), (0.0330, -0.0255, 0.0880), (0.0440, -0.0270, 0.0780)], 0.0044, 0.0009 * r, 0.0003, 0.8, both=True)
         if r > 0.6:
             for k in range(2):
-                h.stroke([(0.0480, -0.0420 * lg - 0.004 * k, 0.0720), (0.0500 + 0.002 * k, -0.0600 * lg, 0.0640), (0.0460 + 0.003 * k, -0.0800 * lg, 0.0560)], 0.0036, 0.0016 * r, 0.0006, 0.7, both=True)
+                h.stroke([(0.0480, -0.0420 * lg - 0.004 * k, 0.0720), (0.0500 + 0.002 * k, -0.0600 * lg, 0.0640), (0.0460 + 0.003 * k, -0.0800 * lg, 0.0560)], 0.0046, 0.0012 * r, 0.0004, 0.8, both=True)
         f = max(fr, 0.6 * r)
         if f > 0.15:   # lion entre les sourcils
-            h.stroke([(0.0062, 0.0070, 0.0975), (0.0078, 0.0160, 0.0990), (0.0068, 0.0250, 0.0960)], 0.0030, 0.0030 * f, 0.0010 * f, 0.55, both=True)
-            h.stroke([(-0.0075, 0.0040, 0.0960), (0, 0.0058, 0.0985), (0.0075, 0.0040, 0.0960)], 0.0026, 0.0018 * f, 0.0006 * f, 0.55)
+            h.stroke([(0.0062, 0.0070, 0.0975), (0.0078, 0.0160, 0.0990), (0.0068, 0.0250, 0.0960)], 0.0038, 0.0019 * f, 0.0006 * f, 0.7, both=True)
+            h.stroke([(-0.0075, 0.0040, 0.0960), (0, 0.0058, 0.0985), (0.0075, 0.0040, 0.0960)], 0.0034, 0.0011 * f, 0.0004 * f, 0.7)
 
     # --- pièces ---------------------------------------------------------------------
 
@@ -255,25 +256,25 @@ class Visage:
         return self.f.line(P, n, offset) if n else self.f.settle(P, offset)
 
 
-def oeil(iris=(92, 116, 128), rim=(38, 48, 58), white=(206, 196, 184), tired=0.3):
+def oeil(iris=(92, 116, 128), rim=(38, 48, 58), white=(172, 162, 152), tired=0.3):
     """Recette d'un œil humain : iris fibreux cerclé, pupille, reflet, ombre de la paupière."""
     iris, rim, white = (np.asarray(k, F) for k in (iris, rim, white))
 
     def paint(t):
         a, th = t.S, t.V * math.tau
         x, y = a * np.cos(th), a * np.sin(th)
-        c = L.mix(white, white * np.array([0.93, 0.74, 0.68], F), L.step(0.36, 0.72, a) * (0.4 + 0.6 * tired))
+        c = L.mix(white, white * np.array([0.93, 0.74, 0.68], F), L.step(0.33, 0.72, a) * (0.4 + 0.6 * tired))
         red = L.step(0.88, 0.97, L.ridges(np.stack([x * 6, y * 6, x * 0], 1).astype(F), 1.0, 2, 4)) * L.step(0.36, 0.60, a)
         c = L.mix(c, (176, 70, 56), red * (0.2 + 0.6 * tired))
         fib = L.gnoise(np.stack([np.cos(th) * 8, np.sin(th) * 8, a * 5], 1).astype(F), 5)
-        ir = L.mix(iris * 1.18, iris * 0.66, L.step(0.10, 0.36, a + 0.05 * fib)) * (0.90 + 0.36 * fib)[:, None]
-        ir = L.mix(ir, np.minimum(iris * 1.7 + 20, 255), L.step(0.10, 0.04, np.abs(a - 0.20)) * L.step(-0.1, 0.5, fib) * 0.5)
-        c = L.mix(c, ir, L.step(0.375, 0.345, a))
-        c = L.mix(c, rim, L.step(0.050, 0.0, np.abs(a - 0.355)) * 0.85)
-        c = L.mix(c, (8, 7, 8), L.step(0.170, 0.140, a))
-        c = c * (1 - 0.55 * L.step(0.10, 0.42, y))[:, None]
-        c = c * (1 - 0.30 * L.step(0.42, 0.70, np.abs(x)))[:, None]
-        shine = L.step(0.085, 0.055, np.sqrt((x + 0.11) ** 2 + (y - 0.13) ** 2))
+        ir = L.mix(iris * 1.05, iris * 0.58, L.step(0.10, 0.32, a + 0.05 * fib)) * (0.90 + 0.36 * fib)[:, None]
+        ir = L.mix(ir, np.minimum(iris * 1.4 + 14, 255), L.step(0.09, 0.03, np.abs(a - 0.19)) * L.step(-0.1, 0.5, fib) * 0.4)
+        c = L.mix(c, ir, L.step(0.335, 0.305, a))
+        c = L.mix(c, rim, L.step(0.045, 0.0, np.abs(a - 0.316)) * 0.85)
+        c = L.mix(c, (8, 7, 8), L.step(0.150, 0.122, a))
+        c = c * (1 - 0.68 * L.step(0.04, 0.38, y))[:, None]
+        c = c * (1 - 0.45 * L.step(0.36, 0.70, np.abs(x)))[:, None]
+        shine = L.step(0.066, 0.040, np.sqrt((x + 0.10) ** 2 + (y - 0.11) ** 2))
         c = L.mix(c, (255, 252, 244), shine * 0.95)
         return L.mix(c, (190, 200, 210), L.step(0.07, 0.03, np.sqrt((x - 0.12) ** 2 + (y + 0.13) ** 2)) * 0.35), np.zeros(len(t), F)
     return paint
@@ -282,9 +283,9 @@ def oeil(iris=(92, 116, 128), rim=(38, 48, 58), white=(206, 196, 184), tired=0.3
 # --- Peau --------------------------------------------------------------------------
 
 SKINS = {
-    'claire': ((178, 124, 100), (226, 178, 150)), 'rose': ((176, 112, 92), (224, 166, 142)), 'halee': ((150, 98, 72), (206, 150, 114)),
-    'tannee': ((122, 78, 56), (178, 124, 92)), 'pale': ((168, 134, 120), (218, 192, 176)), 'grise': ((128, 116, 108), (182, 168, 156)),
-    'brune': ((84, 54, 40), (136, 92, 66)),
+    'claire': ((152, 102, 82), (202, 152, 126)), 'rose': ((156, 96, 80), (204, 144, 122)), 'halee': ((128, 82, 60), (180, 126, 94)),
+    'tannee': ((104, 66, 47), (154, 106, 78)), 'pale': ((146, 112, 100), (194, 164, 148)), 'grise': ((112, 101, 94), (162, 148, 136)),
+    'brune': ((72, 46, 34), (118, 79, 56)),
 }
 
 
@@ -307,11 +308,11 @@ def chair(v, skin='claire', seed=0, stubble=0.0, stubble_color=(70, 62, 62), bro
             fine.append((v.on([(side * (0.048 + 0.001 * k), 0.002 - 0.0035 * k, 0.079), (side * 0.0545, 0.0045 - 0.0070 * k, 0.070), (side * 0.0600, 0.0060 - 0.0105 * k, 0.058)], 10), 0.0013, 0.0005 * (0.3 + age)))
         for k in range(3):
             fine.append((v.on([(side * 0.021, -0.0120 - 0.0035 * k, 0.092), (side * 0.032, -0.0165 - 0.0035 * k, 0.091), (side * 0.044, -0.0140 - 0.0040 * k, 0.081)], 10), 0.0013, 0.0005 * (0.3 + age)))
-        for k in range(3 if fem else 5):
+        for k in range(5 if age > 0.7 else 0):
             fine.append((v.on([(side * (0.006 + 0.005 * k), v.mouth + 0.0085, 0.104), (side * (0.0065 + 0.0052 * k), v.mouth + 0.0140, 0.101)], 5), 0.0009, 0.0003 * (0.2 + age)))
-    for k in range(5):
+    for k in range(5 if age > 0.25 else 0):
         fine.append((v.on([(x * 0.042, 0.034 + 0.0058 * k - 0.006 * x * x + 0.001 * math.sin(4 * x + k * 2), 0.09) for x in np.linspace(-1, 1, 7)], 16), 0.0014, 0.0006 * (0.2 + age)))
-    lines = brow_line or [(0.0125, 0.0125, 0.0985), (0.0230, 0.0195, 0.0960), (0.0360, 0.0225, 0.0870), (0.0500, 0.0150, 0.0700)]
+    lines = brow_line or ([(0.0140, 0.0165, 0.0985), (0.0245, 0.0215, 0.0960), (0.0365, 0.0245, 0.0870), (0.0510, 0.0165, 0.0700)] if fem else [(0.0125, 0.0125, 0.0985), (0.0230, 0.0195, 0.0960), (0.0360, 0.0225, 0.0870), (0.0500, 0.0150, 0.0700)])
     lines = [np.array([(side * x, y - (0.0035 * t0['froncement'] if x < 0.03 else 0), f) for x, y, f in lines]) for side in (-1, 1)]
     brows = [np.asarray(L.spline(b, 14), F) for b in lines]
     lipl = [np.asarray(L.spline(b, 24), F) for b in v.lips]
@@ -335,24 +336,26 @@ def chair(v, skin='claire', seed=0, stubble=0.0, stubble_color=(70, 62, 62), bro
         c = c * L.mix((1, 1, 1), cold, L.step(-0.065, -0.100, q[:, 1]) * 0.55 + L.step(0.050, 0.074, np.abs(q[:, 0])) * L.step(-0.02, 0.03, q[:, 1]) * 0.35)
         blush = np.array([176, 84, 68], F) * (0.55 + 0.45 * high / 226)
         for side in (-1, 1):
-            c = spot(c, q, (side * 0.045, -0.034 * lg, 0.074), (0.026, 0.021, 0.034), blush, 0.42 * ruddy)
+            c = spot(c, q, (side * 0.045, -0.034 * lg, 0.074), (0.032, 0.026, 0.042), blush, 0.27 * ruddy, 0.95)
             c = spot(c, q, (side * 0.080, -0.018, -0.008), (0.018, 0.040, 0.030), blush, 0.50 * ruddy)
             c = spot(c, q, (side * x0, 0.0005, 0.088), (0.0205, 0.0115, 0.022), blush * 0.62, 0.42 + 0.3 * eye_shadow)
             c = spot(c, q, (side * x0, -0.0120, 0.088), (0.0180, 0.0085, 0.020), np.array([112, 74, 78], F), 0.30 + 0.25 * t0['poches'])
             if eye_shadow:
                 c = spot(c, q, (side * x0, 0.004, 0.090), (0.027, 0.018, 0.030), np.array([36, 30, 32], F), 0.85 * eye_shadow, 0.5)
-        c = spot(c, q, v.nose, (0.021, 0.018, 0.026), blush, 0.55 * ruddy)
+        c = spot(c, q, v.nose, (0.023, 0.020, 0.030), blush, 0.36 * ruddy, 0.9)
         c = spot(c, q, (0, 0.004, 0.10), (0.012, 0.018, 0.02), blush, 0.22)
         # lèvres
         d = np.minimum(L.seg_dist(q, lipl[0])[0], L.seg_dist(q, lipl[1])[0])
-        lip = np.array([148, 78, 72], F) if not fem else np.array([158, 70, 68], F)
+        lip = np.array([146, 84, 76], F) if not fem else np.array([150, 66, 64], F)
         lip = lip * (0.62 + 0.38 * high / 226) * (1 + 0.18 * n3)[:, None]
-        body = L.step(0.0068 * t0['levres'], 0.0040 * t0['levres'], d) * (q[:, 2] > 0.07)
+        u = np.abs(q[:, 0]) / (0.0255 * t0['bouche'])
+        full = 0.0050 * t0['levres'] * np.sqrt(np.clip(1.06 - u * u, 0.02, 1))   # plus étroites vers les coins
+        body = L.step(full, full * 0.55, d) * (q[:, 2] > 0.06)
         c = L.mix(c, lip, body * 0.72 * lips)
         crack = L.gnoise(np.stack([q[:, 0] * 900, q[:, 1] * 120, q[:, 2] * 0], 1).astype(F), 7) * body
         c = c * (1 - 0.10 * np.clip(crack, 0, 1))[:, None]
         slit = L.seg_dist(q, np.asarray(L.spline(v.slit, 26), F))[0]
-        c = L.mix(c, (52, 24, 22), L.step(0.0024, 0.0008, slit) * 0.85)
+        c = L.mix(c, (52, 24, 22), L.step(0.0021, 0.0009, slit) * 0.88)
         if t0['bee']:
             hole = np.sqrt((q[:, 0] / (0.0200 * t0['bouche'])) ** 2 + ((q[:, 1] - v.mouth + 0.0010 + 0.0035 * t0['bee']) / (0.0030 + 0.0042 * t0['bee'])) ** 2)
             c = L.mix(c, (44, 18, 18), L.step(1.05, 0.80, hole) * (q[:, 2] < 0.099) * (q[:, 2] > 0.05) * 0.9)
@@ -377,7 +380,8 @@ def chair(v, skin='claire', seed=0, stubble=0.0, stubble_color=(70, 62, 62), bro
             around = np.maximum(jaw, L.step(0.034, 0.024, np.abs(q[:, 0])) * L.step(-0.050, -0.056, q[:, 1]) * L.step(-0.09, -0.08, q[:, 1])) * lipz
             around = around * L.step(0.0075, 0.0095, np.abs(q[:, 0]) + 20 * np.maximum(-0.0565 - q[:, 1], 0) + 9 * (q[:, 1] > -0.0500))
             dots, _, dk = L.pmap(lambda p: L.cells(p, np.array([620, 420, 620], F), seed + 8), P)
-            grain = L.step(0.42, 0.12, dots) * t.fine(0.0013)
+            seen = t.fine(0.0013)
+            grain = L.step(0.42, 0.12, dots) * seen + 0.16 * (1 - seen)
             c = L.mix(c, np.asarray(stubble_color, F) * 0.9, around * np.clip(0.42 + 0.20 * n2 + 0.75 * grain, 0, 1) * stubble)
             h = h + 0.00025 * grain * around * stubble
         # sourcils peints : poils couchés le long de la ligne
@@ -388,7 +392,7 @@ def chair(v, skin='claire', seed=0, stubble=0.0, stubble_color=(70, 62, 62), bro
             dist, along = L.seg_dist(q[m], b)
             total = float(np.linalg.norm(np.diff(b, axis=0), axis=1).sum())
             u = along / total
-            width = 0.0044 * brow_thick * (0.80 if fem else 1.0) * np.interp(u, [0, 0.10, 0.45, 0.85, 1.0], [0.55, 1.0, 0.95, 0.55, 0.10])
+            width = 0.0044 * brow_thick * (0.62 if fem else 1.0) * np.interp(u, [0, 0.10, 0.45, 0.85, 1.0], [0.55, 1.0, 0.95, 0.55, 0.10])
             hair = L.gnoise(np.stack([along * 210 + (q[m, 1] - 0.018) * 420, (q[m, 1] - 0.018) * 700 - along * 330, u * 0], 1).astype(F), 11 + side)
             w = L.step(width * 1.25, width * 0.55, dist + 0.0012 * hair) * np.clip(0.74 + 0.50 * hair, 0, 1)
             c[m] = L.mix(c[m], np.asarray(brow, F) * (1 + 0.25 * hair)[:, None], w * 0.94)
@@ -398,16 +402,38 @@ def chair(v, skin='claire', seed=0, stubble=0.0, stubble_color=(70, 62, 62), bro
             g = L.pmap(lambda p: L.gnoise(p * np.array([520, 420, 520], F), seed + 12), P)
             w = where(q) * np.clip(0.78 + 0.4 * g + 0.25 * n2, 0, 1)
             c = L.mix(c, np.asarray(color, F) * (1 + 0.22 * g)[:, None], w)
-        c, h = A.lines(t, c, h, fine, 0.74)
+        c, h = A.lines(t, c, h, fine, 0.90 - 0.16 * min(age, 1.0))
         for pts, width in scars:
             c, h = A.scar(t, c, h, v.on(pts, 18), width, (206, 158, 142), 0.0)
         # crasse, creux rougis, arêtes claires
         if dirt:
             w = L.step(0.05, 0.45, n1 * 0.7 + n2 * 0.5) * dirt
             c = L.mix(c, np.asarray(dirt_color, F), w * 0.55)
-        c = c * L.mix((1, 1, 1), (0.70, 0.52, 0.48), L.step(-90, -900, t.C1) * 0.55 + L.step(-30, -200, t.C2) * 0.20)
-        c = L.mix(c, np.minimum(c * 1.12 + 6, 255), L.step(70, 320, t.C1) * 0.40)
+        c = c * L.mix((1, 1, 1), (0.70, 0.52, 0.48), L.step(-120, -900, t.C1) * 0.34 + L.step(-30, -200, t.C2) * 0.16)
+        c = L.mix(c, np.minimum(c * 1.12 + 6, 255), L.step(90, 420, t.C1) * 0.22)
         if extra is not None:
             c, h = extra(t, q, c, h)
+        return c, h
+    return paint
+
+
+def main_nue(skin='claire', seed=0, dirt=0.35, dirt_color=(70, 54, 42), hairy=0.0, tattoo=None):
+    """Peau d'une main ou d'un avant-bras : jointures rougies, veines, crasse au fond des plis."""
+    low, high = SKINS[skin] if isinstance(skin, str) else skin
+    low, high = np.asarray(low, F), np.asarray(high, F)
+
+    def paint(t):
+        n1 = L.pmap(lambda p: L.fbm(p, 26, 4, seed + 1), t.P)
+        n2 = L.pmap(lambda p: L.fbm(p, 80, 3, seed + 2), t.P)
+        c = L.mix(low, high, np.clip(0.60 + 0.42 * n1 + 0.22 * n2, 0, 1))
+        c = L.mix(c, c * np.array([1.06, 0.80, 0.74], F), L.step(20, 160, t.C2) * 0.6)
+        c, h = A.veins(t, c, 0.0002 * n2, seed + 3, 1.6, 0.6, (0.90, 0.92, 0.98), 0.0007)
+        c = L.mix(c, dirt_color, L.step(-40, -300, t.C1) * (0.35 + 0.5 * dirt) + L.step(0.10, 0.45, n1) * dirt * 0.35)
+        if tattoo is not None:
+            c = tattoo(t, c)
+        if hairy:
+            g = L.pmap(lambda p: L.gnoise(p, seed + 6), np.stack([t.P[:, 0] * 420, t.P[:, 1] * 90, t.P[:, 2] * 420], 1).astype(F))
+            c = c * (1 - hairy * 0.4 * L.step(0.35, 0.6, g) * t.fine(0.002))[:, None]
+        c = L.mix(c, np.minimum(c * 1.14 + 6, 255), L.step(60, 320, t.C1) * 0.35)
         return c, h
     return paint
