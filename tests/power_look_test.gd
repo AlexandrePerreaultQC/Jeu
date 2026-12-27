@@ -24,12 +24,13 @@ const STEP := 1.0 / 60.0
 const JOLT := 12.0 ## un membre qui change de vitesse de plus que ça en une image (m/s) : il a sauté
 ## Les bonds essayés : « z », où ; « floor », la hauteur où il se pose ; « run », secondes de course
 ## après l'annonce, sur une pente « slope » ; « lost », une nouvelle perdue pendant sa chute ;
-## « dust », combien de retombées il doit montrer.
+## « wall », un muret frôlé en partant ; « dust », combien de retombées il doit montrer.
 const LEAPS := {
 	"prairie": {"z": 9.0},
 	"nouvelle perdue": {"z": 9.0, "lost": 0.8},
 	"descente": {"z": 19.0, "run": 0.15, "slope": 0.35},
 	"rempart": {"z": 29.0, "floor": 3.0},
+	"muret": {"z": 39.0, "wall": 1.3},
 	"mer": {"z": 69.0, "floor": -1.25, "dust": 0},
 }
 
@@ -230,7 +231,7 @@ func _test_effects() -> void:
 	client.power_used.emit(1, "leap")
 	_check(view._bursts[-1].position.is_equal_approx(Vector3(3, 0, 3)), "départ de mon bond : %s" % view._bursts[-1].position)
 	player.position = Vector3(3, 4, 0)
-	walk.call(0.1)
+	walk.call(0.5)
 	_check(view._flights.has(1), "mon bond est oublié avant que je me pose")
 	player.standing = true
 	walk.call(STEP)
@@ -263,13 +264,14 @@ func _test_effects() -> void:
 	player.free()
 
 
-## De quoi se poser : une prairie au bord de la mer, une pente et un rempart.
+## De quoi se poser : une prairie au bord de la mer, une pente et un rempart. Et un muret, à sauter.
 func _floors() -> Node3D:
 	var world := Node3D.new()
 	var tilt := Basis(Vector3.BACK, -atan(LEAPS.descente.slope))
 	for one: Array in [[Vector3(200, 1, 80), Transform3D(Basis(), Vector3(0, -0.5, 10))],
 			[Vector3(10, 1, 4), Transform3D(tilt, Vector3(0, 0, LEAPS.descente.z) - tilt * Vector3(5, 0.5, 0))],
-			[Vector3(10, 1, 4), Transform3D(Basis(), Vector3(9.5, LEAPS.rempart.floor - 0.5, LEAPS.rempart.z))]]:
+			[Vector3(10, 1, 4), Transform3D(Basis(), Vector3(9.5, LEAPS.rempart.floor - 0.5, LEAPS.rempart.z))],
+			[Vector3(0.4, LEAPS.muret.wall, 4), Transform3D(Basis(), Vector3(0.8, LEAPS.muret.wall * 0.5, LEAPS.muret.z))]]:
 		var body := StaticBody3D.new()
 		var shape := CollisionShape3D.new()
 		shape.shape = BoxShape3D.new()

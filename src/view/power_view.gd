@@ -18,6 +18,7 @@ const NEAR := 70.0         ## au-delà, ni lueurs, ni silhouettes, ni ailes
 const FIRE_LATE := 0.5     ## la fin d'un vol ne nous a pas été dite : on l'éteint
 const FLIGHT_MAX := 4.0    ## secondes : un bond jamais retombé est oublié
 const ALOFT := 0.4         ## en l'air quand rien n'est à moins de ça sous les pieds (m)
+const CLEAR := 0.3         ## secondes : en prenant son élan, il frôle un créneau ou une clôture sans s'y poser
 const FLOORS := 1          ## couche de collision de l'île (island_view.gd) : relief, planchers, ponts, remparts
 const SEA := -0.5          ## les pieds plus bas que ça (m) : il est tombé à la mer
 const HEART := 0.95        ## la poitrine de qui prie, un genou en terre (m)
@@ -35,7 +36,7 @@ var _altars: Array[AltarView] = []
 var _prayers := {}         ## numéro -> {altar, share} : qui prie, et où il en est
 var _bearers := {}         ## numéro -> BearerView
 var _dashes := {}          ## numéro -> {left, dir, next (m avant la prochaine silhouette), last}
-var _flights := {}         ## bonds en cours, numéro -> {key, left, up (il a quitté le sol)}
+var _flights := {}         ## bonds en cours, numéro -> {key, left, air (secondes depuis qu'il a quitté le sol)}
 var _stood := Vector3.INF  ## mon dernier appui : en salle, l'annonce de mon bond me trouve déjà en l'air
 var _balls := {}           ## numéro du tir -> {view, left}
 var _fires: Array[FireView] = [] ## vols finis, dont les braises restent
@@ -84,7 +85,7 @@ func _on_used(id: int, key: String) -> void:
 		_burst(look.start, key, _stood if leaps and id == _client.my_id and _stood != Vector3.INF else place.at)
 		_glaze(id, key)
 	if leaps:
-		_flights[id] = {"key": key, "left": FLIGHT_MAX, "up": false}
+		_flights[id] = {"key": key, "left": FLIGHT_MAX, "air": 0.0}
 
 
 func _on_gained(id: int, key: String) -> void:
@@ -282,10 +283,11 @@ func _follow_flight(id: int, place: Dictionary, delta: float) -> void:
 	var flight: Dictionary = _flights[id]
 	var grounded := _grounded(id, place.at)
 	var drowned: bool = place.at.y < SEA
-	var over: bool = flight.up and (grounded or drowned)
+	var over: bool = flight.air > CLEAR and (grounded or drowned)
 	if over and not drowned:
 		_burst(Looks.LOOKS[flight.key].lands, flight.key, place.at)
-	flight.up = flight.up or not grounded
+	if flight.air > 0.0 or not grounded:
+		flight.air += delta
 	flight.left -= delta
 	if over or flight.left <= 0.0:
 		_flights.erase(id)
