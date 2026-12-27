@@ -93,16 +93,19 @@ def build_head():
     """Visage de fonte du père du feu : il hurle, la barbe en fers torsadés, la couronne en creuset."""
     fine = 0.0050 * STEP
     f = L.Field(L.ticks(-0.330, 0.330, fine), L.ticks(1.100, 2.130, fine), L.ticks(-0.540, 0.170, fine))
-    h = C.old_head(f, HEAD_AT, scale=HEAD, age=0.6, gaunt=0.9, frown=1.7, brow=1.8, hook=0.7, nose=1.40, slant=0.17, ears=False, neck=False)
-    h.path([(-0.166, -0.070, 0.010), (-0.158, -0.180, 0.070), (-0.096, -0.262, 0.170), (0, -0.284, 0.200), (0.096, -0.262, 0.170), (0.158, -0.180, 0.070), (0.166, -0.070, 0.010)], [0.040, 0.050, 0.052, 0.054, 0.052, 0.050, 0.040], 0.03, 34)
-    h.ell((0, -0.198, 0.232), (0.084, 0.040, 0.080), 0.010, None, 'cut')                      # gueule grande ouverte
+    h = C.old_head(f, HEAD_AT, scale=HEAD, age=0.6, gaunt=0.9, frown=1.7, brow=1.7, hook=1.2, nose=1.18, slant=0.17, ears=False, neck=False)
+    h.path([(-0.166, -0.070, 0.010), (-0.158, -0.190, 0.070), (-0.096, -0.284, 0.170), (0, -0.308, 0.200), (0.096, -0.284, 0.170), (0.158, -0.190, 0.070), (0.166, -0.070, 0.010)], [0.040, 0.050, 0.052, 0.050, 0.052, 0.050, 0.040], 0.03, 34)
+    h.ell((0, -0.212, 0.232), (0.086, 0.052, 0.085), 0.010, None, 'cut')                      # gueule grande ouverte
+    h.ell((0.052, -0.098, 0.214), (0.040, 0.024, 0.040), 0.020, (0, -0.4, 0.5), both=True)       # joues levées par le cri
     for x in (-0.062, -0.037, -0.0125, 0.0125, 0.037, 0.062):                               # dents de fonte
         big = 1.25 if abs(x) > 0.05 else 1.0
-        h.box((x, -0.172 - 0.004 * big, 0.238 - 7 * x * x), (0.0112, 0.0125 * big, 0.012), 0.004, 0.003, (0, 0, 0.03 * (x > 0) - 0.015))
-        h.box((x * 0.94, -0.226 + 0.004 * big, 0.232 - 7 * x * x), (0.0112, 0.0115 * big, 0.012), 0.004, 0.003)
+        h.box((x, -0.176 - 0.004 * big, 0.238 - 7 * x * x), (0.0112, 0.0130 * big, 0.012), 0.004, 0.003, (0, 0, 0.03 * (x > 0) - 0.015))
+        h.box((x * 0.94, -0.252 + 0.004 * big, 0.230 - 7 * x * x), (0.0112, 0.0125 * big, 0.012), 0.004, 0.003)
     # arcade : deux lames de fer qui se rejoignent, crosse au bout
-    h.path([(0.004, 0.022, 0.268), (0.052, 0.060, 0.268), (0.110, 0.094, 0.230), (0.170, 0.100, 0.150), (0.206, 0.128, 0.080)], [0.021, 0.027, 0.026, 0.019, 0.006], 0.005, 40, both=True)
+    ridge = np.array([(0.004, 0.022, 0.266), (0.052, 0.060, 0.268), (0.110, 0.094, 0.230), (0.170, 0.102, 0.150), (0.212, 0.142, 0.080)])
+    h.path(ridge, [0.021, 0.029, 0.027, 0.018, 0.005], 0.005, 40, both=True, flat=((0, 0.35, 1), 0.72))
     h.path([(0.030, 0.026, 0.262), (0.082, 0.052, 0.244), (0.140, 0.056, 0.184)], [0.007, 0.010, 0.004], 0.004, 24, both=True)
+    brows = [(h.pts(L.spline(ridge * (s, 1, 1), 24)), 0.027 * HEAD) for s in (-1, 1)]
     strands, curls = [], []
 
     def strand(pts, r, turn, big, thick=(0.80, 1.0, 0.92, 0.40), n=26):
@@ -119,14 +122,14 @@ def build_head():
         h.path(P, w, 0.005, len(P) * 2)
         strands.append((h.pts(P[:n + 4]), r * HEAD))
         curls.append(h.at(*c))
-    h.ell((0, -0.300, 0.160), (0.140, 0.070, 0.085), 0.02)                                    # masse de la barbe
-    strand([(0.0, -0.268, 0.238), (0.0, -0.350, 0.268), (-0.004, -0.420, 0.270)], 0.030, 1, 0.031)
+    h.ell((0, -0.325, 0.160), (0.140, 0.066, 0.085), 0.02)                                    # masse de la barbe
+    strand([(0.0, -0.294, 0.234), (0.0, -0.365, 0.262), (-0.004, -0.430, 0.266)], 0.030, 1, 0.031)
     for s in (-1, 1):
-        strand([(s * 0.042, -0.262, 0.226), (s * 0.058, -0.350, 0.256), (s * 0.066, -0.428, 0.258)], 0.031, s, 0.030)
-        strand([(s * 0.084, -0.244, 0.194), (s * 0.116, -0.335, 0.232), (s * 0.150, -0.420, 0.242), (s * 0.168, -0.485, 0.236)], 0.031, s, 0.032)
+        strand([(s * 0.044, -0.288, 0.224), (s * 0.060, -0.365, 0.252), (s * 0.068, -0.436, 0.256)], 0.031, s, 0.030)
+        strand([(s * 0.090, -0.262, 0.192), (s * 0.120, -0.345, 0.232), (s * 0.150, -0.425, 0.242), (s * 0.168, -0.488, 0.236)], 0.031, s, 0.032)
         strand([(s * 0.122, -0.206, 0.144), (s * 0.176, -0.305, 0.194), (s * 0.226, -0.415, 0.212), (s * 0.244, -0.515, 0.200)], 0.030, s, 0.031)
         strand([(s * 0.152, -0.132, 0.066), (s * 0.206, -0.225, 0.118), (s * 0.262, -0.330, 0.150)], 0.028, s, 0.029)
-        strand([(s * 0.010, -0.130, 0.306), (s * 0.056, -0.146, 0.290), (s * 0.104, -0.184, 0.244), (s * 0.128, -0.250, 0.226), (s * 0.120, -0.320, 0.250)], 0.0265, s, 0.027, (0.85, 1.15, 1.0, 0.40))
+        strand([(s * 0.012, -0.126, 0.304), (s * 0.062, -0.130, 0.284), (s * 0.114, -0.164, 0.236), (s * 0.142, -0.236, 0.218), (s * 0.140, -0.318, 0.250)], 0.0245, s, 0.026, (0.62, 1.10, 1.05, 0.40))
     # couronne : le bord d'un creuset, un bandeau gravé, des pointes de fer
     wide, deep = lambda Y: np.interp(Y, *np.array(CROWN)[:, (0, 1)].T), lambda Y: np.interp(Y, *np.array(CROWN)[:, (0, 2)].T)
 
@@ -151,18 +154,18 @@ def build_head():
         tall = 0.105 if k % 3 == 0 else 0.078
         h.path([crown(0.215, a, 0.004), crown(0.295, a, 0.004), np.array(crown(0.300, a, 0.012)) + (0, tall, 0)], [0.020, 0.040, 0.004], 0.004, 20, flat=((o[0], 0, o[2]), 0.42))
     f.shape(bowl(0.040, 0.235, 0.60), *box, 0.003, 'cut')
-    lines = [h.pts(q) for q in G.runes(WORD, lambda u, v: crown(0.144 + v, u / 0.232, 0.010), 0.062, 0.90)]
+    lines = [h.pts(q) for q in G.runes(WORD, lambda u, v: crown(0.144 + v, -u / 0.232, 0.010), 0.062, 0.90)]
     for q in lines:
         f.stroke(f.settle(q), 0.0085, 0.0075, 0.0015, 0.95)
     f.lumps([(f.settle(h.at(*crown(0.244, math.tau * (k + 0.5) / 18, 0.0))[None])[0], 0.0150, 0.0085) for k in range(18)])
     f.push(lambda p, n: 0.0014 * L.fbm(p, 24, 3, 3))
-    return f, h, dict(strands=strands, curls=np.array(curls), runes=lines)
+    return f, h, dict(strands=strands, brows=brows, curls=np.array(curls), runes=lines)
 
 
 def build_iron():
     """Joug de fonte : barre d'une épaule à l'autre, cuves retournées, collier."""
     s_ = 0.0074 * STEP
-    f = L.Field(L.ticks(-0.790, 0.790, s_), L.ticks(1.180, 1.830, s_), L.ticks(-0.440, 0.340, s_))
+    f = L.Field(L.ticks(-0.790, 0.790, s_), L.ticks(1.180, 1.875, s_), L.ticks(-0.440, 0.340, s_))
     for s in (-1, 1):
         f.ell((s * 0.515, 1.545, 0.005), (0.246, 0.172, 0.246), 0.010, (0, 0, -s * 0.16))                      # cuve retournée
         f.ell((s * 0.570, 1.390, 0.005), (0.208, 0.120, 0.216), 0.004, None, 'cut')
@@ -172,12 +175,11 @@ def build_iron():
             a = math.tau * (k + 0.5) / 8
             q = [(s * 0.515 + r * math.cos(a), y - s * 0.13 * r * math.cos(a), 0.005 + r * math.sin(a)) for r, y in ((0.060, 1.712), (0.150, 1.683), (0.215, 1.625), (0.240, 1.560))]
             f.path(f.settle(np.array(q)), [0.0085, 0.0115, 0.0125, 0.0100], 0.005, 24)
-        f.ell((s * 0.515, 1.722, 0.005), (0.060, 0.022, 0.060), 0.004)
+        f.ell((s * 0.515, 1.718, 0.005), (0.074, 0.024, 0.074), 0.004)                                          # ombon et sa pointe
+        f.path([(s * 0.515, 1.725, 0.005), (s * 0.522, 1.765, 0.005), (s * 0.545, 1.850, 0.005)], [0.046, 0.034, 0.004], 0.008, 16)
     f.path([(-0.440, 1.560, 0.050), (-0.220, 1.590, 0.090), (0, 1.590, 0.100), (0.220, 1.590, 0.090), (0.440, 1.560, 0.050)], [0.085, 0.100, 0.105, 0.100, 0.085], 0.03, 40)
-    f.path([(-0.470, 1.520, -0.080), (-0.300, 1.478, -0.235), (-0.120, 1.440, -0.318), (0.120, 1.440, -0.318), (0.300, 1.478, -0.235), (0.470, 1.520, -0.080)], [0.052, 0.056, 0.054, 0.054, 0.056, 0.052], 0.008, 60)
     f.path([(0.250 * math.sin(a), 1.665 + 0.010 * math.cos(a), 0.060 - 0.190 * math.cos(a)) for a in np.linspace(0.75, math.tau - 0.75, 40)], 0.026, 0.01, 60)
     spots = [(f.settle(np.array([[s * 0.523 + 0.250 * math.cos(a), 1.498 - s * 0.032 * math.cos(a), 0.005 + 0.250 * math.sin(a)]]))[0], 0.0190, 0.0100) for s in (-1, 1) for a in np.linspace(0, math.tau, 16, endpoint=False)]
-    spots += [(f.settle(np.array([[s * x, y, z]]))[0], 0.0230, 0.0120) for s in (-1, 1) for x, y, z in ((0.380, 1.500, -0.215), (0.265, 1.468, -0.300), (0.150, 1.445, -0.360))]
     f.lumps(spots)
     f.lumps([(f.settle(np.array([[0.640, 1.660, -0.100]]))[0], 0.075, -0.020), (f.settle(np.array([[-0.420, 1.680, 0.090]]))[0], 0.070, -0.016)])
     f.push(lambda p, n: 0.0022 * L.fbm(p, 15, 3, 5))
@@ -282,11 +284,11 @@ def build_body():
         L.tube(metal, 'metal_bande', [(x, DOOR[0] - 0.008, z0 + 0.004), (x, DOOR[0] + 0.015, z0 + 0.002), (x, DOOR[0] + 0.040, z0 + 0.003)], [0.0150, 0.0235, 0.0040], 6, ref=0.018)
     L.tube(metal, 'metal_bande', [(-DOOR[1], DOOR[0] - 0.010, z0 + 0.016), (0, DOOR[0] - 0.010, z0 - 0.002), (DOOR[1], DOOR[0] - 0.010, z0 + 0.016)], [0.0135] * 3, 5, n=5, ref=0.018)
     # cerclages de la tour
-    for y, wide in ((0.782, 0.050), (1.352, 0.046)):
+    for y, wide in ((0.782, 0.050), (1.352, 0.046), (1.476, 0.050)):
         P = np.array([[sheath.point(y + wide * (0.5 - u), q, 0.013) for q in np.linspace(-math.pi, math.pi, 45)] for u in np.linspace(0, 1, 3)])
         R.plate(metal, 'metal_plaque', P, 0.014, 0.0070, sides='tb', inner=False)
         for q in np.linspace(-math.pi, math.pi, 20, endpoint=False):
-            if y > 1.3 and abs(q) < 0.72:
+            if (y > 1.3 and abs(q) < 0.62) or (y > 1.4 and abs(math.sin(q)) > 0.80):
                 continue
             p = sheath.point(y, q, 0.013)
             G.rivet(trims, 'metal_clou', p, (p[0], 0, p[2]), 0.0135, 5)
@@ -311,7 +313,6 @@ def build_body():
         for q in (2, 6):
             t = L.unit(pipe[q + 1] - pipe[q - 1])
             G.lathe(metal, 'metal_cuivre', [pipe[q] - t * 0.013, pipe[q] - t * 0.011, pipe[q] + t * 0.011, pipe[q] + t * 0.013], [0.0230, 0.0335, 0.0335, 0.0230], 8)
-        G.ring(metal, 'metal_bande', (s * 0.515, 1.776, 0.005), (0.96 * s, 0.05, 0.28), 0.046, 0.0135, 14, 6, ref=0.018)             # anneau de levage
     # soufflet, cheminées, outils
     bellows(wood, (0.0, 1.185, 0.330))
     for spec in STACKS:
@@ -338,7 +339,9 @@ def build_body():
         B.tongue(fire, (x, low + 0.020 + 0.42 * (z + 0.24), z), (0.10 * math.sin(k * 2), 1.0, -0.10), g.uniform(0.11, 0.21) * (1.0 - 1.6 * abs(x)), 0.030, g, n=8, sides=4)
     for s in (-1, 1):
         R.orb(glow, 'lueur_oeil', h.at(s * 0.080, -0.002, 0.184), 0.0320 * HEAD, h.R @ np.array([s * 0.06, -0.10, -1.0]), 6, 12)
-    R.orb(glow, 'lueur_gorge', h.at(0, -0.200, 0.128), 0.086, (0, 0, -1), 6, 12, 0.75)
+    R.orb(glow, 'lueur_gorge', h.at(0, -0.212, 0.130), 0.104, (0, 0, -1), 6, 14, 0.68)
+    for x, ln in ((-0.040, 0.100), (0.006, 0.135), (0.046, 0.085)):                     # le feu sort de la gueule
+        B.tongue(fire, h.at(x, -0.222, 0.196), (x * 1.2, 0.75, -1.0), ln, 0.024, g, n=7, sides=4)
     pool = L.Field(L.ticks(-0.330, 0.330, sb), L.ticks(1.320, 2.050, sb), L.ticks(-0.520, 0.200, sb))
     pool.ell(h.at(0, 0.246, MIDDLE), np.array([0.196, 0.026, 0.252]) * HEAD, 0.004)
     for _ in range(14):
@@ -354,7 +357,9 @@ def build_body():
     ):
         lip = [h.at(*crown(0.262, a, -0.070)), h.at(*crown(0.312, a, -0.022)), h.at(*crown(0.322, a, 0.004))]
         down = [crown(0.292, a, 0.022), crown(0.262 - 0.03 * (a > 0), a, 0.012)] + ([crown(0.190, a, 0.026), crown(0.100, a, 0.020)] if falls else []) + falls
-        P = np.concatenate([lip, solid.line(h.pts(down), 34 if falls else 12, 0.003)])
+        P = np.concatenate([lip, solid.line(h.pts(down), 40 if falls else 14, 0.005)])
+        for _ in range(5):
+            P[2:-1] = (P[1:-2] + 2 * P[2:-1] + P[3:]) / 4
         q = np.linspace(0, 1, 9)
         pool.path(P, r * np.interp(q, (0, 0.15, 0.4, 0.85, 1.0), (1.0, 1.15, 0.85, 0.70, 1.05)), 0.006, len(P) * 2)
     for k in range(9):
@@ -367,14 +372,14 @@ def build_body():
         return (r < r0 - deep) & (p[:, 1] < 1.56) & (p[:, 1] > 0.70)
     briques = tower.object('briques', 'brique', 5200, lambda p: np.where((np.abs(p[:, 0]) < 0.24) & (p[:, 2] < -0.2), 0.7, 1.0))
     L.cull(briques, lambda p: (p[:, 1] < 0.728) | ((p[:, 1] > 1.50) & (np.abs(p[:, 0]) < 0.2) & (p[:, 2] > -0.1) & (p[:, 2] < 0.2)))
-    fonte = iron.object('fonte', 'metal_fonte', 5600, keep_largest=False)
+    fonte = iron.object('fonte', 'metal_fonte', 5300, keep_largest=False)
     R.crumbs(fonte)
     L.cull(fonte, lambda p: buried(p, 0.030))
-    visage = head.object('visage', 'metal_visage', 9000, lambda p: np.where((p[:, 2] < -0.22) & (p[:, 1] < 1.80), 0.62, 1.25), keep_largest=False)
+    visage = head.object('visage', 'metal_visage', 8700, lambda p: np.where((p[:, 2] < -0.22) & (p[:, 1] < 1.80), 0.62, 1.25), keep_largest=False)
     R.crumbs(visage, 40)
     L.cull(visage, lambda p: buried(p, 0.030) | ((p[:, 1] < 1.62) & (p[:, 2] > -0.10)))
     lit = bed.object('lit', 'lueur_braises', 1000)
-    creuset = pool.object('creuset', 'lueur_metal', 1700, keep_largest=False)
+    creuset = pool.object('creuset', 'lueur_metal', 2300, keep_largest=False)
     corps = [briques, fonte, visage, lit, creuset] + metal.objects('ferrures', 45, fix=False) + trims.objects('clous', 60) + wood.objects('bois', 40, fix=False) + fire.objects('flammes', 75) + glow.objects('lueurs', 70)
     return corps, dict(tower=sheath, h=h, **marks)
 
@@ -416,7 +421,7 @@ def build_arm():
     spots += [(f.settle(np.array([[s * 0.164, -0.852, z]]))[0], 0.0230, 0.0120) for s in (-1, 1) for z in (-0.12, -0.02, 0.08)]
     f.lumps(spots)
     f.push(lambda p, n: 0.0022 * L.fbm(p, 16, 3, 5) - 0.0060 * L.step(0.30, 0.08, L.cells(p, 13, 6)[0]) * (L.cells(p, 13, 6)[2] > 0.84))
-    arm = f.object('bras', 'metal_bras', 5400, keep_largest=False)
+    arm = f.object('bras', 'metal_bras', 5200, keep_largest=False)
     R.crumbs(arm)
     e = L.Field(L.ticks(-0.190, 0.190, 0.0075 * STEP), L.ticks(-0.700, -0.280, 0.0075 * STEP), L.ticks(-0.200, 0.180, 0.0075 * STEP))
     e.path([(0, -0.310, 0), (0, -0.392, 0), (0, -0.470, -0.004)], [0.086, 0.074, 0.092], 0.02, 16)
@@ -507,12 +512,13 @@ def main():
     def iron(t, seed, rust, edge=1.42):
         return G.cast(t, LOW, HIGH, seed, rust, edge)
 
-    def knot(c, h, u, v, half, period, strands=2):
-        """Entrelacs moulé dans la fonte : fond noir, brins polis."""
+    def knot(t, c, h, u, v, half, period, strands=2):
+        """Entrelacs moulé dans la fonte : fond noir, brins de bronze."""
         band = L.step(half * 1.02, half * 0.94, np.abs(v))
         on, high = B.plait(u, v, half, period, strands, 0.24, 0.66)
-        low_ = c * 0.42
-        top = np.minimum(c * 1.10 + 20, 255) * (0.62 + 0.48 * high)[:, None]
+        low_ = c * 0.40
+        grain = L.pmap(lambda p: L.fbm(p, 30, 3, 6), t.P)
+        top = L.mix((96, 58, 30), (186, 122, 64), np.clip(0.45 + 0.8 * grain, 0, 1)) * (0.50 + 0.62 * high)[:, None]
         return L.mix(c, L.mix(low_, top, on), band), h + 0.0040 * band * (on * high - 0.4)
 
     def fonte(t):
@@ -521,20 +527,23 @@ def main():
         s = np.sign(x)
         a = np.arctan2(z - 0.005, (x - s * 0.523) * s)
         v = y + 0.13 * s * (x - s * 0.523) - 1.499
-        c, h = knot(c, h, a * 0.250, np.where(np.abs(x) > 0.27, v, 9.0) * 1.0, 0.0001, 0.150)
+        c, h = knot(t, c, h, a * 0.250, np.where(np.abs(x) > 0.27, v, 9.0), 0.0185, math.tau * 0.250 / 16)
         under = L.step(1.45, 1.38, y) * (np.abs(x) > 0.36)
         return G.glow_on(c, np.maximum(under * 0.35, hearth(t) * 0.5), HOT, 0.6), h
 
     def visage(t):
-        c, h = iron(t, 15, 0.05, 1.5)
+        c, h = G.cast(t, (24, 22, 24), (92, 85, 82), 15, 0.05, 1.45)
         q = info['h']
         spots = [(q.at(s * 0.080, -0.002, 0.200), 0.066) for s in (-1, 1)] + [(q.at(x, -0.198, 0.225), 0.085) for x in (-0.05, 0.0, 0.05)]
         k = np.max([L.step(r, r * 0.35, np.linalg.norm(t.P - np.asarray(p, F), axis=1)) for p, r in spots], 0)
         c = G.glow_on(c, k * 0.80, (190, 66, 14), 0.5)
         on, wave = G.twisted(t.P, info['strands'])
         on = on * (1 - 0.6 * L.step(0.5, 0.9, k))
-        c = L.mix(c, L.mix(c * 0.34, np.minimum(c * 1.25 + 26, 255), L.step(0.15, 0.85, wave)), on)
-        h = h + 0.0034 * on * (wave - 0.5)
+        c = L.mix(c, L.mix(c * 0.58, np.minimum(c * 1.06 + 8, 255), L.step(0.0, 0.70, wave)), on)
+        h = h + 0.0040 * on * (wave - 0.5)
+        hair, hatch = G.twisted(t.P, info['brows'], 0.0105, 1)
+        c = L.mix(c, L.mix(c * 0.62, np.minimum(c * 1.06 + 6, 255), L.step(0.20, 0.80, hatch)), hair)
+        h = h + 0.0022 * hair * (hatch - 0.5)
         tip = np.min([np.linalg.norm(t.P - np.asarray(p, F), axis=1) for p in info['curls']], 0)
         c = L.mix(c, (150, 84, 42), L.step(0.036, 0.018, tip) * 0.45)
         up = (t.P[:, 1] - HEAD_AT[1]) / HEAD
@@ -542,14 +551,14 @@ def main():
         c = L.mix(c, G.heat(np.clip(0.06 + 0.60 * L.step(0.262, 0.345, up + 0.020 * n), 0, 1)), L.step(0.250, 0.290, up + 0.020 * n) * 0.95)
         c = G.rune_paint(t, c, info['runes'], 0.0048)
         low = L.step(1.30, 1.18, t.P[:, 1])
-        return G.glow_on(c, low * 0.45, HOT, 0.7), h
+        return G.glow_on(c, low * 0.35, HOT, 0.7), h
 
     def bras_(t):
         c, h = iron(t, 21, 0.12)
         x, y, z = t.P.T
         n = L.pmap(lambda p: L.fbm(p, 9, 4, 22), t.P)
         a = np.arctan2(x, -z)
-        c, h = knot(c, h, a * 0.150, y + 0.524, 0.0290, math.tau * 0.150 / 9)
+        c, h = knot(t, c, h, a * 0.150, y + 0.524, 0.0290, math.tau * 0.150 / 9)
         gear_ = L.step(0.090, 0.098, np.abs(x)) * L.step(0.122, 0.116, np.hypot(y + 0.392, z))
         brass, _ = G.cast(t, (62, 38, 20), (166, 106, 54), 23, 0.0, 1.35)
         c = L.mix(c, brass, gear_ * 0.92)
@@ -568,6 +577,15 @@ def main():
         gap = L.step(0.085, 0.040, np.abs(y + 0.290))
         return G.glow_on(c, gap * 0.60, HOT, 0.6), h
 
+    def joint(t):
+        """Cœur des coudes et des genoux : presque blanc au milieu, rouge contre la fonte, veiné."""
+        y = t.P[:, 1]
+        far = np.where(y < -0.55, 0.2, np.minimum(np.abs(y + 0.392), np.abs(y + 0.290)) / 0.058)
+        n = L.pmap(lambda p: L.fbm(p * np.array([1, 0.45, 1], F), 21, 4, 5), t.P)
+        r = L.pmap(lambda p: L.ridges(p, 15, 3, 7), t.P)
+        k = 0.86 - 0.42 * np.clip(far, 0, 1.2) ** 2 + 0.34 * n - 0.40 * L.step(0.62, 0.92, r)
+        return G.heat(np.clip(k, 0.08, 0.97)), 0.0
+
     def fusion(t):
         """Le métal du creuset : clair dans la cuve, plus sombre et croûté au bout des coulures."""
         c, h = G.molten(t, 6, skin=0.55)
@@ -578,8 +596,8 @@ def main():
     flame = G.flame_tile(3)
     recipes = {
         'brique': brique, 'metal_fonte': fonte, 'metal_visage': visage, 'metal_bras': bras_, 'metal_jambe': jambe_,
-        'lueur_braises': lambda t: G.coals(t, 5), 'lueur_metal': fusion, 'lueur_lave': lambda t: G.lava(t, 7, 0.55, 0.55),
-        'metal_plaque': lambda t: (lambda c, h: (G.glow_on(c, hearth(t) * 0.45, HOT, 0.6), h))(*iron(t, 41, 0.10)),
+        'lueur_braises': lambda t: G.coals(t, 5), 'lueur_metal': fusion, 'lueur_lave': joint,
+        'metal_plaque': lambda t: (lambda c, h: (G.glow_on(c, hearth(t) * 0.14, HOT, 0.7), h))(*iron(t, 41, 0.0)),
     }
     swatches = {
         'lueur_flamme': T.Swatch(flame, 0.22, 0.14, 1.0, unit=True, shade=1.0),

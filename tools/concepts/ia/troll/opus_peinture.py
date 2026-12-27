@@ -140,6 +140,14 @@ class Swatch:
         me.uv_layers.active = layer
 
 
+def mirror_order(start, total):
+    """Ordre des coins d'une maille retournée en miroir : premier coin gardé, les autres à rebours."""
+    out = np.arange(int(total.sum()))
+    owner = np.repeat(np.arange(len(start)), total)
+    k = out - start[owner]
+    return start[owner] + np.where(k == 0, 0, total[owner] - k)
+
+
 # --- Dépliage -----------------------------------------------------------------
 
 def _relaxed(ob, times=14):
@@ -563,11 +571,12 @@ def _memory(stage):
 
 
 def finish(pieces, png, glb, recipes, swatches=None, size=2048, samples=24, ao=0.72, ao_distance=0.25,
-           density=None, regions=None, relief=0.80, shadows=None, angle=55, limit=62, up=(0, 1, 0), lay=None):
+           density=None, regions=None, relief=0.80, shadows=None, angle=55, limit=62, up=(0, 1, 0), lay=None, grow=1.0):
     """pieces : {nom du jeu: [objets]} ; recipes : {matière: recette} ; swatches : {matière: Swatch}.
     shadows : {matière: exposants (r, v, b) de l'ombre} ; moins de 1 : la couleur y reste (une peau
     garde du rouge au fond des plis). up : le haut quand la pièce est en main ; lay : rotation
-    appliquée à la fin (armes modelées debout, rangées couchées)."""
+    appliquée à la fin (armes modelées debout, rangées couchées) ; grow : agrandissement final
+    (dragons modelés en réduction)."""
     swatches, shadows = swatches or {}, shadows or {}
     gc.collect()
     _memory('sculpture')
@@ -607,6 +616,11 @@ def finish(pieces, png, glb, recipes, swatches=None, size=2048, samples=24, ao=0
             source = bpy.data.objects[ob['twin']].data
             a = np.empty(len(source.loops) * 2, F)
             source.uv_layers['UVMap'].uv.foreach_get('vector', a)
+            if 'mirror' in ob:
+                start, total = (np.empty(len(source.polygons), np.int32) for _ in range(2))
+                source.polygons.foreach_get('loop_start', start)
+                source.polygons.foreach_get('loop_total', total)
+                a = a.reshape(-1, 2)[mirror_order(start, total)].ravel()
             layer = ob.data.uv_layers.get('UVMap') or ob.data.uv_layers.new(name='UVMap')
             layer.uv.foreach_set('vector', a)
         elif ob['shared']:
@@ -706,6 +720,8 @@ def finish(pieces, png, glb, recipes, swatches=None, size=2048, samples=24, ao=0
             nor = np.empty(len(me.loops) * 3, F)
             me.attributes['wn'].data.foreach_get('vector', nor)
             me.attributes['wn'].data.foreach_set('vector', (nor.reshape(-1, 3) @ turned.T).ravel())
+        if grow != 1.0:
+            L.set_points(ob, L.points(ob) * grow)
         for layer in [l.name for l in me.uv_layers if l.name != 'UVMap']:
             me.uv_layers.remove(me.uv_layers[layer])
     print('ÎLOTS', ', '.join('%s %d' % (ob.name, ob['ilots']) for ob in solo if ob.get('ilots', 0) > 12))

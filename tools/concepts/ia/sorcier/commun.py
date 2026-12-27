@@ -191,7 +191,7 @@ def shell(f, sheath, thick, lo, hi, k=0.004, mask=None, op='add', off=0.0):
 HEAD = 0.47  # une tête d'homme un peu héroïque : 29 cm du menton au crâne
 
 
-def old_head(f, at, scale=HEAD, pitch=0.0, yaw=0.0, gaunt=1.0, nose=1.0, hook=1.0, brow=1.0, frown=1.0, age=1.0, ears=True, neck=True, slant=0.12, lids=0.50, droop=0.06):
+def old_head(f, at, scale=HEAD, pitch=0.0, yaw=0.0, gaunt=1.0, nose=1.0, hook=1.0, brow=1.0, frown=1.0, age=1.0, ears=True, neck=True, slant=0.12, lids=0.50, droop=0.06, tip=1.0):
     """Vieil homme maigre : crâne, arcade, orbites creuses, nez long, lèvres minces, rides. Rend le
     repère de la tête : (x, y, f) avec les yeux en (±0.080, -0.002, 0.186)."""
     h = A.Local(f, at, pitch=pitch, scale=scale, yaw=yaw)
@@ -214,7 +214,7 @@ def old_head(f, at, scale=HEAD, pitch=0.0, yaw=0.0, gaunt=1.0, nose=1.0, hook=1.
     # nez long et busqué
     n = 0.030 * hook
     h.path([(0, 0.026, 0.222), (0, -0.008, 0.262 + n * 0.3), (0, -0.052, 0.296 + n * 0.5), (0, -0.104, 0.318)], [0.019, 0.0225 * nose, 0.0245 * nose, 0.026 * nose], 0.013, 26)
-    h.ell((0, -0.112 - 0.006 * hook, 0.316 + 0.006 * hook), (0.032 * nose, 0.030, 0.032), 0.012)
+    h.ell((0, -0.112 - 0.006 * hook, 0.316 + 0.006 * hook), (0.032 * nose, 0.030 * tip, 0.032 * tip), 0.012)
     h.ell((0.030 * nose, -0.110, 0.280), (0.020, 0.019, 0.030), 0.016, (0, 0.2, -0.25), both=True)
     h.path([(0.018, -0.140, 0.300), (0.022, -0.124, 0.286), (0.024, -0.106, 0.268)], [0.0085, 0.0105, 0.006], 0.005, 10, 'cut', both=True)
     # bouche mince, coins tombants
