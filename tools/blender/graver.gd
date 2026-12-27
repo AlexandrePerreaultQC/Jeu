@@ -28,17 +28,22 @@ const ALONE: Array[String] = ["tete", "cheveux", "barbe"]
 ## Le chaperon en deux : « capuchon » (tout sauf les cheveux) et « meches » (eux seuls).
 const HOOD_PIECE := "chaperon"
 const HAIR_ZONE := 6
-## Silhouette féminine : les mêmes pièces, retaillées (mêmes articulations, même image).
-## Chaque fichier « …_f » reprend une liste de TOGETHER ou une pièce ; SHAPES dit, par pièce,
-## la largeur et la profondeur à chaque hauteur : [hauteur, largeur, profondeur].
-const FEMALE := {"torse_equipe_f": "torse_equipe", "torse_nu_f": "torse_nu", "torse_sac_f": "torse_sac",
-		"bassin_f": "bassin"}
-const SHAPES := {
+## Autres silhouettes : les mêmes pièces, retaillées (mêmes articulations, même image).
+## Chaque fichier reprend une liste de TOGETHER ou une pièce ; la fin de son nom dit les formes :
+## par pièce, la largeur et la profondeur à chaque hauteur, [hauteur, largeur, profondeur].
+const RESHAPED := {"torse_equipe_f": "torse_equipe", "torse_nu_f": "torse_nu", "torse_sac_f": "torse_sac",
+		"bassin_f": "bassin", "torse_equipe_o": "torse_equipe", "torse_nu_o": "torse_nu", "torse_sac_o": "torse_sac"}
+const SHAPES := {"_f": {
 	"buste": [[0.84, 0.94, 0.94], [0.95, 0.80, 0.84], [1.08, 0.74, 0.82], [1.20, 0.84, 0.95],
 			[1.27, 0.90, 1.12], [1.34, 0.86, 0.98], [1.45, 0.82, 0.88], [1.52, 0.90, 0.90]],
 	"pelerine": [[1.20, 0.76, 0.90], [1.42, 0.78, 0.90], [1.55, 0.86, 0.92]],
 	"sac": [[0.80, 0.90, 0.97], [1.30, 0.86, 0.95]],
 	"bassin": [[0.55, 1.07, 1.05], [0.72, 1.08, 1.05], [0.86, 0.96, 0.92], [0.92, 0.82, 0.86], [0.96, 0.80, 0.84]],
+}, "_o": { # l'orc : large d'épaules et de poitrine
+	"buste": [[0.84, 1.05, 1.05], [0.95, 1.06, 1.08], [1.12, 1.14, 1.16], [1.28, 1.20, 1.24], [1.40, 1.22, 1.20], [1.52, 1.15, 1.12]],
+	"pelerine": [[1.20, 1.12, 1.12], [1.55, 1.10, 1.10]],
+	"sac": [[0.80, 1.05, 1.06], [1.45, 1.08, 1.08]],
+}
 }
 ## Vêtements qui descendent sous la taille : le bas (« …_bas ») suit le bassin, le haut le buste.
 ## Les capes et les sacs, plus loin derrière que « back », restent d'une pièce.
@@ -133,8 +138,8 @@ func _dressed(name: String) -> void:
 			wanted[piece] = [piece]
 		wanted.erase(HOOD_PIECE)
 		wanted.merge({"capuchon": [HOOD_PIECE], "meches": [HOOD_PIECE]})
-		for file: String in FEMALE:
-			wanted[file] = wanted[FEMALE[file]] if wanted.has(FEMALE[file]) else [FEMALE[file]]
+		for file: String in RESHAPED:
+			wanted[file] = wanted[RESHAPED[file]] if wanted.has(RESHAPED[file]) else [RESHAPED[file]]
 	for file: String in wanted:
 		var split: bool = WAIST.pieces.any(func(start: String) -> bool: return file.begins_with(start))
 		var tools: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()] # haut, bas
@@ -158,8 +163,9 @@ func _dressed(name: String) -> void:
 						tools[low].set_color(color)
 						var vertex := at[i]
 						var normal: Vector3 = arrays[Mesh.ARRAY_NORMAL][i]
-						if FEMALE.has(file) and SHAPES.has(piece):
-							var factor := _factor(SHAPES[piece], vertex.y)
+						var shapes: Dictionary = SHAPES[file.right(2)] if RESHAPED.has(file) else {}
+						if shapes.has(piece):
+							var factor := _factor(shapes[piece], vertex.y)
 							vertex *= Vector3(factor.x, 1.0, factor.y)
 							normal = (normal / Vector3(factor.x, 1.0, factor.y)).normalized()
 						tools[low].set_normal(normal)

@@ -415,7 +415,7 @@ func _receive_look(id: int, code: Variant) -> void:
 	if _chosen.has(id) or typeof(code) != TYPE_STRING:
 		return
 	_chosen[id] = true
-	looks[id] = Cosmetics.encode(Cosmetics.decode(code))
+	looks[id] = Cosmetics.encode(Cosmetics.allowed(Cosmetics.decode(code)))
 	_dress_teams()
 	var changed := {id: looks[id]}
 	if Rules.MODES[sim.mode].get("uniform", false):

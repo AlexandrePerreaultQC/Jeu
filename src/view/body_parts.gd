@@ -27,7 +27,7 @@ const BASE := {"tunic": Color(0.55, 0.16, 0.13), "trim": Color(0.68, 0.54, 0.29)
 		"hood": Color(0.15, 0.37, 0.40), "skin": Color(0.77, 0.56, 0.43), "hair": Color(0.33, 0.21, 0.12)}
 ## Les pièces peintes dans leur image à elles (perso.py).
 const PERSON_PIECES: Array[String] = ["visage_f", "chev_longs", "chev_queue", "chev_tresses", "chev_crete",
-		"pan_longs", "pan_queue", "pan_tresses", "barbe_courte", "barbe_longue", "moustache"]
+		"pan_longs", "pan_queue", "pan_tresses", "visage_orc", "visage_orc_f", "visage_elfe", "visage_elfe_f", "barbe_courte", "barbe_longue", "moustache"]
 const RUG := Color(0.55, 0.20, 0.14) ## tapis de selle ordinaire
 const MOTIF_SIZE := 64 ## côté de l'image d'un motif, en points
 
@@ -107,7 +107,7 @@ static func person_paint(colors: Dictionary) -> ShaderMaterial:
 static func look_colors(look: Dictionary) -> Dictionary:
 	var colors := outfit_colors(Cosmetics.OUTFITS[look.outfit])
 	colors.hood = Cosmetics.HOODS[look.hood].get("color", colors.hood)
-	colors.skin = Cosmetics.SKINS[look.skin].color
+	colors.skin = Cosmetics.skin_color(look)
 	colors.hair = Cosmetics.HAIR_COLORS[look.hair_color].color
 	return colors
 

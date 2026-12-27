@@ -21,6 +21,7 @@ func _tests() -> void:
 	_test_network()
 	_test_views()
 	_test_wardrobe()
+	_test_locked()
 
 
 func _test_data() -> void:
@@ -182,6 +183,46 @@ func _test_views() -> void:
 	horse.free()
 
 
+## Les peuples verrouillés : jamais offerts ni acceptés d'un joueur, mais prêts à être montrés.
+func _test_locked() -> void:
+	var orc := Cosmetics.default_look()
+	orc.people = "orc"
+	var code := Cosmetics.encode(orc)
+	_check(Cosmetics.offered(Cosmetics.PEOPLES) == ["humain"], "seul l'humain est offert")
+	_check(Cosmetics.allowed(orc).people == "humain" and Cosmetics.allowed(orc, ["peuple_orc"]).people == "orc",
+			"un orc seulement une fois débloqué")
+	_check(Cosmetics.decode(code).people == "orc", "l'affichage saura le montrer")
+	Cosmetics.save_look(orc, FILE)
+	_check(Cosmetics.load_look(FILE).people == "humain", "fichier retouché à la main")
+	DirAccess.remove_absolute(FILE)
+	var server := MatchServer.new()
+	server.start(_data, 5, 2, "duo")
+	server.receive(1, {"k": "look", "v": code})
+	_check(Cosmetics.decode(server.looks[1]).people == "humain", "le serveur refuse un orc")
+	for id in range(1, 201):
+		_check(Cosmetics.random_look(7, id).people == "humain", "aucun bot orc ou elfe")
+	for key: String in Cosmetics.PEOPLES:
+		var folk: Dictionary = Cosmetics.PEOPLES[key]
+		for body: String in Cosmetics.BODIES:
+			_check(Body.has_piece(folk.heads[body]), "tête absente : %s" % folk.heads[body])
+		_check(Body.has_piece("torse_equipe" + folk.get("torso", "")), "buste absent : %s" % key)
+	var view := FighterView.new()
+	root.add_child(view)
+	view.setup({"id": 3, "look": code, "armor": 0})
+	_check(view._rig.head.mesh == Body.piece("visage_orc") and view._rig.torso.mesh == Body.piece("torse_equipe_o"),
+			"un orc débloqué se montre")
+	view.free()
+	var holder := Node.new()
+	root.add_child(holder)
+	var wardrobe := Wardrobe.new()
+	holder.add_child(wardrobe)
+	wardrobe.open(orc)
+	wardrobe.cycle("people", 1)
+	_check(wardrobe.look.people == "humain" and not wardrobe._names.people.get_parent().get_parent().visible,
+			"rien à l'écran tant que c'est verrouillé")
+	holder.free()
+
+
 func _test_wardrobe() -> void:
 	var holder := Node.new()
 	root.add_child(holder)
@@ -191,10 +232,10 @@ func _test_wardrobe() -> void:
 	wardrobe.changed.connect(func(look: Dictionary) -> void: heard.append(look))
 	wardrobe.open({})
 	for slot in Cosmetics.SLOTS:
-		for i in (slot.table as Dictionary).size():
+		for i in Cosmetics.offered(slot.table).size():
 			wardrobe.cycle(slot.key, 1)
 		wardrobe.cycle(slot.key, -1)
-		_check(wardrobe.look[slot.key] == (slot.table as Dictionary).keys()[-1], "tour de %s" % slot.key)
+		_check(wardrobe.look[slot.key] == Cosmetics.offered(slot.table)[-1], "tour de %s" % slot.key)
 	_check(heard.size() > 0 and heard[-1] == wardrobe.look, "choix annoncé")
 	wardrobe.close()
 	_check(not wardrobe.visible, "écran fermé")

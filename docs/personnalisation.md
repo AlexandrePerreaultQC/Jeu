@@ -11,6 +11,7 @@ Tout est dans `src/game/cosmetics.gd` ; l'écran, le serveur et les bots suivent
 | `BODIES`, `SKINS`, `HEADS`, `HOODS`, `HAIR_COLORS` | `name`, et au besoin `color` ; `weight` : poids au tirage des bots |
 | `HAIRSTYLES` | `name`, pièces `locks` (sous le chaperon), `bare` (tête nue), `hanging` (sous chaperon ou casque) |
 | `BEARDS` | `name`, `piece` |
+| `PEOPLES` | `name`, `heads`, au besoin `torso`, `arms`, `skins` ; `locked` et `unlock` pour le garder caché |
 | `OUTFITS` | `name`, `tunic` (vue de loin), `trim` (poignets, bord du bonnet, motif), `pattern` |
 | `PATTERNS` | polygones sur le buste (cachés sous une armure) |
 | `CRESTS` | `name`, `field`, `ink`, `shapes` (polygones dans un carré de -1 à 1) |
@@ -38,3 +39,9 @@ La clé sert à la sauvegarde et au réseau : la changer renvoie les joueurs à 
 Les pièces sont dans `tools/blender/perso.py` (image à part) ; la silhouette féminine du buste et des hanches est retaillée par `graver.gd` (`SHAPES`).
 
 `tests/cosmetics_test.gd`. `tools/capture_cosmetics.gd` produit `captures/perso_*.png`. Toutes les formes sont créées par le code : aucun modèle extérieur.
+
+## Peuples verrouillés
+
+Les orcs et les elfes sont prêts mais cachés : `locked` dans `PEOPLES`. L'écran ne les montre pas, les bots ne les tirent pas et le serveur les remplace par un humain (`Cosmetics.allowed`). Pour les offrir à tous, retirer `locked`. Pour un déblocage ou un achat plus tard, il reste à écrire : où sont gardés les noms `unlock` possédés (côté serveur, jamais dans un fichier du joueur), et les passer à `allowed` et à `wardrobe.owned`.
+
+Têtes et oreilles : `tools/blender/perso.py` (`orc`, `elf`) ; carrure de l'orc : `graver.gd` (`SHAPES`, « _o »).

@@ -219,7 +219,7 @@ func _hello(from: int, msg: Dictionary) -> void:
 		return
 	_last_id += 1
 	var added := {"id": _last_id, "peer": from, "name": Names.clean(msg.name, _names_but(from)),
-			"look": Cosmetics.encode(Cosmetics.decode(look)), "fighter": 0, "ready": false,
+			"look": Cosmetics.encode(Cosmetics.allowed(Cosmetics.decode(look))), "fighter": 0, "ready": false,
 			"wanted": [], "changed_at": -NetRules.PROFILE_MS}
 	if from == LOCAL:
 		members.push_front(added)
@@ -240,7 +240,7 @@ func _apply_profiles(now_all := false) -> void:
 		if m.wanted.is_empty() or (not now_all and _now - m.changed_at < NetRules.PROFILE_MS):
 			continue
 		var name := Names.clean(m.wanted[0], _names_but(m.peer))
-		var code := Cosmetics.encode(Cosmetics.decode(m.wanted[1]))
+		var code := Cosmetics.encode(Cosmetics.allowed(Cosmetics.decode(m.wanted[1])))
 		m.wanted = []
 		if name != m.name or code != m.look:
 			m.name = name

@@ -76,6 +76,66 @@ head.append(paint(ball((0, 1.554, -0.106), (0.018, 0.0075, 0.008), detail=2), li
 part('visage_f', head)
 
 
+# --- Orcs et elfes : des visages à nous ; même crâne que les humains, pour les coiffures ---
+amber = matter('oeil_ambre', C(190, 110, 20), C(240, 170, 40), 20)
+leaf = matter('oeil_feuille', C(40, 100, 80), C(80, 160, 130), 20)
+ivory = matter('ivoire', C(196, 182, 140), C(236, 224, 188), 18)
+maw = matter('babine', C(70, 34, 36), C(96, 50, 48), 14)
+
+
+def orc(name, fine):
+    """Arcade lourde, nez écrasé, mâchoire large et défenses qui remontent ; « fine » : femme."""
+    jaw = 0.082 if fine else 0.104
+    face = fuse([ball((0, 1.638, 0.0), (0.108, 0.126, 0.118)), ball((0, 1.545, -0.040), (jaw, 0.052, 0.082)),
+                 ball((0, 1.672, -0.090), (0.094, 0.020 if fine else 0.028, 0.038)),
+                 ball((0, 1.600, -0.108), (0.030, 0.026, 0.024)),
+                 ball((0.020, 1.594, -0.116), (0.016, 0.014, 0.016)), ball((-0.020, 1.594, -0.116), (0.016, 0.014, 0.016)),
+                 ball((0.060, 1.608, -0.076), (0.036, 0.026, 0.030)), ball((-0.060, 1.608, -0.076), (0.036, 0.026, 0.030)),
+                 ball((0, 1.528, -0.104), (0.050 if fine else 0.064, 0.022, 0.024)),
+                 loft([[1.44, 0.062 if fine else 0.084, 0.064, 0, 0.012], [1.56, 0.060 if fine else 0.080, 0.064, 0, 0.012]])], 620, 0.007, 2)
+    head = [paint(face, skin)]
+    for s in (-1, 1):
+        head.append(paint(ball((s * 0.040, 1.645, -0.104), (0.017, 0.011, 0.010), detail=2), amber))
+        head.append(paint(ball((s * 0.038, 1.645, -0.113), (0.0050, 0.0100, 0.005), detail=2), dark))
+        head.append(paint(box((s * 0.044, 1.668, -0.124), (0.030, 0.0050 if fine else 0.0085, 0.008), 0.003, (0, s * 0.3, -s * 0.30)), hair))
+        head.append(paint(ball((s * 0.014, 1.588, -0.132), (0.0062, 0.0048, 0.006), detail=2), dark))
+        tusk = 0.052 if fine else 0.078
+        head.append(paint(spike((s * 0.036, 1.532, -0.118), (s * 0.052, 1.532 + tusk, -0.134), 0.0145, 8), ivory))
+        # Oreilles larges en pointe, un anneau à l'une.
+        head.append(paint(spike((s * 0.100, 1.620, 0.000), (s * 0.198, 1.668, 0.030), 0.034, 6), skin))
+    head.append(paint(ball((0.150, 1.618, 0.010), (0.014, 0.018, 0.006), detail=2), trim))
+    head.append(paint(ball((0, 1.543, -0.124), (0.040 if fine else 0.052, 0.0085, 0.010), detail=2), maw))
+    part(name, head)
+
+
+def elf(name, fine):
+    """Visage long et pointu, yeux en amande, longues oreilles effilées ; « fine » : femme."""
+    face = fuse([ball((0, 1.638, 0.0), (0.104, 0.128, 0.114)), ball((0, 1.562, -0.042), (0.052 if fine else 0.062, 0.066, 0.070)),
+                 ball((0, 1.668, -0.084), (0.076, 0.015, 0.028)),
+                 ball((0, 1.616, -0.116), (0.0090, 0.042, 0.016), (0.28, 0, 0)), ball((0, 1.590, -0.124), (0.011, 0.010, 0.012)),
+                 ball((0.052, 1.610, -0.080), (0.028, 0.018, 0.026)), ball((-0.052, 1.610, -0.080), (0.028, 0.018, 0.026)),
+                 ball((0, 1.514, -0.078), (0.016 if fine else 0.022, 0.018, 0.020)),
+                 loft([[1.44, 0.044 if fine else 0.054, 0.048, 0, 0.012], [1.56, 0.042 if fine else 0.052, 0.048, 0, 0.012]])], 520, 0.007, 2)
+    head = [paint(face, skin)]
+    for s in (-1, 1):
+        head.append(paint(ball((s * 0.040, 1.638, -0.097), (0.022, 0.0095, 0.012), (0, 0, s * 18), detail=2), white))
+        head.append(paint(ball((s * 0.038, 1.639, -0.106), (0.0095, 0.0090, 0.008), detail=2), leaf))
+        head.append(paint(ball((s * 0.038, 1.639, -0.1125), (0.0042, 0.0060, 0.003), detail=2), dark))
+        head.append(paint(box((s * 0.046, 1.672, -0.108), (0.028, 0.0032 if fine else 0.0048, 0.007), 0.002, (0, s * 0.25, -s * 0.42)), hair))
+        if fine:
+            head.append(paint(box((s * 0.045, 1.651, -0.107), (0.022, 0.0028, 0.005), 0.001, (0, s * 0.3, -s * 0.34)), dark))
+        # La longue oreille, couchée vers l'arrière : sa pointe dépasse les cheveux et le chaperon.
+        head.append(paint(fuse(chain([(s * 0.098, 1.618, -0.006, 1.0), (s * 0.152, 1.662, 0.020, 0.75), (s * 0.205, 1.728, 0.055, 0.10)], 0.028, 6), 90, 0.005, 1), skin))
+    head.append(paint(ball((0, 1.560, -0.104), (0.020, 0.0060 if fine else 0.0040, 0.008), detail=2), lips))
+    part(name, head)
+
+
+orc('visage_orc', False)
+orc('visage_orc_f', True)
+elf('visage_elfe', False)
+elf('visage_elfe_f', True)
+
+
 # --- Coiffures tête nue : une calotte commune, puis ce qui la distingue ---
 def cap(volume=1.0):
     return paint(fuse([ball((0, 1.70, 0.020), (0.126 * volume, 0.086 * volume, 0.136 * volume)), ball((0, 1.63, 0.070), (0.114, 0.110, 0.078)),
