@@ -8,7 +8,7 @@ extends RefCounted
 const Catalog := preload("res://src/audio/sound_catalog.gd")
 const Synth := preload("res://src/audio/synth.gd")
 
-const FOLDER := "res://assets/sounds" ## enregistrements, gardés tels quels à l'export
+const FOLDER := "res://assets/sounds" ## enregistrements, importés en QOA
 
 var build_msec := 0 ## durée de la dernière fabrication
 
@@ -64,12 +64,22 @@ static func file_path(name: String, variant: int) -> String:
 ## Une variante : son enregistrement, sinon sa synthèse.
 static func make(name: String, variant: int) -> AudioStreamWAV:
 	var recipe := Catalog.recipe(name, variant)
-	var path := file_path(name, variant)
-	if FileAccess.file_exists(path):
-		var sound := AudioStreamWAV.load_from_file(path, {"compress/mode": 0})
-		if sound != null:
-			if recipe.get("loop", false):
-				sound.loop_mode = AudioStreamWAV.LOOP_FORWARD
-				sound.loop_end = int(sound.data.size() / 2.0)
-			return sound
-	return Synth.stream(recipe, name, variant)
+	var sound := recording(file_path(name, variant))
+	if sound == null:
+		return Synth.stream(recipe, name, variant)
+	if recipe.get("loop", false):
+		sound.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		# En échantillons : la taille de « data » ne les donne pas en QOA.
+		sound.loop_end = roundi(sound.get_length() * sound.mix_rate)
+	return sound
+
+
+## L'enregistrement importé en QOA (seul embarqué à l'export), ou null s'il manque. Avant le
+## premier import du projet, le fichier source est lu directement.
+static func recording(path: String) -> AudioStreamWAV:
+	var sound: AudioStreamWAV = null
+	if ResourceLoader.exists(path):
+		sound = load(path) as AudioStreamWAV
+	if sound == null and FileAccess.file_exists(path):
+		sound = AudioStreamWAV.load_from_file(path, {"compress/mode": 2})
+	return sound

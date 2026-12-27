@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://4c2gr76mxl5f"
+path="res://.godot/imported/hit_arrow_0.wav-f9ea3c1f8d22fb3682e9223717aea9bd.sample"
+
+[deps]
+
+source_file="res://assets/sounds/hit_arrow_0.wav"
+dest_files=["res://.godot/imported/hit_arrow_0.wav-f9ea3c1f8d22fb3682e9223717aea9bd.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

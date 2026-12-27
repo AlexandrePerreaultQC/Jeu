@@ -161,8 +161,10 @@ def write(name, k, x):
         w.setframerate(RATE)
         w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
     used[file] = sorted(_now)
-    with open(os.path.join(OUT, file + ".import"), "w") as f:
-        f.write('[remap]\n\nimporter="keep"\n')
+    imported = os.path.join(OUT, file + ".import")
+    if not os.path.exists(imported):  # Godot complète le reste ; un .import déjà là est gardé
+        with open(imported, "w") as f:
+            f.write('[remap]\n\nimporter="wav"\n\n[params]\n\ncompress/mode=2\n')
 
 
 def mix(name, k, layers):

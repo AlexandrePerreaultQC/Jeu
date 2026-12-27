@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://ij66y0jkys1o"
+path="res://.godot/imported/deer_cry_0.wav-dad121044e1a91d37ff60679bd50ea41.sample"
+
+[deps]
+
+source_file="res://assets/sounds/deer_cry_0.wav"
+dest_files=["res://.godot/imported/deer_cry_0.wav-dad121044e1a91d37ff60679bd50ea41.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

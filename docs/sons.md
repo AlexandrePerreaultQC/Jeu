@@ -10,8 +10,9 @@ simulation n'en savent rien. La musique du luth a son propre fabricant : voir `m
   même nom. Fichier absent : la synthèse de `SOUNDS` / `LOOPS` prend sa place.
 - La durée (`len`), le volume, la portée et les variantes restent dans le catalogue ; un
   fichier doit durer exactement `len`.
-- Les `.import` à côté disent `importer="keep"` : Godot garde le WAV tel quel, et
-  `export_presets.cfg` l'inclut (`include_filter`).
+- Les `.import` à côté (versionnés) disent `importer="wav"`, `compress/mode=2` : Godot les
+  importe en QOA, et seul le son importé part à l'export (chargé par `load()`).
+  Exception : `hit_mace_0` reste en 16 bits (`compress/mode=0`), le QOA y créait une crête.
 - Refaire les fichiers : `python3 -I tools/sounds/build_sounds.py --src=DOSSIER`
   (ffmpeg et numpy ; découpes, mélanges et hauteurs y sont en données, sources en tête).
 - Reste synthétique : le hennissement (`neigh`) : aucun enregistrement CC0 trouvé.

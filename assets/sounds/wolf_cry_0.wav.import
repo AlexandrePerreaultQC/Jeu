@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://cly6kg1qn75o5"
+path="res://.godot/imported/wolf_cry_0.wav-fc7ed751d647893f02db74b9b9dc8bbd.sample"
+
+[deps]
+
+source_file="res://assets/sounds/wolf_cry_0.wav"
+dest_files=["res://.godot/imported/wolf_cry_0.wav-fc7ed751d647893f02db74b9b9dc8bbd.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

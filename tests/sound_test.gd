@@ -94,12 +94,60 @@ func _run() -> void:
 
 # --- Fabrication --------------------------------------------------------------
 
+## Les échantillons entre -1 et 1 : 16 bits (synthèse) ou QOA (enregistrements importés).
 func _samples(sound: AudioStreamWAV) -> PackedFloat32Array:
+	if sound.format == AudioStreamWAV.FORMAT_QOA:
+		return _decode_qoa(sound.data)
 	var out := PackedFloat32Array()
 	@warning_ignore("integer_division")
 	out.resize(sound.data.size() / 2)
 	for i in out.size():
 		out[i] = sound.data.decode_s16(i * 2) / 32767.0
+	return out
+
+
+## Décodeur QOA mono (qoaformat.org) : octets en gros-boutiste, tranches de 20 échantillons.
+func _decode_qoa(data: PackedByteArray) -> PackedFloat32Array:
+	const SCALES: Array[int] = [1, 7, 21, 45, 84, 138, 211, 304, 421, 562, 731, 928, 1157, 1419, 1715, 2048]
+	const STEPS: Array[float] = [0.75, -0.75, 2.5, -2.5, 4.5, -4.5, 7.0, -7.0]
+	var u16 := func(at: int) -> int: return data[at] << 8 | data[at + 1]
+	var s16 := func(at: int) -> int: return ((data[at] << 8 | data[at + 1]) ^ 0x8000) - 0x8000
+	var total: int = u16.call(4) << 16 | u16.call(6)
+	var out := PackedFloat32Array()
+	out.resize(total)
+	var at := 8
+	var done := 0
+	while done < total:
+		var frame: int = u16.call(at + 4)
+		var history: Array[int] = []
+		var weights: Array[int] = []
+		for k in 4:
+			history.append(s16.call(at + 8 + 2 * k))
+			weights.append(s16.call(at + 16 + 2 * k))
+		var slice_at := at + 24
+		at += int(u16.call(at + 6))
+		var left := frame
+		while left > 0:
+			var bits := 0
+			for k in 8:
+				bits = bits << 8 | data[slice_at + k]
+			slice_at += 8
+			var scale := SCALES[bits >> 60 & 15]
+			for i in mini(left, 20):
+				var step := scale * STEPS[bits >> (57 - 3 * i) & 7]
+				var residual := int(signf(step) * floorf(absf(step) + 0.5))
+				var predicted := 0
+				for k in 4:
+					predicted += history[k] * weights[k]
+				var value := clampi((predicted >> 13) + residual, -32768, 32767)
+				for k in 4:
+					weights[k] += -(residual >> 4) if history[k] < 0 else residual >> 4
+				for k in 3:
+					history[k] = history[k + 1]
+				history[3] = value
+				out[done] = value / 32767.0
+				done += 1
+			left -= mini(left, 20)
 	return out
 
 

@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://djxrxt15vttke"
+path="res://.godot/imported/tired_0.wav-d4dad1f5c5d3ba62d9f00c42efc6dbed.sample"
+
+[deps]
+
+source_file="res://assets/sounds/tired_0.wav"
+dest_files=["res://.godot/imported/tired_0.wav-d4dad1f5c5d3ba62d9f00c42efc6dbed.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

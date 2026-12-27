@@ -75,7 +75,7 @@ def main(sources):
         path = os.path.join(target, name + ".ogg")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ac", "2", "-ar", str(RATE),
                         "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact",
-                        "-c:a", "libvorbis", "-q:a", "4", path],
+                        "-c:a", "libvorbis", "-b:a", "80k", path],
                        input=body.astype(np.float32).tobytes(), check=True)
         print("%s : %.1f s, %.1f LUFS" % (name, len(body) / RATE, loudness(decode(path))))
 
