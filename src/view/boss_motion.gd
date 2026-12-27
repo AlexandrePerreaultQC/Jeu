@@ -13,7 +13,9 @@ extends RefCounted
 ## splay : bras écartés du corps (rad) ; lag : les bras suivent en retard (part du tour).
 ## breath : [souffles par seconde, hauteur (m), bras (rad)] ; shift : poids d'une jambe sur
 ## l'autre au repos [par seconde, m] ; glance : regard [par seconde, rad].
-## flinch : [recul du buste (rad), il se tasse (m)].
+## flinch : [recul du buste (rad), il se tasse (m)]. Silhouettes articulées (hinges.gd) : lift :
+## hauteur du pied levé (part de la jambe) ; bob : le bassin descend à chaque pas posé (part de
+## la jambe) ; elbow : coude plié en plus quand le bras part devant.
 ## death : buckle : secondes pour tomber à genoux ; knees : de combien (part de la jambe) ;
 ## hold : secondes à genoux ; fall : secondes de chute ; way : -1 face contre terre, 1 sur le
 ## dos ; rest : hauteur du corps couché (m) ; squash : il s'affaisse (hauteur finale, 1 = non).
@@ -21,7 +23,7 @@ const STYLES := {
 	"troll": {"step": 0.95, "full": 3.4, "wide": 1.25, "roll": 0.075, "sway": 0.16, "yaw": 0.20,
 			"lean": 0.10, "arms": 0.50, "splay": 0.10, "lag": 0.08,
 			"breath": [0.33, 0.035, 0.05], "shift": [0.11, 0.10], "glance": [0.17, 0.16],
-			"flinch": [0.20, 0.12],
+			"flinch": [0.20, 0.12], "lift": 0.22, "bob": 0.07, "elbow": 0.55,
 			"death": {"buckle": 0.45, "knees": 0.34, "hold": 0.25, "fall": 0.6, "way": -1.0,
 					"rest": 0.50, "squash": 1.0}},
 	"sorcerer": {"step": 0.45, "full": 3.0, "wide": 1.0, "roll": 0.02, "sway": 0.03, "yaw": 0.05,
@@ -61,6 +63,9 @@ var yaw := 0.0
 var lean := 0.0              ## > 0 : en arrière, comme dans boss_gestures.gd
 var dip := 0.0               ## il se tasse (m)
 var arms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## bras droit, bras gauche
+var elbows: Array[float] = [0.0, 0.0]                   ## coudes pliés en plus (rad)
+var lift: Array[float] = [0.0, 0.0]                     ## hauteur de chaque pied levé (m)
+var bob := 0.0               ## le bassin descend quand un pied se pose (m)
 var amount := 0.0            ## 0 arrêté, 1 à pleine allure
 var phase := 0.0             ## tour de jambes, 0 à 1
 var dead := 0.0              ## secondes depuis sa mort, 0 vivant
@@ -117,6 +122,7 @@ func advance(delta: float, speed: float, crouch := 0.0) -> void:
 	for k in 2:
 		var at := fposmod(phase + 0.5 * k, 1.0)
 		var home := _home(k)
+		lift[k] = 0.0
 		if not moving:
 			planted[k] = true
 			home.z += lunge * (-1.0 if k == LUNGE_FRONT else 1.0)
@@ -128,7 +134,9 @@ func advance(delta: float, speed: float, crouch := 0.0) -> void:
 		else:
 			var k_swing := (at - DUTY) / (1.0 - DUTY)
 			feet[k] = home + Vector3(0, 0, (0.5 - smoothstep(0.0, 1.0, k_swing)) * length)
+			lift[k] = sin(PI * k_swing) * float(_style.get("lift", 0.0)) * _leg * minf(amount * 2.0, 1.0)
 		weight += cos((at / DUTY - 0.5) * PI) * (1.0 if k == 0 else -1.0) if planted[k] else 0.0
+	bob = float(_style.get("bob", 0.0)) * _leg * amount * pow(cos(phase * TAU), 2.0) if moving else 0.0
 	var turn := cos((phase - 0.05) * TAU) # > 0 : la jambe droite est devant
 	var idle := 1.0 - amount
 	var shift: Array = _style.shift
@@ -147,6 +155,8 @@ func advance(delta: float, speed: float, crouch := 0.0) -> void:
 		var side := 1.0 if k == 0 else -1.0
 		arms[k] = Vector3(side * late * float(_style.arms) * amount + air * float(breath[2]) * idle,
 				0.0, side * (float(_style.splay) + air * float(breath[2]) * 0.5 * idle))
+		# L'avant-bras suit : il se replie quand le bras part devant, et respire au repos.
+		elbows[k] = float(_style.get("elbow", 0.0)) * (maxf(side * late, 0.0) * amount + air * 0.15 * idle)
 	dip = 0.0
 	if _flinch > 0.0:
 		_flinch = maxf(_flinch - delta, 0.0)

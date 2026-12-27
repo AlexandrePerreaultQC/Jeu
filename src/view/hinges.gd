@@ -1,0 +1,138 @@
+extends RefCounted
+## Coudes, genoux et chevilles des grandes silhouettes (boss_view.gd). Les pièces restent d'un
+## bloc : graver.gd range dans la couleur de chaque sommet de combien il suit l'articulation
+## (bleu : coude ou genou ; alpha : 1 moins la cheville, pour qu'un maillage sans poids, d'alpha 1,
+## ne bouge pas) et shaders/body.gdshader plie la pièce autour du point donné ici. Repère d'une pièce : origine à l'épaule ou à la hanche, avant vers -Z, mètres
+## à la taille 1. Apparence seule.
+
+const Limbs := preload("res://src/view/limbs.gd") # os du haut et pli d'un membre à deux os
+
+## Où plient les membres ; sole : le dessous du pied ; blend : demi-hauteur du pli (m).
+const STOCK := {"elbow": Vector3(0, -0.36, 0.02), "knee": Vector3(0, -0.33, -0.03),
+		"ankle": Vector3(0, -0.60, 0.01), "sole": Vector3(0, -0.70, 0.0), "blend": 0.07}
+const OPUS := {"elbow": Vector3(0, -0.34, 0.045), "knee": Vector3(0, -0.31, -0.04),
+		"ankle": Vector3(0, -0.585, 0.03), "sole": Vector3(0, -0.70, 0.0), "blend": 0.065}
+## Par modèle (début du nom des pièces, clé « model » de BossView.SHAPES). Sans entrée : membres
+## raides, comme avant.
+const JOINTS := {"troll": STOCK, "troll_mousse": OPUS, "troll_epaves": OPUS, "troll_clochers": OPUS}
+
+const SOFT: Array[String] = ["cuir_troll", "derme", "metal_derme", "peau"] ## la chair plie en douceur
+const RIGID := 0.2          ## hors chair, un morceau moins haut que ça (m) suit d'un bloc
+const ANKLE_BLEND := 0.04   ## demi-hauteur du pli de la cheville (m)
+const STAND_BEND := 0.4     ## genoux fléchis même à l'arrêt (rad)
+const TOE_DROP := 0.55      ## pied levé : la pointe tombe de cette part de la jambe
+const ANKLE_MOST := 0.8     ## la cheville ne tourne pas plus (rad)
+
+
+## Les articulations d'un modèle, vide s'il n'en a pas.
+static func of(model: String) -> Dictionary:
+	return JOINTS.get(model, {})
+
+
+## Poids de pliage des sommets d'une surface (graver.gd) : x pour le coude ou le genou, y pour la
+## cheville. Vide si la pièce n'a pas d'articulation. material : nom de la matière Blender.
+static func weights(arrays: Array, piece: String, material: String) -> PackedVector2Array:
+	var arm := piece.ends_with("_bras")
+	if not arm and not piece.ends_with("_jambe"):
+		return PackedVector2Array()
+	var data := of(piece.trim_suffix("_bras").trim_suffix("_jambe"))
+	if data.is_empty():
+		return PackedVector2Array()
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var main: float = data.elbow.y if arm else data.knee.y
+	var height := PackedFloat32Array()
+	height.resize(at.size())
+	for i in at.size():
+		height[i] = at[i].y
+	if not SOFT.any(func(start: String) -> bool: return material.begins_with(start)):
+		_stiffen(height, at, arrays[Mesh.ARRAY_INDEX])
+	var out := PackedVector2Array()
+	out.resize(at.size())
+	for i in at.size():
+		var end := 0.0 if arm else smoothstep(data.ankle.y + ANKLE_BLEND, data.ankle.y - ANKLE_BLEND, height[i])
+		out[i] = Vector2(smoothstep(main + data.blend, main - data.blend, height[i]), end)
+	return out
+
+
+## La couleur d'un sommet avec ses poids de pliage (weights).
+static func painted(color: Color, bend: Vector2) -> Color:
+	return Color(color.r, color.g, bend.x, 1.0 - bend.y)
+
+
+## Un anneau, une pierre ne se tordent pas : chaque petit morceau d'un seul tenant prend la
+## hauteur de son milieu.
+static func _stiffen(height: PackedFloat32Array, at: PackedVector3Array, index: PackedInt32Array) -> void:
+	var owner := PackedInt32Array()
+	owner.resize(at.size())
+	var welded := {} # position -> premier sommet à cet endroit (les coutures coupent la maille)
+	for i in at.size():
+		owner[i] = welded.get_or_add(Vector3i((at[i] * 10000.0).round()), i)
+	for t in range(0, index.size(), 3):
+		for k: int in [1, 2]:
+			owner[_root(owner, index[t + k])] = _root(owner, index[t])
+	var spans := {} # racine du morceau -> (bas, haut)
+	for i in at.size():
+		var root := _root(owner, i)
+		var span: Vector2 = spans.get(root, Vector2(at[i].y, at[i].y))
+		spans[root] = Vector2(minf(span.x, at[i].y), maxf(span.y, at[i].y))
+	for i in at.size():
+		var span: Vector2 = spans[_root(owner, i)]
+		if span.y - span.x <= RIGID:
+			height[i] = (span.x + span.y) * 0.5
+
+
+static func _root(owner: PackedInt32Array, i: int) -> int:
+	while owner[i] != i:
+		owner[i] = owner[owner[i]]
+		i = owner[i]
+	return i
+
+
+## Donne à un membre sa propre matière, qu'on plie ensuite avec bend(). at : le pli ; end : le
+## second (la cheville).
+static func hinge(node: MeshInstance3D, at: Vector3, end := Vector3.ZERO) -> void:
+	var paint: ShaderMaterial = node.material_override.duplicate()
+	paint.set_shader_parameter("bend_at", at)
+	paint.set_shader_parameter("bend_end_at", end)
+	node.material_override = paint
+
+
+## angle > 0 : le bas de la pièce passe devant (coude) ; < 0 : derrière (genou).
+static func bend(node: MeshInstance3D, angle: float, end := 0.0) -> void:
+	var paint := node.material_override as ShaderMaterial
+	paint.set_shader_parameter("bend", angle)
+	paint.set_shader_parameter("bend_end", end)
+
+
+## Où se retrouve un point du bas de la pièce quand elle plie (la poignée d'une arme).
+static func turned(point: Vector3, around: Vector3, angle: float) -> Vector3:
+	return around + (point - around).rotated(Vector3.RIGHT, angle)
+
+
+## Distance de la hanche à la cheville debout, genoux à peine fléchis (taille 1).
+static func stand_reach(data: Dictionary) -> float:
+	var thigh: Vector3 = data.knee
+	var shin: Vector3 = data.ankle - data.knee
+	var rest := _lean(thigh) - _lean(shin)
+	return sqrt(thigh.length_squared() + shin.length_squared()
+			+ 2.0 * thigh.length() * shin.length() * cos(rest + STAND_BEND))
+
+
+## Jambe à deux os : mène la semelle à « to » (vu de la hanche, taille 1). Rend [Basis de la
+## hanche, pli du genou, pli de la cheville] ; la cheville garde la semelle à plat, d'autant plus
+## que le pied porte (planted).
+static func reach(data: Dictionary, to: Vector3, planted: bool) -> Array:
+	var thigh: Vector3 = data.knee
+	var shin: Vector3 = data.ankle - data.knee
+	var goal: Vector3 = to - (data.sole - data.ankle) # la cheville, au-dessus de la semelle
+	var solved := Limbs.solve(Vector3.ZERO, goal, thigh.length(), shin.length(), Vector3.FORWARD, -1.0)
+	# La pièce au repos n'est pas droite (genou en avant) : on retire ce pli de départ.
+	var basis: Basis = solved[0] * Basis(Vector3.RIGHT, -_lean(thigh))
+	var knee: float = minf(_lean(thigh) - _lean(shin) - float(solved[1]), 0.15)
+	var ankle := -(basis.get_euler().x + knee) * (1.0 if planted else TOE_DROP)
+	return [basis, knee, clampf(ankle, -ANKLE_MOST, ANKLE_MOST)]
+
+
+## Angle vers l'avant d'un os qui descend.
+static func _lean(bone: Vector3) -> float:
+	return atan2(-bone.z, -bone.y)

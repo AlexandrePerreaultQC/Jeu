@@ -3,6 +3,8 @@ extends SceneTree
 ## Godot lit sans import : assets/decor/*.res. À relancer après chaque script Python.
 ## godot --headless --path . -s tools/blender/graver.gd [-- --seulement=corps,equipement]
 
+const Hinges := preload("res://src/view/hinges.gd")
+
 const FROM := "res://assets/style/"
 const TO := "res://assets/decor/"
 const PICTURES := "res://assets/decor/images/"
@@ -156,11 +158,13 @@ func _dressed(name: String) -> void:
 					continue
 				var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 				var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				# Coudes et genoux (hinges.gd) : poids de pliage dans le bleu et l'alpha.
+				var bends := Hinges.weights(arrays, piece, mesh.surface_get_material(k).resource_name)
 				for t in range(0, index.size(), 3):
 					var middle := (at[index[t]] + at[index[t + 1]] + at[index[t + 2]]) / 3.0
 					var low := int(split and middle.y < float(WAIST.height) and middle.z < float(WAIST.back))
 					for i in index.slice(t, t + 3):
-						tools[low].set_color(color)
+						tools[low].set_color(color if bends.is_empty() else Hinges.painted(color, bends[i]))
 						var vertex := at[i]
 						var normal: Vector3 = arrays[Mesh.ARRAY_NORMAL][i]
 						var shapes: Dictionary = SHAPES[file.right(2)] if RESHAPED.has(file) else {}
