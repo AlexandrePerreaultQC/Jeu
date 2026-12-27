@@ -80,6 +80,11 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
 
+      # Une copie neuve n'a pas de cache : sans cela, les images et les polices chargées par
+      # les scripts manquent et des tests sans rapport échouent.
+      - name: Préparer les ressources du jeu
+        run: '"$GODOT" --headless --path . --import'
+
       - name: Lancer les tests du groupe
         env:
           TESTS: ${{ matrix.tests }}
