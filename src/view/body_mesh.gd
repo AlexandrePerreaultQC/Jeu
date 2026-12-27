@@ -125,22 +125,22 @@ static func _on_chest(x: float, y: float, way: float) -> Vector3:
 
 
 ## Tête, oreilles, yeux, sourcils, nez et bouche.
-static func face(mb: MeshBuilder) -> void:
+static func face(mb: MeshBuilder, skin := SKIN, hair_color := HAIR) -> void:
 	var id := Transform3D.IDENTITY
-	loft(mb, id, HEAD, SKIN, false, true, CHAMFER, SHADE.face)
+	loft(mb, id, HEAD, skin, false, true, CHAMFER, SHADE.face)
 	for side: float in [-1.0, 1.0]:
 		var x := side * 0.062
 		_plate(mb, x - 0.029, x + 0.029, 1.624, 1.659, -0.1525, EYE_WHITE)
 		_plate(mb, x - 0.018 - side * 0.006, x + 0.018 - side * 0.006, 1.624, 1.656, -0.1545, EYES)
 		# Sourcil légèrement relevé vers la tempe.
 		mb.quad(Vector3(x + 0.036, 1.673 - side * 0.002, -0.156), Vector3(x - 0.036, 1.673 + side * 0.002, -0.156),
-				Vector3(x - 0.032, 1.690 + side * 0.002, -0.156), Vector3(x + 0.032, 1.690 - side * 0.002, -0.156), HAIR)
+				Vector3(x - 0.032, 1.690 + side * 0.002, -0.156), Vector3(x + 0.032, 1.690 - side * 0.002, -0.156), hair_color)
 		# Oreille.
 		var root := Vector3(side * 0.157, 1.60, 0.0)
 		var tip := Vector3(side * 0.190, 1.63, 0.015)
 		var high := Vector3(side * 0.158, 1.66, 0.01)
 		var back := Vector3(side * 0.157, 1.62, 0.04)
-		var tone := SKIN.darkened(0.08)
+		var tone := skin.darkened(0.08)
 		if side > 0.0:
 			mb.tri(root, tip, high, tone)
 			mb.tri(high, tip, back, tone.darkened(0.15))
@@ -152,9 +152,9 @@ static func face(mb: MeshBuilder) -> void:
 	var point := Vector3(0, 1.580, -0.188)
 	var left := Vector3(-0.032, 1.572, -0.147)
 	var right := Vector3(0.032, 1.572, -0.147)
-	mb.tri(bridge, point, left, SKIN.darkened(0.04))
-	mb.tri(bridge, right, point, SKIN.darkened(0.12))
-	mb.tri(point, right, left, SKIN.darkened(0.2))
+	mb.tri(bridge, point, left, skin.darkened(0.04))
+	mb.tri(bridge, right, point, skin.darkened(0.12))
+	mb.tri(point, right, left, skin.darkened(0.2))
 	mb.quad(Vector3(0.042, 1.538, -0.147), Vector3(-0.042, 1.538, -0.147),
 			Vector3(-0.034, 1.553, -0.150), Vector3(0.034, 1.553, -0.150), MOUTH)
 

@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://dia16fj1r4tgc"
+path="res://.godot/imported/roll_0.wav-cffa4e651e56d30ada3b388e0dff5fd1.sample"
+
+[deps]
+
+source_file="res://assets/sounds/roll_0.wav"
+dest_files=["res://.godot/imported/roll_0.wav-cffa4e651e56d30ada3b388e0dff5fd1.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

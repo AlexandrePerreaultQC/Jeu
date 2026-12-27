@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://spa84v6tbd70"
+path="res://.godot/imported/step_water_0.wav-675f67e89baedbe69a325b362ab23396.sample"
+
+[deps]
+
+source_file="res://assets/sounds/step_water_0.wav"
+dest_files=["res://.godot/imported/step_water_0.wav-675f67e89baedbe69a325b362ab23396.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

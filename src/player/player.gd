@@ -7,6 +7,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const Rules := preload("res://src/game/rules.gd")
+const PowerRules := preload("res://src/powers/power_rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
@@ -18,7 +19,7 @@ const Interaction := preload("res://src/player/interaction.gd")
 const PingRules := preload("res://src/game/ping_rules.gd")
 const DragonPlan := preload("res://src/world/dragon_plan.gd")
 
-## Geste demandé au clavier : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
+## Geste demandé : « pickup », « slot », « heal », « roll », « swap », « drop », « mount », « trade » ou « power ».
 signal ping_requested(pos: Vector3)
 signal action_requested(action: String, value: int)
 
@@ -35,6 +36,7 @@ const STEP_HEIGHT := 0.4      ## marche franchie sans sauter (bord de pont, pier
 const SWIM_Y := -1.25         ## hauteur des pieds à la nage (mer à y = 0)
 const MIN_GAP := Rules.MIN_SEPARATION
 const AIM_BLEND := 0.15       ## secondes pour passer en visée
+const SCOPE_BLEND := 0.2      ## secondes pour porter la longue-vue à l'œil
 const SEAT_BLEND := 0.5       ## secondes par mètre pour suivre la montée en selle
 const AIM_DISTANCE := 2.6     ## recul de la caméra en visée
 const AIM_SHOULDER := 0.85     ## décalage vers l'épaule droite
@@ -69,6 +71,7 @@ var combat: Dictionary = {}  ## copie de client.me ; vide en promenade
 var controls_enabled := true ## faux après la mort
 var healing := false         ## un soin en cours empêche de courir
 var aiming := false          ## visée à l'arc ou à l'arbalète
+var scoping := false         ## l'œil à la longue-vue
 var aim_pitch := 0.0         ## hauteur de la visée (radians), pour la pose
 var allow_fly := false       ## vol libre, en promenade seulement
 var blockers := PackedVector3Array() ## pieds des combattants proches, à ne pas traverser
@@ -101,12 +104,18 @@ var _last_heading := 0.0
 var _distance := 5.0     ## recul choisi à la molette
 var online_camera := false ## partie en réseau : caméra bornée (Rules.ONLINE_CAMERA_*)
 var _aim_blend := 0.0
+var _scope_blend := 0.0
+var _scope_fov := FOV
 var _seat := 0.0         ## hauteur de selle suivie par la caméra
 var _pad_run := false        ## manette : un appui fait courir jusqu'à relâcher le stick
 var _capture_click := false ## le clic qui reprend la souris n'attaque pas
 var _roll_wait := 0.0    ## roulade demandée, encore valable
 var _roll_left := 0.0    ## roulade en cours, chez le joueur
 var _roll_dir := Vector3.ZERO
+var _roll_dashing := false ## la roulade en cours est un Dash
+var _leap_wanted := false
+var _leap_left := 0.0     ## bond en cours, chez le joueur
+var _leap_dir := Vector3.ZERO
 ## Coup ou échange parti d'ici, pas encore visible dans « combat » : une roulade
 ## demandée entre-temps serait refusée par le serveur, on ne l'anime pas.
 var _busy_left := 0.0
@@ -144,6 +153,10 @@ func set_intent(direction: Vector3, jump: bool, run: bool) -> void:
 
 ## Pose le personnage et le tourne (avec la caméra) vers un point.
 func place(pos: Vector3, look_at_point: Vector3) -> void:
+	# Posé au sol, mais sous les triangles de la collision : on serait pris dans le relief.
+	# (Plus bas que le sol, c'est une grotte : on n'y touche pas.)
+	if data != null and pos.y >= data.height_at(pos.x, pos.z) - 0.05:
+		pos.y = maxf(pos.y, data.surface_at(pos.x, pos.z))
 	global_position = pos
 	velocity = Vector3.ZERO
 	var to := look_at_point - pos
@@ -386,11 +399,57 @@ func _press(event: InputEvent, captured: bool) -> void:
 		action_requested.emit("swap", 0)
 	if captured and Controls.hit(event, "roll"):
 		request_roll()
+	if captured and Controls.hit(event, "power"):
+		request_power()
 
 
 ## « mount » ou « pickup » : ce que ferait maintenant la touche partagée (et l'aide).
 func interact_action() -> String:
 	return Interaction.choose(combat, pickable, trading or _mount_hold > 0.0)
+
+
+## Utilise le pouvoir des autels. Le Dash est une roulade ; le bond part tout de suite ;
+## le reste attend le serveur.
+func request_power() -> void:
+	if not controls_enabled or flying or combat.is_empty():
+		return
+	var key: String = combat.get("power", "")
+	if key == "dash":
+		request_roll()
+	elif key == "leap":
+		_leap_wanted = true
+	elif key != "":
+		action_requested.emit("power", _leap_angle())
+
+
+## Direction d'un bond : celle du déplacement voulu, sinon droit devant.
+func _leap_angle() -> int:
+	var dir := Vector3(move_dir.x, 0.0, move_dir.z)
+	if dir.length_squared() < 0.0001:
+		var aim := aim_direction()
+		dir = Vector3(aim.x, 0.0, aim.z)
+	if dir.length_squared() < 0.0001:
+		dir = Vector3.FORWARD.rotated(Vector3.UP, heading)
+	return posmod(roundi(rad_to_deg(atan2(-dir.x, -dir.z))), 360)
+
+
+## Bond : mêmes conditions que le serveur, qui peut encore le refuser.
+func _start_leap(delta: float) -> void:
+	_leap_left = maxf(_leap_left - delta, 0.0)
+	if _leap_left > 0.0 and (swimming or (is_on_floor() and _leap_left < PowerRules.leap_seconds() - 0.2)):
+		_leap_left = 0.0
+	if not _leap_wanted:
+		return
+	_leap_wanted = false
+	if not ride.is_empty() or swimming or not is_on_floor() or _leap_left > 0.0 \
+			or combat.get("power_cd", 0.0) > 0.0 or combat.stamina < PowerRules.POWERS.leap.cost \
+			or roll_must_wait(combat, _busy_left, false):
+		return
+	var angle := _leap_angle()
+	_leap_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(angle))
+	_leap_left = PowerRules.leap_seconds()
+	velocity.y = PowerRules.leap_up()
+	action_requested.emit("power", angle)
 
 
 ## Demande de roulade, gardée un court instant si un geste est en cours.
@@ -422,7 +481,8 @@ func _start_roll(delta: float) -> void:
 	if not controls_enabled or flying or swimming or not is_on_floor() or _roll_left > 0.0:
 		return
 	if not combat.is_empty():
-		if combat.stamina < Rules.ROLL_COST:
+		var cost: float = PowerRules.POWERS.dash.cost if combat.get("power", "") == "dash" else Rules.ROLL_COST
+		if combat.stamina < cost:
 			# Le serveur refuse et le signale (« tired »).
 			_roll_wait = 0.0
 			action_requested.emit("roll", _roll_angle())
@@ -431,7 +491,8 @@ func _start_roll(delta: float) -> void:
 			return
 	var angle := _roll_angle()
 	_roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(angle))
-	_roll_left = Rules.ROLL_SECONDS
+	_roll_dashing = combat.get("power", "") == "dash"
+	_roll_left = PowerRules.POWERS.dash.seconds if _roll_dashing else Rules.ROLL_SECONDS
 	_roll_wait = 0.0
 	action_requested.emit("roll", angle)
 
@@ -441,7 +502,7 @@ func _start_roll(delta: float) -> void:
 static func roll_must_wait(state: Dictionary, busy_left: float, holding: bool) -> bool:
 	var charging: bool = holding and state.get("charge", -1.0) >= 0.0
 	return (not charging and (busy_left > 0.0 or state.windup > 0.0)) or state.recover > 0.0 \
-			or state.stagger > 0.0 or state.roll_left > 0.0
+			or state.stagger > 0.0 or state.roll_left > 0.0 or state.get("cast_left", 0.0) > 0.0
 
 
 ## Retient un coup qui part (à appeler à chaque pas physique).
@@ -449,10 +510,10 @@ func _note_attack(delta: float) -> void:
 	_busy_left = maxf(_busy_left - delta, 0.0)
 	if not wants_attack or combat.is_empty() or _busy_left > 0.0 or _roll_left > 0.0 \
 			or combat.cooldown > 0.0 or combat.windup > 0.0 or combat.recover > 0.0 \
-			or combat.stagger > 0.0 or combat.roll_left > 0.0:
+			or combat.stagger > 0.0 or combat.roll_left > 0.0 or combat.get("cast_left", 0.0) > 0.0:
 		return
 	var held: String = combat.weapons[combat.slot]
-	if Rules.is_instrument(held): # on joue, on ne frappe pas
+	if Rules.is_weaponless(held): # on joue ou l'on regarde, on ne frappe pas
 		return
 	if held == "" or (Rules.WEAPONS[held].speed > 0.0 and combat.arrows <= 0):
 		held = "fists"
@@ -481,14 +542,19 @@ func _ground_speed() -> float:
 				and Rules.can_guard(weapon if weapon != "" else "fists", combat.shield)
 		swinging = combat.windup > 0.0
 		staggered = combat.stagger > 0.0
-	var speed := Rules.move_speed(_may_run(), healing, guarding, swinging, staggered, aiming,
+	var speed := Rules.move_speed(_may_run(), healing, guarding, swinging, staggered, aiming or scoping,
 			_drawing(), crouching, combat.get("hp", Rules.MAX_HP), combat.get("boots", 0))
+	if _may_run() and combat.get("sprint_left", 0.0) > 0.0:
+		speed *= float(PowerRules.POWERS.sprint.pace)
+	if combat.get("cast_left", 0.0) > 0.0:
+		speed = minf(speed, PowerRules.POWERS.fire.move)
 	return minf(speed, Rules.CHARGE.speed) if combat.get("charge", -1.0) >= 0.0 else speed
 
 
 ## Course voulue et souffle suffisant (le serveur juge de même).
 func _may_run() -> bool:
-	return wants_run and (combat.is_empty() or (not combat.get("winded", false) and not combat.has("air")
+	return wants_run and (combat.is_empty() or combat.get("sprint_left", 0.0) > 0.0
+			or (not combat.get("winded", false) and not combat.has("air")
 			and combat.get("stamina", Rules.MAX_STAMINA) > 0.0))
 
 
@@ -534,7 +600,26 @@ func _update_aim(delta: float) -> void:
 	_arm.position.x = AIM_SHOULDER * k
 	_seat = move_toward(_seat, saddle(), delta / SEAT_BLEND)
 	_yaw.position.y = lerpf(PIVOT_HEIGHT, AIM_PIVOT_HEIGHT, k) + _seat - CROUCH_CAMERA_DROP * crouch_blend
+	_update_scope(delta)
 
+
+## La longue-vue : l'œil à la lunette, la caméra revient sur le personnage, qu'on cache.
+func _update_scope(delta: float) -> void:
+	var glass := {}
+	if (wants_block or wants_attack) and controls_enabled and not flying and not swimming \
+			and _roll_left <= 0.0 and not combat.is_empty() and combat.stagger <= 0.0 and combat.roll_left <= 0.0:
+		glass = Rules.scope(combat.weapons[combat.slot])
+	scoping = not glass.is_empty()
+	_scope_blend = move_toward(_scope_blend, 1.0 if scoping else 0.0, delta / SCOPE_BLEND)
+	_model.visible = _scope_blend < 0.5
+	if _scope_blend <= 0.0:
+		return
+	var k := smoothstep(0.0, 1.0, _scope_blend)
+	if scoping:
+		_scope_fov = glass.fov
+	_camera.fov = lerpf(_camera.fov, _scope_fov, k)
+	_arm.spring_length = lerpf(_arm.spring_length, 0.0, k)
+	_arm.position.x = lerpf(_arm.position.x, 0.0, k)
 
 ## Recul de la caméra : la molette, bornée en réseau en longueur et en hauteur.
 func camera_reach() -> float:
@@ -566,10 +651,13 @@ func _physics_process(delta: float) -> void:
 	if flying:
 		_roll_wait = 0.0
 		_roll_left = 0.0
+		_leap_left = 0.0
+		_leap_wanted = false
 		_fly(delta)
 	else:
 		_note_attack(delta)
 		_start_roll(delta)
+		_start_leap(delta)
 		_walk_or_swim(delta)
 		_keep_apart(delta)
 	_keep_in_world()
@@ -594,13 +682,16 @@ func _walk_or_swim(delta: float) -> void:
 		speed = minf(SWIM_RUN_SPEED if _may_run() else SWIM_SPEED, speed)
 	if _roll_left > 0.0:
 		flat = _roll_dir
-		speed = Rules.ROLL_SPEED
+		speed = PowerRules.POWERS.dash.speed if _roll_dashing else Rules.ROLL_SPEED
 		# On ne traverse pas un combattant.
 		for other in blockers:
 			var to := Vector2(other.x - p.x, other.z - p.z)
 			if to.length() < MIN_GAP + speed * delta and to.dot(Vector2(flat.x, flat.z)) > 0.0 \
 					and absf(other.y - p.y) < Rules.MELEE_HEIGHT:
 				speed = 0.0
+	elif _leap_left > 0.0:
+		flat = _leap_dir
+		speed = PowerRules.POWERS.leap.speed
 	elif _camera != null and ride.is_empty() and flat != Vector3.ZERO: # reculer est plus lent
 		speed *= Rules.pace_factor(flat, aim_direction())
 	var pace := Vector2(flat.x, flat.z) * speed
@@ -733,8 +824,8 @@ func _move_body(delta: float) -> void:
 ## Ma tenue et mon blason (cosmetics.gd) ; à appeler après add_child.
 func set_look(look: Dictionary) -> void:
 	var mine := Cosmetics.clean(look)
-	var outfit: Dictionary = Cosmetics.OUTFITS[mine.outfit]
-	_model.dress(Body.outfit_colors(outfit), outfit.pattern)
+	_model.set_person(mine)
+	_model.dress(Body.look_colors(mine), Cosmetics.OUTFITS[mine.outfit].pattern)
 	_badge.mesh = CosmeticMesh.badges(mine.crest, false)
 
 

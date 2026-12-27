@@ -4,6 +4,7 @@ extends RefCounted
 
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
+const SurfaceSettings := preload("res://src/view/surface_settings.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
@@ -91,7 +92,10 @@ static func _site(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, style: Di
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(tint * 100000.0)
 	var half := Vector2(style.size_min.x, style.size_min.z) * 0.5
-	_ground(mb, xf, half, style.floor_color, style.get("outline", []), depth, rng)
+	var floor_color: Color = style.floor_color
+	if style.get("floor", "") == "earth": # sans quoi la terre battue prend le veinage du bois
+		floor_color.a = SurfaceSettings.RAW_ROCK
+	_ground(mb, xf, half, floor_color, style.get("outline", []), depth, rng)
 	for k in plan.walls.size():
 		var box: AABB = plan.walls[k]
 		match plan.materials[k]:
@@ -345,7 +349,7 @@ static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Ve
 	const CUT := Color(0.83, 0.66, 0.42)
 	var h := size * 0.5
 	match shape:
-		"crag", "rockwall", "boulder", "menhir", "ruinwall", "grave":
+		"crag", "rockwall", "boulder", "menhir", "ruinwall", "grave", "bones", "relic", "deadtree", "mound":
 			LairMesh.build(mb, xf, shape, size, tint)
 		"cart", "hay", "barrels", "crates", "firewood", "stall", "rack":
 			DecorMesh.build(mb, xf, shape, size, tint)

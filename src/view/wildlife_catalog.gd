@@ -67,3 +67,15 @@ const BUTTERFLY := {"every": 1, "per_site": 4, "range": 40.0, "size": 0.14, "rad
 const FIREFLY := {"bush_every": 1, "river_every": 2, "per_site": 7, "range": 45.0,
 		"size": 0.05, "radius": 1.8, "height": [0.3, 1.9], "min_night": 0.55,
 		"max_rain": 0.05, "color": Color(0.86, 1.0, 0.38)}
+
+## Poissons : bancs près des côtes et dans les rivières. depth : fond (m) où un banc peut
+## vivre ; per_site : poissons par banc ; flee : ils filent devant qui approche à cette
+## distance ; jump : un saut tous les tant de secondes par banc, haut de « leap » (m).
+const FISH := {"coast": 90, "river_every": 6, "depth": [0.35, 2.5], "per_site": 5, "range": 55.0,
+		"size": 0.46, "radius": 1.6, "speed": 0.55, "flee": 5.0, "flee_speed": 3.5,
+		"jump": [7.0, 16.0], "leap": 0.7, "color": Color(0.16, 0.22, 0.22),
+		"belly": Color(0.72, 0.76, 0.78)}
+
+## Feux de camp : une mince fumée, plus forte quand le feu brûle (la nuit), jamais rien
+## sous la grosse pluie.
+const EMBERS := {"day": 0.45, "night": 0.9, "size": 0.6, "rain_cut": 0.8}

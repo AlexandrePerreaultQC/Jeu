@@ -8,7 +8,8 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
-const TEST_LOOKS := ["azur/tour/noire", "soleil/aucun/noire", "ivoire/lune/grise"]
+## Textes complets, comme le serveur les renvoie (cosmetics.gd).
+static var TEST_LOOKS := ["azur/tour/noire", "soleil/aucun/noire", "ivoire/lune/grise"].map(_whole)
 const Room := preload("res://src/net/room.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
@@ -27,6 +28,11 @@ var _data: IslandData
 var _room := Room.new()
 var _players: Array[RoomClient] = []  ## l'hôte d'abord
 var _matches: Array = []              ## leurs MatchClient, pendant une partie
+
+
+static func _whole(code: String) -> String:
+	var cosmetics: GDScript = load("res://src/game/cosmetics.gd")
+	return cosmetics.encode(cosmetics.decode(code))
 
 
 func _process(_delta: float) -> bool:
@@ -85,7 +91,7 @@ func _spin(count: int, game := false) -> void:
 func _join(name: String) -> RoomClient:
 	var link := EnetLink.new()
 	link.connect_to("127.0.0.1", _port)
-	var player := RoomClient.new(link, name, "azur/tour/noire")
+	var player := RoomClient.new(link, name, TEST_LOOKS[0])
 	_players.append(player)
 	return player
 
@@ -187,7 +193,7 @@ func _test_codec() -> void:
 func _test_lobby() -> void:
 	var host := RoomClient.new(_room.local_link(), "Hôtesse", "")
 	# « hôte » est réservé au début d'un nom seulement.
-	host.set_profile("Alix", "grenat/croix/noire")
+	host.set_profile("Alix", _whole("grenat/croix/noire"))
 	_players.append(host)
 	var bob := _join("Alix")
 	var zoe := _join("Zoé\u0007")
@@ -195,7 +201,7 @@ func _test_lobby() -> void:
 			"salle : %d membre(s)" % _room.members.size())
 	var names := zoe.players.map(func(p: Dictionary) -> String: return p.name)
 	_check(names == ["Alix", "Alix 2", "Zoé"] and zoe.me == 2 and host.me == 0, "noms : %s" % [names])
-	_check(zoe.players[1].look == "azur/tour/noire", "apparence : %s" % zoe.players[1].look)
+	_check(zoe.players[1].look == TEST_LOOKS[0], "apparence : %s" % zoe.players[1].look)
 	bob.send({"k": "mode", "v": "duo"}) # un invité ne décide rien
 	bob.send({"k": "start"})
 	_spin(30)

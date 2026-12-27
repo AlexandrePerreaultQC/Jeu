@@ -9,6 +9,7 @@ const Moves := preload("res://src/creatures/boss_catalog.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
+const WindedMark := preload("res://src/view/winded_mark.gd")
 
 const PICTURE := "dragon"    ## l'image peinte de ses pièces
 ## neck, tail : [attache, tronçons, longueur d'un tronçon, rapetissement d'un tronçon au suivant].
@@ -35,6 +36,7 @@ const POSES := {
 	"lash": {"twist": -5.4, "tail": -0.02, "sway": 0.0, "pitch": -0.05},
 	"rear": {"pitch": 0.5, "lift": 0.55, "fold": 0.2, "tuck": 0.0, "sweep": 0.0, "neck": [0.5, 0.3, -0.5], "head": -0.4, "jaw": 0.8, "rise": 0.5},
 	"crash": {"pitch": -0.12, "lift": -0.95, "fold": 1.2, "rise": -0.3, "neck": [0.2, 0.0, -0.2], "jaw": 0.3},
+	"pant": {"neck": [-0.15, -0.2, 0.05], "head": 0.25, "jaw": 0.5, "pitch": -0.06, "lift": -0.55, "fold": 0.7, "rise": -0.35},
 	"dead": {"neck": [-0.4, -0.25, 0.0], "head": 0.1, "jaw": 0.35, "lift": -0.55, "fold": 0.7, "tuck": 0.3, "roll": 0.95, "rise": -1.15,
 			"tail": 0.12, "sway": 0.0, "thigh": 0.6, "shin": -0.3, "flap": 0.0, "pitch": 0.0},
 }
@@ -46,6 +48,8 @@ const GESTURES := {
 	"tail": {"wind": "wind", "strike": "lash", "hold": 0.45},
 	"rear": {"wind": "rear", "strike": "crash", "hold": 0.6},
 }
+const PANT_HEAVE := 0.07      ## essoufflé, son dos monte et descend d'autant (m, rad)
+const PANT_RATE := 1.1        ## halètements par seconde
 const SWING := 0.2           ## la frappe part ce temps avant l'impact (s)
 const EASE := {"rest": 3.5, "wind": 5.0, "strike": 16.0} ## vivacité des changements d'attitude
 const FLAP := 3.4            ## battements d'ailes (rad/s)
@@ -76,6 +80,7 @@ var _shins: Array[Node3D] = []
 var _bar: Label3D
 var _mist: MistPuffs
 var _marks := ZoneMarks.new()
+var _winded := WindedMark.new()
 var _to := Vector3.ZERO
 var _turn := 0.0
 var _speed := 0.0
@@ -99,6 +104,9 @@ func setup(info: Dictionary) -> void:
 	rotation.y = _turn
 	_build()
 	add_child(_marks)
+	var tall := float(Catalog.KINDS[_kind].tall)
+	_winded.setup(Vector3(0, 2.0, -4.2), tall + 2.2, 3.0)
+	add_child(_winded)
 	_aloft = info.get("aloft", false)
 	_pose = _wanted("fly" if _aloft else "stand")
 	apply(info)
@@ -136,6 +144,7 @@ func play_death() -> void:
 	_gesture = ""
 	_bar.visible = false
 	_mist.emitting = false
+	_winded.stop()
 	_marks.clear()
 
 
@@ -147,6 +156,13 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 	_elapsed = 0.0
 	_windup = maxf(seconds, 0.01)
 	_marks.show_zones(move, zones, seconds)
+	_winded.stop()
+
+
+## Il reprend son souffle, « seconds » durant ; spent : à bout.
+func play_rest(seconds: float, spent: bool) -> void:
+	if not dying:
+		_winded.start(seconds, spent)
 
 
 ## Vrai tant qu'une zone est au sol.
@@ -196,8 +212,14 @@ func _process(delta: float) -> void:
 			if _elapsed >= _windup + float(gesture.hold):
 				_gesture = ""
 				_pose.twist = fposmod(float(_pose.twist) + PI, TAU) - PI # le tour complet de la queue est fini
+		elif _winded.left > 0.0 and not _aloft:
+			key = "pant"
 	_mist.emitting = mist
 	var want := _wanted(key)
+	if key == "pant":
+		var heave := sin(_winded.time * TAU * PANT_RATE) * PANT_HEAVE
+		want.pitch += heave
+		want.rise += heave
 	var k := 1.0 - exp(-ease * delta)
 	for name: String in want:
 		if want[name] is Array:

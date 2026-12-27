@@ -49,6 +49,7 @@ func _run() -> void:
 		_test_fight(kind)
 		_test_drop(kind)
 		_test_bot_dodges(kind)
+	_test_wake()
 	_test_outside(40.0)
 	_test_outside(62.0)
 	_test_no_blind_spot()
@@ -83,6 +84,104 @@ func _test_data() -> void:
 			_check(Rules.ATTACKS.has(move.cause), "%s : cause inconnue" % key)
 			# Le temps d'annonce suffit à sortir à pied, ou à rouler.
 			_check(float(move.windup) >= 0.8 or move.shape == "", "%s : annonce trop courte" % key)
+	_test_variety()
+
+
+## Un boss dort, est absent ou siège tant qu'on ne l'approche pas ; accroupi, il faut venir tout
+## près ; frappé, il se lève ; il ne se rendort jamais.
+func _test_wake() -> void:
+	for kind: String in ["troll", "sorcerer", "cursed_knight"]:
+		var stats: Dictionary = Catalog.KINDS[kind]
+		var sleep: Dictionary = stats.sleep
+		var boss := _arena(kind)
+		var sim := _server.sim
+		var f: Fighter = sim.fighters[0]
+		var hidden: bool = sleep.how in ["buried", "vanished"]
+		_put(f, boss, float(sleep.range) + 4.0)
+		_run_for(3.0)
+		_check(boss.boss.has("asleep"), "%s : réveillé de loin" % kind)
+		_check(sim.population.near(boss.pos, 5.0).has(boss) != hidden, "%s : présence avant son réveil" % kind)
+		if float(sleep.sneak) < float(sleep.range) - 3.0:
+			f.crouched = true
+			f.intent.crouch = true
+			_put(f, boss, float(sleep.sneak) + 3.0)
+			_run_for(2.0)
+			_check(boss.boss.has("asleep"), "%s : réveillé par qui s'approche accroupi" % kind)
+			f.crouched = false
+			f.intent.crouch = false
+		_put(f, boss, 5.0)
+		var events := _run_for(float(sleep.rise) * 0.5)
+		_check(not boss.boss.has("asleep") and boss.boss.has("risen"), "%s : ne se lève pas" % kind)
+		_check(sim.population.near(boss.pos, 5.0).has(boss), "%s : toujours absent" % kind)
+		_check(events.filter(func(e: Dictionary) -> bool: return e.t == "warn").is_empty(),
+				"%s attaque avant d'être debout" % kind)
+		_put(f, boss, 200.0)
+		_run_for(30.0)
+		_check(not boss.boss.has("asleep") and not boss.boss.has("risen"), "%s : rendormi" % kind)
+	_test_absent_stays_absent()
+	_test_archers_wait()
+	var troll := _arena("troll")
+	_put(_server.sim.fighters[0], troll, 40.0)
+	troll.last_hurt_by = _server.sim.fighters[0].id
+	_run_for(0.2)
+	_check(not troll.boss.has("asleep"), "frappé, le troll dort encore")
+
+
+## Une bête qui passe sur un boss absent ne le pousse pas et ne le fait pas paraître ; réveillé,
+## il n'est rangé qu'une fois.
+func _test_absent_stays_absent() -> void:
+	var boss := _arena("cursed_knight")
+	var sim := _server.sim
+	_put(sim.fighters[0], boss, 60.0)
+	var beast: Creature
+	for c in sim.population.list:
+		if not c.alive and not c.stats.has("moves") and c.kind != "":
+			beast = c
+			break
+	beast.alive = true
+	beast.span_ticks = 1
+	var at := boss.pos
+	for k in 20:
+		beast.pos = boss.pos + Vector3(0.6, 0.0, 0.0)
+		sim.population._enter(beast)
+		_run_for(Rules.TICK)
+		sim.population._cells.get(beast.cell, []).erase(beast)
+	_check(boss.pos.distance_to(at) < 0.01, "boss absent poussé par une bête")
+	_check(not sim.population.near(boss.pos, 5.0).has(boss), "boss absent devenu touchable")
+	boss.last_hurt_by = sim.fighters[0].id
+	_run_for(0.2)
+	_check(sim.population.near(boss.pos, 5.0).count(boss) == 1, "boss réveillé rangé deux fois")
+
+
+## Les bots ne visent pas un boss absent : ils vont d'abord sur son repaire.
+func _test_archers_wait() -> void:
+	var boss := _arena("cursed_knight")
+	var sim := _server.sim
+	var f: Fighter = sim.fighters[0]
+	_put(f, boss, 20.0)
+	f.hp = 100.0
+	var raid := LairRaid.new()
+	raid.parties = {boss.id: {f.id: true}}
+	raid._boss = boss
+	raid._arrived = sim.time - LairRaid.RALLY_SECONDS - 1.0
+	_check(raid.quarry(sim, f) == null, "les bots visent un boss absent")
+	_check(raid._ready_for(sim, f) == boss, "les bots n'avancent pas sur le repaire")
+
+
+## Chaque boss a au moins dix attaques qui blessent et qu'il lance de lui-même, et toute
+## attaque enchaînée est des siennes.
+func _test_variety() -> void:
+	for kind: String in Catalog.KINDS:
+		var moves: Array = Catalog.KINDS[kind].get("moves", [])
+		if moves.is_empty():
+			continue
+		var own := moves.filter(func(k: String) -> bool:
+				return Moves.MOVES[k].shape != "" and not Moves.MOVES[k].has("chain"))
+		_check(own.size() >= 20, "%s : %d attaques seulement" % [kind, own.size()])
+		for key: String in moves:
+			var then: Variant = Moves.MOVES[key].get("then", "")
+			for next: String in [then] if then is String else then.keys():
+				_check(next == "" or next in moves, "%s : enchaîne sur %s, inconnue de %s" % [key, next, kind])
 
 
 func _test_places() -> void:
@@ -127,7 +226,9 @@ func _arena(kind: String, humans := 1) -> Creature:
 			c.alive = false
 			c.span_ticks = 0
 	sim.population._cells.clear()
-	sim.population._cells[boss.cell] = [boss]
+	# Un boss encore absent le reste (boss_wake.gd).
+	sim.population._cells[boss.cell] = [] if boss.boss.has("asleep") \
+			and boss.stats.sleep.how in ["buried", "vanished"] else [boss]
 	for f in sim.fighters:
 		f.alive = f.id <= humans
 	sim.tick = roundi(START / Rules.TICK)
@@ -252,6 +353,9 @@ func _test_bot_dodges(kind: String) -> void:
 	f.armor = 3
 	f.shield = 2
 	_put(f, boss, 4.0)
+	# L'esquive se juge en plein combat : le réveil a son propre test.
+	boss.boss.erase("asleep")
+	sim.population.show(boss)
 	var warned := 0
 	var caught := 0
 	var due: Array = []
@@ -392,7 +496,7 @@ func _test_gestures() -> void:
 	view.setup({"id": 8, "kind": "troll", "pos": Vector3.ZERO, "health": 1.0})
 	var seconds: float = Moves.MOVES.troll_slam.windup
 	view.play_warn("troll_slam", [], seconds)
-	for k in roundi((Gestures.length(seconds) + 1.0) * 60.0):
+	for k in roundi((Gestures.length("overhead", seconds) + 1.0) * 60.0):
 		view._process(1.0 / 60.0)
 	_check(view._gesture == "" and view._arms[0].rotation.length() < 0.1, "le geste ne finit pas")
 	view.free()
@@ -487,6 +591,7 @@ func _test_bots_contest() -> void:
 func _test_raid() -> void:
 	var boss := _arena("troll", 0)
 	var sim := _server.sim
+	sim.dragon.active = false # une seule envie à la fois : l'expédition
 	var party: Array = [sim.fighters[0], sim.fighters[1]]
 	for f: Fighter in sim.fighters.slice(0, 20): # assez de vivants pour partir
 		f.alive = true
@@ -504,6 +609,9 @@ func _test_raid() -> void:
 	var looted := false
 	for k in roundi(150.0 / Rules.TICK):
 		_server.tick()
+		if k == 0: # le niveau est tiré au sort, et les plus prudents n'y vont pas (LairRaid.SKILL)
+			for f: Fighter in party:
+				_server.bots.brains[f.id]._skill = LairRaid.SKILL + 0.15
 		for e in sim.events:
 			if e.t == "hurt" and e.id == boss.id:
 				hit[e.by] = true

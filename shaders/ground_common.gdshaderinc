@@ -23,6 +23,7 @@ vec2 slope(sampler2D skin, vec2 p) {
 
 uniform float hue = 1.1;            // part des écarts de couleur de la photo
 uniform float lift = 0.0;           // sol éclairci la nuit (ambience.gd)
+uniform float wet = 0.0;            // sol mouillé par la pluie : assombri, flaques (ambience.gd)
 
 // Chemins, falaises et neige (ground_style.gd).
 uniform vec3 road_color = vec3(0.58, 0.43, 0.27);
@@ -184,6 +185,13 @@ void fragment() {
 		soil.bump = mix(soil.bump, slab.bump, tiled);
 	}
 	vec3 color = soil.color;
+	if (wet > 0.001) {
+		// Sol trempé : plus sombre et un peu plus froid ; des flaques sur le plat.
+		float flat_ground = smoothstep(0.985, 0.998, up.y) * (1.0 - stone);
+		float puddle = smoothstep(0.60, 0.72, noise(world.xz * 0.21)) * flat_ground * wet;
+		color *= mix(vec3(1.0), vec3(0.70, 0.73, 0.78), wet);
+		color = mix(color, vec3(0.30, 0.36, 0.44) * (1.0 + lift), puddle * 0.55);
+	}
 	if (!OUTPUT_IS_SRGB) {
 		color = pow(max(color, vec3(0.0)), vec3(2.2));
 	}

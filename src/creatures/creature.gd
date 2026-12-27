@@ -41,6 +41,7 @@ var refuges := PackedVector2Array() ## « post » : coins de la salle où se pro
 var quiet_until := 0.0             ## effrayé : pas de musique avant cet instant
 var aim_error := Vector2.ZERO      ## écart du prochain tir (archery.gd)
 var boss := {}                     ## mémoire d'un boss (boss_brain.gd, boss_moves.gd)
+var unseen := false                ## absent jusqu'à son réveil (boss_wake.gd) : dans aucune case
 var fought_at := -1000.0           ## « reset » : dernier instant avec un adversaire
 # Journée et alertes (routine.gd, alarm.gd).
 var day := {}                      ## moment -> {at, roam, place} ; vide : pas de journée

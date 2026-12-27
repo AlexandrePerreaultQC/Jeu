@@ -8,9 +8,66 @@ permissions:
   contents: read
 
 jobs:
+  # Des groupes en parallèle : en une seule file, la suite dépassait la limite d'une heure.
+  # Un test ajouté va dans un groupe ; un groupe échoue si l'un de ses tests échoue.
   tests:
+    name: ${{ matrix.groupe }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - groupe: iles-et-terrain
+            tests: |
+              -s tests/run_tests.gd -- --count=100
+              --fixed-fps 60 -s tests/walk_test.gd
+              --fixed-fps 60 -s tests/world_test.gd
+              --fixed-fps 60 -s tests/stairs_test.gd
+              --fixed-fps 60 -s tests/crates_test.gd
+              --fixed-fps 60 -s tests/homes_test.gd
+              -s tests/places_test.gd
+          - groupe: regles-et-reseau
+            tests: |
+              -s tests/rules_test.gd
+              -s tests/lobby_test.gd
+              -s tests/online_test.gd
+              -s tests/guest_test.gd
+              -s tests/net_test.gd
+              -s tests/visibility_test.gd
+              -s tests/update_test.gd
+              -s tests/finder_test.gd
+              --fixed-fps 60 -s tests/claims_test.gd
+              -s tests/team_test.gd
+              -s tests/tracks_test.gd
+              -s tests/crown_test.gd
+              -s tests/end_test.gd
+              -s tests/stats_test.gd
+          - groupe: combat-et-creatures
+            tests: |
+              -s tests/combat_test.gd
+              -s tests/creatures_test.gd
+              -s tests/boss_test.gd
+              -s tests/lairs_test.gd
+              -s tests/riding_test.gd
+              -s tests/trading_test.gd
+              -s tests/stealth_test.gd
+              -s tests/training_test.gd
+              -s tests/challenges_test.gd
+              -s tests/cosmetics_test.gd
+          - groupe: bots-et-affichage
+            tests: |
+              -s tests/bots_test.gd
+              -s tests/sound_test.gd
+              -s tests/dialogue_test.gd
+              -s tests/music_test.gd
+              -s tests/view_test.gd
+              -s tests/lights_test.gd
+              -s tests/wildlife_test.gd
+              --fixed-fps 60 -s tests/aim_test.gd
+          - groupe: lot-de-20-parties
+            tests: |
+              -s tests/match_batch.gd -- --matches=20 --first=1
     steps:
       - uses: actions/checkout@v4
 
@@ -23,113 +80,15 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
 
-      - name: Vérifier 100 îles
-        run: '"$GODOT" --headless --path . -s tests/run_tests.gd -- --count=100'
-
-      - name: Traverser des îles à pied
-        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/walk_test.gd'
-
-      - name: Règles de la partie
-        run: '"$GODOT" --headless --path . -s tests/rules_test.gd'
-
-      - name: Combat
-        run: '"$GODOT" --headless --path . -s tests/combat_test.gd'
-
-      - name: Salle d'attente
-        run: '"$GODOT" --headless --path . -s tests/lobby_test.gd'
-
-      - name: Partie en ligne
-        run: '"$GODOT" --headless --path . -s tests/online_test.gd'
-
-      - name: Partie vue par un invité
-        run: '"$GODOT" --headless --path . -s tests/guest_test.gd'
-
-      - name: Serveur et deux clients réseau
-        run: '"$GODOT" --headless --path . -s tests/net_test.gd'
-
-      - name: Bots
-        run: '"$GODOT" --headless --path . -s tests/bots_test.gd'
-
-      - name: Maisons, buissons et météo
-        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/world_test.gd'
-
-      - name: Animaux et habitants
-        run: '"$GODOT" --headless --path . -s tests/creatures_test.gd'
-
-      - name: Boss du château
-        run: '"$GODOT" --headless --path . -s tests/boss_test.gd'
-
-      - name: Repaires
-        run: '"$GODOT" --headless --path . -s tests/lairs_test.gd'
-
-      - name: Chevaux
-        run: '"$GODOT" --headless --path . -s tests/riding_test.gd'
-
-      - name: Marchands
-        run: '"$GODOT" --headless --path . -s tests/trading_test.gd'
-
-      - name: Lieux isolés et coffres
-        run: '"$GODOT" --headless --path . -s tests/places_test.gd'
-
-      - name: Maisons
-        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/homes_test.gd'
-
-      - name: Caisses et toits
-        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/crates_test.gd'
-
-      - name: Discrétion
-        run: '"$GODOT" --headless --path . -s tests/stealth_test.gd'
-
-      - name: Mode Duo et allié
-        run: '"$GODOT" --headless --path . -s tests/team_test.gd'
-
-      - name: Traces
-        run: '"$GODOT" --headless --path . -s tests/tracks_test.gd'
-
-      - name: Couronne
-        run: '"$GODOT" --headless --path . -s tests/crown_test.gd'
-
-      - name: Écran de fin
-        run: '"$GODOT" --headless --path . -s tests/end_test.gd'
-
-      - name: Statistiques, records et spectateur
-        run: '"$GODOT" --headless --path . -s tests/stats_test.gd'
-
-      - name: Défis
-        run: '"$GODOT" --headless --path . -s tests/challenges_test.gd'
-
-      - name: Entraînement
-        run: '"$GODOT" --headless --path . -s tests/training_test.gd'
-
-      - name: Escaliers
-        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/stairs_test.gd'
-
-      - name: Sons et ambiance
-        run: '"$GODOT" --headless --path . -s tests/sound_test.gd'
-
-      - name: Paroles des habitants
-        run: '"$GODOT" --headless --path . -s tests/dialogue_test.gd'
-
-      - name: Taverne, musicien et luth
-        run: '"$GODOT" --headless --path . -s tests/music_test.gd'
-
-      - name: Affichage de la partie
-        run: '"$GODOT" --headless --path . -s tests/view_test.gd'
-
-      - name: Lumières du soir
-        run: '"$GODOT" --headless --path . -s tests/lights_test.gd'
-
-      - name: Vie ambiante
-        run: '"$GODOT" --headless --path . -s tests/wildlife_test.gd'
-
-      - name: Visée et repères de chute
-        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/aim_test.gd'
-
-      - name: Contrôle des positions
-        run: '"$GODOT" --headless --fixed-fps 60 --path . -s tests/claims_test.gd'
-
-      - name: Tenues
-        run: '"$GODOT" --headless --path . -s tests/cosmetics_test.gd'
-
-      - name: Lot de 20 parties
-        run: '"$GODOT" --headless --path . -s tests/match_batch.gd -- --matches=20 --first=1'
+      - name: Lancer les tests du groupe
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: |
+          code=0
+          while read -r args; do
+            [ -n "$args" ] || continue
+            echo "::group::$args"
+            "$GODOT" --headless --path . $args </dev/null || { echo "::error::ÉCHEC $args"; code=1; }
+            echo "::endgroup::"
+          done <<< "$TESTS"
+          exit $code

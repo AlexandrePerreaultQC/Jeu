@@ -82,7 +82,7 @@ func _run() -> void:
 ## Au corps à corps, à la portée de chaque arme, la pointe arrive sur la cible à l'impact ;
 ## de près, aucun pas ; après le coup, le corps revient à sa place.
 func _contact() -> void:
-	for weapon: String in ["fists", "dagger", "axe", "sword", "mace", "spear"]:
+	for weapon: String in ["fists", "dagger", "axe", "sword", "mace", "spear", "warhammer", "halberd", "cutlass"]:
 		var stats: Dictionary = Rules.WEAPONS[weapon]
 		var length := FighterView.weapon_reach(weapon)
 		var tip := CombatAnim.strike_point(weapon, length)

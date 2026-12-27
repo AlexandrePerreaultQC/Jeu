@@ -81,7 +81,9 @@ func _test_conflicts() -> void:
 	_check(Controls.binding("crouch", 0) == "k:%d" % KEY_SPACE, "pas d'échange")
 	_check(Controls.conflicts("jump").is_empty() and Controls.conflicts("crouch").is_empty(),
 			"conflit restant")
-	_check(Controls.assign("mount", 0, "k:%d" % KEY_F) == PackedStringArray(["fly"]), "F repris au vol")
+	# F sert au pouvoir en partie et au vol en promenade : les deux le cèdent.
+	_check(Controls.assign("mount", 0, "k:%d" % KEY_F) == PackedStringArray(["power", "fly"]),
+			"F repris au pouvoir et au vol")
 	_check(not "interact" in Controls.assign("mount", 0, "k:%d" % KEY_E)
 			and Controls.label("interact") == "E", "E partagé avec ramasser")
 	Controls.assign("interact", 0, "m:8")

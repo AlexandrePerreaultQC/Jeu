@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://ipw4jcm0vc0l"
+path="res://.godot/imported/ping_0.wav-65fb8e451c71173c883e8a37b067d986.sample"
+
+[deps]
+
+source_file="res://assets/sounds/ping_0.wav"
+dest_files=["res://.godot/imported/ping_0.wav-65fb8e451c71173c883e8a37b067d986.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

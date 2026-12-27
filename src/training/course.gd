@@ -6,6 +6,7 @@ extends RefCounted
 const Language := preload("res://src/text/language.gd")
 const Lessons := preload("res://src/training/lessons.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Powers := preload("res://src/powers/powers.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Creature := preload("res://src/creatures/creature.gd")
@@ -169,6 +170,8 @@ func _measure(sim: RefCounted, f: Fighter, check: String, so_far: float) -> floa
 			return so_far + _count(sim, "blocked", ME, {"parry": true})
 		"roll":
 			return so_far + _count(sim, "roll", ME)
+		"cast":
+			return so_far + _count(sim, "fireball", ME)
 		"swap":
 			return so_far + (1.0 if f.active_slot != _slot else 0.0)
 		"heal":
@@ -349,6 +352,8 @@ func _equip(f: Fighter, gear: Dictionary) -> void:
 	f.boots = int(all.get("boots", 0))
 	f.arrows = all.arrows
 	f.supplies = all.supplies.duplicate()
+	Powers.clear(f)
+	f.power = all.get("power", "")
 	f.hp = all.hp
 	_reset(f)
 

@@ -29,10 +29,11 @@ func update() -> void:
 	brain.any_wanted = sim.fighters.any(func(f: Fighter) -> bool: return f.alive and f.wanted)
 	boss_brain.any_wanted = brain.any_wanted
 	for c in sim.population.list:
-		if c.stats.has("driven"): # menée par convoy.gd
+		# La plupart dorment : écartés d'abord, au moindre coût.
+		var span := c.span_ticks
+		if span == 0 or (span > 1 and c.engaged_until <= sim.time and (sim.tick + 1 + c.id) % span != 0):
 			continue
-		if c.span_ticks == 0 or (c.span_ticks > 1 and c.engaged_until <= sim.time
-				and (sim.tick + 1 + c.id) % c.span_ticks != 0):
+		if c.stats.has("driven"): # menée par convoy.gd
 			continue
 		var dt := sim.population.step_dt(c, sim)
 		if dt <= 0.0:

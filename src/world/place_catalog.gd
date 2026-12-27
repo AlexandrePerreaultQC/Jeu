@@ -56,6 +56,12 @@ const PROPS := {
 	"menhir": {"shape": "menhir", "size": Vector3(2.4, 6.5, 1.6), "wall": true, "map_color": Color(0.60, 0.70, 0.85)},
 	"ruinwall": {"shape": "ruinwall", "size": Vector3(6.4, 3.0, 1.2), "wall": true, "map_color": Color(0.45, 0.20, 0.45)},
 	"grave": {"shape": "grave", "size": Vector3(1.4, 2.2, 0.6), "wall": true, "map_color": Color(0.45, 0.20, 0.45)},
+	# Restes des abords d'un repaire (lair_surroundings.gd) ; « flat » : on les enjambe, les
+	# chemins n'en tiennent pas compte.
+	"mound": {"shape": "mound", "flat": true, "size": Vector3(1.8, 0.35, 2.8), "map_color": Color(0.33, 0.25, 0.16)},
+	"bones": {"shape": "bones", "flat": true, "size": Vector3(1.6, 0.5, 1.6), "map_color": Color(0.80, 0.77, 0.66)},
+	"relic": {"shape": "relic", "flat": true, "size": Vector3(0.6, 1.5, 0.6), "map_color": Color(0.45, 0.45, 0.50)},
+	"deadtree": {"shape": "deadtree", "size": Vector3(1.0, 5.0, 1.0), "wall": true, "map_color": Color(0.30, 0.24, 0.18)},
 }
 
 const PLACES := {
@@ -90,7 +96,7 @@ const PLACES := {
 		"zones": [[0.30, 0.55], [0.55, 0.85]],
 		"gap": {"village": 45.0, "road": 16.0, "river": 16.0, "spawn": 70.0, "castle": 200.0, "place": 90.0},
 		"height": [2.5, 95.0], "slope": 0.19, "forest": false, "clear": 11.0,
-		"loot": {"each": [], "random": 1, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
+		"loot": {"each": [["weapon", "spyglass", 0]], "random": 1, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [1, 2],
 				"chest_sector": 0},
 	},
 	"ruin_chapel": {
@@ -156,5 +162,22 @@ const PLACES := {
 		"loot": {"each": [["weapon", "bow", Rules.WEAPON_ARROWS]], "random": 0,
 				"items": [["weapon", "bow", Rules.WEAPON_ARROWS]], "yard": [], "chest": [1, 2],
 				"chest_items": [["food", "", 1], ["arrows", "", Rules.ARROW_BUNDLE], ["weapon", "dagger", 0]]},
+	},
+	# La seule épave gardée : de quoi tenter un joueur près de la plage, contre un combat.
+	# En dernier : les lieux d'avant restent où ils étaient.
+	"wrecker_wreck": {
+		"name": "Épave des naufrageurs", "count": 2, "shore": true,
+		"late": true,
+		"buildings": [["wreck", Vector2.ZERO, 0.0], ["fallen_mast", Vector2(-4.9, -0.6), 0.14],
+				["barrels", Vector2(5.4, 3.0), 1.57], ["crates", Vector2(5.4, -1.0), 1.57]],
+		"pad": Vector2(13.0, 16.0),
+		"zones": [[0.0, 0.085]],
+		"gap": {"village": 40.0, "road": 10.0, "river": 14.0, "spawn": 50.0, "castle": 300.0, "place": 90.0},
+		"height": [0.6, 3.0], "slope": 0.2, "forest": false, "clear": 13.0,
+		# Un maître et deux hommes, devant la brèche de la poupe.
+		"crew": [["wreck_master", Vector2(0.0, 9.0), 1.0], ["wrecker", Vector2(-3.0, 10.0), 1.0],
+				["wrecker", Vector2(3.0, 10.0), 0.6]],
+		"loot": {"each": [], "random": 0, "items": Rules.BASIC_ITEMS,
+				"yard": [], "chest": [2, 3], "chest_sector": 1},
 	},
 }

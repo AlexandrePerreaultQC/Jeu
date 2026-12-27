@@ -51,6 +51,7 @@ var _crest := "aucun"
 var _look := ""           ## dernière apparence appliquée (cosmetics.gd)
 var _ally := false
 var _colors := {}         ## couleurs du corps (body_parts.gd)
+var _person := {}         ## apparence complète ; vide pour les habitants
 var _badge: MeshInstance3D
 var _shield_badge: MeshInstance3D
 var _rig: BodyRig
@@ -160,6 +161,7 @@ func set_look(code: String, ally := false) -> void:
 	if code == _look and ally == _ally:
 		return
 	_read_look(code, ally)
+	_rig.set_person(_person)
 	_rig.dress(_colors, _pattern)
 	_set_armor(maxi(armor, 0))
 
@@ -173,7 +175,8 @@ func _read_look(code: String, ally: bool) -> void:
 	_trim = outfit.trim
 	_pattern = outfit.pattern
 	_crest = look.crest
-	_colors = Body.outfit_colors(outfit)
+	_person = look
+	_colors = Body.look_colors(look)
 
 
 ## La silhouette visée et la maille lointaine baissent avec le corps.
@@ -482,6 +485,8 @@ func _build() -> void:
 	_rig = BodyRig.new()
 	add_child(_rig)
 	_rig.build(_kit(), DETAIL)
+	if not _person.is_empty():
+		_rig.set_person(_person)
 	_rig.dress(_colors, _pattern)
 	_meshes.append_array(_rig.meshes)
 	_torso = _rig.torso
@@ -558,7 +563,7 @@ func _set_weapon(value: String) -> void:
 func _set_armor(level: int) -> void:
 	armor = level
 	_rig.wear(level, boots)
-	_far.mesh = _far_mesh(_tunic, level, _trim, _pattern, boots)
+	_far.mesh = _far_mesh(_tunic, level, _trim, _pattern, boots, _person)
 	_badge.mesh = CosmeticMesh.badges(_crest, level > 0)
 	_shield_badge.mesh = CosmeticMesh.badge(_crest, Vector2(0.14, 0.17), true)
 
@@ -581,17 +586,28 @@ static func _add_torso(mb: MeshBuilder, tunic: Color, level: int, trim := tunic,
 	ArmorView.add(mb, id, "torso", level, tunic, 0.37)
 
 
-static func _add_head(mb: MeshBuilder, tunic: Color, level: int, trim := tunic) -> void:
+static func _add_head(mb: MeshBuilder, tunic: Color, level: int, trim := tunic, person := {}) -> void:
 	var id := Transform3D.IDENTITY
-	BodyMesh.face(mb)
+	var skin := BodyMesh.SKIN
+	var hair := BodyMesh.HAIR
+	var bald := false
+	var hooded := true
+	if not person.is_empty():
+		skin = Cosmetics.skin_color(person)
+		hair = Cosmetics.HAIR_COLORS[person.hair_color].color
+		bald = person.hair == "rase"
+		hooded = person.head == "chaperon"
+	BodyMesh.face(mb, skin, hair)
 	if level >= 2:
 		# Casque de métal avec cimier à la couleur du combattant.
 		ArmorView.add(mb, id, "head", level, tunic)
 		return
 	if level == 1:
 		ArmorView.add(mb, id, "head", level, tunic)
-	else:
-		BodyMesh.hair(mb)
+	elif not bald:
+		BodyMesh.hair(mb, hair)
+	if level <= 0 and not hooded:
+		return
 	# Bonnet pointu à la couleur du combattant : se repère de loin.
 	mb.cone(id, Vector3(0, 1.72 if level <= 0 else 1.89, 0.02), 0.23 if level <= 0 else 0.11,
 			0.0, 0.28 if level <= 0 else 0.17, 6, tunic.darkened(0.1))
@@ -611,13 +627,16 @@ static func _add_leg(mb: MeshBuilder, xf: Transform3D) -> void:
 
 
 ## Silhouette du lointain, au-delà de DETAIL.
-static func _far_mesh(tunic: Color, level: int, trim: Color, pattern: String, boot := 0) -> ArrayMesh:
-	var key := "f%s%d%s%s%d" % [tunic.to_html(), level, trim.to_html(), pattern, boot]
+static func _far_mesh(tunic: Color, level: int, trim: Color, pattern: String, boot := 0,
+		person := {}) -> ArrayMesh:
+	var head := "" if person.is_empty() else "%s%s%s%s%s" % [person.people, person.skin, person.hair_color,
+			person.hair == "rase", person.head]
+	var key := "f%s%d%s%s%d%s" % [tunic.to_html(), level, trim.to_html(), pattern, boot, head]
 	if _cache.has(key):
 		return _cache[key]
 	var mb := MeshBuilder.new()
 	_add_torso(mb, tunic, level, trim, pattern)
-	_add_head(mb, tunic, level, trim)
+	_add_head(mb, tunic, level, trim, person)
 	for side: float in [-1.0, 1.0]:
 		_add_leg(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.14, 0.82, 0)))
 		BootsView.add(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.14, 0.41, 0)), boot)
