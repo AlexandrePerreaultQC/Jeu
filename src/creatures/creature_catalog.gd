@@ -22,6 +22,7 @@ extends RefCounted
 ## drops : [sorte d'objet, objet, quantité, chance].
 ## outlaw : hors-la-loi d'un lieu (PlaceCatalog « crew ») : ce n'est pas un témoin, et le
 ## frapper ou le tuer n'est pas un crime.
+## livestock : bétail d'un lieu ; son nombre suit le réglage « animals ».
 ## view : silhouette à part parmi les habitants (creatures_view.gd). archer : tire avec cette
 ## arme (archery.gd) ; aim : ses propres réglages, par-dessus ceux de RANGED.
 ## domain : demi-côté de la salle gardée. entry : on ne la blesse qu'entré d'au moins tant de
@@ -45,6 +46,9 @@ const KINDS := {
 	"fox": {"name": "un renard", "temper": "shy", "hp": 22.0, "pace": 1.25, "notice": 18.0,
 			"roam": 22.0, "leash": 130.0, "tall": 0.65, "girth": 0.1,
 			"drops": [["food", "", 1, 1.0]]},
+	"sheep": {"name": "un mouton", "temper": "tame", "livestock": true, "hp": 30.0, "pace": 0.8, "notice": 10.0,
+			"roam": 2.5, "leash": 60.0, "tall": 0.95, "girth": 0.25,
+			"drops": [["food", "", 1, 1.0], ["food", "", 1, 0.3]]},
 	"deer": {"name": "un cerf", "temper": "shy", "hp": 40.0, "pace": 1.2, "notice": 26.0,
 			"roam": 25.0, "leash": 160.0, "tall": 1.5, "girth": 0.25,
 			"drops": [["food", "", 1, 1.0], ["food", "", 1, 0.5]]},
