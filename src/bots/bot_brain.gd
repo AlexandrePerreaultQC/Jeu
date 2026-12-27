@@ -56,6 +56,7 @@ const WARN_MARGIN := 0.8
 const METEOR_BERTH := 14.0  ## si près du point d'impact, il s'écarte (MeteorRules.RADIUS et une marge)
 const WARN_NEAR := 2.5     ## si près d'une zone annoncée, il s'en méfie et n'y entre pas
 const WARN_ROLL := 0.22
+const WAVE_AHEAD := 0.45      ## des vagues : il fuit ensemble celles qui portent à moins de cela
 ## Marge gardée en deçà de la brume, et rayon sous lequel elle n'est plus entière :
 ## à la fin, on suit la brume jusqu'au centre au lieu de l'attendre à SAFE_FLOOR.
 const MIST_MARGIN := 25.0
@@ -236,9 +237,10 @@ var _duel_seen := -1000.0
 var _reckless_until := 0.0
 
 var _zones: Array = []        ## attaque de boss annoncée sur soi
-var _zones_at := 0.0          ## instant de l'impact
+var _zones_at := 0.0          ## instant du dernier impact (chaque zone garde le sien : « at »)
 var _zones_act := 0.0         ## instant où l'on réagit
 var _escape := Vector2.INF    ## point visé pour en sortir
+var _heeded := 0.0            ## instant de la vague qu'il fuit en ce moment
 var _din := Vector2.INF       ## combat de boss entendu
 var _din_until := 0.0
 
@@ -456,8 +458,13 @@ func on_warn(sim: MatchSim, zones: Array, seconds: float) -> void:
 	if not _under(zones, f.pos, WARN_NEAR) \
 			or sim.rng.randf() > lerpf(WARN_SEEN_WEAK, WARN_SEEN_SKILLED, _skill):
 		return
-	_zones = zones
+	_zones = []
+	for zone: Dictionary in zones:
+		var copy := zone.duplicate()
+		copy.at = sim.time + seconds + float(zone.get("delay", 0.0))
+		_zones.append(copy)
 	_zones_at = sim.time + seconds + BossMoves.last_delay(zones)
+	_heeded = 0.0
 	_zones_act = sim.time + sim.rng.randf_range(WARN_REACT_MIN, WARN_REACT_MAX)
 	_escape = Vector2.INF
 
@@ -482,11 +489,11 @@ static func _under(zones: Array, p: Vector3, margin: float) -> bool:
 
 
 ## Le point le plus proche hors de toutes les zones, atteignable tout droit.
-func _way_out(nav: NavGrid, pos: Vector2) -> Vector2:
+func _way_out(nav: NavGrid, pos: Vector2, zones: Array) -> Vector2:
 	for step in range(1, 13):
 		for k in 8:
 			var p := pos + Vector2.from_angle(k * PI * 0.25) * step
-			if not _under(_zones, Vector3(p.x, f.pos.y, p.y), WARN_MARGIN) and nav.straight_clear(pos, p):
+			if not _under(zones, Vector3(p.x, f.pos.y, p.y), WARN_MARGIN) and nav.straight_clear(pos, p):
 				return p
 	return pos
 
@@ -500,14 +507,22 @@ func _dodge(sim: MatchSim, nav: NavGrid) -> void:
 		return
 	if _zones.is_empty() or sim.time < _zones_act:
 		return
-	if sim.time > _zones_at + Rules.TICK:
-		_zones = []
+	_zones = _zones.filter(func(z: Dictionary) -> bool: return sim.time <= float(z.at) + Rules.TICK)
+	if _zones.is_empty():
 		return
+	# Des vagues : on fuit ce qui va porter, pas ce qui a porté ni ce qui viendra bien après.
+	var first := INF
+	for zone: Dictionary in _zones:
+		first = minf(first, float(zone.at))
+	var soon := _zones.filter(func(z: Dictionary) -> bool: return float(z.at) <= first + WAVE_AHEAD)
 	var intent := f.intent
 	var pos := _flat(f.pos)
-	var caught := _under(_zones, f.pos, 0.3)
+	var caught := _under(soon, f.pos, 0.3)
+	if first != _heeded:
+		_heeded = first
+		_escape = Vector2.INF
 	if _escape == Vector2.INF: # déjà dehors : il attend là que le coup passe
-		_escape = _way_out(nav, pos) if _under(_zones, f.pos, WARN_MARGIN) else pos
+		_escape = _way_out(nav, pos, soon) if _under(soon, f.pos, WARN_MARGIN) else pos
 	var to := _escape - pos
 	var dir := to.normalized() if to.length() > 0.3 else Vector2.ZERO
 	intent.move_dir = Vector3(dir.x, 0, dir.y)
@@ -517,7 +532,7 @@ func _dodge(sim: MatchSim, nav: NavGrid) -> void:
 	_charge_until = -1.0 # sortir passe avant de charger : le coup armé part tout de suite
 	intent.hold = false
 	intent.attack = intent.attack and not caught
-	if caught and dir != Vector2.ZERO and _zones_at - sim.time <= WARN_ROLL and f.stamina >= Rules.ROLL_COST:
+	if caught and dir != Vector2.ZERO and first - sim.time <= WARN_ROLL and f.stamina >= Rules.ROLL_COST:
 		intent.roll = true
 		intent.roll_dir = Vector3(dir.x, 0, dir.y)
 
