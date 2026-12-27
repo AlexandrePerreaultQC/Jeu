@@ -50,4 +50,7 @@ CHOIX = {
     '36.1': ('Le trait des labours', "Géant bleuté des fermes : collier peint, cloches, gerbe de blé et deux lanternes pour labourer avant l'aube."),
     '36.2': ('Le cheval du raid', "Pommelé couvert de peinture de guerre et de runes ; selle de bois sculpté, bouclier, hache et corne."),
     '36.3': ('Le cheval des naufrages', "Revenu du fond de la mer : crinière d'algues, selle d'épave, plancton et boule de verre qui luisent."),
+    '37.1': ('Le coursier du jarl', "Pur-sang doré : crinière nattée en losanges à anneaux d'or, drap au sapin et fanion qui claque."),
+    '37.2': ("Le coursier d'orage", "Des éclairs luisent sous sa robe et le vent soulève ses crins ; galets à runes au poitrail."),
+    '37.3': ('Le coureur des cimes', "Cheval primitif à jambes zébrées, sans aucun métal : peau de renne, os gravé, plumes et raquettes."),
 }
