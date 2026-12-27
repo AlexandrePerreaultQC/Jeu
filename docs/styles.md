@@ -1,6 +1,6 @@
 # Styles retenus
 
-**Style A, « Brume nordique »**, choisi le 26 décembre 2026 pour le ciel, la météo et le monde. Pour les boss, le site et les accents des menus, le choix reste à confirmer.
+**Style A, « Brume nordique »**, choisi le 26 décembre 2026 pour le ciel, la météo et le monde. Le bleu givre du site et de l'affichage en jeu est confirmé aussi ; les zones d'attaque des boss restent rouges.
 
 Couleurs froides et sobres, sauge et bleu ardoise, aurore boréale la nuit, annonces d'attaque en rouge (Alexandre, 26 déc.). Logo : la forêt dans la brume (vert sapin `#153c35`, sauge `#7fa39b`, neige `#e8efee`).
 
