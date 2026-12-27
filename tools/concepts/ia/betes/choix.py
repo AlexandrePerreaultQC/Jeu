@@ -10,10 +10,10 @@ BETES = {  # numéro : (nom, type du jeu, animal|cave, script)
     32: ('la chauve-souris géante', 'bat', 'cave', 'chauve_souris.py'),
     33: ("l'araignée des cavernes", 'spider', 'cave', 'araignee.py'),
     34: ("l'araignée mère", 'brood_spider', 'cave', 'araignee_mere.py'),
-    35: ('le poney', 'pony', 'animal', 'cheval.py'),
-    36: ('le cheval', 'horse', 'animal', 'cheval.py'),
-    37: ('le coursier', 'courser', 'animal', 'cheval.py'),
-    38: ('le destrier en armure', 'warhorse', 'animal', 'cheval.py'),
+    35: ('le poney', 'pony', 'animal', 'poney.py'),
+    36: ('le cheval', 'horse', 'animal', 'chevaux.py'),
+    37: ('le coursier', 'courser', 'animal', 'coursier.py'),
+    38: ('le destrier en armure', 'warhorse', 'animal', 'destrier.py'),
 }
 
 CHOIX = {
@@ -44,4 +44,10 @@ CHOIX = {
     '34.1': ('La mère aux œufs', "Ses petits grandissent dans des œufs d'ambre qui luisent ; les premiers éclos courent sur son dos."),
     '34.2': ('La veuve voilée', "Laque noire et sabliers rouges qui luisent, couronne d'une reine morte et long voile de soie."),
     '34.3': ('La mère aux champignons', "Souche vivante couverte de mousse : champignons, spores et mycélium luisent sur son dos."),
+    '35.1': ('Le poney du colporteur', "Toute une boutique sur le dos : paniers d'osier, courtepointe, chaudron et lanterne au bout d'une houlette."),
+    '35.2': ('Le poney de la mine', "Capuche de cuir et lampe au front, seaux de charbon et de cristaux qui luisent, canari en cage."),
+    '35.3': ('Le poney de la Saint-Jean', "Couronne de fleurs des champs, tresses à rubans, grelots et lampions de papier allumés la nuit."),
+    '36.1': ('Le trait des labours', "Géant bleuté des fermes : collier peint, cloches, gerbe de blé et deux lanternes pour labourer avant l'aube."),
+    '36.2': ('Le cheval du raid', "Pommelé couvert de peinture de guerre et de runes ; selle de bois sculpté, bouclier, hache et corne."),
+    '36.3': ('Le cheval des naufrages', "Revenu du fond de la mer : crinière d'algues, selle d'épave, plancton et boule de verre qui luisent."),
 }

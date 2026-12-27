@@ -39,7 +39,7 @@ def orbite(hd, eye, r, gaze, wide=1.10, tall=0.80, slant=0.0, lid=0.0035, k=0.01
     o = np.array([c[0], c[1], -c[2]])
     hd.ell(c, (r + lid,) * 3, k, None, both=True)
     if brow:
-        hd.ell(loc(o + e2 * r * 1.15 + g * r * 0.55), (r * 1.25, r * 0.42, r * 0.55), k, turn_, both=True)
+        hd.ell(loc(o + e2 * r * 1.15 + g * r * 0.55 * brow), (r * 1.25, r * 0.42 * min(brow, 1), r * 0.55), k, turn_, both=True)
         hd.ell(loc(o + g * r * 0.95), (r * wide, r * tall, r * 0.85), 0.002, turn_, 'cut', both=True)
     else:
         hd.ell(loc(o + g * r * 0.95), (r * wide, r * tall, r * 0.85), 0.002, turn_, 'cut', both=True)
