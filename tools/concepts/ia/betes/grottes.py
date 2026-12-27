@@ -73,8 +73,11 @@ class Grotte(At.Bete):
 
 
 def deux_faces(bag, mat, P, S, V, thick=.003):
-    """Membrane mince vue des deux côtés : P (n, m, 3), S (n, m), V (m,). À ranger avec fix=False."""
+    """Membrane mince vue des deux côtés : P (n, m, 3), S (n, m), V (m,). À ranger avec fix=False.
+    Les deux faces se rejoignent sur les bords."""
     P = np.asarray(P, float)
+    a, c = (np.minimum(np.arange(k), np.arange(k)[::-1]) for k in P.shape[:2])
+    thick = thick * np.minimum(np.minimum(a[:, None], c[None]), 1)[..., None]
     n = L.unit(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)) + 1e-9)
     up = n if n[..., 1].mean() > 0 else -n
     side = np.cross(P[1] - P[0], np.gradient(P[0], axis=0))

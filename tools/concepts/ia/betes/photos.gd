@@ -29,6 +29,12 @@ const VIEWS := {
 	"nuit_dos": {"yaw": 2.45, "high": 0.24, "size": Vector2i(960, 960), "look": 0.0, "near": 1.0, "night": true},
 }
 
+## Angles propres à une bête : les pattes levées d'une araignée cacheraient sa tête de trois quarts.
+const ANGLES := {
+	"spider": {"face": {"yaw": -0.42, "high": 0.34}, "tete": {"yaw": -0.30, "high": 0.20}, "dos": {"yaw": 2.55, "high": 0.62}, "course": {"yaw": -0.85, "high": 0.34},
+			"attaque": {"yaw": -0.50, "high": 0.20}, "nuit": {"yaw": -0.42, "high": 0.34}, "nuit_dos": {"yaw": 2.55, "high": 0.62}},
+}
+
 var _vp: SubViewport
 var _cam: Camera3D
 var _sun: DirectionalLight3D
@@ -64,7 +70,8 @@ func _run() -> void:
 		if not VIEWS.has(view):
 			push_error("Vue inconnue : %s (choix : %s)" % [view, ", ".join(VIEWS.keys())])
 			continue
-		var how: Dictionary = VIEWS[view]
+		var how: Dictionary = VIEWS[view].duplicate()
+		how.merge(ANGLES.get(String(args.kind).replace("brood_", ""), {}).get(view, {}), true)
 		await _shoot(view, how, args)
 	if args.has("film"):
 		await _film(args)
@@ -262,8 +269,9 @@ func _shoot(view: String, how: Dictionary, args: Dictionary) -> void:
 		var radius: float
 		if args.has("tete"):
 			var p: PackedStringArray = String(args.tete).split(",")
-			target = _actor.to_global(Vector3(float(p[0]), float(p[1]), float(p[2])))
-			radius = float(p[3])
+			var bone: Node3D = _actor.get("_head") if _type == "cave" else _actor # grottes : repère du corps, avant l'échelle
+			target = bone.to_global(Vector3(float(p[0]), float(p[1]), float(p[2])))
+			radius = float(p[3]) * bone.scale.x
 		else:
 			var box := _box(_parts("tete"))
 			target = box.get_center()

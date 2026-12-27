@@ -647,3 +647,81 @@ def rivets(bag, mat, out, N, r=0.007, every=1, inset=0.16, high=0.55, sides=7):
         j1 = min(max(j, 1), m - 2)
         q = out[i, j] * (1 - inset) + (out[i1, j1] if (i1, j1) != (i, j) else c) * inset
         K.dome(bag, mat, q, N[i, j], r, high, sides)
+
+
+# --- Armes et trésors ---------------------------------------------------------------------------
+
+def epee(bag, at, way, flat, seen=0.46, wide=0.046, buried=0.05, blade='metal_lame', gold='metal_or', grip='cuir_poignee'):
+    """Épée plantée : at, où elle entre ; way, de la pointe vers le pommeau ; flat, le plat de la lame ;
+    seen, lame visible. Rend (milieu de la garde, pommeau)."""
+    d = L.unit(way)
+    n = np.asarray(flat, float)
+    n = L.unit(n - d * (n @ d))
+    s = np.cross(d, n)
+    at = np.asarray(at, float)
+    t = np.linspace(-buried, seen, 7)
+    rows = []
+    for q in t:
+        w = wide / 2 * (0.80 + 0.20 * (q + buried) / (seen + buried))
+        rows.append([at + d * q + s * x * w + n * z * 0.0052 for x, z in ((-1, 0), (-0.45, 0.8), (-0.25, 0.35), (0.25, 0.35), (0.45, 0.8), (1, 0), (0.45, -0.8), (0.25, -0.35), (-0.25, -0.35), (-0.45, -0.8))])
+    bag.grid(blade, np.array(rows), t + buried, np.array([0, .28, .38, .62, .72, 1, .72, .62, .38, .28, 0]) * wide, closed=True)
+    g = at + d * seen
+    L.tube(bag, gold, [g - s * 0.082 + d * 0.014, g - s * 0.045 + d * 0.002, g, g + s * 0.045 + d * 0.002, g + s * 0.082 + d * 0.014], [0.0095, 0.0085, 0.0125, 0.0085, 0.0095], 7)
+    L.tube(bag, grip, [g + d * 0.004, g + d * 0.055, g + d * 0.108], [0.0125, 0.0145, 0.0115], 8)
+    e = g + d * 0.122
+    for x, r in ((0, 0.019), (-0.016, 0.0125), (0.016, 0.0125)):                                   # pommeau à lobes
+        K.ball(bag, gold, e + s * x, r, d, 5, 8, 0.85)
+    return g, e
+
+
+def casque(name, mat, tris=760, seed=4, step=0.0030):
+    """Casque à nasal cabossé (volume), ouverture vers -y, devant -z, centre au milieu du bandeau."""
+    f = At.vol((-.16, .16), (-.12, .19), (-.18, .17), step)
+    f.ell((0, 0, 0), (.106, .150, .122), .01)
+    f.box((0, -.10, 0), (.20, .10, .20), .002, .002, None, 'cut')
+    ring = [(math.cos(a) * .108, .012, math.sin(a) * .124) for a in np.linspace(0, math.tau, 25)]
+    f.path(ring, .0115, .003, 60, flat=((0, 1, 0), 1.0))                                            # bandeau
+    f.path([(0, .010, -.124), (0, .085, -.106), (0, .148, -.020), (0, .140, .055), (0, .080, .102), (0, .010, .124)], .0085, .004, 50)       # arête
+    f.path([(-.107, .010, 0), (-.090, .080, 0), (0, .149, 0), (.090, .080, 0), (.107, .010, 0)], .0070, .004, 50)
+    f.path([(0, .020, -.128), (0, -.040, -.137), (0, -.092, -.136)], [.0125, .0150, .0170], .004, 24, flat=((0, 0, 1), .45))              # nasal
+    f.ell((0, -.030, 0), (.094, .165, .108), .003, None, 'cut')                                       # creux
+    f.ell((.085, .085, -.055), (.045, .030, .040), .020, None, 'cut')                                 # bosse
+    f.push(lambda p, n: 0.0014 * L.fbm(p, 26, 3, seed))
+    return f.object(name, mat, tris)
+
+
+def poser(ob, at, up, front, scale=1.0):
+    """Pose un objet sculpté debout : up, son +y ; front, son -z."""
+    y = L.unit(up)
+    z = -np.asarray(front, float)
+    z = L.unit(z - y * (z @ y))
+    return L.place(ob, np.asarray(at, float), matrix=np.stack([np.cross(y, z), y, z], 1), scale=scale)
+
+
+def pieces(bag, mat, field, spots, r=0.017, seed=1):
+    """Pièces de monnaie collées à une surface, chacune un peu de travers."""
+    rnd = np.random.default_rng(seed)
+    for q in spots:
+        c = field.settle(np.asarray(q, float), 0.002)[0]
+        n = L.unit(field.normal(c, 0.01)[0] + rnd.normal(0, .28, 3))
+        u = L.unit(np.cross(n, [0.3, 0.2, 0.9]))
+        w = np.cross(n, u)
+        s = r * rnd.uniform(0.85, 1.12)
+        a = np.arange(10) / 10 * math.tau
+        ring = lambda q_, h: c + n * h + s * q_ * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w)
+        bag.grid(mat, np.array([ring(.04, .0052), ring(.72, .0050), ring(.80, .0062), ring(1.0, .0058), ring(1.0, .0), ring(.6, -.001)]), np.array([0, .60, .72, .90, 1, 1]), np.linspace(0, 1, 11), closed=True)
+
+
+def monnaie(low=(92, 66, 22), high=(190, 148, 62), seed=2):
+    """Tuile d'une pièce : tête à peine lisible, grènetis au bord (S du centre au bord, V le tour)."""
+    low, high = np.asarray(low, F), np.asarray(high, F)
+
+    def tile(u, v):
+        a = u * math.tau
+        x, y = v * np.cos(a), v * np.sin(a)
+        q = np.stack([x * 5, y * 5, x * 0], 1).astype(F)
+        head = L.step(.06, .0, np.hypot(x * 1.25, y - .10) - .30) + L.step(.05, .0, np.hypot(x * .9, y + .46) - .26)
+        c = L.mix(low, high, np.clip(.42 + .35 * L.fbm(q, 1.2, 3, seed) + .30 * head + .25 * L.step(.72, .80, v), 0, 1))
+        c = c * (1 - .35 * (np.sin(a * 26) > .1) * L.step(.76, .82, v) * L.step(.97, .92, v))[:, None]
+        return c * (1 - .40 * np.exp(-((v - .70) / .05) ** 2))[:, None]
+    return tile
