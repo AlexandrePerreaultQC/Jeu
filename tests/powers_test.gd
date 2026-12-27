@@ -4,6 +4,9 @@ extends SceneTree
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
+const Style := preload("res://src/world/ground_style.gd")
+const GroundDetails := preload("res://src/view/ground_details.gd")
+const AltarView := preload("res://src/view/powers/altar_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
@@ -113,6 +116,31 @@ func _test_altars() -> void:
 				== PowerRules.POWERS[key].altars, "autels manquants : %s" % key)
 	_check(reach.fire < reach.dash and reach.fire < reach.sprint,
 			"la boule de feu doit être plus près du château : %s" % reach)
+	_test_clearings(altars.size())
+
+
+## L'herbe laisse la place aux dalles de chaque autel, et pousse autour.
+func _test_clearings(altars: int) -> void:
+	var details := GroundDetails.new()
+	details.setup(_data, null, func(_i: int) -> Color: return Color(1, 1, 1, Style.KIND_GRASS), true, ShaderMaterial.new())
+	details.bare = AltarView.clearings(_data)
+	_check(details.bare.size() == altars, "ronds nus : %d pour %d autels" % [details.bare.size(), altars])
+	var tufts := 0
+	var closest := INF
+	for spot in details.bare:
+		var heart := Vector2(spot.x, spot.y)
+		details._compute(Vector2i((heart / Style.DETAIL_CHUNK).floor()))
+		var lawn: PackedFloat32Array = details._made.lawn
+		for k in range(0, lawn.size(), GroundDetails.FLOATS): # la place d'une touffe : colonne 4 du placement
+			var p := Vector2(details._made.origin.x + lawn[k + 3], details._made.origin.z + lawn[k + 11])
+			closest = minf(closest, p.distance_to(heart) / spot.z)
+			tufts += 1
+	_check(tufts > 1000 and closest > 0.85, "herbe dans un autel : à %.2f rayon, %d touffes" % [closest, tufts])
+	details.free()
+	var before: Dictionary = _data.settings
+	_data.settings = before.merged({"powers": 0}, true)
+	_check(AltarView.standing(_data).is_empty() and AltarView.clearings(_data).is_empty(), "autels d'une partie sans pouvoirs")
+	_data.settings = before
 
 
 func _test_channel() -> void:

@@ -16,7 +16,8 @@ const Ghosts := preload("res://src/view/powers/ghosts.gd")
 
 const NEAR := 70.0         ## au-delà, ni lueurs, ni silhouettes, ni ailes
 const FIRE_LATE := 0.5     ## la fin d'un vol ne nous a pas été dite : on l'éteint
-const LEAP_FALL := 0.4     ## au sol quand on est à moins de ça au-dessus (m)
+const ALOFT := 0.4         ## en l'air quand on est à plus de ça au-dessus du sol (m)
+const FLIGHT_MAX := 4.0    ## secondes : un bond jamais retombé est oublié
 const HEART := 0.95        ## la poitrine de qui prie, un genou en terre (m)
 const PRAYER_DRIFT := 0.08 ## écart avec le serveur, en part de prière, avant de s'y recaler
 
@@ -32,7 +33,7 @@ var _altars: Array[AltarView] = []
 var _prayers := {}         ## numéro -> {altar, share} : qui prie, et où il en est
 var _bearers := {}         ## numéro -> BearerView
 var _dashes := {}          ## numéro -> {left, dir, next (m avant la prochaine silhouette), last}
-var _leaps := {}           ## numéro -> secondes depuis le départ
+var _flights := {}         ## numéro -> {key, left, up (il a quitté le sol)} : bonds en cours
 var _balls := {}           ## numéro du tir -> {view, left}
 var _fires: Array[FireView] = [] ## vols finis, dont les braises restent
 var _bursts: Array[BurstView] = []
@@ -75,8 +76,8 @@ func _on_used(id: int, key: String) -> void:
 	if look.has("start") and not _place(id).is_empty():
 		_burst(look.start, key, _place(id).at)
 		_glaze(id, key)
-	if key == "leap":
-		_leaps[id] = 0.0
+	if look.has("lands"):
+		_flights[id] = {"key": key, "left": FLIGHT_MAX, "up": false}
 
 
 func _on_gained(id: int, key: String) -> void:
@@ -189,25 +190,21 @@ func _process(delta: float) -> void:
 	var here := {}
 	var praying := {} # numéro -> sa part de prière, ou -1 si on ne la connaît pas
 	if _client.me.get("alive", false):
-		here[_client.my_id] = {"key": _client.me.get("power", ""),
-				"sprint": float(_client.me.get("sprint_left", 0.0)) > 0.0,
-				"cast": float(_client.me.get("cast_left", 0.0)) > 0.0}
+		here[_client.my_id] = _state(_client.me.get("power", ""),
+				float(_client.me.get("sprint_left", 0.0)) > 0.0, float(_client.me.get("cast_left", 0.0)) > 0.0)
 		var left: float = _client.me.get("channel", -1.0)
 		if left >= 0.0:
 			praying[_client.my_id] = 1.0 - left / float(PowerRules.ALTAR.channel)
 	for id: int in _client.fighters:
 		if id != _client.my_id:
 			var info: Dictionary = _client.fighters[id]
-			here[id] = {"key": info.get("power", ""), "sprint": info.get("sprint", false), "cast": info.get("cast", false)}
+			here[id] = _state(info.get("power", ""), info.get("sprint", false), info.get("cast", false))
 			if info.get("channel", false):
 				praying[id] = -1.0
 	_show_altars(praying, delta)
 	for id: int in here:
 		_show_fighter(id, here[id], delta)
-	for id: int in _bearers.keys():
-		if not here.has(id):
-			_bearers[id].queue_free()
-			_bearers.erase(id)
+	_forget(here)
 	_move_fires(delta)
 	var kept: Array[BurstView] = []
 	for burst in _bursts:
@@ -218,21 +215,38 @@ func _process(delta: float) -> void:
 	_bursts = kept
 
 
+## Les morts et ceux qu'on ne voit plus : leurs lueurs partent, leur élan est oublié.
+func _forget(here: Dictionary) -> void:
+	for list: Dictionary in [_bearers, _dashes, _flights]:
+		for id: int in list.keys():
+			if not here.has(id):
+				if list[id] is Node:
+					list[id].queue_free()
+				list.erase(id)
+
+
+## Ce que montre un combattant : le pouvoir qu'il porte, ceux dont il court l'élan, l'incantation.
+func _state(key: String, sprint: bool, cast: bool) -> Dictionary:
+	return {"key": key, "runs": ["sprint"] if sprint else [], "cast": cast}
+
+
 func _show_fighter(id: int, state: Dictionary, delta: float) -> void:
-	state.dash = _dashes.has(id)
-	state.leap = _leaps.has(id)
+	if _dashes.has(id):
+		state.runs.append("dash")
+	if _flights.has(id):
+		state.runs.append(_flights[id].key)
 	if not _bearers.has(id):
-		if state.key == "" and not (state.dash or state.leap or state.sprint or state.cast):
+		if state.key == "" and state.runs.is_empty() and not state.cast:
 			return
 		_bearers[id] = BearerView.new()
 		add_child(_bearers[id])
 	var place := _place(id)
 	if place.is_empty():
 		return
-	if state.dash:
+	if _dashes.has(id):
 		_follow_dash(id, place, delta)
-	if state.leap:
-		_follow_leap(id, place, delta)
+	if _flights.has(id):
+		_follow_flight(id, place, delta)
 	_bearers[id].show_state(state, place.at, place.rig, place.near, delta)
 	if _bearers[id].idle():
 		_bearers[id].queue_free()
@@ -253,15 +267,18 @@ func _follow_dash(id: int, place: Dictionary, delta: float) -> void:
 		_burst(Looks.LOOKS.dash.stop, "dash", place.at)
 
 
-func _follow_leap(id: int, place: Dictionary, delta: float) -> void:
-	_leaps[id] += delta
+## Il quitte le sol, puis le retrouve : la poussière de la retombée.
+func _follow_flight(id: int, place: Dictionary, delta: float) -> void:
+	var flight: Dictionary = _flights[id]
 	var at: Vector3 = place.at
-	var landed: bool = _leaps[id] > PowerRules.leap_seconds() * 0.5 \
-			and at.y - float(ground.call(at.x, at.z)) < LEAP_FALL
-	if landed or _leaps[id] > PowerRules.leap_seconds() * 2.0:
-		_leaps.erase(id)
-		if landed:
-			_burst(Looks.LOOKS.leap.stop, "leap", at)
+	var aloft := at.y - float(ground.call(at.x, at.z)) > ALOFT
+	flight.left -= delta
+	if flight.up and not aloft:
+		_burst(Looks.LOOKS[flight.key].lands, flight.key, at)
+		_flights.erase(id)
+	elif flight.left <= 0.0:
+		_flights.erase(id)
+	flight.up = flight.up or aloft
 
 
 func _move_fires(delta: float) -> void:

@@ -34,8 +34,8 @@ var _fire: FireView
 var _cast := 0.0
 
 
-## state : {key, dash, sprint, leap, cast} ; at : ses pieds, dans le monde ; rig : son corps
-## (body_rig.gd) ou null ; near : assez près pour qu'on voie les détails.
+## state : {key, runs (pouvoirs dont il court l'élan), cast} ; at : ses pieds, dans le monde ;
+## rig : son corps (body_rig.gd) ou null ; near : assez près pour qu'on voie les détails.
 func show_state(state: Dictionary, at: Vector3, rig: Node3D, near: bool, delta: float) -> void:
 	_clock += delta
 	if _last != Vector3.INF and delta > 0.0:
@@ -44,13 +44,18 @@ func show_state(state: Dictionary, at: Vector3, rig: Node3D, near: bool, delta: 
 	_last = at
 	key = state.key
 	global_position = at
-	_show_aura(near, state.get("dash", false) or state.get("sprint", false) or state.get("leap", false), delta)
-	for power: String in ["dash", "sprint", "leap"]:
-		var on: bool = state.get(power, false)
-		if on or _wakes.has(power):
-			_run(power, at, 1.0 if on else 0.0, delta)
-	_show_wings(state.get("sprint", false) and near, rig, delta)
-	_show_cast(state.get("cast", false), at, rig, delta)
+	var runs: Array = state.runs
+	_show_aura(near, not runs.is_empty(), delta)
+	for power: String in runs:
+		if Looks.LOOKS[power].has("wake") and not _wakes.has(power):
+			_wakes[power] = WakeView.new()
+			add_child(_wakes[power])
+			_wakes[power].setup(power)
+	for power: String in _wakes:
+		_wakes[power].follow(at, 1.0 if power in runs else 0.0, delta)
+	var winged := runs.filter(func(power: String) -> bool: return Looks.LOOKS[power].get("wings", false))
+	_show_wings(winged[0] if near and not winged.is_empty() else "", rig, delta)
+	_show_cast(state.cast, at, rig, delta)
 
 
 func _show_aura(near: bool, running: bool, delta: float) -> void:
@@ -97,24 +102,15 @@ func _build_aura() -> void:
 		Parts.swarm(_aura, _paints[1], count, ROOM).position.y = 0.25
 
 
-func _run(power: String, at: Vector3, force: float, delta: float) -> void:
-	if not Looks.LOOKS[power].has("wake"):
-		return
-	if not _wakes.has(power):
-		_wakes[power] = WakeView.new()
-		add_child(_wakes[power])
-		_wakes[power].setup(power)
-	_wakes[power].follow(at, force, delta)
-
-
-func _show_wings(on: bool, rig: Node3D, delta: float) -> void:
-	_open = move_toward(_open, 1.0 if on and rig != null else 0.0, delta * WING_SPEED)
+## power : celui qui donne des ailes, « » pour les replier.
+func _show_wings(power: String, rig: Node3D, delta: float) -> void:
+	_open = move_toward(_open, 1.0 if power != "" and rig != null else 0.0, delta * WING_SPEED)
 	if _open <= 0.0:
 		for wing in _wings:
 			wing.visible = false
 		return
 	if _wings.is_empty():
-		_wing_paint = Parts.paint("wing", "sprint", {}, 1)
+		_wing_paint = Parts.paint("wing", power, {}, 1)
 		for i in 2:
 			_wings.append(Parts.show(self, Parts.wing(), _wing_paint))
 	_wing_paint.set_shader_parameter("clock", _clock)

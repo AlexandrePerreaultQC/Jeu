@@ -7,12 +7,14 @@ extends RefCounted
 const PowerRules := preload("res://src/powers/power_rules.gd")
 
 ## « core » : le cœur le plus clair ; « deep » : le bord sombre de la lueur ; la teinte
-## elle-même est « color » dans POWERS.
+## elle-même est « color » dans POWERS (sans pouvoir de ce nom, « core »).
 ## « aura » : les lueurs qui tournent autour du porteur (power_wisp) ; « embers » : au choix,
 ## des étincelles autour de lui (power_swarm).
 ## « wake » : rubans laissés par sa course (power_ribbon), life en secondes, chacun [à droite,
-## en haut, largeur, ondulation, retard (s), longueur (part de life)] ; « start » et « stop » : éclats de BURSTS au
-## départ et à l'arrivée ; « glaze » : secondes où tout le corps brille au départ.
+## en haut, largeur, ondulation, retard (s), longueur (part de life)] ; « wings » : des ailes aux
+## chevilles ; « start » et « stop » : éclats de BURSTS au départ et à l'arrivée ; « lands » : à la
+## place de « stop », pour un bond, celui de la retombée ; « glaze » : secondes où tout le corps
+## brille au départ.
 const LOOKS := {
 	"dash": {"core": Color(0.90, 1.0, 1.0), "deep": Color(0.10, 0.34, 0.78),
 			"aura": {"count": 2, "radius": 0.50, "height": 0.72, "pace": 4.4, "bob": 0.10, "tilt": 0.45,
@@ -38,7 +40,7 @@ const LOOKS := {
 					"hop": 0.34, "size": 0.034, "tail": 0.42},
 			"wake": {"life": 0.36, "tip": 1.0, "ribbons": [[0.0, 0.92, 0.36, 0.08, 0.0], [-0.07, 0.90, 0.20, 0.12, 0.01, 0.9],
 					[0.08, 0.95, 0.18, 0.12, 0.02, 0.8]]},
-			"start": "leap", "stop": "landing", "glaze": 0.35,
+			"start": "leap", "lands": "landing", "glaze": 0.35,
 			"altar": {"stones": "autel_oreille", "low": Color(0.27, 0.20, 0.18), "high": Color(0.66, 0.52, 0.45),
 					"sky": Color(0.78, 0.26, 0.46)}},
 	"fire": {"core": Color(1.0, 0.90, 0.52), "deep": Color(0.72, 0.09, 0.02),
@@ -145,7 +147,7 @@ const FIRE := {"radius": 0.46, "halo": 1.45, "lamp": {"energy": 3.0, "range": 10
 
 
 static func tint(key: String) -> Color:
-	return PowerRules.POWERS[key].color
+	return PowerRules.POWERS.get(key, {}).get("color", core(key))
 
 
 static func core(key: String) -> Color:
