@@ -63,6 +63,7 @@ const LOD_ANGLES := Vector2(60.0, 25.0) ## réunion et coupure des normales, en 
 const HEAVY_ANGLE := 90.0 ## réunion des normales quand on allège une maille très détaillée
 const HEAVY_NORMAL := 1.0 / 32.0 ## pas d'arrondi de ses normales
 const HEAVY_UV := 1.0 / 2048.0 ## et de ses points dans l'image
+const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) ## visage des trolls, dans leurs pièces « _corps »
 ## Pièces qui ne servent plus : le troll d'origine, remplacé par les trois trolls.
 const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe"]
 
@@ -209,41 +210,52 @@ func _factor(keys: Array, y: float) -> Vector2:
 	return Vector2(low[1], low[2])
 
 
-## La première forme allégée que Godot tire d'une maille (la moitié des triangles) devient la maille
-## elle-même ; les sommets qui ne servent plus sont retirés.
-func _halved(arrays: Array) -> Array:
+## Les trolls sont très détaillés : la première forme allégée que Godot tire de leur maille (à peu
+## près la moitié des triangles) devient la maille elle-même, et les sommets sans emploi sont retirés.
+## Le visage (HEAVY_FACE) reste entier, sinon les yeux se ferment et les dents tombent ; la couture
+## ne s'ouvre pas, parce que Godot garde les bords d'une maille qu'il allège.
+func _halved(arrays: Array, faced: bool) -> Array:
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var face := PackedInt32Array()
+	var rest := PackedInt32Array()
+	for t in range(0, index.size(), 3):
+		if faced and HEAVY_FACE.has_point(at[index[t]]) and HEAVY_FACE.has_point(at[index[t + 1]]) \
+				and HEAVY_FACE.has_point(at[index[t + 2]]):
+			face.append_array(index.slice(t, t + 3))
+		else:
+			rest.append_array(index.slice(t, t + 3))
+	var other := arrays.duplicate()
+	other[Mesh.ARRAY_INDEX] = rest
 	var light := ImporterMesh.new()
-	light.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	light.add_surface(Mesh.PRIMITIVE_TRIANGLES, other)
 	light.generate_lods(HEAVY_ANGLE, LOD_ANGLES.y, [])
 	if light.get_surface_lod_count(0) == 0:
 		return arrays
-	var from := light.get_surface_arrays(0)
-	var index := PackedInt32Array()
-	var kept := PackedInt32Array() # anciens numéros des sommets gardés, dans l'ordre d'emploi
-	var place := {}
-	for i in light.get_surface_lod_indices(0, 0):
-		if not place.has(i):
-			place[i] = kept.size()
-			kept.append(i)
-		index.append(place[i])
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var joined := PackedInt32Array()
+	for part: Array in [[light.get_surface_arrays(0), light.get_surface_lod_indices(0, 0)], [arrays, face]]:
+		var from: Array = part[0]
+		var place := {}
+		for i: int in part[1]:
+			if not place.has(i):
+				place[i] = vertices.size()
+				vertices.append(from[Mesh.ARRAY_VERTEX][i])
+				# Valeurs arrondies, invisible à l'œil : le zip les tasse bien mieux.
+				normals.append((from[Mesh.ARRAY_NORMAL][i] as Vector3).snappedf(HEAVY_NORMAL).normalized())
+				uvs.append((from[Mesh.ARRAY_TEX_UV][i] as Vector2).snappedf(HEAVY_UV))
+				colors.append(from[Mesh.ARRAY_COLOR][i])
+			joined.append(place[i])
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
-	for k: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR]:
-		var source: Variant = from[k]
-		var copy: Variant = source.duplicate()
-		copy.resize(kept.size())
-		for j in kept.size():
-			copy[j] = source[kept[j]]
-		out[k] = copy
-	# Valeurs arrondies, invisible à l'œil : le zip les tasse bien mieux.
-	var normals: PackedVector3Array = out[Mesh.ARRAY_NORMAL]
-	var uvs: PackedVector2Array = out[Mesh.ARRAY_TEX_UV]
-	for j in kept.size():
-		normals[j] = normals[j].snappedf(HEAVY_NORMAL).normalized()
-		uvs[j] = uvs[j].snappedf(HEAVY_UV)
+	out[Mesh.ARRAY_VERTEX] = vertices
 	out[Mesh.ARRAY_NORMAL] = normals
 	out[Mesh.ARRAY_TEX_UV] = uvs
-	out[Mesh.ARRAY_INDEX] = index
+	out[Mesh.ARRAY_COLOR] = colors
+	out[Mesh.ARRAY_INDEX] = joined
 	return out
 
 
@@ -251,12 +263,13 @@ func _save(st: SurfaceTool, file: String, corners: int, material: String) -> voi
 	st.index()
 	var arrays := st.commit_to_arrays()
 	if HEAVY.has(material):
-		arrays = _halved(arrays)
+		arrays = _halved(arrays, file.ends_with("_corps"))
 		corners = arrays[Mesh.ARRAY_INDEX].size()
 	var light := ImporterMesh.new()
 	light.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, null, material,
 			Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if HEAVY.has(material) else 0)
-	light.generate_lods(LOD_ANGLES.x, LOD_ANGLES.y, [])
+	if not HEAVY.has(material): # pas de formes lointaines pour les trolls : ils pèseraient dans le zip
+		light.generate_lods(LOD_ANGLES.x, LOD_ANGLES.y, [])
 	@warning_ignore("integer_division")
 	print(file, " ", corners / 3, ", formes allégées : ", light.get_surface_lod_count(0), " ",
 			error_string(ResourceSaver.save(light.get_mesh(), TO + "corps/" + file + ".res", ResourceSaver.FLAG_COMPRESS)))
