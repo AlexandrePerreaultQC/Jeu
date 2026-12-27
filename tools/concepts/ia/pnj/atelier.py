@@ -103,16 +103,104 @@ class Perso:
                 return fn(p)
         return None
 
+    def _secours(self):
+        """Une matière oubliée reçoit une recette ordinaire selon son nom, et on le dit."""
+        import teintes as E
+        kinds = (('cuir', E.cuir((46, 32, 24), (100, 70, 48))), ('metal', lambda t: E.acier(t)), ('bois', lambda t: M.timber(t, (62, 44, 30), (124, 92, 62), 3)),
+                 ('corde', lambda t: M.cord(t, (92, 74, 50), (168, 144, 102), 0.0060)), ('drap', lambda t: E.drap(t, (56, 50, 46), (112, 104, 96))), ('noir', E.uni((15, 13, 13))))
+        for obs in self.pieces.values():
+            for ob in obs:
+                for s in ob.material_slots:
+                    name = s.material.name
+                    if name not in self.recipes and name not in self.swatches:
+                        self.recipes[name] = next((r for k, r in kinds if name.startswith(k)), E.uni((110, 104, 98)))
+                        say('RECETTE MANQUANTE :', name, 'sur', ob.name)
+
     def livrer(self, **more):
         os.makedirs(DEST, exist_ok=True)
         base = os.path.join(DEST, self.name)
+        self._secours()
         options = dict(QUALITY)
         options.update(more)
-        say('peinture de', self.name)
+        say('faces invisibles retirées de', self.name, ':', epure(self.pieces))
+        for obs in self.pieces.values():   # un objet vidé n'a plus rien à peindre
+            obs[:] = [ob for ob in obs if len(ob.data.polygons)]
         out = T.finish(self.pieces, base + '.png', base + '.glb', self.recipes, self.swatches, density=self._density,
                        regions=self._regions, shadows=self.shadows, **options)
         say('fini :', self.name, sum(out.values()), 'triangles')
         return out
+
+
+def _sphere(n, seed=5):
+    """Directions réparties sur une sphère (spirale)."""
+    k = (np.arange(n) + 0.5) / n
+    y, a = 1 - 2 * k, np.arange(n) * 2.399963 + seed
+    r = np.sqrt(1 - y * y)
+    return np.stack([r * np.cos(a), y, r * np.sin(a)], 1)
+
+
+def epure(pieces, rays=56, allow=0):
+    """Retire les faces qu'on ne peut jamais voir : cachées de tous côtés par la même pièce rigide.
+    Une face vue de dos ne cache rien (le jeu ne la dessine pas) ; une face voisine d'une face vue
+    reste, par prudence. Rend le nombre retiré."""
+    import bmesh
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    ways = [Vector(d) for d in _sphere(rays * 2)]
+    gone = 0
+    for piece, obs in pieces.items():
+        verts, polys, owner = [], [], []
+        for k, ob in enumerate(obs):
+            base = len(verts)
+            verts.extend(v.co.copy() for v in ob.data.vertices)
+            for f in ob.data.polygons:
+                polys.append([base + i for i in f.vertices])
+                owner.append((k, f.index))
+        if not polys:
+            continue
+        tree = BVHTree.FromPolygons(verts, polys, epsilon=0.0)
+        dead = [set() for _ in obs]
+        for vs, (k, index) in zip(polys, owner):
+            co = [verts[i] for i in vs]
+            c = sum(co, Vector()) / len(co)
+            n = obs[k].data.polygons[index].normal
+            if n.length < 0.5:
+                continue
+            spots = [c] + [c * 0.22 + q * 0.78 for q in co]
+            seen = 0
+            for w in ways:
+                if w.dot(n) < 0.06:
+                    continue
+                for q in spots:
+                    at = q + n * 0.00025
+                    out = True
+                    for _ in range(6):
+                        hit, m, _i, d = tree.ray_cast(at, w)
+                        if hit is None:
+                            break
+                        if m.dot(w) > 0:      # vue de face par celui qui regarde : elle cache
+                            out = False
+                            break
+                        at = hit + w * 0.0002
+                    if out:
+                        seen += 1
+                        break
+                if seen > allow:
+                    break
+            if seen <= allow:
+                dead[k].add(index)
+        for ob, lost in zip(obs, dead):
+            if not lost or ob.get('variante') is not None:
+                continue
+            bm = bmesh.new()
+            bm.from_mesh(ob.data)
+            bm.faces.ensure_lookup_table()
+            lost = [i for i in lost if all(f.index in lost for v in bm.faces[i].verts for f in v.link_faces)]
+            bmesh.ops.delete(bm, geom=[bm.faces[i] for i in lost], context='FACES')
+            bm.to_mesh(ob.data)
+            bm.free()
+            gone += len(lost)
+    return gone
 
 
 def fresh():

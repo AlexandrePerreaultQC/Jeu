@@ -208,7 +208,7 @@ def matelasse(quilt=0.040, high=0.0045, radius=0.19, center=(0.0, 0.0)):
 
 def peindre_tete(p, v, skin='claire', iris=(92, 116, 128), tired=0.35, **more):
     """Recettes de la tête : peau, yeux, cils ; finesse du visage."""
-    p.paint(chair=V.chair(v, skin, **more), oeil=V.oeil(iris, tired=tired), cil=E.uni((34, 25, 21)))
+    p.paint(chair=V.chair(v, skin, **more), oeil=V.oeil(iris, tired=tired), cil=E.uni((34, 25, 21)), ongle=E.uni((158, 122, 102)))
     o, s = V.ORIGIN[1], v.t['echelle']
 
     def fine(q):
@@ -217,7 +217,8 @@ def peindre_tete(p, v, skin='claire', iris=(92, 116, 128), tired=0.35, **more):
         return np.where(face, 2.3, 1.0)
     p.finesse('peau_tete', fine)
     p.finesse('tete_oeil', 2.6)
-    p.shadows.update(chair=(0.78, 1.02, 1.08), oeil=(1, 1, 1))
+    p.finesse('poing_main', 1.7)
+    p.shadows.update(chair=(0.78, 1.02, 1.08), main_nue=(0.80, 1.02, 1.06), oeil=(1, 1, 1))
 
 
 COUCHE = ((1, 0, 0), (0, 0, 1), (0, -1, 0))   # les armes sont modelées debout (+y), puis couchées vers -z

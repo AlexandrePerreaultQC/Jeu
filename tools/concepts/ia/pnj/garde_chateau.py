@@ -80,7 +80,7 @@ def deux():
     K.dome(bag, 'metal_bande', c, n, 0.036, 0.30, 14, 2)
     K.dome(bag, 'metal_clou', c + n * 0.010, n, 0.015, 0.9, 10, 2)
     K.closed_tube(bag, 'metal_heurtoir', [c + n * (0.022 + 0.006 * math.cos(a)) + np.array([math.sin(a) * 0.040, -0.034 + math.cos(a) * 0.044, 0]) for a in np.arange(20) / 20 * math.tau], 0.0072, 7, n)
-    R.col_maille(p, gamb)
+    _, mail_f = R.col_maille(p, gamb, thick=0.0085)
     p.bag('torse', bag, 42)
     # Ceinture, trousseau de clefs, chaîne et pan de drap rouge
     low = L.Kitbag()
@@ -172,7 +172,7 @@ def deux():
             K.dome(b, 'metal_clou', arc[i] + up_[i] * 0.003, up_[i], 0.0062, 0.6, 7, 1)
     K.dome(b, 'metal_bande', (0, 1.824, 0.010), (0, 1, 0), 0.022, 0.55, 12, 2)
     p.bag('tete', b, 42)
-    p.cache('gambison_haut', lambda q: (inside(q) > 0.018)).cache('peau_tete', lambda q: (hood.value(q) < -0.003)).cache('avant_d', lambda q: (q[:, 1] < -0.070) & (q[:, 1] > -0.176))
+    p.cache('gambison_haut', lambda q: (inside(q) > 0.018) | ((q[:, 1] > 1.350) & (np.abs(q[:, 0]) < 0.105) & (mail_f.value(q) < -0.0015))).cache('peau_tete', lambda q: (hood.value(q) < -0.003)).cache('avant_d', lambda q: (q[:, 1] < -0.070) & (q[:, 1] > -0.176))
     p.cache('botte_d', lambda q: (q[:, 1] < -0.075) & (q[:, 1] > -0.275))
     # --- Peinture
     wine = ((58, 18, 20), (124, 46, 42))
@@ -380,7 +380,7 @@ def un():
             drap_brule=drap_brule, maille_corps=lambda t: E.maille(t, (22, 22, 25), (110, 108, 110), seed=1, rust=0.1),
             maille_manche=lambda t: E.maille(t, (22, 22, 25), (110, 108, 110), seed=2, rust=0.1, radius=0.062), maille_jambe=lambda t: E.maille(t, (22, 22, 25), (110, 108, 110), seed=2, rust=0.15, radius=0.085),
             cuir_ceinture=E.cuir((34, 24, 20), (84, 58, 42), width=0.050), cuir_botte=B.cuir_botte((30, 24, 22), (72, 56, 46), amount=0.5), cuir_gant=E.cuir((30, 24, 22), (76, 58, 46), seed=6),
-            lueur_braise=lambda t: E.fournaise(t, 3), lueur_charbon=lambda t: E.braises(t, 5, size=80, mid=(236, 92, 24)),
+            lueur_braise=lambda t: E.fournaise(t, 3), lueur_charbon=lambda t: E.fournaise(t, 5, size=22),
             metal_cuivre=lambda t: E.laiton(t, (66, 34, 20), (186, 108, 62), seed=4, verdigris=0.0),
             metal_heaume=lambda t: E.acier(t, rust=0.10, seed=9, soot=0.45, **BLACK))
     p.tile(lueur_flamme=T.Swatch(E.flamme_tile(), 0.16, 0.10, 0.8, unit=True, shade=1.0))
@@ -612,17 +612,17 @@ def trois():
     # Fermail : serres d'argent et grenat, chaînette
     c = mf.front(0.0, 1.372) + np.array([0, 0, -0.012])
     n = L.unit(np.array([0, 0.35, -1.0]))
-    K.dome(bag, 'metal_argent', c + n * 0.010, n, 0.030, 0.35, 14, 2)
-    K.dome(bag, 'lueur_grenat', c + n * 0.018, n, 0.0150, 0.8, 10, 2)
+    K.dome(bag, 'metal_vieil', c + n * 0.010, n, 0.026, 0.35, 14, 2)
+    K.dome(bag, 'lueur_grenat', c + n * 0.016, n, 0.0120, 0.8, 10, 2)
     for k in range(5):
         a = (k - 2) * 0.62
         d = np.array([math.sin(a), -math.cos(a), 0]) if k != 9 else None
-        L.tube(bag, 'metal_argent', [c + n * 0.016 + d * 0.026, c + n * 0.024 + d * 0.036, c + n * 0.026 + d * 0.020, c + n * 0.030 + d * 0.012], [0.0060, 0.0056, 0.0040, 0.0010], 6, n=8)
+        L.tube(bag, 'metal_vieil', [c + n * 0.016 + d * 0.022, c + n * 0.022 + d * 0.031, c + n * 0.024 + d * 0.018, c + n * 0.027 + d * 0.010], [0.0060, 0.0056, 0.0040, 0.0010], 6, n=8)
     for side in (-1, 1):
         q = coat.front(side * 0.092, 1.368)
-        K.dome(bag, 'metal_argent', q + n * 0.012, n, 0.014, 0.5, 10, 2)
+        K.dome(bag, 'metal_vieil', q + n * 0.012, n, 0.014, 0.5, 10, 2)
         P = L.spline([c + n * 0.012 + (side * 0.024, -0.004, 0), (c + q) / 2 + (0, -0.026, -0.014), q + n * 0.014], 9)
-        K.chain(bag, 'metal_argent', P, 0.020, 0.0026, None, 7, 4)
+        K.chain(bag, 'metal_vieil', P, 0.020, 0.0026, None, 7, 4)
     # Tresse noire sur l'épaule
     W.braid(bag, 'poil_tresse', [(0.068, 1.500, 0.045), (0.105, 1.452, 0.000), (0.112, 1.405, -0.085), (0.104, 1.310, -0.150), (0.098, 1.210, -0.156), (0.100, 1.120, -0.148)], 0.040, 8, tie='metal_argent', sides=5)
     p.bag('torse', bag, 50)
@@ -678,7 +678,7 @@ def trois():
         K.strap(b, 'cuir_sangle', boot, K.ring(boot, y, 22, (0, 0.01)), 0.018, 0.0050, lift=0.001, n=20, closed=True, smooth=2)
     p.bag('tibia_d', b, 50, True)
     # Tête : visage pâle, khôl, casque à bec relevé
-    v = V.Visage(femme=True, largeur=0.97, longueur=0.97, machoire=0.90, menton=0.92, pommettes=1.10, joues=0.05, nez=0.90, nez_large=0.92, bosse=0.15, arcade=0.6, oeil=1.06, pente=0.10, ouvert=0.44, froncement=0.10, rides=0.05, levres=1.05, bouche=0.94, sourire=-0.10, oreilles=0.5, poches=0.1)
+    v = V.Visage(femme=True, largeur=0.97, longueur=0.97, machoire=0.90, menton=0.92, pommettes=1.10, joues=0.05, nez=0.90, nez_large=0.92, bosse=0.15, arcade=0.6, oeil=1.06, pente=0.10, ouvert=0.44, froncement=0.10, rides=0.05, levres=1.05, bouche=0.94, sourire=0.02, oreilles=0.5, poches=0.1)
     p.put('tete', v.skin(tris=4400))
     eyes = L.Kitbag()
     v.eyes(eyes)
@@ -716,9 +716,9 @@ def trois():
             cuir_manche=E.cuir((22, 20, 22), (62, 54, 54), seed=3), cuir_gant=E.cuir((22, 19, 20), (66, 54, 50), seed=6), cuir_ceinture=E.cuir((26, 20, 18), (74, 54, 42), width=0.030),
             cuir_sangle=E.cuir((26, 20, 18), (74, 54, 42), width=0.018), cuir_botte=B.cuir_botte((22, 19, 20), (64, 54, 50), amount=0.55), drap_braies=lambda t: E.drap(t, (20, 19, 22), (52, 48, 52), 7, dirt=0.3),
             poil_tete=E.poil((10, 10, 13), (30, 29, 34), (74, 76, 92), (0, -0.4, 1), seed=2), lueur_grenat=grenat,
-            metal_argent=lambda t: E.acier(t, (40, 40, 46), (150, 150, 158), rust=0.0, seed=4, polish=1.0), metal_bec=lambda t: E.acier(t, (13, 13, 17), (92, 94, 106), rust=0.0, seed=6, polish=1.1),
-            metal_casque=lambda t: E.acier(t, (16, 16, 20), (100, 102, 114), rust=0.04, seed=5, polish=1.1))
-    metaux(p, dict(dark=(20, 20, 25), light=(112, 114, 126)), gris=(0.05, 1.05))
+            metal_argent=lambda t: E.acier(t, (36, 36, 42), (138, 138, 148), rust=0.0, seed=4, polish=1.0), metal_bec=lambda t: plumes_gravees(t, *E.acier(t, (13, 13, 17), (92, 94, 106), rust=0.0, seed=6, polish=1.1)),
+            metal_casque=lambda t: plumes_gravees(t, *E.acier(t, (16, 16, 20), (100, 102, 114), rust=0.04, seed=5, polish=1.1)))
+    metaux(p, dict(dark=(20, 20, 25), light=(112, 114, 126)), gris=(0.05, 1.05), vieil=(0.0, 0.8))
     tile = lambda seed, sheen: W.feather_tile((8, 8, 11), (26, 26, 33), (12, 12, 16), (72, 70, 74), seed, sheen)
     p.tile(plume_longue=T.Swatch(tile(3, (58, 62, 98)), 0.26, 0.075, 1.3, unit=True), plume_courte=T.Swatch(tile(7, (66, 56, 92)), 0.12, 0.052, 1.8, unit=True),
            metal_plume=T.Swatch(W.feather_tile((22, 22, 27), (74, 76, 86), (150, 152, 162), (176, 176, 184), 5), 0.12, 0.050, 2.0, unit=True),
@@ -726,8 +726,35 @@ def trois():
     p.finesse('maille', 1.4)
     p.finesse('casque', 1.4)
     p.finesse('bec', 1.4)
-    B.peindre_tete(p, v, 'pale', (128, 142, 152), 0.35, seed=5, brow=(24, 22, 24), brow_thick=1.05, ruddy=0.55, dirt=0.10, eye_shadow=0.55, freckles=0.0, lips=1.0, scars=[([(0.050, -0.012, 0.080), (0.046, -0.034, 0.082), (0.036, -0.052, 0.084)], 0.0020)])
+    B.peindre_tete(p, v, 'pale', (128, 142, 152), 0.35, seed=5, brow=(24, 22, 24), brow_thick=1.05, ruddy=0.55, dirt=0.10, eye_shadow=0.55, freckles=0.0, lips=0.75, scars=[([(0.050, -0.012, 0.080), (0.046, -0.034, 0.082), (0.036, -0.052, 0.084)], 0.0020)])
     return p, *armes_corbeau()
+
+
+def plumes_gravees(t, c, h):
+    """Rangs de plumes gravées à la pointe sur le casque et la nuque du bec, liseré clair."""
+    P = t.P
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    a = np.arctan2(x, -(z - 0.016)) * 0.125          # le tour, en mètres
+    row = 0.030
+    v = (y + 0.35 * z) / row
+    out = np.zeros(len(t), F)
+    for k in (0, 1):                                 # deux rangs qui se recouvrent, en quinconce
+        r = np.floor(v) - k
+        u = a / 0.024 + 0.5 * (r % 2)
+        du = np.abs(u - np.floor(u) - 0.5) * 2       # 0 au rachis, 1 au bord
+        f = v - r                                    # 0 : pointe de la plume, 1 : sa base
+        edge = np.sqrt(np.clip(1 - (1 - np.clip(f, 0, 1)) ** 2.2, 0, 1)) * 0.98
+        line = np.exp(-(((du - edge) * 0.012 / 0.0010) ** 2))
+        shaft = np.exp(-((du * 0.012 / 0.0009) ** 2)) * (f > 0.12)
+        barb = 0.35 * (0.5 + 0.5 * np.sin((f * row + du * 0.010) * 2600)) * t.fine(0.0026) * (du < edge)
+        mine = (du < edge) & (out == 0) if k else du < edge
+        out = np.where(mine | (line > 0.4), np.maximum(line, np.maximum(shaft, barb * 0.6)), out)
+    keep = L.step(-0.085, -0.050, z) * L.step(1.500, 1.520, y)
+    keep = keep * L.step(-150, -20, t.C2)
+    out = out * keep * t.fine(0.004)
+    c = c * (1 - 0.55 * out)[:, None]
+    lip = L.step(60, 260, t.C1)
+    return L.mix(c, np.minimum(c * 1.7 + 26, 255), lip * 0.55), h - 0.0010 * out
 
 
 def grenat(t):
@@ -834,7 +861,7 @@ def armes_corbeau():
     s.bag('bouclier', b, 42)
 
     def field_(t):
-        c, h = E.drap(t, (62, 10, 16), (128, 28, 32), 4, weave=0.001, dirt=0.2, worn=0.25)
+        c, h = E.drap(t, (42, 10, 14), (94, 24, 28), 4, weave=0.001, dirt=0.2, worn=0.25)
         P = t.P
         r = L.pmap(lambda q: L.fbm(q, 24, 3, 6), P)
         d = np.interp(P[:, 1], np.linspace(-0.45, 0.375, 40), [R.heater(y) for y in np.linspace(-0.45, 0.375, 40)]) - np.abs(P[:, 0])

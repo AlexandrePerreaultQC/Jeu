@@ -102,7 +102,7 @@ def plastron(tronc, step=0.0027, offset=0.006, thick=0.006, waist=0.985, neck=0.
     arête au milieu du devant. extra(points) : autre borne, en mètres (> 0 : dedans). Rend
     (objet, volume, distance au bord)."""
     lo = lo or (-0.270, waist - 0.050, -0.270)
-    hi = hi or (0.270, 1.500, 0.250)
+    hi = hi or (0.270, 1.560, 0.250)
     base = H.reprise(tronc, lo, hi, step, offset)
     if bombe:   # une plaque passe au-dessus du creux de la poitrine
         base.ell((0, 1.170, -0.052), (0.186, 0.180, 0.112 + bombe), 0.05)
@@ -112,7 +112,7 @@ def plastron(tronc, step=0.0027, offset=0.006, thick=0.006, waist=0.985, neck=0.
         x, y, z = p[:, 0], p[:, 1], p[:, 2]
         d = y - waist
         hole = np.maximum(np.hypot(y - 1.372, z * 0.92) - arm, 0.176 - np.abs(x))      # emmanchures
-        hole = np.minimum(hole, 0.250 - np.abs(x) + np.maximum(1.30 - y, 0))
+        hole = np.minimum(hole, 0.226 - np.abs(x) + np.maximum(1.385 - y, 0) * 1.2)
         d = np.minimum(d, hole)
         hole = np.sqrt((x / neck) ** 2 + ((y - 1.475) / (0.105 + np.where(z < 0, low_neck, 0.015))) ** 2 + ((z + 0.015) / 0.160) ** 2)
         d = np.minimum(d, (hole - 1) * 0.120)                                                # encolure en ovale
@@ -287,6 +287,9 @@ def spaliere(bag, mat, arm, radii=(0.118, 0.108, 0.120), center=(0.004, 0.004, 0
         top = -0.012 - (high - 0.012) * k
         angles = np.linspace(math.pi / 2 - 1.62, math.pi / 2 + 1.62, 13)
         g = H.grille(arm, [top, top - high * 0.55, top - high], angles, lift + 0.006 * (lames - k), (0, 0), lambda i, a: (0.0, 0.004, 0.003)[i])
+        e = np.clip((np.abs(angles - math.pi / 2) / 1.62 - 0.45) / 0.55, 0, 1) ** 1.6      # vers l'aisselle : en pointe
+        mid = g[0] * 0.72 + g[2] * 0.28
+        g = g + (mid[None] - g) * (e * 0.86)[None, :, None] + np.array([0, 0.012, 0]) * e[None, :, None]
         n = H.coque(bag, mat, g, 0.004, L.unit(g * np.array([1, 0.0, 1])))
         L.tube(bag, rim_mat or mat, g[-1], rim * 0.8, 5, up=n[-1])
         if rivet:
@@ -377,38 +380,46 @@ def bande(bag, mat, P, up, width, thick=0.004, lift=0.0):
     return H.coque(bag, mat, G, thick, np.repeat(U[:, None], 5, 1))
 
 
-def lisiere(field, inside, center, n=34, r=(0.05, 0.26), axis='y', lift=0.0, push=0.0, smooth=2, level=0.0042):
+def lisiere(field, inside, center, n=34, axis='y', lift=0.0, push=0.0, smooth=1, level=0.0030, step=0.0025, far=0.34):
     """Contour (fermé) où inside passe de < 0 à > 0 autour d'un trou : encolure (axis 'y') ou
-    emmanchure (axis 'x' ; push : décalage de x vers le corps par mètre). Rend (points, normales)."""
+    emmanchure (axis 'x' ; push : décalage de x vers le corps par mètre). On marche sous la plaque,
+    du milieu du trou vers son bord, puis on remonte sur l'arête. Rend (points, normales)."""
+    low = getattr(field, 'dessous', field)
     c = np.asarray(center, float)
     a = np.arange(n) / n * math.tau
-    R_ = np.linspace(r[0], r[1], 40)
     if axis == 'y':
         way = np.stack([np.sin(a), a * 0, -np.cos(a)], 1)
+        P = np.array([rayon(low, c, w, 0.0) for w in way])
     else:
         way = np.stack([a * 0 - math.copysign(push, c[0]), np.sin(a), -np.cos(a)], 1)
-    Q_ = c + way[None] * R_[:, None, None]
-    Q_ = np.asarray(field.settle(Q_.reshape(-1, 3), lift), float).reshape(len(R_), n, 3)
-    s = np.asarray(inside(Q_.reshape(-1, 3).astype(F)), float).reshape(len(R_), n) - level   # sur le dessus du bord
-    P = np.zeros((n, 3))
-    for j in range(n):
-        up = np.nonzero((s[:-1, j] <= 0) & (s[1:, j] > 0))[0]
-        k = int(up[0]) if len(up) else 0
-        w = 0.0 if s[k + 1, j] == s[k, j] else np.clip(-s[k, j] / (s[k + 1, j] - s[k, j]), 0, 1)
-        P[j] = Q_[k, j] + (Q_[k + 1, j] - Q_[k, j]) * w
-    P = K.smooth_line(P, smooth, True)
-    return P, field.normal(P, 0.012).astype(float)
+        P = np.repeat(np.asarray(low.settle(c[None], 0.0), float), n, 0)
+    done = np.zeros(n, bool)
+    for _ in range(int(far / step)):
+        N = low.normal(P.astype(F), 0.008).astype(float)
+        t = L.unit(way - N * (way * N).sum(1, keepdims=True))
+        q = np.asarray(low.settle(P + t * step, 0.0), float)
+        P[~done] = q[~done]
+        done |= np.asarray(inside(P.astype(F)), float) > level
+        if done.all():
+            break
+    P = np.asarray(low.settle(K.smooth_line(P, smooth, True), 0.0), float)
+    N = L.unit(K.smooth_line(low.normal(P.astype(F), 0.012).astype(float), 1, True))
+    high = np.linspace(0, 0.040, 33)[:, None, None]      # hauteur de la plaque au-dessus de ce point
+    v = np.asarray(field.value((P[None] + N[None] * high).reshape(-1, 3).astype(F)), float).reshape(33, len(P))
+    top = np.array([high[np.nonzero(v[:, j] > 0)[0][0], 0, 0] if (v[:, j] > 0).any() else 0.0 for j in range(len(P))])
+    top = (np.roll(top, 1) + top * 2 + np.roll(top, -1)) / 4
+    return P + N * (top + lift)[:, None], N
 
 
-def ourler(bag, mat, field, inside, waist=None, neck=True, arms=True, r=0.0050, lift=-0.0010, sides=5, neck_at=(0, 1.462, 0.0), arm_at=(0.285, 1.368, 0.0)):
+def ourler(bag, mat, field, inside, waist=None, neck=True, arms=True, r=0.0050, lift=-0.0010, sides=5, neck_at=(0, 1.535, 0.005), arm_at=(0.285, 1.368, 0.0)):
     """Joncs de métal le long de l'encolure, des emmanchures et de la taille d'une cuirasse."""
     if neck:
-        P, N = lisiere(field, inside, neck_at, 36, (0.055, 0.24))
-        K.closed_tube(bag, mat, P + N * lift, r, sides, N)
+        P, N = lisiere(field, inside, neck_at, 38, lift=lift)
+        K.closed_tube(bag, mat, P, r, sides, N)
     if arms:
         for side in (-1, 1):
-            P, N = lisiere(field, inside, (side * arm_at[0], arm_at[1], arm_at[2]), 30, (0.050, 0.17), 'x', push=0.55)
-            K.closed_tube(bag, mat, P + N * lift, r, sides, N)
+            P, N = lisiere(field, inside, (side * arm_at[0], arm_at[1], arm_at[2]), 30, 'x', lift, 0.55)
+            K.closed_tube(bag, mat, P, r, sides, N)
     if waist:
         P = K.ring(field, waist, 40)
         P = field.settle(P, lift)

@@ -5,7 +5,7 @@ extends SceneTree
 ## Arguments : --type=resident|goblin --kind=castle_guard --modele=/dossier --out=/prefixe
 ##   --vues=face,dos,cote,pres,marche,coup --bouclier=0..3 --arme=clé de rules.gd
 ##   --tete=y (hauteur du gros plan) --rayon=0.30 --nuit (le soir, pour les lumières)
-##   --marge=1.1 (de l'air autour) --lampe=x,y,z,portée,force,r,v,b;… (lumières portées, repère du modèle) --taille=900
+##   --marge=1.1 (de l'air autour) --entier (l'arme aussi dans le cadre du coup et de la marche) --lampe=x,y,z,portée,force,r,v,b;… (lumières portées, repère du modèle) --taille=900
 
 const FOV := 26.0
 const VIEWS := {"face": -0.45, "dos": PI - 0.5, "cote": PI / 2 - 0.15, "pres": -0.35, "devant": 0.0,
@@ -89,7 +89,7 @@ func _run() -> void:
 		elif view == "coup":
 			actor.play_attack(info.weapon)
 			await _settle(actor, info, swap, int(_args.get("instant", "11")))
-		var box := _box(actor)
+		var box := _box(actor, _args.has("entier") and view in ["coup", "marche"])
 		var half := Vector2(maxf(box.size.x, box.size.z * 0.6), box.size.y) / 2.0 * float(_args.get("marge", "1.0"))
 		var tan_v := tan(deg_to_rad(FOV) / 2.0)
 		var dist := maxf(half.y / tan_v, half.x / (tan_v * size.x / size.y)) * 1.10 + box.size.z / 2.0
@@ -131,7 +131,7 @@ func _mount(actor: Node3D, swap: Dictionary) -> void:
 	var rig: Node3D = actor._rig
 	for mesh: MeshInstance3D in rig.meshes:
 		mesh.visible = false
-	var places := {"torse": [rig.chest, Vector3.ZERO], "bassin": [rig.hips, Vector3.ZERO], "tete": [rig.neck, -Body.NECK]}
+	var places := {"torse": [rig.chest, Vector3.ZERO], "bassin": [rig.hips, Vector3.ZERO], "tete": [rig.neck, -Body.NECK], "cape": [rig.chest, Vector3.ZERO]}
 	for i in 2:
 		var side: String = ["g", "d"][i]
 		places["bras_" + side] = [rig.arms[i], Vector3.ZERO]
@@ -225,13 +225,13 @@ func _mirror(mesh: ArrayMesh) -> ArrayMesh:
 	return out
 
 
-func _box(actor: Node3D) -> AABB:
+func _box(actor: Node3D, whole := false) -> AABB:
 	var box := AABB()
 	var first := true
 	for part: MeshInstance3D in actor.find_children("*", "MeshInstance3D", true, false):
 		if part.mesh == null or not part.is_visible_in_tree() or part.visibility_range_begin > 0.0:
 			continue
-		if part == actor._weapon_node or part == actor.get("_shield"):  # le cadre suit le corps, pas la lame
+		if not whole and (part == actor._weapon_node or part == actor.get("_shield")):  # le cadre suit le corps, pas la lame
 			continue
 		var mine := part.global_transform * part.get_aabb()
 		box = mine if first else box.merge(mine)

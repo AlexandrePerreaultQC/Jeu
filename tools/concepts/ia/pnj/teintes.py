@@ -366,7 +366,7 @@ def braises(t, seed=0, hot=(255, 208, 110), mid=(250, 112, 30), cold=(96, 20, 10
     return L.mix(c, cold, L.step(0.25, 0.95, e + 0.45 * n + 0.35 * (k - 0.5))), np.zeros(len(t), F)
 
 
-def flamme_tile(core=(255, 240, 180), mid=(255, 160, 48), tip=(214, 52, 16)):
+def flamme_tile(core=(255, 208, 116), mid=(246, 128, 32), tip=(196, 44, 14)):
     """Langue de feu : claire au pied, orange, rouge à la pointe (v)."""
     core, mid, tip = (np.asarray(k, F) for k in (core, mid, tip))
 
@@ -400,7 +400,7 @@ def fil(t, dark=(38, 40, 46), light=(150, 154, 164), seed=0, long=0.9, notch=0.5
     return c, 0.0006 * L.step(0.27, 0.24, x) * -on
 
 
-def fournaise(t, seed=0, core=(255, 176, 84), mid=(246, 108, 24), low=(168, 34, 10), dark=(64, 12, 8), size=9.0):
+def fournaise(t, seed=0, core=(255, 142, 46), mid=(228, 80, 14), low=(142, 26, 8), dark=(54, 10, 7), size=9.0):
     """Feu vu par une fente : clarté d'un seul tenant, plus rouge vers le bas, quelques charbons."""
     n = L.pmap(lambda p: L.fbm(p * np.array([1, 0.45, 1], F), size * 3, 3, seed), t.P)
     m = L.pmap(lambda p: L.fbm(p, size * 6, 3, seed + 4), t.P)

@@ -59,6 +59,7 @@ def couche(base, where, thick, name, mat, tris, relief=None, weight=None, lo=Non
             w = w + relief(p, n)
         return np.where(s > 0, w * L.step(0, 1, s), 0) - 0.012 * L.step(0.10, -0.60, s)
     out.push(depth, lo, hi, band)
+    out.dessous = base      # la surface d'avant, pour suivre les bords (armures.lisiere)
     if not mesh:
         return None, out
     fine = weight
@@ -80,10 +81,15 @@ def fond(field, over, depth=0.006):
 
 
 def union(*fields):
-    """Le plus haut de plusieurs volumes de même grille : sangles et franges s'y posent."""
+    """Le plus haut de plusieurs volumes, sur la grille du premier : sangles et franges s'y posent."""
     out = fields[0].copy()
     for f in fields[1:]:
-        out.d = np.minimum(out.d, f.d)
+        if f.d.shape == out.d.shape and all(np.array_equal(a, b) for a, b in zip(f.ax, out.ax)):
+            out.d = np.minimum(out.d, f.d)
+            continue
+        sl = tuple(slice(int(np.searchsorted(a, b[0])), int(np.searchsorted(a, b[-1], 'right'))) for a, b in zip(out.ax, f.ax))
+        X, Y, Z = np.meshgrid(*[a[s] for a, s in zip(out.ax, sl)], indexing='ij')
+        out.d[sl] = np.minimum(out.d[sl], f.value(np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1)).reshape(X.shape))
     return out
 
 
