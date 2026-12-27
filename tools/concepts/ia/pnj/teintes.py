@@ -227,6 +227,15 @@ def melange(t, *zones):
     return c, h
 
 
+def lisse(recipe, part=0.12):
+    """La même recette sans les creux et bosses fins du volume : sur une surface à fine sculpture, ils
+    feraient des taches de léopard."""
+    def paint(t):
+        t.C1 = t.C1 * F(part)
+        return recipe(t)
+    return paint
+
+
 def trait(p, line, width, soft=0.0012):
     """1 sur la ligne (n, 3), 0 à côté."""
     return L.step(width / 2 + soft, width / 2 - soft, L.seg_dist(p, np.asarray(line, F))[0])

@@ -23,7 +23,8 @@ def lay(way):
 
 
 def combed(p, d, freq, stretch=0.10, seed=0, bend=0.35):
-    """Coordonnées de bruit étirées dans le sens d : des mèches."""
+    """Coordonnées de bruit étirées dans le sens d : des mèches. p doit être centré sur la pièce :
+    d change d'un point à l'autre, et loin de l'origine les brins se briseraient en vers."""
     q = p - d * ((p * d).sum(1, keepdims=True) * F(1 - stretch))
     if bend:
         q = q + F(bend / freq) * np.stack([L.gnoise(p * F(freq * 0.22), seed + k) for k in range(3)], 1)
@@ -36,15 +37,18 @@ def mane(field, where, thick, along, name, mat, tris, lock=26.0, groove=0.5, see
     part des sillons gardée dans la maille, la peinture lit le reste. lo, hi : ne mailler que là.
     tris : environ deux fois les triangles gardés."""
 
+    middle = np.array([(a[0] + a[-1]) / 2 for a in field.ax], F)
+
     def layer(fine):
         out = field.copy()
 
         def depth(p, n):
             s = where(p)
             d = along(p, n)
-            a = np.abs(L.gnoise(combed(p, d, lock, 0.09, seed), seed)) ** 0.7
+            q = p - middle
+            a = np.abs(L.gnoise(combed(q, d, lock, 0.09, seed), seed)) ** 0.7
             if fine:
-                cut = 0.62 * a + 0.30 * np.abs(L.gnoise(combed(p, d, lock * 2.6, 0.07, seed + 5), seed + 5)) ** 0.8
+                cut = 0.62 * a + 0.30 * np.abs(L.gnoise(combed(q, d, lock * 2.6, 0.07, seed + 5), seed + 5)) ** 0.8
             else:
                 cut = 0.62 * (gros * a + (1 - gros) * 0.42) + 0.126
             w = np.broadcast_to(np.asarray(thick(p) if callable(thick) else thick, F), (len(p),))
@@ -74,8 +78,8 @@ def mane(field, where, thick, along, name, mat, tris, lock=26.0, groove=0.5, see
 
 def fur(t, along, root, mid, tip, freq=150.0, seed=0, stripe=None, gloss=0.30):
     """Peinture de poil : brins couchés dans le sens along, fond sombre, reflet en travers."""
-    P = t.P
-    d = along(P, t.N)
+    d = along(t.P, t.N)
+    P = t.P - t.P.mean(0)
     a = L.pmap(lambda p, w: L.gnoise(combed(p, w, freq * 0.22, 0.10, seed), seed), P, d)
     b = L.pmap(lambda p, w: L.gnoise(combed(p, w, freq, 0.06, seed + 3), seed + 3), P, d) * t.fine(0.0030)
     f = L.pmap(lambda p, w: L.gnoise(combed(p, w, freq * 2.4, 0.05, seed + 6, 0.2), seed + 6), P, d) * t.fine(0.0013)
