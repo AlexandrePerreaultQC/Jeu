@@ -457,7 +457,7 @@ func on_warn(sim: MatchSim, zones: Array, seconds: float) -> void:
 			or sim.rng.randf() > lerpf(WARN_SEEN_WEAK, WARN_SEEN_SKILLED, _skill):
 		return
 	_zones = zones
-	_zones_at = sim.time + seconds
+	_zones_at = sim.time + seconds + BossMoves.last_delay(zones)
 	_zones_act = sim.time + sim.rng.randf_range(WARN_REACT_MIN, WARN_REACT_MAX)
 	_escape = Vector2.INF
 

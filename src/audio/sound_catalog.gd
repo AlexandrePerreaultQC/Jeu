@@ -582,6 +582,14 @@ const BOSS_SOUNDS := {"troll": "troll_roar", "sorcerer": "spell_roar", "cursed_k
 		"lord": "knight_clang", "magma_golem": "golem_roar"}
 ## Attaque de boss annoncée (boss_catalog.gd) -> son, « lead » secondes avant qu'elle porte.
 const MOVE_SOUNDS := {
+	"dragon_blizzard": {"sound": "dragon_wings", "lead": 0.3},
+	"dragon_waves": {"sound": "dragon_wings", "lead": 0.3},
+	"dragon_sweepbreath": {"sound": "dragon_breath", "lead": 0.3},
+	"dragon_glaciers": {"sound": "dragon_bite", "lead": 0.2},
+	"dragon_crown": {"sound": "dragon_stomp", "lead": 0.05},
+	"dragon_encircle": {"sound": "dragon_wings", "lead": 0.3},
+	"dragon_lash": {"sound": "dragon_tail", "lead": 0.35},
+	"dragon_avalanche": {"sound": "dragon_breath", "lead": 0.3},
 	"dragon_breath": {"sound": "dragon_breath", "lead": 0.3},
 	"dragon_bite": {"sound": "dragon_bite", "lead": 0.2},
 	"dragon_tail": {"sound": "dragon_tail", "lead": 0.35},

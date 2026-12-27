@@ -177,7 +177,7 @@ func _test_variety() -> void:
 			continue
 		var own := moves.filter(func(k: String) -> bool:
 				return Moves.MOVES[k].shape != "" and not Moves.MOVES[k].has("chain"))
-		_check(own.size() >= 10, "%s : %d attaques seulement" % [kind, own.size()])
+		_check(own.size() >= 20, "%s : %d attaques seulement" % [kind, own.size()])
 		for key: String in moves:
 			var then: Variant = Moves.MOVES[key].get("then", "")
 			for next: String in [then] if then is String else then.keys():

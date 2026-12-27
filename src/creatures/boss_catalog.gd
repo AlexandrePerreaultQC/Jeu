@@ -3,7 +3,7 @@ extends RefCounted
 ## boss_brain.gd choisit, boss_moves.gd applique. Dégâts, garde et nom : « cause », une
 ## entrée de Rules.ATTACKS.
 ##
-## Pour qu'on ne les apprenne pas par cœur : chaque boss en a onze ou plus, tirées au sort
+## Pour qu'on ne les apprenne pas par cœur : chaque boss en a vingt ou plus, tirées au sort
 ## sans reprendre les MEMORY dernières, celles qu'on n'a pas vues depuis longtemps d'abord ; l'annonce dure plus ou moins
 ## longtemps (WINDUP_JITTER) et certaines sont parfois suivies d'une autre (« then »).
 ##
@@ -15,6 +15,13 @@ extends RefCounted
 ## écartées de spread degrés), « path » (count zones alignées vers la cible, la première à
 ## offset m puis tous les step m), « scatter » (count zones semées dans son repaire, la
 ## première sur la cible).
+## Autres motifs : « rings » (count anneaux de step m, le premier à inner m de lui), « petals »
+## (count zones en couronne à offset m de lui), « around » (la même autour de la cible ;
+## middle : une aussi sur elle), « wall » (en travers, tous les step m), « lanes » (couloirs
+## parallèles tous les step m), « checker » (damier de count cases de côté autour de la cible),
+## « spiral » (elle se resserre sur la cible, un quart de tour à la fois).
+## wave : les zones portent l'une après l'autre, à tant de secondes d'écart (inward : la
+## dernière d'abord).
 ## turn : la zone est tournée d'autant de degrés (> 0 : vers sa droite).
 ## windup : annonce (s) ; recover : il reste planté ensuite, c'est le moment de frapper.
 ## cooldown (s) ; near et far : distances à la cible où il y pense (m).
@@ -212,10 +219,155 @@ const MOVES := {
 			"recover": 1.6, "cooldown": 7.0, "near": 0.0, "far": 11.0, "cause": "magma_fire", "sight": true},
 	"magma_burst": {"gesture": "burst", "shape": "circle", "at": "self", "radius": 5.0, "windup": 1.0, "recover": 1.5,
 			"cooldown": 8.0, "near": 0.0, "far": 4.0, "cling": 2.0, "cause": "magma_fire", "sight": true},
+	# --- Troll : motifs --- ---------------------------------------------
+	"troll_quakes": {"gesture": "stomp", "shape": "ring", "at": "rings", "count": 3, "inner": 0.0, "step": 3.6,
+			"wave": 0.55, "windup": 1.1, "recover": 1.4, "cooldown": 10.0, "near": 0.0, "far": 11.0,
+			"cause": "troll_stomp"},
+	"troll_implosion": {"gesture": "call", "shape": "ring", "at": "rings", "count": 3, "inner": 0.0, "step": 3.4,
+			"wave": 0.6, "inward": true, "windup": 1.2, "recover": 1.5, "cooldown": 11.0, "near": 0.0, "far": 10.0,
+			"cause": "troll_slam"},
+	"troll_hammering": {"gesture": "overhead", "shape": "circle", "at": "path", "radius": 2.3, "count": 4,
+			"offset": 2.5, "step": 3.6, "wave": 0.45, "windup": 1.0, "recover": 1.3, "cooldown": 9.0, "near": 0.0,
+			"far": 15.0, "cause": "troll_slam"},
+	"troll_ringfall": {"gesture": "hurl", "shape": "circle", "at": "around", "radius": 2.4, "count": 6,
+			"offset": 4.2, "middle": true, "wave": 0.18, "falls": "rock", "windup": 1.3, "recover": 1.2,
+			"cooldown": 11.0, "near": 0.0, "far": 30.0, "cause": "troll_rock"},
+	"troll_landslide": {"gesture": "hurl", "shape": "circle", "at": "wall", "radius": 2.2, "count": 5, "step": 3.6,
+			"falls": "rock", "windup": 1.3, "recover": 1.3, "cooldown": 10.0, "near": 3.0, "far": 30.0,
+			"cause": "troll_rock"},
+	"troll_uproot": {"gesture": "sweep", "shape": "cone", "at": "fan", "radius": 6.0, "angle": 32, "count": 3,
+			"spread": 75.0, "wave": 0.4, "sight": true, "windup": 0.95, "recover": 1.3, "cooldown": 7.0, "near": 0.0,
+			"far": 7.0, "cause": "troll_sweep"},
+	"troll_flail": {"gesture": "backhand", "shape": "cone", "at": "fan", "radius": 5.2, "angle": 48, "count": 4,
+			"spread": 90.0, "wave": 0.32, "sight": true, "windup": 1.0, "recover": 1.6, "cooldown": 9.0, "near": 0.0,
+			"far": 5.5, "cause": "troll_sweep"},
+	"troll_tremor": {"gesture": "stomp", "shape": "circle", "at": "petals", "radius": 2.1, "count": 6,
+			"offset": 4.6, "windup": 1.2, "recover": 1.4, "cooldown": 10.0, "near": 0.0, "far": 12.0,
+			"cause": "troll_stomp"},
+	"troll_furrows": {"gesture": "overhead", "shape": "line", "at": "lanes", "length": 14.0, "width": 1.8,
+			"count": 3, "step": 3.6, "sight": true, "windup": 1.2, "recover": 1.3, "cooldown": 9.0, "near": 0.0,
+			"far": 14.0, "cause": "troll_charge"},
+	# --- Sorcier : motifs --- -------------------------------------------
+	"mage_spiral": {"gesture": "call", "shape": "circle", "at": "spiral", "radius": 2.2, "count": 7, "step": 1.5,
+			"spread": 70.0, "wave": 0.25, "falls": "fire", "windup": 1.1, "recover": 1.2, "cooldown": 10.0, "near": 0.0,
+			"far": 40.0, "cause": "ember"},
+	"mage_checker": {"gesture": "burst", "shape": "circle", "at": "checker", "radius": 1.7, "count": 5,
+			"step": 2.6, "windup": 1.6, "recover": 1.4, "cooldown": 12.0, "near": 0.0, "far": 40.0, "cause": "nova"},
+	"mage_prison": {"gesture": "call", "shape": "circle", "at": "around", "radius": 2.0, "count": 7, "offset": 3.6, "middle": true,
+			"wave": 0.2, "windup": 1.2, "recover": 1.2, "cooldown": 11.0, "near": 0.0, "far": 40.0, "cause": "arcane"},
+	"mage_ripples": {"gesture": "burst", "shape": "ring", "at": "rings", "count": 3, "inner": 0.0, "step": 4.2,
+			"wave": 0.7, "windup": 1.2, "recover": 1.5, "cooldown": 11.0, "near": 0.0, "far": 13.0, "cause": "nova"},
+	"mage_sweeplight": {"gesture": "point", "shape": "line", "at": "fan", "length": 24.0, "width": 1.8, "count": 5,
+			"spread": 22.0, "wave": 0.28, "sight": true, "windup": 1.1, "recover": 1.3, "cooldown": 9.0, "near": 0.0,
+			"far": 24.0, "cause": "arcane"},
+	"mage_lattice": {"gesture": "point", "shape": "line", "at": "lanes", "length": 22.0, "width": 1.6, "count": 5,
+			"step": 3.4, "sight": true, "windup": 1.4, "recover": 1.2, "cooldown": 10.0, "near": 0.0, "far": 22.0,
+			"cause": "arcane"},
+	"mage_meteors": {"gesture": "call", "shape": "circle", "at": "target", "radius": 3.0, "count": 3, "wave": 0.8,
+			"falls": "fire", "windup": 1.5, "recover": 1.6, "cooldown": 13.0, "near": 0.0, "far": 40.0,
+			"cause": "comet"},
+	"mage_thorns": {"gesture": "burst", "shape": "circle", "at": "petals", "radius": 1.8, "count": 7,
+			"offset": 3.4, "windup": 1.0, "recover": 1.1, "cooldown": 8.0, "near": 0.0, "far": 7.0, "cause": "hail"},
+	"mage_curtain": {"gesture": "point", "shape": "circle", "at": "wall", "radius": 2.0, "count": 7, "step": 2.8,
+			"falls": "fire", "windup": 1.3, "recover": 1.1, "cooldown": 9.0, "near": 4.0, "far": 30.0, "cause": "ember"},
+	# --- Chevalier : motifs --- -----------------------------------------
+	"knight_combo": {"gesture": "cleave", "shape": "cone", "at": "fan", "radius": 5.0, "angle": 48, "count": 3,
+			"spread": 65.0, "wave": 0.4, "sight": true, "windup": 0.95, "recover": 1.4, "cooldown": 8.0, "near": 0.0,
+			"far": 6.0, "cause": "cleave"},
+	"knight_cyclone": {"gesture": "whirl", "shape": "ring", "at": "rings", "count": 3, "inner": 0.0, "step": 2.8,
+			"wave": 0.45, "windup": 1.0, "recover": 1.6, "cooldown": 10.0, "near": 0.0, "far": 9.0, "cause": "whirl"},
+	"knight_judgment": {"gesture": "call", "shape": "circle", "at": "spiral", "radius": 1.8, "count": 7,
+			"step": 1.4, "spread": 65.0, "wave": 0.22, "falls": "spear", "windup": 1.2, "recover": 1.3, "cooldown": 10.0,
+			"near": 0.0, "far": 40.0, "cause": "cursed_blade"},
+	"knight_phalanx": {"gesture": "rally", "shape": "line", "at": "lanes", "length": 16.0, "width": 1.8,
+			"count": 3, "step": 3.6, "sight": true, "windup": 1.2, "recover": 1.4, "cooldown": 10.0, "near": 0.0,
+			"far": 16.0, "cause": "charge"},
+	"knight_graves": {"gesture": "stomp", "shape": "circle", "at": "petals", "radius": 2.0, "count": 6,
+			"offset": 4.5, "wave": 0.2, "windup": 1.2, "recover": 1.3, "cooldown": 11.0, "near": 0.0, "far": 12.0,
+			"cause": "cursed_blade"},
+	"knight_palisade": {"gesture": "throw", "shape": "circle", "at": "wall", "radius": 1.8, "count": 5,
+			"step": 3.2, "falls": "spear", "windup": 1.2, "recover": 1.1, "cooldown": 8.0, "near": 4.0, "far": 30.0,
+			"cause": "javelin"},
+	"knight_furrow": {"gesture": "lunge", "shape": "circle", "at": "path", "radius": 1.9, "count": 5,
+			"offset": 2.5, "step": 2.8, "wave": 0.22, "windup": 1.0, "recover": 1.3, "cooldown": 7.0, "near": 0.0,
+			"far": 14.0, "cause": "cleave"},
+	"knight_siege": {"gesture": "call", "shape": "circle", "at": "around", "radius": 2.0, "count": 6,
+			"offset": 3.8, "middle": true, "wave": 0.22, "falls": "spear", "windup": 1.3, "recover": 1.3,
+			"cooldown": 11.0, "near": 0.0, "far": 40.0, "cause": "javelin"},
+	"knight_scythe": {"gesture": "backhand", "shape": "cone", "at": "self", "radius": 5.6, "angle": 135,
+			"turn": 110.0, "sight": true, "windup": 1.1, "recover": 1.5, "cooldown": 9.0, "near": 0.0, "far": 5.5,
+			"cause": "whirl"},
+	# --- Seigneur : motifs --- ------------------------------------------
+	"lord_waltz": {"shape": "cone", "at": "fan", "radius": 4.6, "angle": 48, "count": 4, "spread": 90.0,
+			"wave": 0.3, "sight": true, "windup": 0.8, "recover": 1.4, "cooldown": 9.0, "near": 0.0, "far": 4.5,
+			"cause": "lord_slash"},
+	"lord_tides": {"shape": "ring", "at": "rings", "count": 3, "inner": 0.0, "step": 3.0, "wave": 0.5,
+			"windup": 1.0, "recover": 1.4, "cooldown": 11.0, "near": 0.0, "far": 9.0, "cause": "lord_finisher"},
+	"lord_decree": {"shape": "circle", "at": "around", "radius": 1.9, "count": 6, "offset": 3.6, "middle": true,
+			"wave": 0.2, "falls": "spear", "windup": 1.1, "recover": 1.2, "cooldown": 11.0, "near": 0.0, "far": 40.0,
+			"cause": "lord_leap"},
+	"lord_gallery": {"shape": "line", "at": "lanes", "length": 16.0, "width": 1.8, "count": 3, "step": 3.4,
+			"sight": true, "windup": 1.0, "recover": 1.3, "cooldown": 10.0, "near": 0.0, "far": 16.0,
+			"cause": "lord_charge"},
+	"lord_checkmate": {"shape": "circle", "at": "checker", "radius": 1.6, "count": 5, "step": 2.4,
+			"falls": "spear", "windup": 1.3, "recover": 1.3, "cooldown": 12.0, "near": 0.0, "far": 40.0,
+			"cause": "lord_finisher"},
+	"lord_march": {"shape": "circle", "at": "path", "radius": 2.0, "count": 5, "offset": 2.5, "step": 3.0,
+			"wave": 0.2, "windup": 0.85, "recover": 1.2, "cooldown": 8.0, "near": 0.0, "far": 15.0,
+			"cause": "lord_charge"},
+	"lord_banish": {"shape": "cone", "at": "self", "radius": 5.0, "angle": 140, "turn": 120.0, "sight": true,
+			"windup": 0.9, "recover": 1.4, "cooldown": 8.0, "near": 0.0, "far": 5.5, "cause": "lord_slash"},
+	# --- Dragon de brume : motifs --- -----------------------------------
+	"dragon_blizzard": {"gesture": "rear", "shape": "circle", "at": "spiral", "radius": 2.4, "count": 8,
+			"step": 1.6, "spread": 65.0, "wave": 0.22, "falls": "frost", "windup": 1.3, "recover": 1.8, "cooldown": 11.0,
+			"near": 0.0, "far": 40.0, "cause": "frost_shard"},
+	"dragon_waves": {"gesture": "rear", "shape": "ring", "at": "rings", "count": 3, "inner": 0.0, "step": 5.5,
+			"wave": 0.75, "windup": 1.3, "recover": 2.0, "cooldown": 12.0, "near": 0.0, "far": 17.0,
+			"cause": "dragon_wings"},
+	"dragon_sweepbreath": {"gesture": "breath", "shape": "cone", "at": "fan", "radius": 17.0, "angle": 18,
+			"count": 4, "spread": 32.0, "wave": 0.35, "sight": true, "windup": 1.4, "recover": 2.4, "cooldown": 11.0,
+			"near": 0.0, "far": 19.0, "cause": "frost_breath"},
+	"dragon_glaciers": {"gesture": "bite", "shape": "line", "at": "lanes", "length": 26.0, "width": 2.6,
+			"count": 3, "step": 5.4, "windup": 1.5, "recover": 1.8, "cooldown": 11.0, "near": 0.0, "far": 26.0,
+			"cause": "frost_shard"},
+	"dragon_crown": {"gesture": "rear", "shape": "circle", "at": "petals", "radius": 3.0, "count": 7,
+			"offset": 8.0, "falls": "frost", "windup": 1.3, "recover": 1.6, "cooldown": 10.0, "near": 0.0, "far": 13.0,
+			"cause": "frost_shard"},
+	"dragon_encircle": {"gesture": "rear", "shape": "circle", "at": "around", "radius": 2.4, "count": 7,
+			"offset": 4.6, "wave": 0.25, "middle": true, "falls": "frost", "windup": 1.4, "recover": 1.8,
+			"cooldown": 12.0, "near": 0.0, "far": 40.0, "cause": "frost_shard"},
+	"dragon_lash": {"gesture": "tail", "shape": "cone", "at": "self", "radius": 7.0, "angle": 135, "turn": -110.0,
+			"sight": true, "windup": 1.0, "recover": 1.8, "cooldown": 9.0, "near": 0.0, "far": 7.5,
+			"cause": "dragon_tail"},
+	"dragon_avalanche": {"gesture": "breath", "shape": "circle", "at": "wall", "radius": 2.6, "count": 6,
+			"step": 4.2, "falls": "frost", "windup": 1.4, "recover": 1.6, "cooldown": 10.0, "near": 5.0, "far": 40.0,
+			"cause": "frost_shard"},
+	# --- Golem de magma : motifs --- ------------------------------------
+	"magma_ripples": {"gesture": "stomp", "shape": "ring", "at": "rings", "count": 3, "inner": 0.0, "step": 4.0,
+			"wave": 0.6, "windup": 1.2, "recover": 1.6, "cooldown": 11.0, "near": 0.0, "far": 12.0,
+			"cause": "magma_quake"},
+	"magma_spiral": {"gesture": "call", "shape": "circle", "at": "spiral", "radius": 2.3, "count": 8, "step": 1.5,
+			"spread": 65.0, "wave": 0.22, "falls": "fire", "windup": 1.2, "recover": 1.4, "cooldown": 11.0, "near": 0.0,
+			"far": 45.0, "cause": "magma_fire"},
+	"magma_chain": {"gesture": "overhead", "shape": "circle", "at": "path", "radius": 2.4, "count": 5,
+			"offset": 3.0, "step": 3.8, "wave": 0.4, "falls": "fire", "windup": 1.1, "recover": 1.4, "cooldown": 9.0,
+			"near": 0.0, "far": 19.0, "cause": "magma_fire"},
+	"magma_ringfire": {"gesture": "burst", "shape": "circle", "at": "around", "radius": 2.3, "count": 7,
+			"offset": 4.4, "middle": true, "wave": 0.2, "falls": "fire", "windup": 1.3, "recover": 1.3, "cooldown": 10.0,
+			"near": 0.0, "far": 45.0, "cause": "magma_fire"},
+	"magma_rampart": {"gesture": "hurl", "shape": "circle", "at": "wall", "radius": 2.4, "count": 5, "step": 3.8,
+			"falls": "rock", "windup": 1.3, "recover": 1.3, "cooldown": 9.0, "near": 5.0, "far": 45.0,
+			"cause": "magma_rock"},
+	"magma_hammer": {"gesture": "sweep", "shape": "cone", "at": "fan", "radius": 6.2, "angle": 35, "count": 3,
+			"spread": 80.0, "wave": 0.4, "sight": true, "windup": 1.0, "recover": 1.4, "cooldown": 8.0, "near": 0.0,
+			"far": 7.0, "cause": "magma_sweep"},
+	"magma_geysers": {"gesture": "call", "shape": "circle", "at": "petals", "radius": 2.4, "count": 7,
+			"offset": 5.0, "wave": 0.15, "falls": "fire", "windup": 1.2, "recover": 1.3, "cooldown": 10.0, "near": 0.0,
+			"far": 12.0, "cause": "magma_quake"},
 }
 
-const MEMORY := 4            ## attaques récentes qu'il évite de reprendre
-const STALE := 16             ## après tant d'attaques sans servir, ses chances ne montent plus
+const MEMORY := 8            ## attaques récentes qu'il évite de reprendre
+const STALE := 30             ## après tant d'attaques sans servir, ses chances ne montent plus
 const WINDUP_JITTER := 0.2   ## l'annonce dure jusqu'à tant de plus : on ne la connaît pas par cœur
 ## Fatigue : après tant à tant d'attaques (boss_brain.gd) il s'essouffle, et s'arrête tant à
 ## tant de secondes, penché et haletant : le moment de frapper.

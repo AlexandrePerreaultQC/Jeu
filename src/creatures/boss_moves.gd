@@ -41,10 +41,10 @@ static func step(sim: RefCounted) -> void:
 		if BossWake.busy(c):
 			BossWake.step(sim, c)
 		elif m.has("cast"):
-			if sim.time >= float(m.cast.at) - 0.001:
+			if sim.time >= float(m.cast.at) - 0.001 and _strike(sim, c, m.cast):
 				var done: Dictionary = m.cast
 				m.erase("cast")
-				_resolve(sim, c, done)
+				_after(sim, c, done)
 				if not _chain(sim, c, done):
 					_rest(sim, c)
 		elif m.get("want", "") != "":
@@ -72,8 +72,9 @@ static func _start(sim: RefCounted, c: RefCounted, key: String, locked := Vector
 	var windup: float = float(move.windup) * (Catalog.RAGE_WINDUP
 			if c.stats.has("fierce") and enraged(c) else 1.0) \
 			* (1.0 + sim.population.rng.randf() * Catalog.WINDUP_JITTER)
-	m.cast = {"key": key, "at": sim.time + windup, "zones": zones, "dir": dir}
-	m.busy_until = sim.time + windup + float(move.recover)
+	m.cast = {"key": key, "at": sim.time + windup, "zones": zones, "dir": dir, "struck": {}, "done": {}}
+	# Des vagues : il reste pris jusqu'à la dernière.
+	m.busy_until = sim.time + windup + last_delay(zones) + float(move.recover)
 	if not m.has("ready"):
 		m.ready = {}
 	m.ready[key] = m.busy_until + float(move.cooldown) * rage
@@ -149,44 +150,90 @@ static func zones_for(sim: RefCounted, c: RefCounted, move: Dictionary, target: 
 		return zones
 	var centres: Array[Vector3] = []
 	var dirs: Array[Vector2] = [] # la direction de chaque zone ; sinon « dir », tournée
+	var bands: Array[float] = [] # anneaux : le bord intérieur de chaque zone
 	dir = dir.rotated(deg_to_rad(float(move.get("turn", 0.0))))
+	var here := Vector2(c.pos.x, c.pos.z)
+	var aim := Vector2(target.pos.x, target.pos.z)
+	var count := int(move.get("count", 1))
+	var mid := (count - 1) * 0.5
 	match move.at:
 		"self":
 			centres.append(c.pos)
 		"front":
-			var p: Vector2 = Vector2(c.pos.x, c.pos.z) + dir * float(move.offset)
-			centres.append(Vector3(p.x, c.pos.y, p.y))
+			centres.append(_floor(sim, here + dir * float(move.offset)))
 		"fan":
-			for k in int(move.count):
+			for k in count:
 				centres.append(c.pos)
-				dirs.append(dir.rotated(deg_to_rad((k - (int(move.count) - 1) * 0.5) * float(move.spread))))
+				dirs.append(dir.rotated(deg_to_rad((k - mid) * float(move.spread))))
 		"path":
-			for k in int(move.count):
-				var p: Vector2 = Vector2(c.pos.x, c.pos.z) + dir * (float(move.offset) + k * float(move.step))
-				centres.append(_floor(sim, p))
+			for k in count:
+				centres.append(_floor(sim, here + dir * (float(move.offset) + k * float(move.step))))
+		"rings": # des bandes de « step » m qui s'emboîtent autour de lui
+			for k in count:
+				centres.append(c.pos)
+				bands.append(float(move.inner) + k * float(move.step))
+		"petals": # en couronne autour de lui
+			for k in count:
+				centres.append(_floor(sim, here + dir.rotated(TAU * k / count) * float(move.offset)))
+		"around": # en couronne autour de la cible
+			for k in count:
+				centres.append(_floor(sim, aim + dir.rotated(TAU * k / count) * float(move.offset)))
+			if move.get("middle", false):
+				centres.append(target.pos)
+		"wall": # en rang, en travers, à la hauteur de la cible
+			for k in count:
+				centres.append(_floor(sim, aim + dir.orthogonal() * (k - mid) * float(move.step)))
+		"lanes": # des couloirs côte à côte, parallèles
+			for k in count:
+				centres.append(_floor(sim, here + dir.orthogonal() * (k - mid) * float(move.step)))
+		"checker": # en damier autour de la cible : une case sur deux, « count » de côté
+			for i in count:
+				for j in count:
+					if (i + j) % 2 == 0:
+						centres.append(_floor(sim, aim + dir * (i - mid) * float(move.step)
+								+ dir.orthogonal() * (j - mid) * float(move.step)))
+		"spiral": # elle se resserre sur la cible, la dernière sous ses pieds
+			for k in count:
+				var out := (count - 1 - k) * float(move.step)
+				centres.append(_floor(sim, aim + dir.rotated(deg_to_rad(k * float(move.spread))) * out))
 		"scatter":
 			centres.append(target.pos)
 			var rng: RandomNumberGenerator = sim.population.rng
-			var aim := Vector2(target.pos.x, target.pos.z)
-			while centres.size() < int(move.count):
+			while centres.size() < count:
 				var p := aim + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * SCATTER_NEAR
 				centres.append(_floor(sim, p))
 		"target":
 			centres.append(target.pos)
 			for f: RefCounted in sim.fighters_near(target.pos, float(c.stats.pursuit)):
-				if centres.size() >= int(move.count):
+				if centres.size() >= count:
 					break
 				if f != target and c.pos.distance_to(f.pos) <= float(move.far):
 					centres.append(f.pos)
 			# Faute de cibles, le reste tombe autour de la première.
-			while centres.size() < int(move.count):
+			while centres.size() < count:
 				var side := Vector2.from_angle(sim.population.rng.randf() * TAU) * float(move.radius) * 1.8
 				centres.append(target.pos + Vector3(side.x, 0.0, side.y))
+	var wave: float = move.get("wave", 0.0)
 	for k in centres.size():
-		zones.append({"shape": move.shape, "pos": centres[k], "dir": dirs[k] if k < dirs.size() else dir, "radius": move.get("radius", 0.0),
-				"inner": move.get("inner", 0.0), "angle": move.get("angle", 0.0),
-				"length": move.get("length", 0.0), "width": move.get("width", 0.0)})
+		var inner: float = move.get("inner", 0.0)
+		var radius: float = move.get("radius", 0.0)
+		if not bands.is_empty():
+			inner = bands[k]
+			radius = inner + float(move.step)
+		# « inward » : la dernière part d'abord.
+		var order := centres.size() - 1 - k if move.get("inward", false) else k
+		zones.append({"shape": move.shape, "pos": centres[k], "dir": dirs[k] if k < dirs.size() else dir,
+				"radius": radius, "inner": inner, "angle": move.get("angle", 0.0),
+				"length": move.get("length", 0.0), "width": move.get("width", 0.0), "delay": order * wave})
 	return zones
+
+
+## Quand part la dernière vague, après la première.
+static func last_delay(zones: Array) -> float:
+	var last := 0.0
+	for zone: Dictionary in zones:
+		last = maxf(last, float(zone.get("delay", 0.0)))
+	return last
 
 
 static func _floor(sim: RefCounted, p: Vector2) -> Vector3:
@@ -215,11 +262,17 @@ static func inside(zone: Dictionary, p: Vector3, margin := MARGIN) -> bool:
 	return false
 
 
-static func _resolve(sim: RefCounted, c: RefCounted, cast: Dictionary) -> void:
+## Fait porter les zones dont l'heure est venue. Vrai quand toutes ont porté. Un combattant
+## n'est touché qu'une fois par attaque, même par des zones qui se recouvrent.
+static func _strike(sim: RefCounted, c: RefCounted, cast: Dictionary) -> bool:
 	var move: Dictionary = Catalog.MOVES[cast.key]
 	var damage: float = Rules.cause(move.cause).damage
-	var struck := {}
-	for zone: Dictionary in cast.zones:
+	var struck: Dictionary = cast.struck
+	for i in cast.zones.size():
+		var zone: Dictionary = cast.zones[i]
+		if cast.done.has(i) or sim.time < float(cast.at) + float(zone.delay) - 0.001:
+			continue
+		cast.done[i] = true
 		var reach: float = maxf(zone.radius, zone.length) + 2.0
 		var caught: Array = sim.fighters_near(zone.pos, reach)
 		if c.stats.get("monster", false): # ses coups atteignent aussi les gardes
@@ -235,6 +288,12 @@ static func _resolve(sim: RefCounted, c: RefCounted, cast: Dictionary) -> void:
 			f.engaged_until = sim.time + Rules.ENGAGED_SECONDS
 			var from := Vector2(c.pos.x - f.pos.x, c.pos.z - f.pos.z)
 			sim._hit(Riding.part(sim, f, CHEST * 0.6), c.id, damage, move.cause, from)
+	return cast.done.size() == cast.zones.size()
+
+
+## Ce que fait le boss une fois l'attaque portée.
+static func _after(sim: RefCounted, c: RefCounted, cast: Dictionary) -> void:
+	var move: Dictionary = Catalog.MOVES[cast.key]
 	match move.get("effect", ""):
 		"dash":
 			_dash(sim, c, cast.dir, float(move.length))
