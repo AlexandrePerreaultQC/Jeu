@@ -12,6 +12,7 @@ const Settings := preload("res://src/audio/sound_settings.gd")
 
 const SILENT := -60.0
 
+var held := false       ## muette : la vidéo d'intro a sa musique
 var mood := ""          ## situation en cours
 var sounds: MusicSounds ## les musiciens audibles, ou null
 
@@ -107,6 +108,8 @@ func _facts() -> Dictionary:
 
 
 func _process(delta: float) -> void:
+	if held:
+		return
 	_fight = maxf(_fight - delta, 0.0)
 	var wanted := Catalog.mood(_facts())
 	if wanted != mood:

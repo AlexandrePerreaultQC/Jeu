@@ -33,8 +33,8 @@ const ISLAND := 1        ## l'île du tournage
 const FOE_NEAR := 5.0    ## mètres : en deçà, on fait face à son adversaire
 const IRIS_SECONDS := 0.55
 const CAPTION_SECONDS := 0.4 ## fondu des phrases
-## Fabriquée par tools/music/compose_intro.py, qui affiche où commence chaque partie : aube 0 s,
-## marche 6,67, bataille 13,33, lumière 26,67, couronne 33,33, dernier coup 43,33.
+## « A Legend Will Rise » (docs/credits.md), montée pour tomber sur les plans : le premier combat
+## à 13,33 s, le titre à 43,2 s. Déplacer un de ces plans demande de refaire le montage.
 const MUSIC := "res://assets/music/intro.ogg"
 
 const SHOTS: Array[Dictionary] = [

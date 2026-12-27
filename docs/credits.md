@@ -7,16 +7,16 @@ enregistrements sonores d'`assets/sounds/`, tous en CC0 (ci-dessous), et la poli
 l'affichage en jeu : Barlow Condensed (`assets/fonts/`, © The Barlow Project Authors,
 https://github.com/jpt/barlow, SIL Open Font License 1.1, texte dans
 `assets/fonts/LICENSE-barlow.txt`).
-`assets/music/intro.ogg` sort de notre propre programme ; les autres musiques
-sont en CC0 (« Musiques », ci-dessous).
+Les musiques sont en CC0 (« Musiques », ci-dessous).
 
 - **Formes et textures** : maillages construits par le code (`src/world/`, `src/view/`),
   matières et ciel par les shaders de `shaders/`.
 - **Sons** : enregistrements CC0 et, pour le reste, synthèse par le code, voir `sons.md`.
 - **Airs de repli** : des listes de notes dans `src/audio/tunes.gd`, composées pour ce jeu,
   jouées seulement si un enregistrement manque ; voir `musique.md`.
-- **Musique de la vidéo d'intro** (`assets/music/intro.ogg`) : composée pour ce jeu et
-  calculée par `tools/music/compose_intro.py`, sans échantillon ni morceau existant.
+- **Musique de la vidéo d'intro** (`assets/music/intro.ogg`) : « A Legend Will Rise (Orchestral) »
+  de codemanu, CC0 1.0 (licence relevée le 27 décembre 2026),
+  https://opengameart.org/content/a-legend-will-rise-orchestral ; coupée et calée sur les plans.
 - **Logo Brume Nordique** (`assets/logo/`) : dessin original fait pour le studio, sans modèle
   existant.
 - **Textes** (interface, paroles des habitants) : écrits pour ce jeu, par des agents pour
