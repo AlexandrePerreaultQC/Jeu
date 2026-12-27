@@ -13,6 +13,7 @@ uniform float speed = 1.2;
 uniform vec3 viewer = vec3(0.0, -1000.0, 0.0);
 uniform float near_reach = 0.0;    // mètres depuis la caméra, au plus
 uniform float near_left = 0.15;    // part des points gardés tout près (tronc)
+uniform float branches = 2.6;      // mètres : au-dessus, le bois est une branche
 
 varying float shown;
 
@@ -31,8 +32,8 @@ void vertex() {
 	if (near_reach > 0.0 && !IN_SHADOW_PASS) { // les ombres restent entières
 		vec3 eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
 		float limit = min(near_reach, distance(eye, viewer + vec3(0.0, 1.0, 0.0)));
-		// Les feuilles s'effacent tout à fait ; le tronc reste deviné.
-		shown = mix(puff > 0.0 ? 0.0 : near_left, 1.0, smoothstep(limit - 1.5, limit, distance(eye, (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz)));
+		// Feuilles et branches s'effacent tout à fait ; le bas du tronc reste deviné.
+		shown = mix(puff > 0.0 || VERTEX.y > branches ? 0.0 : near_left, 1.0, smoothstep(limit - 1.5, limit, distance(eye, (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz)));
 	}
 }
 
