@@ -43,6 +43,13 @@ FICHES = {
              tete=1.62, rayon=0.42, lampes='0,1.17,-0.50,3.0,2.2,1.0,0.56,0.18;-0.10,1.62,-0.42,1.6,0.8,1.0,0.50,0.16'),
         dict(titre='Le seigneur aux freux', mots="Grande cape de plumes noires, couronne de serres qui serre un grenat, et un freux bien vivant sur l'épaule.",
              tete=1.62, rayon=0.42, lampes=TORCHE + ';0,1.75,-0.45,2.0,1.0,1.0,0.14,0.10;0,1.20,-0.50,2.0,0.8,1.0,0.14,0.10'))),
+    14: dict(nom='Bandit', type='resident', kind='bandit', arme='axe', decor='troncs', instant=2, choix=(
+        dict(titre="L'embusqué", mots="Couvert de feuilles mortes et de boue, il guette au bord du sentier ; un pot de braises rougeoie à sa ceinture.",
+             tete=1.60, rayon=0.36, lampes='0.42,0.98,-0.50,2.8,2.2,1.0,0.50,0.16;0.10,1.62,-0.75,1.6,0.6,1.0,0.60,0.30'),
+        dict(titre='Le pilleur de tombes', mots="Haut-de-forme et crêpe noir volés à un croque-mort, colliers de perles, pioche de fossoyeur ; un crâne-lanterne luit à sa hanche.",
+             tete=1.62, rayon=0.40, lampes='-0.36,0.86,-0.50,1.7,1.7,0.35,1.0,0.45;-0.9,1.7,-1.3,3.6,0.7,0.62,0.80,1.0'),
+        dict(titre="L'échappé du gibet", mots="La corde encore au cou, un morceau de carcan sur la nuque, le V des voleurs au front ; il a gardé le fer rouge qui l'a marqué.",
+             tete=1.60, rayon=0.38, lampes='0.42,0.72,-0.55,2.8,2.2,1.0,0.46,0.14;' + TORCHE))),
 }
 
 

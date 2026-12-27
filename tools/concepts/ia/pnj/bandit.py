@@ -532,8 +532,13 @@ def deux():
     hump.path([(-0.015, 1.220, 0.258), (-0.012, 1.268, 0.258)], [0.052, 0.036], 0.03, 6)
     for c, r in (((-0.100, 1.075, 0.345), 0.034), ((0.055, 1.030, 0.350), 0.030), ((-0.020, 1.140, 0.350), 0.026)):   # ce qui bosselle la toile
         hump.ell(c, (r, r * 1.3, r), 0.035)
-    hump.push(lambda q, n: 0.0085 * (H.plis(q, np.stack([(q[:, 0] + 0.012) * 0.6, 1.24 - q[:, 1], (q[:, 2] - 0.258) * 0.6], 1), 15, 0.20, 5) - 0.35) * L.step(1.02, 1.20, q[:, 1]) + 0.0022 * L.fbm(q, 9, 2, 7), None, None, 0.03)
-    p.put('torse', hump.object('sac_butin', 'toile_jute', 900))
+
+    def fronces(q, n):   # plis en éventail sous le lien, qui s'effacent vers le fond
+        a = np.arctan2(q[:, 0] + 0.012, q[:, 2] - 0.258)
+        fan = 0.5 + 0.5 * np.sin(12 * a + 1.6 * np.sin(3 * a + 1) + 0.9 * np.sin(5 * a) + 14 * (q[:, 1] - 1.1) * np.sin(2 * a))
+        return 0.0085 * (fan ** 1.4 - 0.4) * L.step(1.00, 1.20, q[:, 1]) + 0.0022 * L.fbm(q, 9, 2, 7)
+    hump.push(fronces, None, None, 0.03)
+    p.put('torse', hump.object('sac_butin', 'toile_jute', 1150))
     b = L.Kitbag()
     for k in range(3):
         K.closed_tube(b, 'corde', [(-0.012 + 0.043 * math.sin(a), 1.268 + 0.008 * k + 0.003 * math.sin(2 * a + k), 0.258 - 0.043 * math.cos(a)) for a in np.arange(12) / 12 * math.tau], 0.0052, 5)

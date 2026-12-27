@@ -197,15 +197,83 @@ def bougie(bag, wax, wick, glow, at, r=0.011, high=0.045, seed=1, up=(0, 1, 0), 
     return np.asarray(at, float) + n * (top + 0.012)
 
 
-def rose(bag, mat, at, normal, r=0.026, seed=1, tours=((3, 0.34, 0.95), (4, 0.66, 0.62), (5, 1.0, 0.22)), coeur=None):
+def epine(bag, mat, at, out, back, long=0.016, wide=0.0055):
+    """Épine de ronce : base allongée le long de la tige, pointe couchée vers back. S : 0 au pied."""
+    b, n, t = np.asarray(at, float), L.unit(np.asarray(out, float)), np.asarray(back, float)
+    t = L.unit(t - n * (t @ n))
+    s = np.cross(n, t)
+    V_ = [b - t * long * 0.42, b + s * wide * 0.5, b + t * long * 0.30, b - s * wide * 0.5, b + n * long + t * long * 0.38]
+    bag.add(mat, V_, [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], [(0, 0), (0, 1), (1, 0.5)] * 4)
+
+
+def ronce(bag, line, r=0.009, seed=1, feuilles=None, n=0, bout=0.45, gap=0.026, long=0.017, foliage=0.075, size=0.042, dehors=None, sides=5, tige='ronce_tige', epines='ronce_epine', limbe='ronce_feuille'):
+    """Branche de ronce le long d'une ligne : tige anguleuse, épines crochues, trios de feuilles
+    dentées. bout : rayon au bout / rayon au pied ; feuilles : sac des feuilles (à verser à 40°) ;
+    dehors(point) : normale du support, pour ne rien planter dedans. Rend les points de la tige."""
+    rnd = random.Random(seed)
+    n = n or max(8, int(L.arc_length(np.asarray(line, float))[-1] / 0.022))
+    P = L.spline(line, n)
+    rr = np.linspace(r, r * bout, n) * np.array([1 + 0.10 * math.sin(2.3 * k + seed) for k in range(n)])
+    L.tube(bag, tige, P, rr, sides)
+    s = L.arc_length(P)
+    T_ = L.unit(np.gradient(P, axis=0))
+
+    def at(d):
+        k = min(int(np.searchsorted(s, d)), n - 1)
+        t = T_[k]
+        w = L.unit(np.cross(t, [rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1)]))
+        if dehors is not None:
+            out = np.asarray(dehors(P[k]), float)
+            out = L.unit(out - t * (out @ t))
+            w = L.unit(w * 0.75 + out * 0.80)
+        return P[k], t, w, rr[k]
+    d = gap * rnd.uniform(0.3, 0.8)
+    while d < s[-1] - 0.006:
+        q, t, w, k = at(d)
+        epine(bag, epines, q + w * k * 0.82, w, -t, long * rnd.uniform(0.75, 1.2) * (0.6 + 0.4 * k / r), k * 0.95)
+        d += gap * rnd.uniform(0.6, 1.4)
+    if feuilles is not None:
+        d = foliage * rnd.uniform(0.3, 0.9)
+        while d < s[-1]:
+            q, t, w, k = at(d)
+            side = np.cross(t, w)
+            stem = q + (w * 0.8 + t * 0.6) * size * 0.30
+            for a, big in ((0.0, 1.0), (0.95, 0.78), (-0.95, 0.78)):
+                way = L.unit((w * 0.55 + t * 0.75) * math.cos(a) + side * math.sin(a))
+                K.leaf(feuilles, limbe, stem, way, L.unit(w - t * 0.45), size * big * rnd.uniform(0.85, 1.15), size * big * 0.62, 0.22, rnd, 0.22)
+            d += foliage * rnd.uniform(0.7, 1.35)
+    return P
+
+
+def ronces(p, vert=((30, 38, 18), (78, 92, 44), (118, 128, 72)), tige=((38, 24, 18), (104, 58, 40))):
+    """Matières des ronces : tige pourpre et verte, épines à pointe claire, feuilles dentées."""
+    import opus_peinture as T
+
+    def bois(t):
+        n = L.pmap(lambda q: L.fbm(q, 26, 3, 4), t.P)
+        f = L.pmap(lambda q: L.gnoise(q, 7), np.stack([t.V * 900, t.S * 60, t.V * 0], 1).astype(F)) * t.fine(0.003)
+        c = L.mix(tige[0], tige[1], np.clip(0.5 + 0.7 * n + 0.25 * f, 0, 1))
+        return L.mix(c, (74, 82, 46), L.step(0.05, 0.45, n) * 0.55), 0.0006 * f
+
+    def pointe(t):
+        return L.mix((70, 30, 22), (188, 150, 112), L.step(0.15, 0.95, t.S)), np.zeros(len(t), F)
+    p.paint(ronce_tige=bois, ronce_epine=pointe)
+    p.tile(ronce_feuille=T.Swatch(M.leaf_tile(vert[0], vert[1], vert[2], 6), 0.045, 0.028, 1.5, unit=True))
+
+
+def rose(bag, mat, at, normal, r=0.026, seed=1, tours=((3, 0.34, 0.95), (4, 0.66, 0.62), (5, 1.0, 0.22)), coeur=None, fin=False):
     """Rose : tours de pétales du cœur vers le dehors, (nombre, rayon, redressement 0 à 1). coeur :
-    matière d'une boule au milieu (étamines, braise). Tuile : S du pied au bord du pétale, V en travers.
-    À verser avec fix=False."""
+    matière d'une boule au milieu (étamines, braise). fin : pétales plus ronds, au bord ourlé (grandes
+    roses). Tuile : S du pied au bord du pétale, V en travers. À verser avec fix=False."""
     rnd = random.Random(seed)
     n = L.unit(np.asarray(normal, float))
     a1 = L.unit(np.cross(n, [0.13, 0.91, 0.39]))
     a2 = np.cross(n, a1)
     c = np.asarray(at, float)
+    # part de longueur, largeur, retombée du bord (redressée au cœur de la fleur)
+    shape = ((0.05, 0.34, 0.0), (0.42, 0.88, 0.0), (0.78, 1.0, 0.10), (1.0, 0.62, 0.34)) if fin else ((0.05, 0.35, 0.0), (0.55, 1.0, 0.0), (1.0, 0.72, 0.30))
+    V_ = np.linspace(0, 1, 5 if fin else 3)
+    S_ = np.repeat(np.array([k[0] for k in shape])[:, None], len(V_), 1)
     for k, (count, wide, up) in enumerate(tours):
         for j in range(count):
             b = (j + 0.5 * k) / count * TAU + rnd.uniform(-0.12, 0.12)
@@ -214,17 +282,19 @@ def rose(bag, mat, at, normal, r=0.026, seed=1, tours=((3, 0.34, 0.95), (4, 0.66
             size, lift = r * wide * rnd.uniform(0.92, 1.08), up * rnd.uniform(0.85, 1.15)
             half = size * 1.05 * math.sin(math.pi / count) * 1.35
             rows = []
-            for t, w in ((0.05, 0.35), (0.55, 1.0), (1.0, 0.72)):
-                m = c + d * size * t * (1 - 0.35 * lift) + n * size * (0.10 + (0.95 * lift) * t - (0.30 * (1 - lift)) * (t > 0.9))
-                rows.append([m - s * half * w + n * size * 0.16 * t, m, m + s * half * w + n * size * 0.16 * t])
-            P = np.array(rows)
-            S, V_ = np.repeat(np.array([0.0, 0.55, 1.0])[:, None], 3, 1), np.array([0.0, 0.5, 1.0])
-            if np.cross(P[1, 1] - P[0, 1], P[1, 2] - P[1, 1]) @ (n - d * 0.6 * lift) < 0:
-                P, V_ = P[:, ::-1], V_[::-1]
-            bag.nappe(mat, P, S, V_)
-            bag.nappe(mat, P[:, ::-1] - (n - d * lift) * 0.0010, S, V_[::-1])
+            for t, w, fall in shape:
+                m = c + d * size * t * (1 - 0.35 * lift) + n * size * (0.10 + 0.95 * lift * t - fall * (1 - lift))
+                x = V_ * 2 - 1
+                rim = (1 - 0.16 * x ** 2 * (t > 0.7) - 0.05 * (t > 0.9) * np.cos(x * 9 + j)) if fin else np.ones(len(x))
+                rows.append(np.array([m + s * half * w * q + n * size * 0.16 * t * q * q + (m - c) * (e - 1) for q, e in zip(x, rim)]))
+            P, V2 = np.array(rows), V_
+            mid = len(V_) // 2
+            if np.cross(P[1, mid] - P[0, mid], P[1, -1] - P[1, mid]) @ (n - d * 0.6 * lift) < 0:
+                P, V2 = P[:, ::-1], V_[::-1]
+            bag.nappe(mat, P, S_, V2)
+            bag.nappe(mat, P[:, ::-1] - (n - d * lift) * 0.0010, S_, V2[::-1])
     if coeur:
-        A.dome(bag, coeur, c + n * r * 0.16, n, r * 0.24, 0.8, 7, 2)
+        K.dome(bag, coeur, c + n * r * 0.16, n, r * 0.24, 0.8, 7, 2)
 
 
 def petale_tile(root, mid, edge, seed=0):
