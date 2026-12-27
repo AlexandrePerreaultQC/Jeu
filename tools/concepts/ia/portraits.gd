@@ -5,14 +5,22 @@ extends SceneTree
 ## Facultatifs : --tete=x,y,z (centre du gros plan, mètres, repère du personnage, devant = -z),
 ## --rayon=0.5 (demi-hauteur du gros plan) et --feux=x,y,z,couleur,portée,force;… : une vue de
 ## plus, « nuit », où ces lumières l'éclairent (même repère ; couleur en hexadécimal).
+## Pour les grandes bêtes : --format=1500x1000 (taille des images, sauf le gros plan), --cadre=0.75
+## (recul de la caméra), --gueule=0.4 (gueule ouverte), --vol=1 (vue de plus, « vol »), --vues=face,pres (seulement
+## celles-ci) et --details=nom:x,y,z:rayon:cap;… (gros plans de plus ; cap en degrés, 0 : de face).
 
-const SIZE := Vector2i(900, 1000)
+const PORTRAIT := Vector2i(900, 1000)
 const FOV := 26.0
 const VIEWS := {"face": -0.45, "dos": PI - 0.5, "cote": PI / 2 - 0.15, "pres": -0.35}
+## Vue « vol » : cap, hauteur (m), caméra plus bas, recul en plus de --cadre, moment du battement d'ailes (rad).
+const ALOFT := {"heading": -0.58, "height": 9.0, "below": 0.42, "back": 0.86, "beat": 0.35}
 const SCRIPTS := {"boss": "res://src/view/boss_view.gd", "animal": "res://src/view/animal_view.gd",
 		"cave": "res://src/view/cave_beast_view.gd", "resident": "res://src/view/resident_view.gd",
 		"fighter": "res://src/view/fighter_view.gd", "goblin": "res://src/view/goblin_view.gd",
 		"dragon": "res://src/view/dragon_view.gd"}
+
+var _gape := -1.0            ## gueule tenue ouverte (dragon)
+var _beat := -10.0           ## moment du battement d'ailes tenu (dragon en vol)
 
 
 func _initialize() -> void:
@@ -25,8 +33,13 @@ func _run() -> void:
 		if arg.begins_with("--"):
 			args[arg.get_slice("=", 0).substr(2)] = arg.get_slice("=", 1)
 	var out: String = args.get("out", "portrait")
+	var wide := PORTRAIT
+	if args.has("format"):
+		wide = Vector2i(int(args.format.get_slice("x", 0)), int(args.format.get_slice("x", 1)))
+	var back := float(args.get("cadre", "1.0"))
+	_gape = float(args.get("gueule", "-1.0"))
 	var vp := SubViewport.new()
-	vp.size = SIZE
+	vp.size = wide
 	vp.msaa_3d = Viewport.MSAA_4X
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(vp)
@@ -64,8 +77,10 @@ func _run() -> void:
 	vp.add_child(actor)
 	actor.setup(info)
 
-	for view: String in VIEWS:
+	var wanted: PackedStringArray = args.get("vues", ",".join(VIEWS.keys())).split(",", false)
+	for view in wanted:
 		var heading: float = VIEWS[view]
+		vp.size = PORTRAIT if view == "pres" else wide
 		info.heading = heading
 		actor.rotation.y = heading
 		actor.apply(info)
@@ -73,7 +88,7 @@ func _run() -> void:
 		var box := _box(actor)
 		var half := Vector2(maxf(box.size.x, box.size.z * 0.6), box.size.y) / 2.0
 		var tan_v := tan(deg_to_rad(FOV) / 2.0)
-		var dist := maxf(half.y / tan_v, half.x / (tan_v * SIZE.x / SIZE.y)) * 1.16 + box.size.z / 2.0
+		var dist := (maxf(half.y / tan_v, half.x / (tan_v * wide.x / wide.y)) * 1.16 + box.size.z / 2.0) * back
 		var target := box.get_center()
 		if view == "pres":
 			var head := Vector3(0.0, box.end.y - box.size.y * 0.17, -box.size.z * 0.22)
@@ -84,16 +99,57 @@ func _run() -> void:
 			var radius := float(args.get("rayon", box.size.y * 0.21))
 			dist = radius / tan_v
 		cam.look_at_from_position(target + Vector3(0, dist * 0.13, -dist), target)
-		RenderingServer.render_loop_enabled = false # sans carte graphique : seules les dernières images comptent
-		await _settle(actor, info, 40)
-		RenderingServer.render_loop_enabled = true
-		await _settle(actor, info, 5)
-		await RenderingServer.frame_post_draw
-		vp.get_texture().get_image().save_png("%s_%s.png" % [out, view])
+		await _shoot(vp, actor, info, "%s_%s.png" % [out, view])
 		print("image ", view, " boîte ", box.size)
+	for detail: String in args.get("details", "").split(";", false):
+		var p: PackedStringArray = detail.split(":")
+		var at := p[1].split(",")
+		var heading := deg_to_rad(float(p[3]))
+		vp.size = PORTRAIT
+		info.heading = heading
+		actor.rotation.y = heading
+		var target := Basis(Vector3.UP, heading) * Vector3(float(at[0]), float(at[1]), float(at[2]))
+		var dist := float(p[2]) / tan(deg_to_rad(FOV) / 2.0)
+		cam.look_at_from_position(target + Vector3(0, dist * (float(p[4]) if p.size() > 4 else 0.13), -dist), target)
+		await _shoot(vp, actor, info, "%s_%s.png" % [out, p[0]])
+		print("image ", p[0])
+	vp.size = wide
+	if args.has("vol"):
+		await _aloft(vp, cam, actor, info, back, out)
 	if args.has("feux"):
 		await _night(vp, actor, info, args, out, [sun, env, grass, cam])
 	quit()
+
+
+## Laisse le personnage prendre sa pose, puis le photographie.
+func _shoot(vp: SubViewport, actor: Node3D, info: Dictionary, path: String, frames := 5) -> void:
+	RenderingServer.render_loop_enabled = false # sans carte graphique : seules les dernières images comptent
+	await _settle(actor, info, 40)
+	RenderingServer.render_loop_enabled = true
+	await _settle(actor, info, frames)
+	await RenderingServer.frame_post_draw
+	vp.get_texture().get_image().save_png(path)
+
+
+## En vol, ailes ouvertes, vu d'un peu plus bas. Il se repose ensuite.
+func _aloft(vp: SubViewport, cam: Camera3D, actor: Node3D, info: Dictionary, back: float, out: String) -> void:
+	info.aloft = true
+	info.heading = ALOFT.heading
+	info.pos = Vector3(0, ALOFT.height, 0)
+	actor.rotation.y = info.heading
+	_beat = ALOFT.beat
+	await _settle(actor, info, 60)
+	var box := _box(actor)
+	var tan_v := tan(deg_to_rad(FOV) / 2.0)
+	var dist := float(ALOFT.back) * (maxf(box.size.y / 2.0 / tan_v, box.size.x / 2.0 / (tan_v * vp.size.x / vp.size.y)) * 1.16 + box.size.z / 2.0) * back
+	var target := box.get_center()
+	cam.look_at_from_position(target + Vector3(0, -dist * float(ALOFT.below), -dist), target)
+	await _shoot(vp, actor, info, "%s_vol.png" % out)
+	print("image vol")
+	_beat = -10.0
+	info.aloft = false
+	info.pos = Vector3.ZERO
+	await _settle(actor, info, 60)
 
 
 ## La même créature, la nuit, éclairée par ses propres feux et par la lune dans le dos.
@@ -137,21 +193,20 @@ func _night(vp: SubViewport, actor: Node3D, info: Dictionary, args: Dictionary, 
 	await _settle(actor, info, 6)
 	var box := _box(actor)
 	var tan_v := tan(deg_to_rad(FOV) / 2.0)
-	var dist := maxf(box.size.y / 2.0 / tan_v, maxf(box.size.x, box.size.z * 0.6) / 2.0 / (tan_v * SIZE.x / SIZE.y)) * 1.10 + box.size.z / 2.0
+	var dist := (maxf(box.size.y / 2.0 / tan_v, maxf(box.size.x, box.size.z * 0.6) / 2.0 / (tan_v * vp.size.x / vp.size.y)) * 1.10 + box.size.z / 2.0) * float(args.get("cadre", "1.0"))
 	var target := box.get_center() + Vector3(0, box.size.y * 0.02, 0)
 	cam.look_at_from_position(target + Vector3(0, -box.size.y * 0.24, -dist), target)
-	RenderingServer.render_loop_enabled = false
-	await _settle(actor, info, 40)
-	RenderingServer.render_loop_enabled = true
-	await _settle(actor, info, 8)
-	await RenderingServer.frame_post_draw
-	vp.get_texture().get_image().save_png("%s_nuit.png" % out)
+	await _shoot(vp, actor, info, "%s_nuit.png" % out, 8)
 	print("image nuit")
 
 
 func _settle(actor: Node3D, info: Dictionary, frames: int) -> void:
 	for k in frames:
 		actor.apply(info)
+		if _gape >= 0.0 and actor.get("_pose") is Dictionary:
+			actor._pose.jaw = _gape
+		if _beat > -9.0:
+			actor._phase = _beat
 		var bar: Label3D = actor.get("_bar")
 		if bar:
 			bar.visible = false

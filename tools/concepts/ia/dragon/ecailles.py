@@ -132,27 +132,34 @@ class Hide:
         if fit:
             a, b = np.interp(np.array(fit[:2]) * S, self.s, self.b)
             self.b = (self.b - a) * fit[2] / (b - a)
-        self.count, self.back, self.belly, self.rows = count, back, belly, rows
+        self.count, self.back, self.belly, self.rows, self.fit = count, back, belly, rows, fit
 
-    def read(self, P):
-        """(angle depuis le dos, rang, écailles sur le tour, taille d'une écaille en mètres du modèle)."""
+    def read(self, P, N=None):
+        """(angle depuis le dos, rang, taille d'une écaille en mètres du modèle, pôle : 1 là où la peau
+        ferme le bout du boudin et où les écailles se tasseraient). N : normales, pour les pôles."""
         d, s = L.pmap(lambda p: L.seg_dist(p, self.P), P)
         at = lambda V: np.stack([np.interp(s, self.s, V[:, k]) for k in range(3)], 1)
         o = P - at(self.P)
         ang = np.arctan2((o * at(self.D)).sum(1), (o * at(self.N)).sum(1))
         b = np.interp(s, self.s, self.b)
-        size = np.interp(s, self.s, self.r) * math.tau / self.count
-        return ang.astype(F), b.astype(F), size.astype(F), (d / np.interp(s, self.s, self.r)).astype(F)
+        r = np.interp(s, self.s, self.r)
+        far = d / r
+        if not self.fit:                                                 # aux deux bouts, les rangs suivent la calotte
+            q = s / self.s[-1]
+            b = b + (L.step(0.80, 1.0, q) - L.step(0.20, 0.0, q)) * np.clip(1 - far, -0.2, 1) * self.count / math.tau * 0.9
+        pole = np.zeros(len(P), F) if N is None else L.step(0.55, 0.30, far) * L.step(0.55, 0.85, np.abs((N * at(self.T)).sum(1)))
+        return ang.astype(F), b.astype(F), (r * math.tau / self.count).astype(F), pole.astype(F)
 
 
 SLATE = dict(dark=(20, 23, 30), mid=(58, 66, 78), light=(142, 152, 160), back=(34, 38, 48), belly=(120, 126, 128), belly_dark=(54, 56, 62), skin=(26, 27, 34))
 
 
-def scaly(t, hide, pal=SLATE, seed=0, worn=0.6, relief=0.13, soft=None):
+def scaly(t, hide, pal=SLATE, seed=0, worn=0.6, relief=0.13, soft=None, folds=1.0):
     """Peau d'écailles : grandes plaques au dos, tuiles sur les flancs, plaques larges au ventre.
-    soft (0 à 1) : endroits où l'écaille s'efface (plis, paupières). Rend (couleurs, relief, zones)."""
+    soft (0 à 1) : endroits où l'écaille s'efface (plis, paupières) ; folds : peau nue au creux des
+    plis. Rend (couleurs, relief, zones)."""
     P = t.P
-    ang, b, size, far = hide.read(P)
+    ang, b, size, pole = hide.read(P, t.N)
     turn = np.abs(ang)
     n = L.pmap(lambda p: L.fbm(p, 7, 4, seed + 1), P)
     g = L.pmap(lambda p: L.fbm(p, 60, 2, seed + 2), P)
@@ -166,7 +173,7 @@ def scaly(t, hide, pal=SLATE, seed=0, worn=0.6, relief=0.13, soft=None):
         o = shingles(np.where(is_back, 0.5 * ang / hide.back * 0.92, 0), b * 0.5, seed + 5, wide=0.52)
         tone, q, x, d, lift, light = (np.where(is_back, new, old) for new, old in zip(o, (tone, q, x, d, lift, light)))
         grain = np.where(is_back, grain * 2.4, grain)
-    k = L.step(1.8, 4.5, grain)                                          # on ne peint que ce que l'image peut montrer
+    k = L.step(1.8, 4.5, grain) * (1 - pole)                             # on ne peint que ce que l'image peut montrer
     if soft is not None:
         k = k * (1 - np.clip(soft, 0, 1))
     c = L.mix(pal['dark'], pal['mid'], np.clip(0.46 + 0.62 * n + k * (0.70 * (tone - 0.5) + 0.32 * (q - 0.5)) + 0.18 * g, 0, 1))
@@ -193,7 +200,7 @@ def scaly(t, hide, pal=SLATE, seed=0, worn=0.6, relief=0.13, soft=None):
         c = np.where(is_belly[:, None], w, c)
         c = np.where(is_belly[:, None], c * (1 - 0.55 * L.step(0.90, 1.0, side))[:, None], c)
         h = np.where(is_belly, size * 0.55 * L.step(0.0, 0.95, e) * L.step(1.0, 0.86, side), h)
-    c = L.mix(c, pal['skin'], np.clip(L.step(-6, -60, t.C1) * 0.55 + L.step(0.62, 0.26, t.O) * 0.45, 0, 0.88))
+    c = L.mix(c, pal['skin'], np.clip(L.step(-6, -60, t.C1) * 0.55 + L.step(0.62, 0.26, t.O) * 0.45, 0, 0.88) * folds)
     c = L.mix(c, pal['light'], L.step(22, 110, t.C1) * 0.34)
     c = L.mix(c, np.asarray((150, 172, 196), F), np.clip(t.U, 0, 1) ** 3 * k * L.step(0.25, 0.55, lift) * 0.16)     # ciel sur les écailles
     return c, h.astype(F), dict(ang=ang, turn=turn, b=b, noise=n, grain=g, back=is_back, belly=is_belly, tone=tone, q=q, d=d, lift=lift, k=k, size=size)
@@ -302,23 +309,48 @@ def eye_socket(f, centre, gaze, r, slant=0.25, tall=0.60, wide=1.12, lid=0.018, 
 
 # --- Voiles des ailes ------------------------------------------------------------------------------------------------
 
-def _clip(poly, value, add):
-    """Coupe un polygone là où value devient négatif ; add(i, j, t) crée le point entre deux coins."""
-    out = []
-    for k, i in enumerate(poly):
-        j = poly[(k + 1) % len(poly)]
-        a, b = value[i], value[j]
-        if a > 0:
-            out.append(i)
-        if (a > 0) != (b > 0):
-            out.append(add(i, j, a / (a - b)))
-    return out
+def sheet(bag, mat, pts, uv, nor, slack, quads, thick=0.014):
+    """Peau mince : deux faces, écartées de thick (m) là où slack vaut 1, jointes là où il vaut 0."""
+    pts, uv, nor, slack = np.array(pts), np.array(uv), np.array(nor), np.array(slack)[:, None]
+    a, b = pts[quads[0][0]], pts[quads[0][1]]
+    up = np.cross(b - a, pts[quads[0][2]] - a) @ nor[quads[0][0]] > 0
+    for sign in (1, -1):
+        faces = [tuple(int(i) for i in (q if up == (sign > 0) else q[::-1])) for q in quads]
+        bag.add(mat, pts + nor * slack * sign * thick * S, faces, np.concatenate([uv[list(q)] for q in faces]))
 
 
-def sail(bag, mat, lead, trail, rows=12, cols=8, first=0.03, sag=0.20, scallop=0.16, tear=None, bound=None, ripple=0.035, folds=3.0, thick=0.014, hole=None, side=1, bulge=0.0):
+def veil(bag, mat, foot, way, ln, wide, face=(1, 0, 0), curl=(0, -0.3, 0), wave=0.06, phase=0.0, rows=7, cols=2, cup=0.22, kind=0, shape=((0, 0.36), (0.22, 0.86), (0.42, 1.0), (0.75, 0.62), (1, 0.03))):
+    """Nageoire en ruban : du pied, dans la direction way, courbée par curl et ondulant de wave ;
+    face : côté vers lequel le plat regarde ; shape : largeur le long du ruban."""
+    p, d = np.asarray(foot, float), L.unit(np.asarray(way, float))
+    n0 = L.unit(np.asarray(face, float) - d * (np.asarray(face, float) @ d))
+    t = np.linspace(0, 1, rows + 1)
+    line = p + d * ln * t[:, None] + np.asarray(curl, float) * ln * t[:, None] ** 2 + n0 * (wave * ln * np.sin(t * 5.2 + phase) * t)[:, None]
+    way_ = L.unit(np.gradient(line, axis=0))
+    side = L.unit(np.cross(way_, n0))
+    n = L.unit(np.cross(side, way_))
+    w = np.interp(t, *zip(*shape)) * wide
+    u = np.linspace(0, 1, cols + 1)
+    P = line[:, None] + side[:, None] * (w[:, None] * (u - 0.5))[..., None] + n[:, None] * (w[:, None] * cup * np.sin(math.pi * u))[..., None]
+    N = np.repeat(n[:, None], cols + 1, 1) * np.array([1, 1, -1])
+    idx = np.arange(P.shape[0] * P.shape[1]).reshape(P.shape[:2])
+    quads = [(idx[i, j], idx[i, j + 1], idx[i + 1, j + 1], idx[i + 1, j]) for i in range(rows) for j in range(cols)]
+    V, U = np.meshgrid(t, u, indexing='ij')
+    slack = np.sin(math.pi * U) * (1 - V) ** 0.5
+    sheet(bag, mat, rig(P.reshape(-1, 3)), np.stack([V + T.VARIANT * kind, U], -1).reshape(-1, 2), N.reshape(-1, 3), slack.ravel(), quads, 0.010)
+
+
+def notches(cols, cuts):
+    """Accrocs du bord libre, pour tear : cuts = {colonne: profondeur}."""
+    return lambda u: sum(d * np.clip(1 - np.abs(u - c / cols) * cols * 1.6, 0, 1) for c, d in cuts.items())
+
+
+def sail(bag, mat, lead, trail, rows=12, cols=8, first=0.03, sag=0.20, scallop=0.16, tear=None, bound=None, ripple=0.035, folds=3.0, thick=0.014, slits=(), bulge=0.0, seed=0, axis=(0, 1, 0), kind=0):
     """Peau tendue entre deux os, lead (u = 0) et trail (u = 1), lignes de points (x, y, f) du poignet
     vers les bouts (v). Le bord libre est au bout des os (scallop : son feston ; tear(u) : ses
-    accrocs) ou, si bound est donné, le long de trail passé v = bound. hole(u, v) < 0 : un trou."""
+    accrocs) ou, si bound est donné, le long de trail passé v = bound. slits : fentes (colonne, rang de
+    départ, rang d'arrivée, largeur en u) ; celle qui finit au dernier rang est une déchirure ouverte.
+    axis : direction du creux et des plis ; kind : numéro du dessin de la tuile."""
     A_, B_ = L.spline(rig(lead), 60), L.spline(rig(trail), 60)
     at = lambda M, v: np.stack([np.interp(v, np.linspace(0, 1, 60), M[:, k]) for k in range(3)], -1)
     U, V = np.meshgrid(np.linspace(0, 1, cols + 1), np.linspace(0, 1, rows + 1))
@@ -334,43 +366,44 @@ def sail(bag, mat, lead, trail, rows=12, cols=8, first=0.03, sag=0.20, scallop=0
         U = U * end
     P = at(A_, V) * (1 - U)[..., None] + at(B_, V) * U[..., None]
     arch = np.sin(math.pi * U)
-    P[..., 1] += S * (-sag * arch * V + ripple * np.sin(U * folds * math.tau) * V * arch ** 0.5 + bulge * arch * np.sin(math.pi * V))
+    fall = S * (-sag * arch * V + ripple * np.sin(U * folds * math.tau) * V * arch ** 0.5 + bulge * arch * np.sin(math.pi * V))
+    P = P + fall[..., None] * np.asarray(axis, float) * np.array([1, 1, -1])
     du, dv = np.gradient(P, axis=1), np.gradient(P, axis=0)
     N = L.unit(np.cross(dv, du))
     if N[..., 1].mean() < 0:
         N = -N
-    n = P.shape[0] * P.shape[1]
-    idx = np.arange(n).reshape(P.shape[:2])
-    quads = [(idx[i, j], idx[i, j + 1], idx[i + 1, j + 1], idx[i + 1, j]) for i in range(rows) for j in range(cols)]
-    pts, uv, nor, slack = list(P.reshape(-1, 3)), list(np.stack([V, U], -1).reshape(-1, 2)), list(N.reshape(-1, 3)), list((1 - free).ravel())
-    if hole is not None:
-        g = list(np.asarray(hole(U, V)).ravel())
-        made = {}
+    idx = np.arange(P.shape[0] * P.shape[1]).reshape(P.shape[:2])
+    left, right = idx.copy(), idx.copy()                                 # bords gauche et droit de chaque colonne
+    pts, uv, nor, slack = list(P.reshape(-1, 3)), list(np.stack([V + T.VARIANT * kind, U], -1).reshape(-1, 2)), list(N.reshape(-1, 3)), list((1 - free).ravel())
+    g = np.random.default_rng(seed)
+    for col, r0, r1, wide in slits:
+        for i in range(r0 + 1, r1 + (r1 >= rows)):
+            q = (i - r0) / (r1 - r0)
+            w = wide * (q ** 0.8 if r1 >= rows else math.sin(math.pi * q) ** 0.75)
+            here, across = P[i, col].copy(), du[i, col] * cols
+            for table, way in ((left, -1), (right, 1)):
+                off = way * w * g.uniform(0.75, 1.25)
+                k = idx[i, col] if way < 0 else len(pts)
+                if way > 0:
+                    pts.append(None), uv.append(None), nor.append(N[i, col]), slack.append(0.0)
+                pts[k] = here + across * off + N[i, col] * S * g.uniform(-0.03, 0.03)
+                uv[k] = np.array([V[i, col] + T.VARIANT * kind, U[i, col] + off])
+                slack[k] = 0.1
+                table[i, col] = k
+    quads = [(right[i, j], left[i, j + 1], left[i + 1, j + 1], right[i + 1, j]) for i in range(rows) for j in range(cols)]
+    sheet(bag, mat, pts, uv, nor, slack, quads, thick)
 
-        def add(i, j, t):
-            key = (min(i, j), max(i, j))
-            if key not in made:
-                pts.append(pts[i] + (pts[j] - pts[i]) * t)
-                uv.append(uv[i] + (uv[j] - uv[i]) * t)
-                nor.append(L.unit(nor[i] + (nor[j] - nor[i]) * t))
-                slack.append(0.0)
-                g.append(0.0)
-                made[key] = len(pts) - 1
-            return made[key]
-        cut = []
-        for q in quads:
-            if all(g[i] > 0 for i in q):
-                cut.append(q)
-            elif any(g[i] > 0 for i in q):
-                p = _clip(list(q), g, add)
-                cut += [(p[0], p[k], p[k + 1]) for k in range(1, len(p) - 1)]
-        quads = cut
-    pts, uv, nor, slack = np.array(pts), np.array(uv), np.array(nor), np.array(slack)[:, None]
-    a, b = pts[quads[0][0]], pts[quads[0][1]]
-    up = np.cross(b - a, pts[quads[0][2]] - a) @ nor[quads[0][0]] > 0
-    for sign in (1, -1):
-        faces = [tuple(int(i) for i in (q if up == (sign > 0) else q[::-1])) for q in quads]
-        bag.add(mat, pts + nor * slack * sign * thick * S, faces, np.concatenate([uv[list(q)] for q in faces]))
+
+def fin(bag, mat, bones, spines, girth=0.040, bone='corne', kind=2, tone=0, rows=6, cols=3, scallop=0.24, axis=(1, 0, 0), sides=5, ripple=0.02, loose=0.0):
+    """Nageoire tendue entre des rayons. bones : lignes (x, y, f) du pied à la pointe ; spines :
+    dépassement de chaque rayon au-delà de la peau (m) ; tone : numéro du dessin de la peau, ou un par
+    intervalle ; loose : creux de la peau."""
+    for line, over in zip(bones, spines):
+        line = np.asarray(line, float)
+        d = L.unit(line[-1] - line[-2])
+        horn(bag, [line[0] - L.unit(line[1] - line[0]) * 0.05, *line[1:-1], line[-1], line[-1] + d * over], np.array([1.0, *np.linspace(0.85, 0.5, len(line) - 2), 0.36, 0.05]) * girth, kind, sides, len(line) + 3, mat=bone)
+    for k, (a, b) in enumerate(zip(bones, bones[1:])):
+        sail(bag, mat, a, b, rows, cols, 0.0, loose, scallop, None, None, ripple, 1.0, axis=axis, kind=tone[k] if np.ndim(tone) else tone)
 
 
 def sail_tile(low, high, vein, seed=0, across=9, net=1.0, glow=None, scars=0, edge=None):
@@ -408,19 +441,33 @@ def sail_tile(low, high, vein, seed=0, across=9, net=1.0, glow=None, scars=0, ed
     return paint
 
 
-def bone_tile(dark, mid, light, around=6, rows=34, seed=0):
-    """Doigt d'aile : écailles serrées, articulations plus sombres."""
+def bone_tile(dark, mid, light, joints=(0.36, 0.70), seed=0):
+    """Doigt d'aile : peau tendue sur l'os, tendons en long, rides et callosités aux articulations."""
     def paint(u, v):
-        u, v = np.asarray(u, F), np.asarray(v, F)
-        tone, q, x, d, lift, jour = shingles(u * around, v * rows, seed)
-        n = L.gnoise(np.stack([np.cos(u * math.tau) * 1.5, np.sin(u * math.tau) * 1.5, v * 14], 1).astype(F), seed)
-        c = L.mix(dark, mid, np.clip(0.42 + 0.45 * n + 0.6 * (tone - 0.5) + 0.3 * (q - 0.5), 0, 1))
-        c = c * (1 - 0.55 * L.step(0.12, 0.0, d) - 0.30 * (1 - jour))[:, None]
-        return np.clip(L.mix(c, light, L.step(0.12, 0.2, d) * L.step(0.55, 0.95, q) * 0.45), 0, 255)
+        q, v = np.asarray(u, F) * math.tau, np.asarray(v, F)
+        ring = np.stack([np.cos(q), np.sin(q)], 1)
+        n = L.fbm(np.stack([ring[:, 0] * 0.8, ring[:, 1] * 0.8, v * 9], 1).astype(F), 1.0, 4, seed)
+        cord = L.gnoise(np.stack([ring[:, 0] * 3.2, ring[:, 1] * 3.2, v * 1.6], 1).astype(F), seed + 1)
+        g = L.fbm(np.stack([ring[:, 0] * 6, ring[:, 1] * 6, v * 60], 1).astype(F), 1.0, 2, seed + 2)
+        near = np.max([L.step(0.075, 0.012, np.abs(v - j)) for j in joints], 0)
+        fold = np.sin(v * 420 + 2.2 * n)
+        c = L.mix(dark, mid, np.clip(0.46 + 0.55 * n + 0.42 * cord + 0.22 * g, 0, 1))
+        c = L.mix(c, light, np.clip(L.step(0.25, 0.62, cord + 0.3 * n) * 0.40 + near * (0.34 + 0.4 * g), 0, 0.8))
+        c = c * (1 - near * 0.40 * L.step(0.2, -0.8, fold))[:, None]
+        return np.clip(c * (0.72 + 0.28 * L.step(0.0, 0.10, v))[:, None], 0, 255)
     return paint
 
 
 # --- Anatomie --------------------------------------------------------------------------------------------------------
+
+def quills(bag, mat, rows, g, kind=0, sag=0.0, sides=3, n=6):
+    """Barbe ou crinière de piquants souples : rows = [(pied, direction, longueur, rayon)]."""
+    for foot, way, ln, r in rows:
+        p, d = np.asarray(foot, float), L.unit(np.asarray(way, float))
+        ts = np.linspace(0, 1, 4)
+        bend = np.array([g.uniform(-0.06, 0.06), sag, g.uniform(-0.04, 0.04)])
+        horn(bag, [p + d * ln * t + bend * ln * t * t for t in ts], [r, r * 0.86, r * 0.52, r * 0.06], kind, sides, n, mat=mat)
+
 
 def trunk(step, ribs=0.6, bulk=1.0, lean=0.0):
     """Tronc : poitrail profond, épaules d'ailes, bassin, échine ; ribs : relief des côtes (0 à 1)."""
@@ -446,17 +493,19 @@ def trunk(step, ribs=0.6, bulk=1.0, lean=0.0):
     return f, h
 
 
-def segment(step, length, radii, cords=0.08, nape=0.10, way=1):
+def segment(step, length, radii, cords=0.08, nape=0.10, way=1, swell=1.0):
     """Tronçon de cou (way = 1, vers l'avant) ou de queue (way = -1), du pivot (f = 0) au suivant :
-    bouts ronds centrés sur les pivots, pour que la jointure tienne quand il plie."""
+    bouts ronds centrés sur les pivots, pour que la jointure tienne quand il plie. swell : ventre des
+    muscles entre deux pivots (0 : tout droit)."""
     r0, r1 = radii
     ends = sorted((-way * (r0 + 0.06), way * (length + r1 + 0.06)))
     length = length * way
+    rm = (r0 + r1) / 2
     f, h = block((-r0 - 0.16, r0 + 0.16), (-r0 - 0.20, r0 + 0.26), ends, step)
     h.path([(0, 0, 0), (0, 0, length)], [r0, r1], 0.02, 4)
     if cords:
-        h.path([(r0 * 0.62, r0 * 0.30, 0.0), (r0 * 0.70, r0 * 0.22, length / 2), (r1 * 0.62, r1 * 0.30, length)], [r0 * 0.50, r0 * 0.52, r1 * 0.50], cords, 14, both=True)
-        h.path([(0, -r0 * 0.40, 0), (0, -r0 * 0.48, length / 2), (0, -r1 * 0.40, length)], [r0 * 0.68, r0 * 0.70, r1 * 0.68], cords, 14)
+        h.path([(r0 * 0.62, r0 * 0.30, 0.0), (rm * (0.62 + 0.10 * swell), rm * (0.30 - 0.08 * swell), length / 2), (r1 * 0.62, r1 * 0.30, length)], [r0 * 0.50, rm * (0.50 + 0.03 * swell), r1 * 0.50], cords, 14, both=True)
+        h.path([(0, -r0 * 0.40, 0), (0, -rm * (0.40 + 0.10 * swell), length / 2), (0, -r1 * 0.40, length)], [r0 * 0.68, rm * (0.68 + 0.03 * swell), r1 * 0.68], cords, 14)
     if nape:
         h.path([(0, r0 * 0.86, 0), (0, r0 * 0.90, length / 2), (0, r1 * 0.86, length)], [nape, nape * 1.1, nape], 0.08, 14)
     return f, h

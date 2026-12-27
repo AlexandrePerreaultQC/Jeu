@@ -33,13 +33,27 @@ ICE = ((10, 30, 48), (30, 96, 134), (104, 184, 214), (230, 248, 255))      # gla
 HIDE = dict(dark=(19, 22, 29), mid=(60, 68, 80), light=(150, 160, 168), back=(33, 37, 47), belly=(126, 132, 134), belly_dark=(52, 55, 62), skin=(24, 25, 32))
 FROST = (206, 218, 228)
 EYE, GAZE = np.array([0.292, 0.128, 0.590]), np.array([0.80, 0.10, 0.58])
-LIP = [(0.292, -0.060, 0.22), (0.288, -0.140, 0.40), (0.262, -0.178, 0.58), (0.232, -0.158, 0.80), (0.206, -0.196, 1.00), (0.192, -0.190, 1.18), (0.160, -0.150, 1.38), (0.078, -0.148, 1.535), (0, -0.152, 1.560)]
+LIP = [(0.292, -0.060, 0.22), (0.288, -0.140, 0.40), (0.262, -0.178, 0.58), (0.232, -0.158, 0.80), (0.206, -0.196, 1.00), (0.184, -0.186, 1.18), (0.138, -0.146, 1.38), (0.066, -0.168, 1.530), (0, -0.206, 1.575)]
 SPINES = [(1.95 - 0.375 * k) for k in range(13)]                            # épines du dos : f de leur pied
 
 
 def lip_at(q):
     P = L.spline(np.array(LIP), 60)
     return np.array([np.interp(q, np.linspace(0, 1, 60), P[:, k]) for k in range(3)])
+
+
+def stump(bag, points, radii, sides=11):
+    """La corne brisée : un moignon à la cassure en biais, la moelle à nu."""
+    P = L.spline(D.rig(points), 9)
+    r = L.spread(radii, 9) * S
+    T_, N_, B_ = L.frames(P, np.broadcast_to(np.array([0, 1.0, 0]), P.shape))
+    a = np.arange(sides) / sides * math.tau
+    ring = lambda k, grow, off: P[k] + r[k] * grow * (np.cos(a)[:, None] * N_[k] * 0.9 + np.sin(a)[:, None] * B_[k]) + T_[k] * (np.broadcast_to(off, a.shape) * S)[:, None]
+    jag = 0.120 * np.cos(a + 0.7) + np.array([0.070, -0.050, 0.045, -0.060, 0.090, -0.055, 0.020, -0.075, 0.060, -0.030, 0.045])[:sides]
+    rows = [ring(k, 1.0, 0.0) for k in range(8)] + [ring(8, 1.0, jag), ring(8, 0.72, jag * 0.8 - 0.012)]
+    bag.grid('corne', np.array(rows)[::-1], (T.VARIANT * 3 + np.append(np.linspace(0.0, 0.66, 9), 0.70))[::-1], np.linspace(0, 1, sides + 1), closed=True)
+    core = [ring(8, 0.74, jag * 0.8 - 0.016), ring(8, 0.40, jag * 0.5 - 0.050), ring(8, 0.02, -0.070)]
+    bag.grid('corne', np.array(core)[::-1], (T.VARIANT * 3 + np.array([0.80, 0.90, 0.99]))[::-1], np.linspace(0, 1, sides + 1), closed=True)
 
 
 def build_head(bag, glow):
@@ -55,7 +69,9 @@ def build_head(bag, glow):
     h.ell((0.100, 0.090, 1.43), (0.062, 0.058, 0.090), 0.035, both=True)                                       # naseaux
     h.path([(0.118, 0.098, 1.500), (0.140, 0.112, 1.450), (0.132, 0.086, 1.395)], [0.016, 0.024, 0.012], 0.012, 14, 'cut', both=True)
     h.path([(0.082, 0.130, 1.500), (0.128, 0.146, 1.450), (0.150, 0.118, 1.385)], [0.012, 0.018, 0.010], 0.016, 14, both=True)
-    h.path(LIP, [0.034, 0.046, 0.050, 0.045, 0.047, 0.044, 0.040, 0.044, 0.044], 0.045, 60, both=True)              # babines
+    h.path([(0.268, -0.050, 0.40), (0.246, -0.070, 0.60), (0.206, -0.090, 0.82), (0.170, -0.100, 1.04), (0.130, -0.080, 1.26)], [0.050, 0.066, 0.064, 0.060, 0.056], 0.05, 30, both=True)     # mur de la lèvre
+    h.path(LIP, [0.034, 0.046, 0.050, 0.043, 0.045, 0.041, 0.036, 0.040, 0.050], 0.045, 60, both=True)              # babines
+    h.path([(0, 0.060, 1.500), (0, -0.040, 1.580), (0, -0.150, 1.600), (0, -0.236, 1.572)], [0.060, 0.066, 0.052, 0.022], 0.035, 16, flat=((1, 0, 0), 1.25))      # proue en bec
     h.path([(0.150, 0.262, 0.86), (0.236, 0.290, 0.70), (0.312, 0.284, 0.48), (0.346, 0.240, 0.22), (0.330, 0.190, 0.0)], [0.040, 0.072, 0.080, 0.064, 0.040], 0.035, 36, both=True)       # arcades
     h.ell((0.306, -0.030, 0.36), (0.110, 0.130, 0.190), 0.05, both=True)                                       # joues, muscle de la mâchoire
     h.ell((0.302, -0.100, 0.10), (0.110, 0.190, 0.190), 0.06, both=True)
@@ -77,10 +93,7 @@ def build_head(bag, glow):
     # cornes
     crown = [(0.205, 0.255, 0.06), (0.300, 0.500, -0.22), (0.420, 0.690, -0.66), (0.480, 0.730, -1.14), (0.440, 0.660, -1.58), (0.380, 0.640, -1.84)]
     D.horn(bag, [(-x, y, q) for x, y, q in crown], [0.132, 0.124, 0.104, 0.080, 0.050, 0.004], 0, 9, 16, 0.86, (0, 1, 0))
-    D.horn(bag, crown[:3], [0.132, 0.126, 0.112], 1, 9, 9, 0.86, (0, 1, 0))                                       # la corne brisée
-    p, d = np.array(crown[2]), L.unit(np.array(crown[2]) - np.array(crown[1]))
-    for k, (dx, dy, ln) in enumerate(((0.050, 0.020, 0.16), (-0.045, 0.040, 0.11), (0.0, -0.055, 0.13), (-0.02, 0.0, 0.07))):
-        D.horn(bag, [p + (dx, dy, 0) - d * 0.06, p + (dx, dy, 0) + d * ln], [0.058, 0.004], 1, 5, 3)
+    stump(bag, crown[:3], (0.132, 0.126, 0.108))
     for s in (-1, 1):
         m = np.array([s, 1, 1])
         horns = (
@@ -106,7 +119,7 @@ def build_head(bag, glow):
         D.eyeball(glow, EYE * (s, 1, 1), GAZE * (s, 1, 1), 0.066)
     gorge = L.Field(L.ticks(-0.20 * S, 0.20 * S, 0.02 * S), L.ticks(-0.34 * S, 0.02 * S, 0.02 * S), L.ticks(-0.50 * S, 0.10 * S, 0.02 * S))
     gorge.ell(D.rig([(0, -0.150, 0.20)])[0], np.array([0.130, 0.090, 0.24]) * S, 0.002)
-    head = f.object('tete', 'ecaille_tete', 7000, lambda p: np.where(p[:, 2] < -0.20 * S, 0.7, 1.4))
+    head = f.object('tete', 'ecaille_tete', 6200, lambda p: np.where(p[:, 2] < -0.20 * S, 0.7, 1.4))
     return [head, gorge.object('gorge', 'lueur_gorge', 160)], dict(h=h, scars=scars)
 
 
@@ -134,9 +147,14 @@ def build_jaw(bag):
     for s in (-1, 1):
         for x, y, q, ln in ((0.262, -0.090, 0.20, 0.24), (0.230, -0.110, 0.44, 0.20), (0.190, -0.110, 0.68, 0.17), (0.145, -0.095, 0.92, 0.14)):         # épines de la mâchoire
             D.horn(bag, [(s * x, y, q), (s * (x + 0.055), y - ln * 0.55, q - ln * 0.45), (s * (x + 0.060), y - ln, q - ln * 1.05)], [0.036, 0.026, 0.003], 2, 5, 6)
-    for x, q, ln in ((0, 1.22, 0.24), (0.055, 1.08, 0.20), (-0.055, 1.08, 0.20), (0, 0.92, 0.22), (0.05, 0.76, 0.17), (-0.05, 0.76, 0.17)):                 # barbiche de glaçons
-        D.horn(bag, [(x, -0.125, q), (x * 1.2, -0.125 - ln * 0.55, q - 0.045), (x * 1.3, -0.125 - ln, q - 0.120)], [0.034, 0.022, 0.003], 0, 5, 6, mat='lueur_glace')
-    return [f.object('machoire', 'ecaille_machoire', 2700)]
+    g = random.Random(5)
+    rows = []
+    for q0, ln, many, wide in ((1.18, 0.38, 4, 0.05), (1.06, 0.54, 5, 0.07), (0.92, 0.64, 6, 0.09), (0.76, 0.60, 6, 0.10), (0.58, 0.48, 5, 0.10)):          # barbe de piquants givrés
+        for k in range(many):
+            t = (k + g.uniform(-0.25, 0.25)) / (many - 1) * 2 - 1
+            rows.append(((t * wide, -0.095 + 0.03 * t * t, q0 + g.uniform(-0.04, 0.04)), (t * 0.34, -1.0, -0.62 - 0.25 * abs(t)), ln * g.uniform(0.70, 1.10) * (1 - 0.35 * t * t), 0.0185))
+    D.quills(bag, 'barbe', rows, g, sag=-0.10)
+    return [f.object('machoire', 'ecaille_machoire', 2300)]
 
 
 def shards(bag, f, spots, g, size=1.0):
@@ -152,35 +170,53 @@ def shards(bag, f, spots, g, size=1.0):
             E.crystal(bag, 'lueur_cristal', p + side * ln * S * 0.16 - way * l_ * 0.15, way, l_, l_ * g.uniform(0.15, 0.21), g)
 
 
+def harpoon(bag, p, d, ln, g):
+    """Harpon cassé : douille de fer dans la plaie, ligature de corde, hampe éclatée."""
+    side = L.unit(np.cross(d, (0.2, 0.1, 1.0)))
+    other = np.cross(d, side)
+    bend = side * 0.03
+    L.tube(bag, 'hampe', D.rig([p + d * 0.10, p + d * ln * 0.55 + bend, p + d * ln]), np.array([0.043, 0.041, 0.038]) * S, 7, 6, unit=True)
+    L.tube(bag, 'metal_fer', D.rig([p - d * 0.10, p + d * 0.06, p + d * 0.22, p + d * 0.24]), np.array([0.074, 0.066, 0.056, 0.044]) * S, 7, caps=True, unit=True)
+    turns = np.linspace(0, 1, 34)
+    coil = [p + d * (0.26 + 0.13 * t) + bend * t * 0.5 + (side * math.cos(t * 5 * math.tau) + other * math.sin(t * 5 * math.tau)) * 0.050 for t in turns]
+    L.tube(bag, 'corde', D.rig(coil), np.full(len(coil), 0.0135 * S), 4, unit=True)
+    for e in range(4):                                                                            # bout éclaté
+        a = e * 1.7
+        off = (side * math.cos(a) + other * math.sin(a)) * 0.020
+        D.horn(bag, [p + d * (ln - 0.05) + off, p + d * (ln + g.uniform(0.05, 0.20)) + off * 1.5], [0.021, 0.002], 0, 4, 2, mat='hampe')
+
+
 def build_body(bag, g):
     print('tronc', flush=True)
     f, h = D.trunk(0.0235 * STEP, ribs=0.75)
-    for k, q in enumerate(SPINES):
-        y = D.crest(f, 0.0, q)
-        ln = 0.60 * (0.62 + 0.38 * math.sin(math.pi * min(k / 6.0, 1.0) * 0.5 + 0.3)) * (1 - 0.032 * k)
-        D.horn(bag, [(0, y - 0.10, q), (0, y + ln * 0.50, q - 0.06), (0, y + ln * 0.90, q - 0.26), (0, y + ln * 1.02, q - 0.46)], [0.135, 0.105, 0.052, 0.004], 1, 7, 8, 0.36, (0, 0, 1))
+    crest = [(q, D.crest(f, 0.0, q)) for q in SPINES]
+    flank = []
+    for s in (-1, 1):                                                                             # un rang d'écussons cornus par flanc, puis un rang bas à l'épaule
+        for k in range(10):
+            q = 1.50 - 0.42 * k
+            x = s * (0.40 - 0.016 * k)
+            flank.append((np.array([x, D.crest(f, x, q), q]), 0.30 - 0.010 * k))
+    normals = f.normal(D.rig([p for p, _ in flank]), 0.02) * np.array([1, 1, -1])
+    for q, y in crest:
+        h.path([(0, y - 0.05, q + 0.16), (0, y + 0.05, q), (0, y - 0.05, q - 0.18)], [0.06, 0.085, 0.05], 0.05, 10)
+    for (p, ln), n in zip(flank, normals):
+        h.path([p - n * 0.04 + (0, 0, 0.12), p + n * 0.02, p - n * 0.03 + (0, 0, -0.16)], [0.05, 0.075, 0.04], 0.05, 10)
+    for k, (q, y) in enumerate(crest):
+        ln = (0.40, 0.56, 0.70, 0.78, 0.74, 0.80, 0.70, 0.72, 0.60, 0.58, 0.50, 0.46, 0.42)[k] * 0.86
+        if k in (4, 8):                                                                           # deux épines cassées
+            D.horn(bag, [(0, y - 0.04, q), (0, y + ln * 0.42, q - 0.05), (0, y + ln * 0.62, q - 0.12)], [0.150, 0.112, 0.070], 1, 7, 5, 0.34, (0, 0, 1))
+            D.horn(bag, [(0, y + ln * 0.55, q - 0.05), (0, y + ln * 0.78, q - 0.10)], [0.050, 0.004], 1, 5, 2, 0.5, (0, 0, 1))
+            continue
+        D.horn(bag, [(0, y - 0.04, q), (0, y + ln * 0.40, q - 0.05), (0, y + ln * 0.80, q - 0.22), (0, y + ln * 1.0, q - 0.50)], [0.160, 0.124, 0.070, 0.004], 1, 7, 8, 0.30, (0, 0, 1))
+    for (p, ln), n in zip(flank, normals):
+        D.horn(bag, [p, p + n * 0.10 + (0, 0, -ln * 0.42), p + n * 0.13 + (0, 0, -ln)], [0.074, 0.050, 0.003], 2, 5, 5, 0.62, tuple(n))
     for s in (-1, 1):
-        for k in range(10):                                                                       # deux rangs d'écussons cornus sur les flancs
-            q = 1.55 - 0.40 * k
-            for x, lift, ln in ((0.30, 0.0, 0.24), (0.52, 0.0, 0.19)):
-                if x > 0.5 and k in (0, 9):
-                    continue
-                x_ = s * x * (1 - 0.035 * k)
-                p = np.array([x_, D.crest(f, x_, q), q])
-                n = f.normal(D.rig([p]), 0.02)[0] * np.array([1, 1, -1])
-                D.horn(bag, [p - n * 0.03, p + n * 0.055 + (0, 0, -ln * 0.45), p + n * 0.075 + (0, 0, -ln)], [0.072, 0.050, 0.003], 2, 5, 5, 0.6, tuple(n))
         for pts, r in (([(0.84, 2.96, 1.05), (0.98, 3.22, 0.92), (1.02, 3.42, 0.68)], [0.085, 0.060, 0.004]), ([(0.66, 3.08, 0.70), (0.76, 3.34, 0.52), (0.78, 3.50, 0.26)], [0.080, 0.058, 0.004]), ([(0.92, 2.72, 1.22), (1.12, 2.86, 1.20), (1.24, 2.96, 1.06)], [0.070, 0.048, 0.004])):
             D.horn(bag, [np.array(p) * (s, 1, 1) for p in pts], r, 1, 6, 7)
     shards(bag, f, [(0.16, 3.05, 1.40, 0.52, 0.3), (-0.22, 3.00, 0.62, 0.62, 0.3), (0.20, 2.85, -0.10, 0.50, 0.4), (-0.18, 2.70, -0.85, 0.46, 0.4), (0.62, 2.95, 0.62, 0.40, 0.2), (-0.70, 2.92, 0.86, 0.46, 0.2), (0.14, 2.52, -1.62, 0.36, 0.5)], g)
-    # harpons cassés
-    for x, q, lean, ln in ((-0.46, 0.18, (-0.42, 1.0, -0.42), 1.55), (0.34, -0.55, (0.30, 1.0, -0.62), 1.15), (-0.34, -1.05, (-0.30, 1.0, -0.10), 0.80)):
-        p = np.array([x, D.crest(f, x, q), q])
-        d = L.unit(np.array(lean) * (1, 1, 1))
-        L.tube(bag, 'hampe', D.rig([p - d * 0.10, p + d * ln * 0.5 + (0, -0.015, 0.02), p + d * ln]), np.array([0.040, 0.037, 0.034]) * S, 6, 6, unit=True)
-        side = L.unit(np.cross(d, (0.2, 0.1, 1.0)))
-        for e in (-1, 1):                                                                         # bout éclaté
-            D.horn(bag, [p + d * (ln - 0.04) + side * 0.018 * e, p + d * (ln + 0.10 + 0.05 * e)], [0.022, 0.002], 2, 4, 2, mat='hampe')
-    trunk = f.object('tronc', 'ecaille_corps', 6600)
+    for x, q, lean, ln in ((-0.46, 0.18, (-0.42, 1.0, -0.42), 1.30), (0.34, -0.55, (0.30, 1.0, -0.62), 0.98), (-0.34, -1.05, (-0.30, 1.0, -0.10), 0.70)):
+        harpoon(bag, np.array([x, D.crest(f, x, q), q]), L.unit(np.array(lean)), ln, g)
+    trunk = f.object('tronc', 'ecaille_corps', 4700)
     L.cull(trunk, lambda p: (p[:, 2] < -2.40 * S) | (p[:, 2] > 2.80 * S))
     return [trunk]
 
@@ -196,7 +232,7 @@ def build_neck(bag):
 
 
 def build_tail(bag):
-    f, h = D.segment(0.0170 * STEP, D.TAIL, D.TAIL_R, way=-1)
+    f, h = D.segment(0.0170 * STEP, D.TAIL, D.TAIL_R, way=-1, swell=0.0)
     for q in (-0.26, -0.80):
         D.horn(bag, [(0, 0.32, q), (0, 0.56, q - 0.08), (0, 0.70, q - 0.26), (0, 0.72, q - 0.40)], [0.105, 0.080, 0.042, 0.004], 1, 7, 7, 0.38, (0, 0, 1))
         for s in (-1, 1):
@@ -218,32 +254,13 @@ def build_tip(bag, g):
     return [f.object('bout', 'ecaille_bout', 1000)]
 
 
-def holes(seed, amount):
-    """Trous d'une vieille voile : valeur négative dans les trous."""
-    g = random.Random(seed)
-    spots = [(g.uniform(0.18, 0.82), g.uniform(0.42, 0.90), g.uniform(0.035, 0.105), g.uniform(0.5, 1.6)) for _ in range(amount)]
-
-    def fn(U, V):
-        out = np.full(U.shape, 9.0)
-        for u, v, r, k in spots:
-            out = np.minimum(out, np.hypot((U - u) * k, V - v) - r)
-        return out
-    return fn if amount else None
-
-
-def tears(seed, count=4, deep=0.16):
-    g = random.Random(seed)
-    cuts = [(g.uniform(0.12, 0.88), g.uniform(0.4, 1.0) * deep, g.uniform(0.03, 0.07)) for _ in range(count)]
-    return lambda u: sum(d * np.clip(1 - np.abs(u - c) / w, 0, 1) for c, d, w in cuts)
-
-
 def build_wing():
     """Aile droite : bras et main ; l'autre est son miroir."""
     print('ailes', flush=True)
     f, h = D.arm(0.0205 * STEP)
     bras, main = L.Kitbag(), L.Kitbag()
     tip = np.array(D.WRIST) + np.array(D.FINGERS[3])
-    D.sail(bras, 'voile_bras', [(0, 0, 0), (0.8, 0.14, -0.14), D.ELBOW, (2.4, 0.20, 0.05), D.WRIST], [D.FLANK[0], D.FLANK[1], tip], 16, 10, 0.02, 0.24, 0.17, tears(3, 5, 0.14), 0.5, 0.05, 4.0, hole=holes(8, 3))
+    D.sail(bras, 'voile_bras', [(0, 0, 0), (0.8, 0.14, -0.14), D.ELBOW, (2.4, 0.20, 0.05), D.WRIST], [D.FLANK[0], D.FLANK[1], tip], 18, 10, 0.02, 0.24, 0.17, D.notches(18, {11: 0.10, 13: 0.05, 15: 0.13}), 0.5, 0.05, 4.0, slits=[(4, 6, 12, 0.045), (7, 10, 15, 0.035)], seed=3)
     D.horn(bras, [D.ELBOW, (1.68, 0.34, -0.66), (1.80, 0.36, -1.02)], [0.115, 0.075, 0.004], 1, 7, 7)
     for x, y, q, ln in ((0.55, 0.32, 0.02, 0.24), (1.02, 0.36, -0.06, 0.22), (2.02, 0.38, 0.0, 0.20), (2.52, 0.32, 0.18, 0.17)):
         D.horn(bras, [(x, y - 0.04, q), (x + 0.08, y + ln * 0.5, q - 0.06), (x + 0.20, y + ln * 0.8, q - 0.14)], [0.056, 0.040, 0.003], 2, 5, 5)
@@ -253,8 +270,11 @@ def build_wing():
         L.tube(main, 'phalange', D.rig(L.spline(np.array(line), 15)), r * S, 7, unit=True)
         d = L.unit(np.array(p) - np.array(line[2]))
         D.horn(main, [np.array(p) - d * 0.05, np.array(p) + d * 0.16 + (0, 0.02, 0), np.array(p) + d * 0.32 + (0, -0.05, 0)], [0.036, 0.026, 0.003], 2, 5, 5)
-    for k, (spots, cuts) in enumerate(((2, 3), (4, 5), (3, 4))):
-        D.sail(main, 'voile_%d' % (k + 1), fingers[k], fingers[k + 1], 15, 9, 0.02, 0.20, 0.20, tears(11 + k, cuts, 0.18), None, 0.05, 3.0, hole=holes(21 + k, spots))
+    rips = (({2: 0.05, 5: 0.12, 7: 0.04}, [(3, 5, 10, 0.040), (6, 8, 12, 0.030)]),
+            ({3: 0.10, 6: 0.05, 8: 0.09}, [(2, 7, 12, 0.036), (5, 4, 9, 0.050), (7, 9, 15, 0.060)]),
+            ({2: 0.09, 4: 0.03, 6: 0.14}, [(3, 8, 15, 0.075), (6, 5, 10, 0.040)]))
+    for k, (cuts, slits) in enumerate(rips):
+        D.sail(main, 'voile_%d' % (k + 1), fingers[k], fingers[k + 1], 15, 9, 0.02, 0.20, 0.20, D.notches(9, cuts), None, 0.05, 3.0, slits=slits, seed=k)
     D.horn(main, [(0.02, 0.0, 0.05), (0.06, 0.03, 0.40), (0.10, -0.03, 0.66), (0.12, -0.14, 0.82)], [0.115, 0.095, 0.058, 0.004], 2, 7, 9)              # griffe du pouce : il marche dessus
     D.horn(main, [(-0.06, 0.04, 0.02), (-0.14, 0.20, 0.10), (-0.18, 0.30, 0.02)], [0.060, 0.042, 0.003], 2, 5, 5)
     palm, h = D.block((-0.26, 0.26), (-0.24, 0.24), (-0.26, 0.26), 0.0170 * STEP)
@@ -285,12 +305,33 @@ def build_legs():
 # Peinture
 # =============================================================================
 
-def frost(t, c, amount=1.0, seed=0, low=0.30, high=0.85):
-    """Givre : pris sur ce qui regarde le ciel, en plaques, retenu entre les écailles."""
+def frost(t, c, z, amount=1.0, seed=0):
+    """Givre : pris sur ce qui regarde le ciel, écaille par écaille, plus épais sur leur pointe."""
     n = L.pmap(lambda p: L.fbm(p, 9, 4, seed + 41), t.P)
-    g = L.pmap(lambda p: L.fbm(p, 90, 2, seed + 42), t.P)
-    k = L.step(low, high, t.U + 0.75 * n + 0.18 * g - 0.10) * amount
-    return L.mix(c, L.mix((150, 172, 192), FROST, np.clip(0.55 + 0.7 * g + 0.4 * n, 0, 1)), k * 0.86), k
+    g = L.pmap(lambda p: L.fbm(p, 95, 2, seed + 42), t.P)
+    field = t.U + 0.62 * n + 0.30 * (z['tone'] - 0.5) * z['k'] + 0.26 * (z['lift'] - 0.45) * z['k'] + 0.16 * g
+    k = L.step(0.66, 0.96, field) * amount
+    c = L.mix(c, L.mix((118, 142, 164), FROST, np.clip(0.52 + 0.75 * g + 0.45 * n, 0, 1)), k * 0.88)
+    dust = L.step(0.22, 0.70, field) * L.step(0.10, 0.62, g + 0.25 * n) * amount                               # poudre fine sur les pentes
+    return L.mix(c, FROST, dust * 0.34), k
+
+
+def stump_tile(u, v):
+    """Corne brisée : l'écorce de la corne (v < 0,72), puis la moelle poreuse et givrée."""
+    q, v = np.asarray(u) * math.tau, np.asarray(v)
+    p = np.stack([np.cos(q) * 5, np.sin(q) * 5, v * 24], 1).astype(F)
+    n, g = L.fbm(p, 1.0, 4, 12), L.fbm(p, 6.0, 2, 13)
+    bark = D.horn_tile((58, 52, 48), (150, 138, 120), (92, 78, 64), 19, 6, 0.6, 1.8)(u, np.minimum(v, 0.72)) * (1 - 0.35 * L.step(0.10, 0.45, n))[:, None]
+    core = L.mix(L.mix((34, 24, 22), (128, 98, 76), np.clip(0.5 + 0.9 * n + 0.5 * g, 0, 1)), (196, 210, 220), L.step(0.30, 0.55, g + 0.4 * n) * 0.8)
+    return np.where((v > 0.74)[:, None], core * (1 - 0.6 * L.step(0.82, 1.0, v))[:, None], bark)
+
+
+def iron(u, v):
+    """Fer de harpon, rouillé et piqué."""
+    q = np.asarray(u) * math.tau
+    p = np.stack([np.cos(q) * 1.4, np.sin(q) * 1.4, np.asarray(v) * 5], 1).astype(F)
+    n, g = L.fbm(p, 1.0, 4, 3), L.fbm(p, 9.0, 2, 4)
+    return L.mix(L.mix((48, 50, 54), (112, 114, 116), np.clip(0.4 + 0.7 * n + 0.4 * g, 0, 1)), (104, 58, 30), L.step(0.02, 0.40, n + 0.4 * g) * 0.75)
 
 
 def main():
@@ -332,14 +373,22 @@ def main():
         ly, lx = np.interp(q, lip[::-1, 2], lip[::-1, 1]), np.interp(q, lip[::-1, 2], lip[::-1, 0])
         rim = np.sqrt((np.abs(x) - lx) ** 2 + (y - ly) ** 2)
         eye = np.min([np.linalg.norm(t.P - D.rig([EYE * (s, 1, 1) + GAZE * (s, 1, 1) * 0.05])[0].astype(F), axis=1) for s in (-1, 1)], 0) / S
-        soft = np.maximum(L.step(0.115, 0.070, eye), L.step(0.060, 0.030, rim) * (q > 0.20))
+        soft = np.maximum.reduce([L.step(0.115, 0.070, eye), L.step(0.060, 0.030, rim) * (q > 0.20)])
         c, h, z = D.scaly(t, skins['tete'], HIDE, 3, soft=soft)
         c = L.mix(c, L.mix((26, 26, 33), (74, 72, 80), np.clip(0.4 + z['noise'] + 0.4 * z['grain'], 0, 1)), soft * 0.75)
-        c, k = frost(t, c, 0.92 - 0.6 * L.step(0.9, 1.3, q), 1)
-        d = R.near_lines(t.P, info['scars'], 0.02)                                                            # cicatrices roses et lisses
-        c = L.mix(c, L.mix((126, 92, 92), (176, 140, 136), np.clip(0.5 + z['grain'], 0, 1)), L.step(0.0062, 0.0030, d) * 0.90)
-        c = L.mix(c, (18, 16, 22), L.step(0.0100, 0.0070, d) * L.step(0.0055, 0.0068, d) * 0.6)
-        c = G.glow_on(c, L.step(0.135, 0.062, eye) * 0.55, (40, 128, 168), 0.6)
+        c, k = frost(t, c, z, 0.95 - 0.7 * L.step(0.9, 1.3, q), 1)
+        for line in info['scars']:                                                                            # cicatrices : fond sombre, bords soulevés, effilées
+            d, along = L.seg_dist(t.P, line)
+            w = np.sin(math.pi * np.clip(along / L.arc_length(line)[-1], 0.02, 0.98)) ** 0.6
+            edge = L.step(0.0075, 0.0058, d / np.maximum(w, 0.05)) * L.step(0.0028, 0.0040, d / np.maximum(w, 0.05))
+            c = L.mix(c, L.mix((92, 84, 90), (158, 150, 152), np.clip(0.5 + z['grain'], 0, 1)), edge * 0.80)
+            c = L.mix(c, (44, 22, 28), L.step(0.0036, 0.0022, d / np.maximum(w, 0.05)) * 0.92)
+        c = L.mix(c, (10, 13, 20), L.step(0.100, 0.066, eye) * 0.85)                                              # paupières noires, lueur au ras de l'œil
+        c = G.glow_on(c, L.step(0.082, 0.060, eye) * 0.26, (24, 104, 150), 0.6)
+        beak = L.step(0.020, -0.012, 1.490 - q + 0.9 * np.clip(y + 0.09, -0.02, 0.3) + 0.03 * z['noise'])             # proue de corne
+        fibre = L.pmap(lambda p: L.gnoise(p * np.array([46, 5, 46], F) / S, 8), t.P)
+        c = L.mix(c, L.mix((18, 19, 24), (84, 86, 92), np.clip(0.36 + 0.5 * fibre + 0.4 * z['noise'] - 1.2 * (y + 0.10), 0, 1)), beak)
+        h = h * (1 - beak)
         gum = (t.N[:, 1] < -0.05) & (np.abs(x) < lx * 0.90) & (y < ly + 0.12) & (q > 0.10)
         ribs = np.sin(q * 75)
         c = np.where(gum[:, None], L.mix((44, 16, 26), (124, 56, 62), np.clip(0.45 + 0.4 * z['noise'] + 0.25 * ribs, 0, 1)), c)
@@ -350,7 +399,7 @@ def main():
     def machoire_(t):
         x, y, q = t.P[:, 0] / S, t.P[:, 1] / S, -t.P[:, 2] / S
         c, h, z = D.scaly(t, skins['machoire'], HIDE, 5)
-        inside = (t.N[:, 1] > 0.10) & (np.abs(x) < 0.195 - 0.075 * np.clip(q, 0, 1.3)) & (q > -0.02)
+        inside = (t.N[:, 1] > 0.15) & (np.abs(x) < 0.200 - 0.110 * np.clip(q, 0, 1.3)) & (q > -0.02) & (q < 1.17)
         n = z['noise']
         tongue = L.mix((92, 38, 46), (150, 74, 78), np.clip(0.5 + n + 0.4 * z['grain'], 0, 1))
         c = np.where(inside[:, None], L.mix(tongue, (50, 18, 28), L.step(0.055, 0.110, np.abs(x)))[:], c)
@@ -359,7 +408,7 @@ def main():
     def skin(name, seed, icy=1.0, seams=0.0):
         def paint(t):
             c, h, z = D.scaly(t, skins[name], HIDE, seed)
-            c, k = frost(t, c, icy, seed)
+            c, k = frost(t, c, z, icy, seed)
             if seams:                                                                                          # froid qui passe entre les plaques du ventre
                 v = z['b'] / skins[name].rows + 0.10 * np.cos(z['ang']) + 0.05 * z['noise']
                 e = v - np.floor(v)
@@ -372,21 +421,23 @@ def main():
         'ecaille_bout': skin('bout', 13, 0.8), 'ecaille_bras': skin('bras', 15, 1.0), 'ecaille_paume': skin('paume', 16, 0.8), 'ecaille_cuisse': skin('cuisse', 17, 0.8), 'ecaille_jarret': skin('jarret', 19, 0.5),
         'lueur_gorge': lambda t: (G.heat(np.clip(0.52 + 0.45 * L.fbm(t.P, 30, 3, 4), 0, 1), ICE), 0.0),
     }
-    leather = dict(low=(36, 32, 42), high=(112, 100, 108), vein=(44, 26, 38))
+    leather = dict(low=(24, 27, 37), high=(98, 106, 122), vein=(40, 28, 44))
     swatches = {
-        'corne': T.Swatch(None, 0.42, 0.20, 0.9, unit=True, variants=3),
+        'corne': T.Swatch(None, 0.42, 0.20, 0.9, unit=True, variants=4),
         'dent': T.Swatch(D.tooth_tile(), 0.05, 0.04, 1.0, unit=True),
-        'phalange': T.Swatch(D.bone_tile((20, 22, 29), (62, 68, 80), (140, 150, 160), 6, 30, 3), 0.90, 0.12, 0.8, unit=True),
-        'hampe': T.Swatch(lambda u, v: L.mix(L.mix((52, 38, 28), (116, 90, 64), np.clip(0.5 + 0.8 * L.gnoise(np.stack([np.cos(u * math.tau) * 5, np.sin(u * math.tau) * 5, v * 3], 1).astype(F), 5), 0, 1)), (150, 132, 100), L.step(0.55, 0.60, v) * L.step(0.72, 0.68, v) * (0.6 + 0.4 * np.sin(v * 420))), 0.30, 0.05, 0.9, unit=True),
-        'lueur_oeil': T.Swatch(D.eye_tile((206, 246, 255), (70, 176, 222), (10, 34, 62)), 0.05, 0.05, 1.4, unit=True, shade=1.0),
+        'phalange': T.Swatch(D.bone_tile((34, 38, 48), (98, 107, 122), (182, 190, 198), seed=3), 0.90, 0.12, 0.8, unit=True),
+        'hampe': T.Swatch(lambda u, v: L.mix(L.mix((40, 34, 30), (104, 90, 76), np.clip(0.5 + 0.8 * L.gnoise(np.stack([np.cos(u * math.tau) * 5, np.sin(u * math.tau) * 5, v * 3], 1).astype(F), 5), 0, 1)), (150, 132, 100), L.step(0.55, 0.60, v) * L.step(0.72, 0.68, v) * (0.6 + 0.4 * np.sin(v * 420))), 0.30, 0.05, 0.9, unit=True),
+        'lueur_oeil': T.Swatch(D.eye_tile((132, 220, 244), (18, 118, 182), (3, 16, 40), 0.075), 0.05, 0.05, 1.4, unit=True, shade=1.0),
         'lueur_cristal': T.Swatch(E.gem_tile(ICE), 0.12, 0.12, 0.8, unit=True, shade=1.0),
-        'lueur_glace': T.Swatch(D.horn_tile((70, 128, 158), (120, 184, 208), (206, 236, 246), 5, 3, 0.2), 0.10, 0.06, 0.8, unit=True, shade=0.9),
+        'barbe': T.Swatch(D.horn_tile((70, 78, 90), (150, 164, 176), (226, 236, 242), 4, 4, 0.15), 0.12, 0.04, 0.8, unit=True),
+        'metal_fer': T.Swatch(iron, 0.10, 0.10, 0.9, unit=True),
+        'corde': T.Swatch(lambda u, v: L.mix((58, 48, 36), (150, 132, 98), np.clip(0.5 + 0.5 * np.sin(np.asarray(v) * 520 + np.asarray(u) * math.tau), 0, 1)), 0.24, 0.02, 0.8, unit=True),
         'voile_bras': T.Swatch(D.sail_tile(seed=1, across=12, scars=5, **leather), 0.80, 0.62, 0.62, unit=True),
         'voile_1': T.Swatch(D.sail_tile(seed=2, scars=3, **leather), 0.95, 0.62, 0.55, unit=True),
         'voile_2': T.Swatch(D.sail_tile(seed=3, scars=4, **leather), 0.95, 0.62, 0.55, unit=True),
         'voile_3': T.Swatch(D.sail_tile(seed=4, scars=3, **leather), 0.88, 0.50, 0.55, unit=True),
     }
-    tiles = [D.horn_tile((58, 52, 48), (176, 164, 144), (40, 34, 34), 24, 1), D.horn_tile((52, 48, 46), (160, 152, 138), (54, 46, 44), 11, 2), D.horn_tile((44, 41, 42), (128, 122, 116), (32, 28, 30), 6, 3, 0.35)]
+    tiles = [D.horn_tile((58, 52, 48), (176, 164, 144), (40, 34, 34), 24, 1), D.horn_tile((52, 48, 46), (160, 152, 138), (54, 46, 44), 11, 2), D.horn_tile((44, 41, 42), (128, 122, 116), (32, 28, 30), 6, 3, 0.35), stump_tile]
 
     def corne(t):                                                                    # le dessin dépend du numéro
         return t.by_variant(lambda q, k: (tiles[k](q.V, q.S) * F(0.95), np.zeros(len(q), F)))
