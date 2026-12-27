@@ -21,6 +21,18 @@ const MOODS := {
 	"defeat": {"tracks": ["defeat"], "loop": false, "fade": 0.4, "fallback": 2},
 }
 
+## Musique propre à un boss (type de creature_catalog.gd -> fichier). Elle remplace celle de la
+## situation « boss » ou « dragon » ; un boss sans entrée garde le morceau de la situation.
+const BOSS_TRACKS := {
+	"troll": "boss_troll",
+	"sorcerer": "boss_sorcerer",
+	"cursed_knight": "boss_cursed_knight",
+	"magma_golem": "boss_magma_golem",
+	"mist_dragon": "boss_mist_dragon",
+	"lord": "boss_lord",
+}
+const BOSS_MOODS := ["boss", "dragon"] ## les situations qui ont un boss pour thème
+
 ## Enregistrements des airs du musicien et du luth, dans l'ordre de Tunes.TUNES.
 const TUNE_FILES: Array[String] = ["tavern_inn", "tavern_dance", "tavern_lament",
 		"tavern_market", "lute_bard", "lute_rejoicing", "lute_feast"]
@@ -28,8 +40,9 @@ const TUNE_FILES: Array[String] = ["tavern_inn", "tavern_dance", "tavern_lament"
 const VOLUME := -9.0          ## dB de toute la musique d'accompagnement, sous les effets
 const FADE := 2.0             ## secondes, sauf « fade » de la situation
 const COMBAT_HOLD := 9.0      ## secondes de musique de combat après le dernier coup
-const BOSS_NEAR := 24.0       ## mètres : un boss aussi proche se fait entendre
+const BOSS_NEAR := 32.0       ## mètres : un boss aussi proche, et en plein combat, s'entend
 const DRAGON_NEAR := 60.0
+const BOSS_HOLD := 4.0        ## secondes gardées quand le boss lâche un instant sa cible
 const DUCK_WITHIN := 30.0     ## mètres d'un musicien : la musique d'accompagnement se tait
 const NIGHT_FROM := 0.6       ## part de nuit à partir de laquelle la nuit s'entend
 const FOES := ["hunter", "guard", "defend", "escort"] ## tempéraments qui font un combat
@@ -37,6 +50,13 @@ const FOES := ["hunter", "guard", "defend", "escort"] ## tempéraments qui font 
 
 static func path(track: String) -> String:
 	return DIR + track + ".ogg"
+
+
+## Les morceaux d'une situation ; theme : le type du boss combattu, "" sinon.
+static func tracks(situation: String, theme := "") -> Array:
+	if situation in BOSS_MOODS and BOSS_TRACKS.has(theme):
+		return [BOSS_TRACKS[theme]]
+	return MOODS[situation].tracks
 
 
 ## Le morceau enregistré, ou null s'il manque.

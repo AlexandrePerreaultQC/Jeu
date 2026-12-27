@@ -49,10 +49,18 @@ curseur « Musique » (écran Son).
 | Exploration de jour | `day_meadow` puis `day_harvest` |
 | Nuit | `night` |
 | Combat (9 s après le dernier coup) | `combat_1`, `combat_2`, à tour de rôle |
-| Boss de repaire, seigneur (à 24 m) | `boss` |
-| Dragon (à 60 m) | `dragon` |
+| Combat contre un boss (à 32 m) | sa musique (ci-dessous), sinon `boss` |
+| Combat contre le dragon (à 60 m) | sa musique, sinon `dragon` |
 | Portes du château ouvertes | `final` |
 | Victoire, défaite ou mort (une fois) | `victory`, `defeat` |
+
+Chaque boss a son morceau (`BOSS_TRACKS`, `music_catalog.gd`) : `boss_troll`, `boss_sorcerer`,
+`boss_cursed_knight`, `boss_magma_golem`, `boss_mist_dragon`, `boss_lord`. Un boss ajouté sans
+entrée garde la musique générique. Elle part quand ce boss a une cible (clé `fight` de ses
+informations réseau, `population.gd` et `dragon_quest.gd`) : endormi ou tranquille, rien ne le
+trahit. Elle tient encore `BOSS_HOLD` (4 s) s'il lâche un instant sa cible. Pour les refaire depuis
+les sources : `python3 tools/music/build_boss.py <dossier des sources>` (découpes, fondu de
+boucle, -18 LUFS).
 
 Près d'un musicien ou d'un luth (30 m), elle se tait, sauf en combat.
 

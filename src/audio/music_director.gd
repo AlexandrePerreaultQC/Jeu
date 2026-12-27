@@ -13,6 +13,7 @@ const Settings := preload("res://src/audio/sound_settings.gd")
 const SILENT := -60.0
 
 var mood := ""          ## situation en cours
+var theme := ""         ## type du boss dont c'est la musique, "" sinon
 var sounds: MusicSounds ## les musiciens audibles, ou null
 
 var _client: MatchClient
@@ -23,6 +24,8 @@ var _players: Array[AudioStreamPlayer] = []
 var _active := 0        ## celui des deux lecteurs qui porte la situation
 var _turns := {}        ## situation -> rang du prochain morceau
 var _fight := 0.0       ## secondes de combat restantes
+var _boss := ""         ## dernier boss combattu près d'ici
+var _boss_left := 0.0   ## secondes pendant lesquelles il compte encore
 var _waiting := false   ## l'air de repli n'est pas encore fabriqué
 var _ducked := false
 
@@ -44,6 +47,7 @@ func watch(client: MatchClient, sky: Node) -> void:
 	_client = client
 	_sky = sky
 	_fight = 0.0
+	_boss_left = 0.0
 	if client != null:
 		client.fighter_hurt.connect(func(id: int, by: int, _amount: float) -> void: _blow(id, by))
 		client.fighter_blocked.connect(func(id: int, by: int, _parry: bool, _broken: bool) -> void:
@@ -56,6 +60,7 @@ func leave() -> void:
 	_sky = null
 	sounds = null
 	_fight = 0.0
+	_boss_left = 0.0
 
 
 ## Le lecteur de la situation en cours.
@@ -94,22 +99,46 @@ func _facts() -> Dictionary:
 	var here := get_viewport().get_camera_3d()
 	if here == null:
 		return facts
-	for beast: Dictionary in _client.creatures.values():
-		var stats: Dictionary = Creatures.KINDS[beast.kind]
-		if not stats.get("boss", false) or beast.get("wake", 1.0) <= 0.0: # il dort encore
-			continue
-		var gap: float = here.global_position.distance_to(beast.pos)
-		if stats.get("view", "") == "dragon":
-			facts.dragon = facts.get("dragon", false) or gap < Catalog.DRAGON_NEAR
-		elif gap < Catalog.BOSS_NEAR:
-			facts.boss = true
+	var engaged := _engaged(here.global_position)
+	if not engaged.is_empty():
+		# Deux boss à la fois : on garde celui qu'on entend déjà.
+		if not engaged.has(_boss):
+			var kinds := engaged.keys()
+			kinds.sort_custom(func(x: String, y: String) -> bool: return engaged[x] < engaged[y])
+			_boss = kinds[0]
+		_boss_left = Catalog.BOSS_HOLD
+	if _boss_left > 0.0:
+		facts[_situation(_boss)] = true
+		facts.theme = _boss
 	return facts
+
+
+## Les boss proches en plein combat (ils ont une cible) : type -> distance. Un boss endormi ou
+## tranquille ne s'entend pas, pour ne pas trahir sa présence derrière un mur.
+func _engaged(from: Vector3) -> Dictionary:
+	var out := {}
+	for beast: Dictionary in _client.creatures.values():
+		if not Creatures.KINDS[beast.kind].get("boss", false) or not beast.get("fight", false) \
+				or beast.get("wake", 1.0) <= 0.0: # il dort encore
+			continue
+		var gap: float = from.distance_to(beast.pos)
+		if gap < (Catalog.DRAGON_NEAR if _situation(beast.kind) == "dragon" else Catalog.BOSS_NEAR):
+			out[beast.kind] = minf(gap, out.get(beast.kind, INF))
+	return out
+
+
+static func _situation(kind: String) -> String:
+	return "dragon" if Creatures.KINDS[kind].get("view", "") == "dragon" else "boss"
 
 
 func _process(delta: float) -> void:
 	_fight = maxf(_fight - delta, 0.0)
-	var wanted := Catalog.mood(_facts())
-	if wanted != mood:
+	_boss_left = maxf(_boss_left - delta, 0.0)
+	var facts := _facts()
+	var wanted := Catalog.mood(facts)
+	var subject: String = facts.get("theme", "") if wanted in Catalog.BOSS_MOODS else ""
+	if wanted != mood or subject != theme:
+		theme = subject
 		_switch(wanted)
 	elif _waiting:
 		_start()
@@ -141,7 +170,7 @@ func _switch(wanted: String) -> void:
 ## Lance le morceau suivant de la situation sur le lecteur actif.
 func _start() -> void:
 	var entry: Dictionary = Catalog.MOODS[mood]
-	var tracks: Array = entry.tracks
+	var tracks := Catalog.tracks(mood, theme)
 	var turn: int = _turns.get(mood, 0)
 	var loop: bool = entry.get("loop", true) and not (entry.get("chain", false) and tracks.size() > 1)
 	var sound: AudioStream = Catalog.recording(tracks[turn % tracks.size()], loop)

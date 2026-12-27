@@ -400,6 +400,8 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 				_infos[c.id]["crouch"] = true
 			if c.stats.get("boss", false):
 				_infos[c.id]["health"] = c.hp / float(c.stats.hp)
+				if c.foe != 0:
+					_infos[c.id]["fight"] = true # sa musique (audio/music_director.gd)
 				if BossWake.busy(c):
 					_infos[c.id]["wake"] = BossWake.progress(_sim.get_ref(), c)
 		out.append(_infos[c.id])

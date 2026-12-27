@@ -339,4 +339,6 @@ func mark(sim: RefCounted, eye: Vector3) -> Dictionary:
 				"speed": beast.speed, "weapon": "", "armor": beast.armor, "shield": 0, "guard": false,
 				"stagger": false, "rider": 0, "health": beast.hp / float(beast.stats.hp),
 				"aloft": beast.boss.get("aloft", false)}
+		if beast.foe != 0:
+			out.c["fight"] = true # sa musique (audio/music_director.gd)
 	return out

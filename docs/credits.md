@@ -129,6 +129,16 @@ Coupées, raccordées en boucle, égalisées et converties en Ogg Vorbis.
 | Medieval: The Bard's Tale (RandomMind) | https://opengameart.org/content/medieval-the-bards-tale | `Loop_The_Bards_Tale.wav` | `lute_bard.ogg` |
 | Medieval: Rejoicing (RandomMind) | https://opengameart.org/content/medieval-rejoicing | `Loop_Rejoicing.wav` | `lute_rejoicing.ogg` |
 | Medieval: King's Feast (RandomMind) | https://opengameart.org/content/medieval-kings-feast | `Loop_Kings_Feast_0.wav` | `lute_feast.ogg` |
+Les six musiques de boss ci-dessous : CC0 1.0, relevée sur chaque page le 2026-12-27.
+
+| Titre (auteur) | Page | Fichier d'origine | Dans le jeu |
+| --- | --- | --- | --- |
+| The Sad Battle (Eldritch Grim) | https://opengameart.org/content/the-sad-battle | `the_sad_battle.wav` | `boss_troll.ogg` |
+| Zodik - Deep Choir (Zodik) | https://opengameart.org/content/zodik-deep-choir | `zodik_-_deep_choir.mp3` | `boss_sorcerer.ogg` |
+| Evil Approach (nene) | https://opengameart.org/content/evil-approach | `Evil Approach.wav` | `boss_cursed_knight.ogg` |
+| Boss Battle Theme (CleytonKauffman) | https://opengameart.org/content/boss-battle-theme | `CleytonRX - Battle RPG Theme Var_0.ogg` | `boss_magma_golem.ogg` |
+| Fall of Nightmares [Epic, Orchestral] (nene) | https://opengameart.org/content/fall-of-nightmares-epic-orchestral | `Fall of Nightmares [orchestral]_mastered.wav` | `boss_mist_dragon.ogg` |
+| Boss Battle Music (SubspaceAudio, Juhani Junkala) | https://opengameart.org/content/boss-battle-music | `Juhani Junkala - Epic Boss Battle [Seamlessly Looping].wav` | `boss_lord.ogg` |
 
 ## Ajouter une ressource
 
