@@ -1,0 +1,44 @@
+shader_type spatial;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_back, fog_disabled, shadows_disabled;
+// L'explosion d'une boule de feu (fire_view.gd) : une grappe de bulles qui gonflent d'un coup,
+// passent du blanc au rouge puis à la suie, et s'effilochent. INSTANCE_CUSTOM : direction,
+// hauteur, retard et taille, de 0 à 1.
+#include "res://shaders/power_common.gdshaderinc"
+
+uniform float age = 0.0;
+uniform float span = 0.7;
+uniform float reach = 3.0;
+uniform float rise = 1.2;
+uniform vec3 soot : source_color = vec3(0.09, 0.075, 0.07);
+
+varying float old;
+varying vec3 dir;
+varying float mine;
+
+void vertex() {
+	vec4 c = INSTANCE_CUSTOM;
+	old = clamp((age - c.z * 0.10) / span, 0.0, 1.0);
+	float grown = 1.0 - pow(1.0 - old, 5.0);
+	float a = c.x * 6.2832;
+	vec3 way = normalize(vec3(cos(a), mix(0.0, 1.3, c.y), sin(a)));
+	dir = VERTEX;
+	mine = c.w * 3.7 + c.x;
+	float bump = lump(VERTEX.xy * 0.19 + mine) + lump(VERTEX.zy * 0.23 - mine) - 0.9;
+	float radius = reach * mix(0.34, 0.60, c.w) * grown;
+	vec3 at = way * reach * mix(0.25, 0.62, fract(c.w * 5.1)) * grown + vec3(0.0, rise * old * old, 0.0);
+	VERTEX = at + VERTEX * radius * (1.0 + bump * 0.8);
+}
+
+void fragment() {
+	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	vec3 d = normalize(dir);
+	float fire = tongues(d.xy * 0.20 + mine, vec2(0.0, -age * 0.30), 1.5) * 0.5 + tongues(d.zy * 0.24 - mine, vec2(age * 0.12, -age * 0.26), 1.5) * 0.5;
+	float burnt = old * 1.30 + (0.5 - fire) * 1.25 + (1.0 - facing) * 0.30;
+	vec3 color = heat(clamp(0.98 - burnt * 0.95, 0.0, 1.0));
+	color = mix(color, soot, smoothstep(0.72, 1.05, burnt));
+	// Le bord s'effiloche dès le début, tout le reste à la fin.
+	float left = 1.28 - old * 1.25 - (1.0 - fire) * mix(0.35, 0.95, old) - (1.0 - facing) * mix(0.55, 0.95, old);
+	float cover = smoothstep(0.0, 0.22, left) * power;
+	ALBEDO = color * cover;
+	ALPHA = cover * mix(0.85, 1.0, smoothstep(0.4, 0.9, burnt));
+}

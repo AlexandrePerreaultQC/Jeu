@@ -62,7 +62,7 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	client.creature_slain.connect(_on_slain)
 	client.fighter_rolled.connect(_on_rolled)
 	client.too_tired.connect(_on_tired)
-	client.fighter_dashed.connect(func(id: int) -> void:
+	client.fighter_dashed.connect(func(id: int, _dir: Vector3) -> void:
 		if id != client.my_id:
 			_emit(Catalog.EVENTS.dash, _source(id)))
 	client.power_gained.connect(func(id: int, _key: String) -> void:

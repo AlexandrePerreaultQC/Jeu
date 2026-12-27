@@ -38,6 +38,8 @@ const BURST_FRONT := 0.18 ## l'éclat est sur le corps touché : d'autant devant
 const SHAKE_SECONDS := 0.18
 const SHAKE_SPEED := 70.0 ## oscillations (rad/s)
 const SHAKE_MAX := 0.1    ## mètres, à réglage plein
+## Une explosion (boule de feu) : secousse au plus près (m) et distance où elle s'éteint.
+const BLAST := {"shake": 0.09, "far": 14.0}
 
 
 static func weight(weapon: String) -> float:

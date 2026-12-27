@@ -28,7 +28,7 @@ signal match_over(winner_id: int)
 signal position_fixed(pos: Vector3)
 signal fighter_blocked(id: int, by: int, parry: bool, broken: bool)
 signal fighter_rolled(id: int, dir: Vector3)
-signal fighter_dashed(id: int)
+signal fighter_dashed(id: int, dir: Vector3)
 signal power_gained(id: int, power: String)
 signal power_used(id: int, power: String)
 signal altar_woken(id: int, altar: int)
@@ -366,7 +366,7 @@ func _read_event(e: Dictionary) -> void:
 			fighter_blocked.emit(e.id, e.by, e.parry, e.broken)
 		"roll":
 			if e.get("dash", false):
-				fighter_dashed.emit(e.id)
+				fighter_dashed.emit(e.id, e.dir)
 			else:
 				fighter_rolled.emit(e.id, e.dir)
 		"power_gain":

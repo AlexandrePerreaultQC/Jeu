@@ -130,6 +130,8 @@ func apply(info: Dictionary) -> void:
 	anim.stowed = info.get("stowed", "")
 	anim.charge = info.get("charge", -1.0)
 	anim.playing = info.has("air")
+	anim.powers.casting = info.get("cast", false)
+	anim.powers.praying = info.get("channel", false)
 	_set_shield(info.get("shield", 0))
 	_sit(Riding.stats(info.get("mount", "")).get("saddle", 0.0))
 	_mount_heading = info.get("mount_heading", info.get("heading", 0.0))
@@ -268,6 +270,16 @@ func cancel_attack() -> void:
 func play_roll(dir: Vector3) -> void:
 	if not dying:
 		anim.play_roll(dir)
+
+
+func play_dash(dir: Vector3) -> void:
+	if not dying:
+		anim.powers.play_dash(Basis(Vector3.UP, -rotation.y) * dir)
+
+
+## Le corps et ses os, pour ce qui s'y accroche (pouvoirs).
+func rig() -> BodyRig:
+	return _rig
 
 
 ## « kind » : clé de HitFeel.FEEL ; « from » : place du frappeur (INF : coup de face).

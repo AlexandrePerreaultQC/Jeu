@@ -1,0 +1,30 @@
+shader_type spatial;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
+// Le halo d'un pouvoir : un disque face à la caméra, sans bord, qui ajoute sa lumière. Au
+// choix, des rayons fins qui tournent lentement.
+#include "res://shaders/power_common.gdshaderinc"
+
+uniform float rays = 0.0;
+uniform float hard = 2.2;  // plus grand : lueur plus serrée
+uniform float pull = 0.35; // avancé vers la caméra d'autant de son rayon : rien ne le coupe
+
+void vertex() {
+	float radius = length(MODEL_MATRIX[0].xyz);
+	vec3 centre = (VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	vec3 at = centre + vec3(VERTEX.xy * radius, 0.0);
+	at *= 1.0 - min(radius * pull / max(length(centre), 0.01), 0.5);
+	POSITION = PROJECTION_MATRIX * vec4(at, 1.0);
+}
+
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	float d = max(1.0 - r, 0.0);
+	float glow = pow(d, hard);
+	float turn = atan(p.y, p.x) / 6.2832;
+	float beam = cloud(vec2(turn * 1.0 + clock * 0.013, 0.31)) * cloud(vec2(turn * 2.0 - clock * 0.021, 0.77));
+	glow += rays * smoothstep(0.16, 0.42, beam) * d * d * 0.8;
+	float cover = clamp(glow, 0.0, 1.0) * power;
+	ALBEDO = mix(tint, core, smoothstep(0.45, 1.0, d)) * mix(1.0, 1.5, glow) * cover;
+	ALPHA = cover * 0.45;
+}
