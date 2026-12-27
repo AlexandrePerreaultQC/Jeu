@@ -1,0 +1,188 @@
+"""Atelier des PNJ 11 à 20 (propositions d'Opus) : chemins, qualité, assemblage des pièces.
+
+Un personnage est rangé en pièces rigides, une par os du jeu (body_rig.gd), avec les mêmes noms,
+les mêmes pivots et les mêmes tailles que les modèles actuels : toutes les animations du jeu
+marchent telles quelles. Une pièce « …_d » sans « …_g » est recopiée en miroir par les photos.
+
+    python <script>.py <copie du jeu> <dossier de sortie> <choix 1 à 3> [brouillon] [tete|corps|arme]
+"""
+import math
+import os
+import random
+import sys
+import time
+
+GAME, DEST = sys.argv[1], sys.argv[2]
+CHOICE = int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3].isdigit() else 1
+OPTIONS = sys.argv[4:]
+DRAFT = 'brouillon' in OPTIONS
+CLAY = 'argile' in OPTIONS       # aperçu de la seule sculpture (rapide), sans peinture
+ONLY = [a for a in OPTIONS if a in ('tete', 'corps', 'arme')]
+HERE = os.path.dirname(os.path.abspath(__file__))
+IA = os.path.dirname(HERE)
+sys.path[:0] = [HERE, os.path.join(GAME, 'tools/blender'), IA, os.path.join(IA, 'troll')]
+
+import numpy as np
+
+import forme
+import opus_anatomie as A
+import opus_atours as K
+import opus_lib as L
+import opus_matieres as M
+import opus_peinture as T
+
+F = np.float32
+STEP = 1.35 if DRAFT else 1.0
+QUALITY = dict(size=1024, samples=6) if DRAFT else dict(size=2048, samples=20)
+START = time.time()
+
+# --- Articulations du jeu (body_parts.gd), côté droit, repère du modèle -----------
+SHOULDER = np.array([0.305, 1.375, 0.0])
+ELBOW = np.array([0.0, -0.265, 0.0])
+HAND = np.array([0.0, -0.265, -0.03])   # la poignée, depuis le coude
+HIP = np.array([0.115, 0.82, 0.0])
+KNEE = np.array([0.0, -0.41, 0.0])
+ANKLE = np.array([0.0, -0.335, 0.0])
+SOLE = -0.412                            # la semelle, depuis le genou
+WAIST = 0.93
+NECK = np.array([0.0, 1.47, 0.01])
+
+
+def say(*words):
+    print('[%4.0f s]' % (time.time() - START), *words, flush=True)
+
+
+class Perso:
+    """Les pièces d'un personnage, ses recettes et ses échantillons ; livrer() peint et range."""
+
+    def __init__(self, name='corps'):
+        self.name, self.pieces, self.recipes, self.swatches, self.shadows = name, {}, {}, {}, {}
+        self.dense, self.zones = {}, {}
+
+    def put(self, piece, *obs):
+        for ob in obs:
+            self.pieces.setdefault(piece, []).extend(ob if isinstance(ob, (list, tuple)) else [ob])
+        return self
+
+    def bag(self, piece, bag, angle=50, fix=True):
+        """Vide un Kitbag dans une pièce."""
+        self.put(piece, bag.objects(piece, angle, fix))
+
+    def paint(self, **recipes):
+        self.recipes.update(recipes)
+
+    def tile(self, **swatches):
+        self.swatches.update(swatches)
+
+    def finesse(self, start, value):
+        """Finesse de peinture des objets dont le nom commence par start : nombre ou fonction(points)."""
+        self.dense[start] = value
+
+    def zone(self, start, fn):
+        """Zones de dépliage à ne pas mélanger, pour un objet : fonction(points) -> numéros."""
+        self.zones[start] = fn
+
+    def _density(self, ob, p):
+        for start in sorted(self.dense, key=len, reverse=True):
+            if ob.name.startswith(start):
+                v = self.dense[start]
+                return np.asarray(v(p), F) if callable(v) else np.full(len(p), v, F)
+        return np.ones(len(p), F)
+
+    def _regions(self, ob, p):
+        for start, fn in self.zones.items():
+            if ob.name.startswith(start):
+                return fn(p)
+        return None
+
+    def livrer(self, **more):
+        os.makedirs(DEST, exist_ok=True)
+        base = os.path.join(DEST, self.name)
+        options = dict(QUALITY)
+        options.update(more)
+        say('peinture de', self.name)
+        out = T.finish(self.pieces, base + '.png', base + '.glb', self.recipes, self.swatches, density=self._density,
+                       regions=self._regions, shadows=self.shadows, **options)
+        say('fini :', self.name, sum(out.values()), 'triangles')
+        return out
+
+
+def fresh():
+    """Page blanche dans Blender."""
+    L.FIELDS.clear()
+    L.PLACES.clear()
+    forme.clear()
+
+
+def dress_as_field(ob, field):
+    """La peinture relira les détails dans ce volume."""
+    L.FIELDS[ob.name] = field
+    return ob
+
+
+# --- Aperçu rapide : argile, sans peinture ------------------------------------------
+
+def clay(path, objects=None, views=((0.45, 0.10), (1.55, 0.05), (0.0, 0.05)), target=(0, 1.60, 0), radius=0.24, size=(420, 480), samples=12):
+    """Rendu d'argile des objets présents (lacet, hauteur) côte à côte, pour juger la sculpture."""
+    import bpy
+    from mathutils import Matrix, Vector
+    from PIL import Image
+    scene = bpy.context.scene
+    if objects is not None:
+        for ob in bpy.data.objects:
+            ob.hide_render = ob.type == 'MESH' and ob not in objects
+    mat = bpy.data.materials.new('argile')
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes['Principled BSDF']
+    bsdf.inputs['Base Color'].default_value = (0.62, 0.55, 0.50, 1)
+    bsdf.inputs['Roughness'].default_value = 0.75
+    keep = {}
+    for ob in bpy.data.objects:
+        if ob.type == 'MESH':
+            keep[ob.name] = [s.material for s in ob.material_slots]
+            for s in ob.material_slots:
+                s.material = mat
+    sun = bpy.data.objects.new('soleil', bpy.data.lights.new('soleil', 'SUN'))
+    sun.data.energy, sun.data.angle = 3.2, 0.05
+    scene.collection.objects.link(sun)
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new('monde')
+    scene.world.use_nodes = True
+    scene.world.node_tree.nodes['Background'].inputs[0].default_value = (0.55, 0.62, 0.75, 1)
+    scene.world.node_tree.nodes['Background'].inputs[1].default_value = 0.55
+    cam = bpy.data.objects.new('camera', bpy.data.cameras.new('camera'))
+    cam.data.type = 'ORTHO'
+    cam.data.ortho_scale = radius * 2 * max(1.0, size[0] / size[1])
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    scene.render.engine = 'CYCLES'
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = False
+    scene.render.resolution_x, scene.render.resolution_y = size
+    scene.render.resolution_percentage = 100
+    scene.view_settings.view_transform = 'Standard'
+    shots = []
+    for k, (yaw, lift) in enumerate(views):
+        way = np.array([math.sin(yaw) * math.cos(lift), math.sin(lift), -math.cos(yaw) * math.cos(lift)])  # du sujet vers l'appareil
+        at = Vector(forme.vec(target))
+        eye = at + Vector(forme.vec(way * 3.0))
+        cam.location = eye
+        cam.rotation_euler = (at - eye).to_track_quat('-Z', 'Y').to_euler()
+        light = np.array([math.sin(yaw - 0.7), 1.0, -math.cos(yaw - 0.7)])
+        sun.rotation_euler = (-Vector(forme.vec(light))).to_track_quat('-Z', 'Y').to_euler()
+        scene.render.filepath = '%s.%d.png' % (path, k)
+        bpy.ops.render.render(write_still=True)
+        shots.append(Image.open(scene.render.filepath).convert('RGB'))
+    sheet = Image.new('RGB', (size[0] * len(shots), size[1]))
+    for k, s in enumerate(shots):
+        sheet.paste(s, (size[0] * k, 0))
+        os.remove('%s.%d.png' % (path, k))
+    sheet.save(path)
+    for ob in bpy.data.objects:
+        if ob.name in keep:
+            for s, m in zip(ob.material_slots, keep[ob.name]):
+                s.material = m
+            ob.hide_render = False
+    for ob in (sun, cam):
+        bpy.data.objects.remove(ob)
+    say('argile :', path)

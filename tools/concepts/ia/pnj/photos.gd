@@ -1,0 +1,237 @@
+extends SceneTree
+## Photos d'un PNJ proposé, monté sur les vrais os du jeu : l'acteur du jeu est créé, animé par
+## son code habituel, puis ses pièces sont remplacées par celles des fichiers corps.glb et
+## arme.glb (aucune importation). Même lumière que portraits.gd.
+## Arguments : --type=resident|goblin --kind=castle_guard --modele=/dossier --out=/prefixe
+##   --vues=face,dos,cote,pres,marche,coup --bouclier=0..3 --arme=clé de rules.gd
+##   --tete=y (hauteur du gros plan) --rayon=0.30 --nuit (le soir, pour les lumières)
+##   --lampe=x,y,z,portée,force,r,v,b;… (lumières portées, repère du modèle) --taille=900
+
+const FOV := 26.0
+const VIEWS := {"face": -0.45, "dos": PI - 0.5, "cote": PI / 2 - 0.15, "pres": -0.35, "devant": 0.0,
+		"marche": -0.70, "coup": -0.70, "profil": PI / 2 - 0.15, "gauche": -PI / 2 + 0.15}
+const SCRIPTS := {"resident": "res://src/view/resident_view.gd", "goblin": "res://src/view/goblin_view.gd"}
+const Body := preload("res://src/view/body_parts.gd")
+const BodyShader := preload("res://shaders/body.gdshader")
+const ZONES := {"metal": 7, "lueur": 8}
+
+var _args := {}
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _run() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--"):
+			_args[arg.get_slice("=", 0).substr(2)] = arg.substr(arg.find("=") + 1) if "=" in arg else "1"
+	var out: String = _args.get("out", "photo")
+	var wide := int(_args.get("taille", "900"))
+	var size := Vector2i(wide, wide * 10 / 9)
+	var night: bool = _args.has("nuit")
+	var vp := SubViewport.new()
+	vp.size = size
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(vp)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42, 215, 0)
+	sun.light_energy = 0.10 if night else 0.9
+	sun.light_color = Color(0.62, 0.74, 1.0) if night else Color.WHITE
+	sun.shadow_enabled = true
+	vp.add_child(sun)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.045, 0.06, 0.085) if night else Color(0.56, 0.68, 0.76)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.50, 0.62, 0.88) if night else Color(0.68, 0.74, 0.86)
+	env.ambient_light_energy = 0.16 if night else 0.62
+	var world := WorldEnvironment.new()
+	world.environment = env
+	vp.add_child(world)
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(80, 80)
+	var grass := StandardMaterial3D.new()
+	grass.albedo_color = Color(0.30, 0.31, 0.33) if night else Color(0.45, 0.55, 0.33)
+	plane.material = grass
+	ground.mesh = plane
+	vp.add_child(ground)
+	var cam := Camera3D.new()
+	cam.fov = FOV
+	vp.add_child(cam)
+	cam.current = true
+
+	var info := {"id": 3, "kind": _args.get("kind", "castle_guard"), "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
+			"health": 1.0, "armor": 0, "shield": int(_args.get("bouclier", "0")), "weapon": _args.get("arme", "sword")}
+	var actor: Node3D = load(SCRIPTS[_args.get("type", "resident")]).new()
+	vp.add_child(actor)
+	actor.setup(info)
+	actor.apply(info)
+	await process_frame
+	var folder: String = _args.get("modele", "")
+	var swap := {}
+	if folder != "":
+		swap = _pieces(folder)
+		_mount(actor, swap)
+	for view: String in String(_args.get("vues", "face,pres,dos")).split(","):
+		var heading: float = VIEWS[view]
+		info.heading = heading
+		info.speed = 0.0
+		actor.rotation.y = heading
+		actor.apply(info)
+		RenderingServer.render_loop_enabled = false
+		await _settle(actor, info, swap, 50)
+		if view == "marche":
+			info.speed = 3.4
+			await _settle(actor, info, swap, 26)
+		elif view == "coup":
+			actor.play_attack(info.weapon)
+			await _settle(actor, info, swap, int(_args.get("instant", "11")))
+		var box := _box(actor)
+		var half := Vector2(maxf(box.size.x, box.size.z * 0.6), box.size.y) / 2.0
+		var tan_v := tan(deg_to_rad(FOV) / 2.0)
+		var dist := maxf(half.y / tan_v, half.x / (tan_v * size.x / size.y)) * 1.10 + box.size.z / 2.0
+		var target := box.get_center()
+		if view == "pres":
+			target = Basis(Vector3.UP, heading) * (Vector3(0.0, float(_args.get("tete", "1.60")), -0.04) * actor.scale.y)
+			dist = float(_args.get("rayon", "0.34")) * actor.scale.y / tan_v
+		cam.look_at_from_position(target + Vector3(0, dist * (0.06 if view == "pres" else 0.13), -dist), target)
+		RenderingServer.render_loop_enabled = true
+		await _settle(actor, info, swap, 3)
+		await RenderingServer.frame_post_draw
+		vp.get_texture().get_image().save_png("%s_%s.png" % [out, view])
+		print("image ", view, " boîte ", box.size)
+	quit()
+
+
+func _settle(actor: Node3D, info: Dictionary, swap: Dictionary, frames: int) -> void:
+	for k in frames:
+		actor.apply(info)
+		for label: Label3D in actor.find_children("*", "Label3D", true, false):
+			label.visible = false
+		_hold(actor, swap)
+		await process_frame
+
+
+## L'arme et le bouclier du jeu changent de maille à chaque geste : on remet les nôtres.
+func _hold(actor: Node3D, swap: Dictionary) -> void:
+	if swap.has("arme"):
+		actor._weapon_node.mesh = swap.arme
+		actor._weapon_node.material_override = null
+	if swap.has("bouclier"):
+		actor._shield.mesh = swap.bouclier
+		actor._shield.material_override = null
+		actor._shield_badge.visible = false
+
+
+## Nos pièces sur les os du jeu ; les siennes disparaissent.
+func _mount(actor: Node3D, swap: Dictionary) -> void:
+	var rig: Node3D = actor._rig
+	for mesh: MeshInstance3D in rig.meshes:
+		mesh.visible = false
+	var places := {"torse": [rig.chest, Vector3.ZERO], "bassin": [rig.hips, Vector3.ZERO], "tete": [rig.neck, -Body.NECK]}
+	for i in 2:
+		var side: String = ["g", "d"][i]
+		places["bras_" + side] = [rig.arms[i], Vector3.ZERO]
+		places["avant_bras_" + side] = [rig.elbows[i], Vector3.ZERO]
+		places["cuisse_" + side] = [rig.legs[i], Vector3.ZERO]
+		places["tibia_" + side] = [rig.knees[i], Vector3.ZERO]
+		places["pied_" + side] = [rig.ankles[i], -Body.ANKLE]
+	places["poing_d"] = [rig.wrists[1], Vector3.ZERO]
+	places["poing_g"] = [rig.wrists[0], Vector3.ZERO]
+	for name: String in places:
+		var mesh: ArrayMesh = swap.get(name)
+		if mesh == null and name.ends_with("_g") and swap.has(name.trim_suffix("_g") + "_d"):
+			mesh = _mirror(swap[name.trim_suffix("_g") + "_d"])
+		if mesh == null:
+			continue
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		node.position = places[name][1]
+		places[name][0].add_child(node)
+	for text: String in String(_args.get("lampe", "")).split(";", false):
+		var v := text.split_floats(",")
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(v[0], v[1], v[2])
+		lamp.omni_range = v[3]
+		lamp.light_energy = v[4]
+		lamp.light_color = Color(v[5], v[6], v[7])
+		lamp.shadow_enabled = false
+		rig.chest.add_child(lamp)
+
+
+## Toutes les pièces d'un dossier : nom -> maille prête (zones dans la couleur des sommets).
+func _pieces(folder: String) -> Dictionary:
+	var out := {}
+	for name: String in ["corps", "arme"]:
+		var path := folder.path_join(name + ".glb")
+		if not FileAccess.file_exists(path):
+			continue
+		var image := Image.load_from_file(folder.path_join(name + ".png"))
+		image.generate_mipmaps()
+		var material := ShaderMaterial.new()
+		material.shader = BodyShader
+		material.set_shader_parameter("skin", ImageTexture.create_from_image(image))
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		doc.append_from_file(path, state)
+		var scene := doc.generate_scene(state)
+		for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			var mesh := ArrayMesh.new()
+			for k in node.mesh.get_surface_count():
+				var arrays: Array = node.mesh.surface_get_arrays(k)
+				var zone := _zone(node.mesh.surface_get_material(k))
+				var colors := PackedColorArray()
+				colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
+				colors.fill(Color(zone / 8.0, 0, 0))
+				arrays[Mesh.ARRAY_COLOR] = colors
+				arrays[Mesh.ARRAY_TANGENT] = null
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+				mesh.surface_set_material(k, material)
+			out[String(node.name)] = mesh
+		scene.free()
+	return out
+
+
+func _zone(material: Material) -> int:
+	for key: String in ZONES:
+		if material.resource_name.begins_with(key):
+			return ZONES[key]
+	return 0
+
+
+## La même pièce pour l'autre côté.
+func _mirror(mesh: ArrayMesh) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for k in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(k)
+		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		for i in at.size():
+			at[i].x = -at[i].x
+			normals[i].x = -normals[i].x
+		arrays[Mesh.ARRAY_VERTEX] = at
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for t in range(0, index.size(), 3):
+			var keep := index[t]
+			index[t] = index[t + 1]
+			index[t + 1] = keep
+		arrays[Mesh.ARRAY_INDEX] = index
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out.surface_set_material(k, mesh.surface_get_material(k))
+	return out
+
+
+func _box(actor: Node3D) -> AABB:
+	var box := AABB()
+	var first := true
+	for part: MeshInstance3D in actor.find_children("*", "MeshInstance3D", true, false):
+		if part.mesh == null or not part.is_visible_in_tree() or part.visibility_range_begin > 0.0:
+			continue
+		var mine := part.global_transform * part.get_aabb()
+		box = mine if first else box.merge(mine)
+		first = false
+	return box
