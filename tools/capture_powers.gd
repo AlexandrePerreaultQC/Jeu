@@ -1,73 +1,228 @@
 extends SceneTree
-## Images des autels et des pouvoirs.
-## xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --fixed-fps 30 --path . \
-##     -s tools/capture_powers.gd -- --seed=1 --out=captures
+## Les pouvoirs dans le vrai jeu (scène principale, serveur, caméra du joueur) : les autels de
+## jour et de nuit, la prière, puis chaque pouvoir. Une planche d'images par scène, ou toutes
+## les images pour en faire un film.
+## xvfb-run -a -s "-screen 0 1280x720x24" godot --audio-driver Dummy --rendering-driver opengl3 \
+##     --resolution 960x540 --fixed-fps 30 --path . -s tools/capture_powers.gd -- --seed=1 \
+##     --out=captures/pouvoirs [--only=autels,priere,dash] [--nuit] [--film] [--sans-hud]
 
-const Player := preload("res://src/player/player.gd")
 const AltarPlan := preload("res://src/world/altar_plan.gd")
+const PowerRules := preload("res://src/powers/power_rules.gd")
+const Weather := preload("res://src/world/weather.gd")
+const BotDirector := preload("res://src/bots/bot_director.gd")
+const CreatureDirector := preload("res://src/creatures/creature_director.gd")
 
-var _out := "captures"
-var _seed := 1
+const CLEAR := {"rain": 0.0, "fog": 0.0, "cloud": 0.25, "kind": "clair"}
+const STEP := 1.0 / 30.0
+## Scène -> secondes où prendre une image de la planche.
+const TIMES := {
+	"priere": [0.5, 1.2, 2.0, 2.75, 3.05, 3.5],
+	"dash": [0.07, 0.17, 0.27, 0.5],
+	"sprint": [0.1, 0.4, 0.9, 1.6],
+	"leap": [0.1, 0.4, 0.8, 1.5],
+	"fire": [0.3, 0.7, 0.95, 1.3, 1.7, 2.1],
+}
+
+var _opts := {"seed": "1", "out": "captures/pouvoirs", "only": ""}
+var _main: Node
+var _sim: RefCounted
+var _data: RefCounted
+var _me: RefCounted
+var _altars: Array[Dictionary] = []
+var _shots: Array[Image] = []
+var _filmed := 0
 
 
 func _initialize() -> void:
 	_run()
 
 
+class _StillBots extends BotDirector:
+	func update() -> void:
+		pass
+
+
+class _StillBeasts extends CreatureDirector:
+	func update() -> void:
+		pass
+
+
 func _run() -> void:
-	await process_frame
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--seed="):
-			_seed = arg.get_slice("=", 1).to_int()
-		elif arg.begins_with("--out="):
-			_out = arg.get_slice("=", 1)
-	DirAccess.make_dir_recursive_absolute(_out)
-	var data = load("res://src/world/island_generator.gd").generate(_seed)
-	var view := SubViewport.new()
-	view.size = Vector2i(960, 540)
-	view.msaa_3d = Viewport.MSAA_2X
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	root.add_child(view)
-	var island: Node3D = load("res://src/world/island_view.gd").new()
-	view.add_child(island)
-	island.build(data)
-	var client = load("res://src/net/match_client.gd").new()
-	var player = Player.new()
-	player.data = data
-	player.local_control = false
-	view.add_child(player)
-	var powers: Node3D = load("res://src/view/power_view.gd").new()
-	view.add_child(powers)
-	powers.setup(data, client, player)
-	var camera := Camera3D.new()
-	camera.fov = 65.0
-	camera.far = 4000.0
-	view.add_child(camera)
-	var altars := AltarPlan.make(data)
-	var shot := {}
-	for k in altars.size():
-		var key: String = altars[k].power
-		if shot.has(key):
-			continue
-		shot[key] = true
-		var at: Vector3 = altars[k].pos
-		client.my_id = 1
-		client.me.alive = true
-		client.me.power = key
-		client.me.sprint_left = 3.0 if key == "sprint" else 0.0
-		client.me.cast_left = 0.5 if key == "fire" else 0.0
-		client.me.channel = 1.0 if key == "leap" else -1.0
-		player.place(at + Vector3(2.6, 0.3, 1.2), at)
-		camera.position = at + Vector3(7.5, 4.5, 7.5)
-		camera.look_at(at + Vector3.UP * 1.4)
-		camera.current = true
-		if key == "fire":
-			client.fireball_fired.emit(1, at + Vector3(-4, 2.0, 3), Vector3(0.2, 0, 0.1).normalized())
-			client.fireball_ended.emit(2, at + Vector3(-3.5, 1.0, -1.5))
-		for n in 8:
-			if key == "sprint":
-				player.global_position = at + Vector3(4.6 - n * 0.3, 0.3, -0.5 + n * 0.25)
-			await process_frame
-		await RenderingServer.frame_post_draw
-		view.get_texture().get_image().save_png("%s/autel_%s.png" % [_out, key])
+		_opts[arg.trim_prefix("--").get_slice("=", 0)] = arg.get_slice("=", 1)
+	DirAccess.make_dir_recursive_absolute(_opts.out)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	_main = load("res://src/main.tscn").instantiate()
+	_main.match_mode = "solo"
+	root.add_child(_main)
+	await _loaded()
+	_main._rng.seed = 100 + int(_opts.seed)
+	_main.new_island(int(_opts.seed))
+	await _loaded()
+	_sim = _main.server.sim
+	_data = _main.data
+	_me = _sim.fighters[0]
+	_sim.tick = 2000
+	_sim.time = 100.0
+	_main.server.bots = _StillBots.new()
+	_main.server.creatures = _StillBeasts.new()
+	for f in _sim.fighters:
+		if f != _me:
+			f.pos = Vector3(900.0, maxf(_data.height_at(900.0, 900.0), 0.0), 900.0)
+	if _opts.has("sans-hud"):
+		_main._hud.visible = false
+	var state := CLEAR.duplicate()
+	state.hour = 0.5 if _opts.has("nuit") else 11.0
+	state.night = Weather.night_at_hour(state.hour)
+	_main._ambience.freeze(state)
+	_altars = AltarPlan.make(_data)
+	if _wanted("autels"):
+		for key: String in PowerRules.POWERS:
+			await _altar(key)
+		_sheet("autels", 2)
+	if _wanted("priere"):
+		await _prayer()
+	for key: String in PowerRules.POWERS:
+		if _wanted(key):
+			await _power(key)
 	quit()
+
+
+func _wanted(scene: String) -> bool:
+	return _opts.only == "" or scene in String(_opts.only).split(",")
+
+
+func _loaded() -> void:
+	await process_frame
+	while _main._thread != null or _main.player == null:
+		await process_frame
+	for k in 5:
+		await process_frame
+
+
+## Le joueur à « back » mètres d'un point, tourné vers lui, la caméra derrière.
+func _put(target: Vector3, from: Vector3, pitch := -0.14) -> void:
+	var player: Node3D = _main.player
+	var spot := Vector3(from.x, _data.height_at(from.x, from.z), from.z)
+	var ahead := Vector3(target.x - spot.x, 0, target.z - spot.z).normalized()
+	player.place(spot + Vector3.UP * 0.1, spot + ahead * 10.0)
+	_me.pos = spot
+	_me.heading = atan2(-ahead.x, -ahead.z)
+	player._yaw.rotation.y = _me.heading - player.rotation.y
+	player._pitch.rotation.x = pitch
+
+
+## Avance de « seconds » sans dessiner, sauf pour un film.
+func _wait(seconds: float) -> void:
+	for k in roundi(seconds / STEP):
+		_me.hp = 100.0
+		RenderingServer.render_loop_enabled = false
+		await process_frame
+		if _opts.has("film") and _filmed >= 0:
+			_shoot().save_jpg("%s/film_%04d.jpg" % [_opts.out, _filmed], 0.92)
+			_filmed += 1
+
+
+func _shoot() -> Image:
+	RenderingServer.render_loop_enabled = true
+	RenderingServer.force_draw(false)
+	RenderingServer.render_loop_enabled = false
+	return root.get_texture().get_image()
+
+
+## Deux ou trois images dessinées pour rien : ombres, exposition et reflets se posent.
+func _settle() -> void:
+	var filmed := _filmed
+	_filmed = -1
+	await _wait(0.6)
+	for k in 3:
+		_shoot()
+		await _wait(STEP)
+	_filmed = filmed
+
+
+func _spot(key: String) -> Vector3:
+	for altar in _altars:
+		if altar.power == key:
+			return altar.pos
+	return Vector3.ZERO
+
+
+## D'où regarder un autel : le côté le plus dégagé des arbres, vers le rivage de préférence.
+func _open_side(at: Vector3, far: float) -> Vector3:
+	var best := Vector3(at.x, 0, at.z).normalized()
+	var least := INF
+	for k in 24:
+		var way := Vector3(at.x, 0, at.z).normalized().rotated(Vector3.UP, TAU * k / 24.0)
+		var cost := absf(angle_difference(0.0, TAU * k / 24.0)) * 0.4
+		for t: Dictionary in _data.trees:
+			var to := Vector3(t.pos.x - at.x, 0, t.pos.z - at.z)
+			var along := to.dot(way)
+			if along > 0.0 and along < far + 7.0 and (to - way * along).length() < 3.0:
+				cost += 1.0
+		if cost < least:
+			least = cost
+			best = way
+	return best
+
+
+func _altar(key: String) -> void:
+	var at := _spot(key)
+	var side := _open_side(at, 6.0)
+	_put(at, at + side * 5.2, -0.10)
+	await _settle()
+	_shots.append(_shoot())
+
+
+func _prayer() -> void:
+	var key: String = _opts.get("power", "dash")
+	var at := _spot(key)
+	_put(at, at + _open_side(at, 5.0) * 2.5, -0.20)
+	await _settle()
+	await _wait(0.5)
+	_sim.powers.start_channel(_sim, _me)
+	await _pictures(TIMES.priere)
+	_sheet("priere", 2)
+
+
+func _power(key: String) -> void:
+	var at := _spot(key)
+	var side := _open_side(at, 16.0)
+	# Dos à l'autel, vers l'espace libre.
+	_put(at + side * 40.0, at + side * 5.0)
+	_sim.powers.grant(_sim, _me, key)
+	_me.stamina = 100.0
+	await _settle()
+	await _wait(1.2)
+	var player: Node3D = _main.player
+	player.local_control = false
+	player.set_intent(side if key != "fire" else Vector3.ZERO, false, true)
+	await _wait(0.6)
+	if key == "dash":
+		player.request_roll()
+	else:
+		player.request_power()
+	await _pictures(TIMES[key])
+	player.set_intent(Vector3.ZERO, false, false)
+	player.local_control = true
+	_sheet(key, 2)
+
+
+func _pictures(times: Array) -> void:
+	var now := 0.0
+	for t: float in times:
+		await _wait(t - now)
+		now = t
+		_shots.append(_shoot())
+
+
+func _sheet(scene: String, cols: int) -> void:
+	var size := _shots[0].get_size()
+	var sheet := Image.create(size.x * cols, size.y * ceili(float(_shots.size()) / cols), false, Image.FORMAT_RGB8)
+	for k in _shots.size():
+		_shots[k].convert(Image.FORMAT_RGB8)
+		@warning_ignore("integer_division")
+		sheet.blit_rect(_shots[k], Rect2i(Vector2i.ZERO, size), Vector2i(k % cols, k / cols) * size)
+	_shots.clear()
+	var file := "%s/%s%s.png" % [_opts.out, scene, "_nuit" if _opts.has("nuit") else ""]
+	print(file, " ", error_string(sheet.save_png(file)))

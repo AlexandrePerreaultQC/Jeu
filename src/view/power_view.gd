@@ -10,7 +10,7 @@ const AltarPlan := preload("res://src/world/altar_plan.gd")
 const PowerRules := preload("res://src/powers/power_rules.gd")
 const Looks := preload("res://src/powers/power_looks.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
-const Parts := preload("res://src/view/powers/power_parts.gd")
+const AltarView := preload("res://src/view/powers/altar_view.gd")
 const BearerView := preload("res://src/view/powers/bearer_view.gd")
 const BurstView := preload("res://src/view/powers/burst_view.gd")
 const FireView := preload("res://src/view/powers/fire_view.gd")
@@ -19,6 +19,8 @@ const Ghosts := preload("res://src/view/powers/ghosts.gd")
 const NEAR := 70.0         ## au-delà, ni lueurs, ni silhouettes, ni ailes
 const FIRE_LATE := 0.5     ## la fin d'un vol ne nous a pas été dite : on l'éteint
 const LEAP_FALL := 0.4     ## au sol quand on est à moins de ça au-dessus (m)
+const HEART := 0.95        ## la poitrine de qui prie, un genou en terre (m)
+const PRAYER_DRIFT := 0.08 ## écart avec le serveur, en part de prière, avant de s'y recaler
 
 ## Une boule de feu a éclaté à « distance » mètres de moi : à la vue de secouer l'image.
 signal shaken(distance: float)
@@ -28,6 +30,8 @@ var ground := Callable()   ## (x, z) -> hauteur du sol
 
 var _client: MatchClient
 var _player: Node3D
+var _altars: Array[AltarView] = []
+var _prayers := {}         ## numéro -> {altar, share} : qui prie, et où il en est
 var _bearers := {}         ## numéro -> BearerView
 var _dashes := {}          ## numéro -> {left, dir, next (m avant la prochaine silhouette), last}
 var _leaps := {}           ## numéro -> secondes depuis le départ
@@ -43,6 +47,12 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	if not ground.is_valid():
 		ground = data.surface_at
 	add_child(_ghosts)
+	if MatchSettings.value(data.settings, "powers") != 0:
+		for spot in AltarPlan.make(data):
+			var altar := AltarView.new()
+			add_child(altar)
+			altar.setup(spot.power, spot.pos, ground)
+			_altars.append(altar)
 	client.fighter_dashed.connect(_on_dashed)
 	client.power_used.connect(_on_used)
 	client.power_gained.connect(_on_gained)
@@ -77,6 +87,45 @@ func _on_gained(id: int, key: String) -> void:
 	if not place.is_empty():
 		_burst("gain", key, place.at)
 		_glaze(id, key, 1.0)
+
+
+## Les autels, et la lueur qui fait leur tour pendant qu'on y prie. praying : numéro -> où en
+## est sa prière, ou -1 si on ne le sait pas.
+func _show_altars(praying: Dictionary, delta: float) -> void:
+	for id: int in _prayers.keys():
+		if not praying.has(id):
+			_prayers.erase(id)
+	for id: int in praying:
+		var place := _place(id)
+		if place.is_empty():
+			continue
+		if not _prayers.has(id):
+			_prayers[id] = {"altar": _nearest_altar(place.at), "share": maxf(praying[id], 0.0)}
+		var prayer: Dictionary = _prayers[id]
+		# Elle avance à son heure entre deux nouvelles du serveur, qui la corrige au besoin.
+		prayer.share = minf(prayer.share + delta / float(PowerRules.ALTAR.channel), 1.0)
+		if praying[id] >= 0.0 and absf(prayer.share - praying[id]) > PRAYER_DRIFT:
+			prayer.share = praying[id]
+		if prayer.altar >= 0:
+			_altars[prayer.altar].pray(prayer.share, place.at + Vector3.UP * HEART)
+	var camera := get_viewport().get_camera_3d()
+	var from: Vector3 = camera.global_position if camera != null else _player.global_position
+	var resting: int = _client.me.get("altars", 0)
+	for k in _altars.size():
+		if _altars[k].advance(delta, resting & (1 << k) == 0, from):
+			_burst("wake", _altars[k].key, _altars[k].position)
+
+
+## L'autel où prie quelqu'un, ou -1.
+func _nearest_altar(at: Vector3) -> int:
+	var best := -1
+	var closest := float(PowerRules.ALTAR.reach) + 1.0
+	for k in _altars.size():
+		var gap := Vector2(at.x - _altars[k].position.x, at.z - _altars[k].position.z).length()
+		if gap < closest:
+			closest = gap
+			best = k
+	return best
 
 
 func _on_fireball(shot: int, from: Vector3, dir: Vector3) -> void:
@@ -141,14 +190,21 @@ func _process(delta: float) -> void:
 		return
 	_ghosts.advance(delta)
 	var here := {}
+	var praying := {} # numéro -> sa part de prière, ou -1 si on ne la connaît pas
 	if _client.me.get("alive", false):
 		here[_client.my_id] = {"key": _client.me.get("power", ""),
 				"sprint": float(_client.me.get("sprint_left", 0.0)) > 0.0,
 				"cast": float(_client.me.get("cast_left", 0.0)) > 0.0}
+		var left: float = _client.me.get("channel", -1.0)
+		if left >= 0.0:
+			praying[_client.my_id] = 1.0 - left / float(PowerRules.ALTAR.channel)
 	for id: int in _client.fighters:
 		if id != _client.my_id:
 			var info: Dictionary = _client.fighters[id]
 			here[id] = {"key": info.get("power", ""), "sprint": info.get("sprint", false), "cast": info.get("cast", false)}
+			if info.get("channel", false):
+				praying[id] = -1.0
+	_show_altars(praying, delta)
 	for id: int in here:
 		_show_fighter(id, here[id], delta)
 	for id: int in _bearers.keys():

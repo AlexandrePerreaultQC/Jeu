@@ -9,7 +9,7 @@ const PICTURES := "res://assets/decor/images/"
 const LARGE := 1024 ## côté à partir duquel une image est compressée (points)
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
-const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet", "perso", "golem", "barque"]
+const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet", "perso", "golem", "barque", "autels"]
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
 const ZONES := {"tunique": 1, "galon": 2, "braies": 3, "chaperon": 4, "peau": 5, "cheveux": 6, "metal": 7, "lueur": 8,
@@ -50,6 +50,8 @@ const SHAPES := {"_f": {
 const WAIST := {"pieces": ["armure_", "tenue_"], "height": 0.915, "back": 0.25}
 ## Pièces du buste : le motif de la tenue s'y dessine (vert des sommets).
 const PATTERNED := ["buste", "pelerine"]
+## Modèles sans image : leurs sommets portent leur creux et leur usure (autels.py).
+const CARVED := ["autels"]
 const LOD_ANGLES := Vector2(60.0, 25.0) ## réunion et coupure des normales, en degrés
 
 
@@ -156,10 +158,13 @@ func _dressed(name: String) -> void:
 					continue
 				var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 				var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var worn: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if name in CARVED else PackedColorArray()
 				for t in range(0, index.size(), 3):
 					var middle := (at[index[t]] + at[index[t + 1]] + at[index[t + 2]]) / 3.0
 					var low := int(split and middle.y < float(WAIST.height) and middle.z < float(WAIST.back))
 					for i in index.slice(t, t + 3):
+						if not worn.is_empty():
+							color = Color(color.r, worn[i].g, worn[i].b)
 						tools[low].set_color(color)
 						var vertex := at[i]
 						var normal: Vector3 = arrays[Mesh.ARRAY_NORMAL][i]

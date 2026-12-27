@@ -4,6 +4,7 @@ extends RefCounted
 ## chaque vue donne l'heure à ses matières, l'image ne dépend que d'elle.
 
 const Decor := preload("res://src/view/decor.gd")
+const Icons := preload("res://src/ui/icons.gd")
 const Looks := preload("res://src/powers/power_looks.gd")
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
 
@@ -18,6 +19,10 @@ const SHADERS := {
 	"halo": preload("res://shaders/power_halo.gdshader"),
 	"blast": preload("res://shaders/power_blast.gdshader"),
 	"ground": preload("res://shaders/power_ground.gdshader"),
+	"stone": preload("res://shaders/power_stone.gdshader"),
+	"mist": preload("res://shaders/power_mist.gdshader"),
+	"aurora": preload("res://shaders/power_aurora.gdshader"),
+	"emblem": preload("res://shaders/power_emblem.gdshader"),
 }
 ## Façons de bouger d'une nuée (power_swarm.gdshaderinc).
 enum Way {RISE, GATHER, BURST, TRAIL, STREAM}
@@ -31,6 +36,11 @@ const RIBBON_ROWS := 18
 const FEATHERS := [[0.50, 64.0], [0.45, 44.0], [0.36, 24.0], [0.25, 4.0]]
 const FEATHER_WIDE := 0.17
 const FEATHER_ROWS := 6
+## Voile d'aurore : [début (tours), étendue (tours), rayon (m), bas (m), haut (m)] par rideau.
+const CURTAINS := [[0.02, 0.40, 2.6, 0.5, 22.0], [0.36, 0.36, 3.6, 0.9, 17.0], [0.70, 0.42, 2.0, 0.3, 27.0]]
+const CURTAIN_CELLS := Vector2i(14, 9)
+## Relief d'un emblème : demi-épaisseur de la première facette, puis ce qu'avance chacune.
+const EMBLEM_DEEP := Vector2(0.16, 0.02)
 
 static var _cache := {}
 
@@ -210,6 +220,73 @@ static func wing() -> ArrayMesh:
 		first += (FEATHER_ROWS + 1) * 2
 	_cache.wing = st.commit()
 	return _cache.wing
+
+
+## Le voile d'aurore d'un autel (power_aurora.gdshader) : des rideaux debout, en arc.
+static func curtains() -> ArrayMesh:
+	if _cache.has("curtains"):
+		return _cache.curtains
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cells := CURTAIN_CELLS
+	for n in CURTAINS.size():
+		var one: Array = CURTAINS[n]
+		for row in cells.y + 1:
+			var up := pow(float(row) / cells.y, 1.6) # plus serré en bas, où il bouge le moins
+			for k in cells.x + 1:
+				var along := float(k) / cells.x
+				var way := Vector2.from_angle(TAU * (float(one[0]) + float(one[1]) * along)) * float(one[2])
+				st.set_color(Color(float(n) / CURTAINS.size(), 0, 0))
+				st.set_uv(Vector2(along, up))
+				st.add_vertex(Vector3(way.x, lerpf(one[3], one[4], up), way.y))
+				if row < cells.y and k < cells.x:
+					var a := n * (cells.x + 1) * (cells.y + 1) + row * (cells.x + 1) + k
+					for i: int in [a, a + 1, a + cells.x + 1, a + 1, a + cells.x + 2, a + cells.x + 1]:
+						st.add_index(i)
+	_cache.curtains = st.commit()
+	return _cache.curtains
+
+
+## L'icône d'un pouvoir en relief, de -1 à 1 : chaque facette un peu plus en avant que la
+## précédente, pareille devant et derrière.
+static func emblem(key: String) -> ArrayMesh:
+	var name := "emblem/" + key
+	if _cache.has(name):
+		return _cache[name]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shapes: Array = Icons.SHAPES[key]
+	for n in shapes.size():
+		var tone: float = shapes[n][0]
+		var flat: Array = shapes[n][1]
+		var points := PackedVector2Array()
+		for k in range(0, flat.size(), 2):
+			points.append(Vector2(flat[k], -flat[k + 1]))
+		var deep := EMBLEM_DEEP.x + EMBLEM_DEEP.y * n
+		var index := Geometry2D.triangulate_polygon(points)
+		for face: float in [1.0, -1.0]:
+			st.set_normal(Vector3(0, 0, face))
+			st.set_color(Color(tone / 1.6, 0, 0))
+			for k in range(0, index.size(), 3):
+				var corners := [points[index[k]], points[index[k + 1]], points[index[k + 2]]]
+				if ((corners[1] - corners[0]).cross(corners[2] - corners[0]) > 0.0) == (face > 0.0):
+					corners.reverse() # la face se voit de son côté
+				for p: Vector2 in corners:
+					st.set_uv(p)
+					st.add_vertex(Vector3(p.x, p.y, deep * face))
+		var turn := 1.0 if Geometry2D.is_polygon_clockwise(points) else -1.0
+		for k in points.size():
+			var a := points[k]
+			var b := points[(k + 1) % points.size()]
+			var out := Vector2(b.y - a.y, a.x - b.x).normalized() * -turn
+			st.set_normal(Vector3(out.x, out.y, 0))
+			st.set_color(Color(tone / 1.6, 1, 0))
+			var ring := [Vector3(a.x, a.y, deep), Vector3(b.x, b.y, deep), Vector3(b.x, b.y, -deep), Vector3(a.x, a.y, -deep)]
+			for i: int in ([0, 1, 2, 0, 2, 3] if turn > 0.0 else [0, 2, 1, 0, 3, 2]):
+				st.set_uv(Vector2(ring[i].x, ring[i].y))
+				st.add_vertex(ring[i])
+	_cache[name] = st.commit()
+	return _cache[name]
 
 
 ## Un carré de 2 × half mètres qui épouse le sol autour de « centre » (repère : ce point).

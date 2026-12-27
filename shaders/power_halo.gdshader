@@ -6,6 +6,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, fog_d
 
 uniform float rays = 0.0;
 uniform float hard = 2.2;  // plus grand : lueur plus serrée
+uniform float white = 1.0; // part du cœur clair ; 0 : tout à la teinte
 uniform float pull = 0.35; // avancé vers la caméra d'autant de son rayon : rien ne le coupe
 
 void vertex() {
@@ -25,6 +26,6 @@ void fragment() {
 	float beam = cloud(vec2(turn * 1.0 + clock * 0.013, 0.31)) * cloud(vec2(turn * 2.0 - clock * 0.021, 0.77));
 	glow += rays * smoothstep(0.16, 0.42, beam) * d * d * 0.8;
 	float cover = clamp(glow, 0.0, 1.0) * power;
-	ALBEDO = mix(tint, core, smoothstep(0.45, 1.0, d)) * mix(1.0, 1.5, glow) * cover;
+	ALBEDO = mix(tint, core, smoothstep(0.45, 1.0, d) * white) * mix(1.0, 1.5, glow) * cover;
 	ALPHA = cover * 0.45;
 }
