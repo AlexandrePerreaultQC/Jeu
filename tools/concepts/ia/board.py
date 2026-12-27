@@ -3,8 +3,8 @@ une planche par modèle d'IA (face, gros plan, dos).
 
 python board.py <dossier des photos> <numéro du PNJ> <nom du PNJ> <dossier de sortie>
 
-Le dossier des photos contient actuel_<vue>.png, <modele>-<k>_<vue>.png (vues face, pres, dos)
-et <modele>.json : {"choices": [{"k": 1, "title": "...", "pitch": "..."}]}.
+Le dossier des photos contient actuel_<vue>.png, <modele>-<k>_<vue>.png (vues face, pres, dos,
+et nuit s'il y en a une : portraits.gd --feux) et <modele>.json : {"choices": [{"k": 1, "title": "...", "pitch": "..."}]}.
 """
 import json
 import os
@@ -16,6 +16,7 @@ FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf'
 MODELS = (('opus', 'Opus', (196, 106, 62)), ('sonnet', 'Sonnet', (86, 128, 178)), ('fable', 'Fable', (112, 150, 96)))
 INK, PAPER = (236, 232, 222), (24, 26, 30)
 CELL = (600, 667)
+VIEWS = ('face', 'pres', 'dos', 'nuit')
 
 
 def font(size, bold=True):
@@ -64,18 +65,21 @@ def main(source, number, name, dest):
     board.save(os.path.join(dest, '%s-ensemble.jpg' % number), quality=90)
     for i, (key, model, color) in present:
         items = sorted(choices(source, key).items())
-        sheet = Image.new('RGB', (w * 3, head + (h + 64) * len(items)), PAPER)
+        photo = lambda k, view: os.path.join(source, '%s-%d_%s.png' % (key, k, view))
+        views = [v for v in VIEWS if all(os.path.exists(photo(k, v)) for k, _ in items)]
+        wide = w * len(views)
+        sheet = Image.new('RGB', (wide, head + (h + 64) * len(items)), PAPER)
         draw = ImageDraw.Draw(sheet)
-        title = '%s. %s : propositions de %s' % (number, name, model)
-        draw.text((w * 3 // 2, head // 2), title, font=fitted(draw, title, w * 3 - 60, 52), fill=INK, anchor='mm')
+        title = '%s. %s : propositions %s%s' % (number, name, "d'" if model[0] in 'AEIOUY' else 'de ', model)
+        draw.text((wide // 2, head // 2), title, font=fitted(draw, title, wide - 60, 52), fill=INK, anchor='mm')
         for row, (k, c) in enumerate(items):
             n = '%s.%d' % (number, i * 3 + k)
             top = head + (h + 64) * row
             text = '%s  %s. %s' % (n, c['title'], c.get('pitch', ''))
-            draw.rectangle((0, top, w * 3, top + 64), fill=(38, 41, 47))
-            draw.text((20, top + 32), text, font=fitted(draw, text, w * 3 - 40, 30, False), fill=INK, anchor='lm')
-            for x, view in enumerate(('face', 'pres', 'dos')):
-                cell(sheet, os.path.join(source, '%s-%d_%s.png' % (key, k, view)), (w * x, top + 64), n, c['title'], color)
+            draw.rectangle((0, top, wide, top + 64), fill=(38, 41, 47))
+            draw.text((20, top + 32), text, font=fitted(draw, text, wide - 40, 30, False), fill=INK, anchor='lm')
+            for x, view in enumerate(views):
+                cell(sheet, photo(k, view), (w * x, top + 64), n, c['title'], color)
         sheet.save(os.path.join(dest, '%s-%s.jpg' % (number, key)), quality=90)
     print(sorted(os.listdir(dest)))
 
