@@ -593,7 +593,7 @@ static func _add_head(mb: MeshBuilder, tunic: Color, level: int, trim := tunic, 
 	var bald := false
 	var hooded := true
 	if not person.is_empty():
-		skin = Cosmetics.SKINS[person.skin].color
+		skin = Cosmetics.skin_color(person)
 		hair = Cosmetics.HAIR_COLORS[person.hair_color].color
 		bald = person.hair == "rase"
 		hooded = person.head == "chaperon"
@@ -629,7 +629,7 @@ static func _add_leg(mb: MeshBuilder, xf: Transform3D) -> void:
 ## Silhouette du lointain, au-delà de DETAIL.
 static func _far_mesh(tunic: Color, level: int, trim: Color, pattern: String, boot := 0,
 		person := {}) -> ArrayMesh:
-	var head := "" if person.is_empty() else "%s%s%s%s" % [person.skin, person.hair_color,
+	var head := "" if person.is_empty() else "%s%s%s%s%s" % [person.people, person.skin, person.hair_color,
 			person.hair == "rase", person.head]
 	var key := "f%s%d%s%s%d%s" % [tunic.to_html(), level, trim.to_html(), pattern, boot, head]
 	if _cache.has(key):

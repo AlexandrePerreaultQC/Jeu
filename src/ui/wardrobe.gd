@@ -19,7 +19,7 @@ const RANDOM_TEXT := "Au hasard"
 ## Vues de l'aperçu : [position de la caméra, inclinaison, plateau montré (0 : personnage)].
 const VIEWS := {"tout": [Vector3(0, 1.35, 5.0), -0.07, 0], "face": [Vector3(0, 1.62, 2.3), -0.03, 0],
 		"cheval": [Vector3(0, 1.75, 7.0), -0.11, 1]}
-const FACE_SLOTS: Array[String] = ["skin", "head", "hair", "hair_color", "beard"]
+const FACE_SLOTS: Array[String] = ["people", "skin", "head", "hair", "hair_color", "beard"]
 const GLIDE := 8.0 ## vitesse du passage d'une vue à l'autre
 const TURN := 0.6 ## radians par seconde
 
@@ -50,6 +50,7 @@ class Escutcheon extends Control:
 
 
 var look := Cosmetics.default_look()
+var owned: Array = [] ## noms « unlock » possédés (cosmetics.gd) ; rien ne les donne encore
 
 var _names := {} ## clé du choix -> Label
 var _badge: Escutcheon
@@ -131,6 +132,7 @@ func _build_choice(parent: Control, slot: Dictionary) -> void:
 	var box := VBoxContainer.new()
 	parent.add_child(box)
 	box.add_theme_constant_override("separation", 0)
+	box.visible = Cosmetics.offered(slot.table, owned).size() > 1 # rien à choisir : pas de ligne
 	_label(box, 16, FADED).text = slot.title
 	var line := HBoxContainer.new()
 	box.add_child(line)
@@ -180,7 +182,7 @@ func _build_preview(parent: Control) -> void:
 
 
 func open(current: Dictionary) -> void:
-	look = Cosmetics.clean(current)
+	look = Cosmetics.allowed(current, owned)
 	visible = true
 	_view = "tout"
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -207,7 +209,7 @@ func close() -> void:
 func cycle(key: String, step: int) -> void:
 	for slot in Cosmetics.SLOTS:
 		if slot.key == key:
-			var keys: Array = (slot.table as Dictionary).keys()
+			var keys := Cosmetics.offered(slot.table, owned)
 			look[key] = keys[posmod(keys.find(look[key]) + step, keys.size())]
 	_view = "face" if key in FACE_SLOTS else ("cheval" if key == "horse" else "tout")
 	_show_look()

@@ -305,12 +305,13 @@ func wear(armor: int, boots: int) -> void:
 ## Remplace la tête et les formes selon l'apparence ; les couleurs sont posées par dress().
 func _wear_person(helmet: bool) -> void:
 	var female: bool = _person.body == "femme"
-	var suffix := "_f" if female else ""
+	var folk: Dictionary = Cosmetics.PEOPLES[_person.people]
+	var suffix: String = "_f" if female else folk.get("torso", "")
 	torso.mesh = Body.piece((_kit.torso_armored if _armor > 0 else _kit.torso) + suffix)
-	skirt.mesh = Body.piece(_kit.hips + suffix)
+	skirt.mesh = Body.piece(_kit.hips + ("_f" if female else ""))
 	for node in _arm_meshes:
-		node.scale = SLIM if female else Vector3.ONE
-	_put(head, "visage_f" if female else "tete")
+		node.scale = folk.get("arms", Vector3.ONE) * (SLIM if female else Vector3.ONE)
+	_put(head, folk.heads[_person.body])
 	var style: Dictionary = Cosmetics.HAIRSTYLES[_person.hair]
 	var hooded: bool = not helmet and _person.head == "chaperon"
 	var bare := not helmet and not hooded
