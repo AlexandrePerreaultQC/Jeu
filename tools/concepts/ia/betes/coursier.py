@@ -207,10 +207,10 @@ def jarl(b, q, dressed, hd, p, cut):
     for n in ('avant_bas', 'arriere_bas'):                                                         # bracelets d'or au-dessus des boulets
         bag, f = L.Kitbag(), dressed[n][0]
         o = b.joint(n[:-3] + 'pied')
-        for h in (.215, .238):
+        for h in (.212, .238):
             c = np.array([o[0], h, f.cast((o[0], h, o[2] - .3), (0, 0, 1), .6)[2] * .5 + f.cast((o[0], h, o[2] + .3), (0, 0, -1), .6)[2] * .5])
-            P, out = R.tour([f], c, (0, 1, 0), (0, 0, -1), 14, .003, .2, 2)
-            K.closed_tube(bag, 'metal_or', P, .0060, 5, up=(0, 1, 0))
+            P, _ = R.tour([f], c, (0, 1, 0), (0, 0, -1), 14, .001, .2, 2)
+            H.courroie(bag, 'metal_or', f, P, .016, .0050, .0015, 14, True, 1)
         b.bag(n, bag, angle=50)
     C.fanons(b, q, dressed, 'criniere', .075, .140, 14, .018)
 

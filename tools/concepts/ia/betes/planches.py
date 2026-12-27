@@ -14,6 +14,7 @@ FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf'
 INK, SOFT, PAPER, BAND, BADGE = (236, 232, 222), (176, 174, 166), (24, 26, 30), (38, 41, 47), (196, 106, 62)
 HIGH, HEAD, LINE, GAP = 600, 240, 84, 6
 VIEWS = (('face', None), ('tete', 'gros plan'), ('dos', 'dos'), ('course', 'en pleine course'), ('nuit', 'dans le noir'), ('attaque', "à l'attaque"))
+MOUNTS = range(35, 39)  # les montures ne mordent pas : la même pose montre la tête qui se baisse
 KEEP = 5  # images par rangée : la dernière est « dans le noir » pour ce qui luit, sinon l'attaque
 
 
@@ -45,6 +46,8 @@ def main(photos, current, number, out):
     rows = []
     for key in sorted(k for k in CHOIX if k.startswith('%d.' % number)):
         shots = [(shot(os.path.join(photos, '%s_%s.png' % (key, v))), text) for v, text in VIEWS if os.path.exists(os.path.join(photos, '%s_%s.png' % (key, v)))]
+        if number in MOUNTS:
+            shots = [(im, 'la tête baissée' if text == VIEWS[-1][1] else text) for im, text in shots]
         if shots:
             rows.append((key, shots[:KEEP]))
     wide = max(sum(im.width for im, _ in shots) + GAP * (len(shots) - 1) for _, shots in rows)

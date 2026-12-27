@@ -66,16 +66,56 @@ def encolure(b, q, p, less=0.0, rows=None):
 
 
 UP_NECK = (0, .55, .83)
-SOUCHE = (.006, .018, .038)                                              # la souche plonge peu à peu sous la peau de l'encolure
+PLONGEE, BOULE, CREUX = .15, .020, .015                                  # au delà de la coupe, la peau plonge sous l'autre pièce ; la boule dépasse un peu l'encolure ; le creux de la gorge reste au tronc
+
+
+def coupe(b, q, p):
+    """Où l'encolure se coupe, à la hauteur du pivot : centre, axe, dessus, demi-largeur, hauteurs."""
+    P, *R = encolure(b, q, p)
+    C_, (W, U, D) = L.spline(P, 96), [L.spread(v, 96) for v in R]
+    k = int(np.argmin(np.linalg.norm(C_ - b.neck, axis=1)))
+    ax = L.unit(C_[k + 1] - C_[k - 1])
+    up = np.array(UP_NECK, float)
+    return C_[k], ax, L.unit(up - ax * (up @ ax)), W[k], U[k], D[k]
+
+
+def rotule(b, q, p, trunk, head):
+    """Le corps et l'encolure, sculptés d'un bloc, sont coupés au pivot : au repos la peau est la même des
+    deux côtés, sans marche. Sous la peau, chaque pièce finit en boule autour du pivot : la tête se baisse
+    ou se tourne sans que rien ne dépasse."""
+    o, ax, up, w, u, d = coupe(b, q, p)
+    full, neck = trunk.copy(), trunk.copy()
+    neck.d[:] = 1.0
+    neck.loft(*encolure(b, q, p), .0001, 48, up=UP_NECK)
+
+    def cut(field, h, own, front):
+        """La pièce garde la peau h de son côté, et sa boule de l'autre côté ; own : distance à l'encolure."""
+        X, Y, Z = np.meshgrid(*field.ax, indexing='ij', sparse=True)
+        c = (Y - o[1]) * ax[1] + (Z - o[2]) * ax[2]
+        a = (Y - o[1]) * up[1] + (Z - o[2]) * up[2]
+        side, top, deep = w + BOULE, np.where(a > 0, u, d) + BOULE, w * 1.05
+        r = np.sqrt((X / side) ** 2 + (a / top) ** 2 + (c / deep) ** 2)
+        ball = r * (r - 1) / (np.sqrt((X / side ** 2) ** 2 + (a / top ** 2) ** 2 + (c / deep ** 2) ** 2) + 1e-6)
+        head_side = np.minimum(c, (CREUX - own) * 2)                              # > 0 : la peau appartient à la tête
+        out = head_side if front else -head_side
+        return np.where(out > 0, np.maximum(h + PLONGEE * out, np.where((c > 0) == front, ball, -1)), h).astype(F)
+
+    X, Y, Z = np.meshgrid(*head.ax, indexing='ij')
+    lo, hi = (np.array([v[i] for v in full.ax]) for i in (0, -1))
+    P = np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1).astype(F)
+    inside = np.all((P > lo + .01) & (P < hi - .01), 1) & ((P - o) @ ax < .26)
+    h, own = np.full(len(P), 1.0, F), np.full(len(P), 1.0, F)
+    h[inside], own[inside] = full.value(P[inside]), neck.value(P[inside])
+    trunk.d[:] = cut(trunk, full.d, neck.d, True)
+    head.d[:] = np.minimum(head.d, cut(head, h.reshape(head.d.shape), own.reshape(head.d.shape), False))
 
 
 def tronc(b, q, p):
-    N_, _, U_, D_ = encolure(b, q, p, SOUCHE, (0, 3))                               # la boîte garde toute la souche de l'encolure
-    f = vol((-.42 * q.X, .42 * q.X), (q.lo - .22, max(b.hi + .30, N_[2][1] + U_[2] + .10)), (min(-1.02 * q.Z, N_[2][2] - max(D_[2], U_[2]) - .10), 1.06 * q.Z), .0074)
+    f = vol((-.42 * q.X, .42 * q.X), (q.lo - .22, b.hi + .34), (min(-1.02 * q.Z, b.neck[2] - .38), 1.06 * q.Z), .0074)
     k, c, w = p.get('bulk', 1.0), p.get('chest', 1.0), p.get('withers', 1.0)
     rows = np.array(BARREL)
     f.loft(q.pts([(0, y, z) for z, y, *_ in rows]), rows[:, 2] * q.X * k, rows[:, 3] * q.Y, rows[:, 4] * q.Y * c, .03, 56)
-    f.loft(*encolure(b, q, p, SOUCHE, (0, 3)), .09, 48, up=UP_NECK)                                 # souche de l'encolure
+    f.loft(*encolure(b, q, p), .09, 48, up=UP_NECK)                                              # encolure, coupée ensuite (rotule)
     m = lambda at, r, k_=.05, rot=None, both=True: f.ell(q(*at), q.r(*r), k_, rot, both=both)
     m((0, 1.418, -.460), (.056, .108 * w, .230), .07, None, False)                              # garrot
     m((.150, 1.190, -.560), (.090 * k, .260, .140), .06, (.30, 0, .10))                          # épaule
@@ -118,7 +158,8 @@ def tete(b, q, p):
     o = b.neck
     f = vol((-.30 * q.X, .30 * q.X), (o[1] - .46 * q.Y, q.poll[1] + .36), (q.poll[2] - .62 * s, o[2] + .42 * q.Z), .0062)
     hd = At.Tete(f, q.poll + np.array([0, -.010, .015]), DROP + p.get('pitch', 0.0), s)
-    f.loft(*encolure(b, q, p), .04, 48, up=UP_NECK)
+    P, *R = encolure(b, q, p)
+    f.loft(L.spline(P, 48)[18:], *(L.spread(v, 48)[18:] for v in R), .04, 30, up=UP_NECK)
     hd.loft([(0, .006, -.030), (0, .000, .070), (0, -.010, .180), (0, -.004, .300), (0, .000, .410), (0, -.004, .500), (0, -.012, .560), (0, -.018, .594)],
             [.052, .0800, .0880, .0650, .0500, .0490, .0510, .0360], [.060, .0860, .0930, .0720, .0570, .0480, .0420, .0230], [.080, .1150, .1280, .0980, .0720, .0620, .0520, .0300], .018, 52)
     hd.ell((.0520, -.0700, .1500), (.0340, .0800, .0880), .025, both=True)                                       # ganaches
@@ -143,11 +184,15 @@ def tete(b, q, p):
     for side in (1, -1):                                                                                         # le pied de l'oreille ; le cornet est un maillage à part
         foot, P, _ = oreille(side, p)
         hd.path([foot * 1.0, foot * .75 + P[1] * .25], [.0230, .0190], .014)
-    P, W, _, D = encolure(b, q, p)
-    side = lambda i, share, drop: P[i] + np.array([W[i] * share, 0, 0]) - np.array(UP_NECK) * D[i] * drop
-    f.stroke([side(1, .95, .45), side(2, .95, .50), side(3, .95, .50), side(4, .92, .45)], .034, .010, 0, .6, 24, both=True)    # gouttière de la jugulaire
     tetes.orbite(hd, EYE, EYE_R, GAZE, 1.14, p.get('open', .82), p.get('slant', -.04), .0052, .020, brow=p.get('brow', .45))
     return f, hd, lips, low
+
+
+def gouttiere(b, q, p, field):
+    """Gouttière de la jugulaire, de la gorge à l'épaule."""
+    P, W, _, D = encolure(b, q, p)
+    side = lambda i, share, drop: P[i] + np.array([W[i] * share, 0, 0]) - np.array(UP_NECK) * D[i] * drop
+    field.stroke([side(1, .95, .45), side(2, .95, .50), side(3, .95, .50), side(4, .92, .45)], .034, .010, 0, .6, 24, both=True)
 
 
 def jambe(b, q, front, p):
@@ -173,8 +218,8 @@ def jambe(b, q, front, p):
         low.loft([D(0, .003), D(.09, .007), D(.24, .012), D(.44, .015), D(.57, .017), D(.655, .020), D(.745, .008), D(.83, -.010)], g(.0470, .0425, .0320, .0290, .0325, .0385, .0320, .0400),
                  g(.0480, .0440, .0325, .0290, .0320, .0360, .0330, .0390), g(.0470, .0430, .0330, .0310, .0360, .0440, .0350, .0380), .012, 50, up=fwd)
         low.ell(D(0, .003), g(.0470, .0480, .0480), .006)
-        low.ell(D(.04, .050), g(.0170, .0250, .0160), .018)                                                         # os pisiforme, derrière le genou
-        back, bone = .018, ((.12, .054), (.34, .051), (.58, .058))
+        low.ell(D(.05, .042), g(.0150, .0300, .0170), .030)                                                         # os pisiforme, derrière le genou
+        back, bone = .018, ((.07, .040), (.16, .049), (.36, .051), (.58, .058))
     else:
         up.loft([U(-.40), U(-.16), U(.10), U(.34, .006), U(.60, .010), U(.84, .004), U(1.0, -.010), U(1.08, -.014)], g(.070, .088 * m, .088 * m, .074 * m, .052, .0390, .0415, .0360), g(.130, .165 * m, .160 * m, .115 * m, .070, .0480, .0450, .0400), g(.165, .232 * m, .196 * m, .134 * m, .078, .0510, .0540, .0460), .03, 46, up=fwd)
         up.path([U(.42, .092), U(.66, .080), U(.90, .056)], g(.0240, .0170, .0190), .026)                              # corde du jarret
@@ -184,9 +229,9 @@ def jambe(b, q, front, p):
                  g(.0430, .0480, .0430, .0340, .0300, .0330, .0370, .0330, .0390), g(.0500, .0540, .0470, .0360, .0330, .0375, .0450, .0350, .0380), .012, 50, up=fwd)
         low.ell(D(-.035, .046), g(.0230, .0420, .0240), .018)                                                        # pointe du jarret
         back, bone = .0, ((.12, .034), (.36, .048), (.60, .068))
-    low.path([D(s, dz) for s, dz in bone], g(.0140, .0115, .0150), .010)                                               # tendon
+    low.path([D(s, dz) for s, dz in bone], g(*((.0110, .0140, .0115, .0150) if front else (.0140, .0115, .0150))), .012)       # tendon
     for sx in (1, -1):
-        low.stroke([D(bone[0][0] + .02, bone[0][1] - .014, sx * .036), D(bone[1][0], bone[1][1] - .014, sx * .031), D(bone[2][0], bone[2][1] - .014, sx * .034)], .012 * t, .0045 * t, 0, .5, 16)
+        low.stroke([D(bone[-3][0] + .02, bone[-3][1] - .014, sx * .036), D(bone[-2][0], bone[-2][1] - .014, sx * .031), D(bone[-1][0], bone[-1][1] - .014, sx * .034)], .012 * t, .0045 * t, 0, .5, 16)
     k = p.get('hoof', 1.0) * t
     high = .086 * k
     dz = (-.024 if front else .010) * w
@@ -553,7 +598,7 @@ def toupet(b, hd, bag, mat, field, long=.15, count=14, seed=3, wide=.017, kinds=
         room = np.interp(H[:, 2], [.05, .16, .30], [.060, .037, .030])            # entre les deux yeux
         H[:, 0] = np.clip(H[:, 0], -room, room)
         return hd.pts(H)
-    pendre(bag, mat, field, P, ln, wide, nor, .006, 5, .16, .75, seed, False, .28, .85, kinds, guide=guide)
+    pendre(bag, mat, field, P, ln, wide, nor, .003, 6, .16, .75, seed, False, .28, .85, kinds, guide=guide)
 
 
 # --- Assemblage --------------------------------------------------------------------------------------
@@ -605,7 +650,10 @@ def cheval(kind, folder, p):
         fields[n], fields[n + '_bas'], fields[n + '_pied'] = jambe(b, q, front, p)
     if 'shape' in p:
         p['shape'](b, q, fields, hd, p)
-    At.attacher(b, fields, .060, .085, (.004, .032), (.022, .065))
+    rotule(b, q, p, fields['corps'], fields['tete'])
+    for n in ('corps', 'tete'):
+        gouttiere(b, q, p, fields[n])
+    At.attacher(b, fields, .060, None, (.004, .032), (.022, .065))
     guide, coat = sens(b, q, hd, p), robe(b, q, hd, p)
     import sabots
     skin = tetes.peau(fields['tete'], hd, eyes=[(EYE[0] * k, EYE[1], EYE[2]) for k in (1, -1)], eye_r=EYE_R, lips=lips, lid=1.24, low=low, mouth=(.60, .050) if low.jaw else None,

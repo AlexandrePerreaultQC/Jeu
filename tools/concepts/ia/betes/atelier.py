@@ -229,11 +229,12 @@ def autre_cote(limb, side=-1):
 
 
 def attacher(b, fields, k=0.05, neck=0.06, sink=(0.004, 0.030), end=(0.022, 0.060)):
-    """Congés du tronc vers les quatre membres et le cou."""
+    """Congés du tronc vers les quatre membres et le cou (neck None : le cou est déjà fondu)."""
     for limb in ('avant', 'arriere'):
         for side in (1, -1):
             raccord(fields['corps'], autre_cote(fields[limb], side), k, sink, end)
-    raccord(fields['corps'], fields['tete'], neck, sink, end)
+    if neck is not None:
+        raccord(fields['corps'], fields['tete'], neck, sink, end)
 
 
 def yeux(b, hd, eye, r, gaze, recipe, mat='lueur_oeil', weight=2.6, blind=None):
