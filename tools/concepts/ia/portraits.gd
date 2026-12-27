@@ -7,7 +7,8 @@ extends SceneTree
 ## plus, « nuit », où ces lumières l'éclairent (même repère ; couleur en hexadécimal).
 ## Pour les grandes bêtes : --format=1500x1000 (taille des images, sauf le gros plan), --cadre=0.75
 ## (recul de la caméra), --gueule=0.4 (gueule ouverte), --vol=1 (vue de plus, « vol »), --vues=face,pres (seulement
-## celles-ci) et --details=nom:x,y,z:rayon:cap;… (gros plans de plus ; cap en degrés, 0 : de face).
+## celles-ci), --lune=2 et --ciel=2 (clarté de la nuit), --appoint=30,35,9fb6e0,0.5 (la nuit, douce lumière de
+## face sans ombre : cap et hauteur en degrés, couleur, force ; au plus huit --feux par ailleurs) et --details=nom:x,y,z:rayon:cap;… (gros plans de plus ; cap en degrés, 0 : de face).
 
 const PORTRAIT := Vector2i(900, 1000)
 const FOV := 26.0
@@ -123,9 +124,7 @@ func _run() -> void:
 
 ## Laisse le personnage prendre sa pose, puis le photographie.
 func _shoot(vp: SubViewport, actor: Node3D, info: Dictionary, path: String, frames := 5) -> void:
-	RenderingServer.render_loop_enabled = false # sans carte graphique : seules les dernières images comptent
-	await _settle(actor, info, 40)
-	RenderingServer.render_loop_enabled = true
+	await _unseen(actor, info, 40)
 	await _settle(actor, info, frames)
 	await RenderingServer.frame_post_draw
 	vp.get_texture().get_image().save_png(path)
@@ -138,7 +137,7 @@ func _aloft(vp: SubViewport, cam: Camera3D, actor: Node3D, info: Dictionary, bac
 	info.pos = Vector3(0, ALOFT.height, 0)
 	actor.rotation.y = info.heading
 	_beat = ALOFT.beat
-	await _settle(actor, info, 60)
+	await _unseen(actor, info, 60)
 	var box := _box(actor)
 	var tan_v := tan(deg_to_rad(FOV) / 2.0)
 	var dist := float(ALOFT.back) * (maxf(box.size.y / 2.0 / tan_v, box.size.x / 2.0 / (tan_v * vp.size.x / vp.size.y)) * 1.16 + box.size.z / 2.0) * back
@@ -149,7 +148,7 @@ func _aloft(vp: SubViewport, cam: Camera3D, actor: Node3D, info: Dictionary, bac
 	_beat = -10.0
 	info.aloft = false
 	info.pos = Vector3.ZERO
-	await _settle(actor, info, 60)
+	await _unseen(actor, info, 60)
 
 
 ## La même créature, la nuit, éclairée par ses propres feux et par la lune dans le dos.
@@ -161,11 +160,12 @@ func _night(vp: SubViewport, actor: Node3D, info: Dictionary, args: Dictionary, 
 	sun.rotation_degrees = Vector3(-34, 38, 0)
 	sun.light_color = Color(0.52, 0.66, 1.0)
 	sun.light_energy = float(args.get("lune", "1.25"))
-	env.background_color = Color(0.028, 0.040, 0.066)
+	var sky := float(args.get("ciel", "1.0"))
+	env.background_color = Color(0.028, 0.040, 0.066) * sky
 	env.ambient_light_color = Color(0.36, 0.46, 0.72)
 	env.ambient_light_energy = 0.16
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.045, 0.064, 0.100)
+	env.fog_light_color = Color(0.045, 0.064, 0.100) * sky
 	env.fog_density = 0.030
 	env.glow_enabled = true
 	env.glow_intensity = 0.9
@@ -190,7 +190,15 @@ func _night(vp: SubViewport, actor: Node3D, info: Dictionary, args: Dictionary, 
 		light.omni_attenuation = 1.3
 		light.shadow_enabled = p.size() > 6
 		actor.add_child(light)
-	await _settle(actor, info, 6)
+	if args.has("appoint"):
+		var a: PackedStringArray = args.appoint.split(",")
+		var fill := DirectionalLight3D.new()
+		fill.rotation_degrees = Vector3(-float(a[1]), 180.0 + float(a[0]), 0)
+		fill.light_color = Color(a[2])
+		fill.light_energy = float(a[3])
+		fill.light_specular = 0.3
+		vp.add_child(fill)
+	await _unseen(actor, info, 6)
 	var box := _box(actor)
 	var tan_v := tan(deg_to_rad(FOV) / 2.0)
 	var dist := (maxf(box.size.y / 2.0 / tan_v, maxf(box.size.x, box.size.z * 0.6) / 2.0 / (tan_v * vp.size.x / vp.size.y)) * 1.10 + box.size.z / 2.0) * float(args.get("cadre", "1.0"))
@@ -198,6 +206,13 @@ func _night(vp: SubViewport, actor: Node3D, info: Dictionary, args: Dictionary, 
 	cam.look_at_from_position(target + Vector3(0, -box.size.y * 0.24, -dist), target)
 	await _shoot(vp, actor, info, "%s_nuit.png" % out, 8)
 	print("image nuit")
+
+
+## Laisse passer des images sans les dessiner : sans carte graphique, seules les dernières comptent.
+func _unseen(actor: Node3D, info: Dictionary, frames: int) -> void:
+	RenderingServer.render_loop_enabled = false
+	await _settle(actor, info, frames)
+	RenderingServer.render_loop_enabled = true
 
 
 func _settle(actor: Node3D, info: Dictionary, frames: int) -> void:

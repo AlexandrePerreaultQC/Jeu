@@ -177,10 +177,15 @@ def scaly(t, hide, pal=SLATE, seed=0, worn=0.6, relief=0.13, soft=None, folds=1.
     if soft is not None:
         k = k * (1 - np.clip(soft, 0, 1))
     c = L.mix(pal['dark'], pal['mid'], np.clip(0.46 + 0.62 * n + k * (0.70 * (tone - 0.5) + 0.32 * (q - 0.5)) + 0.18 * g, 0, 1))
-    c = L.mix(c, pal['back'], L.step(1.25, 0.45, turn + 0.4 * n) * 0.72)
+    c = L.mix(c, pal['back'], L.step(1.25, 0.45, turn + 0.4 * n) * 0.72) * (1 - 0.12 * pole)[:, None]
     c = c * (1 - 0.62 * k * L.step(0.12, 0.0, d) * L.step(0.10, 0.4, q))[:, None]                   # joint
     c = c * (1 - 0.55 * k * (1 - light))[:, None]
     c = c * (1 - 0.34 * k * L.step(0.32, 0.0, q))[:, None]
+    if (pole > 0.02).any():                                              # au bout du boudin : petites écailles en tous sens
+        d1, d2, ident = L.pmap(lambda p: L.cells(p, 1.0, seed + 12), (P / np.maximum(size, 1e-5)[:, None] * 0.85).astype(F))
+        small = L.mix(pal['dark'], pal['mid'], np.clip(0.40 + 0.5 * n + 0.6 * (ident - 0.5) + 0.18 * g, 0, 1)) * (1 - 0.60 * L.step(0.16, 0.02, d2 - d1))[:, None]
+        small = L.mix(small, pal['light'], L.step(0.40, 0.10, d1) * 0.20 * worn)
+        c = L.mix(c, small, pole * L.step(1.8, 4.5, grain))
     rim = k * L.step(0.10, 0.17, d) * L.step(0.34, 0.20, d) * L.step(0.45, 0.9, q)                   # bord usé
     c = L.mix(c, pal['light'], np.clip(rim * worn * (0.35 + 0.65 * tone), 0, 1))
     keel = k * L.step(0.14, 0.02, np.abs(x)) * L.step(0.10, 0.45, q)
@@ -203,7 +208,7 @@ def scaly(t, hide, pal=SLATE, seed=0, worn=0.6, relief=0.13, soft=None, folds=1.
     c = L.mix(c, pal['skin'], np.clip(L.step(-6, -60, t.C1) * 0.55 + L.step(0.62, 0.26, t.O) * 0.45, 0, 0.88) * folds)
     c = L.mix(c, pal['light'], L.step(22, 110, t.C1) * 0.34)
     c = L.mix(c, np.asarray((150, 172, 196), F), np.clip(t.U, 0, 1) ** 3 * k * L.step(0.25, 0.55, lift) * 0.16)     # ciel sur les écailles
-    return c, h.astype(F), dict(ang=ang, turn=turn, b=b, noise=n, grain=g, back=is_back, belly=is_belly, tone=tone, q=q, d=d, lift=lift, k=k, size=size)
+    return c, h.astype(F), dict(ang=ang, turn=turn, b=b, noise=n, grain=g, back=is_back, belly=is_belly, tone=tone, q=q, d=d, lift=lift, k=k, size=size, pole=pole)
 
 
 # --- Cornes, griffes, dents : tuiles et pièces -----------------------------------------------------------------------
@@ -480,8 +485,9 @@ def trunk(step, ribs=0.6, bulk=1.0, lean=0.0):
     h.path([(0, 2.10, -1.8), (0, 2.03, -2.3), (0, 2.02, -2.60)], [0.50, 0.44, 0.42], 0.12, 14)
     h.path([(0, 2.56, 1.20), (0, 2.68, 1.75), (0, 2.72, 2.15)], [0.62, 0.52, 0.455], 0.15, 14)
     h.path([(0.28, 1.62, 1.40), (0.62, 2.06, 1.30), (0.84, 2.60, 1.08)], [0.24, 0.33, 0.33], 0.10, 18, both=True)      # pectoraux
-    h.path([(0.82, 2.76, 1.02), (0.58, 3.02, 0.55), (0.38, 3.02, -0.10)], [0.28, 0.21, 0.09], 0.08, 18, both=True)     # épaule
+    h.path([(0.82, 2.74, 1.02), (0.62, 2.88, 0.55), (0.46, 2.76, 0.0), (0.36, 2.52, -0.60)], [0.29, 0.22, 0.17, 0.10], 0.18, 22, both=True)      # épaule, fondue dans le dos
     h.path([(0.62, 2.40, 0.85), (0.60, 2.30, 0.20), (0.42, 2.20, -0.70)], [0.26, 0.18, 0.08], 0.10, 18, both=True)
+    h.ell((0.74, 2.74, 1.02), (0.37, 0.37, 0.46), 0.12, both=True)                                                         # la rotule de l'aile s'y cache
     h.ell((0.50, 2.10, -1.15), (0.34, 0.50, 0.56), 0.08, (0.25, 0, 0), both=True)                                          # hanches
     h.path([(0.42, 2.40, -1.0), (0.34, 2.36, -1.7), (0.20, 2.18, -2.4)], [0.25, 0.22, 0.12], 0.09, 18, both=True)
     h.path([(0, 3.06, 1.70), (0, 3.10, 0.80), (0, 2.90, -0.20), (0, 2.70, -1.10), (0, 2.46, -2.0), (0, 2.38, -2.6)], [0.10, 0.14, 0.13, 0.12, 0.11, 0.09], 0.10, 40)
@@ -514,10 +520,10 @@ def segment(step, length, radii, cords=0.08, nape=0.10, way=1, swell=1.0):
 def arm(step):
     """Bras d'aile droit : épaule, humérus, coude, avant-bras jusqu'au poignet."""
     f, h = block((-0.44, 3.60), (-0.46, 0.62), (-0.86, 0.86), step)
-    h.ell((0, 0, 0), (0.34, 0.31, 0.37), 0.05)
+    h.ell((0.02, 0, 0), (0.29, 0.28, 0.31), 0.05)
     h.path([(0, 0, 0), (0.8, 0.14, -0.14), ELBOW], [0.24, 0.17, 0.15], 0.05, 20)
-    h.path([(0.10, 0.04, 0.12), (0.62, 0.12, 0.10), (1.30, 0.20, -0.18)], [0.16, 0.18, 0.08], 0.06, 18)                      # biceps
-    h.path([(0.10, 0.06, -0.14), (0.70, 0.17, -0.30), (1.42, 0.27, -0.40)], [0.15, 0.15, 0.08], 0.06, 18)                     # triceps
+    h.path([(0.20, 0.03, 0.09), (0.62, 0.12, 0.10), (1.30, 0.20, -0.18)], [0.17, 0.18, 0.08], 0.06, 18)                      # biceps
+    h.path([(0.20, 0.05, -0.11), (0.70, 0.17, -0.30), (1.42, 0.27, -0.40)], [0.16, 0.15, 0.08], 0.06, 18)                     # triceps
     h.ell(ELBOW, (0.19, 0.17, 0.19), 0.05)
     h.path([ELBOW, (2.4, 0.20, 0.05), WRIST], [0.15, 0.125, 0.115], 0.05, 20)
     h.path([(1.62, 0.27, -0.24), (2.10, 0.28, 0.02), (2.85, 0.17, 0.32)], [0.13, 0.135, 0.06], 0.05, 18)
