@@ -14,10 +14,10 @@ const Arms := preload("res://src/ui/hud_arms.gd")
 const Medal := preload("res://src/ui/power_medal.gd")
 const Looks := preload("res://src/powers/power_looks.gd")
 
-# --- Réglages (points et secondes) ---
+# --- Réglages (points, parts de la hauteur de l'écran, secondes) ---
 const HELD_SIDE := 92.0
 const HELD_GAP := 16.0             ## entre le médaillon et les cases d'arme
-const CARD := {"height": 0.68, "side": 76.0, "gap": 18, "margin": Vector2(20, 12)}
+const CARD := {"height": 0.865, "side": 76.0, "gap": 18, "margin": Vector2(20, 12)}
 const CUTS := {"held": 4, "altar": 5} ## arcs de l'anneau : à l'autel, un par pierre levée
 const GIFT := {"height": 0.25, "side": 132.0, "come": 0.4, "stay": 3.2, "leave": 0.6, "from": 0.55}
 const GIFT_VEIL := Vector2(620, 190) ## ombre douce derrière son nom

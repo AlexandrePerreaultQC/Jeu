@@ -5,8 +5,6 @@ extends Node3D
 ## src/powers/power_rules.gd.
 
 const IslandData := preload("res://src/world/island_data.gd")
-const MatchSettings := preload("res://src/game/match_settings.gd")
-const AltarPlan := preload("res://src/world/altar_plan.gd")
 const PowerRules := preload("res://src/powers/power_rules.gd")
 const Looks := preload("res://src/powers/power_looks.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
@@ -47,12 +45,11 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	if not ground.is_valid():
 		ground = data.surface_at
 	add_child(_ghosts)
-	if MatchSettings.value(data.settings, "powers") != 0:
-		for spot in AltarPlan.make(data):
-			var altar := AltarView.new()
-			add_child(altar)
-			altar.setup(spot.power, spot.pos, ground)
-			_altars.append(altar)
+	for spot in AltarView.standing(data):
+		var altar := AltarView.new()
+		add_child(altar)
+		altar.setup(spot.power, spot.pos, ground)
+		_altars.append(altar)
 	client.fighter_dashed.connect(_on_dashed)
 	client.power_used.connect(_on_used)
 	client.power_gained.connect(_on_gained)

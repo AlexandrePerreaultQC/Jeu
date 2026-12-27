@@ -5,6 +5,7 @@ render_mode blend_mix, depth_draw_never, cull_disabled, specular_disabled, diffu
 #include "res://shaders/power_swarm.gdshaderinc"
 
 uniform float glow = 0.0; // sa propre lueur : la brume d'un autel
+uniform vec3 ember : source_color = vec3(0.0); // chaude en naissant : la fumée d'une explosion
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
@@ -12,7 +13,7 @@ void fragment() {
 	float cover = smoothstep(0.15, 0.75, d * 1.25 - (1.0 - cloud(UV * 0.22 + spot)) * 0.75) * shine;
 	NORMAL = normalize(vec3(vec2(-upward.y, upward.x) * p.x - upward * p.y, 0.8));
 	ALBEDO = mix(tint, deep, smoothstep(0.0, 0.6, old));
-	EMISSION = tint * glow;
+	EMISSION = tint * glow + ember * pow(1.0 - old, 5.0) * (0.35 + d);
 	ALPHA = cover;
 	ROUGHNESS = 1.0;
 }

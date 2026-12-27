@@ -32,13 +32,13 @@ void vertex() {
 void fragment() {
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	vec3 d = normalize(dir);
-	float fire = tongues(d.xy * 0.20 + mine, vec2(0.0, -age * 0.30), 1.5) * 0.5 + tongues(d.zy * 0.24 - mine, vec2(age * 0.12, -age * 0.26), 1.5) * 0.5;
+	float fire = tongues(d.xy * 0.17 + mine, vec2(0.0, -age * 0.30), 2.2) * 0.5 + tongues(d.zy * 0.19 - mine, vec2(age * 0.12, -age * 0.26), 2.2) * 0.5;
 	float burnt = old * 1.30 + (0.5 - fire) * 1.25 + (1.0 - facing) * 0.30;
-	vec3 color = heat(clamp(0.98 - burnt * 0.95, 0.0, 1.0));
-	color = mix(color, soot, smoothstep(0.72, 1.05, burnt));
-	// Le bord s'effiloche dès le début, tout le reste à la fin.
-	float left = 1.28 - old * 1.25 - (1.0 - fire) * mix(0.35, 0.95, old) - (1.0 - facing) * mix(0.55, 0.95, old);
-	float cover = smoothstep(0.0, 0.22, left) * power;
+	vec3 color = heat(clamp(0.98 - burnt * 0.85, 0.0, 1.0));
+	color = mix(color, soot, smoothstep(0.62, 1.10, burnt) * 0.9);
+	// Le bord s'effiloche dès le début, tout le reste à la fin, de plus en plus flou.
+	float left = 1.28 - old * 1.25 - (1.0 - fire) * mix(0.35, 0.70, old) - (1.0 - facing) * mix(0.55, 0.95, old);
+	float cover = smoothstep(0.0, mix(0.22, 0.60, old), left) * (1.0 - smoothstep(0.55, 1.0, old)) * power;
 	ALBEDO = color * cover;
 	ALPHA = cover * mix(0.85, 1.0, smoothstep(0.4, 0.9, burnt));
 }

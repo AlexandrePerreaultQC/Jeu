@@ -6,7 +6,9 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, fog_d
 #include "res://shaders/power_common.gdshaderinc"
 
 uniform vec3 high : source_color = vec3(0.45, 0.30, 0.85); // sa couleur tout en haut
-uniform vec2 open_near = vec2(3.0, 16.0); // invisible en deçà, plein au-delà (m)
+uniform vec2 open_near = vec2(3.0, 9.0);  // invisible en deçà (m)
+uniform vec2 full_far = vec2(12.0, 70.0); // léger au pied de l'autel, plein au-delà (m)
+uniform float light_near = 0.30;          // ce qu'il en reste de près
 uniform vec2 fade_far = vec2(320.0, 900.0);
 uniform float sway = 1.0;
 
@@ -21,14 +23,14 @@ void vertex() {
 			lump(vec2(UV.x * 0.35 + curtain * 0.7 + 0.5, clock * 0.021 + up * 0.10))) - 0.45;
 	VERTEX.xz += drift * sway * mix(0.5, 9.0, up);
 	float depth = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z;
-	seen = smoothstep(open_near.x, open_near.y, depth) * mix(1.0, 0.25, smoothstep(fade_far.x, fade_far.y, depth));
+	seen = smoothstep(open_near.x, open_near.y, depth) * mix(light_near, 1.0, smoothstep(full_far.x, full_far.y, depth)) * mix(1.0, 0.25, smoothstep(fade_far.x, fade_far.y, depth));
 	blur = clamp(log2(max(depth, 1.0) / 30.0), 0.0, 5.0);
 }
 
 void fragment() {
 	float up = UV.y;
-	float fold = textureLod(noise_map, vec2(UV.x * 0.42 + up * 0.05 + curtain * 0.37 + clock * 0.012, curtain * 0.61 + clock * 0.009), blur + 1.5).r;
-	float thread = textureLod(noise_map, vec2(UV.x * 1.7 - clock * 0.02, up * 0.12 + curtain + clock * 0.03), blur + 1.0).r;
+	float fold = textureLod(noise_map, vec2(UV.x * 0.42 + up * 0.05 + curtain * 0.37 + clock * 0.012, curtain * 0.61 + clock * 0.009), blur + 2.2).r;
+	float thread = textureLod(noise_map, vec2(UV.x * 1.7 - clock * 0.02, up * 0.12 + curtain + clock * 0.03), blur + 1.8).r;
 	float veil = smoothstep(0.28, 0.90, fold * 0.72 + thread * 0.38);
 	float tall = smoothstep(0.0, 0.11, up) * pow(1.0 - up, 1.7) * (0.45 + 1.1 * exp(-up * 5.0));
 	float side = smoothstep(0.0, 0.22, UV.x) * smoothstep(1.0, 0.78, UV.x);

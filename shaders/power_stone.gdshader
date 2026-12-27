@@ -2,8 +2,9 @@ shader_type spatial;
 render_mode specular_disabled, diffuse_burley;
 // La pierre d'un autel de brume et ses runes (altar_view.gd). Aucune image à elle : la roche
 // des falaises plaquée par trois côtés, et ce que portent les sommets (tools/blender/autels.py) :
-// COLOR.r 1 pour une rune, COLOR.g le creux, COLOR.b l'usure, UV.x le moment où la lueur
-// l'atteint dans le tour de l'autel, UV.y ce que les runes éclairent de la pierre voisine.
+// COLOR.r 1 pour une rune, COLOR.g le creux, COLOR.b l'usure (pour une rune : d'un bord à
+// l'autre du sillon), UV.x le moment où la lueur l'atteint dans le tour de l'autel, UV.y ce
+// que les runes éclairent de la pierre voisine.
 #include "res://shaders/power_common.gdshaderinc"
 
 uniform sampler2D rock_skin : filter_linear_mipmap_anisotropic, repeat_enable; // clarté, pente (vert, bleu), chaleur
@@ -19,6 +20,7 @@ uniform float flash = 0.0;      // tout brille d'un coup (réveil, don)
 uniform vec3 fog : source_color = vec3(0.80, 0.87, 0.92); // la brume au pied (power_mist.gdshader)
 uniform float foggy = 1.0;      // 0 : la pierre flotte, au-dessus de la brume
 const float FOG_HIGH = 0.50;    // jusqu'où elle monte sur la pierre (m)
+const float LINE = 0.44;        // part du sillon qui luit
 
 const int LAND = 9;
 uniform float land[81];         // hauteur du sol sous l'autel : LAND × LAND points
@@ -60,8 +62,15 @@ float lit(float order) {
 void fragment() {
 	float shine = lit(UV.x);
 	if (carved.r > 0.9) {
-		ALBEDO = mix(low * 0.5, tint * 0.35, awake);
-		EMISSION = heat(clamp(0.22 + shine * 0.62, 0.0, 1.0)) * shine * 1.25;
+		// Un sillon en V, sombre, et la lueur au fond.
+		float off = abs(carved.b * 2.0 - 1.0);
+		float soft = fwidth(off) + 0.06;
+		float line = 1.0 - smoothstep(LINE - soft, LINE + soft, off);
+		vec3 along = cross(dFdy(VERTEX), NORMAL) * dFdx(carved.b) + cross(NORMAL, dFdx(VERTEX)) * dFdy(carved.b);
+		NORMAL = normalize(NORMAL + normalize(along + 0.00001) * sign(0.5 - carved.b) * 0.9 * (1.0 - line));
+		ALBEDO = mix(mix(low, high, 0.25), mix(low * 0.5, tint * 0.35, awake), line);
+		EMISSION = heat(clamp(0.22 + shine * 0.62, 0.0, 1.0)) * shine * 1.25 * line
+				+ tint * shine * 0.30 * (1.0 - off) * (1.0 - line);
 	} else {
 		vec3 n = normalize(facing);
 		vec3 w = pow(abs(n), vec3(4.0));

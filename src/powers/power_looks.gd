@@ -22,24 +22,24 @@ const LOOKS := {
 					[-0.14, 0.50, 0.12, 0.10, 0.01], [0.15, 0.30, 0.15, 0.08, 0.02], [0.0, 0.10, 0.10, 0.05, 0.0]]},
 			"ghosts": {"every": 0.95, "life": 0.34, "sweep": 0.75},
 			"start": "gust", "stop": "skid", "glaze": 0.30,
-			"altar": {"stones": "autel_vent", "low": Color(0.13, 0.17, 0.22), "high": Color(0.42, 0.49, 0.55),
+			"altar": {"stones": "autel_vent", "low": Color(0.17, 0.22, 0.28), "high": Color(0.52, 0.60, 0.67),
 					"sky": Color(0.36, 0.30, 0.92)}},
 	"sprint": {"core": Color(1.0, 0.98, 0.80), "deep": Color(0.80, 0.42, 0.06),
 			"aura": {"count": 2, "radius": 0.36, "height": 0.26, "pace": 3.4, "bob": 0.06, "tilt": 0.30,
 					"size": 0.024, "tail": 0.34},
-			"wake": {"life": 0.52, "ribbons": [[-0.13, 0.12, 0.11, 0.05, 0.03, 0.62], [0.13, 0.12, 0.11, 0.05, 0.035, 0.62],
-					[-0.30, 1.28, 0.08, 0.07, 0.01], [0.30, 1.28, 0.08, 0.07, 0.015], [-0.20, 0.86, 0.05, 0.10, 0.03, 0.8],
-					[0.21, 0.90, 0.05, 0.10, 0.04, 0.8]]},
+			"wake": {"life": 0.56, "ribbons": [[-0.13, 0.12, 0.08, 0.05, 0.03, 0.66], [0.13, 0.12, 0.08, 0.05, 0.035, 0.66],
+					[-0.34, 1.30, 0.07, 0.07, 0.01], [0.34, 1.28, 0.07, 0.07, 0.015], [-0.24, 0.86, 0.05, 0.10, 0.03, 0.8],
+					[0.25, 0.90, 0.05, 0.10, 0.04, 0.8], [-0.46, 1.02, 0.03, 0.12, 0.05, 0.7], [0.47, 1.08, 0.03, 0.12, 0.06, 0.7]]},
 			"wings": true, "start": "spur", "glaze": 0.55,
-			"altar": {"stones": "autel_aile", "low": Color(0.22, 0.19, 0.15), "high": Color(0.58, 0.52, 0.42),
+			"altar": {"stones": "autel_aile", "low": Color(0.33, 0.29, 0.23), "high": Color(0.78, 0.71, 0.58),
 					"sky": Color(0.24, 0.80, 0.52)}},
 	"leap": {"core": Color(1.0, 0.90, 0.62), "deep": Color(0.70, 0.20, 0.05),
 			"aura": {"count": 1, "radius": 0.52, "height": 0.62, "pace": 2.6, "bob": 0.05, "tilt": 0.10,
 					"hop": 0.34, "size": 0.034, "tail": 0.42},
-			"wake": {"life": 0.50, "tip": 1.0, "ribbons": [[0.0, 0.92, 0.50, 0.08, 0.0], [-0.07, 0.90, 0.28, 0.12, 0.01, 0.9],
-					[0.08, 0.95, 0.26, 0.12, 0.02, 0.8]]},
+			"wake": {"life": 0.36, "tip": 1.0, "ribbons": [[0.0, 0.92, 0.36, 0.08, 0.0], [-0.07, 0.90, 0.20, 0.12, 0.01, 0.9],
+					[0.08, 0.95, 0.18, 0.12, 0.02, 0.8]]},
 			"start": "leap", "stop": "landing", "glaze": 0.35,
-			"altar": {"stones": "autel_oreille", "low": Color(0.18, 0.14, 0.13), "high": Color(0.48, 0.38, 0.33),
+			"altar": {"stones": "autel_oreille", "low": Color(0.27, 0.20, 0.18), "high": Color(0.66, 0.52, 0.45),
 					"sky": Color(0.78, 0.26, 0.46)}},
 	"fire": {"core": Color(1.0, 0.90, 0.52), "deep": Color(0.72, 0.09, 0.02),
 			"aura": {"count": 1, "radius": 0.46, "height": 1.12, "pace": 2.3, "bob": 0.14, "tilt": 0.22,
@@ -65,8 +65,8 @@ const ALTAR := {
 			"stretch": 0.8, "up": 0.15},
 	"aurora": {"power": 0.75},
 	# Le médaillon de pierre et son emblème : « size » demi-côté de l'emblème (m), « deep » son
-	# épaisseur, « back » la part du halo derrière lui.
-	"emblem": {"size": 0.36, "deep": 1.05, "up": 1.92, "bob": 0.07, "sway": 0.55, "halo": 1.35, "shine": 0.30},
+	# épaisseur, « dim » l'ombre de la pierre derrière lui ; « halo » est un rayon (m).
+	"emblem": {"size": 0.37, "deep": 1.05, "up": 1.95, "bob": 0.07, "sway": 0.55, "dim": 0.45, "halo": 1.35, "shine": 0.45},
 	"lamp": {"energy": 1.5, "range": 8.0, "up": 1.7},
 	# La prière : des grains filent du bassin vers qui prie, puis l'emblème entre en lui.
 	"stream": {"count": 34, "span": 0.85, "reach": 0.40, "rise": 0.7, "swirl": 5.0, "size": Vector2(0.010, 0.030),
@@ -76,12 +76,12 @@ const ALTAR := {
 }
 
 const DUST := {"tint": Color(0.68, 0.65, 0.56), "deep": Color(0.56, 0.54, 0.48)}
-const SMOKE := {"tint": Color(0.30, 0.27, 0.25), "deep": Color(0.10, 0.10, 0.11)}
+const SMOKE := {"tint": Color(0.34, 0.30, 0.28), "deep": Color(0.17, 0.165, 0.17), "ember": Color(1.0, 0.36, 0.08)}
 
 ## Un éclat bref : « seconds » avant de le retirer, puis ses pièces, [sorte (SHADERS de
 ## power_parts.gd), réglages]. À part, communs à toutes les pièces : « up » (m au-dessus du
-## point), « count » (grains), « half » (demi-côté d'un tapis), « radius » et « span » d'un
-## halo, « energy », « range » et « span » d'une lampe.
+## point), « count » (grains), « half » (demi-côté d'un tapis), « radius », « span » et « white »
+## (part de blanc au milieu) d'un halo, « energy », « range » et « span » d'une lampe.
 const BURSTS := {
 	# Un coup de vent au départ d'un Dash, puis les pieds qui freinent.
 	"gust": {"seconds": 0.6, "parts": [
@@ -118,8 +118,8 @@ const BURSTS := {
 			["blast", {"count": 12, "span": 0.75, "reach": 3.0, "rise": 1.3, "up": 0.2}],
 			["swarm", {"count": 44, "span": 1.15, "reach": 3.0, "rise": 3.2, "fall": 7.0, "size": Vector2(0.014, 0.042),
 					"stretch": 1.6, "up": 0.3}],
-			["dust", {"count": 22, "span": 2.1, "reach": 1.3, "rise": 2.0, "size": Vector2(0.45, 0.85), "grow": 1.4,
-					"up": 0.4, "power": 0.55, "late": 0.12, "tint": SMOKE.tint, "deep": SMOKE.deep}],
+			["dust", {"count": 22, "span": 2.3, "reach": 1.7, "rise": 1.9, "size": Vector2(0.50, 0.95), "grow": 1.5,
+					"up": 0.4, "power": 0.50, "late": 0.10, "tint": SMOKE.tint, "deep": SMOKE.deep, "ember": SMOKE.ember}],
 			["ground", {"half": 3.4, "wave_span": 0.42, "wave_width": 0.55, "scorch": 1.9, "scorch_span": 6.5}],
 			["lamp", {"energy": 7.0, "range": 13.0, "span": 0.55, "up": 1.2}]]},
 	# Un autel s'éveille.
@@ -130,15 +130,15 @@ const BURSTS := {
 					"stretch": 1.2, "up": 1.0}]]},
 	# Le pouvoir entre dans le corps de qui a prié.
 	"gain": {"seconds": 1.3, "parts": [
-			["halo", {"radius": 1.9, "span": 0.50, "up": 1.15, "rays": 1.0}],
+			["halo", {"radius": 1.8, "span": 0.55, "up": 1.05, "rays": 1.2, "white": 0.25}],
 			["ground", {"half": 3.0, "wave_span": 0.60, "wave_width": 0.45}],
 			["swarm", {"count": 40, "span": 1.15, "reach": 1.4, "rise": 1.3, "fall": 1.2, "size": Vector2(0.012, 0.034),
 					"stretch": 1.2, "up": 1.1}],
-			["lamp", {"energy": 3.5, "range": 8.0, "span": 0.6, "up": 1.3}]]},
+			["lamp", {"energy": 2.0, "range": 8.0, "span": 0.6, "up": 1.3}]]},
 }
 
 ## La boule de feu : dans la main pendant l'incantation, puis en vol (fire_view.gd).
-const FIRE := {"radius": 0.40, "halo": 1.0, "lamp": {"energy": 3.0, "range": 10.0},
+const FIRE := {"radius": 0.46, "halo": 1.45, "lamp": {"energy": 3.0, "range": 10.0},
 		"hand": {"radius": 0.15, "tail": 0.85, "above": 0.21, "halo": 0.55, "energy": 1.6},
 		"gather": {"count": 22, "span": 0.42, "reach": 0.75, "swirl": 2.6, "size": Vector2(0.008, 0.020), "stretch": 1.4},
 		"trail": {"count": 38, "span": 0.55, "reach": 0.32, "rise": 0.35, "fall": 1.4, "size": Vector2(0.012, 0.030), "stretch": 0.5}}

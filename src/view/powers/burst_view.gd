@@ -30,7 +30,8 @@ func pop(kind: String, key: String, at: Vector3, ground: Callable) -> void:
 				lamp.position = up
 				_lamps.append([lamp, with])
 			"halo":
-				var halo := Parts.halo(self, key, with.radius, {"rays": with.get("rays", 0.0)}, 2)
+				var halo := Parts.halo(self, key, with.radius, {"rays": with.get("rays", 0.0),
+						"white": with.get("white", 1.0)}, 2)
 				halo.position = up
 				_halos.append([halo, halo.material_override, with])
 			"ground":

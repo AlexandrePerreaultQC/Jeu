@@ -5,7 +5,11 @@ extends Node3D
 ## (power_looks.gd) ; pierres : tools/blender/autels.py.
 ##
 ## Interface : setup(), puis advance() à chaque image ; pray() tant que quelqu'un prie.
+## standing() : les autels d'une île ; clearings() : les ronds où l'herbe leur laisse la place.
 
+const IslandData := preload("res://src/world/island_data.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
+const AltarPlan := preload("res://src/world/altar_plan.gd")
 const Looks := preload("res://src/powers/power_looks.gd")
 const Parts := preload("res://src/view/powers/power_parts.gd")
 const Body := preload("res://src/view/body_parts.gd")
@@ -14,13 +18,18 @@ const Decor := preload("res://src/view/decor.gd")
 const STONES_SEEN := 260.0   ## au-delà (m), il ne reste que le voile
 const DETAILS_SEEN := 75.0   ## brume, emblème, lampe
 const DETAILS_KEEP := 95.0   ## plus loin, ils sont retirés de la mémoire
+const BARE := 2.7            ## rayon des dalles : aucun brin ne les traverse
 const LAND := 9              ## comme dans power_stone.gdshader
 const LAND_HALF := 3.2
 const BASE := "autel_socle"
 const FLOOR := "autel_dalles"
+const FLOOR_FINE := 4.0      ## le cercle des dalles reste rond plus longtemps que les pierres
 const DISC := "autel_medaillon"
 const SHRUNK := 0.30         ## taille de l'emblème quand il entre dans le corps
 const RELEASE := 2.2         ## une prière interrompue : la lueur retombe, en parts par seconde
+const CLOSE := Vector2(1.0, 2.4) ## la caméra tout près du médaillon : il se replie, sans barrer l'image
+const DONE := 0.97           ## une prière arrivée là est exaucée : l'emblème ne revient pas
+const DOUBT := 1.5           ## ... sauf si l'autel ne s'endort pas (s)
 
 var key := ""
 
@@ -31,6 +40,7 @@ var _flash := 0.0
 var _charge := 0.0
 var _asked := 0.0            ## la part de prière donnée par pray() pour cette image
 var _toward := Vector3.INF   ## le cœur de qui prie, dans le monde
+var _given := 0.0            ## secondes où l'emblème reste parti, le temps que l'autel s'endorme
 var _stones: Array[MeshInstance3D] = []
 var _rock: Array[ShaderMaterial] = []
 var _veil: MeshInstance3D
@@ -41,6 +51,19 @@ var _disc: MeshInstance3D
 var _halo: MeshInstance3D
 var _lamp: OmniLight3D
 var _stream: MultiMeshInstance3D
+
+
+## Les autels de cette partie, [{power, pos}] ; aucun si elle se joue sans pouvoirs.
+static func standing(data: IslandData) -> Array[Dictionary]:
+	return AltarPlan.make(data) if MatchSettings.value(data.settings, "powers") != 0 else ([] as Array[Dictionary])
+
+
+## [(x, z, rayon)], pour ground_details.gd.
+static func clearings(data: IslandData) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for spot in standing(data):
+		out.append(Vector3(spot.pos.x, spot.pos.z, BARE))
+	return out
 
 
 ## at : le milieu, au sol ; ground : (x, z) -> hauteur du sol.
@@ -63,6 +86,8 @@ func setup(power: String, at: Vector3, ground: Callable) -> void:
 	# Les pierres et les dalles suivent la pente ; le socle reste d'aplomb ; le médaillon flotte.
 	_rock[1].set_shader_parameter("land", _land(turn))
 	_rock[2].set_shader_parameter("foggy", 0.0)
+	for name: String in ["low", "high"]: # l'emblème se détache sur une pierre sombre
+		_rock[2].set_shader_parameter(name, (values[name] as Color).darkened(Looks.ALTAR.emblem.dim))
 	for piece: Array in [[BASE, _rock[0]], [FLOOR, _rock[1]], [look.stones, _rock[1]]]:
 		var node := MeshInstance3D.new()
 		node.mesh = Body.piece(piece[0])
@@ -73,6 +98,7 @@ func setup(power: String, at: Vector3, ground: Callable) -> void:
 		add_child(node)
 		_stones.append(node)
 	_stones[1].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_stones[1].lod_bias = FLOOR_FINE
 	_paints.veil = Parts.paint("aurora", key, {"high": look.sky}, 0)
 	_veil = Parts.show(self, Parts.curtains(), _paints.veil)
 	_veil.extra_cull_margin = 8.0
@@ -110,6 +136,7 @@ func advance(delta: float, awake: bool, from: Vector3) -> bool:
 	_flash = move_toward(_flash, 0.0, delta / float(Looks.ALTAR.wake))
 	_charge = _asked if _asked > 0.0 else move_toward(_charge, 0.0, delta * RELEASE)
 	_asked = 0.0
+	_given = DOUBT if _charge > DONE else maxf(_given - delta, 0.0)
 	var far := from.distance_to(global_position)
 	_veil.visible = _awake > 0.0
 	if _veil.visible:
@@ -157,7 +184,8 @@ func _build_details() -> void:
 	_disc = Parts.show(_details, Body.piece(DISC), _rock[2])
 	_paints.emblem = Parts.paint("emblem", key)
 	_emblem = Parts.show(_details, Parts.emblem(key), _paints.emblem)
-	_halo = Parts.halo(_details, key, all.emblem.halo, {"rays": 0.6, "hard": 1.6, "white": 0.25}, 1)
+	_halo = Parts.halo(_details, key, all.emblem.halo,
+			{"rays": 0.6, "hard": 1.4, "white": 0.0, "hollow": 0.42}, 1)
 	_lamp = Parts.lamp(_details, key, all.lamp.range)
 	_lamp.position.y = all.lamp.up
 
@@ -191,25 +219,27 @@ func _show_details(from: Vector3) -> void:
 	# L'emblème : il se balance face à la caméra, puis entre dans qui prie.
 	var look: Dictionary = all.emblem
 	var enter := smoothstep(float(all.enter), 1.0, praying)
+	var gone := _given > 0.0 and praying < DONE
 	var home := Vector3.UP * (float(look.up) + sin(_clock * 1.7) * float(look.bob))
 	var heart := _toward - global_position if _toward != Vector3.INF else home
-	_emblem.visible = _awake > 0.0
+	_emblem.visible = _awake > 0.0 and not gone
 	_emblem.position = home.lerp(heart, enter * enter)
 	var facing := atan2(from.x - global_position.x, from.z - global_position.z)
 	var turned := Basis(Vector3.UP, facing + sin(_clock * 0.8) * float(look.sway) * (1.0 - enter)) \
 			* Basis(Vector3.RIGHT, sin(_clock * 1.1) * 0.06)
-	var grown := lerpf(0.4, 1.0, smoothstep(0.0, 0.8, _awake))
+	var room := smoothstep(CLOSE.x, CLOSE.y, from.distance_to(global_position + home))
+	var grown := maxf(lerpf(0.4, 1.0, smoothstep(0.0, 0.8, _awake)) * room, 0.001)
 	_emblem.basis = turned * Basis.from_scale(Vector3(1, 1, look.deep) * float(look.size) * lerpf(1.0, SHRUNK, enter) * grown)
 	# La pierre reste à l'autel et se referme quand l'emblème la quitte.
 	_disc.position = home
 	_disc.basis = turned * Basis.from_scale(Vector3.ONE * maxf(grown * (1.0 - smoothstep(0.0, 0.6, enter)), 0.001))
-	_disc.visible = _awake > 0.0 and enter < 0.6
+	_disc.visible = _emblem.visible and enter < 0.6
 	_paints.emblem.set_shader_parameter("clock", _clock)
 	_paints.emblem.set_shader_parameter("formed", _awake)
 	_halo.position = _emblem.position
 	_halo.visible = _emblem.visible
 	_halo.material_override.set_shader_parameter("clock", _clock)
-	_halo.material_override.set_shader_parameter("power", _awake * (float(look.shine) + 0.4 * praying))
+	_halo.material_override.set_shader_parameter("power", _awake * room * (float(look.shine) + 0.4 * praying))
 	_lamp.light_energy = _awake * float(all.lamp.energy) * (1.0 + praying * 1.2) \
 			* (Parts.flicker(_clock) if _paints.has("flame") else 1.0)
 	_stream.visible = praying > 0.0

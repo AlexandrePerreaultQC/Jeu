@@ -14,6 +14,8 @@ uniform float phase = 0.0;       // secondes depuis le dernier
 uniform float life = 0.35;
 uniform float tip = 0.0;         // 1 : clair au bout plutôt qu'au départ (queue de renard)
 uniform float blunt = 0.0;       // 1 : large dès le départ, sinon il commence en pointe
+uniform vec2 open_near = vec2(1.4, 4.6); // il s'efface en venant vers la caméra (m) : derrière
+                                 // un coureur, il ne barre pas l'image
 
 varying float side;
 varying float along;
@@ -53,10 +55,11 @@ void vertex() {
 	// Sa largeur est face à la caméra, en travers de la course : l'ondulation ne le tord pas.
 	vec3 across = cross(mat3(VIEW_MATRIX) * run, normalize(seen.xyz));
 	float open = length(across);
-	float wide = COLOR.r * 0.5 * mix(smoothstep(0.0, 0.16, along + 0.02), 1.0, blunt) * mix(1.0, 0.25, along * along);
+	float wide = COLOR.r * 0.5 * mix(smoothstep(0.0, 0.16, along + 0.02), 1.0, blunt) * mix(1.0, 0.25, along * along)
+			* clamp(-seen.z / open_near.y, 0.35, 1.0);
 	seen.xyz += across / max(open, 0.001) * side * wide;
-	// Il ne se voit que là où il y avait de l'élan ; vu dans son axe, il s'efface.
-	force = clamp(now.w, 0.0, 1.0) * smoothstep(0.02, 0.15, fast) * smoothstep(0.03, 0.16, open) * clear_view(-seen.z);
+	// Il ne se voit que là où il y avait de l'élan ; vu dans son axe (de dos), il s'efface.
+	force = clamp(now.w, 0.0, 1.0) * smoothstep(0.02, 0.15, fast) * smoothstep(0.03, 0.50, open) * smoothstep(open_near.x, open_near.y, -seen.z);
 	POSITION = PROJECTION_MATRIX * seen;
 }
 
@@ -65,7 +68,7 @@ void fragment() {
 	float grain = textureLod(noise_map, vec2(along * 0.40 - clock * 0.9, side * 0.10 + mine * 3.1), 1.0).r;
 	float thread = smoothstep(0.30, 0.75, grain + d * 0.35);
 	float body = d * d * (3.0 - 2.0 * d) * mix(0.18, 1.0, thread);
-	float left = pow(1.0 - along, 1.35) * mix(smoothstep(0.0, 0.05, along), 1.0, blunt);
+	float left = pow(1.0 - along, 1.35) * mix(smoothstep(0.0, 0.16, along), 1.0, blunt);
 	float cover = body * left * force * power;
 	float k = mix(1.0 - along * 0.85, 0.25 + along * 0.9, tip);
 	ALBEDO = heat(clamp(k * mix(0.30, 0.86, d * thread), 0.0, 1.0)) * cover;

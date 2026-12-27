@@ -11,6 +11,7 @@ const BodyMotion := preload("res://src/view/body_motion.gd")
 const PowerGestures := preload("res://src/view/powers/power_gestures.gd")
 
 const KEPT := 12          ## silhouettes en même temps, au plus
+const GLAZE := {"shine": 0.62, "inside": 0.22, "edge": 1.4, "open_near": Vector2(0.4, 1.6)} ## le voile : power_ghost.gdshader
 
 static var _body: ArrayMesh
 
@@ -38,7 +39,7 @@ func drop(at: Vector3, dir: Vector3, key: String) -> void:
 
 ## Tout le corps brille, puis reprend ses couleurs. Un autre voile déjà posé (un coup reçu) reste.
 func glaze(rig: Node3D, key: String, seconds: float) -> void:
-	var paint := Parts.paint("ghost", key, {"inside": 0.42, "edge": 1.5}, 1)
+	var paint := Parts.paint("ghost", key, GLAZE, 1)
 	var parts: Array[MeshInstance3D] = []
 	for part: MeshInstance3D in rig.meshes:
 		if part.material_overlay == null and part.mesh != null:

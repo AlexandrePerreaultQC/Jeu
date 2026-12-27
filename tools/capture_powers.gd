@@ -20,7 +20,7 @@ const TIMES := {
 	"dash": [0.07, 0.17, 0.27, 0.5],
 	"sprint": [0.1, 0.4, 0.9, 1.6],
 	"leap": [0.1, 0.4, 0.8, 1.5],
-	"fire": [0.3, 0.7, 0.95, 1.3, 1.7, 2.1],
+	"fire": [0.4, 0.75, 1.0, 1.2, 1.45, 1.65, 1.9, 2.4],
 }
 
 var _opts := {"seed": "1", "out": "captures/pouvoirs", "only": ""}
@@ -54,11 +54,12 @@ func _run() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_main = load("res://src/main.tscn").instantiate()
 	_main.match_mode = "solo"
+	_main.prepare_ahead = false
 	root.add_child(_main)
 	await _loaded()
-	_main._rng.seed = 100 + int(_opts.seed)
-	_main.new_island(int(_opts.seed))
-	await _loaded()
+	if _main.data.seed_value != int(_opts.seed): # sans --seed sur la ligne de commande
+		_main.new_island(int(_opts.seed))
+		await _loaded()
 	_sim = _main.server.sim
 	_data = _main.data
 	_me = _sim.fighters[0]
@@ -188,8 +189,8 @@ func _prayer() -> void:
 func _power(key: String) -> void:
 	var at := _spot(key)
 	var side := _open_side(at, 16.0)
-	# Dos à l'autel, vers l'espace libre.
-	_put(at + side * 40.0, at + side * 5.0)
+	# Dos à l'autel, vers l'espace libre ; la boule de feu vise le sol, un peu plus loin.
+	_put(at + side * 40.0, at + side * 9.0, -0.21 if key == "fire" else -0.14)
 	_sim.powers.grant(_sim, _me, key)
 	_me.stamina = 100.0
 	await _settle()

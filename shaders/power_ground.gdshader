@@ -25,7 +25,7 @@ void fragment() {
 	// Un bord net devant, une traîne de brume derrière, effilochée.
 	float behind = max(front - r, 0.0) / wide;
 	float ring = smoothstep(wide * 0.18, 0.0, r - front) * (exp(-behind * 9.0) * 0.75 + exp(-behind * 1.9) * 0.45 * smoothstep(0.25, 0.75, lump(at * 0.11 - seed) + cloud(at * 0.07 + age * 0.2) * 0.4));
-	ring *= (1.0 - k) * (1.0 - k * k) * smoothstep(0.0, 0.25, r);
+	ring *= (1.0 - k) * (1.0 - k * k) * smoothstep(0.0, 0.25, r) * mix(0.35, 1.0, smoothstep(0.0, 0.18, k));
 	ring *= mix(1.0, 0.35 + 1.1 * cloud(at * 0.11 + seed), dust);
 	vec3 color = mix(heat(0.55 + 0.4 * (1.0 - k)), dust_color, dust) * ring;
 	float cover = ring * mix(0.25, 0.85, dust);

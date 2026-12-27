@@ -1,11 +1,11 @@
 """Les autels de brume (src/view/powers/altar_view.gd) : le socle et son bassin, les dalles, et
 cinq pierres levées par famille. python autels.py <dossier>
 Cotes du jeu : y en haut, mètres, le milieu de l'autel à l'origine. Aucune image : la vue peint
-la pierre (shaders/altar_stone.gdshader) d'après ce que porte chaque sommet : COLOR.g le creux,
+la pierre (shaders/power_stone.gdshader) d'après ce que porte chaque sommet : COLOR.g le creux,
 COLOR.b l'usure des arêtes, UV.x le moment où la lueur l'atteint (0 à 1, un tour d'autel),
 UV.y ce que les runes éclairent de la pierre autour d'elles (glTF retourne v : on écrit
-1 - v). Les runes sont de minces bandes
-posées sur la pierre taillée (matière « lueur »), au fond d'un sillon sombre."""
+1 - v). Les runes sont de minces bandes (matière « lueur ») posées sur la pierre taillée ; leur
+COLOR.b va d'un bord à l'autre : le shader y creuse le sillon et trace la lueur au milieu."""
 import math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
@@ -21,10 +21,13 @@ stone = matter('pierre', (0.3, 0.3, 0.3), (0.5, 0.5, 0.5))
 glow = matter('lueur', (0.8, 0.9, 1.0), (1.0, 1.0, 1.0))
 
 RING = 2.42             # rayon où se dressent les pierres (m)
-COUNT = 5
+# Leur place dans le cercle, en degrés : l'autel est ouvert devant (0), du côté d'où l'on
+# arrive ; la troisième, au fond, est la plus haute.
+CRESCENT = (66, 122, 180, 238, 294)
 UNDER = 0.42            # ce qui continue sous terre : rien ne flotte en pente
-RUNE, GROOVE = 0.030, 0.062 # largeurs (m)
-LIFT = {'lueur': 0.010, 'sillon': 0.005}
+GROOVE = 0.066          # largeur d'un sillon ; la lueur en occupe le milieu (power_stone.gdshader)
+LIFT = 0.008            # au-dessus de la pierre
+STEP = 0.08             # une rune épouse les facettes par pas de cette longueur
 SPILL = 0.13            # portée de la lueur d'une rune sur la pierre (m)
 SWEEP = 0.16            # part du tour que met une pierre à s'allumer, du pied à la pointe
 
@@ -56,16 +59,29 @@ def tree_of(ob):
     return BVHTree.FromPolygons([game(v.co) for v in ob.data.vertices], [tuple(p.vertices) for p in ob.data.polygons])
 
 
-def strip(tree, points, wide, lift, front, matter_, taper=0.3):
+def band(verts, faces):
+    """Une rune : verts va par paires, un bord puis l'autre."""
+    data = bpy.data.meshes.new('rune')
+    data.from_pydata([vec(v) for v in verts], [], faces)
+    color = data.color_attributes.new('creux', 'FLOAT_COLOR', 'POINT')
+    for k in range(len(verts)):
+        color.data[k].color = (1.0, 1.0, float(k % 2), 1.0)
+    ob = bpy.data.objects.new('rune', data)
+    bpy.context.collection.objects.link(ob)
+    return paint(ob, glow)
+
+
+def strip(tree, points, front, taper=0.45):
     """Une bande posée sur la pierre le long de « points » [x, y], vue du devant (front : -1,
     vers le milieu) ou du dos (1). Là où la pierre manque, elle s'arrête."""
+    wide = GROOVE
     def cast(p):
         hit = tree.ray_cast(Vector((p[0], p[1], front * 3.0)), Vector((0, 0, -front)))
-        return None if hit[0] is None else hit[0] + hit[1] * lift
+        return None if hit[0] is None else hit[0] + hit[1] * LIFT
     path = [Vector(points[0])]
     for a, b in zip(points, points[1:]): # des pas courts : la bande épouse les facettes
         a, b = Vector(a), Vector(b)
-        n = max(1, math.ceil((b - a).length / 0.07))
+        n = max(1, math.ceil((b - a).length / STEP))
         path += [a.lerp(b, (k + 1) / n) for k in range(n)]
     verts, faces, last = [], [], False
     for k, p in enumerate(path):
@@ -83,36 +99,27 @@ def strip(tree, points, wide, lift, front, matter_, taper=0.3):
                 a, b, c = verts[n - 4], verts[n - 3], verts[n - 1]
                 faces.append(quad if (b - a).cross(c - a).z * front > 0 else quad[::-1]) # tournée vers qui regarde
         last = good
-    if not faces:
-        return None
-    data = bpy.data.meshes.new('rune')
-    data.from_pydata([vec(v) for v in verts], [], faces)
-    ob = bpy.data.objects.new('rune', data)
-    bpy.context.collection.objects.link(ob)
-    return paint(ob, matter_)
+    return band(verts, faces) if faces else None
 
 
 def carve(ob, strokes, front):
-    """Les runes d'une face : [sillons], [lueurs]."""
+    """Les runes d'une face."""
     tree = tree_of(ob)
-    dark = [strip(tree, s, GROOVE, LIFT['sillon'], front, stone, 0.5) for s in strokes]
-    lit = [strip(tree, s, RUNE, LIFT['lueur'], front, glow) for s in strokes]
-    return [o for o in dark if o is not None], [o for o in lit if o is not None]
+    return [o for o in [strip(tree, s, front) for s in strokes] if o is not None]
 
 
 # --- Ce que portent les sommets -----------------------------------------------------------
 
-def mark(ob, order, dark=None):
-    """Écrit UV.x (order : place dans le jeu -> 0 à 1) et, au choix, un creux imposé."""
+def mark(ob, order):
+    """Écrit UV.x (order : place dans le jeu -> 0 à 1), et de quoi peindre le creux d'une pierre."""
     data = ob.data
     while data.uv_layers:
         data.uv_layers.remove(data.uv_layers[0])
     uv = data.uv_layers.new(name='UVMap')
     for loop in data.loops:
         uv.data[loop.index].uv = (order(game(data.vertices[loop.vertex_index].co)), 1.0)
-    color = data.color_attributes.new('creux', 'FLOAT_COLOR', 'POINT')
-    for k in range(len(data.vertices)):
-        color.data[k].color = (1.0, 1.0 if dark is None else dark, 0.5, 1.0)
+    if not data.color_attributes:
+        data.color_attributes.new('creux', 'FLOAT_COLOR', 'POINT')
     return ob
 
 
@@ -129,7 +136,7 @@ def wear(ob):
     return [min(1.0, max(0.0, 0.5 + 1.1 * t / max(n, 1))) for t, n in zip(total, count)]
 
 
-def shade(stones, extras, floating):
+def shade(stones, runes, floating, worn_by):
     """Le creux de chaque sommet (occultation, sol compris), son usure et la lueur voisine."""
     bpy.ops.mesh.primitive_plane_add(size=30.0, location=(0, 0, -9.0 if floating else 0.0))
     ground = paint(bpy.context.object, stone)
@@ -138,7 +145,7 @@ def shade(stones, extras, floating):
     scene.cycles.samples = 48
     scene.world = scene.world or bpy.data.worlds.new('w')
     scene.world.light_settings.distance = 0.9
-    spots = [game(o.matrix_world @ v.co) for o in extras for v in o.data.vertices]
+    spots = [game(o.matrix_world @ v.co) for o in runes for v in o.data.vertices]
     near = BVHTree.FromPolygons([p for p in spots], [(k, min(k + 1, len(spots) - 1), min(k + 2, len(spots) - 1)) for k in range(0, len(spots) - 2, 2)]) if len(spots) > 3 else None
     for ob in stones:
         data = ob.data
@@ -147,7 +154,7 @@ def shade(stones, extras, floating):
         bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
         worn = wear(ob)
         for k, c in enumerate(data.color_attributes['creux'].data):
-            c.color = (1.0, c.color[0], worn[k], 1.0)
+            c.color = (1.0, c.color[0], worn[k] * worn_by, 1.0)
         if near is None:
             continue
         uv = data.uv_layers[0].data
@@ -161,12 +168,12 @@ def shade(stones, extras, floating):
 things = []
 
 
-def finish(name, stones, dark, lit, floating=False):
-    shade(stones, lit, floating)
-    for ob in dark + lit:
+def finish(name, stones, runes, floating=False, worn_by=1.0):
+    shade(stones, runes, floating, worn_by)
+    for ob in runes:
         for loop in ob.data.uv_layers[0].data:
             loop.uv[1] = 0.0
-    ob = join(stones + dark + lit, name)
+    ob = join(stones + runes, name)
     ob.data.color_attributes.active_color = ob.data.color_attributes['creux']
     things.append(ob)
     ob.hide_render = True # les creux d'une pièce ne comptent pas ses voisines
@@ -180,32 +187,23 @@ def stand(obs, turn, lean=0.0):
         ob.data.transform(m)
 
 
-def ring(name, make, turns, tris):
-    """Un cercle de pierres. make(k) -> (forme, runes [[x, y]…], penchée, hauteur)."""
-    stones, dark, lit = [], [], []
-    for k, turn in enumerate(turns):
+def ring(name, make, tris, places=CRESCENT):
+    """Les pierres d'une famille. make(k) -> (forme, runes [[x, y]…], penchée, hauteur)."""
+    stones, runes = [], []
+    for k, turn in enumerate(math.radians(a) for a in places):
         shape, strokes, lean, tall = make(k)
         rock = hewn(shape, tris, k + 1 + len(things) * 7)
-        grooves, runes = [], []
-        for front in (-1, 1):
-            a, b = carve(rock, strokes, front)
-            grooves += a
-            runes += b
+        cut = carve(rock, strokes, -1) + carve(rock, strokes, 1)
         first = turn / math.tau % 1.0
-        for ob in [rock] + grooves + runes:
-            mark(ob, lambda p: min(1.0, first + SWEEP * max(p.y, 0.0) / tall), 0.10 if ob in grooves else None)
-        stand([rock] + grooves + runes, turn, lean)
+        for ob in [rock] + cut:
+            mark(ob, lambda p: min(1.0, first + SWEEP * max(p.y, 0.0) / tall))
+        stand([rock] + cut, turn, lean)
         stones.append(rock)
-        dark += grooves
-        lit += runes
-    finish(name, stones, dark, lit)
+        runes += cut
+    finish(name, stones, runes)
 
 
 # --- Les familles de pierres --------------------------------------------------------------
-
-def even(shift=0.0):
-    return [(k + shift) / COUNT * math.tau for k in range(COUNT)]
-
 
 def plank(edge, deep, tall):
     """Une dalle dressée au contour « edge » [x, y], qui part d'un pied et revient à l'autre ;
@@ -219,7 +217,7 @@ def plank(edge, deep, tall):
 
 def wind(k):
     """Vent : des vagues dressées dont la crête se courbe, toutes dans le même sens."""
-    tall = (2.60, 2.00, 2.35, 1.85, 2.20)[k]
+    tall = (1.75, 2.10, 2.65, 2.30, 1.95)[k]
     s = tall / 2.6
     back = [(0.36, 0.0), (0.27, 0.55), (0.20, 1.05), (0.24, 1.52), (0.42, 1.90), (0.70, 2.14), (1.02, 2.20)]
     crest = [(0.80, 2.48), (0.42, 2.60), (0.02, 2.44), (-0.28, 2.02), (-0.42, 1.45), (-0.45, 0.80), (-0.40, 0.0)]
@@ -233,9 +231,10 @@ def wind(k):
 def feather(k):
     """Aile : une dalle dressée dont le bord s'étage en plumes ; elles s'ouvrent vers le dehors."""
     side = (1, 1, 1, -1, -1)[k]
-    tall = (2.60, 2.05, 1.62, 1.62, 2.05)[k]
+    tall = (1.70, 2.15, 2.70, 2.15, 1.70)[k]
     s = tall / 2.6
-    if k == 0: # celle du fond : une plume droite, les deux bords étagés
+    middle = k == 2
+    if middle: # celle du fond : une plume droite, les deux bords étagés
         half = [(0.20, 0.0), (0.26, 0.55), (0.52, 1.02), (0.27, 1.10), (0.46, 1.58), (0.22, 1.66), (0.32, 2.10), (0.0, 2.62)]
         edge = half + [(-x, y) for x, y in reversed(half[:-1])]
     else:
@@ -244,8 +243,8 @@ def feather(k):
     edge = [(x * s * side, y * s) for x, y in edge]
     if side < 0:
         edge.reverse()
-    quill = [(0.03, 0.30), (0.05, 0.9), (0.06, 1.5), (0.10, 2.0), (0.26, 2.40)] if k else [(0, 0.30), (0, 1.2), (0, 2.42)]
-    barbs = [[(0.05, 0.52), (0.18, 0.72), (0.48, 0.90)], [(0.06, 0.98), (0.20, 1.20), (0.52, 1.38)], [(0.07, 1.46), (0.20, 1.68), (0.46, 1.86)]] if k else \
+    quill = [(0.03, 0.30), (0.05, 0.9), (0.06, 1.5), (0.10, 2.0), (0.26, 2.40)] if not middle else [(0, 0.30), (0, 1.2), (0, 2.42)]
+    barbs = [[(0.05, 0.52), (0.18, 0.72), (0.48, 0.90)], [(0.06, 0.98), (0.20, 1.20), (0.52, 1.38)], [(0.07, 1.46), (0.20, 1.68), (0.46, 1.86)]] if not middle else \
         [[(0.0, y), (q * 0.13, y + 0.16), (q * w, y + 0.30)] for y, w in ((0.64, 0.38), (1.20, 0.33), (1.70, 0.23)) for q in (-1, 1)]
     strokes = [[(x * s * side, y * s) for x, y in line] for line in [quill] + barbs]
     return plank(edge, 0.115, tall), strokes, 0.13, tall
@@ -253,7 +252,7 @@ def feather(k):
 
 def claw(k):
     """Braise : des griffes de basalte qui se referment sur le foyer, fendues par le feu."""
-    tall = (2.45, 1.90, 2.20, 1.75, 2.05)[k]
+    tall = (1.80, 2.15, 2.50, 2.25, 1.90)[k]
     rand = random.Random(90 + k)
     reach = lambda t: 0.26 * math.sin(t * 2.2) - 0.78 * t ** 2.6 # dehors, puis vers le milieu
     rings = [[-UNDER, 0.33, 0.29, 0, 0.0]] + [[tall * (t - 0.10 * t ** 4), 0.31 * (1.0 - t) ** 0.75 + 0.012, 0.28 * (1.0 - t) ** 0.70 + 0.012,
@@ -273,8 +272,8 @@ def claw(k):
 
 def ear(k):
     """Oreille : deux grandes pointes au fond, trois plus basses, au creux marqué de chevrons."""
-    tall = (2.30, 1.55, 1.25, 1.55, 2.30)[k]
-    tip = (0.10, 0.04, 0.0, -0.04, -0.10)[k]
+    tall = (1.45, 2.40, 1.30, 2.40, 1.45)[k]
+    tip = (0.04, 0.10, 0.0, -0.10, -0.04)[k]
     half = lambda t: 0.40 * (1.0 - t) ** 0.72 * (1.0 + 0.32 * math.sin(t * 2.6)) + 0.015
     centre = lambda t: tip * t ** 1.6 * 2.0
     rings = [[-UNDER, 0.36, 0.20, 0, 0]] + [[tall * t, half(t), 0.175 * (1.0 - 0.75 * t), centre(t), 0.03 * t] for t in [i / 11 for i in range(12)]]
@@ -285,10 +284,10 @@ def ear(k):
     return loft(rings, 14), [nested(0.60, 0.16, 0.70), nested(0.26, 0.20, 0.44)], 0.05, tall
 
 
-ring('autel_vent', wind, even(), 420)
-ring('autel_aile', feather, even(), 460)
-ring('autel_braise', claw, even(), 380)
-ring('autel_oreille', ear, [math.radians(a) for a in (152, 78, 0.01, -78, -152)], 400)
+ring('autel_vent', wind, 380)
+ring('autel_aile', feather, 420)
+ring('autel_braise', claw, 340)
+ring('autel_oreille', ear, 340, (72, 146, 180, 214, 288))
 
 # --- Le socle et son bassin ---------------------------------------------------------------
 SIDES = 7
@@ -300,7 +299,7 @@ plinth = hewn(mesh('socle', verts, faces), 620, 77, 0.022, 0.012, 0.028, 30)
 tree = BVHTree.FromPolygons([game(v.co) for v in plinth.data.vertices], [tuple(p.vertices) for p in plinth.data.polygons])
 
 
-def around(lines, wide, lift, matter_):
+def around(lines, wide):
     """Des traits [[angle, hauteur]…] gravés tout autour du socle."""
     out = []
     for line in lines:
@@ -315,27 +314,21 @@ def around(lines, wide, lift, matter_):
                 q, h = a - s * dy / size * wide * 0.5 / 0.42, y + s * da / size * wide * 0.5
                 way = Vector((math.cos(q), 0, math.sin(q)))
                 hit = tree.ray_cast(way * 2.0 + Vector((0, h, 0)), -way)
-                verts.append((hit[0] + hit[1] * lift) if hit[0] is not None else way * 0.45 + Vector((0, h, 0)))
+                verts.append((hit[0] + hit[1] * LIFT * 0.7) if hit[0] is not None else way * 0.45 + Vector((0, h, 0)))
             if k:
                 n = len(verts)
                 faces.append((n - 4, n - 3, n - 1, n - 2))
-        data = bpy.data.meshes.new('rune')
-        data.from_pydata([vec(v) for v in verts], [], faces)
-        ob = bpy.data.objects.new('rune', data)
-        bpy.context.collection.objects.link(ob)
-        only(ob)
-        out.append(paint(ob, matter_))
+        out.append(band(verts, faces))
     return out
 
 
 # Une frise au bord du bassin : une vague continue ; des traits au pied.
 wave = [[(math.tau * (k + i / 6) / 9, 0.865 + 0.030 * math.sin(math.tau * i / 6)) for i in range(7)] for k in range(9)]
 ticks = [[(math.tau * (k + 0.5) / 14, 0.36), (math.tau * (k + 0.5) / 14 + 0.10, 0.50)] for k in range(14)]
-dark = around(wave + ticks, 0.046, 0.004, stone)
-lit = around(wave + ticks, 0.022, 0.008, glow)
-for ob in [plinth] + dark + lit:
-    mark(ob, lambda p: 0.0, 0.10 if ob in dark else None)
-finish('autel_socle', [plinth], dark, lit)
+runes = around(wave + ticks, 0.048)
+for ob in [plinth] + runes:
+    mark(ob, lambda p: 0.0)
+finish('autel_socle', [plinth], runes)
 
 
 # --- Le médaillon qui flotte au-dessus : un disque de pierre, l'emblème est posé dessus --------
@@ -346,14 +339,10 @@ faces = [(a * rim + k, a * rim + (k + 1) % rim, (a + 1) * rim + (k + 1) % rim, (
 faces += [tuple(range(rim)), tuple(3 * rim + k for k in range(rim))]
 disc = hewn(mesh('medaillon', verts, faces), 420, 31, 0.012, 0.010, 0.020, 28)
 hoop = [[(math.cos(a) * 0.425, math.sin(a) * 0.425) for a in [math.tau * (k + i / 5 * 0.86) / 6 for i in range(6)]] for k in range(6)]
-dark, lit = [], []
-for front in (-1, 1):
-    a, b = carve(disc, hoop, front)
-    dark += a
-    lit += b
-for ob in [disc] + dark + lit:
-    mark(ob, lambda p: 0.0, 0.10 if ob in dark else None)
-finish('autel_medaillon', [disc], dark, lit, True)
+runes = carve(disc, hoop, -1) + carve(disc, hoop, 1)
+for ob in [disc] + runes:
+    mark(ob, lambda p: 0.0)
+finish('autel_medaillon', [disc], runes, True)
 
 
 # --- Les dalles, et le cercle de lumière entre elles ----------------------------------------
@@ -400,24 +389,29 @@ paint(floor, stone)
 soft(floor, 30)
 
 
-def arc(r, wide, y, matter_, a0=0.0, a1=math.tau, steps=60):
-    verts = [((r + s * wide * 0.5) * math.sin(a), y, (r + s * wide * 0.5) * math.cos(a)) for i in range(steps + 1) for a in [a0 + (a1 - a0) * i / steps] for s in (-1, 1)]
-    faces = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(steps)]
-    data = bpy.data.meshes.new('cercle')
-    data.from_pydata([vec(v) for v in verts], [], faces)
-    ob = bpy.data.objects.new('cercle', data)
-    bpy.context.collection.objects.link(ob)
-    return paint(ob, matter_)
+def arc(r, wide, y, steps=60):
+    """Un cercle de lumière posé à plat."""
+    verts = [((r + s * wide * 0.5) * math.sin(a), y, (r + s * wide * 0.5) * math.cos(a)) for i in range(steps + 1) for a in [math.tau * i / steps] for s in (-1, 1)]
+    return band(verts, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(steps)])
+
+
+def spoke(a, r0, r1, wide, y):
+    """Un trait posé à plat, du milieu vers le dehors."""
+    out, side = Vector((math.sin(a), 0, math.cos(a))), Vector((math.cos(a), 0, -math.sin(a)))
+    verts = [out * r + side * q * wide * 0.5 + Vector((0, y, 0)) for r in (r0, r1) for q in (1, -1)]
+    return band(verts, [(0, 1, 3, 2)])
 
 
 turn = lambda p: (math.atan2(p.x, p.z) / math.tau) % 1.0
-bed = arc(1.185, 0.17, 0.018, stone)
-circle = [arc(1.185, 0.036, 0.026, glow)] + [arc(1.185, 0.085, 0.024, glow, a - 0.022, a + 0.022, 2) for a in [math.tau * k / 25 for k in range(25)]]
+bed = mesh('lit', [(r * math.sin(a), 0.018, r * math.cos(a)) for i in range(41) for a in [math.tau * i / 40] for r in (1.09, 1.28)],
+           [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(40)])
+paint(bed, stone)
+circle = [arc(1.150, 0.078, 0.026)] + [spoke(math.tau * k / 40, 1.198, 1.262, 0.040, 0.026) for k in range(40)]
 
 
-def laid(ob, dark_=None):
+def laid(ob):
     """L'heure de chaque sommet le long du cercle, par triangle entier : pas de saut à minuit."""
-    mark(ob, turn, dark_)
+    mark(ob, turn)
     uv = ob.data.uv_layers[0].data
     for face in ob.data.polygons:
         around_ = [uv[i].uv[0] for i in face.loop_indices]
@@ -428,11 +422,9 @@ def laid(ob, dark_=None):
     return ob
 
 
-laid(floor)
-laid(bed, 0.10)
-for ob in circle:
+for ob in [floor, bed] + circle:
     laid(ob)
-finish('autel_dalles', [floor], [bed], circle)
+finish('autel_dalles', [floor, bed], circle, worn_by=0.72)
 
 total = 0
 for ob in things:

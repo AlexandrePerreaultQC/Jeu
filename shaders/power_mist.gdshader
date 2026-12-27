@@ -29,7 +29,8 @@ void fragment() {
 	float a = textureLod(noise_map, p, far).r;
 	float b = textureLod(noise_map, vec2(p.x * 1.5 + clock * turning * 0.6, p.y * 1.9 - seed), far - 1.0).r;
 	float veil = smoothstep(0.36, 0.72, a * 0.70 + b * 0.30);
-	float edge = smoothstep(half_size * 0.98, half_size * 0.35, r) * smoothstep(0.10, 0.75, r);
+	// Elle s'ouvre au milieu : on voit les dalles et leur cercle.
+	float edge = smoothstep(half_size * 0.98, half_size * 0.35, r) * mix(0.30, 1.0, smoothstep(0.8, 2.3, r));
 	float cover = mix(0.22, 1.0, veil) * edge * thick * power * smoothstep(0.8, 3.2, near);
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ALBEDO = mix(pale, tint, 0.28);
