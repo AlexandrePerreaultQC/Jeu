@@ -1202,24 +1202,18 @@ func _build_bridges() -> void:
 
 # --- Végétation et rochers --------------------------------------------------
 
-## Formes simples et pleines : l'arbre au loin (far), ou son ombre, bien moins chère que celle
-## de milliers de feuilles découpées.
-func _plain_tree(kind: String, far: bool) -> ArrayMesh:
+## Formes simples et pleines : l'arbre au loin.
+func _plain_tree(kind: String) -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var id := Transform3D.IDENTITY
 	match kind:
 		"oak":
-			if far:
-				mb.cone(id, Vector3.ZERO, 0.5, 0.35, 2.4, 3, WOOD_DARK)
-				mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, OAK_FAR)
-				mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, OAK_FAR.lightened(0.08))
-			else:
-				mb.cone(id, Vector3.ZERO, 0.36, 0.26, 3.0, 5, WOOD_DARK)
-				mb.blob(Vector3(0, 4.2, 0), Vector3(2.6, 1.6, 2.6), OAK_FAR, 0.12, 3)
-				mb.blob(Vector3(0.1, 5.3, 0), Vector3(1.5, 1.1, 1.5), OAK_FAR, 0.12, 5)
+			mb.cone(id, Vector3.ZERO, 0.5, 0.35, 2.4, 3, WOOD_DARK)
+			mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, OAK_FAR)
+			mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, OAK_FAR.lightened(0.08))
 		"pine":
-			mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4 if far else 7, PINE_FAR)
-			mb.cone(id, Vector3.ZERO, 0.30, 0.2, 2.0, 3 if far else 5, WOOD_DARK)
+			mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4, PINE_FAR)
+			mb.cone(id, Vector3.ZERO, 0.30, 0.2, 2.0, 3, WOOD_DARK)
 		"rock":
 			mb.blob(Vector3(0, 0.45, 0), Vector3(1.55, 1.15, 1.25), Color(0.54, 0.51, 0.48), 0.2, 11)
 	return mb.mesh(_solid)
@@ -1240,10 +1234,11 @@ func _build_vegetation() -> void:
 	var meshes := {} # sorte -> formes, de près à loin
 	for kind: String in ["oak", "pine", "palm", "rock"]:
 		meshes[kind] = [Decor.tree(kind, false, _leaves), Decor.tree(kind, true, _leaves),
-				_plain_tree(kind, true) if kind != "palm" else Decor.tree(kind, true, _leaves),
-				_plain_tree(kind, false) if kind != "palm" else null]
-	# Bornes des trois formes ; palmiers et rochers n'en ont que deux. La quatrième ne sert
-	# qu'aux ombres des chênes et des sapins, jusqu'où on les calcule.
+				_plain_tree(kind) if kind != "palm" else Decor.tree(kind, true, _leaves)]
+		meshes[kind].append(meshes[kind][1])
+	# Bornes des trois formes ; palmiers et rochers n'en ont que deux. La quatrième ne
+	# sert qu'aux ombres, jusqu'où on les calcule : les feuilles et le tronc du modèle allégé, de
+	# même silhouette que le modèle de près et bien moins cher.
 	var fine: bool = display.tree_near > 0.0
 	var reach := [0.0, display.tree_near + PROP_CHUNK * 0.71 if fine else 0.0, display.tree_detail, 0.0]
 	var shade_reach: float = display.shadow_range + PROP_CHUNK * 0.71

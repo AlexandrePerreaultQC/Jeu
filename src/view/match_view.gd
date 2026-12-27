@@ -645,12 +645,8 @@ func _update_shield(hold: Node3D) -> void:
 		_shield = MeshInstance3D.new()
 		hold.add_child(_shield)
 		_shield_level = 0
-		var badge := MeshInstance3D.new()
-		badge.mesh = CosmeticMesh.badge(_mine.crest, Vector2(0.14, 0.17), true)
-		badge.position.z = -0.06
-		_shield.add_child(badge)
 	if _anim.shield != _shield_level and _anim.shield > 0:
-		_shield.mesh = LootView.shield_mesh(_anim.shield)
+		_shield.mesh = CosmeticMesh.shield(_anim.shield, _mine.crest)
 	_shield_level = _anim.shield
 	_shield.visible = _shield_level > 0
 	_shield.transform = _anim.shield_transform(_player.body())

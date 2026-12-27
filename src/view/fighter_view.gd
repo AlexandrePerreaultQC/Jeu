@@ -53,7 +53,6 @@ var _ally := false
 var _colors := {}         ## couleurs du corps (body_parts.gd)
 var _person := {}         ## apparence complète ; vide pour les habitants
 var _badge: MeshInstance3D
-var _shield_badge: MeshInstance3D
 var _rig: BodyRig
 var _torso: MeshInstance3D
 var _head: MeshInstance3D
@@ -509,7 +508,6 @@ func _build() -> void:
 	_lute.visible = false
 	_shield = _part(_rig.chest, Vector3.ZERO)
 	_shield.visible = false
-	_shield_badge = _part(_shield, Vector3(0, 0, -0.06))
 	_badge = _part(_rig.chest, Vector3.ZERO)
 	_back = _part(_rig.chest, Vector3.ZERO)
 	_nock = _part(_rig.chest, Vector3.ZERO)
@@ -562,7 +560,7 @@ func _set_shield(level: int) -> void:
 	_shield_level = level
 	_shield.visible = level > 0
 	if level > 0:
-		_shield.mesh = LootView.shield_mesh(level)
+		_shield.mesh = CosmeticMesh.shield(level, _crest)
 
 
 func _set_weapon(value: String) -> void:
@@ -577,7 +575,8 @@ func _set_armor(level: int) -> void:
 	_rig.wear(level, boots)
 	_far.mesh = _far_mesh(_tunic, level, _trim, _pattern, boots, _person)
 	_badge.mesh = CosmeticMesh.badges(_crest, level > 0)
-	_shield_badge.mesh = CosmeticMesh.badge(_crest, Vector2(0.14, 0.17), true)
+	if _shield_level > 0:
+		_shield.mesh = CosmeticMesh.shield(_shield_level, _crest)
 
 
 func _set_boots(level: int) -> void:

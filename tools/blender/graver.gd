@@ -3,13 +3,22 @@ extends SceneTree
 ## Godot lit sans import : assets/decor/*.res. À relancer après chaque script Python.
 ## godot --headless --path . -s tools/blender/graver.gd [-- --seulement=corps,equipement]
 
+const Hinges := preload("res://src/view/hinges.gd")
+
 const FROM := "res://assets/style/"
 const TO := "res://assets/decor/"
 const PICTURES := "res://assets/decor/images/"
 const LARGE := 1024 ## côté à partir duquel une image est compressée (points)
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
-const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet", "perso", "golem", "barque", "autels"]
+const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet", "perso", "golem", "barque", "autels",
+		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
+		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers"]
+## Familles très détaillées, rangées pour peser le moins possible dans le jeu (le zip Mac est près
+## de la limite de GitHub) : maille allégée (_halved), sommets sur 16 bits et côté réduit de leur
+## image (toujours compressée).
+const HEAVY := {"troll_mousse": 512, "troll_epaves": 512, "troll_clochers": 512,
+		"massue_mousse": 320, "massue_epaves": 320, "massue_clochers": 320}
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
 const ZONES := {"tunique": 1, "galon": 2, "braies": 3, "chaperon": 4, "peau": 5, "cheveux": 6, "metal": 7, "lueur": 8,
@@ -53,6 +62,12 @@ const PATTERNED := ["buste", "pelerine"]
 ## Modèles sans image : leurs sommets portent leur creux et leur usure (autels.py).
 const CARVED := ["autels"]
 const LOD_ANGLES := Vector2(60.0, 25.0) ## réunion et coupure des normales, en degrés
+const HEAVY_ANGLE := 90.0 ## réunion des normales quand on allège une maille très détaillée
+const HEAVY_NORMAL := 1.0 / 32.0 ## pas d'arrondi de ses normales
+const HEAVY_UV := 1.0 / 2048.0 ## et de ses points dans l'image
+const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) ## visage des trolls, dans leurs pièces « _corps »
+## Pièces qui ne servent plus : le troll d'origine, remplacé par les trois trolls.
+const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe"]
 
 
 var _only: PackedStringArray = [] ## vide : tout
@@ -83,12 +98,14 @@ func _wanted(name: String) -> bool:
 
 func _texture(name: String) -> void:
 	var image := Image.load_from_file(ProjectSettings.globalize_path(FROM + name + ".png"))
+	if HEAVY.has(name):
+		image.resize(HEAVY[name], HEAVY[name], Image.INTERPOLATE_LANCZOS)
 	image.generate_mipmaps()
 	var texture := PortableCompressedTexture2D.new()
 	texture.keep_compressed_buffer = true # sans quoi rien n'est écrit dans le fichier
 	# Les grandes images, photos ou peintes, restent compressées dans la carte graphique : six
 	# fois moins de mémoire, sans différence visible. Les petites gardent chaque pixel.
-	var large := image.get_width() >= LARGE
+	var large := image.get_width() >= LARGE or HEAVY.has(name)
 	texture.create_from_image(image, PortableCompressedTexture2D.COMPRESSION_MODE_S3TC if large \
 			else PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
 	print(name, " ", image.get_size(), " ", error_string(ResourceSaver.save(texture, PICTURES + name + ".res", ResourceSaver.FLAG_COMPRESS)))
@@ -143,6 +160,8 @@ func _dressed(name: String) -> void:
 		for file: String in RESHAPED:
 			wanted[file] = wanted[RESHAPED[file]] if wanted.has(RESHAPED[file]) else [RESHAPED[file]]
 	for file: String in wanted:
+		if file in DROPPED:
+			continue
 		var split: bool = WAIST.pieces.any(func(start: String) -> bool: return file.begins_with(start))
 		var tools: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()] # haut, bas
 		var corners := [0, 0]
@@ -159,13 +178,15 @@ func _dressed(name: String) -> void:
 				var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 				var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 				var worn: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if name in CARVED else PackedColorArray()
+				# Coudes et genoux (hinges.gd) : poids de pliage dans le bleu et l'alpha.
+				var bends := Hinges.weights(arrays, piece, mesh.surface_get_material(k).resource_name)
 				for t in range(0, index.size(), 3):
 					var middle := (at[index[t]] + at[index[t + 1]] + at[index[t + 2]]) / 3.0
 					var low := int(split and middle.y < float(WAIST.height) and middle.z < float(WAIST.back))
 					for i in index.slice(t, t + 3):
 						if not worn.is_empty():
 							color = Color(color.r, worn[i].g, worn[i].b)
-						tools[low].set_color(color)
+						tools[low].set_color(color if bends.is_empty() else Hinges.painted(color, bends[i]))
 						var vertex := at[i]
 						var normal: Vector3 = arrays[Mesh.ARRAY_NORMAL][i]
 						var shapes: Dictionary = SHAPES[file.right(2)] if RESHAPED.has(file) else {}
@@ -194,11 +215,66 @@ func _factor(keys: Array, y: float) -> Vector2:
 	return Vector2(low[1], low[2])
 
 
+## Les trolls sont très détaillés : la première forme allégée que Godot tire de leur maille (à peu
+## près la moitié des triangles) devient la maille elle-même, et les sommets sans emploi sont retirés.
+## Le visage (HEAVY_FACE) reste entier, sinon les yeux se ferment et les dents tombent ; la couture
+## ne s'ouvre pas, parce que Godot garde les bords d'une maille qu'il allège.
+func _halved(arrays: Array, faced: bool) -> Array:
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var face := PackedInt32Array()
+	var rest := PackedInt32Array()
+	for t in range(0, index.size(), 3):
+		if faced and HEAVY_FACE.has_point(at[index[t]]) and HEAVY_FACE.has_point(at[index[t + 1]]) \
+				and HEAVY_FACE.has_point(at[index[t + 2]]):
+			face.append_array(index.slice(t, t + 3))
+		else:
+			rest.append_array(index.slice(t, t + 3))
+	var other := arrays.duplicate()
+	other[Mesh.ARRAY_INDEX] = rest
+	var light := ImporterMesh.new()
+	light.add_surface(Mesh.PRIMITIVE_TRIANGLES, other)
+	light.generate_lods(HEAVY_ANGLE, LOD_ANGLES.y, [])
+	if light.get_surface_lod_count(0) == 0:
+		return arrays
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var joined := PackedInt32Array()
+	for part: Array in [[light.get_surface_arrays(0), light.get_surface_lod_indices(0, 0)], [arrays, face]]:
+		var from: Array = part[0]
+		var place := {}
+		for i: int in part[1]:
+			if not place.has(i):
+				place[i] = vertices.size()
+				vertices.append(from[Mesh.ARRAY_VERTEX][i])
+				# Valeurs arrondies, invisible à l'œil : le zip les tasse bien mieux.
+				normals.append((from[Mesh.ARRAY_NORMAL][i] as Vector3).snappedf(HEAVY_NORMAL).normalized())
+				uvs.append((from[Mesh.ARRAY_TEX_UV][i] as Vector2).snappedf(HEAVY_UV))
+				colors.append(from[Mesh.ARRAY_COLOR][i])
+			joined.append(place[i])
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = vertices
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_TEX_UV] = uvs
+	out[Mesh.ARRAY_COLOR] = colors
+	out[Mesh.ARRAY_INDEX] = joined
+	return out
+
+
 func _save(st: SurfaceTool, file: String, corners: int, material: String) -> void:
 	st.index()
+	var arrays := st.commit_to_arrays()
+	if HEAVY.has(material):
+		arrays = _halved(arrays, file.ends_with("_corps"))
+		corners = arrays[Mesh.ARRAY_INDEX].size()
 	var light := ImporterMesh.new()
-	light.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, null, material)
-	light.generate_lods(LOD_ANGLES.x, LOD_ANGLES.y, [])
+	light.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, null, material,
+			Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if HEAVY.has(material) else 0)
+	if not HEAVY.has(material): # pas de formes lointaines pour les trolls : ils pèseraient dans le zip
+		light.generate_lods(LOD_ANGLES.x, LOD_ANGLES.y, [])
 	@warning_ignore("integer_division")
 	print(file, " ", corners / 3, ", formes allégées : ", light.get_surface_lod_count(0), " ",
 			error_string(ResourceSaver.save(light.get_mesh(), TO + "corps/" + file + ".res", ResourceSaver.FLAG_COMPRESS)))

@@ -12,7 +12,8 @@ uniform vec2 direction = vec2(0.83, 0.56);
 uniform float speed = 1.2;
 uniform vec3 viewer = vec3(0.0, -1000.0, 0.0);
 uniform float near_reach = 0.0;    // mètres depuis la caméra, au plus
-uniform float near_left = 0.15;    // part des points gardés tout près
+uniform float near_left = 0.15;    // part des points gardés tout près (tronc)
+uniform float branches = 2.6;      // mètres : au-dessus, le bois est une branche
 
 varying float shown;
 
@@ -31,13 +32,19 @@ void vertex() {
 	if (near_reach > 0.0 && !IN_SHADOW_PASS) { // les ombres restent entières
 		vec3 eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
 		float limit = min(near_reach, distance(eye, viewer + vec3(0.0, 1.0, 0.0)));
-		shown = mix(near_left, 1.0, smoothstep(limit - 1.5, limit, distance(eye, (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz)));
+		// Feuilles et branches s'effacent tout à fait ; le bas du tronc reste deviné.
+		shown = mix(puff > 0.0 || VERTEX.y > branches ? 0.0 : near_left, 1.0, smoothstep(limit - 1.5, limit, distance(eye, (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz)));
 	}
+}
+
+// Bord de la trouée : grain fin et irrégulier plutôt qu'une trame qui dessine des carreaux.
+float grain(vec2 pixel) {
+	return fract(52.9829189 * fract(dot(floor(pixel), vec2(0.06711056, 0.00583715))));
 }
 
 void fragment() {
 	vec4 c = card(UV);
-	if (c.a < 0.42 || bayer(FRAGCOORD.xy) >= shown) {
+	if (c.a < 0.42 || (shown < 1.0 && grain(FRAGCOORD.xy) >= shown)) {
 		discard;
 	}
 	ALBEDO = painted(c.rgb, COLOR.rgb, depth_in);

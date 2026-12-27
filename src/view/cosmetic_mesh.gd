@@ -12,6 +12,13 @@ const BAG_RISE := 0.13 ## le sac est monté d'autant dans tools/blender/corps.py
 const BAG := Vector3(0, 1.12 + BAG_RISE, 0.372) ## dans le dos : cousu sur le sac
 const BORDER := Color(0.08, 0.06, 0.05)
 const LAYER := 0.004
+## L'écu sur un bouclier, par niveau : demi-taille et avancée de sa face devant la plaque (m).
+const ON_SHIELD: Array[Dictionary] = [
+	{"half": Vector2(0.165, 0.185), "out": 0.056},
+	{"half": Vector2(0.19, 0.225), "out": 0.066},
+	{"half": Vector2(0.20, 0.24), "out": 0.066},
+]
+const PLAQUE := 0.045 ## épaisseur de cet écu : sa tranche rejoint la plaque bombée
 
 static var _cache := {}
 
@@ -58,13 +65,30 @@ static func badges(crest: String, armored: bool) -> ArrayMesh:
 	return _cache[key]
 
 
-## Un seul écu (bouclier, sac, aperçu), face à -z ou à +z.
-static func badge(crest: String, half: Vector2, front: bool) -> ArrayMesh:
-	var key := "badge/%s/%s/%d" % [crest, half, int(front)]
+## Bouclier au blason : l'écu y remplace la bosse ou la croix de métal, qui le cacheraient.
+## Sans blason, le bouclier garde ses ornements.
+static func shield(level: int, crest: String) -> ArrayMesh:
+	if not Cosmetics.CRESTS[crest].has("shapes"):
+		return LootView.shield_mesh(level)
+	var key := "shield/%d/%s" % [level, crest]
 	if not _cache.has(key):
+		var entry: Dictionary = ON_SHIELD[clampi(level, 1, ON_SHIELD.size()) - 1]
 		var mb := MeshBuilder.new()
-		escutcheon(mb, crest, Vector3.ZERO, half, front)
-		_cache[key] = null if mb.is_empty() else mb.mesh(LootView.material())
+		var centre := Vector3(0, 0, -entry.out)
+		var rim: Array[Vector3] = []
+		for p: Vector2 in Cosmetics.ESCUTCHEON: # même contour que le bord dans escutcheon()
+			rim.append(centre + Vector3(-p.x * entry.half.x, p.y * entry.half.y, 0) * 1.16)
+			rim[-1].z = centre.z
+		var back := Vector3(0, 0, PLAQUE)
+		for k in rim.size():
+			var a := rim[k]
+			var b := rim[(k + 1) % rim.size()]
+			mb.quad(a, b, b + back, a + back, BORDER)
+		escutcheon(mb, crest, centre, entry.half, true)
+		var mesh: ArrayMesh = LootView.shield_mesh(level, true).duplicate()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mb.mesh(LootView.material()).surface_get_arrays(0))
+		mesh.surface_set_material(1, LootView.material())
+		_cache[key] = mesh
 	return _cache[key]
 
 

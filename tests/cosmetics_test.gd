@@ -16,12 +16,30 @@ const FILE := "user://apparence_essai.json"
 
 func _tests() -> void:
 	_test_data()
+	_test_shields()
 	_test_readable()
 	_test_file()
 	_test_network()
 	_test_views()
 	_test_wardrobe()
 	_test_locked()
+
+
+func _test_shields() -> void:
+	for key: String in Cosmetics.CRESTS:
+		for level in [1, 2, 3]:
+			var mesh := CosmeticMesh.shield(level, key)
+			if not Cosmetics.CRESTS[key].has("shapes"):
+				_check(mesh.get_surface_count() == 1, "sans blason, le bouclier garde ses ornements")
+				continue
+			var plate: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var index: PackedInt32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+			var front: float = -CosmeticMesh.ON_SHIELD[level - 1].out
+			var hidden := 0
+			for i in index:
+				if plate[i].z < front:
+					hidden += 1
+			_check(hidden == 0 and not index.is_empty(), "bouclier %d, %s : rien devant le blason" % [level, key])
 
 
 func _test_data() -> void:

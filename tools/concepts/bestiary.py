@@ -99,6 +99,35 @@ def horn(d):
     forge.cone(a, a + Vector((0, -0.28, 0.4)), 0.045, forge.mat(d['horn'], 0.3, glow=0.4), 8)
 
 
+# Retouche de la proposition choisie (hors de la numérotation des planches).
+TROLL_RETOUCHE = dict(BOSSES[0][2][0][2], retouche=True, weapon=None, shade='566c44')
+
+
+def portrait(form, d, path, samples=20, turn=None, size=(420, 600)):
+    import bpy
+    forge.reset()
+    forge.studio()
+
+    def make():
+        beasts.FORMS[form](d)
+        if d.get('horn') and form == 'quad':
+            horn(d)
+    objs = forge.made(make)
+    if turn is None:
+        base = 0.75 if form == 'quad' else 0.0 if form in ('bat', 'golem') else 0.55 if form == 'dragon' else 0.3
+        turn = -base if form == 'quad' else base * 0.8
+    forge.move(objs, (0, 0, 0), turn)
+    # cadrage d'après l'encombrement
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ v.co for o in objs for v in o.data.vertices]
+    lo = Vector([min(p[k] for p in pts) for k in range(3)])
+    hi = Vector([max(p[k] for p in pts) for k in range(3)])
+    mid = (lo + hi) / 2
+    span = max(hi.z - lo.z, (hi.x - lo.x) * 1.45 * size[1] / size[0] * 0.7)
+    dist = span * 100 / 36 * 1.12
+    forge.render(path, (mid.x, lo.y - dist, mid.z + span * 0.22), mid, size, 100, samples)
+
+
 if __name__ == '__main__':
     out = os.path.abspath(sys.argv[1])
     opts = dict(a[2:].split('=') for a in sys.argv[2:])
@@ -107,24 +136,5 @@ if __name__ == '__main__':
         if only and kind not in only:
             continue
         for i, (_, form, d) in enumerate(variants):
-            forge.reset()
-            forge.studio()
-
-            def make():
-                beasts.FORMS[form](d)
-                if d.get('horn') and form == 'quad':
-                    horn(d)
-            objs = forge.made(make)
-            turn = 0.75 if form == 'quad' else 0.0 if form in ('bat', 'golem') else 0.55 if form == 'dragon' else 0.3
-            forge.move(objs, (0, 0, 0), -turn if form == 'quad' else turn * 0.8)
-            # cadrage d'après l'encombrement
-            import bpy
-            bpy.context.view_layer.update()
-            pts = [o.matrix_world @ v.co for o in objs for v in o.data.vertices]
-            lo = Vector([min(p[k] for p in pts) for k in range(3)])
-            hi = Vector([max(p[k] for p in pts) for k in range(3)])
-            mid = (lo + hi) / 2
-            span = max(hi.z - lo.z, (hi.x - lo.x) * 1.45)
-            dist = span * 100 / 36 * 1.12
-            forge.render(f'{out}/{kind}_{i + 1}.png', (mid.x, lo.y - dist, mid.z + span * 0.22), mid, (420, 600), 100, int(opts.get('samples', 20)))
+            portrait(form, d, f'{out}/{kind}_{i + 1}.png', int(opts.get('samples', 20)))
         print('FAIT', kind, flush=True)
