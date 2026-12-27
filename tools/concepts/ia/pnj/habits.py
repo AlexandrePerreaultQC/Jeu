@@ -368,6 +368,29 @@ def mantelet(bag, mat, field, hem, a0=0.35, a1=None, neck=1.475, rows=8, cols=27
     return G, N
 
 
+def volant(bag, mat, field, y0, y1, lift=0.012, flare=0.030, folds=7, fold=0.010, half=2.2, rows=6, cols=19, thick=0.006, jag=0.0, seed=1, center=(0.0, 0.0), out=math.pi / 2):
+    """Pan de pèlerine cousu en haut de la manche : il suit le bras et prolonge à l'épaule ce que
+    mantelet() pose sur le torse. out : direction du dehors ; half : demi-angle couvert."""
+    phase = np.random.default_rng(seed).uniform(0, 6, 3)
+    G = np.zeros((rows, cols, 3))
+    c = np.array([center[0], 0, center[1]])
+    for j, u in enumerate(np.linspace(-1, 1, cols)):
+        a = out + u * half
+        w = np.array([math.sin(a), 0, -math.cos(a)])
+        far = 0.0
+        end = y1 + jag * math.sin(5 * a + phase[0]) * math.sin(11 * a + phase[2])
+        wave = 0.5 + 0.5 * math.sin(folds * a + phase[1])
+        for i, t in enumerate(np.linspace(0, 1, rows)):
+            y = y0 + (end - y0) * t
+            far = max(far, float((np.asarray(_around(field, y, a, center, lift), float) - c) @ w))
+            G[i, j] = c + (0, y, 0) + w * (far + flare * t ** 1.3 + fold * wave * t)
+    N = L.unit(np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1)))
+    if (N * (G - c - np.array([0, y0 - 0.10, 0]))).sum() < 0:
+        N = -N
+    coque(bag, mat, G, thick, N)
+    return G, N
+
+
 def pan(bag, mat, field, angle, top, low, width, lift=0.010, flare=0.05, rows=9, cols=5, thick=0.006, wave=0.010, taper=1.0, jag=0.0, seed=1, center=(0.0, 0.0), point=0.0, split=None):
     """Pan d'étoffe ou de cuir qui pend, plus régulier que K.panel : suit les hanches puis tombe.
     point : bas en pointe (m). Rend (nappe, normales)."""

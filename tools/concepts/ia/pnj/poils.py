@@ -30,22 +30,45 @@ def combed(p, d, freq, stretch=0.10, seed=0, bend=0.35):
     return q * F(freq)
 
 
-def mane(field, where, thick, along, name, mat, tris, lock=26.0, groove=0.5, seed=1, lo=None, hi=None, weight=None, band=0.05, lift=0.0):
+def mane(field, where, thick, along, name, mat, tris, lock=26.0, groove=0.5, seed=1, lo=None, hi=None, weight=None, band=0.05, gros=0.35):
     """Masse de cheveux ou de barbe sur un volume : where(points) > 0 où elle pousse, thick(points)
-    son épaisseur (m), along : sens (lay). lock : mèches par mètre ; groove : leur profondeur."""
-    out = field.copy()
+    son épaisseur (m), along : sens (lay). lock : mèches par mètre ; groove : leur profondeur ; gros :
+    part des sillons gardée dans la maille, la peinture lit le reste. lo, hi : ne mailler que là.
+    tris : environ deux fois les triangles gardés."""
 
-    def depth(p, n):
-        s = where(p)
-        d = along(p, n)
-        a = L.gnoise(combed(p, d, lock, 0.09, seed), seed)
-        b = L.gnoise(combed(p, d, lock * 2.6, 0.07, seed + 5), seed + 5)
-        w = np.broadcast_to(np.asarray(thick(p) if callable(thick) else thick, F), (len(p),))
-        rise = w * (1 - groove * (0.62 * np.abs(a) ** 0.7 + 0.30 * np.abs(b) ** 0.8))
-        return np.where(s > 0, rise * L.step(0.0, 1.0, s), 0.0) - 0.010 * L.step(0.15, -0.35, s) + lift * 0
-    out.push(depth, lo, hi, band)
-    ob = out.object(name, mat, tris, weight)
-    L.cull(ob, lambda p: (field.value(p) < 0.0004) | (where(p.astype(F)) < -0.2))
+    def layer(fine):
+        out = field.copy()
+
+        def depth(p, n):
+            s = where(p)
+            d = along(p, n)
+            a = np.abs(L.gnoise(combed(p, d, lock, 0.09, seed), seed)) ** 0.7
+            if fine:
+                cut = 0.62 * a + 0.30 * np.abs(L.gnoise(combed(p, d, lock * 2.6, 0.07, seed + 5), seed + 5)) ** 0.8
+            else:
+                cut = 0.62 * (gros * a + (1 - gros) * 0.42) + 0.126
+            w = np.broadcast_to(np.asarray(thick(p) if callable(thick) else thick, F), (len(p),))
+            return np.where(s > 0, w * (1 - groove * cut) * L.step(0.0, 1.0, s), 0.0) - 0.010 * L.step(0.15, -0.35, s)
+        out.push(depth, lo, hi, band)
+        return out
+    out, deep = layer(False), layer(True)
+    solid = out
+    if lo is not None:
+        solid = out.copy()
+        for k in range(3):
+            index = [slice(None)] * 3
+            index[k] = (out.ax[k] < lo[k]) | (out.ax[k] > hi[k])
+            solid.d[tuple(index)] = np.maximum(solid.d[tuple(index)], 0.02)
+
+    aim = tris
+    for again in (True, False):   # la peau dessous est retirée ensuite : viser la moitié de tris pour le poil seul
+        ob = solid.object(name, mat, int(aim), weight, detail=deep)
+        L.cull(ob, lambda p: (field.value(p) < 0.0004) | (where(p.astype(F)) < -0.2))
+        kept = len(ob.data.polygons)
+        if not again or 0.4 * tris < kept < 0.7 * tris:
+            break
+        aim = np.clip(aim * 0.5 * tris / max(kept, 1), 0.2 * tris, 6 * tris)
+        L.bpy.data.objects.remove(ob)
     return ob, out
 
 

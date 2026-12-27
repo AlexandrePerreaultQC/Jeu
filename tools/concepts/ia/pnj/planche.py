@@ -4,7 +4,8 @@ nuit avec ses lumières).
 python planche.py <copie du jeu> <dossier des modèles> <numéro> <dossier de sortie> [monte]
 
 Le dossier des modèles contient NN-k/corps.glb, arme.glb, bouclier.glb. « monte » garde les photos
-déjà prises et ne refait que l'assemblage. Tout ce qui change d'un PNJ à l'autre est dans FICHES."""
+déjà prises et ne refait que l'assemblage. Tout ce qui change d'un PNJ à l'autre est dans FICHES ;
+instant : image du coup que l'on garde, marge_coup : place laissée autour de l'arme tendue."""
 import os
 import subprocess
 import sys
@@ -28,14 +29,14 @@ FICHES = {
              bouclier=2, tete=1.58, rayon=0.36, lampes=TORCHE),
         dict(titre='La garde corbeau', mots="Casque à tête de corbeau aux yeux de grenat, collet de plumes noires, épaulières en ailes d'acier.",
              bouclier=2, tete=1.62, rayon=0.36, lampes=TORCHE + ';0,1.62,-0.45,1.6,0.7,1.0,0.16,0.12'))),
-    12: dict(nom='Garde du convoi', type='resident', kind='convoy_guard', arme='spear', decor='troncs', choix=(
+    12: dict(nom='Garde du convoi', type='resident', kind='convoy_guard', arme='spear', decor='troncs', instant=9, marge=1.12, marge_coup=0.78, choix=(
         dict(titre='Le vieux routier', mots="Un vétéran à la grosse moustache, la pipe au bec, sa marmite et sa couverture sur le dos ; une lanterne éclaire sa lance.",
              tete=1.60, rayon=0.34, lampes='-0.55,1.05,-0.55,3.4,2.4,1.0,0.66,0.30'),
         dict(titre='La muletière', mots="Elle mène les mules du convoi : fer à cheval au chapeau, collier d'attelage aux épaules, grelots, tresses et foulard rouge.",
              tete=1.60, rayon=0.38, lampes=TORCHE),
         dict(titre="L'éclaireur des neiges", mots="Il vient du nord gelé : lamelles de corne, col de loup, masque fendu contre l'éclat de la neige, pierre de givre qui luit.",
              tete=1.60, rayon=0.38, lampes='0,1.24,-0.50,2.8,1.9,0.42,0.86,1.0;-0.55,1.75,-0.35,2.2,0.9,0.42,0.86,1.0'))),
-    13: dict(nom='Seigneur du château', type='resident', kind='lord', arme='lordblade', decor='piliers', choix=(
+    13: dict(nom='Seigneur du château', type='resident', kind='lord', arme='lordblade', decor='piliers', instant=16, marge_coup=0.92, choix=(
         dict(titre='Le seigneur de la citadelle noire', mots="Il porte son château sur lui : couronne en citadelle, remparts aux épaules, façade forgée sur la cuirasse, et toutes les fenêtres s'allument.",
              tete=1.62, rayon=0.42, lampes='0,1.90,-0.42,2.8,1.6,1.0,0.80,0.36;0,1.20,-0.55,2.6,1.5,1.0,0.78,0.34'),
         dict(titre="Le roi au masque d'or", mots="Un côté du visage est brûlé, l'autre est un masque d'or fendu ; soleil ardent sur la poitrine, hermine, épée flamboyante.",
@@ -62,10 +63,10 @@ def photos(game, models, number, sheet):
         folder = os.path.join(models, '%d-%d' % (number, k))
         common = ['--type=' + sheet['type'], '--kind=' + sheet['kind'], '--modele=' + folder, '--arme=' + sheet['arme'], '--bouclier=%d' % c.get('bouclier', 0),
                   '--tete=%s' % c['tete'], '--rayon=%s' % c['rayon'], '--taille=%d' % SHOT]
-        jobs.append((folder, 'p1', common + ['--out=' + folder + '/v', '--vues=face,pres', '--marge=%s' % c.get('marge', 0.92)]))
-        jobs.append((folder, 'p2', common + ['--out=' + folder + '/v', '--vues=dos', '--marge=%s' % c.get('marge', 0.92)]))
-        jobs.append((folder, 'p3', common + ['--out=' + folder + '/v', '--vues=coup', '--entier', '--marge=%s' % c.get('marge_coup', 0.98)]))
-        jobs.append((folder, 'p4', common + ['--out=' + folder + '/n', '--vues=face', '--nuit', '--decor=' + sheet['decor'], '--lampe=' + c['lampes'] + ';' + LUNE, '--marge=%s' % c.get('marge', 0.92)]))
+        jobs.append((folder, 'p1', common + ['--out=' + folder + '/v', '--vues=face,pres', '--marge=%s' % c.get('marge', sheet.get('marge', 0.92))]))
+        jobs.append((folder, 'p2', common + ['--out=' + folder + '/v', '--vues=dos', '--marge=%s' % c.get('marge', sheet.get('marge', 0.92))]))
+        jobs.append((folder, 'p3', common + ['--out=' + folder + '/v', '--vues=coup', '--entier', '--instant=%d' % sheet.get('instant', 11), '--marge=%s' % sheet.get('marge_coup', 0.98)]))
+        jobs.append((folder, 'p4', common + ['--out=' + folder + '/n', '--vues=face', '--nuit', '--decor=' + sheet['decor'], '--lampe=' + c['lampes'] + ';' + LUNE, '--marge=%s' % c.get('marge', sheet.get('marge', 0.92))]))
 
     def shoot(job):
         folder, log, options = job

@@ -371,6 +371,24 @@ def poignee(bag, mat, y0=-0.200, y1=0.090, r=0.0150, turns=11, sides=8, wrap=0.0
     L.tube(bag, mat, [(0, y, 0) for y in ys], rr, sides, flat=0.82, up=(1, 0, 0))
 
 
+def cercle(bag, mat, loop, wide, thick=0.005, across=None, rivets=0, rivet_mat=None):
+    """Cerclage de fer plat autour d'une poutre ou d'un baquet : loop, contour fermé (n, 3) posé sur
+    la pièce ; across : sens de la largeur (par défaut, l'axe du contour)."""
+    P = np.asarray(loop, float)
+    c = P.mean(0)
+    if across is None:
+        across = np.cross(P - c, np.roll(P, -1, 0) - c).sum(0)
+    w = L.unit(np.asarray(across, float))
+    out = L.unit((P - c) - ((P - c) @ w)[:, None] * w)
+    P, out = np.concatenate([P, P[:1]]), np.concatenate([out, out[:1]])
+    G = np.stack([P - w * wide / 2, P, P + w * wide / 2])
+    N = np.stack([out] * 3)
+    H.coque(bag, mat, G + N * thick * 0.5, thick, N)
+    for k in range(rivets):
+        i = int((k + 0.5) / rivets * (len(P) - 1))
+        K.dome(bag, rivet_mat or mat, P[i] + out[i] * thick, out[i], min(0.007, wide * 0.24), 0.55, 7, 1)
+
+
 def bande(bag, mat, P, up, width, thick=0.004, lift=0.0):
     """Plate-bande de métal ou de cuir le long d'une ligne (P, normales up), sans volume dessous."""
     P, U = np.asarray(P, float), L.unit(np.broadcast_to(np.asarray(up, float), np.shape(P)))

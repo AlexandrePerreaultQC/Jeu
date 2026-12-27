@@ -197,6 +197,50 @@ def bougie(bag, wax, wick, glow, at, r=0.011, high=0.045, seed=1, up=(0, 1, 0), 
     return np.asarray(at, float) + n * (top + 0.012)
 
 
+def rose(bag, mat, at, normal, r=0.026, seed=1, tours=((3, 0.34, 0.95), (4, 0.66, 0.62), (5, 1.0, 0.22)), coeur=None):
+    """Rose : tours de pétales du cœur vers le dehors, (nombre, rayon, redressement 0 à 1). coeur :
+    matière d'une boule au milieu (étamines, braise). Tuile : S du pied au bord du pétale, V en travers.
+    À verser avec fix=False."""
+    rnd = random.Random(seed)
+    n = L.unit(np.asarray(normal, float))
+    a1 = L.unit(np.cross(n, [0.13, 0.91, 0.39]))
+    a2 = np.cross(n, a1)
+    c = np.asarray(at, float)
+    for k, (count, wide, up) in enumerate(tours):
+        for j in range(count):
+            b = (j + 0.5 * k) / count * TAU + rnd.uniform(-0.12, 0.12)
+            d = a1 * math.cos(b) + a2 * math.sin(b)
+            s = np.cross(n, d)
+            size, lift = r * wide * rnd.uniform(0.92, 1.08), up * rnd.uniform(0.85, 1.15)
+            half = size * 1.05 * math.sin(math.pi / count) * 1.35
+            rows = []
+            for t, w in ((0.05, 0.35), (0.55, 1.0), (1.0, 0.72)):
+                m = c + d * size * t * (1 - 0.35 * lift) + n * size * (0.10 + (0.95 * lift) * t - (0.30 * (1 - lift)) * (t > 0.9))
+                rows.append([m - s * half * w + n * size * 0.16 * t, m, m + s * half * w + n * size * 0.16 * t])
+            P = np.array(rows)
+            S, V_ = np.repeat(np.array([0.0, 0.55, 1.0])[:, None], 3, 1), np.array([0.0, 0.5, 1.0])
+            if np.cross(P[1, 1] - P[0, 1], P[1, 2] - P[1, 1]) @ (n - d * 0.6 * lift) < 0:
+                P, V_ = P[:, ::-1], V_[::-1]
+            bag.nappe(mat, P, S, V_)
+            bag.nappe(mat, P[:, ::-1] - (n - d * lift) * 0.0010, S, V_[::-1])
+    if coeur:
+        A.dome(bag, coeur, c + n * r * 0.16, n, r * 0.24, 0.8, 7, 2)
+
+
+def petale_tile(root, mid, edge, seed=0):
+    """Pétale : pied sombre, nervures fines en éventail, bord plus clair, un peu flétri."""
+    root, mid, edge = (np.asarray(k, F) for k in (root, mid, edge))
+
+    def paint(u, v):
+        n = L.gnoise(np.stack([u * 9, v * 2.2, u * 0], 1), seed)
+        vein = np.abs(((u + 0.25 * (u - 0.5) * v) * 11) % 1 - 0.5) * 2
+        c = L.mix(root, mid, np.clip(v * 1.7 + 0.25 * n, 0, 1))
+        c = L.mix(c, edge, L.step(0.55, 1.0, v + 0.18 * n))
+        c = c * (1 - 0.13 * L.step(0.75, 1.0, vein) * L.step(0.05, 0.3, v))[:, None]
+        return L.mix(c, root * 0.8, L.step(0.94, 1.0, v + 0.05 * n) * 0.5)
+    return paint
+
+
 def crane(name, mat, tris, at, matrix, scale=1.0):
     """Petit crâne humain posé ; matrix : repere(normale, haut)."""
     ob = K.human_skull()

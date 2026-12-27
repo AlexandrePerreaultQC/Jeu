@@ -136,15 +136,17 @@ def cuir_botte(low=(44, 32, 25), high=(96, 70, 50), mud=(84, 68, 52), amount=0.8
     return paint
 
 
-def haut_bas(p, field, name, mat, tris=(3600, 2200), cut=0.940, weight=None, mat_bas=None, bas=True, room=0.034):
+def haut_bas(p, field, name, mat, tris=(3600, 2200), cut=0.940, weight=None, mat_bas=None, bas=True, room=0.034, haut=True):
     """Découpe un vêtement du tronc en torse et bassin, qui se recouvrent sous la ceinture (à
-    poser vers cut). Le bassin rentre un peu dessous. Rend les objets."""
+    poser vers cut). Le bassin rentre un peu dessous. haut, bas : ce qu'on garde. Rend les objets."""
     lo, hi = [a[0] for a in field.ax], [a[-1] for a in field.ax]
-    up = field.copy()
-    up.shape(lambda X, Y, Z: F(cut - room) - Y, lo, hi, 0.003, 'keep')
-    top = up.object(name + '_haut', mat, tris[0], weight)
-    L.cull(top, lambda q: q[:, 1] < cut - room + 0.0015)
-    p.put('torse', top)
+    top = None
+    if haut:
+        up = field.copy()
+        up.shape(lambda X, Y, Z: F(cut - room) - Y, lo, hi, 0.003, 'keep')
+        top = up.object(name + '_haut', mat, tris[0], weight)
+        L.cull(top, lambda q: q[:, 1] < cut - room + 0.0015)
+        p.put('torse', top)
     if not bas:
         return top, None
     down = field.copy()
@@ -185,7 +187,7 @@ def jupe(field, y0=0.930, y1=0.600, r0=(0.186, 0.142), r1=(0.250, 0.212), folds=
         w = amp * t ** 0.8 * (np.sin(folds * a + ph[0] + 0.7 * np.sin(2 * a + ph[1])) + 0.40 * np.sin(folds * 2.2 * a + ph[2]))
         rad = np.sqrt((X / rx) ** 2 + ((Z - F(zc)) / rz) ** 2)
         d = (rad - 1) * np.minimum(rx, rz) - w
-        d = np.maximum(d, F(y1) + jag * np.sin(9 * a + ph[3]) * np.sin(17 * a) - Y)
+        d = np.maximum(d, F(y1) + jag * L.step(0.45, 0.85, rad) * np.sin(9 * a + ph[3]) * np.sin(17 * a) - Y)   # dents au bord seulement : près de l'axe, elles hérisseraient le dessous
         d = np.maximum(d, Y - F(y0))
         for on, side in ((slit, 1), (back, -1)):
             if on:

@@ -652,12 +652,11 @@ def deux():
     p.put('tete', Q.cheveux(v, 'chevelure', 'poil_tete', 0.015, 1500, 3, way=lambda x, y, f: (x * 3.0, -0.2 - 0.9 * L.step(0.045, -0.02, y), x * 0 - 0.9), high=0.01, swell=lambda x, y, f: 0.010 * L.step(0.02, -0.06, y) * L.step(0.02, -0.03, f))[0])
     hair = L.Kitbag()
     rnd = random.Random(3)
-    for s in (-1, 1):   # longues mèches grises sur l'hermine
+    for s in (-1, 1):   # longues mèches grises prises dans le col d'hermine
         for k in range(5):
             f0 = 0.012 - 0.022 * k
             line = [v.at(s * (0.074 - 0.004 * k), 0.034, f0 - 0.006), v.at(s * (0.086 - 0.002 * k), -0.022, f0 - 0.004), v.at(s * (0.088 + 0.002 * k), -0.080, f0 - 0.004), v.at(s * (0.096 + 0.006 * k), -0.130, f0 - 0.002 + 0.006 * (k < 2))]
-            line.append(np.asarray(top.settle([line[-1] + (s * 0.016, -0.070, -0.010 * (k < 2))], 0.026)[0], float))
-            line.append(np.asarray(top.settle([line[-1] + (s * 0.012, -0.050 - 0.010 * rnd.random(), -0.016 * (k < 2))], 0.022)[0], float))
+            line.append(line[-1] + np.array([s * 0.001, -0.026 - 0.008 * rnd.random(), 0.0]))   # la pointe se perd dans le col roulé
             W.locks(hair, 'poil_meche', [line], 0.030 - 0.002 * k, (s, 0, -0.3), n=11)
     p.bag('tete', hair, 70, False)
     p.cache('peau_tete', lambda q: (q[:, 1] > 1.712) & (np.hypot(q[:, 0] / 0.104, (q[:, 2] - 0.014) / 0.126) < 1.0))
