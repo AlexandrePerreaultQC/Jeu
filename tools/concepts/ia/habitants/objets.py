@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 
+import matieres as Mt
 import opus_atours as K
 import opus_lib as L
 
@@ -63,32 +64,36 @@ def stick(bag, mat, points, r0, r1, knots=5, sides=7, seed=1, n=22, unit=False):
     L.tube(bag, mat, P, R, sides, unit=unit)
 
 
-def net(bag, mat, cloth, cell=6, r=0.0016, sides=3, rows=None, cols=None, knots=None, lift=0.002, sag=0.0, skip=1):
-    """Filet de pêche : les cordons suivent les diagonales d'une étoffe simulée."""
-    P, N = cloth.P + cloth.N * lift, cloth.N
+def net(bag, mat, cloth, cell=6, r=0.0016, sides=3, rows=None, step=2, lift=0.002, knots=None, big=2.0, where=None):
+    """Filet de pêche : les cordons suivent les diagonales d'une étoffe simulée. cell : maille, en
+    colonnes ; step : rangées entre deux points ; where(points) : où il existe."""
+    P = cloth.P + cloth.N * lift
     n, m = P.shape[:2]
     r0, r1 = rows or (0, n - 1)
-    c0, c1 = cols or (0, m - 1)
-    seen = []
+    pick = np.arange(r0, r1 + 1, step)
+    if pick[-1] != r1:
+        pick = np.append(pick, r1)
+    starts = range(0, m, cell) if cloth.closed else range(-(r1 - r0), m + (r1 - r0), cell)
+    count = 0
     for way in (1, -1):
-        for start in range(c0 - (r1 - r0), c1 + (r1 - r0) + 1, cell):
-            line, up = [], []
-            for i in range(r0, r1 + 1, 2):
-                k = start + way * (i - r0) + (0 if way > 0 else 0)
-                if c0 <= k <= c1:
-                    line.append(P[i, k])
-                    up.append(N[i, k])
-                elif line:
-                    break
-            if len(line) >= 3:
-                L.tube(bag, mat, np.array(line), r, sides, up=np.array(up), ref=K.CORD, caps=False)
-                if knots and way > 0:
-                    seen += line[::max(cell // 2, 1)]
-    for q in seen:
-        K.dome(bag, mat, q, (0, 0, -1), r * 2.0, 0.8, 4, 1, sink=0.8, base=1.0)
+        for start in starts:
+            k = start + way * (pick - r0)
+            ok = np.ones(len(k), bool) if cloth.closed else (k >= 0) & (k < m)
+            line, up = P[pick, k % m], cloth.N[pick, k % m]
+            if where is not None:
+                ok = ok & np.asarray(where(line), bool)
+            i = np.nonzero(ok)[0]
+            for part in np.split(i, np.nonzero(np.diff(i) > 1)[0] + 1):
+                if len(part) >= 2:
+                    L.tube(bag, mat, line[part], r, sides, up=up[part], ref=K.CORD, caps=False)
+                    count += 1
+                    if knots and way > 0:
+                        for q in line[part][::max(cell // step // 2, 1)]:
+                            K.ball(bag, mat, q, r * big, rows=2, sides=4)
+    return count
 
 
-def faggot(bag, mat, twig, center, axis, count=34, long=0.80, r=0.085, seed=1, sides=5, flat=0.80, up=(0, 1, 0)):
+def faggot(bag, mat, twig, center, axis, count=34, long=0.80, r=0.085, seed=1, sides=5, flat=0.80, up=(0, 1, 0), cut=None):
     """Fagot : branches serrées, bouts inégaux, brindilles. Rend (axe, haut, travers)."""
     rnd = np.random.default_rng(seed)
     a, u, w = basis(axis, up)
@@ -105,12 +110,16 @@ def faggot(bag, mat, twig, center, axis, count=34, long=0.80, r=0.085, seed=1, s
         bow = (u * rnd.normal(0, 0.014) + w * rnd.normal(0, 0.014))
         A, B = c + off * 1.06 + a * (slide - ln / 2) - tilt, c + off * 1.06 + a * (slide + ln / 2) + tilt
         mid = c + off + bow
-        L.tube(bag, mat, [A, (A + mid) / 2 + bow * 0.5, mid, (B + mid) / 2 + bow * 0.4, B], np.array([1.0, 1.08, 1.0, 0.90, 0.72]) * size, sides, n=6)
+        bark = mat[k % len(mat)] if isinstance(mat, (list, tuple)) else mat
+        L.tube(bag, bark, [A, (A + mid) / 2 + bow * 0.5, mid, (B + mid) / 2 + bow * 0.4, B], np.array([1.0, 1.08, 1.0, 0.90, 0.72]) * size, sides, n=6, caps=not cut)
+        if cut:                                                   # bouts sciés, plus clairs
+            for p, q, r_ in ((A, A - mid, size), (B, B - mid, size * 0.72)):
+                lathe(bag, cut, p - L.unit(q) * 0.001, q, [(r_ * 1.02, 0.0), (0.0004, 0.0015)], sides)
         if k > count * 0.45 and rnd.random() < 0.65:              # brindille qui dépasse
             t = rnd.choice([-1, 1])
             p = mid + a * t * ln * rnd.uniform(0.25, 0.45)
             o = L.unit(off + a * t * r * 0.9 + u * rnd.normal(0, 0.02))
-            L.tube(bag, twig or mat, [p, p + o * 0.05, p + o * 0.10 + a * t * 0.03], [size * 0.5, size * 0.35, size * 0.12], 4, n=4)
+            L.tube(bag, twig or bark, [p, p + o * 0.05, p + o * 0.10 + a * t * 0.03], [size * 0.5, size * 0.35, size * 0.12], 4, n=4)
     return a, u, w
 
 
@@ -156,3 +165,20 @@ def fish_tile(back=(74, 78, 74), side=(158, 150, 126), belly=(196, 180, 146), se
         ray = np.sin(y * 60 + v * 20) * (v > 0.86)
         return np.minimum(c * (1 + 0.16 * ray + 0.14 * n)[:, None], 255)
     return paint
+
+
+def birch(t, seed=0, white=(196, 190, 176), dark=(48, 42, 38)):
+    """Écorce de bouleau : blanche, traits sombres en travers. S le long, V autour."""
+    n = Mt.noise(t, 30, 3, seed)
+    c = L.mix((150, 140, 124), white, L.step(-0.4, 0.3, n))
+    q = np.stack([t.S * 95, t.V * 26, 0 * t.S], 1).astype(F)
+    c = L.mix(c, dark, L.step(0.34, 0.52, L.gnoise(q, seed + 1)) * 0.85)
+    c = L.mix(c, (108, 84, 62), L.step(0.25, 0.5, Mt.noise(t, 11, 3, seed + 2)) * 0.5)
+    return c, 0.0004 * n
+
+
+def rings(t, light=(196, 162, 112), dark=(140, 104, 66), seed=0):
+    """Bois de bout : cernes. V autour, S du bord au cœur."""
+    n = Mt.noise(t, 60, 2, seed)
+    c = L.mix(dark, light, 0.5 + 0.35 * np.sin(t.S * 5200) + 0.3 * n)
+    return c, np.zeros(len(t), F)

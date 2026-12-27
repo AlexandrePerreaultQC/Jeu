@@ -10,6 +10,7 @@ import bpy
 import numpy as np
 from scipy.spatial import cKDTree
 
+import forme
 import kit
 import opus_lib as L
 import opus_peinture as T
@@ -53,14 +54,20 @@ class Locks:
             field.path(P, R, k, len(P), flat=(N[len(P) // 3], f))
         return field
 
-    def ribbons(self, name, mat, rows=6, wide=1.15, bow=0.42, round_=0.62, variants=4, seed=1, lift=0.0014):
-        """Rubans : un par mèche, bombés en travers (bow), normales adoucies par celles de la peau.
-        Tuile : S du pied (0) à la pointe (1), V en travers ; variants dessins au hasard."""
+    def ribbons(self, name, mat, rows=6, wide=1.15, bow=0.42, round_=0.40, variants=5, seed=1, lift=0.0014, soft=0.68):
+        """Rubans : un par mèche, bombés en travers (bow). soft : part de la lumière prise par la
+        masse entière plutôt que par chaque mèche, pour que les cheveux ne brillent pas comme du
+        papier froissé. Tuile : S du pied (0) à la pointe (1), V en travers."""
         rnd = np.random.default_rng(seed)
+        mids = np.array([p[len(p) // 2] for p in self.lines])
+        mean = np.array([L.unit(q.mean(0)) for q in self.normals])
+        d, i = cKDTree(mids).query(mids, k=min(24, len(mids)))
+        d, i = d.reshape(len(mids), -1), i.reshape(len(mids), -1)
+        mass = L.unit((mean[i] * np.exp(-(d / 0.022) ** 2)[..., None]).sum(1))
         verts, faces, uvs, nors = [], [], [], []
         base = 0
         ci, si = math.cos(round_), math.sin(round_)
-        for line, rad, nor in zip(self.lines, self.radii, self.normals):
+        for line, rad, nor, whole in zip(self.lines, self.radii, self.normals, mass):
             s = L.arc_length(line)
             if s[-1] < 1e-5:
                 continue
@@ -73,7 +80,8 @@ class Locks:
             N = np.cross(B, way)
             P = P + N * rnd.uniform(0, lift)
             grid = np.stack([P - B * W - N * W * bow, P + N * W * 0.10, P + B * W - N * W * bow], 1)
-            nn = np.stack([N * ci - B * si, N, N * ci + B * si], 1)
+            lit = L.unit(N * (1 - soft) + whole * soft)
+            nn = np.stack([L.unit(lit * ci - B * si), lit, L.unit(lit * ci + B * si)], 1)
             k = int(rnd.integers(0, variants))
             v = np.array([0.0, 0.5, 1.0]) if rnd.random() < 0.5 else np.array([1.0, 0.5, 0.0])
             u = np.linspace(0, 1, rows)
@@ -161,9 +169,10 @@ class Locks:
         return col, 0.00045 * a + 0.00030 * b + 0.0004 * c - 0.0009 * groove
 
 
-def lock_tile(root, mid, tip, seed=0, strands=22, grey=None, wave=0.035, contrast=0.5, edge=0.55, gloss=0.16):
+def lock_tile(root, mid, tip, seed=0, strands=26, grey=None, wave=0.022, contrast=0.36, edge=0.42, gloss=0.14, lone=0.5):
     """Tuile d'une mèche : brins fins, pied sombre, reflet doux au milieu, bords dans l'ombre (la
-    mèche paraît ronde). grey : (couleur, part) de brins blanchis."""
+    mèche paraît ronde). grey : (couleur, part) de brins blanchis ; lone : à quel point cette mèche-ci
+    est blanche (0 à 1)."""
     root, mid, tip = (np.asarray(k, F) for k in (root, mid, tip))
 
     def paint(u, v):
@@ -178,8 +187,8 @@ def lock_tile(root, mid, tip, seed=0, strands=22, grey=None, wave=0.035, contras
         col = L.mix(root, mid, np.clip(L.step(0.0, 0.38, v + 0.15 * a) * 0.9 + (lum - 0.5) * 0.6, 0, 1))
         col = L.mix(col, tip, np.clip(L.step(0.30, 1.0, v + 0.20 * b) * 0.65 + (lum - 0.5) * 0.9, 0, 1) * 0.9)
         if grey is not None:
-            g = L.step(0.62 - grey[1], 0.90 - grey[1], 0.5 + 0.9 * b + 0.5 * a)
-            col = L.mix(col, np.asarray(grey[0], F), g * 0.9)
+            g = L.step(0.20, 0.95, grey[1] * 0.55 + 0.75 * (lone - 0.5) + 0.25 + 0.45 * b + 0.35 * a)
+            col = L.mix(col, np.asarray(grey[0], F) * (0.80 + 0.35 * v)[:, None], g * 0.85)
         col = col * np.clip(0.55 + 0.90 * lum, 0.35, 1.35)[:, None]
         shine = np.exp(-(((v - 0.36 - 0.06 * a) / 0.15) ** 2)) * np.exp(-((x / 0.30) ** 2)) * np.clip(0.5 + 1.2 * b, 0, 1.4)
         col = L.mix(col, np.minimum(tip * 1.30 + 26, 255), shine * gloss)
@@ -190,7 +199,7 @@ def lock_tile(root, mid, tip, seed=0, strands=22, grey=None, wave=0.035, contras
 
 def lock_swatch(root, mid, tip, seed=0, long=0.075, wide=0.017, variants=5, res=2.2, **more):
     """L'échantillon partagé par toutes les mèches d'une couleur."""
-    tiles = [lock_tile(root, mid, tip, seed + 11 * k, **more) for k in range(variants)]
+    tiles = [lock_tile(root, mid, tip, seed + 11 * k, lone=((k * 0.38 + 0.2) % 1.0), **more) for k in range(variants)]
 
     class Mix(T.Swatch):
         def recipe(self, t):
@@ -224,10 +233,54 @@ def under(field, mask, thick, step=None, sink=0.004, lo=None, hi=None, extra=Non
     return g
 
 
-def comb(field, root, way, length, steps=9, lift=(0.004, 0.010, 0.003), gravity=0.25, sway=0.0, rnd=None, curl=0.0, stiff=0.7, free=0.0):
+def exposed(field, name, mat, tris, hidden, weight=None, crumbs=0.04):
+    """Maille d'un volume sans ses parties cachées : on les retire avant d'alléger, et tous les
+    triangles servent à ce qu'on voit."""
+    v, q = field.mesh()
+    m = np.asarray(hidden(v), bool)
+    q = q[~m[q].all(1)]
+    if len(q) == 0:
+        raise ValueError('rien de visible : %s' % name)
+    lab = np.arange(len(v), dtype=np.int32)                      # sans les miettes
+    while True:
+        low = lab[q].min(1)
+        new = lab.copy()
+        for k in range(4):
+            np.minimum.at(new, q[:, k], low)
+        new = new[new]
+        if np.array_equal(new, lab):
+            break
+        lab = new
+    names, count = np.unique(lab[q[:, 0]], return_counts=True)
+    q = q[np.isin(lab[q[:, 0]], names[count > max(crumbs * len(q), 8)])]
+    used = np.unique(q)
+    back = np.zeros(len(v), np.int32)
+    back[used] = np.arange(len(used))
+    v, q = v[used], back[q]
+    ob = L.raw_object(name, v, q, mat)
+    ratio = tris / (2.0 * len(q))
+    if ratio < 1:
+        forme.only(ob)
+        mod = ob.modifiers.new('m', 'DECIMATE')
+        mod.ratio = ratio
+        if weight is not None:
+            group = ob.vertex_groups.new(name='poids')
+            w = np.round(np.clip(weight(v), 0.02, 1.0), 2)
+            for value in np.unique(w):
+                group.add(np.nonzero(w == value)[0].tolist(), float(value), 'REPLACE')
+            mod.vertex_group, mod.vertex_group_factor = 'poids', 0.003
+        bpy.ops.object.modifier_apply(modifier='m')
+        ob.vertex_groups.clear()
+        L.unfold(ob, field)
+    L.own_normals(ob, field)
+    L.FIELDS[ob.name] = field
+    return ob
+
+
+def comb(field, root, way, length, steps=9, lift=(0.004, 0.010, 0.003), gravity=0.25, sway=0.0, rnd=None, curl=0.0, stiff=0.7, free=0.0, turns=1.1):
     """Peigne une mèche : part de root dans la direction way, suit le volume à la hauteur lift
-    (pied, milieu, pointe), puis tombe. curl : boucles (m) ; free : la pointe quitte la peau.
-    Rend (points, normales)."""
+    (pied, milieu, pointe), puis tombe. curl : ampleur des ondulations (m), turns : leur nombre ;
+    free : la pointe quitte la peau. Rend (points, normales)."""
     rnd = rnd or np.random.default_rng(1)
     p = np.asarray(root, float).copy()
     d = L.unit(np.asarray(way, float))
@@ -250,10 +303,10 @@ def comb(field, root, way, length, steps=9, lift=(0.004, 0.010, 0.003), gravity=
         w = d * stiff + DOWN * gravity * (0.4 + f) + L.unit(np.cross(n, d)) * sway * math.sin(ph + f * 5)
         w = w - n * (w @ n) * near
         d = L.unit(w)
+        if curl:                                   # ondule autour du trajet, sans s'en éloigner
+            a = ph + f * turns * math.tau
+            pts[-1] = pts[-1] + (np.cross(d, n) * math.cos(a) + n * (0.5 * math.sin(a) + 0.35)) * curl * min(f * 1.6, 1.0)
         p = p + d * ds
-        if curl:
-            b = np.cross(d, n)
-            p = p + (b * math.cos(ph + f * 11) + n * math.sin(ph + f * 11)) * curl * f * 0.5
     return np.array(pts), np.array(nor)
 
 
@@ -298,7 +351,7 @@ def surface(field, want, seed=1, budget=60000):
     return v
 
 
-def cover(field, want, way, length, gap, radius, seed=1, count=4000, lift=(0.002, 0.007, 0.002), gravity=0.25, jitter=0.18, steps=7, flat=0.5, curl=0.0, sway=0.15, stiff=0.7, profile=(0.55, 1.0, 0.92, 0.60, 0.10), free=0.0, vary=0.25):
+def cover(field, want, way, length, gap, radius, seed=1, count=4000, lift=(0.002, 0.007, 0.002), gravity=0.25, jitter=0.18, steps=7, flat=0.5, curl=0.0, sway=0.15, stiff=0.7, profile=(0.55, 1.0, 0.92, 0.60, 0.10), free=0.0, vary=0.25, turns=1.1, stray=0.030):
     """Couvre une zone de mèches : want(points) dit où ; way(point, normale) la direction ;
     length(point) ou nombre. Rend des Locks."""
     rnd = np.random.default_rng(seed)
@@ -315,7 +368,9 @@ def cover(field, want, way, length, gap, radius, seed=1, count=4000, lift=(0.002
         if ln < 0.004:
             continue
         r = (radius(p) if callable(radius) else radius) * rnd.uniform(0.8, 1.2)
-        pts, nn = comb(field, p, w, ln, steps, lift, gravity, sway, rnd, curl, stiff, free)
+        pts, nn = comb(field, p, w, ln, steps, lift, gravity, sway, rnd, curl, stiff, free, turns)
+        if float(field.value(pts[-1:])[0]) > stray or np.linalg.norm(pts[-1] - pts[0]) < 0.3 * ln:
+            continue                                             # mèche échappée
         out.add(pts, r * np.interp(np.linspace(0, 1, steps + 1), np.linspace(0, 1, len(profile)), profile), nn, flat)
     return out
 

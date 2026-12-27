@@ -79,6 +79,7 @@ class Habitant:
         self.pose = json.loads(json.dumps(REST))
         self.face = dict(face or {})
         self.head = V.Head(self.face, step=0.0015 * self.step, chest=A.torso_table({**self.b, 'cap': 0.0, 'shoulders': 0.0}), **{'scale': 1.12 if self.b['sex'] == 'f' else 1.17, 'eye_y': 1.668, **(head or {})})
+        self.absent = set()                   # pièces qui n'existent pas (« pied_g » : jambe de bois)
         self.worn = []                        # étoffes portées, de dessous en dessous
         self.t0 = time.time()
 
@@ -274,9 +275,8 @@ class Habitant:
         root, mid, tip = colors
         base, lock = 'poil_' + name, 'meche_' + name
         if tris:
-            ob = support.object('dessous_' + name, base, int(tris * (0.75 if self.draft else 1)))
             skin = skin or self.head.field
-            L.cull(ob, lambda v: (skin.value(v) < 0.0004) | (np.asarray(keep(v), bool) if keep is not None else False))
+            ob = H.exposed(support, 'dessous_' + name, base, int(tris * (0.75 if self.draft else 1)), lambda v: (skin.value(v) < -0.0010) | (np.asarray(keep(v), bool) if keep is not None else False))
             self.pieces[piece].append(ob)
             self.recipes[base] = lambda t: locks.paint(t, np.asarray(root) * 0.85, np.asarray(mid) * 0.88, np.asarray(mid), grey=grey, seed=self.seed)
             self.dense.setdefault(base, 1.0)
@@ -294,7 +294,7 @@ class Habitant:
         e = cloth.row(EL)
         long_ = cloth.axis[-1][1] < EL - 0.03
         joint = ((0, EL, 0.004), 0.75)
-        self.pieces['bras_d'] += cloth.object(name + '_haut', mat, tris[0], rows=(head_rows, e if long_ else n - 1), bottom=joint if long_ else None)
+        self.pieces['bras_d'] += cloth.object(name + '_haut', mat, tris[0], rows=(head_rows, e if long_ else n - 1), top=(None, 0.92, (-1, -0.12, 0)), bottom=joint if long_ else None)
         low = cloth.object(name + '_bas', mat, tris[1], rows=(e, n - 1), top=joint) if long_ else []
         if cuff:
             band = cloth.hem(name + '_poignet', cuff_mat or mat, 'low', cuff, inside)
@@ -356,26 +356,53 @@ class Habitant:
         self.worn.append(cloth)
         return cloth
 
-    def garment(self, cloth, mat, tris=(2600, 2600), waist=0.945, name='tunique', hem=0.016, collar=0.012, hem_mat=None, collar_mat=None, inside=0.05, plug=True):
+    def garment(self, cloth, mat, tris=(2600, 2600), waist=0.945, name='tunique', hem=0.016, collar=0.012, hem_mat=None, collar_mat=None, inside=0.05, plug=True, lined=True, show=None):
         """Range une tunique sur buste et bassin, de part et d'autre de la taille, avec son col et
-        son ourlet."""
+        son ourlet. lined : la jupe a un envers, on ne voit pas au travers quand il marche."""
         w = cloth.row(waist)
         n = len(cloth.P)
+        self.recipes['fond_ombre'] = lambda t: (np.tile(np.array([74, 60, 52], F), (len(t), 1)), np.zeros(len(t), F))
+        self.dense['fond_ombre'] = 0.2
+        if show is not None:                  # vêtement de dessous : seulement sa jupe, sous show
+            self.pieces['bas'] += cloth.object(name + '_jupe', mat, tris[1], rows=(cloth.row(show), n - 1), back=0.003 if lined else 0.0, lining=mat + '_envers')
+            if lined:
+                self.inside(mat)
+            self.pieces['bas'] += cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside) if hem else []
+            if collar:
+                self.pieces['torse'] += cloth.object(name + '_haut', mat, 420, rows=(0, cloth.row(1.415))) + cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018)
+                self.pieces['torse'] += cloth.plug(name + '_fond', 'fond_ombre')
+            return
         up = 'torse' if w > 1 else 'bas'
         down = 'bas' if w < n - 2 else 'torse'
         if w <= 1 or w >= n - 2:
             self.pieces[up] += cloth.object(name, mat, sum(tris) if w <= 1 else tris[0])
         else:
             self.pieces['torse'] += cloth.object(name + '_buste', mat, tris[0], rows=(0, w + 2))
-            self.pieces['bas'] += cloth.object(name + '_jupe', mat, tris[1], rows=(w - 2, n - 1))
+            self.pieces['bas'] += cloth.object(name + '_jupe', mat, tris[1], rows=(w - 2, n - 1), back=0.003 if lined else 0.0, lining=mat + '_envers')
+            if lined:
+                self.inside(mat)
         if collar:
             self.pieces[up] += cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018)
         if plug:
             self.pieces[up] += cloth.plug(name + '_fond', 'fond_ombre')
-            self.recipes['fond_ombre'] = lambda t: (np.tile(np.array([40, 33, 29], F), (len(t), 1)), np.zeros(len(t), F))
-            self.dense['fond_ombre'] = 0.2
         if hem:
             self.pieces[down] += cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside)
+
+    def tuck(self, cloth, rows=2, reach=0.05):
+        """Retire la gorge qui serait sous l'étoffe : seul ce que l'encolure laisse voir reste."""
+        m = cloth.P.shape[1]
+
+        def under(v):
+            d, i = cloth.tree.query(v.astype(float), distance_upper_bound=reach)
+            return np.isfinite(d) & (np.where(np.isfinite(d), i, 0) // m >= rows)
+        for ob in self.pieces['tete']:
+            if ob.name.startswith('visage'):
+                L.cull(ob, under)
+
+    def inside(self, mat, dark=0.62, dense=0.22):
+        """L'envers d'une étoffe : la même, plus sombre et moins fine."""
+        self.recipes[mat + '_envers'] = lambda t: (self.recipes[mat](t)[0] * F(dark), np.zeros(len(t), F))
+        self.dense[mat + '_envers'] = dense
 
     def arm_cloth(self, radii=(0.072, 0.066, 0.060, 0.056, 0.036), fabric='laine', to=-0.462, ease=0.14, stretch=1.14, slide=0.7, seed=1, extra=(), m=60, head=0.070, **more):
         """Simule une manche sur le bras nu ; radii : du haut du bras au bas (to, repère de l'épaule)."""
@@ -471,7 +498,7 @@ class Habitant:
     def finish(self, out, titre, texte, tete=(0.0, 1.655, -0.02), rayon=0.205, tour=0.0, size=None, **more):
         pieces = {k: v for k, v in self.pieces.items() if v}
         for name in ('bras', 'avant_bras', 'cuisse', 'tibia', 'pied'):
-            if name + '_d' in pieces and name + '_g' not in pieces:
+            if name + '_d' in pieces and name + '_g' not in pieces and name + '_g' not in self.absent:
                 pieces[name + '_g'] = P.mirror(pieces[name + '_d'])
         if 'poing' in pieces and 'poing_g' not in pieces:
             pieces['poing_g'] = P.mirror(pieces['poing'])
@@ -537,3 +564,12 @@ def _flip(t):
     other = T.Texels(**t.__dict__)
     other.P, other.N, other.F = t.P * m, t.N * m, t.F * m
     return other
+
+
+def main(numero, nom, choix):
+    """Lance un choix : pnj_NN.py <choix> [sortie] [brouillon]. choix : {1: fonction(brouillon, sortie)}."""
+    args = [a for a in sys.argv[1:] if a != 'brouillon']
+    k = int(args[0])
+    out = args[1] if len(args) > 1 else '/tmp/hab/out/%02d-%s-%d' % (numero, nom, k)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    choix[k]('brouillon' in sys.argv, out)

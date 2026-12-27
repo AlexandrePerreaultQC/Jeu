@@ -4,6 +4,7 @@ extends SceneTree
 ## la pose écrite par habitant.py (json). Même lumière et même cadrage que portraits.gd.
 ## Arguments : --modele=/chemin/sans/extension --out=/chemin/prefixe
 ## Facultatifs : --vues=face,pres,dos,cote --fin=1 (double finesse) --pas=0.0 (pas de marche)
+## --gros=nom:x,y,z,rayon,angle;... (gros plans en plus, point visé dans le repère du modèle)
 
 const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
@@ -34,8 +35,11 @@ func _run() -> void:
 	if args.has("pas"):
 		_stride(pose, float(args.pas))
 	rig.pose(pose)
-	for view: String in args.get("vues", "face,pres,dos,cote").split(","):
-		var heading: float = VIEWS[view] + float(info.get("tour", 0.0))
+	var closeups := {}
+	for entry: String in args.get("gros", "").split(";", false):
+		closeups[entry.get_slice(":", 0)] = entry.get_slice(":", 1).split_floats(",")
+	for view: String in Array(args.get("vues", "face,pres,dos,cote").split(",", false)) + closeups.keys():
+		var heading: float = closeups[view][4] if closeups.has(view) else VIEWS[view] + float(info.get("tour", 0.0))
 		actor.rotation.y = heading
 		await process_frame
 		var box := _box(actor)
@@ -47,6 +51,10 @@ func _run() -> void:
 			var p: Array = info.get("tete", [0.0, 1.62, 0.0])
 			target = Basis(Vector3.UP, heading) * (rig.chest.transform * Vector3(p[0], p[1], p[2]))
 			dist = float(info.get("rayon", 0.24)) / tan_v
+		if closeups.has(view):
+			var c: PackedFloat64Array = closeups[view]
+			target = Basis(Vector3.UP, heading) * Vector3(c[0], c[1], c[2])
+			dist = c[3] / tan_v
 		cam.look_at_from_position(target + Vector3(0, dist * 0.13, -dist), target)
 		for k in 3:
 			await process_frame

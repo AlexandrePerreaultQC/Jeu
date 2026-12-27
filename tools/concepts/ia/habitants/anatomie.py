@@ -310,7 +310,7 @@ def hand(gesture='poing', bar=0.0165, size=1.0, bulk=1.0, age=0.3, step=0.00105)
     if age > 0.3:
         for (bx, bz), _, r in FINGERS.values():
             q = min((age - 0.3) * 1.6, 1.0)
-            f.stroke([at((0.012, 0.020, bz * 0.45)), at((0.045, 0.020, bz * 0.72)), at((bx - 0.012, 0.018, bz * 0.95))], 0.0050 * s, -0.0016 * q * s, 0, 0.5, 14)
+            f.stroke([at((0.012, 0.020, bz * 0.45)), at((0.045, 0.020, bz * 0.72)), at((bx - 0.012, 0.018, bz * 0.95))], 0.0064 * s, -0.0010 * q * s, 0, 0.5, 14)
     for q, out, r in marks['knuckles']:
         side = np.array([0, 0, 1.0])
         way = np.cross(out, side)

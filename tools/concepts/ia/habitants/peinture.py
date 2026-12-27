@@ -356,6 +356,7 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
         bend[m] = shadows.get(name, FLESH if name.startswith('derme') else COOL)
     glow = np.isin(mat, [k for k, name in enumerate(names) if name.startswith('lueur')])
     eyes = np.isin(mat, [k for k, name in enumerate(names) if name.startswith('oeil')])
+    inner = np.where(np.isin(mat, [k for k, name in enumerate(names) if name.startswith('fond')]), 0.9, inner)
     tick('recettes')
     true = Nf - T._slope(Hv + H, P, near)
     true /= np.linalg.norm(true, axis=1, keepdims=True) + 1e-9
@@ -370,7 +371,7 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     shade *= 1 + np.where(broad < 0, 0.20, 0.09) * broad
     shade *= 1 + 0.05 * U
     f = 1 - ao * (1 - np.clip(O, 0, 1) ** 1.15)
-    dark = np.maximum(f * shade, 0.13) * (1 - 0.62 * inner)
+    dark = np.maximum(f * shade, 0.13 + 0.27 * inner) * (1 - 0.40 * inner)
     dark = np.where(eyes, 0.42 + 0.58 * f, dark)
     color = np.where(glow[:, None], color, color * dark[:, None] ** bend)
     img = np.zeros((size, size, 3), F)

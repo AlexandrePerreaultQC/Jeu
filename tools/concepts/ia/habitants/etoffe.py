@@ -343,7 +343,7 @@ class Etoffe:
 
     def object(self, name, mat, tris, rows=None, cols=None, top=None, bottom=None, back=0.0, lining=None, weight=None, edge=0.12):
         """Maille allégée d'une partie de l'étoffe. rows, cols : tranches (début, fin compris) ;
-        top, bottom : (centre, part) d'une calotte qui referme le tube vers une articulation ;
+        top, bottom : (centre, part[, axe]) d'une calotte qui referme le tube vers une articulation ;
         back : épaisseur d'une nappe vue des deux côtés, dont l'envers prend la matière lining ;
         edge : finesse gardée aux bords (petit = plus fin). Rend une liste d'objets."""
         r0, r1, c0, c1, closed = self._part(rows, cols)
@@ -353,8 +353,8 @@ class Etoffe:
         for spec, ring, sr, out, sign in ((top, P[0], S[0], add_top, -1), (bottom, P[-1], S[-1], add_low, 1)):
             if spec is None:
                 continue
-            c, part = np.asarray(spec[0], float), spec[1]
-            axis = L.unit(P[0].mean(0) - P[-1].mean(0)) * -sign
+            c, part = ring.mean(0) if spec[0] is None else np.asarray(spec[0], float), spec[1]
+            axis = L.unit(P[0].mean(0) - P[-1].mean(0)) * -sign if len(spec) < 3 else L.unit(np.asarray(spec[2], float))
             rad = ring - c
             along = (rad @ axis)[:, None] * axis
             flat = rad - along
@@ -397,6 +397,19 @@ class Etoffe:
             out.append(_lining(ob, lining or mat, back, self))
         return out
 
+    def part(self, c0, c1):
+        """Les colonnes c0 à c1 (comprises), avec leurs plis et leurs coordonnées : les pans d'un châle
+        croisé se peignent à part, pour que l'un ne lise pas l'autre."""
+        cols = slice(c0, c1 + 1)
+        out = Etoffe(self.P[:, cols], self.S[:, cols], self.V[cols], float(self.V[c1] - self.V[c0]), False, self.flip)
+        for name in ('N', 'C1', 'C2'):
+            setattr(out, name, getattr(self, name)[:, cols])
+        for name in ('ys', 'row'):
+            if hasattr(self, name):
+                setattr(out, name, getattr(self, name))
+        out.angles = self.angles[cols] if hasattr(self, 'angles') else None
+        return out
+
     def turned(self):
         """La même étoffe, rangées et colonnes échangées : hem() borde alors ses côtés."""
         out = Etoffe.__new__(Etoffe)
@@ -411,14 +424,18 @@ class Etoffe:
         c = P.mean(0) - np.array([0, drop, 0]) if center is None else np.asarray(center, float)
         mid = P * 0.45 + c * 0.55 - np.array([0, drop * 0.35, 0])
         n = len(P)
+        G = np.stack([P, mid, np.tile(c, (n, 1))])
+        if np.cross(G[0, 1] - G[0, 0], G[1, 0] - G[0, 0])[1] < 0:      # il se voit d'en haut
+            G = G[:, ::-1]
         bag = L.Kitbag()
-        bag.grid(mat, np.stack([P, mid, np.tile(c, (n, 1))]), np.array([0, 0.03, 0.06]), np.linspace(0, 0.3, n + 1), closed=True)
+        bag.grid(mat, G, np.array([0, 0.03, 0.06]), np.linspace(0, 0.3, n + 1), closed=True)
         return bag.objects(name, 60, fix=False)
 
-    def hem(self, name, mat, edge='low', width=0.016, back=0.030, out=0.0012, thick=0.0045, step=2, rows=None, cols=None):
+    def hem(self, name, mat, edge='low', width=0.016, back=0.030, out=None, thick=0.0045, step=2, rows=None, cols=None):
         """Ourlet : une bande cousue sur le bord, qui tourne vers l'intérieur. edge : low ou high
         (col, taille). La peinture assombrit ce qui est tourné vers le corps."""
         r0, r1, c0, c1, closed = self._part(rows, cols)
+        out = 0.0012 + 0.16 * max(width - 0.014, 0) if out is None else out     # un revers large s'écarte
         sign = 1 if edge == 'low' else -1
         end = r1 if edge == 'low' else r0
         rise = np.linalg.norm(np.diff(self.P[r0:r1 + 1], axis=0), axis=2).mean()
@@ -580,25 +597,35 @@ def neckline(front=-0.030, back=0.012, side=0.0, sharp=2.0, point=0.0):
     return drop
 
 
+def angles(ys, m, span=None):
+    """Angle de chaque point (rangée, colonne) d'un vêtement autour du buste."""
+    if span is None:
+        return np.tile(np.arange(m) / m * math.tau, (len(ys), 1))
+    ends = np.array([span(y) if callable(span) else span for y in ys], float)
+    return ends[:, :1] + (ends[:, 1:] - ends[:, :1]) * np.linspace(0, 1, m)
+
+
 def around_torso(table, ys, m=136, lift=0.008, ease=0.10, stretch=1.03, flare=None, belt=None, tight=None, neck=None, neck_to=1.33, span=None):
     """Tube autour du buste (table de anatomie.torso_table). ys : hauteurs des rangées, de haut en
     bas ; ease : tissu en trop, en part du tour ; flare(y) : évasement (m) sous la taille ;
     belt : (y, demi-hauteur) serré à la taille ; tight(y) : aisance selon la hauteur ;
     neck : encolure (neckline), qui s'efface à la hauteur neck_to ; span : (début, fin) en radians
-    pour une nappe ouverte (gilet, tablier, cape). Rend (départ, coupe, épingles)."""
+    pour une nappe ouverte (gilet, tablier, cape), ou une fonction de la hauteur (châle croisé) ;
+    lift : écart au corps (m), ou une fonction de la colonne (0 à 1). Rend (départ, coupe, épingles)."""
     tys, ang, tab = table
-    a = np.arange(m) / m * math.tau if span is None else np.linspace(span[0], span[1], m)
-    fold = np.abs((a + math.pi) % math.tau - math.pi)
-    fi = np.interp(fold, ang, np.arange(len(ang)))
-    f0 = np.minimum(fi.astype(int), len(ang) - 2)
-    fw = fi - f0
-    way = np.stack([np.sin(a), 0 * a, -np.cos(a)], 1)
-    dip = neck(a) if neck is not None else 0 * a
-    P, R, W = [], [], []
     ys = np.asarray(ys, float)
+    A = angles(ys, m, span)
+    lift = lift(np.linspace(0, 1, m)) if callable(lift) else lift
+    P, R, W = [], [], []
     # la coupe s'allonge un peu : l'étoffe blouse au-dessus de la ceinture
     drop = np.concatenate([[0], np.cumsum(-np.diff(ys) * stretch)])
     for i, y in enumerate(ys):
+        a = A[i]
+        fi = np.interp(np.abs((a + math.pi) % math.tau - math.pi), ang, np.arange(len(ang)))
+        f0 = np.minimum(fi.astype(int), len(ang) - 2)
+        fw = fi - f0
+        way = np.stack([np.sin(a), 0 * a, -np.cos(a)], 1)
+        dip = neck(a) if neck is not None else 0 * a
         yy = y + dip * _soft(neck_to, ys[0], y)
         yi = np.interp(yy, tys, np.arange(len(tys)))
         y0 = np.minimum(yi.astype(int), len(tys) - 2)
@@ -685,16 +712,15 @@ def torso_garment(build_table, body, top, hem, belt=None, m=136, lift=0.008, eas
     closed = span is None
     P0, R, W = around_torso(build_table, ys, m, lift, ease, stretch, flare, belt, tight, neck, neck_to, span)
     W[ys > top - hold] = 1.0
-    a = np.arange(m) / m * math.tau if closed else np.linspace(span[0], span[1], m)
+    a = angles(ys, m, span)
     if arms:                                  # l'emmanchure est cousue sous le bras
-        side = np.abs(np.abs(np.sin(a)) - 1) < 0.16
-        W[np.ix_(np.abs(ys - arms) < 0.012, side)] = 1.0
+        W[(np.abs(ys - arms) < 0.012)[:, None] & (np.abs(np.abs(np.sin(a)) - 1) < 0.16)] = 1.0
     if pins is not None:                      # épingles en plus : pins(y, angle) de 0 à 1
-        W = np.maximum(W, np.clip(pins(ys[:, None], a[None, :]) * np.ones_like(W), 0, 1))
+        W = np.maximum(W, np.clip(pins(ys[:, None], a) * np.ones_like(W), 0, 1))
     P = simulate(P0, R, W, None, [body, *extra], closed, frames, fabric, seed=seed, **more)
     S, V, wide = lengths(R, closed)
     out = Etoffe(relax(P, soften, closed) if soften else P, S, V, wide, closed)
-    out.angles = a
+    out.angles = a[0]
     out.ys = ys
     out.row = lambda y: int(np.argmin(np.abs(ys - y)))
     return out

@@ -173,13 +173,13 @@ def fine_lines(head):
     out = []
     rnd = np.random.default_rng(5)
     for s in (-1, 1):
-        for j in range(5):                                                   # sous les yeux
+        for j in range(3):                                                   # sous les yeux
             y0 = -9.5 - 2.6 * j
-            out.append(([(s * (ex - 11 + j), y0 + 1.5, 86), (s * (ex + 2), y0 - 2.4, 86), (s * (ex + 15), y0 + rnd.uniform(0, 2), 78)], 0.55, 0.8))
-        for j, dy in enumerate((9, 4, -1, -6, -11, -15)):                     # pattes d'oie
-            out.append(([(s * (ex + a + 3), dy * 0.4, 75), (s * (ex + a + 11), dy * 0.9, 65), (s * (ex + a + 18 + rnd.uniform(-3, 4)), dy * 1.7 - 1, 54)], 0.6, 1.0))
+            out.append(([(s * (ex - 11 + j), y0 + 1.5, 86), (s * (ex + 2), y0 - 2.4, 86), (s * (ex + 15), y0 + rnd.uniform(0, 2), 78)], 0.70, 0.40))
+        for j, dy in enumerate((8, 2, -5, -12)):                              # pattes d'oie
+            out.append(([(s * (ex + a + 3), dy * 0.4, 75), (s * (ex + a + 11), dy * 0.9, 65), (s * (ex + a + 18 + rnd.uniform(-3, 4)), dy * 1.7 - 1, 54)], 0.80, 0.42))
         for j in range(4):                                                   # joues
-            out.append(([(s * (52 - 4 * j), -34 - 7 * j, 66), (s * (50 - 4 * j), -52 - 8 * j, 66), (s * (44 - 4 * j), -68 - 7 * j, 66)], 0.55, 0.6))
+            out.append(([(s * (52 - 4 * j), -34 - 7 * j, 66), (s * (50 - 4 * j), -52 - 8 * j, 66), (s * (44 - 4 * j), -68 - 7 * j, 66)], 0.80, 0.25))
     for j, y0 in enumerate((32, 42, 52, 61, 69)):                             # front
         w = 40 - 3 * j
         out.append(([(x_, y0 + 1.8 * math.sin(x_ * 0.11 + j * 2.2) - 0.002 * x_ * x_, 94 - 0.012 * x_ * x_) for x_ in np.linspace(-w, w, 9)], 0.7, 0.9))

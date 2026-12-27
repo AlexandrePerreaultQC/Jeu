@@ -300,7 +300,7 @@ class Head:
             self.lump(mw + 9, my + 5, 80, 11, 2.4 * sm)
         if age > 0.5:
             q = (age - 0.5) * 2
-            self.stroke([(mw + 3, my - 7, 82), (mw + 5.5, my - 18, 76), (mw + 3.5, my - 28, 72)], 5.0, 1.9 * q, 0.9 * q, 0.6, wobble=0.6)
+            self.stroke([(mw + 3, my - 7, 82), (mw + 5.5, my - 18, 76), (mw + 3.5, my - 28, 72)], 6.5, 1.2 * q, 0.6 * q, 0.6, wobble=0.6)
             self.lump(41, dn(-86), 52, 17, 3.2 * q + 2.5 * p['jowl'])
         self._neck()
         self._ears()
@@ -407,11 +407,11 @@ class Head:
         if age > 0.35:
             q = (age - 0.35) * 1.5
             for j, (dy, ln) in enumerate(((5.5, 14), (0.5, 17), (-5, 15), (-10, 12))):
-                self.stroke([(ex + a + 4.0, dy * 0.45, 74), (ex + a + 4 + ln * 0.55, dy * 1.05, 64), (ex + a + 4 + ln, dy * 1.9 - 1, 53)], 2.6, 1.15 * q, 0.4 * q, 0.6, 14, 0.4, 50 + j)
+                self.stroke([(ex + a + 4.0, dy * 0.45, 74), (ex + a + 4 + ln * 0.55, dy * 1.05, 64), (ex + a + 4 + ln, dy * 1.9 - 1, 53)], 3.8, 0.70 * q, 0.35 * q, 0.6, 14, 0.4, 50 + j)
         if age > 0.65:
             q = (age - 0.65) * 2.4
             mw, my, g, sm = self.mouth
             for j, x in enumerate((-13, -7.5, 7, 12.5)):                    # lèvre plissée
                 self.stroke([(x, my + 13, 98 - abs(x) * 0.3), (x * 0.94, my + 6.5, 99 - abs(x) * 0.3)], 2.2, 0.8 * q, 0.2, 0.7, 10, 0.2, 60 + j, both=False)
             for j in range(3):                                               # joues
-                self.stroke([(50 - 4 * j, -40 - 9 * j, 66 + 2 * j), (47 - 4 * j, -58 - 8 * j, 66 + 2 * j), (40 - 3 * j, -74 - 6 * j, 66)], 2.8, 0.9 * q, 0.35, 0.7, 18, 0.8, 70 + j)
+                self.stroke([(50 - 4 * j, -40 - 9 * j, 66 + 2 * j), (47 - 4 * j, -58 - 8 * j, 66 + 2 * j), (40 - 3 * j, -74 - 6 * j, 66)], 6.0, 0.35 * q * (1 - np.clip(p['fat'], 0, 1)), 0.2, 0.7, 18, 0.8, 70 + j)
