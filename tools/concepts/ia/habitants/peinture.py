@@ -203,10 +203,29 @@ def _ao(obs, spots, size, samples, distance):
     return a.reshape(size, size, 4)[::-1, :, 0].copy()
 
 
+def _median(q, n, v, among, reach, many):
+    """Pour chaque mesure (point q, normale n, valeur v), la médiane des mesures among (points,
+    normales, valeurs) les plus proches qui regardent du même côté."""
+    tree = cKDTree(among[0])
+    out = np.empty(len(q))
+    for a in range(0, len(q), 120000):
+        c = slice(a, a + 120000)
+        d, i = tree.query(q[c], k=many, distance_upper_bound=reach, workers=4)
+        ok = np.isfinite(d)
+        i = np.where(ok, i, 0)
+        ok &= (among[1][i] * n[c][:, None]).sum(-1) > 0.55
+        near = np.where(ok, among[2][i], np.nan)
+        near[:, 0] = v[c]
+        out[c] = np.nanmedian(near, axis=1)
+    return out
+
+
 def _calm(occ, rep, P, N, skin, reach=0.0055):
     """Sur la peau, chaque mesure prend la médiane de ses voisines dans l'espace : un éclat de la
-    maille, à moitié enfoncé entre ses voisins, se croit à l'ombre et ferait une tache. Ailleurs,
-    seules les mesures isolées sont reprises. Les vrais creux sont peints d'après leur courbure."""
+    maille, à moitié enfoncé entre ses voisins, se croit à l'ombre et ferait une tache. Un second
+    passage, deux fois plus large, éclaircit les petits points sombres au bord des paupières et des
+    lèvres. Ailleurs, seules les mesures isolées sont reprises. Les vrais creux sont peints d'après
+    leur courbure."""
     out = occ.copy()
     for on, drop in ((skin, 0.0), (~skin, 0.30)):
         yy, xx = np.nonzero((rep >= 0) & on[np.maximum(rep, 0)])
@@ -214,18 +233,12 @@ def _calm(occ, rep, P, N, skin, reach=0.0055):
             continue
         r = rep[yy, xx]
         q, n, v = P[r], N[r], occ[yy, xx]
-        many = 28 if drop == 0.0 else 14
-        tree = cKDTree(q)
-        for a in range(0, len(q), 120000):
-            c = slice(a, a + 120000)
-            d, i = tree.query(q[c], k=many, distance_upper_bound=reach, workers=4)
-            ok = np.isfinite(d)
-            i = np.where(ok, i, 0)
-            ok &= (n[i] * n[c][:, None]).sum(-1) > 0.55
-            near = np.where(ok, v[i], np.nan)
-            near[:, 0] = v[c]
-            mid = np.nanmedian(near, axis=1)
-            out[yy[c], xx[c]] = np.where(v[c] < mid - drop, mid, v[c]) if drop else mid
+        mid = _median(q, n, v, (q, n, v), reach, 14 if drop else 28)
+        if drop:
+            mid = np.where(v < mid - drop, mid, v)
+        else:
+            mid = np.maximum(mid, _median(q, n, mid, (q[::4], n[::4], mid[::4]), reach * 1.8, 26))
+        out[yy, xx] = mid
     return out
 
 

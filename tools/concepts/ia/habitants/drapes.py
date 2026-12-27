@@ -165,6 +165,31 @@ def apron(h, env, top=0.965, low=0.42, half=0.80, fabric='lin', m=64, flare=0.07
     return h.wear(top, low, None, over=env, flare=flare, m=m, step=step, frames=frames, lift=0.006, arms=None, fabric=fabric, span=(-half, half), seed=seed, ease=0.10, **more)
 
 
+def bib_apron(h, cloths, mat, top=1.335, low=0.400, half=(0.60, 0.84, 1.12), skirt=1.05, waist=0.985, fabric='cuir', flare=0.09, seed=3, thick=0.005, strap='cuir_sangle', wide=0.022, tris=(750, 950)):
+    """Tablier de métier à bavette : la bavette tient au buste, la jupe au bassin, la ceinture cache
+    la coupe, une bride passe derrière le cou. cloths : ce qui est déjà porté ; half : demi-angles de
+    la bavette, du haut à la taille. Rend (volume porté, bavette, jupe)."""
+    env = h.envelope(cloths)
+    w = lambda y: float(np.interp(y, [waist - 0.02, (waist + top) / 2, top], half[::-1]))
+    bib = h.wear(top, waist - 0.025, None, over=env, lift=0.006, arms=None, fabric=fabric, span=lambda y: (-w(y), w(y)), m=44, ease=0.03, stretch=1.0, frames=26, seed=seed)
+    sheet(h, bib, mat, 'torse', tris[0], 'bavette', hem=0.008, thick=thick)
+    bas = apron(h, env, waist + 0.006, low, skirt, fabric, m=60, flare=flare, seed=seed + 1)
+    sheet(h, bas, mat + '_bas', 'bas', tris[1], 'tablier', hem=0.008, thick=thick)
+    h.clothes += ['bavette', 'tablier']
+    env = h.envelope([*cloths, bib, bas])
+    c0, c1 = bib.P[0][0], bib.P[0][-1]                              # les coins du haut
+    x = abs(c0[0]) * 0.5 + abs(c1[0]) * 0.5
+    way = [c1 - [0, 0.012, 0], c1 + [0, 0.010, 0], env.front(x * 0.96, 1.405), env.top(x * 0.92, -0.012), env.back(x * 0.62, 1.455), env.back(0.0, 1.440), env.back(-x * 0.62, 1.455), env.top(-x * 0.92, -0.012), env.front(-x * 0.96, 1.405), c0 + [0, 0.010, 0], c0 - [0, 0.012, 0]]
+    if c1[0] < c0[0]:
+        way[0], way[1], way[-2], way[-1] = way[-1], way[-2], way[1], way[0]
+    bag = L.Kitbag()
+    info = K.strap(bag, strap, env, np.array([p for p in way if p is not None]), wide, 0.0040, 0.003, 50, smooth=4)
+    for e in (2, -3):                                               # un rivet à chaque coin
+        K.dome(bag, 'metal_rivet', info[0][e] + info[1][e] * 0.0035, info[1][e], 0.0058, 0.5, 8, 2)
+    h.add('torse', bag, 'bride')
+    return env, bib, bas
+
+
 def cape(h, env, top=1.505, low=0.30, half=1.25, fabric='laine', m=96, flare=0.16, step=0.0125, frames=44, lift=0.010, seed=6, ease=0.16, **more):
     """Cape ouverte, posée sur les épaules et tombant dans le dos : elle laisse les bras libres.
     half : demi-ouverture devant, au cou (rad) ; elle s'écarte jusque derrière les bras plus bas."""
@@ -282,26 +307,29 @@ def pompon(h, at, r, mat, piece='tete', tris=420, seed=3):
     h.dense.setdefault(mat, 1.0)
 
 
-def neckcloth(h, env, mat, y=1.474, r=0.0115, tilt=0.022, at=0.0, tails=(0.095, 0.036), folds=4, name='mouchoir', seed=2, piece='torse', knot=0.017):
-    """Mouchoir noué au cou : boudin plissé posé sur ce qui est porté, nœud et deux bouts. at : angle
-    du nœud (0 : devant, + : à droite) ; tails : longueur et largeur des bouts (None : cachés)."""
-    n, m = 56, 11
-    line = K.smooth_line(np.asarray(K.ring(env, y, n, tilt=tilt)), 5, True)
+def neckcloth(h, env, mat, y=1.497, r=0.0120, tilt=0.030, at=0.0, tails=(0.095, 0.036), folds=3, name='mouchoir', seed=2, piece='torse', knot=0.016, slack=0.004):
+    """Mouchoir noué au cou : étoffe roulée, plissée, qui serre le cou au-dessus de l'encolure, nœud et
+    deux bouts. at : angle du nœud (0 : devant, + : à droite) ; tails : longueur et largeur des bouts
+    (None : cachés) ; slack : jeu autour du cou (m)."""
+    n, m = 60, 13
+    neck = h.envelope(fields=[h.head.field], lo=(-0.16, y - 0.10, -0.16), hi=(0.16, y + 0.06, 0.18), step=0.004)
+    line = K.smooth_line(np.asarray(K.ring(neck, y, n, tilt=tilt, sway=lambda a: 0.004 * math.sin(2 * a + seed) + 0.003 * math.sin(5 * a + seed))), 5, True)
     c = line.mean(0)
     out = L.unit((line - c) * np.array([1, 0, 1]))
     s = np.arange(n) / n * math.tau
+    near = 0.55 + 0.45 * L.step(0.0, 0.9, np.abs((s - at + math.pi) % math.tau - math.pi))        # il s'amincit vers le nœud
     rows = []
     for k in range(m + 1):
         q = k / m * math.tau
-        rr = r * (1 + 0.16 * np.sin(folds * q + 3.0 * np.sin(s + seed) + 5 * s / math.tau * 2))
-        rows.append(line + out * (r * 0.55 + rr * math.cos(q) * 0.85)[:, None] + np.array([0, 1.0, 0]) * (rr * math.sin(q) * 1.45)[:, None])
+        turn = q + 0.9 * np.sin(s + seed) + 2 * (s - at)                                           # les plis tournent autour du boudin
+        rr = r * near * (1 + 0.20 * np.sin(folds * turn) + 0.09 * np.sin((folds * 2 + 1) * turn + 1.3))
+        rows.append(line + out * (slack + r * 0.62 * near + rr * math.cos(q) * 0.80)[:, None] + np.array([0, 1.0, 0]) * (rr * math.sin(q) * 1.75)[:, None])
     bag = L.Kitbag()
     around = np.linalg.norm(np.roll(line, -1, 0) - line, axis=1)
-    bag.grid(mat, np.array(rows), np.linspace(0, math.tau * r * 1.2, m + 1), np.concatenate([[0], np.cumsum(around)]), closed=True)
+    bag.grid(mat, np.array(rows), np.linspace(0, math.tau * r * 1.3, m + 1), np.concatenate([[0], np.cumsum(around)]), closed=True)
     d = np.array([math.sin(at), 0, -math.cos(at)])
     side = np.array([math.cos(at), 0, math.sin(at)])
-    i = int(np.argmax((line - c) @ d))
-    p = line[i] + d * r * 1.5
+    p = line[int(np.argmax((line - c) @ d))] + d * r * 1.35 - [0, 0.004, 0]
     if knot:
         K.ball(bag, mat, p + d * 0.004, knot, d, 6, 10, 0.80)
         K.ball(bag, mat, p + d * 0.010 - [0, 0.002, 0], knot * 0.62, side, 6, 8, 1.5)
@@ -310,6 +338,8 @@ def neckcloth(h, env, mat, y=1.474, r=0.0115, tilt=0.022, at=0.0, tails=(0.095, 
             ln = tails[0] * (1.0 if k > 0 else 0.82)
             low = env.around(p[1] - ln, at + k * 0.16)
             low = low + d * 0.012 if low is not None else p + side * k * 0.03 - [0, ln, 0]
-            Q.tail(bag, mat, [p + d * 0.004, p + d * 0.012 + side * k * 0.014 - [0, 0.012, 0], (p + low) / 2 + d * 0.010 + side * k * 0.010, low], np.array([0.35, 0.80, 1.0, 1.0]) * tails[1], d + side * k * 0.3, seed + 3 + k)
+            mid = env.around(p[1] - ln * 0.5, at + k * 0.10)
+            mid = (p + low) / 2 + d * 0.010 + side * k * 0.010 if mid is None else np.where(np.arange(3) == 1, p[1] - ln * 0.5, mid + d * 0.014)
+            Q.tail(bag, mat, [p + d * 0.004, p + d * 0.012 + side * k * 0.014 - [0, 0.012, 0], mid, low], np.array([0.35, 0.80, 1.0, 1.0]) * tails[1], d + side * k * 0.3, seed + 3 + k)
     h.add(piece, bag, name, 70)
     return p

@@ -190,7 +190,7 @@ def tricheuse(draft, out):
     k_ = hd.scale / 1000
     masse = lambda g: [g.path(hd.pts([(s * 62, 14, -16), (s * 71, -44, -10), (s * 66, -92, 8)]), np.array([20, 24, 12]) * k_, 0.016, 16) for s in (-1, 1)] + [g.path(hd.pts([(0, 0, -76), (0, -64, -74), (0, -104, -60)]), np.array([32, 38, 18]) * k_, 0.03, 16, flat=((0, 0, 1), 0.72)),
                                                                                                                                                                    g.path(hd.pts([(-48, -20, -58), (-50, -96, -40)]), np.array([26, 16]) * k_, 0.02, 12, both=True)]
-    Q.hair(h, 'tete', noir, line=[(-120, -112), (-60, -110), (-10, -84), (14, -60), (30, 10), (58, 56)], thick=7, length=0.092, gap=0.0135, size=0.0105, hat=bord, tuck=6, curl=0.003, sway=0.22, ears=False, extra=masse, tris=900, want=lambda v: bord.above(v) < 0.001, keep=lambda v: bord.above(v) > 0.004)
+    Q.hair(h, 'tete', noir, line=[(-120, -112), (-60, -110), (-10, -84), (14, -60), (30, 10), (58, 56)], thick=7, length=0.092, gap=0.0135, size=0.0105, hat=bord, tuck=6, curl=0.003, sway=0.22, ears=False, extra=masse, tris=900, far=0.006, want=lambda v: bord.above(v) < 0.001, keep=lambda v: bord.above(v) > 0.004)
     h.hands('tient', 'poing', bar=0.006, bar_left=0.0335, red=0.4)
 
     chemise = h.wear(1.474, 0.655, belt=(0.985, 0.022), neck=E.neckline(-0.060, 0.004, point=0.036), fabric='lin', ease=0.15, stretch=1.04, flare=0.095, m=128, seed=42)
@@ -237,7 +237,8 @@ def tricheuse(draft, out):
     bag = L.Kitbag()                                                        # cornet, bourse
     p = env.front(0.0, 1.335)
     col = [chemise.P[0][int(q / math.tau * chemise.P.shape[1]) % chemise.P.shape[1]] for q in (math.tau - 0.80, 0.80)]
-    line = [col[0] + [0, -0.004, 0.004], col[0] + [0.002, 0.003, -0.003], (col[0] * 0.5 + p * 0.5) + [0, 0, -0.004], p + [0, 0.012, -0.006], (col[1] * 0.5 + p * 0.5) + [0, 0, -0.004], col[1] + [-0.002, 0.003, -0.003], col[1] + [0, -0.004, 0.004]]
+    pose = lambda c: list(env.settle(np.array([c * (1 - k) + p * k + [0, 0, -0.02] for k in (0.25, 0.50, 0.75)]), 0.0030))
+    line = [col[0] + [0, -0.004, 0.004], col[0] + [0.002, 0.003, -0.003], *pose(col[0]), p + [0, 0.012, -0.006], *pose(col[1])[::-1], col[1] + [-0.002, 0.003, -0.003], col[1] + [0, -0.004, 0.004]]
     K.rope(bag, 'lacet', line, 0.0016, 26, 4)
     h.add('torse', bag, 'cordon', 70)
     V3.dice(h, 'torse', 'os_pendentif', [(p + [0, 0.002, -0.012], (0.5, 0.5, 0.3))], half=0.0088, name='pendentif')
@@ -334,6 +335,7 @@ def fumeur(draft, out):
     for k, (ring, a) in enumerate(h.armholes(env, 'gilet')):
         D.fluff(h, 'torse', 'emmanchure_%d' % k, 'laine_mouton', np.append(ring, ring[:1], 0), 0.0125, 420, closed=True, seed=5 + k)
     h.belt(h.envelope([chemise]), 0.950, 0.040, 'cuir_ceinture', buckle={'mat': 'metal_boucle', 'x': 0.0})
+    h.beneath(gilet, 'torse', 'ceinture', gap=0.004)
 
     # la longue pipe
     bag = L.Kitbag()

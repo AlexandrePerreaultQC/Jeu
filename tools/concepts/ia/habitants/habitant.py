@@ -62,6 +62,23 @@ def ellipse(y, rx, rz, n=40, cx=0.0, cz=0.0):
     return np.stack([cx + rx * np.sin(a), np.full(n, y), cz - rz * np.cos(a)], 1)
 
 
+def grip(hand, pole, roll=0.0, side=1):
+    """Pose naturelle du poing droit : direction du pouce quand la main prolonge l'avant-bras. hand,
+    pole : main et coude de la pose ; roll (degrés) : 0 paume en bas, 90 pouce en haut, 180 paume en
+    haut. Évite les poignets cassés."""
+    s = np.array([side * A.SHOULDER[0], A.SHOULDER[1], 0.0])
+    p = np.asarray(hand, float)
+    u, far = L.unit(p - s), min(np.linalg.norm(p - s), 0.52)
+    q = np.asarray(pole, float)
+    q = L.unit(q - u * (q @ u))
+    elbow = (s + p) / 2 + q * math.sqrt(max(0.266 ** 2 - (far / 2) ** 2, 0.0))
+    f = L.unit(p - elbow)
+    flat = L.unit(np.cross([0, 1.0, 0], f)) * side
+    up = np.cross(f, flat) * side
+    r = math.radians(roll)
+    return [round(float(v), 4) for v in flat * math.cos(r) + up * math.sin(r) * (1 if up[1] >= 0 else -1)]
+
+
 def cut(field, center, r, side, slack=0.0, slim=0.0):
     """Coupe un membre à une articulation : side 1 garde ce qui est sous l'articulation, -1 ce qui est au-dessus ; le bout est
     une boule de rayon r autour de l'os, pour plier sans trou. slim : le membre nu s'affine jusqu'à la
@@ -164,8 +181,37 @@ class Habitant:
             w = np.where(np.hypot(np.abs(x) - 71, y + 6) < 40, np.where(np.abs(x) > 60, 0.45, w), w)
             w = np.where(front & (np.hypot(x, (y + 40) * 1.0) < 24), 0.34, w)
             w = np.where(front & (np.hypot(x * 0.8, y - h.mouth[1]) < 25), 0.32, w)
-            return np.where(front & (np.hypot(np.abs(x) - e['ex'], y * 1.3) < 21), 0.16, w)
-        ob = f.object('visage', 'derme_visage', int(tris * (0.7 if self.draft else 1)), weight, 0.004)
+            w = np.where(front & (np.hypot(np.abs(x) - e['ex'], y * 1.3) < 21), 0.16, w)
+            edge, fold = rim(v)
+            return np.where(edge, 0.02, np.where(fold, 0.06, w))           # le bord des paupières, presque intact
+
+        def rim(v):
+            near, crease = np.zeros(len(v), bool), np.zeros(len(v), bool)
+            for s, (o, r) in zip((1, -1), h.eyes):
+                x, y, _ = h.local(v)
+                e = h.eye_shape
+                u, w = (s * x - e['ex']) / e['a'], y - (s * x - e['ex']) * e['slant']
+                up = e['hu'] * (1 - np.abs(np.clip(u, -1, 1)) ** 2.3)
+                low = -e['hl'] * (1 - np.abs(np.clip(u, -1, 1)) ** 2.1)
+                edge = np.minimum(np.abs(w - up), np.abs(w - low))
+                d = np.linalg.norm(v - o, axis=1) - r
+                front = (np.abs(u) < 1.12) & (v[:, 2] < o[2])
+                near |= front & (edge < 2.6) & (d > -0.0005) & (d < 0.0050)
+                crease |= front & (w - up > 0) & (w - up < 9.0) & (d > -0.0005) & (d < 0.0130)
+            return near, crease
+        broad = type(f).normal
+
+        def normal(P, e=0.006):
+            '''Près des yeux, la paupière est mince : on y lit le sens du volume de tout près.'''
+            P = np.asarray(P, F)
+            n = broad(f, P, e)
+            for o, r in h.eyes:
+                near = np.abs(np.linalg.norm(P - o, axis=1) - r) < 0.0042
+                if near.any() and e > 0.0016:
+                    n[near] = broad(f, P[near], 0.0016)
+            return n
+        f.normal = normal
+        ob = f.object('visage', 'derme_visage', int(tris * (0.7 if self.draft else 1)) + 800, weight, 0.004)
         L.cull(ob, lambda v: (v[:, 1] < low) | ((np.hypot(v[:, 0], v[:, 2] - 0.012) > wide) & (v[:, 1] < 1.49)) | (np.asarray(hide(v), bool) if hide is not None else False))
         bag = L.Kitbag()
         for k, (o, r) in enumerate(h.eyes):
@@ -309,9 +355,14 @@ class Habitant:
         cheveux tirés, les mèches sont seulement peintes."""
         root, mid, tip = colors
         base, lock = 'poil_' + name, 'meche_' + name
+        skin = skin or self.head.field
+        locks.above(skin)
         if tris:
-            skin = skin or self.head.field
             ob = H.exposed(support, 'dessous_' + name, base, int(tris * (0.75 if self.draft else 1)), lambda v: (skin.value(v) < -0.0010) | (np.asarray(keep(v), bool) if keep is not None else False))
+            if not smooth:                              # la masse se tient en retrait : ce sont les mèches qu'on voit
+                v = L.points(ob).astype(float)
+                v -= support.normal(v, 0.006) * np.clip(skin.value(v) * 0.4, 0, 0.0026)[:, None]
+                L.set_points(ob, v.astype(F))
             self.pieces[piece].append(ob)
             if smooth:
                 self.recipes[base] = lambda t: locks.paint(t, np.asarray(root) * 0.95, mid, tip, grey=grey, seed=self.seed, fine=0.45, contrast=1.5, shine=0.22, dark=0.35)
@@ -426,8 +477,8 @@ class Habitant:
         return cloth
 
     def garment(self, cloth, mat, tris=(2600, 2600), waist=0.945, name='tunique', hem=0.016, collar=0.012, hem_mat=None, collar_mat=None, inside=0.05, plug=True, lined=True, show=None, deep=1.415):
-        """Range une tunique sur buste et bassin, de part et d'autre de la taille, avec son col et
-        son ourlet. lined : la jupe a un envers, on ne voit pas au travers quand il marche. show :
+        """Range une tunique sur buste et bassin, de part et d'autre de la taille (waist : la hauteur de
+        la ceinture, qui cache la coupe), avec son col et son ourlet. lined : la jupe a un envers, on ne voit pas au travers quand il marche. show :
         vêtement de dessous, dont on ne garde que le col, jusqu'à la hauteur deep, et la jupe sous
         cette hauteur (0 : le col)."""
         w = cloth.row(waist)
@@ -548,8 +599,8 @@ class Habitant:
 
     # --- accessoires
 
-    def rope_belt(self, env, y, r=0.0055, mat='corde', turns=2, knot=0.0, ends=(0.20, 0.16), piece='torse', tilt=0.0, seed=1, frayed_=True):
-        """Ceinture de corde : tours superposés, nœud et bouts qui pendent."""
+    def rope_belt(self, env, y, r=0.0055, mat='corde', turns=2, knot=0.0, ends=(0.20, 0.16), piece='torse', tilt=0.0, seed=1, frayed_=True, press=True):
+        """Ceinture de corde : tours superposés, nœud et bouts qui pendent ; elle serre l'étoffe (press)."""
         bag = L.Kitbag()
         for k in range(turns):
             line = K.smooth_line(K.ring(env, y + (k - (turns - 1) / 2) * r * 1.9, 44, tilt=tilt, sway=lambda a: 0.003 * math.sin(3 * a + k * 2 + seed)), 3, True)
@@ -574,6 +625,9 @@ class Habitant:
                 for j in range(5):
                     w = way + rnd.normal(0, 0.28, 3)
                     K.rope(bag, mat, [e - way * 0.004, e + w * 0.010, e + w * 0.024 - [0, 0.006, 0]], [r * 0.5, r * 0.35, r * 0.15], 4, 3)
+        if press and self.clothes:
+            q = np.asarray(K.ring(env, y, 44, tilt=tilt))
+            self.press((q, 0 * q), y, turns * r * 1.9, tilt=tilt)
         self.pieces[piece] += bag.objects('ceinture_corde_%d' % int(y * 1000), 60)
         if mat not in self.swatches and mat not in self.recipes:
             self.cord_swatch(mat)

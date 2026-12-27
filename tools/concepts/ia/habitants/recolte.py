@@ -341,7 +341,7 @@ def sack(h, piece, at, up, long, r=0.125, tall=0.200, squash=0.72, env=None, mat
     rnd = np.random.default_rng(seed)
     ph = rnd.uniform(0, 6, 3)
     fold = np.sin(folds * q + ph[0] + 0.9 * np.sin(2 * q + ph[1])) + 0.45 * np.sin((folds * 2 - 3) * q + ph[2])
-    prof = [(1.00, 0.00, 0.3), (0.985, 0.05, 0.5), (0.99, 0.16, 0.8), (1.05, 0.32, 0.9), (1.10, 0.50, 0.7), (1.06, 0.68, 0.6), (0.88, 0.84, 0.8), (0.58, 0.95, 1.0), (gather, 1.0, 1.0), (0.02, 1.01, 0.2)]
+    prof = [(1.00, 0.00, 0.55), (0.985, 0.05, 0.75), (0.96, 0.13, 1.1), (0.99, 0.26, 1.3), (1.06, 0.42, 1.1), (1.13, 0.60, 0.8), (1.12, 0.76, 0.7), (0.95, 0.89, 1.0), (0.62, 0.97, 1.3), (gather, 1.0, 1.0), (0.02, 1.01, 0.2)]
     rows = []
     for k, t, f in prof:
         lay = L.step(0.0, 0.7, t)                                             # l'anneau du haut suit l'ouverture, le bas pend droit
@@ -349,8 +349,9 @@ def sack(h, piece, at, up, long, r=0.125, tall=0.200, squash=0.72, env=None, mat
         u1 = L.unit(u - ax * (u @ ax))
         w1 = np.cross(ax, u1)
         c = at - np.array([0, tall * t, 0]) - a * 0.0
-        rr = r * k * (1 + 0.040 * f * fold)
-        rows.append(c + rr[:, None] * (np.cos(q)[:, None] * u1 + np.sin(q)[:, None] * w1 * squash))
+        rr = r * k * (1 + 0.052 * f * fold + 0.030 * np.sin(2 * q + 0.8 + 2.5 * t) * t)
+        dip = a * (0.0060 * fold * (1 - L.step(0.0, 0.30, t)))[:, None]                # le bord fait des vagues
+        rows.append(c + dip + rr[:, None] * (np.cos(q)[:, None] * u1 + np.sin(q)[:, None] * w1 * squash))
     G = np.array(rows)
     if env is not None:                                                        # il s'aplatit contre le corps
         p = G.reshape(-1, 3)
@@ -388,7 +389,7 @@ def clog_straw(h, count=34, seed=4, mat='paille'):
     rnd = np.random.default_rng(seed)
     for k in range(count):
         a = k / count * math.tau + rnd.normal(0, 0.06)
-        p = np.array([0.031 * math.sin(a), -0.412 + 0.086 + 0.006 * rnd.random(), 0.012 - 0.044 * math.cos(a)])
+        p = np.array([0.034 * math.sin(a), -0.412 + 0.076 + 0.006 * rnd.random(), 0.012 - 0.047 * math.cos(a)])
         w = L.unit(np.array([math.sin(a) * rnd.uniform(0.3, 1.1), rnd.uniform(0.4, 1.0), -math.cos(a) * rnd.uniform(0.3, 1.1)]))
         L.tube(bag, mat, [p - w * 0.012, p + w * 0.014, p + w * rnd.uniform(0.022, 0.040) - [0, 0.006, 0]], [0.0020, 0.0017, 0.0010], 3)
     h.add('pied_d', bag, 'paille')

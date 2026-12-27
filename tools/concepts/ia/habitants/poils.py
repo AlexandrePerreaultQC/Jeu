@@ -118,16 +118,69 @@ class Locks:
             setattr(self, k, [getattr(self, k)[i] for i in keep])
         return self
 
-    def combed(self, least=0.30):
-        """Retire les mèches qui partent à contresens de leurs voisines."""
+    def combed(self, least=0.52, near=15):
+        """Retire les mèches qui partent à contresens ou en travers de leurs voisines."""
         if len(self.lines) < 12:
             return self
         way = np.array([L.unit(p[-1] - p[0]) for p in self.lines])
         root = np.array([p[0] for p in self.lines])
-        _, i = cKDTree(root).query(root, k=9)
+        _, i = cKDTree(root).query(root, k=min(near, len(root)))
         good = (way * L.unit(way[i[:, 1:]].sum(1))).sum(1) > least
         for k in ('lines', 'radii', 'normals', 'flat'):
             setattr(self, k, [v for v, g in zip(getattr(self, k), good) if g])
+        return self
+
+    def _cut(self, ends, taper=(1, 0.8, 0.14)):
+        """Raccourcit chaque mèche à ends[i] points, en l'effilant ; moins de quatre : elle disparaît."""
+        out = Locks()
+        for p, r, m, f, b in zip(self.lines, self.radii, self.normals, self.flat, ends):
+            if b >= len(p):
+                out.add(p, r, m, f)
+            elif b >= 4:
+                out.add(p[:b], r[:b] * np.interp(np.arange(b), [0, b - 2, b - 1], taper), m[:b], f)
+        self.lines, self.radii, self.normals, self.flat = out.lines, out.radii, out.normals, out.flat
+        return self
+
+    def unbent(self, bend=62.0):
+        """Coupe une mèche là où elle fait un coude trop sec."""
+        ends, most = [], math.cos(math.radians(bend))
+        for p in self.lines:
+            d = L.unit(np.diff(p, axis=0))
+            k = np.nonzero((d[1:] * d[:-1]).sum(1) < most)[0]
+            ends.append(int(k[0]) + 2 if len(k) else len(p))
+        return self._cut(ends)
+
+    def near(self, fields, far=0.009):
+        """Coupe une mèche là où elle s'éloigne de plus de far de tous ces volumes : aucune ne flotte."""
+        if not self.lines:
+            return self
+        n = [len(p) for p in self.lines]
+        q = np.concatenate(self.lines).astype(F)
+        v = np.split(np.min([f.value(q) for f in fields], 0), np.cumsum(n)[:-1])
+        ends = []
+        for d in v:
+            k = np.nonzero(d > far)[0]
+            ends.append(int(k[0]) if len(k) else len(d))
+        return self._cut(ends)
+
+    def above(self, field, deep=0.0008):
+        """Arrête chaque mèche là où elle entre dans ce volume (la peau) : aucun bout n'en ressort plus
+        loin. Une mèche presque toute enfouie disparaît."""
+        if not self.lines:
+            return self
+        n = [len(p) for p in self.lines]
+        v = np.split(field.value(np.concatenate(self.lines).astype(F)), np.cumsum(n)[:-1])
+        out = Locks()
+        for p, r, m, f, d in zip(self.lines, self.radii, self.normals, self.flat, v):
+            up = np.nonzero(d >= -deep)[0]
+            if len(up) == 0:
+                continue
+            low = np.nonzero(d[up[0]:] < -deep)[0]
+            a, b = up[0], up[0] + low[0] + 1 if len(low) else len(p)
+            if b - a >= 4:
+                r = r[a:b] * (np.interp(np.arange(b - a), [0, b - a - 2, b - a - 1], [1, 0.8, 0.12]) if len(low) else 1.0)
+                out.add(p[a:b], r, m[a:b], f)
+        self.lines, self.radii, self.normals, self.flat = out.lines, out.radii, out.normals, out.flat
         return self
 
     def tree(self):
@@ -319,7 +372,8 @@ def comb(field, root, way, length, steps=9, lift=(0.004, 0.010, 0.003), gravity=
         elif v < 0.05 and not (free and f > 0.5):
             p = p - n * (v - want) * 0.7
         pts.append(p.copy())
-        nor.append(n if v < 0.06 else (nor[-1] if nor else n))
+        m = n if v < 0.06 else (nor[-1] if nor else n)
+        nor.append(L.unit(nor[-1] * 0.62 + m * 0.38) if nor else m)               # le ruban tourne doucement, sans se tordre
         near = max(0.0, 1 - v / 0.05)
         w = d * stiff + DOWN * gravity * (0.4 + f) + L.unit(np.cross(n, d)) * sway * math.sin(ph + f * 5)
         w = w - n * (w @ n) * near
@@ -372,9 +426,10 @@ def surface(field, want, seed=1, budget=60000):
     return v
 
 
-def cover(field, want, way, length, gap, radius, seed=1, count=4000, lift=(0.002, 0.007, 0.002), gravity=0.25, jitter=0.18, steps=7, flat=0.5, curl=0.0, sway=0.15, stiff=0.7, profile=(0.55, 1.0, 0.92, 0.60, 0.10), free=0.0, vary=0.25, turns=1.1, stray=0.030):
+def cover(field, want, way, length, gap, radius, seed=1, count=4000, lift=(0.002, 0.007, 0.002), gravity=0.25, jitter=0.18, steps=7, flat=0.5, curl=0.0, sway=0.15, stiff=0.7, profile=(0.55, 1.0, 0.92, 0.60, 0.10), free=0.0, vary=0.25, turns=1.1, stray=0.030, under=-1.1, bend=62.0):
     """Couvre une zone de mèches : want(points) dit où ; way(point, normale) la direction ;
-    length(point) ou nombre. Rend des Locks."""
+    length(point) ou nombre ; under : pas de racine là où le volume regarde plus bas que cela ; bend :
+    angle (degrés) où une mèche qui se casse est coupée. Rend des Locks."""
     rnd = np.random.default_rng(seed)
     roots = scatter(surface(field, want, seed), count, gap, seed)
     out = Locks()
@@ -383,6 +438,8 @@ def cover(field, want, way, length, gap, radius, seed=1, count=4000, lift=(0.002
     nor = field.normal(roots, 0.006).astype(float)
     order = np.argsort(-roots[:, 1])
     for p, n in zip(roots[order], nor[order]):
+        if n[1] < under:
+            continue
         w = np.asarray(way(p, n), float) + rnd.normal(0, jitter, 3)
         w = w - n * (w @ n) * 0.85
         ln = (length(p) if callable(length) else length) * rnd.uniform(1 - vary, 1 + vary)
@@ -393,7 +450,7 @@ def cover(field, want, way, length, gap, radius, seed=1, count=4000, lift=(0.002
         if float(field.value(pts[-1:])[0]) > stray or np.linalg.norm(pts[-1] - pts[0]) < 0.3 * ln:
             continue                                             # mèche échappée
         out.add(pts, r * np.interp(np.linspace(0, 1, steps + 1), np.linspace(0, 1, len(profile)), profile), nn, flat)
-    return out.combed()
+    return out.unbent(bend).combed()
 
 
 def braid(points, radius, turns, normals=(0, 0, -1), seed=1, taper=0.55):

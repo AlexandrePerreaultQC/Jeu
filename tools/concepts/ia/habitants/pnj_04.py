@@ -71,7 +71,7 @@ def semeur(draft, out):
     h.hands('libre', 'tient', dirt=0.55, red=0.7, spots=0.3, bar_left=0.0090)
 
     blouse = h.wear(1.482, 0.520, belt=(0.985, 0.022), neck=E.neckline(-0.050, 0.010, point=0.045), fabric='toile', ease=0.20, stretch=1.07, flare=0.120, m=128, seed=71)
-    h.garment(blouse, 'lin_blouse', (2100, 1900), 0.945, 'blouse', hem=0.012, collar=0.014)
+    h.garment(blouse, 'lin_blouse', (2100, 1900), 0.990, 'blouse', hem=0.012, collar=0.014)
     h.tuck(blouse)
     manche = h.arm_cloth((0.074, 0.070, 0.068, 0.067, 0.060), 'toile', to=-0.380, ease=0.20, stretch=1.18, seed=11)
     h.sleeve(manche, 'lin_manche', (850, 520), cuff=0.032)
@@ -84,7 +84,7 @@ def semeur(draft, out):
 
     env = h.envelope([blouse])
     h.rope_belt(env, 0.985, 0.0064, turns=3, knot=0.42, ends=(0.24, 0.17), seed=3)
-    p = D.neckcloth(h, env, 'lin_mouchoir', y=1.474, r=0.0120, tilt=0.026, at=0.10, tails=(0.105, 0.040))
+    D.neckcloth(h, env, 'lin_mouchoir', at=0.10, tails=(0.105, 0.040))
     a0 = 1.48                                                                # gourde à la hanche droite
     n0 = np.array([math.sin(a0), 0, -math.cos(a0)])
     q = env.around(0.985, a0)
@@ -139,7 +139,8 @@ def semeur(draft, out):
     h.recipes['bois_sabot'] = clog
     h.cord_swatch('corde')
     R.paints(h)
-    h.pose.update({'mains': [[-0.275, 1.065, -0.255], [0.485, 1.115, -0.300]], 'coudes': [[-0.85, -0.30, 0.65], [0.80, -0.60, 0.45]], 'poing': [-0.34, 0.02, -0.94], 'arme': [0, 0.1, -1],
+    main_d, coude_d = [0.600, 1.130, -0.245], [0.35, -0.90, 0.50]
+    h.pose.update({'mains': [[-0.275, 1.065, -0.255], main_d], 'coudes': [[-0.85, -0.30, 0.65], coude_d], 'poing': B.grip(main_d, coude_d, 8), 'arme': [0, 0.1, -1],
                    'pieds': [[-0.140, 0, -0.17], [0.150, 0, 0.15]], 'pointes': [[0, 0.12, 0], [0, -0.22, 0]], 'chest': [-0.05, -0.10, 0.0], 'head': [0.05, -0.06, 0.0]})
     h.finish(out, 'Le semeur', "Il sème à la volée. Chapeau de paille piqué d'épis, blouse brodée, sac de grain en bandoulière, gourde, sabots pleins de paille.", tete=(0.0, 1.655, -0.02), rayon=0.262)
 
@@ -165,7 +166,7 @@ def maraichere(draft, out):
     h.garment(chemise, 'lin_chemise', (900, 1100), 0.930, 'chemise', hem=0.010, collar=0.020, show=0.560, deep=1.160)
     h.tuck(chemise, 0.012, 0.050)
     robe = h.wear(1.436, 0.395, belt=(0.985, 0.022), over=h.envelope([chemise]), neck=E.neckline(-0.150, -0.030, sharp=1.4), fabric='laine', ease=0.05, stretch=1.02, flare=0.165, m=128, seed=82, lift=0.005)
-    h.garment(robe, 'laine_robe', (1500, 1900), 0.930, 'robe', hem=0.014, collar=0.012, plug=False)
+    h.garment(robe, 'laine_robe', (1500, 1900), 0.990, 'robe', hem=0.014, collar=0.012, plug=False)
     epaules = lambda v: np.minimum(np.abs(v[:, 0]) - 0.140, v[:, 1] - 1.235)
     h.beneath(robe, 'torse', 'chemise', keep=epaules)
     h.tuck(robe, 0.024, 0.045, 'torse', 'chemise_haut', keep=epaules)
@@ -179,8 +180,12 @@ def maraichere(draft, out):
     h.add('torse', bag, 'emmanchures', 60)
 
     env = h.envelope([chemise, robe])
+    natte = [hd.at(-16, -50, -92), hd.at(-46, -84, -66), hd.at(-66, -120, -34), env.top(-0.098, -0.020) + [0, 0.014, 0]] + [env.front(x, y) + [0, 0, -0.017] for x, y in ((-0.090, 1.385), (-0.088, 1.300), (-0.092, 1.215), (-0.094, 1.140))]
+    Q.braid(h, 'torse', 'natte', np.array(natte), 0.0175, 9.0, chatain, taper=0.72, tris=1000)
+    Q.braid_end(h, 'torse', natte[-1], tie='laine_passepoil', colors=chatain)
     tablier = D.apron(h, env, 0.992, 0.440, 0.74, seed=83, flare=0.13, m=60)
     D.sheet(h, tablier, 'lin_tablier', 'bas', 950, 'tablier', hem=0.014)
+    h.clothes.append('tablier')
     env = h.envelope([chemise, robe, tablier])
     h.belt(env, 0.985, 0.036, 'lin_lien', thick=0.004)
     bag = L.Kitbag()                                                        # nœud du tablier, dans le dos
@@ -299,15 +304,14 @@ def apiculteur(draft, out):
     h = B.Habitant('04-fermier-3', {'muscle': 0.15, 'fat': 0.20}, {
         'age': 0.52, 'fat': 0.10, 'nose': 1.08, 'nose_wide': 1.12, 'smile': 0.85, 'squint': 0.30, 'fold': 0.55, 'bag': 0.4, 'brow': 0.9, 'mouth': 25.5, 'lip_low': 0.9, 'cheekbone': 1.15, 'chin': 1.0}, 'brun', 43, draft)
     hd = h.head
-    h.visage(red=0.6, tired=0.35, brows=(52, 44, 40), brow_grey=0.35, brow_size=1.25, look=(0.02, -0.02), eyes=dict(iris=((96, 70, 44), (52, 36, 26), (132, 98, 58)), red=0.2))
+    h.visage(red=0.6, tired=0.35, brows=(44, 36, 32), brow_grey=0.08, brow_size=1.25, look=(0.02, -0.02), eyes=dict(iris=((96, 70, 44), (52, 36, 26), (132, 98, 58)), red=0.2))
     poivre = ((40, 34, 30), (70, 62, 56), (104, 94, 84))
-    vol, rim = Q.hood(h, 'lin_capuche', opening=(63.0, 98.0, -18.0), thick=9.0, back=16.0, low=-158.0, tris=1500, folds=0.9, seed=4)
-    Q.framed(h, rim, -18.0, ('lin_capuche', 'capuche'))
+    vol, _ = Q.hood(h, 'lin_capuche', opening=(62.0, 92.0, -14.0), thick=9.0, back=18.0, low=-158.0, tris=1700, folds=0.9, seed=4)
     Q.beard(h, 'barbe', poivre, thick=7, long=16, wide=0.92, top=2, length=0.042, curl=0.0060, gap=0.0135, size=0.0100, seed=6, mustache=1.25, tris=800, lips=(20.0, 19.0))
     h.hands('poing', 'tient', bar=0.0115, bar_left=0.0135)
 
     robe = h.wear(1.486, 0.310, belt=(0.985, 0.022), neck=E.neckline(-0.040, 0.010), fabric='toile', ease=0.16, stretch=1.05, flare=0.155, m=132, seed=91)
-    h.garment(robe, 'lin_robe', (1900, 2500), 0.965, 'robe', hem=0.014, collar=0.012)
+    h.garment(robe, 'lin_robe', (1900, 2500), 0.990, 'robe', hem=0.014, collar=0.012)
     h.tuck(robe)
     manche = h.arm_cloth((0.076, 0.076, 0.076, 0.072, 0.050), 'toile', to=-0.452, ease=0.18, stretch=1.16, seed=13)
     h.sleeve(manche, 'lin_manche', (850, 750), cuff=0.030)
@@ -405,7 +409,8 @@ def apiculteur(draft, out):
     R.honey_paints(h)
     import taverne as V3
     h.recipes['lueur_braise'] = V3.glow()
-    h.pose.update({'mains': [[-0.205, 1.130, -0.305], [0.400, 0.905, -0.185]], 'coudes': [[-0.70, -0.60, 0.75], [0.70, -0.15, 0.95]], 'poing': [0.10, 0.0, -0.99], 'arme': [0.0, 0.0, -1.0], 'arme_haut': [0, 1, 0],
+    main_d, coude_d = [0.400, 0.905, -0.185], [0.70, -0.15, 0.95]
+    h.pose.update({'mains': [[-0.205, 1.130, -0.305], main_d], 'coudes': [[-0.70, -0.60, 0.75], coude_d], 'poing': B.grip(main_d, coude_d, 90), 'arme': [0.0, 0.0, -1.0], 'arme_haut': [0, 1, 0],
                    'chest': [-0.06, 0.04, 0.0], 'head': [0.02, 0.10, 0.02], 'pieds': [[-0.140, 0, -0.08], [0.150, 0, 0.06]], 'pointes': [[0, 0.16, 0], [0, -0.26, 0]]})
     h.finish(out, "L'apiculteur", "Il ne craint pas les piqûres : ruche de paille sur le dos, masque d'osier relevé, pot à fumée et rayon de miel.", tete=(0.0, 1.655, -0.02), rayon=0.232)
 

@@ -185,19 +185,6 @@ def vielleur(draft, out):
 
 # --- 2.2 -----------------------------------------------------------------------------
 
-def braid(h, piece, name, points, radius, turns, colors, taper=0.7, up=(0, 0, -1), tris=700, tip=None):
-    """Tresse sculptée : trois brins fondus dans un volume, peints mèche par mèche."""
-    b = H.braid(points, radius, turns, up, taper=taper)
-    p = np.concatenate(b.lines)
-    f = L.Field(*[L.ticks(a - radius * 1.6, z + radius * 1.6, max(radius * 0.16, 0.0017) * h.step) for a, z in zip(p.min(0), p.max(0))])
-    b.fuse(f, 0.0008)
-    mat = 'poil_' + name
-    h.pieces[piece].append(f.object(name, mat, tris))
-    h.recipes[mat] = lambda t: b.paint(t, *colors, seed=h.seed, fine=0.8, contrast=1.2)
-    h.dense[mat] = 1.5
-    return b
-
-
 def harpiste(draft, out):
     h = B.Habitant('02-musicien-2', {'sex': 'f', 'muscle': 0.15, 'fat': -0.05}, {**V.JEUNE_FEMME, 'smile': 0.35}, 'clair', 22, draft)
     h.visage(red=0.7, freckles=1.0, tired=0.05, brows=(120, 66, 36), brow_size=0.85, makeup=0.25, lips=(168, 84, 74), eyes=dict(iris=((112, 138, 122), (60, 84, 78), (150, 132, 80)), red=0.05))
@@ -214,7 +201,7 @@ def harpiste(draft, out):
         p = tete.cast(c + d * 0.24, -d)
         ring.append((p if p is not None else c + d * 0.09) - d * 0.0035)
     ring = np.array(ring + ring[:1])
-    braid(h, 'tete', 'couronne', ring, 0.0115, 15, roux, taper=1.0, up=(0, 1, 0), tris=900)
+    Q.braid(h, 'tete', 'couronne', ring, 0.0115, 15, roux, taper=1.0, up=(0, 1, 0), tris=900)
     line = []
     for q in np.linspace(0, math.tau, 56, endpoint=False):                   # cercle d'argent, posé sur le front
         d = np.array([math.sin(q), 0, -math.cos(q)])
@@ -282,16 +269,8 @@ def harpiste(draft, out):
         for y, x in ((1.385, 0.078), (1.300, 0.082), (1.215, 0.086), (1.140, 0.088), (1.080, 0.086)):
             p = env2.front(s * x, y)
             pts.append(p + [0, 0, -0.017])
-        braid(h, 'torse', 'natte_%s' % ('d' if s > 0 else 'g'), np.array(pts), 0.0170, 8.5, roux, taper=0.70, tris=1000)
-        bag = L.Kitbag()
-        e = np.array(pts[-1])
-        O.lathe(bag, 'laine_ceinture', e + [0, 0.006, 0], (0, -1, 0), [(0.012, 0), (0.0135, 0.002), (0.0135, 0.016), (0.0115, 0.018)], 8)
-        way = np.array([0, -1.0, -0.05])
-        for j in range(7):
-            b = j / 7 * math.tau
-            o = np.array([math.cos(b), 0, math.sin(b)])
-            L.tube(bag, 'poil_couronne_bout', [e - [0, 0.010, 0] + o * 0.006, e + way * 0.030 + o * 0.011, e + way * 0.056 + o * 0.005], [0.0050, 0.0055, 0.0008], 5)
-        h.add('torse', bag, 'bout_natte', 70)
+        Q.braid(h, 'torse', 'natte_%s' % ('d' if s > 0 else 'g'), np.array(pts), 0.0170, 8.5, roux, taper=0.70, tris=1000)
+        Q.braid_end(h, 'torse', pts[-1], (0, -1.0, -0.05), 'laine_ceinture', 'poil_couronne_bout', colors=roux)
 
     pl = I.Place((-0.118, 0.945, -0.235), (0.60, 0.04, -0.80), (0.02, 1.0, 0.05))
     I.harpe(h, pl)
@@ -357,7 +336,6 @@ def harpiste(draft, out):
     for name, lo, hi in (('ambre', (120, 58, 18), (222, 142, 56)), ('perle', (58, 78, 84), (120, 146, 146))):
         h.recipes[name] = lambda t, lo=lo, hi=hi: (L.mix(lo, hi, L.step(-0.6, 0.8, t.N[:, 1] + 0.4 * Mt.noise(t, 90, 2, 3))), np.zeros(len(t), F))
         h.dense[name] = 0.8
-    h.recipes['poil_couronne_bout'] = lambda t: (L.mix(np.asarray(roux[0], F), np.asarray(roux[2], F), np.clip(0.4 + 0.8 * L.gnoise(np.stack([t.V * 900, t.S * 40, t.S * 0], 1).astype(F), 4), 0, 1)), np.zeros(len(t), F))
     h.dense['laine_ceinture'] = 1.4
     mid = pl.pairs
     a_, b_ = mid[7]

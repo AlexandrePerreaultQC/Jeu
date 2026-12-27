@@ -333,7 +333,12 @@ class Head:
         self._wrinkles()
         if p['crook']:                                                  # aucun visage n'est symétrique
             k = 0.0011 * p['crook'] * self.scale
-            self.field.push(lambda q, n: k * L.fbm(q, 16, 2, 31) + 0.35 * k * L.fbm(q, 45, 2, 32), band=0.02)
+
+            def shift(q, n):                                            # sauf autour des yeux : une paupière est mince
+                room = np.min([np.linalg.norm(q - o, axis=1) - r for o, r in self.eyes], 0)
+                return (k * L.fbm(q, 16, 2, 31) + 0.35 * k * L.fbm(q, 45, 2, 32)) * L.step(0.004, 0.014, room)
+            self.field.push(shift, band=0.02)
+        self._lids()
 
     def _melt(self, sigma, w):
         """Fond les plans du visage : moyenne locale qui respecte le pas variable de la grille."""
@@ -391,7 +396,20 @@ class Head:
         if bag > 0.2:
             self.path([(ex - a * 0.6, -6.6, 86), (ex, -8.2, 87.5), (ex + a * 0.7, -6.8, 83)], [1.2, 1.4 + 1.6 * bag, 1.2], 3.4, 14)
             self.stroke([(ex - a * 1.0, -9, 84), (ex - a * 0.3, -15.5, 88), (ex + a * 0.55, -16.0, 84)], 3.2, 1.5 * bag, 0.4, 0.6)
+        self.fissure = fissure
         self.eye_shape = dict(a=a, hu=hu, hl=hl, slant=slant, r=r, ex=ex, ez=ez, crease=cr)
+
+    def _lids(self):
+        """Loin de la fente, la paupière est pleine et passe toujours au-dessus de l'œil : une lame
+        trop mince se trouerait. À poser après tout ce qui déplace la peau."""
+        for side, (o, r) in zip((1, -1), self.eyes):
+            d = self.fissure(side)[1]
+
+            def full(X, Y, Z):
+                ball = np.sqrt((X - F(o[0])) ** 2 + (Y - F(o[1])) ** 2 + (Z - F(o[2])) ** 2) - F(r + 0.0010)
+                return np.maximum(ball, F(0.0017) - d(X, Y, Z))
+            m = r + 0.004
+            self.field.shape(full, o - m, o + m, 0.0006)
 
     def _neck(self):
         p = self.face

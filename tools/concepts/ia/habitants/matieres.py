@@ -31,7 +31,8 @@ def skin(t, tone='clair', age=0.3, seed=0, red=0.5, dirt=0.0, freckles=0.0, spot
     """Peau humaine, sans les traits du visage. red : rougeurs ; dirt : crasse dans les creux."""
     hi, lo, blush, deep = (np.asarray(c, F) for c in (base or TONES[tone]))
     a, b = noise(t, 14, 4, seed + 1), noise(t, 5, 2, seed + 2)
-    c = L.mix(lo, hi, L.step(-0.75, 0.35, a + 0.4 * b))
+    even = 0.30 + 0.70 * min(age / 0.6, 1.0)                    # une peau jeune est plus unie
+    c = L.mix(lo, hi, 1 - (1 - L.step(-0.75, 0.35, a + 0.4 * b)) * even)
     c = L.mix(c, blush, np.clip(0.10 + 0.55 * noise(t, 22, 3, seed + 3), 0, 1) * red * 0.55)
     # grain : pores et fines ridules croisées, jamais des points noirs
     p1, p2, k = L.pmap(lambda p: L.cells(p, 520, seed + 4), t.P)
@@ -144,7 +145,7 @@ def face(t, head, tone='clair', seed=0, red=0.6, beard=0.0, beard_color=(70, 58,
         arch = by + 3.4 * np.sin(np.clip((ax - 9) / 40, 0, 1) * math.pi * 0.72) - 3.5 * np.clip((ax - 36) / 16, 0, 1) + 0.8 * p['brow_tail'] * np.clip((ax - 24) / 26, 0, 1) - 3.0 * p['frown'] * np.clip(1 - (ax - 8) / 16, 0, 1)
         thick = 3.6 * brow_size * np.clip((ax - 6) / 6, 0, 1) * np.clip((54 - ax) / 26, 0, 1) ** 0.7
         s = L.gnoise(np.stack([(x * 0.55 + y * np.sign(x) * 0.95) * 1.05, (y * 0.5 - ax * 0.4) * 0.20, f * 0.02], 1).astype(F), seed + 24)
-        on = L.step(thick + 0.8, thick - 1.4, np.abs(y - arch) + 1.0 * s) * (f > 40)
+        on = L.step(thick + 0.8, thick - 1.4, np.abs(y - arch) + 1.0 * s) * L.step(0.15, 1.1, thick) * (f > 40)
         tint = L.mix(brows, (168, 162, 154), np.clip(brow_grey * (0.7 + 0.6 * s), 0, 1))
         c = L.mix(c, tint * (0.95 + 0.25 * s)[:, None], on * (0.62 + 0.30 * L.step(-0.3, 0.5, s)))
         h = h + 0.0003 * on * s
