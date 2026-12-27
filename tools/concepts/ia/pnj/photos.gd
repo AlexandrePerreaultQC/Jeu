@@ -5,6 +5,7 @@ extends SceneTree
 ## Arguments : --type=resident|goblin --kind=castle_guard --modele=/dossier --out=/prefixe
 ##   --vues=face,dos,cote,pres,marche,coup --bouclier=0..3 --arme=clé de rules.gd
 ##   --tete=y (hauteur du gros plan) --rayon=0.30 --nuit (le soir, pour les lumières)
+##   --decor=piliers|troncs|rochers|stalagmites (silhouettes derrière lui, pour la nuit)
 ##   --marge=1.1 (de l'air autour) --entier (l'arme aussi dans le cadre du coup et de la marche) --lampe=x,y,z,portée,force,r,v,b;… (lumières portées, repère du modèle) --taille=900
 
 const FOV := 26.0
@@ -14,6 +15,13 @@ const SCRIPTS := {"resident": "res://src/view/resident_view.gd", "goblin": "res:
 const Body := preload("res://src/view/body_parts.gd")
 const BodyShader := preload("res://shaders/body.gdshader")
 const ZONES := {"metal": 7, "lueur": 8}
+## Silhouettes derrière le personnage : rayon au pied, rayon en haut, hauteur, côtés, combien, penchant (rad).
+const DECORS := {
+	"piliers": {"low": 0.62, "high": 0.62, "tall": 9.0, "sides": 8, "count": 9, "lean": 0.0},
+	"troncs": {"low": 0.30, "high": 0.16, "tall": 9.0, "sides": 9, "count": 22, "lean": 0.05},
+	"rochers": {"low": 1.30, "high": 0.35, "tall": 3.4, "sides": 6, "count": 13, "lean": 0.16},
+	"stalagmites": {"low": 0.62, "high": 0.04, "tall": 2.7, "sides": 7, "count": 24, "lean": 0.07},
+}
 
 var _args := {}
 
@@ -58,6 +66,8 @@ func _run() -> void:
 	plane.material = grass
 	ground.mesh = plane
 	vp.add_child(ground)
+	if _args.has("decor"):
+		_backdrop(vp, DECORS[_args.decor])
 	var cam := Camera3D.new()
 	cam.fov = FOV
 	vp.add_child(cam)
@@ -104,6 +114,31 @@ func _run() -> void:
 		vp.get_texture().get_image().save_png("%s_%s.png" % [out, view])
 		print("image ", view, " boîte ", box.size)
 	quit()
+
+
+## Des formes sombres en arc derrière lui, toujours les mêmes d'une photo à l'autre.
+func _backdrop(where: Node, shape: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.20, 0.21, 0.24)
+	stone.roughness = 1.0
+	for k: int in shape.count:
+		var form := CylinderMesh.new()
+		var scale := rng.randf_range(0.75, 1.25)
+		form.bottom_radius = shape.low * scale
+		form.top_radius = shape.high * scale
+		form.height = shape.tall * rng.randf_range(0.7, 1.15)
+		form.radial_segments = shape.sides
+		form.rings = 1
+		form.material = stone
+		var node := MeshInstance3D.new()
+		node.mesh = form
+		var turn := (k + 0.5 + rng.randf_range(-0.25, 0.25)) / float(shape.count) * 1.9 - 0.95
+		var far := rng.randf_range(3.6, 5.0) if k % 2 == 0 else rng.randf_range(5.6, 8.5)
+		node.position = Vector3(sin(turn) * far * 1.25, form.height * 0.48, cos(turn) * far)
+		node.rotation = Vector3(rng.randf_range(-1, 1) * shape.lean, rng.randf() * TAU, rng.randf_range(-1, 1) * shape.lean)
+		where.add_child(node)
 
 
 func _settle(actor: Node3D, info: Dictionary, swap: Dictionary, frames: int) -> void:

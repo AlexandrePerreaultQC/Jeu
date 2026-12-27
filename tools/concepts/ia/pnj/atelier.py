@@ -6,6 +6,7 @@ marchent telles quelles. Une pièce « …_d » sans « …_g » est recopiée e
 
     python <script>.py <copie du jeu> <dossier de sortie> <choix 1 à 3> [brouillon] [tete|corps|arme]
 """
+import inspect
 import math
 import os
 import random
@@ -46,6 +47,81 @@ ANKLE = np.array([0.0, -0.335, 0.0])
 SOLE = -0.412                            # la semelle, depuis le genou
 WAIST = 0.93
 NECK = np.array([0.0, 1.47, 0.01])
+
+
+_LEGER = [1.0]
+
+
+def regime(f):
+    """Allège les petits accessoires de la suite (tubes, anneaux, clous, boules, sangles, boucles) :
+    f fois leurs côtés et leurs tronçons ; les plus gros tubes gardent au moins six côtés."""
+    _LEGER[0] = f
+
+
+def _allege(module, name, **floors):
+    full = getattr(module, name)
+    form = inspect.signature(full)
+
+    def light(*args, **more):
+        f = _LEGER[0]
+        if f >= 1:
+            return full(*args, **more)
+        b = form.bind(*args, **more)
+        b.apply_defaults()
+        r = b.arguments.get('radii', b.arguments.get('r', 0.0))
+        big = float(np.max(r)) if r is not None else 0.0
+        for key, floor in floors.items():
+            v = b.arguments[key]
+            if key == 'sides':
+                floor = floor + (big > 0.006) + (big > 0.012)
+            if isinstance(v, (int, np.integer)) and v > floor:
+                b.arguments[key] = max(floor, int(round(v * f)))
+        return full(*b.args, **b.kwargs)
+    setattr(module, name, light)
+
+
+def _boucle(full):
+    """Boucle à huit coins pour le régime léger : trois fois moins de faces que la grande."""
+    def light(bag, mat, at, normal, tangent, width, high, r=0.007, tongue=True):
+        if _LEGER[0] >= 1:
+            return full(bag, mat, at, normal, tangent, width, high, r, tongue)
+        n, t = L.unit(normal), np.asarray(tangent, float)
+        t = L.unit(t - n * (t @ n))
+        b = np.cross(n, t)
+        at = np.asarray(at, float)
+        x, y = width / 2, high / 2
+        c = 0.26 * min(x, y)
+        pts = [at + t * u + b * v + n * r * 0.6 for u, v in ((x, -y + c), (x, y - c), (x - c, y), (-x + c, y), (-x, y - c), (-x, -y + c), (-x + c, -y), (x - c, -y))]
+        K.closed_tube(bag, mat, pts, r, 5, n)
+        if tongue:
+            L.tube(bag, mat, [at - t * x + n * r * 1.2, at + n * r * 2.2, at + t * width * 0.60 + n * r * 0.9], [r * 0.85, r * 0.8, r * 0.45], 5, n=4)
+    return light
+
+
+def _clou(full):
+    """Petit clou de quatre anneaux de moins : à cette taille, seul son reflet se voit."""
+    def light(bag, mat, at, normal, r, high=0.55, sides=8, rings=2, sink=0.25, base=1.25):
+        if _LEGER[0] >= 1 or r > 0.0080:
+            return full(bag, mat, at, normal, r, high, sides, rings, sink, base)
+        n = L.unit(normal)
+        u = L.unit(np.cross(n, [0.31, 0.2, 0.93]))
+        w = np.cross(n, u)
+        sides = max(5, int(round(sides * _LEGER[0])))
+        a = np.arange(sides) / sides * math.tau
+        prof = [(0.08, high), (0.78, high * 0.58), (base * 0.92, -sink * 0.4)]
+        P = np.array([np.asarray(at) + r * (h * n + q * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w)) for q, h in prof])
+        bag.grid(mat, P, np.array([0.0, 0.5, 1.0]) * r * 2, np.linspace(0, 1, sides + 1) * r * 5, closed=True, caps=False)
+    return light
+
+
+_allege(L, 'tube', sides=4, n=4)
+_allege(K, 'closed_tube', sides=4)
+_allege(K, 'dome', sides=5)
+_allege(K, 'ball', rows=5, sides=7)
+_allege(K, 'strap', n=14)
+_allege(K, 'coil', sides=4)
+K.dome = _clou(K.dome)
+K.buckle = _boucle(K.buckle)
 
 
 def say(*words):
@@ -125,9 +201,14 @@ class Perso:
         say('faces invisibles retirées de', self.name, ':', epure(self.pieces))
         for obs in self.pieces.values():   # un objet vidé n'a plus rien à peindre
             obs[:] = [ob for ob in obs if len(ob.data.polygons)]
+        import bpy
+        mine = {ob.name for obs in self.pieces.values() for ob in obs}
+        for ob in bpy.data.objects:   # corps, arme et bouclier partagent l'origine : pas d'ombre de l'un sur l'autre
+            ob.hide_render = ob.type == 'MESH' and ob.name not in mine
         out = T.finish(self.pieces, base + '.png', base + '.glb', self.recipes, self.swatches, density=self._density,
                        regions=self._regions, shadows=self.shadows, **options)
-        say('fini :', self.name, sum(out.values()), 'triangles')
+        both = sum(n * (2 if k.endswith('_d') and k[:-2] + '_g' not in out else 1) for k, n in out.items())
+        say('fini :', self.name, sum(out.values()), 'triangles, avec les membres en miroir', both)
         return out
 
 

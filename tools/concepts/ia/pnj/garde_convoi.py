@@ -16,7 +16,7 @@ import teintes as E
 import visage as V
 
 IRON = dict(dark=(27, 28, 32), light=(112, 114, 122))
-SIDE = np.array(((0, -1, 0), (1, 0, 0), (0, 0, 1)), float)   # ce qui pend (-y) pend vers +x : le bas, lance en main
+LEAN = L.turn(0, 0, 0.80)   # ce qui pend (-y) part en biais vers +x et vers le talon : juste, lance droite ou couchée
 
 
 def acier(rust=0.2, polish=1.0, seed=5, **more):
@@ -190,11 +190,16 @@ def un():
     B.peindre_tete(p, v, 'tannee', (92, 104, 82), 0.5, seed=4, stubble=0.75, stubble_color=(84, 66, 54), brow=(84, 56, 36), brow_thick=1.6, dirt=0.35, freckles=0.3)
 
     def garni(b):
-        tmp = L.Kitbag()
-        K.lantern(tmp, 'metal_lanterne', 'lueur_lampe', (0, 0, 0), 0.038, 0.082, 6)
-        H.fusionne(b, tmp, (0.034, 0.960, 0), SIDE)
-        L.tube(b, 'metal_lanterne', [(0.008, 0.930, 0), (0.030, 0.942, 0), (0.044, 0.958, 0), (0.036, 0.972, 0)], [0.0055, 0.0045, 0.0040, 0.0022], 6, n=9)
-        for y in (0.915, 0.926, 0.937):
+        c, r = np.array([0.060, 0.955, 0.0]), 0.037   # lanterne-boule : ni haut ni bas, elle va dans toutes les poses
+        K.ball(b, 'lueur_lampe', c, r * 0.86, (0, 1, 0), 6, 12)
+        for k in range(3):
+            w_ = np.array([math.cos(k * math.pi / 3), 0, math.sin(k * math.pi / 3)])
+            K.closed_tube(b, 'metal_lanterne', [c + r * (w_ * math.sin(a) + np.array([0, 1.0, 0]) * math.cos(a)) for a in np.arange(14) / 14 * math.tau], 0.0030, 4, np.cross(w_, (0, 1, 0)))
+        K.closed_tube(b, 'metal_lanterne', [c + r * 1.02 * np.array([math.sin(a), 0, math.cos(a)]) for a in np.arange(14) / 14 * math.tau], 0.0036, 4)
+        for s_ in (-1, 1):
+            K.dome(b, 'metal_lanterne', c + (0, s_ * r * 0.93, 0), (0, s_, 0), 0.016, 0.45, 10, 2)
+            L.tube(b, 'metal_lanterne', [(0.010, 0.955 + s_ * 0.050, 0), (0.034, 0.955 + s_ * 0.052, 0), c + (0, s_ * r * 1.05, 0)], [0.0055, 0.0050, 0.0044], 6, n=7)
+        for y in (0.899, 0.908, 1.002, 1.011):
             K.closed_tube(b, 'corde', [(0.0175 * math.sin(a), y, 0.0175 * math.cos(a)) for a in np.arange(10) / 10 * math.tau], 0.0048, 5)
         # pennon vert à la roue
         G = np.array([[(0.012 + 0.150 * u * (1 - 0.0 * w_), 1.195 - 0.150 * w_ + 0.050 * u * (w_ - 0.5), 0.016 * math.sin(3.2 * u + 1.5 * w_) * u) for w_ in np.linspace(0, 1, 5)] for u in np.linspace(0, 1, 8)])
@@ -228,12 +233,13 @@ def bague(field, y, center, r, n=16, lift=0.0):
 
 def deux():
     fresh()
+    regime(0.68)
     p = Perso('corps')
     body = C.tronc(carrure=1.02, poitrine=1.05, taille=1.05, hanches=1.07, femme=True)
     _, gown = H.couche(B.jupe(body.copy(), 0.95, 0.500, (0.190, 0.158), (0.272, 0.240), 10, 0.015, 6, slit=0.26), None, 0.010, 'x', 'x', 1, B.froisse((0.1, -1, 0.1), 0.005, 7, 4), mesh=False)
-    B.haut_bas(p, gown, 'robe', 'laine_indigo', (1100, 2300))
+    B.haut_bas(p, gown, 'robe', 'laine_indigo', (1000, 1900))
     # Jaque de peau de vache, le poil dehors
-    hide, jf, inside = R.plastron(gown, 0.0028, 0.002, 0.009, 0.962, 0.108, 0.112, 0.030, keel=0.0, rim=0.0, relief=lambda q, n: 0.0030 * L.fbm(q, 9, 3, 5), name='jaque', mat='vache', tris=2300, bombe=0.0)
+    hide, jf, inside = R.plastron(gown, 0.0028, 0.002, 0.009, 0.962, 0.108, 0.112, 0.030, keel=0.0, rim=0.0, relief=lambda q, n: 0.0030 * L.fbm(q, 9, 3, 5), name='jaque', mat='vache', tris=1900, bombe=0.0)
     p.put('torse', hide)
     bag = L.Kitbag()
     R.ourler(bag, 'cuir_lisere', jf, inside, None, neck=False, r=0.0060)
@@ -252,7 +258,7 @@ def deux():
         s = around[np.argmin(d, 1)]
         return 0.0022 * np.cos(s / 0.034 * math.tau) + 0.0008 * L.fbm(q, 30, 2, 3)
     coll.push(rolls, None, None, 0.05)
-    p.put('torse', coll.object('collier', 'cuir_collier', 1700))
+    p.put('torse', coll.object('collier', 'cuir_collier', 1250))
     top = H.union(jf, coll)
     out = L.unit(coll.normal(loop.astype(F), 0.02).astype(float))
     for s in (-1, 1):
@@ -303,7 +309,7 @@ def deux():
     p.put('torse', neck.object('foulard', 'drap_foulard', 620))
     # Hanches : sous-ventrière, pans de peau, martingale à médailles, fouet, fers
     low = L.Kitbag()
-    belt = B.ceinture(p, gown, 0.940, 0.066, boucle=(0.080, 0.074), bag=low, lift=0.005, thick=0.009, metal='metal_laiton', clous=0.060)
+    belt = B.ceinture(p, gown, 0.940, 0.066, boucle=(0.080, 0.074), bag=low, lift=0.005, thick=0.009, metal='metal_laiton', clous=0.085)
     for a, w in ((0.95, 0.155), (-0.95, 0.155), (2.35, 0.170), (-2.35, 0.170)):
         H.pan(low, 'vache_pan', gown, a, 0.925, 0.690, w, 0.012, 0.030, 7, 5, 0.007, 0.004, 1.12, 0.018, int(a * 10) % 7, point=0.012)
     strap_, _ = H.pan(low, 'cuir_martingale', gown, 0.0, 0.925, 0.585, 0.050, 0.020, 0.020, 8, 3, 0.006, 0.0, 1.0, 0.0, 2, point=0.018)
@@ -356,9 +362,9 @@ def deux():
         dent_ = -0.014 * max(0, 1 - (r / 0.055) ** 2) + 0.004 * math.sin(2 * a + 1) * k
         return pinch, lift + dent_
     prof = [(0.0, 1.812), (0.022, 1.814), (0.050, 1.822), (0.076, 1.814), (0.090, 1.788), (0.099, 1.748), (0.106, 1.712), (0.110, 1.697), (0.124, 1.690), (0.152, 1.684), (0.180, 1.679), (0.196, 1.677)]
-    hat, hn = R.tourne(felt, 'feutre', prof, 36, (0, 0, 0.012), 0.98, 1.12, 0.005, slouch)
+    hat, hn = R.tourne(felt, 'feutre', prof, 32, (0, 0, 0.012), 0.98, 1.12, 0.005, slouch)
     K.closed_tube(felt, 'cuir_lisere', hat[-1], 0.0042, 5)
-    R.tourne(felt, 'cuir_ruban', [(0.1055, 1.734), (0.1085, 1.732), (0.1135, 1.704), (0.1120, 1.700)], 36, (0, 0, 0.012), 0.98, 1.12, 0.0)
+    R.tourne(felt, 'cuir_ruban', [(0.1055, 1.734), (0.1085, 1.732), (0.1135, 1.704), (0.1120, 1.700)], 32, (0, 0, 0.012), 0.98, 1.12, 0.0)
     for j in range(14):
         a = (j + 0.5) / 14 * math.tau
         K.dome(felt, 'metal_laiton', (0.1115 * 0.98 * math.sin(a), 1.718, 0.012 - 0.1115 * 1.12 * math.cos(a)), (math.sin(a), 0.15, -math.cos(a)), 0.0056, 0.65, 6, 1)
@@ -384,7 +390,7 @@ def deux():
     p.paint(laine_indigo=wool(3, (0.68, 0.48)), laine_manche=wool(5), vache=lambda t: X.vache(t, seed=4, size=6.0, amount=-0.02), vache_pan=lambda t: X.vache(t, seed=9, size=7.0, amount=0.02),
             cuir_collier=E.cuir((54, 24, 17), (120, 60, 38), seed=4), cuir_lisere=E.cuir((40, 26, 19), (90, 60, 40), seed=5), bois_coffre=lambda t: E.chene(t, (50, 34, 22), (124, 90, 58), pitch=0.052, seed=5), metal_ferrure=acier(0.45, 0.8, 7), drap_couverture=lambda t: E.drap(t, (74, 18, 16), (138, 42, 34), 8, dirt=0.35), drap_spirale=lambda t: E.drap(t, (58, 14, 14), (112, 34, 28), 9, dirt=0.3), cuir_martingale=E.cuir((40, 26, 19), (92, 60, 40), width=0.050),
             cuir_ceinture=E.cuir((46, 28, 20), (102, 64, 42), width=0.066), cuir_brassard=E.cuir((66, 40, 26), (128, 82, 52), seed=2), cuir_epaule=E.cuir((60, 34, 23), (122, 74, 48), seed=6), cuir_ruban=E.cuir((40, 26, 19), (90, 60, 40)),
-            cuir_manche_fouet=E.cuir((34, 22, 18), (78, 50, 36)), cuir_botte=B.cuir_botte((46, 30, 22), (100, 68, 46)), corde_fouet=lambda t: M.cord(t, (44, 28, 20), (104, 70, 46), 0.0062),
+            cuir_manche_fouet=E.cuir((34, 22, 18), (78, 50, 36)), cuir_sangle=E.cuir((40, 26, 19), (92, 62, 42), width=0.022), cuir_botte=B.cuir_botte((46, 30, 22), (100, 68, 46)), corde_fouet=lambda t: M.cord(t, (44, 28, 20), (104, 70, 46), 0.0062),
             drap_foulard=lambda t: E.drap(t, *SCARLET, seed=8, dirt=0.25), drap_braies=lambda t: E.drap(t, (58, 48, 38), (108, 92, 74), 7, dirt=0.5, mud=(-0.32, -0.46)),
             laine_houppe=X.laine(*SCARLET, seed=2), laine_ruban=X.laine(*SCARLET, seed=3), feutre=lambda t: feutre(t, (34, 28, 25), (82, 68, 58)), paille=E.uni((176, 146, 82)), noir_fente=E.uni((16, 12, 10)),
             metal_laiton=lambda t: E.laiton(t, (74, 50, 24), (188, 142, 72), seed=4, verdigris=0.15), metal_fer=acier(0.45, 0.9, 6), metal_marmite=acier(0.35, 0.8, 8), metal_soleil=X.harnais('soleil', r=0.030), metal_croissant=X.harnais('croissant', r=0.030, seed=1), metal_roue=X.harnais('roue', r=0.030, seed=2),
@@ -402,11 +408,11 @@ def deux():
         for j in range(3):   # houppes et grelots : ils pendent vers le bas quand la lance est couchée
             tmp = L.Kitbag()
             X.houppe(tmp, 'laine_houppe', 'metal_laiton', (0, 0, 0), 0.090, 0.0145, 12, j + 4)
-            H.fusionne(b, tmp, (0.020, 1.452 - 0.034 * j, 0.010 * (j - 1)), SIDE)
+            H.fusionne(b, tmp, (0.016, 1.452 - 0.034 * j, 0.010 * (j - 1)), LEAN)
         for j in range(2):
             tmp = L.Kitbag()
             X.grelot(tmp, 'metal_laiton', (0, 0, 0), 0.0175)
-            H.fusionne(b, tmp, (0.021, 1.330 - 0.045 * j, 0.0), SIDE)
+            H.fusionne(b, tmp, (0.018, 1.330 - 0.045 * j, 0.0), LEAN)
         for y in np.linspace(0.250, 1.200, 9):   # ruban rouge en spirale
             pass
     w = lance(Perso('arme'), R.fer_lance('fer', 'metal_lame', 1.56, 1.98, 0.046), garni)
@@ -454,6 +460,7 @@ def givre(t):
 
 def trois():
     fresh()
+    regime(0.80)
     p = Perso('corps')
     body = C.tronc(carrure=1.0, poitrine=1.0, taille=1.0, plat=True)
     _, coat = H.couche(B.jupe(body.copy(), 0.95, 0.490, (0.192, 0.152), (0.262, 0.232), 9, 0.012, 9, slit=0.22), None, 0.013, 'x', 'x', 1, B.froisse((0.1, -1, 0.1), 0.005, 6, 5), mesh=False)
@@ -483,8 +490,9 @@ def trois():
     loop = K.smooth_line(np.asarray(cf.settle(loop, 0.012), float), 2, True)
     fur.path(np.vstack([loop, loop[:1]]), 0.040, 0.004, len(loop) + 1)
     out = lambda q: np.stack([q[:, 0], (q[:, 1] - 1.52) * 0.9, (q[:, 2] - 0.0) * 1.0], 1)
-    fur.push(lambda q, n: 0.0100 * L.gnoise(W.combed(q.astype(F), W.lay(out)(q, n), 30, 0.16, 3), 3), None, None, 0.05)
-    p.put('torse', fur.object('col_loup', 'fourrure_col', 1500))
+    hair = fur.copy()   # les poils sont gravés pour la peinture ; la maille reste lisse et légère
+    hair.push(lambda q, n: 0.0100 * L.gnoise(W.combed(q.astype(F), W.lay(out)(q, n), 30, 0.16, 3), 3), None, None, 0.05)
+    p.put('torse', fur.object('col_loup', 'fourrure_col', 1100, detail=hair))
     top = H.union(cf, fur)
     for r, long, seed in ((0.030, 0.060, 2), (0.014, 0.052, 5), (-0.006, 0.042, 8)):
         way = L.unit(np.stack([loop[:, 0], (loop[:, 1] - 1.50) * 1.3, loop[:, 2] - 0.0], 1))
@@ -611,8 +619,9 @@ def trois():
     for s in (-1, 1):
         toque.path([(s * 0.066, 1.690, 0.122), (s * 0.070, 1.620, 0.116), (s * 0.064, 1.560, 0.096)], [0.030, 0.034, 0.028], 0.03, 14)
     flow = lambda q: np.stack([q[:, 0] * 3, -0.9 + 0 * q[:, 0], (q[:, 2] - 0.012) * 3], 1)
-    toque.push(lambda q, n: 0.0080 * L.gnoise(W.combed(q.astype(F), W.lay(flow)(q, n), 34, 0.16, 6), 6), None, None, 0.05)
-    p.put('tete', toque.object('toque', 'fourrure_toque', 1900))
+    hair = toque.copy()
+    hair.push(lambda q, n: 0.0080 * L.gnoise(W.combed(q.astype(F), W.lay(flow)(q, n), 34, 0.16, 6), 6), None, None, 0.05)
+    p.put('tete', toque.object('toque', 'fourrure_toque', 1700, detail=hair))
     R.tourne(b, 'drap_calotte', [(0.0, 1.824), (0.034, 1.818), (0.070, 1.796), (0.094, 1.760), (0.104, 1.722)], 26, (0, 0, 0.012), 1.0, 1.14, 0.0, lambda a, r, y: (0.0032 * abs(math.sin(4 * a)) * (r > 0.03), 0.0))
     K.dome(b, 'cuir_turquoise', (0, 1.824, 0.012), (0, 1, 0), 0.014, 0.6, 9, 2)
     tq = np.array(band)[:-1]

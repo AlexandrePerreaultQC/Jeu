@@ -4,7 +4,7 @@
 # La copie du jeu garde seulement un script de plus (tools/_photos_pnj.gd) : ses modèles ne sont
 # pas touchés, et plusieurs photos peuvent se faire en même temps.
 set -euo pipefail
-GAME=$(cd "$1" && pwd); LOG=$2; shift 2
+GAME=$(cd "$1" && pwd); LOG=$(realpath -m "$2"); shift 2
 HERE=$(cd "$(dirname "$0")" && pwd)
 cmp -s "$HERE/photos.gd" "$GAME/tools/_photos_pnj.gd" || cp "$HERE/photos.gd" "$GAME/tools/_photos_pnj.gd"
 cd "$GAME"

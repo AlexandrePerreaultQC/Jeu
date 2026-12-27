@@ -47,9 +47,10 @@ def tombant(p, count, y0, y1, seed=0, center=(0.0, 0.0), sway=0.55, sharp=1.0):
 
 # --- Couches -----------------------------------------------------------------------
 
-def couche(base, where, thick, name, mat, tris, relief=None, weight=None, lo=None, hi=None, band=0.055, keep=True, hidden=None, mesh=True):
+def couche(base, where, thick, name, mat, tris, relief=None, weight=None, lo=None, hi=None, band=0.055, keep=True, hidden=None, mesh=True, cadre=False):
     """Une épaisseur posée sur base : where(points) > 1 au cœur, 0 au bord (en largeurs de bord) ;
-    thick en mètres ou fonction ; relief(points, normales) s'y ajoute. Rend (objet, volume)."""
+    thick en mètres ou fonction ; relief(points, normales) s'y ajoute. cadre : ne mailler que la
+    fenêtre lo..hi (tous les triangles vont à la partie visible). Rend (objet, volume)."""
     out = base.copy()
 
     def depth(p, n):
@@ -67,7 +68,14 @@ def couche(base, where, thick, name, mat, tris, relief=None, weight=None, lo=Non
         def fine(p):
             w = np.ones(len(p), F) if weight is None else np.asarray(weight(p), F)
             return np.where(np.abs(where(p.astype(F))) < 2.2, np.minimum(w, 0.30), w)
-    ob = out.object(name, mat, tris, fine, keep_largest=keep)
+    solid = out
+    if cadre:
+        solid = out.copy()
+        for k in range(3):
+            index = [slice(None)] * 3
+            index[k] = (out.ax[k] < lo[k]) | (out.ax[k] > hi[k])
+            solid.d[tuple(index)] = np.maximum(solid.d[tuple(index)], 0.02)
+    ob = solid.object(name, mat, tris, fine, keep_largest=keep, detail=out)
     if callable(where):
         L.cull(ob, lambda p: (base.value(p) < -0.0060) | (where(p.astype(F)) < -0.75))
     if hidden is not None:
@@ -309,6 +317,54 @@ def cape(bag, mat, neck, hem, a0=1.05, a1=None, wide=0.27, flare=0.13, depth=(0.
     if (N * (G - np.array([0, 0, 0]) - G.mean((0, 1)) * np.array([0, 1, 0]))).sum() < 0:
         N = -N
     coque(bag, mat, G, thick, N)
+    return G, N
+
+
+def mantelet(bag, mat, field, hem, a0=0.35, a1=None, neck=1.475, rows=8, cols=27, lift=0.006, thick=0.010, roll=0.0, roll_mat=None, center=(0.0, 0.012), folds=0, fold=0.0, flare=0.0, jag=None, seed=1, smooth=2):
+    """Pèlerine, col ou collet posé sur les épaules : la nappe suit le corps depuis neck (hauteur, ou
+    fonction de l'angle) puis tombe droit du point le plus large jusqu'à hem (idem). a0, a1 : demi-angle
+    ouvert devant, au cou et en bas. fold : creux des plis (m) ; flare : évasement en bas ; jag(u) :
+    bord en dents (m) selon la part du tour ; roll : rayon du bord roulé. Rend (nappe, normales)."""
+    a1 = a0 if a1 is None else a1
+    of = lambda v, a: float(v(a)) if callable(v) else float(v)
+    fine = np.linspace(0, math.tau, 73)
+    lines = np.zeros((len(fine), 33, 3))
+    for k, a in enumerate(fine):
+        w = np.array([math.sin(a), 0, -math.cos(a)])
+        c = np.array([center[0], 0, center[1]])
+        ys = np.linspace(of(neck, a), of(hem, a), 48)
+        r = np.array([(_around(field, y, a, center, 0.0) - c) @ w for y in ys])
+        r = np.maximum.accumulate(r) + lift
+        P = c + w * r[:, None] + np.array([0, 1.0, 0]) * ys[:, None]
+        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+        t = np.linspace(0, s[-1], 33)
+        lines[k] = np.stack([np.interp(t, s, P[:, i]) for i in range(3)], 1)
+    for _ in range(smooth):
+        ring = lines[:-1]
+        ring = (ring * 2 + np.roll(ring, 1, 0) + np.roll(ring, -1, 0)) / 4
+        lines = np.concatenate([ring, ring[:1]])
+    phase = np.random.default_rng(seed).uniform(0, 6, 3)
+    G = np.zeros((rows, cols, 3))
+    for i, t in enumerate(np.linspace(0, 1, rows)):
+        open_ = a0 + (a1 - a0) * t
+        for j, u in enumerate(np.linspace(0, 1, cols)):
+            a = open_ + u * (math.tau - 2 * open_)
+            down = t + (jag(u) * t if jag else 0.0)
+            f = a / math.tau * 72
+            k = min(int(f), 71)
+            row = lines[k] * (1 - f + k) + lines[k + 1] * (f - k)
+            q = np.array([np.interp(min(down, 1.0) * 32, np.arange(33), row[:, x]) for x in range(3)])
+            if down > 1:
+                q = q + (row[-1] - row[-4]) * (down - 1) * 32 / 3
+            w = np.array([math.sin(a), 0, -math.cos(a)])
+            wave = 0.5 + 0.5 * math.sin(a * folds + phase[0] + 0.7 * math.sin(a * 3 + phase[1])) if folds else 0.0
+            G[i, j] = q + w * (fold * wave * min(t / 0.6, 1.0) + flare * t ** 2)
+    N = L.unit(np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1)))
+    if (N * (G - np.array([center[0], 0, center[1]]) - np.array([0, 1.2, 0]))).sum() < 0:
+        N = -N
+    coque(bag, mat, G, thick, N)
+    if roll:
+        jonc(bag, roll_mat or mat, G, N, roll, 5, -thick * 0.45)
     return G, N
 
 

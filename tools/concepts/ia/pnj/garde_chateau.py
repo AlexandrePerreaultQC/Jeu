@@ -51,14 +51,15 @@ def epee(p, garde, pommeau, half=0.052, lame='metal_lame', garde_mat='metal_gard
 
 def deux():
     fresh()
+    regime(0.78)
     p = Perso('corps')
     # Tronc : gambison matelassé, jupe jusqu'à mi-cuisse
     body = C.tronc(carrure=1.07, poitrine=1.04, taille=1.12, ventre=0.22, plat=True)
     quilt = B.matelasse(0.040, 0.0050)
     _, gamb = H.couche(B.jupe(body.copy(), 0.95, 0.590, (0.200, 0.160), (0.262, 0.222), 9, 0.010, 4, slit=0.20), None, 0.010, 'x', 'x', 1, quilt, mesh=False)
-    B.haut_bas(p, gamb, 'gambison', 'toile_corps', (1700, 2500))
+    B.haut_bas(p, gamb, 'gambison', 'toile_corps', (1400, 2100))
     # Cuirasse : une porte de chêne ferrée
-    door, df, inside = R.plastron(body, 0.0026, 0.016, 0.011, 0.985, 0.112, 0.112, 0.045, keel=0.0, rim=0.0, relief=planks, name='porte', mat='bois_porte', tris=3300)
+    door, df, inside = R.plastron(body, 0.0026, 0.016, 0.011, 0.985, 0.112, 0.112, 0.045, keel=0.0, rim=0.0, relief=planks, name='porte', mat='bois_porte', tris=2700)
     p.put('torse', door)
     bag = L.Kitbag()
     R.ourler(bag, 'metal_bande', df, inside, 0.990)
@@ -261,10 +262,11 @@ BLACK = dict(dark=(17, 17, 20), light=(104, 102, 104), grime=(16, 13, 12))
 
 def un():
     fresh()
+    regime(0.80)
     p = Perso('corps')
     body = C.tronc(carrure=1.05, poitrine=1.05, taille=1.04, plat=True)
     _, coat = H.couche(B.jupe(body.copy(), 0.95, 0.575, (0.194, 0.152), (0.262, 0.226), 8, 0.013, 7, slit=0.22), None, 0.009, 'x', 'x', 1, B.froisse((0.1, -1, 0.1), 0.004, 6, 3), mesh=False)
-    B.haut_bas(p, coat, 'jaque', 'drap_noir', (1500, 2300))
+    B.haut_bas(p, coat, 'jaque', 'drap_noir', (1300, 2000))
 
     # Cuirasse noircie : une porte de four s'y ouvre sur les braises
     def four(q):
@@ -276,7 +278,7 @@ def un():
         d = four(q)
         side = 0.0045 * np.exp(-(((np.abs(q[:, 0]) - 0.115 - 0.10 * np.clip(q[:, 1] - 1.12, 0, 1)) / 0.006) ** 2)) * (q[:, 2] < 0.02)   # côtes de la tôle
         return side - 0.0220 * L.step(-0.001, 0.004, d) + 0.0030 * L.step(-0.016, -0.012, d) * L.step(0.0, -0.003, d)
-    steel, sf, inside = R.plastron(body, 0.0026, 0.010, 0.012, 0.985, 0.110, 0.110, 0.025, keel=0.0, rim=0.0, relief=work, name='cuirasse', mat='metal_noir', tris=3400)
+    steel, sf, inside = R.plastron(body, 0.0026, 0.010, 0.012, 0.985, 0.110, 0.110, 0.025, keel=0.0, rim=0.0, relief=work, name='cuirasse', mat='metal_noir', tris=2800)
     p.put('torse', steel)
     bag = L.Kitbag()
     R.ourler(bag, 'metal_cuivre', sf, inside, 0.990, r=0.0052)
@@ -356,7 +358,7 @@ def un():
     p.bag('pied_d', b, 42)
     # Grand heaume : fente et ouïes ouvertes sur le feu, cresset en cimier
     helm = heaume_braise()
-    p.put('tete', helm.object('heaume', 'metal_heaume', 3800, lambda q: np.where((q[:, 2] < -0.04) & (q[:, 1] < 1.70), 0.45, 1.0), factor=0.0012))
+    p.put('tete', helm.object('heaume', 'metal_heaume', 3300, lambda q: np.where((q[:, 2] < -0.04) & (q[:, 1] < 1.70), 0.45, 1.0), factor=0.0012))
     b = L.Kitbag()
     a_ = np.linspace(-1.25, 1.25, 15)
     H.coque(b, 'lueur_braise', np.array([[((0.112) * math.sin(q), y, 0.006 - 0.132 * math.cos(q)) for q in a_] for y in (1.672, 1.640, 1.600, 1.555, 1.520)]) * 1.0, 0.002)
@@ -758,8 +760,12 @@ def plumes_gravees(t, c, h):
 
 
 def grenat(t):
+    """Grenat en cabochon : profond, un reflet en haut, la lumière ramassée en bas."""
     n = L.pmap(lambda p: L.fbm(p, 90, 2, 3), t.P)
-    return L.mix((52, 4, 8), (188, 22, 26), np.clip(0.34 + 0.6 * t.N[:, 1] + 0.3 * n, 0, 1)), np.zeros(len(t), F)
+    top = t.N @ L.unit(np.array([-0.30, 0.72, -0.62])).astype(F)
+    c = L.mix((44, 3, 7), (142, 12, 18), np.clip(0.42 + 0.35 * top + 0.45 * n, 0, 1))
+    c = L.mix(c, (214, 40, 32), 0.75 * np.clip(-top - 0.15, 0, 1) ** 1.5)
+    return L.mix(c, (255, 196, 186), 0.90 * L.step(0.945, 0.985, top)), np.zeros(len(t), F)
 
 
 def cotte_corbeau(t):

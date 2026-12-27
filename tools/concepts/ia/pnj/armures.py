@@ -338,10 +338,10 @@ def clef(bag, mat, top, way=(0, -1, 0), side=(1, 0, 0), size=0.16, r=0.0058, tee
     return b
 
 
-def lame_epee(name, mat, half=0.052, y0=0.105, y1=1.150, tip=0.16, thick=0.011, fuller=0.55, tris=900, curve=None, edge=None, step=0.0030, notch=None):
+def lame_epee(name, mat, half=0.052, y0=0.105, y1=1.150, tip=0.16, thick=0.011, fuller=0.55, tris=900, curve=None, edge=None, step=0.0030, notch=None, rows_=26, marks=()):
     """Lame droite (ou courbée) debout, tranchant en x : arête, gorge, pointe. curve(y) -> x ;
-    edge(y) -> demi-largeur relative. Rend l'objet."""
-    ys = np.linspace(y0, y1, 26)
+    edge(y) -> demi-largeur relative ; marks : hauteurs à relever en plus. Rend l'objet."""
+    ys = np.unique(np.round(np.concatenate([np.linspace(y0, y1, rows_), np.asarray(marks, float)]), 4))
     bag = L.Kitbag()
     rows = []
     for y in ys:
