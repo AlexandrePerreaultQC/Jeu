@@ -64,6 +64,7 @@ const UpdatePanel := preload("res://src/ui/update_panel.gd")
 const Boot := preload("res://src/boot/boot.gd")
 const Resume := preload("res://src/update/resume.gd")
 const Language := preload("res://src/text/language.gd")
+const Opening := preload("res://src/intro/opening.gd")
 const LandingScreen := preload("res://src/ui/landing_screen.gd")
 const LandingView := preload("res://src/view/landing_view.gd")
 const PauseMenu := preload("res://src/ui/pause_menu.gd")
@@ -81,6 +82,7 @@ var mode := Mode.OFFLINE
 var match_mode := Rules.DEFAULT_MODE ## hors ligne : clé de Rules.MODES
 var ask_mode := false ## montrer l'écran de départ (les outils peuvent le demander)
 var _menu: MainMenu
+var _opening: Opening ## la vidéo d'intro, au lancement
 ## Choisir sa plage avant la partie (docs/arrivee.md) : le jeu seulement, sauf demande
 ## (tests, outils) ; « --sans-barque » le coupe.
 var beach_choice := false
@@ -270,16 +272,36 @@ func _ready() -> void:
 			var port: int = target[1] if target[1] > 0 or code != "" else NetRules.DEFAULT_PORT
 			join_game(LobbyScreen.load_prefs().name, target[0], port, code)
 	elif ask_mode:
-		_show_menu(seed_value)
 		var resume := Resume.take() if _keep_saves else {}
-		if _keep_saves and _updater.usable():
-			_updater.clean()
-			_updater.watch()
-		if crashed and resume.is_empty():
-			_bug_panel.open(true)
-		_resume(resume)
+		# Ni après un plantage (elle en est peut-être la cause), ni en revenant d'une mise à jour.
+		if _keep_saves and not crashed and resume.is_empty() and Opening.enabled() \
+				and not Opening.SKIP_ARGUMENT in OS.get_cmdline_user_args():
+			await _play_opening()
+		_welcome(seed_value, resume, crashed)
 	else:
 		new_island(seed_value)
+
+
+func _play_opening() -> void:
+	_loading.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	_sound.director.held = true
+	_opening = Opening.new()
+	_opening.setup(DisplaySettings.resolve(quality, shadows), _sound.library)
+	add_child(_opening)
+	await _opening.finished
+	_opening = null
+	_sound.director.held = false
+
+
+func _welcome(seed_value: int, resume: Dictionary, crashed: bool) -> void:
+	_show_menu(seed_value)
+	if _keep_saves and _updater.usable():
+		_updater.clean()
+		_updater.watch()
+	if crashed and resume.is_empty():
+		_bug_panel.open(true)
+	_resume(resume)
 
 
 ## Écran de départ (main_menu.gd). Ici, seulement ce que font ses boutons.
@@ -309,6 +331,9 @@ func _show_menu(seed_value: int) -> void:
 		if _keep_saves:
 			TalkSettings.save_choice(talk))
 	speech.pressed.connect(func() -> void: speech.text = TalkSettings.label(talk))
+	var film := _menu.add_option(Opening.label(Opening.enabled()), "", func() -> void:
+		Opening.set_enabled(not Opening.enabled()))
+	film.pressed.connect(func() -> void: film.text = Opening.label(Opening.enabled()))
 	_menu.add_option(BugPanel.BUTTON_TEXT, "", _bug_panel.open.bind(false))
 	# Dans les deux langues : on doit pouvoir revenir en arrière sans lire celle-ci.
 	_menu.add_option("Langue / Language : " + Language.LANGUAGES[Language.current].name, "",
@@ -1565,6 +1590,8 @@ func _toggle_mute() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _opening != null: # la vidéo garde le clavier
+		return
 	if _settings_panel.visible: # la page garde le clavier
 		return
 	# Échap (ou Menu à la manette) : ouvre et ferme le menu en partie.

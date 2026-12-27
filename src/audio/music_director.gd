@@ -12,6 +12,7 @@ const Settings := preload("res://src/audio/sound_settings.gd")
 
 const SILENT := -60.0
 
+var held := false       ## muette : la vidéo d'intro a sa musique
 var mood := ""          ## situation en cours
 var theme := ""         ## type du boss dont c'est la musique, "" sinon
 var sounds: MusicSounds ## les musiciens audibles, ou null
@@ -132,6 +133,8 @@ static func _situation(kind: String) -> String:
 
 
 func _process(delta: float) -> void:
+	if held:
+		return
 	_fight = maxf(_fight - delta, 0.0)
 	_boss_left = maxf(_boss_left - delta, 0.0)
 	var facts := _facts()

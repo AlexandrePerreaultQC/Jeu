@@ -78,7 +78,7 @@ repli. Choix des morceaux et raccords restent à juger à l'oreille.
 
 ## La vidéo d'intro
 
-`assets/music/intro.ogg` est un vrai morceau d'orchestre (cuivres, chœur, cordes, tambours),
-trop lourd pour être fabriqué au démarrage : `python3 tools/music/compose_intro.py
-assets/music/intro.ogg` le refait en moins d'une minute. Mélodies, accords, tambours et force de
-chaque partie sont en haut du fichier. Les plans de `src/intro/film.gd` se coupent sur ses parties.
+`assets/music/intro.ogg`, choisie par Alexandre le 27 décembre 2026, est « A Legend Will Rise »
+(CC0, `credits.md`), montée pour que ses temps forts tombent sur le premier combat (13,33 s) et le
+titre (43,2 s) de `src/intro/film.gd`. La vidéo se joue au lancement (`src/intro/opening.gd`) ; elle
+se passe d'une touche, se coupe dans les options, et `-- --sans-intro` la saute.

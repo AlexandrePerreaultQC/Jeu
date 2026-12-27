@@ -4,6 +4,8 @@ extends "res://tests/run_tests.gd"
 
 const Film := preload("res://src/intro/film.gd")
 const Intro := preload("res://src/intro/intro.gd")
+const Opening := preload("res://src/intro/opening.gd")
+const SoundLibrary := preload("res://src/audio/sound_library.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 
 const BoatView := preload("res://src/view/boat_view.gd")
@@ -49,6 +51,9 @@ func _run() -> void:
 	await _test_skip(intro, ends)
 	intro.queue_free()
 	await process_frame
+	_test_choice()
+	await _test_opening(false)
+	await _test_opening(true)
 	for problem in _problems:
 		print("ÉCHEC intro : ", problem)
 	print("RÉSUMÉ intro_test : %d échec(s), %d erreur(s) de script" % [_problems.size(), _errors.count])
@@ -123,3 +128,38 @@ func _test_skip(intro: Intro, ends: Array) -> void:
 func _expect(ok: bool, message: String) -> void:
 	if not ok:
 		_problems.append(message)
+
+
+func _test_choice() -> void:
+	var path := "user://intro_test.json"
+	_expect(Opening.enabled(path), "coupée au tout premier lancement")
+	Opening.set_enabled(false, path)
+	_expect(not Opening.enabled(path), "le choix « non » n'est pas gardé")
+	Opening.set_enabled(true, path)
+	_expect(Opening.enabled(path), "le choix « oui » n'est pas gardé")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+## Au lancement : passée dès l'attente, ou attendue jusqu'à l'image puis passée.
+func _test_opening(wait: bool) -> void:
+	var opening := Opening.new()
+	var ends := [0]
+	opening.finished.connect(func() -> void: ends[0] += 1)
+	opening.setup(DisplaySettings.resolve("minimal"), SoundLibrary.new())
+	root.add_child(opening)
+	await process_frame
+	while wait and opening.visible:
+		await process_frame
+	if wait:
+		_expect(opening._intro != null and opening._intro._playing, "la vidéo ne démarre pas")
+		_expect(opening._intro._t < 1.0, "elle démarre à %.1f s" % opening._intro._t)
+	var event := InputEventKey.new()
+	event.keycode = KEY_ESCAPE
+	event.pressed = true
+	root.push_input(event)
+	await process_frame
+	_expect(ends[0] == 1, "au lancement, Échap la termine %d fois" % ends[0])
+	while is_instance_valid(opening):
+		await process_frame
+	await process_frame
+	_expect(root.find_children("*", "CanvasLayer", false, false).is_empty(), "la vidéo reste après coup")
