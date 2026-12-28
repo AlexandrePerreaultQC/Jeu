@@ -157,7 +157,7 @@ func _test_catalog() -> void:
 		_check(stats.temper in ["shy", "tame", "defend", "hunter", "meek", "guard", "escort"], "%s : caractère inconnu" % kind)
 		var weapon: String = stats.get("weapon", "fists")
 		_check(Rules.WEAPONS.has(weapon) and Rules.WEAPONS[weapon].speed == 0.0, "%s : arme %s" % [kind, weapon])
-		_check(Catalog.is_resident(kind) == (stats.has("look") or not Folk.of(kind).is_empty()), "%s : tenue manquante" % kind)
+		_check(Catalog.is_resident(kind) == (stats.has("look") or not Folk.of(kind).is_empty()), "%s : ni modèle ni tenue" % kind)
 		_check(Catalog.is_resident(kind) or stats.has("cart") or AnimalView.SHAPES.has(kind) or BossView.SHAPES.has(stats.get("figure", ""))
 				or CreaturesView.VIEWS.has(stats.get("view", "")),
 				"%s : pas de forme" % kind)

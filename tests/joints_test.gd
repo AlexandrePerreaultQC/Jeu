@@ -111,9 +111,10 @@ func _test_facets() -> void:
 	_check(SoftJoints.refined(arrays, "torse", "metal_plaque") == arrays, "une plaque de métal reste d'un bloc")
 	_check(SoftJoints.refined(arrays, "bras_d", "laine") == arrays, "une manche garde ses facettes")
 	var fine := SoftJoints.refined(arrays, "torse", "laine")
+	_check(arrays[Mesh.ARRAY_VERTEX].size() == 6, "la surface d'origine ne change pas")
 	var at: PackedVector3Array = fine[Mesh.ARRAY_VERTEX]
 	var index: PackedInt32Array = fine[Mesh.ARRAY_INDEX]
-	var area := 0.0
+	var area := 0.0 # négative : les facettes de ce pan tournent toutes dans le même sens
 	var longest := 0.0
 	var used := {} # arête, par ses deux bouts -> de combien de facettes elle est le bord
 	for t in range(0, index.size(), 3):
@@ -126,7 +127,7 @@ func _test_facets() -> void:
 			if minf(ends[0].y, ends[1].y) < float(SoftJoints.SKIRT.top):
 				longest = maxf(longest, (ends[0] as Vector3).distance_to(ends[1]))
 	_check(longest > 0.0 and longest <= SoftJoints.CREASE, "ce qui pend a de petites facettes (%.3f m)" % longest)
-	_check(is_equal_approx(absf(area), sheet.get_area()), "elles couvrent tout le pan, une seule fois (%.4f)" % area)
+	_check(is_equal_approx(-area, sheet.get_area()), "elles couvrent tout le pan, une seule fois et du bon côté (%.4f)" % area)
 	for ends: Array in used:
 		var middle: Vector3 = (ends[0] + ends[1]) / 2.0
 		var inside := sheet.grow(-0.0001).has_point(Vector2(middle.x, middle.y))
