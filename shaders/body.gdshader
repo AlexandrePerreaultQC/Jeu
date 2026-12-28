@@ -48,17 +48,20 @@ vec3 sway(float x, float fall, float back) {
 	vec2 after = vec2(1.0 - cos(way.y), -sin(way.y));
 	return vec3(high * slope.x + low * (slope.y - slope.x), high * before + low * (after - before));
 }
-// Déplace le tissu et redresse sa normale : on suit deux fils voisins, l'un en travers, l'autre en long.
+// Déplace le tissu et redresse sa normale, d'après trois autres points tout proches. Aucun calcul de la
+// place ne sert à la normale : le moteur dessine d'abord la seule profondeur, sans normale, et un calcul
+// partagé y tomberait à peine à côté (le tissu se couvrirait de points de la couleur du ciel).
 void hang(inout vec3 place, inout vec3 normal, float fall, float back) {
 	const float NEAR = 0.01;
-	vec3 way = sway(place.x, fall, back);
-	vec3 x = vec3(1.0, 0.0, 0.0) + (sway(place.x + NEAR, fall, back) - way) / NEAR;
-	vec3 y = vec3(0.0, 1.0, 0.0) - (sway(place.x, fall + NEAR, back) - way) / NEAR;
+	vec3 low = sway(place.x + 0.1 * NEAR, fall - NEAR, back + 0.01);
+	vec3 right = sway(place.x + NEAR, fall + 0.5 * NEAR, back + 0.01) - low;
+	vec3 left = sway(place.x - NEAR, fall + 0.4 * NEAR, back + 0.01) - low;
+	vec3 x = vec3(1.0, 0.0, 0.0) + (1.4 * right - 1.5 * left) / (2.91 * NEAR);
+	vec3 y = vec3(0.0, 1.0, 0.0) - (1.1 * right + 0.9 * left) / (2.91 * NEAR);
 	const vec3 Z = vec3(0.0, 0.0, 1.0);
 	normal = normalize(normal.x * cross(y, Z) + normal.y * cross(Z, x) + normal.z * cross(x, y));
-	float settled = smoothstep(0.0, SETTLE, fall);
-	place = WAIST + part_turn(place + way - WAIST, hang_turn, settled);
-	normal = part_turn(normal, hang_turn, settled);
+	normal = part_turn(normal, hang_turn, smoothstep(0.0, SETTLE, fall + NEAR));
+	place = WAIST + part_turn(place + sway(place.x, fall, back) - WAIST, hang_turn, smoothstep(0.0, SETTLE, fall));
 }
 // Rotation autour de l'axe des épaules, sur le plan (y, z).
 mat2 turn(float angle) {
