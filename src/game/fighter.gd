@@ -16,6 +16,8 @@ class Intent extends RefCounted:
 	var lower := false             ## geste unique : abaisser l'arc sans tirer (bots)
 	var roll := false              ## geste unique
 	var roll_dir := Vector3.ZERO
+	var jump := false              ## geste unique : grand saut
+	var jump_dir := Vector3.ZERO    ## ZERO : sur place
 	var power := false             ## geste unique : utiliser le pouvoir
 	var power_dir := Vector3.ZERO
 	# Gestes uniques : MatchSim les remet à -1 ou false après usage.
@@ -99,9 +101,9 @@ var cast_left := 0.0               ## incantation en cours
 var channel := -1.0                ## secondes de prière restantes, -1 sinon
 var channel_altar := -1
 var channel_from := Vector3.ZERO
-var leap_left := 0.0               ## bond en cours
+var leap_left := 0.0               ## grand saut en cours (Rules.JUMP)
 var leap_dir := Vector3.ZERO
-var leap_base := 0.0               ## sol du bond (bots)
+var leap_base := 0.0               ## sol sous le saut (bots)
 var guard := false                 ## garde réellement levée
 var block_age := -1.0              ## depuis l'appui ; -1 bouton relâché
 var block_rest := 1.0              ## durée du dernier relâchement
@@ -151,10 +153,10 @@ func height() -> float:
 	return tall - (Rules.CROUCH_DROP if crouched else 0.0)
 
 
-## Un geste est en cours : élan, reprise, vacillement, roulade, incantation ou bond.
+## Un geste est en cours : élan, reprise, vacillement, roulade ou incantation.
 func busy() -> bool:
 	return swing != "" or recover_left > 0.0 or stagger_left > 0.0 or roll_left > 0.0 \
-			or cast_left > 0.0 or leap_left > PowerRules.LAG
+			or cast_left > 0.0
 
 
 ## Intouchable au début de la roulade.

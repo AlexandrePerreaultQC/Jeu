@@ -39,7 +39,7 @@ func _run() -> void:
 	_test_channel()
 	_test_dash()
 	_test_sprint()
-	_test_leap()
+	_test_jump()
 	_test_fire()
 	_check(_errors.count == 0, "%d erreur(s) de script ou du moteur" % _errors.count)
 	print("RÉSUMÉ powers_test : %d vérifications, %d échec(s)" % [_checks, _failures])
@@ -208,49 +208,88 @@ func _test_sprint() -> void:
 		_check((refusals == 0) == powered, "humain à 1,3 fois la course, pouvoir %s : %d refus" % [powered, refusals])
 
 
-func _test_leap() -> void:
-	var height: float = PowerRules.POWERS.leap.height
-	_check(height + 2.0 < WALL_HEIGHT, "le bond (%.1f m) doit rester sous le rempart" % height)
+## Le grand saut de tous (ancien « bond du renard ») : sans pouvoir, mais il coûte du souffle.
+func _test_jump() -> void:
+	var height: float = Rules.JUMP.height
+	_check(height + 2.0 < WALL_HEIGHT, "le saut (%.1f m) doit rester sous le rempart" % height)
+	_check(not PowerRules.POWERS.has("leap") and PowerRules.POWERS.size() == 3, "trois pouvoirs")
 	var sim := _arena()
 	var f := sim.fighters[4]
 	f.awake = true
 	sim.fighters[0].pos = f.pos + Vector3(-20, 0, 0)
 	_put(sim, f, -30.0, LINE_Z)
 	var floor_y := f.pos.y
-	f.power = "leap"
-	_use(f)
+	_jump(f, Vector3.RIGHT)
 	var top := 0.0
+	var air := 0
 	for k in 40:
 		_step(sim, Rules.TICK)
 		top = maxf(top, f.pos.y - floor_y)
-	_check(top > height - 0.5 and top < height + 0.3, "bond : %.2f m de haut" % top)
-	_check(f.pos.x > -20.0 and absf(f.pos.y - floor_y) < 0.3, "bond : arrivée %s" % f.pos)
+		air += int(f.leap_left > 0.0)
+	_check(top > height - 0.5 and top < height + 0.3, "saut : %.2f m de haut" % top)
+	_check(f.pos.x > -20.0 and absf(f.pos.y - floor_y) < 0.3, "saut : arrivée %s" % f.pos)
+	_check(air > 20 and f.leap_left == 0.0, "saut : durée %d tics" % air)
+	# Sur place : on retombe au même endroit.
+	_put(sim, f, -30.0, LINE_Z)
+	var from := f.pos
+	_jump(f, Vector3.ZERO)
+	_step(sim, 0.7)
+	_check(f.pos.y > floor_y + height - 1.0, "saut sur place : %.2f m" % (f.pos.y - floor_y))
+	_step(sim, 1.0)
+	_check(f.pos.distance_to(from) < 0.3, "saut sur place : %s au lieu de %s" % [f.pos, from])
+	# Sans souffle : refusé.
+	f.stamina = 1.0 # un bot n'a droit à aucune avance
+	f.stamina_wait = 10.0
+	_jump(f, Vector3.RIGHT)
+	_step(sim, Rules.TICK)
+	_check(f.leap_left == 0.0, "saut sans souffle accordé")
 	# Contre le rempart : on reste dedans.
 	_put(sim, f, 48.0, 30.0)
-	f.power_cd = 0.0
 	f.stamina = 100.0
-	_use(f)
+	_jump(f, Vector3.RIGHT)
 	_step(sim, 2.0)
-	_check(f.pos.x < IslandData.CASTLE_HALF, "bond : a franchi le rempart (%.1f)" % f.pos.x)
-	# Un humain : les positions en l'air ne passent qu'avec le bond.
-	for powered: bool in [true, false]:
+	_check(f.pos.x < IslandData.CASTLE_HALF, "saut : a franchi le rempart (%.1f)" % f.pos.x)
+	# Un humain : les positions en l'air ne passent qu'avec un saut demandé, et le rempart
+	# ni la porte close ne se franchissent, même du haut de son saut.
+	for asked: bool in [true, false]:
 		sim = _arena()
 		var a := sim.fighters[0]
 		_put(sim, a, -30.0, LINE_Z)
 		var base := a.pos
-		a.power = "leap" if powered else ""
-		_use(a)
+		if asked:
+			_jump(a, Vector3.RIGHT)
 		_step(sim, Rules.TICK)
 		var refusals := 0
-		var up := PowerRules.leap_up()
-		for k in roundi(PowerRules.leap_seconds() / Rules.TICK):
+		var up := Rules.jump_up()
+		for k in roundi(Rules.jump_seconds() / Rules.TICK):
 			var t := (k + 1) * Rules.TICK
 			a.intent.has_claim = true
-			a.intent.claim = base + Vector3(PowerRules.POWERS.leap.speed * t,
-					maxf(up * t - 0.5 * PowerRules.GRAVITY * t * t, 0.0), 0)
+			a.intent.claim = base + Vector3(Rules.JUMP.speed * t,
+					maxf(up * t - 0.5 * float(Rules.JUMP.gravity) * t * t, 0.0), 0)
 			_step(sim, Rules.TICK)
 			refusals += int(1 in sim.refused)
-		_check((refusals == 0) == powered, "humain en bond, pouvoir %s : %d refus" % [powered, refusals])
+		_check((refusals == 0) == asked, "humain en l'air, saut demandé %s : %d refus" % [asked, refusals])
+	sim = _arena()
+	var h := sim.fighters[0]
+	for axis: Vector3 in [Vector3.RIGHT, Vector3.BACK]: # le rempart, puis la porte close
+		var side := Vector3(IslandData.CASTLE_HALF + 1.5, 0, 30.0) if axis == Vector3.RIGHT \
+				else Vector3(0, 0, IslandData.CASTLE_HALF + 3.0)
+		_put(sim, h, side.x, side.z)
+		h.stamina = 100.0
+		h.leap_left = 0.0
+		_jump(h, -axis)
+		_step(sim, Rules.TICK)
+		h.intent.has_claim = true
+		h.intent.claim = h.pos - axis * 6.0 + Vector3.UP * height
+		_step(sim, Rules.TICK)
+		var flat := Vector2(h.pos.x, h.pos.z)
+		_check(1 in sim.refused and maxf(absf(flat.x), absf(flat.y)) >= IslandData.CASTLE_HALF,
+				"saut : entré au château portes closes (%s)" % h.pos)
+
+
+func _jump(f: Fighter, dir: Vector3) -> void:
+	f.intent.jump = true
+	f.intent.jump_dir = dir
 
 
 func _test_fire() -> void:

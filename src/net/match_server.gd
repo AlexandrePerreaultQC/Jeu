@@ -36,6 +36,7 @@ var nav: NavGrid
 var snapshot_ticks := Rules.SNAPSHOT_TICKS ## 1 hors ligne, où rien n'est à économiser
 
 var _queues := {}  ## id -> Array[Dictionary]
+var _hops := {}  ## humain -> numéro de son dernier grand saut
 var _held := {}    ## id -> attaque maintenue selon le dernier message
 var _clicked := {} ## id -> attaque vue depuis le dernier tic (un clic bref compte)
 var _sent := {}    ## id -> traces déjà envoyées (Tracks.new_sent)
@@ -75,6 +76,7 @@ func start(data: IslandData, match_seed: int, humans: int,
 	creatures.setup(sim, nav)
 	_queues.clear()
 	_held.clear()
+	_hops.clear()
 	_clicked.clear()
 	_spectate.clear()
 	looks.clear()
@@ -290,6 +292,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw, "charge": o.charge,
 					"crouch": o.crouched, "crown": sim.crown.has(o.id),
 					"power": o.power, "sprint": o.sprint_left > 0.0, "cast": o.cast_left > 0.0,
+					"leap": o.leap_left > (float(Rules.JUMP.lag) if o.human else 0.0),
 					"channel": o.channel >= 0.0,
 					"stowed": o.weapons[1 - o.active_slot],
 					"mount": o.mount.kind if o.mount != null else ""})
@@ -456,6 +459,15 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 		f.intent.trail.append([f.intent.claim, previous_aim])
 	f.intent.has_claim = true
 	f.intent.claim = msg.pos
+	# Le saut voyage avec les positions (un compteur, répété) : envoyé à part, il arriverait
+	# après elles quand la ligne perd un paquet, et le serveur les refuserait.
+	var hops: Variant = msg.get("hop", 0)
+	var way: Variant = msg.get("way", -1) # degrés, -1 : sur place
+	if typeof(hops) == TYPE_INT and typeof(way) == TYPE_INT and hops > int(_hops.get(f.id, 0)):
+		_hops[f.id] = hops
+		f.intent.jump = true
+		f.intent.jump_dir = Vector3.ZERO if way < 0 \
+				else Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(way % 360))
 
 
 func take_messages(fighter_id: int) -> Array[Dictionary]:

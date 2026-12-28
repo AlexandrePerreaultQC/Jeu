@@ -11,8 +11,10 @@ const FIRE_NEAR := 7.0
 const FIRE_FAR := 28.0
 const FIRE_KEEP := 20.0         ## endurance gardée après l'incantation
 const FIRE_ERROR := 0.06        ## erreur de visée (radians) du bot le moins habile
-const ESCAPE_GAP := 10.0        ## en fuite, ennemi plus près : bond pour s'en défaire
-const CHASE_GAP := Vector2(9.0, 16.0) ## bond pour fondre sur l'ennemi
+const ESCAPE_GAP := 10.0        ## en fuite, ennemi plus près : grand saut pour s'en défaire
+const CHASE_GAP := Vector2(9.0, 16.0) ## grand saut pour fondre sur l'ennemi
+const JUMP_CHANCE := 0.006      ## par tic, quand l'occasion est là
+const JUMP_KEEP := 40.0         ## endurance gardée après le saut
 const SPRINT_GAP := 18.0
 
 var _altar := -1                ## autel visé
@@ -42,7 +44,7 @@ func seek(sim: RefCounted, brain: RefCounted, nav: RefCounted, pos: Vector2, saf
 	return brain.walk_to(nav, pos, Vector2(at.x, at.z), false)
 
 
-## À chaque tic, après la conduite : prier sans bouger, ou lancer son pouvoir.
+## À chaque tic, après la conduite : prier sans bouger, sauter, ou lancer son pouvoir.
 func steer(sim: RefCounted, brain: RefCounted, enemy: RefCounted, fleeing: bool,
 		skill: float) -> void:
 	var f: RefCounted = brain.f
@@ -51,10 +53,13 @@ func steer(sim: RefCounted, brain: RefCounted, enemy: RefCounted, fleeing: bool,
 		intent.move_dir = Vector3.ZERO
 		intent.run = false
 		return
-	if f.power == "" or enemy == null or not enemy.alive:
+	if enemy == null or not enemy.alive:
 		return
 	var to: Vector3 = enemy.pos - f.pos
 	var gap := Vector2(to.x, to.z).length()
+	_jump(sim, f, gap, Vector3(to.x, 0.0, to.z).normalized(), fleeing)
+	if f.power == "":
+		return
 	if f.cast_left > 0.0: # il suit sa cible jusqu'au lancer
 		var chest: Vector3 = enemy.pos + Vector3.UP * 1.0 - (f.pos + Vector3.UP * Rules.SHOT_HEIGHT)
 		intent.aim = chest.normalized().rotated(Vector3.UP,
@@ -70,14 +75,20 @@ func steer(sim: RefCounted, brain: RefCounted, enemy: RefCounted, fleeing: bool,
 					and sim.rng.randf() < CHANCE \
 					and sim.ground.line_clear(f.pos + Vector3.UP * 1.4, enemy.pos + Vector3.UP):
 				_use(intent, dir)
-		"leap":
-			if fleeing and gap < ESCAPE_GAP and sim.rng.randf() < CHANCE:
-				_use(intent, -dir)
-			elif not fleeing and gap > CHASE_GAP.x and gap < CHASE_GAP.y and sim.rng.randf() < CHANCE:
-				_use(intent, dir)
 		"sprint":
 			if (fleeing or gap > SPRINT_GAP) and intent.run:
 				_use(intent, dir)
+
+
+## Le grand saut de tous : pour s'enfuir ou pour fondre sur l'ennemi.
+static func _jump(sim: RefCounted, f: RefCounted, gap: float, toward: Vector3,
+		fleeing: bool) -> void:
+	if f.mount != null or f.busy() or f.leap_left > 0.0 or f.stamina < Rules.JUMP.cost + JUMP_KEEP:
+		return
+	var wanted := gap < ESCAPE_GAP if fleeing else gap > CHASE_GAP.x and gap < CHASE_GAP.y
+	if wanted and sim.rng.randf() < JUMP_CHANCE:
+		f.intent.jump = true
+		f.intent.jump_dir = -toward if fleeing else toward
 
 
 static func _use(intent: RefCounted, dir: Vector3) -> void:

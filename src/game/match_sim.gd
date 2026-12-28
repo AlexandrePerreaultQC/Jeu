@@ -51,6 +51,8 @@ const CLAIM_TURN := 3.0       ## mètres pardonnés à une vraie volte-face pend
 const CLAIM_TURN_REGEN := 0.25 ## mètres de ce pardon rendus par seconde
 const CLAIM_STANDING := 0.5  ## écart au sol en deçà duquel un humain est posé
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
+const WADE_LOOK := 1.5       ## alentours regardés pour l'eau d'un humain (m)
+const PERCH_MARGIN := 2.5    ## un toit déborde d'autant de son bâtiment (m)
 const AIR_HEIGHT := 1.5      ## au-dessus du sol : en l'air, pas de roulade
 const HEAD_ON := 0.05        ## produit de deux directions au-delà duquel des bots se font face
 const MATE_GAP := 1.6         ## écart entre coéquipiers au départ
@@ -97,13 +99,15 @@ var events: Array[Dictionary] = []
 var spectated := {} ## numéro -> true : suivis par un joueur mort (spectate.gd)
 var refused: Array[int] = [] ## humains dont la position proposée a été refusée à ce tic
 ## Compteurs de la partie, pour les tests et le lot.
-var counts := {"melee": 0, "guards": 0, "parries": 0, "breaks": 0, "rolls": 0, "swaps": 0}
+var counts := {"melee": 0, "guards": 0, "parries": 0, "breaks": 0, "rolls": 0, "swaps": 0, "jumps": 0}
 
 var _next_loot := 1
 var _next_arrow := 1
 var _arrows: Array[Dictionary] = []
 var _loot_cells := {}        ## Vector2i -> Array des numéros d'objets
 var _budget := {}            ## id humain -> mètres qu'il peut encore parcourir
+var _jumped := {}  ## humain -> a sauté et n'a pas retouché le sol connu
+var _structures := PackedByteArray() ## cases couvertes par un bâtiment ou un décor (à la demande)
 var _footing := {}           ## id humain -> hauteur du dernier appui
 var _grace := {}             ## id humain -> mètres rendus après un gel du serveur
 var _grace_until := 0        ## dernier tic où ils servent
@@ -147,6 +151,8 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_budget.clear()
 	_turn.clear()
 	_footing.clear()
+	_jumped.clear()
+	_structures.clear()
 	_grace.clear()
 	_tired_at.clear()
 	tracks.setup()
@@ -484,6 +490,9 @@ func _act(f: Fighter, dt: float) -> void:
 		elif not f.busy():
 			_swap(f)
 			i.slot = -1
+	if i.jump:
+		i.jump = false
+		_start_jump(f)
 	powers.act(self, f)
 	if i.roll:
 		i.roll = false
@@ -591,6 +600,8 @@ func _count_down(f: Fighter, dt: float) -> void:
 	if f.roll_left != 0.0:
 		f.roll_left = _less(f.roll_left, dt)
 	powers.count_down(f, dt)
+	if f.leap_left != 0.0:
+		f.leap_left = _less(f.leap_left, dt)
 	if f.roll_wait != 0.0:
 		f.roll_wait = _less(f.roll_wait, dt)
 	if f.stamina_wait != 0.0:
@@ -686,6 +697,54 @@ func _tired(f: Fighter) -> void:
 	events.append({"t": "tired", "id": f.id})
 
 
+## Saut demandé. Un humain l'a déjà fait chez lui (sa position arrive peut-être déjà en
+## l'air) ; un bot part d'ici, et le serveur le porte. Refusé en selle, à la nage, sans souffle.
+func _start_jump(f: Fighter) -> void:
+	# Un humain peut se poser tôt (sur un toit) et ressauter : seul un court délai lui est imposé.
+	var again := Rules.jump_seconds() + float(Rules.JUMP.lag) - float(Rules.JUMP.again) \
+			if f.human else float(Rules.JUMP.lag)
+	if f.kind != "" or f.mount != null or f.leap_left > again \
+			or (_swims(f) if f.human else not _has_footing(f)):
+		return
+	# L'endurance que lit un humain retarde d'un aller-retour : une petite avance lui est faite
+	# plutôt que de refuser un saut qu'il a déjà fait chez lui.
+	var cost: float = Rules.JUMP.cost
+	if f.human and f.stamina >= cost - float(Rules.JUMP.slack):
+		cost = minf(cost, f.stamina)
+	if not _spend(f, cost):
+		return
+	var wanted: Vector3 = f.intent.jump_dir
+	f.leap_dir = Vector3(wanted.x, 0.0, wanted.z).normalized()
+	# Les positions d'un humain arrivent avec du retard : son saut reste accordé un peu après.
+	f.leap_left = Rules.jump_seconds() + (float(Rules.JUMP.lag) if f.human else 0.0)
+	f.leap_base = f.pos.y
+	f.crouched = false
+	f.channel = -1.0
+	counts.jumps += 1
+	if f.human:
+		# Sauter d'un toit : l'appui est là où l'on se tient.
+		if _jumped.has(f.id) and f.pos.y <= ground.ground_y(f.pos.x, f.pos.z) + 15.0:
+			_footing[f.id] = maxf(_footing.get(f.id, f.pos.y), f.pos.y)
+		_jumped[f.id] = true
+
+
+## Au-dessus d'un bâtiment ou d'un décor plein (débords compris) ?
+func _on_structure(at: Vector3) -> bool:
+	if _structures.is_empty():
+		_structures.resize(IslandData.N * IslandData.N)
+		for b: Dictionary in data.buildings:
+			var reach: float = Vector2(b.size.x, b.size.z).length() * 0.5 + PERCH_MARGIN
+			var centre := Vector2(b.pos.x, b.pos.z)
+			var span := int(ceil(reach / IslandData.CELL))
+			var middle := data.index_at(centre.x, centre.y)
+			for dz in range(-span, span + 1):
+				for dx in range(-span, span + 1):
+					var i := clampi(middle + dz * IslandData.N + dx, 0, _structures.size() - 1)
+					if data.cell_pos(i).distance_to(centre) <= reach:
+						_structures[i] = 1
+	return _structures[data.index_at(at.x, at.z)] == 1
+
+
 ## Roulade demandée et possible : refusée dans la mer profonde ou en l'air.
 func _start_roll(f: Fighter) -> void:
 	if not _has_footing(f):
@@ -742,18 +801,19 @@ func _move(f: Fighter, dt: float) -> void:
 				rate *= float(PowerRules.POWERS.sprint.pace)
 			if f.cast_left > PowerRules.LAG:
 				rate = minf(rate, PowerRules.POWERS.fire.move)
-			if f.leap_left > 0.0:
-				rate = maxf(rate, PowerRules.POWERS.leap.speed)
 		if f.mount != null: # le souffle et les blessures du cavalier ne freinent pas le cheval
 			rate = Riding.stats(f.mount.kind).run
 		elif f.charge >= float(Rules.CHARGE.lag) and f.roll_left <= 0.0:
 			# Le client n'apprend sa charge qu'après un aller-retour : d'où le délai.
 			rate = minf(rate, Rules.CHARGE.speed)
+		if f.leap_left > 0.0 and f.roll_left <= 0.0: # l'élan du saut passe avant tout frein de geste
+			rate = maxf(rate, Rules.JUMP.speed)
 		_pay_run(f, sprint, hp, dt)
 		if sprint:
 			_ran_until[f.id] = tick + roundi(CLAIM_BANK / Rules.TICK)
 		if time < f.chill_until and f.mount == null and f.roll_left <= 0.0: # la roulade garde son élan
 			rate *= Rules.CHILL_PACE
+		rate *= _claim_wade(f)
 		rate = (rate + dragon.run_bonus(self, f)) * CLAIM_SLACK
 		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,
 				CLAIM_MARGIN + rate * CLAIM_BANK)
@@ -762,13 +822,13 @@ func _move(f: Fighter, dt: float) -> void:
 		var rolling := f.roll_left > 0.0
 		if rolling:
 			dir = f.roll_dir
-		var leaping := f.leap_left > 0.0
+		var leaping := f.leap_left > 0.0 and f.leap_dir != Vector3.ZERO # sans élan : sur place
 		if leaping:
 			dir = f.leap_dir
 		if dir != Vector3.ZERO:
 			var speed := Powers.roll_speed(f)
 			if leaping:
-				speed = PowerRules.POWERS.leap.speed
+				speed = Rules.JUMP.speed
 			elif f.mount != null:
 				speed = Riding.speed(Riding.stats(f.mount.kind), i.run, f.stagger_left > 0.0)
 			elif not rolling:
@@ -784,8 +844,9 @@ func _move(f: Fighter, dt: float) -> void:
 					speed = minf(speed, Rules.CHARGE.speed)
 				if time < f.chill_until:
 					speed *= Rules.CHILL_PACE
+			speed *= _wade(f)
 			var step := dir * speed * (minf(dt, f.roll_left) if rolling else dt)
-			if leaping: # jugé au sol : le bond ne franchit ni mur ni porte
+			if f.leap_left > 0.0: # jugé au sol : le saut ne franchit ni mur ni porte
 				f.pos.y = f.leap_base
 			# Un combattant déjà dans une case bloquée doit pouvoir en sortir (vérifié
 			# seulement quand le pas est refusé : c'est rare).
@@ -808,12 +869,14 @@ func _move(f: Fighter, dt: float) -> void:
 			to.y = ground.walk_y(f.pos, to)
 			if not _barred(f, to):
 				f.pos = to
-			if leaping:
-				f.leap_base = f.pos.y
-				var t := PowerRules.leap_seconds() - f.leap_left + dt
-				f.pos.y += maxf(PowerRules.leap_up() * t - 0.5 * PowerRules.GRAVITY * t * t, 0.0)
-				if f.leap_left - dt < 0.001:
-					f.pos.y = f.leap_base
+		if f.leap_left > 0.0:
+			if dir == Vector3.ZERO:
+				f.pos.y = f.leap_base
+			f.leap_base = f.pos.y
+			var t := Rules.jump_seconds() - f.leap_left + dt
+			f.pos.y += maxf(Rules.jump_up() * t - 0.5 * float(Rules.JUMP.gravity) * t * t, 0.0)
+			if f.leap_left - dt < 0.001:
+				f.pos.y = f.leap_base
 		dragon.carry(self, f, dt)
 	var moved := Vector2(f.pos.x - before.x, f.pos.z - before.z)
 	f.speed = moved.length() / dt
@@ -871,6 +934,25 @@ func _barred(f: Fighter, to: Vector3) -> bool:
 
 func _swims(f: Fighter) -> bool:
 	return data.height_at(f.pos.x, f.pos.z) < SWIM_Y and f.pos.y <= SWIM_Y + 0.15
+
+
+## Facteur de vitesse de qui patauge (joueurs, bots, bêtes et montures).
+func _wade(f: Fighter) -> float:
+	return 1.0 if _swims(f) else Rules.wade_pace(data.water_depth(f.pos))
+
+
+## Celui d'un humain, dont la position ici retarde : le moins profond des alentours, pour ne
+## pas le refuser quand il sort de l'eau.
+func _claim_wade(f: Fighter) -> float:
+	var best := _wade(f)
+	for off: Vector3 in [Vector3(WADE_LOOK, 0, 0), Vector3(-WADE_LOOK, 0, 0),
+			Vector3(0, 0, WADE_LOOK), Vector3(0, 0, -WADE_LOOK)]:
+		if best >= 1.0:
+			break
+		var p := f.pos + off
+		p.y = maxf(f.pos.y, data.height_at(p.x, p.z))
+		best = maxf(best, Rules.wade_pace(data.water_depth(p)))
+	return best
 
 
 ## Écarte les vivants qui se chevauchent. Le serveur ne déplace jamais un humain
@@ -1011,7 +1093,7 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	if drop > dist * CLAIM_SLIDE:
 		carried = minf(minf(dist, drop), _slide.get(f.id, CLAIM_SLIDE_BANK))
 		dist -= carried
-	elif f.roll_left <= 0.0 and f.mount == null and dist > 0.02:
+	elif f.roll_left <= 0.0 and f.mount == null and f.leap_left <= 0.0 and dist > 0.02: # en saut, l'élan ne se ménage pas
 		var last := Rules.pace_factor(claim - f.pos, f.intent.aim)
 		var own := last if aim == Vector3.ZERO else Rules.pace_factor(claim - f.pos, aim)
 		if tick <= _grace_until: # après un gel du serveur, la rafale couvre des secondes
@@ -1026,8 +1108,11 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	if ok:
 		var floor_y := maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y)
 		ok = claim.y >= floor_y - 2.0 - dragon.floor_slack(self, claim) and claim.y <= floor_y + 15.0
-		# Un bond accordé monte plus haut qu'un saut, jamais plus que sa hauteur.
-		var lift: float = PowerRules.POWERS.leap.height if f.leap_left > 0.0 else 0.0
+		# Un grand saut accordé monte plus haut que la marge, jamais plus que sa hauteur.
+		# Après un saut, on peut tenir et marcher sur un toit, un rocher ou des caisses que
+		# seul le client connaît au détail : la même hauteur reste permise au-dessus d'eux.
+		var lift: float = Rules.JUMP.height \
+				if f.leap_left > 0.0 or (_jumped.has(f.id) and _on_structure(claim)) else 0.0
 		# On ne s'élève pas dans les airs : on monte une pente ou un escalier en avançant.
 		var under := maxf(ground.ground_y(claim.x, claim.z, f.pos.y), SWIM_Y)
 		# Loin au-dessus du sol : un saut depuis le dernier appui, ou une chute (on ne
@@ -1049,6 +1134,8 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		if claim.y - maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
 				or ground.homes.on_solid(claim, CLAIM_STANDING):
 			_footing[f.id] = claim.y
+			if f.leap_left <= 0.0:
+				_jumped.erase(f.id)
 		f.pos = claim
 		_turn[f.id] = _turn.get(f.id, CLAIM_TURN) - forgiven
 		_slide[f.id] = _slide.get(f.id, CLAIM_SLIDE_BANK) - carried
