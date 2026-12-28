@@ -257,8 +257,9 @@ def gantelet(p, side, field, marks, mat='metal_gant', rim_mat=None, gros=1.0, sp
 # --- Jambes ----------------------------------------------------------------------------------
 
 def soleret(bag, mat, foot, n=6, rim_mat=None, long=1.0):
-    """Lames sur le dessus du pied, de la cheville aux orteils (repère du genou)."""
-    axis = [(0.0, -0.385, 0.006), (0.002, -0.388, -0.080 * long), (0.003, -0.392, -0.150 * long), (0.002, -0.394, -0.196 * long)]
+    """Lames sur le dessus du pied, du cou-de-pied aux orteils (repère du genou). La première part devant
+    la jambe : plus haut, elle suivrait le pied à travers la grève à chaque pas."""
+    axis = [(0.0, -0.388, -0.058 * long), (0.002, -0.389, -0.102 * long), (0.003, -0.392, -0.150 * long), (0.002, -0.394, -0.196 * long)]
     ecrevisse(bag, mat, foot, axis, 1.32, 0.05, n, 0.0035, 0.34, 9, 0.003, 0.0020, rim_mat, step=0.0005, keel=0.0015)
     P = [rayon(foot, (0.003, -0.392, -0.180 * long), (math.sin(a), 0.10, -math.cos(a)), 0.004) for a in np.linspace(-1.2, 1.2, 9)]
     top = [rayon(foot, (0.003, -0.392, -0.180 * long), (math.sin(a) * 0.8, 0.9, -math.cos(a)), 0.004) for a in np.linspace(-1.2, 1.2, 9)]

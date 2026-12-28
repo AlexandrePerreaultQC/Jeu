@@ -21,7 +21,7 @@ CHOSEN = {  # choix d'Alexandre : numéro -> (modèle, son corps dans le dossier
     '12.1': ('garde_routier', '12-1/corps', {}),
     '13.1': ('seigneur_noir', '13-1/corps', {}),
     '14.1': ('bandit_embusque', '14-1/corps', {}),
-    '14.3': ('bandit_gibet', '14-3/corps', {}),
+    '14.3': ('bandit_gibet', '14-3/corps', {'bras_nus': True}),
     '15.1': ('chef_ronce', '15-1/corps', {}),
     '15.2': ('chef_suaire', '15-2/corps', {}),
     '16.1': ('naufrageur_feux', '16-1/corps', {}),

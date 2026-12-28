@@ -569,6 +569,7 @@ def deux():
         return (0.0064 * os_ - 0.0022 * pit) * front(q)
     shell, jf, inside = R.plastron(gown, 0.0026, 0.004, 0.009, 0.962, 0.100, 0.110, 0.016, keel=0.0, rim=0.0, relief=ribs, name='cuirasse', mat='metal_cage', tris=3000, bombe=0.006)
     p.put('torse', shell)
+    p.cache('soutane_haut', lambda q: inside(q) > 0.018)      # sous l'acier, l'étoffe ne suit pas les bras
     top = H.union(gown, jf)
     bag, fine = L.Kitbag(), L.Kitbag()
     R.ourler(bag, 'metal_plomb', jf, inside, None, r=0.0058)

@@ -899,14 +899,15 @@ def trois():
     L.tube(low, 'lueur_fer', [t1 + way * 0.026 - u * 0.034, t1 + way * 0.092, t1 + way * 0.026 + u * 0.034], [0.0092, 0.0098, 0.0092], 5, n=9)
     L.tube(low, 'lueur_fer', [t1 + way * 0.028 - u * 0.036, t1 + way * 0.028 + u * 0.036], [0.0075, 0.0075], 5, n=3)
     p.bag('bassin', low, 48)
-    # Bras nus, brassards rouges, fers aux poignets et leurs maillons rompus
+    # Bras nus, brassards rouges (noués sous l'aisselle, d'un seul tenant : ils montent avec le bras), fers
+    # aux poignets et leurs maillons rompus
     b = L.Kitbag()
-    H.fut(b, 'drap_rouge', arm, (-0.112, -0.128, -0.146, -0.162), 18, 0.0055, (0, 0), 0.006, rim=0.0)
-    q = np.asarray(H._around(arm, -0.137, 1.35, (0, 0), 0.014), float)
-    K.ball(b, 'drap_rouge', q, 0.0135, rows=4, sides=7)
+    H.fut(b, 'boucle_brassard', arm, (-0.138, -0.154, -0.172, -0.188), 18, 0.0055, (0, 0), 0.006, rim=0.0)
+    q = np.asarray(H._around(arm, -0.163, 1.35, (0, 0), 0.014), float)
+    K.ball(b, 'boucle_brassard', q, 0.0135, rows=4, sides=7)
     for k, (dz, long) in enumerate(((-0.014, 0.085), (0.012, 0.110))):
         P = np.array([[q + np.array([0.006 + 0.010 * t, -long * t, dz * (1 + 1.6 * t) + v * 0.012 * (0.6 + 0.6 * t)]) for v in (-1, 0, 1)] for t in (0.0, 0.35, 0.7, 1.0)])
-        H.coque(b, 'drap_rouge', P, 0.0045, np.tile([1.0, 0, 0], (4, 3, 1)))
+        H.coque(b, 'boucle_brassard', P, 0.0045, np.tile([1.0, 0, 0], (4, 3, 1)))
     p.bag('bras_d', b, 48)
     fore = B.avant_bras_nu(p, gros=1.12, tris=620, mat='chair_avant')
     b = L.Kitbag()
@@ -954,13 +955,19 @@ def trois():
         on = np.maximum(on, E.trait(q, [(-0.034, -0.080, 0), (0.026, -0.054, 0)], 0.0044, 0.0014))
         return L.mix(c, (38, 46, 62), on * (t.P[:, 0] > 0.02) * 0.75)
 
+    def clair(paint, least=0.62):   # l'ombre cuite sous le bras baissé ferait une tache noire quand il le lève
+        def lit(t):
+            c, h = paint(t)
+            return c * np.maximum(least / (1 - 0.72 * (1 - np.clip(t.O, 0, 1) ** 1.2)), 1)[:, None], h
+        return lit
+
     def bandes(t, c):   # rayures de bagnard délavées
         y = t.P[:, 1] + 0.004 * L.pmap(lambda p_: L.fbm(p_, 14, 2, 4), t.P)
         return L.mix(c, (52, 50, 54), L.step(0.20, 0.27, np.abs(((y / 0.058) % 1) - 0.5)) * 0.72)
     skin = dict(dirt=0.7, dirt_color=(56, 42, 32))
     sac = toile_de_sac((84, 67, 53), (154, 131, 106), 5, mud=(0.78, 0.60), extra=graffiti)
-    p.paint(chair_torse=V.main_nue('halee', 4, hairy=0.5, **skin), chair_bras=V.main_nue('halee', 5, hairy=0.2, tattoo=tatouage, **skin), chair_avant=V.main_nue('halee', 6, hairy=0.6, **skin), chair_main=V.main_nue('halee', 7, **skin),
-            toile_sac=sac, drap_rouge=ROUGE, corde=lambda t: M.cord(t, (76, 60, 40), (150, 126, 88), 0.0105), corde_gibet=lambda t: M.cord(t, (100, 74, 50), (184, 148, 106), 0.0118),
+    p.paint(chair_torse=V.main_nue('halee', 4, hairy=0.5, **skin), chair_bras=clair(V.main_nue('halee', 5, hairy=0.2, tattoo=tatouage, **skin)), chair_avant=V.main_nue('halee', 6, hairy=0.6, **skin), chair_main=V.main_nue('halee', 7, **skin),
+            toile_sac=sac, drap_rouge=ROUGE, boucle_brassard=ROUGE, corde=lambda t: M.cord(t, (76, 60, 40), (150, 126, 88), 0.0105), corde_gibet=lambda t: M.cord(t, (100, 74, 50), (184, 148, 106), 0.0118),
             toile_rayee=lambda t: E.drap(t, (92, 84, 70), (156, 146, 124), 6, dirt=0.55, stripes=bandes, mud=(-0.26, -0.44), dirt_color=(60, 47, 36)), bande_pied=bandelettes((62, 50, 36), (134, 116, 88), 0.030, 5, mud=(-0.24, -0.42)), cuir_semelle=E.cuir((26, 20, 17), (58, 42, 32)),
             metal_fers=acier(0.60, 0.70, 7), metal_boulet=acier(0.45, 0.75, 4, dark=(18, 18, 20), light=(72, 72, 78)), metal_tige=acier(0.30, 0.7, 9), bois_carcan=lambda t: M.timber(t, (66, 51, 39), (118, 96, 74), 5, axis=0, rings=46.0, crack=0.7),
             lueur_fer=lambda t: (L.mix((186, 40, 6), (244, 116, 30), L.step(-0.2, 0.9, np.abs(t.N[:, 2]))), np.zeros(len(t), F)), lueur_tige=lambda t: (np.zeros((len(t), 3), F) + F([150, 30, 8]), np.zeros(len(t), F)))

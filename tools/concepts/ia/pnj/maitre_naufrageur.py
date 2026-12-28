@@ -575,6 +575,7 @@ def deux():
         return h * keep
     shell, jf, inside = R.plastron(suit, 0.0028, 0.006, 0.009, 0.975, 0.122, 0.102, 0.0, keel=0.0, rim=0.0042, relief=lames_, name='cuirasse', mat='metal_carapace', tris=3000, bombe=0.030)
     p.put('torse', shell)
+    p.cache('combinaison_haut', lambda q: inside(q) > 0.018)      # sous l'acier, l'étoffe ne suit pas les bras
     top = H.union(suit, jf)
     bag, web = L.Kitbag(), L.Kitbag()
     # Collet, puis le hublot du ventre
