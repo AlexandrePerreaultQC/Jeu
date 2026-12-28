@@ -64,6 +64,8 @@ func setup(sim: RefCounted) -> void:
 		places[place.building] = place.kind
 	var up_rng := RandomNumberGenerator.new() # à part : les autres tirages ne bougent pas
 	up_rng.seed = sim.seed_for("coffres-etage")
+	var farm_rng := RandomNumberGenerator.new() # de même pour les lieux « own_draw »
+	farm_rng.seed = sim.seed_for("coffres-a-part")
 	for chest in list:
 		var home: Dictionary = sim.ground.homes.list[chest.home]
 		if not _by_home.has(chest.home):
@@ -78,7 +80,7 @@ func setup(sim: RefCounted) -> void:
 			if loot.has("chest_sector"):
 				chest.items = _sector_items(sim, Vector2(home.xf.origin.x, home.xf.origin.z), loot)
 			else:
-				chest.items = _place_items(sim.rng, loot)
+				chest.items = _place_items(farm_rng if loot.get("own_draw", false) else sim.rng, loot)
 
 
 ## Un coffre posé sur la plage, à côté d'un départ, à l'intérieur des terres.

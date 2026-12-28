@@ -24,6 +24,7 @@ const CRATES := {
 	"box": 0.65,           ## hauteur d'une caisse au plus (dessin)
 	"clear": 0.8,          ## écart gardé avec les autres bâtiments
 	"road": 2.0,           ## écart aux routes
+	"rampart": 6.0,        ## dans une ville close, écart au rempart : plus près, les bots s'y coincent
 	"river": 3.0,          ## écart aux rivières
 	"trees": 1.5,          ## arbres retirés autour
 	"chimney": 0.8,        ## écart, en x, entre la cheminée et la montée sur le toit
@@ -175,6 +176,8 @@ static func _fits(d: IslandData, b: Dictionary, way: int) -> bool:
 			return false
 	var rect := ground(b, way)
 	var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+	var village: Dictionary = d.villages[b.village]
+	var reach: float = village.radius - float(CRATES.rampart) if village.tier == 3 else INF
 	var near := d.buildings.filter(func(o: Dictionary) -> bool:
 			return o != b and o.kind != "field" and Vector2(o.pos.x - b.pos.x, o.pos.z - b.pos.z).length() < 30.0)
 	var nx := ceili(rect.size.x / 0.5)
@@ -184,7 +187,8 @@ static func _fits(d: IslandData, b: Dictionary, way: int) -> bool:
 			var p := xf * Vector3(rect.position.x + rect.size.x * i / nx, 0,
 					rect.position.y + rect.size.y * j / nz)
 			var cell := d.index_at(p.x, p.z)
-			if d.road_dist[cell] < CRATES.road or d.river_dist[cell] < CRATES.river \
+			if Vector2(p.x, p.z).distance_to(village.pos) > reach \
+					or d.road_dist[cell] < CRATES.road or d.river_dist[cell] < CRATES.river \
 					or absf(d.height_at(p.x, p.z) - b.pos.y) > 0.15:
 				return false
 			for o: Dictionary in near:

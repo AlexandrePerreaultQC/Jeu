@@ -85,5 +85,7 @@
 "leap": 0.17,
 "fire_cast": 0.2,
 "fire_throw": 0.22,
-"fire_boom": 0.24
+"fire_boom": 0.24,
+"golem_roar": 0.3,
+"boss_pant": 0.15
 }
