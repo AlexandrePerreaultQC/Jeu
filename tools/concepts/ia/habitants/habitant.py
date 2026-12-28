@@ -499,9 +499,11 @@ class Habitant:
             tab[:, j] = np.convolve(np.pad(tab[:, j], 2, 'edge'), k, 'valid')
         return ys, ang, tab
 
-    def wear(self, top, hem, belt=(0.955, 0.020), over=None, flare=0.12, stride=20.0, m=124, step=0.0095, frames=40, lift=0.008, extra=(), arms=E.ARMPIT_Y, **more):
+    def wear(self, top, hem, belt=(0.955, 0.020), over=None, flare=0.12, stride=20.0, m=124, step=0.0095, frames=40, lift=0.008, extra=(), arms=True, **more):
         """Simule un vêtement autour du buste. over : volume déjà porté (envelope), par-dessus lequel
-        il va ; flare : ampleur gagnée de la taille à l'ourlet (m), ou une fonction de la hauteur."""
+        il va ; flare : ampleur gagnée de la taille à l'ourlet (m), ou une fonction de la hauteur ;
+        arms : il a des emmanchures (non pour une cape, une jupe)."""
+        arms = (self.seam_x(), A.deltoid(self.b)[0][1]) if arms else None
         y0 = belt[0] if belt else 1.05
         if not callable(flare):
             wide = flare
@@ -516,19 +518,24 @@ class Habitant:
         self.worn.append(cloth)
         return cloth
 
-    def garment(self, cloth, mat, tris=(2600, 2600), waist=0.945, name='tunique', hem=0.016, collar=0.012, hem_mat=None, collar_mat=None, inside=0.05, plug=True, lined=True, show=None, deep=1.415, holes=0.070):
+    def seam_x(self):
+        """Où se coud une manche : juste avant le moignon de l'épaule."""
+        c, r = A.deltoid(self.b)
+        return float(c[0] - 0.42 * r[0])
+
+    def garment(self, cloth, mat, tris=(2600, 2600), waist=0.945, name='tunique', hem=0.016, collar=0.012, hem_mat=None, collar_mat=None, inside=0.05, plug=True, lined=True, show=None, deep=1.415, holes=True):
         """Range une tunique sur buste et bassin, de part et d'autre de la taille (waist : la hauteur de
         la ceinture, qui cache la coupe), avec son col et son ourlet. lined : la jupe a un envers, on ne voit pas au travers quand il marche. show :
         vêtement de dessous, dont on ne garde que le col, jusqu'à la hauteur deep, et la jupe sous
-        cette hauteur (0 : le col). holes : rayon des emmanchures, où arm_cloth coud les manches (None :
-        ni emmanchure ni manche)."""
+        cette hauteur (0 : le col). holes : emmanchures, où arm_cloth coud les manches (un nombre : leur
+        distance au milieu du corps ; faux : ni emmanchure ni manche)."""
         fine = None
         if holes and cloth.P[0, :, 1].mean() > 1.40:
-            hole = Co.armhole(cloth, holes * self.b['limb'] * (0.94 if self.b['sex'] == 'f' else 1.0))
+            hole = Co.armhole(cloth, self.seam_x() if holes is True else holes)
             self.sewn = Co.conform(cloth, hole)
             cloth.hole = hole
             cloth = self.sewn
-            fine = lambda v: np.where(hole.near(v) < 0.022, 0.30, 1.0)
+            fine = lambda v: np.where(hole.near(v) < 0.016, 0.10, np.where(hole.near(v) < 0.030, 0.4, 1.0))
         w = cloth.row(waist)
         n = len(cloth.P)
         self.clothes.append(name)
@@ -553,6 +560,7 @@ class Habitant:
             for ob in self.pieces[up]:
                 if ob.name.startswith(name) and not ob.name.endswith('_jupe'):
                     maille.clip(ob, cloth.hole.kept)
+                    Co.turned_in(ob, cloth.hole)
         if collar:
             self.pieces[up] += cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018)
         if plug:
@@ -620,7 +628,7 @@ class Habitant:
         avec garment) ; radii : du haut du bras au bas (to, repère de l'épaule)."""
         k = self.b['limb']
         hole = (on or self.sewn).hole
-        return Co.sleeve(hole, self.b, [r * k for r in radii], to, ease, stretch, fabric, slide=slide, seed=seed, extra=(E.collider(A.arm(self.b, 0.004), 2600), *extra), **more)
+        return Co.sleeve(hole, self.b, [r * k for r in radii], to, ease, stretch, fabric, slide=slide, seed=seed, extra=(E.collider(A.arm(self.b, 0.004, 0.84), 2600), *extra), **more)
 
     def leg_cloth(self, radii=(0.092, 0.088, 0.080, 0.072, 0.064), fabric='laine', to=-0.70, ease=0.14, stretch=1.14, slide=0.7, seed=1, extra=(), m=56, **more):
         """Simule une jambe de pantalon ; radii : de la hanche au bas (to, repère de la hanche)."""
@@ -820,7 +828,7 @@ class Habitant:
             return np.zeros(len(c), int)
         size = size or (1024 if self.draft else 2048)
         counts = P.finish(pieces, out, self.recipes, self.swatches, size=size, samples=8 if self.draft else 20, density=density, regions=regions, shadows=self.shadows, rest=rest, quick=self.draft, **more)
-        info = {'nom': self.nom, 'titre': titre, 'texte': texte, 'pose': self.pose, 'tete': list(tete), 'rayon': rayon, 'tour': tour, 'triangles': int(sum(counts.values()))}
+        info = {'nom': self.nom, 'titre': titre, 'texte': texte, 'pose': self.pose, 'tete': list(tete), 'rayon': rayon, 'tour': tour, 'aisselle': [round(float(v), 4) for v in self.sewn.hole.pit[:2]] if hasattr(self, 'sewn') else None, 'triangles': int(sum(counts.values()))}
         with open(out + '.json', 'w') as f:
             json.dump(info, f, ensure_ascii=False, indent=1)
         print('FINI %s en %.0f s' % (out, time.time() - self.t0), flush=True)

@@ -21,7 +21,8 @@ import opus_lib as L
 F = np.float32
 CACHE = os.environ.get('CACHE_ETOFFES', '/tmp/cache_etoffes')
 STEP = 0.0085            # pas de la grille simulée (m)
-ARMPIT_Y = 1.272         # hauteur de l'aisselle, où l'étoffe est cousue sous le bras (m)
+ARMPIT_Y = 1.272         # hauteur de l'aisselle (m)
+FITTED = (0.088, 0.125)  # autour du centre d'une emmanchure, l'étoffe suit le corps, puis se libère (m)
 
 # Étoffes : masse, raideurs. Lin : petits plis nerveux ; laine : grands plis ronds ; cuir : se casse peu.
 FABRICS = {
@@ -760,20 +761,40 @@ def around_arm(radii, to=-0.462, m=56, step=STEP, ease=0.14, stretch=1.14, armpi
     return P, R, C
 
 
+def _under_arms(table, ys, step):
+    """Des rangs plus serrés sous les bras, où l'étoffe revient presque à plat du bras au corps."""
+    tys, _, tab = table
+    side = tab[:, tab.shape[1] // 2]
+    y = np.arange(ys[0], ys[-1], -0.0005)
+    far = np.concatenate([[0], np.cumsum(np.hypot(np.diff(y), np.diff(np.interp(y, tys, side))))])
+    out = [ys[0]]
+    for a, b in zip(ys[:-1], ys[1:]):
+        long_ = np.interp(-b, -y, far) - np.interp(-a, -y, far)
+        k = int(np.clip(round(long_ / (1.6 * step)), 1, 5)) if 1.24 < b < 1.33 else 1
+        out += list(np.linspace(a, b, k + 1)[1:])
+    return np.array(out)
+
+
 def torso_garment(build_table, body, top, hem, belt=None, m=136, lift=0.008, ease=0.10, stretch=1.03, flare=None, fabric='laine',
-                  frames=45, hold=0.012, tight=None, seed=1, extra=(), step=STEP, neck=None, neck_to=1.33, soften=2, arms=ARMPIT_Y, span=None, pins=None, **more):
+                  frames=45, hold=0.012, tight=None, seed=1, extra=(), step=STEP, neck=None, neck_to=1.33, soften=2, arms=None, span=None, pins=None, **more):
     """Tunique, robe ou gilet fermé : tube du col (top) à l'ourlet (hem), serré à belt.
     Rend l'Etoffe ; .row(y) donne la rangée la plus proche d'une hauteur au départ."""
     # rangées serrées sur les épaules, où l'étoffe est presque couchée
     fine = np.arange(top, max(hem, 1.36), -step * 0.55) if top > 1.40 else np.array([top])
     rest_ = np.arange(fine[-1] - step, hem - 1e-6, -step)
     ys = np.concatenate([fine, rest_]) if len(rest_) else fine
+    if arms is not None:
+        ys = _under_arms(build_table, ys, step)
     closed = span is None
     P0, R, W = around_torso(build_table, ys, m, lift, ease, stretch, flare, belt, tight, neck, neck_to, span)
     W[ys > top - hold] = 1.0
     a = angles(ys, m, span)
-    if arms:                                  # l'emmanchure est cousue sous le bras
-        W[(np.abs(ys - arms) < 0.012)[:, None] & (np.abs(np.abs(np.sin(a)) - 1) < 0.16)] = 1.0
+    if arms is not None:                      # l'épaule est ajustée : l'étoffe y suit le corps, autour des emmanchures
+        fit = around_torso(build_table, ys, m, lift, 0.0, stretch, None, None, None, neck, neck_to, span)[0]
+        d = np.linalg.norm(fit * [1, 1, 1] - np.stack([np.where(fit[..., 0] > 0, 1, -1) * arms[0], np.full(fit.shape[:2], arms[1]), 0 * fit[..., 0]], -1), axis=2)
+        near = L.step(FITTED[1], FITTED[0], d)
+        P0 = P0 + (fit - P0) * near[..., None]
+        W = np.maximum(W, np.where(near > 0.6, 1.0, 0.0))
     if pins is not None:                      # épingles en plus : pins(y, angle) de 0 à 1
         W = np.maximum(W, np.clip(pins(ys[:, None], a) * np.ones_like(W), 0, 1))
     P = simulate(P0, R, W, None, [body, *extra], closed, frames, fabric, seed=seed, **more)

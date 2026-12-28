@@ -12,7 +12,7 @@ const Body := preload("res://src/view/body_parts.gd")
 ## manche s'ouvre en éventail autour de lui, de l'emmanchure (debout) jusqu'au bras (couché).
 ## fan : longueur de manche que vaut tout l'éventail ; sewn, free : sur cette longueur, où la manche
 ## se décolle du buste et où le bras l'emporte tout à fait ; elbow, knee : demi-hauteur du pli.
-const HUMAN := {"armpit": Vector2(-0.090, -0.122), "fan": 0.10, "sewn": 0.010, "free": 0.185,
+const HUMAN := {"armpit": Vector2(-0.078, -0.103), "fan": 0.10, "sewn": 0.010, "free": 0.185,
 		"elbow": 0.060, "knee": 0.070}
 ## Matières dures : un morceau d'un seul tenant (boucle, rivet, épaulière) ne se tord pas, il prend
 ## les parts de son milieu.

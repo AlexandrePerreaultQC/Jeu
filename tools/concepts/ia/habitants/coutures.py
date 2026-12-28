@@ -1,9 +1,10 @@
 """Manches cousues. L'emmanchure est tracée sur l'étoffe du buste ; la manche part du même anneau,
 s'ouvre en éventail autour de l'aisselle et descend le long du bras. Rien ne la ferme en haut : le jeu
 laisse son début au buste et tourne le reste avec le bras (src/view/soft_joints.gd), si bien que
-l'épaule ne se décolle jamais. L'aisselle est la même que là-bas (HUMAN.armpit)."""
+l'épaule ne se décolle jamais. L'aisselle de chaque modèle (Emmanchure.pit) l'y accompagne."""
 import math
 
+import bmesh
 import numpy as np
 from mathutils.bvhtree import BVHTree
 from scipy.spatial import cKDTree
@@ -14,9 +15,13 @@ import maille
 import opus_lib as L
 
 F = np.float32
-ARMPIT = np.array([-0.090, -0.122])       # repère de l'épaule droite
-UNDER = (0.020, 0.009)                    # rangs de manche glissés sous l'étoffe du buste (m)
-SUNK = 0.0022                             # la manche sort de sous l'étoffe du buste (m)
+TO_GAME = np.array([[1.0, 0, 0], [0, 0, 1], [0, -1, 0]])        # de Blender au repère du jeu
+UNDER = (0.018, 0.008)                    # rangs de manche glissés sous l'étoffe du buste (m)
+SUNK = (0.0070, 0.0042, 0.0018)           # de combien ils sont dessous, puis la couture (m)
+PIT = 0.011                               # l'éventail tourne un peu sous le bas de la couture : le creux de l'aisselle est rond (m)
+HEAD = (0.20, 1.0)                        # entre ces parts de l'éventail, la manche passe de l'épaule du vêtement à la rondeur du bras
+SERRE = 0.11                              # sur cette longueur sous l'aisselle, la manche est serrée entre le bras et le corps (m)
+TENU = 0.80                               # jusqu'à cette part de l'éventail, le dessus de l'épaule est épinglé
 
 
 class Emmanchure:
@@ -31,8 +36,11 @@ class Emmanchure:
         t = np.arctan2(q, p) % math.tau
         k = np.argsort(t)
         self.t, self.far = t[k], np.hypot(p, q)[k]
+        # l'aisselle, au creux de la couture (repère de l'épaule) : le jeu fait tourner l'éventail autour
+        low = ring[int(np.argmin(ring @ up))] - A.SHOULDER
+        self.pit = np.array([low[0], low[1], 0.0]) - up * PIT
 
-    def kept(self, v, depth=0.0, room=0.012):
+    def kept(self, v, depth=0.0, room=0.035):
         """Positif pour ce qui reste au buste : tout, sauf le bout de l'épaule passé la couture, des
         deux côtés."""
         out = np.full(len(v), 1e3)
@@ -68,9 +76,9 @@ def _round(r, times=3):
     return r
 
 
-def armhole(cloth, want=0.082, y=1.342, lean=0.14, m=60, x=None):
-    """Trace l'emmanchure d'un vêtement de buste, la même des deux côtés. want : rayon moyen (m) ; x :
-    distance au milieu du corps, sinon la coupe s'approche du cou jusqu'à ce rayon."""
+def armhole(cloth, x, y=1.350, lean=0.0, m=60):
+    """Trace l'emmanchure d'un vêtement de buste, la même des deux côtés, à la distance x du milieu du
+    corps : la section de l'étoffe par un plan un peu penché."""
     n, k = cloth.P.shape[:2]
     V = cloth.P.reshape(-1, 3).astype(float)
     tree = BVHTree.FromPolygons(V.tolist(), E.grid_faces(n, k, cloth.closed).tolist())
@@ -79,11 +87,6 @@ def armhole(cloth, want=0.082, y=1.342, lean=0.14, m=60, x=None):
     way = np.cos(t)[:, None] * front + np.sin(t)[:, None] * up
     flip = np.array([-1.0, 1, 1])
     both = lambda c, w=way: np.stack([_section(tree, c, w), _section(tree, c * flip, w * flip)])
-    if x is None:
-        for x in np.arange(0.300, 0.150, -0.004):
-            r = both(np.array([x, y, 0.0]), way[::3])
-            if np.isfinite(r).mean() > 0.9 and np.nanmedian(r) >= want:
-                break
     c = np.array([x, y, 0.0])
     for _ in range(2):                                             # recentre la coupe
         r = both(c)
@@ -116,7 +119,28 @@ def conform(cloth, hole, reach=0.030):
         if hasattr(cloth, name):
             setattr(out, name, getattr(cloth, name))
     out.hole = hole
+    hole.tree = BVHTree.FromPolygons(out.P.reshape(-1, 3).astype(float).tolist(), E.grid_faces(n, k, cloth.closed).tolist())
     return out
+
+
+def _even(ring, hold):
+    """Le même contour fermé, ses points à égale distance ; le point hold ne bouge pas : aucune colonne
+    de l'étoffe n'est trop longue pour sa place, elle ne se chiffonne pas à l'aisselle."""
+    p = np.roll(ring, -hold, 0)
+    p = np.concatenate([p, p[:1]])
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    q = np.linspace(0, s[-1], len(ring), endpoint=False)
+    return np.roll(np.stack([np.interp(q, s, p[:, k]) for k in range(3)], 1), hold, 0)
+
+
+def _over(tree, c, way):
+    """Où l'étoffe du buste passe, vue du point c vers way, en moyenne des deux épaules (repère de l'épaule)."""
+    flip = np.array([-1.0, 1, 1])
+    c = c + A.SHOULDER
+    r = np.stack([_section(tree, c, way), _section(tree, c * flip, way * flip)])
+    ok = np.isfinite(r).any(0)
+    r[:, ~ok] = 0.0
+    return np.where(ok, np.nanmean(np.where(np.isfinite(r), r, np.nan), 0), np.nan)
 
 
 def sleeve(hole, build, radii, to=-0.462, ease=0.14, stretch=1.14, fabric='laine', frames=45, seed=1, slide=0.5, extra=(), soften=1, step=E.STEP, hold=2, puff=0.0, **more):
@@ -128,9 +152,7 @@ def sleeve(hole, build, radii, to=-0.462, ease=0.14, stretch=1.14, fabric='laine
     t = np.arange(m) / m * math.tau
     ring = hole.ring - s0
     normal = L.unit(ring - (hole.c - s0))
-    # l'aisselle : au creux de la couture, là où le jeu fait tourner l'éventail
-    low = ring[int(np.argmin(ring @ hole.up))]
-    pit = np.array([low[0] + 0.004, low[1] - 0.004, 0.0])
+    pit = hole.pit
     elbow = np.array([0.0, A.ELBOW[1], 0.004])
     top = np.array([-b['inset'], 0.0, 0.0])
     d = L.unit(elbow * [1, 1, 0] - top)
@@ -140,18 +162,28 @@ def sleeve(hole, build, radii, to=-0.462, ease=0.14, stretch=1.14, fabric='laine
     n_fan = max(int(round((wide + radii[0] + 0.01) * turn / step * 0.62)), 8)
     rel = ring - pit
     u0, o0, z0 = rel @ hole.up, rel @ hole.a, rel[:, 2]
-    u1, z1 = wide + radii[0] * np.sin(t), -radii[0] * np.cos(t)
-    rows = [r - s0 - L.unit(r - hole.c) * SUNK for r in hole.under] + [ring - normal * SUNK]
-    ease_in = lambda k: k * k * (3 - 2 * k)
+    back = np.array([0.0, 0.0, 1.0])
+    # contre le corps, la manche est serrée : son dessous part du creux de l'aisselle
+    low = np.clip(-np.sin(t), 0, 1)
+    u1, z1 = wide + radii[0] * np.sin(t) + low * max(radii[0] - wide + PIT, 0), -radii[0] * np.cos(t)
+    rows = [r - s0 - normal * deep for r, deep in zip((*hole.under, hole.ring), SUNK)]
     for f in np.linspace(0, 1, n_fan + 1)[1:]:
         g = turn * f
         up = np.array([math.sin(g) * hole.a[0] + math.cos(g) * hole.up[0], math.sin(g) * hole.a[1] + math.cos(g) * hole.up[1], 0.0])
         out = np.array([up[1], -up[0], 0.0])
-        k = ease_in(f)
-        bump = 1 + (0.10 + puff / 0.08) * math.sin(math.pi * f) * np.clip(np.sin(t), 0, 1) ** 0.7
-        u = np.maximum((u0 * (1 - k) + u1 * k) * bump, 0.002)
-        z = (z0 * (1 - k) + z1 * k) * (1 + puff / 0.10 * math.sin(math.pi * f))
-        rows.append(pit + up * u[:, None] + out * (o0 * (1 - k))[:, None] + np.array([0, 0, 1.0]) * z[:, None])
+        k = L.step(*HEAD, f)
+        # la tête de manche suit d'abord l'épaule du vêtement, puis prend la rondeur du bras
+        uc, zc = (u0.mean() * (1 - f) + wide * f), z0.mean() * (1 - f)
+        far = _over(hole.tree, pit + up * uc + back * zc, np.sin(t)[:, None] * up - np.cos(t)[:, None] * back)
+        ok = np.isfinite(far) & (far < 0.11)
+        far = np.where(ok, far, 0.0)
+        on = np.where(ok, L.step(-0.35, 0.25, np.sin(t)), 0.0)      # dessous, elle va droit de la couture au bras
+        u2 = (uc + far * np.sin(t)) * on + (u0 * (1 - f) + u1 * f) * (1 - on)
+        z2 = (zc - far * np.cos(t)) * on + (z0 * (1 - f) + z1 * f) * (1 - on)
+        bump = 1 + puff / 0.08 * math.sin(math.pi * f) * np.clip(np.sin(t), 0, 1) ** 0.7
+        u = np.maximum((u2 * (1 - k) + u1 * k) * bump, 0.002)
+        z = (z2 * (1 - k) + z1 * k) * (1 + puff / 0.10 * math.sin(math.pi * f))
+        rows.append(pit + up * u[:, None] + out * (o0 * max(1 - f / 0.12, 0.0))[:, None] + back * z[:, None])
     head = len(rows)
     line = L.spline([foot, foot + d * 0.05, elbow, (0, -0.36, -0.008), (0, -0.462, -0.023)], 90)
     line = line[line[:, 1] >= to - 1e-6]
@@ -162,21 +194,25 @@ def sleeve(hole, build, radii, to=-0.462, ease=0.14, stretch=1.14, fabric='laine
     r = np.interp(q / q[-1], np.linspace(0, 1, len(radii)), radii)
     N = np.tile([0.0, 0, -1.0], (len(C), 1))
     N = L.unit(N - (N * T).sum(1, keepdims=True) * T)
-    rows += list(C[:, None] + (np.cos(t)[None, :, None] * N[:, None] + np.sin(t)[None, :, None] * np.cross(T, N)[:, None]) * r[:, None, None])
-    P0 = np.array(rows)
+    tight = np.maximum(r - wide + PIT, 0) * L.step(SERRE, 0.0, q)
+    side = np.sin(t)[None] * r[:, None] + low[None] * tight[:, None]
+    rows += list(C[:, None] + (np.cos(t)[None] * r[:, None])[..., None] * N[:, None] + side[..., None] * np.cross(T, N)[:, None])
+    P0 = np.array([_even(r, m // 4) for r in rows])
     # la coupe : un tube droit dont chaque colonne garde sa vraie longueur
     seg = np.linalg.norm(np.diff(P0, axis=0), axis=2)
-    seg = np.maximum(seg, 0.35 * seg.mean(1, keepdims=True))
-    k = np.full(len(seg), stretch)
-    k[:head - 1] = 1.02 + 0.6 * puff / 0.05
-    k[:len(UNDER)] = 1.0
+    seg = np.maximum(seg, 0.10 * seg.mean(1, keepdims=True))
+    first = len(UNDER) + TENU * n_fan                              # l'ampleur vient peu à peu : la manche sort lisse de la couture
+    grow = L.step(first, head + 0.08 / step, np.arange(len(P0)))
+    k = 1 + (stretch - 1) * grow[1:]
+    k[len(UNDER):head - 1] += 0.6 * puff / 0.05
     down = np.concatenate([np.zeros((1, m)), np.cumsum(seg * k[:, None], 0)])
     around = np.linalg.norm(np.diff(np.concatenate([P0, P0[:, :1]], 1), axis=1), axis=2).sum(1) / math.tau
     flat = np.cos(t)[:, None] * np.array([0, 0, -1.0]) + np.sin(t)[:, None] * np.array([1.0, 0, 0])
-    loose = np.where(np.arange(len(P0)) <= len(UNDER), 0.0, ease)
-    R = flat[None] * (around * (1 + loose))[:, None, None] - down[..., None] * np.array([0, 1.0, 0])
+    R = flat[None] * (around * (1 + ease * grow))[:, None, None] - down[..., None] * np.array([0, 1.0, 0])
     W = np.zeros(P0.shape[:2])
     W[:len(UNDER) + 1] = 1.0
+    fan = np.arange(1, n_fan + 1) / n_fan                          # le dessus de l'épaule et le creux de l'aisselle restent en place
+    W[len(UNDER) + 1:head] = (fan[:, None] <= TENU * L.step(-0.5, 0.3, np.sin(t))) | (np.sin(t) < -0.80)
     if hold:
         W[-hold:] = 1.0
     P = E.simulate(P0, R, W, None, list(extra), True, frames, fabric, gravity=slide, seed=seed, **more)
@@ -188,6 +224,32 @@ def sleeve(hole, build, radii, to=-0.462, ease=0.14, stretch=1.14, fabric='laine
     out.row = lambda y: int(np.argmin(np.abs(out.axis[:, 1] - y)))
     out.sewn = len(UNDER)                                          # rang de la couture
     return out
+
+
+def turned_in(ob, hole, deep=0.007):
+    """Le bord d'une étoffe coupée à l'emmanchure rentre vers l'intérieur : aucun jour entre elle et la
+    manche, même de biais."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    edge = []
+    for e in bm.edges:
+        if e.is_boundary:
+            v = np.array([e.verts[0].co, e.verts[1].co]) @ TO_GAME.T
+            w = v * np.where(v[:, :1] > 0, [1.0, 1, 1], [-1.0, 1, 1]) - hole.c
+            if np.abs(w @ hole.a).max() < 0.006 and np.linalg.norm(w, axis=1).max() < hole.far.max() + 0.02:
+                edge.append(e)
+    if edge:
+        made = bmesh.ops.extrude_edge_only(bm, edges=edge)['geom']
+        for v in made:
+            if isinstance(v, bmesh.types.BMVert):
+                p = np.array(v.co) @ TO_GAME.T
+                s = np.array([1.0 if p[0] > 0 else -1.0, 1, 1])
+                w = p * s - hole.c
+                w = w - (w @ hole.a) * hole.a
+                p = p - (L.unit(w) * deep + hole.a * 0.0015) * s
+                v.co = (p @ TO_GAME).tolist()
+    bm.to_mesh(ob.data)
+    bm.free()
 
 
 def split(ob, y, names):

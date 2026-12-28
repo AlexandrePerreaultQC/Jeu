@@ -17,6 +17,9 @@ const LIMBS: Array[String] = ["bras_g", "bras_d", "avant_bras_g", "avant_bras_d"
 		"cuisse_g", "cuisse_d", "tibia_g", "tibia_d", "pied_g", "pied_d"]
 
 
+var _joints := SoftJoints.HUMAN.duplicate()
+
+
 func _initialize() -> void:
 	_run()
 
@@ -31,6 +34,8 @@ func _run() -> void:
 	var cam: Camera3D = vp.get_node("cam")
 	var actor := Node3D.new()
 	vp.add_child(actor)
+	if info.get("aisselle") != null: # le creux de ses manches, propre à chaque modèle
+		_joints["armpit"] = Vector2(info.aisselle[0], info.aisselle[1])
 	var rig := _mount(args.modele, actor)
 	var pose := _pose(info.get("pose", {}))
 	if args.has("pas"):
@@ -152,7 +157,7 @@ func _colored(mesh: ArrayMesh, piece: String) -> ArrayMesh:
 		var colors := PackedColorArray()
 		colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
 		colors.fill(Color(zone / 8.0, 0, 0))
-		var parts := SoftJoints.weights(arrays, piece, name)
+		var parts := SoftJoints.weights(arrays, piece, name, _joints)
 		for i in parts.size():
 			colors[i] = SoftJoints.painted(colors[i], parts[i])
 		arrays[Mesh.ARRAY_COLOR] = colors

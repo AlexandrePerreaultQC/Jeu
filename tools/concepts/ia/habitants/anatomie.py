@@ -126,7 +126,7 @@ def torso_table(build):
         cc = (cx / rx) ** 2 + ((fine[:, None] - cy) / ry) ** 2 - 1
         disc = bb ** 2 - aa * cc
         ball = np.where(disc > 0, (bb + np.sqrt(np.maximum(disc, 0))) / aa, 0.0)
-        k = 16.0                                                   # raccord arrondi (mm)
+        k = 26.0                                                   # raccord arrondi (mm)
         h = np.clip(0.5 + 0.5 * (ball - tab) / k, 0, 1)
         tab = np.where(ball > 0, tab + (ball - tab) * h + k * h * (1 - h), tab)
         tab = gaussian_filter1d(tab, 1.6, axis=0, mode='nearest')
@@ -182,14 +182,15 @@ def torso(build, step=0.005, legs=True, arms=False, low=0.30):
 
 # --- Bras et jambes nus --------------------------------------------------------
 
-def arm(build, step=0.0024):
-    """Bras droit nu, de l'épaule au poignet ; repère de l'épaule, comme le jeu."""
+def arm(build, step=0.0024, ball=1.0):
+    """Bras droit nu, de l'épaule au poignet ; repère de l'épaule, comme le jeu. ball : grosseur du
+    moignon de l'épaule (moins de 1 : sous une manche, qui suit l'épaule du vêtement)."""
     b = shape(build)
     k, m = b['limb'] * (0.86 if b['sex'] == 'f' else 1.0), b['muscle']
     dx = b['inset']
     f = L.Field(L.ticks(-0.16, 0.12, step), L.ticks(-0.53, 0.10, step), L.ticks(-0.12, 0.11, step))
     at, r = deltoid({**b, 'deltoid': 1.0})
-    f.ell(at - SHOULDER, r, 0.01)
+    f.ell(at - SHOULDER, r * ball, 0.01)
     f.path([(-dx, -0.02, 0.0), (-dx * 0.55, -0.13, 0.004), (0, -0.265, 0.004)], np.array([0.056, 0.049, 0.041]) * k, 0.03, 16)
     f.ell((-dx * 0.6, -0.135, -0.018), np.array([0.040, 0.072, 0.034]) * k * (0.9 + 0.35 * m), 0.03)
     f.ell((-dx * 0.55, -0.125, 0.022), np.array([0.042, 0.080, 0.032]) * k * (0.9 + 0.30 * m), 0.03)
