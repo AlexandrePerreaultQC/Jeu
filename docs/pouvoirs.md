@@ -58,7 +58,8 @@ d'étoffe qui ne porte pas plus loin qu'un pas de course. Rien ne passe devant l
 descente. Le petit saut de qui n'a plus de souffle ne montre rien, un saut au-delà de 70 m
 (`NEAR`, `power_view.gd`) non plus. Réglages : `leap` dans `LOOKS`,
 `leap` et `landing` dans `BURSTS` (`power_looks.gd`), `leap` dans `sound_catalog.gd`. Mes effets
-partent avec mon geste, ceux des autres à l'annonce du serveur, `power_used(id, "leap")`.
+partent avec mon geste ; ceux des autres suivent le corps qu'on voit, que l'annonce du serveur,
+`power_used(id, "leap")`, devance un peu.
 
 L'eau freine qui y marche, roule ou chevauche, d'autant plus qu'elle est profonde (moitié de la
 vitesse au plus) : `Rules.WADE`.

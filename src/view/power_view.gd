@@ -39,7 +39,9 @@ var _altars: Array[AltarView] = []
 var _prayers := {}         ## numéro -> {altar, share} : qui prie, et où il en est
 var _bearers := {}         ## numéro -> BearerView
 var _dashes := {}          ## numéro -> {left, dir, next (m avant la prochaine silhouette), last}
-var _flights := {}         ## bonds en cours, numéro -> {key, left, air (secondes depuis qu'il a quitté le sol), gap (_gap, à l'image d'avant)}
+## Bonds en cours, numéro -> {key, left, air (secondes depuis qu'il a quitté le sol), gap (_gap, à
+## l'image d'avant), foot (son dernier appui), again (il a déjà ressauté : l'annonce devance le corps)}
+var _flights := {}
 var _balls := {}           ## numéro du tir -> {view, left}
 var _fires: Array[FireView] = [] ## vols finis, dont les braises restent
 var _bursts: Array[BurstView] = []
@@ -92,14 +94,16 @@ func _on_used(id: int, key: String) -> void:
 		_glaze(id, key)
 
 
-## Quelqu'un quitte le sol : la poussière de son appui, et on guette sa retombée. Tout le monde
-## saute sans cesse : de loin, on n'en dessine rien.
+## Quelqu'un va quitter le sol : on suit le corps qu'on voit, un peu en retard sur l'annonce, jusqu'à
+## sa retombée. Tout le monde saute sans cesse : de loin, on n'en dessine rien.
 func _leap(id: int, key: String) -> void:
 	var place := _place(id)
 	if place.is_empty() or not place.near:
 		return
-	_burst(Looks.LOOKS[key].start, key, place.at)
-	_flights[id] = {"key": key, "left": FLIGHT_MAX, "air": 0.0, "gap": INF}
+	if id != _client.my_id and _flights.has(id) and _flights[id].air > 0.0:
+		_flights[id].again = true
+		return
+	_flights[id] = {"key": key, "left": FLIGHT_MAX, "air": 0.0, "gap": INF, "foot": place.at, "again": false}
 
 
 func _on_gained(id: int, key: String) -> void:
@@ -256,7 +260,8 @@ func _state(key: String, sprint: bool, cast: bool) -> Dictionary:
 func _show_fighter(id: int, state: Dictionary, delta: float) -> void:
 	if _dashes.has(id):
 		state.runs.append("dash")
-	if _flights.has(id) and _flights[id].air <= float(Looks.LOOKS[_flights[id].key].wake.get("lasts", FLIGHT_MAX)):
+	if _flights.has(id) and _flights[id].air > 0.0 \
+			and _flights[id].air <= float(Looks.LOOKS[_flights[id].key].wake.get("lasts", FLIGHT_MAX)):
 		state.runs.append(_flights[id].key)
 	var bare: bool = state.key == "" and state.runs.is_empty() and not state.cast
 	if bare and not _bearers.has(id) and not _flights.has(id):
@@ -293,21 +298,30 @@ func _follow_dash(id: int, place: Dictionary, delta: float) -> void:
 		_burst(Looks.LOOKS.dash.stop, "dash", place.at)
 
 
-## Il quitte le sol, puis le retouche : la poussière de la retombée, sauf dans la mer.
+## Il quitte le sol, puis le retouche : de la poussière à son dernier appui, puis à la retombée, sauf
+## dans la mer.
 func _follow_flight(id: int, place: Dictionary, delta: float) -> void:
 	var flight: Dictionary = _flights[id]
+	var look: Dictionary = Looks.LOOKS[flight.key]
 	var gap := _gap(id, place.at)
-	var landed: bool = gap <= TOUCH or (gap < INF and flight.gap - gap < SETTLED * delta)
+	var landed: bool = gap <= TOUCH or (gap < INF and (flight.again or absf(flight.gap - gap) < SETTLED * delta))
 	flight.gap = gap
 	var drowned: bool = place.at.y < SEA
 	var over: bool = flight.air > CLEAR and (landed or drowned)
 	if over and not drowned and place.near:
-		_burst(Looks.LOOKS[flight.key].lands, flight.key, place.at + Vector3.DOWN * gap)
-	if flight.air > 0.0 or gap == INF:
+		_burst(look.lands, flight.key, place.at + Vector3.DOWN * gap)
+	if flight.air > 0.0:
 		flight.air += delta
+	elif gap < INF:
+		flight.foot = place.at + Vector3.DOWN * gap
+	else:
+		flight.air = delta
+		_burst(look.start, flight.key, flight.foot)
 	flight.left -= delta
 	if over or flight.left <= 0.0:
 		_flights.erase(id)
+		if over and flight.again:
+			_leap(id, flight.key)
 
 
 ## Combien de mètres le séparent du sol ; INF au-delà de ALOFT. Moi, je sais si je le touche. Pour un
