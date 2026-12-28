@@ -53,6 +53,8 @@ func _run() -> void:
 	_test_pictures()
 	_test_lights()
 	_test_clans()
+	_test_newcomers()
+	_test_plain()
 	for number in range(1, seeds + 1):
 		_test_island(number)
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [_checks, _failures, _errors.count])
@@ -128,7 +130,8 @@ func _test_views() -> void:
 				var ratio := mine.get_aabb().position.z / common.get_aabb().position.z
 				_check(absf(ratio - 1.0) < REACH, "%s : son arme fait %.0f %% de la longueur de celle du jeu" % [model, ratio * 100.0])
 			_check(own.get("weapons", {}).keys().all(func(key: String) -> bool: return Rules.WEAPONS.has(key)), "%s : arme inconnue" % model)
-			_check(view._shield.visible == (own.has("shield") or int(stats.get("shield", 0)) > 0), "%s : bouclier" % model)
+			var carried := int(stats.get("shield", 0)) > 0
+			_check(view._shield.visible == (own.get("shield", "x") != "" and (own.has("shield") or carried)), "%s : bouclier" % model)
 			for lamp: Dictionary in own.get("lights", []):
 				_check(lamp.piece in HOLDERS and float(lamp.range) <= 6.0, "%s : lumière sur « %s »" % [model, lamp.piece])
 			_check(view._lamps.size() == own.get("lights", []).size(), "%s : lumières" % model)
@@ -203,10 +206,9 @@ func _test_lights() -> void:
 
 # --- Qui porte quoi ----------------------------------------------------------
 
-func _person(kind: String, group: int) -> Creature:
+func _person(kind: String, group: int, id := 0) -> Creature:
 	var c := Creature.new()
-	c.kind = kind
-	c.stats = Catalog.KINDS[kind]
+	c.setup(id, kind, Vector3.ZERO)
 	c.group = group
 	return c
 
@@ -236,6 +238,45 @@ func _test_clans() -> void:
 			_check(people.slice(10).filter(func(c: Creature) -> bool: return c.breed == breed).size() == 2, "naufrageurs à tour de rôle")
 
 
+## Qui arrive en cours de partie : le clan de sa bande, ou un seul pour toute une bande nouvelle.
+func _test_newcomers() -> void:
+	for clan in Folk.clans():
+		for group in 3:
+			var people: Array[Creature] = [_person("goblin_chief", group)]
+			people[0].breed = Folk.worn("goblin_chief", clan, "")[0]
+			for id in 4:
+				people.append(_person("goblin", group, id))
+				Folk.join(people[-1], people)
+				_check(_clan(people[-1]) == clan, "un gobelin rejoint le clan de son chef")
+	for group in 4:
+		var people: Array[Creature] = []
+		for id in 5:
+			people.append(_person("goblin", group, 1000 + id))
+			Folk.join(people[-1], people)
+			_check(_clan(people[-1]) == _clan(people[0]), "une bande nouvelle n'a qu'un clan")
+	var looks := {}
+	for id in 6:
+		var c := _person("wrecker", 1, id)
+		Folk.join(c, [c])
+		looks[c.breed] = true
+	_check(looks.size() == Folk.of("wrecker").size(), "des naufrageurs venus ensemble ne se ressemblent pas tous")
+	var beast := _person("wolf", 1, 5)
+	beast.breed = 3
+	Folk.join(beast, [beast])
+	_check(beast.breed == 3, "une bête garde sa race")
+
+
+## Une sorte sans modèle garde sa tenue, et son carquois si elle tire.
+func _test_plain() -> void:
+	for kind: String in Catalog.KINDS:
+		if not Catalog.is_resident(kind) or not Folk.of(kind).is_empty():
+			continue
+		for weapon: String in ["spear"] + Catalog.RANGED.keys():
+			var view := _view(kind, 0, weapon)
+			_check(("carquois" in view._kit().extras) == Catalog.RANGED.has(weapon), "%s, %s : carquois" % [kind, weapon])
+			view.free()
+
+
 func _test_island(number: int) -> void:
 	var data := IslandGenerator.generate(number)
 	var server := MatchServer.new()
@@ -254,3 +295,6 @@ func _test_island(number: int) -> void:
 	twin.start(data, 5, 1)
 	var looks := func(list: Array) -> Array: return list.map(func(c: Creature) -> int: return c.breed)
 	_check(looks.call(sim.population.list) == looks.call(twin.sim.population.list), "île %d : le même numéro donne les mêmes gens" % number)
+	for k in 3: # réveillés en cours de partie (dragon_quest.gd)
+		var c := sim.population.add(sim, "goblin", Vector2.ZERO, 9500, -1)
+		_check(clans.get_or_add(c.group, _clan(c)) == _clan(c), "île %d : deux clans chez les gobelins réveillés" % number)

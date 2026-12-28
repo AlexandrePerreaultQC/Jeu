@@ -115,7 +115,7 @@ elif [ "$MODE" = rapide ]; then
 			src/creatures/breeds.gd|src/creatures/population.gd|src/creatures/creature_catalog.gd|src/view/breed_looks.gd|src/view/packed_mesh.gd|src/view/animal_view.gd|src/view/cave_beast_view.gd|src/view/body_parts.gd|src/view/decor.gd|assets/decor/corps/*|tests/breeds_test.gd) sel[races]=1 ;;
 		esac
 		case $f in
-			src/creatures/folk.gd|src/creatures/population.gd|src/creatures/creature_catalog.gd|src/view/folk_looks.gd|src/view/breed_looks.gd|src/view/packed_mesh.gd|src/view/fighter_view.gd|src/view/resident_view.gd|src/view/body_rig.gd|src/view/body_parts.gd|src/view/soft_joints.gd|src/view/loot_view.gd|assets/decor/corps/*|tests/folk_test.gd) sel[gens]=1 ;;
+			src/creatures/folk.gd|src/creatures/population.gd|src/creatures/creature_catalog.gd|src/view/folk_looks.gd|src/view/breed_looks.gd|src/view/packed_mesh.gd|src/view/fighter_view.gd|src/view/resident_view.gd|src/view/body_rig.gd|src/view/body_parts.gd|src/view/soft_joints.gd|src/view/loot_view.gd|src/view/decor.gd|src/view/display_settings.gd|src/view/warmup.gd|shaders/body*|assets/decor/corps/*|tests/folk_test.gd) sel[gens]=1 ;;
 		esac
 		case $f in
 			boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|project.godot|src/main.gd|src/creatures/creature_catalog.gd|src/world/lair_*) sel[essai]=1 ;;

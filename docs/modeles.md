@@ -67,7 +67,15 @@ Les personnes choisies par Alexandre (`styles.md`) sont faites par `tools/concep
 
 Les bras sont cousus au corps : manche et buste partagent la même emmanchure, en plusieurs anneaux, et `src/view/soft_joints.gd` partage chaque anneau entre les deux os. Le creux de l'aisselle change d'un corps à l'autre : le script l'écrit dans `corps.json`, à côté du modèle. Chaque maillage reçoit ses plis par des variables d'instance ; Godot n'en sert que 4096 maillages par défaut, `project.godot` double cette place (`global_shader_variables/buffer_size`). Au pire, une île en montre environ 2 300. Une pièce gauche absente est celle de droite dans un miroir (`packed_mesh.gd`).
 
-Pièges de l'allègement (`alleger` dans `atelier.py`), tous vus sur ces modèles : ôter les faces cachées avant de réduire ; garder entiers les yeux et les dents ; relire sur la pièce d'avant la distance aux bords et les coordonnées des motifs (`_avant`), sinon les plaques minces prennent des taches pâles en escalier. Comparer toujours les deux versions en gros plan (`photos.gd`).
+Pièges de l'allègement (`alleger` dans `atelier.py`), tous vus sur ces modèles :
+
+- Ôter les faces cachées et souder les sommets avant de réduire. Garder entiers les yeux et les dents.
+- Relire sur la pièce d'avant la distance aux bords et les coordonnées des motifs, seulement parmi les faces tournées du même côté (`_avant`) ; sinon les plaques minces prennent des taches pâles en escalier.
+- Donner au dos d'une plaque sa propre place dans l'image (`_deplier`) ; sinon elle se couvre de carreaux noirs et gris.
+- Une étoffe d'un seul tenant du dos au bras change de repère à l'épaule : sa partie du bras s'appelle `x_bras` et se peint avec la recette de `x`, à la même hauteur (`au_bras` dans `teintes.py`) ; sinon la boue du bas remonte sur l'épaule.
+- Les barbes et les cheveux bouclés des premières planches demandent `frise=True` (`coiffes.py`).
+
+Comparer toujours les deux versions en gros plan (`photos.gd`) : la version du jeu doit rester celle qu'Alexandre a choisie.
 
 Une personne pèse environ 340 Ko à télécharger, image et armes comprises. De près elle compte 20 000 à 40 000 triangles avec ses armes, à 10 m souvent moitié moins, à 40 m 2 000 à 7 000 ; son image de 768 points prend 3 Mo dans la carte graphique ; les affichages légers la réduisent de moitié (`people_pictures` dans `display_settings.gd`).
 

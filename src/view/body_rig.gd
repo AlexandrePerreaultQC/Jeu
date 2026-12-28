@@ -216,10 +216,12 @@ func pose(p: BodyPose) -> void:
 	wrists[0].basis = fore.transposed() * fist_basis(axis.normalized(), -fore.y, -1.0)
 	for i in 2:
 		_pose_leg(i, p)
-	_soften()
+	soften()
 
 
-func _soften() -> void:
+## Donne leurs plis aux épaules, coudes et genoux d'un modèle cousu. À rappeler après avoir tourné un
+## membre sans passer par pose().
+func soften() -> void:
 	for limb: Array in _soft:
 		SoftJoints.bend(limb[0], limb[1], limb[2], limb[3])
 
@@ -275,7 +277,7 @@ func rest() -> void:
 	for i in 2:
 		legs[i].position = Body.HIP * Vector3(-1.0 if i == 0 else 1.0, 1, 1)
 		wrists[i].basis = fist_basis(Vector3.FORWARD, Vector3.DOWN, -1.0 if i == 0 else 1.0)
-	_soften()
+	soften()
 
 
 # --- Tenue -------------------------------------------------------------------

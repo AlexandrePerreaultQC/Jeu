@@ -339,7 +339,7 @@ func _near(sim: RefCounted, reach: PackedInt32Array, centre: Vector2, radius: fl
 ## Une créature de plus, ajoutée en cours de partie (entraînement, essais).
 func add(sim: RefCounted, kind: String, p: Vector2, group: int, village: int) -> Creature:
 	var c := _add(sim, kind, p, group, village)
-	c.breed = Folk.any(kind, c.id)
+	Folk.join(c, list)
 	return c
 
 

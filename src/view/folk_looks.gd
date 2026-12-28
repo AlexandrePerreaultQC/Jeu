@@ -9,7 +9,7 @@ extends RefCounted
 ## weapons : arme de rules.gd -> sa pièce à elle ; les autres sont celles du jeu. « fists » : ce que
 ## tient sa main droite quand elle n'a pas d'arme ; left : ce que tient la gauche.
 ## arrow : la flèche de son arc. shield : son bouclier, toujours porté, même quand elle n'en a pas
-## selon le jeu : seule l'image change.
+## selon le jeu : seule l'image change ; « "" » : elle n'en montre jamais.
 ## arms : coude sous l'épaule et poignée sous le coude, pour qui n'a pas les bras d'un humain.
 const LOOKS := {
 	"garde_braises": {"weapons": {"sword": "garde_braises_arme"}, "shield": "garde_braises_ecu", "lights": [

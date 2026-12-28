@@ -8,8 +8,9 @@ extends RefCounted
 const Creature := preload("res://src/creatures/creature.gd")
 
 ## Les apparences de chaque sorte, à tour de rôle sur l'île.
-##   model  modèle et image, dans assets/decor (tools/blender/graver.gd, FOLK)
-##   clan   seulement dans une bande de ce clan ; sans clan : partout
+##   model   modèle et image, dans assets/decor (tools/blender/graver.gd, FOLK)
+##   clan    seulement dans une bande de ce clan ; sans clan : partout
+##   weapon  seulement pour qui porte cette arme de rules.gd ; sans elle : toutes
 const LOOKS := {
 	"castle_guard": [{"model": "garde_braises"}],
 	"convoy_guard": [{"model": "garde_routier"}],
@@ -37,13 +38,9 @@ static func entry(kind: String, breed: int) -> Dictionary:
 	return {} if all.is_empty() else all[breed if breed >= 0 and breed < all.size() else 0]
 
 
-## Le rang d'une personne venue seule, en cours de partie (convoi, entraînement).
-static func any(kind: String, number: int) -> int:
-	return posmod(number, maxi(of(kind).size(), 1))
-
-
-## Donne son apparence à chaque personne d'une partie. Une bande (« group ») a un seul clan ; les
-## clans se partagent les bandes et les apparences se suivent, pour qu'on les voie toutes.
+## Donne son apparence à chaque personne d'une partie, une fois les armes données. Une bande
+## (« group ») a un seul clan ; les clans se partagent les bandes et les apparences se suivent, pour
+## qu'on les voie toutes.
 static func assign(people: Array[Creature], rng: RandomNumberGenerator) -> void:
 	var names := clans()
 	var turn := rng.randi_range(0, names.size() - 1)
@@ -53,23 +50,39 @@ static func assign(people: Array[Creature], rng: RandomNumberGenerator) -> void:
 			bands[c.group] = names[(turn + bands.size()) % names.size()]
 	for kind: String in LOOKS:
 		var first := rng.randi_range(0, of(kind).size() - 1)
-		var seen := {} # clan -> personnes déjà servies
+		var served := {} # apparences au choix -> personnes déjà servies
 		for c in people:
 			if c.kind != kind:
 				continue
-			var clan: String = bands.get(c.group, "")
-			var free := worn(kind, clan)
-			c.breed = free[(first + int(seen.get(clan, 0))) % free.size()]
-			seen[clan] = int(seen.get(clan, 0)) + 1
+			var free := worn(kind, bands.get(c.group, ""), c.weapon())
+			var choice := str(free)
+			c.breed = free[(first + int(served.get(choice, 0))) % free.size()]
+			served[choice] = int(served.get(choice, 0)) + 1
 
 
-## Les rangs que porte cette sorte dans une bande de ce clan ; tous si le clan n'a rien pour elle.
-static func worn(kind: String, clan: String) -> Array[int]:
+## Donne son apparence à qui arrive en cours de partie (un convoi, des gobelins qu'on réveille) : dans
+## le clan de sa bande s'il y en a déjà un parmi « people », sinon dans un clan tiré du numéro de la bande.
+static func join(c: Creature, people: Array[Creature]) -> void:
+	if of(c.kind).is_empty():
+		return
+	var names := clans()
+	var clan := names[posmod(c.group, names.size())]
+	for other in people:
+		if other != c and other.group == c.group and entry(other.kind, other.breed).has("clan"):
+			clan = entry(other.kind, other.breed).clan
+			break
+	var free := worn(c.kind, clan, c.weapon())
+	c.breed = free[posmod(c.id, free.size())]
+
+
+## Les rangs que porte cette sorte dans une bande de ce clan, avec cette arme ; tous si rien ne va.
+static func worn(kind: String, clan: String, weapon: String) -> Array[int]:
 	var out: Array[int] = []
 	var all: Array[int] = []
 	for breed: int in of(kind).size():
+		var line: Dictionary = of(kind)[breed]
 		all.append(breed)
-		if of(kind)[breed].get("clan", clan) == clan:
+		if line.get("clan", clan) == clan and line.get("weapon", weapon) == weapon:
 			out.append(breed)
 	return all if out.is_empty() else out
 
