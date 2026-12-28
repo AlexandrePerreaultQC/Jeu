@@ -90,8 +90,7 @@ def fanion(bag, foot, high, long=.40, wide=.24, seed=2):
             wave = math.sin(t[i] * 7.5 + s[j] * .9 + seed) * .030 * t[i] ** .7
             P[i, j] = top - d * (.030 + s[j] * wide * (1 - .10 * t[i])) + np.array([wave, -.10 * x - .05 * t[i] ** 2 * long, x])
     S, V = t * long, s * wide
-    bag.grid('fanion', P, S, V)
-    bag.grid('fanion', P[:, ::-1] + np.array([.0016, 0, 0]), S, V[::-1])
+    X.feuille(bag, 'fanion', P, S, V, .0024, up=(1, 0, 0))
     for q in (0.0, .5, 1.0):
         L.tube(bag, 'corde', [top - d * (.030 + q * wide) + np.array([.010 * math.cos(a), 0, .010 * math.sin(a)]) for a in np.linspace(0, math.tau, 7)], [.0030] * 7, 3)
 

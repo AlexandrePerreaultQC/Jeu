@@ -1,6 +1,6 @@
-"""Les races choisies, dans une vraie partie : une image pour dehors, une pour les grottes.
+"""Les races choisies, dans une vraie partie : une image pour les montures, une pour dehors, une pour les grottes.
 
-python en_jeu.py <dossier des photos> <dossier de sortie> [graine]
+python en_jeu.py <dossier des photos> <dossier de sortie> [graine] [montures|dehors|grottes]
 Photos : tools/capture_breeds_world.gd, en 1920 x 1080."""
 import os
 import sys
@@ -13,9 +13,13 @@ from planches import BADGE, INK, PAPER, SOFT, fitted, font
 CELL, HEAD, FOOT, GAP = (960, 540), 130, 62, 12
 # planche -> (titre, [(photo, numéros, légende ou rien pour le titre du choix, part gardée [milieu, largeur], toute la largeur)])
 PLANCHES = {
+    'montures': ('Tes montures, dans une vraie partie', [
+        ('cavaliers', '35, 36', 'Les deux poneys et les deux chevaux', (0.52, 0.56, 0.60), True),
+        ('destriers', '37, 38', 'Les deux coursiers et les deux destriers', (0.52, 0.56, 0.60), True),
+        ('cavaliers_nuit', '35, 36', 'La nuit : leurs lanternes éclairent le chemin', (0.52, 0.56, 0.60), True),
+        ('destriers_nuit', '37, 38', 'La nuit : le feu du 38.1 reste sur lui', (0.52, 0.56, 0.60), True),
+    ]),
     'dehors': ('Tes bêtes, dans une vraie partie', [
-        ('cavaliers', '35, 36', 'Les deux poneys et les deux chevaux, chacun dans une robe du joueur', (0.52, 0.56, 0.60), True),
-        ('cavaliers_nuit', '35, 36', 'Les mêmes la nuit : leurs lanternes éclairent le sol', (0.52, 0.56, 0.60), True),
         ('loups_gris', '30.1', None, (0.50, 0.64, 0.46), False), ('loups_enchaines', '30.2', None, (0.50, 0.64, 0.46), False),
         ('ours', '31.1', None, (0.52, 0.68, 0.42), False), ('ours_runes', '31.3', None, (0.52, 0.64, 0.46), False),
         ('lapins', '26.1', None, (0.50, 0.77, 0.40), False), ('renard', '27.1', None, (0.50, 0.81, 0.30), False),
@@ -66,5 +70,5 @@ def planche(photos, out, seed, key):
 
 
 if __name__ == '__main__':
-    for name in PLANCHES:
+    for name in sys.argv[4:] or PLANCHES:
         planche(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else '1', name)

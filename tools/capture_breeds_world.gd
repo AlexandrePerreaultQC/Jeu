@@ -12,7 +12,11 @@ const WILD := {
 	"cerfs": ["deer", 0, 2, 8.0, 2.4], "sangliers": ["boar", 0, 2, 12.0, 1.2],
 	"renard": ["fox", 0, 1, 18.0, 0.2], "lapins": ["rabbit", 0, 3, 11.0, 0.8],
 }
-const MOUNTS := [["pony", 0], ["pony", 1], ["horse", 0], ["horse", 1]]
+## Montures et leurs cavaliers : image (et la même de nuit, « …_nuit ») -> [bête, rang de sa race].
+const MOUNTS := {
+	"cavaliers": [["pony", 0], ["pony", 1], ["horse", 0], ["horse", 1]],
+	"destriers": [["courser", 0], ["courser", 1], ["warhorse", 0], ["warhorse", 1]],
+}
 ## Grottes : image -> [bête, rang, combien, distance (m)].
 const CAVES := {
 	"chauves_rousses": ["bat", 0, 3, 2.2], "chauves_vampires": ["bat", 1, 3, 2.2], "chauves_veilleuses": ["bat", 2, 3, 2.2],
@@ -37,7 +41,10 @@ func _tour() -> void:
 	for shot: String in WILD:
 		if _wanted(shot):
 			await _wild(shot, WILD[shot])
-	await _riders()
+	for shot: String in MOUNTS:
+		if _wanted(shot) or _wanted(shot + "_nuit"):
+			await _riders(shot, MOUNTS[shot])
+	await _own_mount()
 	await _convoy()
 	for shot: String in CAVES:
 		if _wanted(shot):
@@ -99,16 +106,14 @@ func _stand(c: RefCounted, at: Vector3, heading: float, speed: float) -> void:
 	_sim.population.moved(c)
 
 
-func _riders() -> void:
-	if not (_wanted("cavaliers") or _wanted("cavaliers_nuit") or _wanted("monture_nuit")):
-		return
+func _riders(shot: String, mounts: Array) -> void:
 	var spot := _flat(0.5)
 	var ahead := Vector3(-spot.x, 0, -spot.z).normalized()
 	var side := ahead.cross(Vector3.UP)
 	_put(spot, ahead)
-	for k in MOUNTS.size():
-		var at := spot + ahead * (4.6 + 0.8 * (k % 2)) + side * (ASIDE + (k - 1.5) * 2.5)
-		var horse := _new(MOUNTS[k][0], MOUNTS[k][1], at)
+	for k in mounts.size():
+		var at := spot + ahead * (4.6 + 0.8 * (k % 2)) + side * (ASIDE + (k - (mounts.size() - 1) * 0.5) * 2.5)
+		var horse := _new(mounts[k][0], mounts[k][1], at)
 		horse.heading = atan2(ahead.x, ahead.z) + 0.75
 		var rider: RefCounted = _sim.fighters[k + 1]
 		rider.human = true
@@ -121,12 +126,21 @@ func _riders() -> void:
 		await _frames(6)
 		rider.intent.mount = false
 		print("cavalier ", k, " : ", "monté sur %s %d" % [rider.mount.kind, rider.mount.breed] if rider.mount != null else "à pied")
-	await _view("cavaliers", spot, ahead, -0.14, {"hour": 9.5})
-	await _view("cavaliers_nuit", spot, ahead, -0.14, {"hour": 22.5})
-	for k in MOUNTS.size():
+	await _view(shot, spot, ahead, -0.14, {"hour": 9.5})
+	await _view(shot + "_nuit", spot, ahead, -0.14, {"hour": 22.5})
+	for k in mounts.size():
 		_sim.fighters[k + 1].pos = Vector3(900.0, 0.0, 900.0)
 	_clear()
-	_new("horse", 0, spot + side * 1.4)
+
+
+## La monture du joueur, vue comme il la voit.
+func _own_mount() -> void:
+	if not _wanted("monture_nuit"):
+		return
+	var spot := _flat(0.5)
+	var ahead := Vector3(-spot.x, 0, -spot.z).normalized()
+	_put(spot, ahead)
+	_new("horse", 0, spot + ahead.cross(Vector3.UP) * 1.4)
 	await _frames(10)
 	_main.client.send_action("mount", 0)
 	await _frames(30)

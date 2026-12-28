@@ -45,13 +45,13 @@ def panier(b, bag, centre, half, high, seed=1, side=-1, mat='osier'):
     e = .62                                                                       # carré arrondi
     ring = np.stack([np.sign(np.cos(a)) * np.abs(np.cos(a)) ** e, np.sign(np.sin(a)) * np.abs(np.sin(a)) ** e], 1)
     o = np.asarray(centre, float)
-    prof = [(0, .02), (0, .80), (.12, .90), (.45, 1.0), (.80, .98), (1.0, 1.03), (.96, .93), (.72, .88)]
+    prof = [(0, .02), (0, .80), (.12, .90), (.45, 1.0), (.80, .98), (1.0, 1.03), (.96, .93), (.72, .88), (.66, .02)]  # le dernier : le fond, sous les denrées
     rows, S = [], None
     for y, r in prof:
         rows.append(np.stack([o[0] + ring[:, 0] * half[0] * r, np.full(n + 1, o[1] + (y - .5) * high), o[2] + ring[:, 1] * half[1] * r], 1))
     G = np.stack(rows, 1)
     S = L.arc_length(G[:, 3])
-    V = np.array([.02, .06, .08, .5 * high, .85 * high, high, high * .96, high * .72])
+    V = np.array([.02, .06, .08, .5 * high, .85 * high, high, high * .96, high * .72, high * .72 - half[0]])
     bag.grid(mat, G, S, V)
     top = o[1] + high / 2
     rim = np.stack([o[0] + ring[:-1, 0] * half[0], np.full(n, top + .004), o[2] + ring[:-1, 1] * half[1]], 1)
