@@ -31,6 +31,7 @@ class MatchLink extends RefCounted:
 
 var players: Array[Dictionary] = [] ## {id, name, look}
 var game := 0         ## numéro de la partie : augmente à chaque accueil
+var friends: Array = []  ## numéros de mon groupe ; vide : toute la salle est ensemble
 var me := -1          ## ma place dans « players »
 var mode := Rules.DEFAULT_MODE
 var fighters := Rules.FIGHTERS ## combattants réglés par l'hôte
@@ -57,6 +58,11 @@ func _init(link: RefCounted, name: String, look: String) -> void:
 ## Vrai quand la liaison est finie, quelle qu'en soit la raison.
 func over() -> bool:
 	return refused != "" or closed or lost
+
+
+## Le départ est imminent : plus la peine de préparer la salle.
+func about_to_start() -> bool:
+	return false
 
 
 ## À appeler à chaque image.

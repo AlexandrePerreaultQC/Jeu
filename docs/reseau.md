@@ -4,6 +4,8 @@ Il y a aussi un **serveur de recherche de partie**, à héberger à part : [serv
 
 Demande d'Alexandre : « héberger un serveur où des gens puissent se joindre dans un lobby », sans que les autres installent quoi que ce soit, et de façon sécuritaire. Un joueur héberge (son PC est le serveur), les autres le rejoignent avec un **code d'invitation**. Aucun service externe, rien de payant. Guide pour les joueurs : [jouer-avec-amis.md](jouer-avec-amis.md).
 
+La salle d'attente se passe sur un grand navire qui fait le tour d'une île : [lobby-bateau.md](lobby-bateau.md).
+
 ## Ce qui se passe
 
 1. **H · Héberger en réseau** : le jeu fabrique une clé, un certificat et un secret (en mémoire seulement, nouveaux à chaque salle), écoute les ports UDP **7777 et 7778** et demande à la box de les ouvrir (UPnP, dans un fil, bail de 6 h ; les box sans durée limitée reçoivent une redirection permanente). Ils sont refermés en fermant la salle ou le jeu ; après un plantage, au bout du bail (jamais pour une box sans bail : l'enlever à la main).

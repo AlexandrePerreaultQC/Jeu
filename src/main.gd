@@ -68,12 +68,14 @@ const Language := preload("res://src/text/language.gd")
 const Opening := preload("res://src/intro/opening.gd")
 const LandingScreen := preload("res://src/ui/landing_screen.gd")
 const LandingView := preload("res://src/view/landing_view.gd")
+const VoyageView := preload("res://src/view/voyage/voyage_view.gd")
 const PauseMenu := preload("res://src/ui/pause_menu.gd")
 const Autoplay := preload("res://src/autoplay/autoplay.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
 const OFFLINE_DELAY := 0.085 ## retard d'affichage hors ligne : un tic, plus une image lente
+const COVERED_FRAMES := 2 ## images de l'écran de chargement avant de bâtir l'île derrière lui
 const BOOTED_FRAMES := 10 ## images affichées avant de juger bon le pack monté (boot.gd)
 
 enum Mode { OFFLINE, WALK, ONLINE }
@@ -90,6 +92,12 @@ var _opening: Opening ## la vidéo d'intro, au lancement
 var beach_choice := false
 var _landing_screen: LandingScreen
 var _landing_view: LandingView
+## La salle d'attente sur le navire (docs/lobby-bateau.md) : le jeu ; les tests le demandent.
+var sail_lobby := false
+var _voyage: VoyageView
+var _sea := NextMatch.new() ## l'île dont le navire fait le tour, générée dans un fil
+var _moored := {}           ## {data, view} : cette île, prête ; « view » déjà bâtie après une partie
+var _boarding := 0          ## images d'écran de chargement déjà montrées avant l'embarquement
 var training := false ## entraînement (docs/entrainement.md), hors ligne seulement
 var course_key := Lessons.FULL ## à l\'entraînement, le parcours (Lessons.COURSES)
 var first_time := false ## tout premier lancement : l'entraînement est mis en avant
@@ -217,6 +225,8 @@ func _ready() -> void:
 	var asked := false ## une option de la ligne de commande a déjà tout décidé
 	beach_choice = beach_choice or (get_tree().current_scene == self
 			and not "--sans-barque" in OS.get_cmdline_user_args())
+	sail_lobby = sail_lobby or (get_tree().current_scene == self
+			and not "--sans-navire" in OS.get_cmdline_user_args())
 	threaded_match = threaded_match or (get_tree().current_scene == self
 			and not "--sans-fil" in OS.get_cmdline_user_args())
 	if get_tree().current_scene == self: # choix gardé ; l'option ci-dessous l'emporte
@@ -559,6 +569,7 @@ func find_game() -> void:
 	screen.opened.connect(func(client_link: RoomClient) -> void:
 		mode = Mode.ONLINE
 		training = false
+		_reuse_prepared()
 		session = client_link
 		session.lobby_changed.connect(_on_lobby_changed, CONNECT_DEFERRED))
 	lobby = screen
@@ -734,7 +745,7 @@ func _close_ports() -> void:
 
 func _enter_room(link: RefCounted, player_name: String) -> void:
 	mode = Mode.ONLINE
-	_next.discard() # l'île préparée dans le menu ne servira pas
+	_reuse_prepared()
 	training = false
 	session = RoomClient.new(link, player_name, Cosmetics.encode(look))
 	# Différé : le message peut arriver au milieu d'une image de jeu.
@@ -751,6 +762,88 @@ func _on_lobby_changed() -> void:
 	lobby.show_room(session.players, session.me, session.mode,
 			_room_port if room != null else 0, session.fighters)
 	_show_invite()
+	_show_crew()
+
+
+## En ligne, la partie préparée dans le menu ne servira pas ; son île, si, derrière le navire.
+func _reuse_prepared() -> void:
+	if sail_lobby and not _sea.pending():
+		var idle := _sea
+		_sea = _next
+		_next = idle
+	_next.discard()
+
+
+## À chaque image dans la salle : prépare l'île, puis embarque dès qu'elle est prête.
+func _update_voyage() -> void:
+	if not sail_lobby or lobby == null or not lobby.visible or client != null or session.me < 0 \
+			or session.in_match or session.about_to_start() \
+			or (room != null and room.state != Room.State.LOBBY):
+		return
+	if _voyage != null:
+		_voyage.panel_share = lobby.panel_share()
+		return
+	if _moored.is_empty():
+		_moored = _sea.collect()
+		if _moored.is_empty():
+			if not _sea.pending():
+				var stop := []
+				_sea.prepare([], _sea_island.bind(_random_seed(), stop), stop)
+			return
+	# Bâtir l'île fige l'image un moment : l'écran de chargement d'abord.
+	_loading.visible = true
+	_loading_label.text = "Le navire prend la mer…"
+	_boarding += 1
+	if _boarding > COVERED_FRAMES:
+		_board()
+
+
+## Exécuté dans le fil : l'île seule, sans partie ni carte.
+static func _sea_island(seed_value: int, stop: Array) -> Dictionary:
+	var island := IslandGenerator.generate(seed_value, {}, stop)
+	return {} if island == null else {"data": island}
+
+
+func _board() -> void:
+	var island: IslandData = _moored.data
+	var view: Node3D = _moored.get("view")
+	if view == null:
+		view = _build_view(island)
+		remove_child(view)
+	_moored = {}
+	_boarding = 0
+	_voyage = VoyageView.new()
+	add_child(_voyage)
+	_voyage.panel_share = lobby.panel_share()
+	_voyage.setup(island, view)
+	_sound.sail(island, _voyage.ship, _voyage.sky())
+	_loading.visible = false
+	_show_crew()
+
+
+func _show_crew() -> void:
+	lobby.scenery = _voyage != null
+	if _voyage != null and session.me >= 0:
+		_voyage.crew.show_crew(VoyageView.CrewView.aboard(session.players, session.me, session.friends),
+				session.players[session.me].id)
+
+
+## Le navire et son île s'en vont : une partie commence, ou l'on quitte la salle.
+func _leave_voyage() -> void:
+	_sea.discard()
+	if _moored.get("view") != null:
+		_moored.view.free()
+	_moored = {}
+	if _boarding > 0:
+		_loading.visible = false
+	_boarding = 0
+	if _voyage != null:
+		_sound.detach()
+		remove_child(_voyage)
+		_voyage.queue_free()
+		_voyage = null
+	if lobby != null:
+		lobby.scenery = false
 
 
 ## Démonte la partie en réseau, sans quitter la salle.
@@ -759,6 +852,10 @@ func _leave_match() -> void:
 	_link = null
 	server = null
 	if _thread == null:
+		if sail_lobby and _view_script != null and _view != null: # le navire quitte l'île où l'on vient de jouer
+			remove_child(_view)
+			_moored = {"data": data, "view": _view}
+			_view = null
 		_free_island()
 	_loading.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -770,6 +867,7 @@ func leave_network(why := "") -> void:
 	if _thread != null:
 		_thread.wait_to_finish()
 		_thread = null
+	_leave_voyage()
 	if session != null:
 		session.close()
 		session = null
@@ -840,6 +938,7 @@ func _online_process(delta: float) -> void:
 		elif client != null:
 			client.update(delta)
 		return
+	_update_voyage()
 	if room != null and room.state == Room.State.STARTING:
 		var seeds := MatchServer.draw_seeds() # secret, public
 		_prepare_online(_random_seed(), seeds[0], room.mode, room.humans(),
@@ -874,6 +973,7 @@ func _online_process(delta: float) -> void:
 ## settings : chez l'hôte les siens, chez l'invité ceux reçus de l'hôte (bornés).
 func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, humans: int,
 		settings: Dictionary, public_seed := 0) -> void:
+	_leave_voyage()
 	lobby.visible = false
 	_settings_panel.close()
 	_controls_panel.close()
@@ -1236,21 +1336,27 @@ func _physics_process(delta: float) -> void:
 		_view.set_open_chests(client.open_chests)
 
 
+## L'île à l'écran, avec l'affichage choisi.
+func _build_view(island: IslandData) -> Node3D:
+	var view: Node3D = _view_script.new()
+	view.display = DisplaySettings.resolve(quality, shadows)
+	get_viewport().scaling_3d_scale = view.display.scale
+	MistPuffs.share = view.display.puff_share
+	Decor.size_people(view.display.people_pictures)
+	if _keep_saves:
+		var sharpness := Sharpness.new()
+		sharpness.setup(view.display.scale)
+		view.add_child(sharpness)
+	get_viewport().msaa_3d = view.display.msaa
+	add_child(view)
+	view.build(island)
+	return view
+
+
 func _show_island(island: IslandData, map: Image) -> void:
 	data = island
 	if _view_script != null:
-		_view = _view_script.new()
-		_view.display = DisplaySettings.resolve(quality, shadows)
-		get_viewport().scaling_3d_scale = _view.display.scale
-		MistPuffs.share = _view.display.puff_share
-		Decor.size_people(_view.display.people_pictures)
-		if _keep_saves:
-			var sharpness := Sharpness.new()
-			sharpness.setup(_view.display.scale)
-			_view.add_child(sharpness)
-		get_viewport().msaa_3d = _view.display.msaa
-		add_child(_view)
-		_view.build(data)
+		_view = _build_view(data)
 	else:
 		push_warning("island_view.gd absent ou invalide : l'île n'est pas affichée.")
 		_view = Node3D.new()
@@ -1652,6 +1758,8 @@ func _exit_tree() -> void:
 		Boot.release() # fermeture normale : pas un échec de démarrage (boot.gd)
 		BugReport.end()
 	_next.close()
+	_leave_voyage()
+	_sea.close()
 	_close_ports() # en quittant le jeu, la box est refermée avant de partir
 	for old in _closing:
 		old.wait()

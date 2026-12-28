@@ -35,6 +35,15 @@ func take(key: Array, rehost: Callable) -> Thread:
 	return again
 
 
+## Le résultat s'il est prêt (il n'est rendu qu'une fois), sinon {} sans attendre.
+func collect() -> Dictionary:
+	if _thread == null or _thread.is_alive():
+		return {}
+	var out: Dictionary = _thread.wait_to_finish()
+	_thread = null
+	return out
+
+
 ## Abandonne la préparation, sans attendre.
 func discard() -> void:
 	if _thread != null:

@@ -19,7 +19,7 @@ const LARGE := 1024 ## côté à partir duquel une image est compressée (points
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
 ## « betes » n'est qu'une bête à l'essai, le temps d'une photo (tools/concepts/ia/betes/photos.sh).
-const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "sommet", "perso", "barque", "autels",
+const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "sommet", "perso", "barque", "navire", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers",
 		# Les boss 22 à 25 (tools/concepts/ia/integrer_boss.py) et les épées des trois chevaliers.
@@ -56,6 +56,7 @@ const BOSSES := {"sorcier_menhirs": 896, "sorcier_corbeau": 896, "chevalier_gisa
 		"chevalier_epees": 896, "golem_obsidienne": 896, "dragon_roi": 896, "dragon_aurores": 896, "dragon_colline": 896,
 		"epee_gisant": 512, "epee_ronces": 512, "epee_neuvieme": 512, "butin": 896, "reliques": 896}
 const BOSS_QUALITY := 0.6
+const PACKED := {"navire": 2048} ## grandes images rangées en WebP, sans toucher à leur maille
 const SMALL := {"monstres": 512} ## images devenues presque inutiles : il n'y reste que le rocher lancé
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
@@ -154,7 +155,7 @@ func _dropped(family: String, name: String) -> bool:
 
 func _texture(name: String) -> void:
 	var image := Image.load_from_file(ProjectSettings.globalize_path(_from + name + ".png"))
-	var side: int = [HEAVY, _fine, BOSSES, SMALL].reduce(func(found: int, sides: Dictionary) -> int:
+	var side: int = [HEAVY, _fine, BOSSES, PACKED, SMALL].reduce(func(found: int, sides: Dictionary) -> int:
 			return sides.get(name, found), 0)
 	if side > 0:
 		image.resize(side, side, Image.INTERPOLATE_LANCZOS)

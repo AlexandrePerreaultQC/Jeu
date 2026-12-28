@@ -24,7 +24,9 @@ const JOLT := 0.05           ## elle pique en touchant le fond (rad)
 const HOP_SECONDS := 0.62    ## du bord jusqu'au sable
 const HOP_HEIGHT := 0.75
 const BOW_REACH := 4.4       ## du milieu de la barque au sable où l'on retombe (m)
-const WAKE := {"color": Color(1, 1, 1, 0.42), "length": 9.0, "spread": 2.3, "width": 0.5, "full": 5.0}
+## « start » : où il commence, le long de la coque ; « from », « to » : son écart à la proue, puis au bout.
+const WAKE := {"color": Color(1, 1, 1, 0.42), "length": 9.0, "spread": 2.3, "width": 0.5, "full": 5.0,
+		"start": -2.6, "from": 0.35, "to": 1.2}
 
 var _clock := 0.0
 var _beached := 0.0          ## secondes depuis qu'elle est échouée
@@ -42,7 +44,7 @@ func _init(sail := 0) -> void:
 		node.material_override = paint
 		_sway.add_child(node)
 	_clock = sail * 1.7
-	_wake.mesh = _wake_mesh()
+	_wake.mesh = wake_mesh(WAKE)
 	_wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_wake)
 
@@ -74,15 +76,15 @@ static func hop(from: Vector3, to: Vector3, k: float) -> Vector3:
 
 
 ## Deux traînées d'écume qui s'écartent derrière la proue.
-static func _wake_mesh() -> ArrayMesh:
+static func wake_mesh(shape: Dictionary) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var clear := Color(WAKE.color, 0.0)
+	var clear := Color(shape.color, 0.0)
 	for side: float in [-1.0, 1.0]:
 		const PARTS := 8
 		var edge := func(part: float, across: float) -> Vector3:
-			var x := lerpf(0.35, 1.2 + float(WAKE.spread) * part, sqrt(part)) + across * float(WAKE.width) * (0.4 + part)
-			return Vector3(side * x, 0.05, -2.6 + float(WAKE.length) * part)
+			var x := lerpf(float(shape.from), float(shape.to) + float(shape.spread) * part, sqrt(part)) + across * float(shape.width) * (0.4 + part)
+			return Vector3(side * x, 0.05, float(shape.start) + float(shape.length) * part)
 		for k in PARTS:
 			var a := float(k) / PARTS
 			var b := float(k + 1) / PARTS
@@ -91,7 +93,7 @@ static func _wake_mesh() -> ArrayMesh:
 				var corners := [[a, inner], [b, inner], [b, inner + 1.0], [a, inner], [b, inner + 1.0], [a, inner + 1.0]]
 				for corner: Array in corners:
 					var full := absf(float(corner[1])) < 0.5
-					st.set_color(Color(WAKE.color, WAKE.color.a * (1.0 - float(corner[0]))) if full else clear)
+					st.set_color(Color(shape.color, shape.color.a * (1.0 - float(corner[0]))) if full else clear)
 					st.add_vertex(edge.call(corner[0], corner[1]))
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true

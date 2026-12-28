@@ -8,8 +8,10 @@ const FinderRules := preload("res://src/net/finder_rules.gd")
 signal opened(client: RefCounted) ## la liaison est lancée : à main.gd de la faire vivre
 
 const SERVER_PREFS := "user://recherche.json"
-const LIST_HEIGHT := 260.0
-const COLUMNS := 3
+const LIST_HEIGHT := 280.0
+const GROUP_HEIGHT := 125.0 ## quatre noms
+const COLUMNS := 2
+const LIST_GAP := 14.0
 
 var client: FinderClient
 var look := Callable() ## la tenue du moment (Cosmetics.encode)
@@ -112,13 +114,14 @@ func show_room(players: Array, me: int, mode: String, _port: int,
 		label.add_theme_font_size_override("font_size", 18)
 		var friend: bool = players[k].id in client.friends
 		label.add_theme_color_override("font_color", GOLD if friend else TEXT)
-		label.custom_minimum_size.x = 260.0
+		label.custom_minimum_size.x = _wide(COLUMNS, LIST_GAP) - 6.0 # la barre de défilement
 		label.clip_text = true
 		_list.add_child(label)
 
 
 func _build(waiting: bool) -> void:
 	_clear()
+	_dock(true)
 	_join_field = null
 	var title := "Recherche d'une partie" if waiting else "Trouver une partie"
 	if client.state == "starting":
@@ -136,11 +139,11 @@ func _build(waiting: bool) -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	scroll.custom_minimum_size = Vector2(0, LIST_HEIGHT if waiting else 100.0)
+	scroll.custom_minimum_size = Vector2(0, LIST_HEIGHT if waiting else GROUP_HEIGHT)
 	_box.add_child(scroll)
 	scroll.visible = waiting or client.code != "" # seul à l'accueil : rien à lister
 	_list = GridContainer.new()
-	_list.add_theme_constant_override("h_separation", 24)
+	_list.add_theme_constant_override("h_separation", int(LIST_GAP))
 	scroll.add_child(_list)
 	if not waiting:
 		if client.leader:
@@ -153,7 +156,7 @@ func _build(waiting: bool) -> void:
 			_box.add_child(grid)
 			for key: String in Rules.MODES:
 				if Rules.MODES[key].get("finder", false):
-					_button(Rules.MODES[key].short, grid, FinderRules.MODE_WIDTH) \
+					_button(Rules.MODES[key].short, grid, _wide(FinderRules.MODE_COLUMNS)) \
 							.pressed.connect(func() -> void: client.search(key))
 		else:
 			_line("Le chef du groupe lance la recherche.", 22, FADED)
@@ -163,17 +166,17 @@ func _build(waiting: bool) -> void:
 			_join_field = LineEdit.new()
 			_join_field.placeholder_text = "Code d'un ami"
 			_join_field.max_length = 16
-			_join_field.custom_minimum_size = Vector2(275, 46)
+			_join_field.custom_minimum_size = Vector2(_wide(2), 46)
 			_join_field.add_theme_font_size_override("font_size", 24)
 			row.add_child(_join_field)
 			_join_field.text_submitted.connect(func(text: String) -> void: client.join_group(text))
-			_button("Rejoindre le groupe", row, 275.0).pressed.connect(
+			_button("Rejoindre le groupe", row, _wide(2)).pressed.connect(
 					func() -> void: client.join_group(_join_field.text))
 		else:
 			_button("Quitter le groupe").pressed.connect(func() -> void: client.leave_group())
 		var bottom := _row() # côte à côte : tout doit tenir à l'écran
-		_button("Personnaliser", bottom, 275.0).pressed.connect(wardrobe_requested.emit)
-		_button("Quitter le serveur", bottom, 275.0).pressed.connect(left.emit)
+		_button("Personnaliser", bottom, _wide(2)).pressed.connect(wardrobe_requested.emit)
+		_button("Quitter le serveur", bottom, _wide(2)).pressed.connect(left.emit)
 	elif client.state != "starting":
 		if client.leader:
 			_button("Annuler la recherche").pressed.connect(func() -> void: client.cancel())
@@ -181,6 +184,7 @@ func _build(waiting: bool) -> void:
 			_button("Quitter le groupe").pressed.connect(func() -> void: client.leave_group())
 		_button("Quitter le serveur").pressed.connect(left.emit)
 	_note = _line("", 20, DANGER)
+	_wrap(_note)
 
 
 func _row() -> HBoxContainer:
