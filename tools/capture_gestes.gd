@@ -28,6 +28,7 @@ const BOSSES := {"troll": "troll_slam", "sorcerer": "menhir_crush", "sorcerer_ra
 		"knight_thorns": "thorn_whip", "knight_swords": "nine_wheel", "magma_golem": "magma_fist"}
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const Folk := preload("res://src/creatures/folk.gd")
+const FolkLooks := preload("res://src/view/folk_looks.gd")
 const GOBLINS := ["goblin", "goblin_archer", "goblin_chief"]
 const Rules := preload("res://src/game/rules.gd")
 
@@ -401,8 +402,7 @@ func _person(kind: String, breed: int) -> FighterView:
 	var stats: Dictionary = Catalog.KINDS[kind]
 	var view: FighterView = CreaturesView.make(kind)
 	_view.add_child(view)
-	var weapon: String = Folk.entry(kind, breed).get("weapon", stats.get("archer", stats.get("weapon", "fists")))
-	view.setup({"id": 1, "kind": kind, "breed": breed, "weapon": weapon,
+	view.setup({"id": 1, "kind": kind, "breed": breed, "weapon": FolkLooks.arms(kind, breed)[0],
 			"armor": stats.get("armor", 0), "shield": stats.get("shield", 0)})
 	view.set_process(false)
 	_play(view, 0.3)
