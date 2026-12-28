@@ -721,6 +721,8 @@ func _start_jump(f: Fighter) -> void:
 	f.crouched = false
 	f.channel = -1.0
 	counts.jumps += 1
+	# La vue et le son du grand saut (poussière, queue de renard) se branchent là-dessus.
+	events.append({"t": "power_use", "id": f.id, "power": "leap"})
 	if f.human:
 		# Sauter d'un toit : l'appui est là où l'on se tient.
 		if _jumped.has(f.id) and f.pos.y <= ground.ground_y(f.pos.x, f.pos.z) + 15.0:
