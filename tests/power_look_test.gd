@@ -228,23 +228,39 @@ func _test_effects() -> void:
 		_check(seen.tail > 0.2 and seen.tail < 0.75, "queue de renard, %s : vue jusqu'à %.2f s" % [name, seen.tail])
 		_check(not seen.dim, "%s : un saut éteint les lueurs de son pouvoir" % name)
 	floors.free()
-	client.fighters[4] = _info(4, Vector3(8, 0, 9), {"power": "leap"})
-	# Le mien : en salle, l'annonce me trouve déjà en l'air, et la poussière reste où j'ai pris appui.
+	client.fighters[4] = _info(4, Vector3(8, 0, 9))
+	# Le mien part avec mon geste ; l'annonce du serveur, qui me trouve déjà en l'air, n'y ajoute rien.
 	# La retombée, c'est quand je touche : ici sur un toit, à 4 m.
-	client.me.power = "leap"
+	client.me.power = ""
 	player.position = Vector3(3, 0, 3)
-	walk.call(0.1)
+	walk.call(1.5)
+	player.action_requested.emit("jump", 0)
 	player.standing = false
 	walk.call(0.1, func(t: float) -> void: player.position = Vector3(3, 14.0 * t, 3.0 - 8.0 * t))
 	client.power_used.emit(1, "leap")
-	_check(view._bursts[-1].position.is_equal_approx(Vector3(3, 0, 3)), "départ de mon bond : %s" % view._bursts[-1].position)
+	_check(view._bursts.size() == 1 and view._bursts[0].position.is_equal_approx(Vector3(3, 0, 3)),
+			"départ de mon saut : %s" % [view._bursts.map(func(one: Node3D) -> Vector3: return one.position)])
+	_check(view._flights[1].air > 0.05, "l'annonce du serveur recommence mon saut")
 	player.position = Vector3(3, 4, 0)
 	walk.call(0.5)
-	_check(view._flights.has(1), "mon bond est oublié avant que je me pose")
+	_check(view._flights.has(1), "mon saut est oublié avant que je me pose")
 	player.standing = true
 	walk.call(STEP)
 	_check(not view._flights.has(1) and view._bursts[-1].position.is_equal_approx(Vector3(3, 4, 0)), "ma retombée sur un toit")
 	walk.call(5.0)
+
+	# Cinquante joueurs sautent sans cesse : au loin, un saut ne coûte rien.
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.make_current()
+	for far: bool in [false, true]:
+		client.fighters[4].pos = Vector3(PowerView.NEAR + 30.0 if far else 8.0, 0, 9)
+		walk.call(5.0)
+		client.power_used.emit(4, "leap")
+		_check(view._bursts.is_empty() == far, "poussière d'un saut, au loin : %s" % far)
+	camera.free()
+	walk.call(5.0)
+	client.fighters[4].pos = Vector3(8, 0, 9)
 
 	# Sprint, puis boule de feu : la main, le vol, l'éclat, la fumée.
 	client.fighters[4].merge({"power": "sprint", "sprint": true}, true)

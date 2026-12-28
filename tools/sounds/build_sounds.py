@@ -558,7 +558,6 @@ def powers(mix):
     singing = lambda hz, **kw: S("film_wind", "*Spooky singing*", pitch=hz / SINGING_HZ, **kw)
     puff = lambda start, **kw: S("film_air", "*Steam or fire*", start=start, **kw)
     whoosh = lambda start, **kw: S("film_swoosh", "*Processed swishes*", start=start, **kw)
-    rocket = lambda **kw: S("film_swoosh", "*Fireworks launching*", start=0.06, **kw)
     gust = lambda start, **kw: S("film_wind", "*sped up*", start=start, **kw)
     cloth = lambda **kw: S("rpg", "cloth.wav", **kw)
     powder = lambda start, **kw: S("film_boom", "*Black powder*", start=start, **kw)

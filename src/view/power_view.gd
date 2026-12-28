@@ -37,7 +37,6 @@ var _prayers := {}         ## numéro -> {altar, share} : qui prie, et où il en
 var _bearers := {}         ## numéro -> BearerView
 var _dashes := {}          ## numéro -> {left, dir, next (m avant la prochaine silhouette), last}
 var _flights := {}         ## bonds en cours, numéro -> {key, left, air (secondes depuis qu'il a quitté le sol)}
-var _stood := Vector3.INF  ## mon dernier appui : en salle, l'annonce de mon bond me trouve déjà en l'air
 var _balls := {}           ## numéro du tir -> {view, left}
 var _fires: Array[FireView] = [] ## vols finis, dont les braises restent
 var _bursts: Array[BurstView] = []
@@ -63,9 +62,11 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	player.action_requested.connect(_on_action)
 
 
-## Mon Dash part sans attendre le serveur : son sillage aussi.
+## Mon Dash et mon saut partent sans attendre le serveur : ce qu'on en voit aussi.
 func _on_action(action: String, value: int) -> void:
-	if action == "roll" and _client.me.get("power", "") == "dash" \
+	if action == "jump":
+		_leap(_client.my_id, "leap")
+	elif action == "roll" and _client.me.get("power", "") == "dash" \
 			and _client.me.get("stamina", 0.0) >= PowerRules.POWERS.dash.cost:
 		_dash(_client.my_id, Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(value)))
 
@@ -77,15 +78,24 @@ func _on_dashed(id: int, dir: Vector3) -> void:
 
 func _on_used(id: int, key: String) -> void:
 	var look: Dictionary = Looks.LOOKS.get(key, {})
+	if look.has("lands"):
+		if id != _client.my_id:
+			_leap(id, key)
+		return
+	var place := _place(id)
+	if look.has("start") and not place.is_empty():
+		_burst(look.start, key, place.at)
+		_glaze(id, key)
+
+
+## Quelqu'un quitte le sol : la poussière de son appui, et on guette sa retombée.
+func _leap(id: int, key: String) -> void:
 	var place := _place(id)
 	if place.is_empty():
 		return
-	var leaps := look.has("lands")
-	if look.has("start"):
-		_burst(look.start, key, _stood if leaps and id == _client.my_id and _stood != Vector3.INF else place.at)
-		_glaze(id, key)
-	if leaps:
-		_flights[id] = {"key": key, "left": FLIGHT_MAX, "air": 0.0}
+	if place.near:
+		_burst(Looks.LOOKS[key].start, key, place.at)
+	_flights[id] = {"key": key, "left": FLIGHT_MAX, "air": 0.0}
 
 
 func _on_gained(id: int, key: String) -> void:
@@ -196,9 +206,6 @@ func _process(delta: float) -> void:
 	if _client == null or not is_instance_valid(_player) or not _player.is_inside_tree():
 		return
 	_ghosts.advance(delta)
-	var mine := _player.get_global_transform_interpolated().origin
-	if _grounded(_client.my_id, mine):
-		_stood = mine
 	var here := {}
 	var praying := {} # numéro -> sa part de prière, ou -1 si on ne la connaît pas
 	if _client.me.get("alive", false):
@@ -285,7 +292,7 @@ func _follow_flight(id: int, place: Dictionary, delta: float) -> void:
 	var grounded := _grounded(id, place.at)
 	var drowned: bool = place.at.y < SEA
 	var over: bool = flight.air > CLEAR and (grounded or drowned)
-	if over and not drowned:
+	if over and not drowned and place.near:
 		_burst(Looks.LOOKS[flight.key].lands, flight.key, place.at)
 	if flight.air > 0.0 or not grounded:
 		flight.air += delta
