@@ -21,9 +21,16 @@ static func dealt(sim: RefCounted, f: Fighter, d: Dictionary) -> void:
 		f.chill_until = maxf(f.chill_until, sim.time + float(stats.chill))
 	if stats.has("bleed"):
 		# Il suit la plaie : un coup gardé, amorti par l'armure ou réduit par les réglages saigne
-		# d'autant moins. Un seul saignement à la fois : le nouveau coup le fait repartir.
-		f.bleeding = {"by": d.by, "until": sim.time + BLEED_SECONDS,
-				"each": float(stats.bleed) / BLEED_SECONDS * float(d.amount) / float(stats.damage)}
+		# d'autant moins. Une seule plaie à la fois : la nouvelle prend la place de l'ancienne si
+		# elle doit coûter davantage que ce qui lui reste.
+		var toll := float(stats.bleed) * float(d.amount) / float(stats.damage)
+		if toll > to_bleed(f, sim.time):
+			f.bleeding = {"by": d.by, "until": sim.time + BLEED_SECONDS, "each": toll / BLEED_SECONDS}
+
+
+## PV que sa plaie doit encore lui coûter.
+static func to_bleed(f: Fighter, time: float) -> float:
+	return 0.0 if f.bleeding.is_empty() else float(f.bleeding.each) * maxf(float(f.bleeding.until) - time, 0.0)
 
 
 ## Vie d'un être en pleine forme.
