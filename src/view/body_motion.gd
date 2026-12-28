@@ -102,6 +102,17 @@ const RIDE := {
 }
 ## Sans monture connue (seat vide) : allure devinée à la vitesse [m/s, allure], tours par mètre.
 const RIDE_GUESS := {"paces": [[7.0, "gallop"], [3.0, "trot"], [0.0, "walk"]], "turns": 0.38}
+## Tourner sur place : le corps tourne au-dessus de pieds qui restent où ils sont. Quand l'un est de
+## travers de plus de « slack » (rad), il fait un petit pas : seconds, lift (hauteur, m), toe (pointe
+## baissée, rad), lead (il se pose d'avance du chemin que le corps fera en tant de secondes) ; hurry :
+## le pas presse d'autant par rad/s, pour que le pied ne soit jamais semé ; most : jamais plus de
+## travers (rad) ; weight : le poids passe sur l'autre jambe (m) ; hips : le bassin garde cette part
+## du retard des pieds ; below : seulement sous cette allure (m/s).
+const PIVOT := {"slack": 0.50, "seconds": 0.26, "lift": 0.075, "toe": -0.30, "lead": 0.12, "hurry": 0.45, "most": 1.1,
+		"weight": 0.035, "hips": 0.5, "below": 0.6}
+## Sur une pente (m par m, footing.gd) : les pieds la suivent jusqu'à « most », le bassin descend de
+## cette part (give) vers le plus bas des deux, et le buste se penche vers le haut de la côte (lean).
+const SLOPE := {"most": 0.65, "give": 0.85, "lean": 0.35, "smooth": 12.0}
 const PICKUP := 26.0       ## m/s² : l'allure affichée rejoint la vitesse sans à-coup
 const TURN_SPEED := 20.0   ## rad/s : demi-tour rapide mais continu
 const CROUCH_BLEND := 0.15 ## secondes pour s'accroupir ou se relever
@@ -139,6 +150,10 @@ var _rise := 0.0            ## vitesse verticale montrée (m/s)
 var _leap_keys: Array = LEAP.still
 var _mirrored := false      ## ce saut-là part de l'autre jambe
 var _depth := 0.0           ## eau au-dessus des pieds (m)
+var _slope := Vector3.ZERO  ## relief sous lui (footing.gd, under)
+var _pivot: Array[float] = [0.0, 0.0]        ## de combien chaque pied posé est de travers (rad, + à gauche)
+var _pivot_from: Array[float] = [0.0, 0.0]
+var _pivot_step: Array[float] = [-1.0, -1.0] ## part du petit pas qui le remet droit ; -1 : posé
 var _mount_speed := 0.0
 var _ride_turns := 0.0      ## tours de pattes devinés, sans monture connue
 var _ride_now := {}         ## réglages de RIDE, fondus d'une allure à l'autre
@@ -152,7 +167,7 @@ func start(seed_value: float) -> void:
 
 ## now : { velocity (m/s, repère du modèle), turn (rad/s, + à gauche) } et, si besoin,
 ## crouched, airborne, leaping, swimming, mounted (bool), saddle_twist (rad), fall (m/s vers le
-## bas), depth (m d'eau au-dessus des pieds).
+## bas), depth (m d'eau au-dessus des pieds), slope (Footing.under).
 func advance(delta: float, now: Dictionary) -> void:
 	if delta <= 0.0:
 		return
@@ -207,7 +222,71 @@ func advance(delta: float, now: Dictionary) -> void:
 	leap = move_toward(leap, 1.0 if leaping else 0.0, delta / float(LEAP.blend))
 	_depth = move_toward(_depth, 0.0 if mounted or airborne else float(now.get("depth", 0.0)), delta * float(WADE.smooth))
 	wade = smoothstep(float(WADE.from), float(WADE.deep), _depth) * (1.0 - swim)
+	_slope = _slope.lerp((now.get("slope", Vector3.ZERO) as Vector3) * (1.0 - swim), 1.0 - exp(-delta * float(SLOPE.smooth)))
+	_turn_feet(delta, float(now.get("turn", 0.0)), gait < float(PIVOT.below) and not (airborne or mounted or swim > 0.0))
 	swing = cos((phase - 0.02) * TAU) * minf(gait / 2.0, 1.0)
+
+
+## Les pieds quand le corps tourne : posés, ils restent tournés comme avant ; trop de travers, l'un
+## puis l'autre fait un petit pas, d'abord celui du côté où l'on tourne.
+func _turn_feet(delta: float, turn: float, planted: bool) -> void:
+	if not planted:
+		for i in 2:
+			_pivot[i] = lerpf(_pivot[i], 0.0, 1.0 - exp(-delta * 14.0))
+			_pivot_step[i] = -1.0
+		return
+	var most := float(PIVOT.most)
+	for i in 2:
+		_pivot[i] = clampf(_pivot[i] - turn * delta, -most, most)
+		_pivot_from[i] = clampf(_pivot_from[i] - turn * delta, -most, most)
+	if _pivot_step[0] < 0.0 and _pivot_step[1] < 0.0:
+		var first := 0 if turn > 0.0 else 1
+		if absf(_pivot[1 - first]) > absf(_pivot[first]) + 0.05:
+			first = 1 - first
+		if absf(_pivot[first]) > float(PIVOT.slack):
+			_pivot_step[first] = 0.0
+			_pivot_from[first] = _pivot[first]
+	for i in 2:
+		if _pivot_step[i] < 0.0:
+			continue
+		_pivot_step[i] += delta / float(PIVOT.seconds) * (1.0 + absf(turn) * float(PIVOT.hurry))
+		var ahead := clampf(turn * float(PIVOT.lead), -0.4, 0.4)
+		_pivot[i] = lerpf(_pivot_from[i], ahead, smoothstep(0.0, 1.0, _pivot_step[i]))
+		if _pivot_step[i] >= 1.0:
+			_pivot_step[i] = -1.0
+
+
+## Derniers réglages d'une pose, une fois l'arme et les coups posés (combat_anim.gd) : sur place, les
+## pieds ne tournent pas avec le corps ; partout, ils suivent la pente.
+func stand(p: BodyPose) -> void:
+	if p.ride:
+		return
+	var still := (1.0 - minf(gait / 1.2, 1.0)) * (1.0 - air)
+	for i in 2:
+		var by := _pivot[i] * still
+		p.feet[i] = p.feet[i].rotated(Vector3.UP, by)
+		p.foot_turn[i].y += by
+		p.hips.y += by * 0.5 * float(PIVOT.hips)
+		if _pivot_step[i] >= 0.0:
+			var up := sin(PI * minf(_pivot_step[i], 1.0)) * still
+			p.feet[i].y += float(PIVOT.lift) * up
+			p.foot_turn[i].x += float(PIVOT.toe) * up
+			p.hips_at.x += float(PIVOT.weight) * up * (1.0 if i == 0 else -1.0)
+	if _slope.length_squared() < 0.0004 or air >= 1.0:
+		return
+	var side := clampf(_slope.x, -float(SLOPE.most), float(SLOPE.most)) * (1.0 - air)
+	var rear := clampf(_slope.y, -float(SLOPE.most), float(SLOPE.most)) * (1.0 - air)
+	var tilt := Basis(Quaternion(Vector3.UP, Vector3(-side, 1.0, -rear).normalized()))
+	var low := 0.0
+	for i in 2:
+		var rise := side * p.feet[i].x + rear * p.feet[i].z + _slope.z * (1.0 - air)
+		p.feet[i].y += rise
+		p.foot_turn[i] = (tilt * Basis.from_euler(p.foot_turn[i], EULER_ORDER_XYZ)).get_euler(EULER_ORDER_XYZ)
+		low = minf(low, rise)
+	low *= float(SLOPE.give)
+	p.hips_at.y += low
+	for i in 2: # bras et arme descendent avec le buste
+		p.hands[i].y += low
 
 
 static func cadence(speed: float) -> float:
@@ -257,6 +336,7 @@ func fill(p: BodyPose) -> void:
 			weight * _of(TRUNK.roll) * 0.6 - shift * float(IDLE.shift_roll) * 0.7 * still)
 	if wade > 0.0: # l'eau retient les jambes : le buste pousse, les épaules tirent
 		p.chest += Vector3(float(WADE.lean), sided * float(WADE.twist), weight * float(WADE.roll)) * wade * moving
+	p.chest.x += _slope.y * float(SLOPE.lean) * moving # vers le haut de la côte
 	# Élan au départ, freinage à l'arrêt, virages.
 	var push := (_push * float(LEAN.push)).limit_length(float(LEAN.push_max))
 	p.chest += Vector3(push.z, 0, -push.x + _bank)

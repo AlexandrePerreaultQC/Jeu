@@ -12,6 +12,7 @@ const Riding := preload("res://src/game/riding.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 const Body := preload("res://src/view/body_parts.gd")
+const Footing := preload("res://src/view/footing.gd")
 const BodyRig := preload("res://src/view/body_rig.gd")
 const Controls := preload("res://src/player/controls.gd")
 const Pad := preload("res://src/player/pad_rules.gd")
@@ -824,8 +825,10 @@ func _move_body(delta: float) -> void:
 			"turn": turn, "crouched": crouching, "airborne": afoot and not is_on_floor(), "fall": -velocity.y,
 			"swimming": swimming, "mounted": not ride.is_empty(), "leaping": leaping and not is_on_floor(),
 			"depth": data.water_depth(global_position) if data != null and afoot else 0.0,
+			"slope": Footing.under(_model, Footing.PERSON.long, Footing.PERSON.wide) if afoot and is_on_floor() else Vector3.ZERO,
 			"saddle_twist": wrapf(ride_heading - _model.rotation.y, -PI, PI)})
 	motion.fill(_pose)
+	motion.stand(_pose)
 	_model.pose(_pose)
 
 

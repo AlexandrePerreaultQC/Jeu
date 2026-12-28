@@ -383,6 +383,7 @@ func apply(p: BodyPose, motion: BodyMotion) -> void:
 	if playing_now():
 		_play(p)
 		_finish(p)
+		motion.stand(p)
 		return
 	if _swap >= 0.0 and attack < 0.0:
 		_reach_back(p)
@@ -410,6 +411,7 @@ func apply(p: BodyPose, motion: BodyMotion) -> void:
 	if _stagger_k > 0.0:
 		_daze(p)
 	_finish(p)
+	motion.stand(p)
 
 
 func _finish(p: BodyPose) -> void:

@@ -64,6 +64,8 @@ func _run() -> void:
 	_data()
 	_steps()
 	_walk()
+	_turns()
+	_slopes()
 	_held()
 	_strikes()
 	_roll()
@@ -156,6 +158,73 @@ func _walk() -> void:
 					_check(pose.feet[i].y > -0.01, "%s : pied %d sous le sol" % [what, i])
 				head_low = minf(head_low, _rig.neck.global_position.y)
 			_check(head_low > (0.9 if crouched else 1.25), "tête à %.2f m à %.1f m/s" % [head_low, speed])
+
+
+## Tourner sur place : un pied posé ne glisse pas, l'autre se lève seul pour se remettre droit, et
+## tous deux finissent sous le corps.
+func _turns() -> void:
+	for on_guard: bool in [false, true]:
+		for turn: float in [0.8, -2.5, 5.0]:
+			var what := "tourner sur place à %.1f rad/s%s" % [turn, ", en garde" if on_guard else ""]
+			var motion := BodyMotion.new()
+			var pose := BodyPose.new()
+			motion.want_ready = on_guard
+			var heading := 0.0
+			var last: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+			var lifted: Array[bool] = [false, false]
+			var steps := 0
+			for frame in 240:
+				var now := turn if frame >= 60 and frame < 180 else 0.0
+				heading += now / 60.0
+				motion.advance(1.0 / 60.0, {"turn": now})
+				motion.fill(pose)
+				motion.stand(pose)
+				_rig.pose(pose)
+				var up := 0
+				for i in 2:
+					var at := pose.feet[i].rotated(Vector3.UP, heading)
+					var slid := Vector2(at.x - last[i].x, at.z - last[i].z).length()
+					last[i] = at
+					var lifting := motion._pivot_step[i] >= 0.0
+					up += int(lifting)
+					if frame > 60 and not lifting and not lifted[i]:
+						_check(slid < 0.002, "%s : le pied posé %d glisse de %.0f mm" % [what, i, slid * 1000.0])
+					lifted[i] = lifting
+					var ankle: Vector3 = pose.feet[i] + BodyRig.turn(pose.foot_turn[i]) * Vector3(0, Body.ANKLE_HEIGHT, 0)
+					_check(_rig.ankles[i].global_position.distance_to(ankle) < NEAR, "%s : pied %d hors de portée" % [what, i])
+					_check(absf(motion._pivot[i]) < 1.05, "%s : pied %d de travers de %.1f rad" % [what, i, motion._pivot[i]])
+				_check(up <= 1, "%s : les deux pieds en l'air" % what)
+				steps += up
+			_check(steps > 0, "%s : il ne fait aucun pas" % what)
+
+
+## Sur une côte, à l'arrêt, en marche ou en course : la semelle est posée dessus, jamais dessous, et la jambe l'atteint.
+func _slopes() -> void:
+	for degrees: float in [10.0, 28.0]:
+		var tilt := tan(deg_to_rad(degrees))
+		for way: Vector2 in [Vector2(0, -1), Vector2(0, 1), Vector2(1, 0), Vector2(-0.7, 0.7)]: # vers où ça monte
+			for speed: float in [0.0, 2.0, 5.0]:
+				var what := "pente de %.0f degrés vers %s, %.0f m/s" % [degrees, way, speed]
+				var motion := BodyMotion.new()
+				var pose := BodyPose.new()
+				var rise := Vector3(way.x * tilt, way.y * tilt, 0.0)
+				for frame in 100:
+					motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -speed), "slope": rise})
+					motion.fill(pose)
+					motion.stand(pose)
+					_rig.pose(pose)
+					if frame < 40:
+						continue
+					for i in 2:
+						var foot := BodyRig.turn(pose.foot_turn[i])
+						for sole: Vector3 in [Vector3(0, 0, -0.12), Vector3(0, 0, 0.05)]: # pointe et talon
+							var at: Vector3 = pose.feet[i] + foot * sole
+							var over := at.y - (rise.x * at.x + rise.y * at.z)
+							_check(over > -0.025, "%s : pied %d à %.0f mm sous la pente" % [what, i, -over * 1000.0])
+							if speed == 0.0:
+								_check(over < 0.06, "%s : pied %d à %.0f mm au-dessus" % [what, i, over * 1000.0])
+						var gap := _rig.ankles[i].global_position.distance_to(pose.feet[i] + foot * Vector3(0, Body.ANKLE_HEIGHT, 0))
+						_check(gap < NEAR * 1.5, "%s : pied %d hors de portée de %.0f mm" % [what, i, gap * 1000.0])
 
 
 ## Où est l'arme que tient _rig, « box » étant la boîte de sa maille : { low : son point le plus

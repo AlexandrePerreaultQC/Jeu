@@ -83,6 +83,8 @@ var _last_pos := Vector3.ZERO
 var _last_turn := 0.0
 var _way := Vector3.FORWARD ## direction de la marche, dans le monde
 var _leaping := false     ## en plein grand saut, là où on le montre
+var _trod := Vector4(INF, INF, INF, INF) ## où le relief a été lu
+var _slope := Vector3.ZERO ## … et ce qu'il valait (footing.gd, under)
 var _wait := 0            ## images avant la prochaine pose
 var _owed := 0.0          ## temps écoulé depuis la dernière
 var _capsule: CapsuleShape3D
@@ -436,8 +438,16 @@ func _read_motion(delta: float) -> Dictionary:
 	return {"velocity": Basis(Vector3.UP, -rotation.y) * _way * _speed, "turn": turn,
 			"airborne": absf(fall) > float(BodyMotion.AIR.speed) and absf(fall) < limit * 10.0,
 			"fall": fall if absf(fall) < limit * 10.0 else 0.0, "crouched": crouched, "mounted": _saddle > 0.0,
-			"leaping": _leaping, "depth": Footing.depth(position),
+			"leaping": _leaping, "depth": Footing.depth(position), "slope": _slope_here(),
 			"saddle_twist": wrapf(_mount_heading - rotation.y, -PI, PI)}
+
+
+## Le relief sous ses pieds, relu seulement quand il a bougé ou tourné.
+func _slope_here() -> Vector3:
+	if Footing.stale(_trod, position, rotation.y):
+		_trod = Vector4(position.x, position.y, position.z, rotation.y)
+		_slope = Footing.under(self, Footing.PERSON.long, Footing.PERSON.wide)
+	return _slope
 
 
 func _animate(delta: float) -> void:

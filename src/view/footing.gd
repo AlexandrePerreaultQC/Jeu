@@ -6,6 +6,7 @@ const TRUST := 0.5 ## m : plus loin du relief, elle marche sur autre chose (plan
 const DIP := 0.12  ## m : bosse ou creux suivi sous son milieu, au plus
 const STRIDE := 0.12 ## m : le relief est relu quand elle a bougé d'autant
 const TURN := 0.06   ## rad : … ou tourné d'autant
+const PERSON := {"long": 0.28, "wide": 0.16} ## demi-écart des pieds d'une personne, où elle lit la pente (m)
 const FLOORS := 1    ## couche de collision de l'île (island_view.gd) : relief, planchers, ponts, toits
 const DEEP := 20.0   ## m : on cherche le sol jusque-là sous un corps en l'air
 const FLOAT := 0.25  ## m : un corps flotte, les pieds à tant sous la surface

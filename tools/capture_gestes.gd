@@ -5,6 +5,8 @@ extends SceneTree
 ##     [--cadre=4.4 : mètres montrés, pour les armes longues] [--tuile=450 : pixels par image]
 ## scene=saut : le grand saut, en courant puis sur place, de l'élan à la réception ; scene=eau :
 ##     la marche dans l'eau, aux genoux, aux cuisses et à la taille (une ligne chacun).
+## scene=tourne : il tourne sur place, d'un quart de tour par image ; scene=pente : il marche et
+##     attend sur une côte de 25 degrés, en montant, en descendant et de travers.
 ## scene=betes : les animaux (repos, pas, course, attaque, mort).
 ## scene=portraits : les animaux immobiles, en grand, de profil, de trois quarts avant et arrière.
 ## scene=cavalier : un cavalier sur sa monture, à l'arrêt, au pas, au trot, au galop
@@ -291,6 +293,48 @@ func _eau(weapons: Array, file: String) -> void:
 			_play(f, 1.0 / (8.0 * f._motion.cadence(f._speed))))
 	FighterView.Footing.water = Callable()
 	sheet.free()
+
+
+## Tourner sur place : le corps tourne de 90 degrés en une seconde, puis s'arrête.
+func _tourne(weapons: Array, file: String) -> void:
+	await _sheet(file, weapons, 12, func(f: FighterView, _w: String, c: int) -> void:
+		if c == 0:
+			_play(f, 0.5)
+		for k in 6:
+			if f.rotation.y < PI:
+				f.rotation.y += deg_to_rad(150.0) * STEP
+			f._animate(STEP)
+		_look(f.position + Vector3(0, 0.95, 0)))
+
+
+## Sur une côte : arrêté puis en marche, face à la montée, à la descente, puis en travers.
+func _pente(weapons: Array, file: String) -> void:
+	var tilt := tan(deg_to_rad(25.0))
+	FighterView.Footing.ground = func(x: float, _z: float) -> float: return x * tilt
+	var hill := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(12, 6)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.42, 0.52, 0.32)
+	plane.material = paint
+	hill.mesh = plane
+	hill.rotation.z = atan(tilt)
+	_view.add_child(hill)
+	var state := {"row": -1}
+	var headings := [-PI * 0.5, PI * 0.5, 0.0]
+	await _sheet(file, [weapons[0], weapons[0], weapons[0]], 9, func(f: FighterView, _w: String, c: int) -> void:
+		if c == 0:
+			state.row += 1
+			f.rotation.y = headings[state.row]
+			f._last_turn = f.rotation.y
+			f._way = Vector3.FORWARD.rotated(Vector3.UP, f.rotation.y)
+			_play(f, 0.6)
+		else:
+			f._speed = 4.0
+			_play(f, 0.5 if c == 1 else 1.0 / (8.0 * f._motion.cadence(f._speed)))
+		_look(f.position + Vector3(0, 0.95, 0)))
+	FighterView.Footing.ground = Callable()
+	hill.free()
 
 
 func _goblin(info: Dictionary) -> FighterView:
