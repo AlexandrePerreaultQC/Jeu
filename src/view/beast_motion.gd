@@ -12,7 +12,7 @@ const Spring := preload("res://src/view/spring.gd")
 
 const GRAVITY := 9.8
 const GAITS := Manners.GAITS
-const SHIFT := 6.0          ## vivacité du changement d'allure (1/s)
+const SHIFT := {"rate": 6.0, "seconds": 1.3} ## changement d'allure : vivacité (1/s), durée
 const PICKUP := 14.0        ## m/s² : la vitesse montrée rejoint la vraie sans à-coup
 ## Elle marche dès que ses pieds doivent aller à cette vitesse (m/s), et s'arrête sous la seconde ; une
 ## bête qui tourne sur place marche aussi.
@@ -118,6 +118,7 @@ var _fall := 1.0             ## durée de sa chute, 1 pour un milieu à un mètr
 
 var _beats: Array[float] = [0.25, 0.75, 0.0, 0.5]
 var _now := {}               ## l'allure du moment, fondue de l'une à l'autre
+var _shift := 0.0            ## temps restant de ce fondu
 var _clock := 0.0
 var _turn := 0.0
 var _slope := Vector3.ZERO
@@ -285,12 +286,18 @@ func _share(rate: float, delta: float) -> float:
 
 ## D'une allure à l'autre, chaque patte glisse vers son nouveau temps.
 func _choose_pace(delta: float) -> void:
+	var was := pace
 	for step: Array in _how.paces:
 		if gait >= float(step[0]) * (0.9 if step[1] == pace else 1.0):
 			pace = step[1]
 			break
+	if pace != was:
+		_shift = SHIFT.seconds
+	if _shift <= 0.0:
+		return
+	_shift -= delta
 	var to: Dictionary = GAITS[pace]
-	var share := _share(SHIFT, delta)
+	var share := _share(SHIFT.rate, delta) if _shift > 0.0 else 1.0
 	for k in 4:
 		_beats[k] = fposmod(_beats[k] + wrapf(float(to.beats[k]) - _beats[k], -0.5, 0.5) * share, 1.0)
 	for key: String in _now:

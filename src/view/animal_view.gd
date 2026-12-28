@@ -74,6 +74,7 @@ const Footing := preload("res://src/view/footing.gd")
 const Limbs := preload("res://src/view/limbs.gd")
 
 const BENT := 0.6 ## m : marge d'affichage, la tête et la queue sortent de leur boîte au repos
+const UNSEEN := {"near": 8.0, "rate": 9} ## derrière la caméra, à partir de cette distance (m) : images par pose
 
 static var _cache := {}
 
@@ -232,11 +233,15 @@ func _process(delta: float) -> void:
 		_owed = 0.0
 
 
+## Une pose toutes les combien d'images. Celle qu'on ne voit pas (trop loin, ou dans le dos) bouge à peine.
 func _pose_rate() -> int:
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera == null or _bite >= 0.0 or _hurt > 0.0:
 		return 1
-	var far := camera.global_position.distance_to(global_position)
+	var away := global_position - camera.global_position
+	var far := away.length()
+	if far > SEE + BENT * 2.0 or (far > UNSEEN.near and away.dot(camera.global_basis.z) > 0.0):
+		return UNSEEN.rate
 	for step: Array in FighterView.POSE_RATES:
 		if far > float(step[0]):
 			return step[1]
