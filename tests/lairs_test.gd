@@ -55,6 +55,7 @@ func _run() -> void:
 		_test_drop(kind)
 		_test_bot_dodges(kind)
 	_test_life_drain()
+	_test_linger_sight()
 	_test_wake()
 	_test_outside(40.0)
 	_test_outside(62.0)
@@ -391,6 +392,24 @@ func _test_life_drain() -> void:
 		sim._damage.append({"to": f, "by": boss.id, "amount": 5.0, "cause": "life_drain"})
 		sim._resolve({f.id: f.hp})
 		_check(is_equal_approx(boss.hp, case[1]), "vole-vie : %.0f PV au lieu de %.0f" % [boss.hp, case[1]])
+
+
+## Une zone qui dure ne blesse pas qui s'abrite de l'attaque qui l'a posée.
+func _test_linger_sight() -> void:
+	var boss := _arena("sorcerer_raven")
+	var sim := _server.sim
+	var f: Fighter = sim.fighters[0]
+	_put(f, boss, 3.0)
+	var zone := {"shape": "circle", "pos": f.pos, "dir": Vector2.DOWN, "radius": 3.0, "inner": 0.0,
+			"angle": 60.0, "length": 0.0, "width": 0.0, "delay": 0.0, "linger": 5.0}
+	for case: Array in [[Vector3.ZERO, true, 1], [Vector3.DOWN * 40.0, true, 0], [Vector3.DOWN * 40.0, false, 1]]:
+		sim._hits.clear()
+		boss.boss.hazards = [{"zone": zone, "cause": "life_drain", "until": sim.time + 5.0, "struck": {},
+				"from": boss.pos + (case[0] as Vector3), "sight": case[1]}]
+		BossMoves._linger(sim, boss)
+		_check(sim._hits.size() == int(case[2]), "zone qui dure, posée de %s (à vue : %s) : %d coups" % [
+				case[0], case[1], sim._hits.size()])
+	sim._hits.clear()
 
 
 func _cast_alone(boss: Creature, f: Fighter, key: String, dodges: bool) -> void:

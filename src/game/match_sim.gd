@@ -1561,7 +1561,8 @@ func _resolve(hp_before: Dictionary) -> void:
 			if f.charge >= 0.0 and d.amount >= float(Rules.CHARGE.broken_by):
 				_cancel_charge(f, Rules.RECOVERY)
 		if not d.get("silent", false):
-			var hurt := {"t": "hurt", "id": f.id, "by": d.by,
+			# Un saignement s'annonce comme la brume, sans auteur : personne ne frappe à cet instant.
+			var hurt := {"t": "hurt", "id": f.id, "by": 0 if d.get("drip", false) else d.by,
 					"amount": d.get("told", d.amount)}
 			if d.get("head", false):
 				hurt["head"] = true

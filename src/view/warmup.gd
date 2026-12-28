@@ -16,6 +16,7 @@ const FighterView := preload("res://src/view/fighter_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const PowerSamples := preload("res://src/view/powers/power_samples.gd")
+const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const ZoneThings := preload("res://src/view/zone_things.gd")
 
 signal finished
@@ -28,6 +29,7 @@ const LEVELS := 4      ## niveaux d'armure et de bottes, de 0 à 3
 ## La zone où passe chaque chose que lancent les boss, quelle que soit sa forme.
 const ZONE := {"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, -1), "radius": 1.0, "inner": 0.0,
 		"angle": 60.0, "length": 4.0, "width": 1.0}
+const HOLE := 0.4      ## … et l'abri qu'y laisse une marée
 
 ## Gardés pour toute la séance : une silhouette partie, ses modèles ne sont pas relus.
 static var _kept: Array[Resource] = []
@@ -57,10 +59,12 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 	if data != null:
 		absent = BossVersions.absent(data)
 	var things := {} # ce que lancent les boss présents : chose -> une attaque
+	var shapes := {} # la forme de leurs zones -> une attaque
 	for kind: String in Catalog.KINDS:
 		if kind in absent:
 			continue
 		for name: String in Catalog.moves_of(Catalog.KINDS[kind]):
+			shapes[Moves.MOVES[name].shape] = name
 			var way := ZoneThings.way_of(Moves.MOVES[name])
 			if way != "":
 				things[Moves.MOVES[name][way]] = Moves.MOVES[name]
@@ -78,6 +82,11 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 		count += 1
 	for holder: Node3D in get_children():
 		holder.get_child(0).position = Vector3.ZERO # setup() l'a posée ailleurs
+	var marks := ZoneMarks.new() # ces zones elles-mêmes, au sol, et la lumière des abris
+	add_child(marks)
+	var spot := global_transform * Vector3(0, 0, -AWAY)
+	for shape: String in shapes:
+		marks.show_zones(shapes[shape], [ZONE.merged({"shape": shape, "pos": spot, "holes": [spot], "hole": HOLE}, true)], 1.0)
 	var powers := PowerSamples.new()
 	add_child(powers)
 	powers.setup(global_transform * Vector3(0, 0, -AWAY))

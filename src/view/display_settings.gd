@@ -40,7 +40,8 @@ const OFF := "non"
 ## torches ; « house_lamps », « hall_lamps », « outdoor_lights » : vraies lumières au plus (âtres,
 ## estrade de taverne, torches et braseros), aucune en léger ; « outdoor_light_range » : portée
 ## à laquelle une torche reçoit une vraie lumière ; « carried_lights » : les lanternes et les runes
-## des bêtes éclairent autour d'elles (breed_looks.gd). Sans cela, elles brillent sans éclairer.
+## des bêtes et des boss éclairent autour d'eux (breed_looks.gd, body_lights.gd). Sans cela, elles
+## brillent sans éclairer.
 ## Vie ambiante (wildlife_view.gd) : « bird_range » : portée des oiseaux ; « bird_share » : part
 ## de chaque groupe qui est dessinée ; « *_max », « butterflies », « fireflies » : nombres au plus.
 ## « puff_share » : part des bouffées de brume du dragon ; moins nombreuses, elles sont plus

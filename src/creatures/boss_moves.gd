@@ -290,16 +290,21 @@ static func _strike(sim: RefCounted, c: RefCounted, cast: Dictionary) -> bool:
 		cast.done[i] = true
 		if zone.has("linger"):
 			var hazards: Array = c.boss.get_or_add("hazards", [])
-			hazards.append({"zone": zone, "cause": move.cause, "until": sim.time + float(zone.linger), "struck": struck})
+			hazards.append({"zone": zone, "cause": move.cause, "until": sim.time + float(zone.linger), "struck": struck,
+					"sight": move.get("sight", false), "from": c.pos})
 		for f: RefCounted in _within_reach(sim, c, zone):
 			if struck.has(f.id) or f.rolling_safe() or not inside(zone, f.pos):
 				continue
-			if move.get("sight", false) and not sim.ground.line_clear(c.pos + Vector3.UP * CHEST,
-					f.pos + Vector3.UP * CHEST):
+			if move.get("sight", false) and not _open(sim, c.pos, f):
 				continue
 			struck[f.id] = sim.time
 			_hurt(sim, c, f, damage, move.cause)
 	return cast.done.size() == cast.zones.size()
+
+
+## Rien ne protège « f » d'un coup parti de « from » : ni rocher, ni mur.
+static func _open(sim: RefCounted, from: Vector3, f: RefCounted) -> bool:
+	return sim.ground.line_clear(from + Vector3.UP * CHEST, f.pos + Vector3.UP * CHEST)
 
 
 ## Qui ses coups peuvent atteindre autour de cette zone.
@@ -319,14 +324,15 @@ static func _hurt(sim: RefCounted, c: RefCounted, f: RefCounted, damage: float, 
 
 
 ## Les zones qui restent (ronces, feu, glace) : qui s'y trouve est blessé, moins fort que par
-## l'attaque, tous les LINGER_EVERY s. Les zones d'une même attaque ne s'additionnent pas.
+## l'attaque, tous les LINGER_EVERY s. Les zones d'une même attaque ne s'additionnent pas, et un
+## rocher qui protégeait de l'attaque (« sight ») protège aussi de ce qu'elle laisse.
 static func _linger(sim: RefCounted, c: RefCounted) -> void:
 	var hazards: Array = c.boss.hazards
 	for hazard: Dictionary in hazards:
 		var struck: Dictionary = hazard.struck
 		for f: RefCounted in _within_reach(sim, c, hazard.zone):
 			if sim.time - float(struck.get(f.id, -INF)) < Catalog.LINGER_EVERY - 0.001 or f.rolling_safe() \
-					or not inside(hazard.zone, f.pos, 0.0):
+					or not inside(hazard.zone, f.pos, 0.0) or (hazard.sight and not _open(sim, hazard.from, f)):
 				continue
 			struck[f.id] = sim.time
 			_hurt(sim, c, f, float(Rules.cause(hazard.cause).damage) * Catalog.LINGER_PART, hazard.cause)

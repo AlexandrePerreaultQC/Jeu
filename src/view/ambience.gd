@@ -118,7 +118,9 @@ func update(time: float, delta: float, viewer: Vector3, eye: Vector3) -> void:
 	_shade(delta, eye)
 	_flicker += delta
 	var night: float = sky_now.night
-	BreedLooks.dark = maxf(night, _inside) if _view.display.carried_lights else 0.0 # les lumières portées par les bêtes
+	# Les lumières portées par les bêtes et par les boss.
+	BreedLooks.dark = maxf(night, _inside) if _view.display.carried_lights else 0.0
+	BodyLights.allowed = _view.display.carried_lights
 	for k in _lamps.size():
 		_lamps[k].light_energy = lerpf(0.9, 2.2, night) \
 				* (1.0 + 0.10 * sin(_flicker * 9.0 + k * 2.1) + 0.06 * sin(_flicker * 23.0 + k))

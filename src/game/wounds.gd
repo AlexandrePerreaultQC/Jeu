@@ -5,10 +5,9 @@ extends RefCounted
 
 const Fighter := preload("res://src/game/fighter.gd")
 const Rules := preload("res://src/game/rules.gd")
-const MatchSettings := preload("res://src/game/match_settings.gd")
 
 const BLEED_CAUSE := "bleeding" ## dans Rules.ATTACKS
-const BLEED_SECONDS := 4.0      ## un saignement dure tant, et perd « bleed » PV en tout
+const BLEED_SECONDS := 4.0      ## un saignement dure tant, et perd « bleed » PV en tout si le coup a porté en plein
 
 
 ## « d » vient de blesser « f » : {by, cause, amount} (match_sim.gd, _resolve).
@@ -21,9 +20,10 @@ static func dealt(sim: RefCounted, f: Fighter, d: Dictionary) -> void:
 	if stats.has("chill"):
 		f.chill_until = maxf(f.chill_until, sim.time + float(stats.chill))
 	if stats.has("bleed"):
-		# Un seul saignement à la fois : le nouveau coup le fait repartir.
-		f.bleeding = {"by": d.by, "until": sim.time + BLEED_SECONDS, "each": float(stats.bleed) / BLEED_SECONDS
-				* MatchSettings.factor(sim.data.settings, "damage")}
+		# Il suit la plaie : un coup gardé, amorti par l'armure ou réduit par les réglages saigne
+		# d'autant moins. Un seul saignement à la fois : le nouveau coup le fait repartir.
+		f.bleeding = {"by": d.by, "until": sim.time + BLEED_SECONDS,
+				"each": float(stats.bleed) / BLEED_SECONDS * float(d.amount) / float(stats.damage)}
 
 
 ## Vie d'un être en pleine forme.

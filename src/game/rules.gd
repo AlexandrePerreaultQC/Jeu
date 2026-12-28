@@ -215,17 +215,17 @@ const WEAPONS := {
 			"value": 4.6, "tier": 3, "middle": -0.5, "blade": true, "chill": 2.5},
 	# Le plus lourd des coups, et le plus lent : aucune garde n'y tient longtemps.
 	"menhir_hammer": {"name": "Marteau-menhir", "damage": 52.0, "range": 2.5, "cooldown": 1.55, "angle": 55.0,
-			"speed": 0.0, "strike": "chop", "hands": 2, "windup": 0.62, "cost": 28.0, "crush": 3.6, "leak": 0.45,
+			"speed": 0.0, "strike": "chop", "hands": 2, "windup": 0.65, "cost": 28.0, "crush": 3.6, "leak": 0.45,
 			"value": 4.3, "tier": 3, "middle": -0.55, "breaker": true},
 	"thorn_sword": {"name": "Épée aux ronces", "damage": 25.0, "range": 2.4, "cooldown": 0.75, "angle": 55.0,
 			"speed": 0.0, "strike": "slash", "hands": 1, "windup": 0.25, "cost": 14.0, "crush": 0.9, "leak": 0.42,
 			"value": 4.4, "tier": 3, "middle": -0.45, "blade": true, "bleed": 12.0},
 	# L'arme de la trahison : légère, terrible dans le dos.
-	"ninth_blade": {"name": "Neuvième lame", "damage": 25.0, "range": 2.4, "cooldown": 0.62, "angle": 50.0,
+	"ninth_blade": {"name": "Neuvième lame", "damage": 25.0, "range": 2.4, "cooldown": 0.65, "angle": 50.0,
 			"speed": 0.0, "strike": "slash", "hands": 1, "windup": 0.2, "cost": 12.0, "crush": 0.8, "leak": 0.45,
 			"value": 4.5, "tier": 3, "middle": -0.45, "blade": true, "techniques": {"back": 1.7}},
 	"obsidian_axe": {"name": "Hache d'obsidienne", "damage": 36.0, "range": 2.4, "cooldown": 1.0, "angle": 55.0,
-			"speed": 0.0, "strike": "chop", "hands": 1, "windup": 0.38, "cost": 20.0, "crush": 1.7, "leak": 0.48,
+			"speed": 0.0, "strike": "chop", "hands": 1, "windup": 0.4, "cost": 20.0, "crush": 1.7, "leak": 0.48,
 			"value": 4.5, "tier": 3, "middle": -0.4, "thin_x": true, "breaker": true, "pierce": 0.6},
 	# La plus longue des armes de main.
 	"aurora_spear": {"name": "Lance des aurores", "damage": 30.0, "range": 3.6, "cooldown": 0.9, "angle": 26.0,
@@ -286,16 +286,17 @@ const ATTACKS := {
 	"dragon_tail": {"name": "Queue du dragon", "damage": 28.0, "speed": 0.0, "crush": 2.2},
 	"dragon_slam": {"name": "Atterrissage du dragon", "damage": 40.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
 	"meteor": {"name": "Météorite", "damage": 1000.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
-	"magma_fist": {"name": "Poing du golem", "damage": 34.0, "speed": 0.0, "crush": 2.2, "unblockable": true},
-	"magma_sweep": {"name": "Revers du golem", "damage": 26.0, "speed": 0.0, "crush": 2.0},
-	"magma_charge": {"name": "Charge du golem", "damage": 34.0, "speed": 0.0, "crush": 2.4},
-	"magma_quake": {"name": "Séisme du golem", "damage": 28.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
+	"magma_fist": {"name": "Poing de l'idole", "damage": 34.0, "speed": 0.0, "crush": 2.2, "unblockable": true},
+	"magma_sweep": {"name": "Revers de l'idole", "damage": 26.0, "speed": 0.0, "crush": 2.0},
+	"magma_charge": {"name": "Charge de l'idole", "damage": 34.0, "speed": 0.0, "crush": 2.4},
+	"magma_quake": {"name": "Séisme de l'idole", "damage": 28.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
 	"magma_rock": {"name": "Roche en fusion", "damage": 30.0, "speed": 0.0, "crush": 1.5, "unblockable": true},
-	"magma_fire": {"name": "Lave du golem", "damage": 26.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"magma_fire": {"name": "Lave de l'idole", "damage": 26.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
 	"dragon_pounce": {"name": "Bond du dragon", "damage": 36.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
 	# --- Attaques propres à une seule version d'un boss -----------------------
-	# Un saignement (wounds.gd) : ce n'est pas un coup, rien ne le pare.
-	"bleeding": {"name": "Saignement", "damage": 0.0, "speed": 0.0, "crush": 0.0, "unblockable": true},
+	# Un saignement (wounds.gd) : ce n'est pas un coup, rien ne le pare. « melee » : la plaie d'une
+	# arme de main, comptée comme elle (stats.gd).
+	"bleeding": {"name": "Saignement", "damage": 0.0, "speed": 0.0, "crush": 0.0, "unblockable": true, "melee": true},
 	# Porteur de menhirs.
 	"menhir": {"name": "Menhir du sorcier", "damage": 40.0, "speed": 0.0, "crush": 2.4, "unblockable": true},
 	"standing_stones": {"name": "Pierres levées", "damage": 26.0, "speed": 0.0, "crush": 2.0, "unblockable": true},

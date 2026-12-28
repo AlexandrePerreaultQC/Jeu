@@ -1235,6 +1235,8 @@ func _test_boss_prizes() -> void:
 			"saignement : %.1f PV perdus en tout" % lost)
 	_check(_count("hurt", b.id) == int(Wounds.BLEED_SECONDS) - 1 or _count("hurt", b.id) == int(Wounds.BLEED_SECONDS),
 			"saignement annoncé %d fois" % _count("hurt", b.id))
+	_check(_events.all(func(e: Dictionary) -> bool: return e.t != "hurt" or e.by == 0),
+			"un saignement passe pour un coup")
 	var hp := b.hp
 	_step(sim, 40)
 	_check(b.hp == hp and b.bleeding.is_empty(), "le saignement ne s'arrête pas")
@@ -1246,6 +1248,27 @@ func _test_boss_prizes() -> void:
 	b.intent.heal = true
 	_step(sim, _ticks_of(Rules.CONSUMABLES.bandage.seconds) + 2)
 	_check(b.supplies.bandage == 0 and b.bleeding.is_empty(), "un bandage n'arrête pas le saignement")
+	# La garde et l'armure amortissent aussi la plaie.
+	for case: Array in [[2, 0, Rules.SHIELD_LEAK[2]], [0, 3, Rules.ARMOR_FACTOR[3]]]:
+		sim = _pair("thorn_sword", "sword", case[0])
+		b = sim.fighters[1]
+		b.armor = case[1]
+		b.intent.block = int(case[0]) > 0
+		_step(sim, 12)
+		_swing(sim)
+		_check(is_equal_approx(float(b.bleeding.each) * Wounds.BLEED_SECONDS, bleed * float(case[2])),
+				"saignement à travers bouclier %d et armure %d : %.1f PV" % [case[0], case[1],
+				float(b.bleeding.each) * Wounds.BLEED_SECONDS])
+	# Mourir de cette plaie compte comme une élimination de mêlée.
+	sim = _facing("thorn_sword")
+	b = sim.fighters[1]
+	b.hp = float(Rules.WEAPONS.thorn_sword.damage) + 1.0
+	_swing(sim)
+	_check(b.alive, "le coup seul suffisait")
+	sim.fighters[0].pos.x -= 20.0
+	_step(sim, _ticks_of(Wounds.BLEED_SECONDS))
+	_check(not b.alive and sim.fighters[0].kills == 1 and sim.fighters[0].tally.get("melee_kills", 0.0) == 1.0,
+			"mort d'un saignement mal comptée")
 	# Lance des aurores : la plus longue des armes de main ; marteau-menhir : le plus lourd.
 	for key: String in Rules.WEAPONS:
 		var stats: Dictionary = Rules.WEAPONS[key]
