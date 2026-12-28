@@ -17,14 +17,18 @@ uniform float seed = 0.0;
 void fragment() {
 	vec2 at = (UV * 2.0 - 1.0) * half_size;
 	float r = length(at);
-	float ragged = lump(at * 0.045 + seed) - 0.45;
+	// Presque un cercle : plus bosselée, l'onde aurait l'air d'une flaque.
+	float ragged = lump(at * 0.09 + seed) - 0.45;
 	float k = clamp(age / wave_span, 0.0, 1.0);
 	float out_k = 1.0 - (1.0 - k) * (1.0 - k);
-	float front = half_size * (0.86 + ragged * 0.5) * out_k;
+	float front = half_size * (0.92 + ragged * 0.05) * out_k;
 	float wide = wave_width * (0.35 + out_k);
-	// Un bord net devant, une traîne de brume derrière, effilochée.
+	// Un bord net devant, une traîne de brume derrière. En s'éloignant, le bord se défait en mèches.
 	float behind = max(front - r, 0.0) / wide;
-	float ring = smoothstep(wide * 0.18, 0.0, r - front) * (exp(-behind * 9.0) * 0.75 + exp(-behind * 1.9) * 0.45 * smoothstep(0.25, 0.75, lump(at * 0.11 - seed) + cloud(at * 0.07 + age * 0.2) * 0.4));
+	float strands = smoothstep(0.34, 0.62, cloud(at * 0.13 + seed * 2.0) * 0.7 + lump(at * 0.30 - seed) * 0.3);
+	float crest = 0.75 * mix(1.0, strands, smoothstep(0.10, 0.70, k));
+	float mist = 0.45 * smoothstep(0.25, 0.75, lump(at * 0.11 - seed) + cloud(at * 0.07 + age * 0.2) * 0.4);
+	float ring = smoothstep(wide * 0.18, 0.0, r - front) * (exp(-behind * 9.0) * crest + exp(-behind * 1.9) * mist);
 	ring *= (1.0 - k) * (1.0 - k * k) * smoothstep(0.0, 0.25, r) * mix(0.35, 1.0, smoothstep(0.0, 0.18, k));
 	ring *= mix(1.0, 0.35 + 1.1 * cloud(at * 0.11 + seed), dust);
 	vec3 color = mix(heat(0.55 + 0.4 * (1.0 - k)), dust_color, dust) * ring;
