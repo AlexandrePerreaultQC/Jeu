@@ -530,13 +530,14 @@ def brosse(b, bag, mat, line, high, wide=.030, seed=1, rows=3, lean=.35, back=.2
             meche(bag, mat, P, wide * rnd.uniform(.8, 1.2) * np.array([.9, 1.0, .86, .55, .06]), np.array([1.0 if x >= 0 else -1.0, .05, 0]), .28, rnd, closed, kind=int(rnd.choice(kinds[r % len(kinds)])))
 
 
-def natte(bag, mat, P, r, links=8, band=None, tuft=.0, wide=.03, seed=1, flat=.80, up=None, end=.55, tip_mat=None):
+def natte(bag, mat, P, r, links=8, band=None, tuft=.0, wide=.03, seed=1, flat=.80, up=None, end=.55, tip_mat=None, start=(.9, 1, 1)):
     """Natte : maillons renflés (tuile natte_tile, S du haut en bas), lien au bout et pinceau de crins.
-    band : (matière, épaisseur). Rend le bout."""
+    band : (matière, épaisseur) ; start : grosseur des trois premiers rangs. Rend le bout."""
     n = links * 2 + 1
     Q = L.spline(P, n)
     k = np.linspace(1, end, n) * np.where(np.arange(n) % 2, 1.06, .80)
-    k[0], k[-1] = .9 * k[0], end * .55
+    k[:3] *= start
+    k[-1] = end * .55
     L.tube(bag, mat, Q, r * k, 6, flat=flat, up=up, unit=True)
     tip, d = Q[-1], L.unit(Q[-1] - Q[-3])
     if band:

@@ -15,6 +15,7 @@ import opus_atours as K
 import opus_matieres as M
 import parures as R
 import poney as Y
+import visages
 
 
 # --- Objets partagés ------------------------------------------------------------------------------
@@ -296,7 +297,7 @@ def main_(u, v):
     return np.minimum(d, trait_(u, v, (-.030, -.010, -.078, .030), .0105))
 
 
-def guerre(b, q):
+def guerre(b, q, eye):
     """Peinture de guerre à la guède : une main sur l'épaule et sur la croupe, des runes le long du
     cou, un cercle autour de l'œil."""
     o, out, rise = b.neck, b.s['neck'][0], b.s['neck'][1]
@@ -315,7 +316,7 @@ def guerre(b, q):
             u, v = d[:, 2] / .086 * np.where(left, 1, -1) + .5, d[:, 1] / .122 + .5                  # debout, lues du même côté
             for seg in strokes:
                 on = np.maximum(on, L.step(.022, -.022, trait_(u, v, seg, .075) + .03 * brush))
-        e = np.linalg.norm((np.stack([np.abs(H_[:, 0]), H_[:, 1], H_[:, 2]], 1) - np.array(C.EYE, F)) / np.array([.07, .058, .070], F), axis=1)
+        e = np.linalg.norm((np.stack([np.abs(H_[:, 0]), H_[:, 1], H_[:, 2]], 1) - np.array(eye, F)) / np.array([.07, .058, .070], F), axis=1)
         on = np.maximum(on, L.step(.10, .04, np.abs(e - .92) + .05 * brush) * L.step(-.20, -.14, H_[:, 1]))
         for k in range(3):                                                                        # trois traits en travers du chanfrein
             on = np.maximum(on, L.step(.0085, .0050, np.abs(H_[:, 2] - .335 - .034 * k - .25 * np.abs(H_[:, 0])) + .002 * brush) * L.step(.000, .012, H_[:, 1]))
@@ -809,9 +810,9 @@ MODELS = {
     '36.4': bai('selle', dict(liste=.50), nu()),
     '36.5': bai('arabe', dict(liste=1.0, forme='etoile'), nu((.18, .27, .31, .24), .032, 3, 0.0, .24, .20, (.19, 18, .013))),
     '36.6': bai('trait', dict(liste=.85, forme='large'), nu((.19, .29, .33, .26), .046, 3, .42, .22, .12, (.21, 20, .019))),
-    '36.1': dict(colors=ROUAN, mane=GRISES, after=labours, bulk=1.12, chest=1.10, withers=.85, neck=1.24, arch=1.28, leg=1.24, hoof=1.12, head=1.05, ear=.90, muscle=1.10, double=1.7, hair=1.1, marks=rouan,
+    '36.1': dict(visage='trait', colors=ROUAN, mane=GRISES, after=labours, bulk=1.12, chest=1.10, withers=.85, neck=1.24, arch=1.28, leg=1.24, hoof=1.12, head=1.05, ear=.90, muscle=1.10, double=1.7, hair=1.1, marks=rouan,
                  eye=((74, 44, 24), (32, 19, 13)), nose_pink=(140, 100, 94), hoof_dark=(58, 50, 44), hoof_light=(116, 102, 84), tris=dict(corps=4600, tete=5600)),
-    '36.2': dict(colors=POMMELE, mane=CENDRES, after=raid, bulk=1.02, neck=1.06, arch=1.12, leg=1.06, hoof=1.02, head=1.0, muscle=1.06, eye=((96, 66, 36), (46, 28, 17)), peinture=guerre, tris=dict(corps=4800, tete=6200)),
+    '36.2': dict(visage='selle', colors=POMMELE, mane=CENDRES, after=raid, bulk=1.02, neck=1.06, arch=1.12, leg=1.06, hoof=1.02, head=1.0, muscle=1.06, eye=((96, 66, 36), (46, 28, 17)), peinture=guerre, tris=dict(corps=4800, tete=6200)),
     '36.3': dict(colors=ABYSSE, mane=ALGUES, after=naufrages, bulk=.98, neck=1.02, arch=1.08, leg=1.02, hoof=1.04, head=1.0, ribs=2.6, muscle=1.04, marks=noye, fur=dict(sleek=(.045, .120), deep=.66, tones=.14, strands=.30, relief=.55),
                  eye=((72, 156, 140), (20, 72, 74)), eye_mat='lueur_oeil', eye_dim=.60, ear_in=(46, 60, 52), ear_hair=(70, 84, 70), hoof_dark=(24, 30, 30), hoof_light=(72, 82, 72), rim=(10, 14, 15), nose=(24, 30, 30), tris=dict(corps=4600, tete=6000)),
 }
@@ -820,5 +821,5 @@ if __name__ == '__main__':
     model = MODELS[sys.argv[3]]
     if 'peinture' in model:                                                                       # peinture qui dépend des cotes de la bête
         b_ = At.Bete('horse', sys.argv[2])
-        model = {**model, 'marks': model['peinture'](b_, C.Cotes(b_))}
+        model = {**model, 'marks': model['peinture'](b_, C.Cotes(b_), visages.visage(model['visage'])['oeil'])}
     C.cheval('horse', sys.argv[2], model).finish()
