@@ -593,7 +593,7 @@ def deux():
     k = int(np.argmin(np.abs(np.arctan2(sash[0][:, 0], -sash[0][:, 2]) + 0.32)))
     K.ball(low, 'drap_rouge', sash[0][k] + sash[1][k] * 0.012, 0.030, rows=6, sides=10, squash=0.8)
     for a, sd in ((0.62, 1), (1.24, 2), (1.92, 3), (-1.02, 4), (-1.60, 5), (-2.22, 6)):   # dalles gravées d'une croix
-        if LEGER and sd == 6:      # sous le suaire : elle ne se voit que lorsqu'elle le perce, en marche
+        if LEGER and sd in (3, 6):      # sous le suaire : elles ne se voient que lorsqu'un coin le perce
             continue
         G, N = H.pan(low, 'metal_dalle', gown, a, 0.905, 0.640, 0.140, 0.016, 0.018, 7, 5, 0.0065, 0.0, 0.80, 0.0, sd, point=0.0)
         L.tube(low, 'metal_plomb', np.concatenate([G[:, 0], G[-1, 1:-1], G[::-1, -1]]) + 0.0, 0.0052, 5, n=20)
