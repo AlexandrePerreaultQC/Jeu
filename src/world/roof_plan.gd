@@ -101,6 +101,14 @@ static func chimney(plan: Dictionary, wall_height: float) -> Array[AABB]:
 	return out
 
 
+## Le haut d'un pignon à cette distance de son milieu (m, dans le repère de la maison) : il suit le toit, même bombé.
+static func gable_top(gable: Dictionary, off: float) -> float:
+	for strip: Dictionary in gable.strips:
+		if off <= strip.far:
+			return strip.ridge - strip.pitch * off
+	return gable.base
+
+
 static func _area_of(poly: PackedVector2Array) -> Rect2:
 	var out := Rect2(poly[0], Vector2.ZERO)
 	for p in poly:
@@ -123,7 +131,7 @@ static func _strips(half: float, reach: float, eave: float, top: float, pitch: f
 
 ## Toits : un à deux pans par aile. Aux raccords, seul reste ce qui dépasse des autres
 ## toits (les noues d'un toit en L). plan.gables : les pignons {side, at: Vector2 (milieu, sur
-## la face du mur), half, base, rise}.
+## la face du mur), half, base, rise, strips (_strips)}.
 static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 	var wings: Array[Dictionary] = out.wings
 	var pitch: float = style.roof
@@ -142,6 +150,9 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 		var ends := [r.position[axis], r.end[axis]] # bords des pans
 		var ridge := ends.duplicate()              # bouts du faîte
 		var open := [false, false]                 # pignon visible à ce bout
+		var top := eave + half * pitch
+		var reach := half + over
+		var strips := _strips(half, reach, eave, top, pitch, style.get("knee", Vector2.ZERO))
 		for k in 2:
 			var sign_k := 1.0 if k == 1 else -1.0
 			var beyond := Vector2.ZERO
@@ -167,13 +178,11 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 				at[across] = mid
 				var side := (2 if k == 1 else 3) if axis == 0 else (0 if k == 1 else 1)
 				gables.append({"wing": w, "side": side, "at": at, "half": half, "base": eave,
-						"rise": half * pitch})
-		var top := eave + half * pitch
-		var reach := half + over
+						"rise": half * pitch, "strips": strips})
 		var from := minf(ends[0], ends[1])
 		var to := maxf(ends[0], ends[1])
 		for side: float in [1.0, -1.0]:
-			for strip: Dictionary in _strips(half, reach, eave, top, pitch, style.get("knee", Vector2.ZERO)):
+			for strip: Dictionary in strips:
 				var lo := Vector2.ZERO
 				var hi := Vector2.ZERO
 				lo[axis] = from

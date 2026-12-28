@@ -670,23 +670,20 @@ def boarding(bag, at, normal, top, width, holes=(), mat='bois', tint=(0.8, 0.74,
         lines += list(cut[1:])
     for a, b in zip(lines[:-1], lines[1:]):
         mid = (a + b) / 2
-        spans = [(None, None)]
-        for h in holes:
+        spans = [(-np.inf, np.inf)]
+        for h in holes:                                                                # une porte sous une fenêtre : deux trous dans la même planche
             if h[0] - 1e-6 <= mid <= h[1] + 1e-6:
-                cuts = []
-                for lo, hi in spans:
-                    cuts += [(lo, h[2]), (h[3], hi)]
-                spans = cuts
+                spans = [(max(lo, a_), min(hi, b_)) for lo, hi in spans for a_, b_ in ((-np.inf, h[2]), (h[3], np.inf)) if max(lo, a_) < min(hi, b_)]
         c = tints(rng, tint, spread, 0.02)
         z = out + rng.uniform(-0.006, 0.006)
         for lo, hi in spans:
-            y0 = np.array((bottom(a), bottom(b)), float) - (rng.uniform(0, ragged) if lo is None else 0) if lo is None else np.array((lo, lo), float)
-            y1 = np.array((top(a), top(b)), float) if hi is None else np.array((hi, hi), float)
+            y0 = np.array((lo, lo), float) if np.isfinite(lo) else np.array((bottom(a), bottom(b)), float) - rng.uniform(0, ragged)
+            y1 = np.array((hi, hi), float) if np.isfinite(hi) else np.array((top(a), top(b)), float)
             if (y1 - y0).max() < 0.04:
                 continue
             p, q = at(mid, y0.mean(), z), at(mid, y1.mean(), z)
             plank(bag, mat, p, q, b - a - gap, thick, normal, c, rng=rng, ends=((y0[0] - y0.mean(), y0[1] - y0.mean()), (y1[0] - y1.mean(), y1[1] - y1.mean())),
-                  sides=False, caps=lo is None or hi is None)
+                  sides=False, caps=not (np.isfinite(lo) and np.isfinite(hi)))
         if battens and b < width - 0.01 and not any(h[0] - 0.02 < b < h[1] + 0.02 for h in holes):
             plank(bag, mat, at(b, bottom(b) - rng.uniform(0, ragged), z + 0.025), at(b, top(b), z + 0.025), 0.055, 0.03, normal, c * 0.92, rng=rng, caps=False)
     return bag
@@ -832,8 +829,7 @@ def window(bag, at, normal, s0, s1, y0, y1, mat='bois', tint=1.0, panes=(2, 3), 
     """Fenêtre éclairée du dedans : carreaux, croisillons, cadre et volets (matière) ouverts à plat."""
     uv = ((0.08, 0.92), (0.92, 0.92), (0.92, 0.08), (0.08, 0.08))
     quad(bag, 'vitre', at(s0, y0, -deep), at(s1, y0, -deep), at(s1, y1, -deep), at(s0, y1, -deep), glass, uv)
-    for a, b, c, d in (((s0, y0), (s0, y1), 0, 1), ((s1, y1), (s1, y0), 0, 1), ((s0, y1), (s1, y1), 0, 1), ((s1, y0), (s0, y0), 0, 1)):
-        quad(bag, 'bois', at(*a, 0.02), at(*b, 0.02), at(*b, -deep), at(*a, -deep), 0.45)
+    reveal(bag, at, (((s0, y0), (s0, y1)), ((s1, y1), (s1, y0)), ((s0, y1), (s1, y1)), ((s1, y0), (s0, y0))), 0.02, -deep, 0.45)
     for k in range(1, panes[0]):
         s = s0 + (s1 - s0) * k / panes[0]
         plank(bag, mat, at(s, y0, -deep + 0.03), at(s, y1, -deep + 0.03), 0.035, 0.03, normal, tint, 0.006, rng, caps=False)
@@ -854,8 +850,23 @@ def window(bag, at, normal, s0, s1, y0, y1, mat='bois', tint=1.0, panes=(2, 3), 
     return bag
 
 
-def door(bag, at, normal, s0, s1, y0, y1, mat='bois', tint=(0.6, 0.5, 0.42), rng=None, open_=0.0, straps=True, frame_mat='bois', frame_tint=0.7, wide=0.14, deep=0.12, right=False):
-    """Porte de planches ferrée ; open_ : degrés d'ouverture vers dedans (la nuit, le feu se voit) ; right : gonds à droite (180 : fermée)."""
+def reveal(bag, at, edges, z0, z1, tint):
+    """L'épaisseur du mur autour d'une ouverture : une face par bord [(de), (à)], tournée vers le vide."""
+    for a, b in edges:
+        quad(bag, 'bois', at(*b, z0), at(*a, z0), at(*a, z1), at(*b, z1), tint)
+
+
+def doorway(bag, at, normal, s0, s1, y0, y1, frame_mat='bois', frame_tint=0.7, wide=0.14, deep=0.12, rng=None):
+    """L'encadrement d'une porte, l'épaisseur du mur et le seuil."""
+    frame(bag, at, normal, s0, s1, y0, y1, frame_mat, frame_tint, wide, 0.09, 0.06, rng, sill=False, lintel=0.05)
+    reveal(bag, at, (((s0, y0), (s0, y1)), ((s1, y1), (s1, y0)), ((s0, y1), (s1, y1))), 0.0, -deep - 0.10, 0.4)
+    quad(bag, 'bois', at(s0 - wide, y0 + 0.02, 0.22), at(s1 + wide, y0 + 0.02, 0.22), at(s1 + wide, y0 + 0.04, -deep - 0.1), at(s0 - wide, y0 + 0.04, -deep - 0.1), 0.62)
+    return bag
+
+
+def door(bag, at, normal, s0, s1, y0, y1, mat='bois', tint=(0.6, 0.5, 0.42), rng=None, open_=0.0, straps=True, frame_mat='bois', frame_tint=0.7, wide=0.14, deep=0.12, right=False, cased=True):
+    """Porte de planches ferrée ; open_ : degrés d'ouverture vers dedans (la nuit, le feu se voit) ; right : gonds à droite (180 : fermée) ;
+    cased : avec son encadrement (doorway), sinon un seul battant."""
     w = s1 - s0
     bagd = Bag()
     n = max(3, round(w / 0.19))
@@ -871,11 +882,7 @@ def door(bag, at, normal, s0, s1, y0, y1, mat='bois', tint=(0.6, 0.5, 0.42), rng
     s_axis = at(1.0, 0.0) - at(0.0, 0.0)
     basis = np.stack([s_axis, UP, unit(normal)], 1)
     bag.merge(bagd, at(s1 if right else s0, y0, -deep), matrix=basis @ turn(open_))
-    frame(bag, at, normal, s0, s1, y0, y1, frame_mat, frame_tint, wide, 0.09, 0.06, rng, sill=False, lintel=0.05)
-    for a, b in (((s0, y0), (s0, y1)), ((s1, y1), (s1, y0)), ((s0, y1), (s1, y1))):
-        quad(bag, 'bois', at(*a, 0.0), at(*b, 0.0), at(*b, -deep - 0.10), at(*a, -deep - 0.10), 0.4)
-    quad(bag, 'bois', at(s0 - wide, y0 + 0.02, 0.22), at(s1 + wide, y0 + 0.02, 0.22), at(s1 + wide, y0 + 0.04, -deep - 0.1), at(s0 - wide, y0 + 0.04, -deep - 0.1), 0.62)
-    return bag
+    return doorway(bag, at, normal, s0, s1, y0, y1, frame_mat, frame_tint, wide, deep, rng) if cased else bag
 
 
 def lantern(bag, at, scale=1.0, tone=(1.0, 0.72, 0.36), glow='ffa04a', force=1.0, reach=7.0, light=False, pool=2.6, ring=True, rng=None):

@@ -69,7 +69,7 @@ class Patch(Place):
 
     def home(self, kind, x, z, yaw, size, **more):
         """Bâtiment où l'on entre : son milieu, son cap, sa taille (long, haut des murs, profond)."""
-        self.homes.append(dict(kind=kind, x=float(x), z=float(z), yaw=float(yaw), size=[round(float(s), 3) for s in size], **more))
+        self.homes.append(dict(kind=kind, x=float(x), y=round(float(self.ground(x, z)), 3), z=float(z), yaw=float(yaw), size=[round(float(s), 3) for s in size], **more))
 
     def solid(self, x, z, size, yaw=0.0, y=None):
         """Boîte pleine posée au sol : (large, haut, profond)."""

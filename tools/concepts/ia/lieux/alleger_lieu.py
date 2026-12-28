@@ -11,8 +11,9 @@ regardait du même côté. À sa distance, l'écart permis tient dans un point d
 
 Avant tout, seen() ôte les faces qu'aucune caméra ne peut voir : joues de planches serrées, dos de pierres prises
 dans un mur, pieds enterrés. Une forme lointaine perd en plus celles qu'on ne voit pas de si loin (visible_from),
-et n'écrase pas une planche dans son épaisseur (slack). L'ombre peinte des joints, trop fine de loin, s'y fond
-dans le ton moyen de la pièce (away). weigh() arrête tout si une forme perd sa surface ou sa clarté.
+et n'écrase pas une planche dans son épaisseur (slack) ; le dedans d'une maison reste entier, on le voit par sa porte
+(rooms). L'ombre peinte des joints, trop fine de loin, s'y fond dans le ton moyen de la pièce (away). weigh() arrête
+tout si une forme perd sa surface ou sa clarté, pierced() si l'on voit au travers d'une maison.
 Outils : pip install meshoptimizer embreex.
 """
 import json
@@ -47,7 +48,7 @@ CELL = 12.0                                                         # côté d'u
 ROUND, WIDER = 0.45, 2.0                                             # chanfrein : tourné d'au plus autant (cosinus) de sa voisine, tant de fois plus grande
 NEAR = 0.0035                                                       # écart permis de tout près (m) : arêtes et courbes à peine changées
 FAR = ((13.0, 0.016), (30.0, 0.042), (70.0, 0.10))                    # (distance où la forme prend la place, écart permis), mètres
-KEPT = {'herbe': (1.0, 0.5, 0.0), 'toile': (1.0, 1.0, 1.0)}          # jamais simplifiés (touffes, rayures peintes) : la part gardée de loin
+KEPT = {'herbe': (1.0, 0.5, 0.0), 'toile': (1.0, 1.0, 1.0)}          # jamais simplifiés ni fondus (touffes, rayures peintes) : la part gardée de loin
 LOOSE = ('corde', 'filet', 'poisson', 'fer', 'verre')                # minces de partout : de loin, ils peuvent s'effacer
 FIT = 0.35                                                          # de loin, un coin prend la teinte la plus proche des deux autres, à cet écart de normale près
 TINT, FACING = 0.35, 0.35                                           # poids de l'ombre peinte et des normales, de près
@@ -64,6 +65,7 @@ TURNED = 0.5                                                        # un coin lo
 GAIN = 0.85                                                         # une forme lointaine a au plus cette part des faces de la précédente
 GRADES = 63.75                                                      # crans d'un ton, un sur quatre des 255 du fichier : il en pèse moins
 LOSS, ENOUGH = 0.12, 60.0                                            # perte permise à une forme (surface, clarté) d'une matière d'au moins tant de m²
+HOLES, BEHIND = 0.02, 1.0                                             # part des regards qui peuvent ressortir d'une maison, et de combien (m)
 CORES = 4
 CORE = (-46, -52, 46, 68)                                            # où le relief est celui du plan : CORE de coast_catalog.gd
 
@@ -281,6 +283,68 @@ def _visible_from(mine):
                 p = (v[todo] * g[:, None]).sum(1) + n[todo] * side * 0.003
                 out[todo] = np.maximum(out[todo], np.minimum(scene.run(p.astype(np.float32), way.astype(np.float32), query='DISTANCE'), limit))
     return out
+
+
+def rooms(v, homes, back):
+    """Les faces qui regardent le milieu d'une maison où l'on entre : son dedans se voit par la porte, d'aussi loin qu'elle."""
+    n, _ = normals_of(v.astype(np.float64))
+    mid, out = v.mean(1), np.zeros(len(v), bool)
+    for h in homes:
+        a, (wide, high, deep) = np.radians(h['yaw']), h['size']
+        x, z = mid[:, 0] - h['x'], mid[:, 2] - h['z'] + back
+        u, w = x * np.cos(a) - z * np.sin(a), x * np.sin(a) + z * np.cos(a)
+        inside = (np.abs(u) < wide / 2) & (np.abs(w) < deep / 2)
+        axis = np.clip(w, 1.5 - deep / 2, deep / 2 - 1.5)
+        nu, nw = n[:, 0] * np.cos(a) - n[:, 2] * np.sin(a), n[:, 0] * np.sin(a) + n[:, 2] * np.cos(a)
+        out |= inside & (nu * -u + n[:, 1] * (h['y'] + high / 2 - mid[:, 1]) + nw * (axis - w) > 0)
+    return out
+
+
+def first(at, tris, both, start, way):
+    """À quelle distance chaque regard s'arrête : les faces vues de dos ne comptent pas, le jeu ne les montre pas."""
+    v = at[tris].astype(np.float32)
+    n, _ = normals_of(v.astype(np.float64))
+    scene = rtcore_scene.EmbreeScene()
+    TriangleMesh(scene, v + (n * 0.0005).astype(np.float32)[:, None])       # deux faces dos à dos : chacune de son côté
+    out, gone, live = np.full(len(start), np.inf), np.zeros(len(start)), np.arange(len(start))
+    for _ in range(40):
+        hit = scene.run((start[live] + way[live] * gone[live, None]).astype(np.float32), way[live].astype(np.float32), output=1)
+        met = hit['primID'] >= 0
+        live, face, far = live[met], hit['primID'][met], hit['tfar'][met]
+        shown = both[face] | (np.sum(n[face] * way[live], 1) < 0)
+        out[live[shown]] = gone[live[shown]] + far[shown]
+        live, far = live[~shown], far[~shown]
+        if len(live) == 0:
+            break
+        gone[live] += far + 0.002
+    return out
+
+
+def pierced(at, both, homes, back, close, shapes):
+    """De devant chaque maison, une forme lointaine arrête-t-elle les regards entrés par la porte, comme la forme de près ?"""
+    start, way, who, stop = [], [], [], []
+    for k, h in enumerate(homes):
+        a, (wide, _, deep) = np.radians(h['yaw']), h['size']
+        u, y, turn = (q.ravel() for q in np.meshgrid(np.linspace(-0.48, 0.48, 33) * wide, np.linspace(0.3, 2.0, 9), np.radians((-20, -10, 0, 10, 20))))
+        w, dw = np.full(len(u), deep / 2 + 0.6), -np.cos(turn)
+        x, z = u * np.cos(a) + w * np.sin(a), -u * np.sin(a) + w * np.cos(a)
+        start.append(np.stack([h['x'] + x, h['y'] + y, h['z'] - back + z], 1))
+        way.append(np.stack([np.sin(turn) * np.cos(a) + dw * np.sin(a), 0 * turn, -np.sin(turn) * np.sin(a) + dw * np.cos(a)], 1))
+        who.append(np.full(len(u), k))
+        side = np.where(turn > 0, wide / 2 - u, wide / 2 + u) / np.maximum(np.abs(np.sin(turn)), 1e-6)
+        stop.append(np.stack([np.full(len(u), 1.0), np.minimum(side, deep + 1.5)], 1))        # entre la façade et les murs du fond
+    start, way, who, stop = map(np.concatenate, (start, way, who, stop))
+    near_, bad = first(at, close, both[close[:, 0]], start, way), []
+    entered = (near_ > stop[:, 0]) & (near_ < stop[:, 1])
+    for (begin, _), far in zip(FAR, shapes):
+        lost = entered & (first(at, far, both[far[:, 0]], start, way) > stop[:, 1] + BEHIND)
+        share = np.bincount(who, lost, len(homes)) / np.maximum(np.bincount(who, entered, len(homes)), 1)
+        worst = int(share.argmax())
+        line = '  à %d m, on voit au travers de %s (%.0f, %.0f) : %.1f %% des regards au pire%s' % (begin, homes[worst]['kind'], homes[worst]['x'], homes[worst]['z'], 100 * share[worst], ' <<<' if share[worst] > HOLES else '')
+        print(line)
+        if share[worst] > HOLES:
+            bad.append(line)
+    return bad
 
 
 def slack(at, tris, piece):
@@ -530,12 +594,13 @@ def build(family, glb, plan, out, back=0.0):
         close.append(used[near(np.ascontiguousarray(at[used]), normal[used], tint[used], local.ravel())].reshape(-1, 3))
     whole = np.concatenate(close)
     owner = np.repeat(np.arange(len(cells)), [len(c) for c in close])
-    tone = np.clip(tint, 0, 1).mean(1)
+    tone, kept = np.clip(tint, 0, 1).mean(1), np.isin(names, list(KEPT))
     far_off = visible_from(at, whole, two_sided[whole[:, 0]], spot, soil)
+    far_off[rooms(at[whole], plan['homes'], back)] = FAR[-1][0]
     shown = far_off >= FROM * FAR[0][0] * 0.999
     after = tone.copy()
     for faces in (whole[~shown], whole[shown]):                           # l'intérieur ne déteint pas sur la façade
-        used, far_tone = away(at, layer, tone, faces, piece)
+        used, far_tone = away(at, layer, tone, faces[~kept[layer[faces[:, 0]]]], piece)
         after[used] = far_tone
     dye = np.clip(tint, 0, 1) * (after / np.maximum(tone, 1e-6))[:, None]
     loose = np.isin(names, LOOSE)
@@ -567,7 +632,8 @@ def build(family, glb, plan, out, back=0.0):
     shapes = [fixed[k * len(cells):(k + 1) * len(cells)] for k in range(len(FAR))]
     normal = np.concatenate([normal, way])
     at, uv, layer, tint, after = (np.concatenate([a, a[v]]) for a in (at, uv, layer, tint, after))
-    bad = weigh(names, at, layer, after, wanted, [np.concatenate(s) for s in shapes])
+    two_sided = np.isin(layer, np.flatnonzero(np.isin(names, THIN + NET)))
+    bad = weigh(names, at, layer, after, wanted, [np.concatenate(s) for s in shapes]) + pierced(at, two_sided, plan['homes'], back, whole, [np.concatenate(s) for s in shapes])
     blob, pieces, tally = bytearray(), [], np.zeros(1 + len(FAR), int)
 
     def store(array):
@@ -605,7 +671,7 @@ def build(family, glb, plan, out, back=0.0):
     open(out + '.bin', 'wb').write(blob)
     print('%s : %d cases, triangles %d, visibles %d, de près %d, puis %s ; %d sommets, %.1f Mo bruts' % (out.split('/')[-1], len(pieces), all_, seen_, tally[0], ' '.join(map(str, tally[1:])), sum(p['count'] for p in pieces), len(blob) / 1e6))
     if bad:
-        sys.exit('Une forme lointaine perd trop : lignes « <<< » ci-dessus (LOSS).')
+        sys.exit('Une forme lointaine perd trop : lignes « <<< » ci-dessus (LOSS, HOLES).')
 
 
 if __name__ == '__main__':

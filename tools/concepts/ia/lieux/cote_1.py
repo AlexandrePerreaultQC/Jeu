@@ -15,6 +15,7 @@ TAR = (1.0, 0.95, 0.90)
 SHIELDS = [((0.60, 0.20, 0.15), (0.88, 0.84, 0.74)), ((0.24, 0.36, 0.42), (0.86, 0.82, 0.72)), ((0.72, 0.53, 0.25), (0.24, 0.22, 0.21)), ((0.30, 0.40, 0.33), (0.88, 0.84, 0.74))]
 RED, CREAM = (0.62, 0.22, 0.18), (0.92, 0.89, 0.81)
 FLAT = 3.6                      # hauteur du plateau
+TAVERN = (25.0, 45.0, -64)      # la taverne : x, z, cap
 DECK = 1.16                     # le pont de la taverne, dans le repère du navire
 TABLES = ((-1.25, -1.6), (1.20, -0.9), (-1.15, 3.0), (1.05, 4.0), (-0.9, 5.3))
 RISE = 1.5                      # la terrasse de la grande nef au-dessus de la place
@@ -54,7 +55,7 @@ def braid(bag, at, normal, s0, s1, y, wide=0.09, rng=None, tint=(1.0, 0.88, 0.66
 def nave(rng, L=11.5, B=3.05, H=3.7, W=1.25, porch=1.25, moss=0.35, head='curl', ports=3, opening=0.0, shutters='bleu', shields=0, rivets=0.0, chimney=True,
          wide_door=False, rose=0.42, strake=9, nt=20, wall=(0.92, 0.83, 0.71), leaf=(0.50, 0.30, 0.22), paint=None, door_half=0.58, hearth=None):
     """Maison sous une demi-coque : façade en ogive vers +z, hublots, quille sculptée. Rend (sac, coque).
-    hearth : l'âtre du jeu, (x, z, large, profond, haut) ; la maison a alors un vrai dedans."""
+    hearth : l'âtre du jeu, (x, z, large, profond, haut) ; la maison a alors un vrai dedans, et sa cheminée au-dessus de l'âtre."""
     b = Bag()
     skin = LIVED if hearth else SHUT
     lining = ('bois', skin['hull'])
@@ -121,7 +122,8 @@ def nave(rng, L=11.5, B=3.05, H=3.7, W=1.25, porch=1.25, moss=0.35, head='curl',
     for lo, hi, y in ((0.0, half - dw, 0.0), (half + dw, 2 * half, 0.0), (half - dw, half + dw, 0.10 + dh)):
         s = np.linspace(lo, hi, 5)
         for s0, s1 in zip(s[:-1], s[1:]):
-            quad(b, 'bois', at(s0, y, -0.17), at(s1, y, -0.17), at(s1, top(s1), -0.17), at(s0, top(s0), -0.17), skin['front'], two=True)
+            quad(b, 'bois', at(s1, y, -0.17), at(s0, y, -0.17), at(s0, top(s0), -0.17), at(s1, top(s1), -0.17), skin['front'])
+            quad(b, 'bois', at(s0, y, -0.16), at(s1, y, -0.16), at(s1, top(s1), -0.16), at(s0, top(s0), -0.16), np.asarray(wall) * 0.5)      # l'ombre entre deux planches
     q = S(np.linspace(tf, 0.97, 9), np.zeros(9)) * (1, 0, 1) + UP * 0.09
     for a, c in zip(q[:-1], q[1:]):
         quad(b, 'bois', c * (-1, 1, 1), a * (-1, 1, 1), a, c, skin['floor'])
@@ -161,8 +163,9 @@ def nave(rng, L=11.5, B=3.05, H=3.7, W=1.25, porch=1.25, moss=0.35, head='curl',
         m = np.stack([np.interp(s, d, out[:, k]) for k in range(3)], -1)
         return p + UP * np.asarray(y, float)[..., None] + m * (np.asarray(n, float) - 0.02)[..., None]
     rubble(b, around, d[-1], W + 0.3, (0.50, 0.29), rng, (), (0.05, 0.15), tint=stones_tint(rng), top=lambda s: float(np.interp(s, d, hy)))
+    thick = 0.30 if hearth else 0.45                                                 # mince dans le jeu : on y passe sans mettre la tête dedans
     for i in range(0, len(path) - 3, 3):
-        p, r = path[i] - out[i] * 0.45, path[i + 3] - out[i + 3] * 0.45
+        p, r = path[i] - out[i] * thick, path[i + 3] - out[i + 3] * thick
         quad(b, 'roc', r, p, p + UP * hy[i], r + UP * hy[i + 3], skin['stone'], two=True)
     # Hublots le long des flancs : au soir, un navire éclairé.
     for s in (-1, 1):
@@ -180,9 +183,9 @@ def nave(rng, L=11.5, B=3.05, H=3.7, W=1.25, porch=1.25, moss=0.35, head='curl',
         for e in ends:
             boulder(b, e - UP * 0.12, (0.34, 0.30, 0.28), int(rng.integers(9999)), 1, tint=0.85)
             lashing(b, e - UP * 0.10, (0, 0, 1), 0.155, width=0.05)
+    stack = S(np.array((porch - hearth[1]) / L if hearth else 0.52), np.array(0.62))       # là où la cheminée perce la coque
     if chimney:
-        q, f = 0.52, 0.62
-        p = S(np.array(q), np.array(f))
+        p = stack
         chimney_stack(b, (p[0], p[1] - 0.55, p[2]), 0.74, 1.95, rng)
     for i in range(shields):                                                      # boucliers au plat-bord
         for s in (-1, 1):
@@ -193,8 +196,7 @@ def nave(rng, L=11.5, B=3.05, H=3.7, W=1.25, porch=1.25, moss=0.35, head='curl',
     k = rng.integers(2, len(path) - 2, 34)
     tufts(b, path[k] + out[k] * rng.uniform(0.16, 0.42, (34, 1)), (0.24, 0.55), rng, tint=(0.80, 0.86, 0.70))
     if hearth:
-        p = S(np.array(0.52), np.array(0.62))
-        flue(b, hearth, (p[0], p[1] - 0.45, p[2]), 0.72, rng)
+        flue(b, hearth, (stack[0], stack[1] - 0.45, stack[2]), 0.72, rng)
         framework(b, S, tf, L, path - out * 0.30, hy, rng)
     return b, S
 
@@ -549,7 +551,7 @@ def village(survey, P=None):
             q = np.array((x, 0, z)) + m @ (0, 0, -2.6)
             P.put(hearth(rng), q[0], q[2], name=name, y=g(x, z) + 0.08)
     hall, S = nave(np.random.default_rng(77), 22.0, 5.2, 6.6, 1.9, 2.2, 0.40, 'beast', 5, 95 if P.game else 0, 'rouge', 7, chimney=True, wide_door=True, rose=0.80, strake=13, nt=30, wall=(0.96, 0.87, 0.73), leaf=(0.56, 0.24, 0.18),
-                   paint=('rouge', (0.86, 0.82, 0.78)), hearth=(4.7, -9.9, 0.9, 1.8, 1.5) if P.game else None)
+                   paint=('rouge', (0.86, 0.82, 0.78)), hearth=(3.77, -13.61, 0.9, 1.8, 1.5) if P.game else None)      # comme dans coast_homes.gd
     P.put(hall, *HALL, 0, name='grande_nef', sink=0.02)
     if P.game:
         P.home('hull_hall', HALL[0], HALL[1] - 9.9, 0, (11.0, 3.4, 19.8))
@@ -596,7 +598,7 @@ def village(survey, P=None):
     rope(r, (xc, g(xc, 35) + 0.5, 35.5), (xc, g(xc, 42) + 0.65, 42.6), 0.12, 0.03)
     P.put(r, 0, 0, y=0, name='cale')
     # La taverne : un navire debout, calé sur le sable, une voile en guise de toit.
-    tavern(P, np.random.default_rng(17), 25.0, 45.0, -64)
+    tavern(P, np.random.default_rng(17), *TAVERN)
     # Ponton, navire long, barques.
     P.put(pier(P.ground, [(-20, 63 if P.game else 55), (-20, 92)], 2.6, 1.25, np.random.default_rng(4)), 0, 0, y=0, name='ponton')
     P.put(longship(np.random.default_rng(5), stripe=(0.74, 0.33, 0.27), deck=0.34 if P.game else None), -15.6, 83, -3, y=0.0, name='navire')
@@ -714,6 +716,9 @@ def solids(P, g):
     for x, z, yaw in ((-28.5, 37.5, 78), (-27.4, 41.2, 86), (-26.8, 44.9, 92), (9.6, 5.2, -6), (-6.8, 5.0, 8)):
         P.solid(x, z, (1.9, 3.4, 1.3), yaw)
     P.solid(2.0, 50.0, (3.2, 2.0, 12.6), y=g(2.0, 50.0) + 0.2)                          # le navire en chantier
+    for s in (-1, 1):                                                                 # l'étrave et la poupe de la taverne, jusqu'au sol
+        e = turn(TAVERN[2]) @ (0, 0, s * 8.1)
+        P.solid(TAVERN[0] + e[0], TAVERN[1] + e[2], (0.7, 2.4, 1.3), TAVERN[2])
     P.solid(-4.8, 46.6, (2.0, 0.6, 5.8))
     P.solid(2.0, 35.0, (1.1, 1.5, 1.1), 20)
     for x, z, yaw in ((11.5, 62, 14), (15.6, 63.5, -8), (-10.5, 52.5, 62)):

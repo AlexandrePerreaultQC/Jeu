@@ -100,13 +100,15 @@ Les villages côtiers (39.1 et 39.3) sont chacun un seul grand modèle, fait par
 
 1. `python jeu.py coques <images> <dossier>` (pour la baleine, ajouter le dossier des os) : le modèle, ses lanternes et ses boîtes, version du jeu : portes ouvertes et intérieurs. Les images de matières et les os se refont avec `matieres.py` et `ossements.py`.
 2. `python plans.py <dossier> <copie du jeu>/src/world/coast_layouts.gd` : maisons, murs, relief et chemins.
-3. `python alleger_lieu.py cote <dossier>/coques.glb <dossier>/coques.json <sortie>/coques 20` : remet à l'endroit les faces retournées, ôte celles qu'aucune caméra ne peut voir (une minute par lieu), recoupe le modèle en cases de 12 m et calcule trois formes lointaines (à 13, 30 et 70 m). Une case est un seul dessin, quelles que soient ses matières. L'outil s'arrête si une matière perd plus de 12 % de sa surface ou de sa clarté de loin (`LOSS`) : voir « Ce qui change de loin » plus bas.
+3. `python alleger_lieu.py cote <dossier>/coques.glb <dossier>/coques.json <sortie>/coques 20` : remet à l'endroit les faces retournées, ôte celles qu'aucune caméra ne peut voir (une minute par lieu), recoupe le modèle en cases de 12 m et calcule trois formes lointaines (à 13, 30 et 70 m). Une case est un seul dessin, quelles que soient ses matières. L'outil s'arrête si une matière perd plus de 12 % de sa surface ou de sa clarté de loin (`LOSS`), ou si l'on voit au travers d'une maison par sa porte ouverte (`HOLES`) : voir « Ce qui change de loin » plus bas.
 4. `godot --headless --path . -s tools/blender/graver_lieu.gd -- --lieu=<sortie>/coques [--images=<images>]` : range la ressource ; avec `--images`, refait aussi l'image des matières de la famille, une couche par matière (`shaders/site_common.gdshaderinc`).
 
 Ce qui change de loin (réglages en tête de `alleger_lieu.py`) :
 
-- les faces qu'on ne voit pas d'au moins la moitié de la distance partent (l'intérieur des maisons, le dessous des planchers) ;
+- les faces qu'on ne voit pas d'au moins la moitié de la distance partent (le dessous des planchers, les recoins). Une pièce où l'on entre garde pourtant ses murs, son plancher et son fond à toute distance (`rooms`) : sa porte est ouverte, et sans eux le jour passerait au travers ;
 - une planche ou une pierre garde sa largeur : l'écart permis est une part de son épaisseur et de sa largeur (`SLICE`). Cordes, ferrures et poissons peuvent disparaître (`LOOSE`) ;
+- les touffes d'herbe et les toiles rayées ne sont ni simplifiées ni fondues (`KEPT` : la part des touffes gardée à chaque distance) ;
+- deux matières qui se touchent ne partagent pas leur arête (2 mm d'écart suffisent) : de loin, une face dont les coins n'ont pas la même matière est retirée ;
 - l'ombre peinte dans les joints se fond dans le ton moyen de la pièce. Ce second ton est rangé dans `UV2.x` (`away`) ; le shader passe de l'un à l'autre entre 6 et 13 m (`FADE`).
 
 La couleur d'un sommet est son ton (rouge) et ses parts de rouge et de vert (vert, bleu) ; l'alpha est le numéro de sa matière. L'intérieur d'une maison garde 35 % de l'ombre peinte (`DIM`, `jeu.py`), sinon il y fait noir. L'affichage léger réduit de moitié les images des matières (`place_pictures`, `display_settings.gd`).

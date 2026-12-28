@@ -273,7 +273,8 @@ Chaque île a deux villages au bord de la mer, choisis par Alexandre le 28 déce
 
 Un village regarde le sud, l'est, le nord ou l'ouest, pour que sa grève suive la grille de l'île. Son modèle dessine tout, murs et toits compris (`"made": true` dans une maison ou un ouvrage) ; le jeu y ajoute les meubles, le puits, les coffres et les gens, et calcule murs, planchers et flèches avec ses propres boîtes. Ces boîtes viennent du même script que le modèle : les deux vont toujours ensemble.
 
-- **Toits bombés** : `"knee"` (place de la cassure, ce qu'elle dépasse la pente droite, en parts de la demi-largeur) donne deux pans par versant, comme une coque retournée (`roof_plan.gd`).
+- **Toits bombés** : `"knee"` (place de la cassure, ce qu'elle dépasse la pente droite, en parts de la demi-largeur) donne deux pans par versant, comme une coque retournée (`roof_plan.gd`). Les pignons montent jusqu'à ce toit (`gable_top`) : une flèche ne passe pas entre les deux.
+- **Talus de tourbe** : les ateliers de la Baleine s'adossent à un vrai talus ; on ne marche pas dans l'herbe (`P.banks`, `cote_3.py`).
 - **Coques amarrées** : `"moored"` d'un ponton, le pont où l'on peut sauter. Le navire du modèle a un vrai pont à la même hauteur (`deck` dans `marine.py`).
 - **Rochers** : ceux de plus d'un mètre au sec arrêtent pas et flèches (`cover` dans `cote_1.py`).
 

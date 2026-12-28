@@ -86,9 +86,10 @@ def skin(bag, mat, P, tint, center):
     return sheet(bag, mat, P, np.clip(c, 0, 1))
 
 
-def turf(bag, rng, half, W, D, wall, rise, over=0.36, back=1.9, tint=TURF, ridge=None, ends=(False, False), nz=11, seed=0, tuft=34, deep=0.05, dark=0.42):
+def turf(bag, rng, half, W, D, wall, rise, over=0.36, back=1.9, tint=TURF, ridge=None, ends=(False, False), nz=11, seed=0, tuft=34, deep=0.05, dark=0.42, front=0.10):
     """Toit de tourbe : deux pans épais qui débordent sur les murs, une lèvre d'herbe devant, une croupe derrière.
-    ridge(z) : hauteur du faîte si elle change (la grande maison)."""
+    ridge(z) : hauteur du faîte si elle change (la grande maison) ; ends : flancs à nu, avec leurs pierres (sinon une voisine
+    s'y appuie : le flanc est fermé tout de même, on le voit là où elle est moins profonde) ; front : le nu des pierres de la façade."""
     R = wall + half * rise
     top = ridge or (lambda z: R)
     zs = np.linspace(over, -D, nz)
@@ -132,13 +133,20 @@ def turf(bag, rng, half, W, D, wall, rise, over=0.36, back=1.9, tint=TURF, ridge
         tufts(bag, [(foot[j, 0], 0.0, foot[j, 2] - 0.25) for j in range(1, len(foot))], (0.30, 0.60), rng, tint=(0.88, 0.96, 0.70))
         under = np.array([(0, top(over) + 0.02, over - 0.04), (s * half * 1.08, wall - 0.02, over - 0.04), (s * half * 1.08, wall - 0.02, -deep), (0, top(-deep) + 0.02, -deep)])
         quad(bag, 'bois', *(under if s < 0 else under[::-1]), tint=dark)
+        under = np.array([(s * half * 1.08, wall - 0.02, over - 0.04), (s * (W / 2 + 0.03), wall - 0.30, over - 0.04), (s * (W / 2 + 0.03), wall - 0.30, -deep), (s * half * 1.08, wall - 0.02, -deep)])
+        quad(bag, 'terre', *(under if s < 0 else under[::-1]), tint=(0.50, 0.45, 0.37))                    # et le dessous de la rive, au-dessus des pierres
         side = 0 if s < 0 else 1
-        if ends[side]:                                                                                     # flanc à nu : pierres au pied, tourbe au-dessus
-            x = s * (W / 2 + 0.03)
-            zz = np.linspace(0, -D, 13)
-            f = np.stack([np.stack([np.full(13, x + s * dx), np.full(13, y), zz], 1) for dx, y in ((0, wall - 0.12), (0.10, wall * 0.62), (0.24, 0.55), (0.30, -0.3))], 1)
+        x = s * (W / 2 + 0.03)
+        zz = np.linspace(front, -D, 13)
+        flank = ((0, wall - 0.12), (0.10, wall * 0.62), (0.24, 0.55), (0.30, -0.3)) if ends[side] else ((0, wall - 0.12), (0, 0.55), (0, -0.3))
+        f = np.stack([np.stack([np.full(13, x + s * dx), np.full(13, y), zz], 1) for dx, y in flank], 1)
+        if ends[side]:
             f[..., 0] += s * (0.09 * np.sin(f[..., 2] * 2.1 + f[..., 1] * 3 + seed) + 0.10 * np.sin(np.pi * np.clip(f[..., 1] / wall, 0, 1)))
-            skin(bag, 'gazon', f, np.asarray(tint) * (0.86 + 0.10 * np.sin(f[..., 2] * 1.9 + f[..., 1] * 2.4 + seed))[..., None], inside)
+        skin(bag, 'gazon', f, np.asarray(tint) * (0.86 + 0.10 * np.sin(f[..., 2] * 1.9 + f[..., 1] * 2.4 + seed))[..., None], inside)
+        edge = f[0] - (s * 0.002, 0, 0)                                                                    # sans toucher le flanc : une forme lointaine réunirait terre et gazon
+        cap = np.stack([edge, np.stack([np.full(len(flank), s * (W / 2 - 0.08)), f[0, :, 1], f[0, :, 2]], 1)], 1)          # de la façade au flanc
+        skin(bag, 'terre', cap, (0.50, 0.45, 0.37), (0, 0.4 * wall, -D))
+        if ends[side]:                                                                                     # flanc à nu : pierres au pied, tourbe au-dessus
             start = (x + s * 0.30, -0.25, 0.05) if s > 0 else (x + s * 0.30, -0.25, -D)
             rubble(bag, flat_at(start, (s, 0, 0)), D, 1.30, (0.52, 0.30), rng, tint=stones_tint(rng), top=lambda q_: 1.02 + 0.16 * np.sin(q_ * 1.7 + seed), back=False, depth=(0.04, 0.14))
             tufts(bag, [(x + s * rng.uniform(0.02, 0.30), y, -rng.uniform(0.1, D)) for y in (0.95, 0.75, 0.0, 0.0) for _ in range(5)], (0.22, 0.46), rng, up=unit((s, 1.2, 0)), tint=(0.88, 0.96, 0.70))
@@ -153,6 +161,11 @@ def turf(bag, rng, half, W, D, wall, rise, over=0.36, back=1.9, tint=TURF, ridge
             tip.append((u, wall + (top(z) - wall) * (1 - abs(u) / half / 1.05) + 0.30, z))
     tufts(bag, tip, (0.22, 0.46), rng, tint=(0.90, 0.98, 0.70), lean=0.35, cards=2)
     return P
+
+
+def under_roof(half, wall, R):
+    """Le haut d'une façade : le dessous du toit de turf(), pour que le jour n'y passe pas (s : depuis son bord gauche)."""
+    return lambda s: R + 0.03 - np.abs(s - half) / (half * 1.08) * (R - wall + 0.04)
 
 
 def room(b, rng, at, half, D, wall, ridge, front, gap=0.10):
@@ -171,12 +184,12 @@ def room(b, rng, at, half, D, wall, ridge, front, gap=0.10):
     end = zs[-1]
     for s0, s1 in ((-x, 0.0), (0.0, x)):                                                                    # le pignon du fond
         a, c = (wall if e else ridge(end) - 0.06 for e in (s0, s1))
-        quad(b, 'bois', (s0, 0, end), (s1, 0, end), (s1, c, end), (s0, a, end), tint)
-    gable = lambda s: wall + (ridge(0) - wall) * (1 - abs(s - half) / half) + 0.03                       # un peu dans le toit : pas de jour
+        b.boxed('bois', [(s0, 0, end), (s1, 0, end), (s1, c, end), (s0, a, end)], [(0, 1, 2), (0, 2, 3)], tint)
+    gable = under_roof(half, wall, ridge(0))
     for lo, hi, y in front:
         s = np.linspace(lo, hi, 4)
         for s0, s1 in zip(s[:-1], s[1:]):
-            quad(b, 'bois', at(s1, y, -gap), at(s0, y, -gap), at(s0, max(y, gable(s0)), -gap), at(s1, max(y, gable(s1)), -gap), tint)
+            b.boxed('bois', [at(s1, y, -gap), at(s0, y, -gap), at(s0, max(y, gable(s0)), -gap), at(s1, max(y, gable(s1)), -gap)], [(0, 1, 2), (0, 2, 3)], tint)
     for z in zs[1:-1]:
         for s in (-1, 1):
             tube(b, 'os', [(s * (x - 0.05), 0.0, z), (s * (x - 0.07), wall, z), (s * 0.03, ridge(z) - 0.16, z)], (0.085, 0.075, 0.05), 6, tint=IVORY * 0.9, rng=rng)
@@ -190,7 +203,7 @@ def house(rng, W=4.8, D=8.0, half=1.72, wall=1.80, rise=1.45, face=TAR, trim=BON
     b = Bag()
     R = wall + half * rise
     at = flat_at((-half, 0, 0), (0, 0, 1))
-    gable = lambda s: wall + (half - abs(s - half)) * rise
+    gable = under_roof(half, wall, R)
     d0 = half + door_at - door_wide / 2
     holes = [(d0, d0 + door_wide, -1, door_high + 0.02)]
     side = 1 if door_at < 0 else -1
