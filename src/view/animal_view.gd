@@ -2,13 +2,16 @@ extends Node3D
 ## Un animal à quatre pattes : son corps en pièces (tronc, tête, pattes à genou et pied) et sa
 ## place à l'écran. Ses mouvements sont dans beast_motion.gd (docs/animations.md) ; ici, les
 ## pattes se plient pour que chaque pied arrive où il doit.
-## Les pièces viennent de tools/blender/betes.py, qui lit ses cotes dans SHAPES : après un
-## changement de forme, relancer betes.py puis graver.gd.
+## Les pièces sont celles de sa race (src/creatures/breeds.gd : tools/concepts/ia/betes), ou de sa
+## sorte quand elle n'en a pas (tools/blender/betes.py). Les deux lisent leurs cotes dans SHAPES :
+## après un changement de forme, relancer leurs scripts puis graver.gd.
 
 const Smooth := preload("res://src/view/smooth.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+const Breeds := preload("res://src/creatures/breeds.gd")
+const Looks := preload("res://src/view/breed_looks.gd")
 
 const SEE := 150.0
 const DEATH_SECONDS := 6.0
@@ -46,12 +49,9 @@ const SHAPES := {
 			"thick": 0.24, "gait": 0.75, "hop": 0.05, "extra": "round", "attack": "swipe"},
 	# Monstres des grottes (cave_beast_view.gd) : « form » ; ici leg, wide, deep et long ne
 	# donnent que la boîte de visée.
-	"bat": {"form": "bat", "model": "chauve_souris", "size": 1.25, "fly": 1.3, "coat": Color(0.46, 0.33, 0.30), "skin": Color(0.66, 0.36, 0.32),
-			"eyes": Color(1.0, 0.55, 0.15), "leg": 0.9, "wide": 1.3, "deep": 0.9, "long": 1.0, "gait": 1.0},
-	"spider": {"form": "spider", "model": "araignee", "size": 1.1, "fly": 0.0, "coat": Color(0.44, 0.34, 0.27), "skin": Color(0.80, 0.52, 0.20),
-			"eyes": Color(0.95, 0.25, 0.12), "leg": 0.0, "wide": 1.3, "deep": 1.0, "long": 1.5, "gait": 1.0},
-	"brood_spider": {"form": "spider", "model": "araignee", "size": 1.9, "fly": 0.0, "coat": Color(0.48, 0.26, 0.34), "skin": Color(0.72, 0.68, 0.52),
-			"eyes": Color(0.95, 0.25, 0.12), "leg": 0.0, "wide": 2.2, "deep": 1.7, "long": 2.5, "gait": 0.6},
+	"bat": {"form": "bat", "size": 1.25, "fly": 1.3, "leg": 0.9, "wide": 1.3, "deep": 0.9, "long": 1.0},
+	"spider": {"form": "spider", "size": 1.1, "fly": 0.0, "leg": 0.0, "wide": 1.3, "deep": 1.0, "long": 1.5},
+	"brood_spider": {"form": "spider", "size": 1.9, "fly": 0.0, "leg": 0.0, "wide": 2.2, "deep": 1.7, "long": 2.5},
 	"pony": {"coat": Color(0.63, 0.49, 0.33), "leg": 0.60, "long": 1.35, "wide": 0.56, "deep": 0.54,
 			"hump": 0.04, "neck": [0.34, 0.44], "head": [0.21, 0.27, 0.28], "snout": [0.15, 0.16, 0.22],
 			"thick": 0.15, "gait": 0.6, "hop": 0.08, "extra": "mane", "mane": Color(0.88, 0.82, 0.66)},
@@ -78,6 +78,7 @@ var led := false          ## tenu par le joueur local, qui le place lui-même
 
 var _shape: Dictionary
 var _kind := ""
+var _model := ""          ## début du nom de ses pièces : sa race, ou sa sorte
 var _coat := "naturelle"  ## robe choisie par le cavalier (Cosmetics.COATS)
 var _rig: Node3D
 var _head: Node3D
@@ -93,6 +94,7 @@ var _last_turn := 0.0
 var _wait := 0
 var _owed := 0.0
 var _meshes: Array[MeshInstance3D] = []
+var _lamps: Array[Array] = []   ## [lumière portée, ses réglages] (breed_looks.gd)
 var _body: StaticBody3D
 var _samples: Array[Dictionary] = []
 var _clock := 0.0
@@ -105,9 +107,12 @@ var _dead_time := 0.0
 
 func setup(info: Dictionary) -> void:
 	_kind = info.kind
+	_model = Breeds.entry(_kind, info.get("breed", 0)).get("model", _kind)
 	_shape = _dressed()
 	_phase = float(info.id)
 	_build(_kind)
+	for lamp: Dictionary in Looks.of(_model).get("lights", []):
+		_lamps.append([Looks.light(_meshes[_pieces.find(lamp.piece)], lamp), lamp])
 	position = info.pos
 	rotation.y = info.heading
 	_samples = [{"t": _clock, "pos": position, "heading": rotation.y}]
@@ -203,6 +208,8 @@ func _process(delta: float) -> void:
 	if _rig == null:
 		return
 	_clock += delta
+	for lamp in _lamps:
+		Looks.burn(lamp[0], lamp[1], _clock + _phase)
 	if dying:
 		_dead_time += delta
 		_animate_death(delta)
@@ -365,11 +372,12 @@ func _part(parent: Node3D, piece: String) -> void:
 	_meshes.append(node)
 
 
-## Pièce peinte (betes.py) aux couleurs de la robe portée.
+## Pièce peinte, aux couleurs de la robe portée.
 func _piece(part: String) -> ArrayMesh:
-	var key := "%s/%s/%s" % [_kind, _coat, part]
+	var key := "%s/%s/%s" % [_model, _coat, part]
 	if not _cache.has(key):
-		var mesh: ArrayMesh = Body.piece("%s_%s" % [_kind, part]).duplicate()
-		mesh.surface_set_material(0, Body.beast_paint(_shape))
+		var mesh: ArrayMesh = Body.piece("%s_%s" % [_model, part]).duplicate()
+		mesh.surface_set_material(0, Body.beast_paint(_shape) if _model == _kind
+				else Body.breed_paint(_model, Cosmetics.COATS.get(_coat, {})))
 		_cache[key] = mesh
 	return _cache[key]

@@ -6,6 +6,7 @@ extends Node3D
 
 const Rules := preload("res://src/game/rules.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Breeds := preload("res://src/creatures/breeds.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
@@ -42,11 +43,12 @@ func setup(camera: Camera3D) -> void:
 		view.play_attack(weapon) # la traînée du coup
 		count += 1
 	for kind: String in Catalog.KINDS:
-		var view := CreaturesView.make(kind)
-		_put(view, count)
-		view.setup({"id": count + 1, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
-				"weapon": Catalog.KINDS[kind].get("weapon", "fists"), "armor": 0})
-		count += 1
+		for breed in maxi(Breeds.of(kind).size(), 1):
+			var view := CreaturesView.make(kind)
+			_put(view, count)
+			view.setup({"id": count + 1, "kind": kind, "breed": breed, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
+					"weapon": Catalog.KINDS[kind].get("weapon", "fists"), "armor": 0})
+			count += 1
 	for holder: Node3D in get_children():
 		holder.get_child(0).position = Vector3.ZERO # setup() l'a posée ailleurs
 	_kept.clear()

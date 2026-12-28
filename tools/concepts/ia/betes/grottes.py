@@ -1,4 +1,4 @@
-"""Ce que partagent les monstres des grottes (PNJ 32 à 34) : leurs os, lus dans vue_grottes.gd, et
+"""Ce que partagent les monstres des grottes (PNJ 32 à 34) : leurs os, lus dans cave_beast_view.gd, et
 la sortie en pièces articulées. Repère : mètres avant l'échelle « size » du jeu, -z devant."""
 import json
 import os
@@ -14,8 +14,8 @@ ALIAS = {'tete': 'corps'}                                       # la tête fait 
 
 
 def mesures(name):
-    """Constante WING ou SPIDER de vue_grottes.gd : la seule source des articulations."""
-    source = open(os.path.join(At.HERE, 'vue_grottes.gd'), encoding='utf-8').read()
+    """Constante WING ou SPIDER de cave_beast_view.gd : la seule source des articulations."""
+    source = open(os.path.join(At.GAME, 'src/view/cave_beast_view.gd'), encoding='utf-8').read()
     start = source.index('const %s := {' % name) + len('const %s := ' % name)
     block = re.sub(r'#.*', '', source[start:source.index('\n}', start) + 2])
     return eval(block, {'Vector3': lambda *c: np.array(c, float)})
@@ -34,7 +34,7 @@ class Grotte(At.Bete):
         L.PLACES.clear()
         s = At.shapes()[kind]
         self.kind, self.folder, self.family, self.s = kind, folder, 'monstres', s
-        self.model, self.size, self.deep = s['model'], float(s['size']), .36
+        self.size, self.deep = float(s['size']), .36
         eye = np.eye(3)
         self.bones = {'corps': (eye, np.zeros(3))}
         if s['form'] == 'bat':
@@ -65,7 +65,6 @@ class Grotte(At.Bete):
         self.view = [round(float(v), 3) for v in at] + [radius]
 
     def finish(self, **more):
-        self.pieces = {'%s_%s' % (self.model, p): obs for p, obs in self.pieces.items() if obs}
         out = super().finish(**more)
         if self.view:
             json.dump(self.view, open(os.path.join(self.folder, 'cadre.json'), 'w'))

@@ -11,6 +11,7 @@ const RainShader := preload("res://shaders/rain.gdshader")
 const Massif := preload("res://src/world/massif.gd")
 const Cave := preload("res://src/view/cave_settings.gd")
 const Sky3D := preload("res://src/view/sky_settings.gd")
+const BreedLooks := preload("res://src/view/breed_looks.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
 
 const DROPS := 1500
@@ -116,6 +117,7 @@ func update(time: float, delta: float, viewer: Vector3, eye: Vector3) -> void:
 	_shade(delta, eye)
 	_flicker += delta
 	var night: float = sky_now.night
+	BreedLooks.dark = maxf(night, _inside) # les lumières portées par les bêtes
 	for k in _lamps.size():
 		_lamps[k].light_energy = lerpf(0.9, 2.2, night) \
 				* (1.0 + 0.10 * sin(_flicker * 9.0 + k * 2.1) + 0.06 * sin(_flicker * 23.0 + k))

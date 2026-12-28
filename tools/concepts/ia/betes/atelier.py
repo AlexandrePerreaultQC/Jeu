@@ -133,7 +133,7 @@ class Bete:
     # --- sortie ---
 
     def finish(self, size=None, density=None, regions=None, relief=0.85, ao_distance=None, **more):
-        pieces = {'%s_%s' % (self.kind, p) if self.family == 'betes' else p: obs for p, obs in self.pieces.items() if obs}
+        pieces = {'%s_%s' % (self.family, p): obs for p, obs in self.pieces.items() if obs}  # comme leur image
         os.makedirs(self.folder, exist_ok=True)
         weights = self.weights
 

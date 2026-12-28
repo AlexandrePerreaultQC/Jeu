@@ -15,15 +15,15 @@ if [ "$FROM" != actuel ]; then
   if [ -f "$FROM/cadre.json" ]; then LIGHTS+=(--tete="$(tr -d '[] ' <"$FROM/cadre.json")"); fi
 fi
 cd "$GAME"
-VIEW=src/view/cave_beast_view.gd                            # les modèles 32 à 34 ont leurs propres articulations
-restore() { git checkout -q -- assets/style assets/decor "$VIEW"; rm -f tools/_photos.gd "$LOG"; }
+BREEDS=src/creatures/breeds.gd                              # le temps de la photo, cette bête a pour seule race le modèle essayé
+restore() { git checkout -q -- assets/style assets/decor "$BREEDS"; rm -f tools/_photos.gd "$LOG"; }
 trap restore EXIT
-git checkout -q -- assets/style assets/decor "$VIEW"
+git checkout -q -- assets/style assets/decor "$BREEDS"
 if [ "$FROM" != actuel ]; then
   cp "$FROM/$FAMILY.glb" "$FROM/$FAMILY.png" assets/style/
   godot --headless --audio-driver Dummy --path . -s tools/blender/graver.gd -- --seulement="$FAMILY" >"$LOG" 2>&1 || { tail -30 "$LOG"; exit 1; }
   grep -E "SCRIPT ERROR|^ERROR" "$LOG" | head -5 || true
-  [ "$TYPE" != cave ] || cp "$HERE/vue_grottes.gd" "$VIEW"
+  sed -i "/^\t\"$KIND\": \[/d; s/^const BREEDS := {\$/&\n\t\"$KIND\": [{\"model\": \"$FAMILY\"}],/" "$BREEDS"
 fi
 cp "$HERE/photos.gd" tools/_photos.gd
 timeout 300 xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . \
