@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_table()
 	var data := IslandGenerator.generate(1)
 	_water(data)
+	_chained_jumps(data)
 	_check(_errors.count == 0, "%d erreur(s) de script ou du moteur" % _errors.count)
 	print("RÉSUMÉ move_test : %d vérifications, %d échec(s)" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -86,3 +87,24 @@ func _water(data: IslandData) -> void:
 			fastest = maxf(fastest, bot.speed)
 	_check(fastest > 0.5 and fastest < Rules.WALK_SPEED * bot.pace * 0.85,
 			"bot dans l'eau : %.2f m/s" % fastest)
+
+
+## Des sauts enchaînés, position annoncée de plus en plus haut : sur terrain nu, le serveur ne
+## laisse jamais monter plus d'un saut.
+func _chained_jumps(data: IslandData) -> void:
+	var sim := MatchSim.new()
+	sim.setup(data, 7, 1)
+	var f := sim.fighters[0]
+	var start := f.pos
+	_check(not sim._on_structure(start), "l'essai attend un terrain nu au départ")
+	sim._budget[f.id] = 5.0
+	for n in 5:
+		f.intent.jump = false
+		f.intent.jump_dir = Vector3.ZERO
+		sim._start_jump(f)
+		while f.pos.y < start.y + 20.0 and sim._apply_claim(f, f.pos + Vector3.UP * 0.5):
+			pass
+		sim._count_down(f, 0.55)
+	var height := f.pos.y - start.y
+	_check(height <= float(Rules.JUMP.height) + MatchSim.CLAIM_AIR + 0.1,
+			"sauts enchaînés : %.1f m au-dessus du sol" % height)

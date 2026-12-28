@@ -724,9 +724,11 @@ func _start_jump(f: Fighter) -> void:
 	# La vue et le son du grand saut (poussière, queue de renard) se branchent là-dessus.
 	events.append({"t": "power_use", "id": f.id, "power": "leap"})
 	if f.human:
-		# Sauter d'un toit : l'appui est là où l'on se tient.
-		if _jumped.has(f.id) and f.pos.y <= ground.ground_y(f.pos.x, f.pos.z) + 15.0:
-			_footing[f.id] = maxf(_footing.get(f.id, f.pos.y), f.pos.y)
+		# Sauter d'un toit : l'appui est là où l'on se tient. Jamais sur terrain nu, ni plus
+		# d'un saut au-dessus de ce que le serveur connaît : des sauts enchaînés feraient voler.
+		if _jumped.has(f.id) and _on_structure(f.pos):
+			var top := maxf(ground.support_y(f.pos.x, f.pos.z, f.pos.y), SWIM_Y) + float(Rules.JUMP.height)
+			_footing[f.id] = maxf(_footing.get(f.id, f.pos.y), minf(f.pos.y, top))
 		_jumped[f.id] = true
 
 
