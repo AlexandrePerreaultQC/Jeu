@@ -1,7 +1,6 @@
 extends "res://src/view/fighter_view.gd"
 ## Un habitant : les gestes d'un combattant, sous l'apparence que lui donne folk.gd (un modèle
-## complet, avec ses armes et ses lumières : folk_looks.gd). Une sorte qui n'en a pas encore a le
-## corps des joueurs, avec un chapeau et une tenue de métier.
+## complet, avec ses armes et ses lumières : folk_looks.gd).
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Folk := preload("res://src/creatures/folk.gd")
@@ -20,11 +19,6 @@ const Enthroned := preload("res://src/view/enthroned.gd")
 ## Essoufflé (le seigneur) : buste penché (rad), qui monte et descend au rythme « rate ».
 const PANT := {"lean": 0.42, "heave": 0.1, "rate": 1.3}
 
-## Tenue de métier de chaque sorte d'habitant sans modèle (body_parts.gd) ; sans entrée : la tunique seule.
-const TRADES := {"militia": "tenue_milice", "soldier": "tenue_soldat"}
-## Coiffures du catalogue : la tête (body_parts.gd) et ce qu'elle porte.
-const HATS := {"kettle": ["tete", "chapel"]}
-
 ## Regard vers qui l'on parle. Le serveur garde le cap (c'est lui qui juge les témoins) :
 ## le corps affiché ne s'en écarte donc que de BODY_TURN, la tête fait le reste.
 const BODY_TURN := deg_to_rad(60.0)
@@ -41,14 +35,13 @@ var _wake := 1.0 ## un boss qui se lève : 0 assis, 1 debout
 var _throne: Enthroned ## tant qu'il est assis, ou en descend
 var _winded: WindedMark ## créé à son premier répit (les boss seuls)
 var _kind := ""
-var _model := ""           ## son modèle complet, ou rien
+var _model := ""           ## son modèle
 var _own := {}             ## ce qu'il porte à lui (folk_looks.gd)
 var _bearing: Bearing      ## où sont ses mains quand il ne se bat pas (bearing.gd), ou rien
 var _lamps: Array[Array] = [] ## [lumière portée, ses réglages]
 var _kept: MeshInstance3D  ## ce que tient sa main gauche, ou rien
 var _phase := 0.0          ## décale la danse de ses flammes
-var _hat := ""             ## coiffure d'une sorte sans modèle (HATS)
-var _quiver := false       ## un carquois au dos : un tireur sans modèle à lui
+var _pack := ""            ## ce qu'il a de plus au dos avec cette arme (folk_looks.gd, « packs »), ou rien
 var _bar: Label3D          ## nom et vie d'un « boss »
 var _marks := ZoneMarks.new() ## zones des attaques annoncées (boss)
 var _gaze := Vector3.ZERO
@@ -78,15 +71,12 @@ func setup(info: Dictionary) -> void:
 	_phase = float(id)
 	_model = Folk.entry(_kind, info.get("breed", 0)).get("model", "")
 	_own = FolkLooks.of(_model)
+	_pack = _own.get("packs", {}).get(info.get("weapon", ""), "")
 	var stats: Dictionary = Catalog.KINDS[_kind]
-	var dressed := info.duplicate()
-	if _model == "":
-		dressed["tunic"] = stats.look.tunic
-		_hat = stats.look.hat
-		_quiver = Catalog.RANGED.has(info.get("weapon", ""))
-	super.setup(dressed)
+	super.setup(info)
 	add_child(_marks)
 	anim.slow_windup = stats.get("swing", {}).get("windup", 0.0)
+	anim.back_z = _own.get("back", anim.back_z)
 	scale = Vector3.ONE * float(stats.get("scale", 1.0))
 	if _wake < 1.0:
 		_throne = Enthroned.new(_wake)
@@ -197,8 +187,8 @@ func _animate(delta: float) -> void:
 	if anim.playing_now() and _own.get("weapons", {}).has(weapon): # il joue du sien, sculpté avec lui
 		_lute.visible = false
 		_weapon_node.visible = true
-	if _kept != null:
-		_kept.visible = _at_work <= 0.0
+	if _kept != null: # il le range dès qu'il lui faut ses deux mains
+		_kept.visible = not (_at_work > 0.0 or _pose.grip_k > 0.5 or Catalog.RANGED.has(weapon))
 	for thing in _laid:
 		thing.carry(_slumber.let_go(), global_transform)
 	if busy and _tools.is_empty():
@@ -340,7 +330,7 @@ func _weapon_mesh(value: String, pull := 0.0) -> ArrayMesh:
 
 ## Un bouclier à lui se voit toujours, même sans bouclier au jeu ; « "" » : son modèle n'en montre jamais.
 func _set_shield(level: int) -> void:
-	var own: String = _own.get("shield", "")
+	var own: String = _own.get("shield", "") if _pack == "" else "" # jamais par-dessus son carquois
 	super._set_shield(maxi(level, 1) if own != "" else 0 if _own.has("shield") else level)
 	if own != "":
 		_shield.mesh = LootView.painted(own)
@@ -407,73 +397,14 @@ func _animate_death(delta: float) -> void:
 		thing.carry(fallen * fallen, ground)
 
 
-## L'armure d'un modèle complet est sculptée avec lui.
+## Son armure est sculptée avec lui.
 func _set_armor(level: int) -> void:
 	armor = level
-	if _model != "":
-		_rig.wear(0, 0)
-		return
-	_rig.wear(level, boots)
-	_far.mesh = _dress("far", func(mb: MeshBuilder) -> void:
-		_add_outfit(mb, level)
-		_add_face(mb)
-		for side: float in [-1.0, 1.0]:
-			_add_leg(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.14, 0.82, 0)))
-			_add_limb(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.37, 1.38, 0)), _tunic))
+	_rig.wear(0, 0)
 
 
 func _kit() -> Dictionary:
-	if _model != "":
-		return BodyRig.whole(_model, _own.get("arms", {}))
-	var worn: Array = HATS[_hat]
-	var extras: Array[String] = []
-	if TRADES.has(_kind):
-		extras.append(TRADES[_kind])
-	if _quiver:
-		extras.append("carquois")
-	return {"torso": "torse_nu", "torso_armored": "torse_nu", "hips": "bassin", "head": worn[0], "head_armored": worn[0], "hat": worn[1], "extras": extras}
-
-
-func _dress(part: String, fill: Callable) -> ArrayMesh:
-	var key := "resident/%s%s/%s" % [_kind, "q" if _quiver else "", part]
-	if not _cache.has(key):
-		var mb := MeshBuilder.new()
-		fill.call(mb)
-		_keep(key, mb)
-	return _cache[key]
-
-
-func _add_outfit(mb: MeshBuilder, level: int) -> void:
-	_add_torso(mb, _tunic, level)
-	_add_extras(mb)
-
-
-## Tenue de métier de la silhouette lointaine ; de près : TRADES.
-func _add_extras(mb: MeshBuilder) -> void:
-	var id := Transform3D.IDENTITY
-	if _quiver: # carquois de cuir en biais, empennages clairs
-		var tilt := Transform3D(Basis(Vector3.BACK, -0.45), Vector3(0.06, 1.2, 0.29))
-		mb.box(tilt, Vector3(-0.08, -0.33, -0.06), Vector3(0.08, 0.27, 0.07), LEATHER.darkened(0.2))
-		for k in 3:
-			mb.box(tilt, Vector3(-0.07 + 0.05 * k, 0.27, -0.015), Vector3(-0.03 + 0.05 * k, 0.45, 0.015),
-					LootView.WHITE)
-	match _kind:
-		"militia": # baudrier
-			mb.hexa(id, [Vector3(-0.25, 0.92, -0.225), Vector3(-0.13, 0.92, -0.225), Vector3(-0.13, 0.92, -0.19), Vector3(-0.25, 0.92, -0.19)],
-					[Vector3(0.13, 1.45, -0.225), Vector3(0.25, 1.45, -0.225), Vector3(0.25, 1.45, -0.19), Vector3(0.13, 1.45, -0.19)], LEATHER)
-		"soldier": # tabard à croix claire
-			for z: float in [-0.235, 0.205]:
-				mb.box(id, Vector3(-0.19, 0.62, z), Vector3(0.19, 1.42, z + 0.03), _tunic)
-			mb.box(id, Vector3(-0.035, 0.98, -0.245), Vector3(0.035, 1.36, -0.23), LootView.WHITE)
-			mb.box(id, Vector3(-0.12, 1.17, -0.245), Vector3(0.12, 1.24, -0.23), LootView.WHITE)
-
-
-func _add_face(mb: MeshBuilder) -> void:
-	var id := Transform3D.IDENTITY
-	BodyMesh.face(mb)
-	BodyMesh.hair(mb)
-	if _hat == "kettle": # chapeau de fer à large bord
-		mb.cone(id, Vector3(0, 1.73, 0), 0.31, 0.24, 0.05, 10, LootView.IRON)
-		mb.cone(id, Vector3(0, 1.78, 0), 0.21, 0.09, 0.17, 8, LootView.IRON.lightened(0.12))
-		BodyMesh.loft(mb, id, [[1.44, 0.15, 0.08, 0.09], [1.56, 0.175, 0.105, 0.06], [1.74, 0.17, 0.11, 0.06]],
-				LEATHER, true, false) # coiffe de cuir sur la nuque
+	var kit := BodyRig.whole(_model, _own.get("arms", {}))
+	if _pack != "":
+		kit.extras = [_pack]
+	return kit

@@ -89,10 +89,17 @@ def sword(bag, long=0.800, wide=0.0240, grip=0.104, guard=0.098, metal='metal_la
         O.lathe(bag, hilt, (0, 0, z1 - 0.002), (0, 0, 1.0), [(0.0095, 0.0), (0.0150, 0.006), (0.0200, 0.016), (0.0195, 0.024), (0.0130, 0.034), (0.0060, 0.038), (0.0050, 0.042), (0.0004, 0.044)], 10, (0, 1, 0), wobble=lambda t, k: 1 - 0.16 * np.abs(np.cos(t)))
 
 
+# Un long fourreau ne plie pas avec l'étoffe : tout ce qui le compose a une matière à ce nom (STIFF, soft_joints.gd).
+RAIDE = {'cuir_fourreau': 'cuir_fourreau_long', 'metal_garde': 'metal_fourreau_long', 'cuir_ceinture': 'cuir_fourreau_long_sangle'}
+LONG = 0.35
+
+
 def scabbard(h, env, angle=-1.30, y=0.955, long=0.740, lean=0.34, leather='cuir_fourreau', metal='metal_garde', strap='cuir_ceinture', piece='bas', hilt=None, out=0.030, name='fourreau', wide=0.0285, slings=True):
     """Fourreau pendu au ceinturon. angle : place autour de la taille (négatif : à sa gauche) ; lean :
     la pointe part en arrière ; hilt : lame rengainée (kwargs de sword), sinon il est vide ; slings :
     deux courroies, ou un simple passant (dague)."""
+    if long > LONG:
+        leather, metal, strap = (RAIDE.get(mat, mat) for mat in (leather, metal, strap))
     n = np.array([math.sin(angle), 0, -math.cos(angle)])
     p = env.around(y, angle) + n * out
     way = L.unit(np.array([n[0] * 0.05, -1.0, lean]))
@@ -853,6 +860,8 @@ def forge(h, steel=ACIER, rust=0.40, clean=0.0, leather=((54, 36, 25), (108, 76,
         'cuir_coiffe': cuir(25, 0.0, 1.1), 'cuir_jugulaire': cuir(26, 0.0, 0.9), 'cuir_sangle': cuir(27), 'cuir_ceinture': cuir(28, 0.044),
         'plume_trait': lambda t: Mt.leather(t, (150, 138, 116), (206, 194, 170), 0.0, seed=seed + 29), 'os_noix': lambda t: ivory(t, seed + 30), 'os_harpon': lambda t: ivory(t, seed + 31),
     }
+    for name, stiff in RAIDE.items():
+        table[stiff] = h.recipes.get(name, table[name])
     for name, recipe in table.items():
         h.recipes.setdefault(name, recipe)
     for name in ('corde', 'corde_arc'):

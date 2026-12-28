@@ -53,6 +53,14 @@ const GAITS := {
 	"marchand_fourrures": {"quick": 0.92, "bob": 1.1, "roll": 1.7, "arms": 1.1, "wide": 1.35, "stoop": -0.06, "chin": 0.05, "toes": 0.15},
 	# À pas menus sous sa robe, la tête immobile.
 	"marchand_soies": {"quick": 1.18, "lift": 0.7, "bob": 0.4, "roll": 1.15, "twist": 0.8, "arms": 0.6, "wide": 0.75, "stoop": -0.04, "chin": 0.04},
+	# Trente hivers de rondes : le pas égal, le dos un peu rond.
+	"milicien_sergent": {"quick": 0.94, "bob": 0.8, "roll": 1.2, "arms": 0.8, "wide": 1.1, "stoop": 0.05, "chin": 0.02},
+	# Engagé d'hier : il trotte trop vite, le menton levé pour voir sous son casque.
+	"milicien_recrue": {"quick": 1.12, "lift": 1.25, "bob": 1.3, "roll": 0.9, "wide": 0.9, "stoop": 0.03, "chin": 0.10, "toes": 0.06},
+	# Au pas, bien droit : il monte la garde même en marchant.
+	"soldat_sentinelle": {"quick": 0.95, "bob": 0.8, "roll": 0.7, "arms": 0.8, "wide": 1.1, "stoop": -0.04, "chin": 0.03},
+	# Un vieux tireur sous son pavois : lourd, un peu penché.
+	"soldat_arbaletrier": {"quick": 0.93, "lift": 0.9, "roll": 1.4, "arms": 0.7, "wide": 1.2, "stoop": 0.09, "chin": 0.02, "bend": 0.015},
 	# Droit dans son armure, le pas compté.
 	"garde_braises": {"quick": 0.94, "bob": 0.8, "roll": 0.7, "arms": 0.7, "wide": 1.15, "stoop": -0.03},
 	# Trente ans de route : une jambe raide et le dos un peu rond.

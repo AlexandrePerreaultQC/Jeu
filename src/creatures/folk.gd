@@ -24,6 +24,8 @@ const LOOKS := {
 	"burgher": [{"model": "bourgeois_notaire"}, {"model": "bourgeois_armatrice", "feminine": true}, {"model": "bourgeois_elegant"}],
 	"pedlar": [{"model": "colporteur_oiseleur"}, {"model": "colporteur_herboriste"}],
 	"merchant": [{"model": "marchand_epices"}, {"model": "marchand_fourrures"}, {"model": "marchand_soies", "feminine": true}],
+	"militia": [{"model": "milicien_sergent", "weapon": "spear"}, {"model": "milicien_recrue"}],
+	"soldier": [{"model": "soldat_sentinelle", "weapon": "sword"}, {"model": "soldat_arbaletrier", "weapon": "crossbow"}],
 	"castle_guard": [{"model": "garde_braises"}],
 	"convoy_guard": [{"model": "garde_routier"}],
 	"lord": [{"model": "seigneur_noir"}],

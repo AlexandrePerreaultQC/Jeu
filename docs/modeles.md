@@ -13,7 +13,7 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `photos.py` | photos de matières (à lancer après `textures.py`, dont il remplace huit images), puis `graver.gd` | `src/view/decor.gd` |
 | `nature.py`, `textures.py` | arbres, buissons, rochers, images du sol et des murs | `src/view/decor.gd` |
 | `corps.py` | corps en pièces articulées (buste, bassin, bras, avant-bras, cuisse, tibia, pied, poings), vêtements, tête | `src/view/body_parts.gd`, `body_rig.gd` |
-| `equipement.py` | armures, bottes, coiffures, tenues de métier | `body_parts.gd` (`ARMOR`, `BOOTS`), `resident_view.gd` (`HATS`, `TRADES`) |
+| `equipement.py` | armures, bottes, coiffures, carquois ; les tenues de métier ne sont plus rangées (`DROPPED` dans `graver.gd`) : chaque habitant a son modèle | `body_parts.gd` (`ARMOR`, `BOOTS`), `folk_looks.gd` (`packs`) |
 | `perso.py` | visage féminin, coiffures et barbes de la personnalisation (image `perso`) | `cosmetics.gd`, `body_rig.gd` |
 | `armes.py` | armes et boucliers (la lame-sangsue et l'écu maudit sont refaits avec le butin des boss, plus bas) | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
@@ -71,7 +71,7 @@ Les personnes choisies par Alexandre (`styles.md`) sont faites par `tools/concep
 Les habitants des villages (PNJ 1 à 10) viennent de `tools/concepts/ia/habitants/`, avec leurs propres outils : le corps et le visage sont sculptés (`anatomie.py`, `visage.py`), les étoffes sont simulées sur lui (`etoffe.py`, `drapes.py`), puis tout est peint et cuit dans une image (`peinture.py`). Python : `pip install bpy pillow scipy meshoptimizer`.
 
 1. `python tools/concepts/ia/habitants/pnj_04.py 1 <dossier>/04-fermier-1` : le modèle des planches (environ 45 000 triangles, image de 2 048 points), en deux à quatre minutes ; `brouillon` en plus : une minute, pour juger une forme.
-2. `python tools/concepts/ia/habitants/leger.py <dossier> <dossier 2> 04-fermier-1` : la version du jeu, 28 000 triangles dessinés. Elle amincit aussi les cuisses là où une jupe ou une tunique les cache, et écarte un peu la doublure de son étoffe : en pleine course, rien ne ressort.
+2. `python tools/concepts/ia/habitants/leger.py <dossier> <dossier 2> 04-fermier-1` : la version du jeu, 28 000 triangles dessinés. Elle amincit aussi les cuisses là où une jupe ou une tunique les cache, et écarte un peu la doublure de son étoffe : en pleine course, rien ne ressort. Un bouclier ou une arbalète y prend le repère du jeu (`TURNED`).
 3. `gens.py <dossier 2> <dossier 3> 4.1`, `graver.gd` et `capture_folk.gd`, comme ci-dessus. `--only=geste` montre ce qu'ils font de leurs mains.
 
 Ce que tiennent le forgeron et le pêcheur, et ce qui est posé devant eux : `python tools/concepts/ia/habitants/outils.py assets/style`, puis `graver.gd -- --seulement=outils,postes`.
@@ -176,7 +176,6 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 - Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z, le fil selon x) et une entrée dans `WEAPONS`. Une lame à un seul tranchant le tourne vers +x (à ajouter à `ONE_EDGED`, `tests/gestures_test.gd`) ; un fer tourné vers -y, comme une hache, se déclare par `edge` dans `CARRY` (`gestures.gd`).
 - Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Seul le mouton est fait par le jeu (`built`, `sheep_mesh.gd`).
 - Une personne : une ligne dans `LOOKS` de `folk.gd` (`creatures.md`), son numéro dans `CHOSEN` de `gens.py`, sa taille d'image dans `FOLK` de `graver.gd`, et son script dans `tools/concepts/ia/`.
-- Une tenue de métier : `tenue_…` dans `equipement.py` et une entrée dans `TRADES`.
 
 ## Voir
 

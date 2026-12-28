@@ -23,7 +23,17 @@ import meshoptimizer as mo  # noqa: E402
 CHOSEN = ['01-pauvre-1', '01-pauvre-2', '01-pauvre-3', '02-musicien-1', '02-musicien-2', '02-musicien-3',
           '03-habitue-1', '03-habitue-2', '03-habitue-3', '04-fermier-1', '05-artisan-2', '05-artisan-3',
           '06-bourgeois-1', '06-bourgeois-2', '06-bourgeois-3', '07-colporteur-1', '07-colporteur-3',
-          '08-marchand-1', '08-marchand-2', '08-marchand-3']
+          '08-marchand-1', '08-marchand-2', '08-marchand-3', '09-milicien-1', '09-milicien-2',
+          '10-soldat-1', '10-soldat-3']
+TURNED = {              # ce que le jeu tient dans un autre repère que la planche : pièce, son nom dans le jeu, son milieu, ce qui va vers -z, ce qui va vers +y
+    '09-milicien-2': ('objet_g', 'ecu', (-0.054, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, -1.0)),   # bouclier : dehors, haut (combat_anim.gd, shield_transform)
+    '10-soldat-1': ('objet_g', 'ecu', (0.100, 0.045, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0)),
+    '10-soldat-3': ('objet', 'objet', (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),          # arbalète : dessus, crosse (combat_anim.gd, STANDING)
+}
+SPEARS = {              # une lance se tient près du talon, et sa pointe porte à 2 m (loot_view.gd) : de combien allonger la hampe, et du talon à la main (m)
+    '09-milicien-1': (0.42, 0.73), '09-milicien-2': (0.50, 0.70),
+}
+BARE_SHAFT = (0.22, 0.90)               # derrière la main des planches : du bois nu, rien d'autre ne s'étire
 GOAL = 28000            # triangles dessinés, les deux côtés du corps et ce que tiennent les mains compris
 FINEST, COARSEST = 0.0001, 0.0060       # écarts entre lesquels chercher la finesse commune (m)
 TURN, SLIDE = 0.0060, 0.60              # ce que vaut, en mètres, une normale changée de 1 et l'image décalée de 1
@@ -191,6 +201,22 @@ def relit(image, pieces):
     return np.where((seen > 0)[..., None], np.clip(image * soft[..., None], 0, 255), image).astype(np.uint8)
 
 
+def turned(pieces, piece, name, middle, front, up):
+    """Met ce que tient une main dans le repère du jeu (TURNED) : le milieu à l'origine, front vers -z, up vers +y."""
+    middle, front, up = (np.array(q, np.float32) for q in (middle, front, up))
+    turn = np.stack([np.cross(front, up), up, -front], 1)
+    pieces[name] = [dict(s, at=(s['at'] - middle) @ turn, normal=s['normal'] @ turn) for s in pieces.pop(piece)]
+    return pieces
+
+
+def longer(pieces, extra, grip):
+    """La lance à la taille de celles du jeu : la hampe nue s'étire, puis l'origine passe où la main la tient pour frapper."""
+    spear = [dict(s, at=s['at'] + np.outer(np.interp(s['at'][:, 2], BARE_SHAFT, (0.0, extra)), (0.0, 0.0, 1.0)).astype(np.float32)) for s in pieces['objet']]
+    butt = max(s['at'][:, 2].max() for s in spear)
+    pieces['objet'] = [dict(s, at=s['at'] - np.array((0.0, 0.0, butt - grip), np.float32)) for s in spear]
+    return pieces
+
+
 def welded(at):
     """Numéro de l'endroit de chaque sommet : une couture de l'image n'ouvre pas la maille."""
     _, spot = np.unique(np.round(at * 1e5).astype(np.int64), axis=0, return_inverse=True)
@@ -313,6 +339,10 @@ if __name__ == '__main__':
     for name in only or CHOSEN:
         path = os.path.join(source, name)
         pieces, count, near = lighten(path + '.glb')
+        if name in TURNED:
+            pieces = turned(pieces, *TURNED[name])
+        if name in SPEARS:
+            pieces = longer(pieces, *SPEARS[name])
         A.save(os.path.join(dest, name + '.glb'), pieces)
         with Image.open(path + '.png') as image:
             Image.fromarray(relit(np.asarray(image.convert('RGB')), pieces)).save(os.path.join(dest, name + '.png'))

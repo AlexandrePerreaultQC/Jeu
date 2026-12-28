@@ -72,6 +72,7 @@ MOST = 4                   # os par sommet : ce que lisent tous les moteurs
 
 # Zones du jeu (body_paint.gdshaderinc) en PBR : métal, rugosité, éclat de la couleur, lumière propre.
 PAINTED, METAL, GLOWING = 0, 7, 8
+STIFF = 0.5                # le vert d'un long fourreau (soft_joints.gd, STIFF_MARK)
 SURFACES = {PAINTED: (0.0, 0.95, 1.0, False), METAL: (0.2, 0.45, 1.25, False), GLOWING: (0.0, 0.95, 1.0, True)}
 GLOW = 1.3
 EDGE = 5                   # points de marge autour de chaque morceau de l'image
@@ -107,7 +108,7 @@ def shoulder(at, part):
     return {'spine_03': part - k, 'clavicle_l': k * left, 'clavicle_r': k * ~left}
 
 
-def trunk(at, before, after, skirt):
+def trunk(at, before, after, skirt, stiff):
     """Buste et bassin : la taille plie, l'étoffe pend à ses os, ce qui est posé sur un bras le suit."""
     low = skirt | (at[:, 1] < WAIST[1])
     hangs = low & (before > 0)
@@ -119,7 +120,7 @@ def trunk(at, before, after, skirt):
     out = {'spine_02': 1 - hips - chest, 'upperarm_r': right, 'upperarm_l': left, **shoulder(at, np.clip(chest - right - left, 0, 1))}
     cloth = hips * fall / (fall + ROUND)
     out['pelvis'] = hips - cloth
-    bent = smooth(CLOTH['fold'] - CLOTH['soft'], CLOTH['fold'] + CLOTH['soft'], fall)
+    bent = smooth(CLOTH['fold'] - CLOTH['soft'], CLOTH['fold'] + CLOTH['soft'], fall) * ~stiff
     beside = np.clip(at[:, 0] / CLOTH['wide'], -1, 1)
     for face, a in (('front', 1 - after), ('back', after)):
         for column, b in (('l', np.clip(-beside, 0, 1)), ('m', 1 - np.abs(beside)), ('r', np.clip(beside, 0, 1))):
@@ -128,13 +129,14 @@ def trunk(at, before, after, skirt):
     return out
 
 
-def weigh(joint, at, before, after, hard):
+def weigh(joint, at, before, after, hard, stiff):
     """Les os qui tiennent chaque sommet : {os: parts}. at : sa place au repos, vue de la personne ; before, after :
-    de combien l'os d'avant et l'os d'après le tiennent dans le jeu (soft_joints.gd)."""
+    de combien l'os d'avant et l'os d'après le tiennent dans le jeu (soft_joints.gd) ; hard : du métal ; stiff : un
+    long objet qui pend sans plier."""
     limb, side = (joint[:-2], joint[-1]) if joint[-2:] in ('_l', '_r') else (joint, '')
     own = 1 - before - after
     if limb in ('hips', 'chest'):
-        return trunk(at, before, after, np.full(len(at), limb == 'hips'))
+        return trunk(at, before, after, np.full(len(at), limb == 'hips'), stiff)
     if limb == 'neck':                                  # le bas de la gorge reste au buste ; le cou, entre les deux
         k = SHARE['neck_01']
         turn = 1 - before
@@ -180,7 +182,7 @@ class Heap:
         self.uv.append(table(piece['uv'], 2))
         self.tris.append(tris + self.count)
         self.zones.append(zone[tris[:, 0]])
-        weights = weigh(piece['joint'], at, color[:, 2], np.round(1 - color[:, 3], 4), zone == METAL)
+        weights = weigh(piece['joint'], at, color[:, 2], np.round(1 - color[:, 3], 4), zone == METAL, np.abs(color[:, 1] - STIFF) < 0.1)
         for bone, w in weights.items():
             self.weights.setdefault(bone, []).append((self.count, w))
         self.count += len(at)

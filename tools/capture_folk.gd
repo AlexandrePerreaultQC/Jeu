@@ -53,7 +53,7 @@ func _sheets() -> void:
 func _tile(person: Dictionary, _far: bool) -> Image:
 	var how: Dictionary = person.how
 	var stats: Dictionary = Catalog.KINDS[person.kind]
-	var weapon: String = stats.get("archer", stats.get("weapon", "fists"))
+	var weapon: String = Folk.entry(person.kind, person.breed).get("weapon", stats.get("archer", stats.get("weapon", "fists")))
 	var view: Node3D = CreaturesView.make(person.kind)
 	_port.add_child(view)
 	view.setup({"id": 1, "kind": person.kind, "breed": person.breed, "pos": Vector3.ZERO, "heading": deg_to_rad(how.turn), "speed": 0.0,

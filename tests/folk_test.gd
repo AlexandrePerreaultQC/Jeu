@@ -17,6 +17,7 @@ const Bearing := preload("res://src/view/bearing.gd")
 const Glow := preload("res://src/view/breed_looks.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const LootView := preload("res://src/view/loot_view.gd")
+const Gestures := preload("res://src/view/gestures.gd")
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
 const Decor := preload("res://src/view/decor.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
@@ -55,7 +56,7 @@ func _run() -> void:
 	_test_lights()
 	_test_clans()
 	_test_newcomers()
-	_test_plain()
+	_test_packs()
 	for number in range(1, seeds + 1):
 		_test_island(number)
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [_checks, _failures, _errors.count])
@@ -110,7 +111,8 @@ func _test_views() -> void:
 		for breed in Folk.of(kind).size():
 			var model: String = Folk.entry(kind, breed).model
 			var own := FolkLooks.of(model)
-			var view := _view(kind, breed)
+			var alone: String = Folk.entry(kind, breed).get("weapon", "") # la seule arme qu'on lui donne, s'il y en a une
+			var view := _view(kind, breed, alone)
 			var triangles := 0
 			for node: MeshInstance3D in view._rig._skin + [view._weapon_node, view._shield]:
 				if node.mesh == null:
@@ -127,7 +129,7 @@ func _test_views() -> void:
 			for i in 2:
 				for bone: Node3D in [view._rig.arms[i], view._rig.elbows[i], view._rig.legs[i], view._rig.knees[i]]:
 					_check(view._rig._limb_node(bone).mesh != null, "%s : membre vide" % model)
-			for weapon: String in [stats.get("weapon", "fists"), stats.get("archer", "")]:
+			for weapon: String in [stats.get("weapon", "fists"), stats.get("archer", ""), alone]:
 				if weapon in ["fists", ""] or not own.get("weapons", {}).has(weapon):
 					continue
 				var mine := view._weapon_mesh(weapon)
@@ -136,7 +138,8 @@ func _test_views() -> void:
 					continue
 				var common := LootView.weapon_mesh(weapon)
 				_check(mine != null and mine != common, "%s : son arme « %s »" % [model, weapon])
-				var ratio := mine.get_aabb().position.z / common.get_aabb().position.z
+				var ahead := 1 if Gestures.CARRY.get(weapon, {}).get("along", false) else 2 # une arbalète pointe vers -Y, les autres vers -Z
+				var ratio := mine.get_aabb().position[ahead] / common.get_aabb().position[ahead]
 				_check(absf(ratio - 1.0) < REACH, "%s : son arme fait %.0f %% de la longueur de celle du jeu" % [model, ratio * 100.0])
 			_check(own.get("weapons", {}).keys().all(func(key: String) -> bool: return Rules.WEAPONS.has(key)), "%s : arme inconnue" % model)
 			var carried := int(stats.get("shield", 0)) > 0
@@ -275,14 +278,14 @@ func _test_newcomers() -> void:
 	_check(beast.breed == 3, "une bête garde sa race")
 
 
-## Une sorte sans modèle garde sa tenue, et son carquois si elle tire.
-func _test_plain() -> void:
+## Tout habitant a un modèle ; un milicien qui porte un arc a aussi un carquois au dos.
+func _test_packs() -> void:
 	for kind: String in Catalog.KINDS:
-		if not Catalog.is_resident(kind) or not Folk.of(kind).is_empty():
-			continue
-		for weapon: String in ["spear"] + Catalog.RANGED.keys():
-			var view := _view(kind, 0, weapon)
-			_check(("carquois" in view._kit().extras) == Catalog.RANGED.has(weapon), "%s, %s : carquois" % [kind, weapon])
+		_check(not Catalog.is_resident(kind) or not Folk.of(kind).is_empty(), "%s : aucun modèle" % kind)
+	for weapon: String in ["spear", "bow"]:
+		for breed in Folk.worn("militia", "", weapon):
+			var view := _view("militia", breed, weapon)
+			_check(view._kit().extras.has("carquois") == Catalog.RANGED.has(weapon), "milicien %d, %s : carquois" % [breed, weapon])
 			view.free()
 
 

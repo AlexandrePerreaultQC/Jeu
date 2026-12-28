@@ -19,6 +19,7 @@ SOURCE, OUT, ONLY = sys.argv[1], sys.argv[2], sys.argv[3:]
 # Les cotes qui changent d'un corps à l'autre (joints_of dans soft_joints.gd ; GOBLIN dans folk_looks.gd).
 GOBELIN = {'coude': -0.28, 'main': [0, -0.33, -0.02], 'cou': [1.20, 1.26]}      # son menton pend devant sa poitrine
 HOTTE = {'charge': [[[-0.4, 0.7, 0.15], [0.4, 1.6, 0.7]]]}           # ce qu'il porte au dos ne plie pas avec sa taille
+PAVOIS = {'charge': [[[-0.4, 0.5, 0.15], [0.4, 1.6, 0.7]]]}          # un grand bouclier au dos, jusque sous les hanches
 PLATEAU = {'charge': [[[-0.4, 0.9, -0.7], [0.4, 1.3, -0.24]]]}      # devant lui, pendu à son cou
 VIELLE = {'charge': [[[-0.4, 0.9, -0.6], [0.4, 1.3, -0.2]], [[0.1, 0.7, 0.18], [0.3, 0.9, 0.3]]]}      # et le bout de sa canne
 CHOSEN = {  # choix d'Alexandre : numéro -> (modèle, son corps dans le dossier des modèles, ses cotes)
@@ -42,6 +43,10 @@ CHOSEN = {  # choix d'Alexandre : numéro -> (modèle, son corps dans le dossier
     '8.1': ('marchand_epices', '08-marchand-1', PLATEAU),
     '8.2': ('marchand_fourrures', '08-marchand-2', {}),
     '8.3': ('marchand_soies', '08-marchand-3', {}),
+    '9.1': ('milicien_sergent', '09-milicien-1', HOTTE),
+    '9.2': ('milicien_recrue', '09-milicien-2', {}),
+    '10.1': ('soldat_sentinelle', '10-soldat-1', {}),
+    '10.3': ('soldat_arbaletrier', '10-soldat-3', PAVOIS),
     '11.1': ('garde_braises', '11-1/corps', {}),
     '12.1': ('garde_routier', '12-1/corps', {}),
     '13.1': ('seigneur_noir', '13-1/corps', {'cape': True}),

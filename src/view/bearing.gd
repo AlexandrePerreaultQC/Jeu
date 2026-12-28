@@ -160,6 +160,24 @@ const BEARINGS := {
 				"right": {"at": Vector3(0.325, 1.260, -0.385), "elbow": Vector3(0.55, -0.95, 0.25), "along": Vector3.UP, "up": Vector3(0.15, 0, -1), "fist": Vector3(-0.055, 0.954, 0.296), "sway": [[Vector3(0.028, 0.0, 0.010), 3.4, 0.0]]}}},
 
 	# Gardes, bandits, naufrageurs et gobelins : la main sans arme, et ce qu'ils font en attendant.
+	"milicien_sergent": {"armed": true, # la lance plantée, le poing sur la hanche ; il se lisse la moustache
+		"right": {"at": Vector3(0.430, 1.045, -0.265), "elbow": Vector3(0.55, -0.25, 1.0), "run": 0.0,
+				"cane": {"tip": Vector3(0.430, 0.0, -0.275), "grip": 1.05, "follow": 0.45}},
+		"left": {"at": Vector3(-0.250, 0.960, -0.080), "elbow": Vector3(-1.0, -0.05, 0.6), "swing": 0.1, "run": 0.0},
+		"chest": Vector3(0.02, 0.04, 0.0),
+		"act": {"every": 11.0, "seconds": 2.8, "head": Vector3(0.04, 0.06, 0.0),
+				"left": {"at": Vector3(-0.060, 1.540, -0.225), "elbow": Vector3(-0.8, -0.8, 0.1), "sway": [[Vector3(-0.022, -0.008, 0.0), 5.0, 0.0]]}}},
+	"milicien_recrue": {"armed": true, # il renverse la tête pour voir sous son casque trop grand
+		"right": {"at": Vector3(0.430, 1.045, -0.265), "elbow": Vector3(0.55, -0.25, 1.0), "run": 0.0,
+				"cane": {"tip": Vector3(0.430, 0.0, -0.275), "grip": 1.05, "follow": 0.45}},
+		"head": Vector3(-0.03, 0.0, 0.05),
+		"act": {"every": 6.0, "seconds": 1.6, "head": Vector3(0.24, 0.12, -0.06), "chest": Vector3(0.03, 0.0, 0.0)}},
+	"soldat_sentinelle": {"armed": true, # l'épée dressée, l'écu au bras
+		"right": {"at": Vector3(0.375, 1.040, -0.290), "elbow": Vector3(0.75, -0.55, 0.6), "along": Vector3(0.16, 0.93, -0.33), "up": Vector3(0.50, -0.38, -0.78),
+				"swing": 0.15, "run": 0.0, "trail": Vector3(0.0, 0.42, -0.91)},
+		"act": {"every": 10.0, "seconds": 2.6, "head": Vector3(0.03, -0.30, 0.0)}},
+	"soldat_arbaletrier": {"armed": true, # il vérifie sa corde
+		"act": {"every": 10.0, "seconds": 2.4, "head": Vector3(-0.24, 0.10, 0.0), "chest": Vector3(-0.03, 0.0, 0.0)}},
 	"garde_routier": {"armed": true, # il marche appuyé sur sa lance, le pouce à la ceinture ; il tire sur sa pipe
 		"right": {"at": Vector3(0.440, 1.120, -0.300), "elbow": Vector3(0.7, -0.6, 0.5), "run": 0.0,
 				"cane": {"tip": Vector3(0.460, 0.0, -0.240), "grip": 1.12, "follow": 0.45}},
