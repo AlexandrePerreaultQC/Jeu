@@ -5,6 +5,7 @@ extends "res://tools/capture_breeds.gd"
 ##     --path . -s tools/capture_folk.gd -- --out=captures [--only=face,dos,pres,geste,coup,marche,course,nuit,assis] [--races=garde_braises]
 
 const Folk := preload("res://src/creatures/folk.gd")
+const FolkLooks := preload("res://src/view/folk_looks.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const Bearing := preload("res://src/view/bearing.gd")
@@ -53,7 +54,7 @@ func _sheets() -> void:
 func _tile(person: Dictionary, _far: bool) -> Image:
 	var how: Dictionary = person.how
 	var stats: Dictionary = Catalog.KINDS[person.kind]
-	var weapon: String = Folk.entry(person.kind, person.breed).get("weapon", stats.get("archer", stats.get("weapon", "fists")))
+	var weapon: String = FolkLooks.arms(person.kind, person.breed)[0]
 	var view: Node3D = CreaturesView.make(person.kind)
 	_port.add_child(view)
 	view.setup({"id": 1, "kind": person.kind, "breed": person.breed, "pos": Vector3.ZERO, "heading": deg_to_rad(how.turn), "speed": 0.0,

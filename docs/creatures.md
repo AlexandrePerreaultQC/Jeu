@@ -24,7 +24,7 @@
 | Lumières qu'une personne porte, ses armes à elle, la longueur de ses bras | `LOOKS` dans `src/view/folk_looks.gd` |
 | Comment il tient ses affaires, le geste qu'il refait | `BEARINGS` dans `src/view/bearing.gd` (`modeles.md`) |
 
-Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES`, et ses races dans `BREEDS`. Ajouter un habitant : une ligne dans `KINDS` et son nombre dans `VILLAGERS`. Aucun code à écrire tant qu'un des six caractères convient.
+Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES`, et ses races dans `BREEDS`. Ajouter un habitant : une ligne dans `KINDS`, son nombre dans `VILLAGERS` et au moins une apparence dans `LOOKS` de `folk.gd` (« Gens », plus bas). Aucun code à écrire tant qu'un des six caractères convient.
 
 Les monstres des grottes (`bat`, `spider`, `brood_spider`) sont placés par `crew` dans `src/world/cave_catalog.gd` ; leur silhouette, sans quatre pattes, a une clé `form` dans `SHAPES` et se dessine dans `src/view/cave_beast_view.gd`.
 
@@ -50,7 +50,7 @@ De même, une sorte de personne vit sous une ou plusieurs apparences (`LOOKS` de
 - Une bande de gobelins n'a qu'un clan (`clan`) : les pilleurs de cuisine du roi Casserole, ou les champignons de la vieille Amanite. Deux terriers sur une île : un clan chacun. L'archer sert les deux. Qui arrive en cours de partie rejoint le clan de sa bande.
 - Une apparence peut être réservée à qui porte une arme (`weapon`) : un modèle d'épéiste ne tombe jamais sur un archer.
 - Les armes, les boucliers et les lumières d'un modèle sont dans `folk_looks.gd`. Son arme se voit seulement dans sa main ; celle qu'il laisse en mourant est celle du jeu. `"shield": ""` : il n'en montre jamais, même quand le jeu lui en donne un.
-- Une sorte qui a un modèle n'a plus de `look` dans `KINDS`.
+- Tout habitant a un modèle : une sorte sans apparence dans `LOOKS` est refusée.
 - `feminine` : une femme ; son prénom et sa voix la suivent (`characters.gd`). `instrument` : ce que joue ce musicien ; il joue du sien, pas du luth du jeu.
 
 Ajouter une apparence : une ligne dans `LOOKS` de `folk.gd`, son modèle (`modeles.md`), et une entrée dans `folk_looks.gd` si elle tient une arme à elle ou porte une lumière. L'écran de chargement, les tests et les planches la prennent sans rien changer d'autre. La voir : `tools/capture_folk.gd` (`--races=<modèle>` ; de face, de dos, de près, en plein coup, en marche, la nuit).

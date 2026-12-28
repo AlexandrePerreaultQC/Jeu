@@ -3,6 +3,9 @@ extends RefCounted
 ## armes à elle et la longueur de ses bras. Un modèle = une entrée ; sans entrée, une personne sans
 ## lumière, qui tient les armes du jeu.
 
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Folk := preload("res://src/creatures/folk.gd")
+
 ## lights : vraies lumières, comme dans breed_looks.gd. piece : « torse », « bassin », « tete »,
 ## « bras_d », « bras_g », « arme » ou « ecu » ; at : place dans le repère de cette pièce (m) ;
 ## range : portée (m) ; flicker : une flamme, qui danse.
@@ -94,3 +97,16 @@ const GOBLIN := {"elbow": Vector3(0.0, -0.28, 0.0), "hand": Vector3(0.0, -0.33, 
 
 static func of(model: String) -> Dictionary:
 	return LOOKS.get(model, {})
+
+
+## Les armes de rules.gd avec lesquelles on peut voir cette apparence, la sienne d'abord : tout ce qui a une
+## image à préparer, à essayer ou à photographier. Une bête : ses crocs ou ses griffes.
+static func arms(kind: String, breed: int) -> Array[String]:
+	var stats: Dictionary = Catalog.KINDS[kind]
+	var line := Folk.entry(kind, breed)
+	var own := of(line.get("model", ""))
+	var out: Array[String] = [line.get("weapon", stats.get("archer", stats.get("weapon", "fists")))]
+	for weapon: String in own.get("weapons", {}).keys() + own.get("packs", {}).keys():
+		if not weapon in out:
+			out.append(weapon)
+	return out

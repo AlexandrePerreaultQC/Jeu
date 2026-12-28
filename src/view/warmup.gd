@@ -10,6 +10,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Breeds := preload("res://src/creatures/breeds.gd")
 const Folk := preload("res://src/creatures/folk.gd")
+const FolkLooks := preload("res://src/view/folk_looks.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Body := preload("res://src/view/body_parts.gd")
@@ -74,13 +75,14 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 			if way != "":
 				things[Moves.MOVES[name][way]] = Moves.MOVES[name]
 		for breed in maxi(Breeds.of(kind).size() + Folk.of(kind).size(), 1): # une bête ou une personne : jamais les deux
-			var view := CreaturesView.make(kind)
-			_put(view, count)
-			view.setup({"id": count + 1, "kind": kind, "breed": breed, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
-					"weapon": Catalog.KINDS[kind].get("archer", Catalog.KINDS[kind].get("weapon", "fists")), "armor": 0})
-			if view is FighterView:
-				Collapse.thickness(view.rig(), "back")
-			count += 1
+			for weapon in FolkLooks.arms(kind, breed):
+				var view := CreaturesView.make(kind)
+				_put(view, count)
+				view.setup({"id": count + 1, "kind": kind, "breed": breed, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
+						"weapon": weapon, "armor": 0})
+				if view is FighterView:
+					Collapse.thickness(view.rig(), "back")
+				count += 1
 	for move: Dictionary in things.values():
 		var thing := ZoneThings.new()
 		_put(thing, count)
