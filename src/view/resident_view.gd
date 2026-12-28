@@ -14,9 +14,8 @@ const WorkCatalog := preload("res://src/view/work_catalog.gd")
 const WindedMark := preload("res://src/view/winded_mark.gd")
 const Slumber := preload("res://src/view/slumber.gd")
 const SetDown := preload("res://src/view/set_down.gd")
+const Enthroned := preload("res://src/view/enthroned.gd")
 
-## Assis (le seigneur sur son trône) : cuisses et genoux pliés (rad), recul sur le siège (m).
-const SEATED := {"bend": 1.5, "back": 0.75}
 
 ## Essoufflé (le seigneur) : buste penché (rad), qui monte et descend au rythme « rate ».
 const PANT := {"lean": 0.42, "heave": 0.1, "rate": 1.3}
@@ -39,6 +38,7 @@ const NEARLY := 0.1  ## rad : tourné à si peu près du côté où il s'étend,
 const BAR := 10 ## crans de la barre de vie du seigneur
 
 var _wake := 1.0 ## un boss qui se lève : 0 assis, 1 debout
+var _throne: Enthroned ## tant qu'il est assis, ou en descend
 var _winded: WindedMark ## créé à son premier répit (les boss seuls)
 var _kind := ""
 var _model := ""           ## son modèle complet, ou rien
@@ -86,6 +86,8 @@ func setup(info: Dictionary) -> void:
 	add_child(_marks)
 	anim.slow_windup = stats.get("swing", {}).get("windup", 0.0)
 	scale = Vector3.ONE * float(stats.get("scale", 1.0))
+	if _wake < 1.0:
+		_throne = Enthroned.new(_wake)
 	if _sleeping: # il dormait déjà quand on le découvre : debout, il choisit sa place, et il y est
 		_animate(0.0)
 		_slumber.at = Slumber.SECONDS
@@ -143,6 +145,19 @@ func _settle(delta: float) -> void:
 		_bearing.butt = _butt
 		_bearing.apply(_pose, _motion, delta, not busy, doing)
 	_go_to_bed(delta)
+	if _throne != null:
+		_throne.fill(_pose)
+		if _throne.over():
+			_throne = null
+
+
+## Du trône à sa place, c'est l'allure de son corps qui fait ses pas, pas celle du serveur.
+func _read_motion(delta: float) -> Dictionary:
+	var ahead := (_last_pos - position).rotated(Vector3.UP, -rotation.y).z / scale.z
+	var read := super._read_motion(delta)
+	if _throne != null:
+		read.velocity = Vector3(0, 0, -_throne.advance(delta, _wake, ahead))
+	return read
 
 
 ## Il se tourne du côté où il a la place de s'étendre, se couche, dort, puis se relève.
@@ -344,18 +359,9 @@ func _process(delta: float) -> void:
 						* sin(_winded.time * TAU * float(PANT.rate))) * _winded.weight()
 			elif _winded != null:
 				_rig.rotation.x = 0.0
-			if _wake < 1.0:
-				_stay_seated()
-
-
-func _stay_seated() -> void:
-	var down := 1.0 - smoothstep(0.0, 1.0, _wake)
-	for i in 2:
-		_rig.legs[i].basis = Basis(Vector3.RIGHT, float(SEATED.bend) * down)
-		_rig.knees[i].rotation = Vector3(-float(SEATED.bend) * down, 0, 0)
-		_rig.ankles[i].basis = Basis.IDENTITY
-	_rig.position.z = float(SEATED.back) * down
-	_rig.soften()
+			if _throne != null:
+				_rig.position.z = _throne.lag
+				_far.position += _throne.sunk()
 
 
 func play_death() -> void:

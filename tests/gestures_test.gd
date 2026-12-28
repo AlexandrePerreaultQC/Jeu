@@ -40,6 +40,7 @@ const Dragon := preload("res://src/world/dragon_catalog.gd")
 const Footing := preload("res://src/view/footing.gd")
 const Slumber := preload("res://src/view/slumber.gd")
 const Days := preload("res://src/creatures/routine_catalog.gd")
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 
 const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
 const ZONE := {"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, -1), "angle": 0.0, "radius": 3.0, "inner": 0.0,
@@ -91,6 +92,8 @@ func _run() -> void:
 	_sleepers()
 	_killed_going_to_bed()
 	await _narrow_beds()
+	_enthroned(0.0)
+	_enthroned(5.3)
 	_trails()
 	_swaps()
 	_wades()
@@ -890,6 +893,48 @@ func _narrow_beds() -> void:
 			_check(at == Vector3.ZERO or view._slumber.turn < PI, "dormeur %d" % id)
 			view.free()
 	walls.free()
+
+
+## Le seigneur sur son trône : assis dans le siège dessiné, les pieds au sol et le bras sur l'accoudoir.
+## Réveillé, il se lève et marche jusqu'où le serveur l'a mené : ses pieds posés ne glissent pas, aucun
+## membre ne saute, et il arrive à sa place. after : à quelle vitesse il court, sitôt levé (m/s).
+func _enthroned(after: float) -> void:
+	const STEP := 1.0 / 60.0
+	const HOME := -12.0
+	var sleep: Dictionary = Catalog.KINDS.lord.sleep
+	var info := {"id": 3, "kind": "lord", "weapon": "lordblade", "pos": Vector3(sleep.seat.x, 0, sleep.seat.y), "heading": PI, "wake": 0.0}
+	var lord := _resident("lord", info)
+	lord.delay = 0.0
+	for frame in 60:
+		lord._process(STEP)
+	var last := _joints(lord._rig)
+	var box: AABB = ThroneHall.walls()[-1]
+	for i in 2:
+		var hip := last[6 + i]
+		var ankle := last[10 + i]
+		_check(hip.y > float(ThroneHall.SEAT.high) + 0.05 and hip.y < float(ThroneHall.SEAT.high) + 0.2, "le seigneur : hanche %d à %.2f m du sol, le siège à %.2f m" % [i, hip.y, ThroneHall.SEAT.high])
+		_check(hip.z > box.position.z + float(ThroneHall.SEAT.back) + 0.1 and hip.z < box.end.z, "le seigneur : hanche %d hors de l'assise" % i)
+		_check(absf(ankle.y / lord.scale.y - Body.ANKLE_HEIGHT) < 0.02 and ankle.z > box.end.z, "le seigneur : cheville %d à %.2f m du sol, %.2f m devant le siège" % [i, ankle.y, ankle.z - box.end.z])
+	var hand := last[4]
+	_check(hand.y > float(ThroneHall.SEAT.arms) and hand.y < float(ThroneHall.SEAT.arms) + 0.12 and absf(hand.x) > float(ThroneHall.SEAT.wide) * 0.5 and hand.z < box.end.z,
+			"le seigneur : sa main n'est pas sur l'accoudoir (%s)" % hand)
+	for frame in roundi((float(sleep.rise) + 0.8) / STEP):
+		var risen := minf(frame * STEP / float(sleep.rise), 1.0)
+		var at := (info.pos as Vector3).lerp(Vector3(0, 0, HOME), risen)
+		if after > 0.0: # à peine levé, il court sur quelqu'un
+			at.z += maxf(frame * STEP - float(sleep.rise), 0.0) * after
+		lord.apply(info.merged({"wake": clampf(risen, 0.01, 1.0), "pos": at, "speed": after if risen >= 1.0 else 0.0}, true))
+		lord._process(STEP)
+		var now := _joints(lord._rig)
+		for i in now.size():
+			_check(now[i].distance_to(last[i]) < 0.01 + 15.0 * STEP, "le seigneur se lève, %.2f s : articulation %d saute de %.2f m" % [frame * STEP, i, now[i].distance_to(last[i])])
+		for i in 2:
+			var ankle := now[10 + i]
+			if maxf(ankle.y, last[10 + i].y) / lord.scale.y < Body.ANKLE_HEIGHT + 0.002:
+				_check(ankle.distance_to(last[10 + i]) < 0.03, "le seigneur se lève, %.2f s : le pied posé %d glisse de %.3f m" % [frame * STEP, i, ankle.distance_to(last[10 + i])])
+		last = now
+	_check(lord._throne == null and absf(lord._rig.position.z) < 0.03, "le seigneur : levé, il est encore à %.2f m de sa place" % lord._rig.position.z)
+	lord.free()
 
 
 ## À l'impact, la traînée finit à la pointe de l'arme, à pied comme en selle.
