@@ -12,6 +12,7 @@ const Rules := preload("res://src/game/rules.gd")
 
 const UNRELIABLE_MAX := 1350 ## au-delà de la MTU, un paquet fragmenté se perd trop souvent
 
+var per_address := NetRules.PER_ADDRESS ## connexions au plus depuis une même adresse
 var server: RefCounted   ## MatchServer, fixé par begin()
 var kicked := 0          ## pairs expulsés depuis l'ouverture
 var bind_ip := "*"       ## "0.0.0.0" : IPv4 seulement
@@ -76,7 +77,7 @@ func _on_connected(id: int) -> void:
 	var same := 0
 	for gate: Dictionary in _gates.values():
 		same += int(gate.address == address)
-	if same >= NetRules.PER_ADDRESS:
+	if same >= per_address:
 		kick(id)
 		return
 	_gates[id] = {"tokens": NetRules.BURST, "strikes": 0.0, "at": _now, "since": _now,

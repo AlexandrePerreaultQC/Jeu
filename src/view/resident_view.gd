@@ -65,7 +65,9 @@ var _work := ""             ## poste où il travaille (world/work_spots.gd), ou 
 var _work_yaw := 0.0
 var _work_clock := 0.0
 var _work_left := 0.0       ## sans rappel, il lâche l'outil
-var _tool: MeshInstance3D
+var _work_mark := Vector3.ZERO ## le point qu'il y frappe, dans le monde
+var _at_work := 0.0         ## 0 : les mains libres, 1 : tout à son ouvrage
+var _tools: Array[MeshInstance3D] = [] ## ce qu'il y tient, à droite puis à gauche
 var _place := ""            ## où il se trouve, pour son geste (bearing.gd, « when »), ou rien
 var _place_left := 0.0
 
@@ -116,13 +118,15 @@ func look_toward(point: Vector3) -> void:
 
 
 ## work_view.gd : il est à son poste, tourné vers son ouvrage.
-func work(place: String, yaw: float, clock: float) -> void:
-	if place != _work and _tool != null:
-		_tool.queue_free()
-		_tool = null
+func work(place: String, yaw: float, clock: float, mark: Vector3) -> void:
+	if place != _work:
+		for tool in _tools:
+			tool.queue_free()
+		_tools.clear()
 	_work = place
 	_work_yaw = yaw
 	_work_clock = clock
+	_work_mark = mark
 	_work_left = GAZE_SECONDS
 
 
@@ -174,59 +178,70 @@ func _go_to_bed(delta: float) -> void:
 		_bedded = false
 
 
-## Ce qu'il a dans les mains ira au sol, à côté de lui.
+## Ce qu'il a dans les mains ira au sol, à côté de lui : ses affaires ou, à son poste, ses outils.
 func _let_go() -> void:
 	_laid.clear()
-	for held: MeshInstance3D in [_kept, _weapon_node]:
-		if held != null and held.mesh != null and is_inside_tree():
-			held.transform = Transform3D.IDENTITY
-			_laid.append(SetDown.new(held, 0 if held == _kept else 1, self))
+	if not is_inside_tree():
+		return
+	var held: Array = _tools if _at_work > 0.0 else [_weapon_node, _kept] # à droite, puis à gauche
+	for i in held.size():
+		if held[i] != null and held[i].mesh != null:
+			_laid.append(SetDown.new(held[i], 1 - i, self))
 
 
-## L'outil et le geste du poste (work_catalog.gd), posés sur la pose.
 func _animate(delta: float) -> void:
 	super._animate(delta)
 	_work_left -= delta
 	var busy := working()
+	_at_work = 0.0 if dying or _sleeping else move_toward(_at_work, 1.0 if busy else 0.0, delta / WorkCatalog.EASE)
 	if anim.playing_now() and _own.get("weapons", {}).has(weapon): # il joue du sien, sculpté avec lui
 		_lute.visible = false
 		_weapon_node.visible = true
 	if _kept != null:
-		_kept.visible = not busy
+		_kept.visible = _at_work <= 0.0
 	for thing in _laid:
 		thing.carry(_slumber.let_go(), global_transform)
-	if busy and _tool == null:
-		_tool = MeshInstance3D.new()
-		_tool.mesh = _tool_mesh(WorkCatalog.WORK[_work].tool)
-		_rig.hand.add_child(_tool)
-	if _tool != null:
-		_tool.visible = busy
-	if not busy:
-		return
-	_weapon_node.visible = false
+	if busy and _tools.is_empty():
+		_take_tools(WorkCatalog.WORK[_work])
+	for tool in _tools:
+		tool.visible = _at_work > 0.0
+	if _at_work > 0.0:
+		_weapon_node.visible = false
+		_labour(smoothstep(0.0, 1.0, _at_work))
+
+
+## Le geste du poste (work_catalog.gd), posé sur la pose. k : de combien il s'y est mis.
+func _labour(k: float) -> void:
 	var entry: Dictionary = WorkCatalog.WORK[_work]
+	var left: Dictionary = entry.left
 	var up := WorkCatalog.lift(entry, _work_clock)
-	for i in 2: # « hands » : droite puis gauche ; la pose : gauche puis droite
-		_pose.hands[1 - i] = (entry.low.hands[i] as Vector3).lerp(entry.high.hands[i], up)
-	_pose.weapon = Basis(Vector3.RIGHT, lerpf(entry.low.weapon, entry.high.weapon, up))
-	_pose.chest.x += lerpf(entry.low.lean, entry.high.lean, up)
+	_pose.chest.x += lerpf(entry.low.lean, entry.high.lean, up) * k
+	_pose.head = _pose.head.lerp(Vector3(entry.gaze, 0, 0), k)
+	var trunk := BodyRig.trunk(_pose.hips_at, _pose.chest).affine_inverse()
+	var gap := WorkCatalog.gap(entry, Basis(Vector3.UP, -_work_yaw) * (_work_mark - position) / scale.y)
+	var haft := trunk.basis * Basis(Vector3.RIGHT, lerpf(entry.low.weapon, entry.high.weapon, up))
+	_pose.hands[1] = _pose.hands[1].lerp(trunk * ((entry.low.hand as Vector3) + gap).lerp(entry.high.hand, up), k)
+	_pose.poles[1] = _pose.poles[1].lerp(entry.elbow, k)
+	_pose.weapon = Basis(_pose.weapon.get_rotation_quaternion().slerp(haft.get_rotation_quaternion(), k))
 	_pose.fist_axis = _pose.weapon * Vector3.FORWARD
 	_pose.grip_k = 0.0
+	_pose.hands[0] = _pose.hands[0].lerp(trunk * ((left.at as Vector3) + gap), k)
+	_pose.poles[0] = _pose.poles[0].lerp(left.elbow, k)
+	if left.has("to"):
+		_rig.left_axis = trunk.basis * ((left.to as Vector3) - left.at)
+		_tools[1].transform = Transform3D(Basis.looking_at(_rig.left_axis, trunk.basis * Vector3.UP), _pose.hands[0])
 	_rig.pose(_pose)
+	_rig.left_axis = Vector3.ZERO
 
 
-static func _tool_mesh(tool_name: String) -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var id := Transform3D.IDENTITY
-	var wood := Color(0.40, 0.27, 0.15)
-	match tool_name:
-		"hammer":
-			mb.box(id, Vector3(-0.022, -0.022, -0.36), Vector3(0.022, 0.022, 0.08), wood)
-			mb.box(id, Vector3(-0.055, -0.09, -0.46), Vector3(0.055, 0.09, -0.34), Color(0.24, 0.25, 0.28))
-		"rod": # le fil descend sous l'eau : le surplus ne se voit pas
-			mb.box(id, Vector3(-0.018, -0.018, -2.3), Vector3(0.018, 0.018, 0.25), wood)
-			mb.box(id, Vector3(-0.004, -2.9, -2.3), Vector3(0.004, 0.0, -2.292), Color(0.85, 0.86, 0.88))
-	return mb.mesh(LootView.material())
+## Ses outils : celui de la main droite suit cette main, l'autre est posé par _labour().
+func _take_tools(entry: Dictionary) -> void:
+	for hand: Array in [[entry, _rig.hand], [entry.left, _rig.chest]]:
+		if hand[0].has("tool"):
+			var tool := MeshInstance3D.new()
+			tool.mesh = LootView.painted(hand[0].tool)
+			hand[1].add_child(tool)
+			_tools.append(tool)
 
 
 func _facing() -> float:
@@ -370,7 +385,7 @@ func play_death() -> void:
 		_dead_from = _rig.transform
 		_abed = true
 	_dead_high += _lift # sur une estrade, il y tombe
-	if _own.get("weapons", {}).has("fists") and weapon == "fists": # son bâton, sa chope : aucun butin ne les montre
+	if _own.get("weapons", {}).has("fists") and weapon == "fists" and _at_work <= 0.0: # son bâton, sa chope : aucun butin ne les montre
 		_weapon_node.visible = true
 	if not _bedded:
 		_let_go()

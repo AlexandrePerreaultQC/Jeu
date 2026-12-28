@@ -102,7 +102,7 @@ func _accept(id: int) -> void:
 		seen.until = _now + 60000
 	seen.count += 1
 	_connects[address] = seen
-	if seen.count > FinderRules.CONNECTS_PER_MINUTE:
+	if seen.count > FinderRules.CONNECTS_PER_MINUTE * _share():
 		kick(id)
 		return
 	if _waiting.size() >= NetRules.MAX_WAITING:
@@ -110,12 +110,18 @@ func _accept(id: int) -> void:
 	_waiting[id] = _now
 
 
+## Part des quotas d'une adresse : 1, davantage si « per_address » a été relevé.
+func _share() -> float:
+	return maxf(float(per_address) / NetRules.PER_ADDRESS, 1.0)
+
+
 func _allow(id: int) -> bool:
 	var address: String = _gates[id].address
+	var share := _share()
 	var bucket: Dictionary = _buckets.get(address,
-			{"tokens": FinderRules.ADDRESS_BURST, "at": _now})
+			{"tokens": FinderRules.ADDRESS_BURST * share, "at": _now})
 	bucket.tokens = minf(bucket.tokens + maxf(_now - bucket.at, 0) / 1000.0
-			* FinderRules.ADDRESS_RATE, FinderRules.ADDRESS_BURST)
+			* FinderRules.ADDRESS_RATE * share, FinderRules.ADDRESS_BURST * share)
 	bucket.at = _now
 	_buckets[address] = bucket
 	if not super._allow(id):

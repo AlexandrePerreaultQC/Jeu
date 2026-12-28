@@ -67,9 +67,9 @@ func head_of(id: int) -> Vector3:
 
 
 ## Cet habitant travaille à ce poste (work_view.gd).
-func work(id: int, place: String, yaw: float, clock: float) -> void:
+func work(id: int, place: String, yaw: float, clock: float, mark: Vector3) -> void:
 	if _views.get(id) is ResidentView:
-		_views[id].work(place, yaw, clock)
+		_views[id].work(place, yaw, clock, mark)
 
 
 ## Cet habitant est à cet endroit, tant qu'on le lui redit (work_view.gd).

@@ -1,7 +1,7 @@
 extends SceneTree
 ## La vie de l'île : postes de travail au sec et hors des murs, les mêmes pour un même
-## numéro ; poissons, fanions et feux ; volets qui se ferment puis se rouvrent ; herbe
-## couchée dans les hautes herbes seulement.
+## numéro ; outils tenus et qui touchent l'ouvrage ; poissons, fanions et feux ; volets qui se
+## ferment puis se rouvrent ; herbe couchée dans les hautes herbes seulement.
 ## godot --headless --path . -s tests/life_test.gd
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -16,6 +16,8 @@ const DisplaySettings := preload("res://src/view/display_settings.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const Routine := preload("res://src/creatures/routine.gd")
 const WorkCatalog := preload("res://src/view/work_catalog.gd")
+const CreaturesView := preload("res://src/view/creatures_view.gd")
+const Folk := preload("res://src/creatures/folk.gd")
 const Routines := preload("res://src/creatures/routine_catalog.gd")
 
 var _errors := ErrorCounter.new()
@@ -40,6 +42,7 @@ func _run() -> void:
 	var data := IslandGenerator.generate(1)
 	_test_spots(data)
 	_test_jobs(data)
+	_test_tools()
 	_test_fish(data)
 	_test_shutters(data)
 	_test_grass(data)
@@ -75,6 +78,34 @@ func _test_jobs(data: RefCounted) -> void:
 	_check(held.has("forge") and held.has("shore"), "personne au travail : %s" % held)
 	_check(Routine.place_at("villager", 8.0) == "market", "marché du matin")
 	_check(Routine.place_at("villager", 13.2) == "meal", "repas")
+
+
+## Chaque modèle à son poste, même arrêté un peu à côté : les outils dans les mains, et au moment du
+## coup, sur l'ouvrage.
+func _test_tools() -> void:
+	for job: Dictionary in Routines.JOBS.values():
+		var entry: Dictionary = WorkCatalog.WORK[job.place]
+		for breed in Folk.LOOKS[job.kind].size():
+			for off: Vector3 in [Vector3.ZERO, Vector3(0.05, 0, 0), Vector3(-0.05, 0, 0), Vector3(0, 0, 0.05), Vector3(0, 0, -0.05)]:
+				var mark: Vector3 = entry.get("mark", Vector3.ZERO) + off - Vector3(0, 0, entry.ahead)
+				var who: Node3D = CreaturesView.make(job.kind)
+				root.add_child(who)
+				who.setup({"id": 1, "kind": job.kind, "breed": breed, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
+						"weapon": "fists", "armor": 0})
+				who.set_process(false)
+				for k in 60:
+					who.work(job.place, 0.0, maxf(entry.impact, 0.0) * float(entry.beat), mark)
+					who._animate(1.0 / 60.0)
+				var what := "%s %d, à %s" % [job.place, breed, off]
+				for i in who._tools.size():
+					var tool: MeshInstance3D = who._tools[i]
+					var held: float = tool.global_position.distance_to(who._rig.wrists[1 - i].global_position)
+					_check(held < 0.03, "%s : outil %d à %.2f m de la main" % [what, i, held])
+					var near := INF
+					for v: Vector3 in tool.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+						near = minf(near, (tool.global_transform * v).distance_to(mark))
+					_check(near < 0.03 or not entry.has("mark"), "%s : outil %d à %.2f m de l'ouvrage" % [what, i, near])
+				who.free()
 
 
 func _test_fish(data: RefCounted) -> void:

@@ -7,12 +7,14 @@ const STOUT := 0.5  ## plus mince que cette part de sa longueur, un bâton ou un
 const FALL := 0.45  ## secondes d'une main au sol
 
 var _node: MeshInstance3D
+var _held := Transform3D.IDENTITY  ## sa place dans la main
 var _place := Transform3D.IDENTITY ## sa place au sol, vue de la personne
 
 
 ## held : ce qu'elle tient, là où il est maintenant ; hand : 0 la gauche, 1 la droite.
 func _init(held: MeshInstance3D, hand: int, person: Node3D) -> void:
 	_node = held
+	_held = held.transform
 	var box := held.mesh.get_aabb()
 	var turned := (person.global_basis.inverse() * held.global_basis).orthonormalized()
 	var long := box.size.max_axis_index()
@@ -45,6 +47,6 @@ static func _upright(turned: Basis) -> Basis:
 
 ## k : 0 dans sa main, 1 au sol ; ground : le sol où elle est, dans le monde.
 func carry(k: float, ground: Transform3D) -> void:
-	_node.transform = Transform3D.IDENTITY
+	_node.transform = _held
 	if k > 0.0:
 		_node.global_transform = _node.global_transform.interpolate_with(ground * _place, k)

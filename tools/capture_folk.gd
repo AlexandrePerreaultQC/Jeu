@@ -8,10 +8,11 @@ const Folk := preload("res://src/creatures/folk.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const Bearing := preload("res://src/view/bearing.gd")
+const IslandView := preload("res://src/world/island_view.gd")
+const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const LootView := preload("res://src/view/loot_view.gd")
 
 const WIDE := 6 ## vignettes par rangée
-const SEAT_HEIGHT := 1.0 ## du trône, comme dans island_view.gd
-const SEAT_BACK := 0.35
 const ABOVE := 0.22 ## m laissés au-dessus d'une lance ou d'une coiffe : la caméra regarde un peu de haut
 ## Chaque planche : cap (degrés), hauteur visée et recul (m, pour une silhouette à l'échelle 1), allure
 ## (m/s), moment du coup photographié (s), part du geste déjà faite ; whole : recule pour qui dépasse du
@@ -56,7 +57,7 @@ func _tile(person: Dictionary, _far: bool) -> Image:
 	var view: Node3D = CreaturesView.make(person.kind)
 	_port.add_child(view)
 	view.setup({"id": 1, "kind": person.kind, "breed": person.breed, "pos": Vector3.ZERO, "heading": deg_to_rad(how.turn), "speed": 0.0,
-			"weapon": weapon, "armor": stats.get("armor", 0), "shield": stats.get("shield", 0)})
+			"weapon": weapon, "armor": stats.get("armor", 0), "shield": stats.get("shield", 0), "wake": how.get("wake", 1.0)})
 	view.set_process(false)
 	view._speed = how.get("speed", 0.0)
 	view._way = Vector3.FORWARD.rotated(Vector3.UP, view.rotation.y) # il va où il regarde
@@ -77,8 +78,7 @@ func _tile(person: Dictionary, _far: bool) -> Image:
 		view._animate(1.0 / 60.0)
 	view._burn()
 	if how.has("wake"):
-		view._wake = how.wake
-		view._stay_seated()
+		view._rig.position.z = view._throne.lag
 		_seat(view)
 	var frame := _frame(view, how)
 	var image := await _shot(Vector3(0, frame.x, 0), frame.y)
@@ -98,15 +98,14 @@ func _frame(view: Node3D, how: Dictionary) -> Vector2:
 	return Vector2(low + half, half / tan(deg_to_rad(FOV) / 2.0))
 
 
-## Le trône (throne_hall.gd) sous une personne assise, à sa place dans la salle : l'assise et le dossier.
+## Le trône (throne_hall.gd) sous une personne assise, à sa place dans la salle, tel que l'île le dessine.
 func _seat(view: Node3D) -> void:
 	var place: Vector2 = Catalog.KINDS[view._kind].sleep.seat
-	var throne: AABB = ThroneHall.walls().back()
-	for size: Vector3 in [Vector3(throne.size.x, SEAT_HEIGHT, throne.size.z), Vector3(throne.size.x, throne.size.y, SEAT_BACK)]:
-		var box := BoxMesh.new()
-		box.size = size
-		var node := MeshInstance3D.new()
-		node.mesh = box
-		view.add_child(node)
-		node.position = Vector3(1, 1, -1) * (throne.position + size * 0.5 - Vector3(place.x, 0, place.y)) / view.scale
-		node.scale = Vector3.ONE / view.scale
+	var island := IslandView.new()
+	var mb := MeshBuilder.new()
+	island._throne(mb, Transform3D.IDENTITY, ThroneHall.walls().back(), {"dark": Color(0.30, 0.29, 0.33), "banner": Color(0.45, 0.08, 0.10)})
+	island.free()
+	var node := MeshInstance3D.new()
+	node.mesh = mb.mesh(LootView.material())
+	view.add_child(node)
+	node.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(place.x, 0, place.y)).scaled(Vector3.ONE / view.scale)

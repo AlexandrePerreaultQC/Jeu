@@ -91,6 +91,7 @@ func _run() -> void:
 	_collapses()
 	_killed_aloft()
 	_killed_at_once()
+	_dropped()
 	_sleepers()
 	_killed_going_to_bed()
 	await _narrow_beds()
@@ -797,6 +798,30 @@ func _killed_at_once() -> void:
 			sleeper.free()
 
 
+## Ce que tenait un habitant lui tombe des mains quand il meurt : une seule chose par main, couchée au sol à
+## côté de lui. À son poste, ce sont ses outils.
+func _dropped() -> void:
+	for place: String in ["", "forge", "shore"]:
+		var view := _resident("villager", {"id": 1})
+		for frame in 60:
+			if place != "":
+				view.work(place, 0.0, frame / 60.0, Vector3.ZERO)
+			view._process(1.0 / 60.0)
+		view.play_death()
+		for frame in 90:
+			view._process(1.0 / 60.0)
+		var seen := [0, 0]
+		var held: Array = [view._weapon_node, view._kept] + view._tools
+		for i in held.size():
+			if held[i] == null or not held[i].visible or held[i].mesh == null:
+				continue
+			seen[i % 2] += 1
+			var box: AABB = held[i].global_transform * held[i].mesh.get_aabb()
+			_check(absf(box.position.y) < 0.02 and box.size.y < 0.6, "tué à « %s » : ce qu'il tenait est de %.2f à %.2f m du sol" % [place, box.position.y, box.end.y])
+		_check(seen == ([1, 0] if place == "shore" else [1, 1]), "tué à « %s » : %s objets à droite et à gauche" % [place, seen])
+		view.free()
+
+
 ## Hauteur de sa taille.
 func _waist(view: FighterView) -> float:
 	return (view._rig.global_transform * view._rig.hips.transform * Body.WAIST).y
@@ -901,10 +926,11 @@ func _narrow_beds() -> void:
 			view._sleeping = true
 			for frame in 200:
 				view._process(1.0 / 30.0)
+			var closet := at != Vector3.ZERO
 			for joint in _joints(view._rig):
-				_check(absf(joint.z) < 0.72, "dormeur %d entre deux murs : une articulation à %.2f m, dans le mur" % [id, joint.z])
-			_check(view._slumber.at == Slumber.SECONDS, "dormeur %d entre deux murs : il ne se couche pas" % id)
-			_check(at == Vector3.ZERO or view._slumber.turn < PI, "dormeur %d" % id)
+				_check(absf(joint.z) < 0.72 and (not closet or absf(joint.x - at.x) < 0.6), "dormeur %d entre des murs : une articulation à %s, dans le mur" % [id, joint - at])
+			_check(view._slumber.at == Slumber.SECONDS, "dormeur %d entre des murs : il ne se couche pas" % id)
+			_check((_joints(view._rig)[-1].y > 0.6) == closet, "dormeur %d : %s" % [id, "dans un réduit, il ne s'assoit pas" if closet else "il a la place de s'étendre et reste assis"])
 			view.free()
 	walls.free()
 

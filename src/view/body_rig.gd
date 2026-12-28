@@ -36,6 +36,7 @@ var neck: Node3D
 var arms: Array[Node3D] = []     ## gauche, puis droite
 var elbows: Array[Node3D] = []
 var wrists: Array[Node3D] = []   ## portent les poings
+var left_axis := Vector3.ZERO    ## vers où pointe ce que tient la main gauche seule (repère du buste) ; ZERO : comme vient son bras
 var legs: Array[Node3D] = []
 var knees: Array[Node3D] = []
 var ankles: Array[Node3D] = []
@@ -234,7 +235,10 @@ func pose(p: BodyPose) -> void:
 	var left := p.hands[0]
 	if p.grip_k > 0.0:
 		left = left.lerp(p.hands[1] + haft * p.grip, p.grip_k)
-	_pose_arm(0, left, p.poles[0], haft, p.grip_k)
+	if left_axis == Vector3.ZERO:
+		_pose_arm(0, left, p.poles[0], haft, p.grip_k)
+	else:
+		_pose_arm(0, left, p.poles[0], left_axis.normalized(), 1.0)
 	for i in 2:
 		_pose_leg(i, p)
 	_plumb = p.hang
