@@ -23,16 +23,17 @@ const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0
 
 ## Arme du jeu -> pièce, de tools/blender/armes.py ou des boss (tools/concepts/ia/).
 const WEAPONS := {"dagger": "dague", "sword": "epee", "lordblade": "epee_seigneur", "troll_club": "massue_troll",
-		"leech_blade": "lame_sangsue", "frost_blade": "lame_givre", "lute": "luth", "axe": "hache", "mace": "masse", "spear": "lance",
+		"leech_blade": "reliques_sangsue", "frost_blade": "reliques_givre", "lute": "luth", "axe": "hache", "mace": "masse", "spear": "lance",
 		"warhammer": "marteau", "halberd": "hallebarde", "cutlass": "sabre", "spyglass": "longue_vue",
 		"bow": "arc", "crossbow": "arbalete",
 		# Butin des boss : l'arme qu'ils portaient, ou la leur taillée pour une main d'homme.
 		"menhir_hammer": "butin_marteau", "thorn_sword": "epee_ronces", "ninth_blade": "epee_neuvieme",
 		"obsidian_axe": "butin_hache", "aurora_spear": "butin_lance"}
 ## Boucliers par niveau : rond de bois, écu de fer, écu du chevalier maudit, pavois de la colline.
-const SHIELDS: Array[String] = ["bouclier_1", "bouclier_2", "bouclier_3", "butin_pavois"]
+const SHIELDS: Array[String] = ["bouclier_1", "bouclier_2", "reliques_ecu", "butin_pavois"]
 ## Pièces peintes ailleurs que dans l'image commune « armes » : pièce -> image.
-const PICTURES := {"lame_givre": "sommet", "epee_ronces": "epee_ronces", "epee_neuvieme": "epee_neuvieme",
+const PICTURES := {"reliques_sangsue": "reliques", "reliques_givre": "reliques", "reliques_ecu": "reliques",
+		"epee_ronces": "epee_ronces", "epee_neuvieme": "epee_neuvieme",
 		"butin_marteau": "butin", "butin_hache": "butin", "butin_lance": "butin", "butin_pavois": "butin"}
 const SHIELD_RELIEF := -0.06 ## une pièce qui avance au-delà est un ornement (bosse, croix)
 const BOW_TIP := Vector3(0, 0.30, 0.75) ## bout de l'arc, où s'attache la corde

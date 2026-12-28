@@ -2,6 +2,7 @@
 
 python sorcier/opus_1.py <copie du jeu> <modèles>/sorcier-1       (de même chevalier/, golem/, dragon/)
 python butin/armes.py <copie du jeu> <modèles>/butin              (le butin qu'aucun ne porte déjà)
+python butin/reliques.py <copie du jeu> <modèles>/reliques        (celui des boss 22.3, 23.1 et 25.1)
 python integrer_boss.py <modèles> <copie du jeu> [familles…]
 godot --headless --path <copie du jeu> -s tools/blender/graver.gd -- --seulement=<familles>
 
@@ -42,6 +43,10 @@ MODELS = {
     'epee_neuvieme': dict(source='chevalier-3/armes', piece='epee', goal=1500, side=512),
     # Les quatre pièces du butin (butin/armes.py) partagent une image.
     'butin': dict(source='butin/butin', piece='butin', goal=7000, keep=[('lueur_lave', 1.0), ('lueur', 0.8), ('roche', 1.0), ('verre_noir', 0.9), ('bois_ecorce', 1.0)]),
+    # Les trois de butin/reliques.py aussi. Elles n'ont déjà rien de trop : on n'ôte que l'invisible
+    # et un quart de la pierre, de l'os et des plumes, à un millimètre près.
+    'reliques': dict(source='reliques/reliques', piece='relique', goal=10500, keep=[
+        ('roche', 0.75, 0.001), ('os_bec', 0.75, 0.001), ('plume', 0.75, 0.001), ('', 1.0)]),
 }
 
 

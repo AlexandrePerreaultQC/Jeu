@@ -612,7 +612,7 @@ def quilt(t):
     c = c * (1 - 0.55 * L.step(0.0036, 0.0008, line))[:, None]
     knot = np.hypot(np.mod(u, 1) - 0.5, np.mod(v, 1) - 0.5) * 0.052 * 0.707
     c = L.mix(c, (28, 16, 14), L.step(0.0078, 0.0058, knot) * 0.7)
-    c = L.mix(c, L.mix((132, 92, 36), (240, 204, 122), L.step(0.005, 0.0, knot + 0.3 * (t.S * 0))), L.step(0.0058, 0.0046, knot))
+    c = L.mix(c, L.mix((132, 92, 36), (240, 204, 122), L.step(0.005, 0.0, knot)), L.step(0.0058, 0.0046, knot))
     return c, h - 0.0030 * L.step(0.0100, 0.0010, line) + 0.0016 * L.step(0.0062, 0.0030, knot)
 
 
