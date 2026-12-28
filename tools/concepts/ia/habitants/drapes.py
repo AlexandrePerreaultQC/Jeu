@@ -8,6 +8,7 @@ from scipy.spatial import cKDTree
 import etoffe as E
 import maille
 import coiffes as Q
+import coutures as Co
 import matieres as Mt
 import opus_atours as K
 import opus_lib as L
@@ -15,6 +16,7 @@ import poils as H
 from peinture import shift as shifted
 
 F = np.float32
+OVER_SHOULDER = 1.40                                                # une nappe qui monte si haut passe sur les épaules (m)
 
 
 def rays(env, C, D, far=0.46, near=0.03, n=90):
@@ -176,15 +178,18 @@ def sheet(h, cloth, mat, piece, tris, name, hem=0.010, thick=0.0035, edges='low,
     bord du bas, quand la nappe est posée sur un autre vêtement."""
     if lining is None:
         h.inside(mat, 0.80, 0.35)
+    if piece == 'torse' and cloth.P[..., 1].max() > OVER_SHOULDER:
+        h.draped.append((cloth, list(h.clothes)))
     if halves:
         m = cloth.P.shape[1]
         obs = []
         for k, (a, b) in enumerate(((0, m // 2), (m // 2, m - 1))):
             half = cloth.part(a, b)
-            obs += half.object('%s_%d' % (name, k), mat, tris // 2, back=thick, lining=lining or mat + '_envers')
+            two = half.object('%s_%d' % (name, k), mat, tris // 2, back=thick, lining=lining or mat + '_envers')
+            hems = half.turned().hem('%s_%d_cote' % (name, k), hem_mat or mat, 'high' if k == 0 else 'low', hem, inside)
             for e in ('low', 'high'):
-                obs += half.hem('%s_%d_%s' % (name, k, e), hem_mat or mat, e, hem, inside)
-            obs += half.turned().hem('%s_%d_cote' % (name, k), hem_mat or mat, 'high' if k == 0 else 'low', hem, inside)
+                hems += half.hem('%s_%d_%s' % (name, k, e), hem_mat or mat, e, hem, inside)
+            obs += two + maille.hemmed(two, hems)
         h.pieces[piece] += obs
         return obs
     obs = cloth.object(name, mat, tris, back=thick, lining=lining or mat + '_envers')
@@ -192,13 +197,15 @@ def sheet(h, cloth, mat, piece, tris, name, hem=0.010, thick=0.0035, edges='low,
         rim = cKDTree(cloth.P[-1])
         maille.clip(obs[1], lambda v: deep - rim.query(v.astype(float))[0])
     if hem:
+        hems = []
         for e in ('low', 'high'):
             if e in edges:
-                obs += cloth.hem(name + '_' + e, hem_mat or mat, e, hem, inside)
+                hems += cloth.hem(name + '_' + e, hem_mat or mat, e, hem, inside)
         if 'sides' in edges:
             t = cloth.turned()
             for e in ('low', 'high'):
-                obs += t.hem(name + '_cote_' + e, hem_mat or mat, e, hem, inside)
+                hems += t.hem(name + '_cote_' + e, hem_mat or mat, e, hem, inside)
+        obs += maille.hemmed(obs, hems)
     h.pieces[piece] += obs
     return obs
 
@@ -334,12 +341,14 @@ def hang(cloth, start=-0.250, over=0.090, narrow=0.35, arm=0.040, wave=0.007, ce
     return cloth
 
 
-def bare(h, piece, name, keep):
-    """Retire d'une pièce ce qu'on ne voit jamais (sous un autre vêtement) : keep(points) > 0 reste."""
+def bare(h, piece, name, keep, vest=None, reach=0.070):
+    """Retire d'une pièce ce qu'on ne voit jamais (sous un autre vêtement) : keep(points) > 0 reste.
+    vest : ce vêtement est un gilet, on voit aussi dessous par ses emmanchures, à reach près (m)."""
+    seen = keep if vest is None else lambda v: np.maximum(keep(v), (reach - vest.open.near(np.asarray(v, float))) * 6)
     left = []
     for ob in h.pieces[piece]:
         if ob.name.startswith(name):
-            maille.clip(ob, keep)
+            maille.clip(ob, seen)
             if len(ob.data.polygons) == 0:
                 continue
         left.append(ob)
@@ -482,7 +491,23 @@ def vest(h, env, top=1.485, low=0.80, gap=0.32, open_=None, fabric='cuir', m=112
     """Gilet ouvert devant, posé sur ce qui est porté. gap : demi-ouverture en bas (rad), ou une
     fonction de la hauteur."""
     wide = gap if callable(gap) else lambda y: gap
-    return h.wear(top, low, belt, over=env, flare=flare, m=m, step=step, frames=frames, lift=lift, fabric=fabric, span=lambda y: (wide(y), math.tau - wide(y)), neck=neck, seed=seed, ease=ease, **more)
+    cloth = h.wear(top, low, belt, over=env, flare=flare, m=m, step=step, frames=frames, lift=lift, fabric=fabric, span=lambda y: (wide(y), math.tau - wide(y)), neck=neck, seed=seed, ease=ease, **more)
+    cloth.open = Co.armhole(cloth, h.seam_x() - 0.012)
+    return snug(cloth, env, cloth.open)
+
+
+def snug(cloth, env, hole, gap=0.006, reach=0.085):
+    """Autour de ses emmanchures, un vêtement ample se pose sur ce qui est porté dessous (env) : on ne
+    voit pas au travers, du devant au dos. Change l'étoffe."""
+    P = cloth.P.reshape(-1, 3)
+    w = 1 - L.step(0.010, reach, hole.near(P))
+    k = np.nonzero(w > 0.002)[0]
+    for _ in range(4):
+        up = np.maximum(env.value(P[k].astype(F)) - gap, 0)
+        P[k] -= env.normal(P[k].astype(F), 0.010) * (up * w[k] * 0.6)[:, None]
+    cloth.P = P.reshape(cloth.P.shape)
+    refresh(cloth)
+    return cloth
 
 
 def pompon(h, at, r, mat, piece='tete', tris=420, seed=3):

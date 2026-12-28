@@ -503,8 +503,8 @@ def embroidery(t, c, h, at, width, motif, thread, ground=None, axis='S', cell=No
 
 # --- Autres matières -----------------------------------------------------------------
 
-def quilt(t, color, gap=0.046, seed=0, thread=(170, 156, 124), diag=False, puff=0.0036, **more):
-    """Gambison : étoffe matelassée, boudins verticaux (ou losanges) et piqûres."""
+def quilt(t, color, gap=0.046, seed=0, thread=(170, 156, 124), diag=False, puff=0.0036, deep=0.50, **more):
+    """Gambison : étoffe matelassée, boudins verticaux (ou losanges) et piqûres ; deep : ombre des creux."""
     c, h = cloth(t, color, seed=seed, **more)
     if diag:
         u, v = (t.S + t.V) / gap, (t.S - t.V) / gap
@@ -517,7 +517,7 @@ def quilt(t, color, gap=0.046, seed=0, thread=(170, 156, 124), diag=False, puff=
     round_ = np.sqrt(np.clip(1 - (1 - np.clip(e, 0, 1)) ** 2, 0, 1))
     pull = 0.0006 * np.sin(l * 330) * L.step(0.5, 0.0, e)
     h = h + puff * round_ + pull
-    c = c * (0.50 + 0.50 * L.step(0.0, 0.30, e))[:, None] * (0.94 + 0.10 * round_)[:, None]
+    c = c * (1 - deep + deep * L.step(0.0, 0.30, e))[:, None] * (0.94 + 0.10 * round_)[:, None]
     ph = (l / 0.0105) % 1
     dash = L.step(0.12, 0.22, ph) * L.step(0.78, 0.68, ph) * L.step(0.055, 0.025, e)
     return L.mix(c, thread, dash * 0.75), h + 0.0004 * dash
@@ -530,8 +530,8 @@ def mail(t, color=(118, 120, 122), dark=(26, 26, 28), size=0.0105, seed=0, rust=
     c = np.tile(np.asarray(dark, F), (len(t), 1))
     h = np.zeros(len(t), F) - 0.0014
     base = np.asarray(color, F) * (1 + 0.22 * a)[:, None]
-    red = L.step(0.55 - rust, 0.80 - rust, 0.5 + noise(t, 30, 3, seed + 2) - 0.0010 * np.clip(t.C1, -200, 200))
-    base = L.mix(base, (112, 72, 48), red * 0.6)
+    red = L.step(0.80 - rust, 1.05 - rust, 0.5 + noise(t, 30, 3, seed + 2) - 0.0010 * np.clip(t.C1, -200, 200))
+    base = L.mix(base, (92, 62, 44), red * 0.6)
     for off in (0, 1):
         i = np.floor((row + off) / 2)
         y = ((row + off) / 2 - i - 0.5) * 2 * 0.62 * size

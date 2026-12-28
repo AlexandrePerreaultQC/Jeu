@@ -229,13 +229,13 @@ def armatrice(draft, out):
     surcot = D.vest(h, env, top=1.500, low=0.245, gap=ouvert, fabric='drap', m=128, step=0.0115, seed=143, lift=0.013, flare=0.185, belt=None)
     angle = lambda v: np.arctan2(np.abs(v[:, 0]), -v[:, 2])
     for piece in ('torse', 'bas'):                                          # sous le surcot, la robe ne se voit pas
-        D.bare(h, piece, 'robe', lambda v: np.maximum.reduce([ouvert(v[:, 1]) + 0.20 - angle(v), (0.285 - v[:, 1]) * 6, (v[:, 1] - 1.40) * 6]))
+        D.bare(h, piece, 'robe', lambda v: np.maximum.reduce([ouvert(v[:, 1]) + 0.20 - angle(v), (0.285 - v[:, 1]) * 6, (v[:, 1] - 1.40) * 6]), surcot)
     D.sheet(h, surcot, 'drap_surcot', 'torse', 2300, 'surcot', hem=0, thick=0.006, edges='', lining='soie_doublure')
     D.bare(h, 'torse', 'surcot_envers', lambda v: np.maximum(ouvert(v[:, 1]) + 0.42 - angle(v), (0.62 - v[:, 1]) * 4))
     line, nrm, dehors = D.edges(surcot, 'gauche,high,droite', out=True)
     D.fur(h, 'torse', 'bord_surcot', line, 0.0165, HERMINE, way=dehors + [0, -0.7, 0], front=nrm, back=1, teeth=0.0135, length=1.7, out=0.26, seed=4)
     env2 = h.envelope([chemise, robe, surcot])
-    for j, (ring_, a) in enumerate(h.armholes(env2, 'surcot')):
+    for j, (ring_, a) in enumerate(h.armholes(surcot, 'surcot')):
         D.fur(h, 'torse', 'emmanchure_%d' % j, ring_, 0.0125, HERMINE, closed=True, way=a - [0, 0.35, 0], rows=(-0.2, 0.8, 1.7), back=0, teeth=0.0115, length=1.7, out=0.26, seed=6 + j)
 
     h.belt(env, 1.005, 0.026, 'cuir_ceinture', buckle={'mat': 'metal_argent', 'x': 0.0})

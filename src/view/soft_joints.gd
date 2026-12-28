@@ -17,6 +17,8 @@ const HUMAN := {"armpit": Vector2(-0.078, -0.103), "fan": 0.10, "sewn": 0.010, "
 ## Matières dures : un morceau d'un seul tenant (boucle, rivet, épaulière) ne se tord pas, il prend
 ## les parts de son milieu.
 const HARD: Array[String] = ["metal", "os", "bois", "roche", "lueur", "bouclier", "corne", "ivoire", "boucle", "perle"]
+## Sauf celles-ci : une cotte de mailles suit le bras comme une étoffe.
+const SUPPLE: Array[String] = ["metal_maille"]
 
 
 ## Les parts des sommets d'une surface : x pour l'os d'avant, y pour l'os d'après. Vide si la pièce
@@ -26,7 +28,8 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 	if limb == "":
 		return PackedVector2Array()
 	var place: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	if HARD.any(func(start: String) -> bool: return material.begins_with(start)):
+	var is_a := func(start: String) -> bool: return material.begins_with(start)
+	if HARD.any(is_a) and not SUPPLE.any(is_a):
 		place = _middles(place, arrays[Mesh.ARRAY_INDEX])
 	var side := -1.0 if piece.ends_with("_g") else 1.0
 	var out := PackedVector2Array()
