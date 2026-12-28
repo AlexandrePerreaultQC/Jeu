@@ -92,7 +92,7 @@ Pièges de la sculpture, qui se voient aussi sur la version entière :
 
 Comparer toujours les deux versions en gros plan (`photos.gd`) : la version du jeu doit rester celle qu'Alexandre a choisie.
 
-Une personne pèse environ 340 Ko à télécharger, image et armes comprises. De près elle compte 20 000 à 40 000 triangles avec ses armes, à 10 m souvent moitié moins, à 40 m 2 000 à 7 000 ; son image de 768 points prend 3 Mo dans la carte graphique ; les affichages légers la réduisent de moitié (`people_pictures` dans `display_settings.gd`).
+Une personne pèse environ 340 Ko à télécharger, image et armes comprises. De près elle compte 20 000 à 40 000 triangles avec ses armes, à 10 m moitié moins, de 20 à 45 m 5 000 à 13 000, plus loin 2 500 à 8 000 ; son image de 768 points prend 3 Mo dans la carte graphique ; les affichages légers la réduisent de moitié (`people_pictures` dans `display_settings.gd`).
 
 ## Le poids des pièces
 
@@ -112,7 +112,7 @@ Les personnes (`folk.gd`) n'ont pas de pièces qui tournent d'un bloc : `src/vie
 - **Poignet** : l'avant-bras et la main se partagent le même pli ; une manche large ne suit pas la main (`cuff`).
 - **Buste** : ce qui est posé sur les épaules (châle, cape, fourrure) suit les bras comme la manche qu'il couvre (`over`).
 - Deux mots du `.json` d'un modèle changent son épaule (`joints_of`) : `"bras_nus": true` pour des bras sans manche (`BARE`), `"cape": true` pour une cape qui pend derrière les bras au lieu de couvrir les épaules (`CLOAKED`) ; sans lui, un bras levé tire son bord en pointes. Pour les gens choisis, ils se mettent dans `CHOSEN` de `gens.py`.
-- **Ce qui pend** : une grande facette ne plie pas, et la doublure ou la jupe du dessous sort alors au travers. `graver.gd` coupe donc en deux, autant qu'il le faut, les arêtes plus longues que `CREASE` sous la ceinture (`refined`) : une cape allégée n'a rien à prévoir pour cela. Une plaque dure, elle, reste d'un bloc : celle qui est tout entière sous une cape est à retirer de la version légère (`LEGER`), sinon un de ses coins perce le tissu en marche.
+- **Ce qui pend** : une grande facette ne plie pas, et la doublure ou la jupe du dessous sort alors au travers. `graver.gd` coupe donc en deux, autant qu'il le faut, les arêtes plus longues que `CREASE` sous la ceinture (`refined`) : une cape allégée n'a rien à prévoir pour cela. Les formes lointaines gardent assez de ces facettes : vues à 10 et 22 m, les capes marchent encore sans fente. Une plaque dure, elle, reste d'un bloc : celle qui est tout entière sous une cape est à retirer de la version légère (`LEGER`), sinon un de ses coins perce le tissu en marche.
 - **Cou** : le bas de la gorge, d'une barbe, d'une capuche ou d'un voile reste au buste quand la tête tourne (`neck`).
 - **Sous la ceinture** (0,90 m), tout pend : jupes, robes, pans de manteau. Chaque panneau, devant et derrière, est un fil tendu que le genou et le talon poussent, puis qui retombe d'aplomb (`SKIRT`). Un manteau d'une pièce suit le bassin sous la ceinture, comme la jupe qu'il couvre.
 - Les matières dures (`HARD` : métal, bois, os…) prennent les parts du milieu de leur morceau : une boucle ne se tord pas. `metal_maille` plie comme une étoffe.

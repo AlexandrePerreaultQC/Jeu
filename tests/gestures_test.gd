@@ -51,6 +51,8 @@ const STANCES := {
 }
 const IN_BODY := 0.12 ## longueur d'arme permise contre le ventre (m)
 const ELBOW_STEP := 0.26 ## chemin d'un coude en une image d'un coup à deux mains (m)
+const NECK := 0.13 ## au-dessus des épaules, un coude reste au moins à cette distance de l'axe du corps (m)
+const BEHIND := Vector2(0.3, 0.2) ## le haut d'un bras ne pointe pas plus haut (y) et plus en arrière (z) que cela
 
 var _errors := ErrorCounter.new()
 var _failures := 0
@@ -408,8 +410,8 @@ func _strikes() -> void:
 				for i in 2:
 					var arm := -_rig.arms[i].basis.y # vers où va le haut du bras, vu du buste
 					var elbow := _rig.arms[i].transform * _rig.elbows[i].position
-					_check(arm.y < 0.3 or arm.z < 0.2, "%s : coude %d derrière la tête" % [what, i])
-					_check(elbow.y < Body.SHOULDER.y or Vector2(elbow.x, elbow.z).length() > 0.13, "%s : coude %d dans le cou" % [what, i])
+					_check(arm.y < BEHIND.x or arm.z < BEHIND.y, "%s : coude %d derrière la tête" % [what, i])
+					_check(elbow.y < Body.SHOULDER.y or Vector2(elbow.x, elbow.z).length() > NECK, "%s : coude %d dans le cou" % [what, i])
 					if held.has("grip") and elbows[i] != Vector3.INF:
 						var far: float = elbow.distance_to(elbows[i])
 						_check(far < ELBOW_STEP, "%s : le coude %d saute de %.2f m" % [what, i, far])
