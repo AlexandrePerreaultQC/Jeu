@@ -34,6 +34,9 @@ declare -A CMD=(
 	[wildlife]="-s tests/wildlife_test.gd"
 	[vie]="-s tests/life_test.gd"
 	[creatures]="-s tests/creatures_test.gd"
+	[races]="-s tests/breeds_test.gd"
+	[gens]="-s tests/folk_test.gd"
+	[plis]="-s tests/joints_test.gd"
 	[routines]="-s tests/routines_test.gd"
 	[boss]="-s tests/boss_test.gd"
 	[essai]="-s tests/boss_lab_test.gd"
@@ -87,7 +90,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby lobbyfil finder invite internet online guest combat creatures routines boss lairs dragon essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor)
+	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules lobby lobbyfil finder invite internet online guest combat creatures races gens plis routines boss lairs dragon essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -107,7 +110,16 @@ elif [ "$MODE" = rapide ]; then
 			src/game/meteor*|src/creatures/boss_*|src/view/meteor_view.gd|src/bots/bot_brain.gd) sel[meteor]=1 ;;
 		esac
 		case $f in
-			src/world/cave_*|src/world/massif.gd|src/world/lair_plan.gd|src/game/cave_loot.gd|src/view/cave_beast_view.gd|src/view/goblin_view.gd|src/ui/map_marks.gd|src/creatures/creature_catalog.gd|tests/caves_test.gd) sel[caves]=1 ;;
+			src/world/cave_*|src/world/massif.gd|src/world/lair_plan.gd|src/game/cave_loot.gd|src/view/cave_beast_view.gd|src/ui/map_marks.gd|src/creatures/creature_catalog.gd|tests/caves_test.gd) sel[caves]=1 ;;
+		esac
+		case $f in
+			src/creatures/breeds.gd|src/creatures/population.gd|src/creatures/creature_catalog.gd|src/view/breed_looks.gd|src/view/packed_mesh.gd|src/view/animal_view.gd|src/view/cave_beast_view.gd|src/view/body_parts.gd|src/view/decor.gd|assets/decor/corps/*|tests/breeds_test.gd) sel[races]=1 ;;
+		esac
+		case $f in
+			src/creatures/folk.gd|src/creatures/population.gd|src/creatures/creature_catalog.gd|src/view/folk_looks.gd|src/view/breed_looks.gd|src/view/packed_mesh.gd|src/view/fighter_view.gd|src/view/resident_view.gd|src/view/body_rig.gd|src/view/body_parts.gd|src/view/soft_joints.gd|src/view/loot_view.gd|assets/decor/corps/*|tests/folk_test.gd) sel[gens]=1 ;;
+		esac
+		case $f in
+			src/view/soft_joints.gd|src/view/body_parts.gd|tests/joints_test.gd) sel[plis]=1 ;;
 		esac
 		case $f in
 			boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|project.godot|src/main.gd|src/creatures/creature_catalog.gd|src/world/lair_*) sel[essai]=1 ;;
@@ -176,6 +188,8 @@ elif [ "$MODE" = rapide ]; then
 			tests/pad_test.gd) sel[pad]=1 ;;
 			tests/world_test.gd) sel[monde]=1 ;;
 			tests/creatures_test.gd) sel[lairs]=1; sel[tracks]=1; sel[crown]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[team]=1 ;;
+			tests/breeds_test.gd) ;;
+			tests/folk_test.gd|tests/joints_test.gd) ;;
 			tests/places_test.gd) sel[places]=1 ;;
 			tests/routines_test.gd) sel[routines]=1 ;;
 			tests/boss_test.gd) sel[boss]=1 ;;

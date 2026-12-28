@@ -6,6 +6,7 @@ const Catalog := preload("res://src/creatures/boss_catalog.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 const BossWake := preload("res://src/creatures/boss_wake.gd")
+const Patterns := preload("res://src/creatures/boss_patterns.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 
 const CHEST := 1.0
@@ -13,6 +14,7 @@ const MARGIN := 0.3      ## un combattant touché à moitié dans la zone l'est
 const LEVEL := 3.0       ## au-dessus ou au-dessous de cela, la zone ne touche pas
 const DASH_STEP := 0.5
 const SCATTER_NEAR := 9.0  ## « scatter » : les zones tombent à au plus cette distance de la cible
+const BEHIND := 2.6      ## « behind » : il reparaît à cette distance dans le dos de sa cible (m)
 
 
 ## Part des dégâts d'un coup porté depuis « from » : réduite hors de son repaire. origin :
@@ -38,6 +40,8 @@ static func step(sim: RefCounted) -> void:
 		if not c.alive:
 			continue
 		var m: Dictionary = c.boss
+		if m.has("hazards"):
+			_linger(sim, c)
 		if BossWake.busy(c):
 			BossWake.step(sim, c)
 		elif m.has("cast"):
@@ -101,7 +105,8 @@ static func _chain(sim: RefCounted, c: RefCounted, done: Dictionary) -> bool:
 			c.boss.get("seen", {}))
 	if next == "":
 		return false
-	_start(sim, c, next, done.dir if Catalog.MOVES[next].has("chain") else Vector2.ZERO)
+	var chained: Dictionary = Catalog.MOVES[next]
+	_start(sim, c, next, done.dir if chained.has("chain") and not chained.has("aims") else Vector2.ZERO)
 	return c.boss.has("cast")
 
 
@@ -142,12 +147,15 @@ static func _rest(sim: RefCounted, c: RefCounted) -> void:
 
 
 ## Les zones annoncées : {shape, pos (Vector3 au sol), dir (Vector2), radius, inner, angle,
-## length, width}. « target » ne bouge plus une fois annoncée : on l'esquive.
+## length, width, delay ; linger : elle reste dangereuse ensuite ; holes et hole : les abris d'une
+## marée}. « target » ne bouge plus une fois annoncée : on l'esquive.
 static func zones_for(sim: RefCounted, c: RefCounted, move: Dictionary, target: RefCounted,
 		dir: Vector2) -> Array:
 	var zones := []
 	if move.shape == "":
 		return zones
+	if move.at in Patterns.KEYS:
+		return Patterns.build(sim, c, move, target, dir.rotated(deg_to_rad(float(move.get("turn", 0.0)))))
 	var centres: Array[Vector3] = []
 	var dirs: Array[Vector2] = [] # la direction de chaque zone ; sinon « dir », tournée
 	var bands: Array[float] = [] # anneaux : le bord intérieur de chaque zone
@@ -178,6 +186,11 @@ static func zones_for(sim: RefCounted, c: RefCounted, move: Dictionary, target: 
 		"around": # en couronne autour de la cible
 			for k in count:
 				centres.append(_floor(sim, aim + dir.rotated(TAU * k / count) * float(move.offset)))
+			if move.has("open"): # la couronne n'est pas fermée : la sortie, n'importe où
+				var first: int = sim.population.rng.randi_range(0, count - 1)
+				for k in int(move.open):
+					centres[(first + k) % count] = Vector3.INF
+				centres = centres.filter(func(p: Vector3) -> bool: return p != Vector3.INF)
 			if move.get("middle", false):
 				centres.append(target.pos)
 		"wall": # en rang, en travers, à la hauteur de la cible
@@ -222,9 +235,8 @@ static func zones_for(sim: RefCounted, c: RefCounted, move: Dictionary, target: 
 			radius = inner + float(move.step)
 		# « inward » : la dernière part d'abord.
 		var order := centres.size() - 1 - k if move.get("inward", false) else k
-		zones.append({"shape": move.shape, "pos": centres[k], "dir": dirs[k] if k < dirs.size() else dir,
-				"radius": radius, "inner": inner, "angle": move.get("angle", 0.0),
-				"length": move.get("length", 0.0), "width": move.get("width", 0.0), "delay": order * wave})
+		zones.append(Patterns.zone(move, centres[k], dirs[k] if k < dirs.size() else dir, order * wave,
+				{"radius": radius, "inner": inner}))
 	return zones
 
 
@@ -259,6 +271,9 @@ static func inside(zone: Dictionary, p: Vector3, margin := MARGIN) -> bool:
 			var along := to.dot(dir)
 			return along >= -margin and along <= float(zone.length) + margin \
 					and absf(to.cross(dir)) <= float(zone.width) * 0.5 + margin
+		"flood": # partout, sauf dans les abris
+			return to.length() <= float(zone.radius) + margin and not (zone.holes as Array).any(
+					func(h: Vector3) -> bool: return Vector2(p.x - h.x, p.z - h.z).length() <= float(zone.hole) - margin)
 	return false
 
 
@@ -273,22 +288,51 @@ static func _strike(sim: RefCounted, c: RefCounted, cast: Dictionary) -> bool:
 		if cast.done.has(i) or sim.time < float(cast.at) + float(zone.delay) - 0.001:
 			continue
 		cast.done[i] = true
-		var reach: float = maxf(zone.radius, zone.length) + 2.0
-		var caught: Array = sim.fighters_near(zone.pos, reach)
-		if c.stats.get("monster", false): # ses coups atteignent aussi les gardes
-			caught.append_array(sim.population.near(zone.pos, reach).filter(
-					func(o: RefCounted) -> bool: return o != c and o.stats.temper == "guard"))
-		for f: RefCounted in caught:
+		if zone.has("linger"):
+			var hazards: Array = c.boss.get_or_add("hazards", [])
+			hazards.append({"zone": zone, "cause": move.cause, "until": sim.time + float(zone.linger), "struck": struck})
+		for f: RefCounted in _within_reach(sim, c, zone):
 			if struck.has(f.id) or f.rolling_safe() or not inside(zone, f.pos):
 				continue
 			if move.get("sight", false) and not sim.ground.line_clear(c.pos + Vector3.UP * CHEST,
 					f.pos + Vector3.UP * CHEST):
 				continue
-			struck[f.id] = true
-			f.engaged_until = sim.time + Rules.ENGAGED_SECONDS
-			var from := Vector2(c.pos.x - f.pos.x, c.pos.z - f.pos.z)
-			sim._hit(Riding.part(sim, f, CHEST * 0.6), c.id, damage, move.cause, from)
+			struck[f.id] = sim.time
+			_hurt(sim, c, f, damage, move.cause)
 	return cast.done.size() == cast.zones.size()
+
+
+## Qui ses coups peuvent atteindre autour de cette zone.
+static func _within_reach(sim: RefCounted, c: RefCounted, zone: Dictionary) -> Array:
+	var reach: float = maxf(zone.radius, zone.length) + 2.0
+	var caught: Array = sim.fighters_near(zone.pos, reach)
+	if c.stats.get("monster", false): # ses coups atteignent aussi les gardes
+		caught.append_array(sim.population.near(zone.pos, reach).filter(
+				func(o: RefCounted) -> bool: return o != c and o.stats.temper == "guard"))
+	return caught
+
+
+static func _hurt(sim: RefCounted, c: RefCounted, f: RefCounted, damage: float, cause: String) -> void:
+	f.engaged_until = sim.time + Rules.ENGAGED_SECONDS
+	var from := Vector2(c.pos.x - f.pos.x, c.pos.z - f.pos.z)
+	sim._hit(Riding.part(sim, f, CHEST * 0.6), c.id, damage, cause, from)
+
+
+## Les zones qui restent (ronces, feu, glace) : qui s'y trouve est blessé, moins fort que par
+## l'attaque, tous les LINGER_EVERY s. Les zones d'une même attaque ne s'additionnent pas.
+static func _linger(sim: RefCounted, c: RefCounted) -> void:
+	var hazards: Array = c.boss.hazards
+	for hazard: Dictionary in hazards:
+		var struck: Dictionary = hazard.struck
+		for f: RefCounted in _within_reach(sim, c, hazard.zone):
+			if sim.time - float(struck.get(f.id, -INF)) < Catalog.LINGER_EVERY - 0.001 or f.rolling_safe() \
+					or not inside(hazard.zone, f.pos, 0.0):
+				continue
+			struck[f.id] = sim.time
+			_hurt(sim, c, f, float(Rules.cause(hazard.cause).damage) * Catalog.LINGER_PART, hazard.cause)
+	c.boss.hazards = hazards.filter(func(h: Dictionary) -> bool: return sim.time < float(h.until) - 0.001)
+	if c.boss.hazards.is_empty():
+		c.boss.erase("hazards")
 
 
 ## Ce que fait le boss une fois l'attaque portée.
@@ -299,6 +343,8 @@ static func _after(sim: RefCounted, c: RefCounted, cast: Dictionary) -> void:
 			_dash(sim, c, cast.dir, float(move.length))
 		"blink":
 			_blink(sim, c)
+		"behind":
+			_behind(sim, c)
 		"leap":
 			_leap(sim, c, cast.zones[0].pos)
 		"retreat":
@@ -355,3 +401,17 @@ static func _blink(sim: RefCounted, c: RefCounted) -> void:
 			best = p
 	c.pos = Vector3(best.x, sim.ground.ground_y(best.x, best.y), best.y)
 	sim.population.moved(c)
+
+
+## Il reparaît dans le dos de sa cible ; faute de place, sur un côté.
+static func _behind(sim: RefCounted, c: RefCounted) -> void:
+	var target: RefCounted = sim.being(c.foe) if c.foe != 0 else null
+	if target == null:
+		return
+	var back := Vector2(0, 1).rotated(-target.heading)
+	for turn: float in [0.0, 0.7, -0.7, 1.4, -1.4]:
+		var p := Vector2(target.pos.x, target.pos.z) + back.rotated(turn) * BEHIND
+		if _may_stand(sim, c, p) and p.distance_to(c.home) <= float(c.stats.arena) + BEHIND:
+			c.pos = _floor(sim, p)
+			sim.population.moved(c)
+			return

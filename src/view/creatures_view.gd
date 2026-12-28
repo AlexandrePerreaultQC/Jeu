@@ -5,15 +5,17 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const CaveBeastView := preload("res://src/view/cave_beast_view.gd")
-const GoblinView := preload("res://src/view/goblin_view.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const CartView := preload("res://src/view/cart_view.gd")
 const DragonView := preload("res://src/view/dragon_view.gd")
+const ZoneMarks := preload("res://src/view/zone_marks.gd")
+const Footing := preload("res://src/view/footing.gd")
+const IslandData := preload("res://src/world/island_data.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 
 ## Vue d'une créature dont le catalogue nomme la sienne (« view »).
-const VIEWS := {"goblin": GoblinView, "dragon": DragonView}
+const VIEWS := {"dragon": DragonView}
 const GRACE := 0.25 ## avant de retirer un disparu : le message de mort peut suivre
 
 var _client: MatchClient
@@ -23,8 +25,11 @@ var _missing := {}  ## numéro -> secondes d'absence
 var _applied := {}  ## numéro -> dernier état montré
 
 
-func setup(client: MatchClient) -> void:
+## data : l'île, pour que les zones d'attaque suivent son relief.
+func setup(client: MatchClient, data: IslandData = null) -> void:
 	_client = client
+	ZoneMarks.ground = data.height_at if data != null else Callable()
+	Footing.ground = data.surface_at if data != null else Callable()
 	client.fighter_attacked.connect(func(id: int, weapon: String) -> void: _tell(id, "play_attack", [weapon]))
 	client.fighter_hurt.connect(func(id: int, _by: int, _amount: float) -> void: _tell(id, "play_hurt", []))
 	client.fighter_blocked.connect(func(id: int, _by: int, parry: bool, broken: bool) -> void:

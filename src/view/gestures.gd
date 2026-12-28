@@ -19,14 +19,28 @@ const ONE_HAND := {"rest": [Vector3(0.31, 0.98, -0.22), Vector3(0.0, 0.12, -0.99
 		"run": [Vector3(0.33, 1.05, -0.16), Vector3(0.0, 0.42, -0.91)],
 		"ready": [Vector3(0.27, 1.10, -0.33), Vector3(0.0, 0.62, -0.78)], "swing": 0.45,
 		"guard": [Vector3(0.22, 1.26, -0.40), Vector3(-0.70, 0.66, -0.26), 0.0]}
+## Hache : portée comme les armes à une main ; à deux mains pour frapper et garder.
+const AXE := {"rest": [Vector3(0.31, 0.98, -0.22), Vector3(0.0, 0.12, -0.99)],
+		"run": [Vector3(0.33, 1.05, -0.16), Vector3(0.0, 0.42, -0.91)],
+		"ready": [Vector3(0.13, 1.10, -0.33), Vector3(0.10, 0.80, -0.59)], "swing": 0.5,
+		"grip": -0.115, "grip_when": "ready", "edge": Vector3.DOWN,
+		"guard": [Vector3(0.24, 1.14, -0.36), Vector3(-0.84, 0.53, -0.10), 0.42]}
+## Marteau : sur l'épaule comme la masse du troll, à deux mains pour frapper.
+const HAMMER := {"rest": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.62, 0.77)],
+		"run": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.66, 0.74)],
+		"ready": [Vector3(0.13, 1.08, -0.32), Vector3(0.16, 0.88, -0.45)], "swing": 0.06,
+		"grip": -0.20, "grip_when": "ready",
+		"guard": [Vector3(0.24, 1.14, -0.36), Vector3(-0.84, 0.53, -0.10), 0.30]}
+## Lance : plantée à côté de soi, à l'horizontale en courant, à deux mains en garde.
+const SPEAR := {"rest": [Vector3(0.47, 1.13, -0.17), Vector3(0.02, 0.99, -0.06)],
+		"run": [Vector3(0.44, 0.93, -0.02), Vector3(0.05, 0.36, -0.93)],
+		"ready": [Vector3(0.25, 1.04, -0.02), Vector3(-0.60, 0.14, -0.79)], "swing": 0.25,
+		"slide": [0.33, 0.40, 0.0], "grip": 0.36, "grip_when": "ready",
+		"guard": [Vector3(0.25, 1.14, -0.34), Vector3(-0.90, 0.42, -0.10), 0.42]}
 const CARRY := {
 	"sword": ONE_HAND, "leech_blade": ONE_HAND, "frost_blade": ONE_HAND, "dagger": ONE_HAND, "mace": ONE_HAND,
-	# Hache : portée comme les armes à une main ; à deux mains pour frapper et garder.
-	"axe": {"rest": [Vector3(0.31, 0.98, -0.22), Vector3(0.0, 0.12, -0.99)],
-			"run": [Vector3(0.33, 1.05, -0.16), Vector3(0.0, 0.42, -0.91)],
-			"ready": [Vector3(0.13, 1.10, -0.33), Vector3(0.10, 0.80, -0.59)], "swing": 0.5,
-			"grip": -0.115, "grip_when": "ready", "edge": Vector3.DOWN,
-			"guard": [Vector3(0.24, 1.14, -0.36), Vector3(-0.84, 0.53, -0.10), 0.42]},
+	"thorn_sword": ONE_HAND, "ninth_blade": ONE_HAND,
+	"axe": AXE, "obsidian_axe": AXE, "warhammer": HAMMER, "menhir_hammer": HAMMER, "spear": SPEAR, "aurora_spear": SPEAR,
 	# Massue du troll et lame du seigneur : posées sur l'épaule, tête en arrière.
 	"troll_club": {"rest": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.62, 0.77)],
 			"run": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.66, 0.74)],
@@ -38,12 +52,6 @@ const CARRY := {
 			"ready": [Vector3(0.13, 1.06, -0.33), Vector3(0.02, 0.74, -0.67)], "swing": 0.06,
 			"grip": -0.20, "grip_when": "ready",
 			"guard": [Vector3(0.20, 1.22, -0.38), Vector3(-0.74, 0.62, -0.24), -0.18]},
-	# Marteau : sur l'épaule comme la masse du troll, à deux mains pour frapper.
-	"warhammer": {"rest": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.62, 0.77)],
-			"run": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.66, 0.74)],
-			"ready": [Vector3(0.13, 1.08, -0.32), Vector3(0.16, 0.88, -0.45)], "swing": 0.06,
-			"grip": -0.20, "grip_when": "ready",
-			"guard": [Vector3(0.24, 1.14, -0.36), Vector3(-0.84, 0.53, -0.10), 0.30]},
 	# Hallebarde : portée comme la lance, mais elle s'abat.
 	"halberd": {"rest": [Vector3(0.47, 1.13, -0.17), Vector3(0.02, 0.99, -0.06)],
 			"run": [Vector3(0.44, 0.93, -0.02), Vector3(0.05, 0.36, -0.93)],
@@ -59,12 +67,6 @@ const CARRY := {
 			"run": [Vector3(0.38, 1.02, -0.10), Vector3(0.20, 0.10, -0.97)],
 			"ready": [Vector3(0.26, 1.25, -0.34), Vector3(-0.05, 0.10, -0.99)], "swing": 0.6,
 			"guard": [Vector3(0.16, 1.42, -0.36), Vector3(-0.05, 0.02, -0.99), 0.0]},
-	# Lance : plantée à côté de soi, à l'horizontale en courant, à deux mains en garde.
-	"spear": {"rest": [Vector3(0.47, 1.13, -0.17), Vector3(0.02, 0.99, -0.06)],
-			"run": [Vector3(0.44, 0.93, -0.02), Vector3(0.05, 0.36, -0.93)],
-			"ready": [Vector3(0.25, 1.04, -0.02), Vector3(-0.60, 0.14, -0.79)], "swing": 0.25,
-			"slide": [0.33, 0.40, 0.0], "grip": 0.36, "grip_when": "ready",
-			"guard": [Vector3(0.25, 1.14, -0.34), Vector3(-0.90, 0.42, -0.10), 0.42]},
 	# Luth : tenu par le manche, la caisse en avant et vers le sol.
 	"lute": {"rest": [Vector3(0.42, 0.95, -0.12), Vector3(0.20, -0.62, -0.76)],
 			"run": [Vector3(0.42, 0.98, -0.10), Vector3(0.25, -0.40, -0.88)],

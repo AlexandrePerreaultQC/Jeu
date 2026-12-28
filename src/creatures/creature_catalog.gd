@@ -22,8 +22,10 @@ extends RefCounted
 ## drops : [sorte d'objet, objet, quantité, chance].
 ## outlaw : hors-la-loi d'un lieu (PlaceCatalog « crew ») : ce n'est pas un témoin, et le
 ## frapper ou le tuer n'est pas un crime.
-## view : silhouette à part parmi les habitants (creatures_view.gd). archer : tire avec cette
-## arme (archery.gd) ; aim : ses propres réglages, par-dessus ceux de RANGED.
+## Leur apparence : folk.gd pour les gens, breeds.gd pour les bêtes. scale : taille de la silhouette
+## d'un habitant ; look : sa tunique et son chapeau, tant que sa sorte n'a pas de modèle dans folk.gd.
+## view : silhouette à part (creatures_view.gd). archer : tire avec cette arme (archery.gd) ; aim :
+## ses propres réglages, par-dessus ceux de RANGED.
 ## domain : demi-côté de la salle gardée. entry : on ne la blesse qu'entré d'au moins tant de
 ## m depuis la porte ; heal_after, heal : sans personne d'entré depuis tant de secondes, elle
 ## reprend cette part de sa vie par seconde. defers : ne frappe pas pendant que celui-ci arme.
@@ -35,8 +37,25 @@ extends RefCounted
 ## blesse pas, et la frapper n'est pas un crime. still : ne se promène pas, attend à sa
 ## place. reset : secondes sans intrus après lesquelles elle reprend toute sa vie.
 ## boss : sa vie s'affiche au-dessus de lui ; `fallen` est annoncé à sa mort. fierce :
-## sous la moitié de sa vie, il accélère (boss_catalog.gd).
+## sous la moitié de sa vie, il accélère (boss_catalog.gd). own : ses attaques à lui, en plus de
+## celles de « moves » que d'autres versions du même boss partagent.
 const Language := preload("res://src/text/language.gd")
+
+## Attaques communes à toutes les versions d'un même boss (boss_catalog.gd) ; chacune y ajoute
+## les siennes dans « own ».
+const MAGE_MOVES: Array[String] = ["mage_blink", "mage_nova", "mage_embers", "mage_bolt", "mage_bolt2",
+		"mage_fan", "mage_cross", "mage_cage", "mage_comet", "mage_trail", "mage_hail", "mage_burst",
+		"mage_flames", "mage_spiral", "mage_checker", "mage_prison", "mage_ripples", "mage_sweeplight",
+		"mage_lattice", "mage_meteors", "mage_thorns", "mage_curtain"]
+const KNIGHT_MOVES: Array[String] = ["knight_charge", "knight_whirl", "knight_cleave", "knight_javelin",
+		"knight_thrust", "knight_backhand", "knight_leap", "knight_ward", "knight_cross", "knight_blades",
+		"knight_vault", "knight_combo", "knight_cyclone", "knight_judgment", "knight_phalanx",
+		"knight_graves", "knight_palisade", "knight_furrow", "knight_siege", "knight_scythe"]
+const DRAGON_MOVES: Array[String] = ["dragon_breath", "dragon_bite", "dragon_tail", "dragon_pounce",
+		"dragon_rain", "dragon_slam", "dragon_claw", "dragon_backclaw", "dragon_wings", "dragon_fork",
+		"dragon_stomp", "dragon_rift", "dragon_cage", "dragon_hail", "dragon_blizzard", "dragon_waves",
+		"dragon_sweepbreath", "dragon_glaciers", "dragon_crown", "dragon_encircle", "dragon_lash",
+		"dragon_avalanche"]
 
 const KINDS := {
 	"rabbit": {"name": "un lapin", "temper": "shy", "hp": 8.0, "pace": 1.12, "notice": 13.0,
@@ -77,23 +96,21 @@ const KINDS := {
 
 	# Les gobelins, par bandes ; une part fait le tour des galeries (CaveCatalog « patrol »).
 	# Seuls ils cèdent vite : c'est le nombre, et le chef, qui font le danger.
-	"goblin": {"name": "un gobelin", "temper": "hunter", "resident": true, "outlaw": true, "view": "goblin",
+	"goblin": {"name": "un gobelin", "temper": "hunter", "resident": true, "outlaw": true,
 			"hp": 34.0, "pace": 1.04, "notice": 17.0, "weapon": "dagger", "strength": 0.42, "grace": 0.55,
 			"swing": {"cooldown": 1.1}, "roam": 5.0, "leash": 45.0, "tall": 1.35,
 			"drops": [["weapon", "dagger", 0, 0.3], ["food", "", 1, 0.35], ["bandage", "", 1, 0.25]],
-			"look": {"skin": Color(0.40, 0.52, 0.22), "tunic": Color(0.42, 0.24, 0.16), "scale": 0.76, "hat": "none",
-					"tunics": [Color(0.42, 0.24, 0.16), Color(0.36, 0.33, 0.26), Color(0.48, 0.16, 0.12)],
-					"hats": ["none", "rag", "pot"]}},
-	"goblin_archer": {"name": "un gobelin archer", "temper": "hunter", "resident": true, "outlaw": true, "view": "goblin",
+			"scale": 0.76},
+	"goblin_archer": {"name": "un gobelin archer", "temper": "hunter", "resident": true, "outlaw": true,
 			"hp": 28.0, "pace": 1.0, "notice": 21.0, "weapon": "dagger", "strength": 0.4, "grace": 0.7,
 			"archer": "bow", "aim": {"strength": 0.36, "grace": 0.9}, "roam": 4.0, "leash": 45.0, "tall": 1.35,
 			"drops": [["arrows", "", 8, 0.6], ["food", "", 1, 0.3]],
-			"look": {"skin": Color(0.47, 0.55, 0.26), "tunic": Color(0.26, 0.31, 0.22), "scale": 0.74, "hat": "rag"}},
-	"goblin_chief": {"name": "un chef gobelin", "temper": "hunter", "resident": true, "outlaw": true, "view": "goblin",
+			"scale": 0.74},
+	"goblin_chief": {"name": "un chef gobelin", "temper": "hunter", "resident": true, "outlaw": true,
 			"hp": 95.0, "pace": 1.0, "notice": 19.0, "weapon": "mace", "armor": 1, "shield": 1, "strength": 0.55,
 			"grace": 0.5, "swing": {"cooldown": 1.4}, "block": 0.25, "roam": 3.0, "leash": 45.0, "tall": 1.7,
 			"drops": [["weapon", "mace", 0, 0.7], ["potion", "", 1, 1.0], ["shield", "", 2, 0.4]],
-			"look": {"skin": Color(0.32, 0.43, 0.20), "tunic": Color(0.46, 0.12, 0.10), "scale": 0.97, "hat": "bones"}},
+			"scale": 0.97},
 
 	"pony": {"name": "un poney", "temper": "tame", "hp": 60.0, "pace": 1.1, "notice": 10.0,
 			"roam": 14.0, "leash": 90.0, "tall": 1.2, "girth": 0.3,
@@ -179,28 +196,26 @@ const KINDS := {
 	"bandit": {"name": "un bandit", "temper": "hunter", "resident": true, "outlaw": true,
 			"hp": 60.0, "pace": 1.02, "notice": 20.0, "weapon": "axe", "strength": 0.38, "grace": 0.55,
 			"swing": {"cooldown": 1.7}, "block": 0.15, "roam": 4.0, "leash": 55.0, "pursuit": 100.0,
-			"drops": [["weapon", "axe", 0, 0.5], ["food", "", 1, 0.5], ["bandage", "", 1, 0.5]],
-			"look": {"tunic": Color(0.17, 0.13, 0.11), "hat": "hood", "sash": true}},
+			"drops": [["weapon", "axe", 0, 0.5], ["food", "", 1, 0.5], ["bandage", "", 1, 0.5]]},
 	"bandit_chief": {"name": "un chef de bandits", "temper": "hunter", "resident": true, "outlaw": true,
 			"hp": 84.0, "pace": 1.02, "notice": 22.0, "weapon": "sword", "armor": 1, "strength": 0.5,
 			"grace": 0.5, "swing": {"cooldown": 1.5}, "block": 0.3, "roam": 3.0, "leash": 55.0, "pursuit": 100.0,
 			"tall": 1.95,
 			"drops": [["weapon", "sword", 0, 0.8], ["armor", "", 1, 0.6], ["bandage", "", 2, 0.8]],
-			"look": {"tunic": Color(0.17, 0.13, 0.11), "hat": "hood_chief", "scale": 1.12, "sash": true, "collar": true}},
+			"scale": 1.12},
 
 	# Naufrageurs : ils gardent leur épave, près des plages ; moins forts que les bandits.
 	"wrecker": {"name": "un naufrageur", "temper": "hunter", "resident": true, "outlaw": true,
 			"hp": 50.0, "pace": 1.0, "notice": 16.0, "weapon": "dagger", "strength": 0.34, "grace": 0.65,
 			"swing": {"cooldown": 1.7}, "block": 0.1, "roam": 3.0, "leash": 40.0, "pursuit": 70.0,
-			"drops": [["weapon", "dagger", 0, 0.4], ["food", "", 1, 0.5], ["bandage", "", 1, 0.5]],
-			"look": {"tunic": Color(0.12, 0.24, 0.27), "hat": "hood", "sash": true}},
+			"drops": [["weapon", "dagger", 0, 0.4], ["food", "", 1, 0.5], ["bandage", "", 1, 0.5]]},
 	"wreck_master": {"name": "un maître naufrageur", "temper": "hunter", "resident": true, "outlaw": true,
 			"hp": 75.0, "pace": 1.02, "notice": 18.0, "weapon": "cutlass", "armor": 1, "strength": 0.45,
 			"grace": 0.55, "swing": {"cooldown": 1.5}, "block": 0.25, "roam": 2.0, "leash": 40.0, "pursuit": 70.0,
 			"tall": 1.95,
 			"drops": [["weapon", "cutlass", 0, 1.0], ["potion", "", 1, 0.6], ["bandage", "", 2, 0.8],
 					["weapon", "spyglass", 0, 0.7]],
-			"look": {"tunic": Color(0.12, 0.24, 0.27), "hat": "hood_chief", "scale": 1.1, "sash": true, "collar": true}},
+			"scale": 1.1},
 
 	# Mini-boss, un par repaire (world/lair_catalog.gd). moves : leurs attaques
 	# (boss_catalog.gd). leash : il s'en prend à qui est à cette distance du milieu de son
@@ -219,61 +234,95 @@ const KINDS := {
 			"figure": "troll",
 			"sleep": {"how": "lying", "range": 14.0, "sneak": 2.5, "rise": 1.8},
 			"drops": [["weapon", "troll_club", 0, 1.0], ["potion", "", 2, 1.0], ["food", "", 3, 1.0]]},
-	"sorcerer": {"name": "le sorcier des pierres", "temper": "hunter", "boss": true,
-			"fallen": "Le sorcier des pierres est tombé !",
-			"moves": ["mage_blink", "mage_nova", "mage_embers", "mage_bolt", "mage_bolt2", "mage_fan",
-					"mage_cross", "mage_cage", "mage_comet", "mage_trail", "mage_hail", "mage_burst", "mage_flames",
-					"mage_spiral", "mage_checker", "mage_prison", "mage_ripples",
-					"mage_sweeplight", "mage_lattice", "mage_meteors", "mage_thorns",
-					"mage_curtain"],
+	# Un boss en plusieurs versions : mêmes attaques communes (« moves ») et même force, chacune
+	# avec ses attaques à elle (« own ») et son butin. Laquelle attend sur l'île : lair_plan.gd.
+	"sorcerer": {"name": "le porteur de menhirs", "temper": "hunter", "boss": true,
+			"fallen": "Le porteur de menhirs est tombé !",
+			"moves": MAGE_MOVES, "own": ["menhir_fall", "menhir_ring", "menhir_crush", "menhir_roll",
+					"menhir_roll2", "menhir_rows", "rune_wells", "rune_flood"],
 			"hp": 330.0, "pace": 0.68, "notice": 28.0, "roam": 5.0,
 			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 18.0, "keep": 9.0, "tall": 2.4, "girth": 0.2,
 			"figure": "sorcerer",
 			"sleep": {"how": "vanished", "range": 12.0, "sneak": 12.0, "rise": 2.0},
+			"drops": [["weapon", "menhir_hammer", 0, 1.0], ["potion", "", 2, 1.0]]},
+	"sorcerer_raven": {"name": "le sorcier-corbeau", "temper": "hunter", "boss": true,
+			"fallen": "Le sorcier-corbeau est tombé !",
+			"moves": MAGE_MOVES, "own": ["raven_dive", "raven_dive2", "raven_storm", "raven_feathers",
+					"raven_drain", "raven_wisps", "raven_eclipse"],
+			"hp": 330.0, "pace": 0.68, "notice": 28.0, "roam": 5.0,
+			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 18.0, "keep": 9.0, "tall": 2.4, "girth": 0.2,
+			"figure": "raven",
+			"sleep": {"how": "vanished", "range": 12.0, "sneak": 12.0, "rise": 2.0},
 			"drops": [["weapon", "leech_blade", 0, 1.0], ["potion", "", 2, 1.0]]},
-	"cursed_knight": {"name": "le chevalier maudit", "temper": "hunter", "boss": true,
-			"fallen": "Le chevalier maudit est tombé !",
-			"moves": ["knight_charge", "knight_whirl", "knight_cleave", "knight_javelin", "knight_thrust",
-					"knight_backhand", "knight_leap", "knight_ward", "knight_cross", "knight_blades", "knight_vault",
-					"knight_combo", "knight_cyclone", "knight_judgment", "knight_phalanx",
-					"knight_graves", "knight_palisade", "knight_furrow", "knight_siege",
-					"knight_scythe"],
+	"cursed_knight": {"name": "le Gisant", "temper": "hunter", "boss": true,
+			"fallen": "Le Gisant est retombé !",
+			"moves": KNIGHT_MOVES, "own": ["tomb_slab", "tomb_shards", "tomb_shards2", "tomb_rays", "tomb_rows",
+					"tomb_light"],
 			"hp": 420.0, "pace": 0.78, "notice": 28.0, "armor": 2, "roam": 6.0,
 			"leash": 23.0, "pursuit": 60.0, "arena": 15.0, "den": 20.0, "keep": 2.5, "tall": 2.6, "girth": 0.45,
 			"figure": "knight",
 			"sleep": {"how": "buried", "range": 13.0, "sneak": 13.0, "rise": 2.6},
 			"drops": [["shield", "", 3, 1.0], ["armor", "", 3, 1.0], ["potion", "", 1, 1.0]]},
+	"knight_thorns": {"name": "le chevalier aux ronces", "temper": "hunter", "boss": true,
+			"fallen": "Le chevalier aux ronces est tombé !",
+			"moves": KNIGHT_MOVES, "own": ["thorn_snare", "thorn_hedge", "thorn_garden", "thorn_whip",
+					"thorn_bloom", "thorn_bloom2"],
+			"hp": 420.0, "pace": 0.78, "notice": 28.0, "armor": 2, "roam": 6.0,
+			"leash": 23.0, "pursuit": 60.0, "arena": 15.0, "den": 20.0, "keep": 2.5, "tall": 2.6, "girth": 0.45,
+			"figure": "thorns",
+			"sleep": {"how": "buried", "range": 13.0, "sneak": 13.0, "rise": 2.6},
+			"drops": [["weapon", "thorn_sword", 0, 1.0], ["armor", "", 3, 1.0], ["potion", "", 1, 1.0]]},
+	"knight_swords": {"name": "l'armure aux neuf épées", "temper": "hunter", "boss": true,
+			"fallen": "L'armure aux neuf épées s'est effondrée !",
+			"moves": KNIGHT_MOVES, "own": ["nine_fall", "nine_fan", "nine_wheel", "nine_vanish", "nine_backstab",
+					"nine_grid", "nine_fire"],
+			"hp": 420.0, "pace": 0.78, "notice": 28.0, "armor": 2, "roam": 6.0,
+			"leash": 23.0, "pursuit": 60.0, "arena": 15.0, "den": 20.0, "keep": 2.5, "tall": 2.6, "girth": 0.45,
+			"figure": "swords",
+			"sleep": {"how": "buried", "range": 13.0, "sneak": 13.0, "rise": 2.6},
+			"drops": [["weapon", "ninth_blade", 0, 1.0], ["armor", "", 3, 1.0], ["potion", "", 1, 1.0]]},
 
-	# Le golem de magma (game/meteor.gd) : il n'existe qu'une fois la météorite tombée.
+	# L'idole de la météorite (game/meteor.gd) : elle n'existe qu'une fois la météorite tombée.
 	# roams : sans repaire, son « chez-lui » le suit ; hunt : il marche vers qui est aussi
 	# près. monster : les gardes l'attaquent (et lui les frappe).
-	"magma_golem": {"name": "le golem de magma", "temper": "hunter", "boss": true,
-			"fallen": "Le golem de magma s'est effondré !", "monster": true, "roams": true, "summoned": true,
+	"magma_golem": {"name": "l'idole d'obsidienne", "temper": "hunter", "boss": true,
+			"fallen": "L'idole d'obsidienne s'est brisée !", "monster": true, "roams": true, "summoned": true,
 			"moves": ["magma_fist", "magma_sweep", "magma_backhand", "magma_stomp", "magma_shockwave",
 					"magma_charge", "magma_leap", "magma_boulder", "magma_eruption", "magma_fissure",
 					"magma_fan", "magma_breath", "magma_burst",
 					"magma_ripples", "magma_spiral", "magma_chain", "magma_ringfire",
 					"magma_rampart", "magma_hammer", "magma_geysers"],
+			"own": ["glass_rows", "glass_mane", "glass_mane2", "glass_tears", "glass_whorl", "glass_flood"],
 			"hp": 650.0, "pace": 0.8, "think": 2, "turn": 8.0, "notice": 60.0, "armor": 1, "roam": 6.0,
 			"leash": 60.0, "pursuit": 60.0, "hunt": 140.0, "arena": 30.0, "keep": 3.2, "tall": 4.4,
 			"girth": 1.0, "reset": 90.0, "figure": "magma",
-			"drops": [["armor", "", 3, 1.0], ["shield", "", 3, 1.0], ["potion", "", 3, 1.0], ["food", "", 3, 1.0]]},
+			"drops": [["weapon", "obsidian_axe", 0, 1.0], ["armor", "", 3, 1.0], ["potion", "", 3, 1.0],
+					["food", "", 3, 1.0]]},
 
 	# Le Dragon de brume, boss caché (world/dragon_catalog.gd) : il n'existe qu'une fois son
 	# œuf brisé (game/dragon_quest.gd). view : sa vue à part (creatures_view.gd). din : faux,
 	# les bots n'accourent pas à son combat. summoned : aucun au début de la partie. wingspan : pour l'affichage.
-	"mist_dragon": {"name": "le Dragon de brume", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
-			"summoned": true,
-			"fallen": "Le Dragon de brume est tombé !",
-			"moves": ["dragon_breath", "dragon_bite", "dragon_tail", "dragon_pounce", "dragon_rain", "dragon_slam",
-					"dragon_claw", "dragon_backclaw", "dragon_wings", "dragon_fork", "dragon_stomp", "dragon_rift",
-					"dragon_cage", "dragon_hail",
-					"dragon_blizzard", "dragon_waves", "dragon_sweepbreath", "dragon_glaciers",
-					"dragon_crown", "dragon_encircle", "dragon_lash", "dragon_avalanche"],
+	"mist_dragon": {"name": "le Vieux Roi des glaces", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
+			"summoned": true, "fallen": "Le Vieux Roi des glaces est tombé !",
+			"moves": DRAGON_MOVES, "own": ["king_harpoons", "king_ridges", "king_frost", "king_crystals", "king_roar"],
 			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,
 			"leash": 34.0, "pursuit": 70.0, "arena": 17.0, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
 			"reset": 40.0, "fierce": true, "still": true,
 			"drops": [["weapon", "frost_blade", 0, 1.0], ["potion", "", 2, 1.0], ["armor", "", 3, 1.0]]},
+	"aurora_dragon": {"name": "le Dragon des aurores", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
+			"summoned": true, "fallen": "Le Dragon des aurores est tombé !",
+			"moves": DRAGON_MOVES, "own": ["aurora_curtains", "aurora_stars", "aurora_whorl", "aurora_trail", "aurora_night"],
+			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,
+			"leash": 34.0, "pursuit": 70.0, "arena": 17.0, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
+			"reset": 40.0, "fierce": true, "still": true,
+			"drops": [["weapon", "aurora_spear", 0, 1.0], ["potion", "", 2, 1.0], ["armor", "", 3, 1.0]]},
+	"hill_dragon": {"name": "le Dormeur sous la colline", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
+			"summoned": true, "fallen": "Le Dormeur sous la colline est tombé !",
+			"moves": DRAGON_MOVES, "own": ["hill_rocks", "hill_pines", "hill_stones", "hill_crush", "hill_roots", "hill_bury"],
+			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,
+			"leash": 34.0, "pursuit": 70.0, "arena": 17.0, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
+			"reset": 40.0, "fierce": true, "still": true,
+			"drops": [["shield", "", 4, 1.0], ["potion", "", 2, 1.0], ["armor", "", 3, 1.0]]},
 
 	# Le convoi (convoy.gd) : sa charrette et ses gardes, en plus, le temps de l'événement.
 	"cart": {"name": "la charrette du convoi", "temper": "tame", "convoy": true, "driven": true,
@@ -282,8 +331,7 @@ const KINDS := {
 	"convoy_guard": {"name": "un garde du convoi", "temper": "escort", "resident": true,
 			"convoy": true, "escort": true, "hp": 85.0, "pace": 1.0, "notice": 26.0, "weapon": "spear",
 			"armor": 1, "strength": 0.6, "grace": 0.5, "block": 0.25, "roam": 0.0, "leash": 40.0,
-			"drops": [["weapon", "spear", 0, 0.7], ["armor", "", 2, 0.5], ["bandage", "", 1, 0.5]],
-			"look": {"tunic": Color(0.16, 0.34, 0.24), "hat": "kettle"}},
+			"drops": [["weapon", "spear", 0, 0.7], ["armor", "", 2, 0.5], ["bandage", "", 1, 0.5]]},
 
 	"lord": {"name": "le seigneur du château", "temper": "hunter", "resident": true, "boss": true,
 			"fallen": "Le seigneur du château est tombé !",
@@ -300,15 +348,13 @@ const KINDS := {
 			"tall": 2.3, "girth": 0.3,
 			"drops": [["weapon", "lordblade", 0, 1.0], ["armor", "", 3, 1.0], ["shield", "", 2, 1.0],
 					["potion", "", 2, 1.0]],
-			"look": {"tunic": Color(0.55, 0.05, 0.08), "hat": "lord", "cape": Color(0.34, 0.02, 0.05),
-					"scale": 1.25}},
+			"scale": 1.25},
 	"castle_guard": {"name": "un garde du château", "temper": "hunter", "resident": true,
 			"hp": 60.0, "pace": 0.95, "notice": 12.0, "weapon": "sword", "armor": 1,
 			"strength": 0.45, "grace": 0.7, "swing": {"cooldown": 1.5}, "block": 0.15, "roam": 0.0, "leash": 120.0,
 			"domain": 18.0, "still": true, "reset": 8.0, "defers": "lord",
 			"entry": 3.0, "heal_after": 1.5, "heal": 0.12,
-			"drops": [["bandage", "", 2, 0.8], ["potion", "", 1, 0.35], ["armor", "", 2, 0.4]],
-			"look": {"tunic": Color(0.55, 0.05, 0.08), "hat": "greathelm"}},
+			"drops": [["bandage", "", 2, 0.8], ["potion", "", 1, 0.35], ["armor", "", 2, 0.4]]},
 }
 
 ## La garnison, dans la salle du trône dès le début (sa porte est close) : chaque ligne,
@@ -408,6 +454,22 @@ const VILLAGE_LEASH := {"beyond": 40.0, "slack": 8.0, "contact": 2.5}
 
 static func is_resident(kind: String) -> bool:
 	return KINDS[kind].get("resident", false)
+
+
+## Toutes les attaques d'un boss : les communes, puis les siennes. stats : sa ligne de KINDS.
+static func moves_of(stats: Dictionary) -> Array:
+	return stats.get("moves", []) + stats.get("own", [])
+
+
+## Les armes qu'on ne prend qu'à un boss : elles ne traînent nulle part ailleurs.
+static func boss_weapons() -> Array[String]:
+	var out: Array[String] = []
+	for kind: String in KINDS:
+		if KINDS[kind].has("moves"):
+			for drop: Array in KINDS[kind].drops:
+				if drop[0] == "weapon" and not drop[1] in out:
+					out.append(drop[1])
+	return out
 
 
 ## « Un loup » : pour commencer une phrase.

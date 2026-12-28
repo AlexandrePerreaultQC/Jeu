@@ -14,13 +14,14 @@ const Tunes := preload("res://src/audio/tunes.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Breeds := preload("res://src/creatures/breeds.gd")
+const Folk := preload("res://src/creatures/folk.gd")
 const Archery := preload("res://src/creatures/archery.gd")
 const Leash := preload("res://src/creatures/leash.gd")
 const Routine := preload("res://src/creatures/routine.gd")
 const Alarm := preload("res://src/creatures/alarm.gd")
 const Convoy := preload("res://src/creatures/convoy.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
-const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 
 const FIRST_ID := 1001
@@ -83,6 +84,10 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_wildlife(sim, reach, true)
 	rng.seed = sim.seed_for("grottes")
 	_place_caves(sim)
+	rng.seed = sim.seed_for("races")
+	Breeds.assign(list, _lairs(), rng)
+	rng.seed = sim.seed_for("gens")
+	Folk.assign(list, rng)
 	rng.state = kept
 	for c in list:
 		if c.stats.temper == "guard" and c.village >= 0:
@@ -245,10 +250,18 @@ func _place_crews(sim: RefCounted) -> void:
 func _place_bosses(sim: RefCounted) -> void:
 	for k in sim.data.lairs.size():
 		var lair: Dictionary = sim.data.lairs[k]
-		var c := _add(sim, LairCatalog.LAIRS[lair.kind].boss, lair.pos, LAIR_GROUP + k, -1)
+		var c := _add(sim, lair.boss, lair.pos, LAIR_GROUP + k, -1)
 		c.steady_until = INF # rien ne le fait vaciller : ses coups vont au bout
 		bosses.append(c)
 		casters.append(c)
+
+
+## Les boss de l'île -> place de leur repaire.
+func _lairs() -> Dictionary:
+	var out := {}
+	for c in bosses:
+		out[c.kind] = c.home
+	return out
 
 
 ## Les monstres des grottes (CaveCatalog « crew »), selon le niveau du secteur, chacun dans une
@@ -325,7 +338,9 @@ func _near(sim: RefCounted, reach: PackedInt32Array, centre: Vector2, radius: fl
 
 ## Une créature de plus, ajoutée en cours de partie (entraînement, essais).
 func add(sim: RefCounted, kind: String, p: Vector2, group: int, village: int) -> Creature:
-	return _add(sim, kind, p, group, village)
+	var c := _add(sim, kind, p, group, village)
+	c.breed = Folk.any(kind, c.id)
+	return c
 
 
 ## La fait disparaître : ni butin, ni événement. Un cavalier doit d'abord être descendu.
@@ -387,6 +402,8 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 			_infos[c.id] = {"id": c.id, "kind": c.kind, "pos": c.pos, "heading": c.heading,
 					"speed": c.speed, "weapon": c.weapon(), "armor": c.armor, "shield": c.shield,
 					"guard": c.guard, "stagger": c.stagger_left > 0.0, "rider": c.rider}
+			if c.breed > 0: # la première race va sans dire
+				_infos[c.id]["breed"] = c.breed
 			if c.draw >= 0.0:
 				_infos[c.id]["draw"] = c.draw
 			if c.tune >= 0:

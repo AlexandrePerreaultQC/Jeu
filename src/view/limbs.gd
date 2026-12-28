@@ -24,3 +24,11 @@ static func solve(root: Vector3, target: Vector3, a: float, b: float, pole: Vect
 	var upper := dir * cos_root + side * sin_root
 	var z := (side * cos_root - dir * sin_root) * way
 	return [Basis((-upper).cross(z), -upper, z), bend]
+
+
+## Chemin d'un pied en l'air, à plat : de a à b, en partant et en arrivant à la vitesse « along » (chemin
+## par pas), pour qu'il quitte et touche le sol sans à-coup. s : part du pas, 0 à 1.
+static func swing(a: Vector3, b: Vector3, along: Vector3, s: float) -> Vector3:
+	var s2 := s * s
+	var s3 := s2 * s
+	return a * (2.0 * s3 - 3.0 * s2 + 1.0) + b * (3.0 * s2 - 2.0 * s3) + along * (2.0 * s3 - 3.0 * s2 + s)

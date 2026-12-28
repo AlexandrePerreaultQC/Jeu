@@ -21,17 +21,21 @@ const TIERS: Array[Color] = [Color(0.85, 0.87, 0.85), Color(0.35, 0.90, 0.35),
 const Body := preload("res://src/view/body_parts.gd")
 const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0.66), Color(0.90, 0.80, 0.45)]
 
-## Arme du jeu -> pièce de tools/blender/armes.py.
+## Arme du jeu -> pièce, de tools/blender/armes.py ou des boss (tools/concepts/ia/).
 const WEAPONS := {"dagger": "dague", "sword": "epee", "lordblade": "epee_seigneur", "troll_club": "massue_troll",
 		"leech_blade": "lame_sangsue", "frost_blade": "lame_givre", "lute": "luth", "axe": "hache", "mace": "masse", "spear": "lance",
 		"warhammer": "marteau", "halberd": "hallebarde", "cutlass": "sabre", "spyglass": "longue_vue",
-		"bow": "arc", "crossbow": "arbalete"}
-## Armes peintes ailleurs que dans l'image commune « armes » : arme -> image.
-const PICTURES := {"frost_blade": "sommet"}
-## Boucliers par niveau : rond de bois, écu de fer, écu du chevalier maudit.
-const SHIELDS: Array[String] = ["bouclier_1", "bouclier_2", "bouclier_3"]
+		"bow": "arc", "crossbow": "arbalete",
+		# Butin des boss : l'arme qu'ils portaient, ou la leur taillée pour une main d'homme.
+		"menhir_hammer": "butin_marteau", "thorn_sword": "epee_ronces", "ninth_blade": "epee_neuvieme",
+		"obsidian_axe": "butin_hache", "aurora_spear": "butin_lance"}
+## Boucliers par niveau : rond de bois, écu de fer, écu du chevalier maudit, pavois de la colline.
+const SHIELDS: Array[String] = ["bouclier_1", "bouclier_2", "bouclier_3", "butin_pavois"]
 const SHIELD_RELIEF := -0.06 ## une pièce qui avance au-delà est un ornement (bosse, croix)
 const BOW_TIP := Vector3(0, 0.30, 0.75) ## bout de l'arc, où s'attache la corde
+## Une arme au sol, debout : sa poignée à cette hauteur (m, sous le milieu de l'objet), ou plus
+## haut si elle est longue, pour que son talon ne s'enterre pas de plus que « heel ».
+const STANDING := {"grip": -0.3, "heel": 0.96, "size": 1.15}
 
 static var _cache := {}
 
@@ -57,17 +61,18 @@ func setup(info: Dictionary) -> void:
 	var body: Node3D
 	match kind:
 		"weapon":
-			body = _instance(weapon_mesh(item))
+			var mesh := weapon_mesh(item)
+			body = _instance(mesh)
 			# Debout et un peu penchée : la silhouette se lit de loin.
 			body.rotation.x = PI * 0.5 - 0.35
-			body.position.y = -0.3 if item != "spear" else -0.1
+			body.position.y = maxf(STANDING.grip, mesh.get_aabb().end.z * STANDING.size - STANDING.heel)
 			if item == "bow":
 				body.rotation = Vector3(PI * 0.5, 0, 0)
 				body.position.y = 0.0
 			elif item == "crossbow":
 				body.rotation = Vector3(-PI * 0.6, 0, 0)
 				body.position.y = -0.2
-			body.scale = Vector3.ONE * 1.15
+			body.scale = Vector3.ONE * STANDING.size
 		"armor":
 			body = Node3D.new()
 			for part: String in ["torso", "waist"]:
@@ -167,13 +172,15 @@ static func _halo_mesh(value: int) -> ArrayMesh:
 ## Arme tenue en main : poignée à l'origine, pointée vers -Z.
 ## Arc : branches le long de Z, poignée à l'origine, corde vers +Y. Arbalète : fût le long
 ## de -Y. Hache : tranchant vers -Y (devant quand le manche est dressé).
-## pull : de combien la corde d'un arc est tirée (m), arrondi à 4 cm.
-static func weapon_mesh(weapon: String, pull := 0.0) -> ArrayMesh:
+## pull : de combien la corde d'un arc est tirée (m), arrondi à 4 cm. own : la pièce d'une arme
+## à soi (folk_looks.gd), qui a la forme et les cotes de celle du jeu.
+static func weapon_mesh(weapon: String, pull := 0.0, own := "") -> ArrayMesh:
 	pull = snappedf(pull, 0.04) if weapon == "bow" else 0.0
-	var key := "w_" + weapon + ("" if pull == 0.0 else str(pull))
+	var name: String = own if own != "" else WEAPONS.get(weapon, "")
+	var key := "w_%s/%s/%s" % [weapon, name, pull]
 	if _cache.has(key):
 		return _cache[key]
-	if not WEAPONS.has(weapon):
+	if name == "":
 		return null
 	var strings := MeshBuilder.new()
 	match weapon:
@@ -184,17 +191,23 @@ static func weapon_mesh(weapon: String, pull := 0.0) -> ArrayMesh:
 		"crossbow":
 			for side: float in [-1.0, 1.0]:
 				_bar(strings, Vector3(side * 0.42, -0.42, -0.03), Vector3(0, -0.2, -0.07), 0.006, WHITE)
-	_cache[key] = _painted(WEAPONS[weapon], strings, PICTURES.get(weapon, ""))
+	_cache[key] = painted(name, strings)
 	return _cache[key]
 
 
-## Pièce peinte, avec sa matière ; strings : cordes dessinées par code, qui peuvent bouger.
-static func _painted(piece: String, strings: MeshBuilder = null, picture := "") -> ArrayMesh:
+## Pièce peinte, avec sa matière : sa surface porte le nom de son image (graver.gd). strings : cordes
+## dessinées par code, qui peuvent bouger ; sans elles, la pièce est partagée.
+static func painted(piece: String, strings: MeshBuilder = null) -> ArrayMesh:
+	var bare := strings == null or strings.is_empty()
+	if bare and _cache.has(piece):
+		return _cache[piece]
 	var mesh: ArrayMesh = Body.piece(piece).duplicate()
-	mesh.surface_set_material(0, Body.weapon_paint() if picture == "" else Body.own_paint({}, picture))
-	if strings != null and not strings.is_empty():
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, strings.mesh(material()).surface_get_arrays(0))
-		mesh.surface_set_material(1, material())
+	mesh.surface_set_material(0, Body.own_paint({}, mesh.surface_get_name(0)))
+	if bare:
+		_cache[piece] = mesh
+		return mesh
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, strings.mesh(material()).surface_get_arrays(0))
+	mesh.surface_set_material(1, material())
 	return mesh
 
 
@@ -239,9 +252,11 @@ static func _bar(mb: MeshBuilder, a: Vector3, b: Vector3, r: float, color: Color
 ## Bouclier debout, face vers -Z, centré à l'origine. bare : sans ornement au milieu, pour un blason.
 static func shield_mesh(level: int, bare := false) -> ArrayMesh:
 	var piece: String = SHIELDS[clampi(level, 1, SHIELDS.size()) - 1]
-	var key := piece + ("/nu" if bare else "")
+	if not bare:
+		return painted(piece)
+	var key := piece + "/nu"
 	if not _cache.has(key):
-		_cache[key] = _without_relief(_painted(piece)) if bare else _painted(piece)
+		_cache[key] = _without_relief(painted(piece))
 	return _cache[key]
 
 

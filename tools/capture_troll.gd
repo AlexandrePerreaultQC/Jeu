@@ -63,7 +63,7 @@ func _run() -> void:
 		var ahead := Vector3(cos(turn), 0, sin(turn))
 		var side := Vector3(-ahead.z, 0, ahead.x)
 		var at: Vector3 = boss.pos
-		for key: String in Creatures.KINDS[kind].moves:
+		for key: String in Creatures.moves_of(Creatures.KINDS[kind]):
 			var move: Dictionary = BossCatalog.MOVES[key]
 			var view := BossView.new()
 			_viewport.add_child(view)

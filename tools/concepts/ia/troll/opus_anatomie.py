@@ -38,6 +38,13 @@ class Local:
         m = self._rot(rot)
         self.field.ell(self.at(*c), np.asarray(r) * self.s, k * self.s, euler(m) if m is not None else None, op)
 
+    def box(self, c, half, r=0.008, k=0.01, rot=None, op='add', both=False):
+        """Bloc aux arêtes arrondies ; rot : (tangage, lacet, roulis) dans le repère local."""
+        if both:
+            self.box((-c[0], c[1], c[2]), half, r, k, (rot[0], -rot[1], -rot[2]) if rot else None, op)
+        m = self._rot(rot)
+        self.field.box(self.at(*c), np.asarray(half, float) * self.s, r * self.s, k * self.s, euler(m) if m is not None else None, op)
+
     def path(self, points, radii, k=0.015, n=20, op='add', flat=None, both=False):
         if both:
             self.path([(-p[0], p[1], p[2]) for p in points], radii, k, n, op, ((-flat[0][0], flat[0][1], flat[0][2]), flat[1]) if flat else None)

@@ -35,6 +35,7 @@ const MeteorView := preload("res://src/view/meteor_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const Sharpness := preload("res://src/view/sharpness.gd")
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
+const Decor := preload("res://src/view/decor.gd")
 const Warmup := preload("res://src/view/warmup.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
 const WildlifeView := preload("res://src/view/wildlife_view.gd")
@@ -1236,6 +1237,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_view.display = DisplaySettings.resolve(quality, shadows)
 		get_viewport().scaling_3d_scale = _view.display.scale
 		MistPuffs.share = _view.display.puff_share
+		Decor.size_people(_view.display.people_pictures)
 		if _keep_saves:
 			var sharpness := Sharpness.new()
 			sharpness.setup(_view.display.scale)
@@ -1355,7 +1357,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 	if warm_views and client != null:
 		var warmup := Warmup.new()
 		_view.add_child(warmup)
-		warmup.setup(get_viewport().get_camera_3d())
+		warmup.setup(get_viewport().get_camera_3d(), data)
 		warmup.finished.connect(_hide_loading)
 	else:
 		_hide_loading()

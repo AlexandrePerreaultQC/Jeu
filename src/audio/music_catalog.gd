@@ -26,9 +26,14 @@ const MOODS := {
 const BOSS_TRACKS := {
 	"troll": "boss_troll",
 	"sorcerer": "boss_sorcerer",
+	"sorcerer_raven": "boss_sorcerer",
 	"cursed_knight": "boss_cursed_knight",
+	"knight_thorns": "boss_cursed_knight",
+	"knight_swords": "boss_cursed_knight",
 	"magma_golem": "boss_magma_golem",
 	"mist_dragon": "boss_mist_dragon",
+	"aurora_dragon": "boss_mist_dragon",
+	"hill_dragon": "boss_mist_dragon",
 	"lord": "boss_lord",
 }
 const BOSS_MOODS := ["boss", "dragon"] ## les situations qui ont un boss pour thème

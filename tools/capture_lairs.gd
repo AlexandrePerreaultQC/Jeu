@@ -13,6 +13,7 @@ const CreaturesView := preload("res://src/view/creatures_view.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
 const BossCatalog := preload("res://src/creatures/boss_catalog.gd")
+const Creatures := preload("res://src/creatures/creature_catalog.gd")
 
 var _viewport: SubViewport
 var _camera: Camera3D
@@ -78,7 +79,8 @@ func _run() -> void:
 		# Vu d'un joueur dans la salle, puis depuis une entrée.
 		await _shot(name + "_joueur", at + ahead * 14.0 + Vector3.UP * 3.0, at + Vector3.UP * 3.0)
 		await _shot(name + "_entree", at + ahead * 27.0 + Vector3.UP * 3.0, at + Vector3.UP * 3.0)
-		if boss.kind == "cursed_knight":
+		var moves: Array = Creatures.moves_of(boss.stats)
+		if "knight_charge" in moves:
 			client.boss_warned.emit(boss.id, "knight_charge", BossMoves.zones_for(sim, boss,
 					BossCatalog.MOVES.knight_charge, boss, Vector2(ahead.x, ahead.z)), 0.2)
 			await create_timer(0.3).timeout
@@ -89,7 +91,7 @@ func _run() -> void:
 			client.creatures[boss.id].pos = at
 			await create_timer(0.8).timeout
 		# Une attaque annoncée.
-		var key: String = {"troll": "troll_sweep", "sorcerer": "mage_nova", "cursed_knight": "knight_charge"}[boss.kind]
+		var key: String = moves[0]
 		var zones := BossMoves.zones_for(sim, boss, BossCatalog.MOVES[key], boss, Vector2(ahead.x, ahead.z))
 		client.boss_warned.emit(boss.id, key, zones, 3.0)
 		await create_timer(1.8).timeout
