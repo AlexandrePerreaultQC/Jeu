@@ -26,6 +26,7 @@ import opus_lib as L
 F = np.float32
 TINTED = ('tunique', 'galon', 'braies', 'chaperon', 'peau', 'cheveux', 'robe', 'tapis', 'crins')
 VARIANT = 100.0  # décalage de S qui choisit la variante d'un échantillon
+AVANT = {}       # {objet: fonction(objet, triangles, P, N, G, S) -> G, S}, pour une maille allégée (pnj/atelier.py)
 
 
 class Texels:
@@ -647,6 +648,8 @@ def finish(pieces, png, glb, recipes, swatches=None, size=2048, samples=24, ao=0
         if len(m) == 0:
             continue
         P[m], N[m], Nf[m], G[m], S[m] = _corner_data(ob, tl, tv, tri[m] - base, W[m])
+        if ob.name in AVANT:
+            G[m], S[m] = AVANT[ob.name](ob, tri[m] - base, P[m], N[m], G[m], S[m])
         kind[m] = ob.get('variante', 0)
         slots = np.empty(count, np.int32)
         ob.data.loop_triangles.foreach_get('material_index', slots)

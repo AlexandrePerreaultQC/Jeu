@@ -57,9 +57,6 @@ def epices(draft, out):
     h.tuck(robe, 0.018, 0.040, 'torse', 'chemise_haut')
     manche = h.arm_cloth((0.070, 0.068, 0.066, 0.062, 0.045), 'soie', to=-0.460, ease=0.10, stretch=1.12, seed=17)
     h.sleeve(manche, 'soie_manche', (0, 520), name='manche', cuff=0.024, cuff_mat='soie_galon', head_rows=manche.row(EL + 0.02))
-    large = h.arm_cloth((0.084, 0.090, 0.098, 0.106, 0.112), 'drap', to=-0.372, ease=0.14, stretch=1.10, seed=18)
-    D.hang(large, start=EL + 0.040, over=0.075, narrow=0.45, arm=0.052, wave=0.004)
-    h.sleeve(large, 'drap_manche', (760, 520), name='manche_large', cuff=0.018, cuff_mat='soie_galon', lined=0.10)
     h.hose((150, 128, 92), shoe=0.060)
     C.shoe(h, 'cuir_babouche', 'soulier', 0.058, (850, 0), width=0.98, point=0.042)
 
@@ -74,7 +71,11 @@ def epices(draft, out):
     angle = lambda v: np.arctan2(np.abs(v[:, 0]), -v[:, 2])
     for piece in ('torse', 'bas'):                                          # sous le manteau, la robe ne se voit pas
         D.bare(h, piece, 'robe', lambda v: np.maximum.reduce([ouvert(v[:, 1]) + 0.22 - angle(v), (0.275 - v[:, 1]) * 6, (v[:, 1] - 1.40) * 6]))
-    D.sheet(h, manteau, 'drap_manteau', 'torse', 2000, 'manteau', hem=0.018, thick=0.005, edges='low,high,sides', hem_mat='soie_galon', lining='soie_doublure')
+    manteau = h.sew(manteau)                                                # ses manches larges, cousues à lui
+    h.cut_armholes(D.sheet(h, manteau, 'drap_manteau', 'torse', 2000, 'manteau', hem=0.018, thick=0.005, edges='low,high,sides', hem_mat='soie_galon', lining='soie_doublure'), manteau.hole)
+    large = h.arm_cloth((0.080, 0.084, 0.094, 0.104, 0.112), 'drap', to=-0.372, ease=0.10, stretch=1.02, seed=18, on=manteau)
+    D.hang(large, start=EL + 0.040, over=0.075, narrow=0.45, arm=0.052, wave=0.004)
+    h.sleeve(large, 'drap_manche', (760, 520), name='manche_large', cuff=0.018, cuff_mat='soie_galon', lined=0.10)
     D.bare(h, 'torse', 'manteau_envers', lambda v: np.maximum(ouvert(v[:, 1]) + 0.42 - angle(v), (0.60 - v[:, 1]) * 4))
     h.beneath(manteau, 'torse', 'ceinture_etoffe', gap=0.004)
     env2 = h.envelope([chemise, robe, manteau])
@@ -190,7 +191,7 @@ def fourrures(draft, out):
     h.garment(manteau, 'velours_manteau', (1300, 1700), 0.985, 'manteau', hem=0, collar=0.010, collar_mat='soie_galon')
     h.tuck(chemise)
     h.tuck(manteau, 0.018, 0.040, 'torse', 'chemise_haut')
-    manche = h.arm_cloth((0.084, 0.082, 0.080, 0.080, 0.074), 'velours', to=-0.440, ease=0.14, stretch=1.12, seed=26)
+    manche = h.arm_cloth((0.079, 0.077, 0.076, 0.077, 0.074), 'velours', to=-0.440, ease=0.10, stretch=1.045, seed=26)
     h.sleeve(manche, 'velours_manche', (700, 600), cuff=0)
     D.fur(h, 'avant_bras_d', 'poignets', manche.P[-1] + [0, 0.008, 0], 0.0215, LOUP, closed=True, back=1, teeth=0.0150, length=1.9, seed=3, shift=(0, -EL, 0))
     D.fur(h, 'bas', 'ourlet', manteau.P[-1] + [0, 0.014, 0], 0.0230, LOUP, closed=True, rows=(-0.2, 0.8, 1.7), back=0, teeth=0.0185, length=1.9, seed=2)
@@ -302,7 +303,7 @@ def soies(draft, out):
         'squint': 0.12, 'hood': 0.30, 'fold': 0.25, 'bag': 0.18}, 'mat', 83, draft)
     hd = h.head
     coiffe, cache = N.escoffion(h, 'soie_coiffe', gem='verre_emeraude', cell=22.5)
-    h.visage(low=1.310, wide=0.112, hide=cache, red=0.55, tired=0.15, makeup=0.60, lips=(132, 56, 52), brows=(46, 32, 26), brow_size=0.90, look=(0.10, 0.0), eyes=dict(iris=((92, 112, 76), (46, 60, 44), (142, 124, 72)), red=0.06))
+    h.visage(low=1.310, wide=0.150, hide=cache, red=0.55, tired=0.15, makeup=0.60, lips=(132, 56, 52), brows=(46, 32, 26), brow_size=0.90, look=(0.10, 0.0), eyes=dict(iris=((92, 112, 76), (46, 60, 44), (142, 124, 72)), red=0.06))
     h.hands('poing', 'poing', bar=0.0062, bar_left=0.0245, red=0.2)
     h.finger_ring('annulaire', stone='verre_emeraude', big=1.2)
     h.finger_ring('annulaire', left=True, stone='verre_emeraude', big=1.2)
@@ -310,7 +311,7 @@ def soies(draft, out):
 
     chemise = h.wear(1.486, 1.05, neck=E.neckline(-0.070, 0.004, sharp=1.2), fabric='lin', ease=0.08, stretch=1.02, flare=0.02, m=104, seed=210, frames=30, lift=0.004)
     robe = h.wear(1.474, 0.095, belt=(1.140, 0.046), neck=E.neckline(-0.150, -0.004, sharp=1.7), fabric='velours', ease=0.10, stretch=1.03, flare=0.190, m=140, seed=211, lift=0.010)
-    h.garment(chemise, 'soie_guimpe', (420, 0), name='chemise', collar=0.010, collar_mat='soie_galon', show=0, deep=1.280)
+    h.garment(chemise, 'soie_guimpe', (420, 0), name='chemise', collar=0.010, collar_mat='soie_galon', show=0, deep=1.280, plug=0.100)
     h.garment(robe, 'velours_robe', (1400, 2500), 0.965, 'robe', hem=0.014, collar=0.026, hem_mat='soie_galon', collar_mat='soie_revers')
     h.tuck(chemise)
     h.tuck(robe, 0.020, 0.040, 'torse', 'chemise_haut')

@@ -241,12 +241,3 @@ const DAZE := {"chest": Vector3(0.20, 0.0, 0.10), "hips": Vector3(-0.05, 0, 0), 
 		"drop": -0.10, "speed": 7.0, "sway": 0.12,
 		"hands": [Vector3(-0.58, 1.10, -0.16), Vector3(0.55, 1.02, -0.10)],
 		"feet": [Vector3(-0.21, 0, 0.12), Vector3(0.20, 0, -0.10)]}
-
-## Mort : genoux qui lâchent (buckle, s), puis chute (fall, s) en arrière ou en avant.
-const DEATH := {"buckle": 0.30, "fall": 0.45, "drop": -0.30,
-		"back": {"tilt": PI * 0.5, "chest": Vector3(0.12, 0.18, 0), "head": Vector3(0.10, 0.5, 0), "rise": 0.29,
-			"hands": [Vector3(-0.62, 1.52, 0.10), Vector3(0.60, 1.20, 0.12)],
-			"feet": [Vector3(-0.24, 0.14, 0.12), Vector3(0.18, 0.0, 0.17)]},
-		"front": {"tilt": -PI * 0.5, "chest": Vector3(-0.05, -0.15, 0), "head": Vector3(0.10, 0.9, 0), "rise": 0.17,
-			"hands": [Vector3(-0.42, 1.66, -0.14), Vector3(0.58, 1.25, -0.14)],
-			"feet": [Vector3(-0.17, 0.04, 0.02), Vector3(0.24, 0.12, 0.10)]}}

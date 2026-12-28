@@ -2,6 +2,8 @@
 et écailles, pour le milicien et le soldat.
 Objet tenu : la poignée est à l'origine, le long de z, la pointe vers -z ; +y est le dos de la main."""
 from habitant import *  # noqa: F401,F403
+from mathutils.bvhtree import BVHTree
+
 import coiffes as Q
 import colportage as CP
 import drapes as D
@@ -406,12 +408,13 @@ def kettle(h, mat='metal_casque', y=46.0, tilt=0.0, roll=0.0, size=1.0, center=(
     return cr
 
 
-def bascinet(h, mat='metal_casque', line=(40.0, 30.0, -58.0), cheek=(0.98, 1.16), low=-64.0, peak=(172.0, -46.0), thick=11.0, tris=1500, name='bacinet', trim='metal_garde', rivets=9):
-    """Bacinet ouvert : timbre en pointe qui descend sur les joues et la nuque. line : bord au front,
-    au bord des yeux, sur la nuque (mm) ; cheek : angles (rad) où le bord tombe vers la mâchoire ;
-    peak : hauteur et recul de la pointe (mm). Rend son volume et peau_cachee(points)."""
+def bascinet(h, mat='metal_casque', line=(40.0, 30.0, -58.0), cheek=(0.98, 1.16), low=-64.0, peak=(170.0, -40.0), half=(90.0, 105.0, 107.0), sides=40, rows=15, name='bacinet', trim='metal_garde', under='cuir_coiffe', rivets=9):
+    """Bacinet ouvert, forgé d'une pièce : le timbre, en pointe et à arête, descend sur les joues et la
+    nuque. line : bord au front, au bord des yeux, sur la nuque (mm) ; cheek : angles (rad) où le bord
+    tombe vers la mâchoire ; peak : hauteur et recul de la pointe ; half : demi-largeur, avant, arrière.
+    Rend le bord et cachee(points, side), vrai pour ce que le casque couvre ; side : marge (rad) derrière la joue, qu'on voit de biais."""
     hd = h.head
-    k = hd.scale / 1000.0
+    brow_y = 36.0
 
     def edge(a):
         b = np.abs((np.asarray(a, float) + math.pi) % math.tau - math.pi)
@@ -421,41 +424,42 @@ def bascinet(h, mat='metal_casque', line=(40.0, 30.0, -58.0), cheek=(0.98, 1.16)
         back = low + (line[2] - low) * np.clip((b - cheek[1]) / (math.pi - cheek[1]), 0, 1) ** 1.5
         return brow * (1 - t) + back * t
 
-    def mass(g):
-        lo, hi = [q[0] for q in g.ax], [q[-1] for q in g.ax]
-        g.ell(hd.at(0, 34, -12), np.array([82 + thick * 0.4, 92 + thick * 0.6, 100 + thick * 0.4]) * k, 0.012)
-        g.path(hd.pts([(0, 74, -14), (0, 124, -30), (0, peak[0], peak[1])]), np.array([72, 44, 6]) * k, 0.030, 20)
-        g.path(hd.pts([(0, 10, -30), (0, line[2] - 14, -42)]), np.array([80, 72]) * k, 0.020, 12)
-
-        def under(X, Y, Z):
-            q = np.stack([u.ravel() for u in np.broadcast_arrays(X, Y, Z)], 1)
-            a, y, _ = Q.around(hd, q)
-            return ((y - edge(a)) * k).reshape(np.broadcast_shapes(X.shape, Y.shape, Z.shape)).astype(F)
-        g.shape(under, lo, hi, 0.002, 'cut')
-    vol = Q.cap_volume(h, edge, thick, 3.0, extra=mass, room=0.070)
-    Q.put(h, vol, name, mat, tris)
+    def at(y, a, off=0.0):
+        """Le dehors du timbre à la hauteur y (mm), à chaque angle ; off : décalage (mm)."""
+        u, t = np.clip((y - brow_y) / (peak[0] - brow_y), 0, 1), np.clip((brow_y - y) / 100.0, 0, 1)
+        k = (1 - u ** 2.0) ** 0.86                                          # une ogive, dont le sommet recule
+        nape = t * t * (3 - 2 * t)
+        s, c = np.sin(a), np.cos(a)
+        deep = np.where(c > 0, half[1], half[2] - 19.0 * nape)
+        r = ((np.abs(s) / (half[0] - 4.0 * nape)) ** 2.2 + (np.abs(c) / deep) ** 2.2) ** (-1 / 2.2) * k
+        r = r + 2.2 * np.exp(-(s / 0.13) ** 2) * np.clip(k * 3, 0, 1) + off
+        return hd.pts(np.stack([r * s, y, peak[1] * u ** 1.6 + r * c - 5.0], 1).tolist())
+    b = np.concatenate([np.linspace(0, cheek[0] - 0.05, sides // 7), np.linspace(cheek[0], cheek[1], 6), np.linspace(cheek[1] + 0.09, math.pi, sides // 3)])
+    a = np.concatenate([-b[:0:-1], b[:-1]])                                  # plus de colonnes là où le bord tombe
+    e = edge(a)
+    way = np.linspace(0, 1, rows)
+    way = 0.45 * way + 0.55 * way ** 1.7
+    G = np.array([at(peak[0] + (e - peak[0]) * w, a, 2.4 * L.step(0.93, 1.0, w)) for w in way])
+    S = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=2).mean(1))])
+    V = np.concatenate([a, a[:1] + math.tau]) * 0.10 * hd.scale
     bag = L.Kitbag()
-    rim = []
-    for a in np.linspace(-math.pi, math.pi, 72, endpoint=False):
-        y = float(edge(a)) + 2.5
-        o = hd.at(190 * math.sin(a), y, 190 * math.cos(a) - 5)
-        p = vol.cast(o, hd.at(0, y, -5) - o)
-        if p is not None:
-            rim.append(p)
-    rim = K.smooth_line(np.array(rim), 2, True)
-    K.closed_tube(bag, trim, rim, 0.0036, 6, None)
-    for a in np.linspace(-cheek[1] - 0.10, cheek[1] + 0.10 - math.tau, rivets):
-        y = float(edge(a)) + 13
-        o = hd.at(190 * math.sin(a), y, 190 * math.cos(a) - 5)
-        p = vol.cast(o, hd.at(0, y, -5) - o)
-        if p is not None:
-            K.dome(bag, trim, p, vol.normal(p[None], 0.004)[0].astype(float), 0.0052, 0.7, 7, 1)
+    bag.grid(mat, G, S, V, closed=True)
+    inner = np.array([G[-1]] + [at(e + up, a, off) for up, off in ((0.5, -1.0), (12.0, -5.0), (34.0, -7.0))])
+    bag.grid(under, inner, np.array([0.0, 0.004, 0.016, 0.038]), V, closed=True)
+    h.add('tete', bag, name, 60, fix=False)
+    bag = L.Kitbag()
+    K.closed_tube(bag, trim, at(e + 1.0, a, 3.0), 0.0034, 6, None)
+    for q in np.linspace(cheek[1] + 0.12, math.tau - cheek[1] - 0.12, rivets):
+        p = at(edge([q]) + 13.0, np.array([q]))[0]
+        n = L.unit(p - hd.at(0, float(edge(q)) + 8.0, -5))
+        K.dome(bag, trim, p, n, 0.0050, 0.7, 7, 1)
     h.add('tete', bag, name + '_bord', 60)
 
-    def hidden(v):
-        a, y, _ = Q.around(hd, np.asarray(v, float))
-        return y > edge(a) + 8
-    return vol, hidden
+    def hidden(v, side=0.0):
+        q, y, _ = Q.around(hd, np.asarray(v, float))
+        b = np.abs((q + math.pi) % math.tau - math.pi)
+        return y > edge(np.maximum(b - side, 0)) + 8
+    return G[-1], hidden
 
 
 # --- Plates --------------------------------------------------------------------------
@@ -485,47 +489,92 @@ def shell(bag, mat, G, thick=0.0035, rim=None, r=0.0034, flat=None):
     return N
 
 
-def spaulder(bag, mat, rim='metal_garde', lames=4, center=(-0.022, -0.020, 0.0), radii=(0.098, 0.088, 0.094), turn=(-0.42, 1.95), half=1.28, k=1.0, cols=11, lap=0.12, flare=0.007, rivet=True):
+def over_shoulder(h):
+    """Ce qui habille déjà l'épaule droite, buste et haut du bras, dans son repère : loin(origine, sens)
+    rend la distance de l'étoffe la plus haute (nan : rien)."""
+    first, V, T = 0, [], []
+    for piece, at in (('torse', np.asarray(A.SHOULDER, float)), ('bras_d', np.zeros(3))):
+        for ob in h.pieces[piece]:
+            v, t = maille.triangles(ob)
+            v = v - at
+            t = t[np.linalg.norm(v[t].mean(1), axis=1) < 0.26]
+            if len(t) and not ob.name.endswith('_envers'):
+                V.append(v)
+                T.append(t + first)
+                first += len(v)
+    tree = BVHTree.FromPolygons(np.concatenate(V).tolist(), np.concatenate(T).tolist())
+
+    def far(o, d, reach=0.24):
+        p, _, _, s = tree.ray_cast((np.asarray(o) + np.asarray(d) * reach).tolist(), (-np.asarray(d)).tolist(), reach)
+        return np.nan if p is None else reach - s
+    return far
+
+
+def spaulder(bag, mat, rim='metal_garde', lames=4, center=(-0.022, -0.020, 0.0), radii=(0.098, 0.088, 0.094), turn=(-0.42, 1.95), half=1.28, k=1.0, cols=11, lap=0.12, flare=0.007, rivet=True, fit=None, room=0.004):
     """Épaulière à lames, dans le repère de l'épaule droite : des bandes qui se recouvrent, du cou vers
     le bras. radii : demi-axes (dehors, haut, avant) ; turn : angles (0 : le dessus) ; half : ouverture
-    vers l'avant et l'arrière (rad)."""
+    vers l'avant et l'arrière (rad) ; fit (over_shoulder) : elle épouse ce qui est porté dessous, à room
+    près, sans en suivre les plis."""
     C, R = np.asarray(center, float), np.asarray(radii, float) * k
     cuts = np.linspace(turn[0], turn[1], lames + 1)
     phi = np.linspace(-half, half, cols)
 
+    def ray(q, p):
+        """D'où part la plaque à l'angle q, dans quel sens, et à quelle distance si rien ne la porte."""
+        d = R * np.array([math.sin(min(q, 1.5)) * math.cos(p), math.cos(min(q, 1.5)) * math.cos(p), math.sin(p)])
+        low = np.array([-0.10, -1.0, 0]) * max(q - 1.5, 0) * R[1]            # plus bas, les lames suivent le bras
+        return C + low, L.unit(d), float(np.linalg.norm(d))
+    if fit:
+        qs, ps = np.meshgrid(np.linspace(turn[0] - 0.05, turn[1] + 0.05, 17), np.linspace(-half, half, 13), indexing='ij')
+        raw = np.array([fit(*ray(q, p)[:2]) for q, p in zip(qs.ravel(), ps.ravel())])
+        ok = np.isfinite(raw)
+        terms = lambda q, p: np.stack([np.ones_like(q), q, q * q, q ** 3, np.abs(p) ** 2, p, p * p * p, q * p * p, q * p, p ** 4], -1)
+        A_, w = terms(qs.ravel()[ok], ps.ravel()[ok]), np.ones(ok.sum())
+        for _ in range(12):                                                  # une surface lisse, par-dessus presque tous les plis
+            c = np.linalg.lstsq(A_ * w[:, None], raw[ok] * w, rcond=None)[0]
+            w = np.where(raw[ok] > A_ @ c, 6.0, 1.0)
+        size = lambda q, p: float(terms(np.float64(q), np.float64(p)) @ c) + room
+    else:
+        size = lambda q, p: ray(q, p)[2]
+
     def at(q, p, off):
-        d = np.array([math.sin(min(q, 1.5)) * math.cos(p), math.cos(min(q, 1.5)) * math.cos(p), math.sin(p)])
-        e = C + (R + off) * d
-        if q > 1.5:                                                          # plus bas, les lames suivent le bras
-            e = e + np.array([-0.10, -1.0, 0]) * (q - 1.5) * R[1]
-        return e
+        o, d, _ = ray(q, p)
+        return o + d * (size(q, p) + off)
     for j in range(lames):
         a, b = cuts[j] - (0 if j == 0 else lap), cuts[j + 1]
         off = 0.0015 * (lames - j)
         rows = [(a, off), ((a + b) / 2, off + 0.0025), (b - 0.06, off + 0.0035), (b, off + flare)]
         w = 1.0 - 0.10 * abs(j - 1.0)
         G = np.array([[at(q, p * w, o) for p in phi] for q, o in rows])
-        shell(bag, mat, G, 0.0032, rim if j in (0, lames - 1) else None, 0.0030, C + np.array([0, -0.03, 0]))
+        shell(bag, mat, G, 0.0032, rim if j == lames - 1 else None, 0.0030, C + np.array([0, -0.03, 0]))
         if rivet and j:
             for p in (-half * 0.84 * w, half * 0.84 * w):
                 e = at(cuts[j] - 0.02, p, off + 0.0035)
                 K.dome(bag, rim, e, L.unit(e - C), 0.0044, 0.7, 6, 1)
 
 
-def poleyn(bag, mat, rim='metal_garde', strap='cuir_sangle', k=1.0, y=0.0, z=-0.052, r=(0.066, 0.074, 0.044), wing=0.030, field=None):
-    """Genouillère, dans le repère du genou droit : coquille à arête, aile dehors, courroie derrière."""
-    C = np.array([0.0, y, z + 0.030])
-    u, v = np.linspace(-1.05, 1.05, 9), np.linspace(-1.20, 1.20, 9)
-    G = np.array([[C + np.array([math.sin(b) * math.cos(a) * r[0], math.sin(a) * r[1], -math.cos(b) * math.cos(a) * (r[2] + 0.030) - 0.006 * math.exp(-(b / 0.16) ** 2) * math.cos(a)]) * k for b in v] for a in u[::-1]])
-    shell(bag, mat, G, 0.0032, rim, 0.0030, C)
+def poleyn(bag, mat, surface, rim='metal_garde', strap='cuir_sangle', y=0.0, tall=0.070, half=1.15, bulge=0.017, wing=0.026):
+    """Genouillère, dans le repère du genou droit, posée sur surface(y, angle, écart) : une coquille
+    bombée à arête, une aile dehors (wing), deux courroies derrière. tall, half : demi-hauteur (m) et
+    demi-ouverture (rad) ; bulge : bombé (m)."""
+    u, v = np.linspace(-1.0, 1.0, 9), np.linspace(-1.0, 1.0, 9)
+    dome = lambda a, b: bulge * (1 - a * a) ** 0.6 * (1 - b * b) ** 0.5 + 0.005 * math.exp(-(b / 0.14) ** 2) * (1 - a * a)
+    base = np.array([[surface(y + a * tall, b * half, 0.0) for b in v] for a in u[::-1]])
+    for _ in range(3):                                                       # la plaque ne suit pas les plis
+        base[1:-1] = base[1:-1] * 0.4 + (base[:-2] + base[2:]) * 0.3
+    way = np.array([[math.sin(b * half), 0, -math.cos(b * half)] for b in v])
+    G = base + way[None] * np.array([[0.0055 + dome(a, b) for b in v] for a in u[::-1]])[..., None]
+    back = G.mean((0, 1)) + np.array([0, 0, 0.06])
+    shell(bag, mat, G, 0.0032, rim, 0.0030, back)
     if wing:                                                                 # aile en éventail, côté dehors
-        o = C + np.array([r[0] * 0.80, 0, -0.012]) * k
-        W = np.array([[o + np.array([0.004 + wing * q * (0.75 + 0.25 * math.cos(3 * b)), math.sin(b) * (0.026 + wing * 0.9 * q), 0.010 + 0.030 * q - math.cos(b) * 0.006]) for b in np.linspace(-1.15, 1.15, 7)] for q in (0.0, 0.5, 1.0)])
-        shell(bag, mat, W, 0.0028, rim, 0.0024, o - np.array([0, 0, -0.10]))
+        o = np.asarray(surface(y, half * 0.96, 0.006), float)
+        fan = np.array([[o + np.array([0.002 + wing * q * (0.75 + 0.25 * math.cos(3 * b)), math.sin(b) * (0.024 + wing * 0.9 * q), 0.004 + 0.026 * q - math.cos(b) * 0.006]) for b in np.linspace(-1.15, 1.15, 7)] for q in (0.0, 0.5, 1.0)])
+        shell(bag, mat, fan, 0.0028, rim, 0.0024, o - np.array([0, 0, -0.10]))
     if strap:
-        for dy in (-0.040, 0.044):
-            pts = [C + np.array([math.sin(a) * r[0] * 0.98, dy, -math.cos(a) * r[0] * 1.02 - 0.004]) * k for a in np.linspace(1.15, math.tau - 1.15, 11)]
-            L.tube(bag, strap, pts, 0.0032, 6, flat=2.8, up=np.array([L.unit((p - C) * np.array([1, 0, 1])) for p in pts]))
+        for dy in (-0.62 * tall, 0.62 * tall):
+            pts = np.array([surface(y + dy, b, 0.0035) for b in np.linspace(half * 0.92, math.tau - half * 0.92, 11)])
+            c = pts.mean(0)
+            L.tube(bag, strap, pts, 0.0032, 6, flat=2.8, up=np.array([L.unit((p - c) * np.array([1, 0, 1]) + 1e-6) for p in pts]))
 
 
 def on_cloth(cloth, shift=0.0, reach=2):
@@ -619,7 +668,7 @@ def bracer(bag, mat, surface, y0=-0.060, y1=-0.205, lift=0.006, rows=5, sides=16
     return G
 
 
-def mail_coif(h, mat='metal_maille', opening=(60.0, 80.0, -16.0), thick=6.5, low=-150.0, tris=1500, name='camail'):
+def mail_coif(h, mat='metal_camail', opening=(60.0, 80.0, -16.0), thick=6.5, low=-150.0, tris=1500, name='camail'):
     """Camail de mailles, au plus près de la tête, sous un casque."""
     return Q.hood(h, mat, opening=opening, thick=thick, back=4.0, low=low, tris=tris, folds=0.0, name=name)
 
@@ -667,8 +716,9 @@ def scales(low, high, wide=0.030, row=0.023, seed=0, dark=(24, 24, 24), rings=0.
     return paint
 
 
-def lamellar(low, high, lace=(40, 58, 84), wide=0.0205, row=0.0560, seed=0, dark=(22, 22, 24), rust=(104, 68, 46), amount=0.25):
-    """Armure lamellaire : petites plaques debout, lacées en rangs. S descend, V fait le tour."""
+def lamellar(low, high, lace=(40, 58, 84), wide=0.0205, row=0.0560, seed=0, dark=(22, 22, 24), rust=(104, 68, 46), amount=0.25, tone=0.45, laces=(0.0, 0.30, 0.60)):
+    """Armure lamellaire : petites plaques debout, lacées en rangs. S descend, V fait le tour. tone : écart
+    de teinte d'une plaque à l'autre ; laces : hauteurs des lacets dans un rang (0 : la jointure)."""
     low, high = np.asarray(low, F), np.asarray(high, F)
 
     def paint(t):
@@ -679,15 +729,15 @@ def lamellar(low, high, lace=(40, 58, 84), wide=0.0205, row=0.0560, seed=0, dark
         x = u - j                                                            # chaque lame recouvre le bord de sa voisine
         k = L.gnoise(np.stack([i * 1.7, j * 2.3, 0 * i + seed], 1).astype(F), seed + 1)
         n1, n2 = Mt.noise(t, 24, 3, seed + 2), Mt.noise(t, 160, 2, seed + 3)
-        f = np.clip(0.40 + 0.45 * k + 0.55 * np.sin(np.clip(x, 0, 1) * math.pi) - 0.10 + 0.16 * n1 + 0.10 * n2, 0, 1)
+        f = np.clip(0.40 + tone * k + 0.55 * np.sin(np.clip(x, 0, 1) * math.pi) - 0.10 + 0.16 * n1 + 0.10 * n2, 0, 1)
         c = L.mix(low, high, f)
-        c = L.mix(c, np.asarray(rust, F), L.step(0.50 - amount * 0.5, 0.80 - amount * 0.5, 0.5 + n1) * 0.55)
+        c = L.mix(c, np.asarray(rust, F), L.step(0.76 - amount * 0.5, 1.02 - amount * 0.5, 0.5 + n1) * 0.55)
         gap = L.step(0.09, 0.02, x) + L.step(0.955, 0.985, x)
         top = L.step(0.10, 0.04, y - 0.10 * (2 * x - 1) ** 4) + L.step(0.90, 0.95, y)
         c = L.mix(c, np.asarray(dark, F), np.clip(gap * 0.85 + top * 0.9, 0, 1))
         c = L.mix(c, np.minimum(high * 1.35 + 14, 255), np.exp(-((x - 0.13) / 0.035) ** 2) * (1 - np.clip(top, 0, 1)) * 0.55)
         h = 0.0016 * x + 0.0006 * np.sin(np.clip(x, 0, 1) * math.pi) - 0.0014 * np.clip(top, 0, 1)
-        for y0, dash in ((0.0, 1), (0.30, 1), (0.60, 1)):                    # les lacets : un trait sur chaque lame
+        for y0 in laces:                    # les lacets : un trait sur chaque lame
             q = np.minimum(np.abs(y - y0), np.abs(y - y0 - 1))
             on = L.step(0.052, 0.034, q) * (L.step(0.16, 0.24, x) * L.step(0.84, 0.76, x) if y0 else 1.0)
             tw = 0.80 + 0.30 * np.abs(np.sin((t.V + t.S * 0.6) * 1500))
@@ -791,12 +841,13 @@ def forge(h, steel=ACIER, rust=0.40, clean=0.0, leather=((54, 36, 25), (108, 76,
         if clean:
             return lambda t: Mt.metal(t, low, np.asarray(high) * (1 + 0.10 * clean), seed + k, polish=0.35 + 0.45 * clean, tarnish=ROUILLE, amount=amount * 0.8, hammered=0.5)
         return lambda t: M.iron(t, low, high, rust=ROUILLE, amount=amount, seed=seed + k)
+    maille_ = lambda t: Mt.mail(t, (98, 95, 91), rust=0.06 + rust * 0.25, seed=seed + 11, bright=1.35)
     cuir = lambda k, width=0.0, f=1.0: (lambda t: Mt.leather(t, tuple(np.asarray(leather[0]) * f), tuple(np.asarray(leather[1]) * f), width, seed=seed + k))
     bois = lambda k, axis=2, f=1.0, rings=130: (lambda t: M.timber(t, tuple(np.asarray(wood[0]) * f), tuple(np.asarray(wood[1]) * f), seed + k, axis=axis, rings=rings, crack=0.5))
     table = {
         'metal_casque': fer(1), 'metal_lance': fer(2, rust * 0.5), 'metal_lame': lambda t: Mt.metal(t, (96, 92, 88), (196, 190, 180), seed + 3, polish=0.75, tarnish=ROUILLE, amount=0.15),
         'metal_couteau': fer(4, rust * 0.4), 'metal_umbo': fer(5, rust * 0.7), 'metal_arc': fer(6, rust * 0.4), 'metal_trait': fer(7), 'metal_plate': fer(8, rust * 0.5), 'metal_boucle': fer(9, 0.25),
-        'metal_garde': lambda t: Mt.metal(t, *LAITON, seed + 10), 'metal_maille': lambda t: Mt.mail(t, (124, 120, 114), rust=0.10 + rust * 0.25, seed=seed + 11),
+        'metal_garde': lambda t: Mt.metal(t, *LAITON, seed + 10), 'metal_maille': maille_, 'metal_camail': Q.painted(Q.cloth_coords(h.head), maille_),
         'bois_hampe': bois(12), 'bois_manche': bois(13, 2, 0.72), 'bois_dos': bois(14, 1, 0.86, 80), 'bois_poignee': bois(15, 0, 0.7), 'bois_arbrier': bois(16, 2, 0.80), 'bois_trait': bois(17, 1, 1.12, 200),
         'cuir_poignee': cuir(18), 'cuir_fourreau': cuir(19), 'cuir_orle': cuir(20), 'cuir_dos': cuir(21, 0.0, 1.35), 'cuir_enarmes': cuir(22), 'cuir_etrier': cuir(23), 'cuir_carquois': cuir(24),
         'cuir_coiffe': cuir(25, 0.0, 1.1), 'cuir_jugulaire': cuir(26, 0.0, 0.9), 'cuir_sangle': cuir(27), 'cuir_ceinture': cuir(28, 0.044),

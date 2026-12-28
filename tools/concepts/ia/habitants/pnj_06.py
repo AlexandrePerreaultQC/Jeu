@@ -229,13 +229,13 @@ def armatrice(draft, out):
     surcot = D.vest(h, env, top=1.500, low=0.245, gap=ouvert, fabric='drap', m=128, step=0.0115, seed=143, lift=0.013, flare=0.185, belt=None)
     angle = lambda v: np.arctan2(np.abs(v[:, 0]), -v[:, 2])
     for piece in ('torse', 'bas'):                                          # sous le surcot, la robe ne se voit pas
-        D.bare(h, piece, 'robe', lambda v: np.maximum.reduce([ouvert(v[:, 1]) + 0.20 - angle(v), (0.285 - v[:, 1]) * 6, (v[:, 1] - 1.40) * 6]))
+        D.bare(h, piece, 'robe', lambda v: np.maximum.reduce([ouvert(v[:, 1]) + 0.20 - angle(v), (0.285 - v[:, 1]) * 6, (v[:, 1] - 1.40) * 6]), surcot)
     D.sheet(h, surcot, 'drap_surcot', 'torse', 2300, 'surcot', hem=0, thick=0.006, edges='', lining='soie_doublure')
     D.bare(h, 'torse', 'surcot_envers', lambda v: np.maximum(ouvert(v[:, 1]) + 0.42 - angle(v), (0.62 - v[:, 1]) * 4))
     line, nrm, dehors = D.edges(surcot, 'gauche,high,droite', out=True)
     D.fur(h, 'torse', 'bord_surcot', line, 0.0165, HERMINE, way=dehors + [0, -0.7, 0], front=nrm, back=1, teeth=0.0135, length=1.7, out=0.26, seed=4)
     env2 = h.envelope([chemise, robe, surcot])
-    for j, (ring_, a) in enumerate(h.armholes(env2, 'surcot')):
+    for j, (ring_, a) in enumerate(h.armholes(surcot, 'surcot')):
         D.fur(h, 'torse', 'emmanchure_%d' % j, ring_, 0.0125, HERMINE, closed=True, way=a - [0, 0.35, 0], rows=(-0.2, 0.8, 1.7), back=0, teeth=0.0115, length=1.7, out=0.26, seed=6 + j)
 
     h.belt(env, 1.005, 0.026, 'cuir_ceinture', buckle={'mat': 'metal_argent', 'x': 0.0})
@@ -348,9 +348,9 @@ def elegant(draft, out):
     h.sleeve(bouffant, 'soie_creves', (1050, 0), name='bouffant', cuff=0.014, cuff_mat='soie_galon', inside=0.02)
     dentelle = h.arm_cloth((0.050, 0.049, 0.048, 0.050, 0.058), 'lin', to=-0.486, ease=0.22, stretch=1.05, seed=21)
     h.sleeve(dentelle, 'lin_dentelle', (0, 320), name='dentelle', cuff=0.0, head_rows=dentelle.row(-0.42), lined=0.05)
-    chausse = h.leg_cloth((0.084, 0.080, 0.066, 0.061, 0.042), 'laine', to=-0.735, ease=0.04, stretch=1.03)
+    chausse = h.leg_cloth((0.084, 0.080, 0.066, 0.061, 0.042), 'laine', to=-0.742, ease=0.04, stretch=1.03)
     for side, mat in (('g', 'laine_chausse_g'), ('d', 'laine_chausse_d')):
-        h.trousers(chausse, mat, (430, 480), name='chausse_' + side, cuff=0.0)
+        h.trousers(chausse, mat, (430, 480), name='chausse_' + side, cuff=0.0, ankle=True)
         C.shoe(h, 'cuir_poulaine', 'soulier', 0.086, (900, 0), width=0.90, point=0.052)
         bag = L.Kitbag()                                                    # jarretière nouée sous le genou
         r = np.linalg.norm(chausse.P[chausse.row(KN - 0.050)][:, [0, 2]] - chausse.P[chausse.row(KN - 0.050)][:, [0, 2]].mean(0), axis=1).max()
@@ -428,6 +428,7 @@ def elegant(draft, out):
         m = L.step(0.0125, 0.0110, cape.hem_at(t, 0.0) - t.S)               # le galon du bas
         return L.mix(c, np.asarray(or_, F) * (0.88 + 0.12 * np.sin(t.V * 2600))[:, None].astype(F), m), hh + 0.0008 * m
     h.recipes['velours_cape'] = cape_
+    h.lift['velours_cape'] = 0.80                                            # les manches bouffantes la touchent au repos, puis s'en écartent
     h.recipes['soie_doublure'] = lambda t: Mt.cloth(t, (150, 142, 122), (126, 120, 102), 'toile', 0.0016, seed=160)
     h.dense['soie_doublure'] = 0.4
     velours = lambda t: Mt.cloth(t, prune, (52, 34, 44), 'serge', 0.0022, wear=0.1, nap=0.9, seed=161)

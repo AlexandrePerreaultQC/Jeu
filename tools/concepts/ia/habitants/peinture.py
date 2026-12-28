@@ -242,6 +242,9 @@ def _calm(occ, rep, P, N, skin, reach=0.0055):
     return out
 
 
+COVERED = 0.08                                                 # occlusion d'un point couvert de tout près
+
+
 def _read_ao(occ, index, P, N, iy, ix, step, alone, skin=None):
     """L'occlusion, cuite à demi-taille, relue sans passer d'un îlot à l'autre : un point ne prend
     que des mesures voisines aussi dans l'espace ; un îlot trop petit, ou une face dépliée à part
@@ -253,6 +256,8 @@ def _read_ao(occ, index, P, N, iy, ix, step, alone, skin=None):
     whole = (four >= 0).all(-1) & (np.linalg.norm(q - q.mean(2, keepdims=True), axis=-1).max(-1) < step * 6)
     rep = np.where(whole & ~alone[np.maximum(rep, 0)], rep, -1)
     if skin is not None:
+        # tout noir : caché sous un ourlet ou une courroie, il n'apprend rien aux points voisins, qu'on voit
+        rep = np.where((occ < COVERED) & ~skin[np.maximum(rep, 0)], -1, rep)
         occ = _calm(occ, rep, P, N, skin, max(0.0055, step * 5.0))
     fy, fx = np.clip((iy + 0.5) / 2 - 0.5, 0, small - 1.001), np.clip((ix + 0.5) / 2 - 0.5, 0, small - 1.001)
     y0, x0 = fy.astype(int), fx.astype(int)
@@ -333,9 +338,12 @@ def _seamless(v, index, P, N, iy, ix, step, band=3, reach=3.0):
 
 
 def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66, ao_distance=0.13, density=None, regions=None,
-           relief=0.85, shadows=None, rest=None, limit=62, angle=55, quick=False, probe=None):
+           relief=0.85, shadows=None, rest=None, limit=62, angle=55, quick=False, probe=None, tones=None, lift=None):
     """pieces : {pièce: [objets]} ; path : sans extension (écrit .png et .glb) ; rest : {pièce:
-    (groupe, décalage)} place de repos, pour les ombres ; le reste comme opus_peinture.finish."""
+    (groupe, décalage)} place de repos, pour les ombres ; tones(couleurs, points, à qui, noms) :
+    dernière retouche des teintes ; lift : {matière: lumière qu'elle reçoit au moins, un nombre ou une
+    fonction des points}, pour ce qu'un mouvement découvre (la nuque et le col, quand la tête tourne) ;
+    le reste comme opus_peinture.finish."""
     swatches, shadows, rest = swatches or {}, shadows or {}, rest or {}
     gc.collect()
     tick('formes')
@@ -443,6 +451,9 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     # chaque pièce a son propre repère : on les écarte, sinon le poignet prend l'ombre du haut du bras
     apart = P + np.array([spots.get(ob.name, (0, 0, 0)) for ob in solo], F)[owner]
     O = _seamless(_read_ao(occ, index, apart, N, iy, ix, med, alone, skin), index, apart, N, iy, ix, med)
+    for name, least in (lift or {}).items():
+        on = mat == names.index(name)
+        O[on] = np.maximum(O[on], least(P[on]) if callable(least) else least)
     tick('points')
     color, H, bend = np.zeros((n, 3), F), np.zeros(n, F), np.empty((n, 3), F)
     for k, name in enumerate(names):
@@ -477,6 +488,8 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     if probe is not None:                                         # pour chercher d'où vient une tache
         probe.update(P=P, N=N, Nb=Nb, owner=owner, noms=np.array([ob.name for ob in solo]), iy=iy, ix=ix, index=index, O=O, lit=lit, pit=pit, hollow=hollow, broad=broad, dark=dark, base=color.mean(1), H=H, Hv=Hv)
     color = np.where(glow[:, None], color, color * dark[:, None] ** bend)
+    if tones:
+        tones(color, P, owner, [ob.name for ob in solo])
     img = np.zeros((size, size, 3), F)
     img[iy, ix] = color
     img = T._fill(img, tid >= 0).astype(F)

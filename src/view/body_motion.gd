@@ -8,6 +8,8 @@ extends RefCounted
 const Body := preload("res://src/view/body_parts.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Gaits := preload("res://src/view/gaits.gd")
+const Spring := preload("res://src/view/spring.gd")
 
 const RUN := 7.5 ## vitesse de la pleine course (m/s) : l'allure vaut 1
 
@@ -102,6 +104,26 @@ const RIDE := {
 }
 ## Sans monture connue (seat vide) : allure devinée à la vitesse [m/s, allure], tours par mètre.
 const RIDE_GUESS := {"paces": [[7.0, "gallop"], [3.0, "trot"], [0.0, "walk"]], "turns": 0.38}
+## Tourner sur place : le corps tourne au-dessus de pieds qui restent où ils sont. Quand l'un est de
+## travers de plus de « slack » (rad), il fait un petit pas : seconds, lift (hauteur, m), toe (pointe
+## baissée, rad), lead (il se pose d'avance du chemin que le corps fera en tant de secondes) ; hurry :
+## le pas presse d'autant par rad/s, pour que le pied ne soit jamais semé ; most : jamais plus de
+## travers (rad) ; weight : le poids passe sur l'autre jambe (m) ; hips : le bassin garde cette part
+## du retard des pieds ; below : seulement sous cette allure (m/s).
+const PIVOT := {"slack": 0.50, "seconds": 0.26, "lift": 0.075, "toe": -0.30, "lead": 0.12, "hurry": 0.45, "most": 1.1,
+		"weight": 0.035, "hips": 0.5, "below": 0.6}
+## Sur une pente (m par m, footing.gd) : les pieds la suivent jusqu'à « most », le bassin descend de
+## cette part (give) vers le plus bas des deux, et le buste se penche vers le haut de la côte (lean).
+const SLOPE := {"most": 0.65, "give": 0.85, "lean": 0.35, "smooth": 12.0}
+## Une allure à soi (gaits.gd). hips : le bassin prend cette part du dos voûté, et recule (back, m par rad)
+## pour garder l'équilibre ; plumb : les bras pendent d'autant ; calm : ce qu'il en perd en courant ou en
+## garde. Boiter : sur la jambe raide, le corps descend (dip, m) et se penche (lurch, rad), et ce pied se
+## pose moins loin devant (short, m).
+const BEAR := {"hips": 0.3, "back": 0.2, "plumb": 0.85, "calm": 0.45, "dip": 0.05, "lurch": 0.12, "short": 0.09}
+## Jupes, manteaux et capes : ils traînent avec la vitesse (drag, m par m et par m/s), un départ ou un arrêt
+## les lance (kick, par m/s gagné ou perdu), puis leur ressort (spring.gd : quick, loose) les ramène ; most :
+## au plus.
+const CLOTH := {"drag": 0.028, "kick": 0.85, "quick": 7.5, "loose": 0.62, "most": 0.5}
 const PICKUP := 26.0       ## m/s² : l'allure affichée rejoint la vitesse sans à-coup
 const TURN_SPEED := 20.0   ## rad/s : demi-tour rapide mais continu
 const CROUCH_BLEND := 0.15 ## secondes pour s'accroupir ou se relever
@@ -123,6 +145,8 @@ var saddle_twist := 0.0
 ## Vide : l'allure est devinée à la vitesse.
 var seat := {}
 var glances := true         ## faux quand quelqu'un d'autre tourne sa tête
+var manner: Dictionary = Gaits.PLAIN ## l'allure propre à cette personne
+var arm := 1.0              ## longueur de ses bras, d'après ceux d'un humain
 var swing := 0.0            ## balancement des bras, -1 à 1 : jambe gauche devant à 1
 var run := 0.0              ## allure de 0 à 1
 
@@ -133,12 +157,17 @@ var _back := 1.0            ## 1 en avançant, -1 à reculons
 var _velocity := Vector3.ZERO
 var _push := Vector3.ZERO
 var _bank := 0.0
+var _cloth := Vector2.ZERO  ## de combien l'étoffe traîne derrière (m par m), et à quelle vitesse
 var _fall := 0.0
 var _impact := 0.0          ## violence de la dernière réception, 0 à 1
 var _rise := 0.0            ## vitesse verticale montrée (m/s)
 var _leap_keys: Array = LEAP.still
 var _mirrored := false      ## ce saut-là part de l'autre jambe
 var _depth := 0.0           ## eau au-dessus des pieds (m)
+var _slope := Vector3.ZERO  ## relief sous lui (footing.gd, under)
+var _pivot: Array[float] = [0.0, 0.0]        ## de combien chaque pied posé est de travers (rad, + à gauche)
+var _pivot_from: Array[float] = [0.0, 0.0]
+var _pivot_step: Array[float] = [-1.0, -1.0] ## part du petit pas qui le remet droit ; -1 : posé
 var _mount_speed := 0.0
 var _ride_turns := 0.0      ## tours de pattes devinés, sans monture connue
 var _ride_now := {}         ## réglages de RIDE, fondus d'une allure à l'autre
@@ -152,7 +181,7 @@ func start(seed_value: float) -> void:
 
 ## now : { velocity (m/s, repère du modèle), turn (rad/s, + à gauche) } et, si besoin,
 ## crouched, airborne, leaping, swimming, mounted (bool), saddle_twist (rad), fall (m/s vers le
-## bas), depth (m d'eau au-dessus des pieds).
+## bas), depth (m d'eau au-dessus des pieds), slope (Footing.under).
 func advance(delta: float, now: Dictionary) -> void:
 	if delta <= 0.0:
 		return
@@ -173,6 +202,8 @@ func advance(delta: float, now: Dictionary) -> void:
 	if not mounted:
 		var push := (velocity - _velocity) / delta
 		_push = _push.lerp(push.limit_length(30.0), smooth)
+	_cloth.y += clampf(_velocity.z - velocity.z, -8.0, 8.0) * float(CLOTH.kick)
+	_cloth = Spring.pull(_cloth, -velocity.z * float(CLOTH.drag), CLOTH.quick, CLOTH.loose, delta)
 	_velocity = velocity
 	_bank = lerpf(_bank, clampf(float(now.get("turn", 0.0)) * float(LEAN.turn) * run,
 			-float(LEAN.turn_max), float(LEAN.turn_max)), smooth)
@@ -183,7 +214,7 @@ func advance(delta: float, now: Dictionary) -> void:
 		_back = -1.0 if backward else 1.0
 		var toward := wrapf(_way + PI, -PI, PI) if backward else _way
 		_hip_turn = lerp_angle(_hip_turn, clampf(toward, -HIP_TURN, HIP_TURN), smooth)
-		phase = fposmod(phase + delta * cadence(gait), 1.0)
+		phase = fposmod(phase + delta * cadence(gait) * float(manner.quick), 1.0)
 	else:
 		_hip_turn = lerp_angle(_hip_turn, 0.0, smooth)
 	crouch = 0.0 if mounted else move_toward(crouch, 1.0 if now.get("crouched", false) else 0.0, delta / CROUCH_BLEND)
@@ -207,7 +238,87 @@ func advance(delta: float, now: Dictionary) -> void:
 	leap = move_toward(leap, 1.0 if leaping else 0.0, delta / float(LEAP.blend))
 	_depth = move_toward(_depth, 0.0 if mounted or airborne else float(now.get("depth", 0.0)), delta * float(WADE.smooth))
 	wade = smoothstep(float(WADE.from), float(WADE.deep), _depth) * (1.0 - swim)
+	_slope = _slope.lerp((now.get("slope", Vector3.ZERO) as Vector3) * (1.0 - swim), 1.0 - exp(-delta * float(SLOPE.smooth)))
+	_turn_feet(delta, float(now.get("turn", 0.0)), gait < float(PIVOT.below) and not (airborne or mounted or swim > 0.0))
 	swing = cos((phase - 0.02) * TAU) * minf(gait / 2.0, 1.0)
+
+
+## Les pieds quand le corps tourne : posés, ils restent tournés comme avant ; trop de travers, l'un
+## puis l'autre fait un petit pas, d'abord celui du côté où l'on tourne.
+func _turn_feet(delta: float, turn: float, planted: bool) -> void:
+	if not planted:
+		for i in 2:
+			_pivot[i] = lerpf(_pivot[i], 0.0, 1.0 - exp(-delta * 14.0))
+			_pivot_step[i] = -1.0
+		return
+	var most := float(PIVOT.most)
+	for i in 2:
+		_pivot[i] = clampf(_pivot[i] - turn * delta, -most, most)
+		_pivot_from[i] = clampf(_pivot_from[i] - turn * delta, -most, most)
+	if _pivot_step[0] < 0.0 and _pivot_step[1] < 0.0:
+		var first := 0 if turn > 0.0 else 1
+		if absf(_pivot[1 - first]) > absf(_pivot[first]) + 0.05:
+			first = 1 - first
+		if absf(_pivot[first]) > float(PIVOT.slack):
+			_pivot_step[first] = 0.0
+			_pivot_from[first] = _pivot[first]
+	for i in 2:
+		if _pivot_step[i] < 0.0:
+			continue
+		_pivot_step[i] += delta / float(PIVOT.seconds) * (1.0 + absf(turn) * float(PIVOT.hurry))
+		var ahead := clampf(turn * float(PIVOT.lead), -0.4, 0.4)
+		_pivot[i] = lerpf(_pivot_from[i], ahead, smoothstep(0.0, 1.0, _pivot_step[i]))
+		if _pivot_step[i] >= 1.0:
+			_pivot_step[i] = -1.0
+
+
+## Derniers réglages d'une pose, une fois l'arme et les coups posés (combat_anim.gd) : sur place, les
+## pieds ne tournent pas avec le corps ; partout, ils suivent la pente.
+func stand(p: BodyPose) -> void:
+	if p.ride:
+		return
+	var still := (1.0 - minf(gait / 1.2, 1.0)) * (1.0 - air)
+	for i in 2:
+		var by := pivot(i)
+		p.feet[i] = p.feet[i].rotated(Vector3.UP, by)
+		p.foot_turn[i].y += by
+		p.hips.y += by * 0.5 * float(PIVOT.hips)
+		if _pivot_step[i] >= 0.0:
+			var up := sin(PI * minf(_pivot_step[i], 1.0)) * still
+			p.feet[i].y += float(PIVOT.lift) * up
+			p.foot_turn[i].x += float(PIVOT.toe) * up
+			p.hips_at.x += float(PIVOT.weight) * up * (1.0 if i == 0 else -1.0)
+	if _slope.length_squared() < 0.0004 or air >= 1.0:
+		return
+	var climb := _climb()
+	var tilt := Basis(Quaternion(Vector3.UP, Vector3(-climb.x, 1.0, -climb.y).normalized()))
+	var low := 0.0
+	for i in 2:
+		var rise := rise_at(p.feet[i])
+		p.feet[i].y += rise
+		p.foot_turn[i] = (tilt * Basis.from_euler(p.foot_turn[i], EULER_ORDER_XYZ)).get_euler(EULER_ORDER_XYZ)
+		low = minf(low, rise)
+	low *= float(SLOPE.give)
+	p.hips_at.y += low
+	for i in 2: # bras et arme descendent avec le buste
+		p.hands[i].y += low
+
+
+## La pente qu'il suit : montée vers la droite et vers l'arrière (m par m), bosse sous lui (m).
+func _climb() -> Vector3:
+	var most := float(SLOPE.most)
+	return Vector3(clampf(_slope.x, -most, most), clampf(_slope.y, -most, most), _slope.z) * (1.0 - air)
+
+
+## Hauteur du relief à cet endroit, vu du corps (m) : sous un pied, sous le bout d'un bâton.
+func rise_at(at: Vector3) -> float:
+	var climb := _climb()
+	return climb.x * at.x + climb.y * at.z + climb.z
+
+
+## De combien un pied posé reste en arrière du corps qui tourne sur place (rad).
+func pivot(i: int) -> float:
+	return _pivot[i] * (1.0 - minf(gait / 1.2, 1.0)) * (1.0 - air)
 
 
 static func cadence(speed: float) -> float:
@@ -215,9 +326,10 @@ static func cadence(speed: float) -> float:
 
 
 ## Où est un pied dans son pas (0 à 1) à cette vitesse : { along (m, + devant), lift (m),
-## pitch (rad), planted }. Pied au sol, il recule exactement à la vitesse du corps.
-static func step_at(at: float, speed: float, reach: float, lift: float) -> Dictionary:
-	var length := speed / cadence(speed) # chemin du corps pendant un tour
+## pitch (rad), planted }. Pied au sol, il recule exactement à la vitesse du corps. quick : part de la
+## cadence commune (gaits.gd).
+static func step_at(at: float, speed: float, reach: float, lift: float, quick := 1.0) -> Dictionary:
+	var length := speed / (cadence(speed) * quick) # chemin du corps pendant un tour
 	var duty := clampf(reach / maxf(length, 0.01), float(STEP.duty[0]), float(STEP.duty[1]))
 	var span := length * duty
 	var front := span * float(STEP.front)
@@ -247,16 +359,19 @@ func fill(p: BodyPose) -> void:
 	var sided := cos((phase - 0.02) * TAU) * moving # + : jambe gauche devant
 	var bounce := cos((phase - 0.10) * 2.0 * TAU) * moving # 1 : au plus bas, jambe d'appui pliée
 	var weight := sin((phase + 0.02) * TAU) * moving # + : appui sur la jambe gauche
-	p.hips_at = Vector3(-weight * _of(TRUNK.sway) + shift * float(IDLE.shift) * still * (1.0 - ready),
-			-_of(TRUNK.drop) * moving - _of(TRUNK.bob) * bounce - float(IDLE.drop) * still, 0)
+	var roll := float(manner.roll)
+	var twist := float(manner.twist)
+	p.hips_at = Vector3(-weight * _of(TRUNK.sway) * roll + shift * float(IDLE.shift) * still * (1.0 - ready),
+			-_of(TRUNK.drop) * moving - _of(TRUNK.bob) * float(manner.bob) * bounce - float(IDLE.drop) * still, 0)
 	var lean := _of(TRUNK.lean) * moving * _back
-	p.hips = Vector3(-_of(TRUNK.pelvis) * moving * _back, _hip_turn - sided * _of(TRUNK.yaw) * _back,
-			-weight * _of(TRUNK.roll) + shift * float(IDLE.shift_roll) * still * (1.0 - ready))
+	p.hips = Vector3(-_of(TRUNK.pelvis) * moving * _back, _hip_turn - sided * _of(TRUNK.yaw) * twist * _back,
+			-weight * _of(TRUNK.roll) * roll + shift * float(IDLE.shift_roll) * still * (1.0 - ready))
 	p.chest = Vector3(-lean + breath * float(IDLE.breath_lean) * (1.0 - run),
-			_hip_turn * 0.25 + sided * _of(TRUNK.counter) * _back,
-			weight * _of(TRUNK.roll) * 0.6 - shift * float(IDLE.shift_roll) * 0.7 * still)
+			_hip_turn * 0.25 + sided * _of(TRUNK.counter) * twist * _back,
+			weight * _of(TRUNK.roll) * roll * 0.6 - shift * float(IDLE.shift_roll) * 0.7 * still)
 	if wade > 0.0: # l'eau retient les jambes : le buste pousse, les épaules tirent
 		p.chest += Vector3(float(WADE.lean), sided * float(WADE.twist), weight * float(WADE.roll)) * wade * moving
+	p.chest.x += _slope.y * float(SLOPE.lean) * moving # vers le haut de la côte
 	# Élan au départ, freinage à l'arrêt, virages.
 	var push := (_push * float(LEAN.push)).limit_length(float(LEAN.push_max))
 	p.chest += Vector3(push.z, 0, -push.x + _bank)
@@ -270,8 +385,10 @@ func fill(p: BodyPose) -> void:
 		p.chest.y += look * 0.18
 	_fill_feet(p, moving, shift)
 	_fill_hands(p, moving, breath)
+	_bear(p, weight)
 	p.grip_k = 0.0
 	p.slide = 0.0
+	p.hang = Vector3(0, -1, clampf(_cloth.x, -float(CLOTH.most), float(CLOTH.most)))
 	p.ride = mounted
 	p.ride_twist = saddle_twist
 	if ready > 0.0:
@@ -298,9 +415,27 @@ func fill(p: BodyPose) -> void:
 		_ride(p)
 
 
+## Ce que son allure à lui ajoute au corps : dos voûté ou cambré, tête, genoux, jambe raide. weight : appui
+## sur la jambe gauche.
+func _bear(p: BodyPose, weight: float) -> void:
+	var stoop := float(manner.stoop) * (1.0 - float(BEAR.calm) * maxf(ready, run))
+	var lame := maxf(-weight * signf(manner.limp), 0.0) * float(manner.limp)
+	p.chest += Vector3(-stoop, 0, -float(BEAR.lurch) * lame)
+	p.hips.x -= stoop * float(BEAR.hips)
+	p.hips_at += Vector3(0, -float(manner.bend) * (1.0 - float(BEAR.calm) * run) - float(BEAR.dip) * absf(lame), sin(stoop) * float(BEAR.back))
+	p.head += Vector3(manner.chin, 0, manner.tilt)
+	var plumb := Basis(Vector3.RIGHT, stoop * float(BEAR.plumb))
+	for i in 2:
+		var shoulder := Body.SHOULDER * Vector3(-1 if i == 0 else 1, 1, 1)
+		p.hands[i] = shoulder + plumb * (p.hands[i] - shoulder) * arm
+
+
 func _fill_feet(p: BodyPose, moving: float, shift: float) -> void:
-	var reach := lerpf(_of(STEP.reach), float(STEP.crouch_reach), crouch)
-	var lift := lerpf(_of(STEP.lift), float(STEP.crouch_lift), crouch)
+	var quick := float(manner.quick)
+	var reach := lerpf(_of(STEP.reach), float(STEP.crouch_reach), crouch) / maxf(quick, 1.0)
+	# En courant, le talon monte déjà jusqu'à la fesse : pas plus haut.
+	var lift := lerpf(_of(STEP.lift), float(STEP.crouch_lift), crouch) * lerpf(manner.lift, minf(manner.lift, 1.0), run)
+	var wide := float(manner.wide)
 	if _depth > 0.0:
 		lift += float(WADE.lift) * smoothstep(float(WADE.from), float(WADE.out), _depth)
 		lift -= float(WADE.drag) * smoothstep(float(WADE.out), float(WADE.deep), _depth)
@@ -308,16 +443,18 @@ func _fill_feet(p: BodyPose, moving: float, shift: float) -> void:
 	var aside := Basis(Vector3.UP, _hip_turn)
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
-		var foot: Vector3 = IDLE.stance[i]
-		var turn := Vector3(0, float(IDLE.toes[i]), 0)
+		var out := -side * float(manner.toes)
+		var foot := (IDLE.stance[i] as Vector3) * Vector3(wide, 1, 1)
+		var turn := Vector3(0, float(IDLE.toes[i]) + out, 0)
 		if moving > 0.0:
-			var step := step_at(fposmod(phase + 0.5 * i, 1.0), maxf(gait, 0.4), reach, lift)
-			var place := aside * Vector3(side * float(STEP.width) * lerpf(1.0, 0.6, run), 0, 0) + go * float(step.along)
+			var step := step_at(fposmod(phase + 0.5 * i, 1.0), maxf(gait, 0.4), reach, lift, quick)
+			var along := float(step.along) - float(BEAR.short) * maxf(float(manner.limp) * side, 0.0)
+			var place := aside * Vector3(side * float(STEP.width) * wide * lerpf(1.0, 0.6, run), 0, 0) + go * along
 			var pitch: float = step.pitch
 			# Pointe baissée, le talon monte : la semelle reste au-dessus du sol.
 			place.y = float(step.lift) + heel_rise(pitch if _back > 0.0 else -pitch * 0.4)
 			foot = foot.lerp(place, moving)
-			turn = turn.lerp(Vector3(pitch if _back > 0.0 else -pitch * 0.4, _hip_turn, 0), moving)
+			turn = turn.lerp(Vector3(pitch if _back > 0.0 else -pitch * 0.4, _hip_turn + out, 0), moving)
 		p.feet[i] = foot
 		p.foot_turn[i] = turn
 	# Au repos, le talon de la jambe libre se soulève à peine.
@@ -337,7 +474,7 @@ func _fill_hands(p: BodyPose, moving: float, breath: float) -> void:
 		var side := -1.0 if i == 0 else 1.0
 		var mirror := Vector3(side, 1, 1)
 		# Le bras va avec la jambe opposée ; il freine à chaque bout du balancement.
-		var k := 0.5 + 0.5 * swing * side
+		var k := 0.5 + 0.5 * swing * side * float(manner.arms)
 		var walk: Vector3 = (HAND.walk[1] as Vector3).lerp(HAND.walk[0], k)
 		var fast: Vector3 = (HAND.run[1] as Vector3).lerp(HAND.run[0], k)
 		fast.y -= 0.05 * sin(PI * k) # la main passe en bas de l'arc
