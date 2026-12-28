@@ -13,7 +13,7 @@ const MatchSettings := preload("res://src/game/match_settings.gd")
 const Trading := preload("res://src/game/trading.gd")
 const METEOR_NEWS := "Une météorite tombe du ciel près du plus grand tueur !"
 const METEOR_HUNTED := "La météorite tombe près de VOUS : écartez-vous !"
-const METEOR_LANDED := "Un golem de magma sort du cratère !"
+const METEOR_LANDED := "Une idole d'obsidienne sort du cratère !"
 const METEOR_COLOR := Color(1.0, 0.5, 0.1)
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Icons := preload("res://src/ui/icons.gd")
@@ -43,7 +43,7 @@ const CONVOY_NEWS := {"start": "Un convoi richement chargé prend la route : voi
 const DRAGON_NEWS := {"echo_wake": ["L'écho se brise : quelque chose s'éveille sous la pierre", false],
 		"dragon_gate": ["La glace se fend : le sentier de la montagne est ouvert", true],
 		"egg": ["La coquille se fissure…", false],
-		"dragon_cry": ["Un cri déchire le ciel : le Dragon de brume s'est éveillé sur la montagne !", true]}
+		"dragon_cry": ["Un cri déchire le ciel : un dragon s'est éveillé sur la montagne !", true]}
 const ECHO_NEWS := "Un écho répond : %d sur %d"
 const ICE_HINT := "Verglas : accroupissez-vous pour ne pas glisser"
 const ICE_HINT_EVERY := 6.0
@@ -1428,7 +1428,7 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 				if int(best.amount) <= int(me.get("boots", 0)):
 					note = Language.t(" — pas meilleures que les vôtres")
 			"shield":
-				name_text = Language.t(Rules.SHIELD_NAMES[clampi(best.amount, 1, 3)])
+				name_text = Language.t(Rules.SHIELD_NAMES[clampi(best.amount, 1, Rules.SHIELD_NAMES.size() - 1)])
 				if int(best.amount) <= shield:
 					note = Language.t(" — pas meilleur que le vôtre")
 			"soul":

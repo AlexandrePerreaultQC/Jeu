@@ -1,6 +1,7 @@
 """Met les boss 22 à 25 choisis par Alexandre dans les sources du jeu, allégés et sous leurs noms.
 
 python sorcier/opus_1.py <copie du jeu> <modèles>/sorcier-1       (de même chevalier/, golem/, dragon/)
+python butin/armes.py <copie du jeu> <modèles>/butin              (le butin qu'aucun ne porte déjà)
 python integrer_boss.py <modèles> <copie du jeu> [familles…]
 godot --headless --path <copie du jeu> -s tools/blender/graver.gd -- --seulement=<familles>
 
@@ -39,6 +40,8 @@ MODELS = {
     'epee_gisant': dict(source='chevalier-1/armes', piece='epee', goal=1500, side=512),
     'epee_ronces': dict(source='chevalier-2/armes', piece='epee', goal=1700, side=512),
     'epee_neuvieme': dict(source='chevalier-3/armes', piece='epee', goal=1500, side=512),
+    # Les quatre pièces du butin (butin/armes.py) partagent une image.
+    'butin': dict(source='butin/butin', piece='butin', goal=7000, keep=[('lueur_lave', 1.0), ('lueur', 0.8), ('roche', 1.0), ('verre_noir', 0.9), ('bois_ecorce', 1.0)]),
 }
 
 

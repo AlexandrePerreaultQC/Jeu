@@ -444,14 +444,19 @@ func _test_reach_and_reward() -> void:
 		f.intent.aim = Vector3(-1, 0, 0)
 		f.intent.attack = k % 2 == 0)
 	_check(not beast.alive and sim.dragon.state == DragonQuest.DONE, "le dragon ne meurt pas")
+	var prize: Array = beast.stats.drops[0]
 	var found := sim.loot.values().filter(func(item: Dictionary) -> bool:
-		return item.kind == "weapon" and item.item == "frost_blade" and item.pos.distance_to(top) < 8.0)
-	_check(found.size() == 1, "sa mort ne laisse pas la lame de givre")
-	# Aucune autre lame de givre dans le butin de l'île.
+		return item.kind == prize[0] and item.item == prize[1] and item.pos.distance_to(top) < 8.0)
+	_check(found.size() == 1 and (prize[0] == "weapon" or found[0].amount == prize[2]),
+			"%s : sa mort ne laisse pas « %s %s %d »" % [beast.kind, prize[0], prize[1], prize[2]])
+	# Ce qu'on prend à un boss ne traîne nulle part ailleurs.
 	var fresh := MatchServer.new()
 	fresh.start(_data, 3, 1)
-	_check(fresh.sim.loot.values().all(func(item: Dictionary) -> bool: return item.get("item", "") != "frost_blade"),
-			"une lame de givre traîne dans le butin")
+	var prizes := Catalog.boss_weapons()
+	_check(fresh.sim.loot.values().all(func(item: Dictionary) -> bool: return not (item.kind == "weapon" and item.item in prizes)),
+			"une arme de boss traîne dans le butin")
+	_check(fresh.sim.loot.values().all(func(item: Dictionary) -> bool: return item.kind != "shield" or int(item.amount) < Rules.SHIELD_NAMES.find("Écu maudit")),
+			"un bouclier de boss traîne dans le butin")
 	_check(fresh.sim.loot.values().all(func(item: Dictionary) -> bool: return not DragonPlan.on_plateau(site, item.pos)),
 			"du butin attend sur le plateau fermé")
 
@@ -670,31 +675,37 @@ func _test_views() -> void:
 	client.creatures = {info.id: info}
 	site._process(0.1)
 	_check(not site._egg.visible and site._shell.visible and site._storm.emitting, "l'œuf brisé ou la tourmente ne se voient pas")
+	site.queue_free()
+	for kind: String in DragonCatalog.KINDS: # chacun a sa vue, et un geste pour chaque attaque
+		_check_dragon_view(client, sim, f, (info as Dictionary).merged({"kind": kind}, true))
+
+
+func _check_dragon_view(client: MatchClient, sim: RefCounted, f: Fighter, info: Dictionary) -> void:
+	client.creatures = {info.id: info}
 	var views := CreaturesView.new()
 	root.add_child(views)
 	views.setup(client)
 	views._process(0.1)
 	var view: Node3D = views._views.get(info.id)
-	_check(view is DragonView, "le dragon n'a pas sa vue")
+	_check(view is DragonView, "%s n'a pas sa vue" % info.kind)
 	if view is DragonView:
 		for step in 20:
 			view._process(0.1)
-		_check(float(view._pose.flap) > 0.9, "en vol, il ne bat pas des ailes")
+		_check(float(view._pose.flap) > 0.9, "%s : en vol, il ne bat pas des ailes" % info.kind)
 		info.aloft = false
-		for key: String in Catalog.KINDS[DragonCatalog.KIND].moves:
+		for key: String in Catalog.moves_of(Catalog.KINDS[info.kind]):
 			var zones := BossMoves.zones_for(sim, sim.dragon.beast, Moves.MOVES[key], f, Vector2(1, 0))
 			client.boss_warned.emit(info.id, key, zones, float(Moves.MOVES[key].windup))
-			for step in 40:
+			for step in maxi(40, roundi((float(Moves.MOVES[key].windup) + 2.5) / 0.1)):
 				view.apply(info)
 				view._process(0.1)
 				if key == "dragon_breath" and step == roundi(float(Moves.MOVES[key].windup) / 0.1) + 2:
-					_check(view._mist.emitting, "le souffle ne se voit pas")
+					_check(view._mist.emitting, "%s : le souffle ne se voit pas" % info.kind)
 			_check(view._gesture == "", "%s : le geste ne finit pas" % key)
-		_check(absf(float(view._pose.twist)) < 0.2 and float(view._pose.flap) < 0.1, "il ne revient pas à son attitude de repos")
+		_check(absf(float(view._pose.twist)) < 0.2 and float(view._pose.flap) < 0.1, "%s ne revient pas à son attitude de repos" % info.kind)
 		client.creature_slain.emit(info.id, 1, info.kind)
-		_check(view.dying, "il ne meurt pas à l'écran")
+		_check(view.dying, "%s ne meurt pas à l'écran" % info.kind)
 		view._process(0.1)
-	site.queue_free()
 	views.queue_free()
 
 

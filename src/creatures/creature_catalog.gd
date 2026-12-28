@@ -466,6 +466,17 @@ static func moves_of(stats: Dictionary) -> Array:
 	return stats.get("moves", []) + stats.get("own", [])
 
 
+## Les armes qu'on ne prend qu'à un boss : elles ne traînent nulle part ailleurs.
+static func boss_weapons() -> Array[String]:
+	var out: Array[String] = []
+	for kind: String in KINDS:
+		if KINDS[kind].has("moves"):
+			for drop: Array in KINDS[kind].drops:
+				if drop[0] == "weapon" and not drop[1] in out:
+					out.append(drop[1])
+	return out
+
+
 ## « Un loup » : pour commencer une phrase.
 static func title(kind: String) -> String:
 	var text := Language.t(KINDS[kind].name)

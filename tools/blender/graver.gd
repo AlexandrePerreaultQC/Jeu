@@ -17,7 +17,8 @@ const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins
 		# Les boss 22 à 25 (tools/concepts/ia/integrer_boss.py) et les épées des trois chevaliers.
 		"sorcier_menhirs", "sorcier_corbeau", "chevalier_gisant", "chevalier_ronces", "chevalier_epees",
 		"golem_obsidienne", "dragon_roi", "dragon_aurores", "dragon_colline",
-		"epee_gisant", "epee_ronces", "epee_neuvieme"]
+		"epee_gisant", "epee_ronces", "epee_neuvieme",
+		"butin"] # leur butin (tools/concepts/ia/butin/armes.py)
 ## Familles très détaillées, rangées pour peser le moins possible dans le jeu (le zip Mac est près
 ## de la limite de GitHub) : sommets sur 16 bits, pas de formes lointaines, image au côté « side ».
 ## ready : maille déjà allégée par alleger.py, sinon _halved s'en charge. soft : image rangée en
@@ -25,13 +26,15 @@ const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins
 ## occupe plus de mémoire à l'écran (5,6 Mo pour 1024) : pour ce qu'on ne voit qu'un ou deux à la fois.
 const BOSS := {"side": 1024, "ready": true, "soft": true}
 const BOSS_WEAPON := {"side": 512, "ready": true, "soft": true}
+const LOOT := {"side": 1024, "ready": true, "soft": true} ## quatre pièces dans une image
 const TROLL := {"side": 512}
 const TROLL_CLUB := {"side": 320}
 const HEAVY := {"troll_mousse": TROLL, "troll_epaves": TROLL, "troll_clochers": TROLL,
 		"massue_mousse": TROLL_CLUB, "massue_epaves": TROLL_CLUB, "massue_clochers": TROLL_CLUB,
 		"sorcier_menhirs": BOSS, "sorcier_corbeau": BOSS, "chevalier_gisant": BOSS, "chevalier_ronces": BOSS,
 		"chevalier_epees": BOSS, "golem_obsidienne": BOSS, "dragon_roi": BOSS, "dragon_aurores": BOSS,
-		"dragon_colline": BOSS, "epee_gisant": BOSS_WEAPON, "epee_ronces": BOSS_WEAPON, "epee_neuvieme": BOSS_WEAPON}
+		"dragon_colline": BOSS, "epee_gisant": BOSS_WEAPON, "epee_ronces": BOSS_WEAPON, "epee_neuvieme": BOSS_WEAPON,
+		"butin": LOOT}
 const SOFT_QUALITY := 0.6 ## qualité du WebP des images « soft »
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.

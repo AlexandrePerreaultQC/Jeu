@@ -214,7 +214,7 @@ const WEAPONS := {
 			"speed": 0.0, "strike": "slash", "hands": 1, "windup": 0.25, "cost": 14.0, "crush": 1.2, "leak": 0.4,
 			"value": 4.6, "tier": 3, "middle": -0.5, "blade": true, "chill": 2.5},
 	# Le plus lourd des coups, et le plus lent : aucune garde n'y tient longtemps.
-	"menhir_hammer": {"name": "Marteau-menhir", "damage": 52.0, "range": 2.6, "cooldown": 1.55, "angle": 55.0,
+	"menhir_hammer": {"name": "Marteau-menhir", "damage": 52.0, "range": 2.5, "cooldown": 1.55, "angle": 55.0,
 			"speed": 0.0, "strike": "chop", "hands": 2, "windup": 0.62, "cost": 28.0, "crush": 3.6, "leak": 0.45,
 			"value": 4.3, "tier": 3, "middle": -0.55, "breaker": true},
 	"thorn_sword": {"name": "Épée aux ronces", "damage": 25.0, "range": 2.4, "cooldown": 0.75, "angle": 55.0,
