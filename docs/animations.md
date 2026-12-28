@@ -182,9 +182,17 @@ Loin de la caméra, les autres combattants ne refont leur pose qu'une image sur 
 `src/view/beast_motion.gd` (aucun nœud) décide où va chaque pied et comment le corps suit ;
 `beast_manners.gd` dit les manières de chacune ; `animal_view.gd` plie les pattes pour que
 chaque pied arrive où il doit. Le tronc et la tête sont d'un seul bloc : `beast_flex.gd` et
-`shaders/beast.gdshader` les plient (dos, encolure, queue, oreilles, côtes). Un pied posé reste
-où il est dans le monde, même quand la bête tourne ; sur une pente, le corps la suit
-(`footing.gd`).
+`shaders/beast.gdshader` les plient (dos, encolure, queue, oreilles, côtes) et cousent les pattes
+au tronc. Un pied posé reste où il est dans le monde, même quand la bête tourne ; sur une pente,
+le corps la suit (`footing.gd`).
+
+Chaque patte a trois pièces (haut, bas, pied) sculptées par `tools/concepts/ia/betes/` : les cotes
+`LEG_PARTS` de `animal_view.gd` doivent rester égales à `LEG_SLACK` et `LEG_KNEE` de son `atelier.py`
+(le test le vérifie). Près de la hanche, du genou et de la cheville, la peau suit en partie l'os
+d'avant et en partie l'os d'après (`LEG` dans `beast_flex.gd`). Le pied reste d'un bloc et pivote à
+sa cheville, en haut de sa pièce (`pastern` dans `SHAPES`). Quand la patte est trop tendue pour le poser
+à plat, il bascule un peu, sur sa pointe derrière, sur son talon devant (`ROCK` dans `animal_view.gd`).
+`breeds_test.gd` vérifie, pour chaque race, que rien ne s'ouvre au galop.
 
 | Pour changer… | Où |
 |---|---|
@@ -193,7 +201,7 @@ où il est dans le monde, même quand la bête tourne ; sur une pente, le corps 
 | la vitesse où l'on change d'allure | `RANK`, `SHIFT` |
 | une attaque (morsure, coup de bois, de boutoir, de patte, ruade) | `ATTACKS` (`beast_motion.gd`) ; l'animal la choisit par `"attack"` dans `SHAPES` |
 | le souffle, la queue, le sursaut, la chute | `BREATH`, `TAIL`, `FLINCH`, `DEATH` |
-| où plie le corps d'une forme | `PARTS` (`beast_flex.gd`) |
+| où plie le corps d'une forme, ses pattes | `PARTS`, `LEG` (`beast_flex.gd`) ; `pastern` (`SHAPES`) |
 
 Une nouvelle allure ou attaque est une entrée de plus.
 

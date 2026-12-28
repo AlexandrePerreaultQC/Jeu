@@ -22,6 +22,7 @@ const Gestures := preload("res://src/view/gestures.gd")
 const Footing := preload("res://src/view/footing.gd")
 const Collapse := preload("res://src/view/collapse.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
+const BreedLooks := preload("res://src/view/breed_looks.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
@@ -688,6 +689,7 @@ func _part(parent: Node3D, pos: Vector3) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.position = pos
 	node.visibility_range_end = DETAIL
+	node.layers |= BreedLooks.BODIES
 	parent.add_child(node)
 	_meshes.append(node)
 	return node

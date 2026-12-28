@@ -6,6 +6,8 @@ extends SceneTree
 const Hinges := preload("res://src/view/hinges.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
 const BossFlex := preload("res://src/view/boss_flex.gd")
+const BeastFlex := preload("res://src/view/beast_flex.gd")
+const Breeds := preload("res://src/creatures/breeds.gd")
 const FineMesh := preload("res://tools/blender/maille_fine.gd")
 const Decor := preload("res://src/view/decor.gd")
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
@@ -16,6 +18,7 @@ const PICTURES := "res://assets/decor/images/"
 const LARGE := 1024 ## côté à partir duquel une image est compressée (points)
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
+## « betes » n'est qu'une bête à l'essai, le temps d'une photo (tools/concepts/ia/betes/photos.sh).
 const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "sommet", "perso", "barque", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers",
@@ -37,7 +40,8 @@ const FINE := {"lapin_garenne": 256, "renard_bruyeres": 384, "cerf_futaies": 512
 		"loup_gris": 512, "loup_enchaine": 512, "ours_balafre": 640, "ours_pierres": 640,
 		"chauve_rousse": 512, "chauve_vampire": 512, "chauve_veilleuse": 512,
 		"araignee_roches": 512, "araignee_verre": 512, "mere_oeufs": 640, "mere_voilee": 640, "mere_champignons": 640,
-		"poney_colporteur": 704, "poney_mine": 704, "cheval_labours": 768, "cheval_raid": 768}
+		"poney_colporteur": 704, "poney_mine": 704, "cheval_labours": 768, "cheval_raid": 768,
+		"coursier_jarl": 768, "coursier_cimes": 768, "destrier_braise": 768, "destrier_parade": 768}
 ## Les gens (src/creatures/folk.gd) et le côté de leur image, puis de celle de ce qu'ils tiennent :
 ## rangés comme les races. Leurs membres plient en douceur (soft_joints.gd). Sources refaites par
 ## tools/concepts/ia/pnj et tools/concepts/ia/habitants, puis tools/concepts/ia/gens.py.
@@ -105,15 +109,15 @@ const HEAVY_ANGLE := 90.0 ## réunion des normales quand on allège une maille t
 const HEAVY_NORMAL := 1.0 / 32.0 ## pas d'arrondi de ses normales
 const HEAVY_UV := 1.0 / 2048.0 ## et de ses points dans l'image
 const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) ## visage des trolls, dans leurs pièces « _corps »
-## Pièces et images qui ne servent plus, par le début de leur nom : le troll et les bêtes d'origine,
-## remplacés par les trois trolls et par les races (FINE) ; les gobelins et les tenues que des modèles
-## complets ont remplacés (FOLK) ; le butin de boss refait dans « reliques ».
+## Pièces et images qui ne servent plus, par le début de leur nom : le troll et les monstres des grottes
+## d'origine, remplacés par les trois trolls et par les races (FINE) ; les gobelins et les tenues que des
+## modèles complets ont remplacés (FOLK) ; le butin de boss refait dans « reliques ».
 const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "sorcier_corps", "sorcier_bras",
-		"sorcier_jambe", "chevalier_corps", "chevalier_bras", "chevalier_jambe", "rabbit_", "fox_", "deer_", "boar_",
-		"wolf_", "bear_", "pony_", "horse_", "chauve_souris_", "araignee_", "gobelin", "tenue_garde", "tenue_bandit",
-		"tenue_chef", "tenue_seigneur", "heaume", "capuche", "tenue_fermier", "tenue_villageois", "tenue_bourgeois",
-		"tenue_pauvre", "tenue_marchand", "tenue_colporteur", "tenue_musicien", "tenue_patron", "chapeau_paille",
-		"chapeau_plume", "coiffe", "bonnet", "beret", "tete_barbe", "lame_sangsue", "lame_givre", "bouclier_3"]
+		"sorcier_jambe", "chevalier_corps", "chevalier_bras", "chevalier_jambe", "chauve_souris_", "araignee_",
+		"gobelin", "tenue_garde", "tenue_bandit", "tenue_chef", "tenue_seigneur", "heaume", "capuche",
+		"tenue_fermier", "tenue_villageois", "tenue_bourgeois", "tenue_pauvre", "tenue_marchand", "tenue_colporteur",
+		"tenue_musicien", "tenue_patron", "chapeau_paille", "chapeau_plume", "coiffe", "bonnet", "beret", "tete_barbe",
+		"lame_sangsue", "lame_givre", "bouclier_3"]
 
 
 var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent
@@ -249,12 +253,17 @@ func _dressed(name: String) -> void:
 				var bends := SoftJoints.weights(arrays, piece.trim_prefix(name), mesh.surface_get_material(k).resource_name, joints) \
 						if FOLK.has(name) else Hinges.weights(arrays, piece, mesh.surface_get_material(k).resource_name)
 				var supple := BossFlex.weights(at, index, piece) # taille, tête et étoffes des boss, au même endroit
+				# Ce que porte une queue de crins la suit (beast_flex.gd) : noté dans le vert.
+				var trailing := BeastFlex.worn_on_tail(Breeds.kind_of(name), at, index) \
+						if piece.ends_with(BossFlex.TORSO) and zone != HAIR_ZONE else PackedByteArray()
 				for t in range(0, index.size(), 3):
 					var middle := (at[index[t]] + at[index[t + 1]] + at[index[t + 2]]) / 3.0
 					var low := int(split and middle.y < float(WAIST.height) and middle.z < float(WAIST.back))
 					for i in index.slice(t, t + 3):
 						if not worn.is_empty():
 							color = Color(color.r, worn[i].g, worn[i].b)
+						if not trailing.is_empty():
+							color.g = trailing[i]
 						tools[low].set_color(BossFlex.painted(color, supple[i]) if not supple.is_empty() \
 								else color if bends.is_empty() else Hinges.painted(color, bends[i]))
 						var vertex := at[i]

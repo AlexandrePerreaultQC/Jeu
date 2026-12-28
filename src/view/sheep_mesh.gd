@@ -1,5 +1,5 @@
 extends RefCounted
-## Les pièces d'un mouton, aux mêmes repères que celles de tools/blender/betes.py (tronc depuis
+## Les pièces d'un mouton, aux mêmes repères que celles des autres bêtes (tronc depuis
 ## le sol, tête depuis l'attache du cou, pattes depuis la hanche, le genou et le sol). Le tronc et
 ## l'encolure plient comme ceux des autres bêtes (beast_flex.gd) ; la matière vient de la vue.
 

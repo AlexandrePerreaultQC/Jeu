@@ -10,6 +10,7 @@ const Limbs := preload("res://src/view/limbs.gd")
 const Riding := preload("res://src/game/riding.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+const BreedLooks := preload("res://src/view/breed_looks.gd")
 
 ## Ce qu'on porte sous l'armure, une entrée par sorte de personne ; « _armored » : ce qui en
 ## reste quand une armure ou un casque prend la place ; hips : le bas de la tunique ; hat :
@@ -192,6 +193,7 @@ func _bone(parent: Node3D, at: Vector3) -> Node3D:
 func _part(parent: Node3D, list: Array[MeshInstance3D] = []) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.visibility_range_end = _reach
+	node.layers |= BreedLooks.BODIES
 	parent.add_child(node)
 	list.append(node)
 	meshes.append(node)

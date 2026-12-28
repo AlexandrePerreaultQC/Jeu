@@ -2,9 +2,8 @@ extends Node3D
 ## Un animal à quatre pattes : son corps en pièces (tronc, tête, pattes à genou et pied) et sa
 ## place à l'écran. Ses mouvements sont dans beast_motion.gd (docs/animations.md) ; ici, le tronc et
 ## la tête plient (beast_flex.gd) et les pattes aussi, pour que chaque pied arrive où il doit.
-## Les pièces sont celles de sa race (src/creatures/breeds.gd : tools/concepts/ia/betes), ou de sa
-## sorte quand elle n'en a pas (tools/blender/betes.py). Les deux lisent leurs cotes dans SHAPES :
-## après un changement de forme, relancer leurs scripts puis graver.gd.
+## Les pièces sont celles de sa race (src/creatures/breeds.gd : tools/concepts/ia/betes), dont les
+## scripts lisent leurs cotes dans SHAPES : après un changement de forme, les relancer puis graver.gd.
 
 const SheepMesh := preload("res://src/view/sheep_mesh.gd")
 const Smooth := preload("res://src/view/smooth.gd")
@@ -20,56 +19,59 @@ const BITE_SECONDS := 0.45
 const HURT_SECONDS := 0.18
 ## Pattes [avant, arrière] : slack, longueur de la patte en parts de la hauteur de l'épaule
 ## (debout, elle est déjà un peu pliée) ; knee : part de la patte au-dessus du genou ou du
-## jarret. Les mêmes que LEG_SLACK et LEG_KNEE dans tools/blender/betes.py.
+## jarret. Les mêmes que LEG_SLACK et LEG_KNEE dans tools/concepts/ia/betes/atelier.py.
 const LEG_PARTS := {"slack": [1.02, 1.09], "knee": [0.52, 0.50]}
+const SOLE := 0.8 ## part de la longueur d'un pied qui touche le sol
+## Un pied trop loin du corps bascule un peu : au plus, sur sa pointe et sur son talon (rad).
+const ROCK := {"toe": 0.3, "heel": 0.2}
 
 ## Formes, en mètres. leg : longueur des pattes ; long, wide, deep : corps ; hump : dos
 ## plus haut à l'avant ; neck : [avancée, montée] de la tête ; head : [largeur, hauteur,
-## longueur] ; snout : [largeur, hauteur, longueur] ; extra : détails ; pace « bound » : il ne
-## va que par bonds ; attack : son attaque (BeastMotion.ATTACKS, « bite » sinon) ; gait : pas
-## par mètre des monstres des grottes.
-## « mane » : monture sellée ; mane : couleur des crins ; bard et cloth : armure et caparaçon.
+## longueur] ; snout : [largeur, hauteur, longueur] ; pace « bound » : il ne va que par bonds ;
+## attack : son attaque (BeastMotion.ATTACKS, « bite » sinon) ; gait : pas par mètre des monstres
+## des grottes ; mane : monture, dont la robe et les crins prennent les couleurs choisies par son
+## cavalier ; pastern : hauteur de la cheville, où pivote un pied qui se lève : le haut de sa pièce, le boulet
+## d'un cheval (m) ; coat : laine du mouton, le seul sans image peinte.
 const SHAPES := {
-	"rabbit": {"coat": Color(0.62, 0.52, 0.42), "leg": 0.10, "long": 0.34, "wide": 0.20, "deep": 0.20,
+	"rabbit": {"leg": 0.10, "long": 0.34, "wide": 0.20, "deep": 0.20,
 			"hump": 0.05, "neck": [0.03, 0.03], "head": [0.14, 0.14, 0.16], "snout": [0.08, 0.07, 0.05],
-			"thick": 0.05, "gait": 2.2, "hop": 0.16, "extra": "ears", "pace": "bound"},
-	"fox": {"coat": Color(0.80, 0.36, 0.10), "leg": 0.28, "long": 0.72, "wide": 0.22, "deep": 0.25,
+			"thick": 0.05, "gait": 2.2, "hop": 0.16, "pace": "bound", "pastern": 0.03},
+	"fox": {"leg": 0.28, "long": 0.72, "wide": 0.22, "deep": 0.25,
 			"hump": 0.02, "neck": [0.10, 0.12], "head": [0.19, 0.17, 0.18], "snout": [0.08, 0.07, 0.17],
-			"thick": 0.06, "gait": 1.6, "hop": 0.10, "extra": "brush"},
+			"thick": 0.06, "gait": 1.6, "hop": 0.10, "pastern": 0.045},
 	# « built » : pièces faites par sheep_mesh.gd, sans modèle Blender.
 	"sheep": {"built": true, "coat": Color(0.88, 0.86, 0.79), "leg": 0.40, "long": 0.95, "wide": 0.55, "deep": 0.50,
 			"hump": 0.02, "neck": [0.15, 0.13], "head": [0.22, 0.22, 0.28], "snout": [0.12, 0.10, 0.10],
-			"thick": 0.09, "gait": 1.2, "hop": 0.04, "extra": "none"},
-	"deer": {"coat": Color(0.58, 0.37, 0.20), "leg": 0.78, "long": 1.15, "wide": 0.38, "deep": 0.44,
+			"thick": 0.09, "gait": 1.2, "hop": 0.04, "pastern": 0.07},
+	"deer": {"leg": 0.78, "long": 1.15, "wide": 0.38, "deep": 0.44,
 			"hump": 0.04, "neck": [0.22, 0.42], "head": [0.20, 0.22, 0.28], "snout": [0.12, 0.12, 0.18],
-			"thick": 0.09, "gait": 0.8, "hop": 0.10, "extra": "antlers", "attack": "butt"},
-	"boar": {"coat": Color(0.29, 0.21, 0.17), "leg": 0.34, "long": 1.05, "wide": 0.46, "deep": 0.52,
+			"thick": 0.09, "gait": 0.8, "hop": 0.10, "attack": "butt", "pastern": 0.08},
+	"boar": {"leg": 0.34, "long": 1.05, "wide": 0.46, "deep": 0.52,
 			"hump": 0.14, "neck": [0.10, -0.08], "head": [0.32, 0.34, 0.34], "snout": [0.17, 0.16, 0.24],
-			"thick": 0.11, "gait": 1.4, "hop": 0.04, "extra": "tusks", "attack": "gore"},
-	"wolf": {"coat": Color(0.42, 0.44, 0.48), "leg": 0.48, "long": 1.05, "wide": 0.32, "deep": 0.36,
+			"thick": 0.11, "gait": 1.4, "hop": 0.04, "attack": "gore", "pastern": 0.075},
+	"wolf": {"leg": 0.48, "long": 1.05, "wide": 0.32, "deep": 0.36,
 			"hump": 0.07, "neck": [0.14, 0.14], "head": [0.25, 0.24, 0.26], "snout": [0.13, 0.12, 0.22],
-			"thick": 0.09, "gait": 1.1, "hop": 0.07, "extra": "brush"},
-	"bear": {"coat": Color(0.32, 0.20, 0.12), "leg": 0.55, "long": 1.65, "wide": 0.85, "deep": 0.80,
+			"thick": 0.09, "gait": 1.1, "hop": 0.07, "pastern": 0.07},
+	"bear": {"leg": 0.55, "long": 1.65, "wide": 0.85, "deep": 0.80,
 			"hump": 0.20, "neck": [0.28, -0.02], "head": [0.46, 0.44, 0.42], "snout": [0.24, 0.20, 0.24],
-			"thick": 0.24, "gait": 0.75, "hop": 0.05, "extra": "round", "attack": "swipe"},
+			"thick": 0.24, "gait": 0.75, "hop": 0.05, "attack": "swipe", "pastern": 0.14},
 	# Monstres des grottes (cave_beast_view.gd) : « form » ; ici leg, wide, deep et long ne
 	# donnent que la boîte de visée.
 	"bat": {"form": "bat", "size": 1.25, "fly": 1.3, "leg": 0.9, "wide": 1.3, "deep": 0.9, "long": 1.0},
 	"spider": {"form": "spider", "size": 1.1, "fly": 0.0, "leg": 0.0, "wide": 1.3, "deep": 1.0, "long": 1.5},
 	"brood_spider": {"form": "spider", "size": 1.9, "fly": 0.0, "leg": 0.0, "wide": 2.2, "deep": 1.7, "long": 2.5},
-	"pony": {"coat": Color(0.63, 0.49, 0.33), "leg": 0.60, "long": 1.35, "wide": 0.56, "deep": 0.54,
+	"pony": {"leg": 0.60, "long": 1.35, "wide": 0.56, "deep": 0.54,
 			"hump": 0.04, "neck": [0.34, 0.44], "head": [0.21, 0.27, 0.28], "snout": [0.15, 0.16, 0.22],
-			"thick": 0.15, "gait": 0.6, "hop": 0.08, "extra": "mane", "mane": Color(0.88, 0.82, 0.66)},
-	"horse": {"coat": Color(0.45, 0.26, 0.14), "leg": 0.80, "long": 1.65, "wide": 0.60, "deep": 0.66,
+			"thick": 0.15, "gait": 0.6, "hop": 0.08, "mane": true, "pastern": 0.12},
+	"horse": {"leg": 0.80, "long": 1.65, "wide": 0.60, "deep": 0.66,
 			"hump": 0.06, "neck": [0.50, 0.64], "head": [0.22, 0.29, 0.34], "snout": [0.15, 0.17, 0.28],
-			"thick": 0.165, "gait": 0.5, "hop": 0.09, "extra": "mane", "mane": Color(0.10, 0.07, 0.06)},
-	"courser": {"coat": Color(0.80, 0.79, 0.76), "leg": 0.86, "long": 1.70, "wide": 0.56, "deep": 0.66,
+			"thick": 0.165, "gait": 0.5, "hop": 0.09, "mane": true, "pastern": 0.13},
+	"courser": {"leg": 0.86, "long": 1.70, "wide": 0.56, "deep": 0.66,
 			"hump": 0.07, "neck": [0.54, 0.70], "head": [0.21, 0.28, 0.35], "snout": [0.14, 0.16, 0.29],
-			"thick": 0.15, "gait": 0.45, "hop": 0.10, "extra": "mane", "mane": Color(0.36, 0.36, 0.40)},
-	"warhorse": {"coat": Color(0.17, 0.14, 0.14), "leg": 0.84, "long": 1.75, "wide": 0.68, "deep": 0.73,
+			"thick": 0.15, "gait": 0.45, "hop": 0.10, "mane": true, "pastern": 0.13},
+	"warhorse": {"leg": 0.84, "long": 1.75, "wide": 0.68, "deep": 0.73,
 			"hump": 0.06, "neck": [0.50, 0.66], "head": [0.24, 0.31, 0.35], "snout": [0.17, 0.19, 0.28],
-			"thick": 0.19, "gait": 0.5, "hop": 0.07, "extra": "mane", "mane": Color(0.07, 0.06, 0.07),
-			"bard": Color(0.62, 0.65, 0.70), "cloth": Color(0.13, 0.24, 0.47)},
+			"thick": 0.19, "gait": 0.5, "hop": 0.07, "mane": true, "pastern": 0.13},
 }
 
 const BeastMotion := preload("res://src/view/beast_motion.gd")
@@ -78,7 +80,7 @@ const Flash := preload("res://src/view/flash.gd")
 const Footing := preload("res://src/view/footing.gd")
 const Limbs := preload("res://src/view/limbs.gd")
 
-const BENT := 0.6 ## m : marge d'affichage, la tête et la queue sortent de leur boîte au repos
+const BENT := 0.6 ## m : marge d'affichage, tête, queue et pattes sortent de leur boîte au repos
 const SHIFTS := 4 ## les bêtes ne se posent pas toutes à la même image : leurs poses s'étalent sur autant
 const UNSEEN := {"near": 8.0, "rate": 9} ## derrière la caméra, à partir de cette distance (m) : images par pose
 
@@ -90,7 +92,7 @@ var led := false          ## tenu par le joueur local, qui le place lui-même
 
 var _shape: Dictionary
 var _kind := ""
-var _model := ""          ## début du nom de ses pièces : sa race, ou sa sorte
+var _model := ""          ## début du nom de ses pièces : sa race
 var _coat := "naturelle"  ## robe choisie par le cavalier (Cosmetics.COATS)
 var _rig: Node3D
 var _head: Node3D
@@ -98,9 +100,11 @@ var _legs: Array[Node3D] = []   ## haut de chaque patte, à l'épaule ou à la h
 var _roots: Array[Vector3] = [] ## sa place quand le dos est droit
 var _knees: Array[Node3D] = []
 var _feet: Array[Node3D] = []
-var _upper: Array[float] = []   ## longueurs [avant, arrière]
+var _upper: Array[float] = []   ## longueurs [avant, arrière] : de la hanche au genou, du genou à la cheville
 var _lower: Array[float] = []
-var _pieces: Array[String] = [] ## nom de la pièce de chaque maille (tools/blender/betes.py)
+var _ankles: Array[Vector3] = [] ## la cheville [avant, arrière], dans le repère du pied
+var _soles: Array[Vector2] = []  ## sa pointe et son talon [avant, arrière], de même (z)
+var _pieces: Array[String] = [] ## nom de la pièce de chaque maille
 var _motion: BeastMotion        ## nul pour les monstres des grottes
 var _flex: Flex                 ## de même
 var _last_turn := 0.0
@@ -124,12 +128,13 @@ var _dead_time := 0.0
 func setup(info: Dictionary) -> void:
 	_kind = info.kind
 	_model = Breeds.entry(_kind, info.get("breed", 0)).get("model", _kind)
-	_shape = _dressed()
+	_shape = SHAPES[_kind]
 	_phase = float(info.id)
 	_shift = int(info.id) % SHIFTS
 	_build(_kind)
-	for lamp: Dictionary in Looks.of(_model).get("lights", []):
-		_lamps.append([Looks.light(_meshes[_pieces.find(lamp.piece)], lamp), lamp])
+	var look := Looks.of(_model)
+	for lamp: Dictionary in look.get("lights", []):
+		_lamps.append([Looks.light(_meshes[_pieces.find(lamp.piece)], lamp, look.get("own", false)), lamp])
 	position = info.pos
 	rotation.y = info.heading
 	_samples = [{"t": _clock, "pos": position, "heading": rotation.y}]
@@ -156,19 +161,9 @@ func set_coat(coat: String) -> void:
 	if coat == _coat or not SHAPES[_kind].has("mane"):
 		return
 	_coat = coat
-	_shape = _dressed()
 	# Les mailles changent, les os restent : la marche et la place ne bougent pas.
 	for i in _meshes.size():
 		_meshes[i].mesh = _piece(_pieces[i])
-
-
-func _dressed() -> Dictionary:
-	var shape: Dictionary = (SHAPES[_kind] as Dictionary).duplicate()
-	var coat: Dictionary = Cosmetics.COATS.get(_coat, {})
-	for key: String in ["coat", "mane", "cloth"]:
-		if coat.has(key):
-			shape[key] = coat[key]
-	return shape
 
 
 ## Monture du joueur : aucune interpolation, et la visée passe au travers.
@@ -223,8 +218,8 @@ func _process(delta: float) -> void:
 	if _rig == null:
 		return
 	_clock += delta
-	for lamp in _lamps:
-		Looks.burn(lamp[0], lamp[1], _clock + _phase)
+	for lamp in _lamps: # morte, elles s'éteignent peu à peu
+		Looks.burn(lamp[0], lamp[1], _clock + _phase, 1.0 - _dead_time / DEATH_SECONDS)
 	if dying:
 		_dead_time += delta
 		_animate_death(delta)
@@ -350,15 +345,36 @@ func _pose() -> void:
 			var full := _upper[hind] + _lower[hind]
 			target = target.lerp(root + Vector3(-m.death_side() * float(limp[2]) * float(_shape.wide),
 					-full * float(limp[0]), -full * float(limp[1])), roll)
-		# Le genou des pattes avant pointe devant, le jarret des pattes arrière derrière.
-		var back := 1.0 if hind == 1 else -1.0
-		var bend := Limbs.solve(root, target, _upper[hind], _lower[hind], Vector3(0, 0, back), back)
-		_legs[k].basis = bend[0]
-		_knees[k].rotation.x = float(bend[1]) * back
 		# Le pied reste à plat sur le sol, pointe baissée quand il se lève.
 		var flat := Basis(Vector3.RIGHT, m.toes[k] - atan(m.ground.y) * (1.0 - roll))
-		var bone: Basis = bend[0] * _knees[k].basis
-		_feet[k].basis = bone.transposed() * basis.transposed().slerp(Basis.IDENTITY, roll) * flat
+		var bones := _reach(root, target, basis.transposed().slerp(Basis.IDENTITY, roll) * flat, hind)
+		_legs[k].basis = bones[0]
+		_knees[k].basis = bones[1]
+		_feet[k].basis = bones[2]
+		_feet[k].position = Vector3(0, -_lower[hind], 0) - bones[2] * _ankles[hind]
+		_flex.bend_leg(k, girdles[hind].basis, bones)
+
+
+## Rotation de chaque os d'une patte dans le précédent, pour que son pied, tourné de « foot », se pose en « sole ».
+func _reach(root: Vector3, sole: Vector3, foot: Basis, hind: int) -> Array[Basis]:
+	var ankle := sole + foot * _ankles[hind]
+	var long := _upper[hind] + _lower[hind]
+	if root.distance_to(ankle) > long: # derrière, il se lève sur sa pointe ; devant, sur son talon
+		var behind := root.z < sole.z
+		var edge := sole + foot * Vector3(0, 0, _soles[hind].x if behind else _soles[hind].y)
+		var up := ankle - edge
+		var way := root - edge
+		var open := acos(clampf((up.length_squared() + way.length_squared() - long * long) / (2.0 * up.length() * way.length()), -1.0, 1.0))
+		var rock := minf(up.angle_to(way) - open, float(ROCK.toe if behind else ROCK.heel))
+		if rock > 0.0:
+			var tip := Basis(up.cross(way).normalized(), rock)
+			foot = tip * foot
+			ankle = edge + tip * up
+	# Le genou des pattes avant pointe devant, le jarret des pattes arrière derrière.
+	var back := 1.0 if hind == 1 else -1.0
+	var bend := Limbs.solve(root, ankle, _upper[hind], _lower[hind], Vector3(0, 0, back), back)
+	var knee := Basis(Vector3.RIGHT, float(bend[1]) * back)
+	return [bend[0], knee, (bend[0] * knee).transposed() * foot]
 
 
 func _mesh(piece: String) -> MeshInstance3D:
@@ -376,13 +392,20 @@ func _build(_name: String) -> void:
 	_head = Node3D.new()
 	_rig.add_child(_head)
 	_part(_head, "tete")
-	for node in _meshes:
-		node.extra_cull_margin = BENT
 	var down := float(s.leg) + 0.06
+	var tall: Array[float] = []
 	for hind in 2:
 		var full := down * float(LEG_PARTS.slack[hind])
-		_upper.append(full * float(LEG_PARTS.knee[hind]))
-		_lower.append(full - _upper[hind])
+		var upper := full * float(LEG_PARTS.knee[hind])
+		var lean := acos((upper * upper + down * down - (full - upper) * (full - upper)) / (2.0 * upper * down))
+		# Debout, la cheville est sur l'os du bas, à cette part du chemin du sol au genou.
+		var part := float(s.pastern) / (down - upper * cos(lean))
+		_ankles.append(Vector3(0, float(s.pastern), upper * sin(lean) * part * (1.0 if hind == 1 else -1.0)))
+		_upper.append(upper)
+		_lower.append((full - upper) * (1.0 - part))
+		var foot := _piece("arriere_pied" if hind == 1 else "avant_pied").get_aabb()
+		_soles.append(Vector2(foot.position.z, foot.end.z) * SOLE)
+		tall.append(full)
 	var stance: Array[Vector3] = []
 	for k in 4:
 		var hind := int(k >= 2)
@@ -405,7 +428,10 @@ func _build(_name: String) -> void:
 		_knees.append(knee)
 		_feet.append(foot)
 		stance.append(Vector3(leg.position.x, 0, leg.position.z))
-	var tall: Array[float] = [_upper[0] + _lower[0], _upper[1] + _lower[1]]
+		_flex.sew(_meshes.slice(-3), down, _upper[hind], _lower[hind], _ankles[hind],
+				_reach(leg.position, stance[k], Basis.IDENTITY, hind))
+	for node in _meshes:
+		node.extra_cull_margin = BENT
 	_motion = BeastMotion.new()
 	_motion.start(_kind, s, _flex, stance, down, tall, float(_phase))
 	_body = StaticBody3D.new()
@@ -426,6 +452,7 @@ func _part(parent: Node3D, piece: String) -> void:
 	node.mesh = _piece(piece)
 	_pieces.append(piece)
 	node.visibility_range_end = SEE
+	node.layers |= Looks.BODIES
 	parent.add_child(node)
 	_meshes.append(node)
 
@@ -436,8 +463,15 @@ func _piece(part: String) -> ArrayMesh:
 	if not _cache.has(key):
 		var built: bool = _shape.get("built", false)
 		var mesh: ArrayMesh = SheepMesh.piece(_shape, part) if built else Body.piece("%s_%s" % [_model, part]).duplicate()
-		var paint := Body.plain_paint() if built else Body.beast_paint(_shape) if _model == _kind \
-				else Body.breed_paint(_model, Cosmetics.COATS.get(_coat, {}))
-		mesh.surface_set_material(0, _flex.supple(paint, part) if _flex != null and part in ["corps", "tete"] else paint)
+		mesh.surface_set_material(0, _paint(part, built))
 		_cache[key] = mesh
+	return _cache[key]
+
+
+## La matière d'une pièce ; toutes les pattes ont la même.
+func _paint(part: String, built: bool) -> ShaderMaterial:
+	var key := "%s/%s/matiere/%s" % [_model, _coat, part if part in ["corps", "tete"] else "pattes"]
+	if not _cache.has(key):
+		var paint := Body.plain_paint() if built else Body.breed_paint(_model, Cosmetics.COATS.get(_coat, {}))
+		_cache[key] = _flex.supple(paint, part) if _flex != null else paint
 	return _cache[key]

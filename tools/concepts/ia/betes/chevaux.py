@@ -810,7 +810,7 @@ MODELS = {
     '36.4': bai('selle', dict(liste=.50), nu()),
     '36.5': bai('arabe', dict(liste=1.0, forme='etoile'), nu((.18, .27, .31, .24), .032, 3, 0.0, .24, .20, (.19, 18, .013))),
     '36.6': bai('trait', dict(liste=.85, forme='large'), nu((.19, .29, .33, .26), .046, 3, .42, .22, .12, (.21, 20, .019))),
-    '36.1': dict(visage='trait', colors=ROUAN, mane=GRISES, after=labours, bulk=1.12, chest=1.10, withers=.85, neck=1.24, arch=1.28, leg=1.24, hoof=1.12, head=1.05, ear=.90, muscle=1.10, double=1.7, hair=1.1, marks=rouan,
+    '36.1': dict(visage='selle', colors=ROUAN, mane=GRISES, after=labours, bulk=1.12, chest=1.10, withers=.85, neck=1.24, arch=1.28, leg=1.24, hoof=1.12, head=1.05, muscle=1.10, double=1.7, hair=1.1, marks=rouan,
                  eye=((74, 44, 24), (32, 19, 13)), nose_pink=(140, 100, 94), hoof_dark=(58, 50, 44), hoof_light=(116, 102, 84), tris=dict(corps=4600, tete=5600)),
     '36.2': dict(visage='selle', colors=POMMELE, mane=CENDRES, after=raid, bulk=1.02, neck=1.06, arch=1.12, leg=1.06, hoof=1.02, head=1.0, muscle=1.06, eye=((96, 66, 36), (46, 28, 17)), peinture=guerre, tris=dict(corps=4800, tete=6200)),
     '36.3': dict(colors=ABYSSE, mane=ALGUES, after=naufrages, bulk=.98, neck=1.02, arch=1.08, leg=1.02, hoof=1.04, head=1.0, ribs=2.6, muscle=1.04, marks=noye, fur=dict(sleek=(.045, .120), deep=.66, tones=.14, strands=.30, relief=.55),
