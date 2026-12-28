@@ -87,6 +87,16 @@ static func weapon_paint() -> ShaderMaterial:
 	return _painted({}, "uni", "armes")
 
 
+## La matière d'une bête faite par le code, sans image : ses couleurs sont dans ses sommets (sheep_mesh.gd).
+static func plain_paint() -> ShaderMaterial:
+	if not _cache.has("plain"):
+		var material := ShaderMaterial.new()
+		material.shader = BodyShader
+		material.set_shader_parameter("plain", true)
+		_cache.plain = material
+	return _cache.plain
+
+
 ## La matière d'une race (src/creatures/breeds.gd), à sa propre image. dye : une robe de
 ## cosmetics.gd ; ses couleurs remplacent celles de la robe et des crins peints, sans leurs nuances
 ## ni leurs marques.

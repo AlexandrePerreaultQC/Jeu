@@ -44,6 +44,14 @@ static func entry(kind: String, breed: int) -> Dictionary:
 	return {} if all.is_empty() else all[breed if breed >= 0 and breed < all.size() else 0]
 
 
+## La bête dont ce modèle est une race ; "" sinon.
+static func kind_of(model: String) -> String:
+	for kind: String in BREEDS:
+		if (BREEDS[kind] as Array).any(func(breed: Dictionary) -> bool: return breed.model == model):
+			return kind
+	return ""
+
+
 ## Donne sa race à chaque bête d'une partie. homes : boss présents -> place de leur repaire.
 static func assign(beasts: Array[Creature], homes: Dictionary, rng: RandomNumberGenerator) -> void:
 	for kind: String in BREEDS:

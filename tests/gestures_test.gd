@@ -1,7 +1,8 @@
 extends SceneTree
 ## Mouvements du corps : chaque arme a sa tenue et ses coups, les mains et les pieds arrivent
-## où la pose le dit, la main gauche reste sur le manche, les pieds posés ne glissent pas,
-## une roulade ne traverse pas le sol.
+## où la pose le dit, la main gauche reste sur le manche, l'arme hors du corps et du sol, les
+## pieds posés ne glissent pas, une roulade ne traverse pas le sol, un grand saut ne court pas
+## dans le vide.
 ## godot --headless --path . -s tests/gestures_test.gd
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -16,13 +17,34 @@ const Rules := preload("res://src/game/rules.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const BossMotion := preload("res://src/view/boss_motion.gd")
+const BossGestures := preload("res://src/view/boss_gestures.gd")
+const BossPath := preload("res://src/view/boss_path.gd")
+const BossFlex := preload("res://src/view/boss_flex.gd")
+const Hinges := preload("res://src/view/hinges.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const ZoneThings := preload("res://src/view/zone_things.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const BeastMotion := preload("res://src/view/beast_motion.gd")
+const CaveBeastView := preload("res://src/view/cave_beast_view.gd")
+const DragonView := preload("res://src/view/dragon_view.gd")
+const DragonGestures := preload("res://src/view/dragon_gestures.gd")
+const DragonLimbs := preload("res://src/view/dragon_limbs.gd")
+const DragonMotion := preload("res://src/view/dragon_motion.gd")
+const Dragon := preload("res://src/world/dragon_catalog.gd")
+const Footing := preload("res://src/view/footing.gd")
 
 const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
+const ZONE := {"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, -1), "angle": 0.0, "radius": 3.0, "inner": 0.0,
+		"length": 3.0, "width": 2.0} ## une zone d'attaque (boss_moves.zones_for)
+
+## Tenues essayées par _held() : ce que fait le corps, et s'il est sur ses gardes ou pare.
+const STANCES := {
+	"au repos": {}, "en marche": {"speed": 3.0}, "en course": {"speed": 7.5}, "accroupi": {"crouched": true},
+	"accroupi, en marche": {"crouched": true, "speed": 2.0}, "en garde": {"ready": true},
+	"accroupi, en garde": {"crouched": true, "ready": true}, "en parade": {"ready": true, "guard": true},
+}
+const IN_BODY := 0.12 ## longueur d'arme permise contre le ventre (m)
 
 var _errors := ErrorCounter.new()
 var _failures := 0
@@ -42,10 +64,19 @@ func _run() -> void:
 	_data()
 	_steps()
 	_walk()
+	_held()
 	_strikes()
 	_roll()
+	_leaps()
+	_leaps_afar()
+	_killed_aloft()
+	_trails()
+	_swaps()
+	_wades()
 	_beasts()
+	_crawlers()
 	_bosses()
+	_dragons()
 	_things()
 	_riders()
 	var failed := _failures > 0 or _errors.count > 0
@@ -127,7 +158,53 @@ func _walk() -> void:
 			_check(head_low > (0.9 if crouched else 1.25), "tête à %.2f m à %.1f m/s" % [head_low, speed])
 
 
-## Chaque coup de chaque arme : la main droite suit le geste, la gauche reste sur le manche.
+## Où est l'arme que tient _rig, « box » étant la boîte de sa maille : { low : son point le plus
+## bas (m), inside : longueur dans le torse ou la tête (m) }.
+func _weapon_at(box: AABB) -> Dictionary:
+	var hold := _rig.hand.global_transform
+	var into := _rig.chest.global_transform.affine_inverse()
+	var low := INF
+	var inside := 0.0
+	for k in 41:
+		var at := hold * Vector3(0, 0, lerpf(box.position.z, box.end.z, k / 40.0))
+		low = minf(low, at.y)
+		var c := into * at
+		var torso := c.y > 0.80 and c.y < 1.48 and pow(c.x / 0.21, 2.0) + pow(c.z / 0.155, 2.0) < 1.0
+		if torso or (c.y >= 1.48 and c.distance_to(Vector3(0, 1.62, -0.03)) < 0.15):
+			inside += box.size.z / 40.0
+	return {"low": low, "inside": inside}
+
+
+## Chaque arme de mêlée, dans chaque tenue : ni dans le corps, ni dans le sol.
+func _held() -> void:
+	for weapon: String in _carried():
+		if CombatAnim.is_ranged(weapon) or Rules.is_weaponless(weapon) or weapon == "fists":
+			continue
+		var box := LootView.weapon_mesh(weapon).get_aabb()
+		for name: String in STANCES:
+			var stance: Dictionary = STANCES[name]
+			var anim := CombatAnim.new()
+			var motion := BodyMotion.new()
+			var pose := BodyPose.new()
+			anim.equip(weapon)
+			anim.guard = stance.get("guard", false)
+			motion.want_ready = stance.get("ready", false)
+			var now := {"velocity": Vector3(0, 0, -float(stance.get("speed", 0.0))), "crouched": stance.get("crouched", false)}
+			for frame in 80:
+				anim.advance(1.0 / 60.0)
+				motion.advance(1.0 / 60.0, now)
+				motion.fill(pose)
+				anim.apply(pose, motion)
+				_rig.pose(pose)
+				if frame < 40:
+					continue
+				var at := _weapon_at(box)
+				_check(at.low > -0.03, "%s %s : dans le sol de %.2f m" % [weapon, name, -at.low])
+				_check(at.inside < IN_BODY, "%s %s : %.2f m dans le corps" % [weapon, name, at.inside])
+
+
+## Chaque coup de chaque arme : la main droite suit le geste, la gauche reste sur le manche,
+## l'arme ne traverse ni le corps ni le sol, et le tranchant va devant à l'impact.
 func _strikes() -> void:
 	for weapon: String in _carried():
 		if CombatAnim.is_ranged(weapon) or Rules.is_weaponless(weapon):
@@ -141,8 +218,13 @@ func _strikes() -> void:
 			anim.equip(weapon)
 			anim.play_attack(weapon)
 			anim.variant = turn_of
-			var seconds: float = float(Rules.WEAPONS[weapon].windup) + Rules.RECOVERY
-			var steps := ceili(seconds * 60.0) + 2
+			motion.want_ready = turn_of > 0 # le second geste suit toujours un premier : il part de la garde
+			for n in 30:
+				motion.advance(1.0 / 60.0, {})
+			var windup: float = Rules.WEAPONS[weapon].windup
+			var steps := ceili((windup + Rules.RECOVERY) * 60.0) + 2
+			var box := AABB() if weapon == "fists" else LootView.weapon_mesh(weapon).get_aabb()
+			var blade := Vector3.INF
 			for n in steps:
 				anim.advance(1.0 / 60.0)
 				motion.want_ready = anim.on_guard()
@@ -155,6 +237,20 @@ func _strikes() -> void:
 				var aim: Vector3 = _rig.chest.global_transform * pose.hands[1]
 				_check(wrist.distance_to(aim) < NEAR, "%s : main droite à %.2f m du geste" % [what, wrist.distance_to(aim)])
 				_check(wrist.y > 0.3, "%s : main au sol" % what)
+				if weapon == "fists":
+					continue
+				var at := _weapon_at(box)
+				_check(at.low > -0.03, "%s : dans le sol de %.2f m" % [what, -at.low])
+				_check(at.inside < IN_BODY, "%s : %.2f m dans le corps" % [what, at.inside])
+				var hold := _rig.hand.global_transform
+				var now := hold * Vector3(0, 0, box.position.z * 0.8)
+				if n == floori(windup * 60.0) - 1 and not move.get("flat", false):
+					var edge: Vector3 = held.get("edge", Vector3.RIGHT)
+					var ahead := (hold.basis * edge).normalized().dot((now - blade).normalized())
+					# Un fil selon X a deux tranchants ; les autres n'en ont qu'un.
+					ahead = absf(ahead) if edge == Vector3.RIGHT else ahead
+					_check(ahead > 0.7, "%s : le tranchant n'est pas devant (%.2f)" % [what, ahead])
+				blade = now
 				if pose.grip_k < 0.999 or not (move.has("grip") and held.has("grip")):
 					continue
 				# Deux mains : le poing gauche est sur la droite que fait le manche.
@@ -163,6 +259,212 @@ func _strikes() -> void:
 				var off := (left - haft * left.dot(haft)).length()
 				_check(off < NEAR, "%s : main gauche à %.2f m du manche" % [what, off])
 			_check(anim.attack < 0.0, "%s : le coup %d ne finit pas" % [weapon, turn_of])
+
+
+## Le grand saut de _rig, départ à « speed » m/s ; « seen » reçoit (temps, hauteur, pose) à
+## chaque image, jusqu'à une demi-seconde après la réception.
+func _leap_of(motion: BodyMotion, speed: float, seen: Callable) -> void:
+	var pose := BodyPose.new()
+	for frame in 60:
+		motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -speed)})
+	var t := 0.0
+	var before := 0.0
+	while t < Rules.jump_seconds() + 0.6:
+		t += 1.0 / 60.0
+		var height := maxf(Rules.jump_up() * t - 0.5 * float(Rules.JUMP.gravity) * t * t, 0.0)
+		var up := height > 0.0
+		motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -(float(Rules.JUMP.speed) if up and speed > 0.0 else speed)),
+				"leaping": up, "fall": (before - height) * 60.0})
+		before = height
+		motion.fill(pose)
+		_rig.pose(pose)
+		seen.call(t, height, pose)
+
+
+## Le grand saut : le corps passe d'une pose à l'autre sans à-coup, les pieds arrivent où elle
+## le dit et jamais sous le sol, et la réception fléchit bien plus que celle d'un petit saut.
+func _leaps() -> void:
+	for speed: float in [0.0, 7.5]:
+		for start: float in [0.0, 0.5]: # d'un pied, puis de l'autre
+			var motion := BodyMotion.new()
+			motion.phase = start
+			var last := {}
+			var low := [INF]
+			var what := "saut à %.1f m/s" % speed
+			_leap_of(motion, speed, func(t: float, height: float, pose: BodyPose) -> void:
+				for i in 2:
+					var foot := BodyRig.turn(pose.foot_turn[i])
+					var ankle: Vector3 = pose.feet[i] + foot * Vector3(0, Body.ANKLE_HEIGHT, 0)
+					var gap := _rig.ankles[i].global_position.distance_to(ankle)
+					_check(gap < NEAR, "%s, %.2f s : pied %d à %.2f m de son appui" % [what, t, i, gap])
+					_check(pose.feet[i].y + height > -0.01, "%s, %.2f s : pied %d sous le sol" % [what, t, i])
+					if height > 0.3 and last.has(i):
+						var hop: float = pose.feet[i].distance_to(last[i])
+						_check(hop < 0.15, "%s, %.2f s : pied %d saute de %.2f m" % [what, t, i, hop]) # 9 m/s : l'allure de la course
+					last[i] = pose.feet[i]
+				if height <= 0.0:
+					low[0] = minf(low[0], pose.hips_at.y))
+			_check(motion.leap == 0.0, "%s : encore en l'air après la réception" % what)
+			_check(low[0] < -float(BodyMotion.LAND.drop[0]) - 0.08, "%s : réception à peine fléchie (%.2f m)" % [what, low[0]])
+
+
+## Un autre combattant, dont on reçoit une nouvelle toutes les quelques images : il est en l'air
+## pour de bon du départ à la réception, même au sommet où il ne monte ni ne tombe ; sur un toit,
+## il se repose avant la fin du saut compté par le serveur ; et quand il repart, plus tard, le
+## saut est bien oublié. Nouvelles régulières, perdues, irrégulières, en retard ou répétées.
+func _leaps_afar() -> void:
+	for roof: float in [0.0, 1.5, 3.0, 4.5]:
+		for after: float in [0.0, 5.0]: # puis il reste là, ou il court
+			for news: Dictionary in [{}, {"lost": 5}, {"every": [2, 4]}, {"every": [4, 2]}]:
+				_leap_afar(roof, after, news)
+	for shift in 6: # une place vieille de 50 ms, juste avant ou après le sommet
+		_leap_afar(0.0, 5.0, {"late": 0.60 + 0.05 * shift})
+		_leap_afar(3.0, 5.0, {"late": 0.60 + 0.05 * shift, "twice": true})
+	for slope: float in [0.12, -0.12]: # un robot suit le relief pendant son saut
+		_leap_afar(0.0, 5.0, {"slope": slope})
+		_leap_afar(0.0, 5.0, {"slope": slope, "every": [2, 4]})
+
+
+## news : every, images entre deux nouvelles ; lost, une sur tant se perd ; late, celle qui part à
+## cet instant (s) dit une place vieille de 50 ms, ou la même qu'avant si « twice » ; slope, le sol
+## qui monte sous lui après le sommet (m par m).
+func _leap_afar(roof: float, after: float, news: Dictionary) -> void:
+	var what := "saut vu de loin (toit à %.1f m, puis %.0f m/s, %s)" % [roof, after, news]
+	var view := _fighter({"weapon": "sword"})
+	var g: float = Rules.JUMP.gravity
+	var land := (Rules.jump_up() + sqrt(Rules.jump_up() * Rules.jump_up() - 2.0 * g * roof)) / g
+	var every: Array = news.get("every", [6])
+	var place := func(t: float) -> Vector3:
+		var ground: float = 9.0 * maxf(minf(t, land) - Rules.jump_seconds() * 0.5, 0.0) * float(news.get("slope", 0.0))
+		var up := Rules.jump_up() * t - 0.5 * g * t * t if t < land else roof
+		return Vector3(0, ground + (up if t > 0.0 else 0.0), -9.0 * (minf(t, land) + 1.0) - after * maxf(t - land, 0.0))
+	var info := {}
+	var told := 0
+	var next := 0
+	for frame in 260:
+		var t := (frame - 60) / 60.0
+		if frame == next:
+			told += 1
+			next += int(every[told % every.size()])
+			if not news.has("lost") or told % int(news.lost) != 0:
+				var late: bool = news.has("late") and absf(t - float(news.late)) < 0.05
+				var pos: Vector3 = place.call(t - 0.05 if late else t)
+				info = {"weapon": "sword", "speed": 9.0 if t < land else after, "leap": t > 0.0 and t < Rules.jump_seconds(),
+						"pos": info.pos if late and news.has("twice") else pos}
+		view.apply(info) # la même nouvelle sert à plusieurs images
+		view._process(1.0 / 60.0)
+		var shown := t - view.delay
+		if shown > 0.2 and shown < land - 0.2:
+			_check(view._motion.leap == 1.0, "%s : il court dans le vide à %.1f m" % [what, view.position.y])
+			_check(view._motion.land_left == 0.0, "%s : il se reçoit en l'air" % what)
+		elif shown > land + 0.3:
+			_check(view._motion.leap == 0.0, "%s : encore en l'air %.2f s après la réception" % [what, shown - land])
+	view.apply({"weapon": "sword", "speed": 0.0, "pos": view.position, "heading": 0.6, "leap": false})
+	for frame in 20:
+		view._process(1.0 / 60.0)
+		_check(view._motion.leap == 0.0, "%s : il saute encore en se retournant" % what)
+	view.free()
+
+
+## Un combattant que l'essai fait vivre image par image.
+func _fighter(info: Dictionary) -> FighterView:
+	var view := FighterView.new()
+	root.add_child(view)
+	view.set_process(false)
+	view.setup(info)
+	return view
+
+
+## Tué en plein saut ou en selle, il tombe jusqu'au sol, sans y arriver d'un coup.
+func _killed_aloft() -> void:
+	Footing.ground = func(_x: float, _z: float) -> float: return 0.0
+	for info: Dictionary in [{"pos": Vector3(0, 4.0, 0)}, {"mount": "horse"}]:
+		var view := _fighter(info)
+		view._process(1.0 / 60.0)
+		view.play_death()
+		var before: float = view._rig.global_position.y
+		for frame in 120:
+			view._process(1.0 / 60.0)
+			var now: float = view._rig.global_position.y
+			_check(before - now < 0.25, "mort en l'air : il tombe de %.2f m d'un coup" % (before - now))
+			before = now
+		_check(before < 0.3 and before > -0.3, "mort en l'air : il reste à %.2f m du sol" % before)
+		view.free()
+	Footing.ground = Callable()
+
+
+## À l'impact, la traînée finit à la pointe de l'arme, à pied comme en selle.
+func _trails() -> void:
+	for weapon: String in _carried():
+		if CombatAnim.is_ranged(weapon) or not Rules.can_charge(weapon) or weapon == "fists":
+			continue
+		for mount: String in ["", "horse"]:
+			var view := _fighter({"weapon": weapon, "mount": mount})
+			for frame in 40:
+				view._process(1.0 / 60.0)
+			view.play_attack(weapon)
+			while view.anim.attack < view.anim.windup() - 0.001:
+				view._process(1.0 / 60.0)
+			var box := LootView.weapon_mesh(weapon).get_aabb()
+			var tip: Vector3 = view._rig.hand.global_transform * Vector3(0, 0, box.position.z)
+			var trail := CombatAnim.trail_points(weapon, -box.position.z, CombatAnim.TRAIL_FRAMES - 1, 0, mount != "")
+			var gap := tip.distance_to(view._swoosh.global_transform * (trail[-1][0] as Vector3))
+			_check(gap < 0.15, "%s%s : la traînée finit à %.2f m de la pointe" % [weapon, " en selle" if mount != "" else "", gap])
+			view.free()
+
+
+## Une arme prise juste après un coup de hallebarde arrive dans la main, pas à côté.
+func _swaps() -> void:
+	for at: float in [0.1, 0.5, 0.9]: # part du geste déjà faite
+		var view := _fighter({"weapon": "halberd"})
+		for frame in 40:
+			view._process(1.0 / 60.0)
+		view.play_attack("halberd")
+		var seconds: float = float(Rules.WEAPONS.halberd.windup) + Rules.RECOVERY
+		for frame in 90:
+			if frame == roundi(seconds * at * 60.0):
+				view.apply({"weapon": "sword"})
+			view._process(1.0 / 60.0)
+			if view.anim.shown == "sword":
+				_check(absf(view._pose.slide) < 0.01, "épée prise après la hallebarde : à %.2f m du poing" % view._pose.slide)
+		view.free()
+
+
+## Dans l'eau : les pieds se posent au fond, montent plus haut pour en sortir, et ni les mains
+## ni l'arme ne trempent.
+func _wades() -> void:
+	var dry := _foot_top(0.0)
+	_check(_foot_top(0.4) > dry + 0.08, "eau aux genoux : les pieds ne montent pas plus haut qu'au sec")
+	for depth: float in [0.4, 0.7, 1.0]:
+		for weapon: String in ["fists", "sword", "halberd"]:
+			var anim := CombatAnim.new()
+			var motion := BodyMotion.new()
+			var pose := BodyPose.new()
+			anim.equip(weapon)
+			for frame in 150:
+				anim.advance(1.0 / 60.0)
+				motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -7.5 * Rules.wade_pace(depth)), "depth": depth})
+				motion.fill(pose)
+				anim.apply(pose, motion)
+				_rig.pose(pose)
+				if frame < 60:
+					continue
+				for i in 2:
+					_check(pose.feet[i].y > -0.01, "eau de %.1f m : pied %d sous le fond" % [depth, i])
+					_check(_rig.wrists[i].global_position.y > depth, "eau de %.1f m, %s : main %d mouillée" % [depth, weapon, i])
+
+
+## Jusqu'où montent les pieds en marchant à 4 m/s dans tant d'eau (m).
+func _foot_top(depth: float) -> float:
+	var motion := BodyMotion.new()
+	var pose := BodyPose.new()
+	var top := 0.0
+	for frame in 150:
+		motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -4.0), "depth": depth})
+		motion.fill(pose)
+		if frame > 60:
+			top = maxf(top, pose.feet[0].y)
+	return top
 
 
 ## En boule, rien ne passe sous le sol et le corps se relève à sa place.
@@ -249,9 +551,56 @@ func _beasts() -> void:
 		view.free()
 
 
-## Les mini-boss : chaque silhouette a son allure, un pied posé ne glisse pas, la jambe
-## d'appui touche le sol, et le boss mort finit couché.
+## Les araignées : un pied posé ne glisse pas, en ligne droite ou en tournant, la pointe de la patte
+## arrive à son appui, et la mort ne passe pas à travers le sol.
+func _crawlers() -> void:
+	for kind: String in AnimalView.SHAPES:
+		if AnimalView.SHAPES[kind].get("form", "") != "spider":
+			continue
+		var view := CaveBeastView.new()
+		root.add_child(view)
+		view.setup({"id": 4, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+		view.set_process(false)
+		var size: float = view._shape.size
+		for way: Vector2 in [Vector2(0, 0), Vector2(1.5, 0), Vector2(5, 0), Vector2(5, 1.6), Vector2(0, 1.5)]: # m/s, rad/s
+			view._speed = way.x
+			var last: Array[Vector3] = []
+			var planted := 0
+			var spin := way.y / 60.0
+			for frame in 150:
+				view._last_turn = -spin
+				view._animate(1.0 / 60.0)
+				var feet: Array[Vector3] = view._steps.feet
+				for k in CaveBeastView.LEGS:
+					if frame < 60 or view._steps.lifted(k):
+						continue
+					var tip: Vector3 = view._toes[k].global_transform * Vector3(CaveBeastView.SPIDER.bones[2], 0, 0)
+					var gap := tip.distance_to(view._rig.transform * (feet[k] * size))
+					_check(gap < 0.05 * size, "%s à %s : pointe %d à %.2f m de son appui" % [kind, way, k, gap])
+					if last.size() == CaveBeastView.LEGS and last[k].y == 0.0 and feet[k].y == 0.0:
+						planted += 1
+						var slid := feet[k].distance_to(last[k] + Vector3(-spin * last[k].z, 0, way.x / 60.0 / size + spin * last[k].x))
+						_check(slid < 0.001, "%s à %s : le pied %d glisse de %.3f m" % [kind, way, k, slid])
+				last = feet.duplicate()
+			_check(planted > 100, "%s à %s : trop peu de pieds au sol (%d)" % [kind, way, planted])
+		view.play_death()
+		var low := INF
+		for frame in 240:
+			view._dead_time += 1.0 / 60.0
+			view._animate_death(1.0 / 60.0)
+			for k in CaveBeastView.LEGS:
+				low = minf(low, minf(view._shins[k].global_position.y, view._toes[k].global_position.y))
+		_check(low > -0.10 * size, "%s morte : une patte à %.2f m sous le sol" % [kind, -low])
+		view.free()
+
+
+## Les mini-boss : chaque silhouette a son allure et son corps souple ; il avance sans que ses pieds posés
+## glissent, sa jambe d'appui touche le sol, et rien ne passe dessous, ni pied ni arme, pendant ses attaques ;
+## touché, il recule ; il se lève, et mort, il finit couché.
 func _bosses() -> void:
+	_boss_poses()
+	_boss_path()
+	_boss_chains()
 	for kind: String in Catalog.KINDS:
 		var figure: String = Catalog.KINDS[kind].get("figure", "")
 		if not BossView.SHAPES.has(figure):
@@ -261,62 +610,377 @@ func _bosses() -> void:
 		root.add_child(view)
 		view.setup({"id": 5, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "health": 1.0})
 		view.set_process(false)
-		var motion: BossMotion = view._motion
-		var leg := float(BossView.SHAPES[figure].hip[1]) * float(BossView.SHAPES[figure].size)
+		_boss_body(view, kind)
+		var size := float(view._shape.size)
 		for speed: float in [0.0, 1.5, float(BossMotion.STYLES[figure].full)]:
-			view._speed = speed
-			var last: Array[Vector3] = []
-			var was: Array[bool] = []
-			var planted := 0
-			for frame in 180:
-				view._process(1.0 / 60.0)
-				if frame < 60: # le temps de prendre son allure
-					continue
-				for k in 2:
-					if not motion.planted[k]:
-						continue
-					var reach: float = view._legs[k].position.distance_to(motion.feet[k])
-					_check(absf(reach - leg) < 0.02 * leg or reach < leg,
-							"%s à %.1f m/s : la jambe %d ne touche pas le sol (%.2f m pour %.2f)" % [kind, speed, k, reach, leg])
-					if last.size() == 2 and was[k] and speed > 0.0:
-						planted += 1
-						var slid := absf((motion.feet[k].z - last[k].z) - speed / 60.0)
-						_check(slid < speed / 60.0 * 0.12, "%s à %.1f m/s : le pied %d glisse de %.3f m" % [kind, speed, k, slid])
-				last = motion.feet.duplicate()
-				was = motion.planted.duplicate()
-			_check(speed == 0.0 or planted > 10, "%s à %.1f m/s : aucun pied ne se pose" % [kind, speed])
-		# Jambes raides : pendant ses gestes, le pied posé le plus loin touche le sol sans s'y enfoncer.
-		if view._joints.is_empty():
-			for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
-				view.play_warn(move, [], 0.4)
-				var sunk := _sunk(view, leg)
-				_check(sunk < 0.03, "%s, %s : un pied s'enfonce de %.2f m" % [kind, move, sunk])
+			_boss_walks(view, "%s à %.1f m/s" % [kind, speed], speed, 0.0)
+		_boss_walks(view, kind + " qui tourne sur place", 0.0, 1.2)
+		for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
+			view.play_warn(move, [], 0.5)
+			var low := _lowest(view, ceili((BossGestures.length(view._gesture, 0.5) + 0.1) * 60.0))
+			_check(low > -0.05 * size, "%s, %s : un pied ou l'arme passe à %.2f m sous le sol" % [kind, move, -low])
+			_check(view._gesture == "", "%s, %s : le geste ne finit pas" % [kind, move])
+		var before := view._posture.chest.y.z
 		view.play_hurt()
-		var hurt := _sunk(view, leg, 1)
-		_check(view._rig.rotation.x > 0.02, "%s : touché, il ne recule pas le buste" % kind)
-		_check(view._joints.size() > 0 or hurt < 0.03, "%s touché : un pied s'enfonce de %.2f m" % [kind, hurt])
+		view._process(0.07)
+		_check(view._posture.chest.y.z > before + 0.04, "%s : touché, il ne recule pas le buste" % kind)
 		view.play_death()
-		for frame in 240:
-			view._process(1.0 / 60.0)
-		_check(absf(absf(view._rig.rotation.x) - PI * 0.5) < 0.15, "%s mort : il ne finit pas couché" % kind)
+		var sunk := _lowest(view, 240)
+		_check(sunk > -0.06 * size, "%s mort : un pied à %.2f m sous le sol" % [kind, -sunk])
+		_check(absf(absf(Hinges.pitch_of(view._posture.pelvis)) - PI * 0.5) < 0.15 \
+				and view._posture.hips.y < 0.6 * float(view._shape.hip[1]) * size, "%s mort : il ne finit pas couché" % kind)
 		view.free()
+		_boss_wakes(kind)
+		for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
+			if Moves.MOVES[move].get("effect", "") == "leap":
+				_boss_killed_aloft(kind, move)
 
 
-## Fait jouer « frames » images et rend de combien un pied posé passe sous le sol, au pire (m).
-func _sunk(view: BossView, leg: float, frames := 45) -> float:
+## Les poses ne nomment que ce que REST connaît : une faute de frappe ne se verrait pas.
+func _boss_poses() -> void:
+	var poses := {}
+	for name: String in BossGestures.GESTURES:
+		for part: String in ["load", "raise", "strike", "rush"]:
+			poses["%s.%s" % [name, part]] = BossGestures.GESTURES[name].get(part, {})
+	for how: String in BossGestures.WAKE:
+		for step: Array in BossGestures.WAKE[how].poses:
+			poses["%s à %.2f" % [how, step[0]]] = step[1]
+	for figure: String in BossView.SHAPES:
+		poses["repos de " + figure] = BossView.SHAPES[figure].get("rest", {})
+	for name: String in poses:
+		for key: String in poses[name]:
+			_check(BossGestures.REST.has(key), "%s : « %s » n'existe pas dans REST" % [name, key])
+
+
+## Un bond décolle avant l'impact et retombe à l'impact, là où il est annoncé.
+func _boss_path() -> void:
+	var path := BossPath.new()
+	path.start(Vector3.ZERO)
+	path.expect("leap", 1.0, Vector3(0, 0, -9))
+	var top := 0.0
+	var fell := -1.0
+	for frame in 90:
+		path.advance(1.0 / 60.0, 0.15)
+		top = maxf(top, path.high)
+		if path.landed and fell < 0.0:
+			fell = (frame + 1) / 60.0
+	_check(top > 1.5, "un bond de 9 m ne monte qu'à %.1f m" % top)
+	_check(absf(fell - 1.0) < 0.05, "il retombe à %.2f s pour un impact à 1 s" % fell)
+	_check(path.at.distance_to(Vector3(0, 0, -9)) < 0.1, "il retombe en %s" % path.at)
+	for k in 5: # puis la nouvelle vient : il est déjà là
+		path.hear(Vector3(0, 0, -9))
+		path.advance(0.1, 0.15)
+	_check(path.at.distance_to(Vector3(0, 0, -9)) < 0.1 and path.high == 0.0, "retombé, il repart en %s" % path.at)
+
+
+## La partie annonce l'attaque suivante avant qu'on sache où la précédente l'a mené : les deux déplacements se
+## voient, sans saut d'une image à l'autre. Une nouvelle perdue ne l'arrête pas. Mort, il ne repart plus.
+func _boss_chains() -> void:
+	for first: String in ["dash", "retreat"]:
+		var path := BossPath.new()
+		path.start(Vector3.ZERO)
+		path.expect(first, 0.5, Vector3.INF, "un")
+		var worst := 0.0
+		var moved := 0
+		var was := path.at
+		for frame in 150:
+			if frame == 30: # son impact : la suivante s'annonce, puis vient la nouvelle de sa place
+				path.expect("dash", 1.0, Vector3.INF, "deux")
+				path.hear(Vector3(0, 0, 8))
+				_check((path.charging or path.flying()) and path.doing == "un" and path.overtaken(), "%s enchaîné : il ne se voit pas" % first)
+			elif frame == 90:
+				path.hear(Vector3(8, 0, 8))
+				_check(path.charging and path.doing == "deux" and not path.overtaken(), "la charge qui suit ne se voit pas")
+			elif frame % 6 == 0:
+				path.hear(path.place())
+			path.advance(1.0 / 60.0, 0.15)
+			worst = maxf(worst, path.at.distance_to(was))
+			moved += 1 if path.at.distance_to(was) > 0.05 else 0
+			was = path.at
+		_check(worst < 0.4 and moved > 40, "%s puis charge : il saute de %.2f m en une image" % [first, worst])
+	var late := BossPath.new()
+	late.start(Vector3.ZERO)
+	var steps := Vector2(INF, 0.0)
+	var before := late.at
+	for frame in 300:
+		if frame % 6 == 0 and frame % 30 != 24: # une nouvelle sur cinq se perd
+			late.hear(Vector3(0, 0, -3.0 * frame / 60.0))
+		late.advance(1.0 / 60.0, 0.15)
+		if frame > 60:
+			steps = Vector2(minf(steps.x, late.at.distance_to(before)), maxf(steps.y, late.at.distance_to(before)))
+		before = late.at
+	_check(steps.x > 0.04 and steps.y < 0.06, "nouvelles perdues : il avance de %.3f à %.3f m par image, au lieu de 0,05" % [steps.x, steps.y])
+	for killed: float in [0.1, 0.5, 0.8]: # tué avant de décoller, puis en l'air
+		var path := BossPath.new()
+		path.start(Vector3.ZERO)
+		path.expect("leap", 1.0, Vector3(0, 0, -9))
+		for frame in 200:
+			if frame == roundi(killed * 60.0):
+				path.stop()
+			path.advance(1.0 / 60.0, 0.15)
+		var spot := Vector3.ZERO if killed < 0.4 else Vector3(0, 0, -9)
+		_check(path.at.distance_to(spot) < 0.01 and path.high == 0.0, "tué à %.1f s d'un bond, son corps finit en %s, à %.1f m de haut" % [killed, path.at, path.high])
+
+
+## Son buste plie : poids gravés, et une matière à lui, car celle de ses membres plie autrement.
+func _boss_body(view: BossView, kind: String) -> void:
+	var model: String = view._shape.model
+	_check(BossFlex.PARTS.has(model) and not view._joints.is_empty(), "%s : ni plis ni articulations" % kind)
+	_check(view._body.material_override.shader == BossFlex.BossShader, "%s : son buste ne plie pas" % kind)
+	for part: MeshInstance3D in view._legs + view._arms:
+		_check(part.material_override.shader == Body.BodyShader, "%s : un membre a la matière du buste" % kind)
+	var least := 1.0
+	var most := 0.0
+	for color: Color in view._body.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+		least = minf(least, color.b)
+		most = maxf(most, color.b)
+	_check(least < 0.05 and most > 0.95, "%s : poids de pli non gravés (tools/blender/assouplir.gd)" % kind)
+
+
+## Fait avancer (« speed ») ou tourner (« turn ») un boss, une nouvelle tous les dixièmes de seconde comme en
+## partie : un pied posé reste où il est dans le monde et touche le sol.
+func _boss_walks(view: BossView, what: String, speed: float, turn: float) -> void:
+	var motion: BossMotion = view._motion
+	var size := float(view._shape.size)
+	var place: Vector3 = view.position
+	var heading: float = view.rotation.y
+	var last: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var was: Array[bool] = [false, false]
 	var worst := 0.0
-	for frame in frames:
-		view._process(1.0 / 30.0 if frames > 1 else 0.05)
-		var reach := -INF
+	var gap := 0.0
+	var landed := 0
+	for frame in 210:
+		heading += turn / 60.0
+		place += Vector3(0, 0, -speed / 60.0).rotated(Vector3.UP, heading)
+		if frame % 6 == 0:
+			view.apply({"pos": place, "heading": heading})
+		view._process(1.0 / 60.0)
 		for k in 2:
-			if view._motion.planted[k]:
-				reach = maxf(reach, view._legs[k].position.distance_to(view._motion.feet[k]))
-		if reach > -INF:
-			worst = maxf(worst, leg - reach)
-	return worst
+			var foot: Vector3 = view.global_transform * motion.feet[k]
+			if frame > 60 and motion.planted[k]:
+				gap = maxf(gap, absf(_sole(view, k)))
+				if was[k]:
+					worst = maxf(worst, foot.distance_to(last[k]))
+				else:
+					landed += 1
+			last[k] = foot
+			was[k] = motion.planted[k]
+	_check(worst < maxf(speed / 60.0 * 0.12, 0.004), "%s : un pied posé glisse de %.3f m par image" % [what, worst])
+	_check(gap < 0.03 * size, "%s : un pied posé est à %.3f m du sol" % [what, gap])
+	_check(speed == 0.0 and turn == 0.0 or landed > 3, "%s : aucun pied ne se pose" % what)
+
+
+## Tué en plein bond, il s'écrase où il retombe et n'en bouge plus.
+func _boss_killed_aloft(kind: String, move: String) -> void:
+	var view := BossView.new()
+	root.add_child(view)
+	view.setup({"id": 8, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "health": 1.0})
+	view.set_process(false)
+	view.play_warn(move, [ZONE.merged({"pos": Vector3(0, 0, -9)}, true)], 1.0)
+	for frame in 48:
+		view._process(1.0 / 60.0)
+	_check(view.position.y > 0.5, "%s, %s : il n'est pas en l'air" % [kind, move])
+	view.play_death()
+	for frame in 240:
+		view._process(1.0 / 60.0)
+	_check(view.position.distance_to(Vector3(0, 0, -9)) < 0.05 and view._motion.fall > 0.99,
+			"%s tué pendant %s : il finit en %s" % [kind, move, view.position])
+	view.free()
+
+
+## Il se lève : à demi, rien ne passe sous le sol ; debout, il a sa pose à lui.
+func _boss_wakes(kind: String) -> void:
+	var stats: Dictionary = Catalog.KINDS[kind]
+	if not stats.has("sleep") or not BossGestures.WAKE.has(stats.sleep.how):
+		return
+	var view := BossView.new()
+	root.add_child(view)
+	view.setup({"id": 6, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "health": 1.0, "wake": 0.0})
+	view.set_process(false)
+	var low := INF
+	for frame in roundi(float(stats.sleep.rise) * 60.0) + 60:
+		view.apply({"wake": clampf((frame - 30) / (float(stats.sleep.rise) * 60.0), 0.0, 1.0)})
+		view._process(1.0 / 60.0)
+		if stats.sleep.how == "lying":
+			low = minf(low, _lowest(view, 0))
+	_check(low > -0.05 * float(view._shape.size), "%s se lève : un pied ou l'arme à %.2f m sous le sol" % [kind, -low])
+	_check(view._woken >= 1.0 and absf(view._figure.position.y) < 0.01, "%s : il ne finit pas de se lever" % kind)
+	view.free()
+
+
+## Joue « frames » images et rend la hauteur du plus bas de ses pieds et du bout de son arme (m).
+func _lowest(view: BossView, frames: int) -> float:
+	var low := INF
+	for frame in maxi(frames, 1):
+		if frames > 0:
+			view._process(1.0 / 60.0)
+		for k in 2:
+			low = minf(low, _sole(view, k))
+		if view._held != null and not view.dying:
+			low = minf(low, view._tip().y)
+	return low
+
+
+## Hauteur du dessous d'un pied dessiné, à la pointe ou au talon, le plus bas des deux : le même pli que
+## shaders/body.gdshader.
+func _sole(view: BossView, k: int) -> float:
+	var joints: Dictionary = view._joints
+	var paint: ShaderMaterial = view._legs[k].material_override
+	var low := INF
+	for z: float in joints.foot:
+		var p := Hinges.turned(Vector3(0, joints.sole.y, z), joints.ankle, paint.get_shader_parameter("bend_end"))
+		p = Hinges.turned(p, joints.knee, paint.get_shader_parameter("bend"))
+		low = minf(low, (view._legs[k].global_transform * p).y)
+	return low
 
 
 ## Ce que lancent les boss et ce qu'ils laissent : tout ce que nomment les données existe, pièce et image.
+## Les dragons marchent sur leurs poignets sans glisser, chaque attaque a son geste, ils volent, se posent, meurent.
+func _dragons() -> void:
+	for name: String in DragonGestures.POSES:
+		for key: String in DragonGestures.POSES[name]:
+			_check(DragonGestures.POSES.stand.has(key), "dragon, %s : « %s » n'existe pas dans stand" % [name, key])
+	for name: String in DragonGestures.GESTURES:
+		for part: String in ["first", "wind", "strike", "after"]:
+			_check(DragonGestures.POSES.has(DragonGestures.GESTURES[name].get(part, "stand")), "dragon, %s : pas d'attitude « %s »" % [name, part])
+	for move: String in DragonGestures.OWN:
+		_check(Moves.MOVES.has(move) and DragonGestures.GESTURES.has(DragonGestures.OWN[move]), "dragon : geste à part de « %s » inconnu" % move)
+	for kind: String in Dragon.KINDS:
+		var view := _dragon(kind, false)
+		_check(view._shins[0].material_override.shader == DragonLimbs.DragonShader and view._thighs[0].material_override.shader == Body.BodyShader,
+				"%s : une pièce a la matière d'une autre" % kind)
+		_dragon_walks(view, kind + " au pas", float(Catalog.KINDS[kind].pace) * Rules.WALK_SPEED, 0.0)
+		_dragon_walks(view, kind + " qui tourne sur place", 0.0, 1.2)
+		for frame in 90:
+			view._process(1.0 / 60.0)
+		for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
+			var zone := ZONE.merged({"shape": "cone", "pos": view.position, "dir": Vector2(0.8, -0.6).rotated(-view.rotation.y), "angle": 30.0}, true)
+			var before := view.rotation.y + float(view._pose.twist)
+			view.play_warn(move, [zone], 0.9)
+			var low := INF
+			for frame in 270:
+				view._process(1.0 / 60.0)
+				low = minf(low, _dragon_low(view))
+			_check(low > -0.05, "%s, %s : quelque chose passe à %.2f m sous le sol" % [kind, move, -low])
+			_check(view._gesture == "" and absf(float(view._pose.twist)) < 0.05 and absf(angle_difference(before, view.rotation.y)) < 0.05,
+					"%s, %s : il ne revient pas à son attitude" % [kind, move])
+		view.play_death()
+		_check(_dragon_dies(view) > -0.10, "%s mort : quelque chose passe sous le sol" % kind)
+		view.free()
+	_dragon_flies()
+
+
+func _dragon(kind: String, aloft: bool) -> DragonView:
+	var view := DragonView.new()
+	root.add_child(view)
+	view.setup({"id": 7, "kind": kind, "pos": Vector3.UP * (Dragon.FLIGHT_HEIGHT if aloft else 0.0), "heading": 0.0, "health": 1.0, "aloft": aloft})
+	view.set_process(false)
+	return view
+
+
+## Ses quatre appuis dans le monde : les poignets de ses ailes, puis la pointe de ses pieds.
+func _dragon_props(view: DragonView) -> Array[Vector3]:
+	var out: Array[Vector3] = [view._hands[0].global_position, view._hands[1].global_position]
+	for k in 2:
+		var shin: Node3D = view._shins[k]
+		out.append(shin.to_global((DragonLimbs.SHAPE.ankle as Vector3) + view._motion.ankles[k] * (DragonMotion.FOOT.toe as Vector3)))
+	return out
+
+
+## Le plus bas de ses poignets, de ses pieds, de son museau et de sa queue (m).
+func _dragon_low(view: DragonView) -> float:
+	var low := INF
+	var props := _dragon_props(view)
+	for at in props:
+		low = minf(low, at.y)
+	low = minf(low, view._head.to_global(DragonLimbs.SHAPE.mouth).y)
+	return minf(low, view._tail[-1].to_global(Vector3(0, 0, 2.0)).y)
+
+
+func _dragon_walks(view: DragonView, what: String, speed: float, turn: float) -> void:
+	var place: Vector3 = view.position
+	var heading: float = view.rotation.y
+	var last := _dragon_props(view)
+	var was: Array[bool] = [false, false, false, false]
+	var worst := 0.0
+	var which := 0
+	var landed := 0
+	for frame in 300:
+		heading += turn / 60.0
+		place += Vector3(0, 0, -speed / 60.0).rotated(Vector3.UP, heading)
+		if frame % 6 == 0:
+			view.apply({"pos": place, "heading": heading})
+		view._process(1.0 / 60.0)
+		var props := _dragon_props(view)
+		for k in 4:
+			var down: bool = not view._motion.steps.lifted(k)
+			var slid := Vector2(props[k].x - last[k].x, props[k].z - last[k].z).length()
+			if frame > 60 and down and was[k] and slid > worst:
+				worst = slid
+				which = k
+			elif frame > 60 and down and not was[k]:
+				landed += 1
+			was[k] = down
+		last = props
+	_check(worst < 0.012, "%s : %s glisse de %.3f m par image" % [what, ["un poignet", "un poignet", "un pied", "un pied"][which], worst])
+	_check(landed > 6, "%s : il ne fait que %d pas" % [what, landed])
+
+
+## Joue sa mort jusqu'au bout ; rend le plus bas où il est passé.
+func _dragon_dies(view: DragonView) -> float:
+	var low := INF
+	for frame in 400:
+		view._process(1.0 / 60.0)
+		if not view._motion.falling:
+			low = minf(low, _dragon_low(view))
+	_check(view._motion.still() and view._motion.trunk.origin.y < -0.9, "un dragon mort ne finit pas couché")
+	return low
+
+
+## Il s'envole, tourne en battant des ailes, se pose ; tué en vol, il tombe jusqu'au sol.
+func _dragon_flies() -> void:
+	var view := _dragon("mist_dragon", false)
+	var top := 0.0
+	var beat := Vector2(INF, -INF)
+	var tips := INF
+	for frame in roundi((Dragon.FLIGHT_SECONDS + 1.5) * 60.0):
+		var t := frame / 60.0
+		var up := smoothstep(0.0, 1.0, clampf(minf(t, Dragon.FLIGHT_SECONDS - t) / Dragon.FLIGHT_RISE, 0.0, 1.0))
+		var at := Vector3(cos(t * Dragon.FLIGHT_SPIN), 0, sin(t * Dragon.FLIGHT_SPIN)) * Dragon.FLIGHT_CIRCLE * up + Vector3.UP * Dragon.FLIGHT_HEIGHT * up
+		if frame % 6 == 0:
+			view.apply({"pos": at, "heading": -t * Dragon.FLIGHT_SPIN + PI, "aloft": t < Dragon.FLIGHT_SECONDS})
+		view._process(1.0 / 60.0)
+		top = maxf(top, view.position.y)
+		if t > 3.0 and t < 8.0:
+			beat = Vector2(minf(beat.x, view._motion.wings[0].x.y), maxf(beat.y, view._motion.wings[0].x.y))
+		if t > 1.5:
+			for k in 2:
+				tips = minf(tips, view._hands[k].to_global(Vector3(4.0 if k == 0 else -4.0, 0, 0)).y if float(view._pose.shut) < 0.3 else INF)
+	_check(top > Dragon.FLIGHT_HEIGHT * 0.95, "un dragon ne monte qu'à %.1f m" % top)
+	_check(beat.y - beat.x > 0.5, "en vol, ses ailes ne battent que de %.2f" % (beat.y - beat.x))
+	_check(tips > -0.4, "en se posant, le bout d'une aile passe à %.2f m sous le sol" % -tips)
+	_check(view.position.length() < 0.1 and not view._motion.flying, "posé, il est en %s" % view.position)
+	view.free()
+	view = _dragon("mist_dragon", false)
+	view.apply({"pos": Vector3.ZERO})
+	for frame in 180:
+		view.apply({"pos": Vector3(0, minf(frame * 0.1, 14.0), 0), "aloft": true})
+		view._process(1.0 / 60.0)
+	view.play_death()
+	_dragon_dies(view)
+	_check(absf(view.position.y) < 0.05, "tué en vol, il finit à %.1f m du sol" % view.position.y)
+	view.free()
+	view = _dragon("mist_dragon", false)
+	view.play_warn("dragon_pounce", [ZONE.merged({"pos": Vector3(0, 0, -14)}, true)], 1.2)
+	for frame in 50:
+		view._process(1.0 / 60.0)
+	_check(view.position.y > 1.0, "un dragon ne bondit qu'à %.1f m" % view.position.y)
+	view.play_death()
+	_dragon_dies(view)
+	_check(absf(view.position.y) < 0.05, "tué en plein bond, il finit à %.1f m du sol" % view.position.y)
+	view.free()
+
+
 func _things() -> void:
 	for name: String in Moves.MOVES:
 		var way := ZoneThings.way_of(Moves.MOVES[name])

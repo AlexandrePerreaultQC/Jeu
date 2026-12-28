@@ -250,8 +250,8 @@ func _pose(how: Dictionary) -> void:
 		return
 	motion.set("body_at", Vector3.ZERO)
 	motion.set("body_turn", Vector3.ZERO)
-	motion.set("head_turn", Vector3(0.0, float(how.look), 0.0))
-	motion.set("head_rise", 0.0)
+	motion.set("neck", Vector3(0.0, float(how.look) * 0.5, 0.0))
+	motion.set("nod", Vector3(0.0, float(how.look) * 0.5, 0.0))
 	_actor.call("_pose")
 
 

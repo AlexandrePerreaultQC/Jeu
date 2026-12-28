@@ -1,12 +1,20 @@
 extends Node3D
 ## Les Dragons de brume : des vouivres faites des pièces de tools/concepts/ia/dragon, qui marchent
-## sur leurs ailes, volent, soufflent et meurent. Mêmes méthodes que les autres vues de créatures
-## (creatures_view.gd). Tout se règle ici : LOOKS (l'allure de chacun), SHAPE (articulations, les
-## mêmes pour tous), POSES (attitudes), GESTURES (gestes des attaques de creatures/boss_catalog.gd).
+## sur leurs ailes, volent, soufflent et meurent. Ici, l'allure de chacun (LOOKS), où on le voit, et ses
+## pièces ; comment il bouge : dragon_motion.gd ; ses attitudes et ses gestes : dragon_gestures.gd ; ses
+## mesures et ses plis : dragon_limbs.gd. Mêmes méthodes que les autres vues de créatures (creatures_view.gd).
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const Body := preload("res://src/view/body_parts.gd")
+const BossPath := preload("res://src/view/boss_path.gd")
+const Dust := preload("res://src/view/dust.gd")
+const Flash := preload("res://src/view/flash.gd")
+const Footing := preload("res://src/view/footing.gd")
+const Gestures := preload("res://src/view/dragon_gestures.gd")
+const Limbs := preload("res://src/view/dragon_limbs.gd")
+const Motion := preload("res://src/view/dragon_motion.gd")
+const Spring := preload("res://src/view/spring.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
 const WindedMark := preload("res://src/view/winded_mark.gd")
@@ -32,64 +40,19 @@ const LOOKS := {
 			{"on": "corps", "at": Vector3(-0.4, 4.0, 0.4), "color": Color(1.0, 0.62, 0.22), "energy": 1.6, "range": 3.0},
 			{"on": "corps", "at": Vector3(0.3, 3.7, 1.3), "color": Color(1.0, 0.62, 0.22), "energy": 1.2, "range": 2.6}]},
 }
-## neck, tail : [attache, tronçons, longueur d'un tronçon, rapetissement d'un tronçon au suivant].
-const SHAPE := {"size": 1.25,
-		"neck": [Vector3(0, 2.72, -2.15), 3, 1.0, 0.93], "jaw": Vector3(0, -0.14, -0.18),
-		"tail": [Vector3(0, 2.02, 2.55), 6, 1.1, 0.84],
-		"shoulder": Vector3(0.78, 2.72, -1.05), "wrist": Vector3(3.3, 0.10, -0.5),
-		"hip": Vector3(0.55, 2.10, 1.15), "knee": Vector3(0, -1.0, -0.45), "mouth": Vector3(0, -0.1, -1.3)}
-## Une attitude. neck : inclinaison de chaque tronçon du cou (> 0 : vers le haut) ; head ;
-## jaw : gueule ouverte ; lift : ailes levées (< 0 : baissées, -0,9 : poignets au sol) ; sweep :
-## ailes vers l'avant ; fold : mains repliées vers l'arrière ; tuck : mains relevées ; pitch : corps cabré ; twist : corps
-## tourné ; roll : couché sur le flanc ; rise : hauteur du corps (m) ; tail : queue relevée ;
-## sway : balancement de la queue ; thigh, shin : pattes ; flap : battement d'ailes (0 ou 1).
-const POSES := {
-	"stand": {"neck": [0.55, 0.25, -0.3], "head": -0.4, "jaw": 0.04, "lift": -0.9, "sweep": 0.25, "fold": 1.55, "tuck": 1.35,
-			"pitch": 0.0, "twist": 0.0, "roll": 0.0, "rise": 0.0, "tail": 0.07, "sway": 0.22, "thigh": 0.0, "shin": 0.0, "flap": 0.0},
-	"fly": {"neck": [0.12, 0.05, -0.12], "head": -0.08, "lift": 0.12, "sweep": 0.0, "fold": 0.0, "tuck": 0.0, "pitch": 0.05,
-			"tail": 0.0, "sway": 0.12, "thigh": 0.95, "shin": -0.7, "flap": 1.0},
-	"inhale": {"neck": [0.8, 0.5, 0.1], "head": -0.25, "jaw": 0.55, "pitch": 0.14, "lift": -0.75, "fold": 1.3},
-	"exhale": {"neck": [0.1, -0.12, -0.2], "head": -0.05, "jaw": 0.95, "pitch": -0.08},
-	"coil": {"neck": [0.85, 0.45, -0.5], "head": -0.6, "jaw": 0.7, "pitch": 0.06},
-	"snap": {"neck": [-0.12, -0.2, -0.1], "head": 0.12, "jaw": 0.0, "pitch": -0.16},
-	"wind": {"twist": 0.9, "tail": 0.0, "sway": 0.0, "neck": [0.4, 0.2, -0.2]},
-	"lash": {"twist": -5.4, "tail": -0.02, "sway": 0.0, "pitch": -0.05},
-	"rear": {"pitch": 0.5, "lift": 0.55, "fold": 0.2, "tuck": 0.0, "sweep": 0.0, "neck": [0.5, 0.3, -0.5], "head": -0.4, "jaw": 0.8, "rise": 0.5},
-	"crash": {"pitch": -0.12, "lift": -0.95, "fold": 1.2, "rise": -0.3, "neck": [0.2, 0.0, -0.2], "jaw": 0.3},
-	# S'ébrouer : ramassé sur ses pattes, puis le dos qui tremble et jette ce qu'il porte.
-	"hunch": {"neck": [0.1, -0.1, -0.35], "head": -0.2, "jaw": 0.25, "pitch": -0.04, "rise": -0.25, "lift": -0.7, "fold": 1.2, "tail": 0.16},
-	"shrug": {"neck": [0.35, 0.1, -0.4], "head": -0.45, "jaw": 0.6, "pitch": 0.08, "rise": 0.1, "lift": -0.55, "fold": 1.0, "tail": 0.0},
-	# Rugir : la tête ramenée contre la poitrine, puis tout le cou dressé, les ailes ouvertes.
-	"draw": {"neck": [0.5, 0.6, -0.9], "head": -0.9, "jaw": 0.1, "pitch": 0.12, "rise": -0.1, "lift": -0.6, "fold": 0.9},
-	"bellow": {"neck": [0.75, 0.35, 0.1], "head": 0.25, "jaw": 1.05, "pitch": 0.2, "rise": 0.15, "lift": 0.15, "fold": 0.35, "tuck": 0.2, "sweep": 0.1},
-	"pant": {"neck": [-0.15, -0.2, 0.05], "head": 0.25, "jaw": 0.5, "pitch": -0.06, "lift": -0.55, "fold": 0.7, "rise": -0.35},
-	"dead": {"neck": [-0.4, -0.25, 0.0], "head": 0.1, "jaw": 0.35, "lift": -0.55, "fold": 0.7, "tuck": 0.3, "roll": 0.95, "rise": -1.15,
-			"tail": 0.12, "sway": 0.0, "thigh": 0.6, "shin": -0.3, "flap": 0.0, "pitch": 0.0},
-}
-## Geste d'une attaque : « wind » pendant l'élan, « strike » à l'impact, tenu « hold » secondes.
-## mist : la gueule crache sa brume pendant ce temps. shudder : son corps tremble d'un flanc sur
-## l'autre, d'autant (rad), de la fin de l'élan à la fin du geste.
-const GESTURES := {
-	"breath": {"wind": "inhale", "strike": "exhale", "hold": 1.3, "mist": true},
-	"bite": {"wind": "coil", "strike": "snap", "hold": 0.35},
-	"tail": {"wind": "wind", "strike": "lash", "hold": 0.45},
-	"rear": {"wind": "rear", "strike": "crash", "hold": 0.6},
-	"shake": {"wind": "hunch", "strike": "shrug", "hold": 0.8, "shudder": 0.16},
-	"roar": {"wind": "draw", "strike": "bellow", "hold": 1.3, "shudder": 0.03},
-}
-const SHUDDER_FROM := 0.55    ## il tremble à partir de cette part de l'élan
-const SHUDDER_RATE := 26.0    ## … à tant de radians par seconde
-const PANT_HEAVE := 0.07      ## essoufflé, son dos monte et descend d'autant (m, rad)
-const PANT_RATE := 1.1        ## halètements par seconde
-const SWING := 0.2           ## la frappe part ce temps avant l'impact (s)
-const EASE := {"rest": 3.5, "wind": 5.0, "strike": 16.0} ## vivacité des changements d'attitude
-const FLAP := 3.4            ## battements d'ailes (rad/s)
-const FLAP_REACH := 0.6      ## ampleur du battement (rad)
-const BANK := 0.5            ## il penche dans ses virages en vol
+const FLYING_STEP := 9.0     ## m : en vol, il va jusque-là d'une nouvelle à l'autre (path.step)
+const SNAP := 30.0           ## m : au-delà, il a disparu et reparu
+const HEADING := [8.0, 5.0]  ## vivacité de ses demi-tours, au sol et en vol (spring.gd)
+const LAUNCH := [0.26, 1.0]  ## s : il s'envole ; ramassé au sol, puis il a rejoint sa place dans le ciel
+const TOUCH := 0.25          ## m : plus bas, il est posé
+const FAR_UP := 99.0         ## m : hauteur annoncée quand rien ne dit où est le sol
+const FALL := {"pull": 14.0, "drag": 3.0, "slide": 5.0} ## mort en vol : chute (m/s²), élan perdu en l'air puis au sol (1/s)
+const BULK := 2.2            ## taille de ses chocs sur le sol (dust.gd)
+const GUST := {"puffs": 12, "from": 3.0, "away": 6.5, "big": 1.3} ## ses ailes chassent la poussière autour de lui (m)
+const FLASH_SECONDS := 0.12
+const ROOM := 2.5            ## m : ses pièces pliées sortent de leur boîte au repos
 const BAR := 14
 const BAR_PIXEL := 0.014
-const TURN := 6.0
-const SNAP := 30.0           ## au-delà, il a disparu et reparu
 const DEATH_SECONDS := 9.0
 ## Le jet de brume glacée : des bouffées qui grossissent en s'éloignant de la gueule (mist_puffs.gd).
 const MIST := {"amount": 90, "seconds": 0.75, "size": 4.4, "grow": 0.25, "speed": [19.0, 24.0], "spread": 0.2,
@@ -101,63 +64,72 @@ var dying := false
 
 var _kind := ""
 var _look: Dictionary
-var _rig: Node3D
-var _neck: Array[Node3D] = []
+var _rig: Node3D             ## son corps
+var _neck: Array[Node3D] = [] ## trois tronçons, puis la tête
 var _head: Node3D
 var _jaw: Node3D
 var _tail: Array[Node3D] = []
+var _trunk: MeshInstance3D
 var _wings: Array[Node3D] = []  ## droite, gauche
 var _hands: Array[Node3D] = []
 var _thighs: Array[Node3D] = []
 var _shins: Array[Node3D] = []
+var _meshes: Array[MeshInstance3D] = []
 var _bar: Label3D
 var _mist: MistPuffs
 var _marks := ZoneMarks.new()
 var _winded := WindedMark.new()
-var _to := Vector3.ZERO
+var _lights := BodyLights.new()
+var _path := BossPath.new()
+var _motion := Motion.new()
 var _turn := 0.0
-var _speed := 0.0
+var _heading := Vector2.ZERO ## cap affiché, vitesse
 var _aloft := false
-var _pose := {}              ## attitude affichée, qui rejoint celle voulue
-var _gesture := ""
-var _elapsed := 0.0
-var _windup := 1.0
-var _phase := 0.0
-var _walk := 0.0
-var _bank := 0.0
+var _launch := INF           ## secondes depuis qu'il s'envole
+var _spot := Vector3.ZERO    ## … d'où
+var _stood := INF            ## hauteur du dernier sol qu'il a touché
+var _pace := Vector3.ZERO    ## vitesse affichée (m/s)
+var _landed := false         ## son geste a déjà frappé le sol
 var _hurt := 0.0
 var _dead := 0.0
-var _shudder := 0.0           ## de combien il penche en tremblant (rad)
-var _lights := BodyLights.new()
+var _pose: Dictionary:       ## l'attitude du moment
+	get: return _motion.pose
+var _gesture: String:        ## le geste en cours, « » sans
+	get: return _motion.gesture
 
 
 func setup(info: Dictionary) -> void:
 	_kind = info.kind
 	_look = LOOKS[_kind]
 	position = info.pos
-	_to = position
+	_path.start(position)
+	_path.snap = SNAP
 	_turn = info.get("heading", 0.0)
+	_heading = Vector2(_turn, 0.0)
 	rotation.y = _turn
 	_build()
 	_marks.accent = _look.lights[0].color
 	add_child(_marks)
-	var tall := float(Catalog.KINDS[_kind].tall)
-	_winded.setup(Vector3(0, 2.0, -4.2), tall + 2.2, 3.0)
+	_winded.setup(Limbs.SHAPE.mouth, float(Catalog.KINDS[_kind].tall) + 2.2, 3.0, _head)
 	add_child(_winded)
 	_aloft = info.get("aloft", false)
-	_pose = _wanted("fly" if _aloft else "stand")
+	if not _aloft:
+		_stood = position.y
+	_motion.start(float(info.get("id", 0)), _turn, _aloft)
 	apply(info)
+	_show()
 
 
 func apply(info: Dictionary) -> void:
 	if dying:
 		return
-	_speed = info.get("speed", 0.0)
-	_aloft = info.get("aloft", false)
-	var pos: Vector3 = info.get("pos", _to)
-	if pos.distance_to(_to) > SNAP:
-		position = pos
-	_to = pos
+	var aloft: bool = info.get("aloft", false)
+	if aloft and not _aloft:
+		_launch = 0.0
+		_spot = position
+	_aloft = aloft
+	_path.step = FLYING_STEP if aloft or _launch < LAUNCH[1] else BossPath.STEP
+	_path.hear(info.get("pos", _path.place()))
 	_turn = info.get("heading", _turn)
 	if info.has("health"):
 		var full := clampi(ceili(float(info.health) * BAR), 0, BAR)
@@ -169,7 +141,9 @@ func play_attack(_weapon: String) -> void:
 
 
 func play_hurt() -> void:
-	_hurt = 0.15
+	_hurt = FLASH_SECONDS
+	Flash.light(_meshes, true)
+	_motion.flinch()
 
 
 func play_block(_parry: bool, _broken: bool) -> void:
@@ -178,7 +152,8 @@ func play_block(_parry: bool, _broken: bool) -> void:
 
 func play_death() -> void:
 	dying = true
-	_gesture = ""
+	_path.stop()
+	_motion.die()
 	_bar.visible = false
 	_mist.emitting = false
 	_winded.stop()
@@ -189,11 +164,21 @@ func play_death() -> void:
 func play_warn(move: String, zones: Array, seconds: float) -> void:
 	if dying:
 		return
-	_gesture = Moves.MOVES[move].get("gesture", "")
-	_elapsed = 0.0
-	_windup = maxf(seconds, 0.01)
+	var data: Dictionary = Moves.MOVES[move]
+	_landed = false
+	_path.expect(data.get("effect", ""), seconds, zones[0].pos if not zones.is_empty() else Vector3.INF)
+	_motion.strike(Gestures.of(move, data.get("gesture", "")), seconds, zones.map(_aim.bind(seconds)))
 	_marks.show_zones(move, zones, seconds)
 	_winded.stop()
+
+
+## Quand et où porte cette zone : [secondes après l'annonce, cap, demi-ouverture].
+func _aim(zone: Dictionary, seconds: float) -> Array:
+	var way: Vector2 = zone.dir
+	var to := Vector2(zone.pos.x - _path.place().x, zone.pos.z - _path.place().z)
+	if zone.shape not in ["cone", "line"] and to.length() > float(Catalog.KINDS[_kind].girth):
+		way = to
+	return [seconds + float(zone.get("delay", 0.0)), atan2(-way.x, -way.y), deg_to_rad(float(zone.get("angle", 0.0)))]
 
 
 ## Il reprend son souffle, « seconds » durant ; spent : à bout.
@@ -211,106 +196,175 @@ func charging() -> bool:
 	return false
 
 
-# --- Attitudes ----------------------------------------------------------------
-
-## L'attitude nommée, complétée par celle de base (debout ou en vol).
-func _wanted(key: String) -> Dictionary:
-	var base: Dictionary = POSES.stand.duplicate(true)
-	if _aloft and not dying:
-		base.merge(POSES.fly, true)
-	base.merge(POSES[key], true)
-	return base.duplicate(true) # les tables d'ici ne se modifient pas
-
+# --- Où on le voit ----------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	var key := "fly" if _aloft else "stand"
-	var ease: float = EASE.rest
-	var mist := false
-	_shudder = 0.0
+	if delta <= 0.0:
+		return
+	_lights.update(delta)
+	if _hurt > 0.0:
+		_hurt -= delta
+		if _hurt <= 0.0:
+			Flash.light(_meshes, false)
+	var was := position
 	if dying:
 		_dead += delta
-		key = "dead"
-		position.y = move_toward(position.y, _ground(), delta * 14.0) # il tombe s'il volait
 		if _dead > DEATH_SECONDS:
 			queue_free()
 			return
+		_fall(delta)
 	else:
-		position = position.lerp(_to, minf(delta / maxf(delay, 0.03), 1.0))
-		var before := rotation.y
-		rotation.y = lerp_angle(rotation.y, _turn, minf(delta * TURN, 1.0))
-		_bank = lerpf(_bank, clampf(angle_difference(before, rotation.y) / maxf(delta, 0.001) * BANK, -0.6, 0.6) if _aloft else 0.0,
-				minf(delta * 3.0, 1.0))
-		if _gesture != "" and GESTURES.has(_gesture):
-			_elapsed += delta
-			var gesture: Dictionary = GESTURES[_gesture]
-			var striking := _elapsed >= _windup - SWING
-			key = gesture.strike if striking else gesture.wind
-			ease = EASE.strike if striking else EASE.wind
-			mist = striking and gesture.get("mist", false)
-			if _elapsed > _windup * SHUDDER_FROM:
-				_shudder = float(gesture.get("shudder", 0.0)) * sin(_elapsed * SHUDDER_RATE)
-			if _elapsed >= _windup + float(gesture.hold):
-				_gesture = ""
-				_pose.twist = fposmod(float(_pose.twist) + PI, TAU) - PI # le tour complet de la queue est fini
-		elif _winded.left > 0.0 and not _aloft:
-			key = "pant"
-	_mist.emitting = mist
-	var want := _wanted(key)
-	if key == "pant":
-		var heave := sin(_winded.time * TAU * PANT_RATE) * PANT_HEAVE
-		want.pitch += heave
-		want.rise += heave
-	var k := 1.0 - exp(-ease * delta)
-	for name: String in want:
-		if want[name] is Array:
-			for i in want[name].size():
-				_pose[name][i] = lerpf(_pose[name][i], want[name][i], k)
-		else:
-			_pose[name] = lerpf(_pose[name], want[name], k)
-	_show(delta)
+		_follow(delta)
+	_pace = (position - was) / delta
+	var size := float(Limbs.SHAPE.size)
+	_motion.panting = _winded.weight() if _winded.left > 0.0 and not _aloft else 0.0
+	_motion.advance(delta, position / size, rotation.y, (position.y - _floor()) / size, _pace.y)
+	_strike_ground()
+	_show()
 
 
-## La hauteur où poser son corps mort : celle où le serveur l'a vu pour la dernière fois au sol.
-func _ground() -> float:
-	return _to.y if not _aloft else position.y - 60.0 * get_process_delta_time()
+## Il suit les nouvelles de sa place ; en s'envolant, il se ramasse d'abord sur ses pattes.
+func _follow(delta: float) -> void:
+	_path.advance(delta, delay)
+	var at := _path.at + Vector3.UP * _path.high
+	if _launch < LAUNCH[1]:
+		_launch += delta
+		at = _spot.lerp(at, smoothstep(LAUNCH[0], LAUNCH[1], _launch))
+	position = at
+	var to := _heading.x + angle_difference(_heading.x, _turn)
+	_heading = Spring.pull(_heading, to, HEADING[1 if _motion.flying else 0], 0.0, delta)
+	rotation.y = _heading.x
+	var up := position.y - _floor()
+	var flying := _launch >= LAUNCH[0] and (_aloft or (_motion.flying and up > TOUCH))
+	if _motion.flying and not flying:
+		_crash(0.8)
+	elif flying and not _motion.flying:
+		_crash(0.7)
+	_motion.flying = flying
+	_motion.crouching = _aloft and not flying
+	_motion.hopping = _path.flying()
+	if not _aloft and not flying:
+		_stood = _path.at.y
 
 
-func _show(delta: float) -> void:
-	_lights.update(delta)
-	var p := _pose
-	var flap: float = p.flap
-	_phase += delta * (FLAP if flap > 0.5 else 1.1)
-	var beat := sin(_phase)
-	var moving := clampf(_speed / 3.0, 0.0, 1.0) * (1.0 - flap)
-	_walk += delta * _speed * 1.1
-	_hurt = maxf(_hurt - delta, 0.0)
-	_rig.rotation = Vector3(p.pitch, p.twist, float(p.roll) - _bank * flap + _shudder)
-	_rig.position = Vector3(sin(_hurt * 90.0) * 0.12 if _hurt > 0.0 else 0.0,
-			float(p.rise) + (0.35 * -beat * flap) + 0.03 * sin(_phase) * (1.0 - flap), 0.0)
-	for i in _neck.size():
-		_neck[i].rotation = Vector3(float(p.neck[i]) + 0.03 * sin(_phase * 0.9 + i), 0.05 * sin(_phase * 0.5 + i * 0.7) * (1.0 - flap), 0)
-	_head.rotation.x = p.head
-	_jaw.rotation.x = -float(p.jaw)
-	for i in _tail.size():
-		_tail[i].rotation = Vector3(-float(p.tail) * (1.0 if i > 0 else -1.5),
-				float(p.sway) * sin(_phase * 0.8 - i * 0.7) * (0.4 + 0.12 * i), 0)
+## La hauteur du sol sous lui.
+func _floor() -> float:
+	if not _motion.flying and not _motion.falling:
+		return position.y
+	if Footing.ground.is_valid():
+		return Footing.ground.call(position.x, position.z)
+	if not _aloft: # rien ne dit où est le sol : c'est là où la partie le pose
+		return _path.at.y
+	return _stood if _stood != INF else position.y - FAR_UP
+
+
+## Mort : tué en vol, il tombe et glisse sur le ventre ; tué en plein bond, il le finit et s'écrase.
+func _fall(delta: float) -> void:
+	if _path.flying():
+		_path.advance(delta, delay)
+		position = _path.at + Vector3.UP * _path.high
+		if _path.landed:
+			_motion.hit_ground()
+		return
+	if _motion.falling:
+		_pace.y -= float(FALL.pull) * delta
+		var ground := _floor()
+		position.y += _pace.y * delta
+		if position.y <= ground:
+			position.y = ground
+			_motion.hit_ground()
+	else:
+		_pace.y = 0.0
+	var kept := exp(-delta * float(FALL.drag if _motion.falling else FALL.slide))
+	_pace *= Vector3(kept, 1, kept)
+	position += Vector3(_pace.x, 0, _pace.z) * delta
+
+
+# --- Chocs sur le sol ----------------------------------------------------------------
+
+## Ce que son geste fait au sol, une fois, à l'impact ; et son corps mort qui s'abat.
+func _strike_ground() -> void:
+	if _motion.landed_hard:
+		_crash(1.0)
+	if _landed or not _motion.struck():
+		return
+	_landed = true
+	var how: Dictionary = Gestures.GESTURES[_motion.gesture]
+	if how.get("lands", false):
+		for k in 2:
+			Dust.burst(self, _on_ground(_motion.steps.feet[k]), BULK, 0.8)
+	if how.get("blows", false):
+		for k in int(GUST.puffs):
+			var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / float(GUST.puffs))
+			Dust.puff(self, _on_ground(Vector3.ZERO) + way * float(GUST.from), float(GUST.big), way * float(GUST.away))
+
+
+## Tout son corps tombe ou s'arrache du sol.
+func _crash(hard: float) -> void:
+	Dust.burst(self, _on_ground(Vector3.ZERO), BULK, hard)
+
+
+## Un point de son repère (m, à la taille 1), au sol dans le monde.
+func _on_ground(at: Vector3) -> Vector3:
+	var out := position + (at * float(Limbs.SHAPE.size)).rotated(Vector3.UP, rotation.y + float(_motion.pose.twist))
+	return get_parent_node_3d().to_global(Vector3(out.x, _floor(), out.z)) if get_parent_node_3d() != null else out
+
+
+# --- Pièces --------------------------------------------------------------------------------
+
+## Place chaque pièce où le mouvement le dit.
+func _show() -> void:
+	var hips := Vector3(0, 0, (Limbs.SHAPE.hip as Vector3).z)
+	var twist := Basis(Vector3.UP, float(_motion.pose.twist))
+	var body := Transform3D(twist, hips - twist * hips) * _motion.trunk
+	_rig.transform = Transform3D(body.basis, body.origin * float(Limbs.SHAPE.size)).scaled_local(Vector3.ONE * float(Limbs.SHAPE.size))
+	_trunk.set_instance_shader_parameter(&"loose", Vector4(_motion.swell, 0, 0, 0))
+	_bend_chain(_neck, _motion.neck, 1.0)
+	_bend_chain(_tail, _motion.tail, 0.0)
+	_jaw.rotation.x = -float(_motion.pose.jaw)
 	for k in 2:
-		var side := 1.0 if k == 0 else -1.0
-		var step := sin(_walk + (0.0 if k == 0 else PI)) * moving
-		_wings[k].rotation = Vector3(0, side * (float(p.sweep) + 0.25 * step), side * (float(p.lift) + FLAP_REACH * beat * flap))
-		_hands[k].rotation = Vector3(0, -side * float(p.fold), side * (float(p.tuck) + 0.4 * sin(_phase - 1.1) * flap))
-		_thighs[k].rotation.x = float(p.thigh) - 0.45 * step
-		_shins[k].rotation.x = float(p.shin) + 0.3 * maxf(step, 0.0)
+		var side := Vector3(1.0 if k == 0 else -1.0, 1, 1)
+		var web := _motion.webs[k]
+		_wings[k].basis = _motion.wings[k]
+		_wings[k].set_instance_shader_parameter(&"turn", _packed(Quaternion(Vector3.BACK, _motion.elbows[k])))
+		_wings[k].set_instance_shader_parameter(&"loose", Vector4(web.x, web.y, web.z, 0))
+		var hand := Basis(Vector3.BACK, _motion.elbows[k]) * _motion.hands[k]
+		_hands[k].transform = Transform3D(hand if k == 0 else Limbs.mirrored(hand), Limbs.wrist_at(_motion.elbows[k]) * side)
+		_hands[k].set_instance_shader_parameter(&"loose", Vector4(web.x, web.y, web.z, 0))
+		_thighs[k].basis = _motion.thighs[k]
+		_shins[k].rotation.x = _motion.knees[k]
+		_shins[k].set_instance_shader_parameter(&"turn", _packed(_motion.ankles[k]))
+	_mist.emitting = _motion.spitting()
+
+
+## Tourne chaque tronçon et arrondit le pli jusqu'au suivant. last : part du dernier pli prise par le dernier tronçon.
+func _bend_chain(nodes: Array[Node3D], turns: Array[Vector3], last: float) -> void:
+	for i in nodes.size():
+		nodes[i].basis = Basis.from_euler(turns[i]).scaled(Vector3.ONE * nodes[i].scale.x)
+		if nodes[i] == _head:
+			continue
+		var next := turns[i + 1] if i + 1 < turns.size() else Vector3.ZERO
+		var whole := i + 1 >= nodes.size() or nodes[i + 1] == _head
+		nodes[i].set_instance_shader_parameter(&"turn", _packed(Quaternion.from_euler(turns[i])))
+		nodes[i].set_instance_shader_parameter(&"turn_next", _packed(Quaternion.from_euler(next)))
+		nodes[i].set_instance_shader_parameter(&"loose", Vector4(1.0 if i == 0 else 0.5, last if whole else 0.5, 0, 0))
+
+
+static func _packed(q: Quaternion) -> Vector4:
+	return Vector4(q.x, q.y, q.z, q.w)
 
 
 # --- Montage --------------------------------------------------------------------
 
-func _part(parent: Node3D, piece: String, at := Vector3.ZERO) -> Node3D:
+func _part(parent: Node3D, piece: String, at := Vector3.ZERO, side := 1.0) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = Body.piece("%s_%s" % [_look.model, piece])
 	node.material_override = Body.own_paint({}, _look.model)
+	Limbs.dress(node, piece.trim_suffix("_d").trim_suffix("_g"), side)
+	node.custom_aabb = node.mesh.get_aabb().grow(ROOM)
 	node.position = at
 	parent.add_child(node)
+	_meshes.append(node)
 	for lamp: Dictionary in _look.lights:
 		if lamp.on == piece:
 			_lights.add(node, lamp)
@@ -333,26 +387,27 @@ func _chain(piece: String, spec: Array, dir: float) -> Array[Node3D]:
 
 func _build() -> void:
 	_rig = Node3D.new()
-	_rig.scale = Vector3.ONE * float(SHAPE.size)
 	add_child(_rig)
 	_lights.start(true, LIGHT_FADE)
-	_part(_rig, "corps")
-	_neck = _chain("cou", SHAPE.neck, -1.0)
-	_head = _part(_neck[-1], "tete", Vector3(0, 0, -float(SHAPE.neck[2])))
-	_jaw = _part(_head, "machoire", SHAPE.jaw)
-	_tail = _chain("queue", SHAPE.tail, 1.0)
-	_part(_tail[-1], "queue_bout", Vector3(0, 0, float(SHAPE.tail[2])))
+	var shape := Limbs.SHAPE
+	_trunk = _part(_rig, "corps")
+	_neck = _chain("cou", shape.neck, -1.0)
+	_head = _part(_neck[-1], "tete", Vector3(0, 0, -float(shape.neck[2])))
+	_neck.append(_head)
+	_jaw = _part(_head, "machoire", shape.jaw)
+	_tail = _chain("queue", shape.tail, 1.0)
+	_part(_tail[-1], "queue_bout", Vector3(0, 0, float(shape.tail[2])))
 	for side: float in [1.0, -1.0]:
 		var name := "d" if side > 0.0 else "g"
 		var across := Vector3(side, 1, 1)
-		var wing := _part(_rig, "aile_" + name, (SHAPE.shoulder as Vector3) * across)
+		var wing := _part(_rig, "aile_" + name, (shape.shoulder as Vector3) * across, side)
 		_wings.append(wing)
-		_hands.append(_part(wing, "main_" + name, (SHAPE.wrist as Vector3) * across))
-		var thigh := _part(_rig, "cuisse", (SHAPE.hip as Vector3) * across)
+		_hands.append(_part(wing, "main_" + name, (shape.wrist as Vector3) * across, side))
+		var thigh := _part(_rig, "cuisse", (shape.hip as Vector3) * across)
 		_thighs.append(thigh)
-		_shins.append(_part(thigh, "jarret", SHAPE.knee))
+		_shins.append(_part(thigh, "jarret", shape.knee))
 	var mouth := Node3D.new()
-	mouth.position = SHAPE.mouth
+	mouth.position = shape.mouth
 	_head.add_child(mouth)
 	_mist = MistPuffs.new()
 	mouth.add_child(_mist)

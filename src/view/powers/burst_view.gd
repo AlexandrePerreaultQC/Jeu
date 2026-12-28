@@ -8,6 +8,8 @@ const Parts := preload("res://src/view/powers/power_parts.gd")
 const STEP := 1.5       ## le sol plus loin que ça (m) : aucun tapis, l'éclat est en l'air
 const CELLS := 10       ## finesse d'un tapis
 
+var kind := ""                ## son entrée dans BURSTS
+
 var _age := 0.0
 var _seconds := 1.0
 var _paints: Array[Array] = [] ## [matière, retard]
@@ -16,7 +18,8 @@ var _lamps: Array[Array] = []  ## [lampe, réglages]
 
 
 ## ground : (x, z) -> hauteur du sol, pour les ondes et les brûlures.
-func pop(kind: String, key: String, at: Vector3, ground: Callable) -> void:
+func pop(what: String, key: String, at: Vector3, ground: Callable) -> void:
+	kind = what
 	position = at
 	var look: Dictionary = Looks.BURSTS[kind]
 	_seconds = look.seconds

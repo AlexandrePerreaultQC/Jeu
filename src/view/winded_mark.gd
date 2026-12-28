@@ -4,27 +4,29 @@ extends Node3D
 ## start, et se penche tant que « weight » le dit.
 
 const Language := preload("res://src/text/language.gd")
-const MeshBuilder := preload("res://src/world/mesh_builder.gd")
-const LootView := preload("res://src/view/loot_view.gd")
+const Dust := preload("res://src/view/dust.gd")
 
 const TEXT := "Essoufflé !"
 const COLOR := Color(0.75, 0.93, 1.0)
-const BREATH := Color(0.93, 0.95, 0.98)
+const BREATH := Color(0.93, 0.95, 0.98, 0.55)
 const PUFF_EVERY := 0.77     ## secondes d'un souffle à l'autre
-const PUFF_SECONDS := 0.65
+const PUFF := {"big": 0.34, "way": Vector3(0, -0.10, -0.75)} ## une bouffée : taille, et où elle va (m, à la taille 1)
 const BLEND := 0.35          ## secondes pour se plier, et pour se redresser
 
 var left := 0.0              ## secondes de répit encore
 var time := 0.0              ## secondes depuis son début : le rythme du halètement
-var _mouth := Vector3.ZERO   ## où sort le souffle, dans le repère du corps (-Z devant)
+var _mouth := Vector3.ZERO   ## où sort le souffle, dans le repère de sa tête (-Z devant)
+var _head: Node3D            ## … sa tête, ou lui-même si elle ne bouge pas seule
 var _size := 1.0
 var _next := 0.0
 var _label: Label3D
 
 
-## mouth : la bouche ; top : hauteur de l'annonce ; size : taille des bouffées.
-func setup(mouth: Vector3, top: float, size: float) -> void:
+## mouth : la bouche ; top : hauteur de l'annonce ; size : taille des bouffées ; head : ce qui porte la
+## bouche, s'il bouge.
+func setup(mouth: Vector3, top: float, size: float, head: Node3D = null) -> void:
 	_mouth = mouth
+	_head = head if head != null else self
 	_size = size
 	_label = Label3D.new()
 	_label.text = Language.t(TEXT)
@@ -68,17 +70,6 @@ func _process(delta: float) -> void:
 
 
 func _puff() -> void:
-	if not is_inside_tree():
-		return
-	var mb := MeshBuilder.new()
-	mb.blob(Vector3.ZERO, Vector3(0.16, 0.12, 0.16) * _size, BREATH)
-	var node := MeshInstance3D.new()
-	node.mesh = mb.mesh(LootView.material())
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.position = _mouth
-	add_child(node)
-	var fade := node.create_tween().set_parallel()
-	fade.tween_property(node, "scale", Vector3.ONE * 2.4, PUFF_SECONDS)
-	fade.tween_property(node, "position", _mouth + Vector3(0, -0.25, -0.9) * _size, PUFF_SECONDS)
-	fade.tween_property(node, "transparency", 1.0, PUFF_SECONDS)
-	fade.chain().tween_callback(node.queue_free)
+	if is_inside_tree():
+		var way := _head.global_basis.orthonormalized() * (PUFF.way as Vector3) * _size
+		Dust.puff(self, _head.to_global(_mouth), float(PUFF.big) * _size, way, BREATH)

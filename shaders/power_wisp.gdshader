@@ -10,7 +10,6 @@ uniform float height = 1.0;
 uniform float pace = 3.0;       // radians par seconde
 uniform float bob = 0.1;        // va-et-vient de haut en bas
 uniform float tilt = 0.3;       // orbite penchée
-uniform float hop = 0.0;        // hauteur des bonds, si elle saute au lieu de glisser
 uniform float size = 0.03;
 uniform float tail = 0.3;       // secondes que dure la traîne
 uniform vec3 drift = vec3(0.0); // vitesse du porteur : la traîne reste derrière lui
@@ -22,7 +21,6 @@ varying float shine;
 vec3 orbit(float t, float k) {
 	float a = t * pace + k * 6.2832;
 	float up = height + sin(a * 1.7 + k * 9.0) * bob + sin(a + k * 3.0) * tilt * radius;
-	up += hop * (abs(sin(a * 1.5)) - 0.4);
 	float r = radius * (1.0 + 0.13 * sin(a * 0.61 + k * 5.0));
 	return vec3(cos(a) * r, up, sin(a) * r);
 }
