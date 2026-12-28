@@ -1,6 +1,6 @@
 extends SceneTree
-## Races de bêtes : modèles présents et complets, pieds tenus aux pattes, règles de voisinage
-## d'Alexandre, robes et lumières, mailles tassées fidèles.
+## Races de bêtes : modèles présents et complets, pattes cousues, parures attachées aux queues, règles de
+## voisinage d'Alexandre, robes et lumières, mailles tassées fidèles.
 ## godot --headless --path . -s tests/breeds_test.gd [-- --seeds=2]
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -12,12 +12,17 @@ const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Rules := preload("res://src/game/rules.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
+const Body := preload("res://src/view/body_parts.gd")
+const Flex := preload("res://src/view/beast_flex.gd")
 const Looks := preload("res://src/view/breed_looks.gd")
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const MOST_TRIANGLES := 28000 ## dessinés pour une bête entière, de près
 const GAP := 0.7 ## cm : plus loin de sa patte, un pied s'en détache à l'œil
+const SEAM := 0.001 ## m : deux bords cousus bougent ensemble, à cela près
+const ZONE_COAT := 1 ## numéros de zone peints dans les mailles (tools/blender/graver.gd, ZONES)
+const ZONE_HAIR := 6
 const CENTIMETRES := Transform3D(Vector3(100, 0, 0), Vector3(0, 100, 0), Vector3(0, 0, 100), Vector3.ZERO)
 
 var _errors := ErrorCounter.new()
@@ -43,7 +48,8 @@ func _run() -> void:
 			seeds = arg.get_slice("=", 1).to_int()
 	_test_data()
 	_test_views()
-	_test_feet()
+	_test_legs()
+	_test_tails()
 	_test_coats()
 	_test_lights()
 	_test_packing()
@@ -117,30 +123,102 @@ func _test_views() -> void:
 			view.free()
 
 
-## À pleine vitesse, aucun jour ne s'ouvre entre une patte et son pied.
-func _test_feet() -> void:
+## Les pièces d'une patte se touchent debout, et leurs bords bougent ensemble au galop : rien ne s'en détache.
+func _test_legs() -> void:
 	for kind: String in Breeds.BREEDS:
 		if CreaturesView.AnimalView.SHAPES[kind].has("form"):
 			continue
 		var stats: Dictionary = Catalog.KINDS[kind]
 		for breed in Breeds.of(kind).size():
 			var view := _view(kind, breed)
+			var model: String = Breeds.entry(kind, breed).model
+			var seams: Array[Array] = [] # par patte : [bords du haut de la cuisse, du genou, de la cheville]
+			for k in 4:
+				seams.append(_seams(view, k, model))
 			view._speed = stats.ride.run if stats.has("ride") else Rules.RUN_SPEED * float(stats.pace)
 			for k in 90: # le temps de prendre son allure
 				view._animate(1.0 / 60.0)
-			for end: String in ["avant", "arriere"]:
-				var shin: MeshInstance3D = view._meshes[view._pieces.find(end + "_bas")]
-				var foot: MeshInstance3D = view._meshes[view._pieces.find(end + "_pied")]
-				var tip := _tip(shin.mesh)
-				var solid := TriangleMesh.new() # en centimètres : Godot ne voit pas les triangles trop petits
-				solid.create_from_faces(CENTIMETRES * foot.mesh.get_faces())
-				var open := 0
-				for k in 40:
-					view._animate(1.0 / 60.0)
-					open += int(not _touch(solid, CENTIMETRES * foot.global_transform.affine_inverse() * shin.global_transform * tip))
-				_check(open == 0, "%s : un pied « %s » détaché de sa patte sur %d images de galop sur 40" % [
-						Breeds.entry(kind, breed).model, end, open])
+			var gaps := [0.0, 0.0, 0.0]
+			for frame in 40:
+				view._animate(1.0 / 60.0)
+				for k in 4:
+					for seam in 3:
+						gaps[seam] = maxf(gaps[seam], _apart(view, k, seam, seams[k][seam]))
+			for seam in 3:
+				_check(gaps[seam] < SEAM, "%s : au galop, %s s'ouvre de %.1f mm" % [
+						model, ["la hanche", "le genou", "la cheville"][seam], gaps[seam] * 1000.0])
 			view.free()
+
+
+## Les points à suivre à la hanche, au genou et à la cheville de la patte k, dans le repère de la pièce du dessus
+## (de la cuisse, pour la hanche). Vérifie au passage que, debout, le pied touche sa patte.
+func _seams(view: Node3D, k: int, model: String) -> Array[PackedVector3Array]:
+	var pieces: Array[MeshInstance3D] = view._flex.limb(k)
+	var folds: Vector4 = pieces[0].get_instance_shader_parameter(&"folds")
+	var top := PackedVector3Array() # ce que le tronc tient tout à fait
+	for p in pieces[0].mesh.get_faces():
+		if (view._flex.standing(k)[0] * p).y >= folds.y:
+			top.append(p)
+	_check(not top.is_empty(), "%s : la cuisse %d ne monte pas dans le tronc" % [model, k])
+	var solid := TriangleMesh.new() # en centimètres : Godot ne voit pas les triangles trop petits
+	solid.create_from_faces(CENTIMETRES * pieces[2].mesh.get_faces())
+	_check(_touch(solid, CENTIMETRES * _standing(view, k, 2).affine_inverse() * _tip(pieces[1].mesh)),
+			"%s : debout, le pied %d ne touche pas sa patte" % [model, k])
+	return [_some(top), _some(_hem(pieces[0])), _some(_hem(pieces[1]))]
+
+
+## Les points de cette pièce que l'os d'après emporte.
+func _hem(piece: MeshInstance3D) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for p in piece.mesh.get_faces():
+		if _carried(piece, p):
+			out.append(p)
+	return out
+
+
+## L'os d'après emporte-t-il ce point, tout à fait ou en partie ?
+func _carried(piece: MeshInstance3D, p: Vector3) -> bool:
+	var low := Vector3(0, (piece.get_instance_shader_parameter(&"joints") as Vector3).z, 0)
+	var across: Vector4 = piece.get_instance_shader_parameter(&"across")
+	return (p - low).dot(Vector3(0, across.z, across.w)) < (piece.get_instance_shader_parameter(&"folds") as Vector4).w
+
+
+## Debout, une pièce de la patte k dans le repère de celle du dessus : la cuisse dans le tronc, la jambe dans la
+## cuisse, le pied dans la jambe.
+func _standing(view: Node3D, k: int, piece: int) -> Transform3D:
+	var hind := int(k >= 2)
+	var turn: Basis = view._flex.standing(k)[piece]
+	match piece:
+		0: return Transform3D(turn, view._roots[k])
+		1: return Transform3D(turn, Vector3(0, -view._upper[hind], 0))
+	return Transform3D(turn, Vector3(0, -view._lower[hind], 0) - turn * view._ankles[hind])
+
+
+## Le plus grand écart entre un même point porté par une pièce de la patte k et par celle du dessus (m).
+func _apart(view: Node3D, k: int, piece: int, points: PackedVector3Array) -> float:
+	var pieces: Array[MeshInstance3D] = view._flex.limb(k)
+	var rest := _standing(view, k, piece)
+	var most := 0.0
+	for p in points:
+		if piece == 0: # le haut de la cuisse, porté par le tronc comme s'il y était sculpté
+			var skin: Vector3 = view._rig.global_transform * view._flex.spine_at(view._roots[k].z) * rest * p
+			most = maxf(most, skin.distance_to(pieces[0].global_transform * Flex.leg_point(pieces[0], p)))
+			continue
+		var q := rest.affine_inverse() * p
+		if _carried(pieces[piece], q): # dans une jambe courte, déjà pris dans le pli d'après
+			continue
+		var above := pieces[piece - 1].global_transform * Flex.leg_point(pieces[piece - 1], p)
+		most = maxf(most, above.distance_to(pieces[piece].global_transform * Flex.leg_point(pieces[piece], q)))
+	return most
+
+
+## Une vingtaine de ces points, pris un peu partout.
+func _some(points: PackedVector3Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var step := maxi(points.size() / 20, 1)
+	for i in range(0, points.size(), step):
+		out.append(points[i])
+	return out
 
 
 ## Les arêtes du bout d'une patte, deux points par arête.
@@ -168,6 +246,30 @@ func _touch(solid: TriangleMesh, edges: PackedVector3Array) -> bool:
 			if not solid.intersect_segment(middle - way * GAP, middle + way * GAP).is_empty():
 				return true
 	return false
+
+
+## Ce qui pend derrière la croupe sans être des crins (braises, anneaux, rubans) suit la queue quand elle se lève.
+func _test_tails() -> void:
+	for kind: String in Breeds.BREEDS:
+		if not CreaturesView.AnimalView.SHAPES[kind].has("mane"):
+			continue
+		for breed in Breeds.of(kind).size():
+			var model: String = Breeds.entry(kind, breed).model
+			var arrays := Body.piece("%s_corps" % model).surface_get_arrays(0)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			var rump := -INF
+			for i in points.size():
+				if _zone(colors[i]) == ZONE_COAT:
+					rump = maxf(rump, points[i].z)
+			var loose := 0
+			for i in points.size():
+				loose += int(points[i].z > rump + 0.01 and _zone(colors[i]) != ZONE_HAIR and colors[i].g < 0.5)
+			_check(loose == 0, "%s : %d points derrière la croupe ne suivent pas la queue" % [model, loose])
+
+
+func _zone(color: Color) -> int:
+	return roundi(color.r * 8.0)
 
 
 ## Les robes du cavalier vont à toutes les montures, et « naturelle » rend la robe peinte.

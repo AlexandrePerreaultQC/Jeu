@@ -1,8 +1,9 @@
 extends RefCounted
 ## Le corps souple des bêtes : dos qui s'arrondit, se creuse et suit les virages, encolure et nuque
-## qui plient, queue et oreilles qui traînent, côtes qui se gonflent. Le tronc et la tête sont deux
-## mailles d'un bloc : shaders/beast.gdshader les plie selon la place de chaque point. Ici, les cotes
-## de ces plis, et le même calcul pour ce qui s'y accroche (épaules, hanches, encolure, lanternes).
+## qui plient, queue et oreilles qui traînent, côtes qui se gonflent, cuisses cousues au tronc. Le tronc et
+## la tête sont deux mailles d'un bloc, chaque patte en a trois : shaders/beast.gdshader les plie selon
+## la place de chaque point. Ici, les cotes de ces plis, et le même calcul pour ce qui s'y accroche
+## (épaules, hanches, encolure, lanternes).
 ## Aucune décision : beast_motion.gd dit de combien plier. Apparence seule.
 
 const BeastShader := preload("res://shaders/beast.gdshader")
@@ -47,6 +48,11 @@ const BACK := {"axis": 0.72, "ribs": -0.06, "span": 0.34}
 ## axe, du côté des crins : la crinière ne bosse pas quand la tête descend. nape : demi-largeur du
 ## fondu de la nuque, en part de la longueur de la tête.
 const NECK := {"from": -0.10, "to": 0.72, "crest": 0.16, "nape": 0.16}
+## Près d'une articulation, la peau suit en partie l'os d'avant et en partie l'os d'après ; hauteurs, au
+## repos, en parts de celle de la hanche. hip : de combien au-dessous et au-dessus de la hanche le tronc
+## lâche la cuisse ; knee : demi-hauteur du pli du genou et du jarret ; ankle : hauteur du pli au-dessus de la
+## cheville, en part de celle-ci (AnimalView.SHAPES, « pastern ») : le pied, lui, reste d'un bloc.
+const LEG := {"hip": [0.24, 0.06], "knee": 0.08, "ankle": 0.6}
 
 var back := Vector4.ONE      ## hauteur de l'axe, demi-longueur qui plie, milieu et demi-longueur des côtes
 var neck := Vector3.ZERO     ## pied de l'encolure, dans le repère du corps
@@ -60,6 +66,7 @@ var _spine := Vector4.ZERO   ## dernier pli envoyé, pour spine_at() et neck_poi
 var _neck_turn := Quaternion.IDENTITY
 var _nape_turn := Quaternion.IDENTITY
 var _longer := 0.0
+var _limbs: Array[Array] = [] ## par patte : [ses pièces, leurs rotations debout]
 
 
 ## shape : une entrée d'AnimalView.SHAPES.
@@ -77,7 +84,7 @@ func _init(kind: String, shape: Dictionary) -> void:
 	_nape_out = Vector4(out.x, out.y, out.z, face.length() * float(NECK.nape))
 
 
-## La matière « paint » de la bête, pour une pièce qui plie (« corps » ou « tete »).
+## La matière « paint » de la bête, pour une de ses pièces : « corps », « tete » ou une patte.
 func supple(paint: ShaderMaterial, piece: String) -> ShaderMaterial:
 	var out: ShaderMaterial = paint.duplicate()
 	out.shader = BeastShader
@@ -90,6 +97,9 @@ func supple(paint: ShaderMaterial, piece: String) -> ShaderMaterial:
 		if _parts.has("ears"):
 			var at: Vector2 = _parts.ears[0]
 			out.set_shader_parameter("ear", Vector4(at.x, at.y, _parts.ears[1], _parts.ears[2]))
+		return out
+	if piece != "corps":
+		out.set_shader_parameter("leg_piece", true)
 		return out
 	out.set_shader_parameter("back", back)
 	if _parts.has("tail"):
@@ -120,6 +130,64 @@ func bend_neck(node: MeshInstance3D, turn: Vector3, nod: Vector3, longer: float,
 	node.set_instance_shader_parameter(&"neck_turn", _packed(_neck_turn))
 	node.set_instance_shader_parameter(&"nape_turn", _packed(_nape_turn))
 	node.set_instance_shader_parameter(&"stretch", Vector2(longer, ears))
+
+
+## Coud une patte : à appeler une fois, dans l'ordre. pieces : cuisse, jambe, pied ; high : hauteur de la hanche ;
+## upper, shin : longueurs des deux os ; ankle : la cheville, dans le repère du pied ; stand : rotation de
+## chaque os dans le précédent quand la bête est debout, comme ses pièces ont été sculptées.
+func sew(pieces: Array[MeshInstance3D], high: float, upper: float, shin: float, ankle: Vector3, stand: Array[Basis]) -> void:
+	var knee := high * float(LEG.knee)
+	var foot := maxf(ankle.y * float(LEG.ankle), 0.001)
+	var folds: Array[Vector4] = [Vector4(-high * float(LEG.hip[0]), high * float(LEG.hip[1]), -knee, knee),
+			Vector4(-knee, knee, 0, foot), Vector4(0, foot, -2.0, -1.0)]
+	var joints: Array[Vector3] = [Vector3(0, 0, -upper), Vector3(0, 0, -shin), Vector3(ankle.y, ankle.z, 0)]
+	# Les deux pièces d'une articulation mesurent la hauteur vers le même côté : leurs bords bougent ensemble.
+	var hip := stand[0].transposed() * Vector3.UP
+	var half := (Vector3.UP + stand[1].y).normalized()
+	var half_below := stand[1].transposed() * half
+	var across: Array[Vector4] = [Vector4(hip.y, hip.z, half.y, half.z),
+			Vector4(half_below.y, half_below.z, stand[2].y.y, stand[2].y.z), Vector4(1, 0, 1, 0)]
+	for k in 3:
+		pieces[k].set_instance_shader_parameter(&"joints", joints[k])
+		pieces[k].set_instance_shader_parameter(&"across", across[k])
+		pieces[k].set_instance_shader_parameter(&"folds", folds[k])
+	_limbs.append([pieces, stand])
+
+
+## Plie la patte « leg ». girdle : le tronc à la hanche ; bones : rotation de chaque os dans le précédent.
+func bend_leg(leg: int, girdle: Basis, bones: Array[Basis]) -> void:
+	var pieces := limb(leg)
+	var stand := standing(leg)
+	for k in 3:
+		var held := bones[k].transposed() * (girdle * stand[k] if k == 0 else stand[k])
+		pieces[k].set_instance_shader_parameter(&"held", _packed(held.get_rotation_quaternion()))
+		if k < 2:
+			var next := bones[k + 1] * stand[k + 1].transposed()
+			pieces[k].set_instance_shader_parameter(&"next", _packed(next.get_rotation_quaternion()))
+
+
+## Les pièces d'une patte (cuisse, jambe, pied), et la rotation de chacune dans la précédente quand la bête est debout.
+func limb(leg: int) -> Array[MeshInstance3D]:
+	return _limbs[leg][0]
+
+
+func standing(leg: int) -> Array[Basis]:
+	return _limbs[leg][1]
+
+
+## Où va un point d'une pièce de patte, dans le repère de sa pièce : le même calcul que la carte graphique.
+static func leg_point(piece: MeshInstance3D, p: Vector3) -> Vector3:
+	var joints: Vector3 = piece.get_instance_shader_parameter(&"joints")
+	var across: Vector4 = piece.get_instance_shader_parameter(&"across")
+	var folds: Vector4 = piece.get_instance_shader_parameter(&"folds")
+	var top := Vector3(0, joints.x, joints.y)
+	var low := Vector3(0, joints.z, 0)
+	var before := smoothstep(folds.x, folds.y, (p - top).dot(Vector3(0, across.x, across.y)))
+	var after := 1.0 - smoothstep(folds.z, folds.w, (p - low).dot(Vector3(0, across.z, across.w)))
+	var next: Variant = piece.get_instance_shader_parameter(&"next")
+	if next != null: # le pied n'a rien après lui
+		p = low + Quaternion.IDENTITY.slerp(_unpacked(next), after) * (p - low)
+	return top + Quaternion.IDENTITY.slerp(_unpacked(piece.get_instance_shader_parameter(&"held")), before) * (p - top)
 
 
 ## Où va la tranche du corps à cette place le long du dos : ce qui y est accroché la suit.
@@ -165,3 +233,7 @@ static func _point(at: Vector2) -> Vector3:
 
 static func _packed(q: Quaternion) -> Vector4:
 	return Vector4(q.x, q.y, q.z, q.w) if q.w >= 0.0 else Vector4(-q.x, -q.y, -q.z, -q.w)
+
+
+static func _unpacked(v: Vector4) -> Quaternion:
+	return Quaternion(v.x, v.y, v.z, v.w)

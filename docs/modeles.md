@@ -53,6 +53,8 @@ Les vingt-quatre races choisies par Alexandre (`styles.md`) sont faites par `too
 
 Les pattes d'araignée ont trois os et les ailes deux parties : leurs cotes sont en tête de `src/view/cave_beast_view.gd`, que `grottes.py` relit. Les os des autres sont dans `SHAPES` de `animal_view.gd`.
 
+Ce qui pend à la queue d'une monture sans être des crins (braises, anneaux, rubans) la suit quand elle se lève : `graver.gd` le marque d'après sa place (`TRAIN` dans `src/view/beast_flex.gd`).
+
 Une race pèse environ 230 Ko à télécharger, image comprise. De près elle compte 13 000 à 27 000 triangles (deux à cinq fois plus que l'ancien animal), à 25 m autant que lui, à 50 m moins.
 
 ## Le poids des pièces
