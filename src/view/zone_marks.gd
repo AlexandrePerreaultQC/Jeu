@@ -26,13 +26,16 @@ const REDNESS := 0.45        ## rouge : ses autres couleurs font au plus cette p
 const SHELTER_BEAM := {"height": 5.0, "power": 0.55, "edge": 1.2, "streaks": 0.7, "foot": 0.2}
 const BURST_SPEED := 34.0    ## m/s
 const BURST_SECONDS := 1.1
-## Découpe de la maille commune, assez fine pour suivre le relief : en travers (ou en tournant), le long.
-const LANE_STEPS := Vector2i(2, 14)
-const ROUND_STEPS := Vector2i(48, 6)
+## Découpe d'une nappe, assez fine pour suivre le relief : une case tous les CELL mètres, entre deux
+## bornes, en travers (ou en tournant) puis le long. Une petite zone coûte ainsi bien moins cher.
+const CELL := Vector2(0.65, 1.0)
+const LANE_STEPS := [Vector2i(2, 4), Vector2i(2, 14)]
+const ROUND_STEPS := [Vector2i(16, 2), Vector2i(48, 6)]
 
 ## (x, z) -> hauteur du sol ; donné par creatures_view.gd. Sans lui, tout est plat.
 static var ground := Callable()
 static var _sheets := {}     ## découpe -> maille plate
+static var _grids := {}      ## découpe -> [UV, triangles], communs à toutes ses mailles
 
 ## Couleur des lumières du boss : ses abris et ses ondes.
 var accent := Color(0.6, 0.85, 1.0):
@@ -141,7 +144,7 @@ static func _paint(zone: Dictionary, light: Color) -> ShaderMaterial:
 ## La nappe d'une zone : la maille commune, ou une à elle si le sol n'est pas plat.
 static func _sheet(zone: Dictionary, at: Transform3D, paint: ShaderMaterial) -> MeshInstance3D:
 	var lane: bool = zone.shape == "line"
-	var steps := LANE_STEPS if lane else ROUND_STEPS
+	var steps := _steps(zone, lane)
 	var reach := maxf(float(zone.length), float(zone.radius))
 	var node := MeshInstance3D.new()
 	if _even(zone, at, lane):
@@ -156,21 +159,46 @@ static func _sheet(zone: Dictionary, at: Transform3D, paint: ShaderMaterial) -> 
 	return node
 
 
+## En combien de cases couper cette zone (les nombres pairs seulement : peu de découpes différentes).
+static func _steps(zone: Dictionary, lane: bool) -> Vector2i:
+	var least: Vector2i = (LANE_STEPS if lane else ROUND_STEPS)[0]
+	var most: Vector2i = (LANE_STEPS if lane else ROUND_STEPS)[1]
+	var turn := deg_to_rad(float(zone.angle)) * 2.0 if zone.shape == "cone" else TAU
+	var across := float(zone.width) if lane else turn * float(zone.radius)
+	var along := float(zone.length) if lane else float(zone.radius) - float(zone.inner)
+	return Vector2i(ceili(across / CELL.x * 0.5) * 2, ceili(along / CELL.y * 0.5) * 2).clamp(least, most)
+
+
 ## Une nappe de « steps » cases : la carte graphique y range chaque sommet selon son UV.
 static func _cut(steps: Vector2i, height: Callable) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if not _grids.has(steps):
+		_grids[steps] = _grid(steps)
+	var uvs: PackedVector2Array = _grids[steps][0]
+	var points := PackedVector3Array()
+	points.resize(uvs.size())
+	for k in uvs.size():
+		points[k] = Vector3(0, height.call(uvs[k]), 0)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = _grids[steps][1]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+static func _grid(steps: Vector2i) -> Array:
+	var uvs := PackedVector2Array()
 	for j in steps.y + 1:
 		for i in steps.x + 1:
-			var uv := Vector2(i / float(steps.x), j / float(steps.y))
-			st.set_uv(uv)
-			st.add_vertex(Vector3(0, height.call(uv), 0))
+			uvs.append(Vector2(i / float(steps.x), j / float(steps.y)))
+	var faces := PackedInt32Array()
 	for j in steps.y:
 		for i in steps.x:
 			var a := j * (steps.x + 1) + i
-			for k: int in [a, a + 1, a + steps.x + 2, a, a + steps.x + 2, a + steps.x + 1]:
-				st.add_index(k)
-	return st.commit()
+			faces.append_array([a, a + 1, a + steps.x + 2, a, a + steps.x + 2, a + steps.x + 1])
+	return [uvs, faces]
 
 
 ## Le point de la zone à cet UV, comme shaders/zone.gdshader le place.

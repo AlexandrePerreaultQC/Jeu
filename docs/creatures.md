@@ -238,7 +238,9 @@ pour le butin. D'autres viennent au fracas pour participer ou contester. Mesure 
 Pour changer ou ajouter :
 - vie, butin, attaques, taille de l'arène : `src/creatures/creature_catalog.gd` ;
 - une version de plus : une entrée dans `KINDS` (attaques de la famille, `own`, `drops`), son nom dans
-  `bosses` du repaire, sa silhouette dans `SHAPES` ; `lairs_test.gd` et `gestures_test.gd` disent ce qui manque ;
+  `bosses` du repaire, sa silhouette dans `SHAPES`, son cri dans `BOSS_SOUNDS` (`src/audio/sound_catalog.gd`)
+  et sa musique dans `BOSS_TRACKS` (`src/audio/music_catalog.gd`) ; `lairs_test.gd` et `gestures_test.gd` disent
+  ce qui manque ;
 - forme, durée, portée d'une attaque, rage, portée du fracas : `src/creatures/boss_catalog.gd` ;
 - dégâts des attaques : `src/game/rules.gd` (`ATTACKS`) ; armes gagnées : `WEAPONS` ;
 - silhouette : `src/view/boss_view.gd` (`SHAPES`) ; gestes : `src/view/boss_gestures.gd` ; son : `src/audio/sound_catalog.gd` (`BOSS_SOUNDS`) ;
