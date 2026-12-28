@@ -1,7 +1,7 @@
 extends SceneTree
 ## Un invité par le vrai jeu (main.gd), face à une salle tenue par le test : il ne marche pas
 ## tant que la partie n'a pas commencé ; figé pendant la fin et la relance, il change d'île.
-## godot --headless --path . -s tests/guest_test.gd -- --port=7794
+## godot --headless --path . -s tests/guest_test.gd -- --port=7856
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Room := preload("res://src/net/room.gd")
@@ -65,7 +65,7 @@ func _launch(island: RefCounted) -> void:
 
 func _run() -> void:
 	OS.add_logger(_errors)
-	var port := 7794
+	var port := 7856
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--port="):
 			port = arg.substr(7).to_int()
