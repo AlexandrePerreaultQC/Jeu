@@ -14,6 +14,7 @@ import gobelin_corps as G
 import habits as H
 import marine as S
 import poils as W
+import sousbois as D
 import teintes as E
 from bandit import acier, bandelettes, sous, toile_de_sac
 from chef_bandits import pousse
@@ -158,7 +159,7 @@ def un():
         d = L.unit(nq * 0.8 + np.array([lean * 0.4, 0.9, 0.25]))
         s_ = L.Kitbag()
         U.fourchette(s_, 'metal_couvert', 0.215, 0.032)
-        H.fusionne(b, s_, q - d * 0.016, X.repere(L.unit(np.cross(d, (0.2, 0.1, 1.0))), -d))
+        H.fusionne(b, s_, q - d * 0.016, X.repere((-0.5, 0.0, -1.0), -d))
     for s, part in ((-1, 0.70), (1, 0.46)):
         q = v.oreille(s, part, -0.86)
         X.anneau(b, 'metal_laiton', q + (0, -0.014, 0), 0.016, 0.0030, (1.0, 0.2, 0.3), 12, 5)
@@ -174,18 +175,143 @@ def un():
     cu = S.cuivre(4, 0.42, 0.62, 0.9)
     p.paint(toile_sac=toile_de_sac((60, 47, 31), (132, 108, 74), 5, mud=(0.72, 0.56)), etoffe_torchon=U.torchon((166, 154, 126), (112, 30, 25), 0.0160, 4, 0.5, (0, -0.036), 0.15), etoffe_tablier=U.torchon((160, 148, 120), (110, 30, 25), 0.0160, 6, 0.7, plan=True),
             etoffe_chiffon=lambda t: E.drap(t, (66, 18, 16), (132, 44, 34), 7, dirt=0.5), toile_bande=bandelettes((78, 66, 50), (150, 134, 106), 0.030, 6, mud=(-0.20, -0.33)),
-            metal_poele=U.sourire(U.fonte(3), 0.142), metal_marmite=U.fonte(8, 0.35, 0.30), metal_passoire=U.percer(lambda t: E.acier(t, (44, 45, 48), (150, 152, 154), 0.72, 0.20, 5, scratch=0.8), U.trous_passoire((0.96, 1.02))),
+            metal_poele=U.sourire(U.fonte(3), 0.142, 1.044), metal_marmite=U.fonte(8, 0.35, 0.30), metal_passoire=U.percer(lambda t: E.acier(t, (44, 45, 48), (150, 152, 154), 0.72, 0.20, 5, scratch=0.8), U.trous_passoire((0.96, 1.02))),
             metal_couvert=lambda t: E.acier(t, (48, 47, 46), (164, 160, 150), 0.85, 0.10, 6, scratch=0.7), metal_cuivre=cu, metal_rape=U.percer(lambda t: E.acier(t, (40, 41, 44), (138, 140, 142), 0.7, 0.26, 9), U.trous_rape()),
             metal_dent=acier(0.05, 1.0, 3), metal_fers=acier(0.45, 0.6, 4), metal_boucle=lambda t: E.laiton(t, seed=3), metal_laiton=lambda t: E.laiton(t, seed=5, verdigris=0.3), cuir_sangle=E.cuir((40, 28, 20), (98, 70, 46), width=0.030, seed=3), cuir_ceinture=E.cuir((36, 25, 18), (92, 64, 42), width=0.046, seed=5),
             bois_manche=lambda t: M.timber(t, (70, 46, 28), (150, 110, 68), 4, rings=90.0), corde=lambda t: M.cord(t, (70, 56, 38), (150, 128, 90), 0.0075), lueur_rape=U.rape_lueur(0.056, 0.146))
     p.finesse('torse_metal_poele', 1.5)
     p.finesse('torse_lueur_rape', 1.8)
-    p.finesse('tete_metal_passoire', 1.3)
+    p.finesse('tete_metal_passoire', 1.7)
     arme = U.ciseau()
     arme.paint(metal_lame=lambda t: E.fil(t, (36, 38, 42), (150, 152, 156), seed=8, long=0.46, notch=1.2, rust=0.30, fuller=0.0), metal_laiton=lambda t: E.laiton(t, seed=5, verdigris=0.3), metal_fers=acier(0.40, 0.7, 5), corde=lambda t: M.cord(t, (70, 56, 38), (150, 128, 90), 0.0075),
                etoffe_chiffon=lambda t: E.drap(t, (66, 18, 16), (132, 44, 34), 7, dirt=0.5))
     return p, arme, None
 
 
+def deux():
+    """Le champignonneur : il cultive les champignons luisants des grottes, et ils poussent aussi
+    sur lui. Grand chapeau aux lamelles qui éclairent son visage, cuirasse d'écorce de bouleau,
+    épaules de polypores, jupe de feuilles, et une souche en fleurs sur le dos."""
+    fresh()
+    regime(0.60)
+    p = Perso('corps')
+    rnd = random.Random(182)
+    v = G.Tete(leve=-0.60, tombe=0.75, oreille=1.06, oreille_haut=0.92, sourire=0.75, gueule=0.45, nez=0.72, nez_gros=1.25, crochu=0.9, joues=0.45, menton=1.25, galoche=0.6, oeil=1.12, ouvert=0.74, pommettes=1.15, verrues=11, seed=182)
+    vol = G.nu(p, v, ventre=0.95, maigre=0.45, bosse=1.1, dents=dict(haut=7, bas=6, crocs=(0.55, 0.030), seed=6, manque=0.2))
+    trunk = vol['tronc']
+    # Jupe : mousse dessous, trois rangs de feuilles, ceinture de racines tressées
+    ob, mousse = jupon(trunk, 0.615, (0.262, 0.236), 9, 0.012, 0.030, 7, name='jupon', mat='mousse_masse', tris=900, froisse=0.0090)
+    p.put('bassin', ob)
+    low = L.Kitbag()
+    bord = lambda a: 0.858 - 0.030 * math.cos(a)
+    noms = ['feuille_0', 'feuille_0', 'feuille_1', 'feuille_0', 'feuille_2']
+    D.jupe_feuilles(low, noms, mousse, [lambda a: bord(a) - 0.108, lambda a: bord(a) - 0.055, lambda a: bord(a) - 0.004], 15, 0.150, 0.088, VENTRE, 0.008, 0.018, 3)
+    ring = np.array([H._around(mousse, bord(a), a, VENTRE, 0.0) for a in np.arange(30) / 30 * math.tau], float)
+    D.tresse(low, 'racine_brune', ring, L.unit((ring - (0, 0, VENTRE[1])) * (1, 0, 1)), 0.0125, 11, 5, 66)
+    for k, (a, drop) in enumerate(((-0.62, 0.020), (-0.98, 0.045))):   # bocaux de spores
+        q = np.asarray(H._around(mousse, bord(a) - 0.010, a, VENTRE, 0.050), float)
+        D.bocal(low, q + (0, -drop, 0), 0.034 - 0.004 * k, 0.082 - 0.008 * k)
+        K.rope(low, 'corde', [q + (0, -drop, 0), q + (0, 0.012, 0)], 0.0030, 3, sides=4)
+    a = 0.72                                                            # chapelet de champignons à sécher
+    q = np.asarray(H._around(mousse, bord(a) - 0.006, a, VENTRE, 0.034), float)
+    w = np.array([math.sin(a), 0, -math.cos(a)])
+    K.rope(low, 'corde', [q, q + w * 0.012 + (0, -0.09, 0), q + w * 0.016 + (0, -0.175, 0)], 0.0028, 7, sides=4)
+    for k in range(5):
+        c = q + w * (0.010 + 0.002 * k) + (0, -0.030 - 0.034 * k, 0)
+        D.champignon(low, c + (0, 0.004, 0), (0.35 * (-1) ** k, 0.9, 0.0), 0.012, 0.024 + 0.003 * (k % 2), 40 + k, 'chapeau_brun', 'pied_champi', 10)
+    p.bag('bassin', low, 50)
+    # Torse : lames d'écorce de bouleau cousues de racines
+    bag = L.Kitbag()
+    ang = np.linspace(-1.20, 1.20, 13)
+    sag = lambda a: -0.010 * math.cos(a * 1.3)
+    blades = H.lames(bag, 'ecorce_bouleau', trunk, (1.330, 1.232, 1.134, 1.036, 0.944), 0.116, ang, 0.012, 0.0, 0.0050, 0.0030, 'racine_brune', VENTRE, 3, 0.006, sag)
+    for x in (-0.52, 0.52):   # coutures en croix
+        for (g0, _), (g1, _) in zip(blades, blades[1:]):
+            j = int(np.argmin(np.abs(ang - x)))
+            for e in (-1, 1):
+                a_, b_ = g0[1, j] * (1, 1, 1), g1[1, j]
+                side = L.unit(g0[1, j + 1] - g0[1, j - 1]) * 0.016 * e
+                m = (a_ + b_) / 2
+                n = L.unit(m * (1, 0, 1) - (0, 0, VENTRE[1]))
+                L.tube(bag, 'racine_brune', [a_ - side + n * 0.004 + (0, -0.012, 0), m + n * 0.014, b_ + side + n * 0.006 + (0, 0.010, 0)], 0.0046, 4, n=5)
+    # Pèlerine de mousse : une nappe et trois rangs de brins
+    hem = lambda a: 1.345 - (0.115 if math.cos(a) > 0 else 0.150) * abs(math.cos(a)) ** 1.5
+    Gm, Nm = H.mantelet(bag, 'mousse_masse', trunk, hem, 0.42, 0.62, 1.462, 7, 27, 0.012, 0.010, folds=9, fold=0.010, jag=lambda u: 0.10 * math.sin(u * 40), seed=3)
+    for i, long in ((6, 0.062), (4, 0.052), (2, 0.044)):
+        row = K.resample(Gm[i], 40)
+        nor = L.unit(K.resample(Nm[i], 40))
+        D.frange_mousse(bag, trunk, row + nor * 0.006, long, 10 + i, gap=0.021)
+    # Souche sur le dos, tenue par ses propres racines ; trois grands champignons éclairent la nuque
+    sur = D.souche(bag, 'ecorce_souche', 'coeur_bois', (0.0, 1.035, 0.292), 0.104, 0.235, 5, -0.16, 24)
+    for s in (-1, 1):
+        D.racine(bag, 'racine_brune', pousse(trunk, [(s * 0.085, 1.120, 0.225), (s * 0.150, 1.300, 0.210), (s * 0.175, 1.440, 0.090), (s * 0.150, 1.440, -0.060), (s * 0.105, 1.330, -0.140), (s * 0.055, 1.235, -0.160)], 0.022), 0.019, 0.008, 6, 26, 3 + s, 0.12, 3)
+        D.racine(bag, 'racine_brune', pousse(trunk, [(s * 0.095, 1.060, 0.215), (s * 0.190, 1.080, 0.110), (s * 0.205, 1.075, -0.020), (s * 0.150, 1.060, -0.150)], 0.024), 0.016, 0.006, 6, 20, 7 + s, 0.12, 2)
+    for k, (dx, dz, high, r, lean) in enumerate(((0.000, 0.012, 0.300, 0.112, 0.02), (-0.062, 0.030, 0.185, 0.080, -0.34), (0.058, 0.036, 0.215, 0.072, 0.40), (0.030, -0.040, 0.120, 0.046, 0.30), (-0.040, -0.030, 0.100, 0.040, -0.20))):
+        D.champignon(bag, (dx, 1.225, 0.330 + dz), (lean, 1.0, 0.22), high, r, 60 + k, 'lueur_champi', 'pied_champi', 18, r > 0.06)
+    for k, (a, t, r) in enumerate(((2.2, 0.62, 0.060), (2.6, 0.36, 0.052), (4.0, 0.70, 0.058), (3.7, 0.42, 0.066), (3.2, 0.15, 0.048))):   # polypores au flanc
+        q, n = sur(a, t)
+        K.shelf(bag, 'polypore', q, n, r, 0.34, k + 3, 12)
+    for k in range(4):   # fougères
+        a = 0.9 + k * 1.5
+        d = np.array([math.sin(a) * 0.8, 0.85, 0.35 + 0.35 * math.cos(a)])
+        K.fern(bag, 'feuille_0', 'racine_brune', (0.075 * math.sin(a), 1.245, 0.335 + 0.05 * math.cos(a)), d, 0.200, 0.058, 8, 0.45, k)
+    q, n = sur(2.0, 0.90)
+    K.snail(bag, 'escargot_coquille', 'escargot_corps', q, n, (0, 1.0, 0.2), 0.030)
+    p.bag('torse', bag, 50)
+    # Bras : trois polypores étagés sur mousse ; racines et champignons aux avant-bras
+    b = L.Kitbag()
+    arm = vol['bras']
+    D.frange_mousse(b, arm, np.array([H._around(arm, 0.030, a, (0, 0), 0.004) for a in np.linspace(0.1, math.tau, 22)]), 0.075, 21, gap=0.022)
+    for k, (y, r) in enumerate(((0.052, 0.112), (0.002, 0.094), (-0.044, 0.074))):
+        K.shelf(b, 'polypore', np.asarray(H._around(arm, y, 1.45, (0, 0), 0.0), float), (1.0, 0.0, -0.12), r, 0.30, 20 + k, 16)
+    D.racines_bras(b, 'racine_brune', arm, -0.105, -0.205, 0.0092, 1.6, n=22, seed=3)
+    p.bag('bras_d', b, 50)
+    b = L.Kitbag()
+    fore = vol['avant']
+    H.fut(b, 'ecorce_bouleau', fore, (-0.060, -0.110, -0.165, -0.205), 14, 0.010, (0, -0.010), 0.0040, 0.0036, 'racine_brune')
+    D.racines_bras(b, 'racine_brune', fore, -0.040, -0.225, 0.0078, 1.7, (0, -0.010), 24, 5, 0.014)
+    D.bouquet(b, H._around(fore, -0.095, 1.15, (0, -0.010), 0.012), (0.9, 0.45, -0.35), 3, 0.021, 4, 0.020)
+    G.deux_cotes(p, 'avant_bras', b, 50)
+    # Jambes : manchons de mousse, racines
+    b = L.Kitbag()
+    shin = vol['tibia']
+    for y, long in ((-0.052, 0.070), (-0.105, 0.066)):
+        D.frange_mousse(b, shin, np.array([H._around(shin, y, a, (0, 0), 0.006) for a in np.linspace(0, math.tau, 20)[:-1]]), long, int(-y * 400), gap=0.021, closed=True)
+    D.racines_bras(b, 'racine_brune', shin, -0.090, -0.290, 0.0086, 1.9, n=26, seed=9)
+    for a, y in ((0.5, -0.17), (3.9, -0.21)):
+        q = np.asarray(H._around(shin, y, a, (0, 0), 0.010), float)
+        D.feuille(b, 'feuille_1', q, (0.2, 1.0, 0.0), q * (1, 0, 1), 0.085, 0.042)
+    p.bag('tibia_d', b, 50)
+    # Tête : le chapeau, ses verrues, trois petits passagers ; une barbe de mycélium
+    b = L.Kitbag()
+    at, r, haut = (0.0, 1.592, -0.074), 0.318, 0.198
+    sur = D.chapeau(b, 'dessus_chapeau', 'lueur_lamelles', at, r, haut, 4, 0.15, 0.03, 44, entaille=((2.35, 0.13, 0.17),))
+    for k in range(17):
+        a, u = k * 2.399 + 0.3, 0.16 + 0.74 * math.sqrt((k + 0.5) / 17)
+        q, n = sur(a, u)
+        K.dome(b, 'verrue', q - n * 0.004, n, rnd.uniform(0.012, 0.024) * (1.15 - 0.4 * u), 0.50, 7, 2)
+    for k, (a, u, n_) in enumerate(((-0.75, 0.62, 4), (2.9, 0.66, 5))):
+        q, n = sur(a, u)
+        D.bouquet(b, q - n * 0.006, L.unit(n + (0, 0.5, 0)), n_, 0.026, 11 + k, 0.030)
+    q, n = sur(0.95, 0.60)
+    K.snail(b, 'escargot_coquille', 'escargot_corps', q - n * 0.002, n, (0.2, 0.0, -1.0), 0.030)
+    K.closed_tube(b, 'mousse_masse', [np.array([0.186 * math.sin(a), 1.578, -0.108 - 0.190 * math.cos(a)]) for a in np.arange(26) / 26 * math.tau], [0.020 + 0.004 * math.sin(5 * a) for a in np.arange(26) / 26 * math.tau], 6, (0, 1.0, 0))
+    chin = [v.at(x, -0.150 + 0.9 * x * x, 0.150 - 1.0 * x * x) for x in np.linspace(-0.085, 0.085, 13)] + [v.at(x, -0.160 + 0.9 * x * x, 0.120 - 1.0 * x * x) for x in np.linspace(-0.070, 0.070, 9)]
+    K.hang(b, 'brins_mycelium', v.f, v.f.settle(np.array(chin, float), 0.002), 0.120, 0.017, 0.010, 5, 0.18, 0.55, 5, True, 0.30, 0.85)
+    for s, part in ((1, 0.60), (-1, 0.44), (-1, 0.76)):
+        q = v.oreille(s, part, 0.86)
+        D.bouquet(b, q - (0, 0.004, 0), (0.2 * s, 1.0, -0.2), 2, 0.018, 30 + s, 0.014)
+    p.bag('tete', b, 50)
+    # --- Peinture
+    G.peindre(p, v, 'lilas', (214, 196, 96), 28, 0.7)
+    D.matieres(p)
+    p.paint(dessus_chapeau=D.peau_chapeau(at, r, (58, 22, 38), (124, 66, 70), (188, 172, 142), 5, 0.42, 0.5, (176, 140, 118)), lueur_lamelles=D.lamelles(at, r, nombre=60), verrue=lambda t: E.drap(t, (142, 126, 100), (204, 190, 160), 6, dirt=0.3))
+    p.tile(polypore=T.Swatch(M.cap_tile((66, 40, 28), (186, 128, 74), (240, 224, 190), (206, 188, 152), 6, spots=0, bands=0.34), 0.15, 0.22, 1.2, unit=True),
+           chapeau_brun=T.Swatch(M.cap_tile((112, 66, 34), (176, 122, 66), (0, 0, 0), (206, 180, 138), 9, spots=0), 0.08, 0.12, 0.9, unit=True),
+           brins_mycelium=T.Swatch(M.strand_tile((120, 116, 104), (186, 182, 166), (222, 220, 206), 7, 26, wave=0.05, gap=0.5), 0.12, 0.05, 1.0, unit=True))
+    p.finesse('tete_dessus_chapeau', 1.2)
+    return p, D.dague_silex(), None
+
+
 if __name__ == '__main__':
-    B.finir(*{1: un}[CHOICE](), tete=1.52)
+    B.finir(*{1: un, 2: deux}[CHOICE](), tete=1.52)

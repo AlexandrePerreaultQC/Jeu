@@ -65,7 +65,7 @@ FICHES = {
         dict(titre='La chasseuse de requins', mots="Elle porte la peau de sa prise, gueule ouverte en capuche, ailerons aux épaules ; harpons dans le dos et braise dans un coquillage.",
              tete=1.66, rayon=0.44, lampes='0.40,0.86,-0.55,2.8,2.2,1.0,0.52,0.18;0,1.62,-1.0,1.8,0.9,1.0,0.66,0.40'))),
     17: dict(nom='Maître naufrageur', type='resident', kind='bandit_chief', arme='sword', decor='epave', instant=2, choix=(
-        dict(titre='La Veuve des récifs', mots="Elle attend ses noyés en robe d'épouse : couronne de corail, voile en filet de perles, nom du navire à la ceinture, sabre pris dans le corail.",
+        dict(titre='La Veuve des récifs', mots="Elle attend ses noyés en robe de deuil : couronne de corail, voile en filet de perles, nom du navire à la ceinture, sabre pris dans le corail.",
              tete=1.62, rayon=0.46, lampes='0.46,1.52,-0.24,1.9,1.2,0.26,1.0,0.84;-0.46,1.52,-0.24,1.9,1.2,0.26,1.0,0.84;0.10,0.55,-0.75,1.7,0.8,0.30,1.0,0.86;-0.80,1.95,-1.35,3.6,1.2,1.0,0.84,0.76'),
         dict(titre='Le capitaine Baudroie', mots="Une armure de plongée forgée en poisson des abysses : son visage au fond de la gueule, une lampe qui pend devant, des poissons dans le ventre.",
              tete=1.70, rayon=0.50, lampes='0,1.86,-0.62,3.0,2.6,0.30,0.72,1.0;0,1.17,-0.60,1.8,1.2,0.25,0.75,1.0'),

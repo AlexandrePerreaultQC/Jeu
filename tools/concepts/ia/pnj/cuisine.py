@@ -74,7 +74,7 @@ def louche(bag, mat, long=0.26, r=0.034):
 def poele(bag, mat, at, axe, haut, r=0.140, fond=0.036, manche=0.21, sides=36):
     """Poêle vue de dessous : fond bombé vers axe, manche vers haut, anneau au bout. Rend la matrice."""
     s = L.Kitbag()
-    R.tourne(s, mat, [(0.0, fond), (r * 0.45, fond + 0.0012), (r * 0.80, fond), (r * 0.88, fond * 0.84), (r * 0.985, 0.002), (r * 1.040, -0.001), (r * 1.036, -0.007)], sides, inner=0.0045)
+    R.tourne(s, mat, [(0.0, fond + 0.0020), (r * 0.45, fond + 0.0014), (r * 0.80, fond), (r * 0.88, fond * 0.84), (r * 0.985, 0.002), (r * 1.040, -0.001), (r * 1.036, -0.007)], sides, inner=0.0045)
     end = r + manche
     L.tube(s, mat, [(0, 0.006, -r * 0.90), (0, 0.010, -r * 1.16), (0, 0.017, -(r + manche * 0.55)), (0, 0.013, -end)], [0.0150, 0.0105, 0.0120, 0.0150], 7, n=9, flat=0.48, up=(1.0, 0, 0))
     X.anneau(s, mat, (0, 0.013, -end - 0.012), 0.0125, 0.0036, (0, 1.0, 0), 10, 4)
@@ -266,12 +266,13 @@ def fonte(seed=3, gras=0.5, rouille=0.18):
     return paint
 
 
-def sourire(recipe, r, seed=2, craie=(206, 200, 178)):
-    """Grimace de gobelin tracée à la craie grasse au fond d'une poêle (fond tourné vers le dehors)."""
+def sourire(recipe, r, tour=0.0, seed=2, craie=(206, 200, 178)):
+    """Grimace de gobelin tracée à la craie grasse au fond d'une poêle (fond tourné vers le dehors).
+    tour : angle du manche depuis le haut, dans le sens des aiguilles d'une montre."""
     def paint(t):
         c, h = recipe(t)
         ring = float(t.V.max()) + 1e-6
-        a, q = t.V / ring * math.tau, t.S / F(r)
+        a, q = t.V / ring * math.tau + F(tour), t.S / F(r)
         x, y = q * np.sin(a), q * np.cos(a)
         n = L.pmap(lambda p: L.fbm(p, 60, 3, seed), t.P)
         n2 = L.pmap(lambda p: L.gnoise(p * 240, seed + 1), t.P)
