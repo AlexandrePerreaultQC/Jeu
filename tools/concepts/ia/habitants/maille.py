@@ -2,6 +2,7 @@
 import bmesh
 import numpy as np
 from mathutils.bvhtree import BVHTree
+from scipy.spatial import cKDTree
 
 import opus_lib as L
 
@@ -129,12 +130,35 @@ def settle(under, over, gap=0.0012, far=0.016, keep=None, times=4, border=0.0006
     return mended
 
 
-def hemmed(obs, hems):
-    """Ces mailles restent sous leurs ourlets, même allégées. Rend les ourlets."""
+def hemmed(obs, hems, linings=()):
+    """Ces mailles restent sous leurs ourlets, même allégées ; leur envers (dans obs ou linings) les suit,
+    pour ne ressortir nulle part. Rend les ourlets."""
+    linings = [ob for ob in (*obs, *linings) if ob.name.endswith('_envers')]
     for ob in obs:
-        if not ob.name.endswith('_envers'):
-            settle(ob, hems, 0.0004, 0.006)
+        if ob in linings:
+            continue
+        was = L.points(ob).astype(float)
+        if not settle(ob, hems, 0.0004, 0.006):
+            continue
+        moved, tree = L.points(ob) - was, cKDTree(was)
+        for low in linings:
+            v = L.points(low).astype(float)
+            d, i = tree.query(v, distance_upper_bound=0.007)
+            near = np.isfinite(d)
+            v[near] += moved[i[near]]
+            L.set_points(low, v)
     return hems
+
+
+def room(points, ways, most, tree, share=0.42):
+    """Épaisseur possible sous chaque point : most, ou moins dans un pli si étroit que l'envers d'un
+    côté ressortirait de l'autre. ways : sens du dehors ; tree : la maille elle-même."""
+    out = np.full(len(points), float(most))
+    for i, (p, n) in enumerate(zip(np.asarray(points, float), np.asarray(ways, float))):
+        got = tree.ray_cast((p - n * 4e-4).tolist(), (-n).tolist(), most / share)
+        if got[0] is not None:
+            out[i] = min(out[i], got[3] * share)
+    return out
 
 
 def facing(ob, least=0.35, small=12e-6):

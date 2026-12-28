@@ -553,20 +553,28 @@ def spaulder(bag, mat, rim='metal_garde', lames=4, center=(-0.022, -0.020, 0.0),
                 K.dome(bag, rim, e, L.unit(e - C), 0.0044, 0.7, 6, 1)
 
 
-def poleyn(bag, mat, rim='metal_garde', strap='cuir_sangle', k=1.0, y=0.0, z=-0.052, r=(0.066, 0.074, 0.044), wing=0.030, field=None):
-    """Genouillère, dans le repère du genou droit : coquille à arête, aile dehors, courroie derrière."""
-    C = np.array([0.0, y, z + 0.030])
-    u, v = np.linspace(-1.05, 1.05, 9), np.linspace(-1.20, 1.20, 9)
-    G = np.array([[C + np.array([math.sin(b) * math.cos(a) * r[0], math.sin(a) * r[1], -math.cos(b) * math.cos(a) * (r[2] + 0.030) - 0.006 * math.exp(-(b / 0.16) ** 2) * math.cos(a)]) * k for b in v] for a in u[::-1]])
-    shell(bag, mat, G, 0.0032, rim, 0.0030, C)
+def poleyn(bag, mat, surface, rim='metal_garde', strap='cuir_sangle', y=0.0, tall=0.070, half=1.15, bulge=0.017, wing=0.026):
+    """Genouillère, dans le repère du genou droit, posée sur surface(y, angle, écart) : une coquille
+    bombée à arête, une aile dehors (wing), deux courroies derrière. tall, half : demi-hauteur (m) et
+    demi-ouverture (rad) ; bulge : bombé (m)."""
+    u, v = np.linspace(-1.0, 1.0, 9), np.linspace(-1.0, 1.0, 9)
+    dome = lambda a, b: bulge * (1 - a * a) ** 0.6 * (1 - b * b) ** 0.5 + 0.005 * math.exp(-(b / 0.14) ** 2) * (1 - a * a)
+    base = np.array([[surface(y + a * tall, b * half, 0.0) for b in v] for a in u[::-1]])
+    for _ in range(3):                                                       # la plaque ne suit pas les plis
+        base[1:-1] = base[1:-1] * 0.4 + (base[:-2] + base[2:]) * 0.3
+    way = np.array([[math.sin(b * half), 0, -math.cos(b * half)] for b in v])
+    G = base + way[None] * np.array([[0.0055 + dome(a, b) for b in v] for a in u[::-1]])[..., None]
+    back = G.mean((0, 1)) + np.array([0, 0, 0.06])
+    shell(bag, mat, G, 0.0032, rim, 0.0030, back)
     if wing:                                                                 # aile en éventail, côté dehors
-        o = C + np.array([r[0] * 0.80, 0, -0.012]) * k
-        W = np.array([[o + np.array([0.004 + wing * q * (0.75 + 0.25 * math.cos(3 * b)), math.sin(b) * (0.026 + wing * 0.9 * q), 0.010 + 0.030 * q - math.cos(b) * 0.006]) for b in np.linspace(-1.15, 1.15, 7)] for q in (0.0, 0.5, 1.0)])
-        shell(bag, mat, W, 0.0028, rim, 0.0024, o - np.array([0, 0, -0.10]))
+        o = np.asarray(surface(y, half * 0.96, 0.006), float)
+        fan = np.array([[o + np.array([0.002 + wing * q * (0.75 + 0.25 * math.cos(3 * b)), math.sin(b) * (0.024 + wing * 0.9 * q), 0.004 + 0.026 * q - math.cos(b) * 0.006]) for b in np.linspace(-1.15, 1.15, 7)] for q in (0.0, 0.5, 1.0)])
+        shell(bag, mat, fan, 0.0028, rim, 0.0024, o - np.array([0, 0, -0.10]))
     if strap:
-        for dy in (-0.040, 0.044):
-            pts = [C + np.array([math.sin(a) * r[0] * 0.98, dy, -math.cos(a) * r[0] * 1.02 - 0.004]) * k for a in np.linspace(1.15, math.tau - 1.15, 11)]
-            L.tube(bag, strap, pts, 0.0032, 6, flat=2.8, up=np.array([L.unit((p - C) * np.array([1, 0, 1])) for p in pts]))
+        for dy in (-0.62 * tall, 0.62 * tall):
+            pts = np.array([surface(y + dy, b, 0.0035) for b in np.linspace(half * 0.92, math.tau - half * 0.92, 11)])
+            c = pts.mean(0)
+            L.tube(bag, strap, pts, 0.0032, 6, flat=2.8, up=np.array([L.unit((p - c) * np.array([1, 0, 1]) + 1e-6) for p in pts]))
 
 
 def on_cloth(cloth, shift=0.0, reach=2):

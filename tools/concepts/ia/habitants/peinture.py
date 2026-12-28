@@ -242,6 +242,9 @@ def _calm(occ, rep, P, N, skin, reach=0.0055):
     return out
 
 
+COVERED = 0.08                                                 # occlusion d'un point couvert de tout près
+
+
 def _read_ao(occ, index, P, N, iy, ix, step, alone, skin=None):
     """L'occlusion, cuite à demi-taille, relue sans passer d'un îlot à l'autre : un point ne prend
     que des mesures voisines aussi dans l'espace ; un îlot trop petit, ou une face dépliée à part
@@ -253,6 +256,8 @@ def _read_ao(occ, index, P, N, iy, ix, step, alone, skin=None):
     whole = (four >= 0).all(-1) & (np.linalg.norm(q - q.mean(2, keepdims=True), axis=-1).max(-1) < step * 6)
     rep = np.where(whole & ~alone[np.maximum(rep, 0)], rep, -1)
     if skin is not None:
+        # tout noir : caché sous un ourlet ou une courroie, il n'apprend rien aux points voisins, qu'on voit
+        rep = np.where((occ < COVERED) & ~skin[np.maximum(rep, 0)], -1, rep)
         occ = _calm(occ, rep, P, N, skin, max(0.0055, step * 5.0))
     fy, fx = np.clip((iy + 0.5) / 2 - 0.5, 0, small - 1.001), np.clip((ix + 0.5) / 2 - 0.5, 0, small - 1.001)
     y0, x0 = fy.astype(int), fx.astype(int)

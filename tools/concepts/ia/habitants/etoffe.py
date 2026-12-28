@@ -12,10 +12,12 @@ import os
 import bmesh
 import bpy
 import numpy as np
+from mathutils.bvhtree import BVHTree
 from scipy.spatial import cKDTree
 
 import forme
 import kit
+import maille
 import opus_lib as L
 
 F = np.float32
@@ -306,22 +308,35 @@ class Etoffe:
 
     flanks = False                                             # vrai : un vêtement de buste cousu à ses manches
 
-    def even_rows(self, sides=(1.08, 2.08), top=(1.41, 1.36)):
-        """Refait S sur les flancs d'un vêtement de buste. Ses rangs y viennent du dessus de l'épaule, un
-        chemin plus long que devant : un motif en rangs y plongerait d'un coup. S y va, à la même hauteur,
-        de sa valeur devant à sa valeur derrière (sides : angles), jusque sous l'aisselle (top)."""
-        a, y, S = np.arctan2(self.P[..., 0], -self.P[..., 2]), self.P[..., 1], np.array(self.S, float)
-        grid = np.linspace(float(y.min()), top[0] + 0.02, 140)
+    def even_rows(self, y0=1.15, excess=0.040, top=(1.41, 1.36)):
+        """Refait S sur les flancs d'un vêtement de buste. Les colonnes qui y descendent viennent du dessus
+        de l'épaule, un chemin plus long que devant (de plus de excess, à la hauteur y0) : un motif en
+        rangs y plongerait d'un coup. S y va, à la même hauteur, de sa valeur sur la dernière colonne de
+        devant à sa valeur sur la première de derrière, jusque sous l'aisselle (top)."""
+        P, S = self.P, np.array(self.S, float)
+        n, m = S.shape
+        y0 = max(y0, float(P[-1, :, 1].mean()) + 0.10)
+        row = np.argmin(np.abs(P[..., 1] - y0) + (np.arange(n)[:, None] < n // 6), 0)
+        a = np.arctan2(P[row, np.arange(m), 0], -P[row, np.arange(m), 2])
+        far = S[row, np.arange(m)] + P[row, np.arange(m), 1] - y0
+        front = np.abs(np.abs(a) - 0.6) < 0.3
+        if not front.any():
+            return
+        usual = float(np.median(far[front | (np.abs(np.abs(a) - 2.55) < 0.3)]))
         for s in (1, -1):
-            b, ends = a * s, []
-            for c in sides:
-                k = np.abs(b - c) < 0.11
-                w = np.exp(-((grid[:, None] - y[k][None]) / 0.010) ** 2) + 1e-9
-                ends.append((w * S[k][None]).sum(1) / w.sum(1))
-            t = np.clip((b - sides[0]) / (sides[1] - sides[0]), 0, 1)
-            aim = np.interp(y, grid, ends[0]) * (1 - t) + np.interp(y, grid, ends[1]) * t
-            w = L.step(sides[0] - 0.12, sides[0] + 0.04, b) * L.step(sides[1] + 0.12, sides[1] - 0.04, b) * L.step(*top, y)
-            S += w * (aim - S)
+            k = np.nonzero((a * s > 0.75) & (a * s < 2.45) & (far > usual + excess))[0]
+            if not len(k):
+                continue
+            c0, c1 = max(int(k.min()) - 2, 0), min(int(k.max()) + 2, m - 1)
+            ends = []
+            for c in (c0, c1):                                               # S d'après la hauteur, prolongé tout droit sous l'ourlet
+                o = np.argsort(P[:, c, 1])
+                yy, ss = P[o, c, 1], S[o, c]
+                ends.append(lambda y, yy=yy, ss=ss: np.interp(y, yy, ss) + np.maximum(yy[0] - y, 0))
+            for c in range(c0 + 1, c1):
+                y, t = P[:, c, 1], (c - c0) / (c1 - c0)
+                aim = ends[0](y) * (1 - t) + ends[1](y) * t
+                S[:, c] += L.step(*top, y) * (aim - S[:, c])
         self.S = S.astype(np.asarray(self.S).dtype)
 
     def _flank(self, Q, v):
@@ -522,7 +537,11 @@ class Etoffe:
             take = np.append(take, c1)
         G, S = [], []
         way = L.unit(self.P[end] - self.P[int(np.clip(end - sign * 3, r0, r1))])
-        for r, off, more in ((i0, 0.0, 0), (i0, out, 0), (mid, out + 0.0004, 0), (end, out, 0), (end, -thick * 0.5, 0.0016), (end, -thick, 0), (i1, -thick, 0)):
+        a, b = max(min(end, i1) - 2, 0), min(max(end, i1) + 3, len(self.P))
+        own = BVHTree.FromPolygons(self.P[a:b].reshape(-1, 3).tolist(), grid_faces(b - a, self.P.shape[1], self.closed).tolist())
+        deep_ = {r: maille.room(self.P[r], self.N[r], thick, own)[:, None] for r in (end, i1)}
+        for r, off, more in ((i0, 0.0, 0), (i0, out, 0), (mid, out + 0.0004, 0), (end, out, 0), (end, -0.5, 0.0016), (end, -1.0, 0), (i1, -1.0, 0)):
+            off = off * deep_[r] if off < 0 else off
             G.append((self.P[r] + self.N[r] * off + way * more)[take])
             S.append(self.S[r][take])
         G, S = np.array(G), np.array(S)
@@ -625,7 +644,9 @@ def _lining(ob, mat, thick, cloth):
     layer = bm.loops.layers.uv['param']
     bm.verts.ensure_lookup_table()
     verts = [None] * (2 * len(v))
-    low = v - nor * thick
+    me.calc_loop_triangles()
+    own = BVHTree.FromPolygons(v.tolist(), [tuple(t.vertices) for t in me.loop_triangles])
+    low = v - nor * maille.room(v, nor, thick, own)[:, None]
     faces, uvs = [], []
     for f in bm.faces:
         idx = [l.vert.index for l in f.loops][::-1]
