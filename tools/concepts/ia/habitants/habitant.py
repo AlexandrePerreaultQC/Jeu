@@ -18,6 +18,7 @@ import bpy  # noqa: F401  (avant tout le reste : bmesh en dépend)
 import numpy as np
 
 import anatomie as A
+import coutures as Co
 import etoffe as E
 import forme
 import maille
@@ -114,7 +115,7 @@ class Habitant:
         self.table = A.torso_table(self.b)
         self.pose = json.loads(json.dumps(REST))
         self.face = dict(face or {})
-        self.head = V.Head(self.face, step=0.0015 * self.step, chest=A.torso_table({**self.b, 'cap': 0.0, 'shoulders': 0.0}), **{'scale': 1.12 if self.b['sex'] == 'f' else 1.17, 'eye_y': 1.668, **(head or {})})
+        self.head = V.Head(self.face, step=0.0015 * self.step, chest=A.torso_table({**self.b, 'cap': 0.0, 'shoulders': 0.0, 'deltoid': 0.0}), **{'scale': 1.12 if self.b['sex'] == 'f' else 1.17, 'eye_y': 1.668, **(head or {})})
         self.absent = set()                   # pièces qui n'existent pas (« pied_g » : jambe de bois)
         self.worn = []                        # étoffes portées, de dessous en dessous
         self.t0 = time.time()
@@ -398,15 +399,21 @@ class Habitant:
         tête se resserre (part du premier rang), pour entrer dans une épaule étroite ou sans manche.
         head_rows : premier rang gardé ; passé le coude, il ne reste que la manchette.
         lined : hauteur doublée d'une manche large, dont on voit le dedans (m)."""
-        if sink:
-            cloth = cloth.tapered(sink)
         n = len(cloth.P)
-        e = cloth.row(EL)
         long_ = cloth.axis[-1][1] < EL - 0.03
-        joint = ((0, EL, 0.002), 0.996)
-        if head_rows < e:
-            self.pieces['bras_d'] += cloth.object(name + '_haut', mat, tris[0], rows=(head_rows, e if long_ else n - 1), top=(None, 0.996, (-1, -0.12, 0)), bottom=((0, EL, 0.002), 0.996, None, 0.80) if long_ else None)
-        low = cloth.object(name + '_bas', mat, tris[1], rows=(max(e, head_rows), n - 1), top=joint if head_rows < e else None, back=0.003 if lined else 0.0, lining=mat + '_envers' if lined else None) if long_ else []
+        above = cloth.axis[head_rows][1] > EL + 0.03
+        fine = lambda v: 1 - 0.55 * np.exp(-((v[:, 1] - EL) / 0.045) ** 2)      # le pli du coude
+        low = []
+        if above:
+            obs = cloth.object(name + '_haut', mat, tris[0] + (tris[1] if long_ else 0), rows=(head_rows, n - 1), weight=fine if long_ else None)
+            if long_:                                              # d'un seul tenant, puis coupée au coude
+                top, end = Co.split(obs[0], EL, (name + '_haut', name + '_bas'))
+                obs, low = [top], [end]
+                if lined:
+                    low.append(E._lining(end, mat + '_envers', 0.003, cloth))
+            self.pieces['bras_d'] += obs
+        elif long_:
+            low = cloth.object(name + '_bas', mat, tris[1], rows=(head_rows, n - 1), back=0.003 if lined else 0.0, lining=mat + '_envers' if lined else None)
         if lined and low:
             self.inside(mat)
             end = float(cloth.P[-1, :, 1].mean()) + lined
@@ -424,11 +431,11 @@ class Habitant:
 
     def trousers(self, cloth, mat, tris=(700, 800), name='braie', cuff=0.014, cuff_mat=None):
         """Range une jambe de pantalon simulée (repère de la hanche) sur cuisse et tibia."""
-        n = len(cloth.P)
-        k = cloth.row(KN)
-        joint = ((0, KN, 0), 0.996)
-        self.pieces['cuisse_d'] += cloth.object(name + '_haut', mat, tris[0], rows=(0, k), bottom=(joint[0], 0.996, None, 0.80), under=0.022)
-        low = cloth.object(name + '_bas', mat, tris[1], rows=(k, n - 1), top=joint, under=0.022)
+        fine = lambda v: 1 - 0.55 * np.exp(-((v[:, 1] - KN) / 0.050) ** 2)      # le pli du genou
+        whole = cloth.object(name + '_haut', mat, sum(tris), weight=fine)[0]
+        top, end = Co.split(whole, KN, (name + '_haut', name + '_bas'))
+        self.pieces['cuisse_d'].append(top)
+        low = [end]
         if cuff:
             low += cloth.hem(name + '_revers', cuff_mat or mat, 'low', cuff, 0.03)
         self.pieces['tibia_d'] += P.shift(low, (0, -KN, 0))
@@ -492,7 +499,7 @@ class Habitant:
             tab[:, j] = np.convolve(np.pad(tab[:, j], 2, 'edge'), k, 'valid')
         return ys, ang, tab
 
-    def wear(self, top, hem, belt=(0.955, 0.020), over=None, flare=0.12, stride=20.0, m=124, step=0.0095, frames=40, lift=0.008, extra=(), arms=1.312, **more):
+    def wear(self, top, hem, belt=(0.955, 0.020), over=None, flare=0.12, stride=20.0, m=124, step=0.0095, frames=40, lift=0.008, extra=(), arms=E.ARMPIT_Y, **more):
         """Simule un vêtement autour du buste. over : volume déjà porté (envelope), par-dessus lequel
         il va ; flare : ampleur gagnée de la taille à l'ourlet (m), ou une fonction de la hauteur."""
         y0 = belt[0] if belt else 1.05
@@ -509,11 +516,19 @@ class Habitant:
         self.worn.append(cloth)
         return cloth
 
-    def garment(self, cloth, mat, tris=(2600, 2600), waist=0.945, name='tunique', hem=0.016, collar=0.012, hem_mat=None, collar_mat=None, inside=0.05, plug=True, lined=True, show=None, deep=1.415):
+    def garment(self, cloth, mat, tris=(2600, 2600), waist=0.945, name='tunique', hem=0.016, collar=0.012, hem_mat=None, collar_mat=None, inside=0.05, plug=True, lined=True, show=None, deep=1.415, holes=0.070):
         """Range une tunique sur buste et bassin, de part et d'autre de la taille (waist : la hauteur de
         la ceinture, qui cache la coupe), avec son col et son ourlet. lined : la jupe a un envers, on ne voit pas au travers quand il marche. show :
         vêtement de dessous, dont on ne garde que le col, jusqu'à la hauteur deep, et la jupe sous
-        cette hauteur (0 : le col)."""
+        cette hauteur (0 : le col). holes : rayon des emmanchures, où arm_cloth coud les manches (None :
+        ni emmanchure ni manche)."""
+        fine = None
+        if holes and cloth.P[0, :, 1].mean() > 1.40:
+            hole = Co.armhole(cloth, holes * self.b['limb'] * (0.94 if self.b['sex'] == 'f' else 1.0))
+            self.sewn = Co.conform(cloth, hole)
+            cloth.hole = hole
+            cloth = self.sewn
+            fine = lambda v: np.where(hole.near(v) < 0.022, 0.30, 1.0)
         w = cloth.row(waist)
         n = len(cloth.P)
         self.clothes.append(name)
@@ -530,10 +545,14 @@ class Habitant:
         up = 'torse' if w > 1 else 'bas'
         down = 'bas' if w < n - 2 else 'torse'
         if w <= 1 or w >= n - 2:
-            self.pieces[up] += cloth.object(name, mat, sum(tris) if w <= 1 else tris[0])
+            self.pieces[up] += cloth.object(name, mat, sum(tris) if w <= 1 else tris[0], weight=fine)
         else:
-            self.pieces['torse'] += cloth.object(name + '_buste', mat, tris[0], rows=(0, w + 2))
+            self.pieces['torse'] += cloth.object(name + '_buste', mat, tris[0], rows=(0, w + 2), weight=fine)
             self.skirt(cloth, name, mat, tris[1], (w - 2, n - 1), lined)
+        if fine is not None:
+            for ob in self.pieces[up]:
+                if ob.name.startswith(name) and not ob.name.endswith('_jupe'):
+                    maille.clip(ob, cloth.hole.kept)
         if collar:
             self.pieces[up] += cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018)
         if plug:
@@ -596,10 +615,12 @@ class Habitant:
         self.recipes[mat + '_envers'] = lambda t: (self.recipes[mat](t)[0] * F(dark), np.zeros(len(t), F))
         self.dense[mat + '_envers'] = dense
 
-    def arm_cloth(self, radii=(0.072, 0.066, 0.060, 0.056, 0.036), fabric='laine', to=-0.462, ease=0.14, stretch=1.14, slide=0.7, seed=1, extra=(), m=60, head=0.070, **more):
-        """Simule une manche sur le bras nu ; radii : du haut du bras au bas (to, repère de l'épaule)."""
+    def arm_cloth(self, radii=(0.072, 0.066, 0.060, 0.056, 0.036), fabric='laine', to=-0.462, ease=0.14, stretch=1.14, slide=0.7, seed=1, extra=(), on=None, **more):
+        """Simule une manche sur le bras nu, cousue à un vêtement de buste (on ; sinon le dernier posé
+        avec garment) ; radii : du haut du bras au bas (to, repère de l'épaule)."""
         k = self.b['limb']
-        return E.sleeve([r * k for r in radii], E.collider(A.arm(self.b, 0.004), 2600), to, m, ease, stretch, fabric=fabric, slide=slide, seed=seed, extra=extra, head=head * k, **more)
+        hole = (on or self.sewn).hole
+        return Co.sleeve(hole, self.b, [r * k for r in radii], to, ease, stretch, fabric, slide=slide, seed=seed, extra=(E.collider(A.arm(self.b, 0.004), 2600), *extra), **more)
 
     def leg_cloth(self, radii=(0.092, 0.088, 0.080, 0.072, 0.064), fabric='laine', to=-0.70, ease=0.14, stretch=1.14, slide=0.7, seed=1, extra=(), m=56, **more):
         """Simule une jambe de pantalon ; radii : de la hanche au bas (to, repère de la hanche)."""

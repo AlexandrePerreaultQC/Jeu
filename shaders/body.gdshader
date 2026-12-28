@@ -20,12 +20,28 @@ uniform float bend = 0.0;
 uniform vec3 bend_at = vec3(0.0);
 uniform float bend_end = 0.0;
 uniform vec3 bend_end_at = vec3(0.0);
+// Épaules, coudes et genoux souples (src/view/soft_joints.gd), avec les mêmes parts : la rotation
+// (quaternion) de l'os d'avant, autour de l'origine de la pièce, et celle de l'os d'après, autour
+// de joint_next_at. Par maille, pour que tout un personnage garde une seule matière.
+instance uniform vec4 joint_held = vec4(0.0, 0.0, 0.0, 1.0);
+instance uniform vec4 joint_next = vec4(0.0, 0.0, 0.0, 1.0);
+instance uniform vec3 joint_next_at = vec3(0.0);
 varying vec3 at;
 varying flat int zone;
 varying float chest;
 // Rotation autour de l'axe des épaules, sur le plan (y, z).
 mat2 turn(float angle) {
 	return mat2(vec2(cos(angle), sin(angle)), vec2(-sin(angle), cos(angle)));
+}
+// Tourne v d'une part (0 à 1) de la rotation q.
+vec3 part_turn(vec3 v, vec4 q, float part) {
+	float s = length(q.xyz);
+	if (s < 0.0001 || part <= 0.0) {
+		return v;
+	}
+	float a = atan(s, q.w) * part;
+	vec3 axis = q.xyz * (sin(a) / s);
+	return v + 2.0 * cross(axis, cross(axis, v) + cos(a) * v);
 }
 void vertex() {
 	at = VERTEX;
@@ -41,6 +57,10 @@ void vertex() {
 		VERTEX.yz = bend_at.yz + m * (VERTEX.yz - bend_at.yz);
 		NORMAL.yz = m * NORMAL.yz;
 	}
+	VERTEX = joint_next_at + part_turn(VERTEX - joint_next_at, joint_next, 1.0 - COLOR.a);
+	NORMAL = part_turn(NORMAL, joint_next, 1.0 - COLOR.a);
+	VERTEX = part_turn(VERTEX, joint_held, COLOR.b);
+	NORMAL = part_turn(NORMAL, joint_held, COLOR.b);
 }
 void fragment() {
 	vec3 color = texture(skin, UV).rgb;

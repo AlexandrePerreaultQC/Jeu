@@ -24,7 +24,8 @@ BUILD = {
     'fat': 0.0,          # -1 maigre, +1 ventru
     'muscle': 0.4,
     'shoulders': 14.0,   # épaules plus larges (mm)
-    'cap': 30.0,         # avancée du vêtement sur l'épaule (mm) : elle couvre la tête de manche
+    'cap': 0.0,          # avancée du vêtement sur l'épaule (mm)
+    'deltoid': 1.0,      # grosseur du moignon d'épaule que couvre un vêtement de buste (0 : aucun)
     'hunch': 0.0,        # dos voûté (mm)
     'inset': 0.040,      # rentre le haut du bras vers le buste (m) : l'os, lui, ne bouge pas
     'limb': 1.0,         # grosseur des bras et des jambes
@@ -83,6 +84,13 @@ def _bell(y, at, wide):
     return math.exp(-((y - at) / wide) ** 2)
 
 
+def deltoid(b):
+    """(centre, rayons) du moignon de l'épaule droite, repère du modèle : le buste et le bras le
+    partagent, si bien que la manche prolonge le vêtement."""
+    k = b['limb'] * (0.92 if b['sex'] == 'f' else 1.0) * max(b['deltoid'], 1e-3)
+    return np.array([SHOULDER[0] - b['inset'] - 0.010, 1.351, 0.0]), np.array([0.066, 0.064, 0.064]) * k
+
+
 def torso_table(build):
     """r(y, angle) du buste ; angle 0 devant, pi derrière. Rend (y en m, angles, rayons en m)."""
     b = shape(build)
@@ -111,6 +119,17 @@ def torso_table(build):
     ys, rs = np.array(ys, float)[order], np.array(rs)[order]
     fine = np.arange(ys[0], ys[-1] + 1, 4.0)
     tab = gaussian_filter1d(PchipInterpolator(ys, rs, axis=0)(fine), 4, axis=0, mode='nearest')
+    if b['deltoid']:
+        (cx, cy, _), (rx, ry, rz) = (1000 * v for v in deltoid(b))
+        aa = (np.sin(ang) / rx) ** 2 + (np.cos(ang) / rz) ** 2
+        bb = cx * np.sin(ang) / rx ** 2
+        cc = (cx / rx) ** 2 + ((fine[:, None] - cy) / ry) ** 2 - 1
+        disc = bb ** 2 - aa * cc
+        ball = np.where(disc > 0, (bb + np.sqrt(np.maximum(disc, 0))) / aa, 0.0)
+        k = 16.0                                                   # raccord arrondi (mm)
+        h = np.clip(0.5 + 0.5 * (ball - tab) / k, 0, 1)
+        tab = np.where(ball > 0, tab + (ball - tab) * h + k * h * (1 - h), tab)
+        tab = gaussian_filter1d(tab, 1.6, axis=0, mode='nearest')
     return fine / 1000.0, ang, tab / 1000.0
 
 
@@ -169,8 +188,9 @@ def arm(build, step=0.0024):
     k, m = b['limb'] * (0.86 if b['sex'] == 'f' else 1.0), b['muscle']
     dx = b['inset']
     f = L.Field(L.ticks(-0.16, 0.12, step), L.ticks(-0.53, 0.10, step), L.ticks(-0.12, 0.11, step))
-    f.ell((-dx, 0.0, 0.0), np.array([0.066, 0.068, 0.066]) * k, 0.01)
-    f.path([(-dx, 0.0, 0.0), (-dx * 0.55, -0.13, 0.004), (0, -0.265, 0.004)], np.array([0.056, 0.049, 0.041]) * k, 0.03, 16)
+    at, r = deltoid({**b, 'deltoid': 1.0})
+    f.ell(at - SHOULDER, r, 0.01)
+    f.path([(-dx, -0.02, 0.0), (-dx * 0.55, -0.13, 0.004), (0, -0.265, 0.004)], np.array([0.056, 0.049, 0.041]) * k, 0.03, 16)
     f.ell((-dx * 0.6, -0.135, -0.018), np.array([0.040, 0.072, 0.034]) * k * (0.9 + 0.35 * m), 0.03)
     f.ell((-dx * 0.55, -0.125, 0.022), np.array([0.042, 0.080, 0.032]) * k * (0.9 + 0.30 * m), 0.03)
     f.ell((0, -0.262, 0.026), np.array([0.022, 0.020, 0.018]) * k, 0.015)

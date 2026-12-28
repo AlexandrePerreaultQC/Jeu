@@ -9,6 +9,7 @@ extends SceneTree
 const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const Body := preload("res://src/view/body_parts.gd")
+const SoftJoints := preload("res://src/view/soft_joints.gd")
 const SIZE := Vector2i(900, 1000)
 const FOV := 26.0
 const VIEWS := {"face": -0.45, "pres": -0.35, "dos": PI - 0.5, "cote": PI / 2 - 0.15}
@@ -112,9 +113,9 @@ func _mount(path: String, actor: Node3D) -> BodyRig:
 	var pieces := {}
 	for node: Node in scene.find_children("*", "", true, false):
 		if node is MeshInstance3D:
-			pieces[String(node.name)] = _colored(node.mesh)
+			pieces[String(node.name)] = _colored(node.mesh, node.name)
 		elif node is ImporterMeshInstance3D:
-			pieces[String(node.name)] = _colored(node.mesh.get_mesh())
+			pieces[String(node.name)] = _colored(node.mesh.get_mesh(), node.name)
 	scene.free()
 	var image := Image.load_from_file(path + ".png")
 	image.generate_mipmaps()
@@ -128,7 +129,7 @@ func _mount(path: String, actor: Node3D) -> BodyRig:
 	var rig := BodyRig.new()
 	actor.add_child(rig)
 	rig.build({"torso": "hab_torse", "torso_armored": "hab_torse", "hips": "hab_bas", "head": "hab_tete",
-			"head_armored": "hab_tete", "hat": "", "extras": [], "atlas": "habs"})
+			"head_armored": "hab_tete", "hat": "", "extras": [], "atlas": "habs", "soft": true})
 	for hand: String in ["objet", "objet_g"]: # ce qu'il tient : poignée à l'origine, pointe vers -Z
 		if pieces.has(hand):
 			var held := MeshInstance3D.new()
@@ -140,8 +141,9 @@ func _mount(path: String, actor: Node3D) -> BodyRig:
 	return rig
 
 
-## La zone de chaque matière (métal, lueur) dans la couleur des sommets, comme graver.gd.
-func _colored(mesh: ArrayMesh) -> ArrayMesh:
+## La zone de chaque matière (métal, lueur) et les plis des articulations (soft_joints.gd) dans la
+## couleur des sommets, comme graver.gd.
+func _colored(mesh: ArrayMesh, piece: String) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	for k in mesh.get_surface_count():
 		var arrays := mesh.surface_get_arrays(k)
@@ -150,6 +152,9 @@ func _colored(mesh: ArrayMesh) -> ArrayMesh:
 		var colors := PackedColorArray()
 		colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
 		colors.fill(Color(zone / 8.0, 0, 0))
+		var parts := SoftJoints.weights(arrays, piece, name)
+		for i in parts.size():
+			colors[i] = SoftJoints.painted(colors[i], parts[i])
 		arrays[Mesh.ARRAY_COLOR] = colors
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return out
