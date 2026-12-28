@@ -19,16 +19,17 @@ static var water := Callable()
 
 
 ## Le relief vu de ce nœud, qui regarde vers -Z : x, montée vers la droite ; y, montée vers l'arrière
-## (m par m) ; z, bosse sous son milieu (m). long, wide : demi-écart des pieds.
-static func under(node: Node3D, long: float, wide: float) -> Vector3:
+## (m par m) ; z, bosse sous son milieu (m). long, wide : demi-écart des pieds ; turned : de combien son
+## corps est tourné par rapport au nœud (rad).
+static func under(node: Node3D, long: float, wide: float, turned := 0.0) -> Vector3:
 	if not ground.is_valid() or not node.is_inside_tree():
 		return Vector3.ZERO
 	var at := node.global_position
 	var bed: float = ground.call(at.x, at.z)
 	if absf(bed - at.y) > TRUST or _floor(node, at, TRUST) > bed + RAISED:
 		return Vector3.ZERO
-	var z := node.global_basis.z.normalized() * long
-	var x := node.global_basis.x.normalized() * wide
+	var z := node.global_basis.z.normalized().rotated(Vector3.UP, turned) * long
+	var x := node.global_basis.x.normalized().rotated(Vector3.UP, turned) * wide
 	var fore: float = ground.call(at.x - z.x, at.z - z.z)
 	var rear: float = ground.call(at.x + z.x, at.z + z.z)
 	var left: float = ground.call(at.x - x.x, at.z - x.z)

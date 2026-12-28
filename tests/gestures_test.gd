@@ -293,7 +293,8 @@ func _turns() -> void:
 				_check(up <= 1, "%s : les deux pieds en l'air" % what)
 				steps += up
 			_check(steps > 0, "%s : il ne fait aucun pas" % what)
-	# Quelqu'un se tourne vers moi : ses pieds suivent, un pas à la fois.
+	# Quelqu'un se tourne vers moi, sur une côte : ses pieds suivent, un pas à la fois, et s'y posent.
+	Footing.ground = func(_x: float, z: float) -> float: return z * 0.3
 	var guard := _resident("castle_guard")
 	for frame in 10:
 		guard._process(1.0 / 60.0)
@@ -303,7 +304,9 @@ func _turns() -> void:
 		guard._process(1.0 / 60.0)
 		stepped = stepped or guard._motion._pivot_step[0] >= 0.0 or guard._motion._pivot_step[1] >= 0.0
 	_check(absf(guard._turn) > 0.5 and stepped, "il se tourne vers moi d'un bloc, sans bouger les pieds")
+	_check(absf(guard._slope.y - 0.3 * cos(guard._turn)) < 0.02, "tourné vers moi, il lit la pente comme s'il regardait ailleurs")
 	guard.free()
+	Footing.ground = Callable()
 
 
 ## Sur une côte, à l'arrêt, en marche ou en course : la semelle est posée dessus, jamais dessous, et la jambe l'atteint.
@@ -649,10 +652,14 @@ func _collapses() -> void:
 				var fall := Collapse.new()
 				fall.start(way, pose, flip)
 				var last := _joints()
+				var head := _rig.neck.global_basis.get_rotation_quaternion()
 				for frame in int(Collapse.SECONDS * 60.0) + 30:
 					fall.fill(pose, frame / 60.0)
 					_rig.pose(pose)
 					var now := _joints()
+					var turned := head.angle_to(_rig.neck.global_basis.get_rotation_quaternion())
+					_check(turned < 0.3, "%s, %.2f s : la tête bascule de %.0f degrés d'un coup" % [what, frame / 60.0, rad_to_deg(turned)])
+					head = _rig.neck.global_basis.get_rotation_quaternion()
 					for i in now.size():
 						_check(now[i].y > -0.05, "%s, %.2f s : articulation %d à %.2f m sous le sol" % [what, frame / 60.0, i, -now[i].y])
 						var hop := now[i].distance_to(last[i])
@@ -663,30 +670,47 @@ func _collapses() -> void:
 				_check((_rig.head.global_transform * Vector3(0, 1.62, 0)).y < 0.3, "%s : sa tête ne repose pas" % what)
 
 
-## Où sont ses articulations : épaules, coudes, poignets, hanches, genoux, chevilles.
-func _joints() -> Array[Vector3]:
+## Où sont ses articulations : épaules, coudes, poignets, hanches, genoux, chevilles, puis le cou et le
+## sommet du crâne.
+func _joints(rig := _rig) -> Array[Vector3]:
 	var out: Array[Vector3] = []
-	for pair: Array[Node3D] in [_rig.arms, _rig.elbows, _rig.wrists, _rig.legs, _rig.knees, _rig.ankles]:
+	for pair: Array[Node3D] in [rig.arms, rig.elbows, rig.wrists, rig.legs, rig.knees, rig.ankles]:
 		for node in pair:
 			out.append(node.global_position)
+	out.append(rig.neck.global_position)
+	out.append(rig.neck.global_transform * Vector3(0, 0.25, 0))
 	return out
 
 
-## Tué en plein saut ou en selle, il tombe jusqu'au sol, sans y arriver d'un coup.
+## Tué en plein saut, en montant comme en tombant, ou en selle : il tombe jusqu'au sol sans y arriver d'un
+## coup, y finit couché, et aucun membre ne saute.
 func _killed_aloft() -> void:
 	Footing.ground = func(_x: float, _z: float) -> float: return 0.0
-	for info: Dictionary in [{"pos": Vector3(0, 4.0, 0)}, {"mount": "horse"}]:
-		var view := _fighter(info)
-		view._process(1.0 / 60.0)
-		view.play_death()
-		var before: float = view._rig.global_position.y
-		for frame in 120:
-			view._process(1.0 / 60.0)
-			var now: float = view._rig.global_position.y
-			_check(before - now < 0.25, "mort en l'air : il tombe de %.2f m d'un coup" % (before - now))
-			before = now
-		_check(before < 0.3 and before > -0.3, "mort en l'air : il reste à %.2f m du sol" % before)
-		view.free()
+	for case: Array in [["en l'air", {"pos": Vector3(0, 4.0, 0)}, 0.0], ["en montant", {"pos": Vector3(0, 0.5, 0)}, 12.0],
+			["en tombant", {"pos": Vector3(0, 2.0, 0)}, -9.0], ["en selle", {"mount": "horse"}, 0.0]]:
+		for away: Vector3 in [Vector3(0, 0, -2), Vector3(0, 0, 2), Vector3(2, 0, 0)]:
+			var what := "mort %s, frappé de %s" % [case[0], away]
+			var view := _fighter(case[1])
+			for frame in 40:
+				view._process(1.0 / 60.0)
+			var pose := BodyPose.new()
+			pose.copy(view._pose)
+			view.stand_in(view._rig.global_transform, pose, Vector3(0, case[2], 0), view.position + away)
+			view.play_death()
+			var before: float = view._rig.global_position.y
+			var last := _joints(view._rig)
+			for frame in 180:
+				view._process(1.0 / 60.0)
+				var now: float = view._rig.global_position.y
+				_check(before - now < 0.25, "%s : il tombe de %.2f m d'un coup" % [what, before - now])
+				var joints := _joints(view._rig)
+				for i in joints.size():
+					var hop := (joints[i] - last[i] - Vector3(0, now - before, 0)).length()
+					_check(hop < 0.20, "%s, %.2f s : articulation %d saute de %.2f m" % [what, frame / 60.0, i, hop])
+				last = joints
+				before = now
+			_check(absf(before) < 0.01 and last[-1].y < 0.35, "%s : il finit à %.2f m du sol, le crâne à %.2f m" % [what, before, last[-1].y])
+			view.free()
 	Footing.ground = Callable()
 
 
@@ -702,12 +726,13 @@ func _killed_at_once() -> void:
 					motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -5), "mounted": info.has("mount")})
 				var pose := BodyPose.new()
 				motion.fill(pose)
-				view.stand_in(pose, Vector3(0, 0, -5), Vector3(0, 0, 2))
+				view.stand_in(Transform3D(Basis.IDENTITY, Vector3(0, view._saddle, -0.4)), pose, Vector3(0, 0, -5), Vector3(0, 0, 2))
 			var high: float = view._saddle
 			view.play_death()
 			view._process(1.0 / 60.0)
 			var place := view._rig.transform * view._rig.hips.transform
 			_check(place.origin.y + Body.WAIST.y > high + 0.6, "%s : sa taille est à %.2f m" % [what, place.origin.y + Body.WAIST.y])
+			_check(not mine or view._rig.position.z < -0.4, "%s, en plein coup : il recule d'un coup" % what)
 			var apart: float = view._rig.ankles[0].global_position.distance_to(view._rig.ankles[1].global_position)
 			_check(apart > 0.12, "%s : ses jambes n'en font qu'une (%.2f m)" % [what, apart])
 			_check(not mine or view._collapse._way == Collapse.WAYS.front, "%s, frappé de dos en courant : il tombe sur le ventre" % what)

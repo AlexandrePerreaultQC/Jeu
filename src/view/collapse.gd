@@ -92,8 +92,8 @@ const BELT := Vector2(0.80, 0.96)  ## hauteurs où l'on mesure l'épaisseur des 
 const CHEST := Vector2(1.10, 1.42)
 const MOST := 0.93   ## … sans compter ce qui dépasse seul (une boucle, un manche) : cette part des sommets
 ## Sur le dos ou le ventre, la tête retombe jusqu'au sol : flesh, demi-épaisseur du crâne ; long, du cou à
-## son milieu (m) ; most : le cou ne plie pas plus (rad).
-const SKULL := {"flesh": 0.12, "long": 0.17, "most": 0.75}
+## son milieu (m) ; most : le cou ne plie pas plus (rad) ; hangs : elle commence dès cette bascule (rad).
+const SKULL := {"flesh": 0.12, "long": 0.17, "most": 0.75, "hangs": 0.2}
 const FALLS := {"sideways": 1.1, "run": 3.0} ## poussé de côté plus que cela : il tombe de côté ; plus vite (m/s) : dans son élan
 
 static var _deeps := {} ## maille -> demi-épaisseurs déjà mesurées (devant, derrière)
@@ -101,6 +101,7 @@ static var _deeps := {} ## maille -> demi-épaisseurs déjà mesurées (devant, 
 var _way := {}
 var _mirror := 1.0
 var _from := BodyPose.new()
+var _feet: Array[Array] = [[], []] ## leurs instants, HERE remplacé par sa place
 var _thick := Vector2(FLESH, FLESH) ## hanches, buste, du côté du sol
 
 
@@ -115,14 +116,17 @@ static func pick(away: Vector3, going: Vector3) -> String:
 
 
 ## from : la pose où le coup le prend ; flip : en miroir ; thick : demi-épaisseurs (hanches, buste) du
-## côté où il se couche.
-func start(way: String, from: BodyPose, flip: bool, thick := Vector2(FLESH, FLESH)) -> void:
+## côté où il se couche ; aloft : en l'air ou en selle, ses pieds reviennent d'abord sous lui.
+func start(way: String, from: BodyPose, flip: bool, thick := Vector2(FLESH, FLESH), aloft := false) -> void:
 	_way = WAYS[way]
 	_mirror = -1.0 if flip else 1.0
 	_from.copy(from)
 	if from.grip_k > 0.0: # la main gauche lâche le manche là où elle le tenait
 		_from.hands[0] = from.hands[0].lerp(from.hands[1] + from.fist_axis.normalized() * from.grip, from.grip_k)
 	_thick = thick
+	for i in 2:
+		var at := Vector3(Body.HIP.x * (1.0 if i > 0 else -1.0), 0, 0) if aloft else Vector3(from.feet[i].x, 0, from.feet[i].z)
+		_feet[i] = (_way.feet[_side(i)] as Array).map(func(key: Array) -> Array: return [key[0], _mirrored(at)] if key[1] == HERE else key)
 
 
 ## Demi-épaisseurs (hanches, buste) de ce corps du côté où il se couche : un sac au dos ou un gros
@@ -179,17 +183,18 @@ func fill(p: BodyPose, t: float) -> void:
 	if absf(p.chest.x) > 0.5:
 		p.chest.x -= signf(p.chest.x) * arch
 	var trunk := BodyRig.trunk(p.hips_at, p.chest)
-	if absf(p.head.x) > 0.5: # le cou est resté haut : la tête pend
+	if _way != WAYS.side: # le cou est resté haut : la tête pend
 		var high := clampf(((trunk * Body.NECK).y - float(SKULL.flesh)) / float(SKULL.long), 0.0, 1.0)
-		p.head.x += signf(p.head.x) * minf(asin(high), SKULL.most) * lying
+		var flat := smoothstep(SKULL.hangs, LYING, absf(p.head.x))
+		p.head.x += signf(p.head.x) * minf(asin(high), SKULL.most) * lying * flat
 	var limp := smoothstep(float(_way.limp) - 0.2, _way.limp, t)
 	var bent := smoothstep(0.05, 0.40, t)
 	for i in 2:
-		var k := i if _mirror > 0.0 else 1 - i
+		var k := _side(i)
 		var hand := _mirrored(_spot(_way.hands[k], _mirrored(_from.hands[i]), t))
 		p.hands[i] = _above(trunk, hand)
 		p.poles[i] = p.poles[i].lerp(_mirrored(_way.elbows[k]), lying)
-		var foot := _spot(_way.feet[k], _mirrored(_from.feet[i]), t)
+		var foot := _spot(_feet[i], _mirrored(_from.feet[i]), t)
 		p.feet[i] = _mirrored(foot)
 		p.feet[i].y = maxf(p.feet[i].y, BodyMotion.heel_rise(float(_way.toes[0][k])) * bent * (1.0 - limp))
 		p.foot_turn[i] = p.foot_turn[i].lerp(Vector3(_way.toes[0][k], p.foot_turn[i].y, 0), bent) \
@@ -197,6 +202,11 @@ func fill(p: BodyPose, t: float) -> void:
 		var knee := _from.knees[i] if _from.knees[i] != Vector3.ZERO else BodyRig.knee_ahead(-1.0 if i == 0 else 1.0, _from.foot_turn[i].y)
 		p.knees[i] = _mirrored(_spot(_way.knees[k], _mirrored(knee), t))
 	p.limp = limp
+
+
+## De quel côté de WAYS vient ce membre (0 : gauche, 1 : droite).
+func _side(i: int) -> int:
+	return i if _mirror > 0.0 else 1 - i
 
 
 ## Une main ne passe pas sous le sol. trunk : la place du buste dans le modèle.
@@ -221,26 +231,22 @@ static func _spot(keys: Array, first: Vector3, t: float) -> Vector3:
 	while n < keys.size() and float(keys[n][0]) < t:
 		n += 1
 	if n >= keys.size():
-		return _value(keys[-1], first)
+		return keys[-1][1]
 	var t0: float = keys[n - 1][0] if n > 0 else 0.0
-	var a := _value(keys[n - 1], first) if n > 0 else first
-	var b := _value(keys[n], first)
+	var a: Vector3 = keys[n - 1][1] if n > 0 else first
+	var b: Vector3 = keys[n][1]
 	var span := float(keys[n][0]) - t0
 	var s := clampf((t - t0) / span, 0.0, 1.0)
 	# Vitesses aux deux bouts : nulles au départ, au repos et juste après un choc ; en tombant vers un
 	# choc, il accélère jusqu'au sol.
 	var leave := Vector3.ZERO
 	if n > 0 and keys[n - 1].size() < 3:
-		leave = (b - (_value(keys[n - 2], first) if n > 1 else first)) / (float(keys[n][0]) - (float(keys[n - 2][0]) if n > 1 else 0.0))
+		leave = (b - (keys[n - 2][1] if n > 1 else first)) / (float(keys[n][0]) - (float(keys[n - 2][0]) if n > 1 else 0.0))
 	var land := Vector3.ZERO
 	if keys[n].size() > 2:
 		land = (b - a) / span * 1.8
 	elif n + 1 < keys.size():
-		land = (_value(keys[n + 1], first) - a) / (float(keys[n + 1][0]) - t0)
+		land = ((keys[n + 1][1] as Vector3) - a) / (float(keys[n + 1][0]) - t0)
 	var s2 := s * s
 	var s3 := s2 * s
 	return a * (2.0 * s3 - 3.0 * s2 + 1.0) + b * (3.0 * s2 - 2.0 * s3) + (leave * (s3 - 2.0 * s2 + s) + land * (s3 - s2)) * span
-
-
-static func _value(key: Array, first: Vector3) -> Vector3:
-	return Vector3(first.x, 0.0, first.z) if (key[1] as Vector3).x == INF else key[1]

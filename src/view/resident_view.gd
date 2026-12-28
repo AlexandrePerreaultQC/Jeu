@@ -334,6 +334,7 @@ func play_death() -> void:
 		_lie_down()
 		_dead_from = _rig.transform
 		_abed = true
+	_dead_high += _lift # sur une estrade, il y tombe
 	if _winded != null:
 		_winded.stop()
 	if _bar != null:

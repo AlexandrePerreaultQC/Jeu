@@ -101,8 +101,10 @@ ou tend un bras dans sa chute, puis chaque partie touche le sol à son tour et s
 coup choisit la manière ; quelqu'un qui courait plonge dans son élan. `HIT` marque un instant où une
 partie touche le sol : elle y arrive en tombant au lieu de ralentir. Un sac au dos ou un gros ventre
 soulève le corps couché (`thickness`, mesurée au chargement), la tête retombe jusqu'au sol, et le tout
-se couche sur la pente. Un cavalier part de ses étriers et tombe de la hauteur de sa selle ; un dormeur
-reste où il dort. Mon personnage passe le relais à un corps qui reprend sa pose et son élan (`stand_in`).
+se couche sur la pente. Tué en plein saut, il finit de monter ou de tomber, tout mou, et ne s'effondre
+qu'en touchant le sol (`DEAD` dans `fighter_view.gd`) ; un cavalier part de ses étriers et tombe de la
+hauteur de sa selle ; un dormeur reste où il dort. Mon personnage passe le relais à un corps qui reprend
+sa place, sa pose et son élan (`stand_in`).
 
 ## Les gestes des pouvoirs
 

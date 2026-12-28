@@ -431,8 +431,7 @@ func _armor(client, view: Node3D, player: FakePlayer) -> void:
 	_check(player.is_ancestor_of((player.body() as BodyRig).gear.torso[0]), "armure accrochée au joueur")
 
 
-## Nouveaux états et signaux pour les cinquante combattants.
-## Un habitant tombe du côté où le coup le pousse, et moi aussi.
+## Un habitant tombe du côté où le coup le pousse ; un coup sans auteur le fait sursauter.
 func _falls(client, view: Node3D, player: FakePlayer) -> void:
 	var ways: Dictionary = load("res://src/view/collapse.gd").WAYS
 	var sides := {"back": Vector3(0, 0, -1.5), "front": Vector3(0, 0, 1.5), "side": Vector3(1.5, 0, 0)} # d'où vient le coup
@@ -444,6 +443,8 @@ func _falls(client, view: Node3D, player: FakePlayer) -> void:
 		await _wait(0.05)
 		player.position = client.creatures[id].pos + sides[way]
 		var bandit: Node3D = view._creatures.person(id)
+		client.fighter_hurt.emit(id, 0, 1.0)
+		_check(bandit._hurt > 0.0, "un bandit qui saigne ne sursaute pas")
 		client.fighter_hurt.emit(id, client.my_id, 20.0)
 		client.creature_slain.emit(id, client.my_id, "bandit")
 		client.creatures.erase(id)
@@ -451,6 +452,7 @@ func _falls(client, view: Node3D, player: FakePlayer) -> void:
 	player.position = Vector3(100, 0, 0)
 
 
+## Nouveaux états et signaux pour les cinquante combattants.
 func _combat(client, view: Node3D, hud: CanvasLayer, player: FakePlayer) -> void:
 	for id in range(2, 52):
 		client.fighters[id].shield = id % 3

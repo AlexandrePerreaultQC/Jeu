@@ -30,9 +30,11 @@ const DEATH_SECONDS := 5.0
 ## s'arrête (stop, par seconde) ; step : pas si le sol y est plus haut ou plus bas que ça (m) ;
 ## blend : secondes pour quitter la roulade ou la selle ; long : demi-longueur du corps couché (m) ;
 ## sink : à la fin, il s'enfonce (m/s).
-## eyes, room : il garde cette place (m) devant un mur vu à cette hauteur (m).
+## eyes, room : il garde cette place (m) devant un mur vu à cette hauteur (m) ;
+## off : ses pieds sont en l'air quand le sol est plus bas que ça (m) ; climb : il ne monte pas plus vite
+## (m/s) ; limp : il y mollit tant de secondes, et ne s'effondre qu'en touchant le sol.
 const DEAD := {"slide": 0.16, "slide_most": 1.1, "stop": 5.0, "step": 0.35, "blend": 0.15, "long": 0.6, "sink": 0.6,
-		"eyes": 0.6, "room": 0.7}
+		"eyes": 0.6, "room": 0.7, "off": 0.1, "climb": 5.0, "limp": 0.25}
 const SNAP_DISTANCE := 8.0
 ## Grand saut vu de loin : le serveur le compte comme s'il finissait à plat, mais sur un toit ou
 ## une butte il s'est reposé avant. À plus de « below » m sous le plus haut, il devrait tomber
@@ -91,6 +93,7 @@ var _pose := BodyPose.new()
 var _last_pos := Vector3.ZERO
 var _last_turn := 0.0
 var _way := Vector3.FORWARD ## direction de la marche, dans le monde
+var _climb := 0.0         ## vitesse verticale (m/s, > 0 en montant)
 var _leaping := false     ## en plein grand saut, là où on le montre
 var _trod := Vector4(INF, INF, INF, INF) ## où le relief a été lu
 var _slope := Vector3.ZERO ## … et ce qu'il valait (footing.gd, under)
@@ -113,7 +116,10 @@ var _kick_heft := 1.0
 var _kick_away := Vector3.BACK ## dans le repère du modèle
 var _freeze := 0.0        ## arrêt d'image du geste, en secondes
 var _dead_time := 0.0
-var _dead_drop := 0.0     ## mort en l'air ou en selle : ce qu'il lui reste à tomber (m)
+var _dead_high := 0.0     ## … à quelle hauteur il se tenait (m)
+var _dead_drop := 0.0     ## … ce qu'il lui reste à tomber (m)
+var _dead_climb := 0.0    ## … à quelle vitesse il montait (m/s)
+var _dead_air := 0.0      ## … et dans combien de temps il touche le sol (s)
 var _posed := false       ## il a déjà pris une pose
 var _abed := false        ## tué couché : il ne tombe pas
 var _dead_from := Transform3D.IDENTITY ## où en était son corps
@@ -368,14 +374,17 @@ func freeze(seconds: float) -> void:
 	_freeze = maxf(_freeze, seconds)
 
 
-## Prend la place de mon personnage, qui vient de mourir (match_view.gd) : sa pose, sa vitesse (m/s) et d'où
-## vient le coup (INF : on ne sait pas).
-func stand_in(pose: BodyPose, velocity: Vector3, from: Vector3) -> void:
+## Prend la place de mon personnage, qui vient de mourir (match_view.gd) : son corps dans le monde, sa
+## pose, sa vitesse (m/s) et d'où vient le coup (INF : on ne sait pas).
+func stand_in(body: Transform3D, pose: BodyPose, velocity: Vector3, from: Vector3) -> void:
 	_animate(0.0)
+	_rig.transform = global_transform.affine_inverse() * body
 	_pose.copy(pose)
 	_rig.pose(_pose)
-	_way = velocity.normalized()
-	_speed = velocity.length()
+	var flat := Vector3(velocity.x, 0, velocity.z)
+	_way = flat.normalized()
+	_speed = flat.length()
+	_climb = velocity.y
 	kick("hit", from)
 
 
@@ -390,14 +399,19 @@ func play_death() -> void:
 	dying = true
 	_dead_time = 0.0
 	_dead_from = _rig.transform
+	_dead_high = _saddle
 	_dead_drop = _saddle + ((position.y - Footing.landing(self)) / scale.y if is_inside_tree() else 0.0)
+	_dead_climb = minf(_climb / scale.y, float(DEAD.climb)) if _dead_drop - _saddle > float(DEAD.off) else 0.0
+	var gravity := float(Rules.JUMP.gravity)
+	_dead_air = (_dead_climb + sqrt(_dead_climb * _dead_climb + 2.0 * gravity * _dead_drop)) / gravity
 	set_crowned(false) # elle a changé de tête
 	anim.stop()
 	_swoosh.visible = false
 	_sparks.visible = false
 	var going := Basis(Vector3.UP, -rotation.y) * _way * _speed
 	var way := Collapse.pick(_kick_away, going)
-	_collapse.start(way, _pose, _kick_away.x < 0.0 if way == "side" else _odd % 2 == 0, Collapse.thickness(_rig, way))
+	_collapse.start(way, _pose, _kick_away.x < 0.0 if way == "side" else _odd % 2 == 0, Collapse.thickness(_rig, way),
+			_dead_drop > float(DEAD.off))
 	_dead_slide = _dead_run(going)
 	var slope := Footing.under(self, float(DEAD.long), float(DEAD.long))
 	_dead_tilt = Basis(Quaternion(Vector3.UP, Vector3(-slope.x, 1.0, -slope.y).normalized()))
@@ -461,19 +475,18 @@ func _interpolate(delta: float) -> void:
 func _read_motion(delta: float) -> Dictionary:
 	var moved := position - _last_pos
 	_last_pos = position
-	var fall := -moved.y / delta
+	# Au-delà de dix fois le seuil, c'est un déplacement d'un coup, pas une chute.
+	_climb = moved.y / delta if absf(moved.y) < float(BodyMotion.LAND.fall) * 10.0 * delta else 0.0
 	var flat := Vector3(moved.x, 0, moved.z)
 	if flat.length() > 0.2 * delta:
 		_way = flat.normalized()
 	var turn := angle_difference(_last_turn, _facing()) / delta
 	_last_turn = _facing()
-	# Au-delà de dix fois le seuil, c'est un déplacement d'un coup, pas une chute.
-	var limit := float(BodyMotion.LAND.fall)
 	_motion.seat = seat_of.call() if _saddle > 0.0 and seat_of.is_valid() else {}
 	var size := scale.y # un petit corps fait plus de pas pour le même chemin, un grand moins
 	return {"velocity": Basis(Vector3.UP, -rotation.y) * _way * _speed / size, "turn": turn,
-			"airborne": absf(fall) > float(BodyMotion.AIR.speed) and absf(fall) < limit * 10.0,
-			"fall": fall if absf(fall) < limit * 10.0 else 0.0, "crouched": crouched, "mounted": _saddle > 0.0,
+			"airborne": absf(_climb) > float(BodyMotion.AIR.speed), "fall": -_climb,
+			"crouched": crouched, "mounted": _saddle > 0.0,
 			"leaping": _leaping, "depth": Footing.depth(position) / size, "slope": _slope_here() / Vector3(1, 1, size),
 			"saddle_twist": wrapf(_mount_heading - rotation.y, -PI, PI)}
 
@@ -485,9 +498,9 @@ func _facing() -> float:
 
 ## Le relief sous ses pieds, relu seulement quand il a bougé ou tourné.
 func _slope_here() -> Vector3:
-	if Footing.stale(_trod, position, rotation.y):
-		_trod = Vector4(position.x, position.y, position.z, rotation.y)
-		_slope = Footing.under(self, Footing.PERSON.long, Footing.PERSON.wide)
+	if Footing.stale(_trod, position, _facing()):
+		_trod = Vector4(position.x, position.y, position.z, _facing())
+		_slope = Footing.under(self, Footing.PERSON.long, Footing.PERSON.wide, _facing() - rotation.y)
 	return _slope
 
 
@@ -569,33 +582,45 @@ func _animate_death(delta: float) -> void:
 	if _abed:
 		_rig.position.y = _dead_from.origin.y - sink
 		return
-	if _dead_time - delta < Collapse.SECONDS:
-		_collapse.fill(_pose, _dead_time)
+	# Tué en l'air, il y reste mou, et ne s'effondre qu'en touchant le sol.
+	var limp := minf(_dead_air, float(DEAD.limp))
+	var since := minf(_dead_time, limp) if _dead_time < _dead_air else _dead_time - _dead_air + limp
+	if since - delta < Collapse.SECONDS:
+		_collapse.fill(_pose, since)
 		_rig.pose(_pose)
-	var lying := _collapse.down(_dead_time)
-	var slid := _dead_slide * (1.0 - exp(-_dead_time * float(DEAD.stop)))
-	var fallen := minf(0.5 * float(Rules.JUMP.gravity) * _dead_time * _dead_time, _dead_drop)
-	var place := Transform3D(Basis.IDENTITY.slerp(_dead_tilt, lying), slid + Vector3(0, _saddle - fallen - sink, 0))
-	_rig.transform = _dead_from.interpolate_with(place, smoothstep(0.0, float(DEAD.blend), _dead_time))
+	var lying := _collapse.down(since)
+	var slid := _dead_foot().lerp(_dead_slide, 1.0 - exp(-_dead_time * float(DEAD.stop)))
+	var high := maxf(_dead_climb * _dead_time - 0.5 * float(Rules.JUMP.gravity) * _dead_time * _dead_time, -_dead_drop)
+	var place := Transform3D(Basis.IDENTITY.slerp(_dead_tilt, lying), slid + Vector3(0, _dead_high, 0))
+	_rig.transform = _dead_from.interpolate_with(place, smoothstep(0.0, float(DEAD.blend), _dead_time)) \
+			.translated(Vector3.UP * (high - sink))
 	_far.transform = Transform3D(Basis(Vector3.RIGHT, Collapse.LYING * lying).scaled_local(Vector3(1, _far.scale.y, 1)),
 			_rig.position + Vector3(0, 0.2 * lying, 0))
 
 
-## Où il glisse dans son élan avant de s'arrêter (vu de lui) : pas à travers un mur, ni au-dessus d'un trou.
+## Où le coup l'a pris : en plein coup ou en pleine roulade, son corps n'est pas tout à fait à sa place.
+func _dead_foot() -> Vector3:
+	return Vector3(_dead_from.origin.x, 0, _dead_from.origin.z)
+
+
+## Où il s'arrête de glisser dans son élan (vu de lui) : pas à travers un mur, ni au-dessus d'un trou.
 func _dead_run(going: Vector3) -> Vector3:
-	var run := (going * float(DEAD.slide)).limit_length(float(DEAD.slide_most))
-	if run.length() < 0.05 or not is_inside_tree():
-		return Vector3.ZERO
-	var to := global_basis * run
-	var from := global_position + Vector3.UP * float(DEAD.eyes)
-	var ray := PhysicsRayQueryParameters3D.create(from, from + to + to.normalized() * float(DEAD.room), Footing.FLOORS)
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	if not hit.is_empty():
-		to = to.limit_length(maxf(from.distance_to(hit.position) - float(DEAD.room), 0.0))
-	var bed := Footing.landing(self, to) - Footing.landing(self)
-	if absf(bed) > float(DEAD.step):
-		return Vector3.ZERO
-	return global_basis.inverse() * (to + Vector3.UP * bed)
+	if not is_inside_tree():
+		return _dead_foot()
+	var foot := global_basis * _dead_foot()
+	var run := global_basis * (going * float(DEAD.slide)).limit_length(float(DEAD.slide_most))
+	if run.length() > 0.05:
+		var from := global_position + foot + Vector3.UP * float(DEAD.eyes)
+		var ray := PhysicsRayQueryParameters3D.create(from, from + run + run.normalized() * float(DEAD.room), Footing.FLOORS)
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty():
+			run = run.limit_length(maxf(from.distance_to(hit.position) - float(DEAD.room), 0.0))
+	var here := Footing.landing(self)
+	for to: Vector3 in [foot + run, foot]:
+		var bed := Footing.landing(self, to) - here
+		if absf(bed) <= float(DEAD.step):
+			return global_basis.inverse() * (to + Vector3.UP * bed)
+	return Vector3.ZERO
 
 
 # --- Construction ------------------------------------------------------------

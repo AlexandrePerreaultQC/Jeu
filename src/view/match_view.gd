@@ -309,6 +309,11 @@ func _on_dashed(id: int, dir: Vector3) -> void:
 		_fighters[id].play_dash(dir)
 
 
+## Un combattant ou un habitant, tel qu'on le voit ; null pour moi, une bête ou un absent.
+func _person_of(id: int) -> FighterView:
+	return _fighters[id] if _fighters.has(id) else _creatures.person(id)
+
+
 ## Le corps d'un combattant, pour les effets qui s'y accrochent ; null si on ne le voit pas.
 func _body_of(id: int) -> Node3D:
 	if id == _client.my_id:
@@ -317,9 +322,10 @@ func _body_of(id: int) -> Node3D:
 
 
 func _on_hurt(id: int, by: int, _amount: float) -> void:
-	if by == 0: # la brume : un sursaut, ni éclat ni secousse
-		if _fighters.has(id):
-			_fighters[id].play_hurt()
+	if by == 0: # la brume, une plaie : un sursaut, ni éclat ni secousse
+		var struck := _person_of(id)
+		if struck != null:
+			struck.play_hurt()
 		return
 	_feel("hit", id, by)
 
@@ -360,7 +366,7 @@ func _feel(kind: String, id: int, by: int) -> void:
 	var from := _where(by)
 	var at := _where(id)
 	var mine := id == _client.my_id
-	var struck: FighterView = _fighters[id] if _fighters.has(id) else _creatures.person(id)
+	var struck := _person_of(id)
 	if mine:
 		_kick = kind
 		_kick_time = 0.0
@@ -449,7 +455,8 @@ func _fall_player() -> void:
 			"boots": _client.me.get("boots", 0), "mount": _horse_shown.get_slice("/", 0),
 			"look": Cosmetics.encode(_mine)})
 	var velocity: Variant = _player.get("velocity")
-	corpse.stand_in(_pose, Vector3.ZERO if velocity == null else velocity, _kick_from if _kick != "" else Vector3.INF)
+	corpse.stand_in(_player.body().global_transform, _pose, Vector3.ZERO if velocity == null else velocity,
+			_kick_from if _kick != "" else Vector3.INF)
 	corpse.play_death()
 	_anim.stop()
 	_kick = ""
