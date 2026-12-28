@@ -400,7 +400,8 @@ func _person(kind: String, breed: int) -> FighterView:
 	var stats: Dictionary = Catalog.KINDS[kind]
 	var view: FighterView = CreaturesView.make(kind)
 	_view.add_child(view)
-	view.setup({"id": 1, "kind": kind, "breed": breed, "weapon": stats.get("archer", stats.get("weapon", "fists")),
+	var weapon: String = Folk.entry(kind, breed).get("weapon", stats.get("archer", stats.get("weapon", "fists")))
+	view.setup({"id": 1, "kind": kind, "breed": breed, "weapon": weapon,
 			"armor": stats.get("armor", 0), "shield": stats.get("shield", 0)})
 	view.set_process(false)
 	_play(view, 0.3)
