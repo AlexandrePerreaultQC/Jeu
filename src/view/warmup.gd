@@ -27,9 +27,10 @@ const ZoneThings := preload("res://src/view/zone_things.gd")
 signal finished
 
 const FRAMES := 3      ## images dessinées avant de tout retirer
-const AWAY := 9.0      ## devant la caméra (m)
+const AWAY := 9.0      ## de la caméra au devant de chacun (m)
 const PER_ROW := 12
-const GAP := Vector2(1.6, 1.4)
+## Ce que l'image montre à cette distance, même sur un écran presque carré (m).
+const VIEW := Vector2(15.5, 12.0)
 const LEVELS := 4      ## niveaux d'armure et de bottes, de 0 à 3
 ## La zone où passe chaque chose que lancent les boss, quelle que soit sa forme.
 const ZONE := {"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, -1), "radius": 1.0, "inner": 0.0,
@@ -40,6 +41,7 @@ const HOLE := 0.4      ## … et l'abri qu'y laisse une marée
 static var _kept: Array[Resource] = []
 
 var _left := FRAMES
+var _line: Array[Node3D] = [] ## où se tient chacun
 
 
 ## camera : celle qui dessine pendant le chargement ; data : l'île, dont les boss absents sont passés.
@@ -53,7 +55,7 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 		if weapon != "fists" and LootView.weapon_mesh(weapon) == null:
 			continue # griffes et crocs : aucun combattant ne les porte
 		var view := FighterView.new()
-		_put(view, count)
+		_put(view)
 		var level := count % LEVELS
 		view.setup({"id": count + 1, "weapon": weapon, "armor": level, "boots": level,
 				"shield": count % (LootView.SHIELDS.size() + 1),
@@ -77,7 +79,7 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 		for breed in maxi(Breeds.of(kind).size() + Folk.of(kind).size(), 1): # une bête ou une personne : jamais les deux
 			for weapon in FolkLooks.arms(kind, breed):
 				var view := CreaturesView.make(kind)
-				_put(view, count)
+				_put(view)
 				view.setup({"id": count + 1, "kind": kind, "breed": breed, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
 						"weapon": weapon, "armor": 0})
 				if view is FighterView:
@@ -85,12 +87,11 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 				count += 1
 	for move: Dictionary in things.values():
 		var thing := ZoneThings.new()
-		_put(thing, count)
+		_put(thing)
 		thing.setup(move, ZONE, func(_x: float, _z: float) -> float: return 0.0)
 		thing.run(0.0, 0.0)
 		count += 1
-	for holder: Node3D in get_children():
-		holder.get_child(0).position = Vector3.ZERO # setup() l'a posée ailleurs
+	_line_up()
 	var marks := ZoneMarks.new() # ces zones elles-mêmes, au sol, et la lumière des abris
 	add_child(marks)
 	var spot := global_transform * Vector3(0, 0, -AWAY)
@@ -107,14 +108,29 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 			_kept.append(node.mesh)
 
 
-func _put(view: Node3D, slot: int) -> void:
+func _put(view: Node3D) -> void:
 	var holder := Node3D.new()
-	@warning_ignore("integer_division")
-	var row := slot / PER_ROW
-	holder.position = Vector3((slot % PER_ROW - PER_ROW * 0.5) * GAP.x, (1.5 - row) * GAP.y, -AWAY)
 	add_child(holder)
 	holder.add_child(view)
 	view.set_physics_process(false)
+	_line.append(holder)
+
+
+## Range tout le monde dans l'image, plus ou moins serré selon leur nombre : ce qui en sort n'est pas dessiné,
+## donc pas préparé. Plus une silhouette est grande, plus elle se tient près du milieu.
+func _line_up() -> void:
+	var rows := ceili(float(_line.size()) / PER_ROW)
+	for slot in _line.size():
+		_line[slot].get_child(0).position = Vector3.ZERO # setup() l'a posée ailleurs
+		var box := AABB()
+		for node: MeshInstance3D in _line[slot].find_children("*", "MeshInstance3D", true, false):
+			if node.mesh != null and node.is_visible_in_tree():
+				var part := _line[slot].global_transform.affine_inverse() * node.global_transform * node.get_aabb()
+				box = part if box.size == Vector3.ZERO else box.merge(part)
+		@warning_ignore("integer_division")
+		var cell := Vector2((slot % PER_ROW + 0.5) / PER_ROW - 0.5, 0.5 - (slot / PER_ROW + 0.5) / rows)
+		var at := cell * (VIEW - Vector2(box.size.x, box.size.y)).max(Vector2.ZERO)
+		_line[slot].position = Vector3(at.x, at.y, -AWAY - box.size.z * 0.5) - box.get_center()
 
 
 func _process(_delta: float) -> void:
