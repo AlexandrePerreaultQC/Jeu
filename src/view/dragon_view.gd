@@ -152,6 +152,7 @@ func play_block(_parry: bool, _broken: bool) -> void:
 
 func play_death() -> void:
 	dying = true
+	_path.stop()
 	_motion.die()
 	_bar.visible = false
 	_mist.emitting = false
@@ -257,8 +258,14 @@ func _floor() -> float:
 	return _stood if _stood != INF else position.y - FAR_UP
 
 
-## Mort : tué en vol, il tombe et glisse sur le ventre.
+## Mort : tué en vol, il tombe et glisse sur le ventre ; tué en plein bond, il le finit et s'écrase.
 func _fall(delta: float) -> void:
+	if _path.flying():
+		_path.advance(delta, delay)
+		position = _path.at + Vector3.UP * _path.high
+		if _path.landed:
+			_motion.hit_ground()
+		return
 	if _motion.falling:
 		_pace.y -= float(FALL.pull) * delta
 		var ground := _floor()

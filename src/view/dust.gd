@@ -77,6 +77,13 @@ static func burst(parent: Node3D, at: Vector3, size: float, hard := 1.0) -> void
 		clod(parent, at, way * randf_range(BURST.throw.x, BURST.throw.y), randf_range(BURST.high.x, BURST.high.y) * hard, hard)
 
 
+## Une de chaque en « at », pour que la première d'une partie n'arrête pas l'image (warmup.gd).
+static func sample(parent: Node3D, at: Vector3) -> void:
+	puff(parent, at)
+	glow(parent, at, Vector3.ZERO, 0.0, 0.0, EARTH)
+	clod(parent, at, Vector3.ZERO, 0.0)
+
+
 static func _paint(color: Color) -> StandardMaterial3D:
 	var paint := StandardMaterial3D.new()
 	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

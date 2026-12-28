@@ -240,8 +240,8 @@ func _crawl(delta: float, gone: Vector3, turn: float, push: float, rear: float, 
 	var s := SPIDER
 	var size := float(_shape.size)
 	_steps.advance(delta, gone / size, turn)
-	if position.distance_squared_to(_trod) > Footing.STRIDE * Footing.STRIDE:
-		_trod = position
+	if Footing.stale(_trod, position, rotation.y):
+		_trod = Vector4(position.x, position.y, position.z, rotation.y)
 		_fall_line = Footing.under(self, size * 0.8, size * 0.8)
 	_slope = _slope.lerp(_fall_line, Smooth.share(0.14, delta))
 	var step := _steps.phase * TAU
