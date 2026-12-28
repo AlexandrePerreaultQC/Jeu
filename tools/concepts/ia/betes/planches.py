@@ -2,19 +2,21 @@
 quarts, gros plan, dos, course, et dans le noir si elle a des lueurs).
 
 python planches.py <dossier des photos> <photos des modèles actuels> <numéro> <sortie.jpg>
-Photos attendues : <numéro>.<k>_<vue>.png ; actuelles : <type>_<vue>.png."""
+Photos attendues : <numéro>.<k>_<vue>.png ; actuelles : <type>_<vue>.png.
+Avec « tetes » à la place du numéro : les têtes de cheval de choix.TETES."""
 import os
 import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
-from choix import BETES, CHOIX
+from choix import BETES, CHOIX, TETES
 
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf'
 INK, SOFT, PAPER, BAND, BADGE = (236, 232, 222), (176, 174, 166), (24, 26, 30), (38, 41, 47), (196, 106, 62)
 HIGH, HEAD, LINE, GAP = 600, 240, 84, 6
 VIEWS = (('face', None), ('tete', 'gros plan'), ('dos', 'dos'), ('course', 'en pleine course'), ('nuit', 'dans le noir'), ('attaque', "à l'attaque"))
 MOUNTS = range(35, 39)  # les montures ne mordent pas : la même pose montre la tête qui se baisse
+HEADS = (('trot', 'au trot, de côté'), ('profil', 'de profil'), ('tete', 'trois quarts'), ('front', 'de face'))
 KEEP = 5  # images par rangée : la dernière est « dans le noir » pour ce qui luit, sinon l'attaque
 
 
@@ -40,34 +42,34 @@ def label(draw, x, y, text):
     draw.text((x + 12, y - 17), text, font=f, fill=SOFT, anchor='lm')
 
 
-def main(photos, current, number, out):
-    number = int(number)
-    name, kind, _, _ = BETES[number]
+def rangees(photos, choices, views):
+    """[(titre, phrase, clé, [(photo, légende)])] ; une vue sans photo est sautée, un choix sans vue aussi."""
     rows = []
-    for key in sorted(k for k in CHOIX if k.startswith('%d.' % number)):
-        shots = [(shot(os.path.join(photos, '%s_%s.png' % (key, v))), text) for v, text in VIEWS if os.path.exists(os.path.join(photos, '%s_%s.png' % (key, v)))]
-        if number in MOUNTS:
-            shots = [(im, 'la tête baissée' if text == VIEWS[-1][1] else text) for im, text in shots]
+    for key in sorted(choices):
+        files = [(os.path.join(photos, '%s_%s.png' % (key, view)), text) for view, text in views]
+        shots = [(shot(file), text) for file, text in files if os.path.exists(file)][:KEEP]
         if shots:
-            rows.append((key, shots[:KEEP]))
-    wide = max(sum(im.width for im, _ in shots) + GAP * (len(shots) - 1) for _, shots in rows)
+            rows.append((*choices[key], key, shots))
+    return rows
+
+
+def composer(badge, title, note, old, rows, out):
+    """Bandeau (numéro, titre, modèle actuel) puis une rangée par choix."""
+    wide = max(sum(im.width for im, _ in shots) + GAP * (len(shots) - 1) for *_, shots in rows)
     sheet = Image.new('RGB', (wide, HEAD + len(rows) * (HIGH + LINE + GAP)), PAPER)
     draw = ImageDraw.Draw(sheet)
-    old = [shot(os.path.join(current, '%s_%s.png' % (kind, v)), HEAD - 12) for v in ('face', 'cote') if os.path.exists(os.path.join(current, '%s_%s.png' % (kind, v)))]
     x = wide - 6
-    for im in old[::-1]:
+    for im in [shot(file, HEAD - 12) for file in old if os.path.exists(file)][::-1]:
         x -= im.width
         sheet.paste(im, (x, 6))
         x -= 6
     draw.text((x - 14, HEAD // 2), 'dans le jeu\naujourd\'hui', font=font(24, False), fill=SOFT, anchor='rm', align='right')
     draw.rectangle((0, 0, 170, HEAD), fill=BADGE)
-    draw.text((85, HEAD // 2), str(number), font=font(84), fill=(255, 255, 255), anchor='mm')
-    title = name[0].upper() + name[1:]
+    draw.text((85, HEAD // 2), badge, font=font(84), fill=(255, 255, 255), anchor='mm')
     draw.text((206, HEAD // 2 - 28), title, font=fitted(draw, title, x - 500, 72), fill=INK, anchor='lm')
-    draw.text((206, HEAD // 2 + 48), '%d nouveaux choix' % len(rows), font=font(32, False), fill=SOFT, anchor='lm')
+    draw.text((206, HEAD // 2 + 48), note, font=font(32, False), fill=SOFT, anchor='lm')
     y = HEAD
-    for key, shots in rows:
-        title, pitch = CHOIX[key]
+    for title, pitch, key, shots in rows:
         draw.rectangle((0, y, wide, y + LINE), fill=BAND)
         draw.rectangle((0, y, 170, y + LINE), fill=BADGE)
         draw.text((85, y + LINE // 2), key, font=font(46), fill=(255, 255, 255), anchor='mm')
@@ -86,6 +88,18 @@ def main(photos, current, number, out):
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     sheet.save(out, quality=88)
     print(out, sheet.size)
+
+
+def main(photos, current, number, out):
+    now = lambda kind, *views: [os.path.join(current, '%s_%s.png' % (kind, v)) for v in views]
+    if number == 'tetes':
+        rows = rangees(photos, TETES, HEADS)
+        return composer('36', 'La tête des chevaux', '%d nouveaux choix, tous sur le même corps' % len(rows), now('horse', 'trot', 'profil', 'front'), rows, out)
+    number = int(number)
+    name, kind, _, _ = BETES[number]
+    views = [(v, 'la tête baissée' if v == 'attaque' and number in MOUNTS else text) for v, text in VIEWS]
+    rows = rangees(photos, {k: c for k, c in CHOIX.items() if k.startswith('%d.' % number)}, views)
+    composer(str(number), name[0].upper() + name[1:], '%d nouveaux choix' % len(rows), now(kind, 'face', 'cote'), rows, out)
 
 
 if __name__ == '__main__':

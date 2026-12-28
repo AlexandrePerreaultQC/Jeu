@@ -10,6 +10,7 @@ from atelier import F, L, T, vol
 import opus_atours as K
 import opus_matieres as M
 import parures as R
+import visages
 
 
 # --- Formes planes (distances signées, négatives dedans) --------------------------------------
@@ -303,20 +304,22 @@ def bride(b, q, hd, field, bag, mat, iron, wide=.021, thick=.005, nose=True, bro
     s, w = hd.s, wide * hd.s
     at, lines, rings = hd.pts, {}, []
     put = lambda key, pts, w_=w, n=16, closed=False: lines.__setitem__(key, courroie(bag, mat, field, at(pts), w_, thick, .003, n, closed))
+    on = visages.bride(hd.v) if hd.v else None
     for k in (1, -1):
-        put(('montant', k), [(.030 * k, .100, -.045), (.074 * k, .064, -.020), (.092 * k, .012, .050), (.094 * k, -.030, .190), (.070 * k, -.050, .330), (.055 * k, -.050, .450)], n=22)
-        bit = hd.at(.0600 * k, -.052, .474)
+        put(('montant', k), [(x * k, y, z) for x, y, z in on['montant']], n=26) if on else put(('montant', k), [(.030 * k, .100, -.045), (.074 * k, .064, -.020), (.092 * k, .012, .050), (.094 * k, -.030, .190), (.070 * k, -.050, .330), (.055 * k, -.050, .450)], n=22)
+        bit = hd.at(on['mors'][0] * k, *on['mors'][1:]) if on else hd.at(.0600 * k, -.052, .474)
         out = hd.way(k, .1, .1)
         rings.append(anneau(bag, iron, bit, out, ring * s, .0050 * s, 14, 5, up=hd.way(0, 1, 0)))
-        K.dome(bag, iron, hd.at(.0560 * k, -.050, .468), out, .011 * s, .5, 8)
+        K.dome(bag, iron, bit + hd.way(-k, 0, 0) * .003 * s if on else hd.at(.0560 * k, -.050, .468), out, .011 * s, .5, 8)
         if throat:
-            put(('gorge', k), [(.076 * k, .052, -.012), (.094 * k, -.030, .034), (.088 * k, -.105, .068), (.050 * k, -.150, .090), (0, -.164, .096)], w * .8, 14)
+            put(('gorge', k), [(x * k, y, z) for x, y, z in on['gorge']], w * .8, 16) if on else put(('gorge', k), [(.076 * k, .052, -.012), (.094 * k, -.030, .034), (.088 * k, -.105, .068), (.050 * k, -.150, .090), (0, -.164, .096)], w * .8, 14)
     if brow:
-        put('frontal', [(.088, .040, .020), (.066, .086, .056), (0, .104, .068), (-.066, .086, .056), (-.088, .040, .020)], n=20)
+        put('frontal', on['frontal'], n=20) if on else put('frontal', [(.088, .040, .020), (.066, .086, .056), (0, .104, .068), (-.066, .086, .056), (-.088, .040, .020)], n=20)
     if nose:
-        put('muserolle', [(.067 * math.sin(a), -.010 + .075 * math.cos(a), .372) for a in np.linspace(0, math.tau, 24, endpoint=False)], w * 1.15, 26, True)
+        (_, my, mf), mw, mh = on['muserolle'] if on else ((0, -.010, .372), .067, .075)
+        put('muserolle', [(mw * math.sin(a), my + mh * math.cos(a), mf) for a in np.linspace(0, math.tau, 24, endpoint=False)], w * 1.15, 26, True)
     if face:
-        put('chanfrein', [(0, .102, .070), (0, .084, .220), (0, .060, .370)], n=14)
+        put('chanfrein', on['chanfrein'], n=14) if on else put('chanfrein', [(0, .102, .070), (0, .084, .220), (0, .060, .370)], n=14)
     if stud:
         for key, info in lines.items():
             for p, n, *_ in K.along(info, stud[1] * s):
@@ -330,7 +333,7 @@ def renes(b, q, hd, bag, mat, field, wide=.018, thick=.005, end=None, slack=.05)
     o, out, rise = b.neck, b.s['neck'][0], b.s['neck'][1]
     end = np.asarray(end if end is not None else o + np.array([0, .24 * q.Y, .14 * q.Z]), float)
     for k in (1, -1):
-        bit = hd.at(.066 * k, -.052, .452)
+        bit = hd.at((hd.v['mors'][0] + .008) * k, hd.v['mors'][1], hd.v['mors'][2] - .018) if hd.v else hd.at(.066 * k, -.052, .452)
         side = field.settle([o + np.array([.13 * q.X * k, rise * .30, -out * .42]), o + np.array([.125 * q.X * k, .16 * q.Y, .0])], .010)
         last = end + np.array([.014 * k, 0, 0])
         sag = bit * .45 + side[0] * .55 + np.array([.012 * k, -slack, 0])
