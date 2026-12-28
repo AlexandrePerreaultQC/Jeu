@@ -9,7 +9,7 @@ extends SceneTree
 ## mer, z vers la mer ou la placette) :
 ##   seed, at, turn ; clear : {village, radius, dragon} ce qu'on retire ; ground : {i, h, road, inland} points
 ##   du relief changés ; glb, images : pièces et textures ; pieces : [[nom, x, y, z, cap, tangage, roulis, taille]] ;
-##   lights : [[x, y, z, couleur, portée, force]] ; halos : [[x, y, z, couleur, rayon]] ; flames : [[x, y, z, taille]] ;
+##   lights : [[x, y, z, couleur, portée, force]] ; halos : [[x, y, z, couleur, rayon]] ; flames : [[x, y, z, taille, (1 : feu bleu)]] ;
 ##   pools : [[x, y, z, couleur, rayon, force, (plancher : hauteur, x0, x1, z0, z1 ; ou l'épaisseur du dallage sur le sol)]] lueurs posées au sol la nuit ;
 ##   smokes : [[x, y, z, largeur au pied, hauteur]] fumées des foyers ;
 ##   mirrors : [[x, y, z, couleur, force]] lanternes qui se reflètent dans l'eau, la nuit ;
@@ -87,6 +87,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, world_vertex_coords;
 uniform float size = 1.0;
 uniform float seed = 0.0;
+uniform float cold = 0.0;                                       // 1 : feu bleu
 varying vec2 at;
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -113,12 +114,13 @@ void fragment() {
 	float heat = clamp((wide - abs(x)) / max(wide, 0.05) * 1.15 + (n - 0.55) * 0.7, 0.0, 1.0) * step(0.001, wide);
 	vec3 c = mix(vec3(0.85, 0.16, 0.02), vec3(1.0, 0.46, 0.06), smoothstep(0.05, 0.42, heat));
 	c = mix(c, vec3(1.0, 0.86, 0.42), smoothstep(0.42, 0.95, heat));
+	c = mix(c, vec3(c.b * 0.9 + 0.05, c.g * 0.95 + 0.10, c.r), cold);
 	float a = smoothstep(0.02, 0.26, heat);
 	vec2 g = vec2(at.x * 7.0 + sin(y * 3.0 + seed) * 0.7, y * 6.0 - TIME * 1.6);
 	vec2 cell = floor(g);
 	vec2 dot_at = fract(g) - vec2(0.25 + 0.5 * hash(cell + 3.1), 0.25 + 0.5 * hash(cell + 7.7));
 	float spark = step(0.86, hash(cell + seed)) * smoothstep(0.10, 0.02, length(dot_at)) * smoothstep(0.3, 0.8, y) * (1.0 - smoothstep(1.2, 2.3, y)) * (1.0 - smoothstep(0.5, 0.95, abs(at.x)));
-	ALBEDO = mix(c * 1.5, vec3(1.6, 0.85, 0.30), step(a, spark));
+	ALBEDO = mix(c * 1.5, mix(vec3(1.6, 0.85, 0.30), vec3(0.4, 1.1, 1.6), cold), step(a, spark));
 	ALPHA = max(a * 0.94, spark);
 }
 """
@@ -506,6 +508,7 @@ func _lights() -> void:
 		var m := ShaderMaterial.new()
 		m.render_priority = 2
 		m.set_shader_parameter("size", float(f[3]))
+		m.set_shader_parameter("cold", float(f[4]) if f.size() > 4 else 0.0)
 		_banner(m, FIRE, f, 2.6 * float(f[3]))
 	for f: Array in _plan.get("smokes", []):
 		_smoke(f)

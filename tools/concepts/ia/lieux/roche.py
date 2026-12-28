@@ -210,15 +210,18 @@ class Cliffs:
         """Le sol au pied d'une paroi, jusqu'à 3 m devant elle."""
         return np.min([self.M.ground(q[:, 0] + n[0] * d, q[:, 1] + n[1] * d) for d in (0.0, 1.2, 3.0)], 0)
 
-    def build(self, bags, mat='falaise', base=ROCK, rough=0.55, tile=1.25, snow=(72.0, 104.0), thick=0.45, bevel=0.16, paint=None, ledges=0.0, bottom=0.6):
-        """Range les blocs dans des sacs par secteur : bags(secteur) -> Bag. snow : altitudes où la neige commence et où elle couvre tout."""
-        rng = self.rng
+    def build(self, bags, mat='falaise', base=ROCK, rough=0.55, tile=1.25, snow=(72.0, 104.0), thick=0.45, bevel=0.16, paint=None, ledges=0.0, bottom=0.6, other=None, moss=True, kerbs=False):
+        """Range les blocs dans des sacs par secteur : bags(secteur) -> Bag. snow : altitudes où la neige commence et où elle couvre tout.
+        other(milieu, hauteur, tirage) -> (matière, teinte) pour les blocs d'une autre matière (glace), sinon None ;
+        moss : mousse sur la roche basse ; kerbs : les blocs du bord du sentier sont toujours enneigés."""
+        rng, common = self.rng, (mat, base)
         count = 0
         for i in np.nonzero(self.rock)[0]:
             c = self.p[i]
             mid = np.array((c[0], float(self.tops(i, c[None])[0]), c[1]))
             top = mid[1]
             bag = bags(int((np.arctan2(c[1], c[0]) + np.pi) / (2 * np.pi) * 11.999))
+            mat, base = (other(c, top, rng) if other is not None else None) or common
             tone = np.asarray(base) * rng.normal(1, 0.07) * (1 + rng.normal(0, 0.02, 3))
             if paint is not None:
                 tone = paint(tone, c, top, rng)
@@ -231,7 +234,7 @@ class Cliffs:
             edges.sort(key=lambda q: -q[0])
             cover = np.clip((top + 7 * np.sin(c[0] * 0.13) + 5 * np.sin(c[1] * 0.17 + 1) - snow[0]) / (snow[1] - snow[0]), 0, 1)
             lean = np.linalg.norm(self.g[i]) if not (self.lip[i] or self.crown[i]) else 0.3
-            white = rng.random() < cover * 1.25 * (1 - 0.8 * step(0.9, 1.5, lean))
+            white = rng.random() < cover * 1.25 * (1 - 0.8 * step(0.9, 1.5, lean)) or (kerbs and self.lip[i])
             ring, drift = [], []
             for _, j, A, B in edges:
                 L = np.linalg.norm(B - A)
@@ -246,14 +249,14 @@ class Cliffs:
                 line, q = self._line(i, A, B, cols, bevel)
                 n = unit((A + B) / 2 - c)
                 if self.rock[j]:
-                    other = self.tops(j, q)
-                    low = other - bottom
+                    below = self.tops(j, q)
+                    low = below - bottom
                 else:
-                    other = self._under(q, n)
-                    low = other - 1.0
+                    below = self._under(q, n)
+                    low = below - 1.0
                 last = 1 if self.hexes else -1                                            # les coins suffisent à la tête d'une colonne
-                ring.append(line[:last]), drift.append((self.rock[j] and True) & (other[:last] > line[:last, 1] + 0.4))
-                if (line[:, 1] - other).max() < 0.10:
+                ring.append(line[:last]), drift.append((self.rock[j] and True) & (below[:last] > line[:last, 1] + 0.4))
+                if (line[:, 1] - below).max() < 0.10:
                     continue
                 low = np.minimum(low, line[:, 1] - 0.05)
                 H = (line[:, 1] - low).max()
@@ -272,11 +275,12 @@ class Cliffs:
                 shade = 1 + 0.10 * wave(P, 4.5, 11) + 0.05 * np.sign(np.sin(y * 2.2 + wave(P * (1, 0, 1), 9.0, 12) * 2))
                 shade[:, 0] *= 1.10
                 shade[[1, -2]] *= 1.05
-                shade *= mix(1.0, 0.72, np.clip((other[:, None] + 1.1 - y) / 1.6, 0, 1))
+                shade *= mix(1.0, 0.72, np.clip((below[:, None] + 1.1 - y) / 1.6, 0, 1))
                 col = tone * shade[..., None]
-                if not self.hexes:
+                if not self.hexes and mat == common[0]:
                     col = mix(col, col * WARM / ROCK, (0.75 * step(0.15, 0.8, wave(P * (0.5, 1.6, 0.5), 6.0, 13)))[..., None])
-                    col = mix(col, col * MOSS / ROCK, (0.8 * step(-0.2, 0.8, wave(P, 5.0, 14)) * step(92, 62, y))[..., None])
+                    if moss:
+                        col = mix(col, col * MOSS / ROCK, (0.8 * step(-0.2, 0.8, wave(P, 5.0, 14)) * step(92, 62, y))[..., None])
                 su = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
                 o = rng.random(2) * (1, 0 if self.hexes else 1)
                 if mat == 'basalte':                                                      # les fissures longues suivent la colonne
@@ -288,7 +292,7 @@ class Cliffs:
                 if ledges and H > 3.2 and cover > 0.15 and not self.hexes:
                     self._ledges(bag, P, N, rng, ledges * cover)
             if len(ring) > 2:
-                self._cap(bag, np.vstack(ring), np.concatenate(drift), mid, tone, white, thick * (0.55 + 0.75 * cover), rng, mat, rough, bevel)
+                self._cap(bag, np.vstack(ring), np.concatenate(drift), mid, tone, white, thick * (0.55 + 0.75 * cover), rng, mat, rough, bevel, moss)
         print('  falaises : %d blocs, %d faces' % (self.rock.sum(), count))
         return self
 
@@ -307,7 +311,7 @@ class Cliffs:
             uv = np.stack([S[..., 0] + S[..., 2], S[..., 1]], -1) / 4.0
             grid(bag, 'neige', S, uv, SNOW, unit(unit(np.cross(f[1], f[0])) + UP * 0.6))
 
-    def _cap(self, bag, ring, drift, mid, tone, white, thick, rng, mat, rough, bevel):
+    def _cap(self, bag, ring, drift, mid, tone, white, thick, rng, mat, rough, bevel, moss=True):
         """Dessus d'un bloc : neige bombée qui déborde, ou roche nue moussue."""
         n = len(ring)
         r = self._warp(ring + unit(mid - ring) * (1, 0, 1) * bevel * 0.9, mid, rough)
@@ -323,7 +327,7 @@ class Cliffs:
         else:
             a = r
             b = r + (core - r) * 0.16 + UP * 0.10
-            rows, mat_, tint = [a, b], mat, np.clip(np.asarray(tone) * (MOSS / ROCK if rng.random() < 0.5 and mid[1] < 100 and not self.hexes else 1.0) * 1.08, 0, 1)
+            rows, mat_, tint = [a, b], mat, np.clip(np.asarray(tone) * (MOSS / ROCK if moss and mat == 'falaise' and rng.random() < 0.5 and mid[1] < 100 else 1.0) * 1.08, 0, 1)
             peak = core + UP * rng.uniform(0.06, 0.24)
         v = np.vstack(rows + [peak[None]])
         k = np.arange(n)

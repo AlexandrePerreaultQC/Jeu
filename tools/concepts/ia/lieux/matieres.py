@@ -20,7 +20,7 @@ TILE = dict(bois=(2.4, 0.6), goudron=(2.4, 0.6), rouge=(2.4, 0.6), ocre=(2.4, 0.
             roc=(1.6, 1.6), ardoise=(1.0, 1.0), gazon=(1.6, 1.6), herbe=(1.0, 0.5), toile=(1.5, 1.5), corde=(0.16, 1.0),
             filet=(0.64, 0.64), os=(1.6, 0.8), fer=(0.8, 0.8), cuir=(1.2, 1.2), poisson=(1.0, 1.0), vitre=(1.0, 1.0),
             lueur=(1.0, 1.0), verre=(0.8, 0.8), terre=(1.6, 1.6),
-            acier=(0.6, 0.6), ecorce=(2.4, 1.2), falaise=(9.0, 9.0), neige=(4.0, 4.0), glace=(5.0, 5.0), givre=(4.0, 6.0), basalte=(3.0, 1.5), cristal=(1.5, 1.5))
+            acier=(0.6, 0.6), fossile=(6.0, 3.0), ecorce=(2.4, 1.2), falaise=(9.0, 9.0), neige=(4.0, 4.0), glace=(5.0, 5.0), givre=(4.0, 6.0), voile=(9.0, 12.0), basalte=(3.0, 1.5), cristal=(1.5, 1.5))
 
 PAINTS = dict(bois=dict(rough=0.86, bump=0.9), goudron=dict(rough=0.58, spec=0.5, bump=0.8), rouge=dict(rough=0.80, bump=0.8),
               ocre=dict(rough=0.80, bump=0.8), blanc=dict(rough=0.78, bump=0.8), bleu=dict(rough=0.80, bump=0.8),
@@ -31,8 +31,8 @@ PAINTS = dict(bois=dict(rough=0.86, bump=0.9), goudron=dict(rough=0.58, spec=0.5
               fer=dict(rough=0.55, metal=0.55, spec=0.5, bump=0.9), cuir=dict(rough=0.80, spec=0.3, bump=0.9, two=True),
               poisson=dict(rough=0.5, spec=0.5, bump=0.6, two=True), vitre=dict(rough=0.3, spec=0.5, glow=[0.36, 1.15], cold=0.55),
               lueur=dict(rough=0.4, spec=0.3, glow=[0.9, 2.6]), verre=dict(rough=0.10, spec=0.8, glow=[0.30, 2.1], rim=0.35), terre=dict(rough=1.0, spec=0.1, bump=1.0),
-              acier=dict(rough=0.42, metal=0.25, spec=0.6, bump=0.6), ecorce=dict(rough=0.95, spec=0.15, bump=1.3), falaise=dict(rough=0.92, spec=0.25, bump=1.2), neige=dict(rough=0.88, spec=0.3, bump=0.5),
-              glace=dict(rough=0.16, spec=0.7, bump=0.6, glow=[0.20, 0.50]), givre=dict(rough=0.42, spec=0.5, bump=0.8, glow=[0.30, 0.42]), basalte=dict(rough=0.66, spec=0.45, bump=1.0),
+              acier=dict(rough=0.42, metal=0.25, spec=0.6, bump=0.6), fossile=dict(rough=0.78, spec=0.35, bump=1.0), ecorce=dict(rough=0.95, spec=0.15, bump=1.3), falaise=dict(rough=0.92, spec=0.25, bump=1.2), neige=dict(rough=0.88, spec=0.3, bump=0.5),
+              glace=dict(rough=0.16, spec=0.7, bump=0.6, glow=[0.20, 0.50]), givre=dict(rough=0.42, spec=0.5, bump=0.8, glow=[0.30, 0.42]), voile=dict(rough=0.34, spec=0.5, bump=0.7, glow=[0.36, 0.66]), basalte=dict(rough=0.66, spec=0.45, bump=1.0),
               cristal=dict(rough=0.12, spec=0.8, bump=0.4, glow=[0.52, 1.45]))
 
 
@@ -368,6 +368,33 @@ def os_():
     c = mix(c, (0.62, 0.60, 0.42), 0.40 * step(0.10, 0.5, stain))                       # vert et ocre des embruns
     c = mix(c, (0.70, 0.52, 0.34), 0.30 * step(0.15, 0.5, -stain))
     return times(c, 1 - 0.55 * crack), h, 0.006
+
+
+def fossile():
+    """Os géant, vieux de mille ans : ivoire patiné, fil discret, pores groupés, fentes fines, givre dans les creux."""
+    broad, long = fbm(2, 3, 251, 5, 0.55), fbm(2, 26, 252, 3, 0.5)
+    pore = step(0.28, 0.55, noise(110, 80, 253)) * step(0.05, 0.40, fbm(4, 4, 255, 3))
+    bend = 0.05 * fbm(3, 2, 256, 3)
+    crack = np.maximum(splits(6, (0.30, 0.80), (0.0014, 0.0032), 257, bend), 0.7 * splits(18, (0.04, 0.16), (0.0008, 0.0017), 259, 1.4 * bend))
+    h = 0.55 + 0.30 * broad + 0.10 * long - 0.50 * crack - 0.20 * pore
+    c = mix((0.78, 0.74, 0.67), (0.99, 0.97, 0.93), step(0.20, 0.75, h))
+    c = mix(c, (0.72, 0.64, 0.54), 0.30 * step(0.12, 0.5, fbm(3, 3, 261, 4)))
+    c = mix(c, (0.70, 0.80, 0.86), 0.45 * step(0.12, 0.5, -fbm(3, 3, 263, 4)))
+    return times(c, 1 - 0.42 * crack - 0.20 * pore), h, 0.03
+
+
+def voile():
+    """Peau d'aile changée en glace : nappe pâle, veines qui se ramifient, plaques craquelées, neige soufflée."""
+    warp = (0.05 * fbm(4, 4, 381, 3), 0.05 * fbm(4, 4, 383, 3))
+    deep = fbm(3, 2, 385, 5, 0.55)
+    line = lambda fx, fy, seed, w: 1 - step(0.0, w, np.abs(fbm(fx, fy, seed, 2, 0.4, warp=warp)))
+    vein = np.maximum(line(6, 2, 387, 0.030), 0.55 * line(13, 6, 389, 0.040))
+    edge, _, who, _ = worley(7, 5, 391, warp=warp)
+    crack = 1 - step(0.0, 0.020, edge)
+    c = mix((0.47, 0.75, 0.90), (0.84, 0.96, 1.0), step(-0.35, 0.45, deep + 0.35 * (who - 0.5)))
+    c = mix(c, (0.96, 1.0, 1.0), np.clip(0.80 * vein + 0.45 * crack, 0, 1))
+    c = mix(c, (0.97, 0.99, 1.0), 0.55 * step(0.15, 0.5, fbm(3, 3, 393, 4)))
+    return c, 0.45 * deep + 0.55 * vein - 0.25 * crack, 0.06
 
 
 def fer():
