@@ -1,6 +1,6 @@
 """Ce que partagent les montures (PNJ 35 à 38) : le corps, la tête, les jambes, la robe et les crins
 d'un vrai cheval. Le harnais et la selle sont dans harnais.py ; chaque monture a son script
-(poney.py, cheval.py, coursier.py, destrier.py).
+(poney.py, chevaux.py, coursier.py, destrier.py).
 
 Tout est décrit sur le cheval du jeu (« horse » : 1,46 m au dos), puis mis aux cotes de chaque bête."""
 import math

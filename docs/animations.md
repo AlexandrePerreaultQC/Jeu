@@ -123,8 +123,9 @@ Chaque patte a trois pièces (haut, bas, pied) sculptées par `tools/concepts/ia
 `LEG_PARTS` de `animal_view.gd` doivent rester égales à `LEG_SLACK` et `LEG_KNEE` de son `atelier.py`
 (le test le vérifie). Près de la hanche, du genou et de la cheville, la peau suit en partie l'os
 d'avant et en partie l'os d'après (`LEG` dans `beast_flex.gd`). Le pied reste d'un bloc et pivote à
-sa cheville, en haut de sa pièce (`pastern` dans `SHAPES`) ; quand la patte est tendue derrière, il
-se lève sur sa pointe. `breeds_test.gd` vérifie, pour chaque race, que rien ne s'ouvre au galop.
+sa cheville, en haut de sa pièce (`pastern` dans `SHAPES`). Quand la patte est trop tendue pour le poser
+à plat, il bascule un peu, sur sa pointe derrière, sur son talon devant (`ROCK` dans `animal_view.gd`).
+`breeds_test.gd` vérifie, pour chaque race, que rien ne s'ouvre au galop.
 
 | Pour changer… | Où |
 |---|---|

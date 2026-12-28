@@ -15,6 +15,7 @@ const WorkView := preload("res://src/view/work_view.gd")
 const ShuttersView := preload("res://src/view/shutters_view.gd")
 const DragonSiteView := preload("res://src/view/dragon_site_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
+const BreedLooks := preload("res://src/view/breed_looks.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
@@ -537,8 +538,7 @@ func _update_player(delta: float) -> void:
 	if anchor == null:
 		return
 	if not is_instance_valid(_held):
-		_held = MeshInstance3D.new()
-		anchor.add_child(_held)
+		_held = _carried(anchor)
 		_held_weapon = ""
 		_fist = _player.body().fist
 	var me: Dictionary = _client.me
@@ -642,8 +642,7 @@ func _update_shield(hold: Node3D) -> void:
 	if hold == null:
 		return
 	if not is_instance_valid(_shield):
-		_shield = MeshInstance3D.new()
-		hold.add_child(_shield)
+		_shield = _carried(hold)
 		_shield_level = 0
 	if _anim.shield != _shield_level and _anim.shield > 0:
 		_shield.mesh = CosmeticMesh.shield(_anim.shield, _mine.crest)
@@ -652,18 +651,24 @@ func _update_shield(hold: Node3D) -> void:
 	_shield.transform = _anim.shield_transform(_player.body())
 
 
+## Ce que je tiens ou porte, éclairé comme mon corps par ma monture.
+func _carried(hold: Node3D) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.layers |= BreedLooks.BODIES
+	hold.add_child(node)
+	return node
+
+
 ## Arme rangée au dos et flèche encochée.
 func _update_extras() -> void:
 	var body: Node3D = _player.body().chest if _player.has_method("body") else null
 	if body == null:
 		return
 	if not is_instance_valid(_back):
-		_back = MeshInstance3D.new()
-		body.add_child(_back)
+		_back = _carried(body)
 		_back_weapon = ""
-		_nock = MeshInstance3D.new()
+		_nock = _carried(body)
 		_nock.mesh = LootView.arrow_mesh("bow")
-		body.add_child(_nock)
 	var stowed := _anim.back_weapon()
 	if stowed != _back_weapon:
 		_back_weapon = stowed
@@ -682,8 +687,7 @@ func _update_lute() -> void:
 	if body == null:
 		return
 	if not is_instance_valid(_lute):
-		_lute = MeshInstance3D.new()
-		body.add_child(_lute)
+		_lute = _carried(body)
 	var playing := _anim.playing_now()
 	_lute.visible = playing
 	_held.visible = not playing

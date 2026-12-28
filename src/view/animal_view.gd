@@ -22,6 +22,8 @@ const HURT_SECONDS := 0.18
 ## jarret. Les mêmes que LEG_SLACK et LEG_KNEE dans tools/concepts/ia/betes/atelier.py.
 const LEG_PARTS := {"slack": [1.02, 1.09], "knee": [0.52, 0.50]}
 const SOLE := 0.8 ## part de la longueur d'un pied qui touche le sol
+## Un pied trop loin du corps bascule un peu : au plus, sur sa pointe et sur son talon (rad).
+const ROCK := {"toe": 0.3, "heel": 0.2}
 
 ## Formes, en mètres. leg : longueur des pattes ; long, wide, deep : corps ; hump : dos
 ## plus haut à l'avant ; neck : [avancée, montée] de la tête ; head : [largeur, hauteur,
@@ -78,7 +80,7 @@ const Flash := preload("res://src/view/flash.gd")
 const Footing := preload("res://src/view/footing.gd")
 const Limbs := preload("res://src/view/limbs.gd")
 
-const BENT := 0.6 ## m : marge d'affichage, la tête et la queue sortent de leur boîte au repos
+const BENT := 0.6 ## m : marge d'affichage, tête, queue et pattes sortent de leur boîte au repos
 const SHIFTS := 4 ## les bêtes ne se posent pas toutes à la même image : leurs poses s'étalent sur autant
 const UNSEEN := {"near": 8.0, "rate": 9} ## derrière la caméra, à partir de cette distance (m) : images par pose
 
@@ -357,14 +359,17 @@ func _pose() -> void:
 func _reach(root: Vector3, sole: Vector3, foot: Basis, hind: int) -> Array[Basis]:
 	var ankle := sole + foot * _ankles[hind]
 	var long := _upper[hind] + _lower[hind]
-	if root.distance_to(ankle) > long: # trop loin derrière, le pied se lève sur sa pointe ; trop loin devant, sur son talon
-		var edge := sole + foot * Vector3(0, 0, _soles[hind].x if root.z < sole.z else _soles[hind].y)
+	if root.distance_to(ankle) > long: # derrière, il se lève sur sa pointe ; devant, sur son talon
+		var behind := root.z < sole.z
+		var edge := sole + foot * Vector3(0, 0, _soles[hind].x if behind else _soles[hind].y)
 		var up := ankle - edge
 		var way := root - edge
 		var open := acos(clampf((up.length_squared() + way.length_squared() - long * long) / (2.0 * up.length() * way.length()), -1.0, 1.0))
-		var tip := Basis(up.cross(way).normalized(), maxf(up.angle_to(way) - open, 0.0))
-		foot = tip * foot
-		ankle = edge + tip * up
+		var rock := minf(up.angle_to(way) - open, float(ROCK.toe if behind else ROCK.heel))
+		if rock > 0.0:
+			var tip := Basis(up.cross(way).normalized(), rock)
+			foot = tip * foot
+			ankle = edge + tip * up
 	# Le genou des pattes avant pointe devant, le jarret des pattes arrière derrière.
 	var back := 1.0 if hind == 1 else -1.0
 	var bend := Limbs.solve(root, ankle, _upper[hind], _lower[hind], Vector3(0, 0, back), back)
@@ -387,8 +392,6 @@ func _build(_name: String) -> void:
 	_head = Node3D.new()
 	_rig.add_child(_head)
 	_part(_head, "tete")
-	for node in _meshes:
-		node.extra_cull_margin = BENT
 	var down := float(s.leg) + 0.06
 	var tall: Array[float] = []
 	for hind in 2:
@@ -427,6 +430,8 @@ func _build(_name: String) -> void:
 		stance.append(Vector3(leg.position.x, 0, leg.position.z))
 		_flex.sew(_meshes.slice(-3), down, _upper[hind], _lower[hind], _ankles[hind],
 				_reach(leg.position, stance[k], Basis.IDENTITY, hind))
+	for node in _meshes:
+		node.extra_cull_margin = BENT
 	_motion = BeastMotion.new()
 	_motion.start(_kind, s, _flex, stance, down, tall, float(_phase))
 	_body = StaticBody3D.new()

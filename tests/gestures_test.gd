@@ -34,6 +34,7 @@ const DragonMotion := preload("res://src/view/dragon_motion.gd")
 const Dragon := preload("res://src/world/dragon_catalog.gd")
 const Footing := preload("res://src/view/footing.gd")
 
+const TOE_UP := 0.26 ## un pied avant qui se pose ne lève pas sa pointe davantage au-dessus du sol (rad)
 const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
 const ZONE := {"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, -1), "angle": 0.0, "radius": 3.0, "inner": 0.0,
 		"length": 3.0, "width": 2.0} ## une zone d'attaque (boss_moves.zones_for)
@@ -74,6 +75,7 @@ func _run() -> void:
 	_swaps()
 	_wades()
 	_beasts()
+	_hoofs()
 	_crawlers()
 	_bosses()
 	_dragons()
@@ -547,6 +549,32 @@ func _beasts() -> void:
 			high = maxf(high, bone.global_position.y)
 		_check(low > -0.08 and high < float(shape.wide) + float(shape.leg) + 0.3,
 				"%s mort : os entre %.2f et %.2f m" % [kind, low, high])
+		view.free()
+
+
+## Un pied avant se pose presque à plat : au pas, au trot, à l'arrêt, sur le plat ou en descente.
+func _hoofs() -> void:
+	for kind: String in AnimalView.SHAPES:
+		if AnimalView.SHAPES[kind].has("form"):
+			continue
+		var view := AnimalView.new()
+		root.add_child(view)
+		view.setup({"id": 4, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+		view.set_process(false)
+		for slope: float in [0.0, 0.12, 0.25]:
+			for speed: float in [0.0, 1.5, 3.0, 5.0]:
+				var most := 0.0
+				for frame in 240:
+					view._motion.ground = Vector3(0, slope, 0)
+					view._motion.advance(1.0 / 60.0, Vector3(0, 0, -speed / 60.0), 0.0)
+					view._pose()
+					if frame < 90: # le temps de prendre son allure
+						continue
+					for k in 2:
+						var ahead: Vector3 = view._feet[k].global_basis * Vector3.FORWARD
+						most = maxf(most, atan2(ahead.y, -ahead.z) + atan(slope))
+				_check(most < TOE_UP, "%s à %.1f m/s, pente %.2f : un pied avant lève sa pointe de %.0f°" % [
+						kind, speed, slope, rad_to_deg(most)])
 		view.free()
 
 
