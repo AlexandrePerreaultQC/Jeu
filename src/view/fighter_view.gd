@@ -370,7 +370,7 @@ func play_death() -> void:
 	dying = true
 	_dead_time = 0.0
 	_dead_from = _rig.transform
-	_dead_drop = _saddle + (position.y - Footing.landing(self) if is_inside_tree() else 0.0)
+	_dead_drop = _saddle + ((position.y - Footing.landing(self)) / scale.y if is_inside_tree() else 0.0)
 	set_crowned(false) # elle a changé de tête
 	anim.stop()
 	_swoosh.visible = false
@@ -450,10 +450,11 @@ func _read_motion(delta: float) -> Dictionary:
 	# Au-delà de dix fois le seuil, c'est un déplacement d'un coup, pas une chute.
 	var limit := float(BodyMotion.LAND.fall)
 	_motion.seat = seat_of.call() if _saddle > 0.0 and seat_of.is_valid() else {}
-	return {"velocity": Basis(Vector3.UP, -rotation.y) * _way * _speed, "turn": turn,
+	var size := scale.y # un petit corps fait plus de pas pour le même chemin, un grand moins
+	return {"velocity": Basis(Vector3.UP, -rotation.y) * _way * _speed / size, "turn": turn,
 			"airborne": absf(fall) > float(BodyMotion.AIR.speed) and absf(fall) < limit * 10.0,
 			"fall": fall if absf(fall) < limit * 10.0 else 0.0, "crouched": crouched, "mounted": _saddle > 0.0,
-			"leaping": _leaping, "depth": Footing.depth(position), "slope": _slope_here(),
+			"leaping": _leaping, "depth": Footing.depth(position) / size, "slope": _slope_here() / Vector3(1, 1, size),
 			"saddle_twist": wrapf(_mount_heading - rotation.y, -PI, PI)}
 
 

@@ -6,6 +6,7 @@ extends "res://src/view/fighter_view.gd"
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Folk := preload("res://src/creatures/folk.gd")
 const FolkLooks := preload("res://src/view/folk_looks.gd")
+const Gaits := preload("res://src/view/gaits.gd")
 const Glow := preload("res://src/view/breed_looks.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const WorkCatalog := preload("res://src/view/work_catalog.gd")
@@ -238,6 +239,8 @@ func _build() -> void:
 	var arms: Dictionary = _own.get("arms", {})
 	if not arms.is_empty(): # l'arc est tendu à bout de ses bras à lui
 		anim.arm = ((arms.elbow as Vector3).length() + (arms.hand as Vector3).length()) / (Body.ELBOW.length() + (Body.HAND - Body.ELBOW).length())
+		_motion.arm = anim.arm
+	_motion.manner = Gaits.of(_model)
 	if _own.has("arrow"):
 		_nock.mesh = LootView.painted(_own.arrow)
 	if _own.has("left"):

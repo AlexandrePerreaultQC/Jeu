@@ -11,6 +11,8 @@ const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
 const Collapse := preload("res://src/view/collapse.gd")
+const Gaits := preload("res://src/view/gaits.gd")
+const Folk := preload("res://src/creatures/folk.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Gestures := preload("res://src/view/gestures.gd")
@@ -65,6 +67,7 @@ func _run() -> void:
 	_data()
 	_steps()
 	_walk()
+	_gaits()
 	_turns()
 	_slopes()
 	_held()
@@ -160,6 +163,45 @@ func _walk() -> void:
 					_check(pose.feet[i].y > -0.01, "%s : pied %d sous le sol" % [what, i])
 				head_low = minf(head_low, _rig.neck.global_position.y)
 			_check(head_low > (0.9 if crouched else 1.25), "tête à %.2f m à %.1f m/s" % [head_low, speed])
+
+
+## Chaque allure (gaits.gd) : son modèle existe, le pied posé ne glisse pas, la jambe atteint son appui,
+## la tête ne tombe pas entre les genoux et rien ne saute d'une image à l'autre.
+func _gaits() -> void:
+	var worn: Array[String] = []
+	for kind: String in Folk.LOOKS:
+		for look: Dictionary in Folk.of(kind):
+			worn.append(look.model)
+	for model: String in Gaits.GAITS:
+		_check(model in worn, "allure « %s » : personne ne la porte (folk.gd)" % model)
+		for key: String in Gaits.GAITS[model]:
+			_check(Gaits.PLAIN.has(key), "allure « %s » : « %s » n'existe pas dans PLAIN" % [model, key])
+		for speed: float in [0.0, 1.6, 5.0, 8.0]:
+			var what := "allure « %s » à %.1f m/s" % [model, speed]
+			var motion := BodyMotion.new()
+			motion.manner = Gaits.of(model)
+			var pose := BodyPose.new()
+			var last: Array[Vector3] = []
+			var feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+			for frame in 150:
+				motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -speed)})
+				motion.fill(pose)
+				_rig.pose(pose)
+				var now := _joints()
+				if frame > 60:
+					for i in 2:
+						var ankle: Vector3 = pose.feet[i] + BodyRig.turn(pose.foot_turn[i]) * Vector3(0, Body.ANKLE_HEIGHT, 0)
+						var gap := _rig.ankles[i].global_position.distance_to(ankle)
+						_check(gap < NEAR, "%s : pied %d à %.2f m de son appui" % [what, i, gap])
+						_check(pose.feet[i].y > -0.01, "%s : pied %d sous le sol" % [what, i])
+						if speed > 0.0 and pose.feet[i].y < 0.001 and feet[i].y < 0.001:
+							var slid := absf(pose.feet[i].z - feet[i].z - speed / 60.0)
+							_check(slid < 0.006, "%s : le pied posé %d glisse de %.3f m" % [what, i, slid])
+					for i in now.size():
+						_check(now[i].distance_to(last[i]) < 0.36, "%s : articulation %d saute de %.2f m" % [what, i, now[i].distance_to(last[i])])
+					_check(_rig.neck.global_position.y > 1.1, "%s : tête à %.2f m" % [what, _rig.neck.global_position.y])
+				last = now
+				feet = pose.feet.duplicate()
 
 
 ## Tourner sur place : un pied posé ne glisse pas, l'autre se lève seul pour se remettre droit, et
