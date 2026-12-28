@@ -12,17 +12,19 @@ const Bearing := preload("res://src/view/bearing.gd")
 const WIDE := 6 ## vignettes par rangée
 const SEAT_HEIGHT := 1.0 ## du trône, comme dans island_view.gd
 const SEAT_BACK := 0.35
+const ABOVE := 0.22 ## m laissés au-dessus d'une lance ou d'une coiffe : la caméra regarde un peu de haut
 ## Chaque planche : cap (degrés), hauteur visée et recul (m, pour une silhouette à l'échelle 1), allure
-## (m/s), moment du coup photographié (s), part du geste déjà faite.
+## (m/s), moment du coup photographié (s), part du geste déjà faite ; whole : recule pour qui dépasse du
+## haut de l'image.
 const SHEETS := {
-	"face": {"turn": 205.0, "at": 1.02, "away": 3.7},
-	"dos": {"turn": 35.0, "at": 1.02, "away": 3.7},
+	"face": {"turn": 205.0, "at": 1.02, "away": 3.7, "whole": true},
+	"dos": {"turn": 35.0, "at": 1.02, "away": 3.7, "whole": true},
 	"pres": {"turn": 200.0, "at": 1.56, "away": 1.25},
 	"geste": {"turn": 205.0, "at": 1.15, "away": 3.2, "act": 0.6}, # seulement qui en a un
 	"coup": {"turn": 215.0, "at": 1.02, "away": 4.1, "strike": 0.24},
 	"marche": {"turn": 235.0, "at": 1.02, "away": 3.7, "speed": 3.0},
 	"course": {"turn": 235.0, "at": 1.02, "away": 3.7, "speed": 5.6},
-	"nuit": {"turn": 205.0, "at": 1.02, "away": 3.7},
+	"nuit": {"turn": 205.0, "at": 1.02, "away": 3.7, "whole": true},
 	"assis": {"turn": 215.0, "at": 0.95, "away": 3.9, "wake": 0.0}, # seulement qui attend assis : le seigneur
 }
 
@@ -78,9 +80,22 @@ func _tile(person: Dictionary, _far: bool) -> Image:
 		view._wake = how.wake
 		view._stay_seated()
 		_seat(view)
-	var image := await _shot(Vector3(0, float(how.at), 0) * view.scale, float(how.away) * view.scale.x)
+	var frame := _frame(view, how)
+	var image := await _shot(Vector3(0, frame.x, 0), frame.y)
 	view.free()
 	return image
+
+
+## La hauteur visée et le recul (m). Avec « whole », le bas de l'image ne bouge pas et le haut monte
+## jusqu'à ce que tout entre.
+func _frame(view: Node3D, how: Dictionary) -> Vector2:
+	var half := float(how.away) * view.scale.x * tan(deg_to_rad(FOV) / 2.0)
+	var low := float(how.at) * view.scale.y - half
+	if how.get("whole", false):
+		for piece: MeshInstance3D in view.find_children("*", "MeshInstance3D", true, false):
+			if piece.is_visible_in_tree() and piece.mesh != null:
+				half = maxf(half, ((piece.global_transform * piece.get_aabb()).end.y + ABOVE - low) / 2.0)
+	return Vector2(low + half, half / tan(deg_to_rad(FOV) / 2.0))
 
 
 ## Le trône (throne_hall.gd) sous une personne assise, à sa place dans la salle : l'assise et le dossier.

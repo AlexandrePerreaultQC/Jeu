@@ -25,8 +25,9 @@ const RIDER_KNEE := 0.95 ## pli du genou en selle (rad)
 const RIDER_HEEL := 0.70 ## le pied reste presque à plat, talon bas (rad)
 ## Un coude ne passe ni derrière la tête ni à travers la poitrine. Celui qui pointe en arrière vient
 ## devant et en bas quand la main croise le corps (across : de combien, en m, vue de l'épaule ; from :
-## à quelle hauteur), devant et en dehors quand elle monte plus haut que l'épaule (above).
-const ELBOW_ROOM := {"across": Vector2(0.10, 0.34), "from": Vector2(-0.30, 0.10), "crossed": Vector3(0.3, -1.2, -0.5),
+## à quelle hauteur), devant et en dehors quand elle monte plus haut que l'épaule (above). behind : pointé
+## en arrière d'autant (z), le coude obéit tout à fait ; déjà devant, comme chez l'archer, pas du tout.
+const ELBOW_ROOM := {"behind": 0.5, "across": Vector2(0.10, 0.34), "from": Vector2(-0.30, 0.10), "crossed": Vector3(0.3, -1.2, -0.5),
 		"above": Vector2(0.12, 0.36), "raised": Vector3(0.75, -0.2, -0.65)}
 
 var hips: Node3D
@@ -284,7 +285,7 @@ func _pose_arm(i: int, target: Vector3, pole: Vector3, haft: Vector3, grip: floa
 
 ## Vers où pointe le coude pour que le bras contourne la tête et la poitrine (ELBOW_ROOM).
 static func _free_elbow(i: int, target: Vector3, pole: Vector3) -> Vector3:
-	var back := clampf(pole.z * 2.0, 0.0, 1.0) # un coude déjà placé devant (l'archer) ne bouge pas
+	var back := clampf(pole.z / float(ELBOW_ROOM.behind), 0.0, 1.0)
 	if back == 0.0:
 		return pole
 	var mirror := Vector3(_side(i), 1, 1)

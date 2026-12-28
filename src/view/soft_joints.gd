@@ -120,7 +120,7 @@ static func refined(arrays: Array, piece: String, material: String) -> Array:
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	for kind: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV]:
-		out[kind] = arrays[kind]
+		out[kind] = arrays[kind].duplicate()
 	var middles := {} # arête (le plus petit sommet d'abord) -> son milieu
 	var whole := PackedInt32Array()
 	var left: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]

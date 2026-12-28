@@ -57,8 +57,9 @@ Une arme longue ou lourde a aussi, dans `CARRY` :
 - `hold` : `grip` et `slide` de ce geste, si son manche n'a pas la longueur prévue.
 
 `tests/gestures_test.gd` mesure chaque arme dans chaque tenue et à chaque image de chaque coup :
-main gauche sur le manche, rien dans le corps ni dans le sol, tranchant devant à l'impact, coudes
-hors du cou et sans saut.
+main gauche sur le manche, rien dans le corps ni dans le sol, tranchant devant à l'impact. Pendant
+les coups, il vérifie aussi que les coudes ne passent ni dans le cou ni derrière la tête et, à deux
+mains, qu'ils ne sautent pas d'une image à l'autre.
 
 ## Le grand saut et l'eau
 
