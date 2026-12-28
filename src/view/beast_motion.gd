@@ -407,21 +407,25 @@ func _go(delta: float, drive: float) -> void:
 		var at := fposmod(phase - _beats[k], 1.0)
 		if at < duty:
 			var spot := aim + drift * (at / turns)
-			if _air[k] >= 0.0:
-				var near := 0.10 * _leg + ((aim - _from[k]).length() * turns / (1.0 - duty) * 2.5 + drift.length() * 1.5) * delta
-				var far := _spot[k].distance_to(spot)
-				_load[k] = 1.0 - smoothstep(near, float(FOOT.lost) * _leg, far)
-				if far > near: # pris de court par un changement d'allure : il se hâte
-					var up := minf(far * float(FOOT.haste[1]), float(_now.lift) * _leg)
-					_spot[k] = _spot[k].lerp(spot + Vector3(0, up, 0), _share(FOOT.haste[0], delta))
-					continue
-				_air[k] = -1.0
-				_spot[k] = spot
-			else:
+			var lost := float(FOOT.lost) * _leg
+			var near := lost
+			if _air[k] < 0.0:
 				_spot[k] += _slip(_spot[k])
-				if _spot[k].distance_to(spot) > float(FOOT.lost) * _leg: # resté loin de sa place
+			else: # il devrait déjà être posé
+				near = 0.10 * _leg + ((aim - _from[k]).length() * turns / (1.0 - duty) * 2.5 + drift.length() * 1.5) * delta
+			var far := _spot[k].distance_to(spot)
+			if far > near: # pris de court par un départ, un arrêt ou un changement d'allure : il se hâte
+				if _air[k] < 0.0:
 					_air[k] = 0.0
 					_from[k] = _spot[k]
+				var up := minf(far * float(FOOT.haste[1]), float(_now.lift) * _leg)
+				_spot[k] = _spot[k].lerp(spot + Vector3(0, up, 0), _share(FOOT.haste[0], delta))
+				_load[k] = clampf(1.0 - far / lost, 0.0, 1.0)
+				continue
+			if _air[k] >= 0.0:
+				_air[k] = -1.0
+				_spot[k] = spot
+			_load[k] = 1.0
 			_spot[k].y = 0.0
 			toes[k] = float(FOOT.toe[0]) * smoothstep(0.55, 1.0, at / duty) * fast
 			continue
