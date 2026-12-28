@@ -103,8 +103,7 @@ func _animate(delta: float) -> void:
 	if _hurt > 0.0:
 		_hurt -= delta
 		if _hurt <= 0.0:
-			for m in _meshes:
-				m.material_overlay = null
+			Flash.light(_meshes, false)
 
 
 # --- Chauve-souris -----------------------------------------------------------
