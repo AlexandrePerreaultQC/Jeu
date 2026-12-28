@@ -11,6 +11,7 @@ BASE=${2:-HEAD}
 LOGS=$(mktemp -d)
 start=$(date +%s)
 
+# Chaque essai en réseau a ses ports à lui (le sien et les suivants) : ils tournent en même temps.
 declare -A CMD=(
 	[combat]="-s tests/combat_test.gd"
 	[pouvoirs]="-s tests/powers_test.gd"
@@ -19,7 +20,7 @@ declare -A CMD=(
 	[pad]="-s tests/pad_test.gd"
 	[rules]="-s tests/rules_test.gd"
 	[lobby]="-s tests/lobby_test.gd"
-	[lobbyfil]="-s tests/lobby_test.gd -- --fil --port=7791"
+	[lobbyfil]="-s tests/lobby_test.gd -- --fil --port=7864"
 	[finder]="-s tests/finder_test.gd"
 	[invite]="-s tests/invite_test.gd"
 	[internet]="-s tests/internet_test.gd"

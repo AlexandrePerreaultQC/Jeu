@@ -1,5 +1,6 @@
 """Le lieu du Dragon de brume (src/view/dragon_site_view.gd) : statues des trois échos, stèle,
-porte de glace, nid, œuf, et la lame de givre qu'il laisse. python sommet.py <dossier>
+porte de glace, nid, œuf. python sommet.py <dossier>. Sa lame de givre ne sert plus : celle du jeu
+vient de tools/concepts/ia/butin/reliques.py.
 Cotes du jeu : y en haut, -z devant (les statues et la stèle regardent vers -z), mètres."""
 import math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

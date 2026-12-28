@@ -29,6 +29,8 @@ instance uniform vec3 hang_front_left = vec3(0.0);
 instance uniform vec3 hang_back_left = vec3(0.0);
 instance uniform vec4 hang_sides = vec4(0.0); // sinus de l'écart vers le côté, au-dessus et au-dessous du pli : gauche, puis droite
 instance uniform float hang_flat = 0.0; // couché sur le côté : quelle part de l'étoffe qui dépasse des jambes retombe dessus
+instance uniform vec4 hang_thigh_left = vec4(0.0); // le sens de la cuisse, vue du bassin, et jusqu'où elle écarte le tissu (m) : rien si elle pend
+instance uniform vec4 hang_thigh_right = vec4(0.0);
 instance uniform vec4 waist_turn = vec4(0.0, 0.0, 0.0, 1.0); // de l'os qui porte la pièce à l'autre : du buste au bassin, ou l'inverse
 const vec3 WAIST = vec3(0.0, 0.93, 0.0); // où tournent le buste et le bassin (body_parts.gd)
 const vec2 BEND = vec2(0.82, 1.07); // entre quelles hauteurs on passe du bassin à la poitrine (WAIST, soft_joints.gd)
@@ -38,6 +40,10 @@ const float HALF = 0.12; // demi-largeur où le tissu passe d'une jambe à l'aut
 const vec2 SIDE = vec2(0.09, 0.10); // où l'étoffe passe du devant au derrière : à la ceinture, et par mètre plus bas (SKIRT.back, soft_joints.gd)
 const float HEM = 0.004; // plus près que ça de la ceinture, rien ne pend (HEM, soft_joints.gd)
 const float LEG = 0.19; // du milieu du corps au dehors d'une jambe (m)
+const vec3 HIP = vec3(0.115, 0.82, 0.0); // d'où part une cuisse, et sa longueur (body_parts.gd)
+const float THIGH = 0.41;
+const float SEWN = 0.06; // plus près que ça de la ceinture (m), le tissu y est cousu : une cuisse l'écarte de moins en moins
+const float PRESS = 0.85; // … et de cette part au plus : deux tissus qu'elle pousse gardent ainsi leur ordre
 const float LEAD = 0.11; // la jambe qui pousse le plus écarte ce passage d'autant (m)
 const vec2 ROUND = vec2(0.05, 0.04); // arrondi du tissu à la ceinture et au pli (m)
 // De combien se déplace un point du tissu : x, sa place d'un côté à l'autre ; fall, de combien il pend.
@@ -58,6 +64,13 @@ vec3 sway(float x, float fall, float back) {
 	vec2 after = vec2(1.0 - rise.y * cos(way.y), -rise.y * sin(way.y));
 	float spare = max(abs(x) - LEG, 0.0) * sign(x); // ce qui dépasse des jambes retombe dessus
 	return vec3(high * slope.x + low * (slope.y - slope.x) - hang_flat * spare, high * before + low * (after - before));
+}
+// De combien une cuisse levée écarte un point du tissu qui passerait dedans.
+vec3 pushed(vec3 place, vec4 thigh, float side) {
+	vec3 from = place - vec3(HIP.x * side, HIP.yz);
+	vec3 off = from - thigh.xyz * clamp(dot(from, thigh.xyz), 0.0, THIGH);
+	float far = length(off);
+	return off / max(far, 0.001) * max(thigh.w - far, 0.0) * PRESS;
 }
 // Redresse la normale d'un point du tissu, d'après trois autres points tout proches. Aucun calcul de la
 // place n'y sert : le moteur dessine d'abord la seule profondeur, sans normale, et un calcul partagé y
@@ -88,7 +101,9 @@ void hang(inout vec3 place, inout vec3 normal, float fall, float back) {
 	float held = fall > 0.0 ? 1.0 - smoothstep(BEND.x, BEND.y, TOP - fall) : back; // par le bassin
 	float other = hang_top > SKIRT ? 1.0 - held : held; // par l'os qui ne porte pas la pièce
 	normal = part_turn(fall > 0.0 ? swayed(place.x, normal, fall, back) : normal, waist_turn, other);
-	place = WAIST + part_turn(place + sway(place.x, fall, back) - WAIST, waist_turn, other);
+	place += sway(place.x, fall, back);
+	place += (pushed(place, hang_thigh_left, -1.0) + pushed(place, hang_thigh_right, 1.0)) * smoothstep(0.0, SEWN, fall);
+	place = WAIST + part_turn(place - WAIST, waist_turn, other);
 }
 // Rotation autour de l'axe des épaules, sur le plan (y, z).
 mat2 turn(float angle) {

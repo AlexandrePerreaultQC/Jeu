@@ -9,6 +9,7 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const STILL := 0.12 ## debout, une jupe ne s'écarte pas plus de l'aplomb (rad)
 const PUSHED := 0.4 ## une cuisse levée écarte son panneau d'au moins cet angle (rad)
+const THICK := 0.08 ## rayon d'une cuisse d'essai (m)
 const KNEE_ROOM := 0.075 ## d'un genou levé au tissu qui le couvre, au moins (m)
 
 var _errors := ErrorCounter.new()
@@ -26,6 +27,7 @@ func _initialize() -> void:
 	_test_load()
 	_test_facets()
 	_test_skirt()
+	_test_thighs()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [_checks, _failures, _errors.count])
 	quit(0 if _checks > 0 and _failures == 0 and _errors.count == 0 else 1)
 
@@ -232,3 +234,37 @@ func _test_skirt() -> void:
 		var now := _panel(-0.6 + 0.025 * k, -0.9 + 0.02 * k, 1.0)
 		_check(now.is_finite() and absf(now.x - before.x) < 0.12 and absf(now.y - before.y) < 0.12, "la jupe suit la foulée sans à-coup")
 		before = now
+
+
+## Ce que le shader apprend d'une étoffe posée sur ces cuisses (angles vers l'avant, puis vers le dehors), le
+## bassin basculé ainsi : left, right (sens d'une cuisse, et jusqu'où elle écarte le tissu), sides, flat.
+func _hung(hips: Basis, left: Vector2, right := Vector2.ZERO) -> Dictionary:
+	var cloth := MeshInstance3D.new()
+	var thighs: Array[Basis] = [Basis.from_euler(Vector3(left.x, 0, -left.y)), Basis.from_euler(Vector3(right.x, 0, right.y))]
+	var feet: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
+	SoftJoints.hang([cloth] as Array[MeshInstance3D], hips, thighs, thighs, feet, THICK)
+	var told := {"left": cloth.get_instance_shader_parameter(SoftJoints.THIGHS[0]), "right": cloth.get_instance_shader_parameter(SoftJoints.THIGHS[1]),
+			"sides": cloth.get_instance_shader_parameter(&"hang_sides"), "flat": cloth.get_instance_shader_parameter(&"hang_flat")}
+	cloth.free()
+	return told
+
+
+## Une cuisse levée écarte le tissu qui la touche ; sur un corps couché sur le côté, il se pose sur les jambes.
+func _test_thighs() -> void:
+	var shader := FileAccess.get_file_as_string("res://shaders/body.gdshader")
+	var hip := _numbers(shader, "vec3 HIP = vec3\\(([0-9.]+), ([0-9.]+), ([0-9.]+)\\)")
+	var long := _numbers(shader, "float THIGH = ([0-9.]+);")
+	_check(hip.size() == 3 and Vector3(hip[0], hip[1], hip[2]).is_equal_approx(Body.HIP) and long.size() == 1 and is_equal_approx(long[0], -Body.KNEE.y),
+			"body.gdshader connaît la place et la longueur des cuisses (%s, %s)" % [hip, long])
+	var tube := SurfaceTool.new()
+	tube.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 24:
+		tube.add_vertex(Vector3(THICK * cos(k), -0.015 * k, THICK * sin(k)))
+	_check(is_equal_approx(SoftJoints.girth(tube.commit()), THICK) and SoftJoints.girth(null) == 0.0, "l'épaisseur d'une cuisse se lit sur sa maille")
+	var step := _hung(Basis.IDENTITY, Vector2(0.3, 0.0))
+	_check(step.left.w == 0.0 and step.right.w == 0.0, "un pas laisse le tissu où il est")
+	var bent := _hung(Basis.IDENTITY, Vector2(1.2, 0.6))
+	_check(bent.left.w > THICK and bent.right.w == 0.0, "une cuisse levée l'écarte jusqu'à sa peau (%s)" % bent.left)
+	_check(bent.left.x < -0.2 and bent.left.z < -0.5 and bent.sides.x < -0.2, "et l'emporte vers le côté avec elle (%s, %s)" % [bent.left, bent.sides])
+	var flats: Array = [Basis.IDENTITY, Basis(Vector3.RIGHT, PI / 2.0), Basis(Vector3.BACK, PI / 2.0)].map(func(way: Basis) -> float: return _hung(way, Vector2.ZERO).flat)
+	_check(flats[0] == 0.0 and flats[1] < 0.01 and flats[2] > 0.5, "l'étoffe ne se pose sur les jambes que couché sur le côté (%s)" % [flats])

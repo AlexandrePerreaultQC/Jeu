@@ -21,6 +21,7 @@ MOST, MOST_KEPT = 0.030, 0.012         # une forme ne bouge pas de plus que ça 
 NORMAL_STEP, UV_STEP, PLACE_STEPS = 1 / 32, 1 / 2048, 4096  # normales, image, places (parts de la pièce)
 VIEWS, LOWEST = 160, -0.8                # regards essayés autour d'une pièce, et le plus bas (hauteur de sa direction)
 GRAZING = 0.08                           # un regard plus rasant ne compte pas
+WIDE, CLOSE = 0.04, 8                    # un côté plus long que ça (m) : essayé sur une grille de tant de pas, car un coin peut dépasser
 KINDS = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDTHS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 # Le module oublie de décrire cette fonction : sans cela, les nombres passent mal et tout plante.
@@ -120,7 +121,8 @@ def seen(surfaces):
     looks, facing = [Vector(w) for w in ways], face @ ways.T
     spots = np.array([[1 / 3, 1 / 3, 1 / 3], [0.9, 0.05, 0.05], [0.05, 0.9, 0.05], [0.05, 0.05, 0.9],
                       [0.48, 0.48, 0.04], [0.04, 0.48, 0.48], [0.48, 0.04, 0.48]])
-    points = np.einsum('sk,tkc->tsc', spots, corner) + face[:, None] * 2e-4
+    grid = np.array([(i, j, CLOSE - i - j) for i in range(CLOSE + 1) for j in range(CLOSE + 1 - i)]) / CLOSE * 0.94 + 0.02
+    wide_ones = np.linalg.norm(corner - np.roll(corner, 1, 1), axis=2).max(1) > WIDE
 
     def open_to(point, look):
         """Rien entre ce point et qui le regarde de là (les dos des faces ne cachent rien : le jeu ne les dessine pas)."""
@@ -135,10 +137,11 @@ def seen(surfaces):
         return False
     visible = np.zeros(len(tris), bool)
     for t in range(len(tris)):
+        points = (grid if wide_ones[t] else spots) @ corner[t] + face[t] * 2e-4
         for j in np.argsort(-facing[t]):
             if facing[t, j] < GRAZING:
                 break
-            if any(open_to(p, looks[j]) for p in points[t]):
+            if any(open_to(p, looks[j]) for p in points):
                 visible[t] = True
                 break
     out, start = [], 0

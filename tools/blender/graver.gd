@@ -23,7 +23,7 @@ const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins
 		"sorcier_menhirs", "sorcier_corbeau", "chevalier_gisant", "chevalier_ronces", "chevalier_epees",
 		"golem_obsidienne", "dragon_roi", "dragon_aurores", "dragon_colline",
 		"epee_gisant", "epee_ronces", "epee_neuvieme",
-		"butin"] # leur butin (tools/concepts/ia/butin/armes.py)
+		"butin", "reliques"] # leur butin (tools/concepts/ia/butin/ : armes.py et reliques.py)
 ## Familles très détaillées, rangées pour peser le moins possible dans le jeu (le zip Mac est près
 ## de la limite de GitHub) : maille allégée (_halved), sommets sur 16 bits et côté réduit de leur
 ## image, rangée en WebP.
@@ -55,7 +55,7 @@ const FINE_QUALITY := 0.85 ## du WebP
 ## par tools/concepts/ia/alleger.py et sans formes lointaines, car on n'en voit qu'un à la fois.
 const BOSSES := {"sorcier_menhirs": 896, "sorcier_corbeau": 896, "chevalier_gisant": 896, "chevalier_ronces": 896,
 		"chevalier_epees": 896, "golem_obsidienne": 896, "dragon_roi": 896, "dragon_aurores": 896, "dragon_colline": 896,
-		"epee_gisant": 512, "epee_ronces": 512, "epee_neuvieme": 512, "butin": 896}
+		"epee_gisant": 512, "epee_ronces": 512, "epee_neuvieme": 512, "butin": 896, "reliques": 896}
 const BOSS_QUALITY := 0.6
 const SMALL := {"monstres": 512} ## images devenues presque inutiles : il n'y reste que le rocher lancé
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
@@ -106,13 +106,13 @@ const HEAVY_UV := 1.0 / 2048.0 ## et de ses points dans l'image
 const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) ## visage des trolls, dans leurs pièces « _corps »
 ## Pièces et images qui ne servent plus, par le début de leur nom : le troll et les bêtes d'origine,
 ## remplacés par les trois trolls et par les races (FINE) ; les gobelins et les tenues que des modèles
-## complets ont remplacés (FOLK).
+## complets ont remplacés (FOLK) ; le butin de boss refait dans « reliques ».
 const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "sorcier_corps", "sorcier_bras",
 		"sorcier_jambe", "chevalier_corps", "chevalier_bras", "chevalier_jambe", "rabbit_", "fox_", "deer_", "boar_",
 		"wolf_", "bear_", "pony_", "horse_", "chauve_souris_", "araignee_", "gobelin", "tenue_garde", "tenue_bandit",
 		"tenue_chef", "tenue_seigneur", "heaume", "capuche", "tenue_fermier", "tenue_villageois", "tenue_bourgeois",
 		"tenue_pauvre", "tenue_marchand", "tenue_colporteur", "tenue_musicien", "tenue_patron", "chapeau_paille",
-		"chapeau_plume", "coiffe", "bonnet", "beret", "tete_barbe"]
+		"chapeau_plume", "coiffe", "bonnet", "beret", "tete_barbe", "lame_sangsue", "lame_givre", "bouclier_3"]
 
 
 var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent

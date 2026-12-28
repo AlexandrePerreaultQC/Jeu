@@ -559,4 +559,5 @@ def main():
     T.finish(pieces, os.path.join(DEST, 'butin.png'), os.path.join(DEST, 'butin.glb'), recipes, swatches, density=density, up=(0, math.sin(0.5), math.cos(0.5)), lay=R.LAY, **QUALITY)
 
 
-main()
+if __name__ == '__main__':
+    main()

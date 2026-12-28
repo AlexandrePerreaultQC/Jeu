@@ -67,6 +67,7 @@ var _along := Basis.IDENTITY     ## quand le poignet plie : du repère du coude 
 var _soft: Array[Array] = []     ## membres souples : [maille, son os, l'os d'avant le tient, l'os d'après]
 var _soft_wrists: Array[Array] = [] ## gauche, puis droite : [maille de l'avant-bras, maille de la main]
 var _plumb := Vector3.DOWN ## vers où tombe l'étoffe (BodyPose.hang)
+var _girth := 0.0 ## rayon de ses cuisses (m)
 var _hanging: Array[MeshInstance3D] = [] ## ce qui pend sous la ceinture : la jupe, puis le manteau d'une pièce s'il y en a un
 
 
@@ -153,6 +154,7 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 	wear(0, 0)
 	if kit.has("model"):
 		_hanging = [skirt]
+		_girth = SoftJoints.girth(_limb_node(legs[1]).mesh)
 		SoftJoints.hang_from(skirt, SoftJoints.HANGS)
 		SoftJoints.hang_from(torso, SoftJoints.WAIST.y)
 		if torso.mesh != null and torso.mesh.get_aabb().position.y < SoftJoints.SKIRT.top:
@@ -258,7 +260,7 @@ func soften() -> void:
 		thighs.append(legs[i].basis)
 		shins.append(thighs[i] * knees[i].basis)
 		feet.append(shins[i] * ankles[i].basis)
-	SoftJoints.hang(_hanging, hips.basis, thighs, shins, feet, basis.transposed() * _plumb)
+	SoftJoints.hang(_hanging, hips.basis, thighs, shins, feet, _girth, basis.transposed() * _plumb)
 	SoftJoints.bend_waist(torso, skirt, chest.basis, hips.basis)
 
 

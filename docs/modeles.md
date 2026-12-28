@@ -15,12 +15,12 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `corps.py` | corps en pièces articulées (buste, bassin, bras, avant-bras, cuisse, tibia, pied, poings), vêtements, tête | `src/view/body_parts.gd`, `body_rig.gd` |
 | `equipement.py` | armures, bottes, coiffures, tenues de métier | `body_parts.gd` (`ARMOR`, `BOOTS`), `resident_view.gd` (`HATS`, `TRADES`) |
 | `perso.py` | visage féminin, coiffures et barbes de la personnalisation (image `perso`) | `cosmetics.gd`, `body_rig.gd` |
-| `armes.py` | armes et boucliers | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
+| `armes.py` | armes et boucliers (la lame-sangsue et l'écu maudit sont refaits avec le butin des boss, plus bas) | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
 | `betes.py`, `cheval.py` | le coursier et le destrier, et les anciens animaux, remplacés par les races (plus bas ; `DROPPED` dans `graver.gd` ne les range plus). Chaque patte en trois pièces (haut, bas, pied) ; lit ses cotes dans `SHAPES` de `animal_view.gd`. Les chevaux sont dans `cheval.py` (tronc `TRUNK`, muscles `MUSCLES`, jambes, tête, crins). Pour juger une forme en quelques secondes : `betes.py <dossier> --seulement=horse --apercu` (sans peinture) | `animal_view.gd` |
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
 | `gobelins.py` | les anciens gobelins, remplacés par les gens (plus bas ; `DROPPED` dans `graver.gd` ne les range plus) | |
 | `autels.py` | les trois autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
-| `sommet.py` | statues, stèle, porte de glace, nid, œuf, lame de givre (image `sommet`) | `dragon_site_view.gd`, `loot_view.gd` (`PICTURES`) |
+| `sommet.py` | statues, stèle, porte de glace, nid, œuf (image `sommet`) ; sa lame de givre est refaite avec le butin des boss, plus bas | `dragon_site_view.gd` |
 
 ## Les trois trolls
 
@@ -36,10 +36,10 @@ Dans `boss_view.gd`, chaque troll a son entrée de `SHAPES` (pièces, image, mas
 
 Les deux sorciers, les trois chevaliers, l'idole d'obsidienne et les trois dragons viennent aussi de `tools/concepts/ia/` (un script par choix, les outils des trolls). Ils gardent les pièces et les articulations du jeu. Python : `pip install bpy pillow scipy meshoptimizer`.
 
-1. `python tools/concepts/ia/sorcier/opus_1.py <copie du jeu> <modèles>/sorcier-1` (de même `chevalier/`, `golem/`, `dragon/`) ; `python tools/concepts/ia/butin/armes.py <copie du jeu> <modèles>/butin` pour les quatre pièces de butin qu'aucun boss ne porte.
+1. `python tools/concepts/ia/sorcier/opus_1.py <copie du jeu> <modèles>/sorcier-1` (de même `chevalier/`, `golem/`, `dragon/`) ; `python tools/concepts/ia/butin/armes.py <copie du jeu> <modèles>/butin` pour les quatre pièces de butin qu'aucun boss ne porte, et `python tools/concepts/ia/butin/reliques.py <copie du jeu> <modèles>/reliques` pour la lame-sangsue, l'écu maudit et la lame de givre (`brouillon` à la fin : plus grossier, en deux minutes ; un nom de pièce : elle seule).
 2. `python tools/concepts/ia/integrer_boss.py <modèles> <copie du jeu> sorcier_menhirs` : allège (`alleger.py` : ce que personne ne voit d'abord, puis ce qui se voit le moins ; triangles et parties à garder dans `MODELS`), donne ses noms à la famille et ajoute ce que lancent ses attaques (`projectiles.py`).
 3. `godot --headless --path . -s tools/blender/graver.gd -- --seulement=sorcier_menhirs` (une nouvelle silhouette a d'abord besoin de son entrée dans `PARTS` de `boss_flex.gd` : où son buste, sa tête et sa robe plient ; voir `animations.md`)
-4. Regarder : `tools/concepts/ia/portraits.gd` (le boss seul, de jour et de nuit), `tools/capture_attaques.gd` (chaque attaque).
+4. Regarder : `tools/concepts/ia/portraits.gd` (le boss seul, de jour et de nuit), `tools/concepts/ia/butin/photo.gd` (une pièce de butin seule), `tools/capture_attaques.gd` (chaque attaque).
 
 Un boss compte 17 000 à 25 000 triangles et pèse 250 à 390 Ko à télécharger, image comprise, sans formes lointaines (`BOSSES` dans `graver.gd`). Son image de 896 points prend 4 Mo dans la carte graphique : `warmup.gd` ne prépare que les boss présents sur l'île (`boss_versions.gd`). Ses lumières sont dans `SHAPES` (`boss_view.gd`) et `LOOKS` (`dragon_view.gd`), portées par `body_lights.gd`.
 
@@ -129,10 +129,10 @@ Les personnes (`folk.gd`) n'ont pas de pièces qui tournent d'un bloc : `src/vie
 - **Ce qui pend** : une grande facette ne plie pas, et la doublure ou la jupe du dessous sort alors au travers. `graver.gd` coupe donc en deux, autant qu'il le faut, les arêtes plus longues que `CREASE` à la taille et dessous (`refined`) : une cape allégée n'a rien à prévoir pour cela. Les formes lointaines gardent assez de ces facettes : vues à 10 et 22 m, les capes marchent encore sans fente. La couleur d'un sommet ne garde ses parts qu'à 4 mm près : `body.gdshader` (`hung`) recalcule celles d'une étoffe à sa place, sinon deux tissus superposés se croisent. Une plaque dure, elle, reste d'un bloc : celle qui est tout entière sous une cape est à retirer de la version légère (`LEGER`), sinon un de ses coins perce le tissu en marche.
 - **Cou** : le bas de la gorge, d'une barbe, d'une capuche ou d'un voile reste au buste quand la tête tourne (`neck`).
 - **Taille** : de 0,82 à 1,07 m (`WAIST`), le corps passe du bassin à la poitrine, et la jupe plie comme le buste. La ceinture ne s'ouvre pas ; une cape, une veste ou un manteau ne croise pas la robe qu'il couvre. Ce que porte la poitrine (hotte, couverture roulée, plateau, vielle) se déferait : donner ses boîtes dans `charge` (`CHOSEN` de `gens.py`, deux coins par boîte), et chaque morceau qui y a son milieu reste d'un bloc. Une pièce dure qui dépasse 1,07 m tient déjà d'elle-même à la poitrine.
-- **Sous la ceinture** (0,90 m), tout pend : jupes, robes, pans de manteau. Chaque panneau, devant et derrière, est un fil tendu que le genou et le talon poussent, puis qui retombe d'aplomb (`SKIRT`). Sur un corps couché, l'étoffe se rabat sur les jambes (`lie`).
+- **Sous la ceinture** (0,90 m), tout pend : jupes, robes, pans de manteau. Chaque panneau, devant et derrière, est un fil tendu que le genou et le talon poussent, puis qui retombe d'aplomb (`SKIRT`). Une jambe qui s'écarte soulève son côté, et une cuisse levée écarte le tissu qui la touche (`THIGH`, son épaisseur est lue sur le modèle). Sur un corps couché, l'étoffe se rabat sur les jambes (`lie`) ; sur le côté, elle s'y pose (`flat`).
 - Les matières dures (`HARD` : métal, bois, os…) prennent les parts du milieu de leur morceau : une boucle ne se tord pas. `metal_maille` plie comme une étoffe.
 
-Contrôle : `tools/test.sh` (cas `plis`). Pour voir de vrais pas du jeu : `portrait_habitant.gd -- --modele=<modèle> --out=<image> --allure=1.6:6` (vitesse, nombre d'images par foulée).
+Contrôle : `tools/test.sh` (cas `plis`). `tools/percees.gd` mesure les morceaux de jambe qui percent l'étoffe, en marche, en course et dans les chutes, et range les pires dans une image : à lancer après avoir gravé une jupe. Pour voir de vrais pas du jeu : `portrait_habitant.gd -- --modele=<modèle> --out=<image> --allure=1.6:6` (vitesse, nombre d'images par foulée).
 
 ## Le maintien
 
@@ -157,7 +157,7 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 
 ## Ajouter
 
-- Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z) et une entrée dans `WEAPONS`.
+- Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z, le fil selon x) et une entrée dans `WEAPONS`. Une lame à un seul tranchant le tourne vers +x (à ajouter à `ONE_EDGED`, `tests/gestures_test.gd`) ; un fer tourné vers -y, comme une hache, se déclare par `edge` dans `CARRY` (`gestures.gd`).
 - Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Sans race, il prend les pièces de `betes.py` à son nom.
 - Une personne : une ligne dans `LOOKS` de `folk.gd` (`creatures.md`), son numéro dans `CHOSEN` de `gens.py`, sa taille d'image dans `FOLK` de `graver.gd`, et son script dans `tools/concepts/ia/`.
 - Une tenue de métier : `tenue_…` dans `equipement.py` et une entrée dans `TRADES`.
