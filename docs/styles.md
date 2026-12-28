@@ -62,4 +62,4 @@ Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix p
 | Poney, cheval | 35.1 et 35.2 ; 36.1 et 36.2 |
 | Coursier, destrier | 37.1 et 37.3 ; 38.1 et 38.3 |
 
-Tête des montures : à refaire, a-t-il dit le 28 décembre, d'après sa photo d'un cheval vu de côté. Trois têtes proposées (planche `36-cheval-tetes`) : 36.4 fidèle à la photo, 36.5 fine, 36.6 puissante. Choix attendu ; en attendant, la fine est aux coursiers, la puissante aux poneys, au cheval des labours et aux destriers, celle de la photo au cheval du raid.
+Tête des montures : refaite le 28 décembre d'après sa photo d'un cheval vu de côté. Sur trois têtes proposées (planche `36-cheval-tetes`), il a choisi la 36.4, fidèle à la photo, pour les huit montures (`selle` dans `visages.py`). La fine (36.5) et la puissante (36.6) restent en réserve.

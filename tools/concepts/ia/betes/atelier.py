@@ -15,6 +15,7 @@ import sys
 import time
 
 import bpy
+import bmesh  # après bpy, qui l'apporte
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -180,6 +181,30 @@ def alleger(ob, share, angle=50, least=48):
 STEP = 1.5 if DRAFT else 1.0
 
 
+def boucher(ob, sides=8):
+    """L'allègement perd parfois un ou deux triangles : on referme ces petits trous. Les grands bords
+    (une pièce qui sort de son volume, cachée dans une autre) restent ouverts."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    follow = {}                                                       # le long du trou : sommet -> suivant, à rebours des faces voisines
+    for e in bm.edges:
+        if e.is_boundary:
+            follow.setdefault(e.link_loops[0].link_loop_next.vert, []).append(e.link_loops[0].vert)
+    closed = []
+    while follow:
+        ring, v = [], next(iter(follow))
+        while v in follow:
+            ring.append(v)
+            v = follow.pop(v)[0]
+        if v is ring[0] and 3 <= len(ring) <= sides:
+            closed.append(bm.faces.new(ring))
+    if closed:
+        bmesh.ops.triangulate(bm, faces=closed)
+        bm.to_mesh(ob.data)
+        print('   %s : %d trou(s) refermé(s)' % (ob.name, len(closed)), flush=True)
+    bm.free()
+
+
 def _objet(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, detail=None, tidy=True):
     """Volume.object pour le modèle du jeu. L'allègement de Blender replie des centaines de faces à ce
     compte de triangles (taches noires) ; celui de pyfqmr, presque aucune."""
@@ -195,6 +220,7 @@ def _objet(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, 
     ob = L.raw_object(name, v, np.asarray(t, np.int32), mat)
     if tidy:
         L.unfold(ob, self, 4)
+    boucher(ob)
     L.own_normals(ob, self)
     L.FIELDS[ob.name] = detail or self
     return ob

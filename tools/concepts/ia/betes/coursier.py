@@ -577,10 +577,10 @@ def cimes(b, q, dressed, hd, p, cut):
 
 
 MODELS = {
-    '37.1': dict(visage='arabe', colors=ISABELLE, mane=CREME, after=jarl, bulk=.95, neck=.98, arch=1.14, leg=.98, hoof=1.0, head=.98, ear=1.02, muscle=1.08, eye=((104, 70, 34), (50, 30, 16)), nose_pink=(134, 98, 88), tris=dict(corps=4600, tete=5800)),
+    '37.1': dict(visage='selle', colors=ISABELLE, mane=CREME, after=jarl, bulk=.95, neck=.98, arch=1.14, leg=.98, hoof=1.0, head=.98, muscle=1.08, eye=((104, 70, 34), (50, 30, 16)), nose_pink=(134, 98, 88), tris=dict(corps=4600, tete=5800)),
     '37.2': dict(colors=ORAGE, mane=NUEES, after=orage, bulk=.95, neck=.96, arch=1.10, leg=.98, hoof=1.0, head=.98, ear=1.04, ear_back=.25, muscle=1.12, ribs=1.6, marks=nuees, eye=((120, 156, 196), (36, 70, 132)), eye_mat='lueur_oeil', eye_dim=.72,
                  ear_in=(36, 40, 50), ear_hair=(66, 74, 88), rim=(8, 9, 13), nose=(24, 26, 33), hoof_dark=(20, 22, 28), hoof_light=(62, 68, 80), tris=dict(corps=4800, tete=5800)),
-    '37.3': dict(visage='arabe', colors=LOUVET, mane=DEUX_TONS, after=cimes, bulk=1.0, neck=1.10, arch=1.14, leg=1.02, hoof=1.02, head=1.02, ear=.88, hair=1.35, fur=dict(sleek=(.026, .080), deep=.72, tones=.12, strands=.24, relief=.65), puff=.03, muscle=1.02, marks=primitif,
+    '37.3': dict(visage='selle', colors=LOUVET, mane=DEUX_TONS, after=cimes, bulk=1.0, neck=1.10, arch=1.14, leg=1.02, hoof=1.02, head=1.02, hair=1.35, fur=dict(sleek=(.026, .080), deep=.72, tones=.12, strands=.24, relief=.65), puff=.03, muscle=1.02, marks=primitif,
                  eye=((112, 74, 34), (50, 30, 16)), tris=dict(corps=4400, tete=5400)),
 }
 

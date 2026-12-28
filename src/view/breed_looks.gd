@@ -37,21 +37,21 @@ const LOOKS := {
 	"mere_champignons": {"lights": [ # ses champignons
 			{"piece": "ventre", "at": Vector3(0.0, 0.77, 0.38), "color": Color(0.4, 1.0, 0.72), "energy": 2.0, "range": 2.8},
 			{"piece": "corps", "at": Vector3(0.0, 0.72, -0.34), "color": Color(0.4, 1.0, 0.74), "energy": 0.8, "range": 1.5}]},
-	"poney_colporteur": {"robe": Color(0.283, 0.198, 0.135), "crins": Color(0.355, 0.293, 0.212), "hoof": 0.096, "lights": [ # la lanterne de sa houlette
+	"poney_colporteur": {"robe": Color(0.283, 0.198, 0.135), "crins": Color(0.356, 0.294, 0.213), "hoof": 0.096, "lights": [ # la lanterne de sa houlette
 			{"piece": "corps", "at": Vector3(-0.579, 1.477, 0.305), "color": Color(1.0, 0.66, 0.3), "energy": 1.25, "range": 3.0, "flicker": true}]},
 	"poney_mine": {"robe": Color(0.165, 0.140, 0.127), "crins": Color(0.103, 0.088, 0.083), "hoof": 0.099, "lights": [ # la lampe de son front
 			{"piece": "tete", "at": Vector3(0.0, 0.317, -0.643), "color": Color(1.0, 0.74, 0.42), "energy": 1.7, "range": 4.2, "flicker": true}]},
-	"cheval_labours": {"robe": Color(0.243, 0.235, 0.248), "crins": Color(0.113, 0.104, 0.112), "hoof": 0.128, "lights": [ # les lanternes de son collier
+	"cheval_labours": {"robe": Color(0.245, 0.237, 0.250), "crins": Color(0.113, 0.105, 0.113), "hoof": 0.128, "lights": [ # les lanternes de son collier
 			{"piece": "corps", "at": Vector3(-0.474, 1.293, -0.61), "color": Color(1.0, 0.66, 0.3), "energy": 1.35, "range": 3.0, "flicker": true}]},
-	"cheval_raid": {"robe": Color(0.289, 0.290, 0.301), "crins": Color(0.197, 0.189, 0.194), "hoof": 0.0995},
-	"coursier_jarl": {"robe": Color(0.340, 0.261, 0.161), "crins": Color(0.365, 0.332, 0.268), "hoof": 0.082},
-	"coursier_cimes": {"robe": Color(0.331, 0.271, 0.197), "crins": Color(0.186, 0.162, 0.135), "hoof": 0.087},
-	"destrier_braise": {"robe": Color(0.117, 0.105, 0.104), "crins": Color(0.095, 0.083, 0.081), "hoof": 0.106, "glow": 2.2, "own": true, "lights": [ # le feu de ses crins et de ses lames
+	"cheval_raid": {"robe": Color(0.291, 0.291, 0.302), "crins": Color(0.198, 0.189, 0.194), "hoof": 0.0995},
+	"coursier_jarl": {"robe": Color(0.341, 0.261, 0.161), "crins": Color(0.365, 0.333, 0.268), "hoof": 0.082},
+	"coursier_cimes": {"robe": Color(0.333, 0.273, 0.199), "crins": Color(0.187, 0.162, 0.135), "hoof": 0.087},
+	"destrier_braise": {"robe": Color(0.117, 0.104, 0.103), "crins": Color(0.095, 0.083, 0.081), "hoof": 0.106, "glow": 2.2, "own": true, "lights": [ # le feu de ses crins et de ses lames
 			{"piece": "tete", "at": Vector3(0.0, 0.60, -0.06), "color": EMBER, "energy": 2.2, "range": 1.0, "flicker": true, "halo": [0.75, 0.30]},
 			{"piece": "corps", "at": Vector3(0.0, 1.18, -1.20), "color": EMBER, "energy": 2.6, "range": 1.05, "flicker": true},
 			{"piece": "corps", "at": Vector3(0.52, 1.252, 0.552), "color": EMBER, "energy": 1.3, "range": 1.0, "flicker": true},
 			{"piece": "corps", "at": Vector3(-0.52, 1.252, 0.552), "color": EMBER, "energy": 1.3, "range": 1.0, "flicker": true}]},
-	"destrier_parade": {"robe": Color(0.228, 0.136, 0.086), "crins": Color(0.096, 0.081, 0.074), "hoof": 0.106},
+	"destrier_parade": {"robe": Color(0.229, 0.137, 0.086), "crins": Color(0.096, 0.081, 0.074), "hoof": 0.106},
 }
 const HaloShader := preload("res://shaders/carried_halo.gdshader")
 ## Au-delà, les lumières portées s'éteignent, sur le quart de cette distance (m).
