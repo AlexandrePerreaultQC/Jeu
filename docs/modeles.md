@@ -57,7 +57,7 @@ Ce qui pend à la queue d'une monture sans être des crins (braises, anneaux, ru
 
 Une race pèse environ 230 Ko à télécharger, image comprise. De près elle compte 13 000 à 27 000 triangles (deux à cinq fois plus que l'ancien animal), à 25 m autant que lui, à 50 m moins.
 
-Un tapis de selle est posé à un centimètre du dos : simplifiés chacun de leur côté, le dos le percerait. `maille_fine.gd` reconnaît donc les tapis, les housses et les peaux (`SHEET`), les garde entiers jusqu'à 45 m (`sheet` dans `BEASTS`) et ne dessine plus de loin ce qui se cache dessous. Le test « races » mesure ce qui perce encore (`PIERCED`).
+Un tapis de selle est posé à un centimètre du dos : simplifiés chacun de leur côté, le dos le percerait. `maille_fine.gd` reconnaît donc les tapis, les housses et les peaux (`SHEET`), les garde entiers jusqu'à 45 m (`sheet` dans `BEASTS`) et ne dessine plus de loin ce qui se cache dessous. Le test « races » mesure ce que la peau perce encore et les trous (`PIERCED`).
 
 ## Les gens
 

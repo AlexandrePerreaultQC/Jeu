@@ -23,8 +23,10 @@ const GAP := 0.7 ## cm : plus loin de sa patte, un pied s'en détache à l'œil
 const SEAM := 0.001 ## m : deux bords cousus bougent ensemble, à cela près
 const ZONE_COAT := 1 ## numéros de zone peints dans les mailles (tools/blender/graver.gd, ZONES)
 const ZONE_HAIR := 6
+const NOTHING := -1 ## le regard passe à côté de la pièce
+const HOLE := -2 ## il n'en croise que l'intérieur, que le jeu ne dessine pas
 const EAR_TIP := 0.8 ## part de la hauteur d'une oreille qui doit plier
-const PIERCED := [0.03, 0.06, 0.13] ## part du harnais que la peau peut percer, dans chaque forme lointaine (maille_fine.gd)
+const PIERCED := [0.03, 0.06, 0.15] ## part du harnais où la peau ou un trou peut se voir, dans chaque forme lointaine (maille_fine.gd)
 const LOOKS_AT := 40 ## regards par côté de la grille qui vise un tronc
 const CENTIMETRES := Transform3D(Vector3(100, 0, 0), Vector3(0, 100, 0), Vector3(0, 0, 100), Vector3.ZERO)
 
@@ -298,7 +300,8 @@ func _zone(color: Color) -> int:
 	return roundi(color.r * 8.0)
 
 
-## De loin, la peau d'une monture ne perce pas son tapis : ce que le harnais couvre de près, il le couvre encore.
+## De loin, la peau d'une monture ne perce pas son tapis, et le tapis n'a pas de trou : ce que le harnais couvre de
+## près, il le couvre encore.
 func _test_covers() -> void:
 	for kind: String in Breeds.BREEDS:
 		if not Catalog.KINDS[kind].has("ride"):
@@ -307,16 +310,16 @@ func _test_covers() -> void:
 			var model: String = Breeds.entry(kind, breed).model
 			var parts := PackedMesh.spread(load(Body.FOLDER % (model + "_corps")))
 			var near := _seen(parts.arrays, parts.arrays[Mesh.ARRAY_INDEX])
-			var worn := range(near.size()).filter(func(i: int) -> bool: return not near[i] in [-1, ZONE_COAT, ZONE_HAIR])
+			var worn := range(near.size()).filter(func(i: int) -> bool: return not near[i] in [NOTHING, HOLE, ZONE_COAT, ZONE_HAIR])
 			_check(worn.size() > near.size() / 10, "%s : aucun harnais à regarder" % model)
 			for n in PIERCED.size():
 				var far := _seen(parts.arrays, parts.lods.values()[n])
-				var pierced := worn.filter(func(i: int) -> bool: return far[i] == ZONE_COAT).size()
-				_check(pierced <= worn.size() * PIERCED[n], "%s, forme lointaine %d : la peau perce %.1f %% du harnais" % [
+				var pierced := worn.filter(func(i: int) -> bool: return far[i] in [HOLE, ZONE_COAT]).size()
+				_check(pierced <= worn.size() * PIERCED[n], "%s, forme lointaine %d : peau ou trou sur %.1f %% du harnais" % [
 						model, n + 1, 100.0 * pierced / worn.size()])
 
 
-## La zone que rencontre chaque regard posé sur un tronc, d'un côté puis de l'autre ; -1 s'il passe à côté.
+## La zone que rencontre chaque regard posé sur un tronc, d'un côté puis de l'autre, ou NOTHING, ou HOLE.
 func _seen(arrays: Array, shape: PackedInt32Array) -> PackedInt32Array:
 	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var box := AABB(at[0], Vector3.ZERO)
@@ -324,16 +327,25 @@ func _seen(arrays: Array, shape: PackedInt32Array) -> PackedInt32Array:
 		box = box.expand(p)
 	var faces := PackedVector3Array()
 	for i in shape:
-		faces.append(at[i])
+		faces.append(CENTIMETRES * at[i])
 	var solid := TriangleMesh.new()
-	solid.create_from_faces(CENTIMETRES * faces)
+	solid.create_from_faces(faces)
 	var out := PackedInt32Array()
 	for side: float in [-1.0, 1.0]:
 		for row in LOOKS_AT:
 			for column in LOOKS_AT:
 				var spot := box.position + box.size * Vector3(0.5, (row + 0.5) / LOOKS_AT, (column + 0.5) / LOOKS_AT)
-				var hit := solid.intersect_ray(CENTIMETRES * (spot + Vector3(side * box.size.x, 0, 0)), Vector3(-side, 0, 0))
-				out.append(-1 if hit.is_empty() else _zone(arrays[Mesh.ARRAY_COLOR][shape[int(hit.face_index) * 3]]))
+				var eye := CENTIMETRES * (spot + Vector3(side * box.size.x, 0, 0))
+				var zone := NOTHING
+				while zone < 0:
+					var hit := solid.intersect_ray(eye, Vector3(-side, 0, 0))
+					if hit.is_empty():
+						break
+					var first := int(hit.face_index) * 3
+					var facing := (faces[first + 2] - faces[first]).cross(faces[first + 1] - faces[first]).x * side
+					zone = _zone(arrays[Mesh.ARRAY_COLOR][shape[first]]) if facing > 0.0 else HOLE
+					eye = hit.position + Vector3(-side * 0.01, 0, 0)
+				out.append(zone)
 	return out
 
 
