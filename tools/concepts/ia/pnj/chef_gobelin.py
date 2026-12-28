@@ -361,17 +361,17 @@ def deux():
     b = L.Kitbag()
     at, r, haut = (0.0, 1.586, -0.060), 0.372, 0.176
     sur = D.chapeau(b, 'dessus_amanite', 'lueur_lamelles', at, r, haut, 8, 0.13, -0.05, 46, 0.040, 0.13, entaille=((2.0, 0.12, 0.13), (5.0, 0.16, 0.10)))
-    for k in range(24):
-        a, u = k * 2.399 + 0.9, 0.22 + 0.72 * math.sqrt((k + 0.5) / 24)
+    for k in range(34):
+        a, u = k * 2.399 + 0.9 + rnd.uniform(-0.16, 0.16), 0.22 + 0.73 * math.sqrt((k + 0.5) / 34)
         q, n = sur(a, u)
-        K.dome(b, 'verrue', q - n * 0.006, n, rnd.uniform(0.024, 0.044) * (1.20 - 0.5 * u), 0.52, 7, 2)
+        D.verrue(b, 'verrue', q - n * 0.002, n, (0.0125 + 0.0235 * rnd.random() ** 1.6) * (1.15 - 0.35 * u), 300 + k)
     for k, (x, z, high, r_, lean) in enumerate(((0.010, -0.010, 0.120, 0.074, 0.05), (-0.072, 0.020, 0.074, 0.050, -0.40), (0.074, 0.034, 0.066, 0.046, 0.46))):    # trois jeunes amanites en couronne
         q, _ = sur(math.atan2(x, -z), math.hypot(x, z) / r)
         D.champignon(b, q - (0, 0.010, 0), (lean, 1.0, 0.04), high, r_, 70 + k, 'chapeau_petit', 'pied_champi', 18, True)
     q, n = sur(-0.62, 0.72)
     D.bouquet(b, q - n * 0.006, L.unit(n + (0, 0.5, 0)), 5, 0.028, 14, 0.034)
     q, n = sur(0.80, 0.70)
-    K.snail(b, 'escargot_coquille', 'escargot_corps', q - n * 0.002, n, (-0.6, 0.0, -1.0), 0.036)
+    K.snail(b, 'escargot_coquille', 'escargot_corps', q - n * 0.002, n, (-1.0, 0.0, 0.10), 0.036)
     A_ = np.linspace(1.98, math.tau - 1.98, 21)                          # le voile
     dent = [rnd.uniform(-0.030, 0.045) for _ in A_]
     Gv = np.array([[(np.array(at) + (((0.262 + 0.050 * t + 0.010 * t * math.sin(9 * a)) * math.sin(a)), -0.004 - (0.165 + dent[j]) * t + 0.045 * math.cos(a) * -1 * 0.4, -(0.262 + 0.030 * t + 0.010 * t * math.sin(9 * a)) * math.cos(a))) for j, a in enumerate(A_)] for t in (0.0, 0.35, 0.7, 1.0)])
@@ -385,12 +385,12 @@ def deux():
     K.hang(b, 'brins_mycelium', v.f, v.f.settle(np.array(chin, float), 0.002), 0.060, 0.013, 0.010, 4, 0.18, 0.55, 7, True, 0.30, 0.85)
     # Pipe de racine : le fourneau luit
     line = L.spline(np.array([v.at(*q) for q in v.fente], float), 61)
-    q = line[48] + (0, v.baille * 0.2, 0.012)
-    w = L.unit(np.array([0.66, -0.22, -0.72]))
-    P = [q, q + w * 0.060 + (0, -0.010, 0), q + w * 0.120 + (0, -0.020, 0), q + w * 0.150 + (0, -0.004, 0)]
-    L.tube(b, 'racine_brune', P, [0.0046, 0.0054, 0.0068, 0.0120], 7, n=10)
-    R.tourne(b, 'racine_brune', [(0.0165, 0.034), (0.0195, 0.030), (0.0185, 0.012), (0.0130, 0.000), (0.0, -0.005)], 12, P[-1], inner=0.0042)
-    K.dome(b, 'lueur_spores', P[-1] + (0, 0.024, 0), (0, 1.0, 0), 0.0142, 0.45, 9, 2)
+    q = line[14] + (0, v.baille * 0.2, 0.012)
+    w = L.unit(np.array([-0.50, -0.34, -0.80]))
+    P = [q, q + w * 0.060 + (0, -0.012, 0), q + w * 0.125 + (0, -0.030, 0), q + w * 0.165 + (0, -0.018, 0)]
+    L.tube(b, 'bois_pipe', P, [0.0050, 0.0058, 0.0074, 0.0140], 7, n=12)
+    R.tourne(b, 'bois_pipe', [(0.0190, 0.044), (0.0228, 0.038), (0.0222, 0.016), (0.0160, 0.002), (0.0, -0.006)], 14, P[-1], inner=0.0046)
+    K.dome(b, 'lueur_spores', P[-1] + (0, 0.031, 0), (0, 1.0, 0), 0.0168, 0.75, 10, 3)
     tip = np.asarray(v.at(*v.nez[-2]), float)
     D.champignon(b, tip + (0.006, 0.022, -0.004), (0.18, 1.0, -0.25), 0.030, 0.0160, 12, sides=12)
     for s, part in ((1, 0.55), (-1, 0.40), (-1, 0.70)):
@@ -404,11 +404,11 @@ def deux():
     # --- Peinture
     G.peindre(p, v, 'prune', (222, 178, 74), 42, 0.7)
     D.matieres(p)
-    p.paint(dessus_amanite=D.peau_chapeau(at, r, (84, 14, 18), (112, 32, 24), (182, 168, 136), 5, 0.0, 0.35, (150, 84, 50)), lueur_lamelles=D.lamelles(at, r, nombre=72, force=0.88), verrue=lambda t: E.drap(t, (128, 114, 90), (190, 178, 148), 6, dirt=0.30),
+    p.paint(dessus_amanite=D.peau_chapeau(at, r, (50, 11, 15), (82, 25, 20), (182, 168, 136), 5, 0.0, 0.45, (132, 74, 46)), lueur_lamelles=D.lamelles(at, r, nombre=72, force=0.88), verrue=lambda t: E.drap(t, (106, 92, 70), (182, 168, 138), 6, dirt=0.40), bois_pipe=lambda t: M.timber(t, (70, 40, 22), (142, 94, 52), 6, rings=70.0),
             ecorce_corset=D.ecorce((30, 24, 24), (92, 78, 68), 5, (70, 84, 44), 0.30), voile_amanite=lambda t: E.drap(t, (112, 102, 84), (188, 176, 150), 7, dirt=0.45, worn=0.4), gland=lambda t: M.timber(t, (70, 48, 26), (140, 104, 58), 5, rings=60.0), gland_cupule=lambda t: E.drap(t, (48, 36, 26), (104, 82, 58), 4, dirt=0.3),
             chair_petit=lambda t: E.drap(t, (128, 112, 92), (182, 166, 140), 4, dirt=0.25), lueur_petit=lambda t: (np.full((len(t), 3), (250, 196, 84), F), np.zeros(len(t), F)), noir_petit=E.uni((22, 16, 18)))
     p.tile(tramete=T.Swatch(D.tramete_tile(3), 0.150, 0.24, 1.2, unit=True),
-           chapeau_petit=T.Swatch(M.cap_tile((112, 20, 20), (134, 40, 28), (196, 184, 156), (40, 146, 128), 6, spots=0.62), 0.12, 0.20, 1.2, unit=True),
+           chapeau_petit=T.Swatch(M.cap_tile((66, 13, 15), (94, 30, 22), (186, 172, 142), (40, 146, 128), 6, spots=0.62), 0.12, 0.20, 1.2, unit=True),
            brins_mycelium=T.Swatch(M.strand_tile((104, 98, 84), (158, 152, 132), (194, 190, 170), 7, 26, wave=0.05, gap=0.5), 0.12, 0.05, 1.0, unit=True))
     p.finesse('tete_dessus_amanite', 1.2)
     return p, D.masse_morille(), D.bouclier_grave()

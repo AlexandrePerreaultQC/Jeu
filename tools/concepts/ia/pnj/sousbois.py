@@ -328,6 +328,27 @@ def matieres(p, lueur=LUEUR, vert=((16, 24, 12), (60, 78, 34), (122, 134, 66)), 
     return ['feuille_%d' % k for k in range(len(feuilles))]
 
 
+def verrue(bag, mat, at, normal, r, seed=0, haut=0.42):
+    """Écaille d'amanite : une croûte au contour irrégulier, bombée, posée de travers sur le chapeau."""
+    rnd = np.random.default_rng(seed)
+    n = L.unit(np.asarray(normal, float))
+    s = L.unit(np.cross(n, (0.31, 0.20, 0.93)))
+    u = np.cross(n, s)
+    m = 11
+    a = np.arange(m + 1) / m * math.tau
+    rr = 1 + 0.17 * np.sin(2 * a + rnd.uniform(0, 6)) + 0.12 * np.sin(3 * a + rnd.uniform(0, 6)) + np.append(rnd.uniform(-0.13, 0.13, m), 0) * 1.0
+    rr[-1] = rr[0]
+    tilt = rnd.uniform(-0.28, 0.28, 2)
+    rows = []
+    for t, h in ((1.0, -0.16), (0.90, 0.42), (0.58, 0.90), (0.0, 1.0)):
+        ring = np.cos(a)[:, None] * s * t + np.sin(a)[:, None] * u * t
+        rise = h + (tilt[0] * np.cos(a) + tilt[1] * np.sin(a)) * t * (h > 0)
+        rows.append(np.asarray(at, float) + ring * (rr * (0.6 + 0.4 * t) + 1 - (0.6 + 0.4 * t))[:, None] * r + n * (rise * haut * r)[:, None])
+    P = np.array(rows)[:, ::-1]
+    S = np.repeat(np.array([0.0, 0.3, 0.7, 1.0])[:, None], m + 1, 1) * r
+    bag.nappe(mat, P, S, np.arange(m + 1) / m * r * 5)
+
+
 # --- Armes ------------------------------------------------------------------------------------------
 
 def dague_silex(lueur=LUEUR):
