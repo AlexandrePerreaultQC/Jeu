@@ -147,7 +147,7 @@ func _sow(eye: Vector3) -> void:
 		for field in _fields:
 			var at: Vector3 = field.inv * info.pos
 			if absf(at.x) < field.half.x and absf(at.z) < field.half.z:
-				_creatures.stand_in(id, FIELD)
+				_creatures.be_in(id, FIELD)
 				break
 
 

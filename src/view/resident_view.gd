@@ -118,7 +118,7 @@ func working() -> bool:
 
 
 ## work_view.gd : il est dans un champ (« field »), ce qui change ce que font ses mains.
-func stand_in(place: String) -> void:
+func be_in(place: String) -> void:
 	_place = place
 	_place_left = GAZE_SECONDS
 

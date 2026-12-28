@@ -73,9 +73,9 @@ func work(id: int, place: String, yaw: float, clock: float) -> void:
 
 
 ## Cet habitant est à cet endroit, tant qu'on le lui redit (work_view.gd).
-func stand_in(id: int, place: String) -> void:
+func be_in(id: int, place: String) -> void:
 	if _views.get(id) is ResidentView:
-		_views[id].stand_in(place)
+		_views[id].be_in(place)
 
 
 ## Cet habitant se tourne vers ce point, tant qu'on le lui redit.

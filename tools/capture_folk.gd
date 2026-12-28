@@ -72,7 +72,7 @@ func _tile(person: Dictionary, _far: bool) -> Image:
 			elif k == strike:
 				view.play_attack(weapon)
 		if act.has("when"):
-			view.stand_in(act.when)
+			view.be_in(act.when)
 		view._clock += 1.0 / 60.0
 		view._animate(1.0 / 60.0)
 	view._burn()
