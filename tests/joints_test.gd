@@ -9,6 +9,7 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const STILL := 0.12 ## debout, une jupe ne s'écarte pas plus de l'aplomb (rad)
 const PUSHED := 0.4 ## une cuisse levée écarte son panneau d'au moins cet angle (rad)
+const KNEE_ROOM := 0.075 ## d'un genou levé au tissu qui le couvre, au moins (m)
 
 var _errors := ErrorCounter.new()
 var _checks := 0
@@ -100,6 +101,23 @@ func _panel(thigh: float, shin: float, forward: float) -> Vector3:
 	return SoftJoints._panel(0.0, Vector2(knee.x * forward, hip + knee.y), Vector2(ankle.x * forward, hip + ankle.y))
 
 
+## Les arrondis du tissu à la ceinture et au pli, lus dans body.gdshader.
+func _rounds() -> Vector2:
+	var line := RegEx.create_from_string("vec2 ROUND = vec2\\(([0-9.]+), ([0-9.]+)\\)").search(FileAccess.get_file_as_string("res://shaders/body.gdshader"))
+	return Vector2(float(line.get_string(1)), float(line.get_string(2))) if line != null else Vector2.ZERO
+
+
+## Un point du tissu vu de côté (vers le dehors, vers le bas), à cette distance sous la ceinture : comme
+## sway(), dans body.gdshader.
+func _cloth(panel: Vector3, fall: float, rounds: Vector2) -> Vector2:
+	var high := fall * fall / (fall + rounds.x)
+	var past := fall - panel.z
+	var low := 0.5 * (past + sqrt(past * past + rounds.y * rounds.y) - sqrt(panel.z * panel.z + rounds.y * rounds.y) + panel.z)
+	var before := Vector2(sin(panel.x), cos(panel.x) - 1.0)
+	var after := Vector2(sin(panel.y), cos(panel.y) - 1.0)
+	return Vector2(float(SoftJoints.SKIRT.out) + fall * tan(SoftJoints._flare(fall)), fall) + high * before + low * (after - before)
+
+
 func _test_skirt() -> void:
 	for forward: float in [1.0, -1.0]:
 		var rest := _panel(0.0, 0.0, forward)
@@ -107,6 +125,17 @@ func _test_skirt() -> void:
 	var raised := [_panel(0.9, 0.0, 1.0), _panel(0.9, 0.0, -1.0)]
 	_check(raised[0].x > PUSHED and raised[0].y < raised[0].x, "un genou levé pousse le devant, qui retombe après lui")
 	_check(raised[1].x < STILL, "et ne tire pas le derrière dans la jambe")
+	var rounds := _rounds()
+	_check(is_equal_approx(rounds.x, SoftJoints.SKIRT.round), "l'arrondi à la ceinture est le même dans body.gdshader (%.3f)" % rounds.x)
+	for stride: Array in [[0.5, 0.2], [0.9, 0.0], [1.35, -0.4]]: # le pas, le trot, la pleine course
+		var panel := _panel(stride[0], stride[1], 1.0)
+		var knee := Vector2(sin(stride[0]), cos(stride[0])) * -Body.KNEE.y + Vector2(0, float(SoftJoints.SKIRT.top) - Body.HIP.y)
+		var nearest := Vector2.INF
+		for k in range(1, 80):
+			var way := _cloth(panel, 0.01 * k, rounds) - knee
+			nearest = way if way.length() < nearest.length() else nearest
+		_check(nearest.x > 0.0 and nearest.length() > KNEE_ROOM, "un genou levé reste sous l'étoffe (%.3f, %.3f)" % [nearest.x, nearest.y])
+	_check(SoftJoints._drape(-PI / 2.0) < -0.2 and absf(SoftJoints._drape(PI / 2.0)) < STILL, "couché, l'étoffe se rabat sur les jambes et le sol l'arrête")
 	var kicked := _panel(-0.3, -1.3, -1.0)
 	_check(maxf(kicked.x, kicked.y) > PUSHED, "un talon levé pousse le derrière")
 	var before := _panel(-0.6, -0.9, 1.0)

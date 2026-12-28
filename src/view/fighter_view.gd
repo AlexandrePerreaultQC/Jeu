@@ -456,6 +456,7 @@ func _animate(delta: float) -> void:
 			_kick = ""
 	_motion.fill(_pose)
 	anim.apply(_pose, _motion)
+	_settle(delta)
 	_rig.pose(_pose)
 	var playing := anim.playing_now()
 	_weapon_node.visible = not playing
@@ -498,6 +499,11 @@ func _animate(delta: float) -> void:
 		_hurt -= delta
 		if _hurt <= 0.0:
 			Flash.light(_meshes, false)
+
+
+## Ce qui s'ajoute à la pose avant qu'elle n'atteigne les os (resident_view.gd).
+func _settle(_delta: float) -> void:
+	pass
 
 
 ## Les genoux lâchent, puis le corps bascule et s'étale.
