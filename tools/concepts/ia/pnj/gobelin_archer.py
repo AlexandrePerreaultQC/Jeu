@@ -355,7 +355,7 @@ def trois():
     tour = lambda q: np.arctan2(q[:, 0], VENTRE[1] - q[:, 2])
     haut_ = lambda a: 1.108 - 0.040 * np.cos(a) + 0.016 * np.cos(3 * a)
     cotes = lambda q, n: 0.0030 * np.exp(-(((tour(q) / 0.45 + 0.5) % 1.0 - 0.5) / 0.11) ** 2) + 0.0016 * L.gnoise(q * np.array([30, 90, 30], F), 7) - 0.0050 * np.exp(-(q[:, 0] / 0.0075) ** 2) * (q[:, 2] < 0)
-    ob, serre = H.couche(toile, lambda q: np.minimum(q[:, 1] - 0.878, haut_(tour(q)) - q[:, 1]) / 0.006, 0.0085, 'corset', 'cuir_corset', 1000, cotes)
+    ob, serre = H.couche(toile, lambda q: np.minimum(q[:, 1] - 0.878, haut_(tour(q)) - q[:, 1]) / 0.006, 0.0085, 'corset', 'cuir_corset', 1150, cotes, lo=(-0.32, 0.86, -0.36), hi=(0.32, 1.20, 0.30), cadre=True)
     p.put('torse', ob)
     p.cache('gilet_haut', lambda q: (q[:, 1] > 0.890) & (q[:, 1] < 1.050))
     p.cache('gilet_bas', lambda q: q[:, 1] > 0.890)
