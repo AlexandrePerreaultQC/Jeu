@@ -16,7 +16,7 @@ from scipy.spatial import Voronoi
 from matieres import PAINTS, TILE, step
 
 UP = np.array((0.0, 1.0, 0.0))
-SOFT = dict(herbe=0.2, neige=0.35, glace=0.5, cristal=0.3)                              # matières claires : l'ombre des recoins y pèse moins
+SOFT = dict(herbe=0.2, neige=0.35, glace=0.5, givre=0.5, cristal=0.3)                              # matières claires : l'ombre des recoins y pèse moins
 
 
 # --- Petits calculs ----------------------------------------------------------------------------------

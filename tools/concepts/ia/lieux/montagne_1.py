@@ -157,12 +157,12 @@ def bearers(M, rng, folder):
         d, side = np.array((np.sin(a), 0, np.cos(a))), np.array((np.cos(a), 0, -np.sin(a)))
         lean = turn(deg) @ np.array(((1, 0, 0), (0, 1, 0), (0, -LEAN, 1.0)))
         at = d * FEET + UP * SOLE
-        body = beast(folder, 'porteur', 'roc', (0.90, 0.88, 0.86), (1, 1, 1), (0.40, 0.41, 0.46), SNOW, 0.95, EMBER * 0.95, 'cristal', 1.0, k, 0.5)
+        body = beast(folder, 'porteur', 'roc', (1.0, 0.985, 0.96), (1, 1, 1), (0.46, 0.46, 0.50), SNOW, 0.95, EMBER * 0.95, 'cristal', 1.0, k, 0.5)
         if k == 1:                                                                           # le même, en miroir : sa tresse et ses gravures changent de côté
             body = body.mirrored()
         b = Bag().merge(body, at, scale=SIZE, matrix=lean)
         put = lambda x, y, z: at + lean @ (np.array((x, y, z)) * SIZE)
-        courses(b, lambda x, z: ((side * x + d * z)[0], (side * x + d * z)[2]), FEET + 4.9, 5.8, SOLE + 0.08, SOLE - 11.0, rng, 2.1, 3.4, 3.0, 0.16, STONE * 0.98, rugged=0.16)
+        courses(b, lambda x, z: ((side * x + d * z)[0], (side * x + d * z)[2]), FEET + 4.7, 5.7, SOLE + 0.08, SOLE - 1.0, rng, 1.2, 2.3, 2.4, 0.16, (0.98, 0.96, 0.93))
         for s in (-1, 1):
             q = side * s * 4.7 + d * (FEET + 3.9) + UP * (SOLE + 0.05)
             block(b, 'roc', q + UP * 0.45, (1.5, 1.0, 1.5), STONE * 0.95, turn(deg), 0.10, 0.05, rng)
@@ -303,35 +303,38 @@ def nest(M, rng, top):
     for k in range(46):
         a = k * 2.39996
         lay = k / 46
-        r = 3.25 + rng.uniform(-0.35, 0.35) - 0.3 * lay
-        long = rng.uniform(1.0, 1.5)
-        h = 0.10 + 1.35 * lay
-        p = [polar(r + 0.35, a - long * 0.55, h + rng.uniform(-0.1, 0.35)), polar(r - 0.15, a, h + 0.08), polar(r + 0.55, a + long * 0.5, h + rng.uniform(0.1, 0.65))]
-        w = rng.uniform(0.13, 0.27)
-        tube(b, 'bois', p, (w, w * 0.9, w * 0.55), 7, 7, tint=tints(rng, (0.98, 0.84, 0.70), 0.14, 0.03), rng=rng, bump=0.10, seed=k, facets=True)
-        if k % 3 == 0:
-            q = p[2]
-            tube(b, 'bois', [q - (p[2] - p[1]) * 0.25, q + unit(q * (1, 0, 1)) * 0.6 + UP * 0.75], (w * 0.45, 0.02), 5, tint=(0.86, 0.74, 0.62), rng=rng, facets=True)
-    for k in range(9):
-        a = k * 0.70 + 0.25
-        q = polar(4.05 + rng.uniform(-0.1, 0.2), a, 0.72)
-        shield(b, q, unit(polar(1, a) + UP * rng.uniform(0.25, 0.6)), rng.uniform(0.62, 0.78), rng, (((0.60, 0.20, 0.15), (0.86, 0.82, 0.72)), ((0.22, 0.34, 0.44), (0.86, 0.82, 0.72)), ((0.74, 0.54, 0.22), (0.24, 0.22, 0.22)))[k % 3], (4, 8, 6)[k % 3])
-    for k in range(11):
-        a = k * 0.571 + 0.55
-        q = polar(rng.uniform(3.5, 5.2), a, -0.1 + 0.7 * (k % 3 == 0))
+        r = 4.5 + rng.uniform(-0.45, 0.45) - 0.4 * lay
+        long = rng.uniform(0.9, 1.4)
+        h = 0.12 + 1.75 * lay
+        p = [polar(r + 0.45, a - long * 0.55, h + rng.uniform(-0.1, 0.45)), polar(r - 0.2, a, h + 0.08), polar(r + 0.8, a + long * 0.5, h + rng.uniform(0.1, 0.85))]
+        w = rng.uniform(0.17, 0.36)
+        tube(b, 'ecorce', p, (w, w * 0.9, w * 0.55), 9, 8, tint=tints(rng, (1.0, 0.94, 0.86), 0.12, 0.03), rng=rng, bump=0.12, seed=k)
+        for q in range(3):                                                                    # branches cassées
+            t = rng.uniform(0.15, 0.95)
+            q0 = p[0] + (p[1] - p[0]) * t * 2 if t < 0.5 else p[1] + (p[2] - p[1]) * (t * 2 - 1)
+            way = unit(unit(q0 * (1, 0, 1)) * rng.uniform(0.3, 1.3) + UP * rng.uniform(0.2, 1.2) + polar(1, a + 1.57) * rng.uniform(-0.9, 0.9))
+            q1 = q0 + way * rng.uniform(0.7, 1.7)
+            tube(b, 'ecorce', [q0, (q0 + q1) / 2 + UP * 0.08, q1], (w * 0.34, w * 0.24, 0.02), 5, 4, tint=(0.94, 0.88, 0.80), rng=rng)
+    for k in range(13):
+        a = k * 0.483 + 0.25
+        q = polar(5.45 + rng.uniform(-0.1, 0.25), a, rng.uniform(0.6, 1.5))
+        shield(b, q, unit(polar(1, a) + UP * rng.uniform(0.25, 0.6)), rng.uniform(0.66, 0.86), rng, (((0.60, 0.20, 0.15), (0.86, 0.82, 0.72)), ((0.22, 0.34, 0.44), (0.86, 0.82, 0.72)), ((0.74, 0.54, 0.22), (0.24, 0.22, 0.22)))[k % 3], (4, 8, 6)[k % 3])
+    for k in range(17):
+        a = k * 0.37 + 0.5
+        q = polar(rng.uniform(4.9, 6.9), a, -0.1 + 0.8 * (k % 3 == 0))
         blade(b, q, unit(UP * 2.2 + polar(1, a) * rng.uniform(-0.4, 0.9) + polar(1, a + 1.57) * rng.uniform(-0.6, 0.6)), rng.uniform(1.7, 2.3), rng)
-    for k in range(26):                                                                         # lit de braises
-        a, r = k * 2.4, 0.40 * np.sqrt(k)
+    for k in range(40):                                                                         # lit de braises
+        a, r = k * 2.4, 0.50 * np.sqrt(k)
         boulder(b, polar(r, a, 0.30 + 0.10 * r), rng.uniform(0.35, 0.6, 3) * (1, 0.6, 1), k, 1, 'lueur' if k % 3 == 0 else 'roc', tint=(1.0, 0.34, 0.09) if k % 3 == 0 else 0.34)
-    egg(b, (0, 0.35, 0), 2.5, (1.0, 0.46, 0.14), rng, (0.40, 0.34, 0.33), 'roc', open_=0.18)
-    b.halos.append([0, 1.7, 0, 'ff7a2c', 4.2])
+    egg(b, (0, 0.40, 0), 3.5, (1.0, 0.46, 0.14), rng, (0.62, 0.50, 0.46), 'roc', open_=0.20)
+    b.halos.append([0, 2.4, 0, 'ff7a2c', 5.6])
     M.put(b, 0, 0, 0, y=top, name='nid')
-    M.lights.append([0, top + 3.4, 0, 'ff8436', 14.0, 3.4])
-    M.pools.append([0, top + 0.5, 0, 'ff7a2c', 7.5, 0.36])
+    M.lights.append([0, top + 5.0, 0, 'ff8436', 17.0, 3.8])
+    M.pools.append([0, top + 0.5, 0, 'ff7a2c', 10.0, 0.36])
 
 
 def summit(M, rng, g):
-    P, which = wedges((4.6, 6.6, 8.8, 11.2, 13.8, 16.4, 19.0, 21.6, PLATEAU + 0.2), (14, 20, 26, 32, 38, 44, 50, 56), rng)
+    P, which = wedges((5.4, 7.0, 8.8, 11.2, 13.8, 16.4, 19.0, 21.6, PLATEAU + 0.2), (14, 20, 26, 32, 38, 44, 50, 56), rng)
     mid = P.mean(1)
     w = wave(np.stack([mid[:, 0], 0 * mid[:, 0], mid[:, 1]], 1), 9.0, 5) + 0.35 * (which % 3 == 0)
     k = np.nonzero(w > 0.05)[0]                                                                   # la neige soufflée découvre le dallage
@@ -558,18 +561,19 @@ def mountain(survey, folder):
     g = lambda x, z: float(M.floor(x, z))
     rng = np.random.default_rng(471)
 
-    def niches(x, z):
-        out = np.zeros(len(x), bool)
-        for deg in GIANTS:
-            a = np.radians(deg)
-            lat, far = x * np.cos(a) - z * np.sin(a), x * np.sin(a) + z * np.cos(a)
-            out |= (np.abs(lat) < 7.0) & (far > 32.0) & (far < 44.5)
-        return out
-    cliffs = Cliffs(M, 5.4, 1, uneven=0.62, follow=(0.08, 0.45), skip=niches)
+    cliffs = Cliffs(M, 5.4, 1, uneven=0.62, follow=(0.08, 0.45))
+    for deg in GIANTS:                                                                             # un replat taillé sous les pieds de chaque porteur
+        a = np.radians(deg)
+        lat, far = (q.ravel() for q in np.meshgrid(np.arange(-5.6, 5.7, 0.4), np.arange(34.4, FEET + 5.0, 0.4)))
+        cliffs.shelf(np.stack([np.sin(a) * far + np.cos(a) * lat, np.cos(a) * far - np.sin(a) * lat], 1), SOLE - 0.6)
+
+    def shadowed(tone, c, top, rng):                                                               # la roche derrière eux, plus sombre : ils s'en détachent
+        deg = np.degrees(np.arctan2(c[0], c[1]))
+        return tone * (0.66 if np.hypot(*c) < 35.5 and 124 < top < M.top - 0.2 and -88 < deg < 46 else 1.0)
     phi = np.arctan2(cliffs.p[:, 0], cliffs.p[:, 1])
     low = cliffs.crown & (brim(M, phi) > 2.0)
     cliffs.kerb[low] = -0.6                                                                       # sous l'anneau
-    cliffs.build(lambda k: M.objects.setdefault('falaise_%d' % k, Bag()), base=ROCK)
+    cliffs.build(lambda k: M.objects.setdefault('falaise_%d' % k, Bag()), base=ROCK, tile=1.4, paint=shadowed)
     stairs(M, rng)
     parapet(M, np.random.default_rng(61))
     portal(M, np.random.default_rng(62), 3.6, 'dernier_portique', 8.2, 8.3)
@@ -585,25 +589,23 @@ def mountain(survey, folder):
     frozen(M, cliffs, np.random.default_rng(72))
     wild(M, np.random.default_rng(73), g)
     at = lambda s, a, up: (float(M.path(s, a)[0]), float(M.path_y(s)) + up, float(M.path(s, a)[1]))
-    M.view('haut', (-112, 104, 118), (-4, 106, 14), 52, hour=17.5, cloud=0.25)
-    M.view('placette', (-1.5, 70.5, 99.0), (-2.2, 57.5, 72), 62, hour=14.5, cloud=0.25)
-    M.view('porte', (2.6, 56.0, 78.8), (-12, 62.6, 71.8), 68, hour=8.6, cloud=0.25)
+    M.view('haut', (-70, 96, 124), (-5, 107, 14), 60, hour=7.0, cloud=0.25)
+    M.view('placette', (-1.5, 70.5, 99.0), (-2.2, 57.5, 72), 62, hour=8.3, cloud=0.25)
+    M.view('porte', (2.6, 56.0, 78.8), (-12, 62.6, 71.8), 68, hour=8.3, cloud=0.25)
     M.view('gardiens', (-4.5, 55.9, 78.0), (6.4, 57.2, 76.4), 60, hour=14.5, cloud=0.25)
     M.view('stele', (-1.4, 55.9, 77.6), (-8.4, 56.8, 84.6), 58, hour=13.0, cloud=0.25)
-    M.view('geants', (-46, 118, 62), (-16, 138, 26), 62, hour=17.5, cloud=0.25)
+    M.view('geants', (-46, 118, 62), (-16, 138, 26), 62, hour=7.0, cloud=0.25)
     M.view('montee', at(105, 1.5, 1.9), at(70, -1.5, 5.5), 68, hour=9.0, cloud=0.25)
     M.view('montee2', at(30, 2.2, 2.2), at(62, 1.5, 1.0), 66, hour=9.0, cloud=0.25)
-    M.view('chute', at(80, 3.0, 2.2), at(64, -5.0, 5.0), 66, hour=9.0, cloud=0.25)
-    M.view('sommet', (-12.5, 153.6, -5.0), (3.0, 153.8, 4.4), 66, hour=9.4, cloud=0.25)
-    M.view('nuit', (-112, 104, 118), (-4, 106, 14), 52, hour=22.5, night=1.0)
+    M.view('chute', at(72.5, 4.5, 2.0), at(64, -6.0, 5.5), 70, hour=9.0, cloud=0.25)
+    M.view('sommet', (11.4, 153.9, 6.6), (-3.0, 153.6, -4.0), 62, hour=8.3, cloud=0.25)
+    M.view('nuit', (-70, 96, 124), (-5, 107, 14), 60, hour=22.5, night=1.0)
     M.view('nuit2', (-1.5, 70.5, 99.0), (-2.2, 57.5, 72), 62, hour=22.5, night=1.0)
-    M.view('nuit3', (-12.5, 153.6, -5.0), (3.0, 153.8, 4.4), 66, hour=22.5, night=1.0)
+    M.view('nuit3', (11.4, 153.9, 6.6), (-3.0, 153.6, -4.0), 62, hour=22.5, night=1.0)
     M.view('nuit4', (-46, 118, 62), (-16, 138, 26), 62, hour=22.5, night=1.0)
     M.view('nuit5', at(105, 1.5, 1.9), at(70, -1.5, 5.5), 68, hour=22.5, night=1.0)
-    for h in (10.0, 12.5, 15.0, 16.5):
-        M.view('g%d' % h, (-46, 118, 62), (-16, 138, 26), 62, hour=h, cloud=0.25)
-    for k, (a, b, f) in enumerate((((-70, 96, 124), (-5, 106, 14), 60), ((-36, 88, 132), (-6, 108, 12), 60), ((-84, 128, 84), (-4, 116, 6), 60), ((-58, 78, 118), (-6, 106, 20), 62))):
-        M.view('e%d' % k, a, b, f, hour=15.0, cloud=0.25)
+    for k, (a, b, f, h) in enumerate((((-62, 112, 92), (-4, 110, 12), 68, 8.3), ((-62, 112, 92), (-4, 110, 12), 68, 7.4), ((-50, 98, 98), (-8, 108, 14), 74, 8.3), ((-76, 116, 78), (-6, 112, 8), 66, 8.3))):
+        M.view('e%d' % k, a, b, f, hour=h, cloud=0.25)
     return M
 
 

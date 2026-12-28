@@ -138,6 +138,14 @@ class Cliffs:
             return np.minimum(flat, M.top + self.kerb[i] * 1.3 - np.maximum(np.linalg.norm(q, axis=1) - self.rim, 0) * self.tilt[i] * 1.5)
         return flat
 
+    def shelf(self, q, y, jitter=0.12):
+        """Taille un replat à la hauteur y sous les points q (n, 2)."""
+        _, who = cKDTree(self.p).query(np.asarray(q, float))
+        k = np.unique(who)
+        k = k[~self.empty[k]]
+        self.rock[k], self.lip[k], self.crown[k] = True, False, False
+        self.g[k], self.tilt[k], self.h[k] = 0, 0, y - self.rng.uniform(0, jitter, len(k))
+
     def surface(self, q):
         """Hauteur de la roche construite (ou du sentier, ou du sol) aux points q (n, 2)."""
         q = np.asarray(q, float)
