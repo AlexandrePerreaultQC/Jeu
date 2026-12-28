@@ -338,9 +338,10 @@ def _seamless(v, index, P, N, iy, ix, step, band=3, reach=3.0):
 
 
 def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66, ao_distance=0.13, density=None, regions=None,
-           relief=0.85, shadows=None, rest=None, limit=62, angle=55, quick=False, probe=None):
+           relief=0.85, shadows=None, rest=None, limit=62, angle=55, quick=False, probe=None, tones=None):
     """pieces : {pièce: [objets]} ; path : sans extension (écrit .png et .glb) ; rest : {pièce:
-    (groupe, décalage)} place de repos, pour les ombres ; le reste comme opus_peinture.finish."""
+    (groupe, décalage)} place de repos, pour les ombres ; tones(couleurs, points, à qui, noms) :
+    dernière retouche des teintes ; le reste comme opus_peinture.finish."""
     swatches, shadows, rest = swatches or {}, shadows or {}, rest or {}
     gc.collect()
     tick('formes')
@@ -482,6 +483,8 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     if probe is not None:                                         # pour chercher d'où vient une tache
         probe.update(P=P, N=N, Nb=Nb, owner=owner, noms=np.array([ob.name for ob in solo]), iy=iy, ix=ix, index=index, O=O, lit=lit, pit=pit, hollow=hollow, broad=broad, dark=dark, base=color.mean(1), H=H, Hv=Hv)
     color = np.where(glow[:, None], color, color * dark[:, None] ** bend)
+    if tones:
+        tones(color, P, owner, [ob.name for ob in solo])
     img = np.zeros((size, size, 3), F)
     img[iy, ix] = color
     img = T._fill(img, tid >= 0).astype(F)

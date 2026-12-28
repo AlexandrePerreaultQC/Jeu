@@ -119,6 +119,8 @@ class Habitant:
         self.head = V.Head(self.face, step=0.0015 * self.step, chest=A.torso_table({**self.b, 'cap': 0.0, 'shoulders': 0.0, 'deltoid': 0.0}), **{'scale': 1.12 if self.b['sex'] == 'f' else 1.17, 'eye_y': 1.668, **(head or {})})
         self.absent = set()                   # pièces qui n'existent pas (« pied_g » : jambe de bois)
         self.hems = []                        # hauteurs de leurs ourlets
+        self.short = None                                          # où s'arrête une manche courte (repère de l'épaule)
+        self.seams = []                                            # manches cousues : (emmanchure, nom de l'objet)
         self.worn = []                        # étoffes portées, de dessous en dessus
         self.draped = []                      # nappes posées sur les épaules (drapes.sheet) : (étoffe, vêtements dessous)
         self.sleeves = set()                  # noms des objets de manche déjà en place
@@ -323,6 +325,14 @@ class Habitant:
         whole = A.arm(self.b, 0.0026 * self.step).object('bras_nu', 'derme_bras', tris * 2)
         if upper:
             maille.clip(whole, lambda v: upper - v[:, 1])
+            if self.short is not None:                             # sous une manche courte, le bras s'affine : il n'en ressort pas à l'aisselle
+                v = L.points(whole).astype(float)
+                bins = np.round(v[:, 1] / 0.01).astype(int)
+                mid = {b: v[np.abs(v[:, 1] - b * 0.01) < 0.012].mean(0) for b in np.unique(bins)}
+                k = 0.55 * L.step(self.short + 0.012, self.short + 0.055, v[:, 1])
+                c = np.array([mid[b] for b in bins])
+                v[:, [0, 2]] += ((c - v) * k[:, None])[:, [0, 2]]
+                L.set_points(whole, v.astype(F))
             whole, low = Co.split(whole, EL, ('bras_nu', 'avant_bras_nu'))
             self.pieces['bras_d'].append(whole)
         else:
@@ -403,6 +413,8 @@ class Habitant:
         n = len(cloth.P)
         worn = {piece: list(self.pieces[piece]) for piece in ('bras_d', 'avant_bras_d')}
         long_ = cloth.axis[-1][1] < EL - 0.03
+        if not long_:
+            self.short = float(cloth.axis[-1][1])
         above = cloth.axis[head_rows][1] > EL + 0.03
         seam = cKDTree(cloth.seam)
 
@@ -412,6 +424,9 @@ class Habitant:
         low = []
         if above:
             obs = cloth.object(name + '_haut', mat, tris[0] + (tris[1] if long_ else 0), rows=(head_rows, n - 1), weight=fine)
+            if head_rows == 0 and cloth.hole.cloths:
+                Co.join(obs[0], cloth)
+                self.seams.append((cloth.hole, name + '_haut'))
             if long_:                                              # d'un seul tenant, puis coupée au coude
                 top, end = Co.split(obs[0], EL, (name + '_haut', name + '_bas'))
                 obs, low = [top], [end]
@@ -481,7 +496,7 @@ class Habitant:
         if ankle:
             c = np.array([0.001, KN + AN, 0.012])
             cloth.end = float(np.linalg.norm((cloth.P[-1] - cloth.P[-1].mean(0)) * [1, 0, 1], axis=1).mean())
-        obs = cloth.object(name, mat, tris, rows=(cloth.row(top), n - 1), bottom=(c, 0.996, None, 0.85) if ankle else None)
+        obs = cloth.object(name, mat, tris, rows=(cloth.row(top), n - 1), bottom=(c, 0.996, 0.85) if ankle else None)
         self.pieces['tibia_d'] += P.shift(obs, (0, -KN, 0))
         return cloth
 
@@ -561,16 +576,17 @@ class Habitant:
         """Trace les emmanchures d'un vêtement (x : leur distance au milieu du corps) et fait passer son
         étoffe par la couture, une fois pour toutes ; arm_cloth y coud les manches."""
         if not hasattr(cloth, 'sewn'):
-            cloth.even_rows()
             cloth.hole = Co.armhole(cloth, x or self.seam_x())
+            cloth.even_flanks(cloth.hole)
             cloth.sewn = Co.conform(cloth, cloth.hole)
-            cloth.flanks = cloth.sewn.flanks = cloth.closed
         self.sewn = cloth.sewn
         return cloth.sewn
 
     def cut_armholes(self, obs, hole, depth=0.0, sewn=True):
         """Retire de ces objets le bout des épaules, passé la couture (depth). sewn : l'étoffe plonge
         d'abord sous la manche ; sinon son bord se voit et rentre à angle droit. L'envers s'arrête avant."""
+        if sewn:
+            hole.cloths += obs
         for ob in obs:
             inner = ob.name.endswith('_envers')
             past = Co.PLONGE[0] if sewn and not inner else 0.0
@@ -653,8 +669,8 @@ class Habitant:
     def tuck(self, cloth, over=0.004, inside=0.036, piece='tete', name='visage', keep=None):
         """Coupe la gorge là où l'étoffe la couvre : juste sous l'encolure (over) quand elle passe
         dehors, plus bas (inside), sous le fond sombre, dans un col lâche. piece, name : coupe de la
-        même façon un vêtement porté dessous ; keep(points) > 0 : ce qui reste quand même (ses épaules,
-        vues par les emmanchures)."""
+        même façon un vêtement porté dessous, qui rentre alors sous l'étoffe tout autour de l'encolure ;
+        keep(points) > 0 : ce qui reste quand même (ses épaules, vues par les emmanchures)."""
         rim = cloth.P[0]
         c = np.array([rim[:, 0].mean(), rim[:, 2].mean()])
         turn = lambda p: np.arctan2(p[:, 0] - c[0], c[1] - p[:, 2])
@@ -670,7 +686,18 @@ class Habitant:
             return up if keep is None else np.maximum(up, keep(v))
         for ob in self.pieces[piece]:
             if ob.name.startswith(name):
+                if piece == 'tete':                                # un cou plus large que l'encolure y entre, au lieu de passer par-dessus
+                    v = L.points(ob).astype(float)
+                    b = turn(v)
+                    y, r = np.interp(b, a[k], ry, period=math.tau), np.interp(b, a[k], rr, period=math.tau)
+                    far = np.hypot(v[:, 0] - c[0], v[:, 2] - c[1])
+                    push = np.clip(far - r + 0.0045, 0, 0.010) * L.step(0.026, 0.004, v[:, 1] - y) * L.step(-0.060, -0.040, v[:, 1] - y)
+                    v[:, [0, 2]] -= (v[:, [0, 2]] - c) * (push / np.maximum(far, 1e-6))[:, None]
+                    L.set_points(ob, v.astype(F))
                 maille.clip(ob, seen)
+        if piece != 'tete':
+            above = lambda v: v[:, 1] - np.interp(turn(v), a[k], ry, period=math.tau)
+            self.beneath(cloth, piece, name, keep=above if keep is None else lambda v: np.maximum(above(v), keep(v)))
 
     def beneath(self, cloth, piece, name, gap=0.0025, far=0.035, keep=None):
         """Ce qui est porté dessous (objets de cette pièce dont le nom commence par name) rentre sous
@@ -918,7 +945,9 @@ class Habitant:
                 return np.where((z > 34) & (y > -124) & (y < 78), 1, np.where((np.abs(x) > 63) & (np.hypot(y + 6, z + 14) < 42), 2, 0))
             return np.zeros(len(c), int)
         size = size or (1024 if self.draft else 2048)
-        counts = P.finish(pieces, out, self.recipes, self.swatches, size=size, samples=8 if self.draft else 20, density=density, regions=regions, shadows=self.shadows, rest=rest, quick=self.draft, **more)
+        seams = [(hole, [ob.name for ob in hole.cloths if not ob.name.endswith('_envers')], {name: s for name in {n for q, n in self.seams if q is hole} for piece, s in (('bras_d', 1), ('bras_g', -1)) if name in {ob.name for ob in self.pieces.get(piece, ())}})
+                 for hole in {id(q): q for q, _ in self.seams}.values() if hole.line]
+        counts = P.finish(pieces, out, self.recipes, self.swatches, tones=lambda *k: Co.one_tone(seams, *k), size=size, samples=8 if self.draft else 20, density=density, regions=regions, shadows=self.shadows, rest=rest, quick=self.draft, **more)
         info = {'nom': self.nom, 'titre': titre, 'texte': texte, 'pose': self.pose, 'tete': list(tete), 'rayon': rayon, 'tour': tour, 'aisselle': [round(float(v), 4) for v in self.armpit[:2]] if hasattr(self, 'armpit') else None, 'triangles': int(sum(counts.values()))}
         with open(out + '.json', 'w') as f:
             json.dump(info, f, ensure_ascii=False, indent=1)

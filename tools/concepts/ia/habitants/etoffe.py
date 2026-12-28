@@ -13,6 +13,8 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils.bvhtree import BVHTree
+from scipy import sparse
+from scipy.sparse import linalg as splinalg
 from scipy.spatial import cKDTree
 
 import forme
@@ -289,69 +291,116 @@ class Etoffe:
         """(S, V) de points proches de l'étoffe."""
         Q = np.asarray(Q, np.float64).reshape(-1, 3)
         i, w = self._near(Q, 4)
-        n, m = self.P.shape[:2]
-        row, col = i // m, i % m
-        dS = np.gradient(self.S, axis=0).reshape(-1)[i]
-        step_v = (self.wide / m) if self.closed else np.gradient(self.V)[col]
         d = Q[:, None] - self.P.reshape(-1, 3)[i]
         Tu, Tv = self.Tu.reshape(-1, 3)[i], self.Tv.reshape(-1, 3)[i]
         a, b, c = (Tu * Tu).sum(2) + 1e-12, (Tu * Tv).sum(2), (Tv * Tv).sum(2) + 1e-12
         x, y = (d * Tu).sum(2), (d * Tv).sum(2)
         det = a * c - b * b + 1e-14
-        u, v = (x * c - y * b) / det, (y * a - x * b) / det
-        s = self.S.reshape(-1)[i] + np.clip(u, -1, 1) * dS
-        t = self.V[col] + np.clip(v, -1, 1) * step_v
+        u, v = np.clip((x * c - y * b) / det, -1, 1), np.clip((y * a - x * b) / det, -1, 1)
+        out = []
+        for grid, turn in ((self.S, None), (self.weave_v(), self.wide if self.closed else None)):
+            q = grid.reshape(-1)[i]
+            if turn is not None:
+                q = q[:, :1] + (q - q[:, :1] + turn / 2) % turn - turn / 2
+            du, dv = self._slopes(grid, turn)
+            out.append(((q + u * du.reshape(-1)[i] + v * dv.reshape(-1)[i]) * w).sum(1))
+        return tuple(out)
+
+    dV = None                                                  # ce qu'even_flanks ajoute à V, sommet par sommet
+
+    def weave_v(self):
+        """V de chaque sommet (n, m)."""
+        return np.broadcast_to(self.V, self.S.shape) if self.dV is None else self.V[None] + self.dV
+
+    def _slopes(self, grid, turn=None):
+        """De combien une valeur change d'un rang, et d'une colonne, au suivant (turn : elle reprend à
+        zéro après un tour)."""
+        fold = (lambda q: q) if turn is None else lambda q: (q + turn / 2) % turn - turn / 2
         if self.closed:
-            t = t[:, :1] + (t - t[:, :1] + self.wide / 2) % self.wide - self.wide / 2
-        s, t = (s * w).sum(1), (t * w).sum(1)
-        return s, self._flank(Q, t) if self.flanks else t
+            across = fold(np.roll(grid, -1, 1) - np.roll(grid, 1, 1)) / 2
+        else:
+            across = np.gradient(grid, axis=1)
+        return np.gradient(grid, axis=0), across
 
-    flanks = False                                             # vrai : un vêtement de buste cousu à ses manches
-
-    def even_rows(self, y0=1.15, excess=0.040, top=(1.41, 1.36)):
-        """Refait S sur les flancs d'un vêtement de buste. Les colonnes qui y descendent viennent du dessus
-        de l'épaule, un chemin plus long que devant (de plus de excess, à la hauteur y0) : un motif en
-        rangs y plongerait d'un coup. S y va, à la même hauteur, de sa valeur sur la dernière colonne de
-        devant à sa valeur sur la première de derrière, jusque sous l'aisselle (top)."""
-        P, S = self.P, np.array(self.S, float)
+    def even_flanks(self, hole, low=1.22, high=1.47, collar=0.055, excess=0.040, center=0.30):
+        """Redresse le tissage sous les bras d'un vêtement de buste, avant d'y tracer un motif. Les colonnes
+        qui y descendent viennent du dessus de l'épaule, un chemin plus long que devant (de plus de
+        excess), et s'y serrent : un motif y plongerait en rayures. Sous low, S suit donc la hauteur, de sa
+        valeur sur la dernière colonne de devant à celle de la première de derrière, et V l'angle autour du
+        corps. Au-dessus de high, près du col et au milieu du devant et du dos (à moins de center, en
+        angle), rien ne change ; entre les deux, le tissage est remis droit (_rigid) jusqu'à l'emmanchure
+        (hole)."""
+        P, S, V = self.P.astype(float), np.array(self.S, float), np.asarray(self.V, float)
         n, m = S.shape
-        y0 = max(y0, float(P[-1, :, 1].mean()) + 0.10)
-        row = np.argmin(np.abs(P[..., 1] - y0) + (np.arange(n)[:, None] < n // 6), 0)
-        a = np.arctan2(P[row, np.arange(m), 0], -P[row, np.arange(m), 2])
-        far = S[row, np.arange(m)] + P[row, np.arange(m), 1] - y0
-        front = np.abs(np.abs(a) - 0.6) < 0.3
-        if not front.any():
+        y, a = P[..., 1], np.arctan2(P[..., 0], -P[..., 2])
+        y0 = max(1.15, float(y[-1].mean()) + 0.10)
+        row = np.argmin(np.abs(y - y0) + (np.arange(n)[:, None] < n // 6), 0)
+        at, all_ = a[row, np.arange(m)], np.arange(m)
+        far = S[row, all_] + y[row, all_] - y0
+        front = np.abs(np.abs(at) - 0.6) < 0.3
+        if not self.closed or not front.any():
             return
-        usual = float(np.median(far[front | (np.abs(np.abs(a) - 2.55) < 0.3)]))
+        usual = float(np.median(far[front | (np.abs(np.abs(at) - 2.55) < 0.3)]))
+        dS = np.zeros((n, m))
         for s in (1, -1):
-            k = np.nonzero((a * s > 0.75) & (a * s < 2.45) & (far > usual + excess))[0]
+            k = np.nonzero((at * s > 0.75) & (at * s < 2.45) & (far > usual + excess))[0]
             if not len(k):
                 continue
             c0, c1 = max(int(k.min()) - 2, 0), min(int(k.max()) + 2, m - 1)
             ends = []
             for c in (c0, c1):                                               # S d'après la hauteur, prolongé tout droit sous l'ourlet
-                o = np.argsort(P[:, c, 1])
-                yy, ss = P[o, c, 1], S[o, c]
-                ends.append(lambda y, yy=yy, ss=ss: np.interp(y, yy, ss) + np.maximum(yy[0] - y, 0))
-            for c in range(c0 + 1, c1):
-                y, t = P[:, c, 1], (c - c0) / (c1 - c0)
-                aim = ends[0](y) * (1 - t) + ends[1](y) * t
-                S[:, c] += L.step(*top, y) * (aim - S[:, c])
-        self.S = S.astype(np.asarray(self.S).dtype)
+                o = np.argsort(y[:, c])
+                ends.append(lambda q, yy=y[o, c], ss=S[o, c]: np.interp(q, yy, ss) + np.maximum(yy[0] - q, 0))
+            t = ((np.arange(c0 + 1, c1) - c0) / (c1 - c0))[None]
+            q = y[:, c0 + 1:c1]
+            dS[:, c0 + 1:c1] = ends[0](q) * (1 - t) + ends[1](q) * t - S[:, c0 + 1:c1]
+        ring = int(np.argmin(np.abs(y.mean(1) - 1.20)))
+        zero = float(V[int(np.argmin(np.abs(a[ring])))])
+        way = np.sign((V[int(np.argmin(np.abs(a[ring] - 0.6)))] - zero + self.wide / 2) % self.wide - self.wide / 2)
+        side = L.step(0.75, 1.20, np.abs(a)) * L.step(math.pi - 0.45, math.pi - 0.90, np.abs(a)) * L.step(0.96, 1.08, y)
+        dV = side * ((zero + a * way * self.wide / math.tau - V[None] + self.wide / 2) % self.wide - self.wide / 2)
+        fade = L.step(high, low, y)
+        fixed = (y < low) | (y > high) | (S < collar) | (np.abs(a) < center) | (np.abs(a) > math.pi - center)
+        U = np.stack([S + dS * fade, V[None] + dV * fade], -1).reshape(-1, 2)
+        self._rigid(U, fixed.ravel(), hole.kept(P.reshape(-1, 3)) < -0.004)
+        self.S = U[:, 0].reshape(n, m).astype(np.asarray(self.S).dtype)
+        self.dV = (U[:, 1].reshape(n, m) - V[None]).astype(F)
 
-    def _flank(self, Q, v):
-        """V sous les bras : là l'étoffe est pincée, ses colonnes se serrent et un motif y ferait des
-        rayures. Sur les flancs, V suit donc l'angle autour du corps."""
-        if not hasattr(self, '_front'):
-            ring = self.P[int(np.argmin(np.abs(self.P[:, :, 1].mean(1) - 1.20)))]
-            a = np.arctan2(ring[:, 0], -ring[:, 2])
-            self._front = float(self.V[int(np.argmin(np.abs(a)))])
-            self._way = np.sign((self.V[int(np.argmin(np.abs(a - 0.6)))] - self._front + self.wide / 2) % self.wide - self.wide / 2)
-        a = np.arctan2(Q[:, 0], -Q[:, 2])
-        side = L.step(0.75, 1.20, np.abs(a)) * L.step(math.pi - 0.45, math.pi - 0.90, np.abs(a))
-        w = side * L.step(1.41, 1.34, Q[:, 1]) * L.step(0.96, 1.08, Q[:, 1])
-        off = self._front + a * self._way * self.wide / math.tau - v
-        return v + w * ((off + self.wide / 2) % self.wide - self.wide / 2)
+    def _rigid(self, U, fixed, gone, times=16):
+        """Étale le tissage U (S et V de chaque point) sans l'étirer, entre les points fixed qui ne
+        bougent pas. À chaque tour, chaque triangle dit comment il voudrait être tissé (à sa taille,
+        simplement tourné), puis on cherche le tissage qui les contente tous au mieux. Ce qui est coupé
+        (gone) ne compte pas."""
+        n, m = self.P.shape[:2]
+        quads = grid_faces(n, m, self.closed)
+        tri = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]])
+        P = self.P.reshape(-1, 3).astype(float)[tri]
+        e, f = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]
+        a = np.linalg.norm(e, axis=1) + 1e-9
+        b = (f * e).sum(1) / a
+        c = np.linalg.norm(f - (b / a)[:, None] * e, axis=1) + 1e-9
+        grad = np.zeros((len(tri), 2, 3))                                    # pente d'une valeur posée sur les trois coins, à plat
+        grad[:, 0, 0], grad[:, 0, 1] = -1 / a, 1 / a
+        grad[:, 1, 0], grad[:, 1, 1], grad[:, 1, 2] = (b / a - 1) / c, -b / (a * c), 1 / c
+        turn = np.zeros((len(tri), 3, 2))                                    # la couture de l'étoffe : V y repart d'un tour
+        turn[:, :, 1] = -np.round((U[tri, 1] - U[tri[:, :1], 1]) / self.wide) * self.wide
+        weight = np.maximum(a * c / 2 * np.where(gone[tri].all(1), 1e-5, 1.0), 1e-12)
+        k = np.einsum('t,tki,tkj->tij', weight, grad, grad).ravel()
+        size = n * m
+        lap = sparse.coo_matrix((k, (np.repeat(tri, 3, 1).ravel(), np.tile(tri, (1, 3)).ravel())), (size, size)).tocsr()
+        free, held = np.nonzero(~fixed)[0], np.nonzero(fixed)[0]
+        if not len(free):
+            return
+        solve, known = splinalg.factorized(lap[free][:, free].tocsc()), lap[free][:, held]
+        wrap = np.einsum('tki,tij->tkj', grad, turn)
+        goal = np.zeros_like(wrap)                                           # d'abord la nappe la plus lisse, puis chaque triangle à sa taille
+        for _ in range(times + 1):
+            right = np.zeros((size, 2))
+            np.add.at(right, tri, np.einsum('t,tki,tkj->tij', weight, grad, goal - wrap))
+            right = right[free] - known @ U[held]
+            U[free] = np.stack([solve(right[:, 0]), solve(right[:, 1])], 1)
+            A, _s, B = np.linalg.svd(np.einsum('tki,tij->tkj', grad, U[tri]) + wrap)
+            goal = A @ B
 
     def spot(self, y, angle=0.0, center=(0.0, 0.0)):
         """(S, V) du point de l'étoffe à la hauteur y, vu sous cet angle (0 : devant, + : côté +x)."""
@@ -360,8 +409,7 @@ class Etoffe:
         d = np.abs((a - angle + math.pi) % math.tau - math.pi) * 0.15 + np.abs(P[:, 1] - y)
         i = int(np.argmin(d))
         m = self.P.shape[1]
-        v = np.array([self.V[i % m]])
-        return float(self.S.reshape(-1)[i]), float((self._flank(P[i:i + 1], v) if self.flanks else v)[0])
+        return float(self.S.reshape(-1)[i]), float(self.V[i % m]) + (0.0 if self.dV is None else float(self.dV.reshape(-1)[i]))
 
     def hem_at(self, t, up=0.0, row=-1):
         """S du bord (l'ourlet, ou une autre rangée) en face de chaque point peint, remonté de up :
@@ -387,28 +435,7 @@ class Etoffe:
                 P[:, k, c] = np.interp(new, t[::-1], self.P[::-1, k, c])
             S[:, k] = np.interp(new, t[::-1], self.S[::-1, k])
         out.__init__(P, S, self.V, self.wide, self.closed, self.flip)
-        for name in ('ys', 'row', 'axis', 'angles', 'seam'):
-            if hasattr(self, name):
-                setattr(out, name, getattr(self, name))
-        return out
-
-    def tapered(self, part, reach=0.055, low=-0.085):
-        """Le même tube, dont le haut se resserre (part : ce qui reste au premier rang) sur reach
-        mètres : une tête de manche qui s'enfonce dans l'épaule sans montrer son bord. Au-dessus de
-        low, vue de côté, elle est ronde : ses coins descendent."""
-        c = self.P.mean(1, keepdims=True)
-        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c[:, 0], axis=0), axis=1))])
-        k = 1 - (1 - part) * (1 - L.step(0.0, reach, s))
-        P = c + (self.P - c) * k[:, None, None]
-        y, z = P[..., 1], P[..., 2]
-        head = y > low
-        if head.any():
-            z0 = (z[head].max() + z[head].min()) / 2
-            half = (z[head].max() - z[head].min()) / 2 * 1.01
-            dome = low + (y.max() - low) * np.sqrt(np.clip(1 - ((z - z0) / half) ** 2, 0, 1))
-            P[..., 1] = np.where(head, np.minimum(y, dome), y)
-        out = Etoffe(P, self.S, self.V, self.wide, self.closed, self.flip)
-        for name in ('ys', 'row', 'axis', 'angles', 'seam'):
+        for name in ('ys', 'row', 'axis', 'angles', 'seam', 'hole'):
             if hasattr(self, name):
                 setattr(out, name, getattr(self, name))
         return out
@@ -421,34 +448,27 @@ class Etoffe:
         c0, c1 = (0, m - 1) if cols is None else cols
         return r0, r1, c0, c1, self.closed and cols is None
 
-    def object(self, name, mat, tris, rows=None, cols=None, top=None, bottom=None, back=0.0, lining=None, weight=None, edge=0.12, under=0.035):
+    def object(self, name, mat, tris, rows=None, cols=None, bottom=None, back=0.0, lining=None, weight=None, edge=0.12):
         """Maille allégée d'une partie de l'étoffe. rows, cols : tranches (début, fin compris) ;
-        top, bottom : (centre, part[, axe[, bombé]]) d'une calotte qui referme le tube vers une articulation ;
-        under : de combien la moitié du bas passe sous l'autre à l'articulation ;
+        bottom : (centre, part, bombé) d'une calotte qui referme le bas du tube vers une articulation ;
         back : épaisseur d'une nappe vue des deux côtés, dont l'envers prend la matière lining ;
         edge : finesse gardée aux bords (petit = plus fin). Rend une liste d'objets."""
         r0, r1, c0, c1, closed = self._part(rows, cols)
         P = self.P[r0:r1 + 1, c0:c1 + 1].copy()
         S = self.S[r0:r1 + 1, c0:c1 + 1]
-        if closed:                                # près d'une articulation, les plis se calment : les deux moitiés se croisent sans éclats
-            for spec, last in ((top, False), (bottom, True)):
-                if spec is not None and spec[0] is not None:
-                    _calm_joint(P, last, spec[0], under=under)
-        add_top, add_low = [], []
-        for spec, ring, sr, out, sign in ((top, P[0], S[0], add_top, -1), (bottom, P[-1], S[-1], add_low, 1)):
-            if spec is None:
-                continue
-            c, part = ring.mean(0) if spec[0] is None else np.asarray(spec[0], float), spec[1]
-            axis = L.unit(P[0].mean(0) - P[-1].mean(0)) * -sign if len(spec) < 3 or spec[2] is None else L.unit(np.asarray(spec[2], float))
-            high = spec[3] if len(spec) > 3 else 1.0
-            rad = ring - c
+        cap = []
+        if bottom is not None:
+            c, part, high = np.asarray(bottom[0], float), bottom[1], bottom[2]
+            _calm_joint(P, c)                     # près de l'articulation, les plis se calment
+            axis = L.unit(P[-1].mean(0) - P[0].mean(0))
+            rad = P[-1] - c
             along = (rad @ axis)[:, None] * axis
             flat = rad - along
             size = np.linalg.norm(flat, axis=1, keepdims=True)
             for t in np.linspace(0, part * math.pi / 2, 7)[1:]:
-                out.append((c + along * math.cos(t) + flat * math.cos(t) + axis * size * high * math.sin(t), sr + sign * size[:, 0] * t))
-        G = np.array([q for q, _ in add_top[::-1]] + list(P) + [q for q, _ in add_low])
-        SS = np.array([q for _, q in add_top[::-1]] + list(S) + [q for _, q in add_low])
+                cap.append((c + along * math.cos(t) + flat * math.cos(t) + axis * size * high * math.sin(t), S[-1] + size[:, 0] * t))
+        G = np.array(list(P) + [q for q, _ in cap])
+        SS = np.array(list(S) + [q for _, q in cap])
         rows_, cols_ = G.shape[:2]
         faces = grid_faces(rows_, cols_, closed)
         if self.flip:
@@ -463,8 +483,8 @@ class Etoffe:
             mod = ob.modifiers.new('m', 'DECIMATE')
             mod.ratio = ratio
             w = np.ones((rows_, cols_)) if weight is None else np.clip(weight(me_v), 0.02, 1.0).reshape(rows_, cols_)
-            w[len(add_top)] = np.minimum(w[len(add_top)], edge)
-            w[rows_ - 1 - len(add_low)] = np.minimum(w[rows_ - 1 - len(add_low)], edge)
+            for r in (0, rows_ - 1 - len(cap)):
+                w[r] = np.minimum(w[r], edge)
             if not closed:
                 w[:, 0], w[:, -1] = np.minimum(w[:, 0], edge), np.minimum(w[:, -1], edge)
             w = np.round(w.ravel(), 2)
@@ -475,7 +495,8 @@ class Etoffe:
             bpy.ops.object.modifier_apply(modifier='m')
             ob.vertex_groups.clear()
         V = np.append(self.V, self.wide)[c0:c1 + 1] if not closed else self.V
-        _param(ob, G, SS, V, self.wide if closed else None, ref_tree)
+        dV = np.zeros_like(P[..., 0]) if self.dV is None else self.dV[r0:r1 + 1, c0:c1 + 1]
+        _param(ob, G, SS, V + np.concatenate([dV, *[dV[-1:]] * len(cap)]), self.wide if closed else None, ref_tree)
         L.own_normals(ob, _Grid(G, self.flip, closed))
         L.FIELDS[ob.name] = self
         out = [ob]
@@ -579,15 +600,13 @@ class _Grid:
         return L.unit(np.einsum('nk,nkd->nd', w, self.N[i])).astype(F)
 
 
-def _calm_joint(P, last, pivot, reach=0.036, most=0.88, under=0.045):
-    """Arrondit les derniers rangs d'un tube et les centre sur l'articulation. La moitié du bas (dont le
-    joint est au début) passe juste sous celle du haut : le pli du coude reste une ligne nette."""
-    n = len(P)
+def _calm_joint(P, pivot, reach=0.036, most=0.88):
+    """Arrondit les derniers rangs d'un tube et les centre sur l'articulation."""
     axis = L.unit(P[0].mean(0) - P[-1].mean(0))
-    end = P[-1 if last else 0].mean(0)
-    off = np.asarray(pivot, float) - end
+    end = P[-1].mean(0)
+    off = pivot - end
     off = off - (off @ axis) * axis
-    for i in (range(n - 1, -1, -1) if last else range(n)):
+    for i in range(len(P) - 1, -1, -1):
         c = P[i].mean(0)
         d = abs(float((c - end) @ axis))
         if d > reach:
@@ -597,20 +616,35 @@ def _calm_joint(P, last, pivot, reach=0.036, most=0.88, under=0.045):
         al = q @ axis
         fl = q - al[:, None] * axis
         r = np.linalg.norm(fl, axis=1)
-        to = r.mean() * (1.0 if last else 1 - under)
-        P[i] = c + off * w + fl * (1 + most * w * (to / np.maximum(r, 1e-6) - 1))[:, None] + (al * (1 - most * w))[:, None] * axis
+        P[i] = c + off * w + fl * (1 + most * w * (r.mean() / np.maximum(r, 1e-6) - 1))[:, None] + (al * (1 - most * w))[:, None] * axis
 
 
 def _param(ob, G, SS, V, wide, tree):
-    """Range S et V de chaque coin dans le dépliage « param » (couture du tube refermée)."""
+    """Range S et V de chaque coin dans le dépliage « param » (couture du tube refermée). V : une valeur
+    par colonne, ou par sommet de G."""
     v = L.points(ob).astype(float)
     n, m = G.shape[:2]
-    d, i = tree.query(v, k=4)
+    # dans un pli, deux couches se touchent : on ne lit que celle qui regarde du même côté
+    du, dv = np.gradient(G, axis=0), (np.roll(G, -1, 1) - np.roll(G, 1, 1)) if wide is not None else np.gradient(G, axis=1)
+    up = L.unit(np.cross(dv, du)).reshape(-1, 3)
+    way = np.empty(len(v) * 3, F)
+    ob.data.vertex_normals.foreach_get('vector', way)
+    way = way.reshape(-1, 3)
+    way = np.stack([way[:, 0], way[:, 2], -way[:, 1]], 1)
+    d, i = tree.query(v, k=12)
+    same = (up[i] * way[:, None]).sum(2)
+    if np.median(same[:, 0]) < 0:
+        same = -same
+    d = np.where(same > 0.15, d, d + 1.0)
+    order = np.argsort(d, 1)
+    d, i = np.take_along_axis(d, order, 1), np.take_along_axis(i, order, 1)
     row, col = i // m, i % m
-    w = 1 / (d ** 2 + 1e-9)
+    far = np.maximum(np.abs(row - row[:, :1]), np.abs((col - col[:, :1] + m // 2) % m - m // 2) if wide is not None else np.abs(col - col[:, :1]))
+    w = np.where(far <= 2, 1 / (np.minimum(d, d % 1.0) ** 2 + 1e-9), 0.0)
+    w[:, 4:] = 0
     w /= w.sum(1, keepdims=True)
     s = (SS.reshape(-1)[i] * w).sum(1)
-    t = V[col]
+    t = np.broadcast_to(V, (n, m)).reshape(-1)[i]
     if wide is not None:
         t = t[:, :1] + (t - t[:, :1] + wide / 2) % wide - wide / 2
     t = (t * w).sum(1)
@@ -792,33 +826,6 @@ def around_limb(points, radii, m=56, step=STEP, ease=0.12, stretch=1.10):
     return _tube(C, T, N, r, stretch, ease, m)
 
 
-def around_arm(radii, to=-0.462, m=56, step=STEP, ease=0.14, stretch=1.14, armpit=(-0.112, -0.096), head=0.068, elbow=-0.265, lean=0.12):
-    """Manche montée : une tête de manche en éventail autour de l'aisselle (armpit, repère de
-    l'épaule), puis le bras. radii : du haut du bras à to. Rend (départ, coupe, axe)."""
-    A = np.array([armpit[0], armpit[1], 0.0])
-    end = math.pi / 2 - lean
-    turn = np.linspace(0.0, end, max(int(round(head * 2 * end / step * 0.8)), 6))
-    C = [A + head * np.array([math.sin(f), math.cos(f), 0]) for f in turn]
-    T = [np.array([math.cos(f), -math.sin(f), 0]) for f in turn]
-    low = L.spline([C[-1], C[-1] + T[-1] * 0.05, (-0.004, elbow, 0.004), (0, -0.36, -0.008), (0, -0.462, -0.023)], 90)
-    low = low[low[:, 1] >= to - 1e-6]
-    s = L.arc_length(low)
-    n = max(int(round(s[-1] / step)), 6)
-    q = np.linspace(0, s[-1], n + 1)[1:]
-    more = np.stack([np.interp(q, s, low[:, k]) for k in range(3)], 1)
-    C = np.concatenate([np.array(C), more])
-    T = L.unit(np.gradient(C, axis=0))
-    T[:len(turn)] = [np.array([math.cos(f), -math.sin(f), 0]) for f in turn]
-    N = np.tile(np.array([0.0, 0, -1.0]), (len(C), 1))
-    N = L.unit(N - (N * T).sum(1, keepdims=True) * T)
-    along = np.concatenate([np.zeros(len(turn)), q / q[-1]])
-    r = np.interp(along, np.linspace(0, 1, len(radii)), radii)
-    r[:len(turn)] = np.linspace(head * 0.98, r[len(turn)], len(turn))
-    k = np.concatenate([np.full(len(turn) - 1, 1.02), np.full(len(q), stretch)])
-    P, R = _tube(C, T, N, r, k, ease, m)
-    return P, R, C
-
-
 def _under_arms(table, ys, step):
     """Des rangs plus serrés sous les bras, où l'étoffe revient presque à plat du bras au corps."""
     tys, _, tab = table
@@ -865,12 +872,21 @@ def torso_garment(build_table, body, top, hem, belt=None, m=136, lift=0.008, eas
     return out
 
 
+def seam_on(side, P0, *grids):
+    """Fait commencer un tube d'étoffe (P0, sa forme de départ) à la colonne qui regarde side : là où elle
+    se referme, un motif ne raccorde pas ; comme sur un vrai vêtement, cette couture se cache en dedans."""
+    out = P0 - P0.mean(1, keepdims=True)
+    k = int(np.argmax((L.unit(out + 1e-12) @ np.asarray(side, float)).mean(0)))
+    return [np.roll(g, -k, 1) for g in grids]
+
+
 def _fallen(P0, R, body, hold, fabric, frames, slide, seed, extra, soften, axis, **more):
     W = np.zeros(P0.shape[:2])
     W[:hold[0]] = 1.0
     if hold[1]:
         W[-hold[1]:] = 1.0
     P = simulate(P0, R, W, None, [body, *extra], True, frames, fabric, gravity=slide, seed=seed, **more)
+    P, R = seam_on((-1, 0, 0), P0, P, R)
     S, V, wide = lengths(R)
     out = Etoffe(relax(P, soften) if soften else P, S, V, wide)
     out.axis = axis
@@ -882,9 +898,3 @@ def limb_garment(points, radii, body, m=56, ease=0.12, stretch=1.10, hold=(2, 2)
     """Jambe de pantalon, ou tout tube tenu en haut et en bas, le long d'un axe."""
     P0, R = around_limb(points, radii, m, ease=ease, stretch=stretch)
     return _fallen(P0, R, body, hold, fabric, frames, slide, seed, extra, soften, P0.mean(1), **more)
-
-
-def sleeve(radii, body, to=-0.462, m=56, ease=0.14, stretch=1.14, hold=(3, 2), fabric='laine', frames=45, seed=1, slide=0.5, extra=(), soften=1, armpit=(-0.112, -0.096), head=0.068, **more):
-    """Manche montée sur l'épaule, dans le repère de l'épaule."""
-    P0, R, axis = around_arm(radii, to, m, ease=ease, stretch=stretch, armpit=armpit, head=head)
-    return _fallen(P0, R, body, hold, fabric, frames, slide, seed, extra, soften, axis, **more)
