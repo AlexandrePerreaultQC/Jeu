@@ -180,6 +180,10 @@ static func _tool_mesh(tool_name: String) -> ArrayMesh:
 	return mb.mesh(LootView.material())
 
 
+func _facing() -> float:
+	return rotation.y + _turn
+
+
 func _turn_to_gaze(delta: float) -> void:
 	var want := 0.0
 	var head_want := 0.0
@@ -329,6 +333,11 @@ func _lie_down() -> void:
 
 func play_death() -> void:
 	super.play_death()
+	if _sleeping: # tué dans son sommeil, il y reste
+		_lie_down()
+		_dead_from = _rig.transform
+		_abed = true
+	_dead_high += _lift # sur une estrade, il y tombe
 	if _kept != null:
 		_kept.visible = false
 	if _winded != null:
