@@ -822,7 +822,8 @@ func _move_body(delta: float) -> void:
 	_last_heading = _model.rotation.y
 	motion.advance(delta, {"velocity": Vector3.ZERO if flying else Basis(Vector3.UP, -_model.rotation.y) * velocity,
 			"turn": turn, "crouched": crouching, "airborne": afoot and not is_on_floor(), "fall": -velocity.y,
-			"swimming": swimming, "mounted": not ride.is_empty(),
+			"swimming": swimming, "mounted": not ride.is_empty(), "leaping": leaping and not is_on_floor(),
+			"depth": data.water_depth(global_position) if data != null and afoot else 0.0,
 			"saddle_twist": wrapf(ride_heading - _model.rotation.y, -PI, PI)})
 	motion.fill(_pose)
 	_model.pose(_pose)

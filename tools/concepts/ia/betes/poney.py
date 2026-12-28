@@ -263,7 +263,7 @@ def capuche(b, hd, head, mat, recipe, front=.300, back=-.035, low=-.052, t=(.003
     """Coiffe qui épouse le crâne, trouée pour les yeux et les oreilles (cuir ou fer). Rend le volume
     et la distance à son bord."""
     box = hd.pts([(x, y, z) for x in (-.13, .13) for y in (low - .03, .16) for z in (back - .03, front + .05)])
-    eye, gaze = np.array(C.EYE, F), L.unit(np.array(C.GAZE, float)).astype(F)
+    eye, gaze = np.array(hd.oeil, F), L.unit(np.array(hd.regard, float)).astype(F)
     foot, P, _ = C.oreille(1, p)
 
     def oeil(A):                                                                                   # distance à l'axe du regard
@@ -274,7 +274,8 @@ def capuche(b, hd, head, mat, recipe, front=.300, back=-.035, low=-.052, t=(.003
     def inside(X, Y, Z):
         A = hd.inv(np.stack([X, Y, Z], -1).reshape(-1, 3).astype(F))
         ax, y, z = np.abs(A[:, 0]), A[:, 1], A[:, 2]
-        d = np.maximum(np.maximum(z - (front + .25 * np.maximum(y, 0) - .5 * ax), back - z), (low + .10 * np.maximum(z - .1, 0)) - y)
+        edge = np.interp(z, hd.oeil[2] + np.array([-.075, -.046, -.018]), [low, low + .008, hd.oeil[1] - .002]).astype(F)   # derrière l'œil, elle descend sur la joue ; devant, une visière
+        d = np.maximum(np.maximum(z - (front + .25 * np.maximum(y, 0) - .5 * ax), back - z), edge - y)
         d = np.maximum(d, holes - oeil(A))
         d2, _ = L.seg_dist(np.stack([ax, y, z], 1).astype(F), np.array([foot, P[1], P[3]]))
         return (np.maximum(d, ears - d2) * hd.s).reshape(np.shape(X)).astype(F)
@@ -685,8 +686,8 @@ def soie(ground, line, seed=2):
 
 
 MODELS = {
-    '35.1': dict(colors=ALEZAN, mane=LAVES, after=colporteur, bulk=1.08, neck=1.14, arch=1.10, leg=1.08, hoof=1.06, head=1.03, ear=.88, hair=1.6, fur=C.SHAGGY, puff=.05, muscle=1.05, double=1.4, eye=((86, 52, 28), (38, 22, 14)), tris=dict(corps=4600, tete=5600)),
-    '35.2': dict(colors=SUIE, mane=NOIRS, after=mine, bulk=1.10, neck=1.18, arch=1.14, leg=1.10, hoof=1.08, head=1.03, ear=.86, hair=1.4, fur=C.SHAGGY, puff=.05, muscle=1.08, marks=suie, tris=dict(corps=4400, tete=5400)),
+    '35.1': dict(visage='trait', colors=ALEZAN, mane=LAVES, after=colporteur, bulk=1.08, neck=1.14, arch=1.10, leg=1.08, hoof=1.06, head=1.03, ear=.88, hair=1.6, fur=C.SHAGGY, puff=.05, muscle=1.05, double=1.4, eye=((86, 52, 28), (38, 22, 14)), tris=dict(corps=4600, tete=5600)),
+    '35.2': dict(visage='trait', colors=SUIE, mane=NOIRS, after=mine, bulk=1.10, neck=1.18, arch=1.14, leg=1.10, hoof=1.08, head=1.03, ear=.86, hair=1.4, fur=C.SHAGGY, puff=.05, muscle=1.08, marks=suie, tris=dict(corps=4400, tete=5400)),
     '35.3': dict(colors=PIE, mane=BLANCS, after=saint_jean, bulk=1.06, neck=1.12, arch=1.14, leg=1.06, hoof=1.05, head=1.02, ear=.90, hair=1.3, fur=C.SHAGGY, puff=.04, eye=((92, 118, 140), (44, 60, 80)), nose_pink=(150, 108, 100), tris=dict(corps=4400, tete=5400), blue=True),
 }
 

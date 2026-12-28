@@ -569,6 +569,7 @@ def deux():
         return (0.0064 * os_ - 0.0022 * pit) * front(q)
     shell, jf, inside = R.plastron(gown, 0.0026, 0.004, 0.009, 0.962, 0.100, 0.110, 0.016, keel=0.0, rim=0.0, relief=ribs, name='cuirasse', mat='metal_cage', tris=3000, bombe=0.006)
     p.put('torse', shell)
+    p.cache('soutane_haut', lambda q: inside(q) > 0.018)      # sous l'acier, l'étoffe ne suit pas les bras
     top = H.union(gown, jf)
     bag, fine = L.Kitbag(), L.Kitbag()
     R.ourler(bag, 'metal_plomb', jf, inside, None, r=0.0058)
@@ -592,6 +593,8 @@ def deux():
     k = int(np.argmin(np.abs(np.arctan2(sash[0][:, 0], -sash[0][:, 2]) + 0.32)))
     K.ball(low, 'drap_rouge', sash[0][k] + sash[1][k] * 0.012, 0.030, rows=6, sides=10, squash=0.8)
     for a, sd in ((0.62, 1), (1.24, 2), (1.92, 3), (-1.02, 4), (-1.60, 5), (-2.22, 6)):   # dalles gravées d'une croix
+        if LEGER and sd in (3, 6):      # sous le suaire : elles ne se voient que lorsqu'un coin le perce
+            continue
         G, N = H.pan(low, 'metal_dalle', gown, a, 0.905, 0.640, 0.140, 0.016, 0.018, 7, 5, 0.0065, 0.0, 0.80, 0.0, sd, point=0.0)
         L.tube(low, 'metal_plomb', np.concatenate([G[:, 0], G[-1, 1:-1], G[::-1, -1]]) + 0.0, 0.0052, 5, n=20)
         for j in (1, 3):

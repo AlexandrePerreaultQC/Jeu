@@ -569,12 +569,13 @@ def deux():
     def lames_(q, n):   # la cuirasse : lames horizontales qui se recouvrent, comme une carapace
         y = q[:, 1] + 0.10 * np.abs(q[:, 0])
         u = ((y - 0.985) / 0.0560) % 1.0
-        h = 0.0105 * (1 - u) * L.step(0.985, 0.990, y) * L.step(1.372, 1.362, y)
+        h = 0.0105 * (1 - u) * L.step(0.985, 0.990, y) * L.step(1.372, 1.362, y) * L.step(0.985, 0.995, q[:, 1])      # rien ne dépasse sous l'ourlet de laiton
         around = np.hypot(q[:, 0], q[:, 1] - 1.168)
         keep = 1 - L.step(0.114, 0.106, around) * (q[:, 2] < 0)
         return h * keep
     shell, jf, inside = R.plastron(suit, 0.0028, 0.006, 0.009, 0.975, 0.122, 0.102, 0.0, keel=0.0, rim=0.0042, relief=lames_, name='cuirasse', mat='metal_carapace', tris=3000, bombe=0.030)
     p.put('torse', shell)
+    p.cache('combinaison_haut', lambda q: inside(q) > 0.018)      # sous l'acier, l'étoffe ne suit pas les bras
     top = H.union(suit, jf)
     bag, web = L.Kitbag(), L.Kitbag()
     # Collet, puis le hublot du ventre

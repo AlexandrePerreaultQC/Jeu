@@ -8,6 +8,8 @@ import math
 import bpy  # noqa: F401  (Blender d'abord : bmesh n'existe qu'après lui)
 import numpy as np
 from numba import njit, prange
+from scipy.ndimage import gaussian_filter
+from scipy.spatial import cKDTree
 
 import opus_lib as L
 import opus_peinture as T
@@ -277,6 +279,30 @@ class Volume(L.Field):
         s = self._span(P.min(0) - pad, P.max(0) + pad)
         if s:
             _loft(self.d, *self.ax, *s, *(np.ascontiguousarray(v) for v in (P, U, W, R)), max(k, 1e-5), OPS[op])
+
+    def coque(self, G, k=0.02, op='add'):
+        """Volume fermé donné par sa peau : G (sections, points, 3), sections fermées sur elles-mêmes,
+        resserrées aux deux bouts, points serrés (2 à 3 mm). Pour une forme qu'aucun boudin ne donne."""
+        G = np.asarray(G, float)
+        flat = G.reshape(-1, 3)
+        du = np.gradient(G, axis=0)
+        dv = np.roll(G, -1, 1) - np.roll(G, 1, 1)
+        nor = np.cross(du, dv).reshape(-1, 3)
+        ln = np.linalg.norm(nor, axis=1)
+        keep = ln > 1e-12
+        flat, nor = flat[keep], nor[keep] / ln[keep][:, None]
+        mid = G.mean(1).repeat(G.shape[1], 0)[keep]
+        if ((flat - mid) * nor).sum() < 0:
+            nor = -nor
+        pad = 0.05 + k * 1.2
+        w = self.window(flat.min(0) - pad, flat.max(0) + pad)
+        if w is None:
+            return
+        P = np.stack([v.ravel() for v in np.meshgrid(*(self.ax[i][s] for i, s in enumerate(w[0])), indexing='ij')], 1)
+        far, i = cKDTree(flat).query(P, workers=-1)
+        d = ((P - flat[i]) * nor[i]).sum(1)
+        d = np.where(far > 0.02, np.sign(d) * far, d)
+        self.blend(w[0], d.reshape([s.stop - s.start for s in w[0]]).astype(F), k, op)
 
     def value(self, p):
         p = np.ascontiguousarray(np.asarray(p, F).reshape(-1, 3))
@@ -671,9 +697,11 @@ def _shade(P, N, solid, lo, cell, dirs, reach):
         for k in range(m):
             e, f, g = dirs[k, 0] * cs - dirs[k, 1] * sn, dirs[k, 0] * sn + dirs[k, 1] * cs, dirs[k, 2]
             dx, dy, dz = ux * e + vx * f + a * g, uy * e + vy * f + b * g, uz * e + vz * f + c * g
+            j1, j2 = (k * 0.7548776662 + spin) % 1.0 - 0.5, (k * 0.5698402910 + spin * 3.7) % 1.0 - 0.5
+            sx, sy, sz = ox + (ux * j1 + vx * j2) * cell * 1.5, oy + (uy * j1 + vy * j2) * cell * 1.5, oz + (uz * j1 + vz * j2) * cell * 1.5   # départs éparpillés : sans eux, l'ombre dessine les cases
             t = 0.0
             while t < reach:
-                i, j, l = int((ox + dx * t - lo[0]) / cell), int((oy + dy * t - lo[1]) / cell), int((oz + dz * t - lo[2]) / cell)
+                i, j, l = int((sx + dx * t - lo[0]) / cell), int((sy + dy * t - lo[1]) / cell), int((sz + dz * t - lo[2]) / cell)
                 if i < 0 or j < 0 or l < 0 or i >= nx or j >= ny or l >= nz:
                     break
                 if solid[i, j, l]:
@@ -703,7 +731,7 @@ def bake_ao(groups, size, samples, distance):
     z = np.sqrt(z)                                        # réparties en cosinus
     a = np.arange(m) * 2.399963
     dirs = np.stack([np.sqrt(1 - z * z) * np.cos(a), np.sqrt(1 - z * z) * np.sin(a), z], 1)
-    cell = max(distance / 26, 0.0016)
+    cell = max(distance / 60, 0.0016)
     for g, obs in enumerate(groups):
         soup = []
         for ob in obs:
@@ -731,7 +759,9 @@ def bake_ao(groups, size, samples, distance):
                 continue
             P, N, _, _, _ = T._corner_data(ob, tl, tv, tri[s] - base, W[s])
             out[iy[s], ix[s]] = _shade(np.ascontiguousarray(P.astype(F)), np.ascontiguousarray(N.astype(F)), solid, lo, fine, dirs, distance)
-    return out
+    seen = (tid >= 0).astype(F)                           # le grain des rayons et les cases s'effacent
+    soft = gaussian_filter(out * seen, 1.6) / np.maximum(gaussian_filter(seen, 1.6), 1e-3)
+    return np.where(tid >= 0, soft, 1.0).astype(F)
 
 
 def install():

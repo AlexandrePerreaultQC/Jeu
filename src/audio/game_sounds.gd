@@ -69,7 +69,8 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	client.power_gained.connect(func(id: int, _key: String) -> void:
 		_emit(Catalog.EVENTS.power_gain, _source(id)))
 	client.power_used.connect(func(id: int, key: String) -> void:
-		_emit(Catalog.EVENTS[key], _source(id)))
+		if key != "leap" or id != client.my_id: # le mien s'entend dès mon geste
+			_emit(Catalog.EVENTS[key], _source(id)))
 	client.altar_woken.connect(func(id: int, altar: int) -> void:
 		if altar < altars.size():
 			_prayers[id] = {"altar": altar, "since": 0.0, "notes": 0})
@@ -503,9 +504,11 @@ func _on_rolled(id: int, _dir: Vector3) -> void:
 	_emit(Catalog.EVENTS.roll, source)
 
 
-## Ma roulade part sans attendre le serveur : son bruit aussi (comme match_view).
+## Ma roulade et mon saut partent sans attendre le serveur : leur bruit aussi (comme match_view).
 func _on_action(action: String, _value: int) -> void:
-	if action == "roll" and _client != null and _client.me.get("power", "") == "dash":
+	if action == "jump":
+		_sounds.play_own(Catalog.EVENTS.leap) # sauter relève : jamais étouffé
+	elif action == "roll" and _client != null and _client.me.get("power", "") == "dash":
 		if _client.me.get("stamina", 0.0) >= PowerRules.POWERS.dash.cost:
 			_sounds.play_own(Catalog.EVENTS.dash)
 	elif action == "roll" and _client != null and _client.me.get("stamina", 0.0) >= Rules.ROLL_COST:

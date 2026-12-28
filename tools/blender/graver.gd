@@ -230,6 +230,8 @@ func _dressed(name: String) -> void:
 			for k in mesh.get_surface_count():
 				var arrays := mesh.surface_get_arrays(k)
 				var zone := _zone(mesh.surface_get_material(k))
+				if FOLK.has(name):
+					arrays = SoftJoints.refined(arrays, piece.trim_prefix(name), mesh.surface_get_material(k).resource_name)
 				var color := Color(zone / 8.0, 1.0 if piece in PATTERNED else 0.0, 0.0)
 				if (file == "capuchon" and zone == HAIR_ZONE) or (file == "meches" and zone != HAIR_ZONE):
 					continue

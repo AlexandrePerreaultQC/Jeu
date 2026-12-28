@@ -47,7 +47,40 @@ const LEAN := {"push": 0.010, "push_max": 0.16, "turn": 0.030, "turn_max": 0.20,
 ## En l'air, puis réception (land_fall : vitesse de chute qui fait fléchir, m/s).
 const AIR := {"blend": 0.12, "feet": [Vector3(-0.13, 0.32, -0.22), Vector3(0.15, 0.16, 0.24)],
 		"toes": -0.55, "lean": -0.12, "hands": Vector3(0.52, 1.24, -0.12), "speed": 4.0}
-const LAND := {"seconds": 0.34, "fall": 4.5, "drop": 0.20, "lean": -0.24, "hands": Vector3(0.06, 0.05, -0.10)}
+## seconds, drop, lean : [petit saut, chute à « hard » m/s] ; give : au bout de cette part du
+## temps il est au plus bas ; hands : les bras retombent avec lui ; forget : ce que la mémoire de
+## la chute perd par seconde (m/s).
+const LAND := {"seconds": [0.34, 0.50], "fall": 4.5, "hard": 13.0, "drop": [0.20, 0.36], "lean": [-0.24, -0.46],
+		"give": 0.32, "hands": Vector3(0.06, -0.10, -0.12), "forget": 50.0}
+## Grand saut de tous (Rules.JUMP) : quatre moments, choisis par la vitesse verticale « at »
+## (m/s, > 0 en montant) : l'élan, la montée, le sommet, la chute. Une pose par moment ; feet,
+## toes et hands : [gauche, droite]. run : en courant (au moins « run_from » m/s), la jambe
+## droite pousse et le genou gauche monte, ou l'inverse selon le pied au sol ; still : sur place.
+const LEAP := {"at": [12.0, 5.0, -3.0, -11.0], "blend": 0.10, "smooth": 16.0, "run_from": 2.5,
+	"run": [
+		{"feet": [Vector3(-0.12, 0.52, -0.30), Vector3(0.12, 0.13, 0.42)], "toes": [-0.25, -1.0], "hips": Vector3(-0.10, 0.14, 0.0),
+			"chest": Vector3(-0.12, -0.24, 0.0), "head": Vector3(0.10, 0.0, 0.0), "hands": [Vector3(-0.44, 1.02, 0.24), Vector3(0.24, 1.46, -0.40)]},
+		{"feet": [Vector3(-0.13, 0.48, -0.36), Vector3(0.13, 0.26, 0.50)], "toes": [-0.35, -1.05], "hips": Vector3(-0.16, 0.08, 0.0),
+			"chest": Vector3(-0.22, -0.10, 0.0), "head": Vector3(0.12, 0.0, 0.0), "hands": [Vector3(-0.60, 1.36, 0.04), Vector3(0.50, 1.44, -0.24)]},
+		{"feet": [Vector3(-0.13, 0.40, -0.34), Vector3(0.14, 0.46, 0.14)], "toes": [-0.30, -0.70], "hips": Vector3(0.05, 0.0, 0.0),
+			"chest": Vector3(-0.32, 0.04, 0.0), "head": Vector3(0.02, 0.0, 0.0), "hands": [Vector3(-0.61, 1.30, -0.14), Vector3(0.57, 1.32, -0.16)]},
+		{"feet": [Vector3(-0.13, 0.05, -0.30), Vector3(0.15, 0.18, 0.04)], "toes": [0.12, -0.25], "hips": Vector3(0.04, 0.04, 0.0),
+			"chest": Vector3(-0.14, 0.06, 0.0), "head": Vector3(-0.16, 0.0, 0.0), "hands": [Vector3(-0.57, 1.56, -0.10), Vector3(0.55, 1.52, -0.14)]}],
+	"still": [
+		{"feet": [Vector3(-0.12, 0.05, 0.06), Vector3(0.12, 0.05, 0.06)], "toes": [-1.0, -1.0], "hips": Vector3(0.02, 0.0, 0.0),
+			"chest": Vector3(0.06, 0.0, 0.0), "head": Vector3(0.18, 0.0, 0.0), "hands": [Vector3(-0.36, 1.82, -0.20), Vector3(0.36, 1.82, -0.20)]},
+		{"feet": [Vector3(-0.12, 0.12, 0.16), Vector3(0.13, 0.16, 0.14)], "toes": [-1.0, -0.95], "hips": Vector3(-0.04, 0.0, 0.0),
+			"chest": Vector3(-0.04, 0.0, 0.0), "head": Vector3(0.12, 0.0, 0.0), "hands": [Vector3(-0.50, 1.64, -0.16), Vector3(0.50, 1.64, -0.16)]},
+		{"feet": [Vector3(-0.15, 0.40, -0.20), Vector3(0.15, 0.34, -0.06)], "toes": [-0.40, -0.50], "hips": Vector3(0.10, 0.0, 0.0),
+			"chest": Vector3(-0.26, 0.0, 0.0), "head": Vector3(-0.02, 0.0, 0.0), "hands": [Vector3(-0.58, 1.34, -0.20), Vector3(0.58, 1.34, -0.20)]},
+		{"feet": [Vector3(-0.16, 0.06, -0.12), Vector3(0.17, 0.10, 0.02)], "toes": [0.05, -0.10], "hips": Vector3(0.04, 0.0, 0.0),
+			"chest": Vector3(-0.12, 0.0, 0.0), "head": Vector3(-0.18, 0.0, 0.0), "hands": [Vector3(-0.58, 1.54, -0.10), Vector3(0.58, 1.54, -0.10)]}]}
+## Dans l'eau, de « from » à « deep » (m au-dessus des pieds) : les genoux montent pour sortir
+## les pieds (lift) tant qu'elle n'atteint pas « out », puis les jambes poussent ; le buste se
+## penche (lean), les épaules tirent (twist, roll), les mains restent au sec : bout avant et bout
+## arrière de leur balancement ; carry : l'arme tenue d'autant plus haut.
+const WADE := {"from": 0.12, "out": 0.55, "deep": 0.95, "lift": 0.26, "drag": 0.10, "lean": -0.16, "twist": 0.17, "roll": 0.05,
+		"hands": [Vector3(0.36, 1.38, -0.32), Vector3(0.52, 1.25, 0.06)], "carry": 0.20, "smooth": 4.0}
 ## Nage : corps couché vers l'avant, brasse.
 const SWIM := {"lean": -0.95, "pelvis": -0.75, "head": 0.30, "speed": 4.2, "kick": 0.20,
 		"near": Vector3(0.10, 1.30, -0.28), "far": Vector3(0.12, 1.62, -0.42), "wide": Vector3(0.50, 1.44, -0.05)}
@@ -81,6 +114,8 @@ var ready := 0.0            ## 0 détendu à 1 en garde (combat_anim.gd le deman
 var want_ready := false
 var air := 0.0
 var land_left := 0.0
+var leap := 0.0             ## 1 en plein grand saut
+var wade := 0.0             ## 0 au sec, 1 de l'eau jusqu'à la taille
 var swim := 0.0
 var mounted := false
 var saddle_twist := 0.0
@@ -99,6 +134,11 @@ var _velocity := Vector3.ZERO
 var _push := Vector3.ZERO
 var _bank := 0.0
 var _fall := 0.0
+var _impact := 0.0          ## violence de la dernière réception, 0 à 1
+var _rise := 0.0            ## vitesse verticale montrée (m/s)
+var _leap_keys: Array = LEAP.still
+var _mirrored := false      ## ce saut-là part de l'autre jambe
+var _depth := 0.0           ## eau au-dessus des pieds (m)
 var _mount_speed := 0.0
 var _ride_turns := 0.0      ## tours de pattes devinés, sans monture connue
 var _ride_now := {}         ## réglages de RIDE, fondus d'une allure à l'autre
@@ -111,7 +151,8 @@ func start(seed_value: float) -> void:
 
 
 ## now : { velocity (m/s, repère du modèle), turn (rad/s, + à gauche) } et, si besoin,
-## crouched, airborne, swimming, mounted (bool), saddle_twist (rad), fall (m/s vers le bas).
+## crouched, airborne, leaping, swimming, mounted (bool), saddle_twist (rad), fall (m/s vers le
+## bas), depth (m d'eau au-dessus des pieds).
 func advance(delta: float, now: Dictionary) -> void:
 	if delta <= 0.0:
 		return
@@ -148,13 +189,24 @@ func advance(delta: float, now: Dictionary) -> void:
 	crouch = 0.0 if mounted else move_toward(crouch, 1.0 if now.get("crouched", false) else 0.0, delta / CROUCH_BLEND)
 	ready = move_toward(ready, 1.0 if want_ready and not mounted else 0.0, delta / READY_BLEND)
 	swim = move_toward(swim, 1.0 if now.get("swimming", false) else 0.0, delta / 0.25)
-	var airborne: bool = now.get("airborne", false)
+	var leaping: bool = now.get("leaping", false) and not mounted
+	var airborne: bool = now.get("airborne", false) or leaping
 	var fall: float = now.get("fall", 0.0)
 	land_left = maxf(land_left - delta, 0.0)
 	if not airborne and _fall > float(LAND.fall) and not mounted:
-		land_left = LAND.seconds
-	_fall = fall if airborne else 0.0
+		_impact = clampf(inverse_lerp(float(LAND.fall), float(LAND.hard), _fall), 0.0, 1.0)
+		land_left = lerpf(LAND.seconds[0], LAND.seconds[1], _impact)
+	# Vu de loin, il touche un peu avant qu'on l'apprenne : sa chute reste un instant en mémoire.
+	_fall = maxf(fall, _fall - delta * float(LAND.forget)) if airborne else 0.0
 	air = move_toward(air, 1.0 if airborne and not mounted else 0.0, delta / float(AIR.blend))
+	if leaping and leap <= 0.0:
+		_leap_keys = LEAP.run if speed > float(LEAP.run_from) else LEAP.still
+		_mirrored = phase < 0.5 # le pied gauche est au sol : c'est lui qui pousse
+		_rise = -fall
+	_rise = lerpf(_rise, -fall, 1.0 - exp(-delta * float(LEAP.smooth)))
+	leap = move_toward(leap, 1.0 if leaping else 0.0, delta / float(LEAP.blend))
+	_depth = move_toward(_depth, 0.0 if mounted or airborne else float(now.get("depth", 0.0)), delta * float(WADE.smooth))
+	wade = smoothstep(float(WADE.from), float(WADE.deep), _depth) * (1.0 - swim)
 	swing = cos((phase - 0.02) * TAU) * minf(gait / 2.0, 1.0)
 
 
@@ -203,6 +255,8 @@ func fill(p: BodyPose) -> void:
 	p.chest = Vector3(-lean + breath * float(IDLE.breath_lean) * (1.0 - run),
 			_hip_turn * 0.25 + sided * _of(TRUNK.counter) * _back,
 			weight * _of(TRUNK.roll) * 0.6 - shift * float(IDLE.shift_roll) * 0.7 * still)
+	if wade > 0.0: # l'eau retient les jambes : le buste pousse, les épaules tirent
+		p.chest += Vector3(float(WADE.lean), sided * float(WADE.twist), weight * float(WADE.roll)) * wade * moving
 	# Élan au départ, freinage à l'arrêt, virages.
 	var push := (_push * float(LEAN.push)).limit_length(float(LEAN.push_max))
 	p.chest += Vector3(push.z, 0, -push.x + _bank)
@@ -226,11 +280,16 @@ func fill(p: BodyPose) -> void:
 		_crouch(p)
 	if air > 0.0:
 		_fly(p)
+	if leap > 0.0:
+		_leap(p)
 	if land_left > 0.0:
-		var k := land_left / float(LAND.seconds)
-		var bend := sin(PI * pow(1.0 - k, 0.6)) # fléchit vite, se relève doucement
-		p.hips_at.y -= float(LAND.drop) * bend
-		p.chest.x += float(LAND.lean) * bend
+		var t := 1.0 - land_left / lerpf(LAND.seconds[0], LAND.seconds[1], _impact)
+		# Fléchit vite, se relève doucement.
+		var bend := sin(t / float(LAND.give) * PI * 0.5) if t < float(LAND.give) \
+				else 0.5 + 0.5 * cos((t - float(LAND.give)) / (1.0 - float(LAND.give)) * PI)
+		p.hips_at.y -= lerpf(LAND.drop[0], LAND.drop[1], _impact) * bend
+		p.chest.x += lerpf(LAND.lean[0], LAND.lean[1], _impact) * bend
+		p.head.x += 0.5 * absf(lerpf(LAND.lean[0], LAND.lean[1], _impact)) * bend # le regard reste devant
 		for i in 2:
 			p.hands[i] += (LAND.hands as Vector3) * Vector3(-1 if i == 0 else 1, 1, 1) * bend
 	if swim > 0.0:
@@ -242,6 +301,9 @@ func fill(p: BodyPose) -> void:
 func _fill_feet(p: BodyPose, moving: float, shift: float) -> void:
 	var reach := lerpf(_of(STEP.reach), float(STEP.crouch_reach), crouch)
 	var lift := lerpf(_of(STEP.lift), float(STEP.crouch_lift), crouch)
+	if _depth > 0.0:
+		lift += float(WADE.lift) * smoothstep(float(WADE.from), float(WADE.out), _depth)
+		lift -= float(WADE.drag) * smoothstep(float(WADE.out), float(WADE.deep), _depth)
 	var go := Vector3(-sin(_way), 0, -cos(_way))
 	var aside := Basis(Vector3.UP, _hip_turn)
 	for i in 2:
@@ -281,6 +343,8 @@ func _fill_hands(p: BodyPose, moving: float, breath: float) -> void:
 		fast.y -= 0.05 * sin(PI * k) # la main passe en bas de l'arc
 		var at := (HAND.rest as Vector3) + Vector3(0.006, float(IDLE.breath_rise), 0) * breath
 		at = at.lerp(walk.lerp(fast, smoothstep(0.35, 0.9, run)), moving)
+		if wade > 0.0: # au-dessus de l'eau
+			at = at.lerp((WADE.hands[1] as Vector3).lerp(WADE.hands[0], lerpf(0.5, k, moving)), wade)
 		p.hands[i] = at * mirror
 		p.poles[i] = ELBOW_BACK * mirror
 
@@ -323,6 +387,35 @@ func _fly(p: BodyPose) -> void:
 		p.feet[i] = p.feet[i].lerp(AIR.feet[i], air)
 		p.foot_turn[i] = p.foot_turn[i].lerp(Vector3(AIR.toes, 0, 0), air)
 		p.hands[i] = p.hands[i].lerp((AIR.hands as Vector3) * mirror, air)
+
+
+## Le grand saut : la courbe passe par les quatre poses, sans s'arrêter à aucune.
+func _leap(p: BodyPose) -> void:
+	var at: Array = LEAP.at
+	var n := 0
+	while n < at.size() - 2 and _rise < float(at[n + 1]):
+		n += 1
+	var k := clampf(inverse_lerp(float(at[n]), float(at[n + 1]), _rise), 0.0, 1.0)
+	var mirror := Vector3(-1, 1, 1) if _mirrored else Vector3.ONE
+	var turned := Vector3(1, -1, -1) if _mirrored else Vector3.ONE
+	p.hips = p.hips.lerp(_through("hips", -1, n, k) * turned, leap)
+	p.chest = p.chest.lerp(_through("chest", -1, n, k) * turned, leap)
+	p.head = p.head.lerp(_through("head", -1, n, k), leap)
+	p.hips_at = p.hips_at.lerp(Vector3.ZERO, leap)
+	for i in 2:
+		var j := 1 - i if _mirrored else i
+		p.feet[i] = p.feet[i].lerp(_through("feet", j, n, k) * mirror, leap)
+		p.foot_turn[i] = p.foot_turn[i].lerp(Vector3(_through("toes", j, n, k).x, 0, 0), leap)
+		p.hands[i] = p.hands[i].lerp(_through("hands", j, n, k) * mirror, leap)
+
+
+## Une grandeur du grand saut entre les poses n et n + 1 ; side : gauche ou droite, -1 : le corps.
+func _through(name: String, side: int, n: int, k: float) -> Vector3:
+	var four: Array[Vector3] = []
+	for m in [maxi(n - 1, 0), n, n + 1, mini(n + 2, _leap_keys.size() - 1)]:
+		var value: Variant = _leap_keys[m][name] if side < 0 else _leap_keys[m][name][side]
+		four.append(value if value is Vector3 else Vector3(value, 0, 0))
+	return four[1].cubic_interpolate(four[2], four[0], four[3], k)
 
 
 func _swim(p: BodyPose) -> void:

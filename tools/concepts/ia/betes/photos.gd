@@ -5,6 +5,7 @@ extends SceneTree
 ##   --vues=face,tete,dos,cote,course,attaque,nuit   --lumieres=/chemin/lumieres.json
 ##   --tete=x,y,z,rayon : cadrage du gros plan (repère de la bête, devant = -z) ; sinon la boîte
 ##   de la tête. --taille=1.0 : images plus petites pour un essai. --film=dossier : images d'un clip.
+##   --phase=0.3 --speed=1.0 : moment de la foulée et allure des vues en mouvement.
 
 const SCRIPTS := {"animal": "res://src/view/animal_view.gd", "cave": "res://src/view/cave_beast_view.gd"}
 const FOV := 24.0
@@ -17,9 +18,12 @@ const GROUND := {"animal": [Color(0.21, 0.23, 0.16), Color(0.29, 0.31, 0.21), Co
 ## de la distance) ; speed : allure (racine de g x patte) ; look : la tête se tourne vers nous.
 const VIEWS := {
 	"face": {"yaw": -0.62, "high": 0.16, "size": Vector2i(1280, 960), "look": -0.22, "near": 1.0},
-	"tete": {"yaw": -0.62, "high": 0.10, "size": Vector2i(960, 960), "look": -0.12, "near": 1.0},
+	"tete": {"yaw": -0.62, "high": 0.10, "size": Vector2i(960, 960), "look": -0.12, "near": 1.0, "head": true},
 	"dos": {"yaw": 2.45, "high": 0.24, "size": Vector2i(960, 960), "look": 0.0, "near": 1.0},
 	"cote": {"yaw": -1.5708, "high": 0.08, "size": Vector2i(1280, 960), "look": 0.0, "near": 1.0},
+	"trot": {"yaw": 1.5708, "high": 0.08, "size": Vector2i(1280, 960), "look": 0.0, "near": 1.0, "speed": 0.9, "phase": 0.31},
+	"profil": {"yaw": 1.5708, "high": 0.04, "size": Vector2i(960, 960), "look": 0.0, "near": 1.0, "head": true},
+	"front": {"yaw": 0.0, "high": 0.04, "size": Vector2i(960, 960), "look": 0.0, "near": 1.0, "head": true},
 	"devant": {"yaw": 0.0, "high": 0.10, "size": Vector2i(960, 960), "look": 0.0, "near": 1.0},
 	"dessus": {"yaw": 2.0, "high": 1.0, "size": Vector2i(960, 960), "look": 0.0, "near": 1.0},
 	"course": {"yaw": -0.95, "high": 0.14, "size": Vector2i(1280, 960), "look": 0.0, "near": 1.0, "speed": 2.1, "phase": 0.30, "beat": 2.6},
@@ -254,6 +258,9 @@ func _pose(how: Dictionary) -> void:
 func _shoot(view: String, how: Dictionary, args: Dictionary) -> void:
 	if args.has("lacet"): # le gros plan tourné autrement (radians)
 		how = how.merged({"yaw": float(args.lacet)}, true)
+	for key in ["phase", "speed"]: # un autre moment de la foulée, une autre allure
+		if args.has(key) and how.has("speed"):
+			how[key] = float(args[key])
 	var size := Vector2i(Vector2(how.size) * float(args.taille))
 	_vp.size = size
 	_actor.rotation.y = how.yaw
@@ -267,7 +274,7 @@ func _shoot(view: String, how: Dictionary, args: Dictionary) -> void:
 	var ratio := float(size.x) / size.y
 	var target: Vector3
 	var dist: float
-	if view == "tete":
+	if how.has("head"):
 		var radius: float
 		if args.has("tete"):
 			var p: PackedStringArray = String(args.tete).split(",")
@@ -286,7 +293,7 @@ func _shoot(view: String, how: Dictionary, args: Dictionary) -> void:
 		dist = maxf(box.size.y / 2.0 / tan_v, wide / (tan_v * ratio)) * 1.10 + box.size.z * 0.42
 	var way := Vector3(0, float(how.high), -1.0).normalized()
 	_cam.look_at_from_position(target + way * dist, target)
-	if view != "tete":
+	if not how.has("head"):
 		for k in 3: # la bête au milieu de l'image, qu'elle remplit
 			var seen := _seen()
 			target += _cam.global_basis.x * seen.get_center().x * dist + _cam.global_basis.y * seen.get_center().y * dist

@@ -83,7 +83,7 @@ func _run() -> void:
 		_sheet("autels", 2)
 	if _wanted("priere"):
 		await _prayer()
-	for key: String in PowerRules.POWERS:
+	for key: String in PowerRules.POWERS.keys() + ["leap"]:
 		if _wanted(key):
 			await _power(key)
 	quit()
@@ -186,12 +186,15 @@ func _prayer() -> void:
 	_sheet("priere", 2)
 
 
+## Un pouvoir d'autel, ou « leap » : le grand saut de tous, depuis l'autel du Dash.
 func _power(key: String) -> void:
-	var at := _spot(key)
+	var held := PowerRules.POWERS.has(key)
+	var at := _spot(key if held else "dash")
 	var side := _open_side(at, 16.0)
 	# Dos à l'autel, vers l'espace libre ; la boule de feu vise le sol, un peu plus loin.
 	_put(at + side * 40.0, at + side * 9.0, -0.21 if key == "fire" else -0.14)
-	_sim.powers.grant(_sim, _me, key)
+	if held:
+		_sim.powers.grant(_sim, _me, key)
 	_me.stamina = 100.0
 	await _settle()
 	await _wait(1.2)
@@ -201,8 +204,10 @@ func _power(key: String) -> void:
 	await _wait(0.6)
 	if key == "dash":
 		player.request_roll()
-	else:
+	elif held:
 		player.request_power()
+	else:
+		player.wants_jump = true # un appui, un saut
 	await _pictures(TIMES[key])
 	player.set_intent(Vector3.ZERO, false, false)
 	player.local_control = true
