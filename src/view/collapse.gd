@@ -13,9 +13,9 @@ const SECONDS := 1.5 ## tout est au repos
 ## Une manière de tomber. Chaque grandeur a ses instants : [secondes, valeur] ou [secondes, valeur,
 ## HIT] quand elle touche le sol : elle y arrive en tombant et s'arrête net. waist : la taille dans le
 ## modèle (m) ; hips, chest, head : comme dans body_pose.gd ; hands : gauche, puis droite, vues du
-## buste ; feet : les semelles (« HERE » : là où le pied se trouve) ; toes : la pointe du pied tant
-## qu'il porte, puis, sans force, vue du tibia ; knees : vers où pointent les genoux une fois couché ;
-## limp : les jambes ne portent plus rien.
+## buste ; elbows : vers où pointent les coudes, couché ; feet : les semelles (« HERE » : là où le pied
+## se trouve, posé) ; knees : vers où pointent les genoux ; toes : la pointe du pied tant qu'il porte,
+## puis, sans force, vue du tibia ; limp : les jambes ne portent plus rien.
 const HIT := true
 const HERE := Vector3(INF, 0, 0)
 const LYING := PI * 0.5
@@ -36,7 +36,10 @@ const WAYS := {
 		"feet": [
 			[[0.30, HERE], [0.80, Vector3(-0.22, 0.0, -0.10)], [1.15, Vector3(-0.20, 0.0, -0.12)]],
 			[[0.36, HERE], [0.85, Vector3(0.20, 0.0, -0.34)], [1.10, Vector3(0.22, 0.0, -0.36)]]],
-		"toes": [[0.15, 0.30], [-0.55, -0.65]], "knees": [Vector3(-1.0, 0.55, 0), Vector3(0.45, 1.0, 0)], "limp": 0.55},
+		"elbows": [Vector3(-1.0, -0.35, 0.10), Vector3(1.0, -0.35, 0.10)],
+		"toes": [[0.15, 0.30], [-0.55, -0.65]], "limp": 0.55,
+		"knees": [[[0.28, Vector3(-0.25, 0.35, -1.0)], [0.60, Vector3(-1.0, 0.55, 0)]],
+			[[0.28, Vector3(0.15, 0.50, -1.0)], [0.60, Vector3(0.45, 1.0, 0)]]]},
 	# Sur le ventre : à genoux d'abord, puis il bascule en avant.
 	"front": {
 		"waist": [[0.18, Vector3(0.0, 0.74, -0.08)], [0.38, Vector3(0.0, 0.56, -0.26), HIT], [0.50, Vector3(0.0, 0.50, -0.34)],
@@ -52,26 +55,33 @@ const WAYS := {
 			[[0.22, Vector3(0.38, 0.90, -0.18)], [0.42, Vector3(0.37, 0.87, -0.10)], [0.64, Vector3(0.46, 0.96, -0.34)],
 				[0.86, Vector3(0.50, 0.92, -0.22), HIT], [1.10, Vector3(0.48, 0.88, -0.22)]]],
 		"feet": [
-			[[0.45, HERE], [0.85, Vector3(-0.17, 0.0, 0.24)], [1.10, Vector3(-0.18, 0.0, 0.25)]],
+			[[0.45, HERE], [0.85, Vector3(-0.17, 0.0, 0.33)], [1.10, Vector3(-0.18, 0.0, 0.34)]],
 			[[0.45, HERE], [0.90, Vector3(0.20, 0.0, 0.10)], [1.15, Vector3(0.24, 0.0, 0.08)]]],
-		"toes": [[-0.95, -1.10], [-1.25, -1.05]], "knees": [Vector3(-0.25, -1.0, 0), Vector3(1.0, -0.25, 0)], "limp": 0.60},
-	# Sur le côté droit (l'autre côté est en miroir) : une jambe cède, la hanche, l'épaule puis la tête touchent.
+		"elbows": [Vector3(-1.0, -0.35, 0.10), Vector3(1.0, -0.35, 0.10)],
+		"toes": [[-0.95, -1.10], [-1.25, -1.05]], "limp": 0.60,
+		"knees": [[[0.28, Vector3(-0.15, -0.7, -0.8)], [0.46, Vector3(-0.2, -1.0, -0.2)], [0.80, Vector3(-0.8, -0.6, 0)]],
+			[[0.28, Vector3(0.15, -0.7, -0.8)], [0.46, Vector3(0.3, -1.0, -0.2)], [0.85, Vector3(1.0, 0, 0)]]]},
+	# Sur le côté droit (l'autre côté est en miroir) : une jambe cède, il tend un bras vers le sol, la
+	# hanche touche, puis l'épaule et la tête ; le buste finit par rouler sur le dos, une main au ventre.
 	"side": {
-		"waist": [[0.20, Vector3(0.10, 0.74, 0.02)], [0.50, Vector3(0.40, 0.17, 0.05), HIT], [0.85, Vector3(0.43, 0.16, 0.05)]],
-		"hips": [[0.20, Vector3(0.05, -0.05, -0.10)], [0.50, Vector3(0.05, -0.12, -1.05)], [0.74, Vector3(0.0, -0.12, -LYING)]],
-		"chest": [[0.18, Vector3(-0.22, 0.05, 0.12)], [0.50, Vector3(-0.12, -0.10, -0.72)], [0.76, Vector3(0.10, -0.20, -LYING), HIT],
-			[0.88, Vector3(0.12, -0.20, -LYING + 0.06)], [1.0, Vector3(0.14, -0.20, -LYING)]],
-		"head": [[0.18, Vector3(-0.40, 0.05, 0.20)], [0.52, Vector3(-0.15, -0.05, -0.55)], [0.82, Vector3(0.0, -0.20, -LYING - 0.18), HIT],
-			[1.10, Vector3(0.10, -0.20, -LYING - 0.12)]],
+		"waist": [[0.20, Vector3(0.10, 0.74, 0.02)], [0.50, Vector3(0.38, 0.22, 0.04), HIT], [0.85, Vector3(0.42, 0.21, 0.04)]],
+		"hips": [[0.20, Vector3(0.05, -0.05, -0.10)], [0.50, Vector3(0.08, -0.12, -1.05)], [0.74, Vector3(0.15, -0.12, -LYING)],
+			[1.10, Vector3(0.28, -0.12, -LYING)]],
+		"chest": [[0.18, Vector3(-0.22, 0.05, 0.12)], [0.50, Vector3(0.05, -0.10, -0.72)], [0.76, Vector3(0.45, -0.15, -LYING + 0.16), HIT],
+			[0.88, Vector3(0.50, -0.15, -LYING + 0.22)], [1.20, Vector3(0.80, -0.12, -LYING + 0.12)]],
+		"head": [[0.18, Vector3(-0.40, 0.05, 0.20)], [0.52, Vector3(-0.10, -0.05, -0.55)], [0.82, Vector3(0.40, -0.15, -LYING - 0.42), HIT],
+			[0.94, Vector3(0.45, -0.15, -LYING - 0.30)], [1.30, Vector3(0.70, -0.10, -LYING - 0.40)]],
 		"hands": [
-			[[0.22, Vector3(-0.42, 0.98, -0.20)], [0.54, Vector3(-0.50, 1.20, -0.38)], [0.92, Vector3(0.10, 1.12, -0.44), HIT],
-				[1.15, Vector3(0.14, 1.08, -0.42)]],
-			[[0.22, Vector3(0.44, 0.96, -0.16)], [0.50, Vector3(0.52, 1.20, -0.30)], [0.78, Vector3(0.20, 1.55, -0.52), HIT],
-				[1.10, Vector3(0.20, 1.56, -0.52)]]],
+			[[0.22, Vector3(-0.42, 0.98, -0.20)], [0.54, Vector3(-0.48, 1.16, -0.36)], [0.95, Vector3(-0.06, 1.08, -0.30), HIT],
+				[1.15, Vector3(-0.04, 1.06, -0.28)]],
+			[[0.22, Vector3(0.44, 0.96, -0.16)], [0.50, Vector3(0.66, 1.42, -0.16)], [0.78, Vector3(0.50, 1.74, -0.22), HIT],
+				[1.10, Vector3(0.48, 1.74, -0.24)]]],
+		"elbows": [Vector3(-0.6, -0.6, 0.3), Vector3(0.4, -0.5, -0.4)],
 		"feet": [
 			[[0.32, HERE], [0.86, Vector3(-0.14, 0.02, -0.18)], [1.15, Vector3(-0.14, 0.0, -0.20)]],
 			[[0.36, HERE], [0.86, Vector3(-0.26, 0.0, 0.12)], [1.15, Vector3(-0.28, 0.0, 0.12)]]],
-		"toes": [[-0.10, -0.10], [-0.60, -0.70]], "knees": [Vector3(0.0, 0.25, -1.0), Vector3(0.0, 0.05, -1.0)], "limp": 0.55},
+		"toes": [[-0.10, -0.10], [-0.60, -0.70]], "limp": 0.55,
+		"knees": [[[0.55, Vector3(0.0, 0.25, -1.0)]], [[0.55, Vector3(0.0, 0.05, -1.0)]]]},
 }
 
 ## Couché, son corps a cette demi-épaisseur (m) aux hanches et au buste ; un sac au dos ou un plastron
@@ -162,13 +172,13 @@ func fill(p: BodyPose, t: float) -> void:
 		var k := i if _mirror > 0.0 else 1 - i
 		var hand := _mirrored(_spot(_way.hands[k], _mirrored(_from.hands[i]), t))
 		p.hands[i] = _above(trunk, hand)
-		p.poles[i] = p.poles[i].lerp(Vector3(-1.0 if i == 0 else 1.0, -0.35, 0.10), lying)
+		p.poles[i] = p.poles[i].lerp(_mirrored(_way.elbows[k]), lying)
 		var foot := _spot(_way.feet[k], _mirrored(_from.feet[i]), t)
 		p.feet[i] = _mirrored(foot)
 		p.feet[i].y = maxf(p.feet[i].y, BodyMotion.heel_rise(float(_way.toes[0][k])) * bent * (1.0 - limp))
 		p.foot_turn[i] = p.foot_turn[i].lerp(Vector3(_way.toes[0][k], p.foot_turn[i].y, 0), bent) \
 				.lerp(Vector3(_way.toes[1][k], 0, 0), limp)
-		p.knees[i] = _mirrored(_way.knees[k])
+		p.knees[i] = _mirrored(_spot(_way.knees[k], _mirrored(BodyRig.knee_ahead(-1.0 if i == 0 else 1.0, _from.foot_turn[i].y)), t))
 	p.limp = limp
 
 
@@ -216,4 +226,4 @@ static func _spot(keys: Array, first: Vector3, t: float) -> Vector3:
 
 
 static func _value(key: Array, first: Vector3) -> Vector3:
-	return first if (key[1] as Vector3).x == INF else key[1]
+	return Vector3(first.x, 0.0, first.z) if (key[1] as Vector3).x == INF else key[1]

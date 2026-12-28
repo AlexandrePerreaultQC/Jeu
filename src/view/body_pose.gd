@@ -17,8 +17,8 @@ var grip := 0.0                   ## où la main gauche tient l'arme, le long de
 var grip_k := 0.0                 ## 0 : main gauche libre, 1 : sur l'arme
 var feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## semelles, sous la cheville
 var foot_turn: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## x > 0 : pointe levée
-var knees: Array[Vector3] = [Vector3.FORWARD, Vector3.FORWARD] ## vers où pointent les genoux d'un corps sans force
-var limp := 0.0                   ## 1 : sans force, les pieds suivent la jambe (foot_turn, vu du tibia) au lieu du sol
+var knees: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## vers où pointent les genoux ; ZERO : du côté du pied
+var limp := 0.0                   ## 1 : sans force, le pied suit la jambe (foot_turn, vu du tibia) au lieu du sol
 var ride := false                 ## jambes en selle (riding.gd) au lieu des pieds au sol
 var ride_twist := 0.0
 

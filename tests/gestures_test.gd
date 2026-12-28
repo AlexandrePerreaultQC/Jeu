@@ -10,6 +10,7 @@ const Body := preload("res://src/view/body_parts.gd")
 const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
+const Collapse := preload("res://src/view/collapse.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Gestures := preload("res://src/view/gestures.gd")
@@ -71,6 +72,7 @@ func _run() -> void:
 	_roll()
 	_leaps()
 	_leaps_afar()
+	_collapses()
 	_killed_aloft()
 	_trails()
 	_swaps()
@@ -442,6 +444,45 @@ func _fighter(info: Dictionary) -> FighterView:
 	view.set_process(false)
 	view.setup(info)
 	return view
+
+
+## Mort : de quelque côté qu'il tombe, à l'arrêt ou en pleine course, rien ne passe sous le sol, aucun
+## membre ne saute d'un coup, et il finit couché, immobile.
+func _collapses() -> void:
+	for way: String in Collapse.WAYS:
+		for flip: bool in [false, true]:
+			for speed: float in [0.0, 6.0]:
+				var what := "mort « %s »%s à %.0f m/s" % [way, " en miroir" if flip else "", speed]
+				var motion := BodyMotion.new()
+				for frame in 40:
+					motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -speed)})
+				var pose := BodyPose.new()
+				motion.fill(pose)
+				_rig.pose(pose)
+				var fall := Collapse.new()
+				fall.start(way, pose, flip)
+				var last := _joints()
+				for frame in int(Collapse.SECONDS * 60.0) + 30:
+					fall.fill(pose, frame / 60.0)
+					_rig.pose(pose)
+					var now := _joints()
+					for i in now.size():
+						_check(now[i].y > -0.05, "%s, %.2f s : articulation %d à %.2f m sous le sol" % [what, frame / 60.0, i, -now[i].y])
+						var hop := now[i].distance_to(last[i])
+						_check(hop < 0.20, "%s, %.2f s : articulation %d saute de %.2f m" % [what, frame / 60.0, i, hop])
+						_check(frame < Collapse.SECONDS * 60.0 or hop < 0.0001, "%s : articulation %d bouge encore à la fin" % [what, i])
+					last = now
+				_check(_rig.chest.global_basis.y.y < 0.35, "%s : il ne finit pas couché" % what)
+				_check((_rig.head.global_transform * Vector3(0, 1.62, 0)).y < 0.3, "%s : sa tête ne repose pas" % what)
+
+
+## Où sont ses articulations : épaules, coudes, poignets, hanches, genoux, chevilles.
+func _joints() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for pair: Array[Node3D] in [_rig.arms, _rig.elbows, _rig.wrists, _rig.legs, _rig.knees, _rig.ankles]:
+		for node in pair:
+			out.append(node.global_position)
+	return out
 
 
 ## Tué en plein saut ou en selle, il tombe jusqu'au sol, sans y arriver d'un coup.

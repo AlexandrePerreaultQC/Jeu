@@ -291,6 +291,11 @@ static func _side(i: int) -> float:
 	return -1.0 if i == 0 else 1.0
 
 
+## Le genou va du côté où pointe le pied (yaw), un peu vers l'extérieur.
+static func knee_ahead(side: float, yaw: float) -> Vector3:
+	return Basis(Vector3.UP, yaw) * Vector3(side * 0.12, 0, -1)
+
+
 func _pose_leg(i: int, p: BodyPose) -> void:
 	if p.ride:
 		_pose_rider_leg(i, p)
@@ -300,10 +305,8 @@ func _pose_leg(i: int, p: BodyPose) -> void:
 	var ankle := into * (p.feet[i] + foot * Vector3(0, Body.ANKLE_HEIGHT, 0))
 	var side := -1.0 if i == 0 else 1.0
 	legs[i].position = Body.HIP * Vector3(side, 1, 1)
-	# Le genou va du côté où pointe le pied, un peu vers l'extérieur.
-	var fore := Basis(Vector3.UP, p.foot_turn[i].y) * Vector3(side * 0.12, 0, -1)
-	var pole := into.basis * fore.lerp(p.knees[i], p.limp)
-	var bend := Limbs.solve(legs[i].position, ankle, -Body.KNEE.y, -Body.ANKLE.y, pole, -1.0)
+	var pole := p.knees[i] if p.knees[i] != Vector3.ZERO else knee_ahead(side, p.foot_turn[i].y)
+	var bend := Limbs.solve(legs[i].position, ankle, -Body.KNEE.y, -Body.ANKLE.y, into.basis * pole, -1.0)
 	legs[i].basis = bend[0]
 	knees[i].rotation = Vector3(-float(bend[1]), 0, 0)
 	ankles[i].basis = (legs[i].basis * knees[i].basis).transposed() * into.basis * foot
