@@ -50,6 +50,7 @@ const STANCES := {
 	"accroupi, en garde": {"crouched": true, "ready": true}, "en parade": {"ready": true, "guard": true},
 }
 const IN_BODY := 0.12 ## longueur d'arme permise contre le ventre (m)
+const ONE_EDGED: Array[String] = ["cutlass", "leech_blade"] ## lames à un seul tranchant, vers +x dans leur maille
 const ELBOW_STEP := 0.26 ## chemin d'un coude en une image d'un coup à deux mains (m)
 const NECK := 0.13 ## au-dessus des épaules, un coude reste au moins à cette distance de l'axe du corps (m)
 const BEHIND := Vector2(0.3, 0.2) ## le haut d'un bras ne pointe pas plus haut (y) et plus en arrière (z) que cela
@@ -79,6 +80,7 @@ func _run() -> void:
 	_uphill_arms()
 	await _floors()
 	_held()
+	_edges()
 	_strikes()
 	_roll()
 	_leaps()
@@ -443,6 +445,18 @@ func _held() -> void:
 				_check(at.inside < IN_BODY, "%s %s : %.2f m dans le corps" % [weapon, name, at.inside])
 
 
+## Une lame à un seul tranchant se courbe vers lui : sa pointe est du côté +x, qui mène les coups.
+func _edges() -> void:
+	for weapon in ONE_EDGED:
+		var mesh := LootView.weapon_mesh(weapon)
+		var tip := mesh.get_aabb().position.z
+		var side := 0.0
+		for p: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if p.z < tip * 0.9:
+				side += p.x
+		_check(side > 0.0, "%s : la lame est montée à l'envers" % weapon)
+
+
 ## Chaque coup de chaque arme : la main droite suit le geste, la gauche reste sur le manche,
 ## l'arme ne traverse ni le corps ni le sol, et le tranchant va devant à l'impact. Aucun coude ne passe
 ## derrière la tête ni à travers le cou, et ceux d'une arme à deux mains ne sautent pas.
@@ -498,8 +512,8 @@ func _strikes() -> void:
 				if n == floori(windup * 60.0) - 1 and not move.get("flat", false):
 					var edge: Vector3 = held.get("edge", Vector3.RIGHT)
 					var ahead := (hold.basis * edge).normalized().dot((now - blade).normalized())
-					# Un fil selon X a deux tranchants ; les autres n'en ont qu'un.
-					ahead = absf(ahead) if edge == Vector3.RIGHT else ahead
+					# Un fil selon X a deux tranchants, sauf ONE_EDGED ; les autres n'en ont qu'un.
+					ahead = absf(ahead) if edge == Vector3.RIGHT and not weapon in ONE_EDGED else ahead
 					_check(ahead > 0.7, "%s : le tranchant n'est pas devant (%.2f)" % [what, ahead])
 				blade = now
 				if pose.grip_k < 0.999 or not (move.has("grip") and held.has("grip")):

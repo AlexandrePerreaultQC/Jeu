@@ -197,6 +197,7 @@ def chimney_stack(b, at, wide, high, rng, tint=None):
     for x in (-1, 1):
         block(b, 'roc', at + (x * wide * 0.32, high + 0.21, 0), (0.17, 0.24, wide * 0.8), 0.72, None, 0.03, 0.02, rng)
     block(b, 'ardoise', at + UP * (high + 0.37), (wide + 0.10, 0.07, wide + 0.10), 0.62, turn(rng.uniform(-6, 6)), 0.02, 0.02, rng)
+    b.smokes.append([*(at + UP * (high + 0.30)), 0.9, 7.5])
 
 
 def wheel(b, at, r, rng, tint=(0.80, 0.66, 0.48)):
@@ -236,8 +237,7 @@ def porthole(b, S, t, f, s, rng, r=0.21):
 
 
 if __name__ == '__main__' and sys.argv[-1] == 'studio':
-    sys.path.insert(0, '/tmp/ia/lieux')
-    from studio import Studio
+    from chantier import Studio
     rng = np.random.default_rng(11)
     P = Studio('nef')
     h, S = nave(rng, opening=0, head='beast')
@@ -432,18 +432,18 @@ def stall(rng, colors=(RED, CREAM), hang=True):
     return b
 
 
-def grass(P, rng, n, spots, least=0.35):
-    """Touffes d'herbe et d'oyats là où l'on ne marche pas. spots : [x, z, rayon]."""
-    bag, points = Bag(), []
+def grass(P, rng, n, spots, dune=36.0):
+    """Herbe là où l'on ne marche pas, par bouquets ; sur le sable (z > dune), des oyats pâles et hauts. spots : [x, z, rayon]."""
+    bag = Bag()
     for _ in range(n):
         x0, z0, r = spots[int(rng.integers(len(spots)))]
         a, q = rng.uniform(0, 6.283), r * rng.random() ** 0.5
-        points.append((x0 + np.cos(a) * q, 0, z0 + np.sin(a) * q))
-    p = np.array(points)
-    p[:, 1] = P.ground(p[:, 0], p[:, 2])
-    dune = p[:, 2] > 36
-    for keep, tint in ((~dune, (0.80, 0.90, 0.70)), (dune, (0.98, 0.96, 0.78))):
-        tufts(bag, p[keep], (0.28, 0.62), rng, tint=tint)
+        x, z = x0 + np.cos(a) * q, z0 + np.sin(a) * q
+        sand = z > dune
+        k = int(rng.integers(4, 10)) if sand else int(rng.integers(2, 5))
+        p = np.stack([x + rng.normal(0, 0.34 if sand else 0.26, k), np.zeros(k), z + rng.normal(0, 0.34 if sand else 0.26, k)], 1)
+        p[:, 1] = P.ground(p[:, 0], p[:, 2])
+        tufts(bag, p, (0.50, 1.05) if sand else (0.28, 0.60), rng, tint=(0.95, 0.94, 0.82) if sand else (0.80, 0.90, 0.72))
     P.objects.setdefault('herbes', Bag()).merge(bag)
 
 
@@ -582,16 +582,16 @@ def village(survey):
         green.append((x, z, s * 1.6))
     P.put(rocks, 0, 0, y=0, name='rochers')
     green += [(-9.6, 41, 4), (12.5, 41, 4), (-29, 41, 3), (38, 38, 4), (-11, 14, 3), (13.5, 16, 2.5), (-15, 26, 3), (17, 26, 3), (-9, 1, 3), (12, 0, 3), (-31, 50, 4), (33, 47, 5), (8, 47, 3), (-6, 49, 3)]
-    grass(P, rng, 620, green)
+    grass(P, rng, 240, green)
     for x, z, s in ((-43, 12, 1.15), (-38, -2, 1.3), (-29, -6, 1.05), (-21, -12, 1.25), (-12, -25, 1.2), (3, -35, 1.4), (15, -26, 1.15), (25, -12, 1.3), (35, -5, 1.1), (46, 1, 1.3), (54, 24, 1.05), (-46, 26, 1.0), (58, 5, 1.2), (-22, -28, 1.0), (31, -24, 1.25), (-33, -18, 1.2), (-37, 33, 0.95), (45, 33, 1.0)):
         P.tree('pine', x, z, s, rng.uniform(0, 360))
     people(P)
-    P.view('haut', (33, 25, 73), (-3.5, 0, 22), 45, hour=17.2)
-    P.view('mer', (13, 3.4, 121), (-3.5, 6.0, 30), 38, hour=17.4)
+    P.view('haut', (33, 25, 73), (-3.5, 0, 22), 45, hour=15.5, cloud=0.2)
+    P.view('mer', (6.5, 2.8, 109), (-4.5, 4.6, 40), 40, hour=16.2, cloud=0.25)
     P.view('rue', (-7.2, 1.75, 30.2), (3.6, 3.9, 0), 56, sol=True, hour=17.4)
     P.view('maison', (-10.4, 1.9, 19.4), (-22.0, 3.0, 13.2), 52, sol=True, hour=17.9)
     P.view('taverne', (31, 1.9, 62.5), (24.0, 2.5, 44), 47, sol=True, hour=17.4)
-    P.view('chantier', (11.0, 2.0, 63.0), (0.2, 2.0, 47), 50, sol=True, hour=17.4)
+    P.view('chantier', (8.8, 1.9, 58.0), (0.4, 2.6, 46.5), 60, sol=True, hour=16.6, cloud=0.25)
     P.view('nuit', (-18.6, 3.4, 71), (1.0, 4.8, 15), 50, hour=22.5, night=1.0)
     P.view('nuit2', (-6.4, 1.8, 29.6), (4.6, 3.6, 0), 60, sol=True, hour=22.5, night=1.0)
     return P
