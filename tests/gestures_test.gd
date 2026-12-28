@@ -711,7 +711,32 @@ func _killed_aloft() -> void:
 				before = now
 			_check(absf(before) < 0.01 and last[-1].y < 0.35, "%s : il finit à %.2f m du sol, le crâne à %.2f m" % [what, before, last[-1].y])
 			view.free()
+	# Deux mètres au-dessus d'une côte : il se couche dessus, pas à plat.
+	Footing.ground = func(_x: float, z: float) -> float: return z * 0.36
+	for away: Vector3 in [Vector3(0, 0, -2), Vector3(0, 0, 2)]:
+		var view := _fighter({"pos": Vector3(0, 2.0, 0)})
+		view._process(1.0 / 60.0)
+		view.kick("hit", view.position + away)
+		view.play_death()
+		for frame in 180:
+			view._process(1.0 / 60.0)
+		for at: Vector3 in _joints(view._rig):
+			var high: float = (at.y - at.z * 0.36) / sqrt(1.0 + 0.36 * 0.36)
+			_check(high > -0.1 and high < 0.45, "mort en l'air au-dessus d'une côte, frappé de %s : une articulation à %.2f m du sol" % [away, high])
+		view.free()
 	Footing.ground = Callable()
+	# En boule, en pleine roulade : il se couche là où il roulait.
+	for ticks: int in [6, 12, 18, 21]:
+		var view := _fighter({})
+		view._process(1.0 / 60.0)
+		view.play_roll(Vector3.FORWARD)
+		for frame in ticks:
+			view._process(1.0 / 60.0)
+		var waist: Vector3 = view._rig.hips.global_transform * Body.WAIST
+		view.play_death()
+		var foot := view._dead_foot() - waist
+		_check(Vector2(foot.x, foot.z).length() < 0.5, "tué après %.2f s de roulade : son corps part à %.2f m" % [ticks / 60.0, Vector2(foot.x, foot.z).length()])
+		view.free()
 
 
 ## Tué avant sa première image, ou à la place de mon personnage : il part d'une vraie pose, à sa hauteur.

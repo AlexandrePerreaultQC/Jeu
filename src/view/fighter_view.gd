@@ -400,7 +400,8 @@ func play_death() -> void:
 	_dead_time = 0.0
 	_dead_from = _rig.transform
 	_dead_high = _saddle
-	_dead_drop = _saddle + ((position.y - Footing.landing(self)) / scale.y if is_inside_tree() else 0.0)
+	var above := position.y - Footing.landing(self) if is_inside_tree() else 0.0
+	_dead_drop = _saddle + above / scale.y
 	_dead_climb = minf(_climb / scale.y, float(DEAD.climb)) if _dead_drop - _saddle > float(DEAD.off) else 0.0
 	var gravity := float(Rules.JUMP.gravity)
 	_dead_air = (_dead_climb + sqrt(_dead_climb * _dead_climb + 2.0 * gravity * _dead_drop)) / gravity
@@ -413,7 +414,7 @@ func play_death() -> void:
 	_collapse.start(way, _pose, _kick_away.x < 0.0 if way == "side" else _odd % 2 == 0, Collapse.thickness(_rig, way),
 			_dead_drop > float(DEAD.off))
 	_dead_slide = _dead_run(going)
-	var slope := Footing.under(self, float(DEAD.long), float(DEAD.long))
+	var slope := Footing.under(self, float(DEAD.long), float(DEAD.long), 0.0, above)
 	_dead_tilt = Basis(Quaternion(Vector3.UP, Vector3(-slope.x, 1.0, -slope.y).normalized()))
 	_body.collision_layer = 0
 	Flash.light(_meshes, false)
@@ -600,7 +601,8 @@ func _animate_death(delta: float) -> void:
 
 ## Où le coup l'a pris : en plein coup ou en pleine roulade, son corps n'est pas tout à fait à sa place.
 func _dead_foot() -> Vector3:
-	return Vector3(_dead_from.origin.x, 0, _dead_from.origin.z)
+	var at := _dead_from * CombatAnim.BALL - CombatAnim.BALL # en boule, il tourne autour de ce point
+	return Vector3(at.x, 0, at.z)
 
 
 ## Où il s'arrête de glisser dans son élan (vu de lui) : pas à travers un mur, ni au-dessus d'un trou.
