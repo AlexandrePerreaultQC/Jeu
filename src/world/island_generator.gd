@@ -560,9 +560,7 @@ func _smooth(pts: PackedVector3Array) -> PackedVector3Array:
 func _place_villages() -> void:
 	for tier: int in [3, 2, 1]:
 		var t: Dictionary = TIERS[tier]
-		# Les villages côtiers prennent la place d'autant de hameaux.
-		var coastal := CoastPlan.place(d) if tier == 1 else 0
-		for k in int(t.count) - coastal:
+		for k in int(t.count):
 			var site := _find_site(t)
 			if site == Vector2.INF:
 				continue
@@ -570,6 +568,8 @@ func _place_villages() -> void:
 			_flatten(site, t.radius, tier)
 			d.villages.append({"pos": site, "y": d.height_at(site.x, site.y),
 					"tier": tier, "radius": t.radius})
+		if tier == 1:
+			CoastPlan.place(d) # à la place de deux hameaux : leur tirage reste le même
 		TownPlan.settle(self, tier)
 
 

@@ -56,6 +56,13 @@ class Patch(Place):
         self.solids.append(dict(x=float(x), z=float(z), yaw=float(yaw), size=[round(float(s), 3) for s in size],
                                 y=round(float(self.ground(x, z) if y is None else y), 3)))
 
+    def banks(self, x, z, yaw, boxes):
+        """Ce qui épaissit une maison dehors (talus de tourbe, poupe fermée) : [x0, z0, x1, z1, haut], porte en (0, 0) vers +z."""
+        a = np.radians(yaw)
+        for x0, z0, x1, z1, high in boxes:
+            u, w = (x0 + x1) / 2, (z0 + z1) / 2
+            self.solid(x + u * np.cos(a) + w * np.sin(a), z - u * np.sin(a) + w * np.cos(a), (abs(x1 - x0), high, abs(z1 - z0)), yaw)
+
     def solid_from(self, name, low=0.35, high=1.8, step=1.3, gap=0.6, least=0.45):
         """Les boîtes d'un objet courbe (côtes, mâchoires) : sa part à hauteur d'homme, tranche par tranche."""
         rng, spots = np.random.default_rng(1), []

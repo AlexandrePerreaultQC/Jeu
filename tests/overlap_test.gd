@@ -13,7 +13,8 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 const SEEDS: Array[int] = [1, 7, 531010, 345674]
 const GATE_SEEDS: Array[int] = [976882, 1, 7, 987293] ## la première avait deux portes côte à côte
 const SEATS := ["bench", "stage"] ## un habitué peut s'y tenir
-const MASONRY := ["gate_post", "gate_wing"] ## se joignent comme les pans d'un rempart
+## Se joignent comme les pans d'un rempart (les murs d'un village côtier : talus, côtes, mâchoire).
+const MASONRY := ["gate_post", "gate_wing", "coast_bone", "coast_wood"]
 const LOOT_CLEAR := 0.2           ## m : un objet à terre reste hors des meubles
 
 var _errors := ErrorCounter.new()

@@ -14,6 +14,8 @@ const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
 const INNER := 300.0 ## le rivage n'est jamais plus près du centre
+const HAMLET := 1    ## niveau des villages dont ils prennent la place
+const REFUSED := -1
 
 
 static func rot_of(village: Dictionary) -> float:
@@ -39,39 +41,47 @@ static func covers(d: IslandData, p: Vector2, margin := 0.0) -> bool:
 
 # --- Où ? ---------------------------------------------------------------------
 
-## Pose les villages, avant les hameaux. Rend leur nombre.
-static func place(d: IslandData) -> int:
+## Pose les villages, chacun à la place du hameau le plus proche.
+static func place(d: IslandData) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([d.seed_value, "coast"])
 	var kinds: Array = Catalog.VILLAGES.keys()
 	if rng.randf() < 0.5:
 		kinds.reverse()
 	var sites := _sites(d)
-	var placed := 0
 	for kind: String in kinds:
 		var spec: Dictionary = Catalog.VILLAGES[kind]
-		var open := sites.filter(func(s: Dictionary) -> bool: return _apart(d, s.pos, spec.radius))
+		var open := sites.filter(func(s: Dictionary) -> bool: return _crowd(d, s.pos, spec.radius) != REFUSED)
 		if open.is_empty():
 			continue
 		var site: Dictionary = open[rng.randi_range(0, mini(open.size(), Catalog.SITE.best) - 1)]
 		var layout: Dictionary = Layouts.LAYOUTS[kind]
 		var v := {"pos": site.pos, "tier": spec.tier, "radius": spec.radius, "coast": kind, "turn": site.turn}
+		d.villages.remove_at(_crowd(d, site.pos, spec.radius))
 		v.gate = to_world(v, Catalog.GATE)
 		v.well = to_world(v, layout.well)
 		_stamp(d, v, false)
 		v.y = d.height_at(v.pos.x, v.pos.y)
 		d.villages.append(v)
-		placed += 1
-	return placed
 
 
-## Loin des autres villages, et encore plus d'un autre village côtier ?
-static func _apart(d: IslandData, p: Vector2, radius: float) -> bool:
-	for v in d.villages:
+## Le hameau dont un village posé en p prend la place (le plus proche) ; REFUSED s'il serait trop près d'un
+## autre village.
+static func _crowd(d: IslandData, p: Vector2, radius: float) -> int:
+	var nearest := REFUSED
+	var best := INF
+	for k in d.villages.size():
+		var v := d.villages[k]
+		if v.tier == HAMLET and not v.has("coast") and p.distance_to(v.pos) < best:
+			best = p.distance_to(v.pos)
+			nearest = k
+	for k in d.villages.size():
+		var v := d.villages[k]
 		var gap: float = p.distance_to(v.pos)
-		if gap < radius + float(v.radius) + float(Catalog.SITE.village) or (v.has("coast") and gap < float(Catalog.SITE.apart)):
-			return false
-	return true
+		if k != nearest and (gap < radius + float(v.radius) + float(Catalog.SITE.village) \
+				or (v.has("coast") and gap < float(Catalog.SITE.apart))):
+			return REFUSED
+	return nearest
 
 
 ## Les rivages possibles {pos, turn, score}, du plus franc au moins franc.

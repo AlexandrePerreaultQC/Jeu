@@ -198,6 +198,8 @@ def houses(P, rng):
                 bag = house(r, W=wide, wall=1.80, rise=1.45, ends=ends, **{**how, 'half': 1.72, 'open_': 95, 'door_wide': 1.20, 'door_high': 2.05, 'inside': True})
                 c = p + turn(yaw) @ (0, 0, -how['D'] / 2)
                 P.home('turf_house_%s' % ('west' if how.get('door_at', -0.55) < 0 else 'east'), c[0], c[2], yaw, (3.84, 2.15, how['D'] - 0.1), plain=(i + (side > 0)) % 2 == 1)
+                out, rear = wide / 2, -how['D'] - 1.9                                             # les talus de tourbe, sur les flancs et derrière
+                P.banks(p[0], p[2], yaw, [(-out, rear, -1.94, -0.2, 1.9), (1.94, rear, out, -0.2, 1.9), (-1.92, rear, 1.92, -how['D'], 2.2)])
             else:
                 bag = house(r, W=wide, wall=1.75 + 0.05 * (i % 3), rise=1.40 + 0.06 * ((i * 2) % 3), ends=ends, **how)
             P.put(bag, p[0], p[2], yaw, name='maison_%s%d' % ('e' if side > 0 else 'o', i))
@@ -219,6 +221,7 @@ def great_hall(P, rng):
     if P.game:
         T.room(b, rng, at, half, D, wall, ridge, [(0.0, half - 0.85, 0.0), (half - 0.85, half + 0.85, 2.35), (half + 0.85, 2 * half, 0.0)])
         P.home('whale_hall', 0, z0 - D / 2, 0, (8.3, 2.5, D - 0.1))
+        P.banks(0, z0, 0, [(-5.1, -D - 2.6, -4.17, -0.2, 2.4), (4.17, -D - 2.6, 5.1, -0.2, 2.4), (-4.15, -D - 2.6, 4.15, -D, 3.0)])
     for h in holes[1:]:
         window(b, at, (0, 0, 1), *h, 'blanc', BONE, (3, 3), rng, shutters='rouge', shutter_tint=(0.94, 0.82, 0.78))
     wheel(b, (0, R - 1.05, 0.05), 0.42, rng, BONE)
@@ -388,6 +391,9 @@ def street(P, rng, g):
         P.put(brazier(np.random.default_rng(200 + k)), x, z, name='braseros')
 
 
+MAP = (20.6, 7.2, 24)          # la carte gravée : au bord du chemin, tournée vers qui arrive
+
+
 def map_stone(P, bones, rng, g):
     """L'omoplate dressée où la côte de l'île est gravée : on s'y donne rendez-vous."""
     b = Bag().merge(W.dress(*W.load(bones, 'omoplate'), 1, 0.35, 0.4, 6, 1.0), (0, -0.9, 0))
@@ -402,7 +408,7 @@ def map_stone(P, bones, rng, g):
         b.merge(dot, (x, y, 0.17), pitch=90)
     for k in range(5):
         boulder(b, (-0.8 + 0.4 * k, 0.05, rng.uniform(-0.3, 0.45)), (0.7, 0.5, 0.6), int(rng.integers(999)), 1, tint=stones_tint(rng))
-    P.put(b, 13.4, 16.9, -118, name='carte', scale=0.82)
+    P.put(b, *MAP, name='carte', scale=0.82)
 
 
 def shore(P, rng, g):
@@ -525,7 +531,7 @@ def solids(P):
     P.solid(0.0, 14.4, (2.2, 1.4, 2.2))                                                       # le chaudron
     P.solid(-4.0, 22.2, (3.0, 1.0, 1.0), 62)
     P.solid(4.4, 26.6, (3.0, 1.0, 1.0), -78)
-    P.solid(13.4, 16.9, (2.2, 2.6, 0.7), -118)
+    P.solid(*MAP[:2], (2.2, 2.6, 0.7), MAP[2])
     P.solid(9.8, 66.0, (1.1, 1.5, 1.1))
     P.solid(12.6, 60.5, (1.5, 1.1, 5.2), 64)
     for x, z, yaw in ((-5.6, 74.4, 158), (5.8, 73.0, 196)):

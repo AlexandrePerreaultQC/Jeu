@@ -483,6 +483,7 @@ def village(survey, P=None):
             deep = L - 1.25
             c = np.array((x, 0, z)) + m @ (0, 0, -deep / 2)
             P.home('hull_house', c[0], c[2], yaw, (2 * B + 0.5, 2.4, deep))
+            stern(P, x, z, yaw, B + 0.25, deep / 2, ((0.80, 0.93, 1.16, 1.62),), 1.62)
         front = np.array((x, 0, z)) + m @ (0, 0, 2.8)
         P.yard(front[0], front[2], 2.2)
         f = Bag()
@@ -506,6 +507,7 @@ def village(survey, P=None):
     P.put(hall, *HALL, 0, name='grande_nef', sink=0.02)
     if P.game:
         P.home('hull_hall', HALL[0], HALL[1] - 9.9, 0, (11.0, 3.4, 19.8))
+        stern(P, HALL[0], HALL[1], 0, 5.5, 9.9, ((0.83, 0.95, 1.16, 1.59), (0.56, 0.78, 1.59, 1.84)), 1.84)
         P.put(forecourt(P, HALL, rng, g), 0, 0, y=0, name='terrasse')
     else:
         court = Bag()
@@ -641,6 +643,15 @@ def forecourt(P, HALL, rng, g):
             boulder(b, (x, g(x, z) + s * 0.06, z), (s * 1.2, s * 0.75, s), int(rng.integers(9999)), 1, tint=stones_tint(rng), top=(0.56, 0.62, 0.47))
     flags(b, P.ground, (x0, 8.4), 4.6, 8.0, 0, 0.80, rng, drop=0.05, edge=0.8)
     return b
+
+
+def stern(P, x, z, yaw, half, deep, flanks, end):
+    """L'arrière effilé d'une coque, au-delà des pièces : ses flancs et sa poupe, en parts de sa demi-taille."""
+    boxes = [(s * a * half, -z1 * deep, s * b * half, -z0 * deep, 2.4) for s in (-1, 1) for a, b, z0, z1 in flanks]
+    if end < 1.84:
+        boxes.append((-0.72 * half, -1.84 * deep, 0.72 * half, -end * deep - 0.02, 2.4))
+    boxes.append((-0.42 * half, -2.0 * deep - 0.9, 0.42 * half, -1.84 * deep - 0.02, 2.4))
+    P.banks(x, z, yaw, boxes)
 
 
 def solids(P, g):
