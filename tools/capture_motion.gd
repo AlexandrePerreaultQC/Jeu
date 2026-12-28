@@ -11,7 +11,7 @@ extends SceneTree
 ## Un boss (« figure » de creature_catalog.gd) avance vraiment, une nouvelle tous les dixièmes de seconde comme en
 ## partie, et la caméra le suit : pas, repos, tourne, virage, arret, touche, mort, reveil, essouffle, ou une
 ## attaque de boss_catalog.gd par son nom ; --avant=0.4 : secondes montrées avant son annonce. Un dragon aussi, avec
-## en plus vol, envol et pose (dragon_quest.gd : ses cercles au-dessus du plateau, en montant, en descendant).
+## en plus vol, envol, pose (dragon_quest.gd : ses cercles au-dessus du plateau, en montant, en descendant) et chute (tué en vol).
 
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
@@ -151,6 +151,8 @@ func _begin(view: Node3D, act: String) -> void:
 func _begin_boss(view: Node3D, act: String) -> void:
 	var pace := float(Catalog.KINDS[view._kind].pace) * Rules.WALK_SPEED
 	if Moves.MOVES.has(act):
+		if act == Dragon.RAIN: # il la crache du ciel
+			_flight = Dragon.FLIGHT_RISE
 		_play(view, 1.0)
 		_warn = act
 		_until = float(_asked.avant)
@@ -190,9 +192,13 @@ func _begin_boss(view: Node3D, act: String) -> void:
 		"vol":
 			_flight = Dragon.FLIGHT_RISE
 			_play(view, 2.0)
+		"chute":
+			_flight = Dragon.FLIGHT_RISE
+			_play(view, 1.5)
+			view.play_death()
 		"pose":
-			_flight = Dragon.FLIGHT_SECONDS - Dragon.FLIGHT_RISE - 0.5
-			_play(view, 0.5)
+			_flight = Dragon.FLIGHT_RISE
+			_play(view, Dragon.FLIGHT_SECONDS - Dragon.FLIGHT_RISE * 2.0 + 0.4)
 		_:
 			_play(view, 0.5 if act != "repos" else 1.0)
 

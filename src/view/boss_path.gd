@@ -2,12 +2,12 @@ extends RefCounted
 ## Où l'on voit un boss. Les nouvelles de sa place arrivent par à-coups : il va de l'une à l'autre d'un
 ## mouvement continu. Ses charges et ses bonds, que la partie fait d'un seul coup à l'impact, se voient
 ## du départ à l'arrivée : une charge part à l'impact, un bond retombe à l'impact. Calcul seul, sans
-## nœud : boss_view.gd appelle advance() puis place le corps. Apparence seule.
+## nœud : boss_view.gd et dragon_view.gd appellent advance() puis placent le corps. Apparence seule.
 
 const Spring := preload("res://src/view/spring.gd")
 
 const SNAP := 6.0            ## m : plus loin d'un coup, il a disparu et reparu
-const STEP := 0.9            ## m : d'une nouvelle à l'autre, plus loin que ça n'est pas un pas
+const STEP := 0.9            ## m : d'une nouvelle à l'autre, plus loin que ça n'est pas un pas, à pied
 const CATCH_UP := 7.0        ## il rattrape alors sa place en douceur (vivacité, spring.gd)
 const LATE := 0.6            ## s : la nouvelle du déplacement d'une attaque arrive au plus aussi tard après l'impact
 const CHARGE_SECONDS := 0.45 ## durée d'une charge à l'écran
@@ -25,6 +25,8 @@ var landed := false          ## vrai une seule fois : il retombe
 var vanished := Vector3.INF  ## une seule fois : par magie, il vient de disparaître de là
 var length := 0.0            ## longueur de la charge en cours (m)
 var part := 1.0              ## part faite de la charge ou du bond
+var step := STEP             ## … en vol, un dragon va plus loin d'une nouvelle à l'autre
+var snap := SNAP
 
 var _news: Array = []        ## [heure, place], les dernières nouvelles
 var _clock := 0.0
@@ -59,7 +61,7 @@ func flying() -> bool:
 ## Une nouvelle de sa place.
 func hear(place: Vector3) -> void:
 	var gap := place.distance_to(self.place())
-	if gap <= STEP:
+	if gap <= step:
 		_news.append([_clock, place])
 		return
 	_news = [[_clock, place]]
@@ -73,7 +75,7 @@ func hear(place: Vector3) -> void:
 		at = place
 		_lag(Vector3.ZERO)
 	elif not flying():
-		if gap > SNAP and _pinned <= 0.0:
+		if gap > snap and _pinned <= 0.0:
 			at = place
 		_lag(at - place) # un grand pas (« lunge »), ou un bond tombé un peu à côté
 	_pinned = 0.0
@@ -173,7 +175,7 @@ func _travel(delta: float) -> void:
 	_flight = 0.0
 	landed = true
 	reaching = false
-	if place().distance_to(at) > STEP: # le serveur ne l'a pas encore dit
+	if place().distance_to(at) > step: # le serveur ne l'a pas encore dit
 		_pinned = LATE
 	else:
 		_lag(at - place())

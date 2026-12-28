@@ -26,6 +26,11 @@ const ZoneThings := preload("res://src/view/zone_things.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const BeastMotion := preload("res://src/view/beast_motion.gd")
 const CaveBeastView := preload("res://src/view/cave_beast_view.gd")
+const DragonView := preload("res://src/view/dragon_view.gd")
+const DragonGestures := preload("res://src/view/dragon_gestures.gd")
+const DragonLimbs := preload("res://src/view/dragon_limbs.gd")
+const DragonMotion := preload("res://src/view/dragon_motion.gd")
+const Dragon := preload("res://src/world/dragon_catalog.gd")
 
 const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
 
@@ -52,6 +57,7 @@ func _run() -> void:
 	_beasts()
 	_crawlers()
 	_bosses()
+	_dragons()
 	_things()
 	_riders()
 	var failed := _failures > 0 or _errors.count > 0
@@ -467,6 +473,144 @@ func _sole(view: BossView, k: int) -> float:
 
 
 ## Ce que lancent les boss et ce qu'ils laissent : tout ce que nomment les données existe, pièce et image.
+## Les dragons marchent sur leurs poignets sans glisser, chaque attaque a son geste, ils volent, se posent, meurent.
+func _dragons() -> void:
+	for name: String in DragonGestures.POSES:
+		for key: String in DragonGestures.POSES[name]:
+			_check(DragonGestures.POSES.stand.has(key), "dragon, %s : « %s » n'existe pas dans stand" % [name, key])
+	for name: String in DragonGestures.GESTURES:
+		for part: String in ["first", "wind", "strike", "after"]:
+			_check(DragonGestures.POSES.has(DragonGestures.GESTURES[name].get(part, "stand")), "dragon, %s : pas d'attitude « %s »" % [name, part])
+	for move: String in DragonGestures.OWN:
+		_check(Moves.MOVES.has(move) and DragonGestures.GESTURES.has(DragonGestures.OWN[move]), "dragon : geste à part de « %s » inconnu" % move)
+	for kind: String in Dragon.KINDS:
+		var view := _dragon(kind, false)
+		_check(view._shins[0].material_override.shader == DragonLimbs.DragonShader and view._thighs[0].material_override.shader == Body.BodyShader,
+				"%s : une pièce a la matière d'une autre" % kind)
+		_dragon_walks(view, kind + " au pas", float(Catalog.KINDS[kind].pace) * Rules.WALK_SPEED, 0.0)
+		_dragon_walks(view, kind + " qui tourne sur place", 0.0, 1.2)
+		for frame in 90:
+			view._process(1.0 / 60.0)
+		for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
+			var zone := {"shape": "cone", "pos": view.position, "dir": Vector2(0.8, -0.6).rotated(-view.rotation.y), "angle": 30.0,
+					"radius": 8.0, "inner": 0.0, "length": 8.0, "width": 2.0}
+			var before := view.rotation.y + float(view._pose.twist)
+			view.play_warn(move, [zone], 0.9)
+			var low := INF
+			for frame in 270:
+				view._process(1.0 / 60.0)
+				low = minf(low, _dragon_low(view))
+			_check(low > -0.05, "%s, %s : quelque chose passe à %.2f m sous le sol" % [kind, move, -low])
+			_check(view._gesture == "" and absf(float(view._pose.twist)) < 0.05 and absf(angle_difference(before, view.rotation.y)) < 0.05,
+					"%s, %s : il ne revient pas à son attitude" % [kind, move])
+		view.play_death()
+		_check(_dragon_dies(view) > -0.10, "%s mort : quelque chose passe sous le sol" % kind)
+		view.free()
+	_dragon_flies()
+
+
+func _dragon(kind: String, aloft: bool) -> DragonView:
+	var view := DragonView.new()
+	root.add_child(view)
+	view.setup({"id": 7, "kind": kind, "pos": Vector3.UP * (Dragon.FLIGHT_HEIGHT if aloft else 0.0), "heading": 0.0, "health": 1.0, "aloft": aloft})
+	view.set_process(false)
+	return view
+
+
+## Ses quatre appuis dans le monde : les poignets de ses ailes, puis la pointe de ses pieds.
+func _dragon_props(view: DragonView) -> Array[Vector3]:
+	var out: Array[Vector3] = [view._hands[0].global_position, view._hands[1].global_position]
+	for k in 2:
+		var shin: Node3D = view._shins[k]
+		out.append(shin.to_global((DragonLimbs.SHAPE.ankle as Vector3) + view._motion.ankles[k] * (DragonMotion.FOOT.toe as Vector3)))
+	return out
+
+
+## Le plus bas de ses poignets, de ses pieds, de son museau et de sa queue (m).
+func _dragon_low(view: DragonView) -> float:
+	var low := INF
+	var props := _dragon_props(view)
+	for at in props:
+		low = minf(low, at.y)
+	low = minf(low, view._head.to_global(DragonLimbs.SHAPE.mouth).y)
+	return minf(low, view._tail[-1].to_global(Vector3(0, 0, 2.0)).y)
+
+
+func _dragon_walks(view: DragonView, what: String, speed: float, turn: float) -> void:
+	var place: Vector3 = view.position
+	var heading: float = view.rotation.y
+	var last := _dragon_props(view)
+	var was: Array[bool] = [false, false, false, false]
+	var worst := 0.0
+	var which := 0
+	var landed := 0
+	for frame in 300:
+		heading += turn / 60.0
+		place += Vector3(0, 0, -speed / 60.0).rotated(Vector3.UP, heading)
+		if frame % 6 == 0:
+			view.apply({"pos": place, "heading": heading})
+		view._process(1.0 / 60.0)
+		var props := _dragon_props(view)
+		for k in 4:
+			var down: bool = not view._motion.steps.lifted(k)
+			var slid := Vector2(props[k].x - last[k].x, props[k].z - last[k].z).length()
+			if frame > 60 and down and was[k] and slid > worst:
+				worst = slid
+				which = k
+			elif frame > 60 and down and not was[k]:
+				landed += 1
+			was[k] = down
+		last = props
+	_check(worst < 0.012, "%s : %s glisse de %.3f m par image" % [what, ["un poignet", "un poignet", "un pied", "un pied"][which], worst])
+	_check(landed > 6, "%s : il ne fait que %d pas" % [what, landed])
+
+
+## Joue sa mort jusqu'au bout ; rend le plus bas où il est passé.
+func _dragon_dies(view: DragonView) -> float:
+	var low := INF
+	for frame in 400:
+		view._process(1.0 / 60.0)
+		if not view._motion.falling:
+			low = minf(low, _dragon_low(view))
+	_check(view._motion.still() and view._motion.trunk.origin.y < -0.9, "un dragon mort ne finit pas couché")
+	return low
+
+
+## Il s'envole, tourne en battant des ailes, se pose ; tué en vol, il tombe jusqu'au sol.
+func _dragon_flies() -> void:
+	var view := _dragon("mist_dragon", false)
+	var top := 0.0
+	var beat := Vector2(INF, -INF)
+	var tips := INF
+	for frame in roundi((Dragon.FLIGHT_SECONDS + 1.5) * 60.0):
+		var t := frame / 60.0
+		var up := smoothstep(0.0, 1.0, clampf(minf(t, Dragon.FLIGHT_SECONDS - t) / Dragon.FLIGHT_RISE, 0.0, 1.0))
+		var at := Vector3(cos(t * Dragon.FLIGHT_SPIN), 0, sin(t * Dragon.FLIGHT_SPIN)) * Dragon.FLIGHT_CIRCLE * up + Vector3.UP * Dragon.FLIGHT_HEIGHT * up
+		if frame % 6 == 0:
+			view.apply({"pos": at, "heading": -t * Dragon.FLIGHT_SPIN + PI, "aloft": t < Dragon.FLIGHT_SECONDS})
+		view._process(1.0 / 60.0)
+		top = maxf(top, view.position.y)
+		if t > 3.0 and t < 8.0:
+			beat = Vector2(minf(beat.x, view._motion.wings[0].x.y), maxf(beat.y, view._motion.wings[0].x.y))
+		if t > 1.5:
+			for k in 2:
+				tips = minf(tips, view._hands[k].to_global(Vector3(4.0 if k == 0 else -4.0, 0, 0)).y if float(view._pose.shut) < 0.3 else INF)
+	_check(top > Dragon.FLIGHT_HEIGHT * 0.95, "un dragon ne monte qu'à %.1f m" % top)
+	_check(beat.y - beat.x > 0.5, "en vol, ses ailes ne battent que de %.2f" % (beat.y - beat.x))
+	_check(tips > -0.4, "en se posant, le bout d'une aile passe à %.2f m sous le sol" % -tips)
+	_check(view.position.length() < 0.1 and not view._motion.flying, "posé, il est en %s" % view.position)
+	view.free()
+	view = _dragon("mist_dragon", false)
+	view.apply({"pos": Vector3.ZERO})
+	for frame in 180:
+		view.apply({"pos": Vector3(0, minf(frame * 0.1, 14.0), 0), "aloft": true})
+		view._process(1.0 / 60.0)
+	view.play_death()
+	_dragon_dies(view)
+	_check(absf(view.position.y) < 0.05, "tué en vol, il finit à %.1f m du sol" % view.position.y)
+	view.free()
+
+
 func _things() -> void:
 	for name: String in Moves.MOVES:
 		var way := ZoneThings.way_of(Moves.MOVES[name])
