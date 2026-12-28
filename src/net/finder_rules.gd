@@ -8,6 +8,9 @@ const BOT_JITTER := Vector2(0.3, 1.7) ## irrégularité entre deux arrivées
 const MAX_ROOMS := 1          ## parties en même temps (un tic coûte 3 à 13 ms, 20 tics/s)
 const MAX_PLAYERS := 100      ## joueurs connectés en même temps
 const ROOMS_PER_ADDRESS := 2  ## salles différentes occupées depuis une même adresse
+## « --par-adresse=N » (essai depuis un seul PC ou une box) : borne de N. Au-delà de
+## net_rules.PER_ADDRESS, les quotas ADDRESS_* et CONNECTS_PER_MINUTE grandissent d'autant.
+const PER_ADDRESS_MAX := 64
 const CONNECTS_PER_MINUTE := 40 ## nouvelles connexions d'une même adresse
 const ADDRESS_RATE := 240.0   ## messages par seconde, toutes connexions d'une adresse
 const ADDRESS_BURST := 600.0
