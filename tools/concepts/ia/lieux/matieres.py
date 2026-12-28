@@ -32,8 +32,8 @@ PAINTS = dict(bois=dict(rough=0.86, bump=0.9), goudron=dict(rough=0.58, spec=0.5
               poisson=dict(rough=0.5, spec=0.5, bump=0.6, two=True), vitre=dict(rough=0.3, spec=0.5, glow=[0.36, 1.15], cold=0.55),
               lueur=dict(rough=0.4, spec=0.3, glow=[0.9, 2.6]), verre=dict(rough=0.10, spec=0.8, glow=[0.30, 2.1], rim=0.35), terre=dict(rough=1.0, spec=0.1, bump=1.0),
               falaise=dict(rough=0.92, spec=0.25, bump=1.2), neige=dict(rough=0.88, spec=0.3, bump=0.5),
-              glace=dict(rough=0.16, spec=0.7, bump=0.6, glow=[0.16, 0.5]), basalte=dict(rough=0.66, spec=0.45, bump=1.0),
-              cristal=dict(rough=0.12, spec=0.8, bump=0.4, glow=[0.8, 2.4]))
+              glace=dict(rough=0.16, spec=0.7, bump=0.6, glow=[0.20, 0.50]), basalte=dict(rough=0.66, spec=0.45, bump=1.0),
+              cristal=dict(rough=0.12, spec=0.8, bump=0.4, glow=[0.52, 1.45]))
 
 
 # --- Bruits qui se referment sur eux-mêmes ---------------------------------------------------------
@@ -435,11 +435,12 @@ def falaise():
     ledge = np.floor((y + bend) * 13 + 0.8 * fbm(4, 4, 305, 3)) % 13
     big = fbm(3, 3, 307, 6, 0.58)
     edge, _, who, _ = worley(7, 11, 309, warp=(0.05 * fbm(5, 5, 311, 3), 0.04 * fbm(5, 5, 313, 3)))
-    crack = (1 - step(0.0, 0.07, edge)) * step(-0.2, 0.2, noise(3, 3, 315))
-    h = 0.45 + 0.26 * band + 0.55 * big + 0.18 * (who - 0.5) - 0.45 * crack + 0.02 * ledge
+    joints = splits(26, (0.06, 0.26), (0.0012, 0.0036), 317).T                            # fentes debout, courtes
+    crack = np.maximum(0.55 * (1 - step(0.0, 0.040, edge)) * step(0.05, 0.35, noise(3, 3, 315)), 0.8 * joints)
+    h = 0.45 + 0.26 * band + 0.55 * big + 0.14 * (who - 0.5) - 0.32 * crack + 0.02 * ledge + 0.10 * fbm(20, 34, 316, 3)
     c = mix((0.36, 0.38, 0.41), (0.78, 0.79, 0.80), step(0.1, 1.05, h))
     c = mix(c, (0.62, 0.56, 0.50), 0.35 * step(0.05, 0.5, fbm(3, 5, 317, 3)))
-    c = times(c, (1 + 0.14 * noise(120, 120, 319)) * (1 - 0.5 * crack))
+    c = times(c, (1 + 0.14 * noise(120, 120, 319)) * (1 - 0.42 * crack))
     return lichens(c, 321, 0.5, 3), h, 0.16
 
 
@@ -457,7 +458,7 @@ def glace():
     edge2, _, _, _ = worley(13, 13, 347, warp=warp)
     deep = fbm(3, 3, 349, 5, 0.55)
     vein = np.maximum(1 - step(0.0, 0.045, edge), 0.6 * (1 - step(0.0, 0.05, edge2)) * step(0.0, 0.3, deep))
-    c = mix((0.10, 0.34, 0.50), (0.46, 0.76, 0.88), step(-0.35, 0.5, deep + 0.4 * (who - 0.5)))
+    c = mix((0.26, 0.55, 0.70), (0.70, 0.90, 0.97), step(-0.35, 0.5, deep + 0.4 * (who - 0.5)))
     c = mix(c, (0.90, 0.97, 1.0), 0.80 * vein)
     bubble = step(0.35, 0.5, noise(60, 60, 351)) * step(0.1, 0.4, fbm(4, 4, 353, 3))
     c = mix(c, (0.86, 0.95, 1.0), 0.5 * bubble)
@@ -465,13 +466,20 @@ def glace():
 
 
 def basalte():
-    long = fbm(3, 18, 361, 4, 0.55)
-    crack = np.maximum(splits(22, (0.10, 0.45), (0.0016, 0.0050), 363), splits(16, (0.10, 0.30), (0.0014, 0.0040), 365).T)
-    pit = step(0.32, 0.55, noise(90, 90, 367))
-    h = 0.5 + 0.45 * long - 0.55 * crack - 0.12 * pit
-    c = mix((0.30, 0.31, 0.35), (0.66, 0.68, 0.73), step(0.15, 0.9, h))
-    c = mix(c, (0.50, 0.42, 0.38), 0.30 * step(0.1, 0.5, fbm(4, 4, 369, 3)))
-    return lichens(times(c, 1 - 0.55 * crack), 371, 0.5), h, 0.020
+    """Une colonne : son fil suit x ; roche grenue, piquée de bulles, coupée de deux joints et de quelques fentes."""
+    y, x = np.meshgrid((np.arange(N) + 0.5) / N, (np.arange(N) + 0.5) / N, indexing='ij')
+    big = fbm(5, 3, 361, 6, 0.58)
+    long = fbm(2, 9, 363, 3, 0.5)
+    bend = 0.010 * noise(3, 3, 362)
+    chisel = fbm(26, 3, 364, 2, 0.5)
+    joint = np.max([1 - step(0.0015, 0.0045, np.abs((x + bend + 0.004 * noise(4, 7, 366 + k) - at + 0.5) % 1 - 0.5)) for k, at in enumerate((0.21, 0.68))], 0)
+    crack = np.maximum(splits(8, (0.10, 0.34), (0.0010, 0.0028), 363), 0.9 * joint)
+    pit = step(0.30, 0.55, noise(120, 60, 367)) * step(-0.2, 0.3, fbm(4, 2, 368, 2))
+    h = 0.5 + 0.44 * big + 0.16 * long + 0.05 * chisel - 0.50 * crack - 0.22 * pit
+    c = mix((0.32, 0.32, 0.335), (0.72, 0.715, 0.715), step(0.12, 0.92, h))
+    c = mix(c, (0.52, 0.47, 0.44), 0.22 * step(0.1, 0.5, fbm(4, 2, 369, 3)))
+    c = times(c, 1 + 0.12 * noise(200, 100, 370))
+    return lichens(times(c, 1 - 0.55 * crack), 371, 0.6), h, 0.022
 
 
 def cristal():

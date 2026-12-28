@@ -16,6 +16,7 @@ from scipy.spatial import Voronoi
 from matieres import PAINTS, TILE, step
 
 UP = np.array((0.0, 1.0, 0.0))
+SOFT = dict(herbe=0.2, neige=0.35, glace=0.5, cristal=0.3)                              # matières claires : l'ombre des recoins y pèse moins
 
 
 # --- Petits calculs ----------------------------------------------------------------------------------
@@ -1172,11 +1173,15 @@ class Place:
 
     # --- L'ombre des recoins -------------------------------------------------------------------------------------
 
-    def shade(self, cell=0.20, strength=0.80, least=0.22):
-        """Occlusion : le lieu en petits cubes, puis des cônes lancés depuis chaque sommet."""
+    def shade(self, cell=0.20, strength=0.80, least=0.22, only=None):
+        """Occlusion : le lieu en petits cubes, puis des cônes lancés depuis chaque sommet. only : ces objets seulement (et ce qui les entoure)."""
+        wanted = {k: b for k, b in self.objects.items() if only is None or k in only}
         parts = [(v, f, c, n) for bag in self.objects.values() for mat, ps in bag.mats.items() if mat not in ('filet', 'herbe', 'lueur') for v, f, uv, c, n in ps]
-        V = np.concatenate([p[0] for p in parts])
+        V = np.concatenate([v for bag in wanted.values() for ps in bag.mats.values() for v, *_ in ps])
         lo, hi = V.min(0) - 1.5, V.max(0) + 1.5
+        if only is not None:
+            parts = [q for q in parts if (q[0].max(0) > lo).all() and (q[0].min(0) < hi).all()]
+        big = cell / 0.20                                                                    # de gros cubes : des cônes plus longs
         dims = np.ceil((hi - lo) / cell).astype(int) + 1
         occ = np.zeros(dims, np.float32)
         rng = np.random.default_rng(5)
@@ -1187,7 +1192,9 @@ class Place:
             who = np.repeat(np.arange(len(f)), count)
             r1, r2 = np.sqrt(rng.random(len(who))), rng.random(len(who))
             p = a[who] * (1 - r1)[:, None] + b[who] * (r1 * (1 - r2))[:, None] + d[who] * (r1 * r2)[:, None]
-            k = ((p - lo) / cell).astype(int)
+            k = np.floor((p - lo) / cell).astype(int)
+            here = ((k >= 0) & (k < dims)).all(1)
+            k, who = k[here], who[here]
             np.add.at(occ, (k[:, 0], k[:, 1], k[:, 2]), (area[who] / count[who] / cell ** 2).astype(np.float32))
         occ = np.minimum(occ, 1.0)
         gx, gz = np.meshgrid(lo[0] + (np.arange(dims[0]) + 0.5) * cell, lo[2] + (np.arange(dims[2]) + 0.5) * cell, indexing='ij')
@@ -1206,7 +1213,7 @@ class Place:
             q = (p - lo) / (cell * 2 ** k) - 0.5
             return ndimage.map_coordinates(mips[k], q.T, order=1, mode='nearest')
 
-        for bag in self.objects.values():
+        for bag in wanted.values():
             for mat, ps in bag.mats.items():
                 for index, (v, f, uv, c, n) in enumerate(ps):
                     n = unit(n)
@@ -1217,12 +1224,12 @@ class Place:
                         d = n * np.cos(lean) + (a * np.cos(turn_) + b * np.sin(turn_)) * np.sin(lean)
                         through = np.ones(len(v))
                         for far in (0.26, 0.50, 0.95, 1.8, 3.4):
-                            through *= 1 - np.clip(sample(v + n * 0.10 + d * far, far * 0.42) * (0.9 if far < 1 else 0.7), 0, 1)
+                            through *= 1 - np.clip(sample(v + n * 0.10 * big + d * far * big, far * big * 0.42) * (0.9 if far < 1 else 0.7), 0, 1)
                         total += w * through
                     k = least + (1 - least) * np.clip(total / 0.80, 0, 1) ** 0.75
                     if mat in ('lueur', 'vitre'):
                         k = np.ones(len(v))
-                    k = 1 - strength * (0.2 if mat == 'herbe' else 1.0) * (1 - k)
+                    k = 1 - strength * SOFT.get(mat, 1.0) * (1 - k)
                     ps[index] = (v, f, uv, np.clip(c * k[:, None], 0, 1), n)
         return self
 

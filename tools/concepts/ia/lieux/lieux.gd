@@ -246,6 +246,9 @@ func _clear(what: Dictionary) -> void:
 		var mine := int(what.village)
 		_data.buildings = _data.buildings.filter(func(b: Dictionary) -> bool:
 				return b.get("village", -1) != mine and Vector2(b.pos.x, b.pos.z).distance_to(centre) > reach)
+	if what.has("dragon"):                                          # les six rochers du plateau
+		_data.buildings = _data.buildings.filter(func(b: Dictionary) -> bool:
+				return b.kind != "boulder" or Vector2(b.pos.x, b.pos.z).distance_to(centre) > 40.0)
 	var spare: Array = what.get("spare", [])                       # [x, z, rayon] : où la nature reste
 	var gone := func(p: Vector3) -> bool:
 		var q := Vector2(p.x, p.z)
