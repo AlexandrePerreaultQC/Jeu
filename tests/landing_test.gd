@@ -1,6 +1,6 @@
 extends SceneTree
 ## Arrivée en barque : choix des plages, décompte, étalement des équipes, coffres, réseau.
-## godot --headless --path . -s tests/landing_test.gd -- --port=7831
+## godot --headless --path . -s tests/landing_test.gd -- --port=7860
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -24,7 +24,7 @@ const TOGETHER := 20.0
 
 var _errors := ErrorCounter.new()
 var _data: IslandData
-var _port := 7831
+var _port := 7860
 var _failures := 0
 var _checks := 0
 var _started := false

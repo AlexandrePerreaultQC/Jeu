@@ -9,7 +9,7 @@ const CODE_FILE := "user://finder_code.txt"
 
 var _errors := ErrorCounter.new()
 var _role := "solo"
-var _port := 7796
+var _port := 7870
 var _main: Node
 var _start := 0
 
