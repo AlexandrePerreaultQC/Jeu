@@ -333,6 +333,7 @@ def fumeur(draft, out):
     env = h.envelope([chemise, gilet])
     for k, (ring, a) in enumerate(h.armholes(gilet, 'gilet')):
         D.fluff(h, 'torse', 'emmanchure_%d' % k, 'laine_mouton', np.append(ring, ring[:1], 0), 0.0125, 420, closed=True, seed=5 + k)
+    h.beneath(gilet, 'torse', 'chemise', gap=0.003, far=0.030, keep=lambda v: 0.003 - gilet.hole.kept(v))
     h.belt(h.envelope([chemise]), 0.950, 0.040, 'cuir_ceinture', buckle={'mat': 'metal_boucle', 'x': 0.0})
     h.beneath(gilet, 'torse', 'ceinture', gap=0.004)
 
