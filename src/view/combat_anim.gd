@@ -10,6 +10,7 @@ const BodyPose := preload("res://src/view/body_pose.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
 const BodyRig := preload("res://src/view/body_rig.gd")
 const Gestures := preload("res://src/view/gestures.gd")
+const PowerGestures := preload("res://src/view/powers/power_gestures.gd")
 const Rules := preload("res://src/game/rules.gd")
 
 const RAISE: float = Rules.CHARGE.raise ## part de l'élan passée à armer, le reste à frapper
@@ -60,6 +61,7 @@ var _fade := 0.0
 var _fade_length := FADE
 var stowed := ""             ## arme de l'ensemble rangé, portée au dos
 var playing := false         ## il joue de l'instrument qu'il tient
+var powers := PowerGestures.new() ## Dash, incantation, prière
 var _aim_k := 0.0
 var _draw_k := 0.0           ## corde montrée : elle revient d'un coup, l'archer se détend après
 var attack := -1.0          ## secondes depuis le départ du coup, -1 sinon
@@ -180,6 +182,7 @@ func rolling() -> bool:
 
 
 func stop() -> void:
+	powers.stop()
 	charge = -1.0
 	_fade = 0.0
 	_has_last = false
@@ -205,6 +208,7 @@ func advance(delta: float) -> void:
 	_guard_k = move_toward(_guard_k, 1.0 if guard and not stagger else 0.0, delta / 0.1)
 	_stagger_k = move_toward(_stagger_k, 1.0 if stagger else 0.0, delta / 0.12)
 	_fade = maxf(_fade - delta, 0.0)
+	powers.advance(delta, stagger)
 	if stagger:
 		if attack >= 0.0:
 			_blend()
@@ -370,6 +374,7 @@ func apply(p: BodyPose, motion: BodyMotion) -> void:
 		_aim(p)
 	elif attack >= 0.0:
 		_strike(p, motion)
+	powers.apply(p, shown)
 	if _recoil >= 0.0:
 		var s := sin(sqrt(_recoil / RECOIL_SECONDS) * PI)
 		p.chest.x += 0.14 * s

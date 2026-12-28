@@ -76,5 +76,14 @@
 "drip": 0.1,
 "echo_chime": 0.2,
 "echo_wrong": 0.22,
-"fire": 0.1
+"fire": 0.1,
+"altar_hum": 0.12,
+"prayer": 0.15,
+"power_gain": 0.2,
+"dash": 0.18,
+"sprint": 0.15,
+"leap": 0.17,
+"fire_cast": 0.2,
+"fire_throw": 0.22,
+"fire_boom": 0.24
 }

@@ -5,6 +5,7 @@ extends RefCounted
 const LeafShader := preload("res://shaders/leaves.gdshader")
 const MODELS := "res://assets/decor/%s.res"
 const PICTURES := "res://assets/decor/images/%s.res"
+const WEBP := "webp" ## donnée d'une image rangée par pack_picture()
 
 ## Matières des arbres et des rochers (leaves.gdshader) : « skin » est l'image, le reste les
 ## réglages du shader (voir leaf_card.gdshaderinc). « puff » à 0 : surface pleine.
@@ -43,8 +44,31 @@ const WALLS := {"wood": "bois", "stone": "pierre", "tiles": "tuiles", "plaster":
 const BLADES := {"noise_map": "bruit"}
 
 
+static var _unfolded := {}       ## nom -> image dépliée
+static var _lock := Mutex.new()
+
+
 static func picture(name: String) -> Texture2D:
-	return load(PICTURES % name)
+	var file: Resource = load(PICTURES % name)
+	return file if file is Texture2D else _unfold(name, file)
+
+
+## Range une image en WebP, sans ses versions réduites : _unfold les refait. Pour graver.gd.
+static func pack_picture(image: Image, quality: float, path: String) -> Error:
+	var file := Resource.new()
+	file.set_meta(WEBP, image.save_webp_to_buffer(true, quality))
+	return ResourceSaver.save(file, path)
+
+
+static func _unfold(name: String, file: Resource) -> Texture2D:
+	_lock.lock() # la carte se peint dans un autre fil
+	if not _unfolded.has(name): # gardée : la déplier prend quelques millisecondes
+		var image := Image.new()
+		image.load_webp_from_buffer(file.get_meta(WEBP))
+		image.generate_mipmaps()
+		_unfolded[name] = ImageTexture.create_from_image(image)
+	_lock.unlock()
+	return _unfolded[name]
 
 
 ## Donne à une matière les images et réglages d'une table ci-dessus.

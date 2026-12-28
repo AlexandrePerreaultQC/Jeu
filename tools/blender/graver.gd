@@ -1,9 +1,12 @@
 extends SceneTree
 ## Range les modèles et textures de Blender (assets/style, ignoré par le jeu) en ressources que
 ## Godot lit sans import : assets/decor/*.res. À relancer après chaque script Python.
-## godot --headless --path . -s tools/blender/graver.gd [-- --seulement=corps,equipement]
+## godot --headless --path . -s tools/blender/graver.gd [-- --seulement=corps,equipement --depuis=<dossier>]
 
 const Hinges := preload("res://src/view/hinges.gd")
+const FineMesh := preload("res://tools/blender/maille_fine.gd")
+const Decor := preload("res://src/view/decor.gd")
+const PackedMesh := preload("res://src/view/packed_mesh.gd")
 
 const FROM := "res://assets/style/"
 const TO := "res://assets/decor/"
@@ -11,7 +14,7 @@ const PICTURES := "res://assets/decor/images/"
 const LARGE := 1024 ## côté à partir duquel une image est compressée (points)
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
-const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet", "perso", "golem", "barque",
+const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet", "perso", "golem", "barque", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers"]
 ## Familles très détaillées, rangées pour peser le moins possible dans le jeu (le zip Mac est près
@@ -19,10 +22,19 @@ const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins
 ## image (toujours compressée).
 const HEAVY := {"troll_mousse": 512, "troll_epaves": 512, "troll_clochers": 512,
 		"massue_mousse": 320, "massue_epaves": 320, "massue_clochers": 320}
+## Les races de bêtes (src/creatures/breeds.gd) et le côté de leur image : mailles déjà légères,
+## rangées par maille_fine.gd, image en WebP (decor.gd la déplie). Leurs sources, trop lourdes pour
+## le dépôt, sont refaites par tools/concepts/ia/betes (finir.sh puis integrer.py) et lues avec « --depuis ».
+const FINE := {"lapin_garenne": 256, "renard_bruyeres": 384, "cerf_futaies": 512, "sanglier_solitaire": 512,
+		"loup_gris": 512, "loup_enchaine": 512, "ours_balafre": 640, "ours_pierres": 640,
+		"chauve_rousse": 512, "chauve_vampire": 512, "chauve_veilleuse": 512,
+		"araignee_roches": 512, "araignee_verre": 512, "mere_oeufs": 640, "mere_voilee": 640, "mere_champignons": 640,
+		"poney_colporteur": 704, "poney_mine": 704, "cheval_labours": 768, "cheval_raid": 768}
+const FINE_QUALITY := 0.85 ## du WebP
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
 const ZONES := {"tunique": 1, "galon": 2, "braies": 3, "chaperon": 4, "peau": 5, "cheveux": 6, "metal": 7, "lueur": 8,
-		"robe": 1, "tapis": 2, "crins": 6}
+		"robe": 1, "tapis": 2, "sabot": 3, "crins": 6}
 ## Pièces fondues en une seule maille : un seul dessin par os.
 const TOGETHER := {
 	"torse_equipe": ["buste", "pelerine", "sac"],
@@ -59,33 +71,40 @@ const SHAPES := {"_f": {
 const WAIST := {"pieces": ["armure_", "tenue_"], "height": 0.915, "back": 0.25}
 ## Pièces du buste : le motif de la tenue s'y dessine (vert des sommets).
 const PATTERNED := ["buste", "pelerine"]
+## Modèles sans image : leurs sommets portent leur creux et leur usure (autels.py).
+const CARVED := ["autels"]
 const LOD_ANGLES := Vector2(60.0, 25.0) ## réunion et coupure des normales, en degrés
 const HEAVY_ANGLE := 90.0 ## réunion des normales quand on allège une maille très détaillée
 const HEAVY_NORMAL := 1.0 / 32.0 ## pas d'arrondi de ses normales
 const HEAVY_UV := 1.0 / 2048.0 ## et de ses points dans l'image
 const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) ## visage des trolls, dans leurs pièces « _corps »
-## Pièces qui ne servent plus : le troll d'origine, remplacé par les trois trolls.
-const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe"]
+## Pièces qui ne servent plus, par le début de leur nom : le troll et les bêtes d'origine, remplacés
+## par les trois trolls et par les races (FINE).
+const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "rabbit_", "fox_", "deer_", "boar_",
+		"wolf_", "bear_", "pony_", "horse_", "chauve_souris_", "araignee_"]
 
 
 var _only: PackedStringArray = [] ## vide : tout
+var _from := FROM ## « --depuis » : lire les sources ailleurs que dans assets/style
 
 
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seulement="):
 			_only = arg.get_slice("=", 1).split(",")
+		elif arg.begins_with("--depuis="):
+			_from = arg.get_slice("=", 1).path_join("")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(PICTURES))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TO + "corps"))
-	for file: String in DirAccess.get_files_at(ProjectSettings.globalize_path(FROM)):
+	for file: String in DirAccess.get_files_at(ProjectSettings.globalize_path(_from)):
 		if file.ends_with(".png") and _wanted(file.get_basename()):
 			_texture(file.get_basename())
 	# Seuls les scripts relancés sont rangés : les autres ressources restent telles quelles.
 	for model: String in MODELS:
-		if FileAccess.file_exists(FROM + model + ".glb") and _wanted(model):
+		if FileAccess.file_exists(_from + model + ".glb") and _wanted(model):
 			_model(model)
-	for model: String in DRESSED:
-		if FileAccess.file_exists(FROM + model + ".glb") and _wanted(model):
+	for model: String in DRESSED + FINE.keys():
+		if FileAccess.file_exists(_from + model + ".glb") and _wanted(model):
 			_dressed(model)
 	quit()
 
@@ -95,9 +114,13 @@ func _wanted(name: String) -> bool:
 
 
 func _texture(name: String) -> void:
-	var image := Image.load_from_file(ProjectSettings.globalize_path(FROM + name + ".png"))
-	if HEAVY.has(name):
-		image.resize(HEAVY[name], HEAVY[name], Image.INTERPOLATE_LANCZOS)
+	var image := Image.load_from_file(ProjectSettings.globalize_path(_from + name + ".png"))
+	var side: int = HEAVY.get(name, FINE.get(name, image.get_width()))
+	if side != image.get_width():
+		image.resize(side, side, Image.INTERPOLATE_LANCZOS)
+	if FINE.has(name):
+		print(name, " ", image.get_size(), " ", error_string(Decor.pack_picture(image, FINE_QUALITY, PICTURES + name + ".res")))
+		return
 	image.generate_mipmaps()
 	var texture := PortableCompressedTexture2D.new()
 	texture.keep_compressed_buffer = true # sans quoi rien n'est écrit dans le fichier
@@ -113,7 +136,7 @@ func _texture(name: String) -> void:
 func _model(name: String) -> void:
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
-	doc.append_from_file(ProjectSettings.globalize_path(FROM + name + ".glb"), state)
+	doc.append_from_file(ProjectSettings.globalize_path(_from + name + ".glb"), state)
 	var scene := doc.generate_scene(state)
 	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var mesh := ArrayMesh.new()
@@ -135,7 +158,7 @@ func _model(name: String) -> void:
 func _scene(name: String) -> Node:
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
-	doc.append_from_file(ProjectSettings.globalize_path(FROM + name + ".glb"), state)
+	doc.append_from_file(ProjectSettings.globalize_path(_from + name + ".glb"), state)
 	return doc.generate_scene(state)
 
 
@@ -158,7 +181,7 @@ func _dressed(name: String) -> void:
 		for file: String in RESHAPED:
 			wanted[file] = wanted[RESHAPED[file]] if wanted.has(RESHAPED[file]) else [RESHAPED[file]]
 	for file: String in wanted:
-		if file in DROPPED:
+		if not FINE.has(name) and DROPPED.any(func(start: String) -> bool: return file.begins_with(start)):
 			continue
 		var split: bool = WAIST.pieces.any(func(start: String) -> bool: return file.begins_with(start))
 		var tools: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()] # haut, bas
@@ -175,12 +198,15 @@ func _dressed(name: String) -> void:
 					continue
 				var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 				var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var worn: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if name in CARVED else PackedColorArray()
 				# Coudes et genoux (hinges.gd) : poids de pliage dans le bleu et l'alpha.
 				var bends := Hinges.weights(arrays, piece, mesh.surface_get_material(k).resource_name)
 				for t in range(0, index.size(), 3):
 					var middle := (at[index[t]] + at[index[t + 1]] + at[index[t + 2]]) / 3.0
 					var low := int(split and middle.y < float(WAIST.height) and middle.z < float(WAIST.back))
 					for i in index.slice(t, t + 3):
+						if not worn.is_empty():
+							color = Color(color.r, worn[i].g, worn[i].b)
 						tools[low].set_color(color if bends.is_empty() else Hinges.painted(color, bends[i]))
 						var vertex := at[i]
 						var normal: Vector3 = arrays[Mesh.ARRAY_NORMAL][i]
@@ -262,6 +288,11 @@ func _halved(arrays: Array, faced: bool) -> Array:
 func _save(st: SurfaceTool, file: String, corners: int, material: String) -> void:
 	st.index()
 	var arrays := st.commit_to_arrays()
+	var path := TO + "corps/" + file + ".res"
+	if FINE.has(material):
+		var fine := FineMesh.build(arrays, material)
+		print(file, " ", FineMesh.counts(fine), " ", error_string(ResourceSaver.save(PackedMesh.pack(fine), path)))
+		return
 	if HEAVY.has(material):
 		arrays = _halved(arrays, file.ends_with("_corps"))
 		corners = arrays[Mesh.ARRAY_INDEX].size()
@@ -272,7 +303,7 @@ func _save(st: SurfaceTool, file: String, corners: int, material: String) -> voi
 		light.generate_lods(LOD_ANGLES.x, LOD_ANGLES.y, [])
 	@warning_ignore("integer_division")
 	print(file, " ", corners / 3, ", formes allégées : ", light.get_surface_lod_count(0), " ",
-			error_string(ResourceSaver.save(light.get_mesh(), TO + "corps/" + file + ".res", ResourceSaver.FLAG_COMPRESS)))
+			error_string(ResourceSaver.save(PackedMesh.pack(light.get_mesh()), path)))
 
 
 func _zone(material: Material) -> int:

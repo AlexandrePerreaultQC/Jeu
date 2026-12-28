@@ -14,6 +14,7 @@ const Tunes := preload("res://src/audio/tunes.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Breeds := preload("res://src/creatures/breeds.gd")
 const Archery := preload("res://src/creatures/archery.gd")
 const Leash := preload("res://src/creatures/leash.gd")
 const Routine := preload("res://src/creatures/routine.gd")
@@ -85,6 +86,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_caves(sim)
 	rng.seed = sim.seed_for("sheep")
 	_place_livestock(sim)
+	rng.seed = sim.seed_for("races")
+	Breeds.assign(list, _lairs(), rng)
 	rng.state = kept
 	for c in list:
 		if c.stats.temper == "guard" and c.village >= 0:
@@ -270,6 +273,14 @@ func _place_bosses(sim: RefCounted) -> void:
 		casters.append(c)
 
 
+## Les boss de l'île -> place de leur repaire.
+func _lairs() -> Dictionary:
+	var out := {}
+	for c in bosses:
+		out[c.kind] = c.home
+	return out
+
+
 ## Les monstres des grottes (CaveCatalog « crew »), selon le niveau du secteur, chacun dans une
 ## salle de son rôle. « patrol » : une bande qui fait le tour de toutes les salles.
 func _place_caves(sim: RefCounted) -> void:
@@ -406,6 +417,8 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 			_infos[c.id] = {"id": c.id, "kind": c.kind, "pos": c.pos, "heading": c.heading,
 					"speed": c.speed, "weapon": c.weapon(), "armor": c.armor, "shield": c.shield,
 					"guard": c.guard, "stagger": c.stagger_left > 0.0, "rider": c.rider}
+			if c.breed > 0: # la première race va sans dire
+				_infos[c.id]["breed"] = c.breed
 			if c.draw >= 0.0:
 				_infos[c.id]["draw"] = c.draw
 			if c.tune >= 0:

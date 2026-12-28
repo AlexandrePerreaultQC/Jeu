@@ -35,3 +35,18 @@ Images : `battle-royale/designs/lot5-*.jpg` et `lot6-*.jpg` du dossier partagé 
 | Lieux isolés | les trois (50) |
 
 Pas encore de choix : village côtier (39), montagne (47).
+
+## Bêtes et montures (choix du 27 décembre 2026)
+
+Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix par bête. Les choix gardés sont dans le jeu ; où chaque race vit : `creatures.md`.
+
+| Bête | Choix d'Alexandre |
+|---|---|
+| Lapin, renard, cerf, sanglier | 26.1, 27.1, 28.1, 29.1 |
+| Loup | 30.1 et 30.2, jamais deux différents l'un à côté de l'autre |
+| Ours | 31.1, le plus courant ; 31.3 si le sorcier aux mêmes runes est sur l'île |
+| Chauve-souris | les trois (32), jamais plusieurs sortes au même endroit |
+| Araignée, araignée mère | 33.1 et 33.2 ; les trois mères (34) |
+| Poney, cheval | 35.1 et 35.2 ; 36.1 et 36.2 |
+
+Pas encore de choix : coursier (37), destrier (38).

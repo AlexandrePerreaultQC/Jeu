@@ -37,6 +37,14 @@ quand les coups se suivent en moins de `COMBO` secondes.
 Les positions sont dans le repère du buste : -Z devant, +X à droite, en mètres. Le poing
 gauche vient seul sur le manche quand l'arme a un `grip`.
 
+## Les gestes des pouvoirs
+
+`src/view/powers/power_gestures.gd` les pose en dernier, par-dessus la marche et la tenue de
+l'arme : l'élan du Dash (`DASH`), l'incantation et le lancer (`CAST`, `THROW`), la prière
+(`PRAY`). Chacun a son fondu à l'entrée et à la sortie (`enter`, `leave`). L'arme reste dans la
+main droite ; la gauche porte la flamme. `tests/power_look_test.gd` essaie chaque geste avec
+chaque arme et refuse une main ou un pied qui saute d'une image à l'autre.
+
 ## Principes suivis
 
 - Les pieds posés ne glissent pas : au sol, un pied recule exactement à la vitesse du corps.
