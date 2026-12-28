@@ -85,7 +85,7 @@ func _frames(count: int) -> void:
 ## Un pouvoir ajouté aux règles doit avoir son apparence, son icône et son bruit.
 func _test_data() -> void:
 	for key: String in PowerRules.POWERS:
-		_check(Looks.LOOKS.has(key), "sans apparence dans power_looks.gd : %s" % key)
+		_check(Looks.LOOKS.get(key, {}).has_all(["aura", "altar", "wake"]), "sans apparence dans power_looks.gd : %s" % key)
 		_check(Icons.has(key), "sans icône : %s" % key)
 		_check(Catalog.SOUNDS.has(Catalog.EVENTS.get(key, "")), "sans bruit dans EVENTS (sound_catalog.gd) : %s" % key)
 
@@ -104,13 +104,14 @@ func _test_settings() -> void:
 			["halo", Looks.FIRE.hand.halo, ["radius"]]]
 	for key: String in Looks.LOOKS:
 		var look: Dictionary = Looks.LOOKS[key]
-		given.append(["wisp", look.aura, ["count"]])
-		given.append(["ribbon", look.wake, ["ribbons"]])
+		given.append(["wisp", look.get("aura", {}), ["count"]])
+		given.append(["ribbon", look.wake, ["ribbons", "lasts"]])
 		if look.has("embers"):
 			given.append(["swarm", look.embers, ["count"]])
 		for name: String in ["start", "stop", "lands"]:
 			_check(not look.has(name) or Looks.BURSTS.has(look.get(name)), "%s : éclat inconnu, %s" % [key, name])
-		_check(ResourceLoader.exists("res://assets/decor/corps/%s.res" % look.altar.stones), "%s : autel sans pierres" % key)
+		if look.has("altar"):
+			_check(ResourceLoader.exists("res://assets/decor/corps/%s.res" % look.altar.stones), "%s : autel sans pierres" % key)
 		for one: Array in look.wake.ribbons:
 			_check(one.size() in [5, 6], "%s : ruban de %d nombres" % [key, one.size()])
 	for kind: String in Looks.BURSTS:
@@ -165,7 +166,7 @@ func _test_effects() -> void:
 			view._process(STEP)
 
 	# Les lueurs de qui porte un pouvoir ; à la mort ou hors de vue, elles partent.
-	for key: String in Looks.LOOKS:
+	for key: String in PowerRules.POWERS:
 		client.fighters[2] = _info(2, Vector3(4, 0, 0), {"power": key})
 		walk.call(1.0)
 		_check(await _shown(view) > 0, "%s : rien autour de qui le porte" % key)
@@ -197,28 +198,35 @@ func _test_effects() -> void:
 	walk.call(0.1)
 	_check(not view._dashes.has(3), "Dash d'un disparu : on le suit encore")
 
-	# Bond d'un autre : une retombée, une seule, quand il touche, où qu'il se pose.
+	# Bond d'un autre : une retombée, une seule, quand il touche, où qu'il se pose. C'est le saut de
+	# tous : sa queue de renard s'efface avant la descente, et les lueurs du pouvoir qu'il porte
+	# ne clignotent pas à chaque saut.
 	var floors := _floors()
 	root.add_child(floors)
 	for k in 2:
 		await physics_frame
 	for name: String in LEAPS:
 		var leap: Dictionary = LEAPS[name]
-		client.fighters[4] = _info(4, _leap_at(leap, 0.0), {"power": "leap"})
+		client.fighters[4] = _info(4, _leap_at(leap, 0.0), {"power": "dash"})
 		walk.call(2.0)
 		client.power_used.emit(4, "leap")
-		var seen := {"count": 0, "at": -1.0, "down": -1.0} # la poussière, et le moment où il touche
+		var seen := {"count": 0, "at": -1.0, "down": -1.0, "tail": -1.0, "dim": false} # la poussière, le moment où il touche
 		walk.call(2.4, func(t: float) -> void:
 			for burst in view._bursts: # l'éclat du départ, lui, naît avec l'annonce
 				if t > STEP * 1.5 and burst._seconds == float(Looks.BURSTS.landing.seconds) and is_equal_approx(burst._age, STEP):
 					seen.count += 1
 					seen.at = t - STEP
 			client.fighters[4].pos = _leap_at(leap, t)
+			if view._bearers[4]._wakes.has("leap") and view._bearers[4]._wakes.leap.visible:
+				seen.tail = t - leap.get("run", 0.0)
+			seen.dim = seen.dim or view._bearers[4]._shown < 1.0
 			if seen.down < 0.0 and t > leap.get("run", 0.0) + 0.5 and is_equal_approx(client.fighters[4].pos.y, leap.get("floor", 0.0)):
 				seen.down = t)
 		var wanted: int = leap.get("dust", 1)
 		_check(seen.count == wanted and (wanted == 0 or absf(seen.at - seen.down) < 0.05) and view._flights.is_empty(),
 				"retombée du bond, %s : %s" % [name, seen])
+		_check(seen.tail > 0.2 and seen.tail < 0.75, "queue de renard, %s : vue jusqu'à %.2f s" % [name, seen.tail])
+		_check(not seen.dim, "%s : un saut éteint les lueurs de son pouvoir" % name)
 	floors.free()
 	client.fighters[4] = _info(4, Vector3(8, 0, 9), {"power": "leap"})
 	# Le mien : en salle, l'annonce me trouve déjà en l'air, et la poussière reste où j'ai pris appui.
@@ -297,7 +305,7 @@ func _leap_at(leap: Dictionary, t: float) -> Vector3:
 ## Un autel : éveillé, prié, endormi, de près et de loin.
 func _test_altar() -> void:
 	var slope := func(x: float, _z: float) -> float: return x * 0.2
-	for key: String in Looks.LOOKS:
+	for key: String in PowerRules.POWERS:
 		var altar := AltarView.new()
 		root.add_child(altar)
 		altar.setup(key, Vector3(5, 1, 5), slope)

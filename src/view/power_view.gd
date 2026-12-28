@@ -176,9 +176,10 @@ func _burst(kind: String, key: String, at: Vector3) -> void:
 
 
 func _glaze(id: int, key: String, seconds := 0.0) -> void:
+	var lasts := seconds if seconds > 0.0 else float(Looks.LOOKS[key].get("glaze", 0.0))
 	var place := _place(id)
-	if not place.is_empty() and place.near and place.rig != null:
-		_ghosts.glaze(place.rig, key, seconds if seconds > 0.0 else float(Looks.LOOKS[key].get("glaze", 0.3)))
+	if lasts > 0.0 and not place.is_empty() and place.near and place.rig != null:
+		_ghosts.glaze(place.rig, key, lasts)
 
 
 func _dash(id: int, dir: Vector3) -> void:
@@ -244,7 +245,7 @@ func _state(key: String, sprint: bool, cast: bool) -> Dictionary:
 func _show_fighter(id: int, state: Dictionary, delta: float) -> void:
 	if _dashes.has(id):
 		state.runs.append("dash")
-	if _flights.has(id):
+	if _flights.has(id) and _flights[id].air <= float(Looks.LOOKS[_flights[id].key].wake.get("lasts", FLIGHT_MAX)):
 		state.runs.append(_flights[id].key)
 	if not _bearers.has(id):
 		if state.key == "" and state.runs.is_empty() and not state.cast:

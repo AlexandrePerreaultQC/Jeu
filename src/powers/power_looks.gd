@@ -8,14 +8,16 @@ extends RefCounted
 const PowerRules := preload("res://src/powers/power_rules.gd")
 
 ## « core » : le cœur le plus clair ; « deep » : le bord sombre de la lueur ; la teinte
-## elle-même est « color » dans POWERS (sans pouvoir de ce nom, « core »).
+## elle-même est « color » dans POWERS, ou « tint » ici pour ce qui n'est pas un pouvoir d'autel.
 ## « aura » : les lueurs qui tournent autour du porteur (power_wisp) ; « embers » : au choix,
 ## des étincelles autour de lui (power_swarm).
 ## « wake » : rubans laissés par sa course (power_ribbon), life en secondes, chacun [à droite,
-## en haut, largeur, ondulation, retard (s), longueur (part de life)] ; « wings » : des ailes aux
+## en haut, largeur, ondulation, retard (s), longueur (part de life)], « power » : leur force (1
+## sans rien), « lasts » : ils cessent après tant de secondes en l'air ; « wings » : des ailes aux
 ## chevilles ; « start » et « stop » : éclats de BURSTS au départ et à l'arrivée ; « lands » : à la
 ## place de « stop », pour un bond, celui de la retombée ; « glaze » : secondes où tout le corps
-## brille au départ.
+## brille au départ. « altar » : au choix, les pierres de son autel. Qui se porte (POWERS) a une
+## « aura » et un « altar ».
 const LOOKS := {
 	"dash": {"core": Color(0.90, 1.0, 1.0), "deep": Color(0.10, 0.34, 0.78),
 			"aura": {"count": 2, "radius": 0.50, "height": 0.72, "pace": 4.4, "bob": 0.10, "tilt": 0.45,
@@ -36,14 +38,12 @@ const LOOKS := {
 			"wings": true, "start": "spur", "glaze": 0.55,
 			"altar": {"stones": "autel_aile", "low": Color(0.33, 0.29, 0.23), "high": Color(0.78, 0.71, 0.58),
 					"sky": Color(0.24, 0.80, 0.52)}},
-	"leap": {"core": Color(1.0, 0.90, 0.62), "deep": Color(0.70, 0.20, 0.05),
-			"aura": {"count": 1, "radius": 0.52, "height": 0.62, "pace": 2.6, "bob": 0.05, "tilt": 0.10,
-					"hop": 0.34, "size": 0.034, "tail": 0.42},
-			"wake": {"life": 0.36, "tip": 1.0, "ribbons": [[0.0, 0.92, 0.36, 0.08, 0.0], [-0.07, 0.90, 0.20, 0.12, 0.01, 0.9],
-					[0.08, 0.95, 0.18, 0.12, 0.02, 0.8]]},
-			"start": "leap", "lands": "landing", "glaze": 0.35,
-			"altar": {"stones": "autel_oreille", "low": Color(0.27, 0.20, 0.18), "high": Color(0.66, 0.52, 0.45),
-					"sky": Color(0.78, 0.26, 0.46)}},
+	# Le Bond n'est plus un pouvoir d'autel : c'est le saut de tous, qu'on voit sans cesse. Une courte
+	# queue de renard au départ, un peu de poussière, et rien devant la visée à la descente.
+	"leap": {"core": Color(1.0, 0.90, 0.62), "tint": Color(1.0, 0.5, 0.2), "deep": Color(0.70, 0.20, 0.05),
+			"wake": {"life": 0.17, "tip": 1.0, "power": 0.55, "lasts": 0.35, "ribbons": [[0.0, 0.84, 0.30, 0.05, 0.0],
+					[-0.05, 0.88, 0.16, 0.09, 0.01, 0.85]]},
+			"start": "leap", "lands": "landing"},
 	"fire": {"core": Color(1.0, 0.90, 0.52), "deep": Color(0.72, 0.09, 0.02),
 			"aura": {"count": 1, "radius": 0.46, "height": 1.12, "pace": 2.3, "bob": 0.14, "tilt": 0.22,
 					"size": 0.034, "tail": 0.30},
@@ -107,17 +107,12 @@ const BURSTS := {
 			["dust", {"count": 8, "span": 0.55, "reach": 0.8, "rise": 0.5, "size": Vector2(0.09, 0.18), "grow": 1.6,
 					"up": 0.10, "power": 0.45}],
 			["lamp", {"energy": 1.6, "range": 5.0, "span": 0.35, "up": 0.4}]]},
-	"leap": {"seconds": 0.8, "parts": [
-			["ground", {"half": 2.4, "wave_span": 0.42, "wave_width": 0.55, "dust": 0.75}],
-			["dust", {"count": 16, "span": 0.75, "reach": 1.5, "rise": 0.7, "size": Vector2(0.12, 0.26), "grow": 1.8,
-					"up": 0.12, "power": 0.7}],
-			["swarm", {"count": 26, "span": 0.70, "reach": 0.9, "rise": 3.4, "fall": 3.0, "size": Vector2(0.010, 0.028),
-					"stretch": 1.5, "up": 0.2}],
-			["lamp", {"energy": 1.8, "range": 6.0, "span": 0.35, "up": 0.5}]]},
-	"landing": {"seconds": 0.8, "parts": [
-			["ground", {"half": 2.2, "wave_span": 0.40, "wave_width": 0.6, "dust": 1.0}],
-			["dust", {"count": 18, "span": 0.75, "reach": 1.5, "rise": 0.6, "size": Vector2(0.12, 0.28), "grow": 1.7,
-					"up": 0.10, "power": 0.8}]]},
+	"leap": {"seconds": 0.6, "parts": [
+			["dust", {"count": 7, "span": 0.55, "reach": 0.8, "rise": 0.45, "size": Vector2(0.07, 0.15), "grow": 1.7,
+					"up": 0.08, "power": 0.45}]]},
+	"landing": {"seconds": 0.6, "parts": [
+			["dust", {"count": 9, "span": 0.60, "reach": 0.9, "rise": 0.40, "size": Vector2(0.08, 0.17), "grow": 1.7,
+					"up": 0.08, "power": 0.5}]]},
 	# Une boule de feu éclate : son souffle, 3 m (POWERS.fire.radius), est celui des règles.
 	"blast": {"seconds": 7.0, "parts": [
 			["halo", {"radius": 4.2, "span": 0.24, "up": 0.4, "rays": 0.8}],
@@ -156,7 +151,7 @@ const FIRE := {"radius": 0.46, "lamp": {"energy": 3.0, "range": 10.0},
 
 
 static func tint(key: String) -> Color:
-	return PowerRules.POWERS.get(key, {}).get("color", core(key))
+	return PowerRules.POWERS.get(key, {}).get("color", LOOKS[key].get("tint", core(key)))
 
 
 static func core(key: String) -> Color:
