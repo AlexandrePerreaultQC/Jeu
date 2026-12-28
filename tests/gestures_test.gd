@@ -1,7 +1,8 @@
 extends SceneTree
 ## Mouvements du corps : chaque arme a sa tenue et ses coups, les mains et les pieds arrivent
-## où la pose le dit, la main gauche reste sur le manche, les pieds posés ne glissent pas,
-## une roulade ne traverse pas le sol.
+## où la pose le dit, la main gauche reste sur le manche, l'arme hors du corps et du sol, les
+## pieds posés ne glissent pas, une roulade ne traverse pas le sol, un grand saut ne court pas
+## dans le vide.
 ## godot --headless --path . -s tests/gestures_test.gd
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -36,6 +37,14 @@ const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
 const ZONE := {"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, -1), "angle": 0.0, "radius": 3.0, "inner": 0.0,
 		"length": 3.0, "width": 2.0} ## une zone d'attaque (boss_moves.zones_for)
 
+## Tenues essayées par _held() : ce que fait le corps, et s'il est sur ses gardes ou pare.
+const STANCES := {
+	"au repos": {}, "en marche": {"speed": 3.0}, "en course": {"speed": 7.5}, "accroupi": {"crouched": true},
+	"accroupi, en marche": {"crouched": true, "speed": 2.0}, "en garde": {"ready": true},
+	"accroupi, en garde": {"crouched": true, "ready": true}, "en parade": {"ready": true, "guard": true},
+}
+const IN_BODY := 0.12 ## longueur d'arme permise contre le ventre (m)
+
 var _errors := ErrorCounter.new()
 var _failures := 0
 var _rig: BodyRig
@@ -54,8 +63,12 @@ func _run() -> void:
 	_data()
 	_steps()
 	_walk()
+	_held()
 	_strikes()
 	_roll()
+	_leaps()
+	_leaps_afar()
+	_wades()
 	_beasts()
 	_crawlers()
 	_bosses()
@@ -141,7 +154,53 @@ func _walk() -> void:
 			_check(head_low > (0.9 if crouched else 1.25), "tête à %.2f m à %.1f m/s" % [head_low, speed])
 
 
-## Chaque coup de chaque arme : la main droite suit le geste, la gauche reste sur le manche.
+## Où est l'arme que tient _rig, « box » étant la boîte de sa maille : { low : son point le plus
+## bas (m), inside : longueur dans le torse ou la tête (m) }.
+func _weapon_at(box: AABB) -> Dictionary:
+	var hold := _rig.hand.global_transform
+	var into := _rig.chest.global_transform.affine_inverse()
+	var low := INF
+	var inside := 0.0
+	for k in 41:
+		var at := hold * Vector3(0, 0, lerpf(box.position.z, box.end.z, k / 40.0))
+		low = minf(low, at.y)
+		var c := into * at
+		var torso := c.y > 0.80 and c.y < 1.48 and pow(c.x / 0.21, 2.0) + pow(c.z / 0.155, 2.0) < 1.0
+		if torso or (c.y >= 1.48 and c.distance_to(Vector3(0, 1.62, -0.03)) < 0.15):
+			inside += box.size.z / 40.0
+	return {"low": low, "inside": inside}
+
+
+## Chaque arme de mêlée, dans chaque tenue : ni dans le corps, ni dans le sol.
+func _held() -> void:
+	for weapon: String in _carried():
+		if CombatAnim.is_ranged(weapon) or Rules.is_weaponless(weapon) or weapon == "fists":
+			continue
+		var box := LootView.weapon_mesh(weapon).get_aabb()
+		for name: String in STANCES:
+			var stance: Dictionary = STANCES[name]
+			var anim := CombatAnim.new()
+			var motion := BodyMotion.new()
+			var pose := BodyPose.new()
+			anim.equip(weapon)
+			anim.guard = stance.get("guard", false)
+			motion.want_ready = stance.get("ready", false)
+			var now := {"velocity": Vector3(0, 0, -float(stance.get("speed", 0.0))), "crouched": stance.get("crouched", false)}
+			for frame in 80:
+				anim.advance(1.0 / 60.0)
+				motion.advance(1.0 / 60.0, now)
+				motion.fill(pose)
+				anim.apply(pose, motion)
+				_rig.pose(pose)
+				if frame < 40:
+					continue
+				var at := _weapon_at(box)
+				_check(at.low > -0.03, "%s %s : dans le sol de %.2f m" % [weapon, name, -at.low])
+				_check(at.inside < IN_BODY, "%s %s : %.2f m dans le corps" % [weapon, name, at.inside])
+
+
+## Chaque coup de chaque arme : la main droite suit le geste, la gauche reste sur le manche,
+## l'arme ne traverse ni le corps ni le sol, et le tranchant va devant à l'impact.
 func _strikes() -> void:
 	for weapon: String in _carried():
 		if CombatAnim.is_ranged(weapon) or Rules.is_weaponless(weapon):
@@ -155,8 +214,13 @@ func _strikes() -> void:
 			anim.equip(weapon)
 			anim.play_attack(weapon)
 			anim.variant = turn_of
-			var seconds: float = float(Rules.WEAPONS[weapon].windup) + Rules.RECOVERY
-			var steps := ceili(seconds * 60.0) + 2
+			motion.want_ready = turn_of > 0 # le second geste suit toujours un premier : il part de la garde
+			for n in 30:
+				motion.advance(1.0 / 60.0, {})
+			var windup: float = Rules.WEAPONS[weapon].windup
+			var steps := ceili((windup + Rules.RECOVERY) * 60.0) + 2
+			var box := AABB() if weapon == "fists" else LootView.weapon_mesh(weapon).get_aabb()
+			var blade := Vector3.INF
 			for n in steps:
 				anim.advance(1.0 / 60.0)
 				motion.want_ready = anim.on_guard()
@@ -169,6 +233,20 @@ func _strikes() -> void:
 				var aim: Vector3 = _rig.chest.global_transform * pose.hands[1]
 				_check(wrist.distance_to(aim) < NEAR, "%s : main droite à %.2f m du geste" % [what, wrist.distance_to(aim)])
 				_check(wrist.y > 0.3, "%s : main au sol" % what)
+				if weapon == "fists":
+					continue
+				var at := _weapon_at(box)
+				_check(at.low > -0.03, "%s : dans le sol de %.2f m" % [what, -at.low])
+				_check(at.inside < IN_BODY, "%s : %.2f m dans le corps" % [what, at.inside])
+				var hold := _rig.hand.global_transform
+				var now := hold * Vector3(0, 0, box.position.z * 0.8)
+				if n == floori(windup * 60.0) - 1 and not move.get("flat", false):
+					var edge: Vector3 = held.get("edge", Vector3.RIGHT)
+					var ahead := (hold.basis * edge).normalized().dot((now - blade).normalized())
+					# Un fil selon X a deux tranchants ; les autres n'en ont qu'un.
+					ahead = absf(ahead) if edge == Vector3.RIGHT else ahead
+					_check(ahead > 0.7, "%s : le tranchant n'est pas devant (%.2f)" % [what, ahead])
+				blade = now
 				if pose.grip_k < 0.999 or not (move.has("grip") and held.has("grip")):
 					continue
 				# Deux mains : le poing gauche est sur la droite que fait le manche.
@@ -177,6 +255,114 @@ func _strikes() -> void:
 				var off := (left - haft * left.dot(haft)).length()
 				_check(off < NEAR, "%s : main gauche à %.2f m du manche" % [what, off])
 			_check(anim.attack < 0.0, "%s : le coup %d ne finit pas" % [weapon, turn_of])
+
+
+## Le grand saut de _rig, départ à « speed » m/s ; « seen » reçoit (temps, hauteur, pose) à
+## chaque image, jusqu'à une demi-seconde après la réception.
+func _leap_of(motion: BodyMotion, speed: float, seen: Callable) -> void:
+	var pose := BodyPose.new()
+	for frame in 60:
+		motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -speed)})
+	var t := 0.0
+	var before := 0.0
+	while t < Rules.jump_seconds() + 0.6:
+		t += 1.0 / 60.0
+		var height := maxf(Rules.jump_up() * t - 0.5 * float(Rules.JUMP.gravity) * t * t, 0.0)
+		var up := height > 0.0
+		motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -(float(Rules.JUMP.speed) if up and speed > 0.0 else speed)),
+				"leaping": up, "fall": (before - height) * 60.0})
+		before = height
+		motion.fill(pose)
+		_rig.pose(pose)
+		seen.call(t, height, pose)
+
+
+## Le grand saut : le corps passe d'une pose à l'autre sans à-coup, les pieds arrivent où elle
+## le dit et jamais sous le sol, et la réception fléchit bien plus que celle d'un petit saut.
+func _leaps() -> void:
+	for speed: float in [0.0, 7.5]:
+		for start: float in [0.0, 0.5]: # d'un pied, puis de l'autre
+			var motion := BodyMotion.new()
+			motion.phase = start
+			var last := {}
+			var low := [INF]
+			var what := "saut à %.1f m/s" % speed
+			_leap_of(motion, speed, func(t: float, height: float, pose: BodyPose) -> void:
+				for i in 2:
+					var foot := BodyRig.turn(pose.foot_turn[i])
+					var ankle: Vector3 = pose.feet[i] + foot * Vector3(0, Body.ANKLE_HEIGHT, 0)
+					var gap := _rig.ankles[i].global_position.distance_to(ankle)
+					_check(gap < NEAR, "%s, %.2f s : pied %d à %.2f m de son appui" % [what, t, i, gap])
+					_check(pose.feet[i].y + height > -0.01, "%s, %.2f s : pied %d sous le sol" % [what, t, i])
+					if height > 0.3 and last.has(i):
+						var hop: float = pose.feet[i].distance_to(last[i])
+						_check(hop < 0.15, "%s, %.2f s : pied %d saute de %.2f m" % [what, t, i, hop]) # 9 m/s : l'allure de la course
+					last[i] = pose.feet[i]
+				if height <= 0.0:
+					low[0] = minf(low[0], pose.hips_at.y))
+			_check(motion.leap == 0.0, "%s : encore en l'air après la réception" % what)
+			_check(low[0] < -float(BodyMotion.LAND.drop[0]) - 0.08, "%s : réception à peine fléchie (%.2f m)" % [what, low[0]])
+
+
+## Un autre combattant, dont les nouvelles arrivent dix fois par seconde : il est en l'air
+## pour de bon du départ à la réception, même au sommet où il ne monte ni ne tombe.
+func _leaps_afar() -> void:
+	var view := FighterView.new()
+	root.add_child(view)
+	view.set_process(false)
+	view.setup({"id": 3, "weapon": "sword"})
+	var t := -1.0
+	var news := 0.0
+	while t < Rules.jump_seconds() + 1.0:
+		t += 1.0 / 60.0
+		news -= 1.0 / 60.0
+		if news <= 0.0:
+			news = 0.1
+			var up := t > 0.0 and t < Rules.jump_seconds()
+			var height := Rules.jump_up() * t - 0.5 * float(Rules.JUMP.gravity) * t * t if up else 0.0
+			view.apply({"id": 3, "weapon": "sword", "speed": 9.0, "pos": Vector3(0, height, -9.0 * (t + 1.0)), "leap": up})
+		view._process(1.0 / 60.0)
+		if view.position.y > 1.5:
+			_check(view._motion.leap == 1.0, "saut vu de loin : il court dans le vide à %.1f m" % view.position.y)
+	_check(view._motion.leap == 0.0, "saut vu de loin : encore en l'air après la réception")
+	view.free()
+
+
+## Dans l'eau : les pieds se posent au fond, montent plus haut pour en sortir, et ni les mains
+## ni l'arme ne trempent.
+func _wades() -> void:
+	var dry := _foot_top(0.0)
+	_check(_foot_top(0.4) > dry + 0.08, "eau aux genoux : les pieds ne montent pas plus haut qu'au sec")
+	for depth: float in [0.4, 0.7, 1.0]:
+		for weapon: String in ["fists", "sword", "halberd"]:
+			var anim := CombatAnim.new()
+			var motion := BodyMotion.new()
+			var pose := BodyPose.new()
+			anim.equip(weapon)
+			for frame in 150:
+				anim.advance(1.0 / 60.0)
+				motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -7.5 * Rules.wade_pace(depth)), "depth": depth})
+				motion.fill(pose)
+				anim.apply(pose, motion)
+				_rig.pose(pose)
+				if frame < 60:
+					continue
+				for i in 2:
+					_check(pose.feet[i].y > -0.01, "eau de %.1f m : pied %d sous le fond" % [depth, i])
+					_check(_rig.wrists[i].global_position.y > depth, "eau de %.1f m, %s : main %d mouillée" % [depth, weapon, i])
+
+
+## Jusqu'où montent les pieds en marchant à 4 m/s dans tant d'eau (m).
+func _foot_top(depth: float) -> float:
+	var motion := BodyMotion.new()
+	var pose := BodyPose.new()
+	var top := 0.0
+	for frame in 150:
+		motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -4.0), "depth": depth})
+		motion.fill(pose)
+		if frame > 60:
+			top = maxf(top, pose.feet[0].y)
+	return top
 
 
 ## En boule, rien ne passe sous le sol et le corps se relève à sa place.

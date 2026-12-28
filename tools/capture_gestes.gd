@@ -2,6 +2,9 @@ extends SceneTree
 ## Planches des poses et des coups d'un combattant, sans île : une ligne par arme.
 ## xvfb-run -a godot --rendering-driver opengl3 --path . -s tools/capture_gestes.gd -- --out=captures
 ##     [--vue=profil|face|dos|dessus] [--scene=repos,course,coups,suite,divers] [--armes=sword,axe]
+##     [--cadre=4.4 : mètres montrés, pour les armes longues] [--tuile=450 : pixels par image]
+## scene=saut : le grand saut, en courant puis sur place, de l'élan à la réception ; scene=eau :
+##     la marche dans l'eau, aux genoux, aux cuisses et à la taille (une ligne chacun).
 ## scene=betes : les animaux (repos, pas, course, attaque, mort).
 ## scene=portraits : les animaux immobiles, en grand, de profil, de trois quarts avant et arrière.
 ## scene=cavalier : un cavalier sur sa monture, à l'arrêt, au pas, au trot, au galop
@@ -22,7 +25,6 @@ const CreaturesView := preload("res://src/view/creatures_view.gd")
 const GOBLINS := ["goblin", "goblin_archer", "goblin_chief"]
 const Rules := preload("res://src/game/rules.gd")
 
-const TILE := Vector2i(300, 300)
 const WEAPONS := ["fists", "sword", "dagger", "axe", "mace", "spear", "bow", "crossbow", "lordblade", "troll_club", "warhammer", "halberd", "cutlass",
 		"menhir_hammer", "thorn_sword", "ninth_blade", "obsidian_axe", "aurora_spear"]
 const YAWS := {"profil": PI * 0.5, "face": PI * 0.86, "dos": 0.25, "dessus": 0.3}
@@ -32,6 +34,7 @@ var _view: SubViewport
 var _camera: Camera3D
 var _out := "captures"
 var _yaw := 0.0
+var _tile := Vector2i(300, 300)
 
 
 func _initialize() -> void:
@@ -39,7 +42,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var asked := {"vue": "face", "scene": "repos,course,coups,suite,divers", "armes": ",".join(WEAPONS)}
+	var asked := {"vue": "face", "scene": "repos,course,coups,suite,divers", "armes": ",".join(WEAPONS), "cadre": "2.6", "tuile": "300"}
 	for arg in OS.get_cmdline_user_args():
 		var parts := arg.trim_prefix("--").split("=")
 		if parts[0] == "out":
@@ -47,7 +50,9 @@ func _run() -> void:
 		elif parts.size() == 2:
 			asked[parts[0]] = parts[1]
 	DirAccess.make_dir_recursive_absolute(_out)
+	_tile = Vector2i.ONE * int(asked.tuile)
 	_build(asked.vue)
+	_camera.size = float(asked.cadre)
 	for scene: String in String(asked.scene).split(","):
 		await call("_" + scene, String(asked.armes).split(","), "%s_%s.png" % [scene, asked.vue])
 	quit()
@@ -55,7 +60,7 @@ func _run() -> void:
 
 func _build(from: String) -> void:
 	_view = SubViewport.new()
-	_view.size = TILE
+	_view.size = _tile
 	_view.own_world_3d = true
 	_view.msaa_3d = Viewport.MSAA_4X
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -121,12 +126,12 @@ func _shot() -> Image:
 
 ## columns : liste de Callable(fighter) à jouer avant chaque image.
 func _sheet(file: String, rows: Array, columns: int, act: Callable) -> void:
-	var sheet := Image.create(TILE.x * columns, TILE.y * rows.size(), false, Image.FORMAT_RGB8)
+	var sheet := Image.create(_tile.x * columns, _tile.y * rows.size(), false, Image.FORMAT_RGB8)
 	for r in rows.size():
 		var fighter := _fighter(rows[r])
 		for c in columns:
 			act.call(fighter, rows[r], c)
-			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, TILE), Vector2i(c, r) * TILE)
+			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, _tile), Vector2i(c, r) * _tile)
 		fighter.free()
 	sheet.save_png(_out.path_join(file))
 
@@ -222,7 +227,7 @@ func _etats(_weapons: Array, file: String) -> void:
 		[{"weapon": "axe", "armor": 2}, 0.0, "attack"], [{"weapon": "sword", "mount": "horse"}, 0.0, ""],
 		[{"weapon": "sword", "mount": "horse"}, 9.0, "attack"], [{"weapon": "lute", "air": 1}, 0.0, ""],
 		[{"weapon": "spear", "armor": 1, "shield": 2, "guard": true}, 0.0, ""], [{"weapon": "bow", "crouch": true}, 0.0, ""]]
-	var sheet := Image.create(TILE.x * cases.size(), TILE.y * 2, false, Image.FORMAT_RGB8)
+	var sheet := Image.create(_tile.x * cases.size(), _tile.y * 2, false, Image.FORMAT_RGB8)
 	for row in 2:
 		for c in cases.size():
 			var f := _fighter(cases[c][0].weapon, cases[c][0]) if row == 0 else _goblin(cases[c][0])
@@ -231,9 +236,61 @@ func _etats(_weapons: Array, file: String) -> void:
 			if cases[c][2] == "attack":
 				f.play_attack(cases[c][0].weapon)
 				_play(f, float(Rules.WEAPONS[cases[c][0].weapon].windup) * 0.75)
-			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, TILE), Vector2i(c, row) * TILE)
+			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, _tile), Vector2i(c, row) * _tile)
 			f.free()
 	sheet.save_png(_out.path_join(file))
+
+
+## Le grand saut (Rules.JUMP) : une ligne en courant, une sur place, par arme.
+func _saut(weapons: Array, file: String) -> void:
+	var rows := []
+	for w: String in weapons:
+		rows.append_array([w, w])
+	var state := {"row": -1}
+	var times := [0.02, 0.12, 0.35, 0.60, 0.85, 1.10, 1.35, 1.48, 1.56, 1.66, 1.80, 2.00]
+	await _sheet(file, rows, times.size(), func(f: FighterView, _w: String, c: int) -> void:
+		if c == 0:
+			state.row += 1
+			state.t = 0.0
+		var run := float(Rules.JUMP.speed) if int(state.row) % 2 == 0 else 0.0
+		if c == 0 and run > 0.0:
+			f._speed = 7.5
+			_play(f, 0.6 + 0.13)
+		while float(state.t) < float(times[c]):
+			state.t += STEP
+			var up := Rules.jump_up() * float(state.t) - 0.5 * float(Rules.JUMP.gravity) * pow(state.t, 2.0)
+			f._leaping = up > 0.0
+			f.position.y = maxf(up, 0.0)
+			f._speed = (run if up > 0.0 else 7.5) if run > 0.0 else 0.0
+			f._animate(STEP)
+		_look(f.position + Vector3(0, 0.95, -0.15)))
+
+
+## La marche dans l'eau : genoux, cuisses, taille ; l'eau est montrée par une nappe claire.
+func _eau(weapons: Array, file: String) -> void:
+	var depths := [0.35, 0.65, 1.05]
+	var sheet := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(9, 9)
+	var paint := StandardMaterial3D.new()
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.albedo_color = Color(0.35, 0.60, 0.75, 0.45)
+	plane.material = paint
+	sheet.mesh = plane
+	_view.add_child(sheet)
+	var state := {"row": -1}
+	await _sheet(file, [weapons[0], weapons[0], weapons[0]], 8, func(f: FighterView, _w: String, c: int) -> void:
+		if c == 0:
+			state.row += 1
+			var depth: float = depths[state.row]
+			sheet.position.y = depth
+			FighterView.Footing.water = func(_at: Vector3) -> float: return depth
+			f._speed = 5.0 * Rules.wade_pace(depth)
+			_play(f, 1.2)
+		else:
+			_play(f, 1.0 / (8.0 * f._motion.cadence(f._speed))))
+	FighterView.Footing.water = Callable()
+	sheet.free()
 
 
 func _goblin(info: Dictionary) -> FighterView:
@@ -252,7 +309,7 @@ func _betes(asked: Array, file: String) -> void:
 	var kinds: Array = asked if AnimalView.SHAPES.has(asked[0]) else BEASTS
 	var acts: Array = [[0.0, 0.5], [0.0, 2.2], [1.6, 0.6], [1.6, 0.12], [1.6, 0.12], [-1.0, 0.5], [-1.0, 0.07], [-1.0, 0.07],
 			["attack", 0.1], ["", 0.12], ["", 0.12], ["death", 0.3], ["", 2.0]]
-	var sheet := Image.create(TILE.x * acts.size(), TILE.y * kinds.size(), false, Image.FORMAT_RGB8)
+	var sheet := Image.create(_tile.x * acts.size(), _tile.y * kinds.size(), false, Image.FORMAT_RGB8)
 	for r in kinds.size():
 		var shape: Dictionary = AnimalView.SHAPES[kinds[r]]
 		var beast := AnimalView.new()
@@ -273,7 +330,7 @@ func _betes(asked: Array, file: String) -> void:
 			for k in roundi(float(acts[c][1]) * 60.0):
 				beast._process(STEP)
 				beast.position = Vector3.ZERO
-			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, TILE), Vector2i(c, r) * TILE)
+			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, _tile), Vector2i(c, r) * _tile)
 		beast.free()
 	sheet.save_png(_out.path_join(file))
 	_camera.size = 2.6
@@ -305,7 +362,7 @@ func _portraits(asked: Array, file: String) -> void:
 		beast.free()
 	sheet.save_png(_out.path_join(file))
 	_yaw = keep
-	_view.size = TILE
+	_view.size = _tile
 	_camera.size = 2.6
 
 
@@ -353,7 +410,7 @@ func _cavalier(asked: Array, file: String) -> void:
 	beast.free()
 	rider.free()
 	sheet.save_png(_out.path_join(file))
-	_view.size = TILE
+	_view.size = _tile
 	_camera.size = 2.6
 
 
@@ -361,7 +418,7 @@ func _cavalier(asked: Array, file: String) -> void:
 func _boss(_asked: Array, file: String) -> void:
 	var acts: Array = [["", 0.5], ["", 1.6], ["walk", 0.8], ["", 0.15], ["", 0.15], ["", 0.15], ["warn", 0.35], ["", 0.4],
 			["hit", 0.0], ["", 0.15], ["", 0.5], ["hurt", 0.08], ["death", 0.35], ["", 0.5], ["", 2.0]]
-	var sheet := Image.create(TILE.x * acts.size(), TILE.y * BOSSES.size(), false, Image.FORMAT_RGB8)
+	var sheet := Image.create(_tile.x * acts.size(), _tile.y * BOSSES.size(), false, Image.FORMAT_RGB8)
 	var r := 0
 	for kind: String in BOSSES:
 		var boss := BossView.new()
@@ -394,7 +451,7 @@ func _boss(_asked: Array, file: String) -> void:
 					boss.apply({"pos": at})
 				boss._process(STEP)
 			_look(boss.position + Vector3(0, float(Catalog.KINDS[kind].tall) * 0.42, 0), _camera.size * 0.2)
-			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, TILE), Vector2i(c, r) * TILE)
+			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, _tile), Vector2i(c, r) * _tile)
 		r += 1
 		boss.free()
 	sheet.save_png(_out.path_join(file))

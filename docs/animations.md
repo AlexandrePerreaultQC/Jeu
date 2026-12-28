@@ -8,7 +8,7 @@ système. Apparence seule : rien ici ne change une portée, une vitesse ni une z
 | Fichier | Rôle |
 | --- | --- |
 | `src/view/body_pose.gd` | Une pose : bassin, buste, tête, où vont les mains et les pieds, comment l'arme est tournée. Que des données. |
-| `src/view/body_motion.gd` | La marche : `advance()` puis `fill(pose)`. Repos, pas, course, virages, saut, réception, accroupi, nage, selle. |
+| `src/view/body_motion.gd` | La marche : `advance()` puis `fill(pose)`. Repos, pas, course, virages, petit et grand saut, réception, accroupi, marche dans l'eau, nage, selle. |
 | `src/view/combat_anim.gd` | Le combat par-dessus : `advance()` puis `apply(pose, motion)`. Tenue de l'arme, coups, garde, visée, roulade, vacillement. |
 | `src/view/body_rig.gd` | Le corps articulé : `pose(pose)` place les os. Bras et jambes se plient seuls (`limbs.gd`) pour que mains et pieds arrivent où la pose le dit. |
 
@@ -23,7 +23,9 @@ des armes et des coups dans `src/view/gestures.gd`.
 | Buste penché, bassin, rebond, épaules qui croisent | `TRUNK` |
 | Balancement des bras | `HAND` |
 | Respiration, poids d'une jambe à l'autre, regard | `IDLE` |
-| Position de garde, accroupi, saut, réception, nage, selle | `READY`, `CROUCH`, `AIR`, `LAND`, `SWIM`, `SADDLE` |
+| Position de garde, accroupi, petit saut, réception, nage, selle | `READY`, `CROUCH`, `AIR`, `LAND`, `SWIM`, `SADDLE` |
+| Grand saut (élan, montée, sommet, chute), en courant et sur place | `LEAP` |
+| Marche dans l'eau : genoux, buste, mains et arme au sec | `WADE` |
 | Comment on porte une arme (repos, course, garde, parade) | `CARRY` (`gestures.gd`), une entrée par arme |
 | Un coup | `STRIKES`, quatre clés : `armed`, `mid`, `hit`, `follow` |
 | Viser à l'arc ou à l'arbalète | `AIM` |
@@ -36,6 +38,28 @@ quand les coups se suivent en moins de `COMBO` secondes.
 
 Les positions sont dans le repère du buste : -Z devant, +X à droite, en mètres. Le poing
 gauche vient seul sur le manche quand l'arme a un `grip`.
+
+Une arme longue ou lourde a aussi, dans `CARRY` :
+
+- `slide` : où la main droite tient le manche, au repos, en courant et en garde. Sans lui, une
+  hampe de 2,8 m se tient par son milieu et son talon traverse le corps ;
+- `side` : le buste se tourne en garde, pour que tout le manche passe devant lui ;
+- `crouch` : sa tenue accroupi, sinon une arme plantée entre dans le sol ;
+- `edge` : le côté du tranchant dans la maille, pour qu'il aille devant à l'impact ;
+- `strike` : le geste de `STRIKES` qui lui va, quand ce n'est pas celui des règles ;
+- `hold` : `grip` et `slide` de ce geste, si son manche n'a pas la longueur prévue.
+
+`tests/gestures_test.gd` mesure chaque arme dans chaque tenue et à chaque image de chaque coup :
+main gauche sur le manche, rien dans le corps ni dans le sol, tranchant devant à l'impact.
+
+## Le grand saut et l'eau
+
+Le grand saut passe par quatre poses choisies par la vitesse verticale, pas par le temps : un
+saut depuis un toit ou vers un muret reste juste. En courant, un pied pousse et l'autre genou
+monte, selon le pied qui était au sol ; sur place, les bras lancent le corps. La réception
+fléchit selon la vitesse de la chute (`LAND`, [petit saut, grosse chute]). Pour les autres
+joueurs, le drapeau `leap` du serveur avance avec leurs positions, sinon ils courraient dans le
+vide au sommet. La profondeur de l'eau vient de `IslandData.water_depth`, par `footing.gd`.
 
 ## Les gestes des pouvoirs
 
@@ -64,11 +88,11 @@ Lectures qui ont guidé ces choix (rien n'en est copié) :
 
 ```
 xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_gestes.gd -- \
-    --out=captures --vue=profil --scene=repos,course,coups,suite,divers,etats
+    --out=captures --vue=profil --scene=repos,course,coups,suite,divers,etats,saut,eau
 ```
 
 Une planche par scène, une ligne par arme. `--scene=film` sort une image par trentième de
-seconde, à assembler avec ffmpeg. Les pièces du corps (coude, taille, cheville) viennent de
+seconde, à assembler avec ffmpeg ; `--cadre=` (mètres) et `--tuile=` (pixels) approchent. Les pièces du corps (coude, taille, cheville) viennent de
 `tools/blender/` : voir `docs/modeles.md`.
 
 Les bêtes, les boss et les dragons se filment avec `tools/capture_motion.gd`, sur un sol à carreaux
