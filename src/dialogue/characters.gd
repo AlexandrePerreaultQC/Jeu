@@ -33,10 +33,12 @@ const TRAITS := {
 }
 
 
-## {name, feminine, trait, pitch, talk}
-static func of(island_seed: int, id: int) -> Dictionary:
+## {name, feminine, trait, pitch, talk}. looks : l'apparence de cette personne (creatures/folk.gd) :
+## son prénom et sa voix s'y accordent ; sans apparence, le prénom décide.
+static func of(island_seed: int, id: int, looks := {}) -> Dictionary:
+	var names := NAMES if looks.is_empty() else names_for(looks.get("feminine", false))
 	# Des numéros qui se suivent (un même village) reçoivent des prénoms différents.
-	var name := NAMES[posmod(hash([island_seed, "noms"]) + id * 7, NAMES.size())]
+	var name := names[posmod(hash([island_seed, "noms"]) + id * 7, names.size())]
 	var h := hash([island_seed, id, "caractere"])
 	var keys: Array = TRAITS.keys()
 	var key: String = keys[posmod(h, keys.size())]
@@ -46,3 +48,12 @@ static func of(island_seed: int, id: int) -> Dictionary:
 	if feminine:
 		pitch *= HIGH_VOICE
 	return {"name": name, "feminine": feminine, "trait": key, "pitch": pitch, "talk": trait_data.talk}
+
+
+## Les prénoms de femmes, ou ceux d'hommes.
+static func names_for(feminine: bool) -> Array[String]:
+	var out: Array[String] = []
+	for name in NAMES:
+		if (name in HIGH_NAMES) == feminine:
+			out.append(name)
+	return out

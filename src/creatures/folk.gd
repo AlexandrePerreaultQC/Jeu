@@ -11,7 +11,19 @@ const Creature := preload("res://src/creatures/creature.gd")
 ##   model   modèle et image, dans assets/decor (tools/blender/graver.gd, FOLK)
 ##   clan    seulement dans une bande de ce clan ; sans clan : partout
 ##   weapon  seulement pour qui porte cette arme de rules.gd ; sans elle : toutes
+##   feminine    une femme : prénom, voix et métier au féminin (dialogue/characters.gd)
+##   instrument  ce que joue un musicien
 const LOOKS := {
+	"pauper": [{"model": "pauvre_pecheur"}, {"model": "pauvre_fagots", "feminine": true}, {"model": "pauvre_veteran"}],
+	# Un seul par taverne (home_catalog.gd, « crew ») : à tour de rôle, donc un instrument par ville.
+	"musician": [{"model": "musicien_vielle", "instrument": "vielle"}, {"model": "musicien_harpe", "feminine": true, "instrument": "harpe"},
+			{"model": "musicien_luth", "instrument": "luth"}],
+	"patron": [{"model": "habitue_bucheron"}, {"model": "habitue_tricheuse", "feminine": true}, {"model": "habitue_pipe"}],
+	"farmer": [{"model": "fermier_semeur"}],
+	"villager": [{"model": "artisan_pierre"}, {"model": "artisan_souliers"}],
+	"burgher": [{"model": "bourgeois_notaire"}, {"model": "bourgeois_armatrice", "feminine": true}, {"model": "bourgeois_elegant"}],
+	"pedlar": [{"model": "colporteur_oiseleur"}, {"model": "colporteur_herboriste"}],
+	"merchant": [{"model": "marchand_epices"}, {"model": "marchand_fourrures"}, {"model": "marchand_soies", "feminine": true}],
 	"castle_guard": [{"model": "garde_braises"}],
 	"convoy_guard": [{"model": "garde_routier"}],
 	"lord": [{"model": "seigneur_noir"}],

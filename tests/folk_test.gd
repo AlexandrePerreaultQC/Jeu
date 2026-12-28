@@ -130,6 +130,9 @@ func _test_views() -> void:
 				if weapon in ["fists", ""] or not own.get("weapons", {}).has(weapon):
 					continue
 				var mine := view._weapon_mesh(weapon)
+				if Rules.is_instrument(weapon): # sculpté avec le corps : la main n'en tient que ce qui bouge
+					_check((mine == null) == (own.weapons[weapon] == ""), "%s : son instrument" % model)
+					continue
 				var common := LootView.weapon_mesh(weapon)
 				_check(mine != null and mine != common, "%s : son arme « %s »" % [model, weapon])
 				var ratio := mine.get_aabb().position.z / common.get_aabb().position.z

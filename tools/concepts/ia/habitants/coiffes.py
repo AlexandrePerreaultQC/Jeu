@@ -144,6 +144,10 @@ def scarf(h, mat, front=46.0, side=8.0, back=-46.0, thick=5.0, tris=1500, folds=
     vol = cap_volume(h, line, thick, 5.0, support=head, extra=mass, room=0.024 if chin else 0.0)
     at = {'nuque': (0, back + 6, -96), 'menton': (0, -128, 62), 'front': (0, front - 4, 98), None: (0, 60, -100)}[knot]
     c = hd.at(*at)
+    if knot in ('nuque', 'front'):               # il se noue sur l'étoffe, où que le crâne la porte
+        d = L.unit(c - hd.at(0, at[1], 0))
+        met = vol.cast(c + d * 0.08, -d)
+        c = c if met is None else met
     rnd = np.random.default_rng(seed)
     for k in range(folds):
         t = (k + 0.5) / folds * 2 - 1

@@ -227,11 +227,8 @@ def armatrice(draft, out):
     env = h.envelope([chemise, robe])
     ouvert = lambda y: 0.40 + 0.42 * np.clip((1.02 - y) / 0.75, 0, 1) + 0.10 * np.clip((y - 1.36) / 0.12, 0, 1)
     surcot = D.vest(h, env, top=1.500, low=0.245, gap=ouvert, fabric='drap', m=128, step=0.0115, seed=143, lift=0.013, flare=0.185, belt=None)
-    angle = lambda v: np.arctan2(np.abs(v[:, 0]), -v[:, 2])
-    for piece in ('torse', 'bas'):                                          # sous le surcot, la robe ne se voit pas
-        D.bare(h, piece, 'robe', lambda v: np.maximum.reduce([ouvert(v[:, 1]) + 0.20 - angle(v), (0.285 - v[:, 1]) * 6, (v[:, 1] - 1.40) * 6]), surcot)
     D.sheet(h, surcot, 'drap_surcot', 'torse', 2300, 'surcot', hem=0, thick=0.006, edges='', lining='soie_doublure')
-    D.bare(h, 'torse', 'surcot_envers', lambda v: np.maximum(ouvert(v[:, 1]) + 0.42 - angle(v), (0.62 - v[:, 1]) * 4))
+    D.under_coat(h, 'robe', ouvert, 0.285, 'surcot_envers', surcot)
     line, nrm, dehors = D.edges(surcot, 'gauche,high,droite', out=True)
     D.fur(h, 'torse', 'bord_surcot', line, 0.0165, HERMINE, way=dehors + [0, -0.7, 0], front=nrm, back=1, teeth=0.0135, length=1.7, out=0.26, seed=4)
     env2 = h.envelope([chemise, robe, surcot])
@@ -257,7 +254,7 @@ def armatrice(draft, out):
         q = np.array([env.top(s * 0.098, 0.004), env.front(s * 0.094, 1.440), env.front(s * 0.052, 1.372)])
         ln = env.settle(L.spline(np.vstack([q, tete_nef + [s * 0.003, 0.002, 0]]), 40), 0.0034)
         ln[-1] = tete_nef
-        chain(bag, 'metal_argent', ln[angle(ln) < ouvert(ln[:, 1]) - 0.02], 0.0042, 0.0013)      # elle passe sous le surcot
+        chain(bag, 'metal_argent', ln[D.around(ln) < ouvert(ln[:, 1]) - 0.02], 0.0042, 0.0013)      # elle passe sous le surcot
     h.add('torse', bag, 'nef', 60)
 
     bag = L.Kitbag()
@@ -449,7 +446,7 @@ def elegant(draft, out):
     h.cord_swatch('cordon_soie', (120, 92, 48), (206, 172, 108))
     main_d, coude_d = [0.285, 1.330, -0.375], [0.85, -0.70, 0.30]
     arme = [0.10, 0.985, -0.14]
-    h.pose.update({'mains': [[-0.300, 0.965, -0.150], main_d], 'coudes': [[-1.0, -0.05, 0.60], coude_d], 'poing': B.grip(main_d, coude_d, 78), 'arme': arme, 'arme_haut': [-0.62, 0.05, 0.78],
+    h.pose.update({'mains': [[-0.245, 0.960, -0.070], main_d], 'coudes': [[-1.0, 0.0, 0.45], coude_d], 'poing': B.grip(main_d, coude_d, 78), 'arme': arme, 'arme_haut': [-0.62, 0.05, 0.78],
                    'chest': [0.03, 0.06, 0.0], 'head': [0.04, -0.34, 0.05], 'pieds': [[-0.130, 0, 0.05], [0.120, 0, -0.10]], 'pointes': [[0, 0.42, 0], [0, -0.20, 0]]})
     h.finish(out, 'Le jeune élégant', "Il ne sort jamais sans son miroir. Pourpoint damassé à manches crevées, chausses dépareillées, toque à plumes, demi-cape et souliers à la poulaine.", tete=(0.02, 1.700, -0.02), rayon=0.262)
 

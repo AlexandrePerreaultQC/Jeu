@@ -40,7 +40,12 @@ const FINE := {"lapin_garenne": 256, "renard_bruyeres": 384, "cerf_futaies": 512
 ## Les gens (src/creatures/folk.gd) et le côté de leur image, puis de celle de ce qu'ils tiennent :
 ## rangés comme les races. Leurs membres plient en douceur (soft_joints.gd). Sources refaites par
 ## tools/concepts/ia/pnj et tools/concepts/ia/habitants, puis tools/concepts/ia/gens.py.
-const FOLK := {"garde_braises": 768, "garde_routier": 768, "seigneur_noir": 768, "bandit_embusque": 768, "bandit_gibet": 768,
+const FOLK := {"pauvre_pecheur": 768, "pauvre_fagots": 768, "pauvre_veteran": 768, "musicien_vielle": 768,
+		"musicien_harpe": 768, "musicien_luth": 768, "habitue_bucheron": 768, "habitue_tricheuse": 768, "habitue_pipe": 768,
+		"fermier_semeur": 768, "artisan_pierre": 768, "artisan_souliers": 768, "bourgeois_notaire": 768,
+		"bourgeois_armatrice": 768, "bourgeois_elegant": 768, "colporteur_oiseleur": 768, "colporteur_herboriste": 768,
+		"marchand_epices": 768, "marchand_fourrures": 768, "marchand_soies": 768,
+		"garde_braises": 768, "garde_routier": 768, "seigneur_noir": 768, "bandit_embusque": 768, "bandit_gibet": 768,
 		"chef_ronce": 768, "chef_suaire": 768, "naufrageur_feux": 768, "naufrageur_cloche": 768, "naufrageur_requins": 768,
 		"maitre_baudroie": 768, "maitre_baleinier": 768, "gobelin_houppe": 768, "gobelin_couteaux": 768,
 		"gobelin_champignons": 768, "gobelin_fourchettes": 768, "roi_casserole": 768, "vieille_amanite": 768}
@@ -64,7 +69,6 @@ const TOGETHER := {
 	"torse_sac": ["buste", "sac"],
 	"tete_chaperon": ["tete", "chaperon"],
 	"tete_nue": ["tete", "cheveux"],
-	"tete_barbe": ["tete", "cheveux", "barbe"],
 }
 ## Pièces du corps aussi rangées seules, pour la personnalisation (cosmetics.gd).
 const ALONE: Array[String] = ["tete", "cheveux", "barbe"]
@@ -106,7 +110,9 @@ const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) #
 const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "sorcier_corps", "sorcier_bras",
 		"sorcier_jambe", "chevalier_corps", "chevalier_bras", "chevalier_jambe", "rabbit_", "fox_", "deer_", "boar_",
 		"wolf_", "bear_", "pony_", "horse_", "chauve_souris_", "araignee_", "gobelin", "tenue_garde", "tenue_bandit",
-		"tenue_chef", "tenue_seigneur", "heaume", "capuche"]
+		"tenue_chef", "tenue_seigneur", "heaume", "capuche", "tenue_fermier", "tenue_villageois", "tenue_bourgeois",
+		"tenue_pauvre", "tenue_marchand", "tenue_colporteur", "tenue_musicien", "tenue_patron", "chapeau_paille",
+		"chapeau_plume", "coiffe", "bonnet", "beret", "tete_barbe"]
 
 
 var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent

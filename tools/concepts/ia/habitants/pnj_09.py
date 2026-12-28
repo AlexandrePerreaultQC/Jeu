@@ -163,7 +163,7 @@ def sergent(draft, out):
     h.recipes['bois_bouclier'] = W.field_of(ecu, center=(0.285, 0.0), span=0.285, chip=0.30, cuts=7, seed=5)
     W.forge(h, rust=0.45, seed=20)
     h.cord_swatch('lacet', (52, 38, 28), (122, 92, 62))
-    upright(h, [-0.300, 0.965, -0.150], [-1.0, -0.05, 0.60], chest=[-0.03, 0.05, 0.0], head=[0.0, -0.10, 0.02], pieds=[[-0.150, 0, -0.03], [0.150, 0, 0.04]], pointes=[[0, 0.30, 0], [0, -0.32, 0]])
+    upright(h, [-0.240, 0.960, -0.080], [-1.0, -0.05, 0.60], chest=[-0.03, 0.05, 0.0], head=[0.0, -0.10, 0.02], pieds=[[-0.150, 0, -0.03], [0.150, 0, 0.04]], pointes=[[0, 0.30, 0], [0, -0.32, 0]])
     h.finish(out, 'Le sergent du guet', "Trente hivers de rondes. Gambison matelassé, collet de laine festonné, corne d'alarme, trousseau de clés, écu à la tour dans le dos.", tete=(0.0, 1.675, -0.02), rayon=0.245)
 
 
@@ -421,6 +421,7 @@ def guetteuse(draft, out):
     toggles(h, env, np.linspace(1.310, 1.065, 4))
     collet = D.mantle(h, env, top=1.514, low=1.335, fabric='cuir', side=0.60, front=0.92, back=1.0, flare=0.030, seed=234, lift=0.011)
     D.sheet(h, collet, 'poil_ras', 'torse', 900, 'collet', hem=0.006, thick=0.0045, edges='low', hem_mat='cuir_passepoil', deep=0.030)
+    h.rest_on('capuche', [collet])
     env = h.envelope([manteau, collet])
 
     bag = L.Kitbag()                                                        # la ligne du harpon, lovée en bandoulière

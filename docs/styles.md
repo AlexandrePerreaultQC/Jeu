@@ -69,6 +69,15 @@ Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix p
 
 | Personne | Choix d'Alexandre |
 |---|---|
+| Pauvre | les trois (1) : le pêcheur ruiné, la ramasseuse de fagots, le vétéran oublié |
+| Musicien | les trois (2), un par ville : vielle à roue, harpe, luth ; la musique suit l'instrument |
+| Habitué de la taverne | les trois (3) : le bûcheron, la tricheuse aux dés, le vieux à la pipe |
+| Fermier | 4.1 (le semeur) |
+| Artisan | 5.2 (le tailleur de pierre) et 5.3 (le cordonnier) |
+| Bourgeois | les trois (6) : le notaire, l'armatrice, le jeune élégant |
+| Colporteur | 7.1 (l'oiseleur) et 7.3 (l'herboriste) |
+| Riche marchand | les trois (8) : épices, fourrures, soies |
+| Milicien, soldat | à choisir (planches 9 et 10) |
 | Garde du château, garde du convoi | 11.1 (gardien des braises), 12.1 (vieux routier) |
 | Seigneur | 13.1, avec la couronne de fer noir « les lames » (13.1a), sans pierres, au lieu de la citadelle |
 | Bandit | 14.1 (l'embusqué) et 14.3 (l'échappé du gibet) |

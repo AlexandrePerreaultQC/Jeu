@@ -65,6 +65,14 @@ Les personnes choisies par Alexandre (`styles.md`) sont faites par `tools/concep
 3. `godot --headless --path . -s tools/blender/graver.gd -- --depuis=<dossier 2> --seulement=bandit_gibet,bandit_gibet_arme`
 4. Regarder : `tools/capture_folk.gd -- --out=<dossier> --races=bandit_gibet`, puis en mouvement dans une vraie partie : `tools/film_folk.gd` (un plan de plus = une entrée dans `FOLK_SHOTS`). `planche_jeu.py` et `film_jeu.py` (`tools/concepts/ia/pnj/`) en font une image et un film à montrer, avec les numéros et les noms.
 
+Les habitants des villages (PNJ 1 à 10) viennent de `tools/concepts/ia/habitants/`, avec leurs propres outils : le corps et le visage sont sculptés (`anatomie.py`, `visage.py`), les étoffes sont simulées sur lui (`etoffe.py`, `drapes.py`), puis tout est peint et cuit dans une image (`peinture.py`). Python : `pip install bpy pillow scipy meshoptimizer`.
+
+1. `python tools/concepts/ia/habitants/pnj_04.py 1 <dossier>/04-fermier-1` : le modèle des planches (environ 45 000 triangles, image de 2 048 points), en deux à quatre minutes ; `brouillon` en plus : une minute, pour juger une forme.
+2. `python tools/concepts/ia/habitants/leger.py <dossier> <dossier 2> 04-fermier-1` : la version du jeu, 28 000 triangles dessinés. Elle amincit aussi les cuisses là où une jupe ou une tunique les cache, et écarte un peu la doublure de son étoffe : en pleine course, rien ne ressort.
+3. `gens.py <dossier 2> <dossier 3> 4.1`, `graver.gd` et `capture_folk.gd`, comme ci-dessus. `--only=geste` montre ce qu'ils font de leurs mains.
+
+Relire de près la tête tournée, le bras levé et la jambe en pleine course : ce qu'un col, une manche ou un ourlet cache au repos se découvre dès que le corps bouge.
+
 Les bras sont cousus au corps : manche et buste partagent la même emmanchure, en plusieurs anneaux, et `src/view/soft_joints.gd` partage chaque anneau entre les deux os. Le creux de l'aisselle change d'un corps à l'autre : le script l'écrit dans `corps.json`, à côté du modèle. Chaque maillage reçoit ses plis par des variables d'instance ; Godot n'en sert que 4096 maillages par défaut, `project.godot` double cette place (`global_shader_variables/buffer_size`). Au pire, une île en montre environ 2 300. Une pièce gauche absente est celle de droite dans un miroir (`packed_mesh.gd`).
 
 Pièges de l'allègement (`alleger` dans `atelier.py`), tous vus sur ces modèles :
@@ -104,20 +112,35 @@ Après avoir réuni une branche dont `graver.gd` range encore à l'ancienne : `g
 
 Les outils communs (formes fondues, peinture, cuisson) sont dans `forme.py`. Le château reste construit par `island_view.gd` ; sa pierre taillée est dans `src/world/castle_dress.gd`.
 
+## Vues de loin
+
+`graver.gd` donne à chaque pièce trois formes plus simples, pour 8, 20 et 45 m (`tools/blender/maille_fine.gd` ; réglages en tête : `PEOPLE`, `BEASTS`). Chaque morceau est simplifié à part : Godot, lui, ôte d'un coup les morceaux détachés, et une personne perdait sa barbe, son chapeau ou sa tête à 20 m. Une mèche ou un brin devient un losange, une lame mince garde ses deux faces, et ce qui ne se voit plus (`gone`) disparaît.
+
+Après un changement de ces réglages, sans les sources : `godot --headless --path . -s tools/blender/lointain.gd [-- --modeles=bandit_gibet]`. Il ne refait que ces formes ; pour les plis, il faut regraver.
+
 ## Articulations souples
 
 Les personnes (`folk.gd`) n'ont pas de pièces qui tournent d'un bloc : `src/view/soft_joints.gd` donne à chaque sommet deux parts, rangées dans sa couleur par `graver.gd`, et `body.gdshader` le tourne d'autant. Rien à faire dans la sculpture, sauf respecter les pivots du jeu. Les réglages sont en tête de `soft_joints.gd` (`HUMAN`, `SKIRT`) ; après en avoir changé un, regraver les modèles.
 
 - **Épaule** : la manche reste cousue au buste à l'emmanchure et suit le bras plus bas. Le creux de l'aisselle vient du `.json` du modèle.
 - **Poignet** : l'avant-bras et la main se partagent le même pli ; une manche large ne suit pas la main (`cuff`).
-- **Buste** : ce qui est posé sur les épaules (châle, cape, fourrure) suit les bras comme la manche qu'il couvre (`over`).
+- **Buste** : ce qui est posé sur les épaules (châle, cape, fourrure) suit les bras comme la manche qu'il couvre (`over`) ; le flanc, coincé entre le bras et le corps, ne bouge pas (`flank`).
 - Deux mots du `.json` d'un modèle changent son épaule (`joints_of`) : `"bras_nus": true` pour des bras sans manche (`BARE`), `"cape": true` pour une cape qui pend derrière les bras au lieu de couvrir les épaules (`CLOAKED`) ; sans lui, un bras levé tire son bord en pointes. Pour les gens choisis, ils se mettent dans `CHOSEN` de `gens.py`.
-- **Ce qui pend** : une grande facette ne plie pas, et la doublure ou la jupe du dessous sort alors au travers. `graver.gd` coupe donc en deux, autant qu'il le faut, les arêtes plus longues que `CREASE` sous la ceinture (`refined`) : une cape allégée n'a rien à prévoir pour cela. Une plaque dure, elle, reste d'un bloc : celle qui est tout entière sous une cape est à retirer de la version légère (`LEGER`), sinon un de ses coins perce le tissu en marche.
+- **Ce qui pend** : une grande facette ne plie pas, et la doublure ou la jupe du dessous sort alors au travers. `graver.gd` coupe donc en deux, autant qu'il le faut, les arêtes plus longues que `CREASE` à la taille et dessous (`refined`) : une cape allégée n'a rien à prévoir pour cela. Une plaque dure, elle, reste d'un bloc : celle qui est tout entière sous une cape est à retirer de la version légère (`LEGER`), sinon un de ses coins perce le tissu en marche.
 - **Cou** : le bas de la gorge, d'une barbe, d'une capuche ou d'un voile reste au buste quand la tête tourne (`neck`).
-- **Sous la ceinture** (0,90 m), tout pend : jupes, robes, pans de manteau. Chaque panneau, devant et derrière, est un fil tendu que le genou et le talon poussent, puis qui retombe d'aplomb (`SKIRT`). Un manteau d'une pièce suit le bassin sous la ceinture, comme la jupe qu'il couvre.
+- **Taille** : de 0,82 à 1,07 m (`WAIST`), le corps passe du bassin à la poitrine, et la jupe plie comme le buste. La ceinture ne s'ouvre pas ; une cape, une veste ou un manteau ne croise pas la robe qu'il couvre. Ce que porte la poitrine (hotte, couverture roulée, plateau, vielle) se déferait : donner ses boîtes dans `charge` (`CHOSEN` de `gens.py`, deux coins par boîte), et chaque morceau qui y a son milieu reste d'un bloc. Une pièce dure qui dépasse 1,07 m tient déjà d'elle-même à la poitrine.
+- **Sous la ceinture** (0,90 m), tout pend : jupes, robes, pans de manteau. Chaque panneau, devant et derrière, est un fil tendu que le genou et le talon poussent, puis qui retombe d'aplomb (`SKIRT`). Sur un corps couché, l'étoffe se rabat sur les jambes (`lie`).
 - Les matières dures (`HARD` : métal, bois, os…) prennent les parts du milieu de leur morceau : une boucle ne se tord pas. `metal_maille` plie comme une étoffe.
 
 Contrôle : `tools/test.sh` (cas `plis`). Pour voir de vrais pas du jeu : `portrait_habitant.gd -- --modele=<modèle> --out=<image> --allure=1.6:6` (vitesse, nombre d'images par foulée).
+
+## Le maintien
+
+Qui a les mains prises (une canne, un luth, un sac de grain) a une entrée dans `BEARINGS` de `src/view/bearing.gd` : où est chaque main, vers où pointe ce que tient la droite, ce qu'il en reste en courant, et un geste (`act`) refait de temps en temps, en jouant (`"when": "music"`) ou au champ (`"when": "field"`). Il se pose par-dessus la marche et s'efface quand la personne se bat, travaille ou dort. Les mots sont expliqués en tête du fichier.
+
+- Partir de la pose des planches : `mains`, `coudes`, `arme` et `arme_haut` du `.json` du modèle sont dans le même repère.
+- Un objet de la main gauche fait corps avec elle : il penche avec l'avant-bras. Pour lever une chope sans la renverser, garder l'avant-bras dans le même sens.
+- Un poing sur la hanche doit la toucher : lire la planche `geste` ou `face` de `capture_folk.gd` avec `--agrandi=3`.
 
 ## Pièces articulées
 

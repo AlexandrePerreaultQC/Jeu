@@ -1,7 +1,8 @@
 extends Node3D
 ## Les métiers à l'écran : enclume et foyer du forgeron, panier du pêcheur, et les gestes
-## de l'habitant qui s'y tient (resident_view.gd). Affichage seul, sans collision. Les
-## postes viennent de world/work_spots.gd, les mêmes que ceux où le serveur les envoie.
+## de l'habitant qui s'y tient (resident_view.gd) ; le fermier qui passe dans un champ y sème.
+## Affichage seul, sans collision. Les postes viennent de world/work_spots.gd, les mêmes que
+## ceux où le serveur les envoie.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
@@ -17,6 +18,8 @@ const AT_POST := 2.0      ## à cette distance de son poste, il travaille
 const STILL := 0.3        ## m/s
 const SPARKS := 10
 const SPARK_TIME := 0.35
+const SOWERS: Array[String] = ["farmer"] ## qui sème
+const FIELD := "field"    ## où : ces bâtiments, et le nom du geste (bearing.gd, « when »)
 
 signal hammered(pos: Vector3) ## un coup sur l'enclume (le son)
 
@@ -25,6 +28,7 @@ var spots: Array[Dictionary] = []
 var _data: IslandData
 var _client: MatchClient
 var _creatures: Node
+var _fields: Array[Dictionary] = [] ## {inv, half} de chaque champ
 var _sparks: MultiMeshInstance3D
 var _spark_at := Vector3.ZERO
 var _spark_age := SPARK_TIME
@@ -49,6 +53,9 @@ func setup(data: IslandData, client: MatchClient, creatures: Node) -> void:
 		add_child(node)
 		spot["yaw"] = node.rotation.y
 		spot["anvil"] = node.position + Vector3.UP * 0.82
+	for b in data.buildings:
+		if b.kind == FIELD:
+			_fields.append({"inv": Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse(), "half": b.size * 0.5})
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3.ONE * 0.025
 	var glow := StandardMaterial3D.new()
@@ -127,7 +134,21 @@ func update(delta: float, eye: Vector3) -> void:
 				_spark_age = 0.0
 				hammered.emit(spot.anvil)
 			break
+	_sow(eye)
 	_fly_sparks(delta)
+
+
+## Qui passe dans un champ, près de la caméra, y sème.
+func _sow(eye: Vector3) -> void:
+	for id: int in _client.creatures:
+		var info: Dictionary = _client.creatures[id]
+		if not info.kind in SOWERS or (info.pos as Vector3).distance_squared_to(eye) > ACTIVE * ACTIVE:
+			continue
+		for field in _fields:
+			var at: Vector3 = field.inv * info.pos
+			if absf(at.x) < field.half.x and absf(at.z) < field.half.z:
+				_creatures.stand_in(id, FIELD)
+				break
 
 
 static func _has_job(kind: String, place: String) -> bool:

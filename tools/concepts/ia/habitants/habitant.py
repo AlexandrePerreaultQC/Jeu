@@ -47,6 +47,8 @@ def _carved(self, *args, **more):
 L.Field.object = _carved
 
 F = np.float32
+NAPE = (0.080, 0.030)  # un cou trop large pour l'encolure s'affine entre ces deux hauteurs au-dessus d'elle (m)
+NAPE_SOFT = 0.004  # douceur du passage (m)
 EL, KN, AN = -0.265, -0.41, -0.335
 ON_ANKLE = (np.array([0.001, KN + AN, 0.012]), 0.996, 0.85)   # où se ferme le bout d'un bas (etoffe.object, bottom)
 
@@ -453,7 +455,7 @@ class Habitant:
                 top, end = Co.split(obs[0], EL, (name + '_haut', name + '_bas'))
                 obs, low = [top], [end]
                 if lined:
-                    low.append(E._lining(end, mat + '_envers', 0.003, cloth))
+                    low.append(E._lining(end, mat + '_envers', 0.005, cloth))
             self.pieces['bras_d'] += obs
         elif long_:
             low = cloth.object(name + '_bas', mat, tris[1], rows=(head_rows, n - 1), back=0.003 if lined else 0.0, lining=mat + '_envers' if lined else None)
@@ -582,16 +584,17 @@ class Habitant:
             tab[:, j] = np.convolve(np.pad(tab[:, j], 2, 'edge'), k, 'valid')
         return ys, ang, tab
 
-    def wear(self, top, hem, belt=(0.955, 0.020), over=None, flare=0.12, stride=20.0, m=124, step=0.0095, frames=40, lift=0.008, extra=(), arms=True, **more):
+    def wear(self, top, hem, belt=(0.955, 0.020), over=None, flare=0.12, stride=20.0, m=124, step=0.0095, frames=40, lift=0.008, extra=(), arms=True, beyond=0.03, **more):
         """Simule un vêtement autour du buste. over : volume déjà porté (envelope), par-dessus lequel
         il va ; flare : ampleur gagnée de la taille à l'ourlet (m), ou une fonction de la hauteur ;
-        arms : il a des emmanchures (non pour une cape, une jupe)."""
+        arms : il a des emmanchures (non pour une cape, une jupe) ; beyond : ce que les jambes du
+        mannequin dépassent sous l'ourlet : trop courtes, une robe longue se retrousse sous leur bout."""
         arms = (self.seam_x(), A.deltoid(self.b)[0][1]) if arms else None
         y0 = belt[0] if belt else 1.05
         if not callable(flare):
             wide = flare
             flare = lambda y: wide * np.clip((y0 - y) / max(y0 - hem, 0.05), 0, 1)
-        deep = max(0.82 - hem + 0.03, 0.30)
+        deep = max(0.82 - hem + beyond, 0.30)
         col = self.collider(stride=stride if hem < 0.74 else 0.0, reach=deep)
         table = self.table
         if over is not None:
@@ -731,9 +734,14 @@ class Habitant:
                     b = turn(v)
                     y, r = np.interp(b, a[k], ry, period=math.tau), np.interp(b, a[k], rr, period=math.tau)
                     far = np.hypot(v[:, 0] - c[0], v[:, 2] - c[1])
-                    push = np.clip(far - r + 0.0045, 0, 0.010) * L.step(0.026, 0.004, v[:, 1] - y) * L.step(-0.060, -0.040, v[:, 1] - y)
+                    up = v[:, 1] - y
+                    d = far - (r - 0.0045 + 0.05 * np.maximum(up, 0))                 # ce qui dépasse de l'encolure prolongée vers le haut
+                    push = np.clip(np.where(d > NAPE_SOFT, d, np.maximum(d + NAPE_SOFT, 0) ** 2 / (4 * NAPE_SOFT)), 0, 0.014)
+                    push *= L.step(*NAPE, up) * L.step(-0.060, -0.040, up)
+                    was = v.copy()
                     v[:, [0, 2]] -= (v[:, [0, 2]] - c) * (push / np.maximum(far, 1e-6))[:, None]
                     L.set_points(ob, v.astype(F))
+                    maille.follow(ob, was)
                 maille.clip(ob, seen)
         above = lambda v: v[:, 1] - np.interp(turn(v), a[k], ry, period=math.tau)
         self.beneath(cloth, piece, name, keep=above if keep is None else lambda v: np.maximum(above(v), keep(v)), cover='torse')
@@ -755,6 +763,27 @@ class Habitant:
                 v[hit] -= N_[i[hit]] * (s[hit] + gap)[:, None]
                 L.set_points(ob, v.astype(F))
                 maille.settle(ob, over, min(gap, 0.0015), keep=keep)
+
+    def rest_on(self, name, cloths, height=0.060, gap=0.0035, piece='tete'):
+        """Le bas d'une capuche (objets de cette pièce dont le nom commence par name) se couche sur les
+        étoffes qu'il recouvre, au lieu de finir en tube raide : de plus en plus près d'elles sur ses
+        derniers height mètres, jusqu'à gap au bord."""
+        P_, N_ = (np.concatenate([getattr(c, k).reshape(-1, 3) for c in cloths]) for k in 'PN')
+        tree = cKDTree(P_)
+        its = [ob for ob in self.pieces[piece] if ob.name.startswith(name)]
+        for ob in its:
+            v = L.points(ob).astype(float)
+            low = v[:, 1].min()
+            near = L.step(low + height, low, v[:, 1])                       # 1 au bord, 0 en haut
+            _, i = tree.query(v, workers=4)
+            s = ((v - P_[i]) * N_[i]).sum(1)
+            was = v.copy()
+            v -= N_[i] * (np.maximum(s - gap, 0) * near)[:, None]
+            L.set_points(ob, v.astype(F))
+            maille.follow(ob, was)
+        for c in cloths:
+            for ob in self.made(c, 'torse'):
+                maille.settle(ob, its, 0.0015)
 
     def covered(self, cloth, gap=0.003, far=0.045, piece='torse'):
         """Le haut des manches s'aplatit sous une étoffe posée sur les épaules : cape, collet, châle.

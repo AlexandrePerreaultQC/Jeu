@@ -13,7 +13,7 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils.bvhtree import BVHTree
-from scipy import sparse
+from scipy import ndimage, sparse
 from scipy.sparse import linalg as splinalg
 from scipy.spatial import cKDTree
 
@@ -194,6 +194,55 @@ def simulate(P0, rest=None, pins=None, goal=None, colliders=(), closed=True, fra
     np.save(tmp, out)
     os.replace(tmp, path)
     return out
+
+
+def _spread(w, rows, cols, closed):
+    """Étend un masque (n, m) à ses voisins, en douceur."""
+    w = ndimage.maximum_filter(w.astype(np.float64), (2 * rows + 1, 2 * cols + 1), mode=('nearest', 'wrap' if closed else 'nearest'))
+    return ndimage.gaussian_filter(w, (rows * 0.6, cols * 0.6), mode=('nearest', 'wrap' if closed else 'nearest'))
+
+
+def let_down(P, closed=True, rows=9, least=0.35):
+    """Un ourlet qui s'est retroussé (ses derniers rangs remontent ou se tassent) retombe : ils prolongent
+    alors l'étoffe qui les porte. least : descente d'un rang, en part de sa longueur, sous laquelle il est retroussé."""
+    P = np.asarray(P, np.float64)
+    n = len(P)
+    if n < rows * 3:
+        return P
+    e = P[1:] - P[:-1]
+    size = np.linalg.norm(e, axis=2)
+    step = float(np.median(size[-rows * 2:-rows]))
+    bad = ((-e[..., 1] / step)[-rows:] < least).any(0)
+    if not bad.any():
+        return P
+    k = _spread(np.repeat(bad[None], 3, 0), 0, 4, closed)[1]                       # (m), de 0 à 1
+    base = n - 1 - rows
+    way = P[base] - P[base - rows]                                              # comment l'étoffe descend, juste au-dessus
+    way = ndimage.gaussian_filter1d(way, 2.0, axis=0, mode='wrap' if closed else 'nearest')
+    way[:, 1] = np.minimum(way[:, 1], -1.2 * np.hypot(way[:, 0], way[:, 2]))
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    fall = P[base] + way * (np.arange(1, rows + 1)[:, None, None] * step)
+    ease = np.clip(np.arange(1, rows + 1) / 3.0, 0, 1)[:, None, None]
+    out = P.copy()
+    out[base + 1:] += (fall - P[base + 1:]) * k[None, :, None] * ease
+    return out
+
+
+def unfold(P, closed=True, least=0.15, rounds=90):
+    """Rouvre un pli rabattu sur lui-même : ses deux épaisseurs, trop proches, se mêlent une fois la maille allégée.
+    least : écart entre deux colonnes, en part de l'écart ordinaire, sous lequel l'étoffe revient sur ses pas."""
+    P = np.asarray(P, np.float64).copy()
+    for _ in range(rounds):
+        a = np.arctan2(P[..., 0], -P[..., 2])
+        d = (np.roll(a, -1, 1) - a + np.pi) % (2 * np.pi) - np.pi
+        if not closed:
+            d[:, -1] = d[:, -2]
+        bad = d / np.median(d, axis=1, keepdims=True) < least
+        if not bad.any():
+            break
+        q = np.pad(P, ((0, 0), (1, 1), (0, 0)), 'wrap' if closed else 'edge')
+        P += ((q[:, :-2] + q[:, 2:]) / 2 - P) * 0.6 * np.minimum(_spread(bad | np.roll(bad, 1, 1), 2, 2, closed), 1)[..., None]
+    return P
 
 
 def relax(P, times=1, closed=True, keep=0.5, edges=True):
@@ -842,9 +891,10 @@ def _under_arms(table, ys, step):
 
 
 def torso_garment(build_table, body, top, hem, belt=None, m=136, lift=0.008, ease=0.10, stretch=1.03, flare=None, fabric='laine',
-                  frames=45, hold=0.012, tight=None, seed=1, extra=(), step=STEP, neck=None, neck_to=1.33, soften=2, arms=None, span=None, pins=None, **more):
-    """Tunique, robe ou gilet fermé : tube du col (top) à l'ourlet (hem), serré à belt.
-    Rend l'Etoffe ; .row(y) donne la rangée la plus proche d'une hauteur au départ."""
+                  frames=45, hold=0.012, tight=None, seed=1, extra=(), step=STEP, neck=None, neck_to=1.33, soften=2, arms=None, span=None, pins=None, unfolded=False, **more):
+    """Tunique, robe ou gilet fermé : tube du col (top) à l'ourlet (hem), serré à belt. unfolded : ses
+    plis ne se rabattent pas sur eux-mêmes. Rend l'Etoffe ; .row(y) donne la rangée la plus proche d'une
+    hauteur au départ."""
     # rangées serrées sur les épaules, où l'étoffe est presque couchée
     fine = np.arange(top, max(hem, 1.36), -step * 0.55) if top > 1.40 else np.array([top])
     rest_ = np.arange(fine[-1] - step, hem - 1e-6, -step)
@@ -863,7 +913,9 @@ def torso_garment(build_table, body, top, hem, belt=None, m=136, lift=0.008, eas
         W = np.maximum(W, np.where(near > 0.6, 1.0, 0.0))
     if pins is not None:                      # épingles en plus : pins(y, angle) de 0 à 1
         W = np.maximum(W, np.clip(pins(ys[:, None], a) * np.ones_like(W), 0, 1))
-    P = simulate(P0, R, W, None, [body, *extra], closed, frames, fabric, seed=seed, **more)
+    P = let_down(simulate(P0, R, W, None, [body, *extra], closed, frames, fabric, seed=seed, **more), closed)
+    if unfolded:
+        P = unfold(P, closed)
     under = ys < ARMPIT_Y                     # les épaules, élargies par les bras, ne mesurent pas le tour
     S, V, wide = lengths(R, closed, under if under.sum() > 4 else None)
     out = Etoffe(relax(P, soften, closed) if soften else P, S, V, wide, closed)

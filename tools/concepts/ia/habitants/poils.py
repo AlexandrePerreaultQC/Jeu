@@ -18,6 +18,7 @@ import opus_peinture as T
 
 F = np.float32
 DOWN = np.array([0.0, -1.0, 0.0])
+STEP = 0.0035                       # entre deux points peints le long d'une mèche (m)
 
 
 class Locks:
@@ -174,7 +175,7 @@ class Locks:
         rnd = np.random.default_rng(7)
         for k, (line, rad, nor) in enumerate(zip(self.lines, self.radii, self.normals)):
             s = L.arc_length(line)
-            n = max(int(s[-1] / 0.0035), 3)
+            n = max(int(s[-1] / STEP), 3)
             t = np.linspace(0, s[-1], n)
             q = np.stack([np.interp(t, s, line[:, a]) for a in range(3)], 1)
             m = np.stack([np.interp(t, s, nor[:, a]) for a in range(3)], 1)
@@ -190,12 +191,21 @@ class Locks:
         self.kd = cKDTree(self.P)
         return self
 
+    def nearest(self, points, among=6):
+        """Pour chaque point, le bout de mèche le plus proche : mesuré jusqu'à son petit trait, pas jusqu'à
+        son milieu, sinon la limite entre deux mèches voisines serait en dents de scie."""
+        _, i = self.kd.query(points, k=among, workers=4)
+        q = np.asarray(points, float)[:, None] - self.P[i]
+        along = np.clip((q * self.T[i]).sum(2), -STEP / 2, STEP / 2)
+        away = ((q - self.T[i] * along[..., None]) ** 2).sum(2)
+        return i[np.arange(len(i)), away.argmin(1)]
+
     def paint(self, t, root, mid, tip, grey=None, seed=0, fine=1.0, shine=0.30, contrast=1.0, dark=0.52):
         """Recette : brins dans le sens des mèches. root, mid, tip : couleurs du pied à la pointe ;
         grey : (couleur, part) de mèches blanchies."""
         if not hasattr(self, 'kd'):
             self.tree()
-        d, i = self.kd.query(t.P, workers=4)
+        i = self.nearest(t.P)
         T, N = self.T[i].astype(F), self.N[i].astype(F)
         q = t.P - self.P[i].astype(F)
         B = np.cross(T, N)

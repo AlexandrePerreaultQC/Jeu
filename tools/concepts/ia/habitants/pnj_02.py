@@ -179,7 +179,7 @@ def vielleur(draft, out):
     h.cord_swatch('corde')
     h.cord_swatch('lacet', (62, 46, 32), (124, 98, 68))
     h.pose.update({'mains': [list(pl(0.075, 0.018, 0.066)), list(pl.crank)], 'coudes': [[-0.8, -0.55, 0.6], [0.75, -0.35, 0.75]], 'poing': [-0.95, 0.24, 0.05],
-                   'chest': [-0.05, 0.02, 0.0], 'head': [0.10, 0.12, 0.10]})
+                   'arme': list(pl.crank_way), 'arme_haut': list(pl.crank_up), 'chest': [-0.05, 0.02, 0.0], 'head': [0.10, 0.12, 0.10]})
     h.finish(out, 'Le vielleur aveugle', "Il va de village en village, et chacun a cousu une pièce à son manteau. Vielle à roue à tête d'oiseau, canne blanche, grelots.", tete=(0.0, 1.640, -0.02), rayon=0.235)
 
 
@@ -219,7 +219,7 @@ def harpiste(draft, out):
     h.hands('libre', 'libre', red=0.35)
 
     chemise = h.wear(1.482, 1.05, neck=E.neckline(-0.040, 0.006), fabric='lin', ease=0.10, stretch=1.02, flare=0.02, m=104, seed=21, frames=30, lift=0.004)
-    robe = h.wear(1.462, 0.185, belt=(1.015, 0.024), neck=E.neckline(-0.085, -0.010, sharp=1.2), fabric='laine', ease=0.12, stretch=1.03, flare=0.150, m=132, seed=22, lift=0.0125)
+    robe = h.wear(1.462, 0.185, belt=(1.015, 0.024), neck=E.neckline(-0.085, -0.010, sharp=1.2), fabric='laine', ease=0.12, stretch=1.03, flare=0.150, stride=12.0, m=132, seed=22, lift=0.0125)
     h.garment(chemise, 'lin_chemise', (420, 0), name='chemise', collar=0.012, show=0, deep=1.330)
     h.garment(robe, 'laine_robe', (1700, 2900), 1.000, 'robe', hem=0.012, collar=0.010)
     h.tuck(chemise)
@@ -233,7 +233,7 @@ def harpiste(draft, out):
     C.shoe(h, 'cuir_bottine', 'botte', 0.170, (850, 420), width=0.90, long=0.94)
 
     env = h.envelope([chemise, robe])
-    cape = D.cape(h, env, top=1.492, low=0.300, half=0.95, flare=0.13, seed=24)
+    cape = D.cape(h, env, top=1.492, low=0.300, half=0.95, flare=0.13, stride=12.0, seed=24, extra=[D.cushion()])
     D.sheet(h, cape, 'laine_cape', 'torse', 1900, 'cape', hem=0.014, thick=0.004, hem_mat='laine_galon')
     env2 = h.envelope([chemise, robe, cape])
     bag = L.Kitbag()                                                        # fibules et rangs de perles

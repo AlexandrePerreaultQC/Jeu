@@ -19,18 +19,22 @@ instance uniform vec3 joint_next_at = vec3(0.0);
 // Ce qui pend sous la ceinture (jupe, robe, pans de manteau ; soft_joints.gd, hang) : le bleu du sommet dit
 // alors de combien il pend (m), 1 moins l'alpha s'il est devant (0) ou derrière (1). Chaque jambe pousse son
 // côté. Par panneau : x, angle du tissu jusqu'au pli et y, après lui (rad, vers le dehors) ; z, longueur
-// jusqu'au pli (m). hang_top : hauteur sous laquelle les sommets pendent (aucun, sauf jupes et manteaux).
+// jusqu'au pli (m). Un sommet qui ne pend pas (bleu nul) est à la taille : 1 moins l'alpha dit alors de combien
+// le bassin le tient encore, ce que l'on retrouve par la hauteur pour ceux qui pendent. hang_top : hauteur sous laquelle les sommets pendent ou plient ainsi (aucun, sauf
+// bustes ; bien au-dessus du corps pour une jupe, que porte le bassin).
 instance uniform float hang_top = -100.0;
 instance uniform vec3 hang_front_right = vec3(0.0);
 instance uniform vec3 hang_back_right = vec3(0.0);
 instance uniform vec3 hang_front_left = vec3(0.0);
 instance uniform vec3 hang_back_left = vec3(0.0);
 instance uniform vec4 hang_sides = vec4(0.0); // pentes vers le côté, au-dessus et au-dessous du pli : gauche, puis droite
-instance uniform vec4 hang_turn = vec4(0.0, 0.0, 0.0, 1.0); // du buste au bassin : les pans d'un manteau suivent le bassin
+instance uniform vec4 waist_turn = vec4(0.0, 0.0, 0.0, 1.0); // de l'os qui porte la pièce à l'autre : du buste au bassin, ou l'inverse
 const vec3 WAIST = vec3(0.0, 0.93, 0.0); // où tournent le buste et le bassin (body_parts.gd)
-const float SETTLE = 0.25; // sous la ceinture, longueur sur laquelle un manteau passe du buste au bassin (m)
+const vec2 BEND = vec2(0.82, 1.07); // entre quelles hauteurs on passe du bassin à la poitrine (WAIST, soft_joints.gd)
+const float TOP = 0.90; // d'où pend l'étoffe (SKIRT.top, soft_joints.gd)
+const float SKIRT = 5.0; // une pièce qui pend jusqu'au-dessus de cette hauteur est une jupe : le bassin la porte
 const float HALF = 0.12; // demi-largeur où le tissu passe d'une jambe à l'autre (m)
-const float LEAD = 0.06; // la jambe qui pousse le plus écarte ce passage d'autant (m)
+const float LEAD = 0.11; // la jambe qui pousse le plus écarte ce passage d'autant (m)
 const vec2 ROUND = vec2(0.05, 0.04); // arrondi du tissu à la ceinture et au pli (m)
 // De combien se déplace un point du tissu : x, sa place d'un côté à l'autre ; fall, de combien il pend.
 vec3 sway(float x, float fall, float back) {
@@ -48,20 +52,25 @@ vec3 sway(float x, float fall, float back) {
 	vec2 after = vec2(1.0 - cos(way.y), -sin(way.y));
 	return vec3(high * slope.x + low * (slope.y - slope.x), high * before + low * (after - before));
 }
-// Déplace le tissu et redresse sa normale, d'après trois autres points tout proches. Aucun calcul de la
-// place ne sert à la normale : le moteur dessine d'abord la seule profondeur, sans normale, et un calcul
-// partagé y tomberait à peine à côté (le tissu se couvrirait de points de la couleur du ciel).
-void hang(inout vec3 place, inout vec3 normal, float fall, float back) {
+// Redresse la normale d'un point du tissu, d'après trois autres points tout proches. Aucun calcul de la
+// place n'y sert : le moteur dessine d'abord la seule profondeur, sans normale, et un calcul partagé y
+// tomberait à peine à côté (le tissu se couvrirait de points de la couleur du ciel).
+vec3 swayed(float at_x, vec3 normal, float fall, float back) {
 	const float NEAR = 0.01;
-	vec3 low = sway(place.x + 0.1 * NEAR, fall - NEAR, back + 0.01);
-	vec3 right = sway(place.x + NEAR, fall + 0.5 * NEAR, back + 0.01) - low;
-	vec3 left = sway(place.x - NEAR, fall + 0.4 * NEAR, back + 0.01) - low;
+	vec3 low = sway(at_x + 0.1 * NEAR, fall - NEAR, back + 0.01);
+	vec3 right = sway(at_x + NEAR, fall + 0.5 * NEAR, back + 0.01) - low;
+	vec3 left = sway(at_x - NEAR, fall + 0.4 * NEAR, back + 0.01) - low;
 	vec3 x = vec3(1.0, 0.0, 0.0) + (1.4 * right - 1.5 * left) / (2.91 * NEAR);
 	vec3 y = vec3(0.0, 1.0, 0.0) - (1.1 * right + 0.9 * left) / (2.91 * NEAR);
 	const vec3 Z = vec3(0.0, 0.0, 1.0);
-	normal = normalize(normal.x * cross(y, Z) + normal.y * cross(Z, x) + normal.z * cross(x, y));
-	normal = part_turn(normal, hang_turn, smoothstep(0.0, SETTLE, fall + NEAR));
-	place = WAIST + part_turn(place + sway(place.x, fall, back) - WAIST, hang_turn, smoothstep(0.0, SETTLE, fall));
+	return normalize(normal.x * cross(y, Z) + normal.y * cross(Z, x) + normal.z * cross(x, y));
+}
+// Déplace ce qui pend, ou ce qui plie à la taille.
+void hang(inout vec3 place, inout vec3 normal, float fall, float back) {
+	float held = fall > 0.0 ? 1.0 - smoothstep(BEND.x, BEND.y, TOP - fall) : back; // par le bassin
+	float other = hang_top > SKIRT ? 1.0 - held : held; // par l'os qui ne porte pas la pièce
+	normal = part_turn(fall > 0.0 ? swayed(place.x, normal, fall, back) : normal, waist_turn, other);
+	place = WAIST + part_turn(place + sway(place.x, fall, back) - WAIST, waist_turn, other);
 }
 // Rotation autour de l'axe des épaules, sur le plan (y, z).
 mat2 turn(float angle) {

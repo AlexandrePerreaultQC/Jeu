@@ -21,7 +21,9 @@ func _initialize() -> void:
 	_test_neck()
 	_test_limbs()
 	_test_hard()
+	_test_belt()
 	_test_waist()
+	_test_load()
 	_test_facets()
 	_test_skirt()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [_checks, _failures, _errors.count])
@@ -36,7 +38,7 @@ func _check(ok: bool, what: String) -> void:
 
 
 ## Les parts de ces points, réunis en un seul morceau.
-func _parts(piece: String, points: Array[Vector3], material := "laine") -> PackedVector2Array:
+func _parts(piece: String, points: Array[Vector3], material := "laine", joints := SoftJoints.HUMAN) -> PackedVector2Array:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(points)
@@ -44,7 +46,13 @@ func _parts(piece: String, points: Array[Vector3], material := "laine") -> Packe
 	for i in range(2, points.size()):
 		index.append_array([0, i - 1, i])
 	arrays[Mesh.ARRAY_INDEX] = index
-	return SoftJoints.weights(arrays, piece, material)
+	return SoftJoints.weights(arrays, piece, material, joints)
+
+
+## Les nombres d'une ligne de body.gdshader, que les réglages d'ici doivent suivre.
+func _numbers(shader: String, line: String) -> Array:
+	var found := RegEx.create_from_string(line).search(shader)
+	return Array(found.strings).slice(1).map(func(number: String) -> float: return number.to_float()) if found != null else []
 
 
 ## La gorge et le bas d'une barbe restent au buste, le visage suit la tête, et l'on passe sans à-coup.
@@ -84,16 +92,58 @@ func _test_hard() -> void:
 
 
 ## Sous la ceinture tout pend, de la même façon pour la jupe et le manteau qui la couvre.
-func _test_waist() -> void:
+func _test_belt() -> void:
 	var front := Vector3(0.05, 0.60, -0.15)
 	var back := Vector3(0.05, 0.60, 0.15)
-	var skirt := _parts("bas", [front, back, Vector3(0.05, 0.95, -0.15)])
+	var belt := Vector3(0.05, 0.95, -0.15)
+	var skirt := _parts("bas", [front, back, belt])
 	var coat := _parts("torse", [front, back, Vector3(0.05, 1.10, -0.15)])
-	_check(is_equal_approx(skirt[0].x, 0.30) and skirt[0].y == 0.0 and skirt[1].y == 1.0, "devant, derrière et de combien elle pend")
+	_check(is_equal_approx(skirt[0].x, 0.30) and skirt[0].y < 0.05 and skirt[1].y > 0.95, "devant, derrière et de combien elle pend")
 	_check(skirt[0] == coat[0] and skirt[1] == coat[1], "le manteau pend comme la jupe")
 	_check(skirt[2].x == 0.0 and coat[2] == Vector2.ZERO, "à la ceinture et au-dessus, rien ne pend")
-	var hem := _parts("torse", [Vector3(0.05, float(SoftJoints.SKIRT.top) - SoftJoints.HEM / 2.0, 0.15), front, back])
-	_check(hem[0] == Vector2.ZERO, "juste sous la ceinture, un sommet arrondi au-dessus ne partirait pas avec un bras")
+	var hem := _parts("torse", [Vector3(0.05, float(SoftJoints.SKIRT.top) - SoftJoints.HEM / 2.0, -0.15), front, back])
+	_check(hem[0].x == 0.0 and hem[0].y > 0.5, "juste sous la ceinture, un sommet arrondi au-dessus ne partirait pas avec un bras")
+
+
+## Une rotation du bassin au buste, partagée comme dans body.gdshader : de combien le bassin tient ce sommet.
+func _held(parts: Vector2, turn: Quaternion, piece: String) -> Quaternion:
+	var fall := parts.x
+	var held := 1.0 - smoothstep(SoftJoints.WAIST.x, SoftJoints.WAIST.y, float(SoftJoints.SKIRT.top) - fall) if fall > 0.0 else parts.y
+	# Le buste est posé dans la poitrine et rendu au bassin ; la jupe, l'inverse.
+	return turn * Quaternion.IDENTITY.slerp(turn.inverse(), held) if piece == "torse" else Quaternion.IDENTITY.slerp(turn, 1.0 - held)
+
+
+## À la taille, jupe et buste tournent ensemble à chaque hauteur : la ceinture ne s'ouvre pas, une cape ne croise
+## pas la robe. Le ventre passe du bassin à la poitrine sans à-coup.
+func _test_waist() -> void:
+	var turn := Quaternion.from_euler(Vector3(-0.3, 0.4, 0.1))
+	var points: Array[Vector3] = []
+	for k in 45:
+		points.append(Vector3(0.05, 1.14 - 0.01 * k, -0.15))
+	var skirt := _parts("bas", points)
+	var bust := _parts("torse", points)
+	var before := turn
+	for k in points.size():
+		var turned := _held(bust[k], turn, "torse")
+		_check(turned.angle_to(_held(skirt[k], turn, "bas")) < 0.01, "à %.2f m, la jupe et le buste tournent ensemble" % points[k].y)
+		_check(turned.angle_to(before) < 0.12 * turn.get_angle(), "à %.2f m, la taille plie sans à-coup" % points[k].y)
+		before = turned
+	_check(_held(bust[0], turn, "torse").angle_to(turn) < 0.01, "au-dessus, c'est la poitrine")
+	_check(before.angle_to(Quaternion.IDENTITY) < 0.01, "au-dessous, c'est le bassin")
+	var shader := FileAccess.get_file_as_string("res://shaders/body.gdshader")
+	var bend := _numbers(shader, "vec2 BEND = vec2\\(([0-9.]+), ([0-9.]+)\\)")
+	var top := _numbers(shader, "float TOP = ([0-9.]+);")
+	_check(bend.size() == 2 and Vector2(bend[0], bend[1]) == SoftJoints.WAIST and top == [float(SoftJoints.SKIRT.top)], "body.gdshader plie la taille aux mêmes hauteurs (%s, %s)" % [bend, top])
+
+
+## Une hotte ne se défait pas : ce que porte la poitrine (« charge » du .json) y tient d'un bloc, jusque sous la ceinture.
+func _test_load() -> void:
+	var joints := SoftJoints.HUMAN.duplicate()
+	joints.loads = [AABB(Vector3(-0.4, 0.7, 0.15), Vector3(0.8, 0.9, 0.5))]
+	var shelf: Array[Vector3] = [Vector3(-0.15, 0.85, 0.2), Vector3(0.15, 0.95, 0.4), Vector3(0.15, 1.05, 0.2)]
+	_check(_parts("torse", shelf, "laine", joints) == PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]), "la poitrine porte la hotte d'un bloc")
+	_check(_parts("torse", shelf)[0].x > 0.0, "sans charge, une étoffe pend")
+	_check(_parts("bas", shelf, "laine", joints) == _parts("bas", shelf), "la jupe n'en porte pas")
 
 
 ## Un grand pan de cape, deux facettes cousues sur la diagonale, est coupé assez fin pour plier, sans s'ouvrir.
@@ -141,12 +191,6 @@ func _panel(thigh: float, shin: float, forward: float) -> Vector3:
 	return SoftJoints._panel(0.0, Vector2(knee.x * forward, hip + knee.y), Vector2(ankle.x * forward, hip + ankle.y))
 
 
-## Les arrondis du tissu à la ceinture et au pli, lus dans body.gdshader.
-func _rounds() -> Vector2:
-	var line := RegEx.create_from_string("vec2 ROUND = vec2\\(([0-9.]+), ([0-9.]+)\\)").search(FileAccess.get_file_as_string("res://shaders/body.gdshader"))
-	return Vector2(float(line.get_string(1)), float(line.get_string(2))) if line != null else Vector2.ZERO
-
-
 ## Un point du tissu vu de côté (vers le dehors, vers le bas), à cette distance sous la ceinture : comme
 ## sway(), dans body.gdshader.
 func _cloth(panel: Vector3, fall: float, rounds: Vector2) -> Vector2:
@@ -165,7 +209,8 @@ func _test_skirt() -> void:
 	var raised := [_panel(0.9, 0.0, 1.0), _panel(0.9, 0.0, -1.0)]
 	_check(raised[0].x > PUSHED and raised[0].y < raised[0].x, "un genou levé pousse le devant, qui retombe après lui")
 	_check(raised[1].x < STILL, "et ne tire pas le derrière dans la jambe")
-	var rounds := _rounds()
+	var read := _numbers(FileAccess.get_file_as_string("res://shaders/body.gdshader"), "vec2 ROUND = vec2\\(([0-9.]+), ([0-9.]+)\\)")
+	var rounds := Vector2(read[0], read[1]) if read.size() == 2 else Vector2.ZERO
 	_check(is_equal_approx(rounds.x, SoftJoints.SKIRT.round), "l'arrondi à la ceinture est le même dans body.gdshader (%.3f)" % rounds.x)
 	for stride: Array in [[0.5, 0.2], [0.9, 0.0], [1.35, -0.4]]: # le pas, le trot, la pleine course
 		var panel := _panel(stride[0], stride[1], 1.0)

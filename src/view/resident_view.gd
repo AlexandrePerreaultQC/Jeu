@@ -6,6 +6,7 @@ extends "res://src/view/fighter_view.gd"
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Folk := preload("res://src/creatures/folk.gd")
 const FolkLooks := preload("res://src/view/folk_looks.gd")
+const Bearing := preload("res://src/view/bearing.gd")
 const Glow := preload("res://src/view/breed_looks.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const WorkCatalog := preload("res://src/view/work_catalog.gd")
@@ -17,22 +18,10 @@ const SEATED := {"bend": 1.5, "back": 0.75}
 ## Essoufflé (le seigneur) : buste penché (rad), qui monte et descend au rythme « rate ».
 const PANT := {"lean": 0.42, "heave": 0.1, "rate": 1.3}
 
-const STRAW := Color(0.88, 0.74, 0.40)
-const HAIR := Color(0.27, 0.17, 0.10)
-const FUR := Color(0.88, 0.84, 0.76)
 ## Tenue de métier de chaque sorte d'habitant sans modèle (body_parts.gd) ; sans entrée : la tunique seule.
-const TRADES := {
-	"farmer": "tenue_fermier", "villager": "tenue_villageois", "burgher": "tenue_bourgeois",
-	"pauper": "tenue_pauvre", "merchant": "tenue_marchand", "pedlar": "tenue_colporteur",
-	"militia": "tenue_milice", "soldier": "tenue_soldat",
-	"musician": "tenue_musicien", "patron": "tenue_patron",
-}
+const TRADES := {"militia": "tenue_milice", "soldier": "tenue_soldat"}
 ## Coiffures du catalogue : la tête (body_parts.gd) et ce qu'elle porte.
-const HATS := {
-	"none": ["tete_barbe", ""], "straw": ["tete_nue", "chapeau_paille"], "kettle": ["tete", "chapel"],
-	"feather": ["tete_nue", "chapeau_plume"],
-	"coif": ["tete", "coiffe"], "cap": ["tete_nue", "bonnet"], "velvet": ["tete_nue", "beret"],
-}
+const HATS := {"kettle": ["tete", "chapel"]}
 
 ## Regard vers qui l'on parle. Le serveur garde le cap (c'est lui qui juge les témoins) :
 ## le corps affiché ne s'en écarte donc que de BODY_TURN, la tête fait le reste.
@@ -51,9 +40,10 @@ var _kind := ""
 var _model := ""           ## son modèle complet, ou rien
 var _own := {}             ## ce qu'il porte à lui (folk_looks.gd)
 var _lamps: Array[Array] = [] ## [lumière portée, ses réglages]
+var _bearing: Bearing      ## comment il tient ses affaires, ou rien
+var _kept: MeshInstance3D  ## ce que tient sa main gauche, ou rien
 var _phase := 0.0          ## décale la danse de ses flammes
-var _variant := 0          ## tenue : couleur et coiffure, d'après son numéro
-var _hat := "none"
+var _hat := ""             ## coiffure d'une sorte sans modèle (HATS)
 var _quiver := false       ## un carquois au dos : un tireur sans modèle à lui
 var _bar: Label3D          ## nom et vie d'un « boss »
 var _marks := ZoneMarks.new() ## zones des attaques annoncées (boss)
@@ -69,6 +59,8 @@ var _work_yaw := 0.0
 var _work_clock := 0.0
 var _work_left := 0.0       ## sans rappel, il lâche l'outil
 var _tool: MeshInstance3D
+var _place := ""            ## où il se trouve, pour son geste (bearing.gd, « when »), ou rien
+var _place_left := 0.0
 
 
 func setup(info: Dictionary) -> void:
@@ -77,26 +69,17 @@ func setup(info: Dictionary) -> void:
 	_phase = float(id)
 	_model = Folk.entry(_kind, info.get("breed", 0)).get("model", "")
 	_own = FolkLooks.of(_model)
+	_bearing = Bearing.of(_model, id)
 	var stats: Dictionary = Catalog.KINDS[_kind]
 	var dressed := info.duplicate()
 	if _model == "":
-		dressed["tunic"] = _choose_outfit(stats.look, id)
+		dressed["tunic"] = stats.look.tunic
+		_hat = stats.look.hat
 		_quiver = Catalog.RANGED.has(info.get("weapon", ""))
 	super.setup(dressed)
 	add_child(_marks)
 	anim.slow_windup = stats.get("swing", {}).get("windup", 0.0)
 	scale = Vector3.ONE * float(stats.get("scale", 1.0))
-
-
-## La tenue d'une sorte sans modèle, d'après son numéro. Rend la couleur de sa tunique.
-func _choose_outfit(look: Dictionary, id: int) -> Color:
-	var tunics: Array = look.get("tunics", [look.tunic])
-	var hats: Array = look.get("hats", [look.hat])
-	var tunic := posmod(id, tunics.size())
-	var hat := posmod(id / 3, hats.size())
-	_variant = tunic * hats.size() + hat
-	_hat = hats[hat]
-	return tunics[tunic]
 
 
 func apply(info: Dictionary) -> void:
@@ -134,11 +117,33 @@ func working() -> bool:
 	return _work_left > 0.0 and not dying and not _sleeping
 
 
+## work_view.gd : il est dans un champ (« field »), ce qui change ce que font ses mains.
+func stand_in(place: String) -> void:
+	_place = place
+	_place_left = GAZE_SECONDS
+
+
+## Il tient ses affaires (bearing.gd), sauf quand il a mieux à faire de ses mains.
+func _settle(delta: float) -> void:
+	if _bearing == null:
+		return
+	_place_left -= delta
+	var doing := "music" if anim.playing_now() else _place if _place_left > 0.0 else ""
+	_bearing.apply(_pose, _motion, delta, not (working() or anim.on_guard() or anim.stagger or anim.rolling()), doing)
+
+
 ## L'outil et le geste du poste (work_catalog.gd), posés sur la pose.
 func _animate(delta: float) -> void:
 	super._animate(delta)
 	_work_left -= delta
 	var busy := working()
+	if anim.playing_now() and _own.get("weapons", {}).has(weapon): # il joue du sien, sculpté avec lui
+		_lute.visible = false
+		_weapon_node.visible = true
+	if _model != "" and _sleeping:
+		_weapon_node.visible = false
+	if _kept != null:
+		_kept.visible = not (busy or _sleeping)
 	if busy and _tool == null:
 		_tool = MeshInstance3D.new()
 		_tool.mesh = _tool_mesh(WorkCatalog.WORK[_work].tool)
@@ -238,15 +243,20 @@ func _build() -> void:
 	if _own.has("arrow"):
 		_nock.mesh = LootView.painted(_own.arrow)
 	if _own.has("left"):
-		_part(_rig.wrists[0], Vector3.ZERO).mesh = LootView.painted(_own.left)
+		_kept = _part(_rig.wrists[0], Vector3.ZERO)
+		_kept.mesh = LootView.painted(_own.left)
 	var holders := {"torse": _rig.torso, "bassin": _rig.skirt, "tete": _rig.head, "bras_d": _rig.arms[1], "bras_g": _rig.arms[0],
 			"arme": _weapon_node, "ecu": _shield}
 	for lamp: Dictionary in _own.get("lights", []):
 		_lamps.append([Glow.light(holders[lamp.piece], lamp), lamp])
 
 
+## « "" » dans ses armes : rien en main, ce qu'il en montre est sculpté avec lui.
 func _weapon_mesh(value: String, pull := 0.0) -> ArrayMesh:
-	return LootView.weapon_mesh(value, pull, _own.get("weapons", {}).get(value, ""), _own.get("bowstring", LootView.WHITE))
+	var mine: Dictionary = _own.get("weapons", {})
+	if mine.get(value, "x") == "":
+		return null
+	return LootView.weapon_mesh(value, pull, mine.get(value, ""), _own.get("bowstring", LootView.WHITE))
 
 
 ## Un bouclier à lui se voit toujours, même sans bouclier au jeu ; « "" » : son modèle n'en montre jamais.
@@ -311,6 +321,8 @@ func _lie_down() -> void:
 
 func play_death() -> void:
 	super.play_death()
+	if _kept != null:
+		_kept.visible = false
 	if _winded != null:
 		_winded.stop()
 	if _bar != null:
@@ -346,7 +358,7 @@ func _kit() -> Dictionary:
 
 
 func _dress(part: String, fill: Callable) -> ArrayMesh:
-	var key := "resident/%s/%d%s/%s" % [_kind, _variant, "q" if _quiver else "", part]
+	var key := "resident/%s%s/%s" % [_kind, "q" if _quiver else "", part]
 	if not _cache.has(key):
 		var mb := MeshBuilder.new()
 		fill.call(mb)
@@ -369,39 +381,6 @@ func _add_extras(mb: MeshBuilder) -> void:
 			mb.box(tilt, Vector3(-0.07 + 0.05 * k, 0.27, -0.015), Vector3(-0.03 + 0.05 * k, 0.45, 0.015),
 					LootView.WHITE)
 	match _kind:
-		"musician": # baudrier doré, ceinture et pan de cape courte sur une épaule
-			mb.box(id, Vector3(-0.27, 0.86, -0.24), Vector3(0.27, 0.96, 0.22), LootView.GOLD.darkened(0.15))
-			mb.box(id, Vector3(-0.33, 1.36, -0.21), Vector3(0.33, 1.48, 0.22), Color(0.14, 0.34, 0.32))
-			mb.box(id, Vector3(-0.3, 0.7, 0.19), Vector3(0.06, 1.42, 0.25), Color(0.14, 0.34, 0.32))
-		"patron": # gilet de cuir et chope à la ceinture
-			for side: float in [-1.0, 1.0]:
-				mb.box(id, Vector3(side * 0.18 - 0.08, 0.95, -0.235), Vector3(side * 0.18 + 0.08, 1.44, -0.2), LEATHER)
-			mb.cone(id, Vector3(0.3, 0.8, -0.12), 0.07, 0.065, 0.16, 6, LootView.IRON.lightened(0.3))
-		"farmer": # tablier et bretelles
-			mb.box(id, Vector3(-0.2, 0.68, -0.215), Vector3(0.2, 1.2, -0.15), Color(0.80, 0.74, 0.60))
-			for side: float in [-1.0, 1.0]:
-				mb.box(id, Vector3(side * 0.14 - 0.03, 1.15, -0.19), Vector3(side * 0.14 + 0.03, 1.47, 0.19), LEATHER)
-		"villager": # tablier de cuir et ceinture à outils
-			mb.box(id, Vector3(-0.18, 0.62, -0.22), Vector3(0.18, 1.12, -0.15), LEATHER.lightened(0.1))
-			mb.box(id, Vector3(-0.27, 0.88, -0.23), Vector3(0.27, 0.96, 0.22), LEATHER.darkened(0.3))
-			mb.box(id, Vector3(0.2, 0.7, -0.14), Vector3(0.3, 0.92, 0.0), LootView.IRON)
-		"burgher": # col clair, ceinture dorée et long pourpoint
-			mb.box(id, Vector3(-0.26, 1.40, -0.2), Vector3(0.26, 1.49, 0.2), FUR)
-			mb.box(id, Vector3(-0.25, 0.9, -0.235), Vector3(0.25, 0.97, 0.21), LootView.GOLD.darkened(0.2))
-			mb.box(id, Vector3(-0.2, 0.62, -0.215), Vector3(0.2, 0.9, -0.16), _tunic.darkened(0.2))
-		"pauper": # pièces cousues
-			mb.box(id, Vector3(-0.2, 1.02, -0.18), Vector3(-0.04, 1.2, -0.14), Color(0.55, 0.49, 0.40))
-			mb.box(id, Vector3(0.05, 0.70, -0.205), Vector3(0.22, 0.84, -0.15), Color(0.33, 0.29, 0.26))
-		"merchant": # ventre, col de fourrure, chaîne et bourse
-			mb.blob(Vector3(0, 1.02, -0.10), Vector3(0.27, 0.25, 0.2), _tunic.lightened(0.06))
-			mb.box(id, Vector3(-0.33, 1.38, -0.21), Vector3(0.33, 1.5, 0.21), FUR)
-			mb.box(id, Vector3(-0.05, 1.16, -0.315), Vector3(0.05, 1.27, -0.2), LootView.GOLD)
-			mb.box(id, Vector3(0.24, 0.72, -0.12), Vector3(0.36, 0.9, 0.04), LootView.GOLD.darkened(0.3))
-		"pedlar": # hotte chargée sur le dos
-			mb.box(id, Vector3(-0.27, 0.85, 0.17), Vector3(0.27, 1.62, 0.48), LEATHER.lightened(0.15))
-			mb.box(id, Vector3(-0.31, 1.62, 0.13), Vector3(0.31, 1.76, 0.52), STRAW)
-			mb.box(id, Vector3(-0.24, 1.76, 0.2), Vector3(0.05, 1.92, 0.42), Color(0.62, 0.25, 0.18))
-			mb.box(id, Vector3(0.24, 0.72, -0.12), Vector3(0.36, 0.9, 0.04), LootView.GOLD.darkened(0.3))
 		"militia": # baudrier
 			mb.hexa(id, [Vector3(-0.25, 0.92, -0.225), Vector3(-0.13, 0.92, -0.225), Vector3(-0.13, 0.92, -0.19), Vector3(-0.25, 0.92, -0.19)],
 					[Vector3(0.13, 1.45, -0.225), Vector3(0.25, 1.45, -0.225), Vector3(0.25, 1.45, -0.19), Vector3(0.13, 1.45, -0.19)], LEATHER)
@@ -416,34 +395,8 @@ func _add_face(mb: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
 	BodyMesh.face(mb)
 	BodyMesh.hair(mb)
-	match _hat:
-		"straw":
-			mb.cone(id, Vector3(0, 1.74, 0), 0.40, 0.36, 0.035, 10, STRAW)
-			mb.cone(id, Vector3(0, 1.77, 0), 0.20, 0.14, 0.15, 8, STRAW.darkened(0.08))
-			mb.cone(id, Vector3(0, 1.775, 0), 0.21, 0.20, 0.04, 8, LEATHER)
-		"kettle": # chapeau de fer à large bord
-			mb.cone(id, Vector3(0, 1.73, 0), 0.31, 0.24, 0.05, 10, LootView.IRON)
-			mb.cone(id, Vector3(0, 1.78, 0), 0.21, 0.09, 0.17, 8, LootView.IRON.lightened(0.12))
-			BodyMesh.loft(mb, id, [[1.44, 0.15, 0.08, 0.09], [1.56, 0.175, 0.105, 0.06], [1.74, 0.17, 0.11, 0.06]],
-					LEATHER, true, false) # coiffe de cuir sur la nuque
-		"feather": # chapeau pointu à large bord et grande plume claire
-			mb.cone(id, Vector3(0, 1.76, 0.0), 0.31, 0.27, 0.04, 9, Color(0.14, 0.34, 0.32))
-			mb.cone(id, Vector3(0, 1.80, 0.02), 0.22, 0.05, 0.22, 8, Color(0.14, 0.34, 0.32).lightened(0.08))
-			mb.box(Transform3D(Basis(Vector3.RIGHT, 0.95), Vector3(0.17, 1.82, 0)), Vector3(-0.012, 0, -0.05), Vector3(0.012, 0.46, 0.05), LootView.WHITE)
-		"coif": # coiffe de lin
-			BodyMesh.loft(mb, id, [[1.56, 0.18, 0.09, 0.10], [1.72, 0.188, 0.11, 0.075]], FUR, true, false)
-			BodyMesh.loft(mb, id, [[1.70, 0.19, 0.182, 0.01], [1.80, 0.172, 0.168, 0.015], [1.86, 0.08, 0.08, 0.03]], FUR)
-		"cap": # bonnet de feutre
-			mb.cone(id, Vector3(0, 1.75, 0.01), 0.21, 0.19, 0.06, 8, _tunic.darkened(0.3))
-			mb.cone(id, Vector3(0, 1.81, 0.01), 0.19, 0.06, 0.1, 8, _tunic.darkened(0.15))
-		"velvet": # béret à plume
-			mb.cone(id, Vector3(0, 1.76, 0.02), 0.25, 0.29, 0.06, 9, _tunic.darkened(0.25))
-			mb.cone(id, Vector3(0, 1.82, 0.02), 0.29, 0.13, 0.07, 9, _tunic)
-			mb.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0.2, 1.82, 0)), Vector3(-0.012, 0, -0.04), Vector3(0.012, 0.32, 0.04), LootView.GOLD)
-		_: # tête nue : cheveux fournis et barbe courte
-			BodyMesh.loft(mb, id, [[1.70, 0.178, 0.168, 0.008], [1.77, 0.172, 0.165, 0.012], [1.83, 0.10, 0.095, 0.02]],
-					HAIR, false, true)
-			BodyMesh.loft(mb, id, [[1.50, 0.155, 0.065, 0.11], [1.61, 0.180, 0.10, 0.075], [1.72, 0.178, 0.10, 0.072]],
-					HAIR, true, false)
-			BodyMesh.loft(mb, id, [[1.445, 0.055, 0.035, -0.13], [1.49, 0.115, 0.045, -0.125], [1.535, 0.12, 0.022, -0.138]],
-					HAIR)
+	if _hat == "kettle": # chapeau de fer à large bord
+		mb.cone(id, Vector3(0, 1.73, 0), 0.31, 0.24, 0.05, 10, LootView.IRON)
+		mb.cone(id, Vector3(0, 1.78, 0), 0.21, 0.09, 0.17, 8, LootView.IRON.lightened(0.12))
+		BodyMesh.loft(mb, id, [[1.44, 0.15, 0.08, 0.09], [1.56, 0.175, 0.105, 0.06], [1.74, 0.17, 0.11, 0.06]],
+				LEATHER, true, false) # coiffe de cuir sur la nuque

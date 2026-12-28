@@ -15,6 +15,7 @@ const Weather := preload("res://src/world/weather.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Creatures := preload("res://src/creatures/creature_catalog.gd")
+const Folk := preload("res://src/creatures/folk.gd")
 const Lines := preload("res://src/dialogue/lines.gd")
 const Characters := preload("res://src/dialogue/characters.gd")
 const TalkRules := preload("res://src/dialogue/talk_rules.gd")
@@ -132,13 +133,13 @@ func _near() -> Array[Dictionary]:
 	return out
 
 
-func speaker(id: int) -> Dictionary:
-	if not _speakers.has(id):
-		var made := Characters.of(_seed, id)
+func speaker(info: Dictionary) -> Dictionary:
+	if not _speakers.has(info.id):
+		var made := Characters.of(_seed, info.id, Folk.entry(info.kind, info.get("breed", 0)))
 		made.merge({"recent": [], "greeted": -INF, "hailed": -INF, "warned": {}, "slot": -1,
 				"chat_slot": -1})
-		_speakers[id] = made
-	return _speakers[id]
+		_speakers[info.id] = made
+	return _speakers[info.id]
 
 
 ## Libre de parler : vivant, à pied, ne se battant pas. Un cri est permis à qui court.
@@ -236,7 +237,7 @@ func _address(near: Array[Dictionary]) -> void:
 	for info in near:
 		if not free_to_talk(info) or _speaking(info.id):
 			continue
-		var who := speaker(info.id)
+		var who := speaker(info)
 		# Tant que je reste dans ses parages, il se souvient de m'avoir salué.
 		if _clock - who.greeted < TalkRules.REGREET:
 			who.greeted = _clock
@@ -263,7 +264,7 @@ func _warn(near: Array[Dictionary], due: Array[String]) -> bool:
 		for info in near:
 			if not _is_guard(info) or not free_to_talk(info) or _warning(info.id, situation):
 				continue
-			var who := speaker(info.id)
+			var who := speaker(info)
 			if _clock - who.warned.get(situation, -INF) >= TalkRules.WARN_AGAIN \
 					and perceives(info, TalkRules.SITUATIONS[situation].range, true) \
 					and say(info, situation, _me):
@@ -343,7 +344,7 @@ func _chat(near: Array[Dictionary]) -> void:
 			return
 		var t: float = _time + _roll(info.id, 0, 6) * TalkRules.CHAT_PERIOD
 		var slot := int(t / TalkRules.CHAT_PERIOD)
-		var who := speaker(info.id)
+		var who := speaker(info)
 		if who.chat_slot == slot:
 			continue
 		who.chat_slot = slot
@@ -360,7 +361,7 @@ func _ambient(near: Array[Dictionary]) -> void:
 	for info in near:
 		var t: float = _time + _roll(info.id, 0, 1) * TalkRules.PERIOD
 		var slot := int(t / TalkRules.PERIOD)
-		var who := speaker(info.id)
+		var who := speaker(info)
 		if who.slot == slot:
 			continue
 		# L'occasion se prend à son heure : la même chez tous.
@@ -507,7 +508,7 @@ func _holds(text: String) -> bool:
 ## n'en a pas de neuve ou si les bulles sont prises par plus important. slot : pour que
 ## tous les joueurs tirent la même (-1 : au fil de sa mémoire).
 func say(info: Dictionary, situation: String, target: Vector3, slot := -1) -> bool:
-	var who := speaker(info.id)
+	var who := speaker(info)
 	var lines: Array[String] = pool(info.kind, who.trait, situation).filter(_holds)
 	if lines.is_empty():
 		return false
@@ -547,7 +548,7 @@ func _show(info: Dictionary, situation: String, text: String, priority: int, cry
 			return false
 	if replaced >= 0:
 		bubbles.remove_at(replaced)
-	var who := speaker(info.id)
+	var who := speaker(info)
 	who.recent.append(text)
 	if who.recent.size() > TalkRules.RECENT_PER_SPEAKER:
 		who.recent.pop_front()

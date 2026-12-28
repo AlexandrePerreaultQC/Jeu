@@ -149,9 +149,9 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 	if kit.has("model"):
 		_hanging = [skirt]
 		SoftJoints.hang_from(skirt, SoftJoints.HANGS)
+		SoftJoints.hang_from(torso, SoftJoints.WAIST.y)
 		if torso.mesh != null and torso.mesh.get_aabb().position.y < SoftJoints.SKIRT.top:
 			_hanging.append(torso)
-			SoftJoints.hang_from(torso, SoftJoints.SKIRT.top)
 	rest()
 
 
@@ -241,14 +241,15 @@ func soften() -> void:
 		SoftJoints.bend_wrist(_soft_wrists[i][0], _soft_wrists[i][1], _hold, wrists[i].basis, _side(i), _wrist)
 	if _hanging.is_empty():
 		return
-	var thighs: Array[Vector3] = []
-	var shins: Array[Vector3] = []
+	var thighs: Array[Basis] = []
+	var shins: Array[Basis] = []
+	var feet: Array[Basis] = []
 	for i in 2:
-		thighs.append(-legs[i].basis.y)
-		shins.append(-(legs[i].basis * knees[i].basis).y)
-	SoftJoints.hang(_hanging, hips.basis, thighs, shins, basis.transposed() * Vector3.DOWN)
-	if _hanging.size() > 1:
-		SoftJoints.hang_coat(torso, chest.basis, hips.basis)
+		thighs.append(legs[i].basis)
+		shins.append(thighs[i] * knees[i].basis)
+		feet.append(shins[i] * ankles[i].basis)
+	SoftJoints.hang(_hanging, hips.basis, thighs, shins, feet, basis.transposed() * Vector3.DOWN)
+	SoftJoints.bend_waist(torso, skirt, chest.basis, hips.basis)
 
 
 ## Place un bras : la poignée à target, le coude du côté de pole, le poing droit autour du manche

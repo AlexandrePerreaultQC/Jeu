@@ -13,6 +13,8 @@ import opus_lib as L
 from opus_anatomie import Local
 
 F = np.float32
+COLLARBONE = 0.034  # arrondi entre le haut du buste et le devant, au bas de la gorge (m)
+NAPE = (-60.0, -125.0)  # derrière les oreilles, un cou épais s'élargit de l'une à l'autre de ces hauteurs (mm)
 
 # Demi-contours d'un crâne moyen, du milieu du front au milieu de la nuque : (y, [(x, f)...]).
 ROWS = [
@@ -106,10 +108,14 @@ def _table(face):
             x = x * (1 + (face['chin_wide'] / 13.0 - 1) * t * 0.35 * np.clip(f / 60.0, 0, 1))
         if y > 20:                                                # front fuyant
             f = f - face['forehead'] * np.clip((y - 20) / 60.0, 0, 1) * np.clip((f + 10) / 70.0, 0, 1)
+        k = face['neck']
         if y <= -125:
-            k = face['neck']
             f = np.where(f > -20, -20 + (f + 20) * (0.5 + 0.5 * k), -20 + (f + 20) * (0.7 + 0.3 * k))
             x = x * k
+        elif k > 1 and y < NAPE[0]:                               # un cou épais part du crâne : commencé d'un coup, il fait une marche à la nuque
+            part = np.clip((y - NAPE[0]) / (NAPE[1] - NAPE[0]), 0, 1) * np.clip((-5 - f) / 20.0, 0, 1)
+            x = x * (1 + (k - 1) * part)
+            f = np.where(f > -20, f, -20 + (f + 20) * (1 + 0.3 * (k - 1) * part))
         x = x * face['wide']
         a = np.arctan2(x, f)
         a[0], a[-1] = 0.0, math.pi
@@ -237,8 +243,9 @@ class Head:
             row = tab[i] * (1 - fy[j] + i) + tab[i + 1] * (fy[j] - i)
             r = np.interp(fa[:, 0, :].ravel(), np.arange(len(ang)), row).reshape(fa[:, 0, :].shape)
             out[:, j, :] = (rho[:, 0, :] - r) * 0.8
-        slope = f.ax[1][None, :ny, None] - F(1.452) - 0.10 * Z          # s'arrête au bas du cou
-        f.blend((slice(None), slice(0, ny), slice(None)), np.maximum(out, slope * F(0.9)), 0.034)
+        slope = (f.ax[1][None, :ny, None] - F(1.452) - 0.10 * Z) * F(0.9)          # s'arrête au bas du cou
+        near = np.maximum(F(COLLARBONE) - np.abs(out - slope), 0)          # l'angle est arrondi : vif, il barrait la gorge d'une ligne claire
+        f.blend((slice(None), slice(0, ny), slice(None)), np.maximum(out, slope) + near * near / F(4 * COLLARBONE), 0.034)
 
     def _features(self):
         p = self.face

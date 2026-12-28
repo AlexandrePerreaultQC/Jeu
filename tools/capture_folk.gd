@@ -1,24 +1,27 @@
 extends "res://tools/capture_breeds.gd"
 ## Images des gens (src/creatures/folk.gd), tels que le jeu les montre : de face, de dos, de près, en
-## plein coup, et dans le noir avec leurs lumières.
+## plein coup, à leur geste (bearing.gd), et dans le noir avec leurs lumières.
 ## xvfb-run -a -s "-screen 0 640x480x24" godot --audio-driver Dummy --rendering-driver opengl3 \
-##     --path . -s tools/capture_folk.gd -- --out=captures [--only=face,dos,pres,coup,marche,nuit,assis] [--races=garde_braises]
+##     --path . -s tools/capture_folk.gd -- --out=captures [--only=face,dos,pres,geste,coup,marche,course,nuit,assis] [--races=garde_braises]
 
 const Folk := preload("res://src/creatures/folk.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
+const Bearing := preload("res://src/view/bearing.gd")
 
 const WIDE := 6 ## vignettes par rangée
 const SEAT_HEIGHT := 1.0 ## du trône, comme dans island_view.gd
 const SEAT_BACK := 0.35
 ## Chaque planche : cap (degrés), hauteur visée et recul (m, pour une silhouette à l'échelle 1), allure
-## (m/s), moment du coup photographié (s).
+## (m/s), moment du coup photographié (s), part du geste déjà faite.
 const SHEETS := {
 	"face": {"turn": 205.0, "at": 1.02, "away": 3.7},
 	"dos": {"turn": 35.0, "at": 1.02, "away": 3.7},
 	"pres": {"turn": 200.0, "at": 1.56, "away": 1.25},
+	"geste": {"turn": 205.0, "at": 1.15, "away": 3.2, "act": 0.6}, # seulement qui en a un
 	"coup": {"turn": 215.0, "at": 1.02, "away": 4.1, "strike": 0.24},
 	"marche": {"turn": 235.0, "at": 1.02, "away": 3.7, "speed": 3.0},
+	"course": {"turn": 235.0, "at": 1.02, "away": 3.7, "speed": 5.6},
 	"nuit": {"turn": 205.0, "at": 1.02, "away": 3.7},
 	"assis": {"turn": 215.0, "at": 0.95, "away": 3.9, "wake": 0.0}, # seulement qui attend assis : le seigneur
 }
@@ -37,6 +40,8 @@ func _sheets() -> void:
 			if SHEETS[name].has("wake") and Catalog.KINDS[kind].get("sleep", {}).get("how", "") != "seated":
 				continue
 			for breed in Folk.of(kind).size():
+				if SHEETS[name].has("act") and not Bearing.BEARINGS.get(Folk.entry(kind, breed).model, {}).has("act"):
+					continue
 				if _races.is_empty() or Folk.entry(kind, breed).model in _races:
 					all.append({"kind": kind, "breed": breed, "how": SHEETS[name]})
 		await _sheet(name, all, WIDE)
@@ -52,6 +57,10 @@ func _tile(person: Dictionary, _far: bool) -> Image:
 			"weapon": weapon, "armor": stats.get("armor", 0), "shield": stats.get("shield", 0)})
 	view.set_process(false)
 	view._speed = how.get("speed", 0.0)
+	var act: Dictionary = Bearing.BEARINGS.get(Folk.entry(person.kind, person.breed).model, {}).get("act", {}) if how.has("act") else {}
+	if act.has("every"):
+		view._bearing._clock = float(act.every) * 10.0 + float(act.seconds) * float(how.act) - view._bearing._late - FRAMES / 60.0
+	view.anim.playing = act.get("when", "") == "music"
 	var strike := FRAMES - roundi(float(how.get("strike", 0.0)) * 60.0)
 	for k in FRAMES:
 		if how.has("strike"):
@@ -59,6 +68,8 @@ func _tile(person: Dictionary, _far: bool) -> Image:
 				view.anim.draw = minf(k * 3.0 / FRAMES, 1.0)
 			elif k == strike:
 				view.play_attack(weapon)
+		if act.has("when"):
+			view.stand_in(act.when)
 		view._clock += 1.0 / 60.0
 		view._animate(1.0 / 60.0)
 	view._burn()

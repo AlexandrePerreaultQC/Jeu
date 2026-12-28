@@ -63,13 +63,19 @@ func head_of(id: int) -> Vector3:
 	return view.head() if view is ResidentView else Vector3.INF
 
 
-## Cet habitant se tourne vers ce point, tant qu'on le lui redit.
 ## Cet habitant travaille à ce poste (work_view.gd).
 func work(id: int, place: String, yaw: float, clock: float) -> void:
 	if _views.get(id) is ResidentView:
 		_views[id].work(place, yaw, clock)
 
 
+## Cet habitant est à cet endroit, tant qu'on le lui redit (work_view.gd).
+func stand_in(id: int, place: String) -> void:
+	if _views.get(id) is ResidentView:
+		_views[id].stand_in(place)
+
+
+## Cet habitant se tourne vers ce point, tant qu'on le lui redit.
 func look_toward(id: int, point: Vector3) -> void:
 	var view: Variant = _views.get(id)
 	if view is ResidentView:
