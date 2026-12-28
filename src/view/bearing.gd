@@ -26,6 +26,8 @@ const BodyRig := preload("res://src/view/body_rig.gd")
 ##            où reste son haut ; runs, vrai s'il lui en faut aussi une pour courir
 ##   turn     elle tourne une manivelle : center, axis et speed (rad/s) ; « along » tourne avec elle
 ## chest, head : ce qui s'ajoute à l'inclinaison du buste et de la tête.
+## rock : le corps accompagne le geste, « chest », « head », « hips » ou « hips_at » -> [ampleur, vitesse (rad/s),
+##   départ (rad)] ; tap : à l'arrêt, un pied bat la mesure : [0 gauche ou 1 droit, pointe levée (rad), vitesse].
 ## armed : ce qu'elle tient est son arme ; pour se battre, elle la reprend comme tout le monde (gestures.gd).
 ## act : un geste, avec les mêmes réglages, et quand il le fait :
 ##   every, seconds   toutes les tant de secondes, à l'arrêt, pendant tant de secondes
@@ -52,6 +54,7 @@ const BEARINGS := {
 		"right": {"at": Vector3(0.250, 1.012, -0.315), "elbow": Vector3(0.75, -0.35, 0.75), "along": Vector3(-0.024, -0.012, 1.0), "up": Vector3(0.971, -0.237, 0.020),
 				"fist": Vector3(-0.95, 0.24, 0.05), "run": 1.0},
 		"act": {"when": "music", "chest": Vector3(-0.03, 0.0, 0.0), "head": Vector3(0.05, 0.08, 0.06),
+				"rock": {"chest": [Vector3(0.018, 0.055, 0.030), 2.1, 0.0], "head": [Vector3(0.050, 0.0, 0.035), 4.2, 0.4]}, "tap": [0, 0.26, 6.3],
 				"left": {"at": Vector3(-0.096, 1.044, -0.310), "elbow": Vector3(-0.8, -0.55, 0.6), "sway": [[Vector3(0.032, -0.008, 0.0), 2.1, 0.0], [Vector3(0.0, 0.004, 0.010), 11.0, 0.0]]},
 				"right": {"at": Vector3(0.250, 1.012, -0.315), "elbow": Vector3(0.75, -0.35, 0.75), "along": Vector3(-0.024, -0.012, 1.0), "up": Vector3(0.971, -0.237, 0.020),
 						"fist": Vector3(-0.95, 0.24, 0.05), "turn": {"center": Vector3(0.2486, 1.0113, -0.2569), "axis": Vector3(0.971, -0.237, 0.020), "speed": 6.5}}}},
@@ -59,6 +62,7 @@ const BEARINGS := {
 		"left": {"at": Vector3(-0.084, 1.216, -0.335), "elbow": Vector3(-0.95, -0.25, 0.25), "run": 1.0},
 		"right": {"at": Vector3(-0.032, 1.276, -0.239), "elbow": Vector3(0.9, -0.3, 0.45), "fist": Vector3(-0.25, 0.95, -0.15), "run": 1.0},
 		"act": {"when": "music", "head": Vector3(-0.04, -0.06, -0.05),
+				"rock": {"chest": [Vector3(0.020, 0.060, 0.040), 1.3, 0.0], "head": [Vector3(0.030, 0.0, 0.060), 1.3, 0.7]},
 				"left": {"at": Vector3(-0.084, 1.210, -0.335), "elbow": Vector3(-0.95, -0.25, 0.25), "sway": [[Vector3(0.006, 0.042, -0.012), 1.9, 0.0], [Vector3(-0.012, 0.0, 0.006), 7.6, 0.0]]},
 				"right": {"at": Vector3(-0.032, 1.270, -0.239), "elbow": Vector3(0.9, -0.3, 0.45), "fist": Vector3(-0.25, 0.95, -0.15),
 						"sway": [[Vector3(0.006, 0.045, -0.012), 2.6, 1.3], [Vector3(0.014, 0.0, 0.004), 10.4, 0.6]]}}},
@@ -66,6 +70,7 @@ const BEARINGS := {
 		"left": {"at": Vector3(-0.179, 1.150, -0.266), "elbow": Vector3(-0.95, -0.55, 0.2), "run": 1.0},
 		"right": {"at": Vector3(0.056, 1.044, -0.333), "elbow": Vector3(0.85, -0.3, 0.55), "fist": Vector3(-0.35, 0.9, -0.2), "run": 1.0},
 		"act": {"when": "music", "chest": Vector3(0.02, 0.0, 0.0), "head": Vector3(0.04, -0.06, -0.08),
+				"rock": {"chest": [Vector3(0.020, 0.075, 0.050), 3.0, 0.0], "head": [Vector3(0.050, 0.060, 0.090), 3.0, 0.8], "hips_at": [Vector3(0.012, -0.010, 0.0), 3.0, 0.0]}, "tap": [1, 0.34, 6.0],
 				"left": {"at": Vector3(-0.168, 1.144, -0.268), "elbow": Vector3(-0.95, -0.55, 0.2), "sway": [[Vector3(0.026, -0.011, -0.004), 1.7, 0.0]]},
 				"right": {"at": Vector3(0.056, 1.044, -0.333), "elbow": Vector3(0.85, -0.3, 0.55), "fist": Vector3(-0.35, 0.9, -0.2), "sway": [[Vector3(0.010, 0.026, 0.0), 9.0, 0.0]]}}},
 
@@ -91,6 +96,7 @@ const BEARINGS := {
 	"fermier_semeur": { # une main au sac ; dans les champs, l'autre sème à la volée
 		"left": {"at": Vector3(-0.275, 1.065, -0.255), "elbow": Vector3(-0.85, -0.3, 0.65), "swing": 0.05, "run": 0.8},
 		"act": {"when": "field", "chest": Vector3(-0.04, 0.0, 0.0),
+				"rock": {"chest": [Vector3(0.0, -0.17, 0.0), 2.4, 0.35], "head": [Vector3(0.0, -0.12, 0.0), 2.4, 0.0]},
 				"right": {"at": Vector3(0.250, 1.070, -0.360), "elbow": Vector3(0.45, -0.85, 0.5),
 						"sway": [[Vector3(0.340, 0.060, 0.080), 2.4, 0.0], [Vector3(0.0, 0.035, -0.050), 4.8, 1.57]]}}},
 
@@ -262,6 +268,12 @@ func _acting(act: Dictionary, motion: BodyMotion, doing: String) -> bool:
 func _take(p: BodyPose, motion: BodyMotion, how: Dictionary, k: float, held: float) -> void:
 	p.chest += (how.get("chest", Vector3.ZERO) as Vector3) * k
 	p.head += (how.get("head", Vector3.ZERO) as Vector3) * k
+	for part: String in how.get("rock", {}):
+		var wave: Array = how.rock[part]
+		p.set(part, (p.get(part) as Vector3) + (wave[0] as Vector3) * sin(_clock * float(wave[1]) + float(wave[2])) * k)
+	if how.has("tap"):
+		var still := 1.0 - smoothstep(0.0, STILL, motion.gait)
+		p.foot_turn[how.tap[0]].x += float(how.tap[1]) * maxf(sin(_clock * float(how.tap[2])), 0.0) * k * still
 	for i in 2:
 		if not how.has(SIDES[i]):
 			continue
