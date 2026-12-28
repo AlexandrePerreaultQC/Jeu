@@ -124,7 +124,7 @@ static func _near(zone: Dictionary, at: Transform3D, light: Color) -> MeshInstan
 	var disk := {"shape": "circle", "pos": zone.pos, "dir": zone.dir, "inner": 0.0, "angle": 180.0,
 			"radius": minf(BossCatalog.CONE_NEAR, float(zone.radius)), "length": 0.0, "width": 0.0}
 	var node := _sheet(disk, at, _paint(disk, light))
-	node.name = "Near"
+	node.name = "near_disk"
 	node.set_meta("zone", disk)
 	return node
 
