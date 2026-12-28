@@ -6,7 +6,7 @@ marchent telles quelles. Une pièce « …_d » sans « …_g » est recopiée e
 
     python <script>.py <copie du jeu> <dossier de sortie> <choix 1 à 3> [brouillon] [leger] [tete|corps|arme]
 
-« leger » : la version rangée dans le jeu (integrer.py), mêmes formes avec moins de triangles.
+« leger » : la version rangée dans le jeu (gens.py), mêmes formes avec moins de triangles.
 """
 import inspect
 import json
@@ -28,6 +28,7 @@ IA = os.path.dirname(HERE)
 sys.path[:0] = [HERE, os.path.join(GAME, 'tools/blender'), IA, os.path.join(IA, 'troll')]
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 import forme
 import opus_anatomie as A
@@ -45,7 +46,7 @@ START = time.time()
 ## garde presque tout, sinon les yeux se ferment.
 PARTS = (('peau_tete', 0.68), ('tete', 0.68), ('poing', 0.55), ('', 0.42))
 PETITES, ENTIERE = 0.52, 48      # part des petites pièces ; en dessous de ENTIERE triangles, une pièce reste telle quelle
-ECART = 0.0045     # une petite pièce allégée qui s'écarte de plus que ça de la pièce entière est refaite (m)
+ECART = 0.0045     # un point qui s'écarte de plus que ça de la forme entière, après l'allègement, est corrigé (m)
 A_PART = 16.0      # l'envers des plaques, dans le dépliage : écarté de plus que la plus grande pièce (m)
 
 # --- Articulations du jeu (body_parts.gd), côté droit, repère du modèle -----------
@@ -155,10 +156,15 @@ def _objet(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, 
     share = next(part for start, part in PARTS if name.startswith(start))
     goal = int(max(min(tris, 120), tris * share))
     faces = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]).astype(np.int32)
+    dense = np.asarray(v, float)
     small = pyfqmr.Simplify()
-    small.setMesh(np.asarray(v, float), faces)
+    small.setMesh(dense, faces)
     small.simplify_mesh(target_count=goal, aggressiveness=4, preserve_border=cache is not None, verbose=False)
     v, t, _ = small.getMesh()
+    away, near = cKDTree(dense).query(v)      # un sommet sorti de la forme (une languette au bord d'une plaque) y revient
+    if (away > ECART).any():
+        say('%s : %d sommet(s) sortis de la forme, jusqu\'à %.0f mm, ramenés' % (name, (away > ECART).sum(), away.max() * 1000))
+        v = np.where((away > ECART)[:, None], dense[near], v)
     ob = L.raw_object(name, v, np.asarray(t, np.int32), mat)
     if tidy:
         L.unfold(ob, self, 8, relax=4)

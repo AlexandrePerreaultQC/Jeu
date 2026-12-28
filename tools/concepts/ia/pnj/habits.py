@@ -294,7 +294,7 @@ def cape(bag, mat, neck, hem, a0=1.05, a1=None, wide=0.27, flare=0.13, depth=(0.
          center=(0.0, 0.02), drop=0.0, low_front=0.0, over=None, high=1.30):
     """Cape qui tombe des épaules (neck : hauteur du haut) jusqu'à hem. a0, a1 : angles couverts
     (de a0 devant à droite, en passant par le dos, jusqu'à l'autre côté). L'envers a t.G > 2.
-    over, high : sous cette hauteur, elle passe par-dessus ce volume (voir poser).
+    over, high : ce qu'elle recouvre, et sous quelle hauteur elle sort d'un col ou d'une pèlerine (voir poser).
     Rend (nappe, normales)."""
     a1 = math.tau - a0 if a1 is None else a1
     rnd = np.random.default_rng(seed)
@@ -328,26 +328,30 @@ def cape(bag, mat, neck, hem, a0=1.05, a1=None, wide=0.27, flare=0.13, depth=(0.
     return G, N
 
 
-def poser(G, over, high, center=(0.0, 0.02), clear=0.0050, loose=0.022, soft=0.04):
-    """Écarte une nappe de l'axe pour qu'elle passe par-dessus over (une cuirasse), sans quoi le dos
-    perce l'étoffe. Sous high et sur 7 cm elle le touche presque (clear mètres), assez pour glisser sous
-    le bord d'une pèlerine ; plus bas elle s'en écarte de loose. Au-dessus de high, un col ou une
-    pèlerine la cache : elle garde sa place."""
+def poser(G, over, high, center=(0.0, 0.02), clear=0.0050, play=0.0015, loose=0.022, soft=0.04):
+    """Ajuste une nappe sur over (une cuirasse) ; sinon le dos perce l'étoffe, et l'étoffe perce la
+    pèlerine. Sous high et sur 7 cm, là où finit la pèlerine, elle colle à over (à clear mètres, play de
+    plus au plus). Plus bas elle s'en écarte d'au moins loose, et de moins en moins tenue. Plus haut,
+    cachée sous un col, elle n'a qu'à rester dessous."""
     G = np.array(G, float)
     a, b = (w.ravel() for w in np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 5), indexing='ij'))
     corners = {(0, 0): (1 - a) * (1 - b), (0, 1): (1 - a) * b, (1, 0): a * (1 - b), (1, 1): a * b}      # le poids de chaque coin d'une maille, en ses points
     n, m = G.shape[0] - 1, G.shape[1] - 1
-    for _ in range(40):
+    under = lambda y: np.clip(high - 0.07 - y, 0, None)
+    for _ in range(60):
         P = sum(w[None, None, :, None] * G[i:n + i, j:m + j, None] for (i, j), w in corners.items())
         y = P[..., 1]
-        need = clear + np.clip((high - 0.07 - y) * 0.25, 0, loose) - over.value(P.reshape(-1, 3)).reshape(y.shape)
+        need = clear + np.clip(under(y) * 0.25, 0, loose) - over.value(P.reshape(-1, 3)).reshape(y.shape)
         need = np.clip(need, 0, 0.03) * L.step(high + soft, high, y)
-        if need.max() < 0.0007:
-            break
         push = np.zeros(G.shape[:2])
         for (i, j), w in corners.items():
             np.maximum(push[i:n + i, j:m + j], (need * np.minimum(w * 4, 1)).max(2), out=push[i:n + i, j:m + j])
-        G += L.unit((G - (center[0], 0, center[1])) * (1, 0, 1)) * push[..., None] * 0.6
+        low = under(G[..., 1])
+        slack = over.value(G.reshape(-1, 3)).reshape(low.shape) - clear - play - low * 0.7
+        slack = np.where(push > 0, 0, np.clip(slack, 0, 0.03)) * L.step(0.12, 0.04, low)
+        if need.max() < 0.0007 and slack.max() < 0.0010:
+            break
+        G += L.unit((G - (center[0], 0, center[1])) * (1, 0, 1)) * (push - slack)[..., None] * 0.6
     return G
 
 

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Photos d'un personnage, dans le moteur du jeu, cadrées sur sa taille : face, dos, côté et
 ## gros plan de la tête. Se lance avec le dépôt du jeu en --path (render.sh le fait).
-## Arguments : --type=boss|animal|cave|resident|fighter|goblin|dragon --kind=troll --out=/chemin/prefixe
+## Arguments : --type=boss|animal|cave|resident|fighter|dragon --kind=troll --out=/chemin/prefixe
 ## Facultatifs : --tete=x,y,z (centre du gros plan, mètres, repère du personnage, devant = -z),
 ## --rayon=0.5 (demi-hauteur du gros plan) et --feux=x,y,z,couleur,portée,force;… : une vue de
 ## plus, « nuit », où ces lumières l'éclairent (même repère ; couleur en hexadécimal) ; --feux=siens :
@@ -18,8 +18,7 @@ const VIEWS := {"face": -0.45, "dos": PI - 0.5, "cote": PI / 2 - 0.15, "pres": -
 const ALOFT := {"heading": -0.58, "height": 9.0, "below": 0.42, "back": 0.86, "beat": 0.35}
 const SCRIPTS := {"boss": "res://src/view/boss_view.gd", "animal": "res://src/view/animal_view.gd",
 		"cave": "res://src/view/cave_beast_view.gd", "resident": "res://src/view/resident_view.gd",
-		"fighter": "res://src/view/fighter_view.gd", "goblin": "res://src/view/goblin_view.gd",
-		"dragon": "res://src/view/dragon_view.gd"}
+		"fighter": "res://src/view/fighter_view.gd", "dragon": "res://src/view/dragon_view.gd"}
 
 const LIGHTS := "res://src/view/body_lights.gd"
 

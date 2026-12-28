@@ -116,7 +116,7 @@ def un():
     R.ourler(bag, 'cuir_lisere', jf, inside, None, r=0.0056)
     # Cape rouge en lambeaux, et le col de la même étoffe
     H.cape(bag, 'drap_rouge', 1.436, 0.690, 1.42, None, 0.236, 0.100, (0.150, 0.252), 11, 25, 8, 0.036, 0.0065, 0.110, 7, (0.0, 0.026), over=top, high=1.345)
-    J.pelerine(p, p.tout, 'mantelet', 'drap_rouge', (800, 330), lambda a: 1.322 - 0.030 * (1 - np.cos(a)) / 2, 1.474, (0.055, 0.125), 0.010, 0.010, 9, 0.0, J.lambeaux(0.030, 0.070, 4), H.union(p.tout, jf))
+    J.pelerine(p, p.tout, 'mantelet', 'drap_rouge', (800, 330), lambda a: 1.322 - 0.030 * (1 - np.cos(a)) / 2, 1.474, (0.055, 0.125), 0.010, 0.010, 9, 0.0, J.lambeaux(0.030, 0.070, 4), H.union(p.tout, jf), cape=0.010)
     edge = lambda a: 1.440 + 0.036 * (1 - math.cos(a)) / 2   # bord de la chemise : creux devant, haut derrière
     K.closed_tube(bag, 'corde_col', [H._around(coat, edge(a), a, (0, 0.012), 0.001) for a in np.arange(26) / 26 * math.tau], 0.0038, 5)
     ring = np.array([H._around(coat, 1.480 - 0.012 * math.cos(a), a, (0, 0.012), 0.004) for a in np.linspace(0, math.tau, 25)])
@@ -574,7 +574,7 @@ def deux():
     R.ourler(bag, 'metal_plomb', jf, inside, None, r=0.0058)
     # Linceul : longue cape en lambeaux, pèlerine
     H.cape(bag, 'toile_suaire', 1.436, 0.285, 1.30, None, 0.246, 0.118, (0.152, 0.292), 13, 27, 8, 0.036, 0.0065, 0.170, 5, (0.0, 0.026), over=top, high=1.330)
-    J.pelerine(p, p.tout, 'pelerine', 'toile_suaire', (900, 300), lambda a: 1.306 - 0.045 * (1 - np.cos(a)) / 2, 1.476, (0.045, 0.105), 0.012, 0.006, 7, 0.045, J.lambeaux(0.040, 0.075, 6), H.union(p.tout, jf), encolure=0.150)
+    J.pelerine(p, p.tout, 'pelerine', 'toile_suaire', (900, 300), lambda a: 1.306 - 0.045 * (1 - np.cos(a)) / 2, 1.476, (0.045, 0.105), 0.012, 0.006, 7, 0.045, J.lambeaux(0.040, 0.075, 6), H.union(p.tout, jf), encolure=0.150, cape=0.007)
     # Plaque de laiton pendue à deux chaînes
     c = np.asarray(top.front(0.0, 1.030), float) + (0, 0, -0.020)
     panneau(bag, 'metal_ci_git', c, (0, 0.06, -1.0), (0.178, 0.092), 0.0045, nails='metal_laiton', bow=0.012)
