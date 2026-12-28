@@ -10,7 +10,6 @@ const UpdateRules := preload("res://src/update/update_rules.gd")
 var state := ""        ## "" (pas encore reçu), "home", "queued", "room", "starting"
 var code := ""         ## code de mon groupe, "" seul
 var leader := true
-var friends: Array = []
 var note := ""         ## dernier avertissement du serveur (texte)
 var start_in_ms := 0   ## instant du départ au plus tard
 var server_key := ""   ## « adresse:port »
@@ -110,6 +109,10 @@ func _follow_pair() -> void:
 		if _attempt < FinderRules.FALLBACK_MS.size():
 			_give_up_at = Time.get_ticks_msec() + FinderRules.FALLBACK_MS[_attempt]
 		_switch()
+
+
+func about_to_start() -> bool:
+	return state == "starting"
 
 
 func update() -> void:

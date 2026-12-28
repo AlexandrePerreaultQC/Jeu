@@ -1,0 +1,131 @@
+extends SceneTree
+## La salle d'attente en mer : la route du navire, les places sur le pont, puis le jeu entier, de la
+## salle à la partie et retour.
+## godot --headless --path . -s tests/voyage_test.gd -- --port=7868
+
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const Settings := preload("res://src/view/voyage/voyage_settings.gd")
+const Route := preload("res://src/view/voyage/voyage_route.gd")
+const CrewView := preload("res://src/view/voyage/crew_view.gd")
+const NetRules := preload("res://src/net/net_rules.gd")
+const EnetLink := preload("res://src/net/enet_link.gd")
+const RoomClient := preload("res://src/net/room_client.gd")
+const Invite := preload("res://src/net/invite.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const LIMIT_MS := 120000
+const HULL := 3.6 ## demi-largeur du pont où l'on peut se tenir (m)
+
+var _errors := ErrorCounter.new()
+var _port := 7868
+var _failures := 0
+var _checks := 0
+var _main: Node
+var _guest: RoomClient
+
+
+func _initialize() -> void:
+	OS.add_logger(_errors)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--port="):
+			_port = arg.substr(7).to_int()
+	_run.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		print("ÉCHEC : " + message)
+
+
+func _run() -> void:
+	_test_crew()
+	for seed_value in [1, 2]:
+		_test_route(seed_value)
+	await _test_game()
+	_check(_errors.count == 0, "%d erreur(s) du moteur" % _errors.count)
+	print("Navire : %d vérifications, %d échec(s)" % [_checks, _failures])
+	quit(1 if _failures > 0 else 0)
+
+
+## Toujours en eau profonde, l'île à tribord, sans virage brusque.
+func _test_route(seed_value: int) -> void:
+	var data := IslandGenerator.generate(seed_value)
+	var route := Route.new(data)
+	var shallow := 0.0
+	var outside := 0
+	var sharp := 0.0
+	var last := route.at(0.0)
+	var steps := int(route.length / 10.0)
+	for k in range(1, steps + 1):
+		var ship := route.at(k * 10.0)
+		for corner: Vector3 in [Vector3(-4, 0, -13), Vector3(4, 0, -13), Vector3(4, 0, 12), Vector3(-4, 0, 12)]:
+			var at := ship * corner
+			shallow = maxf(shallow, data.height_at(at.x, at.z) + Settings.DRAFT)
+		outside += int(ship.basis.x.dot(-ship.origin.normalized()) < 0.5)
+		sharp = maxf(sharp, last.basis.z.angle_to(ship.basis.z))
+		last = ship
+	_check(shallow <= 0.0, "île %d : le navire touche le fond (%.1f m)" % [seed_value, shallow])
+	_check(outside == 0, "île %d : l'île n'est pas à tribord (%d fois)" % [seed_value, outside])
+	_check(sharp < 0.3, "île %d : virage brusque (%.2f rad en 10 m)" % [seed_value, sharp])
+
+
+func _test_crew() -> void:
+	var spots := CrewView.spots()
+	_check(spots.size() >= NetRules.MAX_PLAYERS, "une place par joueur d'une salle : %d" % spots.size())
+	for a in spots.size():
+		_check(absf(spots[a].x) < HULL, "place %d hors du pont" % a)
+		for b in a:
+			_check(spots[a].distance_to(spots[b]) > 1.0, "places %d et %d trop proches" % [a, b])
+	var players: Array = []
+	for k in 50:
+		players.append({"id": 100 + k, "name": "J%d" % k, "look": ""})
+	var ids := func(people: Array) -> Array: return people.map(func(p: Dictionary) -> int: return p.id)
+	_check(ids.call(CrewView.aboard(players, 7, [103, 107, 149])) == [107, 103, 149], "le groupe seul, moi d'abord")
+	_check(CrewView.aboard(players, 0, []).size() == spots.size(), "pont plein")
+
+
+func _test_game() -> void:
+	_main = load("res://src/main.tscn").instantiate()
+	_main.ask_mode = true
+	_main.sail_lobby = true
+	root.add_child(_main)
+	await process_frame
+	_main.host_game("Hôte", _port)
+	if not await _wait(func() -> bool: return _main._voyage != null, "embarquement"):
+		return
+	_check(_main.lobby.visible and _main.lobby.panel_share() > 0.0, "la salle reste à l'écran")
+	_check(_main._voyage.crew.count() == 1, "seul à bord")
+	var invite := Invite.decode(_main.invite_code())
+	var link := EnetLink.new()
+	link.connect_invite(invite, "127.0.0.1")
+	_guest = RoomClient.new(link, "Zoé", "lagon/lune/alezan")
+	_guest.secret = invite.secret
+	await _wait(func() -> bool: return _main._voyage.crew.count() == 2, "l'amie monte à bord")
+	_main.session.send({"k": "start"})
+	await _wait(func() -> bool: return _main._voyage == null and _main.client != null and _main.player != null, "partie")
+	_guest.send({"k": "ready"})
+	_main.room.finish()
+	await _wait(func() -> bool: return _main._voyage != null and _main.client == null, "retour à bord")
+	_check(_main._voyage != null and _main._voyage.crew.count() == 2, "les deux sont revenus")
+	_guest.close()
+	_guest = null
+	await _wait(func() -> bool: return _main._voyage.crew.count() == 1, "l'amie est partie")
+	_main.leave_network()
+	_check(_main._voyage == null and _main.lobby == null, "le navire part avec la salle")
+	_main.queue_free()
+	await process_frame
+
+
+func _wait(ready: Callable, what: String) -> bool:
+	var end := Time.get_ticks_msec() + LIMIT_MS
+	while not ready.call():
+		if Time.get_ticks_msec() > end:
+			_check(false, "délai dépassé : " + what)
+			return false
+		if _guest != null:
+			_guest.update()
+		await process_frame
+	_check(true, what)
+	return true

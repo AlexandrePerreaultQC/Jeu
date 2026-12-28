@@ -28,13 +28,27 @@ const GOLD := MenuTheme.GOLD
 const DANGER := MenuTheme.DANGER
 const WIDTH := 560.0
 const ROW_HEIGHT := 32.0  ## une ligne de joueur
-const NAME_WIDTH := 560.0 ## fixe : un nom qui change ne déplace rien
+const NAME_WIDTH := 385.0 ## fixe : un nom qui change ne déplace rien
 const TYPED_HINT := "Adresse publique (ou Radmin), puis Entrée"
-const ROWS := 8           ## lignes par colonne (au-delà de 8 joueurs : deux colonnes)
-const SEEN_ROWS := 4      ## lignes visibles ; le reste défile, les boutons restent à l'écran
+const SEEN_ROWS := 5      ## lignes visibles ; le reste défile, les boutons restent à l'écran
+## Dans la salle, tout tient dans un cadre à gauche : le navire et le groupe se voient à côté.
+const MODE_COLUMNS := 3   ## boutons de mode par ligne
+const DOCK_WIDTH := 540.0 ## largeur utile du cadre
+const DOCK_MARGIN := 24.0 ## entre le cadre et le bord de l'écran
+const DOCK_FRAME := 28.0  ## marge intérieure du cadre, de chaque côté
 
 var save_prefs := false ## écrire le nom et l'adresse saisis (le jeu, pas un test)
 
+## Une scène se voit derrière la salle (le navire) : le fond devient transparent.
+var scenery := false:
+	set(value):
+		scenery = value
+		_back.color = Color(BACK, 0.0) if scenery and _docked else BACK
+
+var _back := ColorRect.new()
+var _centre := CenterContainer.new()
+var _frame := PanelContainer.new()
+var _docked := false
 var _box: VBoxContainer
 var _name_field: LineEdit
 var _address_field: LineEdit
@@ -48,17 +62,45 @@ var _room := {}
 
 func _init() -> void:
 	layer = 8
-	var back := ColorRect.new()
-	back.color = BACK
-	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	back.theme = MenuTheme.theme()
-	add_child(back)
-	var centre := CenterContainer.new()
-	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	back.add_child(centre)
+	_back.color = BACK
+	_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_back.theme = MenuTheme.theme()
+	add_child(_back)
+	_centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_back.add_child(_centre)
+	_centre.add_child(_frame)
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 12)
-	centre.add_child(_box)
+	_frame.add_child(_box)
+	_dock(false)
+
+
+## docked : le cadre à gauche de la salle ; sinon, l'écran centré des saisies.
+func _dock(docked: bool) -> void:
+	_docked = docked
+	scenery = scenery
+	var style: StyleBox = StyleBoxEmpty.new()
+	if docked:
+		style = MenuTheme.box(MenuTheme.FRAME, MenuTheme.EDGE, 2, MenuTheme.CUT * 2)
+		style.set_content_margin_all(16)
+		style.content_margin_left = DOCK_FRAME
+		style.content_margin_right = DOCK_FRAME
+	_frame.add_theme_stylebox_override("panel", style)
+	_centre.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE if docked else Control.PRESET_FULL_RECT)
+	_frame.custom_minimum_size.x = DOCK_WIDTH + 2.0 * DOCK_FRAME if docked else 0.0
+	if docked:
+		_centre.offset_left = DOCK_MARGIN
+		_centre.offset_right = DOCK_MARGIN + DOCK_WIDTH + 2.0 * DOCK_FRAME
+
+
+## Part de la largeur de l'écran que prend le cadre de la salle, 0 sans lui.
+func panel_share() -> float:
+	return _centre.offset_right / maxf(_back.size.x, 1.0) if _docked else 0.0
+
+
+## Largeur d'un bouton ou d'un champ, « parts » par ligne.
+func _wide(parts := 1, gap := 10.0) -> float:
+	return ((DOCK_WIDTH if _docked else WIDTH) - gap * (parts - 1)) / parts
 
 
 ## Adresses de cet ordinateur sur le réseau local, à donner aux autres joueurs.
@@ -193,7 +235,6 @@ func show_room(players: Array, me: int, mode: String, port: int,
 			_room.list.remove_child(rows[id].row)
 			rows[id].row.queue_free()
 			rows.erase(id)
-	_room.list.columns = 2 if players.size() > ROWS else 1
 	for k in players.size():
 		var id: int = players[k].id
 		if not rows.has(id):
@@ -212,28 +253,30 @@ func show_room(players: Array, me: int, mode: String, port: int,
 
 func _build_room(host: bool) -> void:
 	_clear()
+	_dock(true)
 	_room = {"host": host, "rows": {}, "modes": {}}
 	_line("Salle d'attente", MenuTheme.TITLE_FONT, TEXT)
 	if host:
 		_build_invite()
-	_room.mode = _line("", 22, FADED)
-	var list := GridContainer.new()
-	list.add_theme_constant_override("h_separation", 40)
+	_room.mode = _line("", 20, FADED)
+	var list := VBoxContainer.new()
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	# Place réservée : les arrivées et les départs ne déplacent pas les boutons du bas.
-	scroll.custom_minimum_size.y = SEEN_ROWS * (ROW_HEIGHT + list.get_theme_constant("v_separation"))
+	scroll.custom_minimum_size.y = SEEN_ROWS * (ROW_HEIGHT + list.get_theme_constant("separation"))
 	_box.add_child(scroll)
 	scroll.add_child(list)
 	_room.list = list
 	if host:
-		var modes := HBoxContainer.new()
-		modes.alignment = BoxContainer.ALIGNMENT_CENTER
-		modes.add_theme_constant_override("separation", 8)
+		var modes := GridContainer.new()
+		modes.columns = MODE_COLUMNS
+		modes.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		modes.add_theme_constant_override("h_separation", 10)
+		modes.add_theme_constant_override("v_separation", 8)
 		_box.add_child(modes)
 		for key: String in Rules.MODES:
-			var button := _button(Rules.MODES[key].short, modes, 130.0)
+			var button := _button(Rules.MODES[key].short, modes, _wide(MODE_COLUMNS))
 			button.toggle_mode = true
 			button.pressed.connect(mode_chosen.emit.bind(key))
 			_room.modes[key] = button
@@ -243,10 +286,10 @@ func _build_room(host: bool) -> void:
 	if host: # côte à côte : tout doit tenir à l'écran
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 12)
+		row.add_theme_constant_override("separation", 10)
 		_box.add_child(row)
-		_button("Personnaliser", row, 270.0).pressed.connect(wardrobe_requested.emit)
-		_button(SettingsPanel.BUTTON_TEXT, row, 270.0).pressed.connect(settings_requested.emit)
+		_button("Personnaliser", row, _wide(2)).pressed.connect(wardrobe_requested.emit)
+		_button(SettingsPanel.BUTTON_TEXT, row, _wide(2)).pressed.connect(settings_requested.emit)
 	else:
 		_button("Personnaliser").pressed.connect(wardrobe_requested.emit)
 	_button("Fermer la salle" if host else "Quitter la salle").pressed.connect(left.emit)
@@ -254,30 +297,26 @@ func _build_room(host: bool) -> void:
 
 ## Chez l'hôte : le code à copier, l'état de la box et, au besoin, l'adresse à saisir.
 func _build_invite() -> void:
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	_box.add_child(row)
 	var code := LineEdit.new()
 	code.editable = false
 	code.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	code.custom_minimum_size = Vector2(620, 46)
-	code.add_theme_font_size_override("font_size", 26)
+	code.custom_minimum_size = Vector2(_wide(), 46)
+	code.add_theme_font_size_override("font_size", 19)
 	code.add_theme_color_override("font_uneditable_color", GOLD)
-	row.add_child(code)
+	_box.add_child(code)
 	_room.code = code
-	_room.copy = _button("Copier le code", row, 220.0)
+	_room.copy = _button("Copier le code")
 	_room.copy.pressed.connect(func() -> void:
 		DisplayServer.clipboard_set(code.text)
 		_room.copy.text = "Code copié")
 	_room.status = _line("", 18, FADED)
-	_room.status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_room.status.custom_minimum_size.x = 900.0
+	_wrap(_room.status)
 	_room.typed = _field("", TYPED_HINT, 40)
 	_room.typed.visible = false
 	_room.typed.text_submitted.connect(address_typed.emit)
 	_room.typed.focus_exited.connect(func() -> void: address_typed.emit(_room.typed.text))
 	_room.address = _line("", 18, FADED)
+	_wrap(_room.address)
 
 
 ## « code » vide : pas encore connu. « trouble » : statut en rouge. « ask » : montrer le
@@ -309,6 +348,7 @@ func _build_row(id: int, can_kick: bool) -> Dictionary:
 	var text := Label.new()
 	text.custom_minimum_size.x = NAME_WIDTH
 	text.clip_text = true
+	text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	text.add_theme_font_size_override("font_size", 18)
 	row.add_child(text)
 	if can_kick:
@@ -330,6 +370,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _clear() -> void:
 	_room = {}
+	_dock(false)
 	for child in _box.get_children():
 		_box.remove_child(child)
 		child.queue_free()
@@ -345,24 +386,30 @@ func _line(text: String, font_size: int, color: Color) -> Label:
 	return label
 
 
+## Une phrase longue passe à la ligne au lieu d'élargir l'écran.
+func _wrap(label: Label) -> void:
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = _wide()
+
+
 func _field(text: String, hint: String, length: int) -> LineEdit:
 	var field := LineEdit.new()
 	field.text = text
 	field.placeholder_text = hint
 	field.max_length = length
 	field.add_theme_font_size_override("font_size", 24)
-	field.custom_minimum_size = Vector2(WIDTH, 48)
+	field.custom_minimum_size = Vector2(_wide(), 48)
 	field.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_box.add_child(field)
 	return field
 
 
-func _button(text: String, parent: Node = null, width := WIDTH) -> Button:
+func _button(text: String, parent: Node = null, width := 0.0) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.add_theme_font_size_override("font_size", 24)
-	button.custom_minimum_size = Vector2(width, 46)
+	button.custom_minimum_size = Vector2(width if width > 0.0 else _wide(), 46)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	button.focus_mode = Control.FOCUS_NONE
 	(_box if parent == null else parent).add_child(button)
