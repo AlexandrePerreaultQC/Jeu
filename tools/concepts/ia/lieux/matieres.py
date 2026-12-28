@@ -19,18 +19,18 @@ N = 1024
 TILE = dict(bois=(2.4, 0.6), goudron=(2.4, 0.6), rouge=(2.4, 0.6), ocre=(2.4, 0.6), blanc=(2.4, 0.6), bleu=(2.4, 0.6),
             roc=(1.6, 1.6), ardoise=(1.0, 1.0), gazon=(1.6, 1.6), herbe=(1.0, 0.5), toile=(1.5, 1.5), corde=(0.16, 1.0),
             filet=(0.64, 0.64), os=(1.6, 0.8), fer=(0.8, 0.8), cuir=(1.2, 1.2), poisson=(1.0, 1.0), vitre=(1.0, 1.0),
-            lueur=(1.0, 1.0), terre=(1.6, 1.6),
+            lueur=(1.0, 1.0), verre=(0.8, 0.8), terre=(1.6, 1.6),
             falaise=(9.0, 9.0), neige=(4.0, 4.0), glace=(5.0, 5.0), basalte=(3.0, 1.5), cristal=(1.5, 1.5))
 
 PAINTS = dict(bois=dict(rough=0.86, bump=0.9), goudron=dict(rough=0.58, spec=0.5, bump=0.8), rouge=dict(rough=0.80, bump=0.8),
               ocre=dict(rough=0.80, bump=0.8), blanc=dict(rough=0.78, bump=0.8), bleu=dict(rough=0.80, bump=0.8),
               roc=dict(rough=0.93, spec=0.25, bump=1.1), ardoise=dict(rough=0.62, spec=0.5, bump=1.0),
-              gazon=dict(rough=1.0, spec=0.1, bump=0.8), herbe=dict(rough=1.0, spec=0.1, two=True, cut=0.38),
+              gazon=dict(rough=1.0, spec=0.1, bump=0.8), herbe=dict(rough=1.0, spec=0.1, cut=0.38),
               toile=dict(rough=0.95, spec=0.15, two=True, bump=0.7, through=0.55), corde=dict(rough=0.95, spec=0.15, bump=1.0),
               filet=dict(rough=0.95, spec=0.1, two=True, blend=True), os=dict(rough=0.72, spec=0.4, bump=0.9),
               fer=dict(rough=0.55, metal=0.55, spec=0.5, bump=0.9), cuir=dict(rough=0.80, spec=0.3, bump=0.9, two=True),
-              poisson=dict(rough=0.5, spec=0.5, bump=0.6, two=True), vitre=dict(rough=0.3, spec=0.5, glow=[0.45, 1.15]),
-              lueur=dict(rough=0.4, spec=0.3, glow=[0.9, 2.6]), terre=dict(rough=1.0, spec=0.1, bump=1.0),
+              poisson=dict(rough=0.5, spec=0.5, bump=0.6, two=True), vitre=dict(rough=0.3, spec=0.5, glow=[0.36, 1.15], cold=0.55),
+              lueur=dict(rough=0.4, spec=0.3, glow=[0.9, 2.6]), verre=dict(rough=0.10, spec=0.8, glow=[0.30, 2.1], rim=0.35), terre=dict(rough=1.0, spec=0.1, bump=1.0),
               falaise=dict(rough=0.92, spec=0.25, bump=1.2), neige=dict(rough=0.88, spec=0.3, bump=0.5),
               glace=dict(rough=0.16, spec=0.7, bump=0.6, glow=[0.16, 0.5]), basalte=dict(rough=0.66, spec=0.45, bump=1.0),
               cristal=dict(rough=0.12, spec=0.8, bump=0.4, glow=[0.8, 2.4]))
@@ -293,24 +293,27 @@ def gazon():
 
 
 def herbe():
-    """Rangée de brins vue de côté (transparente) : pour les bords des toits, les pieds des murs."""
+    """Quatre touffes côte à côte, vues de face (transparentes) : les brins partent d'un même pied et s'ouvrent."""
     rng = np.random.default_rng(161)
     big = 2
     img = Image.new('RGBA', (N * big, N * big // 2), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     W, H = img.size
-    for k in range(210):
-        t = k / 210
-        x, tall = rng.random() * W, H * rng.uniform(0.30, 0.97) * (1.0 - 0.30 * t)
-        w, lean = rng.uniform(5, 10) * big / 2, rng.uniform(-0.42, 0.42) * tall
-        tone = np.asarray(GREENS[rng.integers(len(GREENS))]) * (0.58 + 0.55 * t) * rng.uniform(0.85, 1.15)
-        rows = np.linspace(0, 1, 7)
-        for ox in (-W, 0, W):
-            left = [(x + ox + lean * s * s - w * (1 - s) ** 0.8, H - tall * s) for s in rows]
-            right = [(x + ox + lean * s * s + w * (1 - s) ** 0.8, H - tall * s) for s in rows[::-1]]
-            for a in range(6):
-                shade = tone * (0.45 + 0.62 * rows[a + 1])
-                d.polygon([left[a], left[a + 1], right[5 - a], right[6 - a]], fill=tuple(int(v) for v in np.clip(shade, 0, 1) * 255) + (255,))
+    for tuft in range(4):
+        base, count = W * (tuft + 0.5) / 4, (26, 34, 22, 30)[tuft]
+        for k in range(count):
+            t = k / count
+            side = rng.uniform(-1, 1)
+            tall = H * rng.uniform(0.45, 0.96) * (1 - 0.30 * abs(side)) * (1.0 - 0.28 * t)
+            x, w = base + side * W * 0.030, rng.uniform(7, 13) * big / 2
+            lean = side * W * 0.075 * (tall / H) ** 0.6 + rng.normal(0, W * 0.010)
+            tone = np.asarray(GREENS[rng.integers(len(GREENS))]) * (0.90, 0.84, 0.90) * (0.95 + 0.46 * t) * rng.uniform(0.9, 1.15)
+            rows = np.linspace(0, 1, 9)
+            left = [(x + lean * s * s - w * (1 - s) ** 0.7, H - tall * s) for s in rows]
+            right = [(x + lean * s * s + w * (1 - s) ** 0.7, H - tall * s) for s in rows[::-1]]
+            for a in range(8):
+                shade = tone * (0.72 + 0.50 * rows[a + 1])
+                d.polygon([left[a], left[a + 1], right[7 - a], right[8 - a]], fill=tuple(int(v) for v in np.clip(shade, 0, 1) * 255) + (255,))
     img = img.resize((N, N // 2), Image.LANCZOS)
     a = np.asarray(img, float) / 255
     solid = a[..., 3:] > 0.02                                                     # la couleur déborde dans les trous
@@ -405,6 +408,15 @@ def lueur():
     y, x = np.meshgrid((np.arange(N) + 0.5) / N, (np.arange(N) + 0.5) / N, indexing='ij')
     c = mix((0.86, 0.86, 0.86), (1.0, 1.0, 1.0), 0.5 + 0.5 * noise(6, 6, 251))
     return c, None, 0
+
+
+def verre():
+    """Verre soufflé à la bouche : traînées et bulles."""
+    swirl = fbm(3, 7, 255, 3, warp=(0.10 * noise(3, 3, 257), 0.10 * noise(3, 3, 259)))
+    edge, _, who, _ = worley(9, 9, 271)
+    bubble = (who > 0.72) * step(0.62, 0.86, edge / max(edge.max(), 1e-6))
+    c = mix((0.62, 0.66, 0.66), (0.98, 1.0, 1.0), step(-0.5, 0.6, swirl))
+    return mix(c, (1, 1, 1), 0.8 * bubble), None, 0
 
 
 def terre():

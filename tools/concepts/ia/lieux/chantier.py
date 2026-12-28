@@ -87,7 +87,7 @@ def tints(rng, base, spread=0.08, hue=0.03, n=None):
 class Bag:
     def __init__(self):
         self.mats = {}
-        self.lights, self.halos, self.pools, self.flames = [], [], [], []
+        self.lights, self.halos, self.pools, self.flames, self.smokes = [], [], [], [], []
 
     def add(self, mat, v, f, uv, tint=1.0, normals=None, smooth=False):
         v, uv = np.asarray(v, float).reshape(-1, 3), np.asarray(uv, float).reshape(-1, 2)
@@ -141,11 +141,11 @@ class Bag:
             for v, f, uv, c, n in parts:
                 self.mats.setdefault(mat, []).append((v @ m.T + at, f[:, ::-1] if flip else f, uv, c.copy(), unit(n @ inv.T)))
         size = abs(np.linalg.det(m)) ** (1 / 3)
-        for name in ('lights', 'halos', 'pools', 'flames'):
+        for name in ('lights', 'halos', 'pools', 'flames', 'smokes'):
             for item in getattr(other, name):
                 p = m @ np.asarray(item[:3], float) + at
                 rest = list(item[3:])
-                if name == 'flames':
+                if name in ('flames', 'smokes'):
                     rest[0] *= size
                 getattr(self, name).append([*p, *rest])
         return self
@@ -684,7 +684,7 @@ def boarding(bag, at, normal, top, width, holes=(), mat='bois', tint=(0.8, 0.74,
             if (y1 - y0).max() < 0.04:
                 continue
             p, q = at(mid, y0.mean(), z), at(mid, y1.mean(), z)
-            plank(bag, mat, p, q, b - a - gap, thick, normal, c, rng=rng, ends=((y0[1] - y0.mean(), y0[0] - y0.mean()), (y1[1] - y1.mean(), y1[0] - y1.mean())),
+            plank(bag, mat, p, q, b - a - gap, thick, normal, c, rng=rng, ends=((y0[0] - y0.mean(), y0[1] - y0.mean()), (y1[0] - y1.mean(), y1[1] - y1.mean())),
                   sides=False, caps=lo is None or hi is None)
         if battens and b < width - 0.01 and not any(h[0] - 0.02 < b < h[1] + 0.02 for h in holes):
             plank(bag, mat, at(b, bottom(b) - rng.uniform(0, ragged), z + 0.025), at(b, top(b), z + 0.025), 0.055, 0.03, normal, c * 0.92, rng=rng, caps=False)
@@ -790,26 +790,28 @@ def slab(bag, mat, origin, s_axis, t_axis, width, length, thick, tint=0.6, rng=N
     return block(bag, mat, mid, (width, thick, length), tint, np.stack([s, n, np.cross(s, n)], 1), 0.004, rng=rng, soft=0)
 
 
-def tufts(bag, points, size=(0.30, 0.55), rng=None, up=UP, tint=(0.95, 0.97, 0.85), wide=(0.35, 0.8), spread=0.12, lean=0.25, yaw=None):
-    """Touffes d'herbe : une carte découpée par point, vue des deux côtés, éclairée comme le sol."""
+def tufts(bag, points, size=(0.30, 0.55), rng=None, up=UP, tint=(0.95, 0.97, 0.85), wide=(0.7, 1.1), spread=0.12, lean=0.16, yaw=None, cards=2):
+    """Touffes d'herbe : deux cartes croisées par point, vues des deux côtés, éclairées comme le sol. wide : largeur pour un mètre de haut."""
     rng = rng or np.random.default_rng(0)
     points = np.asarray(points, float).reshape(-1, 3)
     ups = np.broadcast_to(np.asarray(up, float), points.shape)
     for p, u in zip(points, ups):
         a = rng.uniform(0, np.pi) if yaw is None else yaw + rng.normal(0, 0.25)
-        d = np.array((np.cos(a), 0, np.sin(a)))
-        d = unit(d - u * np.dot(d, u))
-        w, h = rng.uniform(*wide), rng.uniform(*size)
+        h = rng.uniform(*size)
+        w = h * rng.uniform(*wide)
         t = unit(u + lean * rng.normal(size=3))
-        o, r = rng.random(), w / TILE['herbe'][0]
-        p = p - u * 0.07
-        q = np.array((p - d * w / 2, p + d * w / 2, p + d * w / 2 + t * h, p - d * w / 2 + t * h))
-        uv = np.array(((o, 1), (o + r, 1), (o + r, 0.02), (o, 0.02)))
         c = tints(rng, tint, spread, 0.05)
-        shade = np.array((0.62, 0.62, 1.0, 1.0))[:, None] * c
+        shade = np.array((0.80, 0.80, 1.0, 1.0))[:, None] * c
         n = np.broadcast_to(unit(u + UP), (4, 3))
-        bag.add('herbe', q, ((0, 1, 2), (0, 2, 3)), uv, shade, n)
-        bag.add('herbe', q, ((0, 2, 1), (0, 3, 2)), uv, shade, n)
+        for k in range(cards):
+            d = np.array((np.cos(a + k * np.pi / cards), 0, np.sin(a + k * np.pi / cards)))
+            d = unit(d - u * np.dot(d, u))
+            o = rng.integers(4) / 4
+            q = p - u * 0.05
+            q = np.array((q - d * w / 2, q + d * w / 2, q + d * w / 2 + t * h, q - d * w / 2 + t * h))
+            uv = np.array(((o + 0.004, 1), (o + 0.246, 1), (o + 0.246, 0.02), (o + 0.004, 0.02)))
+            bag.add('herbe', q, ((0, 1, 2), (0, 2, 3)), uv, shade, n)
+            bag.add('herbe', q, ((0, 2, 1), (0, 3, 2)), uv, shade, n)
     return bag
 
 
@@ -875,7 +877,7 @@ def door(bag, at, normal, s0, s1, y0, y1, mat='bois', tint=(0.6, 0.5, 0.42), rng
     return bag
 
 
-def lantern(bag, at, scale=1.0, tone=(1.0, 0.56, 0.20), glow='ffa04a', force=1.0, reach=7.0, light=False, pool=2.6, ring=True, rng=None):
+def lantern(bag, at, scale=1.0, tone=(1.0, 0.72, 0.36), glow='ffa04a', force=1.0, reach=7.0, light=False, pool=2.6, ring=True, rng=None):
     """Lanterne de fer à six pans, suspendue par son anneau (at : le haut de l'anneau)."""
     b = Bag()
     lathe(b, 'lueur', [(0.062, -0.40), (0.078, -0.33), (0.078, -0.20), (0.060, -0.14)], 6, tint=tone, facets=True)
@@ -1111,7 +1113,9 @@ class Place:
         self.where = np.full(self.shape, -1)
         self.where[iz - self.iz0, ix - self.ix0] = np.arange(len(self.i))
         self.objects, self.plan = {}, dict(seed=self.t['seed'], at=self.t['at'], turn=self.t['turn'], views=[], people=[], trees=[])
-        self.lights, self.halos, self.pools, self.flames = [], [], [], []
+        self.lights, self.halos, self.pools, self.flames, self.smokes = [], [], [], [], []
+        self.floors = []                                                                 # [x0, x1, z0, z1, y] : quais et pontons où les lueurs se posent
+        self.mirror = None                                                               # mirror(x, z) : la lanterne se reflète-t-elle dans l'eau ?
 
     def _world(self, x, z):
         a = self.t['turn']
@@ -1218,7 +1222,7 @@ class Place:
                     k = least + (1 - least) * np.clip(total / 0.80, 0, 1) ** 0.75
                     if mat in ('lueur', 'vitre'):
                         k = np.ones(len(v))
-                    k = 1 - strength * (1 - k)
+                    k = 1 - strength * (0.2 if mat == 'herbe' else 1.0) * (1 - k)
                     ps[index] = (v, f, uv, np.clip(c * k[:, None], 0, 1), n)
         return self
 
@@ -1233,17 +1237,25 @@ class Place:
             self.halos += bag.halos
             self.pools += bag.pools
             self.flames += bag.flames
+            self.smokes += bag.smokes
         moved = (np.abs(self.h - self.h0) > 1e-4) | (np.abs(self.road - self.road0) > 1e-4) | (np.abs(self.inland - self.inland0) > 1e-6)
         used = sorted({m for bag in self.objects.values() for m in bag.mats})
         num = lambda a: [round(float(v), 4) for v in a]
+
+        def under(p):
+            here = [f for f in self.floors if f[0] <= p[0] <= f[1] and f[2] <= p[2] <= f[3] and p[1] > f[4]]
+            best = max(here, key=lambda f: f[4], default=None)
+            return num((best[4], *best[:4])) if best else []
         plan = dict(self.plan, glb=os.path.abspath(glb), images=os.path.abspath(images), clear=clear,
                     paints={m: PAINTS[m] for m in used},
                     ground=dict(i=[int(k) for k in self.i[moved]], h=num(self.h[moved]), road=num(self.road[moved]), inland=num(self.inland[moved])),
                     pieces=[[key, 0, 0, 0, 0, 0, 0, 1] for key in self.objects],
                     lights=[[*num(l[:3]), l[3], float(l[4]), float(l[5])] for l in self.lights],
                     halos=[[*num(h[:3]), h[3], float(h[4])] for h in self.halos],
-                    pools=[[*num(p[:3]), p[3], float(p[4]), float(p[5])] for p in self.pools],
-                    flames=[[*num(f[:3]), float(f[3])] for f in self.flames], **(extra or {}))
+                    pools=[[*num(p[:3]), p[3], float(p[4]), float(p[5]), *under(p)] for p in self.pools],
+                    mirrors=[[*num(h[:3]), h[3], round(min(1.0, 0.42 * float(h[4])), 3)] for h in self.halos if self.mirror and h[1] > 0.3 and self.mirror(h[0], h[2])],
+                    flames=[[*num(f[:3]), float(f[3])] for f in self.flames],
+                    smokes=[[*num(s[:3]), *num(s[3:5])] for k, s in enumerate(self.smokes) if k % 3 != 1 or s[3] > 1.5], **(extra or {}))   # un foyer sur trois est froid
         path = os.path.join(folder, self.name + '.json')
         with open(path, 'w', encoding='utf-8') as f:
             json.dump(plan, f)
@@ -1260,7 +1272,21 @@ class Place:
             for m, ps in b.mats.items():
                 by[m] = by.get(m, 0) + sum(len(p[1]) for p in ps)
         print('  par matière :', ' '.join('%s %d' % kv for kv in sorted(by.items(), key=lambda kv: -kv[1])))
-        print('  lumières %d halos %d taches %d flammes %d' % (len(self.lights), len(self.halos), len(self.pools), len(self.flames)))
+        print('  lumières %d halos %d taches %d flammes %d fumées %d' % tuple(map(len, (self.lights, self.halos, self.pools, self.flames, self.smokes))))
+
+
+class Studio(Place):
+    """Sol nu, sans l'île : juger une pièce en quelques secondes."""
+
+    def __init__(self, name):
+        self.name, self.objects = name, {}
+        self.plan = dict(seed=1, at=[0, 0], turn=0, studio=True, views=[], people=[], trees=[])
+        self.lights, self.halos, self.pools, self.flames, self.smokes, self.floors, self.mirror = [], [], [], [], [], [], None
+        self.i = np.zeros(0, int)
+        self.h = self.h0 = self.road = self.road0 = self.inland = self.inland0 = np.zeros(0)
+
+    def ground(self, x, z):
+        return np.zeros(np.broadcast(np.asarray(x), np.asarray(z)).shape)
 
 
 def tangents(v, f, uv, n):

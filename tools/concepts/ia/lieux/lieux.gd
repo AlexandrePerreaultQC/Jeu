@@ -10,7 +10,9 @@ extends SceneTree
 ##   seed, at, turn ; clear : {village, radius, dragon} ce qu'on retire ; ground : {i, h, road, inland} points
 ##   du relief changés ; glb, images : pièces et textures ; pieces : [[nom, x, y, z, cap, tangage, roulis, taille]] ;
 ##   lights : [[x, y, z, couleur, portée, force]] ; halos : [[x, y, z, couleur, rayon]] ; flames : [[x, y, z, taille]] ;
-##   pools : [[x, y, z, couleur, rayon, force, (hauteur du plancher)]] lueurs posées au sol la nuit, comme dans le jeu ;
+##   pools : [[x, y, z, couleur, rayon, force, (plancher : hauteur, x0, x1, z0, z1)]] lueurs posées au sol la nuit ;
+##   smokes : [[x, y, z, largeur au pied, hauteur]] fumées des foyers ;
+##   mirrors : [[x, y, z, couleur, force]] lanternes qui se reflètent dans l'eau, la nuit ;
 ##   trees : [[sorte, x, z, cap, taille]] ; people : [[sorte, x, z, cap, numéro, poste]] ;
 ##   views : [{name, from, to, fov, hour, night, fog, cloud}] ; studio : sans l'île, sur un sol nu (essais rapides).
 
@@ -21,7 +23,6 @@ const Ambience := preload("res://src/view/ambience.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
 const HaloShader := preload("res://shaders/light_halo.gdshader")
-const FlameShader := preload("res://shaders/flame.gdshader")
 const FAR := 4000.0
 ## Matière qui luit : la couleur des sommets teinte aussi la lueur (le matériau du moteur ne le fait pas).
 const GLOW := """
@@ -33,8 +34,11 @@ uniform float rough = 0.4;
 uniform float spec = 0.5;
 uniform float bump = 0.0;
 uniform float rim = 0.0;
+uniform float cold = 0.0; // vitre au jour : elle rend le gris bleu du ciel
 void fragment() {
 	vec4 c = texture(image, UV) * COLOR;
+	float light = dot(c.rgb, vec3(0.3, 0.6, 0.1));
+	c.rgb = mix(c.rgb, vec3(0.42, 0.52, 0.58) * (0.35 + 0.75 * light), cold);
 	ALBEDO = c.rgb * 0.55;
 	float edge = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 2.5);
 	EMISSION = c.rgb * (glow + rim * edge);
@@ -42,6 +46,126 @@ void fragment() {
 	SPECULAR = spec;
 	NORMAL_MAP = texture(bumps, UV).xyz;
 	NORMAL_MAP_DEPTH = bump;
+}
+"""
+
+## Reflet d'une lanterne dans l'eau : une traînée de rides qui s'étire vers la caméra, juste où un miroir la montrerait.
+const MIRROR := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, world_vertex_coords;
+uniform vec3 tone : source_color;
+uniform float force = 1.0;
+varying vec2 at;
+void vertex() {
+	vec3 lamp = MODEL_MATRIX[3].xyz;
+	vec2 way = CAMERA_POSITION_WORLD.xz - lamp.xz;
+	float far = max(length(way), 0.1);
+	way /= far;
+	float eye = max(CAMERA_POSITION_WORLD.y, 0.3);
+	float mid = far * lamp.y / (lamp.y + eye);
+	float s = mix(mid * 0.45, mix(mid, far, 0.66), UV.y);
+	float w = 0.20 + 0.021 * (far - s);
+	vec2 p = lamp.xz + way * s + vec2(-way.y, way.x) * (UV.x * 2.0 - 1.0) * w;
+	VERTEX = vec3(p.x, 0.05, p.y);
+	at = vec2(UV.x * 2.0 - 1.0, s);
+}
+void fragment() {
+	float y = at.y;
+	float x = at.x + sin(y * 0.7 + TIME * 0.9) * 0.10 * (0.4 + UV.y);
+	float bars = 0.5 + 0.5 * sin(y * 5.4 + sin(y * 0.9 + TIME * 0.6) * 1.6 + TIME * 1.8);
+	float body = exp(-x * x * 20.0) * (0.34 + 0.40 * bars);
+	float ripples = exp(-x * x * mix(26.0, 5.0, bars)) * smoothstep(0.25, 1.0, bars) * 0.85;
+	float ends = smoothstep(0.0, 0.22, UV.y) * (1.0 - smoothstep(0.38, 1.0, UV.y));
+	ALBEDO = tone * vec3(1.25, 1.35, 1.2);
+	ALPHA = clamp(max(body, ripples) * ends * force * 1.35, 0.0, 0.85);
+}
+"""
+
+## Feu d'un foyer : des langues mêlées de bruit et quelques étincelles, sur un pan tourné vers la caméra.
+const FIRE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, world_vertex_coords;
+uniform float size = 1.0;
+uniform float seed = 0.0;
+varying vec2 at;
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+void vertex() {
+	vec3 o = MODEL_MATRIX[3].xyz;
+	vec3 to = CAMERA_POSITION_WORLD - o;
+	vec3 right = normalize(cross(vec3(0, 1, 0), vec3(to.x, 0, to.z)));
+	at = vec2(UV.x * 2.0 - 1.0, (1.0 - UV.y) * 2.4);
+	VERTEX = o + (right * at.x * 0.55 + vec3(0, at.y, 0)) * size + normalize(vec3(to.x, 0, to.z)) * 0.12 * size;
+}
+void fragment() {
+	float y = at.y;
+	float n = noise(vec2(at.x * 2.4 + seed, y * 2.1 - TIME * 2.4)) * 0.62 + noise(vec2(at.x * 5.6 - seed, y * 4.6 - TIME * 4.1)) * 0.38;
+	float x = at.x + (n - 0.5) * 0.85 * y;
+	float tongues = 0.72 + 0.28 * sin(at.x * 7.0 + seed * 3.0 + n * 3.0);
+	float wide = 0.80 * pow(max(1.0 - y / (1.12 * tongues), 0.0), 0.62) * smoothstep(-0.12, 0.16, y);
+	float heat = clamp((wide - abs(x)) / max(wide, 0.05) * 1.15 + (n - 0.55) * 0.7, 0.0, 1.0) * step(0.001, wide);
+	vec3 c = mix(vec3(0.85, 0.16, 0.02), vec3(1.0, 0.46, 0.06), smoothstep(0.05, 0.42, heat));
+	c = mix(c, vec3(1.0, 0.86, 0.42), smoothstep(0.42, 0.95, heat));
+	float a = smoothstep(0.02, 0.26, heat);
+	vec2 g = vec2(at.x * 7.0 + sin(y * 3.0 + seed) * 0.7, y * 6.0 - TIME * 1.6);
+	vec2 cell = floor(g);
+	vec2 dot_at = fract(g) - vec2(0.25 + 0.5 * hash(cell + 3.1), 0.25 + 0.5 * hash(cell + 7.7));
+	float spark = step(0.86, hash(cell + seed)) * smoothstep(0.10, 0.02, length(dot_at)) * smoothstep(0.3, 0.8, y) * (1.0 - smoothstep(1.2, 2.3, y)) * (1.0 - smoothstep(0.5, 0.95, abs(at.x)));
+	ALBEDO = mix(c * 1.5, vec3(1.6, 0.85, 0.30), step(a, spark));
+	ALPHA = max(a * 0.94, spark);
+}
+"""
+
+## Fumée d'un foyer : un seul pan tourné vers la caméra, qui s'élargit, plie au vent et s'efface.
+const SMOKE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, world_vertex_coords;
+uniform float base = 0.9;
+uniform float high = 7.5;
+uniform float seed = 0.0;
+uniform float night = 0.0;
+varying float lean;
+varying vec2 at;
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	return noise(p) * 0.5 + noise(p * 2.1 + 3.7) * 0.28 + noise(p * 4.3 + 9.1) * 0.15 + noise(p * 8.7 + 1.3) * 0.07;
+}
+void vertex() {
+	vec3 o = MODEL_MATRIX[3].xyz;
+	vec3 to = CAMERA_POSITION_WORLD - o;
+	vec3 right = normalize(cross(vec3(0, 1, 0), vec3(to.x, 0, to.z)));
+	at = vec2((UV.x - 0.5) * high * 1.3, (1.0 - UV.y) * high);
+	VERTEX = o + right * at.x + vec3(0, 1, 0) * at.y;
+	lean = dot(right, vec3(0.62, 0, -0.78));
+}
+void fragment() {
+	float y = at.y;
+	float h = y / high;
+	float r = base * 0.42 + 0.15 * y;
+	float x = at.x - lean * (0.10 * y + 0.036 * y * y) - sin(y * 0.8 + seed) * 0.05 * y;
+	vec2 q = vec2(x, y * 0.72 - TIME * 0.7) / (0.30 + 0.085 * y) + seed * 7.3;
+	float n = fbm(q + fbm(q * 0.6 + 4.0) * 1.4);
+	float body = smoothstep(1.0, 0.05, abs(x) / r + (n - 0.42) * 1.9);
+	vec3 day = mix(vec3(0.46, 0.51, 0.56), vec3(0.90, 0.92, 0.93), smoothstep(0.25, 0.72, n + 0.25 * x / r));
+	vec3 dark = mix(vec3(0.07, 0.10, 0.16), vec3(0.16, 0.22, 0.31), n);
+	dark += vec3(1.0, 0.45, 0.12) * exp(-y / (base * 1.7)) * 1.1;
+	ALBEDO = mix(day, dark, night);
+	ALPHA = clamp(body * pow(1.0 - h, 1.15) * smoothstep(0.0, 0.05, h + 0.02) * 0.82, 0.0, 1.0);
 }
 """
 
@@ -53,6 +177,7 @@ var _data
 var _ambience: Ambience
 var _night: Array[Node3D] = [] ## ce qui ne brille que la nuit
 var _lamps: Array[OmniLight3D] = []
+var _smokes: Array[ShaderMaterial] = []
 
 
 func _initialize() -> void:
@@ -305,6 +430,7 @@ func _glowing(name: String, set_up: Dictionary) -> ShaderMaterial:
 	m.set_shader_parameter("rough", float(set_up.get("rough", 0.4)))
 	m.set_shader_parameter("spec", float(set_up.get("spec", 0.5)))
 	m.set_shader_parameter("rim", float(set_up.get("rim", 0.0)))
+	m.set_meta("cold", float(set_up.get("cold", 0.0)))
 	m.set_meta("glow", set_up.glow)                                 # [de jour, de nuit]
 	_glows.append(m)
 	return m
@@ -355,35 +481,78 @@ func _lights() -> void:
 		_night.append(halo)
 	for l: Array in _plan.get("pools", []):
 		_pool(l)
-	for f: Array in _plan.get("flames", []):
-		var flame := MeshInstance3D.new()
-		flame.mesh = LightsView.flame_mesh()
+	var strip := PlaneMesh.new()
+	strip.size = Vector2.ONE
+	strip.subdivide_depth = 15
+	for l: Array in _plan.get("mirrors", []):
+		var node := MeshInstance3D.new()
+		node.mesh = strip
 		var m := ShaderMaterial.new()
-		m.shader = FlameShader
-		flame.material_override = m
-		flame.position = _frame * Vector3(f[0], f[1], f[2])
-		flame.scale = Vector3.ONE * float(f[3])
-		_vp.add_child(flame)
+		m.shader = Shader.new()
+		m.shader.code = MIRROR
+		m.render_priority = 2                                       # après l'eau, elle-même transparente
+		m.set_shader_parameter("tone", Color(l[3]))
+		m.set_shader_parameter("force", float(l[4]))
+		node.material_override = m
+		node.position = _frame * Vector3(l[0], l[1], l[2])
+		node.custom_aabb = AABB(Vector3.ONE * -300.0, Vector3.ONE * 600.0)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_vp.add_child(node)
+		_night.append(node)
+	for f: Array in _plan.get("flames", []):
+		var m := ShaderMaterial.new()
+		m.render_priority = 2
+		m.set_shader_parameter("size", float(f[3]))
+		_banner(m, FIRE, f, 2.6 * float(f[3]))
+	for f: Array in _plan.get("smokes", []):
+		_smoke(f)
 
 
-## Lueur posée au sol sous une lanterne : une nappe qui suit le relief, ajoutée à l'image.
+func _smoke(f: Array) -> void:
+	var m := ShaderMaterial.new()
+	m.render_priority = 1
+	m.set_shader_parameter("base", float(f[3]))
+	m.set_shader_parameter("high", float(f[4]))
+	_banner(m, SMOKE, f, float(f[4]))
+	_smokes.append(m)
+
+
+## Pan de feu ou de fumée posé en f ; son shader le tourne vers la caméra et lui donne sa taille (reach au plus).
+func _banner(m: ShaderMaterial, code: String, f: Array, reach: float) -> void:
+	m.shader = Shader.new()
+	m.shader.code = code
+	m.set_shader_parameter("seed", fposmod(float(f[0]) * 1.7 + float(f[2]) * 2.3, 40.0))
+	var node := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	node.mesh = quad
+	node.material_override = m
+	node.position = _frame * Vector3(f[0], f[1], f[2])
+	node.custom_aabb = AABB(Vector3(-1, -0.1, -1) * reach, Vector3(2, 1.2, 2) * reach)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vp.add_child(node)
+
+
+## Lueur posée au sol sous une lanterne : une nappe qui suit le relief (ou un plancher), ajoutée à l'image.
 func _pool(l: Array) -> void:
+	var flat := l.size() > 6
 	var at := _frame * Vector3(l[0], l[1], l[2])
-	var floor_y := float(l[6]) if l.size() > 6 else INF
-	if floor_y == INF:
-		floor_y = _data.height_at(at.x, at.z) if _data != null else 0.0
-		if at.y - floor_y > 9.0:
-			return
+	var floor_y: float = float(l[6]) if flat else (_data.height_at(at.x, at.z) if _data != null else 0.0)
+	if at.y - floor_y > 9.0 or (_data != null and floor_y < 0.0):
+		return
 	var r := float(l[4])
+	var middle := Vector2(l[0], l[2])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const SIDE := 8
 	for iz in SIDE + 1:
 		for ix in SIDE + 1:
-			var u := Vector2(ix, iz) / SIDE
-			var p := Vector3(at.x + (u.x * 2.0 - 1.0) * r, 0, at.z + (u.y * 2.0 - 1.0) * r)
-			p.y = (_data.height_at(p.x, p.z) if _data != null and l.size() <= 6 else floor_y) + 0.07
-			st.set_uv(u)
+			var q := middle + (Vector2(ix, iz) / SIDE * 2.0 - Vector2.ONE) * r
+			if flat:                                                # le rond s'arrête au bord du plancher
+				q = q.clamp(Vector2(l[7], l[9]), Vector2(l[8], l[10]))
+			var p := _frame * Vector3(q.x, 0, q.y)
+			p.y = (_data.height_at(p.x, p.z) if _data != null and not flat else floor_y) + 0.07
+			st.set_uv((q - middle) / (2.0 * r) + Vector2(0.5, 0.5))
 			st.set_normal(Vector3.UP)
 			st.add_vertex(p)
 	for iz in SIDE:
@@ -449,11 +618,14 @@ func _shot(view: Dictionary, path: String) -> void:
 	for lamp in _lamps:
 		lamp.light_energy = lerpf(lamp.get_meta("day"), lamp.get_meta("force"), night)
 		lamp.visible = lamp.light_energy > 0.0
+	for m in _smokes:
+		m.set_shader_parameter("night", night)
 	for node in _night:
 		node.visible = night > 0.3
 	for m in _glows:
 		var g: Array = m.get_meta("glow")
 		m.set_shader_parameter("glow", lerpf(float(g[0]), float(g[1]), night))
+		m.set_shader_parameter("cold", float(m.get_meta("cold")) * (1.0 - night))
 	for k in 12 if _ambience != null else 2:
 		if _ambience != null:
 			_ambience.update(12.0, 0.2, from - Vector3.UP * 900.0, from)
