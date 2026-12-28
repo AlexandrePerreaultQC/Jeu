@@ -507,7 +507,7 @@ func _on_rolled(id: int, _dir: Vector3) -> void:
 ## Ma roulade et mon saut partent sans attendre le serveur : leur bruit aussi (comme match_view).
 func _on_action(action: String, _value: int) -> void:
 	if action == "jump":
-		_mine(Catalog.EVENTS.leap, _player.get("crouching") == true)
+		_sounds.play_own(Catalog.EVENTS.leap) # sauter relève : jamais étouffé
 	elif action == "roll" and _client != null and _client.me.get("power", "") == "dash":
 		if _client.me.get("stamina", 0.0) >= PowerRules.POWERS.dash.cost:
 			_sounds.play_own(Catalog.EVENTS.dash)

@@ -14,10 +14,13 @@ const BurstView := preload("res://src/view/powers/burst_view.gd")
 const FireView := preload("res://src/view/powers/fire_view.gd")
 const Ghosts := preload("res://src/view/powers/ghosts.gd")
 
-const NEAR := 70.0         ## au-delà, ni lueurs, ni silhouettes, ni ailes
+const JUMP := "leap"       ## le saut de tous : power_used l'annonce sous ce nom, sans qu'on le porte
+const NEAR := 70.0         ## au-delà, ni lueurs, ni silhouettes, ni ailes, ni sauts
 const FIRE_LATE := 0.5     ## la fin d'un vol ne nous a pas été dite : on l'éteint
 const FLIGHT_MAX := 4.0    ## secondes : un bond jamais retombé est oublié
 const ALOFT := 0.4         ## en l'air quand rien n'est à moins de ça sous les pieds (m)
+const TOUCH := 0.02        ## il touche le sol (m)
+const SETTLED := 1.0       ## près du sol, qui ne se rapproche plus (m/s) : posé, même s'il flotte sur un relief anguleux
 const CLEAR := 0.3         ## secondes : en prenant son élan, il frôle un créneau ou une clôture sans s'y poser
 const FLOORS := 1          ## couche de collision de l'île (island_view.gd) : relief, planchers, ponts, remparts
 const SEA := -0.5          ## les pieds plus bas que ça (m) : il est tombé à la mer
@@ -36,7 +39,7 @@ var _altars: Array[AltarView] = []
 var _prayers := {}         ## numéro -> {altar, share} : qui prie, et où il en est
 var _bearers := {}         ## numéro -> BearerView
 var _dashes := {}          ## numéro -> {left, dir, next (m avant la prochaine silhouette), last}
-var _flights := {}         ## bonds en cours, numéro -> {key, left, air (secondes depuis qu'il a quitté le sol)}
+var _flights := {}         ## bonds en cours, numéro -> {key, left, air (secondes depuis qu'il a quitté le sol), gap (_gap, à l'image d'avant)}
 var _balls := {}           ## numéro du tir -> {view, left}
 var _fires: Array[FireView] = [] ## vols finis, dont les braises restent
 var _bursts: Array[BurstView] = []
@@ -65,7 +68,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 ## Mon Dash et mon saut partent sans attendre le serveur : ce qu'on en voit aussi.
 func _on_action(action: String, value: int) -> void:
 	if action == "jump":
-		_leap(_client.my_id, "leap")
+		_leap(_client.my_id, JUMP)
 	elif action == "roll" and _client.me.get("power", "") == "dash" \
 			and _client.me.get("stamina", 0.0) >= PowerRules.POWERS.dash.cost:
 		_dash(_client.my_id, Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(value)))
@@ -77,10 +80,11 @@ func _on_dashed(id: int, dir: Vector3) -> void:
 
 
 func _on_used(id: int, key: String) -> void:
+	if key == JUMP and id == _client.my_id: # le mien est parti avec mon geste
+		return
 	var look: Dictionary = Looks.LOOKS.get(key, {})
 	if look.has("lands"):
-		if id != _client.my_id:
-			_leap(id, key)
+		_leap(id, key)
 		return
 	var place := _place(id)
 	if look.has("start") and not place.is_empty():
@@ -88,14 +92,14 @@ func _on_used(id: int, key: String) -> void:
 		_glaze(id, key)
 
 
-## Quelqu'un quitte le sol : la poussière de son appui, et on guette sa retombée.
+## Quelqu'un quitte le sol : la poussière de son appui, et on guette sa retombée. Tout le monde
+## saute sans cesse : de loin, on n'en dessine rien.
 func _leap(id: int, key: String) -> void:
 	var place := _place(id)
-	if place.is_empty():
+	if place.is_empty() or not place.near:
 		return
-	if place.near:
-		_burst(Looks.LOOKS[key].start, key, place.at)
-	_flights[id] = {"key": key, "left": FLIGHT_MAX, "air": 0.0}
+	_burst(Looks.LOOKS[key].start, key, place.at)
+	_flights[id] = {"key": key, "left": FLIGHT_MAX, "air": 0.0, "gap": INF}
 
 
 func _on_gained(id: int, key: String) -> void:
@@ -254,18 +258,21 @@ func _show_fighter(id: int, state: Dictionary, delta: float) -> void:
 		state.runs.append("dash")
 	if _flights.has(id) and _flights[id].air <= float(Looks.LOOKS[_flights[id].key].wake.get("lasts", FLIGHT_MAX)):
 		state.runs.append(_flights[id].key)
-	if not _bearers.has(id):
-		if state.key == "" and state.runs.is_empty() and not state.cast:
-			return
-		_bearers[id] = BearerView.new()
-		add_child(_bearers[id])
+	var bare: bool = state.key == "" and state.runs.is_empty() and not state.cast
+	if bare and not _bearers.has(id) and not _flights.has(id):
+		return
 	var place := _place(id)
 	if place.is_empty():
 		return
 	if _dashes.has(id):
 		_follow_dash(id, place, delta)
-	if _flights.has(id):
+	if _flights.has(id): # jusqu'au sol, même quand il n'y a plus rien à montrer sur lui
 		_follow_flight(id, place, delta)
+	if not _bearers.has(id):
+		if bare:
+			return
+		_bearers[id] = BearerView.new()
+		add_child(_bearers[id])
 	_bearers[id].show_state(state, place.at, place.rig, place.near, delta)
 	if _bearers[id].idle():
 		_bearers[id].queue_free()
@@ -289,25 +296,28 @@ func _follow_dash(id: int, place: Dictionary, delta: float) -> void:
 ## Il quitte le sol, puis le retouche : la poussière de la retombée, sauf dans la mer.
 func _follow_flight(id: int, place: Dictionary, delta: float) -> void:
 	var flight: Dictionary = _flights[id]
-	var grounded := _grounded(id, place.at)
+	var gap := _gap(id, place.at)
+	var landed: bool = gap <= TOUCH or (gap < INF and flight.gap - gap < SETTLED * delta)
+	flight.gap = gap
 	var drowned: bool = place.at.y < SEA
-	var over: bool = flight.air > CLEAR and (grounded or drowned)
+	var over: bool = flight.air > CLEAR and (landed or drowned)
 	if over and not drowned and place.near:
-		_burst(Looks.LOOKS[flight.key].lands, flight.key, place.at)
-	if flight.air > 0.0 or not grounded:
+		_burst(Looks.LOOKS[flight.key].lands, flight.key, place.at + Vector3.DOWN * gap)
+	if flight.air > 0.0 or gap == INF:
 		flight.air += delta
 	flight.left -= delta
 	if over or flight.left <= 0.0:
 		_flights.erase(id)
 
 
-## Touche-t-il le sol ? Moi, je le sais. Pour un autre, un rayon cherche sous ses pieds : l'herbe,
-## mais aussi un rempart, un pont ou un plancher.
-func _grounded(id: int, at: Vector3) -> bool:
+## Combien de mètres le séparent du sol ; INF au-delà de ALOFT. Moi, je sais si je le touche. Pour un
+## autre, un rayon cherche sous ses pieds : l'herbe, mais aussi un rempart, un pont ou un plancher.
+func _gap(id: int, at: Vector3) -> float:
 	if id == _client.my_id and _player.has_method("is_on_floor"):
-		return _player.is_on_floor()
+		return 0.0 if _player.is_on_floor() else INF
 	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * ALOFT, at + Vector3.DOWN * ALOFT, FLOORS)
-	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return INF if hit.is_empty() else at.y - (hit.position as Vector3).y
 
 
 func _move_fires(delta: float) -> void:

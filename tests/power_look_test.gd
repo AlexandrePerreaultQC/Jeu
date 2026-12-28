@@ -22,17 +22,21 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const STEP := 1.0 / 60.0
 const JOLT := 12.0 ## un membre qui change de vitesse de plus que ça en une image (m/s) : il a sauté
-## Les bonds essayés : « z », où ; « floor », la hauteur où il se pose ; « run », secondes de course
-## après l'annonce, sur une pente « slope » ; « lost », une nouvelle perdue pendant sa chute ;
-## « wall », un muret frôlé en partant ; « dust », combien de retombées il doit montrer.
+## Les grands sauts essayés, hauts et longs comme les vrais (Rules.JUMP) : « z », où ; « floor », la
+## hauteur où il se pose ; « run », secondes de course après l'annonce, sur une pente « slope » ;
+## « lost », une nouvelle perdue pendant sa chute ; « wall », un muret frôlé en partant ;
+## « ground », le vrai sol, s'il s'arrête un peu au-dessus (bot sur un relief anguleux) ; « dust »,
+## combien de retombées il doit montrer.
 const LEAPS := {
 	"prairie": {"z": 9.0},
-	"nouvelle perdue": {"z": 9.0, "lost": 0.8},
+	"nouvelle perdue": {"z": 9.0, "lost": 1.2},
 	"descente": {"z": 19.0, "run": 0.15, "slope": 0.35},
 	"rempart": {"z": 29.0, "floor": 3.0},
 	"muret": {"z": 39.0, "wall": 1.3},
+	"relief anguleux": {"z": 9.0, "floor": 0.25, "ground": 0.0},
 	"mer": {"z": 69.0, "floor": -1.25, "dust": 0},
 }
+const ROOF := {"z": 3.0, "floor": 4.0} ## mon saut : je me pose sur un toit
 
 
 class FakePlayer extends Node3D:
@@ -205,48 +209,55 @@ func _test_effects() -> void:
 	root.add_child(floors)
 	for k in 2:
 		await physics_frame
-	for name: String in LEAPS:
-		var leap: Dictionary = LEAPS[name]
-		client.fighters[4] = _info(4, _leap_at(leap, 0.0), {"power": "dash"})
+	for k in LEAPS.size() * 2: # sans pouvoir, plus rien ne brille sur lui bien avant qu'il se pose
+		var held: String = ["", "dash"][k % 2]
+		var name := "%s, %s" % [LEAPS.keys()[k / 2], "les mains vides" if held == "" else "pouvoir porté"]
+		var leap: Dictionary = LEAPS.values()[k / 2]
+		client.fighters[4] = _info(4, _leap_at(leap, 0.0), {"power": held})
 		walk.call(2.0)
 		client.power_used.emit(4, "leap")
-		var seen := {"count": 0, "at": -1.0, "down": -1.0, "tail": -1.0, "dim": false} # la poussière, le moment où il touche
+		# La poussière, son moment et sa hauteur ; le moment où il touche.
+		var seen := {"count": 0, "at": -1.0, "high": INF, "down": -1.0, "tail": -1.0, "dim": false}
 		walk.call(2.4, func(t: float) -> void:
 			for burst in view._bursts: # l'éclat du départ, lui, naît avec l'annonce
 				if t > STEP * 1.5 and burst._seconds == float(Looks.BURSTS.landing.seconds) and is_equal_approx(burst._age, STEP):
 					seen.count += 1
 					seen.at = t - STEP
+					seen.high = burst.position.y
 			client.fighters[4].pos = _leap_at(leap, t)
-			if view._bearers[4]._wakes.has("leap") and view._bearers[4]._wakes.leap.visible:
+			if view._bearers.has(4) and view._bearers[4]._wakes.has("leap") and view._bearers[4]._wakes.leap.visible:
 				seen.tail = t - leap.get("run", 0.0)
-			seen.dim = seen.dim or view._bearers[4]._shown < 1.0
+			seen.dim = seen.dim or (held != "" and view._bearers[4]._shown < 1.0)
 			if seen.down < 0.0 and t > leap.get("run", 0.0) + 0.5 and is_equal_approx(client.fighters[4].pos.y, leap.get("floor", 0.0)):
 				seen.down = t)
 		var wanted: int = leap.get("dust", 1)
 		_check(seen.count == wanted and (wanted == 0 or absf(seen.at - seen.down) < 0.05) and view._flights.is_empty(),
 				"retombée du bond, %s : %s" % [name, seen])
+		_check(wanted == 0 or absf(seen.high - leap.get("ground", leap.get("floor", 0.0))) < 0.01,
+				"%s : la poussière flotte à %.2f m" % [name, seen.high])
 		_check(seen.tail > 0.2 and seen.tail < 0.75, "queue de renard, %s : vue jusqu'à %.2f s" % [name, seen.tail])
 		_check(not seen.dim, "%s : un saut éteint les lueurs de son pouvoir" % name)
+		_check(view._bearers.has(4) == (held != ""), "%s : des lueurs restent sur lui" % name)
 	floors.free()
 	client.fighters[4] = _info(4, Vector3(8, 0, 9))
 	# Le mien part avec mon geste ; l'annonce du serveur, qui me trouve déjà en l'air, n'y ajoute rien.
 	# La retombée, c'est quand je touche : ici sur un toit, à 4 m.
 	client.me.power = ""
-	player.position = Vector3(3, 0, 3)
+	player.position = _leap_at(ROOF, 0.0)
 	walk.call(1.5)
 	player.action_requested.emit("jump", 0)
 	player.standing = false
-	walk.call(0.1, func(t: float) -> void: player.position = Vector3(3, 14.0 * t, 3.0 - 8.0 * t))
+	walk.call(0.1, func(t: float) -> void: player.position = _leap_at(ROOF, t))
 	client.power_used.emit(1, "leap")
-	_check(view._bursts.size() == 1 and view._bursts[0].position.is_equal_approx(Vector3(3, 0, 3)),
+	_check(view._bursts.size() == 1 and view._bursts[0].position.is_equal_approx(_leap_at(ROOF, 0.0)),
 			"départ de mon saut : %s" % [view._bursts.map(func(one: Node3D) -> Vector3: return one.position)])
 	_check(view._flights[1].air > 0.05, "l'annonce du serveur recommence mon saut")
-	player.position = Vector3(3, 4, 0)
-	walk.call(0.5)
-	_check(view._flights.has(1), "mon saut est oublié avant que je me pose")
+	walk.call(1.0, func(t: float) -> void: player.position = _leap_at(ROOF, 0.1 + t))
+	_check(view._flights.has(1) and view._bursts.is_empty(), "mon saut est oublié avant que je me pose")
 	player.standing = true
 	walk.call(STEP)
-	_check(not view._flights.has(1) and view._bursts[-1].position.is_equal_approx(Vector3(3, 4, 0)), "ma retombée sur un toit")
+	_check(not view._flights.has(1) and view._bursts.size() == 1
+			and view._bursts[0].position.is_equal_approx(player.position), "ma retombée sur un toit")
 	walk.call(5.0)
 
 	# Cinquante joueurs sautent sans cesse : au loin, un saut ne coûte rien.
@@ -257,7 +268,9 @@ func _test_effects() -> void:
 		client.fighters[4].pos = Vector3(PowerView.NEAR + 30.0 if far else 8.0, 0, 9)
 		walk.call(5.0)
 		client.power_used.emit(4, "leap")
-		_check(view._bursts.is_empty() == far, "poussière d'un saut, au loin : %s" % far)
+		walk.call(STEP)
+		_check(view._bursts.is_empty() == far and view._bearers.is_empty() == far and view._flights.is_empty() == far,
+				"ce qu'on dessine d'un saut, au loin : %s" % far)
 	camera.free()
 	walk.call(5.0)
 	client.fighters[4].pos = Vector3(8, 0, 9)
@@ -306,16 +319,18 @@ func _floors() -> Node3D:
 	return world
 
 
-## Un bond vu de loin, t secondes après son annonce : il peut courir encore un peu avant de monter,
-## et une nouvelle perdue peut le figer un instant.
+## Le grand saut de Rules.JUMP, t secondes après son annonce : il peut courir encore un peu avant de
+## monter, et une nouvelle perdue peut le figer un instant.
 func _leap_at(leap: Dictionary, t: float) -> Vector3:
 	var since: float = t - leap.get("run", 0.0)
 	if since < 0.0:
 		return Vector3(7.5 * since, -7.5 * since * leap.get("slope", 0.0), leap.z)
 	if leap.has("lost") and since > leap.lost and since < leap.lost + 0.1:
 		since = leap.lost
-	var high := 20.0 * since * (1.0 - since)
-	return Vector3(8.0 * minf(since, 1.0), maxf(high, leap.get("floor", 0.0)) if since > 0.5 else high, leap.z)
+	var lasts := Rules.jump_seconds()
+	var high := Rules.jump_up() * since - float(Rules.JUMP.gravity) * since * since * 0.5
+	return Vector3(float(Rules.JUMP.speed) * minf(since, lasts),
+			maxf(high, leap.get("floor", 0.0)) if since > lasts * 0.5 else high, leap.z)
 
 
 ## Un autel : éveillé, prié, endormi, de près et de loin.
