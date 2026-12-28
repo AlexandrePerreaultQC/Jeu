@@ -9,6 +9,7 @@ from atelier import *
 import armures as R
 import attirail as X
 import base as B
+import couture as J
 import coiffes as Q
 import habits as H
 import marine as S
@@ -78,6 +79,7 @@ def un():
     body = C.tronc(carrure=0.98, poitrine=0.98, taille=0.95, voute=0.42)
     _, coat = H.couche(B.jupe(body.copy(), 0.95, 0.450, (0.184, 0.150), (0.300, 0.274), 11, 0.018, 8, slit=0.42, back=0.10, jag=0.040), None, 0.013, 'x', 'x', 1, B.froisse((0.1, -1, 0.1), 0.0075, 7, 6), mesh=False)
     B.haut_bas(p, coat, 'vareuse', 'toile_voile', (1500, 1900), weight=sous(0.450, 0.270))
+    arm = B.manche(p, gros=0.98, ampleur=0.013, amp=0.009, mat='toile_manche', room=0.05, tris=720)
     bag, fine = L.Kitbag(), L.Kitbag()
     # Boutonnage : cabillots de bois et ganses de corde
     for y in (1.330, 1.235, 1.140, 1.045):
@@ -88,7 +90,7 @@ def un():
             K.rope(bag, 'corde', [q, (q + c) / 2 + (0, 0.010, -0.002), c + (s * 0.004, 0.002, -0.006), (q + c) / 2 + (0, -0.010, -0.002), q], 0.0034, 12, sides=4)
             K.ball(bag, 'corde', q, 0.0070, rows=4, sides=6)
     # Collet taillé dans une voile rayée
-    H.mantelet(bag, 'toile_rayee', coat, lambda a: 1.330 - 0.090 * (1 - math.cos(a)) / 2, 0.40, 0.58, 1.474, 7, 29, 0.012, 0.0075, folds=9, fold=0.010, flare=0.012, jag=lambda u: 0.12 * abs(math.sin(u * 25)) * (0.4 + 0.6 * abs(math.sin(u * 9.7))), seed=5)
+    J.pelerine(p, p.tout, 'collet', 'toile_rayee', (900, 330), lambda a: 1.322 - 0.090 * (1 - np.cos(a)) / 2, 1.474, (0.040, 0.092), 0.012, 0.010, 9, 0.050, J.lambeaux(0.022, 0.080, 5))
     # Écharpe de grosse laine
     p.put('torse', S.echarpe('echarpe', 'laine_echarpe', (0.0, 1.474, 0.012), (0.106, 0.112), 0.029, 2, 3, 900)[0])
     P = np.zeros((8, 4, 3))
@@ -153,7 +155,6 @@ def un():
         K.dome(low, 'metal_cuivre', G[2, 2] + N[2, 2] * 0.001, N[2, 2], 0.0090, 0.45, 9, 1)
     p.bag('bassin', low, 46)
     # Bras : manches larges, revers de toile écrue, corde au poignet
-    arm = B.manche(p, gros=0.98, ampleur=0.013, amp=0.009, mat='toile_manche', room=0.05, tris=720)
     fore = B.avant_manche(p, gros=0.98, ampleur=0.013, amp=0.008, mat='toile_manche', tris=520)
     b = L.Kitbag()
     H.fut(b, 'toile_revers', fore, (-0.098, -0.120, -0.152, -0.184), 18, 0.010, (0, -0.012), 0.0085, rim=0.0)
@@ -812,6 +813,7 @@ def trois():
         P = [H._around(coat, y, a + 0.07 * math.sin(3.0 * t) + 0.05 * t, (0, 0), 0.0) for t, y in zip(np.linspace(0, 1, 4), np.linspace(1.265 - 0.006 * k, 1.105 + 0.006 * k, 4))]
         coat.stroke(np.array(P), 0.0070, 0.0100, 0.0030, 0.5, 18, both=True)
     B.haut_bas(p, coat, 'manteau', 'requin_manteau', (2000, 1700), weight=sous(0.500, 0.262))
+    arm = B.manche(p, gros=1.0, femme=True, ampleur=0.011, amp=0.008, mat='toile_manche', room=0.05, tris=700)
     bag = L.Kitbag()
     # Fermeture : deux bandes de cuir à œillets et un laçage de corde
     eyes_ = {}
@@ -826,7 +828,7 @@ def trois():
             a, b = eyes_[s][k], eyes_[-s][k + 1]
             K.rope(bag, 'corde', [a, (a + b) / 2 + (0, 0, -0.0085 - 0.004 * (s > 0)), b], 0.0036, 5, sides=4)
     # Pèlerine de peau : le bas de la capuche, étalé sur les épaules
-    H.mantelet(bag, 'requin_pelerine', coat, lambda a: 1.330 - 0.030 * math.cos(a) - 0.045 * math.cos(2 * a) * (abs(a) > 1.2), 0.44, 0.62, 1.470, 7, 29, 0.012, 0.0085, folds=6, fold=0.006, flare=0.012, jag=lambda u: 0.10 * abs(math.sin(u * 23)), seed=5)
+    J.pelerine(p, p.tout, 'pelerine', 'requin_pelerine', (900, 300), lambda a: 1.320 - 0.030 * np.cos(a) - 0.045 * np.cos(2 * a) * L.step(1.0, 1.4, a), 1.470, (0.043, 0.098), 0.013, 0.007, 6, 0.0, J.lambeaux(0.016, 0.085, 5))
     # Corde de harpon portée en bandoulière : quatre tours lâches
     top = coat
     for k in range(4):
@@ -879,7 +881,6 @@ def trois():
     aileron(low, 'requin_nageoire', (c + (-0.022, 0.034, 0), c + (-0.090, 0.004, 0.004)), (c + (0.010, -0.030, 0), c + (-0.040, -0.052, 0.004)), c + (-0.132, -0.128, 0.018), (0, 0.05, 1.0), 0.0120, 6)
     p.bag('bassin', low, 46)
     # Bras : manches de toile verte, nageoires en épaulières, brassards de peau lacés
-    arm = B.manche(p, gros=1.0, femme=True, ampleur=0.011, amp=0.008, mat='toile_manche', room=0.05, tris=700)
     b = L.Kitbag()
     aileron(b, 'requin_nageoire', ((0.004, 0.068, -0.108), (0.222, 0.128, -0.112)), ((-0.006, 0.072, 0.098), (0.128, 0.060, 0.092)), (0.262, -0.150, 0.092), (0.55, 1.0, 0), 0.0190, 10)
     G = R.spaliere(b, 'requin_pelerine', arm, (0.112, 0.100, 0.114), (0.002, 0.000, 0.0), (0.80, 0.60, 0.0), 1, 0.0034, 'cuir_sangle', 'metal_cuivre')

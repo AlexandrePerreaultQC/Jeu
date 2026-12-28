@@ -25,6 +25,9 @@ CREUX = 1.262            # hauteur de l'aisselle quand le bras touche le corps j
 FONDU = {'aisselle': 0.016, 'epaule': 0.046, 'bas': 1.235, 'haut': 1.340}   # rayon du raccord : sous le bras, puis sur l'épaule
 MARGE = 0.018            # la maille dépasse la coupe d'autant avant d'être rognée : l'arête est nette
 RENTRE = (0.0065, 0.0018)   # la manche continue sous le buste : longueur, profondeur (m)
+POINTS = 34              # sommets communs aux deux bords d'une emmanchure
+PRES = 0.0030            # un sommet plus près que ça de la coupe y est posé, au lieu de couper son arête (m)
+BISEAU = 0.9             # pente du flanc et du bras juste sous l'aisselle
 SOUS = 0.011             # l'éventail tourne un peu sous la couture : le creux de l'aisselle est rond
 
 
@@ -36,6 +39,21 @@ class Tout(L.Field):
         """Distance à la coupe, positive du côté du bras ; elle ne vaut qu'au-dessus de l'aisselle."""
         x0, y0 = self.pli
         return np.abs(q[..., 0]) - (F(x0) + F(self.pente) * (F(y0) - q[..., 1]))
+
+    def corps(self):
+        """Le vêtement sans ses bras : cousu au-dessus de l'aisselle, le tronc seul au-dessous. Base de ce
+        qui s'enfile par-dessus sans couvrir les bras (un sac, un corset)."""
+        out = L.Field(*self.ax)
+        out.d = np.where(self.ax[1][None, :, None] >= F(self.pli[1]), self.d, self.tronc.d)
+        return out
+
+    def epaule(self, dessus=None):
+        """Le bras droit seul, repère de l'épaule, avec ce qu'on y a posé (dessus : le volume rendu par
+        couche). Pour y planter des feuilles ou des plumes ; None du côté de la coupe."""
+        f = _fenetre(_volume(self, (dessus or self).d, np.minimum(self.bras[1], dessus.d) if dessus else self.bras[1], 1), 1)
+        out = L.Field(*[a - F(o) for a, o in zip(f.ax, SHOULDER)])
+        out.d = f.d
+        return out
 
     @property
     def aisselle(self):
@@ -81,6 +99,18 @@ def _creux(tronc, tout, bras):
     return (best[0], best[1] - 0.004), True
 
 
+def tour(q, bras=0.235, rayon=0.118, axe=0.012):
+    """Longueur le long du tour d'épaules, signée : 0 au milieu de la poitrine, puis par-dessus le bras
+    jusqu'au milieu du dos. Pour des dents ou des plis réguliers d'un bout à l'autre d'une pèlerine."""
+    x, z = np.abs(q[:, 0]), q[:, 2] - axe
+    rond = np.arctan2(np.maximum(x - bras, 0), -z)
+    s = np.where(z < 0, np.minimum(x, bras), 2 * bras + math.pi * rayon - np.minimum(x, bras))
+    return np.sign(q[:, 0] + 1e-9) * np.where(x > bras, bras + rayon * rond, s)
+
+
+TOUR = 2 * (2 * 0.235 + math.pi * 0.118)      # le tour complet
+
+
 def coudre(tronc, bras, gauche=None, pli=None, epaule=None, aisselle=None, col=COL):
     """Un seul volume : le tronc (repère du modèle), la manche droite (repère de l'épaule) et la même à
     gauche, ou une autre. epaule, aisselle : rayons du raccord ; pli : le creux, imposé."""
@@ -116,13 +146,85 @@ def _volume(tout, plein, seul, cote):
     out.pli, out.pente = tout.pli, tout.pente
     haut = np.maximum(np.maximum(plein, P - F(MARGE)), -h)
     bas = np.maximum(seul, np.minimum(P, h))
+    # juste sous l'aisselle, ni le flanc ni le bras ne traverse la coupe : un biseau, caché par le bras
+    bas = np.maximum(bas, (F(tout.pli[0]) - np.abs(x) if cote else np.abs(x) - F(tout.pli[0])) + F(BISEAU) * h)
     out.d = np.minimum(haut, bas).astype(F)
     return out
 
 
-def _rogne(ob, tout, cote):
-    """Coupe la maille juste sur l'anneau et jette ce qui dépasse."""
+def _fil(tout, plein):
+    """La ligne où l'étoffe traverse la coupe, à droite, vue de son centre : (hauteur du centre, points).
+    Les deux bords y passent exactement : ni jour ni marche entre deux mailles allégées à part."""
+    x0, y0 = tout.pli
+    haut = plein.cast((x0 - tout.pente * 0.17, 1.75, 0.0), (0, -1, 0))
+    yc = (y0 + (float(haut[1]) if haut is not None else 1.43)) / 2
+    a = np.arange(POINTS) / POINTS * math.tau
+    r = np.linspace(0.26, 0.004, 1025)
+    y, z = yc - np.outer(np.cos(a), r), np.outer(np.sin(a), r)
+    q = np.stack([x0 + tout.pente * (y0 - y), y, z], -1)
+    v = np.maximum(plein.value(q.reshape(-1, 3)).reshape(y.shape), y0 - y)
+    k = np.argmax(v < 0, 1)                       # le premier point dedans, en venant de dehors
+    row = np.arange(POINTS)
+    v0, v1 = v[row, np.maximum(k - 1, 0)], v[row, k]
+    t = np.where(k > 0, v0 / np.maximum(v0 - v1, 1e-9), 0)
+    return yc, q[row, np.maximum(k - 1, 0)] * (1 - t[:, None]) + q[row, k] * t[:, None]
+
+
+def _passe(bm, tout, fil, s, coupe):
+    """Fait passer le bord coupé par les points du fil (s : 1 à droite, -1 à gauche ; coupe : les
+    sommets nés de la coupe ou posés dessus)."""
+    yc, knots = fil
+    y0, n = tout.pli[1], len(knots)
+    step = math.tau / n
+    game = lambda w: np.array([w.co[0] * s, w.co[2], -w.co[1]])
+    angle = lambda q: math.atan2(q[2], yc - q[1]) % math.tau
+
+    def pose(w, q):
+        w.co = (float(q[0]) * s, -float(q[2]), float(q[1]))
+
+    def bord(e):
+        if not e.is_boundary or not all(w in coupe for w in e.verts):
+            return False
+        q = np.array([game(w) for w in e.verts])
+        return bool(q[:, 0].min() > 0.05 and np.abs(tout.anneau(q)).max() < 2 * PRES and q[:, 1].min() > y0 - 0.0035 - PRES)
+    edges = [e for e in bm.edges if bord(e)]
+    seen = {w: angle(game(w)) / step for e in edges for w in e.verts}
+    for w, a in list(seen.items()):               # un sommet proche d'un point du fil y est posé
+        k = round(a)
+        if abs(a - k) < 0.22:
+            seen[w] = float(k % n)
+    for e in edges:
+        a, b = seen[e.verts[0]], seen[e.verts[1]]
+        turn = (b - a + n / 2) % n - n / 2
+        first, last = e.verts
+        inner = range(math.floor(a) + 1, math.ceil(a + turn)) if turn > 0 else range(math.ceil(a) - 1, math.floor(a + turn), -1)
+        rest, done = e, 0.0
+        for k in inner:
+            t = (k - a) / turn
+            if not 0 < t < 1:
+                continue
+            part, new = bmesh.utils.edge_split(rest, first, (t - done) / (1 - done))
+            seen[new], done = float(k % n), t
+            rest = next(x for x in new.link_edges if last in x.verts)
+            first = new
+    for w, a in seen.items():
+        k = int(math.floor(a + 1e-6))
+        t = max(a - k, 0.0)
+        p, q = knots[k % n], knots[(k + 1) % n]
+        if t > 1e-5:                              # sur le segment, vu du centre
+            c, d = np.array([yc - p[1], p[2]]), np.array([yc - q[1], q[2]])
+            way = np.array([math.cos(a * step), math.sin(a * step)])
+            u = c[0] * way[1] - c[1] * way[0]
+            v = d[0] * way[1] - d[1] * way[0]
+            t = float(np.clip(u / (u - v), 0, 1)) if abs(u - v) > 1e-9 else t
+        pose(w, p * (1 - t) + q * t)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+
+
+def _rogne(ob, tout, cote, plein=None):
+    """Coupe la maille juste sur l'anneau, jette ce qui dépasse et fait passer le bord par le fil."""
     y0 = tout.pli[1]
+    fil = _fil(tout, plein or tout)
 
     def champ(q):
         P = tout.anneau(q)
@@ -141,9 +243,9 @@ def _rogne(ob, tout, cote):
         a, b = e.verts
         if a[layer] * b[layer] < 0:
             t = a[layer] / (a[layer] - b[layer])
-            if t < 0.10:
+            if t < 0.10 and abs(a[layer]) < PRES:
                 a[layer] = 0.0
-            elif t > 0.90:
+            elif t > 0.90 and abs(b[layer]) < PRES:
                 b[layer] = 0.0
     for e in [e for e in bm.edges if e.verts[0][layer] * e.verts[1][layer] < 0]:
         a, b = e.verts
@@ -159,9 +261,12 @@ def _rogne(ob, tout, cote):
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
     gone = [f for f in bm.faces if max(w[layer] for w in f.verts) > 0 and min(w[layer] for w in f.verts) >= 0]
     bmesh.ops.delete(bm, geom=gone, context='FACES')
+    coupe = {w for w in bm.verts if w[layer] == 0.0}
+    for s_ in ((cote,) if cote else (1, -1)):
+        _passe(bm, tout, fil, s_, coupe)
     bm.verts.layers.float.remove(layer)
     if cote:
-        _rentre(bm, tout, cote)
+        _rentre(bm, plein or tout, tout, cote)
     for name in ('wn',):
         old = bm.loops.layers.float_vector.get(name)
         if old is not None:
@@ -170,21 +275,26 @@ def _rogne(ob, tout, cote):
     bm.free()
 
 
-def _rentre(bm, tout, cote):
-    """Le bord de la manche continue sous le buste : aucun jour entre deux mailles allégées à part."""
+def _rentre(bm, plein, tout, cote):
+    """Le bord de la manche continue un peu sous le buste : aucun pixel ne passe entre les deux."""
     y0 = tout.pli[1]
     game = lambda w: np.array([w.co[0], w.co[2], -w.co[1]])
     edge = []
     for e in bm.edges:
         if e.is_boundary:
             q = np.array([game(w) for w in e.verts])
-            if np.abs(tout.anneau(q)).max() < 0.004 and q[:, 1].min() > y0 - 0.010:
+            if np.abs(tout.anneau(q)).max() < 0.0008 and q[:, 1].min() > y0 - 0.002:
                 edge.append(e)
     made = [w for w in bmesh.ops.extrude_edge_only(bm, edges=edge)['geom'] if isinstance(w, bmesh.types.BMVert)] if edge else []
     if not made:
         return
     q = np.array([game(w) for w in made])
-    n = tout.normal(q)
+    n = plein.normal(q)
+    order = np.argsort(np.arctan2(q[:, 2], q[:, 1].mean() - q[:, 1]))      # l'ourlet reste lisse dans le pli
+    m = n[order]
+    for _ in range(3):
+        m = L.unit(np.roll(m, 1, 0) + 2 * m + np.roll(m, -1, 0))
+    n[order] = m
     way = np.stack([np.full(len(q), -float(cote)), np.full(len(q), -tout.pente), np.zeros(len(q))], 1)
     way = L.unit(way - (way * n).sum(1, keepdims=True) * n)
     q = q + way * RENTRE[0] - n * RENTRE[1]
@@ -253,14 +363,44 @@ def couche(p, tout, where, thick, name, mats, tris, relief=None, weight=None, lo
         f = _volume(tout, out.d, out.d, part)
         if part:
             f = _fenetre(f, part)
-        ob = f.object('%s_%s' % (name, piece), mat, n, fine, detail=out)
+        ob = f.object('%s_%s' % (name, piece), mat, n, fine, detail=out, cache=cache)
         L.cull(ob, cache)
         if hidden is not None:
             L.cull(ob, hidden)
-        _rogne(ob, tout, part)
+        _rogne(ob, tout, part, out)
         _normales(ob, out)
         if part:
             L.place(ob, -SHOULDER * (part, 1, 1))
         p.poser(piece, ob)
     out.pli, out.pente = tout.pli, tout.pente
     return out
+
+
+def pelerine(p, tout, name, mat, tris, bas, cou=1.474, fente=None, epais=0.011, plis=0.008, nombre=9, monte=0.040, dents=None, base=None, relief=None, seed=4, weight=None):
+    """Une pèlerine, un collet, un mantelet : la poitrine, le dos et le dessus des bras d'un seul tenant.
+    bas, cou : hauteurs du bord et du col, nombres ou fonctions de l'angle (0 devant, pi derrière) ;
+    monte : de combien le bord remonte sur le bras ; fente : demi-ouverture devant, au col puis en bas ;
+    dents(s) : bord déchiqueté, selon la longueur s depuis le milieu du devant (m), le même des deux
+    côtés ; plis, nombre : creux et serré des plis tombants. Rend son volume."""
+    of = lambda v, a: np.asarray(v(a), F) if callable(v) else np.full(len(a), v, F)
+
+    def where(q):
+        x, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
+        a = np.arctan2(x, -(z - 0.012))
+        low = of(bas, a) + monte * L.step(0.150, 0.345, x) + (dents(np.abs(tour(q))) if dents else 0)
+        d = np.minimum(y - low, of(cou, a) - y)
+        if fente:
+            half = fente[0] + (fente[1] - fente[0]) * np.clip((1.450 - y) / 0.150, 0, 1.3)
+            d = np.where(z < 0.010, np.minimum(d, x - half), d)
+        return (d / 0.004).astype(F)
+
+    def drape(q, n):
+        x = np.abs(q[:, 0])
+        h = plis * (H.plis(np.stack([x, q[:, 1], q[:, 2]], 1), np.stack([x, -x * 0.6 - 0.05, q[:, 2]], 1), nombre, 0.2, seed) - 0.35)
+        return h * L.step(1.470, 1.400, q[:, 1]) + (relief(q, n) if relief else 0)
+    return couche(p, tout, where, epais, name, (mat, mat), tris, drape, weight=weight, lo=(-0.45, 1.12, -0.36), hi=(0.45, 1.56, 0.36), base=base)
+
+
+def lambeaux(creux, pas=0.075, seed=1):
+    """Bord en lambeaux pour pelerine : des languettes inégales, creusées jusqu'à creux (m)."""
+    return lambda s: creux * np.abs(np.sin(s * math.pi / pas + seed)) * (0.4 + 0.6 * np.abs(np.sin(s * math.pi / pas * 0.41 + 2.1 * seed)))

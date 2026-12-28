@@ -12,6 +12,7 @@ import numpy as np
 import atelier
 from atelier import *
 import base as B
+import couture as J
 import membres as C
 import opus_anatomie as A
 
@@ -278,7 +279,7 @@ class Tete:
 def tronc(ventre=1.0, maigre=0.4, bosse=1.0, carrure=1.0, mamelles=0.0, step=0.0042):
     """Du haut des cuisses à la base du cou : ventre en avant, dos rond, vertèbres saillantes."""
     v = ventre
-    f = L.Field(L.ticks(-0.365, 0.365, step * STEP), L.ticks(0.500, 1.560, step * STEP), L.ticks(-0.265 - 0.10 * v, 0.330, step * STEP))
+    f = L.Field(L.ticks(-0.430, 0.430, step * STEP), L.ticks(0.500, 1.560, step * STEP), L.ticks(-0.265 - 0.10 * v, 0.330, step * STEP))
     f.ell((0, 0.775, 0.004), (0.176 + 0.018 * v, 0.140, 0.146), 0.03)
     f.ell((0.106, 0.690, 0.000), (0.098, 0.140, 0.106), 0.05, both=True)
     f.ell((0, 0.930, -0.044 - 0.018 * v), (0.188 + 0.034 * v, 0.158 + 0.022 * v, 0.140 + 0.050 * v), 0.06)
@@ -290,7 +291,6 @@ def tronc(ventre=1.0, maigre=0.4, bosse=1.0, carrure=1.0, mamelles=0.0, step=0.0
     f.ell((0.088, 1.268 - 0.04 * mamelles, -0.104), (0.080, 0.044 + 0.040 * mamelles, 0.024 + 0.044 * mamelles), 0.040, (0.15, 0.25, 0.10), both=True)   # poitrine
     f.ell((0.118, 1.265, 0.146), (0.064, 0.086, 0.026), 0.040, (-0.10, -0.25, 0.20), both=True)          # omoplates
     f.path([(0.030, 1.405, -0.060), (0.110, 1.418, -0.050), (0.215, 1.400, -0.010)], [0.014, 0.012, 0.014], 0.022, 14, both=True)   # clavicules
-    f.ell((0.292, 1.368, 0.002), (0.064, 0.068, 0.066), 0.04, both=True)                                 # moignons
     for k in range(11):   # épine dorsale
         y = 1.430 - 0.052 * k
         q = f.back(0.0, y)
@@ -415,16 +415,15 @@ def pied(large=1.0):
     return f, marks
 
 
-def membres(p, gros=1.0, maigre=0.4, mat='chair_gob', ongle='griffe', jambes=True, tris=(820, 820, 1250, 1250, 760, 700, 900), nus='d'):
-    """Pose tous les membres nus ; rend les volumes à habiller : bras, avant, main (gauche), cuisse, tibia, pied.
-    nus : côté de la jambe nue ; 'd' vaut pour les deux, 'g' laisse la droite à une botte."""
-    out = {}
-    out['bras'] = f = bras(gros, maigre)
-    p.put('bras_d', f.object('peau_bras_d', mat, tris[0]))
+def membres(p, gros=1.0, maigre=0.4, mat='chair_gob', ongle='griffe', jambes=True, tris=(1250, 1250, 760, 700, 900), nus='d', avant=820):
+    """Pose tous les membres nus, sauf le haut du bras que nu() coud au tronc ; rend les volumes à
+    habiller : bras, avant, main (gauche), cuisse, tibia, pied. nus : côté de la jambe nue ; 'd' vaut
+    pour les deux, 'g' laisse la droite à une botte."""
+    out = {'bras': bras(gros, maigre)}
     out['avant'], _ = f, _ = avant_bras(gros)
-    p.put('avant_bras_d', f.object('peau_avant_d', mat, tris[1]))
+    p.put('avant_bras_d', f.object('peau_avant_d', mat, avant))
     out['main'], marks = f, marks = avant_bras(gros, True)
-    p.put('avant_bras_g', f.object('peau_avant_g', mat, tris[2], lambda q: np.where(q[:, 1] < -0.290, 0.45, 1.0)))
+    p.put('avant_bras_g', f.object('peau_avant_g', mat, tris[0], lambda q: np.where(q[:, 1] < -0.290, 0.45, 1.0)))
     b = L.Kitbag()
     for at, way in marks['bouts']:
         griffe(b, ongle, at + L.unit(way) * 0.004, way, 0.040, 0.0112, (0.35, -0.10, 0))
@@ -432,7 +431,7 @@ def membres(p, gros=1.0, maigre=0.4, mat='chair_gob', ongle='griffe', jambes=Tru
     f, marks = C.poing(1.16)
     for k, q in enumerate(marks['jointures']):
         f.lumps([(np.asarray(q, float), 0.0120, 0.0035)])
-    p.put('poing_d', f.object('peau_poing_d', mat, tris[3], lambda q: np.where(q[:, 0] > -0.03, 0.45, 1.0)))
+    p.put('poing_d', f.object('peau_poing_d', mat, tris[1], lambda q: np.where(q[:, 0] > -0.03, 0.45, 1.0)))
     b = L.Kitbag()
     r = marks['r']
     for at, out_ in marks['bouts']:
@@ -442,11 +441,11 @@ def membres(p, gros=1.0, maigre=0.4, mat='chair_gob', ongle='griffe', jambes=Tru
     p.bag('poing_d', b, 60)
     if jambes:
         out['cuisse'] = f = cuisse(gros)
-        p.put('cuisse_d', f.object('peau_cuisse_d', mat, tris[4]))
+        p.put('cuisse_d', f.object('peau_cuisse_d', mat, tris[2]))
         out['tibia'] = f = tibia(gros)
-        p.put('tibia_' + nus, f.object('peau_tibia_' + nus, mat, tris[5]))
+        p.put('tibia_' + nus, f.object('peau_tibia_' + nus, mat, tris[3]))
         out['pied'], marks = f, marks = pied()
-        p.put('pied_' + nus, f.object('peau_pied_' + nus, mat, tris[6], lambda q: np.where(q[:, 2] < -0.09, 0.6, 1.0)))
+        p.put('pied_' + nus, f.object('peau_pied_' + nus, mat, tris[4], lambda q: np.where(q[:, 2] < -0.09, 0.6, 1.0)))
         b = L.Kitbag()
         for at, way in marks:
             griffe(b, ongle, at + L.unit(way) * 0.010 + (0, 0.004, 0), way, 0.040, 0.0135, (0, -0.22, 0))
@@ -596,6 +595,9 @@ def nu(p, v, ventre=1.0, maigre=0.4, bosse=1.0, gros=1.0, carrure=1.0, mamelles=
     if sculpte:
         sculpte(f)
     B.haut_bas(p, f, 'peau', 'chair_gob', tris[:2], cut=taille, weight=poids)
+    p.tout = J.coudre(f, out['bras'])
+    p.corsage(p.tout)
+    J.manche(p, p.tout, 'peau_bras_d', 'chair_gob', 820)
     p.put('tete', v.peau(mat='chair_visage', tris=tris[2]))
     bag = L.Kitbag()
     v.yeux(bag, cotes=yeux)

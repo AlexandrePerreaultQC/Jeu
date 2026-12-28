@@ -162,6 +162,11 @@ class Perso:
                 L.cull(ob, hidden)
         return self.put(piece, ob)
 
+    def fermer(self):
+        """Maille le haut d'un vêtement resté sans manches."""
+        if self.corsage:
+            self.corsage()
+
     def paint(self, **recipes):
         self.recipes.update(recipes)
 
@@ -205,8 +210,7 @@ class Perso:
     def livrer(self, **more):
         os.makedirs(DEST, exist_ok=True)
         base = os.path.join(DEST, self.name)
-        if self.corsage:             # un vêtement sans manches cousues
-            self.corsage()
+        self.fermer()
         if self.tout is not None:    # le jeu ouvre la manche autour de cette aisselle (soft_joints.gd)
             json.dump({'aisselle': self.tout.aisselle}, open(base + '.json', 'w'))
         self._secours()

@@ -46,7 +46,14 @@ func _initialize() -> void:
 	_run()
 
 
+## Les joints suivent la pose de l'image qu'on dessine : avant, la manche avait un pas de retard.
+func _bend() -> void:
+	for limb: Array in _soft:
+		SoftJoints.bend(limb[0], limb[1], limb[2], limb[3])
+
+
 func _run() -> void:
+	RenderingServer.frame_pre_draw.connect(_bend)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--"):
 			_args[arg.get_slice("=", 0).substr(2)] = arg.substr(arg.find("=") + 1) if "=" in arg else "1"
@@ -281,8 +288,6 @@ func _settle(actor: Node3D, info: Dictionary, swap: Dictionary, frames: int) -> 
 		for label: Label3D in actor.find_children("*", "Label3D", true, false):
 			label.visible = false
 		_hold(actor, swap)
-		for limb: Array in _soft:
-			SoftJoints.bend(limb[0], limb[1], limb[2], limb[3])
 		await process_frame
 
 

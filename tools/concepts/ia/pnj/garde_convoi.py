@@ -8,6 +8,7 @@ from atelier import *
 import armures as R
 import attirail as X
 import base as B
+import couture as J
 import coiffes as Q
 import habits as H
 import membres as C
@@ -51,15 +52,16 @@ def un():
     quilt = B.matelasse(0.042, 0.0050)
     _, gamb = H.couche(B.jupe(body.copy(), 0.95, 0.555, (0.200, 0.166), (0.262, 0.230), 10, 0.011, 3, slit=0.24), None, 0.013, 'x', 'x', 1, quilt, mesh=False)
     B.haut_bas(p, gamb, 'gambison', 'toile_corps', (2100, 2700))
-    # Chaperon rabattu : pèlerine à dents, capuche tassée derrière la nuque
-    hood = gamb.copy()
+    arm = B.manche(p, gros=1.04, ampleur=0.015, amp=0.007, mat='toile_manche', room=0.05)
+    # Chaperon rabattu : pèlerine à dents sur la poitrine et les épaules, capuche tassée derrière la nuque
+    hood = p.tout.copy()
     hood.path([(-0.085, 1.440, -0.030), (-0.125, 1.440, 0.060), (-0.075, 1.445, 0.128), (0, 1.440, 0.150), (0.075, 1.445, 0.128), (0.125, 1.440, 0.060), (0.085, 1.440, -0.030)], [0.022, 0.034, 0.050, 0.056, 0.050, 0.034, 0.022], 0.03, 40)
     hood.path([(-0.080, 1.446, -0.032), (0, 1.424, -0.098), (0.080, 1.446, -0.032)], [0.024, 0.021, 0.024], 0.025, 20)
 
-    def cape(q):
-        a = np.arctan2(q[:, 0], -(q[:, 2] - 0.012))
-        low = 1.232 + 0.040 * np.abs(((a * 13 / math.tau + 0.5) % 1) - 0.5) * 2
-        return (np.minimum(q[:, 1] - low, 0.232 - np.abs(q[:, 0])) / 0.004).astype(F)
+    def cape(q):   # le bord remonte sur le bras : la pèlerine a partout la même longueur
+        dent = np.abs(((J.tour(q) / (J.TOUR / 18) + 0.5) % 1) - 0.5) * 2
+        low = 1.232 + 0.078 * L.step(0.150, 0.345, np.abs(q[:, 0])) + 0.038 * dent
+        return ((q[:, 1] - low) / 0.004).astype(F)
 
     def drape(q, n):   # plis tombants sur les épaules, plis ronds autour du cou
         fall = 0.008 * (H.plis(q, np.stack([q[:, 0], -np.abs(q[:, 0]) * 0.6 - 0.05, q[:, 2]], 1), 9, 0.2, 4) - 0.35)
@@ -67,8 +69,7 @@ def un():
         ring = 0.0075 * (np.abs(np.sin(u / 0.052 * math.pi)) ** 0.8 * 1.6 - 0.8) + 0.0016 * L.fbm(q, 24, 2, 9)
         w = L.step(1.335, 1.395, q[:, 1] + 0.10 * np.abs(q[:, 0]))
         return fall * (1 - w) + ring * w
-    wool, cf = H.couche(hood, cape, 0.010, 'chaperon_c', 'drap_chaperon', 2000, drape, lo=(-0.36, 1.20, -0.30), hi=(0.36, 1.56, 0.32))
-    p.put('torse', wool)
+    cf = J.couche(p, p.tout, cape, 0.010, 'chaperon', ('drap_chaperon', 'drap_chaperon'), (2000, 620), drape, lo=(-0.42, 1.20, -0.30), hi=(0.42, 1.56, 0.32), base=hood)
     top = H.union(gamb, cf)
     bag = L.Kitbag()
     info = K.strap(bag, 'cuir_sangle', top, H.baudrier(top, (-0.150, 1.40), (0.165, 1.005)), 0.040, 0.007, lift=0.003, n=52, closed=True, smooth=4)
@@ -110,12 +111,6 @@ def un():
         K.rope(low, 'corde', [coil + (-0.016 - 0.012 * j + 0.004 * math.sin(3 * a), -0.082 + 0.080 * math.cos(a), 0.052 * math.sin(a)) for a in np.linspace(0, math.tau, 15)], 0.0062)
     p.bag('bassin', low, 45)
     # Bras : manches matelassées, brassards lacés, mains nues
-    arm = B.manche(p, gros=1.04, ampleur=0.015, amp=0.007, mat='toile_manche', room=0.05)
-
-    def flap(q):   # la pèlerine tombe aussi sur l'épaule
-        a = np.arctan2(q[:, 0], -q[:, 2])
-        return ((q[:, 1] + 0.038 - 0.036 * np.abs(((a * 7 / math.tau) % 1) - 0.5) * 2) / 0.004).astype(F)
-    p.put('bras_d', H.couche(arm, flap, 0.009, 'chaperon_e', 'drap_chaperon', 620)[0])
     fore = B.avant_manche(p, gros=1.04, ampleur=0.012, amp=0.006, mat='toile_manche')
     b = L.Kitbag()
     H.fut(b, 'cuir_brassard', fore, (-0.078, -0.120, -0.180), 18, 0.004, (0, -0.012), rim=0.0032)

@@ -160,6 +160,7 @@ def haut_bas(p, field, name, mat, tris=(3600, 2200), cut=0.940, weight=None, mat
             L.cull(top, lambda q: q[:, 1] < cut - room + 0.0015)
             p.poser('torse', top)
         corsage.volume = field
+        p.fermer()               # un vêtement par-dessus un autre : celui de dessous est fini
         p.corsage = corsage
     if not bas:
         return None
@@ -247,8 +248,10 @@ def finir(p, arme=None, bouclier=None, tete=1.52):
     import os
     say('sculpture finie')
     if CLAY:
+        p.fermer()
         apercu(p, os.path.join(DEST, 'argile.png'))
         apercu(p, os.path.join(DEST, 'argile_tete.png'), ((0.35, 0.08), (1.4, 0.05)), (0, tete, 0), 0.34, (560, 620))
+        apercu(p, os.path.join(DEST, 'argile_epaule.png'), ((0.25, 0.10), (1.35, 0.15), (2.75, 0.15)), (0.24, 1.32, 0), 0.24, (560, 620))
         for a, name in ((arme, 'arme'), (bouclier, 'bouclier')):
             if a:
                 clay(os.path.join(DEST, 'argile_%s.png' % name), [ob for obs in a.pieces.values() for ob in obs], ((0.0, 0.05), (1.2, 0.05)), (0, 0.45 if name == 'arme' else 0, 0), 0.72 if name == 'arme' else 0.5, (420, 700))

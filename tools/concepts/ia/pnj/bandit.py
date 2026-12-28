@@ -8,6 +8,7 @@ from atelier import *
 import armures as R
 import attirail as X
 import base as B
+import couture as J
 import coiffes as Q
 import habits as H
 import membres as C
@@ -216,6 +217,7 @@ def un():
     body = C.tronc(carrure=0.99, poitrine=0.95, taille=0.94, voute=0.30)
     _, robe = H.couche(B.jupe(body.copy(), 0.95, 0.500, (0.188, 0.150), (0.258, 0.230), 9, 0.016, 4, slit=0.0, jag=0.050), None, 0.012, 'x', 'x', 1, B.froisse((0.15, -1, 0.1), 0.006, 7, 3), mesh=False)
     B.haut_bas(p, robe, 'cotte', 'laine_cotte', (900, 1700), weight=sous(0.500, 0.244))
+    arm = B.manche(p, gros=0.98, ampleur=0.013, amp=0.008, mat='laine_manche', room=0.05, tris=650)
     # Pourpoint de cuir sans manches, lacé devant
     vest = lambda q: np.minimum(np.minimum(q[:, 1] - 0.945, 0.225 - np.abs(q[:, 0])), np.where(q[:, 2] < 0, np.abs(q[:, 0]) - 0.010 - 0.16 * np.clip(q[:, 1] - 1.16, 0, 1), 1.0)) / 0.0045
     hide, vf = H.couche(robe, lambda q: vest(q).astype(F), 0.0065, 'pourpoint', 'cuir_pourpoint', 1200, lambda q, n: 0.0022 * L.fbm(q, 13, 3, 4), lo=(-0.30, 0.92, -0.30), hi=(0.30, 1.50, 0.30), cadre=True)
@@ -228,9 +230,8 @@ def un():
             a, b_ = top.front(s * 0.024, y), top.front(-s * 0.024, y - 0.032)
             L.tube(bag, 'corde', [a, (a + b_) / 2 + (0, 0, -0.005), b_], 0.0026, 4)
     # Mantelet et cape courte, couverts de feuilles
-    shade = lambda q: (np.minimum(q[:, 1] - 1.190 - 0.06 * np.clip(q[:, 2] * -4, 0, 1) - 0.020 * np.sin(9 * np.arctan2(q[:, 0], -q[:, 2])), 0.245 - np.abs(q[:, 0])) / 0.006).astype(F)
-    cloth, mf = H.couche(top, shade, 0.012, 'mantelet', 'laine_mante', 900, lambda q, n: 0.006 * (H.plis(q, np.stack([q[:, 0], q[:, 0] * 0 - 0.10, q[:, 2]], 1), 9, 0.2, 4) - 0.35), lo=(-0.34, 1.12, -0.32), hi=(0.34, 1.56, 0.32), cadre=True)
-    p.put('torse', cloth)
+    shade = lambda q: ((q[:, 1] - 1.190 - 0.06 * np.clip(q[:, 2] * -4, 0, 1) - 0.050 * L.step(0.15, 0.34, np.abs(q[:, 0])) - 0.020 * np.sin(9 * np.arctan2(np.abs(q[:, 0]), -q[:, 2]))) / 0.006).astype(F)
+    mf = J.couche(p, p.tout, shade, 0.012, 'mantelet', ('laine_mante', 'laine_mante'), (900, 260), lambda q, n: 0.006 * (H.plis(q, np.stack([q[:, 0], q[:, 0] * 0 - 0.10, q[:, 2]], 1), 9, 0.2, 4) - 0.35), lo=(-0.45, 1.12, -0.36), hi=(0.45, 1.56, 0.36), base=H.union(p.tout, vf))
     G, N = H.cape(bag, 'laine_mante', 1.430, 0.640, 1.46, None, 0.250, 0.085, (0.158, 0.265), 9, 21, 6, 0.022, 0.007, 0.090, 5, (0.0, 0.030), 0.0, 0.0)
     leaf = L.Kitbag()
     mantle = H.union(top, mf)
@@ -301,17 +302,17 @@ def un():
     feuilles(skirt, FEUILLES, robe, spots, lambda q: np.array([0, -1.0, 0]), 0.076, 8)
     p.bag('bassin', skirt, 40, False)
     # Bras : manches, feuilles à l'épaule, brassards d'écorce, mitaines
-    arm = B.manche(p, gros=0.98, ampleur=0.013, amp=0.008, mat='laine_manche', room=0.05, tris=650)
     fore = B.avant_manche(p, gros=0.98, ampleur=0.007, amp=0.006, mat='laine_manche', tris=500)
     leaf = L.Kitbag()
     spots = []
+    dessus = p.tout.epaule(mf)      # la manche et le mantelet qui la couvre
     for y, count in ((0.062, 5), (0.030, 9), (-0.005, 11), (-0.040, 11), (-0.076, 10), (-0.112, 9)):
         for j in range(count):
             a = math.pi / 2 + ((j + rnd.uniform(-0.3, 0.3)) - (count - 1) / 2) / count * 4.6
-            q = arm.cast(np.array([math.sin(a), 0, -math.cos(a)]) * 0.4 + (0, y + rnd.uniform(-0.01, 0.01) + 0.10 * (y > 0.05), 0), -np.array([math.sin(a), 0.25 * (y > 0.05), -math.cos(a)]))
-            if q is not None:
+            q = dessus.cast(np.array([math.sin(a), 0, -math.cos(a)]) * 0.4 + (0, y + rnd.uniform(-0.01, 0.01) + 0.10 * (y > 0.05), 0), -np.array([math.sin(a), 0.25 * (y > 0.05), -math.cos(a)]))
+            if q is not None and p.tout.anneau(np.asarray(q, float)[None] + SHOULDER)[0] > 0.006:
                 spots.append(q)
-    feuilles(leaf, FEUILLES, arm, spots, lambda q: np.array([q[0] * 1.5, -0.6, q[2] * 1.5]), 0.080, 4, tilt=0.24)
+    feuilles(leaf, FEUILLES, dessus, spots, lambda q: np.array([q[0] * 1.5, -0.6, q[2] * 1.5]), 0.080, 4, tilt=0.24)
     p.bag('bras_d', leaf, 40, False)
     b = L.Kitbag()
     H.fut(b, 'ecorce', fore, (-0.055, -0.100, -0.145, -0.185), 14, 0.0065, (0, -0.012), rim=0.0)
@@ -820,21 +821,25 @@ def trois():
     body = C.tronc(carrure=1.12, poitrine=1.10, taille=1.08, ventre=0.25, voute=0.42)
     flesh = C.muscles_torse(body.copy())
     flesh.push(lambda q, n: 0.0010 * L.fbm(q, 26, 3, 2))
-    ob = flesh.object('poitrine', 'chair_torse', 1900, lambda q: np.where(q[:, 1] > 1.20, 0.4, 1.0))
-    L.cull(ob, lambda q: q[:, 1] < 1.205)
-    p.put('torse', ob)
+    arm = C.muscles_bras(C.bras(1.18, room=0.03), 1.18)
+    arm.push(lambda q, n: 0.0010 * L.fbm(q, 24, 3, 4))
+    p.tout = J.coudre(flesh, arm)
+    J.buste(p, p.tout, 'poitrine', 'chair_torse', 1900, lambda q: np.where(q[:, 1] > 1.20, 0.4, 1.0), cut=1.205)
+    J.manche(p, p.tout, 'bras_nu_d', 'chair_bras', 1100)
     # Sac de condamné sans manches, déchiré
-    gown = B.jupe(flesh.copy(), 0.95, 0.570, (0.212, 0.182), (0.272, 0.246), 8, 0.015, 3, slit=0.0, jag=0.055)
+    gown = B.jupe(p.tout.corps(), 0.95, 0.570, (0.212, 0.182), (0.272, 0.246), 8, 0.015, 3, slit=0.0, jag=0.055)
+    robe_ = B.jupe(flesh.copy(), 0.95, 0.570, (0.212, 0.182), (0.272, 0.246), 8, 0.015, 3, slit=0.0, jag=0.055)
 
     def cloth(q):
         neck = np.where(q[:, 1] > 1.28, (np.hypot(q[:, 0] / 0.172, (q[:, 2] - 0.012) / 0.142) - 1) * 0.15, 1.0)
         tear = np.where(q[:, 2] < 0, np.abs(q[:, 0] - 0.030) - 0.075 * np.clip((q[:, 1] - 1.215) / 0.17, 0, 1), 1.0)
-        edge = np.minimum(np.minimum(neck, tear), np.minimum(0.240 - np.abs(q[:, 0]), q[:, 1] - 0.906))
+        hole = np.where(q[:, 1] > p.tout.pli[1] - 0.030, -0.014 - p.tout.anneau(q), 0.05)      # l'emmanchure s'arrête avant la couture du bras
+        edge = np.minimum(np.minimum(neck, tear), np.minimum(hole, q[:, 1] - 0.906))
         return ((edge + 0.011 * L.fbm(q, 26, 2, 4) * (q[:, 1] > 1.0)) / 0.0050).astype(F)
     crease = B.froisse((0.15, -1, 0.1), 0.0065, 7, 3)
     sack, sf = H.couche(gown, cloth, 0.011, 'sac_haut', 'toile_sac', 1500, crease, lo=(-0.34, 0.88, -0.34), hi=(0.34, 1.56, 0.34), cadre=True)
     p.put('torse', sack)
-    _, robe = H.couche(gown, None, 0.011, 'x', 'x', 1, crease, mesh=False)
+    _, robe = H.couche(robe_, None, 0.011, 'x', 'x', 1, crease, mesh=False)
     B.haut_bas(p, robe, 'sac', 'toile_sac', (10, 1300), weight=sous(0.570, 0.256), haut=False)
     top = H.union(flesh, sf)
     bag = L.Kitbag()
@@ -897,9 +902,6 @@ def trois():
     L.tube(low, 'lueur_fer', [t1 + way * 0.028 - u * 0.036, t1 + way * 0.028 + u * 0.036], [0.0075, 0.0075], 5, n=3)
     p.bag('bassin', low, 48)
     # Bras nus, brassards rouges, fers aux poignets et leurs maillons rompus
-    arm = C.muscles_bras(C.bras(1.18), 1.18)
-    arm.push(lambda q, n: 0.0010 * L.fbm(q, 24, 3, 4))
-    p.put('bras_d', arm.object('bras_nu_d', 'chair_bras', 1100))
     b = L.Kitbag()
     H.fut(b, 'drap_rouge', arm, (-0.112, -0.128, -0.146, -0.162), 18, 0.0055, (0, 0), 0.006, rim=0.0)
     q = np.asarray(H._around(arm, -0.137, 1.35, (0, 0), 0.014), float)
