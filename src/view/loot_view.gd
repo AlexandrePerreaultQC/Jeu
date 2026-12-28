@@ -262,6 +262,7 @@ static func _without_relief(mesh: ArrayMesh) -> ArrayMesh:
 	var parent := {} # point -> point voisin, jusqu'au représentant de sa pièce
 	var top := func(p: Vector3) -> Vector3:
 		while parent[p] != p:
+			parent[p] = parent[parent[p]] # le chemin raccourcit à chaque passage
 			p = parent[p]
 		return p
 	for p: Vector3 in points:

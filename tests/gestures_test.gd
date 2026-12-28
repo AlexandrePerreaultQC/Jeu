@@ -45,6 +45,7 @@ const STANCES := {
 	"accroupi, en garde": {"crouched": true, "ready": true}, "en parade": {"ready": true, "guard": true},
 }
 const IN_BODY := 0.12 ## longueur d'arme permise contre le ventre (m)
+const ONE_EDGED: Array[String] = ["cutlass", "leech_blade"] ## lames à un seul tranchant, vers +x dans leur maille
 
 var _errors := ErrorCounter.new()
 var _failures := 0
@@ -65,6 +66,7 @@ func _run() -> void:
 	_steps()
 	_walk()
 	_held()
+	_edges()
 	_strikes()
 	_roll()
 	_leaps()
@@ -203,6 +205,18 @@ func _held() -> void:
 				_check(at.inside < IN_BODY, "%s %s : %.2f m dans le corps" % [weapon, name, at.inside])
 
 
+## Une lame à un seul tranchant se courbe vers lui : sa pointe est du côté +x, qui mène les coups.
+func _edges() -> void:
+	for weapon in ONE_EDGED:
+		var mesh := LootView.weapon_mesh(weapon)
+		var tip := mesh.get_aabb().position.z
+		var side := 0.0
+		for p: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if p.z < tip * 0.9:
+				side += p.x
+		_check(side > 0.0, "%s : la lame est montée à l'envers" % weapon)
+
+
 ## Chaque coup de chaque arme : la main droite suit le geste, la gauche reste sur le manche,
 ## l'arme ne traverse ni le corps ni le sol, et le tranchant va devant à l'impact.
 func _strikes() -> void:
@@ -247,8 +261,8 @@ func _strikes() -> void:
 				if n == floori(windup * 60.0) - 1 and not move.get("flat", false):
 					var edge: Vector3 = held.get("edge", Vector3.RIGHT)
 					var ahead := (hold.basis * edge).normalized().dot((now - blade).normalized())
-					# Un fil selon X a deux tranchants ; les autres n'en ont qu'un.
-					ahead = absf(ahead) if edge == Vector3.RIGHT else ahead
+					# Un fil selon X a deux tranchants, sauf ONE_EDGED ; les autres n'en ont qu'un.
+					ahead = absf(ahead) if edge == Vector3.RIGHT and not weapon in ONE_EDGED else ahead
 					_check(ahead > 0.7, "%s : le tranchant n'est pas devant (%.2f)" % [what, ahead])
 				blade = now
 				if pose.grip_k < 0.999 or not (move.has("grip") and held.has("grip")):

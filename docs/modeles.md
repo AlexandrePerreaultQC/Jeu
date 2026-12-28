@@ -36,7 +36,7 @@ Dans `boss_view.gd`, chaque troll a son entrée de `SHAPES` (pièces, image, mas
 
 Les deux sorciers, les trois chevaliers, l'idole d'obsidienne et les trois dragons viennent aussi de `tools/concepts/ia/` (un script par choix, les outils des trolls). Ils gardent les pièces et les articulations du jeu. Python : `pip install bpy pillow scipy meshoptimizer`.
 
-1. `python tools/concepts/ia/sorcier/opus_1.py <copie du jeu> <modèles>/sorcier-1` (de même `chevalier/`, `golem/`, `dragon/`) ; `python tools/concepts/ia/butin/armes.py <copie du jeu> <modèles>/butin` pour les quatre pièces de butin qu'aucun boss ne porte, et `python tools/concepts/ia/butin/reliques.py <copie du jeu> <modèles>/reliques` pour la lame-sangsue, l'écu maudit et la lame de givre (`brouillon` à la fin : sans les ombres, en deux minutes ; un nom de pièce : elle seule).
+1. `python tools/concepts/ia/sorcier/opus_1.py <copie du jeu> <modèles>/sorcier-1` (de même `chevalier/`, `golem/`, `dragon/`) ; `python tools/concepts/ia/butin/armes.py <copie du jeu> <modèles>/butin` pour les quatre pièces de butin qu'aucun boss ne porte, et `python tools/concepts/ia/butin/reliques.py <copie du jeu> <modèles>/reliques` pour la lame-sangsue, l'écu maudit et la lame de givre (`brouillon` à la fin : plus grossier, en deux minutes ; un nom de pièce : elle seule).
 2. `python tools/concepts/ia/integrer_boss.py <modèles> <copie du jeu> sorcier_menhirs` : allège (`alleger.py` : ce que personne ne voit d'abord, puis ce qui se voit le moins ; triangles et parties à garder dans `MODELS`), donne ses noms à la famille et ajoute ce que lancent ses attaques (`projectiles.py`).
 3. `godot --headless --path . -s tools/blender/graver.gd -- --seulement=sorcier_menhirs` (une nouvelle silhouette a d'abord besoin de son entrée dans `PARTS` de `boss_flex.gd` : où son buste, sa tête et sa robe plient ; voir `animations.md`)
 4. Regarder : `tools/concepts/ia/portraits.gd` (le boss seul, de jour et de nuit), `tools/concepts/ia/butin/photo.gd` (une pièce de butin seule), `tools/capture_attaques.gd` (chaque attaque).
@@ -81,7 +81,7 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 
 ## Ajouter
 
-- Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z) et une entrée dans `WEAPONS`.
+- Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z, le fil selon x) et une entrée dans `WEAPONS`. Une lame à un seul tranchant le tourne vers +x (à ajouter à `ONE_EDGED`, `tests/gestures_test.gd`) ; un fer tourné vers -y, comme une hache, se déclare par `edge` dans `CARRY` (`gestures.gd`).
 - Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Sans race, il prend les pièces de `betes.py` à son nom.
 - Une tenue de métier : `tenue_…` dans `equipement.py` et une entrée dans `TRADES`.
 

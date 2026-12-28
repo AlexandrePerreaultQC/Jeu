@@ -43,9 +43,9 @@ MODELS = {
     'epee_neuvieme': dict(source='chevalier-3/armes', piece='epee', goal=1500, side=512),
     # Les quatre pièces du butin (butin/armes.py) partagent une image.
     'butin': dict(source='butin/butin', piece='butin', goal=7000, keep=[('lueur_lave', 1.0), ('lueur', 0.8), ('roche', 1.0), ('verre_noir', 0.9), ('bois_ecorce', 1.0)]),
-    # Les trois de butin/reliques.py aussi. Elles n'ont déjà rien de trop : on n'ôte que l'invisible
-    # et un quart de la pierre, de l'os et des plumes, à un millimètre près.
-    'reliques': dict(source='reliques/reliques', piece='relique', goal=10500, keep=[
+    # Les trois de butin/reliques.py aussi. Elles n'ont presque rien de trop : on n'ôte que l'invisible
+    # et, dans la pierre, l'os et les plumes, ce qui part sans bouger la forme de plus d'un millimètre.
+    'reliques': dict(source='reliques/reliques', piece='relique', goal=13000, keep=[
         ('roche', 0.75, 0.001), ('os_bec', 0.75, 0.001), ('plume', 0.75, 0.001), ('', 1.0)]),
 }
 

@@ -3,8 +3,8 @@ Sorcier-corbeau), l'Écu maudit (23.1, le Gisant) et la Lame de givre (25.1, le 
 Chacun reprend les matières et la lumière de son boss.
 
 Mêmes conventions que armes.py : une arme se modèle debout, la poignée à l'origine, et elle est rangée
-couchée. Le plat d'une lame est dans le plan (x, y) ; son tranchant, s'il est seul, regarde -x, le côté
-qui mène un coup de taille. Le bouclier est debout, face à -z.
+couchée. Le plat d'une lame est dans le plan (x, y) ; rangée, son tranchant, s'il est seul, regarde +x, le
+côté qui mène les coups (weapon_basis, dans combat_anim.gd). Le bouclier est debout, face à -z.
 
 python reliques.py <copie du jeu> <dossier de sortie> [brouillon] [sangsue] [ecu] [givre]
 """
@@ -33,6 +33,7 @@ RAVEN = W.script(os.path.join(W.ROOT, 'sorcier', 'opus_3.py'))
 TOMB = W.script(os.path.join(W.ROOT, 'chevalier', 'opus_1.py'))
 KING = W.script(os.path.join(W.ROOT, 'dragon', 'opus_1.py'))
 WISP = ((14, 92, 46), (56, 214, 104), (206, 255, 190))      # feu follet : bord, corps, cœur
+HALF_TURN = np.diag([-1.0, 1.0, -1.0])                      # un demi-tour autour du manche
 
 
 def plane(line, z=0.0):
@@ -82,7 +83,7 @@ def across_beak(P):
 
 def leech():
     """Un crâne de corbeau pour garde, bec ouvert : le long bec crochu est la lame. La vie bue remonte
-    par ses veines jusqu'à la fiole que serre une patte d'oiseau."""
+    par ses veines jusqu'à la fiole que serre une patte d'oiseau. Dessinée le bec vers -x, puis tournée."""
     print('sangsue', flush=True)
     g = random.Random(12)
     s_ = 0.0028 * STEP
@@ -202,14 +203,15 @@ def leech():
 
     def beak(t):
         c, h = M.ossuary(t, (134, 116, 88), (224, 212, 184), 4, crack=0.9)
-        x, y, z = t.P[:, 0] / big, 0.088 + (t.P[:, 1] - 0.088) / big, t.P[:, 2] / big               # repère du crâne
-        part, along, edge = across_beak(t.P)
-        n = L.pmap(lambda p: L.fbm(p, 24, 4, 8), t.P)
+        P = t.P @ HALF_TURN.astype(F)                                                              # retour au dessin
+        x, y, z = P[:, 0] / big, 0.088 + (P[:, 1] - 0.088) / big, P[:, 2] / big                     # repère du crâne
+        part, along, edge = across_beak(P)
+        n = L.pmap(lambda p: L.fbm(p, 24, 4, 8), P)
         lines = np.stack([part * 26, along * 5, np.sign(z) * 3], 1).astype(F)
         fibre = L.gnoise(lines, 9) + 0.6 * L.gnoise(lines * np.array([2.7, 2.0, 1], F), 10)
         # la gaine de corne noire coiffe les deux becs, son bord est déchiqueté ; le tranchant affûté reste clair
         lower = (x < -0.050 - 0.16 * np.clip(y - 0.22, 0, 1)) & (y < 0.52)
-        rag = 0.030 * n + 0.012 * fibre + 0.010 * L.pmap(lambda p: L.gnoise(p * 90, 21), t.P)
+        rag = 0.030 * n + 0.012 * fibre + 0.010 * L.pmap(lambda p: L.gnoise(p * 90, 21), P)
         front = y + rag - np.where(lower, 0.285, 0.262 + 0.9 * np.abs(part - 0.55) ** 2 * 0.12)
         horny = L.step(-0.0016, 0.0016, front)
         black = L.mix((20, 18, 21), (104, 92, 84), np.clip(0.30 + 0.46 * fibre + 0.55 * n, 0, 1))
@@ -227,19 +229,22 @@ def leech():
         u, v = y, x
         ink = C.line_mask(u, v, [[(0.166 - 0.012 * k, 0.034 + 0.002 * k), (0.146 - 0.010 * k, 0.056 + 0.004 * k), (0.136 - 0.008 * k, 0.078)] for k in range(3)], 0.0060) * (np.abs(z) > 0.004)
         ink = np.maximum(ink, L.step(0.0040, 0.0020, np.abs(np.abs(z) * 1.35 + np.abs(y - 0.222) * 0.8 - 0.0125)) * (x > 0.036))
-        dry = L.step(-0.35, 0.10, L.pmap(lambda p: L.fbm(p, 70, 3, 10), t.P))
+        dry = L.step(-0.35, 0.10, L.pmap(lambda p: L.fbm(p, 70, 3, 10), P))
         c = L.mix(c, (132, 36, 24), ink * dry * 0.92)
         # suie et lueur de l'orbite, vert au bord des veines
         d = np.linalg.norm(np.stack([(x - 0.011) / 0.0215, (y - 0.187) / 0.0240, (np.abs(z) - 0.047) / 0.030], 1), axis=1)
         c = c * (1 - 0.66 * L.step(1.55, 0.95, d))[:, None]
         c = L.mix(c, (58, 170, 86), L.step(1.25, 0.72, d) * 0.45)
-        near = R.near_lines(t.P, glowing, 0.02)
+        near = R.near_lines(P, glowing, 0.02)
         c = c * (1 - 0.55 * L.step(0.0095, 0.0050, near))[:, None]
         c = L.mix(c, WISP[1], L.step(0.0120, 0.0030, near) * 0.42)
         throat = L.step(0.030, 0.010, np.hypot(np.abs(z), (x + 0.036) * 0.8)) * L.step(0.16, 0.20, y) * L.step(0.34, 0.27, y)
         c = L.mix(c, WISP[1], throat * L.step(0.9, 0.5, t.O) * 0.5)
         return c, h * (1 - 0.6 * horny) + horny * (0.0016 + 0.0004 * fibre)
-    return [skull] + feather.objects('sangsue_plume', 70) + bone.objects('sangsue_os', 60) + metal.objects('sangsue_bronze', 50) + cords.objects('sangsue_corde', 60) + grip_.objects('sangsue_cuir', 60) + claw.objects('sangsue_patte', 60) + glow.objects('sangsue_lueur', 60) + light.objects('sangsue_veine', 60, fix=False), {'os_bec': beak}
+    everything = [skull] + feather.objects('sangsue_plume', 70) + bone.objects('sangsue_os', 60) + metal.objects('sangsue_bronze', 50) + cords.objects('sangsue_corde', 60) + grip_.objects('sangsue_cuir', 60) + claw.objects('sangsue_patte', 60) + glow.objects('sangsue_lueur', 60) + light.objects('sangsue_veine', 60, fix=False)
+    for ob in everything:
+        L.place(ob, (0, 0, 0), matrix=HALF_TURN)
+    return everything, {'os_bec': beak}
 
 
 # --- Écu maudit -----------------------------------------------------------------------------------------
@@ -701,14 +706,15 @@ def frost_blade():
     for x, z, way, ln in ((0.026, -0.020, (0.42, 0.90, -0.42), 0.105), (-0.030, -0.018, (-0.50, 0.86, -0.36), 0.090), (0.004, -0.028, (0.05, 0.86, -0.62), 0.078), (0.028, 0.020, (0.46, 0.86, 0.40), 0.092), (-0.026, 0.021, (-0.40, 0.90, 0.40), 0.106), (0.0, 0.028, (-0.08, 0.88, 0.60), 0.074)):
         E.crystal(gems, 'lueur_cristal', (x, 0.086, z), way, ln, ln * 0.170, g)
     # poignée : la hampe sous sa ligature ; pommeau : un croc du roi, l'anneau et un reste de ligne gelée
-    W.grip(haft, [(0, -0.262, 0), (0, -0.10, 0), (0, 0.030, 0)], ((-0.250, 0.026),), 0.0196, 'corde_manche')
-    for y in (0.013, -0.236):
+    # (son talon reste à 33 cm de la main au plus : au bout de ses coups, il bute sinon contre le ventre)
+    W.grip(haft, [(0, -0.178, 0), (0, -0.07, 0), (0, 0.030, 0)], ((-0.166, 0.026),), 0.0196, 'corde_manche')
+    for y in (0.013, -0.152):
         K.closed_tube(cords, 'corde', [(math.cos(q) * 0.0220, y, math.sin(q) * 0.0220) for q in np.arange(9) / 9 * math.tau], 0.0066, 4, (0, 1, 0), ref=K.CORD)
-    L.tube(iron, 'metal_harpon', [(0, -0.243, 0), (0, -0.252, 0), (0, -0.276, 0), (0, -0.286, 0)], [0.0215, 0.0262, 0.0250, 0.0205], 9)
-    L.tube(tooth, 'os_croc', [(0, -0.276, 0), (-0.005, -0.310, 0), (0.001, -0.346, 0), (0.019, -0.380, 0)], [0.0190, 0.0182, 0.0122, 0.0008], 8, n=8, unit=True)
-    K.closed_tube(iron, 'metal_harpon', [(0.0275 + 0.0125 * math.cos(q) + 0.008, -0.266 + 0.0140 * math.sin(q), 0) for q in np.arange(8) / 8 * math.tau], 0.0034, 4, (0, 0, 1.0))
-    L.tube(cords, 'corde', [(0.044, -0.276, 0), (0.055, -0.302, 0.004), (0.049, -0.336, -0.003), (0.058, -0.366, 0.002)], [0.0062, 0.0060, 0.0062, 0.0074], 5, n=8, ref=K.CORD)
-    for x, y, ln in ((0.056, -0.302, 0.050), (0.050, -0.332, 0.040), (0.0585, -0.362, 0.052)):
+    L.tube(iron, 'metal_harpon', [(0, -0.159, 0), (0, -0.168, 0), (0, -0.192, 0), (0, -0.202, 0)], [0.0215, 0.0262, 0.0250, 0.0205], 9)
+    L.tube(tooth, 'os_croc', [(0, -0.192, 0), (-0.005, -0.226, 0), (0.001, -0.262, 0), (0.019, -0.296, 0)], [0.0190, 0.0182, 0.0122, 0.0008], 8, n=8, unit=True)
+    K.closed_tube(iron, 'metal_harpon', [(0.0275 + 0.0125 * math.cos(q) + 0.008, -0.182 + 0.0140 * math.sin(q), 0) for q in np.arange(8) / 8 * math.tau], 0.0034, 4, (0, 0, 1.0))
+    L.tube(cords, 'corde', [(0.044, -0.192, 0), (0.055, -0.218, 0.004), (0.049, -0.252, -0.003), (0.058, -0.282, 0.002)], [0.0062, 0.0060, 0.0062, 0.0074], 5, n=8, ref=K.CORD)
+    for x, y, ln in ((0.056, -0.218, 0.050), (0.050, -0.248, 0.040), (0.0585, -0.278, 0.052)):
         E.crystal(gems, 'lueur_cristal', (x, y, 0), (0.05, -1.0, 0.03), ln, 0.0058, g, 5)
 
     def frozen(t):

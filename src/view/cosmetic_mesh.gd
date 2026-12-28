@@ -16,7 +16,7 @@ const LAYER := 0.004
 const ON_SHIELD: Array[Dictionary] = [
 	{"half": Vector2(0.165, 0.185), "out": 0.056},
 	{"half": Vector2(0.19, 0.225), "out": 0.066},
-	{"half": Vector2(0.20, 0.24), "out": 0.066},
+	{"half": Vector2(0.20, 0.24), "out": 0.053},
 	{"half": Vector2(0.23, 0.29), "out": 0.066},
 ]
 const PLAQUE := 0.045 ## épaisseur de cet écu : sa tranche rejoint la plaque bombée
