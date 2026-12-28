@@ -14,6 +14,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const Sharpness := preload("res://src/view/sharpness.gd")
 const Warmup := preload("res://src/view/warmup.gd")
+const BossVersions := preload("res://src/world/boss_versions.gd")
 
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
 const Decor := preload("res://src/view/decor.gd")
@@ -185,7 +186,16 @@ func _test_warmup() -> void:
 	warmup.setup(camera)
 	var done := [false]
 	warmup.finished.connect(func() -> void: done[0] = true)
-	_check(warmup.get_child_count() > Catalog.KINDS.size(), "toutes les bêtes et des combattants")
+	var all := warmup.get_child_count()
+	_check(all > Catalog.KINDS.size(), "toutes les bêtes et des combattants")
+	var island := Generator.generate(1)
+	var absent := BossVersions.absent(island)
+	_check(not absent.is_empty() and island.lairs.all(func(lair: Dictionary) -> bool: return lair.boss not in absent),
+			"les boss absents de l'île sont connus")
+	var other := Warmup.new()
+	root.add_child(other)
+	other.setup(camera, island)
+	_check(other.get_child_count() <= all - absent.size(), "et leurs modèles ne sont pas préparés")
 	for k in Warmup.FRAMES + 2:
 		await process_frame
 	_check(done[0] and not is_instance_valid(warmup), "retiré après quelques images")

@@ -5,8 +5,10 @@ extends RefCounted
 ## avec la charge, le plus fort compte (la tête s'y ajoute comme avant).
 
 const Fighter := preload("res://src/game/fighter.gd")
+const Rules := preload("res://src/game/rules.gd")
 
-## damage : facteur des dégâts ; label : texte à l'écran (celui qui frappe et la victime).
+## damage : facteur des dégâts (une arme peut avoir le sien : « techniques » dans Rules.WEAPONS) ;
+## label : texte à l'écran (celui qui frappe et la victime).
 const TECHNIQUES := {
 	# Après une parade : le coup suivant, dans les « window » secondes.
 	"riposte": {"label": "Riposte !", "damage": 1.4, "window": 1.6},
@@ -36,8 +38,8 @@ static func cost(weapon_cost: float, rush: bool) -> float:
 
 
 ## La technique la plus forte pour ce coup de mêlée de « f » sur « target » ; "" sinon.
-## La riposte est consommée par le coup, qu'il passe ou non.
-static func judge(time: float, f: Fighter, target: Fighter) -> String:
+## La riposte est consommée par le coup, qu'il passe ou non. weapon : l'arme du coup.
+static func judge(time: float, f: Fighter, target: Fighter, weapon := "") -> String:
 	if not _among_fighters(f, target):
 		return ""
 	var found: Array[String] = []
@@ -52,13 +54,15 @@ static func judge(time: float, f: Fighter, target: Fighter) -> String:
 		found.append("rush")
 	var best := ""
 	for key in found:
-		if factor(key) > factor(best):
+		if factor(key, weapon) > factor(best, weapon):
 			best = key
 	return best
 
 
-static func factor(key: String) -> float:
-	return float(TECHNIQUES[key].damage) if key != "" else 1.0
+static func factor(key: String, weapon := "") -> float:
+	if key == "":
+		return 1.0
+	return float(Rules.cause(weapon).get("techniques", {}).get(key, TECHNIQUES[key].damage))
 
 
 static func _behind(f: Fighter, target: Fighter) -> bool:

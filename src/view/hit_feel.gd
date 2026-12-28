@@ -11,7 +11,8 @@ const DEFAULT_WEIGHT := 1.0
 ## Poids d'une arme : multiplie le recul de la victime et la secousse.
 const WEIGHT := {"fists": 0.6, "dagger": 0.75, "leech_blade": 0.85, "sword": 1.0, "frost_blade": 1.15, "spear": 1.0,
 		"axe": 1.35, "mace": 1.45, "troll_club": 1.7, "lordblade": 1.35, "claws": 1.2,
-		"warhammer": 1.7, "halberd": 1.4, "cutlass": 0.85}
+		"warhammer": 1.7, "halberd": 1.4, "cutlass": 0.85,
+		"menhir_hammer": 1.85, "thorn_sword": 1.05, "ninth_blade": 0.95, "obsidian_axe": 1.45, "aurora_spear": 1.1}
 
 ## lean : bascule du buste (rad) ; push : recul visuel (m) ; seconds : durée du recul.
 ## shake_deal, shake_take : secousse (m) de l'attaquant et de la victime, si c'est moi.

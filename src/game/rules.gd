@@ -132,9 +132,10 @@ const ARROW_SHIELD_DRAIN := 2.0 ## flèche ou carreau arrêté par un bouclier
 const ENGAGED_SECONDS := 3.0
 const ENGAGE_RADIUS := 6.0
 ## Indice : niveau du bouclier ; 0 = arme seule (« leak » vient alors de l'arme).
-const SHIELD_NAMES: Array[String] = ["", "Bouclier de bois", "Bouclier de fer", "Écu maudit"]
-const SHIELD_LEAK: Array[float] = [1.0, 0.2, 0.1, 0.03]
-const SHIELD_DRAIN: Array[float] = [1.0, 0.7, 0.5, 0.35]
+const SHIELD_NAMES: Array[String] = ["", "Bouclier de bois", "Bouclier de fer", "Écu maudit",
+		"Pavois de la colline"]
+const SHIELD_LEAK: Array[float] = [1.0, 0.2, 0.1, 0.03, 0.02]
+const SHIELD_DRAIN: Array[float] = [1.0, 0.7, 0.5, 0.35, 0.28]
 
 const GATE_SURVIVORS := 10
 const MAX_PLAYERS_GATE := 50  ## partie pleine, pour laquelle valent les deux seuils de survivants
@@ -156,6 +157,10 @@ const WOOD_ITEMS := [["weapon", "bow", WEAPON_ARROWS], ["weapon", "spear", 0], [
 ## Fiche d'une arme de joueur : value : valeur pour les bots ; tier : rang du butin (halo) ;
 ## middle : centre de la maille sur son axe Z (pour la porter au dos) ; blade : portée
 ## pointe en bas ; thin_x : maille mince selon X ; breaker : les bots frappent la garde avec.
+## Effets d'un coup qui blesse, pour une arme ou une attaque de boss : leech : PV rendus à celui
+## qui frappe ; chill : secondes pendant lesquelles la victime est ralentie (CHILL_PACE) ;
+## bleed : PV perdus ensuite en saignant (wounds.gd) ; pierce : part de l'armure que le coup
+## ignore, de 0 à 1. techniques : ses propres bonus à la place de ceux de techniques.gd.
 const WEAPONS := {
 	"fists": {"name": "Poings", "damage": 8.0, "range": 1.6, "cooldown": 0.6, "angle": 50.0, "speed": 0.0,
 			"strike": "punch", "hands": 1, "windup": 0.15, "cost": 6.0, "crush": 0.5, "leak": 0.8},
@@ -202,15 +207,30 @@ const WEAPONS := {
 	"troll_club": {"name": "Massue du troll", "damage": 40.0, "range": 2.6, "cooldown": 1.25, "angle": 60.0,
 			"speed": 0.0, "strike": "chop", "hands": 2, "windup": 0.5, "cost": 24.0, "crush": 2.6, "leak": 0.45,
 			"value": 4.3, "tier": 3, "middle": -0.6, "breaker": true},
-	# « leech » : PV rendus au porteur à chaque coup qui blesse.
 	"leech_blade": {"name": "Lame-sangsue", "damage": 23.0, "range": 2.3, "cooldown": 0.7, "angle": 50.0,
 			"speed": 0.0, "strike": "slash", "hands": 1, "windup": 0.25, "cost": 13.0, "crush": 0.8, "leak": 0.45,
 			"value": 4.4, "tier": 3, "middle": -0.4, "blade": true, "leech": 6.0},
-	# Lame du Dragon de brume. « chill » : secondes pendant lesquelles la victime d'un coup qui
-	# blesse est ralentie (CHILL_PACE).
 	"frost_blade": {"name": "Lame de givre", "damage": 33.0, "range": 2.6, "cooldown": 0.75, "angle": 55.0,
 			"speed": 0.0, "strike": "slash", "hands": 1, "windup": 0.25, "cost": 14.0, "crush": 1.2, "leak": 0.4,
 			"value": 4.6, "tier": 3, "middle": -0.5, "blade": true, "chill": 2.5},
+	# Le plus lourd des coups, et le plus lent : aucune garde n'y tient longtemps.
+	"menhir_hammer": {"name": "Marteau-menhir", "damage": 52.0, "range": 2.5, "cooldown": 1.55, "angle": 55.0,
+			"speed": 0.0, "strike": "chop", "hands": 2, "windup": 0.62, "cost": 28.0, "crush": 3.6, "leak": 0.45,
+			"value": 4.3, "tier": 3, "middle": -0.55, "breaker": true},
+	"thorn_sword": {"name": "Épée aux ronces", "damage": 25.0, "range": 2.4, "cooldown": 0.75, "angle": 55.0,
+			"speed": 0.0, "strike": "slash", "hands": 1, "windup": 0.25, "cost": 14.0, "crush": 0.9, "leak": 0.42,
+			"value": 4.4, "tier": 3, "middle": -0.45, "blade": true, "bleed": 12.0},
+	# L'arme de la trahison : légère, terrible dans le dos.
+	"ninth_blade": {"name": "Neuvième lame", "damage": 25.0, "range": 2.4, "cooldown": 0.62, "angle": 50.0,
+			"speed": 0.0, "strike": "slash", "hands": 1, "windup": 0.2, "cost": 12.0, "crush": 0.8, "leak": 0.45,
+			"value": 4.5, "tier": 3, "middle": -0.45, "blade": true, "techniques": {"back": 1.7}},
+	"obsidian_axe": {"name": "Hache d'obsidienne", "damage": 36.0, "range": 2.4, "cooldown": 1.0, "angle": 55.0,
+			"speed": 0.0, "strike": "chop", "hands": 1, "windup": 0.38, "cost": 20.0, "crush": 1.7, "leak": 0.48,
+			"value": 4.5, "tier": 3, "middle": -0.4, "thin_x": true, "breaker": true, "pierce": 0.6},
+	# La plus longue des armes de main.
+	"aurora_spear": {"name": "Lance des aurores", "damage": 30.0, "range": 3.6, "cooldown": 0.9, "angle": 26.0,
+			"speed": 0.0, "strike": "thrust", "hands": 2, "windup": 0.25, "cost": 14.0, "crush": 1.1, "leak": 0.42,
+			"value": 4.5, "tier": 3, "middle": -0.65},
 	# « instrument » : se porte, se jette et se ramasse comme une arme, mais ne frappe, ne
 	# garde et ne pare rien ; le clic gauche joue un air (music.gd). « plays » : son
 	# répertoire dans tunes.gd. Qui décide si un combattant est armé doit l'écarter avec
@@ -273,6 +293,54 @@ const ATTACKS := {
 	"magma_rock": {"name": "Roche en fusion", "damage": 30.0, "speed": 0.0, "crush": 1.5, "unblockable": true},
 	"magma_fire": {"name": "Lave du golem", "damage": 26.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
 	"dragon_pounce": {"name": "Bond du dragon", "damage": 36.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
+	# --- Attaques propres à une seule version d'un boss -----------------------
+	# Un saignement (wounds.gd) : ce n'est pas un coup, rien ne le pare.
+	"bleeding": {"name": "Saignement", "damage": 0.0, "speed": 0.0, "crush": 0.0, "unblockable": true},
+	# Porteur de menhirs.
+	"menhir": {"name": "Menhir du sorcier", "damage": 40.0, "speed": 0.0, "crush": 2.4, "unblockable": true},
+	"standing_stones": {"name": "Pierres levées", "damage": 26.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
+	"rune_well": {"name": "Puits de runes", "damage": 22.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"runes": {"name": "Marée des runes", "damage": 46.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	# Sorcier-corbeau.
+	"ravens": {"name": "Nuée de corbeaux", "damage": 26.0, "speed": 0.0, "crush": 1.0},
+	"raven_dive": {"name": "Vol du corbeau", "damage": 34.0, "speed": 0.0, "crush": 1.8},
+	"feathers": {"name": "Plumes tranchantes", "damage": 26.0, "speed": 0.0, "crush": 0.9},
+	"life_drain": {"name": "Vole-vie", "damage": 26.0, "speed": 0.0, "crush": 1.0, "unblockable": true, "leech": 16.0},
+	"wisps": {"name": "Feux follets", "damage": 22.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"eclipse": {"name": "Éclipse", "damage": 46.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	# Le Gisant.
+	"tombstone": {"name": "Pierre tombale", "damage": 44.0, "speed": 0.0, "crush": 2.4, "unblockable": true},
+	"glass": {"name": "Éclats de vitrail", "damage": 28.0, "speed": 0.0, "crush": 1.1},
+	"glass_ray": {"name": "Rais du vitrail", "damage": 26.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"tombs": {"name": "Rangées de tombes", "damage": 30.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
+	"stained_light": {"name": "Lumière du vitrail", "damage": 46.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	# Chevalier aux ronces.
+	"brambles": {"name": "Ronces", "damage": 24.0, "speed": 0.0, "crush": 1.0, "unblockable": true, "chill": 2.0},
+	"thorn_whip": {"name": "Fouet de ronces", "damage": 28.0, "speed": 0.0, "crush": 1.2, "bleed": 8.0},
+	"ember_rose": {"name": "Rose de braise", "damage": 34.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	# Armure aux neuf épées.
+	"nine_blades": {"name": "Les neuf lames", "damage": 30.0, "speed": 0.0, "crush": 1.2},
+	"betrayal": {"name": "Trahison", "damage": 40.0, "speed": 0.0, "crush": 1.6},
+	"cold_fire": {"name": "Feu froid", "damage": 24.0, "speed": 0.0, "crush": 1.0, "unblockable": true, "chill": 2.0},
+	# Idole d'obsidienne.
+	"obsidian": {"name": "Lames d'obsidienne", "damage": 32.0, "speed": 0.0, "crush": 1.4},
+	"lava_tears": {"name": "Larmes de lave", "damage": 24.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"lava_tide": {"name": "Marée de lave", "damage": 46.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	# Vieux Roi des glaces.
+	"harpoons": {"name": "Harpons du vieux roi", "damage": 36.0, "speed": 0.0, "crush": 1.6, "unblockable": true},
+	"ice_ridge": {"name": "Crêtes de glace", "damage": 30.0, "speed": 0.0, "crush": 1.2, "unblockable": true, "chill": 2.5},
+	"frozen_ground": {"name": "Sol gelé", "damage": 20.0, "speed": 0.0, "crush": 1.0, "unblockable": true, "chill": 3.0},
+	"old_roar": {"name": "Rugissement du vieux roi", "damage": 44.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	# Dragon des aurores.
+	"aurora": {"name": "Rideau d'aurore", "damage": 32.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"stars": {"name": "Constellation", "damage": 30.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"polar_night": {"name": "Nuit polaire", "damage": 46.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	# Dormeur sous la colline.
+	"landslide": {"name": "Éboulis", "damage": 32.0, "speed": 0.0, "crush": 1.8, "unblockable": true},
+	"falling_pine": {"name": "Pin abattu", "damage": 36.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
+	"rune_stone": {"name": "Pierre gravée", "damage": 28.0, "speed": 0.0, "crush": 1.4, "unblockable": true},
+	"roots": {"name": "Racines", "damage": 22.0, "speed": 0.0, "crush": 1.0, "unblockable": true, "chill": 2.5},
+	"burial": {"name": "Ensevelissement", "damage": 46.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
 }
 const CHILL_PACE := 0.55 ## gelé (« chill » d'une arme ou d'une attaque) : facteur de vitesse
 
@@ -338,6 +406,11 @@ const ALLY_COLOR := Color(1.0, 0.36, 0.74) ## rose vif, lisible sur l'herbe, le 
 ## Ce qui a porté un coup : une arme, ou l'attaque d'un boss.
 static func cause(key: String) -> Dictionary:
 	return WEAPONS[key] if WEAPONS.has(key) else ATTACKS.get(key, {})
+
+
+## Part des dégâts qui traverse l'armure de ce niveau, pour ce qui a porté le coup.
+static func through_armor(armor: int, key: String) -> float:
+	return lerpf(ARMOR_FACTOR[armor], 1.0, float(cause(key).get("pierce", 0.0)))
 
 
 ## Équipe d'un combattant : les numéros se suivent (1 et 2 ensemble en duo).

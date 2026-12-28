@@ -4,15 +4,19 @@ extends Node3D
 ## maintenant, plutôt qu'au milieu d'un combat (la première coûtait jusqu'à cinq images).
 ## Tout sort des catalogues : une arme ou une bête ajoutée y passe sans rien changer ici.
 
+const IslandData := preload("res://src/world/island_data.gd")
+const BossVersions := preload("res://src/world/boss_versions.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Breeds := preload("res://src/creatures/breeds.gd")
+const Moves := preload("res://src/creatures/boss_catalog.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const PowerSamples := preload("res://src/view/powers/power_samples.gd")
+const ZoneThings := preload("res://src/view/zone_things.gd")
 
 signal finished
 
@@ -20,7 +24,10 @@ const FRAMES := 3      ## images dessinées avant de tout retirer
 const AWAY := 9.0      ## devant la caméra (m)
 const PER_ROW := 12
 const GAP := Vector2(1.6, 1.4)
-const LEVELS := 4      ## niveaux d'armure, de bottes et de bouclier, de 0 à 3
+const LEVELS := 4      ## niveaux d'armure et de bottes, de 0 à 3
+## La zone où passe chaque chose que lancent les boss, quelle que soit sa forme.
+const ZONE := {"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, -1), "radius": 1.0, "inner": 0.0,
+		"angle": 60.0, "length": 4.0, "width": 1.0}
 
 ## Gardés pour toute la séance : une silhouette partie, ses modèles ne sont pas relus.
 static var _kept: Array[Resource] = []
@@ -28,8 +35,8 @@ static var _kept: Array[Resource] = []
 var _left := FRAMES
 
 
-## camera : celle qui dessine pendant le chargement.
-func setup(camera: Camera3D) -> void:
+## camera : celle qui dessine pendant le chargement ; data : l'île, dont les boss absents sont passés.
+func setup(camera: Camera3D, data: IslandData = null) -> void:
 	name = "Prechauffage"
 	if camera != null:
 		global_transform = camera.global_transform
@@ -41,17 +48,32 @@ func setup(camera: Camera3D) -> void:
 		var view := FighterView.new()
 		_put(view, count)
 		var level := count % LEVELS
-		view.setup({"id": count + 1, "weapon": weapon, "armor": level, "boots": level, "shield": level,
+		view.setup({"id": count + 1, "weapon": weapon, "armor": level, "boots": level,
+				"shield": count % (LootView.SHIELDS.size() + 1),
 				"look": Cosmetics.encode(Cosmetics.random_look(1, count))})
 		view.play_attack(weapon) # la traînée du coup
 		count += 1
+	var absent: Array[String] = [] if data == null else BossVersions.absent(data)
+	var things := {} # ce que lancent les boss présents : chose -> une attaque
 	for kind: String in Catalog.KINDS:
+		if kind in absent:
+			continue
+		for name: String in Catalog.moves_of(Catalog.KINDS[kind]):
+			var way := ZoneThings.way_of(Moves.MOVES[name])
+			if way != "":
+				things[Moves.MOVES[name][way]] = Moves.MOVES[name]
 		for breed in maxi(Breeds.of(kind).size(), 1):
 			var view := CreaturesView.make(kind)
 			_put(view, count)
 			view.setup({"id": count + 1, "kind": kind, "breed": breed, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
 					"weapon": Catalog.KINDS[kind].get("weapon", "fists"), "armor": 0})
 			count += 1
+	for move: Dictionary in things.values():
+		var thing := ZoneThings.new()
+		_put(thing, count)
+		thing.setup(move, ZONE, func(_x: float, _z: float) -> float: return 0.0)
+		thing.run(0.0, 0.0)
+		count += 1
 	for holder: Node3D in get_children():
 		holder.get_child(0).position = Vector3.ZERO # setup() l'a posée ailleurs
 	var powers := PowerSamples.new()

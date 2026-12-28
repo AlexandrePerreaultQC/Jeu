@@ -87,7 +87,7 @@ func _test_loot() -> void:
 				total += _worth(item) / 300.0
 				if item[0] == "weapon":
 					_check(int(Rules.WEAPONS[item[1]].tier) <= tier, "niveau %d : %s" % [tier, item[1]])
-					_check(not item[1] in ["troll_club", "leech_blade", "lordblade", "frost_blade"], "arme de boss dans une grotte")
+					_check(not item[1] in Creatures.boss_weapons(), "arme de boss dans une grotte")
 		print("butin d'une grotte de niveau %d : %.1f" % [tier, total])
 		_check(total > last + 1.0, "niveau %d : butin pas meilleur (%.1f)" % [tier, total])
 		last = total

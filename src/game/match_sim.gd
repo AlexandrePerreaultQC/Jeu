@@ -6,6 +6,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Powers := preload("res://src/powers/powers.gd")
 const PowerRules := preload("res://src/powers/power_rules.gd")
 const Techniques := preload("res://src/game/techniques.gd")
+const Wounds := preload("res://src/game/wounds.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const SimGround := preload("res://src/game/sim_ground.gd")
 const CaveLoot := preload("res://src/game/cave_loot.gd")
@@ -394,6 +395,7 @@ func step() -> void:
 	for k in turns.size():
 		if turns[k].kind == "": # les bêtes et les habitants ne craignent pas la brume
 			_mist_damage(turns[k], spans[k])
+		Wounds.bleed(self, turns[k], spans[k])
 	_resolve(hp_before)
 	revival.step(self)
 	population.judge()
@@ -1235,11 +1237,12 @@ func _impact(f: Fighter) -> void:
 		var height := minf(Rules.SHOT_HEIGHT, f.tall) + f.lift - (best.pos.y - f.pos.y) \
 				+ (aim.y / level * best_dist if level > 0.1 else 0.0)
 		best = Riding.part(self, best, height)
-		var technique := Techniques.judge(time, f, best)
+		var technique := Techniques.judge(time, f, best, key)
 		if level > 0.1 and best.upright:
 			head = Rules.is_head(height - best.lift, best.tall - best.height())
 		# Charge et technique ne se multiplient pas : la plus forte compte.
-		var boost := maxf(lerpf(1.0, Rules.CHARGE.damage, f.swing_power), Techniques.factor(technique))
+		var boost := maxf(lerpf(1.0, Rules.CHARGE.damage, f.swing_power),
+				Techniques.factor(technique, key))
 		_hit(best, f.id, float(stats.damage) * boost * Riding.charge(f), key,
 				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head, f.swing_from, technique)
 
@@ -1250,6 +1253,7 @@ func _recover(f: Fighter, dt: float) -> void:
 		f.heal_left -= dt
 		if f.heal_left < 0.001:
 			f.heal_left = 0.0
+			Wounds.close(f)
 			var kind := f.heal_item if f.heal_item != "" else "bandage"
 			f.hp = minf(f.hp + float(Rules.CONSUMABLES[kind].heal), Rules.MAX_HP)
 			f.supplies[kind] = int(f.supplies.get(kind, 0)) - 1
@@ -1355,6 +1359,13 @@ func _head_shot(a: Dictionary, target: Fighter) -> bool:
 	return (flat * t).distance_to(to) <= Rules.HEAD_RADIUS \
 			and Rules.is_head(Rules.arrow_point(a.from, a.dir, a.speed, t).y - target.pos.y - target.lift,
 					target.tall - target.height())
+
+
+## Dégâts qui s'écoulent, sans coup (un saignement) : ni garde ni armure, et rien n'est
+## interrompu. told : le montant annoncé à l'écran, 0 pour se taire à ce tic.
+func drip(f: Fighter, by: int, amount: float, cause: String, told: float) -> void:
+	_damage.append({"to": f, "by": by, "amount": amount, "cause": cause, "drip": true, "told": told,
+			"silent": told <= 0.0})
 
 
 ## Tue sur le coup, garde et armure comprises (l'impact de la météorite).
@@ -1464,7 +1475,7 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 				passing *= Rules.HEAD_ARROW if _is_ranged(hit.cause) else Rules.HEAD_MELEE
 			passed.append({"to": f, "by": hit.by, "cause": hit.cause, "head": hit.head,
 					"tech": "" if hit.blocked and not broken.has(f.id) else hit.get("tech", ""),
-					"amount": passing * Rules.ARMOR_FACTOR[f.armor]})
+					"amount": passing * Rules.through_armor(f.armor, hit.cause)})
 	# Les coups d'armes avant la brume, pour l'attribution d'une mort.
 	_damage = passed + _damage
 
@@ -1517,7 +1528,7 @@ func _mist_damage(f: Fighter, dt: float) -> void:
 	var radius: float = mist.radius
 	if radius > 0.0 and f.pos.x * f.pos.x + f.pos.z * f.pos.z <= radius * radius:
 		return
-	_damage.append({"to": f, "by": 0, "amount": mist.damage * dt, "cause": "mist",
+	_damage.append({"to": f, "by": 0, "amount": mist.damage * dt, "told": mist.damage, "cause": "mist",
 			# Un seul événement par seconde passée dans la brume.
 			"silent": floori(time + 0.001) == floori(time - dt + 0.001)})
 
@@ -1533,16 +1544,9 @@ func _resolve(hp_before: Dictionary) -> void:
 		if f.hp <= 0.0001:
 			continue
 		Stats.damage(self, f, d.by, minf(d.amount, f.hp))
-		var leech: float = Rules.WEAPONS.get(d.cause, {}).get("leech", 0.0)
-		if leech > 0.0:
-			var taker := being(d.by)
-			if taker.alive and taker.hp > 0.0 and taker.kind == "":
-				taker.hp = minf(taker.hp + leech, Rules.MAX_HP)
 		f.hp -= d.amount
-		var chill: float = Rules.cause(d.cause).get("chill", 0.0)
-		if chill > 0.0:
-			f.chill_until = maxf(f.chill_until, time + chill)
-		if d.by != 0: # un coup reçu interrompt le soin ; la brume non
+		Wounds.dealt(self, f, d)
+		if d.by != 0 and not d.get("drip", false): # un coup reçu interrompt le soin ; la brume non
 			f.last_hurt_by = d.by
 			f.last_hurt_time = time
 			interrupt(f)
@@ -1558,7 +1562,7 @@ func _resolve(hp_before: Dictionary) -> void:
 				_cancel_charge(f, Rules.RECOVERY)
 		if not d.get("silent", false):
 			var hurt := {"t": "hurt", "id": f.id, "by": d.by,
-					"amount": mist.damage if d.cause == "mist" else d.amount}
+					"amount": d.get("told", d.amount)}
 			if d.get("head", false):
 				hurt["head"] = true
 			if d.get("tech", "") != "":
@@ -1634,6 +1638,7 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	f.aiming = false
 	f.crouched = false
 	f.draw = -1.0
+	Wounds.close(f)
 	Music.stop(f)
 	var died := {"t": "died", "id": f.id, "by": by, "cause": cause, "rank": f.rank}
 	if by != 0 and being(by).kind != "":

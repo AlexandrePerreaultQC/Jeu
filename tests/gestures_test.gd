@@ -282,7 +282,7 @@ func _bosses() -> void:
 			_check(speed == 0.0 or planted > 10, "%s à %.1f m/s : aucun pied ne se pose" % [kind, speed])
 		# Jambes raides : pendant ses gestes, le pied posé le plus loin touche le sol sans s'y enfoncer.
 		if view._joints.is_empty():
-			for move: String in Catalog.KINDS[kind].get("moves", []):
+			for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
 				view.play_warn(move, [], 0.4)
 				var sunk := _sunk(view, leg)
 				_check(sunk < 0.03, "%s, %s : un pied s'enfonce de %.2f m" % [kind, move, sunk])
