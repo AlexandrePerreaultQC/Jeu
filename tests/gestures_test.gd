@@ -308,33 +308,49 @@ func _leaps() -> void:
 			_check(low[0] < -float(BodyMotion.LAND.drop[0]) - 0.08, "%s : réception à peine fléchie (%.2f m)" % [what, low[0]])
 
 
-## Un autre combattant, dont les nouvelles arrivent dix fois par seconde (une sur « lost » se
-## perd) : il est en l'air pour de bon du départ à la réception, même au sommet où il ne monte ni
-## ne tombe ; sur un toit, il se repose avant la fin du saut compté par le serveur ; et quand il
-## repart, plus tard, le saut est bien oublié.
+## Un autre combattant, dont on reçoit une nouvelle toutes les quelques images : il est en l'air
+## pour de bon du départ à la réception, même au sommet où il ne monte ni ne tombe ; sur un toit,
+## il se repose avant la fin du saut compté par le serveur ; et quand il repart, plus tard, le
+## saut est bien oublié. Nouvelles régulières, perdues, irrégulières, en retard ou répétées.
 func _leaps_afar() -> void:
-	for roof: float in [0.0, 1.5, 3.0]:
+	for roof: float in [0.0, 1.5, 3.0, 4.5]:
 		for after: float in [0.0, 5.0]: # puis il reste là, ou il court
-			for lost: int in [0, 5]:
-				_leap_afar(roof, after, lost)
+			for news: Dictionary in [{}, {"lost": 5}, {"every": [2, 4]}, {"every": [4, 2]}]:
+				_leap_afar(roof, after, news)
+	for shift in 6: # une place vieille de 50 ms, juste avant ou après le sommet
+		_leap_afar(0.0, 5.0, {"late": 0.60 + 0.05 * shift})
+		_leap_afar(3.0, 5.0, {"late": 0.60 + 0.05 * shift, "twice": true})
+	for slope: float in [0.12, -0.12]: # un robot suit le relief pendant son saut
+		_leap_afar(0.0, 5.0, {"slope": slope})
+		_leap_afar(0.0, 5.0, {"slope": slope, "every": [2, 4]})
 
 
-func _leap_afar(roof: float, after: float, lost: int) -> void:
-	var what := "saut vu de loin (toit à %.1f m, puis %.0f m/s%s)" % [roof, after, ", nouvelles perdues" if lost > 0 else ""]
+## news : every, images entre deux nouvelles ; lost, une sur tant se perd ; late, celle qui part à
+## cet instant (s) dit une place vieille de 50 ms, ou la même qu'avant si « twice » ; slope, le sol
+## qui monte sous lui après le sommet (m par m).
+func _leap_afar(roof: float, after: float, news: Dictionary) -> void:
+	var what := "saut vu de loin (toit à %.1f m, puis %.0f m/s, %s)" % [roof, after, news]
 	var view := _fighter({"weapon": "sword"})
 	var g: float = Rules.JUMP.gravity
 	var land := (Rules.jump_up() + sqrt(Rules.jump_up() * Rules.jump_up() - 2.0 * g * roof)) / g
+	var every: Array = news.get("every", [6])
+	var place := func(t: float) -> Vector3:
+		var ground: float = 9.0 * maxf(minf(t, land) - Rules.jump_seconds() * 0.5, 0.0) * float(news.get("slope", 0.0))
+		var up := Rules.jump_up() * t - 0.5 * g * t * t if t < land else roof
+		return Vector3(0, ground + (up if t > 0.0 else 0.0), -9.0 * (minf(t, land) + 1.0) - after * maxf(t - land, 0.0))
 	var info := {}
 	var told := 0
+	var next := 0
 	for frame in 260:
 		var t := (frame - 60) / 60.0
-		if frame % 6 == 0:
+		if frame == next:
 			told += 1
-			if lost == 0 or told % lost != 0:
-				var up := t > 0.0 and t < land
-				var along := -9.0 * (minf(t, land) + 1.0) - after * maxf(t - land, 0.0)
+			next += int(every[told % every.size()])
+			if not news.has("lost") or told % int(news.lost) != 0:
+				var late: bool = news.has("late") and absf(t - float(news.late)) < 0.05
+				var pos: Vector3 = place.call(t - 0.05 if late else t)
 				info = {"weapon": "sword", "speed": 9.0 if t < land else after, "leap": t > 0.0 and t < Rules.jump_seconds(),
-						"pos": Vector3(0, Rules.jump_up() * t - 0.5 * g * t * t if up else (roof if t > 0.0 else 0.0), along)}
+						"pos": info.pos if late and news.has("twice") else pos}
 		view.apply(info) # la même nouvelle sert à plusieurs images
 		view._process(1.0 / 60.0)
 		var shown := t - view.delay

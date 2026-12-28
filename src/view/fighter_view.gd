@@ -26,10 +26,12 @@ const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
 const DEATH_SECONDS := 5.0
 const SNAP_DISTANCE := 8.0
-## Grand saut vu de loin. Il s'est reposé quand il monte ou descend à moins de « rate » (m/s) et
-## que sa chute gagne moins que « weight » de la gravité ; au-dessus de « still » (m/s), il l'était
-## déjà à la nouvelle d'avant.
-const LANDED := {"rate": 3.0, "weight": 0.4, "still": -1.0}
+## Grand saut vu de loin : le serveur le compte comme s'il finissait à plat, mais sur un toit ou
+## une butte il s'est reposé avant. À plus de « below » m sous le plus haut, il devrait tomber
+## vite : s'il descend de moins de « slow » fois ça, quelque chose le porte. À « level » m près, il
+## était déjà posé à la nouvelle d'avant. still : nouvelles de suite sans bouger pour le croire
+## posé ; again : part de l'élan du saut à laquelle on voit qu'il ressaute.
+const LANDED := {"below": 0.3, "slow": 0.3, "level": 0.05, "still": 2, "again": 0.3}
 ## Plus loin, la pose est refaite moins souvent : [distance (m), images par pose]. Au-delà de
 ## DETAIL, seule la maille lointaine se voit : aucune pose.
 const POSE_RATES: Array = [[60.0, 4], [30.0, 3], [12.0, 2]]
@@ -69,8 +71,8 @@ var _lute: MeshInstance3D  ## l'instrument tenu à deux mains pendant qu'il joue
 var _swoosh: MeshInstance3D
 var _body: StaticBody3D
 var _meshes: Array[MeshInstance3D] = []
-## Les nouvelles reçues : { t, pos, heading, rate : montée depuis la précédente (m/s), aloft : en
-## plein grand saut, landed : reposé, même si le serveur compte encore le saut }.
+## Les nouvelles reçues : { t, pos, heading, leap : le serveur compte un grand saut, aloft : il est
+## vraiment en l'air, top : le plus haut de ce saut (m), still : reçues de suite sans bouger }.
 var _samples: Array[Dictionary] = []
 var _news := {}           ## la dernière, telle que reçue : elle sert à plusieurs images
 var _clock := 0.0
@@ -123,7 +125,7 @@ func setup(info: Dictionary) -> void:
 	_last_pos = position
 	_motion.start(float(info.get("id", 0)))
 	rotation.y = info.get("heading", 0.0)
-	_samples = [{"t": _clock, "pos": position, "heading": rotation.y, "rate": 0.0, "aloft": false, "landed": false}]
+	_samples = [{"t": _clock, "pos": position, "heading": rotation.y, "leap": false, "aloft": false, "top": position.y, "still": 0}]
 	apply(info)
 
 
@@ -154,17 +156,17 @@ func apply(info: Dictionary) -> void:
 		_set_boots(info.get("boots", 0))
 	var pos: Vector3 = info.get("pos", position)
 	var heading: float = info.get("heading", rotation.y)
-	var leap: bool = info.get("leap", false)
 	var last: Dictionary = _samples[-1]
+	var next := {"t": Smooth.stamp(_clock), "pos": pos, "heading": heading, "leap": info.get("leap", false), "still": 0}
 	var fresh := not is_same(info, _news)
 	_news = info
 	if pos == last.pos and heading == last.heading:
-		if fresh: # personne ne reste immobile en l'air
-			last.landed = leap and (last.landed or last.aloft)
-			last.aloft = false
+		if fresh:
+			last.leap = next.leap
+			last.still += 1 # une seule fois : sa nouvelle place est peut-être en retard
+			last.aloft = last.aloft and last.leap and last.still < int(LANDED.still)
 		return
-	var next := {"t": Smooth.stamp(_clock), "pos": pos, "heading": heading}
-	_read_leap(last, next, leap)
+	_read_leap(last, next)
 	if pos.distance_to(last.pos) > SNAP_DISTANCE:
 		position = pos
 		rotation.y = heading
@@ -178,17 +180,22 @@ func apply(info: Dictionary) -> void:
 	_samples.append(next)
 
 
-## Est-il en l'air en arrivant à « next » ? Le serveur compte le saut comme s'il finissait à plat
-## (leap) ; mais sur un toit ou une butte, il s'est déjà reposé : il ne tombe plus.
-func _read_leap(last: Dictionary, next: Dictionary, leap: bool) -> void:
+## Est-il vraiment en l'air en arrivant à « next » ? Voir LANDED.
+func _read_leap(last: Dictionary, next: Dictionary) -> void:
 	var span := maxf(float(next.t) - float(last.t), 0.01)
-	next.rate = ((next.pos as Vector3).y - (last.pos as Vector3).y) / span
-	var held_up: bool = absf(next.rate) < float(LANDED.rate) \
-			and float(last.rate) - float(next.rate) < float(Rules.JUMP.gravity) * span * float(LANDED.weight)
-	next.landed = leap and (last.landed or (last.aloft and held_up))
-	next.aloft = leap and not next.landed
-	if next.landed and next.rate > float(LANDED.still):
-		last.aloft = false # il était déjà posé à la nouvelle d'avant
+	var from: float = last.pos.y
+	var down: float = from - float(next.pos.y)
+	next.top = maxf(last.top if last.aloft else from, next.pos.y)
+	if not next.leap or not last.leap:
+		next.aloft = next.leap
+	elif last.aloft:
+		var below: float = last.top - from
+		next.aloft = below < float(LANDED.below) \
+				or down > float(LANDED.slow) * sqrt(2.0 * float(Rules.JUMP.gravity) * below) * span
+		if not next.aloft and down < float(LANDED.level):
+			last.aloft = false
+	else:
+		next.aloft = -down > float(LANDED.again) * Rules.jump_up() * span
 
 
 ## Change la tenue et le blason. L'allié porte la sienne : seul le signe rose au-dessus

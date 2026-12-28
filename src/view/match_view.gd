@@ -444,7 +444,7 @@ func _fall_player() -> void:
 	add_child(corpse)
 	corpse.setup({"id": _client.my_id, "pos": _player.global_position,
 			"heading": 0.0 if heading == null else heading, "armor": _client.me.armor,
-			"boots": _client.me.get("boots", 0),
+			"boots": _client.me.get("boots", 0), "mount": _client.me.get("mount", ""),
 			"look": Cosmetics.encode(_mine)})
 	corpse.play_death()
 	_anim.stop()
