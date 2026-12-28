@@ -229,6 +229,7 @@ func _soften() -> void:
 		SoftJoints.bend(limb[0], limb[1], limb[2], limb[3])
 	if _wrist > 0.0:
 		SoftJoints.bend_torso(torso, arms[1], arms[0])
+		SoftJoints.bend_neck(head, neck.basis)
 	for i in _soft_wrists.size():
 		SoftJoints.bend_wrist(_soft_wrists[i][0], _soft_wrists[i][1], _hold, wrists[i].basis, _side(i), _wrist)
 	if _hanging.is_empty():

@@ -81,6 +81,19 @@ Après avoir réuni une branche dont `graver.gd` range encore à l'ancienne : `g
 
 Les outils communs (formes fondues, peinture, cuisson) sont dans `forme.py`. Le château reste construit par `island_view.gd` ; sa pierre taillée est dans `src/world/castle_dress.gd`.
 
+## Articulations souples
+
+Les personnes (`folk.gd`) n'ont pas de pièces qui tournent d'un bloc : `src/view/soft_joints.gd` donne à chaque sommet deux parts, rangées dans sa couleur par `graver.gd`, et `body.gdshader` le tourne d'autant. Rien à faire dans la sculpture, sauf respecter les pivots du jeu. Les réglages sont en tête de `soft_joints.gd` (`HUMAN`, `SKIRT`) ; après en avoir changé un, regraver les modèles.
+
+- **Épaule** : la manche reste cousue au buste à l'emmanchure et suit le bras plus bas. Le creux de l'aisselle vient du `.json` du modèle.
+- **Poignet** : l'avant-bras et la main se partagent le même pli ; une manche large ne suit pas la main (`cuff`).
+- **Buste** : ce qui est posé sur les épaules (châle, cape, fourrure) suit les bras comme la manche qu'il couvre (`over`).
+- **Cou** : le bas de la gorge, d'une barbe, d'une capuche ou d'un voile reste au buste quand la tête tourne (`neck`).
+- **Sous la ceinture** (0,90 m), tout pend : jupes, robes, pans de manteau. Chaque panneau, devant et derrière, est un fil tendu que le genou et le talon poussent, puis qui retombe d'aplomb (`SKIRT`). Un manteau d'une pièce suit le bassin sous la ceinture, comme la jupe qu'il couvre.
+- Les matières dures (`HARD` : métal, bois, os…) prennent les parts du milieu de leur morceau : une boucle ne se tord pas. `metal_maille` plie comme une étoffe.
+
+Contrôle : `tools/test.sh` (cas `plis`). Pour voir de vrais pas du jeu : `portrait_habitant.gd -- --modele=<modèle> --out=<image> --allure=1.6:6` (vitesse, nombre d'images par foulée).
+
 ## Pièces articulées
 
 Les boss plient au coude, au genou et à la cheville sans pièces séparées : `src/view/hinges.gd` donne les points de pli, `graver.gd` range un poids par sommet et `body.gdshader` plie la pièce.

@@ -1,5 +1,5 @@
 extends RefCounted
-## Épaules, coudes, poignets et genoux souples des personnages détaillés : une manche est cousue au
+## Cou, épaules, coudes, poignets et genoux souples des personnages détaillés : une manche est cousue au
 ## buste et passe le coude d'un seul tenant, elle ne tourne donc pas d'un bloc. Chaque sommet garde
 ## deux parts, rangées dans sa couleur par graver.gd : le bleu, de combien l'os d'avant le tient
 ## encore (le buste, pour le haut du bras) ; 1 moins l'alpha, de combien il suit déjà l'os d'après
@@ -10,6 +10,8 @@ extends RefCounted
 ## Au buste, ce qui est posé sur les bras (châle, cape, collet, fourrure) les suit exactement comme la
 ## manche qu'il couvre : elle ne passe jamais au travers. Le bleu est la part du bras droit, 1 moins
 ## l'alpha celle du gauche.
+## Au cou, le bas de ce que porte la tête (gorge, barbe, capuche, voile) reste posé sur le buste : quand
+## elle tourne, la peau ne sort pas du col et une longue barbe ne traverse pas la poitrine.
 ## Sous la ceinture, ce qui pend (jupe, robe, pans de manteau) n'est cousu à aucun os : les genoux et
 ## les talons le poussent (hang) et il retombe d'aplomb. Le bleu dit alors de combien le sommet pend
 ## (m), 1 moins l'alpha s'il est devant (0) ou derrière (1).
@@ -24,11 +26,11 @@ const Body := preload("res://src/view/body_parts.gd")
 ## de la poignée à la jointure du poignet ; hold : la poignée, vue du coude ; cuff : à cette
 ## distance de l'os (de, à), une manche large cesse de plier avec la main ; over : ce que porte le
 ## bras au buste, à cette distance de son axe (de, à) et à cette hauteur vue de l'épaule (over_low,
-## de bas en haut).
+## de bas en haut) ; neck : de quelle hauteur à quelle autre le cou passe du buste à la tête.
 const HUMAN := {"armpit": Vector2(-0.078, -0.103), "fan": 0.10, "sewn": 0.010, "free": 0.185,
 		"elbow": 0.060, "knee": 0.070, "elbow_at": Body.ELBOW.y, "knee_at": Body.KNEE.y,
 		"wrist": 0.024, "wrist_at": 0.082, "cuff": Vector2(0.050, 0.085), "hold": Body.HAND - Body.ELBOW,
-		"over": Vector2(0.105, 0.145), "over_low": Vector2(-0.30, -0.20)}
+		"over": Vector2(0.105, 0.145), "over_low": Vector2(-0.30, -0.20), "neck": Vector2(1.425, 1.525)}
 ## Réglages de ce qui pend (m, rad). Vu de côté, chaque panneau, devant et derrière, est un fil tendu
 ## depuis la ceinture qui passe au large du genou et de la cheville, puis tombe d'aplomb. top : hauteur
 ## de la ceinture ; out : de l'axe du corps au tissu, à la ceinture ; back : demi-épaisseur du passage
@@ -76,6 +78,8 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 				out[i] = Vector2(1.0 - _past(p.y, joints.knee), 0.0)
 			"poing":
 				out[i] = Vector2(0.0, _past(p.x * side + float(joints.wrist_at), joints.wrist))
+			"tete":
+				out[i] = Vector2(1.0 - smoothstep(joints.neck.x, joints.neck.y, p.y), 0.0)
 			"bas":
 				out[i] = _hung(p)
 			"torse":
@@ -120,6 +124,12 @@ static func bend_torso(node: MeshInstance3D, right: Node3D, left: Node3D) -> voi
 	node.set_instance_shader_parameter(&"joint_held_at", right.position)
 	node.set_instance_shader_parameter(&"joint_next", _turn(left.basis))
 	node.set_instance_shader_parameter(&"joint_next_at", left.position)
+
+
+## Le bas de la gorge, d'une barbe ou d'une capuche reste au buste. neck : la tête vue du buste.
+static func bend_neck(node: MeshInstance3D, neck: Basis) -> void:
+	node.set_instance_shader_parameter(&"joint_held", _turn(neck.transposed()))
+	node.set_instance_shader_parameter(&"joint_held_at", Body.NECK)
 
 
 ## Pose ce qui pend sur ces pièces : hips, le bassin dans le modèle ; thighs et shins : où pointent
@@ -203,7 +213,7 @@ static func _packed(q: Quaternion) -> Vector4:
 
 
 static func _limb(piece: String) -> String:
-	for limb: String in ["avant_bras", "bras", "cuisse", "tibia", "poing", "torse", "bas"]:
+	for limb: String in ["avant_bras", "bras", "cuisse", "tibia", "poing", "torse", "tete", "bas"]:
 		if limb in piece:
 			return limb
 	return ""
