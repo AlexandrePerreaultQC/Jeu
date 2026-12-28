@@ -332,7 +332,7 @@ func _save(st: SurfaceTool, file: String, corners: int, material: String) -> voi
 	var arrays := st.commit_to_arrays()
 	var path := TO + "corps/" + file + ".res"
 	if _fine.has(material) or BOSSES.has(material):
-		var fine := FineMesh.build(arrays, material, _fine.has(material))
+		var fine := FineMesh.build(arrays, material, [] if BOSSES.has(material) else FineMesh.BEASTS if FINE.has(material) else FineMesh.PEOPLE)
 		print(file, " ", FineMesh.counts(fine), " ", error_string(ResourceSaver.save(PackedMesh.pack(fine), path)))
 		return
 	if HEAVY.has(material):
