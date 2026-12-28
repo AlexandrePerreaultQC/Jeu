@@ -254,6 +254,21 @@ def bib_apron(h, cloths, mat, top=1.335, low=0.400, half=(0.60, 0.84, 1.12), ski
     return env, bib, bas
 
 
+def bell(cloth, top, low, flare, m=72, rows=24):
+    """Volume invisible qui garde une cape écartée des jambes : une cloche, du tour du vêtement à la
+    hauteur top jusqu'à low, où elle a gagné flare (m). Étoffe à joindre au volume porté (envelope) et
+    aux obstacles de la cape (extra) ; elle n'est pas rangée dans le modèle."""
+    ring = cloth.P[int(np.argmin(np.abs(cloth.P[..., 1].mean(1) - top)))]
+    mid, rx, rz = (ring[:, 2].min() + ring[:, 2].max()) / 2, np.abs(ring[:, 0]).max(), (ring[:, 2].max() - ring[:, 2].min()) / 2
+    a, t = np.arange(m) / m * math.tau, np.linspace(0, 1, rows)[:, None]
+    P = np.stack([(rx - 0.008 + flare * t) * np.sin(a), np.broadcast_to(top + (low - top) * t, (rows, m)), mid - (rz - 0.008 + flare * t) * np.cos(a)], 2)
+    S, wide = np.broadcast_to((top - low) * t, (rows, m)).copy(), math.tau * float(rx + rz) / 2
+    out = E.Etoffe(P, S, a / math.tau * wide, wide)
+    if (out.N[..., 0] * np.sin(a)).sum() < 0:
+        out = E.Etoffe(P, S, a / math.tau * wide, wide, True, True)
+    return out
+
+
 def cape(h, env, top=1.505, low=0.30, half=1.25, fabric='laine', m=96, flare=0.16, step=0.0125, frames=44, lift=0.010, seed=6, ease=0.16, **more):
     """Cape ouverte, posée sur les épaules et tombant dans le dos : elle laisse les bras libres.
     half : demi-ouverture devant, au cou (rad) ; elle s'écarte jusque derrière les bras plus bas."""
