@@ -33,6 +33,8 @@ const HUMAN := {"armpit": Vector2(-0.078, -0.103), "fan": 0.10, "sewn": 0.010, "
 		"over": Vector2(0.105, 0.145), "over_low": Vector2(-0.30, -0.20), "neck": Vector2(1.425, 1.525)}
 ## Ce qui change pour des bras nus : la boule de l'épaule monte avec le bras, et rien du buste ne repose dessus.
 const BARE := {"sewn": 0.004, "free": 0.100, "over": Vector2(-2.0, -1.0)}
+## Pour une cape qui pend derrière les bras : ils ne lèvent que ce qui est posé sur l'épaule.
+const CLOAKED := {"over_low": Vector2(-0.12, -0.04)}
 ## Réglages de ce qui pend (m, rad). Vu de côté, chaque panneau, devant et derrière, est un fil tendu
 ## depuis la ceinture qui passe au large du genou et de la cheville, puis tombe d'aplomb. top : hauteur
 ## de la ceinture ; out : de l'axe du corps au tissu, à la ceinture ; back : demi-épaisseur du passage
@@ -94,7 +96,7 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 
 ## Les réglages d'un modèle : ceux du corps humain, avec les cotes de son fichier .json (« aisselle » :
 ## [x, y] ; « coude », « genou » : hauteurs ; « main » : la poignée, vue du coude ; « cou » : [bas, haut] ;
-## « bras_nus » : BARE).
+## « bras_nus » : BARE ; « cape » : CLOAKED).
 static func joints_of(path: String) -> Dictionary:
 	var joints := HUMAN.duplicate()
 	var sizes: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
@@ -103,6 +105,8 @@ static func joints_of(path: String) -> Dictionary:
 			joints.armpit = Vector2(sizes.aisselle[0], sizes.aisselle[1])
 		if sizes.get("bras_nus", false):
 			joints.merge(BARE, true)
+		if sizes.get("cape", false):
+			joints.merge(CLOAKED, true)
 		joints.elbow_at = sizes.get("coude", joints.elbow_at)
 		joints.knee_at = sizes.get("genou", joints.knee_at)
 		if sizes.has("main"):

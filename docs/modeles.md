@@ -84,6 +84,10 @@ Pièges de la sculpture, qui se voient aussi sur la version entière :
 - Une cape passe par-dessus la cuirasse et sous la pèlerine : lui donner la forme du dessous (`cape(…, over=…)`), sur laquelle elle se pose, et soulever un peu la pèlerine (`cape=…` de `pelerine`).
 - L'encolure d'une pèlerine se coupe en ovale (`encolure=…`) ; une coupe à l'horizontale rase les épaules et les aplatit.
 - Une coudière doit être plus large que la manche pliée ; vérifier le coude de profil, en marche et en frappe.
+- L'étoffe cachée sous une cuirasse ne se garde pas (`p.cache`) : elle suit le bras et ressort par le côté dès qu'il se lève.
+- Un brassard ou une sangle qui serre un membre se pose loin du pli (3 cm sous l'aisselle au moins) et prend une matière dure (`boucle…`) : souple, il s'étire avec la peau.
+- Les lames d'un soulier d'acier commencent devant la jambe ; derrière, elles percent la jambière à chaque pas.
+- Une peau peinte sombre sous le bras (l'ombre du corps au repos) se voit dès que le bras se lève : l'éclaircir (`clair` dans `bandit.py`).
 - La main vide est un poing fermé : sa paume est pleine (`poing`), sinon on voit au travers des doigts.
 
 Comparer toujours les deux versions en gros plan (`photos.gd`) : la version du jeu doit rester celle qu'Alexandre a choisie.
@@ -107,6 +111,7 @@ Les personnes (`folk.gd`) n'ont pas de pièces qui tournent d'un bloc : `src/vie
 - **Épaule** : la manche reste cousue au buste à l'emmanchure et suit le bras plus bas. Le creux de l'aisselle vient du `.json` du modèle.
 - **Poignet** : l'avant-bras et la main se partagent le même pli ; une manche large ne suit pas la main (`cuff`).
 - **Buste** : ce qui est posé sur les épaules (châle, cape, fourrure) suit les bras comme la manche qu'il couvre (`over`).
+- Deux mots du `.json` d'un modèle changent son épaule (`joints_of`) : `"bras_nus": true` pour des bras sans manche (`BARE`), `"cape": true` pour une cape qui pend derrière les bras au lieu de couvrir les épaules (`CLOAKED`) ; sans lui, un bras levé tire son bord en pointes. Pour les gens choisis, ils se mettent dans `CHOSEN` de `gens.py`.
 - **Cou** : le bas de la gorge, d'une barbe, d'une capuche ou d'un voile reste au buste quand la tête tourne (`neck`).
 - **Sous la ceinture** (0,90 m), tout pend : jupes, robes, pans de manteau. Chaque panneau, devant et derrière, est un fil tendu que le genou et le talon poussent, puis qui retombe d'aplomb (`SKIRT`). Un manteau d'une pièce suit le bassin sous la ceinture, comme la jupe qu'il couvre.
 - Les matières dures (`HARD` : métal, bois, os…) prennent les parts du milieu de leur morceau : une boucle ne se tord pas. `metal_maille` plie comme une étoffe.

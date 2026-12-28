@@ -31,6 +31,7 @@ des armes et des coups dans `src/view/gestures.gd`.
 | Viser à l'arc ou à l'arbalète | `AIM` |
 | Roulade, vacillement, chute du mort | `ROLL`, `DAZE`, `DEATH` |
 | Pas et appuis d'un coup, avance des hanches sur le bras | `FOOTWORK`, `LEAD` (`combat_anim.gd`) |
+| Le chemin des coudes autour de la tête et de la poitrine, quand la main monte ou croise le corps | `ELBOW_ROOM` (`body_rig.gd`) |
 
 Ajouter une arme : une entrée dans `Rules.WEAPONS` (son `strike` nomme un geste de
 `STRIKES`) et une entrée dans `CARRY`. Deux gestes dans la liste d'un style s'enchaînent
@@ -50,7 +51,8 @@ Une arme longue ou lourde a aussi, dans `CARRY` :
 - `hold` : `grip` et `slide` de ce geste, si son manche n'a pas la longueur prévue.
 
 `tests/gestures_test.gd` mesure chaque arme dans chaque tenue et à chaque image de chaque coup :
-main gauche sur le manche, rien dans le corps ni dans le sol, tranchant devant à l'impact.
+main gauche sur le manche, rien dans le corps ni dans le sol, tranchant devant à l'impact, coudes
+hors du cou et sans saut.
 
 ## Le grand saut et l'eau
 

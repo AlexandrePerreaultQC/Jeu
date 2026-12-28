@@ -19,7 +19,7 @@ GOBELIN = {'coude': -0.28, 'main': [0, -0.33, -0.02], 'cou': [1.20, 1.26]}      
 CHOSEN = {  # choix d'Alexandre : numéro -> (modèle, son corps dans le dossier des modèles, ses cotes)
     '11.1': ('garde_braises', '11-1/corps', {}),
     '12.1': ('garde_routier', '12-1/corps', {}),
-    '13.1': ('seigneur_noir', '13-1/corps', {}),
+    '13.1': ('seigneur_noir', '13-1/corps', {'cape': True}),
     '14.1': ('bandit_embusque', '14-1/corps', {}),
     '14.3': ('bandit_gibet', '14-3/corps', {'bras_nus': True}),
     '15.1': ('chef_ronce', '15-1/corps', {}),
@@ -33,7 +33,7 @@ CHOSEN = {  # choix d'Alexandre : numéro -> (modèle, son corps dans le dossier
     '18.1b': ('gobelin_couteaux', '18-1b/corps', GOBELIN),
     '18.2': ('gobelin_champignons', '18-2/corps', GOBELIN),
     '19.1': ('gobelin_fourchettes', '19-1/corps', GOBELIN),
-    '20.1': ('roi_casserole', '20-1/corps', GOBELIN),
+    '20.1': ('roi_casserole', '20-1/corps', {**GOBELIN, 'cape': True}),
     '20.2': ('vieille_amanite', '20-2/corps', GOBELIN),
 }
 HELD = {'arme': 'arme', 'bouclier': 'ecu'}      # fichier à côté du corps -> fin du nom dans le jeu
