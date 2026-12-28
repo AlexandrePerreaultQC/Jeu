@@ -112,6 +112,7 @@ def poing(gros=1.0, femme=False, step=0.0016, gant=0.0, room=0.0, tenue=0.0170):
     f.ell((-0.050, -0.010, -0.022), (0.031, 0.0190 * g + e, 0.0230 * g + e), 0.012, (0, 0.25, 0))
     f.ell((-0.046, -0.007, 0.024), (0.031, 0.0170 * g + e, 0.0190 * g + e), 0.012)
     f.ell((-0.022, 0.004, 0.0), (0.020, 0.030, 0.042 * g), 0.010)
+    f.ell((-0.004, 0.002, 0.0), (0.0275 + e * 0.5, 0.0270 + e * 0.5, 0.0440 * g), 0.004)   # le creux est plein : une main vide ne montre pas de trou, un manche le traverse
     marks = {'phalanges': [], 'bouts': [], 'jointures': []}
     for k in range(4):   # index vers l'arme (-z), auriculaire derrière
         z = (k - 1.5) * span

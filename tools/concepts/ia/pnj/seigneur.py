@@ -224,7 +224,7 @@ def un():
     for y in (1.080, 1.052, 1.028):
         L.tube(bag, 'metal_noir', [face(x, y, 0.0160) for x in (-0.029, 0.0, 0.029)], 0.0021, 4)
     # Cape noire : agrafes en tours, chaîne, broderie d'or au dos
-    cloak, cn = H.cape(bag, 'drap_cape', 1.440, 0.300, 1.62, None, 0.262, 0.120, (0.170, 0.300), 11, 25, 9, 0.034, 0.008, 0.050, 4, (0.0, 0.030), 0.0, 0.0)
+    cloak, cn = H.cape(bag, 'drap_cape', 1.440, 0.300, 1.62, None, 0.262, 0.120, (0.170, 0.300), 11, 25, 9, 0.034, 0.008, 0.050, 4, (0.0, 0.030), 0.0, 0.0, over=H.union(coat, sf), high=1.385)
     fur = L.Field(L.ticks(-0.290, 0.290, 0.0042 * STEP), L.ticks(1.300, 1.560, 0.0042 * STEP), L.ticks(-0.200, 0.260, 0.0042 * STEP))
     half = [(0.0, 1.492, 0.128), (0.085, 1.490, 0.098), (0.158, 1.470, 0.030), (0.176, 1.432, -0.060), (0.150, 1.372, -0.128)]
     loop = L.spline(half, 20)

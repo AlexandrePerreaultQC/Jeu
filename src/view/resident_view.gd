@@ -246,7 +246,7 @@ func _build() -> void:
 
 
 func _weapon_mesh(value: String, pull := 0.0) -> ArrayMesh:
-	return LootView.weapon_mesh(value, pull, _own.get("weapons", {}).get(value, ""))
+	return LootView.weapon_mesh(value, pull, _own.get("weapons", {}).get(value, ""), _own.get("bowstring", LootView.WHITE))
 
 
 ## Un bouclier à lui se voit toujours, même sans bouclier au jeu ; « "" » : son modèle n'en montre jamais.

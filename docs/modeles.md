@@ -74,6 +74,17 @@ Pièges de l'allègement (`alleger` dans `atelier.py`), tous vus sur ces modèle
 - Donner au dos d'une plaque sa propre place dans l'image (`_deplier`) ; sinon elle se couvre de carreaux noirs et gris.
 - Une étoffe d'un seul tenant du dos au bras change de repère à l'épaule : sa partie du bras s'appelle `x_bras` et se peint avec la recette de `x`, à la même hauteur (`au_bras` dans `teintes.py`) ; sinon la boue du bas remonte sur l'épaule.
 - Les barbes et les cheveux bouclés des premières planches demandent `frise=True` (`coiffes.py`).
+- Relire chaque petit morceau après la réduction : un anneau de fil peut perdre un point et dresser une languette. `_reduire` reprend avec plus de triangles ceux qui s'écartent de leur forme (`ECART`).
+- Une couche cachée de près sous une autre (chemise sous la pèlerine) finit par la percer : `couture.py` l'enfonce de 6 mm près du bord et l'ôte plus loin (`_dessous`).
+
+Pièges de la sculpture, qui se voient aussi sur la version entière :
+
+- Une forme fondue (`Field`) ne connaît sa distance que près d'elle ; plus loin elle répond un mètre. Une couche épaisse posée par-dessus est alors tranchée net, avec une tache sombre. `coudre` prolonge la distance (`_prolonge`).
+- Un objet dont les faces regardent en dedans se voit au travers dans le jeu, qui ne dessine pas l'envers. `opus_lib.py` le retourne (`inward`) ; un objet ouvert (dent, feuille) doit être fermé.
+- Une cape passe par-dessus la cuirasse : lui donner la forme du dessous (`cape(…, over=…)`), qui la repousse partout de 5 mm.
+- L'encolure d'une pèlerine se coupe en ovale (`encolure=…`) ; une coupe à l'horizontale rase les épaules et les aplatit.
+- Une coudière doit être plus large que la manche pliée ; vérifier le coude de profil, en marche et en frappe.
+- La main vide est un poing fermé : sa paume est pleine (`poing`), sinon on voit au travers des doigts.
 
 Comparer toujours les deux versions en gros plan (`photos.gd`) : la version du jeu doit rester celle qu'Alexandre a choisie.
 

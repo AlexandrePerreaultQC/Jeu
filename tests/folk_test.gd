@@ -78,6 +78,7 @@ func _test_data() -> void:
 		for line: Dictionary in Folk.of(kind):
 			_check(not models.has(line.model), "%s : modèle donné deux fois" % line.model)
 			models[line.model] = kind
+			_check(not line.has("weapon") or Rules.WEAPONS.has(line.weapon), "%s : réservé à une arme inconnue" % line.model)
 	for model: String in FolkLooks.LOOKS:
 		_check(models.has(model), "%s : réglages sans personne" % model)
 	for kind: String in Catalog.KINDS:
@@ -86,6 +87,10 @@ func _test_data() -> void:
 	_check(Folk.entry("bandit", 99) == Folk.entry("bandit", 0) and Folk.entry("bandit", -1) == Folk.entry("bandit", 0),
 			"rang inconnu : la première apparence")
 	_check(Folk.entry("wolf", 0).is_empty(), "une bête n'a pas d'apparence de personne")
+	var looks := [{"model": "a", "weapon": "spear"}, {"model": "b", "weapon": "bow"}, {"model": "c"}, {"model": "d", "clan": "x"}]
+	_check(Folk.fitting(looks, "", "bow") == [1, 2] and Folk.fitting(looks, "", "spear") == [0, 2] and Folk.fitting(looks, "x", "fists") == [2, 3],
+			"une apparence réservée à une arme ou à un clan")
+	_check(Folk.fitting(looks.slice(0, 2), "", "axe") == [0, 1], "aucune ne va : toutes")
 
 
 func _view(kind: String, breed: int, weapon := "") -> ResidentView:
@@ -287,6 +292,7 @@ func _test_island(number: int) -> void:
 	var clans := {}
 	for c: Creature in people:
 		_check(c.breed >= 0 and c.breed < Folk.of(c.kind).size(), "île %d : apparence inconnue" % number)
+		_check(Folk.entry(c.kind, c.breed).get("weapon", c.weapon()) == c.weapon(), "île %d : l'apparence d'une autre arme" % number)
 		if _clan(c) != "":
 			_check(clans.get_or_add(c.group, _clan(c)) == _clan(c), "île %d : deux clans dans la bande %d" % [number, c.group])
 		var seen := sim.population.infos(c.pos, 1.0).filter(func(i: Dictionary) -> bool: return i.id == c.id)
@@ -298,3 +304,5 @@ func _test_island(number: int) -> void:
 	for k in 3: # réveillés en cours de partie (dragon_quest.gd)
 		var c := sim.population.add(sim, "goblin", Vector2.ZERO, 9500, -1)
 		_check(clans.get_or_add(c.group, _clan(c)) == _clan(c), "île %d : deux clans chez les gobelins réveillés" % number)
+	for weapon: String in Catalog.RANGED:
+		_check(sim.population.add(sim, "convoy_guard", Vector2.ZERO, 9600, -1, weapon).weapon() == weapon, "un tireur du convoi : %s" % weapon)

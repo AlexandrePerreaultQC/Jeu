@@ -45,6 +45,7 @@ START = time.time()
 ## garde presque tout, sinon les yeux se ferment.
 PARTS = (('peau_tete', 0.68), ('tete', 0.68), ('poing', 0.55), ('', 0.42))
 PETITES, ENTIERE = 0.52, 48      # part des petites pièces ; en dessous de ENTIERE triangles, une pièce reste telle quelle
+ECART = 0.0045     # une petite pièce allégée qui s'écarte de plus que ça de la pièce entière est refaite (m)
 A_PART = 16.0      # l'envers des plaques, dans le dépliage : écarté de plus que la plus grande pièce (m)
 
 # --- Articulations du jeu (body_parts.gd), côté droit, repère du modèle -----------
@@ -160,7 +161,7 @@ def _objet(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, 
     v, t, _ = small.getMesh()
     ob = L.raw_object(name, v, np.asarray(t, np.int32), mat)
     if tidy:
-        L.unfold(ob, self, 4)
+        L.unfold(ob, self, 8, relax=4)
     L.own_normals(ob, self)
     L.FIELDS[ob.name] = detail or self
     return ob
@@ -300,14 +301,84 @@ def alleger(ob, share=PETITES, angle=50):
     for half in (big, ob):
         _deplier(half.data)
     T.AVANT[ob.name] = _avant(big.data)
-    forme.only(big)
-    m = big.modifiers.new('m', 'DECIMATE')
-    m.ratio = share
-    bpy.ops.object.modifier_apply(modifier='m')
+    halves = _reduire(big, share)
     forme.only(ob)
-    big.select_set(True)
+    for half in halves:
+        half.select_set(True)
     bpy.ops.object.join()
     return forme.soft(ob, angle)
+
+
+def _reduire(big, share):
+    """Allège un sac de gros morceaux numérotés. Ceux qui se déforment (un anneau de fil dont un triangle
+    dépasse comme une languette) sont repris, moins allégés. Rend les objets à réunir."""
+    import bmesh
+    import bpy
+    todo, out, first = None, [], big.data
+    for part in (share, share * 1.45, min(share * 1.9, 0.95), 1.0):
+        ob = big.copy()
+        ob.data = first.copy()
+        bpy.context.collection.objects.link(ob)
+        if todo is not None:
+            _garde(ob.data, todo)
+        if part < 1.0:
+            forme.only(ob)
+            m = ob.modifiers.new('m', 'DECIMATE')
+            m.ratio = part
+            bpy.ops.object.modifier_apply(modifier='m')
+            todo = _deformes(first, ob.data)
+        else:
+            todo = set()
+        out.append(ob)
+        if not todo:
+            break
+        lots = {v.value for v in ob.data.attributes['morceau'].data}
+        _garde(ob.data, lots - todo)
+        say('%s : %d morceau(x) déformé(s) à %.2f, repris' % (big.name, len(todo), part))
+    bpy.data.objects.remove(big)
+    return [ob for ob in out if len(ob.data.polygons)] or out[:1]
+
+
+def _garde(me, lots):
+    """Ne laisse dans une maille que ces morceaux."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    number = bm.faces.layers.int['morceau']
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[number] not in lots], context='FACES')
+    bm.to_mesh(me)
+    bm.free()
+
+
+def _deformes(avant, apres):
+    """Numéros des morceaux allégés dont un point s'écarte de plus de ECART de la pièce entière."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    def lire(me):
+        me.calc_loop_triangles()
+        n = len(me.loop_triangles)
+        tri, face, lot, co = np.empty(n * 3, np.int32), np.empty(n, np.int32), np.empty(len(me.polygons), np.int32), np.empty(len(me.vertices) * 3, F)
+        me.loop_triangles.foreach_get('vertices', tri)
+        me.loop_triangles.foreach_get('polygon_index', face)
+        me.attributes['morceau'].data.foreach_get('value', lot)
+        me.vertices.foreach_get('co', co)
+        return co.reshape(-1, 3), tri.reshape(-1, 3), lot[face]
+    co, tri, lot = lire(avant)
+    new, faces, owner = lire(apres)
+    out = set()
+    for k in np.unique(owner):
+        used, corner = np.unique(tri[lot == k], return_inverse=True)
+        tree = BVHTree.FromPolygons([Vector(p) for p in co[used]], corner.reshape(-1, 3).tolist())
+        q = new[faces[owner == k]]                                 # (n, 3 coins, 3)
+        spots = np.concatenate([q.mean(1), (q[:, 0] + q[:, 1]) / 2, (q[:, 1] + q[:, 2]) / 2, (q[:, 2] + q[:, 0]) / 2])
+        size = float(np.ptp(co[used], 0).max())
+        limit = max(min(ECART, 0.10 * size + 0.001), 0.015 * size)      # une cape n'a que de grandes mailles : leur diagonale change
+        for p in spots:
+            if tree.find_nearest(Vector(p))[3] > limit:
+                out.add(int(k))
+                break
+    return out
 
 
 if LEGER:

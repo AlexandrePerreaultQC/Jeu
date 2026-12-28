@@ -77,14 +77,18 @@ static func join(c: Creature, people: Array[Creature]) -> void:
 
 ## Les rangs que porte cette sorte dans une bande de ce clan, avec cette arme ; tous si rien ne va.
 static func worn(kind: String, clan: String, weapon: String) -> Array[int]:
+	return fitting(of(kind), clan, weapon)
+
+
+## Même chose dans une liste d'apparences.
+static func fitting(looks: Array, clan: String, weapon: String) -> Array[int]:
 	var out: Array[int] = []
-	var all: Array[int] = []
-	for breed: int in of(kind).size():
-		var line: Dictionary = of(kind)[breed]
-		all.append(breed)
-		if line.get("clan", clan) == clan and line.get("weapon", weapon) == weapon:
+	for breed: int in looks.size():
+		if looks[breed].get("clan", clan) == clan and looks[breed].get("weapon", weapon) == weapon:
 			out.append(breed)
-	return all if out.is_empty() else out
+	if out.is_empty():
+		out.assign(range(looks.size()))
+	return out
 
 
 ## Les clans, dans l'ordre de LOOKS.

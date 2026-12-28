@@ -69,7 +69,8 @@ def un():
         ring = 0.0075 * (np.abs(np.sin(u / 0.052 * math.pi)) ** 0.8 * 1.6 - 0.8) + 0.0016 * L.fbm(q, 24, 2, 9)
         w = L.step(1.335, 1.395, q[:, 1] + 0.10 * np.abs(q[:, 0]))
         return fall * (1 - w) + ring * w
-    cf = J.couche(p, p.tout, cape, 0.010, 'chaperon', ('drap_chaperon', 'drap_chaperon_bras'), (2000, 620), drape, lo=(-0.42, 1.20, -0.30), hi=(0.42, 1.56, 0.32), base=hood)
+    cf = J.couche(p, p.tout, cape, 0.010, 'chaperon', ('drap_chaperon', 'drap_chaperon_bras'), (2000, 900), drape, lo=(-0.42, 1.20, -0.30), hi=(0.42, 1.56, 0.32), base=hood,
+                  weight=lambda q: np.where((q[:, 1] > 1.462) & (q[:, 2] < 0.03), 0.40, 1.0))   # plus fin là où le col touche la mâchoire
     top = H.union(gamb, cf)
     bag = L.Kitbag()
     info = K.strap(bag, 'cuir_sangle', top, H.baudrier(top, (-0.150, 1.40), (0.165, 1.005)), 0.040, 0.007, lift=0.003, n=52, closed=True, smooth=4)

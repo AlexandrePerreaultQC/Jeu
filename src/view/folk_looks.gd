@@ -8,8 +8,9 @@ extends RefCounted
 ## range : portée (m) ; flicker : une flamme, qui danse.
 ## weapons : arme de rules.gd -> sa pièce à elle ; les autres sont celles du jeu. « fists » : ce que
 ## tient sa main droite quand elle n'a pas d'arme ; left : ce que tient la gauche.
-## arrow : la flèche de son arc. shield : son bouclier, toujours porté, même quand elle n'en a pas
-## selon le jeu : seule l'image change ; « "" » : elle n'en montre jamais.
+## arrow, bowstring : la flèche de son arc et la couleur de sa corde.
+## shield : son bouclier, toujours porté, même quand elle n'en a pas selon le jeu : seule l'image
+## change ; « "" » : elle n'en montre jamais.
 ## arms : coude sous l'épaule et poignée sous le coude, pour qui n'a pas les bras d'un humain.
 const LOOKS := {
 	"garde_braises": {"weapons": {"sword": "garde_braises_arme"}, "shield": "garde_braises_ecu", "lights": [
@@ -49,7 +50,7 @@ const LOOKS := {
 	"gobelin_champignons": {"weapons": {"dagger": "gobelin_champignons_arme"}, "arms": GOBLIN, "lights": [ # les lamelles de son chapeau, le jardin de son dos
 			{"piece": "tete", "at": Vector3(0.0, 1.48, -0.56), "color": Color(0.30, 1.0, 0.86), "energy": 0.9, "range": 2.0},
 			{"piece": "torse", "at": Vector3(0.0, 1.52, 0.52), "color": Color(0.30, 1.0, 0.86), "energy": 0.8, "range": 2.0}]},
-	"gobelin_fourchettes": {"weapons": {"bow": "gobelin_fourchettes_arme", "dagger": "gobelin_houppe_arme"}, "arrow": "gobelin_fourchettes_arme_fleche", "arms": GOBLIN, "lights": [ # la chandelle de son chapeau
+	"gobelin_fourchettes": {"weapons": {"bow": "gobelin_fourchettes_arme", "dagger": "gobelin_houppe_arme"}, "arrow": "gobelin_fourchettes_arme_fleche", "bowstring": Color(0.47, 0.38, 0.27), "arms": GOBLIN, "lights": [ # la chandelle de son chapeau
 			{"piece": "tete", "at": Vector3(0.024, 1.94, -0.22), "color": Color(1.0, 0.66, 0.28), "energy": 1.15, "range": 2.8, "flicker": true}]},
 	"roi_casserole": {"weapons": {"mace": "roi_casserole_arme"}, "shield": "roi_casserole_ecu", "arms": GOBLIN, "lights": [ # sa couronne de bougies, sa bassinoire, les braises de son couvercle
 			{"piece": "tete", "at": Vector3(0.0, 1.95, -0.36), "color": Color(1.0, 0.66, 0.28), "energy": 1.25, "range": 2.8, "flicker": true},
