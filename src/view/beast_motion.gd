@@ -9,6 +9,7 @@ extends RefCounted
 const Manners := preload("res://src/view/beast_manners.gd")
 const Flex := preload("res://src/view/beast_flex.gd")
 const Spring := preload("res://src/view/spring.gd")
+const Limbs := preload("res://src/view/limbs.gd")
 
 const GRAVITY := 9.8
 const GAITS := Manners.GAITS
@@ -121,6 +122,8 @@ var _now := {}               ## l'allure du moment, fondue de l'une à l'autre
 var _shift := 0.0            ## temps restant de ce fondu
 var _clock := 0.0
 var _turn := 0.0
+var _gone := Vector3.ZERO    ## chemin du corps pendant cette image, et tour (rad)
+var _spun := 0.0
 var _slope := Vector3.ZERO
 var _going := false
 var _stir := 0.0             ## part des mouvements de la marche, fondue
@@ -252,17 +255,19 @@ func _held(length: float) -> float:
 	return clampf(float(_now.reach) * _leg / length, float(FOOT.touch), float(_now.duty))
 
 
-## speed : m/s ; turn : rad/s, + vers la gauche.
-func advance(delta: float, speed: float, turn: float) -> void:
+## gone : chemin fait depuis la dernière fois, dans son repère (m) ; turn : rad/s, + vers la gauche.
+func advance(delta: float, gone: Vector3, turn: float) -> void:
 	if delta <= 0.0:
 		return
 	_clock += delta
+	_gone = gone
+	_spun = turn * delta
 	if dead >= 0.0:
 		dead += delta
 		_die(delta)
 		return
 	var was := gait
-	gait = move_toward(gait, speed, delta * PICKUP)
+	gait = move_toward(gait, Vector2(gone.x, gone.z).length() / delta, delta * PICKUP)
 	_turn = lerpf(_turn, clampf(turn, -float(TURN.most), float(TURN.most)), _share(TURN.smooth, delta))
 	_slope = _slope.lerp(ground.clamp(-Vector3.ONE * float(SLOPE.most), Vector3.ONE * float(SLOPE.most)), _share(SLOPE.smooth, delta))
 	moving = clampf(gait / 0.6, 0.0, 1.0)
@@ -312,6 +317,11 @@ func _drift(at: Vector3) -> Vector3:
 	return Vector3(-_turn * at.z, 0, gait + _turn * at.x)
 
 
+## De combien le sol a vraiment bougé sous un pied posé là (m).
+func _slip(at: Vector3) -> Vector3:
+	return Vector3(-_spun * at.z - _gone.x, 0, _spun * at.x - _gone.z)
+
+
 func _walk(delta: float) -> void:
 	var drive := maxf(gait, absf(_turn) * _half)
 	var going := drive > float(GOING[1] if _going else GOING[0])
@@ -350,7 +360,7 @@ func _go(delta: float, drive: float) -> void:
 				_air[k] = -1.0
 				_spot[k] = spot
 			else:
-				_spot[k] += drift * delta
+				_spot[k] += _slip(_spot[k])
 			_spot[k].y = 0.0
 			toes[k] = float(FOOT.toe[0]) * smoothstep(0.55, 1.0, at / duty) * fast
 			continue
@@ -358,12 +368,12 @@ func _go(delta: float, drive: float) -> void:
 		if _air[k] < 0.0 or t < _air[k]:
 			var since := minf(t * (1.0 - duty) / turns, delta) # il s'est levé entre deux images : jusque-là, il portait
 			if _air[k] < 0.0:
-				_spot[k] += drift * (delta - since)
+				_spot[k] += _slip(_spot[k]) * (1.0 - since / delta)
 			_air[k] = maxf(t - since * turns / (1.0 - duty), 0.0)
 			_from[k] = _spot[k]
 		var s := clampf((t - _air[k]) / maxf(1.0 - _air[k], 0.05), 0.0, 1.0)
 		var along := drift * ((1.0 - duty) / turns) * float(FOOT.follow)
-		_spot[k] = _hermite(_from[k], aim, along, s)
+		_spot[k] = Limbs.swing(_from[k], aim, along, s)
 		_spot[k].y = lerpf(_from[k].y, 0.0, smoothstep(0.0, 1.0, s)) + float(_now.lift) * _leg * sin(PI * pow(s, 0.8))
 		toes[k] = lerpf(float(FOOT.toe[0]) * fast * (1.0 - s), lerpf(0.5, 1.0, fast) * float(FOOT.toe[1]), sin(PI * minf(s * 1.25, 1.0)))
 
@@ -373,7 +383,7 @@ func _stay(delta: float) -> void:
 	for k in 4:
 		var want := _stance[k] + _loose[k] + _act_step(k)
 		if _air[k] < 0.0:
-			_spot[k] += _drift(_spot[k]) * delta
+			_spot[k] += _slip(_spot[k])
 			_spot[k].y = 0.0
 			toes[k] = move_toward(toes[k], 0.0, delta * 6.0)
 			var off := Vector2(_spot[k].x - want.x, _spot[k].z - want.z).length()
@@ -403,13 +413,6 @@ func _may_step(k: int) -> bool:
 func _stray() -> Vector3:
 	return Vector3(_rng.randf_range(-1.0, 1.0) * float(RESTEP.loose[0]), 0,
 			_rng.randf_range(-1.0, 1.0) * float(RESTEP.loose[1])) * _leg
-
-
-## D'un point à l'autre, en partant et en arrivant à la vitesse « along » (chemin par pas).
-static func _hermite(a: Vector3, b: Vector3, along: Vector3, s: float) -> Vector3:
-	var s2 := s * s
-	var s3 := s2 * s
-	return a * (2.0 * s3 - 3.0 * s2 + 1.0) + b * (3.0 * s2 - 2.0 * s3) + along * (2.0 * s3 - 3.0 * s2 + s)
 
 
 # --- À l'arrêt ----------------------------------------------------------------

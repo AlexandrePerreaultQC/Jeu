@@ -98,6 +98,7 @@ var _pieces: Array[String] = [] ## nom de la pièce de chaque maille (tools/blen
 var _motion: BeastMotion        ## nul pour les monstres des grottes
 var _flex: Flex                 ## de même
 var _last_turn := 0.0
+var _gone := Vector3.INF        ## chemin fait à l'écran depuis la dernière pose ; INF : on ne sait que sa vitesse
 var _trod := Vector3.INF        ## où le relief a été lu (footing.gd)
 var _wait := 0
 var _owed := 0.0
@@ -256,18 +257,34 @@ func _interpolate(delta: float) -> void:
 	var b: Dictionary = _samples[mini(1, _samples.size() - 1)]
 	var span: float = b.t - a.t
 	var k := clampf((t - float(a.t)) / span, 0.0, 1.0) if span > 0.0001 else 1.0
+	var was := position
 	position = (a.pos as Vector3).lerp(b.pos, k)
+	_gone = position - was + (_gone if _gone.is_finite() else Vector3.ZERO)
 	# Demi-tour progressif : une bête ne pivote pas d'un coup.
 	rotation.y = lerp_angle(rotation.y, lerp_angle(a.heading, b.heading, k), Smooth.share(0.25, delta))
 
 
-func _animate(delta: float) -> void:
+## Ce qu'elle a parcouru à l'écran depuis la dernière pose, dans son repère (m) : ses pieds posés n'en
+## glissent pas, même quand les nouvelles du serveur arrivent par à-coups.
+func _travel(delta: float) -> Vector3:
+	var gone := _gone * basis if _gone.is_finite() else Vector3(0, 0, -_speed * delta)
+	_gone = Vector3.INF
+	return gone
+
+
+## Vitesse de rotation depuis la dernière pose (rad/s, + vers la gauche).
+func _turning(delta: float) -> float:
 	var turn := angle_difference(_last_turn, rotation.y) / delta if delta > 0.0 else 0.0
 	_last_turn = rotation.y
+	return turn
+
+
+func _animate(delta: float) -> void:
+	var turn := _turning(delta)
 	if position.distance_squared_to(_trod) > Footing.STRIDE * Footing.STRIDE or absf(turn) > 0.5 or led:
 		_trod = position
 		_motion.ground = Footing.under(self, _flex.back.y, float(_shape.wide) * 0.5)
-	_motion.advance(delta, _speed, turn)
+	_motion.advance(delta, _travel(delta), turn)
 	_pose()
 	if _bite >= 0.0:
 		_bite += delta
@@ -282,7 +299,7 @@ func _animate(delta: float) -> void:
 ## Le corps tombe sur ses pattes, roule sur le flanc, puis s'enfonce.
 func _animate_death(delta: float) -> void:
 	if _motion.falling() or _dead_time <= delta:
-		_motion.advance(delta, 0.0, 0.0)
+		_motion.advance(delta, Vector3.ZERO, 0.0)
 		_pose()
 	if _dead_time > DEATH_SECONDS - 1.0:
 		_rig.position.y -= 0.9 * delta

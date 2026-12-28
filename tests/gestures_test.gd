@@ -21,6 +21,7 @@ const Moves := preload("res://src/creatures/boss_catalog.gd")
 const ZoneThings := preload("res://src/view/zone_things.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const BeastMotion := preload("res://src/view/beast_motion.gd")
+const CaveBeastView := preload("res://src/view/cave_beast_view.gd")
 
 const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
 
@@ -45,6 +46,7 @@ func _run() -> void:
 	_strikes()
 	_roll()
 	_beasts()
+	_crawlers()
 	_bosses()
 	_things()
 	_riders()
@@ -245,6 +247,49 @@ func _beasts() -> void:
 			high = maxf(high, bone.global_position.y)
 		_check(low > -0.08 and high < float(shape.wide) + float(shape.leg) + 0.3,
 				"%s mort : os entre %.2f et %.2f m" % [kind, low, high])
+		view.free()
+
+
+## Les araignées : un pied posé ne glisse pas, en ligne droite ou en tournant, la pointe de la patte
+## arrive à son appui, et la mort ne passe pas à travers le sol.
+func _crawlers() -> void:
+	for kind: String in AnimalView.SHAPES:
+		if AnimalView.SHAPES[kind].get("form", "") != "spider":
+			continue
+		var view := CaveBeastView.new()
+		root.add_child(view)
+		view.setup({"id": 4, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+		view.set_process(false)
+		var size: float = view._shape.size
+		for way: Vector2 in [Vector2(0, 0), Vector2(1.5, 0), Vector2(5, 0), Vector2(5, 1.6), Vector2(0, 1.5)]: # m/s, rad/s
+			view._speed = way.x
+			var last: Array[Vector3] = []
+			var planted := 0
+			var spin := way.y / 60.0
+			for frame in 150:
+				view._last_turn = -spin
+				view._animate(1.0 / 60.0)
+				var feet: Array[Vector3] = view._steps.feet
+				for k in CaveBeastView.LEGS:
+					if frame < 60 or view._steps.lifted(k):
+						continue
+					var tip: Vector3 = view._toes[k].global_transform * Vector3(CaveBeastView.SPIDER.bones[2], 0, 0)
+					var gap := tip.distance_to(view._rig.transform * (feet[k] * size))
+					_check(gap < 0.05 * size, "%s à %s : pointe %d à %.2f m de son appui" % [kind, way, k, gap])
+					if last.size() == CaveBeastView.LEGS and last[k].y == 0.0 and feet[k].y == 0.0:
+						planted += 1
+						var slid := feet[k].distance_to(last[k] + Vector3(-spin * last[k].z, 0, way.x / 60.0 / size + spin * last[k].x))
+						_check(slid < 0.001, "%s à %s : le pied %d glisse de %.3f m" % [kind, way, k, slid])
+				last = feet.duplicate()
+			_check(planted > 100, "%s à %s : trop peu de pieds au sol (%d)" % [kind, way, planted])
+		view.play_death()
+		var low := INF
+		for frame in 240:
+			view._dead_time += 1.0 / 60.0
+			view._animate_death(1.0 / 60.0)
+			for k in CaveBeastView.LEGS:
+				low = minf(low, minf(view._shins[k].global_position.y, view._toes[k].global_position.y))
+		_check(low > -0.10 * size, "%s morte : une patte à %.2f m sous le sol" % [kind, -low])
 		view.free()
 
 
