@@ -252,14 +252,16 @@ func _place_crews(sim: RefCounted) -> void:
 			_add(sim, line[0], p, CREW_GROUP + k, -1)
 
 
-## Les chevaux attachés devant les écuries, de la qualité de la zone (stable_catalog.gd).
-## Leur nombre suit le réglage « horses ».
+## Les chevaux attachés devant les écuries, de la qualité de la zone (stable_catalog.gd),
+## les meilleurs près du centre. Leur nombre suit le réglage « horses ».
 func _place_stabled(sim: RefCounted) -> void:
 	var data: IslandData = sim.data
 	var share := MatchSettings.factor(data.settings, "horses")
+	var best := StableCatalog.best(data.stables)
 	for n in data.stables.size():
 		var stable: Dictionary = data.stables[n]
-		var kinds := StableCatalog.mounts(data.inland[data.index_at(stable.pos.x, stable.pos.y)])
+		var kinds: Array = StableCatalog.BEST if n in best \
+				else StableCatalog.mounts(data.inland[data.index_at(stable.pos.x, stable.pos.y)])
 		var count := roundi(rng.randi_range(StableCatalog.HORSES[0], StableCatalog.HORSES[1]) * share)
 		var first := rng.randi_range(0, StableCatalog.HITCH.size() - 1)
 		for k in mini(count, StableCatalog.HITCH.size()):
