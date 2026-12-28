@@ -336,7 +336,7 @@ class Etoffe:
                 P[:, k, c] = np.interp(new, t[::-1], self.P[::-1, k, c])
             S[:, k] = np.interp(new, t[::-1], self.S[::-1, k])
         out.__init__(P, S, self.V, self.wide, self.closed, self.flip)
-        for name in ('ys', 'row', 'axis', 'angles'):
+        for name in ('ys', 'row', 'axis', 'angles', 'seam'):
             if hasattr(self, name):
                 setattr(out, name, getattr(self, name))
         return out
@@ -357,7 +357,7 @@ class Etoffe:
             dome = low + (y.max() - low) * np.sqrt(np.clip(1 - ((z - z0) / half) ** 2, 0, 1))
             P[..., 1] = np.where(head, np.minimum(y, dome), y)
         out = Etoffe(P, self.S, self.V, self.wide, self.closed, self.flip)
-        for name in ('ys', 'row', 'axis', 'angles'):
+        for name in ('ys', 'row', 'axis', 'angles', 'seam'):
             if hasattr(self, name):
                 setattr(out, name, getattr(self, name))
         return out
@@ -443,6 +443,7 @@ class Etoffe:
             if hasattr(self, name):
                 setattr(out, name, getattr(self, name))
         out.angles = self.angles[cols] if hasattr(self, 'angles') else None
+        out.whole = self
         return out
 
     def turned(self):

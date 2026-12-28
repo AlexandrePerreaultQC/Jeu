@@ -201,13 +201,12 @@ def recrue(draft, out):
 
     tunique = h.wear(1.494, 0.600, belt=(0.972, 0.020), neck=E.neckline(-0.040, 0.012), fabric='laine', ease=0.14, stretch=1.06, flare=0.095, m=132, seed=221)
     h.garment(tunique, 'laine_moutarde', (1000, 1500), 0.980, 'tunique', hem=0.012, collar=0.012, show=0.90, deep=1.200)
-    epaules = lambda v: np.minimum(np.abs(v[:, 0]) - 0.140, v[:, 1] - 1.235)   # vues par les emmanchures
     h.tuck(tunique)
     env0 = h.envelope([tunique])
     broigne = h.wear(1.474, 0.770, belt=(0.985, 0.012), over=env0, neck=E.neckline(-0.060, 0.000), fabric='cuir', ease=0.17, stretch=1.03, flare=0.055, m=132, seed=222, lift=0.013)
-    h.garment(broigne, 'cuir_broigne', (1500, 700), 0.985, 'broigne', hem=0.013, collar=0.012, hem_mat='cuir_passepoil', collar_mat='cuir_passepoil')
-    h.beneath(broigne, 'torse', 'tunique', keep=epaules)
-    h.tuck(broigne, 0.018, 0.040, 'torse', 'tunique_haut', keep=epaules)
+    h.garment(broigne, 'cuir_broigne', (1500, 700), 0.985, 'broigne', hem=0.013, collar=0.012, hem_mat='cuir_passepoil', collar_mat='cuir_passepoil', holes=h.seam_x() - 0.008)
+    h.beneath(broigne, 'torse', 'tunique')
+    h.tuck(broigne, 0.018, 0.040, 'torse', 'tunique_haut')
     manche = h.arm_cloth((0.080, 0.078, 0.076, 0.076, 0.072), 'laine', to=-0.330, ease=0.18, stretch=1.16, seed=32)
     h.sleeve(manche, 'laine_moutarde', (850, 420), cuff=0.038)
     h.forearms(560, hairy=0.15)
@@ -225,7 +224,7 @@ def recrue(draft, out):
 
     env = h.envelope([tunique, broigne])
     bag = L.Kitbag()
-    for ring, a in h.armholes(env, 'broigne', want=0.092):
+    for ring, a in h.armholes(broigne, 'broigne'):
         K.closed_tube(bag, 'cuir_passepoil', ring, 0.0060, 6, tuple(a))
     for sd in (-1, 1):                                                      # la broigne se lace sur les flancs
         ys = np.linspace(1.195, 0.840, 9)

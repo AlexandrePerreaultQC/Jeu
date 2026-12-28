@@ -252,7 +252,7 @@ def tailleur(draft, out):
         s0, v0 = chemise.spot(0.74, 1.9)
         return Mt.patch(t, c, hh, s0, v0, 0.080, 0.075, (108, 104, 92), 4, turn=0.1, wide=w, thread=(196, 186, 156))
     h.recipes['lin_chemise'] = J.dusty(chemise_, poudre, 0.45, 0.45, 4)
-    h.recipes['lin_manche'] = J.dusty(lambda t: Mt.cloth(t, lin, (130, 122, 102), 'toile', 0.0026, wear=0.6, dirt=0.35, seed=113), poudre, 0.45, 0.45, 5)
+    h.recipes['lin_manche'] = J.dusty(lambda t: Mt.cloth(t, lin, (130, 122, 102), 'toile', 0.0026, wear=0.6, dirt=0.4, dirt_at=lambda P: 0.65 - 0.40 * L.step(0.0, -0.20, P[:, 1]), seed=113), poudre, 0.45, 0.45, 5)
     h.recipes['drap_braie'] = J.dusty(lambda t: Mt.cloth(t, (70, 72, 72), (56, 58, 60), 'serge', 0.0034, dirt=0.4, dirt_at=lambda P: np.full(len(P), 0.38, F), wear=0.7, nap=0.4, seed=114), poudre, 0.55, 0.4, 6)
 
     def cuir(cloth, seed):

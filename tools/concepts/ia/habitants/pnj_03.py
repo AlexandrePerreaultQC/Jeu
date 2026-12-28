@@ -197,17 +197,16 @@ def tricheuse(draft, out):
     h.garment(chemise, 'lin_chemise', (900, 1100), 0.930, 'chemise', hem=0.009, collar=0.016, show=0.880, deep=1.215)
     h.tuck(chemise, 0.012, 0.050)
     gilet = h.wear(1.440, 0.800, belt=(0.985, 0.022), over=h.envelope([chemise]), neck=E.neckline(-0.165, -0.030, sharp=1.3), fabric='cuir', ease=0.04, stretch=1.01, flare=0.060, m=120, seed=43, lift=0.005)
-    h.garment(gilet, 'cuir_gilet', (1700, 700), 0.930, 'gilet', hem=0.010, collar=0.009, plug=False, lined=False)
-    epaules = lambda v: np.minimum(np.abs(v[:, 0]) - 0.140, v[:, 1] - 1.235)     # vues par les emmanchures
-    h.beneath(gilet, 'torse', 'chemise', keep=epaules)
-    h.tuck(gilet, 0.024, 0.045, 'torse', 'chemise_haut', keep=epaules)
+    h.garment(gilet, 'cuir_gilet', (1700, 700), 0.930, 'gilet', hem=0.010, collar=0.009, plug=False, lined=False, holes=h.seam_x() - 0.012)
+    h.beneath(gilet, 'torse', 'chemise')
+    h.tuck(gilet, 0.024, 0.045, 'torse', 'chemise_haut')
     manche = h.arm_cloth((0.068, 0.076, 0.086, 0.086, 0.038), 'lin', to=-0.436, ease=0.20, stretch=1.22, seed=9)
-    h.sleeve(manche, 'lin_manche', (900, 800), cuff=0.024, cuff_mat='laine_ruban', sink=0.45)
+    h.sleeve(manche, 'lin_manche', (900, 800), cuff=0.024, cuff_mat='laine_ruban')
     h.forearms(240)
     culotte = h.leg_cloth((0.088, 0.085, 0.077, 0.069, 0.053), 'drap', to=-0.570, ease=0.10, stretch=1.07)
     h.trousers(culotte, 'drap_culotte', (550, 420), cuff=0.0)
     bag = L.Kitbag()                                                        # emmanchures bordées d'un passepoil
-    for ring, a in h.armholes(h.envelope([gilet]), 'gilet'):
+    for ring, a in h.armholes(gilet, 'gilet'):
         K.closed_tube(bag, 'cuir_passepoil', ring, 0.0052, 6, a, ref=K.CORD)
     h.add('torse', bag, 'emmanchures', 60)
     f = C.shoe(h, 'cuir_botte', 'botte', 0.290, (850, 620), width=0.92, long=0.95, cuff=0.046, heel=0.012, calf=1.14)
@@ -316,7 +315,7 @@ def fumeur(draft, out):
     h.garment(chemise, 'lin_chemise', (1500, 1500), 0.930, 'chemise', hem=0.009, collar=0.018)
     h.tuck(chemise)
     manche = h.arm_cloth((0.074, 0.072, 0.074, 0.076, 0.046), 'lin', to=-0.440, ease=0.18, stretch=1.18, seed=10)
-    h.sleeve(manche, 'lin_manche', (900, 750), cuff=0.022, sink=0.45)
+    h.sleeve(manche, 'lin_manche', (900, 750), cuff=0.022)
     h.forearms(240)
     braie = h.leg_cloth((0.088, 0.092, 0.097, 0.092, 0.058), 'laine', to=-0.480, ease=0.20, stretch=1.16)
     h.trousers(braie, 'laine_braie', (700, 420), cuff=0.020)
@@ -332,7 +331,7 @@ def fumeur(draft, out):
     line, nrm = D.edges(gilet)
     D.fluff(h, 'torse', 'bord_gilet', 'laine_mouton', line + nrm * -0.002, 0.0135, 1500, closed=True, seed=2)
     env = h.envelope([chemise, gilet])
-    for k, (ring, a) in enumerate(h.armholes(env, 'gilet')):
+    for k, (ring, a) in enumerate(h.armholes(gilet, 'gilet')):
         D.fluff(h, 'torse', 'emmanchure_%d' % k, 'laine_mouton', np.append(ring, ring[:1], 0), 0.0125, 420, closed=True, seed=5 + k)
     h.belt(h.envelope([chemise]), 0.950, 0.040, 'cuir_ceinture', buckle={'mat': 'metal_boucle', 'x': 0.0})
     h.beneath(gilet, 'torse', 'ceinture', gap=0.004)

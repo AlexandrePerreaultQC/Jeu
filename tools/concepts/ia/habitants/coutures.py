@@ -22,6 +22,7 @@ PIT = 0.011                               # l'éventail tourne un peu sous le ba
 HEAD = (0.20, 1.0)                        # entre ces parts de l'éventail, la manche passe de l'épaule du vêtement à la rondeur du bras
 SERRE = 0.11                              # sur cette longueur sous l'aisselle, la manche est serrée entre le bras et le corps (m)
 TENU = 0.80                               # jusqu'à cette part de l'éventail, le dessus de l'épaule est épinglé
+ECART = 0.010                             # la tête de manche ne s'écarte pas plus d'un arrondi régulier : l'étoffe du buste peut finir court ou en plis (m)
 
 
 class Emmanchure:
@@ -92,10 +93,13 @@ def armhole(cloth, x, y=1.350, lean=0.0, m=60):
         r = both(c)
         r = _round(np.nanmean(r, 0))
         c = c + (way * r[:, None]).mean(0)
-    rings = []
+    rings, seam, down = [], None, L.step(0.3, -0.2, np.sin(t))
     for d in (0.0, *UNDER):
         o = c - a * d
-        rings.append(o + way * _round(np.nanmean(both(o), 0))[:, None])
+        r = _round(np.nanmean(both(o), 0))
+        seam = r if seam is None else seam
+        r = np.minimum(r, seam + 0.001 + (1 - down) * 0.050)         # sous l'aisselle, le flanc du buste n'est plus l'emmanchure
+        rings.append(o + way * r[:, None])
     return Emmanchure(c, a, up, rings[0], rings[1:])
 
 
@@ -178,8 +182,9 @@ def sleeve(hole, build, radii, to=-0.462, ease=0.14, stretch=1.14, fabric='laine
         ok = np.isfinite(far) & (far < 0.11)
         far = np.where(ok, far, 0.0)
         on = np.where(ok, L.step(-0.35, 0.25, np.sin(t)), 0.0)      # dessous, elle va droit de la couture au bras
-        u2 = (uc + far * np.sin(t)) * on + (u0 * (1 - f) + u1 * f) * (1 - on)
-        z2 = (zc - far * np.cos(t)) * on + (z0 * (1 - f) + z1 * f) * (1 - on)
+        round_u, round_z = u0 * (1 - f) + u1 * f, z0 * (1 - f) + z1 * f
+        u2 = round_u + np.clip(uc + far * np.sin(t) - round_u, -ECART, ECART) * on
+        z2 = round_z + np.clip(zc - far * np.cos(t) - round_z, -ECART, ECART) * on
         bump = 1 + puff / 0.08 * math.sin(math.pi * f) * np.clip(np.sin(t), 0, 1) ** 0.7
         u = np.maximum((u2 * (1 - k) + u1 * k) * bump, 0.002)
         z = (z2 * (1 - k) + z1 * k) * (1 + puff / 0.10 * math.sin(math.pi * f))
@@ -222,13 +227,13 @@ def sleeve(hole, build, radii, to=-0.462, ease=0.14, stretch=1.14, fabric='laine
     out.axis = P0.mean(1)
     out.axis[:len(UNDER) + 1] = out.axis[len(UNDER) + 1]
     out.row = lambda y: int(np.argmin(np.abs(out.axis[:, 1] - y)))
-    out.sewn = len(UNDER)                                          # rang de la couture
+    out.seam = ring                                                # la couture, où sa maille reste fine
     return out
 
 
-def turned_in(ob, hole, deep=0.007):
-    """Le bord d'une étoffe coupée à l'emmanchure rentre vers l'intérieur : aucun jour entre elle et la
-    manche, même de biais."""
+def turned_in(ob, hole, depth=0.0, deep=0.010):
+    """Le bord d'une étoffe coupée à l'emmanchure (passé depth) rentre vers l'intérieur, de deep : aucun
+    jour entre elle et la manche, même de biais."""
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     edge = []
@@ -236,7 +241,7 @@ def turned_in(ob, hole, deep=0.007):
         if e.is_boundary:
             v = np.array([e.verts[0].co, e.verts[1].co]) @ TO_GAME.T
             w = v * np.where(v[:, :1] > 0, [1.0, 1, 1], [-1.0, 1, 1]) - hole.c
-            if np.abs(w @ hole.a).max() < 0.006 and np.linalg.norm(w, axis=1).max() < hole.far.max() + 0.02:
+            if np.abs(w @ hole.a - depth).max() < 0.012 and np.linalg.norm(w, axis=1).max() < hole.far.max() + 0.02:
                 edge.append(e)
     if edge:
         made = bmesh.ops.extrude_edge_only(bm, edges=edge)['geom']
