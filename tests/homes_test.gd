@@ -42,7 +42,7 @@ func _test_tiers() -> void:
 	var houses := _houses()
 	for b: Dictionary in houses:
 		var tier: int = _data.villages[b.village].tier
-		var table: Array = IslandGenerator.TIERS[tier].homes.map(func(l: Array) -> String: return l[0])
+		var table: Array = IslandGenerator.home_table(_data.villages[b.village]).map(func(l: Array) -> String: return l[0])
 		_check(table.has(b.kind), "%s dans un village de niveau %d" % [b.kind, tier])
 		seen[b.kind] = true
 		var nearest := {}

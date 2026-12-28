@@ -8,10 +8,10 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 
 # --- Réglages (mètres et secondes) ---
-const COME_FROM := Vector3(-150.0, 330.0, -100.0) ## d'où elle arrive, depuis le point visé
+const COME_FROM := Vector3(-400.0, 800.0, -260.0) ## d'où elle arrive, depuis le point visé
 const SIZE := 10.0            ## rayon de la roche
 const TRAIL := 34             ## flammes de la traînée
-const TRAIL_STEP := 5.0
+const TRAIL_STEP := 8.0      ## traînée longue : elle va vite
 const BEAM_HEIGHT := 260.0    ## colonne de lueur au point visé, vue de très loin
 const FLASH_SECONDS := 1.6
 const WAVE_REACH := 32.0      ## l'onde de poussière s'étend jusque-là

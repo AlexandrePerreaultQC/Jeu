@@ -43,7 +43,7 @@ var _hall_walls := ThroneHall.walls()
 var _hall_claims := ThroneHall.shrunk_walls(CLAIM_SKIN)
 var _bridges: Array[Dictionary] = []
 var _boxes := {}             ## Vector2i -> Array des bâtiments proches
-var _turrets: Array[Dictionary] = [] ## tourelles rondes du donjon
+var _turrets: Array[Dictionary] = [] ## tours rondes du château
 var _fields := {}            ## Vector2i (HASH) -> Array des champs proches {inv, half, top}
 var _covers := {}            ## sorte -> (Vector2i -> Array de Vector3 : x, z, rayon)
 ## Par case de l'île : 1 si aucune maison, aucun plancher ni aucun pont ne peut la toucher.
@@ -62,7 +62,7 @@ func setup(data: IslandData) -> void:
 	_bridges.clear()
 	_boxes.clear()
 	_fields.clear()
-	_turrets = data.keep_turrets()
+	_turrets = data.round_towers()
 	homes.setup(data)
 	decks.setup(data)
 	obstacles.setup(data)
@@ -91,8 +91,8 @@ func setup(data: IslandData) -> void:
 		if b.kind == "field":
 			_add_field(b, CropPlan.CROPS[CropPlan.sort_of(data, index)].height)
 			continue
-		if b.kind == "town_tower" or BuildingPlan.enterable(b.kind) \
-				or BuildingPlan.is_prop(b.kind): # les tours de rempart : voir decks
+		if b.kind == "town_tower" or b.kind == "castle_tower" or BuildingPlan.enterable(b.kind) \
+				or BuildingPlan.is_prop(b.kind): # les tours de rempart : voir decks, celles du château : _turrets
 			continue
 		if b.kind == "castle_keep":
 			_hall_y = b.pos.y
@@ -271,6 +271,17 @@ func walk_y(from: Vector3, to: Vector3) -> float:
 	return y
 
 
+## Ce qui porte un joueur annoncé ici : le sol, ou un escalier ou un plancher sur le bord
+## duquel repose sa capsule, le centre au-dessus du vide (pile de caisses, par exemple).
+func support_y(x: float, z: float, from: float) -> float:
+	var best := ground_y(x, z, from)
+	for side: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		var deck := decks.height(x + side.x * Decks.BODY, z + side.y * Decks.BODY, from)
+		if not is_nan(deck):
+			best = maxf(best, deck)
+	return best
+
+
 ## y : hauteur des pieds ; sans elle, au niveau du sol.
 func is_free(x: float, z: float, y := NAN) -> bool:
 	var limit := IslandData.HALF - 4.0
@@ -364,8 +375,10 @@ func ray_hit(a: Vector3, b: Vector3, walls := false) -> float:
 		if _data.height_at(p.x, p.z) > p.y:
 			best = float(k - 1) / steps
 			break
-	for turret in _turrets:
-		best = minf(best, _hit_turret(turret, a, b))
+	const SPAN := IslandData.CASTLE_HALF + 8.0 # au-delà, aucune tour ronde
+	if minf(a.x, b.x) < SPAN and maxf(a.x, b.x) > -SPAN and minf(a.z, b.z) < SPAN and maxf(a.z, b.z) > -SPAN:
+		for turret in _turrets:
+			best = minf(best, _hit_turret(turret, a, b))
 	best = minf(best, homes.ray_hit(a, b, not walls))
 	best = minf(best, decks.ray_hit(a, b))
 	best = minf(best, _hit_hall(a, b, walls))
@@ -429,7 +442,8 @@ func _hit_turret(turret: Dictionary, a: Vector3, b: Vector3) -> float:
 	var m: Vector2 = Vector2(a.x, a.z) - turret.pos
 	var d := Vector2(b.x - a.x, b.z - a.z)
 	var top: float = turret.top
-	var c := m.length_squared() - IslandData.TURRET_RADIUS * IslandData.TURRET_RADIUS
+	var radius: float = turret.radius
+	var c := m.length_squared() - radius * radius
 	var enter := 0.0
 	var leave := 1.0
 	if d.length_squared() > 0.000001:

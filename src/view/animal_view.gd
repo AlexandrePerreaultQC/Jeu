@@ -6,6 +6,7 @@ extends Node3D
 ## sorte quand elle n'en a pas (tools/blender/betes.py). Les deux lisent leurs cotes dans SHAPES :
 ## après un changement de forme, relancer leurs scripts puis graver.gd.
 
+const SheepMesh := preload("res://src/view/sheep_mesh.gd")
 const Smooth := preload("res://src/view/smooth.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const Body := preload("res://src/view/body_parts.gd")
@@ -35,6 +36,10 @@ const SHAPES := {
 	"fox": {"coat": Color(0.80, 0.36, 0.10), "leg": 0.28, "long": 0.72, "wide": 0.22, "deep": 0.25,
 			"hump": 0.02, "neck": [0.10, 0.12], "head": [0.19, 0.17, 0.18], "snout": [0.08, 0.07, 0.17],
 			"thick": 0.06, "gait": 1.6, "hop": 0.10, "extra": "brush"},
+	# « built » : pièces faites par sheep_mesh.gd, sans modèle Blender.
+	"sheep": {"built": true, "coat": Color(0.88, 0.86, 0.79), "leg": 0.40, "long": 0.95, "wide": 0.55, "deep": 0.50,
+			"hump": 0.02, "neck": [0.08, 0.08], "head": [0.22, 0.22, 0.28], "snout": [0.12, 0.10, 0.10],
+			"thick": 0.09, "gait": 1.2, "hop": 0.04, "extra": "none"},
 	"deer": {"coat": Color(0.58, 0.37, 0.20), "leg": 0.78, "long": 1.15, "wide": 0.38, "deep": 0.44,
 			"hump": 0.04, "neck": [0.22, 0.42], "head": [0.20, 0.22, 0.28], "snout": [0.12, 0.12, 0.18],
 			"thick": 0.09, "gait": 0.8, "hop": 0.10, "extra": "antlers", "attack": "butt"},
@@ -429,6 +434,9 @@ func _part(parent: Node3D, piece: String) -> void:
 func _piece(part: String) -> ArrayMesh:
 	var key := "%s/%s/%s" % [_model, _coat, part]
 	if not _cache.has(key):
+		if _shape.get("built", false):
+			_cache[key] = SheepMesh.piece(_shape, part)
+			return _cache[key]
 		var mesh: ArrayMesh = Body.piece("%s_%s" % [_model, part]).duplicate()
 		var paint := Body.beast_paint(_shape) if _model == _kind else Body.breed_paint(_model, Cosmetics.COATS.get(_coat, {}))
 		mesh.surface_set_material(0, _flex.supple(paint, part) if _flex != null and part in ["corps", "tete"] else paint)

@@ -143,6 +143,8 @@ var view_delay := 0.15
 const SEND_EVERY := 0.05
 
 var _link: RefCounted
+var _hops := 0 ## grands sauts faits
+var _way := -1 ## direction du dernier (degrés, -1 : sur place)
 var _move := {}
 var _attacked := false ## un clic plus court qu'un envoi ne doit pas se perdre
 var _since := SEND_EVERY
@@ -174,11 +176,15 @@ func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3
 		block := false, crouch := false) -> void:
 	_attacked = _attacked or attack
 	_move = {"k": "move", "dir": dir, "run": run, "aim": aim, "attack": attack, "pos": pos,
-			"block": block, "crouch": crouch}
+			"block": block, "crouch": crouch, "hop": _hops, "way": _way}
 
 
-## action : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
+## « jump » part avec les positions (match_server.gd). Autres actions : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
 func send_action(action: String, value: int) -> void:
+	if action == "jump":
+		_hops += 1
+		_way = value
+		return
 	if _link != null:
 		var msg := {"k": "act", "a": action, "v": value}
 		if action == "trade": # l'échange lu à l'écran, pas celui d'un autre marchand

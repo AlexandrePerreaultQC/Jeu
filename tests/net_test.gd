@@ -147,6 +147,7 @@ func _run() -> void:
 	var fb := sim.fighters[1]
 	fa.pos = Vector3(30.0, sim.ground.ground_y(30, LINE_Z), LINE_Z)
 	fb.pos = Vector3(31.2, sim.ground.ground_y(31.2, LINE_Z), LINE_Z)
+	fb.heading = PI * 0.5 # vers l'autre : le cap de sa plage de départ dépend de l'île
 	fa.weapons = ["sword", ""]
 	var hurt := [0.0]
 	var swings := [0]

@@ -19,6 +19,7 @@ const Massif := preload("res://src/world/massif.gd")
 const BossVersions := preload("res://src/world/boss_versions.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
+const CLEAR_WAYS := 24 ## directions où le terrain des essais doit être dégagé
 const START := 100.0 ## secondes : la trêve est finie, il fait jour
 const START_REACH := 40.0 ## m autour d'un départ : son arme attend au pied d'un arbre
 
@@ -108,11 +109,12 @@ func _find_place() -> Vector2:
 		if _data.inland[i] < 0.1 or p.length() < 150.0:
 			continue
 		var ok := true
-		for k in 8:
-			var side := p + Vector2.from_angle(k * TAU / 8.0) * 28.0
+		for k in CLEAR_WAYS:
+			var side := p + Vector2.from_angle(k * TAU / CLEAR_WAYS) * 28.0
 			ok = ok and _server.nav.straight_clear(p, side) and not _server.sim.ground.in_bush(
 					Vector3(p.x, _data.height_at(p.x, p.y), p.y)) \
-					and _server.sim.ground.line_clear(_at(p) + Vector3.UP, _at(side) + Vector3.UP)
+					and _server.sim.ground.line_clear(_at(p) + Vector3.UP, _at(side) + Vector3.UP) \
+					and not _server.sim.ground.crops_between(_at(p) + Vector3.UP, _at(side) + Vector3.UP) # on s'y voit
 		if ok:
 			return p
 	_check(false, "aucun terrain dégagé")
@@ -543,13 +545,17 @@ func _test_wall() -> void:
 					if spots.is_empty() and sim.ground.is_free(into.x, into.z) and sim.ground.is_free(out.x, out.z) \
 							and into.distance_to(out) < 1.6 and not sim.ground.line_clear(into + Vector3.UP, out + Vector3.UP):
 						spots = [Vector2(into.x, into.z), Vector2(out.x, out.z)]
-			if spots.is_empty() or _server.nav.path(spots[1], spots[0]).is_empty():
+			var way := PackedVector2Array() if spots.is_empty() else _server.nav.path(spots[1], spots[0])
+			if way.is_empty():
 				continue
+			var length := 0.0 # le tour jusqu'à la porte, qui peut passer par le pont d'un canal
+			for k in way.size() - 1:
+				length += way[k].distance_to(way[k + 1])
 			tried += 1
 			f.pos = _at(spots[0])
 			f.wanted = true
 			var guard := _spawn(kind, spots[1] - _place)
-			_run_for(12.0)
+			_run_for(maxf(12.0, length / Rules.WALK_SPEED + 6.0))
 			_check(f.hp < Rules.MAX_HP, "%s reste derrière le mur (%.1f m)" % [kind, guard.pos.distance_to(f.pos)])
 			break
 	_check(tried == 2, "aucune maison pour l'essai du mur")

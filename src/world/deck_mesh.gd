@@ -13,20 +13,20 @@ const LOOKS := {
 const TREAD := 0.06 ## dalle claire au bord de chaque marche, pour la voir
 
 
-static func build(mb: MeshBuilder, xf: Transform3D, plan: Dictionary) -> void:
+static func build(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, stone: Color = LOOKS.stone) -> void:
 	for part: Dictionary in plan.floors + plan.rails:
 		if part.draw != "":
 			var box: AABB = part.box
-			mb.box(xf, box.position, box.end, LOOKS[part.draw])
+			mb.box(xf, box.position, box.end, stone if part.draw == "stone" else LOOKS[part.draw])
 	for box: AABB in plan.trim:
-		mb.box(xf, box.position, box.end, LOOKS.stone.darkened(0.2))
+		mb.box(xf, box.position, box.end, stone.darkened(0.2))
 	for ramp: Dictionary in plan.ramps:
 		if ramp.draw == "":
 			continue
 		if ramp.draw == "crate":
 			CrateMesh.build(mb, xf, ramp)
 			continue
-		var color: Color = LOOKS[ramp.draw]
+		var color: Color = stone if ramp.draw == "stone" else LOOKS[ramp.draw]
 		for step in DeckPlan.steps(ramp):
 			var top := step.end.y
 			mb.box(xf, step.position, Vector3(step.end.x, top - TREAD, step.end.z), color.darkened(0.12))

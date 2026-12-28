@@ -168,7 +168,9 @@ func _test_flight() -> void:
 		view.update(STEP, eye, DAY)
 		_check(group.air and _flushes.has(kind), "%s : un coureur à 4 m les fait partir" % kind)
 		_run_for(view, 3.0, eye)
-		_check(group.air and group.pos[0].y > perch.y + 2.0, "%s : ils tournent en l'air" % kind)
+		# D'un toit vers la plage, la ronde descend avec la route : on juge au-dessus d'elle.
+		_check(group.air and group.pos[0].y > minf(perch.y, group.centre.y) + 2.0,
+				"%s : ils tournent en l'air" % kind)
 		client.fighters.clear()
 		_run_for(view, 40.0, eye)
 		_check(not group.air, "%s : retour au sol" % kind)

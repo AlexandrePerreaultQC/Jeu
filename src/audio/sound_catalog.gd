@@ -119,7 +119,7 @@ const SOUNDS := {
 				{"bp": [[310.0, 8.0], [760.0, 10.0, 0.7], [1680.0, 12.0, 0.35]], "d": 24.0, "gain": 2.6},
 				{"hp": 900.0, "lp": 3500.0, "d": 90.0, "gain": 0.7}]},
 	"parry": {"volume": -4.0, "range": 45.0, "pitch": 0.04, "variants": 2, "priority": 3, "limit": 4,
-			"len": 0.65, "color": 0.03, "layers": [
+			"len": 0.65, "color": 0.03, "peak": 0.7, "layers": [
 				{"src": "sine", "f": 1480.0, "d": 7.0},
 				{"src": "sine", "f": 2290.0, "d": 8.0, "gain": 0.8},
 				{"src": "sine", "f": 3710.0, "d": 11.0, "gain": 0.6},
