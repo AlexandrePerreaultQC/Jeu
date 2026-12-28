@@ -177,7 +177,7 @@ def armatrice(draft, out):
     nuque = hd.at(0, -34, -100)
     axe = L.unit(np.array([0, -0.30, 1.0]))
     masse = lambda g: [g.ell(hd.at(0, -14, -74), np.array([56, 50, 38]) * k, 0.02), g.ell(nuque, np.array([33, 31, 26]) * k, 0.008)]
-    tete = Q.hair(h, 'tete', argent, line=[(-120, -78), (-60, -70), (-10, -34), (16, 14), (46, 46), (74, 66), (100, 74)], thick=8.0, length=0.075, gap=0.012, size=0.0085, style='raie', smooth=True, tris=1500, extra=masse, ears=True)
+    tete = Q.hair(h, 'tete', argent, line=[(-120, -78), (-60, -70), (-10, -34), (16, 14), (46, 46), (74, 66), (100, 74)], thick=8.0, soft=34, length=0.075, gap=0.012, size=0.0085, style='raie', smooth=True, tris=1500, extra=masse, ears=True)
     ring = []                                                               # tresse en couronne
     for q in np.linspace(0, math.tau, 40, endpoint=False):
         d = np.array([math.sin(q), 0, -math.cos(q)])

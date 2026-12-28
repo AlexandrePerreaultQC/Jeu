@@ -73,7 +73,7 @@ Les habitants des villages (PNJ 1 à 10) viennent de `tools/concepts/ia/habitant
 
 Ce que tiennent le forgeron et le pêcheur, et ce qui est posé devant eux : `python tools/concepts/ia/habitants/outils.py assets/style`, puis `graver.gd -- --seulement=outils,postes`.
 
-Relire de près la tête tournée, le bras levé et la jambe en pleine course : ce qu'un col, une manche ou un ourlet cache au repos se découvre dès que le corps bouge.
+Relire de près la tête tournée, le bras levé et la jambe en pleine course : ce qu'un col, une manche ou un ourlet cache au repos se découvre dès que le corps bouge. Pour une tête nue, `soft` (`hair`, dans `coiffes.py`) fait naître les cheveux de la peau ; sans lui, leur bord épais, qu'une coiffe cache, a l'air d'une coque.
 
 Les bras sont cousus au corps : manche et buste partagent la même emmanchure, en plusieurs anneaux, et `src/view/soft_joints.gd` partage chaque anneau entre les deux os. Le creux de l'aisselle change d'un corps à l'autre : le script l'écrit dans `corps.json`, à côté du modèle. Chaque maillage reçoit ses plis par des variables d'instance ; Godot n'en sert que 4096 maillages par défaut, `project.godot` double cette place (`global_shader_variables/buffer_size`). Au pire, une île en montre environ 2 300. Une pièce gauche absente est celle de droite dans un miroir (`packed_mesh.gd`).
 
