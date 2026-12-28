@@ -315,8 +315,8 @@ def cordonnier(draft, out):
     manche = h.arm_cloth((0.072, 0.069, 0.066, 0.063, 0.054), 'laine', to=-0.385, ease=0.18, stretch=1.17, seed=16)
     h.sleeve(manche, 'laine_manche', (850, 560), cuff=0.030, cuff_mat='lin_revers')
     h.forearms(520)
-    chausse = h.leg_cloth((0.088, 0.082, 0.074, 0.066, 0.050), 'laine', to=-0.715, ease=0.10, stretch=1.10)
-    h.trousers(chausse, 'laine_chausse', (520, 560), cuff=0.0)
+    chausse = h.leg_cloth((0.088, 0.082, 0.074, 0.066, 0.046), 'laine', to=-0.742, ease=0.10, stretch=1.10)
+    h.trousers(chausse, 'laine_chausse', (520, 560), cuff=0.0, ankle=True)
     f = C.shoe(h, 'cuir_soulier', 'soulier', 0.112, (1000, 0), width=0.96, point=0.010)
     C.laces(h, f, 'lacet', count=3)
 

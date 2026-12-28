@@ -377,9 +377,9 @@ def bouffon(draft, out):
         h.sleeve(manche, mat, (800, 650), name='manche_' + side, cuff=0.020, cuff_mat='drap_lisere')
         if side == 'g':
             h.to_left('bras_d', 'avant_bras_d')
-    chausse = h.leg_cloth((0.086, 0.080, 0.066, 0.062, 0.043), 'laine', to=-0.735, ease=0.05, stretch=1.03)
+    chausse = h.leg_cloth((0.086, 0.080, 0.066, 0.062, 0.043), 'laine', to=-0.742, ease=0.05, stretch=1.03)
     for side, mat, soul in (('g', 'laine_chausse_g', 'cuir_poulaine_g'), ('d', 'laine_chausse_d', 'cuir_poulaine_d')):
-        h.trousers(chausse, mat, (550, 600), name='chausse_' + side, cuff=0.0)
+        h.trousers(chausse, mat, (550, 600), name='chausse_' + side, cuff=0.0, ankle=True)
         f = C.shoe(h, soul, 'soulier', 0.088, (950, 0), width=0.94, point=0.072)
         bag = L.Kitbag()
         tip = f.cast((0, C.GROUND + 0.020, -0.40), (0, 0, 1))

@@ -212,6 +212,7 @@ def recrue(draft, out):
     h.forearms(560, hairy=0.15)
     braie = h.leg_cloth((0.092, 0.088, 0.080, 0.070, 0.056), 'laine', to=-0.680, ease=0.14, stretch=1.12, seed=5)
     h.trousers(braie, 'laine_braie', (420, 520), cuff=0.0)
+    h.hose((150, 138, 112), shoe=0.105, top=-0.648, slim=0.84)
     C.shoe(h, 'cuir_soulier', 'soulier', 0.105, (950, 0), width=0.98, loose=0.004)
     jambe = W.on_cloth(braie, KN)
     bag = L.Kitbag()                                                        # bandes de laine croisées sur les mollets

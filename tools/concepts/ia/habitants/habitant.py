@@ -19,6 +19,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 import anatomie as A
+import chaussures as C
 import coutures as Co
 import etoffe as E
 import forme
@@ -47,6 +48,7 @@ L.Field.object = _carved
 
 F = np.float32
 EL, KN, AN = -0.265, -0.41, -0.335
+ON_ANKLE = (np.array([0.001, KN + AN, 0.012]), 0.996, 0.85)   # où se ferme le bout d'un bas (etoffe.object, bottom)
 
 # Pose au repos du jeu (body_motion.gd, HAND et IDLE) ; mains, coudes, pieds : [gauche, droite].
 REST = {
@@ -319,6 +321,17 @@ class Habitant:
         opts = {'red': 0.35, **{k: v for k, v in self.skin.items() if k != 'red'}, **more}
         self.recipes[name] = lambda t: Mt.skin(t, self.tone, seed=self.seed + 5, **opts)
 
+    def wrists(self, top=-0.375, tris=220):
+        """Le bout nu de l'avant-bras, dans la manche : le poignet continue la main, quel que soit son angle."""
+        ob = A.arm(self.b, 0.0030 * self.step).object('poignet_nu', 'derme_bras', tris * 3)
+        maille.clip(ob, lambda v: top - v[:, 1])
+        ob = P.shift([ob], (0, -EL, 0))[0]
+        self.pieces['avant_bras_d'].append(ob)
+        if 'avant_bras_g' in self.pieces:
+            self.pieces['avant_bras_g'] += P.mirror([ob])
+        self._limb_skin('derme_bras', veins=0.35 * self.b['muscle'])
+        self.dense['derme_bras'] = 0.5
+
     def forearms(self, tris=700, stain=None, hairy=0.0, upper=False):
         """Avant-bras nus (manches retroussées) ; upper : le bras nu aussi, à partir de cette hauteur
         (repère de l'épaule), d'une seule peau qui plie au coude."""
@@ -445,6 +458,9 @@ class Habitant:
             maille.hemmed(low if long_ else obs, band)
             if long_:
                 low += band
+                if not lined:                                      # ni au travers de la manche, au-delà de l'ourlet
+                    self.inside(mat)
+                    low += cloth.plug(name + '_fond', mat + '_envers', drop=-0.010, row=cloth.row(cloth.axis[-1][1] + inside - 0.005), off=0.002, below=True)
             else:
                 self.pieces['bras_d'] += band
         if low:
@@ -478,36 +494,45 @@ class Habitant:
         for piece in down:
             self.sleeves |= {ob.name.split('.')[0] for ob in self.pieces[piece] if ob not in worn[piece]}
 
-    def trousers(self, cloth, mat, tris=(700, 800), name='braie', cuff=0.014, cuff_mat=None):
-        """Range une jambe de pantalon simulée (repère de la hanche) sur cuisse et tibia."""
+    def trousers(self, cloth, mat, tris=(700, 800), name='braie', cuff=0.014, cuff_mat=None, ankle=False):
+        """Range une jambe de pantalon simulée (repère de la hanche) sur cuisse et tibia. ankle : des
+        chausses, dont le bout se ferme sur la cheville (voir foot)."""
         fine = lambda v: 1 - 0.55 * np.exp(-((v[:, 1] - KN) / 0.050) ** 2)      # le pli du genou
-        whole = cloth.object(name + '_haut', mat, sum(tris), weight=fine)[0]
+        whole = cloth.object(name + '_haut', mat, sum(tris), weight=fine, bottom=ON_ANKLE if ankle else None)[0]
         top, end = Co.split(whole, KN, (name + '_haut', name + '_bas'))
         self.pieces['cuisse_d'].append(top)
         low = [end]
         if cuff:
             low += maille.hemmed(low, cloth.hem(name + '_revers', cuff_mat or mat, 'low', cuff, 0.03))
         self.pieces['tibia_d'] += P.shift(low, (0, -KN, 0))
+        if ankle:
+            self.foot(cloth, mat)
 
     def stockings(self, cloth, mat, tris=700, top=-0.445, name='chausses', ankle=False):
         """Bas : la partie d'une jambe d'étoffe sous le genou (top, repère de la hanche). ankle : le
-        bout se ferme sur la cheville, où le pied (chaussures.foot_sock) le continue."""
-        n = len(cloth.P)
-        if ankle:
-            c = np.array([0.001, KN + AN, 0.012])
-            cloth.end = float(np.linalg.norm((cloth.P[-1] - cloth.P[-1].mean(0)) * [1, 0, 1], axis=1).mean())
-        obs = cloth.object(name, mat, tris, rows=(cloth.row(top), n - 1), bottom=(c, 0.996, 0.85) if ankle else None)
+        bout se ferme sur la cheville (voir foot)."""
+        obs = cloth.object(name, mat, tris, rows=(cloth.row(top), len(cloth.P) - 1), bottom=ON_ANKLE if ankle else None)
         self.pieces['tibia_d'] += P.shift(obs, (0, -KN, 0))
         return cloth
 
-    def hose(self, color, dark=None, shoe=0.10, tris=300, mat='laine_bas', seed=1):
-        """Bas de laine sous une longue jupe, du genou jusque dans le soulier (shoe : sa hauteur) : à
-        chaque pas la jupe découvre une jambe, pas un vide."""
-        low = KN - 0.412 + shoe - 0.030
-        c = self.leg_cloth((0.084, 0.078, 0.066, 0.061, 0.043 if shoe < 0.15 else 0.050), 'laine', to=max(low, -0.735), ease=0.03, stretch=1.04, seed=seed)
-        self.stockings(c, mat, tris, top=-0.418)
+    def hose(self, color, dark=None, shoe=0.10, tris=300, mat='laine_bas', seed=1, top=-0.418, slim=1.0):
+        """Bas de laine sous une longue jupe ou un pantalon court, du genou (top) jusque dans la
+        chaussure (shoe : sa hauteur) : à chaque pas on découvre une jambe, pas un vide. slim : plus
+        serré, pour ne pas ressortir d'un pantalon."""
+        low = shoe < 0.13                                          # un soulier : le bas continue jusque sous le pied
+        r = (0.084, 0.078, 0.066 * slim, 0.061 * slim, 0.043 if low else 0.050)
+        c = self.leg_cloth(r, 'laine', to=-0.742 if low else max(KN - 0.412 + shoe - 0.030, -0.735), ease=0.03, stretch=1.04, seed=seed)
+        self.stockings(c, mat, tris, top=top, ankle=low)
+        if low:
+            self.foot(c, mat, instep=shoe < 0.07)
         self.recipes[mat] = lambda t: Mt.cloth(t, color, dark or tuple(0.78 * k for k in color), 'serge', 0.0024, wear=0.2, seed=seed + 70)
         self.dense.setdefault(mat, 0.6)
+
+    def foot(self, cloth, mat, tris=200, instep=False):
+        """Le pied d'un bas ou d'une chausse (cloth), dans sa chaussure : la cheville plie sans trou.
+        instep : le cou-de-pied aussi, que découvre un sabot ou une babouche."""
+        r = float(np.linalg.norm((cloth.P[-1] - cloth.P[-1].mean(0)) * [1, 0, 1], axis=1).mean())
+        C.foot_sock(self, mat, r, tris=tris, instep=instep)
 
     def turnover(self, cloth, mat, y, tall=0.040, out=0.0065, name='revers', piece='tibia_d', shift=-KN, step=2, up=0.006):
         """Bord rabattu d'un bas ou d'une chaussette, à la hauteur y de l'étoffe : une bande épaisse
@@ -632,7 +657,7 @@ class Habitant:
                 self.pieces['bas'] += maille.hemmed(self.made(cloth, 'bas'), cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside), self.linings(cloth, 'bas')) if hem else []
             if collar:
                 high = cloth.object(name + '_haut', mat, tris[0] or 420, rows=(0, cloth.row(deep)))
-                self.pieces['torse'] += high + maille.hemmed(high, cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018))
+                self.pieces['torse'] += high + maille.hemmed(high, cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.030))
                 self.pieces['torse'] += cloth.plug(name + '_fond', 'fond_ombre')
             return
         up = 'torse' if w > 1 else 'bas'
@@ -645,7 +670,7 @@ class Habitant:
         if fine is not None:
             self.cut_armholes([ob for ob in self.pieces[up] if ob.name.startswith(name) and not ob.name.endswith('_jupe')], hole)
         if collar:
-            self.pieces[up] += maille.hemmed(self.made(cloth, up), cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018))
+            self.pieces[up] += maille.hemmed(self.made(cloth, up), cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.030))
         if plug:
             self.pieces[up] += cloth.plug(name + '_fond', 'fond_ombre')
         if hem:
@@ -716,29 +741,30 @@ class Habitant:
                 L.set_points(ob, v.astype(F))
                 maille.settle(ob, over, min(gap, 0.0015), keep=keep)
 
-    def covered(self, cloth, name='', gap=0.004, far=0.045, piece='torse'):
-        """Le haut des manches (objets du bras dont le nom commence par name) s'aplatit sous une étoffe
-        posée sur les épaules : cape, collet, châle. Un bras sert aux deux côtés : il passe sous
-        l'étoffe et sous son image dans le miroir."""
+    def covered(self, cloth, gap=0.003, far=0.045, piece='torse'):
+        """Le haut des manches s'aplatit sous une étoffe posée sur les épaules : cape, collet, châle.
+        Chaque bras passe sous sa moitié à elle. Près de la couture, il s'enfonce exactement comme le
+        vêtement (beneath) : elle ne s'ouvre pas."""
         flip = np.array([-1.0, 1, 1])
         P_, N_ = cloth.P.reshape(-1, 3), cloth.N.reshape(-1, 3)
-        over = []
-        for v, t in self.outside(cloth, piece):
-            over += [(v, t), (v * flip, t[:, ::-1])]
-        for ob in self.pieces['bras_d']:
-            if not ob.name.startswith(name):
-                continue
-            v = L.points(ob).astype(float) + A.SHOULDER
-            for s in (np.ones(3), flip):
-                d, i = cloth.tree.query(v * s, workers=4)
-                off = v * s - P_[i]
-                up = (off * N_[i]).sum(1)
-                past = np.linalg.norm(off - up[:, None] * N_[i], axis=1)            # passé le bord, elle retrouve son ampleur
+        for arm, side in (('bras_d', 1.0), ('bras_g', -1.0)):
+            for ob in self.pieces.get(arm, ()):
+                twin = flip if ob.get('miroir') else np.ones(3)       # une copie se lit à droite, où elle est à l'endroit
+                shoulder = A.SHOULDER * [side * twin[0], 1, 1]
+                over = [(v * twin, t if twin[0] > 0 else t[:, ::-1]) for v, t in self.outside(cloth, piece)]
+                v = L.points(ob).astype(float) * twin + shoulder
+                d, i = cloth.tree.query(v * twin, workers=4)
+                normal = N_[i] * twin
+                off = v - P_[i] * twin
+                up = (off * normal).sum(1)
+                past = np.linalg.norm(off - up[:, None] * normal, axis=1)
+                sewn = min((q.near(v * [side * twin[0], 1, 1]) for q, _ in self.seams), key=np.min, default=np.full(len(v), 1.0))
+                loose = L.step(0.010, 0.032, past) * L.step(0.008, 0.035, sewn)        # passé le bord, elle retrouve son ampleur
                 hit = (d < far) & (up > -gap)
-                v[hit] -= N_[i[hit]] * s * ((up[hit] + gap) * (1 - L.step(0.010, 0.032, past[hit])))[:, None]
-            L.set_points(ob, v.astype(F))
-            maille.settle(ob, over, 0.0015, 0.020)
-            L.set_points(ob, (L.points(ob) - A.SHOULDER).astype(F))
+                v[hit] -= normal[hit] * ((up[hit] + gap) * (1 - loose[hit]))[:, None]
+                L.set_points(ob, v.astype(F))
+                maille.settle(ob, over, 0.0015, 0.020)
+                L.set_points(ob, ((L.points(ob) - shoulder) * twin).astype(F))
 
     def made(self, cloth, piece):
         """Les mailles déjà tirées d'une étoffe dans cette pièce, sans leur envers."""
@@ -905,11 +931,15 @@ class Habitant:
     # --- fin
 
     def finish(self, out, titre, texte, tete=(0.0, 1.655, -0.02), rayon=0.205, tour=0.0, size=None, **more):
+        if self.draped and 'bras_g' not in self.pieces and 'bras_g' not in self.absent:
+            self.pieces['bras_g'] = P.mirror(self.pieces['bras_d'])
         for cloth, names in self.draped:       # rien de ce qu'elles couvrent n'en ressort
             for name in names:
-                self.beneath(cloth, 'torse', name, 0.003)
+                self.beneath(cloth, 'torse', name, 0.003, 0.045)
             if not hasattr(cloth, 'hole'):
                 self.covered(cloth)
+        if not any(ob.name.startswith('avant_bras_nu') for ob in self.pieces['avant_bras_d']):
+            self.wrists()
         pieces = {k: v for k, v in self.pieces.items() if v}
         for name in ('bras', 'avant_bras', 'cuisse', 'tibia', 'pied'):
             if name + '_d' in pieces and name + '_g' not in pieces and name + '_g' not in self.absent:

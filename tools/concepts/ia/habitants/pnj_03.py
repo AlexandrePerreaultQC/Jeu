@@ -323,7 +323,7 @@ def fumeur(draft, out):
     h.stockings(bas, 'laine_bas', 800, top=-0.462, ankle=True)
     h.turnover(bas, 'laine_bas_revers', -0.452, tall=0.044, out=0.0085)
     C.shoe(h, 'bois_sabot', 'sabot', 0.100, (1100, 0))
-    C.foot_sock(h, 'laine_pied', bas.end)
+    h.foot(bas, 'laine_pied', 320, instep=True)
 
     env = h.envelope([chemise])
     gilet = D.vest(h, env, top=1.494, low=0.800, gap=lambda y: 0.30 + 0.16 * float(np.clip((1.10 - y) / 0.3, 0, 1)) + 0.20 * float(np.clip((y - 1.34) / 0.15, 0, 1)), fabric='cuir', seed=62, lift=0.012, flare=0.030)

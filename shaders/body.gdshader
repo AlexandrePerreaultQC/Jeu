@@ -20,10 +20,11 @@ uniform float bend = 0.0;
 uniform vec3 bend_at = vec3(0.0);
 uniform float bend_end = 0.0;
 uniform vec3 bend_end_at = vec3(0.0);
-// Épaules, coudes et genoux souples (src/view/soft_joints.gd), avec les mêmes parts : la rotation
-// (quaternion) de l'os d'avant, autour de l'origine de la pièce, et celle de l'os d'après, autour
-// de joint_next_at. Par maille, pour que tout un personnage garde une seule matière.
+// Articulations souples (src/view/soft_joints.gd), avec les mêmes parts : la rotation (quaternion)
+// de l'os d'avant, autour de joint_held_at (l'origine de la pièce pour un membre), et celle de l'os
+// d'après, autour de joint_next_at. Par maille : tout un personnage garde une seule matière.
 instance uniform vec4 joint_held = vec4(0.0, 0.0, 0.0, 1.0);
+instance uniform vec3 joint_held_at = vec3(0.0);
 instance uniform vec4 joint_next = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform vec3 joint_next_at = vec3(0.0);
 varying vec3 at;
@@ -59,7 +60,7 @@ void vertex() {
 	}
 	VERTEX = joint_next_at + part_turn(VERTEX - joint_next_at, joint_next, 1.0 - COLOR.a);
 	NORMAL = part_turn(NORMAL, joint_next, 1.0 - COLOR.a);
-	VERTEX = part_turn(VERTEX, joint_held, COLOR.b);
+	VERTEX = joint_held_at + part_turn(VERTEX - joint_held_at, joint_held, COLOR.b);
 	NORMAL = part_turn(NORMAL, joint_held, COLOR.b);
 }
 void fragment() {

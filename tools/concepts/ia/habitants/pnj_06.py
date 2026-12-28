@@ -348,9 +348,9 @@ def elegant(draft, out):
     h.sleeve(bouffant, 'soie_creves', (1050, 0), name='bouffant', cuff=0.014, cuff_mat='soie_galon', inside=0.02)
     dentelle = h.arm_cloth((0.050, 0.049, 0.048, 0.050, 0.058), 'lin', to=-0.486, ease=0.22, stretch=1.05, seed=21)
     h.sleeve(dentelle, 'lin_dentelle', (0, 320), name='dentelle', cuff=0.0, head_rows=dentelle.row(-0.42), lined=0.05)
-    chausse = h.leg_cloth((0.084, 0.080, 0.066, 0.061, 0.042), 'laine', to=-0.735, ease=0.04, stretch=1.03)
+    chausse = h.leg_cloth((0.084, 0.080, 0.066, 0.061, 0.042), 'laine', to=-0.742, ease=0.04, stretch=1.03)
     for side, mat in (('g', 'laine_chausse_g'), ('d', 'laine_chausse_d')):
-        h.trousers(chausse, mat, (430, 480), name='chausse_' + side, cuff=0.0)
+        h.trousers(chausse, mat, (430, 480), name='chausse_' + side, cuff=0.0, ankle=True)
         C.shoe(h, 'cuir_poulaine', 'soulier', 0.086, (900, 0), width=0.90, point=0.052)
         bag = L.Kitbag()                                                    # jarretière nouée sous le genou
         r = np.linalg.norm(chausse.P[chausse.row(KN - 0.050)][:, [0, 2]] - chausse.P[chausse.row(KN - 0.050)][:, [0, 2]].mean(0), axis=1).max()
