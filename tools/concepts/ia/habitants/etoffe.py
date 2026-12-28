@@ -526,8 +526,9 @@ class Etoffe:
         out.source = self
         return out
 
-    def plug(self, name, mat, drop=0.045, center=None, row=2, step=2, off=0.006, below=False):
-        """Fond sombre d'une encolure ou d'une manche : on ne voit jamais au travers du vêtement.
+    def plug(self, name, mat, drop=0.045, center=None, row=2, step=2, off=0.003, below=False):
+        """Fond sombre d'une encolure ou d'une manche : on ne voit jamais au travers du vêtement. Son
+        bord se cache dans l'épaisseur de l'ourlet (off), qui doit descendre plus bas que lui.
         below : vu d'en bas (l'intérieur d'une jupe)."""
         P = (self.P[row] - self.N[row] * off)[::step]
         c = P.mean(0) - np.array([0, drop, 0]) if center is None else np.asarray(center, float)

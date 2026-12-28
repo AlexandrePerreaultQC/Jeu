@@ -34,7 +34,7 @@ def bucheron(draft, out):
     h = B.Habitant('03-habitue-1', {'muscle': 0.95, 'fat': 0.72, 'shoulders': 22, 'limb': 1.14, 'hand': 1.08}, {
         'age': 0.36, 'fat': 0.45, 'full': 0.5, 'nose': 1.16, 'nose_wide': 1.25, 'tip': 1.18, 'tip_up': 1.5, 'smile': 1.0, 'gape': 9.5, 'mouth': 29, 'mouth_y': 2.0, 'lip_up': 0.75, 'squint': 0.30, 'brow': 1.15, 'brow_y': 2.5, 'cheekbone': 1.2,
         'jaw': 5, 'neck': 1.22, 'bag': 0.4, 'fold': 0.6, 'wide': 1.04}, 'clair', 31, draft)
-    h.visage(hide=lambda v: h.head.local(v)[1] > 64, red=1.5, drunk=0.9, tired=0.3, brows=(122, 60, 30), brow_size=1.7, eyes=dict(iris=((88, 124, 148), (46, 70, 96), (140, 150, 120)), red=0.4))
+    h.visage(low=1.310, wide=0.150, hide=lambda v: h.head.local(v)[1] > 64, red=1.5, drunk=0.9, tired=0.3, brows=(122, 60, 30), brow_size=1.7, eyes=dict(iris=((88, 124, 148), (46, 70, 96), (140, 150, 120)), red=0.4))
     roux = ((82, 37, 20), (134, 66, 35), (174, 100, 58))
     tuque = Q.beanie(h, 'laine_tuque', front=46, side=24, back=-32, tall=24, slouch=0, roll=14, tris=1200, roll_mat='laine_tuque_bord', folds=7)
     hd = h.head
@@ -302,7 +302,7 @@ def fumeur(draft, out):
     h = B.Habitant('03-habitue-3', {'muscle': 0.1, 'fat': 0.15, 'hunch': 18, 'limb': 0.96}, {
         'age': 0.92, 'fat': -0.10, 'nose': 1.26, 'nose_wide': 1.30, 'tip': 1.40, 'nose_long': 1, 'hump': 0.5, 'ear': 1.28, 'ear_out': 0.55, 'smile': 0.60, 'lip_up': 0.45, 'lip_low': 0.6, 'squint': 0.28, 'bag': 0.8, 'hood': 0.65, 'brow_y': 2.0,
         'chin': 3.0, 'jowl': 0.4, 'fold': 0.75, 'cheekbone': 1.25, 'mouth': 24}, 'clair', 33, draft)
-    h.visage(hide=lambda v: h.head.local(v)[1] > 88, red=1.3, drunk=0.5, spots=0.8, tired=0.6, brow_grey=1.0, brow_size=1.6, eyes=dict(iris=((96, 122, 134), (56, 78, 92), (132, 130, 104)), red=0.4))
+    h.visage(low=1.310, wide=0.150, hide=lambda v: h.head.local(v)[1] > 88, red=1.3, drunk=0.5, spots=0.8, tired=0.6, brow_grey=1.0, brow_size=1.6, eyes=dict(iris=((96, 122, 134), (56, 78, 92), (132, 130, 104)), red=0.4))
     blanc = ((112, 100, 84), (164, 150, 128), (202, 188, 162))
     hd = h.head
     calotte = Q.beanie(h, 'laine_calotte', front=76, side=62, back=36, tall=5, slouch=0, roll=5, tris=620, roll_mat='laine_calotte_bord')
@@ -323,7 +323,7 @@ def fumeur(draft, out):
     h.stockings(bas, 'laine_bas', 800, top=-0.462, ankle=True)
     h.turnover(bas, 'laine_bas_revers', -0.452, tall=0.044, out=0.0085)
     C.shoe(h, 'bois_sabot', 'sabot', 0.100, (1100, 0))
-    C.foot_sock(h, 'laine_pied', bas.end)
+    h.foot(bas, 'laine_pied', 320, instep=True)
 
     env = h.envelope([chemise])
     gilet = D.vest(h, env, top=1.494, low=0.800, gap=lambda y: 0.30 + 0.16 * float(np.clip((1.10 - y) / 0.3, 0, 1)) + 0.20 * float(np.clip((y - 1.34) / 0.15, 0, 1)), fabric='cuir', seed=62, lift=0.012, flare=0.030)

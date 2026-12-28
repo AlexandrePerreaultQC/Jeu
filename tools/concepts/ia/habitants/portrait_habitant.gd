@@ -5,9 +5,11 @@ extends SceneTree
 ## Arguments : --modele=/chemin/sans/extension --out=/chemin/prefixe
 ## Facultatifs : --vues=face,pres,dos,cote --fin=1 (double finesse) --pas=0.0 (pas de marche)
 ## --gros=nom:x,y,z,rayon,angle;... (gros plans en plus, point visé dans le repère du modèle)
+## --allure=1.6:6 (vrais pas du jeu, à cette vitesse en m/s : autant d'images par tour de jambes, numérotées)
 
 const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
+const BodyMotion := preload("res://src/view/body_motion.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
 const SIZE := Vector2i(900, 1000)
@@ -41,6 +43,16 @@ func _run() -> void:
 	if args.has("pas"):
 		_stride(pose, float(args.pas))
 	rig.pose(pose)
+	if args.has("allure"):
+		for step: int in int(args.allure.get_slice(":", 1)):
+			rig.pose(_walk(float(args.allure.get_slice(":", 0)), step / float(args.allure.get_slice(":", 1))))
+			await _photos(args, info, vp, cam, actor, rig, "_%d" % step)
+	else:
+		await _photos(args, info, vp, cam, actor, rig, "")
+	quit()
+
+
+func _photos(args: Dictionary, info: Dictionary, vp: SubViewport, cam: Camera3D, actor: Node3D, rig: BodyRig, mark: String) -> void:
 	var closeups := {}
 	for entry: String in args.get("gros", "").split(";", false):
 		closeups[entry.get_slice(":", 0)] = entry.get_slice(":", 1).split_floats(",")
@@ -66,9 +78,8 @@ func _run() -> void:
 			await process_frame
 		await RenderingServer.frame_post_draw
 		var image := vp.get_texture().get_image()
-		image.save_png("%s_%s.png" % [args.out, view])
-		print("image ", view, " boîte ", box.size)
-	quit()
+		image.save_png("%s_%s%s.png" % [args.out, view, mark])
+		print("image ", view, mark, " boîte ", box.size)
 
 
 func _studio(fine: int) -> SubViewport:
@@ -186,6 +197,20 @@ func _pose(p: Dictionary) -> BodyPose:
 	pose.slide = p.get("glisse", 0.0)
 	pose.grip = p.get("prise", 0.0)
 	pose.grip_k = p.get("prise_k", 0.0)
+	return pose
+
+
+## Un vrai pas du jeu : à cette vitesse (m/s), à cette part du tour de jambes.
+func _walk(speed: float, part: float) -> BodyPose:
+	var motion := BodyMotion.new()
+	motion.start(0.0)
+	var now := {"velocity": Vector3(0, 0, -speed)}
+	for k in 60:
+		motion.advance(1.0 / 30.0, now)
+	while absf(wrapf(motion.phase - part, -0.5, 0.5)) > 0.004:
+		motion.advance(0.002, now)
+	var pose := BodyPose.new()
+	motion.fill(pose)
 	return pose
 
 

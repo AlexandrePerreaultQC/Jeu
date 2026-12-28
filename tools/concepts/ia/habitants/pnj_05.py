@@ -197,7 +197,7 @@ def teinturiere(draft, out):
 def tailleur(draft, out):
     h = B.Habitant('05-artisan-2', {'muscle': 0.95, 'fat': 0.55, 'shoulders': 20, 'limb': 1.08, 'hand': 1.10}, {
         'age': 0.58, 'fat': 0.22, 'nose': 1.14, 'nose_wide': 1.28, 'crooked': 3.0, 'hump': 1.5, 'jaw': 6, 'chin': 2.0, 'brow': 1.30, 'squint': 0.30, 'fold': 0.55, 'bag': 0.5, 'neck': 1.18, 'cheekbone': 1.1, 'mouth': 26, 'wide': 1.03, 'ear': 1.08}, 'clair', 52, draft)
-    h.visage(low=1.385, red=1.0, tired=0.4, beard=0.55, beard_color=(92, 80, 68), brows=(98, 76, 56), brow_grey=0.35, brow_size=1.6, look=(0.02, -0.03), eyes=dict(iris=((98, 112, 118), (58, 70, 78), (128, 120, 90)), red=0.3))
+    h.visage(low=1.310, wide=0.150, red=1.0, tired=0.4, beard=0.55, beard_color=(92, 80, 68), brows=(98, 76, 56), brow_grey=0.35, brow_size=1.6, look=(0.02, -0.03), eyes=dict(iris=((98, 112, 118), (58, 70, 78), (128, 120, 90)), red=0.3))
     gris = ((86, 70, 56), (130, 110, 90), (166, 148, 124))
     Q.handlebar(h, 'moustache', gris, reach=60.0, rise=20.0, size=7.4, count=11, lift=6.0, grey=((176, 162, 140), 0.35))
     h.hands('poing', 'poing', bar=0.0165, bar_left=0.0108, red=0.8, hairy=0.4, veins=0.35)
@@ -315,8 +315,8 @@ def cordonnier(draft, out):
     manche = h.arm_cloth((0.072, 0.069, 0.066, 0.063, 0.054), 'laine', to=-0.385, ease=0.18, stretch=1.17, seed=16)
     h.sleeve(manche, 'laine_manche', (850, 560), cuff=0.030, cuff_mat='lin_revers')
     h.forearms(520)
-    chausse = h.leg_cloth((0.088, 0.082, 0.074, 0.066, 0.050), 'laine', to=-0.715, ease=0.10, stretch=1.10)
-    h.trousers(chausse, 'laine_chausse', (520, 560), cuff=0.0)
+    chausse = h.leg_cloth((0.088, 0.082, 0.074, 0.066, 0.046), 'laine', to=-0.742, ease=0.10, stretch=1.10)
+    h.trousers(chausse, 'laine_chausse', (520, 560), cuff=0.0, ankle=True)
     f = C.shoe(h, 'cuir_soulier', 'soulier', 0.112, (1000, 0), width=0.96, point=0.010)
     C.laces(h, f, 'lacet', count=3)
 

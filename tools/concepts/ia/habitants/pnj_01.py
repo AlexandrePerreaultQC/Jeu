@@ -25,7 +25,7 @@ def salt(t, c, amount=0.6, color=(206, 204, 192), seed=0, where=1.0):
 def pecheur(draft, out):
     h = B.Habitant('01-pauvre-1', {'muscle': 0.15, 'fat': -0.35, 'hunch': 12}, {
         'age': 0.92, 'fat': -0.55, 'nose': 1.12, 'nose_long': 3, 'hump': 2.0, 'bag': 0.8, 'hood': 0.75, 'fold': 0.95, 'lip_up': 0.4, 'lip_low': 0.55, 'brow': 1.2, 'ear': 1.15, 'open_': 0.80, 'squint': 0.18, 'frown': 0.25}, 'halé', 11, draft)
-    h.visage(red=1.0, dirt=0.35, spots=0.8, tired=0.9, brow_grey=0.95, brow_size=1.45, eyes=dict(iris=((104, 132, 146), (62, 88, 104), (140, 140, 116)), red=0.55))
+    h.visage(low=1.310, wide=0.150, red=1.0, dirt=0.35, spots=0.8, tired=0.9, brow_grey=0.95, brow_size=1.45, eyes=dict(iris=((104, 132, 146), (62, 88, 104), (140, 140, 116)), red=0.55))
     blanc = ((108, 96, 80), (158, 144, 122), (196, 182, 156))
     foulard = Q.scarf(h, 'lin_foulard', front=48, side=12, back=-42, thick=4.5, knot='nuque', seed=3, tails=(0.105, 0.036))
     hd = h.head
@@ -135,7 +135,7 @@ def pecheur(draft, out):
 def fagots(draft, out):
     h = B.Habitant('01-pauvre-2', {'sex': 'f', 'muscle': 0.2, 'fat': -0.05, 'hunch': 20}, {**V.VIEILLE_FEMME, 'nose_long': 1, 'hump': 0.8}, 'clair', 12, draft)
     couvert = lambda v: (lambda x, y, z: (z < 22) & (y > -118) | (y > 80))(*h.head.local(v))     # tout ce que le fichu cache
-    h.visage(hide=couvert, red=1.1, dirt=0.25, spots=0.9, tired=0.7, brow_grey=0.7, brow_size=0.75, eyes=dict(iris=((112, 110, 78), (70, 66, 46), (128, 104, 60)), red=0.35))
+    h.visage(low=1.310, wide=0.150, hide=couvert, red=1.1, dirt=0.25, spots=0.9, tired=0.7, brow_grey=0.7, brow_size=0.75, eyes=dict(iris=((112, 110, 78), (70, 66, 46), (128, 104, 60)), red=0.35))
     gris = ((92, 84, 74), (140, 130, 114), (178, 166, 144))
     fichu = Q.scarf(h, 'laine_fichu', front=62, thick=6.5, knot='menton', seed=5, tails=(0.100, 0.040), folds=8, tris=1700)
     hd = h.head
@@ -153,7 +153,7 @@ def fagots(draft, out):
     h.garment(robe, 'laine_robe', (820, 2350), 0.965, 'robe', hem=0.012, collar=0.012)
     h.sleeve(manche, 'lin_manche', (750, 600), cuff=0.018)
     h.forearms(420)
-    h.legs(feet=False, tris=(0, 420, 0), dirt=0.8)
+    h.legs(feet='sabot', tris=(0, 420, 260), dirt=0.8)
     C.shoe(h, 'bois_sabot', 'sabot', 0.105, (900, 0), width=1.02)
     bag = L.Kitbag()                                                        # paille dans les sabots
     rnd = np.random.default_rng(4)

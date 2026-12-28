@@ -348,9 +348,9 @@ def elegant(draft, out):
     h.sleeve(bouffant, 'soie_creves', (1050, 0), name='bouffant', cuff=0.014, cuff_mat='soie_galon', inside=0.02)
     dentelle = h.arm_cloth((0.050, 0.049, 0.048, 0.050, 0.058), 'lin', to=-0.486, ease=0.22, stretch=1.05, seed=21)
     h.sleeve(dentelle, 'lin_dentelle', (0, 320), name='dentelle', cuff=0.0, head_rows=dentelle.row(-0.42), lined=0.05)
-    chausse = h.leg_cloth((0.084, 0.080, 0.066, 0.061, 0.042), 'laine', to=-0.735, ease=0.04, stretch=1.03)
+    chausse = h.leg_cloth((0.084, 0.080, 0.066, 0.061, 0.042), 'laine', to=-0.742, ease=0.04, stretch=1.03)
     for side, mat in (('g', 'laine_chausse_g'), ('d', 'laine_chausse_d')):
-        h.trousers(chausse, mat, (430, 480), name='chausse_' + side, cuff=0.0)
+        h.trousers(chausse, mat, (430, 480), name='chausse_' + side, cuff=0.0, ankle=True)
         C.shoe(h, 'cuir_poulaine', 'soulier', 0.086, (900, 0), width=0.90, point=0.052)
         bag = L.Kitbag()                                                    # jarretière nouée sous le genou
         r = np.linalg.norm(chausse.P[chausse.row(KN - 0.050)][:, [0, 2]] - chausse.P[chausse.row(KN - 0.050)][:, [0, 2]].mean(0), axis=1).max()
@@ -428,6 +428,7 @@ def elegant(draft, out):
         m = L.step(0.0125, 0.0110, cape.hem_at(t, 0.0) - t.S)               # le galon du bas
         return L.mix(c, np.asarray(or_, F) * (0.88 + 0.12 * np.sin(t.V * 2600))[:, None].astype(F), m), hh + 0.0008 * m
     h.recipes['velours_cape'] = cape_
+    h.lift['velours_cape'] = 0.80                                            # les manches bouffantes la touchent au repos, puis s'en écartent
     h.recipes['soie_doublure'] = lambda t: Mt.cloth(t, (150, 142, 122), (126, 120, 102), 'toile', 0.0016, seed=160)
     h.dense['soie_doublure'] = 0.4
     velours = lambda t: Mt.cloth(t, prune, (52, 34, 44), 'serge', 0.0022, wear=0.1, nap=0.9, seed=161)

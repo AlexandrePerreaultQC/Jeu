@@ -78,7 +78,7 @@ def semeur(draft, out):
     h.forearms(520, hairy=0.4)
     braie = h.leg_cloth((0.094, 0.092, 0.086, 0.080, 0.072), 'laine', to=-0.560, ease=0.16, stretch=1.12)
     h.trousers(braie, 'laine_braie', (560, 460), cuff=0.038)
-    h.legs(feet=False, tris=(0, 600, 0), dirt=0.8)
+    h.legs(feet='sabot', tris=(0, 600, 260), dirt=0.8)
     C.shoe(h, 'bois_sabot', 'sabot', 0.105, (900, 0), width=1.04)
     R.clog_straw(h)
 
