@@ -123,6 +123,16 @@ func _size(sim: MatchSim, boss: int) -> int:
 
 ## Le boss à attaquer maintenant : la troupe est là, ou il se bat déjà.
 func quarry(sim: MatchSim, f: Fighter) -> Fighter:
+	# Un boss absent ne se vise pas : on marche d'abord sur son repaire (voir « go »).
+	return null if _boss != null and _unseen() else _ready_for(sim, f)
+
+
+func _unseen() -> bool:
+	return _boss.get("unseen") == true
+
+
+## Le boss dès que la troupe est prête à s'y frotter, même s'il n'a pas encore paru.
+func _ready_for(sim: MatchSim, f: Fighter) -> Fighter:
 	if _boss == null or not _boss.alive or f.hp < RETREAT_HP:
 		return null
 	var home: Vector2 = _boss.get("home")
@@ -194,7 +204,7 @@ func go(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2) -> bool:
 	if pos.distance_to(home) > RALLY_NEAR:
 		# Un même champ pour toute la troupe : il n'est calculé qu'une fois.
 		brain.walk_field(home, true)
-	elif quarry(sim, f) != null:
+	elif _ready_for(sim, f) != null:
 		_walk(brain, nav, pos, Vector2(_boss.pos.x, _boss.pos.z), home)
 	elif pos.distance_to(home) < RALLY_DIST - 2.0:
 		_walk(brain, nav, pos, home + home.direction_to(pos) * RALLY_DIST, home)

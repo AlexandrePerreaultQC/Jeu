@@ -7,6 +7,7 @@ render_mode blend_mix, depth_draw_always, cull_disabled, specular_disabled, diff
 uniform float reach = 38.0;
 uniform float lift = 0.0;          // éclairci la nuit, comme le sol
 uniform float wind = 0.3;          // de 0 (calme) à 1 (grand vent)
+uniform float wet = 0.0;           // assombri sous la pluie, comme le sol
 uniform vec3 tip = vec3(1.34, 1.30, 1.18);
 varying vec3 tone;
 varying float high;
@@ -30,6 +31,7 @@ void vertex() {
 }
 void fragment() {
 	vec3 c = clamp(tone, vec3(0.0), vec3(1.0)); // au bord d'un brin, la valeur interpolée peut déborder
+	c *= mix(vec3(1.0), vec3(0.70, 0.73, 0.78), wet);
 	ALBEDO = OUTPUT_IS_SRGB ? c : pow(c, vec3(2.2));
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	BACKLIGHT = vec3(0.08, 0.10, 0.04) * high;

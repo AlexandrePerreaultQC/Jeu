@@ -2,6 +2,7 @@ extends RefCounted
 ## Les animaux et les habitants d'une partie : placement, recherche, crimes et morts.
 ## MatchSim les fait agir ; creature_director.gd décide pour eux.
 
+const BossWake := preload("res://src/creatures/boss_wake.gd")
 const Stats := preload("res://src/game/stats.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const IslandData := preload("res://src/world/island_data.gd")
@@ -70,6 +71,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_garrison(sim)
 	_place_crews(sim)
 	_place_bosses(sim)
+	for c in casters:
+		BossWake.start(sim, c)
 	_place_taverns(sim)
 	# En dernier et avec leur propre hasard : les autres gardent numéros et places.
 	var kept := rng.state
@@ -363,8 +366,9 @@ func near(pos: Vector3, radius: float) -> Array[Creature]:
 			if cell == null:
 				continue
 			for c: Creature in cell:
-				var dx := c.pos.x - pos.x
-				var dz := c.pos.z - pos.z
+				var at := c.pos
+				var dx := at.x - pos.x
+				var dz := at.z - pos.z
 				if dx * dx + dz * dz <= radius * radius:
 					found.append(c)
 	return found
@@ -396,6 +400,10 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 				_infos[c.id]["crouch"] = true
 			if c.stats.get("boss", false):
 				_infos[c.id]["health"] = c.hp / float(c.stats.hp)
+				if c.foe != 0:
+					_infos[c.id]["fight"] = true # sa musique (audio/music_director.gd)
+				if BossWake.busy(c):
+					_infos[c.id]["wake"] = BossWake.progress(_sim.get_ref(), c)
 		out.append(_infos[c.id])
 	return out
 
@@ -411,6 +419,19 @@ func _enter(c: Creature) -> void:
 	_cells[c.cell].append(c)
 
 
+## Absent (boss_wake.gd) : personne ne le voit ni ne le touche, jusqu'à « show ».
+func hide(c: Creature) -> void:
+	c.unseen = true
+	_cells.get(c.cell, []).erase(c)
+
+
+func show(c: Creature) -> void:
+	if not c.unseen:
+		return
+	c.unseen = false
+	_enter(c)
+
+
 ## Pose une créature ailleurs, sans marcher : seulement quand personne ne peut le voir.
 func relocate(c: Creature, p: Vector2) -> void:
 	c.pos = Vector3(p.x, _sim.get_ref().ground.ground_y(p.x, p.y), p.y)
@@ -421,7 +442,7 @@ func relocate(c: Creature, p: Vector2) -> void:
 
 ## À appeler après tout déplacement.
 func moved(c: Creature) -> void:
-	if _key(c.pos) != c.cell:
+	if not c.unseen and _key(c.pos) != c.cell:
 		_cells[c.cell].erase(c)
 		_enter(c)
 
@@ -462,14 +483,15 @@ func _wake_all(sim: RefCounted, indexes: Array) -> void:
 
 
 func _wake(c: Creature, humans: PackedVector3Array, anyone: PackedVector3Array) -> void:
+	var at := c.pos
 	for p in humans:
-		if p.distance_squared_to(c.pos) < HUMAN_WAKE * HUMAN_WAKE:
+		if p.distance_squared_to(at) < HUMAN_WAKE * HUMAN_WAKE:
 			c.span_ticks = 1
 			return
 	c.span_ticks = 0
 	var calm: bool = c.foe == 0 and c.duty == "" and c.stats.temper in CALM_TEMPERS
 	for p in anyone:
-		var gap := p.distance_squared_to(c.pos)
+		var gap := p.distance_squared_to(at)
 		if gap < BOT_WAKE * BOT_WAKE:
 			c.span_ticks = CALM_TICKS if calm else Rules.SLEEP_TICKS
 			if not calm or gap < BOT_CLOSE * BOT_CLOSE:

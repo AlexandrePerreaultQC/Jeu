@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://jdhhqgwbi77j"
+path="res://.godot/imported/guard_break_1.wav-cc6257aa5205cf3576b25d209d4ba76e.sample"
+
+[deps]
+
+source_file="res://assets/sounds/guard_break_1.wav"
+dest_files=["res://.godot/imported/guard_break_1.wav-cc6257aa5205cf3576b25d209d4ba76e.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

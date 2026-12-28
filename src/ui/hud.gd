@@ -8,17 +8,28 @@ const IslandData := preload("res://src/world/island_data.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Techniques := preload("res://src/game/techniques.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Trading := preload("res://src/game/trading.gd")
+const METEOR_NEWS := "Une météorite tombe du ciel près du plus grand tueur !"
+const METEOR_HUNTED := "La météorite tombe près de VOUS : écartez-vous !"
+const METEOR_LANDED := "Un golem de magma sort du cratère !"
+const METEOR_COLOR := Color(1.0, 0.5, 0.1)
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Icons := preload("res://src/ui/icons.gd")
+const SpyglassView := preload("res://src/ui/spyglass_view.gd")
 const MapMarks := preload("res://src/ui/map_marks.gd")
 const Vitals := preload("res://src/ui/hud_vitals.gd")
 const Arms := preload("res://src/ui/hud_arms.gd")
 const TopBlock := preload("res://src/ui/hud_top.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Compass := preload("res://src/ui/compass.gd")
+const Style := preload("res://src/ui/hud_style.gd")
+const Minimap := preload("res://src/ui/minimap.gd")
 const RitualPanel := preload("res://src/ui/ritual_panel.gd")
+const PowerRules := preload("res://src/powers/power_rules.gd")
+const PowerPanel := preload("res://src/ui/power_panel.gd")
+const AltarPlan := preload("res://src/world/altar_plan.gd")
 const ModeMenu := preload("res://src/ui/mode_menu.gd")
 const SpectatorPanel := preload("res://src/ui/spectator_panel.gd")
 const EndStats := preload("res://src/ui/end_stats.gd")
@@ -101,7 +112,7 @@ const MATCH_HELP := "{walk} : marcher — {run} : courir\n" \
 		+ "{heal} : se soigner\n%s\n" \
 		+ "{map} : carte — Molette : distance de caméra\n" \
 		+ "%s — {mute} : couper le son\n" \
-		+ "Échap : libérer la souris\n" \
+		+ "Échap : menu\n" \
 		+ "%s : changer les touches\n" \
 		+ "{help} : réduire"
 ## Coup porté sur un mini-boss de hors de son repaire (BossCatalog.OUTSIDE_FACTOR).
@@ -125,7 +136,7 @@ const THEFT := MenuTheme.THEFT
 const MIST_TEXT := MenuTheme.MIST
 const FEED_WIDTH := 480.0   ## une nouvelle plus longue passe à la ligne
 const BANNER_WIDTH := 780.0
-const BANNER_TOP := 196.0   ## sous le bloc des survivants, au-dessus du réticule
+const BANNER_TOP := 104.0   ## sous la boussole, au-dessus du réticule
 const CALL_SECONDS := 1.2
 const BANNER_SECONDS := 5.0
 const DISMOUNT_SECONDS := 6.0 ## rappel « descendre », compté depuis la montée en selle
@@ -162,7 +173,9 @@ var _data: IslandData
 var _player: Node3D
 var _client: MatchClient
 var _info: Label
-var _corner: PanelContainer ## zone, château et rappel des touches, en un seul bloc
+var _corner: PanelContainer ## zone, château et rappel des touches ; en partie, avec F1 ou la carte
+var _hint: Label           ## « F1 : touches · Échap : menu », au début
+var _minimap: Minimap
 var _help_box: VBoxContainer
 var _help: Label
 var _help_full := false  ## toutes les touches, et non l'essentiel
@@ -175,6 +188,7 @@ var _age := 0.0
 # Partie
 var _game: Control          ## tout ce qui disparaît à la fin
 var _status: Label
+var _scope: Control
 var _top: TopBlock
 var _wanted_label: Label
 var _stamina_bar: ProgressBar
@@ -204,6 +218,8 @@ var _end_title: Label
 var _end_detail: Label
 var _end_stats: EndStats
 var _ritual: RitualPanel
+var _powers: PowerPanel
+var _altars: Array[Dictionary] = []
 var _death_rank := 0
 var _killer := ""
 var _hit_marker := 0.0
@@ -217,9 +233,10 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 	_build_corner()
 	_compass = Compass.new()
 	add_child(_compass)
-	_anchor(_compass, Vector2(0.5, 0), Vector2(0, 8))
+	_anchor(_compass, Vector2(0.5, 0), Vector2(0, 16))
 	if client != null:
 		_build_game()
+		_minimap.setup(map, client)
 	_build_map(map)
 	move_child(_corner, -1) # le rappel des touches reste lisible par-dessus la carte
 	if client != null:
@@ -238,6 +255,13 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 			_announce(CONVOY_NEWS[state], GOLD)
 			if state == "start":
 				_show_banner(CONVOY_NEWS[state]))
+		client.meteor_called.connect(func(_pos: Vector3, _seconds: float, hunter: int) -> void:
+			var text := METEOR_HUNTED if hunter == client.my_id else METEOR_NEWS
+			_announce(text, DANGER)
+			_show_banner(text))
+		client.meteor_hit.connect(func(_pos: Vector3) -> void:
+			_announce(METEOR_LANDED, METEOR_COLOR)
+			_show_banner(METEOR_LANDED))
 		client.convoy_attacked.connect(func() -> void:
 			_announce("Les gardes du convoi vous attaquent", THEFT))
 		client.fighter_left.connect(func(_id: int, who: String) -> void:
@@ -247,6 +271,11 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.fighter_revived.connect(_on_revived)
 		client.ritual_broken.connect(func(why: String) -> void:
 			_announce(RITUAL_BROKEN.get(why, "Le rituel est interrompu"), DANGER))
+		client.power_gained.connect(func(id: int, key: String) -> void:
+			if id == client.my_id:
+				var stats: Dictionary = PowerRules.POWERS[key]
+				_announce(Language.t("Pouvoir reçu : %s. %s") % [Language.t(stats.name),
+						Language.t(stats.hint)], stats.color))
 		client.traded.connect(func() -> void: _announce("Échange conclu", GOLD))
 		client.crime_seen.connect(_on_crime)
 		client.creature_slain.connect(_on_creature_slain)
@@ -254,6 +283,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.boss_din.connect(_on_din)
 		client.forgiven.connect(func() -> void: _announce("Les gardes vous ont oublié", GOLD))
 		client.headshot.connect(_on_headshot)
+		client.technique.connect(_on_technique)
 		client.heal_interrupted.connect(_call.bind("Soin interrompu", DANGER))
 		client.heal_refused.connect(_on_heal_refused)
 		client.boss_warded.connect(func() -> void: _call(WARDED, TEXT))
@@ -261,12 +291,12 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 
 
 func _label(font_size: int, color := TEXT) -> Label:
-	return MenuTheme.label(font_size, color)
+	return Style.label(font_size, color)
 
 
 ## Haut gauche : la zone et le château, puis le rappel des touches, qui s'efface.
 func _build_corner() -> void:
-	_corner = MenuTheme.holder()
+	_corner = MenuTheme.holder(Style.plate(Style.PLATE_ACTIVE, Color.TRANSPARENT, Vector2(14, 10)))
 	_corner.position = CORNER_AT
 	_corner.visible = not training # la leçon prend sa place
 	add_child(_corner)
@@ -337,21 +367,32 @@ func _build_game() -> void:
 	_full(_flash, self)
 	move_child(_flash, 0)
 	_game = Control.new()
-	_game.theme = MenuTheme.theme()
+	_scope = SpyglassView.new()
+	_scope.visible = false
+	_game.add_child(_scope)
+	_game.theme = Style.theme()
 	_full(_game, self)
 
-	_top = TopBlock.new() # sous la boussole, lisible sur un ciel clair comme de nuit
+	_minimap = Minimap.new()
+	_game.add_child(_minimap)
+	_anchor(_minimap, Vector2(1, 0), Vector2(-Style.MARGIN, Style.MARGIN))
+
+	_top = TopBlock.new() # sous la mini-carte
 	_game.add_child(_top)
-	_anchor(_top, Vector2(0.5, 0), Vector2(0, 30 + Compass.SIZE.y))
+	_anchor(_top, Vector2(1, 0), Vector2(-Style.MARGIN, Style.MARGIN + Style.MAP_SIZE + 10.0))
 	_status = _top.status
 	_wanted_label = _top.wanted
 
+	_powers = PowerPanel.new()
+	_game.add_child(_powers)
+	_anchor(_powers, Vector2(0.5, 0.64), Vector2.ZERO)
+	_altars = AltarPlan.make(_data)
 	_ritual = RitualPanel.new()
 	_game.add_child(_ritual)
 	_anchor(_ritual, Vector2(0.5, 0.74), Vector2.ZERO)
 
 	_column = _box(_game, 6) # l'allié au-dessus de ma vie
-	_anchor(_column, Vector2(0, 1), Vector2(14, -14))
+	_anchor(_column, Vector2(0, 1), Vector2(Style.MARGIN, -Style.MARGIN))
 	_vitals = Vitals.new()
 	_column.add_child(_vitals)
 	_stealth_label = _vitals.stealth_label
@@ -359,7 +400,7 @@ func _build_game() -> void:
 
 	_arms = Arms.new()
 	_game.add_child(_arms)
-	_anchor(_arms, Vector2(1, 1), Vector2(-14, -14))
+	_anchor(_arms, Vector2(1, 1), Vector2(-Style.MARGIN, -Style.MARGIN))
 
 	_heal_box = _floating(Vector2(0, 205))
 	var heal := _box(_heal_box, 4)
@@ -375,7 +416,7 @@ func _build_game() -> void:
 
 	_trade_panel = _floating(Vector2(0, 205))
 	_trade_panel.add_theme_stylebox_override("panel",
-			MenuTheme.panel(GOLD, MenuTheme.FRAME, Vector2(18, 10)))
+			Style.plate(Color(MenuTheme.BACK, 0.9), GOLD, Vector2(18, 10)))
 	_trade_panel.custom_minimum_size = Vector2(620, 0)
 	var stall := _box(_trade_panel, 6)
 	_trade_title = _centered(stall, 21, GOLD)
@@ -388,8 +429,12 @@ func _build_game() -> void:
 	_full(_crosshair, _game)
 	_crosshair.draw.connect(_draw_crosshair)
 
-	_feed = _box(_game, 3)
-	_anchor(_feed, Vector2(1, 0), Vector2(-14, 12))
+	_feed = _box(_game, 3) # en haut à gauche, sous le rappel des touches quand il est là
+	_feed.position = Vector2(Style.MARGIN, Style.MARGIN)
+
+	_hint = _label(18, FADED)
+	_game.add_child(_hint)
+	_anchor(_hint, Vector2(0.5, 1), Vector2(0, -8))
 
 	_spectate = SpectatorPanel.new()
 	_game.add_child(_spectate)
@@ -399,7 +444,7 @@ func _build_game() -> void:
 
 ## Un panneau caché, centré à « offset » du milieu de l'écran.
 func _floating(offset: Vector2) -> PanelContainer:
-	var panel := MenuTheme.holder()
+	var panel := MenuTheme.holder(Style.plate(Style.PLATE_ACTIVE))
 	panel.visible = false
 	_game.add_child(panel)
 	_anchor(panel, Vector2(0.5, 0.5), offset)
@@ -410,7 +455,7 @@ func _floating(offset: Vector2) -> PanelContainer:
 func _announcement(font_size: int, offset: Vector2) -> Label:
 	var label := _label(font_size, GOLD)
 	label.add_theme_stylebox_override("normal",
-			MenuTheme.panel(Color(MenuTheme.EDGE, 0.7), MenuTheme.GAME_PANEL, Vector2(18, 3)))
+			Style.plate(Style.PLATE, Color.TRANSPARENT, Vector2(18, 3)))
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.visible = false
 	_game.add_child(label)
@@ -536,6 +581,7 @@ func _draw_circles() -> void:
 					spot + Vector2(long * 0.7, -long * 0.3), line[0], line[1])
 	_draw_allies()
 	_draw_convoy(scale_px)
+	_draw_meteor(scale_px)
 	for mark: Dictionary in _client.pings:
 		var spot := (Vector2(mark.pos.x, mark.pos.z) + Vector2.ONE * IslandData.HALF) * scale_px
 		_circles.draw_arc(spot, 11.0, 0.0, TAU, 24, Color.BLACK, 6.0, true)
@@ -545,6 +591,18 @@ func _draw_circles() -> void:
 		var at := (Vector2(mark.pos.x, mark.pos.z) + Vector2.ONE * IslandData.HALF) \
 				/ (IslandData.HALF * 2.0) * side
 		Compass.draw_crown(_circles, at, 1.6)
+
+
+## Sur la carte : le point d'impact de la météorite, puis son cratère.
+func _draw_meteor(scale_px: float) -> void:
+	if _client.meteor.is_empty():
+		return
+	var pos: Vector3 = _client.meteor.pos
+	var at := (Vector2(pos.x, pos.z) + Vector2.ONE * IslandData.HALF) * scale_px
+	_circles.draw_circle(at, 9.0, Color.BLACK)
+	_circles.draw_circle(at, 6.5, METEOR_COLOR)
+	if float(_client.meteor.left) > 0.0:
+		_circles.draw_arc(at, 15.0, 0.0, TAU, 24, DANGER, 3.0, true)
 
 
 ## Sur la carte : le convoi (carré doré) et le trait jusqu'au bourg où il va.
@@ -783,6 +841,14 @@ func _on_headshot(id: int, by: int) -> void:
 	_call("Tête !", DANGER if mine else GOLD)
 
 
+## Suit « Tête ! » : la technique, plus rare à lire, la remplace.
+func _on_technique(id: int, by: int, key: String) -> void:
+	var mine := id == _client.my_id
+	if not mine and by != _client.my_id:
+		return
+	_call(Techniques.TECHNIQUES[key].label, DANGER if mine else GOLD)
+
+
 ## Tintement bref, fabriqué ici : aucun fichier son.
 static func ding(pitch := 1318.0, seconds := 0.22, decay := 18.0) -> AudioStreamWAV:
 	const MIX := 22050
@@ -908,10 +974,6 @@ func _update_banner(delta: float) -> void:
 			_show_banner(Language.t("Le château s'ouvre dans %s") % _clock(Rules.gate_after(_client.settings) - _client.time))
 	_banner_time = maxf(_banner_time - delta, 0.0)
 	_banner.visible = _banner_time > 0.0
-	# Sous le bloc du haut, qui grandit quand on est recherché.
-	var under := maxf(BANNER_TOP, _top.position.y + _top.size.y + 6.0)
-	if _banner.visible and _banner.offset_top != under:
-		_anchor(_banner, Vector2(0.5, 0), Vector2(0, under))
 	_banner.modulate.a = clampf(_banner_time, 0.0, 1.0)
 
 
@@ -926,13 +988,11 @@ func tell(text: String) -> void:
 
 
 func _announce(text: String, color: Color) -> void:
-	var line := MenuTheme.holder(MenuTheme.panel(Color.TRANSPARENT, Color(MenuTheme.BACK, 0.62),
-			Vector2(10, 1)))
-	line.size_flags_horizontal = Control.SIZE_SHRINK_END
-	var label := _label(16, color)
+	var line := MenuTheme.holder(Style.plate(Color(0, 0, 0, 0.3), Color.TRANSPARENT, Vector2(10, 1)))
+	line.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var label := _label(19, color)
 	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	if ThemeDB.fallback_font.get_string_size(Language.t(text), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x > FEED_WIDTH:
+	if ThemeDB.fallback_font.get_string_size(Language.t(text), HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x > FEED_WIDTH:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size.x = FEED_WIDTH
 	line.add_child(label)
@@ -1054,7 +1114,8 @@ func _update_allies(p: Vector3) -> void:
 
 func _ally_row() -> Dictionary:
 	var compact: bool = Rules.MODES[_client.mode].team_size > 2 # jusqu'à 7 barres : serrées
-	var panel := MenuTheme.holder(MenuTheme.panel(Rules.ALLY_COLOR, MenuTheme.GAME_PANEL, Vector2(10, 3) if compact else Vector2(12, 8)))
+	var panel := MenuTheme.holder(Style.plate(Style.PLATE, Color.TRANSPARENT,
+			Vector2(10, 3) if compact else Vector2(12, 8)))
 	_column.add_child(panel)
 	_column.move_child(panel, _vitals.get_index())
 	var box := _box(panel, 0 if compact else 3)
@@ -1081,7 +1142,7 @@ func _ally_row() -> Dictionary:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if Controls.hit(event, "map"):
-		_map_root.visible = not _map_root.visible
+		toggle_map()
 	if Controls.hit(event, "help") and not training:
 		_help_full = not _help_full
 		_fill_help()
@@ -1094,11 +1155,18 @@ func _process(delta: float) -> void:
 	if _controls_seen != Controls.revision: # touches changées en partie
 		_fill_help()
 	# Le rappel s'efface après quelques secondes ; la carte ou F1 le font revenir.
-	var shown := 1.0 if _map_root.visible or _help_full else clampf(HELP_SECONDS - _age, 0.0, 1.0)
+	var asked := _map_root.visible or _help_full
+	var shown := 1.0 if asked else clampf(HELP_SECONDS - _age, 0.0, 1.0)
+	if _client != null:
+		shown = 1.0 if asked else 0.0
+		if _corner.visible != (asked and not training and not at_end()):
+			_corner.visible = asked and not training and not at_end()
 	_help_box.modulate.a = shown
 	if _help_box.visible != (_help.visible and shown > 0.0):
 		_help_box.visible = _help.visible and shown > 0.0
 		_corner.reset_size()
+	if _feed != null:
+		_feed.position.y = _corner.position.y + _corner.size.y + 8.0 if _corner.visible else float(Style.MARGIN)
 	var p := _player.global_position
 	var zone := Language.t(_data.zone_name(p.x, p.z))
 	for lair in _data.lairs + _data.caves:
@@ -1130,6 +1198,9 @@ func _process(delta: float) -> void:
 	if _client != null:
 		for mark: Dictionary in _client.pings:
 			marked.append(Compass.bearing_of(mark.pos - p))
+	# La météorite, tant qu'elle tombe : un repère de plus sur la boussole.
+	if _client != null and float(_client.meteor.get("left", 0.0)) > 0.0:
+		marked.append(Compass.bearing_of(_client.meteor.pos - p))
 	_compass.pings = marked
 	_compass.point(look, p, _client != null and _client.gates_open)
 	if _client != null:
@@ -1137,7 +1208,7 @@ func _process(delta: float) -> void:
 	if _map_root.visible and _map != null:
 		var view := _map_root.size
 		# Tant que le rappel des touches est affiché, la carte lui laisse le côté gauche.
-		var reserved := _corner.position.x + _corner.size.x if _help_box.visible else 0.0
+		var reserved := _corner.position.x + _corner.size.x if _corner.visible and _help_box.visible else 0.0
 		var side := minf(view.x - reserved, view.y) - 60.0
 		_map.size = Vector2(side, side)
 		_map.position = Vector2(reserved + (view.x - reserved - side) * 0.5, (view.y - side) * 0.5)
@@ -1165,13 +1236,19 @@ func _update_game(delta: float, p: Vector3) -> void:
 		return
 	_end.visible = false
 	_help.visible = not spectating and not training
-	_corner.visible = not training
 	_game.visible = not _map_root.visible
 	_spectate.visible = spectating
 	for node: Control in [_vitals, _arms, _crosshair]:
 		node.visible = not spectating
+	_minimap.point(p, float(_player.heading))
+	_hint.text = Controls.fill(Language.t("{help} : touches  ·  %s : menu")) \
+			% (Controls.menu_label() if Controls.pad_active else Language.t("Échap"))
+	_hint.visible = not training and not spectating and _age < Style.HINT_SECONDS
 	_update_allies(p)
 	_update_status(p)
+	_powers.visible = not spectating
+	var near: int = me.get("altar_near", -1)
+	_powers.show_state(me, _altars[near].power if near >= 0 and near < _altars.size() else "")
 	_ritual.visible = not spectating
 	_ritual.show_state(me, _client.rituals, p, Rules.MODES[_client.mode].team_size > 1,
 			_client.allies.values().any(func(a: Dictionary) -> bool: return not a.alive))
@@ -1193,10 +1270,20 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_update_trade(me)
 	_update_pickup(me, p)
 	# Au repos, le réticule ne change pas : on ne le redessine qu'en visant ou en touchant.
+	_scope.visible = _player.get("scoping") == true
 	var alive: bool = _hit_marker > 0.0 or _player.get("aiming") == true or float(me.get("draw", -1.0)) >= 0.0
 	if alive or _crosshair_alive:
 		_crosshair.queue_redraw()
 	_crosshair_alive = alive
+
+
+## La carte, comme avec la touche M.
+func toggle_map() -> void:
+	_map_root.visible = not _map_root.visible
+
+
+static func clock_text(seconds: float) -> String:
+	return _clock(floorf(seconds))
 
 
 static func _clock(seconds: float) -> String:

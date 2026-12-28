@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://qp0v66ypcp2a"
+path="res://.godot/imported/sea_0.wav-852e484790669c84b901a6bdbc0f59ea.sample"
+
+[deps]
+
+source_file="res://assets/sounds/sea_0.wav"
+dest_files=["res://.godot/imported/sea_0.wav-852e484790669c84b901a6bdbc0f59ea.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

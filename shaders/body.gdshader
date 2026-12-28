@@ -13,13 +13,34 @@ const int METAL = 7;
 const int GLOWING = 8; // yeux, orbes et malédictions : brillent dans le noir
 // Le motif couvre le buste : demi-largeur, bas et haut, en mètres.
 const vec3 MOTIF_AREA = vec3(0.30, 0.90, 1.46);
+// Coude, genou et cheville des grandes silhouettes (src/view/hinges.gd) : le bleu du sommet dit
+// de combien il suit « bend », 1 moins l'alpha de combien il suit « bend_end » (un maillage sans
+// poids a un bleu 0 et un alpha 1 : rien ne bouge).
+uniform float bend = 0.0;
+uniform vec3 bend_at = vec3(0.0);
+uniform float bend_end = 0.0;
+uniform vec3 bend_end_at = vec3(0.0);
 varying vec3 at;
 varying flat int zone;
 varying float chest;
+// Rotation autour de l'axe des épaules, sur le plan (y, z).
+mat2 turn(float angle) {
+	return mat2(vec2(cos(angle), sin(angle)), vec2(-sin(angle), cos(angle)));
+}
 void vertex() {
 	at = VERTEX;
 	zone = int(COLOR.r * 8.0 + 0.5);
 	chest = COLOR.g;
+	if (bend_end != 0.0) { // la cheville d'abord, puis le genou emporte le tout
+		mat2 m = turn(bend_end * (1.0 - COLOR.a));
+		VERTEX.yz = bend_end_at.yz + m * (VERTEX.yz - bend_end_at.yz);
+		NORMAL.yz = m * NORMAL.yz;
+	}
+	if (bend != 0.0) {
+		mat2 m = turn(bend * COLOR.b);
+		VERTEX.yz = bend_at.yz + m * (VERTEX.yz - bend_at.yz);
+		NORMAL.yz = m * NORMAL.yz;
+	}
 }
 void fragment() {
 	vec3 color = texture(skin, UV).rgb;

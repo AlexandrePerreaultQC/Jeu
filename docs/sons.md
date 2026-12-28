@@ -10,8 +10,9 @@ simulation n'en savent rien. La musique du luth a son propre fabricant : voir `m
   même nom. Fichier absent : la synthèse de `SOUNDS` / `LOOPS` prend sa place.
 - La durée (`len`), le volume, la portée et les variantes restent dans le catalogue ; un
   fichier doit durer exactement `len`.
-- Les `.import` à côté disent `importer="keep"` : Godot garde le WAV tel quel, et
-  `export_presets.cfg` l'inclut (`include_filter`).
+- Les `.import` à côté (versionnés) disent `importer="wav"`, `compress/mode=2` : Godot les
+  importe en QOA, et seul le son importé part à l'export (chargé par `load()`).
+  Exception : `hit_mace_0` reste en 16 bits (`compress/mode=0`), le QOA y créait une crête.
 - Refaire les fichiers : `python3 -I tools/sounds/build_sounds.py --src=DOSSIER`
   (ffmpeg et numpy ; découpes, mélanges et hauteurs y sont en données, sources en tête).
 - Reste synthétique : le hennissement (`neigh`) : aucun enregistrement CC0 trouvé.
@@ -85,6 +86,14 @@ détail est en tête de `synth.gd`.
   jugé une fois à son départ sur la géométrie de l'île que le client a déjà : le serveur
   n'envoie rien de plus. Le relief et le décor ne comptent pas.
 - Ce qui m'arrive (mes pas, mes coups, mes soins) sort sans position.
+
+## Cavernes
+
+Des gouttes (`drip`, six enregistrements avec leurs échos) tombent à intervalles
+irréguliers autour de l'auditeur, sous la roche (`cave_drips.gd`, réglage `DRIPS`) ; le
+vent, les oiseaux et la mer y sont étouffés (`AMBIENCE.cave`). La pénombre et les torches
+des parois : `src/view/cave_settings.gd` (places des torches de la caverne du troll :
+`lair_catalog.gd`).
 
 ## Retour au tireur
 

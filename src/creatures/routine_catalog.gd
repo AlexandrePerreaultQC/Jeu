@@ -7,11 +7,12 @@ extends RefCounted
 ## Sorte d'habitant -> [[à partir de quelle heure, où], ...], dans l'ordre des heures.
 ## Avant la première ligne, c'est encore la dernière (la nuit). Les lieux sont dans PLACES.
 ## Une sorte absente (gardes, musicien, habitués) garde son poste.
+## Le matin, le village fait son marché ; vers une heure moins le quart, on mange chez soi.
 const DAYS := {
-	"farmer": [[6.5, "field"], [18.0, "tavern"], [22.0, "bed"]],
-	"villager": [[7.0, "craft"], [18.5, "tavern"], [22.0, "bed"]],
-	"pauper": [[7.5, "square"], [18.5, "tavern"], [22.5, "bed"]],
-	"burgher": [[8.0, "square"], [18.5, "tavern"], [22.0, "bed"]],
+	"farmer": [[6.5, "field"], [12.7, "meal"], [13.7, "field"], [18.0, "tavern"], [22.0, "bed"]],
+	"villager": [[7.0, "market"], [10.0, "craft"], [12.7, "meal"], [13.7, "craft"], [18.5, "tavern"], [22.0, "bed"]],
+	"pauper": [[7.5, "square"], [12.7, "meal"], [13.7, "square"], [18.5, "tavern"], [22.5, "bed"]],
+	"burgher": [[8.0, "market"], [10.0, "square"], [12.7, "meal"], [13.7, "square"], [18.5, "tavern"], [22.0, "bed"]],
 	# Les marchands restent à leur étal tant qu'il fait jour.
 	"pedlar": [[6.0, "stall"], [20.0, "tavern"], [22.0, "bed"]],
 	"merchant": [[6.0, "stall"], [20.0, "tavern"], [22.0, "bed"]],
@@ -28,6 +29,17 @@ const PLACES := {
 	"tavern": {"roam": 1.5, "fallback": "vigil"},  ## dans la taverne la plus proche
 	"vigil": {"roam": 4.0},                        ## sans taverne : la veillée au puits
 	"bed": {"roam": 0.0},                          ## chez lui, couché
+	"meal": {"roam": 0.6, "fallback": "square"},   ## à table, chez lui
+	"market": {"roam": 2.5, "fallback": "square"}, ## devant un étal du village
+	"forge": {"roam": 0.0, "fallback": "craft"},   ## à l'enclume (world/work_spots.gd)
+	"shore": {"roam": 0.0, "fallback": "craft"},   ## la canne à la main, au bord de l'eau
+}
+
+## Métiers : dans chaque village, le premier habitant de cette sorte va à ce poste au lieu
+## du lieu « instead ». Le poste est donné par world/work_spots.gd ; sans place, pas de métier.
+const JOBS := {
+	"smith": {"kind": "villager", "instead": "craft", "place": "forge"},
+	"fisher": {"kind": "villager", "instead": "craft", "place": "shore"},
 }
 const TAVERN_REACH := 150.0     ## la taverne d'un village voisin, au plus à cette distance
 const TAVERN_SEATS := 10        ## places par taverne ; les autres font la veillée

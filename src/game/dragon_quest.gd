@@ -33,6 +33,7 @@ var _roared_at := -1000.0
 var _flights := 0            ## envols déjà faits depuis qu'il a toute sa vie
 var _flight := {}            ## vol en cours : {since, seconds, from (angle), arrive}
 var _rain_at := 0.0
+var _ice_reach := 0.0         ## carré du rayon autour de la montagne qui contient tout le verglas
 var _drift := {}             ## id humain -> mètres remontés debout sur le verglas
 
 
@@ -49,6 +50,9 @@ func setup(sim: RefCounted) -> void:
 	_flights = 0
 	_flight = {}
 	_drift.clear()
+	_ice_reach = 0.0
+	for patch: Dictionary in _site.get("ice", []):
+		_ice_reach = maxf(_ice_reach, pow((_site.pos as Vector2).distance_to(patch.pos) + float(patch.radius), 2.0))
 	# L'ordre change à chaque partie ; son propre hasard : rien d'autre n'en dépend.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = sim.seed_for("echoes")
@@ -298,7 +302,8 @@ func run_bonus(sim: RefCounted, f: Fighter) -> float:
 
 ## Le verglas emporte un bot ou une bête qui s'y tient debout.
 func carry(sim: RefCounted, f: Fighter, dt: float) -> void:
-	if not active:
+	# Demandé pour chaque être à chaque tic : presque tous sont loin de la montagne.
+	if not active or Vector2(f.pos.x, f.pos.z).distance_squared_to(_site.pos) > _ice_reach:
 		return
 	var push := DragonPlan.slide(sim.data, f.pos, f.crouched)
 	if push == Vector3.ZERO:
@@ -334,4 +339,6 @@ func mark(sim: RefCounted, eye: Vector3) -> Dictionary:
 				"speed": beast.speed, "weapon": "", "armor": beast.armor, "shield": 0, "guard": false,
 				"stagger": false, "rider": 0, "health": beast.hp / float(beast.stats.hp),
 				"aloft": beast.boss.get("aloft", false)}
+		if beast.foe != 0:
+			out.c["fight"] = true # sa musique (audio/music_director.gd)
 	return out

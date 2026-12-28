@@ -2,9 +2,12 @@ extends "res://tests/creatures_test.gd"
 ## La taverne, le musicien, le luth et les airs.
 ## godot --headless --path . -s tests/music_test.gd -- --seed=1
 
+const Creatures := preload("res://src/creatures/creature_catalog.gd")
 const Tunes := preload("res://src/audio/tunes.gd")
 const MusicLibrary := preload("res://src/audio/music_library.gd")
 const MusicSounds := preload("res://src/audio/music_sounds.gd")
+const Recordings := preload("res://src/audio/music_catalog.gd")
+const MusicDirector := preload("res://src/audio/music_director.gd")
 const Synth := preload("res://src/audio/synth.gd")
 const Trading := preload("res://src/game/trading.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
@@ -14,6 +17,7 @@ const BotBrain := preload("res://src/bots/bot_brain.gd")
 
 func _tests() -> void:
 	_test_tunes()
+	_test_recordings()
 	_test_taverns()
 	_test_stop_and_resume()
 	_test_killed()
@@ -57,6 +61,57 @@ func _test_tunes() -> void:
 	var sound := library.stream(0)
 	_check(sound != null and sound.loop_mode == AudioStreamWAV.LOOP_FORWARD
 			and sound.loop_end == sound.data.size() / 2, "l'air ne boucle pas")
+
+
+# --- Les morceaux enregistrés ------------------------------------------------
+
+func _test_recordings() -> void:
+	_check(Recordings.TUNE_FILES.size() == Tunes.TUNES.size(), "un air sans enregistrement")
+	var files := Recordings.TUNE_FILES.duplicate()
+	for mood: String in Recordings.MOODS:
+		files.append_array(Recordings.MOODS[mood].tracks)
+		_check(Recordings.MOODS[mood].fallback < Tunes.TUNES.size(), "%s : air de repli" % mood)
+	for file: String in files:
+		_check(Recordings.recording(file, true) != null, "morceau manquant : %s" % file)
+	_check(Recordings.recording("absent", true) == null, "un fichier absent donne un son")
+	var here := {"playing": true, "island": true, "alive": true}
+	for line: Array in [[{}, "menu"], [{"island": true}, "day"], [here, "day"],
+			[here.merged({"night": 1.0}), "night"], [here.merged({"final": true}), "final"],
+			[here.merged({"final": true, "combat": true}), "combat"],
+			[here.merged({"combat": true, "boss": true}), "boss"],
+			[here.merged({"boss": true, "dragon": true}), "dragon"],
+			[here.merged({"alive": false}, true), "defeat"],
+			[here.merged({"over": true}), "defeat"],
+			[here.merged({"over": true, "won": true}), "victory"]]:
+		_check(Recordings.mood(line[0]) == line[1], "situation %s : %s" % [line[0], Recordings.mood(line[0])])
+	for kind: String in Creatures.KINDS:
+		if Creatures.KINDS[kind].get("boss", false):
+			_check(Recordings.BOSS_TRACKS.has(kind), "boss sans musique propre : %s" % kind)
+	for kind: String in Recordings.BOSS_TRACKS:
+		_check(Creatures.KINDS.has(kind), "musique d'un boss inconnu : %s" % kind)
+		_check(Recordings.recording(Recordings.BOSS_TRACKS[kind], true) != null,
+				"musique de boss manquante : %s" % kind)
+		_check(Recordings.tracks("boss", kind) == [Recordings.BOSS_TRACKS[kind]], "musique de %s" % kind)
+		_check(Recordings.tracks("combat", kind) == Recordings.MOODS.combat.tracks, "hors combat de boss")
+	_check(Recordings.tracks("boss", "nouveau") == ["boss"], "un boss sans entrée perd la musique générique")
+	var library := MusicLibrary.new()
+	var director := MusicDirector.new()
+	root.add_child(director)
+	director.setup(library)
+	director._process(0.1)
+	_check(director.mood == "menu" and director.current().playing, "pas de musique au menu")
+	# La musique d'un boss ne part que pour un boss proche qui a une cible.
+	var seen := MatchClient.new()
+	director._client = seen
+	seen.creatures = {1: {"kind": "troll", "pos": Vector3(10, 0, 0)}}
+	_check(director._engaged(Vector3.ZERO).is_empty(), "un boss tranquille s'entend")
+	seen.creatures[1]["fight"] = true
+	_check(director._engaged(Vector3.ZERO).keys() == ["troll"], "le troll combattu ne s'entend pas")
+	_check(director._engaged(Vector3(200, 0, 0)).is_empty(), "un boss lointain s'entend")
+	director._client = null
+	root.remove_child(director)
+	director.free()
+	library.finish()
 
 
 # --- La taverne ---------------------------------------------------------------

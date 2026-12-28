@@ -7,17 +7,17 @@ const IslandData := preload("res://src/world/island_data.gd")
 
 # Couleurs. Le soleil et le ciel les éclaircissent d'un bon tiers à l'écran : les tenir
 # un peu plus sombres que ce qu'on veut voir.
-const SAND := Color(0.72, 0.61, 0.43)
-const SAND_WET := Color(0.56, 0.45, 0.30)
+const SAND := Color(0.62, 0.58, 0.5)
+const SAND_WET := Color(0.45, 0.42, 0.37)
 const SEABED := Color(0.56, 0.55, 0.40)
-const GRASS := Color(0.35, 0.48, 0.23)
-const GRASS_HIGH := Color(0.46, 0.51, 0.25)
-const FOREST := Color(0.21, 0.37, 0.18)
-const ROCK := Color(0.50, 0.44, 0.39)
+const GRASS := Color(0.29, 0.42, 0.31)
+const GRASS_HIGH := Color(0.42, 0.46, 0.33)
+const FOREST := Color(0.13, 0.28, 0.23)
+const ROCK := Color(0.4, 0.43, 0.47)
 const SNOW := Color(0.77, 0.81, 0.87)
-const DIRT := Color(0.58, 0.43, 0.27)
+const DIRT := Color(0.45, 0.38, 0.31)
 const BANK := Color(0.48, 0.40, 0.26)
-const PAVING := Color(0.55, 0.50, 0.43)
+const PAVING := Color(0.45, 0.47, 0.48)
 const SOIL := Color(0.44, 0.30, 0.18)
 
 # Sorte de sol, rangée dans l'alpha de la couleur des sommets (le sol est opaque) : le
@@ -31,6 +31,7 @@ const KIND_GRASS := 1.0
 const ROCK_SLOPE := 0.76      ## en dessous (composante verticale de la normale) : roche
 const SHORE_LINE := 0.075     ## part vers l'intérieur où finit le sable
 const SHORE_WOBBLE := 0.014   ## irrégularité de cette limite
+const SHORE_HEIGHT := 4.5     ## au-dessus de cette altitude, plus de sable
 const SHORE_DRY := 0.022      ## largeur de la bande d'herbe sèche au bord du sable
 const WET_HEIGHT := 0.9       ## sous cette altitude, le sable est mouillé
 ## Matières rangées dans CUSTOM0 (r, v, b, a) pour ground_common.gdshaderinc ; ce qui reste
@@ -113,3 +114,12 @@ static func paved(village: Dictionary, p: Vector2, margin := 0.0) -> bool:
 		return p.distance_to(village.pos) < float(village.radius) - TOWN_PAVING_INSET + margin
 	return village.tier == 2 \
 			and p.distance_to(village.pos + IslandData.WELL_OFFSET) < SQUARE_RADIUS + margin
+
+
+## Part vers l'intérieur où le sable finit au point p (noise : grain du point, de 0 à 1).
+static func shore_at(p: Vector2, noise: float) -> float:
+	return SHORE_LINE + SHORE_WOBBLE * (sin(p.x * 0.093 + p.y * 0.041) + sin(p.y * 0.117 - p.x * 0.067) + noise - 0.5)
+
+
+static func grain(p: Vector2) -> float:
+	return fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)

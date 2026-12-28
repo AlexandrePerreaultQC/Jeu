@@ -2,8 +2,8 @@ extends RefCounted
 ## Génère une île à partir d'un numéro. Le même numéro et les mêmes réglages donnent
 ## toujours la même île.
 
-const IslandData := preload("res://src/world/island_data.gd")
 const GroundStyle := preload("res://src/world/ground_style.gd")
+const IslandData := preload("res://src/world/island_data.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -34,7 +34,7 @@ const BANK_SLOPE := 0.55
 ## rive dessine les triangles du relief. Longueurs en mètres.
 const RIVER_SHORE := 1.4      ## ligne d'eau, au-delà du bord du lit
 const SHORE_SLOPE := 0.34
-const LEVEE := {"top": 4.0, "slope": 0.6} ## berge basse : plate jusqu'à top, puis en talus
+const LEVEE := {"top": 9.0, "slope": 0.6} ## berge basse : plate jusqu'à top (sinon l'eau d'un torrent en déborde), puis en talus
 const SHORE_REACH := 4.5      ## largeur de cette pente douce, vers la terre
 ## Tracé : la grille grossière ne connaît que huit directions ; on l'assouplit, puis il ondule.
 const RIVER_RELAX := 4        ## passes d'assouplissement
@@ -75,6 +75,14 @@ const HOUSING := {"tries": 1800, "per_home": 90, "gap": 1.6, "porch_gap": 2.0, "
 const STEEPEST_SEAT := {"rock": 1.2, "bush": 0.75} ## pente au-delà de laquelle il ne tient plus
 const BUSHES := {"gap": 16.0, "group": 3, "anywhere": 0.10, "forest_edge": 0.24,
 		"road": 0.34, "road_reach": 14.0, "village": 0.45, "village_reach": 16.0}
+
+## Vrais bois : des taches rondes bien plus serrées que la forêt ordinaire, à hasard à part.
+## « bands » : bande « inland » de chaque bois (0 rivage, 1 centre) ; leur nombre est celui
+## des bois visés. « gap » : un essai tous les tant de mètres ; « chance » : part des essais
+## qui donnent un arbre au cœur, et « edge » la part du rayon, au bord, où elle décroît.
+const WOODS := {"bands": [[0.12, 0.30], [0.20, 0.40], [0.30, 0.55], [0.45, 0.70], [0.55, 0.85], [0.25, 0.60]],
+		"radius": [60.0, 95.0], "gap": 6.0, "chance": 0.72, "edge": 0.3, "apart": 60.0,
+		"village": 25.0, "tries": 400, "trunks": 3.0, "places": 40.0}
 
 ## Hautes herbes : un essai tous les `gap` mètres ; `group` touffes au plus, et plus
 ## souvent dans les prés (bruit au-dessus de `meadow_from`).
@@ -119,6 +127,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	_place_places(true) # après les départs et la forêt : ni l'un ni l'autre ne changent
 	_mark_blocked()
 	_clear_late_places()
+	_grow_woods() # après les lieux : les bois les contournent
 	CratePlan.place(d) # à part : son propre hasard, rien d'autre ne change
 	_grow_bushes()
 	_grow_grass()
@@ -128,6 +137,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	_clear_paved_plants() # après le décor : sans tirage, rien d'autre ne change
 	LairPlan.place(d) # en dernier, avec son propre hasard
 	CavePlan.place(d)
+	LairPlan.surround(d)
 	if not stop.is_empty():
 		return null
 	_mark_blocked()
@@ -240,6 +250,15 @@ func _seat_decor() -> void:
 		return d.slope_at(item.pos.x, item.pos.z) <= STEEPEST_SEAT.get(kind, INF)
 	d.trees = d.trees.filter(func(t: Dictionary) -> bool: return holds.call(t, t.kind))
 	d.bushes = d.bushes.filter(holds.bind("bush"))
+	# Sur le sable ne poussent que des palmiers : un chêne ou un sapin planté là en devient un
+	# (même tronc, même place).
+	for tree: Dictionary in d.trees:
+		if tree.kind in ["oak", "pine"] and _on_sand(tree.pos):
+			tree.kind = "palm"
+	# Les restes autour des repaires sont posés avant la montagne du dragon et les derniers chemins.
+	for b: Dictionary in d.buildings:
+		if b.get("clue", false):
+			b.pos.y = d.low_ground(b.pos.x, b.pos.z, maxf(b.size.x, b.size.z) * 0.5)
 	for list: Array in [d.trees, d.bushes, d.grass]:
 		for item: Dictionary in list:
 			var kind: String = "bush" if is_same(list, d.bushes) else ("grass" if is_same(list, d.grass) else item.kind)
@@ -248,6 +267,16 @@ func _seat_decor() -> void:
 			var most: float = d.low_ground(p.x, p.z, float(foot[0]) * item.scale) + float(foot[1]) * item.scale
 			if p.y > most:
 				item.pos.y = most
+
+
+## Un des quatre coins de la case sous p est-il peint en sable ?
+func _on_sand(p: Vector3) -> bool:
+	var corner := int(clampf((p.z + HALF) / CELL, 0.0, N - 2)) * N + int(clampf((p.x + HALF) / CELL, 0.0, N - 2))
+	for i: int in [corner, corner + 1, corner + N, corner + N + 1]:
+		var at := d.cell_pos(i)
+		if d.heights[i] < GroundStyle.SHORE_HEIGHT and d.inland[i] < GroundStyle.shore_at(at, GroundStyle.grain(at)):
+			return true
+	return false
 
 
 func _noise(offset: int, period: float, octaves := 1) -> FastNoiseLite:
@@ -1467,7 +1496,7 @@ func _clear_late_places() -> void:
 
 func _mark_blocked() -> void:
 	for b in d.buildings:
-		if b.kind == "field":
+		if b.kind == "field" or PlaceCatalog.PROPS.get(b.kind, {}).get("flat", false):
 			continue
 		if b.kind == "castle_keep":
 			_mark_hall()
@@ -1623,6 +1652,93 @@ func _grow_trees() -> void:
 				continue
 			d.trees.append({"kind": kind, "pos": Vector3(x, d.height_at(x, z) - 0.15, z),
 					"rot": rng.randf() * TAU, "scale": rng.randf_range(0.75, 1.35)})
+
+
+## Les bois (WOODS), après la forêt ordinaire, qui reste la même.
+func _grow_woods() -> void:
+	var local := RandomNumberGenerator.new()
+	local.seed = hash([d.seed_value, "woods"])
+	var woods: Array[Vector3] = [] # x, z, rayon
+	for band: Array in WOODS.bands:
+		var radius := local.randf_range(WOODS.radius[0], WOODS.radius[1])
+		for attempt in int(WOODS.tries):
+			var p := Vector2.from_angle(local.randf() * TAU) * local.randf_range(120.0, PlaceCatalog.FARTHEST)
+			if _wood_fits(p, radius, band, woods):
+				woods.append(Vector3(p.x, p.y, radius))
+				break
+	var gap: float = WOODS.gap
+	# Les arbres déjà là, rangés par case : on ne plante pas un tronc contre un autre.
+	var standing := {}
+	for tree in d.trees:
+		var at := Vector2(tree.pos.x, tree.pos.z)
+		var key := Vector2i((at / float(WOODS.trunks)).floor())
+		if not standing.has(key):
+			standing[key] = PackedVector2Array()
+		standing[key].append(at)
+	# Une seule trame pour tous : deux bois voisins ne s'empilent pas.
+	var taken := {}
+	for wood in woods:
+		var centre := Vector2(wood.x, wood.y)
+		var first := Vector2i(floori((wood.x - wood.z) / gap), floori((wood.y - wood.z) / gap))
+		var span := ceili(wood.z * 2.0 / gap) + 1
+		for iz in span:
+			for ix in span:
+				var cell := first + Vector2i(ix, iz)
+				var p := (Vector2(cell) + Vector2(local.randf(), local.randf())) * gap
+				var roll := local.randf()
+				var turn := local.randf() * TAU
+				var size := local.randf_range(0.8, 1.4)
+				var out: float = p.distance_to(centre) / wood.z
+				if taken.has(cell) or out > 1.0 \
+						or roll > float(WOODS.chance) * clampf((1.0 - out) / float(WOODS.edge), 0.0, 1.0):
+					continue
+				if _near_place(p, float(WOODS.places)) or not _tree_fits(p) or _trunk_near(p, standing):
+					continue
+				taken[cell] = true
+				var h := d.height_at(p.x, p.y)
+				d.trees.append({"kind": "pine" if h + local.randf_range(-12.0, 12.0) > 42.0 else "oak",
+						"pos": Vector3(p.x, h - 0.15, p.y), "rot": turn, "scale": size})
+
+
+func _wood_fits(p: Vector2, radius: float, band: Array, woods: Array[Vector3]) -> bool:
+	var i := d.index_at(p.x, p.y)
+	if d.inland[i] < band[0] or d.inland[i] > band[1] or d.heights[i] < 2.0 or d.heights[i] > 80.0 \
+			or d.slope_at(p.x, p.y) > 0.4 or p.length() < IslandData.CASTLE_HALF + radius + 30.0:
+		return false
+	for v in d.villages:
+		if p.distance_to(v.pos) < float(v.radius) + radius * 0.5 + float(WOODS.village):
+			return false
+	return woods.all(func(w: Vector3) -> bool:
+			return p.distance_to(Vector2(w.x, w.y)) > radius + w.z + float(WOODS.apart))
+
+
+## À moins de « margin » mètres de la clairière d'un lieu ?
+func _near_place(p: Vector2, margin: float) -> bool:
+	return d.places.any(func(place: Dictionary) -> bool:
+			return p.distance_to(place.pos) < float(PlaceCatalog.PLACES[place.kind].clear) + margin)
+
+
+## Un tronc à moins de WOODS.trunks mètres ?
+func _trunk_near(p: Vector2, standing: Dictionary) -> bool:
+	var reach: float = WOODS.trunks
+	var cell := Vector2i((p / reach).floor())
+	for dz in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			for at in standing.get(cell + Vector2i(dx, dz), PackedVector2Array()):
+				if at.distance_squared_to(p) < reach * reach:
+					return true
+	return false
+
+
+## Un arbre tient-il ici, avec les mêmes dégagements que la forêt ordinaire ?
+func _tree_fits(p: Vector2) -> bool:
+	var i := d.index_at(p.x, p.y)
+	if d.heights[i] < 1.4 or d.heights[i] > 88.0 or d.inland[i] < 0.085 or d.blocked[i] != 0 \
+			or d.river_dist[i] < 4.0 or d.road_dist[i] < 5.5 or d.slope_at(p.x, p.y) > 0.75:
+		return false
+	if maxf(absf(p.x), absf(p.y)) < IslandData.CASTLE_HALF + 22.0:
+		return false
+	return not (_in_village(p) or _in_place(p) or _near_spawn(p))
 
 
 ## Buissons où se cacher : par petits groupes, surtout en lisière de forêt, au bord des

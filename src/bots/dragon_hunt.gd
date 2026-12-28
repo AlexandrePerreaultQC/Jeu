@@ -26,6 +26,8 @@ const HP := 70.0             ## pour partir ; sous LEAVE_HP sans bandage, on ren
 const LEAVE_HP := 35.0
 const HEAL_UNDER := 55.0       ## blessé sous cela, avec un soin : derrière un rocher
 const COVER := 2.6           ## m derrière le rocher
+const ROCK_GAP := 2.1        ## un trajet qui passe plus près d'un rocher le contourne
+const ROCK_TURN := 0.9       ## radians gagnés à chaque pas autour du rocher
 const ARMOR := 1
 const PATIENCE := 200.0      ## s pour arriver au bout, avant de renoncer
 const MARGIN := 60.0         ## la brume doit laisser la placette d'au moins autant
@@ -108,7 +110,7 @@ func _shelter(sim: MatchSim, brain: RefCounted) -> bool:
 		if pos.distance_squared_to(spot) < pos.distance_squared_to(best):
 			best = spot
 	if pos.distance_to(best) > 1.5 and f.heal_left <= 0.0:
-		brain.quest_direct(best)
+		_cross(sim, brain, best)
 	else:
 		brain.quest_halt()
 		f.intent.heal = true
@@ -234,7 +236,7 @@ func _nest(sim: MatchSim, brain: RefCounted, pos: Vector2, site: Dictionary) -> 
 	if sim.dragon.state == DragonQuest.OPEN:
 		var stand := egg + egg.direction_to(pos) * (Catalog.EGG_RADIUS + STRIKE_GAP)
 		if pos.distance_to(egg) > Catalog.EGG_RADIUS + STRIKE_GAP + 0.5:
-			brain.quest_direct(stand)
+			_cross(sim, brain, stand)
 		else:
 			_strike(sim, brain, pos, egg)
 		return
@@ -243,9 +245,26 @@ func _nest(sim: MatchSim, brain: RefCounted, pos: Vector2, site: Dictionary) -> 
 	var rock: Vector2 = rocks[brain.f.id % rocks.size()]
 	var spot := rock.lerp(egg, 0.3)
 	if pos.distance_to(spot) > 1.5:
-		brain.quest_direct(spot)
+		_cross(sim, brain, spot)
 	else:
 		brain.quest_halt()
+
+
+## Sur le plateau, hors de la grille des chemins : tout droit, en contournant le rocher qui
+## barre la route. Sans cela, il poussait contre lui en voulant passer derrière.
+func _cross(sim: MatchSim, brain: RefCounted, target: Vector2) -> void:
+	brain.quest_direct(around(sim.data.dragon.rocks, _flat(brain.f.pos), target))
+
+
+static func around(rocks: Array, pos: Vector2, target: Vector2) -> Vector2:
+	for rock: Vector2 in rocks:
+		if Geometry2D.get_closest_point_to_segment(rock, pos, target).distance_to(rock) >= ROCK_GAP:
+			continue
+		var from := (pos - rock).angle()
+		var turn := angle_difference(from, (target - rock).angle())
+		if absf(turn) > ROCK_TURN:
+			return rock + Vector2.from_angle(from + signf(turn) * ROCK_TURN) * (COVER + 0.4)
+	return target
 
 
 ## Loin : par un chemin court, sinon par le champ partagé.

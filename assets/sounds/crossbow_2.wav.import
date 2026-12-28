@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://dgfdieeuwc33x"
+path="res://.godot/imported/crossbow_2.wav-17e75346596c3fc7b69d5c5b3a8a5242.sample"
+
+[deps]
+
+source_file="res://assets/sounds/crossbow_2.wav"
+dest_files=["res://.godot/imported/crossbow_2.wav-17e75346596c3fc7b69d5c5b3a8a5242.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

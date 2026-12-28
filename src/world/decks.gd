@@ -205,6 +205,8 @@ func _surface(x: float, z: float, from: float) -> Array:
 
 ## Hauteur du plancher ou de la marche sous des pieds à « from » ; NAN s'il n'y en a pas.
 func height(x: float, z: float, from: float) -> float:
+	if touch[_data.index_at(x, z)] == 0: # le cas courant
+		return NAN
 	return _surface(x, z, from)[0]
 
 
@@ -216,6 +218,8 @@ func material(pos: Vector3) -> String:
 
 ## L'ensemble (« » : aucun) sur lequel se tient quelqu'un à cette position.
 func holds(pos: Vector3) -> String:
+	if touch[_data.index_at(pos.x, pos.z)] == 0:
+		return ""
 	var found := _surface(pos.x, pos.z, pos.y)
 	return found[1].key if not found[1].is_empty() and absf(found[0] - pos.y) < ON else ""
 

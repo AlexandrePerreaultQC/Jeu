@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://bjm3gxlydyopn"
+path="res://.godot/imported/birds_0.wav-fcba7c3d8dadbabf24f5910d40450c02.sample"
+
+[deps]
+
+source_file="res://assets/sounds/birds_0.wav"
+dest_files=["res://.godot/imported/birds_0.wav-fcba7c3d8dadbabf24f5910d40450c02.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://x6edprldmoyl"
+path="res://.godot/imported/headshot_0.wav-9f2350e0c66ce59e5576dc5890137b66.sample"
+
+[deps]
+
+source_file="res://assets/sounds/headshot_0.wav"
+dest_files=["res://.godot/imported/headshot_0.wav-9f2350e0c66ce59e5576dc5890137b66.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

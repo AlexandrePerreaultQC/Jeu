@@ -73,6 +73,10 @@ const RIVER := {
 	"lane_size": Vector2(0.42, 4.2), # un filet : largeur, longueur
 	"steep_streaks": 0.25,   # filets ajoutés en eau vive
 	"rain_ripple": 0.6,
+	"mouth_fade": 0.45,      # profondeur de mer à laquelle la rivière a fini de s'effilocher
+	"source_length": 45.0,   # à la source, le filet s'élargit sur cette distance…
+	"source_half": 0.5,      # … depuis cette demi-largeur…
+	"wide_half": 9.0,        # … jusqu'à celle-ci (plus large que le lit : sans effet ensuite)
 }
 
 ## Écume autour des piles de pont.

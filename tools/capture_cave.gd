@@ -21,6 +21,7 @@ var _camera: Camera3D
 var _ambience: Ambience
 var _out := "captures"
 var _quality := "normal"
+var _hour := 11.0
 
 
 func _initialize() -> void:
@@ -41,6 +42,8 @@ func _run() -> void:
 			nth = arg.get_slice("=", 1).to_int()
 		elif arg.begins_with("--out="):
 			_out = arg.get_slice("=", 1)
+		elif arg.begins_with("--hour="):
+			_hour = arg.get_slice("=", 1).to_float()
 		elif arg.begins_with("--quality="):
 			_quality = arg.get_slice("=", 1)
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -73,7 +76,7 @@ func _run() -> void:
 			if nth == 0:
 				lair = l
 	if lair.has("net"):
-		await _net(data, lair, client, "%s_%s_%d_" % [kind, _quality, seed_value])
+		await _net(data, lair, client, "%s_%s_%d_%d_" % [kind, _quality, seed_value, int(_hour)])
 		quit()
 		return
 	var at := Vector3(lair.pos.x, lair.y, lair.pos.y)
@@ -93,7 +96,7 @@ func _run() -> void:
 				client.creatures[id] = {"id": id, "kind": line[0], "heading": atan2(-dir.x, -dir.z) + 0.3 * k,
 						"pos": at + side * (2.2 * id - 6.0) - dir * (1.0 + id % 2 * 1.5), "speed": 0.0,
 						"weapon": "fangs", "armor": 0, "shield": 0, "rider": 0}
-	var p := "%s_%s_%d_" % [kind, _quality, seed_value]
+	var p := "%s_%s_%d_%d_" % [kind, _quality, seed_value, int(_hour)]
 	var map := IslandView.map_image(data)
 	map.save_png("%s/%scarte.png" % [_out, p])
 	await create_timer(0.6).timeout
@@ -145,8 +148,8 @@ func _shot(shot: String, from: Vector3, to: Vector3) -> void:
 
 
 func _render(shot: String, eye: Vector3) -> void:
-	_ambience.freeze({"hour": 11.0, "night": 0.0, "rain": 0.0, "fog": 0.0, "cloud": 0.12, "kind": "clair"})
-	_ambience.update(0.0, 0.1, Vector3(0, -900, 0), eye)
+	_ambience.freeze({"hour": _hour, "night": 0.0 if _hour > 6.0 and _hour < 20.0 else 1.0, "rain": 0.0, "fog": 0.0, "cloud": 0.12, "kind": "clair"})
+	_ambience.update(0.0, 5.0, Vector3(0, -900, 0), eye)
 	for k in 3:
 		await process_frame
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://b2oofjlk5c5h4"
+path="res://.godot/imported/spell_roar_1.wav-611dfae34b0c54d9bd7830e0c8fd4cd8.sample"
+
+[deps]
+
+source_file="res://assets/sounds/spell_roar_1.wav"
+dest_files=["res://.godot/imported/spell_roar_1.wav-611dfae34b0c54d9bd7830e0c8fd4cd8.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2
