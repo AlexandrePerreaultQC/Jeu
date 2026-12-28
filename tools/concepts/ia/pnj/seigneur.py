@@ -9,6 +9,7 @@ import armures as R
 import attirail as X
 import base as B
 import coiffes as Q
+import couronnes as Cr
 import habits as H
 import membres as C
 import poils as W
@@ -16,6 +17,7 @@ import teintes as E
 import visage as V
 from garde_chateau import plumes, grenat
 
+COURONNE = next((a.split('=')[1] for a in OPTIONS if a.startswith('couronne=')), 'lames')      # couronne=lames|eclats|soleil
 BLACK = dict(dark=(15, 15, 18), light=(92, 90, 94))
 
 
@@ -305,7 +307,7 @@ def un():
     b = L.Kitbag()
     R.soleret(b, 'metal_noir', foot, 5)
     p.bag('pied_d', b, 42)
-    # Tête : vieux seigneur sévère, barbe grise taillée, couronne en citadelle
+    # Tête : vieux seigneur sévère, barbe grise taillée, couronne de fer noir (couronnes.py)
     v = V.Visage(largeur=1.0, longueur=1.02, machoire=1.10, menton=1.10, pommettes=1.12, joues=-0.25, nez=1.14, nez_large=1.0, bosse=0.55, arcade=1.30, front=0.1, rides=0.62, froncement=0.75, ouvert=0.36, levres=0.80, bouche=0.98, sourire=-0.35, oreilles=1.0, poches=0.55, tombe=0.2)
     p.put('tete', v.skin(tris=4200))
     eyes = L.Kitbag()
@@ -316,9 +318,9 @@ def un():
     p.put('tete', Q.barbe(v, full=0.0085, chin=0.030, low=-0.132, tris=1300, seed=6)[0])
     p.put('tete', Q.cheveux(v, 'chevelure', 'poil_tete', 0.014, 1500, 3, way=lambda x, y, f: (x * 3.5, 0.15 - 1.1 * L.step(0.045, -0.02, y), x * 0 - 1.0), high=0.01)[0])
     b = L.Kitbag()
-    crown(b)
+    Cr.poser(b, v, COURONNE)
     p.bag('tete', b, 42)
-    p.cache('peau_tete', lambda q: (q[:, 1] > 1.712) & (np.hypot(q[:, 0] / 0.104, (q[:, 2] - 0.014) / 0.126) < 1.0))
+    p.cache('peau_tete', lambda q: q[:, 1] > 1.745)
     p.cache('cotte_haut', lambda q: inside(q) > 0.018).cache('avant_d', lambda q: (q[:, 1] < -0.070) & (q[:, 1] > -0.176)).cache('botte_d', lambda q: (q[:, 1] < -0.075) & (q[:, 1] > -0.275))
     p.cache('jambe_haut_d', lambda q: (q[:, 1] < -0.225) & (q[:, 1] > -0.320))
     # --- Peinture
@@ -339,37 +341,11 @@ def un():
             poil_barbe=E.poil((58, 56, 56), (116, 113, 111), (182, 178, 174), seed=2), poil_tete=E.poil((50, 48, 50), (106, 103, 103), (174, 170, 168), (0, -0.4, 1), seed=3))
     p.tile(fourrure_touffe=T.Swatch(E.fourrure_tile((18, 17, 19), (50, 47, 50), (100, 96, 98), 5, 24), 0.055, 0.17, 1.4, unit=True),
            ardoise=T.Swatch(E.lamelle_tile((30, 33, 42), (78, 84, 100), (136, 142, 158), 3, holes=False, rust=(70, 62, 56), amount=0.15), 0.080, 0.056, 1.3, unit=True))
+    p.paint(**Cr.matieres())
     p.finesse('maille', 1.3)
     p.finesse('torse_drap_cape', 0.9)
     B.peindre_tete(p, v, 'pale', (112, 126, 140), 0.5, seed=9, stubble=0.6, stubble_color=(120, 116, 116), brow=(92, 88, 88), brow_thick=1.7, dirt=0.10, ruddy=0.7, scars=[([(-0.052, 0.036, 0.085), (-0.046, 0.004, 0.088), (-0.048, -0.030, 0.084)], 0.0022)])
     return p, armes_citadelle(copper)
-
-
-def crown(b, y0=1.700):
-    """Couronne murale : l'enceinte noire autour du front, huit tours aux toits d'ardoise, fenêtres
-    allumées ; la plus haute devant."""
-    cz, rx, rz = 0.012, 0.1085, 0.1290
-    ring = lambda a, k=1.0, y=0.0: np.array([rx * k * math.sin(a), y0 + y, cz - rz * k * math.cos(a)])
-    n = 32
-    A_ = np.arange(n) / n * math.tau
-    rows = np.array([[ring(a, k, y) for a in A_] for k, y in ((0.945, 0.034), (1.045, 0.034), (1.045, 0.024), (1.0, 0.015), (1.0, -0.012), (1.035, -0.018), (1.035, -0.028), (0.955, -0.028))])
-    S = np.array([0, 0.011, 0.021, 0.033, 0.060, 0.068, 0.078, 0.087])
-    b.grid('metal_pierre', rows, S, np.linspace(0, 0.75, n + 1), closed=True, grads=np.repeat(1 + np.array([0.02, 0.0, 0.01, 0.02, 0.02, 0.01, 0.0, 0.02]), n))
-    K.closed_tube(b, 'metal_cuivre', [ring(a, 1.040, -0.023) for a in A_], 0.0042, 5)
-    for k in range(24):
-        a = (k + 0.5) / 24 * math.tau
-        w = L.unit(np.array([math.sin(a) / rx, 0, -math.cos(a) / rz]))
-        merlon(b, 'metal_pierre', ring(a, 0.995, 0.034), w, 0.0155, 0.0145, 0.0095)
-    spec = [(0.0, 0.0205, 0.088, 0.066, 2), (0.70, 0.0165, 0.064, 0.052, 1), (-0.70, 0.0165, 0.064, 0.052, 1), (1.45, 0.0180, 0.074, 0.058, 2), (-1.45, 0.0180, 0.074, 0.058, 2), (2.30, 0.0155, 0.056, 0.048, 1), (-2.30, 0.0155, 0.056, 0.048, 1), (math.pi, 0.0195, 0.082, 0.064, 2)]
-    for a, r, high, roof, windows in spec:
-        w = L.unit(np.array([math.sin(a), 0, -math.cos(a)]))
-        c = ring(a, 1.0) * (1, 0, 1) + (0, y0, 0)
-        tour(b, c, r, -0.034, high, roof, out=w, windows=windows + 1, sides=9)
-    for k in range(8):   # fenêtres basses entre les tours
-        a = (k + 0.5) / 8 * math.tau
-        w = L.unit(np.array([math.sin(a) / rx, 0, -math.cos(a) / rz]))
-        for d in (-0.13, 0.13):
-            fenetre(b, ring(a + d, 1.004, 0.001), w, 0.0088, 0.0180, frame=None)
 
 
 def armes_citadelle(copper):

@@ -68,9 +68,107 @@ def deux_bouts(bag, mat, noeud, field, ends, large=0.062, lift=0.012, seed=1):
         H.coque(bag, mat, Q_, 0.0045, np.broadcast_to(np.array([0, 0, -1.0]), Q_.shape))
 
 
+TETE = next((a.split('=')[1] for a in OPTIONS if a.startswith('tete=')), 'nue')      # 18.1 : tete=nue|couteaux
+
+
+def houppe(p, b, v):
+    """Tête nue : une touffe de crins gras nouée d'un bout de torchon, une fourchette en travers."""
+    rnd = random.Random(7)
+    sol = v.f
+    q0 = np.asarray(sol.top(0.0, -0.050), float)
+    n = L.unit(np.array([0.0, 1.0, 0.42]))
+    e1 = np.array([1.0, 0, 0])
+    e2 = np.cross(n, e1)
+    rond = lambda a: e1 * math.cos(a) + e2 * math.sin(a)
+    for k in range(34):                                      # mèches tirées du crâne vers le nœud
+        a = k / 34 * math.tau + rnd.uniform(-0.07, 0.07)
+        far = rnd.uniform(0.105, 0.150) * (0.78 if math.sin(a) < -0.5 else 1.0)
+        P = [np.asarray(sol.settle([q0 + rond(a) * far * u - n * 0.030 * u], 0.0028 + 0.0040 * (1 - u))[0], float) for u in (1.0, 0.72, 0.44)] + [q0 + n * 0.014 + rond(a) * 0.0215, q0 + n * 0.038 + rond(a) * 0.0135]
+        P = L.spline(np.array(P), 8)
+        K.lame(b, 'poil_houppe', P, np.interp(np.linspace(0, 1, 8), [0, 0.25, 0.7, 1], [0.004, 0.024, 0.022, 0.011]), L.unit(np.array([sol.normal([q], 0.01)[0] for q in P], float) + n * 0.4), 0.16, rnd)
+    for k in range(34):                                      # la touffe : elle monte, puis retombe en arrière
+        a = k * 2.399963
+        r = 0.0045 + 0.0105 * math.sqrt((k + 0.5) / 34)
+        long = rnd.uniform(0.185, 0.270) * (1.12 - 0.35 * r / 0.015)
+        d = L.unit(n * 1.0 + rond(a) * (0.30 + 19 * r) * 0.8 + np.array([0, 0, 0.18]))
+        c = q0 + n * 0.036 + rond(a) * r
+        fall = np.array([0, -1.0, 0.25])
+        P = np.array([c, c + d * long * 0.30, c + d * long * 0.62 + fall * long * 0.10, c + d * long * 0.86 + fall * long * 0.36])
+        P = L.spline(P, 7)
+        K.lame(b, 'poil_houppe', P, np.interp(np.linspace(0, 1, 7), [0, 0.35, 0.8, 1], [0.011, 0.025, 0.018, 0.0015]), rond(a) + n * 0.2, 0.22, rnd, True)
+    for y, r in ((0.0190, 0.0262), (0.0300, 0.0248), (0.0410, 0.0230)):
+        K.closed_tube(b, 'etoffe_chiffon', [q0 + n * (y + 0.0015 * math.sin(3 * a)) + rond(a) * r for a in np.arange(16) / 16 * math.tau], 0.0075, 5, n)
+    for s_, long in ((-1, 0.105), (1, 0.080)):               # les deux bouts du lien
+        c = q0 + n * 0.030 + rond(math.pi / 2) * 0.026 + e1 * s_ * 0.008
+        P = [c, c + (s_ * 0.022, 0.006, 0.026), c + (s_ * 0.044, -0.030 * long / 0.08, 0.044), c + (s_ * 0.056, -long, 0.050)]
+        H.coque(b, 'etoffe_chiffon', np.array([[np.asarray(q, float) + (e * (0.006 + 0.007 * min(i, 2)), 0, 0.004 * math.sin(i * 2 + e)) for e in (-1, 0, 1)] for i, q in enumerate(P)]), 0.0032, np.broadcast_to(np.array([0, 0.3, 1.0]), (4, 3, 3)))
+    sac = L.Kitbag()
+    U.fourchette(sac, 'metal_couvert', 0.245, 0.040)
+    H.fusionne(b, sac, q0 + n * 0.032 + e1 * 0.118 + (0, 0.020, -0.002), X.repere((0.05, 0.2, -1.0), (1.0, 0.18, 0.0)))
+
+
+def crete_couteaux(p, b, v):
+    """Calotte de cuir bardée d'une bande de fer, où une rangée de lames de cuisine fait la crête."""
+    rnd = random.Random(12)
+    os_ = v.casque(0.0015)
+    c0 = np.array([0.0, 1.500, G.CENTRE[2] + 0.022])
+
+    def tour_bas(a):   # le bord : court sur le front, échancré aux oreilles, long sur la nuque
+        return np.interp(np.abs(a), [0, 0.30, 0.75, 1.15, 1.45, 1.80, 2.3, math.pi], [1.578, 1.566, 1.558, 1.546, 1.570, 1.560, 1.505, 1.482]) + 0.0035 * np.sin(np.asarray(a) * 9.0 + 0.6)
+
+    def bord(q):
+        return ((q[:, 1] - tour_bas(np.arctan2(q[:, 0], -(q[:, 2] - c0[2])))) / 0.0040).astype(F)
+    calotte, cf = H.couche(os_, bord, 0.0042, 'calotte', 'cuir_calotte', 1250, B.froisse((0.2, 1.0, 0.1), 0.0022, 14, 5))
+    p.put('tete', calotte)
+    dirs = lambda t: np.array([0, math.sin(t), -math.cos(t)])
+    ligne = np.array([np.asarray(cf.cast(c0 + dirs(t) * 0.5, -dirs(t)), float) for t in np.linspace(0.62, 2.72, 22)])
+    info = K.strap(b, 'metal_fers', cf, ligne, 0.044, 0.0060, 0.0015, 30)
+    for k in range(1, len(info[0]), 2):
+        for s_ in (-1, 1):
+            K.dome(b, 'metal_couvert', info[0][k] + info[3][k] * s_ * 0.0165 + info[1][k] * 0.0010, info[1][k], 0.0046, 0.7, 6, 1)
+    tour = []
+    for a in np.arange(48) / 48 * math.tau:
+        a = (a + math.pi) % math.tau - math.pi
+        tour.append(np.asarray(cf.around(float(tour_bas(a)) + 0.003, a, (0.0, c0[2])), float))
+    tour = np.array(tour)
+    K.closed_tube(b, 'cuir_sangle', tour, 0.0034, 5)
+    for k in range(0, 48, 2):                                # gros points de couture le long du bord
+        q = tour[k]
+        out = L.unit(q - np.array([0, q[1] - 0.05, c0[2]]))
+        L.tube(b, 'corde', [q + out * 0.0020 + (0, -0.004, 0), q + out * 0.0050 + (0, 0.005, 0), q + out * 0.0016 + (0, 0.014, 0)], 0.0017, 4, n=4)
+    n = 9
+    for k in range(n):                                       # les lames : couteaux d'office, tranchelards, un couperet au milieu
+        t = 0.80 + 1.66 * k / (n - 1)
+        i = int(np.argmin(np.abs(np.linspace(0.62, 2.72, len(info[0])) - t)))
+        q, m = info[0][i], info[1][i]
+        long = (0.092, 0.128, 0.150, 0.176, 0.158, 0.170, 0.138, 0.112, 0.078)[k] * rnd.uniform(0.96, 1.05)
+        large = (0.030, 0.034, 0.038, 0.040, 0.056, 0.038, 0.036, 0.032, 0.028)[k]
+        up = L.unit(m + np.array([rnd.uniform(-0.10, 0.10), 0.10, 0.34]))
+        front = L.unit(np.array([rnd.uniform(-0.30, 0.30), 0, -1.0]) - up * (np.array([0, 0, -1.0]) @ up))
+        lame_cuisine(b, 'metal_tranchoir', q - m * 0.006, up, front, long, large, k == 4)
+        L.tube(b, 'corde', [q + front * large * 0.62 + m * 0.004, q + np.cross(m, front) * 0.008 + m * 0.006, q - front * large * 0.45 + m * 0.004], 0.0030, 4, n=5)
+
+
+def lame_cuisine(bag, mat, pied, haut, avant, long, large, couperet=False):
+    """Lame de couteau sans manche, le tranchant vers l'avant ; couperet : bout carré."""
+    side = L.unit(np.cross(haut, avant))
+    t = np.array([0.0, 0.10, 0.30, 0.52, 0.72, 0.88, 0.97, 1.0])
+    belly = np.ones(8) if couperet else np.clip(1 - np.clip((t - 0.25) / 0.75, 0, 1) ** 2.2, 0.03, 1)
+    dos = np.zeros(8) if couperet else -0.10 * np.clip((t - 0.6) / 0.4, 0, 1) ** 2
+    long = long * (0.72 if couperet else 1.0)
+    P, g = [], []
+    for u, w, d in zip(t, belly, dos):
+        c = np.asarray(pied, float) + haut * long * u
+        e = 0.0026 * (1 - 0.55 * u)
+        back, edge = c + avant * large * (-0.42 - d), c + avant * large * (-0.42 + w)
+        mid = back + (edge - back) * 0.30
+        P.append([edge, mid + side * e, back + side * e, back - side * e, mid - side * e])
+        g.append([1.0, 0.30, 0.0, 0.0, 0.30])
+    bag.grid(mat, np.array(P), t * long, np.array([0, 0.3, 0.45, 0.55, 0.7, 1.0]) * large * 2, closed=True, caps=True, grads=np.array(g).ravel())
+
+
 def un():
-    """Le ferrailleur : il a vidé la cuisine d'une auberge et se bat dedans. Passoire en casque,
-    poêle en cuirasse, jupe de couverts, râpes aux poignets, marmite sur le dos ; sa lanterne est
+    """Le ferrailleur : il a vidé la cuisine d'une auberge et se bat dedans. Poêle en cuirasse, jupe de couverts, râpes aux poignets, marmite sur le dos ; sa lanterne est
     une râpe où brûle une chandelle, pendue au bout d'une louche."""
     fresh()
     regime(0.62)
@@ -154,18 +252,9 @@ def un():
         K.coil(b, 'cuir_sangle', vol['tibia'], y, y, 1.02, 0.0062, 16, sides=4)
     p.bag('tibia_d', b, 46)
     p.put('tibia_d', H.couche(vol['tibia'], lambda q: np.minimum(-0.088 - q[:, 1], q[:, 1] + 0.312) / 0.008, 0.0075, 'bandes', 'toile_bande', 420, B.froisse((1.0, 0.25, 0.0), 0.0045, 14, 6))[0])
-    # Tête : passoire sur un bourrelet de chiffon, fourchettes plantées, anneau et petite cuiller
+    # Tête : à choisir (tete=nue|couteaux), puis anneaux et petite cuiller
     b = L.Kitbag()
-    at = (0.004, 1.584, -0.108)
-    place = U.passoire(b, 'metal_passoire', 'metal_cuivre', at, (0.96, 1.02), 34, 0.085)
-    M_ = L.turn(0.085, 0, 0)
-    K.closed_tube(b, 'etoffe_chiffon', [np.asarray(at) + M_ @ np.array([0.188 * math.sin(a), -0.014 + 0.004 * math.sin(5 * a), -0.198 * math.cos(a)]) for a in np.arange(30) / 30 * math.tau], [0.0185 + 0.0030 * math.sin(7 * a) for a in np.arange(30) / 30 * math.tau], 7, (0, 1.0, 0))
-    for k, (a, u, lean) in enumerate(((-2.05, 0.42, 0.30), (-2.42, 0.62, 0.05), (-1.72, 0.66, -0.20))):
-        q, nq = place(a, u)
-        d = L.unit(nq * 0.8 + np.array([lean * 0.4, 0.9, 0.25]))
-        s_ = L.Kitbag()
-        U.fourchette(s_, 'metal_couvert', 0.215, 0.032)
-        H.fusionne(b, s_, q - d * 0.016, X.repere((-0.5, 0.0, -1.0), -d))
+    {'nue': houppe, 'couteaux': crete_couteaux}[TETE](p, b, v)
     for s, part in ((-1, 0.70), (1, 0.46)):
         q = v.oreille(s, part, -0.86)
         X.anneau(b, 'metal_laiton', q + (0, -0.014, 0), 0.016, 0.0030, (1.0, 0.2, 0.3), 12, 5)
@@ -181,13 +270,14 @@ def un():
     cu = U.cuivre_noirci(4, 0.42, 0.50)
     p.paint(toile_sac=toile_de_sac((60, 47, 31), (132, 108, 74), 5, mud=(0.72, 0.56)), etoffe_torchon=U.torchon((166, 154, 126), (112, 30, 25), 0.0160, 4, 0.5, (0, -0.036), 0.15), etoffe_tablier=U.torchon((160, 148, 120), (110, 30, 25), 0.0160, 6, 0.7, plan=True),
             etoffe_chiffon=lambda t: E.drap(t, (66, 18, 16), (132, 44, 34), 7, dirt=0.5), toile_bande=bandelettes((78, 66, 50), (150, 134, 106), 0.030, 6, mud=(-0.20, -0.33)),
-            metal_poele=U.sourire(U.fonte(3), 0.142, 1.044), metal_marmite=U.fonte(8, 0.35, 0.30), metal_passoire=U.percer(lambda t: E.acier(t, (44, 45, 48), (150, 152, 154), 0.72, 0.20, 5, scratch=0.8), U.trous_passoire((0.96, 1.02))),
+            metal_poele=U.sourire(U.fonte(3), 0.142, 1.044), metal_marmite=U.fonte(8, 0.35, 0.30), metal_tranchoir=lambda t: E.fil(t, (40, 41, 44), (158, 160, 162), seed=6, long=0.18, notch=0.8, rust=0.24, fuller=0.0),
+            cuir_calotte=E.cuir((34, 23, 17), (92, 62, 42), width=0.30, seed=8),
             metal_couvert=lambda t: E.acier(t, (48, 47, 46), (164, 160, 150), 0.85, 0.10, 6, scratch=0.7), metal_cuivre=cu, metal_rape=U.percer(lambda t: E.acier(t, (40, 41, 44), (138, 140, 142), 0.7, 0.26, 9), U.trous_rape()),
             metal_dent=acier(0.05, 1.0, 3), metal_fers=acier(0.45, 0.6, 4), metal_boucle=lambda t: E.laiton(t, seed=3), metal_laiton=lambda t: E.laiton(t, seed=5, verdigris=0.3), cuir_sangle=E.cuir((40, 28, 20), (98, 70, 46), width=0.030, seed=3), cuir_ceinture=E.cuir((36, 25, 18), (92, 64, 42), width=0.046, seed=5),
             bois_manche=lambda t: M.timber(t, (70, 46, 28), (150, 110, 68), 4, rings=90.0), corde=lambda t: M.cord(t, (70, 56, 38), (150, 128, 90), 0.0075), lueur_rape=U.rape_lueur(0.056, 0.146))
     p.finesse('torse_metal_poele', 1.5)
     p.finesse('torse_lueur_rape', 1.8)
-    p.finesse('tete_metal_passoire', 1.7)
+    p.tile(poil_houppe=T.Swatch(M.strand_tile((17, 15, 15), (50, 42, 38), (104, 90, 78), 9, 22, wave=0.03, gap=0.4), 0.110, 0.03, 1.0, unit=True))
     arme = U.ciseau()
     arme.paint(metal_lame=lambda t: E.fil(t, (36, 38, 42), (150, 152, 156), seed=8, long=0.46, notch=1.2, rust=0.30, fuller=0.0), metal_laiton=lambda t: E.laiton(t, seed=5, verdigris=0.3), metal_fers=acier(0.40, 0.7, 5), corde=lambda t: M.cord(t, (70, 56, 38), (150, 128, 90), 0.0075),
                etoffe_chiffon=lambda t: E.drap(t, (66, 18, 16), (132, 44, 34), 7, dirt=0.5))

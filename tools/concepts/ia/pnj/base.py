@@ -5,6 +5,7 @@ import random
 
 import numpy as np
 
+import couture as J
 import habits as H
 import membres as C
 import opus_atours as K
@@ -25,8 +26,9 @@ def froisse(way, amp=0.006, freq=9.0, seed=1, stretch=0.18, extra=None):
     return relief
 
 
-def manche(p, side='d', gros=1.0, femme=False, ampleur=0.010, amp=0.0065, mat='etoffe_manche', seed=1, tris=950, room=0.030, bras=None):
-    """Haut du bras en tissu : froncé à l'épaule, plis en travers au pli du coude. Rend le volume."""
+def manche(p, side='d', gros=1.0, femme=False, ampleur=0.010, amp=0.0065, mat='etoffe_manche', seed=1, tris=950, room=0.030, bras=None, couture=None):
+    """Haut du bras en tissu : froncé à l'épaule, plis en travers au pli du coude, cousu au vêtement que
+    haut_bas a laissé en attente (couture : réglages de couture.coudre, ou False). Rend le volume."""
     f = bras or C.bras(gros, femme, room=room)
 
     def relief(q, n):
@@ -36,8 +38,13 @@ def manche(p, side='d', gros=1.0, femme=False, ampleur=0.010, amp=0.0065, mat='e
         top = amp * 0.9 * (H.plis(q, np.array([q[:, 0] * 0 + 0.2, q[:, 1] * 0 - 1.0, q[:, 2] * 0], F).T, 22, 0.14, seed + 6) - 0.3) * L.step(-0.09, 0.02, q[:, 1])
         return fall * (1 - low) + bend * low + top
     _, out = H.couche(f, None, ampleur, 'x', 'x', 1, relief, mesh=False)
-    ob = out.object('manche_' + side, mat, tris, lambda q: np.where(q[:, 1] < -0.20, 0.7, 1.0))
-    p.put('bras_' + side, ob)
+    fine = lambda q: np.where(q[:, 1] < -0.20, 0.7, 1.0)
+    if p.corsage and side == 'd' and couture is not False:
+        p.tout = J.coudre(p.corsage.volume, out, **(couture or {}))
+        p.corsage(p.tout)
+        J.manche(p, p.tout, 'manche_d', mat, tris, side, fine)
+        return out
+    p.put('bras_' + side, out.object('manche_' + side, mat, tris, fine))
     return out
 
 
@@ -64,11 +71,12 @@ def main(p, side='d', gros=1.0, femme=False, gant=None, tris=1500, mat=None, roo
     le gant s'arrête. Rend (volume, repères)."""
     f, marks = C.poing(gros, femme, gant=0.0022 if gant else 0.0, room=room)
     if gant:
-        for k in range(3):   # plis du gant au poignet et sur les doigts
-            f.stroke(f.line([(-0.085 - 0.012 * k, 0.045, -0.03), (-0.083 - 0.012 * k, 0.055, 0.0), (-0.086 - 0.012 * k, 0.045, 0.03)], 10), 0.0045, 0.0016, 0.0008, seed=k)
+        for k in range(2):   # plis du gant au talon de la main
+            f.stroke(f.line([(-0.066 - 0.011 * k, 0.045, -0.03), (-0.064 - 0.011 * k, 0.055, 0.0), (-0.067 - 0.011 * k, 0.045, 0.03)], 10), 0.0045, 0.0016, 0.0008, seed=k)
     name = mat or ('cuir_gant' if gant else 'main_nue')
     ob = f.object('poing_main_' + side, name, tris, lambda q: np.where(q[:, 0] > -0.03, 0.45, 1.0))
     p.put('poing_' + side, ob)
+    p.put('avant_bras_' + side, C.poignet(gros, femme, 0.0022 if gant else 0.0).object('poing_poignet_' + side, name, 260))
     if not gant:
         bag = L.Kitbag()
         C.ongles(bag, 'ongle', marks, gros)
@@ -138,24 +146,30 @@ def cuir_botte(low=(44, 32, 25), high=(96, 70, 50), mud=(84, 68, 52), amount=0.8
 
 def haut_bas(p, field, name, mat, tris=(3600, 2200), cut=0.940, weight=None, mat_bas=None, bas=True, room=0.034, haut=True):
     """Découpe un vêtement du tronc en torse et bassin, qui se recouvrent sous la ceinture (à
-    poser vers cut). Le bassin rentre un peu dessous. haut, bas : ce qu'on garde. Rend les objets."""
+    poser vers cut). Le bassin rentre un peu dessous. haut, bas : ce qu'on garde. Le haut attend les
+    manches (manche les y coud) ; sans elles, il est maillé à la livraison."""
     lo, hi = [a[0] for a in field.ax], [a[-1] for a in field.ax]
-    top = None
     if haut:
-        up = field.copy()
-        up.shape(lambda X, Y, Z: F(cut - room) - Y, lo, hi, 0.003, 'keep')
-        top = up.object(name + '_haut', mat, tris[0], weight)
-        L.cull(top, lambda q: q[:, 1] < cut - room + 0.0015)
-        p.put('torse', top)
+        def corsage(tout=None):
+            p.corsage = None
+            if tout is not None:
+                return J.buste(p, tout, name + '_haut', mat, tris[0], weight, cut - room)
+            up = field.copy()
+            up.shape(lambda X, Y, Z: F(cut - room) - Y, lo, hi, 0.003, 'keep')
+            top = up.object(name + '_haut', mat, tris[0], weight)
+            L.cull(top, lambda q: q[:, 1] < cut - room + 0.0015)
+            p.poser('torse', top)
+        corsage.volume = field
+        p.corsage = corsage
     if not bas:
-        return top, None
+        return None
     down = field.copy()
     down.push(lambda q, n: -0.0060 * L.step(cut - 0.040, cut - 0.012, q[:, 1]), (lo[0], cut - 0.06, lo[2]), (hi[0], cut + room + 0.02, hi[2]), 0.03)
     down.shape(lambda X, Y, Z: Y - F(cut + room), lo, hi, 0.003, 'keep')
     low = down.object(name + '_bas', mat_bas or mat, tris[1], weight)
     L.cull(low, lambda q: q[:, 1] > cut + room - 0.0015)
     p.put('bassin', low)
-    return top, low
+    return low
 
 
 def ceinture(p, field, y=0.940, width=0.052, mat='cuir_ceinture', metal='metal_boucle', thick=0.008, piece='bassin', tilt=0.0, clous=0, boucle=(0.060, 0.058), a=0.0, lift=0.004, bag=None):

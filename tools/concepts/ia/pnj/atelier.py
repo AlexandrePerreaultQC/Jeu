@@ -7,6 +7,7 @@ marchent telles quelles. Une pièce « …_d » sans « …_g » est recopiée e
     python <script>.py <copie du jeu> <dossier de sortie> <choix 1 à 3> [brouillon] [tete|corps|arme]
 """
 import inspect
+import json
 import math
 import os
 import random
@@ -134,6 +135,7 @@ class Perso:
     def __init__(self, name='corps'):
         self.name, self.pieces, self.recipes, self.swatches, self.shadows = name, {}, {}, {}, {}
         self.dense, self.zones = {}, {}
+        self.caches, self.corsage, self.tout = [], None, None      # corsage : le haut du vêtement, maillé avec les manches (base.py)
 
     def put(self, piece, *obs):
         for ob in obs:
@@ -146,11 +148,19 @@ class Perso:
 
     def cache(self, start, hidden):
         """Retire d'un objet les faces qu'une autre pièce cache : hidden(points) -> vrai."""
+        self.caches.append((start, hidden))
         for obs in self.pieces.values():
             for ob in obs:
                 if ob.name.startswith(start):
                     L.cull(ob, hidden)
         return self
+
+    def poser(self, piece, ob):
+        """Comme put, pour un objet maillé après coup : ce qu'on a déjà demandé d'en cacher l'est aussi."""
+        for start, hidden in self.caches:
+            if ob.name.startswith(start):
+                L.cull(ob, hidden)
+        return self.put(piece, ob)
 
     def paint(self, **recipes):
         self.recipes.update(recipes)
@@ -195,6 +205,10 @@ class Perso:
     def livrer(self, **more):
         os.makedirs(DEST, exist_ok=True)
         base = os.path.join(DEST, self.name)
+        if self.corsage:             # un vêtement sans manches cousues
+            self.corsage()
+        if self.tout is not None:    # le jeu ouvre la manche autour de cette aisselle (soft_joints.gd)
+            json.dump({'aisselle': self.tout.aisselle}, open(base + '.json', 'w'))
         self._secours()
         options = dict(QUALITY)
         options.update(more)

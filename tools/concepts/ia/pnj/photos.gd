@@ -2,12 +2,13 @@ extends SceneTree
 ## Photos d'un PNJ proposé, monté sur les vrais os du jeu : l'acteur du jeu est créé, animé par
 ## son code habituel, puis ses pièces sont remplacées par celles des fichiers corps.glb et
 ## arme.glb (aucune importation). Même lumière que portraits.gd.
-## Arguments : --type=resident|goblin --kind=castle_guard --modele=/dossier --out=/prefixe
+## Arguments : --type=resident|goblin|joueur --kind=castle_guard --modele=/dossier --out=/prefixe
 ##   --vues=face,dos,cote,pres,marche,coup --bouclier=0..3 --arme=clé de rules.gd
+##   --epaules=0|1 (au lieu des vues : gros plans d'une épaule, 0 gauche ou 1 droite, dans les gestes de JOINTS)
 ##   --film (au lieu des vues : une suite d'images prefixe_0000.jpg, il marche en tournant puis frappe)
-##   --tete=y (hauteur du gros plan) --rayon=0.30 --nuit (le soir, pour les lumières)
+##   --tete=y (hauteur du gros plan) ou --point=x,y,z (son centre, repère du modèle) --rayon=0.30 --cap=-0.35 (d'où on le regarde) --nuit (le soir, pour les lumières)
 ##   --decor=piliers|troncs|rochers|stalagmites|epave (silhouettes derrière lui, pour la nuit)
-##   --marge=1.1 (de l'air autour) --entier (l'arme aussi dans le cadre du coup et de la marche) --lampe=x,y,z,portée,force,r,v,b;… (lumières portées, repère du modèle) --taille=900
+##   --raide (membres d'un bloc, sans les joints souples de soft_joints.gd) --marge=1.1 (de l'air autour) --entier (l'arme aussi dans le cadre du coup et de la marche) --lampe=x,y,z,portée,force,r,v,b;… (lumières portées, repère du modèle) --taille=900
 
 const FOV := 26.0
 const VIEWS := {"face": -0.45, "dos": PI - 0.5, "cote": PI / 2 - 0.15, "pres": -0.35, "devant": 0.0,
@@ -19,10 +20,14 @@ const ACTS := {
 	"melee": [{"seconds": 3.2, "speed": 2.4, "turns": 1.0}, {"seconds": 0.35}, {"seconds": 0.95, "strike": true}, {"seconds": 1.1, "strike": true}],
 	"bow": [{"seconds": 3.2, "speed": 2.4, "turns": 1.0}, {"seconds": 0.35}, {"seconds": 1.2, "draw": true}, {"seconds": 0.85, "strike": true}],
 }
-const SCRIPTS := {"resident": "res://src/view/resident_view.gd", "goblin": "res://src/view/goblin_view.gd"}
+## Les épaules de près : gestes (vitesse, coup, images de jeu avant la photo), côtés d'où l'on regarde (rad), rayon (m).
+const JOINTS := {"radius": 0.30, "sides": [-0.55, PI - 0.55], "poses": [{"wait": 40}, {"speed": 3.4, "wait": 22}, {"speed": 3.4, "wait": 9},
+		{"strike": true, "wait": 5}, {"wait": 6}]}
+const SCRIPTS := {"resident": "res://src/view/resident_view.gd", "goblin": "res://src/view/goblin_view.gd", "joueur": "res://src/view/fighter_view.gd"}
 const Body := preload("res://src/view/body_parts.gd")
 const BodyShader := preload("res://shaders/body.gdshader")
 const LootView := preload("res://src/view/loot_view.gd")
+const SoftJoints := preload("res://src/view/soft_joints.gd")
 const ZONES := {"metal": 7, "lueur": 8}
 ## Silhouettes derrière le personnage : rayon au pied, rayon en haut, hauteur, côtés, combien, penchant (rad).
 const DECORS := {
@@ -34,6 +39,7 @@ const DECORS := {
 }
 
 var _args := {}
+var _soft: Array[Array] = [] ## membres souples : [maille, son os, l'os d'avant le tient, l'os d'après]
 
 
 func _initialize() -> void:
@@ -95,12 +101,16 @@ func _run() -> void:
 	if folder != "":
 		swap = _pieces(folder)
 		_mount(actor, swap)
+	if _args.has("epaules"):
+		await _joints(actor, info, swap, vp, cam, out)
+		quit()
+		return
 	if _args.has("film"):
 		await _film(actor, info, swap, vp, cam, out)
 		quit()
 		return
 	for view: String in String(_args.get("vues", "face,pres,dos")).split(","):
-		var heading: float = VIEWS[view]
+		var heading: float = float(_args.get("cap", VIEWS[view])) if view == "pres" else VIEWS[view]
 		info.heading = heading
 		info.speed = 0.0
 		info.erase("draw")
@@ -124,7 +134,8 @@ func _run() -> void:
 		var dist := maxf(half.y / tan_v, half.x / (tan_v * size.x / size.y)) * 1.10 + box.size.z / 2.0
 		var target := box.get_center()
 		if view == "pres":
-			target = Basis(Vector3.UP, heading) * (Vector3(0.0, float(_args.get("tete", "1.60")), -0.04) * actor.scale.y)
+			var spot := String(_args.get("point", "0,%s,-0.04" % _args.get("tete", "1.60"))).split_floats(",")
+			target = Basis(Vector3.UP, heading) * (Vector3(spot[0], spot[1], spot[2]) * actor.scale.y)
 			dist = float(_args.get("rayon", "0.34")) * actor.scale.y / tan_v
 		cam.look_at_from_position(target + Vector3(0, dist * (0.06 if view == "pres" else 0.13), -dist), target)
 		RenderingServer.render_loop_enabled = true
@@ -133,6 +144,38 @@ func _run() -> void:
 		vp.get_texture().get_image().save_png("%s_%s.png" % [out, view])
 		print("image ", view, " boîte ", box.size)
 	quit()
+
+
+## Une épaule de près dans chaque geste, une bande par côté regardé : on y voit si la manche tient au corps.
+func _joints(actor: Node3D, info: Dictionary, swap: Dictionary, vp: SubViewport, cam: Camera3D, out: String) -> void:
+	var poses: Array = JOINTS.poses
+	var joint: Node3D = actor._rig.arms[int(_args.epaules)]
+	var dist: float = JOINTS.radius * actor.scale.y / tan(deg_to_rad(FOV) / 2.0)
+	var size := vp.size
+	var sheet := Image.create(size.x * poses.size(), size.y * JOINTS.sides.size(), false, Image.FORMAT_RGB8)
+	for row: int in JOINTS.sides.size():
+		info.heading = JOINTS.sides[row]
+		info.speed = 0.0
+		actor.rotation.y = info.heading
+		RenderingServer.render_loop_enabled = false # rien à voir entre deux gestes (demande --fixed-fps)
+		await _settle(actor, info, swap, 60)
+		for k in poses.size():
+			var pose: Dictionary = poses[k]
+			info.speed = pose.get("speed", 0.0)
+			if pose.has("strike"):
+				await _settle(actor, info, swap, 30)
+				actor.play_attack(info.weapon)
+			await _settle(actor, info, swap, pose.wait)
+			var target := joint.global_position + Vector3(0.0, -0.03, 0.0) * actor.scale.y
+			cam.look_at_from_position(target + Vector3(0.0, dist * 0.30, -dist), target)
+			RenderingServer.render_loop_enabled = true
+			await _settle(actor, info, swap, 1)
+			await RenderingServer.frame_post_draw
+			var shot := vp.get_texture().get_image()
+			shot.convert(Image.FORMAT_RGB8)
+			sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, size), Vector2i(size.x * k, size.y * row))
+			RenderingServer.render_loop_enabled = false
+	sheet.save_png(out + "_epaules.png")
 
 
 ## Il marche en faisant un tour sur lui-même, s'arrête, puis frappe : une image par pas de temps, même cadre pour tous.
@@ -238,6 +281,8 @@ func _settle(actor: Node3D, info: Dictionary, swap: Dictionary, frames: int) -> 
 		for label: Label3D in actor.find_children("*", "Label3D", true, false):
 			label.visible = false
 		_hold(actor, swap)
+		for limb: Array in _soft:
+			SoftJoints.bend(limb[0], limb[1], limb[2], limb[3])
 		await process_frame
 
 
@@ -309,6 +354,7 @@ func _mount(actor: Node3D, swap: Dictionary) -> void:
 		node.mesh = mesh
 		node.position = places[name][1]
 		places[name][0].add_child(node)
+		_softly(node, name, rig)
 	for text: String in String(_args.get("lampe", "")).split(";", false):
 		var v := text.split_floats(",")
 		var lamp := OmniLight3D.new()
@@ -320,9 +366,22 @@ func _mount(actor: Node3D, swap: Dictionary) -> void:
 		rig.chest.add_child(lamp)
 
 
+## Une maille de bras ou de jambe plie avec l'os d'avant et l'os d'après.
+func _softly(node: MeshInstance3D, name: String, rig: Node3D) -> void:
+	var i := 0 if name.ends_with("_g") else 1
+	match name.left(-2):
+		"bras": _soft.append([node, rig.arms[i], true, rig.elbows[i]])
+		"avant_bras": _soft.append([node, rig.elbows[i], true, null])
+		"cuisse": _soft.append([node, rig.legs[i], false, rig.knees[i]])
+		"tibia": _soft.append([node, rig.knees[i], true, null])
+
+
 ## Toutes les pièces d'un dossier : nom -> maille prête (zones dans la couleur des sommets).
 func _pieces(folder: String) -> Dictionary:
 	var out := {}
+	var joints := SoftJoints.HUMAN.duplicate()
+	if FileAccess.file_exists(folder.path_join("corps.json")): # son aisselle, quand les bras sont cousus
+		joints.merge(_joints_of(folder.path_join("corps.json")), true)
 	for name: String in ["corps", "arme", "bouclier"]:
 		var path := folder.path_join(name + ".glb")
 		if not FileAccess.file_exists(path):
@@ -344,6 +403,10 @@ func _pieces(folder: String) -> Dictionary:
 				var colors := PackedColorArray()
 				colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
 				colors.fill(Color(zone / 8.0, 0, 0))
+				if not _args.has("raide"):
+					var parts := SoftJoints.weights(arrays, node.name, node.mesh.surface_get_material(k).resource_name, joints)
+					for i in parts.size():
+						colors[i] = SoftJoints.painted(colors[i], parts[i])
 				arrays[Mesh.ARRAY_COLOR] = colors
 				arrays[Mesh.ARRAY_TANGENT] = null
 				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -351,6 +414,12 @@ func _pieces(folder: String) -> Dictionary:
 			out[String(node.name)] = mesh
 		scene.free()
 	return out
+
+
+## L'aisselle écrite par couture.py, vue de l'épaule.
+func _joints_of(path: String) -> Dictionary:
+	var at: Array = JSON.parse_string(FileAccess.get_file_as_string(path)).get("aisselle", [])
+	return {} if at.is_empty() else {"armpit": Vector2(at[0], at[1])}
 
 
 func _zone(material: Material) -> int:

@@ -345,9 +345,9 @@ def bras(gros=1.0, maigre=0.4):
 def avant_bras(gros=1.0, main=False):
     """Du coude au poignet (0, -0,28, -0,014) ; main : la gauche, ouverte et griffue, d'un seul tenant."""
     g = gros
-    low = -0.505 if main else -0.312
+    low = -0.505 if main else -0.322
     f = L.Field(L.ticks(-0.095, 0.105, 0.0030 * STEP), L.ticks(low, 0.078, 0.0030 * STEP), L.ticks(-0.142 if main else -0.100, 0.100, 0.0030 * STEP))
-    f.path([(0, 0.015, 0), (0, -0.060, 0.002), (0, -0.130, 0.000), (0, -0.205, -0.008), (0, -0.265, -0.013), (0, -0.325 if not main else -0.300, -0.016)],
+    f.path([(0, 0.015, 0), (0, -0.060, 0.002), (0, -0.130, 0.000), (0, -0.205, -0.008), (0, -0.265, -0.013), (0, -0.282 if not main else -0.300, -0.016)],
            [0.049 * g, 0.055 * g, 0.056 * g, 0.045 * g, 0.033 * g, 0.031 * g], 0.02, 24)
     f.ell((0, 0.004, 0.036), (0.027 * g, 0.034, 0.031 * g), 0.018)                                        # pointe du coude
     f.ell((0.016, -0.090, -0.024), (0.036 * g, 0.080, 0.032 * g), 0.022)

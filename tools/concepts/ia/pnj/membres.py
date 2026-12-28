@@ -98,14 +98,16 @@ def avant_bras(gros=1.0, femme=False, step=0.0030, room=0.0, wrist=0.031):
 def poing(gros=1.0, femme=False, step=0.0016, gant=0.0, room=0.0, tenue=0.0170):
     """Poing droit fermé sur un manche posé à l'origine le long de z (l'arme vers -z). L'avant-bras
     arrive de -x, le dos de la main est en +y, les ongles et le pouce en -y. gant : épaisseur d'un
-    gant (m). Rend (volume, repères des doigts)."""
+    gant (m). Le poing tourne avec l'arme, jusqu'à un quart de tour de l'avant-bras : il finit par un
+    talon rond, sans bout de bras ; le poignet appartient à l'avant-bras (voir poignet). Rend (volume,
+    repères des doigts)."""
     g = gros * (0.90 if femme else 1.0)
     f = L.Field(L.ticks(-0.135, 0.075 + room, step * STEP), L.ticks(-0.075 - room, 0.085 + room, step * STEP), L.ticks(-0.080 - room, 0.080 + room, step * STEP))
     e = gant
     span = 0.0236 * g
     fr = 0.0112 * g + e
-    # poignet, dos de la main bombé, talon de la paume
-    f.path([(-0.150, 0.006, 0.000), (-0.105, 0.007, 0.000), (-0.070, 0.012, 0.0)], [0.031 * g + e, 0.030 * g + e, 0.032 * g + e], 0.012, 8, flat=((0, 1, 0), 0.80))
+    # talon rond, dos de la main bombé, paume
+    f.path([(-0.063, 0.007, 0.000), (-0.050, 0.012, 0.0)], [0.031 * g + e, 0.032 * g + e], 0.012, 4, flat=((0, 1, 0), 0.86))
     f.ell((-0.046, 0.021, 0.002), (0.046, 0.0185 * g + e, 0.0450 * g + e), 0.014, (0, 0, 0.36))
     f.ell((-0.050, -0.010, -0.022), (0.031, 0.0190 * g + e, 0.0230 * g + e), 0.012, (0, 0.25, 0))
     f.ell((-0.046, -0.007, 0.024), (0.031, 0.0170 * g + e, 0.0190 * g + e), 0.012)
@@ -139,6 +141,19 @@ def poing(gros=1.0, femme=False, step=0.0016, gant=0.0, room=0.0, tenue=0.0170):
                 c = np.array([math.cos(a), math.sin(a), 0]) * (tenue + fr * 2.05)
                 f.stroke(f.settle([c + (0, 0, z - span * 0.42), c + (0, 0, z), c + (0, 0, z + span * 0.42)]), 0.0022, 0.0009, 0.0, 0.5)
     return f, marks
+
+
+def poignet(gros=1.0, femme=False, gant=0.0, step=0.0024, bout=(0, -0.265, -0.03), haut=0.120):
+    """Bout de l'avant-bras, dans la matière de la main : il entre dans le talon du poing et finit en
+    boule, pour tenir dans tous les angles. Origine au coude ; bout : centre du poing ; haut : d'où il part."""
+    g = gros * (0.90 if femme else 1.0)
+    c = np.asarray(bout, float)
+    way = c / np.linalg.norm(c)
+    r = 0.0290 * g + gant
+    f = L.Field(L.ticks(-0.050, 0.050, step * STEP), L.ticks(c[1] - 0.010, c[1] + haut + 0.004, step * STEP), L.ticks(c[2] - 0.046, c[2] + 0.060, step * STEP))
+    f.path([c - way * (haut + 0.020), c - way * 0.080, c - way * 0.052], [r * 1.10, r * 0.97, r], 0.010, 10, flat=((0, 0, 1), 0.90))
+    f.ell(c - way * 0.062 + (0.021 * g, 0, 0.004), (0.012 * g, 0.017, 0.014 * g), 0.012)   # os du poignet
+    return f
 
 
 def cuisse(gros=1.0, femme=False, step=0.0036, room=0.0):
