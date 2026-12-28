@@ -4,6 +4,7 @@ extends RefCounted
 
 const Language := preload("res://src/text/language.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
+const TownCatalog := preload("res://src/world/town_catalog.gd")
 
 const N := 513            ## points par côté de la grille
 const CELL := 4.0         ## mètres entre deux points
@@ -13,6 +14,7 @@ const TURRET_RADIUS := 4.0 ## tourelles rondes aux quatre coins du donjon
 const TURRET_RISE := 9.0   ## leur mur dépasse le donjon d'autant
 const MAX_WALK_SLOPE := 0.9 ## pente (tangente) franchissable à pied, environ 42 degrés
 const MAX_FACE_SLOPE := 1.05 ## plus forte pente d'un triangle longé ou traversé (le personnage cale à 48 degrés)
+const WATER_SHORE := 3.0     ## la rivière mouille jusqu'à tant de mètres de son lit (là où le sol est plus bas qu'elle)
 const MAX_WADE := 1.4     ## profondeur d'eau où l'on marche encore
 const FAR := 1000.0
 ## Les huit pas d'une case à sa voisine (les quatre droits d'abord), et leur bit dans les pas coupés.
@@ -21,6 +23,11 @@ const STEP_BITS := [1, 1, 2, 2, 4, 8, 8, 4]
 ## Rayons de collision à l'échelle 1, et largeur d'un demi-pont (garde-corps).
 const TRUNK_RADIUS := 0.38
 const ROCK_RADIUS := 1.25
+## Ce qui est planté dans « trees » : [rayon de collision, hauteur du cylindre] à l'échelle 1.
+const TRUNKS := {"oak": [TRUNK_RADIUS, 4.0], "pine": [TRUNK_RADIUS, 4.0], "palm": [TRUNK_RADIUS, 4.0],
+		"rock": [ROCK_RADIUS, 2.0], "giant": [1.55, 10.0], "snag": [0.26, 4.0], "maple": [TRUNK_RADIUS, 4.0],
+		"birch": [0.24, 4.0], "apple": [0.34, 3.0], "standing_stone": [0.7, 3.6], "crystal": [0.9, 2.4],
+		"haystack": [1.3, 2.0]}
 const BRIDGE_HALF_WIDTH := 3.0
 const WELL_OFFSET := Vector2(5.5, 5.5) ## du centre d'un village à son puits
 const BUSH_RADIUS := 1.6   ## feuillage à l'échelle 1
@@ -28,7 +35,9 @@ const GRASS_RADIUS := 2.0  ## touffe de hautes herbes à l'échelle 1
 ## Comment pose le décor planté, à l'échelle 1 : [rayon de son assise (m), de combien son
 ## pied peut rester au-dessus du point le plus bas de cette assise sans rien montrer].
 const FOOTING := {"oak": [0.45, 0.0], "pine": [0.4, 0.0], "palm": [0.4, 0.0], "rock": [1.1, 0.1],
-		"bush": [1.0, 0.0], "grass": [1.0, 0.0]}
+		"bush": [1.0, 0.0], "grass": [1.0, 0.0], "giant": [2.4, 0.0], "snag": [0.3, 0.0], "maple": [0.45, 0.0],
+		"birch": [0.3, 0.0], "apple": [0.4, 0.0], "standing_stone": [0.6, 0.0], "crystal": [0.8, 0.0],
+		"haystack": [1.2, 0.0]}
 const CROP_RADIUS := 1.35  ## touffe de culture à l'échelle 1 ; elles se recouvrent
 const BODY_CLEARANCE := 0.85 ## rayon du personnage (0,35) plus l'écart qu'il prend en suivant le chemin
 const SLOPE_DRIFT := 0.6     ## écart de plus autour d'un tronc, par unité de pente : on y glisse contre lui
@@ -41,6 +50,7 @@ var river_dist := PackedFloat32Array() ## distance au bord du lit de rivière
 var road_dist := PackedFloat32Array()
 var blocked := PackedByteArray()       ## 1 : case pleine ; 2 : bâtiment où l'on entre (détail dans homes.gd)
 var castle_y := 0.0
+var water := PackedFloat32Array() ## surface de l'eau par case (0 : la mer), voir flood()
 var rivers: Array[Dictionary] = []     ## {points: PackedVector3Array (y = surface), width}
 var roads: Array[PackedVector2Array] = []
 var villages: Array[Dictionary] = []   ## {pos: Vector2, y, tier: 1..3, radius}
@@ -54,6 +64,8 @@ var caps := {}                       ## case creusée -> altitude de la montagne
 var dragon := {}                     ## la montagne du Dragon de brume (dragon_plan.gd), {} sans elle
 var bridges: Array[Dictionary] = []    ## {pos: Vector3, rot, length}
 var trees: Array[Dictionary] = []      ## {kind, pos: Vector3, rot, scale}
+var groves: Array[Dictionary] = []     ## bosquets {kind, pos: Vector2, radius, y, water (marais)} (countryside.gd)
+var details: Array[Dictionary] = []    ## décor sans collision : clôtures {kind, points}, planches {kind, pos, rot}
 var bushes: Array[Dictionary] = []     ## {pos: Vector3, rot, scale} ; on s'y cache, sans collision
 var grass: Array[Dictionary] = []      ## hautes herbes {pos, rot, scale} ; on s'y cache accroupi
 var crops: Array[Dictionary] = []      ## cultures des champs {kind, pos, rot, scale} ; on s'y cache debout (crop_plan.gd)
@@ -80,6 +92,44 @@ func height_at(x: float, z: float) -> float:
 	var tz := fz - int(fz)
 	return lerpf(lerpf(heights[i], heights[i + 1], tx),
 			lerpf(heights[i + N], heights[i + N + 1], tx), tz)
+
+
+## Note la surface de l'eau de chaque case : la mer, les rivières et les mares des marais.
+func flood() -> void:
+	water.resize(N * N)
+	water.fill(0.0)
+	for river in rivers:
+		var points: PackedVector3Array = river.points
+		var reach: float = float(river.width) * 0.5 + WATER_SHORE
+		for k in points.size() - 1:
+			var a := Vector2(points[k].x, points[k].z)
+			var b := Vector2(points[k + 1].x, points[k + 1].z)
+			var low := a.min(b) - Vector2.ONE * reach
+			var high := a.max(b) + Vector2.ONE * reach
+			for iz in range(maxi(ceili((low.y + HALF) / CELL), 0), mini(floori((high.y + HALF) / CELL), N - 1) + 1):
+				for ix in range(maxi(ceili((low.x + HALF) / CELL), 0), mini(floori((high.x + HALF) / CELL), N - 1) + 1):
+					var i := iz * N + ix
+					var p := cell_pos(i)
+					var near := Geometry2D.get_closest_point_to_segment(p, a, b)
+					if p.distance_to(near) <= reach:
+						var share := a.distance_to(near) / maxf(a.distance_to(b), 0.001)
+						water[i] = maxf(water[i], lerpf(points[k].y, points[k + 1].y, share))
+	for grove in groves:
+		if not grove.has("water"):
+			continue
+		var around := int(ceili(float(grove.radius) / CELL))
+		var centre := index_at(grove.pos.x, grove.pos.y)
+		for dz in range(-around, around + 1):
+			for dx in range(-around, around + 1):
+				var i := clampi(centre + dz * N + dx, 0, N * N - 1)
+				if cell_pos(i).distance_to(grove.pos) <= float(grove.radius):
+					water[i] = maxf(water[i], float(grove.water))
+
+
+## Mètres d'eau au-dessus de pieds posés en « pos » (0 au sec, sur un pont ou en l'air).
+func water_depth(pos: Vector3) -> float:
+	var surface: float = water[index_at(pos.x, pos.z)] if not water.is_empty() else 0.0
+	return maxf(surface - pos.y, 0.0)
 
 
 ## Hauteur du relief tel que la physique le voit (HeightMapShape3D : deux triangles par case).
@@ -121,7 +171,23 @@ func keep_turrets() -> Array[Dictionary]:
 			for z: float in [-0.5, 0.5]:
 				var at: Vector3 = Transform3D(Basis(Vector3.UP, b.rot), b.pos) \
 						* Vector3(x * b.size.x, 0.0, z * b.size.z)
-				found.append({"pos": Vector2(at.x, at.z), "top": b.pos.y + b.size.y + TURRET_RISE})
+				found.append({"pos": Vector2(at.x, at.z), "top": b.pos.y + b.size.y + TURRET_RISE,
+						"radius": TURRET_RADIUS})
+	return found
+
+
+## Toutes les tours rondes du château : donjon, coins, et deux par porte. Mêmes clés.
+func round_towers() -> Array[Dictionary]:
+	var found := keep_turrets()
+	var spec: Dictionary = TownCatalog.CITADEL.towers
+	for b in buildings:
+		var at := Vector2(b.pos.x, b.pos.z)
+		if b.kind == "castle_tower":
+			found.append({"pos": at, "top": b.pos.y + b.size.y, "radius": b.size.x * 0.5})
+		elif b.kind == "castle_gate":
+			for x: float in [-spec.gate.x, spec.gate.x]:
+				found.append({"pos": at + Vector2(x, 0).rotated(-b.rot), "top": b.pos.y + float(spec.gate.top),
+						"radius": spec.gate.radius})
 	return found
 
 
@@ -315,9 +381,13 @@ func bridge_ramp(bridge: Dictionary, end: float) -> Vector2:
 	return Vector2(run, rise)
 
 
+static func trunk_radius(kind: String) -> float:
+	return TRUNKS[kind][0]
+
+
 ## À moins de cette distance (m) d'un tronc ou d'un rocher, aucun chemin ne passe.
 func tree_gap(t: Dictionary) -> float:
-	var radius: float = (ROCK_RADIUS if t.kind == "rock" else TRUNK_RADIUS) * snappedf(t.scale, 0.1)
+	var radius: float = trunk_radius(t.kind) * snappedf(t.scale, 0.1)
 	return radius + BODY_CLEARANCE + SLOPE_DRIFT * minf(slope_at(t.pos.x, t.pos.z), 1.0)
 
 

@@ -555,6 +555,7 @@ const MOVES := {
 			"cause": "burial"},
 }
 
+const CONE_NEAR := 1.2       ## tout près de lui, un cône touche de tous les côtés (et le montre)
 const MEMORY := 8            ## attaques récentes qu'il évite de reprendre
 const STALE := 30             ## après tant d'attaques sans servir, ses chances ne montent plus
 const OWN_SHARE := 0.4        ## une fois sur tant, il tire parmi ses attaques à lui (« own »)

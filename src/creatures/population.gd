@@ -84,6 +84,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_wildlife(sim, reach, true)
 	rng.seed = sim.seed_for("grottes")
 	_place_caves(sim)
+	rng.seed = sim.seed_for("sheep")
+	_place_livestock(sim)
 	rng.seed = sim.seed_for("races")
 	Breeds.assign(list, _lairs(), rng)
 	rng.seed = sim.seed_for("gens")
@@ -236,10 +238,27 @@ func _place_crews(sim: RefCounted) -> void:
 	for k in sim.data.places.size():
 		var place: Dictionary = sim.data.places[k]
 		for line: Array in PlaceCatalog.PLACES[place.kind].get("crew", []):
-			if rng.randf() >= float(line[2]):
+			if Catalog.KINDS[line[0]].get("livestock", false) or rng.randf() >= float(line[2]):
 				continue
 			var p: Vector2 = place.pos + (line[1] as Vector2).rotated(-place.rot)
 			for attempt in 40: # un meuble ou un arbre à cette place : juste à côté
+				if sim.ground.is_free(p.x, p.y):
+					break
+				p += Vector2.from_angle(rng.randf() * TAU) * 0.5
+			_add(sim, line[0], p, CREW_GROUP + k, -1)
+
+
+## Le bétail des lieux (« livestock »), à part et en dernier : il ne déplace personne d'autre.
+## Son nombre suit le réglage « animals ».
+func _place_livestock(sim: RefCounted) -> void:
+	var share := MatchSettings.factor(sim.data.settings, "animals")
+	for k in sim.data.places.size():
+		var place: Dictionary = sim.data.places[k]
+		for line: Array in PlaceCatalog.PLACES[place.kind].get("crew", []):
+			if not Catalog.KINDS[line[0]].get("livestock", false) or rng.randf() >= float(line[2]) * share:
+				continue
+			var p: Vector2 = place.pos + (line[1] as Vector2).rotated(-place.rot)
+			for attempt in 40:
 				if sim.ground.is_free(p.x, p.y):
 					break
 				p += Vector2.from_angle(rng.randf() * TAU) * 0.5

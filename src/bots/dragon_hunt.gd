@@ -317,15 +317,20 @@ func steer(sim: MatchSim, f: Fighter) -> void:
 	f.intent.aim = f.intent.move_dir
 
 
-## De quel côté passer entre « s » et « aim_s » : à l'opposé d'une petite plaque.
+## De quel côté passer entre « s » et « aim_s » : à l'opposé de la plus proche des petites
+## plaques (une plus lointaine ne doit pas ramener le bot sur celle qu'il longe).
 static func _lane(site: Dictionary, s: float, aim_s: float) -> float:
+	var lane := 0.0
+	var nearest := INF
 	for patch: Dictionary in site.ice:
 		if patch.radius >= Catalog.RAMP_HALF:
 			continue
 		var at := DragonPlan.locate(site, patch.pos)
-		if at.x >= minf(s, aim_s) - patch.radius - 2.0 and at.x <= maxf(s, aim_s) + patch.radius + 2.0:
-			return -signf(at.y) * LANE
-	return 0.0
+		if absf(at.x - s) < nearest \
+				and at.x >= minf(s, aim_s) - patch.radius - 2.0 and at.x <= maxf(s, aim_s) + patch.radius + 2.0:
+			nearest = absf(at.x - s)
+			lane = -signf(at.y) * LANE
+	return lane
 
 
 ## Compagnon d'expédition : on ne s'en prend pas à lui là-haut tant qu'il n'a pas frappé.

@@ -26,10 +26,16 @@ func setup(data: IslandData, detail: bool) -> void:
 	plane.material = sea_material
 	_add(plane, "Mer")
 	var river_material := _water_material(RiverShader, Settings.RIVER, heights, detail)
+	var own := {}
 	for river in data.rivers:
 		var mesh := _river_mesh(data, river)
 		if mesh != null:
-			mesh.surface_set_material(0, river_material)
+			var material := river_material
+			if river.has("water"): # douve, canal : sa propre eau
+				if not own.has(river.water):
+					own[river.water] = _water_material(RiverShader, Settings.RIVER.merged(river.water, true), heights, detail)
+				material = own[river.water]
+			mesh.surface_set_material(0, material)
 			_add(mesh, "Riviere")
 	if detail:
 		_build_wakes(data)
