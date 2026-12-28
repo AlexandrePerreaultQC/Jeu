@@ -44,7 +44,7 @@ const LOW := [Vector3(0.43, 1.00, -0.12), Vector3(0.04, 0.50, -0.86), 0.55]
 const SPEAR := {"rest": [Vector3(0.47, 1.13, -0.17), Vector3(0.02, 0.99, -0.06)],
 		"run": [Vector3(0.44, 0.93, -0.02), Vector3(0.05, 0.36, -0.93)],
 		"ready": [Vector3(0.25, 1.04, -0.02), Vector3(-0.60, 0.14, -0.79)], "swing": 0.25,
-		"slide": [0.30, 0.40, 0.0], "grip": 0.36, "grip_when": "ready", "side": -0.35, "strike": "spear",
+		"slide": [0.30, 0.40, 0.0], "planted": true, "grip": 0.36, "grip_when": "ready", "side": -0.35, "strike": "spear",
 		"crouch": LOW,
 		"guard": [Vector3(0.25, 1.14, -0.34), Vector3(-0.90, 0.42, -0.10), 0.42]}
 const CARRY := {
@@ -67,7 +67,7 @@ const CARRY := {
 	"halberd": {"rest": [Vector3(0.47, 1.13, -0.17), Vector3(0.02, 0.99, -0.06)],
 			"run": [Vector3(0.43, 0.92, -0.02), Vector3(0.05, 0.44, -0.90)],
 			"ready": [Vector3(0.14, 1.05, -0.20), Vector3(-0.63, 0.50, -0.60)], "swing": 0.2,
-			"slide": [0.30, 0.68, -0.30], "grip": 0.42, "grip_when": "ready", "side": -0.45, "edge": Vector3.DOWN,
+			"slide": [0.30, 0.68, -0.30], "planted": true, "grip": 0.42, "grip_when": "ready", "side": -0.45, "edge": Vector3.DOWN,
 			"crouch": LOW,
 			"guard": [Vector3(0.25, 1.14, -0.34), Vector3(-0.90, 0.42, -0.10), 0.42]},
 	"cutlass": {"rest": [Vector3(0.42, 0.95, -0.15), Vector3(0.38, -0.34, -0.86)],
@@ -241,12 +241,3 @@ const DAZE := {"chest": Vector3(0.20, 0.0, 0.10), "hips": Vector3(-0.05, 0, 0), 
 		"drop": -0.10, "speed": 7.0, "sway": 0.12,
 		"hands": [Vector3(-0.58, 1.10, -0.16), Vector3(0.55, 1.02, -0.10)],
 		"feet": [Vector3(-0.21, 0, 0.12), Vector3(0.20, 0, -0.10)]}
-
-## Mort : genoux qui lâchent (buckle, s), puis chute (fall, s) en arrière ou en avant.
-const DEATH := {"buckle": 0.30, "fall": 0.45, "drop": -0.30,
-		"back": {"tilt": PI * 0.5, "chest": Vector3(0.12, 0.18, 0), "head": Vector3(0.10, 0.5, 0), "rise": 0.29,
-			"hands": [Vector3(-0.62, 1.52, 0.10), Vector3(0.60, 1.20, 0.12)],
-			"feet": [Vector3(-0.24, 0.14, 0.12), Vector3(0.18, 0.0, 0.17)]},
-		"front": {"tilt": -PI * 0.5, "chest": Vector3(-0.05, -0.15, 0), "head": Vector3(0.10, 0.9, 0), "rise": 0.17,
-			"hands": [Vector3(-0.42, 1.66, -0.14), Vector3(0.58, 1.25, -0.14)],
-			"feet": [Vector3(-0.17, 0.04, 0.02), Vector3(0.24, 0.12, 0.10)]}}

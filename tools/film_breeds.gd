@@ -58,14 +58,19 @@ class _Cast extends CreatureDirector:
 
 
 func _tour() -> void:
+	await _shoot(SHOTS)
+
+
+## Tourne ces plans (tools/film_folk.gd a les siens).
+func _shoot(shots: Dictionary) -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--pas="):
 			_step = maxi(arg.get_slice("=", 1).to_int(), 1)
 	_main._hud.offset.x = 1e4
 	_main.player.visible = false
-	for shot: String in SHOTS:
+	for shot: String in shots:
 		if _wanted(shot):
-			await _film(shot, SHOTS[shot])
+			await _film(shot, shots[shot])
 
 
 func _film(shot: String, plan: Dictionary) -> void:
@@ -85,7 +90,7 @@ func _film(shot: String, plan: Dictionary) -> void:
 			_mount(k, c)
 		actors.append(c)
 	var going := [false]
-	var cast := _Cast.new()
+	var cast: RefCounted = _Cast.new() # avec « := », Godot refuse que film_folk.gd étende ce script
 	cast.steer = func() -> void:
 		for k in actors.size():
 			var c := actors[k]

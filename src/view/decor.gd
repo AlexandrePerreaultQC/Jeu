@@ -45,12 +45,26 @@ const BLADES := {"noise_map": "bruit"}
 
 
 static var _unfolded := {}       ## nom -> image dépliée
+static var _people: Array[String] = [] ## parmi elles, celles des personnes
+static var _people_part := 1.0
 static var _lock := Mutex.new()
 
 
-static func picture(name: String) -> Texture2D:
+## person : l'image d'une personne (folk.gd), dont la taille suit l'affichage (size_people).
+static func picture(name: String, person := false) -> Texture2D:
 	var file: Resource = load(PICTURES % name)
-	return file if file is Texture2D else _unfold(name, file)
+	return file if file is Texture2D else _unfold(name, file, person)
+
+
+## Part de leur côté que gardent les images des personnes, selon l'affichage (display_settings.gd,
+## « people_pictures »). Celles déjà dépliées changent sur place : les matières gardent la même image.
+static func size_people(part: float) -> void:
+	_lock.lock()
+	if part != _people_part:
+		_people_part = part
+		for name in _people:
+			(_unfolded[name] as ImageTexture).set_image(_read(load(PICTURES % name), part))
+	_lock.unlock()
 
 
 ## Range une image en WebP, sans ses versions réduites : _unfold les refait. Pour graver.gd.
@@ -60,15 +74,23 @@ static func pack_picture(image: Image, quality: float, path: String) -> Error:
 	return ResourceSaver.save(file, path)
 
 
-static func _unfold(name: String, file: Resource) -> Texture2D:
+static func _unfold(name: String, file: Resource, person: bool) -> Texture2D:
 	_lock.lock() # la carte se peint dans un autre fil
 	if not _unfolded.has(name): # gardée : la déplier prend quelques millisecondes
-		var image := Image.new()
-		image.load_webp_from_buffer(file.get_meta(WEBP))
-		image.generate_mipmaps()
-		_unfolded[name] = ImageTexture.create_from_image(image)
+		_unfolded[name] = ImageTexture.create_from_image(_read(file, _people_part if person else 1.0))
+		if person:
+			_people.append(name)
 	_lock.unlock()
 	return _unfolded[name]
+
+
+static func _read(file: Resource, part: float) -> Image:
+	var image := Image.new()
+	image.load_webp_from_buffer(file.get_meta(WEBP))
+	if part < 1.0:
+		image.resize(int(image.get_width() * part), int(image.get_height() * part), Image.INTERPOLATE_BILINEAR)
+	image.generate_mipmaps()
+	return image
 
 
 ## Donne à une matière les images et réglages d'une table ci-dessus.

@@ -36,16 +36,17 @@ def legende(size, numbers, text, path):
     im.save(path)
 
 
-def film(folder, out):
+def film(folder, out, plans=PLANS):
+    """plans : ../pnj/film_jeu.py a les siens."""
     with tempfile.TemporaryDirectory() as work:
         entries, steps = [], []
-        for k, (shot, (numbers, text)) in enumerate(PLANS.items()):
+        for k, (shot, (numbers, text)) in enumerate(plans.items()):
             first = sorted(glob.glob(os.path.join(folder, shot + '_*.jpg')))[0]
             card = os.path.join(work, shot + '.png')
             legende(Image.open(first).size, numbers, text or CHOIX[numbers][0], card)
             entries += ['-framerate', str(RATE), '-i', os.path.join(folder, shot + '_%04d.jpg'), '-i', card]
             steps.append('[%d:v][%d:v]overlay=format=auto[p%d]' % (2 * k, 2 * k + 1, k))
-        joined = ''.join('[p%d]' % k for k in range(len(PLANS))) + 'concat=n=%d,format=yuv420p[v]' % len(PLANS)
+        joined = ''.join('[p%d]' % k for k in range(len(plans))) + 'concat=n=%d,format=yuv420p[v]' % len(plans)
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *entries, '-filter_complex', ';'.join(steps + [joined]), '-map', '[v]',
                         '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-movflags', '+faststart', out], check=True)
     print(out, os.path.getsize(out) // 1024, 'Ko')

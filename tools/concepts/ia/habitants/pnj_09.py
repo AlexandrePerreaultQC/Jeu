@@ -201,18 +201,18 @@ def recrue(draft, out):
 
     tunique = h.wear(1.494, 0.600, belt=(0.972, 0.020), neck=E.neckline(-0.040, 0.012), fabric='laine', ease=0.14, stretch=1.06, flare=0.095, m=132, seed=221)
     h.garment(tunique, 'laine_moutarde', (1000, 1500), 0.980, 'tunique', hem=0.012, collar=0.012, show=0.90, deep=1.200)
-    epaules = lambda v: np.minimum(np.abs(v[:, 0]) - 0.140, v[:, 1] - 1.235)   # vues par les emmanchures
     h.tuck(tunique)
     env0 = h.envelope([tunique])
     broigne = h.wear(1.474, 0.770, belt=(0.985, 0.012), over=env0, neck=E.neckline(-0.060, 0.000), fabric='cuir', ease=0.17, stretch=1.03, flare=0.055, m=132, seed=222, lift=0.013)
-    h.garment(broigne, 'cuir_broigne', (1500, 700), 0.985, 'broigne', hem=0.013, collar=0.012, hem_mat='cuir_passepoil', collar_mat='cuir_passepoil')
-    h.beneath(broigne, 'torse', 'tunique', keep=epaules)
-    h.tuck(broigne, 0.018, 0.040, 'torse', 'tunique_haut', keep=epaules)
+    h.garment(broigne, 'cuir_broigne', (1500, 700), 0.985, 'broigne', hem=0.013, collar=0.012, hem_mat='cuir_passepoil', collar_mat='cuir_passepoil', holes=h.seam_x() - 0.008)
+    h.beneath(broigne, 'torse', 'tunique')
+    h.tuck(broigne, 0.018, 0.040, 'torse', 'tunique_haut')
     manche = h.arm_cloth((0.080, 0.078, 0.076, 0.076, 0.072), 'laine', to=-0.330, ease=0.18, stretch=1.16, seed=32)
     h.sleeve(manche, 'laine_moutarde', (850, 420), cuff=0.038)
     h.forearms(560, hairy=0.15)
     braie = h.leg_cloth((0.092, 0.088, 0.080, 0.070, 0.056), 'laine', to=-0.680, ease=0.14, stretch=1.12, seed=5)
     h.trousers(braie, 'laine_braie', (420, 520), cuff=0.0)
+    h.hose((150, 138, 112), shoe=0.105, top=-0.648, slim=0.84)
     C.shoe(h, 'cuir_soulier', 'soulier', 0.105, (950, 0), width=0.98, loose=0.004)
     jambe = W.on_cloth(braie, KN)
     bag = L.Kitbag()                                                        # bandes de laine croisées sur les mollets
@@ -225,7 +225,7 @@ def recrue(draft, out):
 
     env = h.envelope([tunique, broigne])
     bag = L.Kitbag()
-    for ring, a in h.armholes(env, 'broigne', want=0.092):
+    for ring, a in h.armholes(broigne, 'broigne'):
         K.closed_tube(bag, 'cuir_passepoil', ring, 0.0060, 6, tuple(a))
     for sd in (-1, 1):                                                      # la broigne se lace sur les flancs
         ys = np.linspace(1.195, 0.840, 9)
@@ -370,7 +370,7 @@ def guetteuse(draft, out):
     hd = h.head
     sel = ((106, 84, 58), (164, 138, 102), (208, 186, 146))
     h.visage(red=0.75, freckles=0.45, tired=0.25, spots=0.25, brows=(98, 74, 50), brow_size=1.15, look=(0.14, 0.02), eyes=dict(iris=((112, 134, 138), (62, 84, 92), (142, 138, 108)), red=0.20))
-    Q.hair(h, 'tete', sel, line=[(-20, 30), (30, 48), (60, 62), (100, 66)], thick=5, length=0.046, gap=0.0125, size=0.0088, curl=0.004, sway=0.4, tris=300, style='raie', part=6, want=lambda v: (lambda x, y, z: (z > 30) & (np.hypot(x / 55, (y + 8) / 77) < 1))(*hd.local(v)))
+    Q.hair(h, 'tete', sel, line=[(-20, 30), (30, 48), (60, 62), (100, 66)], thick=5, length=0.046, gap=0.0125, size=0.0088, curl=0.004, sway=0.4, tris=300, style='raie', part=6, want=lambda v: (lambda x, y, z: (z > 22) & (np.hypot(x / 62, (y + 8) / 90) < 1))(*hd.local(v)))
     capuche, bord = Q.hood(h, 'poil_ras', opening=(63.0, 84.0, -8.0), thick=12.0, back=20.0, low=-156.0, tris=1500, folds=0.5, seed=5)
     D.fur(h, 'tete', 'bord_capuche', bord, 0.0135, ARGENTE, way=(0, -0.35, 0), rows=(-0.2, 0.7, 1.6), back=0, teeth=0.0130, length=1.9, out=0.55, seed=7)
     h.hands('poing', 'poing', bar=0.0145, bar_left=0.0165, red=0.7, veins=0.5, dirt=0.2)

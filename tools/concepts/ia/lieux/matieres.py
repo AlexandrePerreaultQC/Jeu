@@ -19,21 +19,21 @@ N = 1024
 TILE = dict(bois=(2.4, 0.6), goudron=(2.4, 0.6), rouge=(2.4, 0.6), ocre=(2.4, 0.6), blanc=(2.4, 0.6), bleu=(2.4, 0.6),
             roc=(1.6, 1.6), ardoise=(1.0, 1.0), gazon=(1.6, 1.6), herbe=(1.0, 0.5), toile=(1.5, 1.5), corde=(0.16, 1.0),
             filet=(0.64, 0.64), os=(1.6, 0.8), fer=(0.8, 0.8), cuir=(1.2, 1.2), poisson=(1.0, 1.0), vitre=(1.0, 1.0),
-            lueur=(1.0, 1.0), terre=(1.6, 1.6),
-            falaise=(9.0, 9.0), neige=(4.0, 4.0), glace=(5.0, 5.0), basalte=(3.0, 1.5), cristal=(1.5, 1.5))
+            lueur=(1.0, 1.0), verre=(0.8, 0.8), terre=(1.6, 1.6),
+            acier=(0.6, 0.6), fossile=(6.0, 3.0), ecorce=(2.4, 1.2), falaise=(9.0, 9.0), neige=(4.0, 4.0), glace=(5.0, 5.0), givre=(4.0, 6.0), voile=(9.0, 12.0), basalte=(3.0, 1.5), cristal=(1.5, 1.5))
 
 PAINTS = dict(bois=dict(rough=0.86, bump=0.9), goudron=dict(rough=0.58, spec=0.5, bump=0.8), rouge=dict(rough=0.80, bump=0.8),
               ocre=dict(rough=0.80, bump=0.8), blanc=dict(rough=0.78, bump=0.8), bleu=dict(rough=0.80, bump=0.8),
               roc=dict(rough=0.93, spec=0.25, bump=1.1), ardoise=dict(rough=0.62, spec=0.5, bump=1.0),
-              gazon=dict(rough=1.0, spec=0.1, bump=0.8), herbe=dict(rough=1.0, spec=0.1, two=True, cut=0.38),
+              gazon=dict(rough=1.0, spec=0.1, bump=0.8), herbe=dict(rough=1.0, spec=0.1, cut=0.38),
               toile=dict(rough=0.95, spec=0.15, two=True, bump=0.7, through=0.55), corde=dict(rough=0.95, spec=0.15, bump=1.0),
               filet=dict(rough=0.95, spec=0.1, two=True, blend=True), os=dict(rough=0.72, spec=0.4, bump=0.9),
               fer=dict(rough=0.55, metal=0.55, spec=0.5, bump=0.9), cuir=dict(rough=0.80, spec=0.3, bump=0.9, two=True),
-              poisson=dict(rough=0.5, spec=0.5, bump=0.6, two=True), vitre=dict(rough=0.3, spec=0.5, glow=[0.45, 1.15]),
-              lueur=dict(rough=0.4, spec=0.3, glow=[0.9, 2.6]), terre=dict(rough=1.0, spec=0.1, bump=1.0),
-              falaise=dict(rough=0.92, spec=0.25, bump=1.2), neige=dict(rough=0.88, spec=0.3, bump=0.5),
-              glace=dict(rough=0.16, spec=0.7, bump=0.6, glow=[0.16, 0.5]), basalte=dict(rough=0.66, spec=0.45, bump=1.0),
-              cristal=dict(rough=0.12, spec=0.8, bump=0.4, glow=[0.8, 2.4]))
+              poisson=dict(rough=0.5, spec=0.5, bump=0.6, two=True), vitre=dict(rough=0.3, spec=0.5, glow=[0.36, 1.15], cold=0.55),
+              lueur=dict(rough=0.4, spec=0.3, glow=[0.9, 2.6]), verre=dict(rough=0.10, spec=0.8, glow=[0.30, 2.1], rim=0.35), terre=dict(rough=1.0, spec=0.1, bump=1.0),
+              acier=dict(rough=0.42, metal=0.25, spec=0.6, bump=0.6), fossile=dict(rough=0.78, spec=0.35, bump=1.0), ecorce=dict(rough=0.95, spec=0.15, bump=1.3), falaise=dict(rough=0.92, spec=0.25, bump=1.2), neige=dict(rough=0.88, spec=0.3, bump=0.5),
+              glace=dict(rough=0.16, spec=0.7, bump=0.6, glow=[0.20, 0.50]), givre=dict(rough=0.42, spec=0.5, bump=0.8, glow=[0.30, 0.42]), voile=dict(rough=0.34, spec=0.5, bump=0.7, glow=[0.36, 0.66]), basalte=dict(rough=0.66, spec=0.45, bump=1.0),
+              cristal=dict(rough=0.12, spec=0.8, bump=0.4, glow=[0.85, 1.45]))
 
 
 # --- Bruits qui se referment sur eux-mêmes ---------------------------------------------------------
@@ -293,24 +293,27 @@ def gazon():
 
 
 def herbe():
-    """Rangée de brins vue de côté (transparente) : pour les bords des toits, les pieds des murs."""
+    """Quatre touffes côte à côte, vues de face (transparentes) : les brins partent d'un même pied et s'ouvrent."""
     rng = np.random.default_rng(161)
     big = 2
     img = Image.new('RGBA', (N * big, N * big // 2), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     W, H = img.size
-    for k in range(210):
-        t = k / 210
-        x, tall = rng.random() * W, H * rng.uniform(0.30, 0.97) * (1.0 - 0.30 * t)
-        w, lean = rng.uniform(5, 10) * big / 2, rng.uniform(-0.42, 0.42) * tall
-        tone = np.asarray(GREENS[rng.integers(len(GREENS))]) * (0.58 + 0.55 * t) * rng.uniform(0.85, 1.15)
-        rows = np.linspace(0, 1, 7)
-        for ox in (-W, 0, W):
-            left = [(x + ox + lean * s * s - w * (1 - s) ** 0.8, H - tall * s) for s in rows]
-            right = [(x + ox + lean * s * s + w * (1 - s) ** 0.8, H - tall * s) for s in rows[::-1]]
-            for a in range(6):
-                shade = tone * (0.45 + 0.62 * rows[a + 1])
-                d.polygon([left[a], left[a + 1], right[5 - a], right[6 - a]], fill=tuple(int(v) for v in np.clip(shade, 0, 1) * 255) + (255,))
+    for tuft in range(4):
+        base, count = W * (tuft + 0.5) / 4, (26, 34, 22, 30)[tuft]
+        for k in range(count):
+            t = k / count
+            side = rng.uniform(-1, 1)
+            tall = H * rng.uniform(0.45, 0.96) * (1 - 0.30 * abs(side)) * (1.0 - 0.28 * t)
+            x, w = base + side * W * 0.030, rng.uniform(7, 13) * big / 2
+            lean = side * W * 0.075 * (tall / H) ** 0.6 + rng.normal(0, W * 0.010)
+            tone = np.asarray(GREENS[rng.integers(len(GREENS))]) * (0.90, 0.84, 0.90) * (0.95 + 0.46 * t) * rng.uniform(0.9, 1.15)
+            rows = np.linspace(0, 1, 9)
+            left = [(x + lean * s * s - w * (1 - s) ** 0.7, H - tall * s) for s in rows]
+            right = [(x + lean * s * s + w * (1 - s) ** 0.7, H - tall * s) for s in rows[::-1]]
+            for a in range(8):
+                shade = tone * (0.72 + 0.50 * rows[a + 1])
+                d.polygon([left[a], left[a + 1], right[7 - a], right[8 - a]], fill=tuple(int(v) for v in np.clip(shade, 0, 1) * 255) + (255,))
     img = img.resize((N, N // 2), Image.LANCZOS)
     a = np.asarray(img, float) / 255
     solid = a[..., 3:] > 0.02                                                     # la couleur déborde dans les trous
@@ -367,12 +370,59 @@ def os_():
     return times(c, 1 - 0.55 * crack), h, 0.006
 
 
+def fossile():
+    """Os géant, vieux de mille ans : ivoire patiné, fil discret, pores groupés, fentes fines, givre dans les creux."""
+    broad, long = fbm(2, 3, 251, 5, 0.55), fbm(2, 26, 252, 3, 0.5)
+    pore = step(0.28, 0.55, noise(110, 80, 253)) * step(0.05, 0.40, fbm(4, 4, 255, 3))
+    bend = 0.05 * fbm(3, 2, 256, 3)
+    crack = np.maximum(splits(6, (0.30, 0.80), (0.0014, 0.0032), 257, bend), 0.7 * splits(18, (0.04, 0.16), (0.0008, 0.0017), 259, 1.4 * bend))
+    h = 0.55 + 0.30 * broad + 0.10 * long - 0.50 * crack - 0.20 * pore
+    c = mix((0.78, 0.74, 0.67), (0.99, 0.97, 0.93), step(0.20, 0.75, h))
+    c = mix(c, (0.72, 0.64, 0.54), 0.30 * step(0.12, 0.5, fbm(3, 3, 261, 4)))
+    c = mix(c, (0.70, 0.80, 0.86), 0.45 * step(0.12, 0.5, -fbm(3, 3, 263, 4)))
+    return times(c, 1 - 0.42 * crack - 0.20 * pore), h, 0.03
+
+
+def voile():
+    """Peau d'aile changée en glace : nappe pâle, veines qui se ramifient, plaques craquelées, neige soufflée."""
+    warp = (0.05 * fbm(4, 4, 381, 3), 0.05 * fbm(4, 4, 383, 3))
+    deep = fbm(3, 2, 385, 5, 0.55)
+    line = lambda fx, fy, seed, w: 1 - step(0.0, w, np.abs(fbm(fx, fy, seed, 2, 0.4, warp=warp)))
+    vein = np.maximum(line(6, 2, 387, 0.030), 0.55 * line(13, 6, 389, 0.040))
+    edge, _, who, _ = worley(7, 5, 391, warp=warp)
+    crack = 1 - step(0.0, 0.020, edge)
+    c = mix((0.47, 0.75, 0.90), (0.84, 0.96, 1.0), step(-0.35, 0.45, deep + 0.35 * (who - 0.5)))
+    c = mix(c, (0.96, 1.0, 1.0), np.clip(0.80 * vein + 0.45 * crack, 0, 1))
+    c = mix(c, (0.97, 0.99, 1.0), 0.55 * step(0.15, 0.5, fbm(3, 3, 393, 4)))
+    return c, 0.45 * deep + 0.55 * vein - 0.25 * crack, 0.06
+
+
 def fer():
     big, fine = fbm(5, 5, 211, 5, 0.6), fbm(30, 30, 213, 3)
     rust = step(0.02, 0.30, big + 0.3 * fine)
     c = mix((0.34, 0.35, 0.37), (0.55, 0.56, 0.58), step(-0.3, 0.4, fine))
     c = mix(c, mix((0.42, 0.22, 0.12), (0.66, 0.40, 0.22), step(-0.3, 0.4, fine)), 0.75 * rust)
     return c, 0.5 + 0.3 * fine + 0.3 * rust, 0.004
+
+
+def ecorce():
+    """Écorce : plaques fendues dans le sens de la longueur, lichens sur les bosses."""
+    warp = (0.03 * fbm(4, 4, 231, 3), 0.05 * fbm(4, 4, 233, 3))
+    edge, _, who, _ = worley(5, 9, 235, warp=warp)
+    edge2, _, _, _ = worley(12, 22, 237, warp=warp)
+    plate = step(0.02, 0.22, edge) * (0.65 + 0.35 * step(0.0, 0.12, edge2))
+    fine = fbm(10, 60, 239, 3)
+    c = mix((0.20, 0.16, 0.13), (0.62, 0.52, 0.43), np.clip(plate * (0.75 + 0.4 * fine + 0.3 * (who - 0.5)), 0, 1))
+    c = lichens(c, 241, 0.6)
+    return c, 0.8 * plate + 0.3 * fine, 0.05
+
+
+def acier():
+    """Métal clair, brossé et rayé : lames, vasques de bronze (teintées)."""
+    big, fine = fbm(4, 4, 221, 4, 0.6), fbm(3, 90, 223, 3)
+    c = mix((0.60, 0.62, 0.65), (0.88, 0.90, 0.92), step(-0.4, 0.4, fine + 0.5 * big))
+    c = mix(c, (0.40, 0.34, 0.30), 0.55 * step(0.12, 0.42, big))
+    return c, 0.5 + 0.35 * fine + 0.2 * big, 0.002
 
 
 def cuir():
@@ -407,6 +457,15 @@ def lueur():
     return c, None, 0
 
 
+def verre():
+    """Verre soufflé à la bouche : traînées et bulles."""
+    swirl = fbm(3, 7, 255, 3, warp=(0.10 * noise(3, 3, 257), 0.10 * noise(3, 3, 259)))
+    edge, _, who, _ = worley(9, 9, 271)
+    bubble = (who > 0.72) * step(0.62, 0.86, edge / max(edge.max(), 1e-6))
+    c = mix((0.62, 0.66, 0.66), (0.98, 1.0, 1.0), step(-0.5, 0.6, swirl))
+    return mix(c, (1, 1, 1), 0.8 * bubble), None, 0
+
+
 def terre():
     big, fine = fbm(4, 4, 261, 5, 0.6), fbm(26, 26, 263, 3)
     edge, _, who, _ = worley(20, 20, 265)
@@ -423,11 +482,12 @@ def falaise():
     ledge = np.floor((y + bend) * 13 + 0.8 * fbm(4, 4, 305, 3)) % 13
     big = fbm(3, 3, 307, 6, 0.58)
     edge, _, who, _ = worley(7, 11, 309, warp=(0.05 * fbm(5, 5, 311, 3), 0.04 * fbm(5, 5, 313, 3)))
-    crack = (1 - step(0.0, 0.07, edge)) * step(-0.2, 0.2, noise(3, 3, 315))
-    h = 0.45 + 0.26 * band + 0.55 * big + 0.18 * (who - 0.5) - 0.45 * crack + 0.02 * ledge
+    joints = splits(26, (0.06, 0.26), (0.0012, 0.0036), 317).T                            # fentes debout, courtes
+    crack = np.maximum(0.55 * (1 - step(0.0, 0.040, edge)) * step(0.05, 0.35, noise(3, 3, 315)), 0.8 * joints)
+    h = 0.45 + 0.26 * band + 0.55 * big + 0.14 * (who - 0.5) - 0.32 * crack + 0.02 * ledge + 0.10 * fbm(20, 34, 316, 3)
     c = mix((0.36, 0.38, 0.41), (0.78, 0.79, 0.80), step(0.1, 1.05, h))
     c = mix(c, (0.62, 0.56, 0.50), 0.35 * step(0.05, 0.5, fbm(3, 5, 317, 3)))
-    c = times(c, (1 + 0.14 * noise(120, 120, 319)) * (1 - 0.5 * crack))
+    c = times(c, (1 + 0.14 * noise(120, 120, 319)) * (1 - 0.42 * crack))
     return lichens(c, 321, 0.5, 3), h, 0.16
 
 
@@ -445,21 +505,36 @@ def glace():
     edge2, _, _, _ = worley(13, 13, 347, warp=warp)
     deep = fbm(3, 3, 349, 5, 0.55)
     vein = np.maximum(1 - step(0.0, 0.045, edge), 0.6 * (1 - step(0.0, 0.05, edge2)) * step(0.0, 0.3, deep))
-    c = mix((0.10, 0.34, 0.50), (0.46, 0.76, 0.88), step(-0.35, 0.5, deep + 0.4 * (who - 0.5)))
+    c = mix((0.26, 0.55, 0.70), (0.70, 0.90, 0.97), step(-0.35, 0.5, deep + 0.4 * (who - 0.5)))
     c = mix(c, (0.90, 0.97, 1.0), 0.80 * vein)
     bubble = step(0.35, 0.5, noise(60, 60, 351)) * step(0.1, 0.4, fbm(4, 4, 353, 3))
     c = mix(c, (0.86, 0.95, 1.0), 0.5 * bubble)
     return c, 0.6 * deep + 0.35 * (who - 0.5) - 0.3 * vein, 0.06
 
 
+def givre():
+    """Glace blanchie des chutes gelées et des glaçons : coulées debout, givre au creux."""
+    run, fine, big = fbm(14, 2, 361, 4, 0.55), fbm(60, 6, 363, 3), fbm(3, 3, 365, 4)
+    c = mix((0.58, 0.80, 0.90), (0.93, 0.98, 1.0), step(-0.35, 0.40, run + 0.35 * fine))
+    c = mix(c, (0.98, 1.0, 1.0), 0.65 * step(0.05, 0.45, big))
+    return c, 0.6 * run + 0.25 * fine, 0.05
+
+
 def basalte():
-    long = fbm(3, 18, 361, 4, 0.55)
-    crack = np.maximum(splits(22, (0.10, 0.45), (0.0016, 0.0050), 363), splits(16, (0.10, 0.30), (0.0014, 0.0040), 365).T)
-    pit = step(0.32, 0.55, noise(90, 90, 367))
-    h = 0.5 + 0.45 * long - 0.55 * crack - 0.12 * pit
-    c = mix((0.30, 0.31, 0.35), (0.66, 0.68, 0.73), step(0.15, 0.9, h))
-    c = mix(c, (0.50, 0.42, 0.38), 0.30 * step(0.1, 0.5, fbm(4, 4, 369, 3)))
-    return lichens(times(c, 1 - 0.55 * crack), 371, 0.5), h, 0.020
+    """Une colonne : son fil suit x ; roche grenue, piquée de bulles, coupée de deux joints et de quelques fentes."""
+    y, x = np.meshgrid((np.arange(N) + 0.5) / N, (np.arange(N) + 0.5) / N, indexing='ij')
+    big = fbm(5, 3, 361, 6, 0.58)
+    long = fbm(2, 9, 363, 3, 0.5)
+    bend = 0.010 * noise(3, 3, 362)
+    chisel = fbm(26, 3, 364, 2, 0.5)
+    joint = np.max([1 - step(0.0015, 0.0045, np.abs((x + bend + 0.004 * noise(4, 7, 366 + k) - at + 0.5) % 1 - 0.5)) for k, at in enumerate((0.21, 0.68))], 0)
+    crack = np.maximum(splits(8, (0.10, 0.34), (0.0010, 0.0028), 363), 0.9 * joint)
+    pit = step(0.30, 0.55, noise(120, 60, 367)) * step(-0.2, 0.3, fbm(4, 2, 368, 2))
+    h = 0.5 + 0.44 * big + 0.16 * long + 0.05 * chisel - 0.50 * crack - 0.22 * pit
+    c = mix((0.32, 0.32, 0.335), (0.72, 0.715, 0.715), step(0.12, 0.92, h))
+    c = mix(c, (0.52, 0.47, 0.44), 0.22 * step(0.1, 0.5, fbm(4, 2, 369, 3)))
+    c = times(c, 1 + 0.12 * noise(200, 100, 370))
+    return lichens(times(c, 1 - 0.55 * crack), 371, 0.6), h, 0.022
 
 
 def cristal():

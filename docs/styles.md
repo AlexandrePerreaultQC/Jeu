@@ -63,3 +63,21 @@ Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix p
 | Coursier, destrier | 37.1 et 37.3 ; 38.1 et 38.3 |
 
 Tête des montures : refaite le 28 décembre d'après sa photo d'un cheval vu de côté. Sur trois têtes proposées (planche `36-cheval-tetes`), il a choisi la 36.4, fidèle à la photo, pour les huit montures (`selle` dans `visages.py`). La fine (36.5) et la puissante (36.6) restent en réserve.
+
+## Gardes, hors-la-loi et gobelins (choix des 27 et 28 décembre 2026)
+
+Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix par personne. Les choix gardés sont dans le jeu ; qui porte quoi : `creatures.md`.
+
+| Personne | Choix d'Alexandre |
+|---|---|
+| Garde du château, garde du convoi | 11.1 (gardien des braises), 12.1 (vieux routier) |
+| Seigneur | 13.1, avec la couronne de fer noir « les lames » (13.1a), sans pierres, au lieu de la citadelle |
+| Bandit | 14.1 (l'embusqué) et 14.3 (l'échappé du gibet) |
+| Chef de bandits | 15.1 (Dame Ronce) et 15.2 (le baron Suaire) |
+| Naufrageur | les trois (16) |
+| Maître naufrageur | 17.2 (la baudroie) et 17.3 (le baleinier) |
+| Gobelin | 18.1 sans sa passoire, avec ses deux nouvelles têtes : nue (18.1a) et à calotte de couteaux (18.1b) ; 18.2 (les champignons) |
+| Gobelin archer | 19.1 (les fourchettes), l'arc tenu comme le joueur |
+| Chef gobelin | 20.1 (le roi Casserole) et 20.2 (la vieille Amanite) |
+
+Les bras doivent paraître d'un seul tenant avec le corps (Alexandre, 27 décembre) : voir « Les gens » dans `modeles.md`.

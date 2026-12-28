@@ -206,7 +206,7 @@ def retameuse(draft, out):
     h.tuck(robe, 0.018, 0.040, 'torse', 'chemise_haut', keep=epaules)
     D.bare(h, 'torse', 'robe', lambda v: np.maximum(0.155 - np.abs(v[:, 0]), 1.290 - v[:, 1]))
     manche = h.arm_cloth((0.074, 0.078, 0.080, 0.076), 'lin', to=-0.235, ease=0.16, stretch=1.14, seed=23)
-    h.sleeve(manche, 'lin_chemise', (900, 0), cuff=0.030, inside=0.05, sink=0.45)
+    h.sleeve(manche, 'lin_chemise', (900, 0), cuff=0.030, inside=0.05)
     h.forearms(tris=650, upper=-0.19)
     braie = h.leg_cloth((0.088, 0.084, 0.076, 0.070, 0.060), 'laine', to=-0.600, ease=0.12, stretch=1.10)
     h.trousers(braie, 'laine_braie', (300, 420), cuff=0.0)
@@ -219,7 +219,7 @@ def retameuse(draft, out):
     D.sheet(h, gilet, 'cuir_gilet', 'torse', 1500, 'gilet', hem=0.009, thick=0.005, hem_mat='cuir_passepoil', lining='cuir_doublure')
     env2 = h.envelope([chemise, robe, gilet])
     bag = L.Kitbag()
-    for ring, a in h.armholes(env2, 'gilet'):
+    for ring, a in h.armholes(gilet, 'gilet'):
         K.closed_tube(bag, 'cuir_passepoil', ring, 0.0052, 5, tuple(a))
     for s, col in ((-1, 0), (1, -1)):                                       # clous de cuivre au bord
         for i in np.linspace(gilet.row(1.42), gilet.row(0.87), 9).astype(int):

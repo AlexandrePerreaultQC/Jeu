@@ -12,7 +12,6 @@ const FighterView := preload("res://src/view/fighter_view.gd")
 const Sky3D := preload("res://src/view/sky_settings.gd")
 const BreedLooks := preload("res://src/view/breed_looks.gd")
 
-const TILE := Vector2i(480, 400)
 const PER_ROW := 5
 const FOV := 40.0
 const TURN := deg_to_rad(215.0) ## la bête regarde un peu à droite de la caméra
@@ -24,6 +23,8 @@ const FRAMES := 40
 const MOMENTS := {"nuit": "night"} ## planche -> heure (sky_settings.gd), le plein jour sinon
 
 var _out := "captures"
+var _prefix := "races" ## début du nom des planches
+var _size := Vector2i(480, 400) ## d'une vignette
 var _only: PackedStringArray = []
 var _races: PackedStringArray = []
 var _port: SubViewport
@@ -48,6 +49,12 @@ func _run() -> void:
 			_races = arg.get_slice("=", 1).split(",")
 	DirAccess.make_dir_recursive_absolute(_out)
 	_stage()
+	await _sheets()
+	quit()
+
+
+## Toutes les planches (tools/capture_folk.gd a les siennes).
+func _sheets() -> void:
 	var all: Array[Dictionary] = []
 	var worn: Array[Dictionary] = []
 	var ridden: Array[Dictionary] = []
@@ -70,12 +77,11 @@ func _run() -> void:
 	await _sheet("loin", all, PER_ROW)
 	await _sheet("robes", worn, Cosmetics.COATS.size())
 	await _sheet("montees", ridden, SIDES.size())
-	quit()
 
 
 func _stage() -> void:
 	_port = SubViewport.new()
-	_port.size = TILE
+	_port.size = _size
 	_port.msaa_3d = Viewport.MSAA_4X
 	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(_port)
@@ -122,12 +128,12 @@ func _sheet(name: String, beasts: Array[Dictionary], per_row: int) -> void:
 	_air.background_color = now.low
 	BreedLooks.dark = 1.0 if MOMENTS.has(name) else 0.0
 	per_row = mini(per_row, beasts.size())
-	var sheet := Image.create(TILE.x * per_row, TILE.y * ceili(float(beasts.size()) / per_row), false, Image.FORMAT_RGB8)
+	var sheet := Image.create(_size.x * per_row, _size.y * ceili(float(beasts.size()) / per_row), false, Image.FORMAT_RGB8)
 	for k in beasts.size():
 		var tile := await _tile(beasts[k], name == "loin")
 		@warning_ignore("integer_division")
-		sheet.blit_rect(tile, Rect2i(Vector2i.ZERO, TILE), Vector2i(k % per_row, k / per_row) * TILE)
-	sheet.save_png("%s/races_%s.png" % [_out, name])
+		sheet.blit_rect(tile, Rect2i(Vector2i.ZERO, _size), Vector2i(k % per_row, k / per_row) * _size)
+	sheet.save_png("%s/%s_%s.png" % [_out, _prefix, name])
 
 
 func _tile(beast: Dictionary, far: bool) -> Image:
@@ -154,8 +160,15 @@ func _tile(beast: Dictionary, far: bool) -> Image:
 	var box := AABB(view.global_position, Vector3.ZERO)
 	for piece: MeshInstance3D in view.find_children("*", "MeshInstance3D", true, false):
 		box = box.merge(piece.global_transform * piece.get_aabb())
-	var middle := box.get_center()
-	var away := FAR if far else box.size.length() * 0.5 / sin(deg_to_rad(FOV * 0.5)) * 0.92
+	var image := await _shot(box.get_center(), FAR if far else box.size.length() * 0.5 / sin(deg_to_rad(FOV * 0.5)) * 0.92)
+	view.free()
+	if rider != null:
+		rider.free()
+	return image
+
+
+## Photographie ce point, à « away » mètres.
+func _shot(middle: Vector3, away: float) -> Image:
 	_camera.position = middle + Vector3(0, sin(RISE), cos(RISE)) * away
 	_camera.look_at(middle)
 	for k in 3:
@@ -163,7 +176,4 @@ func _tile(beast: Dictionary, far: bool) -> Image:
 	await RenderingServer.frame_post_draw
 	var image := _port.get_texture().get_image()
 	image.convert(Image.FORMAT_RGB8)
-	view.free()
-	if rider != null:
-		rider.free()
 	return image
