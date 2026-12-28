@@ -63,7 +63,7 @@ Les personnes choisies par Alexandre (`styles.md`) sont faites par `tools/concep
 1. `python tools/concepts/ia/pnj/bandit.py <copie du jeu> <dossier>/14-3 3 leger` : la version du jeu, deux fois moins de triangles. Sans `leger`, celle des planches.
 2. `python tools/concepts/ia/gens.py <dossier> <dossier 2> 14.3` : chaque pièce prend le nom de son modèle (`CHOSEN`) ; ce qu'elle tient est rangé à part (`…_arme`, `…_ecu`).
 3. `godot --headless --path . -s tools/blender/graver.gd -- --depuis=<dossier 2> --seulement=bandit_gibet,bandit_gibet_arme`
-4. Regarder : `tools/capture_folk.gd -- --out=<dossier> --races=bandit_gibet`, puis en mouvement dans une vraie partie : `tools/film_folk.gd` (un plan de plus = une entrée dans `FOLK_SHOTS`).
+4. Regarder : `tools/capture_folk.gd -- --out=<dossier> --races=bandit_gibet`, puis en mouvement dans une vraie partie : `tools/film_folk.gd` (un plan de plus = une entrée dans `FOLK_SHOTS`). `planche_jeu.py` et `film_jeu.py` (`tools/concepts/ia/pnj/`) en font une image et un film à montrer, avec les numéros et les noms.
 
 Les bras sont cousus au corps : manche et buste partagent la même emmanchure, en plusieurs anneaux, et `src/view/soft_joints.gd` partage chaque anneau entre les deux os. Le creux de l'aisselle change d'un corps à l'autre : le script l'écrit dans `corps.json`, à côté du modèle. Chaque maillage reçoit ses plis par des variables d'instance ; Godot n'en sert que 4096 maillages par défaut, `project.godot` double cette place (`global_shader_variables/buffer_size`). Au pire, une île en montre environ 2 300. Une pièce gauche absente est celle de droite dans un miroir (`packed_mesh.gd`).
 
