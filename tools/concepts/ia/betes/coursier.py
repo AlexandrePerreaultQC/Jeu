@@ -157,7 +157,7 @@ def jarl(b, q, dressed, hd, p, cut):
     # tête : bride repoussée, plaque de front, anneaux d'or
     bag = L.Kitbag()
     H.bride(b, q, hd, head, bag, 'cuir_bride', 'metal_or', wide=.022, face=True, stud=('metal_or', .055, .0058))
-    H.renes(b, q, hd, bag, 'cuir_bride', both, wide=.017)
+    H.renes(b, q, hd, bag, 'cuir_bride', both, wide=.017, passant=.007)                            # caché sous la natte
     c = head.settle(hd.at(0, .10, .110), .006)[0]
     fibule(bag, c, head.normal(c, .02)[0], .027)
     for k in (1, -1):

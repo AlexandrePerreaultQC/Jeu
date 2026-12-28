@@ -23,6 +23,7 @@ const GAP := 0.7 ## cm : plus loin de sa patte, un pied s'en détache à l'œil
 const SEAM := 0.001 ## m : deux bords cousus bougent ensemble, à cela près
 const ZONE_COAT := 1 ## numéros de zone peints dans les mailles (tools/blender/graver.gd, ZONES)
 const ZONE_HAIR := 6
+const EAR_TIP := 0.8 ## part de la hauteur d'une oreille qui doit plier
 const CENTIMETRES := Transform3D(Vector3(100, 0, 0), Vector3(0, 100, 0), Vector3(0, 0, 100), Vector3.ZERO)
 
 var _errors := ErrorCounter.new()
@@ -50,6 +51,7 @@ func _run() -> void:
 	_test_views()
 	_test_legs()
 	_test_tails()
+	_test_ears()
 	_test_coats()
 	_test_lights()
 	_test_packing()
@@ -266,6 +268,27 @@ func _test_tails() -> void:
 			for i in points.size():
 				loose += int(points[i].z > rump + 0.01 and _zone(colors[i]) != ZONE_HAIR and colors[i].g < 0.5)
 			_check(loose == 0, "%s : %d points derrière la croupe ne suivent pas la queue" % [model, loose])
+
+
+## Les deux oreilles d'une monture se couchent : elles dépassent du crâne là où beast_flex.gd les cherche, et sont
+## de la robe, seule à plier (beast.gdshader, coat_ears).
+func _test_ears() -> void:
+	for kind: String in Breeds.BREEDS:
+		var parts: Dictionary = Flex.PARTS.get(kind, {})
+		if not parts.get("hair", false):
+			continue
+		for breed in Breeds.of(kind).size():
+			var model: String = Breeds.entry(kind, breed).model
+			var arrays := Body.piece("%s_tete" % model).surface_get_arrays(0)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			var tips := [0.0, 0.0] # part de l'oreille qui plie, à gauche et à droite
+			for i in points.size():
+				if absf(points[i].x) > parts.ears[2] and _zone(colors[i]) == ZONE_COAT:
+					var side := int(points[i].x > 0.0)
+					tips[side] = maxf(tips[side], (points[i].y - (parts.ears[0] as Vector2).x) / float(parts.ears[1]))
+			_check(minf(tips[0], tips[1]) > EAR_TIP, "%s : oreilles qui se couchent à %.0f %% et %.0f %%" % [
+					model, tips[0] * 100.0, tips[1] * 100.0])
 
 
 func _zone(color: Color) -> int:

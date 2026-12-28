@@ -43,7 +43,7 @@ const LOOKS := {
 			{"piece": "tete", "at": Vector3(0.0, 0.317, -0.643), "color": Color(1.0, 0.74, 0.42), "energy": 1.7, "range": 4.2, "flicker": true}]},
 	"cheval_labours": {"robe": Color(0.245, 0.237, 0.250), "crins": Color(0.113, 0.105, 0.113), "hoof": 0.128, "lights": [ # les lanternes de son collier
 			{"piece": "corps", "at": Vector3(-0.474, 1.293, -0.61), "color": Color(1.0, 0.66, 0.3), "energy": 1.35, "range": 3.0, "flicker": true}]},
-	"cheval_raid": {"robe": Color(0.291, 0.291, 0.302), "crins": Color(0.198, 0.189, 0.194), "hoof": 0.0995},
+	"cheval_raid": {"robe": Color(0.291, 0.292, 0.302), "crins": Color(0.198, 0.189, 0.194), "hoof": 0.0995},
 	"coursier_jarl": {"robe": Color(0.341, 0.261, 0.161), "crins": Color(0.365, 0.333, 0.268), "hoof": 0.082},
 	"coursier_cimes": {"robe": Color(0.333, 0.273, 0.199), "crins": Color(0.187, 0.162, 0.135), "hoof": 0.087},
 	"destrier_braise": {"robe": Color(0.117, 0.104, 0.103), "crins": Color(0.095, 0.083, 0.081), "hoof": 0.106, "glow": 2.2, "own": true, "lights": [ # le feu de ses crins et de ses lames

@@ -14,7 +14,8 @@ const NOWHERE := Vector2.ZERO
 ##   muzzle  bout du museau, dans le repère de la tête : il descend jusqu'au sol pour brouter
 ##   tail    racine et bout de la queue, dans le repère du corps ; sans cette clé, elle ne bouge pas
 ##   rump    plan qui sépare la queue de la croupe [sa normale (y, z), son fondu, son écart à la racine]
-##   hair    vrai : la queue est tout ce qui est crins, avec ce qu'elle porte (TRAIN), sans « rump »
+##   hair    vrai : robe et crins ont leurs zones (montures). La queue est tout ce qui est crins, avec ce
+##           qu'elle porte (TRAIN), sans « rump » ; seule la robe des oreilles se couche, pas le harnais autour
 ##   ears    pied des oreilles, dans le repère de la tête ; leur hauteur ; leur écart du milieu
 const PARTS := {
 	"rabbit": {"muzzle": Vector2(0.02, -0.16), "tail": [Vector2(0.235, 0.195), Vector2(0.262, 0.24)],
@@ -97,6 +98,7 @@ func supple(paint: ShaderMaterial, piece: String) -> ShaderMaterial:
 		if _parts.has("ears"):
 			var at: Vector2 = _parts.ears[0]
 			out.set_shader_parameter("ear", Vector4(at.x, at.y, _parts.ears[1], _parts.ears[2]))
+			out.set_shader_parameter("coat_ears", _parts.get("hair", false))
 		return out
 	if piece != "corps":
 		out.set_shader_parameter("leg_piece", true)

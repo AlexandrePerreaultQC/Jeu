@@ -23,6 +23,7 @@ uniform vec3 nape_at = vec3(0.0); // la nuque
 uniform vec4 nape_out = vec4(0.0, 0.0, -1.0, 0.05); // la tête est devant ce plan (sa normale), fondu en w
 uniform vec2 neck_ease = vec2(0.0, 1.0); // où l'encolure commence et finit de plier, en part de sa longueur
 uniform vec4 ear = vec4(0.0); // pied des oreilles (y, z), leur hauteur (0 : aucune), et leur écart du milieu
+uniform bool coat_ears = false; // seule la robe se couche : ni le plumet, ni la corne, ni la têtière qui les entourent
 instance uniform vec4 neck_turn = vec4(0.0, 0.0, 0.0, 1.0); // rotations (quaternions)
 instance uniform vec4 nape_turn = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform vec2 stretch = vec2(0.0); // encolure allongée (part), oreilles couchées (rad)
@@ -82,7 +83,7 @@ void bend_back(inout vec3 p, inout vec3 n) {
 void bend_neck(inout vec3 p, inout vec3 n) {
 	float up = dot(p, nape_at) / dot(nape_at, nape_at);
 	float head = smoothstep(-nape_out.w, nape_out.w, dot(p - nape_at, nape_out.xyz));
-	if (ear.z > 0.0 && abs(p.x) > ear.w) {
+	if (ear.z > 0.0 && abs(p.x) > ear.w && (!coat_ears || zone == TUNIC)) {
 		float tip = smoothstep(0.0, 0.3, (p.y - ear.x) / ear.z);
 		vec3 foot = vec3(p.x, ear.xy);
 		p = foot + spin(p - foot, vec3(1.0, 0.0, 0.0), stretch.y * tip);
