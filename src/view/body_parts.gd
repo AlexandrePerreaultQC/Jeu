@@ -30,7 +30,6 @@ const BASE := {"tunic": Color(0.55, 0.16, 0.13), "trim": Color(0.68, 0.54, 0.29)
 ## Les pièces peintes dans leur image à elles (perso.py).
 const PERSON_PIECES: Array[String] = ["visage_f", "chev_longs", "chev_queue", "chev_tresses", "chev_crete",
 		"pan_longs", "pan_queue", "pan_tresses", "visage_orc", "visage_orc_f", "visage_elfe", "visage_elfe_f", "barbe_courte", "barbe_longue", "moustache"]
-const RUG := Color(0.55, 0.20, 0.14) ## tapis de selle ordinaire
 const AS_PAINTED := Color(1.0 / 1.85, 1.0 / 1.85, 1.0 / 1.85) ## teinture qui laisse l'image telle quelle (body.gdshader)
 const MOTIF_SIZE := 64 ## côté de l'image d'un motif, en points
 
@@ -86,11 +85,6 @@ static func own_paint(colors: Dictionary, picture: String, pattern := "uni") -> 
 ## La matière des armes et boucliers (armes.py), sans teinture.
 static func weapon_paint() -> ShaderMaterial:
 	return _painted({}, "uni", "armes")
-
-
-## La matière d'une bête (betes.py) : robe, crins et tapis aux couleurs de sa forme.
-static func beast_paint(shape: Dictionary) -> ShaderMaterial:
-	return _painted({"tunic": shape.coat, "hair": shape.get("mane", shape.coat), "trim": shape.get("cloth", RUG)}, "uni", "betes")
 
 
 ## La matière d'une race (src/creatures/breeds.gd), à sa propre image. dye : une robe de

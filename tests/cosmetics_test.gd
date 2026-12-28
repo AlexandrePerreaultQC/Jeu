@@ -195,7 +195,11 @@ func _test_views() -> void:
 	horse.setup({"id": 2, "kind": "warhorse", "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
 	var natural: Mesh = horse._meshes[0].mesh
 	horse.set_coat("blanche")
-	_check(horse._meshes[0].mesh != natural and horse._shape.has("bard"), "robe changée, armure gardée")
+	var dyed: Mesh = horse._meshes[0].mesh
+	_check(dyed != natural and dyed.surface_get_material(0) != natural.surface_get_material(0), "robe changée")
+	_check(dyed.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == natural.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			and dyed.surface_get_material(0).get_shader_parameter("skin")
+			== natural.surface_get_material(0).get_shader_parameter("skin"), "armure gardée : mêmes plaques, même peinture")
 	horse.set_coat("naturelle")
 	_check(horse._meshes[0].mesh == natural, "robe rendue")
 	horse.free()

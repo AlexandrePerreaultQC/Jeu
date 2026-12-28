@@ -2,9 +2,8 @@ extends Node3D
 ## Un animal à quatre pattes : son corps en pièces (tronc, tête, pattes à genou et pied) et sa
 ## place à l'écran. Ses mouvements sont dans beast_motion.gd (docs/animations.md) ; ici, les
 ## pattes se plient pour que chaque pied arrive où il doit.
-## Les pièces sont celles de sa race (src/creatures/breeds.gd : tools/concepts/ia/betes), ou de sa
-## sorte quand elle n'en a pas (tools/blender/betes.py). Les deux lisent leurs cotes dans SHAPES :
-## après un changement de forme, relancer leurs scripts puis graver.gd.
+## Les pièces sont celles de sa race (src/creatures/breeds.gd : tools/concepts/ia/betes), dont les
+## scripts lisent leurs cotes dans SHAPES : après un changement de forme, les relancer puis graver.gd.
 
 const SheepMesh := preload("res://src/view/sheep_mesh.gd")
 const Smooth := preload("res://src/view/smooth.gd")
@@ -20,7 +19,7 @@ const BITE_SECONDS := 0.45
 const HURT_SECONDS := 0.18
 ## Pattes [avant, arrière] : slack, longueur de la patte en parts de la hauteur de l'épaule
 ## (debout, elle est déjà un peu pliée) ; knee : part de la patte au-dessus du genou ou du
-## jarret. Les mêmes que LEG_SLACK et LEG_KNEE dans tools/blender/betes.py.
+## jarret. Les mêmes que LEG_SLACK et LEG_KNEE dans tools/concepts/ia/betes/atelier.py.
 const LEG_PARTS := {"slack": [1.02, 1.09], "knee": [0.52, 0.50]}
 
 ## Formes, en mètres. leg : longueur des pattes ; long, wide, deep : corps ; hump : dos
@@ -28,7 +27,7 @@ const LEG_PARTS := {"slack": [1.02, 1.09], "knee": [0.52, 0.50]}
 ## longueur] ; snout : [largeur, hauteur, longueur] ; extra : détails ; pace « bound » : il ne
 ## va que par bonds ; attack : son attaque (BeastMotion.ATTACKS, « bite » sinon) ; gait : pas
 ## par mètre des monstres des grottes.
-## « mane » : monture sellée ; mane : couleur des crins ; bard et cloth : armure et caparaçon.
+## « mane » : monture sellée ; mane : couleur des crins.
 const SHAPES := {
 	"rabbit": {"coat": Color(0.62, 0.52, 0.42), "leg": 0.10, "long": 0.34, "wide": 0.20, "deep": 0.20,
 			"hump": 0.05, "neck": [0.03, 0.03], "head": [0.14, 0.14, 0.16], "snout": [0.08, 0.07, 0.05],
@@ -68,8 +67,7 @@ const SHAPES := {
 			"thick": 0.15, "gait": 0.45, "hop": 0.10, "extra": "mane", "mane": Color(0.36, 0.36, 0.40)},
 	"warhorse": {"coat": Color(0.17, 0.14, 0.14), "leg": 0.84, "long": 1.75, "wide": 0.68, "deep": 0.73,
 			"hump": 0.06, "neck": [0.50, 0.66], "head": [0.24, 0.31, 0.35], "snout": [0.17, 0.19, 0.28],
-			"thick": 0.19, "gait": 0.5, "hop": 0.07, "extra": "mane", "mane": Color(0.07, 0.06, 0.07),
-			"bard": Color(0.62, 0.65, 0.70), "cloth": Color(0.13, 0.24, 0.47)},
+			"thick": 0.19, "gait": 0.5, "hop": 0.07, "extra": "mane", "mane": Color(0.07, 0.06, 0.07)},
 }
 
 const BeastMotion := preload("res://src/view/beast_motion.gd")
@@ -83,7 +81,7 @@ var led := false          ## tenu par le joueur local, qui le place lui-même
 
 var _shape: Dictionary
 var _kind := ""
-var _model := ""          ## début du nom de ses pièces : sa race, ou sa sorte
+var _model := ""          ## début du nom de ses pièces : sa race
 var _coat := "naturelle"  ## robe choisie par le cavalier (Cosmetics.COATS)
 var _rig: Node3D
 var _head: Node3D
@@ -93,7 +91,7 @@ var _knees: Array[Node3D] = []
 var _feet: Array[Node3D] = []
 var _upper: Array[float] = []   ## longueurs [avant, arrière]
 var _lower: Array[float] = []
-var _pieces: Array[String] = [] ## nom de la pièce de chaque maille (tools/blender/betes.py)
+var _pieces: Array[String] = [] ## nom de la pièce de chaque maille
 var _motion: BeastMotion        ## nul pour les monstres des grottes
 var _last_turn := 0.0
 var _wait := 0
@@ -113,7 +111,7 @@ var _dead_time := 0.0
 func setup(info: Dictionary) -> void:
 	_kind = info.kind
 	_model = Breeds.entry(_kind, info.get("breed", 0)).get("model", _kind)
-	_shape = _dressed()
+	_shape = SHAPES[_kind]
 	_phase = float(info.id)
 	_build(_kind)
 	for lamp: Dictionary in Looks.of(_model).get("lights", []):
@@ -144,19 +142,9 @@ func set_coat(coat: String) -> void:
 	if coat == _coat or not SHAPES[_kind].has("mane"):
 		return
 	_coat = coat
-	_shape = _dressed()
 	# Les mailles changent, les os restent : la marche et la place ne bougent pas.
 	for i in _meshes.size():
 		_meshes[i].mesh = _piece(_pieces[i])
-
-
-func _dressed() -> Dictionary:
-	var shape: Dictionary = (SHAPES[_kind] as Dictionary).duplicate()
-	var coat: Dictionary = Cosmetics.COATS.get(_coat, {})
-	for key: String in ["coat", "mane", "cloth"]:
-		if coat.has(key):
-			shape[key] = coat[key]
-	return shape
 
 
 ## Monture du joueur : aucune interpolation, et la visée passe au travers.
@@ -385,7 +373,6 @@ func _piece(part: String) -> ArrayMesh:
 			_cache[key] = SheepMesh.piece(_shape, part)
 			return _cache[key]
 		var mesh: ArrayMesh = Body.piece("%s_%s" % [_model, part]).duplicate()
-		mesh.surface_set_material(0, Body.beast_paint(_shape) if _model == _kind
-				else Body.breed_paint(_model, Cosmetics.COATS.get(_coat, {})))
+		mesh.surface_set_material(0, Body.breed_paint(_model, Cosmetics.COATS.get(_coat, {})))
 		_cache[key] = mesh
 	return _cache[key]

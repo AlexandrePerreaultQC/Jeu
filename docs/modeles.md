@@ -16,7 +16,6 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `equipement.py` | armures, bottes, coiffures, tenues de métier | `body_parts.gd` (`ARMOR`, `BOOTS`), `resident_view.gd` (`HATS`, `TRADES`) |
 | `perso.py` | visage féminin, coiffures et barbes de la personnalisation (image `perso`) | `cosmetics.gd`, `body_rig.gd` |
 | `armes.py` | armes et boucliers | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
-| `betes.py`, `cheval.py` | le coursier et le destrier, et les anciens animaux, remplacés par les races (plus bas ; `DROPPED` dans `graver.gd` ne les range plus). Chaque patte en trois pièces (haut, bas, pied) ; lit ses cotes dans `SHAPES` de `animal_view.gd`. Les chevaux sont dans `cheval.py` (tronc `TRUNK`, muscles `MUSCLES`, jambes, tête, crins). Pour juger une forme en quelques secondes : `betes.py <dossier> --seulement=horse --apercu` (sans peinture) | `animal_view.gd` |
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
 | `gobelins.py` | gobelins : membres, coiffures, parure du chef | `goblin_view.gd` (`HEADGEAR`, `GRIP`), `body_rig.gd` (« atlas ») |
 | `autels.py` | les quatre autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
@@ -45,10 +44,10 @@ Un boss compte 17 000 à 25 000 triangles et pèse 250 à 390 Ko à télécharge
 
 ## Les races de bêtes
 
-Les vingt races choisies par Alexandre (`styles.md`) sont faites par `tools/concepts/ia/betes/` : un script par bête, les outils des trolls (`opus_lib.py`), `monture.py` pour le corps commun des chevaux. Elles gardent les os et les pièces du jeu, donc ses gestes. Python : `pip install bpy pillow scipy numba pyfqmr`. Une race prend une à trois minutes.
+Les vingt-quatre races choisies par Alexandre (`styles.md`) sont faites par `tools/concepts/ia/betes/` : un script par bête, les outils des trolls (`opus_lib.py`), `monture.py` pour le corps commun des chevaux, `visages.py` pour leurs têtes (une entrée de `VISAGES` par tête ; `visage` dans la monture dit la sienne) et `barde.py` pour les armures. Elles gardent les os et les pièces du jeu, donc ses gestes. Python : `pip install bpy pillow scipy numba pyfqmr`. Une race prend une à trois minutes.
 
 1. `PYTHON=<python> tools/concepts/ia/betes/finir.sh <copie du jeu> <dossier> 30.1 30.2` : les modèles, en pleine qualité. Pour le jeu, `MODE=leger` devant : deux fois moins de triangles, sans différence à l'œil (`atelier.py`).
-2. `python tools/concepts/ia/betes/integrer.py <dossier> <dossier 2> 30.1 30.2` : donne à chaque modèle le nom de sa race (`CHOSEN`), et aux montures les matières qui prennent la robe du cavalier.
+2. `python tools/concepts/ia/betes/integrer.py <dossier> <dossier 2> 30.1 30.2` : donne à chaque modèle le nom de sa race (`CHOSEN`), et aux montures les matières qui prennent la robe du cavalier ; il affiche les couleurs moyennes à recopier dans `LOOKS` (`breed_looks.gd`).
 3. `godot --headless --path . -s tools/blender/graver.gd -- --depuis=<dossier 2> --seulement=loup_gris,loup_enchaine`
 4. Regarder : `tools/capture_breeds.gd -- --out=<dossier> --races=loup_gris` (de jour, de nuit, de loin, dans chaque robe, montée).
 
@@ -82,7 +81,7 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 ## Ajouter
 
 - Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z) et une entrée dans `WEAPONS`.
-- Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Sans race, il prend les pièces de `betes.py` à son nom.
+- Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Seul le mouton est fait par le jeu (`built`, `sheep_mesh.gd`).
 - Une tenue de métier : `tenue_…` dans `equipement.py` et une entrée dans `TRADES`.
 
 ## Voir

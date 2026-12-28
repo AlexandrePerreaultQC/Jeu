@@ -192,13 +192,13 @@ func _roll() -> void:
 ## Les bêtes : chaque pied arrive où l'allure le pose, un pied posé ne glisse pas, la bête
 ## morte finit couchée sur le sol, et les cotes des pattes sont celles de Blender.
 func _beasts() -> void:
-	var blender := FileAccess.get_file_as_string("res://tools/blender/betes.py")
+	var blender := FileAccess.get_file_as_string("res://tools/concepts/ia/betes/atelier.py")
 	for hind in 2:
 		var name := "arriere" if hind == 1 else "avant"
 		for key: String in ["slack", "knee"]:
 			var found := RegEx.create_from_string("LEG_%s = \\{.*'%s': ([0-9.]+)" % [key.to_upper(), name]).search(blender)
 			_check(found != null and is_equal_approx(float(found.get_string(1)), float(AnimalView.LEG_PARTS[key][hind])),
-					"pattes : « %s » %s diffère entre animal_view.gd et betes.py" % [key, name])
+					"pattes : « %s » %s diffère entre animal_view.gd et atelier.py" % [key, name])
 	for kind: String in AnimalView.SHAPES:
 		var shape: Dictionary = AnimalView.SHAPES[kind]
 		if shape.has("form"):

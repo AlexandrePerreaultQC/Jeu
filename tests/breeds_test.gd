@@ -72,6 +72,9 @@ func _test_data() -> void:
 				_check(line.share > 0.0 and line.share < 0.5, "%s : doit rester la plus rare" % line.model)
 	for model: String in Looks.LOOKS:
 		_check(models.has(model), "%s : réglages sans race" % model)
+	var shapes: Dictionary = CreaturesView.AnimalView.SHAPES
+	for kind: String in shapes:
+		_check(shapes[kind].get("built", false) or not Breeds.of(kind).is_empty(), "%s : aucune race, donc aucun modèle" % kind)
 	_check(Breeds.entry("wolf", 99) == Breeds.entry("wolf", 0) and Breeds.entry("wolf", -1) == Breeds.entry("wolf", 0),
 			"rang inconnu : la première race")
 	_check(Breeds.entry("farmer", 0).is_empty(), "un habitant n'a pas de race")
@@ -143,6 +146,10 @@ func _test_lights() -> void:
 	_check(lamp.visible and lamp.light_energy > 0.5, "la nuit, elle brille")
 	for glow: Dictionary in Looks.of("ours_pierres").lights: # « la lumière sur son dos, pas sous lui »
 		_check(glow.at.y - glow.range > 0.6, "les runes de l'ours n'éclairent que son dos")
+	var ember := _view("warhorse", 0)
+	for pair: Array in ember._lamps:
+		_check(pair[0].global_position.y > pair[0].omni_range, "le feu du destrier de braise n'éclaire pas le sol")
+	ember.free()
 	_check(lamp.distance_fade_enabled and lamp.distance_fade_begin + lamp.distance_fade_length < CreaturesView.AnimalView.SEE,
 			"elle s'éteint au loin")
 	view.free()

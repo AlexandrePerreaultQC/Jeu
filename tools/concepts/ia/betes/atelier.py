@@ -36,7 +36,9 @@ LEGER = 'leger' in sys.argv[3:]   # la version rangée dans le jeu : mêmes form
 ## Part des triangles gardée : volumes sculptés (tête à part), nombre de mèches (en deux tronçons au
 ## plus, et plates quand on ne voit pas leur dessous) et petites pièces des sacs (boucles, cordes, crins).
 PARTS = {'volume': 0.40, 'tete': 0.46, 'meches': 0.90, 'troncons': 2, 'sac': 0.55}
-SLACK, KNEE = {'avant': 1.02, 'arriere': 1.09}, {'avant': 0.52, 'arriere': 0.50}  # LEG_PARTS d'animal_view.gd
+# Pattes : les mêmes cotes que LEG_PARTS d'animal_view.gd (tests/gestures_test.gd les compare).
+LEG_SLACK = {'avant': 1.02, 'arriere': 1.09}
+LEG_KNEE = {'avant': 0.52, 'arriere': 0.50}
 QUADRUPED = ['corps', 'tete', 'avant', 'avant_bas', 'avant_pied', 'arriere', 'arriere_bas', 'arriere_pied']
 
 
@@ -66,8 +68,8 @@ class Bete:
         self.neck = np.array([0, self.leg + self.deep * 0.75 + self.hump, -self.long * 0.45])
         self.bones = {'corps': (np.eye(3), np.zeros(3)), 'tete': (np.eye(3), self.neck)}
         for name, sign, z in (('avant', 1, self.zf), ('arriere', -1, self.zb)):
-            full = self.down * SLACK[name]
-            up, low = full * KNEE[name], full * (1 - KNEE[name])
+            full = self.down * LEG_SLACK[name]
+            up, low = full * LEG_KNEE[name], full * (1 - LEG_KNEE[name])
             a = sign * math.acos((up * up + self.down ** 2 - low * low) / (2 * up * self.down))
             hip, sole = np.array([self.x, self.down, z]), np.array([self.x, 0, z])
             joint = hip + L.turn(a) @ np.array([0, -up, 0])

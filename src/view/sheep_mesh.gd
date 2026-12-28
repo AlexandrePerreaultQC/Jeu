@@ -1,5 +1,5 @@
 extends RefCounted
-## Les pièces d'un mouton, aux mêmes repères que celles de tools/blender/betes.py (tronc depuis
+## Les pièces d'un mouton, aux mêmes repères que celles des autres bêtes (tronc depuis
 ## le sol, tête depuis l'attache du cou, pattes depuis la hanche, le genou et le sol).
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")

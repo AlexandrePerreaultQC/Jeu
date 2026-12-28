@@ -48,7 +48,7 @@ Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix p
 | Golem de la météorite | 24.2 l'idole d'obsidienne |
 | Dragon de la montagne | les trois : 25.1 le Vieux Roi des glaces, 25.2 le Dragon des aurores, 25.3 le Dormeur sous la colline |
 
-## Bêtes et montures (choix du 27 décembre 2026)
+## Bêtes et montures (choix des 27 et 28 décembre 2026)
 
 Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix par bête. Les choix gardés sont dans le jeu ; où chaque race vit : `creatures.md`.
 
@@ -56,9 +56,10 @@ Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix p
 |---|---|
 | Lapin, renard, cerf, sanglier | 26.1, 27.1, 28.1, 29.1 |
 | Loup | 30.1 et 30.2, jamais deux différents l'un à côté de l'autre |
-| Ours | 31.1, le plus courant ; 31.3 si le sorcier aux mêmes runes est sur l'île |
+| Ours | 31.1, le plus courant ; 31.3 si le sorcier aux mêmes runes est sur l'île, la lumière sur son dos et jamais sous lui |
 | Chauve-souris | les trois (32), jamais plusieurs sortes au même endroit |
 | Araignée, araignée mère | 33.1 et 33.2 ; les trois mères (34) |
 | Poney, cheval | 35.1 et 35.2 ; 36.1 et 36.2 |
+| Coursier, destrier | 37.1 et 37.3 ; 38.1 et 38.3 |
 
-Pas encore de choix : coursier (37), destrier (38).
+Tête des montures : à refaire, a-t-il dit le 28 décembre, d'après sa photo d'un cheval vu de côté. Trois têtes proposées (planche `36-cheval-tetes`) : 36.4 fidèle à la photo, 36.5 fine, 36.6 puissante. Choix attendu ; en attendant, la fine est aux coursiers, la puissante aux poneys, au cheval des labours et aux destriers, celle de la photo au cheval du raid.

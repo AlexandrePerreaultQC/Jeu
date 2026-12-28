@@ -14,6 +14,7 @@ const PICTURES := "res://assets/decor/images/"
 const LARGE := 1024 ## côté à partir duquel une image est compressée (points)
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
+## « betes » n'est qu'une bête à l'essai, le temps d'une photo (tools/concepts/ia/betes/photos.sh).
 const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "sommet", "perso", "barque", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers",
@@ -34,7 +35,8 @@ const FINE := {"lapin_garenne": 256, "renard_bruyeres": 384, "cerf_futaies": 512
 		"loup_gris": 512, "loup_enchaine": 512, "ours_balafre": 640, "ours_pierres": 640,
 		"chauve_rousse": 512, "chauve_vampire": 512, "chauve_veilleuse": 512,
 		"araignee_roches": 512, "araignee_verre": 512, "mere_oeufs": 640, "mere_voilee": 640, "mere_champignons": 640,
-		"poney_colporteur": 704, "poney_mine": 704, "cheval_labours": 768, "cheval_raid": 768}
+		"poney_colporteur": 704, "poney_mine": 704, "cheval_labours": 768, "cheval_raid": 768,
+		"coursier_jarl": 768, "coursier_cimes": 768, "destrier_braise": 768, "destrier_parade": 768}
 const FINE_QUALITY := 0.85 ## du WebP
 ## Les boss 22 à 25, les épées des chevaliers et leur butin : rangés comme les races, mais déjà allégés
 ## par tools/concepts/ia/alleger.py et sans formes lointaines, car on n'en voit qu'un à la fois.
@@ -90,11 +92,10 @@ const HEAVY_ANGLE := 90.0 ## réunion des normales quand on allège une maille t
 const HEAVY_NORMAL := 1.0 / 32.0 ## pas d'arrondi de ses normales
 const HEAVY_UV := 1.0 / 2048.0 ## et de ses points dans l'image
 const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) ## visage des trolls, dans leurs pièces « _corps »
-## Pièces qui ne servent plus, par le début de leur nom : le troll et les bêtes d'origine, remplacés
-## par les trois trolls et par les races (FINE).
+## Pièces qui ne servent plus, par le début de leur nom : le troll et les monstres des grottes d'origine,
+## remplacés par les trois trolls et par les races (FINE).
 const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "sorcier_corps", "sorcier_bras",
-		"sorcier_jambe", "chevalier_corps", "chevalier_bras", "chevalier_jambe", "rabbit_", "fox_", "deer_", "boar_",
-		"wolf_", "bear_", "pony_", "horse_", "chauve_souris_", "araignee_"]
+		"sorcier_jambe", "chevalier_corps", "chevalier_bras", "chevalier_jambe", "chauve_souris_", "araignee_"]
 
 
 var _only: PackedStringArray = [] ## vide : tout
