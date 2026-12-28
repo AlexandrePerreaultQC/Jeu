@@ -259,6 +259,11 @@ Pour changer ou ajouter :
 - silhouette : `src/view/boss_view.gd` (`SHAPES`) ; gestes : `src/view/boss_gestures.gd` ; son : `src/audio/sound_catalog.gd` (`BOSS_SOUNDS`) ;
 - repaire : `src/world/lair_catalog.gd`.
 
+Les trois trolls (mousses, épaves, clochers) partagent la caverne : une version par île, mêmes
+20 attaques de base et même force, 5 attaques et une massue à chacun. Les épaves et les clochers
+ont une salle plus noire à eux (`view/lair_room_settings.gd`), qui remplace braseros et torches.
+Images : `tools/capture_cave.gd -- --boss=troll_epaves`.
+
 Tests : `tests/lairs_test.gd`. Images : `tools/capture_lairs.gd`.
 
 ## La météorite et l'idole d'obsidienne

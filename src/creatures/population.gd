@@ -13,6 +13,7 @@ const Music := preload("res://src/game/music.gd")
 const Tunes := preload("res://src/audio/tunes.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
+const StableCatalog := preload("res://src/world/stable_catalog.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Breeds := preload("res://src/creatures/breeds.gd")
 const Folk := preload("res://src/creatures/folk.gd")
@@ -29,6 +30,7 @@ const FIRST_ID := 1001
 const HASH := 16.0           ## côté des cases de recherche : un village en tient des dizaines
 const GARRISON_GROUP := 999
 const CREW_GROUP := 2000     ## bande des habitants du premier lieu ; puis un par lieu
+const STABLE_GROUP := 6000 ## les chevaux attachés aux écuries
 const LAIR_GROUP := 3000
 const CAVE_GROUP := 4000     ## bande de la première grotte ; puis une par grotte
 const ROOM_SHARE := 0.65     ## les monstres d'une salle se tiennent dans cette part du milieu
@@ -87,6 +89,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_caves(sim)
 	rng.seed = sim.seed_for("sheep")
 	_place_livestock(sim)
+	rng.seed = sim.seed_for("ecuries")
+	_place_stabled(sim)
 	rng.seed = sim.seed_for("races")
 	Breeds.assign(list, _lairs(), rng)
 	rng.seed = sim.seed_for("gens")
@@ -247,6 +251,25 @@ func _place_crews(sim: RefCounted) -> void:
 					break
 				p += Vector2.from_angle(rng.randf() * TAU) * 0.5
 			_add(sim, line[0], p, CREW_GROUP + k, -1)
+
+
+## Les chevaux attachés devant les écuries, de la qualité de la zone (stable_catalog.gd).
+## Leur nombre suit le réglage « horses ».
+func _place_stabled(sim: RefCounted) -> void:
+	var data: IslandData = sim.data
+	var share := MatchSettings.factor(data.settings, "horses")
+	for n in data.stables.size():
+		var stable: Dictionary = data.stables[n]
+		var kinds := StableCatalog.mounts(data.inland[data.index_at(stable.pos.x, stable.pos.y)])
+		var count := roundi(rng.randi_range(StableCatalog.HORSES[0], StableCatalog.HORSES[1]) * share)
+		var first := rng.randi_range(0, StableCatalog.HITCH.size() - 1)
+		for k in mini(count, StableCatalog.HITCH.size()):
+			var local: Vector2 = StableCatalog.HITCH[(first + k) % StableCatalog.HITCH.size()]
+			var p: Vector2 = stable.pos + local.rotated(-stable.rot)
+			var c := _add(sim, kinds[rng.randi_range(0, kinds.size() - 1)], p, STABLE_GROUP + n, -1)
+			c.roam_now = StableCatalog.TETHER
+			var to: Vector2 = stable.pos + Vector2(local.x, 0.0).rotated(-stable.rot) - p
+			c.heading = atan2(-to.x, -to.y)
 
 
 ## Le bétail des lieux (« livestock »), à part et en dernier : il ne déplace personne d'autre.

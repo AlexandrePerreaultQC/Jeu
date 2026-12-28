@@ -5,6 +5,7 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const CaveBeastView := preload("res://src/view/cave_beast_view.gd")
+const FighterView := preload("res://src/view/fighter_view.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const CartView := preload("res://src/view/cart_view.gd")
@@ -32,7 +33,9 @@ func setup(client: MatchClient, data: IslandData = null) -> void:
 	Footing.ground = data.surface_at if data != null else Callable()
 	Footing.water = data.water_depth if data != null else Callable()
 	client.fighter_attacked.connect(func(id: int, weapon: String) -> void: _tell(id, "play_attack", [weapon]))
-	client.fighter_hurt.connect(func(id: int, _by: int, _amount: float) -> void: _tell(id, "play_hurt", []))
+	client.fighter_hurt.connect(func(id: int, _by: int, _amount: float) -> void:
+		if person(id) == null: # une personne recule selon d'où vient le coup : match_view.gd le sait
+			_tell(id, "play_hurt", []))
 	client.fighter_blocked.connect(func(id: int, _by: int, parry: bool, broken: bool) -> void:
 		_tell(id, "play_block", [parry, broken]))
 	client.creature_slain.connect(_on_slain)
@@ -84,6 +87,11 @@ static func make(kind: String) -> Node3D:
 			else VIEWS[entry.view].new() if entry.has("view") \
 			else ResidentView.new() if Catalog.is_resident(kind) \
 			else CaveBeastView.new() if AnimalView.SHAPES[kind].has("form") else AnimalView.new()
+
+
+## La personne affichée sous ce numéro, ou rien.
+func person(id: int) -> FighterView:
+	return _views.get(id) as FighterView
 
 
 func _drop(id: int) -> void:
