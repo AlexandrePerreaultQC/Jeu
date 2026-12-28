@@ -235,6 +235,9 @@ func telling() -> bool:
 
 func _build() -> void:
 	super._build()
+	var arms: Dictionary = _own.get("arms", {})
+	if not arms.is_empty(): # l'arc est tendu à bout de ses bras à lui
+		anim.arm = ((arms.elbow as Vector3).length() + (arms.hand as Vector3).length()) / (Body.ELBOW.length() + (Body.HAND - Body.ELBOW).length())
 	if _own.has("arrow"):
 		_nock.mesh = LootView.painted(_own.arrow)
 	if _own.has("left"):

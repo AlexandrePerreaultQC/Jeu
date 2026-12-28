@@ -35,10 +35,10 @@ static func under(node: Node3D, long: float, wide: float) -> Vector3:
 			clampf((fore + rear + left + right) * 0.25 - at.y, -DIP, DIP))
 
 
-## Où finit de tomber un corps en l'air à la place de ce nœud (hauteur) : plancher, toit ou pont
-## chargé, sinon le relief ; ou la surface de l'eau.
-static func landing(node: Node3D) -> float:
-	var at := node.global_position
+## Où finit de tomber un corps en l'air à la place de ce nœud, ou à « aside » de lui (hauteur) :
+## plancher, toit ou pont chargé, sinon le relief ; ou la surface de l'eau.
+static func landing(node: Node3D, aside := Vector3.ZERO) -> float:
+	var at := node.global_position + aside
 	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * TRUST, at + Vector3.DOWN * DEEP, FLOORS)
 	var hit := node.get_world_3d().direct_space_state.intersect_ray(ray)
 	var bed: float = at.y

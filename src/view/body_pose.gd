@@ -17,6 +17,8 @@ var grip := 0.0                   ## où la main gauche tient l'arme, le long de
 var grip_k := 0.0                 ## 0 : main gauche libre, 1 : sur l'arme
 var feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## semelles, sous la cheville
 var foot_turn: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## x > 0 : pointe levée
+var knees: Array[Vector3] = [Vector3.FORWARD, Vector3.FORWARD] ## vers où pointent les genoux d'un corps sans force
+var limp := 0.0                   ## 1 : sans force, les pieds suivent la jambe (foot_turn, vu du tibia) au lieu du sol
 var ride := false                 ## jambes en selle (riding.gd) au lieu des pieds au sol
 var ride_twist := 0.0
 
@@ -34,7 +36,9 @@ func copy(from: RefCounted) -> void:
 	grip_k = from.grip_k
 	ride = from.ride
 	ride_twist = from.ride_twist
+	limp = from.limp
 	for i in 2:
+		knees[i] = from.knees[i]
 		hands[i] = from.hands[i]
 		poles[i] = from.poles[i]
 		feet[i] = from.feet[i]
@@ -53,7 +57,9 @@ func toward(to: RefCounted, k: float) -> void:
 	fist_axis = fist_axis.lerp(to.fist_axis, k)
 	grip = lerpf(grip, to.grip, k)
 	grip_k = lerpf(grip_k, to.grip_k, k)
+	limp = lerpf(limp, to.limp, k)
 	for i in 2:
+		knees[i] = knees[i].lerp(to.knees[i], k)
 		hands[i] = hands[i].lerp(to.hands[i], k)
 		poles[i] = poles[i].lerp(to.poles[i], k)
 		feet[i] = feet[i].lerp(to.feet[i], k)

@@ -442,9 +442,10 @@ func _fall_player() -> void:
 	var heading: Variant = _player.get("heading")
 	var corpse := FighterView.new()
 	add_child(corpse)
+	# La partie l'a déjà mis à pied : c'est la monture encore affichée qui dit d'où il tombe.
 	corpse.setup({"id": _client.my_id, "pos": _player.global_position,
 			"heading": 0.0 if heading == null else heading, "armor": _client.me.armor,
-			"boots": _client.me.get("boots", 0), "mount": _client.me.get("mount", ""),
+			"boots": _client.me.get("boots", 0), "mount": _horse_shown.get_slice("/", 0),
 			"look": Cosmetics.encode(_mine)})
 	corpse.play_death()
 	_anim.stop()

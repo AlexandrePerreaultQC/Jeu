@@ -18,6 +18,7 @@ const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac", "hips
 		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": [], "person": true}
 ## La silhouette « femme » : pièces « …_f » et bras un peu plus fins.
 const SLIM := Vector3(0.88, 1.0, 0.9)
+const SLANT := 0.42      ## de combien, au plus, un manche passe en biais dans la paume (rad)
 const RIDER_KNEE := 0.95 ## pli du genou en selle (rad)
 const RIDER_HEEL := 0.70 ## le pied reste presque à plat, talon bas (rad)
 
@@ -198,13 +199,17 @@ static func trunk(at: Vector3, angles: Vector3) -> Transform3D:
 	return Transform3D(basis, at + Body.WAIST - basis * Body.WAIST)
 
 
-## Le poing autour d'un manche : le manche selon -Z, le poignet du côté de l'avant-bras.
+## Le poing autour d'un manche : le manche selon -Z, le poignet du côté de l'avant-bras. Comme dans
+## une vraie main, le manche passe en biais dans la paume (SLANT) : le poignet se casse moins.
 static func fist_basis(axis: Vector3, forearm: Vector3, side: float) -> Basis:
-	var x := forearm - axis * forearm.dot(axis)
+	var along := forearm.dot(axis)
+	var x := forearm - axis * along
 	if x.length_squared() < 0.0025: # manche dans le prolongement du bras
 		x = Vector3.UP - axis * axis.y
+	var slant := clampf(atan2(along, x.length()), -SLANT, SLANT)
 	x = x.normalized() * side
-	return Basis(x, x.cross(axis), -axis)
+	var y := x.cross(axis)
+	return Basis(y, slant * side) * Basis(x, y, -axis)
 
 
 func pose(p: BodyPose) -> void:
@@ -296,11 +301,14 @@ func _pose_leg(i: int, p: BodyPose) -> void:
 	var side := -1.0 if i == 0 else 1.0
 	legs[i].position = Body.HIP * Vector3(side, 1, 1)
 	# Le genou va du côté où pointe le pied, un peu vers l'extérieur.
-	var pole := into.basis * (Basis(Vector3.UP, p.foot_turn[i].y) * Vector3(side * 0.12, 0, -1))
+	var fore := Basis(Vector3.UP, p.foot_turn[i].y) * Vector3(side * 0.12, 0, -1)
+	var pole := into.basis * fore.lerp(p.knees[i], p.limp)
 	var bend := Limbs.solve(legs[i].position, ankle, -Body.KNEE.y, -Body.ANKLE.y, pole, -1.0)
 	legs[i].basis = bend[0]
 	knees[i].rotation = Vector3(-float(bend[1]), 0, 0)
 	ankles[i].basis = (legs[i].basis * knees[i].basis).transposed() * into.basis * foot
+	if p.limp > 0.0:
+		ankles[i].basis = ankles[i].basis.orthonormalized().slerp(foot, p.limp)
 
 
 ## En selle : le pied reste à l'étrier (là où il est quand le cavalier est assis, immobile) et
