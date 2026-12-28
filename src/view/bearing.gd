@@ -28,7 +28,8 @@ const BodyRig := preload("res://src/view/body_rig.gd")
 ## chest, head : ce qui s'ajoute à l'inclinaison du buste et de la tête.
 ## rock : le corps accompagne le geste, « chest », « head », « hips » ou « hips_at » -> [ampleur, vitesse (rad/s),
 ##   départ (rad)] ; tap : à l'arrêt, un pied bat la mesure : [0 gauche ou 1 droit, pointe levée (rad), vitesse].
-## armed : ce qu'elle tient est son arme ; pour se battre, elle la reprend comme tout le monde (gestures.gd).
+## armed : ce que tient sa droite est son arme à elle (folk_looks.gd, « weapons ») ; pour se battre, elle la reprend
+##   comme tout le monde (gestures.gd), et avec une autre arme sa droite la tient comme tout le monde.
 ## act : un geste, avec les mêmes réglages, et quand il le fait :
 ##   every, seconds   toutes les tant de secondes, à l'arrêt, pendant tant de secondes
 ##   when             « music » : tant qu'il joue ; « field » : dans un champ (work_view.gd)
@@ -238,6 +239,8 @@ const CANE := {"loose": 0.004, "lift": 0.8, "most": 0.09}
 
 ## m : de la main au bout de ce que tient la droite (fighter_view.gd, _butt).
 var butt := 0.0
+## Elle a en main une de ses armes à elle (folk_looks.gd, « weapons »).
+var own := true
 
 var _how := {}
 var _late := 0.0 ## pour que deux voisins ne fassent pas le même geste ensemble
@@ -270,9 +273,14 @@ func apply(p: BodyPose, motion: BodyMotion, delta: float, free: bool, doing: Str
 	if _act > 0.0:
 		var k := hold * smoothstep(0.0, 1.0, _act)
 		_take(p, motion, act, k, k)
-	if _how.has("right") and _how.right.has("cane"):
+	if _how.has("right") and _how.right.has("cane") and _for_this():
 		_lean_on(p, motion, _how.right, hold)
 		_clear(p, motion)
+
+
+## Le maintien de sa main droite est fait pour ce qu'elle tient.
+func _for_this() -> bool:
+	return own or not _how.has("armed")
 
 
 func _acting(act: Dictionary, motion: BodyMotion, doing: String) -> bool:
@@ -293,7 +301,7 @@ func _take(p: BodyPose, motion: BodyMotion, how: Dictionary, k: float, held: flo
 		var still := 1.0 - smoothstep(0.0, STILL, motion.gait)
 		p.foot_turn[how.tap[0]].x += float(how.tap[1]) * maxf(sin(_clock * float(how.tap[2])), 0.0) * k * still
 	for i in 2:
-		if not how.has(SIDES[i]):
+		if not how.has(SIDES[i]) or i == 1 and not _for_this():
 			continue
 		var hand: Dictionary = how[SIDES[i]]
 		var share := k * lerpf(1.0, hand.get("run", 1.0), _fast)

@@ -15,6 +15,7 @@ const Gaits := preload("res://src/view/gaits.gd")
 const Bearing := preload("res://src/view/bearing.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const Folk := preload("res://src/creatures/folk.gd")
+const FolkLooks := preload("res://src/view/folk_looks.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Gestures := preload("res://src/view/gestures.gd")
@@ -229,25 +230,48 @@ func _gaits() -> void:
 				feet = pose.feet.duplicate()
 
 
-## Le maintien de chacun (bearing.gd) et son arme : ses bras arrivent où il le demande, aucune main ne saute,
-## une lance ou un bâton ne passe pas sous le sol et n'y glisse pas quand il est posé, et il ne reste rien du
-## maintien quand il se bat.
+## Le maintien de chacun (bearing.gd), avec chacune de ses armes : ses bras arrivent où il le demande, aucune
+## main ne saute, une lance ou un bâton ne passe pas sous le sol et n'y glisse pas quand il est posé, et il ne
+## reste rien du maintien quand il se bat, dès le premier tir d'un archer que rien n'avait alerté.
 func _bearings() -> void:
 	for kind: String in Folk.LOOKS:
 		for breed in Folk.of(kind).size():
-			var view := _resident(kind, {"breed": breed})
-			var who: String = Folk.of(kind)[breed].model
-			for act: Array in [["à l'arrêt", 0.0, 13.0], ["en marche", 1.3, 3.0], ["en course", 6.0, 1.5], ["qui s'arrête", 0.0, 2.0]]:
-				_carries_on(view, "maintien « %s » %s" % [who, act[0]], act[1], act[2])
-			view.anim._alert = 9.0
-			for frame in 40:
-				view._animate(1.0 / 30.0)
-			var fighting := view._pose.hands.duplicate()
-			view.set("_bearing", null)
-			view._animate(0.0)
-			for i in 2:
-				_check(fighting[i].distance_to(view._pose.hands[i]) < 0.01, "maintien « %s » : il en garde quelque chose en se battant" % who)
-			view.free()
+			for weapon in FolkLooks.arms(kind, breed):
+				var view := _resident(kind, {"breed": breed, "weapon": weapon})
+				var who := "%s, %s" % [Folk.of(kind)[breed].model, weapon]
+				for act: Array in [["à l'arrêt", 0.0, 13.0], ["en marche", 1.3, 3.0], ["en course", 6.0, 1.5], ["qui s'arrête", 0.0, 2.0]]:
+					_carries_on(view, "maintien « %s » %s" % [who, act[0]], act[1], act[2])
+				if not FolkLooks.of(Folk.of(kind)[breed].model).get("weapons", {}).has(weapon):
+					_check(_leftover(view, [1]) < 0.01, "maintien « %s » : fait pour son arme à lui, pas pour celle-ci" % who)
+				if Catalog.RANGED.get(weapon, {}).get("draw", 0.0) > 0.0:
+					_first_shot(view, who)
+				view.anim._alert = 9.0
+				for frame in 40:
+					view._animate(1.0 / 30.0)
+				_check(_leftover(view) < 0.01, "maintien « %s » : il en garde quelque chose en se battant" % who)
+				view.free()
+
+
+## Un archer que rien n'a alerté bande son arc, en plein dans son geste à lui : il lâche tout pour tirer.
+func _first_shot(view: FighterView, who: String) -> void:
+	var bearing: Variant = view.get("_bearing")
+	if bearing != null:
+		bearing._clock = -bearing._late
+	for frame in 43: # une seconde de son geste, puis à peine de quoi le lâcher (Bearing.BLEND)
+		view.anim.draw = -1.0 if frame < 30 else Rules.draw_power((frame - 30) / 30.0)
+		view._animate(1.0 / 30.0)
+	_check(_leftover(view) < 0.01, "maintien « %s » : il en garde quelque chose à son premier tir" % who)
+	view.anim.draw = -1.0
+
+
+## Ce que ses mains (0 gauche, 1 droite) gardent de son maintien (m) : l'écart avec la même pose, sans lui.
+func _leftover(view: FighterView, sides := [0, 1]) -> float:
+	var hands := view._pose.hands.duplicate()
+	var bearing: Variant = view.get("_bearing")
+	view.set("_bearing", null)
+	view._animate(0.0)
+	view.set("_bearing", bearing)
+	return sides.map(func(i: int) -> float: return hands[i].distance_to(view._pose.hands[i])).max()
 
 
 func _carries_on(view: FighterView, what: String, speed: float, seconds: float) -> void:

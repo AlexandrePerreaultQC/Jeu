@@ -85,7 +85,7 @@ func _test_data() -> void:
 		_check(models.has(model), "%s : réglages sans personne" % model)
 	for kind: String in Catalog.KINDS:
 		if Catalog.is_resident(kind):
-			_check(Folk.of(kind).is_empty() == Catalog.KINDS[kind].has("look"), "%s : un modèle ou une tenue, pas les deux" % kind)
+			_check(not Folk.of(kind).is_empty(), "%s : aucun modèle" % kind)
 	_check(Folk.entry("bandit", 99) == Folk.entry("bandit", 0) and Folk.entry("bandit", -1) == Folk.entry("bandit", 0),
 			"rang inconnu : la première apparence")
 	_check(Folk.entry("wolf", 0).is_empty(), "une bête n'a pas d'apparence de personne")
@@ -111,8 +111,8 @@ func _test_views() -> void:
 		for breed in Folk.of(kind).size():
 			var model: String = Folk.entry(kind, breed).model
 			var own := FolkLooks.of(model)
-			var alone: String = Folk.entry(kind, breed).get("weapon", "") # la seule arme qu'on lui donne, s'il y en a une
-			var view := _view(kind, breed, alone)
+			var arms := FolkLooks.arms(kind, breed)
+			var view := _view(kind, breed, arms[0])
 			var triangles := 0
 			for node: MeshInstance3D in view._rig._skin + [view._weapon_node, view._shield]:
 				if node.mesh == null:
@@ -129,8 +129,8 @@ func _test_views() -> void:
 			for i in 2:
 				for bone: Node3D in [view._rig.arms[i], view._rig.elbows[i], view._rig.legs[i], view._rig.knees[i]]:
 					_check(view._rig._limb_node(bone).mesh != null, "%s : membre vide" % model)
-			for weapon: String in [stats.get("weapon", "fists"), stats.get("archer", ""), alone]:
-				if weapon in ["fists", ""] or not own.get("weapons", {}).has(weapon):
+			for weapon in arms:
+				if weapon == "fists" or not own.get("weapons", {}).has(weapon):
 					continue
 				var mine := view._weapon_mesh(weapon)
 				if Rules.is_instrument(weapon): # sculpté avec le corps : la main n'en tient que ce qui bouge
@@ -278,10 +278,8 @@ func _test_newcomers() -> void:
 	_check(beast.breed == 3, "une bête garde sa race")
 
 
-## Tout habitant a un modèle ; un milicien qui porte un arc a aussi un carquois au dos.
+## Un milicien qui porte un arc a aussi un carquois au dos.
 func _test_packs() -> void:
-	for kind: String in Catalog.KINDS:
-		_check(not Catalog.is_resident(kind) or not Folk.of(kind).is_empty(), "%s : aucun modèle" % kind)
 	for weapon: String in ["spear", "bow"]:
 		for breed in Folk.worn("militia", "", weapon):
 			var view := _view("militia", breed, weapon)

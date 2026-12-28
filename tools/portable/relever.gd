@@ -5,6 +5,7 @@ extends SceneTree
 ## godot --headless --path . -s tools/portable/relever.gd -- --modele=soldat_sentinelle --out=<dossier>
 
 const Folk := preload("res://src/creatures/folk.gd")
+const FolkLooks := preload("res://src/view/folk_looks.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const Motion := preload("res://src/view/body_motion.gd")
@@ -47,7 +48,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var stats: Dictionary = Catalog.KINDS[who.kind]
-	_weapon = Folk.entry(who.kind, who.breed).get("weapon", stats.get("archer", stats.get("weapon", "fists")))
+	_weapon = FolkLooks.arms(who.kind, who.breed)[0]
 	_view = CreaturesView.make(who.kind)
 	root.add_child(_view)
 	_view.setup({"id": 1, "kind": who.kind, "breed": who.breed, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0, "weapon": _weapon,

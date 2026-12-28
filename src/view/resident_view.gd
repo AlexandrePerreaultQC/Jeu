@@ -135,8 +135,9 @@ func _settle(delta: float) -> void:
 	_place_left -= delta
 	if _bearing != null:
 		var doing := "music" if anim.playing_now() else _place if _place_left > 0.0 else ""
-		var busy := working() or anim.on_guard() or anim.stagger or anim.rolling() or _saddle > 0.0
+		var busy := working() or anim.on_guard() or anim.draw >= 0.0 or anim.stagger or anim.rolling() or _saddle > 0.0
 		_bearing.butt = _butt
+		_bearing.own = _own.get("weapons", {}).has(weapon)
 		_bearing.apply(_pose, _motion, delta, not busy, doing)
 	_go_to_bed(delta)
 	if _throne != null:
@@ -187,8 +188,8 @@ func _animate(delta: float) -> void:
 	if anim.playing_now() and _own.get("weapons", {}).has(weapon): # il joue du sien, sculpté avec lui
 		_lute.visible = false
 		_weapon_node.visible = true
-	if _kept != null: # il le range dès qu'il lui faut ses deux mains
-		_kept.visible = not (_at_work > 0.0 or _pose.grip_k > 0.5 or Catalog.RANGED.has(weapon))
+	if _kept != null:
+		_kept.visible = _at_work <= 0.0
 	for thing in _laid:
 		thing.carry(_slumber.let_go(), global_transform)
 	if busy and _tools.is_empty():
