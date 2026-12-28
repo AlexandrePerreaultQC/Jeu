@@ -17,6 +17,9 @@ const LairRaid := preload("res://src/bots/lair_raid.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const Gestures := preload("res://src/view/boss_gestures.gd")
 const Hud := preload("res://src/ui/hud.gd")
+const Versions := preload("res://src/world/boss_versions.gd")
+const DragonCatalog := preload("res://src/world/dragon_catalog.gd")
+const Wounds := preload("res://src/game/wounds.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const START := 100.0
@@ -44,11 +47,15 @@ func _run() -> void:
 	OS.add_logger(_errors)
 	_test_data()
 	_test_places()
+	_test_versions()
 	_data = IslandGenerator.generate(1)
-	for kind: String in ["troll", "sorcerer", "cursed_knight"]:
+	for kind in _lair_bosses():
 		_test_fight(kind)
+		_test_own_moves(kind)
 		_test_drop(kind)
 		_test_bot_dodges(kind)
+	_test_life_drain()
+	_test_linger_sight()
 	_test_wake()
 	_test_outside(40.0)
 	_test_outside(62.0)
@@ -73,13 +80,20 @@ func _check(ok: bool, message: String) -> void:
 		print("ÉCHEC : %s" % message)
 
 
-func _test_data() -> void:
+## Toutes les versions de tous les boss des repaires.
+func _lair_bosses() -> Array[String]:
+	var out: Array[String] = []
 	for lair: String in LairCatalog.LAIRS:
-		var kind: String = LairCatalog.LAIRS[lair].boss
+		out.append_array(LairCatalog.LAIRS[lair].bosses)
+	return out
+
+
+func _test_data() -> void:
+	for kind in _lair_bosses():
 		var stats: Dictionary = Catalog.KINDS.get(kind, {})
-		_check(stats.get("boss", false), "%s : boss inconnu" % lair)
+		_check(stats.get("boss", false), "%s : boss inconnu" % kind)
 		_check(BossView.SHAPES.has(stats.get("figure", "")), "%s : pas de silhouette" % kind)
-		for key: String in stats.moves:
+		for key: String in Catalog.moves_of(stats):
 			var move: Dictionary = Moves.MOVES[key]
 			_check(Rules.ATTACKS.has(move.cause), "%s : cause inconnue" % key)
 			# Le temps d'annonce suffit à sortir à pied, ou à rouler.
@@ -87,10 +101,40 @@ func _test_data() -> void:
 	_test_variety()
 
 
+## Les versions d'un même boss ont la même force et les mêmes attaques communes, chacune avec
+## des attaques à elle et un butin que nul autre boss ne laisse ; l'île en choisit une, et
+## chacune sort quelque part.
+func _test_versions() -> void:
+	var families: Array[Array] = [DragonCatalog.KINDS]
+	for lair: String in LairCatalog.LAIRS:
+		families.append(LairCatalog.LAIRS[lair].bosses)
+	var taken := {} # attaque propre ou butin -> qui l'a
+	for family in families:
+		var first: Dictionary = Catalog.KINDS[family[0]]
+		for kind: String in family:
+			var stats: Dictionary = Catalog.KINDS[kind]
+			for key: String in ["hp", "pace", "armor", "arena", "keep", "moves"]:
+				_check(stats.get(key) == first.get(key), "%s : « %s » diffère d'une version à l'autre" % [kind, key])
+			var own: Array = stats.get("own", [])
+			_check(family.size() == 1 or own.size() >= 5, "%s : %d attaques à lui" % [kind, own.size()])
+			var prize := "%s %s %s" % [stats.drops[0][0], stats.drops[0][1], stats.drops[0][2]]
+			for thing: String in own + [prize]:
+				_check(not taken.has(thing), "%s : aussi chez %s (%s)" % [thing, taken.get(thing, ""), kind])
+				taken[thing] = kind
+	for lair: String in LairCatalog.LAIRS:
+		var bosses: Array = LairCatalog.LAIRS[lair].bosses
+		var drawn := {}
+		for seed_value in 60:
+			var kind := Versions.pick(seed_value, lair, bosses)
+			_check(kind == Versions.pick(seed_value, lair, bosses), "%s : tirage instable" % lair)
+			drawn[kind] = int(drawn.get(kind, 0)) + 1
+		_check(drawn.size() == bosses.size(), "%s : des versions ne sortent jamais (%s)" % [lair, drawn])
+
+
 ## Un boss dort, est absent ou siège tant qu'on ne l'approche pas ; accroupi, il faut venir tout
 ## près ; frappé, il se lève ; il ne se rendort jamais.
 func _test_wake() -> void:
-	for kind: String in ["troll", "sorcerer", "cursed_knight"]:
+	for kind in _lair_bosses():
 		var stats: Dictionary = Catalog.KINDS[kind]
 		var sleep: Dictionary = stats.sleep
 		var boss := _arena(kind)
@@ -172,12 +216,15 @@ func _test_archers_wait() -> void:
 ## attaque enchaînée est des siennes.
 func _test_variety() -> void:
 	for kind: String in Catalog.KINDS:
-		var moves: Array = Catalog.KINDS[kind].get("moves", [])
+		var moves: Array = Catalog.moves_of(Catalog.KINDS[kind])
 		if moves.is_empty():
 			continue
+		# Ses attaques communes suffisent déjà.
+		moves = Catalog.KINDS[kind].moves
 		var own := moves.filter(func(k: String) -> bool:
 				return Moves.MOVES[k].shape != "" and not Moves.MOVES[k].has("chain"))
 		_check(own.size() >= 20, "%s : %d attaques seulement" % [kind, own.size()])
+		moves = Catalog.moves_of(Catalog.KINDS[kind])
 		for key: String in moves:
 			var then: Variant = Moves.MOVES[key].get("then", "")
 			for next: String in [then] if then is String else then.keys():
@@ -215,12 +262,15 @@ func _test_places() -> void:
 
 ## Un boss seul avec ses visiteurs, le reste de l'île vidé.
 func _arena(kind: String, humans := 1) -> Creature:
+	for lair in _data.lairs: # cette version-là attend sur l'île
+		if kind in lair.spec.bosses:
+			lair.boss = kind
 	_server = MatchServer.new()
 	_server.start(_data, 1, humans)
 	var sim := _server.sim
 	var boss: Creature
 	for c in sim.population.list:
-		if c.kind == kind:
+		if c.kind == kind and boss == null:
 			boss = c
 		else:
 			c.alive = false
@@ -240,7 +290,7 @@ func _arena(kind: String, humans := 1) -> Creature:
 func _put(f: Fighter, boss: Creature, gap: float) -> void:
 	var lair: Dictionary
 	for l in _data.lairs:
-		if LairCatalog.LAIRS[l.kind].boss == boss.kind:
+		if l.boss == boss.kind:
 			lair = l
 	var p := Vector2(boss.pos.x, boss.pos.z) + Vector2.from_angle(lair.rot) * gap
 	f.pos = Vector3(p.x, _server.sim.ground.ground_y(p.x, p.y), p.y)
@@ -284,17 +334,109 @@ func _test_fight(kind: String) -> void:
 	_put(f, boss, 5.0)
 	var hurts := 0
 	var warns := 0
+	var kept := [] # les zones qui restent dangereuses après l'impact : [zone, jusqu'à quand]
 	for k in roundi(20.0 / Rules.TICK):
 		_server.tick()
+		kept = kept.filter(func(h: Array) -> bool: return h[1] > _server.sim.time)
 		for e in _server.sim.events:
 			if e.t == "hurt" and e.id == f.id:
 				hurts += 1
 			elif e.t == "warn" and e.id == boss.id:
 				warns += 1
-				_step_out(f, e.zones)
+				_step_out(f, e.zones + kept.map(func(h: Array) -> Dictionary: return h[0]))
+				_keep(kept, e)
 	_check(warns >= 3 and hurts == 0, "%s : inesquivable (%d annonces, %d coups)" % [kind, warns, hurts])
 	_check(Vector2(boss.pos.x, boss.pos.z).distance_to(boss.home) <= float(boss.stats.arena) + 3.0,
 			"%s a quitté son repaire" % kind)
+
+
+## Retient les zones d'une annonce qui resteront après l'impact (« linger »).
+func _keep(kept: Array, e: Dictionary) -> void:
+	for zone: Dictionary in e.zones:
+		if zone.has("linger"):
+			kept.append([zone, _server.sim.time + float(e.seconds) + float(zone.delay) + float(zone.linger) + 0.1])
+
+
+## Ses attaques à lui, lancées une par une contre qui se tient à portée : chacune annonce ses
+## zones, touche qui y reste et laisse sortir qui bouge.
+func _test_own_moves(kind: String) -> void:
+	var boss := _arena(kind)
+	var home := boss.pos
+	boss.boss.erase("asleep")
+	_server.sim.population.show(boss)
+	for key: String in Catalog.KINDS[kind].get("own", []):
+		var move: Dictionary = Moves.MOVES[key]
+		if move.shape == "":
+			continue
+		var gap := clampf(4.5, float(move.near) + 0.5, float(move.far) - 0.5)
+		for dodges: bool in [false, true]:
+			boss.boss.clear()
+			boss.pos = home
+			var f: Fighter = _server.sim.fighters[0]
+			f.hp = Rules.MAX_HP
+			Wounds.close(f)
+			_put(f, boss, gap)
+			_cast_alone(boss, f, key, dodges)
+
+
+## Le vole-vie du corbeau lui rend de la vie, sans jamais dépasser la sienne.
+func _test_life_drain() -> void:
+	var boss := _arena("sorcerer_raven")
+	var sim := _server.sim
+	var f: Fighter = sim.fighters[0]
+	var gain: float = Rules.ATTACKS.life_drain.leech
+	var full: float = boss.stats.hp
+	for case: Array in [[100.0, 100.0 + gain], [full - gain * 0.5, full]]:
+		boss.hp = case[0]
+		sim._damage.clear()
+		sim._damage.append({"to": f, "by": boss.id, "amount": 5.0, "cause": "life_drain"})
+		sim._resolve({f.id: f.hp})
+		_check(is_equal_approx(boss.hp, case[1]), "vole-vie : %.0f PV au lieu de %.0f" % [boss.hp, case[1]])
+
+
+## Une zone qui dure ne blesse pas qui s'abrite de l'attaque qui l'a posée.
+func _test_linger_sight() -> void:
+	var boss := _arena("sorcerer_raven")
+	var sim := _server.sim
+	var f: Fighter = sim.fighters[0]
+	_put(f, boss, 3.0)
+	var zone := {"shape": "circle", "pos": f.pos, "dir": Vector2.DOWN, "radius": 3.0, "inner": 0.0,
+			"angle": 60.0, "length": 0.0, "width": 0.0, "delay": 0.0, "linger": 5.0}
+	for case: Array in [[Vector3.ZERO, true, 1], [Vector3.DOWN * 40.0, true, 0], [Vector3.DOWN * 40.0, false, 1]]:
+		sim._hits.clear()
+		boss.boss.hazards = [{"zone": zone, "cause": "life_drain", "until": sim.time + 5.0, "struck": {},
+				"from": boss.pos + (case[0] as Vector3), "sight": case[1]}]
+		BossMoves._linger(sim, boss)
+		_check(sim._hits.size() == int(case[2]), "zone qui dure, posée de %s (à vue : %s) : %d coups" % [
+				case[0], case[1], sim._hits.size()])
+	sim._hits.clear()
+
+
+func _cast_alone(boss: Creature, f: Fighter, key: String, dodges: bool) -> void:
+	var sim := _server.sim
+	boss.foe = f.id
+	sim.events.clear()
+	BossMoves._start(sim, boss, key)
+	var warned: Array = sim.events.filter(func(e: Dictionary) -> bool: return e.t == "warn")
+	_check(warned.size() == 1 and not warned[0].zones.is_empty(), "%s : aucune zone annoncée" % key)
+	if warned.is_empty():
+		return
+	var zones: Array = warned[0].zones
+	var under: bool = zones.any(func(z: Dictionary) -> bool: return BossMoves.inside(z, f.pos))
+	if dodges:
+		_step_out(f, zones)
+	var hurts := 0
+	for k in roundi((float(warned[0].seconds) + BossMoves.last_delay(zones) + 0.2) / Rules.TICK):
+		boss.boss.busy_until = sim.time + 60.0 # rien d'autre que cette attaque
+		_server.tick()
+		for e in sim.events:
+			hurts += int(e.t == "hurt" and e.id == f.id)
+			if e.t == "warn": # la suivante d'un enchaînement : elle a son propre passage
+				boss.boss.erase("cast")
+	if dodges:
+		_check(hurts == 0, "%s : touche qui est sorti (%d)" % [key, hurts])
+	else:
+		_check(hurts > 0 or not under, "%s : ne touche pas qui reste dessous" % key)
 
 
 ## Comme un joueur parfait : le point libre le plus proche hors des zones.
@@ -338,9 +480,14 @@ func _test_drop(kind: String) -> void:
 	for item: Dictionary in sim.loot.values():
 		if item.pos.distance_to(at) < 5.0:
 			found["%s %s %s" % [item.kind, item.item, item.amount]] = true
-	var wanted: String = {"troll": "troll_club", "sorcerer": "leech_blade", "cursed_knight": "shield"}[kind]
 	print("Butin %s : %s" % [kind, found.keys()])
-	_check(sim.loot.size() > before and str(found).contains(wanted), "%s : pas de butin (%s)" % [kind, found.keys()])
+	_check(sim.loot.size() > before, "%s : pas de butin" % kind)
+	for drop: Array in boss.stats.drops:
+		var wanted := "%s %s " % [drop[0], drop[1]]
+		if drop[0] in ["shield", "armor"]:
+			wanted += str(drop[2])
+		_check(found.keys().any(func(item: String) -> bool: return item.begins_with(wanted)),
+				"%s : ne laisse pas « %s » (%s)" % [kind, wanted, found.keys()])
 
 
 ## Un bot en état sous une attaque en sort le plus souvent.
@@ -475,8 +622,8 @@ func _test_charge_view() -> void:
 
 ## Chaque attaque a un geste : bras levé pendant l'élan, pose de frappe à l'impact.
 func _test_gestures() -> void:
-	for kind: String in ["troll", "sorcerer", "cursed_knight"]:
-		for key: String in Catalog.KINDS[kind].moves:
+	for kind in _lair_bosses():
+		for key: String in Catalog.moves_of(Catalog.KINDS[kind]):
 			var move: Dictionary = Moves.MOVES[key]
 			var name: String = move.get("gesture", "")
 			_check(Gestures.GESTURES.has(name), "%s : pas de geste" % key)
@@ -510,8 +657,8 @@ func _test_roof() -> void:
 		if not spec.has("massif"):
 			continue
 		var massif: Dictionary = spec.massif
-		var tall: float = Catalog.KINDS[spec.boss].tall
-		_check(float(massif.tunnel) > tall + 2.5, "%s : galerie trop basse" % kind)
+		for boss: String in spec.bosses:
+			_check(float(massif.tunnel) > float(Catalog.KINDS[boss].tall) + 2.5, "%s : galerie trop basse" % kind)
 		for seed_value: int in SEEDS:
 			var data := IslandGenerator.generate(seed_value)
 			var server := MatchServer.new()

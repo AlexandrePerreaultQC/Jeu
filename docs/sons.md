@@ -23,7 +23,13 @@ simulation n'en savent rien. La musique du luth a son propre fabricant : voir `m
 - Substituts : le chevreuil est un aboiement, la cloche un gong et un tintement graves, le
   cor un effet de cor de cinéma.
 
-## Le Dragon de brume
+## Les boss en plusieurs versions
+
+Chaque version a ses cris (`ANIMAL_SOUNDS`) et ses pas (`BOSS_SOUNDS`) ; ses attaques à elle
+prennent des sons déjà au catalogue (`MOVE_SOUNDS`). Aucun n'a encore été écouté par un humain.
+Toutes gardent la musique choisie par Alexandre pour ce boss (`BOSS_TRACKS`).
+
+## Les dragons
 
 Cri d'arrivée et rugissements : `DRAGON_SOUNDS`. Blessure et mort : `ANIMAL_SOUNDS`. Souffle,
 morsure, queue, retombées : `MOVE_SOUNDS` (joués quand le coup porte). Battements d'ailes
@@ -37,6 +43,12 @@ secondes). Pendant la prière (`prayer`), chaque pierre qui s'allume sonne depui
 note de `ALTAR.notes` (`_ring_stones` dans `game_sounds.gd`) ; interrompue, elle s'arrête. Le
 pouvoir reçu a son accord (`power_gain`). La boule de feu a trois sons : l'incantation
 (`fire_cast`), le lancer (`fire_throw`), l'explosion (`fire_boom`).
+
+## Boss et chocs d'armes
+
+Recettes dans `bosses()` (`build_sounds.py`) : cris de gorille, chameau, ours et troll
+(peu ralentis, pour ne pas sonner étouffé ou creux), chocs de haches, masses et sabres
+réels et filtrés. Pas de tôle ni de tintement long (« boîte de conserve »).
 
 ## Où changer quoi
 

@@ -19,10 +19,6 @@ const POWERS := {
 	"sprint": {"name": "Sprint", "hint": "Course plus rapide et sans fatigue pendant 6 s",
 			"color": Color(1.0, 0.85, 0.3), "cost": 0.0, "cooldown": 20.0, "seconds": 6.0,
 			"pace": 1.35, "altars": 3, "inland": Vector2(0.08, 0.35)},
-	# « height » doit rester sous le rempart du château (11 m).
-	"leap": {"name": "Bond du renard", "hint": "Grand bond vers l'avant",
-			"color": Color(1.0, 0.5, 0.2), "cost": 15.0, "cooldown": 10.0, "height": 5.0,
-			"speed": 9.0, "altars": 3, "inland": Vector2(0.27, 0.55)},
 	# « cast » : incantation (on ne frappe, ne garde ni ne roule), « move » : marche au
 	# plus pendant ce temps ; « radius » : souffle de l'explosion.
 	"fire": {"name": "Boule de feu", "hint": "Incantez puis lancez une boule de feu",
@@ -37,17 +33,8 @@ const POWERS := {
 const ALTAR := {"channel": 3.0, "reach": 3.0, "still": 0.6, "rest": 45.0, "gap": 90.0}
 
 const LAG := 0.4          ## secondes tolérées à la fin d'un effet (latence d'un humain)
-const GRAVITY := 18.0     ## celle du joueur (player.gd), pour le bond
 
 
 static func stats(key: String) -> Dictionary:
 	return POWERS.get(key, {})
 
-
-static func leap_up() -> float:
-	return sqrt(2.0 * GRAVITY * float(POWERS.leap.height))
-
-
-## Durée d'un bond à plat.
-static func leap_seconds() -> float:
-	return 2.0 * leap_up() / GRAVITY

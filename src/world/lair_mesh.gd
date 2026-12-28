@@ -16,7 +16,7 @@ const RUST := Color(0.36, 0.27, 0.22)
 const DEADWOOD := Color(0.33, 0.28, 0.23)
 
 
-static func build(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3, tint: float) -> void:
+static func build(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3, tint: float, rock := ROCK) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(tint * 1000000.0)
 	var h := size * 0.5
@@ -34,7 +34,7 @@ static func build(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3
 			while x < h.x - 0.01:
 				var w := minf(rng.randf_range(1.6, 2.6), h.x - x)
 				var top := size.y * rng.randf_range(0.82, 1.0)
-				var shade := ROCK.darkened(rng.randf_range(-0.08, 0.18))
+				var shade := rock.darkened(rng.randf_range(-0.08, 0.18))
 				_block(mb, xf, rng, Vector3(x, -1.0, -h.z), Vector3(x + w, top, h.z), shade)
 				_block(mb, xf, rng, Vector3(x, top, -h.z * 0.6), Vector3(x + w, top + rng.randf_range(0.6, 2.8), h.z * 0.7),
 						shade.lightened(0.06))

@@ -1355,7 +1355,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 	if warm_views and client != null:
 		var warmup := Warmup.new()
 		_view.add_child(warmup)
-		warmup.setup(get_viewport().get_camera_3d())
+		warmup.setup(get_viewport().get_camera_3d(), data)
 		warmup.finished.connect(_hide_loading)
 	else:
 		_hide_loading()

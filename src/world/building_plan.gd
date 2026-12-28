@@ -13,6 +13,7 @@ const DOOR_OUT := 2.0        ## point d'approche, devant la porte
 const DOOR_IN := 1.0         ## point d'arrivée, derrière la porte
 const PORCH := 3.6           ## devant la porte, espace gardé libre par le générateur
 const ITEM_GAP := 2.3        ## du butin à la face extérieure des murs : hors de portée du dehors
+const SPOT_CLEAR := 0.4       ## du butin aux meubles : un corps y tient
 const WINDOW_W := 1.0
 const UPPER_SILL := 0.9       ## bas des fenêtres de l'étage, au-dessus de son plancher
 const TENT_STEPS: Array[float] = [0.0, 0.9, 1.35, 1.8] ## hauteurs des marches d'une tente
@@ -304,8 +305,23 @@ static func _places(out: Dictionary, t: float) -> void:
 		nodes.append(Vector2(at.x, middle.y))
 		nodes.append(at)
 		spots.append(Vector2(at.x, minf(at.y, r.end.y - ITEM_GAP)))
+	# Une maison plus étroite que sa sorte (la taverne d'un manoir) : le butin recule des meubles.
+	for k in spots.size():
+		var from := spots[k]
+		for step in range(1, 11):
+			if not _in_furniture(out.furniture, spots[k]):
+				break
+			spots[k] = from.lerp(middle, step / 10.0)
 	out.spots = spots
 	out.nodes = nodes
+
+
+static func _in_furniture(furniture: Array[Dictionary], p: Vector2) -> bool:
+	for item: Dictionary in furniture:
+		var box: AABB = item.box
+		if Rect2(box.position.x, box.position.z, box.size.x, box.size.z).grow(SPOT_CLEAR).has_point(p):
+			return true
+	return false
 
 
 ## Distance d'un point au dehors de la maison (0 dehors), dans son repère.

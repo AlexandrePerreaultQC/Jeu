@@ -5,6 +5,7 @@ extends RefCounted
 const LeafShader := preload("res://shaders/leaves.gdshader")
 const MODELS := "res://assets/decor/%s.res"
 const PICTURES := "res://assets/decor/images/%s.res"
+const WEBP := "webp" ## donnée d'une image rangée par pack_picture()
 
 ## Matières des arbres et des rochers (leaves.gdshader) : « skin » est l'image, le reste les
 ## réglages du shader (voir leaf_card.gdshaderinc). « puff » à 0 : surface pleine.
@@ -13,6 +14,14 @@ const LEAVES := {
 	"roche": {"skin": "rocher", "puff": 0.0, "still": true},
 	"chene": {"skin": "feuilles", "heart": Vector3(0, 4.2, 0), "through": Vector3(0.18, 0.22, 0.07)},
 	"sapin": {"skin": "aiguilles", "heart": Vector3(0, 3.6, 0), "puff": 0.55, "through": Vector3(0.12, 0.18, 0.10)},
+	# La campagne (countryside_view.gd) : les mêmes images, d'autres teintes.
+	"chene_roux": {"skin": "feuilles", "heart": Vector3(0, 4.2, 0), "through": Vector3(0.24, 0.12, 0.04),
+			"tint": Vector3(2.5, 0.78, 0.35)},
+	"chene_jaune": {"skin": "feuilles", "heart": Vector3(0, 4.2, 0), "through": Vector3(0.28, 0.22, 0.05),
+			"tint": Vector3(2.5, 1.55, 0.35)},
+	"pommier": {"skin": "feuilles", "heart": Vector3(0, 2.9, 0), "through": Vector3(0.18, 0.22, 0.07)},
+	"chene_geant": {"skin": "feuilles", "heart": Vector3(0, 19.0, 0), "depth_reach": 9.0,
+			"through": Vector3(0.10, 0.15, 0.05), "tint": Vector3(0.70, 0.82, 0.68)},
 	"palmier": {"skin": "palme", "heart": Vector3(1.3, 4.8, 0), "puff": 0.4, "through": Vector3(0.18, 0.24, 0.08)},
 }
 ## Le buisson (bush_leaves.gdshader).
@@ -35,8 +44,31 @@ const WALLS := {"wood": "bois", "stone": "pierre", "tiles": "tuiles", "plaster":
 const BLADES := {"noise_map": "bruit"}
 
 
+static var _unfolded := {}       ## nom -> image dépliée
+static var _lock := Mutex.new()
+
+
 static func picture(name: String) -> Texture2D:
-	return load(PICTURES % name)
+	var file: Resource = load(PICTURES % name)
+	return file if file is Texture2D else _unfold(name, file)
+
+
+## Range une image en WebP, sans ses versions réduites : _unfold les refait. Pour graver.gd.
+static func pack_picture(image: Image, quality: float, path: String) -> Error:
+	var file := Resource.new()
+	file.set_meta(WEBP, image.save_webp_to_buffer(true, quality))
+	return ResourceSaver.save(file, path)
+
+
+static func _unfold(name: String, file: Resource) -> Texture2D:
+	_lock.lock() # la carte se peint dans un autre fil
+	if not _unfolded.has(name): # gardée : la déplier prend quelques millisecondes
+		var image := Image.new()
+		image.load_webp_from_buffer(file.get_meta(WEBP))
+		image.generate_mipmaps()
+		_unfolded[name] = ImageTexture.create_from_image(image)
+	_lock.unlock()
+	return _unfolded[name]
 
 
 ## Donne à une matière les images et réglages d'une table ci-dessus.

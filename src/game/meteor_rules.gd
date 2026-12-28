@@ -11,8 +11,10 @@ const LATEST := 300.0
 const ALIVE_SHARE := 0.6
 const RETRY := 2.0            ## sans place libre : nouvel essai après ce temps
 
-## La chute : longue et visible de partout. Sous « RADIUS » à l'impact, on meurt.
-const FALL_SECONDS := 16.0
+## La chute : vive, de très loin, visible de partout, et toujours esquivable : sa cible rougit
+## dès l'annonce, le temps de sortir de « RADIUS » au pas depuis son centre (moins de 2 s). Sous
+## ce rayon à l'impact, on meurt.
+const FALL_SECONDS := 6.0
 const RADIUS := 7.0
 
 ## La place visée, autour du plus grand tueur au moment où tout commence.

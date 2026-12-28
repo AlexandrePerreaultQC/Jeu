@@ -119,7 +119,7 @@ const SOUNDS := {
 				{"bp": [[310.0, 8.0], [760.0, 10.0, 0.7], [1680.0, 12.0, 0.35]], "d": 24.0, "gain": 2.6},
 				{"hp": 900.0, "lp": 3500.0, "d": 90.0, "gain": 0.7}]},
 	"parry": {"volume": -4.0, "range": 45.0, "pitch": 0.04, "variants": 2, "priority": 3, "limit": 4,
-			"len": 0.65, "color": 0.03, "layers": [
+			"len": 0.65, "color": 0.03, "peak": 0.7, "layers": [
 				{"src": "sine", "f": 1480.0, "d": 7.0},
 				{"src": "sine", "f": 2290.0, "d": 8.0, "gain": 0.8},
 				{"src": "sine", "f": 3710.0, "d": 11.0, "gain": 0.6},
@@ -570,6 +570,11 @@ const WEAPON_SOUNDS := {
 	"warhammer": {"swing": "swing_heavy", "hit": "hit_mace"},
 	"halberd": {"swing": "swing_heavy", "hit": "hit_heavy"},
 	"cutlass": {"swing": "swing_light", "hit": "hit_blade"},
+	"menhir_hammer": {"swing": "swing_heavy", "hit": "hit_mace"},
+	"thorn_sword": {"swing": "swing_medium", "hit": "hit_blade"},
+	"ninth_blade": {"swing": "swing_light", "hit": "hit_blade"},
+	"obsidian_axe": {"swing": "swing_heavy", "hit": "hit_heavy"},
+	"aurora_spear": {"swing": "swing_thrust", "hit": "hit_blade"},
 	"spyglass": {"swing": "", "hit": ""},
 	"bow": {"swing": "", "shot": "bow_release", "hit": "hit_arrow"},
 	"crossbow": {"swing": "", "shot": "crossbow", "hit": "hit_arrow"},
@@ -593,14 +598,20 @@ const ANIMAL_SOUNDS := {
 	"warhorse": {"cry": "neigh"},
 	"troll": {"cry": "bear_cry"},
 	"sorcerer": {"cry": "spell_roar"},
+	"sorcerer_raven": {"cry": "spell_roar"},
 	"cursed_knight": {"cry": "block"},
+	"knight_thorns": {"cry": "block"},
+	"knight_swords": {"cry": "block"},
 	"mist_dragon": {"cry": "dragon_hurt", "death": "dragon_death"},
+	"aurora_dragon": {"cry": "dragon_hurt", "death": "dragon_death"},
+	"hill_dragon": {"cry": "dragon_hurt", "death": "dragon_death"},
 }
 ## Le boss caché : nouvelle (MatchClient.dragon_news) -> son. « own » : entendu de toute l'île.
 const DRAGON_SOUNDS := {"echo": "echo_chime", "echo_wake": "echo_wrong", "dragon_gate": "ice_crack", "egg": "egg_crack",
 		"dragon_cry": "dragon_cry", "dragon_roar": "dragon_roar"}
 ## Mini-boss : le fracas entendu de loin à chacune de leurs attaques.
-const BOSS_SOUNDS := {"troll": "troll_roar", "sorcerer": "spell_roar", "cursed_knight": "knight_clang",
+const BOSS_SOUNDS := {"troll": "troll_roar", "sorcerer": "spell_roar", "sorcerer_raven": "spell_roar",
+		"cursed_knight": "knight_clang", "knight_thorns": "knight_clang", "knight_swords": "knight_clang",
 		"lord": "knight_clang", "magma_golem": "golem_roar"}
 ## Attaque de boss annoncée (boss_catalog.gd) -> son, « lead » secondes avant qu'elle porte.
 const MOVE_SOUNDS := {
@@ -625,11 +636,69 @@ const MOVE_SOUNDS := {
 	"dragon_rift": {"sound": "dragon_bite", "lead": 0.2},
 	"dragon_cage": {"sound": "dragon_stomp", "lead": 0.05},
 	"dragon_hail": {"sound": "dragon_stomp", "lead": 0.05},
+	# Les propres attaques des boss 22 à 25 : pierre, verre, ailes, lames, glace, aurores.
+	"menhir_fall": {"sound": "dragon_stomp", "lead": 0.05},
+	"menhir_ring": {"sound": "dragon_stomp", "lead": 0.05},
+	"menhir_crush": {"sound": "dragon_stomp", "lead": 0.05},
+	"menhir_roll": {"sound": "dragon_stomp", "lead": 0.05},
+	"menhir_roll2": {"sound": "dragon_stomp", "lead": 0.05},
+	"menhir_rows": {"sound": "dragon_stomp", "lead": 0.05},
+	"rune_wells": {"sound": "echo_chime", "lead": 0.1},
+	"rune_flood": {"sound": "fire_boom", "lead": 0.05},
+	"raven_dive": {"sound": "wings", "lead": 0.4},
+	"raven_dive2": {"sound": "wings", "lead": 0.4},
+	"raven_storm": {"sound": "wings", "lead": 0.4},
+	"raven_feathers": {"sound": "swing_thrust", "lead": 0.1},
+	"raven_drain": {"sound": "echo_wrong", "lead": 0.2},
+	"raven_wisps": {"sound": "fire_cast", "lead": 0.1},
+	"raven_eclipse": {"sound": "fire_boom", "lead": 0.05},
+	"tomb_slab": {"sound": "dragon_stomp", "lead": 0.05},
+	"tomb_shards": {"sound": "egg_crack", "lead": 0.1},
+	"tomb_shards2": {"sound": "egg_crack", "lead": 0.1},
+	"tomb_rays": {"sound": "echo_chime", "lead": 0.1},
+	"tomb_rows": {"sound": "dragon_stomp", "lead": 0.05},
+	"tomb_light": {"sound": "bell", "lead": 0.1},
+	"thorn_snare": {"sound": "egg_crack", "lead": 0.1},
+	"thorn_hedge": {"sound": "egg_crack", "lead": 0.1},
+	"thorn_garden": {"sound": "egg_crack", "lead": 0.1},
+	"thorn_whip": {"sound": "dragon_tail", "lead": 0.35},
+	"thorn_bloom": {"sound": "dash", "lead": 0.1},
+	"thorn_bloom2": {"sound": "dash", "lead": 0.1},
+	"nine_fall": {"sound": "knight_clang", "lead": 0.05},
+	"nine_fan": {"sound": "swing_thrust", "lead": 0.1},
+	"nine_wheel": {"sound": "swing_heavy", "lead": 0.15},
+	"nine_vanish": {"sound": "dash", "lead": 0.1},
+	"nine_backstab": {"sound": "swing_heavy", "lead": 0.15},
+	"nine_grid": {"sound": "knight_clang", "lead": 0.05},
+	"nine_fire": {"sound": "fire_cast", "lead": 0.1},
+	"glass_rows": {"sound": "ice_crack", "lead": 0.1},
+	"glass_mane": {"sound": "egg_crack", "lead": 0.1},
+	"glass_mane2": {"sound": "egg_crack", "lead": 0.1},
+	"glass_tears": {"sound": "egg_crack", "lead": 0.1},
+	"glass_whorl": {"sound": "ice_crack", "lead": 0.1},
+	"glass_flood": {"sound": "fire_boom", "lead": 0.05},
+	"king_harpoons": {"sound": "ice_crack", "lead": 0.1},
+	"king_ridges": {"sound": "ice_crack", "lead": 0.1},
+	"king_frost": {"sound": "dragon_breath", "lead": 0.3},
+	"king_crystals": {"sound": "ice_crack", "lead": 0.1},
+	"king_roar": {"sound": "dragon_roar", "lead": 0.2},
+	"aurora_curtains": {"sound": "echo_chime", "lead": 0.1},
+	"aurora_stars": {"sound": "echo_chime", "lead": 0.1},
+	"aurora_whorl": {"sound": "dragon_wings", "lead": 0.3},
+	"aurora_trail": {"sound": "dragon_wings", "lead": 0.3},
+	"aurora_night": {"sound": "dragon_roar", "lead": 0.2},
+	"hill_rocks": {"sound": "dragon_stomp", "lead": 0.05},
+	"hill_pines": {"sound": "dragon_tail", "lead": 0.2},
+	"hill_stones": {"sound": "dragon_stomp", "lead": 0.05},
+	"hill_crush": {"sound": "dragon_stomp", "lead": 0.05},
+	"hill_roots": {"sound": "egg_crack", "lead": 0.1},
+	"hill_bury": {"sound": "dragon_stomp", "lead": 0.05},
 }
 ## Boss essoufflé (MatchClient.boss_rested) : son halètement, toutes les « every » secondes.
 const PANT := {"sound": "boss_pant", "every": 0.77}
 ## Bête en vol -> son de ses battements d'ailes, un toutes les « every » secondes.
-const WINGBEATS := {"mist_dragon": {"sound": "dragon_wings", "every": 1.85}}
+const WINGBEATS := {"mist_dragon": {"sound": "dragon_wings", "every": 1.85},
+		"aurora_dragon": {"sound": "dragon_wings", "every": 1.85}, "hill_dragon": {"sound": "dragon_wings", "every": 1.85}}
 const ECHO_STEP := 1.26 ## d'une statue à la suivante, la note monte d'une tierce
 const FLEE_SPEED := 4.0 ## au-delà, une bête court : elle charge ou elle fuit
 const CRY_REST := 4.0   ## secondes avant qu'une même bête ne crie de nouveau en courant

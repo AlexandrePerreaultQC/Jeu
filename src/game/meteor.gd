@@ -1,6 +1,6 @@
 extends RefCounted
 ## La météorite du milieu de partie : elle vise une place vide près du plus grand tueur, tombe
-## lentement, écrase qui reste dessous, et il en sort le golem de magma. Aucun nœud.
+## vite de très haut, écrase qui reste dessous, et il en sort le golem de magma. Aucun nœud.
 ## Interface : setup, step, mark (ce que voient les clients), threat (pour les bots).
 
 const Rules := preload("res://src/game/rules.gd")

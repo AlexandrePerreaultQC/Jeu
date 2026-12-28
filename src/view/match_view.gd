@@ -67,7 +67,7 @@ var _back: MeshInstance3D
 var _back_weapon := ""
 var _nock: MeshInstance3D
 var _horse: AnimalView     ## monture du joueur
-var _horse_kind := ""
+var _horse_shown := ""       ## sorte et race de la monture affichée
 var _sparks: MeshInstance3D
 var _spark_time := -1.0
 var _spark_parry := false
@@ -111,7 +111,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	var creatures := CreaturesView.new()
 	_creatures = creatures
 	add_child(creatures)
-	creatures.setup(client)
+	creatures.setup(client, data)
 	work = WorkView.new()
 	add_child(work)
 	work.setup(data, client, creatures)
@@ -595,7 +595,7 @@ func _update_player(delta: float) -> void:
 	_update_shield(_player.shield_anchor() if _player.has_method("shield_anchor") else null)
 	_update_body()
 	_update_lute()
-	_update_horse(me.get("mount", ""))
+	_update_horse(me.get("mount", ""), me.get("mount_breed", 0))
 	_update_extras()
 
 	var trail := _anim.swoosh()
@@ -617,18 +617,19 @@ func _saddle() -> float:
 	return _player.saddle() if _player.has_method("saddle") else 0.0
 
 
-## La monture du joueur le suit sans retard : elle est accrochée à lui.
-func _update_horse(kind: String) -> void:
-	if kind != _horse_kind:
-		_horse_kind = kind
+## La monture du joueur le suit sans retard : elle est accrochée à lui. breed : sa race (breeds.gd).
+func _update_horse(kind: String, breed := 0) -> void:
+	var wanted := "" if kind == "" else "%s/%d" % [kind, breed]
+	if wanted != _horse_shown:
+		_horse_shown = wanted
 		if is_instance_valid(_horse):
 			_horse.queue_free()
 		_horse = null
 		if kind != "":
 			_horse = AnimalView.new()
 			_player.add_child(_horse)
-			_horse.setup({"id": 0, "kind": kind, "pos": Vector3.ZERO, "heading": _player.ride_heading,
-					"speed": 0.0})
+			_horse.setup({"id": 0, "kind": kind, "breed": breed, "pos": Vector3.ZERO,
+					"heading": _player.ride_heading, "speed": 0.0})
 			_horse.set_coat(_mine.horse)
 	if _horse != null:
 		var velocity: Vector3 = _player.velocity

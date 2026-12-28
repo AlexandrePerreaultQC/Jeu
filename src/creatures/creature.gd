@@ -9,6 +9,7 @@ const Routine := preload("res://src/creatures/routine_catalog.gd")
 const SETTLE_SECONDS := 20.0       ## avant de reprendre ses promenades
 
 var stats: Dictionary              ## sa ligne du catalogue
+var breed := 0                     ## rang de sa race, son apparence seulement (breeds.gd)
 var home := Vector2.ZERO
 var group := 0                     ## bande d'animaux, ou village
 var ward := Vector2.INF            ## « laisse » (leash.gd) : milieu du village gardé, INF sinon

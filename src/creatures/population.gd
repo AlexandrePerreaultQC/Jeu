@@ -14,13 +14,13 @@ const Tunes := preload("res://src/audio/tunes.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Trading := preload("res://src/game/trading.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Breeds := preload("res://src/creatures/breeds.gd")
 const Archery := preload("res://src/creatures/archery.gd")
 const Leash := preload("res://src/creatures/leash.gd")
 const Routine := preload("res://src/creatures/routine.gd")
 const Alarm := preload("res://src/creatures/alarm.gd")
 const Convoy := preload("res://src/creatures/convoy.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
-const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 
 const FIRST_ID := 1001
@@ -83,6 +83,10 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_wildlife(sim, reach, true)
 	rng.seed = sim.seed_for("grottes")
 	_place_caves(sim)
+	rng.seed = sim.seed_for("sheep")
+	_place_livestock(sim)
+	rng.seed = sim.seed_for("races")
+	Breeds.assign(list, _lairs(), rng)
 	rng.state = kept
 	for c in list:
 		if c.stats.temper == "guard" and c.village >= 0:
@@ -231,10 +235,27 @@ func _place_crews(sim: RefCounted) -> void:
 	for k in sim.data.places.size():
 		var place: Dictionary = sim.data.places[k]
 		for line: Array in PlaceCatalog.PLACES[place.kind].get("crew", []):
-			if rng.randf() >= float(line[2]):
+			if Catalog.KINDS[line[0]].get("livestock", false) or rng.randf() >= float(line[2]):
 				continue
 			var p: Vector2 = place.pos + (line[1] as Vector2).rotated(-place.rot)
 			for attempt in 40: # un meuble ou un arbre à cette place : juste à côté
+				if sim.ground.is_free(p.x, p.y):
+					break
+				p += Vector2.from_angle(rng.randf() * TAU) * 0.5
+			_add(sim, line[0], p, CREW_GROUP + k, -1)
+
+
+## Le bétail des lieux (« livestock »), à part et en dernier : il ne déplace personne d'autre.
+## Son nombre suit le réglage « animals ».
+func _place_livestock(sim: RefCounted) -> void:
+	var share := MatchSettings.factor(sim.data.settings, "animals")
+	for k in sim.data.places.size():
+		var place: Dictionary = sim.data.places[k]
+		for line: Array in PlaceCatalog.PLACES[place.kind].get("crew", []):
+			if not Catalog.KINDS[line[0]].get("livestock", false) or rng.randf() >= float(line[2]) * share:
+				continue
+			var p: Vector2 = place.pos + (line[1] as Vector2).rotated(-place.rot)
+			for attempt in 40:
 				if sim.ground.is_free(p.x, p.y):
 					break
 				p += Vector2.from_angle(rng.randf() * TAU) * 0.5
@@ -245,10 +266,18 @@ func _place_crews(sim: RefCounted) -> void:
 func _place_bosses(sim: RefCounted) -> void:
 	for k in sim.data.lairs.size():
 		var lair: Dictionary = sim.data.lairs[k]
-		var c := _add(sim, LairCatalog.LAIRS[lair.kind].boss, lair.pos, LAIR_GROUP + k, -1)
+		var c := _add(sim, lair.boss, lair.pos, LAIR_GROUP + k, -1)
 		c.steady_until = INF # rien ne le fait vaciller : ses coups vont au bout
 		bosses.append(c)
 		casters.append(c)
+
+
+## Les boss de l'île -> place de leur repaire.
+func _lairs() -> Dictionary:
+	var out := {}
+	for c in bosses:
+		out[c.kind] = c.home
+	return out
 
 
 ## Les monstres des grottes (CaveCatalog « crew »), selon le niveau du secteur, chacun dans une
@@ -387,6 +416,8 @@ func infos(pos: Vector3, radius: float) -> Array[Dictionary]:
 			_infos[c.id] = {"id": c.id, "kind": c.kind, "pos": c.pos, "heading": c.heading,
 					"speed": c.speed, "weapon": c.weapon(), "armor": c.armor, "shield": c.shield,
 					"guard": c.guard, "stagger": c.stagger_left > 0.0, "rider": c.rider}
+			if c.breed > 0: # la première race va sans dire
+				_infos[c.id]["breed"] = c.breed
 			if c.draw >= 0.0:
 				_infos[c.id]["draw"] = c.draw
 			if c.tune >= 0:

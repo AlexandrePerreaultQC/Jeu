@@ -2,6 +2,7 @@ extends Node3D
 ## Heure et météo à l'écran : soleil, lune, ciel, brouillard, pluie, feux des maisons,
 ## feuillage percé autour du joueur caché. Les données viennent de weather.gd.
 
+const BodyLights := preload("res://src/view/body_lights.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandView := preload("res://src/world/island_view.gd")
 const Weather := preload("res://src/world/weather.gd")
@@ -11,6 +12,7 @@ const RainShader := preload("res://shaders/rain.gdshader")
 const Massif := preload("res://src/world/massif.gd")
 const Cave := preload("res://src/view/cave_settings.gd")
 const Sky3D := preload("res://src/view/sky_settings.gd")
+const BreedLooks := preload("res://src/view/breed_looks.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
 
 const DROPS := 1500
@@ -116,6 +118,9 @@ func update(time: float, delta: float, viewer: Vector3, eye: Vector3) -> void:
 	_shade(delta, eye)
 	_flicker += delta
 	var night: float = sky_now.night
+	# Les lumières portées par les bêtes et par les boss.
+	BreedLooks.dark = maxf(night, _inside) if _view.display.carried_lights else 0.0
+	BodyLights.allowed = _view.display.carried_lights
 	for k in _lamps.size():
 		_lamps[k].light_energy = lerpf(0.9, 2.2, night) \
 				* (1.0 + 0.10 * sin(_flicker * 9.0 + k * 2.1) + 0.06 * sin(_flicker * 23.0 + k))
@@ -206,6 +211,7 @@ func _apply(state: Dictionary, time: float) -> void:
 	env.fog_sky_affect = clampf(maxf(state.fog * 0.9 + state.rain * 0.3, Sky3D.SKY_HAZE * (1.0 - night)), 0.0, 0.95)
 	_view.glow_material.albedo_color = Color.WHITE
 	_view.set_night(night)
+	BodyLights.night = night
 	_view.set_wind(Surface.wind_strength(state))
 	var rain: float = state.rain
 	var goal := clampf(rain * 1.6, 0.0, 1.0)

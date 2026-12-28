@@ -34,8 +34,8 @@ func _check(ok: bool, what: String) -> void:
 
 func _data() -> void:
 	var stats: Dictionary = Creatures.KINDS[Data.BOSS]
-	_check(stats.moves.size() >= 10, "au moins dix attaques")
-	for key: String in stats.moves:
+	_check(stats.moves.size() >= 20, "au moins vingt attaques")
+	for key: String in Creatures.moves_of(stats):
 		var move: Dictionary = Moves.MOVES.get(key, {})
 		_check(not move.is_empty(), "attaque inconnue : " + key)
 		if move.is_empty():
@@ -66,7 +66,9 @@ func _event(seed_value: int) -> void:
 	_check(gap >= Data.NEAR - 1.0 and gap <= Data.FARTHEST + 1.0, tag + "près de sa cible (%d m)" % int(gap))
 	_check(sim.ground.is_free(spot.x, spot.z), tag + "sur une place libre")
 	_check(sim.events.any(func(e: Dictionary) -> bool: return e.t == "meteor"), tag + "annoncée")
-	_check(float(sim.meteor.mark(sim.time).left) > 10.0, tag + "la chute est longue")
+	# Vive, mais on a le temps de sortir de la zone au pas, réaction comprise.
+	_check(float(sim.meteor.mark(sim.time).left) > Data.RADIUS / Rules.WALK_SPEED + 2.0
+			and Data.FALL_SECONDS <= 8.0, tag + "la chute est vive et esquivable")
 	# Qui reste dessous meurt, même cuirassé ; les autres non.
 	var under := sim.fighters[1]
 	under.armor = 3

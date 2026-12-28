@@ -88,6 +88,13 @@ func _run() -> void:
 			# Vers le bâtiment, un peu de travers, en sautant de temps en temps.
 			var dir := Vector3(centre.x - at.x, 0, centre.z - at.z).normalized() \
 					.rotated(Vector3.UP, rng.randf_range(-0.6, 0.6))
+			# Le grand saut est annoncé au serveur, comme par le vrai client.
+			player.action_requested.connect(func(action: String, angle: int) -> void:
+				if action == "jump":
+					f.intent.jump = true
+					f.intent.jump_dir = Vector3.ZERO if angle < 0 \
+							else Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(angle)))
+			f.leap_left = 0.0
 			for i in FRAMES:
 				if i % 45 == 44:
 					dir = dir.rotated(Vector3.UP, rng.randf_range(-1.8, 1.8))
@@ -99,6 +106,7 @@ func _run() -> void:
 					f.intent.aim = dir
 					f.intent.has_claim = true
 					f.intent.claim = player.global_position
+					f.stamina = Rules.MAX_STAMINA # le client de l'essai ne s'essouffle pas non plus
 					f.hp = Rules.MAX_HP # la brume ne doit pas l'abattre : mort, plus rien n'est jugé
 					sim.refused.clear()
 					sim.step()

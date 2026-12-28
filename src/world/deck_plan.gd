@@ -74,11 +74,17 @@ const UPSTAIRS := {
 }
 
 
+## Ouvrages pleins dont le dessus se foule (le bâtiment les dessine et porte leur collision).
+const TOPS: Array[String] = ["terrace_wall", "terrace_rail", "terrace_turret"]
+
+
 static func make(b: Dictionary) -> Dictionary:
 	if b.kind == "town_wall":
 		return _wall(b)
 	if b.kind == "town_tower":
 		return _tower(b)
+	if b.kind in TOPS:
+		return _top(b)
 	var spec: Dictionary = HomeCatalog.HOMES.get(b.kind, {})
 	if not spec.has("roof") and not spec.has("upstairs"):
 		return {}
@@ -90,6 +96,13 @@ static func make(b: Dictionary) -> Dictionary:
 		_rail(plan, part, "") # dessinée par home_mesh.gd
 	if b.has("crates"):
 		CratePlan.build(plan, b, home)
+	return plan
+
+
+static func _top(b: Dictionary) -> Dictionary:
+	var plan := _empty()
+	var h: Vector3 = b.size * 0.5
+	_floor(plan, _box(-h.x, b.size.y, -h.z, h.x, b.size.y, h.z))
 	return plan
 
 

@@ -18,6 +18,7 @@ extends RefCounted
 ## late      : placé après les départs et la forêt, qui restent les mêmes
 ## start     : lieu avec du butin qui peut servir une plage de départ (start_places.gd)
 ## on_demand : pas de nombre visé ; bâti seulement là où une plage n'a rien (count au plus)
+## own_draw  : (loot) son coffre a son propre hasard, les autres tirages ne bougent pas
 ## crew      : habitants du lieu [sorte de créature, place (repère du lieu), chance]
 ## loot      : butin posé au sol. each : un de chaque ; random : tirés au hasard dans items ;
 ##             yard : points dehors (repère du lieu) ; chest : objets d'un coffre [min, max]
@@ -51,6 +52,7 @@ const PROPS := {
 	"gate_wing": {"shape": "gatewing", "size": Vector3(4.0, 4.5, 1.6), "wall": true, "map_color": Color(0.32, 0.30, 0.30)},
 	"gate_leaf": {"shape": "gateleaf", "size": Vector3(0.3, 4.4, 3.6), "wall": true, "map_color": Color(0.36, 0.22, 0.12)},
 	"crag": {"shape": "crag", "size": Vector3(7.0, 8.0, 6.0), "wall": true, "map_color": Color(0.30, 0.28, 0.27)},
+	"castle_crag": {"shape": "crag", "size": Vector3(5.0, 6.0, 4.0), "wall": true, "map_color": Color(0.16, 0.16, 0.20)}, # rive de la citadelle
 	"rockwall": {"shape": "rockwall", "size": Vector3(7.0, 9.0, 5.0), "wall": true, "map_color": Color(0.30, 0.28, 0.27)},
 	"boulder": {"shape": "boulder", "size": Vector3(2.6, 3.0, 2.6), "wall": true, "map_color": Color(0.36, 0.34, 0.33)},
 	"menhir": {"shape": "menhir", "size": Vector3(2.4, 6.5, 1.6), "wall": true, "map_color": Color(0.60, 0.70, 0.85)},
@@ -162,6 +164,21 @@ const PLACES := {
 		"loot": {"each": [["weapon", "bow", Rules.WEAPON_ARROWS]], "random": 0,
 				"items": [["weapon", "bow", Rules.WEAPON_ARROWS]], "yard": [], "chest": [1, 2],
 				"chest_items": [["food", "", 1], ["arrows", "", Rules.ARROW_BUNDLE], ["weapon", "dagger", 0]]},
+	},
+	# Les fermes : bâties par countryside.gd (CountrysideCatalog.FARM), qui nivelle leur sol.
+	"farm": {
+		"name": "Ferme", "count": 5,
+		"late": true, "on_demand": true,
+		"buildings": [["farm_house", Vector2(-9, -15), 0.0], ["farm_barn", Vector2(10, -15), 0.0]],
+		"pad": Vector2(10.0, 10.0),
+		"zones": [[0.10, 0.52]],
+		"gap": {"village": 40.0, "road": 6.0, "river": 12.0, "spawn": 50.0, "castle": 200.0, "place": 80.0},
+		"height": [2.0, 80.0], "slope": 0.2, "forest": false, "clear": 33.0,
+		# Le troupeau, dans son enclos.
+		"crew": [["sheep", Vector2(10, -2), 1.0], ["sheep", Vector2(14, 1), 1.0], ["sheep", Vector2(18, -1), 1.0],
+				["sheep", Vector2(11, 4), 1.0], ["sheep", Vector2(17, 6), 0.8], ["sheep", Vector2(13, 7), 0.8],
+				["sheep", Vector2(20, 3), 0.5]],
+		"loot": {"each": [], "random": 0, "items": [["food", "", 1]], "yard": [], "chest": [1, 2], "own_draw": true},
 	},
 	# La seule épave gardée : de quoi tenter un joueur près de la plage, contre un combat.
 	# En dernier : les lieux d'avant restent où ils étaient.

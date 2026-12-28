@@ -17,6 +17,9 @@ const AnimalView := preload("res://src/view/animal_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const BossMotion := preload("res://src/view/boss_motion.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Moves := preload("res://src/creatures/boss_catalog.gd")
+const ZoneThings := preload("res://src/view/zone_things.gd")
+const LootView := preload("res://src/view/loot_view.gd")
 const BeastMotion := preload("res://src/view/beast_motion.gd")
 
 const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
@@ -43,6 +46,7 @@ func _run() -> void:
 	_roll()
 	_beasts()
 	_bosses()
+	_things()
 	_riders()
 	var failed := _failures > 0 or _errors.count > 0
 	print("RÉSUMÉ gestes : %s (%d échec(s), %d erreur(s))" % ["ÉCHEC" if failed else "OK", _failures, _errors.count])
@@ -282,7 +286,7 @@ func _bosses() -> void:
 			_check(speed == 0.0 or planted > 10, "%s à %.1f m/s : aucun pied ne se pose" % [kind, speed])
 		# Jambes raides : pendant ses gestes, le pied posé le plus loin touche le sol sans s'y enfoncer.
 		if view._joints.is_empty():
-			for move: String in Catalog.KINDS[kind].get("moves", []):
+			for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
 				view.play_warn(move, [], 0.4)
 				var sunk := _sunk(view, leg)
 				_check(sunk < 0.03, "%s, %s : un pied s'enfonce de %.2f m" % [kind, move, sunk])
@@ -309,6 +313,29 @@ func _sunk(view: BossView, leg: float, frames := 45) -> float:
 		if reach > -INF:
 			worst = maxf(worst, leg - reach)
 	return worst
+
+
+## Ce que lancent les boss et ce qu'ils laissent : tout ce que nomment les données existe, pièce et image.
+func _things() -> void:
+	for name: String in Moves.MOVES:
+		var way := ZoneThings.way_of(Moves.MOVES[name])
+		_check(way == "" or ZoneThings.THINGS.has(Moves.MOVES[name][way]),
+				"%s : « %s » manque à zone_things.gd" % [name, Moves.MOVES[name].get(way, "")])
+	for name: String in ZoneThings.THINGS:
+		if ZoneThings.THINGS[name].has("piece"): # les autres sont faites de flammes ou de lumière
+			var piece: String = ZoneThings.THINGS[name].piece
+			_piece(name, piece, ZoneThings.THINGS[name].get("paint", piece.left(piece.rfind("_"))))
+	for piece: String in LootView.PICTURES:
+		_piece("butin", piece, LootView.PICTURES[piece])
+	for kind: String in Catalog.KINDS:
+		for drop: Array in Catalog.KINDS[kind].get("drops", []): # [sorte, objet, niveau, chance]
+			_check(drop[0] != "weapon" or LootView.weapon_mesh(drop[1]) != null,
+					"%s laisse « %s », qui n'a pas de modèle" % [kind, drop[1]])
+
+
+func _piece(owner: String, piece: String, picture: String) -> void:
+	_check(ResourceLoader.exists("res://assets/decor/corps/%s.res" % piece), "%s : pas de pièce « %s »" % [owner, piece])
+	_check(ResourceLoader.exists("res://assets/decor/images/%s.res" % picture), "%s : pas d'image « %s »" % [owner, picture])
 
 
 ## En selle : le cavalier suit sa monture (il monte et descend avec elle, se lève au trot, se

@@ -19,7 +19,7 @@ const PowerUse := preload("res://src/bots/power_use.gd")
 const Tactics := preload("res://src/bots/tactics.gd")
 const DragonHunt := preload("res://src/bots/dragon_hunt.gd")
 const LairRaid := preload("res://src/bots/lair_raid.gd")
-const BossMoves := preload("res://src/creatures/boss_moves.gd")
+const Dodge := preload("res://src/bots/dodge.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW, HIDE, QUEST }
@@ -46,17 +46,6 @@ const BOSS_CORNERED := 3.0   ## plus près, trop tard pour fuir : on se bat
 const LAIR_SIGHT := 35.0      ## un boss qui se bat aussi près attire un bot en état
 const DIN_SECONDS := 45.0     ## sans rien entendre de plus, on renonce
 const DIN_ARRIVED := 14.0
-## Esquive d'une attaque annoncée : part remarquée selon le niveau, délai de réaction,
-## marge visée hors de la zone, et roulade au dernier moment si l'on y est encore.
-const WARN_SEEN_WEAK := 0.65
-const WARN_SEEN_SKILLED := 0.95
-const WARN_REACT_MIN := 0.18
-const WARN_REACT_MAX := 0.45
-const WARN_MARGIN := 0.8
-const METEOR_BERTH := 14.0  ## si près du point d'impact, il s'écarte (MeteorRules.RADIUS et une marge)
-const WARN_NEAR := 2.5     ## si près d'une zone annoncée, il s'en méfie et n'y entre pas
-const WARN_ROLL := 0.22
-const WAVE_AHEAD := 0.45      ## des vagues : il fuit ensemble celles qui portent à moins de cela
 ## Marge gardée en deçà de la brume, et rayon sous lequel elle n'est plus entière :
 ## à la fin, on suit la brume jusqu'au centre au lieu de l'attendre à SAFE_FLOOR.
 const MIST_MARGIN := 25.0
@@ -236,11 +225,7 @@ var _duel_id := 0
 var _duel_seen := -1000.0
 var _reckless_until := 0.0
 
-var _zones: Array = []        ## attaque de boss annoncée sur soi
-var _zones_at := 0.0          ## instant du dernier impact (chaque zone garde le sien : « at »)
-var _zones_act := 0.0         ## instant où l'on réagit
-var _escape := Vector2.INF    ## point visé pour en sortir
-var _heeded := 0.0            ## instant de la vague qu'il fuit en ce moment
+var _dodge := Dodge.new()     ## esquive des attaques de boss
 var _din := Vector2.INF       ## combat de boss entendu
 var _din_until := 0.0
 
@@ -453,20 +438,9 @@ func on_own_attack(sim: MatchSim, weapon: String) -> void:
 			_melee_until = sim.time + 4.0
 
 
-## Une attaque de boss s'annonce : si l'on est dessous, on en sort (ou pas).
+## Une attaque de boss s'annonce.
 func on_warn(sim: MatchSim, zones: Array, seconds: float) -> void:
-	if not _under(zones, f.pos, WARN_NEAR) \
-			or sim.rng.randf() > lerpf(WARN_SEEN_WEAK, WARN_SEEN_SKILLED, _skill):
-		return
-	_zones = []
-	for zone: Dictionary in zones:
-		var copy := zone.duplicate()
-		copy.at = sim.time + seconds + float(zone.get("delay", 0.0))
-		_zones.append(copy)
-	_zones_at = sim.time + seconds + BossMoves.last_delay(zones)
-	_heeded = 0.0
-	_zones_act = sim.time + sim.rng.randf_range(WARN_REACT_MIN, WARN_REACT_MAX)
-	_escape = Vector2.INF
+	_dodge.heed(sim, f, _skill, zones, seconds)
 
 
 ## Le fracas d'un combat de boss : un bot en état, libre et assez hardi vient s'en mêler.
@@ -479,80 +453,6 @@ func on_din(sim: MatchSim, at: Vector3) -> void:
 		return
 	_din = spot
 	_din_until = sim.time + DIN_SECONDS
-
-
-static func _under(zones: Array, p: Vector3, margin: float) -> bool:
-	for zone: Dictionary in zones:
-		if BossMoves.inside(zone, p, margin):
-			return true
-	return false
-
-
-## Le point le plus proche hors de toutes les zones, atteignable tout droit.
-func _way_out(nav: NavGrid, pos: Vector2, zones: Array) -> Vector2:
-	for step in range(1, 13):
-		for k in 8:
-			var p := pos + Vector2.from_angle(k * PI * 0.25) * step
-			if not _under(zones, Vector3(p.x, f.pos.y, p.y), WARN_MARGIN) and nav.straight_clear(pos, p):
-				return p
-	return pos
-
-
-## Écrit la sortie de zone ; elle passe avant le reste.
-func _dodge(sim: MatchSim, nav: NavGrid) -> void:
-	# La météorite se voit de loin : tout bot qui est dessous s'en écarte.
-	var threat := sim.meteor.threat()
-	if threat != Vector3.INF and _flat(f.pos).distance_to(_flat(threat)) < METEOR_BERTH:
-		_flee_meteor(nav, _flat(threat))
-		return
-	if _zones.is_empty() or sim.time < _zones_act:
-		return
-	_zones = _zones.filter(func(z: Dictionary) -> bool: return sim.time <= float(z.at) + Rules.TICK)
-	if _zones.is_empty():
-		return
-	# Des vagues : on fuit ce qui va porter, pas ce qui a porté ni ce qui viendra bien après.
-	var first := INF
-	for zone: Dictionary in _zones:
-		first = minf(first, float(zone.at))
-	var soon := _zones.filter(func(z: Dictionary) -> bool: return float(z.at) <= first + WAVE_AHEAD)
-	var intent := f.intent
-	var pos := _flat(f.pos)
-	var caught := _under(soon, f.pos, 0.3)
-	if first != _heeded:
-		_heeded = first
-		_escape = Vector2.INF
-	if _escape == Vector2.INF: # déjà dehors : il attend là que le coup passe
-		_escape = _way_out(nav, pos, soon) if _under(soon, f.pos, WARN_MARGIN) else pos
-	var to := _escape - pos
-	var dir := to.normalized() if to.length() > 0.3 else Vector2.ZERO
-	intent.move_dir = Vector3(dir.x, 0, dir.y)
-	intent.run = dir != Vector2.ZERO
-	intent.crouch = false
-	intent.block = false
-	_charge_until = -1.0 # sortir passe avant de charger : le coup armé part tout de suite
-	intent.hold = false
-	intent.attack = intent.attack and not caught
-	if caught and dir != Vector2.ZERO and first - sim.time <= WARN_ROLL and f.stamina >= Rules.ROLL_COST:
-		intent.roll = true
-		intent.roll_dir = Vector3(dir.x, 0, dir.y)
-
-
-func _flee_meteor(nav: NavGrid, centre: Vector2) -> void:
-	var pos := _flat(f.pos)
-	var away := centre.direction_to(pos) if centre.distance_to(pos) > 0.1 else Vector2.RIGHT
-	var dir := away
-	for turn: float in [0.0, 0.8, -0.8, 1.6, -1.6]: # un mur devant : de biais
-		if nav.straight_clear(pos, pos + away.rotated(turn) * 4.0):
-			dir = away.rotated(turn)
-			break
-	var intent := f.intent
-	intent.move_dir = Vector3(dir.x, 0, dir.y)
-	intent.run = true
-	intent.crouch = false
-	intent.block = false
-	intent.attack = false
-	intent.hold = false
-	_charge_until = -1.0
 
 
 ## L'ennemi suivi, ou quelqu'un devant soi.
@@ -1882,7 +1782,8 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	dragon.steer(sim, f)
 	_face_charge(sim, nav)
 	_defend(sim, nav)
-	_dodge(sim, nav)
+	if _dodge.steer(sim, nav, f): # sortir d'une zone passe avant le reste
+		_charge_until = -1.0
 	powers.steer(sim, self, _enemy, mode == Mode.FLEE, _skill)
 
 

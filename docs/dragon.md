@@ -1,6 +1,8 @@
-# Le Dragon de brume (boss caché)
+# Le dragon de la montagne (boss caché)
 
 Demandé par Alexandre le 26 décembre 2026. Rien ne l'annonce sur la carte : il faut le trouver.
+
+Trois dragons depuis le 28 décembre (choix 25.1 à 25.3 d'Alexandre), un seul par île, tiré de son numéro : le Vieux Roi des glaces, le Dragon des aurores et le Dormeur sous la colline. Ils ont 22 attaques communes, cinq ou six à eux et chacun son butin (tableau dans `creatures.md`). La montagne, l'énigme et l'œuf sont les mêmes.
 
 ## Ce que vit le joueur
 
@@ -10,7 +12,7 @@ Demandé par Alexandre le 26 décembre 2026. Rien ne l'annonce sur la carte : il
 4. **Le nid.** Au sommet, un grand plateau, six rochers et un œuf. Le dragon n'est pas là.
 5. **L'œuf.** Trois coups le brisent. Le dragon paraît alors loin dans le ciel en criant (toute l'île l'entend et lit l'annonce), descend en spirale en dix secondes et se pose au milieu du plateau.
 6. **Le combat.** Il mord, fouette de la queue, bondit, et souffle une brume glacée qui blesse et gèle (on avance presque deux fois moins vite pendant quelques secondes) ; les rochers arrêtent le souffle. À deux tiers puis un tiers de sa vie, il s'envole, tourne au-dessus du plateau en faisant pleuvoir le givre, puis se repose lourdement : il reste alors planté un long moment, c'est l'heure de frapper. On ne le touche qu'au sol, au corps à corps (ou à l'arc). Une tourmente couronne le sommet pendant tout le combat : on la voit de loin, et ses rugissements portent à 900 m.
-7. **La récompense.** La lame de givre (ses coups gèlent), deux potions et une armure de niveau 3.
+7. **La récompense.** Selon le dragon, la lame de givre (ses coups gèlent), la lance des aurores ou le pavois de la colline, avec deux potions et une armure de niveau 3.
 
 S'il perd de vue tout le monde, il reprend sa vie et le combat recommence du début.
 
@@ -19,14 +21,15 @@ S'il perd de vue tout le monde, il reprend sa vie et le combat recommence du dé
 | Pour changer | Fichier |
 | --- | --- |
 | Taille du plateau, pente et largeur du sentier, replats, rochers, verglas, statues, coups de l'œuf, arrivée et envols | `src/world/dragon_catalog.gd` |
-| Vie, armure, butin du dragon | `mist_dragon` dans `KINDS`, `src/creatures/creature_catalog.gd` |
-| Ses attaques (portée, élan, repos, cadence) | `dragon_…` dans `MOVES`, `src/creatures/boss_catalog.gd` |
+| Quels dragons peuvent venir | `KINDS` dans `src/world/dragon_catalog.gd` |
+| Vie, armure, attaques et butin de chacun | `mist_dragon`, `aurora_dragon`, `hill_dragon` dans `KINDS`, `src/creatures/creature_catalog.gd` |
+| Les attaques (portée, élan, repos, cadence) | communes : `dragon_…` ; propres : `king_…`, `aurora_…`, `hill_…` dans `MOVES`, `src/creatures/boss_catalog.gd` |
 | Dégâts et gel de ses attaques, lame de givre, force du gel | `ATTACKS`, `WEAPONS`, `CHILL_PACE` dans `src/game/rules.gd` |
-| Silhouette, attitudes et gestes | `SHAPE`, `POSES`, `GESTURES` dans `src/view/dragon_view.gd` |
+| Allure et lumières de chacun ; articulations, attitudes et gestes communs | `LOOKS` ; `SHAPE`, `POSES`, `GESTURES` dans `src/view/dragon_view.gd` |
 | Statues, stèle, porte, verglas, tourmente | constantes de `src/view/dragon_site_view.gd` |
 | Sons | `dragon_cry`, `dragon_roar`, `echo_…`, `ice_crack`, `egg_crack` et `DRAGON_SOUNDS` dans `src/audio/sound_catalog.gd` |
 | Annonces | `DRAGON_NEWS` dans `src/ui/hud.gd` |
-| Modèles | `tools/blender/dragon.py` (le dragon), `tools/blender/sommet.py` (le lieu, la lame) |
+| Modèles | `tools/concepts/ia/dragon/` (les dragons, voir `modeles.md`), `tools/blender/sommet.py` (le lieu, la lame) |
 
 ## Comment c'est fait
 
@@ -38,7 +41,7 @@ S'il perd de vue tout le monde, il reprend sa vie et le combat recommence du dé
 ## Essais
 
 - `tests/dragon_test.gd` : montagne, énigme, porte, verglas, œuf, arrivée, envols, gel, butin, vues.
-- `godot --headless --path . -s tools/bench_bosses.gd -- mist_dragon` : 16 combats d'un joueur simulé (épée, armure 3, bouclier 2) qui esquive bien. Le 26 décembre : 16 victoires sur 16 en 3 minutes environ, 72 PV restants en moyenne. Selon l'île, la montagne et ses rochers changent le résultat : 11 sur 16 sur l'île 1, 15 sur 16 sur l'île 2, 16 sur 16 sur l'île 3 (sans aucune mort). Un humain esquive moins bien : la difficulté réelle reste à juger par Alexandre.
+- `godot --headless --path . -s tools/bench_bosses.gd -- hill_dragon --combats=10` : combats d'un joueur simulé (épée, armure 3, bouclier 2) qui esquive comme un bot moyen, sur l'île 1. Le 28 décembre : 7, 10 et 8 victoires sur 10 contre le Vieux Roi, le Dragon des aurores et le Dormeur, en un peu plus de deux minutes. La difficulté réelle reste à juger par Alexandre.
 - Images : `tools/capture_dragon.gd`.
 
 ## Limites connues
