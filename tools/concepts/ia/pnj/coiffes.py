@@ -23,8 +23,8 @@ def _flat(x, y, line):
     return d, along / max(float(np.linalg.norm(np.diff(P, axis=0), axis=1).sum()), 1e-6)
 
 
-def moustache(v, name='moustache', mat='poil_barbe', thick=0.010, wide=0.0085, droop=0.010, reach=0.036, tris=420, seed=2, up=0.0, lock=62):
-    """Moustache fournie ; droop : bouts tombants (m) ; up : bouts relevés."""
+def moustache(v, name='moustache', mat='poil_barbe', thick=0.010, wide=0.0085, droop=0.010, reach=0.036, tris=420, seed=2, up=0.0, lock=62, **more):
+    """Moustache fournie ; droop : bouts tombants (m) ; up : bouts relevés ; more : voir poils.mane."""
     q, m = local(v), v.mouth
     line = [(0.0025, m + 0.0125), (0.0150, m + 0.0118), (reach * 0.80, m + 0.0045), (reach, m - 0.0060 - droop + up)]
 
@@ -46,7 +46,7 @@ def moustache(v, name='moustache', mat='poil_barbe', thick=0.010, wide=0.0085, d
         return np.stack([s * (1.0 - 0.6 * u), -0.35 - 1.0 * u + 2.2 * up / 0.02 * u ** 3, x * 0], 1).astype(F)
     o, s = v.hd.o, v.t['echelle']
     lo, hi = v.hd.at(-0.060, m - 0.050 - droop, 0.14), v.hd.at(0.060, m + 0.040, 0.03)
-    return mane(v.f, where, deep, lay(way), name, mat, tris, lock, 0.42, seed, np.minimum(lo, hi), np.maximum(lo, hi), None, 0.02)
+    return mane(v.f, where, deep, lay(way), name, mat, tris, lock, 0.42, seed, np.minimum(lo, hi), np.maximum(lo, hi), None, 0.02, **more)
 
 
 def barbe(v, name='barbe', mat='poil_barbe', full=0.010, chin=0.012, low=-0.128, tris=1500, seed=1, lock=40, groove=0.45, cheek=0.0, side=0.030, soul=0.0, back=0.004, where_more=None, swell=None, **more):

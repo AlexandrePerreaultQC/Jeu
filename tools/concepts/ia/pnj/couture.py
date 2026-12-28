@@ -346,10 +346,11 @@ def _fenetre(f, s, x0=0.150, y0=0.94):
     return out
 
 
-def couche(p, tout, where, thick, name, mats, tris, relief=None, weight=None, lo=None, hi=None, band=0.055, base=None, sides='d', hidden=None):
+def couche(p, tout, where, thick, name, mats, tris, relief=None, weight=None, lo=None, hi=None, band=0.055, base=None, sides='d', hidden=None, flanc=False):
     """Une épaisseur (pèlerine, fourrure) posée sur le vêtement cousu : du buste aux bras, coupée au
     même anneau. base : le vêtement et ce qui s'y ajoute (une capuche) ; mats, tris : au buste, aux
-    bras. Rend son volume."""
+    bras (« x_bras » : la recette de x, dans le repère du modèle, voir atelier._secours) ; flanc : sous l'aisselle elle habille le flanc, pas le bras (un vêtement sans manches).
+    Rend son volume."""
     dessous = base or tout
     _, out = H.couche(dessous, where, thick, 'x', 'x', 1, relief, lo=lo, hi=hi, band=band, mesh=False)
 
@@ -360,7 +361,7 @@ def couche(p, tout, where, thick, name, mats, tris, relief=None, weight=None, lo
     def cache(q):
         return (dessous.value(q) < -0.0060) | (where(q.astype(F)) < -0.75)
     for part, piece, mat, n in [(0, 'torse', mats[0], tris[0])] + [(1 if s == 'd' else -1, 'bras_' + s, mats[1], tris[1]) for s in sides]:
-        f = _volume(tout, out.d, out.d, part)
+        f = _volume(tout, out.d, np.full_like(out.d, 0.05) if part and flanc else out.d, part)
         if part:
             f = _fenetre(f, part)
         ob = f.object('%s_%s' % (name, piece), mat, n, fine, detail=out, cache=cache)
@@ -401,7 +402,7 @@ def pelerine(p, tout, name, mat, tris, bas, cou=1.474, fente=None, epais=0.011, 
         x = np.abs(q[:, 0])
         h = plis * (H.plis(np.stack([x, q[:, 1], q[:, 2]], 1), np.stack([x, -x * 0.6 - 0.05, q[:, 2]], 1), nombre, 0.2, seed) - 0.35)
         return h * L.step(1.470, 1.400, q[:, 1]) + (relief(q, n) if relief else 0)
-    return couche(p, tout, where, epais, name, (mat, mat), tris, drape, weight=weight, lo=(-0.45, 1.12, -0.36), hi=(0.45, 1.56, 0.36), base=base, sides='' if large else 'd')
+    return couche(p, tout, where, epais, name, (mat, mat + '_bras'), tris, drape, weight=weight, lo=(-0.45, 1.12, -0.36), hi=(0.45, 1.56, 0.36), base=base, sides='' if large else 'd')
 
 
 def lambeaux(creux, pas=0.075, seed=1):

@@ -7,6 +7,7 @@ import numpy as np
 import opus_lib as L
 import opus_matieres as M
 import opus_peinture as T
+from atelier import SHOULDER
 
 F = np.float32
 
@@ -137,6 +138,12 @@ def maille(t, dark=(34, 35, 40), light=(140, 143, 151), size=0.0105, center=(0.0
 
 
 # --- Étoffes -----------------------------------------------------------------------
+
+def au_bras(recipe):
+    """La même étoffe de l'autre côté de la couture : une pièce du bras est dans le repère de l'épaule,
+    mais la boue, la trame et les dessins suivent la hauteur dans celui du modèle."""
+    return lambda t: recipe(T.Texels(**{**t.__dict__, 'P': t.P + SHOULDER.astype(F)}))
+
 
 def drap(t, low, high, seed=0, weave=0.0024, nap=1.0, worn=0.35, dirt=0.35, dirt_color=(60, 48, 38), hem=None, bleach=1.30, mud=None, stripes=None):
     """Drap de laine : trame, bouloches, plis ombrés, usure claire sur les crêtes, crasse en bas.

@@ -650,7 +650,7 @@ def deux():
     m.shape(lambda X_, Y, Z_: np.maximum(np.maximum((Z_ - F(o[2])) + F(0.030 * s_), F(o[1] - 0.0720 * s_) - Y + F(5.0) * (X_ ** 2)), Y - F(o[1] + 0.092 * s_)), [a[0] for a in m.ax], [a[-1] for a in m.ax], 0.003, 'keep')
     mask = m.object('masque', 'os_masque', 2300, lambda q: np.where(q[:, 1] < o[1] - 0.02, 0.5, 1.0))
     p.put('tete', mask)
-    p.put('tete', Q.barbe(v, full=0.0070, chin=0.018, low=-0.132, tris=700, seed=4)[0])
+    p.put('tete', Q.barbe(v, full=0.0070, chin=0.018, low=-0.132, tris=700, seed=4, frise=True)[0])
     p.put('tete', Q.moustache(v, thick=0.0115, wide=0.0105, droop=0.026, reach=0.040, tris=300, seed=4)[0])
     tufts, up, lines, wide = L.Kitbag(), [], [], []
     for k in range(11):   # longues mèches grises, sous le menton puis sur la poitrine
@@ -699,7 +699,7 @@ def deux():
     p.paint(velours_noir=velours, toile_suaire=shroud, drap_rouge=ROUGE, metal_cage=plomb(5, lambda q: [k * front(q) for k in cage(np.abs(q[:, 0]), q[:, 1])]), metal_plomb=plomb(6), metal_dalle=dalle, metal_canon=os_grave, metal_laiton=brass,
             metal_ci_git=plaque([('CI-GÎT', 1.25), ('LE BARON SUAIRE', 0.80), ('MORT PLUSIEURS FOIS', 0.55)], (0.178, 0.092)), metal_grille=acier(0.55, 0.65, 8, dark=(16, 16, 18), light=(70, 70, 76)), metal_verre=lambda t: (L.mix((18, 32, 32), (92, 124, 116), L.step(0.1, 0.9, np.abs(t.N[:, 2] * 0.7 + t.N[:, 0] * 0.7)) ** 2), np.zeros(len(t), F)),
             lueur_sable=lambda t: (L.mix((26, 122, 40), (130, 232, 92), np.clip(0.5 + 0.8 * L.gnoise(t.P * 420, 3), 0, 1)), np.zeros(len(t), F)), bois_sablier=lambda t: M.timber(t, (34, 20, 15), (88, 54, 36), 3, axis=1), cire=lambda t: (L.mix((150, 128, 96), (212, 192, 158), np.clip(0.55 + 0.45 * t.N[:, 1] + 0.3 * L.fbm(t.P, 40, 2, 3), 0, 1)), np.zeros(len(t), F)), meche=E.uni((20, 16, 14)),
-            os_masque=os_vieux, poil_barbe=E.lisse(E.poil((58, 54, 50), (122, 116, 108), (176, 170, 160), seed=2)), cuir_gant=E.cuir((22, 18, 18), (62, 50, 46), seed=6), cuir_botte=B.cuir_botte((26, 20, 18), (68, 52, 42)), cuir_sangle=E.cuir((26, 20, 18), (66, 48, 38), width=0.022), cuir_semelle=E.cuir((22, 18, 16), (52, 40, 32)))
+            os_masque=os_vieux, poil_barbe=E.poil((58, 54, 50), (122, 116, 108), (176, 170, 160), seed=2, frise=True), cuir_gant=E.cuir((22, 18, 18), (62, 50, 46), seed=6), cuir_botte=B.cuir_botte((26, 20, 18), (68, 52, 42)), cuir_sangle=E.cuir((26, 20, 18), (66, 48, 38), width=0.022), cuir_semelle=E.cuir((22, 18, 16), (52, 40, 32)))
     p.tile(poil_long=W.strands((56, 52, 48), (124, 118, 110), (178, 172, 162), 4, 30, wide=0.06, long=0.16), lueur_flamme=T.Swatch(E.flamme_tile((255, 176, 70), (240, 104, 20), (190, 44, 8)), 0.034, 0.030, 1.0, unit=True), frange_or=T.Swatch(M.strand_tile((70, 46, 20), (150, 108, 48), (204, 162, 92), 4, 22, wave=0.02, gap=0.5), 0.06, 0.12, 1.4, unit=True))
     p.finesse('torse_metal_ci_git', 2.8)
     p.finesse('masque', 1.8)

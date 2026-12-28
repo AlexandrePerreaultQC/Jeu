@@ -45,6 +45,7 @@ START = time.time()
 ## garde presque tout, sinon les yeux se ferment.
 PARTS = (('peau_tete', 0.68), ('tete', 0.68), ('poing', 0.55), ('', 0.42))
 PETITES, ENTIERE = 0.52, 48      # part des petites pièces ; en dessous de ENTIERE triangles, une pièce reste telle quelle
+A_PART = 16.0      # l'envers des plaques, dans le dépliage : écarté de plus que la plus grande pièce (m)
 
 # --- Articulations du jeu (body_parts.gd), côté droit, repère du modèle -----------
 SHOULDER = np.array([0.305, 1.375, 0.0])
@@ -208,10 +209,11 @@ def _avant(me):
             for i, (p, w) in enumerate(zip(P[m].tolist(), N[m].tolist())):
                 p, w = Vector(p), Vector(w)
                 spot, way, index, _ = tree.ray_cast(p + w * 0.004, -w, 0.009)
-                if index is None or way.dot(w) < 0.2:
-                    spot, way, index, _ = tree.find_nearest(p, 0.006)
-                    if index is None:
+                if index is None or way.dot(w) < 0.2:      # une corde coupe à travers une plaque courbe : elle est passée sous l'envers
+                    near = [h for h in tree.find_nearest_range(p, 0.015) if h[1].dot(w) > 0.2]
+                    if not near:
                         continue
+                    spot, way, index, _ = min(near, key=lambda h: h[3])
                 hits[i], spots[i] = index, spot
             ok = hits >= 0
             q, a = hits[ok], spots[ok] - corners[hits[ok], 0]
@@ -223,6 +225,27 @@ def _avant(me):
             G[m[ok]], S[m[ok]] = out[:, 0], out[:, 1:]
         return G, S
     return read
+
+
+def _deplier(me):
+    """Dépliage d'un sac avant l'allègement : ses coordonnées (« param »), l'envers des plaques à part.
+    L'allègement écrase leur tranche ; l'endroit et l'envers, qui ont les mêmes coordonnées, se
+    retrouveraient sinon l'un sur l'autre dans l'image, en mosaïque."""
+    n = len(me.loops)
+    uv, corner, grad = np.empty(n * 2, F), np.empty(n, np.int32), np.empty(len(me.vertices), F)
+    me.uv_layers['param'].uv.foreach_get('vector', uv)
+    me.loops.foreach_get('vertex_index', corner)
+    me.attributes['grad'].data.foreach_get('value', grad)
+    start, total = (np.empty(len(me.polygons), np.int32) for _ in range(2))
+    me.polygons.foreach_get('loop_start', start)
+    me.polygons.foreach_get('loop_total', total)
+    owner = np.empty(n, np.int32)
+    order = np.argsort(start)
+    owner[:] = np.repeat(order, total[order])
+    back = np.bincount(owner, grad[corner] < 2.98, len(start)) == 0
+    uv = uv.reshape(-1, 2)
+    uv[back[owner], 0] += A_PART
+    me.uv_layers.new(name='UVMap').uv.foreach_set('vector', uv.ravel())
 
 
 def alleger(ob, share=PETITES, angle=50):
@@ -274,6 +297,8 @@ def alleger(ob, share=PETITES, angle=50):
     whole.to_mesh(ob.data)
     part.free()
     whole.free()
+    for half in (big, ob):
+        _deplier(half.data)
     T.AVANT[ob.name] = _avant(big.data)
     forme.only(big)
     m = big.modifiers.new('m', 'DECIMATE')
@@ -358,7 +383,8 @@ class Perso:
         return None
 
     def _secours(self):
-        """Une matière oubliée reçoit une recette ordinaire selon son nom, et on le dit."""
+        """Une matière sans recette. « x_bras » : l'étoffe x de l'autre côté de la couture (couture.py) ;
+        une matière oubliée reçoit une recette ordinaire selon son nom, et on le dit."""
         import teintes as E
         kinds = (('cuir', E.cuir((46, 32, 24), (100, 70, 48))), ('metal', lambda t: E.acier(t)), ('bois', lambda t: M.timber(t, (62, 44, 30), (124, 92, 62), 3)),
                  ('corde', lambda t: M.cord(t, (92, 74, 50), (168, 144, 102), 0.0060)), ('drap', lambda t: E.drap(t, (56, 50, 46), (112, 104, 96))), ('noir', E.uni((15, 13, 13))))
@@ -366,7 +392,11 @@ class Perso:
             for ob in obs:
                 for s in ob.material_slots:
                     name = s.material.name
-                    if name not in self.recipes and name not in self.swatches:
+                    if name in self.recipes or name in self.swatches:
+                        continue
+                    if name.endswith('_bras') and name[:-5] in self.recipes:
+                        self.recipes[name] = E.au_bras(self.recipes[name[:-5]])
+                    else:
                         self.recipes[name] = next((r for k, r in kinds if name.startswith(k)), E.uni((110, 104, 98)))
                         say('RECETTE MANQUANTE :', name, 'sur', ob.name)
 

@@ -231,7 +231,7 @@ def un():
             L.tube(bag, 'corde', [a, (a + b_) / 2 + (0, 0, -0.005), b_], 0.0026, 4)
     # Mantelet et cape courte, couverts de feuilles
     shade = lambda q: ((q[:, 1] - 1.190 - 0.06 * np.clip(q[:, 2] * -4, 0, 1) - 0.050 * L.step(0.15, 0.34, np.abs(q[:, 0])) - 0.020 * np.sin(9 * np.arctan2(np.abs(q[:, 0]), -q[:, 2]))) / 0.006).astype(F)
-    mf = J.couche(p, p.tout, shade, 0.012, 'mantelet', ('laine_mante', 'laine_mante'), (900, 260), lambda q, n: 0.006 * (H.plis(q, np.stack([q[:, 0], q[:, 0] * 0 - 0.10, q[:, 2]], 1), 9, 0.2, 4) - 0.35), lo=(-0.45, 1.12, -0.36), hi=(0.45, 1.56, 0.36), base=H.union(p.tout, vf))
+    mf = J.couche(p, p.tout, shade, 0.012, 'mantelet', ('laine_mante', 'laine_mante_bras'), (900, 260), lambda q, n: 0.006 * (H.plis(q, np.stack([q[:, 0], q[:, 0] * 0 - 0.10, q[:, 2]], 1), 9, 0.2, 4) - 0.35), lo=(-0.45, 1.12, -0.36), hi=(0.45, 1.56, 0.36), base=H.union(p.tout, vf))
     G, N = H.cape(bag, 'laine_mante', 1.430, 0.640, 1.46, None, 0.250, 0.085, (0.158, 0.265), 9, 21, 6, 0.022, 0.007, 0.090, 5, (0.0, 0.030), 0.0, 0.0)
     leaf = L.Kitbag()
     mantle = H.union(top, mf)
@@ -341,8 +341,8 @@ def un():
         dx = rnd.uniform(-0.016, 0.016)
         W.locks(hair, 'poil_meche', [np.asarray(v.f.settle(np.array([v.at(x, 0.106, 0.070), v.at(x + dx * 0.4, 0.074, 0.090), v.at(x + dx, 0.046 + rnd.uniform(-0.014, 0.010), 0.098)]), 0.004), float)], 0.017, (0, 0, -1), sides=5, n=6)
     p.bag('tete', hair, 70, False)
-    p.put('tete', Q.barbe(v, full=0.0055, chin=0.016, low=-0.130, tris=700, seed=6)[0])
-    p.put('tete', Q.moustache(v, thick=0.0085, wide=0.0085, droop=0.018, reach=0.036, tris=320, seed=4)[0])
+    p.put('tete', Q.barbe(v, full=0.0055, chin=0.016, low=-0.130, tris=700, seed=6, frise=True)[0])
+    p.put('tete', Q.moustache(v, thick=0.0085, wide=0.0085, droop=0.018, reach=0.036, tris=320, seed=4, frise=True)[0])
     leaf = L.Kitbag()
     spots = []
     for z, count, r in ((-0.140, 15, 1.0), (-0.100, 17, 1.0), (-0.060, 18, 1.0), (-0.015, 18, 1.0), (0.030, 18, 1.0), (0.075, 16, 0.9), (0.115, 14, 0.9), (0.150, 9, 0.7)):
@@ -381,7 +381,7 @@ def un():
         c = L.mix(c, mud, cover * 0.93)
         c = L.mix(c, (18, 13, 10), crack * 0.42)
         return L.mix(c, (98, 78, 56), ridge * 0.5), h + 0.0009 * cover + 0.0007 * ridge - 0.0006 * crack
-    p.paint(laine_cotte=lambda t: E.drap(t, (40, 34, 24), (94, 82, 58), 3, dirt=0.6, worn=0.5, mud=(0.74, 0.56)), laine_manche=lambda t: E.drap(t, (40, 34, 24), (94, 82, 58), 5, dirt=0.5), laine_mante=litiere, poil_barbe=E.poil((30, 22, 16), (74, 54, 38), (120, 94, 68), seed=2),
+    p.paint(laine_cotte=lambda t: E.drap(t, (40, 34, 24), (94, 82, 58), 3, dirt=0.6, worn=0.5, mud=(0.74, 0.56)), laine_manche=lambda t: E.drap(t, (40, 34, 24), (94, 82, 58), 5, dirt=0.5), laine_mante=litiere, poil_barbe=E.poil((30, 22, 16), (74, 54, 38), (120, 94, 68), seed=2, frise=True),
             laine_braies=lambda t: E.drap(t, (34, 30, 26), (80, 70, 58), 7, dirt=0.5, mud=(-0.30, -0.44)), bande_jambe=bandelettes((58, 46, 32), (128, 108, 78), 0.036, 3, mud=(-0.20, -0.40)),
             cuir_pourpoint=E.cuir((40, 27, 20), (96, 66, 45), seed=8), cuir_sangle=E.cuir((36, 25, 19), (84, 58, 40), width=0.034), cuir_ceinture=E.cuir((34, 24, 19), (80, 55, 39), width=0.046), cuir_gant=E.cuir((40, 28, 21), (92, 64, 45), seed=6), cuir_semelle=E.cuir((26, 20, 17), (58, 42, 32)),
             drap_rouge=ROUGE, corde=lambda t: M.cord(t, (76, 60, 40), (150, 126, 88), 0.0058), metal_vieux=acier(0.45, 0.8, 7), terre_pot=lambda t: M.rock(t, (74, 40, 26), (138, 82, 54), 4, speck=0.3, deep=0.3), lueur_braise=lambda t: E.braises(t, 3, size=150))
@@ -833,13 +833,10 @@ def trois():
     def cloth(q):
         neck = np.where(q[:, 1] > 1.28, (np.hypot(q[:, 0] / 0.172, (q[:, 2] - 0.012) / 0.142) - 1) * 0.15, 1.0)
         tear = np.where(q[:, 2] < 0, np.abs(q[:, 0] - 0.030) - 0.075 * np.clip((q[:, 1] - 1.215) / 0.17, 0, 1), 1.0)
-        # L'emmanchure s'arrête avant la couture du bras ; sous l'aisselle le flanc est couvert.
-        hole = -0.014 - p.tout.anneau(q) + 0.06 * L.step(p.tout.pli[1] + 0.010, p.tout.pli[1] - 0.006, q[:, 1])
-        edge = np.minimum(np.minimum(neck, tear), np.minimum(hole, q[:, 1] - 0.906))
+        edge = np.minimum(np.minimum(neck, tear), np.minimum(0.246 - np.abs(q[:, 0]), q[:, 1] - 0.906))
         return ((edge + 0.011 * L.fbm(q, 26, 2, 4) * (q[:, 1] > 1.0)) / 0.0050).astype(F)
     crease = B.froisse((0.15, -1, 0.1), 0.0065, 7, 3)
-    sack, sf = H.couche(gown, cloth, 0.011, 'sac_haut', 'toile_sac', 1500, crease, lo=(-0.34, 0.88, -0.34), hi=(0.34, 1.56, 0.34), cadre=True)
-    p.put('torse', sack)
+    sf = J.couche(p, p.tout, cloth, 0.011, 'sac_haut', ('toile_sac', 'toile_sac_bras'), (1500, 260), crease, lo=(-0.34, 0.88, -0.34), hi=(0.34, 1.56, 0.34), base=gown, flanc=True)
     _, robe = H.couche(robe_, None, 0.011, 'x', 'x', 1, crease, mesh=False)
     B.haut_bas(p, robe, 'sac', 'toile_sac', (10, 1300), weight=sous(0.570, 0.256), haut=False)
     top = H.union(flesh, sf)
@@ -961,8 +958,9 @@ def trois():
         y = t.P[:, 1] + 0.004 * L.pmap(lambda p_: L.fbm(p_, 14, 2, 4), t.P)
         return L.mix(c, (52, 50, 54), L.step(0.20, 0.27, np.abs(((y / 0.058) % 1) - 0.5)) * 0.72)
     skin = dict(dirt=0.7, dirt_color=(56, 42, 32))
+    sac = toile_de_sac((84, 67, 53), (154, 131, 106), 5, mud=(0.78, 0.60), extra=graffiti)
     p.paint(chair_torse=V.main_nue('halee', 4, hairy=0.5, **skin), chair_bras=V.main_nue('halee', 5, hairy=0.2, tattoo=tatouage, **skin), chair_avant=V.main_nue('halee', 6, hairy=0.6, **skin), chair_main=V.main_nue('halee', 7, **skin),
-            toile_sac=toile_de_sac((84, 67, 53), (154, 131, 106), 5, mud=(0.78, 0.60), extra=graffiti), drap_rouge=ROUGE, corde=lambda t: M.cord(t, (76, 60, 40), (150, 126, 88), 0.0105), corde_gibet=lambda t: M.cord(t, (100, 74, 50), (184, 148, 106), 0.0118),
+            toile_sac=sac, drap_rouge=ROUGE, corde=lambda t: M.cord(t, (76, 60, 40), (150, 126, 88), 0.0105), corde_gibet=lambda t: M.cord(t, (100, 74, 50), (184, 148, 106), 0.0118),
             toile_rayee=lambda t: E.drap(t, (92, 84, 70), (156, 146, 124), 6, dirt=0.55, stripes=bandes, mud=(-0.26, -0.44), dirt_color=(60, 47, 36)), bande_pied=bandelettes((62, 50, 36), (134, 116, 88), 0.030, 5, mud=(-0.24, -0.42)), cuir_semelle=E.cuir((26, 20, 17), (58, 42, 32)),
             metal_fers=acier(0.60, 0.70, 7), metal_boulet=acier(0.45, 0.75, 4, dark=(18, 18, 20), light=(72, 72, 78)), metal_tige=acier(0.30, 0.7, 9), bois_carcan=lambda t: M.timber(t, (66, 51, 39), (118, 96, 74), 5, axis=0, rings=46.0, crack=0.7),
             lueur_fer=lambda t: (L.mix((186, 40, 6), (244, 116, 30), L.step(-0.2, 0.9, np.abs(t.N[:, 2]))), np.zeros(len(t), F)), lueur_tige=lambda t: (np.zeros((len(t), 3), F) + F([150, 30, 8]), np.zeros(len(t), F)))
