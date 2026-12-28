@@ -39,7 +39,7 @@ static func _try(gen: RefCounted, rng: RandomNumberGenerator, p: Vector2, rot: f
 	var lo := -half - Vector2.ONE * Catalog.MARGIN
 	var hi := half + Vector2(Catalog.MARGIN, Catalog.MARGIN + Catalog.FRONT)
 	var reach := hi.length()
-	var around := reach + Catalog.BUILDING_GAP + Catalog.SKIRT
+	var around := half.length() + Catalog.SKIRT + IslandData.CELL * 3.0
 	var near := d.buildings.filter(func(b: Dictionary) -> bool:
 			return Vector2(b.pos.x, b.pos.z).distance_to(p) < around + Vector2(b.size.x, b.size.z).length() * 0.5)
 	for church: Dictionary in d.churches:
@@ -76,13 +76,21 @@ static func _try(gen: RefCounted, rng: RandomNumberGenerator, p: Vector2, rot: f
 	if high - low > Catalog.SPREAD:
 		return false
 	var y := sum / count
-	var flat := Vector2(half.x, half.y).length() + 1.0
-	gen._for_cells(p, flat + Catalog.SKIRT, func(i: int, dist: float) -> void:
+	# Le replat déborde d'une case et demie : le sol entre deux points de la grille suit aussi.
+	var flat := half.length() + IslandData.CELL * 1.5
+	var kept_cells := func(i: int) -> bool: # un chemin, une rivière, le pied d'un voisin
 		var at := d.cell_pos(i)
-		if d.river_dist[i] < 4.0 or d.road_dist[i] < 3.3 \
-				or near.any(func(b: Dictionary) -> bool: return _covers(b, at, 1.0)):
-			return
-		d.heights[i] = lerpf(d.heights[i], y, 1.0 - smoothstep(flat, flat + Catalog.SKIRT, dist)))
+		return d.river_dist[i] < 4.0 or d.road_dist[i] < 3.3 \
+				or near.any(func(b: Dictionary) -> bool: return _covers(b, at, IslandData.CELL * 1.5))
+	var uneven := [false]
+	gen._for_cells(p, flat, func(i: int, _dist: float) -> void:
+		if kept_cells.call(i) and (d.heights[i] > y + 0.04 or d.heights[i] < y - 0.3):
+			uneven[0] = true)
+	if uneven[0]: # le plancher serait percé
+		return false
+	gen._for_cells(p, flat + Catalog.SKIRT, func(i: int, dist: float) -> void:
+		if not kept_cells.call(i):
+			d.heights[i] = lerpf(d.heights[i], y, 1.0 - smoothstep(flat, flat + Catalog.SKIRT, dist)))
 	for plants: Array in [d.trees, d.bushes, d.grass]:
 		var tree := is_same(plants, d.trees)
 		var kept: Array[Dictionary] = []
