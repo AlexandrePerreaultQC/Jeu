@@ -16,13 +16,15 @@ const BEASTS := ["rabbit", "fox", "boar", "deer", "wolf", "bear", "horse"]
 const BossView := preload("res://src/view/boss_view.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const BossMoves := preload("res://src/creatures/boss_catalog.gd")
-const BOSSES := {"troll": "troll_slam", "sorcerer": "mage_nova", "cursed_knight": "knight_cleave"}
+const BOSSES := {"troll": "troll_slam", "sorcerer": "menhir_crush", "sorcerer_raven": "raven_storm", "cursed_knight": "tomb_slab",
+		"knight_thorns": "thorn_whip", "knight_swords": "nine_wheel", "magma_golem": "magma_fist"}
 const GoblinView := preload("res://src/view/goblin_view.gd")
 const GOBLINS := ["goblin", "goblin_archer", "goblin_chief"]
 const Rules := preload("res://src/game/rules.gd")
 
 const TILE := Vector2i(300, 300)
-const WEAPONS := ["fists", "sword", "dagger", "axe", "mace", "spear", "bow", "crossbow", "lordblade", "troll_club", "warhammer", "halberd", "cutlass"]
+const WEAPONS := ["fists", "sword", "dagger", "axe", "mace", "spear", "bow", "crossbow", "lordblade", "troll_club", "warhammer", "halberd", "cutlass",
+		"menhir_hammer", "thorn_sword", "ninth_blade", "obsidian_axe", "aurora_spear"]
 const YAWS := {"profil": PI * 0.5, "face": PI * 0.86, "dos": 0.25, "dessus": 0.3}
 const STEP := 1.0 / 60.0
 

@@ -34,8 +34,8 @@ func _check(ok: bool, what: String) -> void:
 
 func _data() -> void:
 	var stats: Dictionary = Creatures.KINDS[Data.BOSS]
-	_check(stats.moves.size() >= 10, "au moins dix attaques")
-	for key: String in stats.moves:
+	_check(stats.moves.size() >= 20, "au moins vingt attaques")
+	for key: String in Creatures.moves_of(stats):
 		var move: Dictionary = Moves.MOVES.get(key, {})
 		_check(not move.is_empty(), "attaque inconnue : " + key)
 		if move.is_empty():

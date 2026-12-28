@@ -39,7 +39,7 @@ func _check(ok: bool, message: String) -> void:
 
 func _all(server: MatchServer) -> void:
 	var sim := server.sim
-	ZoneMarks.island = sim.data
+	ZoneMarks.ground = sim.data.height_at
 	var victim := sim.fighters[0]
 	var tried := {}
 	for kind: String in Catalog.KINDS:
@@ -109,7 +109,7 @@ func _one(sim: RefCounted, boss: RefCounted, victim: RefCounted, key: String) ->
 	var wrong := ""
 	for i in cast.zones.size():
 		var zone: Dictionary = cast.zones[i]
-		var painted := _painted(view._zones[i])
+		var painted := _painted(view._zones[i], zone)
 		var reach: float = maxf(zone.radius, zone.length) + 1.5
 		var alone := {"key": key, "at": sim.time - 100.0, "zones": [zone], "dir": cast.dir, "struck": {}, "done": {}}
 		var x := -reach
@@ -118,11 +118,11 @@ func _one(sim: RefCounted, boss: RefCounted, victim: RefCounted, key: String) ->
 			while z <= reach:
 				var p := Vector2(zone.pos.x + x, zone.pos.z + z)
 				z += STEP
-				var gap := _gap(painted, p)
+				var gap := _painted_gap(painted, zone, p)
 				if gap > 0.001 and gap <= Cast.MARGIN + SLACK:
 					continue # au bord : le corps dépasse dans la zone ou presque
 				if gap <= 0.001 and [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN].any(
-						func(way: Vector2) -> bool: return _gap(painted, p + way * 0.03) > 0.001):
+						func(way: Vector2) -> bool: return _painted_gap(painted, zone, p + way * 0.03) > 0.001):
 					continue # sur le trait
 				if move.get("sight", false) and not sim.ground.is_free(p.x, p.y):
 					continue # dans un tronc ou un rocher : personne n'y est
@@ -148,15 +148,26 @@ func _put(sim: RefCounted, f: RefCounted, p: Vector2) -> void:
 	f.pos = Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)
 
 
-## Les triangles rouges de cette zone, vus de dessus.
-func _painted(entry: Dictionary) -> PackedVector2Array:
+## Les triangles rouges de cette zone, vus de dessus : la nappe place chaque sommet d'après son
+## UV, comme shaders/zone.gdshader.
+func _painted(entry: Dictionary, zone: Dictionary) -> PackedVector2Array:
 	var found := PackedVector2Array()
 	var xf: Transform3D = entry.root.transform
-	var mesh: Mesh = entry.outline.mesh
-	for v: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-		var w := xf * v
+	var sheet: MeshInstance3D = entry.root.get_child(0)
+	var arrays := sheet.mesh.surface_get_arrays(0)
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	for k: int in arrays[Mesh.ARRAY_INDEX]:
+		var w := xf * ZoneMarks._spot(zone, zone.shape == "line", uvs[k])
 		found.append(Vector2(w.x, w.z))
 	return found
+
+
+## Comme _gap, moins les abris d'une marée, que le shader n'allume pas en rouge.
+func _painted_gap(triangles: PackedVector2Array, zone: Dictionary, p: Vector2) -> float:
+	var gap := _gap(triangles, p)
+	for hole: Vector3 in zone.get("holes", []):
+		gap = maxf(gap, float(zone.hole) - p.distance_to(Vector2(hole.x, hole.z)))
+	return gap
 
 
 ## Distance au dessin, 0 dedans.

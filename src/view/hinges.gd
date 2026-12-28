@@ -10,9 +10,18 @@ const Limbs := preload("res://src/view/limbs.gd") # os du haut et pli d'un membr
 ## Où plient les membres ; sole : le dessous du pied ; blend : demi-hauteur du pli (m).
 const TROLL := {"elbow": Vector3(0, -0.34, 0.045), "knee": Vector3(0, -0.31, -0.04),
 		"ankle": Vector3(0, -0.585, 0.03), "sole": Vector3(0, -0.70, 0.0), "blend": 0.065}
+const KNIGHT := {"elbow": Vector3(0, -0.352, 0.014), "knee": Vector3(0, -0.40, -0.012),
+		"ankle": Vector3(0, -0.79, 0.010), "sole": Vector3(0, -0.85, 0.0), "blend": 0.04}
 ## Par modèle (début du nom des pièces, clé « model » de BossView.SHAPES). Sans entrée : membres
 ## raides, comme avant.
-const JOINTS := {"troll_mousse": TROLL, "troll_epaves": TROLL, "troll_clochers": TROLL}
+const JOINTS := {"troll_mousse": TROLL, "troll_epaves": TROLL, "troll_clochers": TROLL,
+		"chevalier_gisant": KNIGHT, "chevalier_ronces": KNIGHT, "chevalier_epees": KNIGHT,
+		"sorcier_menhirs": {"elbow": Vector3(0, -0.36, 0.012), "knee": Vector3(0, -0.34, -0.008),
+				"ankle": Vector3(0, -0.61, 0.008), "sole": Vector3(0, -0.70, 0.0), "blend": 0.07},
+		"sorcier_corbeau": {"elbow": Vector3(0, -0.36, 0.008), "knee": Vector3(0, -0.36, -0.010),
+				"ankle": Vector3(0, -0.63, 0.012), "sole": Vector3(0, -0.695, 0.0), "blend": 0.06},
+		"golem_obsidienne": {"elbow": Vector3(0, -0.392, 0.0), "knee": Vector3(0, -0.306, -0.004),
+				"ankle": Vector3(0, -0.60, 0.0), "sole": Vector3(0, -0.70, 0.0), "blend": 0.045}}
 
 const SOFT: Array[String] = ["cuir_troll", "derme", "metal_derme", "peau"] ## la chair plie en douceur
 const RIGID := 0.2          ## hors chair, un morceau moins haut que ça (m) suit d'un bloc

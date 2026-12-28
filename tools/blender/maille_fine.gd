@@ -21,9 +21,18 @@ const VIEW := 2.73              ## largeur vue à 1 m par la caméra du jeu (m)
 const ANGLES := Vector2(60.0, 25.0) ## réunion et coupure des normales, en degrés
 
 
-## arrays : la maille indexée d'une pièce. Rend celle du jeu, sa surface nommée « material ».
-static func build(arrays: Array, material: String) -> ArrayMesh:
+## arrays : la maille indexée d'une pièce ; far : avec ses formes lointaines. Rend celle du jeu, sa
+## surface nommée « material ».
+static func build(arrays: Array, material: String, far := true) -> ArrayMesh:
 	arrays = _ordered(_rounded(arrays))
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], _lods(arrays) if far else {},
+			Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	mesh.surface_set_name(0, material)
+	return mesh
+
+
+static func _lods(arrays: Array) -> Dictionary:
 	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var parts := _parts(arrays)
 	var lods := {}
@@ -39,10 +48,7 @@ static func build(arrays: Array, material: String) -> ArrayMesh:
 				out.append_array(parts.loose[k])
 		if out.size() > 0 and out.size() < index.size():
 			lods[float(far.seen) * VIEW / SCREEN] = out
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
-	mesh.surface_set_name(0, material)
-	return mesh
+	return lods
 
 
 ## Nombre de triangles de la maille, puis de chaque forme lointaine.

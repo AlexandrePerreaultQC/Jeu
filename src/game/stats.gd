@@ -85,8 +85,11 @@ static func _is_fighter(sim: RefCounted, id: int) -> bool:
 	return id >= 1 and id <= sim.fighters.size()
 
 
+## Une arme de main, ou la plaie qu'elle a laissée (« melee » dans Rules.ATTACKS).
 static func _is_melee(cause: String) -> bool:
-	return Rules.WEAPONS.has(cause) and float(Rules.WEAPONS[cause].speed) == 0.0
+	if Rules.WEAPONS.has(cause):
+		return float(Rules.WEAPONS[cause].speed) == 0.0
+	return Rules.cause(cause).get("melee", false)
 
 
 ## La sorte de lieu isolé où se trouve ce coffre, "" dans un village.

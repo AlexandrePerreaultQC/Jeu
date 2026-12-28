@@ -7,6 +7,7 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Techniques := preload("res://src/game/techniques.gd")
+const Wounds := preload("res://src/game/wounds.gd")
 const BotBrain := preload("res://src/bots/bot_brain.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const Player := preload("res://src/player/player.gd")
@@ -62,6 +63,7 @@ func _run() -> void:
 	_test_breath()
 	_test_hurt_pace()
 	_test_techniques()
+	_test_boss_prizes()
 	print("RÉSUMÉ : île %d, partie %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_island_seed, _match_seed, _checks, _failures, _errors.count])
 	quit(0 if _failures == 0 and _errors.count == 0 else 1)
@@ -1201,3 +1203,92 @@ func _test_techniques() -> void:
 	_check(b.draw >= 0.0, "l'arc est bandé")
 	_swing(sim)
 	_check(b.draw < 0.0 and b.arrows == 3, "le coup fait tomber l'arc, la flèche reste")
+
+
+## Les armes laissées par les boss : ce que chacune fait de plus.
+func _test_boss_prizes() -> void:
+	# Neuvième lame : son propre bonus dans le dos.
+	var ninth: Dictionary = Rules.WEAPONS.ninth_blade
+	var sim := _facing("ninth_blade")
+	_check(is_equal_approx(_hurt_by_swing(sim), ninth.damage), "neuvième lame, de face")
+	sim = _facing("ninth_blade")
+	sim.fighters[1].heading = -PI * 0.5
+	_check(is_equal_approx(_hurt_by_swing(sim), ninth.damage * ninth.techniques.back), "neuvième lame, dans le dos")
+	_check(ninth.techniques.back > Techniques.TECHNIQUES.back.damage, "neuvième lame sans avantage")
+	# Hache d'obsidienne : l'armure protège moins.
+	for key: String in ["obsidian_axe", "sword"]:
+		sim = _facing(key)
+		sim.fighters[1].armor = 3
+		var share := _hurt_by_swing(sim) / float(Rules.WEAPONS[key].damage)
+		var wanted := lerpf(Rules.ARMOR_FACTOR[3], 1.0, Rules.WEAPONS[key].get("pierce", 0.0))
+		_check(is_equal_approx(share, wanted), "%s contre une armure : %.2f" % [key, share])
+	# Épée aux ronces : la victime saigne, puis cela s'arrête ; elle peut se soigner pendant ce temps.
+	var bleed: float = Rules.WEAPONS.thorn_sword.bleed
+	sim = _facing("thorn_sword")
+	var b := sim.fighters[1]
+	var cut := _hurt_by_swing(sim)
+	sim.fighters[0].pos.x -= 20.0
+	_events.clear()
+	_step(sim, _ticks_of(Wounds.BLEED_SECONDS) + 4)
+	var lost: float = Rules.MAX_HP - b.hp
+	_check(absf(lost - float(Rules.WEAPONS.thorn_sword.damage) - bleed) < 0.05 and cut < lost,
+			"saignement : %.1f PV perdus en tout" % lost)
+	_check(_count("hurt", b.id) == int(Wounds.BLEED_SECONDS) - 1 or _count("hurt", b.id) == int(Wounds.BLEED_SECONDS),
+			"saignement annoncé %d fois" % _count("hurt", b.id))
+	_check(_events.all(func(e: Dictionary) -> bool: return e.t != "hurt" or e.by == 0),
+			"un saignement passe pour un coup")
+	var hp := b.hp
+	_step(sim, 40)
+	_check(b.hp == hp and b.bleeding.is_empty(), "le saignement ne s'arrête pas")
+	sim = _facing("thorn_sword")
+	b = sim.fighters[1]
+	b.supplies = {"bandage": 1}
+	_hurt_by_swing(sim)
+	sim.fighters[0].pos.x -= 20.0
+	b.intent.heal = true
+	_step(sim, _ticks_of(Rules.CONSUMABLES.bandage.seconds) + 2)
+	_check(b.supplies.bandage == 0 and b.bleeding.is_empty(), "un bandage n'arrête pas le saignement")
+	# La garde et l'armure amortissent aussi la plaie.
+	for case: Array in [[2, 0, Rules.SHIELD_LEAK[2]], [0, 3, Rules.ARMOR_FACTOR[3]]]:
+		sim = _pair("thorn_sword", "sword", case[0])
+		b = sim.fighters[1]
+		b.armor = case[1]
+		b.intent.block = int(case[0]) > 0
+		_step(sim, 12)
+		_swing(sim)
+		_check(is_equal_approx(float(b.bleeding.each) * Wounds.BLEED_SECONDS, bleed * float(case[2])),
+				"saignement à travers bouclier %d et armure %d : %.1f PV" % [case[0], case[1],
+				float(b.bleeding.each) * Wounds.BLEED_SECONDS])
+	# Un coup gardé n'adoucit pas la plaie déjà ouverte.
+	sim = _pair("thorn_sword", "sword", 2)
+	b = sim.fighters[1]
+	_swing(sim)
+	var open: Dictionary = b.bleeding.duplicate()
+	b.intent.block = true
+	_step(sim, 9)
+	_swing(sim)
+	_check(_count("blocked", b.id) == 1 and b.bleeding == open, "frapper sur la garde arrête le saignement")
+	# Mourir de cette plaie compte comme une élimination de mêlée.
+	sim = _facing("thorn_sword")
+	b = sim.fighters[1]
+	b.hp = float(Rules.WEAPONS.thorn_sword.damage) + 1.0
+	_swing(sim)
+	_check(b.alive, "le coup seul suffisait")
+	sim.fighters[0].pos.x -= 20.0
+	_step(sim, _ticks_of(Wounds.BLEED_SECONDS))
+	_check(not b.alive and sim.fighters[0].kills == 1 and sim.fighters[0].tally.get("melee_kills", 0.0) == 1.0,
+			"mort d'un saignement mal comptée")
+	# Lance des aurores : la plus longue des armes de main ; marteau-menhir : le plus lourd.
+	for key: String in Rules.WEAPONS:
+		var stats: Dictionary = Rules.WEAPONS[key]
+		if stats.speed == 0.0 and key != "aurora_spear":
+			_check(stats.range < Rules.WEAPONS.aurora_spear.range, "%s porte plus loin que la lance des aurores" % key)
+		if stats.speed == 0.0 and key != "menhir_hammer":
+			_check(stats.damage < Rules.WEAPONS.menhir_hammer.damage and stats.crush < Rules.WEAPONS.menhir_hammer.crush,
+					"%s frappe plus fort que le marteau-menhir" % key)
+	# Un niveau de bouclier de plus : toutes ses lignes existent, chacune protège mieux.
+	_check(Rules.SHIELD_LEAK.size() == Rules.SHIELD_NAMES.size() and Rules.SHIELD_DRAIN.size() == Rules.SHIELD_NAMES.size(),
+			"boucliers : une ligne manque")
+	for level in range(1, Rules.SHIELD_NAMES.size()):
+		_check(Rules.SHIELD_LEAK[level] < Rules.SHIELD_LEAK[level - 1] and Rules.SHIELD_DRAIN[level] < Rules.SHIELD_DRAIN[level - 1],
+				"bouclier %d : ne protège pas mieux que le précédent" % level)

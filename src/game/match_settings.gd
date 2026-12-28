@@ -47,7 +47,7 @@ const SETTINGS: Array[Dictionary] = [
 			"choices": ["Au hasard", "Clair", "Nuages", "Pluie", "Averse", "Brouillard"]},
 	{"key": "powers", "name": "Autels de brume", "help": "Des autels qui donnent un pouvoir.",
 			"min": 0, "max": 1, "step": 1, "default": 1, "unit": "", "choices": ["Non", "Oui"]},
-	{"key": "golem", "name": "Golem de magma", "help": "Une météorite tombe en milieu de partie ; un boss en sort.",
+	{"key": "golem", "name": "Météorite", "help": "Une météorite tombe en milieu de partie ; un boss en sort.",
 			"min": 0, "max": 1, "step": 1, "default": 1, "unit": "", "choices": ["Non", "Oui"]},
 	{"key": "convoy", "name": "Convoi", "help": "Une charrette à attaquer, une fois par partie.",
 			"min": 0, "max": 1, "step": 1, "default": 1, "unit": "", "choices": ["Non", "Oui"]},

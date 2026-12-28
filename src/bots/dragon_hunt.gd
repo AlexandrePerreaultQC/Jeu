@@ -119,7 +119,7 @@ func _shelter(sim: MatchSim, brain: RefCounted) -> bool:
 
 ## Est-ce le dragon de sa propre expédition ? Il ne le fuit pas comme un autre mini-boss.
 func hunting(other: Fighter) -> bool:
-	return step in [Step.CLIMB, Step.NEST] and other.kind == Catalog.KIND
+	return step in [Step.CLIMB, Step.NEST] and other.kind in Catalog.KINDS
 
 
 ## Fin de l'expédition là-haut : butin pris, ou trop mal en point.

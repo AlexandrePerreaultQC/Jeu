@@ -4,7 +4,7 @@ extends RefCounted
 ## par plaques, fermée en bas par la porte de l'énigme. Bâtie après le reste de l'île, sans
 ## tirage : rien d'autre n'est déplacé. Aucun nœud de scène.
 ##
-## d.dragon : {pos (milieu du plateau), y, turn0, hand (sens où tourne la corniche), foot
+## d.dragon : {kind (lequel dort ici, clé de KINDS), pos (milieu du plateau), y, turn0, hand (sens où tourne la corniche), foot
 ## (longueur du sentier, m), depth et turns (par mètre de sentier : descente sous le plateau,
 ## angle parcouru), court (milieu de la placette) et court_y, gate, statues, stele, ice:
 ## [{pos, radius, dir}], rocks, egg}. Tout se lit par les fonctions d'ici : le sentier se
@@ -15,6 +15,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Catalog := preload("res://src/world/dragon_catalog.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const LairPlan := preload("res://src/world/lair_plan.gd")
+const Versions := preload("res://src/world/boss_versions.gd")
 
 const CELL := IslandData.CELL
 const N := IslandData.N
@@ -74,6 +75,7 @@ static func place(d: IslandData, walk: PackedInt32Array) -> Array:
 			if not obstacles.is_empty() and _reached(d, best, obstacles):
 				# Meublée, porte close : le sommet ne doit se rejoindre par aucun autre côté.
 				var homes := d.buildings.size()
+				best["kind"] = Versions.pick(d.seed_value, "dragon", Catalog.KINDS)
 				d.dragon = best
 				_furnish(d, best)
 				var after := d.walk_field(obstacles) # la porte ne change ni les pentes ni les troncs

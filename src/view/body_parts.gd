@@ -88,11 +88,6 @@ static func weapon_paint() -> ShaderMaterial:
 	return _painted({}, "uni", "armes")
 
 
-## La matière des mini-boss (monstres.py), sans teinture.
-static func monster_paint() -> ShaderMaterial:
-	return _painted({}, "uni", "monstres")
-
-
 ## La matière d'une bête (betes.py) : robe, crins et tapis aux couleurs de sa forme.
 static func beast_paint(shape: Dictionary) -> ShaderMaterial:
 	return _painted({"tunic": shape.coat, "hair": shape.get("mane", shape.coat), "trim": shape.get("cloth", RUG)}, "uni", "betes")
