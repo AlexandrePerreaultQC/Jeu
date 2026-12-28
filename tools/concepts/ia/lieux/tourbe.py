@@ -155,15 +155,44 @@ def turf(bag, rng, half, W, D, wall, rise, over=0.36, back=1.9, tint=TURF, ridge
     return P
 
 
+def room(b, rng, at, half, D, wall, ridge, front, gap=0.10):
+    """L'intérieur d'une maison à pignon : plancher, murs et rampants de planches, chevrons d'os.
+    ridge(z) : le faîte ; front : pans de la façade vus du dedans, (de, à, bas), laissant la porte."""
+    x, tint = half - 0.02, (0.62, 0.50, 0.39)
+    n = max(2, round(D / 1.6))
+    zs = np.linspace(-gap, -D + 0.12, n + 1)
+    for z0, z1 in zip(zs[:-1], zs[1:]):
+        for s in (-1, 1):
+            low = [(s * x, 0.0, z0), (s * x, 0.0, z1), (s * x, wall + 0.02, z1), (s * x, wall + 0.02, z0)]
+            slope = [(s * x, wall, z0), (s * x, wall, z1), (0, ridge(z1) - 0.06, z1), (0, ridge(z0) - 0.06, z0)]
+            quad(b, 'bois', *(low if s < 0 else low[::-1]), tint=tint)
+            quad(b, 'bois', *(slope if s < 0 else slope[::-1]), tint=np.asarray(tint) * 0.88)
+        quad(b, 'bois', (-x, 0.07, z0), (x, 0.07, z0), (x, 0.07, z1), (-x, 0.07, z1), (0.70, 0.58, 0.45))
+    end = zs[-1]
+    for s0, s1 in ((-x, 0.0), (0.0, x)):                                                                    # le pignon du fond
+        a, c = (wall if e else ridge(end) - 0.06 for e in (s0, s1))
+        quad(b, 'bois', (s0, 0, end), (s1, 0, end), (s1, c, end), (s0, a, end), tint)
+    gable = lambda s: wall + (ridge(0) - wall) * (1 - abs(s - half) / half) - 0.03
+    for lo, hi, y in front:
+        s = np.linspace(lo, hi, 4)
+        for s0, s1 in zip(s[:-1], s[1:]):
+            quad(b, 'bois', at(s1, y, -gap), at(s0, y, -gap), at(s0, max(y, gable(s0)), -gap), at(s1, max(y, gable(s1)), -gap), np.asarray(tint) * 0.92)
+    for z in zs[1:-1]:
+        for s in (-1, 1):
+            tube(b, 'os', [(s * (x - 0.05), 0.0, z), (s * (x - 0.07), wall, z), (s * 0.03, ridge(z) - 0.16, z)], (0.085, 0.075, 0.05), 6, tint=IVORY * 0.9, rng=rng)
+        tube(b, 'bois', [(-x, wall + 0.12, z), (x, wall + 0.12, z)], 0.055, 6, tint=(0.60, 0.50, 0.40), rng=rng)
+
+
 def house(rng, W=4.8, D=8.0, half=1.72, wall=1.80, rise=1.45, face=TAR, trim=BONE, leaf=('bleu', (0.62, 0.86, 0.86)), door_at=-0.55, windows=1, open_=0.0, lamp='verre', ends=(False, False), chimney=0.62,
-          top='queue', arch=True, loft=True, light=False, tone=TEAL, warm=1.0, sign=None):
-    """Petite maison de tourbe. face : (matière, teinte) des planches ; leaf : celles de la porte ; tone : verre du flotteur."""
+          top='queue', arch=True, loft=True, light=False, tone=TEAL, warm=1.0, sign=None, door_wide=0.92, door_high=1.90, inside=False):
+    """Petite maison de tourbe. face : (matière, teinte) des planches ; leaf : celles de la porte ; tone : verre du flotteur ;
+    inside : une vraie pièce derrière la porte (version de jeu)."""
     b = Bag()
     R = wall + half * rise
     at = flat_at((-half, 0, 0), (0, 0, 1))
     gable = lambda s: wall + (half - abs(s - half)) * rise
-    d0 = half + door_at - 0.46
-    holes = [(d0, d0 + 0.92, -1, 1.92)]
+    d0 = half + door_at - door_wide / 2
+    holes = [(d0, d0 + door_wide, -1, door_high + 0.02)]
     side = 1 if door_at < 0 else -1
     w0 = half + side * 0.86 - 0.36
     if windows:
@@ -171,15 +200,17 @@ def house(rng, W=4.8, D=8.0, half=1.72, wall=1.80, rise=1.45, face=TAR, trim=BON
     if loft:
         holes.append((half - 0.28, half + 0.28, wall + 0.62, wall + 1.14))
     boarding(b, at, (0, 0, 1), gable, 2 * half, holes, face[0], face[1], 0.21, 0.04, 0.0, rng=rng, battens=True, spread=0.08)
-    door(b, at, (0, 0, 1), d0, d0 + 0.92, 0.06, 1.90, leaf[0], tints(rng, leaf[1], 0.05, 0.01), rng, open_, frame_mat='blanc', frame_tint=trim, wide=0.11)
-    if open_:
+    door(b, at, (0, 0, 1), d0, d0 + door_wide, 0.06, door_high, leaf[0], tints(rng, leaf[1], 0.05, 0.01), rng, open_, frame_mat='blanc', frame_tint=trim, wide=0.11)
+    if inside:
+        room(b, rng, at, half, D, wall, lambda z: R, [(0.0, d0, 0.0), (d0, d0 + door_wide, door_high), (d0 + door_wide, 2 * half, 0.0)])
+    elif open_:
         quad(b, 'lueur', at(d0, 0.06, -1.5), at(d0 + 0.92, 0.06, -1.5), at(d0 + 0.92, 1.9, -1.5), at(d0, 1.9, -1.5), (0.75, 0.42, 0.18))
     if windows:
         window(b, at, (0, 0, 1), w0, w0 + 0.72, 0.95, 1.62, 'blanc', trim, (2, 2), rng, shutters=leaf[0], shutter_tint=leaf[1], glass=warm, wide=0.08)
     if loft:
         window(b, at, (0, 0, 1), half - 0.28, half + 0.28, wall + 0.62, wall + 1.14, 'blanc', trim, (2, 2), rng, glass=warm, wide=0.07)
     if arch:
-        bone_arch(b, d0 - half - 0.24, d0 - half + 1.16, 0.20, 2.20, 0.085, rng, 0.22)
+        bone_arch(b, d0 - half - 0.24, d0 - half + door_wide + 0.24, 0.20, door_high + 0.30, 0.085, rng, 0.22)
     turf(b, rng, half, W, D, wall, rise, ends=ends, seed=float(rng.uniform(0, 9)))
     for s in (-1, 1):                                                                                      # rives sculptées, posées devant la lèvre d'herbe
         foot, apex = np.array((s * (half + 0.44), wall - 0.44 * rise + 0.04, 0.34)), np.array((0, R + 0.06, 0.34))
@@ -202,7 +233,7 @@ def house(rng, W=4.8, D=8.0, half=1.72, wall=1.80, rise=1.45, face=TAR, trim=BON
     if lamp:
         y = wall + 0.42
         s = -side
-        p = np.array((s * 0.02 + (d0 + 0.46 - half), 2.62, 0.05))
+        p = np.array((s * 0.02 + (d0 + door_wide / 2 - half), door_high + 0.72, 0.05))
         beam(b, 'bois', p, p + (0, 0.05, 0.82), 0.07, 0.08, tint=0.62, rng=rng)
         if lamp == 'verre':
             glass(b, p + (0, 0.02, 0.74), 0.17, tone, 0.06, light, 2.4, 1.0)
@@ -214,7 +245,7 @@ def house(rng, W=4.8, D=8.0, half=1.72, wall=1.80, rise=1.45, face=TAR, trim=BON
         b.smokes.append([0.12, R + 0.85, z, 0.75, 6.0])
     if sign:
         sign(b, np.array((side * (half + 0.35), 0, 0.2)))
-    block(b, 'roc', (d0 + 0.46 - half, 0.03, 0.62), (1.35, 0.20, 0.62), 0.80, turn(rng.uniform(-5, 5)), 0.05, 0.03, rng)
+    block(b, 'roc', (d0 + door_wide / 2 - half, 0.03, 0.62), (1.35, 0.20, 0.62), 0.80, turn(rng.uniform(-5, 5)), 0.05, 0.03, rng)
     return b
 
 

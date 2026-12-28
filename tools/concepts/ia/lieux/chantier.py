@@ -854,8 +854,8 @@ def window(bag, at, normal, s0, s1, y0, y1, mat='bois', tint=1.0, panes=(2, 3), 
     return bag
 
 
-def door(bag, at, normal, s0, s1, y0, y1, mat='bois', tint=(0.6, 0.5, 0.42), rng=None, open_=0.0, straps=True, frame_mat='bois', frame_tint=0.7, wide=0.14, deep=0.12):
-    """Porte de planches ferrée ; open_ : degrés d'ouverture vers dedans (la nuit, le feu se voit)."""
+def door(bag, at, normal, s0, s1, y0, y1, mat='bois', tint=(0.6, 0.5, 0.42), rng=None, open_=0.0, straps=True, frame_mat='bois', frame_tint=0.7, wide=0.14, deep=0.12, right=False):
+    """Porte de planches ferrée ; open_ : degrés d'ouverture vers dedans (la nuit, le feu se voit) ; right : gonds à droite (180 : fermée)."""
     w = s1 - s0
     bagd = Bag()
     n = max(3, round(w / 0.19))
@@ -870,7 +870,7 @@ def door(bag, at, normal, s0, s1, y0, y1, mat='bois', tint=(0.6, 0.5, 0.42), rng
         tube(bagd, 'fer', ring, 0.010, 4, tint=0.75, caps=False)
     s_axis = at(1.0, 0.0) - at(0.0, 0.0)
     basis = np.stack([s_axis, UP, unit(normal)], 1)
-    bag.merge(bagd, at(s0, y0, -deep), matrix=basis @ turn(open_))
+    bag.merge(bagd, at(s1 if right else s0, y0, -deep), matrix=basis @ turn(open_))
     frame(bag, at, normal, s0, s1, y0, y1, frame_mat, frame_tint, wide, 0.09, 0.06, rng, sill=False, lintel=0.05)
     for a, b in (((s0, y0), (s0, y1)), ((s1, y1), (s1, y0)), ((s0, y1), (s1, y1))):
         quad(bag, 'bois', at(*a, 0.0), at(*b, 0.0), at(*b, -deep - 0.10), at(*a, -deep - 0.10), 0.4)
@@ -1116,6 +1116,7 @@ class Place:
         self.objects, self.plan = {}, dict(seed=self.t['seed'], at=self.t['at'], turn=self.t['turn'], views=[], people=[], trees=[])
         self.lights, self.halos, self.pools, self.flames, self.smokes = [], [], [], [], []
         self.floors = []                                                                 # [x0, x1, z0, z1, y] : quais et pontons où les lueurs se posent
+        self.game = False                                                                # vrai dans jeu.py : maisons où l'on entre
         self.mirror = None                                                               # mirror(x, z) : la lanterne se reflète-t-elle dans l'eau ?
 
     def _world(self, x, z):
