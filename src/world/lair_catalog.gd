@@ -19,7 +19,7 @@ extends RefCounted
 
 const LAIRS := {
 	"troll_cave": {
-		"name": "Caverne du troll", "bosses": ["troll"], "zone": [0.30, 0.75], "radius": 21.0,
+		"name": "Caverne du troll", "bosses": ["troll", "troll_epaves", "troll_clochers"], "zone": [0.30, 0.75], "radius": 21.0,
 		"ring": {"kind": "rockwall", "count": 22, "size": Vector3(7.0, 9.0, 5.0), "gaps": [21, 0, 1]},
 		"cover": [["boulder", 9.0, 45.0, Vector3(2.6, 3.2, 2.6)], ["boulder", 9.5, 135.0, Vector3(2.4, 2.8, 2.4)],
 				["boulder", 9.0, 225.0, Vector3(2.6, 3.0, 2.6)], ["boulder", 9.5, 315.0, Vector3(2.4, 3.4, 2.4)]],

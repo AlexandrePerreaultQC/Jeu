@@ -258,3 +258,15 @@ son propre hasard) ; dessin : `src/view/countryside_view.gd`. Maquettes 44 et 45
   moutons), plus meules, champ de blé, verger de pommiers et clôtures. Les clôtures n'ont pas de
   collision : on les enjambe, personne n'y reste coincé.
 - Images : `tools/capture_countryside.gd`.
+
+## Écuries
+
+Une par ferme et par village (`src/world/stable_plan.gd`, réglages dans `stable_catalog.gd`, bâtiment
+« stable » de `home_catalog.gd`), posées après tout le reste avec leur propre hasard. Devant la porte, un
+ou deux chevaux attachés (`population.gd`), de la qualité de la zone ; leur nombre suit le réglage des
+chevaux. On ne monte pas à l'intérieur (comme dans toute maison).
+
+## Les cavernes sur la carte
+
+La carte et la mini-carte les dessinent comme des montagnes ordinaires (`map_relief.gd`, le relief du jeu
+ne change pas) ; seules leurs portes sont marquées (`ui/map_marks.gd`).

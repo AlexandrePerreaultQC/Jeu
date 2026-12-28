@@ -23,6 +23,7 @@ const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0
 
 ## Arme du jeu -> pièce, de tools/blender/armes.py ou des boss (tools/concepts/ia/).
 const WEAPONS := {"dagger": "dague", "sword": "epee", "lordblade": "epee_seigneur", "troll_club": "massue_troll",
+		"wreck_club": "massue_epaves", "bell_club": "massue_clochers",
 		"leech_blade": "reliques_sangsue", "frost_blade": "reliques_givre", "lute": "luth", "axe": "hache", "mace": "masse", "spear": "lance",
 		"warhammer": "marteau", "halberd": "hallebarde", "cutlass": "sabre", "spyglass": "longue_vue",
 		"bow": "arc", "crossbow": "arbalete",

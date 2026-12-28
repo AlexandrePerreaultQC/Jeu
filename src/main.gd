@@ -69,6 +69,7 @@ const Opening := preload("res://src/intro/opening.gd")
 const LandingScreen := preload("res://src/ui/landing_screen.gd")
 const LandingView := preload("res://src/view/landing_view.gd")
 const PauseMenu := preload("res://src/ui/pause_menu.gd")
+const Autoplay := preload("res://src/autoplay/autoplay.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -163,6 +164,11 @@ var _confirm_until := 0
 
 
 func _ready() -> void:
+	if get_tree().current_scene == self and Autoplay.wanted(): # essai du réseau
+		set_process(false)
+		set_physics_process(false)
+		get_tree().change_scene_to_file.call_deferred("res://src/autoplay/autoplay.tscn")
+		return
 	# Au-delà de 60 images par seconde, mon personnage glisse entre deux pas de physique
 	# (player.gd) ; tout le reste s'anime déjà à chaque image.
 	get_tree().physics_interpolation = true

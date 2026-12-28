@@ -59,6 +59,7 @@ var places: Array[Dictionary] = []  ## lieux isolés {kind, pos: Vector2, rot, b
 var lairs: Array[Dictionary] = []    ## repaires des mini-boss {kind, spec (LAIRS), boss (clé de KINDS), pos: Vector2, y, radius, clear, rot} (lair_plan.gd)
 var caves: Array[Dictionary] = []    ## grottes, comme les repaires, avec tier : niveau du secteur (cave_plan.gd)
 var mountains: Array[Dictionary] = [] ## repaires et grottes creusés dans une montagne (massif.gd)
+var stables: Array[Dictionary] = [] ## écuries (stable_plan.gd) : {pos, rot, building}
 var rock_cells := {}                 ## case -> la montagne qui en peint le sol
 var caps := {}                       ## case creusée -> altitude de la montagne au-dessus (carte, versants)
 var dragon := {}                     ## la montagne du Dragon de brume (dragon_plan.gd), {} sans elle

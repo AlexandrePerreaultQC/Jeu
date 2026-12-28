@@ -382,7 +382,7 @@ func _place(key: String) -> Transform3D:
 				ahead = -at
 			"troll":
 				for lair in data.lairs:
-					if lair.boss == "troll":
+					if lair.kind == "troll_cave":
 						var out := Massif.entries(lair)[0]
 						at = lair.pos + out * (float(lair.spec.massif.mouth) + CAVE_YARD)
 						ahead = -out

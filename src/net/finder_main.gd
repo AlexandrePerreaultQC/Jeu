@@ -1,7 +1,7 @@
 extends Node
 ## Le serveur de recherche de partie, seul dans son exécutable (docs/serveur.md).
 ## Aucun réglage obligatoire. Options après « -- » : --port=, --dossier=, --salles=,
-## --bots-apres=, --depart-apres=, --sans-upnp, --sans-maj. « --paire=1 » et « --successeur »
+## --bots-apres=, --depart-apres=, --par-adresse=, --sans-upnp, --sans-maj. « --paire=1 » et « --successeur »
 ## sont posées par le serveur lui-même quand il se met à jour (server_update.gd).
 
 const FinderServer := preload("res://src/net/finder_server.gd")
@@ -49,6 +49,8 @@ func _ready() -> void:
 				server.bots_after = value.to_float()
 			"--depart-apres":
 				server.start_after = value.to_float()
+			"--par-adresse":
+				server.per_address = clampi(value.to_int(), 1, FinderRules.PER_ADDRESS_MAX)
 			"--sans-upnp":
 				_upnp = false
 	var identity := FinderServer.identity(_folder)
@@ -79,6 +81,8 @@ func _ready() -> void:
 	print("Serveur %s prêt : ports UDP %d et %d" % [Version.VERSION, port,
 			port + NetRules.CERT_PORT_OFFSET])
 	print("Empreinte : %s" % identity.print.hex_encode())
+	if server.per_address != NetRules.PER_ADDRESS:
+		print("Connexions par adresse : %d" % server.per_address)
 	if _upnp:
 		print("Ouverture du port sur la box (UPnP)…")
 		_open_ports()
