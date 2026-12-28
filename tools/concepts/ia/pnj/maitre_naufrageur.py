@@ -569,7 +569,7 @@ def deux():
     def lames_(q, n):   # la cuirasse : lames horizontales qui se recouvrent, comme une carapace
         y = q[:, 1] + 0.10 * np.abs(q[:, 0])
         u = ((y - 0.985) / 0.0560) % 1.0
-        h = 0.0105 * (1 - u) * L.step(0.985, 0.990, y) * L.step(1.372, 1.362, y)
+        h = 0.0105 * (1 - u) * L.step(0.985, 0.990, y) * L.step(1.372, 1.362, y) * L.step(0.985, 0.995, q[:, 1])      # rien ne dépasse sous l'ourlet de laiton
         around = np.hypot(q[:, 0], q[:, 1] - 1.168)
         keep = 1 - L.step(0.114, 0.106, around) * (q[:, 2] < 0)
         return h * keep
