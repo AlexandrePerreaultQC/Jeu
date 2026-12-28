@@ -229,6 +229,7 @@ def harpiste(draft, out):
     mancheron = h.arm_cloth((0.076, 0.077, 0.079, 0.081, 0.083), 'laine', to=-0.150, ease=0.10, stretch=1.06, seed=9)
     h.sleeve(mancheron, 'laine_mancheron', (420, 0), name='mancheron', cuff=0.012, inside=0.05)
     h.forearms(340)
+    h.hose((128, 122, 108), shoe=0.170)
     C.shoe(h, 'cuir_bottine', 'botte', 0.170, (850, 420), width=0.90, long=0.94)
 
     env = h.envelope([chemise, robe])

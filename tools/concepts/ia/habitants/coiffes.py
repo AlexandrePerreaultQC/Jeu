@@ -674,7 +674,7 @@ def pan(bag, mat, path, across, wide, ripple, out, waves=2.6, phase=0.6, thick=0
     return G
 
 
-def chaperon(h, mat, y=(46.0, 24.0), roll=16.0, side=-1, crest=1.0, tail=0.300, tris=1900, name='coiffe_roulee', seed=1):
+def chaperon(h, mat, y=(46.0, 24.0), roll=16.0, side=-1, crest=1.0, tail=0.300, tris=2300, name='coiffe_roulee', seed=1):
     """Chaperon de bourgeois : bourrelet d'étoffe torsadé autour de la tête, crête drapée qui retombe
     du côté side, et cornette qui pend de l'autre (tail : sa longueur, m). y : hauteur du bourrelet
     devant et derrière (mm). Rend son volume."""
@@ -687,28 +687,65 @@ def chaperon(h, mat, y=(46.0, 24.0), roll=16.0, side=-1, crest=1.0, tail=0.300, 
         return (np.sin(q) * rx, ym + dy * np.cos(q) + 1.8 * np.sin(3 * q + seed), -8 + np.cos(q) * rf)
     a = np.linspace(0, math.tau, 41)
     ring = np.array([hd.at(*centre(q)) for q in a])
-    big = roll * 1.5 * k
-    f = L.Field(*[L.ticks(p, q, 0.0024 * h.step) for p, q in zip(ring.min(0) - big, ring.max(0) + [big, 74 * k, big])])
-    f.ell(hd.at(0, ym - 2, -10), np.array([rx - 2, 126 - ym, rf - 2]) * k, 0.004)
-    f.path(ring[:22], np.full(22, roll) * k, 0.005, 44)
-    f.path(ring[20:], np.full(21, roll) * k, 0.005, 44)
+
+    def mass(g):                                                            # le fond bouffe un peu au-dessus du bourrelet
+        g.ell(hd.at(-side * 4, 74, -16), np.array([76, 50, 92]) * k, 0.010)
+        g.path(ring[:22], np.full(22, roll) * k, 0.005, 44)
+        g.path(ring[20:], np.full(21, roll) * k, 0.005, 44)
+    f = cap_volume(h, lambda q: ym + dy * np.cos(q) - 2, 6.0, 4.0, extra=mass, room=0.030)
     for j in range(15):                                                     # l'étoffe est tordue
         q = j / 15 * math.tau + np.linspace(0, 0.62, 12)
         w = np.linspace(-1.9, 1.7, 12)
         c = np.array([hd.at(*centre(z)) for z in q])
         d = L.unit(np.stack([np.sin(q) * rf, 0 * q, -np.cos(q) * rx], 1))
         f.stroke(f.settle(c + (d * np.cos(w)[:, None] + np.array([0, 1.0, 0]) * np.sin(w)[:, None]) * roll * k), 0.0095, 0.0044, 0.0022, 0.6, seed=seed + j)
+    for j in range(9):                                                      # plis du fond, tirés vers la crête
+        q = j / 9 * math.tau + 0.3
+        pts = [(side * 22 + 8 * math.sin(q), 124, -10 + 8 * math.cos(q)), (side * 10 + 44 * math.sin(q), 110, -12 + 50 * math.cos(q)), (66 * math.sin(q), 78, -12 + 80 * math.cos(q))]
+        f.stroke(f.line(hd.pts(pts), 18), 0.011, 0.0040, 0.0024, 0.5, wobble=0.003, seed=seed + 40 + j)
     f.push(lambda p, n: 0.0008 * L.fbm(p, 40, 3, seed + 9))
     f.rim = lambda q: ym + dy * np.cos(q) - roll * 0.55
     put(h, f, name, mat, tris)
     bag, s = L.Kitbag(), side
-    pan(bag, mat, hd.pts([(-s * 26, 104, -4), (s * 18, 134, 0), (s * 74, 126, 4), (s * 108, 86, 8), (s * 121, 34, 8), (s * 117, 34 - 62 * crest, 4)]), hd.at(0, 0, 1) - hd.at(0, 0, 0),
-        np.array([20, 48, 66, 78, 86, 94]) * k, np.array([2, 7, 9, 10, 12, 14]) * k, (s, 0.9, 0), waves=2.4, phase=0.5 + seed, rows=13, cols=29, scallop=0.10, teeth=7, sag=0.022)
+    pan(bag, mat, hd.pts([(-s * 20, 112, -8), (s * 14, 131, -4), (s * 62, 126, 0), (s * 98, 92, 4), (s * 114, 40, 6), (s * 113, 40 - 66 * crest, 4)]), hd.at(0, 0, 1) - hd.at(0, 0, 0),
+        np.array([16, 42, 62, 76, 86, 94]) * k, np.array([2, 8, 10, 11, 13, 15]) * k, (s, 0.9, 0), waves=2.4, phase=0.5 + seed, rows=13, cols=29, scallop=0.10, teeth=7, sag=0.022)
     if tail:
-        m = tail / k
-        pan(bag, mat, hd.pts([(s * 20, 112, 22), (-s * 42, 122, 26), (-s * 88, 96, 30), (-s * 106, 44, 36), (-s * 106, 44 - m * 0.35, 48), (-s * 100, 44 - m * 0.70, 62), (-s * 96, 44 - m, 70)]), hd.at(0, 0, 1) - hd.at(0, 0, 0),
-            np.array([16, 19, 20, 20, 20, 21, 22]) * k, np.array([2, 3.5, 4, 4, 4, 4, 4]) * k, (-s, 0.5, 0), waves=0.9, phase=1.2, rows=20, cols=8, scallop=0.0)
+        m = tail / k                                                        # elle sort de sous le bourrelet et tombe droit, un peu vrillée
+        x0 = rx + roll * 0.55
+        pan(bag, mat, hd.pts([(-s * (x0 - 26), ym + 22, 10), (-s * (x0 + 2), ym + 18, 12), (-s * (x0 + 13), ym - 4, 14), (-s * (x0 + 9), ym - m * 0.25, 20), (-s * (x0 + 6), ym - m * 0.55, 30), (-s * (x0 + 8), ym - m * 0.80, 38), (-s * (x0 + 12), ym - m, 42)]), hd.at(0, 0, 1) - hd.at(0, 0, 0),
+            np.array([13, 15, 16, 17, 18, 20, 22]) * k, np.array([2, 3.5, 4.5, 5, 5, 5, 5]) * k, (-s, 0.5, 0), waves=1.1, phase=1.2, rows=20, cols=9, scallop=0.10, teeth=1)
     h.add('tete', bag, name + '_pans', 60)
+    return f
+
+
+def beret(h, mat, y=(48.0, 26.0), wide=112.0, puff=26.0, side=-1, lean=26.0, band=8.0, tris=1900, name='toque', gathers=16, seed=2):
+    """Toque de velours : un large plateau froncé dans un bandeau, penché du côté side. y : hauteur du
+    bandeau devant et derrière (mm) ; wide : rayon du plateau ; lean : de combien il glisse (mm)."""
+    hd = h.head
+    k = hd.scale / 1000.0
+    ym, dy = (y[0] + y[1]) / 2, (y[0] - y[1]) / 2
+    rx, rf = 77 + band * 0.3, 95 + band * 0.3
+    a = np.linspace(0, math.tau, 41)
+    ring = np.array([hd.at(np.sin(q) * rx, ym + dy * np.cos(q), -8 + np.cos(q) * rf) for q in a])
+    c = np.array([side * lean, 100.0, -20.0])
+    tilt = side * 0.17
+
+    def mass(g):
+        g.ell(hd.at(side * 8, 84, -14), np.array([80, 40, 94]) * k, 0.012)
+        g.ell(hd.at(*c), np.array([wide, puff, wide * 1.06]) * k, 0.016, rot=(0.07, 0.0, -tilt))
+        for a_, b_ in ((0, 22), (20, 41)):
+            g.path(ring[a_:b_], np.full(b_ - a_, band) * k, 0.004, 44)
+    f = cap_volume(h, lambda q: ym + dy * np.cos(q) - 2, 6.0, 4.0, extra=mass, room=0.075)
+    rnd = np.random.default_rng(seed)
+    for j in range(gathers):                                                 # fronces, du bandeau au bord du plateau
+        q = (j + 0.4 * rnd.random()) / gathers * math.tau
+        s_, c_ = math.sin(q), math.cos(q)
+        edge = c + np.array([s_ * wide * 0.98, -puff * 0.35 + s_ * wide * math.tan(tilt) * -1.0 * side * side, c_ * wide * 1.02])
+        pts = [(s_ * (rx + 6), ym + dy * c_ + band + 3, -8 + c_ * (rf + 6)), tuple((np.array([s_ * rx * 1.05, ym + dy * c_ + 26, -8 + c_ * rf * 1.05]) + edge) / 2), tuple(edge), tuple(c + (edge - c) * 0.62 + [0, puff * 0.80, 0])]
+        f.stroke(f.line(hd.pts(pts), 18), 0.011 + 0.003 * rnd.random(), 0.0046, 0.0030, 0.6, wobble=0.003, seed=seed + j)
+    f.push(lambda p, n: 0.0009 * L.fbm(p, 34, 3, seed + 9))
+    f.rim = lambda q: ym + dy * np.cos(q) - band * 0.6
+    put(h, f, name, mat, tris)
     return f
 
 

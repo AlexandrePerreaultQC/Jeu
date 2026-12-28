@@ -90,6 +90,47 @@ def trimmed(cloth, keep):
     return out
 
 
+def ends(cloth, env, y, off, reach, lift, high=False, flat=0.030):
+    """Remet à sa place le bord d'une nappe qui a glissé : son bas (ou son haut, avec high) finit à la
+    hauteur y + off ; l'écart se fond sur reach (m). Près du bord, sur flat (m), elle est posée à plat
+    sur le volume porté, sans pli. Change l'étoffe."""
+    P = cloth.P
+    n, m = P.shape[:2]
+    edge = P[0] if high else P[-1]
+    move = y + off - edge[:, 1]                                     # colonne par colonne
+    S = np.abs(cloth.S - (cloth.S[:1] if high else cloth.S[-1:]))
+    P[..., 1] += move * (1 - L.step(0.0, 1.0, S / np.maximum(reach + np.abs(move) * 1.6, 1e-6)))
+    k = 1 - L.step(flat, flat + 0.050, np.abs(P[..., 1] - (y + off)))
+    rows = np.nonzero(k.max(1) > 0.002)[0]
+    on = env.settle(P[rows].reshape(-1, 3).copy(), lift).reshape(len(rows), m, 3)
+    P[rows] = P[rows] * (1 - k[rows][..., None]) + on * k[rows][..., None]
+    refresh(cloth)
+    return cloth
+
+
+def level(cloth, y=None, rounded=0.030, wave=0.0):
+    """Coupe le bas d'une nappe d'équerre : le bord finit à la hauteur y (par défaut, la sienne en
+    moyenne), les coins arrondis d'autant. L'écart se répartit sur toute la longueur."""
+    P = cloth.P
+    n, m = P.shape[:2]
+    u = np.linspace(-1, 1, m)
+    y = float(np.median(P[-1, m // 6:-m // 6, 1])) if y is None else y
+    aim = y + rounded * np.abs(u) ** 5 + wave * np.sin(u * 7.0)
+    top = P[0, :, 1]
+    k = (top - aim) / np.maximum(top - P[-1, :, 1], 1e-6)
+    P[..., 1] = top - (top - P[..., 1]) * k
+    refresh(cloth)
+    return cloth
+
+
+def refresh(cloth):
+    """Recalcule les normales d'une étoffe dont on a déplacé les points."""
+    keep = {k: getattr(cloth, k) for k in ('ys', 'row', 'axis', 'angles') if hasattr(cloth, k)}
+    cloth.__init__(cloth.P, cloth.S, cloth.V, cloth.wide, cloth.closed, cloth.flip)
+    for k, v in keep.items():
+        setattr(cloth, k, v)
+
+
 def fringe(h, piece, mat, cloth, length=0.045, gap=2, r=0.0016, edge='low', cols=None, seed=1, name='franges', clump=1.0):
     """Franges tordues au bord d'un châle."""
     rnd = np.random.default_rng(seed)
@@ -167,21 +208,32 @@ def apron(h, env, top=0.965, low=0.42, half=0.80, fabric='lin', m=64, flare=0.07
     return h.wear(top, low, None, **{**dict(over=env, flare=flare, m=m, step=step, frames=frames, lift=0.006, arms=None, fabric=fabric, span=(-half, half), seed=seed, ease=0.10), **more})
 
 
-def bib_apron(h, cloths, mat, top=1.335, low=0.400, half=(0.60, 0.84, 1.12), skirt=1.05, waist=0.985, fabric='cuir', flare=0.09, seed=3, thick=0.005, strap='cuir_sangle', wide=0.022, tris=(750, 950), **more):
+BELT_OVER = 0.0130                                                  # la ceinture passe par-dessus un tablier de cuir
+
+
+def bib_apron(h, cloths, mat, top=1.335, low=0.400, half=(0.60, 0.84, 1.12), skirt=1.05, waist=0.985, belt=0.036, fabric='cuir', flare=0.09, seed=3, thick=0.005, strap='cuir_sangle', wide=0.022, tris=(750, 950), stiff=16, **more):
     """Tablier de métier à bavette : la bavette tient au buste, la jupe au bassin, la ceinture cache
     la coupe, une bride passe derrière le cou. cloths : ce qui est déjà porté ; half : demi-angles de
-    la bavette, du haut à la taille. Rend (volume porté, bavette, jupe)."""
-    env = h.envelope(cloths)
+    la bavette, du haut à la taille ; belt : hauteur de la ceinture qui viendra par-dessus ; stiff :
+    raideur (plis adoucis). Rend (volume porté, bavette, jupe) ; la ceinture se règle sur le volume
+    d'avant le tablier (env.under), avec BELT_OVER de jeu."""
+    env = under = h.envelope(cloths)
     w = lambda y: float(np.interp(y, [waist - 0.02, (waist + top) / 2, top], half[::-1]))
-    bib = h.wear(top, waist - 0.002, None, over=env, lift=0.006, arms=None, fabric=fabric, span=lambda y: (-w(y), w(y)), m=44, ease=0.03, stretch=1.0, frames=26, seed=seed)
+    bib = h.wear(top, waist - 0.030, None, over=env, lift=0.006, arms=None, fabric=fabric, span=lambda y: (-w(y), w(y)), m=44, ease=0.03, stretch=1.0, frames=26, seed=seed)
+    bib.P[:] = E.relax(bib.P, stiff // 2, False, 0.5, False)
+    ends(bib, env, waist, -belt * 0.30, 0.045, 0.0055, flat=belt * 0.9)              # le bas finit net, à plat sous la ceinture
     sheet(h, bib, mat, 'torse', tris[0], 'bavette', hem=0.008, thick=thick, edges='high,sides')
     bas = apron(h, env, waist + 0.016, low, skirt, fabric, m=60, flare=flare, seed=seed + 1, **{'ease': 0.02, 'stretch': 1.0, **more})
+    bas.P[:] = E.relax(bas.P, stiff, False, 0.5, False)             # un cuir épais ne garde que de grands plis
+    level(bas)
+    ends(bas, env, waist, belt * 0.30, 0.060, 0.0055, high=True, flat=belt * 0.9)    # le haut aussi
     sheet(h, bas, mat + '_bas', 'bas', tris[1], 'tablier', hem=0.008, thick=thick, edges='low,sides')
     for name in list(h.clothes):                                    # ce qui est dessous n'en ressort pas
-        h.beneath(bib, 'torse', name, 0.004, 0.030)
-        h.beneath(bas, 'bas', name, 0.005, 0.040)
+        h.beneath(bib, 'torse', name, 0.006, 0.030)
+        h.beneath(bas, 'bas', name, 0.006, 0.040)
     h.clothes += ['bavette', 'tablier']
     env = h.envelope([*cloths, bib, bas])
+    env.under = under
     c0, c1 = bib.P[0][0], bib.P[0][-1]                              # les coins du haut
     x = abs(c0[0]) * 0.5 + abs(c1[0]) * 0.5
     way = [c1 - [0, 0.012, 0], c1 + [0, 0.010, 0], env.front(x * 0.96, 1.405), env.top(x * 0.92, -0.012), env.back(x * 0.62, 1.455), env.back(0.0, 1.440), env.back(-x * 0.62, 1.455), env.top(-x * 0.92, -0.012), env.front(-x * 0.96, 1.405), c0 + [0, 0.010, 0], c0 - [0, 0.012, 0]]
@@ -231,19 +283,35 @@ def dags(cloth, count, depth=0.18, shape='pointe', start=0.0):
 
 # --- Laine et fourrure aux bords --------------------------------------------------------
 
-def edges(cloth, sides='low,high,cotes'):
-    """Bords d'une nappe ouverte, en lignes qui se suivent : (points, normales, fermée)."""
+def edges(cloth, sides='low,high,cotes', out=False):
+    """Bords d'une nappe ouverte, en lignes qui se suivent : (points, normales), et avec out ce qui
+    s'écarte de l'étoffe. « gauche » et « droite » : un seul des deux côtés."""
     P, N = cloth.P, cloth.N
     parts = []
+    if 'gauche' in sides:
+        parts.append((P[::-1, 0], N[::-1, 0], P[::-1, 0] - P[::-1, 1]))
     if 'high' in sides:
-        parts.append((P[0], N[0]))
-    if 'cotes' in sides:
-        parts.append((P[:, -1], N[:, -1]))
+        parts.append((P[0], N[0], P[0] - P[1]))
+    if 'cotes' in sides or 'droite' in sides:
+        parts.append((P[:, -1], N[:, -1], P[:, -1] - P[:, -2]))
     if 'low' in sides:
-        parts.append((P[-1][::-1], N[-1][::-1]))
+        parts.append((P[-1][::-1], N[-1][::-1], P[-1][::-1] - P[-2][::-1]))
     if 'cotes' in sides:
-        parts.append((P[::-1, 0], N[::-1, 0]))
-    return np.concatenate([a for a, _ in parts]), np.concatenate([b for _, b in parts])
+        parts.append((P[::-1, 0], N[::-1, 0], P[::-1, 0] - P[::-1, 1]))
+    a, b, c = (np.concatenate(k) for k in zip(*parts))
+    return (a, b, L.unit(c)) if out else (a, b)
+
+
+def bare(h, piece, name, keep):
+    """Retire d'une pièce ce qu'on ne voit jamais (sous un autre vêtement) : keep(points) > 0 reste."""
+    left = []
+    for ob in h.pieces[piece]:
+        if ob.name.startswith(name):
+            maille.clip(ob, keep)
+            if len(ob.data.polygons) == 0:
+                continue
+        left.append(ob)
+    h.pieces[piece] = left
 
 
 def fluff(h, piece, name, mat, line, r=0.012, tris=900, closed=False, lumps=0.0035, freq=95.0, flat=0.85, normals=None, seed=1, gap=0.010):
@@ -277,7 +345,17 @@ def fluff(h, piece, name, mat, line, r=0.012, tris=900, closed=False, lumps=0.00
     return ob
 
 
-def pelt(h, piece, name, line, r=0.016, colors=((58, 48, 40), (112, 96, 80), (168, 152, 130)), length=0.028, gap=0.019, size=0.0070, closed=False, way=(0, -1.0, 0), out=0.8, tris=700, rows=4, seed=1, flat=None, shift=None, grey=None, gravity=0.25, want=None):
+class Nowhere:
+    """Une peau absente : une fourrure loin de la tête n'a rien dessous."""
+
+    def value(self, v):
+        return np.full(len(np.asarray(v).reshape(-1, 3)), 1.0, F)
+
+    def normal(self, v, e=0.0):
+        return np.tile(np.array([0, 1.0, 0], F), (len(np.asarray(v).reshape(-1, 3)), 1))
+
+
+def pelt(h, piece, name, line, r=0.016, colors=((58, 48, 40), (112, 96, 80), (168, 152, 130)), length=0.028, gap=0.019, size=0.0070, closed=False, way=(0, -1.0, 0), out=0.8, tris=700, rows=4, seed=1, flat=None, shift=None, grey=None, gravity=0.25, want=None, profile=(0.60, 1.0, 0.95, 0.60, 0.10), wide=1.3, jitter=0.18):
     """Bordure de fourrure à longs poils : un boudin le long d'une ligne, et ses mèches. way : où va
     le poil ; out : part qui s'écarte du boudin ; flat : (direction, facteur) pour l'aplatir ; shift :
     déplacement vers le repère de la pièce (avant-bras)."""
@@ -307,12 +385,66 @@ def pelt(h, piece, name, line, r=0.016, colors=((58, 48, 40), (112, 96, 80), (16
         c = P[tree.query(p)[1]]
         return w + out * L.unit(p - c + 1e-9)
     test = want or (lambda v: np.ones(len(v), bool))
-    lk = H.cover(f, test, flow, length, gap, size, seed=seed, lift=(-0.0010, 0.0035, 0.0045), gravity=gravity, free=0.7, steps=5, sway=0.35, profile=(0.60, 1.0, 0.95, 0.60, 0.10), stray=0.05)
+    lk = H.cover(f, test, flow, length, gap, size, seed=seed, lift=(-0.0010, 0.0035, 0.0045), gravity=gravity, free=0.7, steps=5, sway=0.35, profile=profile, stray=0.05, jitter=jitter)
     first = len(h.pieces.setdefault(piece, []))
-    h.hair(name, f, lk, colors, tris, piece=piece, rows=rows, wide=1.3, grey=grey)
+    h.hair(name, f, lk, colors, tris, piece=piece, skin=Nowhere(), rows=rows, wide=wide, grey=grey)
     if shift is not None:
         shifted(h.pieces[piece][first:], shift)
     return f, lk
+
+
+def fur(h, piece, name, line, r=0.016, colors=((58, 48, 40), (112, 96, 80), (168, 152, 130)), way=(0, -1.0, 0), closed=False, rows=(-0.4, 0.5, 1.4, 2.2), back=1, teeth=0.0125, length=1.9, out=0.36, rough=0.16, sides=6, seed=1, shift=None, res=2.2, front=None, tails=None):
+    """Bordure de fourrure fournie : un boudin et des rangs de poils serrés, aux pointes inégales
+    (poils.pelage). way : sens du poil, pour toute la ligne ou à chaque point ; front : à chaque point,
+    le côté qu'on voit ; rows, back, teeth, length, out : voir pelage. shift : comme pelt. tails :
+    (écart, couleur) des petites queues noires de l'hermine."""
+    line = np.asarray(line, float)
+    way = np.broadcast_to(np.asarray(way, float), line.shape)
+    front = None if front is None else np.asarray(front, float)
+    keep = np.concatenate([[True], np.linalg.norm(np.diff(line, axis=0), axis=1) > 1e-5])
+    line, way, front = line[keep], way[keep], None if front is None else front[keep]
+    if closed:
+        line, way = np.vstack([line, line[:1]]), np.vstack([way, way[:1]])
+        front = None if front is None else np.vstack([front, front[:1]])
+    s = L.arc_length(line)
+    q = np.linspace(0, s[-1], max(int(s[-1] / 0.024), 8))
+    even = lambda a: np.stack([np.interp(q, s, a[:, k]) for k in range(3)], 1)
+    P_, W, N = even(line), even(way), None if front is None else even(front)
+    n = len(q)
+    rnd = np.random.default_rng(seed)
+    R = r * (1 + rough * np.convolve(rnd.normal(0, 1, n + 2), np.ones(3) / 3, 'valid')[:n] * 1.6)
+    if closed:
+        R[-1] = R[0]
+    base, lock = 'poil_' + name, 'meche_' + name
+    bag = L.Kitbag()
+    if closed:
+        K.closed_tube(bag, base, P_[:-1], R[:-1] * 0.92, sides, tuple(-W.mean(0)))
+    else:
+        L.tube(bag, base, P_, R * 0.92, sides)
+    first = len(h.pieces.setdefault(piece, []))
+    h.add(piece, bag, 'boudin_' + name, 80)
+    h.pieces[piece].append(H.pelage('pelage_' + name, lock, P_, R, W, rows, teeth, length, out, back, closed, seed=seed, front=N))
+    dark, mid = (np.asarray(k, F) for k in colors[:2])
+    h.recipes[base] = lambda t: (L.mix(dark, mid, np.clip(0.45 + 0.7 * Mt.noise(t, 220, 3, seed), 0, 1)), np.zeros(len(t), F))
+    h.dense.setdefault(base, 0.6)
+    if lock not in h.swatches:
+        h.swatches[lock] = H.lock_swatch(np.asarray(colors[0]) * 1.10, colors[1], colors[2], seed, res=res, strands=20, gloss=0.06, edge=0.14, contrast=0.26)
+    if tails:
+        bag = L.Kitbag()
+        middle = P_.mean(0)
+        for i, d in enumerate(np.arange(tails[0] * 0.5, s[-1], tails[0])):
+            at = lambda a: np.array([np.interp(d, q, a[:, k]) for k in range(3)])
+            c, w, t = at(P_), L.unit(at(W)), L.unit(np.gradient(P_, axis=0)[int(np.argmin(np.abs(q - d)))])
+            side = L.unit(np.cross(t, w - t * (w @ t)))
+            side = side * np.sign(side @ (at(N) if N is not None else c - middle) or 1.0)
+            up = -L.unit(w - t * (w @ t))
+            put = lambda a, far, lay: c + (up * math.cos(a) + side * math.sin(a)) * r * far + w * lay
+            a0 = 0.95 if i % 2 else 1.45
+            L.tube(bag, 'poil_queue', [put(a0, 1.10, 0), put(a0 + 0.30, 1.24, 0.008), put(a0 + 0.55, 1.28, 0.019), put(a0 + 0.75, 1.22, 0.030)], [0.0016, 0.0042, 0.0034, 0.0004], 4)
+        h.add(piece, bag, 'queues_' + name, 80)
+        h.recipes['poil_queue'] = lambda t: (np.asarray(tails[1], F) * (0.85 + 0.3 * Mt.noise(t, 400, 2, seed))[:, None], np.zeros(len(t), F))
+    if shift is not None:
+        shifted(h.pieces[piece][first:], shift)
 
 
 def fleece(light=(196, 180, 148), dark=(104, 86, 62), freq=95.0, seed=1, dirt=0.3):

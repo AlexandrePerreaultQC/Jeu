@@ -105,6 +105,7 @@ def teinturiere(draft, out):
     manche = h.arm_cloth((0.074, 0.074, 0.076, 0.078, 0.072), 'laine', to=-0.212, ease=0.10, stretch=1.12, seed=14)
     h.sleeve(manche, 'laine_manche', (850, 0), cuff=0.044, cuff_mat='lin_revers')
     h.forearms(640, upper=-0.085, stain=dyed_skin(-0.285, 0.115, 10))
+    h.hose((132, 118, 96), shoe=0.225)
     f = C.shoe(h, 'cuir_botte', 'botte', 0.225, (850, 500), width=0.92, long=0.95, calf=0.98)
     C.laces(h, f, 'lacet', count=5)
 
@@ -201,19 +202,19 @@ def tailleur(draft, out):
     Q.handlebar(h, 'moustache', gris, reach=60.0, rise=20.0, size=7.4, count=11, lift=6.0, grey=((176, 162, 140), 0.35))
     h.hands('poing', 'poing', bar=0.0165, bar_left=0.0108, red=0.8, hairy=0.4, veins=0.35)
 
-    chemise = h.wear(1.488, 0.560, belt=(0.985, 0.024), neck=E.neckline(-0.058, 0.010, point=0.060), fabric='lin', ease=0.15, stretch=1.05, flare=0.090, m=128, seed=111)
+    chemise = h.wear(1.488, 0.560, belt=(0.985, 0.024), neck=E.neckline(-0.058, 0.010, point=0.060), fabric='lin', ease=0.15, stretch=1.05, flare=0.125, m=128, seed=111)
     h.garment(chemise, 'lin_chemise', (2200, 1300), 0.985, 'chemise', hem=0.010, collar=0.020)
     h.tuck(chemise)
     manche = h.arm_cloth((0.084, 0.083, 0.083, 0.084, 0.076), 'lin', to=-0.212, ease=0.16, stretch=1.17, seed=15)
     h.sleeve(manche, 'lin_manche', (900, 0), cuff=0.050)
     h.forearms(640, hairy=0.75, upper=-0.085)
-    braie = h.leg_cloth((0.096, 0.094, 0.088, 0.084, 0.078), 'drap', to=-0.600, ease=0.14, stretch=1.11)
+    braie = h.leg_cloth((0.092, 0.090, 0.086, 0.083, 0.078), 'drap', to=-0.600, ease=0.14, stretch=1.11)
     h.trousers(braie, 'drap_braie', (550, 520), cuff=0.0)
     f = C.shoe(h, 'cuir_botte', 'botte', 0.235, (950, 520), width=1.06, loose=0.004, cuff=0.024)
     C.laces(h, f, 'lacet', count=4)
 
-    env, bib, jupe = D.bib_apron(h, [chemise], 'cuir_tablier', top=1.340, low=0.500, half=(0.60, 0.86, 1.10), skirt=0.92, seed=112, flare=0.14)
-    h.belt(env, 0.985, 0.052, 'cuir_ceinture', buckle={'mat': 'metal_boucle', 'x': -0.03, 'r': 0.0040}, thick=0.0065, lift=0.003)
+    env, bib, jupe = D.bib_apron(h, [chemise], 'cuir_tablier', top=1.340, low=0.500, half=(0.60, 0.86, 1.10), skirt=0.92, belt=0.052, seed=112, flare=0.14)
+    h.belt(env.under, 0.985, 0.052, 'cuir_ceinture', buckle={'mat': 'metal_boucle', 'x': -0.03, 'r': 0.0040}, thick=0.0065, lift=D.BELT_OVER, press=False)
     bag = L.Kitbag()
     a = 1.18                                                                # équerre glissée dans la ceinture, à droite
     n, s = out_at(a)
@@ -287,7 +288,7 @@ def tailleur(draft, out):
     main_d, coude_d = [0.415, 1.085, -0.285], [0.75, -0.55, 0.55]
     arme = B.grip(main_d, coude_d, 82)
     h.pose.update({'mains': [[-0.225, 1.095, -0.315], main_d], 'coudes': [[-0.80, -0.55, 0.55], coude_d], 'poing': arme, 'arme': arme, 'arme_haut': [0.9, 0.0, 0.3],
-                   'chest': [0.0, 0.05, 0.0], 'head': [0.0, 0.10, 0.03], 'pieds': [[-0.165, 0, -0.06], [0.175, 0, 0.06]], 'pointes': [[0, 0.26, 0], [0, -0.30, 0]]})
+                   'chest': [0.0, 0.05, 0.0], 'head': [0.0, 0.10, 0.03], 'pieds': [[-0.138, 0, -0.03], [0.148, 0, 0.06]], 'pointes': [[0, 0.26, 0], [0, -0.30, 0]]})
     h.finish(out, 'Le tailleur de pierre', "Il a bâti la moitié des murs de l'île. Moustache en guidon, tablier de cuir poudré de pierre, maillet, ciseaux, équerre et fil à plomb.", tete=(0.0, 1.655, -0.02), rayon=0.232)
 
 
@@ -319,8 +320,8 @@ def cordonnier(draft, out):
     f = C.shoe(h, 'cuir_soulier', 'soulier', 0.112, (1000, 0), width=0.96, point=0.010)
     C.laces(h, f, 'lacet', count=3)
 
-    env, bib, jupe = D.bib_apron(h, [tunique], 'cuir_tablier', top=1.320, low=0.585, half=(0.56, 0.80, 1.05), skirt=0.92, seed=122, flare=0.12)
-    h.belt(env, 0.985, 0.030, 'cuir_ceinture', thick=0.005)
+    env, bib, jupe = D.bib_apron(h, [tunique], 'cuir_tablier', top=1.320, low=0.585, half=(0.56, 0.80, 1.05), skirt=0.92, belt=0.032, seed=122, flare=0.12)
+    h.belt(env.under, 0.985, 0.032, 'cuir_ceinture', thick=0.005, lift=D.BELT_OVER, press=False)
     bag = L.Kitbag()                                                        # nœud du tablier, dans le dos
     n, s = out_at(math.pi)
     Q.bow(bag, 'cuir_ceinture', env.around(0.985, math.pi) + n * 0.008, n, s, 0.9, 1.0, tails=((s * 0.25 - [0, 1.0, 0], 0.150, 0.024), (-s * 0.20 - [0, 1.0, 0], 0.120, 0.024)))

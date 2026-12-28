@@ -377,17 +377,25 @@ class Habitant:
 
     # --- vêtements
 
-    def sleeve(self, cloth, mat, tris=(900, 700), name='manche', cuff=0.016, cuff_mat=None, inside=0.035, head_rows=0, sink=None):
+    def sleeve(self, cloth, mat, tris=(900, 700), name='manche', cuff=0.016, cuff_mat=None, inside=0.035, head_rows=0, sink=None, lined=0.0):
         """Range une manche montée (etoffe.sleeve, repère de l'épaule) sur bras et avant-bras. sink : la
-        tête se resserre (part du premier rang), pour entrer dans une épaule étroite ou sans manche."""
+        tête se resserre (part du premier rang), pour entrer dans une épaule étroite ou sans manche.
+        head_rows : premier rang gardé ; passé le coude, il ne reste que la manchette.
+        lined : hauteur doublée d'une manche large, dont on voit le dedans (m)."""
         if sink:
             cloth = cloth.tapered(sink)
         n = len(cloth.P)
         e = cloth.row(EL)
         long_ = cloth.axis[-1][1] < EL - 0.03
         joint = ((0, EL, 0.002), 0.996)
-        self.pieces['bras_d'] += cloth.object(name + '_haut', mat, tris[0], rows=(head_rows, e if long_ else n - 1), top=(None, 0.996, (-1, -0.12, 0)), bottom=((0, EL, 0.002), 0.996, None, 0.80) if long_ else None)
-        low = cloth.object(name + '_bas', mat, tris[1], rows=(e, n - 1), top=joint) if long_ else []
+        if head_rows < e:
+            self.pieces['bras_d'] += cloth.object(name + '_haut', mat, tris[0], rows=(head_rows, e if long_ else n - 1), top=(None, 0.996, (-1, -0.12, 0)), bottom=((0, EL, 0.002), 0.996, None, 0.80) if long_ else None)
+        low = cloth.object(name + '_bas', mat, tris[1], rows=(max(e, head_rows), n - 1), top=joint if head_rows < e else None, back=0.003 if lined else 0.0, lining=mat + '_envers' if lined else None) if long_ else []
+        if lined and low:
+            self.inside(mat)
+            end = float(cloth.P[-1, :, 1].mean()) + lined
+            maille.clip(low[1], lambda v: end - v[:, 1])
+            low += cloth.plug(name + '_fond', mat + '_envers', drop=-0.012, row=cloth.row(min(EL, end) - 0.024), off=0.0, below=True)      # on ne voit pas au travers du coude
         if cuff:
             band = cloth.hem(name + '_poignet', cuff_mat or mat, 'low', cuff, inside)
             if long_:
@@ -419,6 +427,15 @@ class Habitant:
         obs = cloth.object(name, mat, tris, rows=(cloth.row(top), n - 1), bottom=(c, 0.996, None, 0.85) if ankle else None)
         self.pieces['tibia_d'] += P.shift(obs, (0, -KN, 0))
         return cloth
+
+    def hose(self, color, dark=None, shoe=0.10, tris=300, mat='laine_bas', seed=1):
+        """Bas de laine sous une longue jupe, du genou jusque dans le soulier (shoe : sa hauteur) : à
+        chaque pas la jupe découvre une jambe, pas un vide."""
+        low = KN - 0.412 + shoe - 0.030
+        c = self.leg_cloth((0.084, 0.078, 0.066, 0.061, 0.043 if shoe < 0.15 else 0.050), 'laine', to=max(low, -0.735), ease=0.03, stretch=1.04, seed=seed)
+        self.stockings(c, mat, tris, top=-0.418)
+        self.recipes[mat] = lambda t: Mt.cloth(t, color, dark or tuple(0.78 * k for k in color), 'serge', 0.0024, wear=0.2, seed=seed + 70)
+        self.dense.setdefault(mat, 0.6)
 
     def turnover(self, cloth, mat, y, tall=0.040, out=0.0065, name='revers', piece='tibia_d', shift=-KN, step=2, up=0.006):
         """Bord rabattu d'un bas ou d'une chaussette, à la hauteur y de l'étoffe : une bande épaisse

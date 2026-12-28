@@ -60,6 +60,8 @@ def facing(ob, least=0.35, small=12e-6):
     np.add.at(mean, face, n)
     together = np.linalg.norm(mean, axis=1) / size > 0.92           # ses coins regardent du même côté
     f = np.stack([f[:, 0], f[:, 2], -f[:, 1]], 1)[face]
+    if ob.get('miroir'):                                           # ses faces sont encore à l'envers
+        f = -f
     d = (n * f).sum(1)
     bad = (d < least) & ~(together & (area < small))[face]
     if bad.any():

@@ -486,6 +486,9 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
     for piece, obs in pieces.items():
         for ob in obs:
             me = ob.data
+            if ob.get('miroir'):                                  # l'endroit d'abord : les normales en découlent
+                me.flip_normals()
+                me.update()
             if 'wn' not in me.attributes:
                 nor = np.empty(len(me.loops) * 3, F)
                 me.corner_normals.foreach_get('vector', nor)
@@ -494,8 +497,6 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
                 me.attributes.new('wn', 'FLOAT_VECTOR', 'CORNER').data.foreach_set('vector', nor.ravel())
             for layer in [l.name for l in me.uv_layers if l.name != 'UVMap']:
                 me.uv_layers.remove(me.uv_layers[layer])
-            if ob.get('miroir'):
-                me.flip_normals()
             if me.validate(clean_customdata=False):
                 print('   maille réparée :', ob.name)
         ob = forme.join(list(obs), piece)
@@ -505,6 +506,13 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
         me.attributes['wn'].data.foreach_get('vector', nor)
         nor = nor.reshape(-1, 3)
         nor = np.stack([nor[:, 0], -nor[:, 2], nor[:, 1]], 1)
+        flat = np.empty(len(me.polygons) * 3, F)
+        me.polygons.foreach_get('normal', flat)
+        sizes = np.empty(len(me.polygons), np.int32)
+        me.polygons.foreach_get('loop_total', sizes)
+        agree = float(np.mean((np.repeat(flat.reshape(-1, 3), sizes, 0) * nor).sum(1) > 0))
+        if agree < 0.97:                                          # une pièce éclairée à l'envers
+            print('NORMALES à l\'envers : %s (%.0f %% dans le bon sens)' % (piece, 100 * agree), flush=True)
         me.shade_smooth()
         me.normals_split_custom_set(nor.tolist())
         me.uv_layers.active = me.uv_layers['UVMap']

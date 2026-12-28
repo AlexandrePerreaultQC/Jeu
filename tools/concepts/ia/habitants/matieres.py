@@ -374,6 +374,43 @@ def stripes(color, period, share=0.4, axis='V', soft=0.03, phase=0.0):
     return paint
 
 
+def damask(color, cell=0.115, soft=0.030, share=1.0):
+    """Damas : grands fleurons ton sur ton dans un réseau en ogive. color : le ton brillant."""
+    def paint(S, V):
+        u, v = V / cell, S / (cell * 1.45)
+        row = np.floor(v + 0.5)
+        x = ((u + 0.5 * (row % 2) + 0.5) % 1) - 0.5                          # un rang sur deux décalé
+        y = v - row
+        r, a = np.hypot(x * 1.25, y), np.arctan2(x * 1.25, -y)
+        leaf = 0.30 + 0.085 * np.cos(5 * a) + 0.055 * np.cos(2 * a)          # la fleur
+        d = np.minimum(np.abs(r - leaf * 0.52) - 0.030, np.where(r < leaf, np.maximum(leaf * 0.68 - r, r - leaf), r - leaf))
+        d = np.minimum(d, np.hypot(x * 1.25, y) - 0.055)
+        net = np.abs(np.abs(x) - 0.5 * (0.5 + 0.5 * np.cos(y * math.tau)) * 0.98) - 0.020      # l'ogive
+        bud = np.hypot((np.abs(x) - 0.5) * 1.2, (np.abs(y) - 0.5)) - 0.075
+        d = np.minimum(np.minimum(d, net), bud)
+        return np.tile(np.asarray(color, F), (len(S), 1)), L.step(soft, -soft, d) * 0.85 * share
+    return paint
+
+
+def slashed(t, cloth_, under, wide, count=9, share=0.60, edge=(170, 142, 92), s0=0.0, s1=1.0, seed=3):
+    """Manche à crevés : bandes d'étoffe (cloth_ : (couleur, relief)) entre lesquelles bouffe un linge
+    clair (under), entre S = s0 et s1 (m). Rend (couleur, relief)."""
+    c, h = cloth_
+    ph = (t.V / wide * count) % 1
+    e = (np.abs(ph - 0.5) * 2 - share) / (1 - share)                         # < 0 sur la bande, 0 à 1 dans la fente
+    span = L.step(s0, s0 + 0.018, t.S) * L.step(s1, s1 - 0.018, t.S)
+    close = 0.55 * (1 - span)                                                # les fentes finissent en pointe
+    e = np.where(span > 0, e - close * 2, -1)
+    m = L.step(-0.02, 0.10, e)
+    puff = np.sin(t.S * 210 + 2.2 * np.floor(t.V / wide * count + 0.5) + 1.6 * noise(t, 40, 2, seed))
+    lin = np.tile(np.asarray(under, F), (len(t), 1)) * (0.88 + 0.14 * puff)[:, None]
+    c = L.mix(c, lin, m)
+    h = np.where(m > 0.5, 0.0008 * puff - 0.0012, h + 0.0010)
+    rim = np.exp(-(((e + 0.10) / 0.075) ** 2)) * (span > 0.02)
+    c = L.mix(c, edge, np.clip(rim * 1.1, 0, 1) * 0.9)
+    return c, (h + 0.0005 * rim).astype(F)
+
+
 def tartan(base, bands, sett):
     """Carreaux de laine : bands = [(position, largeur, couleur, force)...] en parts du sett (m)."""
     base = np.asarray(base, F)
@@ -648,3 +685,17 @@ def boot(t, low_, high, seed=0, mud=0.5, mud_to=0.10, ground=-0.822, **more):
 
 def fur(locks, root, mid, tip, seed=0, contrast=1.1, shine=0.12):
     return lambda t: locks.paint(t, root, mid, tip, seed=seed, contrast=contrast, shine=shine)
+
+
+def lace(t, c, h, up, wide, cell=0.0110, rows=(0.0125, 0.0215, 0.0305), dark=0.42):
+    """Dentelle au bord d'une manche ou d'un col : festons, puis des rangs de jours. up : hauteur
+    au-dessus du bord (m) ; wide : tour de l'étoffe ; dark : ce qu'on voit au travers."""
+    cell = wide / max(round(wide / cell), 3)
+    q = (t.V / cell) % 1 - 0.5
+    gone = L.step(0.0050, 0.0058, np.hypot(q * cell, up - 0.0056)) * (up < 0.0056)                       # entre les festons
+    for i, y in enumerate(rows):
+        x = ((t.V / cell + 0.5 * (i % 2)) % 1 - 0.5) * cell
+        gone = np.maximum(gone, L.step(0.0031, 0.0022, np.hypot(x, up - y)))
+        ring = L.step(0.0010, 0.0004, np.abs(np.hypot(x, up - y) - 0.0040))                              # fil autour du jour
+        c, h = L.mix(c, np.minimum(c * 1.10, 255), ring), h + 0.0004 * ring
+    return c * (1 - (1 - dark) * gone)[:, None], h - 0.0006 * gone

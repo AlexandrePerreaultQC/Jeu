@@ -1,5 +1,5 @@
 """Écrits, sceaux et instruments : charte déroulée, plume, encrier, livre de ceinture, carte marine,
-astrolabe, canne d'ivoire torsadé."""
+astrolabe, canne d'ivoire torsadé, miroir et gants."""
 import math
 
 import numpy as np
@@ -21,8 +21,8 @@ def panel(bag, mat, P, S, V, thick=0.0016):
     du, dv = np.gradient(P, axis=0), np.gradient(P, axis=1)
     N = L.unit(np.cross(dv, du))
     S, V = np.asarray(S, float), np.asarray(V, float)
-    bag.grid(mat, P - N * thick / 2, S, V)
-    bag.nappe(mat, P + N * thick / 2, np.repeat(S[:, None], m, 1), V + 1.0)
+    bag.grid(mat, P + N * thick / 2, S, V)                                   # la face que l'on voit du côté de N
+    bag.nappe(mat, P - N * thick / 2, np.repeat(S[:, None], m, 1), V + 1.0)
 
 
 # --- Charte --------------------------------------------------------------------------
@@ -230,3 +230,63 @@ def narwhal(bag, top=-0.40, low=1.045, r=0.0135, ivory='ivoire_canne', metal='me
     O.lathe(bag, metal, (0, 0, z[-1] - 0.016), (0, 0, 1), [(r * 0.90, 0.0), (r * 1.14, 0.003), (r * 1.14, 0.009), (r * 0.98, 0.012), (r * 0.98, 0.022), (r * 1.10, 0.026), (r * 1.06, 0.032), (r * 0.80, 0.034)], 12)
     O.lathe(bag, metal, (0, 0, low - 0.046), (0, 0, 1), [(r * 0.66, 0.0), (r * 0.80, 0.002), (r * 0.74, 0.036), (r * 0.40, 0.046), (0.0004, 0.048)], 9)
     O.lathe(bag, metal, (0, 0, top + 0.060), (0, 0, -1), [(r * 0.95, 0.0), (r * 1.22, 0.003), (r * 1.22, 0.012), (r * 0.92, 0.016), (r * 0.86, 0.024), (r * 1.35, 0.036), (r * 1.62, 0.050), (r * 1.45, 0.066), (r * 0.80, 0.076), (0.0004, 0.079)], 14)
+
+
+# --- Toilette ------------------------------------------------------------------------
+
+def mirror(bag, metal='metal_argent', glass='verre_miroir', r=0.056, neck=0.052, back=None):
+    """Miroir à main : manche tourné le long de z, glace du côté +y, dos du côté -y, ciselé ou émaillé
+    (back : la matière, voir enamel)."""
+    O.lathe(bag, metal, (0, 0, 0.066), (0, 0, -1), [(0.0004, -0.004), (0.0088, 0.0), (0.0104, 0.008), (0.0070, 0.016), (0.0066, 0.050), (0.0076, 0.090), (0.0060, 0.104), (0.0098, 0.110), (0.0060, 0.118), (0.0048, 0.124)], 10)
+    c = np.array([0, 0, -neck - r])
+    K.disc(bag, metal, c - [0, 0.0008, 0], (0, -1, 0), (0, 0, -1), r, 0.02 if back else 0.16, 24, 0.0048, (0.0, 0.40, 0.72, 0.92, 1.0))
+    if back:
+        K.disc(bag, back, c - [0, 0.0030, 0], (0, -1, 0), (0, 0, -1), r * 0.84, 0.06, 24, 0.0010, (0.0, 0.5, 0.8, 1.0))
+        K.closed_tube(bag, metal, [c + [math.sin(a) * r * 0.90, -0.0040, math.cos(a) * r * 0.90] for a in np.linspace(0, math.tau, 24, endpoint=False)], 0.0036, 5, (0, 1, 0), ref=K.CORD)
+    K.disc(bag, glass, c + [0, 0.0030, 0], (0, 1, 0), (0, 0, -1), r * 0.84, 0.02, 24, 0.0010, (0.0, 0.6, 1.0))
+    K.closed_tube(bag, metal, [c + [math.sin(a) * r * 0.93, 0.0022, math.cos(a) * r * 0.93] for a in np.linspace(0, math.tau, 26, endpoint=False)], 0.0052, 6, (0, 1, 0), ref=K.CORD)
+    for a in np.linspace(0, math.tau, 8, endpoint=False):                    # perles du cadre
+        K.ball(bag, metal, c + [math.sin(a) * (r + 0.005), 0.0010, math.cos(a) * (r + 0.005)], 0.0046, (0, 1, 0), 4, 7)
+    return c
+
+
+def mirror_paint(low=(74, 82, 86), high=(196, 204, 200)):
+    """Glace d'étain poli : un ciel pâle, un reflet en biais, le bord terni."""
+    def paint(t):
+        x, y = t.V, t.S - 0.047
+        d = np.hypot(x, y) / 0.047
+        c = L.mix(low, high, np.clip(0.55 - 6.0 * y + 0.10 * Mt.noise(t, 30, 3, 4), 0, 1))
+        for at, w, a in ((-0.010, 0.0065, 0.75), (0.006, 0.0026, 0.55)):     # reflets en biais
+            c = L.mix(c, (232, 236, 230), L.step(w, w * 0.4, np.abs((x + y) * 0.7071 - at)) * a)
+        return L.mix(c, (70, 66, 60), L.step(0.80, 1.02, d) * 0.55), np.zeros(len(t), F)
+    return paint
+
+
+def enamel(field, petal, gold, r=0.047):
+    """Dos de miroir en émail cloisonné : une rose à huit pétales, un rang de perles, filets d'or."""
+    def paint(t):
+        x, y = t.V, t.S - r
+        d, a = np.hypot(x, y) / r, np.arctan2(y, x)
+        edge = 0.34 + 0.26 * np.abs(np.cos(4 * a)) ** 0.6                                                # bord des pétales
+        c = L.mix(np.asarray(field, F), np.asarray(field, F) * 1.35, np.clip(0.5 + 0.8 * Mt.noise(t, 60, 3, 5), 0, 1))
+        c = L.mix(c, L.mix(np.asarray(petal, F) * 0.72, petal, np.clip(d / 0.5, 0, 1)), L.step(edge + 0.02, edge - 0.02, d))
+        line = np.maximum(L.step(0.030, 0.014, np.abs(d - edge)), np.maximum(L.step(0.026, 0.012, np.abs(d - 0.72)), L.step(0.16, 0.14, d)))
+        line = np.maximum(line, L.step(0.030, 0.012, np.abs(np.sin(8 * a)) * d * 0.22) * (d < edge) * (d > 0.14))      # nervures
+        bead = np.hypot((d - 0.86) * r, ((a / math.tau * 20) % 1 - 0.5) * math.tau * 0.86 * r / 20)
+        c = L.mix(c, petal, L.step(0.0030, 0.0022, bead))
+        return L.mix(c, gold, line), (0.0006 * line).astype(F)
+    return paint
+
+
+def glove(bag, mat, at, down, face, size=1.0, spread=0.10, bend=0.0):
+    """Gant de peau vide, pendu par sa manchette. down : vers les doigts ; face : le dos du gant."""
+    d, n = L.unit(np.asarray(down, float)), L.unit(np.asarray(face, float))
+    n = L.unit(n - d * (n @ d))
+    s = np.cross(d, n)
+    p = np.asarray(at, float)
+    q = lambda x, y, z=0.0: p + s * x * size + d * y * size + n * (z + bend * y * y * 6) * size
+    section(bag, mat, [q(0, -0.004), q(0, 0.020), q(0, 0.052), q(0, 0.070), q(0, 0.105), q(0, 0.128)], np.array([0.046, 0.044, 0.034, 0.033, 0.041, 0.038]) * size, np.array([0.010, 0.011, 0.012, 0.012, 0.013, 0.010]) * size, n, 14, power=3.0)
+    for x, ln, a in ((-0.030, 0.052, -0.16), (-0.010, 0.062, -0.05), (0.011, 0.060, 0.06), (0.030, 0.048, 0.18)):
+        b, tip = q(x, 0.118), q(x + math.sin(a) * ln + spread * x, 0.122 + ln, 0.004)
+        L.tube(bag, mat, [b, (b + tip) / 2 + n * 0.003 * size, tip], np.array([0.0105, 0.0098, 0.0062]) * size, 7, n=5, flat=0.72, up=tuple(n))
+    L.tube(bag, mat, [q(-0.032, 0.064), q(-0.050, 0.086), q(-0.058, 0.114, 0.004)], np.array([0.0125, 0.0110, 0.0068]) * size, 7, n=5, flat=0.75, up=tuple(n))

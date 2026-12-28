@@ -94,22 +94,7 @@ class Locks:
                     nors += [nn[a // 3, a % 3] for a in q]
             verts.append(grid.reshape(-1, 3))
             base += rows * 3
-        v = np.concatenate(verts).astype(F)
-        me = bpy.data.meshes.new(name)
-        me.vertices.add(len(v))
-        me.vertices.foreach_set('co', np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1).ravel())
-        f = np.array(faces, np.int32)
-        me.loops.add(f.size)
-        me.loops.foreach_set('vertex_index', f.ravel())
-        me.polygons.add(len(f))
-        me.polygons.foreach_set('loop_start', np.arange(0, f.size, 4, dtype=np.int32))
-        me.uv_layers.new(name='param').uv.foreach_set('vector', np.array(uvs, F).ravel())
-        me.attributes.new('wn', 'FLOAT_VECTOR', 'CORNER').data.foreach_set('vector', np.array(nors, F).ravel())
-        me.update(calc_edges=True)
-        me.materials.append(kit.material(mat))
-        ob = bpy.data.objects.new(name, me)
-        bpy.context.scene.collection.objects.link(ob)
-        return ob
+        return _object(name, mat, np.concatenate(verts), np.array(faces, np.int32), uvs, nors)
 
     def only(self, test):
         """Garde les mèches dont la ligne passe le test."""
@@ -242,6 +227,98 @@ class Locks:
         return col, 0.00045 * a + 0.00030 * b + 0.0004 * c - 0.0009 * groove
 
 
+def pelage(name, mat, line, r, way, rows=(-0.2, 0.9, 1.9), teeth=0.0105, length=2.1, out=0.42, back=0, closed=False, variants=5, seed=1, soft=0.55, front=None):
+    """Fourrure en rangs serrés le long d'une ligne : chaque rang est une bande continue aux pointes
+    inégales, qui recouvre le haut du suivant, comme sur une vraie bordure. Trois triangles par pointe.
+    r : grosseur (nombre ou par point) ; way : où va le poil ; rows : place de chaque rang autour du
+    boudin (rad, 0 : à l'opposé du sens du poil, vers l'extérieur) ; back : rangs aussi du côté du
+    dedans ; teeth : largeur d'une pointe (m) ; length : longueur en part de r ; out : relève la
+    pointe. way peut être donné à chaque point ; ce qui va le long de la ligne couche les pointes.
+    front : à chaque point, le côté qu'on voit (sinon : à l'opposé du centre). Tuile : comme ribbons."""
+    rnd = np.random.default_rng(seed)
+    line = np.asarray(line, float)
+    way = np.broadcast_to(np.asarray(way, float), line.shape)
+    if closed and np.linalg.norm(line[0] - line[-1]) > 1e-5:
+        line, way = np.vstack([line, line[:1]]), np.vstack([way, way[:1]])
+    s = L.arc_length(line)
+    count = max(int(round(s[-1] / teeth)), 6)
+    centre = line.mean(0)
+    place = lambda q: q % s[-1] if closed else np.clip(q, 0, s[-1])
+    read = lambda q, a: np.stack([np.interp(place(q), s, a[:, k]) for k in range(3)], 1)
+    at = lambda q: read(q, line)
+    rr = L.spread(r, len(line))
+    size = lambda q: np.interp(place(q), s, rr)
+
+    def frame(q):
+        """Repère du boudin : haut (opposé au poil), dehors, et le couché le long de la ligne."""
+        e = s[-1] * 0.004 + 0.004
+        t = L.unit(at(q + e) - at(q - e))
+        w = L.unit(read(q, way))
+        along = t * (w * t).sum(1, keepdims=True)
+        up = L.unit(along - w)
+        side = np.cross(t, up)
+        sign = np.sign((side * (at(q) - centre)).sum(1).sum()) or 1.0
+        return up, side * (sign if front is None else np.sign((side * read(q, front)).sum(1, keepdims=True))), along
+    verts, faces, uvs, nors = [], [], [], []
+    base = 0
+    turns = [(a, 1.0) for a in rows] + [(a, -1.0) for a in rows[1:]][:back]
+    for a0, sg in turns:
+        n = count
+        q = (np.arange(n + 1) + rnd.uniform(0, 1)) * s[-1] / n if closed else np.linspace(0, s[-1], n + 1)
+        q = q + rnd.uniform(-0.22, 0.22, n + 1) * s[-1] / n * (1 if closed else np.minimum(np.arange(n + 1), np.arange(n, -1, -1)).clip(0, 1))
+        if closed:
+            q[-1] = q[0] + s[-1]
+        tip = (q[:-1] + q[1:]) / 2 + rnd.uniform(-0.45, 0.45, n) * s[-1] / n
+        ln = length * rnd.uniform(0.72, 1.22, n)
+
+        def ring(qq, ang, far, lay=0.0):
+            up, side, along = frame(qq)
+            c, z = size(qq)[:, None], np.asarray(ang, float).reshape(-1, 1)
+            d = up * np.cos(z) + side * sg * np.sin(z)
+            return at(qq) + (d * np.asarray(far, float).reshape(-1, 1) + along * lay) * c, d
+        A, nA = ring(q, np.full(n + 1, a0), 0.90)
+        B, nB = ring(q, a0 + 0.50 * length * rnd.uniform(0.75, 1.15, n + 1), 1.0 + out * 0.30, length * 0.35)
+        if closed:
+            B[-1], nB[-1] = B[0], nB[0]
+        drift = np.interp(tip, np.linspace(-0.1, 1.1, 24) * s[-1], rnd.uniform(-1, 1, 24)) * s[-1] / n * 0.6
+        C, nC = ring(tip + drift, a0 + ln, 1.0 + out * rnd.uniform(0.6, 1.4, n), length * 0.9)
+        v = np.concatenate([A, B, C])
+        lit = L.unit(np.concatenate([nA, nB, nC]) + 0.35 * soft * np.array([0, 1.0, 0]))
+        flip = (np.cross(A[1:] - A[:-1], B[:-1] - A[:-1]) * nA[:-1]).sum(1).sum() > 0
+        for i in range(n):
+            k = int(rnd.integers(0, variants))
+            a_, b_, c_, d_, t_ = i, i + 1, n + 1 + i, n + 2 + i, 2 * n + 2 + i
+            for tri, uv in (((a_, c_, d_), ((0.02, 0.0), (0.45, 0.04), (0.45, 0.96))), ((a_, d_, b_), ((0.02, 0.0), (0.45, 0.96), (0.02, 1.0))), ((c_, t_, d_), ((0.45, 0.04), (1.0, 0.5), (0.45, 0.96)))):
+                if flip:
+                    tri, uv = tri[::-1], uv[::-1]
+                faces.append(tuple(base + j for j in tri))
+                uvs += [(x + T.VARIANT * k, y) for x, y in uv]
+                nors += [lit[j] for j in tri]
+        verts.append(v)
+        base += len(v)
+    return _object(name, mat, np.concatenate(verts), np.array(faces, np.int32), uvs, nors)
+
+
+def _object(name, mat, v, f, uvs, nors):
+    """Maille à normales choisies (« wn »), dépliage « param »."""
+    v = v.astype(F)
+    m = f.shape[1]
+    me = bpy.data.meshes.new(name)
+    me.vertices.add(len(v))
+    me.vertices.foreach_set('co', np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1).ravel())
+    me.loops.add(f.size)
+    me.loops.foreach_set('vertex_index', f.ravel())
+    me.polygons.add(len(f))
+    me.polygons.foreach_set('loop_start', np.arange(0, f.size, m, dtype=np.int32))
+    me.uv_layers.new(name='param').uv.foreach_set('vector', np.array(uvs, F).ravel())
+    me.attributes.new('wn', 'FLOAT_VECTOR', 'CORNER').data.foreach_set('vector', np.array(nors, F).ravel())
+    me.update(calc_edges=True)
+    me.materials.append(kit.material(mat))
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
 def lock_tile(root, mid, tip, seed=0, strands=26, grey=None, wave=0.022, contrast=0.36, edge=0.42, gloss=0.14, lone=0.5):
     """Tuile d'une mèche : brins fins, pied sombre, reflet doux au milieu, bords dans l'ombre (la
     mèche paraît ronde). grey : (couleur, part) de brins blanchis ; lone : à quel point cette mèche-ci
@@ -360,7 +437,7 @@ def comb(field, root, way, length, steps=9, lift=(0.004, 0.010, 0.003), gravity=
     d = L.unit(np.asarray(way, float))
     ds = length / steps
     pts, nor = [], []
-    side0 = rnd.normal(0, 1, 3)
+    rnd.normal(0, 1, 3)                                          # tirage gardé : les coiffures déjà réglées ne bougent pas
     ph = rnd.uniform(0, 6.28)
     for k in range(steps + 1):
         f = k / steps

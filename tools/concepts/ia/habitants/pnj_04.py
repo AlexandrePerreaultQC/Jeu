@@ -173,6 +173,7 @@ def maraichere(draft, out):
     manche = h.arm_cloth((0.070, 0.078, 0.086, 0.082, 0.056), 'lin', to=-0.345, ease=0.20, stretch=1.20, seed=12)
     h.sleeve(manche, 'lin_manche', (850, 380), cuff=0.034, sink=0.45)
     h.forearms(560)
+    h.hose((120, 108, 88), shoe=0.250)
     C.shoe(h, 'cuir_botte', 'botte', 0.250, (850, 520), width=0.98, cuff=0.030, heel=0.008, calf=1.10)
     bag = L.Kitbag()
     for ring, a in h.armholes(h.envelope([robe]), 'robe'):
