@@ -159,6 +159,14 @@ func _painted(entry: Dictionary, zone: Dictionary) -> PackedVector2Array:
 	for k: int in arrays[Mesh.ARRAY_INDEX]:
 		var w := xf * ZoneMarks._spot(zone, zone.shape == "line", uvs[k])
 		found.append(Vector2(w.x, w.z))
+	var near: MeshInstance3D = entry.root.get_node_or_null("Near")
+	if near != null: # le petit disque d'un cône
+		var disk: Dictionary = near.get_meta("zone")
+		var around := near.mesh.surface_get_arrays(0)
+		var spots: PackedVector2Array = around[Mesh.ARRAY_TEX_UV]
+		for k: int in around[Mesh.ARRAY_INDEX]:
+			var w := xf * ZoneMarks._spot(disk, false, spots[k])
+			found.append(Vector2(w.x, w.z))
 	return found
 
 

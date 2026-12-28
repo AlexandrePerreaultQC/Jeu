@@ -57,7 +57,9 @@ func steer(sim: RefCounted, brain: RefCounted, enemy: RefCounted, fleeing: bool,
 		return
 	var to: Vector3 = enemy.pos - f.pos
 	var gap := Vector2(to.x, to.z).length()
-	_jump(sim, f, gap, Vector3(to.x, 0.0, to.z).normalized(), fleeing)
+	# Pas face à un monstre : l'élan du saut l'emporterait à travers les zones annoncées.
+	if enemy.get("stats") == null:
+		_jump(sim, f, gap, Vector3(to.x, 0.0, to.z).normalized(), fleeing)
 	if f.power == "":
 		return
 	if f.cast_left > 0.0: # il suit sa cible jusqu'au lancer
