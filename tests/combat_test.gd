@@ -1259,6 +1259,15 @@ func _test_boss_prizes() -> void:
 		_check(is_equal_approx(float(b.bleeding.each) * Wounds.BLEED_SECONDS, bleed * float(case[2])),
 				"saignement à travers bouclier %d et armure %d : %.1f PV" % [case[0], case[1],
 				float(b.bleeding.each) * Wounds.BLEED_SECONDS])
+	# Un coup gardé n'adoucit pas la plaie déjà ouverte.
+	sim = _pair("thorn_sword", "sword", 2)
+	b = sim.fighters[1]
+	_swing(sim)
+	var open: Dictionary = b.bleeding.duplicate()
+	b.intent.block = true
+	_step(sim, 9)
+	_swing(sim)
+	_check(_count("blocked", b.id) == 1 and b.bleeding == open, "frapper sur la garde arrête le saignement")
 	# Mourir de cette plaie compte comme une élimination de mêlée.
 	sim = _facing("thorn_sword")
 	b = sim.fighters[1]

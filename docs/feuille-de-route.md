@@ -79,6 +79,8 @@ Non retenus pour l'instant (les équipes l'ont été depuis, en mode Duo) : arti
 
 À corriger : les bots tirent mal à l'arc en forte pente (vu en déplaçant les départs ; tests/bots_test.gd juge le tir sur terrain plat).
 
+À corriger (28 déc., déjà là avant les nouveaux boss) : les parties de bots dépassent souvent 30 s de calcul sur les machines des agents (13 sur 16 dans `parties`, 30 à 49 s ; même lenteur sur a2ee0b3) : trouver ce qui a ralenti plutôt que relever le seuil. L'essai `internet` dépend de l'horloge et rate de temps en temps (« personne ne s'est essoufflé ») : le faire avancer au pas du serveur.
+
 ## Tâches mises de côté
 
 - **Grottes** (Lieux uniques) : reprises et faites, par des réseaux de tunnels à torches, à plusieurs entrées, tenus par des gobelins, des araignées ou des chauves-souris (`monde.md`, « Les grottes »). Restent hors de portée du relief en carte de hauteurs : les étages et les galeries sous un terrain où l'on marche.
