@@ -511,6 +511,35 @@ def mail(t, color=(118, 120, 122), dark=(26, 26, 28), size=0.0105, seed=0, rust=
     return c * (1 - 0.35 * L.step(-10, -90, t.C2))[:, None], h * 0.75
 
 
+def leather(t, low, high, width=0.0, stitch=0.018, thread=(158, 132, 92), seed=0, edge=(150, 112, 74), creases=0.4):
+    """Cuir souple : grain fin, nuances larges, quelques plis longs ; width : largeur de la sangle
+    (bords teints et coutures ; stitch=0 : sans fil)."""
+    P = t.P
+    a, m = noise(t, 9, 4, seed + 1), noise(t, 60, 3, seed + 4)
+    c = L.mix(low, high, L.step(-0.45, 0.45, a + 0.10 * m))
+    d1, d2, k = L.pmap(lambda p: L.cells(p, 150, seed + 2), P)
+    pore = L.step(0.16, 0.0, d2 - d1) * t.fine(0.0022)
+    q = P * np.array([15, 34, 15], F) + 0.35 * noise(t, 18, 2, seed + 6)[:, None]
+    fold = L.step(0.90, 0.995, L.pmap(lambda p: L.ridges(p, 1.0, 1, seed + 3), q)) * L.step(0.0, 0.35, noise(t, 7, 2, seed + 7)) * creases
+    scuff = L.step(0.18, 0.5, L.pmap(lambda p: L.fbm(p, np.array([34, 90, 34], F), 2, seed + 5), P))
+    c = c * (1 - 0.10 * pore - 0.22 * fold + 0.10 * m + 0.06 * (k - 0.5))[:, None]
+    c = L.mix(c, c * 1.26 + 7, scuff * 0.38)
+    h = -0.00028 * pore - 0.0007 * fold + 0.0004 * m
+    if width:
+        v, w = np.abs(t.V), width / 2
+        c = L.mix(c, edge, L.step(w * 0.90, w, v) * (0.40 + 0.35 * (a > 0)))
+        gorge = np.exp(-(((v - w * 0.72) / 0.0022) ** 2))
+        h = h - 0.0009 * gorge
+        c = c * (1 - 0.28 * gorge)[:, None]
+        if stitch:
+            ph = (t.S / stitch) % 1
+            on = L.step(0.14, 0.22, ph) * L.step(0.86, 0.78, ph)
+            line = np.exp(-(((v - w * 0.72) / 0.0013) ** 2)) * on
+            c = L.mix(c, np.asarray(thread, F), np.clip(line * 1.3, 0, 1) * 0.85)
+            h = h + 0.0014 * line
+    return M.wear(t, c), h
+
+
 def metal(t, low_, high, seed=0, polish=0.6, tarnish=(60, 48, 34), amount=0.3, hammered=0.4, scratches=0.5, freq=1.0):
     """Métal travaillé (étain, laiton, cuivre, acier) : reflets doux peints, patine, martelage."""
     P = t.P * F(freq)

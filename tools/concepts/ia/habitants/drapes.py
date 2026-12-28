@@ -11,6 +11,8 @@ import coiffes as Q
 import matieres as Mt
 import opus_atours as K
 import opus_lib as L
+import poils as H
+from peinture import shift as shifted
 
 F = np.float32
 
@@ -162,19 +164,22 @@ def sheet(h, cloth, mat, piece, tris, name, hem=0.010, thick=0.0035, edges='low,
 
 def apron(h, env, top=0.965, low=0.42, half=0.80, fabric='lin', m=64, flare=0.075, seed=3, step=0.0095, frames=40, **more):
     """Tablier noué à la taille, posé sur la jupe."""
-    return h.wear(top, low, None, over=env, flare=flare, m=m, step=step, frames=frames, lift=0.006, arms=None, fabric=fabric, span=(-half, half), seed=seed, ease=0.10, **more)
+    return h.wear(top, low, None, **{**dict(over=env, flare=flare, m=m, step=step, frames=frames, lift=0.006, arms=None, fabric=fabric, span=(-half, half), seed=seed, ease=0.10), **more})
 
 
-def bib_apron(h, cloths, mat, top=1.335, low=0.400, half=(0.60, 0.84, 1.12), skirt=1.05, waist=0.985, fabric='cuir', flare=0.09, seed=3, thick=0.005, strap='cuir_sangle', wide=0.022, tris=(750, 950)):
+def bib_apron(h, cloths, mat, top=1.335, low=0.400, half=(0.60, 0.84, 1.12), skirt=1.05, waist=0.985, fabric='cuir', flare=0.09, seed=3, thick=0.005, strap='cuir_sangle', wide=0.022, tris=(750, 950), **more):
     """Tablier de métier à bavette : la bavette tient au buste, la jupe au bassin, la ceinture cache
     la coupe, une bride passe derrière le cou. cloths : ce qui est déjà porté ; half : demi-angles de
     la bavette, du haut à la taille. Rend (volume porté, bavette, jupe)."""
     env = h.envelope(cloths)
     w = lambda y: float(np.interp(y, [waist - 0.02, (waist + top) / 2, top], half[::-1]))
-    bib = h.wear(top, waist - 0.025, None, over=env, lift=0.006, arms=None, fabric=fabric, span=lambda y: (-w(y), w(y)), m=44, ease=0.03, stretch=1.0, frames=26, seed=seed)
-    sheet(h, bib, mat, 'torse', tris[0], 'bavette', hem=0.008, thick=thick)
-    bas = apron(h, env, waist + 0.006, low, skirt, fabric, m=60, flare=flare, seed=seed + 1)
-    sheet(h, bas, mat + '_bas', 'bas', tris[1], 'tablier', hem=0.008, thick=thick)
+    bib = h.wear(top, waist - 0.002, None, over=env, lift=0.006, arms=None, fabric=fabric, span=lambda y: (-w(y), w(y)), m=44, ease=0.03, stretch=1.0, frames=26, seed=seed)
+    sheet(h, bib, mat, 'torse', tris[0], 'bavette', hem=0.008, thick=thick, edges='high,sides')
+    bas = apron(h, env, waist + 0.016, low, skirt, fabric, m=60, flare=flare, seed=seed + 1, **{'ease': 0.02, 'stretch': 1.0, **more})
+    sheet(h, bas, mat + '_bas', 'bas', tris[1], 'tablier', hem=0.008, thick=thick, edges='low,sides')
+    for name in list(h.clothes):                                    # ce qui est dessous n'en ressort pas
+        h.beneath(bib, 'torse', name, 0.004, 0.030)
+        h.beneath(bas, 'bas', name, 0.005, 0.040)
     h.clothes += ['bavette', 'tablier']
     env = h.envelope([*cloths, bib, bas])
     c0, c1 = bib.P[0][0], bib.P[0][-1]                              # les coins du haut
@@ -270,6 +275,44 @@ def fluff(h, piece, name, mat, line, r=0.012, tris=900, closed=False, lumps=0.00
     h.pieces[piece].append(ob)
     h.dense.setdefault(mat, 0.8)
     return ob
+
+
+def pelt(h, piece, name, line, r=0.016, colors=((58, 48, 40), (112, 96, 80), (168, 152, 130)), length=0.028, gap=0.019, size=0.0070, closed=False, way=(0, -1.0, 0), out=0.8, tris=700, rows=4, seed=1, flat=None, shift=None, grey=None, gravity=0.25, want=None):
+    """Bordure de fourrure à longs poils : un boudin le long d'une ligne, et ses mèches. way : où va
+    le poil ; out : part qui s'écarte du boudin ; flat : (direction, facteur) pour l'aplatir ; shift :
+    déplacement vers le repère de la pièce (avant-bras)."""
+    line = np.asarray(line, float)
+    keep = np.concatenate([[True], np.linalg.norm(np.diff(line, axis=0), axis=1) > 1e-5])
+    line = line[keep]
+    if closed:
+        line = np.vstack([line, line[:1]])
+    s = L.arc_length(line)
+    n = max(int(s[-1] / 0.010), 8)
+    q = np.linspace(0, s[-1], n)
+    P = np.stack([np.interp(q, s, line[:, k]) for k in range(3)], 1)
+    rnd = np.random.default_rng(seed)
+    R = r * (1 + 0.14 * np.convolve(rnd.normal(0, 1, n + 2), np.ones(3) / 3, 'valid')[:n])
+    if closed:
+        R[-1] = R[0]
+    big = float(R.max()) + 0.012
+    f = L.Field(*[L.ticks(a - big, b + big, max(r * 0.18, 0.0026) * h.step) for a, b in zip(P.min(0), P.max(0))])
+    for a in range(0, n - 1, 24):
+        b = min(a + 25, n)
+        f.path(P[a:b], R[a:b], 0.004, max(b - a, 4), flat=flat)
+    f.push(lambda p, _: 0.10 * r * L.fbm(p, 60, 2, seed + 4))
+    tree = cKDTree(P)
+    w = np.asarray(way, float)
+
+    def flow(p, nor):
+        c = P[tree.query(p)[1]]
+        return w + out * L.unit(p - c + 1e-9)
+    test = want or (lambda v: np.ones(len(v), bool))
+    lk = H.cover(f, test, flow, length, gap, size, seed=seed, lift=(-0.0010, 0.0035, 0.0045), gravity=gravity, free=0.7, steps=5, sway=0.35, profile=(0.60, 1.0, 0.95, 0.60, 0.10), stray=0.05)
+    first = len(h.pieces.setdefault(piece, []))
+    h.hair(name, f, lk, colors, tris, piece=piece, rows=rows, wide=1.3, grey=grey)
+    if shift is not None:
+        shifted(h.pieces[piece][first:], shift)
+    return f, lk
 
 
 def fleece(light=(196, 180, 148), dark=(104, 86, 62), freq=95.0, seed=1, dirt=0.3):

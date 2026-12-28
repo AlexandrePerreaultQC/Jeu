@@ -543,9 +543,10 @@ def beard(h, name, colors, thick=6.0, long=0.0, wide=1.0, top=0.0, lips=(13.0, 1
 
     def mass(g):
         if long > 0:
+            big = max(wide - 1.0, 0.0)                    # une barbe large ne remonte pas devant la bouche
             for s in ((-1, 1) if fork else (0,)):
                 lip = 78 + hd.face['chin'] + thick          # l'avant du menton, barbe comprise : la suite descend de là
-                g.path(hd.pts([(s * 5, -84 * lg, lip - 6), (s * 7, -108 * lg, lip + 3), (s * (10 + fork * 0.4), -112 * lg - long * 0.55, lip + 1), (s * (8 + fork), -112 * lg - long, lip - 12)]), np.array([15 * wide, 26 * wide, 24 * wide, 7]) * k, 0.026, 24, flat=((0, 0, 1), 0.72))
+                g.path(hd.pts([(s * 5, -84 * lg - big * 18, lip - 6), (s * 7, -108 * lg - big * 22, lip + 3), (s * (10 + fork * 0.4), -112 * lg - long * 0.55, lip + 1), (s * (8 + fork), -112 * lg - long, lip - 12)]), np.array([15 * wide, 26 * wide, 24 * wide, 7]) * k, 0.026, 24, flat=((0, 0, 1), 0.72))
             g.path(hd.pts([(-34 * min(wide, 1.0), -100 * lg, 58), (-26 * wide, -108 * lg - long * 0.45, 66), (-10 * min(wide, 1.0), -108 * lg - long * 0.8, 66)]), np.array([19, 17, 7]) * min(wide * 1.2, 1.0) * k, 0.016, 14, flat=((0, 0, 1), 0.66), both=True)
         if shape:
             shape(g)
@@ -553,12 +554,13 @@ def beard(h, name, colors, thick=6.0, long=0.0, wide=1.0, top=0.0, lips=(13.0, 1
         def bouche(X, Y, Z):                    # la bouche reste dégagée, quelle que soit la masse de la barbe
             q = np.stack([u.ravel() for u in np.broadcast_arrays(X, Y, Z)], 1)
             x, y, z = hd.local(q)
-            e = smooth(1.02, 1.42 + long / 120.0, np.hypot(x / lips[0], (y - my + 1.5) / (lips[1] * 0.62)))
-            return (0.06 * e - hd.field.value(q) - 0.0035).reshape(np.broadcast_shapes(X.shape, Y.shape, Z.shape)).astype(F)
-        far = 1.6 + long / 120.0
-        r = np.array([lips[0] * far, lips[1] * 0.66 * far, 1]) * k
+            tall = lips[1] * 0.62
+            d = (np.hypot(x / lips[0], (y - my + 1.5) / tall) - 1.02) * min(lips[0], tall)
+            front = 86.0 + 1.25 * np.clip(d, 0, None)                       # un cône ouvert vers l'avant : la barbe s'épaissit peu à peu, sans marche
+            return ((front - z) * 0.62 * k).reshape(np.broadcast_shapes(X.shape, Y.shape, Z.shape)).astype(F)
+        r = np.array([lips[0] + 50, lips[1] * 0.62 + 50, 1]) * k
         c = hd.at(0, my, 90)
-        g.shape(bouche, [c[0] - r[0], c[1] - r[1], c[2] - 0.035], [c[0] + r[0], c[1] + r[1], c[2] + 0.050], 0.004, 'cut')
+        g.shape(bouche, [c[0] - r[0], c[1] - r[1], c[2] - 0.060], [c[0] + r[0], c[1] + r[1], c[2] + 0.060], 0.004, 'cut')
     vol = H.under(hd.field, mask, deep, extra=mass)
     y1 = -112 * lg - long
 
@@ -582,8 +584,8 @@ def beard(h, name, colors, thick=6.0, long=0.0, wide=1.0, top=0.0, lips=(13.0, 1
     return vol
 
 
-def hair(h, name, colors, line=None, thick=6.0, length=0.075, gap=0.0165, size=0.0115, way=None, gravity=0.45, curl=0.0, sway=0.15, free=0.5, tris=1000, seed=8, ears=True, support=None, extra=None, keep=None, part=0.0, style='arriere', rows=5, want=None, hat=None, tuck=0.0, far=0.011, bald=None, **more):
-    """Cheveux peignés. bald : [(f, y)...] hauteur au-dessus de laquelle le crâne est nu. far : de combien une pointe peut quitter la tête ou la masse. tuck : de combien ils passent sous la coiffe (mm), s'ils sont plus minces qu'elle. hat : volume de la coiffe portée (scarf, beanie...) : rien ne dépasse dessous. line : [(f, y)...] ligne d'implantation sur le côté (mm), du dos au front ;
+def hair(h, name, colors, line=None, thick=6.0, length=0.075, gap=0.0165, size=0.0115, way=None, gravity=0.45, curl=0.0, sway=0.15, free=0.5, tris=1000, seed=8, ears=True, support=None, extra=None, keep=None, part=0.0, style='arriere', rows=5, want=None, hat=None, tuck=0.0, far=0.011, bald=None, loose=(), room=0.0, **more):
+    """Cheveux peignés. room : place en plus autour de la tête, pour un chignon (m). loose : mèches échappées, [(points en mm, demi-largeur mm)...]. bald : [(f, y)...] hauteur au-dessus de laquelle le crâne est nu. far : de combien une pointe peut quitter la tête ou la masse. tuck : de combien ils passent sous la coiffe (mm), s'ils sont plus minces qu'elle. hat : volume de la coiffe portée (scarf, beanie...) : rien ne dépasse dessous. line : [(f, y)...] ligne d'implantation sur le côté (mm), du dos au front ;
     way(point, normale), ou style et part (voir combed) ; ears : dégage les oreilles."""
     hd = h.head
     k = hd.scale / 1000.0
@@ -602,10 +604,15 @@ def hair(h, name, colors, line=None, thick=6.0, length=0.075, gap=0.0165, size=0
         if ears:
             m = m * smooth(25, 33, np.hypot((np.abs(x) - 71) * 0.9, (y + 4) * 0.9, dtype=F) + np.where(np.abs(x) < 50, 40, 0) + np.clip(np.abs(z + 14) - 18, 0, 40))
         return m
-    vol = H.under(support or hd.field, mask, thick * k if not callable(thick) else thick, extra=extra)
+    f = support or hd.field
+    lo, hi = (np.array([a[0] for a in f.ax]), np.array([a[-1] for a in f.ax]) + [0, room, room * 0.5]) if room else (None, None)
+    vol = H.under(f, mask, thick * k if not callable(thick) else thick, extra=extra, lo=lo, hi=hi, step=0.0018 * h.step if room else None)
     way = way or combed(h, style, part)
     lk = H.cover(vol, (lambda v: (mask(v) > 0.5) & np.asarray(want(v), bool)) if want else (lambda v: mask(v) > 0.5), way, length, gap, size, seed=seed, lift=(-0.0015, 0.0030, 0.0010), gravity=gravity, free=free, steps=8, curl=curl, sway=sway, profile=(0.45, 0.95, 1.0, 0.82, 0.18), under=-0.25)
     lk.near([vol, hd.field], far)
+    for pts, r in loose:
+        p = L.spline(hd.pts(pts), 10)
+        lk.add(p, np.interp(np.linspace(0, 1, 10), [0, 0.2, 0.6, 1.0], [0.6, 1.0, 0.8, 0.12]) * r * k, L.unit(p - hd.at(0, 0, -5)), 0.5)
     h.hair(name, vol, lk, colors, tris, rows=rows, keep=keep, **more)
     return vol
 
@@ -630,6 +637,79 @@ def handlebar(h, name, colors, reach=54.0, rise=16.0, size=6.0, count=9, seed=5,
             lk.add(p + n * (up * k)[:, None], np.interp(np.linspace(0, 1, 13), [0, 0.18, 0.55, 0.85, 1.0], [0.55, 1.0, 0.95, 0.45, 0.10]) * size * k, n, 0.5)
     h.hair(name, None, lk, colors, 0, rows=8, **more)
     return lk
+
+
+def pan(bag, mat, path, across, wide, ripple, out, waves=2.6, phase=0.6, thick=0.0028, rows=12, cols=25, scallop=0.0, teeth=6, sag=0.0):
+    """Pan d'étoffe drapé, fermé sur ses bords. path : ligne du milieu, du haut vers le bas ; across :
+    sens de la largeur ; wide, ripple : demi-largeur et creux des plis le long (m) ; out : le dessus ;
+    waves : nombre de plis ; scallop : dents du bord (part de la longueur) ; sag : les coins tombent (m)."""
+    u = np.linspace(0, 1, rows)
+    fine = L.spline(np.asarray(path, float), rows * 6)
+    s = L.arc_length(fine) / L.arc_length(fine)[-1]
+    grow = lambda q: np.interp(u, np.linspace(0, 1, len(q)), q)
+    W, A = grow(np.asarray(wide, float)), grow(np.asarray(ripple, float))
+    v = np.linspace(-1, 1, cols)
+    e = L.unit(np.asarray(across, float))
+    end = 1 - scallop * (0.5 + 0.5 * np.cos(v * math.pi * teeth))
+    G, N = np.zeros((rows, cols, 3)), np.zeros((rows, cols, 3))
+    for j, x in enumerate(v):
+        t = u * end[j]
+        P = np.stack([np.interp(t, s, fine[:, k]) for k in range(3)], 1)
+        T = np.gradient(P, axis=0)
+        n = L.unit(np.cross(np.broadcast_to(e, T.shape), T))
+        n = np.where((n @ np.asarray(out, float))[:, None] < 0, -n, n) if abs(n[rows // 2] @ np.asarray(out, float)) > 0.05 else n
+        fold = np.sin(x * math.pi * waves + phase + 0.5 * np.sin(3 * u)) + 0.35 * np.sin(x * math.pi * waves * 1.9 + 1.3 + phase)
+        G[:, j] = P + e * (x * W)[:, None] + n * (A * fold)[:, None] - np.array([0, 1.0, 0]) * (sag * x * x * u)[:, None]
+        N[:, j] = n
+    du, dv = np.gradient(G, axis=0), np.gradient(G, axis=1)
+    M_ = L.unit(np.cross(dv, du))
+    M_ = np.where((M_ * N).sum(2)[..., None] < 0, -M_, M_)
+    th = np.full(rows, thick / 2)
+    th[-1] = 0.0002
+    loop = np.concatenate([G + M_ * th[:, None, None], (G - M_ * th[:, None, None])[:, ::-1]], 1)
+    S = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(G[:, cols // 2], axis=0), axis=1))])
+    side = v * float(W.mean())
+    V = np.concatenate([side, side[-1] + thick + (side - side[0]), [2 * (side[-1] - side[0]) + side[0] + 2 * thick]])
+    bag.grid(mat, loop, S, V, closed=True)
+    return G
+
+
+def chaperon(h, mat, y=(46.0, 24.0), roll=16.0, side=-1, crest=1.0, tail=0.300, tris=1900, name='coiffe_roulee', seed=1):
+    """Chaperon de bourgeois : bourrelet d'étoffe torsadé autour de la tête, crête drapée qui retombe
+    du côté side, et cornette qui pend de l'autre (tail : sa longueur, m). y : hauteur du bourrelet
+    devant et derrière (mm). Rend son volume."""
+    hd = h.head
+    k = hd.scale / 1000.0
+    ym, dy = (y[0] + y[1]) / 2, (y[0] - y[1]) / 2
+    rx, rf = 75 + roll * 0.42, 93 + roll * 0.42
+
+    def centre(q):
+        return (np.sin(q) * rx, ym + dy * np.cos(q) + 1.8 * np.sin(3 * q + seed), -8 + np.cos(q) * rf)
+    a = np.linspace(0, math.tau, 41)
+    ring = np.array([hd.at(*centre(q)) for q in a])
+    big = roll * 1.5 * k
+    f = L.Field(*[L.ticks(p, q, 0.0024 * h.step) for p, q in zip(ring.min(0) - big, ring.max(0) + [big, 74 * k, big])])
+    f.ell(hd.at(0, ym - 2, -10), np.array([rx - 2, 126 - ym, rf - 2]) * k, 0.004)
+    f.path(ring[:22], np.full(22, roll) * k, 0.005, 44)
+    f.path(ring[20:], np.full(21, roll) * k, 0.005, 44)
+    for j in range(15):                                                     # l'étoffe est tordue
+        q = j / 15 * math.tau + np.linspace(0, 0.62, 12)
+        w = np.linspace(-1.9, 1.7, 12)
+        c = np.array([hd.at(*centre(z)) for z in q])
+        d = L.unit(np.stack([np.sin(q) * rf, 0 * q, -np.cos(q) * rx], 1))
+        f.stroke(f.settle(c + (d * np.cos(w)[:, None] + np.array([0, 1.0, 0]) * np.sin(w)[:, None]) * roll * k), 0.0095, 0.0044, 0.0022, 0.6, seed=seed + j)
+    f.push(lambda p, n: 0.0008 * L.fbm(p, 40, 3, seed + 9))
+    f.rim = lambda q: ym + dy * np.cos(q) - roll * 0.55
+    put(h, f, name, mat, tris)
+    bag, s = L.Kitbag(), side
+    pan(bag, mat, hd.pts([(-s * 26, 104, -4), (s * 18, 134, 0), (s * 74, 126, 4), (s * 108, 86, 8), (s * 121, 34, 8), (s * 117, 34 - 62 * crest, 4)]), hd.at(0, 0, 1) - hd.at(0, 0, 0),
+        np.array([20, 48, 66, 78, 86, 94]) * k, np.array([2, 7, 9, 10, 12, 14]) * k, (s, 0.9, 0), waves=2.4, phase=0.5 + seed, rows=13, cols=29, scallop=0.10, teeth=7, sag=0.022)
+    if tail:
+        m = tail / k
+        pan(bag, mat, hd.pts([(s * 20, 112, 22), (-s * 42, 122, 26), (-s * 88, 96, 30), (-s * 106, 44, 36), (-s * 106, 44 - m * 0.35, 48), (-s * 100, 44 - m * 0.70, 62), (-s * 96, 44 - m, 70)]), hd.at(0, 0, 1) - hd.at(0, 0, 0),
+            np.array([16, 19, 20, 20, 20, 21, 22]) * k, np.array([2, 3.5, 4, 4, 4, 4, 4]) * k, (-s, 0.5, 0), waves=0.9, phase=1.2, rows=20, cols=8, scallop=0.0)
+    h.add('tete', bag, name + '_pans', 60)
+    return f
 
 
 def bow(bag, mat, at, normal, side, size=1.0, loops=1.0, tails=(), seed=5, knot=0.016):

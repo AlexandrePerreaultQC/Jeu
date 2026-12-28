@@ -14,8 +14,8 @@ import visage as V
 
 # écheveaux teints : (creux, dessus) de chaque couleur
 LAINES = {
-    'laine_garance': ((92, 30, 26), (170, 74, 54)),
-    'laine_gaude': ((132, 100, 36), (208, 176, 92)),
+    'laine_garance': ((78, 34, 30), (146, 76, 58)),
+    'laine_gaude': ((116, 92, 44), (184, 158, 92)),
     'laine_pastel': ((30, 44, 62), (84, 104, 130)),
     'laine_verte': ((48, 66, 42), (108, 126, 84)),
     'laine_ecrue': ((130, 116, 90), (204, 190, 158)),
@@ -51,7 +51,7 @@ def dipped(c, up, color, high, low, n):
 
 def teinturiere(draft, out):
     h = B.Habitant('05-artisan-1', {'sex': 'f', 'muscle': 0.35, 'fat': 0.0, 'shoulders': 2}, {
-        **V.JEUNE_FEMME, 'age': 0.32, 'nose': 1.0, 'hump': 1.0, 'smile': 0.50, 'cheekbone': 1.28, 'mouth': 24.0, 'brow': 0.4, 'chin': 0.6, 'jawline': 0.3, 'lip_up': 0.9}, 'mat', 51, draft)
+        **V.JEUNE_FEMME, 'age': 0.32, 'nose': 1.0, 'hump': 1.0, 'smile': 0.62, 'cheekbone': 1.24, 'mouth': 23.4, 'brow': 0.35, 'chin': 0.3, 'jawline': 0.18, 'lip_up': 0.85, 'eye': 1.10}, 'mat', 51, draft)
     hd = h.head
     k = hd.scale / 1000
     h.visage(low=1.352, wide=0.112, red=0.6, tired=0.18, brows=(44, 30, 24), brow_size=1.05, lips=(146, 72, 60), look=(-0.10, -0.03), eyes=dict(iris=((92, 72, 46), (50, 36, 26), (132, 100, 60)), red=0.12))
@@ -65,21 +65,23 @@ def teinturiere(draft, out):
         return L.mix(c, INDIGO, L.step(0.0095, 0.0030, d + 0.005 * n) * 0.55), hh
     h.recipes['derme_visage'] = visage_
     brun = ((40, 26, 20), (80, 54, 38), (120, 86, 60))
-    chignon = hd.at(5, 116, -58)
+    chignon = hd.at(6, 133, -44)
 
     def masse(g):
-        g.ell(chignon, np.array([32, 27, 32]) * k, 0.008)
-        g.ell(hd.at(3, 92, -48), np.array([26, 14, 27]) * k, 0.014)
+        g.ell(chignon, np.array([34, 28, 34]) * k, 0.008)
+        g.ell(hd.at(3, 106, -42), np.array([27, 16, 28]) * k, 0.014)
         for q in range(4):                                                  # le chignon est enroulé
             a = q / 4 * math.tau
-            g.path([chignon + np.array([math.cos(a + b) * 24, 9 * math.sin(b * 1.5 + q) + 6, math.sin(a + b) * 24]) * k for b in np.linspace(0, 1.9, 6)], 9.5 * k, 0.003, 12)
+            g.path([chignon + np.array([math.cos(a + b) * 27, 10 * math.sin(b * 1.5 + q) + 5, math.sin(a + b) * 27]) * k for b in np.linspace(0, 1.9, 6)], 10.5 * k, 0.003, 12)
 
     def peigne(p, n):
         d = chignon - p
-        if np.linalg.norm(d) < 40 * k:
+        if np.linalg.norm(d) < 43 * k:
             return np.cross([0.05, 1.0, 0.1], -d) / k * 0.02
         return L.unit(d)
-    tete = Q.hair(h, 'tete', brun, line=[(-120, -80), (-60, -68), (-10, -30), (16, 16), (46, 46), (74, 62), (100, 70)], thick=6.5, length=0.085, gap=0.012, size=0.0080, smooth=True, tris=1700, extra=masse, ears=True, way=peigne, gravity=0.0, sway=0.05)
+    tete = Q.hair(h, 'tete', brun, line=[(-120, -80), (-60, -68), (-10, -30), (16, 16), (46, 46), (74, 62), (100, 70)], thick=6.5, length=0.085, gap=0.012, size=0.0080, smooth=True, tris=1700, extra=masse, ears=True, way=peigne, gravity=0.0, sway=0.05, room=0.050,
+                  loose=[([(66, 40, 36), (73, 18, 44), (72, -12, 46), (66, -40, 52), (68, -56, 50)], 4.2), ([(62, 44, 48), (69, 24, 56), (67, 2, 60), (62, -14, 66)], 3.0), ([(-66, 40, 34), (-73, 16, 42), (-71, -16, 46), (-67, -34, 48)], 3.8),
+                         ([(26, -72, -70), (30, -92, -66), (25, -112, -58)], 3.6), ([(-14, -74, -74), (-18, -96, -70), (-12, -112, -62)], 3.4)])
     info = Q.headband(h, tete, 'lin_bandeau', [(0, 71, 92), (82, 37, -6), (0, 4, -106)], width=0.034, thick=0.0034, lift=0.0016, n=52)
     i = int(np.argmin(np.linalg.norm(info[0] - hd.at(27, 72, 82), axis=1)))
     bag = L.Kitbag()                                                        # noué devant, deux pointes dressées
@@ -95,12 +97,12 @@ def teinturiere(draft, out):
     chemise = h.wear(1.480, 1.05, neck=E.neckline(-0.052, 0.002), fabric='lin', ease=0.10, stretch=1.02, flare=0.02, m=104, seed=101, frames=30, lift=0.004)
     jupon = h.wear(1.000, 0.265, belt=(0.985, 0.022), fabric='lin', ease=0.12, stretch=1.04, flare=0.135, m=120, seed=102, arms=None)
     robe = h.wear(1.462, 0.370, belt=(0.985, 0.022), neck=E.neckline(-0.112, -0.012, sharp=1.25), fabric='laine', ease=0.11, stretch=1.03, flare=0.165, m=132, seed=103, lift=0.0125, extra=[jupon])
-    h.garment(chemise, 'lin_chemise', (380, 0), name='chemise', collar=0.014, show=0)
+    h.garment(chemise, 'lin_chemise', (380, 0), name='chemise', collar=0.014, show=0, deep=1.300)
     h.garment(jupon, 'lin_jupon', (0, 1000), name='jupon', collar=0, hem=0.010, show=0.520)
     h.garment(robe, 'laine_robe', (1900, 2100), 0.990, 'robe', hem=0.014, collar=0.011)
     h.tuck(chemise)
     h.tuck(robe, 0.020, 0.040, 'torse', 'chemise_haut')
-    manche = h.arm_cloth((0.074, 0.074, 0.076, 0.078, 0.072), 'laine', to=-0.212, ease=0.15, stretch=1.15, seed=14)
+    manche = h.arm_cloth((0.074, 0.074, 0.076, 0.078, 0.072), 'laine', to=-0.212, ease=0.10, stretch=1.12, seed=14)
     h.sleeve(manche, 'laine_manche', (850, 0), cuff=0.044, cuff_mat='lin_revers')
     h.forearms(640, upper=-0.085, stain=dyed_skin(-0.285, 0.115, 10))
     f = C.shoe(h, 'cuir_botte', 'botte', 0.225, (850, 500), width=0.92, long=0.95, calf=0.98)
@@ -133,7 +135,7 @@ def teinturiere(draft, out):
     def jupon_(t):
         c, hh = Mt.cloth(t, (104, 112, 108), (88, 98, 98), 'toile', 0.0026, wear=0.4, dirt=0.4, dirt_at=Mt.low(0.25, 0.36), seed=102)
         n = Mt.noise(t, 11, 3, 6)
-        return dipped(c, jupon.hem_at(t, 0.0) - t.S, (48, 64, 82), 0.22, 0.02, n), hh
+        return dipped(c, jupon.hem_at(t, 0.0) - t.S, (58, 66, 78), 0.22, 0.02, n), hh
     h.recipes['lin_jupon'] = jupon_
     v0 = robe.spot(1.20, 0.0)[1]
 
@@ -158,7 +160,9 @@ def teinturiere(draft, out):
 
     def tablier_(t):
         c, hh = Mt.cloth(t, (166, 152, 124), (146, 132, 106), 'toile', 0.0030, wear=0.6, dirt=0.35, dirt_at=Mt.low(0.44, 0.75), seed=104)
-        return J.splashes(t, c, ((146, 60, 44), (182, 144, 58), (48, 64, 90), (78, 98, 62), (48, 64, 90)), 5, 24.0, 0.62, where=lambda P: 0.35 + 0.65 * L.step(0.96, 0.66, P[:, 1])), hh
+        c = dipped(c, tablier.hem_at(t, 0.0) - t.S, (56, 64, 78), 0.075, 0.010, Mt.noise(t, 13, 4, 8))
+        c = J.splashes(t, c, ((112, 58, 46), (142, 116, 62), (58, 68, 88)), 5, 17.0, 0.75, where=lambda P: L.step(0.90, 0.70, P[:, 1]))
+        return J.wiped(t, c, [(-0.105, 0.800, 0.150, 0.10, (52, 62, 84)), (0.085, 0.770, 0.165, -0.16, (52, 62, 84)), (0.010, 0.690, 0.120, 0.05, (116, 60, 48))], 3), hh
     h.recipes['lin_tablier'] = tablier_
     h.recipes['lin_bandeau'] = lambda t: Mt.cloth(t, (50, 62, 74), (42, 54, 66), 'toile', 0.0022, wear=0.5, seed=107, pattern=Mt.several(Mt.stripes((166, 164, 150), 0.0115, 0.10), Mt.stripes((166, 164, 150), 0.0170, 0.08, 'S')))
     for mat, (low, high) in LAINES.items():
@@ -176,9 +180,9 @@ def teinturiere(draft, out):
 
     def botte_(t):
         c, hh = Mt.boot(t, (54, 38, 28), (108, 78, 52), 8, mud=0.5, ground=C.GROUND)
-        return J.splashes(t, c, ((48, 64, 90), (142, 60, 44)), 8, 34.0, 0.30, where=lambda P: 0.8), hh
+        return J.splashes(t, c, ((52, 62, 84), (112, 58, 46)), 8, 30.0, 0.45), hh
     h.recipes['cuir_botte'] = botte_
-    h.recipes['cuir_ceinture'] = lambda t: M.leather(t, (50, 34, 24), (106, 74, 48), 0.036, seed=9)
+    h.recipes['cuir_ceinture'] = lambda t: Mt.leather(t, (50, 34, 24), (106, 74, 48), 0.036, stitch=0.010, seed=9)
     h.recipes['metal_boucle'] = lambda t: Mt.metal(t, (96, 66, 36), (206, 156, 92), 5)
     h.recipes['metal_anneau'] = lambda t: Mt.metal(t, (116, 72, 38), (226, 158, 96), 6)
     main_g, coude_g = [-0.300, 1.225, -0.335], [-0.75, -0.60, 0.45]
@@ -197,7 +201,7 @@ def tailleur(draft, out):
     Q.handlebar(h, 'moustache', gris, reach=60.0, rise=20.0, size=7.4, count=11, lift=6.0, grey=((176, 162, 140), 0.35))
     h.hands('poing', 'poing', bar=0.0165, bar_left=0.0108, red=0.8, hairy=0.4, veins=0.35)
 
-    chemise = h.wear(1.488, 0.640, belt=(0.985, 0.024), neck=E.neckline(-0.058, 0.010, point=0.060), fabric='lin', ease=0.15, stretch=1.05, flare=0.090, m=128, seed=111)
+    chemise = h.wear(1.488, 0.560, belt=(0.985, 0.024), neck=E.neckline(-0.058, 0.010, point=0.060), fabric='lin', ease=0.15, stretch=1.05, flare=0.090, m=128, seed=111)
     h.garment(chemise, 'lin_chemise', (2200, 1300), 0.985, 'chemise', hem=0.010, collar=0.020)
     h.tuck(chemise)
     manche = h.arm_cloth((0.084, 0.083, 0.083, 0.084, 0.076), 'lin', to=-0.212, ease=0.16, stretch=1.17, seed=15)
@@ -208,13 +212,13 @@ def tailleur(draft, out):
     f = C.shoe(h, 'cuir_botte', 'botte', 0.235, (950, 520), width=1.06, loose=0.004, cuff=0.024)
     C.laces(h, f, 'lacet', count=4)
 
-    env, bib, jupe = D.bib_apron(h, [chemise], 'cuir_tablier', top=1.340, low=0.420, half=(0.60, 0.86, 1.10), skirt=1.02, seed=112, flare=0.10)
+    env, bib, jupe = D.bib_apron(h, [chemise], 'cuir_tablier', top=1.340, low=0.500, half=(0.60, 0.86, 1.10), skirt=0.92, seed=112, flare=0.14)
     h.belt(env, 0.985, 0.052, 'cuir_ceinture', buckle={'mat': 'metal_boucle', 'x': -0.03, 'r': 0.0040}, thick=0.0065, lift=0.003)
     bag = L.Kitbag()
     a = 1.18                                                                # équerre glissée dans la ceinture, à droite
     n, s = out_at(a)
-    p = env.around(0.985, a) + n * 0.017 + [0, 0.052, 0]
-    low = env.around(0.800, a) + n * 0.017
+    p = env.around(0.985, a) + n * 0.011 + [0, 0.052, 0]
+    low = env.around(0.800, a) + n * 0.010
     J.square(bag, 'metal_outil', p, n, low - p, a=0.215, b=0.120, wide=0.021, thick=0.0034)
     for j, a in enumerate((-0.80, -0.96, -1.12)):                           # ciseaux de rechange, à gauche
         n, s = out_at(a)
@@ -226,7 +230,7 @@ def tailleur(draft, out):
     poche, nor = J.pocket(h, env, -0.052, 1.225, 0.082, 0.078, thread='lacet')
     bag = L.Kitbag()                                                        # craie et crayon de charpentier
     for j, (dx, mat, ln, r) in enumerate(((-0.018, 'craie', 0.050, 0.0065), (0.008, 'bois_manche', 0.066, 0.0052))):
-        L.tube(bag, mat, [poche + [dx, -0.030, 0], poche + [dx * 1.1, ln * 0.5, 0], poche + [dx * 1.2, ln - 0.001, 0], poche + [dx * 1.2, ln, 0]], [r, r, r * 0.92, r * 0.5], 7)
+        L.tube(bag, mat, [poche + [dx, -0.012, 0] - nor * 0.004, poche + [dx * 1.1, ln * 0.5, 0], poche + [dx * 1.2, ln - 0.001, 0], poche + [dx * 1.2, ln, 0]], [r, r, r * 0.92, r * 0.5], 7)
     h.add('torse', bag, 'craies', 60)
 
     bag = L.Kitbag()
@@ -252,18 +256,18 @@ def tailleur(draft, out):
 
     def cuir(cloth, seed):
         def paint(t):
-            c, hh = M.leather(t, *russet, 0.0, seed=seed)
+            c, hh = Mt.leather(t, *russet, 0.0, seed=seed)
             q = np.stack([t.P[:, 0] * 16, t.P[:, 1] * 260, t.P[:, 2] * 16], 1).astype(F) + 6 * t.P[:, :1]
             cut = L.step(0.62, 0.80, L.gnoise(q, seed + 3)) * L.step(-0.1, 0.3, Mt.noise(t, 9, 2, seed + 4))   # entailles des outils
-            c = L.mix(c, (150, 112, 76), cut * 0.55)
+            c = L.mix(c, (150, 112, 76), cut * 0.30)
             for e in (0.010, float(cloth.wide) - 0.010):
                 c, hh = Mt.seam(t, c, hh, e, stitch=0.0085, thread=(178, 154, 112))
             return Mt.seam(t, c, hh, cloth.hem_at(t, 0.012), axis='S', stitch=0.0085, thread=(178, 154, 112))
         return J.dusty(paint, poudre, 0.62, 0.35, seed + 5, 11.0)
     h.recipes['cuir_tablier'], h.recipes['cuir_tablier_bas'] = cuir(bib, 21), cuir(jupe, 22)
-    h.recipes['cuir_sangle'] = lambda t: M.leather(t, (46, 32, 24), (104, 72, 46), 0.022, seed=23)
-    h.recipes['cuir_ceinture'] = lambda t: M.leather(t, (40, 28, 22), (92, 62, 42), 0.052, seed=24)
-    h.recipes['cuir_poche'] = J.dusty(lambda t: M.leather(t, (66, 46, 32), (136, 98, 64), 0.0, seed=25), poudre, 0.5, 0.35, 8)
+    h.recipes['cuir_sangle'] = lambda t: Mt.leather(t, (46, 32, 24), (104, 72, 46), 0.022, stitch=0.0, seed=23)
+    h.recipes['cuir_ceinture'] = lambda t: Mt.leather(t, (40, 28, 22), (92, 62, 42), 0.052, stitch=0.011, seed=24)
+    h.recipes['cuir_poche'] = J.dusty(lambda t: Mt.leather(t, (66, 46, 32), (136, 98, 64), 0.0, seed=25), poudre, 0.5, 0.35, 8)
     h.recipes['cuir_botte'] = J.dusty(lambda t: Mt.boot(t, (50, 36, 28), (104, 74, 50), 4, mud=0.5, ground=C.GROUND), poudre, 0.6, 0.6, 9)
     h.cord_swatch('lacet', (62, 46, 32), (124, 98, 68))
     h.cord_swatch('corde')
@@ -293,18 +297,18 @@ def cordonnier(draft, out):
     h = B.Habitant('05-artisan-3', {'muscle': -0.1, 'fat': -0.3, 'hunch': 20, 'limb': 0.94}, {
         'age': 0.85, 'fat': -0.35, 'nose': 1.16, 'nose_long': 6, 'hump': 1.2, 'chin': 1.5, 'brow': 0.9, 'squint': 0.22, 'smile': 0.45, 'fold': 0.85, 'bag': 0.8, 'hood': 0.6, 'ear': 1.20, 'mouth': 24.5, 'lip_up': 0.3, 'cheekbone': 1.15, 'neck': 0.92}, 'pale', 53, draft)
     hd = h.head
-    blanc = ((108, 96, 80), (158, 144, 122), (196, 182, 156))
-    h.visage(red=0.9, tired=0.5, spots=0.7, brows=(150, 138, 118), brow_grey=0.8, brow_size=1.5, look=(0.03, -0.07), eyes=dict(iris=((104, 118, 112), (62, 74, 74), (136, 128, 96)), red=0.35))
+    blanc = ((136, 124, 104), (184, 170, 146), (214, 202, 176))
+    h.visage(red=0.9, tired=0.5, spots=0.4, brows=(150, 138, 118), brow_grey=0.8, brow_size=1.5, look=(0.03, -0.07), eyes=dict(iris=((104, 118, 112), (62, 74, 74), (136, 128, 96)), red=0.35))
 
     def houppe(p, n):                                                       # deux houppes qui partent de côté
         x, y, z = (float(q[0]) for q in hd.local(p[None]))
-        return np.array([np.sign(x) * 0.9, 0.25 - 0.5 * L.step(-20, -60, y), 0.55])
-    Q.hair(h, 'tete', blanc, line=[(-120, -90), (-60, -78), (-10, -34), (12, 6), (30, 40)], bald=[(-130, 22), (-60, 44), (-10, 58), (30, 40)], thick=9, length=0.058, gap=0.0125, size=0.0105, way=houppe, gravity=0.14, sway=0.5, curl=0.006, free=0.8, tris=700, far=0.034, rows=6)
+        return np.array([np.sign(x) * (0.62 if abs(x) > 30 else 0.15), 0.22 - 0.75 * L.step(-14, -56, y), 0.75])
+    Q.hair(h, 'tete', blanc, line=[(-120, -90), (-60, -78), (-10, -34), (12, 6), (30, 40)], bald=[(-130, 22), (-60, 44), (-10, 58), (30, 40)], thick=11, length=0.046, gap=0.0082, size=0.0074, way=houppe, gravity=0.12, sway=0.5, curl=0.005, free=0.8, tris=700, far=0.026, rows=5)
     J.spectacles(h)
     J.lip_nails(h)
     h.hands('poing', 'poing', bar=0.0135, bar_left=0.0275, spots=0.8, red=0.6, dirt=0.35)
 
-    tunique = h.wear(1.486, 0.600, belt=(0.985, 0.022), neck=E.neckline(-0.042, 0.010), fabric='laine', ease=0.14, stretch=1.05, flare=0.100, m=128, seed=121)
+    tunique = h.wear(1.486, 0.550, belt=(0.985, 0.022), neck=E.neckline(-0.042, 0.010), fabric='laine', ease=0.14, stretch=1.05, flare=0.100, m=128, seed=121)
     h.garment(tunique, 'laine_tunique5', (2100, 1400), 0.985, 'cotte', hem=0.012, collar=0.018)
     h.tuck(tunique)
     manche = h.arm_cloth((0.072, 0.069, 0.066, 0.063, 0.054), 'laine', to=-0.385, ease=0.18, stretch=1.17, seed=16)
@@ -312,10 +316,10 @@ def cordonnier(draft, out):
     h.forearms(520)
     chausse = h.leg_cloth((0.088, 0.082, 0.074, 0.066, 0.050), 'laine', to=-0.715, ease=0.10, stretch=1.10)
     h.trousers(chausse, 'laine_chausse', (520, 560), cuff=0.0)
-    f = C.shoe(h, 'cuir_soulier', 'soulier', 0.112, (1000, 0), width=0.96, point=0.35)
+    f = C.shoe(h, 'cuir_soulier', 'soulier', 0.112, (1000, 0), width=0.96, point=0.010)
     C.laces(h, f, 'lacet', count=3)
 
-    env, bib, jupe = D.bib_apron(h, [tunique], 'cuir_tablier', top=1.320, low=0.500, half=(0.56, 0.80, 1.05), skirt=0.98, seed=122, flare=0.08)
+    env, bib, jupe = D.bib_apron(h, [tunique], 'cuir_tablier', top=1.320, low=0.585, half=(0.56, 0.80, 1.05), skirt=0.92, seed=122, flare=0.12)
     h.belt(env, 0.985, 0.030, 'cuir_ceinture', thick=0.005)
     bag = L.Kitbag()                                                        # nœud du tablier, dans le dos
     n, s = out_at(math.pi)
@@ -336,7 +340,7 @@ def cordonnier(draft, out):
         toe = L.unit(np.array([s * 0.62, -0.62, -0.42]))
         up = L.unit(np.array([s * 0.35, 0.85, -0.25]))
         at = p + n * 0.034
-        J.shoe_prop(h, 'torse', 'soulier_%s' % ('d' if s > 0 else 'g'), 'cuir_neuf', at, L.aim(toe, up), 'soulier', tris=460, scale=0.58, shaft=0.095, point=0.2)
+        J.shoe_prop(h, 'torse', 'soulier_%s' % ('d' if s > 0 else 'g'), 'cuir_neuf', at, L.aim(toe, up), 'soulier', tris=460, scale=0.58, shaft=0.095, point=0.010)
         bout.append((at + up * 0.058 - toe * 0.022, n))
     (e0, n0), (e1, n1) = bout
     way = [e0, e0 + [-0.006, 0.030, -0.004], env.front(0.088, 1.330), env.front(0.086, 1.420), env.top(0.078, -0.010), env.back(0.052, 1.470), env.back(0.0, 1.462), env.back(-0.052, 1.470), env.top(-0.078, -0.010), env.front(-0.086, 1.420), env.front(-0.088, 1.300), e1 + [0.006, 0.030, -0.004], e1]
@@ -384,7 +388,7 @@ def cordonnier(draft, out):
 
     def cuir(cloth, seed):
         def paint(t):
-            c, hh = M.leather(t, (92, 62, 38), (172, 126, 80), 0.0, seed=seed)
+            c, hh = Mt.leather(t, (92, 62, 38), (172, 126, 80), 0.0, seed=seed)
             n = Mt.noise(t, 13, 4, seed + 2)
             c = L.mix(c, (48, 34, 26), L.step(0.18, 0.55, n) * 0.55)               # cirage et poix
             for e in (0.010, float(cloth.wide) - 0.010):
@@ -392,13 +396,13 @@ def cordonnier(draft, out):
             return Mt.seam(t, c, hh, cloth.hem_at(t, 0.012), axis='S', stitch=0.0080, thread=(206, 186, 142))
         return paint
     h.recipes['cuir_tablier'], h.recipes['cuir_tablier_bas'] = cuir(bib, 31), cuir(jupe, 32)
-    h.recipes['cuir_poche'] = lambda t: M.leather(t, (72, 46, 30), (140, 96, 60), 0.0, seed=33)
-    h.recipes['cuir_sangle'] = lambda t: M.leather(t, (62, 42, 28), (126, 88, 56), 0.022, seed=34)
-    h.recipes['cuir_ceinture'] = lambda t: M.leather(t, (58, 40, 28), (120, 84, 54), 0.030, seed=35)
+    h.recipes['cuir_poche'] = lambda t: Mt.leather(t, (72, 46, 30), (140, 96, 60), 0.0, seed=33)
+    h.recipes['cuir_sangle'] = lambda t: Mt.leather(t, (62, 42, 28), (126, 88, 56), 0.022, stitch=0.0, seed=34)
+    h.recipes['cuir_ceinture'] = lambda t: Mt.leather(t, (58, 40, 28), (120, 84, 54), 0.030, stitch=0.0, seed=35)
     h.recipes['cuir_soulier'] = lambda t: Mt.boot(t, (44, 32, 26), (96, 68, 48), 6, mud=0.35, ground=C.GROUND)
 
     def neuf(t):                                                            # cuir neuf, semelle claire, clous
-        c, hh = M.leather(t, (112, 60, 34), (190, 118, 70), 0.0, seed=36)
+        c, hh = Mt.leather(t, (112, 60, 34), (190, 118, 70), 0.0, seed=36)
         y = t.P[:, 1] - C.GROUND
         sole = L.step(0.011, 0.008, y)
         c = L.mix(c, L.mix((150, 116, 78), (178, 146, 104), 0.5 + 0.5 * Mt.noise(t, 40, 3, 7)), sole)

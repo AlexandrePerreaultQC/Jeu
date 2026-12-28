@@ -66,14 +66,32 @@ def paddle(bag, mat, top=-0.36, low=0.86, blade=0.30, wide=0.050, r=0.0135):
 
 
 def splashes(t, c, colors, seed=1, size=30.0, amount=0.5, where=None):
-    """Éclaboussures de teinture : grosses taches et gouttes, une couleur par famille."""
+    """Éclaboussures de teinture : quelques gouttes et leurs coulures, une couleur par famille."""
     for k, col in enumerate(colors):
-        n = L.pmap(lambda p: L.fbm(p, size * (0.45 + 0.12 * k), 3, seed + 7 * k), t.P + np.array([0.7 * k, 0.3 * k, 0.1], F))
-        d, _, key = L.pmap(lambda p: L.cells(p, size * 1.6, seed + 11 * k), t.P)
-        drop = L.step(0.26, 0.17, d) * (key > 1 - 0.28 * amount)
-        big = L.step(0.36 - 0.20 * amount, 0.44 - 0.20 * amount, n)
-        on = np.clip(big + drop, 0, 1) * (1.0 if where is None else np.clip(where(t.P), 0, 1))
-        c = L.mix(c, col, on * 0.78)
+        q = t.P * np.array([1.0, 0.62, 1.0], F) + np.array([0.7 * k, 0.3 * k, 0.1], F)
+        d, _, key = L.pmap(lambda p: L.cells(p, size, seed + 11 * k), q + 0.0022 * L.pmap(lambda p: L.fbm(p, 160, 2, seed), t.P)[:, None])
+        on = L.step(0.30, 0.16, d + 0.16 * key) * (key > 1 - 0.34 * amount)
+        on = on * (1.0 if where is None else np.clip(where(t.P), 0, 1))
+        c = L.mix(c, c * (np.asarray(col, F) / 150) * 0.45 + np.asarray(col, F) * 0.55, on * 0.80)
+    return c
+
+
+def wiped(t, c, marks, seed=1):
+    """Mains essuyées sur l'étoffe : quatre traînées de doigts. marks : [(x, y, longueur, pente, couleur)...]
+    en mètres, vues de face."""
+    x, y = t.P[:, 0], t.P[:, 1]
+    n = L.pmap(lambda p: L.fbm(p * np.array([1.0, 0.25, 1.0], F), 60, 4, seed), t.P)
+    m = L.pmap(lambda p: L.fbm(p, 24, 3, seed + 1), t.P)
+    for k, (cx, cy, ln, lean, col) in enumerate(marks):
+        on = np.zeros(len(t.P), F)
+        for f in range(4):                                                  # les doigts, inégaux
+            u = np.clip((cy + (0.012, 0.020, 0.016, 0.0)[f] - y) / (ln * (0.86, 1.0, 0.94, 0.72)[f]), 0, 1)
+            axis = cx + 0.0185 * (f - 1.5) + lean * u * ln
+            d = np.hypot(x - axis, np.maximum(y - cy - 0.018, 0) + np.maximum(cy - ln - y, 0))
+            on = np.maximum(on, L.step(0.0125, 0.0045, d + 0.0060 * n) * (1 - 0.80 * u ** 0.8))
+        palm = L.step(0.042, 0.018, np.hypot(x - cx, (y - cy + 0.004) * 1.25) + 0.014 * n) * 0.55
+        on = np.clip(np.maximum(on, palm) * (0.86 + 0.5 * m), 0, 0.92) * (t.N[:, 2] < 0.2)
+        c = L.mix(c, c * (np.asarray(col, F) / 150) * 0.5 + np.asarray(col, F) * 0.5, on)
     return c
 
 
@@ -167,19 +185,19 @@ def spectacles(h, mat='os_besicles', rivet='metal_rivet', r=19.0, low=-15.0, gap
     return back
 
 
-def lip_nails(h, count=3, mat='metal_clou', long=15.0):
-    """Clous de cordonnier tenus entre les lèvres, d'un côté de la bouche."""
+def lip_nails(h, count=3, mat='metal_clou', long=19.0, side=1):
+    """Clous de cordonnier tenus au coin des lèvres, en éventail."""
     hd = h.head
-    my = hd.mouth[1]
-    ahead = L.unit(hd.at(0, 0, 100) - hd.at(0, 0, 0))
+    mw, my, _, sm = hd.mouth
+    ahead, out = L.unit(hd.at(0, 0, 100) - hd.at(0, 0, 0)), L.unit(hd.at(100, 0, 0) - hd.at(0, 0, 0)) * side
     bag = L.Kitbag()
     for j in range(count):
-        x = 7.0 + 4.2 * j
-        p = hd.field.cast(hd.at(x, my - 0.5, 170), -ahead)
-        way = L.unit(ahead + np.array([0.16 * j - 0.05, -0.28 + 0.10 * j, 0]))
-        L.tube(bag, mat, [p - way * 0.004, p + way * long * 0.6 * hd.scale / 1000, p + way * long * hd.scale / 1000], [0.0011, 0.0011, 0.0013], 5)
-        e = p + way * long * hd.scale / 1000
-        O.lathe(bag, mat, e - way * 0.0006, way, [(0.0003, 0.0), (0.0030, 0.0004), (0.0028, 0.0014), (0.0003, 0.0018)], 7)
+        x = mw * 0.40 + 4.6 * j
+        p = hd.field.cast(hd.at(side * x, my + 6.5 * sm * (x / mw) ** 2 - 0.4, 170), -ahead)
+        way = L.unit(ahead * 0.62 + out * (0.42 + 0.26 * j) + np.array([0, -0.40 + 0.17 * j, 0]))
+        ln = long * hd.scale / 1000
+        L.tube(bag, mat, [p - way * 0.004, p + way * ln * 0.5, p + way * ln], [0.0012, 0.0013, 0.0015], 5)
+        O.lathe(bag, mat, p + way * (ln - 0.0008), way, [(0.0003, 0.0), (0.0040, 0.0005), (0.0037, 0.0018), (0.0003, 0.0024)], 8)
     h.add('tete', bag, 'clous', 60)
 
 

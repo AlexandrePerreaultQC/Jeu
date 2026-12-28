@@ -203,7 +203,7 @@ class Habitant:
 
         def normal(P, e=0.006):
             '''Près des yeux, la paupière est mince : on y lit le sens du volume de tout près.'''
-            P = np.asarray(P, F)
+            P = np.asarray(P, F).reshape(-1, 3)
             n = broad(f, P, e)
             for o, r in h.eyes:
                 near = np.abs(np.linalg.norm(P - o, axis=1) - r) < 0.0042
@@ -714,10 +714,16 @@ class Habitant:
             self.pieces[piece] += bag.objects('boucle_%d' % int(y * 1000), 50)
         return info
 
-    def add(self, piece, bag, name, angle=50, fix=True):
+    def add(self, piece, bag, name, angle=50, fix=True, sheets=()):
         """Ajoute un sac de pièces paramétrées (opus_lib.Kitbag). fix : cherche le dehors de chaque
-        pièce ; non pour une nappe ouverte, déjà dans le bon sens."""
-        obs = bag.objects(name, angle, fix)
+        pièce ; non pour une nappe ouverte, déjà dans le bon sens. sheets : les matières qui sont des
+        nappes ouvertes, quand le reste du sac ne l'est pas."""
+        parts, obs = bag.parts, []
+        for loose in (False, True):
+            some = L.Kitbag()
+            some.parts = {m: v for m, v in parts.items() if (m in sheets) == loose}
+            obs += some.objects(name, angle, fix and not loose)
+        bag.parts = {}
         self.pieces.setdefault(piece, []).extend(obs)
         return obs
 

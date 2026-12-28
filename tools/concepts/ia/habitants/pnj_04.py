@@ -342,7 +342,7 @@ def apiculteur(draft, out):
     for s in (-1, 1):                                                        # ses cordons, noués derrière
         p = hd.at(0, 118, 34) + np.array([s * 0.084, 0, 0])
         K.rope(bag, 'corde', [p, vol.cast(hd.at(s * 130, 60, -30), hd.at(0, 60, -30) - hd.at(s * 130, 60, -30)) + [s * 0.003, 0, 0], hd.at(s * 40, 30, -128)], 0.0024, 10, 5)
-    h.add('tete', bag, 'masque', 60)
+    h.add('tete', bag, 'masque', 60, sheets=('osier_masque',))
 
     # la ruche de paille, sur le dos
     bag = L.Kitbag()
