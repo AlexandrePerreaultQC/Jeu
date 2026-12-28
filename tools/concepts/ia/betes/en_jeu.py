@@ -14,10 +14,10 @@ CELL, HEAD, FOOT, GAP = (960, 540), 130, 62, 12
 # planche -> (titre, [(photo, numéros, légende ou rien pour le titre du choix, part gardée [milieu, largeur], toute la largeur)])
 PLANCHES = {
     'montures': ('Tes montures, dans une vraie partie', [
-        ('cavaliers', '35, 36', 'Les deux poneys et les deux chevaux', (0.52, 0.56, 0.60), True),
-        ('destriers', '37, 38', 'Les deux coursiers et les deux destriers', (0.52, 0.56, 0.60), True),
-        ('cavaliers_nuit', '35, 36', 'La nuit : leurs lanternes éclairent le chemin', (0.52, 0.56, 0.60), True),
-        ('destriers_nuit', '37, 38', 'La nuit : le feu du 38.1 reste sur lui', (0.52, 0.56, 0.60), True),
+        ('cavaliers', '35, 36', 'Les deux poneys et les deux chevaux', (0.508, 0.57, 0.66), True),
+        ('destriers', '37, 38', 'Les deux coursiers et les deux destriers', (0.508, 0.57, 0.66), True),
+        ('cavaliers_nuit', '35, 36', 'La nuit : leurs lanternes éclairent le chemin', (0.508, 0.57, 0.66), True),
+        ('destriers_nuit', '37, 38', 'La nuit : le feu du 38.1 reste sur lui', (0.508, 0.57, 0.66), True),
     ]),
     'dehors': ('Tes bêtes, dans une vraie partie', [
         ('loups_gris', '30.1', None, (0.50, 0.64, 0.46), False), ('loups_enchaines', '30.2', None, (0.50, 0.64, 0.46), False),

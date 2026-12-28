@@ -25,6 +25,9 @@ const SHOTS := {
 	"galop": {"place": 0.5, "hour": 9.5, "seconds": 3.6,
 			"cast": [["pony", 0, 2.6, -2.3, 8.6], ["horse", 0, 0.9, -1.0, 8.7], ["pony", 1, -1.0, 1.1, 8.6], ["horse", 1, -2.8, 2.2, 8.5]],
 			"eye": [Vector3(6.6, 1.2, 4.6), Vector3(4.6, 1.5, 7.2)], "aim": [Vector3(0.0, 1.3, 0.0), Vector3(-0.2, 1.4, 0.0)]},
+	"charge": {"place": 0.6, "hour": 10.0, "seconds": 3.6,
+			"cast": [["courser", 0, 2.7, -3.1, 10.2], ["warhorse", 1, 0.9, -1.0, 10.1], ["courser", 1, -0.6, 1.4, 10.2], ["warhorse", 0, -2.2, 3.8, 10.1]],
+			"eye": [Vector3(7.6, 1.2, 4.8), Vector3(5.8, 1.5, 8.0)], "aim": [Vector3(0.0, 1.4, 0.9), Vector3(-0.2, 1.5, 0.9)]},
 	"loups": {"place": 0.3, "hour": 23.0, "seconds": 3.4,
 			"cast": [["wolf", 1, 0.2, 0.0, 6.4], ["wolf", 1, -1.6, -1.4, 6.3], ["wolf", 1, 1.7, -2.0, 6.5]],
 			"blows": [[2.5, 0, "fangs"]],
@@ -181,6 +184,7 @@ func _mount(k: int, horse: RefCounted) -> void:
 	rider.pos = horse.pos
 	rider.heading = horse.heading
 	Riding.toggle(_sim, rider)
+	_plain(rider)
 
 
 ## Le milieu de la grande salle d'une grotte qui abrite cette bête, et sa longueur : [place, direction].

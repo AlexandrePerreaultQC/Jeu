@@ -4,6 +4,7 @@ extends "res://tools/capture_beauty.gd"
 
 const Breeds := preload("res://src/creatures/breeds.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
 
 ## Bêtes sauvages : image -> [bête, rang de sa race, combien, heure, distance (m)].
 const WILD := {
@@ -24,7 +25,8 @@ const CAVES := {
 	"mere_oeufs": ["brood_spider", 0, 1, 3.8], "mere_voilee": ["brood_spider", 1, 1, 3.8], "mere_champignons": ["brood_spider", 2, 1, 3.8],
 }
 
-const ASIDE := 1.7 ## avec les cavaliers : la caméra à droite du joueur (m) ; ailleurs, on ne le voit pas
+const ASIDE := 1.7 ## « monture_nuit » et « convoi_nuit » : la caméra à droite du joueur (m) ; ailleurs, on ne le voit pas
+const SHOWN := 1.05 ## les montures se montrent presque de côté : 0 de face, PI / 2 de profil (rad)
 const CLEARING := 3.0 ## ni arbre ni buisson si près de la ligne de vue (m)
 const TRIES := 900 ## places essayées autour de leur tanière
 
@@ -112,9 +114,10 @@ func _riders(shot: String, mounts: Array) -> void:
 	var side := ahead.cross(Vector3.UP)
 	_put(spot, ahead)
 	for k in mounts.size():
-		var at := spot + ahead * (4.6 + 0.8 * (k % 2)) + side * (ASIDE + (k - (mounts.size() - 1) * 0.5) * 2.5)
+		var seen := ahead * (6.2 + 0.8 * (k % 2)) + side * (k - (mounts.size() - 1) * 0.5) * 2.4
+		var at := spot - ahead * 2.6 + seen # la caméra est à 2,6 m derrière le joueur
 		var horse := _new(mounts[k][0], mounts[k][1], at)
-		horse.heading = atan2(ahead.x, ahead.z) + 0.75
+		horse.heading = atan2(seen.x, seen.z) + SHOWN
 		var rider: RefCounted = _sim.fighters[k + 1]
 		rider.human = true
 		rider.armor = k
@@ -125,12 +128,20 @@ func _riders(shot: String, mounts: Array) -> void:
 		rider.intent.mount = true
 		await _frames(6)
 		rider.intent.mount = false
+		_plain(rider)
 		print("cavalier ", k, " : ", "monté sur %s %d" % [rider.mount.kind, rider.mount.breed] if rider.mount != null else "à pied")
-	await _view(shot, spot, ahead, -0.14, {"hour": 9.5})
-	await _view(shot + "_nuit", spot, ahead, -0.14, {"hour": 22.5})
+	await _view(shot, spot, ahead, -0.10, {"hour": 9.5}, true)
+	await _view(shot + "_nuit", spot, ahead, -0.10, {"hour": 22.5}, true)
 	for k in mounts.size():
 		_sim.fighters[k + 1].pos = Vector3(900.0, 0.0, 900.0)
 	_clear()
+
+
+## Sa monture garde la robe peinte de sa race, pas celle que ce cavalier préfère.
+func _plain(rider: RefCounted) -> void:
+	var look: Dictionary = Cosmetics.decode(_main.client.looks.get(rider.id, ""))
+	look.horse = "naturelle"
+	_main.client.looks[rider.id] = Cosmetics.encode(look)
 
 
 ## La monture du joueur, vue comme il la voit.
