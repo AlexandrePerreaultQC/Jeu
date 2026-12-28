@@ -103,6 +103,7 @@ func _run() -> void:
 	_wades()
 	_beasts()
 	_hoofs()
+	_footholds()
 	_crawlers()
 	_bosses()
 	_dragons()
@@ -1159,6 +1160,57 @@ func _hoofs() -> void:
 						most = maxf(most, atan2(ahead.y, -ahead.z) + atan(slope))
 				_check(most < TOE_UP, "%s à %.1f m/s, pente %.2f : un pied avant lève sa pointe de %.0f°" % [
 						kind, speed, slope, rad_to_deg(most)])
+		view.free()
+
+
+## Une bête tourne sur place à petits pas : ses pattes ne se croisent pas, un pied posé ne glisse pas.
+## Sur une côte, montée ou descente, le bord d'un pied posé touche le sol.
+func _footholds() -> void:
+	const STEP := 1.0 / 60.0
+	for kind: String in AnimalView.SHAPES:
+		var shape: Dictionary = AnimalView.SHAPES[kind]
+		if shape.has("form"):
+			continue
+		var view := AnimalView.new()
+		root.add_child(view)
+		view.setup({"id": 4, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+		view.set_process(false)
+		var motion: BeastMotion = view._motion
+		for turn: float in [0.6, 1.2, 2.5]: # rad/s
+			var nearest := INF
+			var slid := 0.0
+			for frame in 240:
+				var was := motion.feet.duplicate()
+				var held := motion._air.duplicate()
+				motion.advance(STEP, Vector3.ZERO, turn)
+				if frame < 90: # le temps de prendre son allure
+					continue
+				for k in [0, 2]:
+					nearest = minf(nearest, motion.feet[k + 1].x - motion.feet[k].x)
+				for k in 4:
+					if motion._air[k] < 0.0 and held[k] < 0.0:
+						slid = maxf(slid, motion.feet[k].distance_to(was[k].rotated(Vector3.UP, -turn * STEP)))
+			_check(nearest > 0.0, "%s qui tourne à %.1f rad/s : ses pattes se croisent de %.2f m" % [kind, turn, -nearest])
+			_check(slid < 0.004, "%s qui tourne à %.1f rad/s : un pied posé glisse de %.3f m" % [kind, turn, slid])
+		for slope: float in [-0.5, -0.25, 0.25, 0.5]:
+			for speed: float in [2.0, 5.0]:
+				var gap := 0.0
+				for frame in 240:
+					motion.ground = Vector3(0, slope, 0)
+					motion.advance(STEP, Vector3(0, 0, -speed * STEP), 0.0)
+					view._pose()
+					if frame < 90:
+						continue
+					for k in 4:
+						if motion._air[k] >= 0.0:
+							continue
+						var foot: Transform3D = view._feet[k].global_transform
+						var sole: Vector2 = view._soles[k / 2]
+						var toe := foot * Vector3(0, 0, sole.x)
+						var heel := foot * Vector3(0, 0, sole.y)
+						gap = maxf(gap, minf(toe.y - slope * toe.z, heel.y - slope * heel.z))
+				_check(gap < 0.01 + 0.08 * float(shape.leg), "%s à %.0f m/s, pente %.2f : un pied posé à %.2f m du sol" % [
+						kind, speed, slope, gap])
 		view.free()
 
 

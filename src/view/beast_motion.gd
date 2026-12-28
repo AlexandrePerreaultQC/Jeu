@@ -15,8 +15,8 @@ const GRAVITY := 9.8
 const GAITS := Manners.GAITS
 const SHIFT := {"rate": 6.0, "seconds": 1.3} ## changement d'allure : vivacité (1/s), durée
 const PICKUP := 14.0        ## m/s² : la vitesse montrée rejoint la vraie sans à-coup
-## Elle marche dès que ses pieds doivent aller à cette vitesse (m/s), et s'arrête sous la seconde ; une
-## bête qui tourne sur place marche aussi.
+## Elle marche dès que ses pieds doivent aller à cette vitesse (m/s, pour une patte d'un mètre), et s'arrête
+## sous la seconde ; une bête qui tourne sur place marche aussi.
 const GOING := [0.45, 0.25]
 ## Pieds. bias : il se pose un peu devant l'épaule (part du chemin au sol) ; follow : au lever et au
 ## poser, il suit le sol un instant ; toe : pointe baissée au lever, puis en l'air ; touch : même en
@@ -26,13 +26,19 @@ const FOOT := {"bias": 0.05, "follow": 0.34, "toe": [-0.5, -1.1], "touch": 0.13}
 ## loose : écart au hasard d'un appui à l'autre [côté, long] (parts de la patte).
 const RESTEP := {"off": 0.07, "lift": 0.10, "seconds": 0.30, "loose": [0.03, 0.09]}
 ## Le corps descend d'autant en pleine course (part de la patte) ; margin : une patte posée ne se tend
-## jamais tout à fait ; sag : vivacité de la descente sur une patte trop tendue, puis de la remontée.
-const TRUNK := {"crouch": 0.07, "margin": 0.992, "sag": [30.0, 12.0], "sway": 0.020,
+## jamais tout à fait ; sag : vivacité de la descente sur une patte trop tendue, puis de la remontée ; ready :
+## il commence à cette part du pas en l'air, avant que le pied se pose.
+const TRUNK := {"crouch": 0.07, "margin": 0.992, "sag": [40.0, 10.0], "ready": 0.45, "sway": 0.020,
 		"surge": 0.011, "surge_most": 0.13}
-## Virages : le corps se couche (rad par rad/s), la tête regarde où l'on va, le dos suit.
-const TURN := {"roll": 0.05, "roll_most": 0.24, "head": 0.24, "head_most": 0.7, "smooth": 7.0, "most": 7.0}
-## Relief : part de la pente que prend le corps, en long et en travers ; pente la plus raide suivie.
-const SLOPE := {"pitch": 0.9, "roll": 0.35, "most": 0.75, "smooth": 9.0}
+## Virages : le corps se couche (rad par rad/s), la tête regarde où l'on va, le dos suit. Sur place, elle
+## tourne à petits pas : cross, chemin de côté d'un pied au sol (part de l'écart entre les deux pieds), sinon
+## ses pattes se croisent ; quick, sans dépasser tant de pas par seconde pour une patte d'un mètre ; early :
+## elle se met à marcher tant de fois plus tôt que pour avancer.
+const TURN := {"roll": 0.05, "roll_most": 0.24, "head": 0.24, "head_most": 0.7, "smooth": 7.0, "most": 7.0,
+		"cross": 0.9, "quick": 2.3, "early": 2.0}
+## Relief : part de la pente que prend le corps, en long et en travers ; pente la plus raide suivie ; short :
+## de combien elle raccourcit ses pas sur une côte (part, pour une pente de 1).
+const SLOPE := {"pitch": 0.9, "roll": 0.35, "most": 0.75, "smooth": 9.0, "short": 0.45}
 ## La tête garde son cap : part du tangage du corps que l'encolure annule.
 const STEADY := 0.45
 ## Souffle : hauteur (part de la patte), côtes gonflées (part), et l'essoufflement après une course.
@@ -130,8 +136,9 @@ var _stir := 0.0             ## part des mouvements de la marche, fondue
 var _spot: Array[Vector3] = [] ## place de chaque pied, y : au-dessus du sol
 var _from: Array[Vector3] = [] ## d'où il s'est levé
 var _air: Array[float] = [-1.0, -1.0, -1.0, -1.0] ## en marche : temps du tour où il s'est levé ; à l'arrêt : part du pas ; -1 posé
+var _load: Array[float] = [1.0, 1.0, 1.0, 1.0] ## 1 : il porte ; juste avant de se poser, le corps descend déjà vers lui
 var _loose: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
-var _sag: Array[float] = [0.0, 0.0]
+var _sag: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO] ## de combien épaules et hanches descendent, et à quelle vitesse
 var _heave := 0.0            ## vitesse des hanches vers le haut (parts de la patte par seconde)
 var _hips := 0.0
 var _puff := 0.0             ## essoufflement, 0 à 1
@@ -324,7 +331,7 @@ func _slip(at: Vector3) -> Vector3:
 
 func _walk(delta: float) -> void:
 	var drive := maxf(gait, absf(_turn) * _half)
-	var going := drive > float(GOING[1] if _going else GOING[0])
+	var going := maxf(gait, absf(_turn) * _half * float(TURN.early)) > float(GOING[1] if _going else GOING[0]) * sqrt(_leg)
 	_stir = lerpf(_stir, clampf(drive / 0.8, 0.0, 1.0) if going else 0.0, _share(11.0, delta))
 	if going != _going: # les pieds en l'air repartent d'où ils sont
 		_going = going
@@ -338,22 +345,43 @@ func _walk(delta: float) -> void:
 		_stay(delta)
 
 
+## Tangage que la pente donne au corps (+ : avant levé).
+func _lean() -> float:
+	return -atan(_slope.y) * float(SLOPE.pitch)
+
+
+## Où ce pied se pose à l'arrêt : sous son épaule, que la pente rapproche du milieu du corps.
+func _home(k: int) -> Vector3:
+	return _stance[k] * Vector3(1, 1, cos(_lean()))
+
+
+## Longueur d'un pas à cette allure : plus court en pente, et quand elle tourne sur place.
+func _step(drive: float) -> float:
+	var length := stride(drive) * (1.0 - float(SLOPE.short) * absf(_slope.y))
+	var aside := absf(_turn) * _half / drive # part du chemin qui va de côté
+	var apart := 2.0 * minf(absf(_stance[0].x), absf(_stance[2].x))
+	var short := float(TURN.cross) * apart / maxf(float(_now.duty) * aside, 0.001)
+	return minf(length, maxf(short, drive * sqrt(_leg) / float(TURN.quick)))
+
+
 ## En marche : au sol, le pied reste où il s'est posé ; en l'air, il va où il se posera.
 func _go(delta: float, drive: float) -> void:
-	var length := stride(drive)
+	var length := _step(drive)
 	var turns := drive / length
 	phase = fposmod(phase + delta * turns, 1.0)
 	var duty := _held(length)
 	var fast := clampf(_hurry(drive) / 2.5, 0.0, 1.0)
 	for k in 4:
-		var drift := _drift(_stance[k])
+		var home := _home(k)
+		var drift := _drift(home)
 		var stay := duty / turns
-		var aim := _stance[k] - drift * stay * (0.5 + float(FOOT.bias))
+		var aim := home - drift * stay * (0.5 + float(FOOT.bias))
 		var at := fposmod(phase - _beats[k], 1.0)
 		if at < duty:
 			var spot := aim + drift * (at / turns)
 			if _air[k] >= 0.0:
 				var near := 0.10 * _leg + ((aim - _from[k]).length() * turns / (1.0 - duty) * 2.5 + drift.length() * 1.5) * delta
+				_load[k] = 1.0
 				if _spot[k].distance_to(spot) > near: # pris de court par un changement d'allure : il se hâte
 					_spot[k] = _spot[k].lerp(spot, _share(26.0, delta))
 					continue
@@ -373,6 +401,7 @@ func _go(delta: float, drive: float) -> void:
 			_from[k] = _spot[k]
 		var s := clampf((t - _air[k]) / maxf(1.0 - _air[k], 0.05), 0.0, 1.0)
 		var along := drift * ((1.0 - duty) / turns) * float(FOOT.follow)
+		_load[k] = smoothstep(float(TRUNK.ready), 1.0, s)
 		_spot[k] = Limbs.swing(_from[k], aim, along, s)
 		_spot[k].y = lerpf(_from[k].y, 0.0, smoothstep(0.0, 1.0, s)) + float(_now.lift) * _leg * sin(PI * pow(s, 0.8))
 		toes[k] = lerpf(float(FOOT.toe[0]) * fast * (1.0 - s), lerpf(0.5, 1.0, fast) * float(FOOT.toe[1]), sin(PI * minf(s * 1.25, 1.0)))
@@ -381,7 +410,7 @@ func _go(delta: float, drive: float) -> void:
 ## À l'arrêt : les pieds restent plantés ; celui qui n'est plus à sa place fait un petit pas.
 func _stay(delta: float) -> void:
 	for k in 4:
-		var want := _stance[k] + _loose[k] + _act_step(k)
+		var want := _home(k) + _loose[k] + _act_step(k)
 		if _air[k] < 0.0:
 			_spot[k] += _slip(_spot[k])
 			_spot[k].y = 0.0
@@ -394,6 +423,7 @@ func _stay(delta: float) -> void:
 			continue
 		_air[k] = minf(_air[k] + delta / (float(RESTEP.seconds) * sqrt(maxf(_leg, 0.15) / 0.6)), 1.0)
 		var s := _air[k]
+		_load[k] = smoothstep(float(TRUNK.ready), 1.0, s)
 		_spot[k] = _from[k].lerp(want, smoothstep(0.0, 1.0, s))
 		_spot[k].y = _from[k].y * (1.0 - smoothstep(0.0, 1.0, s)) + float(RESTEP.lift) * _leg * sin(PI * s)
 		toes[k] = -0.5 * sin(PI * s)
@@ -512,20 +542,24 @@ func _move_trunk(delta: float, push: float, blow: Dictionary) -> void:
 	height[1] -= (_root - float(SIT.hips) * _leg) * _sit.x + 0.02 * _leg * _cock.x
 	var pitch := asin(clampf((height[0] - height[1]) / (2.0 * _half), -0.8, 0.8)) + _surge.x + lift
 	var ahead := float(blow.lunge) * _long
-	# Une patte posée ne s'allonge pas : le corps descend sur elle, puis se relève en douceur.
+	# Une patte posée ne s'allonge pas : le corps descend sur elle, puis se relève en douceur. En pente, son
+	# épaule (along, up, vue du milieu du corps) a suivi le corps, et son pied est plus haut ou plus bas.
+	var lean := _lean()
 	var arch := round_back * _half * 0.5
 	for g in 2:
 		var over := 0.0
 		if lift < 0.1 or g == 1:
 			var y := _root + height[g] + (_surge.x * _half * (1.0 if g == 0 else -1.0)) - arch
 			for k: int in [g * 2, g * 2 + 1]:
-				if _air[k] < 0.0:
-					var flat := Vector2(_spot[k].x - _stance[k].x, _spot[k].z - _stance[k].z + ahead).length_squared()
+				if _load[k] > 0.0:
+					var along := _stance[k].z * cos(lean)
+					var up := -_stance[k].z * sin(lean) - _slope.x * _spot[k].x - _slope.y * _spot[k].z
+					var flat := Vector2(_spot[k].x - _stance[k].x, _spot[k].z - along + ahead).length_squared()
 					var most := _tall[g] * float(TRUNK.margin)
-					over = maxf(over, y - sqrt(maxf(most * most - flat, most * most * 0.16)))
-		_sag[g] = lerpf(_sag[g], over, _share(TRUNK.sag[0] if over > _sag[g] else TRUNK.sag[1], delta))
-		height[g] -= _sag[g]
-	pitch += (_sag[1] - _sag[0]) / (2.0 * _half)
+					over = maxf(over, (y + up - sqrt(maxf(most * most - flat, most * most * 0.16))) * _load[k])
+		_sag[g] = Spring.pull(_sag[g], over, TRUNK.sag[0] if over > _sag[g].x else TRUNK.sag[1], 0.0, delta)
+		height[g] -= _sag[g].x
+	pitch += (_sag[1].x - _sag[0].x) / (2.0 * _half)
 	var hips := height[1] / _leg
 	_heave = lerpf(_heave, (hips - _hips) / delta, _share(20.0, delta))
 	_hips = hips
@@ -533,7 +567,7 @@ func _move_trunk(delta: float, push: float, blow: Dictionary) -> void:
 	var curl := clampf(_turn * 0.22, -1.0, 1.0) * float(_how.bend)
 	var rattle := _rattle()
 	var shift := sin(_clock * 0.5) * (1.0 - _stir)
-	var slope := Vector2(atan(_slope.x) * float(SLOPE.roll), -atan(_slope.y) * float(SLOPE.pitch))
+	var slope := Vector2(atan(_slope.x) * float(SLOPE.roll), lean)
 	body_at = Vector3(float(TRUNK.sway) * _leg * (cos(TAU * (phase - _beats[3] - duty * 0.5)) * paired * _stir + shift * 0.8),
 			(height[0] + height[1]) * 0.5 + arch + _slope.z, _half * (1.0 - cos(pitch)) * (_stand.x - _sit.x) - ahead)
 	body_turn = Vector3(pitch + slope.y, (yaw[0] + yaw[1]) * 0.5 * _stir,
@@ -668,6 +702,7 @@ func _place_feet(blow: Dictionary) -> void:
 func _scrape() -> void:
 	var k := 0 if _side > 0.0 else 1
 	var share := smoothstep(0.0, 0.3, _act_time) * (1.0 - smoothstep(_act_long - 0.3, _act_long, _act_time))
+	share *= 1.0 - absf(_slope.y) / float(SLOPE.most) # en pente, il lui faut tous ses appuis
 	var t := fposmod(_act_time / float(PAW.seconds), 1.0)
 	var far := -float(PAW.far) * smoothstep(0.05, 0.45, t) + (float(PAW.far) + float(PAW.back)) * smoothstep(0.52, 0.90, t) \
 			- float(PAW.back) * smoothstep(0.90, 1.0, t)

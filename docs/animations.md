@@ -183,8 +183,10 @@ Loin de la caméra, les autres combattants ne refont leur pose qu'une image sur 
 `beast_manners.gd` dit les manières de chacune ; `animal_view.gd` plie les pattes pour que
 chaque pied arrive où il doit. Le tronc et la tête sont d'un seul bloc : `beast_flex.gd` et
 `shaders/beast.gdshader` les plient (dos, encolure, queue, oreilles, côtes) et cousent les pattes
-au tronc. Un pied posé reste où il est dans le monde, même quand la bête tourne ; sur une pente,
-le corps la suit (`footing.gd`).
+au tronc. Un pied posé reste où il est dans le monde, même quand la bête tourne ; sur place, elle
+tourne à petits pas, assez courts pour que ses pattes ne se croisent pas (`TURN`). Sur une pente,
+le corps la suit (`footing.gd`) : elle raccourcit ses pas (`SLOPE`) et descend vers le pied qui va
+se poser (`TRUNK` : `ready`, `sag`), pour qu'il touche le sol même loin en contrebas.
 
 Chaque patte a trois pièces (haut, bas, pied) sculptées par `tools/concepts/ia/betes/` : les cotes
 `LEG_PARTS` de `animal_view.gd` doivent rester égales à `LEG_SLACK` et `LEG_KNEE` de son `atelier.py`
