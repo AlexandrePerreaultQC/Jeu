@@ -91,9 +91,12 @@ const PALM := 0.045  ## une main posée est à cette hauteur (m)
 const BELT := Vector2(0.80, 0.96)  ## hauteurs où l'on mesure l'épaisseur des hanches, puis du buste (m)
 const CHEST := Vector2(1.10, 1.42)
 const MOST := 0.93   ## … sans compter ce qui dépasse seul (une boucle, un manche) : cette part des sommets
+## Sur le dos ou le ventre, la tête retombe jusqu'au sol : flesh, demi-épaisseur du crâne ; long, du cou à
+## son milieu (m) ; most : le cou ne plie pas plus (rad).
+const SKULL := {"flesh": 0.12, "long": 0.17, "most": 0.75}
 const FALLS := {"sideways": 1.1, "run": 3.0} ## poussé de côté plus que cela : il tombe de côté ; plus vite (m/s) : dans son élan
 
-static var _deeps := {} ## [maille, côté] -> demi-épaisseur déjà mesurée
+static var _deeps := {} ## maille -> demi-épaisseurs déjà mesurées (devant, derrière)
 
 var _way := {}
 var _mirror := 1.0
@@ -125,23 +128,32 @@ func start(way: String, from: BodyPose, flip: bool, thick := Vector2(FLESH, FLES
 ## Demi-épaisseurs (hanches, buste) de ce corps du côté où il se couche : un sac au dos ou un gros
 ## ventre le portent.
 static func thickness(rig: BodyRig, way: String) -> Vector2:
-	if way == "side":
+	var hips := _deep(rig.skirt.mesh, BELT)
+	var chest := _deep(rig.torso.mesh, CHEST)
+	match way:
+		"back": return Vector2(hips.y, chest.y)
+		"front": return Vector2(hips.x, chest.x)
+	return Vector2(FLESH, FLESH)
+
+
+## Demi-épaisseurs devant et derrière. Mesurées une fois par maille (warmup.gd le fait au chargement).
+static func _deep(mesh: Mesh, band: Vector2) -> Vector2:
+	if mesh == null:
 		return Vector2(FLESH, FLESH)
-	var side := 1.0 if way == "back" else -1.0
-	return Vector2(_deep(rig.skirt.mesh, BELT, side), _deep(rig.torso.mesh, CHEST, side))
-
-
-static func _deep(mesh: Mesh, band: Vector2, side: float) -> float:
-	var key := [mesh, side]
-	if mesh != null and not _deeps.has(key):
-		var found := PackedFloat32Array()
+	if not _deeps.has(mesh):
+		var fore := PackedFloat32Array()
+		var rear := PackedFloat32Array()
 		for s in mesh.get_surface_count():
 			for at: Vector3 in mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
-				if at.y > band.x and at.y < band.y and at.z * side > 0.0:
-					found.append(at.z * side)
-		found.sort()
-		_deeps[key] = found[int(found.size() * MOST)] if not found.is_empty() else FLESH
-	return maxf(_deeps.get(key, FLESH), FLESH)
+				if at.y > band.x and at.y < band.y:
+					(rear if at.z > 0.0 else fore).append(absf(at.z))
+		_deeps[mesh] = Vector2(_most(fore), _most(rear))
+	return _deeps[mesh]
+
+
+static func _most(found: PackedFloat32Array) -> float:
+	found.sort()
+	return maxf(found[int(found.size() * MOST)], FLESH) if not found.is_empty() else FLESH
 
 
 ## Part du corps qui repose au sol, de 0 à 1.
@@ -166,9 +178,12 @@ func fill(p: BodyPose, t: float) -> void:
 	var arch := atan2(_thick.y - _thick.x, Body.SHOULDER.y - Body.WAIST.y) * lying
 	if absf(p.chest.x) > 0.5:
 		p.chest.x -= signf(p.chest.x) * arch
+	var trunk := BodyRig.trunk(p.hips_at, p.chest)
+	if absf(p.head.x) > 0.5: # le cou est resté haut : la tête pend
+		var high := clampf(((trunk * Body.NECK).y - float(SKULL.flesh)) / float(SKULL.long), 0.0, 1.0)
+		p.head.x += signf(p.head.x) * minf(asin(high), SKULL.most) * lying
 	var limp := smoothstep(float(_way.limp) - 0.2, _way.limp, t)
 	var bent := smoothstep(0.05, 0.40, t)
-	var trunk := BodyRig.trunk(p.hips_at, p.chest)
 	for i in 2:
 		var k := i if _mirror > 0.0 else 1 - i
 		var hand := _mirrored(_spot(_way.hands[k], _mirrored(_from.hands[i]), t))
@@ -179,7 +194,8 @@ func fill(p: BodyPose, t: float) -> void:
 		p.feet[i].y = maxf(p.feet[i].y, BodyMotion.heel_rise(float(_way.toes[0][k])) * bent * (1.0 - limp))
 		p.foot_turn[i] = p.foot_turn[i].lerp(Vector3(_way.toes[0][k], p.foot_turn[i].y, 0), bent) \
 				.lerp(Vector3(_way.toes[1][k], 0, 0), limp)
-		p.knees[i] = _mirrored(_spot(_way.knees[k], _mirrored(BodyRig.knee_ahead(-1.0 if i == 0 else 1.0, _from.foot_turn[i].y)), t))
+		var knee := _from.knees[i] if _from.knees[i] != Vector3.ZERO else BodyRig.knee_ahead(-1.0 if i == 0 else 1.0, _from.foot_turn[i].y)
+		p.knees[i] = _mirrored(_spot(_way.knees[k], _mirrored(knee), t))
 	p.limp = limp
 
 

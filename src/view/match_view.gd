@@ -360,17 +360,18 @@ func _feel(kind: String, id: int, by: int) -> void:
 	var from := _where(by)
 	var at := _where(id)
 	var mine := id == _client.my_id
+	var struck: FighterView = _fighters[id] if _fighters.has(id) else _creatures.person(id)
 	if mine:
 		_kick = kind
 		_kick_time = 0.0
 		_kick_heft = heft
 		_kick_from = from
-	elif _fighters.has(id):
+	elif struck != null:
 		# La garde a déjà son geste et ses étincelles : on n'ajoute que le recul.
 		if data.burst.is_empty():
-			_fighters[id].kick(kind, from, heft)
+			struck.kick(kind, from, heft)
 		else:
-			_fighters[id].play_hurt(kind, from, heft)
+			struck.play_hurt(kind, from, heft)
 	if not data.burst.is_empty() and at != Vector3.INF:
 		_burst(kind, id, at, from)
 	var dealt := by == _client.my_id
@@ -447,6 +448,8 @@ func _fall_player() -> void:
 			"heading": 0.0 if heading == null else heading, "armor": _client.me.armor,
 			"boots": _client.me.get("boots", 0), "mount": _horse_shown.get_slice("/", 0),
 			"look": Cosmetics.encode(_mine)})
+	var velocity: Variant = _player.get("velocity")
+	corpse.stand_in(_pose, Vector3.ZERO if velocity == null else velocity, _kick_from if _kick != "" else Vector3.INF)
 	corpse.play_death()
 	_anim.stop()
 	_kick = ""
@@ -592,6 +595,8 @@ func _update_player(delta: float) -> void:
 	_update_kick(delta)
 	motion.fill(_pose)
 	_anim.apply(_pose, motion)
+	if FighterView.stands(_held_weapon):
+		motion.plant(_pose, FighterView.butt_of(_held.mesh))
 	_player.body().pose(_pose)
 	_update_shield(_player.shield_anchor() if _player.has_method("shield_anchor") else null)
 	_update_body()

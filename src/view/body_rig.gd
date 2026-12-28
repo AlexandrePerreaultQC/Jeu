@@ -325,6 +325,17 @@ func _pose_leg(i: int, p: BodyPose) -> void:
 		ankles[i].basis = ankles[i].basis.orthonormalized().slerp(foot, p.limp)
 
 
+## Note dans la pose où sont vraiment ses pieds et ses genoux, que l'étrier tenait jusque-là.
+func read_legs(p: BodyPose) -> void:
+	for i in 2:
+		var thigh := hips.transform * legs[i].transform
+		var shin := thigh * knees[i].transform
+		var foot := shin * ankles[i].transform
+		p.feet[i] = foot.origin - foot.basis.y * Body.ANKLE_HEIGHT
+		p.foot_turn[i] = foot.basis.get_euler(EULER_ORDER_XYZ)
+		p.knees[i] = shin.origin - (thigh.origin + foot.origin) * 0.5
+
+
 ## En selle : le pied reste à l'étrier (là où il est quand le cavalier est assis, immobile) et
 ## la jambe se plie ou se tend quand le bassin se lève, bascule ou redescend.
 func _pose_rider_leg(i: int, p: BodyPose) -> void:

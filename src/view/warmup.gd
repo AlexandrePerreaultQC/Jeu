@@ -14,6 +14,7 @@ const Moves := preload("res://src/creatures/boss_catalog.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
+const Collapse := preload("res://src/view/collapse.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const PowerSamples := preload("res://src/view/powers/power_samples.gd")
@@ -56,6 +57,7 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 				"shield": count % (LootView.SHIELDS.size() + 1),
 				"look": Cosmetics.encode(Cosmetics.random_look(1, count))})
 		view.play_attack(weapon) # la traînée du coup
+		Collapse.thickness(view.rig(), "back") # ce qu'il a au dos, pour le jour où il tombe
 		count += 1
 	var absent: Array[String] = []
 	if data != null:
@@ -75,6 +77,8 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 			_put(view, count)
 			view.setup({"id": count + 1, "kind": kind, "breed": breed, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
 					"weapon": Catalog.KINDS[kind].get("archer", Catalog.KINDS[kind].get("weapon", "fists")), "armor": 0})
+			if view is FighterView:
+				Collapse.thickness(view.rig(), "back")
 			count += 1
 	for move: Dictionary in things.values():
 		var thing := ZoneThings.new()

@@ -51,6 +51,8 @@ Une arme longue ou lourde a aussi, dans `CARRY` :
   hampe de 2,8 m se tient par son milieu et son talon traverse le corps ;
 - `side` : le buste se tourne en garde, pour que tout le manche passe devant lui ;
 - `crouch` : sa tenue accroupi, sinon une arme plantée entre dans le sol ;
+- `planted` : elle se porte debout, talon au sol : la main glisse dessus pour qu'il y reste, sur une
+  pente comme en marche (`BodyMotion.plant`, `BUTT`). Un arc ou une épée n'en ont pas ;
 - `edge` : le côté du tranchant dans la maille, pour qu'il aille devant à l'impact ;
 - `strike` : le geste de `STRIKES` qui lui va, quand ce n'est pas celui des règles ;
 - `hold` : `grip` et `slide` de ce geste, si son manche n'a pas la longueur prévue.
@@ -73,7 +75,9 @@ Tout le monde partage la même démarche, et chaque modèle de `folk.gd` peut av
 une entrée dans `GAITS` (`src/view/gaits.gd`) dit seulement ce qui change. Un gobelin est voûté
 (`stoop`), genoux pliés (`bend`), à pas vifs (`quick`) ; un marin chaloupe (`roll`, `wide`) ; le vieux
 garde boite (`limp`). Quand un dos est voûté, les bras pendent d'aplomb et le bassin recule tout seul.
-Ce que tiennent les mains au repos est ailleurs : `BEARINGS` (`src/view/bearing.gd`).
+Ce que tiennent les mains au repos est ailleurs : `BEARINGS` (`src/view/bearing.gd`). Quelqu'un qui
+s'appuie sur ce qu'il porte (un bâton, une vieille lance) y a un `cane` : la pointe avance avec le pied
+d'en face, se pose, et ne glisse plus tant qu'il s'y appuie.
 
 La longueur des pas suit la taille du corps : un gobelin fait plus de pas qu'un humain pour le même
 chemin, sinon ses pieds glisseraient.
@@ -83,7 +87,9 @@ chemin, sinon ses pieds glisseraient.
 Quand le corps tourne sans avancer, ses pieds restent où ils sont. Dès que l'un est trop de travers
 (`PIVOT.slack`), il fait un petit pas, puis l'autre. En pente, chaque semelle se pose sur le relief
 (`footing.gd`), le bassin descend vers le pied le plus bas et le buste se penche vers le haut de la
-côte. Les deux se posent en dernier (`BodyMotion.stand`), après l'arme et les coups.
+côte. Les deux se posent en dernier (`BodyMotion.stand`), après l'arme et les coups ; les mains suivent
+le buste d'elles-mêmes. Sur un plancher ou un pont, plus haut que le relief (`RAISED`), le sol est plat.
+Quelqu'un qui se tourne vers un autre fait les mêmes petits pas.
 
 ## La mort
 
@@ -91,7 +97,9 @@ côte. Les deux se posent en dernier (`BodyMotion.stand`), après l'arme et les 
 ou tend un bras dans sa chute, puis chaque partie touche le sol à son tour et s'arrête. Le côté du
 coup choisit la manière ; quelqu'un qui courait plonge dans son élan. `HIT` marque un instant où une
 partie touche le sol : elle y arrive en tombant au lieu de ralentir. Un sac au dos ou un gros ventre
-soulève le corps couché (`thickness`), et le tout se couche sur la pente.
+soulève le corps couché (`thickness`, mesurée au chargement), la tête retombe jusqu'au sol, et le tout
+se couche sur la pente. Un cavalier part de ses étriers et tombe de la hauteur de sa selle ; un dormeur
+reste où il dort. Mon personnage passe le relais à un corps qui reprend sa pose et son élan (`stand_in`).
 
 ## Les gestes des pouvoirs
 

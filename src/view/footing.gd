@@ -3,6 +3,7 @@ extends RefCounted
 ## s'enfoncer. Apparence seule : la place vient toujours du serveur.
 
 const TRUST := 0.5 ## m : plus loin du relief, elle marche sur autre chose (plancher, pont, grotte) : sol plat
+const RAISED := 0.05 ## m : porté d'autant au-dessus du relief, il est sur un plancher ou une marche : sol plat
 const DIP := 0.12  ## m : bosse ou creux suivi sous son milieu, au plus
 const STRIDE := 0.12 ## m : le relief est relu quand elle a bougé d'autant
 const TURN := 0.06   ## rad : … ou tourné d'autant
@@ -23,7 +24,8 @@ static func under(node: Node3D, long: float, wide: float) -> Vector3:
 	if not ground.is_valid() or not node.is_inside_tree():
 		return Vector3.ZERO
 	var at := node.global_position
-	if absf(float(ground.call(at.x, at.z)) - at.y) > TRUST:
+	var bed: float = ground.call(at.x, at.z)
+	if absf(bed - at.y) > TRUST or _floor(node, at, TRUST) > bed + RAISED:
 		return Vector3.ZERO
 	var z := node.global_basis.z.normalized() * long
 	var x := node.global_basis.x.normalized() * wide
@@ -39,14 +41,17 @@ static func under(node: Node3D, long: float, wide: float) -> Vector3:
 ## plancher, toit ou pont chargé, sinon le relief ; ou la surface de l'eau.
 static func landing(node: Node3D, aside := Vector3.ZERO) -> float:
 	var at := node.global_position + aside
-	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * TRUST, at + Vector3.DOWN * DEEP, FLOORS)
-	var hit := node.get_world_3d().direct_space_state.intersect_ray(ray)
-	var bed: float = at.y
-	if not hit.is_empty():
-		bed = hit.position.y
-	elif ground.is_valid():
-		bed = ground.call(at.x, at.z)
+	var bed := _floor(node, at, DEEP)
+	if bed == -INF:
+		bed = ground.call(at.x, at.z) if ground.is_valid() else at.y
 	return minf(bed + maxf(depth(Vector3(at.x, bed, at.z)) - FLOAT, 0.0), at.y)
+
+
+## Hauteur de ce qui porte (relief, plancher, pont, toit) sous « at », jusqu'à « down » m plus bas ; -INF : rien.
+static func _floor(node: Node3D, at: Vector3, down: float) -> float:
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * TRUST, at + Vector3.DOWN * down, FLOORS)
+	var hit := node.get_world_3d().direct_space_state.intersect_ray(ray)
+	return -INF if hit.is_empty() else float(hit.position.y)
 
 
 ## Mètres d'eau au-dessus de pieds posés en « at ».
