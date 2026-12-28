@@ -46,6 +46,28 @@ static func piece(name: String) -> ArrayMesh:
 	return _cache[name]
 
 
+## Déplie d'avance toutes les pièces, sur tous les cœurs : derrière l'écran de chargement (warmup.gd)
+## plutôt qu'au milieu d'un combat.
+static func prepare() -> void:
+	var names: Array[String] = []
+	var files: Array[Resource] = []
+	for file in ResourceLoader.list_directory(FOLDER.get_base_dir()):
+		var name := file.get_basename()
+		if file.get_extension() == "res" and not _cache.has(name):
+			names.append(name)
+			files.append(load(FOLDER % name))
+	if names.is_empty():
+		return
+	var parts: Array[Dictionary] = []
+	parts.resize(names.size())
+	var task := WorkerThreadPool.add_group_task(func(k: int) -> void:
+		if files[k] is not ArrayMesh:
+			parts[k] = PackedMesh.spread(files[k]), names.size(), -1, true, "pièces")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	for k in names.size():
+		_cache[names[k]] = files[k] if files[k] is ArrayMesh else PackedMesh.build(parts[k])
+
+
 static func has_piece(name: String) -> bool:
 	return ResourceLoader.exists(FOLDER % name)
 

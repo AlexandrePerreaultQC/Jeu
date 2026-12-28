@@ -8,6 +8,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Breeds := preload("res://src/creatures/breeds.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+const Body := preload("res://src/view/body_parts.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
@@ -32,6 +33,7 @@ func setup(camera: Camera3D) -> void:
 	name = "Prechauffage"
 	if camera != null:
 		global_transform = camera.global_transform
+	Body.prepare()
 	var count := 0
 	for weapon: String in Rules.WEAPONS:
 		if weapon != "fists" and LootView.weapon_mesh(weapon) == null:

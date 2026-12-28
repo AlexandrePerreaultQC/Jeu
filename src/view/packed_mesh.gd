@@ -2,7 +2,7 @@ extends RefCounted
 ## Une maille tassée pour peser peu dans le téléchargement : deux à trois fois moins qu'une ressource
 ## ordinaire. Chaque mesure est rangée à part (toutes les hauteurs, puis toutes les largeurs…), en
 ## écarts avec le sommet d'avant : de petits nombres, que la compression réduit bien mieux. Écrite par
-## tools/blender/graver.gd, dépliée une fois par Body.piece() : environ 1 ms pour mille sommets.
+## tools/blender/graver.gd, dépliée une fois par body_parts.gd : environ 1 ms pour mille sommets.
 
 const DATA := "maille"          ## nom de la donnée dans la ressource
 const PLACE := 4095             ## crans d'une position sur chaque côté de la boîte de la pièce
@@ -52,6 +52,11 @@ static func pack(mesh: ArrayMesh) -> Resource:
 
 
 static func unpack(file: Resource) -> ArrayMesh:
+	return build(spread(file))
+
+
+## La longue moitié de unpack(), sans rien demander à l'affichage : elle peut se faire sur un autre cœur.
+static func spread(file: Resource) -> Dictionary:
 	var data: Dictionary = file.get_meta(DATA)
 	var count: int = data.count
 	var c: Array[PackedInt32Array] = []
@@ -102,9 +107,14 @@ static func unpack(file: Resource) -> ArrayMesh:
 	var lods := {}
 	for size: float in data.far:
 		lods[size] = _spread(data.far[size])
+	return {"arrays": arrays, "lods": lods, "name": data.name}
+
+
+## parts : ce que rend spread().
+static func build(parts: Dictionary) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
-	mesh.surface_set_name(0, data.name)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts.arrays, [], parts.lods, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	mesh.surface_set_name(0, parts.name)
 	return mesh
 
 
