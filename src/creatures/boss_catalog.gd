@@ -366,6 +366,7 @@ const MOVES := {
 			"far": 7.5, "cause": "magma_quake"},
 }
 
+const CONE_NEAR := 1.2       ## tout près de lui, un cône touche de tous les côtés (et le montre)
 const MEMORY := 8            ## attaques récentes qu'il évite de reprendre
 const STALE := 30             ## après tant d'attaques sans servir, ses chances ne montent plus
 const WINDUP_JITTER := 0.2   ## l'annonce dure jusqu'à tant de plus : on ne la connaît pas par cœur

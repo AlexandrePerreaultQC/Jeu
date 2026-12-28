@@ -14,6 +14,7 @@ const TURRET_RADIUS := 4.0 ## tourelles rondes aux quatre coins du donjon
 const TURRET_RISE := 9.0   ## leur mur dépasse le donjon d'autant
 const MAX_WALK_SLOPE := 0.9 ## pente (tangente) franchissable à pied, environ 42 degrés
 const MAX_FACE_SLOPE := 1.05 ## plus forte pente d'un triangle longé ou traversé (le personnage cale à 48 degrés)
+const WATER_SHORE := 3.0     ## la rivière mouille jusqu'à tant de mètres de son lit (là où le sol est plus bas qu'elle)
 const MAX_WADE := 1.4     ## profondeur d'eau où l'on marche encore
 const FAR := 1000.0
 ## Les huit pas d'une case à sa voisine (les quatre droits d'abord), et leur bit dans les pas coupés.
@@ -49,6 +50,7 @@ var river_dist := PackedFloat32Array() ## distance au bord du lit de rivière
 var road_dist := PackedFloat32Array()
 var blocked := PackedByteArray()       ## 1 : case pleine ; 2 : bâtiment où l'on entre (détail dans homes.gd)
 var castle_y := 0.0
+var water := PackedFloat32Array() ## surface de l'eau par case (0 : la mer), voir flood()
 var rivers: Array[Dictionary] = []     ## {points: PackedVector3Array (y = surface), width}
 var roads: Array[PackedVector2Array] = []
 var villages: Array[Dictionary] = []   ## {pos: Vector2, y, tier: 1..3, radius}
@@ -90,6 +92,44 @@ func height_at(x: float, z: float) -> float:
 	var tz := fz - int(fz)
 	return lerpf(lerpf(heights[i], heights[i + 1], tx),
 			lerpf(heights[i + N], heights[i + N + 1], tx), tz)
+
+
+## Note la surface de l'eau de chaque case : la mer, les rivières et les mares des marais.
+func flood() -> void:
+	water.resize(N * N)
+	water.fill(0.0)
+	for river in rivers:
+		var points: PackedVector3Array = river.points
+		var reach: float = float(river.width) * 0.5 + WATER_SHORE
+		for k in points.size() - 1:
+			var a := Vector2(points[k].x, points[k].z)
+			var b := Vector2(points[k + 1].x, points[k + 1].z)
+			var low := a.min(b) - Vector2.ONE * reach
+			var high := a.max(b) + Vector2.ONE * reach
+			for iz in range(maxi(ceili((low.y + HALF) / CELL), 0), mini(floori((high.y + HALF) / CELL), N - 1) + 1):
+				for ix in range(maxi(ceili((low.x + HALF) / CELL), 0), mini(floori((high.x + HALF) / CELL), N - 1) + 1):
+					var i := iz * N + ix
+					var p := cell_pos(i)
+					var near := Geometry2D.get_closest_point_to_segment(p, a, b)
+					if p.distance_to(near) <= reach:
+						var share := a.distance_to(near) / maxf(a.distance_to(b), 0.001)
+						water[i] = maxf(water[i], lerpf(points[k].y, points[k + 1].y, share))
+	for grove in groves:
+		if not grove.has("water"):
+			continue
+		var around := int(ceili(float(grove.radius) / CELL))
+		var centre := index_at(grove.pos.x, grove.pos.y)
+		for dz in range(-around, around + 1):
+			for dx in range(-around, around + 1):
+				var i := clampi(centre + dz * N + dx, 0, N * N - 1)
+				if cell_pos(i).distance_to(grove.pos) <= float(grove.radius):
+					water[i] = maxf(water[i], float(grove.water))
+
+
+## Mètres d'eau au-dessus de pieds posés en « pos » (0 au sec, sur un pont ou en l'air).
+func water_depth(pos: Vector3) -> float:
+	var surface: float = water[index_at(pos.x, pos.z)] if not water.is_empty() else 0.0
+	return maxf(surface - pos.y, 0.0)
 
 
 ## Hauteur du relief tel que la physique le voit (HeightMapShape3D : deux triangles par case).

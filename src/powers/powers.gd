@@ -13,7 +13,7 @@ const BLAST_REACH := 120.0 ## une boule de feu se voit et s'entend jusque-là
 var altars: Array[Dictionary] = []   ## {power, pos}
 var rest_until := PackedFloat32Array()
 var fireballs: Array[Dictionary] = [] ## {shot, by, pos, dir, done}
-var counts := {"gained": 0, "dash": 0, "sprint": 0, "leap": 0, "fire": 0}
+var counts := {"gained": 0, "dash": 0, "sprint": 0, "fire": 0}
 var _next_shot := 1
 
 
@@ -64,11 +64,9 @@ func count_down(f: Fighter, dt: float) -> void:
 		f.sprint_left = maxf(f.sprint_left - dt, 0.0)
 	if f.sprint_grace != 0.0:
 		f.sprint_grace = maxf(f.sprint_grace - dt, 0.0)
-	if f.leap_left != 0.0:
-		f.leap_left = maxf(f.leap_left - dt, 0.0)
 
 
-## Geste « pouvoir » demandé. « dir » : direction voulue (bond).
+## Geste « pouvoir » demandé.
 func act(sim: RefCounted, f: Fighter) -> void:
 	if not f.intent.power:
 		return
@@ -82,8 +80,6 @@ func act(sim: RefCounted, f: Fighter) -> void:
 	if f.power_cd > 0.001 or f.busy() or f.mount != null:
 		return
 	var stats: Dictionary = PowerRules.POWERS[f.power]
-	if f.power == "leap" and not sim.has_footing(f):
-		return
 	if not sim.spend(f, stats.cost):
 		return
 	f.power_cd = stats.cooldown
@@ -96,13 +92,6 @@ func act(sim: RefCounted, f: Fighter) -> void:
 		"sprint":
 			f.sprint_left = stats.seconds
 			f.sprint_grace = float(stats.seconds) + PowerRules.LAG
-		"leap":
-			var dir := Vector3(f.intent.power_dir.x, 0.0, f.intent.power_dir.z)
-			if dir.length_squared() < 0.0001:
-				dir = Vector3.FORWARD.rotated(Vector3.UP, f.heading)
-			f.leap_dir = dir.normalized()
-			f.leap_left = PowerRules.leap_seconds()
-			f.leap_base = f.pos.y
 		"fire":
 			f.cast_left = stats.cast
 	counts[f.power] += 1
@@ -185,7 +174,6 @@ static func clear(f: Fighter) -> void:
 	f.sprint_left = 0.0
 	f.sprint_grace = 0.0
 	f.cast_left = 0.0
-	f.leap_left = 0.0
 	f.channel = -1.0
 
 

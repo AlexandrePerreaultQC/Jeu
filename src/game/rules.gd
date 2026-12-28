@@ -274,6 +274,17 @@ const ATTACKS := {
 	"magma_fire": {"name": "Lave du golem", "damage": 26.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
 	"dragon_pounce": {"name": "Bond du dragon", "damage": 36.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
 }
+## Le saut de tous (le « bond du renard ») : « height » (m) sous le rempart du château (11 m) ;
+## en mouvement, il porte à « speed » (m/s) pendant toute sa durée. Sans le souffle pour le
+## payer (« cost »), un joueur ne fait qu'un petit saut (player.gd).
+const JUMP := {"height": 5.0, "speed": 9.0, "cost": 15.0, "gravity": 18.0, "lag": 0.4,
+		"again": 0.5, "slack": 10.0}
+
+## L'eau freine qui y marche, roule ou chevauche : rien jusqu'à « from » (m d'eau au-dessus des
+## pieds), puis de plus en plus jusqu'à « pace » (facteur de vitesse) à « full » et au-delà.
+## La nage a ses propres vitesses (player.gd).
+const WADE := {"from": 0.15, "full": 1.25, "pace": 0.5}
+
 const CHILL_PACE := 0.55 ## gelé (« chill » d'une arme ou d'une attaque) : facteur de vitesse
 
 ## Clés : -1 près d'un départ, 1 à 3 niveau du village, 4 salle du trône.
@@ -639,3 +650,17 @@ static func mist_at(time: float, gate_time: float, settings := {}) -> Dictionary
 	var last: Array = table[-1]
 	return {"radius": last[2] * scale, "next_radius": last[2] * scale, "left": 0.0,
 			"shrinking": false, "damage": last[3] * hurt}
+
+
+static func wade_pace(depth: float) -> float:
+	return lerpf(1.0, float(WADE.pace),
+			clampf((depth - float(WADE.from)) / (float(WADE.full) - float(WADE.from)), 0.0, 1.0))
+
+
+static func jump_up() -> float:
+	return sqrt(2.0 * float(JUMP.gravity) * float(JUMP.height))
+
+
+## Durée d'un saut à plat.
+static func jump_seconds() -> float:
+	return 2.0 * jump_up() / float(JUMP.gravity)

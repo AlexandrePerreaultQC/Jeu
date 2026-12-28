@@ -176,6 +176,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	# Le relief refait des chemins a pu couper un passage voisin.
 	_open_ways(towns + Array(d.spawns).map(func(s: Vector3) -> Vector2: return Vector2(s.x, s.z)), d.walk_field())
 	_seat_decor() # tout à la fin, sur le relief définitif
+	d.flood()
 	return d
 
 
