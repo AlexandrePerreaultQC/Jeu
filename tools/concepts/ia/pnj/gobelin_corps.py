@@ -1,7 +1,7 @@
 """Corps des gobelins : grosse tête à longues oreilles réglée par des traits nommés, tronc voûté au
 ventre en avant, bras trop longs, main gauche ouverte et griffue, pieds nus à trois orteils.
 
-Mêmes articulations et mêmes tailles que src/view/goblin_view.gd : coude à 0,28 m sous l'épaule,
+Mêmes articulations que le jeu (GOBLIN de src/view/folk_looks.gd) : coude à 0,28 m sous l'épaule,
 poignée à 0,33 m sous le coude. Repère local de la tête (Tete.at) : x à droite, y en haut, f devant,
 en mètres, depuis CENTRE."""
 import math

@@ -370,8 +370,8 @@ func _things() -> void:
 		if ZoneThings.THINGS[name].has("piece"): # les autres sont faites de flammes ou de lumière
 			var piece: String = ZoneThings.THINGS[name].piece
 			_piece(name, piece, ZoneThings.THINGS[name].get("paint", piece.left(piece.rfind("_"))))
-	for piece: String in LootView.PICTURES:
-		_piece("butin", piece, LootView.PICTURES[piece])
+	for piece: String in LootView.WEAPONS.values() + LootView.SHIELDS:
+		_piece("butin", piece, LootView.Body.piece(piece).surface_get_name(0))
 	for kind: String in Catalog.KINDS:
 		for drop: Array in Catalog.KINDS[kind].get("drops", []): # [sorte, objet, niveau, chance]
 			_check(drop[0] != "weapon" or LootView.weapon_mesh(drop[1]) != null,

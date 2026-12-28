@@ -2,7 +2,7 @@ extends SceneTree
 ## Photos d'un PNJ proposé, monté sur les vrais os du jeu : l'acteur du jeu est créé, animé par
 ## son code habituel, puis ses pièces sont remplacées par celles des fichiers corps.glb et
 ## arme.glb (aucune importation). Même lumière que portraits.gd.
-## Arguments : --type=resident|goblin|joueur --kind=castle_guard --modele=/dossier --out=/prefixe
+## Arguments : --type=resident|joueur --kind=castle_guard --modele=/dossier --out=/prefixe
 ##   --vues=face,dos,cote,pres,marche,coup --bouclier=0..3 --arme=clé de rules.gd
 ##   --epaules=0|1 (au lieu des vues : gros plans d'une épaule, 0 gauche ou 1 droite, dans les gestes de JOINTS)
 ##   --film (au lieu des vues : une suite d'images prefixe_0000.jpg, il marche en tournant puis frappe)
@@ -23,7 +23,8 @@ const ACTS := {
 ## Les épaules de près : gestes (vitesse, coup, images de jeu avant la photo), côtés d'où l'on regarde (rad), rayon (m).
 const JOINTS := {"radius": 0.30, "sides": [-0.55, PI - 0.55], "poses": [{"wait": 40}, {"speed": 3.4, "wait": 22}, {"speed": 3.4, "wait": 9},
 		{"strike": true, "wait": 5}, {"wait": 6}]}
-const SCRIPTS := {"resident": "res://src/view/resident_view.gd", "goblin": "res://src/view/goblin_view.gd", "joueur": "res://src/view/fighter_view.gd"}
+const SCRIPTS := {"resident": "res://src/view/resident_view.gd", "joueur": "res://src/view/fighter_view.gd"}
+const Glow := preload("res://src/view/breed_looks.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const BodyShader := preload("res://shaders/body.gdshader")
 const LootView := preload("res://src/view/loot_view.gd")
@@ -57,6 +58,7 @@ func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--"):
 			_args[arg.get_slice("=", 0).substr(2)] = arg.substr(arg.find("=") + 1) if "=" in arg else "1"
+	Glow.dark = 0.0 # seulement les lumières demandées (« --lampe »), pas celles que le jeu donne à cette sorte
 	var out: String = _args.get("out", "photo")
 	var wide := int(_args.get("taille", "900"))
 	var size := Vector2i(wide, wide * 10 / 9)
@@ -302,7 +304,6 @@ func _hold(actor: Node3D, swap: Dictionary) -> void:
 	if swap.has("bouclier"):
 		actor._shield.mesh = swap.bouclier
 		actor._shield.material_override = null
-		actor._shield_badge.visible = false
 
 
 ## L'arc : le jeu refait le sien à chaque image pour tendre la corde. On cache le sien, on pose le

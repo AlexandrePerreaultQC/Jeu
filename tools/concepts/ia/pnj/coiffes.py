@@ -49,9 +49,9 @@ def moustache(v, name='moustache', mat='poil_barbe', thick=0.010, wide=0.0085, d
     return mane(v.f, where, deep, lay(way), name, mat, tris, lock, 0.42, seed, np.minimum(lo, hi), np.maximum(lo, hi), None, 0.02)
 
 
-def barbe(v, name='barbe', mat='poil_barbe', full=0.010, chin=0.012, low=-0.128, tris=1500, seed=1, lock=40, groove=0.45, cheek=0.0, side=0.030, soul=0.0, back=0.004, where_more=None, swell=None):
+def barbe(v, name='barbe', mat='poil_barbe', full=0.010, chin=0.012, low=-0.128, tris=1500, seed=1, lock=40, groove=0.45, cheek=0.0, side=0.030, soul=0.0, back=0.004, where_more=None, swell=None, **more):
     """Barbe courte ou moyenne sur la mâchoire ; cheek : monte plus haut sur les joues ; side :
-    hauteur des favoris ; swell(x, y, f) : volume en plus."""
+    hauteur des favoris ; swell(x, y, f) : volume en plus ; more : voir poils.mane."""
     q, m, lg = local(v), v.mouth, v.t['longueur']
     top = ([0, 0.0090, 0.0140, 0.0290, 0.0350, 0.0480, 0.0600, 0.0720, 0.0900], [m - 0.0205 + soul, m - 0.0195 + soul, m - 0.0165, m - 0.0060, m + 0.0060 + cheek * 0.5, m + 0.0150 + cheek, m + 0.0330 + cheek, side, side])
 
@@ -72,13 +72,13 @@ def barbe(v, name='barbe', mat='poil_barbe', full=0.010, chin=0.012, low=-0.128,
         x, y, f = q(p)
         return np.stack([x * 5, -1.0 + 0 * x, -0.35 * L.step(0.03, 0.08, f)], 1).astype(F)
     lo, hi = v.hd.at(-0.13, low - 0.03, 0.15), v.hd.at(0.13, 0.06, -0.06)
-    return mane(v.f, where, deep, lay(way), name, mat, tris, lock, groove, seed, np.minimum(lo, hi), np.maximum(lo, hi), None, 0.04)
+    return mane(v.f, where, deep, lay(way), name, mat, tris, lock, groove, seed, np.minimum(lo, hi), np.maximum(lo, hi), None, 0.04, **more)
 
 
 HAIRLINE = ([-0.110, -0.060, -0.040, -0.026, -0.016, 0.010, 0.017, 0.026, 0.036, 0.058, 0.085, 0.110], [-0.072, -0.070, -0.058, -0.024, 0.020, 0.022, 0.000, -0.012, 0.024, 0.050, 0.060, 0.060])
 
 
-def cheveux(v, name='cheveux_c', mat='poil_tete', thick=0.014, tris=2200, seed=1, lock=26, groove=0.5, way=(0, 0.2, 1.0), line=HAIRLINE, high=0.0, recede=0.0, swell=None, where_more=None):
+def cheveux(v, name='cheveux_c', mat='poil_tete', thick=0.014, tris=2200, seed=1, lock=26, groove=0.5, way=(0, 0.2, 1.0), line=HAIRLINE, high=0.0, recede=0.0, swell=None, where_more=None, **more):
     """Chevelure courte ou plaquée : high : front plus haut ; recede : tempes dégarnies ;
     way : sens du peigne (vecteur ou fonction de x, y, f)."""
     q = local(v)
@@ -99,7 +99,7 @@ def cheveux(v, name='cheveux_c', mat='poil_tete', thick=0.014, tris=2200, seed=1
         if callable(way):
             return np.stack(way(*q(p)), 1).astype(F)
         return np.broadcast_to(np.asarray(way, F), p.shape)
-    return mane(v.f, where, deep, lay(comb), name, mat, tris, lock, groove, seed, None, None, None, 0.05)
+    return mane(v.f, where, deep, lay(comb), name, mat, tris, lock, groove, seed, None, None, None, 0.05, **more)
 
 
 def masse(paths, name, mat, tris, step=0.0030, along=(0, -1, 0), thick=0.006, lock=30, groove=0.9, seed=1, cut=None, k=0.018, flat=None, room=0.03):

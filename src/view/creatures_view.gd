@@ -5,7 +5,6 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const CaveBeastView := preload("res://src/view/cave_beast_view.gd")
-const GoblinView := preload("res://src/view/goblin_view.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const CartView := preload("res://src/view/cart_view.gd")
@@ -16,7 +15,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 
 ## Vue d'une créature dont le catalogue nomme la sienne (« view »).
-const VIEWS := {"goblin": GoblinView, "dragon": DragonView}
+const VIEWS := {"dragon": DragonView}
 const GRACE := 0.25 ## avant de retirer un disparu : le message de mort peut suivre
 
 var _client: MatchClient

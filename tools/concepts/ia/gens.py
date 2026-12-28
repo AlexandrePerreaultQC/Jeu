@@ -14,7 +14,7 @@ import sys
 from PIL import Image
 
 SOURCE, OUT, ONLY = sys.argv[1], sys.argv[2], sys.argv[3:]
-GOBELIN = {'coude': -0.28}      # cotes qui changent d'un corps à l'autre, vues de l'épaule (goblin_view.gd)
+GOBELIN = {'coude': -0.28}      # cotes qui changent d'un corps à l'autre, vues de l'épaule (folk_looks.gd)
 CHOSEN = {  # choix d'Alexandre : numéro -> (modèle, son corps dans le dossier des modèles, ses cotes)
     '11.1': ('garde_braises', '11-1/corps', {}),
     '12.1': ('garde_routier', '12-1/corps', {}),
@@ -36,7 +36,7 @@ CHOSEN = {  # choix d'Alexandre : numéro -> (modèle, son corps dans le dossier
     '20.2': ('vieille_amanite', '20-2/corps', GOBELIN),
 }
 HELD = {'arme': 'arme', 'bouclier': 'ecu'}      # fichier à côté du corps -> fin du nom dans le jeu
-RENAMED = {'poing_d': 'poing', 'arme': '', 'bouclier': ''}
+RENAMED = {'poing_d': 'poing', 'bas': 'bassin', 'arme': '', 'bouclier': ''}
 SIDE = 1024  # côté le plus grand de l'image recopiée ; graver.gd la réduit encore
 
 

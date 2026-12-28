@@ -1,5 +1,6 @@
 """Cheveux, barbes, fourrures et plumes. Une chevelure est un volume sculpté (mèches creusées dans
 le sens du poil) dont les bords se finissent en vraies mèches."""
+import functools
 import math
 import random
 
@@ -23,21 +24,46 @@ def lay(way):
 
 
 def combed(p, d, freq, stretch=0.10, seed=0, bend=0.35):
-    """Coordonnées de bruit étirées dans le sens d : des mèches. p doit être centré sur la pièce :
-    d change d'un point à l'autre, et loin de l'origine les brins se briseraient en vers."""
+    """Coordonnées de bruit étirées dans le sens d. À garder pour un sens à peu près constant : d change
+    d'un point à l'autre, et loin de l'origine les brins se brisent en vers (voir brins)."""
     q = p - d * ((p * d).sum(1, keepdims=True) * F(1 - stretch))
     if bend:
         q = q + F(bend / freq) * np.stack([L.gnoise(p * F(freq * 0.22), seed + k) for k in range(3)], 1)
     return q * F(freq)
 
 
-def mane(field, where, thick, along, name, mat, tris, lock=26.0, groove=0.5, seed=1, lo=None, hi=None, weight=None, band=0.05, gros=0.35):
+def brins(p, d, freq, long, seed=0, bend=0.35):
+    """Mèches couchées dans le sens d : la moyenne d'un bruit fin prise le long du brin, long mètres de
+    part et d'autre. Rien ne tourbillonne là où le sens tourne (une mâchoire), au contraire de combed."""
+    if bend:
+        p = p + F(bend / freq) * np.stack([L.gnoise(p * F(freq * 0.22), seed + k) for k in range(3)], 1)
+    n = int(np.clip(round(2 * long * freq / 0.6), 2, 9)) + 1
+    step = 2 * long * freq / (n - 1)
+    return sum(_poids(k, n) * L.gnoise(p * F(freq) + d * F((k - (n - 1) / 2) * step), seed) for k in range(n)) * _gain(n, round(step, 3))
+
+
+def _poids(k, n):
+    return F(1 - 0.6 * abs(2 * k / (n - 1) - 1))
+
+
+@functools.lru_cache(None)
+def _gain(n, step):
+    """Ce qui rend à la moyenne l'ampleur d'un bruit seul."""
+    q = np.random.default_rng(1).uniform(-40, 40, (6000, 3)).astype(F)
+    way = np.array([0.6, 0.64, 0.48], F)
+    return F(L.gnoise(q, 1).std() / sum(_poids(k, n) * L.gnoise(q + way * F((k - (n - 1) / 2) * step), 1) for k in range(n)).std())
+
+
+def mane(field, where, thick, along, name, mat, tris, lock=26.0, groove=0.5, seed=1, lo=None, hi=None, weight=None, band=0.05, gros=0.35, frise=False):
     """Masse de cheveux ou de barbe sur un volume : where(points) > 0 où elle pousse, thick(points)
     son épaisseur (m), along : sens (lay). lock : mèches par mètre ; groove : leur profondeur ; gros :
     part des sillons gardée dans la maille, la peinture lit le reste. lo, hi : ne mailler que là.
-    tris : environ deux fois les triangles gardés."""
+    tris : environ deux fois les triangles gardés. frise : poil bouclé, comme fur."""
 
-    middle = np.array([(a[0] + a[-1]) / 2 for a in field.ax], F)
+    def sillon(p, d, freq, seed_):
+        if frise:
+            return np.abs(L.gnoise(combed(p, d, freq, 0.08, seed_), seed_))
+        return np.abs(brins(p, d, freq, 0.9 / lock, seed_))
 
     def layer(fine):
         out = field.copy()
@@ -45,10 +71,9 @@ def mane(field, where, thick, along, name, mat, tris, lock=26.0, groove=0.5, see
         def depth(p, n):
             s = where(p)
             d = along(p, n)
-            q = p - middle
-            a = np.abs(L.gnoise(combed(q, d, lock, 0.09, seed), seed)) ** 0.7
+            a = sillon(p, d, lock, seed) ** 0.7
             if fine:
-                cut = 0.62 * a + 0.30 * np.abs(L.gnoise(combed(q, d, lock * 2.6, 0.07, seed + 5), seed + 5)) ** 0.8
+                cut = 0.62 * a + 0.30 * sillon(p, d, lock * 2.6, seed + 5) ** 0.8
             else:
                 cut = 0.62 * (gros * a + (1 - gros) * 0.42) + 0.126
             w = np.broadcast_to(np.asarray(thick(p) if callable(thick) else thick, F), (len(p),))
@@ -76,13 +101,18 @@ def mane(field, where, thick, along, name, mat, tris, lock=26.0, groove=0.5, see
     return ob, out
 
 
-def fur(t, along, root, mid, tip, freq=150.0, seed=0, stripe=None, gloss=0.30):
-    """Peinture de poil : brins couchés dans le sens along, fond sombre, reflet en travers."""
-    d = along(t.P, t.N)
-    P = t.P - t.P.mean(0)
-    a = L.pmap(lambda p, w: L.gnoise(combed(p, w, freq * 0.22, 0.10, seed), seed), P, d)
-    b = L.pmap(lambda p, w: L.gnoise(combed(p, w, freq, 0.06, seed + 3), seed + 3), P, d) * t.fine(0.0030)
-    f = L.pmap(lambda p, w: L.gnoise(combed(p, w, freq * 2.4, 0.05, seed + 6, 0.2), seed + 6), P, d) * t.fine(0.0013)
+def fur(t, along, root, mid, tip, freq=150.0, seed=0, stripe=None, gloss=0.30, frise=False):
+    """Peinture de poil : brins couchés dans le sens along, fond sombre, reflet en travers. frise : les
+    brins se brisent en boucles (la projection de combed, prise loin de l'origine)."""
+    P, d = t.P, along(t.P, t.N)
+
+    def poil(share, stretch, long, k, bend=0.35):
+        if frise:
+            return L.pmap(lambda p, w: L.gnoise(combed(p, w, freq * share, stretch, seed + k, bend), seed + k), P, d)
+        return L.pmap(lambda p, w: brins(p, w, freq * share, long, seed + k, bend), P, d)
+    a = poil(0.22, 0.10, 0.030, 0)
+    b = poil(1.0, 0.06, 0.012, 3) * t.fine(0.0030)
+    f = poil(2.4, 0.05, 0.006, 6, 0.2) * t.fine(0.0013)
     wide = L.pmap(lambda p: L.fbm(p, 9, 2, seed + 9), P)
     v = 0.46 + 0.34 * a + 0.34 * b + 0.26 * f + 0.22 * wide
     c = L.mix(root, mid, L.step(0.05, 0.60, v))

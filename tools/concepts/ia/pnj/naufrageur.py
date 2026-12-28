@@ -90,14 +90,14 @@ def un():
             K.rope(bag, 'corde', [q, (q + c) / 2 + (0, 0.010, -0.002), c + (s * 0.004, 0.002, -0.006), (q + c) / 2 + (0, -0.010, -0.002), q], 0.0034, 12, sides=4)
             K.ball(bag, 'corde', q, 0.0070, rows=4, sides=6)
     # Collet taillé dans une voile rayée
-    J.pelerine(p, p.tout, 'collet', 'toile_rayee', (900, 330), lambda a: 1.322 - 0.090 * (1 - np.cos(a)) / 2, 1.474, (0.040, 0.092), 0.012, 0.010, 9, 0.050, J.lambeaux(0.022, 0.080, 5))
+    J.pelerine(p, p.tout, 'collet', 'toile_rayee', (1300, 0), lambda a: 1.322 - 0.090 * (1 - np.cos(a)) / 2, 1.474, (0.040, 0.092), 0.012, 0.003, 7, 0.0, J.lambeaux(0.010, 0.080, 5), large=0.212)
     # Écharpe de grosse laine
     p.put('torse', S.echarpe('echarpe', 'laine_echarpe', (0.0, 1.474, 0.012), (0.106, 0.112), 0.029, 2, 3, 900)[0])
     P = np.zeros((8, 4, 3))
     for i, t in enumerate(np.linspace(0, 1, 8)):
         for j, u in enumerate(np.linspace(-1, 1, 4)):
             q = np.asarray(coat.front(0.075 + 0.012 * math.sin(4 * t), 1.440 - 0.275 * t), float)
-            P[i, j] = q + (u * 0.033 * (0.7 + 0.3 * t), 0, -0.030 + 0.006 * math.cos(3 * t))
+            P[i, j] = q + (u * 0.033 * (0.7 + 0.3 * t), 0, -0.036 + 0.006 * math.cos(3 * t))
     H.coque(bag, 'laine_echarpe', P, 0.0110, np.tile([0, 0, -1.0], (8, 4, 1)))
     # Feux de position : la planche qui cache la lampe au porteur, la tablette, le fanal
     for s, glow, wood in ((1, 'lueur_verte', 'bois_vert'), (-1, 'lueur_rouge', 'bois_rouge')):
@@ -828,11 +828,13 @@ def trois():
             a, b = eyes_[s][k], eyes_[-s][k + 1]
             K.rope(bag, 'corde', [a, (a + b) / 2 + (0, 0, -0.0085 - 0.004 * (s > 0)), b], 0.0036, 5, sides=4)
     # Pèlerine de peau : le bas de la capuche, étalé sur les épaules
-    J.pelerine(p, p.tout, 'pelerine', 'requin_pelerine', (900, 300), lambda a: 1.320 - 0.030 * np.cos(a) - 0.045 * np.cos(2 * a) * L.step(1.0, 1.4, a), 1.470, (0.043, 0.098), 0.013, 0.007, 6, 0.0, J.lambeaux(0.016, 0.085, 5))
+    cape = J.pelerine(p, p.tout, 'pelerine', 'requin_pelerine', (900, 300), lambda a: 1.320 - 0.030 * np.cos(a) - 0.045 * np.cos(2 * a) * L.step(1.0, 1.4, a), 1.470, (0.043, 0.098), 0.013, 0.007, 6, 0.0, J.lambeaux(0.016, 0.085, 5))
     # Corde de harpon portée en bandoulière : quatre tours lâches
     top = coat
     for k in range(4):
         loop = H.baudrier(coat, (-0.150 + 0.016 * k, 1.405 + 0.004 * k), (0.178, 0.985 + 0.014 * k), 40, 0.0165 + 0.004 * (k % 2))
+        over = (loop[:, 0] < 0.06) & (loop[:, 1] > 1.20)      # par-dessus la pèlerine, sans contourner le bras droit
+        loop[over] = pousse(cape, loop[over], 0.0080 + 0.004 * (k % 2))
         K.rope(bag, 'corde', np.concatenate([loop, loop[:1]]), 0.0088, 74, sides=5)
     c = np.asarray(coat.front(0.045, 1.190), float) + (0, 0, -0.022)   # l'amarrage qui tient les tours
     for k in range(5):

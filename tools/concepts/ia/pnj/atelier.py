@@ -165,6 +165,66 @@ def _objet(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, 
     return ob
 
 
+def _avant(me):
+    """Un sac tel qu'avant l'allègement, pour la peinture. Elle interpole entre les sommets la distance
+    au bord d'une plaque (Texels.G) et les coordonnées des motifs (S, V) ; l'allègement retire les
+    sommets du milieu, et un triangle dont les trois coins sont au bord deviendrait tout entier une arête
+    usée, une tache pâle. On relit donc ces valeurs ici, point par point, sur la même pièce entière.
+    Rend une fonction(objet, triangles, P, N, G, S)."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    me.calc_loop_triangles()
+    n = len(me.loop_triangles)
+    tv, tl, tp = np.empty(n * 3, np.int32), np.empty(n * 3, np.int32), np.empty(n, np.int32)
+    me.loop_triangles.foreach_get('vertices', tv)
+    me.loop_triangles.foreach_get('loops', tl)
+    me.loop_triangles.foreach_get('polygon_index', tp)
+    tv, tl = tv.reshape(n, 3), tl.reshape(n, 3)
+    co, grad, par = np.empty(len(me.vertices) * 3, F), np.empty(len(me.vertices), F), np.empty(len(me.loops) * 2, F)
+    me.vertices.foreach_get('co', co)
+    me.attributes['grad'].data.foreach_get('value', grad)
+    me.uv_layers['param'].uv.foreach_get('vector', par)
+    co, par = co.reshape(-1, 3), par.reshape(-1, 2)
+    co = np.stack([co[:, 0], co[:, 2], -co[:, 1]], 1)
+    lot = np.empty(len(me.polygons), np.int32)
+    me.attributes['morceau'].data.foreach_get('value', lot)
+    lot = lot[tp]
+    whole = {}
+    for k in np.unique(lot):
+        t = np.nonzero(lot == k)[0]
+        used, corner = np.unique(tv[t], return_inverse=True)
+        whole[int(k)] = (BVHTree.FromPolygons([Vector(p) for p in co[used]], corner.reshape(-1, 3).tolist()), co[tv[t]], np.concatenate([grad[tv[t]][..., None], par[tl[t]]], 2))
+
+    def read(ob, tris, P, N, G, S):
+        me = ob.data
+        owner, lot = np.empty(len(me.loop_triangles), np.int32), np.empty(len(me.polygons), np.int32)
+        me.loop_triangles.foreach_get('polygon_index', owner)
+        me.attributes['morceau'].data.foreach_get('value', lot)
+        lot = lot[owner[tris]]
+        G, S = G.copy(), S.copy()
+        for k, (tree, corners, values) in whole.items():
+            m = np.nonzero(lot == k)[0]      # l'envers aussi : une face du dessus peut n'avoir gardé que des coins du dessous
+            hits, spots = np.full(len(m), -1, np.int32), np.zeros((len(m), 3))
+            for i, (p, w) in enumerate(zip(P[m].tolist(), N[m].tolist())):
+                p, w = Vector(p), Vector(w)
+                spot, way, index, _ = tree.ray_cast(p + w * 0.004, -w, 0.009)
+                if index is None or way.dot(w) < 0.2:
+                    spot, way, index, _ = tree.find_nearest(p, 0.006)
+                    if index is None:
+                        continue
+                hits[i], spots[i] = index, spot
+            ok = hits >= 0
+            q, a = hits[ok], spots[ok] - corners[hits[ok], 0]
+            e, f = corners[q, 1] - corners[q, 0], corners[q, 2] - corners[q, 0]
+            ee, ef, ff, ae, af = ((u * v).sum(1) for u, v in ((e, e), (e, f), (f, f), (a, e), (a, f)))
+            det = np.maximum(ee * ff - ef * ef, 1e-18)
+            u, v = np.clip((ff * ae - ef * af) / det, 0, 1)[:, None], np.clip((ee * af - ef * ae) / det, 0, 1)[:, None]
+            out = values[q, 0] * (1 - u - v) + values[q, 1] * u + values[q, 2] * v
+            G[m[ok]], S[m[ok]] = out[:, 0], out[:, 1:]
+        return G, S
+    return read
+
+
 def alleger(ob, share=PETITES, angle=50):
     """Garde cette part des triangles d'un sac de petites pièces. Les morceaux de moins de ENTIERE
     triangles (feuilles, plumes, clous, mèches) restent tels quels : une feuille allégée est un trou.
@@ -174,7 +234,8 @@ def alleger(ob, share=PETITES, angle=50):
     whole = bmesh.new()
     whole.from_mesh(ob.data)
     whole.faces.ensure_lookup_table()
-    seen, small = set(), []
+    number = whole.faces.layers.int.new('morceau')
+    seen, small, lots = set(), [], 0
     eyes = {k for k, m in enumerate(ob.data.materials) if 'oeil' in m.name}
     for f in whole.faces:
         if f in seen:
@@ -191,6 +252,10 @@ def alleger(ob, share=PETITES, angle=50):
                         todo.append(h)
         if sum(len(g.verts) - 2 for g in island) < ENTIERE or island[0].material_index in eyes:
             small.extend(g.index for g in island)
+        else:
+            lots += 1
+            for g in island:
+                g[number] = lots
     count = len(whole.faces)
     if len(small) == count:
         whole.free()
@@ -200,6 +265,8 @@ def alleger(ob, share=PETITES, angle=50):
     bmesh.ops.delete(part, geom=[part.faces[i] for i in small], context='FACES')
     rest = set(small)
     bmesh.ops.delete(whole, geom=[f for f in whole.faces if f.index not in rest], context='FACES')
+    # Une nappe tournée finit sur un anneau de points confondus : sans les souder, l'allègement troue la pointe.
+    bmesh.ops.remove_doubles(part, verts=part.verts, dist=1e-6)
     big = ob.copy()
     big.data = ob.data.copy()
     bpy.context.collection.objects.link(big)
@@ -207,6 +274,7 @@ def alleger(ob, share=PETITES, angle=50):
     whole.to_mesh(ob.data)
     part.free()
     whole.free()
+    T.AVANT[ob.name] = _avant(big.data)
     forme.only(big)
     m = big.modifiers.new('m', 'DECIMATE')
     m.ratio = share
@@ -339,7 +407,8 @@ def enfoncer(pieces, cover=0.015, poke=0.006, push=0.0055, least=100):
     """Rentre ce qui est caché sous une autre épaisseur (la manche sous la pèlerine). Allégées chacune
     de leur côté, deux surfaces proches se traversent, et celle du dessous, peinte à l'ombre, perce en
     taches noires. Ne touche qu'aux sommets entourés de sommets cachés : les bords restent en place.
-    least : triangles d'un objet qui compte. Rend le nombre de sommets rentrés."""
+    least : triangles d'un morceau qui compte (une verrue posée sur un chapeau n'y rentre pas). Rend le
+    nombre de sommets rentrés."""
     from mathutils.bvhtree import BVHTree
     moved = 0
     for piece, obs in pieces.items():
@@ -364,7 +433,10 @@ def enfoncer(pieces, cover=0.015, poke=0.006, push=0.0055, least=100):
                 around[a].append(b)
                 around[b].append(a)
             go = []
+            large = _grands(me, least)
             for i, near in enumerate(around):
+                if not large[i]:
+                    continue
                 if near and under[i] and np.mean(under[near] | over[near]) >= 0.8 or near and over[i] and np.mean(under[near]) >= 0.6:
                     go.append(i)
             for i in go:
@@ -372,6 +444,27 @@ def enfoncer(pieces, cover=0.015, poke=0.006, push=0.0055, least=100):
                 v.co = v.co - v.normal * (push if under[i] else push + 0.003)
             moved += len(go)
     return moved
+
+
+def _grands(me, least):
+    """Pour chaque sommet : son morceau a au moins least triangles."""
+    n = len(me.vertices)
+    e = np.empty(len(me.edges) * 2, np.int32)
+    me.edges.foreach_get('vertices', e)
+    e = e.reshape(-1, 2)
+    lab = np.arange(n)
+    while True:
+        low = np.minimum(lab[e[:, 0]], lab[e[:, 1]])
+        new = lab.copy()
+        np.minimum.at(new, e[:, 0], low)
+        np.minimum.at(new, e[:, 1], low)
+        new = new[new]
+        if np.array_equal(new, lab):
+            break
+        lab = new
+    first = np.array([f.vertices[0] for f in me.polygons], np.int64)
+    size = np.array([len(f.vertices) - 2 for f in me.polygons])
+    return np.bincount(lab[first], size, n)[lab] >= least
 
 
 def epure(pieces, rays=56, allow=0):
@@ -442,6 +535,7 @@ def fresh():
     """Page blanche dans Blender."""
     L.FIELDS.clear()
     L.PLACES.clear()
+    T.AVANT.clear()
     forme.clear()
 
 

@@ -307,11 +307,11 @@ def uni(color, grain=0.10, seed=0):
     return paint
 
 
-def poil(low, mid, high, along=(0, -1, 0), freq=150.0, seed=0, gloss=0.30):
-    """Barbe, cheveux ou fourrure peints brin à brin dans le sens along."""
+def poil(low, mid, high, along=(0, -1, 0), freq=150.0, seed=0, gloss=0.30, frise=False):
+    """Barbe, cheveux ou fourrure peints brin à brin dans le sens along ; frise : bouclés."""
     import poils
     way = poils.lay(along)
-    return lambda t: poils.fur(t, way, low, mid, high, freq, seed, None, gloss)
+    return lambda t: poils.fur(t, way, low, mid, high, freq, seed, None, gloss, frise)
 
 
 def pan_brode(low, high, thread, motif=None, seed=0, wide=0.014, inset=0.010, lining=(60, 44, 34), **more):

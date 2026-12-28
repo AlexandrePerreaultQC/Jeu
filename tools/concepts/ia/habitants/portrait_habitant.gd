@@ -129,12 +129,12 @@ func _mount(path: String, actor: Node3D) -> BodyRig:
 	material.set_shader_parameter("skin", ImageTexture.create_from_image(image))
 	for limb in LIMBS:
 		Body._cache["hab_" + limb] = pieces.get(limb)
-	for part: String in ["torse", "bas", "tete"]:
+	for part: String in ["torse", "tete"]:
 		Body._cache["hab_" + part] = pieces.get(part)
+	Body._cache["hab_bassin"] = pieces.get("bas")
 	var rig := BodyRig.new()
 	actor.add_child(rig)
-	rig.build({"torso": "hab_torse", "torso_armored": "hab_torse", "hips": "hab_bas", "head": "hab_tete",
-			"head_armored": "hab_tete", "hat": "", "extras": [], "atlas": "habs", "soft": true})
+	rig.build(BodyRig.whole("hab"))
 	for hand: String in ["objet", "objet_g"]: # ce qu'il tient : poignée à l'origine, pointe vers -Z
 		if pieces.has(hand):
 			var held := MeshInstance3D.new()

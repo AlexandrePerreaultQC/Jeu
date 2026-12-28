@@ -315,8 +315,8 @@ def un():
     v.lashes(eyes)
     p.bag('tete', eyes, 80)
     p.put('tete', Q.moustache(v, thick=0.0105, wide=0.0095, droop=0.022, reach=0.038, tris=460, seed=4)[0])
-    p.put('tete', Q.barbe(v, full=0.0085, chin=0.030, low=-0.132, tris=1300, seed=6)[0])
-    p.put('tete', Q.cheveux(v, 'chevelure', 'poil_tete', 0.014, 1500, 3, way=lambda x, y, f: (x * 3.5, 0.15 - 1.1 * L.step(0.045, -0.02, y), x * 0 - 1.0), high=0.01)[0])
+    p.put('tete', Q.barbe(v, full=0.0085, chin=0.030, low=-0.132, tris=1300, seed=6, frise=True)[0])
+    p.put('tete', Q.cheveux(v, 'chevelure', 'poil_tete', 0.014, 1500, 3, way=lambda x, y, f: (x * 3.5, 0.15 - 1.1 * L.step(0.045, -0.02, y), x * 0 - 1.0), high=0.01, frise=True)[0])
     b = L.Kitbag()
     Cr.poser(b, v, COURONNE)
     p.bag('tete', b, 42)
@@ -338,7 +338,7 @@ def un():
             metal_noir=acier(0.10, 1.0, 5), metal_pierre=pierre, metal_ardoise=ardoise, metal_cuivre=copper, metal_vieil=acier(0.35, 0.8, 7, light=(120, 114, 106)), lueur_fenetre=fenetres,
             cuir_ceinture=E.cuir((30, 22, 20), (78, 56, 44), width=0.060), cuir_botte=B.cuir_botte((28, 24, 23), (70, 56, 48), amount=0.4), cuir_gant=E.cuir((28, 23, 22), (72, 56, 46), seed=6),
             fourrure_col=lambda t: X.fourrure(t, (18, 17, 19), (48, 45, 48), (96, 92, 94), along=out, seed=3),
-            poil_barbe=E.poil((58, 56, 56), (116, 113, 111), (182, 178, 174), seed=2), poil_tete=E.poil((50, 48, 50), (106, 103, 103), (174, 170, 168), (0, -0.4, 1), seed=3))
+            poil_barbe=E.poil((58, 56, 56), (116, 113, 111), (182, 178, 174), seed=2, frise=True), poil_tete=E.poil((50, 48, 50), (106, 103, 103), (174, 170, 168), (0, -0.4, 1), seed=3, frise=True))
     p.tile(fourrure_touffe=T.Swatch(E.fourrure_tile((18, 17, 19), (50, 47, 50), (100, 96, 98), 5, 24), 0.055, 0.17, 1.4, unit=True),
            ardoise=T.Swatch(E.lamelle_tile((30, 33, 42), (78, 84, 100), (136, 142, 158), 3, holes=False, rust=(70, 62, 56), amount=0.15), 0.080, 0.056, 1.3, unit=True))
     p.paint(**Cr.matieres())

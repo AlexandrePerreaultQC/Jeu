@@ -376,12 +376,13 @@ def couche(p, tout, where, thick, name, mats, tris, relief=None, weight=None, lo
     return out
 
 
-def pelerine(p, tout, name, mat, tris, bas, cou=1.474, fente=None, epais=0.011, plis=0.008, nombre=9, monte=0.040, dents=None, base=None, relief=None, seed=4, weight=None):
+def pelerine(p, tout, name, mat, tris, bas, cou=1.474, fente=None, epais=0.011, plis=0.008, nombre=9, monte=0.040, dents=None, base=None, relief=None, seed=4, weight=None, large=None):
     """Une pèlerine, un collet, un mantelet : la poitrine, le dos et le dessus des bras d'un seul tenant.
     bas, cou : hauteurs du bord et du col, nombres ou fonctions de l'angle (0 devant, pi derrière) ;
     monte : de combien le bord remonte sur le bras ; fente : demi-ouverture devant, au col puis en bas ;
     dents(s) : bord déchiqueté, selon la longueur s depuis le milieu du devant (m), le même des deux
-    côtés ; plis, nombre : creux et serré des plis tombants. Rend son volume."""
+    côtés ; plis, nombre : creux et serré des plis tombants ; large : demi-largeur, pour un collet qui
+    s'arrête avant les bras. Rend son volume."""
     of = lambda v, a: np.asarray(v(a), F) if callable(v) else np.full(len(a), v, F)
 
     def where(q):
@@ -392,13 +393,15 @@ def pelerine(p, tout, name, mat, tris, bas, cou=1.474, fente=None, epais=0.011, 
         if fente:
             half = fente[0] + (fente[1] - fente[0]) * np.clip((1.450 - y) / 0.150, 0, 1.3)
             d = np.where(z < 0.010, np.minimum(d, x - half), d)
+        if large:
+            d = np.minimum(d, large - x)
         return (d / 0.004).astype(F)
 
     def drape(q, n):
         x = np.abs(q[:, 0])
         h = plis * (H.plis(np.stack([x, q[:, 1], q[:, 2]], 1), np.stack([x, -x * 0.6 - 0.05, q[:, 2]], 1), nombre, 0.2, seed) - 0.35)
         return h * L.step(1.470, 1.400, q[:, 1]) + (relief(q, n) if relief else 0)
-    return couche(p, tout, where, epais, name, (mat, mat), tris, drape, weight=weight, lo=(-0.45, 1.12, -0.36), hi=(0.45, 1.56, 0.36), base=base)
+    return couche(p, tout, where, epais, name, (mat, mat), tris, drape, weight=weight, lo=(-0.45, 1.12, -0.36), hi=(0.45, 1.56, 0.36), base=base, sides='' if large else 'd')
 
 
 def lambeaux(creux, pas=0.075, seed=1):

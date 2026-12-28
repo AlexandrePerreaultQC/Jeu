@@ -22,6 +22,13 @@ const ANKLE_HEIGHT := 0.077 ## de la semelle à la cheville
 const WAIST := Vector3(0.0, 0.93, 0.0)
 const NECK := Vector3(0.0, 1.47, 0.01)
 const LOWER := "_bas" ## fin du nom des bas de vêtement, qui suivent le bassin (graver.gd)
+## Les pièces d'un membre gauche, et celle de droite dont elle est le miroir quand un modèle n'en a pas à lui.
+const LEFT := {"bras_g": "bras_d", "avant_bras_g": "avant_bras_d", "cuisse_g": "cuisse_d", "tibia_g": "tibia_d",
+		"pied_g": "pied_d", "poing_g": "poing"}
+## Le bout d'un membre va avec lui : un membre gauche bien à lui, livré sans son bout, n'en a pas
+## (main ouverte sculptée avec l'avant-bras, jambe de bois).
+const ENDS := {"poing_g": "avant_bras_g", "pied_g": "tibia_g"}
+const MIRROR := "miroir/" ## début du nom, dans _cache, d'une pièce gauche tirée de la droite
 
 ## Zones teintées, dans l'ordre des numéros de graver.gd (0 et 7 : couleurs peintes).
 const TINTS: Array[String] = ["", "tunic", "trim", "cloth", "hood", "skin", "hair", ""]
@@ -46,30 +53,60 @@ static func piece(name: String) -> ArrayMesh:
 	return _cache[name]
 
 
+## La pièce d'un membre. owner : début du nom des pièces de son modèle (vide : le voyageur) ; name :
+## « bras_d », « poing_g »… Une pièce gauche absente est le miroir de la droite.
+static func limb(owner: String, name: String) -> ArrayMesh:
+	if not LEFT.has(name) or has_piece(owner + name):
+		return piece(owner + name)
+	if ENDS.has(name) and has_piece(owner + ENDS[name]):
+		return null
+	var right: String = owner + LEFT[name]
+	if not _cache.has(MIRROR + right):
+		_cache[MIRROR + right] = PackedMesh.build(PackedMesh.mirrored(PackedMesh.spread(load(FOLDER % right))))
+	return _cache[MIRROR + right]
+
+
 ## Déplie d'avance toutes les pièces, sur tous les cœurs : derrière l'écran de chargement (warmup.gd)
 ## plutôt qu'au milieu d'un combat.
 static func prepare() -> void:
-	var names: Array[String] = []
-	var files: Array[Resource] = []
+	var all := {}
 	for file in ResourceLoader.list_directory(FOLDER.get_base_dir()):
-		var name := file.get_basename()
-		if file.get_extension() == "res" and not _cache.has(name):
+		if file.get_extension() == "res":
+			all[file.get_basename()] = true
+	var names: Array[String] = [] # leurs clés dans _cache
+	var files: Array[Resource] = []
+	for name: String in all.keys() + _mirrors(all):
+		if not _cache.has(name):
 			names.append(name)
-			files.append(load(FOLDER % name))
+			files.append(load(FOLDER % name.trim_prefix(MIRROR)))
 	if names.is_empty():
 		return
 	var parts: Array[Dictionary] = []
 	parts.resize(names.size())
 	var task := WorkerThreadPool.add_group_task(func(k: int) -> void:
 		if files[k] is not ArrayMesh:
-			parts[k] = PackedMesh.spread(files[k]), names.size(), -1, true)
+			parts[k] = PackedMesh.spread(files[k])
+			if names[k].begins_with(MIRROR):
+				parts[k] = PackedMesh.mirrored(parts[k]), names.size(), -1, true)
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	for k in names.size():
 		_cache[names[k]] = files[k] if files[k] is ArrayMesh else PackedMesh.build(parts[k])
 
 
+## Les pièces gauches à tirer d'une droite parmi toutes ces pièces.
+static func _mirrors(all: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for right: String in all:
+		for left: String in LEFT:
+			var owner := right.trim_suffix("_" + LEFT[left]) + "_"
+			if owner + LEFT[left] == right and not all.has(owner + left) \
+					and not all.has(owner + ENDS.get(left, " ")) and not (MIRROR + right) in out:
+				out.append(MIRROR + right)
+	return out
+
+
 static func has_piece(name: String) -> bool:
-	return ResourceLoader.exists(FOLDER % name)
+	return _cache.get(name) != null or ResourceLoader.exists(FOLDER % name)
 
 
 ## La matière d'une tenue. colors : clés de BASE (les autres gardent leur valeur) ; pattern :
@@ -78,14 +115,14 @@ static func paint(colors: Dictionary, pattern := "uni", worn := false) -> Shader
 	return _painted(colors, pattern, "equipement" if worn else "corps")
 
 
-## La même chose pour un peuple à sa propre image (gobelins.py : « gobelins »).
+## La même chose pour ce qui a sa propre image : un modèle complet, une arme.
 static func own_paint(colors: Dictionary, picture: String, pattern := "uni") -> ShaderMaterial:
 	return _painted(colors, pattern, picture)
 
 
-## La matière des armes et boucliers (armes.py), sans teinture.
-static func weapon_paint() -> ShaderMaterial:
-	return _painted({}, "uni", "armes")
+## La matière d'une personne (src/creatures/folk.gd) : tout est peint, son image suit l'affichage.
+static func folk_paint(model: String) -> ShaderMaterial:
+	return _painted({}, "uni", model, true)
 
 
 ## La matière d'une bête (betes.py) : robe, crins et tapis aux couleurs de sa forme.
@@ -112,14 +149,14 @@ static func _vector(color: Color) -> Vector3:
 	return Vector3(color.r, color.g, color.b)
 
 
-static func _painted(colors: Dictionary, pattern: String, picture: String) -> ShaderMaterial:
+static func _painted(colors: Dictionary, pattern: String, picture: String, person := false) -> ShaderMaterial:
 	var all := BASE.duplicate()
 	all.merge(colors, true)
 	var key := "%s/%s/%s" % [all.values().map(func(c: Color) -> String: return c.to_html(false)), pattern, picture]
 	if not _cache.has(key):
 		var material := ShaderMaterial.new()
 		material.shader = BodyShader
-		material.set_shader_parameter("skin", Decor.picture(picture))
+		material.set_shader_parameter("skin", Decor.picture(picture, person))
 		var tints := PackedVector3Array()
 		for tint in TINTS:
 			var c: Color = all.get(tint, Color.WHITE)

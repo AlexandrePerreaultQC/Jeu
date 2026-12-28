@@ -18,7 +18,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const BossMoves := preload("res://src/creatures/boss_catalog.gd")
 const BOSSES := {"troll": "troll_slam", "sorcerer": "menhir_crush", "sorcerer_raven": "raven_storm", "cursed_knight": "tomb_slab",
 		"knight_thorns": "thorn_whip", "knight_swords": "nine_wheel", "magma_golem": "magma_fist"}
-const GoblinView := preload("res://src/view/goblin_view.gd")
+const CreaturesView := preload("res://src/view/creatures_view.gd")
 const GOBLINS := ["goblin", "goblin_archer", "goblin_chief"]
 const Rules := preload("res://src/game/rules.gd")
 
@@ -237,9 +237,9 @@ func _etats(_weapons: Array, file: String) -> void:
 
 
 func _goblin(info: Dictionary) -> FighterView:
-	var goblin: FighterView = GoblinView.new()
-	_view.add_child(goblin)
 	var all := {"id": 2, "kind": GOBLINS[int(info.get("armor", 0)) % GOBLINS.size()]}
+	var goblin: FighterView = CreaturesView.make(all.kind)
+	_view.add_child(goblin)
 	all.merge(info)
 	goblin.setup(all)
 	goblin.set_process(false)

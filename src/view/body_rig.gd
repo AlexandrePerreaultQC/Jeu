@@ -13,10 +13,7 @@ const Cosmetics := preload("res://src/game/cosmetics.gd")
 
 ## Ce qu'on porte sous l'armure, une entrée par sorte de personne ; « _armored » : ce qui en
 ## reste quand une armure ou un casque prend la place ; hips : le bas de la tunique ; hat :
-## coiffure sans casque ; extras : pièces de métier par-dessus le buste. Facultatifs, pour un
-## peuple au corps à lui : « atlas » (son image et le début du nom de ses pièces), « elbow » et
-## « hand » (coude sous l'épaule, poignée sous le coude), « left_fist » (faux : main ouverte),
-## « soft » (membres cousus d'un seul tenant, qui plient en douceur : soft_joints.gd).
+## coiffure sans casque ; extras : pièces de métier par-dessus le buste. Un modèle complet : whole().
 const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac", "hips": "bassin",
 		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": [], "person": true}
 ## La silhouette « femme » : pièces « …_f » et bras un peu plus fins.
@@ -58,10 +55,21 @@ var _fore_tilt := 0.0            ## la poignée est un peu devant l'axe de l'ava
 var _soft: Array[Array] = []     ## membres souples : [maille, son os, l'os d'avant le tient, l'os d'après]
 
 
-## reach : distance où l'on cesse de dessiner les pièces (0 : jamais).
+## Une personne sculptée et peinte d'une pièce (src/creatures/folk.gd) : tout porte le nom de son
+## modèle, rien ne se met par-dessus, et ses membres sont cousus au buste (soft_joints.gd). arms :
+## « elbow » et « hand » (coude sous l'épaule, poignée sous le coude), si ses bras ne sont pas ceux d'un humain.
+static func whole(model: String, arms := {}) -> Dictionary:
+	var kit := {"model": model, "torso": model + "_torse", "torso_armored": model + "_torse", "hips": model + "_bassin",
+			"head": model + "_tete", "head_armored": model + "_tete", "hat": "", "extras": []}
+	kit.merge(arms)
+	return kit
+
+
+## reach : distance où l'on cesse de dessiner les pièces (0 : jamais). Un modèle complet n'a pas
+## d'autre silhouette : ses pièces ont leurs formes lointaines.
 func build(kit := TRAVELLER, reach := 0.0) -> void:
 	_kit = kit
-	_reach = reach
+	_reach = 0.0 if kit.has("model") else reach
 	hips = _bone(self, Vector3.ZERO)
 	chest = _bone(self, Vector3.ZERO)
 	neck = _bone(chest, Body.NECK)
@@ -119,9 +127,8 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 	hand = _bone(elbows[1], hold)
 	fist = _part(wrists[1], _skin)
 	fist.mesh = _limb("poing")
-	if kit.get("left_fist", true):
-		_part(wrists[0], _skin).mesh = _limb("poing_g")
-	if kit.get("soft", false):
+	_part(wrists[0], _skin).mesh = _limb("poing_g")
+	if kit.has("model"):
 		for i in 2:
 			_soft.append_array([[_limb_node(arms[i]), arms[i], true, elbows[i]], [_limb_node(elbows[i]), elbows[i], true, null],
 					[_limb_node(legs[i]), legs[i], false, knees[i]], [_limb_node(knees[i]), knees[i], true, null]])
@@ -135,10 +142,9 @@ func _extra(parent: Node3D, name: String) -> void:
 	extras.append(node)
 
 
-## Le nom d'un membre, chez les humains ou chez un peuple à son image.
+## La pièce d'un membre, commune ou de son modèle.
 func _limb(part_name: String) -> ArrayMesh:
-	var own: String = _kit.get("atlas", "")
-	return Body.piece(part_name if own == "" else own.trim_suffix("s") + "_" + part_name)
+	return Body.limb(_kit.model + "_" if _kit.has("model") else "", part_name)
 
 
 ## La maille du corps que porte un os.
@@ -279,30 +285,18 @@ func set_person(look: Dictionary) -> void:
 	_person = look
 	wear(_armor, _boots)
 
-## colors et pattern : voir Body.paint.
+## colors et pattern : voir Body.paint. Un modèle complet garde ses couleurs.
 func dress(colors: Dictionary, pattern := "uni") -> void:
 	_colors = colors
 	_pattern = pattern
-	var own: String = _kit.get("atlas", "")
 	for node in _skin:
-		node.material_override = Body.paint(colors, pattern) if own == "" \
-				else Body.own_paint(colors, own, pattern)
+		node.material_override = Body.folk_paint(_kit.model) if _kit.has("model") else Body.paint(colors, pattern)
 	for part: String in gear:
 		for node: MeshInstance3D in gear[part]:
 			node.material_override = Body.paint(colors, "uni", true)
 	for node in extras:
 		node.material_override = Body.paint(colors, "uni", true)
 	_paint_person()
-	if own == "":
-		return
-	# Coiffure et pièces de métier de ce peuple : dans son image, pas celle des humains.
-	var mine := Body.own_paint(colors, own)
-	if _kit.hat != "":
-		gear.head[0].material_override = mine
-	var names: Array = _kit.extras
-	for k in names.size():
-		if String(names[k]).begins_with(own.trim_suffix("s") + "_"):
-			extras[k].material_override = mine
 
 
 func wear(armor: int, boots: int) -> void:

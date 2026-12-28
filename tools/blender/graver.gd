@@ -99,11 +99,13 @@ const HEAVY_ANGLE := 90.0 ## réunion des normales quand on allège une maille t
 const HEAVY_NORMAL := 1.0 / 32.0 ## pas d'arrondi de ses normales
 const HEAVY_UV := 1.0 / 2048.0 ## et de ses points dans l'image
 const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) ## visage des trolls, dans leurs pièces « _corps »
-## Pièces qui ne servent plus, par le début de leur nom : le troll et les bêtes d'origine, remplacés
-## par les trois trolls et par les races (FINE).
+## Pièces et images qui ne servent plus, par le début de leur nom : le troll et les bêtes d'origine,
+## remplacés par les trois trolls et par les races (FINE) ; les gobelins et les tenues que des modèles
+## complets ont remplacés (FOLK).
 const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "sorcier_corps", "sorcier_bras",
 		"sorcier_jambe", "chevalier_corps", "chevalier_bras", "chevalier_jambe", "rabbit_", "fox_", "deer_", "boar_",
-		"wolf_", "bear_", "pony_", "horse_", "chauve_souris_", "araignee_"]
+		"wolf_", "bear_", "pony_", "horse_", "chauve_souris_", "araignee_", "gobelin", "tenue_garde", "tenue_bandit",
+		"tenue_chef", "tenue_seigneur", "heaume", "capuche"]
 
 
 var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent
@@ -124,7 +126,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(PICTURES))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TO + "corps"))
 	for file: String in DirAccess.get_files_at(ProjectSettings.globalize_path(_from)):
-		if file.ends_with(".png") and _wanted(file.get_basename()):
+		if file.ends_with(".png") and _wanted(file.get_basename()) and not _dropped(file.get_basename(), file):
 			_texture(file.get_basename())
 	# Seuls les scripts relancés sont rangés : les autres ressources restent telles quelles.
 	for model: String in MODELS:
@@ -138,6 +140,11 @@ func _initialize() -> void:
 
 func _wanted(name: String) -> bool:
 	return _only.is_empty() or name in _only
+
+
+## Cette pièce ou cette image ne sert plus ; family : le modèle d'où elle vient.
+func _dropped(family: String, name: String) -> bool:
+	return not _fine.has(family) and DROPPED.any(func(start: String) -> bool: return name.begins_with(start))
 
 
 func _texture(name: String) -> void:
@@ -210,7 +217,7 @@ func _dressed(name: String) -> void:
 		for file: String in RESHAPED:
 			wanted[file] = wanted[RESHAPED[file]] if wanted.has(RESHAPED[file]) else [RESHAPED[file]]
 	for file: String in wanted:
-		if not _fine.has(name) and DROPPED.any(func(start: String) -> bool: return file.begins_with(start)):
+		if _dropped(name, file):
 			continue
 		var split: bool = WAIST.pieces.any(func(start: String) -> bool: return file.begins_with(start))
 		var tools: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()] # haut, bas
