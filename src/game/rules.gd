@@ -299,11 +299,11 @@ const ATTACKS := {
 	# Porteur de menhirs.
 	"menhir": {"name": "Menhir du sorcier", "damage": 40.0, "speed": 0.0, "crush": 2.4, "unblockable": true},
 	"standing_stones": {"name": "Pierres levées", "damage": 26.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
-	"rune_well": {"name": "Puits de runes", "damage": 22.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"rune_well": {"name": "Puits de runes", "damage": 25.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
 	"runes": {"name": "Marée des runes", "damage": 46.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
 	# Sorcier-corbeau.
 	"ravens": {"name": "Nuée de corbeaux", "damage": 26.0, "speed": 0.0, "crush": 1.0},
-	"raven_dive": {"name": "Vol du corbeau", "damage": 34.0, "speed": 0.0, "crush": 1.8},
+	"raven_dive": {"name": "Vol du corbeau", "damage": 30.0, "speed": 0.0, "crush": 1.8},
 	"feathers": {"name": "Plumes tranchantes", "damage": 26.0, "speed": 0.0, "crush": 0.9},
 	"life_drain": {"name": "Vole-vie", "damage": 26.0, "speed": 0.0, "crush": 1.0, "unblockable": true, "leech": 16.0},
 	"wisps": {"name": "Feux follets", "damage": 22.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
@@ -315,9 +315,9 @@ const ATTACKS := {
 	"tombs": {"name": "Rangées de tombes", "damage": 30.0, "speed": 0.0, "crush": 2.0, "unblockable": true},
 	"stained_light": {"name": "Lumière du vitrail", "damage": 46.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
 	# Chevalier aux ronces.
-	"brambles": {"name": "Ronces", "damage": 24.0, "speed": 0.0, "crush": 1.0, "unblockable": true, "chill": 2.0},
-	"thorn_whip": {"name": "Fouet de ronces", "damage": 28.0, "speed": 0.0, "crush": 1.2, "bleed": 8.0},
-	"ember_rose": {"name": "Rose de braise", "damage": 34.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
+	"brambles": {"name": "Ronces", "damage": 22.0, "speed": 0.0, "crush": 1.0, "unblockable": true, "chill": 2.0},
+	"thorn_whip": {"name": "Fouet de ronces", "damage": 24.0, "speed": 0.0, "crush": 1.2, "bleed": 6.0},
+	"ember_rose": {"name": "Rose de braise", "damage": 30.0, "speed": 0.0, "crush": 1.0, "unblockable": true},
 	# Armure aux neuf épées.
 	"nine_blades": {"name": "Les neuf lames", "damage": 30.0, "speed": 0.0, "crush": 1.2},
 	"betrayal": {"name": "Trahison", "damage": 40.0, "speed": 0.0, "crush": 1.6},

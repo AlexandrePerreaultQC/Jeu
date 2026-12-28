@@ -379,8 +379,8 @@ const MOVES := {
 			"far": 7.5, "cause": "magma_quake"},
 	# ===================== Attaques propres à une seule version d'un boss (« own ») =====================
 	# --- Porteur de menhirs : ses pierres et leurs runes ----------------------
-	"menhir_fall": {"gesture": "call", "shape": "circle", "at": "target", "radius": 3.0, "count": 3, "wave": 0.5,
-			"falls": "menhir", "windup": 1.4, "recover": 1.3, "cooldown": 8.0, "near": 0.0, "far": 40.0,
+	"menhir_fall": {"gesture": "call", "shape": "circle", "at": "target", "radius": 3.0, "count": 4, "wave": 0.42,
+			"falls": "menhir", "windup": 1.2, "recover": 1.3, "cooldown": 8.0, "near": 0.0, "far": 40.0,
 			"cause": "menhir"},
 	"menhir_ring": {"gesture": "burst", "shape": "circle", "at": "around", "radius": 1.5, "count": 9, "open": 2,
 			"offset": 4.6, "rises": "stone", "linger": 2.6, "windup": 1.1, "recover": 0.2, "cooldown": 13.0,
@@ -404,10 +404,10 @@ const MOVES := {
 			"offset": 3.0, "reach": 6.5, "windup": 2.8, "recover": 1.8, "cooldown": 20.0, "near": 0.0, "far": 18.0,
 			"cause": "runes"},
 	# --- Sorcier-corbeau : ses oiseaux, ses plumes et ses feux follets --------
-	"raven_dive": {"gesture": "soar", "shape": "line", "at": "self", "length": 15.0, "width": 3.0, "windup": 1.0,
+	"raven_dive": {"gesture": "soar", "shape": "line", "at": "self", "length": 15.0, "width": 3.0, "windup": 1.1,
 			"recover": 0.5, "cooldown": 8.0, "near": 0.0, "far": 20.0, "effect": "dash", "cause": "raven_dive",
 			"sight": true, "shoots": "raven", "then": {"raven_dive2": 0.6}},
-	"raven_dive2": {"gesture": "soar", "shape": "line", "at": "self", "length": 15.0, "width": 3.0, "windup": 0.9,
+	"raven_dive2": {"gesture": "soar", "shape": "line", "at": "self", "length": 15.0, "width": 3.0, "windup": 1.0,
 			"recover": 1.4, "cooldown": 0.0, "near": 0.0, "far": 60.0, "effect": "dash", "cause": "raven_dive",
 			"sight": true, "shoots": "raven", "chain": true, "aims": true},
 	"raven_storm": {"gesture": "call", "shape": "circle", "at": "scatter", "radius": 1.9, "count": 10, "wave": 0.16,
@@ -444,7 +444,7 @@ const MOVES := {
 			"offset": 3.0, "reach": 6.5, "windup": 2.8, "recover": 1.8, "cooldown": 20.0, "near": 0.0, "far": 18.0,
 			"cause": "stained_light"},
 	# --- Chevalier aux ronces : ce qui pousse là où il frappe -----------------
-	"thorn_snare": {"gesture": "stomp", "shape": "circle", "at": "target", "radius": 2.8, "count": 2, "linger": 3.5,
+	"thorn_snare": {"gesture": "stomp", "shape": "circle", "at": "target", "radius": 2.8, "count": 2, "linger": 3.0,
 			"rises": "bramble", "windup": 1.0, "recover": 0.9, "cooldown": 8.0, "near": 0.0, "far": 40.0,
 			"cause": "brambles"},
 	"thorn_hedge": {"gesture": "cleave", "shape": "circle", "at": "wall", "radius": 1.6, "count": 7, "step": 2.7,
@@ -456,11 +456,11 @@ const MOVES := {
 	"thorn_whip": {"gesture": "sweep", "shape": "line", "at": "fan", "count": 4, "spread": 24.0, "length": 12.0,
 			"width": 1.5, "wave": 0.26, "shoots": "vine", "windup": 1.0, "recover": 1.3, "cooldown": 7.0,
 			"near": 0.0, "far": 12.0, "cause": "thorn_whip", "sight": true},
-	"thorn_bloom": {"gesture": "burst", "shape": "cone", "at": "fan", "count": 6, "spread": 60.0, "angle": 15.0,
+	"thorn_bloom": {"gesture": "burst", "shape": "cone", "at": "fan", "count": 6, "spread": 60.0, "angle": 13.0,
 			"radius": 10.0, "windup": 1.2, "recover": 0.2, "cooldown": 11.0, "near": 0.0, "far": 10.0,
 			"cause": "ember_rose", "sight": true, "shoots": "petal", "then": "thorn_bloom2"},
 	"thorn_bloom2": {"gesture": "burst", "shape": "cone", "at": "fan", "count": 6, "spread": 60.0, "turn": 30.0,
-			"angle": 15.0, "radius": 10.0, "windup": 0.9, "recover": 1.5, "cooldown": 0.0, "near": 0.0, "far": 60.0,
+			"angle": 13.0, "radius": 10.0, "windup": 1.05, "recover": 1.5, "cooldown": 0.0, "near": 0.0, "far": 60.0,
 			"cause": "ember_rose", "sight": true, "shoots": "petal", "chain": true},
 	# --- Armure aux neuf épées : les lames plantées dans son dos --------------
 	"nine_fall": {"gesture": "call", "shape": "circle", "at": "spiral", "radius": 1.8, "count": 9, "step": 1.0,

@@ -53,7 +53,9 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 				"look": Cosmetics.encode(Cosmetics.random_look(1, count))})
 		view.play_attack(weapon) # la traînée du coup
 		count += 1
-	var absent: Array[String] = [] if data == null else BossVersions.absent(data)
+	var absent: Array[String] = []
+	if data != null:
+		absent = BossVersions.absent(data)
 	var things := {} # ce que lancent les boss présents : chose -> une attaque
 	for kind: String in Catalog.KINDS:
 		if kind in absent:
