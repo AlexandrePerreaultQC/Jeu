@@ -22,6 +22,7 @@ const Routine := preload("res://src/creatures/routine.gd")
 const Alarm := preload("res://src/creatures/alarm.gd")
 const Convoy := preload("res://src/creatures/convoy.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const CoastPlan := preload("res://src/world/coast_plan.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 
 const FIRST_ID := 1001
@@ -150,7 +151,7 @@ func _place_villagers(sim: RefCounted, reach: PackedInt32Array) -> void:
 		for home: Dictionary in sim.ground.homes.list:
 			if home.village == index and not home.vacant and sim.ground.homes.open_cell(data, home.outside, reach) >= 0:
 				rooms.append(home.middle)
-		var crew: Dictionary = Catalog.VILLAGERS[v.tier]
+		var crew: Dictionary = CoastPlan.folk(v) if v.has("coast") else Catalog.VILLAGERS[v.tier]
 		for kind: String in crew:
 			var share := MatchSettings.factor(data.settings,
 					"guards" if Catalog.KINDS[kind].temper == "guard" else "villagers")

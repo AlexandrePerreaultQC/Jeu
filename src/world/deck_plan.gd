@@ -7,14 +7,17 @@ extends RefCounted
 ## long de x, pleine dessous), rails: [{box, draw, solid}], nodes (points de passage des
 ## bots), links, entries (nœuds où l'on arrive à pied), spots (butin en hauteur),
 ## roofs (les pans de roof_plan.gd, praticables), wings (les ailes, sous ces toits)}. « outside » sur une volée : hors des murs.
-## « draw » : matière à dessiner (DeckMesh), "" si le bâtiment le dessine déjà.
+## « draw » : matière à dessiner (DeckMesh), "" si le bâtiment le dessine déjà, MADE si c'est du bois déjà
+## dessiné par un modèle.
 
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const CratePlan := preload("res://src/world/crate_plan.gd")
+const CoastDecks := preload("res://src/world/coast_decks.gd")
 
 const STEP_RISE := 0.26   ## hauteur d'une marche visible
+const MADE := CoastDecks.MADE
 
 ## Rempart de bourg : le haut du mur, élargi vers l'intérieur par une galerie.
 const WALL := {
@@ -85,6 +88,10 @@ static func make(b: Dictionary) -> Dictionary:
 		return _tower(b)
 	if b.kind in TOPS:
 		return _top(b)
+	if CoastDecks.makes(b.kind):
+		var coast := _empty()
+		CoastDecks.build(coast, b)
+		return coast
 	var spec: Dictionary = HomeCatalog.HOMES.get(b.kind, {})
 	if not spec.has("roof") and not spec.has("upstairs"):
 		return {}

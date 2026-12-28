@@ -44,6 +44,12 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	if plan.get("open", false):
 		_site(mb, glow, xf, style, plan, tint, depth)
 		return
+	if style.get("made", false): # murs, toit et porte : voir coast_view.gd
+		for item: Dictionary in plan.furniture:
+			_furniture(inner, glow, xf, item, plan, tint)
+		if plan.has("stage"):
+			_stage(inner, glow, xf, plan.stage)
+		return
 	var wall: Color = (style.wall_colors[0] as Color).lerp(style.wall_colors[1], tint)
 	var roof: Color = (style.roof_colors[0] as Color).lerp(style.roof_colors[1], tint)
 	wall = Color(FacadeMesh.shade(wall, tint), Surface.FACADES.get(style.get("facade", ""), Surface.PLASTER))

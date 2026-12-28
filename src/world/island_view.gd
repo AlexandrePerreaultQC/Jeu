@@ -13,6 +13,7 @@ const CropMesh := preload("res://src/world/crop_mesh.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const DeckMesh := preload("res://src/world/deck_mesh.gd")
+const CoastPlan := preload("res://src/world/coast_plan.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
@@ -1579,6 +1580,8 @@ static func map_image(island) -> Image:
 				"castle_crystal": Color(0.85, 0.2, 0.3), "church": Color(0.96, 0.95, 0.90),
 				"belfry": Color(0.93, 0.76, 0.30), "terrace_wall": Color(0.40, 0.36, 0.32), "terrace_rail": Color(0.40, 0.36, 0.32),
 				"terrace_turret": Color(0.32, 0.29, 0.27)}
+		for kind: String in CoastPlan.Catalog.DECKS:
+			colors[kind] = WOOD_DARK
 		var least := 3.0 if BuildingPlan.is_prop(b.kind) else 6.0
 		if BuildingPlan.is_prop(b.kind):
 			colors[b.kind] = PlaceCatalog.PROPS[b.kind].map_color

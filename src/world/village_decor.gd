@@ -58,6 +58,8 @@ static func _local(b: Dictionary, p: Vector2) -> Vector2:
 
 func _village(index: int) -> void:
 	var v := _d.villages[index]
+	if v.has("coast"): # son modèle a déjà tout son décor
+		return
 	var table: Dictionary = Catalog.VILLAGES[v.tier]
 	var centre: Vector2 = v.pos
 	var near := _d.buildings.filter(func(b: Dictionary) -> bool:

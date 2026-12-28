@@ -125,7 +125,7 @@ func _alert(c: Creature) -> void:
 	var near: float = Routine.ALARM.look_near if c.duty == "look" else Routine.ARRIVE
 	# La cloche : la corde pend du puits, on la tire de n'importe quel côté.
 	var at_bell: bool = c.duty == "ring" and pos.distance_to(
-			_sim.data.villages[c.village].pos + IslandData.WELL_OFFSET) <= float(Routine.BELL.reach)
+			IslandData.well_of(_sim.data.villages[c.village])) <= float(Routine.BELL.reach)
 	if pos.distance_to(c.duty_at) > near and not at_bell:
 		c.cowering = false
 		if c.path_at >= c.path.size() and _sim.time >= c.rest_until:

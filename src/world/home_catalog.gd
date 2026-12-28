@@ -34,6 +34,8 @@ extends RefCounted
 ## greenery : lierre et jardinières (home_greenery.gd) ;
 ## finials : épis dorés ; dormers : lucarnes ; banner : bannière à blason.
 
+const CoastHomes := preload("res://src/world/coast_homes.gd") ## villages côtiers, au format de VARIANTS
+
 const WOOD := Color(0.45, 0.29, 0.16)
 const WOOD_DARK := Color(0.29, 0.18, 0.10)
 const STONE_DARK := Color(0.50, 0.47, 0.45)
@@ -50,8 +52,9 @@ static func style_of(b: Dictionary) -> Dictionary:
 
 static func _build() -> Dictionary:
 	var out: Dictionary = BASE.duplicate(true)
-	for kind: String in VARIANTS:
-		var change: Dictionary = VARIANTS[kind]
+	var variants := VARIANTS.merged(CoastHomes.HOMES)
+	for kind: String in variants:
+		var change: Dictionary = variants[kind]
 		var spec: Dictionary = out[change.base].duplicate(true)
 		if change.has("wings") or change.has("window_gap"):
 			for side: String in ["front", "back", "right", "left"]:

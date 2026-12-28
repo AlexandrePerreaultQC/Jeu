@@ -78,7 +78,7 @@ func _run() -> void:
 			village = index
 			break
 	var v: Dictionary = _data.villages[village]
-	var well: Vector2 = v.pos + IslandData.WELL_OFFSET
+	var well: Vector2 = IslandData.well_of(v)
 	var bell := Alarm.bell_pos(_data, village)
 	var out := (well - (v.pos as Vector2)).normalized()
 	var man := well + out * 9.0
