@@ -85,15 +85,13 @@ def epices(draft, out):
     for s in (-1, 1):                                                       # poignées tournées aux deux bouts
         O.lathe(bag, 'bois_plateau', f(s * 0.224, -0.020, 0.060), (0, 1.0, 0.0), [(0.0005, -0.052), (0.0125, -0.050), (0.0140, -0.040), (0.0095, -0.030), (0.0118, 0.0), (0.0122, 0.030), (0.0096, 0.062), (0.0140, 0.072), (0.0155, 0.084), (0.0095, 0.094), (0.0005, 0.095)], 9)
         CP.box(bag, 'bois_plateau', f(s * 0.213, 0.004, 0.060), (0.012, 0.006, 0.014), f.axes)
-        a, b = f(s * 0.207, 0.036, -0.085), env2.front(s * 0.118, 1.335)
-        L.tube(bag, 'cuir_sangle', [a, (a + b) / 2 + [s * 0.012, 0.010, -0.012], b + [0, 0, -0.006]], [0.0036, 0.0036, 0.0036], 6, n=9, flat=3.4, up=(s * 0.8, 0.2, -0.6))
-        K.ball(bag, 'metal_or', a + [s * 0.004, 0.002, 0], 0.0062, (s, 0, 0), 3, 7)
+        K.ball(bag, 'metal_or', f(s * 0.211, 0.026, -0.085), 0.0062, (s, 0, 0), 3, 7)
     N.cinnamon(bag, places[5] + f.up * 0.026, (0.9, 0.18, -0.25), (0, 1, 0), 6, 0.078, 0.0050, seed=3)
     N.scoop(bag, places[1] + f.up * 0.022, L.unit(np.array([0.25, 0.80, -0.35])), (0, 0.2, 1.0))
     h.add('torse', bag, 'eventaire', 50)
     bag = L.Kitbag()
-    way = [env2.front(-0.118, 1.335), env2.front(-0.108, 1.430), env2.top(-0.092, 0.0), env2.back(-0.060, 1.470), env2.back(0.0, 1.455), env2.back(0.060, 1.470), env2.top(0.092, 0.0), env2.front(0.108, 1.430), env2.front(0.118, 1.335)]
-    K.strap(bag, 'cuir_sangle', env2, np.array([v for v in way if v is not None]), 0.024, 0.0045, 0.003, 40, smooth=4)
+    way = [f(-0.206, 0.012, -0.085), env2.front(-0.118, 1.335), env2.front(-0.108, 1.430), env2.top(-0.092, 0.0), env2.back(-0.060, 1.470), env2.back(0.0, 1.455), env2.back(0.060, 1.470), env2.top(0.092, 0.0), env2.front(0.108, 1.430), env2.front(0.118, 1.335), f(0.206, 0.012, -0.085)]
+    O.sling(bag, 'cuir_sangle', env2, np.array([v for v in way if v is not None]), 0.024, ((-0.8, 0.2, -0.6), (0.8, 0.2, -0.6)), lift=0.003, n=96)
     h.add('torse', bag, 'sangle_cou', 50)
 
     planche = N.board(f, (92, 54, 35), (142, 92, 60), 3)

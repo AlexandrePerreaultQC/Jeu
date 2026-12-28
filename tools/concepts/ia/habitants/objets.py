@@ -134,6 +134,40 @@ def loop_rope(bag, mat, center, axis, r, cord=0.006, turns=2, flat=0.84, up=(0, 
         K.closed_tube(bag, mat, P, cord, 5, a, ref=K.CORD)
 
 
+def sling(bag, mat, field, points, width, faces, thick=0.0045, lift=0.004, n=72, pull=260, hollow=0.12):
+    """Courroie tendue entre deux attaches écartées du corps (les bouts d'un instrument, d'un éventaire) : couchée
+    sur le corps là où elle le touche, droite dans le vide. points : d'une attache à l'autre, en passant par le
+    corps ; faces : de quel côté regarde son cuir à chaque attache."""
+    P = K.resample(L.spline(points, n * 3), n)
+    P = K.smooth_line(np.where((field.value(P) < 0.03)[:, None], field.settle(P, lift), P), 2)       # d'abord posée là où on l'a voulue
+    for _ in range(pull):
+        N, T = field.normal(P, 0.025).astype(float), L.unit(np.gradient(P, axis=0))
+        way = np.zeros_like(P)
+        way[1:-1] = ((P[:-2] + P[2:]) / 2 - P[1:-1]) * 0.9
+        held = N * np.maximum((way * N).sum(1), 0)[:, None] + T * (way * T).sum(1)[:, None]      # sur le corps, elle ne glisse pas de travers
+        P += np.where((field.value(P) < lift + 0.001)[:, None], held, way)
+        P[1:-1] += (N * np.clip(lift - field.value(P), 0, 0.02)[:, None])[1:-1]
+    on = np.nonzero(field.value(P) < lift + 0.004)[0]
+    first, last, S = on[0], on[-1], L.arc_length(P)
+    ease = lambda a, b: (lambda t: (t * t * (3 - 2 * t))[:, None])(np.clip((S - a) / (b - a), 0, 1))
+    N = field.normal(P, 0.025).astype(float)
+    start, end = ease(S[0], S[first]), 1 - ease(S[last], S[-1])
+    N = np.where(start < 1, np.asarray(faces[0], float) * (1 - start) + N[first] * start, N)
+    N = np.where(end < 1, np.asarray(faces[1], float) * (1 - end) + N[last] * end, N)
+    T = L.unit(np.gradient(P, axis=0))
+    N = K.smooth_line(N, 10)
+    N = L.unit(N - T * (N * T).sum(1, keepdims=True))
+    B, laid = np.cross(N, T), K.smooth_line(np.clip(1 - (field.value(P) - lift) / 0.010, 0, 1)[:, None], 2)      # 1 : couchée sur le corps
+    rows = []
+    for c, h in ((-1.0, 0.0), (-1.0, 0.62), (-0.90, 1.0), (-0.45, 1 - hollow), (0.0, 1 - hollow * 0.8), (0.45, 1 - hollow), (0.90, 1.0), (1.0, 0.62), (1.0, 0.0)):
+        q = P + B * c * width / 2
+        gap = K.smooth_line(np.clip(field.value(q) - lift, -0.025, 0.025)[:, None], 6)
+        q = q - N * gap * 0.85 * laid + N * (h * thick - (0.004 * laid if h == 0 else 0))
+        rows.append(q + (N * np.clip(lift + h * thick * 0.92 - field.value(q), 0, 0.03)[:, None] if h > 0 else 0))
+    half = width / 2
+    bag.grid(mat, np.stack(rows, 1), S, np.array([-half - thick, -half, -half * 0.9, -half * 0.45, 0.0, half * 0.45, half * 0.9, half, half + thick, half * 3 + thick]), closed=True, caps=True)
+
+
 def fish(bag, mat, at, way, normal, long=0.13, tall=0.036, seed=1):
     """Petit poisson séché, vu de côté. Tuile : S de la tête à la queue, V de bas en haut."""
     t = L.unit(way)

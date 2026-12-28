@@ -134,6 +134,9 @@ func _test_waist() -> void:
 	var bend := _numbers(shader, "vec2 BEND = vec2\\(([0-9.]+), ([0-9.]+)\\)")
 	var top := _numbers(shader, "float TOP = ([0-9.]+);")
 	_check(bend.size() == 2 and Vector2(bend[0], bend[1]) == SoftJoints.WAIST and top == [float(SoftJoints.SKIRT.top)], "body.gdshader plie la taille aux mêmes hauteurs (%s, %s)" % [bend, top])
+	var side := _numbers(shader, "vec2 SIDE = vec2\\(([0-9.]+), ([0-9.]+)\\)")
+	_check(side.size() == 2 and Vector2(side[0], side[1]) == SoftJoints.SKIRT.back and _numbers(shader, "float HEM = ([0-9.]+);") == [SoftJoints.HEM],
+			"body.gdshader retrouve les parts d'une étoffe comme soft_joints.gd les donne (%s)" % [side])
 
 
 ## Une hotte ne se défait pas : ce que porte la poitrine (« charge » du .json) y tient d'un bloc, jusque sous la ceinture.

@@ -34,6 +34,8 @@ const vec2 BEND = vec2(0.82, 1.07); // entre quelles hauteurs on passe du bassin
 const float TOP = 0.90; // d'où pend l'étoffe (SKIRT.top, soft_joints.gd)
 const float SKIRT = 5.0; // une pièce qui pend jusqu'au-dessus de cette hauteur est une jupe : le bassin la porte
 const float HALF = 0.12; // demi-largeur où le tissu passe d'une jambe à l'autre (m)
+const vec2 SIDE = vec2(0.09, 0.10); // où l'étoffe passe du devant au derrière : à la ceinture, et par mètre plus bas (SKIRT.back, soft_joints.gd)
+const float HEM = 0.004; // plus près que ça de la ceinture, rien ne pend (HEM, soft_joints.gd)
 const float LEAD = 0.11; // la jambe qui pousse le plus écarte ce passage d'autant (m)
 const vec2 ROUND = vec2(0.05, 0.04); // arrondi du tissu à la ceinture et au pli (m)
 // De combien se déplace un point du tissu : x, sa place d'un côté à l'autre ; fall, de combien il pend.
@@ -65,6 +67,17 @@ vec3 swayed(float at_x, vec3 normal, float fall, float back) {
 	const vec3 Z = vec3(0.0, 0.0, 1.0);
 	return normalize(normal.x * cross(y, Z) + normal.y * cross(Z, x) + normal.z * cross(x, y));
 }
+// De combien un sommet pend, et devant ou derrière. La couleur ne garde ses parts qu'au 255e près, soit 4 mm
+// d'étoffe : deux tissus posés l'un sur l'autre s'y croisaient. Une étoffe retrouve ici les siennes, exactes, à sa
+// place ; un morceau dur garde celles de son milieu, qui en sont plus loin.
+vec2 hung(vec3 rest, vec2 kept) {
+	float fall = TOP - rest.y;
+	float side = SIDE.x + SIDE.y * fall;
+	vec2 exact = vec2(fall, smoothstep(-side, side, rest.z));
+	vec2 off = abs(exact - kept);
+	return fall > HEM && max(off.x, off.y) < 0.004 ? exact : kept;
+}
+
 // Déplace ce qui pend, ou ce qui plie à la taille.
 void hang(inout vec3 place, inout vec3 normal, float fall, float back) {
 	float held = fall > 0.0 ? 1.0 - smoothstep(BEND.x, BEND.y, TOP - fall) : back; // par le bassin
@@ -89,7 +102,8 @@ void vertex() {
 		NORMAL.yz = m * NORMAL.yz;
 	}
 	if (VERTEX.y < hang_top) {
-		hang(VERTEX, NORMAL, COLOR.b, 1.0 - COLOR.a);
+		vec2 parts = hung(VERTEX, vec2(COLOR.b, 1.0 - COLOR.a));
+		hang(VERTEX, NORMAL, parts.x, parts.y);
 	} else {
 		VERTEX = joint_next_at + part_turn(VERTEX - joint_next_at, joint_next, 1.0 - COLOR.a);
 		NORMAL = part_turn(NORMAL, joint_next, 1.0 - COLOR.a);

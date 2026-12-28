@@ -5,14 +5,15 @@ python leger.py <dossier des modèles finis> <dossier de sortie> [modèles...]  
 pnj_NN.py donne des modèles d'environ 45 000 triangles, faits pour être vus de tout près. Le jeu en
 dessine GOAL : toutes les pièces perdent la même finesse, en millimètres, si bien que les étoffes
 plates donnent beaucoup de triangles et que les visages, les mains et les perles gardent les leurs.
-L'image ne change pas. Ce qui est cousu (épaules, coudes, taille, genoux) ne bouge pas d'un cheveu.
+L'image ne change que sous les ourlets (relit). Ce qui est cousu (épaules, coudes, taille, genoux) ne bouge pas d'un cheveu.
 Un membre gauche qui n'est que le reflet du droit n'est pas gardé : le jeu le retourne lui-même."""
 import json
 import os
-import shutil
 import sys
 
 import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -26,9 +27,10 @@ CHOSEN = ['01-pauvre-1', '01-pauvre-2', '01-pauvre-3', '02-musicien-1', '02-musi
 GOAL = 28000            # triangles dessinés, les deux côtés du corps et ce que tiennent les mains compris
 FINEST, COARSEST = 0.0001, 0.0060       # écarts entre lesquels chercher la finesse commune (m)
 TURN, SLIDE = 0.0060, 0.60              # ce que vaut, en mètres, une normale changée de 1 et l'image décalée de 1
-FINE = [                # endroits regardés de près : (pièce, bas et haut d'une boîte (m), part de l'écart permis)
+FINE = [                # endroits regardés de près, ou qui plient beaucoup : (pièce, bas et haut d'une boîte (m), part de l'écart permis)
     ('tete', ((-0.13, 1.545, -0.30), (0.13, 1.80, 0.06)), 0.45),
     ('poing', ((-9, -9, -9), (9, 9, 9)), 0.70),
+    ('torse', ((-9, -9, -9), (9, 0.95, 9)), 0.40),      # les pans d'un manteau et leurs bordures, que les cuisses poussent
 ]
 RIGID = ('tete', 'objet', 'objet_g')    # rien ne s'y découvre en bougeant : ce qui y est caché peut partir
 SOFT_NECK = 1.53        # sauf sous cette hauteur, où le cou plie (soft_joints.gd, neck)
@@ -48,6 +50,8 @@ THIGH = [(0.02, 0.078), (-0.10, 0.074), (-0.22, 0.066), (-0.34, 0.056), (-0.43, 
 THIGH_SIDES, THIGH_RINGS = 12, 11
 BOTTOM = 'fond_ombre'   # le fond sombre qui ferme une jupe en haut de sa doublure
 LINING, LINING_FADE = 0.007, 0.03       # de combien écarter une doublure de son étoffe, et sur quelle distance depuis l'ourlet (m)
+TRIMS, TRIM_LIFT, TRIM_FADE = ('_galon', '_ourlet'), 0.0040, (1.08, 0.98)     # bordures cousues sur une étoffe, de combien les écarter là où elle plie (m), et entre quelles hauteurs
+HEM_LIGHT, HEM_REACH, HEM_NEAR = 1.60, (0.04, 0.28), 0.05     # clarté peinte sur l'envers à l'ourlet (part de celle de l'endroit : il ne voit jamais le soleil), d'où à où elle s'éteint en remontant, et bande où on la mesure (m)
 SLIM, SLIM_LEAST, SLIM_PAST, SLIM_FADE = 0.078, 0.14, 0.03, 0.07        # rayon d'une cuisse sous une jupe ou une tunique, jusqu'où au moins sous la hanche, passé l'ourlet, et le fondu (m)
 
 
@@ -144,6 +148,49 @@ def lined(pieces):
     return pieces
 
 
+def raised(pieces):
+    """Les bordures cousues, un peu plus épaisses sous la taille et au creux des manches larges : quand l'étoffe plie,
+    elle ne ressort pas au travers, et la doublure d'une manche ne mord pas sur sa bordure."""
+    for name, surfaces in pieces.items():
+        sleeve = name.startswith(('bras', 'avant_bras'))
+        if not sleeve and name not in ('torse', 'bas'):
+            continue
+        for s in surfaces:
+            if s['material'].endswith(TRIMS):
+                at, spot = s['at'], welded(s['at'])
+                way = np.stack([np.bincount(spot, s['normal'][:, k]) for k in range(3)], 1)[spot]
+                way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 0.001)
+                k = (way * at)[:, [0, 2]].sum(1) < 0 if sleeve else np.clip((at[:, 1] - TRIM_FADE[0]) / (TRIM_FADE[1] - TRIM_FADE[0]), 0, 1)
+                s['at'] = (at + way * TRIM_LIFT * k[:, None]).astype(np.float32)
+    return pieces
+
+
+def relit(image, pieces):
+    """L'image, où l'envers des jupes s'éclaire près de l'ourlet : toujours à l'ombre dans le jeu, il y paraissait
+    noir ; dès qu'un genou soulève l'étoffe, le jour doit y entrer."""
+    size = len(image)
+    tint = lambda s, tris: np.median(image[tuple(np.clip((s['uv'][tris].mean(1)[:, k] % 1 * size).astype(int), 0, size - 1) for k in (1, 0))].mean(1))
+    gain, seen = Image.new('F', (size, size)), Image.new('F', (size, size))
+    paint, mark = ImageDraw.Draw(gain), ImageDraw.Draw(seen)
+    faces = {s['material'] + '_envers': s for s in pieces['bas']}
+    for s in pieces['bas']:
+        if s['material'] not in faces:
+            continue
+        face, at, tris = faces[s['material']], s['at'], s['index'].reshape(-1, 3)
+        low, outer = at[s['index'], 1], face['index'].reshape(-1, 3)
+        edge = at[rim(at, tris) & (at[:, 1] < (low.min() + low.max()) / 2)]
+        far, far_out = (cKDTree(edge).query(q)[0] for q in (at[tris].mean(1), face['at'][outer].mean(1)))
+        most = max(HEM_LIGHT * tint(face, outer[far_out < HEM_NEAR]) / tint(s, tris[far < HEM_NEAR]), 1.0)
+        t = np.clip((far - HEM_REACH[0]) / (HEM_REACH[1] - HEM_REACH[0]), 0, 1)
+        for corners, k in zip(s['uv'][tris] % 1 * size, most + (1 - most) * t * t * (3 - 2 * t)):
+            corners = [tuple(c) for c in corners]
+            paint.polygon(corners, fill=float(k), outline=float(k), width=5)
+            mark.polygon(corners, fill=1.0, outline=1.0, width=5)
+    gain, seen = np.asarray(gain), np.asarray(seen)
+    soft = gaussian_filter(gain, 6) / np.maximum(gaussian_filter(seen, 6), 1e-4)       # d'un triangle à l'autre, sans marche
+    return np.where((seen > 0)[..., None], np.clip(image * soft[..., None], 0, 255), image).astype(np.uint8)
+
+
 def welded(at):
     """Numéro de l'endroit de chaque sommet : une couture de l'image n'ouvre pas la maille."""
     _, spot = np.unique(np.round(at * 1e5).astype(np.int64), axis=0, return_inverse=True)
@@ -230,7 +277,7 @@ def lighten(source, goal=GOAL):
     for left, right, whole in LEFT:
         if left in surfaces and right in surfaces and whole not in surfaces and reflected(surfaces[left], surfaces[right]):
             del surfaces[left]
-    surfaces = lined(slimmed({name: shown(s, name) if name in RIGID else s for name, s in surfaces.items()}))
+    surfaces = raised(lined(slimmed({name: shown(s, name) if name in RIGID else s for name, s in surfaces.items()})))
     pieces = {name: A._all(s) for name, s in surfaces.items()}
     locks = sewn(pieces)
 
@@ -267,7 +314,8 @@ if __name__ == '__main__':
         path = os.path.join(source, name)
         pieces, count, near = lighten(path + '.glb')
         A.save(os.path.join(dest, name + '.glb'), pieces)
-        shutil.copy(path + '.png', dest)
+        with Image.open(path + '.png') as image:
+            Image.fromarray(relit(np.asarray(image.convert('RGB')), pieces)).save(os.path.join(dest, name + '.png'))
         with open(path + '.json') as f:
             info = json.load(f)
         before, info['triangles'] = info['triangles'], int(count)

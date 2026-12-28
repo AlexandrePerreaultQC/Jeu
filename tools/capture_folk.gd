@@ -57,6 +57,7 @@ func _tile(person: Dictionary, _far: bool) -> Image:
 			"weapon": weapon, "armor": stats.get("armor", 0), "shield": stats.get("shield", 0)})
 	view.set_process(false)
 	view._speed = how.get("speed", 0.0)
+	view._way = Vector3.FORWARD.rotated(Vector3.UP, view.rotation.y) # il va où il regarde
 	var act: Dictionary = Bearing.BEARINGS.get(Folk.entry(person.kind, person.breed).model, {}).get("act", {}) if how.has("act") else {}
 	if act.has("every"):
 		view._bearing._clock = float(act.every) * 10.0 + float(act.seconds) * float(how.act) - view._bearing._late - FRAMES / 60.0

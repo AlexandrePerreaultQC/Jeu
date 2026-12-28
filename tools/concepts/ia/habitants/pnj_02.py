@@ -95,8 +95,7 @@ def vielleur(draft, out):
     I.vielle(h, pl)
     bag = L.Kitbag()
     way = [pl(-0.198, -0.01, 0.0), env.around(1.05, 1.05), env.around(1.13, 2.0), env.back(0.06, 1.28), env.back(-0.06, 1.40), env.top(-0.120, 0.035), env.top(-0.140, -0.050), env.front(-0.165, 1.330), env.front(-0.190, 1.235), pl(0.205, 0.015, 0.0)]
-    n = 0.004
-    K.strap(bag, 'cuir_courroie', env, np.array([q for q in way if q is not None]), 0.030, 0.0045, n, 60, smooth=4)
+    O.sling(bag, 'cuir_courroie', env, np.array([q for q in way if q is not None]), 0.030, (pl.way(0, -0.4, -1.0), pl.way(0, 1.0, 0.3)))
     h.add('torse', bag, 'courroie')
 
     # sébile, bourse et flûte à la ceinture ; canne blanche au dos
@@ -422,7 +421,7 @@ def bouffon(draft, out):
     h.add('torse', bag, 'rubans', 70)
     bag = L.Kitbag()
     way = [pl(-0.196, -0.02, 0.0), env.around(1.00, 1.15), env.around(1.10, 2.1), env.back(0.05, 1.27), env.back(-0.07, 1.40), env.top(-0.110, 0.030), env.top(-0.125, -0.050), env.front(-0.160, 1.340), pl(0.350, -0.018, 0.0)]
-    K.strap(bag, 'soie_rouge', env, np.array([q for q in way if q is not None]), 0.026, 0.0030, 0.004, 60, smooth=4)
+    O.sling(bag, 'soie_rouge', env, np.array([q for q in way if q is not None]), 0.026, (pl.way(0, -0.4, -1.0), pl.way(0, 1.0, 0.3)), 0.0030)
     h.add('torse', bag, 'courroie')
 
     bleu, ocre, creme, vin = (70, 78, 84), (150, 114, 62), (190, 174, 138), (112, 44, 40)
