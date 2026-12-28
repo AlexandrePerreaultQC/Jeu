@@ -226,7 +226,7 @@ func pose(p: BodyPose) -> void:
 	chest.transform = trunk(p.hips_at, p.chest)
 	neck.basis = chest.basis.transposed() * turn(p.head)
 	var haft := p.fist_axis.normalized()
-	_pose_arm(1, p.hands[1], p.poles[1], haft, 1.0)
+	_pose_arm(1, p.hands[1], p.poles[1], haft, 1.0 - p.empty)
 	hand.basis = (arms[1].basis * elbows[1].basis).transposed() * p.weapon
 	hand.position = wrists[1].position + hand.basis * Vector3(0, 0, p.slide)
 	var left := p.hands[0]
@@ -263,7 +263,7 @@ func soften() -> void:
 
 
 ## Place un bras : la poignée à target, le coude du côté de pole, le poing droit autour du manche
-## haft. grip : de combien le poing gauche s'y referme aussi (0 : il reste dans l'axe de son bras).
+## haft. grip : de combien le poing s'y referme (0 : il reste dans l'axe de son bras).
 ## Quand le poignet plie, c'est lui que vise l'avant-bras, et la main part de là vers la poignée.
 func _pose_arm(i: int, target: Vector3, pole: Vector3, haft: Vector3, grip: float) -> void:
 	pole = _free_elbow(i, target, pole)
@@ -311,7 +311,7 @@ func _aim_arm(i: int, target: Vector3, fore: float, pole: Vector3) -> void:
 func _closed_fist(i: int, haft: Vector3, grip: float) -> Basis:
 	var fore := arms[i].basis * elbows[i].basis * _along
 	var axis := haft
-	if i == 0:
+	if grip < 1.0:
 		axis = -fore.z
 		if grip > 0.0: # il se referme sur le manche sans se retourner
 			axis = axis.slerp(haft if haft.dot(axis) > -0.99 else axis, grip).normalized()

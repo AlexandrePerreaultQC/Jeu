@@ -38,6 +38,8 @@ const DragonLimbs := preload("res://src/view/dragon_limbs.gd")
 const DragonMotion := preload("res://src/view/dragon_motion.gd")
 const Dragon := preload("res://src/world/dragon_catalog.gd")
 const Footing := preload("res://src/view/footing.gd")
+const Slumber := preload("res://src/view/slumber.gd")
+const Days := preload("res://src/creatures/routine_catalog.gd")
 
 const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
 const ZONE := {"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, -1), "angle": 0.0, "radius": 3.0, "inner": 0.0,
@@ -86,6 +88,9 @@ func _run() -> void:
 	_collapses()
 	_killed_aloft()
 	_killed_at_once()
+	_sleepers()
+	_killed_going_to_bed()
+	await _narrow_beds()
 	_trails()
 	_swaps()
 	_wades()
@@ -763,13 +768,128 @@ func _killed_at_once() -> void:
 			_check(not mine or view._collapse._way == Collapse.WAYS.front, "%s, frappé de dos en courant : il tombe sur le ventre" % what)
 			view.free()
 	for asleep: int in 2: # avant et après sa première image
-		var bandit := _resident("bandit", {"sleep": true})
-		for frame in asleep:
-			bandit._process(1.0 / 60.0)
-		bandit.play_death()
-		bandit._process(1.0 / 60.0)
-		_check(absf(bandit._rig.rotation.x - PI * 0.5) < 0.01 and bandit._rig.position.y > 0.0, "tué dans son sommeil, il se redresse")
-		bandit.free()
+		for id: int in [1, 2]: # sur le côté, puis sur le dos
+			var sleeper := _resident("farmer", {"id": id, "sleep": true})
+			for frame in asleep:
+				sleeper._process(1.0 / 60.0)
+			sleeper.play_death()
+			for frame in 60:
+				sleeper._process(1.0 / 60.0)
+				var skull := _joints(sleeper._rig)[-1].y
+				_check(_waist(sleeper) < 0.3 and skull < 0.45, "tué dans son sommeil, il se redresse (taille %.2f m, crâne %.2f m)" % [_waist(sleeper), skull])
+			sleeper.free()
+
+
+## Hauteur de sa taille.
+func _waist(view: FighterView) -> float:
+	return (view._rig.global_transform * view._rig.hips.transform * Body.WAIST).y
+
+
+## Se coucher, dormir et se relever (slumber.gd), pour chacun de ceux qui ont un lit : aucune articulation
+## ne passe sous le sol ni ne saute, il respire, ce qu'il tenait est au sol à côté de lui ; puis il se
+## relève et le reprend, plus vite s'il s'enfuit.
+func _sleepers() -> void:
+	const STEP := 1.0 / 30.0
+	for kind: String in Days.DAYS:
+		for breed in Folk.of(kind).size():
+			for id: int in [breed + 1, breed + 3]: # ses deux façons, d'un côté ou de l'autre
+				var view := _resident(kind, {"id": id, "breed": breed})
+				var who := "%s, dormeur %d" % [Folk.of(kind)[breed].model, id]
+				for frame in 30:
+					view._process(STEP)
+				_check(not view._bedded, "%s : couché sans qu'on le lui dise" % who)
+				var last := _joints(view._rig)
+				view._sleeping = true
+				var chest: Array[float] = [INF, -INF]
+				for frame in 300:
+					view._process(STEP)
+					last = _settles(view, last, STEP, who)
+					if frame >= 150: # un souffle dure 4,4 s
+						chest = [minf(chest[0], last[-2].y), maxf(chest[1], last[-2].y)]
+				_check(view._slumber.at == Slumber.SECONDS and _waist(view) < 0.3, "%s : pas couché (taille à %.2f m)" % [who, _waist(view)])
+				_check(chest[1] - chest[0] > 0.004 and chest[1] - chest[0] < 0.05 or view._slumber._habit == "seat", "%s : son souffle le soulève de %.3f m" % [who, chest[1] - chest[0]])
+				for held: MeshInstance3D in [view._kept, view._weapon_node]:
+					if held != null and held.mesh != null:
+						var box := held.global_transform * held.mesh.get_aabb()
+						var aside := Vector2(box.get_center().x, box.get_center().z).length()
+						_check(held.visible and absf(box.position.y) < 0.01 and aside > 0.4, "%s : ce qu'il tenait est à %.2f m du sol et %.2f m de lui" % [who, box.position.y, aside])
+				var rushed := id > breed + 1
+				view._sleeping = false
+				view._speed = 5.0 if rushed else 0.0
+				var up := 0.0
+				while view._slumber.at > 0.0 and up < 4.0:
+					view._process(STEP)
+					last = _settles(view, last, STEP * (4.0 if rushed else 1.0), who + " qui se relève")
+					up += STEP
+				_check(up < (0.8 if rushed else 2.6), "%s : %.1f s pour se relever" % [who, up])
+				_check(_waist(view) > 0.8 and view._weapon_node.transform.is_equal_approx(Transform3D.IDENTITY), "%s : relevé, il n'est pas debout, ses affaires en main" % who)
+				view.free()
+
+
+## Rien sous le sol, aucun saut d'une image à la suivante. Rend où sont ses articulations.
+func _settles(view: FighterView, last: Array[Vector3], span: float, what: String) -> Array[Vector3]:
+	var now := _joints(view._rig)
+	for i in now.size():
+		_check(now[i].y > 0.035, "%s, à %.2f : articulation %d à %.3f m du sol" % [what, view._slumber.at, i, now[i].y])
+		_check(now[i].distance_to(last[i]) < 0.01 + 4.0 * span, "%s, à %.2f : articulation %d saute de %.2f m" % [what, view._slumber.at, i, now[i].distance_to(last[i])])
+	return now
+
+
+## Tué en se couchant, à genoux ou assis : il ne se relève pas pour mourir, et finit couché.
+func _killed_going_to_bed() -> void:
+	for id: int in [1, 2]:
+		for until: float in [0.4, 0.8, 1.3, 1.7, 2.3]:
+			var what := "tué en se couchant, à %.1f s" % until
+			var view := _resident("villager", {"id": id})
+			for frame in 30:
+				view._process(1.0 / 60.0)
+			view._sleeping = true
+			while view._slumber.at < until:
+				view._process(1.0 / 60.0)
+			view.play_death()
+			var last := _joints(view._rig)
+			var low := _waist(view)
+			for frame in 120:
+				view._process(1.0 / 60.0)
+				var now := _joints(view._rig)
+				# Couché sur le flanc, sa taille est un peu plus haute qu'assis.
+				_check(_waist(view) < low + 0.08, "%s : sa taille remonte de %.2f m" % [what, _waist(view) - low])
+				low = minf(low, _waist(view))
+				for i in now.size():
+					_check(now[i].distance_to(last[i]) < 0.20, "%s : articulation %d saute de %.2f m" % [what, i, now[i].distance_to(last[i])])
+				last = now
+			_check(low < 0.3 and last[-1].y < 0.45, "%s : il finit la taille à %.2f m, le crâne à %.2f m" % [what, low, last[-1].y])
+			view.free()
+
+
+## Entre deux murs : il s'étend dans le sens où il a la place, et s'assoit s'il ne l'a nulle part.
+func _narrow_beds() -> void:
+	var walls := Node3D.new()
+	root.add_child(walls)
+	for wall: Array in [[Vector3(0, 1, 0.75), Vector3(8, 2, 0.1)], [Vector3(0, 1, -0.75), Vector3(8, 2, 0.1)], # un couloir en travers de son cap
+			[Vector3(20.6, 1, 0), Vector3(0.1, 2, 8)], [Vector3(19.4, 1, 0), Vector3(0.1, 2, 8)], [Vector3(20, 1, 0.6), Vector3(8, 2, 0.1)], [Vector3(20, 1, -0.65), Vector3(8, 2, 0.1)]]: # un réduit
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = wall[1]
+		body.collision_layer = Footing.FLOORS
+		body.add_child(shape)
+		walls.add_child(body)
+		body.position = wall[0]
+	for frame in 3:
+		await physics_frame
+	for id: int in [1, 2, 3, 4]:
+		for at: Vector3 in [Vector3.ZERO, Vector3(20, 0, 0)]:
+			var view := _resident("farmer", {"id": id, "pos": at})
+			view._sleeping = true
+			for frame in 200:
+				view._process(1.0 / 30.0)
+			for joint in _joints(view._rig):
+				_check(absf(joint.z) < 0.72, "dormeur %d entre deux murs : une articulation à %.2f m, dans le mur" % [id, joint.z])
+			_check(view._slumber.at == Slumber.SECONDS, "dormeur %d entre deux murs : il ne se couche pas" % id)
+			_check(at == Vector3.ZERO or view._slumber.turn < PI, "dormeur %d" % id)
+			view.free()
+	walls.free()
 
 
 ## À l'impact, la traînée finit à la pointe de l'arme, à pied comme en selle.

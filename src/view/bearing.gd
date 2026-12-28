@@ -248,6 +248,7 @@ func apply(p: BodyPose, motion: BodyMotion, delta: float, free: bool, doing: Str
 		_take(p, motion, act, k, k)
 	if _how.has("right") and _how.right.has("cane"):
 		_lean_on(p, motion, _how.right, hold)
+		_clear(p, motion)
 
 
 func _acting(act: Dictionary, motion: BodyMotion, doing: String) -> bool:
@@ -322,3 +323,12 @@ func _lean_on(p: BodyPose, motion: BodyMotion, hand: Dictionary, k: float) -> vo
 	p.weapon = turn * p.weapon
 	p.fist_axis = turn * p.fist_axis if hand.has("fist") else p.fist_axis.lerp(haft, k)
 	p.slide = lerpf(p.slide, grip - butt, k)
+
+
+## Le dos rond ou les genoux pliés, sa main est plus basse : elle remonte, le bout ne passe pas sous le sol.
+func _clear(p: BodyPose, motion: BodyMotion) -> void:
+	if p.ride or motion.swim > 0.0:
+		return
+	var trunk := BodyRig.trunk(p.hips_at, p.chest)
+	var tip := trunk * (p.hands[1] + p.weapon.z * (butt + p.slide))
+	p.hands[1] += trunk.basis.inverse() * Vector3(0, maxf(motion.rise_at(tip) - tip.y, 0.0), 0)

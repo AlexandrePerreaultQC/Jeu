@@ -577,7 +577,7 @@ func _settle(_delta: float) -> void:
 ## Il s'effondre (collapse.gd) dans son élan, retombe s'il était en l'air, et se couche sur la pente.
 func _animate_death(delta: float) -> void:
 	_dead_time += delta
-	var sink := maxf(_dead_time - (DEATH_SECONDS - 1.0), 0.0) * float(DEAD.sink)
+	var sink := _sunk()
 	if _dead_time >= DEATH_SECONDS:
 		queue_free()
 	if _abed:
@@ -597,6 +597,11 @@ func _animate_death(delta: float) -> void:
 			.translated(Vector3.UP * (high - sink))
 	_far.transform = Transform3D(Basis(Vector3.RIGHT, Collapse.LYING * lying).scaled_local(Vector3(1, _far.scale.y, 1)),
 			_rig.position + Vector3(0, 0.2 * lying, 0))
+
+
+## De combien il s'est déjà enfoncé, à la fin (m).
+func _sunk() -> float:
+	return maxf(_dead_time - (DEATH_SECONDS - 1.0), 0.0) * float(DEAD.sink)
 
 
 ## Où le coup l'a pris : en plein coup ou en pleine roulade, son corps n'est pas tout à fait à sa place.
