@@ -338,7 +338,8 @@ def beanie(h, mat, front=40.0, side=16.0, back=-30.0, tall=14.0, thick=5.0, slou
         grid = []
         for o, u in prof[::-1]:                                             # chaque rang suit la calotte à sa propre hauteur
             q = pts + up * (u * roll * k * 1.5)
-            grid.append(q + n * (o * bulge - np.clip(vol.value(q), -0.012, 0.012))[:, None])
+            over = 0.0024 if o > 0.3 else 0.0                               # la calotte allégée a des facettes : on passe devant
+            grid.append(q + n * (o * bulge + over - np.clip(vol.value(q), -0.012, 0.012))[:, None])
         grid = np.array(grid)
         s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(grid, axis=0), axis=2).mean(1))])
         V = np.append(L.arc_length(pts), L.arc_length(np.vstack([pts, pts[:1]]))[-1])

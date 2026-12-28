@@ -352,7 +352,7 @@ def toison(name, mat, P, N, rows, length=0.040, teeth=0.0165, lift=0.003, out=0.
             k = int(rnd.integers(0, variants))
             a1, b1, c1, d1, t1 = i, i + 1, n + 1 + i, n + 2 + i, 2 * n + 2 + i
             for tri, uv in (((a1, d1, c1), ((0.02, 0.0), (0.45, 0.96), (0.45, 0.04))), ((a1, b1, d1), ((0.02, 0.0), (0.02, 1.0), (0.45, 0.96))), ((c1, d1, t1), ((0.45, 0.04), (0.45, 0.96), (1.0, 0.5)))):
-                if not flip:
+                if flip:
                     tri, uv = tri[::-1], uv[::-1]
                 faces.append(tuple(base + x for x in tri))
                 uvs += [(x + T.VARIANT * k, y) for x, y in uv]

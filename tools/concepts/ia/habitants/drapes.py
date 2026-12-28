@@ -302,6 +302,38 @@ def edges(cloth, sides='low,high,cotes', out=False):
     return (a, b, L.unit(c)) if out else (a, b)
 
 
+def hang(cloth, start=-0.250, over=0.090, narrow=0.35, arm=0.040, wave=0.007, cell=0.052, thin=0.45, seed=1):
+    """Manche large qui pend sous l'avant-bras (vers +z, le dessous quand le coude plie), au lieu de
+    rester en cloche. start : hauteur où elle commence à tomber (repère de l'épaule), over : sur
+    quelle longueur ; narrow : ce qui lui reste de largeur ; wave, cell : plis qui tombent (m) ;
+    thin : le bas s'aplatit."""
+    P = cloth.P
+    for i in range(len(P)):
+        c = cloth.axis[i]
+        t = float(np.clip((start - c[1]) / over, 0, 1))
+        t = t * t * (3 - 2 * t)
+        if t <= 0:
+            continue
+        o = P[i] - c
+        r_ = np.hypot(o[:, 0], o[:, 2])
+        r = float(r_.mean())
+        a = min(arm, r * 0.96)
+        w = a + (r - a) * narrow
+        D_ = math.pi * (r - w)                                               # même tour d'étoffe, en forme de goutte
+        phi = np.arctan2(o[:, 0], -o[:, 2])                                  # 0 : dessus
+        s = np.abs(phi) / math.pi * (math.pi * w + D_)
+        q = math.pi * w / 2
+        x = np.where(s < q, w * np.sin(np.minimum(s, q) / w), np.where(s < q + D_, w, w * np.cos(np.clip(s - q - D_, 0, q) / w)))
+        z = np.where(s < q, -a + w - w * np.cos(np.minimum(s, q) / w), np.where(s < q + D_, -a + w + (s - q), -a + w + D_ + w * np.sin(np.clip(s - q - D_, 0, q) / w)))
+        f = np.clip((z + a) / (2 * w + D_), 0, 1)
+        x = x * (1 - thin * f ** 1.5) * np.sign(phi) + (r_ - r) * np.sign(phi) * 0.8 * np.sin(np.abs(phi))
+        x = x + wave * f * (np.sin(c[1] / cell * math.tau + seed) + 0.5 * np.sin(c[1] / cell * math.tau * 1.7 + 2 * seed))
+        new = np.stack([x, o[:, 1], z], 1)
+        P[i] = c + o * (1 - t) + new * t
+    refresh(cloth)
+    return cloth
+
+
 def bare(h, piece, name, keep):
     """Retire d'une pièce ce qu'on ne voit jamais (sous un autre vêtement) : keep(points) > 0 reste."""
     left = []
