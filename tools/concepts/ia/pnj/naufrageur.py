@@ -90,7 +90,7 @@ def un():
             K.rope(bag, 'corde', [q, (q + c) / 2 + (0, 0.010, -0.002), c + (s * 0.004, 0.002, -0.006), (q + c) / 2 + (0, -0.010, -0.002), q], 0.0034, 12, sides=4)
             K.ball(bag, 'corde', q, 0.0070, rows=4, sides=6)
     # Collet taillé dans une voile rayée
-    J.pelerine(p, p.tout, 'collet', 'toile_rayee', (1300, 0), lambda a: 1.322 - 0.090 * (1 - np.cos(a)) / 2, 1.474, (0.040, 0.092), 0.012, 0.003, 7, 0.0, J.lambeaux(0.010, 0.080, 5), large=0.212)
+    J.pelerine(p, p.tout, 'collet', 'toile_rayee', (1300, 0), lambda a: 1.322 - 0.090 * (1 - np.cos(a)) / 2, 1.474, (0.040, 0.092), 0.012, 0.003, 7, 0.0, J.lambeaux(0.010, 0.080, 5), large=0.212, encolure=0.115)
     # Écharpe de grosse laine
     p.put('torse', S.echarpe('echarpe', 'laine_echarpe', (0.0, 1.474, 0.012), (0.106, 0.112), 0.029, 2, 3, 900)[0])
     P = np.zeros((8, 4, 3))
@@ -111,9 +111,10 @@ def un():
         for z in (-0.070, 0.070):
             L.tube(bag, 'metal_fer', [put(0.010, 0.074, z), put(0.052, 0.050, z), put(0.098, 0.010, z)], [0.0046] * 3, 5, n=5)
         S.fanal(bag, put(0.070, 0.006, 0.0), 0.056, 0.110, glow)
-        P = [np.asarray(coat.front(s * x, y), float) for x, y in ((0.196, 1.420), (0.176, 1.330), (0.158, 1.200), (0.146, 1.080), (0.140, 0.985))]
+        # Bretelles : elles sortent de sous le collet
+        P = [np.asarray(coat.front(s * x, y), float) for x, y in ((0.178, 1.345), (0.169, 1.280), (0.158, 1.200), (0.146, 1.080), (0.140, 0.985))]
         K.strap(bag, 'cuir_sangle', coat, np.array(P), 0.030, 0.006, lift=0.002, n=22, smooth=3)
-        P = [np.asarray(coat.back(s * x, y), float) for x, y in ((0.186, 1.430), (0.150, 1.330), (0.080, 1.180), (0.020, 1.060), (-0.030, 0.985))]
+        P = [np.asarray(coat.back(s * x, y), float) for x, y in ((0.112, 1.262), (0.080, 1.180), (0.050, 1.120), (0.020, 1.060), (-0.030, 0.985))]
         K.strap(bag, 'cuir_sangle', coat, np.array(P), 0.030, 0.006, lift=0.002 + 0.006 * (s > 0), n=22, smooth=3)
         c = np.asarray(coat.front(s * 0.158, 1.205), float)
         K.buckle(bag, 'metal_cuivre', c + (0, 0, -0.012), (0, 0, -1.0), (0, 1.0, 0), 0.036, 0.044, 0.0046)
@@ -232,7 +233,7 @@ def un():
         soot = np.exp(-((x - 0.034) / 0.026) ** 2 - ((y - 0.000) / 0.019) ** 2) + 0.7 * np.exp(-((x - 0.050) / 0.012) ** 2 - ((y + 0.045) / 0.030) ** 2) * (q[:, 0] > 0)
         return L.mix(c, (20, 18, 18), np.clip(soot * (1.25 + 0.9 * n), 0, 1) * front * 0.90), h
     PIECES = [((0.130, 1.02, -0.16), 0.050, 0.3, (96, 40, 30)), ((-0.11, 0.62, -0.24), 0.060, -0.25, (118, 104, 82)), ((0.20, 0.56, -0.16), 0.048, 0.5, (62, 52, 42)), ((0.02, 1.02, 0.15), 0.060, 0.15, (118, 104, 82)), ((-0.18, 0.60, 0.18), 0.055, -0.4, (96, 40, 30))]
-    p.paint(toile_voile=voile(spots=PIECES), toile_manche=voile(seed=6, salt=None, mud=None, worn=0.25, bleach=1.1, spots=[((0.045, -0.205, 0.035), 0.042, 0.4, (118, 104, 82))]), toile_rayee=lambda t: E.drap(t, (96, 88, 74), (170, 158, 134), 5, weave=0.0034, dirt=0.45, worn=0.5, stripes=rayures), toile_rabat=voile(seed=8, salt=None, mud=None), toile_revers=lambda t: E.drap(t, (90, 82, 68), (160, 148, 124), 8, weave=0.0034, dirt=0.5), laine_echarpe=laine,
+    p.paint(toile_voile=voile(spots=PIECES), toile_manche=voile(seed=6, salt=None, mud=None, worn=0.25, bleach=1.1, spots=[((0.045, -0.172, 0.035), 0.042, 0.4, (118, 104, 82))]), toile_rayee=lambda t: E.drap(t, (96, 88, 74), (170, 158, 134), 5, weave=0.0034, dirt=0.45, worn=0.5, stripes=rayures), toile_rabat=voile(seed=8, salt=None, mud=None), toile_revers=lambda t: E.drap(t, (90, 82, 68), (160, 148, 124), 8, weave=0.0034, dirt=0.5), laine_echarpe=laine,
             toile_braies=voile((46, 41, 35), (108, 98, 83), 7, None, (-0.28, -0.44)), corde=lambda t: M.cord(t, (76, 62, 42), (150, 128, 92), 0.0110), bois_cabillot=lambda t: M.bark(t, (60, 42, 28), (128, 96, 64), (32, 22, 16), 5, 70.0, 5.0, 0.3), etoupe=X.laine((78, 66, 48), (150, 132, 100), 3),
             bois_vert=planche((10, 52, 30), (34, 104, 62), 3), bois_rouge=planche((70, 12, 10), (136, 34, 26), 4), metal_fer=acier(0.55, 0.7, 7), metal_cuivre=S.cuivre(4), cuir_sangle=E.cuir((30, 23, 19), (78, 58, 43), width=0.030), cuir_botte=B.cuir_botte((30, 25, 22), (76, 60, 48)), cuir_semelle=E.cuir((24, 20, 17), (56, 43, 34)),
             toile_goudron=goudron, ruban=lambda t: E.drap(t, *VERT, 9, dirt=0.3, worn=0.6), main_nue=V.main_nue('tannee', 5, dirt=1.0, dirt_color=(34, 28, 25)), poil_tete=E.lisse(E.poil((34, 28, 23), (70, 60, 48), (104, 92, 74), (0, -1, 0.3), seed=2)), poil_barbe=E.lisse(E.poil((34, 28, 23), (76, 65, 52), (112, 98, 78), seed=3)), **FEUX)

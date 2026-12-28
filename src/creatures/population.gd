@@ -355,10 +355,13 @@ func _near(sim: RefCounted, reach: PackedInt32Array, centre: Vector2, radius: fl
 	return Vector2.INF
 
 
-## Une créature de plus, ajoutée en cours de partie (entraînement, essais).
-func add(sim: RefCounted, kind: String, p: Vector2, group: int, village: int) -> Creature:
+## Une créature de plus, ajoutée en cours de partie (entraînement, essais). ranged : son arme de
+## tireur (Catalog.RANGED), donnée avant de choisir son apparence.
+func add(sim: RefCounted, kind: String, p: Vector2, group: int, village: int, ranged := "") -> Creature:
 	var c := _add(sim, kind, p, group, village)
-	c.breed = Folk.any(kind, c.id)
+	if ranged != "":
+		Archery.arm(c, ranged)
+	Folk.join(c, list)
 	return c
 
 

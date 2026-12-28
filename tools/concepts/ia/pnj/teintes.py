@@ -7,6 +7,7 @@ import numpy as np
 import opus_lib as L
 import opus_matieres as M
 import opus_peinture as T
+from atelier import SHOULDER
 
 F = np.float32
 
@@ -137,6 +138,12 @@ def maille(t, dark=(34, 35, 40), light=(140, 143, 151), size=0.0105, center=(0.0
 
 
 # --- Étoffes -----------------------------------------------------------------------
+
+def au_bras(recipe):
+    """La même étoffe de l'autre côté de la couture : une pièce du bras est dans le repère de l'épaule,
+    mais la boue, la trame et les dessins suivent la hauteur dans celui du modèle."""
+    return lambda t: recipe(T.Texels(**{**t.__dict__, 'P': t.P + SHOULDER.astype(F)}))
+
 
 def drap(t, low, high, seed=0, weave=0.0024, nap=1.0, worn=0.35, dirt=0.35, dirt_color=(60, 48, 38), hem=None, bleach=1.30, mud=None, stripes=None):
     """Drap de laine : trame, bouloches, plis ombrés, usure claire sur les crêtes, crasse en bas.
@@ -432,7 +439,7 @@ def pieces_cousues(t, c, h, spots, seed=0, thread=(196, 176, 132)):
         ca, sa = math.cos(angle), math.sin(angle)
         x, y = x * ca + y * sa, -x * sa + y * ca
         e = np.maximum(np.abs(x) - size * 0.80, np.abs(y) - size) + 0.0016 * L.gnoise(q[near] * F(70), seed + k)
-        facing = (t.N[near] @ n.astype(F)) > 0.25
+        facing = (t.N[near] @ n.astype(F)) > 0.0   # un pli de la manche ne troue pas la pièce
         on = L.step(0.0012, -0.0012, e) * facing
         weave = (0.92 + 0.10 * np.sin(x * 1300) * np.sin(y * 1300) * t.fine(0.003)[near] + 0.16 * L.fbm(q[near], 30, 3, seed + k))[:, None]
         c[near] = L.mix(c[near], np.asarray(color, F) * weave, on * 0.96)

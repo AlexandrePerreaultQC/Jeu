@@ -74,7 +74,7 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 			var view := CreaturesView.make(kind)
 			_put(view, count)
 			view.setup({"id": count + 1, "kind": kind, "breed": breed, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
-					"weapon": Catalog.KINDS[kind].get("weapon", "fists"), "armor": 0})
+					"weapon": Catalog.KINDS[kind].get("archer", Catalog.KINDS[kind].get("weapon", "fists")), "armor": 0})
 			count += 1
 	for move: Dictionary in things.values():
 		var thing := ZoneThings.new()

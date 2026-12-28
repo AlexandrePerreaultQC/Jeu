@@ -291,17 +291,22 @@ def epauliere(bag, mat, center, radii, out=(1.0, 0.35, 0.0), spread_=(1.25, 1.15
 # --- Capes et pans ------------------------------------------------------------------
 
 def cape(bag, mat, neck, hem, a0=1.05, a1=None, wide=0.27, flare=0.13, depth=(0.150, 0.30), rows=14, cols=25, folds=7, fold=0.026, thick=0.007, jag=0.0, seed=1,
-         center=(0.0, 0.02), drop=0.0, low_front=0.0):
+         center=(0.0, 0.02), drop=0.0, low_front=0.0, over=None, high=1.30):
     """Cape qui tombe des épaules (neck : hauteur du haut) jusqu'à hem. a0, a1 : angles couverts
     (de a0 devant à droite, en passant par le dos, jusqu'à l'autre côté). L'envers a t.G > 2.
+    over, high : ce qu'elle recouvre, et sous quelle hauteur elle sort d'un col ou d'une pèlerine (voir poser).
     Rend (nappe, normales)."""
     a1 = math.tau - a0 if a1 is None else a1
     rnd = np.random.default_rng(seed)
     phase, tilt = rnd.uniform(0, 6, 4), rnd.uniform(-0.3, 0.3)
     A_ = np.linspace(a0, a1, cols)
     tears = rnd.uniform(0, 1, cols) * jag
-    G = np.zeros((rows, cols, 3))
-    for i, t in enumerate(np.linspace(0, 1, rows)):
+    T_ = np.linspace(0, 1, rows)
+    if over is not None:      # des rangs plus serrés là où elle épouse le dos
+        q = min(0.23 / (neck - hem), 0.5)
+        T_ = np.concatenate([np.linspace(0, q, 7), np.linspace(q, 1, max(round(rows * (1 - q)), 3))[1:]])
+    G = np.zeros((len(T_), cols, 3))
+    for i, t in enumerate(T_):
         for j, a in enumerate(A_):
             back = (1 - math.cos(a)) / 2   # 0 devant, 1 au dos
             top = neck + drop * (1 - back)
@@ -314,11 +319,40 @@ def cape(bag, mat, neck, hem, a0=1.05, a1=None, wide=0.27, flare=0.13, depth=(0.
             w = fold * k * (math.sin(a * folds + phase[0] + 0.8 * math.sin(t * 2.4 + phase[1])) + 0.45 * math.sin(a * folds * 2.1 + phase[2] + t * 1.3))
             x, z = math.sin(a) * (rx + w), -math.cos(a) * (rz + w)
             G[i, j] = (center[0] + x + tilt * 0.02 * t, y, center[1] + z)
+    if over is not None:
+        G = poser(G, over, high, center)
     N = L.unit(np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1)))
     if (N * (G - np.array([0, 0, 0]) - G.mean((0, 1)) * np.array([0, 1, 0]))).sum() < 0:
         N = -N
     coque(bag, mat, G, thick, N)
     return G, N
+
+
+def poser(G, over, high, center=(0.0, 0.02), clear=0.0050, play=0.0015, loose=0.022, soft=0.04):
+    """Ajuste une nappe sur over (une cuirasse) ; sinon le dos perce l'étoffe, et l'étoffe perce la
+    pèlerine. Sous high et sur 7 cm, là où finit la pèlerine, elle colle à over (à clear mètres, play de
+    plus au plus). Plus bas elle s'en écarte d'au moins loose, et de moins en moins tenue. Plus haut,
+    cachée sous un col, elle n'a qu'à rester dessous."""
+    G = np.array(G, float)
+    a, b = (w.ravel() for w in np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 5), indexing='ij'))
+    corners = {(0, 0): (1 - a) * (1 - b), (0, 1): (1 - a) * b, (1, 0): a * (1 - b), (1, 1): a * b}      # le poids de chaque coin d'une maille, en ses points
+    n, m = G.shape[0] - 1, G.shape[1] - 1
+    under = lambda y: np.clip(high - 0.07 - y, 0, None)
+    for _ in range(60):
+        P = sum(w[None, None, :, None] * G[i:n + i, j:m + j, None] for (i, j), w in corners.items())
+        y = P[..., 1]
+        need = clear + np.clip(under(y) * 0.25, 0, loose) - over.value(P.reshape(-1, 3)).reshape(y.shape)
+        need = np.clip(need, 0, 0.03) * L.step(high + soft, high, y)
+        push = np.zeros(G.shape[:2])
+        for (i, j), w in corners.items():
+            np.maximum(push[i:n + i, j:m + j], (need * np.minimum(w * 4, 1)).max(2), out=push[i:n + i, j:m + j])
+        low = under(G[..., 1])
+        slack = over.value(G.reshape(-1, 3)).reshape(low.shape) - clear - play - low * 0.7
+        slack = np.where(push > 0, 0, np.clip(slack, 0, 0.03)) * L.step(0.12, 0.04, low)
+        if need.max() < 0.0007 and slack.max() < 0.0010:
+            break
+        G += L.unit((G - (center[0], 0, center[1])) * (1, 0, 1)) * (push - slack)[..., None] * 0.6
+    return G
 
 
 def mantelet(bag, mat, field, hem, a0=0.35, a1=None, neck=1.475, rows=8, cols=27, lift=0.006, thick=0.010, roll=0.0, roll_mat=None, center=(0.0, 0.012), folds=0, fold=0.0, flare=0.0, jag=None, seed=1, smooth=2):

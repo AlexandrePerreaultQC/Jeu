@@ -6,7 +6,7 @@ marchent telles quelles. Une pièce « …_d » sans « …_g » est recopiée e
 
     python <script>.py <copie du jeu> <dossier de sortie> <choix 1 à 3> [brouillon] [leger] [tete|corps|arme]
 
-« leger » : la version rangée dans le jeu (integrer.py), mêmes formes avec moins de triangles.
+« leger » : la version rangée dans le jeu (gens.py), mêmes formes avec moins de triangles.
 """
 import inspect
 import json
@@ -28,6 +28,7 @@ IA = os.path.dirname(HERE)
 sys.path[:0] = [HERE, os.path.join(GAME, 'tools/blender'), IA, os.path.join(IA, 'troll')]
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 import forme
 import opus_anatomie as A
@@ -45,6 +46,8 @@ START = time.time()
 ## garde presque tout, sinon les yeux se ferment.
 PARTS = (('peau_tete', 0.68), ('tete', 0.68), ('poing', 0.55), ('', 0.42))
 PETITES, ENTIERE = 0.52, 48      # part des petites pièces ; en dessous de ENTIERE triangles, une pièce reste telle quelle
+ECART = 0.0045     # un point qui s'écarte de plus que ça de la forme entière, après l'allègement, est corrigé (m)
+A_PART = 16.0      # l'envers des plaques, dans le dépliage : écarté de plus que la plus grande pièce (m)
 
 # --- Articulations du jeu (body_parts.gd), côté droit, repère du modèle -----------
 SHOULDER = np.array([0.305, 1.375, 0.0])
@@ -153,13 +156,18 @@ def _objet(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, 
     share = next(part for start, part in PARTS if name.startswith(start))
     goal = int(max(min(tris, 120), tris * share))
     faces = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]).astype(np.int32)
+    dense = np.asarray(v, float)
     small = pyfqmr.Simplify()
-    small.setMesh(np.asarray(v, float), faces)
+    small.setMesh(dense, faces)
     small.simplify_mesh(target_count=goal, aggressiveness=4, preserve_border=cache is not None, verbose=False)
     v, t, _ = small.getMesh()
+    away, near = cKDTree(dense).query(v)      # un sommet sorti de la forme (une languette au bord d'une plaque) y revient
+    if (away > ECART).any():
+        say('%s : %d sommet(s) sortis de la forme, jusqu\'à %.0f mm, ramenés' % (name, (away > ECART).sum(), away.max() * 1000))
+        v = np.where((away > ECART)[:, None], dense[near], v)
     ob = L.raw_object(name, v, np.asarray(t, np.int32), mat)
     if tidy:
-        L.unfold(ob, self, 4)
+        L.unfold(ob, self, 8, relax=4)
     L.own_normals(ob, self)
     L.FIELDS[ob.name] = detail or self
     return ob
@@ -208,10 +216,11 @@ def _avant(me):
             for i, (p, w) in enumerate(zip(P[m].tolist(), N[m].tolist())):
                 p, w = Vector(p), Vector(w)
                 spot, way, index, _ = tree.ray_cast(p + w * 0.004, -w, 0.009)
-                if index is None or way.dot(w) < 0.2:
-                    spot, way, index, _ = tree.find_nearest(p, 0.006)
-                    if index is None:
+                if index is None or way.dot(w) < 0.2:      # une corde coupe à travers une plaque courbe : elle est passée sous l'envers
+                    near = [h for h in tree.find_nearest_range(p, 0.015) if h[1].dot(w) > 0.2]
+                    if not near:
                         continue
+                    spot, way, index, _ = min(near, key=lambda h: h[3])
                 hits[i], spots[i] = index, spot
             ok = hits >= 0
             q, a = hits[ok], spots[ok] - corners[hits[ok], 0]
@@ -223,6 +232,27 @@ def _avant(me):
             G[m[ok]], S[m[ok]] = out[:, 0], out[:, 1:]
         return G, S
     return read
+
+
+def _deplier(me):
+    """Dépliage d'un sac avant l'allègement : ses coordonnées (« param »), l'envers des plaques à part.
+    L'allègement écrase leur tranche ; l'endroit et l'envers, qui ont les mêmes coordonnées, se
+    retrouveraient sinon l'un sur l'autre dans l'image, en mosaïque."""
+    n = len(me.loops)
+    uv, corner, grad = np.empty(n * 2, F), np.empty(n, np.int32), np.empty(len(me.vertices), F)
+    me.uv_layers['param'].uv.foreach_get('vector', uv)
+    me.loops.foreach_get('vertex_index', corner)
+    me.attributes['grad'].data.foreach_get('value', grad)
+    start, total = (np.empty(len(me.polygons), np.int32) for _ in range(2))
+    me.polygons.foreach_get('loop_start', start)
+    me.polygons.foreach_get('loop_total', total)
+    owner = np.empty(n, np.int32)
+    order = np.argsort(start)
+    owner[:] = np.repeat(order, total[order])
+    back = np.bincount(owner, grad[corner] < 2.98, len(start)) == 0
+    uv = uv.reshape(-1, 2)
+    uv[back[owner], 0] += A_PART
+    me.uv_layers.new(name='UVMap').uv.foreach_set('vector', uv.ravel())
 
 
 def alleger(ob, share=PETITES, angle=50):
@@ -274,15 +304,87 @@ def alleger(ob, share=PETITES, angle=50):
     whole.to_mesh(ob.data)
     part.free()
     whole.free()
+    for half in (big, ob):
+        _deplier(half.data)
     T.AVANT[ob.name] = _avant(big.data)
-    forme.only(big)
-    m = big.modifiers.new('m', 'DECIMATE')
-    m.ratio = share
-    bpy.ops.object.modifier_apply(modifier='m')
+    halves = _reduire(big, share)
     forme.only(ob)
-    big.select_set(True)
+    for half in halves:
+        half.select_set(True)
     bpy.ops.object.join()
     return forme.soft(ob, angle)
+
+
+def _reduire(big, share):
+    """Allège un sac de gros morceaux numérotés. Ceux qui se déforment (un anneau de fil dont un triangle
+    dépasse comme une languette) sont repris, moins allégés. Rend les objets à réunir."""
+    import bmesh
+    import bpy
+    todo, out, first = None, [], big.data
+    for part in (share, share * 1.45, min(share * 1.9, 0.95), 1.0):
+        ob = big.copy()
+        ob.data = first.copy()
+        bpy.context.collection.objects.link(ob)
+        if todo is not None:
+            _garde(ob.data, todo)
+        if part < 1.0:
+            forme.only(ob)
+            m = ob.modifiers.new('m', 'DECIMATE')
+            m.ratio = part
+            bpy.ops.object.modifier_apply(modifier='m')
+            todo = _deformes(first, ob.data)
+        else:
+            todo = set()
+        out.append(ob)
+        if not todo:
+            break
+        lots = {v.value for v in ob.data.attributes['morceau'].data}
+        _garde(ob.data, lots - todo)
+        say('%s : %d morceau(x) déformé(s) à %.2f, repris' % (big.name, len(todo), part))
+    bpy.data.objects.remove(big)
+    return [ob for ob in out if len(ob.data.polygons)] or out[:1]
+
+
+def _garde(me, lots):
+    """Ne laisse dans une maille que ces morceaux."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    number = bm.faces.layers.int['morceau']
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[number] not in lots], context='FACES')
+    bm.to_mesh(me)
+    bm.free()
+
+
+def _deformes(avant, apres):
+    """Numéros des morceaux allégés dont un point s'écarte de plus de ECART de la pièce entière."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    def lire(me):
+        me.calc_loop_triangles()
+        n = len(me.loop_triangles)
+        tri, face, lot, co = np.empty(n * 3, np.int32), np.empty(n, np.int32), np.empty(len(me.polygons), np.int32), np.empty(len(me.vertices) * 3, F)
+        me.loop_triangles.foreach_get('vertices', tri)
+        me.loop_triangles.foreach_get('polygon_index', face)
+        me.attributes['morceau'].data.foreach_get('value', lot)
+        me.vertices.foreach_get('co', co)
+        return co.reshape(-1, 3), tri.reshape(-1, 3), lot[face]
+    co, tri, lot = lire(avant)
+    new, faces, owner = lire(apres)
+    out = set()
+    for k in np.unique(owner):
+        used, corner = np.unique(tri[lot == k], return_inverse=True)
+        tree = BVHTree.FromPolygons([Vector(p) for p in co[used]], corner.reshape(-1, 3).tolist())
+        q = new[faces[owner == k]]                                 # (n, 3 coins, 3)
+        spots = np.concatenate([q.mean(1), (q[:, 0] + q[:, 1]) / 2, (q[:, 1] + q[:, 2]) / 2, (q[:, 2] + q[:, 0]) / 2])
+        size = float(np.ptp(co[used], 0).max())
+        limit = max(min(ECART, 0.10 * size + 0.001), 0.015 * size)      # une cape n'a que de grandes mailles : leur diagonale change
+        for p in spots:
+            if tree.find_nearest(Vector(p))[3] > limit:
+                out.add(int(k))
+                break
+    return out
 
 
 if LEGER:
@@ -358,7 +460,8 @@ class Perso:
         return None
 
     def _secours(self):
-        """Une matière oubliée reçoit une recette ordinaire selon son nom, et on le dit."""
+        """Une matière sans recette. « x_bras » : l'étoffe x de l'autre côté de la couture (couture.py) ;
+        une matière oubliée reçoit une recette ordinaire selon son nom, et on le dit."""
         import teintes as E
         kinds = (('cuir', E.cuir((46, 32, 24), (100, 70, 48))), ('metal', lambda t: E.acier(t)), ('bois', lambda t: M.timber(t, (62, 44, 30), (124, 92, 62), 3)),
                  ('corde', lambda t: M.cord(t, (92, 74, 50), (168, 144, 102), 0.0060)), ('drap', lambda t: E.drap(t, (56, 50, 46), (112, 104, 96))), ('noir', E.uni((15, 13, 13))))
@@ -366,7 +469,11 @@ class Perso:
             for ob in obs:
                 for s in ob.material_slots:
                     name = s.material.name
-                    if name not in self.recipes and name not in self.swatches:
+                    if name in self.recipes or name in self.swatches:
+                        continue
+                    if name.endswith('_bras') and name[:-5] in self.recipes:
+                        self.recipes[name] = E.au_bras(self.recipes[name[:-5]])
+                    else:
                         self.recipes[name] = next((r for k, r in kinds if name.startswith(k)), E.uni((110, 104, 98)))
                         say('RECETTE MANQUANTE :', name, 'sur', ob.name)
 

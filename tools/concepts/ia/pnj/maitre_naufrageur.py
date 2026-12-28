@@ -674,7 +674,7 @@ def deux():
     fore = B.avant_manche(p, gros=1.06, ampleur=0.010, amp=0.007, mat='cuir_combi', room=0.05, tris=420)
     b, webs = L.Kitbag(), L.Kitbag()
     R.canon(b, 'metal_carapace', fore, (-0.048, -0.095, -0.145, -0.192), 0.0075, 'metal_laiton', 0.0046, flare=0.012, bands=())
-    R.coudiere(b, 'metal_cuivre', 0.072, 0.0040, 'metal_laiton')
+    R.coudiere(b, 'metal_cuivre', 0.088, 0.0040, 'metal_laiton')
     bases, tips = [], []
     for k, y in enumerate((-0.062, -0.096, -0.130, -0.164, -0.188)):
         q = np.asarray(H._around(fore, y, 1.75, (0, -0.012), 0.010), float)

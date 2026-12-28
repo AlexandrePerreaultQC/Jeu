@@ -6,7 +6,7 @@ extends SceneTree
 ##   --vues=face,dos,cote,pres,marche,coup --bouclier=0..3 --arme=clé de rules.gd
 ##   --epaules=0|1 (au lieu des vues : gros plans d'une épaule, 0 gauche ou 1 droite, dans les gestes de JOINTS)
 ##   --film (au lieu des vues : une suite d'images prefixe_0000.jpg, il marche en tournant puis frappe)
-##   --tete=y (hauteur du gros plan) ou --point=x,y,z (son centre, repère du modèle) --rayon=0.30 --cap=-0.35 (d'où on le regarde) --nuit (le soir, pour les lumières)
+##   --tete=y (hauteur du gros plan) ou --point=x,y,z (son centre, repère du modèle) --rayon=0.30 --cap=-0.35 (d'où on le regarde) --plongee=0.06 (de combien d'en haut) --nuit (le soir, pour les lumières)
 ##   --decor=piliers|troncs|rochers|stalagmites|epave (silhouettes derrière lui, pour la nuit)
 ##   --raide (membres d'un bloc, sans les joints souples de soft_joints.gd) --marge=1.1 (de l'air autour) --entier (l'arme aussi dans le cadre du coup et de la marche) --lampe=x,y,z,portée,force,r,v,b;… (lumières portées, repère du modèle) --taille=900
 
@@ -146,7 +146,7 @@ func _run() -> void:
 			var spot := String(_args.get("point", "0,%s,-0.04" % _args.get("tete", "1.60"))).split_floats(",")
 			target = Basis(Vector3.UP, heading) * (Vector3(spot[0], spot[1], spot[2]) * actor.scale.y)
 			dist = float(_args.get("rayon", "0.34")) * actor.scale.y / tan_v
-		cam.look_at_from_position(target + Vector3(0, dist * (0.06 if view == "pres" else 0.13), -dist), target)
+		cam.look_at_from_position(target + Vector3(0, dist * (float(_args.get("plongee", "0.06")) if view == "pres" else 0.13), -dist), target)
 		RenderingServer.render_loop_enabled = true
 		await _settle(actor, info, swap, 3)
 		await RenderingServer.frame_post_draw

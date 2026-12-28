@@ -54,6 +54,7 @@ var _lamps: Array[Array] = [] ## [lumière portée, ses réglages]
 var _phase := 0.0          ## décale la danse de ses flammes
 var _variant := 0          ## tenue : couleur et coiffure, d'après son numéro
 var _hat := "none"
+var _quiver := false       ## un carquois au dos : un tireur sans modèle à lui
 var _bar: Label3D          ## nom et vie d'un « boss »
 var _marks := ZoneMarks.new() ## zones des attaques annoncées (boss)
 var _gaze := Vector3.ZERO
@@ -80,6 +81,7 @@ func setup(info: Dictionary) -> void:
 	var dressed := info.duplicate()
 	if _model == "":
 		dressed["tunic"] = _choose_outfit(stats.look, id)
+		_quiver = Catalog.RANGED.has(info.get("weapon", ""))
 	super.setup(dressed)
 	add_child(_marks)
 	anim.slow_windup = stats.get("swing", {}).get("windup", 0.0)
@@ -244,14 +246,15 @@ func _build() -> void:
 
 
 func _weapon_mesh(value: String, pull := 0.0) -> ArrayMesh:
-	return LootView.weapon_mesh(value, pull, _own.get("weapons", {}).get(value, ""))
+	return LootView.weapon_mesh(value, pull, _own.get("weapons", {}).get(value, ""), _own.get("bowstring", LootView.WHITE))
 
 
-## Un bouclier à lui se voit toujours, même sans bouclier au jeu.
+## Un bouclier à lui se voit toujours, même sans bouclier au jeu ; « "" » : son modèle n'en montre jamais.
 func _set_shield(level: int) -> void:
-	super._set_shield(maxi(level, 1) if _own.has("shield") else level)
-	if _own.has("shield"):
-		_shield.mesh = LootView.painted(_own.shield)
+	var own: String = _own.get("shield", "")
+	super._set_shield(maxi(level, 1) if own != "" else 0 if _own.has("shield") else level)
+	if own != "":
+		_shield.mesh = LootView.painted(own)
 
 
 ## Les lumières qu'il porte ; celles de son arme s'éteignent quand il ne l'a pas en main.
@@ -294,6 +297,7 @@ func _stay_seated() -> void:
 		_rig.knees[i].rotation = Vector3(-float(SEATED.bend) * down, 0, 0)
 		_rig.ankles[i].basis = Basis.IDENTITY
 	_rig.position.z = float(SEATED.back) * down
+	_rig.soften()
 
 
 ## Allongé sur le dos, immobile, les bras le long du corps.
@@ -336,11 +340,13 @@ func _kit() -> Dictionary:
 	var extras: Array[String] = []
 	if TRADES.has(_kind):
 		extras.append(TRADES[_kind])
+	if _quiver:
+		extras.append("carquois")
 	return {"torso": "torse_nu", "torso_armored": "torse_nu", "hips": "bassin", "head": worn[0], "head_armored": worn[0], "hat": worn[1], "extras": extras}
 
 
 func _dress(part: String, fill: Callable) -> ArrayMesh:
-	var key := "resident/%s/%d/%s" % [_kind, _variant, part]
+	var key := "resident/%s/%d%s/%s" % [_kind, _variant, "q" if _quiver else "", part]
 	if not _cache.has(key):
 		var mb := MeshBuilder.new()
 		fill.call(mb)
@@ -356,6 +362,12 @@ func _add_outfit(mb: MeshBuilder, level: int) -> void:
 ## Tenue de métier de la silhouette lointaine ; de près : TRADES.
 func _add_extras(mb: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
+	if _quiver: # carquois de cuir en biais, empennages clairs
+		var tilt := Transform3D(Basis(Vector3.BACK, -0.45), Vector3(0.06, 1.2, 0.29))
+		mb.box(tilt, Vector3(-0.08, -0.33, -0.06), Vector3(0.08, 0.27, 0.07), LEATHER.darkened(0.2))
+		for k in 3:
+			mb.box(tilt, Vector3(-0.07 + 0.05 * k, 0.27, -0.015), Vector3(-0.03 + 0.05 * k, 0.45, 0.015),
+					LootView.WHITE)
 	match _kind:
 		"musician": # baudrier doré, ceinture et pan de cape courte sur une épaule
 			mb.box(id, Vector3(-0.27, 0.86, -0.24), Vector3(0.27, 0.96, 0.22), LootView.GOLD.darkened(0.15))

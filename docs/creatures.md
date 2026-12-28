@@ -47,8 +47,9 @@ Ajouter une race : une ligne dans `BREEDS`, son modèle (`modeles.md`), et une e
 
 De même, une sorte de personne vit sous une ou plusieurs apparences (`LOOKS` de `folk.gd`) : mêmes forces, mêmes gestes, même butin, un modèle complet et peint. Le serveur les donne au début de la partie, avec le hasard de l'île, et n'envoie que leur rang (`breed`, comme pour les races). Elles viennent à tour de rôle : on les voit toutes. Vérifié par `tests/folk_test.gd` :
 
-- Une bande de gobelins n'a qu'un clan (`clan`) : les pilleurs de cuisine du roi Casserole, ou les champignons de la vieille Amanite. Deux terriers sur une île : un clan chacun. L'archer sert les deux.
-- Les armes, les boucliers et les lumières d'un modèle sont dans `folk_looks.gd`. Son arme se voit seulement dans sa main ; celle qu'il laisse en mourant est celle du jeu.
+- Une bande de gobelins n'a qu'un clan (`clan`) : les pilleurs de cuisine du roi Casserole, ou les champignons de la vieille Amanite. Deux terriers sur une île : un clan chacun. L'archer sert les deux. Qui arrive en cours de partie rejoint le clan de sa bande.
+- Une apparence peut être réservée à qui porte une arme (`weapon`) : un modèle d'épéiste ne tombe jamais sur un archer.
+- Les armes, les boucliers et les lumières d'un modèle sont dans `folk_looks.gd`. Son arme se voit seulement dans sa main ; celle qu'il laisse en mourant est celle du jeu. `"shield": ""` : il n'en montre jamais, même quand le jeu lui en donne un.
 - Une sorte qui a un modèle n'a plus de `look` dans `KINDS`.
 
 Ajouter une apparence : une ligne dans `LOOKS` de `folk.gd`, son modèle (`modeles.md`), et une entrée dans `folk_looks.gd` si elle tient une arme à elle ou porte une lumière. L'écran de chargement, les tests et les planches la prennent sans rien changer d'autre. La voir : `tools/capture_folk.gd` (`--races=<modèle>` ; de face, de dos, de près, en plein coup, en marche, la nuit).

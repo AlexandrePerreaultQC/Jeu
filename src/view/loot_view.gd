@@ -173,11 +173,12 @@ static func _halo_mesh(value: int) -> ArrayMesh:
 ## Arc : branches le long de Z, poignée à l'origine, corde vers +Y. Arbalète : fût le long
 ## de -Y. Hache : tranchant vers -Y (devant quand le manche est dressé).
 ## pull : de combien la corde d'un arc est tirée (m), arrondi à 4 cm. own : la pièce d'une arme
-## à soi (folk_looks.gd), qui a la forme et les cotes de celle du jeu.
-static func weapon_mesh(weapon: String, pull := 0.0, own := "") -> ArrayMesh:
+## à soi (folk_looks.gd), qui a la forme et les cotes de celle du jeu  ;
+## bowstring : la couleur de sa corde.
+static func weapon_mesh(weapon: String, pull := 0.0, own := "", bowstring := WHITE) -> ArrayMesh:
 	pull = snappedf(pull, 0.04) if weapon == "bow" else 0.0
 	var name: String = own if own != "" else WEAPONS.get(weapon, "")
-	var key := "w_%s/%s/%s" % [weapon, name, pull]
+	var key := "w_%s/%s/%s/%s" % [weapon, name, pull, bowstring.to_html()]
 	if _cache.has(key):
 		return _cache[key]
 	if name == "":
@@ -187,10 +188,10 @@ static func weapon_mesh(weapon: String, pull := 0.0, own := "") -> ArrayMesh:
 		"bow":
 			var nock := Vector3(0, BOW_TIP.y + pull, 0)
 			for side: float in [-1.0, 1.0]:
-				_bar(strings, Vector3(0, BOW_TIP.y, side * BOW_TIP.z), nock, 0.006, WHITE)
+				_bar(strings, Vector3(0, BOW_TIP.y, side * BOW_TIP.z), nock, 0.006, bowstring)
 		"crossbow":
 			for side: float in [-1.0, 1.0]:
-				_bar(strings, Vector3(side * 0.42, -0.42, -0.03), Vector3(0, -0.2, -0.07), 0.006, WHITE)
+				_bar(strings, Vector3(side * 0.42, -0.42, -0.03), Vector3(0, -0.2, -0.07), 0.006, bowstring)
 	_cache[key] = painted(name, strings)
 	return _cache[key]
 

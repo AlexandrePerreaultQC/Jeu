@@ -91,7 +91,7 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 
 
 ## Les réglages d'un modèle : ceux du corps humain, avec les cotes de son fichier .json (« aisselle » :
-## [x, y] ; « coude », « genou » : hauteurs).
+## [x, y] ; « coude », « genou » : hauteurs ; « main » : la poignée, vue du coude ; « cou » : [bas, haut]).
 static func joints_of(path: String) -> Dictionary:
 	var joints := HUMAN.duplicate()
 	var sizes: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
@@ -100,6 +100,10 @@ static func joints_of(path: String) -> Dictionary:
 			joints.armpit = Vector2(sizes.aisselle[0], sizes.aisselle[1])
 		joints.elbow_at = sizes.get("coude", joints.elbow_at)
 		joints.knee_at = sizes.get("genou", joints.knee_at)
+		if sizes.has("main"):
+			joints.hold = Vector3(sizes.main[0], sizes.main[1], sizes.main[2])
+		if sizes.has("cou"):
+			joints.neck = Vector2(sizes.cou[0], sizes.cou[1])
 	return joints
 
 

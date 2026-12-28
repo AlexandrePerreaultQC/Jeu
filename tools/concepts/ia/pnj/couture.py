@@ -13,6 +13,7 @@ import math
 
 import bmesh
 import numpy as np
+from scipy import ndimage
 
 import habits as H
 import opus_lib as L
@@ -26,7 +27,10 @@ FONDU = {'aisselle': 0.016, 'epaule': 0.046, 'bas': 1.235, 'haut': 1.340}   # ra
 MARGE = 0.018            # la maille dépasse la coupe d'autant avant d'être rognée : l'arête est nette
 RENTRE = (0.0065, 0.0018)   # la manche continue sous le buste : longueur, profondeur (m)
 POINTS = 34              # sommets communs aux deux bords d'une emmanchure
+AUTOUR = 0.045           # une manche se prolonge d'autant hors de sa grille (m)
 PRES = 0.0030            # un sommet plus près que ça de la coupe y est posé, au lieu de couper son arête (m)
+COUVERT = 5.0            # ce qu'une pèlerine couvre n'est plus gardé, aussi loin de son bord (« where » de couche)
+ENFONCE = 0.0060         # et plus près du bord, il est enfoncé d'autant (m)
 BISEAU = 0.9             # pente du flanc et du bras juste sous l'aisselle
 SOUS = 0.011             # l'éventail tourne un peu sous la couture : le creux de l'aisselle est rond
 
@@ -65,16 +69,33 @@ def _fond(a, b, k):
     return np.minimum(a, b) - h * h * k * F(0.25)
 
 
+def _prolonge(f):
+    """Une forme n'est sculptée que dans sa fenêtre (opus_lib.ell) : au-delà, la distance saute à un mètre,
+    et une étoffe épaisse posée dessus s'y coupait net, avec une tache sombre. Rend le même volume, la
+    distance prolongée."""
+    vide = f.d > 0.2
+    if not vide.any() or vide.all():
+        return f
+    loin, pres = ndimage.distance_transform_edt(vide, sampling=[float(a[1] - a[0]) for a in f.ax], return_indices=True)
+    out = L.Field(*f.ax)
+    out.d = np.where(vide, f.d[tuple(pres)] + loin.astype(F), f.d)
+    return out
+
+
 def _pose(bras, tout, s):
-    """Le volume d'une manche (repère de l'épaule), relu sur la grille du tronc, côté s."""
+    """Le volume d'une manche (repère de l'épaule), relu sur la grille du tronc, côté s. Il se prolonge
+    un peu hors de sa propre grille, sinon une pèlerine posée dessus s'y couperait net."""
     a, b = np.array([ax[0] for ax in bras.ax]), np.array([ax[-1] for ax in bras.ax])
-    lo, hi = a + SHOULDER, b + SHOULDER
+    lo, hi = a - AUTOUR + SHOULDER, b + AUTOUR + SHOULDER
     if s < 0:
         lo, hi = np.array([-hi[0], lo[1], lo[2]]), np.array([-lo[0], hi[1], hi[2]])
     sl = tuple(slice(max(int(np.searchsorted(ax, u)), 0), int(np.searchsorted(ax, v, 'right'))) for ax, u, v in zip(tout.ax, lo, hi))
     X, Y, Z = np.meshgrid(*[ax[k] for ax, k in zip(tout.ax, sl)], indexing='ij')
+    q = np.stack([(s * X - F(SHOULDER[0])).ravel(), (Y - F(SHOULDER[1])).ravel(), Z.ravel()], 1).astype(F)
+    d = bras.value(q)
+    loin = np.linalg.norm(q - np.clip(q, a, b), axis=1)
     out = np.full(tout.d.shape, 0.05, F)
-    out[sl] = bras.value(np.stack([(s * X - F(SHOULDER[0])).ravel(), (Y - F(SHOULDER[1])).ravel(), Z.ravel()], 1)).reshape(X.shape)
+    out[sl] = np.where((loin > 0) & (d < 0), 0.05, d + loin).reshape(X.shape)      # dedans, le bras reste coupé net
     return out
 
 
@@ -114,13 +135,14 @@ TOUR = 2 * (2 * 0.235 + math.pi * 0.118)      # le tour complet
 def coudre(tronc, bras, gauche=None, pli=None, epaule=None, aisselle=None, col=COL):
     """Un seul volume : le tronc (repère du modèle), la manche droite (repère de l'épaule) et la même à
     gauche, ou une autre. epaule, aisselle : rayons du raccord ; pli : le creux, imposé."""
-    out = Tout(*tronc.ax)
+    out, pareil = Tout(*tronc.ax), gauche is None
     k0, k1 = aisselle or FONDU['aisselle'], epaule or FONDU['epaule']
     k = (F(k0) + F(k1 - k0) * L.step(FONDU['bas'], FONDU['haut'], out.ax[1]))[None, :, None]
     out.tronc = tronc
-    out.bras = {1: _pose(bras, out, 1), -1: _pose(gauche or bras, out, -1)}
+    bras, gauche = _prolonge(bras), _prolonge(gauche or bras)
+    out.bras = {1: _pose(bras, out, 1), -1: _pose(gauche, out, -1)}
     out.d = _fond(_fond(tronc.d, out.bras[1], k), out.bras[-1], k)
-    if gauche is None and np.allclose(out.ax[0], -out.ax[0][::-1], atol=1e-4):
+    if pareil and np.allclose(out.ax[0], -out.ax[0][::-1], atol=1e-4):
         # l'épaule gauche est le miroir de la droite : la manche recopiée tombe juste sur son anneau
         w = (L.step(0.120, 0.165, np.abs(out.ax[0])) * (out.ax[0] < 0))[:, None, None] * L.step(1.18, 1.23, out.ax[1])[None, :, None]
         out.d = out.d * (1 - w) + out.d[::-1] * w
@@ -346,10 +368,24 @@ def _fenetre(f, s, x0=0.150, y0=0.94):
     return out
 
 
-def couche(p, tout, where, thick, name, mats, tris, relief=None, weight=None, lo=None, hi=None, band=0.055, base=None, sides='d', hidden=None):
+def _dessous(ob, at, where, out, tout):
+    """Ce qu'une épaisseur couvre, enfoncé près de son bord et retiré plus loin : deux mailles allégées
+    à part se traverseraient. at : l'origine de la pièce dans le repère du modèle."""
+    q = L.points(ob) + at
+    w = np.asarray(where(q.astype(F)), float)
+    under = out.value(q)
+    deep = ENFONCE * L.step(0.5, 2.5, w) * (under < 0.004)
+    L.set_points(ob, q - tout.normal(q) * deep[:, None] - at)
+    L.cull(ob, lambda _: (w > COUVERT) & (under < -0.002))
+
+
+def couche(p, tout, where, thick, name, mats, tris, relief=None, weight=None, lo=None, hi=None, band=0.055, base=None, sides='d', hidden=None, flanc=False):
     """Une épaisseur (pèlerine, fourrure) posée sur le vêtement cousu : du buste aux bras, coupée au
-    même anneau. base : le vêtement et ce qui s'y ajoute (une capuche) ; mats, tris : au buste, aux
-    bras. Rend son volume."""
+    même anneau. where : distance à son bord, en 4 à 6 mm ; base : le vêtement et ce qui s'y ajoute (une
+    capuche) ; mats, tris : au buste, aux bras (« x_bras » : la recette de x, dans le repère du modèle,
+    voir atelier._secours) ; flanc : sous l'aisselle elle habille le flanc, pas le bras (un vêtement
+    sans manches).
+    Rend son volume."""
     dessous = base or tout
     _, out = H.couche(dessous, where, thick, 'x', 'x', 1, relief, lo=lo, hi=hi, band=band, mesh=False)
 
@@ -359,8 +395,12 @@ def couche(p, tout, where, thick, name, mats, tris, relief=None, weight=None, lo
 
     def cache(q):
         return (dessous.value(q) < -0.0060) | (where(q.astype(F)) < -0.75)
+    for part, piece in [(0, 'torse')] + [(1 if s == 'd' else -1, 'bras_' + s) for s in sides]:
+        for ob in p.pieces.get(piece, []):
+            if ob.name in L.FIELDS:         # une étoffe sculptée, pas un accessoire
+                _dessous(ob, SHOULDER * (part, 1, 1) if part else np.zeros(3), where, out, tout)
     for part, piece, mat, n in [(0, 'torse', mats[0], tris[0])] + [(1 if s == 'd' else -1, 'bras_' + s, mats[1], tris[1]) for s in sides]:
-        f = _volume(tout, out.d, out.d, part)
+        f = _volume(tout, out.d, np.full_like(out.d, 0.05) if part and flanc else out.d, part)
         if part:
             f = _fenetre(f, part)
         ob = f.object('%s_%s' % (name, piece), mat, n, fine, detail=out, cache=cache)
@@ -376,20 +416,25 @@ def couche(p, tout, where, thick, name, mats, tris, relief=None, weight=None, lo
     return out
 
 
-def pelerine(p, tout, name, mat, tris, bas, cou=1.474, fente=None, epais=0.011, plis=0.008, nombre=9, monte=0.040, dents=None, base=None, relief=None, seed=4, weight=None, large=None):
+def pelerine(p, tout, name, mat, tris, bas, cou=1.474, fente=None, epais=0.011, plis=0.008, nombre=9, monte=0.040, dents=None, base=None, relief=None, seed=4, weight=None, large=None, encolure=None, cape=0.0):
     """Une pèlerine, un collet, un mantelet : la poitrine, le dos et le dessus des bras d'un seul tenant.
     bas, cou : hauteurs du bord et du col, nombres ou fonctions de l'angle (0 devant, pi derrière) ;
+    encolure : au lieu de cou, demi-largeur d'une encolure en ovale, pour une épaule aussi haute que lui ;
     monte : de combien le bord remonte sur le bras ; fente : demi-ouverture devant, au col puis en bas ;
     dents(s) : bord déchiqueté, selon la longueur s depuis le milieu du devant (m), le même des deux
     côtés ; plis, nombre : creux et serré des plis tombants ; large : demi-largeur, pour un collet qui
-    s'arrête avant les bras. Rend son volume."""
+    s'arrête avant les bras ; cape : de combien elle se soulève au dos, sur la cape qui en sort. Rend son
+    volume."""
     of = lambda v, a: np.asarray(v(a), F) if callable(v) else np.full(len(a), v, F)
 
     def where(q):
         x, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
         a = np.arctan2(x, -(z - 0.012))
         low = of(bas, a) + monte * L.step(0.150, 0.345, x) + (dents(np.abs(tour(q))) if dents else 0)
-        d = np.minimum(y - low, of(cou, a) - y)
+        haut = of(cou, a) - y
+        if encolure:
+            haut = (np.sqrt((x / encolure) ** 2 + ((y - 1.475) / 0.120) ** 2 + ((z + 0.015) / 0.155) ** 2) - 1) * 0.120
+        d = np.minimum(y - low, haut)
         if fente:
             half = fente[0] + (fente[1] - fente[0]) * np.clip((1.450 - y) / 0.150, 0, 1.3)
             d = np.where(z < 0.010, np.minimum(d, x - half), d)
@@ -400,8 +445,9 @@ def pelerine(p, tout, name, mat, tris, bas, cou=1.474, fente=None, epais=0.011, 
     def drape(q, n):
         x = np.abs(q[:, 0])
         h = plis * (H.plis(np.stack([x, q[:, 1], q[:, 2]], 1), np.stack([x, -x * 0.6 - 0.05, q[:, 2]], 1), nombre, 0.2, seed) - 0.35)
-        return h * L.step(1.470, 1.400, q[:, 1]) + (relief(q, n) if relief else 0)
-    return couche(p, tout, where, epais, name, (mat, mat), tris, drape, weight=weight, lo=(-0.45, 1.12, -0.36), hi=(0.45, 1.56, 0.36), base=base, sides='' if large else 'd')
+        h = h * L.step(1.470, 1.400, q[:, 1]) + cape * L.step(-0.03, 0.04, q[:, 2]) * L.step(1.400, 1.340, q[:, 1])
+        return h + (relief(q, n) if relief else 0)
+    return couche(p, tout, where, epais, name, (mat, mat + '_bras'), tris, drape, weight=weight, lo=(-0.45, 1.12, -0.36), hi=(0.45, 1.56, 0.36), base=base, sides='' if large else 'd')
 
 
 def lambeaux(creux, pas=0.075, seed=1):

@@ -171,8 +171,8 @@ def dent(bag, mat, at, way, face, size=0.030, wide=0.62):
     base = [a - s * w, a + n * size * 0.15, a + s * w, a - n * size * 0.07]
     tip = a + d * size + n * size * 0.03
     V_ = np.array(base + [tip])
-    faces = [(1, 0, 4), (2, 1, 4), (3, 2, 4), (0, 3, 4)]
-    uv = [(0.5, 0.0), (0.0, 0.0), (0.5, 1.0)] * 4
+    faces = [(1, 0, 4), (2, 1, 4), (3, 2, 4), (0, 3, 4), (0, 1, 2, 3)]      # la base, pour que la dent soit fermée : on sait où est son dehors
+    uv = [(0.5, 0.0), (0.0, 0.0), (0.5, 1.0)] * 4 + [(0.5, 0.0)] * 4
     bag.add(mat, V_, faces, uv)
 
 

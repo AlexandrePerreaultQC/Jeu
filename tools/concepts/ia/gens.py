@@ -14,7 +14,8 @@ import sys
 from PIL import Image
 
 SOURCE, OUT, ONLY = sys.argv[1], sys.argv[2], sys.argv[3:]
-GOBELIN = {'coude': -0.28}      # cotes qui changent d'un corps à l'autre, vues de l'épaule (folk_looks.gd)
+# Les cotes qui changent d'un corps à l'autre (joints_of dans soft_joints.gd ; GOBLIN dans folk_looks.gd).
+GOBELIN = {'coude': -0.28, 'main': [0, -0.33, -0.02], 'cou': [1.20, 1.26]}      # son menton pend devant sa poitrine
 CHOSEN = {  # choix d'Alexandre : numéro -> (modèle, son corps dans le dossier des modèles, ses cotes)
     '11.1': ('garde_braises', '11-1/corps', {}),
     '12.1': ('garde_routier', '12-1/corps', {}),

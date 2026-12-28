@@ -69,7 +69,8 @@ def un():
         ring = 0.0075 * (np.abs(np.sin(u / 0.052 * math.pi)) ** 0.8 * 1.6 - 0.8) + 0.0016 * L.fbm(q, 24, 2, 9)
         w = L.step(1.335, 1.395, q[:, 1] + 0.10 * np.abs(q[:, 0]))
         return fall * (1 - w) + ring * w
-    cf = J.couche(p, p.tout, cape, 0.010, 'chaperon', ('drap_chaperon', 'drap_chaperon'), (2000, 620), drape, lo=(-0.42, 1.20, -0.30), hi=(0.42, 1.56, 0.32), base=hood)
+    cf = J.couche(p, p.tout, cape, 0.010, 'chaperon', ('drap_chaperon', 'drap_chaperon_bras'), (2000, 900), drape, lo=(-0.42, 1.20, -0.30), hi=(0.42, 1.56, 0.32), base=hood,
+                  weight=lambda q: np.where((q[:, 1] > 1.462) & (q[:, 2] < 0.03), 0.40, 1.0))   # plus fin là où le col touche la mâchoire
     top = H.union(gamb, cf)
     bag = L.Kitbag()
     info = K.strap(bag, 'cuir_sangle', top, H.baudrier(top, (-0.150, 1.40), (0.165, 1.005)), 0.040, 0.007, lift=0.003, n=52, closed=True, smooth=4)
@@ -129,8 +130,8 @@ def un():
     v.eyes(eyes)
     v.lashes(eyes)
     p.bag('tete', eyes, 80)
-    p.put('tete', Q.moustache(v, thick=0.0150, wide=0.0125, droop=0.012, reach=0.047, tris=620, seed=4)[0])
-    p.put('tete', Q.cheveux(v, 'tignasse', 'poil_tete', 0.013, 1000, 3, way=lambda x, y, f: (x * 3, -1.0 + 0 * x, x * 0 - 0.3), high=0.01)[0])
+    p.put('tete', Q.moustache(v, thick=0.0150, wide=0.0125, droop=0.012, reach=0.047, tris=620, seed=4, frise=True)[0])
+    p.put('tete', Q.cheveux(v, 'tignasse', 'poil_tete', 0.013, 1000, 3, way=lambda x, y, f: (x * 3, -1.0 + 0 * x, x * 0 - 0.3), high=0.01, frise=True)[0])
     b, kettle = L.Kitbag(), L.Kitbag()
     prof = [(0.0, 1.808), (0.030, 1.804), (0.062, 1.789), (0.087, 1.760), (0.100, 1.724), (0.105, 1.698), (0.114, 1.690), (0.140, 1.677), (0.166, 1.659), (0.175, 1.652)]
 
@@ -181,7 +182,7 @@ def un():
             cuir_brassard=E.cuir((56, 38, 27), (118, 82, 56), seed=5), cuir_botte=B.cuir_botte(), drap_braies=lambda t: E.pieces_cousues(t, *E.drap(t, (56, 46, 38), (106, 90, 72), 7, dirt=0.5, mud=(-0.32, -0.46)), [((0.0, -0.395, -0.075), 0.044, 0.1, (92, 62, 42))], 2),
             corde=lambda t: M.cord(t, (92, 74, 50), (168, 144, 102), 0.0062), bois_pipe=lambda t: M.timber(t, (54, 30, 20), (104, 62, 40), 3), lueur_pipe=lambda t: E.braises(t, 3, size=260),
             metal_laiton=lambda t: E.laiton(t, (74, 50, 24), (178, 134, 68), seed=4, verdigris=0.25), metal_marmite=lambda t: E.acier(t, (28, 26, 26), (104, 98, 94), rust=0.35, seed=8, soot=0.6),
-            metal_chapel=acier(0.28, 1.0, 9), poil_barbe=E.poil((52, 30, 18), (118, 74, 44), (182, 134, 88), (1, -0.6, 0), seed=2), poil_tete=E.poil((40, 26, 18), (92, 62, 42), (146, 112, 82), seed=3), main_nue=V.main_nue('tannee', 3, 0.45))
+            metal_chapel=acier(0.28, 1.0, 9), poil_barbe=E.poil((52, 30, 18), (118, 74, 44), (182, 134, 88), (1, -0.6, 0), seed=2, frise=True), poil_tete=E.poil((40, 26, 18), (92, 62, 42), (146, 112, 82), seed=3, frise=True), main_nue=V.main_nue('tannee', 3, 0.45))
     B.peindre_tete(p, v, 'tannee', (92, 104, 82), 0.5, seed=4, stubble=0.75, stubble_color=(84, 66, 54), brow=(84, 56, 36), brow_thick=1.6, dirt=0.35, freckles=0.3)
 
     def garni(b):

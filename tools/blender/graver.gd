@@ -4,8 +4,8 @@ extends SceneTree
 ## godot --headless --path . -s tools/blender/graver.gd [-- --seulement=corps,equipement --depuis=<dossier>]
 
 const Hinges := preload("res://src/view/hinges.gd")
-const BossFlex := preload("res://src/view/boss_flex.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
+const BossFlex := preload("res://src/view/boss_flex.gd")
 const FineMesh := preload("res://tools/blender/maille_fine.gd")
 const Decor := preload("res://src/view/decor.gd")
 const PackedMesh := preload("res://src/view/packed_mesh.gd")

@@ -37,7 +37,7 @@ FICHES = {
         dict(titre="L'éclaireur des neiges", mots="Il vient du nord gelé : lamelles de corne, col de loup, masque fendu contre l'éclat de la neige, pierre de givre qui luit.",
              tete=1.60, rayon=0.38, lampes='0,1.24,-0.50,2.8,1.9,0.42,0.86,1.0;-0.55,1.75,-0.35,2.2,0.9,0.42,0.86,1.0'))),
     13: dict(nom='Seigneur du château', type='resident', kind='lord', arme='lordblade', decor='piliers', instant=16, marge_coup=0.92, choix=(
-        dict(titre='Le seigneur de la citadelle noire', mots="Il porte son château sur lui : couronne en citadelle, remparts aux épaules, façade forgée sur la cuirasse, et toutes les fenêtres s'allument.",
+        dict(titre='Le seigneur de la citadelle noire', mots="Il porte son château sur lui : couronne de fer noir à hautes lames, remparts aux épaules, façade forgée sur la cuirasse, et toutes les fenêtres s'allument.",
              tete=1.62, rayon=0.42, lampes='0,1.90,-0.42,2.8,1.6,1.0,0.80,0.36;0,1.20,-0.55,2.6,1.5,1.0,0.78,0.34'),
         dict(titre="Le roi au masque d'or", mots="Un côté du visage est brûlé, l'autre est un masque d'or fendu ; soleil ardent sur la poitrine, hermine, épée flamboyante.",
              tete=1.62, rayon=0.42, lampes='0,1.17,-0.50,3.0,2.2,1.0,0.56,0.18;-0.10,1.62,-0.42,1.6,0.8,1.0,0.50,0.16'),
@@ -72,7 +72,7 @@ FICHES = {
         dict(titre='Le vieux baleinier', mots="Il a tué la baleine et porte ses os : mâchoire dressée derrière lui, côtes pour cuirasse, dents pour couronne, et le feu Saint-Elme au bout.",
              tete=1.62, rayon=0.46, lampes='0,2.10,-0.35,3.2,2.2,0.52,0.42,1.0;-0.45,1.55,-0.60,2.0,1.1,0.55,0.50,1.0;0.45,1.55,-0.60,2.0,1.1,0.55,0.50,1.0'))),
     18: dict(nom='Gobelin', type='resident', kind='goblin', arme='dagger', decor='stalagmites', instant=2, choix=(
-        dict(titre='Le ferrailleur', mots="Il a vidé la cuisine d'une auberge et se bat dedans : passoire en casque, poêle en plastron, couverts en jupe, et une râpe à fromage pour lanterne.",
+        dict(titre='Le ferrailleur', mots="Il a vidé la cuisine d'une auberge et se bat dedans : une fourchette dans les cheveux ou une crête de couteaux, poêle en plastron, couverts en jupe, et une râpe à fromage pour lanterne.",
              tete=1.58, rayon=0.42, lampes='-0.42,1.70,-0.34,2.8,2.1,1.0,0.64,0.26;0.75,1.30,-1.30,2.6,0.6,1.0,0.60,0.30'),
         dict(titre='Le champignonneur', mots="Il cultive les champignons luisants des grottes, et ils poussent aussi sur lui : grand chapeau qui éclaire son visage, bocaux de spores, dague de silex.",
              tete=1.60, rayon=0.44, lampes='0,1.48,-0.60,2.0,1.5,0.30,1.0,0.86;-0.42,0.85,-0.55,1.6,0.9,0.30,1.0,0.86;0.20,1.55,0.55,1.8,1.0,0.30,1.0,0.86'),

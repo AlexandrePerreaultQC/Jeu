@@ -115,8 +115,8 @@ def un():
     bag, leaf = L.Kitbag(), L.Kitbag()
     R.ourler(bag, 'cuir_lisere', jf, inside, None, r=0.0056)
     # Cape rouge en lambeaux, et le col de la même étoffe
-    H.cape(bag, 'drap_rouge', 1.436, 0.690, 1.42, None, 0.236, 0.100, (0.150, 0.252), 11, 25, 8, 0.036, 0.0065, 0.110, 7, (0.0, 0.026))
-    J.pelerine(p, p.tout, 'mantelet', 'drap_rouge', (800, 330), lambda a: 1.322 - 0.030 * (1 - np.cos(a)) / 2, 1.474, (0.055, 0.125), 0.010, 0.010, 9, 0.0, J.lambeaux(0.030, 0.070, 4), H.union(p.tout, jf))
+    H.cape(bag, 'drap_rouge', 1.436, 0.690, 1.42, None, 0.236, 0.100, (0.150, 0.252), 11, 25, 8, 0.036, 0.0065, 0.110, 7, (0.0, 0.026), over=top, high=1.345)
+    J.pelerine(p, p.tout, 'mantelet', 'drap_rouge', (800, 330), lambda a: 1.322 - 0.030 * (1 - np.cos(a)) / 2, 1.474, (0.055, 0.125), 0.010, 0.010, 9, 0.0, J.lambeaux(0.030, 0.070, 4), H.union(p.tout, jf), cape=0.010)
     edge = lambda a: 1.440 + 0.036 * (1 - math.cos(a)) / 2   # bord de la chemise : creux devant, haut derrière
     K.closed_tube(bag, 'corde_col', [H._around(coat, edge(a), a, (0, 0.012), 0.001) for a in np.arange(26) / 26 * math.tau], 0.0038, 5)
     ring = np.array([H._around(coat, 1.480 - 0.012 * math.cos(a), a, (0, 0.012), 0.004) for a in np.linspace(0, math.tau, 25)])
@@ -573,8 +573,8 @@ def deux():
     bag, fine = L.Kitbag(), L.Kitbag()
     R.ourler(bag, 'metal_plomb', jf, inside, None, r=0.0058)
     # Linceul : longue cape en lambeaux, pèlerine
-    H.cape(bag, 'toile_suaire', 1.436, 0.285, 1.30, None, 0.246, 0.118, (0.152, 0.292), 13, 27, 8, 0.036, 0.0065, 0.170, 5, (0.0, 0.026))
-    J.pelerine(p, p.tout, 'pelerine', 'toile_suaire', (900, 300), lambda a: 1.306 - 0.045 * (1 - np.cos(a)) / 2, 1.476, (0.045, 0.105), 0.012, 0.011, 10, 0.045, J.lambeaux(0.040, 0.075, 6), H.union(p.tout, jf))
+    H.cape(bag, 'toile_suaire', 1.436, 0.285, 1.30, None, 0.246, 0.118, (0.152, 0.292), 13, 27, 8, 0.036, 0.0065, 0.170, 5, (0.0, 0.026), over=top, high=1.330)
+    J.pelerine(p, p.tout, 'pelerine', 'toile_suaire', (900, 300), lambda a: 1.306 - 0.045 * (1 - np.cos(a)) / 2, 1.476, (0.045, 0.105), 0.012, 0.006, 7, 0.045, J.lambeaux(0.040, 0.075, 6), H.union(p.tout, jf), encolure=0.150, cape=0.007)
     # Plaque de laiton pendue à deux chaînes
     c = np.asarray(top.front(0.0, 1.030), float) + (0, 0, -0.020)
     panneau(bag, 'metal_ci_git', c, (0, 0.06, -1.0), (0.178, 0.092), 0.0045, nails='metal_laiton', bow=0.012)
@@ -619,7 +619,7 @@ def deux():
     fore = B.avant_manche(p, gros=1.0, ampleur=0.008, amp=0.004, mat='velours_noir', tris=380)
     b = L.Kitbag()
     R.canon(b, 'metal_canon', fore, (-0.050, -0.095, -0.145, -0.190), 0.007, 'metal_plomb', 0.0036, flare=0.010)
-    R.coudiere(b, 'metal_plomb', 0.068, 0.0036, 'metal_plomb')
+    R.coudiere(b, 'metal_plomb', 0.085, 0.0036, 'metal_plomb')
     p.bag('avant_bras_d', b, 44)
     B.main(p, gros=1.04, gant=True, tris=1000)
     B.jambes(p, 1.0, 'velours_noir', haut=-0.060, revers=0.0, sangles=3, metal='metal_laiton', ampleur=0.010, tris=(560, 700, 750))
@@ -650,7 +650,7 @@ def deux():
     m.shape(lambda X_, Y, Z_: np.maximum(np.maximum((Z_ - F(o[2])) + F(0.030 * s_), F(o[1] - 0.0720 * s_) - Y + F(5.0) * (X_ ** 2)), Y - F(o[1] + 0.092 * s_)), [a[0] for a in m.ax], [a[-1] for a in m.ax], 0.003, 'keep')
     mask = m.object('masque', 'os_masque', 2300, lambda q: np.where(q[:, 1] < o[1] - 0.02, 0.5, 1.0))
     p.put('tete', mask)
-    p.put('tete', Q.barbe(v, full=0.0070, chin=0.018, low=-0.132, tris=700, seed=4)[0])
+    p.put('tete', Q.barbe(v, full=0.0070, chin=0.018, low=-0.132, tris=700, seed=4, frise=True)[0])
     p.put('tete', Q.moustache(v, thick=0.0115, wide=0.0105, droop=0.026, reach=0.040, tris=300, seed=4)[0])
     tufts, up, lines, wide = L.Kitbag(), [], [], []
     for k in range(11):   # longues mèches grises, sous le menton puis sur la poitrine
@@ -699,7 +699,7 @@ def deux():
     p.paint(velours_noir=velours, toile_suaire=shroud, drap_rouge=ROUGE, metal_cage=plomb(5, lambda q: [k * front(q) for k in cage(np.abs(q[:, 0]), q[:, 1])]), metal_plomb=plomb(6), metal_dalle=dalle, metal_canon=os_grave, metal_laiton=brass,
             metal_ci_git=plaque([('CI-GÎT', 1.25), ('LE BARON SUAIRE', 0.80), ('MORT PLUSIEURS FOIS', 0.55)], (0.178, 0.092)), metal_grille=acier(0.55, 0.65, 8, dark=(16, 16, 18), light=(70, 70, 76)), metal_verre=lambda t: (L.mix((18, 32, 32), (92, 124, 116), L.step(0.1, 0.9, np.abs(t.N[:, 2] * 0.7 + t.N[:, 0] * 0.7)) ** 2), np.zeros(len(t), F)),
             lueur_sable=lambda t: (L.mix((26, 122, 40), (130, 232, 92), np.clip(0.5 + 0.8 * L.gnoise(t.P * 420, 3), 0, 1)), np.zeros(len(t), F)), bois_sablier=lambda t: M.timber(t, (34, 20, 15), (88, 54, 36), 3, axis=1), cire=lambda t: (L.mix((150, 128, 96), (212, 192, 158), np.clip(0.55 + 0.45 * t.N[:, 1] + 0.3 * L.fbm(t.P, 40, 2, 3), 0, 1)), np.zeros(len(t), F)), meche=E.uni((20, 16, 14)),
-            os_masque=os_vieux, poil_barbe=E.lisse(E.poil((58, 54, 50), (122, 116, 108), (176, 170, 160), seed=2)), cuir_gant=E.cuir((22, 18, 18), (62, 50, 46), seed=6), cuir_botte=B.cuir_botte((26, 20, 18), (68, 52, 42)), cuir_sangle=E.cuir((26, 20, 18), (66, 48, 38), width=0.022), cuir_semelle=E.cuir((22, 18, 16), (52, 40, 32)))
+            os_masque=os_vieux, poil_barbe=E.poil((58, 54, 50), (122, 116, 108), (176, 170, 160), seed=2, frise=True), cuir_gant=E.cuir((22, 18, 18), (62, 50, 46), seed=6), cuir_botte=B.cuir_botte((26, 20, 18), (68, 52, 42)), cuir_sangle=E.cuir((26, 20, 18), (66, 48, 38), width=0.022), cuir_semelle=E.cuir((22, 18, 16), (52, 40, 32)))
     p.tile(poil_long=W.strands((56, 52, 48), (124, 118, 110), (178, 172, 162), 4, 30, wide=0.06, long=0.16), lueur_flamme=T.Swatch(E.flamme_tile((255, 176, 70), (240, 104, 20), (190, 44, 8)), 0.034, 0.030, 1.0, unit=True), frange_or=T.Swatch(M.strand_tile((70, 46, 20), (150, 108, 48), (204, 162, 92), 4, 22, wave=0.02, gap=0.5), 0.06, 0.12, 1.4, unit=True))
     p.finesse('torse_metal_ci_git', 2.8)
     p.finesse('masque', 1.8)
