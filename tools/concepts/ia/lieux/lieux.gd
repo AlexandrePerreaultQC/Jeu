@@ -10,7 +10,7 @@ extends SceneTree
 ##   seed, at, turn ; clear : {village, radius, dragon} ce qu'on retire ; ground : {i, h, road, inland} points
 ##   du relief changés ; glb, images : pièces et textures ; pieces : [[nom, x, y, z, cap, tangage, roulis, taille]] ;
 ##   lights : [[x, y, z, couleur, portée, force]] ; halos : [[x, y, z, couleur, rayon]] ; flames : [[x, y, z, taille]] ;
-##   pools : [[x, y, z, couleur, rayon, force, (plancher : hauteur, x0, x1, z0, z1)]] lueurs posées au sol la nuit ;
+##   pools : [[x, y, z, couleur, rayon, force, (plancher : hauteur, x0, x1, z0, z1 ; ou l'épaisseur du dallage sur le sol)]] lueurs posées au sol la nuit ;
 ##   smokes : [[x, y, z, largeur au pied, hauteur]] fumées des foyers ;
 ##   mirrors : [[x, y, z, couleur, force]] lanternes qui se reflètent dans l'eau, la nuit ;
 ##   trees : [[sorte, x, z, cap, taille]] ; people : [[sorte, x, z, cap, numéro, poste]] ;
@@ -538,9 +538,10 @@ func _banner(m: ShaderMaterial, code: String, f: Array, reach: float) -> void:
 
 ## Lueur posée au sol sous une lanterne : une nappe qui suit le relief (ou un plancher), ajoutée à l'image.
 func _pool(l: Array) -> void:
-	var flat := l.size() > 6
+	var flat := l.size() > 7
+	var lift: float = float(l[6]) if l.size() == 7 else 0.0
 	var at := _frame * Vector3(l[0], l[1], l[2])
-	var floor_y: float = float(l[6]) if flat else (_data.height_at(at.x, at.z) if _data != null else 0.0)
+	var floor_y: float = float(l[6]) if flat else (_data.height_at(at.x, at.z) + lift if _data != null else 0.0)
 	if at.y - floor_y > 9.0 or (_data != null and floor_y < 0.0):
 		return
 	var r := float(l[4])
@@ -554,7 +555,7 @@ func _pool(l: Array) -> void:
 			if flat:                                                # le rond s'arrête au bord du plancher
 				q = q.clamp(Vector2(l[7], l[9]), Vector2(l[8], l[10]))
 			var p := _frame * Vector3(q.x, 0, q.y)
-			p.y = (_data.height_at(p.x, p.z) if _data != null and not flat else floor_y) + 0.07
+			p.y = (_data.height_at(p.x, p.z) + lift if _data != null and not flat else floor_y) + 0.07
 			st.set_uv((q - middle) / (2.0 * r) + Vector2(0.5, 0.5))
 			st.set_normal(Vector3.UP)
 			st.add_vertex(p)

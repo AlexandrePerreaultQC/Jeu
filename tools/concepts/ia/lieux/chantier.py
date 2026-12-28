@@ -1259,7 +1259,7 @@ class Place:
                     pieces=[[key, 0, 0, 0, 0, 0, 0, 1] for key in self.objects],
                     lights=[[*num(l[:3]), l[3], float(l[4]), float(l[5])] for l in self.lights],
                     halos=[[*num(h[:3]), h[3], float(h[4])] for h in self.halos],
-                    pools=[[*num(p[:3]), p[3], float(p[4]), float(p[5]), *under(p)] for p in self.pools],
+                    pools=[[*num(p[:3]), p[3], float(p[4]), float(p[5]), *(num(p[6:7]) or under(p))] for p in self.pools],      # 7e valeur : dallage au-dessus du terrain
                     mirrors=[[*num(h[:3]), h[3], round(min(1.0, 0.42 * float(h[4])), 3)] for h in self.halos if self.mirror and h[1] > 0.3 and self.mirror(h[0], h[2])],
                     flames=[[*num(f[:3]), float(f[3])] for f in self.flames],
                     smokes=[[*num(s[:3]), *num(s[3:5])] for k, s in enumerate(self.smokes) if k % 3 != 1 or s[3] > 1.5], **(extra or {}))   # un foyer sur trois est froid

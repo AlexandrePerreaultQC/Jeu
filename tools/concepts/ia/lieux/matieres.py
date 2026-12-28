@@ -20,7 +20,7 @@ TILE = dict(bois=(2.4, 0.6), goudron=(2.4, 0.6), rouge=(2.4, 0.6), ocre=(2.4, 0.
             roc=(1.6, 1.6), ardoise=(1.0, 1.0), gazon=(1.6, 1.6), herbe=(1.0, 0.5), toile=(1.5, 1.5), corde=(0.16, 1.0),
             filet=(0.64, 0.64), os=(1.6, 0.8), fer=(0.8, 0.8), cuir=(1.2, 1.2), poisson=(1.0, 1.0), vitre=(1.0, 1.0),
             lueur=(1.0, 1.0), verre=(0.8, 0.8), terre=(1.6, 1.6),
-            falaise=(9.0, 9.0), neige=(4.0, 4.0), glace=(5.0, 5.0), basalte=(3.0, 1.5), cristal=(1.5, 1.5))
+            acier=(0.6, 0.6), falaise=(9.0, 9.0), neige=(4.0, 4.0), glace=(5.0, 5.0), basalte=(3.0, 1.5), cristal=(1.5, 1.5))
 
 PAINTS = dict(bois=dict(rough=0.86, bump=0.9), goudron=dict(rough=0.58, spec=0.5, bump=0.8), rouge=dict(rough=0.80, bump=0.8),
               ocre=dict(rough=0.80, bump=0.8), blanc=dict(rough=0.78, bump=0.8), bleu=dict(rough=0.80, bump=0.8),
@@ -31,7 +31,7 @@ PAINTS = dict(bois=dict(rough=0.86, bump=0.9), goudron=dict(rough=0.58, spec=0.5
               fer=dict(rough=0.55, metal=0.55, spec=0.5, bump=0.9), cuir=dict(rough=0.80, spec=0.3, bump=0.9, two=True),
               poisson=dict(rough=0.5, spec=0.5, bump=0.6, two=True), vitre=dict(rough=0.3, spec=0.5, glow=[0.36, 1.15], cold=0.55),
               lueur=dict(rough=0.4, spec=0.3, glow=[0.9, 2.6]), verre=dict(rough=0.10, spec=0.8, glow=[0.30, 2.1], rim=0.35), terre=dict(rough=1.0, spec=0.1, bump=1.0),
-              falaise=dict(rough=0.92, spec=0.25, bump=1.2), neige=dict(rough=0.88, spec=0.3, bump=0.5),
+              acier=dict(rough=0.42, metal=0.25, spec=0.6, bump=0.6), falaise=dict(rough=0.92, spec=0.25, bump=1.2), neige=dict(rough=0.88, spec=0.3, bump=0.5),
               glace=dict(rough=0.16, spec=0.7, bump=0.6, glow=[0.20, 0.50]), basalte=dict(rough=0.66, spec=0.45, bump=1.0),
               cristal=dict(rough=0.12, spec=0.8, bump=0.4, glow=[0.52, 1.45]))
 
@@ -376,6 +376,14 @@ def fer():
     c = mix((0.34, 0.35, 0.37), (0.55, 0.56, 0.58), step(-0.3, 0.4, fine))
     c = mix(c, mix((0.42, 0.22, 0.12), (0.66, 0.40, 0.22), step(-0.3, 0.4, fine)), 0.75 * rust)
     return c, 0.5 + 0.3 * fine + 0.3 * rust, 0.004
+
+
+def acier():
+    """Métal clair, brossé et rayé : lames, vasques de bronze (teintées)."""
+    big, fine = fbm(4, 4, 221, 4, 0.6), fbm(3, 90, 223, 3)
+    c = mix((0.60, 0.62, 0.65), (0.88, 0.90, 0.92), step(-0.4, 0.4, fine + 0.5 * big))
+    c = mix(c, (0.40, 0.34, 0.30), 0.55 * step(0.12, 0.42, big))
+    return c, 0.5 + 0.35 * fine + 0.2 * big, 0.002
 
 
 def cuir():

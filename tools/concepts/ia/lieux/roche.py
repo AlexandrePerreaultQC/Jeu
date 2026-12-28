@@ -138,6 +138,17 @@ class Cliffs:
             return np.minimum(flat, M.top + self.kerb[i] * 1.3 - np.maximum(np.linalg.norm(q, axis=1) - self.rim, 0) * self.tilt[i] * 1.5)
         return flat
 
+    def surface(self, q):
+        """Hauteur de la roche construite (ou du sentier, ou du sol) aux points q (n, 2)."""
+        q = np.asarray(q, float)
+        s, a = self.M.locate(q[:, 0], q[:, 1])
+        y = np.where((s >= 0) & (np.abs(a) < self.w), self.M.path_y(np.maximum(s, 0)), self.M.first(q[:, 0], q[:, 1]))
+        _, who = cKDTree(self.p).query(q)
+        for i in np.unique(who):
+            if self.rock[i]:
+                y[who == i] = self.tops(i, q[who == i])
+        return y
+
     def hollow(self, p, more=0.0):
         """Là où l'on joue : sentier, plateau, placette."""
         s, a = self.M.locate(p[:, 0], p[:, 1])

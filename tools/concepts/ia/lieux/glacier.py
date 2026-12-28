@@ -108,6 +108,54 @@ def fall(bag, line, wide, rng, out, mat='glace', tint=(0.84, 0.94, 1.0), lobes=5
     return P
 
 
+def cascade(bag, surface, start, out, wide, reach, rng, top=None, mat='glace', tint=(0.84, 0.94, 1.0), lobes=6, thick=0.55, step_=0.42, drips=26):
+    """Cascade gelée qui épouse la roche : surface(points (n, 2)) donne sa hauteur ; de start (x, z) vers out, sur reach mètres.
+    top : hauteur d'où elle tombe d'abord dans le vide. La nappe s'élargit en descendant et finit en langue."""
+    o = unit(np.asarray(out, float))[:2]
+    side = np.array((o[1], -o[0]))
+    nr, nu = int(reach / step_) + 1, lobes * 4 + 1
+    r, u = np.linspace(0, reach, nr), np.linspace(-1, 1, nu)
+    t = r / reach
+    phase = rng.uniform(0, 6.3, 4)
+    W = wide * (0.62 + 0.38 * np.minimum(t * 3, 1)) * np.where(t > 0.8, np.sqrt(np.clip(1 - ((t - 0.8) / 0.21) ** 2, 0.02, 1)), 1) * (1 + 0.12 * np.sin(r * 0.9 + phase[0]))
+    Q = np.asarray(start, float) + o * r[:, None, None] + side * (u[None] * W[:, None] / 2)[..., None]
+    y = np.full((nr, nu), -1e9)
+    for dr in (-0.5, 0.0, 0.5):                                                       # le plus haut des environs : la nappe passe par-dessus les arêtes
+        for du in (-0.45, 0.45):
+            y = np.maximum(y, surface((Q + o * dr + side * du).reshape(-1, 2)).reshape(nr, nu))
+    y = np.minimum.accumulate(y, 0)
+    lobe = np.abs(np.cos(np.pi * (u[None] * lobes / 2 + 0.25 * np.sin(r[:, None] * 0.8 + phase[1])))) ** 0.7
+    big = np.sqrt(np.clip(1 - u ** 2, 0, 1))[None]
+    bulge = big * (0.35 + 0.65 * lobe)
+    P = np.concatenate([Q + o * (bulge * thick * 0.8)[..., None], (y + thick * bulge * 0.7 - 0.06)[..., None]], 2)[..., (0, 2, 1)]
+    if top is not None:                                                                # chute libre : elle part du bord, au-dessus
+        n = max(4, int((top - y[0].max()) / 1.6))
+        first = P[0]
+        lift = np.linspace(0, 1, n + 1)[:-1, None, None]
+        high = np.stack([first[:, 0], np.full(nu, top), first[:, 2]], 1)
+        high[:, (0, 2)] = np.asarray(start) + (high[:, (0, 2)] - np.asarray(start)) * 0.86
+        P = np.concatenate([high + (first - high) * lift, P])
+        lobe = np.concatenate([np.repeat(lobe[:1], n, 0), lobe])
+    e1, e2 = np.gradient(P, axis=1), np.gradient(P, axis=0)
+    N = unit(np.cross(e1, e2))
+    face = np.array((o[0], 0.6, o[1]))
+    N = N * np.where((N @ face).mean() < 0, -1, 1)
+    s = np.concatenate([np.zeros((1, nu)), np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=2), 0)])
+    uv = np.stack([np.broadcast_to(u[None] * wide / 2 / TILE[mat][0], s.shape), s / TILE[mat][1] / 1.8], -1) + rng.random(2)
+    fall_ = np.clip(np.linalg.norm(np.gradient(P, axis=0)[..., (0, 2)], axis=2) / np.maximum(np.linalg.norm(np.gradient(P, axis=0), axis=2), 1e-6), 0, 1)
+    c = np.asarray(tint, float) * (0.62 + 0.48 * lobe[..., None])
+    c = mix(c, (0.97, 0.99, 1.0), (0.80 * step(0.75, 0.97, fall_))[..., None])          # la neige tient sur les replats
+    i, j = len(P) // 2, nu // 2
+    flip = np.dot(np.cross(P[i, j + 1] - P[i, j], P[i + 1, j] - P[i, j]), N[i, j]) < 0
+    grid(bag, mat, P, uv, np.clip(c, 0, 1), N, flip)
+    drop = -np.diff(P[..., 1], axis=0)
+    edges = np.argwhere(drop[:, 2:-2] > 1.6)
+    for i, j in edges[rng.permutation(len(edges))[:drips]]:
+        L = min(rng.uniform(0.7, 2.6), drop[i, j + 2] * 0.8)
+        icicle(bag, P[i, j + 2] + face * (1, 0, 1) * 0.12, L, 0.05 + 0.055 * L, rng, mat, tint)
+    return P
+
+
 def icicle(bag, at, long, r, rng, mat='glace', tint=(0.90, 0.97, 1.0), sides=5):
     """Glaçon pendu en at."""
     at = np.asarray(at, float)

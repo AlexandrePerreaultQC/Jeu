@@ -15,7 +15,12 @@ from chantier import TILE, UP, Bag, mix, spline, step, unit
 
 
 def _keep(L, field, name, folder, tris, lines):
-    """Range la maille, ses normales, sa courbure (creux et arêtes) et ses gravures posées sur la surface."""
+    """Range la maille, ses normales, sa courbure (creux et arêtes) et ses gravures ; puis une petite sœur, pour les stèles."""
+    _store(L, field, name, folder, tris, lines)
+    _store(L, field, name + '_petit', folder, tris // 5, lines)
+
+
+def _store(L, field, name, folder, tris, lines):
     import bpy
     v, q = field.mesh()
     v, q = L.largest(v, q)
