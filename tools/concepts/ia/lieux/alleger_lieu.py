@@ -43,11 +43,14 @@ CELL = 12.0                                                         # côté d'u
 ROUND, WIDER = 0.45, 2.0                                             # chanfrein : tourné d'au plus autant (cosinus) de sa voisine, tant de fois plus grande
 NEAR = 0.0035                                                       # écart permis de tout près (m) : arêtes et courbes à peine changées
 FAR = ((13.0, 0.016), (30.0, 0.042), (70.0, 0.10))                    # (distance où la forme prend la place, écart permis), mètres
+KEPT = {'herbe': (1.0, 0.5, 0.0), 'toile': (1.0, 1.0, 1.0)}          # jamais simplifiés (touffes, rayures peintes) : la part gardée de loin
+FIT = 0.35                                                          # de loin, un coin prend la teinte la plus proche des deux autres, à cet écart de normale près
 TINT, FACING = 0.35, 0.35                                           # poids de l'ombre peinte et des normales, de près
 VOXEL = 0.10                                                        # cubes où l'on cherche la place d'une caméra (m) : elle est à plus que ça de toute face
 REACHES = (0.2, 0.45, 0.9, 1.6)                                      # un regard cherche cette place à ces distances (m)
-LOOKS, LOWEST = 48, 0.06                                             # regards essayés depuis une face, et le plus rasant (cosinus)
-GRAIN, MOST = 0.12, 24                                              # un point essayé tous les tant de mètres d'une face, au plus tant
+LOOKS, LOWEST = 160, 0.03                                            # regards essayés depuis une face, et le plus rasant (cosinus)
+GRAIN, MOST = 0.08, 60                                              # un point essayé tous les tant de mètres d'une face, au plus tant
+WIDE = 0.02                                                         # une face plus grande (m²) reste toujours : une fente suffit pour la voir
 CORES = 4
 CORE = (-46, -52, 46, 68)                                            # où le relief est celui du plan : CORE de coast_catalog.gd
 
@@ -80,6 +83,15 @@ def read_glb(path, names):
             total += len(v)
     join = lambda parts, kind: np.concatenate(parts).astype(kind)
     return join(at, np.float32), join(normal, np.float32), join(uv, np.float32), join(tint, np.float32), join(layer, np.int32), join(index, np.int64).reshape(-1, 3)
+
+
+def righted(at, normal, tris):
+    """Une face regarde du côté de ses normales : les outils en tournent parfois à l'envers (l'autre bord d'une coque),
+    et le jeu ne montre que l'avant."""
+    v = at[tris]
+    turned = np.einsum('tkc,tc->t', normal[tris], np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])) < 0
+    tris[turned] = tris[turned][:, ::-1]
+    return tris
 
 
 class Space:
@@ -124,8 +136,9 @@ class Space:
 
 def seen(at, tris, both, soil):
     """Les faces qu'une caméra peut voir : un regard parti de l'un de leurs points arrive, avant toute autre face, là
-    où tient une caméra. both : faces vues des deux côtés, toujours gardées."""
+    où tient une caméra. both : faces vues des deux côtés, toujours gardées. Environ une minute par lieu."""
     space = Space(at, tris, soil)
+    both = both | (np.linalg.norm(np.cross(at[tris[:, 1]] - at[tris[:, 0]], at[tris[:, 2]] - at[tris[:, 0]]), axis=1) / 2 > WIDE)
     parts = [np.arange(k, len(tris), CORES) for k in range(CORES)]
     with multiprocessing.get_context('fork').Pool(CORES, _share, (at, tris, both, space)) as pool:
         found = pool.map(_seen, parts)
@@ -236,7 +249,7 @@ def near(at, normal, tint, index):
     return out[:count].astype(np.int64)
 
 
-def distant(at, normal, layer, spot, index, most):
+def distant(at, normal, layer, tint, spot, index, most):
     """Une forme lointaine de « index » (écart d'au plus « most ») : mêmes sommets, sans se soucier des coutures."""
     first = np.unique(spot, return_index=True)[1]                    # un sommet par endroit
     welded = first[spot[index]].astype(np.uint32)
@@ -259,14 +272,28 @@ def distant(at, normal, layer, spot, index, most):
     for i, tri in enumerate(t):
         choices = [order[begin[spot[v]]:begin[spot[v] + 1]] for v in tri]
         fit = [normal[c] @ face[i] for c in choices]
-        # Les trois coins de la même matière : celle du coin qui va le mieux.
+        # Les trois coins de la même matière, celle du coin qui va le mieux, et de teintes voisines : une planche
+        # sombre et une claire réunies feraient une traînée.
         best = max(range(3), key=lambda k: fit[k].max())
         mine = layer[choices[best][int(fit[best].argmax())]]
-        for k in range(3):
-            score = fit[k] - 4.0 * (layer[choices[k]] != mine)
-            out[i, k] = choices[k][int(score.argmax())]
+        score = [f - 4.0 * (layer[c] != mine) for f, c in zip(fit, choices)]
+        good = [c[s > s.max() - FIT] for s, c in zip(score, choices)]
+        if max(map(len, good)) > 1:
+            a, b, c = (tint[g] for g in good)
+            ab, bc, ca = (((p[:, None] - q[None]) ** 2).sum(2) for p, q in ((a, b), (b, c), (c, a)))
+            far = ab[:, :, None] + bc[None] + ca.T[:, None]
+            out[i] = [g[k] for g, k in zip(good, np.unravel_index(far.argmin(), far.shape))]
+        else:
+            out[i] = [g[0] for g in good]
     same = (layer[out[:, 0]] == layer[out[:, 1]]) & (layer[out[:, 1]] == layer[out[:, 2]])
     return out[same].ravel()
+
+
+def dyed(tint, layer):
+    """La couleur des sommets telle que la lit site_common.gdshaderinc : le rouge, puis la part des deux autres
+    (moitié = autant). Une pièce n'a qu'une teinte, ombrée d'un coin à l'autre : ses parts se répètent."""
+    red = np.maximum(np.round(np.clip(tint[:, 0], 0, 1) * 127), 1) / 127.5
+    return np.stack([red, *(np.clip(tint[:, k] / red / 2, 0, 1) for k in (1, 2)), layer / 255.0], 1).astype(np.float32)
 
 
 def faced(index):
@@ -280,6 +307,7 @@ def build(family, glb, plan, out, back=0.0):
     at[:, 2] -= back
     plan = json.load(open(plan))
     all_ = len(tris)
+    tris = righted(at, normal, tris)
     tris = tris[seen(at, tris, np.isin(layer[tris[:, 0]], [names.index(n) for n in THIN + NET if n in names]), Soil(plan, back))]
     spot = spots(at)
     tris = soften(at, normal, layer, spot, tris)
@@ -314,8 +342,15 @@ def build(family, glb, plan, out, back=0.0):
         s = spots(a)
         close = near(np.ascontiguousarray(a), n, c, local.ravel())
         shapes = [close]
-        for _, most in FAR:
-            shape = distant(np.ascontiguousarray(a), n, l, s, close, most)
+        whole = close.reshape(-1, 3)
+        lot = patch[used][whole[:, 0]] % 10 / 10                          # une touffe part ou reste entière
+        for step, (_, most) in enumerate(FAR):
+            part = np.full(len(whole), -1.0)
+            for name in KEPT:
+                if name in names:
+                    part[l[whole[:, 0]] == names.index(name)] = KEPT[name][step]
+            shape = distant(np.ascontiguousarray(a), n, l, c, s, whole[part < 0].ravel(), most)
+            shape = np.concatenate([shape, whole[lot < part].ravel()])
             if len(shape) < len(shapes[-1]) * 0.8 or len(shapes) > 1:
                 shapes.append(shape)
         shapes = shapes[:1] + (shapes[1:] if len(shapes) == 1 + len(FAR) else [shapes[-1]] * len(FAR))
@@ -328,11 +363,10 @@ def build(family, glb, plan, out, back=0.0):
         order = kept[np.argsort(place)]
         turn = np.zeros(len(a), np.int32)
         turn[order] = np.arange(len(order))
-        color = np.concatenate([np.clip(c[order], 0, 1), l[order][:, None] / 255.0], 1).astype(np.float32)
         pieces.append(dict(
             name='%s_%d_%d' % (SORTS[sort], cx, cz), sort=SORTS[sort], count=len(order),
             at=store(a[order].astype(np.float32)), normal=store(n[order].astype(np.float32)), uv=store(u[order].astype(np.float32)),
-            color=store(color), index=store(faced(turn[ordered])),
+            color=store(dyed(c[order], l[order])), index=store(faced(turn[ordered])),
             far=[[seen, *store(faced(turn[shape]))] for (seen, _), shape in zip(FAR, shapes[1:]) if len(shape)],
             gone=[seen for (seen, _), shape in zip(FAR, shapes[1:]) if len(shape) == 0][:1]))
     paints = []

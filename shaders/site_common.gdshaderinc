@@ -1,5 +1,5 @@
 // Matières des lieux au modèle d'un seul tenant (src/view/site_model.gd). La couche de l'image est dans l'alpha du
-// sommet, sa teinte et l'ombre des recoins dans sa couleur, son point d'image en mètres dans UV.
+// sommet, sa teinte et l'ombre des recoins dans sa couleur (tint_of), son point d'image en mètres dans UV.
 uniform sampler2DArray skins : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray reliefs : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 matter[32]; // rugosité, métal, reflet, relief
@@ -10,6 +10,11 @@ varying flat int layer;
 
 int layer_of(float alpha) {
 	return int(alpha * 255.0 + 0.5);
+}
+
+// La teinte est rangée en un ton et deux parts, qui se compriment mieux : voir dyed() d'alleger_lieu.py.
+vec3 tint_of(vec3 stored) {
+	return stored.r * vec3(1.0, stored.g * 2.0, stored.b * 2.0);
 }
 
 // Le relief de l'image, dans le repère que donnent les bords du point à l'écran : la maille n'a pas de tangentes.

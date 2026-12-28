@@ -7,6 +7,7 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Homes := preload("res://src/world/homes.gd")
 const StartPlaces := preload("res://src/world/start_places.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
+const CoastCatalog := preload("res://src/world/coast_catalog.gd")
 const GameRules := preload("res://src/game/rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -330,8 +331,16 @@ func _check_villages(d: IslandData, next: PackedInt32Array) -> void:
 	for b in d.buildings:
 		if b.kind.begins_with("castle"):
 			continue
-		var i := d.index_at(b.pos.x, b.pos.z)
-		if d.height_at(b.pos.x, b.pos.z) <= 0.0 or d.river_dist[i] <= 0.0:
+		var foot: Vector3 = b.pos
+		var deck: Dictionary = CoastCatalog.DECKS.get(b.kind, {})
+		if deck.has("level"): # un ponton se tient dans l'eau : son pied est au sec, relié à l'île, et son bout au large
+			var turn := Basis(Vector3.UP, b.rot)
+			foot += turn * Vector3(deck.walk[0].x, 0, deck.walk[0].y)
+			var tip: Vector3 = b.pos + turn * Vector3(deck.walk[-1].x, 0, deck.walk[-1].y)
+			if d.height_at(tip.x, tip.z) >= 0.0 or not _reaches_gate(d, next, d.index_at(foot.x, foot.z)):
+				_fail("ponton %s hors de l'eau, ou coupé de l'île, en (%.0f, %.0f)" % [b.kind, b.pos.x, b.pos.z])
+		var i := d.index_at(foot.x, foot.z)
+		if d.height_at(foot.x, foot.z) <= 0.0 or d.river_dist[i] <= 0.0:
 			_fail("bâtiment %s dans l'eau en (%.0f, %.0f)" % [b.kind, b.pos.x, b.pos.z])
 	if found != VILLAGES:
 		_fail("villages par niveau %s au lieu de %s" % [found, VILLAGES])

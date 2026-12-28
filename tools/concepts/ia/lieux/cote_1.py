@@ -18,6 +18,7 @@ FLAT = 3.6                      # hauteur du plateau
 DECK = 1.16                     # le pont de la taverne, dans le repère du navire
 TABLES = ((-1.25, -1.6), (1.20, -0.9), (-1.15, 3.0), (1.05, 4.0), (-0.9, 5.3))
 RISE = 1.5                      # la terrasse de la grande nef au-dessus de la place
+MASTS = 6.2                     # les deux bannières de son parvis, dans le jeu : de part et d'autre de la porte
 
 
 def roof(L, B, H, W, porch):
@@ -457,7 +458,7 @@ def village(survey, P=None):
 
     def terrace(x, z, h):                                                            # la grande nef domine la place
         if P.game:                                                                   # un talus d'une case, aux points de la grille
-            return h + RISE * np.interp(x, (-12, -8, 12, 16), (0, 1, 1, 0)) * np.interp(z, (-32, -28, 0, 4), (0, 1, 1, 0))
+            return h + RISE * np.interp(x, (-12, -8, 8, 12), (0, 1, 1, 0)) * np.interp(z, (-32, -28, 0, 4), (0, 1, 1, 0))
         d = np.maximum(np.abs(x - HALL[0]) / 12.0, np.abs(z - (HALL[1] - 5.0)) / 15.5)
         return h + 1.5 * (1 - step(0.86, 1.12, d))
     P.shape_ground(terrace)
@@ -472,6 +473,8 @@ def village(survey, P=None):
         (-24.0, 28.2, 73, 10.5, 2.85, 3.5, 'curl', 'rouge', 0, 3, (0.44, 0.38, 0.30), None),
         (16.0, 5.0, -19, 11.5, 3.0, 3.7, 'curl', 'ocre', 0, 3, (0.34, 0.42, 0.48), None), (23.6, 15.2, -46, 12.5, 3.25, 4.0, 'beast', 'bleu', 0, 0, (0.52, 0.34, 0.22), ('blanc', (0.80, 0.82, 0.80))),
         (27.2, 28.2, -73, 10.5, 2.85, 3.4, 'curl', 'rouge', 58, 0, (0.42, 0.44, 0.36), ('rouge', (0.80, 0.84, 0.84)))]
+    if P.game:                                                                       # hors du talus, large d'une case dans le jeu
+        homes[0] = (-14.95, 4.0) + homes[0][2:]
     walls = ((0.95, 0.87, 0.75), (0.90, 0.87, 0.81), (0.98, 0.88, 0.72), (0.92, 0.88, 0.80), (0.96, 0.88, 0.76), (0.93, 0.85, 0.73))
     green = []
     for k, (x, z, yaw, L, B, H, head, shut, opening, sh, leaf, paint) in enumerate(homes):
@@ -623,7 +626,7 @@ def forecourt(P, HALL, rng, g):
     b = Bag()
     x0, y1 = HALL[0], FLAT + RISE
     flags(b, P.ground, (x0, HALL[1] + 2.9), 6.0, 4.9, 0, 0.90, rng, drop=0.04, edge=0.5)
-    for s0, s1 in ((-8.6, x0 - 2.2), (x0 + 2.2, 12.6)):
+    for s0, s1 in ((-8.6, x0 - 2.2), (x0 + 2.2, 8.6)):
         at = flat_at((s0, y1 - 0.55, -0.10), (0, 0, 1))
         rubble(b, at, s1 - s0, 1.0, (0.62, 0.34), rng, tint=stones_tint(rng), top=lambda s: 0.98 + 0.06 * np.sin(s * 2.1), back=True)
         for s in np.arange(0.35, s1 - s0 - 0.2, 0.72):
@@ -636,9 +639,9 @@ def forecourt(P, HALL, rng, g):
         b.merge(brazier(rng), (x0 + s * 2.5, y1 + 0.82, -0.25), scale=0.9)
         m, _ = mast(rng, 7.4, 0.10, flag=np.array((0.76, 0.26, 0.21) if s < 0 else (0.44, 0.56, 0.60)), tint=(0.86, 0.77, 0.65), stones=False)
         banner(m, (0.0, 6.6, 0.10), 1.15, 3.4, (np.array(RED) * 1.2, np.array(CREAM)) if s < 0 else ((0.40, 0.52, 0.57), np.array(CREAM)), rng)
-        b.merge(m, (x0 + s * 7.4, y1, -1.1))
+        b.merge(m, (x0 + s * MASTS, y1, -1.1))
     for k in range(22):                                                              # le talus : des pierres dans l'herbe
-        x, z = rng.uniform(-10.5, 14.5), rng.uniform(0.8, 3.6)
+        x, z = rng.uniform(-10.5, 10.5), rng.uniform(0.8, 3.6)
         if abs(x - x0) > 2.7:
             s = rng.uniform(0.45, 1.05)
             boulder(b, (x, g(x, z) + s * 0.06, z), (s * 1.2, s * 0.75, s), int(rng.integers(9999)), 1, tint=stones_tint(rng), top=(0.56, 0.62, 0.47))
@@ -666,7 +669,7 @@ def solids(P, g):
     P.solid(2.0, 35.0, (1.1, 1.5, 1.1), 20)
     for x, z, yaw in ((11.5, 62, 14), (15.6, 63.5, -8), (-10.5, 52.5, 62)):
         P.solid(x, z, (1.5, 0.9, 4.8), yaw)
-    for x, z in ((-7.4, 25.6), (10.6, 25.6), (-7.0, 11.6), (10.4, 11.4), (-16.5, 41), (19.0, 33.4), (-5.9, -1.1), (8.9, -1.1)):
+    for x, z in ((-7.4, 25.6), (10.6, 25.6), (-7.0, 11.6), (10.4, 11.4), (-16.5, 41), (19.0, 33.4), (1.5 - MASTS, -1.1), (1.5 + MASTS, -1.1)):
         P.solid(x, z, (0.5, 7.0, 0.5))
     P.solid(-1.0, -0.25, (0.8, 1.0, 0.8))
     P.solid(4.0, -0.25, (0.8, 1.0, 0.8))

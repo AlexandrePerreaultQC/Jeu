@@ -10,7 +10,7 @@ void fragment() {
 	vec4 m = matter[layer];
 	vec4 s = shine[layer];
 	vec2 uv = UV * weave[layer].xy;
-	vec3 color = texture(skins, vec3(uv, float(layer))).rgb * COLOR.rgb;
+	vec3 color = texture(skins, vec3(uv, float(layer))).rgb * tint_of(COLOR.rgb);
 	if (m.w > 0.0) {
 		NORMAL = relief(normalize(NORMAL), VERTEX, uv, texture(reliefs, vec3(uv, float(layer))).xyz, m.w);
 	}
