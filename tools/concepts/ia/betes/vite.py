@@ -656,7 +656,17 @@ def _shade(P, N, solid, lo, cell, dirs, reach):
         vx, vy, vz = b * uz - c * uy, c * ux - a * uz, a * uy - b * ux
         spin = ((q * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff * math.tau
         cs, sn = math.cos(spin), math.sin(spin)
-        ox, oy, oz = P[q, 0] + a * cell * 1.7, P[q, 1] + b * cell * 1.7, P[q, 2] + c * cell * 1.7
+        up, free = 1.7, False
+        while up < 5.5:                                   # au creux d'un pli, le premier pas tombe dans la matière
+            ox, oy, oz = P[q, 0] + a * cell * up, P[q, 1] + b * cell * up, P[q, 2] + c * cell * up
+            i, j, l = int((ox - lo[0]) / cell), int((oy - lo[1]) / cell), int((oz - lo[2]) / cell)
+            if i < 0 or j < 0 or l < 0 or i >= nx or j >= ny or l >= nz or not solid[i, j, l]:
+                free = True
+                break
+            up += 0.7
+        if not free:                                      # caché : sombre, sans faire de tache noire au bord
+            out[q] = 0.30
+            continue
         hits = 0.0
         for k in range(m):
             e, f, g = dirs[k, 0] * cs - dirs[k, 1] * sn, dirs[k, 0] * sn + dirs[k, 1] * cs, dirs[k, 2]

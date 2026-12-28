@@ -403,7 +403,7 @@ def rousse(b, dressed, hd, p, cut, end):
             q = hd.at(.020 * k, -.012 + .004 * (j % 3), end - .012 - .007 * j)
             d = hd.way(k * 1.0, .10 - .10 * j + rnd.uniform(-.1, .1), .35 - .15 * j)
             L.tube(bag, 'moustache', np.array([q, q + d * .035, q + d * .070 + [0, -.008, 0]]), [.0011, .0008, .0002], 3, unit=True, caps=False)
-    b.bag('corps', bag, angle=50)
+    b.bag('corps', bag, angle=50, whole=True)
 
 
 # --- 32.2 : le vampire des cryptes ------------------------------------------------------------------------

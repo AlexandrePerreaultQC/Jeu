@@ -32,6 +32,10 @@ import pelage  # noqa: E402
 
 F = np.float32
 DRAFT = 'brouillon' in sys.argv
+LEGER = 'leger' in sys.argv[3:]   # la version rangée dans le jeu : mêmes formes, moins de triangles
+## Part des triangles gardée : volumes sculptés (tête à part), nombre de mèches (en deux tronçons au
+## plus, et plates quand on ne voit pas leur dessous) et petites pièces des sacs (boucles, cordes, crins).
+PARTS = {'volume': 0.40, 'tete': 0.46, 'meches': 0.90, 'troncons': 2, 'sac': 0.55}
 SLACK, KNEE = {'avant': 1.02, 'arriere': 1.09}, {'avant': 0.52, 'arriere': 0.50}  # LEG_PARTS d'animal_view.gd
 QUADRUPED = ['corps', 'tete', 'avant', 'avant_bas', 'avant_pied', 'arriere', 'arriere_bas', 'arriere_pied']
 
@@ -109,11 +113,14 @@ class Bete:
             return recipe(other)
         return paint
 
-    def bag(self, piece, bag, recipes=None, angle=50, fix=True, weight=None):
-        """Range un sac de pièces paramétrées (Kitbag, repère de la bête)."""
+    def bag(self, piece, bag, recipes=None, angle=50, fix=True, weight=None, whole=None):
+        """Range un sac de pièces paramétrées (Kitbag, repère de la bête). whole : gardé entier dans le
+        jeu ; toujours vrai des nappes à deux faces (fix=False), que l'allègement troue."""
         out = []
         for ob in bag.objects('%s_%s' % (piece, len(self.pieces.get(piece, []))), angle, fix):
             name = ob.material_slots[0].material.name
+            if LEGER and not (not fix if whole is None else whole):
+                alleger(ob, PARTS['sac'], angle)
             out.append(self.put(piece, ob, (recipes or {}).get(name), weight))
         return out
 
@@ -147,9 +154,45 @@ class Bete:
         return out
 
 
+def alleger(ob, share, angle=50, least=48):
+    """Garde cette part des triangles d'un petit objet ; en dessous de least, il reste entier."""
+    count = kit.triangles([ob])
+    if count * share < least:
+        return ob
+    forme.only(ob)
+    m = ob.modifiers.new('m', 'DECIMATE')
+    m.ratio = share
+    bpy.ops.object.modifier_apply(modifier='m')
+    return forme.soft(ob, angle)
+
+
 # --- Volumes ---------------------------------------------------------------------------
 
 STEP = 1.5 if DRAFT else 1.0
+
+
+def _objet(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, detail=None, tidy=True):
+    """Volume.object pour le modèle du jeu. L'allègement de Blender replie des centaines de faces à ce
+    compte de triangles (taches noires) ; celui de pyfqmr, presque aucune."""
+    import pyfqmr
+    v, q = self.mesh()
+    if keep_largest:
+        v, q = L.largest(v, q)
+    share = PARTS['tete' if name.startswith('tete') else 'volume']
+    small = pyfqmr.Simplify()
+    small.setMesh(np.asarray(v, float), np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]).astype(np.int32))
+    small.simplify_mesh(target_count=int(max(min(tris, 120), tris * share)), aggressiveness=4, preserve_border=False, verbose=False)
+    v, t, _ = small.getMesh()
+    ob = L.raw_object(name, v, np.asarray(t, np.int32), mat)
+    if tidy:
+        L.unfold(ob, self, 4)
+    L.own_normals(ob, self)
+    L.FIELDS[ob.name] = detail or self
+    return ob
+
+
+if LEGER:
+    L.Field.object = _objet
 
 
 def vol(x, y, z, pas):
@@ -259,8 +302,11 @@ class Coiffeur:
         f = how.pop('field', f)
         self.count += 1
         seed = how.pop('seed', self.count)
+        more = self.more
+        if LEGER:
+            more *= PARTS['meches']
         keep = where if self.mask is None else lambda q, n: where(q, n) * self.mask(q)
-        roots, _ = pelage.semer(plain, lambda q: np.full(len(q), space / math.sqrt(self.more)), seed, keep)
+        roots, _ = pelage.semer(plain, lambda q: np.full(len(q), space / math.sqrt(more)), seed, keep)
         if len(roots) == 0:
             return None
         mat, palette = how.pop('mat', self.mat), how.pop('palette', self.palette)
@@ -357,6 +403,7 @@ def touffes(name, mat, field, roots, guide, palette, coat=None, tones=None, long
     imposé (n, 3). closed : dessous fermé (mèches qu'on voit par en dessous ; oui d'office si elles
     se dressent). Rend l'objet (repère de la bête)."""
     closed = lift > 0.32 if closed is None else closed
+    segs = min(segs, PARTS['troncons']) if LEGER else segs
     P = np.asarray(roots, F).reshape(-1, 3)
     n = len(P)
     rnd = np.random.default_rng(seed)
@@ -395,28 +442,28 @@ def touffes(name, mat, field, roots, guide, palette, coat=None, tones=None, long
     B = L.unit(np.cross(T_, U))
     top = np.cross(B, T_)
     w = (wd[:, None] * prof[None])[..., None]
-    left, right = C - B * w / 2, C + B * w / 2
-    crest = C + top * w * thick
-    base = segs * 3 + 1                                          # segs anneaux de 3 points, puis la pointe
+    plate = LEGER and not closed                                 # le jeu : une bande sans arête, moitié moins de triangles
+    cols = (0.0, 1.0) if plate else (0.0, 0.5, 1.0)              # bords, et arête au milieu
+    m = len(cols)
+    base = segs * m + 1                                          # segs anneaux de m points, puis la pointe
     V = np.empty((n, base, 3))
     M = np.empty((n, base, 3))
-    skin = U
-    for k in range(segs):
-        V[:, k * 3], V[:, k * 3 + 1], V[:, k * 3 + 2] = left[:, k], crest[:, k], right[:, k]
-        own = top[:, k]
-        M[:, k * 3] = L.unit(L.unit(own * 0.6 - B[:, k]) * (1 - soft) + skin[:, k] * soft)
-        M[:, k * 3 + 1] = L.unit(own * (1 - soft) + skin[:, k] * soft)
-        M[:, k * 3 + 2] = L.unit(L.unit(own * 0.6 + B[:, k]) * (1 - soft) + skin[:, k] * soft)
+    for j, v in enumerate(cols):
+        x = v * 2 - 1
+        row = C + B * w * (x / 2) + top * w * thick * (0.4 if plate else 1 - abs(x))
+        own = L.unit(top * (0.6 if x else 1.0) + B * x)
+        V[:, j::m][:, :segs] = row[:, :segs]
+        M[:, j::m][:, :segs] = L.unit(own * (1 - soft) + U * soft)[:, :segs]
     V[:, -1] = C[:, -1]
-    M[:, -1] = L.unit(top[:, -1] * (1 - soft) + skin[:, -1] * soft)
+    M[:, -1] = L.unit(top[:, -1] * (1 - soft) + U[:, -1] * soft)
     tri, uv = [], []
     s = np.linspace(0, 1, segs + 1)
-    cols = (0.0, 0.5, 1.0)
+    pans = ((0, 1),) if plate else ((0, 1), (1, 2), (2, 0)) if closed else ((0, 1), (1, 2))
     for k in range(segs):
-        for a, b in ((0, 1), (1, 2), (2, 0)) if closed else ((0, 1), (1, 2)):
-            p, q = k * 3 + a, k * 3 + b
+        for a, b in pans:
+            p, q = k * m + a, k * m + b
             if k < segs - 1:
-                r, o = p + 3, q + 3
+                r, o = p + m, q + m
                 tri += [(p, r, o), (p, o, q)]
                 uv += [(s[k], cols[a]), (s[k + 1], cols[a]), (s[k + 1], cols[b]), (s[k], cols[a]), (s[k + 1], cols[b]), (s[k], cols[b])]
             else:
@@ -430,7 +477,7 @@ def touffes(name, mat, field, roots, guide, palette, coat=None, tones=None, long
     uvs[flip, :, 1] = 1 - uvs[flip, :, 1]
     # sens des faces : le dessus doit regarder dehors
     a, b, c = (V.reshape(-1, 3)[faces[:, k]] for k in range(3))
-    first = np.tile(np.arange(len(tri)) < 4, n)                                             # les deux pans du pied : ils regardent dehors
+    first = np.tile(np.arange(len(tri)) < (len(tri) if plate else 4), n)                    # les pans du pied : ils regardent dehors
     out = (np.cross(b - a, c - a) * np.repeat(top[:, 0], len(tri), 0)).sum(1)[first]
     uvs = uvs.reshape(-1, 3, 2)
     if np.median(out) < 0:
