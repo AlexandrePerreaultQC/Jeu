@@ -14,6 +14,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const Sharpness := preload("res://src/view/sharpness.gd")
 const Warmup := preload("res://src/view/warmup.gd")
+const Player := preload("res://src/player/player.gd")
 const BossVersions := preload("res://src/world/boss_versions.gd")
 
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
@@ -179,13 +180,19 @@ func _test_pictures() -> void:
 
 
 func _test_warmup() -> void:
+	var screen := SubViewport.new() # presque carré : le plus étroit
+	screen.size = Vector2i(1024, 768)
+	screen.own_world_3d = true
+	root.add_child(screen)
 	var camera := Camera3D.new()
-	root.add_child(camera)
+	camera.fov = Player.FOV
+	screen.add_child(camera)
 	var warmup := Warmup.new()
 	root.add_child(warmup)
 	warmup.setup(camera)
 	var done := [false]
 	warmup.finished.connect(func() -> void: done[0] = true)
+	_check_in_view(warmup, camera)
 	var all := warmup.get_child_count()
 	_check(all > Catalog.KINDS.size(), "toutes les bêtes et des combattants")
 	var island := Generator.generate(1)
@@ -199,6 +206,20 @@ func _test_warmup() -> void:
 	for k in Warmup.FRAMES + 2:
 		await process_frame
 	_check(done[0] and not is_instance_valid(warmup), "retiré après quelques images")
+	screen.queue_free()
+
+
+## Le moteur ne dessine pas ce qui sort de l'image, et ne prépare donc rien pour lui.
+func _check_in_view(warmup: Warmup, camera: Camera3D) -> void:
+	var outside := {}
+	for holder in warmup._line:
+		for node: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+			if node.mesh == null or not node.is_visible_in_tree():
+				continue
+			var box := node.global_transform * node.get_aabb()
+			if camera.get_frustum().any(func(side: Plane) -> bool: return side.distance_to(box.get_support(-side.normal)) > 0.0):
+				outside[holder.get_index()] = int(outside.get(holder.get_index(), 0)) + 1
+	_check(outside.is_empty(), "chargement : hors de l'image, silhouette -> pièces : %s" % [outside])
 
 
 ## L'île se prépare dans l'écran de départ ; « Jouer » la prend, sauf si les réglages ont changé.
