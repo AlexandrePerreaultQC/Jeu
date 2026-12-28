@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_test_limbs()
 	_test_hard()
 	_test_waist()
+	_test_facets()
 	_test_skirt()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [_checks, _failures, _errors.count])
 	quit(0 if _checks > 0 and _failures == 0 and _errors.count == 0 else 1)
@@ -91,6 +92,45 @@ func _test_waist() -> void:
 	_check(is_equal_approx(skirt[0].x, 0.30) and skirt[0].y == 0.0 and skirt[1].y == 1.0, "devant, derrière et de combien elle pend")
 	_check(skirt[0] == coat[0] and skirt[1] == coat[1], "le manteau pend comme la jupe")
 	_check(skirt[2].x == 0.0 and coat[2] == Vector2.ZERO, "à la ceinture et au-dessus, rien ne pend")
+	var hem := _parts("torse", [Vector3(0.05, float(SoftJoints.SKIRT.top) - SoftJoints.HEM / 2.0, 0.15), front, back])
+	_check(hem[0] == Vector2.ZERO, "juste sous la ceinture, un sommet arrondi au-dessus ne partirait pas avec un bras")
+
+
+## Un grand pan de cape, deux facettes cousues sur la diagonale, est coupé assez fin pour plier, sans s'ouvrir.
+func _test_facets() -> void:
+	var sheet := Rect2(-0.2, 0.4, 0.4, 0.8) # de part et d'autre de la ceinture
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	var points := PackedVector3Array()
+	for corner: Vector2 in [Vector2(0, 0), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0), Vector2(0, 1), Vector2(1, 1)]:
+		points.append(Vector3(sheet.position.x + corner.x * sheet.size.x, sheet.position.y + corner.y * sheet.size.y, 0.3))
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.ONE, Vector2.RIGHT, Vector2.ZERO, Vector2.DOWN, Vector2.ONE])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 3, 4, 5])
+	_check(SoftJoints.refined(arrays, "torse", "metal_plaque") == arrays, "une plaque de métal reste d'un bloc")
+	_check(SoftJoints.refined(arrays, "bras_d", "laine") == arrays, "une manche garde ses facettes")
+	var fine := SoftJoints.refined(arrays, "torse", "laine")
+	var at: PackedVector3Array = fine[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = fine[Mesh.ARRAY_INDEX]
+	var area := 0.0
+	var longest := 0.0
+	var used := {} # arête, par ses deux bouts -> de combien de facettes elle est le bord
+	for t in range(0, index.size(), 3):
+		var a := at[index[t]]
+		area += (at[index[t + 1]] - a).cross(at[index[t + 2]] - a).z / 2.0
+		for k in 3:
+			var ends := [at[index[t + k]], at[index[t + (k + 1) % 3]]]
+			ends.sort()
+			used[ends] = int(used.get(ends, 0)) + 1
+			if minf(ends[0].y, ends[1].y) < float(SoftJoints.SKIRT.top):
+				longest = maxf(longest, (ends[0] as Vector3).distance_to(ends[1]))
+	_check(longest > 0.0 and longest <= SoftJoints.CREASE, "ce qui pend a de petites facettes (%.3f m)" % longest)
+	_check(is_equal_approx(absf(area), sheet.get_area()), "elles couvrent tout le pan, une seule fois (%.4f)" % area)
+	for ends: Array in used:
+		var middle: Vector3 = (ends[0] + ends[1]) / 2.0
+		var inside := sheet.grow(-0.0001).has_point(Vector2(middle.x, middle.y))
+		_check(used[ends] == (2 if inside else 1), "aucune fente entre deux facettes, même à la couture")
 
 
 ## Un panneau, devant (forward 1) ou derrière (-1), pour une cuisse et un tibia à ces angles vers l'avant.

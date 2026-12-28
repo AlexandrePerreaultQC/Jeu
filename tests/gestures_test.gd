@@ -50,6 +50,7 @@ const STANCES := {
 	"accroupi, en garde": {"crouched": true, "ready": true}, "en parade": {"ready": true, "guard": true},
 }
 const IN_BODY := 0.12 ## longueur d'arme permise contre le ventre (m)
+const ELBOW_STEP := 0.26 ## chemin d'un coude en une image d'un coup à deux mains (m)
 
 var _errors := ErrorCounter.new()
 var _failures := 0
@@ -438,7 +439,8 @@ func _held() -> void:
 
 
 ## Chaque coup de chaque arme : la main droite suit le geste, la gauche reste sur le manche,
-## l'arme ne traverse ni le corps ni le sol, et le tranchant va devant à l'impact.
+## l'arme ne traverse ni le corps ni le sol, et le tranchant va devant à l'impact. Aucun coude ne passe
+## derrière la tête ni à travers le cou, et ceux d'une arme à deux mains ne sautent pas.
 func _strikes() -> void:
 	for weapon: String in _carried():
 		if CombatAnim.is_ranged(weapon) or Rules.is_weaponless(weapon):
@@ -459,6 +461,7 @@ func _strikes() -> void:
 			var steps := ceili((windup + Rules.RECOVERY) * 60.0) + 2
 			var box := AABB() if weapon == "fists" else LootView.weapon_mesh(weapon).get_aabb()
 			var blade := Vector3.INF
+			var elbows := [Vector3.INF, Vector3.INF]
 			for n in steps:
 				anim.advance(1.0 / 60.0)
 				motion.want_ready = anim.on_guard()
@@ -471,6 +474,15 @@ func _strikes() -> void:
 				var aim: Vector3 = _rig.chest.global_transform * pose.hands[1]
 				_check(wrist.distance_to(aim) < NEAR, "%s : main droite à %.2f m du geste" % [what, wrist.distance_to(aim)])
 				_check(wrist.y > 0.3, "%s : main au sol" % what)
+				for i in 2:
+					var arm := -_rig.arms[i].basis.y # vers où va le haut du bras, vu du buste
+					var elbow := _rig.arms[i].transform * _rig.elbows[i].position
+					_check(arm.y < 0.3 or arm.z < 0.2, "%s : coude %d derrière la tête" % [what, i])
+					_check(elbow.y < Body.SHOULDER.y or Vector2(elbow.x, elbow.z).length() > 0.13, "%s : coude %d dans le cou" % [what, i])
+					if held.has("grip") and elbows[i] != Vector3.INF:
+						var far: float = elbow.distance_to(elbows[i])
+						_check(far < ELBOW_STEP, "%s : le coude %d saute de %.2f m" % [what, i, far])
+					elbows[i] = elbow
 				if weapon == "fists":
 					continue
 				var at := _weapon_at(box)

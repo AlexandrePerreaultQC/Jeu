@@ -4,6 +4,7 @@ extends "res://tools/capture_beauty.gd"
 
 const Breeds := preload("res://src/creatures/breeds.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
 ## Bêtes sauvages : image -> [bête, rang de sa race, combien, heure, distance (m)].
 const WILD := {
@@ -171,7 +172,7 @@ func _cave(shot: String, line: Array) -> void:
 
 
 func _new(kind: String, breed: int, at: Vector3) -> RefCounted:
-	var c: RefCounted = _sim.population._add(_sim, kind, Vector2(at.x, at.z), 950 + _extra.size(), -1)
+	var c: RefCounted = _sim.population.add(_sim, kind, Vector2(at.x, at.z), 950 + _extra.size(), -1, Catalog.KINDS[kind].get("archer", ""))
 	c.breed = breed
 	c.pos = _ground(at)
 	c.rest_until = 1e9

@@ -23,6 +23,11 @@ const WRIST_PASSES := 4    ## au plus, pour que la main d'un poignet qui plie ar
 const WRIST_NEAR := 0.004
 const RIDER_KNEE := 0.95 ## pli du genou en selle (rad)
 const RIDER_HEEL := 0.70 ## le pied reste presque à plat, talon bas (rad)
+## Un coude ne passe ni derrière la tête ni à travers la poitrine. Celui qui pointe en arrière vient
+## devant et en bas quand la main croise le corps (across : de combien, en m, vue de l'épaule ; from :
+## à quelle hauteur), devant et en dehors quand elle monte plus haut que l'épaule (above).
+const ELBOW_ROOM := {"across": Vector2(0.10, 0.34), "from": Vector2(-0.30, 0.10), "crossed": Vector3(0.3, -1.2, -0.5),
+		"above": Vector2(0.12, 0.36), "raised": Vector3(0.75, -0.2, -0.65)}
 
 var hips: Node3D
 var chest: Node3D                ## porte bras, tête, sac, arme au dos
@@ -259,6 +264,7 @@ func soften() -> void:
 ## haft. grip : de combien le poing gauche s'y referme aussi (0 : il reste dans l'axe de son bras).
 ## Quand le poignet plie, c'est lui que vise l'avant-bras, et la main part de là vers la poignée.
 func _pose_arm(i: int, target: Vector3, pole: Vector3, haft: Vector3, grip: float) -> void:
+	pole = _free_elbow(i, target, pole)
 	_aim_arm(i, target, _fore, pole)
 	var closed := _closed_fist(i, haft, grip)
 	if _wrist > 0.0:
@@ -273,6 +279,18 @@ func _pose_arm(i: int, target: Vector3, pole: Vector3, haft: Vector3, grip: floa
 				break
 			out = (out + now).normalized() * _wrist
 	_set_wrist(i, (arms[i].basis * elbows[i].basis).transposed() * closed)
+
+
+## Vers où pointe le coude pour que le bras contourne la tête et la poitrine (ELBOW_ROOM).
+static func _free_elbow(i: int, target: Vector3, pole: Vector3) -> Vector3:
+	var back := clampf(pole.z * 2.0, 0.0, 1.0) # un coude déjà placé devant (l'archer) ne bouge pas
+	if back == 0.0:
+		return pole
+	var mirror := Vector3(_side(i), 1, 1)
+	var hand := target * mirror - Body.SHOULDER
+	var across := smoothstep(ELBOW_ROOM.across.x, ELBOW_ROOM.across.y, -hand.x) * smoothstep(ELBOW_ROOM.from.x, ELBOW_ROOM.from.y, hand.y)
+	var above := smoothstep(ELBOW_ROOM.above.x, ELBOW_ROOM.above.y, hand.y)
+	return pole.lerp(ELBOW_ROOM.crossed * mirror, across * back).lerp(ELBOW_ROOM.raised * mirror, above * back)
 
 
 ## Tourne une main (closed, vue du coude) autour de la jointure du poignet.

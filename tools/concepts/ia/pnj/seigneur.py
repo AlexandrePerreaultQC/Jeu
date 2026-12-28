@@ -179,6 +179,7 @@ def un():
         return plate + spine
     steel, sf, inside = R.plastron(body, 0.0028, 0.010, 0.012, 0.985, 0.110, 0.112, 0.020, keel=0.002, rim=0.0, relief=work, name='cuirasse', mat='metal_noir', tris=2000)
     p.put('torse', steel)
+    p.cache('cotte_haut', lambda q: inside(q) > 0.018)      # sous l'acier, l'étoffe ne suit pas les bras
     bag = L.Kitbag()
     R.ourler(bag, 'metal_cuivre', sf, inside, 0.990, r=0.0054)
 

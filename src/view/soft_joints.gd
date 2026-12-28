@@ -33,6 +33,10 @@ const HUMAN := {"armpit": Vector2(-0.078, -0.103), "fan": 0.10, "sewn": 0.010, "
 		"elbow": 0.060, "knee": 0.070, "elbow_at": Body.ELBOW.y, "knee_at": Body.KNEE.y,
 		"wrist": 0.024, "wrist_at": 0.082, "cuff": Vector2(0.050, 0.085), "hold": Body.HAND - Body.ELBOW,
 		"over": Vector2(0.105, 0.145), "over_low": Vector2(-0.30, -0.20), "flank": Vector2(0.04, 0.08), "neck": Vector2(1.425, 1.525)}
+## Ce qui change pour des bras nus : la boule de l'épaule monte avec le bras, et rien du buste ne repose dessus.
+const BARE := {"sewn": 0.004, "free": 0.100, "over": Vector2(-2.0, -1.0)}
+## Pour une cape qui pend derrière les bras : ils ne lèvent que ce qui est posé sur l'épaule.
+const CLOAKED := {"over_low": Vector2(-0.12, -0.04)}
 ## Réglages de ce qui pend (m, rad). Vu de côté, chaque panneau, devant et derrière, est un fil tendu
 ## depuis la ceinture qui passe au large du genou et de la cheville, puis tombe d'aplomb. top : hauteur
 ## de la ceinture ; out : de l'axe du corps au tissu, à la ceinture ; back : demi-épaisseur du passage
@@ -45,12 +49,17 @@ const HUMAN := {"armpit": Vector2(-0.078, -0.103), "fan": 0.10, "sewn": 0.010, "
 const SKIRT := {"top": 0.90, "out": 0.12, "back": 0.09, "knee": 0.10, "ankle": 0.075, "flare": Vector3(0.34, 0.27, 0.05),
 		"low": 0.05, "relax": 0.3, "pull": 0.2, "soft": 0.10, "round": 0.05, "lie": 0.35}
 const HANGS := 10.0 ## hauteur sous laquelle tout pend, pour une pièce qui n'est que jupe
+## Juste sous la ceinture (m), un sommet du buste n'a aucune part : arrondi au-dessus, il ne suit pas un bras.
+const HEM := 0.002
 const PANELS: Array[Array] = [[&"hang_front_left", &"hang_back_left"], [&"hang_front_right", &"hang_back_right"]]
 ## Matières dures : un morceau d'un seul tenant (boucle, rivet, épaulière) ne se tord pas, il prend
 ## les parts de son milieu.
 const HARD: Array[String] = ["metal", "os", "bois", "ecorce", "bouleau", "roche", "lueur", "bouclier", "corne", "ivoire", "boucle", "perle"]
 ## Sauf celles-ci : une cotte de mailles suit le bras comme une étoffe.
 const SUPPLE: Array[String] = ["metal_maille"]
+## Une facette ne plie pas : plus longue que cela sous la ceinture (m), elle coupe au plus court quand la jambe
+## pousse le tissu, et sa doublure ou la jupe du dessous sort au travers.
+const CREASE := 0.09
 
 
 ## Les parts des sommets d'une surface : x pour l'os d'avant, y pour l'os d'après. Vide si la pièce
@@ -61,8 +70,7 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 		return PackedVector2Array()
 	var place: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var tops := PackedFloat32Array() # le haut de son morceau, s'il est dur
-	var is_a := func(start: String) -> bool: return material.begins_with(start)
-	if HARD.any(is_a) and not SUPPLE.any(is_a):
+	if _hard(material):
 		var lumps := _lumps(place, arrays[Mesh.ARRAY_INDEX])
 		place = lumps[0]
 		tops = lumps[1]
@@ -89,19 +97,79 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 			"torse":
 				if not tops.is_empty() and tops[i] > SKIRT.top and 2.0 * p.y - tops[i] < SKIRT.top:
 					continue # une pièce dure à cheval sur la ceinture tient au buste
-				out[i] = _hung(p) if p.y < SKIRT.top else Vector2(_carried(p - Body.SHOULDER, joints),
+				out[i] = _hung(p) if p.y < SKIRT.top - HEM else Vector2(_carried(p - Body.SHOULDER, joints),
 						_carried(Vector3(-p.x, p.y, p.z) - Body.SHOULDER, joints))
 	return out
 
 
+## La même surface, dont ce qui pend a des facettes assez petites pour plier (CREASE). Deux facettes voisines
+## coupent leur arête commune au même milieu : rien ne s'ouvre.
+static func refined(arrays: Array, piece: String, material: String) -> Array:
+	if not _limb(piece) in ["torse", "bas"] or _hard(material):
+		return arrays
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	for kind: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV]:
+		out[kind] = arrays[kind]
+	var middles := {} # arête (le plus petit sommet d'abord) -> son milieu
+	var whole := PackedInt32Array()
+	var left: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	while not left.is_empty():
+		var cut := PackedInt32Array()
+		for t in range(0, left.size(), 3):
+			var middle := PackedInt32Array()
+			for k in 3:
+				middle.append(_middle(out, left[t + k], left[t + (k + 1) % 3], middles))
+			var first := 0 # un coin dont l'arête est coupée, juste après une arête entière s'il y en a une
+			while first < 3 and (middle[first] < 0 or (middle[(first + 2) % 3] >= 0 and middle.has(-1))):
+				first += 1
+			if first == 3:
+				whole.append_array(left.slice(t, t + 3))
+				continue
+			var a := left[t + first]
+			var b := left[t + (first + 1) % 3]
+			var c := left[t + (first + 2) % 3]
+			var ab := middle[first]
+			var bc := middle[(first + 1) % 3]
+			var ca := middle[(first + 2) % 3]
+			if bc < 0:
+				cut.append_array([a, ab, c, ab, b, c])
+			elif ca < 0:
+				cut.append_array([ab, b, bc, a, ab, bc, a, bc, c])
+			else:
+				cut.append_array([a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca])
+		left = cut
+	out[Mesh.ARRAY_INDEX] = whole
+	return out
+
+
+## Le sommet au milieu d'une arête trop longue qui pend, ajouté à la surface la première fois ; -1 : elle reste entière.
+static func _middle(arrays: Array, a: int, b: int, middles: Dictionary) -> int:
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	if minf(at[a].y, at[b].y) >= float(SKIRT.top) or at[a].distance_to(at[b]) <= CREASE:
+		return -1
+	var edge := Vector2i(mini(a, b), maxi(a, b))
+	if not middles.has(edge):
+		middles[edge] = at.size()
+		for kind: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV]:
+			var half: Variant = (arrays[kind][a] + arrays[kind][b]) / 2.0
+			arrays[kind].append(half.normalized() if kind == Mesh.ARRAY_NORMAL else half)
+	return middles[edge]
+
+
 ## Les réglages d'un modèle : ceux du corps humain, avec les cotes de son fichier .json (« aisselle » :
-## [x, y] ; « coude », « genou » : hauteurs ; « main » : la poignée, vue du coude ; « cou » : [bas, haut]).
+## [x, y] ; « coude », « genou » : hauteurs ; « main » : la poignée, vue du coude ; « cou » : [bas, haut] ;
+## « bras_nus » : BARE ; « cape » : CLOAKED).
 static func joints_of(path: String) -> Dictionary:
 	var joints := HUMAN.duplicate()
 	var sizes: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 	if sizes is Dictionary:
 		if sizes.has("aisselle"):
 			joints.armpit = Vector2(sizes.aisselle[0], sizes.aisselle[1])
+		if sizes.get("bras_nus", false):
+			joints.merge(BARE, true)
+		if sizes.get("cape", false):
+			joints.merge(CLOAKED, true)
 		joints.elbow_at = sizes.get("coude", joints.elbow_at)
 		joints.knee_at = sizes.get("genou", joints.knee_at)
 		if sizes.has("main"):
@@ -297,6 +365,12 @@ static func _most(a: float, b: float, soft: float) -> float:
 ## 0 bien au-dessus d'une articulation, 1 bien au-dessous, la moitié juste dessus.
 static func _past(above: float, blend: float) -> float:
 	return smoothstep(blend, -blend, above)
+
+
+## Une matière dure, dont chaque morceau reste d'un bloc.
+static func _hard(material: String) -> bool:
+	var is_a := func(start: String) -> bool: return material.begins_with(start)
+	return HARD.any(is_a) and not SUPPLE.any(is_a)
 
 
 ## Le morceau d'un seul tenant auquel appartient chaque sommet : son milieu, puis la hauteur de son sommet.
