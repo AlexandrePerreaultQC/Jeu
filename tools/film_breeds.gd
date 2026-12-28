@@ -41,7 +41,7 @@ const SHOTS := {
 			"eye": [Vector3(0.8, 1.6, 3.2), Vector3(-0.5, 1.5, 2.6)], "aim": [Vector3(0.0, 1.55, 0.0), Vector3(0.0, 1.55, 0.0)]},
 	"mere": {"cave": "spider", "seconds": 3.6,
 			"cast": [["brood_spider", 2, 0.0, 0.0, 1.2]], "blows": [[2.2, 0, "fangs"]],
-			"eye": [Vector3(3.4, 1.6, 3.4), Vector3(1.4, 1.35, 4.2)], "aim": [Vector3(0.0, 0.85, 0.0), Vector3(0.0, 0.85, 0.2)]},
+			"eye": [Vector3(3.8, 1.7, 3.8), Vector3(1.6, 1.45, 4.9)], "aim": [Vector3(0.0, 0.7, 0.0), Vector3(0.0, 0.7, 0.2)]},
 }
 
 var _step := 1 ## une image gardée sur tant
