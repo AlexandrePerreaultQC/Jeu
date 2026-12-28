@@ -28,6 +28,12 @@ Cri d'arrivée et rugissements : `DRAGON_SOUNDS`. Blessure et mort : `ANIMAL_SOU
 morsure, queue, retombées : `MOVE_SOUNDS` (joués quand le coup porte). Battements d'ailes
 en vol : `WINGBEATS`.
 
+## Boss et chocs d'armes
+
+Recettes dans `bosses()` (`build_sounds.py`) : cris de gorille, chameau, ours et troll
+(peu ralentis, pour ne pas sonner étouffé ou creux), chocs de haches, masses et sabres
+réels et filtrés. Pas de tôle ni de tintement long (« boîte de conserve »).
+
 ## Où changer quoi
 
 | Pour changer | Fichier |

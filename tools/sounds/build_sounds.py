@@ -62,6 +62,9 @@ SOURCES = {
     "magic": ("80-cc0-rpg-sfx", "rubberduck", "80 CC0 RPG SFX"),
     "bones": ("deep-bone-crackbreak-sfx", "Zane Little Music", "Deep Bone Crack/Break SFX"),
     "drips": ("dripping-water-loop", "qubodup", "Dripping water loop"),
+    "impacts": ("medieval-sound-effects-weapon-impacts", "StillNorthMedia / FreeFirearmsSFX", "Medieval Sound Effects: Weapon Impacts"),
+    "gorilla": ("gorilla-sounds", "AntumDeluge", "Gorilla Sounds"),
+    "camel": ("camel-groan", "craigsmith (extrait : AntumDeluge)", "Camel Groan"),
 }
 
 used = {}  # fichier de sortie -> sources
@@ -251,25 +254,10 @@ def build():
                              bone(k + 1, gain=0.55, dur=0.2, decay=8)])
         mix("hit_blunt", k, [thud(k + 4, pitch=0.8, lp=2200), meat([2, 4, 7][k], gain=0.45, lp=1500, dur=0.09),
                              bone(k + 4, gain=0.3, pitch=1.2, dur=0.07)])
-        mix("hit_mace", k, [thud(k + 7, pitch=0.65), bone(k + 7, gain=0.8, dur=0.25, pitch=0.9),
-                            meat([1, 8, 12][k], gain=0.4, pitch=0.8, dur=0.15),
-                            metal(k + 1, gain=0.25, lp=2500, decay=8)])
         mix("hit_arrow", k, [thud(k + 2, pitch=1.3, lp=3000), meat([2, 4, 7][k], gain=0.6, pitch=1.25, dur=0.1)])
         mix("hit_confirm", k, [thud(k + 1, pitch=1.6, hp=250, lp=3500, dur=0.08)])
-        # Tête : craquement sec, choc mat, et l'éclat clair du métal juste derrière.
-        mix("headshot", k, [twig(1 + k % 2, pitch=1.15, hp=1200, dur=0.07, gain=1.0),
-                            thud(k + 1, pitch=1.2, gain=0.95, dur=0.12),
-                            meat([0, 4, 7][k], gain=0.55, dur=0.09),
-                            clash([1, 6, 9][k], at=0.012, hp=1800, pitch=1.1, gain=0.6, decay=7),
-                            S("tiny", "metal-hammer-hit-0%d.wav" % (1 + k % 2), at=0.018, hp=1500,
-                              pitch=[1.25, 1.35, 1.15][k], gain=0.8, decay=9)])
-        mix("block", k, [wood(k + 1, pitch=0.8), thud(k + 3, gain=0.8), metal(k + 1, gain=0.2, decay=15)])
         mix("arrow_stick", k, [wood(k + 4, pitch=1.15, dur=0.14), thud(k + 6, gain=0.5, lp=1500, dur=0.1),
                                S("battle", "Bow.wav", pitch=1.7, at=0.035, gain=0.18, decay=12)])
-    for k in range(2):
-        mix("parry", k, [clash([12, 21][k]), clash([30, 35][k], at=0.008, gain=0.5)])
-        mix("guard_break", k, [S("metalwood", "wood_breaking_0%d.ogg" % (k + 1)), thud(k + 7, pitch=0.6),
-                               metal(k + 3, gain=0.5, pitch=0.8)])
     # Arc et arbalète
     for k in range(2):
         mix("bow_draw", k, [S("gear", "quiver-leather-squeeze-%02d.wav" % [3, 7][k], pitch=0.85),
@@ -296,11 +284,6 @@ def build():
                             S("creature", "grunt_02.ogg", pitch=[0.9, 1.0, 1.15][k], gain=0.55, lp=900)])
     for k in range(2):
         mix("bear_cry", k, [S("bear", "bear_0%d.ogg" % (k + 1), dur=1.15)])
-        mix("troll_roar", k, [S("bear", "bear_0%d.ogg" % (k + 1), pitch=0.68),
-                              S("rpg", "ogre%d.wav" % (k + 1), pitch=0.8, gain=0.6)])
-        mix("knight_clang", k, [S("metalwood", "metal_slam_01.ogg", pitch=[0.8, 0.7][k]),
-                                clash([17, 25][k], at=0.3, pitch=0.7, gain=0.7),
-                                S("metalwood", "metal_sheet_0%d.ogg" % (k + 1), at=0.55, gain=0.6)])
     for k in range(3):
         mix("wings", k, [S("wings", "*.ogg", pitch=[1.5, 1.75, 1.35][k])])
     # Sabots : la corne sur un sol dur (pas sur la pierre, grave) et la terre qui répond.
@@ -333,6 +316,7 @@ def build():
                      S("metalwood", "wood_slam_01.ogg", at=2.25, pitch=0.6),
                      thud(7, at=2.25, pitch=0.5, gain=0.8)])
     more(mix)
+    bosses(mix)
     drips(mix)
     # Ambiances
     loop("wind", load("park", "park_ambience_wind.wav")[60 * RATE:70 * RATE], 0.11)
@@ -468,22 +452,10 @@ def more(mix):
     mix("echo_chime", 0, [ding(3, pitch=1.0), ding(3, at=0.01, pitch=2.0, gain=0.3, decay=4)])
     mix("echo_wrong", 0, [gong(2, pitch=0.45), S("magic", "stones_01.ogg", pitch=0.6, gain=0.6),
                           troll(2, pitch=0.6, gain=0.4, dur=1.0, lp=700)])
-    mix("dragon_cry", 0, [S("monsters", "Monster-2.wav", pitch=0.42, gain=0.6),
-                          S("creature", "scream_01.ogg", pitch=0.5, at=0.15, gain=0.6, lp=4000),
-                          deep(pitch=1.1, at=0.6, gain=1.0),
-                          S("bear", "bear_01.ogg", pitch=0.6, at=0.9, gain=0.7)])
     for k in range(2):
-        mix("dragon_roar", k, [deep(start=[0.0, 2.6][k], pitch=1.0, dur=1.8, r=0.35),
-                               troll(k, pitch=0.6, gain=0.7),
-                               S("bear", "bear_0%d.ogg" % (k + 1), pitch=0.55, gain=0.6)])
-        mix("dragon_hurt", k, [S("creature2", "roar_0%d.ogg" % (4 + k), pitch=0.62),
-                               S("monsters", "Monster-%d.wav" % [6, 7][k], pitch=0.45, gain=0.45)])
         mix("dragon_wings", k, [S("flap", "dragonflap.wav", start=0.0, dur=1.05, pitch=[1.5, 1.35][k], hp=90, r=0.2),
                                 S("wings", "*.ogg", pitch=[0.55, 0.5][k], gain=0.9, hp=80, lp=2500),
                                 S("swish", "swish-%d.wav" % [7, 9][k], pitch=0.45, gain=0.4, at=0.08)])
-        mix("dragon_bite", k, [S("monsters", "Monster-%d.wav" % [5, 8][k], pitch=0.5, gain=0.8),
-                               bone(5 + k, pitch=0.8, at=0.12, gain=1.0, dur=0.3),
-                               thud(3 + k, at=0.12, pitch=0.55, gain=0.8)])
         mix("dragon_tail", k, [S("swish", "swish-%d.wav" % [7, 9][k], pitch=0.4),
                                thud(7 + k, at=0.3, pitch=0.45), S("magic", "stones_0%d.ogg" % (2 + k), at=0.32, pitch=0.7, gain=0.5)])
     mix("dragon_stomp", 0, [thud(7, pitch=0.35), thud(9, at=0.04, pitch=0.5),
@@ -493,9 +465,72 @@ def more(mix):
     mix("dragon_breath", 0, [breath(pitch=0.55, gain=1.0), S("woosh", "*.ogg", pitch=1.5, gain=0.7),
                              S("frost", "coldsnap.wav", pitch=0.7, at=0.1, gain=0.45),
                              deep(start=1.0, pitch=0.9, dur=1.8, gain=0.4, lp=600)])
-    mix("dragon_death", 0, [deep(pitch=0.78, dur=2.6, r=0.6),
-                            S("creature2", "die_01.ogg", pitch=0.45, at=0.1, gain=0.6),
-                            troll(3, at=1.1, pitch=0.5, gain=0.5),
+
+
+def bosses(mix):
+    """Combats de boss : bêtes et chocs d'armes enregistrés, sans tôle ni son étouffé."""
+    thud = lambda i, **kw: S("thud", "impact.%d.ogg" % i, **kw)
+    wood = lambda i, **kw: S("metalwood", "wood_hit_0%d.ogg" % i, **kw)
+    bone = lambda i, **kw: S("bones", "Deep Break %d.wav" % i, **kw)
+    meat = lambda i, **kw: S("meat", "rippingintomeat_0.mp3", ev=i, **kw)
+    twig = lambda i, **kw: S("tiny", "wood-twigs-break-0%d.wav" % i, **kw)
+    troll = lambda i, **kw: S("troll", "troll-roars*.ogg", ev=i, **kw)
+    deep = lambda **kw: S("roar", "monster_roar.wav", **kw)
+    bear = lambda i, **kw: S("bear", "bear_0%d.ogg" % i, **kw)
+    ape = lambda n, **kw: S("gorilla", "gorilla_%s.flac" % n, **kw)
+    camel = lambda i, **kw: S("camel", "camel_0%d.flac" % i, **kw)
+    # Chocs d'armes réels (haches, masses, lances, sabres) : « haft » = les manches, mats.
+    haft = lambda i, **kw: S("impacts", "Axe Spear Haft on Haft.wav", ev=i, **kw)
+    mace = lambda i, **kw: S("impacts", "Mace Spear Haft.wav", ev=i, **kw)
+    axe = lambda i, **kw: S("impacts", "Mace Axe Blade and Haft.wav", ev=i, **kw)
+    blade = lambda i, **kw: S("impacts", "Sabre Norse Sword Blade on Blade.wav", ev=i, **kw)
+    for k in range(3):
+        mix("block", k, [wood(k + 1, pitch=0.8), thud(k + 3, gain=0.9), haft(k, pitch=0.85, gain=0.7, lp=5000)])
+        mix("hit_mace", k, [thud(k + 7, pitch=0.65), bone(k + 7, gain=0.8, dur=0.25, pitch=0.9),
+                            meat([1, 8, 12][k], gain=0.4, pitch=0.8, dur=0.15),
+                            mace([3, 4, 5][k], gain=0.45, pitch=0.8, lp=4000)])
+        # Tête : craquement sec, choc mat, et la lame qui sonne bref juste derrière.
+        mix("headshot", k, [twig(1 + k % 2, pitch=1.15, hp=1200, dur=0.07, gain=1.0),
+                            thud(k + 1, pitch=1.2, gain=0.95, dur=0.12),
+                            meat([0, 4, 7][k], gain=0.55, dur=0.09),
+                            blade([0, 1, 3][k], at=0.012, gain=0.55, lp=7000, decay=10)])
+    for k in range(2):
+        mix("parry", k, [blade([2, 5][k], pitch=0.85, lp=7000), axe([0, 4][k], pitch=0.8, gain=0.8, lp=5000),
+                         thud(k + 3, gain=0.5, lp=1500)])
+        mix("guard_break", k, [S("metalwood", "wood_breaking_0%d.ogg" % (k + 1)), thud(k + 7, pitch=0.6),
+                               axe([1, 3][k], pitch=0.65, gain=0.7, lp=4500)])
+        # Le guerrier : un cri d'homme grave, puis deux coups d'arme lourds.
+        mix("knight_clang", k, [S("yell", ["1yell3.wav", "1yell8.wav"][k], pitch=0.75, gain=0.7, dur=0.7),
+                                axe([0, 3][k], at=0.45, pitch=0.7, lp=4500),
+                                thud(k + 7, at=0.45, pitch=0.55, gain=0.9),
+                                haft([1, 4][k], at=0.9, pitch=0.6),
+                                thud(k + 3, at=0.9, pitch=0.5, gain=0.9),
+                                bone(k + 1, at=0.9, pitch=0.6, gain=0.35, dur=0.3)])
+        mix("troll_roar", k, [troll(k, pitch=0.85), bear(k + 1, pitch=0.85, gain=0.6),
+                              ape("snarl_0%d" % (3 + k), pitch=0.75, gain=0.5)])
+        mix("golem_roar", k, [deep(start=[0.0, 2.6][k], pitch=0.8, dur=1.5, r=0.3),
+                              S("magic", "stones_0%d.ogg" % (1 + k), pitch=0.55, gain=0.6),
+                              S("magic", "stones_0%d.ogg" % (3 + k), at=0.6, pitch=0.5, gain=0.45),
+                              thud(7 + k, pitch=0.35, gain=0.7),
+                              S("sfx1", "explosion.ogg", pitch=0.45, lp=600, gain=0.4)])
+        mix("boss_pant", k, [S("tired", "*.wav", start=[0.0, 1.3][k], dur=0.6, pitch=0.65, r=0.15)])
+        mix("dragon_roar", k, [deep(start=[0.0, 2.6][k], pitch=1.0, dur=1.8, r=0.35),
+                               camel(k + 1, pitch=0.7, gain=0.7),
+                               ape("roar", pitch=[0.7, 0.62][k], at=0.15, gain=0.8),
+                               troll(k, pitch=0.8, gain=0.4)])
+        mix("dragon_hurt", k, [ape(["roar", "snarl_01"][k], pitch=[0.8, 0.72][k]),
+                               camel(k + 1, pitch=0.8, gain=0.6)])
+        mix("dragon_bite", k, [ape("snarl_0%d" % (3 + k), pitch=0.75, gain=0.8, dur=0.45),
+                               bone(5 + k, pitch=0.8, at=0.12, gain=1.0, dur=0.3),
+                               thud(3 + k, at=0.12, pitch=0.55, gain=0.8)])
+    mix("dragon_cry", 0, [camel(1, pitch=0.6, gain=0.8),
+                          S("creature2", "die_01.ogg", pitch=0.55, at=0.15, gain=0.4, lp=5000),
+                          ape("roar", pitch=0.6, at=0.5, gain=0.9),
+                          deep(pitch=1.1, at=0.6, gain=1.0),
+                          bear(1, pitch=0.7, at=0.9, gain=0.6)])
+    mix("dragon_death", 0, [deep(pitch=0.85, dur=2.6, r=0.6),
+                            camel(2, pitch=0.55, at=0.1, gain=0.8),
+                            ape("snarl_04", pitch=0.55, at=1.1, gain=0.6),
                             thud(7, at=2.5, pitch=0.35), S("magic", "stones_03.ogg", at=2.55, pitch=0.5, gain=0.6),
                             S("sfx1", "explosion.ogg", at=2.5, pitch=0.5, lp=400, gain=0.6)])
 

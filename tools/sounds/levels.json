@@ -76,5 +76,7 @@
 "drip": 0.1,
 "echo_chime": 0.2,
 "echo_wrong": 0.22,
-"fire": 0.1
+"fire": 0.1,
+"golem_roar": 0.3,
+"boss_pant": 0.15
 }
