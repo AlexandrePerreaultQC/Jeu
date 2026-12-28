@@ -1,6 +1,5 @@
 """Ce que partagent les monstres des grottes (PNJ 32 à 34) : leurs os, lus dans cave_beast_view.gd, et
 la sortie en pièces articulées. Repère : mètres avant l'échelle « size » du jeu, -z devant."""
-import json
 import os
 import re
 import time
@@ -48,7 +47,6 @@ class Grotte(At.Bete):
             self.bones.update(ventre=(eye, w['belly']), patte=(eye, np.zeros(3)), patte_bas=(eye, np.array([a, 0, 0])), patte_pied=(eye, np.array([a + c, 0, 0])))
         self.sizes = w
         self.pieces, self.recipes, self.swatches, self.shadows, self.lamps, self.weights = {}, {}, {}, {}, [], {}
-        self.view = None
         self.start = time.time()
 
     def bone(self, piece):
@@ -59,16 +57,6 @@ class Grotte(At.Bete):
 
     def lamp(self, piece, at, color, energy=1.0, reach=2.0):
         super().lamp(ALIAS.get(piece, piece), at, color, energy, reach)
-
-    def frame(self, at, radius):
-        """Cadrage du gros plan : centre (repère de la bête) et rayon."""
-        self.view = [round(float(v), 3) for v in at] + [radius]
-
-    def finish(self, **more):
-        out = super().finish(**more)
-        if self.view:
-            json.dump(self.view, open(os.path.join(self.folder, 'cadre.json'), 'w'))
-        return out
 
 
 def deux_faces(bag, mat, P, S, V, thick=.003):

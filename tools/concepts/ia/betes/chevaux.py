@@ -1,6 +1,6 @@
 """Cheval (PNJ 36), trois propositions : 36.1 le trait des labours, 36.2 le cheval du raid, 36.3 le
-cheval des naufrages. Le corps et les crins viennent de monture.py, le harnais de harnais.py.
-Usage : python chevaux.py <dépôt> <dossier> <36.1|36.2|36.3> [brouillon]"""
+cheval des naufrages ; puis trois têtes d'après la photo d'un vrai cheval, 36.4 à 36.6. Le corps et les crins viennent de monture.py, le harnais de harnais.py.
+Usage : python chevaux.py <dépôt> <dossier> <36.1 à 36.6> [brouillon]"""
 import math
 import random
 import sys
@@ -778,7 +778,37 @@ def naufrages(b, q, dressed, hd, p, cut):
     C.fanons(b, q, dressed, 'criniere', .15, .20, 16, .022, front=.5)
 
 
+# --- 36.4 à 36.6 : trois têtes (visages.py), sur un cheval bai sans harnais --------------------------
+
+BAI = dict(base=(92, 56, 34), top=(68, 42, 28), under=(108, 70, 45), leg=(26, 22, 22), skull=(88, 54, 34), cheek=(100, 63, 41), muzzle=(44, 37, 37), ring=(54, 36, 27), mane=(26, 22, 21), blanc=(126, 121, 112), tips=.06)
+NOIRS = At.Palette.of((22, 18, 18), (34, 28, 26), (50, 40, 36), (74, 59, 49), root=.6)
+
+
+def nu(long=(.15, .22, .25, .20), wide=.036, rows=3, both=0.0, wave=.16, curl=.08, forelock=(.15, 16, .015)):
+    """Rien que les crins : crinière (longueurs de la nuque au garrot), toupet (longueur, mèches, largeur), queue."""
+    def after(b, q, dressed, hd, p, cut):
+        head, trunk = dressed['tete'][0], dressed['corps'][0]
+        whole = At.reunir(head, trunk, .03)
+        line = C.crete(b, q, hd, whole, 36, .05, 1.0)
+        bag = L.Kitbag()
+        C.arete(bag, 'criniere', line)
+        C.criniere(b, bag, 'criniere', whole, line, list(long), wide, rows, both=both, guide=C.derriere(hd), wave=wave, curl=curl)
+        C.toupet(b, hd, bag, 'criniere', head, forelock[0], forelock[1], wide=forelock[2])
+        b.bag('tete', bag, angle=60)
+        bag = L.Kitbag()
+        C.queue(b, q, bag, 'criniere', trunk)
+        b.bag('corps', bag, angle=60)
+    return after
+
+
+def bai(face, white, after):
+    return dict(visage=face, colors={**BAI, **white}, mane=NOIRS, after=after, ear_in=(92, 68, 56), ear_hair=(150, 118, 88))
+
+
 MODELS = {
+    '36.4': bai('selle', dict(liste=.50), nu()),
+    '36.5': bai('arabe', dict(liste=1.0, forme='etoile'), nu((.18, .27, .31, .24), .032, 3, 0.0, .24, .20, (.19, 18, .013))),
+    '36.6': bai('trait', dict(liste=.85, forme='large'), nu((.19, .29, .33, .26), .046, 3, .42, .22, .12, (.21, 20, .019))),
     '36.1': dict(colors=ROUAN, mane=GRISES, after=labours, bulk=1.12, chest=1.10, withers=.85, neck=1.24, arch=1.28, leg=1.24, hoof=1.12, head=1.05, ear=.90, muscle=1.10, double=1.7, hair=1.1, marks=rouan,
                  eye=((74, 44, 24), (32, 19, 13)), nose_pink=(140, 100, 94), hoof_dark=(58, 50, 44), hoof_light=(116, 102, 84), tris=dict(corps=4600, tete=5600)),
     '36.2': dict(colors=POMMELE, mane=CENDRES, after=raid, bulk=1.02, neck=1.06, arch=1.12, leg=1.06, hoof=1.02, head=1.0, muscle=1.06, eye=((96, 66, 36), (46, 28, 17)), peinture=guerre, tris=dict(corps=4800, tete=6200)),
