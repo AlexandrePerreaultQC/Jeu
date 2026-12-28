@@ -49,9 +49,11 @@ const CLOAKED := {"over_low": Vector2(-0.12, -0.04)}
 ## au plus), puis low entre le genou et la cheville. relax : sous un genou qui le pousse, le tissu
 ## rentre de cette part ; pull : un panneau poussé tire l'autre d'autant ; soft : arrondi des contacts ;
 ## round : l'arrondi à la ceinture (ROUND.x, body.gdshader), qui ramène le tissu vers la jambe levée ;
-## lie : quand le corps bascule, de combien l'étoffe se rabat au plus sur les jambes.
+## lie : quand le corps bascule, de combien l'étoffe se rabat au plus sur les jambes ; flat : couché sur
+## le côté, quelle part de ce qui en dépasse s'affaisse dessus.
 const SKIRT := {"top": 0.90, "out": 0.12, "back": Vector2(0.09, 0.10), "knee": 0.10, "ankle": 0.075, "heel": Vector3(0, -0.03, 0.05),
-		"flare": Vector3(0.34, 0.27, 0.05), "low": 0.05, "relax": 0.3, "pull": 0.2, "soft": 0.10, "round": 0.05, "lie": 0.35}
+		"flare": Vector3(0.34, 0.27, 0.05), "low": 0.05, "relax": 0.3, "pull": 0.2, "soft": 0.10, "round": 0.05, "lie": 0.35, "flat": 0.8}
+const ASIDE := 0.95 ## une jambe ne s'écarte jamais tout à fait à l'horizontale (sinus)
 const HANGS := 10.0 ## hauteur sous laquelle tout pend, pour une pièce qui n'est que jupe
 ## Hauteurs entre lesquelles le ventre plie (m) : le corps suit le bassin en bas, la poitrine en haut.
 const WAIST := Vector2(0.82, 1.07)
@@ -226,7 +228,9 @@ static func bend_neck(node: MeshInstance3D, neck: Basis) -> void:
 ## Pose ce qui pend sur ces pièces : hips, le bassin dans le modèle ; thighs, shins et feet : cuisses, tibias et
 ## pieds (gauche, droite), vus du bassin ; down : le bas, vu du modèle (un corps qui tombe).
 static func hang(nodes: Array[MeshInstance3D], hips: Basis, thighs: Array[Basis], shins: Array[Basis], feet: Array[Basis], down := Vector3.DOWN) -> void:
-	var lean := _lean(hips.transposed() * down) # le tissu tombe d'aplomb même si le corps penche
+	var fallen := hips.transposed() * down
+	var lean := _lean(fallen) # le tissu tombe d'aplomb même si le corps penche
+	var flat := smoothstep(SKIRT.lie, 1.0, absf(fallen.x)) # couché sur le côté : il se pose sur les jambes
 	var plumb := Vector2(_drape(lean), _drape(-lean)) # devant, derrière : vers le dehors
 	var hip := float(SKIRT.top) - Body.HIP.y
 	var sides := Vector4.ZERO
@@ -239,16 +243,18 @@ static func hang(nodes: Array[MeshInstance3D], hips: Basis, thighs: Array[Basis]
 		var pushed := Vector2(maxf(front.x - plumb.x, 0.0), maxf(behind.x - plumb.y, 0.0)) * float(SKIRT.pull)
 		front.x -= pushed.y
 		behind.x -= pushed.x
-		# Vers le côté, le tissu suit la jambe qui s'écarte, jamais celle qui se croise.
+		# Vers le côté, le tissu suit la jambe qui s'écarte, celle qui se croise seulement s'il est posé dessus.
 		var side := -1.0 if i == 0 else 1.0
-		var aside := Vector2(_most(0.0, knee.x * side, 0.02), _most(0.0, ankle.x * side, 0.02)) * side
-		sides[2 * i] = aside.x / -Body.KNEE.y
-		sides[2 * i + 1] = (aside.y - aside.x) / -Body.ANKLE.y
+		var bones := Vector2(knee.x, ankle.x) * side
+		var aside := Vector2(_most(0.0, bones.x, 0.02), _most(0.0, bones.y, 0.02)).lerp(bones, flat) * side
+		sides[2 * i] = clampf(aside.x / -Body.KNEE.y, -ASIDE, ASIDE)
+		sides[2 * i + 1] = clampf((aside.y - aside.x) / -Body.ANKLE.y, -ASIDE, ASIDE)
 		for node in nodes:
 			node.set_instance_shader_parameter(PANELS[i][0], front)
 			node.set_instance_shader_parameter(PANELS[i][1], behind)
 	for node in nodes:
 		node.set_instance_shader_parameter(&"hang_sides", sides)
+		node.set_instance_shader_parameter(&"hang_flat", flat * float(SKIRT.flat))
 
 
 ## Dit d'où pend une pièce : top, la hauteur sous laquelle tout y pend.
