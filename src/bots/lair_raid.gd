@@ -176,10 +176,15 @@ func masks(sim: MatchSim, f: Fighter, target: Fighter) -> bool:
 		var mate := sim.being(id)
 		if mate == f or mate == target or not mate.alive:
 			continue
-		var to := Vector2(mate.pos.x - f.pos.x, mate.pos.z - f.pos.z)
-		if to.length() - mate.girth <= reach \
-				and absf(ahead.angle_to(to)) <= deg_to_rad(float(stats.angle) + MASK_ANGLE):
-			return true
+		# Là où il est, et là où son pas ou sa roulade le mènent quand le coup tombera.
+		var drift := mate.roll_dir * Rules.ROLL_SPEED if mate.roll_left > 0.0 \
+				else mate.intent.move_dir.limit_length() * mate.speed
+		var lead := float(f.tempo.get("windup", stats.windup))
+		for spot: Vector3 in [mate.pos, mate.pos + drift * lead]:
+			var to := Vector2(spot.x - f.pos.x, spot.z - f.pos.z)
+			if to.length() - mate.girth <= reach \
+					and absf(ahead.angle_to(to)) <= deg_to_rad(float(stats.angle) + MASK_ANGLE):
+				return true
 	return false
 
 
