@@ -226,6 +226,7 @@ créature à plusieurs pattes : on lui donne la place des pieds et un tableau (`
 | `boss_gestures.gd` | Ses attaques (`GESTURES` : l'élan, la frappe à l'instant des dégâts, la suite) et son réveil (`WAKE`). |
 | `boss_posture.gd` | La pose qui en sort : bassin, buste, tête, genoux, pieds. |
 | `boss_flex.gd`, `hinges.gd` | Où plient le buste (`PARTS`) et les membres (`JOINTS`). |
+| `tether.gd` | L'arme qu'il lance au bout d'une corde (`flies` d'un geste) : vol, choc, retour dans sa main. |
 | `dust.gd`, `wake_marks.gd` | La poussière qu'il soulève ; ce qu'on voit avant qu'il soit debout. |
 
 Le buste, la tête et la robe sont une seule maille. Chaque sommet y garde de combien il suit la
@@ -236,6 +237,13 @@ poitrine, la tête et l'étoffe ; `shaders/boss.gdshader` la plie. Ces poids son
 
 Les trois trolls partagent la même allure (`TROLL`) : le poids d'un pied sur l'autre, la massue
 traînée derrière eux.
+
+Une attaque dont le geste « lance » (`throws`) doit nommer ce qui vole (`falls`, `rolls`, `shoots`
+dans `boss_catalog.gd`), sinon ce qu'il tient disparaît en l'air. Le troll des épaves, lui, lance sa
+proue au bout d'un cordage et la hale (`cast`) ; celui des clochers se redresse d'un coup pour
+faire voler la cire de ses cierges (`shed`). Une longue annonce ne laisse pas un boss sur une
+jambe : son pied ne se lève que dans la dernière seconde (`TEETER`). Voir une attaque :
+`tools/capture_gestes.gd -- --scene=boss --armes=troll_epaves:wreck_anchor`.
 
 ## Les dragons
 

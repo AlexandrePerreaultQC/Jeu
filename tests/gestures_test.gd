@@ -1390,13 +1390,16 @@ func _bosses() -> void:
 		for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
 			if Moves.MOVES[move].get("effect", "") == "leap":
 				_boss_killed_aloft(kind, move)
+			if BossGestures.GESTURES.get(Moves.MOVES[move].get("gesture", ""), {}).has("flies"):
+				_boss_casts(kind, move)
 
 
-## Les poses ne nomment que ce que REST connaît : une faute de frappe ne se verrait pas.
+## Les poses ne nomment que ce que REST connaît : une faute de frappe ne se verrait pas. Et ce qu'un boss
+## lance à bout de bras se voit voler.
 func _boss_poses() -> void:
 	var poses := {}
 	for name: String in BossGestures.GESTURES:
-		for part: String in ["load", "raise", "strike", "rush"]:
+		for part: String in ["load", "raise", "strike", "rush", "haul"]:
 			poses["%s.%s" % [name, part]] = BossGestures.GESTURES[name].get(part, {})
 	for how: String in BossGestures.WAKE:
 		for step: Array in BossGestures.WAKE[how].poses:
@@ -1406,6 +1409,10 @@ func _boss_poses() -> void:
 	for name: String in poses:
 		for key: String in poses[name]:
 			_check(BossGestures.REST.has(key), "%s : « %s » n'existe pas dans REST" % [name, key])
+	for move: String in Moves.MOVES:
+		var gesture: Dictionary = BossGestures.GESTURES.get(Moves.MOVES[move].get("gesture", ""), {})
+		_check(not gesture.get("throws", false) or ZoneThings.way_of(Moves.MOVES[move]) != "",
+				"%s : ce qu'il lance disparaît en l'air (ni falls, ni rolls, ni shoots)" % move)
 
 
 ## Un bond décolle avant l'impact et retombe à l'impact, là où il est annoncé.
@@ -1542,6 +1549,44 @@ func _boss_killed_aloft(kind: String, move: String) -> void:
 	_check(view.position.distance_to(Vector3(0, 0, -9)) < 0.05 and view._motion.fall > 0.99,
 			"%s tué pendant %s : il finit en %s" % [kind, move, view.position])
 	view.free()
+
+
+## Son arme lancée va d'un trait au bout de la zone, autour de l'impact, puis revient dans sa main, sans saut ni
+## passer sous le sol. Tué pendant ce temps, elle reste par terre là où elle est tombée.
+func _boss_casts(kind: String, move: String) -> void:
+	var what := "%s, %s" % [kind, move]
+	var data: Dictionary = Moves.MOVES[move]
+	var flies: Dictionary = BossGestures.GESTURES[data.gesture].flies
+	var far := float(data.length)
+	for killed: float in [INF, 0.0, 0.5 * (float(flies.out) + float(flies.back)) + float(flies.stay)]:
+		var view := BossView.new()
+		root.add_child(view)
+		view.setup({"id": 9, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "health": 1.0})
+		view.set_process(false)
+		view.play_warn(move, [ZONE.merged({"shape": "line", "length": far}, true)], data.windup)
+		var was := view._held.global_position
+		var worst := 0.0
+		var low := INF
+		var reached := 0.0
+		for frame in roundi((float(data.windup) + 3.0) * 60.0):
+			var gone := (frame + 1) / 60.0 - float(data.windup)
+			if gone > killed and not view.dying:
+				view.play_death()
+			view._process(1.0 / 60.0)
+			worst = maxf(worst, view._held.global_position.distance_to(was))
+			was = view._held.global_position
+			low = minf(low, view._tip().y)
+			if gone < 0.5 * float(flies.out):
+				reached = -view._tip().z
+		_check(absf(reached - far) < 1.6, "%s : lancée, elle s'arrête à %.1f m sur %.1f" % [what, reached, far])
+		_check(worst < far / float(flies.out) / 60.0 * 1.5, "%s : elle saute de %.2f m en une image" % [what, worst])
+		_check(low > -0.12 * float(view._shape.size), "%s : elle passe à %.2f m sous le sol" % [what, -low])
+		if killed == INF:
+			_check(not view._tether.flying() and view._held.position.distance_to(view._hands[0].transform * BossView.HAND) < 0.01,
+					"%s : elle ne revient pas dans sa main" % what)
+		else:
+			_check(view._tether.flying() and view._tip().y < 0.6, "%s, tué à %.1f s : son arme reste en l'air (%.1f m)" % [what, killed, view._tip().y])
+		view.free()
 
 
 ## Il se lève : à demi, rien ne passe sous le sol ; debout, il a sa pose à lui.

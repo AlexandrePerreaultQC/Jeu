@@ -20,6 +20,7 @@ const BossPosture := preload("res://src/view/boss_posture.gd")
 const BossFlex := preload("res://src/view/boss_flex.gd")
 const Footing := preload("res://src/view/footing.gd")
 const BodyLights := preload("res://src/view/body_lights.gd")
+const Tether := preload("res://src/view/tether.gd")
 
 ## model : nom de son image et début du nom de ses pièces (tools/concepts/ia) ; size : facteur de
 ## taille ; arm : [écart à l'axe, hauteur de l'épaule] ; hip : [écart, hauteur] ; held : son arme ;
@@ -121,7 +122,9 @@ var _from: Dictionary = Gestures.REST ## pose au départ du geste
 var _loose := 1.0            ## part de la marche dans ses bras, 0 pendant un geste
 var _held: MeshInstance3D    ## l'arme au poing, s'il en a une
 var _reach := 0.0            ## de sa poignée à son bout (m, taille 1)
+var _tail := 0.0             ## … et à l'autre bout, derrière son poing
 var _thick := 0.0            ## et ce que ce bout a sous son axe, posé au sol
+var _tether := Tether.new()  ## … quand il la lance au bout d'une corde
 var _prop: MeshInstance3D    ## ce qu'un geste lui met dans les mains
 var _load := Transform3D.IDENTITY ## … tourné et mis à sa taille
 var _bulk := 0.0             ## … sa demi-largeur (m, taille 1)
@@ -213,7 +216,12 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 	_path.expect(Moves.MOVES[move].get("effect", ""), seconds, zones[0].pos if not zones.is_empty() else Vector3.INF, _gesture)
 	_marks.show_zones(move, zones, seconds)
 	_winded.stop()
-	if Gestures.GESTURES.get(_gesture, {}).get("throws", false): # il soulève ce qu'il va lancer
+	var how: Dictionary = Gestures.GESTURES.get(_gesture, {})
+	if how.has("flies") and _held != null and not zones.is_empty() and is_inside_tree(): # il lance son arme au bout de la zone
+		var zone: Dictionary = zones[0]
+		var tip: Vector3 = zone.pos + Vector3(zone.dir.x, 0, zone.dir.y) * float(zone.length)
+		_tether.cast(how.flies, _windup, _path.at, tip, float(_shape.size), _reach, _tail, _thick)
+	if how.get("throws", false): # il soulève ce qu'il va lancer
 		var load := ZoneThings.held(Moves.MOVES[move])
 		_prop.mesh = load.mesh
 		_prop.material_override = load.paint
@@ -249,6 +257,7 @@ func telling() -> bool:
 
 func _process(delta: float) -> void:
 	_lights.update(delta)
+	_tether.advance(delta, dying)
 	var gone := _advance_path(delta)
 	var turn := angle_difference(_last_turn, rotation.y) / delta if delta > 0.0 else 0.0
 	_last_turn = rotation.y
@@ -412,6 +421,8 @@ func _show() -> void:
 	if _held != null:
 		_grip(_hands[0].transform * HAND, float(_pose.wrist) + float(_pose.elbow_r) * GRIP)
 		_lay_aside()
+		if is_inside_tree():
+			_held.global_transform = _tether.carry(_held.global_transform)
 	if _prop.visible: # entre ses paumes
 		var middle := (_arms[0].transform * _hands[0].transform * HAND + _arms[1].transform * _hands[1].transform * HAND) * 0.5
 		var out := (middle - Vector3(0, _shape.arm[1], 0)).normalized()
@@ -515,8 +526,10 @@ func _build() -> void:
 		_held.position = HAND
 		var box := _held.mesh.get_aabb()
 		_reach = -box.position.z
+		_tail = box.end.z
 		_thick = minf(box.size.x, box.size.y) * 0.3
 		_arms[0].add_child(_held)
+	add_child(_tether)
 	_lights.start(_shape.get("open", false), LIGHT_FADE)
 	for lamp: Dictionary in _shape.get("lights", []):
 		var bearers: Array = {"hands": _hands, "held": [_held], "head": [_crown]}.get(lamp.get("on", ""), [_chest])
