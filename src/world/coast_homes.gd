@@ -1,7 +1,8 @@
 extends RefCounted
 ## Les maisons des villages côtiers (coast_catalog.gd), au format des formes de home_catalog.gd, qui les
 ## ajoute aux siennes. « made » : murs, toit et porte sont déjà dessinés par le modèle du village
-## (coast_view.gd) ; le jeu n'y pose que les meubles, et leur plan sert aux murs, aux bots et au butin.
+## (view/site_model.gd) ; le jeu n'y pose que les meubles, et leur plan sert aux murs, aux bots et au butin. L'âtre
+## des coques est aussi dans cote_1.py (son conduit monte de là) : les changer ensemble.
 
 const HULL := Color(0.24, 0.18, 0.13)
 const TURF := Color(0.30, 0.42, 0.20)
@@ -11,7 +12,7 @@ const HOMES := {
 	"hull_house": {
 		"base": "hut", "made": true, "greenery": {}, "lamp": false,
 		"size_min": Vector3(6.2, 2.4, 9.25), "size_max": Vector3(7.0, 2.4, 11.25),
-		"wall": 0.3, "roof": 0.85, "overhang": 0.15,
+		"wall": 0.3, "roof": 0.81, "knee": Vector2(0.6, 0.17), "overhang": 0.15,
 		"door_at": 0.0, "door_w": 1.4, "door_h": 2.1, "front": [], "back": [], "right": [], "left": [],
 		"wings": [[-1.0, -0.16, 1.0, 1.0, 1, 1], [-0.80, -0.62, 0.80, -0.16, 1, 1]],
 		"hearth_side": 2, "map_color": HULL,
@@ -28,7 +29,7 @@ const HOMES := {
 	"hull_hall": {
 		"base": "hull_house", "lived": true,
 		"size_min": Vector3(11.0, 3.4, 19.8), "size_max": Vector3(11.0, 3.4, 19.8),
-		"wall": 0.35, "roof": 0.97, "door_w": 1.9, "door_h": 2.4,
+		"wall": 0.35, "roof": 0.96, "knee": Vector2(0.72, 0.27), "door_w": 1.9, "door_h": 2.4,
 		"front": [], "back": [], "right": [], "left": [],
 		"wings": [[-1.0, -0.16, 1.0, 1.0, 1, 1], [-0.83, -0.59, 0.83, -0.16, 1, 1], [-0.56, -0.84, 0.56, -0.59, 1, 1]],
 		"stage": [Vector2(-1, -1), Vector2(0.1, 0.1), Vector3(2.2, 0.25, 1.6)],
@@ -56,7 +57,7 @@ const HOMES := {
 	"turf_house_west": {
 		"base": "hut", "made": true, "greenery": {}, "lamp": false,
 		"size_min": Vector3(3.84, 2.15, 5.9), "size_max": Vector3(3.84, 2.15, 9.1),
-		"wall": 0.3, "roof": 1.12, "overhang": 0.15,
+		"wall": 0.3, "roof": 1.28, "overhang": 0.15,
 		"door_at": -0.286, "door_w": 1.2, "door_h": 2.05, "front": [], "back": [], "right": [], "left": [],
 		"wings": [[-1.0, -1.0, 1.0, 1.0, 1, 1]],
 		"hearth_side": 2, "map_color": TURF,
@@ -96,7 +97,7 @@ const HOMES := {
 	"whale_hall": {
 		"base": "turf_house_west", "lived": true,
 		"size_min": Vector3(8.3, 2.5, 13.9), "size_max": Vector3(8.3, 2.5, 13.9),
-		"wall": 0.35, "roof": 0.43, "door_at": 0.0, "door_w": 1.7, "door_h": 2.35, "hearth_side": 3,
+		"wall": 0.35, "roof": 0.46, "door_at": 0.0, "door_w": 1.7, "door_h": 2.35, "hearth_side": 3,
 		"stage": [Vector2(0, -1), Vector2(-1.5, 0.1), Vector3(3.0, 0.25, 1.4)],
 		"crew": [
 			["musician", Vector2(0, -1), Vector2(0.0, 0.85)],

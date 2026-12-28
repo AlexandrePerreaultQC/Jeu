@@ -101,8 +101,6 @@ static func _inside(x: float, lo: float, hi: float, radius: float) -> float:
 static func _home(out: Dictionary, rng: RandomNumberGenerator, data: IslandData, b: Dictionary,
 		index: int, xf: Transform3D) -> void:
 	var style: Dictionary = HomeCatalog.HOMES[b.kind]
-	if style.get("made", false):
-		return # son modèle a ses propres lanternes (_site)
 	var plan := BuildingPlan.make(b)
 	for item: Dictionary in plan.furniture:
 		var at: Vector3 = xf * (item.box as AABB).get_center()
@@ -114,7 +112,7 @@ static func _home(out: Dictionary, rng: RandomNumberGenerator, data: IslandData,
 					"at": ALWAYS if kind == "hearth" else _nightfire(rng), "phase": phase})
 			out.pools.append({"kind": kind, "pos": Vector3(at.x, floor_y, at.z),
 					"at": out.halos[-1].at, "phase": phase})
-	if plan.get("open", false):
+	if plan.get("open", false) or style.get("made", false): # son modèle a ses propres lanternes (_site)
 		return
 	if style.get("lamp", true): # la lanterne que dessine home_mesh.gd, à droite de la porte
 		var lamp := Vector3(float(plan.door_x) + float(plan.door_w) * 0.5 + 0.32,

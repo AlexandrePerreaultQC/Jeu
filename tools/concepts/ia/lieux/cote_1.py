@@ -19,6 +19,10 @@ DECK = 1.16                     # le pont de la taverne, dans le repère du navi
 TABLES = ((-1.25, -1.6), (1.20, -0.9), (-1.15, 3.0), (1.05, 4.0), (-0.9, 5.3))
 RISE = 1.5                      # la terrasse de la grande nef au-dessus de la place
 MASTS = 6.2                     # les deux bannières de son parvis, dans le jeu : de part et d'autre de la porte
+# Teintes du dedans : à peine vues par la porte des planches ; claires dans le jeu, où l'on entre.
+SHUT = dict(hull=(0.42, 0.36, 0.30), front=0.34, floor=0.45, stone=0.42)
+LIVED = dict(hull=(0.92, 0.78, 0.60), front=(0.94, 0.82, 0.64), floor=(0.86, 0.73, 0.56), stone=(0.92, 0.90, 0.86), rib=(0.74, 0.59, 0.43))
+RIBS = 1.45                     # une membrure tous les tant de mètres, vue du dedans
 
 
 def roof(L, B, H, W, porch):
@@ -48,21 +52,24 @@ def braid(bag, at, normal, s0, s1, y, wide=0.09, rng=None, tint=(1.0, 0.88, 0.66
 
 
 def nave(rng, L=11.5, B=3.05, H=3.7, W=1.25, porch=1.25, moss=0.35, head='curl', ports=3, opening=0.0, shutters='bleu', shields=0, rivets=0.0, chimney=True,
-         wide_door=False, rose=0.42, strake=9, nt=20, wall=(0.92, 0.83, 0.71), leaf=(0.50, 0.30, 0.22), paint=None, door_half=0.58):
-    """Maison sous une demi-coque : façade en ogive vers +z, hublots, quille sculptée. Rend (sac, coque)."""
+         wide_door=False, rose=0.42, strake=9, nt=20, wall=(0.92, 0.83, 0.71), leaf=(0.50, 0.30, 0.22), paint=None, door_half=0.58, hearth=None):
+    """Maison sous une demi-coque : façade en ogive vers +z, hublots, quille sculptée. Rend (sac, coque).
+    hearth : l'âtre du jeu, (x, z, large, profond, haut) ; la maison a alors un vrai dedans."""
     b = Bag()
+    skin = LIVED if hearth else SHUT
+    lining = ('bois', skin['hull'])
     S = roof(L, B, H, W, porch)
     mossy = (lambda t, f: np.clip(moss * step(0.45, 1.0, f) * (0.55 + 0.45 * np.sin(t * 23 + f * 9) * np.sin(t * 7 + 2)) + 0.10 * step(0.6, 1, t), 0, 0.85)) if moss else None
     if paint:                                                                    # œuvres vives peintes : elles sont en l'air
         low = max(2, round(strake * 0.38))
         cut = low / strake
-        strakes(b, 'goudron', S, low, 0.050, nt, TAR, rng, 0.13, 3.4, L, down=True, phi=(0, cut), inside=('bois', (0.42, 0.36, 0.30)))
-        strakes(b, paint[0], S, strake - low, 0.050, nt, paint[1], rng, 0.09, 3.4, L, down=True, phi=(cut, 1), mossy=mossy, inside=('bois', (0.42, 0.36, 0.30)))
+        strakes(b, 'goudron', S, low, 0.050, nt, TAR, rng, 0.13, 3.4, L, down=True, phi=(0, cut), inside=lining)
+        strakes(b, paint[0], S, strake - low, 0.050, nt, paint[1], rng, 0.09, 3.4, L, down=True, phi=(cut, 1), mossy=mossy, inside=lining)
         line = S(np.linspace(0.01, 0.985, 24), np.full(24, cut))                       # ligne de flottaison blanche
         for s in (-1, 1):
             sweep(b, 'blanc', line * (s, 1, 1) + np.array((s * 0.035, 0.0, 0)), np.array(((-0.02, -0.055), (-0.02, 0.055), (0.02, 0.055), (0.02, -0.055))), UP, 0.86, rng, flat=True)
     else:
-        strakes(b, 'goudron', S, strake, 0.050, nt, TAR, rng, 0.13, 3.4, L, down=True, rivets=rivets, mossy=mossy, inside=('bois', (0.42, 0.36, 0.30)))
+        strakes(b, 'goudron', S, strake, 0.050, nt, TAR, rng, 0.13, 3.4, L, down=True, rivets=rivets, mossy=mossy, inside=lining)
     # Quille et étrave, puis la figure de proue au-dessus de la porte.
     t = np.linspace(0, 1, 22)
     ridge = S(t, np.ones(22)) * (0, 1, 1) + UP * 0.05
@@ -114,10 +121,10 @@ def nave(rng, L=11.5, B=3.05, H=3.7, W=1.25, porch=1.25, moss=0.35, head='curl',
     for lo, hi, y in ((0.0, half - dw, 0.0), (half + dw, 2 * half, 0.0), (half - dw, half + dw, 0.10 + dh)):
         s = np.linspace(lo, hi, 5)
         for s0, s1 in zip(s[:-1], s[1:]):
-            quad(b, 'bois', at(s0, y, -0.17), at(s1, y, -0.17), at(s1, top(s1), -0.17), at(s0, top(s0), -0.17), 0.34, two=True)
+            quad(b, 'bois', at(s0, y, -0.17), at(s1, y, -0.17), at(s1, top(s1), -0.17), at(s0, top(s0), -0.17), skin['front'], two=True)
     q = S(np.linspace(tf, 0.97, 9), np.zeros(9)) * (1, 0, 1) + UP * 0.09
     for a, c in zip(q[:-1], q[1:]):
-        quad(b, 'bois', c * (-1, 1, 1), a * (-1, 1, 1), a, c, 0.45)
+        quad(b, 'bois', c * (-1, 1, 1), a * (-1, 1, 1), a, c, skin['floor'])
     door(b, at, N, half - dw, half + dw, 0.10, 0.10 + dh, 'bois', leaf, rng, opening, frame_tint=(0.90, 0.78, 0.60), wide=0.17)
     braid(b, lambda s, y, z: at(s, y, 0.06 + z), N, 0.12, 0.10 + dh, half - dw - 0.085, 0.05, rng, vertical=True)
     braid(b, lambda s, y, z: at(s, y, 0.06 + z), N, 0.12, 0.10 + dh, half + dw + 0.085, 0.05, rng, vertical=True)
@@ -156,7 +163,7 @@ def nave(rng, L=11.5, B=3.05, H=3.7, W=1.25, porch=1.25, moss=0.35, head='curl',
     rubble(b, around, d[-1], W + 0.3, (0.50, 0.29), rng, (), (0.05, 0.15), tint=stones_tint(rng), top=lambda s: float(np.interp(s, d, hy)))
     for i in range(0, len(path) - 3, 3):
         p, r = path[i] - out[i] * 0.45, path[i + 3] - out[i + 3] * 0.45
-        quad(b, 'roc', r, p, p + UP * hy[i], r + UP * hy[i + 3], 0.42, two=True)
+        quad(b, 'roc', r, p, p + UP * hy[i], r + UP * hy[i + 3], skin['stone'], two=True)
     # Hublots le long des flancs : au soir, un navire éclairé.
     for s in (-1, 1):
         for q in np.linspace(0.27, 0.62, ports):
@@ -185,7 +192,42 @@ def nave(rng, L=11.5, B=3.05, H=3.7, W=1.25, porch=1.25, moss=0.35, head='curl',
     # Herbe au pied des pierres et mousse sur le mur.
     k = rng.integers(2, len(path) - 2, 34)
     tufts(b, path[k] + out[k] * rng.uniform(0.16, 0.42, (34, 1)), (0.24, 0.55), rng, tint=(0.80, 0.86, 0.70))
+    if hearth:
+        p = S(np.array(0.52), np.array(0.62))
+        flue(b, hearth, (p[0], p[1] - 0.45, p[2]), 0.72, rng)
+        framework(b, S, tf, L, path - out * 0.30, hy, rng)
     return b, S
+
+
+def flue(b, hearth, foot, wide, rng):
+    """Le conduit de pierre qui monte de l'âtre à la souche ; foot : le milieu du pied de la souche."""
+    x, z, across, along, high = hearth
+    low = [np.array((x + i * across / 2, high - 0.03, z + k * along / 2)) for i, k in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
+    top = [np.asarray(foot, float) + (i * wide / 2, 0, k * wide / 2) for i, k in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
+    for i in (0, 1, 3):                                                          # vers la pièce, puis les deux joues ; le dos est contre la coque
+        a, c, d, e = low[i], low[(i + 1) % 4], top[(i + 1) % 4], top[i]
+        n = unit(np.cross(c - a, e - a))
+        long, up = np.linalg.norm(c - a), np.linalg.norm((d + e - a - c) / 2)
+
+        def at(s, y, out, a=a, c=c, d=d, e=e, n=n, long=long, up=up):
+            u, v = (np.asarray(q, float)[..., None] for q in (np.asarray(s) / long, np.asarray(y) / up))
+            return (a * (1 - u) + c * u) * (1 - v) + (e * (1 - u) + d * u) * v + n * np.asarray(out, float)[..., None]
+        rubble(b, at, long, up, (0.52, 0.32), rng, depth=(0.02, 0.07), bevel=0.04, tint=stones_tint(rng) * 1.05)
+    beam(b, 'bois', (x - across / 2 - 0.06, high + 0.02, z - along / 2 - 0.12), (x - across / 2 - 0.06, high + 0.02, z + along / 2 + 0.12), 0.16, 0.18, tint=LIVED['rib'], rng=rng)
+
+
+def framework(b, S, front, L, wall, high, rng):
+    """La charpente vue du dedans : membrures, carlingue sous la quille, lisse sur le mur de pierre."""
+    for q in np.arange(front + 0.9 / L, 0.93, RIBS / L):
+        f = np.linspace(0.0, 0.985, 10)
+        r = S(np.full(10, q), f) - UP * 0.10
+        r[:, 0] = np.maximum(r[:, 0] - 0.11, 0)
+        for s in (-1, 1):
+            sweep(b, 'bois', r * (s, 1, 1), np.array(((-0.07, -0.06), (-0.07, 0.06), (0.07, 0.06), (0.07, -0.06))), np.array((0.0, 0, 1)), tints(rng, LIVED['rib'], 0.07), rng, flat=True, caps=False)
+    t = np.linspace(front + 0.2 / L, 0.95, 14)
+    ridge = S(t, np.ones(14)) * (0, 1, 1) - UP * 0.10
+    sweep(b, 'bois', ridge, np.array(((-0.24, -0.05), (-0.24, 0.05), (0.24, 0.05), (0.24, -0.05))), UP, np.asarray(LIVED['rib']) * 0.92, rng, flat=True)
+    sweep(b, 'bois', wall[1:-1:3] + UP * high[1:-1:3, None], np.array(((-0.26, -0.05), (-0.26, 0.05), (0.26, 0.05), (0.26, -0.05))), UP, LIVED['rib'], rng, flat=True)
 
 
 def stones_tint(rng):
@@ -479,7 +521,7 @@ def village(survey, P=None):
     green = []
     for k, (x, z, yaw, L, B, H, head, shut, opening, sh, leaf, paint) in enumerate(homes):
         h, _ = nave(np.random.default_rng(100 + k), L, B, H, head=head, shutters=shut, opening=95 if P.game else opening, shields=sh, moss=(0.45, 0.60, 0.35, 0.5, 0.40, 0.6)[k], wall=walls[k], leaf=leaf, paint=paint,
-                    door_half=0.70 if P.game else 0.58)
+                    door_half=0.70 if P.game else 0.58, hearth=(B - 0.45, -4.3, 0.8, 1.4, 1.2) if P.game else None)    # comme dans coast_homes.gd
         name = 'nef_%d' % (k + 1)
         P.put(h, x, z, yaw, name=name, sink=0.02)
         m = turn(yaw)
@@ -507,7 +549,7 @@ def village(survey, P=None):
             q = np.array((x, 0, z)) + m @ (0, 0, -2.6)
             P.put(hearth(rng), q[0], q[2], name=name, y=g(x, z) + 0.08)
     hall, S = nave(np.random.default_rng(77), 22.0, 5.2, 6.6, 1.9, 2.2, 0.40, 'beast', 5, 95 if P.game else 0, 'rouge', 7, chimney=True, wide_door=True, rose=0.80, strake=13, nt=30, wall=(0.96, 0.87, 0.73), leaf=(0.56, 0.24, 0.18),
-                   paint=('rouge', (0.86, 0.82, 0.78)))
+                   paint=('rouge', (0.86, 0.82, 0.78)), hearth=(4.7, -9.9, 0.9, 1.8, 1.5) if P.game else None)
     P.put(hall, *HALL, 0, name='grande_nef', sink=0.02)
     if P.game:
         P.home('hull_hall', HALL[0], HALL[1] - 9.9, 0, (11.0, 3.4, 19.8))
@@ -557,7 +599,7 @@ def village(survey, P=None):
     tavern(P, np.random.default_rng(17), 25.0, 45.0, -64)
     # Ponton, navire long, barques.
     P.put(pier(P.ground, [(-20, 63 if P.game else 55), (-20, 92)], 2.6, 1.25, np.random.default_rng(4)), 0, 0, y=0, name='ponton')
-    P.put(longship(np.random.default_rng(5), stripe=(0.74, 0.33, 0.27)), -15.6, 83, -3, y=0.0, name='navire')
+    P.put(longship(np.random.default_rng(5), stripe=(0.74, 0.33, 0.27), deck=0.34 if P.game else None), -15.6, 83, -3, y=0.0, name='navire')
     P.put(boat(np.random.default_rng(6), 5.4), -23.6, 82, 176, y=-0.18, name='barque_1')
     P.put(boat(np.random.default_rng(7), 4.6, 0.75, 0.55, 'bleu', (0.80, 0.88, 0.88)), -23.4, 74.5, 184, y=-0.16, name='barque_2')
     r = Bag()
@@ -600,6 +642,7 @@ def village(survey, P=None):
         if abs(x - 2) < 6 or -30 < x < -11 or (9 < x < 34 and z < 68):
             continue
         boulder(rocks, (x, g(x, z) + s * 0.10, z), (s * 1.3, s * 0.85, s * 1.1), int(rng.integers(9999)), 2 if s > 1 else 1, tint=tints(rng, (0.80, 0.82, 0.84), 0.06, 0.01), top=(0.56, 0.62, 0.47) if z < 66 else None)
+        cover(P, x, z, s)
         green.append((x, z, s * 1.6))
     P.put(rocks, 0, 0, y=0, name='rochers')
     green += [(-9.6, 41, 4), (12.5, 41, 4), (-29, 41, 3), (38, 38, 4), (-11, 14, 3), (13.5, 16, 2.5), (-15, 26, 3), (17, 26, 3), (-9, 1, 3), (12, 0, 3), (-31, 50, 4), (33, 47, 5), (8, 47, 3), (-6, 49, 3)]
@@ -656,6 +699,12 @@ def stern(P, x, z, yaw, half, deep, flanks, end):
         boxes.append((-0.72 * half, -1.84 * deep, 0.72 * half, -end * deep - 0.02, 2.4))
     boxes.append((-0.42 * half, -2.0 * deep - 0.9, 0.42 * half, -1.84 * deep - 0.02, 2.4))
     P.banks(x, z, yaw, boxes)
+
+
+def cover(P, x, z, s):
+    """Un rocher de la grève où l'on se cache arrête aussi les flèches ; les petits s'enjambent, ceux de l'eau sont au large."""
+    if P.game and s > 0.95 and P.ground(x, z) > 0.15:
+        P.solid(x, z, (s * 1.05, s * 0.50, s * 0.88))
 
 
 def solids(P, g):

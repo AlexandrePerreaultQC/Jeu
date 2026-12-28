@@ -46,7 +46,7 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	if plan.get("open", false):
 		_site(mb, glow, xf, style, plan, tint, depth)
 		return
-	if style.get("made", false): # murs, toit et porte : voir coast_view.gd
+	if style.get("made", false): # murs, toit et porte : voir view/site_model.gd
 		for item: Dictionary in plan.furniture:
 			_furniture(inner, glow, xf, item, plan, tint)
 		if plan.has("stage"):

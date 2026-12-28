@@ -22,7 +22,8 @@ extends RefCounted
 ## Il faut un passage devant (+z) et un milieu libre : les bots
 ## entrent par là. floor_color : couleur du sol.
 ## floor : sol sous les pas (clé de SoundCatalog.STEP_SURFACES)
-## hearth_side : mur du feu (1 : fond, 3 : gauche), absent sans âtre ; roof : pente du toit
+## hearth_side : mur du feu (1 : fond, 3 : gauche), absent sans âtre ; roof : pente du toit ; knee : toit bombé
+## (roof_plan.gd, _strips)
 ## upstairs : hauteur du plancher de l'étage (voir deck_plan.gd), absent sans étage ;
 ## stair : entrée de DeckPlan.UPSTAIRS à prendre (à défaut, le nom de la sorte)
 ## pediment : grande lucarne au-dessus de la porte ; banners : une bannière à chaque pignon de façade

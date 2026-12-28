@@ -30,6 +30,7 @@ const SITE := {
 	"shore": 55.0,        ## du milieu du village à la ligne d'eau
 	"wide": 56.0,         ## demi-largeur du rivage regardé…
 	"bend": 16.0,         ## … qui ne s'écarte pas de plus que cela d'une ligne droite
+	"bend_cost": 0.1,     ## ce que vaut 1 m de courbe, en mètres de relief à changer
 	"sample": 12.0,       ## un point de relief comparé tous les tant de mètres
 	"river": 16.0,        ## écart aux rivières
 	"village": 70.0,      ## écart aux autres villages, au-delà des deux rayons
@@ -40,6 +41,7 @@ const SITE := {
 ## La grève du plan remplace le relief dans CORE, puis s'y fond sur FADE mètres.
 const CORE := Rect2(-46.0, -52.0, 92.0, 120.0)
 const FADE := 28.0
+const BANK := Vector2(4.0, 16.0)  ## distance d'une rivière : rien ne change / le plan s'applique en entier
 const GATE := Vector2(58.0, -7.0) ## où le chemin de l'île rejoint celui du village
 const BEACH_CLEAR := 8.0          ## les départs des joueurs restent à cette distance du village
 
@@ -53,6 +55,7 @@ const INLAND: Array[Vector2] = [Vector2(-80.0, 0.150), Vector2(-20.0, 0.105), Ve
 ## du bastingage à tribord (z de, à) ; gangway : la passerelle [x au sol, z, demi-largeur]
 ## blocks : ce qui encombre le pont [x0, z0, x1, z1, hauteur] ; walk : par où passent les bots, du sol au bout
 ## spots : butin ; level : hauteur du pont au-dessus de la mer (sinon au-dessus du sol)
+## moored : coques amarrées le long, où l'on peut sauter [x0, z0, x1, z1, hauteur de leur pont au-dessus de la mer]
 const DECKS := {
 	"coast_ship": {
 		"size": Vector3(4.8, 1.8, 14.0), "sink": 0.0, "rail": 0.9, "bow": 0.55,
@@ -68,9 +71,12 @@ const DECKS := {
 	"coast_pier": {
 		"size": Vector3(2.6, 3.6, 29.2), "level": 1.26, "walk": [Vector2(0.0, -16.2), Vector2(0.0, -13.6), Vector2(0.0, 13.6)],
 		"spots": [Vector2(0.0, 12.0)],
+		"moored": [[2.75, 0.8, 6.05, 10.2, 0.34], [3.15, 10.2, 5.2, 12.2, 0.34], [3.6, -1.2, 5.65, 0.8, 0.34],
+			[-4.3, 2.4, -2.9, 6.6, 0.24], [-4.05, -4.8, -2.75, -1.2, 0.22]],
 	},
 	"coast_jetty": {
 		"size": Vector3(2.5, 3.7, 29.2), "level": 1.36, "walk": [Vector2(0.0, -16.2), Vector2(0.0, -13.6), Vector2(0.0, 13.6)],
 		"spots": [Vector2(0.0, 12.0)],
+		"moored": [[2.0, -1.9, 3.4, 2.9, 0.24], [-3.5, 4.8, -2.1, 9.2, 0.24], [1.95, 8.2, 3.25, 12.0, 0.24]],
 	},
 }

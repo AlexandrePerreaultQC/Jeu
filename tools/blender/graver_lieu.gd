@@ -49,6 +49,7 @@ static func _mesh(piece: Dictionary, data: PackedByteArray) -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = part.call(piece.normal).to_vector3_array()
 	arrays[Mesh.ARRAY_TEX_UV] = part.call(piece.uv).to_vector2_array()
 	arrays[Mesh.ARRAY_COLOR] = part.call(piece.color).to_color_array()
+	arrays[Mesh.ARRAY_TEX_UV2] = part.call(piece.away).to_vector2_array()
 	arrays[Mesh.ARRAY_INDEX] = part.call(piece.index).to_int32_array()
 	var lods := {}
 	for far: Array in piece.far:

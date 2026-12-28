@@ -1,7 +1,7 @@
 extends RefCounted
 ## Pose les villages côtiers d'une île : cherche des rivages francs, y grave la grève de leur plan, puis bâtit
 ## maisons, murs, ouvrages et arbres. Leur hasard est à part. Aucun nœud de scène.
-## Réglages : coast_catalog.gd ; plans : coast_layouts.gd ; dessin : view/coast_view.gd.
+## Réglages : coast_catalog.gd ; plans : coast_layouts.gd ; dessin : view/site_view.gd.
 ##
 ## Dans IslandData.villages, un village côtier est un hameau avec, en plus : coast (sa sorte), turn (de 0 à 3 :
 ## la mer au sud, à l'est, au nord, à l'ouest), gate (où s'arrête le chemin de l'île) et well (son puits).
@@ -110,7 +110,7 @@ static func _sites(d: IslandData) -> Array[Dictionary]:
 			var pos: Vector2 = (sea * (shores[k] - site.shore) + side * (k * site.step - site.span)).snapped(Vector2.ONE * CELL)
 			var change := _change(d, pos, turn)
 			if change < INF:
-				out.append({"pos": pos, "turn": turn, "score": change + bend * 0.1})
+				out.append({"pos": pos, "turn": turn, "score": change + bend * float(site.bend_cost)})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.score < b.score)
 	return out
 
@@ -127,6 +127,7 @@ static func _shore(d: IslandData, sea: Vector2, start: Vector2) -> float:
 
 
 ## De combien le relief devrait changer ici, en moyenne ; INF si une rivière passe ou si le terrain sort de l'île.
+## Les villages ont tous la grève de jeu.py : le premier plan juge le rivage pour les autres.
 static func _change(d: IslandData, pos: Vector2, turn: int) -> float:
 	var v := {"pos": pos, "turn": turn}
 	var layout: Dictionary = Layouts.LAYOUTS.values()[0]
@@ -182,7 +183,7 @@ static func _stamp(d: IslandData, v: Dictionary, lanes: bool) -> void:
 			if share <= 0.0 or maxf(absf(at.x), absf(at.y)) > HALF:
 				continue
 			var i := d.index_at(at.x, at.y)
-			share *= smoothstep(4.0, 16.0, d.river_dist[i])
+			share *= smoothstep(Catalog.BANK.x, Catalog.BANK.y, d.river_dist[i])
 			d.heights[i] = lerpf(d.heights[i], layout.heights[iz * wide + ix] * 0.01, share)
 			d.inland[i] = lerpf(d.inland[i], _inland(local.y), share)
 			if lanes:

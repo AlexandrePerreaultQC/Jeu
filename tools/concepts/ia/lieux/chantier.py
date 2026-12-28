@@ -1178,6 +1178,10 @@ class Place:
 
     # --- L'ombre des recoins -------------------------------------------------------------------------------------
 
+    def indoors(self, v, n, k):
+        """La clarté k des sommets d'une pièce où l'on entre : jeu.py la relève. Les planches n'en ont pas."""
+        return k
+
     def shade(self, cell=0.20, strength=0.80, least=0.22, only=None):
         """Occlusion : le lieu en petits cubes, puis des cônes lancés depuis chaque sommet. only : ces objets seulement (et ce qui les entoure)."""
         wanted = {k: b for k, b in self.objects.items() if only is None or k in only}
@@ -1232,6 +1236,7 @@ class Place:
                             through *= 1 - np.clip(sample(v + n * 0.10 * big + d * far * big, far * big * 0.42) * (0.9 if far < 1 else 0.7), 0, 1)
                         total += w * through
                     k = least + (1 - least) * np.clip(total / 0.80, 0, 1) ** 0.75
+                    k = self.indoors(v, n, k)
                     if mat in ('lueur', 'vitre'):
                         k = np.ones(len(v))
                     k = 1 - strength * SOFT.get(mat, 1.0) * (1 - k)

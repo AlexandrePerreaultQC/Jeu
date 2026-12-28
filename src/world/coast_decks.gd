@@ -24,6 +24,8 @@ static func build(plan: Dictionary, b: Dictionary) -> void:
 		_hull(plan, spec, s)
 	else:
 		_slab(plan, Rect2(-h.x, -h.z, s.x, s.z), s.y)
+	for hull: Array in spec.get("moored", []):
+		_slab(plan, Rect2(hull[0], hull[1], hull[2] - hull[0], hull[3] - hull[1]), s.y - float(spec.level) + float(hull[4]))
 	for block: Array in spec.get("blocks", []):
 		_rail(plan, block[0], block[1], block[2], block[3], s.y, s.y + float(block[4]))
 	for p: Vector2 in spec.walk:

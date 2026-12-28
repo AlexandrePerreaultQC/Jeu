@@ -197,12 +197,13 @@ func _test_reach() -> void:
 		for spot: Vector2 in home.plan.spots:
 			# Le plus proche point du dehors où tient un corps.
 			var gap := minf(half.x - absf(spot.x), half.y - absf(spot.y)) + 0.35
-			through += int(gap <= Rules.PICKUP_RANGE and _reached(home, spot))
+			var made: bool = HomeCatalog.HOMES[_data.buildings[home.index].kind].get("made", false)
+			through += int(gap <= Rules.PICKUP_RANGE and (not made or _reached(home, spot)))
 	_check(through == 0, "%d objets à portée du dehors" % through)
 
 
-## Un corps tient-il vraiment dehors, contre le mur, à portée de ce point ? Un talus ou une poupe pleine en
-## écartent.
+## Un corps tient-il vraiment dehors, contre le mur, à portée de ce point ? Pour les maisons au modèle d'un seul
+## tenant (« made ») : un talus ou une poupe pleine en écartent.
 func _reached(home: Dictionary, spot: Vector2) -> bool:
 	var goal: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
 	const STEP := 0.2

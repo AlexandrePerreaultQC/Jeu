@@ -5,7 +5,8 @@ extends RefCounted
 ## au niveau de l'eau), x à droite, z vers la mer.
 ##
 ## Interface : prepare(name) déplie d'avance, build(parent, name) pose le modèle, fires(name) dit où sont ses
-## feux et ses lanternes, set_night(night) allume ce qui luit, samples() donne une case de chaque sorte.
+## feux et ses lanternes, set_night(night) allume ce qui luit, size_pictures(part) allège les images pour un PC
+## modeste, samples() donne une case de chaque sorte.
 
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
 const FOLDER := "res://assets/decor/lieux/%s.res"
@@ -17,6 +18,7 @@ const LAYERS := 32         ## couches au plus (site_common.gdshaderinc)
 
 static var _places := {}   ## nom -> {family, cells: [{mesh, sort, end}], fires}
 static var _paints := {}   ## famille -> sorte -> matière
+static var _part := 1.0    ## part de leur côté que gardent les images de matières
 
 
 static func fires(name: String) -> Dictionary:
@@ -61,6 +63,18 @@ static func set_night(night: float) -> void:
 			material.set_shader_parameter("night", night)
 
 
+## part : display_settings.gd, « place_pictures ». Les matières déjà faites changent sur place.
+static func size_pictures(part: float) -> void:
+	if part == _part:
+		return
+	_part = part
+	for family: String in _paints:
+		var pictures := _pictures(load(FOLDER % (PAINTS + family)))
+		for material: ShaderMaterial in _paints[family].values():
+			for key: String in pictures:
+				material.set_shader_parameter(key, pictures[key])
+
+
 ## Une case de chaque sorte, parmi les lieux déjà dépliés : {mesh, paint}.
 static func samples() -> Array[Dictionary]:
 	var out := {}
@@ -76,8 +90,7 @@ static func _family(family: String) -> Dictionary:
 	if _paints.has(family):
 		return _paints[family]
 	var file: Resource = load(FOLDER % (PAINTS + family))
-	var skins := _layers(file.get_meta("couleurs"), Image.FORMAT_RGBA8)
-	var reliefs := _layers(file.get_meta("reliefs"), Image.FORMAT_RGB8)
+	var pictures := _pictures(file)
 	var matter := PackedVector4Array()
 	var shine := PackedVector4Array()
 	var weave := PackedVector4Array()
@@ -91,14 +104,19 @@ static func _family(family: String) -> Dictionary:
 	for sort: String in SHADERS:
 		var m := ShaderMaterial.new()
 		m.shader = SHADERS[sort]
-		m.set_shader_parameter("skins", skins)
-		m.set_shader_parameter("reliefs", reliefs)
+		for key: String in pictures:
+			m.set_shader_parameter(key, pictures[key])
 		m.set_shader_parameter("matter", matter)
 		m.set_shader_parameter("shine", shine)
 		m.set_shader_parameter("weave", weave)
 		out[sort] = m
 	_paints[family] = out
 	return out
+
+
+static func _pictures(file: Resource) -> Dictionary:
+	return {"skins": _layers(file.get_meta("couleurs"), Image.FORMAT_RGBA8),
+			"reliefs": _layers(file.get_meta("reliefs"), Image.FORMAT_RGB8)}
 
 
 static func _layers(packed: Array, format: Image.Format) -> Texture2DArray:
@@ -110,11 +128,11 @@ static func _layers(packed: Array, format: Image.Format) -> Texture2DArray:
 		images[k].load_webp_from_buffer(packed[k]), packed.size(), -1, true)
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	for image in images:
-		side = maxi(side, image.get_width())
+		side = maxi(side, int(image.get_width() * _part))
 	task = WorkerThreadPool.add_group_task(func(k: int) -> void:
 		images[k].convert(format)
 		if images[k].get_width() != side:
-			images[k].resize(side, side, Image.INTERPOLATE_NEAREST)
+			images[k].resize(side, side, Image.INTERPOLATE_BILINEAR)
 		images[k].generate_mipmaps(), packed.size(), -1, true)
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	var texture := Texture2DArray.new()

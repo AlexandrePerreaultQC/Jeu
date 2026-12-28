@@ -345,6 +345,10 @@ func _check_villages(d: IslandData, next: PackedInt32Array) -> void:
 	if found != VILLAGES:
 		_fail("villages par niveau %s au lieu de %s" % [found, VILLAGES])
 		return
+	for kind: String in CoastCatalog.VILLAGES:
+		var count := d.villages.filter(func(v: Dictionary) -> bool: return v.get("coast", "") == kind).size()
+		if count != 1:
+			_fail("%d village côtier « %s » au lieu d'un" % [count, kind])
 	for tier: int in [1, 2]:
 		if hi[tier] >= lo[tier + 1]:
 			_fail("un village de niveau %d est aussi loin du rivage qu'un de niveau %d" % [

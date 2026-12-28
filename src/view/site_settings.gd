@@ -7,7 +7,7 @@ extends RefCounted
 const DUSK := [0.12, 0.55]
 
 ## Vraies lumières : portée d'où on les allume (m), part de leur force, part du reflet, chute.
-const LAMP := {"reach": 75.0, "energy": 0.62, "specular": 0.2, "fall": 1.2, "flicker": 0.05}
+const LAMP := {"reach": 75.0, "energy": 0.62, "specular": 0.2, "fall": 1.2}
 const LAMPS_EVERY := 0.3   ## secondes entre deux choix des lumières les plus proches
 
 ## Halos et lueurs au sol, dessinés par lights_view.gd (sortes « site » de light_settings.gd).

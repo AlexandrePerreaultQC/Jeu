@@ -5,6 +5,7 @@ render_mode cull_disabled;
 
 void vertex() {
 	layer = layer_of(COLOR.a);
+	COLOR.r = tone_at(COLOR.r, UV2.x, (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 }
 
 void fragment() {

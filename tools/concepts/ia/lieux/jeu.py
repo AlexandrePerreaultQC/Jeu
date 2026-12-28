@@ -3,7 +3,8 @@ grille de l'île (points tous les 4 m), avec des maisons où l'on entre.
 
     python jeu.py <coques|baleine> <images> <dossier de sortie> [os]
 
-Écrit <nom>.glb et <nom>.json ; leger.py en tire ce que lit le jeu (assets/decor/cote, src/world/coast_layouts.gd).
+Écrit <nom>.glb et <nom>.json : alleger_lieu.py et graver_lieu.gd en tirent assets/decor/lieux/<nom>.res, et
+plans.py src/world/coast_layouts.gd.
 """
 import json
 import sys
@@ -16,6 +17,7 @@ CELL, N = 4.0, 513
 FLAT = 3.6                      # hauteur du plateau (m au-dessus de la mer)
 SPAN = (-84, 84, -72, 128)      # le morceau de grille travaillé (x, z), en mètres
 CENTRE = (0.0, 20.0)            # le milieu du village dans le repère des planches : la place, libre de meubles
+DIM = 0.35                      # part de l'ombre peinte que garde une pièce fermée : entière, elle y ferait nuit
 
 
 def shore(x, z):
@@ -44,6 +46,24 @@ class Patch(Place):
         self.lights, self.halos, self.pools, self.flames, self.smokes, self.floors, self.mirror = [], [], [], [], [], [], None
         self.game = True
         self.homes, self.solids, self.lanes, self.well = [], [], [], None
+
+    def indoors(self, v, n, k):
+        """Les faces qui regardent le milieu d'une maison où l'on entre : murs, plancher et charpente vus du dedans."""
+        k = k.copy()
+        for h in self.homes:
+            a, (wide, _, deep) = np.radians(h['yaw']), h['size']
+            low = float(self.ground(h['x'], h['z']))
+            near = np.hypot(v[:, 0] - h['x'], v[:, 2] - h['z']) < np.hypot(wide, deep) / 2
+            p, m = v[near], n[near]
+            x, z = p[:, 0] - h['x'], p[:, 2] - h['z']
+            u, w = x * np.cos(a) - z * np.sin(a), x * np.sin(a) + z * np.cos(a)
+            nu, nw = m[:, 0] * np.cos(a) - m[:, 2] * np.sin(a), m[:, 0] * np.sin(a) + m[:, 2] * np.cos(a)
+            axis = np.clip(w, 1.5 - deep / 2, deep / 2 - 1.5)
+            to = np.stack([-u, low + 1.4 - p[:, 1], axis - w], 1)
+            inside = (np.abs(u) < wide / 2) & (np.abs(w) < deep / 2 - 0.02) & (np.sum(to * np.stack([nu, m[:, 1], nw], 1), 1) > 0)
+            at = np.flatnonzero(near)[inside]
+            k[at] = 1 - (1 - k[at]) * DIM
+        return k
 
     # Ce que le jeu doit connaître en plus de l'image. Tout est dans le repère des planches ; write_game le ramène à la place.
 

@@ -12,7 +12,7 @@ import tourbe as T
 from baleine import IVORY, longbone
 from chantier import (UP, Bag, Place, barrel, beam, block, boarding, boulder, coil, cord, crate, door, fish, flags, flat_at, lantern, lashing, lathe, lengths, mix, net, oar, plank,
                       quad, rope, rubble, sheet, spline, step, sweep, tints, tube, tufts, turn, unit, window)
-from cote_1 import CREAM, RED, banner, basket, boardwalk, brazier, grass, logs, stall, stones_tint, wheel
+from cote_1 import CREAM, RED, banner, basket, boardwalk, brazier, cover, grass, logs, stall, stones_tint, wheel
 from marine import boat, capstan, longship, pennant, pier, pole_net, rack
 from tourbe import AMBER, BONE, DRIFT, JADE, SEA, TAR, TEAL, bone_arch, fluke, glass, hide, house, turf, workshop
 
@@ -507,6 +507,7 @@ def greens(P, rng, g, marks):
         if abs(x) < 11 or -29 < x < -11 or (9 < x < 24 and z < 72):
             continue
         boulder(rocks, (x, g(x, z) + s * 0.10, z), (s * 1.3, s * 0.85, s * 1.1), int(rng.integers(9999)), 2 if s > 1 else 1, tint=tints(rng, (0.80, 0.82, 0.84), 0.06, 0.01), top=(0.56, 0.62, 0.47) if z < 68 else None)
+        cover(P, x, z, s)
         spots.append((x, z, s * 1.6))
     P.put(rocks, 0, 0, y=0, name='rochers')
     spots += [(s * (BELLY[i] + 9.6), RIBS[i], 3.0) for s in (-1, 1) for i in range(0, 11, 2)] + [(p[0], p[2], 1.8) for p, k in marks if p[2] < -26] + [(-10, 48, 3), (10, 47, 3), (-26, 44, 4), (25, 43, 4), (-12, -20, 4), (9, -20, 4), (-6, -28, 3)]
