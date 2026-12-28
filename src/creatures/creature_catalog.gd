@@ -403,8 +403,6 @@ const WILDLIFE: Array[Dictionary] = [
 	{"kind": "bear", "groups": 7, "size": [1, 1], "from": 0.58, "to": 1.0},
 	{"kind": "pony", "groups": 9, "size": [1, 2], "from": 0.04, "to": 0.27},
 	{"kind": "horse", "groups": 6, "size": [1, 2], "from": 0.27, "to": 0.55},
-	{"kind": "courser", "groups": 3, "size": [1, 1], "from": 0.55, "to": 1.0},
-	{"kind": "warhorse", "groups": 3, "size": [1, 1], "from": 0.55, "to": 1.0},
 	{"kind": "fox", "groups": 9, "size": [1, 2], "from": 0.05, "to": 0.32, "late": true},
 ]
 const DANGEROUS: Array[String] = ["defend", "hunter"] ## caractères tenus loin des départs
