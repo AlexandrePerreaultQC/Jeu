@@ -54,6 +54,7 @@ func _run() -> void:
 		_test_own_moves(kind)
 		_test_drop(kind)
 		_test_bot_dodges(kind)
+	_test_life_drain()
 	_test_wake()
 	_test_outside(40.0)
 	_test_outside(62.0)
@@ -358,42 +359,65 @@ func _keep(kept: Array, e: Dictionary) -> void:
 ## Ses attaques à lui, lancées une par une contre qui se tient à portée : chacune annonce ses
 ## zones, touche qui y reste et laisse sortir qui bouge.
 func _test_own_moves(kind: String) -> void:
+	var boss := _arena(kind)
+	var home := boss.pos
+	boss.boss.erase("asleep")
+	_server.sim.population.show(boss)
 	for key: String in Catalog.KINDS[kind].get("own", []):
 		var move: Dictionary = Moves.MOVES[key]
 		if move.shape == "":
 			continue
 		var gap := clampf(4.5, float(move.near) + 0.5, float(move.far) - 0.5)
 		for dodges: bool in [false, true]:
-			var boss := _arena(kind)
-			var sim := _server.sim
-			var f: Fighter = sim.fighters[0]
-			boss.boss.erase("asleep")
-			sim.population.show(boss)
+			boss.boss.clear()
+			boss.pos = home
+			var f: Fighter = _server.sim.fighters[0]
+			f.hp = Rules.MAX_HP
+			Wounds.close(f)
 			_put(f, boss, gap)
-			boss.foe = f.id
-			boss.boss.want = key
-			boss.boss.busy_until = sim.time + 60.0 # rien d'autre que cette attaque
-			BossMoves._start(sim, boss, key)
-			var warned: Array = sim.events.filter(func(e: Dictionary) -> bool: return e.t == "warn")
-			_check(warned.size() == 1 and not warned[0].zones.is_empty(), "%s : aucune zone annoncée" % key)
-			if warned.is_empty():
-				continue
-			boss.boss.want = ""
-			var zones: Array = warned[0].zones
-			var under: bool = zones.any(func(z: Dictionary) -> bool: return BossMoves.inside(z, f.pos))
-			if dodges:
-				_step_out(f, zones)
-			var hurts := 0
-			var until: float = float(warned[0].seconds) + BossMoves.last_delay(zones) + 0.2
-			for k in roundi(until / Rules.TICK):
-				_server.tick()
-				boss.boss.busy_until = sim.time + 60.0
-				for e in sim.events:
-					hurts += int(e.t == "hurt" and e.id == f.id)
-			if dodges:
-				_check(hurts == 0, "%s : touche qui est sorti (%d)" % [key, hurts])
-			else:
-				_check(hurts > 0 or not under, "%s : ne touche pas qui reste dessous" % key)
+			_cast_alone(boss, f, key, dodges)
+
+
+## Le vole-vie du corbeau lui rend de la vie, sans jamais dépasser la sienne.
+func _test_life_drain() -> void:
+	var boss := _arena("sorcerer_raven")
+	var sim := _server.sim
+	var f: Fighter = sim.fighters[0]
+	var gain: float = Rules.ATTACKS.life_drain.leech
+	var full: float = boss.stats.hp
+	for case: Array in [[100.0, 100.0 + gain], [full - gain * 0.5, full]]:
+		boss.hp = case[0]
+		sim._damage.clear()
+		sim._damage.append({"to": f, "by": boss.id, "amount": 5.0, "cause": "life_drain"})
+		sim._resolve({f.id: f.hp})
+		_check(is_equal_approx(boss.hp, case[1]), "vole-vie : %.0f PV au lieu de %.0f" % [boss.hp, case[1]])
+
+
+func _cast_alone(boss: Creature, f: Fighter, key: String, dodges: bool) -> void:
+	var sim := _server.sim
+	boss.foe = f.id
+	sim.events.clear()
+	BossMoves._start(sim, boss, key)
+	var warned: Array = sim.events.filter(func(e: Dictionary) -> bool: return e.t == "warn")
+	_check(warned.size() == 1 and not warned[0].zones.is_empty(), "%s : aucune zone annoncée" % key)
+	if warned.is_empty():
+		return
+	var zones: Array = warned[0].zones
+	var under: bool = zones.any(func(z: Dictionary) -> bool: return BossMoves.inside(z, f.pos))
+	if dodges:
+		_step_out(f, zones)
+	var hurts := 0
+	for k in roundi((float(warned[0].seconds) + BossMoves.last_delay(zones) + 0.2) / Rules.TICK):
+		boss.boss.busy_until = sim.time + 60.0 # rien d'autre que cette attaque
+		_server.tick()
+		for e in sim.events:
+			hurts += int(e.t == "hurt" and e.id == f.id)
+			if e.t == "warn": # la suivante d'un enchaînement : elle a son propre passage
+				boss.boss.erase("cast")
+	if dodges:
+		_check(hurts == 0, "%s : touche qui est sorti (%d)" % [key, hurts])
+	else:
+		_check(hurts > 0 or not under, "%s : ne touche pas qui reste dessous" % key)
 
 
 ## Comme un joueur parfait : le point libre le plus proche hors des zones.

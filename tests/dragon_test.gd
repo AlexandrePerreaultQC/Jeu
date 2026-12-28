@@ -178,16 +178,19 @@ func _test_bot_quest() -> void:
 
 
 func _test_data() -> void:
-	var kind: Dictionary = Catalog.KINDS[DragonCatalog.KIND]
-	for key: String in kind.moves:
-		_check(Moves.MOVES.has(key), "attaque inconnue : %s" % key)
-		var gesture: String = Moves.MOVES[key].get("gesture", "")
-		_check(gesture == "" or DragonView.GESTURES.has(gesture), "%s : pas de geste" % key)
-		_check(Rules.ATTACKS.has(Moves.MOVES[key].cause), "%s : cause inconnue" % key)
+	for name: String in DragonCatalog.KINDS:
+		var kind: Dictionary = Catalog.KINDS[name]
+		for key: String in Catalog.moves_of(kind):
+			_check(Moves.MOVES.has(key), "attaque inconnue : %s" % key)
+			var gesture: String = Moves.MOVES[key].get("gesture", "")
+			_check(gesture == "" or DragonView.GESTURES.has(gesture), "%s : pas de geste" % key)
+			_check(Rules.ATTACKS.has(Moves.MOVES[key].cause), "%s : cause inconnue" % key)
+		_check(DragonCatalog.PLATEAU >= float(kind.arena), "plateau plus petit que l'arène de %s" % name)
+		_check(not kind.get("din", true), "%s : son fracas attirerait tous les bots" % name)
+		_check(DragonView.LOOKS.has(name), "%s : pas d'apparence" % name)
 	for gesture: Dictionary in DragonView.GESTURES.values():
 		_check(DragonView.POSES.has(gesture.wind) and DragonView.POSES.has(gesture.strike), "geste sans attitude")
 	_check(Moves.MOVES.has(DragonCatalog.RAIN) and Moves.MOVES.has(DragonCatalog.LANDING), "attaques d'envol inconnues")
-	_check(kind.drops.any(func(d: Array) -> bool: return d[1] == "frost_blade"), "il ne laisse pas la lame de givre")
 	_check(Rules.WEAPONS.frost_blade.chill > 0.0 and Rules.cause("frost_breath").chill > 0.0, "ni la lame ni le souffle ne gèlent")
 	_check("dragon_cry" in MatchServer.PUBLIC_EVENTS, "le cri du dragon n'est pas pour toute l'île")
 	for what: String in Sounds.DRAGON_SOUNDS:
@@ -221,7 +224,7 @@ func _test_mountain(seed_value: int) -> void:
 		highest = maxf(highest, d.heights[i])
 	_check(flat, "île %d : le plateau n'est pas plat" % seed_value)
 	_check(top >= highest - 0.6, "île %d : le sommet du dragon n'est pas le plus haut (%.1f pour %.1f)" % [seed_value, top, highest])
-	_check(DragonCatalog.PLATEAU >= float(Catalog.KINDS[DragonCatalog.KIND].arena), "plateau plus petit que l'arène du dragon")
+	_check(site.kind in DragonCatalog.KINDS and again.kind == site.kind, "île %d : dragon inconnu ou changeant" % seed_value)
 	var walk := d.walk_field()
 	var court: Vector2 = site.court
 	_check(walk[d.index_at(court.x, court.y)] >= 0, "île %d : la placette est inaccessible" % seed_value)
@@ -337,7 +340,7 @@ func _test_egg_and_arrival() -> void:
 	var quest: DragonQuest = sim.dragon
 	var site: Dictionary = _data.dragon
 	var egg: Vector3 = site.egg
-	_check(sim.population.list.all(func(c: RefCounted) -> bool: return c.kind != DragonCatalog.KIND), "le dragon est là avant l'œuf")
+	_check(sim.population.list.all(func(c: RefCounted) -> bool: return not c.kind in DragonCatalog.KINDS), "le dragon est là avant l'œuf")
 	_strike(f, egg, site.pos + Vector2(6, 0))
 	_check(quest.egg_hits == 0, "l'œuf se frappe avant que la porte soit ouverte")
 	quest.open(sim)
@@ -407,7 +410,6 @@ func _test_flights() -> void:
 	beast.pos = top + Vector3(0, DragonCatalog.FLIGHT_HEIGHT, 0)
 	_check(absf(beast.pos.y - f.pos.y) >= Rules.MELEE_HEIGHT, "en vol, une épée l'atteint")
 	beast.boss.erase("aloft")
-	_check(not Catalog.KINDS[DragonCatalog.KIND].get("din", true), "son fracas attirerait tous les bots")
 
 
 ## Une épée le touche malgré sa taille, et sa mort laisse la lame de givre.
@@ -494,7 +496,7 @@ func _test_mark() -> void:
 	sim.dragon.hatch(sim)
 	var far := Vector3(-IslandData.HALF * 0.8, 0, -IslandData.HALF * 0.8)
 	var mark: Dictionary = sim.dragon.mark(sim, far)
-	_check(mark.has("c") and mark.c.kind == DragonCatalog.KIND and mark.c.aloft, "le dragon ne se voit pas de toute l'île")
+	_check(mark.has("c") and mark.c.kind == site.kind and mark.c.aloft, "le dragon ne se voit pas de toute l'île")
 	_check(not mark.has("order"), "l'ordre reste donné après l'ouverture")
 	f.pos = far
 	_ticks(0.2)
