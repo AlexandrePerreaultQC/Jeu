@@ -42,8 +42,22 @@ func _test_stables() -> void:
 	for h: Dictionary in sim.ground.homes.list:
 		if data.buildings[h.index].kind == Stables.KIND:
 			_check(sim.ground.homes.open_cell(data, h.outside, walk) >= 0, "écurie fermée : %s" % h.outside)
-	for stable: Dictionary in data.stables:
-		var kinds := Stables.mounts(data.inland[data.index_at(stable.pos.x, stable.pos.y)])
+	var best := Stables.best(data.stables)
+	_check(best.size() == mini(Stables.BEST_STABLES, data.stables.size()), "écuries du centre : %d" % best.size())
+	var far := 0.0
+	for n: int in best:
+		far = maxf(far, data.stables[n].pos.length())
+	for n in data.stables.size():
+		_check(n in best or data.stables[n].pos.length() >= far, "une écurie plus centrale est oubliée")
+	for c: Fighter in sim.population.list: # les meilleures montures : là et nulle part ailleurs
+		if c.kind in Stables.BEST:
+			_check(best.any(func(n: int) -> bool:
+					return data.stables[n].pos.distance_to(Vector2(c.pos.x, c.pos.z)) < 8.0),
+					"%s loin des écuries du centre : %s" % [c.kind, c.pos])
+	for n in data.stables.size():
+		var stable: Dictionary = data.stables[n]
+		var kinds: Array = Stables.BEST if n in best \
+				else Stables.mounts(data.inland[data.index_at(stable.pos.x, stable.pos.y)])
 		var near := sim.population.near(Vector3(stable.pos.x, 0, stable.pos.y), 8.0).filter(
 				func(c: Fighter) -> bool: return not Riding.stats(c.kind).is_empty())
 		_check(not near.is_empty(), "écurie sans cheval : %s" % stable.pos)
@@ -80,6 +94,9 @@ func _test_kinds() -> void:
 		for line in Catalog.WILDLIFE:
 			if line.kind == kind:
 				by_zone[kind] = line.from
+	for kind: String in Stables.BEST: # nulle part en liberté : aux écuries du centre
+		_check(not by_zone.has(kind), "%s en liberté" % kind)
+		by_zone[kind] = 1.0
 	_check(by_zone.size() == _riders().size(), "monture jamais placée")
 	for a: String in by_zone: # plus loin des plages : plus rapide et plus solide
 		for b: String in by_zone:
