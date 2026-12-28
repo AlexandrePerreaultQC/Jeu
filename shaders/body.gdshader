@@ -29,6 +29,7 @@ uniform vec3 bend_end_at = vec3(0.0);
 uniform vec3 robe_mean = vec3(0.0);
 uniform vec3 crins_mean = vec3(0.0);
 uniform float hoof = 0.0;
+uniform float glow = 1.3; // éclat de ce qui brille dans le noir
 const vec3 LUMA = vec3(0.3, 0.59, 0.11);
 varying vec3 at;
 varying flat int zone;
@@ -83,7 +84,7 @@ void fragment() {
 	ALBEDO = color;
 	bool shiny = zone == METAL;
 	ALBEDO *= shiny ? 1.25 : 1.0;
-	EMISSION = zone == GLOWING ? color * 1.3 : vec3(0.0);
+	EMISSION = zone == GLOWING ? color * glow : vec3(0.0);
 	METALLIC = shiny ? 0.2 : 0.0;
 	ROUGHNESS = shiny ? 0.45 : 0.95;
 	SPECULAR = shiny ? 0.6 : 0.15;
