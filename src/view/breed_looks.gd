@@ -42,7 +42,8 @@ const FADE := 32.0
 const FLICKER := [[11.0, 0.14], [27.0, 0.08]] ## une flamme : [vitesse, part de l'éclat] de ses deux battements
 const DIM := 0.02 ## sous cette obscurité, une lumière ne se verrait pas : elle est éteinte
 
-## Obscurité autour de la caméra, de 0 en plein jour à 1 la nuit ou sous la roche (ambience.gd).
+## Obscurité autour de la caméra, de 0 en plein jour à 1 la nuit ou sous la roche (ambience.gd) ;
+## toujours 0 en affichage léger (« carried_lights » de display_settings.gd).
 static var dark := 1.0
 
 
