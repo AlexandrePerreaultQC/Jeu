@@ -20,11 +20,20 @@ const BodyPose := preload("res://src/view/body_pose.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
 const Gestures := preload("res://src/view/gestures.gd")
 const Footing := preload("res://src/view/footing.gd")
+const Collapse := preload("res://src/view/collapse.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
 const DEATH_SECONDS := 5.0
+## Mort : dans son élan, il glisse du chemin fait en « slide » secondes, au plus slide_most (m), et
+## s'arrête (stop, par seconde) ; step : pas si le sol y est plus haut ou plus bas que ça (m) ;
+## blend : secondes pour quitter la roulade ou la selle ; long : demi-longueur du corps couché (m) ;
+## sink : à la fin, il s'enfonce (m/s).
+const DEAD := {"slide": 0.16, "slide_most": 1.1, "stop": 5.0, "step": 0.35, "blend": 0.15, "long": 0.6, "sink": 0.6}
+## Une lance debout touche le sol : clear : son talon passe à tant du sol en marche (m) ; near : à l'arrêt,
+## il s'y pose s'il en est à moins (m) ; upright : à partir de quand elle est debout (cosinus).
+const BUTT := {"clear": 0.07, "near": 0.16, "upright": [0.7, 0.9]}
 const SNAP_DISTANCE := 8.0
 ## Grand saut vu de loin : le serveur le compte comme s'il finissait à plat, mais sur un toit ou
 ## une butte il s'est reposé avant. À plus de « below » m sous le plus haut, il devrait tomber
@@ -67,6 +76,7 @@ var _head: MeshInstance3D
 var _far: MeshInstance3D
 var _hand: Node3D
 var _weapon_node: MeshInstance3D
+var _butt := 0.0 ## m : de la main au talon de l'arme
 var _lute: MeshInstance3D  ## l'instrument tenu à deux mains pendant qu'il joue
 var _swoosh: MeshInstance3D
 var _body: StaticBody3D
@@ -83,6 +93,8 @@ var _last_pos := Vector3.ZERO
 var _last_turn := 0.0
 var _way := Vector3.FORWARD ## direction de la marche, dans le monde
 var _leaping := false     ## en plein grand saut, là où on le montre
+var _trod := Vector4(INF, INF, INF, INF) ## où le relief a été lu
+var _slope := Vector3.ZERO ## … et ce qu'il valait (footing.gd, under)
 var _wait := 0            ## images avant la prochaine pose
 var _owed := 0.0          ## temps écoulé depuis la dernière
 var _capsule: CapsuleShape3D
@@ -103,7 +115,11 @@ var _kick_away := Vector3.BACK ## dans le repère du modèle
 var _freeze := 0.0        ## arrêt d'image du geste, en secondes
 var _dead_time := 0.0
 var _dead_drop := 0.0     ## mort en l'air ou en selle : ce qu'il lui reste à tomber (m)
-var _death := "back"      ## clé de Gestures.DEATH
+var _dead_from := Transform3D.IDENTITY ## où en était son corps
+var _dead_slide := Vector3.ZERO ## jusqu'où son élan le porte
+var _dead_tilt := Basis.IDENTITY ## la pente où il se couche
+var _collapse := Collapse.new()
+var _odd := 0             ## son numéro : tous ne tombent pas du même côté
 var _ally_mark: Label3D
 var _crown: CrownView
 
@@ -123,7 +139,8 @@ func setup(info: Dictionary) -> void:
 	_build()
 	position = info.get("pos", Vector3.ZERO)
 	_last_pos = position
-	_motion.start(float(info.get("id", 0)))
+	_odd = info.get("id", 0)
+	_motion.start(float(_odd))
 	rotation.y = info.get("heading", 0.0)
 	_samples = [{"t": _clock, "pos": position, "heading": rotation.y, "leap": false, "aloft": false, "top": position.y, "still": 0}]
 	apply(info)
@@ -356,14 +373,18 @@ func play_death() -> void:
 		return
 	dying = true
 	_dead_time = 0.0
-	_dead_drop = _saddle + (position.y - Footing.landing(self) if is_inside_tree() else 0.0)
+	_dead_from = _rig.transform
+	_dead_drop = _saddle + ((position.y - Footing.landing(self)) / scale.y if is_inside_tree() else 0.0)
 	set_crowned(false) # elle a changé de tête
 	anim.stop()
 	_swoosh.visible = false
 	_sparks.visible = false
-	_death = "front" if _kick_away.z < -0.2 else "back" # il tombe du côté où le coup le pousse
-	_motion.fill(_pose)
-	_pose.grip_k = 0.0
+	var going := Basis(Vector3.UP, -rotation.y) * _way * _speed
+	var way := Collapse.pick(_kick_away, going)
+	_collapse.start(way, _pose, _kick_away.x < 0.0 if way == "side" else _odd % 2 == 0, Collapse.thickness(_rig, way))
+	_dead_slide = _dead_run(going)
+	var slope := Footing.under(self, float(DEAD.long), float(DEAD.long))
+	_dead_tilt = Basis(Quaternion(Vector3.UP, Vector3(-slope.x, 1.0, -slope.y).normalized()))
 	_body.collision_layer = 0
 	Flash.light(_meshes, false)
 	if _weapon_node != null:
@@ -433,11 +454,20 @@ func _read_motion(delta: float) -> Dictionary:
 	# Au-delà de dix fois le seuil, c'est un déplacement d'un coup, pas une chute.
 	var limit := float(BodyMotion.LAND.fall)
 	_motion.seat = seat_of.call() if _saddle > 0.0 and seat_of.is_valid() else {}
-	return {"velocity": Basis(Vector3.UP, -rotation.y) * _way * _speed, "turn": turn,
+	var size := scale.y # un petit corps fait plus de pas pour le même chemin, un grand moins
+	return {"velocity": Basis(Vector3.UP, -rotation.y) * _way * _speed / size, "turn": turn,
 			"airborne": absf(fall) > float(BodyMotion.AIR.speed) and absf(fall) < limit * 10.0,
 			"fall": fall if absf(fall) < limit * 10.0 else 0.0, "crouched": crouched, "mounted": _saddle > 0.0,
-			"leaping": _leaping, "depth": Footing.depth(position),
+			"leaping": _leaping, "depth": Footing.depth(position) / size, "slope": _slope_here() / Vector3(1, 1, size),
 			"saddle_twist": wrapf(_mount_heading - rotation.y, -PI, PI)}
+
+
+## Le relief sous ses pieds, relu seulement quand il a bougé ou tourné.
+func _slope_here() -> Vector3:
+	if Footing.stale(_trod, position, rotation.y):
+		_trod = Vector4(position.x, position.y, position.z, rotation.y)
+		_slope = Footing.under(self, Footing.PERSON.long, Footing.PERSON.wide)
+	return _slope
 
 
 func _animate(delta: float) -> void:
@@ -456,6 +486,7 @@ func _animate(delta: float) -> void:
 			_kick = ""
 	_motion.fill(_pose)
 	anim.apply(_pose, _motion)
+	_plant()
 	_settle(delta)
 	_rig.pose(_pose)
 	var playing := anim.playing_now()
@@ -501,40 +532,62 @@ func _animate(delta: float) -> void:
 			Flash.light(_meshes, false)
 
 
+## Une lance portée debout : son talon se pose au sol à l'arrêt et s'en écarte en marche, au lieu de passer
+## dessous ou de flotter. La main la tient un peu plus haut ou plus bas (slide).
+func _plant() -> void:
+	if _butt <= 0.0 or _pose.ride:
+		return
+	var trunk := BodyRig.trunk(_pose.hips_at, _pose.chest)
+	var down := trunk.basis * _pose.weapon.z
+	var k := smoothstep(float(BUTT.upright[0]), float(BUTT.upright[1]), -down.y) * (1.0 - _motion.air) * (1.0 - _motion.swim)
+	if k <= 0.0:
+		return
+	var end := trunk * _pose.hands[1] + down * (_butt + _pose.slide)
+	var moving := minf(_motion.gait, 1.0)
+	var low := _motion.rise_at(end) + float(BUTT.clear) * moving - end.y
+	if low < 0.0:
+		low *= (1.0 - smoothstep(float(BUTT.near) * 0.5, float(BUTT.near), -low)) * (1.0 - moving)
+	_pose.slide += low / down.y * k
+
+
 ## Ce qui s'ajoute à la pose avant qu'elle n'atteigne les os (resident_view.gd).
 func _settle(_delta: float) -> void:
 	pass
 
 
-## Les genoux lâchent, puis le corps bascule et s'étale.
+## Il s'effondre (collapse.gd) dans son élan, retombe s'il était en l'air, et se couche sur la pente.
 func _animate_death(delta: float) -> void:
 	_dead_time += delta
-	var how: Dictionary = Gestures.DEATH
-	var side: Dictionary = how[_death]
-	var buckle := smoothstep(0.0, float(how.buckle), _dead_time)
-	var fall := clampf((_dead_time - float(how.buckle) * 0.5) / float(how.fall), 0.0, 1.0)
-	fall *= fall # il tombe de plus en plus vite
-	if fall < 1.0 or _dead_time - delta < float(how.buckle) + float(how.fall):
-		var pose := BodyPose.new()
-		pose.copy(_pose)
-		pose.ride = false
-		pose.hips_at = pose.hips_at.lerp(Vector3(0, how.drop, 0), buckle * (1.0 - fall))
-		pose.chest = pose.chest.lerp(side.chest, buckle)
-		pose.hips = pose.hips.lerp(Vector3.ZERO, buckle)
-		pose.head = pose.head.lerp(side.head, buckle)
-		for i in 2:
-			pose.hands[i] = pose.hands[i].lerp(side.hands[i], fall)
-			pose.feet[i] = pose.feet[i].lerp(side.feet[i], fall)
-			pose.foot_turn[i] = pose.foot_turn[i].lerp(Vector3(-0.7, 0, 0), fall)
-		_rig.pose(pose)
-		_rig.rotation = Vector3(float(side.tilt) * fall, 0, 0)
+	if _dead_time - delta < Collapse.SECONDS:
+		_collapse.fill(_pose, _dead_time)
+		_rig.pose(_pose)
+	var lying := _collapse.down(_dead_time)
+	var slid := _dead_slide * (1.0 - exp(-_dead_time * float(DEAD.stop)))
 	var fallen := minf(0.5 * float(Rules.JUMP.gravity) * _dead_time * _dead_time, _dead_drop)
-	_rig.position = Vector3(0, float(side.rise) * fall + _saddle - fallen, 0)
-	var sink := _dead_time - (DEATH_SECONDS - 1.0)
-	if sink > 0.0:
-		_rig.position.y -= sink * 0.6
+	var sink := maxf(_dead_time - (DEATH_SECONDS - 1.0), 0.0) * float(DEAD.sink)
+	var place := Transform3D(Basis.IDENTITY.slerp(_dead_tilt, lying), slid + Vector3(0, _saddle - fallen - sink, 0))
+	_rig.transform = _dead_from.interpolate_with(place, smoothstep(0.0, float(DEAD.blend), _dead_time))
+	_far.transform = Transform3D(Basis(Vector3.RIGHT, Collapse.LYING * lying).scaled_local(Vector3(1, _far.scale.y, 1)),
+			_rig.position + Vector3(0, 0.2 * lying, 0))
 	if _dead_time >= DEATH_SECONDS:
 		queue_free()
+
+
+## Où il glisse dans son élan avant de s'arrêter (vu de lui) : pas à travers un mur, ni au-dessus d'un trou.
+func _dead_run(going: Vector3) -> Vector3:
+	var run := (going * float(DEAD.slide)).limit_length(float(DEAD.slide_most))
+	if run.length() < 0.05 or not is_inside_tree():
+		return Vector3.ZERO
+	var to := global_basis * run
+	var from := global_position + Vector3.UP * 0.6
+	var ray := PhysicsRayQueryParameters3D.create(from, from + to * 1.6, Footing.FLOORS)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty():
+		to = to.limit_length(maxf(from.distance_to(hit.position) - 0.7, 0.0))
+	var bed := Footing.landing(self, to) - Footing.landing(self)
+	if absf(bed) > float(DEAD.step):
+		return Vector3.ZERO
+	return global_basis.inverse() * (to + Vector3.UP * bed)
 
 
 # --- Construction ------------------------------------------------------------
@@ -615,6 +668,7 @@ func _set_weapon(value: String) -> void:
 		return
 	weapon = value
 	_weapon_node.mesh = _weapon_mesh(value)
+	_butt = _weapon_node.mesh.get_aabb().end.z if _weapon_node.mesh != null else 0.0
 
 
 ## L'arme telle que cette personne la tient ; pull : de combien la corde d'un arc est tirée (m).

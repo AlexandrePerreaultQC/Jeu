@@ -29,7 +29,13 @@ des armes et des coups dans `src/view/gestures.gd`.
 | Comment on porte une arme (repos, course, garde, parade) | `CARRY` (`gestures.gd`), une entrée par arme |
 | Un coup | `STRIKES`, quatre clés : `armed`, `mid`, `hit`, `follow` |
 | Viser à l'arc ou à l'arbalète | `AIM` |
-| Roulade, vacillement, chute du mort | `ROLL`, `DAZE`, `DEATH` |
+| Roulade, vacillement | `ROLL`, `DAZE` |
+| Comment on meurt (sur le dos, le ventre, le côté) | `WAYS` (`collapse.gd`) |
+| Tourner sur place : quand un pied se lève, sa hauteur | `PIVOT` (`body_motion.gd`) |
+| Pieds, bassin et buste sur une pente | `SLOPE` |
+| Jupes, manteaux et capes qui traînent, puis reviennent | `CLOTH` |
+| Le manche en biais dans la paume | `SLANT` (`body_rig.gd`) |
+| L'allure propre à une personne | `GAITS` (`gaits.gd`), une entrée par modèle |
 | Pas et appuis d'un coup, avance des hanches sur le bras | `FOOTWORK`, `LEAD` (`combat_anim.gd`) |
 | Le chemin des coudes autour de la tête et de la poitrine, quand la main monte ou croise le corps | `ELBOW_ROOM` (`body_rig.gd`) |
 
@@ -63,6 +69,32 @@ fléchit selon la vitesse de la chute (`LAND`, [petit saut, grosse chute]). Pour
 joueurs, le drapeau `leap` du serveur avance avec leurs positions, sinon ils courraient dans le
 vide au sommet. La profondeur de l'eau vient de `IslandData.water_depth`, par `footing.gd`.
 
+## L'allure de chacun
+
+Tout le monde partage la même démarche, et chaque modèle de `folk.gd` peut avoir la sienne par-dessus :
+une entrée dans `GAITS` (`src/view/gaits.gd`) dit seulement ce qui change. Un gobelin est voûté
+(`stoop`), genoux pliés (`bend`), à pas vifs (`quick`) ; un marin chaloupe (`roll`, `wide`) ; le vieux
+garde boite (`limp`). Quand un dos est voûté, les bras pendent d'aplomb et le bassin recule tout seul.
+Ce que tiennent les mains au repos est ailleurs : `BEARINGS` (`src/view/bearing.gd`).
+
+La longueur des pas suit la taille du corps : un gobelin fait plus de pas qu'un humain pour le même
+chemin, sinon ses pieds glisseraient.
+
+## Tourner sur place et marcher en pente
+
+Quand le corps tourne sans avancer, ses pieds restent où ils sont. Dès que l'un est trop de travers
+(`PIVOT.slack`), il fait un petit pas, puis l'autre. En pente, chaque semelle se pose sur le relief
+(`footing.gd`), le bassin descend vers le pied le plus bas et le buste se penche vers le haut de la
+côte. Les deux se posent en dernier (`BodyMotion.stand`), après l'arme et les coups.
+
+## La mort
+
+`collapse.gd` part de la pose où le coup le prend : les genoux lâchent, le corps s'assoit, s'agenouille
+ou tend un bras dans sa chute, puis chaque partie touche le sol à son tour et s'arrête. Le côté du
+coup choisit la manière ; quelqu'un qui courait plonge dans son élan. `HIT` marque un instant où une
+partie touche le sol : elle y arrive en tombant au lieu de ralentir. Un sac au dos ou un gros ventre
+soulève le corps couché (`thickness`), et le tout se couche sur la pente.
+
 ## Les gestes des pouvoirs
 
 `src/view/powers/power_gestures.gd` les pose en dernier, par-dessus la marche et la tenue de
@@ -90,8 +122,11 @@ Lectures qui ont guidé ces choix (rien n'en est copié) :
 
 ```
 xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path . -s tools/capture_gestes.gd -- \
-    --out=captures --vue=profil --scene=repos,course,coups,suite,divers,etats,saut,eau
+    --out=captures --vue=profil --scene=repos,course,coups,suite,divers,etats,saut,eau,tourne,pente
 ```
+
+`--scene=gens --armes=goblin:0,lord:0` montre les gens de `folk.gd` (sorte et rang) avec leur arme,
+du repos à la mort.
 
 Une planche par scène, une ligne par arme. `--scene=film` sort une image par trentième de
 seconde, à assembler avec ffmpeg ; `--cadre=` (mètres) et `--tuile=` (pixels) approchent. Les pièces du corps (coude, taille, cheville) viennent de

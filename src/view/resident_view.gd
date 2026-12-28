@@ -6,6 +6,7 @@ extends "res://src/view/fighter_view.gd"
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Folk := preload("res://src/creatures/folk.gd")
 const FolkLooks := preload("res://src/view/folk_looks.gd")
+const Gaits := preload("res://src/view/gaits.gd")
 const Bearing := preload("res://src/view/bearing.gd")
 const Glow := preload("res://src/view/breed_looks.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
@@ -39,8 +40,8 @@ var _winded: WindedMark ## créé à son premier répit (les boss seuls)
 var _kind := ""
 var _model := ""           ## son modèle complet, ou rien
 var _own := {}             ## ce qu'il porte à lui (folk_looks.gd)
+var _bearing: Bearing      ## où sont ses mains quand il ne se bat pas (bearing.gd), ou rien
 var _lamps: Array[Array] = [] ## [lumière portée, ses réglages]
-var _bearing: Bearing      ## comment il tient ses affaires, ou rien
 var _kept: MeshInstance3D  ## ce que tient sa main gauche, ou rien
 var _phase := 0.0          ## décale la danse de ses flammes
 var _hat := ""             ## coiffure d'une sorte sans modèle (HATS)
@@ -69,7 +70,6 @@ func setup(info: Dictionary) -> void:
 	_phase = float(id)
 	_model = Folk.entry(_kind, info.get("breed", 0)).get("model", "")
 	_own = FolkLooks.of(_model)
-	_bearing = Bearing.of(_model, id)
 	var stats: Dictionary = Catalog.KINDS[_kind]
 	var dressed := info.duplicate()
 	if _model == "":
@@ -129,7 +129,9 @@ func _settle(delta: float) -> void:
 		return
 	_place_left -= delta
 	var doing := "music" if anim.playing_now() else _place if _place_left > 0.0 else ""
-	_bearing.apply(_pose, _motion, delta, not (working() or anim.on_guard() or anim.stagger or anim.rolling()), doing)
+	var busy := working() or anim.on_guard() or anim.stagger or anim.rolling() or _saddle > 0.0
+	_bearing.butt = _butt
+	_bearing.apply(_pose, _motion, delta, not busy, doing)
 
 
 ## L'outil et le geste du poste (work_catalog.gd), posés sur la pose.
@@ -240,6 +242,12 @@ func telling() -> bool:
 
 func _build() -> void:
 	super._build()
+	var arms: Dictionary = _own.get("arms", {})
+	if not arms.is_empty(): # l'arc est tendu à bout de ses bras à lui
+		anim.arm = ((arms.elbow as Vector3).length() + (arms.hand as Vector3).length()) / (Body.ELBOW.length() + (Body.HAND - Body.ELBOW).length())
+		_motion.arm = anim.arm
+	_motion.manner = Gaits.of(_model)
+	_bearing = Bearing.of(_model, int(_phase))
 	if _own.has("arrow"):
 		_nock.mesh = LootView.painted(_own.arrow)
 	if _own.has("left"):

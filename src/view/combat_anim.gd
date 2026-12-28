@@ -70,6 +70,7 @@ var variant := 0             ## lequel des gestes de STRIKES
 var step := 0.0              ## pas de plus vers la cible à l'impact (m), voir close_in
 var bend := 0.0              ## et pivot (rad) pour amener la pointe dessus
 var advanced := 0.0          ## part du pas faite dans la dernière pose rendue
+var arm := 1.0               ## longueur de ses bras, 1 : ceux d'un humain (un gobelin tend l'arc plus loin)
 var slow_windup := 0.0      ## élan propre à ce porteur (le seigneur), 0 : celui de l'arme
 var _since := 99.0           ## secondes depuis la fin du dernier coup
 var _alert := 0.0
@@ -383,6 +384,7 @@ func apply(p: BodyPose, motion: BodyMotion) -> void:
 	if playing_now():
 		_play(p)
 		_finish(p)
+		motion.stand(p)
 		return
 	if _swap >= 0.0 and attack < 0.0:
 		_reach_back(p)
@@ -410,6 +412,7 @@ func apply(p: BodyPose, motion: BodyMotion) -> void:
 	if _stagger_k > 0.0:
 		_daze(p)
 	_finish(p)
+	motion.stand(p)
 
 
 func _finish(p: BodyPose) -> void:
@@ -617,7 +620,7 @@ func _aim(p: BodyPose) -> void:
 	p.hips.y = lerpf(p.hips.y, trunk.y * 0.35, k)
 	var into := BodyRig.trunk(p.hips_at, p.chest).affine_inverse()
 	var eye := (how.eye as Vector3) + p.hips_at
-	var hold := eye + line * lerpf(how.hold[0], how.hold[1], pulled)
+	var hold := eye + line * lerpf(how.hold[0], how.hold[1], pulled) * arm
 	if how.has("kick") and attack >= 0.0:
 		hold -= line * float(how.kick) * exp(-attack * 16.0)
 	var dir := into.basis * line
