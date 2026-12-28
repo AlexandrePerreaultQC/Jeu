@@ -54,6 +54,10 @@ const CLOAKED := {"over_low": Vector2(-0.12, -0.04)}
 const SKIRT := {"top": 0.90, "out": 0.12, "back": Vector2(0.09, 0.10), "knee": 0.10, "ankle": 0.075, "heel": Vector3(0, -0.03, 0.05),
 		"flare": Vector3(0.34, 0.27, 0.05), "low": 0.05, "relax": 0.3, "pull": 0.2, "soft": 0.10, "round": 0.05, "lie": 0.35, "flat": 0.8}
 const ASIDE := 0.95 ## une jambe ne s'écarte jamais tout à fait à l'horizontale (sinus)
+## Une cuisse levée écarte le tissu qui la touche. bent : de quand à quand (1 moins le cosinus de son angle) ;
+## room : à cette distance de sa peau (m) ; most : son rayon, sans compter ce qui dépasse seul.
+const THIGH := {"bent": Vector2(0.06, 0.35), "room": 0.008, "most": 0.97}
+const THIGHS: Array[StringName] = [&"hang_thigh_left", &"hang_thigh_right"]
 const HANGS := 10.0 ## hauteur sous laquelle tout pend, pour une pièce qui n'est que jupe
 ## Hauteurs entre lesquelles le ventre plie (m) : le corps suit le bassin en bas, la poitrine en haut.
 const WAIST := Vector2(0.82, 1.07)
@@ -67,6 +71,9 @@ const SUPPLE: Array[String] = ["metal_maille"]
 ## Une facette ne plie pas : plus longue que cela à la taille ou dessous (m), elle coupe au plus court quand la
 ## jambe pousse le tissu, et sa doublure ou la jupe du dessous sort au travers.
 const CREASE := 0.065
+
+
+static var _girths := {} ## maille d'une cuisse -> son rayon, déjà mesuré
 
 
 ## Les parts des sommets d'une surface : x pour l'os d'avant, y pour l'os d'après. Vide si la pièce
@@ -225,9 +232,22 @@ static func bend_neck(node: MeshInstance3D, neck: Basis) -> void:
 	node.set_instance_shader_parameter(&"joint_held_at", Body.NECK)
 
 
+## Rayon d'une cuisse autour de son os (m). Mesuré une fois par maille.
+static func girth(thigh: Mesh) -> float:
+	if not _girths.has(thigh):
+		var found := PackedFloat32Array()
+		for s in (thigh.get_surface_count() if thigh != null else 0):
+			for at: Vector3 in thigh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+				found.append((at - Vector3(0, minf(at.y, 0.0), 0)).length())
+		found.sort()
+		_girths[thigh] = found[int(found.size() * float(THIGH.most))] if not found.is_empty() else 0.0
+	return _girths[thigh]
+
+
 ## Pose ce qui pend sur ces pièces : hips, le bassin dans le modèle ; thighs, shins et feet : cuisses, tibias et
-## pieds (gauche, droite), vus du bassin ; down : le bas, vu du modèle (un corps qui tombe).
-static func hang(nodes: Array[MeshInstance3D], hips: Basis, thighs: Array[Basis], shins: Array[Basis], feet: Array[Basis], down := Vector3.DOWN) -> void:
+## pieds (gauche, droite), vus du bassin ; thick : rayon des cuisses (m) ; down : le bas, vu du modèle (un corps
+## qui tombe).
+static func hang(nodes: Array[MeshInstance3D], hips: Basis, thighs: Array[Basis], shins: Array[Basis], feet: Array[Basis], thick := 0.0, down := Vector3.DOWN) -> void:
 	var fallen := hips.transposed() * down
 	var lean := _lean(fallen) # le tissu tombe d'aplomb même si le corps penche
 	var flat := smoothstep(SKIRT.lie, 1.0, absf(fallen.x)) # couché sur le côté : il se pose sur les jambes
@@ -249,9 +269,12 @@ static func hang(nodes: Array[MeshInstance3D], hips: Basis, thighs: Array[Basis]
 		var aside := Vector2(_most(0.0, bones.x, 0.02), _most(0.0, bones.y, 0.02)).lerp(bones, flat) * side
 		sides[2 * i] = clampf(aside.x / -Body.KNEE.y, -ASIDE, ASIDE)
 		sides[2 * i + 1] = clampf((aside.y - aside.x) / -Body.ANKLE.y, -ASIDE, ASIDE)
+		var way := knee.normalized()
+		var push := (thick + float(THIGH.room)) * smoothstep(THIGH.bent.x, THIGH.bent.y, 1.0 + way.y)
 		for node in nodes:
 			node.set_instance_shader_parameter(PANELS[i][0], front)
 			node.set_instance_shader_parameter(PANELS[i][1], behind)
+			node.set_instance_shader_parameter(THIGHS[i], Vector4(way.x, way.y, way.z, push))
 	for node in nodes:
 		node.set_instance_shader_parameter(&"hang_sides", sides)
 		node.set_instance_shader_parameter(&"hang_flat", flat * float(SKIRT.flat))
