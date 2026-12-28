@@ -220,6 +220,8 @@ func _mount(actor: Node3D, swap: Dictionary) -> void:
 	places["poing_g"] = [rig.wrists[0], Vector3.ZERO]
 	for name: String in places:
 		var mesh: ArrayMesh = swap.get(name)
+		if name == "poing_g" and swap.has("avant_bras_g"): # main gauche ouverte, comprise dans l'avant-bras
+			continue
 		if mesh == null and name.ends_with("_g") and swap.has(name.trim_suffix("_g") + "_d"):
 			mesh = _mirror(swap[name.trim_suffix("_g") + "_d"])
 		if mesh == null:

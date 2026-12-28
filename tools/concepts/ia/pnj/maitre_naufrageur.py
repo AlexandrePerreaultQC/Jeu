@@ -19,7 +19,7 @@ import teintes as E
 import visage as V
 from bandit import acier, branche, sous
 from chef_bandits import pousse
-from naufrageur import VERT, aileron, cheveux_mouilles, ivoire, voile
+from naufrageur import VERT, aileron, cheveux_mouilles, harpon, ivoire, voile
 
 
 def sabre(garde, pommeau, lame='metal_lame', grip='cuir_prise', half=0.056, poignee=(-0.145, 0.080), **more):
@@ -101,16 +101,16 @@ def nom_navire(text, size, fond, lettre=(196, 178, 134), seed=1):
 
 
 def frange_haut(rim, out, mat='deuil_volant', high=0.024):
-    """Petit volant froncé le long d'un bord fermé (haut d'un corset)."""
+    """Petit volant froncé le long d'un bord ouvert (encolure d'un corset)."""
     b = L.Kitbag()
     n = len(rim)
-    G = np.zeros((3, n + 1, 3))
-    for j in range(n + 1):
-        k = j % n
+    G = np.zeros((3, n, 3))
+    for j in range(n):
+        k = j
         w = 0.0050 * math.cos(math.pi * j)
         for i, (y, d) in enumerate(((high, 0.0070), (0.0, 0.0030), (-high * 0.70, 0.0075))):
             G[i, j] = rim[k] + out[k] * (d + (w if i != 1 else 0.0)) + (0, y, 0)
-    H.coque(b, mat, G, 0.0045, np.stack([np.concatenate([out, out[:1]])] * 3))
+    H.coque(b, mat, G, 0.0045, np.stack([out] * 3))
     return b
 
 
@@ -129,17 +129,18 @@ def un():
     p.put('torse', hide)
     top = H.union(gown, jf)
     bag, fine = L.Kitbag(), L.Kitbag()
-    rim = []      # le haut du corset : on monte jusqu'au bord, angle par angle
-    for a in np.arange(44) / 44 * math.tau:
-        ys = np.linspace(1.16, 1.47, 63)
-        P = np.array([H._around(jf, y, a, (0, 0.0), 0.0) for y in ys], F)
-        out = np.nonzero(inside(P) < 0.0015)[0]
-        k = int(out[0]) if len(out) else len(ys) - 1
-        rim.append(P[max(k - 1, 0)].astype(float))
-    rim = K.smooth_line(np.array(rim), 2, True)
-    n_ = L.unit(rim * (1, 0, 1))
-    K.closed_tube(bag, 'metal_argent', rim + n_ * 0.0030, 0.0046, 5)
-    H.fusionne(bag, frange_haut(rim, n_))
+    for angles in (np.linspace(-1.12, 1.12, 21), math.pi + np.linspace(-0.84, 0.84, 15)):   # encolure, puis haut du dos
+        rim = []
+        for a in angles:   # on monte jusqu'au bord de cuir
+            ys = np.linspace(1.16, 1.47, 63)
+            P = np.array([H._around(jf, y, a, (0, 0.0), 0.0) for y in ys], F)
+            out = np.nonzero(inside(P) < 0.0015)[0]
+            k = int(out[0]) if len(out) else len(ys) - 1
+            rim.append(P[max(k - 1, 0)].astype(float))
+        rim = K.smooth_line(np.array(rim), 2)
+        n_ = L.unit(rim * (1, 0, 1))
+        L.tube(bag, 'metal_argent', rim + n_ * 0.0030, 0.0046, 5, up=n_)
+        H.fusionne(bag, frange_haut(rim, n_))
     spine = [np.asarray(top.front(0.0, y), float) + (0, 0, -0.0030) for y in np.linspace(1.272, 0.985, 27)]
     L.tube(bag, 'os_arete', spine, [0.0088 if k % 2 else 0.0052 for k in range(27)], 6, n=27)
     for k, y in enumerate(np.linspace(1.258, 1.004, 11)):
@@ -259,10 +260,25 @@ def un():
         w = np.array([math.sin(a), 0, -math.cos(a)])
         long = (0.118 - 0.034 * abs(a) ** 1.2) * (1.0 if k % 2 == 0 else 0.68)
         branche(b, 'corail', band[i] + (0, 0.004, 0), (w[0] * 0.62, 1.0, w[2] * 0.42), max(long, 0.040), 0.0105 if k % 2 == 0 else 0.0085, 40 + k, 4 if k % 2 == 0 else 2, 6, 0.10)
-    neck = np.array([np.asarray(H._around(v.f, 1.512, a, (0, 0.016), 0.0045), float) for a in np.arange(28) / 28 * math.tau])
-    print('   [cou : %s %s]' % (neck[0], neck[7]))
-    R.cercle(b, 'cuir_corset', neck, 0.026, 0.0045, (0, 1.0, 0))      # ras-du-cou, une perle devant
-    K.ball(b, 'perle', neck[0] + (0, -0.020, -0.007), 0.0100, (0, 1.0, 0), 6, 8, 1.25)
+    neck = []
+    for a in np.arange(28) / 28 * math.tau:   # ras-du-cou, une perle devant
+        y = 1.474 + 0.014 * (1 - math.cos(a))
+        q = [np.asarray(H._around(g_, y, a, (0, 0.022), 0.0045), float) for g_ in (v.f, gown)]
+        neck.append(max(q, key=lambda e: math.hypot(e[0], e[2] - 0.022)))
+    neck = K.smooth_line(np.array(neck), 2, True)
+    R.cercle(b, 'cuir_corset', neck, 0.024, 0.0045, (0, 1.0, 0))
+    K.ball(b, 'perle', neck[0] + (0, -0.018, -0.007), 0.0095, (0, 1.0, 0), 6, 8, 1.25)
+    turns, V_ = np.linspace(-1.22, 1.22, 13), np.zeros((9, 13, 3))   # voilette de deuil, jusqu'au bout du nez
+    for j, a in enumerate(turns):
+        w, far = np.array([math.sin(a), 0, -math.cos(a)]), 0.0
+        for i, t in enumerate(np.linspace(0, 1, 9)):
+            shift = a + (turns[1] - turns[0]) * (0.25 if i % 2 else -0.25)
+            w = np.array([math.sin(shift), 0, -math.cos(shift)])
+            y = 1.708 - (0.112 - 0.030 * (a / 1.22) ** 2) * t
+            q = np.asarray(H._around(v.f, y, shift, (0, 0.012), 0.0), float)
+            far = max(far, math.hypot(q[0], q[2] - 0.012) + 0.0075)
+            V_[i, j] = np.array([0, y, 0.012]) + w * far
+    S.filet(b, 'noir_voilette', V_, 0.00085)
     G, at = nappe_filet(((1.742, 0.095, 0.120, 0.004), (1.680, 0.132, 0.156, -0.004), (1.580, 0.158, 0.182, 0.020), (1.480, 0.186, 0.200, 0.046), (1.400, 0.214, 0.214, 0.074)), 10, 8, 5, 0.006)
     S.filet(b, 'corde_filet', G, 0.0020)
     for u, v_, r in ((0.55, 0.02, 0.024), (0.55, 0.98, 0.024), (0.80, 0.50, 0.032)):
@@ -342,7 +358,7 @@ def un():
     silver = lambda t: E.acier(t, (34, 36, 40), (156, 160, 166), polish=0.95, rust=0.05, seed=4)
     p.paint(deuil_corps=corps, deuil_jupe=jupe, deuil_traine=traine, deuil_manche=lambda t: E.drap(t, *BLACK, 4, weave=0.0022, dirt=0.2, worn=0.4), deuil_volant=lambda t: (lambda c, h: (L.mix(c, (110, 120, 116), np.exp(-(((t.G - 1.005) / 0.0040) ** 2)) * 0.75), h))(*E.drap(t, *BLACK, 7, weave=0.0024, dirt=0.2, worn=0.5)), deuil_braies=lambda t: E.drap(t, *BLACK, 8),
             cuir_corset=E.cuir((14, 13, 15), (54, 48, 50), seed=5), cuir_ceinture=E.cuir((16, 14, 15), (56, 48, 48), width=0.046), cuir_gant=E.cuir((15, 14, 16), (52, 48, 50), seed=6), cuir_botte=B.cuir_botte((18, 16, 17), (58, 50, 48), (84, 82, 74), 0.6), cuir_sangle=E.cuir((18, 16, 16), (56, 48, 46), width=0.022), cuir_semelle=E.cuir((18, 15, 14), (46, 38, 34)),
-            metal_argent=silver, os_arete=lambda t: M.ossuary(t, (112, 104, 86), (206, 198, 176), 4, crack=0.4), noir_orbite=E.uni((12, 11, 12)), perle=perle, lueur_flotteur=flotteur, corde_filet=lambda t: M.cord(t, (58, 58, 48), (134, 128, 104), 0.0024),
+            metal_argent=silver, os_arete=lambda t: M.ossuary(t, (112, 104, 86), (206, 198, 176), 4, crack=0.4), noir_orbite=E.uni((12, 11, 12)), noir_voilette=E.uni((10, 9, 11)), perle=perle, lueur_flotteur=flotteur, corde_filet=lambda t: M.cord(t, (58, 58, 48), (134, 128, 104), 0.0024),
             gorgone=corail((44, 9, 20), (112, 24, 38), (176, 88, 84), 4), corail=corail((96, 15, 14), (172, 38, 30), (222, 128, 106), 5),
             bois_nom_a=nom_navire("L'ESPÉRANCE", (0.196, 0.052), (30, 58, 84), seed=3), bois_nom_b=nom_navire('LE FIDÈLE', (0.196, 0.052), (92, 28, 22), seed=5), bois_nom_c=nom_navire('SAINTE-ANNE', (0.196, 0.052), (34, 66, 48), seed=7),
             poil_tete=E.lisse(E.poil((13, 13, 16), (40, 42, 48), (78, 84, 92), (0, -1, 0.3), seed=2)))
@@ -851,5 +867,351 @@ def sabre_petoncle(vert):
     return w
 
 
+# --- 17.3 : le vieux baleinier -------------------------------------------------------------------
+
+ARCHE = [(0.128, 0.930, 0.222), (0.248, 1.110, 0.262), (0.350, 1.370, 0.268), (0.382, 1.640, 0.246), (0.330, 1.885, 0.208), (0.205, 2.085, 0.160), (0.0, 2.225, 0.112)]
+ARCHE_R = [0.046, 0.036, 0.035, 0.036, 0.032, 0.026, 0.017]
+
+
+def arche():
+    """Les deux mandibules d'un cachalot, dressées dans le dos et jointes au-dessus de la tête."""
+    f = L.Field(L.ticks(-0.450, 0.450, 0.0056 * STEP), L.ticks(0.850, 2.260, 0.0056 * STEP), L.ticks(0.066, 0.330, 0.0056 * STEP))
+    f.path(ARCHE, ARCHE_R, 0.02, 44, both=True)
+    f.ell((0.110, 0.945, 0.220), (0.062, 0.046, 0.044), 0.03, None, both=True)          # condyles
+    f.ell((0.300, 1.225, 0.272), (0.050, 0.105, 0.026), 0.03, (0, 0, 0.45), both=True)  # l'apophyse, plus large
+    rnd = random.Random(5)
+    line = L.spline(ARCHE, 60)
+    for k in range(5):   # fentes de l'os sec
+        i = rnd.randrange(8, 50)
+        P = line[i:i + 9] + np.array([0.0, 0.0, -0.030]) + np.array([rnd.uniform(-0.012, 0.012), 0, 0])
+        f.stroke(P, 0.0050, 0.0070, 0.0012, 0.7, 16, both=True)
+    f.push(lambda p, n: 0.0030 * L.fbm(p, 14, 3, 6), [a[0] for a in f.ax], [a[-1] for a in f.ax], 0.03)
+    return f
+
+
+def vertebre(c, axe, haut, r=0.084, thick=0.040, wing=0.112, spine=0.150):
+    """Vertèbre de baleine posée sur l'épaule : corps en tambour, deux ailes et une épine en lame."""
+    c, a, u = np.asarray(c, float), L.unit(np.asarray(axe, float)), np.asarray(haut, float)
+    u = L.unit(u - a * (u @ a))
+    w = np.cross(a, u)
+    f = L.Field(L.ticks(-0.135, 0.230, 0.0046 * STEP), L.ticks(-0.110, 0.345, 0.0046 * STEP), L.ticks(-0.262, 0.262, 0.0046 * STEP))
+    lo, hi = [q[0] for q in f.ax], [q[-1] for q in f.ax]
+
+    def drum(X, Y, Z):
+        d = [X - F(c[0]), Y - F(c[1]), Z - F(c[2])]
+        h = d[0] * F(a[0]) + d[1] * F(a[1]) + d[2] * F(a[2])
+        rr = np.sqrt(np.maximum(d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - h * h, 0))
+        waist = F(r) - F(0.012) * (1 - np.clip(np.abs(h) / F(thick), 0, 1) ** 2)
+        dish = F(thick) - F(0.016) * np.clip(1 - (rr / F(r * 0.86)) ** 2, 0, 1)
+        return np.maximum(rr - waist, np.abs(h) - dish)
+    f.shape(drum, lo, hi, 0.010)
+    for d, long in ((w, wing), (-w, wing), (u, spine)):
+        P = [c + d * r * 0.62, c + d * (r + long * 0.35) + a * 0.010, c + d * (r + long * 0.70) + a * 0.026, c + d * (r + long * 0.92) + a * 0.044]
+        f.path(P, [0.052, 0.044, 0.056, 0.050] if long == wing else [0.050, 0.046, 0.058, 0.044], 0.022, 18, flat=(a, 0.26))
+    for s_ in (-1, 1):   # l'arc : deux piliers de chaque côté de l'épine
+        f.path([c + u * r * 0.70 + w * s_ * 0.040, c + u * (r + 0.040) + w * s_ * 0.030 + a * 0.010, c + u * (r + 0.075)], [0.017, 0.013, 0.013], 0.014, 10)
+    f.push(lambda p, n: 0.0024 * L.fbm(p, 18, 3, 8), lo, hi, 0.03)
+    bouts = [c + d * (r + long) + a * 0.052 for d, long in ((w, wing), (-w, wing), (u, spine))]
+    return f, bouts
+
+
+def elme(bag, at, high, wide, seed, way=(0, 1.0, 0), count=1):
+    """Feu Saint-Elme : une ou plusieurs langues violettes au bout d'une pointe."""
+    rnd = random.Random(seed)
+    for k in range(count):
+        q = np.asarray(at, float) + (0 if k == 0 else np.array([rnd.uniform(-1, 1), rnd.uniform(-0.6, 0.1), rnd.uniform(-1, 1)]) * wide * 0.55)
+        w = high * (1.0 if k == 0 else rnd.uniform(0.50, 0.78))
+        R.flamme(bag, 'lueur_elme', q - np.array([0, w * 0.06, 0]), w, wide * (1.0 if k == 0 else 0.68), seed + k * 7, np.asarray(way, float) * w * 0.10, 6)
+
+
+def plaque_gravee(bag, mat, c, n, half, high=0.016, sides=30):
+    """Grande plaque d'ivoire ovale, bombée ; à peindre d'après t.P (x, y)."""
+    n = L.unit(np.asarray(n, float))
+    u = L.unit(np.array([0, 1.0, 0]) - n * n[1])
+    w = np.cross(u, n)
+    a = np.arange(sides) / sides * math.tau
+    prof = [(0.004, 1.0), (0.35, 0.92), (0.70, 0.62), (0.92, 0.22), (1.0, -0.05), (0.99, -0.55), (0.90, -0.60)]
+    P = np.array([np.asarray(c, float) + q * (np.cos(a)[:, None] * w * half[0] + np.sin(a)[:, None] * u * half[1]) + n * high * h for q, h in prof])
+    bag.grid(mat, P, np.array([q for q, _ in prof]) * half[1], np.linspace(0, 1, sides + 1), closed=True, caps=False)
+    return np.array([np.asarray(c, float) + (np.cos(b) * w * half[0] + np.sin(b) * u * half[1]) * 1.02 for b in a])
+
+
+def trois():
+    """Le vieux baleinier : il a tué la grande baleine et porte ses os. Deux mandibules dressées en
+    arche derrière la tête, des vertèbres aux épaules ; le feu Saint-Elme brûle au bout de tout."""
+    fresh()
+    regime(0.62)
+    p = Perso('corps')
+    rnd = random.Random(173)
+    body = C.tronc(carrure=1.08, poitrine=1.08, taille=1.12, hanches=1.05, ventre=0.25, voute=0.30)
+    _, coat = H.couche(B.jupe(body.copy(), 0.95, 0.370, (0.198, 0.168), (0.318, 0.296), 11, 0.020, 5, slit=0.40, back=0.10, jag=0.045), None, 0.013, 'x', 'x', 1, B.froisse((0.1, -1, 0.1), 0.0085, 6, 8), mesh=False)
+    B.haut_bas(p, coat, 'cire', 'cuir_cire', (1300, 2100), weight=sous(0.370, 0.258))
+    bag, feu = L.Kitbag(), L.Kitbag()
+    # L'arche dans le dos, ses dents, son harpon en travers
+    f = arche()
+    p.put('torse', f.object('arche', 'os_baleine', 1500))
+    line = L.spline(ARCHE, 60)
+    for s in (-1, 1):
+        for k, t in enumerate(np.linspace(0.50, 0.90, 7)):
+            i = int(t * 59)
+            q, along = line[i] * (s, 1, 1), L.unit(line[i + 1] - line[i - 1]) * (s, 1, 1)
+            inn = L.unit(np.cross(along, (0, 0, 1.0)) * s * -1.0)
+            if inn[0] * s > 0:
+                inn = -inn
+            r = float(np.interp(t, np.linspace(0, 1, 7), ARCHE_R))
+            root = q + inn * r * 0.70 + (0, 0, -0.012)
+            long = 0.062 * (1 - 0.35 * abs(t - 0.66) / 0.24)
+            L.tube(bag, 'dent_cachalot', [root, root + inn * long * 0.6 + (0, 0, -0.012), root + inn * long + (0, 0.012, -0.034)], [0.0135, 0.0115, 0.0016], 7, n=6)
+    for y in (0.985, 1.300):   # amarres : l'arche est ficelée au dos
+        for s in (-1, 1):
+            i = int(np.argmin(np.abs(line[:, 1] - y)))
+            q = line[i] * (s, 1, 1)
+            r = float(np.interp(i / 59, np.linspace(0, 1, 7), ARCHE_R)) + 0.006
+            for m in range(3):
+                loop = [q + (r * math.cos(a), 0.015 * (m - 1) + 0.004 * math.sin(a), r * math.sin(a)) for a in np.arange(13) / 12 * math.tau]
+                K.rope(bag, 'corde', loop, 0.0066, 13, sides=4)
+            back = np.asarray(coat.around(y, math.pi - s * 0.42), float)
+            K.rope(bag, 'corde', [q + (-s * r * 0.5, 0.01, -r * 0.5), back + (0, 0.012, 0.012), np.asarray(coat.around(y, math.pi), float) + (0, 0, 0.012)], 0.0075, 7, sides=4)
+    harpon(bag, (0.300, 0.800, 0.330), (-0.470, 2.020, 0.330), (0, 0, 1.0), 0.0135, 'bois_hampe', 'metal_fer', 0.170, 0.046, 0.26)
+    d = L.unit(np.array([-0.770, 1.220, 0]))
+    K.rope(bag, 'corde', [np.array([0.300, 0.800, 0.330]) + d * t + np.array([math.cos(a) * d[1], -math.cos(a) * d[0], math.sin(a)]) * 0.0185 for t, a in zip(np.linspace(0.42, 0.64, 34), np.linspace(0, 6 * math.tau, 34))], 0.0062, 34, sides=4)
+    for s, at, high, wide, seed in ((0, (0, 2.215, 0.110), 0.185, 0.070, 1), (1, (0.205, 2.112, 0.156), 0.088, 0.036, 4), (-1, (-0.205, 2.112, 0.156), 0.092, 0.036, 5), (1, (0.352, 1.875, 0.206), 0.070, 0.030, 6), (-1, (-0.352, 1.875, 0.206), 0.066, 0.030, 7)):
+        elme(feu, at, high, wide, seed, (0, 1.0, 0), 4 if s == 0 else 2)
+    elme(feu, (-0.470, 2.022, 0.330), 0.125, 0.046, 9, (0, 1.0, 0), 3)
+    # Cuirasse : côtes de baleine liées à la corde, grande plaque gravée au milieu
+    c = np.asarray(coat.front(0.0, 1.135), float) + (0, 0, -0.020)
+    half = (0.104, 0.120)
+    rim = plaque_gravee(bag, 'ivoire_grave', c, (0, 0.05, -1.0), half)
+    K.rope(bag, 'corde', np.concatenate([rim, rim[:2]]), 0.0088, 34, sides=5)
+    for s in (-1, 1):
+        for k in range(6):
+            y0, y1 = 1.375 - 0.058 * k, 1.300 - 0.066 * k
+            end = (0.40, 0.56, 0.66, 0.66, 0.62, 0.52)[k]
+            P = []
+            for t in np.linspace(0, 1, 12):
+                a = s * (math.pi - 0.10 - (math.pi - 0.10 - end) * t)
+                y = y0 + (y1 - y0) * t ** 0.8 - 0.022 * math.sin(math.pi * t)
+                q = np.asarray(coat.around(y, a), float)
+                P.append(q + L.unit(q * (1, 0, 1)) * 0.0120)
+            P = K.smooth_line(np.array(P), 2)
+            S.os_courbe(bag, 'os_baleine', P, 0.0205, [L.unit(q * (1, 0, 1)) for q in P], 0.50, 6, 12)
+            near = rim[int(np.argmin(np.linalg.norm(rim - P[-1], axis=1)))]
+            K.rope(bag, 'corde', [P[-2] + (0, 0, -0.010), P[-1] + (0, 0, -0.012), near + (0, 0, -0.004)], 0.0056, 5, sides=4)
+    # Col relevé du ciré, doublé, ouvert devant
+    rows, cols = 5, 25
+    G = np.zeros((rows, cols, 3))
+    for i, t in enumerate(np.linspace(0, 1, rows)):
+        for j, a in enumerate(np.linspace(0.46, math.tau - 0.46, cols)):
+            back = (1 - math.cos(a)) / 2
+            r = 0.126 + 0.052 * t + 0.020 * (1 - back) * t + 0.004 * math.sin(a * 7) * t
+            y = 1.438 + 0.016 * back + (0.092 + 0.052 * back) * t + 0.004 * math.sin(a * 5 + 1)
+            G[i, j] = (r * 1.10 * math.sin(a), y, -r * math.cos(a) + 0.018)
+    H.coque(bag, 'cuir_cire', G, 0.0080, L.unit((G - (0, 1.5, 0.018)) * (1, 0, 1)))
+    p.bag('torse', bag, 46)
+    p.bag('torse', feu, 60, False)
+    # Hanches : quatre tours de cordage, nœud, longue-vue, fanons de baleine
+    low, frng = L.Kitbag(), L.Kitbag()
+    B.ceinture(p, coat, 0.930, 0.066, boucle=None, bag=low, lift=0.004)
+    for k in range(4):
+        K.coil(low, 'corde', coat, 0.984 - 0.026 * k, 0.984 - 0.026 * k, 1.02, 0.0138, 34, sides=5, lift=0.016, wobble=0.003, seed=k)
+    knot = np.asarray(coat.front(-0.070, 0.945), float) + (0, 0, -0.030)
+    for k in range(3):
+        a = k * 1.05
+        K.closed_tube(low, 'corde', [knot + np.array([math.cos(b) * 0.034, math.sin(b) * 0.026 * math.cos(a) + 0.006 * math.sin(2 * b), math.sin(b) * 0.026 * math.sin(a) - 0.006]) for b in np.arange(11) / 11 * math.tau], 0.0135, 5)
+    for k, (dx, ln) in enumerate(((-0.022, 0.265), (0.020, 0.205))):
+        end = np.asarray(coat.front(knot[0] + dx * 1.4, 0.945 - ln), float) + (0, 0, -0.020)
+        K.rope(low, 'corde', [knot, (knot + end) / 2 + (dx * 0.4, 0, -0.012), end], 0.0120, 9, sides=5)
+        K.ball(low, 'corde', end, 0.0195, rows=4, sides=7)
+    M_ = L.turn(0.10, 0.0, -0.34)   # longue-vue glissée dans les cordages, à droite
+    lv = np.asarray(coat.around(0.925, 0.92), float) + (0.030, 0, -0.018)
+    tube = L.Kitbag()
+    R.tourne(tube, 'metal_laiton', [(0.0, 0.135), (0.0210, 0.135), (0.0235, 0.130), (0.0235, 0.112), (0.0205, 0.108), (0.0205, 0.020), (0.0225, 0.016), (0.0225, 0.004), (0.0185, 0.0), (0.0185, -0.085), (0.0205, -0.090), (0.0205, -0.100), (0.0160, -0.104), (0.0160, -0.170), (0.0190, -0.174), (0.0190, -0.186), (0.0, -0.187)], 12, (0, 0, 0), 1, 1, 0.0)
+    H.fusionne(low, tube, lv, M_)
+    for k in range(12):   # fanons : lames cornées, frangées au bout
+        a = 0.62 + (math.tau - 1.24) * (k + 0.5) / 12
+        G, N = H.pan(low, 'corne_fanon', coat, a, 0.925, 0.590 + 0.030 * math.sin(k * 2.3), 0.096, 0.012, 0.050, 6, 3, 0.0045, 0.004, 0.74, 0.0, 60 + k)
+        franges_fanon(frng, G, N, k)
+    p.bag('bassin', low, 46)
+    p.bag('bassin', frng, 70, False)
+    # Bras : vertèbre sur l'épaule, attelles d'os aux avant-bras
+    arm = B.manche(p, gros=1.08, ampleur=0.012, amp=0.010, mat='cuir_cire', room=0.05, tris=620)
+    vert_, bouts = vertebre((0.052, 0.070, 0.0), (0.72, 0.69, 0.0), (-0.10, 1.0, 0.0))
+    p.put('bras_d', vert_.object('vertebre', 'os_baleine', 900))
+    b, feu = L.Kitbag(), L.Kitbag()
+    for z in (-0.055, 0.055):
+        K.rope(b, 'corde', [np.array([0.035, 0.120, z * 0.9]), np.array([0.095, 0.060, z * 1.55]), np.asarray(H._around(arm, -0.075, 1.57 + z * 9, (0, 0), 0.008), float)], 0.0068, 7, sides=4)
+    K.coil(b, 'corde', arm, -0.070, -0.100, 2.1, 0.0072, 30, sides=4)
+    elme(feu, bouts[2] + (0, 0.010, 0), 0.090, 0.040, 21, (0, 1.0, 0), 2)
+    p.bag('bras_d', b, 46)
+    p.bag('bras_d', feu, 60, False)
+    fore = B.avant_manche(p, gros=1.06, ampleur=0.010, amp=0.008, mat='laine_tricot', room=0.05, tris=440)
+    b = L.Kitbag()
+    for k in range(5):
+        a = 0.35 + k * 0.62
+        P = np.array([np.asarray(H._around(fore, y, a, (0, -0.012), 0.0095), float) for y in (-0.040, -0.085, -0.140, -0.192)])
+        S.os_courbe(b, 'os_baleine', P, 0.0155, [L.unit((q - (0, q[1], -0.012))) for q in P], 0.50, 6, 6)
+    for y in (-0.070, -0.165):
+        K.coil(b, 'corde', fore, y + 0.010, y - 0.010, 2.1, 0.0060, 28, (0, -0.012), sides=4, lift=0.020)
+    p.bag('avant_bras_d', b, 46)
+    B.main(p, gros=1.08, gant=True, tris=1050)
+    B.jambes(p, 1.04, 'laine_braies', haut=-0.030, revers=0.050, sangles=1, metal='metal_laiton', ampleur=0.012, amp=0.010, tris=(560, 860, 780))
+    # Tête : vieux visage tanné, couronne de dents de cachalot, barbe nouée de cordage
+    v = V.Visage(largeur=1.05, longueur=1.04, machoire=1.10, menton=1.05, pommettes=1.16, joues=-0.40, nez=1.26, nez_large=1.18, bosse=0.45, crochu=0.25, arcade=1.35, rides=1.0, froncement=0.55, oeil=1.02, ouvert=0.46, tombe=0.12, levres=0.7, sourire=-0.25, oreilles=1.15, poches=1.0)
+    p.put('tete', v.skin(tris=4000))
+    eyes = L.Kitbag()
+    v.eyes(eyes)
+    v.lashes(eyes)
+    p.bag('tete', eyes, 80)
+    hair, hf = Q.cheveux(v, 'chevelure', 'poil_tete', 0.015, 900, 7, way=lambda x, y, f_: (x * 6, x * 0 - 0.5, x * 0 + 1.0), recede=0.25)
+    p.put('tete', hair)
+    top = H.union(coat, body)
+    strands = L.Kitbag()
+    cheveux_mouilles(strands, 'poil_meche', hf, top, 12, 22, (0.19, 0.245), 1.706, 1.30, (0.026, 0.042), (0.094, 0.112, 0.118, 0.122), 0.010, 0.018)
+    lines, up, wide = [], [], []
+    for row, (y0, f0, low, spread_) in enumerate(((-0.118, 0.092, 1.292, 0.048), (-0.128, 0.074, 1.330, 0.056), (-0.110, 0.100, 1.352, 0.040))):   # barbe en grosses mèches, trois rangs
+        for k in range(7):
+            e = (k - 3) / 3 + rnd.uniform(-0.08, 0.08)
+            P = [v.at(e * spread_ * 0.92, y0 + 0.012 * e * e, f0 - 0.030 * e * e), v.at(e * spread_ * 1.10, y0 - 0.034, f0 + 0.014 - 0.026 * e * e), np.array([e * spread_ * 1.35 + 0.008 * math.sin(k * 2 + row), 1.415, -0.158]), np.array([e * spread_ * 0.95 + 0.012 * math.sin(k * 3 + row), low + 0.050 * abs(e) + rnd.uniform(-0.012, 0.012), -0.192])]
+            lines.append(np.array(pousse(top, L.spline(np.array(P, float), 11), 0.012 + 0.006 * (2 - row))))
+            up.append(np.array([e * 0.5, 0.0, -1.0]))
+            wide.append(rnd.uniform(0.030, 0.040))
+    W.locks(strands, 'poil_meche', lines, wide, up, 0.42, 5, 9, 0.06)
+    p.put('tete', Q.barbe(v, full=0.0170, chin=0.030, low=-0.135, tris=1000, seed=6)[0])
+    p.put('tete', Q.moustache(v, thick=0.0150, wide=0.0125, droop=0.034, reach=0.046, tris=440, seed=5)[0])
+    for s in (-1, 1):   # deux tresses, liées d'une corde
+        P = [v.at(s * 0.046, -0.092, 0.080), (s * 0.072, 1.470, -0.115), (s * 0.092, 1.380, -0.170), (s * 0.098, 1.290, -0.196), (s * 0.096, 1.225, -0.196)]
+        W.braid(strands, 'poil_meche', K.smooth_line(np.array(pousse(top, L.spline(np.array(P, float), 14), 0.020)), 1), 0.042, 6, (0, 0, -1), 5, 0, 0.065, 'corde')
+    p.bag('tete', strands, 70, False)
+    b, feu = L.Kitbag(), L.Kitbag()
+    band = np.array([H._around(hf, 1.706 + 0.014 * (1 - math.cos(a)), a, (0, 0.012), 0.004) for a in np.arange(30) / 30 * math.tau])
+    R.cercle(b, 'cuir_ceinture', band, 0.030, 0.0060, (0, 1.0, 0))
+    for y in (-0.012, 0.012):
+        K.rope(b, 'corde', [q + (0, y, 0) + L.unit((q - (0, 1.70, 0.012)) * (1, 0, 1)) * 0.0085 for q in np.concatenate([band, band[:2]])], 0.0056, 32, sides=4)
+    for k in range(15):   # couronne : quinze dents, la plus haute devant
+        a = k / 15 * math.tau
+        i = int(round(a / math.tau * 30)) % 30
+        w = np.array([math.sin(a), 0, -math.cos(a)])
+        front = (1 + math.cos(a)) / 2
+        long = 0.050 + 0.046 * front ** 1.4 + (0.008 if k % 2 == 0 else -0.006)
+        q = band[i] + (0, -0.004, 0) + w * 0.004
+        L.tube(b, 'dent_cachalot', [q, q + w * 0.012 + (0, long * 0.45, 0), q + w * (0.010 + 0.006 * front) + (0, long, 0)], [0.0195, 0.0168, 0.0030], 8, n=7)
+        if k in (0, 2, 13):
+            elme(feu, q + w * 0.014 + (0, long, 0), 0.062 if k == 0 else 0.046, 0.026, 30 + k, (0, 1.0, 0), 1)
+    p.bag('tete', b, 46)
+    p.bag('tete', feu, 60, False)
+    # --- Peinture
+    def toile_cire(t):
+        """Toile huilée presque noire : reflets gras, plis pâlis, sel en bas."""
+        c, h = E.cuir((13, 17, 19), (48, 56, 56), seed=4, edge=(96, 104, 96))(t)
+        n = L.pmap(lambda q: L.fbm(q, 6, 4, 9), t.P)
+        c = c * np.clip(1.0 + 0.5 * n, 0.6, 1.4)[:, None]
+        c = L.mix(c, (72, 66, 54), L.step(0.10, 0.42, n) * 0.35)
+        return S.sel(t, c, (0.44, 0.52), 0.035, 5, 0.45, (118, 122, 114)), h
+
+    def os_(t):
+        """Os de baleine : jauni, poreux, fendu, vert dans les creux."""
+        c, h = M.ossuary(t, (126, 115, 90), (196, 187, 160), 4, stain=(112, 92, 60), crack=0.6)
+        n = L.pmap(lambda q: L.fbm(q, 40, 3, 7), t.P)
+        c = c * np.clip(0.94 + 0.35 * n, 0.7, 1.2)[:, None]
+        return L.mix(c, (46, 62, 50), L.step(-18, -90, t.C2) * 0.45), h
+    pic = Z.lire(Z.baleine(), 0.176, 0.205, soft=1.2)
+
+    def grave(t):
+        """Scène gravée à l'aiguille et noircie à la suie, bordure de cordage."""
+        x, y = -(t.P[:, 0] - F(c[0])), -(t.P[:, 1] - F(c[1]))
+        n = L.pmap(lambda q: L.fbm(q, 22, 4, 3), t.P)
+        k = L.mix((158, 140, 104), (214, 204, 176), np.clip(0.60 + 0.9 * n, 0, 1))
+        e = np.hypot(x / F(half[0]), y / F(half[1]))
+        a = np.arctan2(y, x)
+        ink = pic(x, y) * L.step(0.86, 0.84, e)
+        ink = np.maximum(ink, np.exp(-(((e - 0.875) / 0.010) ** 2)))
+        rope_ = L.step(0.55, 0.75, np.sin(a * 46 + (e - 0.93) * 60)) * L.step(0.895, 0.905, e) * L.step(0.965, 0.955, e)
+        ink = np.maximum(ink, rope_)
+        k = L.mix(k, (26, 21, 24), ink * (0.95 + 0.3 * n))
+        return L.mix(k, (92, 66, 36), L.step(0.97, 1.02, e) * 0.7), -0.0004 * ink
+
+    def dent_(t):
+        n = L.pmap(lambda q: L.fbm(q, 60, 3, 5), t.P)
+        s_ = np.clip(t.S / 0.085, 0, 1)
+        k = L.mix((112, 88, 56), (222, 214, 192), np.clip(0.15 + 1.5 * s_ + 0.35 * n, 0, 1))
+        for lv in (0.24, 0.30, 0.44):   # filets gravés
+            k = L.mix(k, (34, 26, 24), np.exp(-(((s_ - lv) / 0.018) ** 2)) * 0.8)
+        return k, np.zeros(len(t), F)
+
+    def fanon(t):
+        n = L.pmap(lambda q: L.fbm(q, np.array([90, 5, 90], F), 3, 6), t.P)
+        k = L.mix((14, 13, 14), (58, 50, 42), np.clip(0.4 + 0.9 * n, 0, 1))
+        return L.mix(k, (128, 108, 74), np.exp(-(((t.G - 1.004) / 0.004) ** 2)) * 0.55), 0.0004 * n
+
+    def tricot(t):
+        c, h = E.drap(t, (20, 40, 42), (66, 100, 98), 6, weave=0.0050, dirt=0.3, worn=0.4)
+        return c, h
+
+    def visage(t, q, c, h):
+        """Peau brûlée par le sel ; une vieille cicatrice de harpon descend du front à la joue."""
+        x, y = q[:, 0], q[:, 1]
+        line_ = 0.034 + 0.010 * np.sin(y * 40)
+        on = np.exp(-(((x + line_) / 0.0022) ** 2)) * L.step(-0.052, -0.046, y) * L.step(0.066, 0.060, y) * (q[:, 2] > 0.0)
+        return L.mix(c, (186, 128, 112), on * 0.75), h - 0.0008 * on
+    p.paint(cuir_cire=toile_cire, os_baleine=os_, ivoire_grave=grave, dent_cachalot=dent_, corne_fanon=fanon, laine_tricot=tricot, laine_braies=lambda t: E.drap(t, (22, 22, 24), (64, 62, 60), 4, dirt=0.4), corde=lambda t: M.cord(t, (74, 58, 38), (158, 134, 94), 0.0075), bois_hampe=lambda t: M.timber(t, (48, 34, 24), (112, 82, 54), 3, axis=1),
+            metal_fer=acier(0.35, 0.8, 6), metal_laiton=lambda t: E.laiton(t, (74, 50, 24), (194, 146, 76), seed=5, verdigris=0.4), cuir_ceinture=E.cuir((26, 20, 17), (72, 54, 42), width=0.066, seed=3), cuir_gant=E.cuir((28, 22, 19), (80, 60, 46), seed=6), cuir_botte=B.cuir_botte((22, 20, 20), (62, 54, 48), (84, 82, 74), 0.5), cuir_sangle=E.cuir((22, 18, 16), (62, 50, 42), width=0.020), cuir_semelle=E.cuir((18, 15, 14), (46, 38, 34)),
+            poil_barbe=E.lisse(E.poil((126, 122, 112), (172, 168, 156), (208, 204, 192), (0, -1, 0.0), 190, seed=3), 0.30), poil_tete=E.lisse(E.poil((116, 112, 102), (166, 162, 150), (206, 202, 190), (0, -1, 0.3), seed=2)))
+    p.tile(lueur_elme=T.Swatch(E.flamme_tile((150, 146, 206), (84, 58, 178), (34, 20, 104)), 0.10, 0.10, 1.0, unit=True),
+           poil_meche=T.Swatch(M.strand_tile((92, 88, 80), (172, 168, 156), (232, 228, 216), 4, 30, wave=0.02, gap=0.5), 0.45, 0.09, 1.0, unit=True),
+           poil_fanon=T.Swatch(M.strand_tile((52, 42, 30), (120, 98, 66), (184, 160, 116), 5, 26, wave=0.03, gap=0.5), 0.10, 0.10, 1.0, unit=True))
+    p.finesse('torse_ivoire_grave', 2.6)
+    B.peindre_tete(p, v, 'tannee', (168, 164, 206), 0.9, seed=6, brow=(204, 200, 188), brow_thick=1.7, dirt=0.15, ruddy=0.6, extra=visage, eye_shadow=0.35, stubble=0.2, stubble_color=(170, 166, 156),
+                   scalp=((168, 164, 152), lambda q: L.step(0.012, -0.022, q[:, 2]) * L.step(0.075, 0.045, q[:, 1])))
+    return p, couteau_depecer(os_, dent_), None
+
+
+def franges_fanon(bag, G, N, seed):
+    """Le bout frangé d'un fanon : deux nappes de crins."""
+    rnd = np.random.default_rng(seed)
+    row, n = K.resample(G[-1], 7), L.unit(K.resample(N[-1], 7))
+    for side in (0, 1):
+        fall = 0.062 * rnd.uniform(0.70, 1.15, 7)
+        low = row - np.array([0, 1.0, 0]) * fall[:, None] + n * (0.006 if side == 0 else -0.002)
+        P, S_, V_ = np.stack([row + (0, 0.010, 0), low]), np.stack([np.zeros(7), fall / 0.075]), np.linspace(0, 1, 7)
+        if side == 0:
+            P, S_, V_ = P[:, ::-1], S_[:, ::-1], V_[::-1]
+        bag.nappe('poil_fanon', P, S_, V_)
+
+
+def couteau_depecer(os_, dent_):
+    """Grand couteau à dépecer : lame large, manche d'os gravé qui finit en queue de baleine."""
+    def garde(b):
+        S.os_courbe(b, 'os_baleine', [(-0.070, 0.112, 0), (-0.035, 0.096, 0), (0.0, 0.090, 0), (0.045, 0.088, 0), (0.078, 0.104, 0)], 0.0150, (0, 0, 1.0), 0.80, 7, 11)
+        a = np.linspace(0, 5 * math.tau, 46)
+        K.rope(b, 'corde', [(0.0205 * math.cos(q), 0.062 + 0.022 * k / 45, 0.0185 * math.sin(q)) for k, q in enumerate(a)], 0.0044, 46, sides=4)
+
+    def pommeau(b):
+        for s in (-1, 1):   # la queue
+            G = []
+            for t in np.linspace(0, 1, 6):
+                c = np.array([s * 0.070 * t, -0.158 - 0.052 * t + 0.030 * t * t, 0])
+                w = 0.026 * (1 - t) ** 0.7 + 0.004
+                th = 0.0105 * (1 - 0.75 * t)
+                G.append([c + (0, w * 0.55, 0), c + (0, 0, th), c - (0, w, 0), c - (0, 0, th)])
+            G = np.array(G)
+            if s < 0:
+                G = G[:, ::-1]
+            b.grid('os_baleine', G, np.linspace(0, 0.07, 6), np.linspace(0, 0.10, 5), closed=True)
+        R.tourne(b, 'os_baleine', [(0.0135, -0.130), (0.0165, -0.142), (0.0150, -0.156), (0.0110, -0.166), (0.0, -0.172)], 10, (0, 0, 0), 1, 0.8, 0.0)
+    w = sabre(garde, pommeau, grip='os_manche', half=0.062, tip=0.200, fuller=0.0, edge=lambda y: float(np.interp((y - 0.10) / 0.72, [0, 0.10, 0.45, 0.80, 1.0], [0.52, 0.70, 0.86, 1.10, 1.0])))
+
+    def manche(t):
+        c, h = os_(t)
+        y = t.P[:, 1]
+        for lv in (-0.110, -0.070, -0.030, 0.010, 0.045):
+            c = L.mix(c, (30, 24, 24), np.exp(-(((y - lv) / 0.0016) ** 2)) * 0.85)
+        zig = np.abs(((np.arctan2(t.P[:, 0], t.P[:, 2]) / math.tau * 9) % 1) - 0.5) * 2
+        for lv in (-0.090, -0.010):
+            c = L.mix(c, (30, 24, 24), np.exp(-(((y - lv - 0.009 * (zig - 0.5) * 2) / 0.0016) ** 2)) * 0.8)
+        return c, h
+    w.paint(metal_lame=lambda t: E.fil(t, (32, 35, 40), (150, 156, 162), seed=9, long=0.72, notch=1.3, rust=0.22, fuller=0.0), os_baleine=os_, os_manche=manche, corde=lambda t: M.cord(t, (74, 58, 38), (158, 134, 94), 0.0050))
+    return w
+
+
 if __name__ == '__main__':
-    B.finir(*{1: un, 2: deux}[CHOICE]())
+    B.finir(*{1: un, 2: deux, 3: trois}[CHOICE]())

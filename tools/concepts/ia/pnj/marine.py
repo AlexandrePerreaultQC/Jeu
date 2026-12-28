@@ -150,10 +150,16 @@ def balanes(bag, field, at, spread_=0.045, count=12, r=0.0105, seed=1, sides=6):
 
 
 def os_courbe(bag, mat, P, r, up=None, flat=0.55, sides=6, n=9):
-    """Côte ou lame d'os le long d'une ligne, un peu renflée aux bouts."""
+    """Côte ou lame d'os le long d'une ligne, un peu renflée aux bouts. up : direction du côté large,
+    ou la normale de la surface en chaque point (l'os s'y pose à plat)."""
     P = np.asarray(P, float)
-    t = np.linspace(0, 1, len(P))
-    L.tube(bag, mat, P, r * np.interp(t, [0, 0.08, 0.3, 0.7, 0.92, 1], [0.75, 1.05, 0.90, 0.82, 0.95, 0.60]), sides, n=n, flat=flat, up=up)
+    t = np.linspace(0, 1, n)
+    wide = r * np.interp(t, [0, 0.08, 0.3, 0.7, 0.92, 1], [0.75, 1.05, 0.90, 0.82, 0.95, 0.60])
+    if up is not None and np.ndim(up) == 2:
+        up = np.asarray(up, float)
+        up = np.stack([np.interp(t, np.linspace(0, 1, len(up)), up[:, k]) for k in range(3)], 1)
+        up = np.cross(L.unit(np.gradient(L.spline(P, n), axis=0)), up)
+    L.tube(bag, mat, L.spline(P, n), wide, sides, flat=flat, up=up)
 
 
 def dent(bag, mat, at, way, face, size=0.030, wide=0.62):

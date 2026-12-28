@@ -38,8 +38,9 @@ def voile(low=VERT[0], high=VERT[1], seed=3, salt=(0.60, 0.80), mud=(0.62, 0.40)
     return paint
 
 
-def cheveux_mouilles(bag, mat, hf, top, seed=1, count=18, long=(0.20, 0.30), start=1.690, a0=0.95, wide=(0.020, 0.034), r=(0.094, 0.112, 0.120, 0.128), wave=0.010):
-    """Longues mèches collées par l'eau, d'une tempe à l'autre en passant par la nuque."""
+def cheveux_mouilles(bag, mat, hf, top, seed=1, count=18, long=(0.20, 0.30), start=1.690, a0=0.95, wide=(0.020, 0.034), r=(0.094, 0.112, 0.120, 0.128), wave=0.010, racine=0.0):
+    """Longues mèches collées par l'eau, d'une tempe à l'autre en passant par la nuque. racine :
+    de combien leur départ s'enfonce sous un bandeau ou une couronne."""
     rnd = random.Random(seed)
     lines, up, w_ = [], [], []
     for j in range(count):
@@ -47,7 +48,9 @@ def cheveux_mouilles(bag, mat, hf, top, seed=1, count=18, long=(0.20, 0.30), sta
         w, s = np.array([math.sin(a), 0, -math.cos(a)]), np.array([math.cos(a), 0, math.sin(a)])
         ln, ph = rnd.uniform(*long), rnd.uniform(0, 6)
         P = [np.array([0, start - ln * t, 0.018]) + w * (1.0, 1, 1.12) * np.interp(t, [0, 0.3, 0.7, 1.0], r) + s * wave * math.sin(7 * t + ph) * t for t in np.linspace(0, 1, 9)]
-        lines.append(pousse(top, pousse(hf, P, 0.006), 0.014))
+        line = np.array(pousse(top, pousse(hf, P, 0.006), 0.014), float)
+        line[0] -= w * racine
+        lines.append(line)
         up.append(L.unit(w + np.array([0, 0.2, 0])))
         w_.append(rnd.uniform(*wide))
     W.locks(bag, mat, lines, w_, up, 0.34, 5, 9, 0.05)
