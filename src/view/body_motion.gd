@@ -9,6 +9,7 @@ const Body := preload("res://src/view/body_parts.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Gaits := preload("res://src/view/gaits.gd")
+const Spring := preload("res://src/view/spring.gd")
 
 const RUN := 7.5 ## vitesse de la pleine course (m/s) : l'allure vaut 1
 
@@ -119,6 +120,10 @@ const SLOPE := {"most": 0.65, "give": 0.85, "lean": 0.35, "smooth": 12.0}
 ## garde. Boiter : sur la jambe raide, le corps descend (dip, m) et se penche (lurch, rad), et ce pied se
 ## pose moins loin devant (short, m).
 const BEAR := {"hips": 0.3, "back": 0.2, "plumb": 0.85, "calm": 0.45, "dip": 0.05, "lurch": 0.12, "short": 0.09}
+## Jupes, manteaux et capes : ils traînent avec la vitesse (drag, m par m et par m/s), un départ ou un arrêt
+## les lance (kick, par m/s gagné ou perdu), puis leur ressort (spring.gd : quick, loose) les ramène ; most :
+## au plus.
+const CLOTH := {"drag": 0.028, "kick": 0.85, "quick": 7.5, "loose": 0.62, "most": 0.5}
 const PICKUP := 26.0       ## m/s² : l'allure affichée rejoint la vitesse sans à-coup
 const TURN_SPEED := 20.0   ## rad/s : demi-tour rapide mais continu
 const CROUCH_BLEND := 0.15 ## secondes pour s'accroupir ou se relever
@@ -152,6 +157,7 @@ var _back := 1.0            ## 1 en avançant, -1 à reculons
 var _velocity := Vector3.ZERO
 var _push := Vector3.ZERO
 var _bank := 0.0
+var _cloth := Vector2.ZERO  ## de combien l'étoffe traîne derrière (m par m), et à quelle vitesse
 var _fall := 0.0
 var _impact := 0.0          ## violence de la dernière réception, 0 à 1
 var _rise := 0.0            ## vitesse verticale montrée (m/s)
@@ -196,6 +202,8 @@ func advance(delta: float, now: Dictionary) -> void:
 	if not mounted:
 		var push := (velocity - _velocity) / delta
 		_push = _push.lerp(push.limit_length(30.0), smooth)
+	_cloth.y += clampf(_velocity.z - velocity.z, -8.0, 8.0) * float(CLOTH.kick)
+	_cloth = Spring.pull(_cloth, -velocity.z * float(CLOTH.drag), CLOTH.quick, CLOTH.loose, delta)
 	_velocity = velocity
 	_bank = lerpf(_bank, clampf(float(now.get("turn", 0.0)) * float(LEAN.turn) * run,
 			-float(LEAN.turn_max), float(LEAN.turn_max)), smooth)
@@ -364,6 +372,7 @@ func fill(p: BodyPose) -> void:
 	_bear(p, weight)
 	p.grip_k = 0.0
 	p.slide = 0.0
+	p.hang = Vector3(0, -1, clampf(_cloth.x, -float(CLOTH.most), float(CLOTH.most)))
 	p.ride = mounted
 	p.ride_twist = saddle_twist
 	if ready > 0.0:

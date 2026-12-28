@@ -58,6 +58,7 @@ var _wrist := 0.0                ## de la poignée à la jointure du poignet (0 
 var _along := Basis.IDENTITY     ## quand le poignet plie : du repère du coude au vrai axe de l'avant-bras
 var _soft: Array[Array] = []     ## membres souples : [maille, son os, l'os d'avant le tient, l'os d'après]
 var _soft_wrists: Array[Array] = [] ## gauche, puis droite : [maille de l'avant-bras, maille de la main]
+var _plumb := Vector3.DOWN ## vers où tombe l'étoffe (BodyPose.hang)
 var _hanging: Array[MeshInstance3D] = [] ## ce qui pend sous la ceinture : la jupe, puis le manteau d'une pièce s'il y en a un
 
 
@@ -226,6 +227,7 @@ func pose(p: BodyPose) -> void:
 	_pose_arm(0, left, p.poles[0], haft, p.grip_k)
 	for i in 2:
 		_pose_leg(i, p)
+	_plumb = p.hang
 	soften()
 
 
@@ -246,7 +248,7 @@ func soften() -> void:
 	for i in 2:
 		thighs.append(-legs[i].basis.y)
 		shins.append(-(legs[i].basis * knees[i].basis).y)
-	SoftJoints.hang(_hanging, hips.basis, thighs, shins, basis.transposed() * Vector3.DOWN)
+	SoftJoints.hang(_hanging, hips.basis, thighs, shins, basis.transposed() * _plumb)
 	if _hanging.size() > 1:
 		SoftJoints.hang_coat(torso, chest.basis, hips.basis)
 

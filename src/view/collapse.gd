@@ -155,6 +155,7 @@ func fill(p: BodyPose, t: float) -> void:
 	p.grip_k = 0.0
 	p.slide = 0.0
 	var lying := down(t)
+	p.hang = _from.hang.lerp(Vector3.DOWN, lying)
 	var waist := _spot(_way.waist, _mirrored(Body.WAIST + _from.hips_at), t)
 	waist.y += (_thick.x - FLESH) * lying
 	p.hips_at = _mirrored(waist) - Body.WAIST
