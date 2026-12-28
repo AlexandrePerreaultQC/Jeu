@@ -14,7 +14,7 @@ const PICTURES := "res://assets/decor/images/"
 const LARGE := 1024 ## côté à partir duquel une image est compressée (points)
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
-const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet", "perso", "golem", "barque", "autels",
+const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "sommet", "perso", "barque", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers",
 		# Les boss 22 à 25 (tools/concepts/ia/integrer_boss.py) et les épées des trois chevaliers.
@@ -23,22 +23,10 @@ const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins
 		"epee_gisant", "epee_ronces", "epee_neuvieme",
 		"butin"] # leur butin (tools/concepts/ia/butin/armes.py)
 ## Familles très détaillées, rangées pour peser le moins possible dans le jeu (le zip Mac est près
-## de la limite de GitHub) : sommets sur 16 bits, pas de formes lointaines, image au côté « side ».
-## ready : maille déjà allégée par alleger.py, sinon _halved s'en charge. soft : image rangée en
-## WebP, trois fois plus légère que la compression des cartes graphiques à taille égale, mais qui
-## occupe plus de mémoire à l'écran (5,6 Mo pour 1024) : pour ce qu'on ne voit qu'un ou deux à la fois.
-const BOSS := {"side": 1024, "ready": true, "soft": true}
-const BOSS_WEAPON := {"side": 512, "ready": true, "soft": true}
-const LOOT := {"side": 1024, "ready": true, "soft": true} ## quatre pièces dans une image
-const TROLL := {"side": 512}
-const TROLL_CLUB := {"side": 320}
-const HEAVY := {"troll_mousse": TROLL, "troll_epaves": TROLL, "troll_clochers": TROLL,
-		"massue_mousse": TROLL_CLUB, "massue_epaves": TROLL_CLUB, "massue_clochers": TROLL_CLUB,
-		"sorcier_menhirs": BOSS, "sorcier_corbeau": BOSS, "chevalier_gisant": BOSS, "chevalier_ronces": BOSS,
-		"chevalier_epees": BOSS, "golem_obsidienne": BOSS, "dragon_roi": BOSS, "dragon_aurores": BOSS,
-		"dragon_colline": BOSS, "epee_gisant": BOSS_WEAPON, "epee_ronces": BOSS_WEAPON, "epee_neuvieme": BOSS_WEAPON,
-		"butin": LOOT}
-const SOFT_QUALITY := 0.6 ## qualité du WebP des images « soft »
+## de la limite de GitHub) : maille allégée (_halved), sommets sur 16 bits et côté réduit de leur
+## image, rangée en WebP.
+const HEAVY := {"troll_mousse": 512, "troll_epaves": 512, "troll_clochers": 512,
+		"massue_mousse": 320, "massue_epaves": 320, "massue_clochers": 320}
 ## Les races de bêtes (src/creatures/breeds.gd) et le côté de leur image : mailles déjà légères,
 ## rangées par maille_fine.gd, image en WebP (decor.gd la déplie). Leurs sources, trop lourdes pour
 ## le dépôt, sont refaites par tools/concepts/ia/betes (finir.sh puis integrer.py) et lues avec « --depuis ».
@@ -48,6 +36,13 @@ const FINE := {"lapin_garenne": 256, "renard_bruyeres": 384, "cerf_futaies": 512
 		"araignee_roches": 512, "araignee_verre": 512, "mere_oeufs": 640, "mere_voilee": 640, "mere_champignons": 640,
 		"poney_colporteur": 704, "poney_mine": 704, "cheval_labours": 768, "cheval_raid": 768}
 const FINE_QUALITY := 0.85 ## du WebP
+## Les boss 22 à 25, les épées des chevaliers et leur butin : rangés comme les races, mais déjà allégés
+## par tools/concepts/ia/alleger.py et sans formes lointaines, car on n'en voit qu'un à la fois.
+const BOSSES := {"sorcier_menhirs": 896, "sorcier_corbeau": 896, "chevalier_gisant": 896, "chevalier_ronces": 896,
+		"chevalier_epees": 896, "golem_obsidienne": 896, "dragon_roi": 896, "dragon_aurores": 896, "dragon_colline": 896,
+		"epee_gisant": 512, "epee_ronces": 512, "epee_neuvieme": 512, "butin": 896}
+const BOSS_QUALITY := 0.6
+const SMALL := {"monstres": 512} ## images devenues presque inutiles : il n'y reste que le rocher lancé
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
 const ZONES := {"tunique": 1, "galon": 2, "braies": 3, "chaperon": 4, "peau": 5, "cheveux": 6, "metal": 7, "lueur": 8,
@@ -97,7 +92,8 @@ const HEAVY_UV := 1.0 / 2048.0 ## et de ses points dans l'image
 const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) ## visage des trolls, dans leurs pièces « _corps »
 ## Pièces qui ne servent plus, par le début de leur nom : le troll et les bêtes d'origine, remplacés
 ## par les trois trolls et par les races (FINE).
-const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "rabbit_", "fox_", "deer_", "boar_",
+const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "sorcier_corps", "sorcier_bras",
+		"sorcier_jambe", "chevalier_corps", "chevalier_bras", "chevalier_jambe", "rabbit_", "fox_", "deer_", "boar_",
 		"wolf_", "bear_", "pony_", "horse_", "chauve_souris_", "araignee_"]
 
 
@@ -132,23 +128,21 @@ func _wanted(name: String) -> bool:
 
 func _texture(name: String) -> void:
 	var image := Image.load_from_file(ProjectSettings.globalize_path(_from + name + ".png"))
-	var heavy: Dictionary = HEAVY.get(name, {})
-	var side: int = heavy.get("side", FINE.get(name, image.get_width()))
-	if side != image.get_width():
+	var side: int = [HEAVY, FINE, BOSSES, SMALL].reduce(func(found: int, sides: Dictionary) -> int:
+			return sides.get(name, found), 0)
+	if side > 0:
 		image.resize(side, side, Image.INTERPOLATE_LANCZOS)
-	if FINE.has(name):
-		print(name, " ", image.get_size(), " ", error_string(Decor.pack_picture(image, FINE_QUALITY, PICTURES + name + ".res")))
+		var quality := BOSS_QUALITY if BOSSES.has(name) else FINE_QUALITY
+		print(name, " ", image.get_size(), " ", error_string(Decor.pack_picture(image, quality, PICTURES + name + ".res")))
 		return
 	image.generate_mipmaps()
 	var texture := PortableCompressedTexture2D.new()
 	texture.keep_compressed_buffer = true # sans quoi rien n'est écrit dans le fichier
 	# Les grandes images, photos ou peintes, restent compressées dans la carte graphique : six
 	# fois moins de mémoire, sans différence visible. Les petites gardent chaque pixel.
-	var large := image.get_width() >= LARGE or HEAVY.has(name)
-	var mode := PortableCompressedTexture2D.COMPRESSION_MODE_S3TC if large else PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS
-	if heavy.get("soft", false):
-		mode = PortableCompressedTexture2D.COMPRESSION_MODE_LOSSY
-	texture.create_from_image(image, mode, false, SOFT_QUALITY)
+	var large := image.get_width() >= LARGE
+	texture.create_from_image(image, PortableCompressedTexture2D.COMPRESSION_MODE_S3TC if large \
+			else PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
 	print(name, " ", image.get_size(), " ", error_string(ResourceSaver.save(texture, PICTURES + name + ".res", ResourceSaver.FLAG_COMPRESS)))
 
 
@@ -309,17 +303,17 @@ func _save(st: SurfaceTool, file: String, corners: int, material: String) -> voi
 	st.index()
 	var arrays := st.commit_to_arrays()
 	var path := TO + "corps/" + file + ".res"
-	if FINE.has(material):
-		var fine := FineMesh.build(arrays, material)
+	if FINE.has(material) or BOSSES.has(material):
+		var fine := FineMesh.build(arrays, material, FINE.has(material))
 		print(file, " ", FineMesh.counts(fine), " ", error_string(ResourceSaver.save(PackedMesh.pack(fine), path)))
 		return
-	if HEAVY.has(material) and not HEAVY[material].get("ready", false):
+	if HEAVY.has(material):
 		arrays = _halved(arrays, file.ends_with("_corps"))
 		corners = arrays[Mesh.ARRAY_INDEX].size()
 	var light := ImporterMesh.new()
 	light.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, null, material,
 			Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if HEAVY.has(material) else 0)
-	if not HEAVY.has(material): # pas de formes lointaines pour les boss : elles pèseraient dans le zip
+	if not HEAVY.has(material): # pas de formes lointaines pour les trolls : ils pèseraient dans le zip
 		light.generate_lods(LOD_ANGLES.x, LOD_ANGLES.y, [])
 	@warning_ignore("integer_division")
 	print(file, " ", corners / 3, ", formes allégées : ", light.get_surface_lod_count(0), " ",

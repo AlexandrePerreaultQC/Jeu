@@ -11,22 +11,21 @@ from choix import CHOIX
 from planches import BADGE, INK, PAPER, SOFT, fitted, font
 
 CELL, HEAD, FOOT, GAP = (960, 540), 130, 62, 12
-# planche -> (titre, [(photo, numéros, légende ou rien pour le titre du choix, part de la photo gardée, sur toute la largeur)])
-NEAR, WIDE = (0.18, 0.20, 0.82, 0.84), (0.06, 0.10, 0.94, 0.98)  # gauche, haut, droite, bas
+# planche -> (titre, [(photo, numéros, légende ou rien pour le titre du choix, part gardée [milieu, largeur], toute la largeur)])
 PLANCHES = {
     'dehors': ('Tes bêtes, dans une vraie partie', [
-        ('cavaliers', '35, 36', 'Les deux poneys et les deux chevaux, chacun dans une robe du joueur', WIDE, True),
-        ('cavaliers_nuit', '35, 36', 'Les mêmes la nuit : les lanternes éclairent le sol', WIDE, True),
-        ('loups_gris', '30.1', None, NEAR, False), ('loups_enchaines', '30.2', None, NEAR, False),
-        ('ours', '31.1', None, NEAR, False), ('ours_runes', '31.3', None, NEAR, False),
-        ('lapins', '26.1', None, NEAR, False), ('renard', '27.1', None, NEAR, False),
-        ('cerfs', '28.1', None, NEAR, False), ('sangliers', '29.1', None, NEAR, False),
+        ('cavaliers', '35, 36', 'Les deux poneys et les deux chevaux, chacun dans une robe du joueur', (0.52, 0.56, 0.60), True),
+        ('cavaliers_nuit', '35, 36', 'Les mêmes la nuit : leurs lanternes éclairent le sol', (0.52, 0.56, 0.60), True),
+        ('loups_gris', '30.1', None, (0.50, 0.64, 0.46), False), ('loups_enchaines', '30.2', None, (0.50, 0.64, 0.46), False),
+        ('ours', '31.1', None, (0.52, 0.68, 0.42), False), ('ours_runes', '31.3', None, (0.52, 0.64, 0.46), False),
+        ('lapins', '26.1', None, (0.50, 0.77, 0.40), False), ('renard', '27.1', None, (0.50, 0.81, 0.30), False),
+        ('cerfs', '28.1', None, (0.50, 0.58, 0.46), False), ('sangliers', '29.1', None, (0.49, 0.74, 0.38), False),
     ]),
     'grottes': ('Tes bêtes, dans les grottes', [
-        ('chauves_rousses', '32.1', None, NEAR, False), ('chauves_vampires', '32.2', None, NEAR, False),
-        ('chauves_veilleuses', '32.3', None, NEAR, False), ('mere_oeufs', '34.1', None, NEAR, False),
-        ('araignees_roches', '33.1', None, NEAR, False), ('araignees_verre', '33.2', None, NEAR, False),
-        ('mere_voilee', '34.2', None, NEAR, False), ('mere_champignons', '34.3', None, NEAR, False),
+        ('chauves_rousses', '32.1', None, (0.50, 0.58, 0.54), False), ('chauves_vampires', '32.2', None, (0.50, 0.58, 0.54), False),
+        ('chauves_veilleuses', '32.3', None, (0.50, 0.58, 0.54), False), ('araignees_roches', '33.1', None, (0.50, 0.72, 0.54), False),
+        ('araignees_verre', '33.2', None, (0.50, 0.72, 0.54), False), ('mere_oeufs', '34.1', None, (0.52, 0.68, 0.56), False),
+        ('mere_voilee', '34.2', None, (0.52, 0.68, 0.56), False), ('mere_champignons', '34.3', None, (0.52, 0.68, 0.56), False),
     ]),
 }
 
@@ -51,7 +50,8 @@ def planche(photos, out, seed, key):
     draw.text((36, HEAD // 2), title, font=font(64), fill=INK, anchor='lm')
     for (name, numbers, text, part, _), (x, y, size) in zip(shots, places):
         im = Image.open(os.path.join(photos, 'ile%s_%s.png' % (seed, name))).convert('RGB')
-        box = tuple(round(p * im.size[k % 2]) for k, p in enumerate(part))
+        half = part[2] / 2
+        box = tuple(round(p * im.size[k % 2]) for k, p in enumerate((part[0] - half, part[1] - half, part[0] + half, part[1] + half)))
         sheet.paste(im.resize(size, Image.LANCZOS, box), (x, y))
         low = y + size[1]
         badge = max(110, round(draw.textlength(numbers, font=font(34))) + 36)

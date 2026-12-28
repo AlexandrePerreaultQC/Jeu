@@ -16,6 +16,7 @@ const BossView := preload("res://src/view/boss_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const CaveCatalog := preload("res://src/world/cave_catalog.gd")
 const Massif := preload("res://src/world/massif.gd")
+const BossVersions := preload("res://src/world/boss_versions.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const START := 100.0 ## secondes : la trêve est finie, il fait jour
@@ -187,6 +188,7 @@ func _test_placement() -> void:
 		for crew: Array in spec.crew.values():
 			for line: Array in crew:
 				cave_only[line[0]] = true
+	var absent := BossVersions.absent(_data)
 	for kind: String in Catalog.KINDS:
 		if Catalog.KINDS[kind].has("convoy"): # n'arrive qu'à l'événement (convoy_test.gd)
 			_check(not found.has(kind), "%s présent avant le convoi" % kind)
@@ -194,6 +196,8 @@ func _test_placement() -> void:
 			_check(not found.has(kind), "%s présent sans avoir été appelé" % kind)
 		elif kind in cave_only: # une sorte des grottes : là exactement où leur niveau la demande
 			_check(found.has(kind) == (kind in in_caves), "%s : présent %s, attendu %s" % [kind, found.has(kind), kind in in_caves])
+		elif kind in absent: # une autre version de ce boss habite l'île
+			_check(not found.has(kind), "%s présent, alors qu'une autre version a été tirée" % kind)
 		else:
 			_check(found.has(kind), "aucun %s" % kind)
 	_check(threat["Plage"] + threat["Côte"] < threat["Arrière-pays"]
