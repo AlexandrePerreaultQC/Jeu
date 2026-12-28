@@ -48,9 +48,10 @@ const LEAN := {"push": 0.010, "push_max": 0.16, "turn": 0.030, "turn_max": 0.20,
 const AIR := {"blend": 0.12, "feet": [Vector3(-0.13, 0.32, -0.22), Vector3(0.15, 0.16, 0.24)],
 		"toes": -0.55, "lean": -0.12, "hands": Vector3(0.52, 1.24, -0.12), "speed": 4.0}
 ## seconds, drop, lean : [petit saut, chute à « hard » m/s] ; give : au bout de cette part du
-## temps il est au plus bas ; hands : les bras retombent avec lui.
+## temps il est au plus bas ; hands : les bras retombent avec lui ; forget : ce que la mémoire de
+## la chute perd par seconde (m/s).
 const LAND := {"seconds": [0.34, 0.50], "fall": 4.5, "hard": 13.0, "drop": [0.20, 0.36], "lean": [-0.24, -0.46],
-		"give": 0.32, "hands": Vector3(0.06, -0.10, -0.12)}
+		"give": 0.32, "hands": Vector3(0.06, -0.10, -0.12), "forget": 50.0}
 ## Grand saut de tous (Rules.JUMP) : quatre moments, choisis par la vitesse verticale « at »
 ## (m/s, > 0 en montant) : l'élan, la montée, le sommet, la chute. Une pose par moment ; feet,
 ## toes et hands : [gauche, droite]. run : en courant (au moins « run_from » m/s), la jambe
@@ -195,7 +196,8 @@ func advance(delta: float, now: Dictionary) -> void:
 	if not airborne and _fall > float(LAND.fall) and not mounted:
 		_impact = clampf(inverse_lerp(float(LAND.fall), float(LAND.hard), _fall), 0.0, 1.0)
 		land_left = lerpf(LAND.seconds[0], LAND.seconds[1], _impact)
-	_fall = fall if airborne else 0.0
+	# Vu de loin, il touche un peu avant qu'on l'apprenne : sa chute reste un instant en mémoire.
+	_fall = maxf(fall, _fall - delta * float(LAND.forget)) if airborne else 0.0
 	air = move_toward(air, 1.0 if airborne and not mounted else 0.0, delta / float(AIR.blend))
 	if leaping and leap <= 0.0:
 		_leap_keys = LEAP.run if speed > float(LEAP.run_from) else LEAP.still

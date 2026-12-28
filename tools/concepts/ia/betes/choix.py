@@ -1,4 +1,4 @@
-"""Les 39 propositions : titre et phrase de présentation de chacune, lues par planches.py et finir.sh."""
+"""Les 39 propositions, puis les têtes de cheval : titre et phrase de présentation de chacune, lues par planches.py et finir.sh."""
 
 BETES = {  # numéro : (nom, type du jeu, animal|cave, script)
     26: ('le lapin', 'rabbit', 'animal', 'lapin.py'),
@@ -56,4 +56,10 @@ CHOIX = {
     '38.1': ('Le destrier de braise', "Un feu couve sous ses lames de fer noir : foyer grillagé au poitrail, corne au front, fers rougis."),
     '38.2': ('Le destrier du nord gelé', "Lamelles de bronze, col de loup fermé par une pierre de lune, crête de glace et longs crins nattés."),
     '38.3': ('Le destrier de parade', "Caparaçon matelassé semé de sapins d'or, acier cannelé bordé d'or, cimier de plumes et grelots."),
+}
+
+TETES = {  # trois têtes de cheval, toutes sur le même corps (visages.py)
+    '36.4': ('Fidèle à ta photo', "Chanfrein droit, joue ronde, naseaux en virgule : le contour suit ta photo."),
+    '36.5': ('La tête fine', "Type arabe : chanfrein creusé, grand œil, petit bout du nez, oreilles en lyre."),
+    '36.6': ('La tête puissante', "Type cheval de trait : chanfrein busqué, forte mâchoire, lèvres épaisses."),
 }

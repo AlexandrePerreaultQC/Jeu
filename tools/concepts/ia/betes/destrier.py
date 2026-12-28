@@ -39,10 +39,10 @@ def braises(t):
     return L.mix(c, rgb(156, 98, 38), L.step(.62, 1.0, hot)), .0025 * (1 - hot)
 
 
-def fer_noir(seed=4, step=.058, hot=0.0, rivet=.021):
+def fer_noir(seed=4, step=.058, hot=0.0, rivet=.021, plate=None):
     """Fer noirci par la forge : bord roulé, rivets, tranches encore rouges là où le feu passe."""
     def paint(t):
-        d = np.minimum(np.maximum(t.S, 0), t.G)
+        d = B.au_bord(t, plate)
         c, h = M.iron(t, rgb(14, 14, 15), rgb(37, 35, 36), rgb(52, 28, 19), .15, seed, 1.0)
         lip = B.bourrelet(d)
         c = L.mix(c, rgb(74, 70, 66), lip * .60)
@@ -79,7 +79,7 @@ def braisier(b, q, dressed, hd, p, cut):
     b.swatches['lueur_foyer'] = T.Swatch(braises, .16, .60, 1.0, wrap=True, lie='across')
     b.swatches['lueur_fer'] = T.Swatch(lambda u, v: L.mix(rgb(96, 26, 6), rgb(152, 84, 30), .5 + .5 * L.gnoise(np.stack([v * 9, u * 3, u * 0], 1).astype(F), 3)), .10, .03, 1.0, unit=True, shade=1.0)
     b.swatches['lueur_meche'] = At.Meches(FLAMMES, long=.34, wide=.060, res=1.4, seed=17, strands=15)
-    paint = {'metal_encolure': fer_noir(5, hot=.8), 'metal_poitrail': fer_noir(6, hot=.8), 'metal_croupe': fer_noir(8, hot=.8), 'metal_chanfron': fer_noir(11, .052, rivet=0), 'metal_nez': fer_noir(12, .040, hot=.8, rivet=.016),
+    paint = {'metal_encolure': fer_noir(5, hot=.8), 'metal_poitrail': fer_noir(6, hot=.8), 'metal_croupe': fer_noir(8, hot=.8), 'metal_nez': fer_noir(12, .040, hot=.8, rivet=.016),
              'metal_arcon': fer_noir(9, .050), 'lueur_lit': braises}
     bare = (False,) * 4
     # encolure : lames disjointes de part et d'autre de la crinière
@@ -94,7 +94,8 @@ def braisier(b, q, dressed, hd, p, cut):
         K.spike(hard, 'metal_forge', at, L.unit(n + np.array([0, .15, .25])), .0095, .050, 5, False)
     # chanfrein cornu, nez en écailles
     top = [r for r in B.FRONT if r[0] <= .275]
-    B.chanfron(b, plates, 'metal_chanfron', hd, head, 13, [(.292, 62), *top], relief=lambda P, s, v: .0065 * np.exp(-(v / .011) ** 2), lift=.004)
+    face = B.chanfron(b, plates, 'metal_chanfron', hd, head, 13, [(.292, 62), *top], relief=lambda P, s, v: .0065 * np.exp(-(v / .011) ** 2), lift=.004)
+    paint['metal_chanfron'] = fer_noir(11, .052, rivet=0, plate=face)
     z_, a_ = np.array(B.FRONT[::-1], float).T
     for k in range(4):
         z0, z1 = .290 + .056 * k, .290 + .056 * (k + 1) - .009
@@ -119,7 +120,8 @@ def braisier(b, q, dressed, hd, p, cut):
         for x, z, ln, way in ((.030, .060, .062, (.45, .85, .10)), (.045, .100, .050, (.55, .80, .30))):
             at = skin.cast(hd.at(x * k, .30, z), hd.way(0, -1, 0))
             K.spike(hard, 'metal_forge', at, hd.way(way[0] * k, way[1], way[2]), .0100, ln, 6)
-        K.ball(glow, 'lueur_foyer', hd.at(.0465 * k, .003, .556), .0115 * hd.s, hd.way(k, 0, .3), 4, 7, .8)
+        ember = L.spline(hd.pts((hd.trou[1:] + [-.018, -.004, -.007]) * [k, 1, 1]), 7)              # la braise, au fond des naseaux
+        L.tube(glow, 'lueur_foyer', ember, np.array([.0040, .0085, .0105, .0112, .0108, .0090, .0040]) * hd.s, 7)
     b.bag('tete', hard, angle=45)
     b.bag('tete', glow, angle=60)
     b.lamp('tete', hd.at(0, .16, .36), (1.0, .46, .15), .55, 1.7)
@@ -424,10 +426,10 @@ PIN, IVOIRE = rgb(24, 40, 32), rgb(112, 106, 90)
 OR, OR_BAS = Z.OR * F(.92), Z.OR_BAS * F(.92)
 
 
-def acier(seed=3, flutes=0.0, gold=.0110, spine=False):
+def acier(seed=3, flutes=0.0, gold=.0110, spine=False, plate=None):
     """Acier poli bordé d'or. flutes : largeur des cannelures (m) ; spine : filet d'or sur l'arête."""
     def paint(t):
-        d = np.minimum(np.maximum(t.S, 0), t.G)
+        d = B.au_bord(t, plate)
         a = L.fbm(t.P, 8, 3, seed)
         c = L.mix(rgb(44, 48, 54), rgb(76, 81, 88), L.step(-.5, .6, a + .5 * t.N[:, 1]))
         c = c * (1 + .06 * L.gnoise((t.P * np.array([70, 460, 70], F)).astype(F), seed + 1))[:, None]
@@ -540,7 +542,7 @@ def parade(b, q, dressed, hd, p, cut):
         w = np.sin(u / .0030 * math.pi) * np.sin(s / .0030 * math.pi) * t.fine(.0042)
         return c * (1 + .06 * w + .08 * L.fbm(t.P, 10, 3, 9))[:, None], .0036 * puff * plain + .0003 * w
     paint = {'soie_caparacon': caparacon, 'soie_doublure': lambda t: (IVOIRE * .55 * (1 + .12 * L.fbm(t.P, 14, 3, 2))[:, None], np.zeros(len(t), F)),
-             'metal_poitrail': acier(3, .044), 'metal_croupe': acier(5, .044), 'metal_encolure': acier(7, .040, .0090, True), 'metal_chanfron': acier(8, 0, .0085, True), 'metal_arcon': acier(6)}
+             'metal_poitrail': acier(3, .044), 'metal_croupe': acier(5, .044), 'metal_encolure': acier(7, .040, .0090, True), 'metal_arcon': acier(6)}
     b.shadows.update({n: (.58, .57, .55) for n in ('metal_poitrail', 'metal_croupe', 'metal_encolure')})  # l'acier renvoie la lumière jusque sous la lame voisine
     cloth, plates, hard, pans = L.Kitbag(), L.Kitbag(), L.Kitbag(), []
     for side in (1, -1):
@@ -585,7 +587,8 @@ def parade(b, q, dressed, hd, p, cut):
     low = lambda s: np.interp(s, [.28, .60, .95], [1.42, 1.62, 1.84])
     B.crinet(plates, 'metal_encolure', head, cou, np.linspace(.285, .965, 9), low, None, 4, 19, over=.014, lift=.005, thick=.005, flare=.011, relief=lambda P, s, v: .012 * np.exp(-(v / .014) ** 2))
     # tête : chanfrein, rosace, cimier
-    B.chanfron(b, plates, 'metal_chanfron', hd, head, 13, relief=lambda P, s, v: .0070 * np.exp(-(v / .011) ** 2))
+    face = B.chanfron(b, plates, 'metal_chanfron', hd, head, 13, relief=lambda P, s, v: .0070 * np.exp(-(v / .011) ** 2))
+    paint['metal_chanfron'] = acier(8, 0, .0085, True, face)
     B.oeillere(hard, 'metal_or', hd, head)
     b.bag('tete', plates, paint, 45, False)
     skin = B.gonfler(head, B.sur_chanfron(hd, .013))
@@ -615,11 +618,11 @@ def parade(b, q, dressed, hd, p, cut):
 
 
 MODELS = {
-    '38.1': dict(colors=CHARBON, mane=SUIE, after=braisier, bulk=1.02, neck=1.10, arch=1.20, chest=1.06, muscle=1.08, eye=((168, 92, 30), (112, 32, 8)), eye_mat='lueur_oeil', eye_dim=.80, ear=.95, ear_in=(30, 24, 24), ear_hair=(60, 52, 50),
+    '38.1': dict(visage='trait', colors=CHARBON, mane=SUIE, after=braisier, bulk=1.02, neck=1.10, arch=1.20, chest=1.06, muscle=1.08, eye=((168, 92, 30), (112, 32, 8)), eye_mat='lueur_oeil', eye_dim=.80, ear=.95, ear_in=(30, 24, 24), ear_hair=(60, 52, 50),
                  rim=(8, 7, 7), nose=(28, 24, 25), hoof_dark=(18, 16, 17), hoof_light=(54, 48, 46), tris=dict(corps=3600, tete=5000)),
     '38.2': dict(colors=NEIGE, mane=BLANCHE, after=nord, bulk=1.02, neck=1.10, arch=1.18, chest=1.06, muscle=1.02, hair=1.25, puff=.022, eye=((104, 124, 138), (44, 62, 78)), ear=.98, ear_in=(92, 74, 70), ear_hair=(128, 124, 116),
                  rim=(30, 26, 26), nose=(64, 54, 54), nose_pink=(122, 92, 86), hoof_dark=(48, 44, 42), hoof_light=(108, 100, 90), tris=dict(corps=2400, tete=5200)),
-    '38.3': dict(colors=BAI, mane=NOIRE, after=parade, bulk=1.0, neck=1.08, arch=1.24, chest=1.04, muscle=1.06, eye=((84, 48, 24), (36, 21, 13)), ear=.96, tris=dict(corps=3600, tete=5000)),
+    '38.3': dict(visage='trait', colors=BAI, mane=NOIRE, after=parade, bulk=1.0, neck=1.08, arch=1.24, chest=1.04, muscle=1.06, eye=((84, 48, 24), (36, 21, 13)), ear=.96, tris=dict(corps=3600, tete=5000)),
 }
 
 if __name__ == '__main__':

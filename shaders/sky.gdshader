@@ -80,11 +80,13 @@ void sky() {
 
 	// Aurore boréale : un voile ondulant au-dessus de l'horizon, avec les étoiles.
 	if (stars > 0.0 && dir.y > 0.03) {
-		float x = atan(dir.x, dir.z) * 3.0;
-		float wave = aurora_height + 0.09 * sin(x * 1.3) + 0.05 * sin(x * 3.1 + 2.0);
+		// Multiples entiers de l'angle et bruit lu sur le cercle : le voile se referme sans coupure.
+		float x = atan(dir.x, dir.z);
+		vec2 around = normalize(dir.xz + vec2(0.00001));
+		float wave = aurora_height + 0.09 * sin(x * 4.0) + 0.05 * sin(x * 9.0 + 2.0);
 		float h = dir.y - wave;
 		float veil = smoothstep(-0.02, 0.015, h) * exp(-max(h, 0.0) * 7.0);
-		float rays = 0.35 + 0.65 * heap(vec2(x * 3.5, dir.y * 1.5));
+		float rays = 0.35 + 0.65 * heap(around * 10.5 + dir.y * 1.5);
 		c += mix(aurora_low, aurora_high, smoothstep(0.02, 0.28, h)) * veil * rays * stars * aurora_strength;
 	}
 	// Halo puis disque, à pans comme le reste.

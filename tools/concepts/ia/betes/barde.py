@@ -204,6 +204,11 @@ class Feuille:
         mixed = lambda G: (G[i0, j0] * (1 - a) + G[i0 + 1, j0] * a) * (1 - b) + (G[i0, j0 + 1] * (1 - a) + G[i0 + 1, j0 + 1] * a) * b
         return mixed(self.P), L.unit(mixed(self.N))
 
+    def contour(self):
+        """Le tour de la plaque, fermé."""
+        P = self.P
+        return np.concatenate([P[0], P[1:, -1], P[-1, -2::-1], P[-2::-1, 0]]).astype(F)
+
     def bord(self, cols, down=.0):
         """Points et normales aux colonnes données (rangs), à down mètres du bord libre."""
         out = []
@@ -211,6 +216,12 @@ class Feuille:
             k = min(int(round(j)), self.s.shape[1] - 1)
             out.append(self.at(float(np.interp(down, self.s[:, k], np.arange(len(self.s)))), j))
         return out
+
+
+def au_bord(t, plate=None):
+    """Distance de la peinture au bord d'une plaque (m). plate : sa Feuille, quand une échancrure est trop
+    serrée pour la grille (le filet y ferait des franges)."""
+    return L.seg_dist(t.P, plate.contour())[0] if plate else np.minimum(np.maximum(t.S, 0), t.G)
 
 
 def feuille(bag, mat, field, rays, lift=.006, thick=.004, flare=0.0, tuck=0.0, relief=None, soft=3, reach=1.4, close=(True, False, True, True), swap=False, coords=None, hang=0, away=0.0,
@@ -356,11 +367,11 @@ def sur_chanfron(hd, high=.011, shape=FRONT):
     return how
 
 
-def oeillere(bag, mat, hd, field, r=(.047, .0405, .0330, .0315), high=(.001, .0130, .0120, .002), start=-62, end=236, n=17):
+def oeillere(bag, mat, hd, field, r=(.0520, .0465, .0405, .0330, .0315), high=(.0015, .0100, .0140, .0120, .002), start=-62, end=236, n=17):
     """Bourrelet de métal autour des yeux, ouvert vers le bas. S : en travers (m), V : le long (m)."""
     a = np.radians(np.linspace(start, end, n))
     for k in (1, -1):
-        E, g = hd.at(C.EYE[0] * k, C.EYE[1], C.EYE[2]), hd.way(C.GAZE[0] * k, C.GAZE[1], C.GAZE[2])
+        E, g = hd.at(hd.oeil[0] * k, *hd.oeil[1:]), hd.way(hd.regard[0] * k, *hd.regard[1:])
         e1 = hd.way(0, 0, 1)
         e1 = L.unit(e1 - g * (e1 @ g))
         e2 = np.cross(g, e1)

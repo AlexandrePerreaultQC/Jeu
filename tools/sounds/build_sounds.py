@@ -558,7 +558,6 @@ def powers(mix):
     singing = lambda hz, **kw: S("film_wind", "*Spooky singing*", pitch=hz / SINGING_HZ, **kw)
     puff = lambda start, **kw: S("film_air", "*Steam or fire*", start=start, **kw)
     whoosh = lambda start, **kw: S("film_swoosh", "*Processed swishes*", start=start, **kw)
-    rocket = lambda **kw: S("film_swoosh", "*Fireworks launching*", start=0.06, **kw)
     gust = lambda start, **kw: S("film_wind", "*sped up*", start=start, **kw)
     cloth = lambda **kw: S("rpg", "cloth.wav", **kw)
     powder = lambda start, **kw: S("film_boom", "*Black powder*", start=start, **kw)
@@ -595,11 +594,12 @@ def powers(mix):
         mix("sprint", k, [gust([1.1, 3.9][k], dur=1.5, a=0.14, r=1.1, gain=0.9, hp=120),
                           whoosh([12.1, 17.2][k], dur=0.6, a=0.03, r=0.35, pitch=0.62, gain=0.6),
                           flap(0.02, 0.4), flap(0.24, 0.28)])
-    # Bond : l'appui, l'air qui siffle en montant, l'étoffe qui claque.
-    for k in range(2):
-        mix("leap", k, [rocket(dur=0.55, r=0.35, pitch=[0.8, 0.7][k], lp=3000, gain=0.8),
-                        gust([2.0, 5.2][k], at=0.04, dur=0.75, a=0.1, r=0.55, gain=0.55),
-                        cloth(at=0.05, pitch=[1.0, 1.15][k], dur=0.3, gain=0.4)])
+    # Bond : le saut de tout le monde, entendu sans cesse. L'étoffe, l'appui, un souffle, rien de plus.
+    for k in range(3):
+        mix("leap", k, [S("rpg", "cloth-heavy.wav", pitch=[1.1, 1.0, 1.22][k], dur=0.3, r=0.14, gain=0.8),
+                        cloth(at=0.02, pitch=[1.0, 1.15, 0.9][k], dur=0.26, r=0.12, gain=0.45),
+                        whoosh([5.51, 7.85, 6.05][k], at=0.02, dur=0.36, a=0.05, r=0.24,
+                               pitch=[0.85, 0.9, 0.8][k], lp=2400, gain=0.4)])
     # Boule de feu. L'incantation enfle jusqu'au lancer : tout son poids est à la fin.
     for k in range(2):
         mix("fire_cast", k, [powder([6.24, 9.0][k], dur=0.3, r=0.24, hp=150, gain=0.35),

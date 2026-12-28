@@ -187,10 +187,10 @@ def stand(obs, turn, lean=0.0):
         ob.data.transform(m)
 
 
-def ring(name, make, tris, places=CRESCENT):
+def ring(name, make, tris):
     """Les pierres d'une famille. make(k) -> (forme, runes [[x, y]…], penchée, hauteur)."""
     stones, runes = [], []
-    for k, turn in enumerate(math.radians(a) for a in places):
+    for k, turn in enumerate(math.radians(a) for a in CRESCENT):
         shape, strokes, lean, tall = make(k)
         rock = hewn(shape, tris, k + 1 + len(things) * 7)
         cut = carve(rock, strokes, -1) + carve(rock, strokes, 1)
@@ -270,24 +270,9 @@ def claw(k):
     return loft(rings, 9), strokes, 0.0, tall
 
 
-def ear(k):
-    """Oreille : deux grandes pointes au fond, trois plus basses, au creux marqué de chevrons."""
-    tall = (1.45, 2.40, 1.30, 2.40, 1.45)[k]
-    tip = (0.04, 0.10, 0.0, -0.10, -0.04)[k]
-    half = lambda t: 0.40 * (1.0 - t) ** 0.72 * (1.0 + 0.32 * math.sin(t * 2.6)) + 0.015
-    centre = lambda t: tip * t ** 1.6 * 2.0
-    rings = [[-UNDER, 0.36, 0.20, 0, 0]] + [[tall * t, half(t), 0.175 * (1.0 - 0.75 * t), centre(t), 0.03 * t] for t in [i / 11 for i in range(12)]]
-    def nested(share, a, b):
-        left = [(centre(t) - half(t) * share, tall * t) for t in [a + (b - a) * i / 5 for i in range(6)]]
-        right = [(centre(t) + half(t) * share, tall * t) for t in [b - (b - a) * i / 5 for i in range(6)]]
-        return left + [(centre(b + 0.10), tall * (b + 0.10))] + right
-    return loft(rings, 14), [nested(0.60, 0.16, 0.70), nested(0.26, 0.20, 0.44)], 0.05, tall
-
-
 ring('autel_vent', wind, 380)
 ring('autel_aile', feather, 420)
 ring('autel_braise', claw, 340)
-ring('autel_oreille', ear, 340, (72, 146, 180, 214, 288))
 
 # --- Le socle et son bassin ---------------------------------------------------------------
 SIDES = 7

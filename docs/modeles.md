@@ -19,7 +19,7 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `betes.py`, `cheval.py` | le coursier et le destrier, et les anciens animaux, remplacés par les races (plus bas ; `DROPPED` dans `graver.gd` ne les range plus). Chaque patte en trois pièces (haut, bas, pied) ; lit ses cotes dans `SHAPES` de `animal_view.gd`. Les chevaux sont dans `cheval.py` (tronc `TRUNK`, muscles `MUSCLES`, jambes, tête, crins). Pour juger une forme en quelques secondes : `betes.py <dossier> --seulement=horse --apercu` (sans peinture) | `animal_view.gd` |
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
 | `gobelins.py` | les anciens gobelins, remplacés par les gens (plus bas ; `DROPPED` dans `graver.gd` ne les range plus) | |
-| `autels.py` | les quatre autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
+| `autels.py` | les trois autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
 | `sommet.py` | statues, stèle, porte de glace, nid, œuf, lame de givre (image `sommet`) | `dragon_site_view.gd`, `loot_view.gd` (`PICTURES`) |
 
 ## Les trois trolls

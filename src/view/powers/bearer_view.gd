@@ -45,7 +45,7 @@ func show_state(state: Dictionary, at: Vector3, rig: Node3D, near: bool, delta: 
 	key = state.key
 	global_position = at
 	var runs: Array = state.runs
-	_show_aura(near, not runs.is_empty(), delta)
+	_show_aura(near, key in runs, delta)
 	for power: String in runs:
 		if Looks.LOOKS[power].has("wake") and not _wakes.has(power):
 			_wakes[power] = WakeView.new()

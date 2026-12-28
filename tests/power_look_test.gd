@@ -22,17 +22,23 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const STEP := 1.0 / 60.0
 const JOLT := 12.0 ## un membre qui change de vitesse de plus que ça en une image (m/s) : il a sauté
-## Les bonds essayés : « z », où ; « floor », la hauteur où il se pose ; « run », secondes de course
-## après l'annonce, sur une pente « slope » ; « lost », une nouvelle perdue pendant sa chute ;
-## « wall », un muret frôlé en partant ; « dust », combien de retombées il doit montrer.
+## Les grands sauts essayés, hauts et longs comme les vrais (Rules.JUMP) : « z », où ; « floor », la
+## hauteur où il se pose ; « run », secondes de course après l'annonce, sur une pente « slope » ;
+## « lost », une nouvelle perdue pendant sa chute ; « wall », un muret frôlé en partant ; « roof », un
+## toit rasé en montant ;
+## « ground », le vrai sol, s'il s'arrête un peu au-dessus (bot sur un relief anguleux) ; « dust »,
+## combien de retombées il doit montrer.
 const LEAPS := {
 	"prairie": {"z": 9.0},
-	"nouvelle perdue": {"z": 9.0, "lost": 0.8},
+	"nouvelle perdue": {"z": 9.0, "lost": 1.2},
 	"descente": {"z": 19.0, "run": 0.15, "slope": 0.35},
 	"rempart": {"z": 29.0, "floor": 3.0},
 	"muret": {"z": 39.0, "wall": 1.3},
+	"toit rasé": {"z": 49.0, "roof": 4.0},
+	"relief anguleux": {"z": 9.0, "floor": 0.25, "ground": 0.0},
 	"mer": {"z": 69.0, "floor": -1.25, "dust": 0},
 }
+const ROOF := {"z": 3.0, "floor": 4.0} ## mon saut : je me pose sur un toit
 
 
 class FakePlayer extends Node3D:
@@ -85,7 +91,7 @@ func _frames(count: int) -> void:
 ## Un pouvoir ajouté aux règles doit avoir son apparence, son icône et son bruit.
 func _test_data() -> void:
 	for key: String in PowerRules.POWERS:
-		_check(Looks.LOOKS.has(key), "sans apparence dans power_looks.gd : %s" % key)
+		_check(Looks.LOOKS.get(key, {}).has_all(["aura", "altar", "wake"]), "sans apparence dans power_looks.gd : %s" % key)
 		_check(Icons.has(key), "sans icône : %s" % key)
 		_check(Catalog.SOUNDS.has(Catalog.EVENTS.get(key, "")), "sans bruit dans EVENTS (sound_catalog.gd) : %s" % key)
 
@@ -104,13 +110,14 @@ func _test_settings() -> void:
 			["halo", Looks.FIRE.hand.halo, ["radius"]]]
 	for key: String in Looks.LOOKS:
 		var look: Dictionary = Looks.LOOKS[key]
-		given.append(["wisp", look.aura, ["count"]])
-		given.append(["ribbon", look.wake, ["ribbons"]])
+		given.append(["wisp", look.get("aura", {}), ["count"]])
+		given.append(["ribbon", look.wake, ["ribbons", "lasts"]])
 		if look.has("embers"):
 			given.append(["swarm", look.embers, ["count"]])
 		for name: String in ["start", "stop", "lands"]:
 			_check(not look.has(name) or Looks.BURSTS.has(look.get(name)), "%s : éclat inconnu, %s" % [key, name])
-		_check(ResourceLoader.exists("res://assets/decor/corps/%s.res" % look.altar.stones), "%s : autel sans pierres" % key)
+		if look.has("altar"):
+			_check(ResourceLoader.exists("res://assets/decor/corps/%s.res" % look.altar.stones), "%s : autel sans pierres" % key)
 		for one: Array in look.wake.ribbons:
 			_check(one.size() in [5, 6], "%s : ruban de %d nombres" % [key, one.size()])
 	for kind: String in Looks.BURSTS:
@@ -165,7 +172,7 @@ func _test_effects() -> void:
 			view._process(STEP)
 
 	# Les lueurs de qui porte un pouvoir ; à la mort ou hors de vue, elles partent.
-	for key: String in Looks.LOOKS:
+	for key: String in PowerRules.POWERS:
 		client.fighters[2] = _info(2, Vector3(4, 0, 0), {"power": key})
 		walk.call(1.0)
 		_check(await _shown(view) > 0, "%s : rien autour de qui le porte" % key)
@@ -197,46 +204,99 @@ func _test_effects() -> void:
 	walk.call(0.1)
 	_check(not view._dashes.has(3), "Dash d'un disparu : on le suit encore")
 
-	# Bond d'un autre : une retombée, une seule, quand il touche, où qu'il se pose.
+	# Bond d'un autre : une retombée, une seule, quand il touche, où qu'il se pose. C'est le saut de
+	# tous : sa queue de renard s'efface avant la descente, et les lueurs du pouvoir qu'il porte
+	# ne clignotent pas à chaque saut.
 	var floors := _floors()
 	root.add_child(floors)
 	for k in 2:
 		await physics_frame
-	for name: String in LEAPS:
-		var leap: Dictionary = LEAPS[name]
-		client.fighters[4] = _info(4, _leap_at(leap, 0.0), {"power": "leap"})
+	for k in LEAPS.size() * 2: # sans pouvoir, plus rien ne brille sur lui bien avant qu'il se pose
+		var held: String = ["", "dash"][k % 2]
+		var name := "%s, %s" % [LEAPS.keys()[k / 2], "les mains vides" if held == "" else "pouvoir porté"]
+		var leap: Dictionary = LEAPS.values()[k / 2]
+		client.fighters[4] = _info(4, _leap_at(leap, 0.0), {"power": held})
 		walk.call(2.0)
 		client.power_used.emit(4, "leap")
-		var seen := {"count": 0, "at": -1.0, "down": -1.0} # la poussière, et le moment où il touche
+		# La poussière du départ, puis de la retombée : [moment, endroit] ; le moment où il touche.
+		var seen := {"leap": [], "landing": [], "down": -1.0, "tail": -1.0, "dim": false}
 		walk.call(2.4, func(t: float) -> void:
-			for burst in view._bursts: # l'éclat du départ, lui, naît avec l'annonce
-				if t > STEP * 1.5 and burst._seconds == float(Looks.BURSTS.landing.seconds) and is_equal_approx(burst._age, STEP):
-					seen.count += 1
-					seen.at = t - STEP
+			for burst in view._bursts:
+				if is_equal_approx(burst._age, STEP): # né à l'image d'avant
+					seen[burst.kind].append([t - STEP, burst.position])
 			client.fighters[4].pos = _leap_at(leap, t)
+			if view._bearers.has(4) and view._bearers[4]._wakes.has("leap") and view._bearers[4]._wakes.leap.visible:
+				seen.tail = t - leap.get("run", 0.0)
+			seen.dim = seen.dim or (held != "" and view._bearers[4]._shown < 1.0)
 			if seen.down < 0.0 and t > leap.get("run", 0.0) + 0.5 and is_equal_approx(client.fighters[4].pos.y, leap.get("floor", 0.0)):
 				seen.down = t)
+		_check(seen.leap.size() == 1 and absf(seen.leap[0][0] - leap.get("run", 0.0)) < 0.05
+				and seen.leap[0][1].distance_to(Vector3(0, 0, leap.z)) < 0.5, "départ du bond, %s : %s" % [name, seen])
 		var wanted: int = leap.get("dust", 1)
-		_check(seen.count == wanted and (wanted == 0 or absf(seen.at - seen.down) < 0.05) and view._flights.is_empty(),
-				"retombée du bond, %s : %s" % [name, seen])
+		_check(seen.landing.size() == wanted and (wanted == 0 or absf(seen.landing[0][0] - seen.down) < 0.05)
+				and view._flights.is_empty(), "retombée du bond, %s : %s" % [name, seen])
+		_check(wanted == 0 or absf(seen.landing[0][1].y - leap.get("ground", leap.get("floor", 0.0))) < 0.01,
+				"%s : la poussière flotte, %s" % [name, seen])
+		_check(seen.tail > 0.2 and seen.tail < 0.75, "queue de renard, %s : vue jusqu'à %.2f s" % [name, seen.tail])
+		_check(not seen.dim, "%s : un saut éteint les lueurs de son pouvoir" % name)
+		_check(view._bearers.has(4) == (held != ""), "%s : des lueurs restent sur lui" % name)
+	# Il ressaute à peine posé : l'annonce arrive quand on le voit encore en l'air. Rien ne se perd.
+	var lasts := Rules.jump_seconds()
+	var hops := {"told": false, "seen": []}
+	client.fighters[4] = _info(4, _leap_at(LEAPS.prairie, 0.0))
+	walk.call(2.0)
+	client.power_used.emit(4, "leap")
+	walk.call(lasts * 2.0 + 0.5, func(t: float) -> void:
+		for burst in view._bursts:
+			if is_equal_approx(burst._age, STEP):
+				hops.seen.append(burst.kind)
+				_check(burst.position.y < 0.01, "ressaut : poussière à %.2f m, %s" % [burst.position.y, burst.kind])
+		if not hops.told and t > lasts - 0.15:
+			hops.told = true
+			client.power_used.emit(4, "leap")
+		var turn := mini(int(t / lasts), 1)
+		client.fighters[4].pos = _leap_at(LEAPS.prairie, t - lasts * turn) + Vector3.RIGHT * _leap_at(LEAPS.prairie, lasts).x * turn)
+	_check(hops.seen == ["leap", "landing", "leap", "landing"], "deux sauts de suite : %s" % [hops.seen])
+	# Un saut annoncé qui ne vient pas ne montre rien, et s'oublie.
+	client.power_used.emit(4, "leap")
+	walk.call(PowerView.FLIGHT_MAX + 0.1)
+	_check(view._bursts.is_empty() and view._flights.is_empty(), "un saut jamais parti laisse une trace")
 	floors.free()
-	client.fighters[4] = _info(4, Vector3(8, 0, 9), {"power": "leap"})
-	# Le mien : en salle, l'annonce me trouve déjà en l'air, et la poussière reste où j'ai pris appui.
+	client.fighters[4] = _info(4, Vector3(8, 0, 9))
+	# Le mien part avec mon geste ; l'annonce du serveur, qui me trouve déjà en l'air, n'y ajoute rien.
 	# La retombée, c'est quand je touche : ici sur un toit, à 4 m.
-	client.me.power = "leap"
-	player.position = Vector3(3, 0, 3)
-	walk.call(0.1)
+	client.me.power = ""
+	player.position = _leap_at(ROOF, 0.0)
+	walk.call(1.5)
+	player.action_requested.emit("jump", 0)
 	player.standing = false
-	walk.call(0.1, func(t: float) -> void: player.position = Vector3(3, 14.0 * t, 3.0 - 8.0 * t))
+	walk.call(0.1, func(t: float) -> void: player.position = _leap_at(ROOF, t))
 	client.power_used.emit(1, "leap")
-	_check(view._bursts[-1].position.is_equal_approx(Vector3(3, 0, 3)), "départ de mon bond : %s" % view._bursts[-1].position)
-	player.position = Vector3(3, 4, 0)
-	walk.call(0.5)
-	_check(view._flights.has(1), "mon bond est oublié avant que je me pose")
+	_check(view._bursts.size() == 1 and view._bursts[0].position.is_equal_approx(_leap_at(ROOF, 0.0)),
+			"départ de mon saut : %s" % [view._bursts.map(func(one: Node3D) -> Vector3: return one.position)])
+	_check(view._flights[1].air > 0.05, "l'annonce du serveur recommence mon saut")
+	walk.call(1.0, func(t: float) -> void: player.position = _leap_at(ROOF, 0.1 + t))
+	_check(view._flights.has(1) and view._bursts.is_empty(), "mon saut est oublié avant que je me pose")
 	player.standing = true
 	walk.call(STEP)
-	_check(not view._flights.has(1) and view._bursts[-1].position.is_equal_approx(Vector3(3, 4, 0)), "ma retombée sur un toit")
+	_check(not view._flights.has(1) and view._bursts.size() == 1
+			and view._bursts[0].position.is_equal_approx(player.position), "ma retombée sur un toit")
 	walk.call(5.0)
+
+	# Cinquante joueurs sautent sans cesse : au loin, un saut ne coûte rien.
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.make_current()
+	for far: bool in [false, true]:
+		client.fighters[4].pos = Vector3(PowerView.NEAR + 30.0 if far else 8.0, 0, 9)
+		walk.call(5.0)
+		client.power_used.emit(4, "leap")
+		walk.call(STEP * 2.0) # la poussière, puis la queue
+		_check(view._bursts.is_empty() == far and view._bearers.is_empty() == far and view._flights.is_empty() == far,
+				"ce qu'on dessine d'un saut, au loin : %s" % far)
+	camera.free()
+	walk.call(5.0)
+	client.fighters[4].pos = Vector3(8, 0, 9)
 
 	# Sprint, puis boule de feu : la main, le vol, l'éclat, la fumée.
 	client.fighters[4].merge({"power": "sprint", "sprint": true}, true)
@@ -264,14 +324,16 @@ func _test_effects() -> void:
 	player.free()
 
 
-## De quoi se poser : une prairie au bord de la mer, une pente et un rempart. Et un muret, à sauter.
+## De quoi se poser : une prairie au bord de la mer, une pente et un rempart. À sauter : un muret, un toit.
 func _floors() -> Node3D:
 	var world := Node3D.new()
 	var tilt := Basis(Vector3.BACK, -atan(LEAPS.descente.slope))
 	for one: Array in [[Vector3(200, 1, 80), Transform3D(Basis(), Vector3(0, -0.5, 10))],
 			[Vector3(10, 1, 4), Transform3D(tilt, Vector3(0, 0, LEAPS.descente.z) - tilt * Vector3(5, 0.5, 0))],
 			[Vector3(10, 1, 4), Transform3D(Basis(), Vector3(9.5, LEAPS.rempart.floor - 0.5, LEAPS.rempart.z))],
-			[Vector3(0.4, LEAPS.muret.wall, 4), Transform3D(Basis(), Vector3(0.8, LEAPS.muret.wall * 0.5, LEAPS.muret.z))]]:
+			[Vector3(0.4, LEAPS.muret.wall, 4), Transform3D(Basis(), Vector3(0.8, LEAPS.muret.wall * 0.5, LEAPS.muret.z))],
+			[Vector3(1, LEAPS["toit rasé"].roof, 4), Transform3D(Basis(),
+					Vector3(4.2, LEAPS["toit rasé"].roof * 0.5, LEAPS["toit rasé"].z))]]:
 		var body := StaticBody3D.new()
 		var shape := CollisionShape3D.new()
 		shape.shape = BoxShape3D.new()
@@ -282,22 +344,24 @@ func _floors() -> Node3D:
 	return world
 
 
-## Un bond vu de loin, t secondes après son annonce : il peut courir encore un peu avant de monter,
-## et une nouvelle perdue peut le figer un instant.
+## Le grand saut de Rules.JUMP, t secondes après son annonce : il peut courir encore un peu avant de
+## monter, et une nouvelle perdue peut le figer un instant.
 func _leap_at(leap: Dictionary, t: float) -> Vector3:
 	var since: float = t - leap.get("run", 0.0)
 	if since < 0.0:
 		return Vector3(7.5 * since, -7.5 * since * leap.get("slope", 0.0), leap.z)
 	if leap.has("lost") and since > leap.lost and since < leap.lost + 0.1:
 		since = leap.lost
-	var high := 20.0 * since * (1.0 - since)
-	return Vector3(8.0 * minf(since, 1.0), maxf(high, leap.get("floor", 0.0)) if since > 0.5 else high, leap.z)
+	var lasts := Rules.jump_seconds()
+	var high := Rules.jump_up() * since - float(Rules.JUMP.gravity) * since * since * 0.5
+	return Vector3(float(Rules.JUMP.speed) * minf(since, lasts),
+			maxf(high, leap.get("floor", 0.0)) if since > lasts * 0.5 else high, leap.z)
 
 
 ## Un autel : éveillé, prié, endormi, de près et de loin.
 func _test_altar() -> void:
 	var slope := func(x: float, _z: float) -> float: return x * 0.2
-	for key: String in Looks.LOOKS:
+	for key: String in PowerRules.POWERS:
 		var altar := AltarView.new()
 		root.add_child(altar)
 		altar.setup(key, Vector3(5, 1, 5), slope)

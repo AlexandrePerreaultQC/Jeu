@@ -32,6 +32,7 @@ const DragonGestures := preload("res://src/view/dragon_gestures.gd")
 const DragonLimbs := preload("res://src/view/dragon_limbs.gd")
 const DragonMotion := preload("res://src/view/dragon_motion.gd")
 const Dragon := preload("res://src/world/dragon_catalog.gd")
+const Footing := preload("res://src/view/footing.gd")
 
 const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
 const ZONE := {"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, -1), "angle": 0.0, "radius": 3.0, "inner": 0.0,
@@ -68,6 +69,9 @@ func _run() -> void:
 	_roll()
 	_leaps()
 	_leaps_afar()
+	_killed_aloft()
+	_trails()
+	_swaps()
 	_wades()
 	_beasts()
 	_crawlers()
@@ -304,28 +308,126 @@ func _leaps() -> void:
 			_check(low[0] < -float(BodyMotion.LAND.drop[0]) - 0.08, "%s : réception à peine fléchie (%.2f m)" % [what, low[0]])
 
 
-## Un autre combattant, dont les nouvelles arrivent dix fois par seconde : il est en l'air
-## pour de bon du départ à la réception, même au sommet où il ne monte ni ne tombe.
+## Un autre combattant, dont on reçoit une nouvelle toutes les quelques images : il est en l'air
+## pour de bon du départ à la réception, même au sommet où il ne monte ni ne tombe ; sur un toit,
+## il se repose avant la fin du saut compté par le serveur ; et quand il repart, plus tard, le
+## saut est bien oublié. Nouvelles régulières, perdues, irrégulières, en retard ou répétées.
 func _leaps_afar() -> void:
+	for roof: float in [0.0, 1.5, 3.0, 4.5]:
+		for after: float in [0.0, 5.0]: # puis il reste là, ou il court
+			for news: Dictionary in [{}, {"lost": 5}, {"every": [2, 4]}, {"every": [4, 2]}]:
+				_leap_afar(roof, after, news)
+	for shift in 6: # une place vieille de 50 ms, juste avant ou après le sommet
+		_leap_afar(0.0, 5.0, {"late": 0.60 + 0.05 * shift})
+		_leap_afar(3.0, 5.0, {"late": 0.60 + 0.05 * shift, "twice": true})
+	for slope: float in [0.12, -0.12]: # un robot suit le relief pendant son saut
+		_leap_afar(0.0, 5.0, {"slope": slope})
+		_leap_afar(0.0, 5.0, {"slope": slope, "every": [2, 4]})
+
+
+## news : every, images entre deux nouvelles ; lost, une sur tant se perd ; late, celle qui part à
+## cet instant (s) dit une place vieille de 50 ms, ou la même qu'avant si « twice » ; slope, le sol
+## qui monte sous lui après le sommet (m par m).
+func _leap_afar(roof: float, after: float, news: Dictionary) -> void:
+	var what := "saut vu de loin (toit à %.1f m, puis %.0f m/s, %s)" % [roof, after, news]
+	var view := _fighter({"weapon": "sword"})
+	var g: float = Rules.JUMP.gravity
+	var land := (Rules.jump_up() + sqrt(Rules.jump_up() * Rules.jump_up() - 2.0 * g * roof)) / g
+	var every: Array = news.get("every", [6])
+	var place := func(t: float) -> Vector3:
+		var ground: float = 9.0 * maxf(minf(t, land) - Rules.jump_seconds() * 0.5, 0.0) * float(news.get("slope", 0.0))
+		var up := Rules.jump_up() * t - 0.5 * g * t * t if t < land else roof
+		return Vector3(0, ground + (up if t > 0.0 else 0.0), -9.0 * (minf(t, land) + 1.0) - after * maxf(t - land, 0.0))
+	var info := {}
+	var told := 0
+	var next := 0
+	for frame in 260:
+		var t := (frame - 60) / 60.0
+		if frame == next:
+			told += 1
+			next += int(every[told % every.size()])
+			if not news.has("lost") or told % int(news.lost) != 0:
+				var late: bool = news.has("late") and absf(t - float(news.late)) < 0.05
+				var pos: Vector3 = place.call(t - 0.05 if late else t)
+				info = {"weapon": "sword", "speed": 9.0 if t < land else after, "leap": t > 0.0 and t < Rules.jump_seconds(),
+						"pos": info.pos if late and news.has("twice") else pos}
+		view.apply(info) # la même nouvelle sert à plusieurs images
+		view._process(1.0 / 60.0)
+		var shown := t - view.delay
+		if shown > 0.2 and shown < land - 0.2:
+			_check(view._motion.leap == 1.0, "%s : il court dans le vide à %.1f m" % [what, view.position.y])
+			_check(view._motion.land_left == 0.0, "%s : il se reçoit en l'air" % what)
+		elif shown > land + 0.3:
+			_check(view._motion.leap == 0.0, "%s : encore en l'air %.2f s après la réception" % [what, shown - land])
+	view.apply({"weapon": "sword", "speed": 0.0, "pos": view.position, "heading": 0.6, "leap": false})
+	for frame in 20:
+		view._process(1.0 / 60.0)
+		_check(view._motion.leap == 0.0, "%s : il saute encore en se retournant" % what)
+	view.free()
+
+
+## Un combattant que l'essai fait vivre image par image.
+func _fighter(info: Dictionary) -> FighterView:
 	var view := FighterView.new()
 	root.add_child(view)
 	view.set_process(false)
-	view.setup({"id": 3, "weapon": "sword"})
-	var t := -1.0
-	var news := 0.0
-	while t < Rules.jump_seconds() + 1.0:
-		t += 1.0 / 60.0
-		news -= 1.0 / 60.0
-		if news <= 0.0:
-			news = 0.1
-			var up := t > 0.0 and t < Rules.jump_seconds()
-			var height := Rules.jump_up() * t - 0.5 * float(Rules.JUMP.gravity) * t * t if up else 0.0
-			view.apply({"id": 3, "weapon": "sword", "speed": 9.0, "pos": Vector3(0, height, -9.0 * (t + 1.0)), "leap": up})
+	view.setup(info)
+	return view
+
+
+## Tué en plein saut ou en selle, il tombe jusqu'au sol, sans y arriver d'un coup.
+func _killed_aloft() -> void:
+	Footing.ground = func(_x: float, _z: float) -> float: return 0.0
+	for info: Dictionary in [{"pos": Vector3(0, 4.0, 0)}, {"mount": "horse"}]:
+		var view := _fighter(info)
 		view._process(1.0 / 60.0)
-		if view.position.y > 1.5:
-			_check(view._motion.leap == 1.0, "saut vu de loin : il court dans le vide à %.1f m" % view.position.y)
-	_check(view._motion.leap == 0.0, "saut vu de loin : encore en l'air après la réception")
-	view.free()
+		view.play_death()
+		var before: float = view._rig.global_position.y
+		for frame in 120:
+			view._process(1.0 / 60.0)
+			var now: float = view._rig.global_position.y
+			_check(before - now < 0.25, "mort en l'air : il tombe de %.2f m d'un coup" % (before - now))
+			before = now
+		_check(before < 0.3 and before > -0.3, "mort en l'air : il reste à %.2f m du sol" % before)
+		view.free()
+	Footing.ground = Callable()
+
+
+## À l'impact, la traînée finit à la pointe de l'arme, à pied comme en selle.
+func _trails() -> void:
+	for weapon: String in _carried():
+		if CombatAnim.is_ranged(weapon) or not Rules.can_charge(weapon) or weapon == "fists":
+			continue
+		for mount: String in ["", "horse"]:
+			var view := _fighter({"weapon": weapon, "mount": mount})
+			for frame in 40:
+				view._process(1.0 / 60.0)
+			view.play_attack(weapon)
+			while view.anim.attack < view.anim.windup() - 0.001:
+				view._process(1.0 / 60.0)
+			var box := LootView.weapon_mesh(weapon).get_aabb()
+			var tip: Vector3 = view._rig.hand.global_transform * Vector3(0, 0, box.position.z)
+			var trail := CombatAnim.trail_points(weapon, -box.position.z, CombatAnim.TRAIL_FRAMES - 1, 0, mount != "")
+			var gap := tip.distance_to(view._swoosh.global_transform * (trail[-1][0] as Vector3))
+			_check(gap < 0.15, "%s%s : la traînée finit à %.2f m de la pointe" % [weapon, " en selle" if mount != "" else "", gap])
+			view.free()
+
+
+## Une arme prise juste après un coup de hallebarde arrive dans la main, pas à côté.
+func _swaps() -> void:
+	for at: float in [0.1, 0.5, 0.9]: # part du geste déjà faite
+		var view := _fighter({"weapon": "halberd"})
+		for frame in 40:
+			view._process(1.0 / 60.0)
+		view.play_attack("halberd")
+		var seconds: float = float(Rules.WEAPONS.halberd.windup) + Rules.RECOVERY
+		for frame in 90:
+			if frame == roundi(seconds * at * 60.0):
+				view.apply({"weapon": "sword"})
+			view._process(1.0 / 60.0)
+			if view.anim.shown == "sword":
+				_check(absf(view._pose.slide) < 0.01, "épée prise après la hallebarde : à %.2f m du poing" % view._pose.slide)
+		view.free()
 
 
 ## Dans l'eau : les pieds se posent au fond, montent plus haut pour en sortir, et ni les mains

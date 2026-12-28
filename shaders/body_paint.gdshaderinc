@@ -22,6 +22,7 @@ const vec3 MOTIF_AREA = vec3(0.30, 0.90, 1.46);
 uniform vec3 robe_mean = vec3(0.0);
 uniform vec3 crins_mean = vec3(0.0);
 uniform float hoof = 0.0;
+uniform float glow = 1.3; // éclat de ce qui brille dans le noir
 uniform bool plain = false; // sans image : la maille porte ses couleurs dans ses sommets (src/view/sheep_mesh.gd)
 const vec3 LUMA = vec3(0.3, 0.59, 0.11);
 instance uniform float hurt = 0.0; // 1 : l'éclair rouge d'un coup reçu (src/view/flash.gd)
@@ -72,7 +73,7 @@ void fragment() {
 	ALBEDO = color;
 	bool shiny = zone == METAL;
 	ALBEDO *= shiny ? 1.25 : 1.0;
-	EMISSION = zone == GLOWING ? color * 1.3 : vec3(0.0);
+	EMISSION = zone == GLOWING ? color * glow : vec3(0.0);
 	METALLIC = shiny ? 0.2 : 0.0;
 	ROUGHNESS = shiny ? 0.45 : 0.95;
 	SPECULAR = shiny ? 0.6 : 0.15;

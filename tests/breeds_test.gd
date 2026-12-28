@@ -141,6 +141,8 @@ func _test_lights() -> void:
 	Looks.dark = 1.0
 	view._process(0.1)
 	_check(lamp.visible and lamp.light_energy > 0.5, "la nuit, elle brille")
+	for glow: Dictionary in Looks.of("ours_pierres").lights: # « la lumière sur son dos, pas sous lui »
+		_check(glow.at.y - glow.range > 0.6, "les runes de l'ours n'éclairent que son dos")
 	_check(lamp.distance_fade_enabled and lamp.distance_fade_begin + lamp.distance_fade_length < CreaturesView.AnimalView.SEE,
 			"elle s'éteint au loin")
 	view.free()

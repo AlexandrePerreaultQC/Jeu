@@ -148,6 +148,8 @@ static func breed_paint(model: String, dye := {}) -> ShaderMaterial:
 	var worn := dye.has("coat") and look.has("robe")
 	var coat: Color = dye.coat if worn else AS_PAINTED
 	var material := _painted({"tunic": coat, "cloth": coat, "hair": dye.mane if worn else AS_PAINTED}, "uni", model)
+	if look.has("glow"):
+		material.set_shader_parameter("glow", look.glow)
 	if worn:
 		material.set_shader_parameter("robe_mean", _vector(look.robe))
 		material.set_shader_parameter("crins_mean", _vector(look.crins))
