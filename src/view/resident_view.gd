@@ -12,9 +12,10 @@ const Glow := preload("res://src/view/breed_looks.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const WorkCatalog := preload("res://src/view/work_catalog.gd")
 const WindedMark := preload("res://src/view/winded_mark.gd")
+const Slumber := preload("res://src/view/slumber.gd")
+const SetDown := preload("res://src/view/set_down.gd")
+const Enthroned := preload("res://src/view/enthroned.gd")
 
-## Assis (le seigneur sur son trône) : cuisses et genoux pliés (rad), recul sur le siège (m).
-const SEATED := {"bend": 1.5, "back": 0.75}
 
 ## Essoufflé (le seigneur) : buste penché (rad), qui monte et descend au rythme « rate ».
 const PANT := {"lean": 0.42, "heave": 0.1, "rate": 1.3}
@@ -31,11 +32,13 @@ const HEAD_TURN := deg_to_rad(40.0)
 const TURN_SPEED := 4.0     ## radians par seconde
 const GAZE_SECONDS := 0.3   ## sans rappel, il reprend son cap
 const HEAD_HEIGHT := 1.85
-const LYING_HEIGHT := 0.2 ## épaisseur d'un dormeur au-dessus du sol
+const STILL := 0.3   ## m/s : plus lent, il est arrivé
+const NEARLY := 0.1  ## rad : tourné à si peu près du côté où il s'étend, il se couche
 
 const BAR := 10 ## crans de la barre de vie du seigneur
 
 var _wake := 1.0 ## un boss qui se lève : 0 assis, 1 debout
+var _throne: Enthroned ## tant qu'il est assis, ou en descend
 var _winded: WindedMark ## créé à son premier répit (les boss seuls)
 var _kind := ""
 var _model := ""           ## son modèle complet, ou rien
@@ -54,7 +57,10 @@ var _gaze_left := 0.0
 var _turn := 0.0            ## écart actuel du corps au cap
 var _head_turn := 0.0
 var _lift := 0.0            ## debout sur une estrade
-var _sleeping := false      ## couché sur le dos
+var _sleeping := false      ## il dort, ou va se coucher
+var _slumber: Slumber       ## où il en est (slumber.gd)
+var _bedded := false        ## il a choisi sa place pour dormir
+var _laid: Array[SetDown] = [] ## ce qu'il tenait, posé ou tombé au sol
 var _work := ""             ## poste où il travaille (world/work_spots.gd), ou rien
 var _work_yaw := 0.0
 var _work_clock := 0.0
@@ -82,6 +88,13 @@ func setup(info: Dictionary) -> void:
 	add_child(_marks)
 	anim.slow_windup = stats.get("swing", {}).get("windup", 0.0)
 	scale = Vector3.ONE * float(stats.get("scale", 1.0))
+	if _wake < 1.0:
+		_throne = Enthroned.new(_wake)
+	if _sleeping: # il dormait déjà quand on le découvre : debout, il choisit sa place, et il y est
+		_animate(0.0)
+		_slumber.at = Slumber.SECONDS
+		_turn = _slumber.turn
+		_animate(0.0)
 
 
 func apply(info: Dictionary) -> void:
@@ -129,13 +142,51 @@ func be_in(place: String) -> void:
 
 ## Il tient ses affaires (bearing.gd), sauf quand il a mieux à faire de ses mains.
 func _settle(delta: float) -> void:
-	if _bearing == null:
-		return
 	_place_left -= delta
-	var doing := "music" if anim.playing_now() else _place if _place_left > 0.0 else ""
-	var busy := working() or anim.on_guard() or anim.stagger or anim.rolling() or _saddle > 0.0
-	_bearing.butt = _butt
-	_bearing.apply(_pose, _motion, delta, not busy, doing)
+	if _bearing != null:
+		var doing := "music" if anim.playing_now() else _place if _place_left > 0.0 else ""
+		var busy := working() or anim.on_guard() or anim.stagger or anim.rolling() or _saddle > 0.0
+		_bearing.butt = _butt
+		_bearing.apply(_pose, _motion, delta, not busy, doing)
+	_go_to_bed(delta)
+	if _throne != null:
+		_throne.fill(_pose)
+		if _throne.over():
+			_throne = null
+
+
+## Du trône à sa place, c'est l'allure de son corps qui fait ses pas, pas celle du serveur.
+func _read_motion(delta: float) -> Dictionary:
+	var ahead := (_last_pos - position).rotated(Vector3.UP, -rotation.y).z / scale.z
+	var read := super._read_motion(delta)
+	if _throne != null:
+		read.velocity = Vector3(0, 0, -_throne.advance(delta, _wake, ahead))
+	return read
+
+
+## Il se tourne du côté où il a la place de s'étendre, se couche, dort, puis se relève.
+func _go_to_bed(delta: float) -> void:
+	var bound := _sleeping and _speed < STILL
+	if bound and not _bedded:
+		_bedded = true
+		_slumber.make_room(self)
+		_rig.pose(_pose) # ses mains, d'où partent ses affaires
+		_let_go()
+	_slumber.advance(delta, bound and absf(angle_difference(_turn, _slumber.turn)) < NEARLY, _speed)
+	_slumber.fill(_pose)
+	if not _sleeping and _slumber.at <= 0.0:
+		_bedded = false
+
+
+## Ce qu'il a dans les mains ira au sol, à côté de lui : ses affaires ou, à son poste, ses outils.
+func _let_go() -> void:
+	_laid.clear()
+	if not is_inside_tree():
+		return
+	var held: Array = _tools if _at_work > 0.0 else [_weapon_node, _kept] # à droite, puis à gauche
+	for i in held.size():
+		if held[i] != null and held[i].mesh != null:
+			_laid.append(SetDown.new(held[i], 1 - i, self))
 
 
 func _animate(delta: float) -> void:
@@ -146,10 +197,10 @@ func _animate(delta: float) -> void:
 	if anim.playing_now() and _own.get("weapons", {}).has(weapon): # il joue du sien, sculpté avec lui
 		_lute.visible = false
 		_weapon_node.visible = true
-	if _model != "" and _sleeping:
-		_weapon_node.visible = false
 	if _kept != null:
-		_kept.visible = not (_at_work > 0.0 or _sleeping)
+		_kept.visible = _at_work <= 0.0
+	for thing in _laid:
+		thing.carry(_slumber.let_go(), global_transform)
 	if busy and _tools.is_empty():
 		_take_tools(WorkCatalog.WORK[_work])
 	for tool in _tools:
@@ -201,7 +252,9 @@ func _turn_to_gaze(delta: float) -> void:
 	var want := 0.0
 	var head_want := 0.0
 	_gaze_left -= delta
-	if working():
+	if _bedded and _speed < STILL:
+		want = _slumber.turn
+	elif working():
 		want = angle_difference(rotation.y, _work_yaw)
 	elif _gaze_left > 0.0 and _speed < 0.3 and not dying and not _sleeping:
 		var to := _gaze - position
@@ -265,6 +318,7 @@ func _build() -> void:
 		_motion.arm = anim.arm
 	_motion.manner = Gaits.of(_model)
 	_bearing = Bearing.of(_model, int(_phase))
+	_slumber = Slumber.new(_model, _rig, int(_phase))
 	if _own.has("arrow"):
 		_nock.mesh = LootView.painted(_own.arrow)
 	if _own.has("left"):
@@ -312,52 +366,45 @@ func _process(delta: float) -> void:
 		if not dying: # le corps seul monte sur l'estrade ; le serveur le tient au sol
 			if _lift > 0.0:
 				_rig.position.y = _lift
-			_far.position.y = _lift
-			_far.rotation.x = 0.0
+			var flat := _slumber.lying()
+			_far.position = Vector3(0, _lift + 0.2 * flat, -0.85 * flat)
+			_far.rotation.x = PI * 0.5 * flat
 			if _winded != null and _winded.left > 0.0: # plié en deux, il halète
 				_rig.rotation.x = -(float(PANT.lean) + float(PANT.heave)
 						* sin(_winded.time * TAU * float(PANT.rate))) * _winded.weight()
 			elif _winded != null:
 				_rig.rotation.x = 0.0
-			if _sleeping:
-				_lie_down()
-			if _wake < 1.0:
-				_stay_seated()
-
-
-func _stay_seated() -> void:
-	var down := 1.0 - smoothstep(0.0, 1.0, _wake)
-	for i in 2:
-		_rig.legs[i].basis = Basis(Vector3.RIGHT, float(SEATED.bend) * down)
-		_rig.knees[i].rotation = Vector3(-float(SEATED.bend) * down, 0, 0)
-		_rig.ankles[i].basis = Basis.IDENTITY
-	_rig.position.z = float(SEATED.back) * down
-	_rig.soften()
-
-
-## Allongé sur le dos, immobile, les bras le long du corps.
-func _lie_down() -> void:
-	_rig.rotation = Vector3(PI * 0.5, 0, 0)
-	_rig.position = Vector3(0, LYING_HEIGHT, 0)
-	_rig.rest()
-	_far.rotation.x = PI * 0.5
-	_far.position.y = LYING_HEIGHT
+			if _throne != null:
+				_rig.position.z = _throne.lag
+				_far.position += _throne.sunk()
 
 
 func play_death() -> void:
 	super.play_death()
-	if _sleeping: # tué dans son sommeil, il y reste
-		_lie_down()
+	if _slumber.at >= Slumber.DOWNED: # tué dans son sommeil, il y reste
 		_dead_from = _rig.transform
 		_abed = true
 	_dead_high += _lift # sur une estrade, il y tombe
-	if _kept != null:
-		_kept.visible = false
+	if _own.get("weapons", {}).has("fists") and weapon == "fists" and _at_work <= 0.0: # son bâton, sa chope : aucun butin ne les montre
+		_weapon_node.visible = true
+	if not _bedded:
+		_let_go()
 	if _winded != null:
 		_winded.stop()
 	if _bar != null:
 		_bar.visible = false
 	_marks.clear()
+
+
+func _animate_death(delta: float) -> void:
+	super._animate_death(delta)
+	if _abed and _slumber.at < Slumber.SECONDS: # il finit de se coucher, sans force
+		_slumber.slump(_pose, delta)
+		_rig.pose(_pose)
+	var ground := global_transform * Transform3D(_dead_tilt, Vector3.UP * (_dead_high - _dead_drop - _sunk()))
+	var fallen := maxf(_slumber.let_go() if _bedded else 0.0, minf(_dead_time / SetDown.FALL, 1.0))
+	for thing in _laid:
+		thing.carry(fallen * fallen, ground)
 
 
 ## L'armure d'un modèle complet est sculptée avec lui.

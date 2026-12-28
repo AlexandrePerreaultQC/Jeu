@@ -14,6 +14,7 @@ import monture as C
 import opus_atours as K
 import opus_matieres as M
 import parures as R
+import visages
 
 
 # --- Objets du bât ------------------------------------------------------------------------------
@@ -45,13 +46,13 @@ def panier(b, bag, centre, half, high, seed=1, side=-1, mat='osier'):
     e = .62                                                                       # carré arrondi
     ring = np.stack([np.sign(np.cos(a)) * np.abs(np.cos(a)) ** e, np.sign(np.sin(a)) * np.abs(np.sin(a)) ** e], 1)
     o = np.asarray(centre, float)
-    prof = [(0, .02), (0, .80), (.12, .90), (.45, 1.0), (.80, .98), (1.0, 1.03), (.96, .93), (.72, .88)]
+    prof = [(0, .02), (0, .80), (.12, .90), (.45, 1.0), (.80, .98), (1.0, 1.03), (.96, .93), (.72, .88), (.66, .02)]  # le dernier : le fond, sous les denrées
     rows, S = [], None
     for y, r in prof:
         rows.append(np.stack([o[0] + ring[:, 0] * half[0] * r, np.full(n + 1, o[1] + (y - .5) * high), o[2] + ring[:, 1] * half[1] * r], 1))
     G = np.stack(rows, 1)
     S = L.arc_length(G[:, 3])
-    V = np.array([.02, .06, .08, .5 * high, .85 * high, high, high * .96, high * .72])
+    V = np.array([.02, .06, .08, .5 * high, .85 * high, high, high * .96, high * .72, high * .72 - half[0]])
     bag.grid(mat, G, S, V)
     top = o[1] + high / 2
     rim = np.stack([o[0] + ring[:-1, 0] * half[0], np.full(n, top + .004), o[2] + ring[:-1, 1] * half[1]], 1)
@@ -240,8 +241,14 @@ def crins(b, q, dressed, hd, both, p, long, others=.0, forelock=.16, puff=1.0, t
 
 def rustique(cut, b, q, hd, long=1.0):
     """Poil d'hiver : barbe sous la ganache, poitrail et ventre touffus."""
-    head = lambda P: hd.inv(P)
-    cut('tete', .017, lambda P, n: L.step(-.070, -.095, head(P)[:, 1]) * L.step(-.215, -.195, head(P)[:, 1]) * L.step(.42, .30, head(P)[:, 2]) * L.step(.03, .07, head(P)[:, 2]) * L.step(.2, -.2, n[:, 1]), long=1.25 * long, wide=.24, lift=.22, segs=2, sag=.35)
+    under = visages.lignes(hd.v) if hd.v else lambda f: np.full((len(f), 2), -.18)
+
+    def jaw(P, n):
+        """Le dessous des mâchoires, pas les joues : couchées dessus, ses mèches feraient des entailles."""
+        H = hd.inv(P)
+        low = under(np.clip(H[:, 2], -.05, .50))[:, 1]
+        return L.step(.034, .018, H[:, 1] - low) * L.step(-.25, -.60, n[:, 1]) * L.step(.42, .32, H[:, 2]) * L.step(.03, .07, H[:, 2])
+    cut('tete', .0125, jaw, long=1.30 * long, wide=.24, lift=.20, segs=2, sag=.35)
     cut('corps', .034, lambda P, n: L.step(-.15, -.55, n[:, 1]) * L.step(b.zb * .9, b.zb * .6, P[:, 2]), long=1.15 * long, wide=.24, lift=.16, segs=2, sag=.35)
 
 
@@ -686,8 +693,8 @@ def soie(ground, line, seed=2):
 
 
 MODELS = {
-    '35.1': dict(visage='trait', colors=ALEZAN, mane=LAVES, after=colporteur, bulk=1.08, neck=1.14, arch=1.10, leg=1.08, hoof=1.06, head=1.03, ear=.88, hair=1.6, fur=C.SHAGGY, puff=.05, muscle=1.05, double=1.4, eye=((86, 52, 28), (38, 22, 14)), tris=dict(corps=4600, tete=5600)),
-    '35.2': dict(visage='trait', colors=SUIE, mane=NOIRS, after=mine, bulk=1.10, neck=1.18, arch=1.14, leg=1.10, hoof=1.08, head=1.03, ear=.86, hair=1.4, fur=C.SHAGGY, puff=.05, muscle=1.08, marks=suie, tris=dict(corps=4400, tete=5400)),
+    '35.1': dict(visage='selle', colors=ALEZAN, mane=LAVES, after=colporteur, bulk=1.08, neck=1.14, arch=1.10, leg=1.08, hoof=1.06, head=1.03, hair=1.6, fur=C.SHAGGY, puff=.05, muscle=1.05, double=1.4, eye=((86, 52, 28), (38, 22, 14)), tris=dict(corps=4600, tete=5600)),
+    '35.2': dict(visage='selle', colors=SUIE, mane=NOIRS, after=mine, bulk=1.10, neck=1.18, arch=1.14, leg=1.10, hoof=1.08, head=1.03, hair=1.4, fur=C.SHAGGY, puff=.05, muscle=1.08, marks=suie, tris=dict(corps=4400, tete=5400)),
     '35.3': dict(colors=PIE, mane=BLANCS, after=saint_jean, bulk=1.06, neck=1.12, arch=1.14, leg=1.06, hoof=1.05, head=1.02, ear=.90, hair=1.3, fur=C.SHAGGY, puff=.04, eye=((92, 118, 140), (44, 60, 80)), nose_pink=(150, 108, 100), tris=dict(corps=4400, tete=5400), blue=True),
 }
 

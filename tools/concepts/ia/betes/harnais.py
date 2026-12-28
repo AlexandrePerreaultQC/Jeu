@@ -327,21 +327,23 @@ def bride(b, q, hd, field, bag, mat, iron, wide=.021, thick=.005, nose=True, bro
     return rings, lines
 
 
-def renes(b, q, hd, bag, mat, field, wide=.018, thick=.005, end=None, slack=.05):
-    """Rênes : du mors au garrot, le long de l'encolure ; elles bougent avec la tête. field : tête et
-    tronc réunis."""
+def renes(b, q, hd, bag, mat, field, wide=.018, thick=.005, end=None, slack=.05, passant=.016):
+    """Rênes : du mors au garrot, le long de l'encolure ; elles bougent avec la tête. Les deux se rejoignent
+    sur la crête, dans un passant (sa demi-longueur). field : tête et tronc réunis."""
     o, out, rise = b.neck, b.s['neck'][0], b.s['neck'][1]
     end = np.asarray(end if end is not None else o + np.array([0, .24 * q.Y, .14 * q.Z]), float)
+    keeper = []
     for k in (1, -1):
         bit = hd.at((hd.v['mors'][0] + .008) * k, hd.v['mors'][1], hd.v['mors'][2] - .018) if hd.v else hd.at(.066 * k, -.052, .452)
         side = field.settle([o + np.array([.13 * q.X * k, rise * .30, -out * .42]), o + np.array([.125 * q.X * k, .16 * q.Y, .0])], .010)
-        last = end + np.array([.014 * k, 0, 0])
         sag = bit * .45 + side[0] * .55 + np.array([.012 * k, -slack, 0])
-        P = L.spline([bit, sag, side[0], side[1], last], 22)
+        P = L.spline([bit, sag, side[0], side[1], end], 22)
         for _ in range(5):                                                                        # au-dessus de l'encolure, même épaisse
             P[2:] = P[2:] + field.normal(P[2:], .02) * np.maximum(.011 - field.value(P[2:]), 0)[:, None]
         P[2:-1] = K.smooth_line(P, 1)[2:-1]
         laniere(bag, mat, P, (k, .2, 0), wide, thick)
+        keeper.append(P[-1] + L.unit(P[-2] - P[-1]) * passant)
+    laniere(bag, mat, [keeper[0], P[-1], keeper[1]], (0, 1, 0), wide * 1.35, thick + .007)
 
 
 def poitrail(b, q, bag, mat, trunk, wide=.050, thick=.007, y=1.10, back=-.26, stud=None, seed=3):

@@ -38,7 +38,7 @@ Une même bête vit sous une à trois apparences (`BREEDS`) : mêmes forces, mê
 - Deux races d'une même bête ne vivent jamais côte à côte : les bandes qui pourraient se croiser forment un seul territoire, d'une seule race (`territories`). `APART` dit de combien de laisses les écarter.
 - Une grotte n'a qu'une sorte de chauves-souris, une sorte d'araignées.
 - L'ours aux pierres ne vit que sur une île où le sorcier a son repaire (`boss`), dans les territoires les plus proches de lui, et reste le plus rare (`share`). Ses runes sont celles du Porteur de menhirs : si ce sorcier change de nom dans `KINDS`, changer `boss` aussi.
-- Poneys et chevaux : une race par bande, les bandes se mêlent.
+- Montures : une race par bande, les bandes se mêlent.
 
 Sur une île à plusieurs territoires, les races viennent à tour de rôle : on les voit toutes.
 
@@ -80,7 +80,7 @@ Les habitants paisibles des villages suivent l'heure de la partie (35 s par heur
 | Pauvre, bourgeois | la place, autour du puits | taverne ou veillée | chez lui |
 | Marchands | à leur étal jusqu'à 20 h | taverne ou veillée | chez lui |
 
-Seules les trois hautes villes ont une taverne (`TAVERN_REACH`, `TAVERN_SEATS`) ; ailleurs, le soir, on veille au puits. Gardes, musicien et habitués gardent leur poste. Loin de tous (`UNSEEN`), un habitant est posé à sa nouvelle place sans marcher. Couché, il ne voit rien (un vol devant lui passe inaperçu), ne parle pas, et son corps est bas ; un coup ou un combat tout proche (`wake`) le réveille. Ajouter une sorte à la journée : une ligne dans `DAYS`.
+Seules les trois hautes villes ont une taverne (`TAVERN_REACH`, `TAVERN_SEATS`) ; ailleurs, le soir, on veille au puits. Gardes, musicien et habitués gardent leur poste. Loin de tous (`UNSEEN`), un habitant est posé à sa nouvelle place sans marcher. Couché, il ne voit rien (un vol devant lui passe inaperçu), ne parle pas, et son corps est bas ; un coup ou un combat tout proche (`wake`) le réveille. Comment on le voit se coucher et dormir : `animations.md`. Ajouter une sorte à la journée : une ligne dans `DAYS`.
 
 ## Combat au village
 
@@ -148,7 +148,7 @@ Les objets rangés dans les maisons habitées, coffres compris, appartiennent au
 
 À pied, on court à 7,5 m/s. E : monter, descendre (voir `controles.md`). En selle on frappe à l'arme de mêlée, plus fort au galop (sans attaque chargée), et on tire à l'arc ou à l'arbalète (visée comme à pied, la flèche part de la hauteur en selle ; au galop elle s'écarte davantage, `GALLOP_SPREAD` dans `riding.gd`), mais on ne garde pas, on ne roule pas, on ne se soigne pas, on ne s'accroupit pas, on n'est jamais caché et on ne ramasse rien : Les bots, eux, mettent toujours pied à terre pour se battre. Un coup bas touche la monture, un coup haut le cavalier. Monture tuée : le cavalier tombe et vacille. Le galop ne coûte pas l'endurance du cavalier, et ses blessures ne ralentissent pas la monture. Elle refuse les maisons et l'eau profonde, et reste où on la laisse.
 
-Une monture est une créature avec une entrée `ride`. Montée, elle suit son cavalier (`Fighter.mount`, `Fighter.rider`) et ne décide plus rien. En ajouter une : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES` (`extra` : `mane`), et ses races (plus haut). Le coursier et le destrier n'en ont pas encore : ils gardent les modèles de `cheval.py`.
+Une monture est une créature avec une entrée `ride`. Montée, elle suit son cavalier (`Fighter.mount`, `Fighter.rider`) et ne décide plus rien. En ajouter une : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES` (animal_view.gd ; avec `mane`, elle prend la robe choisie par son cavalier), et ses races (plus haut).
 
 ## Marchands
 
@@ -220,7 +220,7 @@ poitrine (s'approcher accroupi le laisse dormir, sauf de tout près), le chevali
 tertre, le sorcier apparaît dans une fumée violette, le seigneur est assis sur son trône et
 se lève ; le dragon attend l'œuf. S'approcher ou frapper réveille, et un boss réveillé ne se
 rendort pas. Réglages : `sleep` dans `creature_catalog.gd` ; `creatures/boss_wake.gd`,
-`view/wake_marks.gd`.
+`view/wake_marks.gd`, `view/enthroned.gd` (le seigneur).
 
 **Annonces** au sol en rouge (`view/zone_marks.gd`), au choix d'Alexandre, même avec le style « Brume nordique ».
 

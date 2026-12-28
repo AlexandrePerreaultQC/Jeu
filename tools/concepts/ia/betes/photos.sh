@@ -16,9 +16,12 @@ if [ "$FROM" != actuel ]; then
 fi
 cd "$GAME"
 BREEDS=src/creatures/breeds.gd                              # le temps de la photo, cette bête a pour seule race le modèle essayé
-restore() { git checkout -q -- assets/style assets/decor "$BREEDS"; rm -f tools/_photos.gd "$LOG"; }
-trap restore EXIT
-git checkout -q -- assets/style assets/decor "$BREEDS"
+restore() {                                                 # le modèle essayé n'est pas suivi par git : on l'enlève par son nom
+  rm -f assets/style/"$FAMILY".{glb,png} assets/decor/corps/"$FAMILY"_*.res assets/decor/images/"$FAMILY".res tools/_photos.gd
+  git checkout -q -- assets/style assets/decor "$BREEDS"
+}
+trap 'restore; rm -f "$LOG"' EXIT
+restore
 if [ "$FROM" != actuel ]; then
   cp "$FROM/$FAMILY.glb" "$FROM/$FAMILY.png" assets/style/
   godot --headless --audio-driver Dummy --path . -s tools/blender/graver.gd -- --seulement="$FAMILY" >"$LOG" 2>&1 || { tail -30 "$LOG"; exit 1; }

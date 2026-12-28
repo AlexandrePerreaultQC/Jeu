@@ -38,7 +38,11 @@ const DragonLimbs := preload("res://src/view/dragon_limbs.gd")
 const DragonMotion := preload("res://src/view/dragon_motion.gd")
 const Dragon := preload("res://src/world/dragon_catalog.gd")
 const Footing := preload("res://src/view/footing.gd")
+const Slumber := preload("res://src/view/slumber.gd")
+const Days := preload("res://src/creatures/routine_catalog.gd")
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 
+const TOE_UP := 0.26 ## un pied avant qui se pose ne lève pas sa pointe davantage au-dessus du sol (rad)
 const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
 const ZONE := {"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, -1), "angle": 0.0, "radius": 3.0, "inner": 0.0,
 		"length": 3.0, "width": 2.0} ## une zone d'attaque (boss_moves.zones_for)
@@ -88,10 +92,20 @@ func _run() -> void:
 	_collapses()
 	_killed_aloft()
 	_killed_at_once()
+	_dropped()
+	_sleepers()
+	_killed_going_to_bed()
+	await _narrow_beds()
+	_enthroned(0.0)
+	_enthroned(5.3)
 	_trails()
 	_swaps()
 	_wades()
 	_beasts()
+	_hoofs()
+	_footholds()
+	_no_dive()
+	_fallen_beasts()
 	_crawlers()
 	_bosses()
 	_dragons()
@@ -777,13 +791,195 @@ func _killed_at_once() -> void:
 			_check(not mine or view._collapse._way == Collapse.WAYS.front, "%s, frappé de dos en courant : il tombe sur le ventre" % what)
 			view.free()
 	for asleep: int in 2: # avant et après sa première image
-		var bandit := _resident("bandit", {"sleep": true})
-		for frame in asleep:
-			bandit._process(1.0 / 60.0)
-		bandit.play_death()
-		bandit._process(1.0 / 60.0)
-		_check(absf(bandit._rig.rotation.x - PI * 0.5) < 0.01 and bandit._rig.position.y > 0.0, "tué dans son sommeil, il se redresse")
-		bandit.free()
+		for id: int in [1, 2]: # sur le côté, puis sur le dos
+			var sleeper := _resident("farmer", {"id": id, "sleep": true})
+			for frame in asleep:
+				sleeper._process(1.0 / 60.0)
+			sleeper.play_death()
+			for frame in 60:
+				sleeper._process(1.0 / 60.0)
+				var skull := _joints(sleeper._rig)[-1].y
+				_check(_waist(sleeper) < 0.3 and skull < 0.45, "tué dans son sommeil, il se redresse (taille %.2f m, crâne %.2f m)" % [_waist(sleeper), skull])
+			sleeper.free()
+
+
+## Ce que tenait un habitant lui tombe des mains quand il meurt : une seule chose par main, couchée au sol à
+## côté de lui. À son poste, ce sont ses outils.
+func _dropped() -> void:
+	for place: String in ["", "forge", "shore"]:
+		var view := _resident("villager", {"id": 1})
+		for frame in 60:
+			if place != "":
+				view.work(place, 0.0, frame / 60.0, Vector3.ZERO)
+			view._process(1.0 / 60.0)
+		view.play_death()
+		for frame in 90:
+			view._process(1.0 / 60.0)
+		var seen := [0, 0]
+		var held: Array = [view._weapon_node, view._kept] + view._tools
+		for i in held.size():
+			if held[i] == null or not held[i].visible or held[i].mesh == null:
+				continue
+			seen[i % 2] += 1
+			var box: AABB = held[i].global_transform * held[i].mesh.get_aabb()
+			_check(absf(box.position.y) < 0.02 and box.size.y < 0.6, "tué à « %s » : ce qu'il tenait est de %.2f à %.2f m du sol" % [place, box.position.y, box.end.y])
+		_check(seen == ([1, 0] if place == "shore" else [1, 1]), "tué à « %s » : %s objets à droite et à gauche" % [place, seen])
+		view.free()
+
+
+## Hauteur de sa taille.
+func _waist(view: FighterView) -> float:
+	return (view._rig.global_transform * view._rig.hips.transform * Body.WAIST).y
+
+
+## Se coucher, dormir et se relever (slumber.gd), pour chacun de ceux qui ont un lit : aucune articulation
+## ne passe sous le sol ni ne saute, il respire, ce qu'il tenait est au sol à côté de lui ; puis il se
+## relève et le reprend, plus vite s'il s'enfuit.
+func _sleepers() -> void:
+	const STEP := 1.0 / 30.0
+	for kind: String in Days.DAYS:
+		for breed in Folk.of(kind).size():
+			for id: int in [breed + 1, breed + 3]: # ses deux façons, d'un côté ou de l'autre
+				var view := _resident(kind, {"id": id, "breed": breed})
+				var who := "%s, dormeur %d" % [Folk.of(kind)[breed].model, id]
+				for frame in 30:
+					view._process(STEP)
+				_check(not view._bedded, "%s : couché sans qu'on le lui dise" % who)
+				var last := _joints(view._rig)
+				view._sleeping = true
+				var chest: Array[float] = [INF, -INF]
+				for frame in 300:
+					view._process(STEP)
+					last = _settles(view, last, STEP, who)
+					if frame >= 150: # un souffle dure 4,4 s
+						chest = [minf(chest[0], last[-2].y), maxf(chest[1], last[-2].y)]
+				_check(view._slumber.at == Slumber.SECONDS and _waist(view) < 0.3, "%s : pas couché (taille à %.2f m)" % [who, _waist(view)])
+				_check(chest[1] - chest[0] > 0.004 and chest[1] - chest[0] < 0.05 or view._slumber._habit == "seat", "%s : son souffle le soulève de %.3f m" % [who, chest[1] - chest[0]])
+				for held: MeshInstance3D in [view._kept, view._weapon_node]:
+					if held != null and held.mesh != null:
+						var box := held.global_transform * held.mesh.get_aabb()
+						var aside := Vector2(box.get_center().x, box.get_center().z).length()
+						_check(held.visible and absf(box.position.y) < 0.01 and aside > 0.4, "%s : ce qu'il tenait est à %.2f m du sol et %.2f m de lui" % [who, box.position.y, aside])
+				var rushed := id > breed + 1
+				view._sleeping = false
+				view._speed = 5.0 if rushed else 0.0
+				var up := 0.0
+				while view._slumber.at > 0.0 and up < 4.0:
+					view._process(STEP)
+					last = _settles(view, last, STEP * (4.0 if rushed else 1.0), who + " qui se relève")
+					up += STEP
+				_check(up < (0.8 if rushed else 2.6), "%s : %.1f s pour se relever" % [who, up])
+				_check(_waist(view) > 0.8 and view._weapon_node.transform.is_equal_approx(Transform3D.IDENTITY), "%s : relevé, il n'est pas debout, ses affaires en main" % who)
+				view.free()
+
+
+## Rien sous le sol, aucun saut d'une image à la suivante. Rend où sont ses articulations.
+func _settles(view: FighterView, last: Array[Vector3], span: float, what: String) -> Array[Vector3]:
+	var now := _joints(view._rig)
+	for i in now.size():
+		_check(now[i].y > 0.035, "%s, à %.2f : articulation %d à %.3f m du sol" % [what, view._slumber.at, i, now[i].y])
+		_check(now[i].distance_to(last[i]) < 0.01 + 4.0 * span, "%s, à %.2f : articulation %d saute de %.2f m" % [what, view._slumber.at, i, now[i].distance_to(last[i])])
+	return now
+
+
+## Tué en se couchant, à genoux ou assis : il ne se relève pas pour mourir, et finit couché.
+func _killed_going_to_bed() -> void:
+	for id: int in [1, 2]:
+		for until: float in [0.4, 0.8, 1.3, 1.7, 2.3]:
+			var what := "tué en se couchant, à %.1f s" % until
+			var view := _resident("villager", {"id": id})
+			for frame in 30:
+				view._process(1.0 / 60.0)
+			view._sleeping = true
+			while view._slumber.at < until:
+				view._process(1.0 / 60.0)
+			view.play_death()
+			var last := _joints(view._rig)
+			var low := _waist(view)
+			for frame in 120:
+				view._process(1.0 / 60.0)
+				var now := _joints(view._rig)
+				# Couché sur le flanc, sa taille est un peu plus haute qu'assis.
+				_check(_waist(view) < low + 0.08, "%s : sa taille remonte de %.2f m" % [what, _waist(view) - low])
+				low = minf(low, _waist(view))
+				for i in now.size():
+					_check(now[i].distance_to(last[i]) < 0.20, "%s : articulation %d saute de %.2f m" % [what, i, now[i].distance_to(last[i])])
+				last = now
+			_check(low < 0.3 and last[-1].y < 0.45, "%s : il finit la taille à %.2f m, le crâne à %.2f m" % [what, low, last[-1].y])
+			view.free()
+
+
+## Entre deux murs : il s'étend dans le sens où il a la place, et s'assoit s'il ne l'a nulle part.
+func _narrow_beds() -> void:
+	var walls := Node3D.new()
+	root.add_child(walls)
+	for wall: Array in [[Vector3(0, 1, 0.75), Vector3(8, 2, 0.1)], [Vector3(0, 1, -0.75), Vector3(8, 2, 0.1)], # un couloir en travers de son cap
+			[Vector3(20.6, 1, 0), Vector3(0.1, 2, 8)], [Vector3(19.4, 1, 0), Vector3(0.1, 2, 8)], [Vector3(20, 1, 0.6), Vector3(8, 2, 0.1)], [Vector3(20, 1, -0.65), Vector3(8, 2, 0.1)]]: # un réduit
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = wall[1]
+		body.collision_layer = Footing.FLOORS
+		body.add_child(shape)
+		walls.add_child(body)
+		body.position = wall[0]
+	for frame in 3:
+		await physics_frame
+	for id: int in [1, 2, 3, 4]:
+		for at: Vector3 in [Vector3.ZERO, Vector3(20, 0, 0)]:
+			var view := _resident("farmer", {"id": id, "pos": at})
+			view._sleeping = true
+			for frame in 200:
+				view._process(1.0 / 30.0)
+			var closet := at != Vector3.ZERO
+			for joint in _joints(view._rig):
+				_check(absf(joint.z) < 0.72 and (not closet or absf(joint.x - at.x) < 0.6), "dormeur %d entre des murs : une articulation à %s, dans le mur" % [id, joint - at])
+			_check(view._slumber.at == Slumber.SECONDS, "dormeur %d entre des murs : il ne se couche pas" % id)
+			_check((_joints(view._rig)[-1].y > 0.6) == closet, "dormeur %d : %s" % [id, "dans un réduit, il ne s'assoit pas" if closet else "il a la place de s'étendre et reste assis"])
+			view.free()
+	walls.free()
+
+
+## Le seigneur sur son trône : assis dans le siège dessiné, les pieds au sol et le bras sur l'accoudoir.
+## Réveillé, il se lève et marche jusqu'où le serveur l'a mené : ses pieds posés ne glissent pas, aucun
+## membre ne saute, et il arrive à sa place. after : à quelle vitesse il court, sitôt levé (m/s).
+func _enthroned(after: float) -> void:
+	const STEP := 1.0 / 60.0
+	const HOME := -12.0
+	var sleep: Dictionary = Catalog.KINDS.lord.sleep
+	var info := {"id": 3, "kind": "lord", "weapon": "lordblade", "pos": Vector3(sleep.seat.x, 0, sleep.seat.y), "heading": PI, "wake": 0.0}
+	var lord := _resident("lord", info)
+	lord.delay = 0.0
+	for frame in 60:
+		lord._process(STEP)
+	var last := _joints(lord._rig)
+	var box: AABB = ThroneHall.walls()[-1]
+	for i in 2:
+		var hip := last[6 + i]
+		var ankle := last[10 + i]
+		_check(hip.y > float(ThroneHall.SEAT.high) + 0.05 and hip.y < float(ThroneHall.SEAT.high) + 0.2, "le seigneur : hanche %d à %.2f m du sol, le siège à %.2f m" % [i, hip.y, ThroneHall.SEAT.high])
+		_check(hip.z > box.position.z + float(ThroneHall.SEAT.back) + 0.1 and hip.z < box.end.z, "le seigneur : hanche %d hors de l'assise" % i)
+		_check(absf(ankle.y / lord.scale.y - Body.ANKLE_HEIGHT) < 0.02 and ankle.z > box.end.z, "le seigneur : cheville %d à %.2f m du sol, %.2f m devant le siège" % [i, ankle.y, ankle.z - box.end.z])
+	var hand := last[4]
+	_check(hand.y > float(ThroneHall.SEAT.arms) and hand.y < float(ThroneHall.SEAT.arms) + 0.12 and absf(hand.x) > float(ThroneHall.SEAT.wide) * 0.5 and hand.z < box.end.z,
+			"le seigneur : sa main n'est pas sur l'accoudoir (%s)" % hand)
+	for frame in roundi((float(sleep.rise) + 0.8) / STEP):
+		var risen := minf(frame * STEP / float(sleep.rise), 1.0)
+		var at := (info.pos as Vector3).lerp(Vector3(0, 0, HOME), risen)
+		if after > 0.0: # à peine levé, il court sur quelqu'un
+			at.z += maxf(frame * STEP - float(sleep.rise), 0.0) * after
+		lord.apply(info.merged({"wake": clampf(risen, 0.01, 1.0), "pos": at, "speed": after if risen >= 1.0 else 0.0}, true))
+		lord._process(STEP)
+		var now := _joints(lord._rig)
+		for i in now.size():
+			_check(now[i].distance_to(last[i]) < 0.01 + 15.0 * STEP, "le seigneur se lève, %.2f s : articulation %d saute de %.2f m" % [frame * STEP, i, now[i].distance_to(last[i])])
+		for i in 2:
+			var ankle := now[10 + i]
+			if maxf(ankle.y, last[10 + i].y) / lord.scale.y < Body.ANKLE_HEIGHT + 0.002:
+				_check(ankle.distance_to(last[10 + i]) < 0.03, "le seigneur se lève, %.2f s : le pied posé %d glisse de %.3f m" % [frame * STEP, i, ankle.distance_to(last[10 + i])])
+		last = now
+	_check(lord._throne == null and absf(lord._rig.position.z) < 0.03, "le seigneur : levé, il est encore à %.2f m de sa place" % lord._rig.position.z)
+	lord.free()
 
 
 ## À l'impact, la traînée finit à la pointe de l'arme, à pied comme en selle.
@@ -887,13 +1083,13 @@ func _roll() -> void:
 ## Les bêtes : chaque pied arrive où l'allure le pose, un pied posé ne glisse pas, la bête
 ## morte finit couchée sur le sol, et les cotes des pattes sont celles de Blender.
 func _beasts() -> void:
-	var blender := FileAccess.get_file_as_string("res://tools/blender/betes.py")
+	var blender := FileAccess.get_file_as_string("res://tools/concepts/ia/betes/atelier.py")
 	for hind in 2:
 		var name := "arriere" if hind == 1 else "avant"
 		for key: String in ["slack", "knee"]:
 			var found := RegEx.create_from_string("LEG_%s = \\{.*'%s': ([0-9.]+)" % [key.to_upper(), name]).search(blender)
 			_check(found != null and is_equal_approx(float(found.get_string(1)), float(AnimalView.LEG_PARTS[key][hind])),
-					"pattes : « %s » %s diffère entre animal_view.gd et betes.py" % [key, name])
+					"pattes : « %s » %s diffère entre animal_view.gd et atelier.py" % [key, name])
 	for kind: String in AnimalView.SHAPES:
 		var shape: Dictionary = AnimalView.SHAPES[kind]
 		if shape.has("form"):
@@ -941,6 +1137,152 @@ func _beasts() -> void:
 		_check(low > -0.08 and high < float(shape.wide) + float(shape.leg) + 0.3,
 				"%s mort : os entre %.2f et %.2f m" % [kind, low, high])
 		view.free()
+
+
+## Un pied avant se pose presque à plat : au pas, au trot, à l'arrêt, sur le plat ou en descente.
+func _hoofs() -> void:
+	for kind: String in AnimalView.SHAPES:
+		if AnimalView.SHAPES[kind].has("form"):
+			continue
+		var view := AnimalView.new()
+		root.add_child(view)
+		view.setup({"id": 4, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+		view.set_process(false)
+		for slope: float in [0.0, 0.12, 0.25]:
+			for speed: float in [0.0, 1.5, 3.0, 5.0]:
+				var most := 0.0
+				for frame in 240:
+					view._motion.ground = Vector3(0, slope, 0)
+					view._motion.advance(1.0 / 60.0, Vector3(0, 0, -speed / 60.0), 0.0)
+					view._pose()
+					if frame < 90: # le temps de prendre son allure
+						continue
+					for k in 2:
+						var ahead: Vector3 = view._feet[k].global_basis * Vector3.FORWARD
+						most = maxf(most, atan2(ahead.y, -ahead.z) + atan(slope))
+				_check(most < TOE_UP, "%s à %.1f m/s, pente %.2f : un pied avant lève sa pointe de %.0f°" % [
+						kind, speed, slope, rad_to_deg(most)])
+		view.free()
+
+
+## Une bête debout, dont rien ne bouge sans advance().
+func _beast(kind: String, id := 4) -> AnimalView:
+	var view := AnimalView.new()
+	root.add_child(view)
+	view.setup({"id": id, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+	view.set_process(false)
+	return view
+
+
+func _quadrupeds() -> Array:
+	return AnimalView.SHAPES.keys().filter(func(kind: String) -> bool: return not AnimalView.SHAPES[kind].has("form"))
+
+
+## Une bête tourne sur place à petits pas : ses pattes ne se croisent pas, un pied posé ne glisse pas, un pied
+## levé ne flotte pas ; au pas lent non plus. Sur une côte, montée ou descente, un pied posé touche le sol.
+func _footholds() -> void:
+	const STEP := 1.0 / 60.0
+	for kind: String in _quadrupeds():
+		var shape: Dictionary = AnimalView.SHAPES[kind]
+		var view := _beast(kind)
+		var motion: BeastMotion = view._motion
+		for turn: float in [0.4, 0.6, 1.2, 2.5]: # rad/s
+			var nearest := INF
+			var slid := 0.0
+			var aloft: Array[float] = [0.0, 0.0, 0.0, 0.0]
+			var longest := 0.0
+			for frame in 240:
+				var was := motion.feet.duplicate()
+				var held := motion._air.duplicate()
+				motion.advance(STEP, Vector3.ZERO, turn)
+				if frame < 90: # le temps de prendre son allure
+					continue
+				for k in [0, 2]:
+					nearest = minf(nearest, motion.feet[k + 1].x - motion.feet[k].x)
+				for k in 4:
+					if motion._air[k] < 0.0 and held[k] < 0.0:
+						slid = maxf(slid, motion.feet[k].distance_to(was[k].rotated(Vector3.UP, -turn * STEP)))
+					aloft[k] = aloft[k] + STEP if motion._air[k] >= 0.0 else 0.0
+					longest = maxf(longest, aloft[k])
+			_check(nearest > 0.0, "%s qui tourne à %.1f rad/s : ses pattes se croisent de %.2f m" % [kind, turn, -nearest])
+			_check(slid < 0.004, "%s qui tourne à %.1f rad/s : un pied posé glisse de %.3f m" % [kind, turn, slid])
+			_check(longest < 0.55, "%s qui tourne à %.1f rad/s : un pied reste en l'air %.2f s" % [kind, turn, longest])
+		for slope: float in [-0.5, -0.25, 0.25, 0.5]:
+			for speed: float in [2.0, 5.0]:
+				var gap := 0.0
+				for frame in 240:
+					motion.ground = Vector3(0, slope, 0)
+					motion.advance(STEP, Vector3(0, 0, -speed * STEP), 0.0)
+					view._pose()
+					if frame < 90:
+						continue
+					for k in 4:
+						if motion._air[k] >= 0.0:
+							continue
+						var foot: Transform3D = view._feet[k].global_transform
+						var sole: Vector2 = view._soles[k / 2]
+						var toe := foot * Vector3(0, 0, sole.x)
+						var heel := foot * Vector3(0, 0, sole.y)
+						gap = maxf(gap, minf(toe.y - slope * toe.z, heel.y - slope * heel.z))
+				_check(gap < 0.01 + 0.08 * float(shape.leg), "%s à %.0f m/s, pente %.2f : un pied posé à %.2f m du sol" % [
+						kind, speed, slope, gap])
+		view.free()
+
+
+## Une bête part en course puis s'arrête, à plusieurs moments de son pas, sur le plat et en montée : son corps
+## ne plonge pas vers un pied resté derrière, même si une image dure une seconde.
+func _no_dive() -> void:
+	const STEP := 1.0 / 60.0
+	for kind: String in _quadrupeds():
+		var bounds: bool = AnimalView.SHAPES[kind].get("pace", "") == "bound" # un lapin s'écrase à chaque bond
+		for slope: float in [0.0, -0.25, -0.5]:
+			var low := INF
+			for n in 6:
+				var view := _beast(kind, n)
+				var motion: BeastMotion = view._motion
+				var speed := 0.0
+				var late := 240 + n * 5
+				for frame in 420:
+					var wish := Rules.RUN_SPEED if frame > 60 and frame < 180 + n * 5 or frame > late else 0.0
+					speed = move_toward(speed, wish, 12.0 * STEP) if view._shape.has("mane") else wish
+					motion.ground = Vector3(0, slope, 0)
+					var span := 1.0 if frame == late + 60 else STEP
+					motion.advance(span, Vector3(0, 0, -speed * span), 0.0)
+					if motion._stand.x < 0.05 and motion._sit.x < 0.05:
+						low = minf(low, 1.0 + motion.body_at.y / view._roots[0].y)
+				view.free()
+			_check(low > (0.35 if bounds else 0.6), "%s, pente %.2f : au départ ou à l'arrêt, son corps plonge à %.2f de sa hauteur" % [
+					kind, slope, low])
+
+
+## Une bête tuée sur une côte tombe de la pose où elle est, sans sauter, et se couche le long de la pente.
+func _fallen_beasts() -> void:
+	const STEP := 1.0 / 60.0
+	for kind: String in _quadrupeds():
+		var shape: Dictionary = AnimalView.SHAPES[kind]
+		var mid := float(shape.leg) + float(shape.deep) * 0.5
+		for ground: Vector3 in [Vector3.ZERO, Vector3(0, 0.4, 0), Vector3(0, -0.4, 0), Vector3(0.3, 0.3, 0)]:
+			var view := _beast(kind)
+			for frame in 130: # elle court
+				view._motion.ground = ground
+				view._motion.advance(STEP, Vector3(0, 0, -5.0 * STEP), 0.0)
+				view._pose()
+			var was := [view._rig.transform]
+			view.play_death()
+			for frame in 110:
+				view._dead_time += STEP
+				view._animate_death(STEP)
+				if frame == 0:
+					was.append(view._rig.transform)
+			for end: float in [-0.45, 0.45]:
+				var at := Vector3(0, mid, end * float(shape.long))
+				var jump: float = (was[0] * at).distance_to(was[1] * at)
+				_check(jump < 0.03 + 0.04 * float(shape.leg), "%s tué, pente %s : son corps saute de %.2f m" % [kind, ground, jump])
+				at = view._rig.transform * at
+				var high := at.y - ground.x * at.x - ground.y * at.z
+				_check(absf(high - float(shape.wide) * 0.5) < 0.12 * float(shape.wide),
+						"%s mort, pente %s : couché à %.2f m du sol au lieu de %.2f" % [kind, ground, high, float(shape.wide) * 0.5])
+			view.free()
 
 
 ## Les araignées : un pied posé ne glisse pas, en ligne droite ou en tournant, la pointe de la patte

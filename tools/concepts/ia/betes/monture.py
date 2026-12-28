@@ -1,6 +1,6 @@
 """Ce que partagent les montures (PNJ 35 à 38) : le corps, la tête, les jambes, la robe et les crins
 d'un vrai cheval. Le harnais et la selle sont dans harnais.py ; chaque monture a son script
-(poney.py, cheval.py, coursier.py, destrier.py).
+(poney.py, chevaux.py, coursier.py, destrier.py).
 
 Tout est décrit sur le cheval du jeu (« horse » : 1,46 m au dos), puis mis aux cotes de chaque bête."""
 import math
@@ -70,6 +70,8 @@ def encolure(b, q, p, less=0.0, rows=None):
 
 UP_NECK = (0, .55, .83)
 PLONGEE, BOULE, CREUX = .15, .020, .015                                  # au delà de la coupe, la peau plonge sous l'autre pièce ; la boule dépasse un peu l'encolure ; le creux de la gorge reste au tronc
+SOUCHE = (.065, 1.6)                                                     # le bas de l'encolure ne tourne presque pas (NECK.from, beast_flex.gd) : sa peau descend loin sous le tronc avant de finir (marge, longueur)
+RETRAIT = (.020, .12)                                                    # le tronc, lui, s'enfonce toujours plus sous l'encolure qui plie : à partir de cette hauteur, de cette pente
 
 
 def coupe(b, q, p):
@@ -96,12 +98,14 @@ def rotule(b, q, p, trunk, head):
         X, Y, Z = np.meshgrid(*field.ax, indexing='ij', sparse=True)
         c = (Y - o[1]) * ax[1] + (Z - o[2]) * ax[2]
         a = (Y - o[1]) * up[1] + (Z - o[2]) * up[2]
-        side, top, deep = w + BOULE, np.where(a > 0, u, d) + BOULE, w * 1.05
+        room, long = (BOULE, 1.05) if front else SOUCHE
+        side, top, deep = w + room, np.where(a > 0, u, d) + room, w * long
         r = np.sqrt((X / side) ** 2 + (a / top) ** 2 + (c / deep) ** 2)
         ball = r * (r - 1) / (np.sqrt((X / side ** 2) ** 2 + (a / top ** 2) ** 2 + (c / deep ** 2) ** 2) + 1e-6)
         head_side = np.minimum(c, (CREUX - own) * 2)                              # > 0 : la peau appartient à la tête
         out = head_side if front else -head_side
-        return np.where(out > 0, np.maximum(h + PLONGEE * out, np.where((c > 0) == front, ball, -1)), h).astype(F)
+        dive = PLONGEE * out + (RETRAIT[1] * np.maximum(c - RETRAIT[0], 0) if front else 0)
+        return np.where(out > 0, np.maximum(h + dive, np.where((c > 0) == front, ball, -1)), h).astype(F)
 
     X, Y, Z = np.meshgrid(*head.ax, indexing='ij')
     lo, hi = (np.array([v[i] for v in full.ax]) for i in (0, -1))

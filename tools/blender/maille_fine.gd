@@ -16,10 +16,12 @@ const LOOSE := 14
 ## silhouette d'une personne : ils restent. gone : ce qui est plus mince (m) et trop long pour un
 ## losange (les fils d'un filet) disparaît. cell : un morceau que Godot simplifie mal (trop de coutures)
 ## réunit ses points voisins, par cases de ce côté (m), plus petites qu'un point de l'écran à cette distance.
+## sheet, s'il y est : la part gardée d'un tapis (SHEET), posé à un centimètre du dos ; ce qui se cache dessous
+## ne se dessine plus : simplifiée, la peau le percerait.
 const BEASTS := [
-	{"seen": 8.0, "keep": 0.55, "loose": 0.50, "flat": 0.50, "thin": 0.0, "gone": 0.0, "cell": 0.0},
-	{"seen": 20.0, "keep": 0.24, "loose": 0.16, "flat": 0.16, "thin": 0.0, "gone": 0.0, "cell": 0.018},
-	{"seen": 45.0, "keep": 0.08, "loose": 0.0, "flat": 0.0, "thin": 0.0, "gone": 0.0, "cell": 0.045},
+	{"seen": 8.0, "keep": 0.55, "sheet": 1.0, "loose": 0.50, "flat": 0.50, "thin": 0.0, "gone": 0.0, "cell": 0.0},
+	{"seen": 20.0, "keep": 0.24, "sheet": 1.0, "loose": 0.16, "flat": 0.16, "thin": 0.0, "gone": 0.0, "cell": 0.018},
+	{"seen": 45.0, "keep": 0.08, "sheet": 0.24, "loose": 0.0, "flat": 0.0, "thin": 0.0, "gone": 0.0, "cell": 0.045},
 ]
 const PEOPLE := [
 	{"seen": 8.0, "keep": 0.55, "loose": 0.50, "flat": 1.0, "thin": 0.0, "gone": 0.0, "cell": 0.0},
@@ -31,6 +33,10 @@ const VIEW := 2.73              ## largeur vue à 1 m par la caméra du jeu (m)
 const ANGLES := Vector2(60.0, 25.0) ## réunion et coupure des normales, en degrés
 const CLUMSY := 1.5            ## forme de Godot trop lourde : au-delà de tant de fois la part voulue
 const CLOSED := 0.3            ## faces qui s'annulent : sous cette part, un morceau est fermé, sinon c'est une lame
+## Un tapis, une housse : un morceau plus grand que « area » (m²), ouvert ou plus mince en moyenne que
+## « thick » (m). Il cache ce qui se trouve dessous à moins de « over », ou affleure de « out » (m).
+const SHEET := {"area": 0.5, "thick": 0.05, "over": 0.05, "out": 0.004}
+const CENTIMETRES := 100.0      ## Godot ne voit pas les triangles trop petits
 
 
 ## arrays : la maille indexée d'une pièce ; far : ses formes lointaines (BEASTS, PEOPLE ou aucune). Rend
@@ -53,6 +59,7 @@ static func lods(arrays: Array, shapes: Array) -> Dictionary:
 	for piece: Dictionary in pieces:
 		piece["simple"] = _simpler(arrays, piece.whole) if not piece.loose else []
 	var patches := _patches(at.size(), index)
+	var hidden := _hidden(arrays, pieces) if not shapes.is_empty() and shapes[0].has("sheet") else PackedByteArray()
 	var out := {}
 	for far: Dictionary in shapes:
 		var kept := PackedInt32Array()
@@ -66,14 +73,50 @@ static func lods(arrays: Array, shapes: Array) -> Dictionary:
 				elif rank < float(far.flat):
 					kept.append_array(piece.flat)
 			elif piece.wide >= float(far.gone):
-				var wish: float = piece.whole.size() * float(far.keep)
+				var wish: float = piece.whole.size() * float(far.get("sheet", far.keep) if piece.sheet else far.keep)
 				var shape := _nearest(piece.whole, piece.simple, wish)
 				if shape.size() > wish * CLUMSY and float(far.cell) > 0.0:
 					var clumped := _clumped(at, piece.whole, patches, far.cell)
 					shape = clumped if clumped.size() < shape.size() else shape
-				kept.append_array(shape)
+				kept.append_array(_seen(shape, hidden))
 		if kept.size() > 0 and kept.size() < index.size():
 			out[float(far.seen) * VIEW / SCREEN] = kept
+	return out
+
+
+## De chaque sommet, 1 s'il est caché sous un tapis : en partant de lui vers le dehors, on en rencontre un
+## aussitôt. Le tapis de selle se cache ainsi sous les quartiers de la selle, qui en sont un aussi. Vide : aucun.
+static func _hidden(arrays: Array, pieces: Array) -> PackedByteArray:
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var out_of: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var out := PackedByteArray()
+	for sheet: Dictionary in pieces:
+		if not sheet.sheet:
+			continue
+		out.resize(at.size())
+		var faces := PackedVector3Array()
+		for i: int in sheet.whole:
+			faces.append(at[i] * CENTIMETRES)
+		var solid := TriangleMesh.new()
+		solid.create_from_faces(faces)
+		for piece: Dictionary in pieces:
+			if is_same(piece, sheet):
+				continue
+			for i: int in piece.whole:
+				if out[i] == 0 and not solid.intersect_segment((at[i] - out_of[i] * float(SHEET.out)) * CENTIMETRES,
+						(at[i] + out_of[i] * float(SHEET.over)) * CENTIMETRES).is_empty():
+					out[i] = 1
+	return out
+
+
+## Une forme sans ses triangles tout à fait cachés.
+static func _seen(shape: PackedInt32Array, hidden: PackedByteArray) -> PackedInt32Array:
+	if hidden.is_empty():
+		return shape
+	var out := PackedInt32Array()
+	for t in range(0, shape.size(), 3):
+		if hidden[shape[t]] + hidden[shape[t + 1]] + hidden[shape[t + 2]] < 3:
+			out.append_array(shape.slice(t, t + 3))
 	return out
 
 
@@ -266,7 +309,7 @@ static func _farthest(at: PackedVector3Array, piece: PackedInt32Array, from: int
 
 ## Un morceau et ses mesures. whole : ses triangles ; loose : c'est une mèche ; wide : sa largeur (m) ;
 ## bow : de combien il s'écarte de la droite qui joint ses bouts (m) ; flat : le même, réduit à un losange,
-## ses deux bouts et ses deux flancs, vu des deux côtés s'il est fermé.
+## ses deux bouts et ses deux flancs, vu des deux côtés s'il est fermé ; sheet : un tapis (SHEET).
 static func _measured(at: PackedVector3Array, piece: PackedInt32Array) -> Dictionary:
 	var a := _farthest(at, piece, piece[0])
 	var b := _farthest(at, piece, a)
@@ -286,11 +329,13 @@ static func _measured(at: PackedVector3Array, piece: PackedInt32Array) -> Dictio
 			least = off
 			d = i
 	var facing := Vector3.ZERO
-	var area := 0.0
+	var area := 0.0 # deux fois la sienne
+	var room := 0.0 # six fois son volume
 	for t in range(0, piece.size(), 3):
 		var cross := (at[piece[t + 1]] - at[piece[t]]).cross(at[piece[t + 2]] - at[piece[t]])
 		facing += cross
 		area += cross.length()
+		room += cross.dot(at[piece[t]] - at[a])
 	var flat := PackedInt32Array([a, c, b] if d == a else [a, c, b, a, b, d])
 	var back := flat.duplicate()
 	back.reverse()
@@ -298,5 +343,8 @@ static func _measured(at: PackedVector3Array, piece: PackedInt32Array) -> Dictio
 		flat.append_array(back)
 	elif facing.dot((at[c] - at[a]).cross(at[b] - at[a])) < 0.0:
 		flat = back
-	return {"whole": piece, "loose": piece.size() <= LOOSE * 3, "bow": side.length(),
+	# L'épaisseur moyenne d'une feuille fermée est son volume sur la moitié de son aire.
+	var sheet := area * 0.5 > float(SHEET.area) and (facing.length() >= CLOSED * area
+			or absf(room) / 6.0 / (area * 0.25) < float(SHEET.thick))
+	return {"whole": piece, "loose": piece.size() <= LOOSE * 3, "bow": side.length(), "sheet": sheet,
 			"wide": area * 0.5 / maxf(PI * at[a].distance_to(at[b]), 0.0001), "flat": flat if flat.size() < piece.size() else piece}

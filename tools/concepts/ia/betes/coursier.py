@@ -90,8 +90,7 @@ def fanion(bag, foot, high, long=.40, wide=.24, seed=2):
             wave = math.sin(t[i] * 7.5 + s[j] * .9 + seed) * .030 * t[i] ** .7
             P[i, j] = top - d * (.030 + s[j] * wide * (1 - .10 * t[i])) + np.array([wave, -.10 * x - .05 * t[i] ** 2 * long, x])
     S, V = t * long, s * wide
-    bag.grid('fanion', P, S, V)
-    bag.grid('fanion', P[:, ::-1] + np.array([.0016, 0, 0]), S, V[::-1])
+    X.feuille(bag, 'fanion', P, S, V, .0024, up=(1, 0, 0))
     for q in (0.0, .5, 1.0):
         L.tube(bag, 'corde', [top - d * (.030 + q * wide) + np.array([.010 * math.cos(a), 0, .010 * math.sin(a)]) for a in np.linspace(0, math.tau, 7)], [.0030] * 7, 3)
 
@@ -158,7 +157,7 @@ def jarl(b, q, dressed, hd, p, cut):
     # tête : bride repoussée, plaque de front, anneaux d'or
     bag = L.Kitbag()
     H.bride(b, q, hd, head, bag, 'cuir_bride', 'metal_or', wide=.022, face=True, stud=('metal_or', .055, .0058))
-    H.renes(b, q, hd, bag, 'cuir_bride', both, wide=.017)
+    H.renes(b, q, hd, bag, 'cuir_bride', both, wide=.017, passant=.007)                            # caché sous la natte
     c = head.settle(hd.at(0, .10, .110), .006)[0]
     fibule(bag, c, head.normal(c, .02)[0], .027)
     for k in (1, -1):
@@ -578,10 +577,10 @@ def cimes(b, q, dressed, hd, p, cut):
 
 
 MODELS = {
-    '37.1': dict(visage='arabe', colors=ISABELLE, mane=CREME, after=jarl, bulk=.95, neck=.98, arch=1.14, leg=.98, hoof=1.0, head=.98, ear=1.02, muscle=1.08, eye=((104, 70, 34), (50, 30, 16)), nose_pink=(134, 98, 88), tris=dict(corps=4600, tete=5800)),
+    '37.1': dict(visage='selle', colors=ISABELLE, mane=CREME, after=jarl, bulk=.95, neck=.98, arch=1.14, leg=.98, hoof=1.0, head=.98, muscle=1.08, eye=((104, 70, 34), (50, 30, 16)), nose_pink=(134, 98, 88), tris=dict(corps=4600, tete=5800)),
     '37.2': dict(colors=ORAGE, mane=NUEES, after=orage, bulk=.95, neck=.96, arch=1.10, leg=.98, hoof=1.0, head=.98, ear=1.04, ear_back=.25, muscle=1.12, ribs=1.6, marks=nuees, eye=((120, 156, 196), (36, 70, 132)), eye_mat='lueur_oeil', eye_dim=.72,
                  ear_in=(36, 40, 50), ear_hair=(66, 74, 88), rim=(8, 9, 13), nose=(24, 26, 33), hoof_dark=(20, 22, 28), hoof_light=(62, 68, 80), tris=dict(corps=4800, tete=5800)),
-    '37.3': dict(visage='arabe', colors=LOUVET, mane=DEUX_TONS, after=cimes, bulk=1.0, neck=1.10, arch=1.14, leg=1.02, hoof=1.02, head=1.02, ear=.88, hair=1.35, fur=dict(sleek=(.026, .080), deep=.72, tones=.12, strands=.24, relief=.65), puff=.03, muscle=1.02, marks=primitif,
+    '37.3': dict(visage='selle', colors=LOUVET, mane=DEUX_TONS, after=cimes, bulk=1.0, neck=1.10, arch=1.14, leg=1.02, hoof=1.02, head=1.02, hair=1.35, fur=dict(sleek=(.026, .080), deep=.72, tones=.12, strands=.24, relief=.65), puff=.03, muscle=1.02, marks=primitif,
                  eye=((112, 74, 34), (50, 30, 16)), tris=dict(corps=4400, tete=5400)),
 }
 

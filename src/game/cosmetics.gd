@@ -85,21 +85,15 @@ const CRESTS := {
 const ESCUTCHEON: Array[Vector2] = [Vector2(-1.0, 1.0), Vector2(-1.0, 0.0), Vector2(-0.65, -0.6),
 		Vector2(0.0, -1.0), Vector2(0.65, -0.6), Vector2(1.0, 0.0), Vector2(1.0, 1.0)]
 
-## Robe portée par la monture qu'on chevauche : coat (poil), mane (crins), cloth (tapis et
-## caparaçon). Une valeur absente laisse celle de la bête ; sa taille et son armure, qui
-## disent sa qualité, ne changent jamais.
+## Robe portée par la monture qu'on chevauche : coat (poil), mane (crins). Sans elles, la bête garde
+## sa robe ; sa taille, son harnais et son armure, qui disent sa qualité, ne changent jamais.
 const COATS := {
 	"naturelle": {"name": "Naturelle"},
-	"alezan": {"name": "Alezan", "coat": Color(0.62, 0.30, 0.12), "mane": Color(0.93, 0.80, 0.55),
-			"cloth": Color(0.13, 0.36, 0.55)},
-	"noire": {"name": "Noire", "coat": Color(0.15, 0.12, 0.12), "mane": Color(0.06, 0.05, 0.05),
-			"cloth": Color(0.75, 0.12, 0.10)},
-	"blanche": {"name": "Blanche", "coat": Color(0.90, 0.88, 0.83), "mane": Color(0.97, 0.96, 0.92),
-			"cloth": Color(0.42, 0.18, 0.55)},
-	"grise": {"name": "Grise", "coat": Color(0.52, 0.53, 0.56), "mane": Color(0.20, 0.20, 0.23),
-			"cloth": Color(0.90, 0.66, 0.12)},
-	"isabelle": {"name": "Isabelle", "coat": Color(0.84, 0.66, 0.34), "mane": Color(0.16, 0.10, 0.07),
-			"cloth": Color(0.10, 0.45, 0.45)},
+	"alezan": {"name": "Alezan", "coat": Color(0.62, 0.30, 0.12), "mane": Color(0.93, 0.80, 0.55)},
+	"noire": {"name": "Noire", "coat": Color(0.15, 0.12, 0.12), "mane": Color(0.06, 0.05, 0.05)},
+	"blanche": {"name": "Blanche", "coat": Color(0.90, 0.88, 0.83), "mane": Color(0.97, 0.96, 0.92)},
+	"grise": {"name": "Grise", "coat": Color(0.52, 0.53, 0.56), "mane": Color(0.20, 0.20, 0.23)},
+	"isabelle": {"name": "Isabelle", "coat": Color(0.84, 0.66, 0.34), "mane": Color(0.16, 0.10, 0.07)},
 }
 
 ## Le personnage. Les corps gardent la même taille et la même cible : la silhouette ne change

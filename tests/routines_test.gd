@@ -48,6 +48,7 @@ func _run() -> void:
 	_test_walking()
 	_test_posts()
 	_test_sleep()
+	_test_rising()
 	_test_alarm()
 	_test_messages()
 	print("RÉSUMÉ : île %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
@@ -270,6 +271,36 @@ func _test_sleep() -> void:
 	sleeper.last_hurt_time = sim.time
 	_run_for(0.5)
 	_check(not sleeper.asleep and sleeper.tall > 1.0, "frappé, il dort toujours")
+
+
+## Le matin, il a le temps de se lever de son lit, puis il part ; un coup, lui, le met debout tout de suite.
+func _test_rising() -> void:
+	for struck: bool in [false, true]:
+		_start()
+		var sim := _server.sim
+		_hour(1.0)
+		_settle()
+		var farmer: Creature = _people().filter(func(c: Creature) -> bool: return c.kind == "farmer" and c.asleep)[0]
+		var f := sim.fighters[0]
+		_put(f, _flat(farmer.pos) + Vector2(0, 30)) # on le voit : il doit marcher
+		sim.population.update_awake(sim)
+		_run_for(1.0)
+		var bed := _flat(farmer.pos)
+		if struck:
+			farmer.last_hurt_by = f.id
+			farmer.last_hurt_time = sim.time
+		else:
+			_hour(9.5)
+		var waited := 0.0
+		while farmer.asleep and waited < 3.0:
+			_run_for(Rules.TICK)
+			waited += Rules.TICK
+		_check(not farmer.asleep, "le fermier dort encore")
+		_run_for(RoutineCatalog.GET_UP - 0.3)
+		var gone := _flat(farmer.pos).distance_to(bed)
+		_check(gone > 1.0 if struck else gone < 0.3, "%s, il est à %.2f m de son lit" % ["frappé" if struck else "le temps de se lever", gone])
+		_run_for(3.0)
+		_check(_flat(farmer.pos).distance_to(bed) > 2.0, "levé, il ne part pas (%.2f m)" % _flat(farmer.pos).distance_to(bed))
 
 
 # --- Le combat au village -----------------------------------------------------

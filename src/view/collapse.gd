@@ -1,24 +1,18 @@
-extends RefCounted
+extends "res://src/view/keyed.gd"
 ## Comment une personne meurt : ses genoux lâchent, elle s'effondre, touche le sol et s'y couche, sur
 ## le dos, le ventre ou le côté. Calcul seul : start() au moment du coup, puis fill() donne la pose à
 ## chaque instant, à partir de celle où il l'a prise. Apparence seule.
 
-const Body := preload("res://src/view/body_parts.gd")
-const BodyPose := preload("res://src/view/body_pose.gd")
-const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
 
 const SECONDS := 1.5 ## tout est au repos
 
-## Une manière de tomber. Chaque grandeur a ses instants : [secondes, valeur] ou [secondes, valeur,
-## HIT] quand elle touche le sol : elle y arrive en tombant et s'arrête net. waist : la taille dans le
+## Une manière de tomber : les instants de chaque grandeur (keyed.gd). waist : la taille dans le
 ## modèle (m) ; hips, chest, head : comme dans body_pose.gd ; hands : gauche, puis droite, vues du
 ## buste ; elbows : vers où pointent les coudes, couché ; feet : les semelles (« HERE » : là où le pied
 ## se trouve, posé) ; knees : vers où pointent les genoux ; toes : la pointe du pied tant qu'il porte,
 ## puis, sans force, vue du tibia ; limp : les jambes ne portent plus rien.
-const HIT := true
 const HERE := Vector3(INF, 0, 0)
-const LYING := PI * 0.5
 const WAYS := {
 	# Sur le dos : il s'assoit dans sa chute, puis le dos, la tête et les bras touchent.
 	"back": {
@@ -87,7 +81,6 @@ const WAYS := {
 ## Couché, son corps a cette demi-épaisseur (m) aux hanches et au buste ; un sac au dos ou un plastron
 ## y ajoute la sienne (thick).
 const FLESH := 0.12
-const PALM := 0.045  ## une main posée est à cette hauteur (m)
 const BELT := Vector2(0.80, 0.96)  ## hauteurs où l'on mesure l'épaisseur des hanches, puis du buste (m)
 const CHEST := Vector2(1.10, 1.42)
 const MOST := 0.93   ## … sans compter ce qui dépasse seul (une boucle, un manche) : cette part des sommets
@@ -99,7 +92,6 @@ const FALLS := {"sideways": 1.1, "run": 3.0} ## poussé de côté plus que cela 
 static var _deeps := {} ## maille -> demi-épaisseurs déjà mesurées (devant, derrière)
 
 var _way := {}
-var _mirror := 1.0
 var _from := BodyPose.new()
 var _feet: Array[Array] = [[], []] ## leurs instants, HERE remplacé par sa place
 var _thick := Vector2(FLESH, FLESH) ## hanches, buste, du côté du sol
@@ -172,12 +164,12 @@ func fill(p: BodyPose, t: float) -> void:
 	p.slide = 0.0
 	var lying := down(t)
 	p.hang = _from.hang.lerp(Vector3.DOWN, lying)
-	var waist := _spot(_way.waist, _mirrored(Body.WAIST + _from.hips_at), t)
-	waist.y += (_thick.x - FLESH) * lying
+	var waist := spot(_way.waist, _mirrored(Body.WAIST + _from.hips_at), t)
+	waist.y = minf(waist.y, Body.WAIST.y + _from.hips_at.y) + (_thick.x - FLESH) * lying # accroupi ou à genoux, il ne remonte pas
 	p.hips_at = _mirrored(waist) - Body.WAIST
-	p.hips = _turned(_spot(_way.hips, _turned(_from.hips), t))
-	p.chest = _turned(_spot(_way.chest, _turned(_from.chest), t))
-	p.head = _turned(_spot(_way.head, _turned(_from.head), t))
+	p.hips = _turned(spot(_way.hips, _turned(_from.hips), t))
+	p.chest = _turned(spot(_way.chest, _turned(_from.chest), t))
+	p.head = _turned(spot(_way.head, _turned(_from.head), t))
 	# Le dos repose sur ce qu'il porte : les épaules restent plus hautes que les hanches.
 	var arch := atan2(_thick.y - _thick.x, Body.SHOULDER.y - Body.WAIST.y) * lying
 	if absf(p.chest.x) > 0.5:
@@ -189,64 +181,16 @@ func fill(p: BodyPose, t: float) -> void:
 		p.head.x += signf(p.head.x) * minf(asin(high), SKULL.most) * lying * flat
 	var limp := smoothstep(float(_way.limp) - 0.2, _way.limp, t)
 	var bent := smoothstep(0.05, 0.40, t)
+	p.empty = maxf(_from.empty, bent)
 	for i in 2:
 		var k := _side(i)
-		var hand := _mirrored(_spot(_way.hands[k], _mirrored(_from.hands[i]), t))
-		p.hands[i] = _above(trunk, hand)
-		p.poles[i] = p.poles[i].lerp(_mirrored(_way.elbows[k]), lying)
-		var foot := _spot(_feet[i], _mirrored(_from.feet[i]), t)
+		var hand := _mirrored(spot(_way.hands[k], _mirrored(_from.hands[i]), t))
+		p.hands[i] = above(trunk, hand)
+		p.poles[i] = elbow_above(trunk, i, p.hands[i], p.poles[i].lerp(_mirrored(_way.elbows[k]), lying))
+		var foot := spot(_feet[i], _mirrored(_from.feet[i]), t)
 		p.feet[i] = _mirrored(foot)
 		p.feet[i].y = maxf(p.feet[i].y, BodyMotion.heel_rise(float(_way.toes[0][k])) * bent * (1.0 - limp))
 		p.foot_turn[i] = p.foot_turn[i].lerp(Vector3(_way.toes[0][k], p.foot_turn[i].y, 0), bent) \
 				.lerp(Vector3(_way.toes[1][k], 0, 0), limp)
-		var knee := _from.knees[i] if _from.knees[i] != Vector3.ZERO else BodyRig.knee_ahead(-1.0 if i == 0 else 1.0, _from.foot_turn[i].y)
-		p.knees[i] = _mirrored(_spot(_way.knees[k], _mirrored(knee), t))
+		p.knees[i] = _mirrored(spot(_way.knees[k], _mirrored(knee(_from, i)), t))
 	p.limp = limp
-
-
-## De quel côté de WAYS vient ce membre (0 : gauche, 1 : droite).
-func _side(i: int) -> int:
-	return i if _mirror > 0.0 else 1 - i
-
-
-## Une main ne passe pas sous le sol. trunk : la place du buste dans le modèle.
-static func _above(trunk: Transform3D, hand: Vector3) -> Vector3:
-	var at := trunk * hand
-	at.y = maxf(at.y, PALM)
-	return trunk.affine_inverse() * at
-
-
-func _mirrored(v: Vector3) -> Vector3:
-	return Vector3(v.x * _mirror, v.y, v.z)
-
-
-## Des angles en miroir : la bascule reste, lacet et roulis changent de côté.
-func _turned(v: Vector3) -> Vector3:
-	return Vector3(v.x, v.y * _mirror, v.z * _mirror)
-
-
-## Une grandeur à l'instant t : elle part de « first », arrivée au repos à la dernière clé.
-static func _spot(keys: Array, first: Vector3, t: float) -> Vector3:
-	var n := 0
-	while n < keys.size() and float(keys[n][0]) < t:
-		n += 1
-	if n >= keys.size():
-		return keys[-1][1]
-	var t0: float = keys[n - 1][0] if n > 0 else 0.0
-	var a: Vector3 = keys[n - 1][1] if n > 0 else first
-	var b: Vector3 = keys[n][1]
-	var span := float(keys[n][0]) - t0
-	var s := clampf((t - t0) / span, 0.0, 1.0)
-	# Vitesses aux deux bouts : nulles au départ, au repos et juste après un choc ; en tombant vers un
-	# choc, il accélère jusqu'au sol.
-	var leave := Vector3.ZERO
-	if n > 0 and keys[n - 1].size() < 3:
-		leave = (b - (keys[n - 2][1] if n > 1 else first)) / (float(keys[n][0]) - (float(keys[n - 2][0]) if n > 1 else 0.0))
-	var land := Vector3.ZERO
-	if keys[n].size() > 2:
-		land = (b - a) / span * 1.8
-	elif n + 1 < keys.size():
-		land = ((keys[n + 1][1] as Vector3) - a) / (float(keys[n + 1][0]) - t0)
-	var s2 := s * s
-	var s3 := s2 * s
-	return a * (2.0 * s3 - 3.0 * s2 + 1.0) + b * (3.0 * s2 - 2.0 * s3) + (leave * (s3 - 2.0 * s2 + s) + land * (s3 - s2)) * span

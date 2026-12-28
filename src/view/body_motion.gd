@@ -409,6 +409,7 @@ func fill(p: BodyPose) -> void:
 	_fill_hands(p, moving, breath)
 	_bear(p, weight)
 	p.grip_k = 0.0
+	p.empty = 0.0
 	p.slide = 0.0
 	p.hang = Vector3(0, -1, clampf(_cloth.x, -float(CLOTH.most), float(CLOTH.most)))
 	p.ride = mounted
