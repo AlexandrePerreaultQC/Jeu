@@ -151,7 +151,8 @@ def coque(bag, mat, G, thick=0.005, normals=None, s0=0.0, v0=0.0, tiled=False):
             st = [(S[i], V[j]), (S[i + 1], V[j]), (S[i + 1], V[j + 1]), (S[i], V[j + 1])]
             ids = [i * m + j, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1]
             quad(ids, st)
-            quad([q + k for q in ids][::-1], st[::-1])
+            # l'envers part du même coin : même diagonale des deux côtés, sinon il traverse l'endroit dans un pli
+            quad([ids[q] + k for q in (0, 3, 2, 1)], [st[q] for q in (0, 3, 2, 1)])
     e = 0.02 if tiled else thick
     for i in range(n - 1):
         for j, side in ((0, -1), (m - 1, 1)):
