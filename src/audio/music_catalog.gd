@@ -25,6 +25,8 @@ const MOODS := {
 ## situation « boss » ou « dragon » ; un boss sans entrée garde le morceau de la situation.
 const BOSS_TRACKS := {
 	"troll": "boss_troll",
+	"troll_epaves": "boss_troll",
+	"troll_clochers": "boss_troll",
 	"sorcerer": "boss_sorcerer",
 	"sorcerer_raven": "boss_sorcerer",
 	"cursed_knight": "boss_cursed_knight",

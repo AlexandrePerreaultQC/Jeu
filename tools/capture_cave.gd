@@ -33,11 +33,14 @@ func _run() -> void:
 	var seed_value := 1
 	var kind := "troll_cave"
 	var nth := 1
+	var boss := "" # --boss=troll_epaves : cette version du troll dans sa salle
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="):
 			seed_value = arg.get_slice("=", 1).to_int()
 		elif arg.begins_with("--kind="):
 			kind = arg.get_slice("=", 1)
+		elif arg.begins_with("--boss="):
+			boss = arg.get_slice("=", 1)
 		elif arg.begins_with("--nth="):
 			nth = arg.get_slice("=", 1).to_int()
 		elif arg.begins_with("--out="):
@@ -52,6 +55,10 @@ func _run() -> void:
 	_viewport.size = Vector2i(1280, 720)
 	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	root.add_child(_viewport)
+	if boss != "":
+		for l: Dictionary in data.mountains:
+			if l.kind == kind:
+				l.boss = boss
 	var island := IslandView.new()
 	island.display = Display.resolve(_quality)
 	_viewport.add_child(island)
@@ -87,7 +94,7 @@ func _run() -> void:
 	_viewport.add_child(bot)
 	bot.setup({"id": 2, "pos": man, "heading": atan2(dir.x, dir.z), "weapon": "sword", "armor": 2, "shield": 1})
 	if kind == "troll_cave":
-		client.creatures = {1: {"id": 1, "kind": "troll", "pos": at, "heading": atan2(-dir.x, -dir.z),
+		client.creatures = {1: {"id": 1, "kind": boss if boss != "" else "troll", "pos": at, "heading": atan2(-dir.x, -dir.z),
 				"speed": 0.0, "weapon": "troll_club", "armor": 0, "shield": 0, "health": 0.7}}
 	else:
 		for line: Array in lair.spec.crew[lair.tier]:
@@ -96,7 +103,7 @@ func _run() -> void:
 				client.creatures[id] = {"id": id, "kind": line[0], "heading": atan2(-dir.x, -dir.z) + 0.3 * k,
 						"pos": at + side * (2.2 * id - 6.0) - dir * (1.0 + id % 2 * 1.5), "speed": 0.0,
 						"weapon": "fangs", "armor": 0, "shield": 0, "rider": 0}
-	var p := "%s_%s_%d_%d_" % [kind, _quality, seed_value, int(_hour)]
+	var p := "%s_%s_%d_%d_" % [boss if boss != "" else kind, _quality, seed_value, int(_hour)]
 	var map := IslandView.map_image(data)
 	map.save_png("%s/%scarte.png" % [_out, p])
 	await create_timer(0.6).timeout
