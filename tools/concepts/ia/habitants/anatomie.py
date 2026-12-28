@@ -257,7 +257,7 @@ def hand(gesture='poing', bar=0.0165, size=1.0, bulk=1.0, age=0.3, step=0.00105)
         ell((x, 0.0, z), (0.034, r * 0.86 * b, 0.024 * b), 0.012)
     ell((0.032, -0.010, -0.022), (0.030, 0.0135 * b, 0.0165 * b), 0.010)    # base du pouce
     ell((0.032, -0.009, 0.024), (0.032, 0.0120 * b, 0.0130 * b), 0.010)     # talon de la main
-    marks = {'nails': [], 'knuckles': [], 'creases': []}
+    marks = {'nails': [], 'knuckles': [], 'creases': [], 'phalanges': {}}
     for name, ((bx, bz), bones, r) in FINGERS.items():
         flex = g[name]
         r = r * b
@@ -273,6 +273,8 @@ def hand(gesture='poing', bar=0.0165, size=1.0, bulk=1.0, age=0.3, step=0.00105)
             way = np.array([math.cos(a) * math.cos(spread), -math.sin(a), math.cos(a) * math.sin(spread) + (0.05 * bz / 0.03 if gesture == 'libre' else 0)])
             way /= np.linalg.norm(way)
             q = p + way * ln
+            if j == 0:                                                        # là où se porte une bague
+                marks['phalanges'][name] = (at(p + way * ln * 0.56), R @ way, r * s * 0.97, R @ np.array([math.sin(a), math.cos(a), 0.0]))
             pts += [p + way * ln * 0.45, q - way * ln * 0.10]
             shrink = (1.0, 0.93, 0.86)[j]
             rad += [r * shrink * 0.94, r * shrink * (1.03 if j < 2 else 0.92)]

@@ -393,11 +393,10 @@ def pelt(h, piece, name, line, r=0.016, colors=((58, 48, 40), (112, 96, 80), (16
     return f, lk
 
 
-def fur(h, piece, name, line, r=0.016, colors=((58, 48, 40), (112, 96, 80), (168, 152, 130)), way=(0, -1.0, 0), closed=False, rows=(-0.4, 0.5, 1.4, 2.2), back=1, teeth=0.0125, length=1.9, out=0.36, rough=0.16, sides=6, seed=1, shift=None, res=2.2, front=None, tails=None):
+def fur(h, piece, name, line, r=0.016, colors=((58, 48, 40), (112, 96, 80), (168, 152, 130)), way=(0, -1.0, 0), closed=False, rows=(-0.4, 0.5, 1.4, 2.2), back=1, teeth=0.0125, length=1.9, out=0.36, rough=0.16, sides=6, seed=1, shift=None, res=2.2, front=None):
     """Bordure de fourrure fournie : un boudin et des rangs de poils serrés, aux pointes inégales
     (poils.pelage). way : sens du poil, pour toute la ligne ou à chaque point ; front : à chaque point,
-    le côté qu'on voit ; rows, back, teeth, length, out : voir pelage. shift : comme pelt. tails :
-    (écart, couleur) des petites queues noires de l'hermine."""
+    le côté qu'on voit ; rows, back, teeth, length, out : voir pelage. shift : comme pelt."""
     line = np.asarray(line, float)
     way = np.broadcast_to(np.asarray(way, float), line.shape)
     front = None if front is None else np.asarray(front, float)
@@ -424,25 +423,11 @@ def fur(h, piece, name, line, r=0.016, colors=((58, 48, 40), (112, 96, 80), (168
     first = len(h.pieces.setdefault(piece, []))
     h.add(piece, bag, 'boudin_' + name, 80)
     h.pieces[piece].append(H.pelage('pelage_' + name, lock, P_, R, W, rows, teeth, length, out, back, closed, seed=seed, front=N))
-    dark, mid = (np.asarray(k, F) for k in colors[:2])
-    h.recipes[base] = lambda t: (L.mix(dark, mid, np.clip(0.45 + 0.7 * Mt.noise(t, 220, 3, seed), 0, 1)), np.zeros(len(t), F))
+    mid, tip = (np.clip(np.asarray(c, F) * 1.25, 0, 240) for c in colors[1:3])                          # le duvet, plus clair : il reste dans l'ombre des pointes
+    h.recipes[base] = lambda t: (L.mix(mid, tip, np.clip(0.45 + 0.7 * Mt.noise(t, 220, 3, seed), 0, 1)), np.zeros(len(t), F))
     h.dense.setdefault(base, 0.6)
     if lock not in h.swatches:
         h.swatches[lock] = H.lock_swatch(np.asarray(colors[0]) * 1.10, colors[1], colors[2], seed, res=res, strands=20, gloss=0.06, edge=0.14, contrast=0.26)
-    if tails:
-        bag = L.Kitbag()
-        middle = P_.mean(0)
-        for i, d in enumerate(np.arange(tails[0] * 0.5, s[-1], tails[0])):
-            at = lambda a: np.array([np.interp(d, q, a[:, k]) for k in range(3)])
-            c, w, t = at(P_), L.unit(at(W)), L.unit(np.gradient(P_, axis=0)[int(np.argmin(np.abs(q - d)))])
-            side = L.unit(np.cross(t, w - t * (w @ t)))
-            side = side * np.sign(side @ (at(N) if N is not None else c - middle) or 1.0)
-            up = -L.unit(w - t * (w @ t))
-            put = lambda a, far, lay: c + (up * math.cos(a) + side * math.sin(a)) * r * far + w * lay
-            a0 = 0.95 if i % 2 else 1.45
-            L.tube(bag, 'poil_queue', [put(a0, 1.10, 0), put(a0 + 0.30, 1.24, 0.008), put(a0 + 0.55, 1.28, 0.019), put(a0 + 0.75, 1.22, 0.030)], [0.0016, 0.0042, 0.0034, 0.0004], 4)
-        h.add(piece, bag, 'queues_' + name, 80)
-        h.recipes['poil_queue'] = lambda t: (np.asarray(tails[1], F) * (0.85 + 0.3 * Mt.noise(t, 400, 2, seed))[:, None], np.zeros(len(t), F))
     if shift is not None:
         shifted(h.pieces[piece][first:], shift)
 

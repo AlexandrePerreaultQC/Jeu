@@ -108,6 +108,7 @@ class Habitant:
         self.step = 1.5 if draft else 1.0
         self.pieces = {k: [] for k in ('torse', 'tete', 'bas', 'bras_d', 'avant_bras_d', 'poing', 'cuisse_d', 'tibia_d', 'pied_d')}
         self.recipes, self.swatches, self.shadows = {}, {}, {}
+        self.marks = {}                       # repères des mains bâties (anatomie.hand), par nom
         self.clothes = []                        # noms des vêtements posés, que les ceintures serrent
         self.dense = {}                       # finesse par matière (1 : la moyenne)
         self.table = A.torso_table(self.b)
@@ -246,6 +247,7 @@ class Habitant:
 
         def build(gesture, name, r):
             f, marks = A.hand(gesture, r, size, bulk, age, 0.00115 * self.step)
+            self.marks[name] = marks
             ob = f.object('main_' + name, 'derme_main_' + name, tris)
             base = opts.get('base') or Mt.TONES[self.tone]
             self.recipes['derme_main_' + name] = lambda t: self._hand(t, marks, opts, base, stain)
@@ -267,6 +269,20 @@ class Habitant:
             rec = self.recipes['derme_main_gauche']
             self.recipes['derme_main_gauche'] = lambda t: rec(_flip(t))
             self.pieces['poing_g'] = [ob]
+
+    def finger_ring(self, finger='annulaire', left=False, metal='metal_bague', stone=None, wide=0.0024, big=1.0):
+        """Bague à un doigt de la main droite (ou gauche) ; stone : matière de la pierre."""
+        marks = self.marks.get('gauche' if left else 'droite') or self.marks['droite']
+        c, way, r, up = (np.array(v, float) for v in marks['phalanges'][finger])
+        side = np.cross(way, up)
+        bag = L.Kitbag()
+        if left:
+            c, way, up, side = (v * np.array([-1.0, 1, 1]) for v in (c, way, up, side))
+        K.closed_tube(bag, metal, [c + (up * math.cos(a) + side * math.sin(a)) * (r + 0.0008) for a in np.linspace(0, math.tau, 12, endpoint=False)], wide, 5, tuple(way))
+        if stone:
+            K.dome(bag, metal, c + up * (r + 0.0012), up, 0.0052 * big, 0.5, 8, 2)
+            K.dome(bag, stone, c + up * (r + 0.0022 * big), up, 0.0040 * big, 0.95, 7, 2)
+        self.add('poing_g' if left else 'poing', bag, 'bague_' + finger, 60)
 
     def _hand(self, t, marks, opts, base, stain):
         c, h = Mt.skin(t, self.tone, seed=self.seed + 3, **opts)
@@ -417,7 +433,7 @@ class Habitant:
             low += cloth.hem(name + '_revers', cuff_mat or mat, 'low', cuff, 0.03)
         self.pieces['tibia_d'] += P.shift(low, (0, -KN, 0))
 
-    def stockings(self, cloth, mat, tris=700, top=-0.445, name='bas', ankle=False):
+    def stockings(self, cloth, mat, tris=700, top=-0.445, name='chausses', ankle=False):
         """Bas : la partie d'une jambe d'étoffe sous le genou (top, repère de la hanche). ankle : le
         bout se ferme sur la cheville, où le pied (chaussures.foot_sock) le continue."""
         n = len(cloth.P)

@@ -16,7 +16,6 @@ from pnj_05 import out_at
 
 VAIR = ((86, 75, 66), (126, 112, 97), (180, 164, 141))                       # petit-gris
 HERMINE = ((160, 148, 127), (190, 176, 153), (216, 204, 180))
-QUEUES = (0.062, (34, 29, 27))                                                # celles de l'hermine
 
 
 def buttons(h, env, mat, ys, x=0.0, r=0.0072, piece='torse', name='boutons', high=0.75):
@@ -26,7 +25,7 @@ def buttons(h, env, mat, ys, x=0.0, r=0.0072, piece='torse', name='boutons', hig
         p = env.front(x, y)
         if p is not None:
             n = env.normal([p], 0.02)[0].astype(float)
-            K.dome(bag, mat, p + n * 0.0012, n, r, high, 9, 3)
+            K.dome(bag, mat, p + n * 0.0012, n, r, high, 8, 2)
     h.add(piece, bag, name, 60)
 
 
@@ -234,10 +233,10 @@ def armatrice(draft, out):
     D.sheet(h, surcot, 'drap_surcot', 'torse', 2300, 'surcot', hem=0, thick=0.006, edges='', lining='soie_doublure')
     D.bare(h, 'torse', 'surcot_envers', lambda v: np.maximum(ouvert(v[:, 1]) + 0.42 - angle(v), (0.62 - v[:, 1]) * 4))
     line, nrm, dehors = D.edges(surcot, 'gauche,high,droite', out=True)
-    D.fur(h, 'torse', 'bord_surcot', line, 0.0165, HERMINE, way=dehors + [0, -0.7, 0], front=nrm, back=0, teeth=0.0125, seed=4, tails=QUEUES)
+    D.fur(h, 'torse', 'bord_surcot', line, 0.0165, HERMINE, way=dehors + [0, -0.7, 0], front=nrm, back=1, teeth=0.0135, length=1.7, out=0.26, seed=4)
     env2 = h.envelope([chemise, robe, surcot])
     for j, (ring_, a) in enumerate(h.armholes(env2, 'surcot')):
-        D.fur(h, 'torse', 'emmanchure_%d' % j, ring_, 0.0125, HERMINE, closed=True, way=a - [0, 0.35, 0], rows=(-0.2, 0.8, 1.7), back=0, teeth=0.0135, seed=6 + j)
+        D.fur(h, 'torse', 'emmanchure_%d' % j, ring_, 0.0125, HERMINE, closed=True, way=a - [0, 0.35, 0], rows=(-0.2, 0.8, 1.7), back=0, teeth=0.0115, length=1.7, out=0.26, seed=6 + j)
 
     h.belt(env, 1.005, 0.026, 'cuir_ceinture', buckle={'mat': 'metal_argent', 'x': 0.0})
     h.beneath(surcot, 'torse', 'ceinture', gap=0.004)
@@ -320,12 +319,12 @@ def elegant(draft, out):
     hd = h.head
     h.visage(red=0.5, tired=0.1, makeup=0.35, lips=(158, 84, 78), brows=(66, 44, 34), brow_size=0.90, look=(-0.35, 0.02), eyes=dict(iris=((104, 116, 84), (58, 66, 48), (150, 128, 76)), red=0.06))
     chatain = ((54, 35, 25), (98, 66, 44), (146, 104, 70))
-    toque = Q.beret(h, 'velours_toque', y=(54, 30), wide=104, puff=25, side=1, lean=24)
+    toque = Q.beret(h, 'velours_toque', y=(54, 30), wide=104, puff=25, side=1, lean=24, tris=1450)
     k_ = hd.scale / 1000
     masse = lambda g: [g.path(hd.pts([(s * 64, 14, -12), (s * 77, -40, -10), (s * 78, -86, -4)]), np.array([22, 28, 22]) * k_, 0.016, 16) for s in (-1, 1)] + [
         g.path(hd.pts([(0, 0, -78), (0, -62, -80), (0, -96, -72)]), np.array([34, 42, 30]) * k_, 0.03, 16, flat=((0, 0, 1), 0.72)), g.path(hd.pts([(-52, -20, -58), (-58, -84, -50)]), np.array([28, 26]) * k_, 0.02, 12, both=True)]
     Q.hair(h, 'tete', chatain, line=[(-120, -108), (-60, -106), (-10, -84), (14, -62), (30, 10), (58, 60)], thick=7, length=0.088, gap=0.0135, size=0.0105, hat=toque, tuck=6, curl=0.005, sway=0.20, ears=False, extra=masse, tris=900, far=0.010)
-    Q.handlebar(h, 'moustache', chatain, reach=31.0, rise=13.0, size=2.0, count=6, lift=2.6, dip=3.4)
+    Q.handlebar(h, 'moustache', chatain, reach=31.0, rise=13.0, size=2.0, count=6, lift=2.6, dip=3.4, start=(0.8, 1.6))
     bag = L.Kitbag()                                                        # deux grandes plumes, et leur agrafe
     a0 = -0.60
     p0 = hd.at(math.sin(a0) * 88, 58, math.cos(a0) * 102 - 8)
@@ -340,7 +339,7 @@ def elegant(draft, out):
     chemise = h.wear(1.504, 1.05, neck=E.neckline(-0.010, 0.012), fabric='lin', ease=0.08, stretch=1.02, flare=0.02, m=104, seed=151, frames=30, lift=0.004)
     pourpoint = h.wear(1.490, 0.735, belt=(0.990, 0.022), neck=E.neckline(-0.016, 0.010), fabric='velours', ease=0.075, stretch=1.02, flare=0.085, m=132, seed=152, lift=0.009)
     h.garment(chemise, 'lin_chemise', (420, 0), name='chemise', collar=0.024, show=0)
-    h.garment(pourpoint, 'velours_pourpoint', (2300, 1500), 0.970, 'pourpoint', hem=0.011, collar=0.012, hem_mat='soie_galon', collar_mat='soie_galon')
+    h.garment(pourpoint, 'velours_pourpoint', (1900, 1200), 0.970, 'pourpoint', hem=0.011, collar=0.012, hem_mat='soie_galon', collar_mat='soie_galon')
     h.tuck(chemise)
     h.tuck(pourpoint, 0.016, 0.040, 'torse', 'chemise_haut')
     manche = h.arm_cloth((0.068, 0.064, 0.060, 0.056, 0.040), 'velours', to=-0.452, ease=0.10, stretch=1.12, seed=19)
@@ -351,7 +350,7 @@ def elegant(draft, out):
     h.sleeve(dentelle, 'lin_dentelle', (0, 320), name='dentelle', cuff=0.0, head_rows=dentelle.row(-0.42), lined=0.05)
     chausse = h.leg_cloth((0.084, 0.080, 0.066, 0.061, 0.042), 'laine', to=-0.735, ease=0.04, stretch=1.03)
     for side, mat in (('g', 'laine_chausse_g'), ('d', 'laine_chausse_d')):
-        h.trousers(chausse, mat, (550, 600), name='chausse_' + side, cuff=0.0)
+        h.trousers(chausse, mat, (430, 480), name='chausse_' + side, cuff=0.0)
         C.shoe(h, 'cuir_poulaine', 'soulier', 0.086, (900, 0), width=0.90, point=0.052)
         bag = L.Kitbag()                                                    # jarretière nouée sous le genou
         r = np.linalg.norm(chausse.P[chausse.row(KN - 0.050)][:, [0, 2]] - chausse.P[chausse.row(KN - 0.050)][:, [0, 2]].mean(0), axis=1).max()
@@ -365,8 +364,9 @@ def elegant(draft, out):
     env = h.envelope([chemise, pourpoint])
     buttons(h, env, 'metal_agrafe', np.linspace(1.445, 1.030, 14), r=0.0064)
     cape = D.cape(h, env, top=1.506, low=0.800, half=1.35, flare=0.060, seed=154, fabric='velours')
-    D.sheet(h, cape, 'velours_cape', 'torse', 1900, 'cape', hem=0.012, thick=0.005, edges='high,sides', hem_mat='soie_galon', lining='soie_doublure')
+    D.sheet(h, cape, 'velours_cape', 'torse', 1250, 'cape', hem=0.012, thick=0.005, edges='high,sides', hem_mat='soie_galon', lining='soie_doublure')
     h.beneath(cape, 'bas', 'pourpoint', gap=0.006, far=0.05)
+    D.bare(h, 'bas', 'pourpoint', lambda v: np.maximum(2.05 - np.arctan2(np.abs(v[:, 0]), -v[:, 2]), (0.822 - v[:, 1]) * 6))
     env2 = h.envelope([chemise, pourpoint, cape])
     bag = L.Kitbag()                                                        # cordon de la cape, d'une épaule à l'autre
     bouts = []

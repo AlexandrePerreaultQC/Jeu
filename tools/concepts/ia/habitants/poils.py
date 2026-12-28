@@ -299,6 +299,69 @@ def pelage(name, mat, line, r, way, rows=(-0.2, 0.9, 1.9), teeth=0.0105, length=
     return _object(name, mat, np.concatenate(verts), np.array(faces, np.int32), uvs, nors)
 
 
+def toison(name, mat, P, N, rows, length=0.040, teeth=0.0165, lift=0.003, out=0.30, closed=False, variants=5, seed=1, soft=0.35, stray=0.35):
+    """Fourrure couchée sur une surface : des rangs de pointes inégales, chacun recouvre le pied du
+    rang d'en dessous. P, N : grille (rang, colonne, 3) et ses normales ; le poil descend le long des
+    colonnes ; rows : rangs (réels) d'où il part ; length : longueur (m, ou une par rang) ; out :
+    relève la pointe (part de la longueur) ; stray : pointes en désordre. Tuile : comme pelage."""
+    rnd = np.random.default_rng(seed)
+    P, N = np.asarray(P, float), L.unit(np.asarray(N, float))
+    if closed:
+        P, N = np.concatenate([P, P[:, :1]], 1), np.concatenate([N, N[:, :1]], 1)
+    last = len(P) - 1
+    down = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=2).mean(1))])   # chemin le long des colonnes
+
+    def line(a, r):
+        """Rang réel r d'une grille ; au-delà du bord, la surface se prolonge tout droit."""
+        i = int(np.clip(math.floor(r), 0, last - 1))
+        f = r - i
+        return a[i] * (1 - f) + a[i + 1] * f
+    read = lambda s, q, a: np.stack([np.interp(q, s, a[:, k]) for k in range(3)], 1)
+    row_at = lambda d: float(np.interp(d, down, np.arange(last + 1))) if d <= down[-1] else last + (d - down[-1]) / max(down[-1] - down[-2], 1e-6)
+    verts, faces, uvs, nors = [], [], [], []
+    base = 0
+    for j, r0 in enumerate(np.atleast_1d(rows)):
+        ln = float(length[j]) if np.ndim(length) else float(length)
+        d0 = float(np.interp(r0, np.arange(last + 1), down))
+        a_, b_, c_ = (line(P, row_at(d0 + ln * f)) for f in (0.0, 0.52, 1.0))
+        na, nb, nc = (L.unit(line(N, min(row_at(d0 + ln * f), last))) for f in (0.0, 0.52, 1.0))
+        s = L.arc_length(line(P, row_at(d0 + ln * 0.5)))
+        n = max(int(round(s[-1] / teeth)), 3)
+        q = np.linspace(0, s[-1], n + 1)
+        q[1:-1] += rnd.uniform(-0.22, 0.22, n - 1) * s[-1] / n
+        if closed:                                                             # les rangs se décalent, la couture reste fermée
+            q = np.sort((q[:-1] + rnd.uniform(0, 1) * s[-1]) % s[-1])
+            q = np.append(q, q[0] + s[-1])
+        wrap = (lambda x: x % s[-1]) if closed else (lambda x: np.clip(x, 0, s[-1]))
+        t = (q[:-1] + q[1:]) / 2 + rnd.uniform(-0.45, 0.45, n) * s[-1] / n * (1 + stray)
+        far = rnd.uniform(0.74, 1.24, n)
+        A, nA = read(s, wrap(q), a_), read(s, wrap(q), na)
+        B, nB = read(s, wrap(q), b_), read(s, wrap(q), nb)
+        C, nC = read(s, wrap(t), c_), read(s, wrap(t), nc)
+        B1 = read(s, wrap(t), b_)
+        mid = rnd.uniform(0.75, 1.25, n + 1)
+        if closed:
+            mid[-1] = mid[0]
+        A = A + nA * lift
+        B = B + nB * (lift + out * 0.34 * ln * mid)[:, None]
+        C = B1 + (C - B1) * far[:, None] * 1.05 + nC * (lift + out * 0.55 * ln * rnd.uniform(0.2, 1.5, n))[:, None]
+        v = np.concatenate([A, B, C])
+        lit = L.unit(np.concatenate([nA, nB, nC]) + soft * np.array([0, 0.35, 0]) + rnd.normal(0, 0.07, v.shape))
+        flip = (np.cross(A[1:] - A[:-1], B[:-1] - A[:-1]) * nA[:-1]).sum() < 0
+        for i in range(n):
+            k = int(rnd.integers(0, variants))
+            a1, b1, c1, d1, t1 = i, i + 1, n + 1 + i, n + 2 + i, 2 * n + 2 + i
+            for tri, uv in (((a1, d1, c1), ((0.02, 0.0), (0.45, 0.96), (0.45, 0.04))), ((a1, b1, d1), ((0.02, 0.0), (0.02, 1.0), (0.45, 0.96))), ((c1, d1, t1), ((0.45, 0.04), (0.45, 0.96), (1.0, 0.5)))):
+                if not flip:
+                    tri, uv = tri[::-1], uv[::-1]
+                faces.append(tuple(base + x for x in tri))
+                uvs += [(x + T.VARIANT * k, y) for x, y in uv]
+                nors += [lit[x] for x in tri]
+        verts.append(v)
+        base += len(v)
+    return _object(name, mat, np.concatenate(verts), np.array(faces, np.int32), uvs, nors)
+
+
 def _object(name, mat, v, f, uvs, nors):
     """Maille à normales choisies (« wn »), dépliage « param »."""
     v = v.astype(F)

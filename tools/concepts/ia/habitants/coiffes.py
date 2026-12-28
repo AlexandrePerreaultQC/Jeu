@@ -314,7 +314,7 @@ def beanie(h, mat, front=40.0, side=16.0, back=-30.0, tall=14.0, thick=5.0, slou
             a, y, _ = around(hd, q)
             return ((y - line(a)) * k).reshape(np.broadcast_shapes(X.shape, Y.shape, Z.shape)).astype(F)
         g.shape(under, lo, hi, 0.003, 'cut')
-    vol = cap_volume(h, line, thick, 4.0, extra=mass if tall > 2 else None, room=0.024 + tall * k * 0.6 if tall > 2 else 0.0)
+    vol = cap_volume(h, line, thick, 4.0, extra=mass if tall > 2 else None, room=0.024 + (tall * (1.0 if tall > 40 else 0.6) + slouch) * k if tall > 2 else 0.0)
     rnd = np.random.default_rng(4)
     for j in range(folds):
         q = j / folds * math.tau + 0.4
@@ -617,10 +617,10 @@ def hair(h, name, colors, line=None, thick=6.0, length=0.075, gap=0.0165, size=0
     return vol
 
 
-def handlebar(h, name, colors, reach=54.0, rise=16.0, size=6.0, count=9, seed=5, lift=5.0, dip=3.0, **more):
+def handlebar(h, name, colors, reach=54.0, rise=16.0, size=6.0, count=9, seed=5, lift=5.0, dip=3.0, start=(3.0, 3.5), **more):
     """Moustache en guidon : les mèches partent sous le nez, passent sur le coin des lèvres, puis
     remontent en une seule pointe. reach, rise : demi-largeur et hauteur des pointes (mm) ; dip :
-    hauteur du creux au-dessus de la bouche."""
+    hauteur du creux au-dessus de la bouche ; start : départ des mèches sous le nez (mm, et hasard)."""
     hd = h.head
     k = hd.scale / 1000.0
     my = hd.mouth[1]
@@ -630,7 +630,7 @@ def handlebar(h, name, colors, reach=54.0, rise=16.0, size=6.0, count=9, seed=5,
         for j in range(count):
             u = j / (count - 1) * 2 - 1                       # du haut (-1) au bas (1)
             w = 1 - 0.10 * rnd.random()
-            line = [(3.0 + 3.5 * rnd.random(), my + 14 - 4.5 * u, 98), (16, my + 11 - 6.0 * u, 95), (31, my + dip + 1.5 - 5.0 * u, 88), (reach * 0.82, my + dip - 2.6 * u, 76), (reach * 0.97 * w, my + dip + rise * 0.50 - 1.2 * u, 68), (reach * w * 0.98, my + dip + rise * w, 64)]
+            line = [(start[0] + start[1] * rnd.random(), my + 14 - 4.5 * u, 98), (16, my + 11 - 6.0 * u, 95), (31, my + dip + 1.5 - 5.0 * u, 88), (reach * 0.82, my + dip - 2.6 * u, 76), (reach * 0.97 * w, my + dip + rise * 0.50 - 1.2 * u, 68), (reach * w * 0.98, my + dip + rise * w, 64)]
             p = hd.skin([(s * x, y, f) for x, y, f in line], 13)
             n = hd.field.normal(p, 0.010).astype(float)
             up = np.interp(np.linspace(0, 1, 13), [0, 0.2, 0.55, 0.8, 1.0], [0.8, 0.9 * lift, lift, lift * 1.15, lift * 1.3]) * (1 + 0.30 * (1 - u * u) + 0.10 * rnd.normal())

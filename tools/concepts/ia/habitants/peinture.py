@@ -500,7 +500,11 @@ def finish(pieces, path, recipes, swatches=None, size=2048, samples=16, ao=0.66,
             if me.validate(clean_customdata=False):
                 print('   maille réparée :', ob.name)
         ob = forme.join(list(obs), piece)
+        other = bpy.data.objects.get(piece)                        # un vêtement peut porter le nom d'une pièce
+        if other is not None and other != ob:
+            other.name = piece + '_objet'
         ob.name = ob.data.name = piece
+        assert ob.name == piece, 'pièce mal nommée : %s' % ob.name
         me = ob.data
         nor = np.empty(len(me.loops) * 3, F)
         me.attributes['wn'].data.foreach_get('vector', nor)
