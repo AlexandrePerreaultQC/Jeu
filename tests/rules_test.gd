@@ -131,7 +131,6 @@ func _windup(f: Fighter) -> int:
 func _strike(sim: MatchSim, a: Fighter, b: Fighter, aim: Vector3, ticks := 50) -> float:
 	var before := b.hp
 	a.intent.aim = aim.normalized()
-	b.heading = atan2(aim.x, aim.z) # face à lui : le cap de sa plage de départ dépend de l'île
 	a.intent.attack = true
 	var windup := _windup(a)
 	sim.step()

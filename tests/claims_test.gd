@@ -218,7 +218,7 @@ func _mountain() -> bool:
 		# Sol plat au bord de la roche : on y marche, quel que soit le côté où elle se trouve.
 		for i in data.blocked.size():
 			var corner := data.cell_pos(i)
-			if data.blocked[i] != 1 or not data.rock_cells.has(i) or not data.mountains.any(func(m: Dictionary) -> bool:
+			if data.blocked[i] != 1 or not data.mountains.any(func(m: Dictionary) -> bool:
 					return corner.distance_to(m.pos) < 80.0):
 				continue
 			for side: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:

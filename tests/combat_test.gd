@@ -137,10 +137,6 @@ func _pair(weapon: String, guard_weapon := "sword", shield := 0, angle := 0.0,
 	_put(sim, b, 30.0 + dist, LINE_Z)
 	a.intent.aim = Vector3.RIGHT
 	b.intent.aim = Vector3.LEFT.rotated(Vector3.UP, deg_to_rad(angle))
-	# Le corps suit la visée : sans cela il garderait le cap de sa plage de départ, et selon
-	# l'île l'attaquant frapperait « dans le dos ».
-	for f in [a, b]:
-		f.heading = atan2(-f.intent.aim.x, -f.intent.aim.z)
 	return sim
 
 

@@ -592,17 +592,14 @@ func _bait_run(kit: Dictionary) -> Dictionary:
 	f.hp = kit.hp
 	var nearest := INF
 	var inside := false
-	var hunted := false # le bandit l'a pris en chasse avant d'avoir reçu le moindre coup
 	for k in 60:
 		_run_for(0.25)
-		hunted = hunted or (bandit.foe == f.id and bandit.hp >= float(bandit.stats.hp))
 		nearest = minf(nearest, Vector2(f.pos.x, f.pos.z).distance_to(camp))
 		var local: Vector3 = home.inv * f.pos
 		inside = inside or (absf(local.x) < home.half.x and absf(local.z) < home.half.y)
-	return {"nearest": nearest, "inside": inside, "took": not sim.loot.has(bait), "opened": chest.open, "alive": bandit.alive or hunted}
+	return {"nearest": nearest, "inside": inside, "took": not sim.loot.has(bait), "opened": chest.open, "alive": bandit.alive}
 
 
-## Poursuivi loin du camp, il a le droit de se défendre ; il ne va pas chercher le bandit.
 ## Sur chaque île : le témoin bien équipé entre (l'appât attire bel et bien), le bot
 ## « kit » ne franchit pas la palissade.
 func _check_keeps_out(who: String, kit: Dictionary) -> void:

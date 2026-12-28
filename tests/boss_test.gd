@@ -18,8 +18,6 @@ const NavGrid := preload("res://src/bots/nav_grid.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Duel := preload("res://tests/boss_duel.gd")
 
-const ENDING := 540.0 ## secondes : la brume finale met 495 s à se refermer sur eux
-
 var _errors := ErrorCounter.new()
 var _started := false
 var _checks := 0
@@ -420,8 +418,7 @@ func _test_views() -> void:
 	view.free()
 
 
-## Personne ne le combat : la brume finit tout de même la partie. Deux bots peuvent se tourner
-## autour jusqu'à ce qu'elle soit refermée : on la laisse aller au bout.
+## Personne ne le combat : la brume finit tout de même la partie.
 func _test_ending() -> void:
 	var f := _arena()
 	var other := _server.sim.fighters[1]
@@ -429,7 +426,7 @@ func _test_ending() -> void:
 	other.human = false
 	_put(other, Vector2(0, 40))
 	_put(f, Vector2(0, -40))
-	var limit := roundi(ENDING / Rules.TICK)
+	var limit := roundi(400.0 / Rules.TICK)
 	while _server.sim.winner_id == 0 and limit > 0:
 		_server.tick()
 		limit -= 1
