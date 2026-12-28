@@ -11,9 +11,10 @@ const Body := preload("res://src/view/body_parts.gd")
 ## Réglages du corps humain (m). armpit : creux de l'aisselle droite, vu de l'épaule (x, y) ; la
 ## manche s'ouvre en éventail autour de lui, de l'emmanchure (debout) jusqu'au bras (couché).
 ## fan : longueur de manche que vaut tout l'éventail ; sewn, free : sur cette longueur, où la manche
-## se décolle du buste et où le bras l'emporte tout à fait ; elbow, knee : demi-hauteur du pli.
+## se décolle du buste et où le bras l'emporte tout à fait ; elbow, knee : demi-hauteur du pli ;
+## elbow_at, knee_at : hauteur du coude vu de l'épaule, du genou vu de la hanche.
 const HUMAN := {"armpit": Vector2(-0.078, -0.103), "fan": 0.10, "sewn": 0.010, "free": 0.185,
-		"elbow": 0.060, "knee": 0.070}
+		"elbow": 0.060, "knee": 0.070, "elbow_at": Body.ELBOW.y, "knee_at": Body.KNEE.y}
 ## Matières dures : un morceau d'un seul tenant (boucle, rivet, épaulière) ne se tord pas, il prend
 ## les parts de son milieu.
 const HARD: Array[String] = ["metal", "os", "bois", "roche", "lueur", "bouclier", "corne", "ivoire", "boucle", "perle"]
@@ -38,14 +39,27 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 		var p := place[i]
 		match limb:
 			"bras":
-				out[i] = Vector2(_held(Vector2(p.x * side, p.y), joints), _past(p.y - Body.ELBOW.y, joints.elbow))
+				out[i] = Vector2(_held(Vector2(p.x * side, p.y), joints), _past(p.y - float(joints.elbow_at), joints.elbow))
 			"avant_bras":
 				out[i] = Vector2(1.0 - _past(p.y, joints.elbow), 0.0)
 			"cuisse":
-				out[i] = Vector2(0.0, _past(p.y - Body.KNEE.y, joints.knee))
+				out[i] = Vector2(0.0, _past(p.y - float(joints.knee_at), joints.knee))
 			"tibia":
 				out[i] = Vector2(1.0 - _past(p.y, joints.knee), 0.0)
 	return out
+
+
+## Les réglages d'un modèle : ceux du corps humain, avec les cotes de son fichier .json (« aisselle » :
+## [x, y] ; « coude », « genou » : hauteurs).
+static func joints_of(path: String) -> Dictionary:
+	var joints := HUMAN.duplicate()
+	var sizes: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	if sizes is Dictionary:
+		if sizes.has("aisselle"):
+			joints.armpit = Vector2(sizes.aisselle[0], sizes.aisselle[1])
+		joints.elbow_at = sizes.get("coude", joints.elbow_at)
+		joints.knee_at = sizes.get("genou", joints.knee_at)
+	return joints
 
 
 ## La couleur d'un sommet avec ses parts.

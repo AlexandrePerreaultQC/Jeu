@@ -4,6 +4,7 @@ extends SceneTree
 ## godot --headless --path . -s tools/blender/graver.gd [-- --seulement=corps,equipement --depuis=<dossier>]
 
 const Hinges := preload("res://src/view/hinges.gd")
+const SoftJoints := preload("res://src/view/soft_joints.gd")
 const FineMesh := preload("res://tools/blender/maille_fine.gd")
 const Decor := preload("res://src/view/decor.gd")
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
@@ -30,6 +31,14 @@ const FINE := {"lapin_garenne": 256, "renard_bruyeres": 384, "cerf_futaies": 512
 		"chauve_rousse": 512, "chauve_vampire": 512, "chauve_veilleuse": 512,
 		"araignee_roches": 512, "araignee_verre": 512, "mere_oeufs": 640, "mere_voilee": 640, "mere_champignons": 640,
 		"poney_colporteur": 704, "poney_mine": 704, "cheval_labours": 768, "cheval_raid": 768}
+## Les gens (src/creatures/folk.gd) et le côté de leur image, puis de celle de ce qu'ils tiennent :
+## rangés comme les races. Leurs membres plient en douceur (soft_joints.gd). Sources refaites par
+## tools/concepts/ia/pnj et tools/concepts/ia/habitants, puis tools/concepts/ia/gens.py.
+const FOLK := {"garde_braises": 768, "garde_routier": 768, "seigneur_noir": 768, "bandit_embusque": 768, "bandit_gibet": 768,
+		"chef_ronce": 768, "chef_suaire": 768, "naufrageur_feux": 768, "naufrageur_cloche": 768, "naufrageur_requins": 768,
+		"maitre_baudroie": 768, "maitre_baleinier": 768, "gobelin_houppe": 768, "gobelin_couteaux": 768,
+		"gobelin_champignons": 768, "gobelin_fourchettes": 768, "roi_casserole": 768, "vieille_amanite": 768}
+const HELD_SIDE := 256 ## une arme (« <modèle>_arme ») ou un bouclier (« <modèle>_ecu »)
 const FINE_QUALITY := 0.85 ## du WebP
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
@@ -84,11 +93,16 @@ const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "rab
 		"wolf_", "bear_", "pony_", "horse_", "chauve_souris_", "araignee_"]
 
 
+var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent
 var _only: PackedStringArray = [] ## vide : tout
 var _from := FROM ## « --depuis » : lire les sources ailleurs que dans assets/style
 
 
 func _initialize() -> void:
+	_fine = FINE.merged(FOLK)
+	for model: String in FOLK:
+		for held: String in ["_arme", "_ecu"]:
+			_fine[model + held] = HELD_SIDE
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seulement="):
 			_only = arg.get_slice("=", 1).split(",")
@@ -103,7 +117,7 @@ func _initialize() -> void:
 	for model: String in MODELS:
 		if FileAccess.file_exists(_from + model + ".glb") and _wanted(model):
 			_model(model)
-	for model: String in DRESSED + FINE.keys():
+	for model: String in DRESSED + _fine.keys():
 		if FileAccess.file_exists(_from + model + ".glb") and _wanted(model):
 			_dressed(model)
 	quit()
@@ -115,10 +129,10 @@ func _wanted(name: String) -> bool:
 
 func _texture(name: String) -> void:
 	var image := Image.load_from_file(ProjectSettings.globalize_path(_from + name + ".png"))
-	var side: int = HEAVY.get(name, FINE.get(name, image.get_width()))
+	var side: int = HEAVY.get(name, _fine.get(name, image.get_width()))
 	if side != image.get_width():
 		image.resize(side, side, Image.INTERPOLATE_LANCZOS)
-	if FINE.has(name):
+	if _fine.has(name):
 		print(name, " ", image.get_size(), " ", error_string(Decor.pack_picture(image, FINE_QUALITY, PICTURES + name + ".res")))
 		return
 	image.generate_mipmaps()
@@ -164,6 +178,7 @@ func _scene(name: String) -> Node:
 
 func _dressed(name: String) -> void:
 	var scene := _scene(name)
+	var joints := SoftJoints.joints_of(ProjectSettings.globalize_path(_from + name + ".json"))
 	var pieces := {}
 	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		pieces[String(node.name)] = node
@@ -181,7 +196,7 @@ func _dressed(name: String) -> void:
 		for file: String in RESHAPED:
 			wanted[file] = wanted[RESHAPED[file]] if wanted.has(RESHAPED[file]) else [RESHAPED[file]]
 	for file: String in wanted:
-		if not FINE.has(name) and DROPPED.any(func(start: String) -> bool: return file.begins_with(start)):
+		if not _fine.has(name) and DROPPED.any(func(start: String) -> bool: return file.begins_with(start)):
 			continue
 		var split: bool = WAIST.pieces.any(func(start: String) -> bool: return file.begins_with(start))
 		var tools: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()] # haut, bas
@@ -200,7 +215,8 @@ func _dressed(name: String) -> void:
 				var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 				var worn: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if name in CARVED else PackedColorArray()
 				# Coudes et genoux (hinges.gd) : poids de pliage dans le bleu et l'alpha.
-				var bends := Hinges.weights(arrays, piece, mesh.surface_get_material(k).resource_name)
+				var bends := SoftJoints.weights(arrays, piece.trim_prefix(name), mesh.surface_get_material(k).resource_name, joints) \
+						if FOLK.has(name) else Hinges.weights(arrays, piece, mesh.surface_get_material(k).resource_name)
 				for t in range(0, index.size(), 3):
 					var middle := (at[index[t]] + at[index[t + 1]] + at[index[t + 2]]) / 3.0
 					var low := int(split and middle.y < float(WAIST.height) and middle.z < float(WAIST.back))
@@ -289,7 +305,7 @@ func _save(st: SurfaceTool, file: String, corners: int, material: String) -> voi
 	st.index()
 	var arrays := st.commit_to_arrays()
 	var path := TO + "corps/" + file + ".res"
-	if FINE.has(material):
+	if _fine.has(material):
 		var fine := FineMesh.build(arrays, material)
 		print(file, " ", FineMesh.counts(fine), " ", error_string(ResourceSaver.save(PackedMesh.pack(fine), path)))
 		return

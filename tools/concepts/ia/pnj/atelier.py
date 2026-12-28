@@ -4,7 +4,9 @@ Un personnage est rangé en pièces rigides, une par os du jeu (body_rig.gd), av
 les mêmes pivots et les mêmes tailles que les modèles actuels : toutes les animations du jeu
 marchent telles quelles. Une pièce « …_d » sans « …_g » est recopiée en miroir par les photos.
 
-    python <script>.py <copie du jeu> <dossier de sortie> <choix 1 à 3> [brouillon] [tete|corps|arme]
+    python <script>.py <copie du jeu> <dossier de sortie> <choix 1 à 3> [brouillon] [leger] [tete|corps|arme]
+
+« leger » : la version rangée dans le jeu (integrer.py), mêmes formes avec moins de triangles.
 """
 import inspect
 import json
@@ -19,6 +21,7 @@ CHOICE = int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3].isdigit() else 1
 OPTIONS = sys.argv[4:]
 DRAFT = 'brouillon' in OPTIONS
 CLAY = 'argile' in OPTIONS       # aperçu de la seule sculpture (rapide), sans peinture
+LEGER = 'leger' in OPTIONS
 ONLY = [a for a in OPTIONS if a in ('tete', 'corps', 'arme')]
 HERE = os.path.dirname(os.path.abspath(__file__))
 IA = os.path.dirname(HERE)
@@ -37,6 +40,11 @@ F = np.float32
 STEP = 1.35 if DRAFT else 1.0
 QUALITY = dict(size=1024, samples=6) if DRAFT else dict(size=2048, samples=20)
 START = time.time()
+## Version du jeu : part des triangles gardée par les volumes sculptés, selon le début de leur nom (la
+## première entrée qui va), et par les petites pièces des sacs (boucles, cordes, clous). Un visage
+## garde presque tout, sinon les yeux se ferment.
+PARTS = (('peau_tete', 0.68), ('tete', 0.68), ('poing', 0.55), ('', 0.42))
+PETITES, ENTIERE = 0.52, 48      # part des petites pièces ; en dessous de ENTIERE triangles, une pièce reste telle quelle
 
 # --- Articulations du jeu (body_parts.gd), côté droit, repère du modèle -----------
 SHOULDER = np.array([0.305, 1.375, 0.0])
@@ -129,6 +137,90 @@ def say(*words):
     print('[%4.0f s]' % (time.time() - START), *words, flush=True)
 
 
+def _objet(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, detail=None, tidy=True, cache=None):
+    """Field.object pour la version du jeu : pyfqmr replie bien moins de faces que Blender à ce compte.
+    weight : là où il est petit, la maille reste plus serrée, comme dans la version entière."""
+    import pyfqmr
+    v, q = self.mesh()
+    if keep_largest:
+        v, q = L.largest(v, q)
+    if cache is not None:
+        q = q[~np.asarray(cache(v), bool)[q].all(1)]
+        used = np.unique(q)
+        new = np.zeros(len(v), q.dtype)
+        new[used] = np.arange(len(used))
+        v, q = v[used], new[q]
+    share = next(part for start, part in PARTS if name.startswith(start))
+    goal = int(max(min(tris, 120), tris * share))
+    faces = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]).astype(np.int32)
+    small = pyfqmr.Simplify()
+    small.setMesh(np.asarray(v, float), faces)
+    small.simplify_mesh(target_count=goal, aggressiveness=4, preserve_border=cache is not None, verbose=False)
+    v, t, _ = small.getMesh()
+    ob = L.raw_object(name, v, np.asarray(t, np.int32), mat)
+    if tidy:
+        L.unfold(ob, self, 4)
+    L.own_normals(ob, self)
+    L.FIELDS[ob.name] = detail or self
+    return ob
+
+
+def alleger(ob, share=PETITES, angle=50):
+    """Garde cette part des triangles d'un sac de petites pièces. Les morceaux de moins de ENTIERE
+    triangles (feuilles, plumes, clous, mèches) restent tels quels : une feuille allégée est un trou.
+    Les yeux aussi : leur pupille est peinte sur leur quadrillage, et l'allégement la déchire."""
+    import bmesh
+    import bpy
+    whole = bmesh.new()
+    whole.from_mesh(ob.data)
+    whole.faces.ensure_lookup_table()
+    seen, small = set(), []
+    eyes = {k for k, m in enumerate(ob.data.materials) if 'oeil' in m.name}
+    for f in whole.faces:
+        if f in seen:
+            continue
+        seen.add(f)
+        island, todo = [], [f]
+        while todo:
+            g = todo.pop()
+            island.append(g)
+            for e in g.edges:
+                for h in e.link_faces:
+                    if h not in seen:
+                        seen.add(h)
+                        todo.append(h)
+        if sum(len(g.verts) - 2 for g in island) < ENTIERE or island[0].material_index in eyes:
+            small.extend(g.index for g in island)
+    count = len(whole.faces)
+    if len(small) == count:
+        whole.free()
+        return ob
+    part = whole.copy()                       # les gros morceaux, allégés à part
+    part.faces.ensure_lookup_table()
+    bmesh.ops.delete(part, geom=[part.faces[i] for i in small], context='FACES')
+    rest = set(small)
+    bmesh.ops.delete(whole, geom=[f for f in whole.faces if f.index not in rest], context='FACES')
+    big = ob.copy()
+    big.data = ob.data.copy()
+    bpy.context.collection.objects.link(big)
+    part.to_mesh(big.data)
+    whole.to_mesh(ob.data)
+    part.free()
+    whole.free()
+    forme.only(big)
+    m = big.modifiers.new('m', 'DECIMATE')
+    m.ratio = share
+    bpy.ops.object.modifier_apply(modifier='m')
+    forme.only(ob)
+    big.select_set(True)
+    bpy.ops.object.join()
+    return forme.soft(ob, angle)
+
+
+if LEGER:
+    L.Field.object = _objet
+
+
 class Perso:
     """Les pièces d'un personnage, ses recettes et ses échantillons ; livrer() peint et range."""
 
@@ -144,7 +236,10 @@ class Perso:
 
     def bag(self, piece, bag, angle=50, fix=True):
         """Vide un Kitbag dans une pièce."""
-        self.put(piece, bag.objects(piece, angle, fix))
+        obs = bag.objects(piece, angle, fix)
+        if LEGER and fix:      # sans fix : des nappes à deux faces, que l'allègement troue
+            obs = [alleger(ob, angle=angle) for ob in obs]
+        self.put(piece, obs)
 
     def cache(self, start, hidden):
         """Retire d'un objet les faces qu'une autre pièce cache : hidden(points) -> vrai."""
@@ -216,6 +311,8 @@ class Perso:
         self._secours()
         options = dict(QUALITY)
         options.update(more)
+        if LEGER:
+            say('sommets rentrés sous une autre épaisseur :', enfoncer(self.pieces))
         say('faces invisibles retirées de', self.name, ':', epure(self.pieces))
         for obs in self.pieces.values():   # un objet vidé n'a plus rien à peindre
             obs[:] = [ob for ob in obs if len(ob.data.polygons)]
@@ -236,6 +333,45 @@ def _sphere(n, seed=5):
     y, a = 1 - 2 * k, np.arange(n) * 2.399963 + seed
     r = np.sqrt(1 - y * y)
     return np.stack([r * np.cos(a), y, r * np.sin(a)], 1)
+
+
+def enfoncer(pieces, cover=0.015, poke=0.006, push=0.0055, least=100):
+    """Rentre ce qui est caché sous une autre épaisseur (la manche sous la pèlerine). Allégées chacune
+    de leur côté, deux surfaces proches se traversent, et celle du dessous, peinte à l'ombre, perce en
+    taches noires. Ne touche qu'aux sommets entourés de sommets cachés : les bords restent en place.
+    least : triangles d'un objet qui compte. Rend le nombre de sommets rentrés."""
+    from mathutils.bvhtree import BVHTree
+    moved = 0
+    for piece, obs in pieces.items():
+        if piece == 'tete' or piece.startswith('poing'):   # les yeux sous les paupières, les doigts
+            continue
+        big = [ob for ob in obs if len(ob.data.polygons) >= least and ob.get('variante') is None]
+        trees = [BVHTree.FromPolygons([v.co for v in ob.data.vertices], [f.vertices for f in ob.data.polygons]) for ob in big]
+        for ob in big:
+            me = ob.data
+            under, over = np.zeros(len(me.vertices), bool), np.zeros(len(me.vertices), bool)
+            others = [t for t, o in zip(trees, big) if o is not ob]
+            for v in me.vertices:
+                n = v.normal
+                for tree in others:
+                    m = tree.ray_cast(v.co + n * 0.0003, n, cover)[1]
+                    under[v.index] |= m is not None and m.dot(n) > 0.2
+                    m = tree.ray_cast(v.co - n * 0.0003, -n, poke)[1]
+                    over[v.index] |= m is not None and m.dot(n) > 0.2
+            around = [[] for _ in me.vertices]
+            for e in me.edges:
+                a, b = e.vertices
+                around[a].append(b)
+                around[b].append(a)
+            go = []
+            for i, near in enumerate(around):
+                if near and under[i] and np.mean(under[near] | over[near]) >= 0.8 or near and over[i] and np.mean(under[near]) >= 0.6:
+                    go.append(i)
+            for i in go:
+                v = me.vertices[i]
+                v.co = v.co - v.normal * (push if under[i] else push + 0.003)
+            moved += len(go)
+    return moved
 
 
 def epure(pieces, rays=56, allow=0):

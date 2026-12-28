@@ -833,7 +833,8 @@ def trois():
     def cloth(q):
         neck = np.where(q[:, 1] > 1.28, (np.hypot(q[:, 0] / 0.172, (q[:, 2] - 0.012) / 0.142) - 1) * 0.15, 1.0)
         tear = np.where(q[:, 2] < 0, np.abs(q[:, 0] - 0.030) - 0.075 * np.clip((q[:, 1] - 1.215) / 0.17, 0, 1), 1.0)
-        hole = np.where(q[:, 1] > p.tout.pli[1] - 0.030, -0.014 - p.tout.anneau(q), 0.05)      # l'emmanchure s'arrête avant la couture du bras
+        # L'emmanchure s'arrête avant la couture du bras ; sous l'aisselle le flanc est couvert.
+        hole = -0.014 - p.tout.anneau(q) + 0.06 * L.step(p.tout.pli[1] + 0.010, p.tout.pli[1] - 0.006, q[:, 1])
         edge = np.minimum(np.minimum(neck, tear), np.minimum(hole, q[:, 1] - 0.906))
         return ((edge + 0.011 * L.fbm(q, 26, 2, 4) * (q[:, 1] > 1.0)) / 0.0050).astype(F)
     crease = B.froisse((0.15, -1, 0.1), 0.0065, 7, 3)
