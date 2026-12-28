@@ -13,6 +13,7 @@ import cuisine as U
 import gobelin_corps as G
 import habits as H
 import marine as S
+import mine as N
 import poils as W
 import sousbois as D
 import teintes as E
@@ -41,6 +42,11 @@ def suspendre(bag, field, y, a, objet, long, lift=0.014, tour=0.0, scale=1.0, ba
     M_ = X.repere(n, up) @ L.turn(0, 0, tour)
     H.fusionne(bag, s, top, M_, scale)
     return np.asarray(top, float), n
+
+
+def _attache(field, y, a, lift):
+    """Point et direction vers l'extérieur, pour pendre un objet à la ceinture."""
+    return np.asarray(H._around(field, y, a, VENTRE, lift), float), np.array([math.sin(a), 0.0, -math.cos(a)])
 
 
 def deux_bouts(bag, mat, noeud, field, ends, large=0.062, lift=0.012, seed=1):
@@ -236,7 +242,7 @@ def deux():
                 L.tube(bag, 'racine_brune', [a_ - side + n * 0.004 + (0, -0.012, 0), m + n * 0.014, b_ + side + n * 0.006 + (0, 0.010, 0)], 0.0046, 4, n=5)
     # Pèlerine de mousse : une nappe et trois rangs de brins
     hem = lambda a: 1.345 - (0.115 if math.cos(a) > 0 else 0.150) * abs(math.cos(a)) ** 1.5
-    Gm, Nm = H.mantelet(bag, 'mousse_masse', trunk, hem, 0.42, 0.62, 1.462, 7, 27, 0.012, 0.010, folds=9, fold=0.010, jag=lambda u: 0.10 * math.sin(u * 40), seed=3)
+    Gm, Nm = H.mantelet(bag, 'mousse_masse', trunk, hem, 0.42, 0.62, 1.462, 7, 27, 0.018, 0.010, folds=9, fold=0.010, jag=lambda u: 0.10 * math.sin(u * 40), seed=3)
     for i, long in ((6, 0.062), (4, 0.052), (2, 0.044)):
         row = K.resample(Gm[i], 40)
         nor = L.unit(K.resample(Nm[i], 40))
@@ -305,13 +311,202 @@ def deux():
     # --- Peinture
     G.peindre(p, v, 'lilas', (214, 196, 96), 28, 0.7)
     D.matieres(p)
-    p.paint(dessus_chapeau=D.peau_chapeau(at, r, (58, 22, 38), (124, 66, 70), (188, 172, 142), 5, 0.42, 0.5, (176, 140, 118)), lueur_lamelles=D.lamelles(at, r, nombre=60), verrue=lambda t: E.drap(t, (142, 126, 100), (204, 190, 160), 6, dirt=0.3))
+    p.paint(dessus_chapeau=D.peau_chapeau(at, r, (38, 14, 25), (92, 38, 44), (172, 156, 126), 5, 0.42, 0.5, (150, 112, 90)), lueur_lamelles=D.lamelles(at, r, nombre=60, force=0.86), verrue=lambda t: E.drap(t, (120, 104, 80), (184, 170, 140), 6, dirt=0.35))
     p.tile(polypore=T.Swatch(M.cap_tile((66, 40, 28), (186, 128, 74), (240, 224, 190), (206, 188, 152), 6, spots=0, bands=0.34), 0.15, 0.22, 1.2, unit=True),
            chapeau_brun=T.Swatch(M.cap_tile((112, 66, 34), (176, 122, 66), (0, 0, 0), (206, 180, 138), 9, spots=0), 0.08, 0.12, 0.9, unit=True),
-           brins_mycelium=T.Swatch(M.strand_tile((120, 116, 104), (186, 182, 166), (222, 220, 206), 7, 26, wave=0.05, gap=0.5), 0.12, 0.05, 1.0, unit=True))
+           brins_mycelium=T.Swatch(M.strand_tile((104, 98, 84), (158, 152, 132), (194, 190, 170), 7, 26, wave=0.05, gap=0.5), 0.12, 0.05, 1.0, unit=True))
     p.finesse('tete_dessus_chapeau', 1.2)
     return p, D.dague_silex(), None
 
 
+def trois():
+    """Le rat des galeries : il creuse la nuit sous le château et revend ce qui brille. Capuche de
+    cuir rembourrée, chandelle à miroir sur le front, tablier de carrier, hotte d'osier pleine de
+    cristaux qui luisent, et son rat apprivoisé sur la tête."""
+    fresh()
+    regime(0.60)
+    p = Perso('corps')
+    rnd = random.Random(183)
+    v = G.Tete(largeur=0.97, leve=-0.62, tombe=0.55, oreille=1.00, oreille_haut=1.05, sourire=0.55, gueule=0.40, bouche=0.86, nez=1.18, nez_gros=0.86, crochu=0.15, bosse=0.2, joues=0.10, menton=0.85, oeil=1.24, ouvert=0.84, pente=0.10, pommettes=1.15, machoire=0.92, verrues=5, dechire=((-1, 0.55, -1.0, 0.014), (1, 0.78, 1.0, 0.012)), seed=183)
+    vol = G.nu(p, v, ventre=0.74, maigre=0.70, bosse=1.15, dents=dict(haut=8, bas=8, crocs=None, seed=8, manque=0.25))
+    trunk = vol['tronc']
+    # Chemise de toile, jupon du même tissu
+    limp = B.froisse((0.1, -1, 0.1), 0.0075, 8, 12)
+
+    def col(q):
+        ring = np.hypot(q[:, 0] / 0.150, (q[:, 2] + 0.02) / 0.140)
+        neck = np.where(q[:, 1] > 1.36, (ring - 1) * 0.14, 1.0)
+        arm = (0.262 - np.abs(q[:, 0])) + 0.25 * np.maximum(1.30 - q[:, 1], 0)
+        return (np.minimum(neck, arm) / 0.008).astype(F)
+    _, toile = H.couche(trunk, col, 0.0075, 'chemise', 'toile_chemise', 0, limp, mesh=False)
+    B.haut_bas(p, toile, 'chemise', 'toile_chemise', (1500, 500), cut=0.86)
+    cache = lambda q: col(q.astype(F)) > 2.4
+    p.cache('peau_haut', cache)
+    p.cache('peau_bas', lambda q: cache(q) & (q[:, 1] > 0.76))
+    ob, sac = jupon(trunk, 0.600, (0.262, 0.236), 9, 0.013, 0.050, 9, mat='toile_chemise', tris=1100, froisse=0.0080)
+    p.put('bassin', ob)
+    # Bassin : ceinture, tablier de cuir devant, cuir de glisse derrière, outils
+    low = L.Kitbag()
+    B.ceinture(p, sac, 0.856, 0.054, tilt=0.030, bag=low, a=-0.24, boucle=(0.066, 0.062), lift=0.007)
+    fil = lambda a: 0.856 - 0.030 * math.cos(a) - 0.018
+    H.pan(low, 'cuir_tablier', sac, 0.0, 0.830, 0.568, 0.250, 0.017, 0.030, 9, 7, 0.0080, 0.008, 1.06, 0.022, 4, VENTRE)
+    Gp, Np = H.pan(low, 'cuir_poche', sac, -0.34, 0.752, 0.664, 0.096, 0.030, 0.014, 4, 4, 0.0070, 0.0, 0.96, 0.0, 6, VENTRE)
+    H.rivets(low, 'metal_fers', [Gp[0, 0], Gp[0, -1]], [Np[0, 0], Np[0, -1]], 0.0062, 6)
+    for k, x in enumerate((-0.62, 0.0, 0.55)):                         # craies et mèche dans la poche
+        q = (Gp[0, 1] + Gp[0, 2]) / 2 + (Gp[0, 2] - Gp[0, 1]) * x - Np[0, 1] * 0.006
+        L.tube(low, 'cire', [q + (0, -0.02, 0), q + (0.002 * k, 0.030 + 0.012 * (k % 2), 0)], [0.0068, 0.0060], 6, n=3)
+    H.pan(low, 'cuir_tablier', sac, math.pi, 0.836, 0.640, 0.300, 0.014, 0.022, 7, 7, 0.0090, 0.004, 0.72, 0.0, 5, VENTRE)
+    N.maillet(low, 'metal_outil', 'bois_manche', *[np.asarray(q, float) for q in _attache(sac, fil(1.02), 1.02, 0.044)])
+    for k, a in enumerate((1.42, 1.60, 1.78)):
+        N.burin(low, 'metal_outil', *_attache(sac, fil(a) + 0.004, a, 0.020), long=0.170 - 0.022 * k)
+    B.bourse(p, 'bassin', *_attache(sac, fil(-1.02), -1.02, 0.012), size=1.12, seed=3)
+    q, n = _attache(sac, fil(-1.02) - 0.022, -1.02, 0.045)
+    N.grappe(low, 'lueur_cristal', q, (n[0], 0.9, n[2]), 5, 0.060, 0.0110, 5, 0.018, 0.55)
+    for k in range(4):                                                  # corde lovée
+        a, c = -1.62, 0.0
+        q, n = _attache(sac, fil(a) - 0.068, a, 0.020 + 0.006 * (k % 2))
+        t = np.cross(n, (0, 1.0, 0))
+        K.closed_tube(low, 'corde', [q + t * (0.040 + 0.004 * k) * math.sin(b) + np.array([0, 1.0, 0]) * (0.072 - 0.003 * k) * math.cos(b) + n * 0.005 * math.sin(2 * b + k) for b in np.arange(22) / 22 * math.tau], 0.0062, 5, n)
+    p.bag('bassin', low, 48)
+    # Torse : bavette du tablier et ses bretelles
+    bag = L.Kitbag()
+    ang = np.linspace(-0.66, 0.66, 9)
+    ys = [lambda a: 1.318 - 0.060 * abs(a) ** 1.5, 1.250, 1.170, 1.090, 1.010, 0.940, 0.872]
+    Gb = H.grille(toile, ys, ang, 0.010, VENTRE)
+    Nb = H.coque(bag, 'cuir_tablier', Gb, 0.0085)
+    H.jonc(bag, 'cuir_lacet', Gb, Nb, 0.0052, 5, 0.001, skip=('bas',))
+    for s, j in ((-1, 0), (1, -1)):
+        top = Gb[0, j]
+        info = K.strap(bag, 'cuir_lacet', toile, [top + (0, -0.020, 0), (s * 0.150, 1.400, -0.090), (s * 0.168, 1.462, 0.01), (s * 0.140, 1.400, 0.17), (-s * 0.030, 1.200, 0.21), (-s * 0.150, 1.020, 0.12)], 0.034, 0.0080, 0.006, 30)
+        K.buckle(bag, 'metal_boucle', info[0][2] + info[1][2] * 0.004, info[1][2], info[2][2], 0.044, 0.040, 0.0046)
+        H.rivets(bag, 'metal_fers', [top + Nb[0, j] * 0.004 + (0, -0.026, 0)], [Nb[0, j]], 0.0080, 7)
+    Gq = H.grille(toile, [1.120, 1.078, 1.030, 0.985], np.linspace(-0.02, 0.44, 5), 0.0225, VENTRE)      # poche de poitrine
+    Nq = H.coque(bag, 'cuir_poche', Gq, 0.0075)
+    H.rivets(bag, 'metal_fers', [Gq[0, 0], Gq[0, -1], Gq[-1, 0], Gq[-1, -1]], [Nq[0, 0], Nq[0, -1], Nq[-1, 0], Nq[-1, -1]], 0.0056, 6)
+    top = (Gq[0, 1] + Gq[0, 3]) / 2 - Nq[0, 2] * 0.010
+    N.grappe(bag, 'lueur_cristal', top + (0, -0.012, 0), (0.05, 1.0, -0.12), 5, 0.088, 0.0125, 8, 0.018, 0.5)
+    # Col de taupe, griffes de fouisseur en collier
+    hem = lambda a: 1.372 - 0.030 * math.cos(a) - (0.050 if math.cos(a) < 0 else 0.0) * abs(math.cos(a))
+    Gm, Nm = H.mantelet(bag, 'poil_masse', toile, hem, 0.20, 0.34, 1.470, 6, 29, 0.010, 0.020, seed=5)
+    for i, long in ((5, 0.060), (3, 0.052), (1, 0.044)):
+        row, nor = K.resample(Gm[i], 44), L.unit(K.resample(Nm[i], 44))
+        B.ourlet_fourrure(bag, 'poil_col', row + nor * 0.008, L.unit(nor * 0.55 + (0, -0.85, 0)), long, 0.0200, 20 + i, rows=1 if i < 5 else 2)
+    neck = np.array([H._around(H.union(toile), 1.268 - 0.030 * math.cos(a * 2.2), a, VENTRE, 0.024) for a in np.linspace(-0.80, 0.80, 15)], float)
+    K.rope(bag, 'corde', neck, 0.0040, 26, sides=4)
+    for k in range(1, 14, 2):
+        q = neck[k]
+        n = L.unit(q * (1, 0, 1) - (0, 0, VENTRE[1]))
+        ln = 0.050 - 0.010 * abs(k - 7) / 6
+        L.tube(bag, 'griffe_taupe', [q + n * 0.003, q + n * 0.010 + (0, -ln * 0.5, 0), q + n * 0.004 + (0, -ln, 0)], [0.0085, 0.0068, 0.0008], 6, n=6, flat=0.65, up=n)
+    # Hotte : osier, cristaux en gerbe, roche, pic et corde
+    dans = N.hotte(bag, 'osier', 'osier_bord', (0.0, 0.975, 0.285), (0.100, 0.146), 0.335, 0.82, 30, 0.14)
+    for k in range(17):
+        a, q = k * 2.399 + 0.6, math.sqrt((k + 0.3) / 17)
+        d = np.array([0.95 * q * math.sin(a), 1.0, 0.70 * q * math.cos(a) + 0.10])
+        o = dans(0.100 * q * math.sin(a), 0.275, 0.078 * q * math.cos(a))
+        N.cristal(bag, 'lueur_cristal', o, d, (0.50 - 0.20 * q) * rnd.uniform(0.86, 1.14), (0.030 - 0.009 * q) * rnd.uniform(0.9, 1.15), 40 + k, 6, 0.24, 0.5)
+    for k in range(9):
+        a = k / 9 * math.tau + 0.3
+        N.caillou(bag, 'roche', dans(0.108 * math.sin(a), 0.318, 0.086 * math.cos(a)), (0.3 * math.sin(a), 1, 0.3 * math.cos(a)), rnd.uniform(0.022, 0.036), 60 + k)
+    for s in (-1, 1):                                                   # bretelles de corde
+        K.rope(bag, 'corde', pousse(toile, [(s * 0.085, 1.250, 0.230), (s * 0.150, 1.400, 0.170), (s * 0.178, 1.462, 0.02), (s * 0.168, 1.350, -0.100), (s * 0.200, 1.190, -0.070), (s * 0.205, 1.080, 0.030), (s * 0.120, 1.030, 0.170)], 0.026), 0.0095, 40, sides=6)
+    N.pic(bag, 'metal_outil', 'bois_manche', (0.262, 1.560, 0.318), (0.40, 1.0, -0.05), (0.10, 0.0, -1.0), 0.205, 0.66, 0.0130)
+    for k in range(5):
+        q = dans(-0.150 - 0.003 * (k % 2), 0.185, 0.010)
+        K.closed_tube(bag, 'corde', [q + np.array([-0.010 - 0.010 * math.sin(2 * b + k), (0.088 - 0.004 * k) * math.cos(b), (0.058 + 0.004 * k) * math.sin(b)]) for b in np.arange(22) / 22 * math.tau], 0.0070, 5, (-1.0, 0, 0))
+    p.bag('torse', bag, 38)
+    # Bras : épaulière de cuir hérissée de cristaux ; corde ; manchette et burins
+    b = L.Kitbag()
+    arm = vol['bras']
+    H.epauliere(b, 'cuir_tablier', (0.012, 0.000, 0.0), (0.112, 0.104, 0.112), (1.0, 0.62, 0.0), (1.20, 1.10), 6, 11, 0.0075, 0.0048, 'cuir_lacet')
+    for a in np.linspace(-1.15, 1.15, 7):                               # clous le long du bord
+        w = L.unit(np.array([0.92 * math.cos(a), 0.02 + 0.10 * math.cos(a), math.sin(a)]))
+        K.dome(b, 'metal_fers', np.array([0.012, 0.004, 0.0]) + w * (0.112, 0.104, 0.112) + w * 0.005, w, 0.0068, 0.6, 7)
+    for k, (d, ln, r) in enumerate((((0.75, 1.0, -0.05), 0.105, 0.0150), ((1.0, 0.72, -0.45), 0.074, 0.0125), ((1.0, 0.70, 0.42), 0.080, 0.0125), ((0.35, 1.0, -0.40), 0.060, 0.0110))):
+        w = L.unit(np.array(d))
+        N.cristal(b, 'lueur_cristal', np.array([0.014, 0.010, 0.0]) + w * (0.112, 0.104, 0.104), w, ln, r, 80 + k, 6, 0.32, 0.4)
+    K.coil(b, 'corde', arm, -0.105, -0.150, 3.0, 0.0072, 34, sides=5)
+    p.bag('bras_d', b, 38)
+    b = L.Kitbag()
+    fore = vol['avant']
+    H.fut(b, 'cuir_tablier', fore, (-0.050, -0.100, -0.160, -0.215), 16, 0.010, (0, -0.010), 0.0060, 0.0042, 'cuir_lacet')
+    for y in (-0.078, -0.180):
+        K.closed_tube(b, 'cuir_lacet', [np.asarray(H._around(fore, y, a, (0, -0.010), 0.019), float) for a in np.arange(18) / 18 * math.tau], 0.0058, 5, (0, 1.0, 0))
+    for k, a in enumerate((0.95, 1.45, 1.95)):
+        q = np.asarray(H._around(fore, -0.045 + 0.006 * (k % 2), a, (0, -0.010), 0.024), float)
+        N.burin(b, 'metal_outil', q, (math.sin(a), 0, -math.cos(a)), long=0.165, r=0.0070)
+    G.deux_cotes(p, 'avant_bras', b, 46)
+    # Jambes : genouillères cloutées, bandes de cuir
+    b = L.Kitbag()
+    shin = vol['tibia']
+    s_ = L.Kitbag()
+    R.tourne(s_, 'cuir_tablier', [(0.0, 0.032), (0.022, 0.029), (0.040, 0.017), (0.050, 0.000), (0.052, -0.012)], 16, (0, 0, 0), 1.0, 1.25, 0.0060)
+    H.fusionne(b, s_, (0, 0.000, -0.040), U.vers((0, 0.08, -1.0)))
+    for a, r in ((0.4, 0.034), (2.5, 0.034), (4.6, 0.034), (0.0, 0.0)):
+        K.dome(b, 'metal_fers', (r * math.sin(a), 0.002 + 1.1 * r * math.cos(a), -0.076 + 0.010 * (r > 0)), (0.5 * math.sin(a) * (r > 0), 0.5 * math.cos(a) * (r > 0), -1.0), 0.0080, 0.6, 7)
+    for y in (0.026, -0.026):
+        K.coil(b, 'cuir_lacet', shin, y, y, 1.02, 0.0066, 16, sides=4)
+    p.bag('tibia_d', b, 46)
+    p.put('tibia_d', H.couche(shin, lambda q: np.minimum(-0.092 - q[:, 1], q[:, 1] + 0.306) / 0.008, 0.0085, 'bandes', 'cuir_bande', 460, B.froisse((1.0, 0.30, 0.0), 0.0050, 13, 7))[0])
+    # Tête : la capuche rembourrée, sa couture, la chandelle, le rat ; dents et moustaches de rongeur
+    b = L.Kitbag()
+    os_ = v.casque(0.0050)
+    joue = lambda y: np.interp(y, [-0.170, -0.090, -0.020, 0.050, 0.090], [0.150, 0.146, 0.150, 0.150, 0.128])      # bord devant les oreilles
+    front = lambda x: 0.094 - 1.1 * np.asarray(x) ** 2
+    loc = lambda q: (q[:, 0] - G.CENTRE[0], q[:, 1] - G.CENTRE[1], G.CENTRE[2] - q[:, 2])
+
+    def cuir(q):
+        x, y, f = loc(q)
+        a, b_ = np.abs(x) - joue(y), y - front(x)
+        k = np.maximum(0.030 - np.abs(a - b_), 0) / 0.030
+        e = np.maximum(a, b_) + k * k * 0.030 * 0.25
+        return (np.minimum(np.where(f > 0.0, e, 1.0), y + 0.150 - 0.10 * L.step(0.05, -0.10, f)) / 0.0055).astype(F)
+
+    def bourre(q, n):
+        x, y, f = loc(q)
+        a = np.arctan2(x, f + 0.02)
+        rolls = 0.5 + 0.5 * np.cos(np.arctan2(x, y + 0.02) * 9)                                   # boudins piqués, du front à la nuque
+        top = L.step(0.045, 0.090, y)
+        limp = 0.0045 * np.sin(y * 150 + 1.6 * np.sin(a * 3)) * L.step(-0.03, -0.11, y)
+        return (0.0125 * top * np.sqrt(rolls) + limp + 0.0020 * L.fbm(q, 18, 3, 4)).astype(F)
+    hood, cf = H.couche(os_, cuir, 0.0080, 'capuche', 'cuir_capuche', 2300, bourre, band=0.035)
+    p.put('tete', hood)
+    p.cache('peau_tete', lambda q: (cuir(q.astype(F)) > 3.0) & (np.abs(q[:, 0]) < 0.205))
+    rim = v.casque(0.0125)
+    tour_ = [(-float(joue(y)), y) for y in np.linspace(-0.148, 0.050, 11)] + [(x, float(front(x)) - 0.030 * (abs(x) / 0.150) ** 6) for x in np.linspace(-0.136, 0.136, 15)] + [(float(joue(y)), y) for y in np.linspace(0.050, -0.148, 11)]
+    line = [rim.front(x, G.CENTRE[1] + y) for x, y in tour_]
+    line = K.smooth_line(np.array([q for q in line if q is not None], float), 3)
+    L.tube(b, 'cuir_lacet', line, 0.0066, 6, up=(0, 0, -1.0), n=52)
+    for s in (-1, 1):                                                   # jugulaire nouée
+        q = line[0] if s < 0 else line[-1]
+        L.tube(b, 'cuir_lacet', [q + (0, 0.020, 0), q + (-s * 0.010, -0.018, 0.004), np.asarray(v.at(s * 0.060, -0.196, 0.076), float), np.asarray(v.at(s * 0.004, -0.212, 0.096), float)], 0.0064, 5, n=10)
+    at = np.asarray(cf.front(0.088, G.CENTRE[1] + 0.106), float)
+    miroir = N.chandelle_reflecteur(b, 'metal_laiton', 'cire', 'meche_noire', 'lueur_chandelle', at + (0, -0.006, -0.006), (0.10, 0.10, -1.0), (0, 1, 0.05), 1.16)
+    tour = [np.asarray(cf.around(G.CENTRE[1] + 0.088 + 0.010 * math.cos(a), a, (0, G.CENTRE[2])), float) for a in np.arange(36) / 36 * math.tau]
+    tour = np.array(tour) + L.unit((np.array(tour) - np.array(G.CENTRE)) * (1, 0, 1)) * 0.003
+    K.closed_tube(b, 'cuir_lacet', K.smooth_line(tour, 2, True), 0.0088, 5, (0, 1.0, 0))
+    siege = np.asarray(cf.cast(np.array([-0.052, 1.80, -0.060]), np.array([0, -1.0, 0])), float)
+    N.poser_rat(p, 'tete', b, siege + (0, 0.001, 0), (0.12, 0.0, -1.0), (-0.12, 1.0, 0.02), 1.24, [(0, 0.014, 0.086), (-0.016, 0.000, 0.122), (-0.030, -0.040, 0.150), (-0.022, -0.090, 0.166), (-0.044, -0.135, 0.158)])
+    x0, y0, f0 = v.fente[3]
+    for s in (-1, 1):                                                   # incisives
+        q = np.asarray(v.at(s * 0.0098, y0 + v.baille + 0.006, f0 - 0.001), float)
+        L.tube(b, 'dent_gob', [q, q + (0, -0.020, -0.007), q + (-s * 0.001, -0.041, -0.006)], [0.0096, 0.0092, 0.0050], 6, n=6, flat=0.55, up=(1.0, 0, 0))
+        for k in range(4):                                              # moustaches
+            q = np.asarray(v.sur(s * (0.040 + 0.006 * (k % 2)), -0.056 - 0.012 * k, -0.002), float)
+            L.tube(b, 'griffe', [q, q + (s * 0.050, 0.016 - 0.012 * k, -0.018), q + (s * 0.112, 0.012 - 0.026 * k, 0.004)], [0.0016, 0.0012, 0.0004], 3, n=6)
+    X.anneau(b, 'metal_fers', v.oreille(-1, 0.72, -0.86) + np.array([0, -0.014, 0]), 0.017, 0.0032, (1.0, 0.2, 0.3), 12, 5)
+    p.bag('tete', b, 46)
+    # --- Peinture
+    G.peindre(p, v, 'ardoise', (196, 190, 214), 38, 0.55)
+    p.paint(lueur_oeil=G.oeil((132, 112, 168), (56, 44, 70), 0.50, (44, 28, 66)))
+    N.matieres(p)
+    p.paint(toile_chemise=toile_de_sac((40, 38, 40), (96, 90, 84), 7, mud=(0.74, 0.58)), cuir_tablier=E.lisse(N.cuir_mineur((42, 31, 24), (104, 78, 54), 4), 0.45), cuir_poche=E.lisse(N.cuir_mineur((34, 25, 20), (84, 60, 42), 6), 0.45), cuir_capuche=E.lisse(N.cuir_mineur((30, 24, 21), (80, 60, 46), 8, part=0.28), 0.40), cuir_lacet=E.cuir((26, 20, 17), (72, 54, 40), seed=5), cuir_ceinture=E.cuir((28, 21, 17), (78, 56, 40), width=0.054, seed=6), cuir_bande=bandelettes((40, 31, 26), (88, 68, 52), 0.030, 6, mud=(-0.20, -0.33)), cuir_bourse=E.cuir((40, 29, 22), (96, 70, 48), seed=7),
+            poil_masse=N.fourrure_rat((20, 20, 22), (52, 50, 52), (90, 86, 84), (0, -1.0, 0), 6), osier=N.osier((0.0, 0.975, 0.285)), osier_bord=lambda t: M.cord(t, (58, 42, 26), (140, 108, 66), 0.0070), griffe_taupe=G.griffe_peinte, metal_outil=lambda t: E.acier(t, (34, 35, 39), (128, 130, 134), 0.75, 0.30, 5, scratch=0.9), metal_fers=acier(0.45, 0.6, 4), metal_boucle=lambda t: E.laiton(t, seed=3), metal_laiton=lambda t: E.laiton(t, seed=5, verdigris=0.25),
+            lueur_miroir=N.poli(miroir))
+    p.finesse('tete_lueur_miroir', 1.4)
+    p.finesse('torse_lueur_cristal', 1.2)
+    return p, N.eclat(), None
+
+
 if __name__ == '__main__':
-    B.finir(*{1: un, 2: deux}[CHOICE](), tete=1.52)
+    B.finir(*{1: un, 2: deux, 3: trois}[CHOICE](), tete=1.52)

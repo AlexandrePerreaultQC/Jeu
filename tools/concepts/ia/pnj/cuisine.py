@@ -340,3 +340,225 @@ def ciseau():
         K.lame(b, 'etoffe_chiffon', np.array([q, q + d * 0.030, q + d * 0.066 + (0, -0.010, 0.006), q + d * (0.084 + 0.008 * (k % 2)) + (0, -0.026, 0.0)]), np.array([0.006, 0.013, 0.011, 0.004]), np.repeat(np.array([[0, 0, -1.0]]), 4, 0), 0.25, random.Random(k), True)
     w.bag('arme', b, 44)
     return w
+
+
+# --- L'attirail du tireur ---------------------------------------------------------------------------
+
+def entonnoir(bag, mat, at, r=0.205, cone=0.150, bec=0.095, pente=0.0, roulis=0.0, sides=32, penche=0.0):
+    """Entonnoir retourné en chapeau, jonc au bord, anse sur le côté. Rend le haut du bec."""
+    s = L.Kitbag()
+    h = cone + bec
+
+    def warp(a, q, y):
+        return 0.0, 0.0
+    R.tourne(s, mat, [(0.0, h - 0.006), (0.0125, h - 0.004), (0.0170, h), (0.0205, h - 0.008), (0.0250, cone + bec * 0.45), (0.0330, cone + 0.004), (0.0500, cone * 0.90), (r * 0.62, cone * 0.42), (r * 0.94, 0.012), (r, 0.004), (r * 1.035, 0.0), (r * 1.035, -0.006)], sides, inner=0.0032, warp=warp)
+    for y, q in ((0.004, r * 1.030), (cone * 0.93, 0.0475), (h - 0.004, 0.0195)):
+        K.closed_tube(s, mat, [(q * math.sin(a), y, -q * math.cos(a)) for a in np.arange(sides) / sides * math.tau], 0.0044, 5, (0, 1.0, 0))
+    X.anneau(s, mat, (r * 0.80 + 0.018, cone * 0.40, 0), 0.026, 0.0046, (0, 0, 1.0), 12, 5)
+    M_ = L.turn(pente, 0, roulis)
+    H.fusionne(bag, s, at, M_)
+    return np.asarray(at, float) + M_ @ np.array([0, h, 0]), M_
+
+
+def moule(bag, mat, at, axe, haut=(0, 1, 0), r=0.100, high=0.060, cannelures=8, taille=1.0):
+    """Moule à gâteau cannelé, vu de dessous."""
+    s = L.Kitbag()
+
+    def warp(a, q, y):
+        k = math.sin(math.pi * min(max((q - 0.020) / (r - 0.020), 0.0), 1.0)) ** 0.6 if 0.020 < q < r else 0.0
+        return 0.0095 * k * math.cos(cannelures * a), 0.0
+    R.tourne(s, mat, [(0.0, high * 0.72), (0.017, high * 0.74), (0.028, high * 0.98), (0.046, high), (0.068, high * 0.84), (0.088, high * 0.42), (r, 0.004), (r * 1.08, 0.0), (r * 1.08, -0.006)], cannelures * 4, inner=0.0030, warp=warp)
+    H.fusionne(bag, s, at, vers(axe, haut), taille)
+
+
+def bat_fourchette(bag, metal, bois, plume, at, way, face, long=0.62, seed=1, tete=0.200, large=0.034):
+    """Flèche de gobelin : une fourchette liée au bout d'une baguette. at : le talon ; way : la pointe."""
+    rnd = random.Random(seed)
+    w = L.unit(np.asarray(way, float))
+    n = np.asarray(face, float)
+    n = L.unit(n - w * (n @ w))
+    o = np.asarray(at, float)
+    top = o + w * (long - tete * 0.62)
+    L.tube(bag, bois, [o, o + w * long * 0.4 + n * 0.003, top + w * 0.03], [0.0062, 0.0056, 0.0060], 6, n=4)
+    s = L.Kitbag()
+    fourchette(s, metal, tete, large)
+    H.fusionne(bag, s, top - w * 0.02 + n * 0.007, X.repere(n, -w))
+    for k in range(3):
+        c = top + w * (0.004 + 0.012 * k)
+        K.closed_tube(bag, 'corde', [c + (n * math.cos(a) + np.cross(w, n) * math.sin(a)) * 0.0105 for a in np.arange(8) / 8 * math.tau], 0.0034, 4, w)
+    if plume:
+        for k in range(3):
+            a = k / 3 * math.tau + 0.4
+            d = n * math.cos(a) + np.cross(w, n) * math.sin(a)
+            K.leaf(bag, plume, o + w * 0.015, w + d * 0.18, np.cross(w, d), 0.090, 0.024, 0.05, rnd, 0.02)
+
+
+def bouteilles(bag, metal, verre, v, avance=0.010, r=0.0470):
+    """Lunettes : deux culs de bouteille sertis de cuivre devant les yeux d'une Tete."""
+    x, y, f, re = v.oeil
+    marks = []
+    for s in (-1, 1):
+        c = np.asarray(v.at(s * (x + 0.004), y + 0.004, f + re * 0.95), float)
+        axe = L.unit(np.array([s * 0.24, 0.04, -1.0]))
+        M_ = vers(axe, (0, 1, 0))
+        k = L.Kitbag()
+        R.tourne(k, metal, [(r * 0.90, avance + 0.0150), (r * 0.97, avance + 0.0190), (r * 1.06, avance + 0.0160), (r * 1.08, avance), (r * 1.14, avance * 0.5 - 0.004), (r * 1.17, -0.022), (r * 1.06, -0.034)], 24, inner=0.0040)
+        H.fusionne(bag, k, c, M_)
+        a = np.arange(24) / 24 * math.tau
+        q = (0.02, 0.30, 0.58, 0.82, 1.0)
+        P = np.array([[c + M_ @ np.array([r * 0.97 * u * math.sin(b), avance + 0.0150 + 0.0130 * (1 - u * u), -r * 0.97 * u * math.cos(b)]) for b in a] for u in q])
+        bag.grid(verre, P, np.array(q), np.arange(25) / 24, closed=True)
+        for b in np.arange(4) / 4 * math.tau + 0.5:
+            K.dome(bag, metal, c + M_ @ np.array([r * 1.115 * math.sin(b), avance * 0.5, -r * 1.115 * math.cos(b)]), M_ @ np.array([math.sin(b) * 0.6, 1.0, -math.cos(b) * 0.6]), 0.0055, 0.6, 6, 1)
+        marks.append((c, M_))
+    a, b = marks
+    p0, p1 = a[0] + a[1] @ np.array([r * 1.10, avance * 0.6, 0]), b[0] + b[1] @ np.array([-r * 1.10, avance * 0.6, 0])
+    if p0[0] > p1[0]:
+        p0, p1 = p1, p0
+    L.tube(bag, metal, [p0 + (-0.012, 0, 0.004), p0 + (0.004, 0.012, -0.006), (p0 + p1) / 2 + (0, 0.020, -0.010), p1 + (-0.004, 0.012, -0.006), p1 + (0.012, 0, 0.004)], 0.0070, 6, n=9)
+    return marks
+
+
+def botte(step=0.0032, large=1.0):
+    """Vieille botte éculée, coordonnées prises du genou : tige plissée, semelle clouée. Rend le volume."""
+    f = L.Field(L.ticks(-0.092, 0.092, step * STEP), L.ticks(-0.420, -0.030, step * STEP), L.ticks(-0.260, 0.108, step * STEP))
+    f.path([(0, -0.052, 0.004), (0, -0.120, 0.002), (0, -0.230, 0.006), (0, -0.330, 0.012)], [0.071, 0.066, 0.057, 0.052], 0.02, 18)
+    f.path([(0, -0.330, 0.018), (0, -0.362, 0.030), (0, -0.372, -0.030), (0, -0.374, -0.110), (0, -0.372, -0.178)], [0.050, 0.050, 0.047, 0.045 * large, 0.040 * large], 0.030, 26)
+    f.ell((0, -0.360, -0.180), (0.054 * large, 0.038, 0.052), 0.03)
+    f.path([(0, -0.020, 0.004), (0, -0.090, 0.004)], [0.063, 0.052], 0.004, 8, 'cut')
+    f.path([(-0.030, -0.050, -0.066), (0, -0.058, -0.074), (0.030, -0.050, -0.066)], [0.014, 0.018, 0.014], 0.010, 8, 'cut')
+
+    def plis(p, n):
+        y, a = p[:, 1], np.arctan2(p[:, 0], -p[:, 2])
+        k = np.sin(y * 118 + 1.3 * np.sin(a * 2 + 1) + 0.8 * np.sin(a * 5))
+        ankle = np.exp(-((y + 0.300) / 0.040) ** 2) + 0.55 * np.exp(-((y + 0.180) / 0.070) ** 2)
+        sole = L.step(-0.388, -0.394, y)
+        return (0.0058 * k * ankle * (1 - sole) + 0.0062 * sole + 0.0018 * L.fbm(p, 26, 3, 5)).astype(F)
+    f.push(plis, None, None, 0.02)
+    f.shape(lambda X, Y, Z: F(-0.4115) - Y, (-0.2, -0.43, -0.4), (0.2, -0.36, 0.2), 0.003, 'keep')
+    f.box((0, -0.404, -0.036), (0.060, 0.010, 0.016), 0.003, 0.004, None, 'cut')                        # cambrure devant le talon
+    return f
+
+
+# --- Peinture du tireur -----------------------------------------------------------------------------
+
+def pieces(p, pas=(0.080, 0.074), seed=3, radius=0.19, center=(0.0, 0.0)):
+    """Patchwork autour du corps : clé de la pièce (0 à 1), distance à la couture, place dans la pièce."""
+    p = np.asarray(p, F)
+    u = np.arctan2(p[:, 0] - F(center[0]), -(p[:, 2] - F(center[1]))) * F(radius)
+    v = p[:, 1] + F(0.006) * np.sin(u * 30)
+    j = np.floor(v / pas[1])
+    w = u / pas[0] + 0.5 * (j % 2) + 0.25 * np.sin(j * 12.9 + seed)
+    i = np.floor(w)
+    x, y = (w - i) * pas[0], v - j * pas[1]
+    d = np.minimum(np.minimum(x, pas[0] - x), np.minimum(y, pas[1] - y))
+    key = np.modf(np.abs(np.sin(i * 127.1 + j * 311.7 + seed * 17.0) * 43758.5453))[0]
+    return key.astype(F), d.astype(F), x.astype(F), y.astype(F)
+
+
+def bourre(pas=(0.080, 0.074), seed=3, radius=0.19, center=(0.0, 0.0), haut=0.0068, plis=None):
+    """Relief assorti à rapiece() : chaque pièce est bombée, la couture en creux."""
+    def relief(q, n):
+        _, d, _, _ = pieces(q, pas, seed, radius, center)
+        h = haut * np.sqrt(np.clip(d / 0.026, 0, 1)) - 0.0020 * np.exp(-(d / 0.0030) ** 2)
+        return (h + (plis(q, n) if plis else 0)).astype(F)
+    return relief
+
+
+ETOFFES = (   # (clair, sombre, motif) : motif 0 uni, 1 carreaux, 2 rayures
+    ((140, 128, 102), (88, 26, 22), 1), ((98, 70, 32), (78, 54, 26), 0), ((124, 120, 108), (28, 38, 62), 1), ((50, 54, 36), (38, 42, 28), 0),
+    ((118, 110, 92), (60, 47, 35), 2), ((72, 25, 26), (56, 18, 21), 0), ((80, 67, 53), (52, 43, 36), 2))
+
+
+def rapiece(pas=(0.080, 0.074), seed=3, radius=0.19, center=(0.0, 0.0), dirt=0.55, fil=(176, 160, 124)):
+    """Peinture du patchwork : étoffes de toutes sortes, coutures sombres, gros points clairs."""
+    def paint(t):
+        key, d, x, y = pieces(t.P, pas, seed, radius, center)
+        base, h = E.drap(t, (150, 150, 150), (178, 178, 178), seed, weave=0.0030, dirt=dirt, worn=0.35)
+        kind = np.minimum((key * len(ETOFFES)).astype(int), len(ETOFFES) - 1)
+        c = np.zeros((len(t), 3), F)
+        for k, (clair, sombre, motif) in enumerate(ETOFFES):
+            m = kind == k
+            if not m.any():
+                continue
+            if motif == 1:
+                q = carreaux(x[m], y[m], 0.0160, clair, sombre)
+            elif motif == 2:
+                s = 0.5 + 0.5 * np.sin(x[m] * math.tau / 0.0135)
+                q = L.mix(sombre, clair, L.step(0.35, 0.60, s))
+            else:
+                q = np.broadcast_to(np.asarray(clair, F), (int(m.sum()), 3))
+            c[m] = q
+        c = c * base / 164
+        c = c * (1 - 0.62 * np.exp(-(d / 0.0024) ** 2))[:, None]
+        along = np.where(np.minimum(x, pas[0] - x) < np.minimum(y, pas[1] - y), y, x)
+        stitch = np.exp(-(((d - 0.0062) / 0.0013) ** 2)) * (np.sin(along * math.tau / 0.0125) > -0.1)
+        c = L.mix(c, fil, stitch * 0.85)
+        return c, h + 0.0006 * stitch
+    return paint
+
+
+def loupe(iris=(206, 150, 30), verre=(58, 104, 66), fente=0.30):
+    """Cul de bouteille : l'œil énorme derrière, déformé, cerné de verre vert à ronds épais."""
+    iris, verre = np.asarray(iris, F), np.asarray(verre, F)
+
+    def paint(t):
+        a, th = np.clip(t.S, 0, 1), t.V * math.tau
+        x, y = a * np.sin(th), a * np.cos(th)
+        fib = L.gnoise(np.stack([np.cos(th) * 9, np.sin(th) * 9, a * 4], 1).astype(F), 5)
+        c = L.mix(verre * 1.15, verre * 0.42, L.step(0.62, 1.0, a))
+        c = c * (1 + 0.20 * np.sin(a * 44) * L.step(0.55, 0.70, a))[:, None]
+        ir = L.mix(iris * 1.16, iris * 0.46, L.step(0.10, 0.60, a + 0.05 * fib)) * (0.90 + 0.32 * fib)[:, None]
+        c = L.mix(c, ir, L.step(0.63, 0.59, a))
+        c = L.mix(c, (30, 18, 6), np.exp(-(((a - 0.60) / 0.040) ** 2)) * 0.85)
+        c = L.mix(c, (5, 4, 4), L.step(1.08, 0.92, np.hypot(x / (0.46 * fente), y / 0.47)))
+        arc = L.step(0.075, 0.030, np.abs(a - 0.78)) * L.step(0.50, 0.20, np.abs(th - 5.6))
+        c = L.mix(c, (232, 240, 222), np.clip(L.step(0.110, 0.070, np.hypot(x + 0.30, y - 0.34)) + 0.60 * arc, 0, 1) * 0.92)
+        return c, np.zeros(len(t), F)
+    return paint
+
+
+def arc_ressort():
+    """Arc de deux ressorts de charrette : lames empilées, colliers de fer, poignée de rouleau à
+    pâtisserie. Les bouts tombent où le jeu attache sa corde : (0, ±0.75, 0.30)."""
+    regime(1.0)
+    w = Perso('arme')
+    b = L.Kitbag()
+    dos = lambda y: 0.30 * (abs(y) / 0.75) ** 1.7
+    for s in (-1, 1):
+        for long, lift, large, epais in ((0.75, 0.0, 0.0215, 0.30), (0.52, 0.0125, 0.0225, 0.27), (0.34, 0.0240, 0.0232, 0.26)):
+            ys = np.linspace(0.02, long, 9 if long > 0.6 else 6)
+            P = [(0, s * y, dos(y) - lift * (1 - 0.15 * y)) for y in ys]
+            r = [large * (1 - 0.42 * (y / 0.75) ** 2) for y in ys]
+            if long < 0.6:
+                r[-1] *= 0.55
+            L.tube(b, 'metal_ressort', P, r, 4 if long < 0.6 else 6, n=26 if long > 0.6 else 13, flat=epais, up=(1.0, 0, 0))
+        for y, r in ((0.135, 0.030), (0.330, 0.0262), (0.500, 0.0215)):              # colliers
+            c = np.array([0, s * y, dos(y) - 0.0145])
+            t = L.unit(np.array([0, s, 0.30 * 1.7 / 0.75 * (y / 0.75) ** 0.7]))
+            n = np.cross((1.0, 0, 0), t)
+            K.closed_tube(b, 'metal_fers', [c + np.array([1.0, 0, 0]) * r * 1.02 * math.cos(a) + n * 0.0245 * math.sin(a) for a in np.arange(12) / 12 * math.tau], 0.0062, 5, t)
+            K.dome(b, 'metal_fers', c + (r * 1.05, 0, 0), (1.0, 0, 0), 0.0085, 0.6, 6, 1)
+        X.anneau(b, 'metal_fers', (0, s * 0.748, 0.298), 0.0130, 0.0040, (1.0, 0, 0), 10, 5)       # l'œil où passe la corde
+    L.tube(b, 'bois_manche', [(0, -0.105, -0.004), (0, -0.090, -0.004), (0, 0.0, -0.004), (0, 0.090, -0.004), (0, 0.105, -0.004)], [0.0170, 0.0235, 0.0250, 0.0235, 0.0170], 10, n=0)
+    a = np.linspace(0, 6 * math.tau, 54)
+    K.rope(b, 'corde', [(0.0262 * math.cos(q), 0.036 - 0.078 * k / 53, -0.004 + 0.0262 * math.sin(q)) for k, q in enumerate(a)], 0.0056, 54, sides=5)
+    s_ = L.Kitbag()                                                                                # une fourchette en baïonnette, une cuiller qui pend
+    fourchette(s_, 'metal_couvert', 0.205, 0.036)
+    H.fusionne(b, s_, (0.0, 0.158, dos(0.158) - 0.046), X.repere((0, 0.30, -1.0), (0, -1.0, -0.30)))
+    s_ = L.Kitbag()
+    cuillere(s_, 'metal_couvert', 0.120, 0.030)
+    H.fusionne(b, s_, (0.0, -0.500, dos(0.5) - 0.045), X.repere((0.3, 0, -1.0)))
+    for k in range(4):                                                                              # chiffon rouge
+        q = np.array([0.004, -0.500, dos(0.5) - 0.030])
+        d = L.unit(np.array([-0.45 + 0.22 * k, -0.85, -0.10 + 0.14 * (k % 2)]))
+        K.lame(b, 'etoffe_chiffon', np.array([q, q + d * 0.034, q + d * 0.074 + (0, -0.010, 0.004), q + d * (0.092 + 0.010 * (k % 2)) + (0, -0.030, 0.0)]), np.array([0.006, 0.013, 0.012, 0.004]), np.repeat(np.array([[0, 0, -1.0]]), 4, 0), 0.25, random.Random(k), True)
+    w.bag('arme', b, 40)
+    b = L.Kitbag()
+    bat_fourchette(b, 'metal_couvert', 'bois_manche', None, (0, -0.45, 0), (0, 1, 0), (0, 0, -1.0), 0.93, 3, 0.215, 0.040)
+    for k in range(3):                                                                              # empennage de chiffon
+        a = k / 3 * math.tau
+        d = np.array([math.cos(a), 0, math.sin(a)])
+        K.lame(b, 'etoffe_chiffon', np.array([(0, -0.430, 0), d * 0.022 + (0, -0.420, 0), d * 0.030 + (0, -0.375, 0), d * 0.004 + (0, -0.320, 0)]), np.array([0.004, 0.010, 0.010, 0.003]), np.repeat(np.cross(d, (0, 1.0, 0))[None], 4, 0), 0.1, random.Random(k), True)
+    w.bag('fleche', b, 40)
+    return w

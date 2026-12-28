@@ -92,6 +92,14 @@ class Tete:
         k = t['cou']
         h.path([(0, -0.030, -0.052), (0, -0.090, -0.100), (0, -0.140, -0.142)], [0.108 * k, 0.098 * k, 0.106 * k], 0.05, 10)
 
+    def casque(self, gonfle=0.012, step=0.0040):
+        """La tête sans nez, gueule ni oreilles, gonflée : volume où tailler un bonnet ou un heaume."""
+        o = CENTRE
+        f = L.Field(L.ticks(-0.262, 0.262, step * STEP), L.ticks(o[1] - 0.225, o[1] + 0.225, step * STEP), L.ticks(o[2] - 0.262, o[2] + 0.235, step * STEP))
+        self._os(A.Local(f, o), self.t)
+        f.d -= F(gonfle)
+        return f
+
     def _yeux(self, h, t):
         r = 0.0345 * t['oeil']
         x, y0, f0 = 0.0720 * t['ecart'], 0.0170, 0.1470
@@ -143,17 +151,50 @@ class Tete:
         p = self.f.cast(self.hd.at(x, y, 0.42), np.array([0, 0, 1.0]))
         return (x, y, CENTRE[2] - float(p[2]))
 
+    def _lame(self, points, radii, k, n, op, side, ff, both=False):
+        """Feuille épaisse le long d'une courbe, aplatie bien en travers de chaque tronçon. (L.path
+        garde une seule direction : sur une courbe de biais il fait des côtes, comme une fougère.)"""
+        for s in ((1, -1) if both else (1,)):
+            P = L.spline(np.array([self.hd.at(s * q[0], q[1], q[2]) for q in points], float), n)
+            R_ = L.spread(radii, n)
+            T_ = L.unit(np.gradient(P, axis=0))
+            W = np.array([s * side[0], side[1], -side[2]], float)
+            W = L.unit(W - T_ * (T_ @ W)[:, None])
+            pad = float(R_.max()) + k * 1.2 + 0.012
+            w = self.f.window(P.min(0) - pad, P.max(0) + pad)
+            if w is None:
+                continue
+            sl, X, Y, Z = w
+            best = None
+            for i in range(n - 1):
+                a, ba = P[i], P[i + 1] - P[i]
+                dx, dy, dz = X - F(a[0]), Y - F(a[1]), Z - F(a[2])
+                u = np.clip((dx * F(ba[0]) + dy * F(ba[1]) + dz * F(ba[2])) * F(1 / (ba @ ba)), 0, 1)
+                dx, dy, dz = dx - u * F(ba[0]), dy - u * F(ba[1]), dz - u * F(ba[2])
+                q = dx * dx + dy * dy + dz * dz
+                r = F(R_[i]) + F(R_[i + 1] - R_[i]) * u
+                g = [F(W[i, j]) + F(W[i + 1, j] - W[i, j]) * u for j in range(3)]
+                e = (dx * g[0] + dy * g[1] + dz * g[2]) ** 2
+                k0 = np.sqrt(q + e * F(1 / ff ** 2 - 1))
+                k1 = np.sqrt(q + e * F(1 / ff ** 4 - 1)) + F(1e-6)
+                d = (k0 - r) * k0 / k1
+                best = d if best is None else np.minimum(best, d)
+            self.f.blend(sl, best, k, op)
+
     def _oreilles(self, h, t):
         ln, hi, up, dr = t['oreille'], t['oreille_haut'], t['leve'], t['tombe']
         self.axe = [(0.146, 0.018, 0.012), (0.176 + 0.120 * ln, 0.034 + 0.062 * up, -0.024), (0.172 + 0.265 * ln, 0.040 + 0.082 * up - 0.030 * dr, -0.064), (0.168 + 0.405 * ln, 0.022 + 0.074 * up - 0.118 * dr, -0.098)]
         self.haut = [0.056 * hi, 0.075 * hi, 0.054 * hi, 0.0150]
         side = L.unit(np.array([-0.26, 0.0, 1.0]))
-        h.path(self.axe, self.haut, 0.022, 26, flat=(side, 0.24), both=True)
+        self._lame(self.axe, self.haut, 0.022, 36, 'add', side, 0.22, both=True)
         cup = [(x + side[0] * 0.0190, y, f + side[2] * 0.0190) for x, y, f in self.axe]
-        h.path(cup, [q * k for q, k in zip(self.haut, (0.55, 0.80, 0.74, 0.20))], 0.010, 26, 'cut', flat=(side, 0.24), both=True)
+        self._lame(cup, [q * k for q, k in zip(self.haut, (0.55, 0.82, 0.76, 0.20))], 0.010, 36, 'cut', side, 0.24, both=True)
         P = [np.array(q) for q in L.spline(np.array(self.axe, float), 9)]   # un pli de cartilage dans la conque
         h.path([tuple(P[1] + (0.0, 0.018, 0.010)), tuple(P[3] + (0, 0.006, 0.006)), tuple(P[5] + (0, -0.004, 0.004))], [0.0080, 0.0085, 0.0030], 0.010, 14, both=True)
         line, wide = L.spline(np.array(self.axe, float), 41), np.interp(np.linspace(0, 1, 41), np.linspace(0, 1, 4), self.haut)
+        for a, b, edge in ((9, 17, 0.70), (15, 24, 0.66), (22, 31, 0.58), (8, 15, -0.72), (14, 23, -0.68), (21, 30, -0.60)):   # nervures, de la tige vers le bord
+            c = line[(a + b) // 2]
+            h.path([tuple(line[a] + (0, 0.10 * edge * wide[a], 0.004)), tuple(c + (0, 0.45 * edge * wide[(a + b) // 2], 0.0035)), tuple(line[b] + (0, edge * wide[b], 0.0045))], [0.0030, 0.0036, 0.0022], 0.009, 8, both=True)
         for sx, part, edge, r in t['dechire']:   # échancrures : côté (±1), place le long, bord (+1 haut, -1 bas), rayon
             i = int(part * 40)
             c = line[i] + (0, edge * wide[i] * 0.98, 0)
@@ -374,8 +415,9 @@ def pied(large=1.0):
     return f, marks
 
 
-def membres(p, gros=1.0, maigre=0.4, mat='chair_gob', ongle='griffe', jambes=True, tris=(820, 820, 1250, 1250, 760, 700, 900)):
-    """Pose tous les membres nus ; rend les volumes à habiller : bras, avant, main (gauche), cuisse, tibia, pied."""
+def membres(p, gros=1.0, maigre=0.4, mat='chair_gob', ongle='griffe', jambes=True, tris=(820, 820, 1250, 1250, 760, 700, 900), nus='d'):
+    """Pose tous les membres nus ; rend les volumes à habiller : bras, avant, main (gauche), cuisse, tibia, pied.
+    nus : côté de la jambe nue ; 'd' vaut pour les deux, 'g' laisse la droite à une botte."""
     out = {}
     out['bras'] = f = bras(gros, maigre)
     p.put('bras_d', f.object('peau_bras_d', mat, tris[0]))
@@ -402,13 +444,13 @@ def membres(p, gros=1.0, maigre=0.4, mat='chair_gob', ongle='griffe', jambes=Tru
         out['cuisse'] = f = cuisse(gros)
         p.put('cuisse_d', f.object('peau_cuisse_d', mat, tris[4]))
         out['tibia'] = f = tibia(gros)
-        p.put('tibia_d', f.object('peau_tibia_d', mat, tris[5]))
+        p.put('tibia_' + nus, f.object('peau_tibia_' + nus, mat, tris[5]))
         out['pied'], marks = f, marks = pied()
-        p.put('pied_d', f.object('peau_pied_d', mat, tris[6], lambda q: np.where(q[:, 2] < -0.09, 0.6, 1.0)))
+        p.put('pied_' + nus, f.object('peau_pied_' + nus, mat, tris[6], lambda q: np.where(q[:, 2] < -0.09, 0.6, 1.0)))
         b = L.Kitbag()
         for at, way in marks:
             griffe(b, ongle, at + L.unit(way) * 0.010 + (0, 0.004, 0), way, 0.040, 0.0135, (0, -0.22, 0))
-        p.bag('pied_d', b, 60)
+        p.bag('pied_' + nus, b, 60)
     return out
 
 
@@ -460,8 +502,8 @@ def peau(teinte='olive', seed=0, taches=0.6, clair=None, sang=None, sale=0.3, ex
             c = L.mix(c, blush, np.clip(sang(t.P) * (0.8 + 0.7 * n2), 0, 1) * 0.62)
         vein = L.step(0.955, 0.995, L.pmap(lambda q: L.ridges(q + 0.01 * np.stack([L.gnoise(q * 30, 9)] * 3, 1), 13, 2, seed + 5), t.P))
         c = L.mix(c, dark * 0.9 + blush * 0.15, vein * 0.30)
-        c = L.mix(c, dark * 0.55, L.step(-16, -120, t.C1) * 0.80)
-        c = L.mix(c, dark * 0.60, L.step(-8, -55, t.C2) * 0.50)
+        c = L.mix(c, dark * 0.62 + blush * 0.06, L.step(-18, -150, t.C1) * 0.56)      # les plis : de l'ombre, pas de l'encre
+        c = L.mix(c, dark * 0.66, L.step(-10, -65, t.C2) * 0.40)
         c = L.mix(c, np.minimum(light * 1.30 + 10, 235), L.step(28, 170, t.C1) * 0.38)
         if sale:
             c = L.mix(c, (34, 28, 22), L.step(0.10, 0.50, n1 + 0.4 * n2) * L.step(0.95, 0.45, t.O) * sale)
@@ -542,9 +584,9 @@ def peindre(p, v, teinte='olive', iris=(196, 128, 20), seed=0, taches=0.6, corps
     p.finesse('tete_lueur_oeil', 1.8)
 
 
-def nu(p, v, ventre=1.0, maigre=0.4, bosse=1.0, gros=1.0, carrure=1.0, mamelles=0.0, taille=0.86, dents=None, tris=(2300, 1500, 4400)):
+def nu(p, v, ventre=1.0, maigre=0.4, bosse=1.0, gros=1.0, carrure=1.0, mamelles=0.0, taille=0.86, dents=None, tris=(2300, 1500, 4400), nus='d'):
     """Tout le corps nu d'un gobelin, prêt à habiller. Rend les volumes : tronc et membres."""
-    out = membres(p, gros, maigre)
+    out = membres(p, gros, maigre, nus=nus)
     out['tronc'] = f = tronc(ventre, maigre, bosse, carrure, mamelles)
     B.haut_bas(p, f, 'peau', 'chair_gob', tris[:2], cut=taille)
     p.put('tete', v.peau(mat='chair_visage', tris=tris[2]))

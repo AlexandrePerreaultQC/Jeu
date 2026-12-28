@@ -121,17 +121,34 @@ def burin(bag, fer, at, normal, up=(0, 1, 0), long=0.150, r=0.0078):
     H.fusionne(bag, s, at, X.repere(normal, up))
 
 
-def chandelle_reflecteur(bag, laiton, cire, meche, flamme, at, normal, up=(0, 1, 0), taille=1.0, seed=3):
-    """Lampe de mineur : petite coupelle, chandelle coulée, miroir de laiton derrière la flamme."""
+def chandelle_reflecteur(bag, laiton, cire, meche, flamme, at, normal, up=(0, 1, 0), taille=1.0, seed=3, miroir='lueur_miroir'):
+    """Lampe de mineur : petite coupelle, chandelle coulée, miroir poli derrière la flamme.
+    Rend le milieu du miroir, pour poli()."""
     s = L.Kitbag()
     R.tourne(s, laiton, [(0.030, 0.012), (0.031, 0.004), (0.024, -0.004), (0.0, -0.006)], 14, (0, 0, -0.026), inner=0.0022)
     X.bougie(s, cire, meche, flamme, (0, 0.002, -0.026), 0.0135, 0.040, seed, size=1.55)
     m = L.Kitbag()
-    R.tourne(m, laiton, [(0.0, -0.010), (0.022, -0.008), (0.040, 0.000), (0.052, 0.010), (0.055, 0.010)], 20, inner=0.0025)
+    R.tourne(m, laiton, [(0.0, -0.010), (0.022, -0.008), (0.040, 0.000), (0.052, 0.010), (0.056, 0.012), (0.057, 0.008)], 20, inner=0.0025)
+    R.tourne(m, miroir, [(0.0, -0.0150), (0.022, -0.0126), (0.040, -0.0046), (0.0508, 0.0060)], 20, inner=0.0008)      # devant le laiton : l'axe du miroir va vers l'arrière
     M_ = np.stack([(1.0, 0, 0), (0, 0, 1.0), (0, -1.0, 0)], 1)       # l'axe du miroir vers l'avant
-    H.fusionne(s, m, (0, 0.056, 0.004), M_)
+    H.fusionne(s, m, (0, 0.060, 0.004), M_)
     L.tube(s, laiton, [(0, -0.004, -0.004), (0, 0.016, 0.006), (0, 0.050, 0.010)], 0.0050, 5, n=4)
-    H.fusionne(bag, s, at, X.repere(normal, up), taille)
+    turn_ = X.repere(normal, up)
+    H.fusionne(bag, s, at, turn_, taille)
+    return np.asarray(at, float) + turn_ @ np.array([0, 0.060, 0.004]) * taille
+
+
+def poli(center, r=0.062, clair=(196, 140, 62), bord=(70, 44, 18)):
+    """Miroir de laiton qui renvoie la flamme : clair au milieu, rayé en rond."""
+    o = np.asarray(center, F)
+
+    def paint(t):
+        q = np.linalg.norm(t.P - o, axis=1) / F(r)
+        n = L.pmap(lambda p: L.fbm(p, 60, 3, 4), t.P)
+        ring = np.sin(q * 60 + 3 * n)
+        c = L.mix(clair, bord, np.clip(q * 0.95 + 0.22 * n, 0, 1))
+        return c * (0.94 + 0.07 * ring)[:, None], np.zeros(len(t), F)
+    return paint
 
 
 def rat(name='rat', mat='poil_rat', tris=620):
@@ -254,7 +271,7 @@ def queue_rat(t):
 
 def matieres(p, lueur=VIOLET):
     """Matières communes de la bande : cristaux, roche, fers, chandelles, osier, fourrure."""
-    p.paint(lueur_cristal=quartz(lueur), roche=lambda t: M.rock(t, (38, 38, 44), (104, 102, 106), 4, cell=16.0), queue_rat=queue_rat, lueur_rat=lambda t: (L.mix((196, 34, 20), (255, 176, 120), L.step(0.30, 0.10, np.abs(t.S - 0.3))), np.zeros(len(t), F)),
+    p.paint(lueur_cristal=quartz(lueur), roche=lambda t: M.rock(t, (38, 38, 44), (104, 102, 106), 4, cell=16.0), queue_rat=queue_rat, lueur_rat=lambda t: (L.mix((132, 16, 10), (226, 96, 60), L.step(0.20, 0.06, np.abs(t.S - 0.3))), np.zeros(len(t), F)),
             poil_rat=fourrure_rat(), cire=lambda t: E.drap(t, (150, 136, 100), (206, 194, 156), 3, dirt=0.35), meche_noire=E.uni((26, 22, 20)), corde=lambda t: M.cord(t, (62, 52, 38), (138, 118, 86), 0.0075), bois_manche=lambda t: M.timber(t, (58, 40, 26), (128, 94, 60), 4, rings=90.0))
     p.tile(lueur_chandelle=T.Swatch(E.flamme_tile(), 0.06, 0.05, 1.0, unit=True), poil_col=T.Swatch(M.strand_tile((28, 26, 28), (78, 72, 72), (142, 132, 124), 5, 28, wave=0.04, gap=0.5), 0.075, 0.12, 1.0, unit=True))
 
@@ -286,3 +303,145 @@ def eclat(lueur=VIOLET):
     matieres(w, lueur)
     w.paint(metal_fers=lambda t: M.iron(t, (40, 38, 38), (104, 100, 98), amount=0.6, seed=4), metal_fil=E.uni((150, 138, 112)), os_manche=lambda t: M.ossuary(t, (112, 100, 76), (190, 178, 148), 4, crack=0.8), cuir_lacet=E.cuir((34, 25, 20), (88, 64, 46), seed=3))
     return w
+
+
+# --- Le tireur aveugle et ses chauves-souris --------------------------------------------------------
+
+def corps_souris(name='souris', mat='poil_souris', tris=420):
+    """Chauve-souris pendue par les pieds (l'origine), tête en bas, face à -z. Corps et tête."""
+    f = L.Field(*[L.ticks(a, b, 0.0027 * STEP) for a, b in ((-0.048, 0.048), (-0.235, 0.012), (-0.062, 0.044))])
+    f.ell((0, -0.078, 0.002), (0.0280, 0.052, 0.0250), 0.02)
+    f.ell((0, -0.118, -0.002), (0.0265, 0.030, 0.0245), 0.02)
+    f.ell((0, -0.152, -0.010), (0.0215, 0.0200, 0.0225), 0.016)
+    f.ell((0, -0.150, -0.032), (0.0105, 0.0090, 0.0110), 0.010)
+    f.path([(0.012, -0.160, -0.004), (0.017, -0.186, -0.004), (0.021, -0.212, 0.002)], [0.0105, 0.0125, 0.0030], 0.008, 8, flat=((0.2, 0, 1.0), 0.32), both=True)
+    f.path([(0.0130, -0.166, -0.0095), (0.0170, -0.186, -0.0100), (0.0200, -0.202, -0.0050)], [0.0050, 0.0080, 0.0015], 0.003, 8, 'cut', flat=((0.2, 0, 1.0), 0.40), both=True)
+    f.path([(0.010, -0.034, 0.0), (0.008, -0.012, 0.0), (0.007, 0.002, 0.0)], [0.0070, 0.0040, 0.0032], 0.008, 6, both=True)
+    f.push(lambda p, n: 0.0015 * L.fbm(p * np.array([1, 0.35, 1], F), 110, 2, 3) * (p[:, 1] > -0.165), None, None, 0.010)
+    return f.object(name, mat, tris)
+
+
+def chauve_souris(p, piece, bag, at, regard, taille=1.0, seed=1, eveillee=False):
+    """Bête complète pendue à un perchoir : ailes serrées comme une cape, griffes, yeux."""
+    rnd = random.Random(seed)
+    M_ = X.repere(regard, (0, 1.0, 0)) @ L.turn(rnd.uniform(-0.06, 0.06), 0, rnd.uniform(-0.09, 0.09))
+    ob = corps_souris('souris_%d' % seed)
+    L.place(ob, np.asarray(at, float), scale=taille, matrix=M_)
+    p.put(piece, ob)
+    s = L.Kitbag()
+    ouvre = 0.55 if eveillee else 0.0
+    for e in (-1, 1):
+        ys = np.array([-0.012, -0.045, -0.085, -0.125, -0.160])
+        rr = np.array([0.020, 0.036, 0.041, 0.040, 0.034])
+        ang = np.linspace(0.12 + ouvre, math.pi * 0.98, 6)
+        G = []
+        for y, r in zip(ys, rr):
+            row = []
+            for j, a in enumerate(ang):
+                k = 1 + 0.10 * math.cos(j * math.pi)                     # doigts en saillie, membrane en creux
+                row.append((e * r * k * math.sin(a), y + 0.006 * math.sin(j * 2.0) * (y < -0.15), -r * k * 0.86 * math.cos(a)))
+            G.append(row)
+        G = np.array(G)
+        N_ = L.unit(G * (1, 0, 1))
+        for face in (1, -1):
+            q = G + N_ * 0.0012 * face
+            q = q if face * e > 0 else q[:, ::-1]
+            s.nappe('membrane', q, np.repeat(np.linspace(0, 1, 5)[:, None], 6, 1), np.linspace(0, 1, 6))
+        for j in (0, 2, 4):
+            L.tube(s, 'os_aile', G[:, j] + N_[:, j] * 0.001, [0.0014, 0.0020, 0.0022, 0.0024, 0.0030], 4, n=0)
+        w = G[-1, 0]                                                       # le pouce griffu
+        L.tube(s, 'griffe', [w, w + (e * 0.004, -0.010, -0.006), w + (0, -0.018, -0.004)], [0.0028, 0.0020, 0.0004], 4, n=4)
+        K.ball(s, 'lueur_rat', (e * 0.0115, -0.1545, -0.0275), 0.0034 if eveillee else 0.0026, rows=4, sides=6)
+        for k in range(3):                                                 # orteils refermés sur la barre
+            x = e * 0.0075 + (k - 1) * 0.0032
+            L.tube(s, 'griffe', [(x, 0.000, -0.004), (x, 0.009, -0.009), (x, 0.017, -0.004), (x, 0.015, 0.005)], [0.0022, 0.0021, 0.0017, 0.0005], 4, n=6)
+    H.fusionne(bag, s, at, M_, taille)
+
+
+def cage(bag, fer, lueur, at, r=0.038, haut=0.105, barreaux=8, seed=3):
+    """Petite cage de fil de fer pendue, un cristal qui luit dedans ; at : l'anneau du haut."""
+    o = np.asarray(at, float)
+    X.anneau(bag, fer, o, 0.0105, 0.0024, (0, 0, 1.0), 10, 4)
+    top, low = o + (0, -0.016, 0), o + (0, -0.030 - haut, 0)
+    for k in range(barreaux):
+        a = k / barreaux * math.tau
+        w = np.array([math.sin(a), 0, -math.cos(a)])
+        L.tube(bag, fer, [top + w * 0.004, top + w * r * 0.72 + (0, -0.018, 0), top + w * r + (0, -0.052, 0), low + w * r * 0.86 + (0, 0.006, 0)], 0.0021, 4, n=9)
+    for y, q in ((-0.054, r * 1.02), (-0.014 - haut, r * 0.90)):
+        K.closed_tube(bag, fer, [o + (q * math.sin(a), y, -q * math.cos(a)) for a in np.arange(14) / 14 * math.tau], 0.0030, 4, (0, 1.0, 0))
+    grappe(bag, lueur, low + (0, 0.010, 0), (0, 1.0, 0), 5, haut * 0.80, 0.0125, seed, 0.012, 0.35)
+    R_ = [low + (r * 0.88 * math.sin(a), 0.004, -r * 0.88 * math.cos(a)) for a in np.arange(14) / 14 * math.tau]
+    bag.grid(fer, np.array([R_, [low + (0, 0.006, 0) + (np.asarray(q) - low) * 0.05 for q in R_]]), np.array([0, r]), np.linspace(0, r * 6, 15), closed=True)
+    bag.grid(fer, np.array([[low + (0, -0.002, 0) + (np.asarray(q) - low) * 0.05 for q in R_], [np.asarray(q) + (0, -0.006, 0) for q in R_]]), np.array([0, r]), np.linspace(0, r * 6, 15), closed=True)
+
+
+def fleche_cristal(bag, at, way, long=0.60, pointe=0.075, r=0.0115, seed=1, tige='bois_manche', lueur='lueur_cristal', plume='membrane'):
+    """Flèche des galeries : éclat de cristal lié au bout de la hampe, empennage de peau d'aile."""
+    w = L.unit(np.asarray(way, float))
+    o = np.asarray(at, float)
+    s = L.unit(np.cross(w, (0.31, 0.22, 0.93)))
+    t = np.cross(w, s)
+    L.tube(bag, tige, [o, o + w * long * 0.5, o + w * long], [0.0058, 0.0052, 0.0060], 5, n=4)
+    top = o + w * (long - 0.014)
+    cristal(bag, lueur, top, w, pointe + 0.014, r, seed, 6, 0.55, 0.3)
+    for k in range(3):
+        c = top + w * (0.004 + 0.009 * k)
+        K.closed_tube(bag, 'corde', [c + (s * math.cos(a) + t * math.sin(a)) * r * 1.02 for a in np.arange(8) / 8 * math.tau], 0.0030, 4, w)
+    if plume:
+        for k in range(3):
+            a = k / 3 * math.tau + 0.3
+            d = s * math.cos(a) + t * math.sin(a)
+            K.leaf(bag, plume, o + w * 0.012, w + d * 0.20, np.cross(w, d), 0.090, 0.028, 0.05, random.Random(k), 0.02)
+
+
+def arc_aile(lueur=VIOLET):
+    """Arc fait des os d'une aile géante : bras, poignet, doigt ; la membrane sèche tient encore
+    devant, et un éclat de cristal brille à chaque articulation."""
+    regime(1.0)
+    w = Perso('arme')
+    b, voile = L.Kitbag(), L.Kitbag()
+    dos = lambda y: 0.30 * (abs(y) / 0.75) ** 1.7
+    for s in (-1, 1):
+        bras = [(0, s * y, dos(y)) for y in (0.02, 0.10, 0.20, 0.30, 0.375)]
+        L.tube(b, 'os_arc', bras, [0.0185, 0.0165, 0.0150, 0.0160, 0.0215], 7, n=16)
+        doigt = [(0, s * y, dos(y)) for y in (0.365, 0.45, 0.56, 0.66, 0.75)]
+        L.tube(b, 'os_arc', doigt, [0.0205, 0.0130, 0.0112, 0.0098, 0.0082], 7, n=16)
+        q = np.array([0, s * 0.370, dos(0.370)])
+        for x in (-1, 1):
+            K.ball(b, 'os_arc', q + (x * 0.0125, 0, -0.004), 0.0165, rows=5, sides=8)
+        K.ball(b, 'os_arc', (0, s * 0.752, 0.300), 0.0125, rows=5, sides=8)
+        L.tube(b, 'os_arc', [(0, s * 0.748, 0.302), (0, s * 0.766, 0.290), (0, s * 0.772, 0.268)], [0.0075, 0.0062, 0.0012], 6, n=6)       # crochet
+        # le doigt libre, vers l'avant, et la membrane tendue du bras au bout
+        pointe = q + np.array([0, s * 0.120, -0.150])
+        bases = [(0, s * y, dos(y) - 0.012) for y in (0.120, 0.250, 0.370, 0.480, 0.600)]
+        tips = [(0, s * 0.150, dos(0.12) - 0.060), q + (0, -s * 0.040, -0.105), pointe, (0, s * 0.565, dos(0.56) - 0.090), (0, s * 0.650, dos(0.65) - 0.030)]
+        H.fusionne(b, K.fin(voile, 'membrane', 'os_arc', bases, tips, (1.0, 0, 0), 0.30, 0.003, 0.10, 0.0048, 4, 0.03, 5, 0.4, 4 + s))
+        for k, (y, side, ln, r) in enumerate(((0.372, 1, 0.075, 0.0125), (0.372, -1, 0.055, 0.0105), (0.135, 1, 0.040, 0.0085))):
+            o = np.array([side * 0.010, s * y, dos(y)])
+            cristal(b, 'lueur_cristal', o, (side * 0.9, s * 0.55, -0.45), ln, r, 20 + k + 5 * (s > 0), 6, 0.34, 0.5)
+        a = np.linspace(0, 4 * math.tau, 34)
+        c = np.array([0, s * 0.330, dos(0.33)])
+        K.rope(b, 'corde', [c + (0.0215 * math.cos(z), s * 0.030 * k / 33, 0.0215 * math.sin(z)) for k, z in enumerate(a)], 0.0044, 34, sides=4)
+    a = np.linspace(0, 9 * math.tau, 80)
+    L.tube(b, 'os_arc', [(0, -0.06, 0), (0, 0.06, 0)], [0.0185, 0.0185], 7, n=3)
+    K.rope(b, 'cuir_lacet', [(0.0215 * math.cos(q), 0.064 - 0.128 * k / 79, 0.0215 * math.sin(q)) for k, q in enumerate(a)], 0.0062, 80, sides=5)
+    w.bag('arme', b, 40)
+    w.bag('arme', voile, 70, False)
+    b = L.Kitbag()
+    fleche_cristal(b, (0, -0.45, 0), (0, 1, 0), 0.82, 0.095, 0.0150, 6)
+    w.bag('fleche', b, 34)
+    matieres(w, lueur)
+    ailes(w)
+    w.paint(os_arc=lambda t: M.ossuary(t, (104, 92, 70), (186, 174, 146), 4, crack=0.7), cuir_lacet=E.cuir((34, 25, 20), (88, 64, 46), seed=3))
+    return w
+
+
+def ailes(p, root=(28, 20, 24), web=(70, 44, 48), edge=(122, 74, 66), spot=(40, 28, 34)):
+    """Peau d'aile, poil et os fins des chauves-souris."""
+    p.tile(membrane=T.Swatch(M.fin_tile(root, web, edge, spot, 5, 5), 0.13, 0.16, 1.2, unit=True))
+    p.paint(poil_souris=fourrure_rat((22, 18, 18), (64, 50, 44), (120, 96, 78), (0, 1.0, 0), 7), os_aile=E.uni((74, 56, 50)))
+
+
+def bandeau_uses(low=(30, 24, 26), high=(86, 72, 70), seed=5):
+    """Bande de toile noircie, tachée, à fibres en long."""
+    return lambda t: E.drap(t, low, high, seed, weave=0.0034, dirt=0.6, worn=0.4)

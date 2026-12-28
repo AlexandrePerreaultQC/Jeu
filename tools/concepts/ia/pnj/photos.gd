@@ -14,6 +14,7 @@ const VIEWS := {"face": -0.45, "dos": PI - 0.5, "cote": PI / 2 - 0.15, "pres": -
 const SCRIPTS := {"resident": "res://src/view/resident_view.gd", "goblin": "res://src/view/goblin_view.gd"}
 const Body := preload("res://src/view/body_parts.gd")
 const BodyShader := preload("res://shaders/body.gdshader")
+const LootView := preload("res://src/view/loot_view.gd")
 const ZONES := {"metal": 7, "lueur": 8}
 ## Silhouettes derrière le personnage : rayon au pied, rayon en haut, hauteur, côtés, combien, penchant (rad).
 const DECORS := {
@@ -90,6 +91,7 @@ func _run() -> void:
 		var heading: float = VIEWS[view]
 		info.heading = heading
 		info.speed = 0.0
+		info.erase("draw")
 		actor.rotation.y = heading
 		actor.apply(info)
 		RenderingServer.render_loop_enabled = false
@@ -98,8 +100,12 @@ func _run() -> void:
 			info.speed = 3.4
 			await _settle(actor, info, swap, 26)
 		elif view == "coup":
-			actor.play_attack(info.weapon)
-			await _settle(actor, info, swap, int(_args.get("instant", "11")))
+			if info.weapon == "bow": # il bande son arc
+				info.draw = 5.0
+				await _settle(actor, info, swap, 40)
+			else:
+				actor.play_attack(info.weapon)
+				await _settle(actor, info, swap, int(_args.get("instant", "11")))
 		var box := _box(actor, _args.has("entier") and view in ["coup", "marche"])
 		var half := Vector2(maxf(box.size.x, box.size.z * 0.6), box.size.y) / 2.0 * float(_args.get("marge", "1.0"))
 		var tan_v := tan(deg_to_rad(FOV) / 2.0)
@@ -195,12 +201,42 @@ func _settle(actor: Node3D, info: Dictionary, swap: Dictionary, frames: int) -> 
 ## L'arme et le bouclier du jeu changent de maille à chaque geste : on remet les nôtres.
 func _hold(actor: Node3D, swap: Dictionary) -> void:
 	if swap.has("arme"):
-		actor._weapon_node.mesh = swap.arme
-		actor._weapon_node.material_override = null
+		if _args.get("arme", "") == "bow":
+			_bow(actor, swap)
+		else:
+			actor._weapon_node.mesh = swap.arme
+			actor._weapon_node.material_override = null
 	if swap.has("bouclier"):
 		actor._shield.mesh = swap.bouclier
 		actor._shield.material_override = null
 		actor._shield_badge.visible = false
+
+
+## L'arc : le jeu refait le sien à chaque image pour tendre la corde. On cache le sien, on pose le
+## nôtre à côté, avec sa corde (deuxième surface), et notre flèche s'il y en a une.
+func _bow(actor: Node3D, swap: Dictionary) -> void:
+	var hand: MeshInstance3D = actor._weapon_node
+	hand.layers = 0
+	hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var drawn: Mesh = LootView.weapon_mesh("bow", actor.anim.string_pull())
+	var string := ArrayMesh.new()
+	string.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, drawn.surface_get_arrays(1))
+	var thread := StandardMaterial3D.new()
+	thread.albedo_color = Color(0.40, 0.35, 0.27)
+	string.surface_set_material(0, thread)
+	_child(hand, "Arc").mesh = swap.arme
+	_child(hand, "Corde").mesh = string
+	if swap.has("fleche"):
+		actor._nock.mesh = swap.fleche
+
+
+func _child(parent: Node3D, name: String) -> MeshInstance3D:
+	var node: MeshInstance3D = parent.get_node_or_null(name)
+	if node == null:
+		node = MeshInstance3D.new()
+		node.name = name
+		parent.add_child(node)
+	return node
 
 
 ## Nos pièces sur les os du jeu ; les siennes disparaissent.
