@@ -321,6 +321,8 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"trade": Trading.offer(sim, f), "crown": sim.crown.has(f.id),
 			"souls": sim.revival.souls(sim, f), "church": sim.revival.state(sim, f),
 			"ritual": sim.revival.left(f.id), "chill": maxf(f.chill_until - sim.time, 0.0)}
+	if f.mount != null and f.mount.breed > 0:
+		me["mount_breed"] = f.mount.breed
 	if f.tune >= 0:
 		me["air"] = f.tune
 		me["air_t"] = f.tune_since

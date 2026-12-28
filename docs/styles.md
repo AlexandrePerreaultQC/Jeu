@@ -35,3 +35,48 @@ Images : `battle-royale/designs/lot5-*.jpg` et `lot6-*.jpg` du dossier partagé 
 | Lieux isolés | les trois (50) |
 
 Pas encore de choix : village côtier (39), montagne (47).
+
+## Boss (choix du 27 décembre 2026)
+
+Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix par boss. Les versions d'un même boss ont des attaques communes, quelques-unes à elles et un butin différent (demande d'Alexandre) ; détail dans `creatures.md`.
+
+| Boss | Choix d'Alexandre |
+|---|---|
+| Troll | les trois (21) |
+| Sorcier | 22.1 le porteur de menhirs, 22.3 le sorcier-corbeau |
+| Chevalier maudit | les trois : 23.1 le Gisant, 23.2 le chevalier aux ronces, 23.3 l'armure aux neuf épées |
+| Golem de la météorite | 24.2 l'idole d'obsidienne |
+| Dragon de la montagne | les trois : 25.1 le Vieux Roi des glaces, 25.2 le Dragon des aurores, 25.3 le Dormeur sous la colline |
+
+## Bêtes et montures (choix du 27 décembre 2026)
+
+Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix par bête. Les choix gardés sont dans le jeu ; où chaque race vit : `creatures.md`.
+
+| Bête | Choix d'Alexandre |
+|---|---|
+| Lapin, renard, cerf, sanglier | 26.1, 27.1, 28.1, 29.1 |
+| Loup | 30.1 et 30.2, jamais deux différents l'un à côté de l'autre |
+| Ours | 31.1, le plus courant ; 31.3 si le sorcier aux mêmes runes est sur l'île |
+| Chauve-souris | les trois (32), jamais plusieurs sortes au même endroit |
+| Araignée, araignée mère | 33.1 et 33.2 ; les trois mères (34) |
+| Poney, cheval | 35.1 et 35.2 ; 36.1 et 36.2 |
+
+Pas encore de choix : coursier (37), destrier (38).
+
+## Gardes, hors-la-loi et gobelins (choix du 27 décembre 2026)
+
+Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix par personne. Les choix gardés sont dans le jeu ; qui porte quoi : `creatures.md`.
+
+| Personne | Choix d'Alexandre |
+|---|---|
+| Garde du château, garde du convoi | 11.1 (gardien des braises), 12.1 (vieux routier) |
+| Seigneur | 13.1, avec une couronne de fer noir à hautes pointes, sans pierres, au lieu de la citadelle |
+| Bandit | 14.1 (l'embusqué) et 14.3 (l'échappé du gibet) |
+| Chef de bandits | 15.1 (Dame Ronce) et 15.2 (le baron Suaire) |
+| Naufrageur | les trois (16) |
+| Maître naufrageur | 17.2 (la baudroie) et 17.3 (le baleinier) |
+| Gobelin | 18.1, sans la passoire qui lui servait de casque, et 18.2 (les champignons) |
+| Gobelin archer | 19.1 (les fourchettes), l'arc tenu comme le joueur |
+| Chef gobelin | 20.1 (le roi Casserole) et 20.2 (la vieille Amanite) |
+
+Les bras doivent paraître d'un seul tenant avec le corps (Alexandre, 27 décembre) : voir « Les gens » dans `modeles.md`.

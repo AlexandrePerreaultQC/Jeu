@@ -155,7 +155,7 @@ const TEXTS := {
 	# En partie : annonces et fil
 	"Une météorite tombe du ciel près du plus grand tueur !": "A meteorite is falling near the deadliest killer!",
 	"La météorite tombe près de VOUS : écartez-vous !": "The meteorite is falling near YOU: get clear!",
-	"Un golem de magma sort du cratère !": "A magma golem climbs out of the crater!",
+	"Une idole d'obsidienne sort du cratère !": "An obsidian idol climbs out of the crater!",
 	"Un convoi richement chargé prend la route : voir la carte": "A richly loaded convoy sets out: check the map",
 	"Le convoi est arrivé à bon port": "The convoy has arrived safely",
 	"La brume a englouti le convoi": "The mist has swallowed the convoy",
@@ -199,7 +199,7 @@ const TEXTS := {
 	"L'écho se brise : quelque chose s'éveille sous la pierre": "The echo shatters: something stirs beneath the stone",
 	"La glace se fend : le sentier de la montagne est ouvert": "The ice splits: the mountain path is open",
 	"La coquille se fissure…": "The shell is cracking…",
-	"Un cri déchire le ciel : le Dragon de brume s'est éveillé sur la montagne !": "A scream tears the sky: the Mist Dragon has awoken on the mountain!",
+	"Un cri déchire le ciel : un dragon s'est éveillé sur la montagne !": "A scream tears the sky: a dragon has awoken on the mountain!",
 	"Un écho répond : %d sur %d": "An echo answers: %d of %d",
 	"Verglas : accroupissez-vous pour ne pas glisser": "Black ice: crouch so you don't slide",
 	"Les portes du château s'ouvrent !\n%s": "The castle gates are opening!\n%s",

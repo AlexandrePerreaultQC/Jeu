@@ -18,6 +18,9 @@ var outcome := "" ## "", "won" ou "lost"
 
 func setup(island: IslandData, match_seed: int, humans: int,
 		match_mode := Rules.DEFAULT_MODE, public := 0) -> void:
+	for lair: Dictionary in island.lairs: # la version choisie attend dans son repaire
+		if config.kind in lair.spec.bosses:
+			lair.boss = config.kind
 	super.setup(island, match_seed, humans, match_mode, public)
 	tick = roundi(Lab.START / Rules.TICK)
 	time = tick * Rules.TICK

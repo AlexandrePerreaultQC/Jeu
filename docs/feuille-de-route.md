@@ -104,3 +104,4 @@ Ajouts du 2026-12-25 (fil de la finition) :
 Ajouts du 2026-12-26 :
 
 - **Dragon de brume, boss caché** (fait, voir `dragon.md`) : énigme des trois échos, montée verglacée, œuf au sommet de la plus haute montagne, combat visible de loin, lame de givre. Difficulté jamais essayée par un humain. Restent : bots qui tentent l'énigme, collision du dragon chez le joueur.
+- **Boss 22 à 25 en plusieurs versions** (fait le 28 décembre, voir `creatures.md`) : deux sorciers, trois chevaliers, l'idole d'obsidienne et trois dragons, avec leurs attaques, leurs lumières et leur butin. Restent : faire venir les trolls des épaves et des clochers (figures prêtes), écouter les sons des nouvelles attaques, essai par un humain.

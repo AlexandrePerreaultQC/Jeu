@@ -1,14 +1,17 @@
 extends Node3D
 ## Un animal à quatre pattes : son corps en pièces (tronc, tête, pattes à genou et pied) et sa
-## place à l'écran. Ses mouvements sont dans beast_motion.gd (docs/animations.md) ; ici, les
-## pattes se plient pour que chaque pied arrive où il doit.
-## Les pièces viennent de tools/blender/betes.py, qui lit ses cotes dans SHAPES : après un
-## changement de forme, relancer betes.py puis graver.gd.
+## place à l'écran. Ses mouvements sont dans beast_motion.gd (docs/animations.md) ; ici, le tronc et
+## la tête plient (beast_flex.gd) et les pattes aussi, pour que chaque pied arrive où il doit.
+## Les pièces sont celles de sa race (src/creatures/breeds.gd : tools/concepts/ia/betes), ou de sa
+## sorte quand elle n'en a pas (tools/blender/betes.py). Les deux lisent leurs cotes dans SHAPES :
+## après un changement de forme, relancer leurs scripts puis graver.gd.
 
 const Smooth := preload("res://src/view/smooth.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+const Breeds := preload("res://src/creatures/breeds.gd")
+const Looks := preload("res://src/view/breed_looks.gd")
 
 const SEE := 150.0
 const DEATH_SECONDS := 6.0
@@ -46,12 +49,9 @@ const SHAPES := {
 			"thick": 0.24, "gait": 0.75, "hop": 0.05, "extra": "round", "attack": "swipe"},
 	# Monstres des grottes (cave_beast_view.gd) : « form » ; ici leg, wide, deep et long ne
 	# donnent que la boîte de visée.
-	"bat": {"form": "bat", "model": "chauve_souris", "size": 1.25, "fly": 1.3, "coat": Color(0.46, 0.33, 0.30), "skin": Color(0.66, 0.36, 0.32),
-			"eyes": Color(1.0, 0.55, 0.15), "leg": 0.9, "wide": 1.3, "deep": 0.9, "long": 1.0, "gait": 1.0},
-	"spider": {"form": "spider", "model": "araignee", "size": 1.1, "fly": 0.0, "coat": Color(0.44, 0.34, 0.27), "skin": Color(0.80, 0.52, 0.20),
-			"eyes": Color(0.95, 0.25, 0.12), "leg": 0.0, "wide": 1.3, "deep": 1.0, "long": 1.5, "gait": 1.0},
-	"brood_spider": {"form": "spider", "model": "araignee", "size": 1.9, "fly": 0.0, "coat": Color(0.48, 0.26, 0.34), "skin": Color(0.72, 0.68, 0.52),
-			"eyes": Color(0.95, 0.25, 0.12), "leg": 0.0, "wide": 2.2, "deep": 1.7, "long": 2.5, "gait": 0.6},
+	"bat": {"form": "bat", "size": 1.25, "fly": 1.3, "leg": 0.9, "wide": 1.3, "deep": 0.9, "long": 1.0},
+	"spider": {"form": "spider", "size": 1.1, "fly": 0.0, "leg": 0.0, "wide": 1.3, "deep": 1.0, "long": 1.5},
+	"brood_spider": {"form": "spider", "size": 1.9, "fly": 0.0, "leg": 0.0, "wide": 2.2, "deep": 1.7, "long": 2.5},
 	"pony": {"coat": Color(0.63, 0.49, 0.33), "leg": 0.60, "long": 1.35, "wide": 0.56, "deep": 0.54,
 			"hump": 0.04, "neck": [0.34, 0.44], "head": [0.21, 0.27, 0.28], "snout": [0.15, 0.16, 0.22],
 			"thick": 0.15, "gait": 0.6, "hop": 0.08, "extra": "mane", "mane": Color(0.88, 0.82, 0.66)},
@@ -68,7 +68,13 @@ const SHAPES := {
 }
 
 const BeastMotion := preload("res://src/view/beast_motion.gd")
+const Flex := preload("res://src/view/beast_flex.gd")
+const Flash := preload("res://src/view/flash.gd")
+const Footing := preload("res://src/view/footing.gd")
 const Limbs := preload("res://src/view/limbs.gd")
+
+const BENT := 0.6 ## m : marge d'affichage, la tête et la queue sortent de leur boîte au repos
+const UNSEEN := {"near": 8.0, "rate": 9} ## derrière la caméra, à partir de cette distance (m) : images par pose
 
 static var _cache := {}
 
@@ -78,21 +84,26 @@ var led := false          ## tenu par le joueur local, qui le place lui-même
 
 var _shape: Dictionary
 var _kind := ""
+var _model := ""          ## début du nom de ses pièces : sa race, ou sa sorte
 var _coat := "naturelle"  ## robe choisie par le cavalier (Cosmetics.COATS)
 var _rig: Node3D
 var _head: Node3D
-var _neck_y := 0.0
 var _legs: Array[Node3D] = []   ## haut de chaque patte, à l'épaule ou à la hanche
+var _roots: Array[Vector3] = [] ## sa place quand le dos est droit
 var _knees: Array[Node3D] = []
 var _feet: Array[Node3D] = []
 var _upper: Array[float] = []   ## longueurs [avant, arrière]
 var _lower: Array[float] = []
 var _pieces: Array[String] = [] ## nom de la pièce de chaque maille (tools/blender/betes.py)
 var _motion: BeastMotion        ## nul pour les monstres des grottes
+var _flex: Flex                 ## de même
 var _last_turn := 0.0
+var _gone := Vector3.INF        ## chemin fait à l'écran depuis la dernière pose ; INF : on ne sait que sa vitesse
+var _trod := Vector3.INF        ## où le relief a été lu (footing.gd)
 var _wait := 0
 var _owed := 0.0
 var _meshes: Array[MeshInstance3D] = []
+var _lamps: Array[Array] = []   ## [lumière portée, ses réglages] (breed_looks.gd)
 var _body: StaticBody3D
 var _samples: Array[Dictionary] = []
 var _clock := 0.0
@@ -105,9 +116,12 @@ var _dead_time := 0.0
 
 func setup(info: Dictionary) -> void:
 	_kind = info.kind
+	_model = Breeds.entry(_kind, info.get("breed", 0)).get("model", _kind)
 	_shape = _dressed()
 	_phase = float(info.id)
 	_build(_kind)
+	for lamp: Dictionary in Looks.of(_model).get("lights", []):
+		_lamps.append([Looks.light(_meshes[_pieces.find(lamp.piece)], lamp), lamp])
 	position = info.pos
 	rotation.y = info.heading
 	_samples = [{"t": _clock, "pos": position, "heading": rotation.y}]
@@ -159,14 +173,14 @@ func lead(heading: float, speed: float) -> void:
 	_speed = speed
 
 
-## Ce que fait la selle, pour le cavalier (body_motion.gd, seat) : hauteur (m), tangage et
-## roulis (rad), tour de pattes, allure, 0 à 1 selon qu'elle avance.
+## Ce que fait la selle, pour le cavalier (body_motion.gd, seat) : hauteur et glissement vers
+## l'arrière (m), tangage et roulis (rad), tour de pattes, allure, 0 à 1 selon qu'elle avance.
 func seat() -> Dictionary:
 	var m := _motion
 	if m == null or m.dead >= 0.0:
 		return {}
-	return {"rise": m.body_at.y, "pitch": m.body_turn.x, "roll": m.body_turn.z, "phase": m.phase,
-			"pace": m.pace, "moving": m.moving}
+	return {"rise": m.body_at.y, "slide": m.body_at.z + sin(m.body_turn.x) * float(_shape.deep) * 0.8,
+			"pitch": m.body_turn.x, "roll": m.body_turn.z, "phase": m.phase, "pace": m.pace, "moving": m.moving}
 
 
 func play_attack(_weapon: String) -> void:
@@ -185,8 +199,7 @@ func play_hurt() -> void:
 	_hurt = HURT_SECONDS
 	if _motion != null:
 		_motion.flinch()
-	for m in _meshes:
-		m.material_overlay = FighterView._flash_material()
+	Flash.light(_meshes, true)
 
 
 ## S'effondre, roule sur le flanc, reste un moment, s'enfonce puis se supprime.
@@ -195,14 +208,15 @@ func play_death() -> void:
 	_body.collision_layer = 0
 	if _motion != null:
 		_motion.die()
-	for m in _meshes:
-		m.material_overlay = null
+	Flash.light(_meshes, false)
 
 
 func _process(delta: float) -> void:
 	if _rig == null:
 		return
 	_clock += delta
+	for lamp in _lamps:
+		Looks.burn(lamp[0], lamp[1], _clock + _phase)
 	if dying:
 		_dead_time += delta
 		_animate_death(delta)
@@ -220,11 +234,15 @@ func _process(delta: float) -> void:
 		_owed = 0.0
 
 
+## Une pose toutes les combien d'images. Celle qu'on ne voit pas (trop loin, ou dans le dos) bouge à peine.
 func _pose_rate() -> int:
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera == null or _bite >= 0.0 or _hurt > 0.0:
 		return 1
-	var far := camera.global_position.distance_to(global_position)
+	var away := global_position - camera.global_position
+	var far := away.length()
+	if far > SEE + BENT * 2.0 or (far > UNSEEN.near and away.dot(camera.global_basis.z) > 0.0):
+		return UNSEEN.rate
 	for step: Array in FighterView.POSE_RATES:
 		if far > float(step[0]):
 			return step[1]
@@ -239,15 +257,34 @@ func _interpolate(delta: float) -> void:
 	var b: Dictionary = _samples[mini(1, _samples.size() - 1)]
 	var span: float = b.t - a.t
 	var k := clampf((t - float(a.t)) / span, 0.0, 1.0) if span > 0.0001 else 1.0
+	var was := position
 	position = (a.pos as Vector3).lerp(b.pos, k)
+	_gone = position - was + (_gone if _gone.is_finite() else Vector3.ZERO)
 	# Demi-tour progressif : une bête ne pivote pas d'un coup.
 	rotation.y = lerp_angle(rotation.y, lerp_angle(a.heading, b.heading, k), Smooth.share(0.25, delta))
 
 
-func _animate(delta: float) -> void:
+## Ce qu'elle a parcouru à l'écran depuis la dernière pose, dans son repère (m) : ses pieds posés n'en
+## glissent pas, même quand les nouvelles du serveur arrivent par à-coups.
+func _travel(delta: float) -> Vector3:
+	var gone := _gone * basis if _gone.is_finite() else Vector3(0, 0, -_speed * delta)
+	_gone = Vector3.INF
+	return gone
+
+
+## Vitesse de rotation depuis la dernière pose (rad/s, + vers la gauche).
+func _turning(delta: float) -> float:
 	var turn := angle_difference(_last_turn, rotation.y) / delta if delta > 0.0 else 0.0
 	_last_turn = rotation.y
-	_motion.advance(delta, _speed, turn)
+	return turn
+
+
+func _animate(delta: float) -> void:
+	var turn := _turning(delta)
+	if position.distance_squared_to(_trod) > Footing.STRIDE * Footing.STRIDE or absf(turn) > 0.5 or led:
+		_trod = position
+		_motion.ground = Footing.under(self, _flex.back.y, float(_shape.wide) * 0.5)
+	_motion.advance(delta, _travel(delta), turn)
 	_pose()
 	if _bite >= 0.0:
 		_bite += delta
@@ -256,14 +293,13 @@ func _animate(delta: float) -> void:
 	if _hurt > 0.0:
 		_hurt -= delta
 		if _hurt <= 0.0:
-			for m in _meshes:
-				m.material_overlay = null
+			Flash.light(_meshes, false)
 
 
 ## Le corps tombe sur ses pattes, roule sur le flanc, puis s'enfonce.
 func _animate_death(delta: float) -> void:
 	if _motion.falling() or _dead_time <= delta:
-		_motion.advance(delta, 0.0, 0.0)
+		_motion.advance(delta, Vector3.ZERO, 0.0)
 		_pose()
 	if _dead_time > DEATH_SECONDS - 1.0:
 		_rig.position.y -= 0.9 * delta
@@ -272,35 +308,52 @@ func _animate_death(delta: float) -> void:
 ## Met le corps, la tête et les quatre pattes dans la pose de _motion.
 func _pose() -> void:
 	var m := _motion
+	_flex.bend_back(_mesh("corps"), m.spine, m.tail)
+	_flex.bend_neck(_mesh("tete"), m.neck, m.nod, m.longer, m.ears)
 	var roll := m.death_roll() if m.dead >= 0.0 else 0.0
-	var basis := Basis.from_euler(Vector3(m.body_turn.x, m.body_turn.y, m.body_turn.z + roll * PI * 0.5 * m.death_side()))
-	var at := m.body_at
-	if roll > 0.0: # couché, le flanc repose au sol : le corps pivote autour de ses pieds
-		at.y = lerpf(at.y, float(_shape.wide) * 0.5, roll)
-		_rig.transform = Transform3D(basis, at)
-	else: # vivant, il tangue autour de son milieu
-		var middle := Vector3(0, float(_shape.leg) + float(_shape.deep) * 0.5, 0)
-		_rig.transform = Transform3D(basis, at + middle - basis * middle)
-	_head.rotation = m.head_turn
-	_head.position.y = _neck_y + m.head_rise
-	var into := _rig.transform.affine_inverse()
-	var limp: float = BeastMotion.DEATH.limp
+	var basis := Basis.from_euler(m.body_turn)
+	var middle := Vector3(0, _roots[0].y, 0) # il tangue autour de ses hanches et de ses épaules
+	var body := Transform3D(basis, m.body_at + middle - basis * middle)
+	if roll > 0.0: # elle s'abat sur le flanc, à côté de ses pieds
+		var angle := roll * PI * 0.5
+		var core := Vector3(0, float(_shape.leg) + float(_shape.deep) * 0.5, 0)
+		var at := body * core
+		at.x -= m.death_side() * sin(angle) * (float(_shape.deep) * 0.5 + float(BeastMotion.DEATH.aside) * float(_shape.leg))
+		at.y = lerpf(at.y, float(_shape.wide) * 0.5, sin(angle))
+		var tipped := Basis(Vector3.BACK, angle * m.death_side()) * body.basis
+		body = Transform3D(tipped, at - tipped * core)
+	_rig.transform = body
+	_head.transform = _flex.spine_at(_flex.neck.z).translated_local(_flex.neck)
+	for lamp in _lamps:
+		var at: Vector3 = lamp[1].at
+		match lamp[1].piece:
+			"corps": lamp[0].position = _flex.spine_at(at.z) * at
+			"tete": lamp[0].position = _flex.neck_point(at)
+	var into := body.affine_inverse()
+	var girdles: Array[Transform3D] = [_flex.spine_at(_roots[0].z), _flex.spine_at(_roots[2].z)]
 	for k in 4:
 		var hind := int(k >= 2)
-		var root := _legs[k].position
+		var root := girdles[hind] * _roots[k]
+		_legs[k].position = root
 		var target := into * m.feet[k]
-		if roll > 0.0: # les pattes se relâchent le long du corps
-			var loose := root + Vector3(0, -(_upper[hind] + _lower[hind]) * limp, -0.12 * float(_shape.leg))
-			target = target.lerp(loose, roll)
+		if roll > 0.0: # les pattes se relâchent, celles du dessus retombent sur les autres
+			var limp: Array = BeastMotion.DEATH.limp[hind * 2 + int(root.x * m.death_side() > 0.0)]
+			var full := _upper[hind] + _lower[hind]
+			target = target.lerp(root + Vector3(-m.death_side() * float(limp[2]) * float(_shape.wide),
+					-full * float(limp[0]), -full * float(limp[1])), roll)
 		# Le genou des pattes avant pointe devant, le jarret des pattes arrière derrière.
 		var back := 1.0 if hind == 1 else -1.0
 		var bend := Limbs.solve(root, target, _upper[hind], _lower[hind], Vector3(0, 0, back), back)
 		_legs[k].basis = bend[0]
 		_knees[k].rotation.x = float(bend[1]) * back
 		# Le pied reste à plat sur le sol, pointe baissée quand il se lève.
-		var flat := Basis(Vector3.RIGHT, m.toes[k])
+		var flat := Basis(Vector3.RIGHT, m.toes[k] - atan(m.ground.y) * (1.0 - roll))
 		var bone: Basis = bend[0] * _knees[k].basis
 		_feet[k].basis = bone.transposed() * basis.transposed().slerp(Basis.IDENTITY, roll) * flat
+
+
+func _mesh(piece: String) -> MeshInstance3D:
+	return _meshes[_pieces.find(piece)]
 
 
 # --- Construction ------------------------------------------------------------
@@ -309,12 +362,13 @@ func _build(_name: String) -> void:
 	_rig = Node3D.new()
 	add_child(_rig)
 	var s := _shape
+	_flex = Flex.new(_kind, s)
 	_part(_rig, "corps")
 	_head = Node3D.new()
-	_neck_y = float(s.leg) + float(s.deep) * 0.75 + float(s.hump)
-	_head.position = Vector3(0, _neck_y, -float(s.long) * 0.45)
 	_rig.add_child(_head)
 	_part(_head, "tete")
+	for node in _meshes:
+		node.extra_cull_margin = BENT
 	var down := float(s.leg) + 0.06
 	for hind in 2:
 		var full := down * float(LEG_PARTS.slack[hind])
@@ -328,6 +382,7 @@ func _build(_name: String) -> void:
 		leg.position = Vector3((float(s.wide) * 0.5 - float(s.thick) * 0.6) * (-1.0 if k % 2 == 0 else 1.0),
 				down, float(s.long) * (0.36 if hind == 1 else -0.36))
 		_rig.add_child(leg)
+		_roots.append(leg.position)
 		_part(leg, piece)
 		var knee := Node3D.new()
 		knee.position.y = -_upper[hind]
@@ -341,8 +396,9 @@ func _build(_name: String) -> void:
 		_knees.append(knee)
 		_feet.append(foot)
 		stance.append(Vector3(leg.position.x, 0, leg.position.z))
+	var tall: Array[float] = [_upper[0] + _lower[0], _upper[1] + _lower[1]]
 	_motion = BeastMotion.new()
-	_motion.start(s, stance, float(_phase))
+	_motion.start(_kind, s, _flex, stance, down, tall, float(_phase))
 	_body = StaticBody3D.new()
 	_body.collision_layer = FighterView.AIM_LAYER
 	_body.collision_mask = 0
@@ -365,11 +421,12 @@ func _part(parent: Node3D, piece: String) -> void:
 	_meshes.append(node)
 
 
-## Pièce peinte (betes.py) aux couleurs de la robe portée.
+## Pièce peinte, aux couleurs de la robe portée.
 func _piece(part: String) -> ArrayMesh:
-	var key := "%s/%s/%s" % [_kind, _coat, part]
+	var key := "%s/%s/%s" % [_model, _coat, part]
 	if not _cache.has(key):
-		var mesh: ArrayMesh = Body.piece("%s_%s" % [_kind, part]).duplicate()
-		mesh.surface_set_material(0, Body.beast_paint(_shape))
+		var mesh: ArrayMesh = Body.piece("%s_%s" % [_model, part]).duplicate()
+		var paint := Body.beast_paint(_shape) if _model == _kind else Body.breed_paint(_model, Cosmetics.COATS.get(_coat, {}))
+		mesh.surface_set_material(0, _flex.supple(paint, part) if _flex != null and part in ["corps", "tete"] else paint)
 		_cache[key] = mesh
 	return _cache[key]

@@ -1,18 +1,7 @@
 shader_type spatial;
-// Corps, vêtements et armures peints (tools/blender). Le rouge du sommet dit la zone : les zones
-// teintées sont grises dans l'image et prennent la couleur de la tenue. Réglages : body_parts.gd.
+// Corps, vêtements et armures peints : comment ils plient. La peinture est dans body_paint.gdshaderinc.
 render_mode diffuse_burley;
-uniform sampler2D skin : filter_linear_mipmap_anisotropic;
-uniform vec3 tints[8];
-uniform sampler2D motif : filter_nearest, repeat_disable; // motif de la tenue, sur le buste
-uniform bool patterned = false;
-const int TUNIC = 1;
-const int TRIM = 2;
-const int HOOD = 4;
-const int METAL = 7;
-const int GLOWING = 8; // yeux, orbes et malédictions : brillent dans le noir
-// Le motif couvre le buste : demi-largeur, bas et haut, en mètres.
-const vec3 MOTIF_AREA = vec3(0.30, 0.90, 1.46);
+#include "res://shaders/body_paint.gdshaderinc"
 // Coude, genou et cheville des grandes silhouettes (src/view/hinges.gd) : le bleu du sommet dit
 // de combien il suit « bend », 1 moins l'alpha de combien il suit « bend_end » (un maillage sans
 // poids a un bleu 0 et un alpha 1 : rien ne bouge).
@@ -27,27 +16,56 @@ instance uniform vec4 joint_held = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform vec3 joint_held_at = vec3(0.0);
 instance uniform vec4 joint_next = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform vec3 joint_next_at = vec3(0.0);
-varying vec3 at;
-varying flat int zone;
-varying float chest;
+// Ce qui pend sous la ceinture (jupe, robe, pans de manteau ; soft_joints.gd, hang) : le bleu du sommet dit
+// alors de combien il pend (m), 1 moins l'alpha s'il est devant (0) ou derrière (1). Chaque jambe pousse son
+// côté. Par panneau : x, angle du tissu jusqu'au pli et y, après lui (rad, vers le dehors) ; z, longueur
+// jusqu'au pli (m). hang_top : hauteur sous laquelle les sommets pendent (aucun, sauf jupes et manteaux).
+instance uniform float hang_top = -100.0;
+instance uniform vec3 hang_front_right = vec3(0.0);
+instance uniform vec3 hang_back_right = vec3(0.0);
+instance uniform vec3 hang_front_left = vec3(0.0);
+instance uniform vec3 hang_back_left = vec3(0.0);
+instance uniform vec4 hang_sides = vec4(0.0); // pentes vers le côté, au-dessus et au-dessous du pli : gauche, puis droite
+instance uniform vec4 hang_turn = vec4(0.0, 0.0, 0.0, 1.0); // du buste au bassin : les pans d'un manteau suivent le bassin
+const vec3 WAIST = vec3(0.0, 0.93, 0.0); // où tournent le buste et le bassin (body_parts.gd)
+const float SETTLE = 0.25; // sous la ceinture, longueur sur laquelle un manteau passe du buste au bassin (m)
+const float HALF = 0.12; // demi-largeur où le tissu passe d'une jambe à l'autre (m)
+const float LEAD = 0.06; // la jambe qui pousse le plus écarte ce passage d'autant (m)
+const vec2 ROUND = vec2(0.05, 0.04); // arrondi du tissu à la ceinture et au pli (m)
+// De combien se déplace un point du tissu : x, sa place d'un côté à l'autre ; fall, de combien il pend.
+vec3 sway(float x, float fall, float back) {
+	vec2 lead = clamp(4.0 * vec2(hang_front_left.x - hang_front_right.x, hang_back_left.x - hang_back_right.x), -1.0, 1.0);
+	float edge = LEAD * mix(lead.x, lead.y, back);
+	float right = smoothstep(edge - HALF, edge + HALF, x);
+	vec3 front = mix(hang_front_left, hang_front_right, right);
+	vec3 behind = mix(hang_back_left, hang_back_right, right);
+	vec3 way = mix(front, vec3(-behind.xy, behind.z), back);
+	vec2 slope = mix(hang_sides.xy, hang_sides.zw, smoothstep(-HALF, HALF, x));
+	float high = fall * fall / (fall + ROUND.x);
+	float past = fall - way.z;
+	float low = 0.5 * (past + sqrt(past * past + ROUND.y * ROUND.y) - sqrt(way.z * way.z + ROUND.y * ROUND.y) + way.z);
+	vec2 before = vec2(1.0 - cos(way.x), -sin(way.x));
+	vec2 after = vec2(1.0 - cos(way.y), -sin(way.y));
+	return vec3(high * slope.x + low * (slope.y - slope.x), high * before + low * (after - before));
+}
+// Déplace le tissu et redresse sa normale : on suit deux fils voisins, l'un en travers, l'autre en long.
+void hang(inout vec3 place, inout vec3 normal, float fall, float back) {
+	const float NEAR = 0.01;
+	vec3 way = sway(place.x, fall, back);
+	vec3 x = vec3(1.0, 0.0, 0.0) + (sway(place.x + NEAR, fall, back) - way) / NEAR;
+	vec3 y = vec3(0.0, 1.0, 0.0) - (sway(place.x, fall + NEAR, back) - way) / NEAR;
+	const vec3 Z = vec3(0.0, 0.0, 1.0);
+	normal = normalize(normal.x * cross(y, Z) + normal.y * cross(Z, x) + normal.z * cross(x, y));
+	float settled = smoothstep(0.0, SETTLE, fall);
+	place = WAIST + part_turn(place + way - WAIST, hang_turn, settled);
+	normal = part_turn(normal, hang_turn, settled);
+}
 // Rotation autour de l'axe des épaules, sur le plan (y, z).
 mat2 turn(float angle) {
 	return mat2(vec2(cos(angle), sin(angle)), vec2(-sin(angle), cos(angle)));
 }
-// Tourne v d'une part (0 à 1) de la rotation q.
-vec3 part_turn(vec3 v, vec4 q, float part) {
-	float s = length(q.xyz);
-	if (s < 0.0001 || part <= 0.0) {
-		return v;
-	}
-	float a = atan(s, q.w) * part;
-	vec3 axis = q.xyz * (sin(a) / s);
-	return v + 2.0 * cross(axis, cross(axis, v) + cos(a) * v);
-}
 void vertex() {
-	at = VERTEX;
-	zone = int(COLOR.r * 8.0 + 0.5);
-	chest = COLOR.g;
+	NOTE_REST
 	if (bend_end != 0.0) { // la cheville d'abord, puis le genou emporte le tout
 		mat2 m = turn(bend_end * (1.0 - COLOR.a));
 		VERTEX.yz = bend_end_at.yz + m * (VERTEX.yz - bend_end_at.yz);
@@ -58,31 +76,12 @@ void vertex() {
 		VERTEX.yz = bend_at.yz + m * (VERTEX.yz - bend_at.yz);
 		NORMAL.yz = m * NORMAL.yz;
 	}
-	VERTEX = joint_next_at + part_turn(VERTEX - joint_next_at, joint_next, 1.0 - COLOR.a);
-	NORMAL = part_turn(NORMAL, joint_next, 1.0 - COLOR.a);
-	VERTEX = joint_held_at + part_turn(VERTEX - joint_held_at, joint_held, COLOR.b);
-	NORMAL = part_turn(NORMAL, joint_held, COLOR.b);
-}
-void fragment() {
-	vec3 color = texture(skin, UV).rgb;
-	if (zone != 0 && zone < METAL) {
-		vec3 tint = tints[zone];
-		if (patterned && chest > 0.5 && (zone == TUNIC || zone == HOOD)) {
-			vec2 p = vec2(at.x / MOTIF_AREA.x * sign(at.z), (at.y - MOTIF_AREA.y) / (MOTIF_AREA.z - MOTIF_AREA.y));
-			tint = mix(tint, tints[TRIM], texture(motif, vec2(p.x * 0.5 + 0.5, 1.0 - p.y)).r);
-		}
-		// Teinture végétale : un peu rabattue, jamais fluo.
-		tint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, 0.84);
-		color *= 1.85 * tint;
+	if (VERTEX.y < hang_top) {
+		hang(VERTEX, NORMAL, COLOR.b, 1.0 - COLOR.a);
+	} else {
+		VERTEX = joint_next_at + part_turn(VERTEX - joint_next_at, joint_next, 1.0 - COLOR.a);
+		NORMAL = part_turn(NORMAL, joint_next, 1.0 - COLOR.a);
+		VERTEX = joint_held_at + part_turn(VERTEX - joint_held_at, joint_held, COLOR.b);
+		NORMAL = part_turn(NORMAL, joint_held, COLOR.b);
 	}
-	if (!OUTPUT_IS_SRGB) {
-		color = pow(max(color, vec3(0.0)), vec3(2.2));
-	}
-	ALBEDO = color;
-	bool shiny = zone == METAL;
-	ALBEDO *= shiny ? 1.25 : 1.0;
-	EMISSION = zone == GLOWING ? color * 1.3 : vec3(0.0);
-	METALLIC = shiny ? 0.2 : 0.0;
-	ROUGHNESS = shiny ? 0.45 : 0.95;
-	SPECULAR = shiny ? 0.6 : 0.15;
 }

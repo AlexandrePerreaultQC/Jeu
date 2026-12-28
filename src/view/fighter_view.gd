@@ -10,6 +10,7 @@ const BootsView := preload("res://src/view/boots_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 const HitFeel := preload("res://src/view/hit_feel.gd")
+const Flash := preload("res://src/view/flash.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BodyMesh := preload("res://src/view/body_mesh.gd")
@@ -287,9 +288,7 @@ func play_hurt(kind := "hit", from := Vector3.INF, heft := 1.0) -> void:
 		return
 	kick(kind, from, heft)
 	_hurt = 0.18
-	var flash := _flash_material()
-	for m in _meshes:
-		m.material_overlay = flash
+	Flash.light(_meshes, true)
 
 
 ## Recul visuel, sans déplacer le combattant.
@@ -324,8 +323,7 @@ func play_death() -> void:
 	_motion.fill(_pose)
 	_pose.grip_k = 0.0
 	_body.collision_layer = 0
-	for m in _meshes:
-		m.material_overlay = null
+	Flash.light(_meshes, false)
 	if _weapon_node != null:
 		_weapon_node.visible = false # elle tombe : le butin la montre
 	_lute.visible = false
@@ -418,15 +416,15 @@ func _animate(delta: float) -> void:
 	var playing := anim.playing_now()
 	_weapon_node.visible = not playing
 	if anim.shown == "bow": # la corde suit la main qui bande
-		_weapon_node.mesh = LootView.weapon_mesh("bow", anim.string_pull())
+		_weapon_node.mesh = _weapon_mesh("bow", anim.string_pull())
 	_lute.visible = playing
 	if playing:
-		_lute.mesh = LootView.weapon_mesh(anim.shown)
+		_lute.mesh = _weapon_mesh(anim.shown)
 		_lute.transform = anim.lute_transform()
 	var stowed := anim.back_weapon()
 	if stowed != _back_weapon:
 		_back_weapon = stowed
-		_back.mesh = LootView.weapon_mesh(stowed) if stowed != "" else null
+		_back.mesh = _weapon_mesh(stowed) if stowed != "" else null
 	if stowed != "":
 		_back.transform = anim.back_transform()
 	_nock.visible = anim.nocked()
@@ -456,8 +454,7 @@ func _animate(delta: float) -> void:
 	if _hurt > 0.0:
 		_hurt -= delta
 		if _hurt <= 0.0:
-			for m in _meshes:
-				m.material_overlay = null
+			Flash.light(_meshes, false)
 
 
 ## Les genoux lâchent, puis le corps bascule et s'étale.
@@ -567,7 +564,12 @@ func _set_weapon(value: String) -> void:
 	if value == weapon:
 		return
 	weapon = value
-	_weapon_node.mesh = LootView.weapon_mesh(value)
+	_weapon_node.mesh = _weapon_mesh(value)
+
+
+## L'arme telle que cette personne la tient ; pull : de combien la corde d'un arc est tirée (m).
+func _weapon_mesh(value: String, pull := 0.0) -> ArrayMesh:
+	return LootView.weapon_mesh(value, pull)
 
 
 func _set_armor(level: int) -> void:
@@ -718,13 +720,3 @@ static func spark_mesh(parry: bool, broken: bool) -> ArrayMesh:
 	mat.vertex_color_is_srgb = true
 	_cache[key] = mb.mesh(mat)
 	return _cache[key]
-
-
-static func _flash_material() -> StandardMaterial3D:
-	if not _cache.has("flash"):
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(1.0, 0.25, 0.2, 0.7)
-		_cache["flash"] = mat
-	return _cache["flash"]

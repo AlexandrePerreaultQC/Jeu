@@ -28,7 +28,7 @@ func _play(number: int) -> void:
 	var sim := server.sim
 	var causes := {}
 	for boss in sim.population.bosses:
-		for key: String in boss.stats.moves:
+		for key: String in preload("res://src/creatures/creature_catalog.gd").moves_of(boss.stats):
 			causes[preload("res://src/creatures/boss_catalog.gd").MOVES[key].cause] = boss.kind
 	var warns := 0
 	var caught := 0

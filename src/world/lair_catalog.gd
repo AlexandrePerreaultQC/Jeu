@@ -3,6 +3,7 @@ extends RefCounted
 ## lair_plan.gd les bâtit, lair_mesh.gd les dessine. Le boss lui-même : creature_catalog.gd
 ## (KINDS) et ses attaques : creatures/boss_catalog.gd.
 ##
+## bosses : les versions du boss qui peuvent y vivre ; une seule par île (boss_versions.gd).
 ## zone : bande « inland » (0 rivage, 1 centre). radius : rayon de la salle (m), jusqu'au
 ## milieu de l'enceinte. ring : segments de l'enceinte : sorte (PlaceCatalog.PROPS), nombre,
 ## taille (longueur, hauteur, épaisseur) et « gaps » : indices laissés ouverts (entrées).
@@ -18,7 +19,7 @@ extends RefCounted
 
 const LAIRS := {
 	"troll_cave": {
-		"name": "Caverne du troll", "boss": "troll", "zone": [0.30, 0.75], "radius": 21.0,
+		"name": "Caverne du troll", "bosses": ["troll"], "zone": [0.30, 0.75], "radius": 21.0,
 		"ring": {"kind": "rockwall", "count": 22, "size": Vector3(7.0, 9.0, 5.0), "gaps": [21, 0, 1]},
 		"cover": [["boulder", 9.0, 45.0, Vector3(2.6, 3.2, 2.6)], ["boulder", 9.5, 135.0, Vector3(2.4, 2.8, 2.4)],
 				["boulder", 9.0, 225.0, Vector3(2.6, 3.0, 2.6)], ["boulder", 9.5, 315.0, Vector3(2.4, 3.4, 2.4)]],
@@ -52,7 +53,7 @@ const LAIRS := {
 		"fires": [[5.5, 14.5], [-15.5, 0.0], [5.5, -14.5], [31.0, 5.5]],
 	},
 	"standing_stones": {
-		"name": "Cercle des pierres levées", "boss": "sorcerer", "zone": [0.45, 0.85], "radius": 17.0,
+		"name": "Cercle des pierres levées", "bosses": ["sorcerer", "sorcerer_raven"], "zone": [0.45, 0.85], "radius": 17.0,
 		"ring": {"kind": "menhir", "count": 12, "size": Vector3(2.4, 6.0, 1.6), "gaps": [],
 				"ragged": {"in": 1.0, "out": 5.0, "shift": 0.4, "scale": [0.4, 1.35], "missing": 0.2}},
 		"around": {"ground": Color(0.30, 0.27, 0.34), "strength": 0.85, "near": 14.0, "far": 62.0,
@@ -66,7 +67,8 @@ const LAIRS := {
 		"outer": [],
 	},
 	"cursed_field": {
-		"name": "Champ du chevalier maudit", "boss": "cursed_knight", "zone": [0.25, 0.65], "radius": 19.0,
+		"name": "Champ du chevalier maudit", "bosses": ["cursed_knight", "knight_thorns", "knight_swords"],
+		"zone": [0.25, 0.65], "radius": 19.0,
 		"ring": {"kind": "ruinwall", "count": 16, "size": Vector3(5.6, 2.8, 1.2), "gaps": [0, 4, 9, 13],
 				"ragged": {"in": 0.5, "out": 6.0, "shift": 0.45, "scale": [0.8, 1.2], "missing": 0.35}},
 		"around": {"ground": Color(0.38, 0.30, 0.17), "strength": 0.9, "near": 16.0, "far": 66.0,

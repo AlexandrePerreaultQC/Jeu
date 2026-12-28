@@ -10,6 +10,9 @@ extends RefCounted
 ## Au buste, ce qui est posé sur les bras (châle, cape, collet, fourrure) les suit exactement comme la
 ## manche qu'il couvre : elle ne passe jamais au travers. Le bleu est la part du bras droit, 1 moins
 ## l'alpha celle du gauche.
+## Sous la ceinture, ce qui pend (jupe, robe, pans de manteau) n'est cousu à aucun os : les genoux et
+## les talons le poussent (hang) et il retombe d'aplomb. Le bleu dit alors de combien le sommet pend
+## (m), 1 moins l'alpha s'il est devant (0) ou derrière (1).
 
 const Body := preload("res://src/view/body_parts.gd")
 
@@ -17,13 +20,26 @@ const Body := preload("res://src/view/body_parts.gd")
 ## manche s'ouvre en éventail autour de lui, de l'emmanchure (debout) jusqu'au bras (couché).
 ## fan : longueur de manche que vaut tout l'éventail ; sewn, free : sur cette longueur, où la manche
 ## se décolle du buste et où le bras l'emporte tout à fait ; elbow, knee, wrist : demi-hauteur du
-## pli ; wrist_at : de la poignée à la jointure du poignet ; hold : la poignée, vue du coude ;
-## cuff : à cette distance de l'os (de, à), une manche large cesse de plier avec la main ;
-## over : ce que porte le bras au buste, à cette distance de son axe (de, à) et à cette hauteur vue
-## de l'épaule (over_low, de bas en haut).
+## pli ; elbow_at, knee_at : hauteur du coude vu de l'épaule, du genou vu de la hanche ; wrist_at :
+## de la poignée à la jointure du poignet ; hold : la poignée, vue du coude ; cuff : à cette
+## distance de l'os (de, à), une manche large cesse de plier avec la main ; over : ce que porte le
+## bras au buste, à cette distance de son axe (de, à) et à cette hauteur vue de l'épaule (over_low,
+## de bas en haut).
 const HUMAN := {"armpit": Vector2(-0.078, -0.103), "fan": 0.10, "sewn": 0.010, "free": 0.185,
-		"elbow": 0.060, "knee": 0.070, "wrist": 0.024, "wrist_at": 0.082, "cuff": Vector2(0.050, 0.085),
-		"hold": Body.HAND - Body.ELBOW, "over": Vector2(0.105, 0.145), "over_low": Vector2(-0.30, -0.20)}
+		"elbow": 0.060, "knee": 0.070, "elbow_at": Body.ELBOW.y, "knee_at": Body.KNEE.y,
+		"wrist": 0.024, "wrist_at": 0.082, "cuff": Vector2(0.050, 0.085), "hold": Body.HAND - Body.ELBOW,
+		"over": Vector2(0.105, 0.145), "over_low": Vector2(-0.30, -0.20)}
+## Réglages de ce qui pend (m, rad). Vu de côté, chaque panneau, devant et derrière, est un fil tendu
+## depuis la ceinture qui passe au large du genou et de la cheville, puis tombe d'aplomb. top : hauteur
+## de la ceinture ; out : de l'axe du corps au tissu, à la ceinture ; back : demi-épaisseur du passage
+## de devant à derrière ; knee, ankle : place que prend la jambe autour de ses os.
+## Évasement au repos, à cette distance de la ceinture : flare (de combien il s'ouvre, à partir d'où,
+## au plus), puis low entre le genou et la cheville. relax : sous un genou qui le pousse, le tissu
+## rentre de cette part ; pull : un panneau poussé tire l'autre d'autant ; soft : arrondi des contacts.
+const SKIRT := {"top": 0.90, "out": 0.12, "back": 0.09, "knee": 0.10, "ankle": 0.075, "flare": Vector3(0.34, 0.27, 0.05),
+		"low": 0.05, "relax": 0.3, "pull": 0.2, "soft": 0.10}
+const HANGS := 10.0 ## hauteur sous laquelle tout pend, pour une pièce qui n'est que jupe
+const PANELS: Array[Array] = [[&"hang_front_left", &"hang_back_left"], [&"hang_front_right", &"hang_back_right"]]
 ## Matières dures : un morceau d'un seul tenant (boucle, rivet, épaulière) ne se tord pas, il prend
 ## les parts de son milieu.
 const HARD: Array[String] = ["metal", "os", "bois", "ecorce", "bouleau", "roche", "lueur", "bouclier", "corne", "ivoire", "boucle", "perle"]
@@ -38,9 +54,12 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 	if limb == "":
 		return PackedVector2Array()
 	var place: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var tops := PackedFloat32Array() # le haut de son morceau, s'il est dur
 	var is_a := func(start: String) -> bool: return material.begins_with(start)
 	if HARD.any(is_a) and not SUPPLE.any(is_a):
-		place = _middles(place, arrays[Mesh.ARRAY_INDEX])
+		var lumps := _lumps(place, arrays[Mesh.ARRAY_INDEX])
+		place = lumps[0]
+		tops = lumps[1]
 	var side := -1.0 if piece.ends_with("_g") else 1.0
 	var out := PackedVector2Array()
 	out.resize(place.size())
@@ -48,19 +67,36 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 		var p := place[i]
 		match limb:
 			"bras":
-				out[i] = Vector2(_held(Vector2(p.x * side, p.y), joints), _past(p.y - Body.ELBOW.y, joints.elbow))
+				out[i] = Vector2(_held(Vector2(p.x * side, p.y), joints), _past(p.y - float(joints.elbow_at), joints.elbow))
 			"avant_bras":
 				out[i] = Vector2(1.0 - _past(p.y, joints.elbow), _hand_part(p, joints))
 			"cuisse":
-				out[i] = Vector2(0.0, _past(p.y - Body.KNEE.y, joints.knee))
+				out[i] = Vector2(0.0, _past(p.y - float(joints.knee_at), joints.knee))
 			"tibia":
 				out[i] = Vector2(1.0 - _past(p.y, joints.knee), 0.0)
 			"poing":
 				out[i] = Vector2(0.0, _past(p.x * side + float(joints.wrist_at), joints.wrist))
+			"bas":
+				out[i] = _hung(p)
 			"torse":
-				out[i] = Vector2(_carried(p - Body.SHOULDER, joints),
+				if not tops.is_empty() and tops[i] > SKIRT.top and 2.0 * p.y - tops[i] < SKIRT.top:
+					continue # une pièce dure à cheval sur la ceinture tient au buste
+				out[i] = _hung(p) if p.y < SKIRT.top else Vector2(_carried(p - Body.SHOULDER, joints),
 						_carried(Vector3(-p.x, p.y, p.z) - Body.SHOULDER, joints))
 	return out
+
+
+## Les réglages d'un modèle : ceux du corps humain, avec les cotes de son fichier .json (« aisselle » :
+## [x, y] ; « coude », « genou » : hauteurs).
+static func joints_of(path: String) -> Dictionary:
+	var joints := HUMAN.duplicate()
+	var sizes: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	if sizes is Dictionary:
+		if sizes.has("aisselle"):
+			joints.armpit = Vector2(sizes.aisselle[0], sizes.aisselle[1])
+		joints.elbow_at = sizes.get("coude", joints.elbow_at)
+		joints.knee_at = sizes.get("genou", joints.knee_at)
+	return joints
 
 
 ## La couleur d'un sommet avec ses parts.
@@ -86,6 +122,65 @@ static func bend_torso(node: MeshInstance3D, right: Node3D, left: Node3D) -> voi
 	node.set_instance_shader_parameter(&"joint_next_at", left.position)
 
 
+## Pose ce qui pend sur ces pièces : hips, le bassin dans le modèle ; thighs et shins : où pointent
+## cuisses et tibias (gauche, droite), vus du bassin.
+static func hang(nodes: Array[MeshInstance3D], hips: Basis, thighs: Array[Vector3], shins: Array[Vector3]) -> void:
+	var plumb := _lean(hips.transposed() * Vector3.DOWN) # le tissu tombe d'aplomb même si le corps penche
+	var hip := float(SKIRT.top) - Body.HIP.y
+	var sides := Vector4.ZERO
+	for i in 2:
+		var knee := thighs[i] * -Body.KNEE.y
+		var ankle := knee + shins[i] * -Body.ANKLE.y
+		var front := _panel(plumb, Vector2(-knee.z, hip - knee.y), Vector2(-ankle.z, hip - ankle.y))
+		var behind := _panel(-plumb, Vector2(knee.z, hip - knee.y), Vector2(ankle.z, hip - ankle.y))
+		var pushed := Vector2(maxf(front.x - plumb, 0.0), maxf(behind.x + plumb, 0.0)) * float(SKIRT.pull)
+		front.x -= pushed.y
+		behind.x -= pushed.x
+		# Vers le côté, le tissu suit la jambe qui s'écarte, jamais celle qui se croise.
+		var side := -1.0 if i == 0 else 1.0
+		var aside := Vector2(_most(0.0, knee.x * side, 0.02), _most(0.0, ankle.x * side, 0.02)) * side
+		sides[2 * i] = aside.x / -Body.KNEE.y
+		sides[2 * i + 1] = (aside.y - aside.x) / -Body.ANKLE.y
+		for node in nodes:
+			node.set_instance_shader_parameter(PANELS[i][0], front)
+			node.set_instance_shader_parameter(PANELS[i][1], behind)
+	for node in nodes:
+		node.set_instance_shader_parameter(&"hang_sides", sides)
+
+
+## Dit d'où pend une pièce : top, la hauteur sous laquelle tout y pend.
+static func hang_from(node: MeshInstance3D, top: float) -> void:
+	node.set_instance_shader_parameter(&"hang_top", top)
+
+
+## Un manteau d'une pièce tient au buste, mais ses pans suivent le bassin, comme la jupe qu'ils couvrent.
+static func hang_coat(node: MeshInstance3D, chest: Basis, hips: Basis) -> void:
+	node.set_instance_shader_parameter(&"hang_turn", _turn(chest.transposed() * hips))
+
+
+## Un panneau de tissu vu de côté : x, son angle avec l'aplomb de la ceinture au pli ; y, son angle après
+## le pli ; z, la longueur jusqu'au pli. plumb : l'aplomb ; knee, ankle : où sont les os (vers le
+## dehors, sous la ceinture).
+static func _panel(plumb: float, knee: Vector2, ankle: Vector2) -> Vector3:
+	var out := Vector2(SKIRT.out, 0.0)
+	var past_knee := knee - out
+	var past_ankle := ankle - out
+	var far := Vector2(past_knee.length(), past_ankle.length())
+	var bare := _tangent(past_knee, SKIRT.knee) # angle du fil qui frôle le genou, puis le talon
+	var by_knee := bare - _flare(far.x)
+	var by_ankle := _tangent(past_ankle, SKIRT.ankle) - _flare(far.y)
+	var soft: float = SKIRT.soft
+	var high := _most(plumb, _most(by_knee, by_ankle, soft / 2.0), soft)
+	var heel := smoothstep(-0.10, 0.10, by_ankle - by_knee) # c'est le talon qui pousse, pas le genou
+	var drop := plumb - float(SKIRT.relax) * (high - plumb)
+	var fold := Vector2.from_angle(PI / 2.0 - high - _flare(far.x)) * far.x # où le tissu passe le genou
+	var rest := past_ankle - fold
+	var low := lerpf(_most(drop, minf(_tangent(Vector2(rest.x, maxf(rest.y, 0.02)), SKIRT.ankle) - float(SKIRT.low), 1.7), soft), drop, heel)
+	var reach := lerpf(far.x, far.y, heel)
+	var wide := lerpf(SKIRT.knee, SKIRT.ankle, heel)
+	return Vector3(high, low, sqrt(maxf(reach * reach - wide * wide, 0.01)) + wide * tan(clampf(high - low, 0.0, 1.7) / 2.0))
+
+
 ## Plie un poignet : fore, la maille de l'avant-bras ; fist, celle de la main ; hold, la poignée vue
 ## du coude ; hand, le sens de la main (du poignet vers les doigts) vu du coude ; side : 1 à droite,
 ## -1 à gauche ; at : de la poignée à la jointure.
@@ -108,7 +203,7 @@ static func _packed(q: Quaternion) -> Vector4:
 
 
 static func _limb(piece: String) -> String:
-	for limb: String in ["avant_bras", "bras", "cuisse", "tibia", "poing", "torse"]:
+	for limb: String in ["avant_bras", "bras", "cuisse", "tibia", "poing", "torse", "bas"]:
 		if limb in piece:
 			return limb
 	return ""
@@ -142,13 +237,39 @@ static func _hand_part(p: Vector3, joints: Dictionary) -> float:
 	return _past(hold.length() - float(joints.wrist_at) - along, joints.wrist) * (1.0 - loose)
 
 
+## Ce qui pend : de combien sous la ceinture, et devant (0) ou derrière (1).
+static func _hung(p: Vector3) -> Vector2:
+	return Vector2(clampf(float(SKIRT.top) - p.y, 0.0, 1.0), smoothstep(-float(SKIRT.back), SKIRT.back, p.z))
+
+
+## L'angle d'une direction avec la verticale, vers l'avant du modèle.
+static func _lean(way: Vector3) -> float:
+	return atan2(-way.z, -way.y)
+
+
+## Angle avec la verticale du fil tendu depuis l'origine qui frôle un rond (x : vers le dehors, y : vers le bas).
+static func _tangent(middle: Vector2, radius: float) -> float:
+	return atan2(middle.x, middle.y) + asin(minf(radius / middle.length(), 1.0))
+
+
+## Évasement du tissu au repos, entre la ceinture et cette distance.
+static func _flare(far: float) -> float:
+	var flare: Vector3 = SKIRT.flare
+	return clampf(flare.x * (1.0 - flare.y / maxf(far, 0.05)), 0.0, flare.z)
+
+
+## Le plus grand des deux, sans cassure quand ils se croisent.
+static func _most(a: float, b: float, soft: float) -> float:
+	return 0.5 * (a + b + sqrt((a - b) * (a - b) + soft * soft))
+
+
 ## 0 bien au-dessus d'une articulation, 1 bien au-dessous, la moitié juste dessus.
 static func _past(above: float, blend: float) -> float:
 	return smoothstep(blend, -blend, above)
 
 
-## Le milieu du morceau d'un seul tenant auquel appartient chaque sommet.
-static func _middles(at: PackedVector3Array, index: PackedInt32Array) -> PackedVector3Array:
+## Le morceau d'un seul tenant auquel appartient chaque sommet : son milieu, puis la hauteur de son sommet.
+static func _lumps(at: PackedVector3Array, index: PackedInt32Array) -> Array:
 	var owner := PackedInt32Array()
 	owner.resize(at.size())
 	var welded := {} # position -> premier sommet à cet endroit (les coutures coupent la maille)
@@ -161,11 +282,15 @@ static func _middles(at: PackedVector3Array, index: PackedInt32Array) -> PackedV
 	for i in at.size():
 		var root := _root(owner, i)
 		boxes[root] = (boxes[root] as AABB).expand(at[i]) if boxes.has(root) else AABB(at[i], Vector3.ZERO)
-	var out := PackedVector3Array()
-	out.resize(at.size())
+	var middles := PackedVector3Array()
+	var tops := PackedFloat32Array()
+	middles.resize(at.size())
+	tops.resize(at.size())
 	for i in at.size():
-		out[i] = (boxes[_root(owner, i)] as AABB).get_center()
-	return out
+		var box: AABB = boxes[_root(owner, i)]
+		middles[i] = box.get_center()
+		tops[i] = box.end.y
+	return [middles, tops]
 
 
 static func _root(owner: PackedInt32Array, i: int) -> int:

@@ -5,6 +5,7 @@ extends SceneTree
 const FighterView := preload("res://src/view/fighter_view.gd")
 const HitBurst := preload("res://src/view/hit_burst.gd")
 const HitFeel := preload("res://src/view/hit_feel.gd")
+const Flash := preload("res://src/view/flash.gd")
 const Rules := preload("res://src/game/rules.gd")
 const W := 340
 const H := 300
@@ -65,8 +66,7 @@ func _run() -> void:
 				var t: float = [0.02, 0.07, 0.13][c % 3]
 				fighter.play_hurt(kind, Vector3(0, 0, -2), 1.45)
 				fighter._process(t)
-				for m in fighter._meshes:
-					m.material_overlay = null
+				Flash.light(fighter._meshes, false)
 				burst = HitBurst.new()
 				burst.setup(kind)
 				burst.set_process(false)
