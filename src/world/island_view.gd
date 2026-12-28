@@ -35,6 +35,7 @@ const FoliageShader := preload("res://shaders/foliage.gdshader")
 const BladesShader := preload("res://shaders/blades.gdshader")
 const BushLeavesShader := preload("res://shaders/bush_leaves.gdshader")
 const Decor := preload("res://src/view/decor.gd")
+const CountrysideView := preload("res://src/view/countryside_view.gd")
 const ScreenEffects := preload("res://src/view/screen_effects.gd")
 const Sky3D := preload("res://src/view/sky_settings.gd")
 
@@ -197,6 +198,7 @@ func build(island) -> void:
 	_build_bushes()
 	_build_grass()
 	_build_crops()
+	CountrysideView.build(self, data, _solid)
 	_flush_chunks()
 	_flush_fine(_fine, FACADE_CHUNK, display.facade_range)
 	_flush_fine(_inner, INNER_CHUNK, display.interior_range)
@@ -387,6 +389,7 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 			c = c.lerp(blight[0], blight[1])
 			if blight[1] > 0.6:
 				kind = Style.KIND_DIRT
+		c = CountrysideView.ground(island, p, c)
 	var k := 0.97 + noise * 0.05
 	return Color(c.r * k, c.g * k, c.b * k, kind)
 
@@ -1251,24 +1254,18 @@ func _build_bridges() -> void:
 
 # --- Végétation et rochers --------------------------------------------------
 
-## Formes simples et pleines : l'arbre au loin (far), ou son ombre, bien moins chère que celle
-## de milliers de feuilles découpées.
-func _plain_tree(kind: String, far: bool) -> ArrayMesh:
+## Formes simples et pleines : l'arbre au loin.
+func _plain_tree(kind: String) -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var id := Transform3D.IDENTITY
 	match kind:
 		"oak":
-			if far:
-				mb.cone(id, Vector3.ZERO, 0.5, 0.35, 2.4, 3, WOOD_DARK)
-				mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, OAK_FAR)
-				mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, OAK_FAR.lightened(0.08))
-			else:
-				mb.cone(id, Vector3.ZERO, 0.36, 0.26, 3.0, 5, WOOD_DARK)
-				mb.blob(Vector3(0, 4.2, 0), Vector3(2.6, 1.6, 2.6), OAK_FAR, 0.12, 3)
-				mb.blob(Vector3(0.1, 5.3, 0), Vector3(1.5, 1.1, 1.5), OAK_FAR, 0.12, 5)
+			mb.cone(id, Vector3.ZERO, 0.5, 0.35, 2.4, 3, WOOD_DARK)
+			mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, OAK_FAR)
+			mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, OAK_FAR.lightened(0.08))
 		"pine":
-			mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4 if far else 7, PINE_FAR)
-			mb.cone(id, Vector3.ZERO, 0.30, 0.2, 2.0, 3 if far else 5, WOOD_DARK)
+			mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4, PINE_FAR)
+			mb.cone(id, Vector3.ZERO, 0.30, 0.2, 2.0, 3, WOOD_DARK)
 		"rock":
 			mb.blob(Vector3(0, 0.45, 0), Vector3(1.55, 1.15, 1.25), Color(0.54, 0.51, 0.48), 0.2, 11)
 	return mb.mesh(_solid)
@@ -1289,10 +1286,15 @@ func _build_vegetation() -> void:
 	var meshes := {} # sorte -> formes, de près à loin
 	for kind: String in ["oak", "pine", "palm", "rock"]:
 		meshes[kind] = [Decor.tree(kind, false, _leaves), Decor.tree(kind, true, _leaves),
-				_plain_tree(kind, true) if kind != "palm" else Decor.tree(kind, true, _leaves),
-				_plain_tree(kind, false) if kind != "palm" else null]
-	# Bornes des trois formes ; palmiers et rochers n'en ont que deux. La quatrième ne sert
-	# qu'aux ombres des chênes et des sapins, jusqu'où on les calcule.
+				_plain_tree(kind) if kind != "palm" else Decor.tree(kind, true, _leaves)]
+		meshes[kind].append(meshes[kind][1])
+	# La campagne : deux formes par sorte, ombres comprises.
+	for kind: String in CountrysideView.KINDS:
+		var shapes := CountrysideView.meshes(kind, _leaves, _solid)
+		meshes[kind] = [shapes[0], shapes[0], shapes[1], shapes[0]]
+	# Bornes des trois formes ; palmiers et rochers n'en ont que deux. La quatrième ne
+	# sert qu'aux ombres, jusqu'où on les calcule : les feuilles et le tronc du modèle allégé, de
+	# même silhouette que le modèle de près et bien moins cher.
 	var fine: bool = display.tree_near > 0.0
 	var reach := [0.0, display.tree_near + PROP_CHUNK * 0.71 if fine else 0.0, display.tree_detail, 0.0]
 	var shade_reach: float = display.shadow_range + PROP_CHUNK * 0.71
@@ -1304,7 +1306,7 @@ func _build_vegetation() -> void:
 		var centre := Vector3((cell.x + 0.5) * PROP_CHUNK, 0, (cell.y + 0.5) * PROP_CHUNK)
 		for t: Dictionary in list:
 			centre.y += t.pos.y / list.size()
-		var two: bool = kind == "palm" or kind == "rock"
+		var two: bool = kind == "palm" or kind == "rock" or kind in CountrysideView.KINDS
 		for level in 4:
 			if (two and level in [1, 3]) or (not two and level == 0 and not fine):
 				continue
@@ -1336,8 +1338,8 @@ func _build_vegetation() -> void:
 			var id := [kind, size]
 			if not trunk_shapes.has(id):
 				var shape := CylinderShape3D.new()
-				shape.radius = (IslandData.ROCK_RADIUS if kind == "rock" else IslandData.TRUNK_RADIUS) * size
-				shape.height = (2.0 if kind == "rock" else 4.0) * size
+				shape.radius = IslandData.trunk_radius(kind) * size
+				shape.height = IslandData.TRUNKS[kind][1] * size
 				trunk_shapes[id] = shape
 			var shape: CylinderShape3D = trunk_shapes[id]
 			var lift := 0.35 * size if kind == "rock" else shape.height * 0.5
@@ -1346,7 +1348,7 @@ func _build_vegetation() -> void:
 
 ## Teinte d'un arbre : celle de son bosquet, parfois la sienne, plus une clarté propre.
 static func _tree_tint(kind: String, t: Dictionary) -> Color:
-	var tints: Array = TREE_TINTS[kind]
+	var tints: Array = TREE_TINTS.get(kind, [Color.WHITE])
 	var grove := Vector2i((Vector2(t.pos.x, t.pos.z) / TREE_GROVE).floor())
 	var pick := hash(grove)
 	if fposmod(t.rot * 3.77, 1.0) < 0.3: # quelques isolés

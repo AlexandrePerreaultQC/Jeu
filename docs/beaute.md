@@ -191,7 +191,7 @@ Gros plans des personnages : `tools/capture_body.gd`.
 |---|---|
 | Défis, personnage, son, réglages sur fond uni | voile sur l'île animée du menu et cadre (`VEIL`, `FRAME`, `frame()` dans `src/ui/menu_theme.gd`) |
 | Annonces du haut illisibles sur le ciel et le sable | bandeau sombre derrière (`src/ui/hud.gd`) |
-| Un arbre qui remplit l'écran | troué en points entre la caméra et le joueur, jamais au-delà, ombres entières, tous les affichages (`CAMERA_CLEAR` dans `src/view/surface_settings.gd`) |
+| Un arbre qui remplit l'écran | feuilles effacées et tronc troué en points entre la caméra et le joueur, jamais au-delà, ombres entières, tous les affichages (`CAMERA_CLEAR` dans `src/view/surface_settings.gd`) |
 
 ## Sol, eau et décor posé (26 décembre)
 

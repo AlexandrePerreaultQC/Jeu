@@ -244,3 +244,17 @@ Sur la carte, la montagne garde son vrai relief et chaque entrée porte une peti
 - **Épave des naufrageurs** : deux par île au plus, près de l'eau, gardées (`"wrecker_wreck"` dans `src/world/place_catalog.gd` ; `wrecker` et `wreck_master` dans `src/creatures/creature_catalog.gd`). Le maître laisse un sabre d'abordage, et parfois une longue-vue. Les épaves simples restent sans garde.
 - **Armes** : marteau de guerre (villages riches), hallebarde (villages moyens et riches), toutes deux à deux mains, et sabre d'abordage (maître naufrageur seulement). Fiches dans `WEAPONS` (`src/game/rules.gd`).
 - **Longue-vue** : objet qui prend une case d'arme (au pied des tours en ruine, dans les villages moyens et riches, parfois sur un maître naufrageur). Tenir la garde ou l'attaque pour regarder à travers : vue rapprochée, à la première personne ; le repère posé vise ce qu'on regarde. `"scope"` dans `WEAPONS`, lentille dans `src/ui/spyglass_view.gd`.
+
+## Campagne : bosquets et fermes
+
+Réglages : `src/world/countryside_catalog.gd` ; pose : `countryside.gd` (après tout le reste, avec
+son propre hasard) ; dessin : `src/view/countryside_view.gd`. Maquettes 44 et 45.
+
+- **Bosquets** : arbres géants, marais aux lucioles (mares peu profondes, passerelle de planches,
+  herbes où s'accroupir), cercle de pierres levées autour d'un cristal en forêt d'automne. Les
+  troncs, pierres, cristal et meules sont des entrées de `IslandData.TRUNKS` : ils arrêtent pas et
+  flèches, et se voient à toutes les distances dans tous les affichages.
+- **Fermes** : entrée « farm » de `PlaceCatalog` (maison à colombages, grange rouge, coffre,
+  moutons), plus meules, champ de blé, verger de pommiers et clôtures. Les clôtures n'ont pas de
+  collision : on les enjambe, personne n'y reste coincé.
+- Images : `tools/capture_countryside.gd`.

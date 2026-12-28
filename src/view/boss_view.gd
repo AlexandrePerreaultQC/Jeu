@@ -13,12 +13,26 @@ const Gestures := preload("res://src/view/boss_gestures.gd")
 const BossMotion := preload("res://src/view/boss_motion.gd")
 const WindedMark := preload("res://src/view/winded_mark.gd")
 const WakeMarks := preload("res://src/view/wake_marks.gd")
+const Hinges := preload("res://src/view/hinges.gd")
 
-## model : début du nom de ses pièces (monstres.py) ; size : facteur de taille ; arm : [écart à l'axe, hauteur de l'épaule] ; hip : [écart, hauteur].
+## model : début du nom de ses pièces (monstres.py, ou tools/concepts/ia/troll) ; paint : leur image, sinon celle des
+## monstres ; size : facteur de taille ; arm : [écart à l'axe, hauteur de l'épaule] ; hip : [écart, hauteur] ;
+## held : son arme ; club : la pièce de sa massue à lui, avec son image ; rock : image du rocher lancé ;
+## lights : lumières sur son buste (repère du modèle, taille 1), « flicker » pour une flamme qui danse.
 const SHAPES := {
-	"troll": {"model": "troll", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7], "held": "troll_club"},
+	# Les trois trolls : mêmes mesures et mêmes gestes, chacun son allure, sa massue et ses lumières.
+	"troll": {"model": "troll_mousse", "paint": "troll_mousse", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7],
+			"held": "troll_club", "club": "massue_mousse", "lights": [ # la pierre gravée sur son torse
+			{"at": Vector3(-0.07, 1.16, -0.40), "color": Color(0.35, 1.0, 0.9), "energy": 0.8, "range": 2.0}]},
+	"troll_epaves": {"model": "troll_epaves", "paint": "troll_epaves", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7],
+			"held": "troll_club", "club": "massue_epaves", "lights": [ # sa lanterne
+			{"at": Vector3(-0.12, 1.74, -0.54), "color": Color(1.0, 0.70, 0.38), "energy": 1.8, "range": 3.5, "flicker": true}]},
+	"troll_clochers": {"model": "troll_clochers", "paint": "troll_clochers", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7],
+			"held": "troll_club", "club": "massue_clochers", "lights": [ # les bougies de son clocher
+			{"at": Vector3(0.0, 2.04, 0.28), "color": Color(1.0, 0.66, 0.34), "energy": 1.7, "range": 3.8, "flicker": true},
+			{"at": Vector3(0.02, 1.94, -0.20), "color": Color(1.0, 0.66, 0.34), "energy": 1.1, "range": 2.8, "flicker": true}]},
 	"sorcerer": {"model": "sorcier", "size": 1.3, "arm": [0.34, 1.38], "hip": [0.13, 0.7], "held": ""},
-	"magma": {"model": "golem", "paint": "golem", "size": 2.45, "arm": [0.60, 1.40], "hip": [0.25, 0.70], "held": ""},
+	"magma": {"model": "golem", "paint": "golem", "rock": "golem", "size": 2.45, "arm": [0.60, 1.40], "hip": [0.25, 0.70], "held": ""},
 	"knight": {"model": "chevalier", "size": 1.35, "arm": [0.42, 1.42], "hip": [0.16, 0.85], "held": "sword"},
 }
 const BAR := 10
@@ -32,7 +46,12 @@ const DASH_MIN := 1.5        ## en deçà, ce n'est pas le bond de la charge
 const DASH_LEAN := 0.55      ## il fonce penché en avant (rad)
 const DASH_PACE := 2.2       ## il court à tant de fois son pas de marche
 const WAIST := 0.75          ## part d'une inclinaison du buste qui plie à la taille, le bassin restant sur les pieds
+const HAND := Vector3(0, -0.72, 0) ## la poignée de son arme, sous l'épaule (à sa taille 1)
+const GRIP := 0.4            ## le poignet suit cette part du pli du coude
+const CROUCH := 0.6          ## genoux articulés : part du tassement d'un geste prise en pliant
+const STANCE := 0.5          ## … et part qui reste en fente, un pied devant
 const HIP_TWIST := 0.3       ## part de la vrille du buste que suivent les jambes
+const LIGHT_FADE := 40.0     ## au-delà, ses lumières s'éteignent (m)
 const DUST := Color(0.66, 0.58, 0.46, 0.75)
 const DUST_SIZE := 2.2
 const DUST_EVERY := 1.6      ## un nuage de poussière tous les tant de mètres
@@ -48,6 +67,8 @@ var dying := false
 var _kind := ""
 var _shape: Dictionary
 var _rig: Node3D
+var _joints: Dictionary      ## coudes et genoux (hinges.gd), vide : membres raides
+var _lowered := 0.0          ## debout, de combien le bassin est descendu
 var _arms: Array[Node3D] = []
 var _legs: Array[Node3D] = []
 var _bar: Label3D
@@ -73,6 +94,8 @@ var _marks := ZoneMarks.new() ## les zones annoncées, au sol
 var _winded := WindedMark.new()
 var _wake := 1.0 ## part faite de son lever : 0 endormi, 1 debout (boss_wake.gd)
 var _wake_marks := WakeMarks.new()
+var _flames: Array = []      ## [lumière, sa force] de celles qui dansent
+var _flicker := 0.0
 
 
 func setup(info: Dictionary) -> void:
@@ -175,6 +198,7 @@ func _rush(delta: float) -> void:
 	_stand(Vector3(-DASH_LEAN if _dash < 1.0 else 0.0, 0.0, 0.0), 0.0)
 	for k in 2:
 		_arms[k].rotation = Vector3(1.3, 0.0, 0.0) # l'arme pointée devant lui
+	_bend_arms(0.5, 0.5)
 
 
 ## Un nuage de poussière : une image douce, face à la caméra, qui gonfle, monte et s'efface.
@@ -244,6 +268,10 @@ func telling() -> bool:
 
 
 func _process(delta: float) -> void:
+	_flicker += delta
+	for k in _flames.size():
+		(_flames[k][0] as OmniLight3D).light_energy = float(_flames[k][1]) * (1.0
+				+ 0.14 * sin(_flicker * 11.0 + k * 2.1) + 0.08 * sin(_flicker * 27.0 + k * 5.3))
 	if dying:
 		_dead += delta
 		_motion.advance(delta, 0.0)
@@ -286,17 +314,29 @@ func _animate(delta: float) -> void:
 	if _winded.left > 0.0 and (_gesture == "" or _elapsed >= _windup + Gestures.follow_time(_gesture)):
 		_gesture = ""
 		_pose = Gestures.panting(_pose, _winded.time, minf(delta * EASE, 1.0) * _winded.weight())
-	_motion.advance(delta, _speed, float(_pose.dip))
+	_motion.advance(delta, _speed, float(_pose.dip) * (1.0 if _joints.is_empty() else STANCE))
 	var m := _motion
 	# Pendant un geste, les bras sont au geste : la marche ne s'y ajoute qu'au repos.
 	var loose := 1.0 if _gesture == "" else 0.0
 	_arms[0].rotation = _pose.r + m.arms[0] * loose
 	_arms[1].rotation = _pose.l + m.arms[1] * loose
+	var elbow := _bend_arms(_pose.elbow_r + m.elbows[0] * loose, _pose.elbow_l + m.elbows[1] * loose)
 	_stand(Vector3(float(_pose.lean) + m.lean, float(_pose.twist) + m.yaw, m.roll), m.dip)
 	_prop.visible = prop
 	if _held != null:
-		_held.rotation.x = _pose.wrist
+		_held.rotation.x = _pose.wrist + elbow * GRIP
 		_held.visible = not prop
+
+
+## Plie les coudes, l'arme suivant la main droite ; rend ce pli (0 pour des bras raides).
+func _bend_arms(right: float, left: float) -> float:
+	if _joints.is_empty():
+		return 0.0
+	Hinges.bend(_arms[0], right)
+	Hinges.bend(_arms[1], left)
+	if _held != null:
+		_held.position = Hinges.turned(HAND, _joints.elbow, right)
+	return right
 
 
 ## Pose le corps tourné de « turn » et les jambes : le buste plie à la taille, le bassin
@@ -307,20 +347,31 @@ func _stand(turn: Vector3, dip: float) -> void:
 	var m := _motion
 	_rig.rotation = turn
 	# Souffle et sursaut gonflent ou tassent le buste : les jambes, raides, ne plient pas.
-	_rig.scale = Vector3(size, size * (1.0 + (m.rise - dip) / (leg * 2.0)), size)
+	# Avec des genoux, se tasser les plie : le buste garde sa hauteur.
+	var squat := 0.0 if _joints.is_empty() else m.bob + dip + float(_pose.dip) * CROUCH
+	_rig.scale = Vector3(size, size * (1.0 + (m.rise - (dip if _joints.is_empty() else 0.0)) / (leg * 2.0)), size)
 	var hip_high := Vector3(0, leg, 0)
 	var slip := _rig.basis.orthonormalized() * hip_high - hip_high # où l'inclinaison emporte le bassin
 	_rig.position = Vector3(m.sway - slip.x * WAIST, 0.0, -slip.z * WAIST)
 	var drop := -INF
+	var long := leg if _joints.is_empty() else Hinges.stand_reach(_joints) * size
+	var high := 0.0 if _joints.is_empty() else float(_joints.ankle.y - _joints.sole.y) * size
 	for k in 2:
 		if m.planted[k]:
 			var hip := _rig.transform * _hips[k]
 			var flat := Vector2(m.feet[k].x - hip.x, m.feet[k].z - hip.z).length()
-			drop = maxf(drop, hip.y - sqrt(maxf(leg * leg - flat * flat, leg * leg * 0.25)))
-	_rig.position.y -= drop
+			drop = maxf(drop, hip.y - high - sqrt(maxf(long * long - flat * flat, long * long * 0.25)))
+	_rig.position.y -= drop if _joints.is_empty() else maxf(drop, squat) # raides, il faut aussi remonter
+	_lowered = maxf(-_rig.position.y, 0.0)
 	for k in 2:
 		var hip := _rig.transform * _hips[k]
 		var to := m.feet[k] - hip
+		if not _joints.is_empty():
+			# La hanche suit la vrille du buste sans que le pied quitte sa place.
+			var twist := turn.y * HIP_TWIST
+			to.y += m.lift[k]
+			_pose_leg(k, hip, twist, Hinges.reach(_joints, to.rotated(Vector3.UP, -twist) / size, m.planted[k]))
+			continue
 		var pitch := atan2(-to.z, -to.y)
 		var out := atan2(to.x, Vector2(to.y, to.z).length())
 		if not m.planted[k]: # le pied levé passe en s'écartant, faute de genou
@@ -329,6 +380,13 @@ func _stand(turn: Vector3, dip: float) -> void:
 		_legs[k].position = hip
 		_legs[k].rotation = Vector3(pitch, turn.y * HIP_TWIST, out)
 		_legs[k].scale = Vector3.ONE * size
+
+
+## Une jambe à genou : la hanche, puis le genou et la cheville (Hinges.reach).
+func _pose_leg(k: int, hip: Vector3, twist: float, bent: Array) -> void:
+	var basis := Basis(Vector3.UP, twist) * (bent[0] as Basis)
+	_legs[k].transform = Transform3D(basis.scaled(Vector3.ONE * float(_shape.size)), hip)
+	Hinges.bend(_legs[k], bent[1], bent[2])
 
 
 ## Pas encore debout : couché sur le dos, sous terre, ou en train d'apparaître.
@@ -357,6 +415,9 @@ func _sleep(delta: float) -> void:
 	for k in 2:
 		_arms[k].rotation = Vector3(0.0, 0.0, (0.5 if k == 0 else -0.5) * (1.0 - up))
 		_legs[k].transform = _rig.transform * Transform3D(Basis.IDENTITY, _hips[k])
+		if not _joints.is_empty():
+			Hinges.bend(_legs[k], -0.1)
+	_bend_arms(0.3, 0.3)
 
 
 ## Sa mort : les genoux lâchent, puis il bascule et s'étale, les jambes suivant le corps.
@@ -364,7 +425,8 @@ func _fall() -> void:
 	var size := float(_shape.size)
 	var leg := float(_shape.hip[1]) * size
 	var m := _motion
-	var drop := m.death_drop()
+	# Genoux articulés : il part de sa posture, déjà fléchie, sans quoi ses pieds sauteraient.
+	var drop := m.death_drop() if _joints.is_empty() else maxf(m.death_drop(), _lowered)
 	var angle := m.death_angle()
 	_rig.scale = Vector3(size, size * m.squash, size)
 	_rig.rotation = Vector3(m.lean + angle, 0.0, m.roll)
@@ -373,17 +435,37 @@ func _fall() -> void:
 	var knees := acos(clampf(1.0 - drop / leg, 0.0, 1.0)) * (1.0 - m.fall)
 	for k in 2:
 		_arms[k].rotation = m.arms[k]
-		_legs[k].transform = _rig.transform * Transform3D(Basis(Vector3.RIGHT, -knees), _hips[k])
+		# Genoux articulés : la cuisse part devant et le tibia se replie dessous.
+		var thigh := -knees if _joints.is_empty() else knees
+		_legs[k].transform = _rig.transform * Transform3D(Basis(Vector3.RIGHT, thigh), _hips[k])
+		if not _joints.is_empty():
+			Hinges.bend(_legs[k], -2.0 * knees - 0.1, knees)
+	_bend_arms(0.3 + 0.4 * m.kneel, 0.3 + 0.4 * m.kneel)
 
 
 # --- Silhouettes -------------------------------------------------------------
 
-## Une pièce peinte de tools/blender/monstres.py.
-func _part(parent: Node3D, piece: String, at := Vector3.ZERO) -> Node3D:
+## Une lumière portée (« lights » de SHAPES), sans ombre.
+func _light(parent: Node3D, data: Dictionary) -> void:
+	var light := OmniLight3D.new()
+	light.position = data.at
+	light.light_color = data.color
+	light.light_energy = data.energy
+	light.omni_range = data.range
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = LIGHT_FADE
+	light.distance_fade_length = LIGHT_FADE * 0.25
+	parent.add_child(light)
+	if data.get("flicker", false):
+		_flames.append([light, data.energy])
+
+## Une pièce peinte (tools/blender/monstres.py et les autres). paint : son image, si ce n'est pas
+## celle du boss.
+func _part(parent: Node3D, piece: String, at := Vector3.ZERO, paint := "") -> Node3D:
 	var node := MeshInstance3D.new()
 	node.mesh = Body.piece(piece)
-	node.material_override = Body.monster_paint() if not _shape.has("paint") \
-			else Body.own_paint({}, _shape.paint)
+	var picture: String = paint if paint != "" else _shape.get("paint", "")
+	node.material_override = Body.monster_paint() if picture == "" else Body.own_paint({}, picture)
 	node.position = at
 	parent.add_child(node)
 	return node
@@ -395,22 +477,34 @@ func _build() -> void:
 	_rig.scale = Vector3.ONE * float(_shape.size)
 	add_child(_rig)
 	var figure: String = _shape.model
-	_part(_rig, figure + "_corps")
+	_joints = Hinges.of(figure)
+	var body := _part(_rig, figure + "_corps")
+	for lamp: Dictionary in _shape.get("lights", []):
+		_light(body, lamp)
 	for side: float in [1.0, -1.0]:
 		var arm := _part(_rig, figure + "_bras",
 				Vector3(side * float(_shape.arm[0]), _shape.arm[1], 0))
 		_arms.append(arm)
+		if not _joints.is_empty():
+			Hinges.hinge(arm, _joints.elbow)
 		# Les jambes ne suivent pas le buste : elles restent sur leurs pieds (_stand).
 		var hip := Vector3(side * float(_shape.hip[0]), _shape.hip[1], 0)
 		_hips.append(hip)
-		_legs.append(_part(self, figure + "_jambe", hip * float(_shape.size)))
+		var leg := _part(self, figure + "_jambe", hip * float(_shape.size))
+		_legs.append(leg)
+		if not _joints.is_empty():
+			Hinges.hinge(leg, _joints.knee, _joints.ankle)
 	if _shape.held != "":
 		_held = MeshInstance3D.new()
-		_held.mesh = LootView.weapon_mesh(_shape.held)
-		_held.position = Vector3(0, -0.72, 0)
+		if _shape.has("club"):
+			_held.mesh = Body.piece(_shape.club)
+			_held.material_override = Body.own_paint({}, _shape.club)
+		else:
+			_held.mesh = LootView.weapon_mesh(_shape.held)
+		_held.position = HAND
 		_held.rotation.x = Gestures.REST.wrist
 		_arms[0].add_child(_held)
-	_prop = _part(_rig, "rocher_lance", Vector3(0, 2.3, 0))
+	_prop = _part(_rig, "rocher_lance", Vector3(0, 2.3, 0), _shape.get("rock", "monstres"))
 	_prop.visible = false
 	_motion.start(Catalog.KINDS[_kind].figure, float(_shape.hip[1]) * float(_shape.size),
 			float(_shape.hip[0]) * float(_shape.size), float(hash(_kind) % 97))
