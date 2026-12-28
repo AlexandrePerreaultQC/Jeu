@@ -351,6 +351,18 @@ const SOUNDS := {
 						[1100.0, 5.0, 0.4]], "a": 0.15, "r": 0.5, "am": [19.0, 0.6]},
 				{"src": "sine", "f": [55.0, 30.0], "times": 3, "every": 0.45, "len": 0.4, "d": 9.0, "gain": 1.1},
 				{"lp": 500.0, "a": 0.2, "r": 0.5, "gain": 0.4}]},
+	# Le troll des épaves : une corne de brume sur des chaînes. Celui des clochers : le glas.
+	"wreck_roar": {"volume": 0.0, "range": 360.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 1.6, "peak": 0.68, "layers": [
+				{"src": "saw", "f": [92.0, 74.0], "vib": [4.0, 0.04], "lp": 650.0, "a": 0.2, "r": 0.5},
+				{"src": "saw", "f": [69.0, 55.0], "lp": 500.0, "a": 0.25, "r": 0.5, "gain": 0.8},
+				{"hp": 2500.0, "times": 4, "every": 0.3, "len": 0.08, "d": 40.0, "gain": 0.5}]},
+	"bell_roar": {"volume": 0.0, "range": 360.0, "pitch": 0.03, "variants": 2, "priority": 3, "limit": 2,
+			"len": 1.8, "peak": 0.85, "layers": [
+				{"src": "sine", "f": 196.0, "times": 2, "every": 0.7, "len": 1.0, "d": 3.5},
+				{"src": "sine", "f": 233.0, "times": 2, "every": 0.7, "len": 0.9, "d": 4.0, "gain": 0.7},
+				{"src": "sine", "f": 523.0, "times": 2, "every": 0.7, "len": 0.6, "d": 6.0, "gain": 0.45},
+				{"src": "saw", "f": [70.0, 50.0], "lp": 400.0, "a": 0.2, "r": 0.5, "gain": 0.6}]},
 	# --- Le Dragon de brume (world/dragon_catalog.gd) ---------------------------------
 	# Son cri d'arrivée : un hurlement aigu qui tombe sur un grondement ; toute l'île l'entend.
 	"dragon_cry": {"volume": 0.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
@@ -561,6 +573,8 @@ const WEAPON_SOUNDS := {
 	"sword": {"swing": "swing_medium", "hit": "hit_blade"},
 	"lordblade": {"swing": "swing_heavy", "hit": "hit_heavy"},
 	"troll_club": {"swing": "swing_heavy", "hit": "hit_heavy"},
+	"wreck_club": {"swing": "swing_heavy", "hit": "hit_heavy"},
+	"bell_club": {"swing": "swing_heavy", "hit": "hit_mace"},
 	"leech_blade": {"swing": "swing_light", "hit": "hit_blade"},
 	"frost_blade": {"swing": "swing_light", "hit": "hit_blade"},
 	"axe": {"swing": "swing_heavy", "hit": "hit_heavy"},
@@ -596,6 +610,8 @@ const ANIMAL_SOUNDS := {
 	"courser": {"cry": "neigh"},
 	"warhorse": {"cry": "neigh"},
 	"troll": {"cry": "bear_cry"},
+	"troll_epaves": {"cry": "bear_cry"},
+	"troll_clochers": {"cry": "bear_cry"},
 	"sorcerer": {"cry": "spell_roar"},
 	"sorcerer_raven": {"cry": "spell_roar"},
 	"cursed_knight": {"cry": "block"},
@@ -609,7 +625,8 @@ const ANIMAL_SOUNDS := {
 const DRAGON_SOUNDS := {"echo": "echo_chime", "echo_wake": "echo_wrong", "dragon_gate": "ice_crack", "egg": "egg_crack",
 		"dragon_cry": "dragon_cry", "dragon_roar": "dragon_roar"}
 ## Mini-boss : le fracas entendu de loin à chacune de leurs attaques.
-const BOSS_SOUNDS := {"troll": "troll_roar", "sorcerer": "spell_roar", "sorcerer_raven": "spell_roar",
+const BOSS_SOUNDS := {"troll": "troll_roar", "troll_epaves": "wreck_roar",
+		"troll_clochers": "bell_roar", "sorcerer": "spell_roar", "sorcerer_raven": "spell_roar",
 		"cursed_knight": "knight_clang", "knight_thorns": "knight_clang", "knight_swords": "knight_clang",
 		"lord": "knight_clang", "magma_golem": "golem_roar"}
 ## Attaque de boss annoncée (boss_catalog.gd) -> son, « lead » secondes avant qu'elle porte.
@@ -644,6 +661,21 @@ const MOVE_SOUNDS := {
 	"menhir_rows": {"sound": "dragon_stomp", "lead": 0.05},
 	"rune_wells": {"sound": "echo_chime", "lead": 0.1},
 	"rune_flood": {"sound": "fire_boom", "lead": 0.05},
+	"moss_log": {"sound": "swing_heavy", "lead": 0.15},
+	"moss_roots": {"sound": "egg_crack", "lead": 0.1},
+	"moss_brambles": {"sound": "egg_crack", "lead": 0.1},
+	"moss_spores": {"sound": "echo_wrong", "lead": 0.2},
+	"moss_grove": {"sound": "egg_crack", "lead": 0.1},
+	"wreck_anchor": {"sound": "swing_heavy", "lead": 0.15},
+	"wreck_tide": {"sound": "dragon_breath", "lead": 0.3},
+	"wreck_surf": {"sound": "dragon_wings", "lead": 0.3},
+	"wreck_whirlpool": {"sound": "dragon_wings", "lead": 0.3},
+	"wreck_net": {"sound": "swing_heavy", "lead": 0.15},
+	"bell_toll": {"sound": "bell", "lead": 0.1},
+	"bell_panes": {"sound": "echo_chime", "lead": 0.1},
+	"bell_rose": {"sound": "echo_chime", "lead": 0.1},
+	"bell_wax": {"sound": "fire_cast", "lead": 0.1},
+	"bell_rays": {"sound": "bell", "lead": 0.1},
 	"raven_dive": {"sound": "wings", "lead": 0.4},
 	"raven_dive2": {"sound": "wings", "lead": 0.4},
 	"raven_storm": {"sound": "wings", "lead": 0.4},

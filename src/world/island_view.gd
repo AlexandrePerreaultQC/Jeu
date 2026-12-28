@@ -5,6 +5,8 @@ const CaveMesh := preload("res://src/world/cave_mesh.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
 const CaveTorches := preload("res://src/view/cave_torches.gd")
+const LairRoom := preload("res://src/view/lair_room.gd")
+const LairRooms := preload("res://src/view/lair_room_settings.gd")
 const Massif := preload("res://src/world/massif.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
@@ -774,11 +776,23 @@ func _build_lair_roofs() -> void:
 		rock.set_faces(CaveMesh.build(chunk.mb, crust, data, lair, spec, _peak_trees))
 		_build_crust(crust, centre)
 		var torches := CaveMesh.wall_torches(data, lair, spec)
+		var fires := CaveMesh.fires(data, lair, spec)
+		var room: Dictionary = LairRooms.ROOMS.get(lair.boss, {})
+		if not room.is_empty(): # salle à thème : ne restent que les feux de la galerie
+			var hall := float(spec.radius) + 2.0
+			torches = torches.filter(func(t: Dictionary) -> bool:
+					return Vector2(t.flame.x, t.flame.z).distance_to(lair.pos) > hall)
+			for i in range(fires.size() - 1, -1, -1):
+				if Vector2(fires[i].x, fires[i].z).distance_to(lair.pos) <= hall:
+					fires.remove_at(i)
+			var node := LairRoom.new()
+			chunk.node.add_child(node)
+			node.setup(lair, room, chunk.mb, chunk.glow)
 		for torch: Dictionary in torches:
 			CaveNetMesh.bracket(chunk.mb, torch)
 		_add_torches(chunk, torches)
 		_collide(chunk.body, rock, Transform3D.IDENTITY)
-		for at: Vector3 in CaveMesh.fires(data, lair, spec):
+		for at: Vector3 in fires:
 			CaveMesh.brazier(chunk.mb, chunk.glow, at)
 			var light := OmniLight3D.new()
 			light.light_color = CaveMesh.FIRE_LIGHT
