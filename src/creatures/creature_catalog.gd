@@ -44,6 +44,10 @@ const Language := preload("res://src/text/language.gd")
 
 ## Attaques communes à toutes les versions d'un même boss (boss_catalog.gd) ; chacune y ajoute
 ## les siennes dans « own ».
+const TROLL_MOVES: Array[String] = ["troll_slam", "troll_sweep", "troll_boulder", "troll_stomp",
+		"troll_shockwave", "troll_backhand", "troll_charge", "troll_jump", "troll_rockfall", "troll_fissure",
+		"troll_clap", "troll_quakes", "troll_implosion", "troll_hammering", "troll_ringfall", "troll_landslide",
+		"troll_uproot", "troll_flail", "troll_tremor", "troll_furrows"]
 const MAGE_MOVES: Array[String] = ["mage_blink", "mage_nova", "mage_embers", "mage_bolt", "mage_bolt2",
 		"mage_fan", "mage_cross", "mage_cage", "mage_comet", "mage_trail", "mage_hail", "mage_burst",
 		"mage_flames", "mage_spiral", "mage_checker", "mage_prison", "mage_ripples", "mage_sweeplight",
@@ -207,16 +211,30 @@ const KINDS := {
 	# keep : distance qu'il garde. figure : silhouette (view/boss_view.gd).
 	"troll": {"name": "le troll des cavernes", "temper": "hunter", "boss": true,
 			"fallen": "Le troll des cavernes est tombé !",
-			"moves": ["troll_slam", "troll_sweep", "troll_boulder", "troll_stomp", "troll_shockwave",
-					"troll_backhand", "troll_charge", "troll_jump", "troll_rockfall", "troll_fissure", "troll_clap",
-					"troll_quakes", "troll_implosion", "troll_hammering", "troll_ringfall",
-					"troll_landslide", "troll_uproot", "troll_flail", "troll_tremor",
-					"troll_furrows"],
+			"moves": TROLL_MOVES, "own": ["moss_log", "moss_roots", "moss_brambles", "moss_spores", "moss_grove"],
 			"hp": 240.0, "pace": 0.82, "think": 2, "turn": 14.0, "notice": 26.0, "armor": 1, "roam": 5.0,
 			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 20.0, "keep": 3.0, "tall": 3.6, "girth": 0.9,
 			"figure": "troll",
 			"sleep": {"how": "lying", "range": 14.0, "sneak": 2.5, "rise": 1.8},
 			"drops": [["weapon", "troll_club", 0, 1.0], ["potion", "", 2, 1.0], ["food", "", 3, 1.0]]},
+	# Les trois trolls : même force et mêmes coups de base, chacun les siens (« own »).
+	"troll_epaves": {"name": "le troll des épaves", "temper": "hunter", "boss": true,
+			"fallen": "Le troll des épaves a sombré !",
+			"moves": TROLL_MOVES, "own": ["wreck_anchor", "wreck_tide", "wreck_surf", "wreck_whirlpool",
+					"wreck_net"],
+			"hp": 240.0, "pace": 0.82, "think": 2, "turn": 14.0, "notice": 26.0, "armor": 1, "roam": 5.0,
+			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 20.0, "keep": 3.0, "tall": 3.6, "girth": 0.9,
+			"figure": "troll_epaves",
+			"sleep": {"how": "lying", "range": 14.0, "sneak": 2.5, "rise": 1.8},
+			"drops": [["weapon", "wreck_club", 0, 1.0], ["potion", "", 2, 1.0], ["food", "", 3, 1.0]]},
+	"troll_clochers": {"name": "le troll des clochers", "temper": "hunter", "boss": true,
+			"fallen": "Le troll des clochers s'est tu !",
+			"moves": TROLL_MOVES, "own": ["bell_toll", "bell_panes", "bell_rose", "bell_wax", "bell_rays"],
+			"hp": 240.0, "pace": 0.82, "think": 2, "turn": 14.0, "notice": 26.0, "armor": 1, "roam": 5.0,
+			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 20.0, "keep": 3.0, "tall": 3.6, "girth": 0.9,
+			"figure": "troll_clochers",
+			"sleep": {"how": "lying", "range": 14.0, "sneak": 2.5, "rise": 1.8},
+			"drops": [["weapon", "bell_club", 0, 1.0], ["potion", "", 2, 1.0], ["food", "", 3, 1.0]]},
 	# Un boss en plusieurs versions : mêmes attaques communes (« moves ») et même force, chacune
 	# avec ses attaques à elle (« own ») et son butin. Laquelle attend sur l'île : lair_plan.gd.
 	"sorcerer": {"name": "le porteur de menhirs", "temper": "hunter", "boss": true,
@@ -364,8 +382,6 @@ const WILDLIFE: Array[Dictionary] = [
 	{"kind": "bear", "groups": 7, "size": [1, 1], "from": 0.58, "to": 1.0},
 	{"kind": "pony", "groups": 9, "size": [1, 2], "from": 0.04, "to": 0.27},
 	{"kind": "horse", "groups": 6, "size": [1, 2], "from": 0.27, "to": 0.55},
-	{"kind": "courser", "groups": 3, "size": [1, 1], "from": 0.55, "to": 1.0},
-	{"kind": "warhorse", "groups": 3, "size": [1, 1], "from": 0.55, "to": 1.0},
 	{"kind": "fox", "groups": 9, "size": [1, 2], "from": 0.05, "to": 0.32, "late": true},
 ]
 const DANGEROUS: Array[String] = ["defend", "hunter"] ## caractères tenus loin des départs

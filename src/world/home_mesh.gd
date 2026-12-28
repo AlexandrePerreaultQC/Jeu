@@ -3,6 +3,7 @@ extends RefCounted
 ## l'on voit correspond aux murs que la simulation connaît.
 
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const StableCatalog := preload("res://src/world/stable_catalog.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const SurfaceSettings := preload("res://src/view/surface_settings.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
@@ -26,6 +27,7 @@ const TILE := Color(0.72, 0.31, 0.19)
 const GLASS := Color(0.16, 0.19, 0.24)
 const LINEN := Color(0.85, 0.80, 0.70)
 const FLAME := Color(1.0, 0.55, 0.15)
+const HAY := Color(0.82, 0.66, 0.26)
 const LAMP := Color(1.0, 0.80, 0.42)
 const IRON := Color(0.30, 0.30, 0.33)
 const LID := 0.2              ## épaisseur du couvercle d'un coffre
@@ -76,6 +78,8 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		_furniture(inner, glow, xf, item, plan, tint)
 	if plan.has("stage"):
 		_stage(inner, glow, xf, plan.stage)
+	if style.get("hitch", false):
+		_hitch(mb, xf)
 	if style.get("sign", false):
 		_sign(mb, glow, xf, plan)
 	if plan.has("hearth"):
@@ -641,6 +645,32 @@ static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, item
 							[TILE, LINEN, Color(0.30, 0.42, 0.34)][(j + k) % 3])
 		"hearth":
 			_hearth(mb, glow, xf, box, plan.hearth_side)
+		"stall": # cloison : deux montants et trois planches
+			for z: float in [lo.z, hi.z - 0.14]:
+				mb.box(xf, Vector3(lo.x - 0.02, lo.y, z), Vector3(hi.x + 0.02, hi.y + 0.12, z + 0.14), WOOD_DARK)
+			for k in 3:
+				var y := lo.y + 0.25 + k * 0.45
+				mb.box(xf, Vector3(lo.x, y, lo.z), Vector3(hi.x, y + 0.24, hi.z), WOOD)
+		"hay": # botte liée de deux cordes, quelques brins par-dessus
+			mb.box(xf, lo, Vector3(hi.x, hi.y - 0.06, hi.z), HAY)
+			mb.box(xf, Vector3(lo.x + 0.08, hi.y - 0.06, lo.z + 0.08), Vector3(hi.x - 0.12, hi.y, hi.z - 0.1),
+					HAY.lightened(0.15))
+			for x: float in [lerpf(lo.x, hi.x, 0.28), lerpf(lo.x, hi.x, 0.72)]:
+				mb.box(xf, Vector3(x - 0.02, lo.y, lo.z - 0.01), Vector3(x + 0.02, hi.y - 0.04, hi.z + 0.01), WOOD_DARK)
+		"trough": # auge pleine d'eau
+			mb.box(xf, Vector3(lo.x, hi.y - 0.3, lo.z), hi, WOOD_DARK)
+			mb.box(xf, Vector3(lo.x + 0.07, hi.y - 0.02, lo.z + 0.07), Vector3(hi.x - 0.07, hi.y + 0.005, hi.z - 0.07),
+					Color(0.24, 0.45, 0.55))
+			for z: float in [lo.z + 0.15, hi.z - 0.27]:
+				mb.box(xf, Vector3(lo.x + 0.05, lo.y, z), Vector3(hi.x - 0.05, hi.y - 0.3, z + 0.12), WOOD)
+
+
+## Les piquets où l'on attache les chevaux, devant l'écurie (sans collision, comme les clôtures).
+static func _hitch(mb: MeshBuilder, xf: Transform3D) -> void:
+	for spot: Vector2 in StableCatalog.HITCH:
+		for x: float in [spot.x - 0.8, spot.x + 0.8]:
+			mb.box(xf, Vector3(x - 0.07, -0.1, spot.y - 0.07), Vector3(x + 0.07, 1.05, spot.y + 0.07), WOOD_DARK)
+		mb.box(xf, Vector3(spot.x - 0.95, 0.9, spot.y - 0.05), Vector3(spot.x + 0.95, 1.0, spot.y + 0.05), WOOD)
 
 
 ## Chope d'étain ou de bois, posée en « at ».

@@ -47,16 +47,17 @@ const SPEAR := {"rest": [Vector3(0.47, 1.13, -0.17), Vector3(0.02, 0.99, -0.06)]
 		"slide": [0.30, 0.40, 0.0], "planted": true, "grip": 0.36, "grip_when": "ready", "side": -0.35, "strike": "spear",
 		"crouch": LOW,
 		"guard": [Vector3(0.25, 1.14, -0.34), Vector3(-0.90, 0.42, -0.10), 0.42]}
+const TROLL_CLUB := {"rest": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.62, 0.77)],
+		"run": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.66, 0.74)],
+		"ready": [Vector3(0.02, 1.24, -0.34), Vector3(0.20, 0.88, -0.43)], "swing": 0.06,
+		"grip": -0.16, "grip_when": "ready", "strike": "maul", "hold": {"grip": [-0.16, -0.16], "slide": [0.0, 0.0]},
+		"guard": [Vector3(0.24, 1.14, -0.36), Vector3(-0.84, 0.53, -0.10), 0.30]}
 const CARRY := {
 	"sword": ONE_HAND, "leech_blade": ONE_HAND, "frost_blade": LONG_HILT, "dagger": ONE_HAND, "mace": ONE_HAND,
 	"thorn_sword": ONE_HAND, "ninth_blade": ONE_HAND,
 	"axe": AXE, "obsidian_axe": AXE, "warhammer": HAMMER, "menhir_hammer": HAMMER, "spear": SPEAR, "aurora_spear": SPEAR,
 	# Massue du troll et lame du seigneur : posées sur l'épaule, tête en arrière.
-	"troll_club": {"rest": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.62, 0.77)],
-			"run": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.66, 0.74)],
-			"ready": [Vector3(0.02, 1.24, -0.34), Vector3(0.20, 0.88, -0.43)], "swing": 0.06,
-			"grip": -0.16, "grip_when": "ready", "strike": "maul", "hold": {"grip": [-0.16, -0.16], "slide": [0.0, 0.0]},
-			"guard": [Vector3(0.24, 1.14, -0.36), Vector3(-0.84, 0.53, -0.10), 0.30]},
+	"troll_club": TROLL_CLUB, "wreck_club": TROLL_CLUB, "bell_club": TROLL_CLUB,
 	"lordblade": {"rest": [Vector3(0.36, 1.24, -0.27), Vector3(0.10, 0.58, 0.81)],
 			"run": [Vector3(0.36, 1.24, -0.27), Vector3(0.10, 0.62, 0.78)],
 			"ready": [Vector3(0.02, 1.22, -0.35), Vector3(0.08, 0.74, -0.67)], "swing": 0.06,

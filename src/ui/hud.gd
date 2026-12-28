@@ -235,7 +235,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 	_anchor(_compass, Vector2(0.5, 0), Vector2(0, 16))
 	if client != null:
 		_build_game()
-		_minimap.setup(map, client)
+		_minimap.setup(map, client, data)
 	_build_map(map)
 	move_child(_corner, -1) # le rappel des touches reste lisible par-dessus la carte
 	if client != null:
@@ -567,7 +567,7 @@ func _draw_circles() -> void:
 		for k in dashes:
 			var a := k * TAU / dashes
 			_circles.draw_arc(centre, maxf(next, 1.0), a, a + TAU / dashes * 0.6, 4, Color.WHITE, 2.5, true)
-	MapMarks.caves(_circles, _data, scale_px)
+	MapMarks.caves(_circles, _data, side)
 	for church: Dictionary in _data.churches:
 		var spot: Vector2 = (church.pos + Vector2.ONE * IslandData.HALF) * scale_px
 		for line: Array in [[Color.BLACK, 8.0, 1.5], [Color.WHITE, 4.0, 0.0]]:
