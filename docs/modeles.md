@@ -19,7 +19,7 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
 | `gobelins.py` | les anciens gobelins, remplacés par les gens (plus bas ; `DROPPED` dans `graver.gd` ne les range plus) | |
 | `autels.py` | les trois autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
-| `navire.py` | le grand navire de la salle d'attente : coque, pont, voile, flamme (image `navire`, rangée en WebP) | `src/view/voyage/ship_view.gd` |
+| `navire.py` | le grand navire de la salle d'attente : coque, pont, voile, flamme (image `navire`) | `src/view/voyage/ship_view.gd` |
 | `sommet.py` | statues, stèle, porte de glace, nid, œuf (image `sommet`) ; sa lame de givre est refaite avec le butin des boss, plus bas | `dragon_site_view.gd` |
 
 ## Les trois trolls
