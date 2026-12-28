@@ -79,7 +79,9 @@ Loin de la caméra, les autres combattants ne refont leur pose qu'une image sur 
 `src/view/beast_motion.gd` (aucun nœud) décide où va chaque pied ; `animal_view.gd` plie les
 pattes pour l'atteindre. Chaque patte a trois pièces (haut, bas, pied) sculptées par
 `tools/concepts/ia/betes/` : les cotes `LEG_PARTS` de `animal_view.gd` doivent rester égales à
-`LEG_SLACK` et `LEG_KNEE` de son `atelier.py` (le test le vérifie).
+`LEG_SLACK` et `LEG_KNEE` de son `atelier.py` (le test le vérifie). Un pied qui se lève pivote sur sa
+semelle, ou au paturon (`pastern` dans `SHAPES`) quand il se détacherait de la patte : `breeds_test.gd`
+cherche ce jour au galop, pour chaque race.
 
 | Pour changer… | Table (en tête de `beast_motion.gd`) |
 |---|---|

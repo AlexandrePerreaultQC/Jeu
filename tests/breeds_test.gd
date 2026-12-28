@@ -1,6 +1,6 @@
 extends SceneTree
-## Races de bêtes : modèles présents et complets, règles de voisinage d'Alexandre, robes et
-## lumières, mailles tassées fidèles.
+## Races de bêtes : modèles présents et complets, pieds tenus aux pattes, règles de voisinage
+## d'Alexandre, robes et lumières, mailles tassées fidèles.
 ## godot --headless --path . -s tests/breeds_test.gd [-- --seeds=2]
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -9,12 +9,16 @@ const Creature := preload("res://src/creatures/creature.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Breeds := preload("res://src/creatures/breeds.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+const Rules := preload("res://src/game/rules.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
+const FighterView := preload("res://src/view/fighter_view.gd")
 const Looks := preload("res://src/view/breed_looks.gd")
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const MOST_TRIANGLES := 28000 ## dessinés pour une bête entière, de près
+const GAP := 0.7 ## cm : plus loin de sa patte, un pied s'en détache à l'œil
+const CENTIMETRES := Transform3D(Vector3(100, 0, 0), Vector3(0, 100, 0), Vector3(0, 0, 100), Vector3.ZERO)
 
 var _errors := ErrorCounter.new()
 var _started := false
@@ -39,6 +43,7 @@ func _run() -> void:
 			seeds = arg.get_slice("=", 1).to_int()
 	_test_data()
 	_test_views()
+	_test_feet()
 	_test_coats()
 	_test_lights()
 	_test_packing()
@@ -112,6 +117,59 @@ func _test_views() -> void:
 			view.free()
 
 
+## À pleine vitesse, aucun jour ne s'ouvre entre une patte et son pied.
+func _test_feet() -> void:
+	for kind: String in Breeds.BREEDS:
+		if CreaturesView.AnimalView.SHAPES[kind].has("form"):
+			continue
+		var stats: Dictionary = Catalog.KINDS[kind]
+		for breed in Breeds.of(kind).size():
+			var view := _view(kind, breed)
+			view._speed = stats.ride.run if stats.has("ride") else Rules.RUN_SPEED * float(stats.pace)
+			for k in 90: # le temps de prendre son allure
+				view._animate(1.0 / 60.0)
+			for end: String in ["avant", "arriere"]:
+				var shin: MeshInstance3D = view._meshes[view._pieces.find(end + "_bas")]
+				var foot: MeshInstance3D = view._meshes[view._pieces.find(end + "_pied")]
+				var tip := _tip(shin.mesh)
+				var solid := TriangleMesh.new() # en centimètres : Godot ne voit pas les triangles trop petits
+				solid.create_from_faces(CENTIMETRES * foot.mesh.get_faces())
+				var open := 0
+				for k in 40:
+					view._animate(1.0 / 60.0)
+					open += int(not _touch(solid, CENTIMETRES * foot.global_transform.affine_inverse() * shin.global_transform * tip))
+				_check(open == 0, "%s : un pied « %s » détaché de sa patte sur %d images de galop sur 40" % [
+						Breeds.entry(kind, breed).model, end, open])
+			view.free()
+
+
+## Les arêtes du bout d'une patte, deux points par arête.
+func _tip(mesh: Mesh) -> PackedVector3Array:
+	var faces := mesh.get_faces()
+	var low := INF
+	for p in faces:
+		low = minf(low, p.y)
+	var edges := PackedVector3Array()
+	for i in faces.size():
+		var next := i + 1 if i % 3 < 2 else i - 2
+		if minf(faces[i].y, faces[next].y) < low + 0.10:
+			edges.append_array([faces[i], faces[next]])
+	return edges
+
+
+## Une de ces arêtes traverse-t-elle cette maille, ou passe-t-elle à moins de GAP ?
+func _touch(solid: TriangleMesh, edges: PackedVector3Array) -> bool:
+	for i in range(0, edges.size(), 2):
+		if not solid.intersect_segment(edges[i], edges[i + 1]).is_empty():
+			return true
+	for i in range(0, edges.size(), 2):
+		var middle := (edges[i] + edges[i + 1]) * 0.5
+		for way: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+			if not solid.intersect_segment(middle - way * GAP, middle + way * GAP).is_empty():
+				return true
+	return false
+
+
 ## Les robes du cavalier vont à toutes les montures, et « naturelle » rend la robe peinte.
 func _test_coats() -> void:
 	for kind: String in Breeds.BREEDS:
@@ -150,6 +208,28 @@ func _test_lights() -> void:
 	for pair: Array in ember._lamps:
 		_check(pair[0].global_position.y > pair[0].omni_range, "le feu du destrier de braise n'éclaire pas le sol")
 	ember.free()
+	# Même en pente ou couchées : ces lumières n'atteignent que les corps, la bête et son cavalier.
+	var rider := FighterView.new()
+	root.add_child(rider)
+	rider.setup({"id": 3})
+	rider.set_process(false)
+	var ground := MeshInstance3D.new()
+	for pair: Array in [["bear", 1], ["warhorse", 0]]:
+		var own := _view(pair[0], pair[1])
+		_check(Looks.of(own._model).get("own", false) and not own._lamps.is_empty(), "%s : lumières à lui" % own._model)
+		for held: Array in own._lamps:
+			var mask: int = held[0].light_cull_mask
+			_check(mask & ground.layers == 0, "%s : sa lumière atteint le sol" % own._model)
+			for node: MeshInstance3D in own._meshes + rider._rig.meshes:
+				_check(mask & node.layers != 0 and node.layers & ground.layers != 0, "%s : un corps reste dans le noir" % own._model)
+		var bright: float = own._lamps[0][0].light_energy
+		own.play_death()
+		for k in 300:
+			own._process(1.0 / 60.0)
+		_check(own._lamps[0][0].light_energy < bright * 0.4, "%s : mort, ses lumières s'éteignent" % own._model)
+		own.free()
+	ground.free()
+	rider.free()
 	_check(lamp.distance_fade_enabled and lamp.distance_fade_begin + lamp.distance_fade_length < CreaturesView.AnimalView.SEE,
 			"elle s'éteint au loin")
 	view.free()

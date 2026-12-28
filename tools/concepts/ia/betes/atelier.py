@@ -47,7 +47,7 @@ def shapes():
     source = open(os.path.join(GAME, 'src/view/animal_view.gd'), encoding='utf-8').read()
     block = source[source.index('const SHAPES := {') + len('const SHAPES := '):]
     block = re.sub(r'#.*', '', block[:block.index('\n}') + 2])
-    return eval(block, {'Color': lambda *c: c})
+    return eval(block, {'Color': lambda *c: c, 'true': True, 'false': False})
 
 
 class Bete:

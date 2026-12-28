@@ -219,7 +219,8 @@ func _beasts() -> void:
 					continue
 				var step := speed / 60.0
 				for k in 4:
-					var foot: Vector3 = view._feet[k].global_position
+					var pastern := Vector3(0, float(shape.get("pastern", AnimalView.FLAT_FOOT)[int(k >= 2)]), 0)
+					var foot: Vector3 = view._feet[k].global_transform * pastern - pastern # où serait sa semelle, à plat
 					var gap := foot.distance_to(motion.feet[k])
 					_check(gap < 0.04 + 0.05 * float(shape.leg), "%s à %.1f m/s : pied %d à %.2f m de son appui" % [kind, speed, k, gap])
 					_check(motion.feet[k].y > -0.001, "%s à %.1f m/s : pied %d sous le sol" % [kind, speed, k])

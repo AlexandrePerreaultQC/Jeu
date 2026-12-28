@@ -30,8 +30,9 @@ maison de village peut s'éclairer : seul le serveur sait lesquelles sont abando
 - Vraies lumières (`OmniLight3D`, près de la caméra) : âtres et estrade (`ambience.gd`),
   torches et braseros (`lights_view.gd`), lanternes et runes des bêtes (`breed_looks.gd`, invisibles
   de jour ; `carried_lights` dans `display_settings.gd`). En affichage léger : aucune. Une lumière de
-  bête éclaire tout ce qui est à sa portée : pour qu'elle reste sur le dos, comme les runes de l'ours,
-  sa portée doit être plus courte que sa hauteur ; « halo » montre alors d'où elle vient.
+  bête éclaire tout ce qui est à sa portée. Avec `own` dans son entrée de `LOOKS`, comme les runes de
+  l'ours et le feu du destrier de braise, elle n'éclaire que les corps, la bête et les gens près d'elle,
+  jamais le sol, même en pente (couche de rendu `BODIES`) ; « halo » montre d'où elle vient.
 
 Essai : `tests/lights_test.gd`. Images : `tools/capture_lights.gd`.
 

@@ -21,53 +21,55 @@ const HURT_SECONDS := 0.18
 ## (debout, elle est déjà un peu pliée) ; knee : part de la patte au-dessus du genou ou du
 ## jarret. Les mêmes que LEG_SLACK et LEG_KNEE dans tools/concepts/ia/betes/atelier.py.
 const LEG_PARTS := {"slack": [1.02, 1.09], "knee": [0.52, 0.50]}
+const FLAT_FOOT := [0.0, 0.0]
 
 ## Formes, en mètres. leg : longueur des pattes ; long, wide, deep : corps ; hump : dos
 ## plus haut à l'avant ; neck : [avancée, montée] de la tête ; head : [largeur, hauteur,
-## longueur] ; snout : [largeur, hauteur, longueur] ; extra : détails ; pace « bound » : il ne
-## va que par bonds ; attack : son attaque (BeastMotion.ATTACKS, « bite » sinon) ; gait : pas
-## par mètre des monstres des grottes.
-## « mane » : monture sellée ; mane : couleur des crins.
+## longueur] ; snout : [largeur, hauteur, longueur] ; pace « bound » : il ne va que par bonds ;
+## attack : son attaque (BeastMotion.ATTACKS, « bite » sinon) ; gait : pas par mètre des monstres
+## des grottes ; mane : monture, dont la robe et les crins prennent les couleurs choisies par son
+## cavalier ; pastern : hauteur du paturon, où pivote un sabot qui se lève (m) [avant, arrière] ;
+## sans lui, le pied pivote sur sa semelle ; coat : laine du mouton, le seul sans image peinte.
 const SHAPES := {
-	"rabbit": {"coat": Color(0.62, 0.52, 0.42), "leg": 0.10, "long": 0.34, "wide": 0.20, "deep": 0.20,
+	"rabbit": {"leg": 0.10, "long": 0.34, "wide": 0.20, "deep": 0.20,
 			"hump": 0.05, "neck": [0.03, 0.03], "head": [0.14, 0.14, 0.16], "snout": [0.08, 0.07, 0.05],
-			"thick": 0.05, "gait": 2.2, "hop": 0.16, "extra": "ears", "pace": "bound"},
-	"fox": {"coat": Color(0.80, 0.36, 0.10), "leg": 0.28, "long": 0.72, "wide": 0.22, "deep": 0.25,
+			"thick": 0.05, "gait": 2.2, "hop": 0.16, "pace": "bound"},
+	"fox": {"leg": 0.28, "long": 0.72, "wide": 0.22, "deep": 0.25,
 			"hump": 0.02, "neck": [0.10, 0.12], "head": [0.19, 0.17, 0.18], "snout": [0.08, 0.07, 0.17],
-			"thick": 0.06, "gait": 1.6, "hop": 0.10, "extra": "brush"},
+			"thick": 0.06, "gait": 1.6, "hop": 0.10, "pastern": [0.0, 0.02]},
 	# « built » : pièces faites par sheep_mesh.gd, sans modèle Blender.
 	"sheep": {"built": true, "coat": Color(0.88, 0.86, 0.79), "leg": 0.40, "long": 0.95, "wide": 0.55, "deep": 0.50,
 			"hump": 0.02, "neck": [0.08, 0.08], "head": [0.22, 0.22, 0.28], "snout": [0.12, 0.10, 0.10],
-			"thick": 0.09, "gait": 1.2, "hop": 0.04, "extra": "none"},
-	"deer": {"coat": Color(0.58, 0.37, 0.20), "leg": 0.78, "long": 1.15, "wide": 0.38, "deep": 0.44,
+			"thick": 0.09, "gait": 1.2, "hop": 0.04},
+	"deer": {"leg": 0.78, "long": 1.15, "wide": 0.38, "deep": 0.44,
 			"hump": 0.04, "neck": [0.22, 0.42], "head": [0.20, 0.22, 0.28], "snout": [0.12, 0.12, 0.18],
-			"thick": 0.09, "gait": 0.8, "hop": 0.10, "extra": "antlers", "attack": "butt"},
-	"boar": {"coat": Color(0.29, 0.21, 0.17), "leg": 0.34, "long": 1.05, "wide": 0.46, "deep": 0.52,
+			"thick": 0.09, "gait": 0.8, "hop": 0.10, "attack": "butt", "pastern": [0.0, 0.06]},
+	"boar": {"leg": 0.34, "long": 1.05, "wide": 0.46, "deep": 0.52,
 			"hump": 0.14, "neck": [0.10, -0.08], "head": [0.32, 0.34, 0.34], "snout": [0.17, 0.16, 0.24],
-			"thick": 0.11, "gait": 1.4, "hop": 0.04, "extra": "tusks", "attack": "gore"},
-	"wolf": {"coat": Color(0.42, 0.44, 0.48), "leg": 0.48, "long": 1.05, "wide": 0.32, "deep": 0.36,
+			"thick": 0.11, "gait": 1.4, "hop": 0.04, "attack": "gore"},
+	"wolf": {"leg": 0.48, "long": 1.05, "wide": 0.32, "deep": 0.36,
 			"hump": 0.07, "neck": [0.14, 0.14], "head": [0.25, 0.24, 0.26], "snout": [0.13, 0.12, 0.22],
-			"thick": 0.09, "gait": 1.1, "hop": 0.07, "extra": "brush"},
-	"bear": {"coat": Color(0.32, 0.20, 0.12), "leg": 0.55, "long": 1.65, "wide": 0.85, "deep": 0.80,
+			"thick": 0.09, "gait": 1.1, "hop": 0.07},
+	"bear": {"leg": 0.55, "long": 1.65, "wide": 0.85, "deep": 0.80,
 			"hump": 0.20, "neck": [0.28, -0.02], "head": [0.46, 0.44, 0.42], "snout": [0.24, 0.20, 0.24],
-			"thick": 0.24, "gait": 0.75, "hop": 0.05, "extra": "round", "attack": "swipe"},
+			"thick": 0.24, "gait": 0.75, "hop": 0.05, "attack": "swipe"},
 	# Monstres des grottes (cave_beast_view.gd) : « form » ; ici leg, wide, deep et long ne
 	# donnent que la boîte de visée.
 	"bat": {"form": "bat", "size": 1.25, "fly": 1.3, "leg": 0.9, "wide": 1.3, "deep": 0.9, "long": 1.0},
 	"spider": {"form": "spider", "size": 1.1, "fly": 0.0, "leg": 0.0, "wide": 1.3, "deep": 1.0, "long": 1.5},
 	"brood_spider": {"form": "spider", "size": 1.9, "fly": 0.0, "leg": 0.0, "wide": 2.2, "deep": 1.7, "long": 2.5},
-	"pony": {"coat": Color(0.63, 0.49, 0.33), "leg": 0.60, "long": 1.35, "wide": 0.56, "deep": 0.54,
+	"pony": {"leg": 0.60, "long": 1.35, "wide": 0.56, "deep": 0.54,
 			"hump": 0.04, "neck": [0.34, 0.44], "head": [0.21, 0.27, 0.28], "snout": [0.15, 0.16, 0.22],
-			"thick": 0.15, "gait": 0.6, "hop": 0.08, "extra": "mane", "mane": Color(0.88, 0.82, 0.66)},
-	"horse": {"coat": Color(0.45, 0.26, 0.14), "leg": 0.80, "long": 1.65, "wide": 0.60, "deep": 0.66,
+			"thick": 0.15, "gait": 0.6, "hop": 0.08, "mane": true, "pastern": [0.08, 0.08]},
+	"horse": {"leg": 0.80, "long": 1.65, "wide": 0.60, "deep": 0.66,
 			"hump": 0.06, "neck": [0.50, 0.64], "head": [0.22, 0.29, 0.34], "snout": [0.15, 0.17, 0.28],
-			"thick": 0.165, "gait": 0.5, "hop": 0.09, "extra": "mane", "mane": Color(0.10, 0.07, 0.06)},
-	"courser": {"coat": Color(0.80, 0.79, 0.76), "leg": 0.86, "long": 1.70, "wide": 0.56, "deep": 0.66,
+			"thick": 0.165, "gait": 0.5, "hop": 0.09, "mane": true, "pastern": [0.08, 0.08]},
+	"courser": {"leg": 0.86, "long": 1.70, "wide": 0.56, "deep": 0.66,
 			"hump": 0.07, "neck": [0.54, 0.70], "head": [0.21, 0.28, 0.35], "snout": [0.14, 0.16, 0.29],
-			"thick": 0.15, "gait": 0.45, "hop": 0.10, "extra": "mane", "mane": Color(0.36, 0.36, 0.40)},
-	"warhorse": {"coat": Color(0.17, 0.14, 0.14), "leg": 0.84, "long": 1.75, "wide": 0.68, "deep": 0.73,
+			"thick": 0.15, "gait": 0.45, "hop": 0.10, "mane": true, "pastern": [0.08, 0.08]},
+	"warhorse": {"leg": 0.84, "long": 1.75, "wide": 0.68, "deep": 0.73,
 			"hump": 0.06, "neck": [0.50, 0.66], "head": [0.24, 0.31, 0.35], "snout": [0.17, 0.19, 0.28],
-			"thick": 0.19, "gait": 0.5, "hop": 0.07, "extra": "mane", "mane": Color(0.07, 0.06, 0.07)},
+			"thick": 0.19, "gait": 0.5, "hop": 0.07, "mane": true, "pastern": [0.08, 0.08]},
 }
 
 const BeastMotion := preload("res://src/view/beast_motion.gd")
@@ -114,8 +116,9 @@ func setup(info: Dictionary) -> void:
 	_shape = SHAPES[_kind]
 	_phase = float(info.id)
 	_build(_kind)
-	for lamp: Dictionary in Looks.of(_model).get("lights", []):
-		_lamps.append([Looks.light(_meshes[_pieces.find(lamp.piece)], lamp), lamp])
+	var look := Looks.of(_model)
+	for lamp: Dictionary in look.get("lights", []):
+		_lamps.append([Looks.light(_meshes[_pieces.find(lamp.piece)], lamp, look.get("own", false)), lamp])
 	position = info.pos
 	rotation.y = info.heading
 	_samples = [{"t": _clock, "pos": position, "heading": rotation.y}]
@@ -201,8 +204,8 @@ func _process(delta: float) -> void:
 	if _rig == null:
 		return
 	_clock += delta
-	for lamp in _lamps:
-		Looks.burn(lamp[0], lamp[1], _clock + _phase)
+	for lamp in _lamps: # morte, elles s'éteignent peu à peu
+		Looks.burn(lamp[0], lamp[1], _clock + _phase, 1.0 - _dead_time / DEATH_SECONDS)
 	if dying:
 		_dead_time += delta
 		_animate_death(delta)
@@ -301,6 +304,9 @@ func _pose() -> void:
 		var flat := Basis(Vector3.RIGHT, m.toes[k])
 		var bone: Basis = bend[0] * _knees[k].basis
 		_feet[k].basis = bone.transposed() * basis.transposed().slerp(Basis.IDENTITY, roll) * flat
+		# Un sabot pivote au paturon, pas sur sa semelle : il ne se détache pas de la patte.
+		var pastern := Vector3(0, float((_shape.get("pastern", FLAT_FOOT) as Array)[hind]), 0)
+		_feet[k].position = Vector3(0, -_lower[hind], 0) + _feet[k].basis * (pastern * flat - pastern)
 
 
 # --- Construction ------------------------------------------------------------
@@ -361,6 +367,7 @@ func _part(parent: Node3D, piece: String) -> void:
 	node.mesh = _piece(piece)
 	_pieces.append(piece)
 	node.visibility_range_end = SEE
+	node.layers |= Looks.BODIES
 	parent.add_child(node)
 	_meshes.append(node)
 

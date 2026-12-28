@@ -6,6 +6,7 @@ extends RefCounted
 ## lights : vraies lumières, sans ombre. piece : pièce qui la porte (animal_view.gd) ; at : place dans
 ## le repère de cette pièce (m) ; range : portée (m) ; flicker : une flamme, qui danse ; halo : lueur
 ## qu'on voit autour d'elle, [rayon (m), force].
+## own : ces lumières n'éclairent que les corps, la bête et les gens près d'elle, jamais le sol.
 ## glow : éclat de ce qui brille sur la bête (body.gdshader), 1,3 d'ordinaire.
 ## robe et crins : couleur moyenne de la robe et des crins peints (integrer.py la mesure), que les
 ## robes de cosmetics.gd remplacent en gardant leurs nuances ; hoof : hauteur de la corne des sabots
@@ -15,7 +16,7 @@ const EMBER := Color(1.0, 0.44, 0.13)
 const LOOKS := {
 	"loup_enchaine": {"lights": [ # les runes de sa chaîne
 			{"piece": "corps", "at": Vector3(0.0, 0.587, -0.64), "color": Color(1.0, 0.45, 0.14), "energy": 1.1, "range": 1.7}]},
-	"ours_pierres": {"glow": 3.2, "lights": [ # les runes de ses pierres : elles éclairent son dos, jamais le sol
+	"ours_pierres": {"glow": 3.2, "own": true, "lights": [ # les runes de ses pierres, sur son dos
 			{"piece": "corps", "at": Vector3(0.0, 1.90, -0.42), "color": RUNES, "energy": 3.5, "range": 1.1, "halo": [1.0, 0.32]},
 			{"piece": "corps", "at": Vector3(0.0, 1.88, 0.24), "color": RUNES, "energy": 3.5, "range": 1.1, "halo": [1.0, 0.32]},
 			{"piece": "corps", "at": Vector3(0.66, 1.78, -0.08), "color": RUNES, "energy": 1.6, "range": 0.95},
@@ -45,7 +46,7 @@ const LOOKS := {
 	"cheval_raid": {"robe": Color(0.289, 0.290, 0.301), "crins": Color(0.197, 0.189, 0.194), "hoof": 0.0995},
 	"coursier_jarl": {"robe": Color(0.340, 0.261, 0.161), "crins": Color(0.365, 0.332, 0.268), "hoof": 0.082},
 	"coursier_cimes": {"robe": Color(0.331, 0.271, 0.197), "crins": Color(0.186, 0.162, 0.135), "hoof": 0.087},
-	"destrier_braise": {"robe": Color(0.117, 0.105, 0.104), "crins": Color(0.095, 0.083, 0.081), "hoof": 0.106, "glow": 2.2, "lights": [ # le feu de ses crins et de ses lames : sur lui, jamais au sol
+	"destrier_braise": {"robe": Color(0.117, 0.105, 0.104), "crins": Color(0.095, 0.083, 0.081), "hoof": 0.106, "glow": 2.2, "own": true, "lights": [ # le feu de ses crins et de ses lames
 			{"piece": "tete", "at": Vector3(0.0, 0.60, -0.06), "color": EMBER, "energy": 2.2, "range": 1.0, "flicker": true, "halo": [0.75, 0.30]},
 			{"piece": "corps", "at": Vector3(0.0, 1.18, -1.20), "color": EMBER, "energy": 2.6, "range": 1.05, "flicker": true},
 			{"piece": "corps", "at": Vector3(0.52, 1.252, 0.552), "color": EMBER, "energy": 1.3, "range": 1.0, "flicker": true},
@@ -57,6 +58,7 @@ const HaloShader := preload("res://shaders/carried_halo.gdshader")
 const FADE := 32.0
 const FLICKER := [[11.0, 0.14], [27.0, 0.08]] ## une flamme : [vitesse, part de l'éclat] de ses deux battements
 const DIM := 0.02 ## sous cette obscurité, une lumière ne se verrait pas : elle est éteinte
+const BODIES := 1 << 10 ## couche de rendu que les corps ont en plus de la première : la seule des lumières « own »
 
 ## Obscurité autour de la caméra, de 0 en plein jour à 1 la nuit ou sous la roche (ambience.gd) ;
 ## toujours 0 en affichage léger (« carried_lights » de display_settings.gd).
@@ -67,14 +69,16 @@ static func of(model: String) -> Dictionary:
 	return LOOKS.get(model, {})
 
 
-## Une lumière portée par ce nœud.
-static func light(parent: Node3D, data: Dictionary) -> OmniLight3D:
+## Une lumière portée par ce nœud ; own : pour les corps seulement.
+static func light(parent: Node3D, data: Dictionary, own := false) -> OmniLight3D:
 	var lamp := OmniLight3D.new()
 	lamp.position = data.at
 	lamp.light_color = data.color
 	lamp.light_specular = 0.0
 	lamp.omni_range = data.range
 	lamp.omni_attenuation = 1.3
+	if own:
+		lamp.light_cull_mask = BODIES
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = FADE
 	lamp.distance_fade_length = FADE * 0.25
@@ -99,12 +103,12 @@ static func _halo(data: Dictionary) -> MeshInstance3D:
 	return disc
 
 
-## L'éclat de cette lumière à cet instant.
-static func burn(lamp: OmniLight3D, data: Dictionary, clock: float) -> void:
-	lamp.visible = dark > DIM
+## L'éclat de cette lumière à cet instant ; life : ce qui en reste quand la bête meurt, de 1 à 0.
+static func burn(lamp: OmniLight3D, data: Dictionary, clock: float, life := 1.0) -> void:
+	lamp.visible = dark > DIM and life > 0.0
 	if not lamp.visible:
 		return
-	var power := float(data.energy) * dark
+	var power := float(data.energy) * dark * life
 	if data.get("flicker", false):
 		var dance := 1.0
 		for beat: Array in FLICKER:
