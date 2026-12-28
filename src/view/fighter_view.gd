@@ -26,6 +26,10 @@ const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
 const DEATH_SECONDS := 5.0
 const SNAP_DISTANCE := 8.0
+## Grand saut vu de loin. Il s'est reposé quand il monte ou descend à moins de « rate » (m/s) et
+## que sa chute gagne moins que « weight » de la gravité ; au-dessus de « still » (m/s), il l'était
+## déjà à la nouvelle d'avant.
+const LANDED := {"rate": 3.0, "weight": 0.4, "still": -1.0}
 ## Plus loin, la pose est refaite moins souvent : [distance (m), images par pose]. Au-delà de
 ## DETAIL, seule la maille lointaine se voit : aucune pose.
 const POSE_RATES: Array = [[60.0, 4], [30.0, 3], [12.0, 2]]
@@ -65,7 +69,10 @@ var _lute: MeshInstance3D  ## l'instrument tenu à deux mains pendant qu'il joue
 var _swoosh: MeshInstance3D
 var _body: StaticBody3D
 var _meshes: Array[MeshInstance3D] = []
-var _samples: Array[Dictionary] = [] ## {t, pos, heading}
+## Les nouvelles reçues : { t, pos, heading, rate : montée depuis la précédente (m/s), aloft : en
+## plein grand saut, landed : reposé, même si le serveur compte encore le saut }.
+var _samples: Array[Dictionary] = []
+var _news := {}           ## la dernière, telle que reçue : elle sert à plusieurs images
 var _clock := 0.0
 var _speed := 0.0
 var _motion := BodyMotion.new()
@@ -93,6 +100,7 @@ var _kick_heft := 1.0
 var _kick_away := Vector3.BACK ## dans le repère du modèle
 var _freeze := 0.0        ## arrêt d'image du geste, en secondes
 var _dead_time := 0.0
+var _dead_drop := 0.0     ## mort en l'air ou en selle : ce qu'il lui reste à tomber (m)
 var _death := "back"      ## clé de Gestures.DEATH
 var _ally_mark: Label3D
 var _crown: CrownView
@@ -115,7 +123,7 @@ func setup(info: Dictionary) -> void:
 	_last_pos = position
 	_motion.start(float(info.get("id", 0)))
 	rotation.y = info.get("heading", 0.0)
-	_samples = [{"t": _clock, "pos": position, "heading": rotation.y, "leap": false}]
+	_samples = [{"t": _clock, "pos": position, "heading": rotation.y, "rate": 0.0, "aloft": false, "landed": false}]
 	apply(info)
 
 
@@ -146,17 +154,41 @@ func apply(info: Dictionary) -> void:
 		_set_boots(info.get("boots", 0))
 	var pos: Vector3 = info.get("pos", position)
 	var heading: float = info.get("heading", rotation.y)
+	var leap: bool = info.get("leap", false)
 	var last: Dictionary = _samples[-1]
+	var fresh := not is_same(info, _news)
+	_news = info
 	if pos == last.pos and heading == last.heading:
+		if fresh: # personne ne reste immobile en l'air
+			last.landed = leap and (last.landed or last.aloft)
+			last.aloft = false
 		return
+	var next := {"t": Smooth.stamp(_clock), "pos": pos, "heading": heading}
+	_read_leap(last, next, leap)
 	if pos.distance_to(last.pos) > SNAP_DISTANCE:
 		position = pos
 		rotation.y = heading
 		_samples.clear()
 	elif _clock - float(last.t) > delay:
-		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement.
-		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading, "leap": last.leap})
-	_samples.append({"t": Smooth.stamp(_clock), "pos": pos, "heading": heading, "leap": info.get("leap", false)})
+		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement ; en l'air,
+		# personne ne fait de pause : une nouvelle s'est perdue, il repart d'où on le voit.
+		var pause := last.duplicate()
+		pause.t = _clock - (delay if last.aloft else minf(delay, 0.1))
+		_samples.append(pause)
+	_samples.append(next)
+
+
+## Est-il en l'air en arrivant à « next » ? Le serveur compte le saut comme s'il finissait à plat
+## (leap) ; mais sur un toit ou une butte, il s'est déjà reposé : il ne tombe plus.
+func _read_leap(last: Dictionary, next: Dictionary, leap: bool) -> void:
+	var span := maxf(float(next.t) - float(last.t), 0.01)
+	next.rate = ((next.pos as Vector3).y - (last.pos as Vector3).y) / span
+	var held_up: bool = absf(next.rate) < float(LANDED.rate) \
+			and float(last.rate) - float(next.rate) < float(Rules.JUMP.gravity) * span * float(LANDED.weight)
+	next.landed = leap and (last.landed or (last.aloft and held_up))
+	next.aloft = leap and not next.landed
+	if next.landed and next.rate > float(LANDED.still):
+		last.aloft = false # il était déjà posé à la nouvelle d'avant
 
 
 ## Change la tenue et le blason. L'allié porte la sienne : seul le signe rose au-dessus
@@ -317,6 +349,7 @@ func play_death() -> void:
 		return
 	dying = true
 	_dead_time = 0.0
+	_dead_drop = _saddle + (position.y - Footing.landing(self) if is_inside_tree() else 0.0)
 	set_crowned(false) # elle a changé de tête
 	anim.stop()
 	_swoosh.visible = false
@@ -375,7 +408,7 @@ func _interpolate(delta: float) -> void:
 	var span: float = b.t - a.t
 	var k := clampf((t - float(a.t)) / span, 0.0, 1.0) if span > 0.0001 else 1.0
 	position = (a.pos as Vector3).lerp(b.pos, k)
-	_leaping = (a.leap or b.leap) and t < float(b.t) # il quitte le sol entre deux nouvelles
+	_leaping = b.aloft or (a.aloft and t < float(b.t)) # il quitte et retrouve le sol entre deux nouvelles
 	# Volte-face rapide mais continue, à la même allure que la mienne.
 	rotation.y = Smooth.turn(rotation.y, lerp_angle(a.heading, b.heading, k), delta)
 
@@ -443,10 +476,9 @@ func _animate(delta: float) -> void:
 		_rig.transform = Transform3D(Basis.IDENTITY, Vector3(0, _saddle, 0.0 if _saddle > 0.0 else -anim.advanced))
 	var trail := anim.swoosh()
 	_swoosh.visible = trail.visible
-	_swoosh.transform = Transform3D(Basis(Vector3.UP, anim.bend), Vector3.FORWARD * anim.advanced) \
-			if _saddle <= 0.0 else Transform3D(Basis.IDENTITY, Vector3.UP * _saddle)
+	_swoosh.transform = anim.trail_place(_saddle)
 	if trail.visible:
-		_swoosh.mesh = trail_mesh(anim.attack_weapon, trail.frame, anim.variant)
+		_swoosh.mesh = trail_mesh(anim.attack_weapon, trail.frame, anim.variant, _saddle > 0.0)
 	if _spark_time >= 0.0:
 		_spark_time += delta
 		var length := 0.32 if _spark_parry else 0.22
@@ -483,7 +515,8 @@ func _animate_death(delta: float) -> void:
 			pose.foot_turn[i] = pose.foot_turn[i].lerp(Vector3(-0.7, 0, 0), fall)
 		_rig.pose(pose)
 		_rig.rotation = Vector3(float(side.tilt) * fall, 0, 0)
-	_rig.position = Vector3(0, float(side.rise) * fall, 0)
+	var fallen := minf(0.5 * float(Rules.JUMP.gravity) * _dead_time * _dead_time, _dead_drop)
+	_rig.position = Vector3(0, float(side.rise) * fall + _saddle - fallen, 0)
 	var sink := _dead_time - (DEATH_SECONDS - 1.0)
 	if sink > 0.0:
 		_rig.position.y -= sink * 0.6
@@ -670,12 +703,12 @@ static func _trail_material() -> Material:
 
 
 ## Traînée d'une arme à une image de la frappe, le long du chemin réel de sa pointe.
-static func trail_mesh(of_weapon: String, frame: int, variant := 0) -> ArrayMesh:
-	var key := "trail/%s/%d/%d" % [of_weapon, variant, frame]
+static func trail_mesh(of_weapon: String, frame: int, variant := 0, riding := false) -> ArrayMesh:
+	var key := "trail/%s/%d/%d/%s" % [of_weapon, variant, frame, riding]
 	if _cache.has(key):
 		return _cache[key]
 	var length := -LootView.weapon_mesh(of_weapon).get_aabb().position.z
-	var points := CombatAnim.trail_points(of_weapon, maxf(length, 0.3), frame, variant)
+	var points := CombatAnim.trail_points(of_weapon, maxf(length, 0.3), frame, variant, riding)
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _trail_material())
 	for n in points.size() - 1:

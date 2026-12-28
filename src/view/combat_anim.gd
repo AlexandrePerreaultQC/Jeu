@@ -312,11 +312,14 @@ static func _slide_at(move: Dictionary, arm: float) -> float:
 
 
 ## La pointe d'une arme longue de « length », dans le repère du modèle ; « inner » : un point
-## plus près de la main (part de la longueur).
-static func _tip(move: Dictionary, now: Array, length: float, inner := 1.0) -> Vector3:
+## plus près de la main (part de la longueur) ; « riding » : en selle, le bassin ne s'avance pas
+## et une seule main tient l'arme, là où elle se porte.
+static func _tip(move: Dictionary, now: Array, length: float, inner := 1.0, riding := false) -> Vector3:
 	var hand: Vector3 = now[0] if move.get("fist", 1) == 1 else now[5]
-	return BodyRig.trunk(Vector3(0, float(FOOTWORK.drop) * float(now[6]), -float(now[4])), now[2]) \
-			* (hand + (now[1] as Vector3).normalized() * (length - float(now[7])) * inner)
+	var hips := Vector3(0, float(BodyMotion.SADDLE.seat), 0) if riding \
+			else Vector3(0, float(FOOTWORK.drop) * float(now[6]), -float(now[4]))
+	var slide: float = 0.0 if riding and move.has("grip") else now[7]
+	return BodyRig.trunk(hips, now[2]) * (hand + (now[1] as Vector3).normalized() * (length - slide) * inner)
 
 
 ## Traînée du coup : { "visible", "frame" }, pendant la frappe et juste après l'impact.
@@ -337,9 +340,14 @@ func swoosh() -> Dictionary:
 	return {"visible": true, "frame": frame}
 
 
+## Où poser la traînée dans le repère du combattant : elle suit son pas ; en selle, il n'en fait pas.
+func trail_place(saddle: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, bend), Vector3.UP * saddle if saddle > 0.0 else Vector3.FORWARD * advanced)
+
+
 ## Points de la traînée d'une arme longue de « length » pour une image : paires
 ## [pointe, bord intérieur], suivant le même mouvement que le bras.
-static func trail_points(weapon: String, length: float, frame: int, turn_of := 0) -> Array:
+static func trail_points(weapon: String, length: float, frame: int, turn_of := 0, riding := false) -> Array:
 	var move := move_of(weapon, turn_of)
 	var head := 1.0 if frame == TRAIL_FRAMES - 1 else (frame + 0.3) / TRAIL_FRAMES # jamais devant la pointe
 	var tail := maxf(head - 0.6, 0.0)
@@ -351,12 +359,12 @@ static func trail_points(weapon: String, length: float, frame: int, turn_of := 0
 	for n in 13:
 		var k := n / 12.0
 		var now := strike_at(move, lerpf(tail, head, k))
-		var tip := _tip(move, now, length)
+		var tip := _tip(move, now, length, 1.0, riding)
 		if move.get("flat", false):
 			var half := Vector3.UP * (0.01 + 0.035 * k)
 			out.append([tip + half, tip - half])
 		else: # une faux fine derrière, large contre la lame
-			out.append([tip, _tip(move, now, length, lerpf(0.97, 0.5, k))])
+			out.append([tip, _tip(move, now, length, lerpf(0.97, 0.5, k), riding)])
 	return out
 
 
@@ -407,6 +415,7 @@ func apply(p: BodyPose, motion: BodyMotion) -> void:
 func _finish(p: BodyPose) -> void:
 	_kick_tilt = Vector3.ZERO
 	_kick_offset = Vector3.ZERO
+	p.held = shown
 	if _fade > 0.0:
 		p.toward(_from, smoothstep(0.0, 1.0, _fade / _fade_length))
 	if p.grip_k > 0.0: # en plein fondu, les deux mains restent sur le vrai manche

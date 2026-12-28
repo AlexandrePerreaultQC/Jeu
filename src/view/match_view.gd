@@ -601,10 +601,9 @@ func _update_player(delta: float) -> void:
 	var trail := _anim.swoosh()
 	_swoosh.visible = trail.visible
 	if trail.visible:
-		_swoosh.mesh = FighterView.trail_mesh(_anim.attack_weapon, trail.frame, _anim.variant)
-		_swoosh.global_position = _player.get_global_transform_interpolated().origin + Vector3.UP * _saddle() \
-				+ Vector3.FORWARD.rotated(Vector3.UP, _player_yaw()) * _anim.advanced
-		_swoosh.rotation.y = _player_yaw() + _anim.bend
+		_swoosh.mesh = FighterView.trail_mesh(_anim.attack_weapon, trail.frame, _anim.variant, _saddle() > 0.0)
+		_swoosh.global_transform = Transform3D(Basis(Vector3.UP, _player_yaw()),
+				_player.get_global_transform_interpolated().origin) * _anim.trail_place(_saddle())
 	_update_sparks(delta)
 
 
