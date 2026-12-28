@@ -19,6 +19,7 @@ const PARTS := {
 			"rump": [Vector2(0.25, 0.97), 0.02, 0.0], "ears": [Vector2(0.10, -0.04), 0.15, 0.008]},
 	"fox": {"muzzle": Vector2(0.075, -0.285), "tail": [Vector2(0.47, 0.34), Vector2(0.27, 0.88)],
 			"rump": [Vector2(-0.2, 0.98), 0.08, 0.0], "ears": [Vector2(0.18, -0.11), 0.08, 0.02]},
+	"sheep": {"muzzle": Vector2(0.06, -0.45)},
 	"deer": {"muzzle": Vector2(0.33, -0.46), "tail": [Vector2(1.12, 0.55), Vector2(0.93, 0.64)],
 			"rump": [Vector2(0.0, 1.0), 0.05, 0.0]},
 	"boar": {"muzzle": Vector2(-0.24, -0.54), "tail": [Vector2(0.70, 0.60), Vector2(0.44, 0.63)],

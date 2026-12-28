@@ -75,6 +75,7 @@ const SHAPES := {
 const BAR := 10
 const TURN := 10.0           ## vivacité du demi-tour, sans « turn » dans le catalogue
 const EASE := 11.0           ## vivacité du retour à la marche
+const CHAINED := 0.15        ## s : l'attaque suivante s'annonce à l'instant où celle-ci porte, à si peu près
 const DEATH_SECONDS := 5.0
 const FLAT := 0.92           ## en mourant, il touche le sol à cette part de sa chute
 const DASH_SECONDS := BossPath.CHARGE_SECONDS
@@ -130,7 +131,7 @@ var _path := BossPath.new()
 var _motion := BossMotion.new()
 var _posture := BossPosture.new()
 var _flex: BossFlex
-var _trod := Vector3.INF     ## où le relief a été lu
+var _trod := Vector4.INF     ## où le relief a été lu, et tourné vers où
 var _dead := 0.0
 var _thuds := 0              ## en mourant : 1 à genoux, 2 au sol
 var _dusted := 0.0           ## mètres de charge déjà semés de poussière
@@ -191,7 +192,7 @@ func play_block(_parry: bool, _broken: bool) -> void:
 
 func play_death() -> void:
 	dying = true
-	_motion.die()
+	_path.stop()
 	_winded.stop()
 	_prop.visible = false
 	_bar.visible = false
@@ -202,12 +203,14 @@ func play_death() -> void:
 func play_warn(move: String, zones: Array, seconds: float) -> void:
 	if dying:
 		return
+	if _gesture != "" and not _slammed and _elapsed > _windup - CHAINED: # enchaîné : la précédente vient de tomber
+		_hit_ground()
 	_gesture = Moves.MOVES[move].get("gesture", "")
 	_elapsed = 0.0
 	_slammed = false
 	_windup = maxf(seconds, 0.01)
 	_from = _pose.duplicate()
-	_path.expect(Moves.MOVES[move].get("effect", ""), seconds, zones[0].pos if not zones.is_empty() else Vector3.INF)
+	_path.expect(Moves.MOVES[move].get("effect", ""), seconds, zones[0].pos if not zones.is_empty() else Vector3.INF, _gesture)
 	_marks.show_zones(move, zones, seconds)
 	_winded.stop()
 	if Gestures.GESTURES.get(_gesture, {}).get("throws", false): # il soulève ce qu'il va lancer
@@ -279,8 +282,8 @@ func _advance_path(delta: float) -> Vector3:
 	else:
 		_dusted = 0.0
 	position = _path.at + Vector3.UP * _path.high
-	if was.distance_squared_to(_trod) > Footing.STRIDE * Footing.STRIDE and not _path.flying():
-		_trod = was
+	if not _path.flying() and Footing.stale(_trod, was, rotation.y):
+		_trod = Vector4(was.x, was.y, was.z, rotation.y)
 		_posture.ground = Footing.under(self, float(_shape.hip[1]) * float(_shape.size) * 0.4, float(_shape.hip[0]) * float(_shape.size))
 	return (_path.at - was) * Basis(Vector3.UP, rotation.y)
 
@@ -291,9 +294,13 @@ func _animate(delta: float, gone: Vector3, turn: float) -> void:
 	if _winded.left > 0.0 and _gesture != "" and _elapsed >= _windup + Gestures.follow_time(_gesture):
 		_gesture = "" # essoufflé : sitôt sa frappe finie, il se plie et halète
 	if _path.charging:
-		var way: Dictionary = Gestures.GESTURES.get(_gesture, {}).get("rush", Gestures.GESTURES.rally.rush)
+		var way: Dictionary = Gestures.GESTURES.get(_path.doing, {}).get("rush", Gestures.GESTURES.rally.rush)
 		_pose = Gestures.mix(_pose, Gestures.REST.merged(way, true), minf(delta * EASE, 1.0))
-		_elapsed = INF # la charge prend la place de la fin du geste
+		if _path.overtaken(): # la suivante est déjà annoncée : il l'armera dans le temps qu'il lui reste
+			_windup = maxf(_windup - delta, 0.01)
+			_from = _pose
+		else:
+			_elapsed = INF # la charge prend la place de la fin du geste
 		gone = Vector3(0, 0, -float(BossMotion.STYLES[Catalog.KINDS[_kind].figure].full) * DASH_PACE * delta)
 	elif _gesture != "" and _elapsed < Gestures.length(_gesture, _windup):
 		_elapsed += delta
@@ -362,11 +369,15 @@ func _rise(delta: float, turn: float) -> void:
 ## Sa mort : les genoux lâchent, puis il bascule et s'étale ; la terre vole sous ses genoux, puis sous lui.
 func _fall(delta: float) -> void:
 	_dead += delta
+	_loose = 1.0
+	_pose = Gestures.mix(_pose, Gestures.REST.merged(Gestures.LIMP, true).merged({"down": 1.0, "around": _pose.around}, true), minf(delta * 5.0, 1.0))
+	if _path.flying(): # tué en plein bond : il s'écrase d'abord
+		_step(delta, Vector3.ZERO, 0.0, true)
+		return
+	_motion.die()
 	_motion.advance(delta, Vector3.ZERO, 0.0)
 	_posture.collapse(_motion)
 	_figure.position.y = move_toward(_figure.position.y, 0.0, delta * 4.0)
-	_loose = 1.0
-	_pose = Gestures.mix(_pose, Gestures.REST.merged(Gestures.LIMP, true).merged({"down": 1.0, "around": _pose.around}, true), minf(delta * 5.0, 1.0))
 	if _thuds < 1 and _motion.kneel >= 1.0 or _thuds < 2 and _motion.fall >= FLAT:
 		_thuds += 1
 		if is_inside_tree():
@@ -415,7 +426,8 @@ func _lay_aside() -> void:
 	var hand := _held.global_transform
 	if _lying == Transform3D.IDENTITY: # là où il la lâche, à plat
 		var size := float(_shape.size)
-		var along := Vector3(-hand.basis.z.x, 0, -hand.basis.z.z).normalized()
+		var along := Vector3(-hand.basis.z.x, 0, -hand.basis.z.z)
+		along = along.normalized() if along.length() > 0.001 else -global_basis.z.normalized()
 		_lying = Transform3D(Basis.looking_at(along) * Basis.from_scale(Vector3.ONE * size), Vector3(hand.origin.x, _path.at.y + _thick * size, hand.origin.z))
 	var now := hand.interpolate_with(_lying, smoothstep(0.0, 1.0, _dropped))
 	var way := -now.basis.z.normalized()

@@ -33,6 +33,8 @@ const DragonMotion := preload("res://src/view/dragon_motion.gd")
 const Dragon := preload("res://src/world/dragon_catalog.gd")
 
 const NEAR := 0.03 ## écart permis entre une main ou un pied et son but (m)
+const ZONE := {"shape": "circle", "pos": Vector3.ZERO, "dir": Vector2(0, -1), "angle": 0.0, "radius": 3.0, "inner": 0.0,
+		"length": 3.0, "width": 2.0} ## une zone d'attaque (boss_moves.zones_for)
 
 var _errors := ErrorCounter.new()
 var _failures := 0
@@ -309,6 +311,7 @@ func _crawlers() -> void:
 func _bosses() -> void:
 	_boss_poses()
 	_boss_path()
+	_boss_chains()
 	for kind: String in Catalog.KINDS:
 		var figure: String = Catalog.KINDS[kind].get("figure", "")
 		if not BossView.SHAPES.has(figure):
@@ -339,6 +342,9 @@ func _bosses() -> void:
 				and view._posture.hips.y < 0.6 * float(view._shape.hip[1]) * size, "%s mort : il ne finit pas couché" % kind)
 		view.free()
 		_boss_wakes(kind)
+		for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
+			if Moves.MOVES[move].get("effect", "") == "leap":
+				_boss_killed_aloft(kind, move)
 
 
 ## Les poses ne nomment que ce que REST connaît : une faute de frappe ne se verrait pas.
@@ -376,6 +382,55 @@ func _boss_path() -> void:
 		path.hear(Vector3(0, 0, -9))
 		path.advance(0.1, 0.15)
 	_check(path.at.distance_to(Vector3(0, 0, -9)) < 0.1 and path.high == 0.0, "retombé, il repart en %s" % path.at)
+
+
+## La partie annonce l'attaque suivante avant qu'on sache où la précédente l'a mené : les deux déplacements se
+## voient, sans saut d'une image à l'autre. Une nouvelle perdue ne l'arrête pas. Mort, il ne repart plus.
+func _boss_chains() -> void:
+	for first: String in ["dash", "retreat"]:
+		var path := BossPath.new()
+		path.start(Vector3.ZERO)
+		path.expect(first, 0.5, Vector3.INF, "un")
+		var worst := 0.0
+		var moved := 0
+		var was := path.at
+		for frame in 150:
+			if frame == 30: # son impact : la suivante s'annonce, puis vient la nouvelle de sa place
+				path.expect("dash", 1.0, Vector3.INF, "deux")
+				path.hear(Vector3(0, 0, 8))
+				_check((path.charging or path.flying()) and path.doing == "un" and path.overtaken(), "%s enchaîné : il ne se voit pas" % first)
+			elif frame == 90:
+				path.hear(Vector3(8, 0, 8))
+				_check(path.charging and path.doing == "deux" and not path.overtaken(), "la charge qui suit ne se voit pas")
+			elif frame % 6 == 0:
+				path.hear(path.place())
+			path.advance(1.0 / 60.0, 0.15)
+			worst = maxf(worst, path.at.distance_to(was))
+			moved += 1 if path.at.distance_to(was) > 0.05 else 0
+			was = path.at
+		_check(worst < 0.4 and moved > 40, "%s puis charge : il saute de %.2f m en une image" % [first, worst])
+	var late := BossPath.new()
+	late.start(Vector3.ZERO)
+	var steps := Vector2(INF, 0.0)
+	var before := late.at
+	for frame in 300:
+		if frame % 6 == 0 and frame % 30 != 24: # une nouvelle sur cinq se perd
+			late.hear(Vector3(0, 0, -3.0 * frame / 60.0))
+		late.advance(1.0 / 60.0, 0.15)
+		if frame > 60:
+			steps = Vector2(minf(steps.x, late.at.distance_to(before)), maxf(steps.y, late.at.distance_to(before)))
+		before = late.at
+	_check(steps.x > 0.04 and steps.y < 0.06, "nouvelles perdues : il avance de %.3f à %.3f m par image, au lieu de 0,05" % [steps.x, steps.y])
+	for killed: float in [0.1, 0.5, 0.8]: # tué avant de décoller, puis en l'air
+		var path := BossPath.new()
+		path.start(Vector3.ZERO)
+		path.expect("leap", 1.0, Vector3(0, 0, -9))
+		for frame in 200:
+			if frame == roundi(killed * 60.0):
+				path.stop()
+			path.advance(1.0 / 60.0, 0.15)
+		var spot := Vector3.ZERO if killed < 0.4 else Vector3(0, 0, -9)
+		_check(path.at.distance_to(spot) < 0.01 and path.high == 0.0, "tué à %.1f s d'un bond, son corps finit en %s, à %.1f m de haut" % [killed, path.at, path.high])
 
 
 ## Son buste plie : poids gravés, et une matière à lui, car celle de ses membres plie autrement.
@@ -424,6 +479,24 @@ func _boss_walks(view: BossView, what: String, speed: float, turn: float) -> voi
 	_check(worst < maxf(speed / 60.0 * 0.12, 0.004), "%s : un pied posé glisse de %.3f m par image" % [what, worst])
 	_check(gap < 0.03 * size, "%s : un pied posé est à %.3f m du sol" % [what, gap])
 	_check(speed == 0.0 and turn == 0.0 or landed > 3, "%s : aucun pied ne se pose" % what)
+
+
+## Tué en plein bond, il s'écrase où il retombe et n'en bouge plus.
+func _boss_killed_aloft(kind: String, move: String) -> void:
+	var view := BossView.new()
+	root.add_child(view)
+	view.setup({"id": 8, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "health": 1.0})
+	view.set_process(false)
+	view.play_warn(move, [ZONE.merged({"pos": Vector3(0, 0, -9)}, true)], 1.0)
+	for frame in 48:
+		view._process(1.0 / 60.0)
+	_check(view.position.y > 0.5, "%s, %s : il n'est pas en l'air" % [kind, move])
+	view.play_death()
+	for frame in 240:
+		view._process(1.0 / 60.0)
+	_check(view.position.distance_to(Vector3(0, 0, -9)) < 0.05 and view._motion.fall > 0.99,
+			"%s tué pendant %s : il finit en %s" % [kind, move, view.position])
+	view.free()
 
 
 ## Il se lève : à demi, rien ne passe sous le sol ; debout, il a sa pose à lui.
@@ -492,8 +565,7 @@ func _dragons() -> void:
 		for frame in 90:
 			view._process(1.0 / 60.0)
 		for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
-			var zone := {"shape": "cone", "pos": view.position, "dir": Vector2(0.8, -0.6).rotated(-view.rotation.y), "angle": 30.0,
-					"radius": 8.0, "inner": 0.0, "length": 8.0, "width": 2.0}
+			var zone := ZONE.merged({"shape": "cone", "pos": view.position, "dir": Vector2(0.8, -0.6).rotated(-view.rotation.y), "angle": 30.0}, true)
 			var before := view.rotation.y + float(view._pose.twist)
 			view.play_warn(move, [zone], 0.9)
 			var low := INF
@@ -608,6 +680,15 @@ func _dragon_flies() -> void:
 	view.play_death()
 	_dragon_dies(view)
 	_check(absf(view.position.y) < 0.05, "tué en vol, il finit à %.1f m du sol" % view.position.y)
+	view.free()
+	view = _dragon("mist_dragon", false)
+	view.play_warn("dragon_pounce", [ZONE.merged({"pos": Vector3(0, 0, -14)}, true)], 1.2)
+	for frame in 50:
+		view._process(1.0 / 60.0)
+	_check(view.position.y > 1.0, "un dragon ne bondit qu'à %.1f m" % view.position.y)
+	view.play_death()
+	_dragon_dies(view)
+	_check(absf(view.position.y) < 0.05, "tué en plein bond, il finit à %.1f m du sol" % view.position.y)
 	view.free()
 
 

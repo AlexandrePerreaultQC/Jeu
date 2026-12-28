@@ -38,7 +38,7 @@ const SHAPES := {
 			"thick": 0.06, "gait": 1.6, "hop": 0.10, "extra": "brush"},
 	# « built » : pièces faites par sheep_mesh.gd, sans modèle Blender.
 	"sheep": {"built": true, "coat": Color(0.88, 0.86, 0.79), "leg": 0.40, "long": 0.95, "wide": 0.55, "deep": 0.50,
-			"hump": 0.02, "neck": [0.08, 0.08], "head": [0.22, 0.22, 0.28], "snout": [0.12, 0.10, 0.10],
+			"hump": 0.02, "neck": [0.15, 0.13], "head": [0.22, 0.22, 0.28], "snout": [0.12, 0.10, 0.10],
 			"thick": 0.09, "gait": 1.2, "hop": 0.04, "extra": "none"},
 	"deer": {"coat": Color(0.58, 0.37, 0.20), "leg": 0.78, "long": 1.15, "wide": 0.38, "deep": 0.44,
 			"hump": 0.04, "neck": [0.22, 0.42], "head": [0.20, 0.22, 0.28], "snout": [0.12, 0.12, 0.18],
@@ -79,6 +79,7 @@ const Footing := preload("res://src/view/footing.gd")
 const Limbs := preload("res://src/view/limbs.gd")
 
 const BENT := 0.6 ## m : marge d'affichage, la tête et la queue sortent de leur boîte au repos
+const SHIFTS := 4 ## les bêtes ne se posent pas toutes à la même image : leurs poses s'étalent sur autant
 const UNSEEN := {"near": 8.0, "rate": 9} ## derrière la caméra, à partir de cette distance (m) : images par pose
 
 static var _cache := {}
@@ -104,8 +105,9 @@ var _motion: BeastMotion        ## nul pour les monstres des grottes
 var _flex: Flex                 ## de même
 var _last_turn := 0.0
 var _gone := Vector3.INF        ## chemin fait à l'écran depuis la dernière pose ; INF : on ne sait que sa vitesse
-var _trod := Vector3.INF        ## où le relief a été lu (footing.gd)
+var _trod := Vector4.INF        ## où le relief a été lu, et tournée vers où (footing.gd)
 var _wait := 0
+var _shift := 0                 ## images de retard à prendre une fois : toutes ne se posent pas à la même
 var _owed := 0.0
 var _meshes: Array[MeshInstance3D] = []
 var _lamps: Array[Array] = []   ## [lumière portée, ses réglages] (breed_looks.gd)
@@ -124,6 +126,7 @@ func setup(info: Dictionary) -> void:
 	_model = Breeds.entry(_kind, info.get("breed", 0)).get("model", _kind)
 	_shape = _dressed()
 	_phase = float(info.id)
+	_shift = int(info.id) % SHIFTS
 	_build(_kind)
 	for lamp: Dictionary in Looks.of(_model).get("lights", []):
 		_lamps.append([Looks.light(_meshes[_pieces.find(lamp.piece)], lamp), lamp])
@@ -234,7 +237,8 @@ func _process(delta: float) -> void:
 	_owed += delta
 	_wait -= 1
 	if _wait <= 0:
-		_wait = _pose_rate()
+		_wait = _pose_rate() + _shift
+		_shift = 0
 		_animate(_owed)
 		_owed = 0.0
 
@@ -286,8 +290,8 @@ func _turning(delta: float) -> float:
 
 func _animate(delta: float) -> void:
 	var turn := _turning(delta)
-	if position.distance_squared_to(_trod) > Footing.STRIDE * Footing.STRIDE or absf(turn) > 0.5 or led:
-		_trod = position
+	if led or Footing.stale(_trod, position, rotation.y):
+		_trod = Vector4(position.x, position.y, position.z, rotation.y)
 		_motion.ground = Footing.under(self, _flex.back.y, float(_shape.wide) * 0.5)
 	_motion.advance(delta, _travel(delta), turn)
 	_pose()
@@ -430,11 +434,10 @@ func _part(parent: Node3D, piece: String) -> void:
 func _piece(part: String) -> ArrayMesh:
 	var key := "%s/%s/%s" % [_model, _coat, part]
 	if not _cache.has(key):
-		if _shape.get("built", false):
-			_cache[key] = SheepMesh.piece(_shape, part)
-			return _cache[key]
-		var mesh: ArrayMesh = Body.piece("%s_%s" % [_model, part]).duplicate()
-		var paint := Body.beast_paint(_shape) if _model == _kind else Body.breed_paint(_model, Cosmetics.COATS.get(_coat, {}))
+		var built: bool = _shape.get("built", false)
+		var mesh: ArrayMesh = SheepMesh.piece(_shape, part) if built else Body.piece("%s_%s" % [_model, part]).duplicate()
+		var paint := Body.plain_paint() if built else Body.beast_paint(_shape) if _model == _kind \
+				else Body.breed_paint(_model, Cosmetics.COATS.get(_coat, {}))
 		mesh.surface_set_material(0, _flex.supple(paint, part) if _flex != null and part in ["corps", "tete"] else paint)
 		_cache[key] = mesh
 	return _cache[key]

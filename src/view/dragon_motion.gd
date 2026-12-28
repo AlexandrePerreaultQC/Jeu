@@ -161,8 +161,9 @@ func flinch() -> void:
 func die() -> void:
 	dead = 0.0
 	gesture = ""
-	falling = flying
+	falling = flying or hopping
 	flying = false
+	hopping = false
 
 
 ## Son corps mort, tombé du ciel, touche le sol.

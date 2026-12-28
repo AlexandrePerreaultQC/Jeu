@@ -17,6 +17,7 @@ const FighterView := preload("res://src/view/fighter_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const PowerSamples := preload("res://src/view/powers/power_samples.gd")
+const Dust := preload("res://src/view/dust.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const ZoneThings := preload("res://src/view/zone_things.gd")
 
@@ -88,9 +89,10 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 	var spot := global_transform * Vector3(0, 0, -AWAY)
 	for shape: String in shapes:
 		marks.show_zones(shapes[shape], [ZONE.merged({"shape": shape, "pos": spot, "holes": [spot], "hole": HOLE}, true)], 1.0)
+	Dust.sample(self, spot)
 	var powers := PowerSamples.new()
 	add_child(powers)
-	powers.setup(global_transform * Vector3(0, 0, -AWAY))
+	powers.setup(spot)
 	_kept.clear()
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		if node.mesh != null and not node.mesh in _kept:
