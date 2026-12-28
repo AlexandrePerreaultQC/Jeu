@@ -8,6 +8,7 @@ const CaveTorches := preload("res://src/view/cave_torches.gd")
 const LairRoom := preload("res://src/view/lair_room.gd")
 const LairRooms := preload("res://src/view/lair_room_settings.gd")
 const Massif := preload("res://src/world/massif.gd")
+const MapRelief := preload("res://src/world/map_relief.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const CropPlan := preload("res://src/world/crop_plan.gd")
@@ -332,14 +333,14 @@ static func _ground_marks(island: IslandData) -> PackedByteArray:
 ## L'alpha porte la sorte de sol (Style.KIND_*). relief : vrai pour le relief, dont le shader
 ## dessine lui-même les chemins, la roche des pentes et la neige.
 static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h: float, up: float,
-		relief := false) -> Color:
+		relief := false, bare := false) -> Color:
 	var p: Vector2 = island.cell_pos(i)
 	var noise := Style.grain(p)
 	var patch := sin(p.x * 0.031 + sin(p.y * 0.017) * 2.0) * sin(p.y * 0.027)
 	var shore := Style.shore_at(p, noise)
 	var c: Color
 	var kind := Style.KIND_GRASS
-	var lair: Variant = island.rock_cells.get(i)
+	var lair: Variant = null if bare else island.rock_cells.get(i)
 	if lair != null:
 		var sort := Massif.ground_sort(island, lair, i, p, up)
 		# Une paroi raide : la même roche que les autres falaises, dessinée par le shader.
@@ -1559,6 +1560,10 @@ static func map_image(island) -> Image:
 	var heights := d.heights.duplicate() # vu du ciel : les montagnes creusées sont entières
 	for i: int in d.caps:
 		heights[i] = d.caps[i]
+	# Les cavernes se dessinent comme des montagnes ordinaires : ni roche à part ni décor.
+	var massifs := MapRelief.raise(d, heights)
+	for i: int in massifs:
+		marks[i] = 0
 	for iz in N:
 		for ix in N:
 			var i := iz * N + ix
@@ -1570,7 +1575,7 @@ static func map_image(island) -> Image:
 			if h < 0.0:
 				c = Color(0.36, 0.73, 0.74).lerp(Color(0.10, 0.30, 0.50), clampf(-h / 10.0, 0.0, 1.0))
 			else:
-				c = CaveMesh.ROCK if d.caps.has(i) else _ground_color(d, marks, i, h, normal.y)
+				c = _ground_color(d, marks, i, h, normal.y, false, massifs.has(i))
 				var shade := clampf(1.0 + (normal.dot(light) - light.y) * 0.9, 0.6, 1.3)
 				c = Color(c.r * shade, c.g * shade, c.b * shade)
 				if marks[i] > 40 and marks[i] < 255:
@@ -1583,8 +1588,8 @@ static func map_image(island) -> Image:
 	for b in d.bridges:
 		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, Vector2(b.length + 4.0, 8), WOOD_DARK)
 	for b in d.buildings:
-		if b.get("lair", false) and d.caps.has(d.index_at(b.pos.x, b.pos.z)):
-			continue # sous la roche
+		if b.get("lair", false) and _by_mountain(d, Vector2(b.pos.x, b.pos.z)):
+			continue # le décor d'une caverne la trahirait
 		var colors := {"well": GLASS,
 				"field": Color(0.85, 0.72, 0.30), "town_wall": Color(0.32, 0.30, 0.30), "town_tower": Color(0.25, 0.22, 0.22),
 				"castle_wall": Color(0.20, 0.20, 0.26), "castle_tower": Color(0.14, 0.14, 0.20),
@@ -1606,6 +1611,11 @@ static func map_image(island) -> Image:
 		_map_rect(img, Vector2(b.pos.x, b.pos.z), b.rot, size, HomeCatalog.HOMES[b.kind].map_color
 				if BuildingPlan.enterable(b.kind) else colors[b.kind])
 	return img
+
+
+static func _by_mountain(d: IslandData, p: Vector2) -> bool:
+	return d.mountains.any(func(lair: Dictionary) -> bool:
+		return p.distance_to(lair.pos) < float(lair.clear) + 8.0)
 
 
 static func _map_rect(img: Image, centre: Vector2, rot: float, size: Vector2, color: Color) -> void:

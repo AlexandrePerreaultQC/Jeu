@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const MatchClient := preload("res://src/net/match_client.gd")
 const IslandData := preload("res://src/world/island_data.gd")
+const MapMarks := preload("res://src/ui/map_marks.gd")
 const Beaches := preload("res://src/game/beaches.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
@@ -53,6 +54,7 @@ func setup(data: IslandData, map: Image, client: MatchClient) -> void:
 		_map.texture = ImageTexture.create_from_image(map)
 	_map.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map.draw.connect(func() -> void: MapMarks.caves(_map, data, _map.size.x))
 	_back.add_child(_map)
 	for label: Label in [_title, _timer, _hint]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

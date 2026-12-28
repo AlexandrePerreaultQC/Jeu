@@ -4,6 +4,8 @@ extends "res://tests/creatures_test.gd"
 
 const Riding := preload("res://src/game/riding.gd")
 const Player := preload("res://src/player/player.gd")
+const Stables := preload("res://src/world/stable_catalog.gd")
+const MatchSim := preload("res://src/game/match_sim.gd")
 
 
 func _tests() -> void:
@@ -21,6 +23,36 @@ func _tests() -> void:
 	_test_refusals()
 	_test_ride_messages()
 	_test_bot()
+	_test_stables()
+
+
+## Des écuries à chaque ferme et dans les villages, la porte accessible, et devant des
+## chevaux de la zone, sur leurs pieds et montables.
+func _test_stables() -> void:
+	var data := IslandGenerator.generate(1)
+	var farms := data.places.filter(func(p: Dictionary) -> bool: return p.kind == "farm")
+	for farm: Dictionary in farms:
+		_check(data.stables.any(func(s: Dictionary) -> bool: return s.pos.distance_to(farm.pos) < 45.0),
+				"ferme sans écurie")
+	_check(data.stables.size() >= farms.size() + data.villages.size() * 3 / 4,
+			"trop peu d'écuries : %d" % data.stables.size())
+	var walk := data.walk_field(data.walk_obstacles())
+	var sim := MatchSim.new()
+	sim.setup(data, 3, 1)
+	for h: Dictionary in sim.ground.homes.list:
+		if data.buildings[h.index].kind == Stables.KIND:
+			_check(sim.ground.homes.open_cell(data, h.outside, walk) >= 0, "écurie fermée : %s" % h.outside)
+	for stable: Dictionary in data.stables:
+		var kinds := Stables.mounts(data.inland[data.index_at(stable.pos.x, stable.pos.y)])
+		var near := sim.population.near(Vector3(stable.pos.x, 0, stable.pos.y), 8.0).filter(
+				func(c: Fighter) -> bool: return not Riding.stats(c.kind).is_empty())
+		_check(not near.is_empty(), "écurie sans cheval : %s" % stable.pos)
+		for horse: Fighter in near:
+			if horse.roam_now == Stables.TETHER:
+				_check(horse.kind in kinds, "%s hors de sa zone" % horse.kind)
+				_check(Riding._rideable(sim, horse.pos) and sim.ground.is_free(horse.pos.x, horse.pos.z)
+						and absf(horse.pos.y - data.height_at(horse.pos.x, horse.pos.z)) < 0.1,
+						"cheval mal placé : %s" % horse.pos)
 
 
 func _riders() -> Array:

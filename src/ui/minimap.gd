@@ -7,6 +7,7 @@ const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Rules := preload("res://src/game/rules.gd")
 const PingRules := preload("res://src/game/ping_rules.gd")
 const IslandData := preload("res://src/world/island_data.gd")
+const MapMarks := preload("res://src/ui/map_marks.gd")
 
 const SIDES := 64
 const MOVE := 0.6  ## mètres : en deçà, rien n'est redessiné
@@ -14,6 +15,7 @@ const TURN := 0.03 ## radians
 
 var texture: Texture2D
 var _client: RefCounted
+var _data: IslandData
 var _at := Vector2.ZERO
 var _heading := 0.0
 var _shown := []
@@ -26,7 +28,8 @@ func _init() -> void:
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_DISABLED
 
 
-func setup(map: Image, client: RefCounted) -> void:
+func setup(map: Image, client: RefCounted, data: IslandData = null) -> void:
+	_data = data
 	texture = ImageTexture.create_from_image(map) if map != null else null
 	_client = client
 	visible = texture != null
@@ -64,6 +67,8 @@ func _draw() -> void:
 		var world := _at + way * Style.MAP_RANGE
 		uvs.append((world + Vector2.ONE * IslandData.HALF) / (IslandData.HALF * 2.0))
 	draw_colored_polygon(points, Color.WHITE, uvs, texture)
+	if _data != null:
+		MapMarks.doors(self, _data, place, func(at: Vector2) -> bool: return at.distance_to(centre) < radius - 8.0)
 	if _client != null:
 		if not _client.mist.is_empty():
 			_ring(float(_client.mist.radius), MenuTheme.MIST, 3.0)

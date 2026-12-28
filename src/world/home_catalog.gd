@@ -507,4 +507,24 @@ const VARIANTS := {
 			"wall_colors": [Color(0.55, 0.20, 0.14), Color(0.48, 0.19, 0.14)],
 			"roof_colors": [Color(0.30, 0.22, 0.18), Color(0.36, 0.27, 0.21)],
 			"trim": Color(0.29, 0.18, 0.10)},
+	# Les écuries (stable_catalog.gd) : large porte, quatre stalles au fond, du foin, et deux
+	# piquets devant (« hitch ») où les chevaux sont attachés.
+	"stable": {"base": "farm_barn", "floor": "earth", "hearth_side": 0, "greenery": {}, "hitch": true,
+			"size_min": Vector3(11.0, 3.4, 7.0), "size_max": Vector3(11.0, 3.4, 7.0),
+			"door_at": 0.0, "door_w": 2.6, "door_h": 2.7,
+			"front": [-0.62, 0.62], "back": [], "right": [0.0], "left": [0.0],
+			"cover": "thatch",
+			"furniture": [
+				["stall", Vector2(0, -1), Vector2(-2.66, 0), Vector3(0.12, 1.4, 1.6)],
+				["stall", Vector2(0, -1), Vector2(-0.06, 0), Vector3(0.12, 1.4, 1.6)],
+				["stall", Vector2(0, -1), Vector2(2.54, 0), Vector3(0.12, 1.4, 1.6)],
+				["hay", Vector2(0, -1), Vector2(-4.7, 0), Vector3(1.6, 0.6, 0.8)],
+				["hay", Vector2(0, -1), Vector2(-2.1, 0), Vector3(1.5, 0.35, 0.8)],
+				["hay", Vector2(0, -1), Vector2(3.1, 0), Vector3(1.6, 0.6, 0.8)],
+				["trough", Vector2(-1, 0), Vector2(0, -0.8), Vector3(0.5, 0.6, 1.6)],
+				["hay", Vector2(1, 1), Vector2(-1.15, -1.15), Vector3(1.1, 1.0, 1.1)],
+			],
+			"wall_colors": [Color(0.52, 0.36, 0.20), Color(0.45, 0.31, 0.18)],
+			"roof_colors": [Color(0.70, 0.56, 0.28), Color(0.60, 0.48, 0.26)],
+			"map_color": Color(0.78, 0.45, 0.16)},
 }
