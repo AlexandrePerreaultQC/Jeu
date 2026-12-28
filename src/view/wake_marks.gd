@@ -1,28 +1,33 @@
 extends Node3D
 ## Ce qu'on voit autour d'un boss pas encore debout : le troll ronfle (« z z z »), la terre
-## vole quand on sort de sa tombe, une lueur tourbillonne quand on apparaît.
+## vole quand on sort de sa tombe, des lueurs montent en tournant quand on apparaît (dust.gd).
 
-const MeshBuilder := preload("res://src/world/mesh_builder.gd")
-const LootView := preload("res://src/view/loot_view.gd")
+const Dust := preload("res://src/view/dust.gd")
 
-## Par façon de dormir : bouffées {toutes les « every » secondes, couleur, taille, montée}.
+## Par façon de dormir, toutes les « every » secondes, à « spread » mètres au plus : clods : des mottes
+## jetées à « throw » mètres et « high » de haut ; puff : taille d'un nuage de poussière ; glow : taille des lueurs,
+## à sa couleur, qui montent de « high » (part de sa taille) en tournant de « turn » (rad).
 const STYLES := {
-	"buried": {"every": 0.12, "color": Color(0.30, 0.22, 0.14), "size": 0.28, "rise": 1.1, "spread": 1.3},
-	"vanished": {"every": 0.08, "color": Color(0.62, 0.45, 1.0), "size": 0.16, "rise": 2.6, "spread": 1.0},
+	"buried": {"every": 0.11, "spread": 1.0, "clods": 2, "throw": 0.9, "high": 0.8, "puff": 0.55},
+	"vanished": {"every": 0.03, "spread": 1.15, "glow": 0.7, "high": 0.85, "turn": 5.0},
 }
 const SNORE := "z z z"
-const PUFF_SECONDS := 0.8
 
 var time := 0.0
 var _how := ""
+var _tall := 2.0
+var _color := Color.WHITE
 var _wake := 1.0
 var _next := 0.0
 var _snore: Label3D
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(how: String, tall: float) -> void:
+## color : celle de ses lumières.
+func setup(how: String, tall: float, color := Color.WHITE) -> void:
 	_how = how
+	_tall = tall
+	_color = color
 	if how != "lying":
 		return
 	_snore = Label3D.new()
@@ -51,15 +56,13 @@ func advance(delta: float) -> void:
 		return
 	var style: Dictionary = STYLES[_how]
 	_next = time + float(style.every)
-	var mb := MeshBuilder.new()
-	mb.blob(Vector3.ZERO, Vector3.ONE * float(style.size), style.color)
-	var node := MeshInstance3D.new()
-	node.mesh = mb.mesh(LootView.material())
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var angle := _rng.randf() * TAU
-	node.position = Vector3(cos(angle), 0.1, sin(angle)) * _rng.randf_range(0.2, float(style.spread))
-	add_child(node)
-	var fade := node.create_tween().set_parallel()
-	fade.tween_property(node, "position:y", float(style.rise), PUFF_SECONDS)
-	fade.tween_property(node, "transparency", 1.0, PUFF_SECONDS)
-	fade.chain().tween_callback(node.queue_free)
+	var out := Vector3.FORWARD.rotated(Vector3.UP, _rng.randf() * TAU)
+	var off := out * _rng.randf_range(0.4, 1.0) * float(style.spread)
+	for k in int(style.get("clods", 0)):
+		Dust.clod(self, global_position + off * 0.6, out.rotated(Vector3.UP, _rng.randf_range(-0.6, 0.6)) * float(style.throw) * _rng.randf_range(0.6, 1.4),
+				float(style.high) * _rng.randf_range(0.6, 1.3), 0.7)
+	if style.has("puff"):
+		Dust.puff(self, global_position + off, style.puff, out * 0.4)
+	if style.has("glow"):
+		Dust.glow(self, global_position + Vector3.UP * 0.1, off, style.turn, _tall * float(style.high) * _rng.randf_range(0.5, 1.2),
+				_color, float(style.glow) * _rng.randf_range(0.5, 1.3))

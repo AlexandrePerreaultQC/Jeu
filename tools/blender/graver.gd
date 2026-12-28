@@ -5,6 +5,7 @@ extends SceneTree
 
 const Hinges := preload("res://src/view/hinges.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
+const BossFlex := preload("res://src/view/boss_flex.gd")
 const FineMesh := preload("res://tools/blender/maille_fine.gd")
 const Decor := preload("res://src/view/decor.gd")
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
@@ -238,13 +239,15 @@ func _dressed(name: String) -> void:
 				# Coudes et genoux (hinges.gd) : poids de pliage dans le bleu et l'alpha.
 				var bends := SoftJoints.weights(arrays, piece.trim_prefix(name), mesh.surface_get_material(k).resource_name, joints) \
 						if FOLK.has(name) else Hinges.weights(arrays, piece, mesh.surface_get_material(k).resource_name)
+				var supple := BossFlex.weights(at, index, piece) # taille, tête et étoffes des boss, au même endroit
 				for t in range(0, index.size(), 3):
 					var middle := (at[index[t]] + at[index[t + 1]] + at[index[t + 2]]) / 3.0
 					var low := int(split and middle.y < float(WAIST.height) and middle.z < float(WAIST.back))
 					for i in index.slice(t, t + 3):
 						if not worn.is_empty():
 							color = Color(color.r, worn[i].g, worn[i].b)
-						tools[low].set_color(color if bends.is_empty() else Hinges.painted(color, bends[i]))
+						tools[low].set_color(BossFlex.painted(color, supple[i]) if not supple.is_empty() \
+								else color if bends.is_empty() else Hinges.painted(color, bends[i]))
 						var vertex := at[i]
 						var normal: Vector3 = arrays[Mesh.ARRAY_NORMAL][i]
 						var shapes: Dictionary = SHAPES[file.right(2)] if RESHAPED.has(file) else {}

@@ -2,7 +2,8 @@ extends RefCounted
 ## L'éclair rouge d'un coup reçu. Les mailles peintes (body_paint.gdshaderinc) rougissent d'elles-mêmes,
 ## pliées comme elles le sont à cet instant ; les autres prennent une couche par-dessus.
 
-const PAINTS: Array[Shader] = [preload("res://shaders/body.gdshader"), preload("res://shaders/beast.gdshader")]
+const PAINTS: Array[Shader] = [preload("res://shaders/body.gdshader"), preload("res://shaders/beast.gdshader"),
+		preload("res://shaders/boss.gdshader"), preload("res://shaders/dragon.gdshader")]
 const RED := Color(1.0, 0.25, 0.2, 0.7) ## la même que HURT dans body_paint.gdshaderinc
 
 static var _layer: StandardMaterial3D

@@ -38,7 +38,7 @@ Les deux sorciers, les trois chevaliers, l'idole d'obsidienne et les trois drago
 
 1. `python tools/concepts/ia/sorcier/opus_1.py <copie du jeu> <modèles>/sorcier-1` (de même `chevalier/`, `golem/`, `dragon/`) ; `python tools/concepts/ia/butin/armes.py <copie du jeu> <modèles>/butin` pour les quatre pièces de butin qu'aucun boss ne porte.
 2. `python tools/concepts/ia/integrer_boss.py <modèles> <copie du jeu> sorcier_menhirs` : allège (`alleger.py` : ce que personne ne voit d'abord, puis ce qui se voit le moins ; triangles et parties à garder dans `MODELS`), donne ses noms à la famille et ajoute ce que lancent ses attaques (`projectiles.py`).
-3. `godot --headless --path . -s tools/blender/graver.gd -- --seulement=sorcier_menhirs`
+3. `godot --headless --path . -s tools/blender/graver.gd -- --seulement=sorcier_menhirs` (une nouvelle silhouette a d'abord besoin de son entrée dans `PARTS` de `boss_flex.gd` : où son buste, sa tête et sa robe plient ; voir `animations.md`)
 4. Regarder : `tools/concepts/ia/portraits.gd` (le boss seul, de jour et de nuit), `tools/capture_attaques.gd` (chaque attaque).
 
 Un boss compte 17 000 à 25 000 triangles et pèse 250 à 390 Ko à télécharger, image comprise, sans formes lointaines (`BOSSES` dans `graver.gd`). Son image de 896 points prend 4 Mo dans la carte graphique : `warmup.gd` ne prépare que les boss présents sur l'île (`boss_versions.gd`). Ses lumières sont dans `SHAPES` (`boss_view.gd`) et `LOOKS` (`dragon_view.gd`), portées par `body_lights.gd`.

@@ -8,7 +8,7 @@ extends "res://src/view/animal_view.gd"
 ## après un changement, le relancer. Repère d'une pièce : mètres avant « size », -z devant.
 
 const Spring := preload("res://src/view/spring.gd")
-const Steps := preload("res://src/view/spider_steps.gd")
+const Steps := preload("res://src/view/steps.gd")
 
 ## Aile droite (la gauche est son miroir). shoulder : épaule ; wrist, fold : poignet et pointe du
 ## cinquième doigt, repère de l'aile : la main plie autour de cette ligne. Angles en radians.
@@ -33,15 +33,13 @@ const WING := {
 }
 ## Pattes, de l'avant vers l'arrière. hips : hanche droite ; yaw : ouverture vers l'avant ; reach :
 ## de la hanche au pied, au sol ; size : échelle ; bones : cuisse, jambe, pied ; lean : la pointe du
-## pied est plus loin que la cheville. Les pas (spider_steps.gd), en mètres et m/s avant « size » : duty,
-## part du tour où le pied est posé ; stride, chemin du pied au sol, au pas et à la vitesse « fast » ;
-## gather, en course les pattes extrêmes se ramènent (part) ; ripple, d'une rangée à l'autre, avance du pas.
+## pied est plus loin que la cheville. Ses pas, en mètres et m/s avant « size » : voir start() de steps.gd.
 const SPIDER := {
 	"hips": [Vector3(0.115, 0.40, -0.27), Vector3(0.150, 0.40, -0.18), Vector3(0.150, 0.40, -0.08), Vector3(0.120, 0.40, 0.02)],
 	"yaw": [0.98, 0.36, -0.25, -0.92], "reach": [0.98, 0.84, 0.80, 1.04], "size": [1.06, 0.95, 0.92, 1.12],
 	"bones": [0.58, 0.56, 0.30], "lean": 0.07,
 	"belly": Vector3(0.0, 0.45, 0.12), ## le ventre pivote ici
-	"stride": [0.50, 0.70], "fast": 5.0, "gather": 0.16, "duty": 0.58, "lift": 0.17, "ripple": 0.07,
+	"stride": [0.50, 0.70], "fast": 5.0, "gather": 0.16, "duty": 0.58, "lift": 0.17, "ripple": 0.07, "crowd": 3,
 	"going": [0.35, 0.20], ## elle marche dès que ses pieds vont à cette vitesse, s'arrête sous la seconde
 	"restep": {"off": 0.07, "seconds": 0.17, "lift": 0.09, "stray": 0.05, "every": [0.5, 2.6]}, ## à l'arrêt, une patte se replace
 	"tap": {"share": 0.22, "count": [4, 8], "rate": 4.0, "lift": 0.17, "reach": 0.13}, ## elle tâte le sol devant elle
@@ -55,7 +53,7 @@ const SPIDER := {
 const PUSH := 30.0     ## m/s² : départ ou arrêt le plus brusque que le corps ressent
 const STILL := 4.0     ## s : une fois morte, elle ne bouge plus après
 const BACK_SPAN := 0.9 ## m, avant « size » : du haut de la tête au haut du ventre
-const LEGS := Steps.LEGS
+const LEGS := 8
 
 var _wings: Array[Node3D] = []
 var _hands: Array[Node3D] = []

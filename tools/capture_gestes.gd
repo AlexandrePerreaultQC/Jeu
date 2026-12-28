@@ -371,13 +371,15 @@ func _boss(_asked: Array, file: String) -> void:
 		_camera.size = float(Catalog.KINDS[kind].tall) * 1.45
 		_look(Vector3(0, float(Catalog.KINDS[kind].tall) * 0.42, 0), _camera.size * 0.2)
 		var windup: float = BossMoves.MOVES[BOSSES[kind]].windup
+		var pace := 0.0
+		var at := Vector3.ZERO
 		for c in acts.size():
 			var seconds: float = acts[c][1]
 			match acts[c][0]:
 				"walk":
-					boss._speed = float(Catalog.KINDS[kind].pace) * Rules.WALK_SPEED
+					pace = float(Catalog.KINDS[kind].pace) * Rules.WALK_SPEED
 				"warn":
-					boss._speed = 0.0
+					pace = 0.0
 					boss.play_warn(BOSSES[kind], [], windup)
 				"hit":
 					seconds = windup - 0.75
@@ -387,7 +389,11 @@ func _boss(_asked: Array, file: String) -> void:
 					boss.play_death()
 					_camera.size *= 1.5
 			for k in roundi(seconds * 60.0):
+				at.z -= pace * STEP
+				if k % 6 == 0: # une nouvelle tous les dixièmes de seconde, comme en partie
+					boss.apply({"pos": at})
 				boss._process(STEP)
+			_look(boss.position + Vector3(0, float(Catalog.KINDS[kind].tall) * 0.42, 0), _camera.size * 0.2)
 			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, TILE), Vector2i(c, r) * TILE)
 		r += 1
 		boss.free()
