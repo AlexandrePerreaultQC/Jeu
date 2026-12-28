@@ -309,13 +309,13 @@ def eclat(lueur=VIOLET):
 
 def corps_souris(name='souris', mat='poil_souris', tris=420):
     """Chauve-souris pendue par les pieds (l'origine), tête en bas, face à -z. Corps et tête."""
-    f = L.Field(*[L.ticks(a, b, 0.0027 * STEP) for a, b in ((-0.048, 0.048), (-0.235, 0.012), (-0.062, 0.044))])
+    f = L.Field(*[L.ticks(a, b, 0.0027 * STEP) for a, b in ((-0.052, 0.052), (-0.246, 0.012), (-0.068, 0.044))])
     f.ell((0, -0.078, 0.002), (0.0280, 0.052, 0.0250), 0.02)
     f.ell((0, -0.118, -0.002), (0.0265, 0.030, 0.0245), 0.02)
-    f.ell((0, -0.152, -0.010), (0.0215, 0.0200, 0.0225), 0.016)
-    f.ell((0, -0.150, -0.032), (0.0105, 0.0090, 0.0110), 0.010)
-    f.path([(0.012, -0.160, -0.004), (0.017, -0.186, -0.004), (0.021, -0.212, 0.002)], [0.0105, 0.0125, 0.0030], 0.008, 8, flat=((0.2, 0, 1.0), 0.32), both=True)
-    f.path([(0.0130, -0.166, -0.0095), (0.0170, -0.186, -0.0100), (0.0200, -0.202, -0.0050)], [0.0050, 0.0080, 0.0015], 0.003, 8, 'cut', flat=((0.2, 0, 1.0), 0.40), both=True)
+    f.ell((0, -0.152, -0.012), (0.0250, 0.0225, 0.0250), 0.014)
+    f.ell((0, -0.150, -0.036), (0.0125, 0.0100, 0.0125), 0.010)
+    f.path([(0.014, -0.160, -0.006), (0.022, -0.190, -0.006), (0.030, -0.224, 0.002)], [0.0120, 0.0155, 0.0030], 0.008, 8, flat=((0.2, 0, 1.0), 0.32), both=True)
+    f.path([(0.0160, -0.168, -0.0125), (0.0220, -0.190, -0.0130), (0.0275, -0.210, -0.0060)], [0.0060, 0.0105, 0.0015], 0.003, 8, 'cut', flat=((0.2, 0, 1.0), 0.40), both=True)
     f.path([(0.010, -0.034, 0.0), (0.008, -0.012, 0.0), (0.007, 0.002, 0.0)], [0.0070, 0.0040, 0.0032], 0.008, 6, both=True)
     f.push(lambda p, n: 0.0015 * L.fbm(p * np.array([1, 0.35, 1], F), 110, 2, 3) * (p[:, 1] > -0.165), None, None, 0.010)
     return f.object(name, mat, tris)
@@ -331,15 +331,15 @@ def chauve_souris(p, piece, bag, at, regard, taille=1.0, seed=1, eveillee=False)
     s = L.Kitbag()
     ouvre = 0.55 if eveillee else 0.0
     for e in (-1, 1):
-        ys = np.array([-0.012, -0.045, -0.085, -0.125, -0.160])
-        rr = np.array([0.020, 0.036, 0.041, 0.040, 0.034])
+        ys = np.array([-0.010, -0.040, -0.074, -0.106, -0.132])
+        rr = np.array([0.020, 0.036, 0.042, 0.041, 0.036])
         ang = np.linspace(0.12 + ouvre, math.pi * 0.98, 6)
         G = []
         for y, r in zip(ys, rr):
             row = []
             for j, a in enumerate(ang):
                 k = 1 + 0.10 * math.cos(j * math.pi)                     # doigts en saillie, membrane en creux
-                row.append((e * r * k * math.sin(a), y + 0.006 * math.sin(j * 2.0) * (y < -0.15), -r * k * 0.86 * math.cos(a)))
+                row.append((e * r * k * math.sin(a), y + (0.012 * math.cos(j * math.pi) - 0.004) * (y < -0.12), -r * k * 0.86 * math.cos(a)))
             G.append(row)
         G = np.array(G)
         N_ = L.unit(G * (1, 0, 1))
@@ -351,7 +351,7 @@ def chauve_souris(p, piece, bag, at, regard, taille=1.0, seed=1, eveillee=False)
             L.tube(s, 'os_aile', G[:, j] + N_[:, j] * 0.001, [0.0014, 0.0020, 0.0022, 0.0024, 0.0030], 4, n=0)
         w = G[-1, 0]                                                       # le pouce griffu
         L.tube(s, 'griffe', [w, w + (e * 0.004, -0.010, -0.006), w + (0, -0.018, -0.004)], [0.0028, 0.0020, 0.0004], 4, n=4)
-        K.ball(s, 'lueur_rat', (e * 0.0115, -0.1545, -0.0275), 0.0034 if eveillee else 0.0026, rows=4, sides=6)
+        K.ball(s, 'lueur_rat', (e * 0.0135, -0.1530, -0.0330), 0.0046 if eveillee else 0.0036, rows=4, sides=6)
         for k in range(3):                                                 # orteils refermés sur la barre
             x = e * 0.0075 + (k - 1) * 0.0032
             L.tube(s, 'griffe', [(x, 0.000, -0.004), (x, 0.009, -0.009), (x, 0.017, -0.004), (x, 0.015, 0.005)], [0.0022, 0.0021, 0.0017, 0.0005], 4, n=6)
@@ -416,7 +416,7 @@ def arc_aile(lueur=VIOLET):
         bases = [(0, s * y, dos(y) - 0.012) for y in (0.120, 0.250, 0.370, 0.480, 0.600)]
         tips = [(0, s * 0.150, dos(0.12) - 0.060), q + (0, -s * 0.040, -0.105), pointe, (0, s * 0.565, dos(0.56) - 0.090), (0, s * 0.650, dos(0.65) - 0.030)]
         H.fusionne(b, K.fin(voile, 'membrane', 'os_arc', bases, tips, (1.0, 0, 0), 0.30, 0.003, 0.10, 0.0048, 4, 0.03, 5, 0.4, 4 + s))
-        for k, (y, side, ln, r) in enumerate(((0.372, 1, 0.075, 0.0125), (0.372, -1, 0.055, 0.0105), (0.135, 1, 0.040, 0.0085))):
+        for k, (y, side, ln, r) in enumerate(((0.372, 1, 0.105, 0.0165), (0.372, -1, 0.080, 0.0140), (0.135, 1, 0.056, 0.0110), (0.560, -1, 0.050, 0.0100))):
             o = np.array([side * 0.010, s * y, dos(y)])
             cristal(b, 'lueur_cristal', o, (side * 0.9, s * 0.55, -0.45), ln, r, 20 + k + 5 * (s > 0), 6, 0.34, 0.5)
         a = np.linspace(0, 4 * math.tau, 34)

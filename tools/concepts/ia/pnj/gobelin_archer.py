@@ -351,6 +351,14 @@ def trois():
     p.put('bassin', s_)
     K.rope(low, 'corde', [q + (0, 0.010, 0), q + (0, -0.030, 0)], 0.0036, 4, sides=4)
     p.bag('bassin', low, 46)
+    # Corset de cuir noir, baleines d'os, lacé devant
+    tour = lambda q: np.arctan2(q[:, 0], VENTRE[1] - q[:, 2])
+    haut_ = lambda a: 1.108 - 0.040 * np.cos(a) + 0.016 * np.cos(3 * a)
+    cotes = lambda q, n: 0.0030 * np.exp(-(((tour(q) / 0.45 + 0.5) % 1.0 - 0.5) / 0.11) ** 2) + 0.0016 * L.gnoise(q * np.array([30, 90, 30], F), 7) - 0.0050 * np.exp(-(q[:, 0] / 0.0075) ** 2) * (q[:, 2] < 0)
+    ob, serre = H.couche(toile, lambda q: np.minimum(q[:, 1] - 0.878, haut_(tour(q)) - q[:, 1]) / 0.006, 0.0085, 'corset', 'cuir_corset', 1000, cotes)
+    p.put('torse', ob)
+    p.cache('gilet_haut', lambda q: (q[:, 1] > 0.890) & (q[:, 1] < 1.050))
+    p.cache('gilet_bas', lambda q: q[:, 1] > 0.890)
     # Cape : deux ailes repliées, les doigts en éventail
     bag, voile = L.Kitbag(), L.Kitbag()
     for s in (-1, 1):
@@ -360,6 +368,12 @@ def trois():
         poignet = np.array([s * 0.232, 1.452, 0.060])                      # le pouce griffu fait agrafe d'épaule
         L.tube(bag, 'os_cape', [(s * 0.045, 1.448, 0.206), (s * 0.140, 1.470, 0.150), poignet], [0.0120, 0.0135, 0.0165], 7, n=9)
         L.tube(bag, 'griffe', [poignet, poignet + (s * 0.014, 0.030, -0.020), poignet + (s * 0.006, 0.040, -0.052), poignet + (-s * 0.004, 0.024, -0.074)], [0.0130, 0.0100, 0.0062, 0.0010], 7, n=9)
+    for k in range(6):                                                    # laçage du corset
+        y = 1.050 - 0.030 * k
+        for e in (-1, 1):
+            P = [np.asarray(serre.front(x, y + e * x * 0.40), float) for x in (-0.030, 0.0, 0.030)]
+            L.tube(bag, 'corde', [P[0] + (0, 0, 0.001), P[1] + (0, 0, -0.007), P[2] + (0, 0, 0.001)], 0.0040, 4, n=5)
+            K.dome(bag, 'metal_fers', P[1 + e], serre.normal(P[1 + e][None])[0], 0.0066, 0.5, 6, 1)
     # Col de poil, collier de dents
     ring = np.array([H._around(toile, 1.418 - 0.036 * math.cos(a), a, (0, -0.02), 0.010) for a in np.arange(44) / 44 * math.tau], float)
     nor = L.unit((ring - (0, 0, -0.02)) * (1, 0, 1))
@@ -379,9 +393,9 @@ def trois():
     for y in (0.004, -0.008):
         K.closed_tube(bag, 'metal_fil', [q + n_ * (0.010 + 0.018 * math.cos(b)) + np.cross(n_, (0, 1.0, 0)) * 0.018 * math.sin(b) + (0, y, 0) for b in np.arange(10) / 10 * math.tau], 0.0032, 4, (0, 1.0, 0))
     # Perchoir : une perche, sa barre, trois bêtes qui dorment, une cage de cristal
-    foot, top = np.array([-0.085, 0.900, 0.250]), np.array([-0.120, 1.985, 0.300])
+    foot, top = np.array([-0.085, 0.900, 0.250]), np.array([-0.120, 1.915, 0.300])
     L.tube(bag, 'bois_manche', [foot, (foot + top) / 2 + (0.010, 0, 0.004), top], [0.0165, 0.0145, 0.0135], 7, n=9)
-    barre = lambda x: np.array([x, 1.930 - 0.10 * (x + 0.12), 0.300 + 0.02 * math.sin(x * 9)])
+    barre = lambda x: np.array([x, 1.862 - 0.10 * (x + 0.12), 0.300 + 0.02 * math.sin(x * 9)])
     L.tube(bag, 'bois_manche', [barre(x) for x in (-0.440, -0.300, -0.120, 0.060, 0.215)], [0.0095, 0.0115, 0.0125, 0.0112, 0.0090], 7, n=13)
     a = np.linspace(0, 3 * math.tau, 26)
     K.rope(bag, 'corde', [barre(-0.12) + (0.017 * math.sin(z) * 1.1 + 0.012 * math.cos(z * 0.5), 0.018 * math.cos(z * 0.5 + 0.4), -0.019 * math.cos(z)) for z in a], 0.0052, 26, sides=4)
@@ -429,7 +443,7 @@ def trois():
     shin = vol['tibia']
     p.put('tibia_d', H.couche(shin, lambda q: np.minimum(-0.080 - q[:, 1], q[:, 1] + 0.300) / 0.008, 0.0120, 'guetre', 'poil_guetre', 520, lambda q, n: 0.0050 * L.gnoise(q * np.array([110, 30, 110], F), 8))[0])
     b = L.Kitbag()
-    K.coil(b, 'cuir_lacet', shin, -0.095, -0.285, 4.2, 0.0068, 54, sides=4, lift=lambda *a: 0.012)
+    K.coil(b, 'cuir_lacet', shin, -0.095, -0.285, 4.2, 0.0068, 54, sides=4, lift=0.012)
     s_ = L.Kitbag()
     R.tourne(s_, 'cuir_laniere', [(0.0, 0.030), (0.022, 0.027), (0.040, 0.015), (0.050, -0.002), (0.052, -0.012)], 14, (0, 0, 0), 1.0, 1.25, 0.0060)
     H.fusionne(b, s_, (0, 0.000, -0.040), U.vers((0, 0.08, -1.0)))
@@ -440,26 +454,28 @@ def trois():
     os_ = v.casque(0.0060)
     ex, ey, ef, er = v.oeil
     c0 = G.CENTRE[1]
-    pts = [(0.0, c0 + 0.020, -0.330), (0.075, c0 + 0.022, -0.300), (0.140, c0 + 0.040, -0.215), (0.172, c0 + 0.084, -0.110), (0.110, c0 + 0.070, 0.02), (0.0, c0 + 0.060, 0.07)]
-    line = [(-x, y, z) for x, y, z in pts[:0:-1]] + pts[:-1]
-    K.strap(b, 'etoffe_bandeau', os_, line, 0.074, 0.0075, 0.006, 64, True, smooth=8)
+    tour = lambda q: np.arctan2(q[:, 0], G.CENTRE[2] + 0.02 - q[:, 2])
+    milieu = lambda a: np.interp(np.abs(a), (0, 0.35, 0.8, 1.5, 2.4, math.pi), (c0 + 0.018, c0 + 0.021, c0 + 0.036, c0 + 0.082, c0 + 0.074, c0 + 0.062)).astype(F)
+    plis_ = lambda q, n: 0.0022 * np.sin((q[:, 1] - milieu(tour(q))) * 310 + 3.0 * L.gnoise(q * np.array([16, 16, 16], F), 5)) + 0.0016 * L.gnoise(q * F(60), 6)
+    ob, tissu = H.couche(os_, lambda q: (0.036 + 0.004 * np.sin(5 * tour(q)) - np.abs(q[:, 1] - milieu(tour(q)))) / 0.007, 0.0075, 'bandeau', 'etoffe_bandeau', 900, plis_)
+    p.put('tete', ob)
     for s, r in ((-1, 0.030), (1, 0.0265)):
-        q = np.asarray(os_.front(s * ex, c0 + ey + 0.004), float)
+        q = np.asarray(tissu.front(s * ex, c0 + ey + 0.004), float)
         n_ = L.unit(np.array([s * 0.26, 0.05, -1.0]))
         k_ = L.Kitbag()
         R.tourne(k_, 'metal_fers', [(r * 0.98, 0.016), (r * 1.10, 0.018), (r * 1.26, 0.012), (r * 1.34, 0.001), (r * 1.34, -0.006)], 16, inner=0.0040)
-        H.fusionne(b, k_, q + n_ * 0.008, U.vers(n_))
-        N.cristal(b, 'lueur_cristal', q + n_ * 0.004, n_, 0.036, r * 1.02, 30 + s, 8, 0.52, 0.15)
+        H.fusionne(b, k_, q + n_ * 0.002, U.vers(n_))
+        N.cristal(b, 'lueur_cristal', q - n_ * 0.002, n_, 0.040, r * 1.02, 30 + s, 8, 0.52, 0.15)
         for a in np.arange(6) / 6 * math.tau + 0.3:                         # gros points de couture
             d = U.vers(n_) @ np.array([math.sin(a), 0, -math.cos(a)])
-            L.tube(b, 'corde', [q + n_ * 0.014 + d * r * 1.24, q + n_ * 0.016 + d * r * 1.44, q + n_ * 0.007 + d * r * 1.64], [0.0024, 0.0030, 0.0020], 4, n=4)
-    knot = np.asarray(os_.around(c0 + 0.062, math.pi, (0, G.CENTRE[2])), float)
+            L.tube(b, 'corde', [q + n_ * 0.008 + d * r * 1.24, q + n_ * 0.010 + d * r * 1.44, q - n_ * 0.004 + d * r * 1.70], [0.0024, 0.0030, 0.0020], 4, n=4)
+    knot = np.asarray(tissu.around(c0 + 0.062, math.pi, (0, G.CENTRE[2])), float)
     K.ball(b, 'etoffe_bandeau', knot + (0, 0, 0.014), 0.022, (0, 0, 1.0), 5, 9, 0.8)
     for s in (-1, 1):
         P = [knot + (0, 0, 0.014), knot + (s * 0.030, -0.030, 0.038), knot + (s * 0.046, -0.095, 0.050), knot + (s * 0.066, -0.170, 0.044)]
         H.coque(b, 'etoffe_bandeau', np.array([[np.asarray(q) + (e * (0.010 + 0.020 * min(i, 2) / 2), 0, 0.004 * math.sin(i * 2 + e)) for e in (-1, 0, 1)] for i, q in enumerate(P)]), 0.0040, np.broadcast_to(np.array([0, 0, 1.0]), (4, 3, 3)))
-    for k in range(26):                                                    # crête de crins raides, du front à la nuque
-        t = k / 25
+    for k in range(22):                                                    # crête de crins raides, du front à la nuque
+        t = k / 21
         a = 0.42 + 2.05 * t
         d = np.array([0, math.sin(a), -math.cos(a)])
         q = os_.cast(np.array([rnd.uniform(-0.010, 0.010), c0 + 0.02, G.CENTRE[2] + 0.02]) + d * 0.5, -d)
@@ -485,7 +501,7 @@ def trois():
     N.matieres(p)
     N.ailes(p)
     p.paint(poil_gilet=N.fourrure_rat((24, 21, 22), (66, 56, 52), (118, 102, 90), (0, -1.0, 0), 6), poil_guetre=N.fourrure_rat((24, 21, 22), (62, 52, 48), (110, 94, 82), (0, -1.0, 0), 8), toile_noire=toile_de_sac((28, 26, 30), (70, 66, 70), 7, mud=(0.74, 0.58)), cuir_laniere=E.lisse(N.cuir_mineur((40, 29, 25), (98, 72, 54), 4), 0.45),
-            cuir_lacet=E.cuir((26, 20, 17), (72, 54, 40), seed=5), cuir_ceinture=E.cuir((28, 21, 17), (78, 56, 40), width=0.056, seed=6), cuir_bourse=E.cuir((40, 29, 22), (96, 70, 48), seed=7), etoffe_bandeau=N.bandeau_uses(), os_clair=lambda t: M.ossuary(t, (110, 98, 74), (188, 176, 148), 4, crack=0.6),
+            cuir_lacet=E.cuir((26, 20, 17), (72, 54, 40), seed=5), cuir_ceinture=E.cuir((28, 21, 17), (78, 56, 40), width=0.056, seed=6), cuir_corset=E.lisse(N.cuir_mineur((26, 22, 24), (70, 58, 60), 9), 0.35), cuir_bourse=E.cuir((40, 29, 22), (96, 70, 48), seed=7), etoffe_bandeau=N.bandeau_uses(), os_clair=lambda t: M.ossuary(t, (92, 82, 62), (160, 148, 122), 4, crack=0.6), bois_manche=lambda t: M.timber(t, (44, 32, 24), (96, 74, 54), 4, rings=70.0),
             os_cape=lambda t: M.ossuary(t, (64, 50, 46), (124, 100, 86), 5, crack=0.4), metal_fers=acier(0.45, 0.6, 4), metal_fil=acier(0.25, 0.9, 6), metal_boucle=lambda t: E.laiton(t, seed=3), metal_laiton=lambda t: E.laiton(t, seed=5, verdigris=0.25))
     p.tile(poil_crete=T.Swatch(M.strand_tile((18, 16, 19), (56, 46, 50), (112, 92, 96), 9, 22, wave=0.02, gap=0.4), 0.075, 0.03, 1.0, unit=True))
     p.finesse('torse_lueur_cristal', 1.2)
