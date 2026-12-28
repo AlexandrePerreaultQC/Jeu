@@ -15,16 +15,31 @@
 | Journée des habitants (heures, lieux, décalages, places à la taverne) | `DAYS`, `PLACES` dans `src/creatures/routine_catalog.gd` |
 | Combat au village (cloche, distances, réactions, calme, gardes) | `ALARM`, `REACTIONS`, `BELL`, même fichier |
 | Silhouette d'un animal | `SHAPES` dans `src/view/animal_view.gd` |
+| Races d'une bête, et la distance entre deux races | `BREEDS` et `APART` dans `src/creatures/breeds.gd` |
+| Lumières qu'une race porte la nuit, robe peinte d'une monture | `LOOKS` dans `src/view/breed_looks.gd` |
 | Allures et selle d'une monture | `ride` dans `KINDS` |
 | Coups en selle, charge, chute, distance pour monter | `src/game/riding.gd` |
 | Ce que les marchands demandent et donnent | `STALLS` dans `src/game/trading.gd` |
 | Tenue d'un habitant | `look` dans le catalogue, et `src/view/resident_view.gd` pour un détail nouveau |
 
-Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES`. Ajouter un habitant : une ligne dans `KINDS` et son nombre dans `VILLAGERS`. Aucun code à écrire tant qu'un des six caractères convient.
+Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES`, et ses races dans `BREEDS`. Ajouter un habitant : une ligne dans `KINDS` et son nombre dans `VILLAGERS`. Aucun code à écrire tant qu'un des six caractères convient.
 
 Les monstres des grottes (`bat`, `spider`, `brood_spider`) sont placés par `crew` dans `src/world/cave_catalog.gd` ; leur silhouette, sans quatre pattes, a une clé `form` dans `SHAPES` et se dessine dans `src/view/cave_beast_view.gd`.
 
 Les gobelins (`goblin`, `goblin_archer`, `goblin_chief`) sont des chasseurs armés, dessinés par `src/view/goblin_view.gd` (`view` dans `KINDS`). `archer` les fait tirer à l'arc, avec la portée, la cadence et l'écart de `aim`. La bande partage une ronde de salle en salle (`PATROL` dans `cave_catalog.gd`) ; elle l'abandonne pour attaquer, puis la reprend.
+
+## Races
+
+Une même bête vit sous une à trois apparences (`BREEDS`) : mêmes forces, mêmes gestes, même butin. Le serveur donne sa race à chaque bête au début de la partie, avec le hasard de l'île, et n'envoie que son rang (`breed`, absent pour la première). Règles d'Alexandre (27 décembre 2026), vérifiées par `tests/breeds_test.gd` :
+
+- Deux races d'une même bête ne vivent jamais côte à côte : les bandes qui pourraient se croiser forment un seul territoire, d'une seule race (`territories`). `APART` dit de combien de laisses les écarter.
+- Une grotte n'a qu'une sorte de chauves-souris, une sorte d'araignées.
+- L'ours aux pierres ne vit que sur une île où le sorcier a son repaire (`boss`), dans les territoires les plus proches de lui, et reste le plus rare (`share`). Ses runes sont celles du Porteur de menhirs : si ce sorcier change de nom dans `KINDS`, changer `boss` aussi.
+- Poneys et chevaux : une race par bande, les bandes se mêlent.
+
+Sur une île à plusieurs territoires, les races viennent à tour de rôle : on les voit toutes.
+
+Ajouter une race : une ligne dans `BREEDS`, son modèle (`modeles.md`), et une entrée dans `LOOKS` si elle porte une lumière ou si c'est une monture. L'écran de chargement, les tests et les planches la prennent sans rien changer d'autre. La voir seule : `tools/capture_breeds.gd` ; dans une vraie partie : `tools/capture_breeds_world.gd`.
 
 ## Caractères
 
@@ -118,7 +133,7 @@ Les objets rangés dans les maisons habitées, coffres compris, appartiennent au
 
 À pied, on court à 7,5 m/s. E : monter, descendre (voir `controles.md`). En selle on frappe à l'arme de mêlée, plus fort au galop (sans attaque chargée), et on tire à l'arc ou à l'arbalète (visée comme à pied, la flèche part de la hauteur en selle ; au galop elle s'écarte davantage, `GALLOP_SPREAD` dans `riding.gd`), mais on ne garde pas, on ne roule pas, on ne se soigne pas, on ne s'accroupit pas, on n'est jamais caché et on ne ramasse rien : Les bots, eux, mettent toujours pied à terre pour se battre. Un coup bas touche la monture, un coup haut le cavalier. Monture tuée : le cavalier tombe et vacille. Le galop ne coûte pas l'endurance du cavalier, et ses blessures ne ralentissent pas la monture. Elle refuse les maisons et l'eau profonde, et reste où on la laisse.
 
-Une monture est une créature avec une entrée `ride`. Montée, elle suit son cavalier (`Fighter.mount`, `Fighter.rider`) et ne décide plus rien. En ajouter une : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES` (`extra` : `mane`).
+Une monture est une créature avec une entrée `ride`. Montée, elle suit son cavalier (`Fighter.mount`, `Fighter.rider`) et ne décide plus rien. En ajouter une : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES` (`extra` : `mane`), et ses races (plus haut). Le coursier et le destrier n'en ont pas encore : ils gardent les modèles de `cheval.py`.
 
 ## Marchands
 

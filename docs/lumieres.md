@@ -28,7 +28,8 @@ maison de village peut s'éclairer : seul le serveur sait lesquelles sont abando
   case de 128 m ; shaders `light_halo`, `light_surface`, `flame`. Le jour, tout ce qui
   brille est caché.
 - Vraies lumières (`OmniLight3D`, près de la caméra) : âtres et estrade (`ambience.gd`),
-  torches et braseros (`lights_view.gd`). En affichage léger : aucune.
+  torches et braseros (`lights_view.gd`), lanternes et runes des bêtes (`breed_looks.gd`, invisibles
+  de jour ; `carried_lights` dans `display_settings.gd`). En affichage léger : aucune.
 
 Essai : `tests/lights_test.gd`. Images : `tools/capture_lights.gd`.
 

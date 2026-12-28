@@ -16,6 +16,7 @@ const Sharpness := preload("res://src/view/sharpness.gd")
 const Warmup := preload("res://src/view/warmup.gd")
 
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
+const Decor := preload("res://src/view/decor.gd")
 const PICTURES := "res://assets/decor/images/"
 const LARGE := 1024 ## côté à partir duquel une image doit être compressée (graver.gd)
 
@@ -167,7 +168,7 @@ func _test_pictures() -> void:
 	for file in DirAccess.get_files_at(PICTURES):
 		if not file.ends_with(".res"):
 			continue
-		var image: Image = (load(PICTURES + file) as Texture2D).get_image()
+		var image := Decor.picture(file.get_basename()).get_image()
 		if image.get_width() < LARGE:
 			continue
 		large += 1

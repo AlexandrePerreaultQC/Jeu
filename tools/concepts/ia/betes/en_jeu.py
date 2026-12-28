@@ -1,0 +1,70 @@
+"""Les races choisies, dans une vraie partie : une image pour dehors, une pour les grottes.
+
+python en_jeu.py <dossier des photos> <dossier de sortie> [graine]
+Photos : tools/capture_breeds_world.gd, en 1920 x 1080."""
+import os
+import sys
+
+from PIL import Image, ImageDraw
+
+from choix import CHOIX
+from planches import BADGE, INK, PAPER, SOFT, fitted, font
+
+CELL, HEAD, FOOT, GAP = (960, 540), 130, 62, 12
+# planche -> (titre, [(photo, numéros, légende ou rien pour le titre du choix, part de la photo gardée, sur toute la largeur)])
+NEAR, WIDE = (0.18, 0.20, 0.82, 0.84), (0.06, 0.10, 0.94, 0.98)  # gauche, haut, droite, bas
+PLANCHES = {
+    'dehors': ('Tes bêtes, dans une vraie partie', [
+        ('cavaliers', '35, 36', 'Les deux poneys et les deux chevaux, chacun dans une robe du joueur', WIDE, True),
+        ('cavaliers_nuit', '35, 36', 'Les mêmes la nuit : les lanternes éclairent le sol', WIDE, True),
+        ('loups_gris', '30.1', None, NEAR, False), ('loups_enchaines', '30.2', None, NEAR, False),
+        ('ours', '31.1', None, NEAR, False), ('ours_runes', '31.3', None, NEAR, False),
+        ('lapins', '26.1', None, NEAR, False), ('renard', '27.1', None, NEAR, False),
+        ('cerfs', '28.1', None, NEAR, False), ('sangliers', '29.1', None, NEAR, False),
+    ]),
+    'grottes': ('Tes bêtes, dans les grottes', [
+        ('chauves_rousses', '32.1', None, NEAR, False), ('chauves_vampires', '32.2', None, NEAR, False),
+        ('chauves_veilleuses', '32.3', None, NEAR, False), ('mere_oeufs', '34.1', None, NEAR, False),
+        ('araignees_roches', '33.1', None, NEAR, False), ('araignees_verre', '33.2', None, NEAR, False),
+        ('mere_voilee', '34.2', None, NEAR, False), ('mere_champignons', '34.3', None, NEAR, False),
+    ]),
+}
+
+
+def planche(photos, out, seed, key):
+    title, shots = PLANCHES[key]
+    wide = 2 * CELL[0] + GAP
+    high = HEAD
+    left = False  # la prochaine petite photo va à gauche
+    places = []
+    for shot in shots:
+        size = (wide, round(wide * CELL[1] / CELL[0])) if shot[4] else CELL
+        if shot[4] or not left:
+            places.append((0, high, size))
+            high += size[1] + FOOT + GAP
+            left = not shot[4]
+        else:
+            places.append((CELL[0] + GAP, places[-1][1], size))
+            left = False
+    sheet = Image.new('RGB', (wide, high - GAP), PAPER)
+    draw = ImageDraw.Draw(sheet)
+    draw.text((36, HEAD // 2), title, font=font(64), fill=INK, anchor='lm')
+    for (name, numbers, text, part, _), (x, y, size) in zip(shots, places):
+        im = Image.open(os.path.join(photos, 'ile%s_%s.png' % (seed, name))).convert('RGB')
+        box = tuple(round(p * im.size[k % 2]) for k, p in enumerate(part))
+        sheet.paste(im.resize(size, Image.LANCZOS, box), (x, y))
+        low = y + size[1]
+        badge = max(110, round(draw.textlength(numbers, font=font(34))) + 36)
+        draw.rectangle((x, low, x + badge, low + FOOT), fill=BADGE)
+        draw.text((x + badge // 2, low + FOOT // 2), numbers, font=font(34), fill=(255, 255, 255), anchor='mm')
+        text = text or CHOIX[numbers][0]
+        draw.text((x + badge + 20, low + FOOT // 2), text, font=fitted(draw, text, size[0] - badge - 30, 32, False), fill=SOFT, anchor='lm')
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, 'betes-en-jeu-%s.jpg' % key)
+    sheet.save(path, quality=88)
+    print(path, sheet.size)
+
+
+if __name__ == '__main__':
+    for name in PLANCHES:
+        planche(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else '1', name)

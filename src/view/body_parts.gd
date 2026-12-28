@@ -62,7 +62,7 @@ static func prepare() -> void:
 	parts.resize(names.size())
 	var task := WorkerThreadPool.add_group_task(func(k: int) -> void:
 		if files[k] is not ArrayMesh:
-			parts[k] = PackedMesh.spread(files[k]), names.size(), -1, true, "pièces")
+			parts[k] = PackedMesh.spread(files[k]), names.size(), -1, true)
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	for k in names.size():
 		_cache[names[k]] = files[k] if files[k] is ArrayMesh else PackedMesh.build(parts[k])
