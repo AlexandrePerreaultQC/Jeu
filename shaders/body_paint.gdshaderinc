@@ -22,6 +22,7 @@ const vec3 MOTIF_AREA = vec3(0.30, 0.90, 1.46);
 uniform vec3 robe_mean = vec3(0.0);
 uniform vec3 crins_mean = vec3(0.0);
 uniform float hoof = 0.0;
+uniform bool plain = false; // sans image : la maille porte ses couleurs dans ses sommets (src/view/sheep_mesh.gd)
 const vec3 LUMA = vec3(0.3, 0.59, 0.11);
 instance uniform float hurt = 0.0; // 1 : l'éclair rouge d'un coup reçu (src/view/flash.gd)
 const vec4 HURT = vec4(1.0, 0.25, 0.2, 0.7);
@@ -39,7 +40,7 @@ vec3 part_turn(vec3 v, vec4 q, float part) {
 	return v + 2.0 * cross(axis, cross(axis, v) + cos(a) * v);
 }
 // À écrire en tête de vertex(), avant tout pli : la peinture suit la maille au repos.
-#define NOTE_REST at = VERTEX; zone = int(COLOR.r * 8.0 + 0.5); chest = COLOR.g;
+#define NOTE_REST at = VERTEX; zone = plain ? 0 : int(COLOR.r * 8.0 + 0.5); chest = COLOR.g;
 // Une robe peinte prend une autre couleur.
 vec3 redye(vec3 color, vec3 mean, vec3 tint) {
 	float light = dot(color, LUMA) / dot(mean, LUMA);
@@ -48,7 +49,7 @@ vec3 redye(vec3 color, vec3 mean, vec3 tint) {
 	return mix(tint * 0.88 * pow(light, 0.7), color, mark);
 }
 void fragment() {
-	vec3 color = texture(skin, UV).rgb;
+	vec3 color = plain ? COLOR.rgb : texture(skin, UV).rgb;
 	if (zone != 0 && zone < METAL) {
 		vec3 tint = tints[zone];
 		if (patterned && chest > 0.5 && (zone == TUNIC || zone == HOOD)) {
