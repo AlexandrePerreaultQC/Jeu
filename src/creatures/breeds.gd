@@ -9,7 +9,7 @@ const Creature := preload("res://src/creatures/creature.gd")
 ## Les races de chaque bête, la plus courante d'abord.
 ##   model  modèle et image, dans assets/decor (tools/blender/graver.gd)
 ##   boss   seulement sur une île où ce boss a son repaire, et dans les bandes les plus proches de lui
-##   share  avec « boss » : part des bandes, au moins une et jamais toutes
+##   share  avec « boss » : part des bêtes ; au moins un territoire, jamais tous
 const BREEDS := {
 	"rabbit": [{"model": "lapin_garenne"}],
 	"fox": [{"model": "renard_bruyeres"}],
@@ -54,10 +54,12 @@ static func assign(beasts: Array[Creature], homes: Dictionary, rng: RandomNumber
 			elif homes.has(line.boss) and not lands.is_empty():
 				var lair: Vector2 = homes[line.boss]
 				lands.sort_custom(func(a: Array, b: Array) -> bool: return _gap(a, lair) < _gap(b, lair))
-				var count := clampi(roundi(lands.size() * float(line.share)), 1, maxi(lands.size() - 1, 1))
-				for land: Array in lands.slice(0, count):
-					_dye(land, breed)
-				lands = lands.slice(count)
+				var left := roundi(lands.reduce(func(sum: int, land: Array) -> int: return sum + land.size(), 0) * float(line.share))
+				while true:
+					left -= lands[0].size()
+					_dye(lands.pop_front(), breed)
+					if lands.size() <= 1 or lands[0].size() > left:
+						break
 		# À tour de rôle : sur une île à plusieurs territoires, on voit toutes les races.
 		var first := rng.randi_range(0, free.size() - 1)
 		for k in lands.size():

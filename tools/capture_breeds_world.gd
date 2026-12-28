@@ -1,0 +1,189 @@
+extends "res://tools/capture_beauty.gd"
+## Les races de bêtes dans le vrai jeu : bandes tirées par le serveur, de jour et de nuit, montures
+## et leurs cavaliers, convoi, grottes (mêmes options que capture_beauty.gd, images dans --out).
+
+const Breeds := preload("res://src/creatures/breeds.gd")
+const CaveNet := preload("res://src/world/cave_net.gd")
+
+## Bêtes sauvages : image -> [bête, rang de sa race, combien, heure].
+const WILD := {
+	"loups_gris": ["wolf", 0, 3, 16.5], "loups_enchaines": ["wolf", 1, 3, 23.0],
+	"ours": ["bear", 0, 1, 10.0], "ours_runes": ["bear", 1, 1, 21.5],
+	"cerfs": ["deer", 0, 2, 8.0], "sangliers": ["boar", 0, 2, 12.0],
+	"renard": ["fox", 0, 1, 18.0], "lapins": ["rabbit", 0, 3, 11.0],
+}
+const MOUNTS := [["pony", 0], ["pony", 1], ["horse", 0], ["horse", 1]]
+## Grottes : image -> [bête, rang, combien, distance].
+const CAVES := {
+	"chauves_rousses": ["bat", 0, 3, 4.5], "chauves_vampires": ["bat", 1, 3, 4.5], "chauves_veilleuses": ["bat", 2, 3, 4.5],
+	"araignees_roches": ["spider", 0, 3, 4.5], "araignees_verre": ["spider", 1, 3, 4.5],
+	"mere_oeufs": ["brood_spider", 0, 1, 5.5], "mere_voilee": ["brood_spider", 1, 1, 5.5], "mere_champignons": ["brood_spider", 2, 1, 5.5],
+}
+
+## Le joueur à gauche de l'image, les bêtes au milieu : décalage de la caméra, dehors et sous la roche (m).
+const ASIDE := 1.7
+const ASIDE_IN := 1.2
+const NEAR := 3.4 ## du joueur aux bêtes sauvages (m)
+const CLEARING := 3.0 ## pas d'arbre si près de la ligne de vue (m)
+const TRIES := 900 ## places essayées autour de leur tanière
+
+var _extra: Array[RefCounted] = []
+
+
+func _initialize() -> void:
+	RenderingServer.render_loop_enabled = false # seules les photos sont dessinées
+	super()
+
+
+func _tour() -> void:
+	_main._hud.offset.x = 1e4 # l'affichage, hors de l'image
+	for shot: String in WILD:
+		if _wanted(shot):
+			await _wild(shot, WILD[shot])
+	await _riders()
+	await _convoy()
+	for shot: String in CAVES:
+		if _wanted(shot):
+			await _cave(shot, CAVES[shot])
+
+
+## Une vraie bande de l'île, rassemblée près de chez elle, là où rien ne la cache.
+func _wild(shot: String, line: Array) -> void:
+	var pack: Array = _sim.population.list.filter(func(c: RefCounted) -> bool: return c.kind == line[0] and c.breed == line[1])
+	if pack.is_empty():
+		print("vue ", shot, " : aucune sur cette île")
+		return
+	pack.resize(mini(line[2], pack.size()))
+	var den: Vector3 = pack[0].pos
+	var from := den
+	var ahead := Vector3.FORWARD
+	for k in TRIES:
+		ahead = Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 7.0)
+		from = _ground(den + Vector3.FORWARD.rotated(Vector3.UP, k * 2.4) * 1.5 * sqrt(k)) # de plus en plus loin
+		var side := ahead.cross(Vector3.UP)
+		for c in pack.size():
+			_stand(pack[c], from + ahead * (NEAR + (c % 2) * 1.2) + side * (ASIDE_IN + (c - (pack.size() - 1) * 0.5) * 1.9),
+					atan2(ahead.x, ahead.z) + 0.7 - 0.5 * c, 1.4)
+		if _open(from - ahead * 2.6 + side * ASIDE_IN, pack):
+			break
+	await _view(shot, from, ahead, -0.2, {"hour": line[3]}, true)
+	for c: RefCounted in pack:
+		_stand(c, Vector3(900.0, 0.0, 900.0), 0.0, 0.0)
+
+
+## Voit-on ces bêtes d'ici : au sec, sur un sol égal, sans arbre ni mur devant ?
+func _open(from: Vector3, pack: Array) -> bool:
+	var eye := _ground(from) + Vector3.UP * 2.2
+	for c: RefCounted in pack:
+		var a := Vector2(eye.x, eye.z)
+		var b := Vector2(c.pos.x, c.pos.z)
+		if _data.blocked[_data.index_at(b.x, b.y)] != 0 or _data.river_dist[_data.index_at(b.x, b.y)] < 12.0 \
+				or c.pos.y < 2.0 or absf(c.pos.y - eye.y + 2.2) > 1.0 or not _sim.ground.line_clear(eye, c.pos + Vector3.UP * 0.7):
+			return false
+		for t in _data.trees:
+			var p := Vector2(t.pos.x, t.pos.z)
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)) < CLEARING:
+				return false
+	return true
+
+
+func _view(shot: String, spot: Vector3, ahead: Vector3, pitch := -0.14, sky := {}, indoors := false, move := true) -> void:
+	_main.player._pitch.position.x = (ASIDE_IN if indoors else ASIDE) if move else 0.0
+	await super(shot, spot, ahead, pitch, sky, indoors, move)
+	RenderingServer.render_loop_enabled = false
+
+
+func _stand(c: RefCounted, at: Vector3, heading: float, speed: float) -> void:
+	c.pos = _ground(at)
+	c.heading = heading
+	c.speed = speed
+	c.rest_until = 1e9
+	_sim.population.moved(c)
+
+
+func _riders() -> void:
+	if not (_wanted("cavaliers") or _wanted("cavaliers_nuit") or _wanted("monture_nuit")):
+		return
+	var spot := _flat(0.5)
+	var ahead := Vector3(-spot.x, 0, -spot.z).normalized()
+	var side := ahead.cross(Vector3.UP)
+	_put(spot, ahead)
+	for k in MOUNTS.size():
+		var at := spot + ahead * (4.6 + 0.8 * (k % 2)) + side * (ASIDE + (k - 1.5) * 2.5)
+		var horse := _new(MOUNTS[k][0], MOUNTS[k][1], at)
+		horse.heading = atan2(ahead.x, ahead.z) + 0.75
+		var rider: RefCounted = _sim.fighters[k + 1]
+		rider.human = true
+		rider.armor = k
+		rider.weapons[0] = ["sword", "axe", "spear", "mace"][k]
+		rider.pos = _ground(at)
+		rider.heading = horse.heading
+		await _frames(3)
+		rider.intent.mount = true
+		await _frames(6)
+		rider.intent.mount = false
+		print("cavalier ", k, " : ", "monté sur %s %d" % [rider.mount.kind, rider.mount.breed] if rider.mount != null else "à pied")
+	await _view("cavaliers", spot, ahead, -0.14, {"hour": 9.5})
+	await _view("cavaliers_nuit", spot, ahead, -0.14, {"hour": 22.5})
+	for k in MOUNTS.size():
+		_sim.fighters[k + 1].pos = Vector3(900.0, 0.0, 900.0)
+	_clear()
+	_new("horse", 0, spot + side * 1.4)
+	await _frames(10)
+	_main.client.send_action("mount", 0)
+	await _frames(30)
+	await _view("monture_nuit", _me.pos, ahead, -0.16, {"hour": 22.5}, false, false)
+	_main.client.send_action("mount", 0)
+	await _frames(20)
+	_clear()
+
+
+func _convoy() -> void:
+	if not _wanted("convoi_nuit"):
+		return
+	var convoy: RefCounted = _sim.population.convoy
+	convoy.start_at = 0.0
+	await _frames(5)
+	convoy.travelled = 40.0
+	await _frames(5)
+	var at: Vector3 = convoy.cart.pos
+	var ahead := Vector3.FORWARD.rotated(Vector3.UP, convoy.cart.heading)
+	var spot := _ground(at + ahead * 6.0 + ahead.cross(Vector3.UP) * 3.5)
+	await _view("convoi_nuit", spot, at - spot, -0.2, {"hour": 22.5})
+
+
+func _cave(shot: String, line: Array) -> void:
+	var caves: Array = _data.caves.filter(func(c: Dictionary) -> bool:
+		return c.spec.crew[c.tier].any(func(l: Array) -> bool: return l[0] == line[0]))
+	var cave: Dictionary = caves[0] if not caves.is_empty() else _data.caves[0]
+	for c: RefCounted in _sim.population.list: # les siennes laissent la place
+		if c.group >= _sim.population.CAVE_GROUP:
+			_stand(c, Vector3(900.0, 0.0, 900.0), 0.0, 0.0)
+	var room: Dictionary = CaveNet.rooms(cave, "hall")[0]
+	var a := CaveNet.spot(cave, Vector2(room.at) + Vector2(room.half) * Vector2(-0.35, -0.2))
+	var b := CaveNet.spot(cave, Vector2(room.at) + Vector2(room.half) * Vector2(0.4, 0.25))
+	var from := _ground(Vector3(a.x, 0, a.y))
+	var ahead := Vector3(b.x - a.x, 0, b.y - a.y).normalized()
+	for k in line[2]:
+		var c := _new(line[0], line[1], from + ahead * (float(line[3]) + 1.0 * (k % 2)) + ahead.cross(Vector3.UP) * (ASIDE_IN + (k - (line[2] - 1) * 0.5) * 2.0))
+		c.heading = atan2(ahead.x, ahead.z) + 0.6 - 0.4 * k
+		c.speed = 1.0
+	await _view(shot, from, ahead, -0.12, {}, true)
+	_clear()
+
+
+func _new(kind: String, breed: int, at: Vector3) -> RefCounted:
+	var c: RefCounted = _sim.population._add(_sim, kind, Vector2(at.x, at.z), 950 + _extra.size(), -1)
+	c.breed = breed
+	c.pos = _ground(at)
+	c.rest_until = 1e9
+	_sim.population.moved(c)
+	_extra.append(c)
+	return c
+
+
+func _clear() -> void:
+	for c in _extra:
+		c.alive = false
+		_sim.population._cells[c.cell].erase(c)
+	_extra.clear()

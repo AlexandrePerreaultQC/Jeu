@@ -1,19 +1,22 @@
 extends SceneTree
 ## Images des races de bêtes (src/creatures/breeds.gd), telles que le jeu les montre : toutes de
-## jour, puis dans le noir avec leurs lumières, de loin, et chaque monture dans chaque robe.
+## jour, puis dans le noir avec leurs lumières, de loin, chaque monture dans chaque robe, et montée,
+## vue des deux côtés.
 ## xvfb-run -a -s "-screen 0 640x480x24" godot --audio-driver Dummy --rendering-driver opengl3 \
-##     --path . -s tools/capture_breeds.gd -- --out=captures [--only=jour,nuit,loin,robes] [--races=loup_gris]
+##     --path . -s tools/capture_breeds.gd -- --out=captures [--only=jour,nuit,loin,robes,montees] [--races=loup_gris]
 
 const Breeds := preload("res://src/creatures/breeds.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
+const FighterView := preload("res://src/view/fighter_view.gd")
 const Sky3D := preload("res://src/view/sky_settings.gd")
 const BreedLooks := preload("res://src/view/breed_looks.gd")
 
 const TILE := Vector2i(480, 400)
 const PER_ROW := 5
 const FOV := 40.0
-const TURN := deg_to_rad(215.0) ## la bête regarde un peu à gauche de la caméra
+const TURN := deg_to_rad(215.0) ## la bête regarde un peu à droite de la caméra
+const SIDES: Array[float] = [215.0, 140.0, 35.0] ## « montees » : caps de la monture (degrés)
 const RISE := deg_to_rad(12.0)
 const FAR := 22.0               ## « loin » : distance de la caméra (m)
 const SPEED := 2.0              ## elle marche, pour voir ses articulations
@@ -47,6 +50,7 @@ func _run() -> void:
 	_stage()
 	var all: Array[Dictionary] = []
 	var worn: Array[Dictionary] = []
+	var ridden: Array[Dictionary] = []
 	for kind: String in Breeds.BREEDS:
 		for breed in Breeds.of(kind).size():
 			if not _races.is_empty() and not Breeds.entry(kind, breed).model in _races:
@@ -59,10 +63,13 @@ func _run() -> void:
 			if _races.is_empty() or Breeds.entry(kind, breed).get("model", kind) in _races:
 				for coat: String in Cosmetics.COATS:
 					worn.append({"kind": kind, "breed": breed, "coat": coat})
+				for side in SIDES:
+					ridden.append({"kind": kind, "breed": breed, "turn": deg_to_rad(side), "rider": true})
 	await _sheet("jour", all, PER_ROW)
 	await _sheet("nuit", all, PER_ROW)
 	await _sheet("loin", all, PER_ROW)
 	await _sheet("robes", worn, Cosmetics.COATS.size())
+	await _sheet("montees", ridden, SIDES.size())
 	quit()
 
 
@@ -126,13 +133,24 @@ func _sheet(name: String, beasts: Array[Dictionary], per_row: int) -> void:
 func _tile(beast: Dictionary, far: bool) -> Image:
 	var view: Node3D = CreaturesView.make(beast.kind)
 	_port.add_child(view)
-	view.setup({"id": 1, "kind": beast.kind, "breed": beast.breed, "pos": Vector3.ZERO, "heading": TURN, "speed": 0.0})
+	var heading: float = beast.get("turn", TURN)
+	view.setup({"id": 1, "kind": beast.kind, "breed": beast.breed, "pos": Vector3.ZERO, "heading": heading, "speed": 0.0})
 	view.set_coat(beast.get("coat", "naturelle"))
 	view.set_process(false)
 	view._speed = SPEED
+	var rider: FighterView = null
+	if beast.has("rider"):
+		rider = FighterView.new()
+		_port.add_child(rider)
+		rider.setup({"id": 2, "pos": Vector3.ZERO, "heading": heading, "speed": 0.0, "weapon": "sword", "armor": 1, "mount": beast.kind,
+				"look": Cosmetics.encode(Cosmetics.random_look(3, 2))})
+		rider.set_process(false)
+		rider.seat_of = view.seat
 	for k in FRAMES:
 		view._clock += 1.0 / 60.0
 		view._animate(1.0 / 60.0)
+		if rider != null:
+			rider._animate(1.0 / 60.0)
 	var box := AABB(view.global_position, Vector3.ZERO)
 	for piece: MeshInstance3D in view.find_children("*", "MeshInstance3D", true, false):
 		box = box.merge(piece.global_transform * piece.get_aabb())
@@ -146,4 +164,6 @@ func _tile(beast: Dictionary, far: bool) -> Image:
 	var image := _port.get_texture().get_image()
 	image.convert(Image.FORMAT_RGB8)
 	view.free()
+	if rider != null:
+		rider.free()
 	return image

@@ -12,7 +12,7 @@ const LOOKS := {
 	"loup_enchaine": {"lights": [ # les runes de sa chaîne
 			{"piece": "corps", "at": Vector3(0.0, 0.587, -0.64), "color": Color(1.0, 0.45, 0.14), "energy": 1.1, "range": 1.7}]},
 	"ours_pierres": {"lights": [ # les runes de ses pierres
-			{"piece": "corps", "at": Vector3(0.0, 1.738, -0.1), "color": Color(0.36, 1.0, 0.82), "energy": 1.8, "range": 1.9}]},
+			{"piece": "corps", "at": Vector3(0.0, 1.738, -0.1), "color": Color(0.36, 1.0, 0.82), "energy": 3.2, "range": 3.6}]},
 	"chauve_vampire": {"lights": [ # son collier de rubis
 			{"piece": "corps", "at": Vector3(0.0, -0.244, -0.232), "color": Color(1.0, 0.16, 0.12), "energy": 0.95, "range": 1.7}]},
 	"chauve_veilleuse": {"lights": [ # les étoiles de ses ailes
