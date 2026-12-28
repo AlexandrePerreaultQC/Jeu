@@ -26,20 +26,24 @@ const Body := preload("res://src/view/body_parts.gd")
 ## de la poignée à la jointure du poignet ; hold : la poignée, vue du coude ; cuff : à cette
 ## distance de l'os (de, à), une manche large cesse de plier avec la main ; over : ce que porte le
 ## bras au buste, à cette distance de son axe (de, à) et à cette hauteur vue de l'épaule (over_low,
-## de bas en haut) ; neck : de quelle hauteur à quelle autre le cou passe du buste à la tête.
+## de bas en haut) ; flank : coincé entre le bras et le corps (à moins de tant devant ou derrière son
+## axe : de, à), c'est le flanc du buste, il ne suit pas le bras ; neck : de quelle hauteur à quelle
+## autre le cou passe du buste à la tête.
 const HUMAN := {"armpit": Vector2(-0.078, -0.103), "fan": 0.10, "sewn": 0.010, "free": 0.185,
 		"elbow": 0.060, "knee": 0.070, "elbow_at": Body.ELBOW.y, "knee_at": Body.KNEE.y,
 		"wrist": 0.024, "wrist_at": 0.082, "cuff": Vector2(0.050, 0.085), "hold": Body.HAND - Body.ELBOW,
-		"over": Vector2(0.105, 0.145), "over_low": Vector2(-0.30, -0.20), "neck": Vector2(1.425, 1.525)}
+		"over": Vector2(0.105, 0.145), "over_low": Vector2(-0.30, -0.20), "flank": Vector2(0.04, 0.08), "neck": Vector2(1.425, 1.525)}
 ## Réglages de ce qui pend (m, rad). Vu de côté, chaque panneau, devant et derrière, est un fil tendu
 ## depuis la ceinture qui passe au large du genou et de la cheville, puis tombe d'aplomb. top : hauteur
 ## de la ceinture ; out : de l'axe du corps au tissu, à la ceinture ; back : demi-épaisseur du passage
 ## de devant à derrière ; knee, ankle : place que prend la jambe autour de ses os.
 ## Évasement au repos, à cette distance de la ceinture : flare (de combien il s'ouvre, à partir d'où,
 ## au plus), puis low entre le genou et la cheville. relax : sous un genou qui le pousse, le tissu
-## rentre de cette part ; pull : un panneau poussé tire l'autre d'autant ; soft : arrondi des contacts.
+## rentre de cette part ; pull : un panneau poussé tire l'autre d'autant ; soft : arrondi des contacts ;
+## round : l'arrondi à la ceinture (ROUND.x, body.gdshader), qui ramène le tissu vers la jambe levée ;
+## lie : quand le corps bascule, de combien l'étoffe se rabat au plus sur les jambes.
 const SKIRT := {"top": 0.90, "out": 0.12, "back": 0.09, "knee": 0.10, "ankle": 0.075, "flare": Vector3(0.34, 0.27, 0.05),
-		"low": 0.05, "relax": 0.3, "pull": 0.2, "soft": 0.10}
+		"low": 0.05, "relax": 0.3, "pull": 0.2, "soft": 0.10, "round": 0.05, "lie": 0.35}
 const HANGS := 10.0 ## hauteur sous laquelle tout pend, pour une pièce qui n'est que jupe
 const PANELS: Array[Array] = [[&"hang_front_left", &"hang_back_left"], [&"hang_front_right", &"hang_back_right"]]
 ## Matières dures : un morceau d'un seul tenant (boucle, rivet, épaulière) ne se tord pas, il prend
@@ -137,17 +141,18 @@ static func bend_neck(node: MeshInstance3D, neck: Basis) -> void:
 
 
 ## Pose ce qui pend sur ces pièces : hips, le bassin dans le modèle ; thighs et shins : où pointent
-## cuisses et tibias (gauche, droite), vus du bassin.
-static func hang(nodes: Array[MeshInstance3D], hips: Basis, thighs: Array[Vector3], shins: Array[Vector3]) -> void:
-	var plumb := _lean(hips.transposed() * Vector3.DOWN) # le tissu tombe d'aplomb même si le corps penche
+## cuisses et tibias (gauche, droite), vus du bassin ; down : le bas, vu du modèle (un corps qui tombe).
+static func hang(nodes: Array[MeshInstance3D], hips: Basis, thighs: Array[Vector3], shins: Array[Vector3], down := Vector3.DOWN) -> void:
+	var lean := _lean(hips.transposed() * down) # le tissu tombe d'aplomb même si le corps penche
+	var plumb := Vector2(_drape(lean), _drape(-lean)) # devant, derrière : vers le dehors
 	var hip := float(SKIRT.top) - Body.HIP.y
 	var sides := Vector4.ZERO
 	for i in 2:
 		var knee := thighs[i] * -Body.KNEE.y
 		var ankle := knee + shins[i] * -Body.ANKLE.y
-		var front := _panel(plumb, Vector2(-knee.z, hip - knee.y), Vector2(-ankle.z, hip - ankle.y))
-		var behind := _panel(-plumb, Vector2(knee.z, hip - knee.y), Vector2(ankle.z, hip - ankle.y))
-		var pushed := Vector2(maxf(front.x - plumb, 0.0), maxf(behind.x + plumb, 0.0)) * float(SKIRT.pull)
+		var front := _panel(plumb.x, Vector2(-knee.z, hip - knee.y), Vector2(-ankle.z, hip - ankle.y))
+		var behind := _panel(plumb.y, Vector2(knee.z, hip - knee.y), Vector2(ankle.z, hip - ankle.y))
+		var pushed := Vector2(maxf(front.x - plumb.x, 0.0), maxf(behind.x - plumb.y, 0.0)) * float(SKIRT.pull)
 		front.x -= pushed.y
 		behind.x -= pushed.x
 		# Vers le côté, le tissu suit la jambe qui s'écarte, jamais celle qui se croise.
@@ -172,6 +177,13 @@ static func hang_coat(node: MeshInstance3D, chest: Basis, hips: Basis) -> void:
 	node.set_instance_shader_parameter(&"hang_turn", _turn(chest.transposed() * hips))
 
 
+## Vers où tombe un panneau quand l'aplomb s'écarte de lean : il se rabat un peu sur les jambes, ou s'en
+## écarte ; couché dessus, le sol l'arrête et le ramène à plat.
+static func _drape(lean: float) -> float:
+	var lie: float = SKIRT.lie
+	return clampf(lean, -lie, lie) * (1.0 - smoothstep(lie, PI / 2.0, lean))
+
+
 ## Un panneau de tissu vu de côté : x, son angle avec l'aplomb de la ceinture au pli ; y, son angle après
 ## le pli ; z, la longueur jusqu'au pli. plumb : l'aplomb ; knee, ankle : où sont les os (vers le
 ## dehors, sous la ceinture).
@@ -180,9 +192,8 @@ static func _panel(plumb: float, knee: Vector2, ankle: Vector2) -> Vector3:
 	var past_knee := knee - out
 	var past_ankle := ankle - out
 	var far := Vector2(past_knee.length(), past_ankle.length())
-	var bare := _tangent(past_knee, SKIRT.knee) # angle du fil qui frôle le genou, puis le talon
-	var by_knee := bare - _flare(far.x)
-	var by_ankle := _tangent(past_ankle, SKIRT.ankle) - _flare(far.y)
+	var by_knee := _graze(past_knee, SKIRT.knee) - _flare(far.x)
+	var by_ankle := _graze(past_ankle, SKIRT.ankle) - _flare(far.y)
 	var soft: float = SKIRT.soft
 	var high := _most(plumb, _most(by_knee, by_ankle, soft / 2.0), soft)
 	var heel := smoothstep(-0.10, 0.10, by_ankle - by_knee) # c'est le talon qui pousse, pas le genou
@@ -234,7 +245,8 @@ static func _held(p: Vector2, joints: Dictionary) -> float:
 ## De combien un point du buste (vu de l'épaule droite) suit le bras sur lequel il est posé.
 static func _carried(p: Vector3, joints: Dictionary) -> float:
 	var armpit: Vector2 = joints.armpit
-	var beyond := smoothstep(armpit.x - 0.02, armpit.x + 0.05, p.x) * smoothstep(joints.over_low.x, joints.over_low.y, p.y)
+	var from := lerpf(armpit.x + 0.015, armpit.x - 0.02, smoothstep(joints.flank.x, joints.flank.y, absf(p.z)))
+	var beyond := smoothstep(from, armpit.x + 0.05, p.x) * smoothstep(joints.over_low.x, joints.over_low.y, p.y)
 	if beyond <= 0.0:
 		return 0.0
 	var near := 1.0 - smoothstep(joints.over.x, joints.over.y, Vector2(p.x, p.z).length())
@@ -259,6 +271,11 @@ static func _hung(p: Vector3) -> Vector2:
 ## L'angle d'une direction avec la verticale, vers l'avant du modèle.
 static func _lean(way: Vector3) -> float:
 	return atan2(-way.z, -way.y)
+
+
+## Angle du fil qui frôle le genou ou le talon, au large de ce que l'arrondi à la ceinture lui reprend.
+static func _graze(middle: Vector2, radius: float) -> float:
+	return _tangent(middle, radius + float(SKIRT.round) * sin(maxf(_tangent(middle, radius), 0.0)))
 
 
 ## Angle avec la verticale du fil tendu depuis l'origine qui frôle un rond (x : vers le dehors, y : vers le bas).

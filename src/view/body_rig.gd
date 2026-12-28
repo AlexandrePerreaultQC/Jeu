@@ -246,7 +246,7 @@ func soften() -> void:
 	for i in 2:
 		thighs.append(-legs[i].basis.y)
 		shins.append(-(legs[i].basis * knees[i].basis).y)
-	SoftJoints.hang(_hanging, hips.basis, thighs, shins)
+	SoftJoints.hang(_hanging, hips.basis, thighs, shins, basis.transposed() * Vector3.DOWN)
 	if _hanging.size() > 1:
 		SoftJoints.hang_coat(torso, chest.basis, hips.basis)
 
