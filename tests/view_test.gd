@@ -332,6 +332,7 @@ func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDS
 	await _wait(0.5)
 	_check(view.mist.inside, "le joueur hors du cercle est dans la brume")
 	await _combat(client, view, hud, player)
+	await _falls(client, view, player)
 	await _armor(client, view, player)
 	# Repères : boussole (nord vers -Z) et annonces de l'ouverture.
 	var compass: Control = hud._compass
@@ -428,6 +429,27 @@ func _armor(client, view: Node3D, player: FakePlayer) -> void:
 		_check(not seen.has(worn), "buste distinct au niveau %d" % level)
 		seen[worn] = true
 	_check(player.is_ancestor_of((player.body() as BodyRig).gear.torso[0]), "armure accrochée au joueur")
+
+
+## Un habitant tombe du côté où le coup le pousse ; un coup sans auteur le fait sursauter.
+func _falls(client, view: Node3D, player: FakePlayer) -> void:
+	var ways: Dictionary = load("res://src/view/collapse.gd").WAYS
+	var sides := {"back": Vector3(0, 0, -1.5), "front": Vector3(0, 0, 1.5), "side": Vector3(1.5, 0, 0)} # d'où vient le coup
+	var id := 900
+	for way: String in sides:
+		id += 1
+		client.creatures[id] = {"id": id, "kind": "bandit", "pos": Vector3(100, 0, 50), "heading": 0.0, "speed": 0.0,
+				"weapon": "axe", "armor": 0, "shield": 0}
+		await _wait(0.05)
+		player.position = client.creatures[id].pos + sides[way]
+		var bandit: Node3D = view._creatures.person(id)
+		client.fighter_hurt.emit(id, 0, 1.0)
+		_check(bandit._hurt > 0.0, "un bandit qui saigne ne sursaute pas")
+		client.fighter_hurt.emit(id, client.my_id, 20.0)
+		client.creature_slain.emit(id, client.my_id, "bandit")
+		client.creatures.erase(id)
+		_check(bandit.dying and bandit._collapse._way == ways[way], "un bandit frappé de côté « %s » ne tombe pas de ce côté" % way)
+	player.position = Vector3(100, 0, 0)
 
 
 ## Nouveaux états et signaux pour les cinquante combattants.

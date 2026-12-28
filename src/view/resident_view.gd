@@ -1,8 +1,14 @@
 extends "res://src/view/fighter_view.gd"
-## Un habitant : le corps d'un combattant, avec un chapeau et une tenue de métier qui le
-## distinguent au premier coup d'œil des joueurs et des bots (bonnet pointu ou cimier).
+## Un habitant : les gestes d'un combattant, sous l'apparence que lui donne folk.gd (un modèle
+## complet, avec ses armes et ses lumières : folk_looks.gd). Une sorte qui n'en a pas encore a le
+## corps des joueurs, avec un chapeau et une tenue de métier.
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Folk := preload("res://src/creatures/folk.gd")
+const FolkLooks := preload("res://src/view/folk_looks.gd")
+const Gaits := preload("res://src/view/gaits.gd")
+const Bearing := preload("res://src/view/bearing.gd")
+const Glow := preload("res://src/view/breed_looks.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const WorkCatalog := preload("res://src/view/work_catalog.gd")
 const WindedMark := preload("res://src/view/winded_mark.gd")
@@ -16,23 +22,19 @@ const PANT := {"lean": 0.42, "heave": 0.1, "rate": 1.3}
 const STRAW := Color(0.88, 0.74, 0.40)
 const HAIR := Color(0.27, 0.17, 0.10)
 const FUR := Color(0.88, 0.84, 0.76)
-## Tenue de métier de chaque sorte d'habitant (body_parts.gd) ; sans entrée : la tunique seule.
+## Tenue de métier de chaque sorte d'habitant sans modèle (body_parts.gd) ; sans entrée : la tunique seule.
 const TRADES := {
 	"farmer": "tenue_fermier", "villager": "tenue_villageois", "burgher": "tenue_bourgeois",
 	"pauper": "tenue_pauvre", "merchant": "tenue_marchand", "pedlar": "tenue_colporteur",
-	"militia": "tenue_milice", "soldier": "tenue_soldat", "castle_guard": "tenue_garde",
-	"bandit": "tenue_bandit", "bandit_chief": "tenue_chef",
-	"wrecker": "tenue_bandit", "wreck_master": "tenue_chef", "lord": "tenue_seigneur",
+	"militia": "tenue_milice", "soldier": "tenue_soldat",
 	"musician": "tenue_musicien", "patron": "tenue_patron",
 }
 ## Coiffures du catalogue : la tête (body_parts.gd) et ce qu'elle porte.
 const HATS := {
 	"none": ["tete_barbe", ""], "straw": ["tete_nue", "chapeau_paille"], "kettle": ["tete", "chapel"],
-	"greathelm": ["tete", "heaume"], "lord": ["tete", "heaume_seigneur"], "hood": ["tete", "capuche"],
-	"hood_chief": ["tete", "capuche_chef"], "feather": ["tete_nue", "chapeau_plume"],
+	"feather": ["tete_nue", "chapeau_plume"],
 	"coif": ["tete", "coiffe"], "cap": ["tete_nue", "bonnet"], "velvet": ["tete_nue", "beret"],
 }
-const RED := Color(0.72, 0.09, 0.07) ## la couleur des bandits
 
 ## Regard vers qui l'on parle. Le serveur garde le cap (c'est lui qui juge les témoins) :
 ## le corps affiché ne s'en écarte donc que de BODY_TURN, la tête fait le reste.
@@ -48,9 +50,14 @@ const BAR := 10 ## crans de la barre de vie du seigneur
 var _wake := 1.0 ## un boss qui se lève : 0 assis, 1 debout
 var _winded: WindedMark ## créé à son premier répit (les boss seuls)
 var _kind := ""
+var _model := ""           ## son modèle complet, ou rien
+var _own := {}             ## ce qu'il porte à lui (folk_looks.gd)
+var _bearing: Bearing      ## où sont ses mains quand il ne se bat pas (bearing.gd), ou rien
+var _lamps: Array[Array] = [] ## [lumière portée, ses réglages]
+var _phase := 0.0          ## décale la danse de ses flammes
 var _variant := 0          ## tenue : couleur et coiffure, d'après son numéro
 var _hat := "none"
-var _quiver := false       ## un carquois au dos : c'est un tireur
+var _quiver := false       ## un carquois au dos : un tireur sans modèle à lui
 var _bar: Label3D          ## nom et vie d'un « boss »
 var _marks := ZoneMarks.new() ## zones des attaques annoncées (boss)
 var _gaze := Vector3.ZERO
@@ -69,21 +76,30 @@ var _tool: MeshInstance3D
 
 func setup(info: Dictionary) -> void:
 	_kind = info.kind
-	var look: Dictionary = Catalog.KINDS[_kind].look
 	var id: int = info.get("id", 0)
+	_phase = float(id)
+	_model = Folk.entry(_kind, info.get("breed", 0)).get("model", "")
+	_own = FolkLooks.of(_model)
+	var stats: Dictionary = Catalog.KINDS[_kind]
+	var dressed := info.duplicate()
+	if _model == "":
+		dressed["tunic"] = _choose_outfit(stats.look, id)
+		_quiver = Catalog.RANGED.has(info.get("weapon", ""))
+	super.setup(dressed)
+	add_child(_marks)
+	anim.slow_windup = stats.get("swing", {}).get("windup", 0.0)
+	scale = Vector3.ONE * float(stats.get("scale", 1.0))
+
+
+## La tenue d'une sorte sans modèle, d'après son numéro. Rend la couleur de sa tunique.
+func _choose_outfit(look: Dictionary, id: int) -> Color:
 	var tunics: Array = look.get("tunics", [look.tunic])
 	var hats: Array = look.get("hats", [look.hat])
 	var tunic := posmod(id, tunics.size())
 	var hat := posmod(id / 3, hats.size())
 	_variant = tunic * hats.size() + hat
 	_hat = hats[hat]
-	_quiver = Catalog.RANGED.has(info.get("weapon", ""))
-	var dressed := info.duplicate()
-	dressed["tunic"] = tunics[tunic]
-	super.setup(dressed)
-	add_child(_marks)
-	anim.slow_windup = Catalog.KINDS[_kind].get("swing", {}).get("windup", 0.0)
-	scale = Vector3.ONE * float(Catalog.KINDS[_kind].look.get("scale", 1.0))
+	return tunics[tunic]
 
 
 func apply(info: Dictionary) -> void:
@@ -119,6 +135,12 @@ func work(place: String, yaw: float, clock: float) -> void:
 
 func working() -> bool:
 	return _work_left > 0.0 and not dying and not _sleeping
+
+
+func _settle(delta: float) -> void:
+	if _bearing != null:
+		_bearing.butt = _butt
+		_bearing.apply(_pose, _motion, delta, not (anim.on_guard() or working() or _saddle > 0.0), "")
 
 
 ## L'outil et le geste du poste (work_catalog.gd), posés sur la pose.
@@ -158,6 +180,10 @@ static func _tool_mesh(tool_name: String) -> ArrayMesh:
 			mb.box(id, Vector3(-0.018, -0.018, -2.3), Vector3(0.018, 0.018, 0.25), wood)
 			mb.box(id, Vector3(-0.004, -2.9, -2.3), Vector3(0.004, 0.0, -2.292), Color(0.85, 0.86, 0.88))
 	return mb.mesh(LootView.material())
+
+
+func _facing() -> float:
+	return rotation.y + _turn
 
 
 func _turn_to_gaze(delta: float) -> void:
@@ -220,12 +246,51 @@ func telling() -> bool:
 	return _marks.busy()
 
 
+func _build() -> void:
+	super._build()
+	var arms: Dictionary = _own.get("arms", {})
+	if not arms.is_empty(): # l'arc est tendu à bout de ses bras à lui
+		anim.arm = ((arms.elbow as Vector3).length() + (arms.hand as Vector3).length()) / (Body.ELBOW.length() + (Body.HAND - Body.ELBOW).length())
+		_motion.arm = anim.arm
+	_motion.manner = Gaits.of(_model)
+	_bearing = Bearing.of(_model, int(_phase))
+	if _own.has("arrow"):
+		_nock.mesh = LootView.painted(_own.arrow)
+	if _own.has("left"):
+		_part(_rig.wrists[0], Vector3.ZERO).mesh = LootView.painted(_own.left)
+	var holders := {"torse": _rig.torso, "bassin": _rig.skirt, "tete": _rig.head, "bras_d": _rig.arms[1], "bras_g": _rig.arms[0],
+			"arme": _weapon_node, "ecu": _shield}
+	for lamp: Dictionary in _own.get("lights", []):
+		_lamps.append([Glow.light(holders[lamp.piece], lamp), lamp])
+
+
+func _weapon_mesh(value: String, pull := 0.0) -> ArrayMesh:
+	return LootView.weapon_mesh(value, pull, _own.get("weapons", {}).get(value, ""), _own.get("bowstring", LootView.WHITE))
+
+
+## Un bouclier à lui se voit toujours, même sans bouclier au jeu ; « "" » : son modèle n'en montre jamais.
+func _set_shield(level: int) -> void:
+	var own: String = _own.get("shield", "")
+	super._set_shield(maxi(level, 1) if own != "" else 0 if _own.has("shield") else level)
+	if own != "":
+		_shield.mesh = LootView.painted(own)
+
+
+## Les lumières qu'il porte ; celles de son arme s'éteignent quand il ne l'a pas en main.
+func _burn() -> void:
+	for lamp in _lamps:
+		Glow.burn(lamp[0], lamp[1], _clock + _phase)
+		if lamp[1].piece == "arme" and not _own.weapons.has(weapon):
+			lamp[0].visible = false
+
+
 func _process(delta: float) -> void:
 	# Le regard s'ajoute au cap reçu sans s'y accumuler : sans ce retrait, le lissage du cap
 	# n'arrivait plus à le rattraper et l'habitant tournait sur lui-même sans fin.
 	rotation.y -= _turned
 	_turned = 0.0
 	super._process(delta)
+	_burn()
 	if _rig != null:
 		_turn_to_gaze(delta)
 		if not dying: # le corps seul monte sur l'estrade ; le serveur le tient au sol
@@ -251,6 +316,7 @@ func _stay_seated() -> void:
 		_rig.knees[i].rotation = Vector3(-float(SEATED.bend) * down, 0, 0)
 		_rig.ankles[i].basis = Basis.IDENTITY
 	_rig.position.z = float(SEATED.back) * down
+	_rig.soften()
 
 
 ## Allongé sur le dos, immobile, les bras le long du corps.
@@ -264,6 +330,11 @@ func _lie_down() -> void:
 
 func play_death() -> void:
 	super.play_death()
+	if _sleeping: # tué dans son sommeil, il y reste
+		_lie_down()
+		_dead_from = _rig.transform
+		_abed = true
+	_dead_high += _lift # sur une estrade, il y tombe
 	if _winded != null:
 		_winded.stop()
 	if _bar != null:
@@ -271,8 +342,12 @@ func play_death() -> void:
 	_marks.clear()
 
 
+## L'armure d'un modèle complet est sculptée avec lui.
 func _set_armor(level: int) -> void:
 	armor = level
+	if _model != "":
+		_rig.wear(0, 0)
+		return
 	_rig.wear(level, boots)
 	_far.mesh = _dress("far", func(mb: MeshBuilder) -> void:
 		_add_outfit(mb, level)
@@ -283,6 +358,8 @@ func _set_armor(level: int) -> void:
 
 
 func _kit() -> Dictionary:
+	if _model != "":
+		return BodyRig.whole(_model, _own.get("arms", {}))
 	var worn: Array = HATS[_hat]
 	var extras: Array[String] = []
 	if TRADES.has(_kind):
@@ -309,16 +386,6 @@ func _add_outfit(mb: MeshBuilder, level: int) -> void:
 ## Tenue de métier de la silhouette lointaine ; de près : TRADES.
 func _add_extras(mb: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
-	var look: Dictionary = Catalog.KINDS[_kind].look
-	if look.get("sash", false): # hors-la-loi : ceinture et épaule rouges, baudrier
-		mb.box(id, Vector3(-0.27, 0.86, -0.24), Vector3(0.27, 1.0, 0.23), RED)
-		mb.box(id, Vector3(0.14, 0.62, -0.25), Vector3(0.25, 0.9, -0.2), RED.darkened(0.15))
-		mb.blob(Vector3(-0.36, 1.45, 0.0), Vector3(0.16, 0.11, 0.18), RED)
-		mb.hexa(id, [Vector3(-0.25, 0.98, -0.23), Vector3(-0.13, 0.98, -0.23), Vector3(-0.13, 0.98, -0.19), Vector3(-0.25, 0.98, -0.19)],
-				[Vector3(0.13, 1.45, -0.23), Vector3(0.25, 1.45, -0.23), Vector3(0.25, 1.45, -0.19), Vector3(0.13, 1.45, -0.19)], LEATHER)
-	if look.get("collar", false): # chef : col de fourrure et cape courte
-		mb.box(id, Vector3(-0.33, 1.38, -0.21), Vector3(0.33, 1.52, 0.23), FUR.darkened(0.45))
-		mb.box(id, Vector3(-0.3, 0.55, 0.2), Vector3(0.3, 1.42, 0.27), RED.darkened(0.25))
 	if _quiver: # carquois de cuir en biais, empennages clairs
 		var tilt := Transform3D(Basis(Vector3.BACK, -0.45), Vector3(0.06, 1.2, 0.29))
 		mb.box(tilt, Vector3(-0.08, -0.33, -0.06), Vector3(0.08, 0.27, 0.07), LEATHER.darkened(0.2))
@@ -367,27 +434,12 @@ func _add_extras(mb: MeshBuilder) -> void:
 				mb.box(id, Vector3(-0.19, 0.62, z), Vector3(0.19, 1.42, z + 0.03), _tunic)
 			mb.box(id, Vector3(-0.035, 0.98, -0.245), Vector3(0.035, 1.36, -0.23), LootView.WHITE)
 			mb.box(id, Vector3(-0.12, 1.17, -0.245), Vector3(0.12, 1.24, -0.23), LootView.WHITE)
-		"castle_guard": # tabard rouge à bande d'or
-			for z: float in [-0.235, 0.205]:
-				mb.box(id, Vector3(-0.19, 0.62, z), Vector3(0.19, 1.42, z + 0.03), _tunic)
-			mb.box(id, Vector3(-0.19, 1.14, -0.248), Vector3(0.19, 1.24, -0.23), LootView.GOLD)
-		"lord": # cape, col de fourrure, épaulières et plastron d'or
-			var cape: Color = Catalog.KINDS[_kind].look.cape
-			mb.hexa(id, [Vector3(-0.44, 0.22, 0.34), Vector3(0.44, 0.22, 0.34), Vector3(0.44, 0.22, 0.40), Vector3(-0.44, 0.22, 0.40)],
-					[Vector3(-0.3, 1.46, 0.21), Vector3(0.3, 1.46, 0.21), Vector3(0.3, 1.46, 0.26), Vector3(-0.3, 1.46, 0.26)], cape)
-			mb.box(id, Vector3(-0.34, 1.40, -0.22), Vector3(0.34, 1.52, 0.27), FUR)
-			mb.box(id, Vector3(-0.2, 0.92, -0.25), Vector3(0.2, 1.36, -0.22), _tunic)
-			mb.box(id, Vector3(-0.08, 1.06, -0.27), Vector3(0.08, 1.26, -0.24), LootView.GOLD)
-			mb.box(id, Vector3(-0.24, 0.86, -0.24), Vector3(0.24, 0.94, 0.22), LootView.GOLD)
-			for side: float in [-1.0, 1.0]:
-				mb.blob(Vector3(side * 0.37, 1.45, 0.0), Vector3(0.17, 0.13, 0.19), LootView.GOLD)
 
 
 func _add_face(mb: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
 	BodyMesh.face(mb)
-	if not _hat in ["greathelm", "lord"]:
-		BodyMesh.hair(mb)
+	BodyMesh.hair(mb)
 	match _hat:
 		"straw":
 			mb.cone(id, Vector3(0, 1.74, 0), 0.40, 0.36, 0.035, 10, STRAW)
@@ -398,32 +450,6 @@ func _add_face(mb: MeshBuilder) -> void:
 			mb.cone(id, Vector3(0, 1.78, 0), 0.21, 0.09, 0.17, 8, LootView.IRON.lightened(0.12))
 			BodyMesh.loft(mb, id, [[1.44, 0.15, 0.08, 0.09], [1.56, 0.175, 0.105, 0.06], [1.74, 0.17, 0.11, 0.06]],
 					LEATHER, true, false) # coiffe de cuir sur la nuque
-		"greathelm", "lord": # heaume fermé ; le seigneur : cornes d'or et panache
-			BodyMesh.loft(mb, id, [[1.45, 0.17, 0.17, 0.0], [1.52, 0.19, 0.19, 0.0], [1.76, 0.19, 0.19, 0.0],
-					[1.83, 0.15, 0.15, 0.0]], LootView.IRON, true, false, 0.78)
-			mb.box(id, Vector3(-0.15, 1.62, -0.205), Vector3(0.15, 1.66, -0.18), Color(0.05, 0.04, 0.04))
-			mb.cone(id, Vector3(0, 1.82, 0), 0.21, 0.08, 0.1, 8, LootView.IRON.lightened(0.12))
-			if _hat == "lord":
-				mb.box(id, Vector3(-0.2, 1.74, -0.2), Vector3(0.2, 1.8, 0.2), LootView.GOLD)
-				for side: float in [-1.0, 1.0]:
-					mb.box(Transform3D(Basis(Vector3.BACK, -side * 0.6), Vector3(side * 0.2, 1.78, 0)),
-							Vector3(-0.035, 0, -0.035), Vector3(0.035, 0.34, 0.035), LootView.GOLD)
-				mb.box(Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, 1.9, 0)),
-						Vector3(-0.05, 0, -0.06), Vector3(0.05, 0.38, 0.1), _tunic.lightened(0.12))
-			else:
-				mb.box(id, Vector3(-0.03, 1.9, -0.1), Vector3(0.03, 2.0, 0.14), _tunic)
-		"hood", "hood_chief": # capuchon noir et foulard rouge sur le visage
-			var cloth: Color = _tunic.darkened(0.35)
-			BodyMesh.loft(mb, id, [[1.45, 0.17, 0.07, 0.12], [1.60, 0.195, 0.10, 0.09], [1.72, 0.19, 0.10, 0.09]],
-					cloth, true, false)
-			BodyMesh.loft(mb, id, [[1.705, 0.195, 0.19, 0.005], [1.80, 0.18, 0.175, 0.015], [1.86, 0.10, 0.10, 0.04]], cloth)
-			for side: float in [-1.0, 1.0]:
-				mb.box(id, Vector3(side * 0.175 - 0.022, 1.47, -0.14), Vector3(side * 0.175 + 0.022, 1.73, 0.08), cloth)
-			mb.cone(id, Vector3(0, 1.84, 0.09), 0.14, 0.0, 0.2, 6, cloth)
-			mb.box(id, Vector3(-0.165, 1.45, -0.175), Vector3(0.165, 1.59, -0.13), RED)
-			if _hat == "hood_chief":
-				mb.box(Transform3D(Basis(Vector3.RIGHT, 0.6), Vector3(0, 1.86, 0)),
-						Vector3(-0.025, 0, -0.03), Vector3(0.025, 0.42, 0.04), RED)
 		"feather": # chapeau pointu à large bord et grande plume claire
 			mb.cone(id, Vector3(0, 1.76, 0.0), 0.31, 0.27, 0.04, 9, Color(0.14, 0.34, 0.32))
 			mb.cone(id, Vector3(0, 1.80, 0.02), 0.22, 0.05, 0.22, 8, Color(0.14, 0.34, 0.32).lightened(0.08))

@@ -20,13 +20,15 @@
 | Allures et selle d'une monture | `ride` dans `KINDS` |
 | Coups en selle, charge, chute, distance pour monter | `src/game/riding.gd` |
 | Ce que les marchands demandent et donnent | `STALLS` dans `src/game/trading.gd` |
-| Tenue d'un habitant | `look` dans le catalogue, et `src/view/resident_view.gd` pour un détail nouveau |
+| Apparences d'une sorte de personne (garde, bandit, gobelin…), clans | `LOOKS` dans `src/creatures/folk.gd` |
+| Lumières qu'une personne porte, ses armes à elle, la longueur de ses bras | `LOOKS` dans `src/view/folk_looks.gd` |
+| Tenue d'un habitant sans modèle à lui | `look` dans le catalogue, et `src/view/resident_view.gd` pour un détail nouveau |
 
 Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES`, et ses races dans `BREEDS`. Ajouter un habitant : une ligne dans `KINDS` et son nombre dans `VILLAGERS`. Aucun code à écrire tant qu'un des six caractères convient.
 
 Les monstres des grottes (`bat`, `spider`, `brood_spider`) sont placés par `crew` dans `src/world/cave_catalog.gd` ; leur silhouette, sans quatre pattes, a une clé `form` dans `SHAPES` et se dessine dans `src/view/cave_beast_view.gd`.
 
-Les gobelins (`goblin`, `goblin_archer`, `goblin_chief`) sont des chasseurs armés, dessinés par `src/view/goblin_view.gd` (`view` dans `KINDS`). `archer` les fait tirer à l'arc, avec la portée, la cadence et l'écart de `aim`. La bande partage une ronde de salle en salle (`PATROL` dans `cave_catalog.gd`) ; elle l'abandonne pour attaquer, puis la reprend.
+Les gobelins (`goblin`, `goblin_archer`, `goblin_chief`) sont des chasseurs armés, dessinés comme les autres gens (`resident_view.gd`). `archer` les fait tirer à l'arc, avec la portée, la cadence et l'écart de `aim`. La bande partage une ronde de salle en salle (`PATROL` dans `cave_catalog.gd`) ; elle l'abandonne pour attaquer, puis la reprend.
 
 ## Races
 
@@ -40,6 +42,17 @@ Une même bête vit sous une à trois apparences (`BREEDS`) : mêmes forces, mê
 Sur une île à plusieurs territoires, les races viennent à tour de rôle : on les voit toutes.
 
 Ajouter une race : une ligne dans `BREEDS`, son modèle (`modeles.md`), et une entrée dans `LOOKS` si elle porte une lumière ou si c'est une monture. L'écran de chargement, les tests et les planches la prennent sans rien changer d'autre. La voir seule : `tools/capture_breeds.gd` ; dans une vraie partie : `tools/capture_breeds_world.gd` (photos) et `tools/film_breeds.gd` (elle marche, court et frappe ; `--pas=8` pour juger en une minute).
+
+## Gens
+
+De même, une sorte de personne vit sous une ou plusieurs apparences (`LOOKS` de `folk.gd`) : mêmes forces, mêmes gestes, même butin, un modèle complet et peint. Le serveur les donne au début de la partie, avec le hasard de l'île, et n'envoie que leur rang (`breed`, comme pour les races). Elles viennent à tour de rôle : on les voit toutes. Vérifié par `tests/folk_test.gd` :
+
+- Une bande de gobelins n'a qu'un clan (`clan`) : les pilleurs de cuisine du roi Casserole, ou les champignons de la vieille Amanite. Deux terriers sur une île : un clan chacun. L'archer sert les deux. Qui arrive en cours de partie rejoint le clan de sa bande.
+- Une apparence peut être réservée à qui porte une arme (`weapon`) : un modèle d'épéiste ne tombe jamais sur un archer.
+- Les armes, les boucliers et les lumières d'un modèle sont dans `folk_looks.gd`. Son arme se voit seulement dans sa main ; celle qu'il laisse en mourant est celle du jeu. `"shield": ""` : il n'en montre jamais, même quand le jeu lui en donne un.
+- Une sorte qui a un modèle n'a plus de `look` dans `KINDS`.
+
+Ajouter une apparence : une ligne dans `LOOKS` de `folk.gd`, son modèle (`modeles.md`), et une entrée dans `folk_looks.gd` si elle tient une arme à elle ou porte une lumière. L'écran de chargement, les tests et les planches la prennent sans rien changer d'autre. La voir : `tools/capture_folk.gd` (`--races=<modèle>` ; de face, de dos, de près, en plein coup, en marche, la nuit).
 
 ## Caractères
 

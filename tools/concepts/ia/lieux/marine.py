@@ -160,7 +160,7 @@ def longship(rng, L=17.0, half=1.85, deep=1.35, stripe=(0.62, 0.22, 0.18), shiel
         plank(b, 'bois', (0, w[1], z0 + L * 0.044), (0, w[1], z0 - L * 0.044), 1.85 * w[0], 0.05, UP, tints(rng, (0.70, 0.60, 0.48), 0.06), 0.01, rng, caps=False)
         w = S(np.array(q), np.array(0.30))
         plank(b, 'bois', (-w[0] + 0.12, w[1], z0), (w[0] - 0.12, w[1], z0), 0.30, 0.05, UP, tints(rng, (0.76, 0.64, 0.50), 0.06), 0.01, rng, back=True)
-    n = 11
+    n = 11 if shields else 0
     for s in (-1, 1):
         for i, q in enumerate(np.linspace(0.20, 0.80, n)):
             p, r = S(np.array(q), np.array(0.0)), S(np.array(q), np.array(0.16))

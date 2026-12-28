@@ -7,7 +7,6 @@ extends RefCounted
 const Rules := preload("res://src/game/rules.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Creature := preload("res://src/creatures/creature.gd")
-const Archery := preload("res://src/creatures/archery.gd")
 const Chests := preload("res://src/game/chests.gd")
 const LootTable := preload("res://src/game/loot_table.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
@@ -130,10 +129,7 @@ func _start(sim: RefCounted) -> void:
 	cart = population.add(sim, Data.CART, route[0], GROUP, -1)
 	cart.steady_until = INF
 	for line: Dictionary in Data.ESCORT:
-		var c: Creature = population.add(sim, line.kind, route[0], GROUP, -1)
-		if line.has("ranged"):
-			Archery.arm(c, line.ranged)
-		escort.append(c)
+		escort.append(population.add(sim, line.kind, route[0], GROUP, -1, line.get("ranged", "")))
 	population.rng.state = kept
 	travelled = 0.0
 	_place(sim, escort)

@@ -10,6 +10,11 @@ const Body := preload("res://src/view/body_parts.gd")
 const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
+const Collapse := preload("res://src/view/collapse.gd")
+const Gaits := preload("res://src/view/gaits.gd")
+const Bearing := preload("res://src/view/bearing.gd")
+const CreaturesView := preload("res://src/view/creatures_view.gd")
+const Folk := preload("res://src/creatures/folk.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Gestures := preload("res://src/view/gestures.gd")
@@ -45,6 +50,10 @@ const STANCES := {
 	"accroupi, en garde": {"crouched": true, "ready": true}, "en parade": {"ready": true, "guard": true},
 }
 const IN_BODY := 0.12 ## longueur d'arme permise contre le ventre (m)
+const ONE_EDGED: Array[String] = ["cutlass", "leech_blade"] ## lames à un seul tranchant, vers +x dans leur maille
+const ELBOW_STEP := 0.26 ## chemin d'un coude en une image d'un coup à deux mains (m)
+const NECK := 0.13 ## au-dessus des épaules, un coude reste au moins à cette distance de l'axe du corps (m)
+const BEHIND := Vector2(0.3, 0.2) ## le haut d'un bras ne pointe pas plus haut (y) et plus en arrière (z) que cela
 
 var _errors := ErrorCounter.new()
 var _failures := 0
@@ -64,12 +73,21 @@ func _run() -> void:
 	_data()
 	_steps()
 	_walk()
+	_gaits()
+	_bearings()
+	_turns()
+	_slopes()
+	_uphill_arms()
+	await _floors()
 	_held()
+	_edges()
 	_strikes()
 	_roll()
 	_leaps()
 	_leaps_afar()
+	_collapses()
 	_killed_aloft()
+	_killed_at_once()
 	_trails()
 	_swaps()
 	_wades()
@@ -158,6 +176,230 @@ func _walk() -> void:
 			_check(head_low > (0.9 if crouched else 1.25), "tête à %.2f m à %.1f m/s" % [head_low, speed])
 
 
+## Chaque allure (gaits.gd) : son modèle existe, le pied posé ne glisse pas, la jambe atteint son appui,
+## la tête ne tombe pas entre les genoux et rien ne saute d'une image à l'autre.
+func _gaits() -> void:
+	var worn: Array[String] = []
+	for kind: String in Folk.LOOKS:
+		for look: Dictionary in Folk.of(kind):
+			worn.append(look.model)
+	for model: String in Gaits.GAITS:
+		_check(model in worn, "allure « %s » : personne ne la porte (folk.gd)" % model)
+		for key: String in Gaits.GAITS[model]:
+			_check(Gaits.PLAIN.has(key), "allure « %s » : « %s » n'existe pas dans PLAIN" % [model, key])
+		for speed: float in [0.0, 1.6, 5.0, 8.0]:
+			var what := "allure « %s » à %.1f m/s" % [model, speed]
+			var motion := BodyMotion.new()
+			motion.manner = Gaits.of(model)
+			var pose := BodyPose.new()
+			var last: Array[Vector3] = []
+			var feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+			for frame in 150:
+				motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -speed)})
+				motion.fill(pose)
+				_rig.pose(pose)
+				var now := _joints()
+				if frame > 60:
+					for i in 2:
+						var ankle: Vector3 = pose.feet[i] + BodyRig.turn(pose.foot_turn[i]) * Vector3(0, Body.ANKLE_HEIGHT, 0)
+						var gap := _rig.ankles[i].global_position.distance_to(ankle)
+						_check(gap < NEAR, "%s : pied %d à %.2f m de son appui" % [what, i, gap])
+						_check(pose.feet[i].y > -0.01, "%s : pied %d sous le sol" % [what, i])
+						if speed > 0.0 and pose.feet[i].y < 0.001 and feet[i].y < 0.001:
+							var slid := absf(pose.feet[i].z - feet[i].z - speed / 60.0)
+							_check(slid < 0.006, "%s : le pied posé %d glisse de %.3f m" % [what, i, slid])
+					for i in now.size():
+						_check(now[i].distance_to(last[i]) < 0.36, "%s : articulation %d saute de %.2f m" % [what, i, now[i].distance_to(last[i])])
+					_check(_rig.neck.global_position.y > 1.1, "%s : tête à %.2f m" % [what, _rig.neck.global_position.y])
+				last = now
+				feet = pose.feet.duplicate()
+
+
+## Le maintien de chacun (bearing.gd) et son arme : ses bras arrivent où il le demande, aucune main ne saute,
+## une lance ou un bâton ne passe pas sous le sol et n'y glisse pas quand il est posé, et il ne reste rien du
+## maintien quand il se bat.
+func _bearings() -> void:
+	for kind: String in Folk.LOOKS:
+		for breed in Folk.of(kind).size():
+			var view := _resident(kind, {"breed": breed})
+			var who: String = Folk.of(kind)[breed].model
+			for act: Array in [["à l'arrêt", 0.0, 13.0], ["en marche", 1.3, 3.0], ["en course", 6.0, 1.5], ["qui s'arrête", 0.0, 2.0]]:
+				_carries_on(view, "maintien « %s » %s" % [who, act[0]], act[1], act[2])
+			view.anim._alert = 9.0
+			for frame in 40:
+				view._animate(1.0 / 30.0)
+			var fighting := view._pose.hands.duplicate()
+			view.set("_bearing", null)
+			view._animate(0.0)
+			for i in 2:
+				_check(fighting[i].distance_to(view._pose.hands[i]) < 0.01, "maintien « %s » : il en garde quelque chose en se battant" % who)
+			view.free()
+
+
+func _carries_on(view: FighterView, what: String, speed: float, seconds: float) -> void:
+	view._speed = speed
+	var last: Array[Vector3] = []
+	var foot := Vector3.UP
+	for frame in int(seconds * 30.0):
+		view._animate(1.0 / 30.0)
+		var trunk := view._rig.chest.transform
+		var hands: Array[Vector3] = []
+		for i in 2:
+			hands.append(view._rig.arms[i].transform * view._rig.elbows[i].transform * view._rig.wrists[i].position)
+			if i == 1 or view._pose.grip_k == 0.0:
+				var gap := hands[i].distance_to(view._pose.hands[i])
+				_check(gap < NEAR, "%s : main %d à %.2f m de là où elle doit être" % [what, i, gap])
+			_check(last.is_empty() or hands[i].distance_to(last[i]) < 0.16 + speed * 0.015, "%s : main %d saute" % [what, i])
+		last = hands
+		var end := trunk * view._rig.arms[1].transform * view._rig.elbows[1].transform * view._rig.hand.transform * Vector3(0, 0, view._butt)
+		_check(end.y > -0.02, "%s : l'arme passe à %.2f m sous le sol" % [what, -end.y])
+		if frame > 20 and end.y < 0.005 and foot.y < 0.005: # posé au sol, il y reste
+			var slid := absf(end.z - foot.z - speed / view.scale.y / 30.0)
+			_check(slid < 0.02, "%s : le bout posé glisse de %.3f m" % [what, slid])
+		foot = end
+
+
+## Tourner sur place : un pied posé ne glisse pas, l'autre se lève seul pour se remettre droit, et
+## tous deux finissent sous le corps.
+func _turns() -> void:
+	for on_guard: bool in [false, true]:
+		for turn: float in [0.8, -2.5, 5.0]:
+			var what := "tourner sur place à %.1f rad/s%s" % [turn, ", en garde" if on_guard else ""]
+			var motion := BodyMotion.new()
+			var pose := BodyPose.new()
+			motion.want_ready = on_guard
+			var heading := 0.0
+			var last: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+			var lifted: Array[bool] = [false, false]
+			var steps := 0
+			for frame in 240:
+				var now := turn if frame >= 60 and frame < 180 else 0.0
+				heading += now / 60.0
+				motion.advance(1.0 / 60.0, {"turn": now})
+				motion.fill(pose)
+				motion.stand(pose)
+				_rig.pose(pose)
+				var up := 0
+				for i in 2:
+					var at := pose.feet[i].rotated(Vector3.UP, heading)
+					var slid := Vector2(at.x - last[i].x, at.z - last[i].z).length()
+					last[i] = at
+					var lifting := motion._pivot_step[i] >= 0.0
+					up += int(lifting)
+					if frame > 60 and not lifting and not lifted[i]:
+						_check(slid < 0.002, "%s : le pied posé %d glisse de %.0f mm" % [what, i, slid * 1000.0])
+					lifted[i] = lifting
+					var ankle: Vector3 = pose.feet[i] + BodyRig.turn(pose.foot_turn[i]) * Vector3(0, Body.ANKLE_HEIGHT, 0)
+					_check(_rig.ankles[i].global_position.distance_to(ankle) < NEAR, "%s : pied %d hors de portée" % [what, i])
+					_check(absf(motion._pivot[i]) < 1.05, "%s : pied %d de travers de %.1f rad" % [what, i, motion._pivot[i]])
+				_check(up <= 1, "%s : les deux pieds en l'air" % what)
+				steps += up
+			_check(steps > 0, "%s : il ne fait aucun pas" % what)
+	# Quelqu'un se tourne vers moi, sur une côte : ses pieds suivent, un pas à la fois, et s'y posent.
+	Footing.ground = func(_x: float, z: float) -> float: return z * 0.3
+	var guard := _resident("castle_guard")
+	for frame in 10:
+		guard._process(1.0 / 60.0)
+	var stepped := false
+	for frame in 60:
+		guard.look_toward(Vector3(3, 0, 3))
+		guard._process(1.0 / 60.0)
+		stepped = stepped or guard._motion._pivot_step[0] >= 0.0 or guard._motion._pivot_step[1] >= 0.0
+	_check(absf(guard._turn) > 0.5 and stepped, "il se tourne vers moi d'un bloc, sans bouger les pieds")
+	_check(absf(guard._slope.y - 0.3 * cos(guard._turn)) < 0.02, "tourné vers moi, il lit la pente comme s'il regardait ailleurs")
+	guard.free()
+	Footing.ground = Callable()
+
+
+## Sur une côte, à l'arrêt, en marche ou en course : la semelle est posée dessus, jamais dessous, et la jambe l'atteint.
+func _slopes() -> void:
+	for degrees: float in [10.0, 28.0]:
+		var tilt := tan(deg_to_rad(degrees))
+		for way: Vector2 in [Vector2(0, -1), Vector2(0, 1), Vector2(1, 0), Vector2(-0.7, 0.7)]: # vers où ça monte
+			for speed: float in [0.0, 2.0, 5.0]:
+				var what := "pente de %.0f degrés vers %s, %.0f m/s" % [degrees, way, speed]
+				var motion := BodyMotion.new()
+				var pose := BodyPose.new()
+				var rise := Vector3(way.x * tilt, way.y * tilt, 0.0)
+				for frame in 100:
+					motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -speed), "slope": rise})
+					motion.fill(pose)
+					motion.stand(pose)
+					_rig.pose(pose)
+					if frame < 40:
+						continue
+					for i in 2:
+						var foot := BodyRig.turn(pose.foot_turn[i])
+						for sole: Vector3 in [Vector3(0, 0, -0.12), Vector3(0, 0, 0.05)]: # pointe et talon
+							var at: Vector3 = pose.feet[i] + foot * sole
+							var over := at.y - (rise.x * at.x + rise.y * at.z)
+							_check(over > -0.025, "%s : pied %d à %.0f mm sous la pente" % [what, i, -over * 1000.0])
+							if speed == 0.0:
+								_check(over < 0.06, "%s : pied %d à %.0f mm au-dessus" % [what, i, over * 1000.0])
+						var gap := _rig.ankles[i].global_position.distance_to(pose.feet[i] + foot * Vector3(0, Body.ANKLE_HEIGHT, 0))
+						_check(gap < NEAR * 1.5, "%s : pied %d hors de portée de %.0f mm" % [what, i, gap * 1000.0])
+
+
+## En pente, le buste descend et les bras avec lui : vus de lui, ils n'ont pas bougé. Seule une arme portée
+## debout (« planted ») cherche le sol ; un arc, lui, ne glisse pas dans la main.
+func _uphill_arms() -> void:
+	for weapon: String in Gestures.CARRY:
+		if FighterView.stands(weapon):
+			_check((Gestures.CARRY[weapon].rest[1] as Vector3).normalized().y > 0.9 and not CombatAnim.is_ranged(weapon),
+					"« %s » : seule une arme portée debout touche le sol" % weapon)
+	var motion := BodyMotion.new()
+	for frame in 60:
+		motion.advance(1.0 / 60.0, {"slope": Vector3(0.1, 0.5, 0.0)})
+	var pose := BodyPose.new()
+	motion.fill(pose)
+	var before := pose.hands.duplicate()
+	motion.stand(pose)
+	_check(pose.hips_at.y < -0.05, "en pente, le bassin descend")
+	for i in 2:
+		_check(before[i].distance_to(pose.hands[i]) < 0.001, "en pente, la main %d descend deux fois" % i)
+	for tilt: float in [-0.5, 0.5]:
+		Footing.ground = func(_x: float, z: float) -> float: return z * tilt
+		var view := _fighter({"id": 1, "weapon": "bow"})
+		view.anim.draw = 0.9
+		for frame in 60:
+			view._process(1.0 / 60.0)
+		_check(view._pose.slide == 0.0, "arc bandé en pente : il glisse de %.2f m dans la main" % view._pose.slide)
+		view.free()
+		Footing.ground = Callable()
+
+
+## Sur un plancher, à dix centimètres du relief, les pieds restent dessus ; sur le relief nu, ils en suivent
+## la pente, même si sa collision s'en écarte un peu.
+func _floors() -> void:
+	const TILT := 0.36
+	Footing.ground = func(x: float, z: float) -> float: return 0.0 if x < 50.0 else -z * TILT
+	var slope := Basis(Vector3.RIGHT, atan(TILT))
+	var solid := Node3D.new()
+	root.add_child(solid)
+	for floor_: Array in [[Vector3(0, 0.10 - 0.5, 0), Basis.IDENTITY], [Vector3(100, 0.025, 0) - slope.y * 0.5, slope]]:
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = Vector3(8, 1, 8)
+		body.collision_layer = Footing.FLOORS
+		body.add_child(shape)
+		solid.add_child(body)
+		body.transform = Transform3D(floor_[1], floor_[0])
+	for frame in 3:
+		await physics_frame
+	var indoors := _fighter({"id": 1, "pos": Vector3(0, 0.10, 0)})
+	var outdoors := _fighter({"id": 1, "pos": Vector3(100, 0, 0)})
+	for frame in 40:
+		indoors._process(1.0 / 60.0)
+		outdoors._process(1.0 / 60.0)
+	for i in 2:
+		_check(indoors._pose.feet[i].y > -0.005, "dans une maison, le pied %d passe à %.2f m sous le plancher" % [i, -indoors._pose.feet[i].y])
+	_check(absf(outdoors._motion.rise_at(Vector3(0, 0, 1)) + TILT) < 0.02, "dehors, les pieds ne suivent plus la pente")
+	for node: Node in [indoors, outdoors, solid]:
+		node.free()
+	Footing.ground = Callable()
+
+
 ## Où est l'arme que tient _rig, « box » étant la boîte de sa maille : { low : son point le plus
 ## bas (m), inside : longueur dans le torse ou la tête (m) }.
 func _weapon_at(box: AABB) -> Dictionary:
@@ -203,8 +445,21 @@ func _held() -> void:
 				_check(at.inside < IN_BODY, "%s %s : %.2f m dans le corps" % [weapon, name, at.inside])
 
 
+## Une lame à un seul tranchant se courbe vers lui : sa pointe est du côté +x, qui mène les coups.
+func _edges() -> void:
+	for weapon in ONE_EDGED:
+		var mesh := LootView.weapon_mesh(weapon)
+		var tip := mesh.get_aabb().position.z
+		var side := 0.0
+		for p: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			if p.z < tip * 0.9:
+				side += p.x
+		_check(side > 0.0, "%s : la lame est montée à l'envers" % weapon)
+
+
 ## Chaque coup de chaque arme : la main droite suit le geste, la gauche reste sur le manche,
-## l'arme ne traverse ni le corps ni le sol, et le tranchant va devant à l'impact.
+## l'arme ne traverse ni le corps ni le sol, et le tranchant va devant à l'impact. Aucun coude ne passe
+## derrière la tête ni à travers le cou, et ceux d'une arme à deux mains ne sautent pas.
 func _strikes() -> void:
 	for weapon: String in _carried():
 		if CombatAnim.is_ranged(weapon) or Rules.is_weaponless(weapon):
@@ -225,6 +480,7 @@ func _strikes() -> void:
 			var steps := ceili((windup + Rules.RECOVERY) * 60.0) + 2
 			var box := AABB() if weapon == "fists" else LootView.weapon_mesh(weapon).get_aabb()
 			var blade := Vector3.INF
+			var elbows := [Vector3.INF, Vector3.INF]
 			for n in steps:
 				anim.advance(1.0 / 60.0)
 				motion.want_ready = anim.on_guard()
@@ -237,6 +493,15 @@ func _strikes() -> void:
 				var aim: Vector3 = _rig.chest.global_transform * pose.hands[1]
 				_check(wrist.distance_to(aim) < NEAR, "%s : main droite à %.2f m du geste" % [what, wrist.distance_to(aim)])
 				_check(wrist.y > 0.3, "%s : main au sol" % what)
+				for i in 2:
+					var arm := -_rig.arms[i].basis.y # vers où va le haut du bras, vu du buste
+					var elbow := _rig.arms[i].transform * _rig.elbows[i].position
+					_check(arm.y < BEHIND.x or arm.z < BEHIND.y, "%s : coude %d derrière la tête" % [what, i])
+					_check(elbow.y < Body.SHOULDER.y or Vector2(elbow.x, elbow.z).length() > NECK, "%s : coude %d dans le cou" % [what, i])
+					if held.has("grip") and elbows[i] != Vector3.INF:
+						var far: float = elbow.distance_to(elbows[i])
+						_check(far < ELBOW_STEP, "%s : le coude %d saute de %.2f m" % [what, i, far])
+					elbows[i] = elbow
 				if weapon == "fists":
 					continue
 				var at := _weapon_at(box)
@@ -247,8 +512,8 @@ func _strikes() -> void:
 				if n == floori(windup * 60.0) - 1 and not move.get("flat", false):
 					var edge: Vector3 = held.get("edge", Vector3.RIGHT)
 					var ahead := (hold.basis * edge).normalized().dot((now - blade).normalized())
-					# Un fil selon X a deux tranchants ; les autres n'en ont qu'un.
-					ahead = absf(ahead) if edge == Vector3.RIGHT else ahead
+					# Un fil selon X a deux tranchants, sauf ONE_EDGED ; les autres n'en ont qu'un.
+					ahead = absf(ahead) if edge == Vector3.RIGHT and not weapon in ONE_EDGED else ahead
 					_check(ahead > 0.7, "%s : le tranchant n'est pas devant (%.2f)" % [what, ahead])
 				blade = now
 				if pose.grip_k < 0.999 or not (move.has("grip") and held.has("grip")):
@@ -375,22 +640,150 @@ func _fighter(info: Dictionary) -> FighterView:
 	return view
 
 
-## Tué en plein saut ou en selle, il tombe jusqu'au sol, sans y arriver d'un coup.
+func _resident(kind: String, info := {}) -> FighterView:
+	var stats: Dictionary = Catalog.KINDS[kind]
+	var view: FighterView = CreaturesView.make(kind)
+	root.add_child(view)
+	view.set_process(false)
+	view.setup({"id": 1, "kind": kind, "weapon": stats.get("archer", stats.get("weapon", "fists")),
+			"armor": stats.get("armor", 0), "shield": stats.get("shield", 0)}.merged(info, true))
+	return view
+
+
+## Mort : de quelque côté qu'il tombe, à l'arrêt ou en pleine course, rien ne passe sous le sol, aucun
+## membre ne saute d'un coup, et il finit couché, immobile.
+func _collapses() -> void:
+	for way: String in Collapse.WAYS:
+		for flip: bool in [false, true]:
+			for speed: float in [0.0, 6.0]:
+				var what := "mort « %s »%s à %.0f m/s" % [way, " en miroir" if flip else "", speed]
+				var motion := BodyMotion.new()
+				for frame in 40:
+					motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -speed)})
+				var pose := BodyPose.new()
+				motion.fill(pose)
+				_rig.pose(pose)
+				var fall := Collapse.new()
+				fall.start(way, pose, flip)
+				var last := _joints()
+				var head := _rig.neck.global_basis.get_rotation_quaternion()
+				for frame in int(Collapse.SECONDS * 60.0) + 30:
+					fall.fill(pose, frame / 60.0)
+					_rig.pose(pose)
+					var now := _joints()
+					var turned := head.angle_to(_rig.neck.global_basis.get_rotation_quaternion())
+					_check(turned < 0.3, "%s, %.2f s : la tête bascule de %.0f degrés d'un coup" % [what, frame / 60.0, rad_to_deg(turned)])
+					head = _rig.neck.global_basis.get_rotation_quaternion()
+					for i in now.size():
+						_check(now[i].y > -0.05, "%s, %.2f s : articulation %d à %.2f m sous le sol" % [what, frame / 60.0, i, -now[i].y])
+						var hop := now[i].distance_to(last[i])
+						_check(hop < 0.20, "%s, %.2f s : articulation %d saute de %.2f m" % [what, frame / 60.0, i, hop])
+						_check(frame < Collapse.SECONDS * 60.0 or hop < 0.0001, "%s : articulation %d bouge encore à la fin" % [what, i])
+					last = now
+				_check(_rig.chest.global_basis.y.y < 0.35, "%s : il ne finit pas couché" % what)
+				_check((_rig.head.global_transform * Vector3(0, 1.62, 0)).y < 0.3, "%s : sa tête ne repose pas" % what)
+
+
+## Où sont ses articulations : épaules, coudes, poignets, hanches, genoux, chevilles, puis le cou et le
+## sommet du crâne.
+func _joints(rig := _rig) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for pair: Array[Node3D] in [rig.arms, rig.elbows, rig.wrists, rig.legs, rig.knees, rig.ankles]:
+		for node in pair:
+			out.append(node.global_position)
+	out.append(rig.neck.global_position)
+	out.append(rig.neck.global_transform * Vector3(0, 0.25, 0))
+	return out
+
+
+## Tué en plein saut, en montant comme en tombant, ou en selle : il tombe jusqu'au sol sans y arriver d'un
+## coup, y finit couché, et aucun membre ne saute.
 func _killed_aloft() -> void:
 	Footing.ground = func(_x: float, _z: float) -> float: return 0.0
-	for info: Dictionary in [{"pos": Vector3(0, 4.0, 0)}, {"mount": "horse"}]:
-		var view := _fighter(info)
+	for case: Array in [["en l'air", {"pos": Vector3(0, 4.0, 0)}, 0.0], ["en montant", {"pos": Vector3(0, 0.5, 0)}, 12.0],
+			["en tombant", {"pos": Vector3(0, 2.0, 0)}, -9.0], ["en selle", {"mount": "horse"}, 0.0]]:
+		for away: Vector3 in [Vector3(0, 0, -2), Vector3(0, 0, 2), Vector3(2, 0, 0)]:
+			var what := "mort %s, frappé de %s" % [case[0], away]
+			var view := _fighter(case[1])
+			for frame in 40:
+				view._process(1.0 / 60.0)
+			var pose := BodyPose.new()
+			pose.copy(view._pose)
+			view.stand_in(view._rig.global_transform, pose, Vector3(0, case[2], 0), view.position + away)
+			view.play_death()
+			var before: float = view._rig.global_position.y
+			var last := _joints(view._rig)
+			for frame in 180:
+				view._process(1.0 / 60.0)
+				var now: float = view._rig.global_position.y
+				_check(before - now < 0.25, "%s : il tombe de %.2f m d'un coup" % [what, before - now])
+				var joints := _joints(view._rig)
+				for i in joints.size():
+					var hop := (joints[i] - last[i] - Vector3(0, now - before, 0)).length()
+					_check(hop < 0.20, "%s, %.2f s : articulation %d saute de %.2f m" % [what, frame / 60.0, i, hop])
+				last = joints
+				before = now
+			_check(absf(before) < 0.01 and last[-1].y < 0.35, "%s : il finit à %.2f m du sol, le crâne à %.2f m" % [what, before, last[-1].y])
+			view.free()
+	# Deux mètres au-dessus d'une côte : il se couche dessus, pas à plat.
+	Footing.ground = func(_x: float, z: float) -> float: return z * 0.36
+	for away: Vector3 in [Vector3(0, 0, -2), Vector3(0, 0, 2)]:
+		var view := _fighter({"pos": Vector3(0, 2.0, 0)})
 		view._process(1.0 / 60.0)
+		view.kick("hit", view.position + away)
 		view.play_death()
-		var before: float = view._rig.global_position.y
-		for frame in 120:
+		for frame in 180:
 			view._process(1.0 / 60.0)
-			var now: float = view._rig.global_position.y
-			_check(before - now < 0.25, "mort en l'air : il tombe de %.2f m d'un coup" % (before - now))
-			before = now
-		_check(before < 0.3 and before > -0.3, "mort en l'air : il reste à %.2f m du sol" % before)
+		for at: Vector3 in _joints(view._rig):
+			var high: float = (at.y - at.z * 0.36) / sqrt(1.0 + 0.36 * 0.36)
+			_check(high > -0.1 and high < 0.45, "mort en l'air au-dessus d'une côte, frappé de %s : une articulation à %.2f m du sol" % [away, high])
 		view.free()
 	Footing.ground = Callable()
+	# En boule, en pleine roulade : il se couche là où il roulait.
+	for ticks: int in [6, 12, 18, 21]:
+		var view := _fighter({})
+		view._process(1.0 / 60.0)
+		view.play_roll(Vector3.FORWARD)
+		for frame in ticks:
+			view._process(1.0 / 60.0)
+		var waist: Vector3 = view._rig.hips.global_transform * Body.WAIST
+		view.play_death()
+		var foot := view._dead_foot() - waist
+		_check(Vector2(foot.x, foot.z).length() < 0.5, "tué après %.2f s de roulade : son corps part à %.2f m" % [ticks / 60.0, Vector2(foot.x, foot.z).length()])
+		view.free()
+
+
+## Tué avant sa première image, ou à la place de mon personnage : il part d'une vraie pose, à sa hauteur.
+func _killed_at_once() -> void:
+	for info: Dictionary in [{}, {"mount": "horse"}]:
+		for mine: bool in [false, true]:
+			var what := "tué aussitôt%s%s" % [", en selle" if info.has("mount") else "", ", à ma place" if mine else ""]
+			var view := _fighter(info)
+			if mine:
+				var motion := BodyMotion.new()
+				for frame in 30:
+					motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -5), "mounted": info.has("mount")})
+				var pose := BodyPose.new()
+				motion.fill(pose)
+				view.stand_in(Transform3D(Basis.IDENTITY, Vector3(0, view._saddle, -0.4)), pose, Vector3(0, 0, -5), Vector3(0, 0, 2))
+			var high: float = view._saddle
+			view.play_death()
+			view._process(1.0 / 60.0)
+			var place := view._rig.transform * view._rig.hips.transform
+			_check(place.origin.y + Body.WAIST.y > high + 0.6, "%s : sa taille est à %.2f m" % [what, place.origin.y + Body.WAIST.y])
+			_check(not mine or view._rig.position.z < -0.4, "%s, en plein coup : il recule d'un coup" % what)
+			var apart: float = view._rig.ankles[0].global_position.distance_to(view._rig.ankles[1].global_position)
+			_check(apart > 0.12, "%s : ses jambes n'en font qu'une (%.2f m)" % [what, apart])
+			_check(not mine or view._collapse._way == Collapse.WAYS.front, "%s, frappé de dos en courant : il tombe sur le ventre" % what)
+			view.free()
+	for asleep: int in 2: # avant et après sa première image
+		var bandit := _resident("bandit", {"sleep": true})
+		for frame in asleep:
+			bandit._process(1.0 / 60.0)
+		bandit.play_death()
+		bandit._process(1.0 / 60.0)
+		_check(absf(bandit._rig.rotation.x - PI * 0.5) < 0.01 and bandit._rig.position.y > 0.0, "tué dans son sommeil, il se redresse")
+		bandit.free()
 
 
 ## À l'impact, la traînée finit à la pointe de l'arme, à pied comme en selle.
@@ -989,8 +1382,8 @@ func _things() -> void:
 		if ZoneThings.THINGS[name].has("piece"): # les autres sont faites de flammes ou de lumière
 			var piece: String = ZoneThings.THINGS[name].piece
 			_piece(name, piece, ZoneThings.THINGS[name].get("paint", piece.left(piece.rfind("_"))))
-	for piece: String in LootView.PICTURES:
-		_piece("butin", piece, LootView.PICTURES[piece])
+	for piece: String in LootView.WEAPONS.values() + LootView.SHIELDS:
+		_piece("butin", piece, LootView.Body.piece(piece).surface_get_name(0))
 	for kind: String in Catalog.KINDS:
 		for drop: Array in Catalog.KINDS[kind].get("drops", []): # [sorte, objet, niveau, chance]
 			_check(drop[0] != "weapon" or LootView.weapon_mesh(drop[1]) != null,

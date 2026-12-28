@@ -1,7 +1,7 @@
 extends SceneTree
 ## Serveur de recherche de partie : le serveur ici, trois joueurs dans leurs processus (par le
 ## jeu lui-même), et des clients hostiles. Tout en DTLS sur 127.0.0.1.
-## godot --headless --path . -s tests/finder_test.gd -- --port=7796
+## godot --headless --path . -s tests/finder_test.gd -- --port=7870
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const FinderServer := preload("res://src/net/finder_server.gd")
@@ -23,7 +23,7 @@ const CODE_FILE := "user://finder_code.txt"
 const FOLDER := "user://finder_test"
 
 var _errors := ErrorCounter.new()
-var _port := 7796
+var _port := 7870
 var _failures := 0
 var _checks := 0
 var _server := FinderServer.new()

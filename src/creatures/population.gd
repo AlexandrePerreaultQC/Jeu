@@ -16,6 +16,7 @@ const Trading := preload("res://src/game/trading.gd")
 const StableCatalog := preload("res://src/world/stable_catalog.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Breeds := preload("res://src/creatures/breeds.gd")
+const Folk := preload("res://src/creatures/folk.gd")
 const Archery := preload("res://src/creatures/archery.gd")
 const Leash := preload("res://src/creatures/leash.gd")
 const Routine := preload("res://src/creatures/routine.gd")
@@ -91,6 +92,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	_place_stabled(sim)
 	rng.seed = sim.seed_for("races")
 	Breeds.assign(list, _lairs(), rng)
+	rng.seed = sim.seed_for("gens")
+	Folk.assign(list, rng)
 	rng.state = kept
 	for c in list:
 		if c.stats.temper == "guard" and c.village >= 0:
@@ -375,9 +378,14 @@ func _near(sim: RefCounted, reach: PackedInt32Array, centre: Vector2, radius: fl
 	return Vector2.INF
 
 
-## Une créature de plus, ajoutée en cours de partie (entraînement, essais).
-func add(sim: RefCounted, kind: String, p: Vector2, group: int, village: int) -> Creature:
-	return _add(sim, kind, p, group, village)
+## Une créature de plus, ajoutée en cours de partie (entraînement, essais). ranged : son arme de
+## tireur (Catalog.RANGED), donnée avant de choisir son apparence.
+func add(sim: RefCounted, kind: String, p: Vector2, group: int, village: int, ranged := "") -> Creature:
+	var c := _add(sim, kind, p, group, village)
+	if ranged != "":
+		Archery.arm(c, ranged)
+	Folk.join(c, list)
+	return c
 
 
 ## La fait disparaître : ni butin, ni événement. Un cavalier doit d'abord être descendu.

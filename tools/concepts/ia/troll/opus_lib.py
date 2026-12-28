@@ -509,16 +509,23 @@ class Field:
             quads.append(q)
         return verts, np.concatenate(quads)
 
-    def object(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, detail=None, tidy=True):
+    def object(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, detail=None, tidy=True, cache=None):
         """Objet Blender allégé à tris triangles. weight(points) : 1 = allègement normal, moins =
         plus de triangles à cet endroit (0,5 : le visage). detail : le même volume, gravé en plus ;
         la peinture y lira les gravures, trop fines pour la maille. tidy : déplie les faces repliées
-        (à couper pour des dents, que ce nettoyage fondrait)."""
+        (à couper pour des dents, que ce nettoyage fondrait). cache(points) : vrai où rien ne se
+        voit ; ces faces partent avant l'allègement, tous les triangles vont au reste."""
         v, q = self.mesh()
         if len(v) == 0:
             raise ValueError('volume vide : %s' % name)
         if keep_largest:
             v, q = largest(v, q)
+        if cache is not None:
+            q = q[~np.asarray(cache(v), bool)[q].all(1)]
+            used = np.unique(q)
+            new = np.zeros(len(v), q.dtype)
+            new[used] = np.arange(len(used))
+            v, q = v[used], new[q]
         ob = raw_object(name, v, q, mat)
         if LIGHT:   # version du jeu : moins de triangles, sans toucher aux toutes petites pièces
             tris = max(min(tris, 120), tris * LIGHT_SHARE)
@@ -644,9 +651,9 @@ def raw_object(name, v, q, mat):
     return ob
 
 
-def unfold(ob, field, times=10):
+def unfold(ob, field, times=10, relax=6):
     """L'allègement replie parfois des faces dans les plis serrés (éclats noirs) : on fond leur
-    plus petit côté, puis on détend ce qui reste."""
+    plus petit côté, puis on détend ce qui reste, à partir du tour « relax »."""
     me = ob.data
     bm = bmesh.new()
     bm.from_mesh(me)
@@ -677,7 +684,7 @@ def unfold(ob, field, times=10):
             if any(v in busy for v in f.verts):
                 continue
             e = min(f.edges, key=lambda e: e.calc_length())
-            if turn_ > 5 or e.calc_length() > 0.012:  # trop grand pour être fondu : on détend
+            if turn_ >= relax or e.calc_length() > 0.012:  # trop grand pour être fondu : on détend
                 bmesh.ops.smooth_vert(bm, verts=list(f.verts), factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
             else:
                 chosen.append(e)
@@ -790,11 +797,59 @@ class Kitbag:
                 bm.from_mesh(me)
                 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
                 bm.to_mesh(me)
+                turned = inward(me)
+                if len(turned):
+                    bm.faces.ensure_lookup_table()
+                    bmesh.ops.reverse_faces(bm, faces=[bm.faces[i] for i in turned])
+                    bm.to_mesh(me)
                 bm.free()
             forme.soft(ob, angle)
             out.append(ob)
         self.parts = {}
         return out
+
+
+def inward(me):
+    """Faces des morceaux retournés comme un gant. recalc_face_normals se fie à la face la plus
+    lointaine, qui est parfois le dedans d'un rebord : on voyait au travers d'un tonneau. Un morceau
+    fermé dont le volume est négatif, ou presque fermé et bien négatif, regarde vers le dedans."""
+    me.calc_loop_triangles()
+    n = len(me.loop_triangles)
+    if n == 0:
+        return np.empty(0, np.int32)
+    co, tri, face = np.empty(len(me.vertices) * 3, F), np.empty(n * 3, np.int32), np.empty(n, np.int32)
+    edge, corner = np.empty(len(me.edges) * 2, np.int32), np.empty(len(me.loops), np.int32)
+    me.vertices.foreach_get('co', co)
+    me.loop_triangles.foreach_get('vertices', tri)
+    me.loop_triangles.foreach_get('polygon_index', face)
+    me.edges.foreach_get('vertices', edge)
+    me.loops.foreach_get('edge_index', corner)
+    co, tri, edge = co.reshape(-1, 3), tri.reshape(-1, 3), edge.reshape(-1, 2)
+    lab = np.arange(len(co), dtype=np.int32)
+    while True:
+        low, new = np.minimum(lab[edge[:, 0]], lab[edge[:, 1]]), lab.copy()
+        np.minimum.at(new, edge[:, 0], low)
+        np.minimum.at(new, edge[:, 1], low)
+        new = new[new]
+        if np.array_equal(new, lab):
+            break
+        lab = new
+    pieces, part = np.unique(lab[tri[:, 0]], return_inverse=True)
+    count = np.bincount(part)
+    mid = np.stack([np.bincount(part, co[tri][:, :, k].mean(1)) for k in range(3)], 1) / count[:, None]
+    q = co[tri] - mid[part][:, None]
+    volume = np.bincount(part, np.einsum('ij,ij->i', q[:, 0], np.cross(q[:, 1], q[:, 2])) / 6)
+    lo, hi = np.full((len(pieces), 3), np.inf), np.full((len(pieces), 3), -np.inf)
+    for k in range(3):
+        np.minimum.at(lo, part, co[tri[:, k]])
+        np.maximum.at(hi, part, co[tri[:, k]])
+    box = np.prod(np.maximum(hi - lo, 0.002), 1)
+    owner = np.searchsorted(pieces, lab[edge[:, 0]])
+    owner = np.where(np.isin(lab[edge[:, 0]], pieces), owner, 0)
+    single = np.bincount(corner, minlength=len(edge)) == 1
+    free = np.bincount(owner, single, len(pieces)) / np.maximum(np.bincount(owner, minlength=len(pieces)), 1)
+    bad = np.where(free < 0.02, volume < 0, volume < -0.3 * box)
+    return np.unique(face[bad[part]])
 
 
 def frames(P, up=None):

@@ -10,7 +10,7 @@ const Massif := preload("res://src/world/massif.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
 const Archery := preload("res://src/creatures/archery.gd")
-const GoblinView := preload("res://src/view/goblin_view.gd")
+const CreaturesView := preload("res://src/view/creatures_view.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const CaveLoot := preload("res://src/game/cave_loot.gd")
 const Rules := preload("res://src/game/rules.gd")
@@ -408,10 +408,8 @@ func _test_bots() -> void:
 
 
 func _test_views() -> void:
-	for kind: String in Creatures.KINDS:
-		if Creatures.KINDS[kind].get("view", "") != "goblin":
-			continue
-		var goblin := GoblinView.new()
+	for kind: String in ["goblin", "goblin_archer", "goblin_chief"]:
+		var goblin: Node3D = CreaturesView.make(kind)
 		root.add_child(goblin)
 		goblin.setup({"id": 3, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 2.0, "weapon": "dagger", "armor": 0, "shield": 0})
 		goblin._process(0.1)
