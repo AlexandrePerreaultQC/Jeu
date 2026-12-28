@@ -40,7 +40,7 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	var hx := s.x * 0.5
 	var hz := s.z * 0.5
 	var tint: float = b.tint
-	var style: Dictionary = HomeCatalog.HOMES[b.kind]
+	var style: Dictionary = HomeCatalog.style_of(b)
 	if plan.get("open", false):
 		_site(mb, glow, xf, style, plan, tint, depth)
 		return
@@ -329,42 +329,44 @@ const GATE_DARK := Color(0.36, 0.34, 0.34)
 const GATE_ROOF := Color(0.30, 0.24, 0.30)
 const GATE_WOOD := Color(0.45, 0.29, 0.16)
 const GATE_IRON := Color(0.20, 0.20, 0.23)
+const TownMesh := preload("res://src/world/town_mesh.gd")
 const GATE_DEEP := 4.0 ## m : la maçonnerie descend d'autant sous le sol du bourg
 const GATE_SILL := 0.7 ## m : les battants aussi, sur un sol inégal
 
 
 ## L'arche d'une porte de ville, portée par son premier pilier : d'un pilier à l'autre, sur
 ## « span » mètres de passage.
-static func gate_arch(mb: MeshBuilder, xf: Transform3D, post: Vector3, span: float) -> void:
+static func gate_arch(mb: MeshBuilder, xf: Transform3D, post: Vector3, span: float, look: Dictionary) -> void:
 	var a := post.x * 0.5
-	mb.box(xf, Vector3(a, 4.7, -0.7), Vector3(a + span, 5.6, 0.7), GATE_DARK)
+	mb.box(xf, Vector3(a, 4.7, -0.7), Vector3(a + span, 5.6, 0.7), look.dark)
 	var teeth := int(span / 1.5)
 	for k in teeth:
 		var x := a + (k + 0.5) * span / teeth
-		mb.box(xf, Vector3(x - 0.35, 5.6, -0.7), Vector3(x + 0.35, 6.1, 0.7), GATE_STONE)
+		mb.box(xf, Vector3(x - 0.35, 5.6, -0.7), Vector3(x + 0.35, 6.1, 0.7), look.stone)
 
 
-static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3, tint: float) -> void:
+static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3, tint: float,
+		look := TownMesh.PLAIN) -> void:
 	const BARK := Color(0.33, 0.22, 0.13)
 	const CUT := Color(0.83, 0.66, 0.42)
 	var h := size * 0.5
 	match shape:
 		"crag", "rockwall", "boulder", "menhir", "ruinwall", "grave", "bones", "relic", "deadtree", "mound":
-			LairMesh.build(mb, xf, shape, size, tint)
+			LairMesh.build(mb, xf, shape, size, tint, look.get("rock", LairMesh.ROCK))
 		"cart", "hay", "barrels", "crates", "firewood", "stall", "rack":
 			DecorMesh.build(mb, xf, shape, size, tint)
 		"gatepost": # pilier de porte, débord et chaperon
-			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z), Vector3(h.x, size.y - 0.5, h.z), GATE_STONE)
-			mb.box(xf, Vector3(-h.x - 0.15, -GATE_DEEP, -h.z - 0.15), Vector3(h.x + 0.15, 0.9, h.z + 0.15), GATE_DARK)
-			mb.box(xf, Vector3(-h.x - 0.2, size.y - 0.5, -h.z - 0.2), Vector3(h.x + 0.2, size.y - 0.15, h.z + 0.2), GATE_DARK)
-			mb.cone(xf, Vector3(0, size.y - 0.15, 0), h.x * 1.2, 0.0, 1.3, 4, GATE_ROOF, PI * 0.25)
+			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z), Vector3(h.x, size.y - 0.5, h.z), look.stone)
+			mb.box(xf, Vector3(-h.x - 0.15, -GATE_DEEP, -h.z - 0.15), Vector3(h.x + 0.15, 0.9, h.z + 0.15), look.dark)
+			mb.box(xf, Vector3(-h.x - 0.2, size.y - 0.5, -h.z - 0.2), Vector3(h.x + 0.2, size.y - 0.15, h.z + 0.2), look.dark)
+			TownMesh.gate_turret(mb, xf, size, look)
 		"gatewing": # courtine entre la porte et le rempart
-			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z), Vector3(h.x, size.y, h.z), GATE_STONE)
-			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z - 0.2), Vector3(h.x, 0.9, h.z + 0.2), GATE_DARK)
+			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z), Vector3(h.x, size.y, h.z), look.stone)
+			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z - 0.2), Vector3(h.x, 0.9, h.z + 0.2), look.dark)
 			var teeth := maxi(int(size.x / 1.5), 1)
 			for k in teeth:
 				var x := -h.x + (k + 0.5) * size.x / teeth
-				mb.box(xf, Vector3(x - 0.35, size.y, -h.z), Vector3(x + 0.35, size.y + 0.55, h.z), GATE_STONE)
+				mb.box(xf, Vector3(x - 0.35, size.y, -h.z), Vector3(x + 0.35, size.y + 0.55, h.z), look.stone)
 		"gateleaf": # battant ouvert, contre le passage : planches et pentures de fer
 			mb.box(xf, Vector3(-h.x, -GATE_SILL, -h.z), Vector3(h.x, size.y, h.z), GATE_WOOD)
 			for k in range(1, 6):

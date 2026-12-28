@@ -76,7 +76,9 @@ static func _start(sim: RefCounted, c: RefCounted, key: String, locked := Vector
 	var windup: float = float(move.windup) * (Catalog.RAGE_WINDUP
 			if c.stats.has("fierce") and enraged(c) else 1.0) \
 			* (1.0 + sim.population.rng.randf() * Catalog.WINDUP_JITTER)
-	m.cast = {"key": key, "at": sim.time + windup, "zones": zones, "dir": dir, "struck": {}, "done": {}}
+	# « from » : d'où l'on juge les murs, même si on le bouscule pendant son élan.
+	m.cast = {"key": key, "at": sim.time + windup, "zones": zones, "dir": dir, "from": c.pos,
+			"struck": {}, "done": {}}
 	# Des vagues : il reste pris jusqu'à la dernière.
 	m.busy_until = sim.time + windup + last_delay(zones) + float(move.recover)
 	if not m.has("ready"):
@@ -252,10 +254,11 @@ static func _floor(sim: RefCounted, p: Vector2) -> Vector3:
 	return Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)
 
 
-## Ce point est-il dans la zone, à « margin » près ?
-static func inside(zone: Dictionary, p: Vector3, margin := MARGIN) -> bool:
+## Ce point est-il dans la zone, à « margin » près ? floor_y : le sol dessiné sous ce point,
+## quand la zone suit une pente.
+static func inside(zone: Dictionary, p: Vector3, margin := MARGIN, floor_y := NAN) -> bool:
 	var origin: Vector3 = zone.pos
-	if absf(p.y - origin.y) > LEVEL:
+	if absf(p.y - origin.y) > LEVEL and (is_nan(floor_y) or absf(p.y - floor_y) > LEVEL):
 		return false
 	var to := Vector2(p.x - origin.x, p.z - origin.z)
 	var dir: Vector2 = zone.dir
@@ -265,7 +268,7 @@ static func inside(zone: Dictionary, p: Vector3, margin := MARGIN) -> bool:
 		"ring":
 			return to.length() <= float(zone.radius) + margin and to.length() >= float(zone.inner) - margin
 		"cone":
-			return to.length() <= float(zone.radius) + margin and (to.length() < 1.2
+			return to.length() <= float(zone.radius) + margin and (to.length() <= Catalog.CONE_NEAR
 					or absf(dir.angle_to(to)) <= deg_to_rad(zone.angle))
 		"line":
 			var along := to.dot(dir)
@@ -288,14 +291,16 @@ static func _strike(sim: RefCounted, c: RefCounted, cast: Dictionary) -> bool:
 		if cast.done.has(i) or sim.time < float(cast.at) + float(zone.delay) - 0.001:
 			continue
 		cast.done[i] = true
+		var from: Vector3 = cast.get("from", c.pos)
 		if zone.has("linger"):
 			var hazards: Array = c.boss.get_or_add("hazards", [])
 			hazards.append({"zone": zone, "cause": move.cause, "until": sim.time + float(zone.linger), "struck": struck,
-					"sight": move.get("sight", false), "from": c.pos})
+					"sight": move.get("sight", false), "from": from})
 		for f: RefCounted in _within_reach(sim, c, zone):
-			if struck.has(f.id) or f.rolling_safe() or not inside(zone, f.pos):
+			if struck.has(f.id) or f.rolling_safe() \
+					or not inside(zone, f.pos, MARGIN, sim.ground.ground_y(f.pos.x, f.pos.z)):
 				continue
-			if move.get("sight", false) and not _open(sim, c.pos, f):
+			if move.get("sight", false) and not _open(sim, from, f):
 				continue
 			struck[f.id] = sim.time
 			_hurt(sim, c, f, damage, move.cause)
@@ -332,7 +337,8 @@ static func _linger(sim: RefCounted, c: RefCounted) -> void:
 		var struck: Dictionary = hazard.struck
 		for f: RefCounted in _within_reach(sim, c, hazard.zone):
 			if sim.time - float(struck.get(f.id, -INF)) < Catalog.LINGER_EVERY - 0.001 or f.rolling_safe() \
-					or not inside(hazard.zone, f.pos, 0.0) or (hazard.sight and not _open(sim, hazard.from, f)):
+					or not inside(hazard.zone, f.pos, 0.0, sim.ground.ground_y(f.pos.x, f.pos.z)) \
+					or (hazard.sight and not _open(sim, hazard.from, f)):
 				continue
 			struck[f.id] = sim.time
 			_hurt(sim, c, f, float(Rules.cause(hazard.cause).damage) * Catalog.LINGER_PART, hazard.cause)

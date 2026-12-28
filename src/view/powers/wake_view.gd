@@ -29,7 +29,7 @@ func setup(key: String) -> void:
 	_life = look.life
 	_beat = _life * 1.2 / (SPINE - 2) # le retard d'un ruban tient aussi dans la mémoire
 	_paint = Parts.paint("ribbon", key, {"life": _life, "beat": _beat, "tip": look.get("tip", 0.0),
-			"blunt": look.get("blunt", 0.0)}, 1)
+			"blunt": look.get("blunt", 0.0), "power": look.get("power", 1.0)}, 1)
 	material_override = _paint
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3.ONE * -ROOM, Vector3.ONE * ROOM * 2.0)

@@ -1,12 +1,13 @@
 # Autels de brume et pouvoirs
 
-Demande d'Alexandre (26 décembre) : Bond du renard, Dash, Boule de feu, Sprint.
+Demande d'Alexandre (26 décembre) : Bond du renard, Dash, Boule de feu, Sprint. Ensuite, le bond
+est devenu le saut de tous : il reste trois pouvoirs.
 
 ## Règles
 
-- Douze autels sur l'île (trois par pouvoir), à la couleur de leur pouvoir : une lueur et
-  une note les annoncent. La boule de feu est près du château, le bond à mi-chemin, le Dash
-  et le Sprint vers les côtes.
+- Neuf autels sur l'île (trois par pouvoir), à la couleur de leur pouvoir : une lueur et
+  une note les annoncent. La boule de feu est près du château, le Dash et le Sprint
+  vers les côtes.
 - Prier : E près de l'autel, puis 3 s immobile. Bouger, frapper ou être touché interrompt.
   L'autel dort ensuite 45 s.
 - Un seul pouvoir à la fois ; en prendre un autre remplace l'ancien. La mort le fait perdre.
@@ -15,7 +16,6 @@ Demande d'Alexandre (26 décembre) : Bond du renard, Dash, Boule de feu, Sprint.
 |---|---|---|---|---|
 | Dash | Ctrl (ou F) | remplace la roulade : 0,2 s au lieu de 0,45, on réattaque plus vite | 12,5 d'endurance (moitié) | aucune |
 | Sprint | F | 6 s de course 35 % plus rapide, sans fatigue | rien | 20 s |
-| Bond du renard | F | bond de 5 m de haut et environ 13 m ; le rempart en fait 11 | 15 | 10 s |
 | Boule de feu | F | incantation 0,8 s (marche lente), explosion de 3 m, 40 dégâts ; un bouclier l'arrête en partie | 35 | 8 s |
 
 À la manette : RB + LT.
@@ -25,14 +25,14 @@ Demande d'Alexandre (26 décembre) : Bond du renard, Dash, Boule de feu, Sprint.
 Chaque pouvoir a trois couleurs : la sienne (`color` dans `POWERS`), un cœur clair et un bord
 sombre (`core`, `deep` dans `LOOKS`). Tout le reste en découle : lueurs, rubans, runes, icône.
 
-| Moment | Dash | Sprint | Bond du renard | Boule de feu |
-|---|---|---|---|---|
-| on le porte | deux feux follets rapides | deux feux aux chevilles | un feu qui sautille, longue queue | un feu lent et des braises |
-| on s'en sert | rubans de vent et silhouettes du corps, un pied loin devant | traits d'or, ailes aux chevilles | queue de renard, poussière au départ et à la retombée | flamme dans la main gauche, lancer, boule à traîne |
-| à la fin | les pieds freinent | les ailes se replient | | flash, flammes, fumée, sol noirci 6 s |
+| Moment | Dash | Sprint | Boule de feu |
+|---|---|---|---|
+| on le porte | deux feux follets rapides | deux feux aux chevilles | un feu lent et des braises |
+| on s'en sert | rubans de vent et silhouettes du corps, un pied loin devant | traits d'or, ailes aux chevilles | flamme dans la main gauche, lancer, boule à traîne |
+| à la fin | les pieds freinent | les ailes se replient | flash, flammes, fumée, sol noirci 6 s |
 
 - **L'autel** : cinq pierres levées en demi-cercle, taillées selon la famille (vent, ailes,
-  oreilles de renard, braises), un bassin de brume et un médaillon où flotte l'emblème. Des
+  braises), un bassin de brume et un médaillon où flotte l'emblème. Des
   runes et un voile d'aurore l'éclairent ; tout s'éteint pendant ses 45 s de repos, puis se
   rallume d'un éclat. L'herbe ne pousse pas entre les dalles.
 - **La prière** : un genou en terre, l'arme plantée devant soi. Les runes s'allument une pierre
@@ -42,6 +42,27 @@ sombre (`core`, `deep` dans `LOOKS`). Tout le reste en découle : lueurs, rubans
   brille quand le pouvoir revient. Aucun message ne suit le joueur.
 
 Rien ici ne change une règle : la vue ne lit que ce que le client sait déjà.
+
+## Le grand saut (tout le monde)
+
+La touche de saut fait l'ancien « bond du renard » : 5 m de haut, environ 13 m en mouvement
+(sur place, on monte et retombe au même endroit). Il coûte 15 d'endurance ; sans ce souffle, on
+ne fait qu'un petit saut. Un appui, un saut. Ni le rempart (11 m) ni la porte close ne se
+franchissent. Les bots s'en servent pour fuir ou fondre sur un ennemi. Chiffres :
+`Rules.JUMP` (`src/game/rules.gd`). Le client envoie l'intention « jump », le serveur paie et
+accorde la hauteur.
+
+On le voit et on l'entend sans cesse : il reste discret. Une courte queue de renard pendant la
+montée (« lasts », en secondes), un peu de poussière au départ et à la retombée, un froissement
+d'étoffe qui ne porte pas plus loin qu'un pas de course. Rien ne passe devant la visée à la
+descente. Le petit saut de qui n'a plus de souffle ne montre rien, un saut au-delà de 70 m
+(`NEAR`, `power_view.gd`) non plus. Réglages : `leap` dans `LOOKS`,
+`leap` et `landing` dans `BURSTS` (`power_looks.gd`), `leap` dans `sound_catalog.gd`. Mes effets
+partent avec mon geste. Ceux des autres : le bruit part à l'annonce du serveur,
+`power_used(id, "leap")` ; ce qu'on voit attend le corps affiché, un peu en retard sur elle.
+
+L'eau freine qui y marche, roule ou chevauche, d'autant plus qu'elle est profonde (moitié de la
+vitesse au plus) : `Rules.WADE`.
 
 ## Où changer quoi
 
@@ -60,15 +81,12 @@ Rien ici ne change une règle : la vue ne lit que ce que le client sait déjà.
 | sons | `dash`, `sprint`, `leap`, `fire_*`, `prayer`, `power_gain`, `altar_hum` dans `src/audio/sound_catalog.gd` ; notes des pierres : `ALTAR`, même fichier |
 | couper les autels | réglage de partie « Autels de brume » |
 
-**Ajouter un pouvoir** : une entrée dans `POWERS` (règles), une dans `LOOKS` (apparence), son
-icône dans `icons.gd`, qui sert aussi d'emblème sur l'autel, et son bruit dans `EVENTS`
-(`sound_catalog.gd`), à la même clé. Le test « lueurs » dit ce qui manque. Un éclat nouveau est
-une entrée de `BURSTS`, faite des pièces de `power_parts.gd`. Tout ce qui est dans ces tables est dessiné une
-fois derrière l'écran de chargement (`power_samples.gd`), sans rien à ajouter.
-
-Retirer un pouvoir de `POWERS` suffit : son apparence reste utilisable. Un saut qui annonce
-`power_used(id, "leap")` garde sa poussière et sa queue de renard sans que le bond soit un
-pouvoir d'autel.
+**Ajouter un pouvoir** : une entrée dans `POWERS` (règles), une dans `LOOKS` (apparence, avec
+« aura » autour de qui le porte et « altar » pour ses pierres), son icône dans `icons.gd`, qui sert
+aussi d'emblème sur l'autel, et son bruit dans `EVENTS` (`sound_catalog.gd`), à la même clé. Le
+test « lueurs » dit ce qui manque. Un éclat nouveau est une entrée de `BURSTS`, faite des pièces
+de `power_parts.gd`. Tout ce qui est dans ces tables est dessiné une fois derrière l'écran de
+chargement (`power_samples.gd`), sans rien à ajouter.
 
 ## Voir et tester
 
@@ -84,5 +102,5 @@ Tests (`tools/test.sh`) : « pouvoirs » (`tests/powers_test.gd`) pour les règl
 autels, « lueurs » (`tests/power_look_test.gd`) pour l'apparence : chaque réglage existe dans son
 shader, tout effet disparaît après usage, aucun geste ne saute d'une image à l'autre.
 
-Le serveur décide de tout ; il n'accepte la vitesse du Sprint et la hauteur du bond que si le
-pouvoir a été accordé. Le numéro du protocole réseau est dans `src/net/net_rules.gd`.
+Le serveur décide de tout ; il n'accepte la vitesse du Sprint que si le pouvoir a été accordé,
+et la hauteur du grand saut que s'il l'a payé. Le numéro du protocole réseau est dans `src/net/net_rules.gd`.

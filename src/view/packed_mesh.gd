@@ -51,6 +51,19 @@ static func pack(mesh: ArrayMesh) -> Resource:
 	return file
 
 
+## Change la couleur des sommets d'une maille déjà tassée, sans toucher au reste.
+static func recolor(file: Resource, colors: PackedColorArray) -> void:
+	var data: Dictionary = file.get_meta(DATA)
+	var columns: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+	for color in colors:
+		columns[0].append(color.r8)
+		columns[1].append(color.g8)
+		columns[2].append(color.b8)
+		columns[3].append(color.a8)
+	for k in 4:
+		data[["r", "g", "b", "a"][k]] = _squeeze(columns[k])
+
+
 static func unpack(file: Resource) -> ArrayMesh:
 	return build(spread(file))
 

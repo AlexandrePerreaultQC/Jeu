@@ -14,6 +14,14 @@ const LEAVES := {
 	"roche": {"skin": "rocher", "puff": 0.0, "still": true},
 	"chene": {"skin": "feuilles", "heart": Vector3(0, 4.2, 0), "through": Vector3(0.18, 0.22, 0.07)},
 	"sapin": {"skin": "aiguilles", "heart": Vector3(0, 3.6, 0), "puff": 0.55, "through": Vector3(0.12, 0.18, 0.10)},
+	# La campagne (countryside_view.gd) : les mêmes images, d'autres teintes.
+	"chene_roux": {"skin": "feuilles", "heart": Vector3(0, 4.2, 0), "through": Vector3(0.24, 0.12, 0.04),
+			"tint": Vector3(2.5, 0.78, 0.35)},
+	"chene_jaune": {"skin": "feuilles", "heart": Vector3(0, 4.2, 0), "through": Vector3(0.28, 0.22, 0.05),
+			"tint": Vector3(2.5, 1.55, 0.35)},
+	"pommier": {"skin": "feuilles", "heart": Vector3(0, 2.9, 0), "through": Vector3(0.18, 0.22, 0.07)},
+	"chene_geant": {"skin": "feuilles", "heart": Vector3(0, 19.0, 0), "depth_reach": 9.0,
+			"through": Vector3(0.10, 0.15, 0.05), "tint": Vector3(0.70, 0.82, 0.68)},
 	"palmier": {"skin": "palme", "heart": Vector3(1.3, 4.8, 0), "puff": 0.4, "through": Vector3(0.18, 0.24, 0.08)},
 }
 ## Le buisson (bush_leaves.gdshader).

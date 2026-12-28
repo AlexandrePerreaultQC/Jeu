@@ -10,7 +10,6 @@ const CELL := 4.0        ## côté des cases de recherche
 const BODY := 0.3        ## demi-largeur d'un corps humain
 const MAX_GIRTH := 0.9   ## le plus large des êtres à dévier (rayon en plus d'un corps)
 const TOUCH := 0.25      ## à cette distance du bord, on le touche
-const ROCKS := ["rock"]  ## sortes du décor planté qui ont le rayon d'un rocher
 
 ## Vector2i -> Array de [centre, rayon] (rond) ou [centre, demi-côtés, rotation] (boîte).
 var _cells := {}
@@ -19,8 +18,7 @@ var _cells := {}
 func setup(data: IslandData) -> void:
 	_cells.clear()
 	for t: Dictionary in data.trees:
-		var radius: float = (IslandData.ROCK_RADIUS if t.kind in ROCKS else IslandData.TRUNK_RADIUS) \
-				* float(t.scale)
+		var radius: float = IslandData.trunk_radius(t.kind) * float(t.scale)
 		var p := Vector2(t.pos.x, t.pos.z)
 		_add(p, radius + BODY + MAX_GIRTH, [p, radius])
 	for b: Dictionary in data.buildings:

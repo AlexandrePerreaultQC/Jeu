@@ -27,15 +27,17 @@ func setup(at: Vector3) -> void:
 	var ghosts := Ghosts.new()
 	add_child(ghosts)
 	for key: String in Looks.LOOKS:
-		var altar := AltarView.new()
-		add_child(altar)
-		altar.setup(key, at, level)
-		altar.pray(0.5, at + Vector3.UP)
-		altar.advance(MOMENT, true, at)
+		if Looks.LOOKS[key].has("altar"):
+			var altar := AltarView.new()
+			add_child(altar)
+			altar.setup(key, at, level)
+			altar.pray(0.5, at + Vector3.UP)
+			altar.advance(MOMENT, true, at)
 		var bearer := BearerView.new()
 		add_child(bearer)
+		var held := key if Looks.LOOKS[key].has("aura") else ""
 		for step in 2: # la première image des rubans ne fait que poser leur départ
-			bearer.show_state({"key": key, "runs": [key], "cast": true}, at + Vector3.RIGHT * 0.2 * step, rig, true, MOMENT)
+			bearer.show_state({"key": held, "runs": [key], "cast": true}, at + Vector3.RIGHT * 0.2 * step, rig, true, MOMENT)
 		if Looks.LOOKS[key].has("ghosts"):
 			ghosts.drop(at, Vector3.FORWARD, key)
 			ghosts.glaze(rig, key, MOMENT * 4.0)

@@ -52,6 +52,22 @@ Ajouter une forme :
 
 Une aile à étage demande que la maison ait `upstairs` (hauteur du plancher) et que l'escalier (`stair`, une entrée de `DeckPlan.UPSTAIRS`) tienne dans la première aile.
 
+## Styles des bourgs, hautes villes et citadelle
+
+Tout est dans `src/world/town_catalog.gd` : une entrée de `STYLES`, puis son nom dans `ORDER` (par niveau de village). `town_plan.gd` bâtit (terrasses, canal, douves, ponts, beffroi), `town_mesh.gd` dessine.
+
+| Style | Où | Ce qui change |
+| --- | --- | --- |
+| `timbers` | les cinq bourgs | colombages, tuiles rouges, maisons autour d'une place pavée, beffroi à horloge |
+| `slate` | une haute ville | pierre claire, ardoise bleue, bannières bleues |
+| `terraces` | une haute ville | deux terrasses de 3,2 m, cinq grands escaliers praticables, beffroi en haut |
+| `canals` | une haute ville | douve d'eau autour du rempart, canal à gradins, deux ponts de pierre ; l'eau compte comme une rivière |
+
+- La citadelle est l'entrée `CITADEL` : quatre portes, chacune avec son pont de pierre sur la douve rouge ; elles s'ouvrent toutes ensemble. La salle du trône garde sa porte unique.
+- Les tours rondes (`IslandData.round_towers()`) sont des cylindres pour l'écran, la simulation et les bots.
+- `GATE_LANE` (générateur) : une porte de ville est décalée ou élargie jusqu'à ce que la grille de marche y passe.
+- Images : `tools/capture_towns.gd` (`--seed`, `--out`, `--only=slate,castle`, `--night`).
+
 ## Toits
 
 `src/world/roof_plan.gd` est la seule description des toits (`BuildingPlan.make(b).roof`). Le dessin (`facade_mesh.gd`, `home_mesh.gd`), la collision à l'écran (`island_view.gd`), les flèches (`homes.gd`), la marche sur les toits (`decks.gd`), les cheminées et les caisses la lisent. Tout est dans le repère de la maison (x le long, z vers la façade, y = 0 au sol ; `Transform3D(Basis(Vector3.UP, b.rot), b.pos)` mène au monde).
@@ -228,3 +244,17 @@ Sur la carte, la montagne garde son vrai relief et chaque entrée porte une peti
 - **Épave des naufrageurs** : deux par île au plus, près de l'eau, gardées (`"wrecker_wreck"` dans `src/world/place_catalog.gd` ; `wrecker` et `wreck_master` dans `src/creatures/creature_catalog.gd`). Le maître laisse un sabre d'abordage, et parfois une longue-vue. Les épaves simples restent sans garde.
 - **Armes** : marteau de guerre (villages riches), hallebarde (villages moyens et riches), toutes deux à deux mains, et sabre d'abordage (maître naufrageur seulement). Fiches dans `WEAPONS` (`src/game/rules.gd`).
 - **Longue-vue** : objet qui prend une case d'arme (au pied des tours en ruine, dans les villages moyens et riches, parfois sur un maître naufrageur). Tenir la garde ou l'attaque pour regarder à travers : vue rapprochée, à la première personne ; le repère posé vise ce qu'on regarde. `"scope"` dans `WEAPONS`, lentille dans `src/ui/spyglass_view.gd`.
+
+## Campagne : bosquets et fermes
+
+Réglages : `src/world/countryside_catalog.gd` ; pose : `countryside.gd` (après tout le reste, avec
+son propre hasard) ; dessin : `src/view/countryside_view.gd`. Maquettes 44 et 45.
+
+- **Bosquets** : arbres géants, marais aux lucioles (mares peu profondes, passerelle de planches,
+  herbes où s'accroupir), cercle de pierres levées autour d'un cristal en forêt d'automne. Les
+  troncs, pierres, cristal et meules sont des entrées de `IslandData.TRUNKS` : ils arrêtent pas et
+  flèches, et se voient à toutes les distances dans tous les affichages.
+- **Fermes** : entrée « farm » de `PlaceCatalog` (maison à colombages, grange rouge, coffre,
+  moutons), plus meules, champ de blé, verger de pommiers et clôtures. Les clôtures n'ont pas de
+  collision : on les enjambe, personne n'y reste coincé.
+- Images : `tools/capture_countryside.gd`.

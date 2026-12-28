@@ -57,6 +57,7 @@ class Bete:
         L.PLACES.clear()
         s = shapes()[kind]
         self.kind, self.folder, self.family, self.s = kind, folder, family, s
+        self.view = None                                     # cadrage du gros plan (frame)
         self.leg, self.long, self.wide, self.deep, self.hump, self.thick = (float(s.get(k, 0)) for k in ('leg', 'long', 'wide', 'deep', 'hump', 'thick'))
         self.hi = self.leg + self.deep                       # le dos
         self.down = self.leg + 0.06                          # épaules et hanches
@@ -132,6 +133,10 @@ class Bete:
 
     # --- sortie ---
 
+    def frame(self, at, radius):
+        """Cadrage du gros plan : centre (repère de la bête) et rayon."""
+        self.view = [round(float(v), 3) for v in at] + [radius]
+
     def finish(self, size=None, density=None, regions=None, relief=0.85, ao_distance=None, **more):
         pieces = {'%s_%s' % (self.family, p): obs for p, obs in self.pieces.items() if obs}  # comme leur image
         os.makedirs(self.folder, exist_ok=True)
@@ -150,6 +155,8 @@ class Bete:
             json.dump(self.lamps, open(file, 'w'))
         elif os.path.exists(file):
             os.remove(file)
+        if self.view:
+            json.dump(self.view, open(os.path.join(self.folder, 'cadre.json'), 'w'))
         print('DURÉE %.0f s' % (time.time() - self.start), flush=True)
         return out
 

@@ -119,7 +119,7 @@ const SOUNDS := {
 				{"bp": [[310.0, 8.0], [760.0, 10.0, 0.7], [1680.0, 12.0, 0.35]], "d": 24.0, "gain": 2.6},
 				{"hp": 900.0, "lp": 3500.0, "d": 90.0, "gain": 0.7}]},
 	"parry": {"volume": -4.0, "range": 45.0, "pitch": 0.04, "variants": 2, "priority": 3, "limit": 4,
-			"len": 0.65, "color": 0.03, "layers": [
+			"len": 0.65, "color": 0.03, "peak": 0.7, "layers": [
 				{"src": "sine", "f": 1480.0, "d": 7.0},
 				{"src": "sine", "f": 2290.0, "d": 8.0, "gain": 0.8},
 				{"src": "sine", "f": 3710.0, "d": 11.0, "gain": 0.6},
@@ -413,16 +413,17 @@ const SOUNDS := {
 				{"src": "sine", "f": 523.3, "d": 1.6, "r": 1.4, "gain": 0.5},
 				{"src": "sine", "f": 784.0, "at": 0.07, "d": 2.2, "gain": 0.3},
 				{"lp": [1700.0, 400.0], "len": 0.7, "d": 5.0, "gain": 0.3}]},
-	# Le Dash perce la brume, le Sprint prend le vent, le Bond s'arrache du sol.
+	# Le Dash perce la brume, le Sprint prend le vent. Le Bond est le saut de tous : à peine plus
+	# fort qu'un pas de course, il ne trahit pas plus loin.
 	"dash": {"volume": -5.0, "range": 34.0, "pitch": 0.06, "variants": 3, "priority": 2, "limit": 4,
 			"len": 0.5, "peak": 0.7, "layers": [
 				{"hp": 300.0, "lp": [5000.0, 600.0], "a": 0.01, "d": 7.0}]},
 	"sprint": {"volume": -6.0, "range": 34.0, "pitch": 0.05, "variants": 2, "priority": 2, "limit": 3,
 			"len": 1.6, "peak": 0.65, "layers": [
 				{"hp": 120.0, "lp": [1800.0, 500.0], "a": 0.14, "r": 1.1}]},
-	"leap": {"volume": -5.0, "range": 34.0, "pitch": 0.05, "variants": 2, "priority": 2, "limit": 3,
-			"len": 0.85, "peak": 0.7, "layers": [
-				{"hp": 200.0, "lp": [900.0, 3000.0], "a": 0.05, "r": 0.6}]},
+	"leap": {"volume": -13.0, "range": 24.0, "pitch": 0.1, "variants": 3, "priority": 1, "limit": 4,
+			"len": 0.42, "peak": 0.5, "layers": [
+				{"hp": 150.0, "lp": [700.0, 2000.0], "a": 0.03, "r": 0.28}]},
 	# Boule de feu : l'incantation dure celle de POWERS.fire, puis le lancer et l'explosion.
 	"fire_cast": {"volume": -4.0, "range": 55.0, "pitch": 0.03, "variants": 2, "priority": 3, "limit": 3,
 			"len": 0.8, "peak": 0.75, "layers": [

@@ -166,7 +166,9 @@ def jarl(b, q, dressed, hd, p, cut):
         fibule(bag, c, head.normal(c, .02)[0], .020, False)
     # crinière : natte de crête, nattes croisées en losanges, anneaux aux croisements
     line = C.crete(b, q, hd, both, 40, .03, .97)
-    C.natte(bag, 'natte_longue', line[::2] + (0, .008, 0), .0215, 26, None, up=(1, 0, 0), end=.72)
+    top = line[::2] + (0, .008, 0)
+    top[0] -= (0, .024, 0)                                                                        # elle sort du toupet, entre les oreilles
+    C.natte(bag, 'natte_longue', top, .0215, 26, None, up=(1, 0, 0), end=.72, start=(.12, .45, .80))
     pick = line[np.linspace(2, 37, 8).astype(int)]
     drop = lambda a, k, out: both.settle(a + np.array([-.050 - .010 * k, -.095 * k, .012 * k]), out)[0]
     r1 = [drop((pick[i] + pick[i + 1]) / 2, 1.0, .020) for i in range(7)]
@@ -555,7 +557,7 @@ def cimes(b, q, dressed, hd, p, cut):
         plaque(bag, 'os_plaque', c, n, hd.way(0, 1, 0), .036, .036, .006)
         for j, a_ in enumerate((-.35, .0, .32)):
             R.grande_plume(bag, 'plume', c + n * .008, L.unit(hd.way(.35 * k, -.80, -.9) + hd.way(0, 1, 0) * a_), n, .150 - .014 * abs(j - 1), .036, bow=.14, side=.08 * (j - 1), n=5)
-    c = head.settle(hd.at(0, .090, .175), .004)[0]
+    c = head.settle(hd.at(0, .090, .170), -.003)[0]
     plaque(bag, 'os_plaque', c, head.normal(c, .02)[0], hd.way(0, .4, -1), .046, .074, .006)
     b.bag('tete', bag, angle=45)
     # crinière en brosse, crème dehors et noire au milieu
@@ -576,10 +578,10 @@ def cimes(b, q, dressed, hd, p, cut):
 
 
 MODELS = {
-    '37.1': dict(colors=ISABELLE, mane=CREME, after=jarl, bulk=.95, neck=.98, arch=1.14, leg=.98, hoof=1.0, head=.98, ear=1.02, muscle=1.08, eye=((104, 70, 34), (50, 30, 16)), nose_pink=(134, 98, 88), tris=dict(corps=4600, tete=5800)),
+    '37.1': dict(visage='arabe', colors=ISABELLE, mane=CREME, after=jarl, bulk=.95, neck=.98, arch=1.14, leg=.98, hoof=1.0, head=.98, ear=1.02, muscle=1.08, eye=((104, 70, 34), (50, 30, 16)), nose_pink=(134, 98, 88), tris=dict(corps=4600, tete=5800)),
     '37.2': dict(colors=ORAGE, mane=NUEES, after=orage, bulk=.95, neck=.96, arch=1.10, leg=.98, hoof=1.0, head=.98, ear=1.04, ear_back=.25, muscle=1.12, ribs=1.6, marks=nuees, eye=((120, 156, 196), (36, 70, 132)), eye_mat='lueur_oeil', eye_dim=.72,
                  ear_in=(36, 40, 50), ear_hair=(66, 74, 88), rim=(8, 9, 13), nose=(24, 26, 33), hoof_dark=(20, 22, 28), hoof_light=(62, 68, 80), tris=dict(corps=4800, tete=5800)),
-    '37.3': dict(colors=LOUVET, mane=DEUX_TONS, after=cimes, bulk=1.0, neck=1.10, arch=1.14, leg=1.02, hoof=1.02, head=1.02, ear=.88, hair=1.35, fur=dict(sleek=(.026, .080), deep=.72, tones=.12, strands=.24, relief=.65), puff=.03, muscle=1.02, marks=primitif,
+    '37.3': dict(visage='arabe', colors=LOUVET, mane=DEUX_TONS, after=cimes, bulk=1.0, neck=1.10, arch=1.14, leg=1.02, hoof=1.02, head=1.02, ear=.88, hair=1.35, fur=dict(sleek=(.026, .080), deep=.72, tones=.12, strands=.24, relief=.65), puff=.03, muscle=1.02, marks=primitif,
                  eye=((112, 74, 34), (50, 30, 16)), tris=dict(corps=4400, tete=5400)),
 }
 

@@ -8,13 +8,15 @@ const Body := preload("res://src/view/body_parts.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const Limbs := preload("res://src/view/limbs.gd")
 const Riding := preload("res://src/game/riding.gd")
+const SoftJoints := preload("res://src/view/soft_joints.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 
 ## Ce qu'on porte sous l'armure, une entrée par sorte de personne ; « _armored » : ce qui en
 ## reste quand une armure ou un casque prend la place ; hips : le bas de la tunique ; hat :
 ## coiffure sans casque ; extras : pièces de métier par-dessus le buste. Facultatifs, pour un
 ## peuple au corps à lui : « atlas » (son image et le début du nom de ses pièces), « elbow » et
-## « hand » (coude sous l'épaule, poignée sous le coude), « left_fist » (faux : main ouverte).
+## « hand » (coude sous l'épaule, poignée sous le coude), « left_fist » (faux : main ouverte),
+## « soft » (membres cousus d'un seul tenant, qui plient en douceur : soft_joints.gd).
 const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac", "hips": "bassin",
 		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": [], "person": true}
 ## La silhouette « femme » : pièces « …_f » et bras un peu plus fins.
@@ -53,6 +55,7 @@ var _reach := 0.0
 var _upper := 0.0                ## longueurs des bras
 var _fore := 0.0
 var _fore_tilt := 0.0            ## la poignée est un peu devant l'axe de l'avant-bras
+var _soft: Array[Array] = []     ## membres souples : [maille, son os, l'os d'avant le tient, l'os d'après]
 
 
 ## reach : distance où l'on cesse de dessiner les pièces (0 : jamais).
@@ -118,6 +121,10 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 	fist.mesh = _limb("poing")
 	if kit.get("left_fist", true):
 		_part(wrists[0], _skin).mesh = _limb("poing_g")
+	if kit.get("soft", false):
+		for i in 2:
+			_soft.append_array([[_limb_node(arms[i]), arms[i], true, elbows[i]], [_limb_node(elbows[i]), elbows[i], true, null],
+					[_limb_node(legs[i]), legs[i], false, knees[i]], [_limb_node(knees[i]), knees[i], true, null]])
 	wear(0, 0)
 	rest()
 
@@ -132,6 +139,14 @@ func _extra(parent: Node3D, name: String) -> void:
 func _limb(part_name: String) -> ArrayMesh:
 	var own: String = _kit.get("atlas", "")
 	return Body.piece(part_name if own == "" else own.trim_suffix("s") + "_" + part_name)
+
+
+## La maille du corps que porte un os.
+func _limb_node(bone: Node3D) -> MeshInstance3D:
+	for node in _skin:
+		if node.get_parent() == bone:
+			return node
+	return null
 
 
 func _bone(parent: Node3D, at: Vector3) -> Node3D:
@@ -195,6 +210,12 @@ func pose(p: BodyPose) -> void:
 	wrists[0].basis = fore.transposed() * fist_basis(axis.normalized(), -fore.y, -1.0)
 	for i in 2:
 		_pose_leg(i, p)
+	_soften()
+
+
+func _soften() -> void:
+	for limb: Array in _soft:
+		SoftJoints.bend(limb[0], limb[1], limb[2], limb[3])
 
 
 func _pose_arm(i: int, target: Vector3, pole: Vector3) -> void:
@@ -248,6 +269,7 @@ func rest() -> void:
 	for i in 2:
 		legs[i].position = Body.HIP * Vector3(-1.0 if i == 0 else 1.0, 1, 1)
 		wrists[i].basis = fist_basis(Vector3.FORWARD, Vector3.DOWN, -1.0 if i == 0 else 1.0)
+	_soften()
 
 
 # --- Tenue -------------------------------------------------------------------

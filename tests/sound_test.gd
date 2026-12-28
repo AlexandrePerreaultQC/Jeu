@@ -784,6 +784,11 @@ func _test_powers() -> void:
 	for event: String in steps:
 		(steps[event] as Callable).call()
 		_expect([Catalog.EVENTS[event]], event)
+	# Mon saut s'entend dès mon geste ; l'annonce du serveur ne le répète pas.
+	_player.action_requested.emit("jump", 0)
+	_expect([Catalog.EVENTS.leap], "mon saut")
+	_client.power_used.emit(1, "leap")
+	_expect([], "mon saut, annoncé par le serveur")
 	# L'incantation s'entend jusqu'au moment où la boule part.
 	_check(is_equal_approx(Catalog.SOUNDS[Catalog.EVENTS.fire].len, PowerRules.POWERS.fire.cast), "durée de l'incantation")
 	_game.altars = []

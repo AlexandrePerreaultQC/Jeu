@@ -10,6 +10,7 @@ const BootsView := preload("res://src/view/boots_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 const HitFeel := preload("res://src/view/hit_feel.gd")
+const Flash := preload("res://src/view/flash.gd")
 const CrownView := preload("res://src/view/crown_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BodyMesh := preload("res://src/view/body_mesh.gd")
@@ -18,12 +19,19 @@ const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
 const Gestures := preload("res://src/view/gestures.gd")
+const Footing := preload("res://src/view/footing.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
 const AIM_LAYER := 8      ## couche 4 : visée seulement
 const DEATH_SECONDS := 5.0
 const SNAP_DISTANCE := 8.0
+## Grand saut vu de loin : le serveur le compte comme s'il finissait à plat, mais sur un toit ou
+## une butte il s'est reposé avant. À plus de « below » m sous le plus haut, il devrait tomber
+## vite : s'il descend de moins de « slow » fois ça, quelque chose le porte. À « level » m près, il
+## était déjà posé à la nouvelle d'avant. still : nouvelles de suite sans bouger pour le croire
+## posé ; again : part de l'élan du saut à laquelle on voit qu'il ressaute.
+const LANDED := {"below": 0.3, "slow": 0.3, "level": 0.05, "still": 2, "again": 0.3}
 ## Plus loin, la pose est refaite moins souvent : [distance (m), images par pose]. Au-delà de
 ## DETAIL, seule la maille lointaine se voit : aucune pose.
 const POSE_RATES: Array = [[60.0, 4], [30.0, 3], [12.0, 2]]
@@ -63,7 +71,10 @@ var _lute: MeshInstance3D  ## l'instrument tenu à deux mains pendant qu'il joue
 var _swoosh: MeshInstance3D
 var _body: StaticBody3D
 var _meshes: Array[MeshInstance3D] = []
-var _samples: Array[Dictionary] = [] ## {t, pos, heading}
+## Les nouvelles reçues : { t, pos, heading, leap : le serveur compte un grand saut, aloft : il est
+## vraiment en l'air, top : le plus haut de ce saut (m), still : reçues de suite sans bouger }.
+var _samples: Array[Dictionary] = []
+var _news := {}           ## la dernière, telle que reçue : elle sert à plusieurs images
 var _clock := 0.0
 var _speed := 0.0
 var _motion := BodyMotion.new()
@@ -71,6 +82,7 @@ var _pose := BodyPose.new()
 var _last_pos := Vector3.ZERO
 var _last_turn := 0.0
 var _way := Vector3.FORWARD ## direction de la marche, dans le monde
+var _leaping := false     ## en plein grand saut, là où on le montre
 var _wait := 0            ## images avant la prochaine pose
 var _owed := 0.0          ## temps écoulé depuis la dernière
 var _capsule: CapsuleShape3D
@@ -90,6 +102,7 @@ var _kick_heft := 1.0
 var _kick_away := Vector3.BACK ## dans le repère du modèle
 var _freeze := 0.0        ## arrêt d'image du geste, en secondes
 var _dead_time := 0.0
+var _dead_drop := 0.0     ## mort en l'air ou en selle : ce qu'il lui reste à tomber (m)
 var _death := "back"      ## clé de Gestures.DEATH
 var _ally_mark: Label3D
 var _crown: CrownView
@@ -112,7 +125,7 @@ func setup(info: Dictionary) -> void:
 	_last_pos = position
 	_motion.start(float(info.get("id", 0)))
 	rotation.y = info.get("heading", 0.0)
-	_samples = [{"t": _clock, "pos": position, "heading": rotation.y}]
+	_samples = [{"t": _clock, "pos": position, "heading": rotation.y, "leap": false, "aloft": false, "top": position.y, "still": 0}]
 	apply(info)
 
 
@@ -144,16 +157,45 @@ func apply(info: Dictionary) -> void:
 	var pos: Vector3 = info.get("pos", position)
 	var heading: float = info.get("heading", rotation.y)
 	var last: Dictionary = _samples[-1]
+	var next := {"t": Smooth.stamp(_clock), "pos": pos, "heading": heading, "leap": info.get("leap", false), "still": 0}
+	var fresh := not is_same(info, _news)
+	_news = info
 	if pos == last.pos and heading == last.heading:
+		if fresh:
+			last.leap = next.leap
+			last.still += 1 # une seule fois : sa nouvelle place est peut-être en retard
+			last.aloft = last.aloft and last.leap and last.still < int(LANDED.still)
 		return
+	_read_leap(last, next)
 	if pos.distance_to(last.pos) > SNAP_DISTANCE:
 		position = pos
 		rotation.y = heading
 		_samples.clear()
 	elif _clock - float(last.t) > delay:
-		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement.
-		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
-	_samples.append({"t": Smooth.stamp(_clock), "pos": pos, "heading": heading})
+		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement ; en l'air,
+		# personne ne fait de pause : une nouvelle s'est perdue, il repart d'où on le voit.
+		var pause := last.duplicate()
+		pause.t = _clock - (delay if last.aloft else minf(delay, 0.1))
+		_samples.append(pause)
+	_samples.append(next)
+
+
+## Est-il vraiment en l'air en arrivant à « next » ? Voir LANDED.
+func _read_leap(last: Dictionary, next: Dictionary) -> void:
+	var span := maxf(float(next.t) - float(last.t), 0.01)
+	var from: float = last.pos.y
+	var down: float = from - float(next.pos.y)
+	next.top = maxf(last.top if last.aloft else from, next.pos.y)
+	if not next.leap or not last.leap:
+		next.aloft = next.leap
+	elif last.aloft:
+		var below: float = last.top - from
+		next.aloft = below < float(LANDED.below) \
+				or down > float(LANDED.slow) * sqrt(2.0 * float(Rules.JUMP.gravity) * below) * span
+		if not next.aloft and down < float(LANDED.level):
+			last.aloft = false
+	else:
+		next.aloft = -down > float(LANDED.again) * Rules.jump_up() * span
 
 
 ## Change la tenue et le blason. L'allié porte la sienne : seul le signe rose au-dessus
@@ -287,9 +329,7 @@ func play_hurt(kind := "hit", from := Vector3.INF, heft := 1.0) -> void:
 		return
 	kick(kind, from, heft)
 	_hurt = 0.18
-	var flash := _flash_material()
-	for m in _meshes:
-		m.material_overlay = flash
+	Flash.light(_meshes, true)
 
 
 ## Recul visuel, sans déplacer le combattant.
@@ -316,6 +356,7 @@ func play_death() -> void:
 		return
 	dying = true
 	_dead_time = 0.0
+	_dead_drop = _saddle + (position.y - Footing.landing(self) if is_inside_tree() else 0.0)
 	set_crowned(false) # elle a changé de tête
 	anim.stop()
 	_swoosh.visible = false
@@ -324,8 +365,7 @@ func play_death() -> void:
 	_motion.fill(_pose)
 	_pose.grip_k = 0.0
 	_body.collision_layer = 0
-	for m in _meshes:
-		m.material_overlay = null
+	Flash.light(_meshes, false)
 	if _weapon_node != null:
 		_weapon_node.visible = false # elle tombe : le butin la montre
 	_lute.visible = false
@@ -375,6 +415,7 @@ func _interpolate(delta: float) -> void:
 	var span: float = b.t - a.t
 	var k := clampf((t - float(a.t)) / span, 0.0, 1.0) if span > 0.0001 else 1.0
 	position = (a.pos as Vector3).lerp(b.pos, k)
+	_leaping = b.aloft or (a.aloft and t < float(b.t)) # il quitte et retrouve le sol entre deux nouvelles
 	# Volte-face rapide mais continue, à la même allure que la mienne.
 	rotation.y = Smooth.turn(rotation.y, lerp_angle(a.heading, b.heading, k), delta)
 
@@ -394,7 +435,8 @@ func _read_motion(delta: float) -> Dictionary:
 	_motion.seat = seat_of.call() if _saddle > 0.0 and seat_of.is_valid() else {}
 	return {"velocity": Basis(Vector3.UP, -rotation.y) * _way * _speed, "turn": turn,
 			"airborne": absf(fall) > float(BodyMotion.AIR.speed) and absf(fall) < limit * 10.0,
-			"fall": fall if fall < limit * 10.0 else 0.0, "crouched": crouched, "mounted": _saddle > 0.0,
+			"fall": fall if absf(fall) < limit * 10.0 else 0.0, "crouched": crouched, "mounted": _saddle > 0.0,
+			"leaping": _leaping, "depth": Footing.depth(position),
 			"saddle_twist": wrapf(_mount_heading - rotation.y, -PI, PI)}
 
 
@@ -441,10 +483,9 @@ func _animate(delta: float) -> void:
 		_rig.transform = Transform3D(Basis.IDENTITY, Vector3(0, _saddle, 0.0 if _saddle > 0.0 else -anim.advanced))
 	var trail := anim.swoosh()
 	_swoosh.visible = trail.visible
-	_swoosh.transform = Transform3D(Basis(Vector3.UP, anim.bend), Vector3.FORWARD * anim.advanced) \
-			if _saddle <= 0.0 else Transform3D(Basis.IDENTITY, Vector3.UP * _saddle)
+	_swoosh.transform = anim.trail_place(_saddle)
 	if trail.visible:
-		_swoosh.mesh = trail_mesh(anim.attack_weapon, trail.frame, anim.variant)
+		_swoosh.mesh = trail_mesh(anim.attack_weapon, trail.frame, anim.variant, _saddle > 0.0)
 	if _spark_time >= 0.0:
 		_spark_time += delta
 		var length := 0.32 if _spark_parry else 0.22
@@ -456,8 +497,7 @@ func _animate(delta: float) -> void:
 	if _hurt > 0.0:
 		_hurt -= delta
 		if _hurt <= 0.0:
-			for m in _meshes:
-				m.material_overlay = null
+			Flash.light(_meshes, false)
 
 
 ## Les genoux lâchent, puis le corps bascule et s'étale.
@@ -482,7 +522,8 @@ func _animate_death(delta: float) -> void:
 			pose.foot_turn[i] = pose.foot_turn[i].lerp(Vector3(-0.7, 0, 0), fall)
 		_rig.pose(pose)
 		_rig.rotation = Vector3(float(side.tilt) * fall, 0, 0)
-	_rig.position = Vector3(0, float(side.rise) * fall, 0)
+	var fallen := minf(0.5 * float(Rules.JUMP.gravity) * _dead_time * _dead_time, _dead_drop)
+	_rig.position = Vector3(0, float(side.rise) * fall + _saddle - fallen, 0)
 	var sink := _dead_time - (DEATH_SECONDS - 1.0)
 	if sink > 0.0:
 		_rig.position.y -= sink * 0.6
@@ -669,12 +710,12 @@ static func _trail_material() -> Material:
 
 
 ## Traînée d'une arme à une image de la frappe, le long du chemin réel de sa pointe.
-static func trail_mesh(of_weapon: String, frame: int, variant := 0) -> ArrayMesh:
-	var key := "trail/%s/%d/%d" % [of_weapon, variant, frame]
+static func trail_mesh(of_weapon: String, frame: int, variant := 0, riding := false) -> ArrayMesh:
+	var key := "trail/%s/%d/%d/%s" % [of_weapon, variant, frame, riding]
 	if _cache.has(key):
 		return _cache[key]
 	var length := -LootView.weapon_mesh(of_weapon).get_aabb().position.z
-	var points := CombatAnim.trail_points(of_weapon, maxf(length, 0.3), frame, variant)
+	var points := CombatAnim.trail_points(of_weapon, maxf(length, 0.3), frame, variant, riding)
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _trail_material())
 	for n in points.size() - 1:
@@ -718,13 +759,3 @@ static func spark_mesh(parry: bool, broken: bool) -> ArrayMesh:
 	mat.vertex_color_is_srgb = true
 	_cache[key] = mb.mesh(mat)
 	return _cache[key]
-
-
-static func _flash_material() -> StandardMaterial3D:
-	if not _cache.has("flash"):
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(1.0, 0.25, 0.2, 0.7)
-		_cache["flash"] = mat
-	return _cache["flash"]

@@ -7,6 +7,7 @@ extends Node3D
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const ZoneThings := preload("res://src/view/zone_things.gd")
 const ZoneShader := preload("res://shaders/zone.gdshader")
+const BossCatalog := preload("res://src/creatures/boss_catalog.gd")
 const BeamShader := preload("res://shaders/ritual_beam.gdshader")
 
 const WARN := Color(1.0, 0.16, 0.08, 0.22)
@@ -65,6 +66,8 @@ func show_zones(move: String, zones: Array, seconds: float) -> void:
 		root.transform = Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.y)), zone.pos)
 		var paint := _paint(zone, accent)
 		root.add_child(_sheet(zone, root.transform, paint))
+		if zone.shape == "cone" and float(zone.angle) < 179.0: # tout près, il touche de tous côtés
+			root.add_child(_near(zone, root.transform, accent))
 		var thing: ZoneThings = null
 		if ZoneThings.way_of(data) != "":
 			thing = ZoneThings.new()
@@ -114,6 +117,16 @@ func _after(zone: Dictionary, gone: float) -> void:
 		var beat := 0.82 + 0.18 * sin(gone * BEAT)
 		paint.set_shader_parameter("fill", Color(BURN, BURN.a * beat))
 		paint.set_shader_parameter("edge", Color(EDGE, EDGE.a * beat))
+
+
+## Le petit disque d'un cône : ce qu'il touche tout près du boss, hors de son secteur.
+static func _near(zone: Dictionary, at: Transform3D, light: Color) -> MeshInstance3D:
+	var disk := {"shape": "circle", "pos": zone.pos, "dir": zone.dir, "inner": 0.0, "angle": 180.0,
+			"radius": minf(BossCatalog.CONE_NEAR, float(zone.radius)), "length": 0.0, "width": 0.0}
+	var node := _sheet(disk, at, _paint(disk, light))
+	node.name = "near_disk"
+	node.set_meta("zone", disk)
+	return node
 
 
 ## La matière d'une zone, à ses mesures.
