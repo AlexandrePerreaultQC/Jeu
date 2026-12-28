@@ -31,6 +31,9 @@ des armes et des coups dans `src/view/gestures.gd`.
 | Viser à l'arc ou à l'arbalète | `AIM` |
 | Roulade, vacillement | `ROLL`, `DAZE` |
 | Comment on meurt (sur le dos, le ventre, le côté) | `WAYS` (`collapse.gd`) |
+| Comment on se couche et dort, et à quelle vitesse on se relève | `DOWN`, `WAYS`, `HABITS`, `PACE` (`slumber.gd`) |
+| Où va ce que l'on tenait, posé ou tombé | `BESIDE`, `STOUT`, `FALL` (`set_down.gd`) |
+| Le seigneur sur son trône, et comment il s'en lève | `SEATED`, `PACE` (`enthroned.gd`) ; le siège : `SEAT` (`world/throne_hall.gd`) |
 | Tourner sur place : quand un pied se lève, sa hauteur | `PIVOT` (`body_motion.gd`) |
 | Pieds, bassin et buste sur une pente | `SLOPE` |
 | Jupes, manteaux et capes qui traînent, puis reviennent | `CLOTH` |
@@ -80,7 +83,8 @@ une entrée dans `GAITS` (`src/view/gaits.gd`) dit seulement ce qui change. Un g
 garde boite (`limp`). Quand un dos est voûté, les bras pendent d'aplomb et le bassin recule tout seul.
 Ce que tiennent les mains au repos est ailleurs : `BEARINGS` (`src/view/bearing.gd`). Quelqu'un qui
 s'appuie sur ce qu'il porte (un bâton, une vieille lance) y a un `cane` : la pointe avance avec le pied
-d'en face, se pose, et ne glisse plus tant qu'il s'y appuie.
+d'en face, se pose, et ne glisse plus tant qu'il s'y appuie. Un musicien ou un semeur a un `rock` : tout
+son corps suit le geste, et un pied bat la mesure (`tap`).
 
 La longueur des pas suit la taille du corps : un gobelin fait plus de pas qu'un humain pour le même
 chemin, sinon ses pieds glisseraient.
@@ -103,8 +107,23 @@ partie touche le sol : elle y arrive en tombant au lieu de ralentir. Un sac au d
 soulève le corps couché (`thickness`, mesurée au chargement), la tête retombe jusqu'au sol, et le tout
 se couche sur la pente. Tué en plein saut, il finit de monter ou de tomber, tout mou, et ne s'effondre
 qu'en touchant le sol (`DEAD` dans `fighter_view.gd`) ; un cavalier part de ses étriers et tombe de la
-hauteur de sa selle ; un dormeur reste où il dort. Mon personnage passe le relais à un corps qui reprend
-sa place, sa pose et son élan (`stand_in`).
+hauteur de sa selle ; un dormeur reste où il dort, et qui se couchait finit de s'étendre. Ce que tenait un
+habitant (canne, balance, maillet) lui tombe des mains. Mon personnage passe le relais à un corps qui
+reprend sa place, sa pose et son élan (`stand_in`).
+
+## Se coucher, dormir, siéger
+
+`slumber.gd` est écrit comme la mort, en poses données instant par instant (`keyed.gd`, commun aux trois) :
+un genou au sol, assis appuyé sur les mains, puis étendu sur le dos, en chien de fusil sur le côté ou, avec
+un éventaire au cou, assis en tailleur. Qui porte une charge au dos dort sur le côté. Se relever, c'est le
+même chemin à l'envers, plus vite pour s'enfuir. Avant de se coucher, l'habitant se tourne du côté où il a
+la place (`make_room` lance des rayons vers les points `reach` de sa pose, contre les murs et les meubles)
+et pose à côté de lui ce qu'il tenait (`set_down.gd`). Une main ne passe pas sous le sol (`above`), un
+coude non plus (`elbow_above`). `empty`, dans la pose, dit que la main droite ne tient plus rien.
+
+`enthroned.gd` assoit le seigneur dans le siège dessiné : les pieds au sol, un bras sur l'accoudoir, son
+épée dressée. Réveillé, il pousse sur l'accoudoir, se dresse et marche. Le serveur l'avance dès l'instant du
+réveil : son corps part donc en retard (`lag`) et rattrape sa place à vrais pas.
 
 ## Les gestes des pouvoirs
 
