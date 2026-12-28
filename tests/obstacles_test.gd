@@ -64,7 +64,9 @@ func _crowded(data: IslandData, p: Vector2) -> bool:
 	var near := 0
 	for t: Dictionary in data.trees:
 		near += int(Vector2(t.pos.x, t.pos.z).distance_to(p) < 6.0)
-	return near > 1
+	# Une arrivée prise dans un rocher ou un mur ne dirait rien du tronc.
+	return near > 1 or data.buildings.any(func(b: Dictionary) -> bool:
+		return Vector2(b.pos.x, b.pos.z).distance_to(p) < 5.0 + Vector2(b.size.x, b.size.z).length() * 0.5 + Obstacles.BODY)
 
 
 func _check(ok: bool, what: String) -> void:
