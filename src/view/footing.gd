@@ -9,6 +9,8 @@ const TURN := 0.06   ## rad : … ou tourné d'autant
 
 ## (x, z) -> hauteur du relief (IslandData.surface_at) ; vide : tout est plat.
 static var ground := Callable()
+## (place) -> mètres d'eau au-dessus de pieds posés là (IslandData.water_depth) ; vide : tout est sec.
+static var water := Callable()
 
 
 ## Le relief vu de ce nœud, qui regarde vers -Z : x, montée vers la droite ; y, montée vers l'arrière
@@ -27,6 +29,11 @@ static func under(node: Node3D, long: float, wide: float) -> Vector3:
 	var right: float = ground.call(at.x + x.x, at.z + x.z)
 	return Vector3((right - left) / (2.0 * wide), (rear - fore) / (2.0 * long),
 			clampf((fore + rear + left + right) * 0.25 - at.y, -DIP, DIP))
+
+
+## Mètres d'eau au-dessus de pieds posés en « at ».
+static func depth(at: Vector3) -> float:
+	return water.call(at) if water.is_valid() else 0.0
 
 
 ## Vrai quand il faut relire le relief. trod : la place et le cap (x, y, z, cap) de la dernière lecture.

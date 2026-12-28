@@ -19,6 +19,7 @@ const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
 const Gestures := preload("res://src/view/gestures.gd")
+const Footing := preload("res://src/view/footing.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
@@ -72,6 +73,7 @@ var _pose := BodyPose.new()
 var _last_pos := Vector3.ZERO
 var _last_turn := 0.0
 var _way := Vector3.FORWARD ## direction de la marche, dans le monde
+var _leaping := false     ## en plein grand saut, là où on le montre
 var _wait := 0            ## images avant la prochaine pose
 var _owed := 0.0          ## temps écoulé depuis la dernière
 var _capsule: CapsuleShape3D
@@ -113,7 +115,7 @@ func setup(info: Dictionary) -> void:
 	_last_pos = position
 	_motion.start(float(info.get("id", 0)))
 	rotation.y = info.get("heading", 0.0)
-	_samples = [{"t": _clock, "pos": position, "heading": rotation.y}]
+	_samples = [{"t": _clock, "pos": position, "heading": rotation.y, "leap": false}]
 	apply(info)
 
 
@@ -153,8 +155,8 @@ func apply(info: Dictionary) -> void:
 		_samples.clear()
 	elif _clock - float(last.t) > delay:
 		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement.
-		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
-	_samples.append({"t": Smooth.stamp(_clock), "pos": pos, "heading": heading})
+		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading, "leap": last.leap})
+	_samples.append({"t": Smooth.stamp(_clock), "pos": pos, "heading": heading, "leap": info.get("leap", false)})
 
 
 ## Change la tenue et le blason. L'allié porte la sienne : seul le signe rose au-dessus
@@ -373,6 +375,7 @@ func _interpolate(delta: float) -> void:
 	var span: float = b.t - a.t
 	var k := clampf((t - float(a.t)) / span, 0.0, 1.0) if span > 0.0001 else 1.0
 	position = (a.pos as Vector3).lerp(b.pos, k)
+	_leaping = (a.leap or b.leap) and t < float(b.t) # il quitte le sol entre deux nouvelles
 	# Volte-face rapide mais continue, à la même allure que la mienne.
 	rotation.y = Smooth.turn(rotation.y, lerp_angle(a.heading, b.heading, k), delta)
 
@@ -392,7 +395,8 @@ func _read_motion(delta: float) -> Dictionary:
 	_motion.seat = seat_of.call() if _saddle > 0.0 and seat_of.is_valid() else {}
 	return {"velocity": Basis(Vector3.UP, -rotation.y) * _way * _speed, "turn": turn,
 			"airborne": absf(fall) > float(BodyMotion.AIR.speed) and absf(fall) < limit * 10.0,
-			"fall": fall if fall < limit * 10.0 else 0.0, "crouched": crouched, "mounted": _saddle > 0.0,
+			"fall": fall if absf(fall) < limit * 10.0 else 0.0, "crouched": crouched, "mounted": _saddle > 0.0,
+			"leaping": _leaping, "depth": Footing.depth(position),
 			"saddle_twist": wrapf(_mount_heading - rotation.y, -PI, PI)}
 
 

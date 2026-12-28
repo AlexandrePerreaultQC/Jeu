@@ -21,12 +21,16 @@ static func piece(shape: Dictionary, part: String) -> ArrayMesh:
 	var thick: float = shape.thick
 	match part:
 		"corps": # une toison bosselée
-			mb.blob(Vector3(0, y, 0), Vector3(wide * 0.62, deep * 0.62, long * 0.55), wool, 0.10, 4)
+			mb.blob(Vector3(0, y, 0), Vector3(wide * 0.58, deep * 0.48, long * 0.55), wool, 0.10, 4)
 			for k in 7:
 				var z := (k / 6.0 - 0.5) * long * 0.75
 				var side := 1.0 if k % 2 == 0 else -1.0
 				mb.blob(Vector3(side * wide * 0.2, y + deep * 0.22, z), Vector3.ONE * wide * 0.34,
 						wool.darkened(0.02 * (k % 3)), 0.14, k)
+			for k in 6: # le ventre, rond lui aussi
+				var side := 1.0 if k % 2 == 0 else -1.0
+				mb.blob(Vector3(side * wide * 0.22, y - deep * 0.2, (k / 5.0 - 0.5) * long * 0.7), Vector3(wide * 0.36, deep * 0.36, long * 0.2),
+						wool.darkened(0.03 + 0.02 * (k % 3)), 0.14, 10 + k)
 			mb.blob(Vector3(0, y + 0.05, long * 0.52), Vector3.ONE * wide * 0.2, wool, 0.12, 9)
 		"tete":
 			var nape := Vector3(0, shape.neck[1], -float(shape.neck[0]))

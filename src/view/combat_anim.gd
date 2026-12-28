@@ -263,19 +263,23 @@ static func is_ranged(weapon: String) -> bool:
 	return float(Rules.WEAPONS.get(weapon, {}).get("speed", 0.0)) > 0.0
 
 
+## Le geste d'une arme : le sien, celui que nomme sa tenue, ou celui des règles.
 static func style(weapon: String) -> String:
-	if Gestures.STRIKES.has(weapon): # geste propre à cette arme
+	if Gestures.STRIKES.has(weapon):
 		return weapon
-	return Rules.WEAPONS.get(weapon, {}).get("strike", "slash")
+	return Gestures.CARRY.get(weapon, {}).get("strike", Rules.WEAPONS.get(weapon, {}).get("strike", "slash"))
 
 
 static func move_of(weapon: String, turn_of := 0) -> Dictionary:
 	var moves: Array = Gestures.STRIKES[style(weapon)]
-	return moves[turn_of % moves.size()]
+	var move: Dictionary = moves[turn_of % moves.size()]
+	var hold: Dictionary = Gestures.CARRY.get(weapon, {}).get("hold", {})
+	return move if hold.is_empty() else move.merged(hold, true)
 
 
 ## Le geste à l'instant « u » : 0 armé, 1 impact, 2 fin du geste. Rend une clé de STRIKES,
-## puis la part du chemin faite par le bras. « wind » : charge qui recule encore la pose armée.
+## puis la part du chemin faite par le bras et la place de la main sur le manche.
+## « wind » : charge qui recule encore la pose armée.
 static func strike_at(move: Dictionary, u: float, wind := 0.0) -> Array:
 	var hit: Array = move.hit
 	var out := []
@@ -284,6 +288,7 @@ static func strike_at(move: Dictionary, u: float, wind := 0.0) -> Array:
 		for k in hit.size():
 			out.append(lerp(hit[k], move.follow[k], late))
 		out.append(1.0)
+		out.append(_slide_at(move, 1.0))
 		return out
 	var arm := pow(maxf(u, 0.0), float(LEAD.arm))
 	var body := pow(maxf(u, 0.0), float(LEAD.body))
@@ -296,7 +301,14 @@ static func strike_at(move: Dictionary, u: float, wind := 0.0) -> Array:
 		var pull: Variant = move.mid[k] * 2.0 - (a + hit[k]) * 0.5
 		out.append(a * (1.0 - s) * (1.0 - s) + pull * 2.0 * s * (1.0 - s) + hit[k] * s * s)
 	out.append(arm)
+	out.append(_slide_at(move, arm))
 	return out
+
+
+## Où la main droite tient le manche pendant le coup (voir « slide » dans CARRY).
+static func _slide_at(move: Dictionary, arm: float) -> float:
+	var slide: Array = move.get("slide", [0.0, 0.0])
+	return lerpf(slide[0], slide[1], arm)
 
 
 ## La pointe d'une arme longue de « length », dans le repère du modèle ; « inner » : un point
@@ -304,7 +316,7 @@ static func strike_at(move: Dictionary, u: float, wind := 0.0) -> Array:
 static func _tip(move: Dictionary, now: Array, length: float, inner := 1.0) -> Vector3:
 	var hand: Vector3 = now[0] if move.get("fist", 1) == 1 else now[5]
 	return BodyRig.trunk(Vector3(0, float(FOOTWORK.drop) * float(now[6]), -float(now[4])), now[2]) \
-			* (hand + (now[1] as Vector3).normalized() * length * inner)
+			* (hand + (now[1] as Vector3).normalized() * (length - float(now[7])) * inner)
 
 
 ## Traînée du coup : { "visible", "frame" }, pendant la frappe et juste après l'impact.
@@ -397,6 +409,8 @@ func _finish(p: BodyPose) -> void:
 	_kick_offset = Vector3.ZERO
 	if _fade > 0.0:
 		p.toward(_from, smoothstep(0.0, 1.0, _fade / _fade_length))
+	if p.grip_k > 0.0: # en plein fondu, les deux mains restent sur le vrai manche
+		p.fist_axis = p.fist_axis.lerp(_haft(p.weapon, Gestures.CARRY.get(shown, {})), p.grip_k)
 	_last.copy(p)
 	_has_last = true
 
@@ -416,7 +430,13 @@ func _carry(p: BodyPose, motion: BodyMotion, held: Dictionary) -> void:
 	var ready := 0.0 if motion.mounted else motion.ready * (1.0 - 0.45 * pace)
 	var hand: Vector3 = (held.rest[0] as Vector3).lerp(held.run[0], pace).lerp(held.ready[0], ready)
 	var dir: Vector3 = (held.rest[1] as Vector3).slerp(held.run[1], pace).slerp(held.ready[1], ready)
+	var low: Array = held.get("crouch", [])
+	var bent := 0.0 if low.is_empty() else motion.crouch * (1.0 - ready)
+	if bent > 0.0:
+		hand = hand.lerp(low[0], bent)
+		dir = dir.slerp(low[1], bent)
 	hand += (p.hands[1] - (BodyMotion.HAND.rest as Vector3)) * float(held.swing) * (1.0 - ready)
+	hand.y += float(BodyMotion.WADE.carry) * motion.wade
 	if motion.mounted: # par-dessus l'encolure
 		hand += Vector3(0.08, 0.14, 0)
 	p.hands[1] = hand
@@ -424,6 +444,9 @@ func _carry(p: BodyPose, motion: BodyMotion, held: Dictionary) -> void:
 	p.fist_axis = _haft(p.weapon, held)
 	if held.has("slide"):
 		p.slide = lerpf(lerpf(held.slide[0], held.slide[1], pace), held.slide[2], ready)
+		if bent > 0.0:
+			p.slide = lerpf(p.slide, low[2], bent)
+	p.chest.y += float(held.get("side", 0.0)) * ready * (1.0 - pace) * (1.0 - _guard_k)
 	if held.has("grip"):
 		p.grip = held.grip
 		p.grip_k = _hold(held, ready, motion)
@@ -539,10 +562,10 @@ func _strike(p: BodyPose, motion: BodyMotion) -> void:
 		if not move.get("flat", false): # le fil regarde où va la pointe
 			var before := strike_at(move, clampf(u - 0.06, 0.0, 1.94))
 			var after := strike_at(move, clampf(u + 0.06, 0.06, 2.0))
-			lead = BodyRig.turn(now[2]).transposed() * (_tip(move, after, 0.8) - _tip(move, before, 0.8))
+			lead = BodyRig.turn(now[2]).transposed() * (_tip(move, after, 0.8) - _tip(move, before, 0.8)).normalized()
 		p.weapon = p.weapon.slerp(weapon_basis(now[1], lead, held), k)
 		p.fist_axis = -p.weapon.z
-		p.slide *= 1.0 - k
+		p.slide = lerpf(p.slide, float(now[7]) if two or not held.has("grip") else 0.0, k)
 	else:
 		p.fist_axis = _free_axis(p.hands[1])
 	# Le pas part avec la frappe, atteint la cible à l'impact et revient avec le bras.
