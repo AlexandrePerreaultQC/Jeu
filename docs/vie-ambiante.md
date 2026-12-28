@@ -26,8 +26,10 @@ la partie ni sur le réseau (`src/view/wildlife_view.gd`).
 ## Métiers, volets et traces
 
 - **Forgeron et pêcheur** : des villageois ordinaires à un poste (`src/world/work_spots.gd`,
-  `JOBS` dans `src/creatures/routine_catalog.gd`). Outils et gestes : `src/view/work_view.gd`,
-  allure des postes dans `src/view/work_catalog.gd` ; son `anvil`.
+  `JOBS` dans `src/creatures/routine_catalog.gd`). Allure des postes (outils, mains, buste,
+  regard) dans `src/view/work_catalog.gd` ; son `anvil`. Les mains sont dans le repère du modèle :
+  au moment du coup, le marteau et le fer rouge touchent la même marque de l'enclume (`mark`).
+  L'enclume, le foyer, le panier, le seau et les outils : `outils.py` (docs/modeles.md).
 - **Volets** : un combat à 30 m les entrouvre vers la fenêtre pendant 25 s
   (`src/view/shutters_view.gd`). À peine : les flèches les traversent, ils ne cachent personne.
 - **Herbe couchée** : un pas dans les hautes herbes couche des brins (`CRUSHED`,

@@ -46,6 +46,7 @@ func _run() -> void:
 	_test_data()
 	_test_day()
 	_test_walking()
+	_test_posts()
 	_test_sleep()
 	_test_alarm()
 	_test_messages()
@@ -222,6 +223,30 @@ func _test_walking() -> void:
 		return _flat(c.pos).distance_to(c.home) <= float(c.roam_now) + 3.0)
 	_check(jumps == 0, "%d saut(s) sous les yeux d'un joueur" % jumps)
 	_check(arrived.size() * 10 >= goers.size() * 7, "%d/%d arrivés à la taverne en 45 secondes" % [arrived.size(), goers.size()])
+
+
+## À son poste, un artisan va jusqu'au bout de son chemin : ses outils doivent toucher l'ouvrage.
+func _test_posts() -> void:
+	for place: String in ["forge", "shore"]:
+		_start()
+		var sim := _server.sim
+		_hour(11.0)
+		_settle()
+		var crew := _people().filter(func(c: Creature) -> bool: return c.day.get("craft", {}).get("place", "") == place)
+		_check(not crew.is_empty(), "personne au poste : %s" % place)
+		if crew.is_empty():
+			continue
+		var c: Creature = crew[0]
+		_put(sim.fighters[0], c.home + Vector2(20, 0))
+		for k in 8:
+			var from := c.home + Vector2.from_angle(k * TAU / 8) * 3.0
+			if _server.nav.straight_clear(from, c.home):
+				c.pos = Vector3(from.x, sim.ground.ground_y(from.x, from.y), from.y)
+				break
+		_check(_flat(c.pos).distance_to(c.home) > 2.0, "%s : aucun sol dégagé autour" % place)
+		sim.population.update_awake(sim)
+		_run_for(12.0)
+		_check(_flat(c.pos).distance_to(c.home) < 0.15, "%s : arrêté à %.2f m" % [place, _flat(c.pos).distance_to(c.home)])
 
 
 func _test_sleep() -> void:

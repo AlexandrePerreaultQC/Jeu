@@ -23,7 +23,8 @@ const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins
 		"sorcier_menhirs", "sorcier_corbeau", "chevalier_gisant", "chevalier_ronces", "chevalier_epees",
 		"golem_obsidienne", "dragon_roi", "dragon_aurores", "dragon_colline",
 		"epee_gisant", "epee_ronces", "epee_neuvieme",
-		"butin", "reliques"] # leur butin (tools/concepts/ia/butin/ : armes.py et reliques.py)
+		"butin", "reliques", # leur butin (tools/concepts/ia/butin/ : armes.py et reliques.py)
+		"outils", "postes"] # les gens de métier, ce qu'ils tiennent et leur poste (tools/concepts/ia/habitants/outils.py)
 ## Familles très détaillées, rangées pour peser le moins possible dans le jeu (le zip Mac est près
 ## de la limite de GitHub) : maille allégée (_halved), sommets sur 16 bits et côté réduit de leur
 ## image, rangée en WebP.
@@ -57,7 +58,7 @@ const BOSSES := {"sorcier_menhirs": 896, "sorcier_corbeau": 896, "chevalier_gisa
 		"chevalier_epees": 896, "golem_obsidienne": 896, "dragon_roi": 896, "dragon_aurores": 896, "dragon_colline": 896,
 		"epee_gisant": 512, "epee_ronces": 512, "epee_neuvieme": 512, "butin": 896, "reliques": 896}
 const BOSS_QUALITY := 0.6
-const SMALL := {"monstres": 512} ## images devenues presque inutiles : il n'y reste que le rocher lancé
+const SMALL := {"monstres": 512, "outils": 256, "postes": 512} ## petites images : il ne reste que le rocher lancé dans « monstres »
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
 const ZONES := {"tunique": 1, "galon": 2, "braies": 3, "chaperon": 4, "peau": 5, "cheveux": 6, "metal": 7, "lueur": 8,
