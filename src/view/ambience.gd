@@ -2,6 +2,7 @@ extends Node3D
 ## Heure et météo à l'écran : soleil, lune, ciel, brouillard, pluie, feux des maisons,
 ## feuillage percé autour du joueur caché. Les données viennent de weather.gd.
 
+const BodyLights := preload("res://src/view/body_lights.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandView := preload("res://src/world/island_view.gd")
 const Weather := preload("res://src/world/weather.gd")
@@ -208,6 +209,7 @@ func _apply(state: Dictionary, time: float) -> void:
 	env.fog_sky_affect = clampf(maxf(state.fog * 0.9 + state.rain * 0.3, Sky3D.SKY_HAZE * (1.0 - night)), 0.0, 0.95)
 	_view.glow_material.albedo_color = Color.WHITE
 	_view.set_night(night)
+	BodyLights.night = night
 	_view.set_wind(Surface.wind_strength(state))
 	var rain: float = state.rain
 	var goal := clampf(rain * 1.6, 0.0, 1.0)

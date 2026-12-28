@@ -63,6 +63,9 @@ const RIDE := {
 	"walk": {"lean": -0.03, "post": 0.0, "cycle": 2.0, "stand": 0.0, "rock": 0.035, "sway": 0.05, "give": 0.02, "follow": 0.8},
 	"trot": {"lean": -0.10, "post": 0.06, "cycle": 1.0, "stand": 0.01, "rock": 0.03, "sway": 0.015, "give": 0.012, "follow": 0.8},
 	"gallop": {"lean": -0.40, "post": 0.03, "cycle": 1.0, "stand": 0.07, "rock": 0.10, "sway": 0.0, "give": 0.07, "follow": 0.6},
+	# Allures qu'aucune monture n'a encore (beast_manners.gd) : prêtes pour un ours ou un loup sellé.
+	"amble": {"lean": -0.04, "post": 0.0, "cycle": 2.0, "stand": 0.0, "rock": 0.035, "sway": 0.09, "give": 0.02, "follow": 0.8},
+	"dash": {"lean": -0.45, "post": 0.03, "cycle": 1.0, "stand": 0.08, "rock": 0.12, "sway": 0.0, "give": 0.07, "follow": 0.55},
 }
 ## Sans monture connue (seat vide) : allure devinée à la vitesse [m/s, allure], tours par mètre.
 const RIDE_GUESS := {"paces": [[7.0, "gallop"], [3.0, "trot"], [0.0, "walk"]], "turns": 0.38}
@@ -81,7 +84,7 @@ var land_left := 0.0
 var swim := 0.0
 var mounted := false
 var saddle_twist := 0.0
-## Ce que fait la selle (animal_view.gd, seat()) : rise, pitch, roll, phase, pace, moving.
+## Ce que fait la selle (animal_view.gd, seat()) : rise, slide, pitch, roll, phase, pace, moving.
 ## Vide : l'allure est devinée à la vitesse.
 var seat := {}
 var glances := true         ## faux quand quelqu'un d'autre tourne sa tête
@@ -344,7 +347,7 @@ func _swim(p: BodyPose) -> void:
 func _ride(p: BodyPose) -> void:
 	var on := seat
 	if on.is_empty():
-		on = {"rise": 0.0, "pitch": 0.0, "roll": 0.0, "phase": _ride_turns, "moving": clampf(_mount_speed, 0.0, 1.0)}
+		on = {"rise": 0.0, "slide": 0.0, "pitch": 0.0, "roll": 0.0, "phase": _ride_turns, "moving": clampf(_mount_speed, 0.0, 1.0)}
 	if _ride_now.is_empty():
 		_ride_blend(0.0, on.get("pace", _guess_pace()))
 	var moving: float = on.moving
@@ -355,14 +358,14 @@ func _ride(p: BodyPose) -> void:
 	var sway: float = sin(turns) * float(style.sway) * moving
 	var pitch: float = float(on.pitch) * float(style.follow)
 	p.hips = Vector3(pitch + rock, 0, float(on.roll) + sway)
-	p.hips_at = Vector3(0, float(SADDLE.seat) + float(on.rise) + up * moving, 0)
+	p.hips_at = Vector3(0, float(SADDLE.seat) + float(on.rise) + up * moving, on.slide)
 	p.chest.x = lerpf(float(SADDLE.lean), float(style.lean), moving) - (pitch + rock) * 0.6
 	p.chest.z = -(float(on.roll) + sway) * 0.7
 	p.head = Vector3(-p.chest.x * 0.35, p.head.y, sway * 0.3)
 	var give: float = sin(turns * float(style.cycle) - 0.9) * float(style.give) * moving
 	for i in 2:
 		p.hands[i] = (SADDLE.hand as Vector3) * Vector3(-1 if i == 0 else 1, 1, 1) \
-				+ Vector3(0, float(SADDLE.seat) + float(on.rise) + up * moving * 0.4, -give)
+				+ Vector3(0, float(SADDLE.seat) + float(on.rise) + up * moving * 0.4, float(on.slide) - give)
 
 
 func _guess_pace() -> String:

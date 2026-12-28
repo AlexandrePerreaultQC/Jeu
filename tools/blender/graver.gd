@@ -15,12 +15,17 @@ const PICTURES := "res://assets/decor/images/"
 const LARGE := 1024 ## côté à partir duquel une image est compressée (points)
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
-const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet", "perso", "golem", "barque", "autels",
+const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "sommet", "perso", "barque", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
-		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers"]
+		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers",
+		# Les boss 22 à 25 (tools/concepts/ia/integrer_boss.py) et les épées des trois chevaliers.
+		"sorcier_menhirs", "sorcier_corbeau", "chevalier_gisant", "chevalier_ronces", "chevalier_epees",
+		"golem_obsidienne", "dragon_roi", "dragon_aurores", "dragon_colline",
+		"epee_gisant", "epee_ronces", "epee_neuvieme",
+		"butin"] # leur butin (tools/concepts/ia/butin/armes.py)
 ## Familles très détaillées, rangées pour peser le moins possible dans le jeu (le zip Mac est près
 ## de la limite de GitHub) : maille allégée (_halved), sommets sur 16 bits et côté réduit de leur
-## image (toujours compressée).
+## image, rangée en WebP.
 const HEAVY := {"troll_mousse": 512, "troll_epaves": 512, "troll_clochers": 512,
 		"massue_mousse": 320, "massue_epaves": 320, "massue_clochers": 320}
 ## Les races de bêtes (src/creatures/breeds.gd) et le côté de leur image : mailles déjà légères,
@@ -40,6 +45,13 @@ const FOLK := {"garde_braises": 768, "garde_routier": 768, "seigneur_noir": 768,
 		"gobelin_champignons": 768, "gobelin_fourchettes": 768, "roi_casserole": 768, "vieille_amanite": 768}
 const HELD_SIDE := 256 ## une arme (« <modèle>_arme ») ou un bouclier (« <modèle>_ecu »)
 const FINE_QUALITY := 0.85 ## du WebP
+## Les boss 22 à 25, les épées des chevaliers et leur butin : rangés comme les races, mais déjà allégés
+## par tools/concepts/ia/alleger.py et sans formes lointaines, car on n'en voit qu'un à la fois.
+const BOSSES := {"sorcier_menhirs": 896, "sorcier_corbeau": 896, "chevalier_gisant": 896, "chevalier_ronces": 896,
+		"chevalier_epees": 896, "golem_obsidienne": 896, "dragon_roi": 896, "dragon_aurores": 896, "dragon_colline": 896,
+		"epee_gisant": 512, "epee_ronces": 512, "epee_neuvieme": 512, "butin": 896}
+const BOSS_QUALITY := 0.6
+const SMALL := {"monstres": 512} ## images devenues presque inutiles : il n'y reste que le rocher lancé
 ## Matière de Blender -> numéro de zone, écrit dans le rouge des sommets (body_parts.gd, TINTS).
 ## Les matières « metal… » brillent ; toutes les autres gardent leur couleur peinte ; « lueur… » éclaire.
 const ZONES := {"tunique": 1, "galon": 2, "braies": 3, "chaperon": 4, "peau": 5, "cheveux": 6, "metal": 7, "lueur": 8,
@@ -89,7 +101,8 @@ const HEAVY_UV := 1.0 / 2048.0 ## et de ses points dans l'image
 const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) ## visage des trolls, dans leurs pièces « _corps »
 ## Pièces qui ne servent plus, par le début de leur nom : le troll et les bêtes d'origine, remplacés
 ## par les trois trolls et par les races (FINE).
-const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "rabbit_", "fox_", "deer_", "boar_",
+const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "sorcier_corps", "sorcier_bras",
+		"sorcier_jambe", "chevalier_corps", "chevalier_bras", "chevalier_jambe", "rabbit_", "fox_", "deer_", "boar_",
 		"wolf_", "bear_", "pony_", "horse_", "chauve_souris_", "araignee_"]
 
 
@@ -129,18 +142,19 @@ func _wanted(name: String) -> bool:
 
 func _texture(name: String) -> void:
 	var image := Image.load_from_file(ProjectSettings.globalize_path(_from + name + ".png"))
-	var side: int = HEAVY.get(name, _fine.get(name, image.get_width()))
-	if side != image.get_width():
+	var side: int = [HEAVY, _fine, BOSSES, SMALL].reduce(func(found: int, sides: Dictionary) -> int:
+			return sides.get(name, found), 0)
+	if side > 0:
 		image.resize(side, side, Image.INTERPOLATE_LANCZOS)
-	if _fine.has(name):
-		print(name, " ", image.get_size(), " ", error_string(Decor.pack_picture(image, FINE_QUALITY, PICTURES + name + ".res")))
+		var quality := BOSS_QUALITY if BOSSES.has(name) else FINE_QUALITY
+		print(name, " ", image.get_size(), " ", error_string(Decor.pack_picture(image, quality, PICTURES + name + ".res")))
 		return
 	image.generate_mipmaps()
 	var texture := PortableCompressedTexture2D.new()
 	texture.keep_compressed_buffer = true # sans quoi rien n'est écrit dans le fichier
 	# Les grandes images, photos ou peintes, restent compressées dans la carte graphique : six
 	# fois moins de mémoire, sans différence visible. Les petites gardent chaque pixel.
-	var large := image.get_width() >= LARGE or HEAVY.has(name)
+	var large := image.get_width() >= LARGE
 	texture.create_from_image(image, PortableCompressedTexture2D.COMPRESSION_MODE_S3TC if large \
 			else PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
 	print(name, " ", image.get_size(), " ", error_string(ResourceSaver.save(texture, PICTURES + name + ".res", ResourceSaver.FLAG_COMPRESS)))
@@ -305,8 +319,8 @@ func _save(st: SurfaceTool, file: String, corners: int, material: String) -> voi
 	st.index()
 	var arrays := st.commit_to_arrays()
 	var path := TO + "corps/" + file + ".res"
-	if _fine.has(material):
-		var fine := FineMesh.build(arrays, material)
+	if _fine.has(material) or BOSSES.has(material):
+		var fine := FineMesh.build(arrays, material, _fine.has(material))
 		print(file, " ", FineMesh.counts(fine), " ", error_string(ResourceSaver.save(PackedMesh.pack(fine), path)))
 		return
 	if HEAVY.has(material):

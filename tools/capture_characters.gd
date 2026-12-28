@@ -66,6 +66,9 @@ const VIEWS := {
 	"boss": {"cam": [Vector3(0, 2.6, -11.0), Vector3(0, 1.45, 0)], "fov": 36.0, "actors": [
 		["boss", -3.2, 0.0, -0.35, {"kind": "troll"}], ["boss", 0.0, 0.0, 0.0, {"kind": "sorcerer"}],
 		["boss", 3.0, 0.0, 0.35, {"kind": "cursed_knight"}]]},
+	"boss_versions": {"cam": [Vector3(0, 2.6, -13.0), Vector3(0, 1.45, 0)], "fov": 36.0, "actors": [
+		["boss", -4.6, 0.0, -0.35, {"kind": "sorcerer_raven"}], ["boss", -1.6, 0.0, -0.1, {"kind": "knight_thorns"}],
+		["boss", 1.3, 0.0, 0.1, {"kind": "knight_swords"}], ["boss", 4.6, 0.0, 0.35, {"kind": "magma_golem"}]]},
 }
 
 
