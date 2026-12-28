@@ -1,6 +1,7 @@
 extends Node3D
 ## Marques au sol : un MultiMesh par sorte, posé sur le relief, qui pâlit avec l'âge.
-## Ne lit que MatchClient. Une sorte de Tracks.KINDS = une entrée dans LOOKS.
+## Ne lit que MatchClient. Une sorte de Tracks.KINDS = une entrée dans LOOKS. Dans les hautes
+## herbes, un pas ou un sabot couche en plus les brins (CRUSHED).
 
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
@@ -21,6 +22,10 @@ const LOOKS := {
 			[0.0, 0.12, 0.19, 0.17], [0.03, -0.2, 0.09, 0.11], [-0.02, -0.42, 0.06, 0.08],
 			[0.01, -0.6, 0.035, 0.05], [0.24, 0.06, 0.045, 0.05]]},
 }
+## Herbe couchée par les pas, dans les hautes herbes : quelques brins pâles à plat.
+const CRUSHED := {"kinds": ["foot", "hoof"], "color": Color(0.66, 0.70, 0.30, 0.9), "blades": 9,
+		"length": 0.5, "width": 0.07, "lift": 0.06}
+const GRASS_CELL := 8.0      ## côté des cases où l'on cherche les touffes
 const LIFT := 0.04           ## au-dessus du sol, pour ne pas scintiller
 const REFRESH := 0.2         ## secondes entre deux mises à jour
 const LIMIT := 400           ## marques affichées par sorte, au plus
@@ -31,6 +36,8 @@ const SEGMENTS := 10
 var _data: IslandData
 var _client: MatchClient
 var _layers := {}            ## sorte -> MultiMesh
+var _grass := {}             ## case -> Array des touffes (x, z, rayon)
+var _crushed: MultiMesh
 var _wait := 0.0
 var _viewer := Vector3.ZERO
 
@@ -45,11 +52,14 @@ func setup(data: IslandData, client: MatchClient) -> void:
 	material.roughness = 1.0
 	material.metallic_specular = 0.0
 	material.render_priority = -1 # avant les autres transparences (pluie, brume)
-	for kind: String in LOOKS:
+	for tuft: Dictionary in data.grass:
+		var p: Vector3 = tuft.pos
+		_grass.get_or_add(_cell(p.x, p.z), []).append(Vector3(p.x, p.z, IslandData.GRASS_RADIUS * float(tuft.scale)))
+	for kind: String in LOOKS.keys() + ["grass"]:
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
 		multi.use_colors = true
-		multi.mesh = mark_mesh(LOOKS[kind], material)
+		multi.mesh = crushed_mesh(material) if kind == "grass" else mark_mesh(LOOKS[kind], material)
 		multi.instance_count = LIMIT
 		multi.visible_instance_count = 0
 		var node := MultiMeshInstance3D.new()
@@ -59,7 +69,37 @@ func setup(data: IslandData, client: MatchClient) -> void:
 		node.custom_aabb = AABB(Vector3(-IslandData.HALF, -20, -IslandData.HALF),
 				Vector3(IslandData.HALF * 2.0, 250, IslandData.HALF * 2.0))
 		add_child(node)
-		_layers[kind] = multi
+		if kind == "grass":
+			_crushed = multi
+		else:
+			_layers[kind] = multi
+
+
+static func _cell(x: float, z: float) -> Vector2i:
+	return Vector2i(floori(x / GRASS_CELL), floori(z / GRASS_CELL))
+
+
+func in_grass(pos: Vector3) -> bool:
+	var key := _cell(pos.x, pos.z)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			for tuft: Vector3 in _grass.get(key + Vector2i(dx, dz), []):
+				if Vector2(tuft.x - pos.x, tuft.y - pos.z).length_squared() < tuft.z * tuft.z:
+					return true
+	return false
+
+
+## Des brins couchés vers l'avant du pas, en éventail.
+static func crushed_mesh(material: Material) -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	var color: Color = CRUSHED.color
+	for k in int(CRUSHED.blades):
+		var turn := Basis(Vector3.UP, (k % 5 - 2) * 0.22)
+		var root := Vector3((k % 3 - 1) * 0.16, CRUSHED.lift, 0.45 - 0.11 * k)
+		var side := turn * Vector3(float(CRUSHED.width) * 0.5, 0, 0)
+		var tip := root + turn * Vector3(0, 0, -float(CRUSHED.length))
+		mb.tri(root - side, root + side, tip, color if k % 2 == 0 else color.darkened(0.15))
+	return mb.mesh(material)
 
 
 static func mark_mesh(look: Dictionary, material: Material) -> ArrayMesh:
@@ -131,6 +171,7 @@ func _process(delta: float) -> void:
 
 func refresh() -> void:
 	var used := {}
+	var flattened := 0
 	# Les plus récentes d'abord : ce sont elles qu'on garde quand il y en a trop.
 	for k in range(_client.tracks.size() - 1, -1, -1):
 		var t: Dictionary = _client.tracks[k]
@@ -144,6 +185,11 @@ func refresh() -> void:
 		multi.set_instance_transform(n, ground_transform(_data, pos, t.way))
 		multi.set_instance_color(n, Color(1, 1, 1, alpha(_client.wear - t.born, spec.life)))
 		used[t.kind] = n + 1
+		if t.kind in CRUSHED.kinds and flattened < LIMIT and in_grass(pos):
+			_crushed.set_instance_transform(flattened, ground_transform(_data, pos, t.way))
+			_crushed.set_instance_color(flattened, Color(1, 1, 1, alpha(_client.wear - t.born, spec.life)))
+			flattened += 1
+	_crushed.visible_instance_count = flattened
 	for kind: String in _layers:
 		_layers[kind].visible_instance_count = used.get(kind, 0)
 

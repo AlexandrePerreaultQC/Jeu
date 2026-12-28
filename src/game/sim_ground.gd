@@ -329,11 +329,9 @@ func _in_gateway(x: float, z: float) -> bool:
 ## Le pas d'un bot ou d'une bête, dévié autour des troncs, des rochers et du décor. S'il n'y a
 ## pas la place de passer (contre un mur), le pas reste celui qu'on demandait : jamais coincé.
 func around(from: Vector3, to: Vector3, girth := 0.0, turn := 1.0) -> Vector3:
-	if decks.raised(from):
-		return to
 	var flat := Vector2(to.x, to.z)
 	var p := obstacles.deflect(Vector2(from.x, from.z), flat, girth, turn)
-	if p == flat:
+	if p == flat or decks.raised(from): # en hauteur, rien de tout cela ne gêne
 		return to
 	var next := Vector3(p.x, to.y, p.y)
 	return next if can_move(from, next) else to

@@ -7,6 +7,7 @@ tout le relief que la maille n'a plus : plis, muscles, écorce, pores...
 Repère du jeu partout : y en haut, -z devant, mètres.
 """
 import math
+import sys
 import random
 from concurrent.futures import ThreadPoolExecutor
 
@@ -526,6 +527,8 @@ class Field:
             new[used] = np.arange(len(used))
             v, q = v[used], new[q]
         ob = raw_object(name, v, q, mat)
+        if LIGHT:   # version du jeu : moins de triangles, sans toucher aux toutes petites pièces
+            tris = max(min(tris, 120), tris * LIGHT_SHARE)
         ratio = tris / (2.0 * len(q))
         if ratio < 1:
             forme.only(ob)
@@ -546,6 +549,8 @@ class Field:
         return ob
 
 
+LIGHT = 'leger' in sys.argv[3:]   # « leger » en ligne de commande : la version branchée dans le jeu
+LIGHT_SHARE = 0.45
 FIELDS = {}  # objet -> volume d'où il vient : la peinture y relit le relief perdu
 PLACES = {}  # objet -> (rotation, position, échelle) s'il a été sculpté ailleurs puis posé
 

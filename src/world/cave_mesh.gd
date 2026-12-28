@@ -15,6 +15,10 @@ const TREE_SIZE := 0.75 ## taille des sapins semés sur la montagne
 const TREE_SINK := 0.5  ## m : leur pied descend dans la roche en pente
 const WOOD := Color(0.30, 0.20, 0.12)
 const FLAME := Color(1.0, 0.55, 0.12)
+const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
+const LairMesh := preload("res://src/world/lair_mesh.gd")
+const TORCH_UP := 2.6    ## m : hauteur des torches de la paroi au-dessus du sol de la salle
+const TORCH_REACH := 30.0 ## m : jusqu'où chercher la paroi
 const FIRE_LIGHT := Color(1.0, 0.58, 0.24)
 const FIRE_RANGE := 22.0
 const FIRE_ENERGY := 2.6
@@ -208,6 +212,56 @@ static func fires(data: IslandData, lair: Dictionary, spec: Dictionary) -> Packe
 				break
 		out.append(Vector3(p.x, low, p.y))
 	return out
+
+
+## Les torches sur les parois de la salle et de la galerie (massif « torches » de
+## lair_catalog.gd : [départ vers l'entrée, en travers, direction en degrés]). La paroi est
+## un bloc de l'enceinte s'il y en a un sur le chemin, sinon le relief : on marche jusqu'à ce
+## qu'il monte à la hauteur voulue.
+static func wall_torches(data: IslandData, lair: Dictionary, spec: Dictionary) -> Array:
+	var out: Array = []
+	var ring := ring_faces(data, lair)
+	for t: Array in spec.massif.get("torches", []):
+		var from := Massif.point(lair, Vector2(t[0], t[1]))
+		var way := Vector2.from_angle(float(lair.rot) + deg_to_rad(float(t[2])))
+		var y: float = float(lair.y) + TORCH_UP
+		var way3 := Vector3(way.x, 0, way.y)
+		var aim := Vector3(from.x, y, from.y) + way3 * (float(lair.radius) - 1.5)
+		var block := CaveNetMesh._on_face(ring, aim, Vector3(-way.y, 0, way.x), -way3)
+		if not block.is_empty():
+			out.append(_torch(block.at, block.out))
+			continue
+		var near := 0.0
+		var far := 0.0
+		while far < TORCH_REACH and data.height_at(from.x + way.x * far, from.y + way.y * far) < y:
+			near = far
+			far += 0.25
+		if far >= TORCH_REACH:
+			continue
+		for k in 8:
+			var mid := (near + far) * 0.5
+			if data.height_at(from.x + way.x * mid, from.y + way.y * mid) < y:
+				near = mid
+			else:
+				far = mid
+		var p := from + way * far
+		out.append(_torch(Vector3(p.x, y, p.y), -way3))
+	return out
+
+
+static func _torch(at: Vector3, normal: Vector3) -> Dictionary:
+	var mount := Transform3D(Basis.looking_at(-normal, Vector3.UP), at)
+	return {"at": at, "out": normal, "flame": mount * (CaveNetMesh.WALL_TORCH.flame as Vector3), "entrance": false}
+
+
+## Les triangles des blocs de l'enceinte, tels que home_mesh.gd les dessine.
+static func ring_faces(data: IslandData, lair: Dictionary) -> PackedVector3Array:
+	var mb := MeshBuilder.new()
+	for b: Dictionary in data.buildings:
+		if b.get("lair", false) and b.kind == "rockwall" \
+				and Vector2(b.pos.x, b.pos.z).distance_to(lair.pos) < float(lair.radius) + 6.0:
+			LairMesh.build(mb, Transform3D(Basis(Vector3.UP, b.rot), b.pos), b.kind, b.size, b.tint)
+	return mb.verts
 
 
 static func brazier(mb: MeshBuilder, glow: MeshBuilder, at: Vector3) -> void:

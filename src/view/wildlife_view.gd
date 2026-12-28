@@ -16,6 +16,8 @@ const Decor := preload("res://src/view/decor.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const Catalog := preload("res://src/view/wildlife_catalog.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
+const LightPlan := preload("res://src/view/light_plan.gd")
+const VillageFlags := preload("res://src/view/village_flags.gd")
 
 const NEAR_EVERY := 0.5 ## secondes entre deux recherches de ce qui est proche
 const SMOKE_EVERY := 1.0 / 30.0 ## secondes entre deux mouvements de la fumée, lente
@@ -28,7 +30,8 @@ signal took_off(pos: Vector3, kind: String) ## un groupe d'oiseaux s'envole (le 
 ## from, centre, rest, flights, pos, head (cap de chaque oiseau)}.
 var groups: Array[Dictionary] = []
 var chimneys := PackedVector3Array() ## haut de chaque cheminée qui fume
-var counts := {"birds": 0, "smoke": 0, "butterflies": 0, "fireflies": 0} ## dessinés
+var campfires := PackedVector3Array() ## feux de camp (leur fumée traîne même éteints)
+var counts := {"birds": 0, "smoke": 0, "butterflies": 0, "fireflies": 0, "fish": 0} ## dessinés
 var smoke_strength := 0.0
 
 var _data: IslandData
@@ -47,6 +50,13 @@ var _near_chimneys: Array[Vector3] = []
 var _bodies := {}      ## sorte d'oiseau -> MultiMeshInstance3D
 var _wings: Array[MultiMeshInstance3D] = [] ## droites, gauches
 var _smoke: MultiMeshInstance3D
+var _embers: MultiMeshInstance3D
+var _fish: MultiMeshInstance3D
+var _schools := {}     ## case -> Array[{pos (y = surface), seed}]
+var _near_schools: Array = []
+var _scared := {}      ## numéro de banc -> temps restant de fuite
+var _flags: Node3D
+var _near_fires: Array[Vector3] = []
 var _butterflies: MultiMeshInstance3D
 var _fireflies: MultiMeshInstance3D
 var _clock := 0.0
@@ -70,7 +80,12 @@ func setup(data: IslandData, client: MatchClient, player: Node3D, sky: Node = nu
 	_place_houses(rng)
 	_place_birds(rng)
 	_place_insects(rng)
+	_place_fish()
+	_place_campfires()
 	_build_nodes()
+	_flags = VillageFlags.new()
+	add_child(_flags)
+	_flags.setup(data)
 	var yards := VillageLife.new() # poules, chiens et linge des cours
 	add_child(yards)
 	yards.setup(data, client, player, _display)
@@ -103,6 +118,9 @@ func update(delta: float, eye: Vector3, sky: Dictionary) -> void:
 	if _smoke_wait <= 0.0:
 		_smoke_wait = SMOKE_EVERY
 		_update_smoke(hour, night, rain)
+		_update_embers(night, rain)
+	_update_fish(delta)
+	_flags.set_wind(float(sky.get("cloud", 0.0)), rain)
 	_update_butterflies(night, rain)
 	_update_fireflies(night, rain)
 
@@ -332,6 +350,23 @@ func _find_near(eye: Vector3) -> void:
 			ceili(float(_display.butterflies) / Catalog.BUTTERFLY.per_site))
 	_near_glows = _nearest(_glows, eye, Catalog.FIREFLY.range,
 			ceili(float(_display.fireflies) / Catalog.FIREFLY.per_site))
+	_near_schools.clear()
+	var fish_reach: float = Catalog.FISH.range
+	if int(_display.fish) > 0:
+		for cx in range(floori((eye.x - fish_reach) / HASH), floori((eye.x + fish_reach) / HASH) + 1):
+			for cz in range(floori((eye.z - fish_reach) / HASH), floori((eye.z + fish_reach) / HASH) + 1):
+				for school: Dictionary in _schools.get(Vector2i(cx, cz), []):
+					if (school.pos as Vector3).distance_squared_to(eye) < fish_reach * fish_reach:
+						_near_schools.append(school)
+		_near_schools.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return (a.pos as Vector3).distance_squared_to(eye) < (b.pos as Vector3).distance_squared_to(eye))
+	_near_fires.clear()
+	for fire in campfires:
+		if fire.distance_squared_to(eye) < float(_display.smoke_range) ** 2:
+			_near_fires.append(fire)
+	_near_fires.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+		return a.distance_squared_to(eye) < b.distance_squared_to(eye))
+	_near_fires.resize(mini(_near_fires.size(), int(_display.smoke_max)))
 	var found: Array[Vector2] = [] # (distance, indice)
 	var reach: float = _display.smoke_range
 	for k in chimneys.size():
@@ -359,6 +394,133 @@ func _nearest(cells: Dictionary, eye: Vector3, reach: float, wanted: int) -> Arr
 	for k in mini(found.size(), wanted):
 		out.append(found[k])
 	return out
+
+
+# --- Poissons et feux ------------------------------------------------------------
+
+## Des bancs sur les hauts-fonds de la mer et dans les rivières.
+func _place_fish() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([_data.seed_value, "poissons"])
+	var set_up := Catalog.FISH
+	for k in int(set_up.coast):
+		var dir := Vector2.from_angle((k + rng.randf()) * TAU / int(set_up.coast))
+		var reach := IslandData.HALF - 4.0
+		while reach > 0.0: # en venant du large : le premier fond assez haut
+			var p := dir * reach
+			var depth := -_data.height_at(p.x, p.y)
+			if depth <= float(set_up.depth[1]):
+				if depth >= float(set_up.depth[0]):
+					_add_school(Vector3(p.x, 0.0, p.y), rng.randf() * 100.0)
+				break
+			reach -= 2.0
+	for river in _data.rivers:
+		var line: PackedVector3Array = river.points
+		for k in range(2, line.size(), int(set_up.river_every)):
+			_add_school(line[k], rng.randf() * 100.0)
+
+
+func _add_school(at: Vector3, seed_value: float) -> void:
+	_schools.get_or_add(_key(at.x, at.z), []).append({"pos": at, "seed": seed_value})
+
+
+func _place_campfires() -> void:
+	for light: Dictionary in LightPlan.make(_data).fires:
+		campfires.append(light.pos)
+	for b: Dictionary in _data.buildings:
+		if not BuildingPlan.enterable(b.kind):
+			continue
+		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+		for item: Dictionary in BuildingPlan.make(b).furniture:
+			if item.kind == "campfire":
+				campfires.append(xf * (item.box as AABB).get_center())
+
+
+func _update_fish(delta: float) -> void:
+	var set_up := Catalog.FISH
+	var mesh := _fish.multimesh
+	var threats := _near_threats
+	if _near_schools.is_empty():
+		_show(_fish, 0)
+		counts.fish = 0
+		return
+	var n := 0
+	var most := int(_display.fish)
+	for school: Dictionary in _near_schools:
+		if n >= most:
+			break
+		var centre: Vector3 = school.pos
+		var seed_k: float = school.seed
+		var key := int(seed_k * 1000.0)
+		var scare: float = _scared.get(key, 0.0)
+		for t in threats:
+			if Vector2(t.x - centre.x, t.z - centre.z).length() < float(set_up.flee) and absf(t.y - centre.y) < 3.0:
+				scare = 3.0
+		scare = maxf(scare - delta, 0.0)
+		_scared[key] = scare
+		var dart := minf(scare, 1.0)
+		for i in int(set_up.per_site):
+			if n >= most:
+				break
+			var t := _clock * float(set_up.speed) * (1.0 + 0.1 * i) + seed_k + i * 2.4 \
+					+ dart * float(set_up.flee_speed) * sin(_clock * 3.0 + i)
+			var spread := float(set_up.radius) * (0.4 + 0.15 * i) * (1.0 + dart * 1.6)
+			var at := centre + Vector3(cos(t) * spread, -0.04, sin(t) * spread)
+			var yaw := atan2(sin(t), -cos(t))
+			var pitch := 0.0
+			# Le premier du banc saute de temps en temps.
+			if i == 0 and scare <= 0.0:
+				var period := lerpf(set_up.jump[0], set_up.jump[1], fposmod(seed_k * 0.17, 1.0))
+				var age := fposmod(_clock + seed_k, period)
+				if age < 0.8:
+					at.y = centre.y + sin(age / 0.8 * PI) * float(set_up.leap) - 0.05
+					pitch = lerpf(0.9, -0.9, age / 0.8)
+			var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+			mesh.set_instance_transform(n, Transform3D(basis.scaled_local(Vector3.ONE * float(set_up.size)), at))
+			n += 1
+	_show(_fish, n)
+	counts.fish = n
+
+
+func _update_embers(night: float, rain: float) -> void:
+	var set_up := Catalog.EMBERS
+	var puffs: int = Catalog.SMOKE.puffs
+	var mesh := _embers.multimesh
+	var strength := lerpf(set_up.day, set_up.night, night) * (1.0 - float(set_up.rain_cut) * rain)
+	var color: Color = (Catalog.SMOKE.color as Color).lerp(Catalog.SMOKE.night_color, night)
+	var n := 0
+	for c in _near_fires:
+		for k in puffs:
+			var age := fposmod(_clock / float(Catalog.SMOKE.life) + float(k) / puffs + c.x * 0.137, 1.0)
+			var sway := sin(_clock * 0.6 + k * 1.9 + c.z) * 0.25 * age
+			var at := c + Vector3(float(Catalog.SMOKE.drift) * age * age + sway, 0.4 + float(Catalog.SMOKE.rise) * 1.2 * age, -sway)
+			var size := lerpf(Catalog.SMOKE.size[0], Catalog.SMOKE.size[1], age) * float(set_up.size)
+			mesh.set_instance_transform(n, Transform3D(Basis(Vector3.UP, k * 2.0 + age).scaled_local(
+					Vector3.ONE * size), at))
+			color.a = float(Catalog.SMOKE.alpha) * strength * (1.0 - age) * smoothstep(0.0, 0.12, age)
+			mesh.set_instance_color(n, color)
+			n += 1
+	_show(_embers, n)
+
+
+static func _fish_mesh() -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	var back: Color = Catalog.FISH.color
+	var belly: Color = Catalog.FISH.belly
+	var nose := Vector3(0, 0, -0.5)
+	var tail := Vector3(0, 0, 0.28)
+	var up := Vector3(0, 0.13, -0.08)
+	var down := Vector3(0, -0.11, -0.08)
+	for side: float in [-1.0, 1.0]:
+		var flank := Vector3(side * 0.09, 0, -0.1)
+		mb.tri(nose, up, flank, back)
+		mb.tri(flank, up, tail, back)
+		mb.tri(nose, flank, down, belly)
+		mb.tri(flank, tail, down, belly)
+	mb.tri(tail, Vector3(0, 0.14, 0.52), Vector3(0, -0.14, 0.52), back)
+	var material := _material(false, false)
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mb.mesh(material)
 
 
 # --- Oiseaux ------------------------------------------------------------------------
@@ -466,7 +628,7 @@ func _update_birds(delta: float, eye: Vector3, night: float) -> void:
 	_threat_wait -= delta
 	if _threat_wait <= 0.0:
 		_threat_wait = THREAT_EVERY
-		_near_threats = _threats() if not active.is_empty() else ([] as Array[Vector4])
+		_near_threats = _threats() if not active.is_empty() or not _near_schools.is_empty() else ([] as Array[Vector4])
 	var threats := _near_threats
 	var drawn := {}
 	for kind: String in _bodies:
@@ -664,6 +826,8 @@ func _build_nodes() -> void:
 	for side: float in [1.0, -1.0]:
 		_wings.append(_multi(_wing_mesh(side, solid), birds, true))
 	_smoke = _multi(_puff_mesh(), int(_display.smoke_max) * int(Catalog.SMOKE.puffs), true)
+	_embers = _multi(_puff_mesh(), int(_display.smoke_max) * int(Catalog.SMOKE.puffs), true)
+	_fish = _multi(_fish_mesh(), int(_display.fish), false)
 	_butterflies = _multi(_butterfly_mesh(), int(_display.butterflies), true)
 	_fireflies = _multi(_firefly_mesh(), int(_display.fireflies), false)
 

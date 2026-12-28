@@ -218,14 +218,17 @@ static func _wall_cell(d: IslandData, i: int) -> bool:
 ## Au pied de la paroi, dans une case de roche mais encore sur le sol plat d'à côté : la paroi
 ## ne monte qu'à mi-case, et un joueur honnête marche jusqu'à elle.
 static func _at_foot(d: IslandData, p: Vector3) -> bool:
-	var low := -1
+	var low := INF
+	var open := INF ## le plus bas des coins hors roche
 	var x := floorf((p.x + HALF) / CELL) * CELL - HALF
 	var z := floorf((p.z + HALF) / CELL) * CELL - HALF
 	for corner: Vector2 in [Vector2(x, z), Vector2(x + CELL, z), Vector2(x, z + CELL), Vector2(x + CELL, z + CELL)]:
 		var i := d.index_at(corner.x, corner.y)
-		if low < 0 or d.heights[i] < d.heights[low]:
-			low = i
-	return d.height_at(p.x, p.z) < d.heights[low] + FOOT_RISE and not _wall_cell(d, low)
+		low = minf(low, d.heights[i])
+		if not _wall_cell(d, i):
+			open = minf(open, d.heights[i])
+	# À hauteurs égales, un seul coin hors roche suffit : sinon le refus dépendrait du côté.
+	return open <= low and d.height_at(p.x, p.z) < low + FOOT_RISE
 
 
 ## Sol d'une montagne creusée : 2 celui de la salle ou des galeries, 1 la roche, 0 le terrain

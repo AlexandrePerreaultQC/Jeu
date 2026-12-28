@@ -1,0 +1,252 @@
+extends SceneTree
+## Races de bêtes : modèles présents et complets, règles de voisinage d'Alexandre, robes et
+## lumières, mailles tassées fidèles.
+## godot --headless --path . -s tests/breeds_test.gd [-- --seeds=2]
+
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const MatchServer := preload("res://src/net/match_server.gd")
+const Creature := preload("res://src/creatures/creature.gd")
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Breeds := preload("res://src/creatures/breeds.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+const CreaturesView := preload("res://src/view/creatures_view.gd")
+const Looks := preload("res://src/view/breed_looks.gd")
+const PackedMesh := preload("res://src/view/packed_mesh.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const MOST_TRIANGLES := 28000 ## dessinés pour une bête entière, de près
+
+var _errors := ErrorCounter.new()
+var _started := false
+var _checks := 0
+var _failures := 0
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		quit(1) # _run s'est interrompu : erreur de script
+		return true
+	_started = true
+	_run()
+	return false
+
+
+func _run() -> void:
+	OS.add_logger(_errors)
+	var seeds := 2
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seeds="):
+			seeds = arg.get_slice("=", 1).to_int()
+	_test_data()
+	_test_views()
+	_test_coats()
+	_test_lights()
+	_test_packing()
+	_test_neighbours()
+	_test_boss_breed()
+	for number in range(1, seeds + 1):
+		_test_island(number)
+	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [_checks, _failures, _errors.count])
+	quit(0 if _failures == 0 and _errors.count == 0 else 1)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		print("ÉCHEC : ", what)
+
+
+# --- Données et modèles ------------------------------------------------------
+
+func _test_data() -> void:
+	var models := {}
+	for kind: String in Breeds.BREEDS:
+		_check(Catalog.KINDS.has(kind), "%s : bête inconnue" % kind)
+		_check(not Breeds.of(kind)[0].has("boss"), "%s : la première race doit vivre partout" % kind)
+		for line: Dictionary in Breeds.of(kind):
+			_check(not models.has(line.model), "%s : modèle donné deux fois" % line.model)
+			models[line.model] = kind
+			if line.has("boss"):
+				_check(Catalog.KINDS.has(line.boss), "%s : boss inconnu" % line.model)
+				_check(line.share > 0.0 and line.share < 0.5, "%s : doit rester la plus rare" % line.model)
+	for model: String in Looks.LOOKS:
+		_check(models.has(model), "%s : réglages sans race" % model)
+	_check(Breeds.entry("wolf", 99) == Breeds.entry("wolf", 0) and Breeds.entry("wolf", -1) == Breeds.entry("wolf", 0),
+			"rang inconnu : la première race")
+	_check(Breeds.entry("farmer", 0).is_empty(), "un habitant n'a pas de race")
+
+
+func _view(kind: String, breed: int) -> Node3D:
+	var view := CreaturesView.make(kind)
+	root.add_child(view)
+	view.setup({"id": 1, "kind": kind, "breed": breed, "pos": Vector3.ZERO, "heading": 0.0, "speed": 1.0})
+	view.set_process(false)
+	return view
+
+
+func _test_views() -> void:
+	for kind: String in Breeds.BREEDS:
+		var parts: Array = []
+		for breed in Breeds.of(kind).size():
+			var model: String = Breeds.entry(kind, breed).model
+			var view := _view(kind, breed)
+			var triangles := 0
+			var far := 0
+			for node: MeshInstance3D in view._meshes:
+				_check(node.mesh != null, "%s : pièce vide" % model)
+				triangles += node.mesh.surface_get_array_index_len(0) / 3
+				far = maxi(far, (node.mesh.get("_surfaces") as Array)[0].get("lods", []).size() / 2)
+			_check(triangles > 3000 and triangles <= MOST_TRIANGLES, "%s : %d triangles" % [model, triangles])
+			_check(far == 3, "%s : %d formes pour le lointain" % [model, far])
+			var skin: Texture2D = view._meshes[0].mesh.surface_get_material(0).get_shader_parameter("skin")
+			_check(skin.get_width() >= 256 and skin.get_image().has_mipmaps(), "%s : image" % model)
+			_check(parts.is_empty() or parts == view._pieces, "%s : d'autres pièces que la première race" % model)
+			parts = view._pieces
+			_check(view._lamps.size() == Looks.of(model).get("lights", []).size(), "%s : lumières" % model)
+			for k in 30:
+				view._process(1.0 / 60.0)
+			view.free()
+
+
+## Les robes du cavalier vont à toutes les montures, et « naturelle » rend la robe peinte.
+func _test_coats() -> void:
+	for kind: String in Breeds.BREEDS:
+		if not CreaturesView.AnimalView.SHAPES[kind].has("mane"):
+			continue
+		for breed in Breeds.of(kind).size():
+			var model: String = Breeds.entry(kind, breed).model
+			for key: String in ["robe", "crins", "hoof"]:
+				_check(Looks.of(model).has(key), "%s : « %s » manque dans breed_looks.gd" % [model, key])
+			var view := _view(kind, breed)
+			var natural: Mesh = view._meshes[0].mesh
+			_check(not natural.surface_get_material(0).get_shader_parameter("robe_mean"), "%s : robe peinte teintée" % model)
+			for coat: String in Cosmetics.COATS:
+				view.set_coat(coat)
+				var material: ShaderMaterial = view._meshes[0].mesh.surface_get_material(0)
+				_check((material.get_shader_parameter("robe_mean") != null) == Cosmetics.COATS[coat].has("coat"),
+						"%s : robe %s" % [model, coat])
+			view.set_coat("naturelle")
+			_check(view._meshes[0].mesh == natural, "%s : robe rendue" % model)
+			view.free()
+
+
+func _test_lights() -> void:
+	var before := Looks.dark
+	var view := _view("wolf", 1)
+	var lamp: OmniLight3D = view._lamps[0][0]
+	Looks.dark = 0.0
+	view._process(0.1)
+	_check(not lamp.visible, "en plein jour, une lumière portée est éteinte")
+	Looks.dark = 1.0
+	view._process(0.1)
+	_check(lamp.visible and lamp.light_energy > 0.5, "la nuit, elle brille")
+	_check(lamp.distance_fade_enabled and lamp.distance_fade_begin + lamp.distance_fade_length < CreaturesView.AnimalView.SEE,
+			"elle s'éteint au loin")
+	view.free()
+	Looks.dark = before
+
+
+## Une maille tassée puis dépliée : mêmes triangles, à moins d'un demi-millimètre.
+func _test_packing() -> void:
+	var ball := SphereMesh.new()
+	ball.radial_segments = 24
+	ball.rings = 12
+	var arrays := ball.surface_get_arrays(0)
+	arrays[Mesh.ARRAY_TANGENT] = null # comme les pièces du jeu
+	var colors := PackedColorArray()
+	for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+		colors.append(Color8(roundi(v.y * 100.0) + 100, 7, 200, 255))
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {0.25: index.slice(0, 90)}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	mesh.surface_set_name(0, "essai")
+	var again := PackedMesh.unpack(PackedMesh.pack(mesh))
+	var out := again.surface_get_arrays(0)
+	_check(again.surface_get_name(0) == "essai" and out[Mesh.ARRAY_INDEX] == index, "maille tassée : triangles et nom")
+	var worst := [0.0, 0.0, 0.0]
+	for i in colors.size():
+		worst[0] = maxf(worst[0], out[Mesh.ARRAY_VERTEX][i].distance_to(arrays[Mesh.ARRAY_VERTEX][i]))
+		worst[1] = maxf(worst[1], out[Mesh.ARRAY_NORMAL][i].angle_to(arrays[Mesh.ARRAY_NORMAL][i]))
+		worst[2] = maxf(worst[2], out[Mesh.ARRAY_TEX_UV][i].distance_to(arrays[Mesh.ARRAY_TEX_UV][i]))
+	_check(worst[0] < 0.0005 and worst[1] < deg_to_rad(2.0) and worst[2] < 0.001, "maille tassée : écarts %s" % [worst])
+	_check(out[Mesh.ARRAY_COLOR] == mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR], "maille tassée : couleurs")
+	var far: Array = (again.get("_surfaces") as Array)[0].get("lods", [])
+	_check(far.size() == 2 and is_equal_approx(far[0], 0.25), "maille tassée : formes lointaines")
+
+
+# --- Où vit chaque race ------------------------------------------------------
+
+func _beast(kind: String, group: int, at: Vector2) -> Creature:
+	var c := Creature.new()
+	c.kind = kind
+	c.stats = Catalog.KINDS[kind]
+	c.group = group
+	c.home = at
+	return c
+
+
+## « On ne doit pas en retrouver deux différents l'un à côté de l'autre. »
+func _test_neighbours() -> void:
+	var near := float(Catalog.KINDS.wolf.leash) * Breeds.MIX
+	for number in 20:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = number
+		var packs: Array[Creature] = [
+				_beast("wolf", 1, Vector2.ZERO), _beast("wolf", 1, Vector2(near * 3.0, 0)), # une bande étirée
+				_beast("wolf", 2, Vector2(near * 0.9, 0)), _beast("wolf", 3, Vector2(near * 1.8, 0)), # de proche en proche
+				_beast("wolf", 4, Vector2(0, near * 5.0)), _beast("bat", 5, Vector2.ZERO), _beast("bat", 5, Vector2(5, 0))]
+		Breeds.assign(packs, {}, rng)
+		_check(packs[0].breed == packs[1].breed, "une bande n'a qu'une race")
+		_check(packs[0].breed == packs[2].breed and packs[2].breed == packs[3].breed, "les bandes voisines ont la même race")
+		_check(packs[4].breed != packs[0].breed, "deux territoires : on voit les deux races")
+		_check(packs[5].breed == packs[6].breed, "une seule sorte de chauves-souris au même endroit")
+
+
+## « Ours 31.1 plus régulier et 31.3 si nous avons le boss sorcier. »
+func _test_boss_breed() -> void:
+	var rng := RandomNumberGenerator.new()
+	var bears: Array[Creature] = []
+	for k in 7:
+		bears.append(_beast("bear", k, Vector2(k * 400.0, 0)))
+	Breeds.assign(bears, {"troll": Vector2.ZERO}, rng)
+	_check(bears.all(func(c: Creature) -> bool: return c.breed == 0), "sans le sorcier, pas d'ours aux runes")
+	Breeds.assign(bears, {"sorcerer": Vector2(2450.0, 0)}, rng)
+	_check(bears[6].breed == 1, "le plus proche du sorcier porte les runes")
+	_check(bears.filter(func(c: Creature) -> bool: return c.breed == 1).size() < bears.size() / 2.0, "ils restent les plus rares")
+	Breeds.assign([bears[0]] as Array[Creature], {"sorcerer": Vector2.ZERO}, rng)
+	_check(bears[0].breed == 1, "un seul territoire, avec le sorcier : les runes")
+
+
+func _test_island(number: int) -> void:
+	var data := IslandGenerator.generate(number)
+	var server := MatchServer.new()
+	server.start(data, 5, 1)
+	var sim := server.sim
+	var beasts := sim.population.list
+	for kind: String in ["wolf", "bat", "spider", "brood_spider", "bear"]:
+		var gap := float(Breeds.APART.get(kind, Breeds.MIX)) * float(Catalog.KINDS[kind].leash)
+		var all := beasts.filter(func(c: Creature) -> bool: return c.kind == kind)
+		for a: Creature in all:
+			for b: Creature in all:
+				_check(a.breed == b.breed or a.home.distance_to(b.home) >= gap, "île %d, %s : deux races à %.0f m" % [
+						number, kind, a.home.distance_to(b.home)])
+	var stones := beasts.filter(func(c: Creature) -> bool: return c.kind == "bear" and c.breed == 1).size()
+	var bears := beasts.filter(func(c: Creature) -> bool: return c.kind == "bear").size()
+	_check(stones * 2 < bears, "île %d : %d ours aux runes sur %d" % [number, stones, bears])
+	var races := beasts.map(func(c: Creature) -> int: return c.breed)
+	var twin := MatchServer.new()
+	twin.start(data, 5, 1)
+	_check(races == twin.sim.population.list.map(func(c: Creature) -> int: return c.breed), "île %d : le même numéro donne les mêmes races" % number)
+	# Ce que reçoit un joueur : le rang de la race, sauf pour la première.
+	for c in beasts:
+		if Breeds.of(c.kind).size() < 2:
+			continue
+		var seen := sim.population.infos(c.pos, 1.0).filter(func(i: Dictionary) -> bool: return i.id == c.id)
+		_check(seen.size() == 1 and seen[0].get("breed", 0) == c.breed and seen[0].has("breed") == (c.breed > 0), "race envoyée")
+	var mount: Creature = beasts.filter(func(c: Creature) -> bool: return c.kind == "horse" and c.breed == 1).front()
+	var rider := sim.fighters[0]
+	rider.mount = mount
+	_check(server._snapshot(rider).me.get("mount_breed", 0) == 1, "race de sa propre monture")
+	rider.mount = null

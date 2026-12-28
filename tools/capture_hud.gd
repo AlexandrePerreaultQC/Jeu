@@ -128,6 +128,13 @@ func _hud_shots() -> void:
 	_feed()
 	_hud._banner_time = 0.0
 	await _save("depart")
+	var pause: CanvasLayer = load("res://src/ui/pause_menu.gd").new()
+	_viewport.add_child(pause)
+	pause.show_stats(34, 3, "5:12")
+	pause.open()
+	await _save("menu_echap")
+	_viewport.remove_child(pause)
+	pause.queue_free()
 	_stop()
 	# Chargé : caché, accroupi, à cheval, allié, recherché, soin, arme pas prête.
 	_start()

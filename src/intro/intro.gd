@@ -17,13 +17,12 @@ const SoundSettings := preload("res://src/audio/sound_settings.gd")
 const Paint := preload("res://shaders/cartoon.gdshader")
 
 const SKIP_KEYS: Array[Key] = [KEY_ESCAPE, KEY_ENTER, KEY_SPACE]
-const VOLUME := -4.0 ## dB
+const VOLUME := -2.0 ## dB, avant le réglage « Musique » du joueur
 const POP := 0.35   ## le titre saute à l'écran, en secondes
 
 var stage := Stage.new()
 var _paint := ShaderMaterial.new()
 var _caption := MenuTheme.label(34, MenuTheme.TEXT, 10)
-var _skip := MenuTheme.label(16, MenuTheme.FADED)
 var _title: Control
 var _music := AudioStreamPlayer.new()
 var _noises: Noises ## null : la musique seule
@@ -44,12 +43,7 @@ func _init() -> void:
 	_caption.offset_bottom = -92
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_caption)
-	_skip.text = "Échap : passer"
-	_skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_skip.offset_top = -46
-	_skip.offset_right = -40
-	_skip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(_skip)
+	add_child(skip_label())
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -63,9 +57,31 @@ func _init() -> void:
 	add_child(stage)
 
 
-## display : DisplaySettings.resolve(…) ; data : Film.ISLAND, déjà générée ; library : les
-## sons fabriqués du jeu, pour les bruitages.
+## « Échap : passer », en bas à droite ; aussi pendant l'attente (opening.gd).
+static func skip_label() -> Label:
+	var made := MenuTheme.label(16, MenuTheme.FADED)
+	made.text = "Échap : passer"
+	made.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	made.offset_top = -46
+	made.offset_right = -40
+	made.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	return made
+
+
+## Cet évènement passe-t-il la vidéo ?
+static func skips(event: InputEvent) -> bool:
+	return (event is InputEventKey and event.pressed and event.keycode in SKIP_KEYS) \
+			or ((event is InputEventJoypadButton or event is InputEventMouseButton) and event.pressed)
+
+
 func play(data: IslandData, display: Dictionary, library: Library = null) -> void:
+	prepare(data, display, library)
+	begin()
+
+
+## display : DisplaySettings.resolve(…) ; data : Film.ISLAND, déjà générée ; library : les
+## sons fabriqués du jeu, pour les bruitages. Long : le plateau se construit d'un coup.
+func prepare(data: IslandData, display: Dictionary, library: Library = null) -> void:
 	stage.setup(data, display)
 	if library != null:
 		_noises = Noises.new()
@@ -74,7 +90,15 @@ func play(data: IslandData, display: Dictionary, library: Library = null) -> voi
 		stage.noise.connect(_noises.hear)
 	_music.stream = load(Film.MUSIC)
 	_music.volume_db = VOLUME
-	_music.bus = SoundSettings.EFFECTS
+	_music.bus = SoundSettings.MUSIC
+
+
+## Montre un plan sans le jouer : ce qu'il charge ne fera plus d'accroc.
+func rehearse(shot: int) -> void:
+	stage.start(Film.SHOTS[shot], true)
+
+
+func begin() -> void:
 	_music.play()
 	_playing = true
 	_next()
@@ -101,9 +125,7 @@ func advance(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	var key: bool = (event is InputEventKey and event.pressed and event.keycode in SKIP_KEYS) \
-			or (event is InputEventJoypadButton and event.pressed)
-	if _playing and (key or (event is InputEventMouseButton and event.pressed)):
+	if _playing and skips(event):
 		get_viewport().set_input_as_handled()
 		stop()
 

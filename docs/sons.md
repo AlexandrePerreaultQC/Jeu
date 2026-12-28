@@ -10,10 +10,12 @@ simulation n'en savent rien. La musique du luth a son propre fabricant : voir `m
   même nom. Fichier absent : la synthèse de `SOUNDS` / `LOOPS` prend sa place.
 - La durée (`len`), le volume, la portée et les variantes restent dans le catalogue ; un
   fichier doit durer exactement `len`.
-- Les `.import` à côté disent `importer="keep"` : Godot garde le WAV tel quel, et
-  `export_presets.cfg` l'inclut (`include_filter`).
+- Les `.import` à côté (versionnés) disent `importer="wav"`, `compress/mode=2` : Godot les
+  importe en QOA, et seul le son importé part à l'export (chargé par `load()`).
+  Exception : `hit_mace_0` reste en 16 bits (`compress/mode=0`), le QOA y créait une crête.
 - Refaire les fichiers : `python3 -I tools/sounds/build_sounds.py --src=DOSSIER`
   (ffmpeg et numpy ; découpes, mélanges et hauteurs y sont en données, sources en tête).
+  `--only=pouvoirs` ne refait que cette famille (`PARTS`).
 - Reste synthétique : le hennissement (`neigh`) : aucun enregistrement CC0 trouvé.
 - La voix des habitants (`talk`) est faite de voyelles tirées de cris et de grognements,
   sans aucun mot, ramenées à une hauteur commune ; la hauteur et le débit de chacun
@@ -27,6 +29,15 @@ Cri d'arrivée et rugissements : `DRAGON_SOUNDS`. Blessure et mort : `ANIMAL_SOU
 morsure, queue, retombées : `MOVE_SOUNDS` (joués quand le coup porte). Battements d'ailes
 en vol : `WINGBEATS`.
 
+## Les pouvoirs et les autels
+
+Vent, étoffe, flammes et explosion de cinéma, gongs et bols frappés doucement ; pas de coup de
+métal sec. L'autel éveillé souffle une note grave (`altar_hum`, toutes les `ALTAR.every`
+secondes). Pendant la prière (`prayer`), chaque pierre qui s'allume sonne depuis l'autel sur sa
+note de `ALTAR.notes` (`_ring_stones` dans `game_sounds.gd`) ; interrompue, elle s'arrête. Le
+pouvoir reçu a son accord (`power_gain`). La boule de feu a trois sons : l'incantation
+(`fire_cast`), le lancer (`fire_throw`), l'explosion (`fire_boom`).
+
 ## Où changer quoi
 
 | Pour changer | Fichier |
@@ -36,6 +47,7 @@ en vol : `WINGBEATS`.
 | Élan, tir et impact d'une arme | `WEAPON_SOUNDS` |
 | Cris des bêtes | `ANIMAL_SOUNDS` |
 | Quel son pour quel événement | `EVENTS` |
+| Notes et cadence des autels | `ALTAR` |
 | Sons de pas par sol, cadence, discrétion | `STEP_SURFACES`, `STEPS`, `CROUCH_QUIET` |
 | Allures des sabots | `GAITS` |
 | Quand et jusqu'où on entend les ambiances (dont les feux) | `AMBIENCE` |
@@ -85,6 +97,14 @@ détail est en tête de `synth.gd`.
   jugé une fois à son départ sur la géométrie de l'île que le client a déjà : le serveur
   n'envoie rien de plus. Le relief et le décor ne comptent pas.
 - Ce qui m'arrive (mes pas, mes coups, mes soins) sort sans position.
+
+## Cavernes
+
+Des gouttes (`drip`, six enregistrements avec leurs échos) tombent à intervalles
+irréguliers autour de l'auditeur, sous la roche (`cave_drips.gd`, réglage `DRIPS`) ; le
+vent, les oiseaux et la mer y sont étouffés (`AMBIENCE.cave`). La pénombre et les torches
+des parois : `src/view/cave_settings.gd` (places des torches de la caverne du troll :
+`lair_catalog.gd`).
 
 ## Retour au tireur
 

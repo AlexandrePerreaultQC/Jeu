@@ -15,16 +15,31 @@
 | Journée des habitants (heures, lieux, décalages, places à la taverne) | `DAYS`, `PLACES` dans `src/creatures/routine_catalog.gd` |
 | Combat au village (cloche, distances, réactions, calme, gardes) | `ALARM`, `REACTIONS`, `BELL`, même fichier |
 | Silhouette d'un animal | `SHAPES` dans `src/view/animal_view.gd` |
+| Races d'une bête, et la distance entre deux races | `BREEDS` et `APART` dans `src/creatures/breeds.gd` |
+| Lumières qu'une race porte la nuit, robe peinte d'une monture | `LOOKS` dans `src/view/breed_looks.gd` |
 | Allures et selle d'une monture | `ride` dans `KINDS` |
 | Coups en selle, charge, chute, distance pour monter | `src/game/riding.gd` |
 | Ce que les marchands demandent et donnent | `STALLS` dans `src/game/trading.gd` |
 | Tenue d'un habitant | `look` dans le catalogue, et `src/view/resident_view.gd` pour un détail nouveau |
 
-Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES`. Ajouter un habitant : une ligne dans `KINDS` et son nombre dans `VILLAGERS`. Aucun code à écrire tant qu'un des six caractères convient.
+Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES`, et ses races dans `BREEDS`. Ajouter un habitant : une ligne dans `KINDS` et son nombre dans `VILLAGERS`. Aucun code à écrire tant qu'un des six caractères convient.
 
 Les monstres des grottes (`bat`, `spider`, `brood_spider`) sont placés par `crew` dans `src/world/cave_catalog.gd` ; leur silhouette, sans quatre pattes, a une clé `form` dans `SHAPES` et se dessine dans `src/view/cave_beast_view.gd`.
 
 Les gobelins (`goblin`, `goblin_archer`, `goblin_chief`) sont des chasseurs armés, dessinés par `src/view/goblin_view.gd` (`view` dans `KINDS`). `archer` les fait tirer à l'arc, avec la portée, la cadence et l'écart de `aim`. La bande partage une ronde de salle en salle (`PATROL` dans `cave_catalog.gd`) ; elle l'abandonne pour attaquer, puis la reprend.
+
+## Races
+
+Une même bête vit sous une à trois apparences (`BREEDS`) : mêmes forces, mêmes gestes, même butin. Le serveur donne sa race à chaque bête au début de la partie, avec le hasard de l'île, et n'envoie que son rang (`breed`, absent pour la première). Règles d'Alexandre (27 décembre 2026), vérifiées par `tests/breeds_test.gd` :
+
+- Deux races d'une même bête ne vivent jamais côte à côte : les bandes qui pourraient se croiser forment un seul territoire, d'une seule race (`territories`). `APART` dit de combien de laisses les écarter.
+- Une grotte n'a qu'une sorte de chauves-souris, une sorte d'araignées.
+- L'ours aux pierres ne vit que sur une île où le sorcier a son repaire (`boss`), dans les territoires les plus proches de lui, et reste le plus rare (`share`). Ses runes sont celles du Porteur de menhirs : si ce sorcier change de nom dans `KINDS`, changer `boss` aussi.
+- Poneys et chevaux : une race par bande, les bandes se mêlent.
+
+Sur une île à plusieurs territoires, les races viennent à tour de rôle : on les voit toutes.
+
+Ajouter une race : une ligne dans `BREEDS`, son modèle (`modeles.md`), et une entrée dans `LOOKS` si elle porte une lumière ou si c'est une monture. L'écran de chargement, les tests et les planches la prennent sans rien changer d'autre. La voir seule : `tools/capture_breeds.gd` ; dans une vraie partie : `tools/capture_breeds_world.gd` (photos) et `tools/film_breeds.gd` (elle marche, court et frappe ; `--pas=8` pour juger en une minute).
 
 ## Caractères
 
@@ -118,7 +133,7 @@ Les objets rangés dans les maisons habitées, coffres compris, appartiennent au
 
 À pied, on court à 7,5 m/s. E : monter, descendre (voir `controles.md`). En selle on frappe à l'arme de mêlée, plus fort au galop (sans attaque chargée), et on tire à l'arc ou à l'arbalète (visée comme à pied, la flèche part de la hauteur en selle ; au galop elle s'écarte davantage, `GALLOP_SPREAD` dans `riding.gd`), mais on ne garde pas, on ne roule pas, on ne se soigne pas, on ne s'accroupit pas, on n'est jamais caché et on ne ramasse rien : Les bots, eux, mettent toujours pied à terre pour se battre. Un coup bas touche la monture, un coup haut le cavalier. Monture tuée : le cavalier tombe et vacille. Le galop ne coûte pas l'endurance du cavalier, et ses blessures ne ralentissent pas la monture. Elle refuse les maisons et l'eau profonde, et reste où on la laisse.
 
-Une monture est une créature avec une entrée `ride`. Montée, elle suit son cavalier (`Fighter.mount`, `Fighter.rider`) et ne décide plus rien. En ajouter une : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES` (`extra` : `mane`).
+Une monture est une créature avec une entrée `ride`. Montée, elle suit son cavalier (`Fighter.mount`, `Fighter.rider`) et ne décide plus rien. En ajouter une : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES` (`extra` : `mane`), et ses races (plus haut). Le coursier et le destrier n'en ont pas encore : ils gardent les modèles de `cheval.py`.
 
 ## Marchands
 
@@ -144,9 +159,33 @@ vite sous la moitié de leur vie.
 
 | Boss | Repaire | Attaques (zones annoncées au sol) | Butin propre |
 | --- | --- | --- | --- |
-| Troll des cavernes | caverne de rochers | écrasement (disque), balayage (cône), rocher lancé | massue du troll (lente, à deux mains, brise les gardes) |
-| Sorcier des pierres | pierres levées | anneau (sûr tout contre lui), braises, trait en ligne, disparition | lame sangsue (rend de la vie à chaque coup) |
-| Chevalier maudit | champ de tombes | charge en ligne, tourbillon, taille en cône, javelots | écu maudit (bouclier de niveau 3) et armure |
+| Troll des cavernes | caverne de rochers | 20, dont écrasement, balayage, revers, claquement, piétinement, onde, charge, bond, rocher, éboulement, fissure | massue du troll (lente, à deux mains, brise les gardes) |
+| Sorcier des pierres | pierres levées écroulées | 20 et la disparition, dont anneau, braises, trait (parfois double), éventail, croix, cage, comète, sillon, grêle, souffle, flammes | lame sangsue (rend de la vie à chaque coup) |
+| Chevalier maudit | champ de tombes | 20, dont charge, tourbillon, taille, javelots, estocade, revers, bond, onde de bouclier, croix, pluie de lames, saut en arrière | écu maudit (bouclier de niveau 3) et armure |
+
+Le seigneur du château, le golem de magma et le Dragon de brume en ont au moins 20 aussi.
+
+**Formes** : en plus du rond, de l'arc, de la ligne et de l'anneau, des anneaux emboîtés, des
+couronnes, des encerclements, des murs en travers, des couloirs, des damiers et des spirales
+(`boss_moves.zones_for`). Une attaque peut porter en **vagues** (`wave`, secondes entre deux
+zones) : chaque zone se remplit à son tour, et l'on n'est touché qu'une fois par attaque. Pour qu'on ne les apprenne pas
+par cœur : tirage au sort qui montre d'abord ce qu'on n'a pas vu et évite les dernières
+reprises, enchaînements au hasard, annonce de durée variable. **Essoufflement** : toutes les
+5 à 8 attaques le boss s'arrête, plié et haletant, « Essoufflé ! » au-dessus de lui ; les
+longs répits se voient aussi (`boss_moves.gd`, `view/winded_mark.gd`, réglages `TIRED_*`).
+
+**Absents ou endormis** : aucun boss n'attend debout. Le troll dort couché (s'approcher
+accroupi le laisse dormir, sauf de tout près), le chevalier sort d'un tertre, le sorcier
+apparaît dans une fumée violette, le seigneur est assis sur son trône et se lève ; le Dragon
+de brume attend l'œuf. S'approcher ou frapper réveille, et un boss réveillé ne se rendort
+pas. Réglages : `sleep` dans `creature_catalog.gd` ; `creatures/boss_wake.gd`,
+`view/wake_marks.gd`.
+
+**Annonces** au sol en rouge (`view/zone_marks.gd`), au choix d'Alexandre, même avec le style « Brume nordique ».
+
+**Abords** : pas de rond net. Les enceintes sont écroulées (`ragged`), le sol s'abîme peu à
+peu, les arbres s'éclaircissent et meurent, des os et des restes annoncent le repaire
+(`around` dans `lair_catalog.gd`, `world/lair_surroundings.gd`).
 
 Chaque attaque a son geste (`gesture`) : le boss lève son arme ou ses bras, tient, puis
 frappe à l'instant exact des dégâts. Poses et durées dans `src/view/boss_gestures.gd`
@@ -172,6 +211,21 @@ Pour changer ou ajouter :
 - repaire : `src/world/lair_catalog.gd`.
 
 Tests : `tests/lairs_test.gd`. Images : `tools/capture_lairs.gd`.
+
+## La météorite et le golem de magma
+
+Au milieu de la partie (après 2 min 30 s dès qu'il reste 60 % des combattants, au plus tard à
+5 min, jamais après l'ouverture du château), une météorite tombe en 16 s dans un endroit vide à
+20-45 m du combattant qui a le plus d'éliminations au début de la chute (plus loin faute de
+place). Elle se voit de toute l'île (boule de feu, colonne de lueur, carte, boussole, son).
+À 7 m de l'impact, on meurt quoi qu'on porte. Du cratère sort le golem de magma : 13 attaques,
+essoufflement, sans repaire (il vous voit à 60 m et marche vers qui est à 140 m). Les gardes à
+45 m l'attaquent et ses coups les atteignent. Les bots s'écartent de la chute.
+
+Réglages : `game/meteor_rules.gd` (moment, chute, place visée), `magma_golem` dans
+`creature_catalog.gd`, attaques `magma_*` dans `boss_catalog.gd` et `rules.gd`, apparence dans
+`view/meteor_view.gd` et `tools/blender/golem.py`. Réglage de partie « Golem de magma » (oui
+ou non). Essais : `tests/meteor_test.gd` ; images : `tools/capture_meteor.gd`.
 
 ## Le convoi
 

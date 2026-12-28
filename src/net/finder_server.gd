@@ -224,7 +224,7 @@ func _hello(from: int, msg: Dictionary) -> void:
 		if known.room == null and _now - known.changed_at >= NetRules.PROFILE_MS:
 			known.changed_at = _now
 			known.name = Names.clean(name)
-			known.look = Cosmetics.encode(Cosmetics.decode(look))
+			known.look = Cosmetics.encode(Cosmetics.allowed(Cosmetics.decode(look)))
 			_dirty_party(from)
 		return
 	if not _waiting.has(from):
@@ -243,7 +243,7 @@ func _hello(from: int, msg: Dictionary) -> void:
 		_peer.get_peer(from).peer_disconnect_later()
 		return
 	clients[from] = {"id": _new_id(), "joined": 0, "name": Names.clean(name),
-			"look": Cosmetics.encode(Cosmetics.decode(look)), "address": _gates[from].address,
+			"look": Cosmetics.encode(Cosmetics.allowed(Cosmetics.decode(look))), "address": _gates[from].address,
 			"group": "", "room": null, "searching": false, "mode": Rules.DEFAULT_MODE,
 			"fighter": 0, "ready": false, "dirty": true, "sent_at": -NetRules.ANNOUNCE_MS,
 			"changed_at": _now, "active_at": _now}

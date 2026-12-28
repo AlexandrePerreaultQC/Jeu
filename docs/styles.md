@@ -1,8 +1,8 @@
 # Styles retenus
 
-**Style A, « Brume nordique »**, choisi par Alexandre le 26 décembre 2026 pour le ciel, la météo et le monde. Ensuite : bleu givre pour le site et l'affichage en jeu ; les zones d'attaque des boss restent rouges.
+**Style A, « Brume nordique »**, choisi par Alexandre le 26 décembre 2026 pour le ciel, la météo et le monde. Le bleu givre du site et de l'affichage en jeu est confirmé aussi ; les zones d'attaque des boss restent rouges.
 
-Couleurs froides et sobres, sauge et bleu ardoise, aurore boréale la nuit, annonces d'attaque bleu givre. Logo : la forêt dans la brume (vert sapin `#153c35`, sauge `#7fa39b`, neige `#e8efee`).
+Couleurs froides et sobres, sauge et bleu ardoise, aurore boréale la nuit, annonces d'attaque en rouge (Alexandre, 26 déc.). Logo : la forêt dans la brume (vert sapin `#153c35`, sauge `#7fa39b`, neige `#e8efee`).
 
 | Sujet | Réglages | Qui l'applique |
 |---|---|---|
@@ -15,7 +15,7 @@ Couleurs froides et sobres, sauge et bleu ardoise, aurore boréale la nuit, anno
 
 Les valeurs exactes du jeu sont dans le correctif de référence `battle-royale/styles/style-A.patch` (dossier partagé du projet). La nuit y est plus bleue que sur les premières planches, pour que la cour du château ne verdisse pas.
 
-À vérifier à l'application : un adversaire reste visible de nuit, sous la pluie et dans la brume (`tools/capture_sky.gd`), et les annonces d'attaque ressortent sur le sable et la neige.
+À vérifier à l'application : un adversaire reste visible de nuit, sous la pluie et dans la brume (`tools/capture_sky.gd`), et les annonces rouges restent visibles sur le sable et la neige.
 
 ## Villes et zones (maquettes du 27 décembre 2026)
 
@@ -35,3 +35,18 @@ Images : `battle-royale/designs/lot5-*.jpg` et `lot6-*.jpg` du dossier partagé 
 | Lieux isolés | les trois (50) |
 
 Pas encore de choix : village côtier (39), montagne (47).
+
+## Bêtes et montures (choix du 27 décembre 2026)
+
+Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix par bête. Les choix gardés sont dans le jeu ; où chaque race vit : `creatures.md`.
+
+| Bête | Choix d'Alexandre |
+|---|---|
+| Lapin, renard, cerf, sanglier | 26.1, 27.1, 28.1, 29.1 |
+| Loup | 30.1 et 30.2, jamais deux différents l'un à côté de l'autre |
+| Ours | 31.1, le plus courant ; 31.3 si le sorcier aux mêmes runes est sur l'île |
+| Chauve-souris | les trois (32), jamais plusieurs sortes au même endroit |
+| Araignée, araignée mère | 33.1 et 33.2 ; les trois mères (34) |
+| Poney, cheval | 35.1 et 35.2 ; 36.1 et 36.2 |
+
+Pas encore de choix : coursier (37), destrier (38).

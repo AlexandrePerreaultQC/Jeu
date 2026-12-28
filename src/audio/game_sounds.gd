@@ -6,6 +6,7 @@ extends Node
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Catalog := preload("res://src/audio/sound_catalog.gd")
+const PowerRules := preload("res://src/powers/power_rules.gd")
 const SoundPlayer := preload("res://src/audio/sound_player.gd")
 const Surface := preload("res://src/audio/surface.gd")
 const Rules := preload("res://src/game/rules.gd")
@@ -29,6 +30,9 @@ var _heal := 0.0
 var _confirm := false ## un coup au corps au loin, à confirmer à la prochaine image
 var _air := 0.0 ## secondes passées en l'air (saut, chute)
 var _beat := 0.0 ## attente avant le prochain battement de cœur
+var _hum := 0.0  ## attente avant le prochain appel d'un autel
+var _prayers := {} ## numéro -> {altar, since, notes} : prières entendues, et leurs notes déjà sonnées
+var altars: Array[Dictionary] = [] ## autels de l'île (altar_plan.gd), posés par sound_system
 var _hp := 0.0
 var _interrupted := false
 var _live := true   ## la partie avance : sinon plus un pas, plus une bête
@@ -59,6 +63,20 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	client.creature_slain.connect(_on_slain)
 	client.fighter_rolled.connect(_on_rolled)
 	client.too_tired.connect(_on_tired)
+	client.fighter_dashed.connect(func(id: int, _dir: Vector3) -> void:
+		if id != client.my_id:
+			_emit(Catalog.EVENTS.dash, _source(id)))
+	client.power_gained.connect(func(id: int, _key: String) -> void:
+		_emit(Catalog.EVENTS.power_gain, _source(id)))
+	client.power_used.connect(func(id: int, key: String) -> void:
+		_emit(Catalog.EVENTS[key], _source(id)))
+	client.altar_woken.connect(func(id: int, altar: int) -> void:
+		if altar < altars.size():
+			_prayers[id] = {"altar": altar, "since": 0.0, "notes": 0})
+	client.fireball_fired.connect(func(_shot: int, from: Vector3, _dir: Vector3) -> void:
+		_sounds.play(Catalog.EVENTS.throw, from))
+	client.fireball_ended.connect(func(_shot: int, pos: Vector3) -> void:
+		_sounds.play(Catalog.EVENTS.boom, pos))
 	client.heal_interrupted.connect(_on_interrupted)
 	client.item_picked.connect(_on_picked)
 	client.chest_opened.connect(_on_chest)
@@ -70,7 +88,13 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	client.boss_din.connect(func(_id: int, pos: Vector3, kind: String) -> void:
 		_sounds.play(Catalog.BOSS_SOUNDS.get(kind, ""), pos))
 	client.dragon_news.connect(_on_dragon_news)
+	client.meteor_called.connect(func(_pos: Vector3, _seconds: float, _hunter: int) -> void:
+		_sounds.play_own("meteor_fall"))
+	client.meteor_hit.connect(func(pos: Vector3) -> void:
+		_sounds.play_own("meteor_impact")
+		_sounds.play("golem_roar", pos))
 	client.boss_warned.connect(_on_warned)
+	client.boss_rested.connect(_on_rested)
 
 
 func _process(delta: float) -> void:
@@ -87,6 +111,8 @@ func _process(delta: float) -> void:
 	_watch_link(delta)
 	_strikes()
 	_me(delta)
+	_call_altars(delta)
+	_ring_stones(delta)
 	if _client == null:
 		return
 	for id: int in _client.fighters:
@@ -100,6 +126,35 @@ func _process(delta: float) -> void:
 		if _clock - float(_seen[id].seen) > FORGET:
 			_seen.erase(id)
 			_weapons.erase(id)
+
+
+## Les autels éveillés tout proches se font entendre.
+func _call_altars(delta: float) -> void:
+	_hum -= delta
+	if _hum > 0.0 or _client == null or not _live:
+		return
+	_hum = Catalog.ALTAR.every
+	var mask: int = _client.me.get("altars", 0)
+	for k in altars.size():
+		if mask & (1 << k) == 0: # trop loin, le lecteur le refuse
+			_sounds.play(Catalog.EVENTS.altar, altars[k].pos)
+
+
+## Pendant une prière, chaque pierre qui s'allume sonne à sa hauteur, du côté de l'autel.
+## Interrompue, plus une note. L'annonce peut devancer de peu l'état du combattant.
+func _ring_stones(delta: float) -> void:
+	var notes: Array = Catalog.ALTAR.notes
+	for id: int in _prayers.keys():
+		var prayer: Dictionary = _prayers[id]
+		var praying: bool = _live and (float(_client.me.get("channel", -1.0)) >= 0.0 if id == _client.my_id
+				else _client.fighters.get(id, {}).get("channel", false))
+		if prayer.notes >= notes.size() or (not praying and prayer.since > JUST_SEEN):
+			_prayers.erase(id)
+			continue
+		if praying and prayer.since >= prayer.notes * float(PowerRules.ALTAR.channel) / notes.size():
+			_sounds.play(Catalog.EVENTS.prayer, altars[prayer.altar].pos, 1.0, 1.0, notes[prayer.notes])
+			prayer.notes += 1
+		prayer.since += delta
 
 
 # --- Ce qu'on voit bouger ------------------------------------------------------
@@ -168,6 +223,14 @@ func _on_warned(id: int, move: String, _zones: Array, seconds: float) -> void:
 	var found: Dictionary = Catalog.MOVE_SOUNDS.get(move, {})
 	if not found.is_empty():
 		_later.append({"at": _clock + maxf(seconds - float(found.lead), 0.0), "sound": found.sound, "id": id})
+
+
+## Un boss reprend son souffle : on l'entend haleter jusqu'au bout.
+func _on_rested(id: int, seconds: float, _spent: bool) -> void:
+	var at := 0.2
+	while at < seconds:
+		_later.append({"at": _clock + at, "sound": Catalog.PANT.sound, "id": id})
+		at += float(Catalog.PANT.every)
 
 
 ## Le bruit d'une attaque part au moment où elle porte, si son auteur est toujours là.
@@ -442,7 +505,10 @@ func _on_rolled(id: int, _dir: Vector3) -> void:
 
 ## Ma roulade part sans attendre le serveur : son bruit aussi (comme match_view).
 func _on_action(action: String, _value: int) -> void:
-	if action == "roll" and _client != null and _client.me.get("stamina", 0.0) >= Rules.ROLL_COST:
+	if action == "roll" and _client != null and _client.me.get("power", "") == "dash":
+		if _client.me.get("stamina", 0.0) >= PowerRules.POWERS.dash.cost:
+			_sounds.play_own(Catalog.EVENTS.dash)
+	elif action == "roll" and _client != null and _client.me.get("stamina", 0.0) >= Rules.ROLL_COST:
 		_state(_client.my_id).roll = Rules.ROLL_SECONDS
 		_predicted = Rules.ROLL_SECONDS + 0.3
 		_sounds.play_own(Catalog.EVENTS.roll)

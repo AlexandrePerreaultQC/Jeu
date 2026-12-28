@@ -21,6 +21,9 @@ const PLAY_HEIGHT := 72.0
 const FONT := 24
 const PLAY_FONT := 40
 const MARGIN := 80
+const LOGO := preload("res://assets/logo/marque.png") ## la marque du studio, en bas à droite
+const LOGO_WIDTH := 230.0
+const LOGO_FADE := 0.85
 const HOVER_SCALE := 1.035
 const PRESS_SCALE := 0.97
 
@@ -72,6 +75,7 @@ func _init() -> void:
 	version.position = Vector2(MARGIN, -34)
 	version.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_root.add_child(version)
+	_build_logo()
 
 
 ## entries : {main: […], friends: […]}, des [texte, raccourci, Callable] ; extras : les
@@ -281,6 +285,22 @@ func _build_shade() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(shade)
+
+
+func _build_logo() -> void:
+	var logo := TextureRect.new()
+	logo.texture = LOGO
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.modulate.a = LOGO_FADE
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	var height := LOGO_WIDTH * LOGO.get_height() / LOGO.get_width()
+	logo.offset_left = -LOGO_WIDTH - 34.0
+	logo.offset_top = -height - 26.0
+	logo.offset_right = -34.0
+	logo.offset_bottom = -26.0
+	_root.add_child(logo)
 
 
 ## Le titre du jeu, aussi pour la vidéo d'intro (intro.gd).

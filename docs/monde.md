@@ -221,3 +221,10 @@ chemins des bots et des créatures (`net.edges`), qui restent au milieu des gale
 
 Sur la carte, la montagne garde son vrai relief et chaque entrée porte une petite arche
 (`src/ui/map_marks.gd`).
+
+## Contenu ajouté le 26 décembre (soir)
+
+- **Bois** : six taches de forêt bien plus serrées (`WOODS` dans `src/world/island_generator.gd` : bandes, rayon, serrage).
+- **Épave des naufrageurs** : deux par île au plus, près de l'eau, gardées (`"wrecker_wreck"` dans `src/world/place_catalog.gd` ; `wrecker` et `wreck_master` dans `src/creatures/creature_catalog.gd`). Le maître laisse un sabre d'abordage, et parfois une longue-vue. Les épaves simples restent sans garde.
+- **Armes** : marteau de guerre (villages riches), hallebarde (villages moyens et riches), toutes deux à deux mains, et sabre d'abordage (maître naufrageur seulement). Fiches dans `WEAPONS` (`src/game/rules.gd`).
+- **Longue-vue** : objet qui prend une case d'arme (au pied des tours en ruine, dans les villages moyens et riches, parfois sur un maître naufrageur). Tenir la garde ou l'attaque pour regarder à travers : vue rapprochée, à la première personne ; le repère posé vise ce qu'on regarde. `"scope"` dans `WEAPONS`, lentille dans `src/ui/spyglass_view.gd`.

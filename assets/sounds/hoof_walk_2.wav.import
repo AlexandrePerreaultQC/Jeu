@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://dwrtimpx4o3kp"
+path="res://.godot/imported/hoof_walk_2.wav-bfc916613f6c59294d43078f17a55fc7.sample"
+
+[deps]
+
+source_file="res://assets/sounds/hoof_walk_2.wav"
+dest_files=["res://.godot/imported/hoof_walk_2.wav-bfc916613f6c59294d43078f17a55fc7.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

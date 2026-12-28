@@ -82,6 +82,20 @@ func height_at(x: float, z: float) -> float:
 			lerpf(heights[i + N], heights[i + N + 1], tx), tz)
 
 
+## Hauteur du relief tel que la physique le voit (HeightMapShape3D : deux triangles par case).
+## Sur une case tordue, height_at, lissée, peut passer plusieurs mètres dessous.
+func surface_at(x: float, z: float) -> float:
+	var fx := clampf((x + HALF) / CELL, 0.0, N - 1.001)
+	var fz := clampf((z + HALF) / CELL, 0.0, N - 1.001)
+	var i := int(fz) * N + int(fx)
+	var tx := fx - int(fx)
+	var tz := fz - int(fz)
+	if tx + tz <= 1.0:
+		return heights[i] + (heights[i + 1] - heights[i]) * tx + (heights[i + N] - heights[i]) * tz
+	return heights[i + N + 1] + (heights[i + N] - heights[i + N + 1]) * (1.0 - tx) \
+			+ (heights[i + 1] - heights[i + N + 1]) * (1.0 - tz)
+
+
 ## Le sol le plus bas sous une assise ronde : ce qui est posé là ne laisse aucun vide dessous.
 func low_ground(x: float, z: float, radius: float) -> float:
 	var low := height_at(x, z)

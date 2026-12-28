@@ -1,0 +1,116 @@
+extends SceneTree
+## La météorite et le golem de magma : moment, place visée, impact, golem, gardes, bots.
+## godot --headless --path . -s tests/meteor_test.gd
+
+const IslandGenerator := preload("res://src/world/island_generator.gd")
+const MatchSim := preload("res://src/game/match_sim.gd")
+const MatchServer := preload("res://src/net/match_server.gd")
+const Data := preload("res://src/game/meteor_rules.gd")
+const Rules := preload("res://src/game/rules.gd")
+const Creatures := preload("res://src/creatures/creature_catalog.gd")
+const Moves := preload("res://src/creatures/boss_catalog.gd")
+const Gestures := preload("res://src/view/boss_gestures.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+var _errors := 0
+var _script_errors := ErrorCounter.new()
+
+
+func _initialize() -> void:
+	OS.add_logger(_script_errors)
+	_data()
+	_event(1)
+	_event(7)
+	_errors += _script_errors.count
+	print("meteor_test : %s" % ("OK" if _errors == 0 else "%d échec(s)" % _errors))
+	quit(1 if _errors > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_errors += 1
+		printerr("ÉCHEC : ", what)
+
+
+func _data() -> void:
+	var stats: Dictionary = Creatures.KINDS[Data.BOSS]
+	_check(stats.moves.size() >= 10, "au moins dix attaques")
+	for key: String in stats.moves:
+		var move: Dictionary = Moves.MOVES.get(key, {})
+		_check(not move.is_empty(), "attaque inconnue : " + key)
+		if move.is_empty():
+			continue
+		_check(Rules.ATTACKS.has(move.cause), "dégâts inconnus : " + String(move.cause))
+		_check(move.gesture == "" or Gestures.GESTURES.has(move.gesture), "geste inconnu : " + String(move.gesture))
+		_check(float(move.windup) >= 0.8, "annonce trop courte : " + key)
+
+
+func _event(seed_value: int) -> void:
+	var server := MatchServer.new()
+	server.start(IslandGenerator.generate(seed_value), seed_value, 1)
+	var sim: MatchSim = server.sim
+	var tag := "île %d : " % seed_value
+	_check(sim.meteor.mark(sim.time).is_empty() and not sim.meteor.due(sim), tag + "rien au départ")
+	# Le milieu de partie : le plus grand tueur est visé.
+	sim.tick = roundi(Data.LATEST / Rules.TICK)
+	sim.time = sim.tick * Rules.TICK
+	sim.fighters[4].kills = 5
+	var prey := sim.fighters[4]
+	server.tick()
+	_check(sim.meteor.hunter == prey.id, tag + "vise le plus grand tueur")
+	_check(sim.meteor.phase == sim.meteor.Phase.FALLING, tag + "la météorite tombe")
+	if sim.meteor.phase != sim.meteor.Phase.FALLING:
+		return
+	var spot := sim.meteor.spot
+	var gap := Vector2(spot.x - prey.pos.x, spot.z - prey.pos.z).length()
+	_check(gap >= Data.NEAR - 1.0 and gap <= Data.FARTHEST + 1.0, tag + "près de sa cible (%d m)" % int(gap))
+	_check(sim.ground.is_free(spot.x, spot.z), tag + "sur une place libre")
+	_check(sim.events.any(func(e: Dictionary) -> bool: return e.t == "meteor"), tag + "annoncée")
+	_check(float(sim.meteor.mark(sim.time).left) > 10.0, tag + "la chute est longue")
+	# Qui reste dessous meurt, même cuirassé ; les autres non.
+	var under := sim.fighters[1]
+	under.armor = 3
+	under.hp = Rules.MAX_HP
+	var away := sim.fighters[2]
+	var away_hp := away.hp
+	var golem: RefCounted = null
+	for k in roundi((Data.FALL_SECONDS + 1.0) / Rules.TICK):
+		under.pos = spot + Vector3(2, 0, 0)
+		away.pos = spot + Vector3(Data.RADIUS + 9.0, 0, 0)
+		away.hp = away_hp
+		server.tick()
+		if sim.meteor.golem != 0:
+			break
+	_check(not under.alive, tag + "sous la météorite, on meurt")
+	_check(away.alive, tag + "à l'écart, on vit")
+	_check(sim.meteor.golem != 0, tag + "le golem sort")
+	if sim.meteor.golem == 0:
+		return
+	golem = sim.being(sim.meteor.golem)
+	_check(golem.kind == Data.BOSS and golem.alive and golem in sim.population.bosses, tag + "golem en jeu")
+	_check(float(sim.meteor.mark(sim.time).left) == 0.0, tag + "cratère")
+	# Il attaque qui est en vue.
+	var foe := away
+	var casts := {}
+	var start: Vector3 = golem.pos
+	for k in roundi(40.0 / Rules.TICK):
+		if foe.alive:
+			foe.hp = Rules.MAX_HP
+			if foe.pos.distance_to(golem.pos) > 9.0:
+				foe.pos = golem.pos + Vector3(6, 0, 0)
+		golem.hp = golem.stats.hp
+		server.tick()
+		if golem.boss.has("cast"):
+			casts[golem.boss.cast.key] = true
+	_check(casts.size() >= 4, tag + "il varie ses attaques (%d)" % casts.size())
+	# Les gardes s'en prennent à lui.
+	var guard: RefCounted = sim.population.add(sim, "militia",
+			Vector2(golem.pos.x + 2.0, golem.pos.z), 999999, -1)
+	guard.span_ticks = 1
+	var before: float = golem.hp
+	for k in roundi(20.0 / Rules.TICK):
+		guard.hp = guard.stats.hp
+		if golem.hp < before:
+			break
+		server.tick()
+	_check(golem.hp < before, tag + "un garde proche le blesse")

@@ -9,6 +9,7 @@ const Routine := preload("res://src/creatures/routine_catalog.gd")
 const SETTLE_SECONDS := 20.0       ## avant de reprendre ses promenades
 
 var stats: Dictionary              ## sa ligne du catalogue
+var breed := 0                     ## rang de sa race, son apparence seulement (breeds.gd)
 var home := Vector2.ZERO
 var group := 0                     ## bande d'animaux, ou village
 var ward := Vector2.INF            ## « laisse » (leash.gd) : milieu du village gardé, INF sinon
@@ -41,6 +42,7 @@ var refuges := PackedVector2Array() ## « post » : coins de la salle où se pro
 var quiet_until := 0.0             ## effrayé : pas de musique avant cet instant
 var aim_error := Vector2.ZERO      ## écart du prochain tir (archery.gd)
 var boss := {}                     ## mémoire d'un boss (boss_brain.gd, boss_moves.gd)
+var unseen := false                ## absent jusqu'à son réveil (boss_wake.gd) : dans aucune case
 var fought_at := -1000.0           ## « reset » : dernier instant avec un adversaire
 # Journée et alertes (routine.gd, alarm.gd).
 var day := {}                      ## moment -> {at, roam, place} ; vide : pas de journée

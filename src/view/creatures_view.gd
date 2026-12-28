@@ -32,6 +32,8 @@ func setup(client: MatchClient) -> void:
 	client.creature_slain.connect(_on_slain)
 	client.boss_warned.connect(func(id: int, move: String, zones: Array, seconds: float) -> void:
 		_tell(id, "play_warn", [move, zones, seconds]))
+	client.boss_rested.connect(func(id: int, seconds: float, spent: bool) -> void:
+		_tell(id, "play_rest", [seconds, spent]))
 
 
 ## Montée, une bête porte la robe choisie par son cavalier.
@@ -56,6 +58,12 @@ func head_of(id: int) -> Vector3:
 
 
 ## Cet habitant se tourne vers ce point, tant qu'on le lui redit.
+## Cet habitant travaille à ce poste (work_view.gd).
+func work(id: int, place: String, yaw: float, clock: float) -> void:
+	if _views.get(id) is ResidentView:
+		_views[id].work(place, yaw, clock)
+
+
 func look_toward(id: int, point: Vector3) -> void:
 	var view: Variant = _views.get(id)
 	if view is ResidentView:

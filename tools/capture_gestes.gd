@@ -22,7 +22,7 @@ const GOBLINS := ["goblin", "goblin_archer", "goblin_chief"]
 const Rules := preload("res://src/game/rules.gd")
 
 const TILE := Vector2i(300, 300)
-const WEAPONS := ["fists", "sword", "dagger", "axe", "mace", "spear", "bow", "crossbow", "lordblade", "troll_club"]
+const WEAPONS := ["fists", "sword", "dagger", "axe", "mace", "spear", "bow", "crossbow", "lordblade", "troll_club", "warhammer", "halberd", "cutlass"]
 const YAWS := {"profil": PI * 0.5, "face": PI * 0.86, "dos": 0.25, "dessus": 0.3}
 const STEP := 1.0 / 60.0
 

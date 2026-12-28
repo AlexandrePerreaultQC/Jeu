@@ -6,6 +6,8 @@ extends RefCounted
 const Decor := preload("res://src/view/decor.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BodyShader := preload("res://shaders/body.gdshader")
+const PackedMesh := preload("res://src/view/packed_mesh.gd")
+const Looks := preload("res://src/view/breed_looks.gd")
 const FOLDER := "res://assets/decor/corps/%s.res"
 
 ## Articulations, dans le repère du modèle : épaule et hanche droites, taille, nuque ; puis coude
@@ -25,7 +27,11 @@ const LOWER := "_bas" ## fin du nom des bas de vêtement, qui suivent le bassin 
 const TINTS: Array[String] = ["", "tunic", "trim", "cloth", "hood", "skin", "hair", ""]
 const BASE := {"tunic": Color(0.55, 0.16, 0.13), "trim": Color(0.68, 0.54, 0.29), "cloth": Color(0.31, 0.29, 0.25),
 		"hood": Color(0.15, 0.37, 0.40), "skin": Color(0.77, 0.56, 0.43), "hair": Color(0.33, 0.21, 0.12)}
+## Les pièces peintes dans leur image à elles (perso.py).
+const PERSON_PIECES: Array[String] = ["visage_f", "chev_longs", "chev_queue", "chev_tresses", "chev_crete",
+		"pan_longs", "pan_queue", "pan_tresses", "visage_orc", "visage_orc_f", "visage_elfe", "visage_elfe_f", "barbe_courte", "barbe_longue", "moustache"]
 const RUG := Color(0.55, 0.20, 0.14) ## tapis de selle ordinaire
+const AS_PAINTED := Color(1.0 / 1.85, 1.0 / 1.85, 1.0 / 1.85) ## teinture qui laisse l'image telle quelle (body.gdshader)
 const MOTIF_SIZE := 64 ## côté de l'image d'un motif, en points
 
 static var _cache := {}
@@ -35,8 +41,31 @@ static func piece(name: String) -> ArrayMesh:
 	if name == "":
 		return null
 	if not _cache.has(name): # gardée : sinon relue du disque dès que plus personne ne la porte
-		_cache[name] = load(FOLDER % name)
+		var file: Resource = load(FOLDER % name)
+		_cache[name] = file if file is ArrayMesh else PackedMesh.unpack(file)
 	return _cache[name]
+
+
+## Déplie d'avance toutes les pièces, sur tous les cœurs : derrière l'écran de chargement (warmup.gd)
+## plutôt qu'au milieu d'un combat.
+static func prepare() -> void:
+	var names: Array[String] = []
+	var files: Array[Resource] = []
+	for file in ResourceLoader.list_directory(FOLDER.get_base_dir()):
+		var name := file.get_basename()
+		if file.get_extension() == "res" and not _cache.has(name):
+			names.append(name)
+			files.append(load(FOLDER % name))
+	if names.is_empty():
+		return
+	var parts: Array[Dictionary] = []
+	parts.resize(names.size())
+	var task := WorkerThreadPool.add_group_task(func(k: int) -> void:
+		if files[k] is not ArrayMesh:
+			parts[k] = PackedMesh.spread(files[k]), names.size(), -1, true)
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	for k in names.size():
+		_cache[names[k]] = files[k] if files[k] is ArrayMesh else PackedMesh.build(parts[k])
 
 
 static func has_piece(name: String) -> bool:
@@ -64,14 +93,28 @@ static func monster_paint() -> ShaderMaterial:
 	return _painted({}, "uni", "monstres")
 
 
-## Celle des bêtes des grottes (monstres.py) : poil et peau aux couleurs de leur forme.
-static func cave_paint(shape: Dictionary) -> ShaderMaterial:
-	return _painted({"tunic": shape.coat, "trim": shape.skin}, "uni", "monstres")
-
-
 ## La matière d'une bête (betes.py) : robe, crins et tapis aux couleurs de sa forme.
 static func beast_paint(shape: Dictionary) -> ShaderMaterial:
 	return _painted({"tunic": shape.coat, "hair": shape.get("mane", shape.coat), "trim": shape.get("cloth", RUG)}, "uni", "betes")
+
+
+## La matière d'une race (src/creatures/breeds.gd), à sa propre image. dye : une robe de
+## cosmetics.gd ; ses couleurs remplacent celles de la robe et des crins peints, sans leurs nuances
+## ni leurs marques.
+static func breed_paint(model: String, dye := {}) -> ShaderMaterial:
+	var look := Looks.of(model)
+	var worn := dye.has("coat") and look.has("robe")
+	var coat: Color = dye.coat if worn else AS_PAINTED
+	var material := _painted({"tunic": coat, "cloth": coat, "hair": dye.mane if worn else AS_PAINTED}, "uni", model)
+	if worn:
+		material.set_shader_parameter("robe_mean", _vector(look.robe))
+		material.set_shader_parameter("crins_mean", _vector(look.crins))
+		material.set_shader_parameter("hoof", look.hoof)
+	return material
+
+
+static func _vector(color: Color) -> Vector3:
+	return Vector3(color.r, color.g, color.b)
 
 
 static func _painted(colors: Dictionary, pattern: String, picture: String) -> ShaderMaterial:
@@ -93,6 +136,20 @@ static func _painted(colors: Dictionary, pattern: String, picture: String) -> Sh
 			material.set_shader_parameter("motif", _motif(pattern))
 		_cache[key] = material
 	return _cache[key]
+
+
+## La matière des pièces de la personnalisation (perso.py) : peau et cheveux.
+static func person_paint(colors: Dictionary) -> ShaderMaterial:
+	return _painted(colors, "uni", "perso")
+
+
+## Les couleurs d'une apparence de cosmetics.gd : tenue, chaperon, peau et cheveux.
+static func look_colors(look: Dictionary) -> Dictionary:
+	var colors := outfit_colors(Cosmetics.OUTFITS[look.outfit])
+	colors.hood = Cosmetics.HOODS[look.hood].get("color", colors.hood)
+	colors.skin = Cosmetics.skin_color(look)
+	colors.hair = Cosmetics.HAIR_COLORS[look.hair_color].color
+	return colors
 
 
 ## Les couleurs d'une tenue de cosmetics.gd.

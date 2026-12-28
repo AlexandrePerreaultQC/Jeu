@@ -9,17 +9,37 @@ const FighterView := preload("res://src/view/fighter_view.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 const Wardrobe := preload("res://src/ui/wardrobe.gd")
+const Body := preload("res://src/view/body_parts.gd")
 
 const FILE := "user://apparence_essai.json"
 
 
 func _tests() -> void:
 	_test_data()
+	_test_shields()
 	_test_readable()
 	_test_file()
 	_test_network()
 	_test_views()
 	_test_wardrobe()
+	_test_locked()
+
+
+func _test_shields() -> void:
+	for key: String in Cosmetics.CRESTS:
+		for level in [1, 2, 3]:
+			var mesh := CosmeticMesh.shield(level, key)
+			if not Cosmetics.CRESTS[key].has("shapes"):
+				_check(mesh.get_surface_count() == 1, "sans blason, le bouclier garde ses ornements")
+				continue
+			var plate: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var index: PackedInt32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+			var front: float = -CosmeticMesh.ON_SHIELD[level - 1].out
+			var hidden := 0
+			for i in index:
+				if plate[i].z < front:
+					hidden += 1
+			_check(hidden == 0 and not index.is_empty(), "bouclier %d, %s : rien devant le blason" % [level, key])
 
 
 func _test_data() -> void:
@@ -27,9 +47,22 @@ func _test_data() -> void:
 	_check(Cosmetics.decode(Cosmetics.encode(base)) == base, "aller-retour du texte")
 	for bad: Variant in ["", "x/y/z", "azur", 12, null, {"a": 1}, "azur/".repeat(60)]:
 		var look := Cosmetics.decode(bad)
-		_check(Cosmetics.clean(look) == look and look.size() == 3, "apparence assainie : %s" % [bad])
-	_check(Cosmetics.decode("azur/inconnu/noire") == {"outfit": "azur", "crest": "aucun", "horse": "noire"},
-			"seul l'inconnu reprend la base")
+		_check(Cosmetics.clean(look) == look and look.size() == Cosmetics.SLOTS.size(), "apparence assainie : %s" % [bad])
+	var partial := base.duplicate()
+	partial.merge({"outfit": "azur", "horse": "noire"}, true)
+	_check(Cosmetics.decode("azur/inconnu/noire") == partial, "seul l'inconnu reprend la base")
+	_check(Cosmetics.encode(_filled()).length() < Cosmetics.MAX_CODE, "le texte le plus long tient")
+	for style: String in Cosmetics.HAIRSTYLES:
+		for field: String in ["locks", "bare", "hanging"]:
+			var name: String = Cosmetics.HAIRSTYLES[style][field]
+			_check(name == "" or Body.has_piece(name), "pièce de coiffure absente : %s" % name)
+	for key: String in Cosmetics.BEARDS:
+		var name: String = Cosmetics.BEARDS[key].piece
+		_check(name == "" or Body.has_piece(name), "barbe absente : %s" % name)
+	var team := Cosmetics.decode(Cosmetics.team_dress("azur/tour/noire/femme/brune/nue/tresses/roux/aucune/neige",
+			"ivoire/lune/grise/homme/claire/chaperon/courts/noir/pleine/nuit"))
+	_check(team.outfit == "ivoire" and team.hood == "nuit" and team.body == "femme" and team.hair == "tresses",
+			"tenue d'équipe : les couleurs changent, pas la personne")
 	for key: String in Cosmetics.OUTFITS:
 		_check(Cosmetics.PATTERNS.has(Cosmetics.OUTFITS[key].pattern), "motif inconnu : %s" % key)
 	for name: String in Cosmetics.PATTERNS:
@@ -48,6 +81,16 @@ func _test_data() -> void:
 	_check(seen.size() >= 6, "tenues des bots trop peu variées : %d" % seen.size())
 
 
+## Le choix le plus long de chaque table.
+func _filled() -> Dictionary:
+	var look := {}
+	for slot in Cosmetics.SLOTS:
+		for key: String in slot.table:
+			if not look.has(slot.key) or key.length() > (look[slot.key] as String).length():
+				look[slot.key] = key
+	return look
+
+
 ## Une tenue ne doit se confondre ni avec un habitant ni avec l'allié, ni se fondre dans
 ## le décor.
 func _test_readable() -> void:
@@ -64,7 +107,7 @@ func _test_readable() -> void:
 
 
 func _test_file() -> void:
-	var look := {"outfit": "lagon", "crest": "lune", "horse": "grise"}
+	var look := Cosmetics.clean({"outfit": "lagon", "crest": "lune", "horse": "grise", "body": "femme"})
 	Cosmetics.save_look(look, FILE)
 	_check(Cosmetics.load_look(FILE) == look, "relu : %s" % [Cosmetics.load_look(FILE)])
 	for bad: String in ["", "{", "[1]", "{\"outfit\": 3, \"crest\": \"zzz\"}"]:
@@ -80,25 +123,27 @@ func _test_network() -> void:
 	var server := MatchServer.new()
 	server.start(_data, 5, 2, "duo")
 	var draw := server.sim.rng.state
+	var mine := {1: Cosmetics.encode(Cosmetics.decode("azur/tour/noire/femme/brune/nue/tresses/roux")),
+			2: Cosmetics.encode(Cosmetics.decode("ivoire/lune/grise"))}
 	var clients: Array = []
 	for id in [1, 2]:
 		var client := MatchClient.new()
 		client.setup(LocalLink.new(server, id), _data)
-		client.my_look = "azur/tour/noire" if id == 1 else "ivoire/lune/grise"
+		client.my_look = mine[id]
 		clients.append(client)
 	for turn in 3:
 		for client in clients:
 			client.update(0.1)
 	for client in clients:
 		_check(client.looks.size() == server.sim.fighters.size(), "apparence de tous reçue")
-		_check(client.looks[1] == "azur/tour/noire" and client.looks[2] == "ivoire/lune/grise",
+		_check(client.looks[1] == mine[1] and client.looks[2] == mine[2],
 				"choix des joueurs transmis : %s, %s" % [client.looks[1], client.looks[2]])
 		_check(client.looks[3] == Cosmetics.encode(Cosmetics.random_look(5, 3)), "tenue d'un bot")
 	server.receive(1, {"k": "look", "v": "or/aucun/noire"})
-	_check(server.looks[1] == "azur/tour/noire", "l'apparence change en pleine partie")
+	_check(server.looks[1] == mine[1], "l'apparence change en pleine partie")
 	for bad: Variant in [{"k": "look"}, {"k": "look", "v": 3}, {"k": "look", "v": "x".repeat(5000)}]:
 		server.receive(2, bad)
-	_check(server.looks[2] == "ivoire/lune/grise" and server.sim.rng.state == draw,
+	_check(server.looks[2] == mine[2] and server.sim.rng.state == draw,
 			"message invalide, ou hasard de la partie touché")
 
 
@@ -116,6 +161,20 @@ func _test_views() -> void:
 	view.set_look("azur/tour/noire", true)
 	_check(view._tunic == Cosmetics.OUTFITS.azur.tunic and view._trim == Cosmetics.OUTFITS.azur.trim,
 			"l'allié porte la tenue qu'il a choisie")
+	var rig: Node3D = view._rig
+	view.set_look("azur/tour/noire/femme/ebene/nue/queue/blond/aucune/neige")
+	view.apply({"armor": 0})
+	_check(rig.head.mesh == Body.piece("visage_f") and rig._features[0].mesh == null
+			and rig._features[1].mesh == Body.piece("chev_queue") and rig.torso.mesh == Body.piece("torse_equipe_f"),
+			"silhouette, tête nue et coiffure portées")
+	view.apply({"armor": 2})
+	_check(rig._features[1].mesh == null and rig._features[2].mesh == Body.piece("pan_queue"),
+			"sous le casque, seule la queue dépasse")
+	view.set_look("azur/tour/noire/homme/claire/chaperon/rase/noir/longue")
+	view.apply({"armor": 0})
+	_check(rig._features[0].mesh == Body.piece("capuchon") and rig._features[1].mesh == null
+			and rig._features[3].mesh == Body.piece("barbe_longue") and rig.head.mesh == Body.piece("tete"),
+			"chaperon sur crâne rasé, longue barbe")
 	view.set_look("soleil/aucun/noire")
 	_check(view._tunic == Cosmetics.OUTFITS.soleil.tunic and view._badge.mesh == null, "changement de tenue")
 	view.free()
@@ -142,6 +201,46 @@ func _test_views() -> void:
 	horse.free()
 
 
+## Les peuples verrouillés : jamais offerts ni acceptés d'un joueur, mais prêts à être montrés.
+func _test_locked() -> void:
+	var orc := Cosmetics.default_look()
+	orc.people = "orc"
+	var code := Cosmetics.encode(orc)
+	_check(Cosmetics.offered(Cosmetics.PEOPLES) == ["humain"], "seul l'humain est offert")
+	_check(Cosmetics.allowed(orc).people == "humain" and Cosmetics.allowed(orc, ["peuple_orc"]).people == "orc",
+			"un orc seulement une fois débloqué")
+	_check(Cosmetics.decode(code).people == "orc", "l'affichage saura le montrer")
+	Cosmetics.save_look(orc, FILE)
+	_check(Cosmetics.load_look(FILE).people == "humain", "fichier retouché à la main")
+	DirAccess.remove_absolute(FILE)
+	var server := MatchServer.new()
+	server.start(_data, 5, 2, "duo")
+	server.receive(1, {"k": "look", "v": code})
+	_check(Cosmetics.decode(server.looks[1]).people == "humain", "le serveur refuse un orc")
+	for id in range(1, 201):
+		_check(Cosmetics.random_look(7, id).people == "humain", "aucun bot orc ou elfe")
+	for key: String in Cosmetics.PEOPLES:
+		var folk: Dictionary = Cosmetics.PEOPLES[key]
+		for body: String in Cosmetics.BODIES:
+			_check(Body.has_piece(folk.heads[body]), "tête absente : %s" % folk.heads[body])
+		_check(Body.has_piece("torse_equipe" + folk.get("torso", "")), "buste absent : %s" % key)
+	var view := FighterView.new()
+	root.add_child(view)
+	view.setup({"id": 3, "look": code, "armor": 0})
+	_check(view._rig.head.mesh == Body.piece("visage_orc") and view._rig.torso.mesh == Body.piece("torse_equipe_o"),
+			"un orc débloqué se montre")
+	view.free()
+	var holder := Node.new()
+	root.add_child(holder)
+	var wardrobe := Wardrobe.new()
+	holder.add_child(wardrobe)
+	wardrobe.open(orc)
+	wardrobe.cycle("people", 1)
+	_check(wardrobe.look.people == "humain" and not wardrobe._names.people.get_parent().get_parent().visible,
+			"rien à l'écran tant que c'est verrouillé")
+	holder.free()
+
+
 func _test_wardrobe() -> void:
 	var holder := Node.new()
 	root.add_child(holder)
@@ -151,10 +250,10 @@ func _test_wardrobe() -> void:
 	wardrobe.changed.connect(func(look: Dictionary) -> void: heard.append(look))
 	wardrobe.open({})
 	for slot in Cosmetics.SLOTS:
-		for i in (slot.table as Dictionary).size():
+		for i in Cosmetics.offered(slot.table).size():
 			wardrobe.cycle(slot.key, 1)
 		wardrobe.cycle(slot.key, -1)
-		_check(wardrobe.look[slot.key] == (slot.table as Dictionary).keys()[-1], "tour de %s" % slot.key)
+		_check(wardrobe.look[slot.key] == Cosmetics.offered(slot.table)[-1], "tour de %s" % slot.key)
 	_check(heard.size() > 0 and heard[-1] == wardrobe.look, "choix annoncé")
 	wardrobe.close()
 	_check(not wardrobe.visible, "écran fermé")

@@ -7,12 +7,14 @@ const PATH := "user://sound.json"
 const MAX_BYTES := 4096
 const EFFECTS := "Effets"
 const AMBIENCE := "Ambiance"
+const MUSIC := "Musique"
 const MUTE_KEY := KEY_K ## coupe et rétablit le son, en partie comme aux écrans
 const CEILING_DB := -1.0 ## le limiteur du bus Master ne laisse rien sortir au-dessus
 
 ## Réglage -> {bus, nom à l'écran, valeur de départ (0 à 1)}.
 const SLIDERS := {
 	"master": {"bus": "Master", "name": "Général", "value": 0.8},
+	"music": {"bus": MUSIC, "name": "Musique", "value": 0.8},
 	"effects": {"bus": EFFECTS, "name": "Effets", "value": 1.0},
 	"ambience": {"bus": AMBIENCE, "name": "Ambiance", "value": 0.8},
 }
@@ -45,7 +47,7 @@ static func save_settings(values: Dictionary, path := PATH) -> void:
 	LocalFile.write(path, clean(values))
 
 
-## Crée les bus des effets et de l'ambiance, s'ils n'existent pas, et le limiteur.
+## Crée les bus de la musique, des effets et de l'ambiance, s'ils n'existent pas, et le limiteur.
 static func ensure_buses() -> void:
 	_ensure_limiter()
 	for key: String in SLIDERS:
