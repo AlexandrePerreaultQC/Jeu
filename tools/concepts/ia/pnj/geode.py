@@ -379,7 +379,7 @@ def bouclier_agate(lueur=VIOLET):
     def allumee(t):
         c, h = pierre(0.80)(t)
         v = profondeur(t)
-        return c * (1.12 - 0.62 * L.step(F(creux), F(clair), v))[:, None], h
+        return c * (0.80 - 0.32 * L.step(F(creux), F(clair), v))[:, None], h
     w.paint(agate=pierre(0.72), lueur_agate=allumee, metal_jante=lambda t: E.acier(t, (28, 29, 33), (120, 122, 128), 0.80, 0.35, 6, scratch=1.0), metal_fers=acier(0.45, 0.6, 4), metal_laiton=lambda t: E.laiton(t, seed=5, verdigris=0.10), cuir_lacet=E.cuir((30, 22, 18), (82, 60, 44), seed=3), griffe=E.uni((70, 62, 54)))
     w.finesse('bouclier_lueur_agate', 1.25)
     w.finesse('bouclier_agate', 1.15)

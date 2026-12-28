@@ -4,6 +4,7 @@ extends SceneTree
 ## arme.glb (aucune importation). Même lumière que portraits.gd.
 ## Arguments : --type=resident|goblin --kind=castle_guard --modele=/dossier --out=/prefixe
 ##   --vues=face,dos,cote,pres,marche,coup --bouclier=0..3 --arme=clé de rules.gd
+##   --film (au lieu des vues : une suite d'images prefixe_0000.jpg, il marche en tournant puis frappe)
 ##   --tete=y (hauteur du gros plan) --rayon=0.30 --nuit (le soir, pour les lumières)
 ##   --decor=piliers|troncs|rochers|stalagmites|epave (silhouettes derrière lui, pour la nuit)
 ##   --marge=1.1 (de l'air autour) --entier (l'arme aussi dans le cadre du coup et de la marche) --lampe=x,y,z,portée,force,r,v,b;… (lumières portées, repère du modèle) --taille=900
@@ -11,6 +12,13 @@ extends SceneTree
 const FOV := 26.0
 const VIEWS := {"face": -0.45, "dos": PI - 0.5, "cote": PI / 2 - 0.15, "pres": -0.35, "devant": 0.0,
 		"marche": -0.70, "coup": -0.70, "profil": PI / 2 - 0.15, "gauche": -PI / 2 + 0.15}
+## Le film : images par seconde, hauteur vue et milieu de l'image (m, taille d'un humain), d'où il part (rad).
+const FILM := {"rate": 30, "tall": 2.75, "middle": 1.13, "from": -0.70}
+## Ses gestes : secondes, vitesse (m/s), tours sur lui-même, coup donné au début, arc bandé.
+const ACTS := {
+	"melee": [{"seconds": 3.2, "speed": 2.4, "turns": 1.0}, {"seconds": 0.35}, {"seconds": 0.95, "strike": true}, {"seconds": 1.1, "strike": true}],
+	"bow": [{"seconds": 3.2, "speed": 2.4, "turns": 1.0}, {"seconds": 0.35}, {"seconds": 1.2, "draw": true}, {"seconds": 0.85, "strike": true}],
+}
 const SCRIPTS := {"resident": "res://src/view/resident_view.gd", "goblin": "res://src/view/goblin_view.gd"}
 const Body := preload("res://src/view/body_parts.gd")
 const BodyShader := preload("res://shaders/body.gdshader")
@@ -87,6 +95,10 @@ func _run() -> void:
 	if folder != "":
 		swap = _pieces(folder)
 		_mount(actor, swap)
+	if _args.has("film"):
+		await _film(actor, info, swap, vp, cam, out)
+		quit()
+		return
 	for view: String in String(_args.get("vues", "face,pres,dos")).split(","):
 		var heading: float = VIEWS[view]
 		info.heading = heading
@@ -121,6 +133,37 @@ func _run() -> void:
 		vp.get_texture().get_image().save_png("%s_%s.png" % [out, view])
 		print("image ", view, " boîte ", box.size)
 	quit()
+
+
+## Il marche en faisant un tour sur lui-même, s'arrête, puis frappe : une image par pas de temps, même cadre pour tous.
+func _film(actor: Node3D, info: Dictionary, swap: Dictionary, vp: SubViewport, cam: Camera3D, out: String) -> void:
+	var big: float = actor.scale.y
+	var target := Vector3(0.0, FILM.middle * big, 0.0)
+	var dist: float = FILM.tall * big / 2.0 / tan(deg_to_rad(FOV) / 2.0)
+	cam.look_at_from_position(target + Vector3(0.0, dist * 0.13, -dist), target)
+	info.heading = FILM.from
+	actor.rotation.y = FILM.from
+	RenderingServer.render_loop_enabled = false # rien à voir pendant qu'il prend sa pose (demande --fixed-fps)
+	await _settle(actor, info, swap, 50)
+	RenderingServer.render_loop_enabled = true
+	var frame := 0
+	for act: Dictionary in ACTS["bow" if info.weapon == "bow" else "melee"]:
+		var count := roundi(act.seconds * FILM.rate)
+		info.speed = act.get("speed", 0.0)
+		if act.has("strike"):
+			actor.play_attack(info.weapon)
+		for k in count:
+			info.heading = FILM.from + TAU * act.get("turns", 0.0) * smoothstep(0.0, 1.0, (k + 1.0) / count)
+			if act.has("draw"):
+				info.draw = float(k) / FILM.rate
+			else:
+				info.erase("draw")
+			await _settle(actor, info, swap, 1)
+			await RenderingServer.frame_post_draw
+			vp.get_texture().get_image().save_jpg("%s_%04d.jpg" % [out, frame], 0.93)
+			frame += 1
+		info.heading = FILM.from
+	print("film : ", frame, " images")
 
 
 ## Des formes sombres en arc derrière lui, toujours les mêmes d'une photo à l'autre.
