@@ -6,7 +6,7 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 
 1. `python3 -m venv v && v/bin/pip install bpy pillow scipy`
 2. `v/bin/python tools/blender/<script>.py assets/style` (un script par famille, ci-dessous)
-3. `godot --headless --path . -s tools/blender/graver.gd` : range tout dans `assets/decor/`, que le jeu lit sans import, avec des formes allégées pour le lointain. Pour ne refaire qu'une famille : `-- --seulement=corps,equipement,gobelins`. Pour lire les modèles ailleurs que dans `assets/style` : `--depuis=<dossier>`.
+3. `godot --headless --path . -s tools/blender/graver.gd` : range tout dans `assets/decor/`, que le jeu lit sans import, avec des formes allégées pour le lointain. Pour ne refaire qu'une famille : `-- --seulement=corps,equipement`. Pour lire les modèles ailleurs que dans `assets/style` : `--depuis=<dossier>`.
 
 | Script | Contenu | Montage dans le jeu |
 |---|---|---|
@@ -18,7 +18,7 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `armes.py` | armes et boucliers | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
 | `betes.py`, `cheval.py` | le coursier et le destrier, et les anciens animaux, remplacés par les races (plus bas ; `DROPPED` dans `graver.gd` ne les range plus). Chaque patte en trois pièces (haut, bas, pied) ; lit ses cotes dans `SHAPES` de `animal_view.gd`. Les chevaux sont dans `cheval.py` (tronc `TRUNK`, muscles `MUSCLES`, jambes, tête, crins). Pour juger une forme en quelques secondes : `betes.py <dossier> --seulement=horse --apercu` (sans peinture) | `animal_view.gd` |
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
-| `gobelins.py` | gobelins : membres, coiffures, parure du chef | `goblin_view.gd` (`HEADGEAR`, `GRIP`), `body_rig.gd` (« atlas ») |
+| `gobelins.py` | les anciens gobelins, remplacés par les gens (plus bas ; `DROPPED` dans `graver.gd` ne les range plus) | |
 | `autels.py` | les trois autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
 | `sommet.py` | statues, stèle, porte de glace, nid, œuf, lame de givre (image `sommet`) | `dragon_site_view.gd`, `loot_view.gd` (`PICTURES`) |
 
@@ -56,6 +56,21 @@ Les pattes d'araignée ont trois os et les ailes deux parties : leurs cotes sont
 
 Une race pèse environ 230 Ko à télécharger, image comprise. De près elle compte 13 000 à 27 000 triangles (deux à cinq fois plus que l'ancien animal), à 25 m autant que lui, à 50 m moins.
 
+## Les gens
+
+Les personnes choisies par Alexandre (`styles.md`) sont faites par `tools/concepts/ia/pnj/` : un script par sorte, trois choix par script, les outils des trolls (`opus_lib.py`). Elles gardent les os et les pièces du jeu, donc ses gestes. Python : `pip install bpy pillow scipy pyfqmr`. Une personne prend trois à cinq minutes.
+
+1. `python tools/concepts/ia/pnj/bandit.py <copie du jeu> <dossier>/14-3 3 leger` : la version du jeu, deux fois moins de triangles. Sans `leger`, celle des planches.
+2. `python tools/concepts/ia/gens.py <dossier> <dossier 2> 14.3` : chaque pièce prend le nom de son modèle (`CHOSEN`) ; ce qu'elle tient est rangé à part (`…_arme`, `…_ecu`).
+3. `godot --headless --path . -s tools/blender/graver.gd -- --depuis=<dossier 2> --seulement=bandit_gibet,bandit_gibet_arme`
+4. Regarder : `tools/capture_folk.gd -- --out=<dossier> --races=bandit_gibet`.
+
+Les bras sont cousus au corps : manche et buste partagent la même emmanchure, en plusieurs anneaux, et `src/view/soft_joints.gd` partage chaque anneau entre les deux os. Le creux de l'aisselle change d'un corps à l'autre : le script l'écrit dans `corps.json`, à côté du modèle. Chaque maillage reçoit ses plis par des variables d'instance ; Godot n'en sert que 4096 maillages par défaut, `project.godot` double cette place (`global_shader_variables/buffer_size`). Au pire, une île en montre environ 2 300. Une pièce gauche absente est celle de droite dans un miroir (`packed_mesh.gd`).
+
+Pièges de l'allègement (`alleger` dans `atelier.py`), tous vus sur ces modèles : ôter les faces cachées avant de réduire ; garder entiers les yeux et les dents ; relire sur la pièce d'avant la distance aux bords et les coordonnées des motifs (`_avant`), sinon les plaques minces prennent des taches pâles en escalier. Comparer toujours les deux versions en gros plan (`photos.gd`).
+
+Une personne pèse environ 340 Ko à télécharger, image et armes comprises. De près elle compte 20 000 à 40 000 triangles avec ses armes, à 10 m souvent moitié moins, à 40 m 2 000 à 7 000 ; son image de 768 points prend 3 Mo dans la carte graphique ; les affichages légers la réduisent de moitié (`people_pictures` dans `display_settings.gd`).
+
 ## Le poids des pièces
 
 Le zip Mac approche la limite de GitHub (104,8 Mo). `graver.gd` range donc chaque pièce tassée (`src/view/packed_mesh.gd`) : deux fois moins lourde que la ressource ordinaire, à moins d'un millimètre près. Le jeu les déplie toutes derrière l'écran de chargement, sur tous les cœurs (`Body.prepare()`). Les images des races, des trolls et des boss sont en WebP (`Decor.pack_picture`).
@@ -66,11 +81,24 @@ Après avoir réuni une branche dont `graver.gd` range encore à l'ancienne : `g
 
 Les outils communs (formes fondues, peinture, cuisson) sont dans `forme.py`. Le château reste construit par `island_view.gd` ; sa pierre taillée est dans `src/world/castle_dress.gd`.
 
+## Articulations souples
+
+Les personnes (`folk.gd`) n'ont pas de pièces qui tournent d'un bloc : `src/view/soft_joints.gd` donne à chaque sommet deux parts, rangées dans sa couleur par `graver.gd`, et `body.gdshader` le tourne d'autant. Rien à faire dans la sculpture, sauf respecter les pivots du jeu. Les réglages sont en tête de `soft_joints.gd` (`HUMAN`, `SKIRT`) ; après en avoir changé un, regraver les modèles.
+
+- **Épaule** : la manche reste cousue au buste à l'emmanchure et suit le bras plus bas. Le creux de l'aisselle vient du `.json` du modèle.
+- **Poignet** : l'avant-bras et la main se partagent le même pli ; une manche large ne suit pas la main (`cuff`).
+- **Buste** : ce qui est posé sur les épaules (châle, cape, fourrure) suit les bras comme la manche qu'il couvre (`over`).
+- **Cou** : le bas de la gorge, d'une barbe, d'une capuche ou d'un voile reste au buste quand la tête tourne (`neck`).
+- **Sous la ceinture** (0,90 m), tout pend : jupes, robes, pans de manteau. Chaque panneau, devant et derrière, est un fil tendu que le genou et le talon poussent, puis qui retombe d'aplomb (`SKIRT`). Un manteau d'une pièce suit le bassin sous la ceinture, comme la jupe qu'il couvre.
+- Les matières dures (`HARD` : métal, bois, os…) prennent les parts du milieu de leur morceau : une boucle ne se tord pas. `metal_maille` plie comme une étoffe.
+
+Contrôle : `tools/test.sh` (cas `plis`). Pour voir de vrais pas du jeu : `portrait_habitant.gd -- --modele=<modèle> --out=<image> --allure=1.6:6` (vitesse, nombre d'images par foulée).
+
 ## Pièces articulées
 
 Les boss plient au coude, au genou et à la cheville sans pièces séparées : `src/view/hinges.gd` donne les points de pli, `graver.gd` range un poids par sommet et `body.gdshader` plie la pièce.
 
-Le corps se plie au coude, à la taille, au genou et à la cheville (`docs/animations.md`). Les cotes des articulations sont en tête de `corps.py` et de `gobelins.py`, et les mêmes dans `body_parts.gd` (`ELBOW`, `WAIST`, `ANKLE`) : les changer aux deux endroits. `graver.gd` coupe seul les armures et les tenues à la taille (`…_bas`) ; les bottes sortent en deux pièces (`botte_N`, `pied_botte_N`).
+Le corps se plie au coude, à la taille, au genou et à la cheville (`docs/animations.md`). Les cotes des articulations sont en tête de `corps.py`, et les mêmes dans `body_parts.gd` (`ELBOW`, `WAIST`, `ANKLE`) : les changer aux deux endroits. `graver.gd` coupe seul les armures et les tenues à la taille (`…_bas`) ; les bottes sortent en deux pièces (`botte_N`, `pied_botte_N`).
 
 ## Couleurs
 
@@ -83,6 +111,7 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 
 - Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z) et une entrée dans `WEAPONS`.
 - Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Sans race, il prend les pièces de `betes.py` à son nom.
+- Une personne : une ligne dans `LOOKS` de `folk.gd` (`creatures.md`), son numéro dans `CHOSEN` de `gens.py`, sa taille d'image dans `FOLK` de `graver.gd`, et son script dans `tools/concepts/ia/`.
 - Une tenue de métier : `tenue_…` dans `equipement.py` et une entrée dans `TRADES`.
 
 ## Voir

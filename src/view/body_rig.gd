@@ -13,10 +13,7 @@ const Cosmetics := preload("res://src/game/cosmetics.gd")
 
 ## Ce qu'on porte sous l'armure, une entrée par sorte de personne ; « _armored » : ce qui en
 ## reste quand une armure ou un casque prend la place ; hips : le bas de la tunique ; hat :
-## coiffure sans casque ; extras : pièces de métier par-dessus le buste. Facultatifs, pour un
-## peuple au corps à lui : « atlas » (son image et le début du nom de ses pièces), « elbow » et
-## « hand » (coude sous l'épaule, poignée sous le coude), « left_fist » (faux : main ouverte),
-## « soft » (membres cousus d'un seul tenant, qui plient en douceur : soft_joints.gd).
+## coiffure sans casque ; extras : pièces de métier par-dessus le buste. Un modèle complet : whole().
 const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac", "hips": "bassin",
 		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": [], "person": true}
 ## La silhouette « femme » : pièces « …_f » et bras un peu plus fins.
@@ -55,13 +52,29 @@ var _reach := 0.0
 var _upper := 0.0                ## longueurs des bras
 var _fore := 0.0
 var _fore_tilt := 0.0            ## la poignée est un peu devant l'axe de l'avant-bras
+var _hold := Vector3.ZERO        ## la poignée, vue du coude
+var _wrist := 0.0                ## de la poignée à la jointure du poignet (0 : poignet raide)
+var _along := Basis.IDENTITY     ## quand le poignet plie : du repère du coude au vrai axe de l'avant-bras
 var _soft: Array[Array] = []     ## membres souples : [maille, son os, l'os d'avant le tient, l'os d'après]
+var _soft_wrists: Array[Array] = [] ## gauche, puis droite : [maille de l'avant-bras, maille de la main]
+var _hanging: Array[MeshInstance3D] = [] ## ce qui pend sous la ceinture : la jupe, puis le manteau d'une pièce s'il y en a un
 
 
-## reach : distance où l'on cesse de dessiner les pièces (0 : jamais).
+## Une personne sculptée et peinte d'une pièce (src/creatures/folk.gd) : tout porte le nom de son
+## modèle, rien ne se met par-dessus, et ses membres sont cousus au buste (soft_joints.gd). arms :
+## « elbow » et « hand » (coude sous l'épaule, poignée sous le coude), si ses bras ne sont pas ceux d'un humain.
+static func whole(model: String, arms := {}) -> Dictionary:
+	var kit := {"model": model, "torso": model + "_torse", "torso_armored": model + "_torse", "hips": model + "_bassin",
+			"head": model + "_tete", "head_armored": model + "_tete", "hat": "", "extras": []}
+	kit.merge(arms)
+	return kit
+
+
+## reach : distance où l'on cesse de dessiner les pièces (0 : jamais). Un modèle complet n'a pas
+## d'autre silhouette : ses pièces ont leurs formes lointaines.
 func build(kit := TRAVELLER, reach := 0.0) -> void:
 	_kit = kit
-	_reach = reach
+	_reach = 0.0 if kit.has("model") else reach
 	hips = _bone(self, Vector3.ZERO)
 	chest = _bone(self, Vector3.ZERO)
 	neck = _bone(chest, Body.NECK)
@@ -81,10 +94,10 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 		if Body.has_piece(name + Body.LOWER):
 			_extra(hips, name + Body.LOWER)
 	var elbow: Vector3 = kit.get("elbow", Body.ELBOW)
-	var hold: Vector3 = kit.get("hand", Body.HAND - Body.ELBOW)
+	_hold = kit.get("hand", Body.HAND - Body.ELBOW)
 	_upper = elbow.length()
-	_fore = hold.length()
-	_fore_tilt = atan2(-hold.z, -hold.y)
+	_fore = _hold.length()
+	_fore_tilt = atan2(-_hold.z, -_hold.y)
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var letter := "g" if i == 0 else "d"
@@ -115,17 +128,25 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 		gear.arm.append(bracer)
 		arms.append(arm)
 		elbows.append(joint)
-		wrists.append(_bone(joint, hold))
-	hand = _bone(elbows[1], hold)
+		wrists.append(_bone(joint, _hold))
+	hand = _bone(elbows[1], _hold)
 	fist = _part(wrists[1], _skin)
 	fist.mesh = _limb("poing")
-	if kit.get("left_fist", true):
-		_part(wrists[0], _skin).mesh = _limb("poing_g")
-	if kit.get("soft", false):
+	_part(wrists[0], _skin).mesh = _limb("poing_g")
+	if kit.has("model"):
 		for i in 2:
 			_soft.append_array([[_limb_node(arms[i]), arms[i], true, elbows[i]], [_limb_node(elbows[i]), elbows[i], true, null],
 					[_limb_node(legs[i]), legs[i], false, knees[i]], [_limb_node(knees[i]), knees[i], true, null]])
+			_soft_wrists.append([_limb_node(elbows[i]), _limb_node(wrists[i])])
+		_wrist = SoftJoints.HUMAN.wrist_at
+		_along = Basis(Vector3.RIGHT, _fore_tilt)
 	wear(0, 0)
+	if kit.has("model"):
+		_hanging = [skirt]
+		SoftJoints.hang_from(skirt, SoftJoints.HANGS)
+		if torso.mesh != null and torso.mesh.get_aabb().position.y < SoftJoints.SKIRT.top:
+			_hanging.append(torso)
+			SoftJoints.hang_from(torso, SoftJoints.SKIRT.top)
 	rest()
 
 
@@ -135,10 +156,9 @@ func _extra(parent: Node3D, name: String) -> void:
 	extras.append(node)
 
 
-## Le nom d'un membre, chez les humains ou chez un peuple à son image.
+## La pièce d'un membre, commune ou de son modèle.
 func _limb(part_name: String) -> ArrayMesh:
-	var own: String = _kit.get("atlas", "")
-	return Body.piece(part_name if own == "" else own.trim_suffix("s") + "_" + part_name)
+	return Body.limb(_kit.model + "_" if _kit.has("model") else "", part_name)
 
 
 ## La maille du corps que porte un os.
@@ -191,23 +211,14 @@ func pose(p: BodyPose) -> void:
 	hips.transform = trunk(p.hips_at, p.hips)
 	chest.transform = trunk(p.hips_at, p.chest)
 	neck.basis = chest.basis.transposed() * turn(p.head)
-	_pose_arm(1, p.hands[1], p.poles[1])
-	var fore: Basis = arms[1].basis * elbows[1].basis
-	var inverse := fore.transposed()
-	hand.basis = inverse * p.weapon
-	hand.position = wrists[1].position + hand.basis * Vector3(0, 0, p.slide)
 	var haft := p.fist_axis.normalized()
-	wrists[1].basis = inverse * fist_basis(haft, -fore.y, 1.0)
+	_pose_arm(1, p.hands[1], p.poles[1], haft, 1.0)
+	hand.basis = (arms[1].basis * elbows[1].basis).transposed() * p.weapon
+	hand.position = wrists[1].position + hand.basis * Vector3(0, 0, p.slide)
 	var left := p.hands[0]
 	if p.grip_k > 0.0:
 		left = left.lerp(p.hands[1] + haft * p.grip, p.grip_k)
-	_pose_arm(0, left, p.poles[0])
-	fore = arms[0].basis * elbows[0].basis
-	var axis := -fore.z
-	if p.grip_k > 0.0:
-		# Le poing gauche se referme sur le manche sans se retourner.
-		axis = axis.slerp(haft if haft.dot(axis) > -0.99 else axis, p.grip_k)
-	wrists[0].basis = fore.transposed() * fist_basis(axis.normalized(), -fore.y, -1.0)
+	_pose_arm(0, left, p.poles[0], haft, p.grip_k)
 	for i in 2:
 		_pose_leg(i, p)
 	_soften()
@@ -216,12 +227,61 @@ func pose(p: BodyPose) -> void:
 func _soften() -> void:
 	for limb: Array in _soft:
 		SoftJoints.bend(limb[0], limb[1], limb[2], limb[3])
+	if _wrist > 0.0:
+		SoftJoints.bend_torso(torso, arms[1], arms[0])
+		SoftJoints.bend_neck(head, neck.basis)
+	for i in _soft_wrists.size():
+		SoftJoints.bend_wrist(_soft_wrists[i][0], _soft_wrists[i][1], _hold, wrists[i].basis, _side(i), _wrist)
+	if _hanging.is_empty():
+		return
+	var thighs: Array[Vector3] = []
+	var shins: Array[Vector3] = []
+	for i in 2:
+		thighs.append(-legs[i].basis.y)
+		shins.append(-(legs[i].basis * knees[i].basis).y)
+	SoftJoints.hang(_hanging, hips.basis, thighs, shins)
+	if _hanging.size() > 1:
+		SoftJoints.hang_coat(torso, chest.basis, hips.basis)
 
 
-func _pose_arm(i: int, target: Vector3, pole: Vector3) -> void:
-	var bend := Limbs.solve(arms[i].position, target, _upper, _fore, pole, 1.0)
+## Place un bras : la poignée à target, le coude du côté de pole, le poing droit autour du manche
+## haft. grip : de combien le poing gauche s'y referme aussi (0 : il reste dans l'axe de son bras).
+## Quand le poignet plie, c'est lui que vise l'avant-bras, et la main part de là vers la poignée.
+func _pose_arm(i: int, target: Vector3, pole: Vector3, haft: Vector3, grip: float) -> void:
+	_aim_arm(i, target, _fore, pole)
+	var closed := _closed_fist(i, haft, grip)
+	if _wrist > 0.0:
+		for pass_ in 2:
+			_aim_arm(i, target - closed.x * _side(i) * _wrist, _fore - _wrist, pole)
+			closed = _closed_fist(i, haft, grip)
+	_set_wrist(i, (arms[i].basis * elbows[i].basis).transposed() * closed)
+
+
+## Tourne une main (closed, vue du coude) autour de la jointure du poignet.
+func _set_wrist(i: int, closed: Basis) -> void:
+	wrists[i].basis = closed
+	wrists[i].position = _hold * (1.0 - _wrist / _fore) + closed.x * _side(i) * _wrist
+
+
+func _aim_arm(i: int, target: Vector3, fore: float, pole: Vector3) -> void:
+	var bend := Limbs.solve(arms[i].position, target, _upper, fore, pole, 1.0)
 	arms[i].basis = bend[0]
 	elbows[i].rotation = Vector3(float(bend[1]) - _fore_tilt, 0, 0)
+
+
+## Le poing fermé d'un bras déjà placé, vu du buste.
+func _closed_fist(i: int, haft: Vector3, grip: float) -> Basis:
+	var fore := arms[i].basis * elbows[i].basis * _along
+	var axis := haft
+	if i == 0:
+		axis = -fore.z
+		if grip > 0.0: # il se referme sur le manche sans se retourner
+			axis = axis.slerp(haft if haft.dot(axis) > -0.99 else axis, grip).normalized()
+	return fist_basis(axis, -fore.y, _side(i))
+
+
+static func _side(i: int) -> float:
+	return -1.0 if i == 0 else 1.0
 
 
 func _pose_leg(i: int, p: BodyPose) -> void:
@@ -264,11 +324,11 @@ func rest() -> void:
 		for node in list:
 			node.basis = Basis.IDENTITY
 	neck.basis = Basis.IDENTITY
+	for i in 2:
+		legs[i].position = Body.HIP * Vector3(_side(i), 1, 1)
+		_set_wrist(i, _along * fist_basis(Vector3.FORWARD, Vector3.DOWN, _side(i)))
 	hand.basis = Basis.IDENTITY
 	hand.position = wrists[1].position
-	for i in 2:
-		legs[i].position = Body.HIP * Vector3(-1.0 if i == 0 else 1.0, 1, 1)
-		wrists[i].basis = fist_basis(Vector3.FORWARD, Vector3.DOWN, -1.0 if i == 0 else 1.0)
 	_soften()
 
 
@@ -279,30 +339,18 @@ func set_person(look: Dictionary) -> void:
 	_person = look
 	wear(_armor, _boots)
 
-## colors et pattern : voir Body.paint.
+## colors et pattern : voir Body.paint. Un modèle complet garde ses couleurs.
 func dress(colors: Dictionary, pattern := "uni") -> void:
 	_colors = colors
 	_pattern = pattern
-	var own: String = _kit.get("atlas", "")
 	for node in _skin:
-		node.material_override = Body.paint(colors, pattern) if own == "" \
-				else Body.own_paint(colors, own, pattern)
+		node.material_override = Body.folk_paint(_kit.model) if _kit.has("model") else Body.paint(colors, pattern)
 	for part: String in gear:
 		for node: MeshInstance3D in gear[part]:
 			node.material_override = Body.paint(colors, "uni", true)
 	for node in extras:
 		node.material_override = Body.paint(colors, "uni", true)
 	_paint_person()
-	if own == "":
-		return
-	# Coiffure et pièces de métier de ce peuple : dans son image, pas celle des humains.
-	var mine := Body.own_paint(colors, own)
-	if _kit.hat != "":
-		gear.head[0].material_override = mine
-	var names: Array = _kit.extras
-	for k in names.size():
-		if String(names[k]).begins_with(own.trim_suffix("s") + "_"):
-			extras[k].material_override = mine
 
 
 func wear(armor: int, boots: int) -> void:

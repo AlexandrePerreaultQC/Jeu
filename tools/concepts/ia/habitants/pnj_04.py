@@ -78,7 +78,7 @@ def semeur(draft, out):
     h.forearms(520, hairy=0.4)
     braie = h.leg_cloth((0.094, 0.092, 0.086, 0.080, 0.072), 'laine', to=-0.560, ease=0.16, stretch=1.12)
     h.trousers(braie, 'laine_braie', (560, 460), cuff=0.038)
-    h.legs(feet=False, tris=(0, 600, 0), dirt=0.8)
+    h.legs(feet='sabot', tris=(0, 600, 260), dirt=0.8)
     C.shoe(h, 'bois_sabot', 'sabot', 0.105, (900, 0), width=1.04)
     R.clog_straw(h)
 
@@ -166,17 +166,16 @@ def maraichere(draft, out):
     h.garment(chemise, 'lin_chemise', (900, 1100), 0.930, 'chemise', hem=0.010, collar=0.020, show=0.560, deep=1.160)
     h.tuck(chemise, 0.012, 0.050)
     robe = h.wear(1.436, 0.395, belt=(0.985, 0.022), over=h.envelope([chemise]), neck=E.neckline(-0.150, -0.030, sharp=1.4), fabric='laine', ease=0.05, stretch=1.02, flare=0.165, m=128, seed=82, lift=0.005)
-    h.garment(robe, 'laine_robe', (1500, 1900), 0.990, 'robe', hem=0.014, collar=0.012, plug=False)
-    epaules = lambda v: np.minimum(np.abs(v[:, 0]) - 0.140, v[:, 1] - 1.235)
-    h.beneath(robe, 'torse', 'chemise', keep=epaules)
-    h.tuck(robe, 0.024, 0.045, 'torse', 'chemise_haut', keep=epaules)
+    h.garment(robe, 'laine_robe', (1500, 1900), 0.990, 'robe', hem=0.014, collar=0.012, plug=False, holes=h.seam_x() - 0.012)
+    h.beneath(robe, 'torse', 'chemise')
+    h.tuck(robe, 0.024, 0.045, 'torse', 'chemise_haut')
     manche = h.arm_cloth((0.070, 0.078, 0.086, 0.082, 0.056), 'lin', to=-0.345, ease=0.20, stretch=1.20, seed=12)
-    h.sleeve(manche, 'lin_manche', (850, 380), cuff=0.034, sink=0.45)
+    h.sleeve(manche, 'lin_manche', (850, 380), cuff=0.034)
     h.forearms(560)
     h.hose((120, 108, 88), shoe=0.250)
     C.shoe(h, 'cuir_botte', 'botte', 0.250, (850, 520), width=0.98, cuff=0.030, heel=0.008, calf=1.10)
     bag = L.Kitbag()
-    for ring, a in h.armholes(h.envelope([robe]), 'robe'):
+    for ring, a in h.armholes(robe, 'robe'):
         K.closed_tube(bag, 'laine_passepoil', ring, 0.0055, 6, a, ref=K.CORD)
     h.add('torse', bag, 'emmanchures', 60)
 

@@ -34,7 +34,7 @@ def bucheron(draft, out):
     h = B.Habitant('03-habitue-1', {'muscle': 0.95, 'fat': 0.72, 'shoulders': 22, 'limb': 1.14, 'hand': 1.08}, {
         'age': 0.36, 'fat': 0.45, 'full': 0.5, 'nose': 1.16, 'nose_wide': 1.25, 'tip': 1.18, 'tip_up': 1.5, 'smile': 1.0, 'gape': 9.5, 'mouth': 29, 'mouth_y': 2.0, 'lip_up': 0.75, 'squint': 0.30, 'brow': 1.15, 'brow_y': 2.5, 'cheekbone': 1.2,
         'jaw': 5, 'neck': 1.22, 'bag': 0.4, 'fold': 0.6, 'wide': 1.04}, 'clair', 31, draft)
-    h.visage(hide=lambda v: h.head.local(v)[1] > 64, red=1.5, drunk=0.9, tired=0.3, brows=(122, 60, 30), brow_size=1.7, eyes=dict(iris=((88, 124, 148), (46, 70, 96), (140, 150, 120)), red=0.4))
+    h.visage(low=1.310, wide=0.150, hide=lambda v: h.head.local(v)[1] > 64, red=1.5, drunk=0.9, tired=0.3, brows=(122, 60, 30), brow_size=1.7, eyes=dict(iris=((88, 124, 148), (46, 70, 96), (140, 150, 120)), red=0.4))
     roux = ((82, 37, 20), (134, 66, 35), (174, 100, 58))
     tuque = Q.beanie(h, 'laine_tuque', front=46, side=24, back=-32, tall=24, slouch=0, roll=14, tris=1200, roll_mat='laine_tuque_bord', folds=7)
     hd = h.head
@@ -197,17 +197,16 @@ def tricheuse(draft, out):
     h.garment(chemise, 'lin_chemise', (900, 1100), 0.930, 'chemise', hem=0.009, collar=0.016, show=0.880, deep=1.215)
     h.tuck(chemise, 0.012, 0.050)
     gilet = h.wear(1.440, 0.800, belt=(0.985, 0.022), over=h.envelope([chemise]), neck=E.neckline(-0.165, -0.030, sharp=1.3), fabric='cuir', ease=0.04, stretch=1.01, flare=0.060, m=120, seed=43, lift=0.005)
-    h.garment(gilet, 'cuir_gilet', (1700, 700), 0.930, 'gilet', hem=0.010, collar=0.009, plug=False, lined=False)
-    epaules = lambda v: np.minimum(np.abs(v[:, 0]) - 0.140, v[:, 1] - 1.235)     # vues par les emmanchures
-    h.beneath(gilet, 'torse', 'chemise', keep=epaules)
-    h.tuck(gilet, 0.024, 0.045, 'torse', 'chemise_haut', keep=epaules)
+    h.garment(gilet, 'cuir_gilet', (1700, 700), 0.930, 'gilet', hem=0.010, collar=0.009, plug=False, lined=False, holes=h.seam_x() - 0.012)
+    h.beneath(gilet, 'torse', 'chemise')
+    h.tuck(gilet, 0.024, 0.045, 'torse', 'chemise_haut')
     manche = h.arm_cloth((0.068, 0.076, 0.086, 0.086, 0.038), 'lin', to=-0.436, ease=0.20, stretch=1.22, seed=9)
-    h.sleeve(manche, 'lin_manche', (900, 800), cuff=0.024, cuff_mat='laine_ruban', sink=0.45)
+    h.sleeve(manche, 'lin_manche', (900, 800), cuff=0.024, cuff_mat='laine_ruban')
     h.forearms(240)
     culotte = h.leg_cloth((0.088, 0.085, 0.077, 0.069, 0.053), 'drap', to=-0.570, ease=0.10, stretch=1.07)
     h.trousers(culotte, 'drap_culotte', (550, 420), cuff=0.0)
     bag = L.Kitbag()                                                        # emmanchures bordées d'un passepoil
-    for ring, a in h.armholes(h.envelope([gilet]), 'gilet'):
+    for ring, a in h.armholes(gilet, 'gilet'):
         K.closed_tube(bag, 'cuir_passepoil', ring, 0.0052, 6, a, ref=K.CORD)
     h.add('torse', bag, 'emmanchures', 60)
     f = C.shoe(h, 'cuir_botte', 'botte', 0.290, (850, 620), width=0.92, long=0.95, cuff=0.046, heel=0.012, calf=1.14)
@@ -303,7 +302,7 @@ def fumeur(draft, out):
     h = B.Habitant('03-habitue-3', {'muscle': 0.1, 'fat': 0.15, 'hunch': 18, 'limb': 0.96}, {
         'age': 0.92, 'fat': -0.10, 'nose': 1.26, 'nose_wide': 1.30, 'tip': 1.40, 'nose_long': 1, 'hump': 0.5, 'ear': 1.28, 'ear_out': 0.55, 'smile': 0.60, 'lip_up': 0.45, 'lip_low': 0.6, 'squint': 0.28, 'bag': 0.8, 'hood': 0.65, 'brow_y': 2.0,
         'chin': 3.0, 'jowl': 0.4, 'fold': 0.75, 'cheekbone': 1.25, 'mouth': 24}, 'clair', 33, draft)
-    h.visage(hide=lambda v: h.head.local(v)[1] > 88, red=1.3, drunk=0.5, spots=0.8, tired=0.6, brow_grey=1.0, brow_size=1.6, eyes=dict(iris=((96, 122, 134), (56, 78, 92), (132, 130, 104)), red=0.4))
+    h.visage(low=1.310, wide=0.150, hide=lambda v: h.head.local(v)[1] > 88, red=1.3, drunk=0.5, spots=0.8, tired=0.6, brow_grey=1.0, brow_size=1.6, eyes=dict(iris=((96, 122, 134), (56, 78, 92), (132, 130, 104)), red=0.4))
     blanc = ((112, 100, 84), (164, 150, 128), (202, 188, 162))
     hd = h.head
     calotte = Q.beanie(h, 'laine_calotte', front=76, side=62, back=36, tall=5, slouch=0, roll=5, tris=620, roll_mat='laine_calotte_bord')
@@ -316,7 +315,7 @@ def fumeur(draft, out):
     h.garment(chemise, 'lin_chemise', (1500, 1500), 0.930, 'chemise', hem=0.009, collar=0.018)
     h.tuck(chemise)
     manche = h.arm_cloth((0.074, 0.072, 0.074, 0.076, 0.046), 'lin', to=-0.440, ease=0.18, stretch=1.18, seed=10)
-    h.sleeve(manche, 'lin_manche', (900, 750), cuff=0.022, sink=0.45)
+    h.sleeve(manche, 'lin_manche', (900, 750), cuff=0.022)
     h.forearms(240)
     braie = h.leg_cloth((0.088, 0.092, 0.097, 0.092, 0.058), 'laine', to=-0.480, ease=0.20, stretch=1.16)
     h.trousers(braie, 'laine_braie', (700, 420), cuff=0.020)
@@ -324,7 +323,7 @@ def fumeur(draft, out):
     h.stockings(bas, 'laine_bas', 800, top=-0.462, ankle=True)
     h.turnover(bas, 'laine_bas_revers', -0.452, tall=0.044, out=0.0085)
     C.shoe(h, 'bois_sabot', 'sabot', 0.100, (1100, 0))
-    C.foot_sock(h, 'laine_pied', bas.end)
+    h.foot(bas, 'laine_pied', 320, instep=True)
 
     env = h.envelope([chemise])
     gilet = D.vest(h, env, top=1.494, low=0.800, gap=lambda y: 0.30 + 0.16 * float(np.clip((1.10 - y) / 0.3, 0, 1)) + 0.20 * float(np.clip((y - 1.34) / 0.15, 0, 1)), fabric='cuir', seed=62, lift=0.012, flare=0.030)
@@ -332,8 +331,9 @@ def fumeur(draft, out):
     line, nrm = D.edges(gilet)
     D.fluff(h, 'torse', 'bord_gilet', 'laine_mouton', line + nrm * -0.002, 0.0135, 1500, closed=True, seed=2)
     env = h.envelope([chemise, gilet])
-    for k, (ring, a) in enumerate(h.armholes(env, 'gilet')):
+    for k, (ring, a) in enumerate(h.armholes(gilet, 'gilet')):
         D.fluff(h, 'torse', 'emmanchure_%d' % k, 'laine_mouton', np.append(ring, ring[:1], 0), 0.0125, 420, closed=True, seed=5 + k)
+    h.beneath(gilet, 'torse', 'chemise', gap=0.003, far=0.030, keep=lambda v: 0.003 - gilet.hole.kept(v))
     h.belt(h.envelope([chemise]), 0.950, 0.040, 'cuir_ceinture', buckle={'mat': 'metal_boucle', 'x': 0.0})
     h.beneath(gilet, 'torse', 'ceinture', gap=0.004)
 

@@ -90,9 +90,7 @@ func _run() -> void:
 		child.free()
 	var kinds := ["pauper", "farmer", "militia", "merchant", "rich_merchant", "soldier", "castle_guard"]
 	var catalog: GDScript = load("res://src/creatures/creature_catalog.gd")
-	# Les gobelins ont leur vue à eux (goblin_view.gd).
-	kinds = catalog.KINDS.keys().filter(func(k: String) -> bool:
-			return catalog.is_resident(k) and resident.HATS.has(catalog.KINDS[k].look.get("hat", "")))
+	kinds = catalog.KINDS.keys().filter(func(k: String) -> bool: return catalog.is_resident(k))
 	for i in kinds.size():
 		var view: Node3D = resident.new()
 		views.add_child(view)

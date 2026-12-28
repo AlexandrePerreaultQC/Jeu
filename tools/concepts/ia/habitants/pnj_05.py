@@ -197,7 +197,7 @@ def teinturiere(draft, out):
 def tailleur(draft, out):
     h = B.Habitant('05-artisan-2', {'muscle': 0.95, 'fat': 0.55, 'shoulders': 20, 'limb': 1.08, 'hand': 1.10}, {
         'age': 0.58, 'fat': 0.22, 'nose': 1.14, 'nose_wide': 1.28, 'crooked': 3.0, 'hump': 1.5, 'jaw': 6, 'chin': 2.0, 'brow': 1.30, 'squint': 0.30, 'fold': 0.55, 'bag': 0.5, 'neck': 1.18, 'cheekbone': 1.1, 'mouth': 26, 'wide': 1.03, 'ear': 1.08}, 'clair', 52, draft)
-    h.visage(low=1.385, red=1.0, tired=0.4, beard=0.55, beard_color=(92, 80, 68), brows=(98, 76, 56), brow_grey=0.35, brow_size=1.6, look=(0.02, -0.03), eyes=dict(iris=((98, 112, 118), (58, 70, 78), (128, 120, 90)), red=0.3))
+    h.visage(low=1.310, wide=0.150, red=1.0, tired=0.4, beard=0.55, beard_color=(92, 80, 68), brows=(98, 76, 56), brow_grey=0.35, brow_size=1.6, look=(0.02, -0.03), eyes=dict(iris=((98, 112, 118), (58, 70, 78), (128, 120, 90)), red=0.3))
     gris = ((86, 70, 56), (130, 110, 90), (166, 148, 124))
     Q.handlebar(h, 'moustache', gris, reach=60.0, rise=20.0, size=7.4, count=11, lift=6.0, grey=((176, 162, 140), 0.35))
     h.hands('poing', 'poing', bar=0.0165, bar_left=0.0108, red=0.8, hairy=0.4, veins=0.35)
@@ -252,7 +252,7 @@ def tailleur(draft, out):
         s0, v0 = chemise.spot(0.74, 1.9)
         return Mt.patch(t, c, hh, s0, v0, 0.080, 0.075, (108, 104, 92), 4, turn=0.1, wide=w, thread=(196, 186, 156))
     h.recipes['lin_chemise'] = J.dusty(chemise_, poudre, 0.45, 0.45, 4)
-    h.recipes['lin_manche'] = J.dusty(lambda t: Mt.cloth(t, lin, (130, 122, 102), 'toile', 0.0026, wear=0.6, dirt=0.35, seed=113), poudre, 0.45, 0.45, 5)
+    h.recipes['lin_manche'] = J.dusty(lambda t: Mt.cloth(t, lin, (130, 122, 102), 'toile', 0.0026, wear=0.6, dirt=0.4, dirt_at=lambda P: 0.65 - 0.40 * L.step(0.0, -0.20, P[:, 1]), seed=113), poudre, 0.45, 0.45, 5)
     h.recipes['drap_braie'] = J.dusty(lambda t: Mt.cloth(t, (70, 72, 72), (56, 58, 60), 'serge', 0.0034, dirt=0.4, dirt_at=lambda P: np.full(len(P), 0.38, F), wear=0.7, nap=0.4, seed=114), poudre, 0.55, 0.4, 6)
 
     def cuir(cloth, seed):
@@ -315,8 +315,8 @@ def cordonnier(draft, out):
     manche = h.arm_cloth((0.072, 0.069, 0.066, 0.063, 0.054), 'laine', to=-0.385, ease=0.18, stretch=1.17, seed=16)
     h.sleeve(manche, 'laine_manche', (850, 560), cuff=0.030, cuff_mat='lin_revers')
     h.forearms(520)
-    chausse = h.leg_cloth((0.088, 0.082, 0.074, 0.066, 0.050), 'laine', to=-0.715, ease=0.10, stretch=1.10)
-    h.trousers(chausse, 'laine_chausse', (520, 560), cuff=0.0)
+    chausse = h.leg_cloth((0.088, 0.082, 0.074, 0.066, 0.046), 'laine', to=-0.742, ease=0.10, stretch=1.10)
+    h.trousers(chausse, 'laine_chausse', (520, 560), cuff=0.0, ankle=True)
     f = C.shoe(h, 'cuir_soulier', 'soulier', 0.112, (1000, 0), width=0.96, point=0.010)
     C.laces(h, f, 'lacet', count=3)
 

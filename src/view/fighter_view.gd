@@ -460,15 +460,15 @@ func _animate(delta: float) -> void:
 	var playing := anim.playing_now()
 	_weapon_node.visible = not playing
 	if anim.shown == "bow": # la corde suit la main qui bande
-		_weapon_node.mesh = LootView.weapon_mesh("bow", anim.string_pull())
+		_weapon_node.mesh = _weapon_mesh("bow", anim.string_pull())
 	_lute.visible = playing
 	if playing:
-		_lute.mesh = LootView.weapon_mesh(anim.shown)
+		_lute.mesh = _weapon_mesh(anim.shown)
 		_lute.transform = anim.lute_transform()
 	var stowed := anim.back_weapon()
 	if stowed != _back_weapon:
 		_back_weapon = stowed
-		_back.mesh = LootView.weapon_mesh(stowed) if stowed != "" else null
+		_back.mesh = _weapon_mesh(stowed) if stowed != "" else null
 	if stowed != "":
 		_back.transform = anim.back_transform()
 	_nock.visible = anim.nocked()
@@ -608,7 +608,12 @@ func _set_weapon(value: String) -> void:
 	if value == weapon:
 		return
 	weapon = value
-	_weapon_node.mesh = LootView.weapon_mesh(value)
+	_weapon_node.mesh = _weapon_mesh(value)
+
+
+## L'arme telle que cette personne la tient ; pull : de combien la corde d'un arc est tirée (m).
+func _weapon_mesh(value: String, pull := 0.0) -> ArrayMesh:
+	return LootView.weapon_mesh(value, pull)
 
 
 func _set_armor(level: int) -> void:

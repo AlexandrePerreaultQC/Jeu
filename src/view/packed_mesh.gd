@@ -123,6 +123,30 @@ static func spread(file: Resource) -> Dictionary:
 	return {"arrays": arrays, "lods": lods, "name": data.name}
 
 
+## La même pièce vue dans un miroir : un membre gauche tiré du droit. parts : ce que rend spread().
+static func mirrored(parts: Dictionary) -> Dictionary:
+	var arrays: Array = parts.arrays.duplicate()
+	for kind: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL]:
+		var values: PackedVector3Array = arrays[kind]
+		for i in values.size():
+			values[i].x = -values[i].x
+		arrays[kind] = values
+	arrays[Mesh.ARRAY_INDEX] = _turned(arrays[Mesh.ARRAY_INDEX])
+	var lods := {}
+	for size: float in parts.lods:
+		lods[size] = _turned(parts.lods[size])
+	return {"arrays": arrays, "lods": lods, "name": parts.name}
+
+
+## Les mêmes triangles, parcourus dans l'autre sens.
+static func _turned(index: PackedInt32Array) -> PackedInt32Array:
+	var out := index.duplicate()
+	for t in range(0, out.size(), 3):
+		out[t] = index[t + 1]
+		out[t + 1] = index[t]
+	return out
+
+
 ## parts : ce que rend spread().
 static func build(parts: Dictionary) -> ArrayMesh:
 	var mesh := ArrayMesh.new()

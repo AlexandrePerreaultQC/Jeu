@@ -509,16 +509,23 @@ class Field:
             quads.append(q)
         return verts, np.concatenate(quads)
 
-    def object(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, detail=None, tidy=True):
+    def object(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, detail=None, tidy=True, cache=None):
         """Objet Blender allégé à tris triangles. weight(points) : 1 = allègement normal, moins =
         plus de triangles à cet endroit (0,5 : le visage). detail : le même volume, gravé en plus ;
         la peinture y lira les gravures, trop fines pour la maille. tidy : déplie les faces repliées
-        (à couper pour des dents, que ce nettoyage fondrait)."""
+        (à couper pour des dents, que ce nettoyage fondrait). cache(points) : vrai où rien ne se
+        voit ; ces faces partent avant l'allègement, tous les triangles vont au reste."""
         v, q = self.mesh()
         if len(v) == 0:
             raise ValueError('volume vide : %s' % name)
         if keep_largest:
             v, q = largest(v, q)
+        if cache is not None:
+            q = q[~np.asarray(cache(v), bool)[q].all(1)]
+            used = np.unique(q)
+            new = np.zeros(len(v), q.dtype)
+            new[used] = np.arange(len(used))
+            v, q = v[used], new[q]
         ob = raw_object(name, v, q, mat)
         if LIGHT:   # version du jeu : moins de triangles, sans toucher aux toutes petites pièces
             tris = max(min(tris, 120), tris * LIGHT_SHARE)

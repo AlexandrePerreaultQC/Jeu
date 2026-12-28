@@ -62,3 +62,21 @@ Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix p
 | Poney, cheval | 35.1 et 35.2 ; 36.1 et 36.2 |
 
 Pas encore de choix : coursier (37), destrier (38).
+
+## Gardes, hors-la-loi et gobelins (choix du 27 décembre 2026)
+
+Planches : `battle-royale/designs/ia/NN-nom/` du dossier partagé, trois choix par personne. Les choix gardés sont dans le jeu ; qui porte quoi : `creatures.md`.
+
+| Personne | Choix d'Alexandre |
+|---|---|
+| Garde du château, garde du convoi | 11.1 (gardien des braises), 12.1 (vieux routier) |
+| Seigneur | 13.1, avec une couronne de fer noir à hautes pointes, sans pierres, au lieu de la citadelle |
+| Bandit | 14.1 (l'embusqué) et 14.3 (l'échappé du gibet) |
+| Chef de bandits | 15.1 (Dame Ronce) et 15.2 (le baron Suaire) |
+| Naufrageur | les trois (16) |
+| Maître naufrageur | 17.2 (la baudroie) et 17.3 (le baleinier) |
+| Gobelin | 18.1, sans la passoire qui lui servait de casque, et 18.2 (les champignons) |
+| Gobelin archer | 19.1 (les fourchettes), l'arc tenu comme le joueur |
+| Chef gobelin | 20.1 (le roi Casserole) et 20.2 (la vieille Amanite) |
+
+Les bras doivent paraître d'un seul tenant avec le corps (Alexandre, 27 décembre) : voir « Les gens » dans `modeles.md`.
