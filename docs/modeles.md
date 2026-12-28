@@ -96,11 +96,11 @@ Une personne pèse environ 340 Ko à télécharger, image et armes comprises. De
 
 ## Les lieux d'un seul tenant
 
-Les villages côtiers (39.1 et 39.3) sont chacun un seul grand modèle, fait par les scripts de `tools/concepts/ia/lieux/` : 250 000 et 330 000 triangles, rangés dans `assets/decor/lieux/` (4 et 6 Mo, plus 1,6 Mo de matières pour les deux).
+Les villages côtiers (39.1 et 39.3) sont chacun un seul grand modèle, fait par les scripts de `tools/concepts/ia/lieux/` : 239 000 et 305 000 triangles de près, rangés dans `assets/decor/lieux/` (3,6 et 4,8 Mo, plus 1,6 Mo de matières pour les deux). Outils de plus : `pip install meshoptimizer embreex`.
 
 1. `python jeu.py coques <images> <dossier>` (pour la baleine, ajouter le dossier des os) : le modèle, ses lanternes et ses boîtes, version du jeu : portes ouvertes et intérieurs. Les images de matières et les os se refont avec `matieres.py` et `ossements.py`.
 2. `python plans.py <dossier> <copie du jeu>/src/world/coast_layouts.gd` : maisons, murs, relief et chemins.
-3. `python alleger_lieu.py cote <dossier>/coques.glb <dossier>/coques.json <sortie>/coques 20` : recoupe le modèle en cases de 12 m et calcule trois formes lointaines (à 13, 30 et 70 m, chaque écart tient dans un point de l'écran). Une case est un seul dessin, quelles que soient ses matières.
+3. `python alleger_lieu.py cote <dossier>/coques.glb <dossier>/coques.json <sortie>/coques 20` : remet à l'endroit les faces retournées, ôte celles qu'aucune caméra ne peut voir (une minute par lieu), recoupe le modèle en cases de 12 m et calcule trois formes lointaines (à 13, 30 et 70 m, chaque écart tient dans un point de l'écran). Une case est un seul dessin, quelles que soient ses matières.
 4. `godot --headless --path . -s tools/blender/graver_lieu.gd -- --lieu=<sortie>/coques [--images=<images>]` : range la ressource ; avec `--images`, refait aussi l'image des matières de la famille, une couche par matière (`shaders/site_common.gdshaderinc`).
 
 Une matière de plus : son image dans `matieres.py`, son nom à la fin de sa famille dans `SETS` (`alleger_lieu.py`), puis refaire tous les lieux de cette famille. Le modèle d'origine est un `.glb` ordinaire, avec des matières nommées : il s'ouvre aussi dans un autre moteur.
