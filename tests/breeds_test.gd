@@ -359,20 +359,19 @@ func _test_hitched() -> void:
 			var view := _view(kind, breed)
 			var points: PackedVector3Array = view._mesh("tete").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 			view.lead(0.0, 0.0)
-			for frame in 30: # le temps de s'arrêter : jusque-là, elle choisit elle-même son geste
-				view._animate(1.0 / 30.0)
-			view._motion._act = "graze"
-			view._motion._act_long = 10.0
-			view._motion._act_time = 0.0
 			var reach := 0.0 # du milieu de la bête au point le plus avancé, à hauteur de barre
 			var low := INF
-			for frame in 60: # la tête descend jusqu'au sol
-				view._animate(1.0 / 30.0)
-				for i in range(frame % 20, points.size(), 20):
-					var at: Vector3 = view._rig.transform * (view._head.transform * view._flex.neck_point(points[i]))
-					low = minf(low, at.y)
-					if at.y > BAR.x and at.y < BAR.y:
-						reach = maxf(reach, -at.z)
+			for act: String in ["rest", "graze", "rest"]: # elle s'arrête, sa tête descend jusqu'au sol, puis remonte
+				view._motion._act = act
+				view._motion._act_time = 0.0
+				for frame in 60:
+					view._motion._act_long = INF # jusqu'à l'arrêt, elle choisirait elle-même la suite
+					view._animate(1.0 / 30.0)
+					for i in range(frame % 20, points.size(), 20):
+						var at: Vector3 = view._rig.transform * (view._head.transform * view._flex.neck_point(points[i]))
+						low = minf(low, at.y)
+						if at.y > BAR.x and at.y < BAR.y:
+							reach = maxf(reach, -at.z)
 			var model: String = Breeds.entry(kind, breed).model
 			_check(low < 0.15, "%s : le museau s'arrête à %.2f m du sol" % [model, low])
 			_check(reach + BAR.z < StableCatalog.BACK[kind], "%s : attachée, sa tête avance de %.2f m à hauteur de barre" % [model, reach])
