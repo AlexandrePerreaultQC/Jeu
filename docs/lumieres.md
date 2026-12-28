@@ -29,7 +29,9 @@ maison de village peut s'éclairer : seul le serveur sait lesquelles sont abando
   brille est caché.
 - Vraies lumières (`OmniLight3D`, près de la caméra) : âtres et estrade (`ambience.gd`),
   torches et braseros (`lights_view.gd`), lanternes et runes des bêtes (`breed_looks.gd`, invisibles
-  de jour ; `carried_lights` dans `display_settings.gd`). En affichage léger : aucune.
+  de jour ; `carried_lights` dans `display_settings.gd`). En affichage léger : aucune. Une lumière de
+  bête éclaire tout ce qui est à sa portée : pour qu'elle reste sur le dos, comme les runes de l'ours,
+  sa portée doit être plus courte que sa hauteur ; « halo » montre alors d'où elle vient.
 
 Essai : `tests/lights_test.gd`. Images : `tools/capture_lights.gd`.
 
