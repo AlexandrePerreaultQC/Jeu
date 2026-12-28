@@ -52,7 +52,7 @@ def join(work, number):
     for k in range(1, 4):
         order += ['-framerate', str(RATE), '-i', os.path.join(work, '%d-%d' % (number, k), 'i_%04d.jpg')]
     place = ';'.join('[%s][%d]overlay=%d:%d:shortest=1[v%d]' % ('0' if k == 0 else 'v%d' % (k - 1), k + 1, CELL[0] * k, NAME, k) for k in range(3))
-    subprocess.run(order + ['-filter_complex', place + ';[v2]format=yuv420p[v]', '-map', '[v]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', out], check=True)
+    subprocess.run(order + ['-filter_complex', place + ';[v2]format=yuv420p[v]', '-map', '[v]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '24', out], check=True)
     return out
 
 
@@ -65,8 +65,8 @@ def main(game, models, work, dest, numbers, only_join):
                 if out.returncode or 'ERROR' in out.stdout:
                     print(out.args[3], out.stdout[-500:], out.stderr[-300:])
     listing = os.path.join(work, 'liste.txt')
-    with open(listing, 'w') as f:
-        f.writelines("file '%s'\n" % join(work, n) for n in numbers)
+    with ThreadPoolExecutor(2) as pool, open(listing, 'w') as f:
+        f.writelines("file '%s'\n" % part for part in pool.map(lambda n: join(work, n), numbers))
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', listing, '-c', 'copy', '-movflags', '+faststart', dest], check=True)
     print(dest, os.path.getsize(dest) // 1024, 'Ko')
