@@ -10,6 +10,11 @@ const Body := preload("res://src/view/body_parts.gd")
 const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
+const Collapse := preload("res://src/view/collapse.gd")
+const Gaits := preload("res://src/view/gaits.gd")
+const Bearing := preload("res://src/view/bearing.gd")
+const CreaturesView := preload("res://src/view/creatures_view.gd")
+const Folk := preload("res://src/creatures/folk.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Gestures := preload("res://src/view/gestures.gd")
@@ -65,11 +70,16 @@ func _run() -> void:
 	_data()
 	_steps()
 	_walk()
+	_gaits()
+	_bearings()
+	_turns()
+	_slopes()
 	_held()
 	_strikes()
 	_roll()
 	_leaps()
 	_leaps_afar()
+	_collapses()
 	_killed_aloft()
 	_trails()
 	_swaps()
@@ -157,6 +167,161 @@ func _walk() -> void:
 					_check(pose.feet[i].y > -0.01, "%s : pied %d sous le sol" % [what, i])
 				head_low = minf(head_low, _rig.neck.global_position.y)
 			_check(head_low > (0.9 if crouched else 1.25), "tête à %.2f m à %.1f m/s" % [head_low, speed])
+
+
+## Chaque allure (gaits.gd) : son modèle existe, le pied posé ne glisse pas, la jambe atteint son appui,
+## la tête ne tombe pas entre les genoux et rien ne saute d'une image à l'autre.
+func _gaits() -> void:
+	var worn: Array[String] = []
+	for kind: String in Folk.LOOKS:
+		for look: Dictionary in Folk.of(kind):
+			worn.append(look.model)
+	for model: String in Gaits.GAITS:
+		_check(model in worn, "allure « %s » : personne ne la porte (folk.gd)" % model)
+		for key: String in Gaits.GAITS[model]:
+			_check(Gaits.PLAIN.has(key), "allure « %s » : « %s » n'existe pas dans PLAIN" % [model, key])
+		for speed: float in [0.0, 1.6, 5.0, 8.0]:
+			var what := "allure « %s » à %.1f m/s" % [model, speed]
+			var motion := BodyMotion.new()
+			motion.manner = Gaits.of(model)
+			var pose := BodyPose.new()
+			var last: Array[Vector3] = []
+			var feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+			for frame in 150:
+				motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -speed)})
+				motion.fill(pose)
+				_rig.pose(pose)
+				var now := _joints()
+				if frame > 60:
+					for i in 2:
+						var ankle: Vector3 = pose.feet[i] + BodyRig.turn(pose.foot_turn[i]) * Vector3(0, Body.ANKLE_HEIGHT, 0)
+						var gap := _rig.ankles[i].global_position.distance_to(ankle)
+						_check(gap < NEAR, "%s : pied %d à %.2f m de son appui" % [what, i, gap])
+						_check(pose.feet[i].y > -0.01, "%s : pied %d sous le sol" % [what, i])
+						if speed > 0.0 and pose.feet[i].y < 0.001 and feet[i].y < 0.001:
+							var slid := absf(pose.feet[i].z - feet[i].z - speed / 60.0)
+							_check(slid < 0.006, "%s : le pied posé %d glisse de %.3f m" % [what, i, slid])
+					for i in now.size():
+						_check(now[i].distance_to(last[i]) < 0.36, "%s : articulation %d saute de %.2f m" % [what, i, now[i].distance_to(last[i])])
+					_check(_rig.neck.global_position.y > 1.1, "%s : tête à %.2f m" % [what, _rig.neck.global_position.y])
+				last = now
+				feet = pose.feet.duplicate()
+
+
+## Le maintien de chacun (bearing.gd) et son arme : ses bras arrivent où il le demande, aucune main ne saute,
+## une lance ou un bâton ne passe pas sous le sol et n'y glisse pas quand il est posé, et il ne reste rien du
+## maintien quand il se bat.
+func _bearings() -> void:
+	for kind: String in Folk.LOOKS:
+		var stats: Dictionary = Catalog.KINDS[kind]
+		for breed in Folk.of(kind).size():
+			var view: FighterView = CreaturesView.make(kind)
+			root.add_child(view)
+			view.set_process(false)
+			view.setup({"id": 1, "kind": kind, "breed": breed, "weapon": stats.get("archer", stats.get("weapon", "fists")),
+					"armor": stats.get("armor", 0), "shield": stats.get("shield", 0)})
+			var who: String = Folk.of(kind)[breed].model
+			for act: Array in [["à l'arrêt", 0.0, 13.0], ["en marche", 1.3, 3.0], ["en course", 6.0, 1.5], ["qui s'arrête", 0.0, 2.0]]:
+				_carries_on(view, "maintien « %s » %s" % [who, act[0]], act[1], act[2])
+			view.anim._alert = 9.0
+			for frame in 40:
+				view._animate(1.0 / 30.0)
+			var fighting := view._pose.hands.duplicate()
+			view.set("_bearing", null)
+			view._animate(0.0)
+			for i in 2:
+				_check(fighting[i].distance_to(view._pose.hands[i]) < 0.01, "maintien « %s » : il en garde quelque chose en se battant" % who)
+			view.free()
+
+
+func _carries_on(view: FighterView, what: String, speed: float, seconds: float) -> void:
+	view._speed = speed
+	var last: Array[Vector3] = []
+	var foot := Vector3.UP
+	for frame in int(seconds * 30.0):
+		view._animate(1.0 / 30.0)
+		var trunk := view._rig.chest.transform
+		var hands: Array[Vector3] = []
+		for i in 2:
+			hands.append(view._rig.arms[i].transform * view._rig.elbows[i].transform * view._rig.wrists[i].position)
+			if i == 1 or view._pose.grip_k == 0.0:
+				var gap := hands[i].distance_to(view._pose.hands[i])
+				_check(gap < NEAR, "%s : main %d à %.2f m de là où elle doit être" % [what, i, gap])
+			_check(last.is_empty() or hands[i].distance_to(last[i]) < 0.16 + speed * 0.015, "%s : main %d saute" % [what, i])
+		last = hands
+		var end := trunk * view._rig.arms[1].transform * view._rig.elbows[1].transform * view._rig.hand.transform * Vector3(0, 0, view._butt)
+		_check(end.y > -0.02, "%s : l'arme passe à %.2f m sous le sol" % [what, -end.y])
+		if frame > 20 and end.y < 0.005 and foot.y < 0.005: # posé au sol, il y reste
+			var slid := absf(end.z - foot.z - speed / view.scale.y / 30.0)
+			_check(slid < 0.02, "%s : le bout posé glisse de %.3f m" % [what, slid])
+		foot = end
+
+
+## Tourner sur place : un pied posé ne glisse pas, l'autre se lève seul pour se remettre droit, et
+## tous deux finissent sous le corps.
+func _turns() -> void:
+	for on_guard: bool in [false, true]:
+		for turn: float in [0.8, -2.5, 5.0]:
+			var what := "tourner sur place à %.1f rad/s%s" % [turn, ", en garde" if on_guard else ""]
+			var motion := BodyMotion.new()
+			var pose := BodyPose.new()
+			motion.want_ready = on_guard
+			var heading := 0.0
+			var last: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+			var lifted: Array[bool] = [false, false]
+			var steps := 0
+			for frame in 240:
+				var now := turn if frame >= 60 and frame < 180 else 0.0
+				heading += now / 60.0
+				motion.advance(1.0 / 60.0, {"turn": now})
+				motion.fill(pose)
+				motion.stand(pose)
+				_rig.pose(pose)
+				var up := 0
+				for i in 2:
+					var at := pose.feet[i].rotated(Vector3.UP, heading)
+					var slid := Vector2(at.x - last[i].x, at.z - last[i].z).length()
+					last[i] = at
+					var lifting := motion._pivot_step[i] >= 0.0
+					up += int(lifting)
+					if frame > 60 and not lifting and not lifted[i]:
+						_check(slid < 0.002, "%s : le pied posé %d glisse de %.0f mm" % [what, i, slid * 1000.0])
+					lifted[i] = lifting
+					var ankle: Vector3 = pose.feet[i] + BodyRig.turn(pose.foot_turn[i]) * Vector3(0, Body.ANKLE_HEIGHT, 0)
+					_check(_rig.ankles[i].global_position.distance_to(ankle) < NEAR, "%s : pied %d hors de portée" % [what, i])
+					_check(absf(motion._pivot[i]) < 1.05, "%s : pied %d de travers de %.1f rad" % [what, i, motion._pivot[i]])
+				_check(up <= 1, "%s : les deux pieds en l'air" % what)
+				steps += up
+			_check(steps > 0, "%s : il ne fait aucun pas" % what)
+
+
+## Sur une côte, à l'arrêt, en marche ou en course : la semelle est posée dessus, jamais dessous, et la jambe l'atteint.
+func _slopes() -> void:
+	for degrees: float in [10.0, 28.0]:
+		var tilt := tan(deg_to_rad(degrees))
+		for way: Vector2 in [Vector2(0, -1), Vector2(0, 1), Vector2(1, 0), Vector2(-0.7, 0.7)]: # vers où ça monte
+			for speed: float in [0.0, 2.0, 5.0]:
+				var what := "pente de %.0f degrés vers %s, %.0f m/s" % [degrees, way, speed]
+				var motion := BodyMotion.new()
+				var pose := BodyPose.new()
+				var rise := Vector3(way.x * tilt, way.y * tilt, 0.0)
+				for frame in 100:
+					motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -speed), "slope": rise})
+					motion.fill(pose)
+					motion.stand(pose)
+					_rig.pose(pose)
+					if frame < 40:
+						continue
+					for i in 2:
+						var foot := BodyRig.turn(pose.foot_turn[i])
+						for sole: Vector3 in [Vector3(0, 0, -0.12), Vector3(0, 0, 0.05)]: # pointe et talon
+							var at: Vector3 = pose.feet[i] + foot * sole
+							var over := at.y - (rise.x * at.x + rise.y * at.z)
+							_check(over > -0.025, "%s : pied %d à %.0f mm sous la pente" % [what, i, -over * 1000.0])
+							if speed == 0.0:
+								_check(over < 0.06, "%s : pied %d à %.0f mm au-dessus" % [what, i, over * 1000.0])
+						var gap := _rig.ankles[i].global_position.distance_to(pose.feet[i] + foot * Vector3(0, Body.ANKLE_HEIGHT, 0))
+						_check(gap < NEAR * 1.5, "%s : pied %d hors de portée de %.0f mm" % [what, i, gap * 1000.0])
 
 
 ## Où est l'arme que tient _rig, « box » étant la boîte de sa maille : { low : son point le plus
@@ -385,6 +550,45 @@ func _fighter(info: Dictionary) -> FighterView:
 	view.set_process(false)
 	view.setup(info)
 	return view
+
+
+## Mort : de quelque côté qu'il tombe, à l'arrêt ou en pleine course, rien ne passe sous le sol, aucun
+## membre ne saute d'un coup, et il finit couché, immobile.
+func _collapses() -> void:
+	for way: String in Collapse.WAYS:
+		for flip: bool in [false, true]:
+			for speed: float in [0.0, 6.0]:
+				var what := "mort « %s »%s à %.0f m/s" % [way, " en miroir" if flip else "", speed]
+				var motion := BodyMotion.new()
+				for frame in 40:
+					motion.advance(1.0 / 60.0, {"velocity": Vector3(0, 0, -speed)})
+				var pose := BodyPose.new()
+				motion.fill(pose)
+				_rig.pose(pose)
+				var fall := Collapse.new()
+				fall.start(way, pose, flip)
+				var last := _joints()
+				for frame in int(Collapse.SECONDS * 60.0) + 30:
+					fall.fill(pose, frame / 60.0)
+					_rig.pose(pose)
+					var now := _joints()
+					for i in now.size():
+						_check(now[i].y > -0.05, "%s, %.2f s : articulation %d à %.2f m sous le sol" % [what, frame / 60.0, i, -now[i].y])
+						var hop := now[i].distance_to(last[i])
+						_check(hop < 0.20, "%s, %.2f s : articulation %d saute de %.2f m" % [what, frame / 60.0, i, hop])
+						_check(frame < Collapse.SECONDS * 60.0 or hop < 0.0001, "%s : articulation %d bouge encore à la fin" % [what, i])
+					last = now
+				_check(_rig.chest.global_basis.y.y < 0.35, "%s : il ne finit pas couché" % what)
+				_check((_rig.head.global_transform * Vector3(0, 1.62, 0)).y < 0.3, "%s : sa tête ne repose pas" % what)
+
+
+## Où sont ses articulations : épaules, coudes, poignets, hanches, genoux, chevilles.
+func _joints() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for pair: Array[Node3D] in [_rig.arms, _rig.elbows, _rig.wrists, _rig.legs, _rig.knees, _rig.ankles]:
+		for node in pair:
+			out.append(node.global_position)
+	return out
 
 
 ## Tué en plein saut ou en selle, il tombe jusqu'au sol, sans y arriver d'un coup.

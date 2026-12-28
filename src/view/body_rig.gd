@@ -18,6 +18,9 @@ const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac", "hips
 		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": [], "person": true}
 ## La silhouette « femme » : pièces « …_f » et bras un peu plus fins.
 const SLIM := Vector3(0.88, 1.0, 0.9)
+const SLANT := 0.42      ## de combien, au plus, un manche passe en biais dans la paume (rad)
+const WRIST_PASSES := 4    ## au plus, pour que la main d'un poignet qui plie arrive à WRIST_NEAR (m) de sa place
+const WRIST_NEAR := 0.004
 const RIDER_KNEE := 0.95 ## pli du genou en selle (rad)
 const RIDER_HEEL := 0.70 ## le pied reste presque à plat, talon bas (rad)
 ## Un coude ne passe ni derrière la tête ni à travers la poitrine. Celui qui pointe en arrière vient
@@ -62,6 +65,7 @@ var _wrist := 0.0                ## de la poignée à la jointure du poignet (0 
 var _along := Basis.IDENTITY     ## quand le poignet plie : du repère du coude au vrai axe de l'avant-bras
 var _soft: Array[Array] = []     ## membres souples : [maille, son os, l'os d'avant le tient, l'os d'après]
 var _soft_wrists: Array[Array] = [] ## gauche, puis droite : [maille de l'avant-bras, maille de la main]
+var _plumb := Vector3.DOWN ## vers où tombe l'étoffe (BodyPose.hang)
 var _hanging: Array[MeshInstance3D] = [] ## ce qui pend sous la ceinture : la jupe, puis le manteau d'une pièce s'il y en a un
 
 
@@ -203,13 +207,17 @@ static func trunk(at: Vector3, angles: Vector3) -> Transform3D:
 	return Transform3D(basis, at + Body.WAIST - basis * Body.WAIST)
 
 
-## Le poing autour d'un manche : le manche selon -Z, le poignet du côté de l'avant-bras.
+## Le poing autour d'un manche : le manche selon -Z, le poignet du côté de l'avant-bras. Comme dans
+## une vraie main, le manche passe en biais dans la paume (SLANT) : le poignet se casse moins.
 static func fist_basis(axis: Vector3, forearm: Vector3, side: float) -> Basis:
-	var x := forearm - axis * forearm.dot(axis)
+	var along := forearm.dot(axis)
+	var x := forearm - axis * along
 	if x.length_squared() < 0.0025: # manche dans le prolongement du bras
 		x = Vector3.UP - axis * axis.y
+	var slant := clampf(atan2(along, x.length()), -SLANT, SLANT)
 	x = x.normalized() * side
-	return Basis(x, x.cross(axis), -axis)
+	var y := x.cross(axis)
+	return Basis(y, slant * side) * Basis(x, y, -axis)
 
 
 func pose(p: BodyPose) -> void:
@@ -226,6 +234,7 @@ func pose(p: BodyPose) -> void:
 	_pose_arm(0, left, p.poles[0], haft, p.grip_k)
 	for i in 2:
 		_pose_leg(i, p)
+	_plumb = p.hang
 	soften()
 
 
@@ -246,7 +255,7 @@ func soften() -> void:
 	for i in 2:
 		thighs.append(-legs[i].basis.y)
 		shins.append(-(legs[i].basis * knees[i].basis).y)
-	SoftJoints.hang(_hanging, hips.basis, thighs, shins, basis.transposed() * Vector3.DOWN)
+	SoftJoints.hang(_hanging, hips.basis, thighs, shins, basis.transposed() * _plumb)
 	if _hanging.size() > 1:
 		SoftJoints.hang_coat(torso, chest.basis, hips.basis)
 
@@ -259,9 +268,16 @@ func _pose_arm(i: int, target: Vector3, pole: Vector3, haft: Vector3, grip: floa
 	_aim_arm(i, target, _fore, pole)
 	var closed := _closed_fist(i, haft, grip)
 	if _wrist > 0.0:
-		for pass_ in 2:
-			_aim_arm(i, target - closed.x * _side(i) * _wrist, _fore - _wrist, pole)
+		# Le poing tourne avec l'avant-bras, qui vise selon où est le poing : on s'en approche, à mi-chemin
+		# à chaque fois pour ne pas passer d'un côté à l'autre.
+		var out := closed.x * _side(i) * _wrist
+		for pass_ in WRIST_PASSES:
+			_aim_arm(i, target - out, _fore - _wrist, pole)
 			closed = _closed_fist(i, haft, grip)
+			var now := closed.x * _side(i) * _wrist
+			if now.distance_squared_to(out) < WRIST_NEAR * WRIST_NEAR:
+				break
+			out = (out + now).normalized() * _wrist
 	_set_wrist(i, (arms[i].basis * elbows[i].basis).transposed() * closed)
 
 
@@ -304,6 +320,11 @@ static func _side(i: int) -> float:
 	return -1.0 if i == 0 else 1.0
 
 
+## Le genou va du côté où pointe le pied (yaw), un peu vers l'extérieur.
+static func knee_ahead(side: float, yaw: float) -> Vector3:
+	return Basis(Vector3.UP, yaw) * Vector3(side * 0.12, 0, -1)
+
+
 func _pose_leg(i: int, p: BodyPose) -> void:
 	if p.ride:
 		_pose_rider_leg(i, p)
@@ -313,12 +334,13 @@ func _pose_leg(i: int, p: BodyPose) -> void:
 	var ankle := into * (p.feet[i] + foot * Vector3(0, Body.ANKLE_HEIGHT, 0))
 	var side := -1.0 if i == 0 else 1.0
 	legs[i].position = Body.HIP * Vector3(side, 1, 1)
-	# Le genou va du côté où pointe le pied, un peu vers l'extérieur.
-	var pole := into.basis * (Basis(Vector3.UP, p.foot_turn[i].y) * Vector3(side * 0.12, 0, -1))
-	var bend := Limbs.solve(legs[i].position, ankle, -Body.KNEE.y, -Body.ANKLE.y, pole, -1.0)
+	var pole := p.knees[i] if p.knees[i] != Vector3.ZERO else knee_ahead(side, p.foot_turn[i].y)
+	var bend := Limbs.solve(legs[i].position, ankle, -Body.KNEE.y, -Body.ANKLE.y, into.basis * pole, -1.0)
 	legs[i].basis = bend[0]
 	knees[i].rotation = Vector3(-float(bend[1]), 0, 0)
 	ankles[i].basis = (legs[i].basis * knees[i].basis).transposed() * into.basis * foot
+	if p.limp > 0.0:
+		ankles[i].basis = ankles[i].basis.orthonormalized().slerp(foot, p.limp)
 
 
 ## En selle : le pied reste à l'étrier (là où il est quand le cavalier est assis, immobile) et

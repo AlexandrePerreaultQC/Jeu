@@ -5,6 +5,10 @@ extends SceneTree
 ##     [--cadre=4.4 : mètres montrés, pour les armes longues] [--tuile=450 : pixels par image]
 ## scene=saut : le grand saut, en courant puis sur place, de l'élan à la réception ; scene=eau :
 ##     la marche dans l'eau, aux genoux, aux cuisses et à la taille (une ligne chacun).
+## scene=tourne : il tourne sur place, d'un quart de tour par image ; scene=pente : il marche et
+##     attend sur une côte de 25 degrés, en montant, en descendant et de travers.
+## scene=gens : les personnes de src/creatures/folk.gd, une ligne par apparence, avec leur arme (repos,
+##     pas, course, garde, coup, coup reçu, mort) ; --armes=goblin:0,lord:0 : sorte et rang.
 ## scene=betes : les animaux (repos, pas, course, attaque, mort).
 ## scene=portraits : les animaux immobiles, en grand, de profil, de trois quarts avant et arrière.
 ## scene=cavalier : un cavalier sur sa monture, à l'arrêt, au pas, au trot, au galop
@@ -22,6 +26,7 @@ const BossMoves := preload("res://src/creatures/boss_catalog.gd")
 const BOSSES := {"troll": "troll_slam", "sorcerer": "menhir_crush", "sorcerer_raven": "raven_storm", "cursed_knight": "tomb_slab",
 		"knight_thorns": "thorn_whip", "knight_swords": "nine_wheel", "magma_golem": "magma_fist"}
 const CreaturesView := preload("res://src/view/creatures_view.gd")
+const Folk := preload("res://src/creatures/folk.gd")
 const GOBLINS := ["goblin", "goblin_archer", "goblin_chief"]
 const Rules := preload("res://src/game/rules.gd")
 
@@ -291,6 +296,115 @@ func _eau(weapons: Array, file: String) -> void:
 			_play(f, 1.0 / (8.0 * f._motion.cadence(f._speed))))
 	FighterView.Footing.water = Callable()
 	sheet.free()
+
+
+## Tourner sur place : le corps tourne de 90 degrés en une seconde, puis s'arrête.
+func _tourne(weapons: Array, file: String) -> void:
+	await _sheet(file, weapons, 12, func(f: FighterView, _w: String, c: int) -> void:
+		if c == 0:
+			_play(f, 0.5)
+		for k in 6:
+			if f.rotation.y < PI:
+				f.rotation.y += deg_to_rad(150.0) * STEP
+			f._animate(STEP)
+		_look(f.position + Vector3(0, 0.95, 0)))
+
+
+## Sur une côte : arrêté puis en marche, face à la montée, à la descente, puis en travers.
+func _pente(weapons: Array, file: String) -> void:
+	var tilt := tan(deg_to_rad(25.0))
+	FighterView.Footing.ground = func(x: float, _z: float) -> float: return x * tilt
+	var hill := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(12, 6)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.42, 0.52, 0.32)
+	plane.material = paint
+	hill.mesh = plane
+	hill.rotation.z = atan(tilt)
+	_view.add_child(hill)
+	var state := {"row": -1}
+	var headings := [-PI * 0.5, PI * 0.5, 0.0]
+	await _sheet(file, [weapons[0], weapons[0], weapons[0]], 9, func(f: FighterView, _w: String, c: int) -> void:
+		if c == 0:
+			state.row += 1
+			f.rotation.y = headings[state.row]
+			f._last_turn = f.rotation.y
+			f._way = Vector3.FORWARD.rotated(Vector3.UP, f.rotation.y)
+			_play(f, 0.6)
+		else:
+			f._speed = 4.0
+			_play(f, 0.5 if c == 1 else 1.0 / (8.0 * f._motion.cadence(f._speed)))
+		_look(f.position + Vector3(0, 0.95, 0)))
+	FighterView.Footing.ground = Callable()
+	hill.free()
+
+
+const FOLK_ACTS: Array = [["walk", 0.0, 0.8], ["walk", 1.6, 0.8], ["walk", 1.6, 0.28], ["walk", 5.0, 0.6], ["walk", 5.0, 0.17],
+		["guard", true, 0.4], ["guard", false, 0.5], ["attack", 0.7, 0.0], ["attack", 1.0, 0.0], ["wait", 0.0, 0.12],
+		["hurt", 0.0, 0.10], ["death", 0.0, 0.35], ["death", 0.0, 0.45], ["death", 0.0, 1.0]]
+
+
+## Les gens et leur modèle, avec l'arme que leur donne le catalogue.
+func _gens(asked: Array, file: String) -> void:
+	var rows: Array = []
+	for name: String in asked:
+		if name.contains(":"):
+			rows.append([name.get_slice(":", 0), int(name.get_slice(":", 1))])
+	if rows.is_empty():
+		for kind: String in Folk.LOOKS:
+			for breed: int in Folk.of(kind).size():
+				rows.append([kind, breed])
+	var sheet := Image.create(_tile.x * FOLK_ACTS.size(), _tile.y * rows.size(), false, Image.FORMAT_RGB8)
+	for r in rows.size():
+		var f := _person(rows[r][0], rows[r][1])
+		var windup := 0.0
+		for c in FOLK_ACTS.size():
+			var act: Array = FOLK_ACTS[c]
+			match act[0]:
+				"walk":
+					f._speed = act[1]
+				"guard":
+					f._speed = 0.0
+					f.anim.guard = act[1]
+				"attack" when f.CombatAnim.is_ranged(f.weapon):
+					f.anim.draw = act[1]
+					_play(f, 0.5)
+				"wait" when f.CombatAnim.is_ranged(f.weapon):
+					f.anim.draw = -1.0
+					f.play_attack(f.weapon)
+				"attack":
+					if windup == 0.0:
+						f.play_attack(f.weapon)
+					var until: float = f.anim.windup() * float(act[1])
+					_play(f, until - windup)
+					windup = until
+				"hurt":
+					_play(f, 0.6)
+					f.play_hurt("hit", f.position + Vector3(0, 0, -1))
+				"death":
+					if not f.dying:
+						f.play_death()
+			if f.dying:
+				for k in roundi(float(act[2]) / STEP):
+					f._animate_death(STEP)
+			else:
+				_play(f, act[2])
+			_look(f.position + Vector3(0, 0.95, -0.1) * f.scale.y)
+			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, _tile), Vector2i(c, r) * _tile)
+		f.free()
+	sheet.save_png(_out.path_join(file))
+
+
+func _person(kind: String, breed: int) -> FighterView:
+	var stats: Dictionary = Catalog.KINDS[kind]
+	var view: FighterView = CreaturesView.make(kind)
+	_view.add_child(view)
+	view.setup({"id": 1, "kind": kind, "breed": breed, "weapon": stats.get("archer", stats.get("weapon", "fists")),
+			"armor": stats.get("armor", 0), "shield": stats.get("shield", 0)})
+	view.set_process(false)
+	_play(view, 0.3)
+	return view
 
 
 func _goblin(info: Dictionary) -> FighterView:
