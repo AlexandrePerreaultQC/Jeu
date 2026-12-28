@@ -27,24 +27,42 @@ const TROLL := {"step": 0.95, "full": 3.4, "wide": 1.25, "roll": 0.075, "sway": 
 				"rest": 0.50, "squash": 1.0}}
 const STYLES := {
 	"troll": TROLL, "troll_epaves": TROLL, "troll_clochers": TROLL, # les trois trolls marchent pareil
-	"sorcerer": {"step": 0.45, "full": 3.0, "wide": 1.0, "roll": 0.02, "sway": 0.03, "yaw": 0.05,
-			"lean": 0.07, "arms": 0.16, "splay": 0.05, "lag": 0.12,
-			"breath": [0.27, 0.018, 0.04], "shift": [0.09, 0.03], "glance": [0.21, 0.22],
-			"flinch": [0.30, 0.05],
-			"death": {"buckle": 0.5, "knees": 0.30, "hold": 0.1, "fall": 0.75, "way": 1.0,
-					"rest": 0.16, "squash": 0.8}},
+	"sorcerer": {"step": 0.55, "full": 3.0, "wide": 1.0, "roll": 0.03, "sway": 0.04, "yaw": 0.06, # il plie sous ses pierres
+			"lean": 0.12, "arms": 0.18, "splay": 0.07, "lag": 0.12,
+			"breath": [0.24, 0.018, 0.05], "shift": [0.08, 0.04], "glance": [0.17, 0.18],
+			"flinch": [0.26, 0.06], "lift": 0.12, "bob": 0.05, "elbow": 0.30,
+			"death": {"buckle": 0.6, "knees": 0.42, "hold": 0.35, "fall": 0.8, "way": -1.0,
+					"rest": 0.30, "squash": 0.85}},
+	"raven": {"step": 0.65, "full": 3.0, "wide": 0.9, "roll": 0.045, "sway": 0.05, "yaw": 0.10, # le pas sautillant d'un oiseau
+			"lean": 0.14, "arms": 0.26, "splay": 0.16, "lag": 0.16,
+			"breath": [0.34, 0.022, 0.07], "shift": [0.15, 0.03], "glance": [0.37, 0.34],
+			"flinch": [0.34, 0.05], "lift": 0.30, "bob": 0.05, "elbow": 0.45,
+			"death": {"buckle": 0.4, "knees": 0.30, "hold": 0.1, "fall": 0.75, "way": 1.0,
+					"rest": 0.20, "squash": 0.75}},
 	"magma": {"step": 0.9, "full": 3.6, "wide": 1.2, "roll": 0.09, "sway": 0.2, "yaw": 0.22,
 			"lean": 0.07, "arms": 0.42, "splay": 0.14, "lag": 0.1,
 			"breath": [0.24, 0.045, 0.05], "shift": [0.08, 0.10], "glance": [0.13, 0.12],
-			"flinch": [0.20, 0.10],
+			"flinch": [0.20, 0.10], "lift": 0.20, "bob": 0.07, "elbow": 0.50,
 			"death": {"buckle": 0.6, "knees": 0.45, "hold": 0.5, "fall": 0.7, "way": -1.0,
-					"rest": 0.60, "squash": 0.75}},
-	"knight": {"step": 0.85, "full": 3.6, "wide": 1.1, "roll": 0.035, "sway": 0.06, "yaw": 0.12,
-			"lean": 0.05, "arms": 0.30, "splay": 0.07, "lag": 0.05,
-			"breath": [0.22, 0.012, 0.02], "shift": [0.07, 0.04], "glance": [0.13, 0.10],
-			"flinch": [0.14, 0.06],
+					"rest": 0.60, "squash": 0.85}},
+	"knight": {"step": 0.80, "full": 3.6, "wide": 1.1, "roll": 0.045, "sway": 0.07, "yaw": 0.12, # la pierre pèse
+			"lean": 0.05, "arms": 0.28, "splay": 0.08, "lag": 0.05,
+			"breath": [0.16, 0.010, 0.02], "shift": [0.06, 0.04], "glance": [0.10, 0.09],
+			"flinch": [0.12, 0.06], "lift": 0.13, "bob": 0.05, "elbow": 0.35,
 			"death": {"buckle": 0.55, "knees": 0.42, "hold": 0.7, "fall": 0.5, "way": -1.0,
-					"rest": 0.22, "squash": 1.0}},
+					"rest": 0.26, "squash": 1.0}},
+	"thorns": {"step": 0.88, "full": 3.6, "wide": 1.1, "roll": 0.035, "sway": 0.06, "yaw": 0.14,
+			"lean": 0.08, "arms": 0.34, "splay": 0.10, "lag": 0.10,
+			"breath": [0.26, 0.018, 0.04], "shift": [0.09, 0.04], "glance": [0.15, 0.13],
+			"flinch": [0.18, 0.06], "lift": 0.16, "bob": 0.04, "elbow": 0.45,
+			"death": {"buckle": 0.7, "knees": 0.45, "hold": 0.9, "fall": 0.7, "way": -1.0,
+					"rest": 0.26, "squash": 0.9}},
+	"swords": {"step": 0.92, "full": 3.6, "wide": 1.0, "roll": 0.025, "sway": 0.04, "yaw": 0.16, # une armure vide, presque sans poids
+			"lean": 0.06, "arms": 0.32, "splay": 0.06, "lag": 0.03,
+			"breath": [0.20, 0.022, 0.03], "shift": [0.07, 0.03], "glance": [0.19, 0.10],
+			"flinch": [0.22, 0.04], "lift": 0.15, "bob": 0.02, "elbow": 0.40,
+			"death": {"buckle": 0.25, "knees": 0.55, "hold": 0.15, "fall": 0.45, "way": 1.0,
+					"rest": 0.24, "squash": 0.7}},
 }
 const DUTY := 0.6            ## part du tour qu'un pied passe au sol
 const PICKUP := 9.0          ## m/s² : la vitesse montrée rejoint la vraie sans à-coup

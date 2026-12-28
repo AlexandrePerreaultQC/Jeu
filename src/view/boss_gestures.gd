@@ -95,6 +95,16 @@ const GESTURES := {
 	"rally": {
 		"raise": {"r": Vector3(3.0, 0, 0.2), "l": Vector3(0.6, 0, -0.5), "wrist": -0.9, "lean": 0.2, "elbow_r": 0.7, "elbow_l": 0.9},
 		"strike": {"r": Vector3(1.3, 0, 0.0), "l": Vector3(1.3, 0, 0.0), "wrist": -1.2, "lean": -0.5, "elbow_r": 0.2, "elbow_l": 0.2}},
+	# Sorcier-corbeau : les bras levés haut derrière lui comme deux ailes, puis rabattus d'un coup :
+	# il fond, ou ses plumes partent.
+	"soar": {"swing": 0.28,
+		"raise": {"r": Vector3(2.5, 0, 1.25), "l": Vector3(2.5, 0, -1.25), "lean": 0.30, "dip": 0.18, "elbow_r": 0.25, "elbow_l": 0.25},
+		"strike": {"r": Vector3(-0.55, 0, 0.75), "l": Vector3(-0.55, 0, -0.75), "lean": -0.55, "dip": 0.20, "elbow_r": 0.1, "elbow_l": 0.1}},
+	# Le Gisant : l'épée dressée devant lui à deux mains, puis plantée en terre, un genou ployé.
+	"kneel": {"swing": 0.32, "hold": 0.7, "slam": 0.55,
+		"raise": {"r": Vector3(2.15, 0, -0.42), "l": Vector3(2.15, 0, 0.42), "wrist": 0.9, "lean": 0.14, "dip": 0.0, "elbow_r": 1.25, "elbow_l": 1.25},
+		"strike": {"r": Vector3(1.05, 0, -0.42), "l": Vector3(1.05, 0, 0.42), "wrist": -2.45, "lean": -0.34, "dip": 0.55,
+				"elbow_r": 0.75, "elbow_l": 0.75}},
 	# Le bras armé loin derrière la tête, puis le jet.
 	"throw": {
 		"raise": {"r": Vector3(3.4, 0, 0.35), "l": Vector3(1.6, 0, -0.1), "wrist": -1.6, "twist": -0.6,

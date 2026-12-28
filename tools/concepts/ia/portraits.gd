@@ -4,7 +4,8 @@ extends SceneTree
 ## Arguments : --type=boss|animal|cave|resident|fighter|goblin|dragon --kind=troll --out=/chemin/prefixe
 ## Facultatifs : --tete=x,y,z (centre du gros plan, mètres, repère du personnage, devant = -z),
 ## --rayon=0.5 (demi-hauteur du gros plan) et --feux=x,y,z,couleur,portée,force;… : une vue de
-## plus, « nuit », où ces lumières l'éclairent (même repère ; couleur en hexadécimal).
+## plus, « nuit », où ces lumières l'éclairent (même repère ; couleur en hexadécimal) ; --feux=siens :
+## les siennes seulement, celles que le jeu lui donne (body_lights.gd).
 ## Pour les grandes bêtes : --format=1500x1000 (taille des images, sauf le gros plan), --cadre=0.75
 ## (recul de la caméra), --gueule=0.4 (gueule ouverte), --vol=1 (vue de plus, « vol »), --vues=face,pres (seulement
 ## celles-ci), --lune=2 et --ciel=2 (clarté de la nuit), --appoint=30,35,9fb6e0,0.5 (la nuit, douce lumière de
@@ -19,6 +20,8 @@ const SCRIPTS := {"boss": "res://src/view/boss_view.gd", "animal": "res://src/vi
 		"cave": "res://src/view/cave_beast_view.gd", "resident": "res://src/view/resident_view.gd",
 		"fighter": "res://src/view/fighter_view.gd", "goblin": "res://src/view/goblin_view.gd",
 		"dragon": "res://src/view/dragon_view.gd"}
+
+const LIGHTS := "res://src/view/body_lights.gd"
 
 var _gape := -1.0            ## gueule tenue ouverte (dragon)
 var _beat := -10.0           ## moment du battement d'ailes tenu (dragon en vol)
@@ -71,6 +74,7 @@ func _run() -> void:
 	vp.add_child(cam)
 	cam.current = true
 
+	_own_lights(0.0)
 	var type: String = args.get("type", "boss")
 	var info := {"id": 3, "kind": args.get("kind", "troll"), "pos": Vector3.ZERO, "heading": 0.0,
 			"speed": 0.0, "health": 1.0, "armor": 0, "shield": 0, "weapon": args.get("weapon", "fists")}
@@ -180,7 +184,10 @@ func _night(vp: SubViewport, actor: Node3D, info: Dictionary, args: Dictionary, 
 	var heading: float = -0.62
 	info.heading = heading
 	actor.rotation.y = heading
+	_own_lights(1.0)
 	for text: String in args.feux.split(";"):
+		if text == "siens":
+			continue
 		var p := text.split(",")
 		var light := OmniLight3D.new()
 		light.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
@@ -206,6 +213,12 @@ func _night(vp: SubViewport, actor: Node3D, info: Dictionary, args: Dictionary, 
 	cam.look_at_from_position(target + Vector3(0, -box.size.y * 0.24, -dist), target)
 	await _shoot(vp, actor, info, "%s_nuit.png" % out, 8)
 	print("image nuit")
+
+
+## Le jour, le jeu adoucit les lumières que porte un boss.
+func _own_lights(night: float) -> void:
+	if ResourceLoader.exists(LIGHTS):
+		load(LIGHTS).night = night
 
 
 ## Laisse passer des images sans les dessiner : sans carte graphique, seules les dernières comptent.

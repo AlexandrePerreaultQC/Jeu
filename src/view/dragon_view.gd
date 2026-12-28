@@ -1,8 +1,8 @@
 extends Node3D
-## Le Dragon de brume : une vouivre faite des pièces de tools/blender/dragon.py, qui marche
-## sur ses ailes, vole, souffle et meurt. Mêmes méthodes que les autres vues de créatures
-## (creatures_view.gd). Tout se règle ici : SHAPE (articulations, mêmes cotes que dragon.py),
-## POSES (attitudes), GESTURES (gestes des attaques de creatures/boss_catalog.gd).
+## Les Dragons de brume : des vouivres faites des pièces de tools/concepts/ia/dragon, qui marchent
+## sur leurs ailes, volent, soufflent et meurent. Mêmes méthodes que les autres vues de créatures
+## (creatures_view.gd). Tout se règle ici : LOOKS (l'allure de chacun), SHAPE (articulations, les
+## mêmes pour tous), POSES (attitudes), GESTURES (gestes des attaques de creatures/boss_catalog.gd).
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
@@ -10,8 +10,28 @@ const Body := preload("res://src/view/body_parts.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
 const WindedMark := preload("res://src/view/winded_mark.gd")
+const BodyLights := preload("res://src/view/body_lights.gd")
 
-const PICTURE := "dragon"    ## l'image peinte de ses pièces
+## L'allure de chaque dragon (KINDS de creature_catalog.gd). model : nom de son image et début du nom
+## de ses pièces ; mist : couleur de son souffle ; lights : ses lumières (« on » : la pièce qui les
+## porte, dans son repère, taille 1 ; range en mètres du jeu).
+const LOOKS := {
+	"mist_dragon": {"model": "dragon_roi", "mist": Color(0.36, 0.72, 1.0, 0.6), "lights": [ # la gorge et les cristaux du Vieux Roi
+			{"on": "tete", "at": Vector3(0, -0.28, -0.55), "color": Color(0.22, 0.72, 1.0), "energy": 2.4, "range": 3.0},
+			{"on": "corps", "at": Vector3(0, 3.85, -0.9), "color": Color(0.22, 0.72, 1.0), "energy": 2.2, "range": 3.6},
+			{"on": "corps", "at": Vector3(0, 3.70, 0.8), "color": Color(0.22, 0.72, 1.0), "energy": 1.8, "range": 3.2},
+			{"on": "queue_bout", "at": Vector3(0, 0.45, 0.6), "color": Color(0.22, 0.72, 1.0), "energy": 1.4, "range": 2.4}]},
+	"aurora_dragon": {"model": "dragon_aurores", "mist": Color(0.25, 1.0, 0.62, 0.55), "lights": [ # l'aurore prise dans ses ailes
+			{"on": "tete", "at": Vector3(0, 1.0, -0.2), "color": Color(0.22, 0.94, 0.63), "energy": 1.9, "range": 3.4},
+			{"on": "corps", "at": Vector3(0, 4.0, -0.9), "color": Color(0.16, 0.85, 0.78), "energy": 2.2, "range": 3.8},
+			{"on": "corps", "at": Vector3(0, 3.7, 1.1), "color": Color(0.42, 0.30, 1.0), "energy": 2.0, "range": 3.4},
+			{"on": "queue_bout", "at": Vector3(0, 0.5, 1.4), "color": Color(0.54, 0.30, 1.0), "energy": 1.8, "range": 3.2}]},
+	"hill_dragon": {"model": "dragon_colline", "mist": Color(0.86, 0.72, 0.42, 0.55), "lights": [ # l'ambre de ses pierres gravées
+			{"on": "tete", "at": Vector3(0, -0.28, -0.55), "color": Color(1.0, 0.62, 0.22), "energy": 1.7, "range": 2.8},
+			{"on": "corps", "at": Vector3(0.1, 4.0, -1.2), "color": Color(1.0, 0.62, 0.22), "energy": 1.7, "range": 3.0},
+			{"on": "corps", "at": Vector3(-0.4, 4.0, 0.4), "color": Color(1.0, 0.62, 0.22), "energy": 1.6, "range": 3.0},
+			{"on": "corps", "at": Vector3(0.3, 3.7, 1.3), "color": Color(1.0, 0.62, 0.22), "energy": 1.2, "range": 2.6}]},
+}
 ## neck, tail : [attache, tronçons, longueur d'un tronçon, rapetissement d'un tronçon au suivant].
 const SHAPE := {"size": 1.25,
 		"neck": [Vector3(0, 2.72, -2.15), 3, 1.0, 0.93], "jaw": Vector3(0, -0.14, -0.18),
@@ -36,18 +56,29 @@ const POSES := {
 	"lash": {"twist": -5.4, "tail": -0.02, "sway": 0.0, "pitch": -0.05},
 	"rear": {"pitch": 0.5, "lift": 0.55, "fold": 0.2, "tuck": 0.0, "sweep": 0.0, "neck": [0.5, 0.3, -0.5], "head": -0.4, "jaw": 0.8, "rise": 0.5},
 	"crash": {"pitch": -0.12, "lift": -0.95, "fold": 1.2, "rise": -0.3, "neck": [0.2, 0.0, -0.2], "jaw": 0.3},
+	# S'ébrouer : ramassé sur ses pattes, puis le dos qui tremble et jette ce qu'il porte.
+	"hunch": {"neck": [0.1, -0.1, -0.35], "head": -0.2, "jaw": 0.25, "pitch": -0.04, "rise": -0.25, "lift": -0.7, "fold": 1.2, "tail": 0.16},
+	"shrug": {"neck": [0.35, 0.1, -0.4], "head": -0.45, "jaw": 0.6, "pitch": 0.08, "rise": 0.1, "lift": -0.55, "fold": 1.0, "tail": 0.0},
+	# Rugir : la tête ramenée contre la poitrine, puis tout le cou dressé, les ailes ouvertes.
+	"draw": {"neck": [0.5, 0.6, -0.9], "head": -0.9, "jaw": 0.1, "pitch": 0.12, "rise": -0.1, "lift": -0.6, "fold": 0.9},
+	"bellow": {"neck": [0.75, 0.35, 0.1], "head": 0.25, "jaw": 1.05, "pitch": 0.2, "rise": 0.15, "lift": 0.15, "fold": 0.35, "tuck": 0.2, "sweep": 0.1},
 	"pant": {"neck": [-0.15, -0.2, 0.05], "head": 0.25, "jaw": 0.5, "pitch": -0.06, "lift": -0.55, "fold": 0.7, "rise": -0.35},
 	"dead": {"neck": [-0.4, -0.25, 0.0], "head": 0.1, "jaw": 0.35, "lift": -0.55, "fold": 0.7, "tuck": 0.3, "roll": 0.95, "rise": -1.15,
 			"tail": 0.12, "sway": 0.0, "thigh": 0.6, "shin": -0.3, "flap": 0.0, "pitch": 0.0},
 }
 ## Geste d'une attaque : « wind » pendant l'élan, « strike » à l'impact, tenu « hold » secondes.
-## mist : la gueule crache sa brume pendant ce temps.
+## mist : la gueule crache sa brume pendant ce temps. shudder : son corps tremble d'un flanc sur
+## l'autre, d'autant (rad), de la fin de l'élan à la fin du geste.
 const GESTURES := {
 	"breath": {"wind": "inhale", "strike": "exhale", "hold": 1.3, "mist": true},
 	"bite": {"wind": "coil", "strike": "snap", "hold": 0.35},
 	"tail": {"wind": "wind", "strike": "lash", "hold": 0.45},
 	"rear": {"wind": "rear", "strike": "crash", "hold": 0.6},
+	"shake": {"wind": "hunch", "strike": "shrug", "hold": 0.8, "shudder": 0.16},
+	"roar": {"wind": "draw", "strike": "bellow", "hold": 1.3, "shudder": 0.03},
 }
+const SHUDDER_FROM := 0.55    ## il tremble à partir de cette part de l'élan
+const SHUDDER_RATE := 26.0    ## … à tant de radians par seconde
 const PANT_HEAVE := 0.07      ## essoufflé, son dos monte et descend d'autant (m, rad)
 const PANT_RATE := 1.1        ## halètements par seconde
 const SWING := 0.2           ## la frappe part ce temps avant l'impact (s)
@@ -62,12 +93,14 @@ const SNAP := 30.0           ## au-delà, il a disparu et reparu
 const DEATH_SECONDS := 9.0
 ## Le jet de brume glacée : des bouffées qui grossissent en s'éloignant de la gueule (mist_puffs.gd).
 const MIST := {"amount": 90, "seconds": 0.75, "size": 4.4, "grow": 0.25, "speed": [19.0, 24.0], "spread": 0.2,
-		"direction": Vector3(0, -0.05, -1), "color": Color(0.36, 0.72, 1.0, 0.6)}
+		"direction": Vector3(0, -0.05, -1)}
+const LIGHT_FADE := 90.0      ## au-delà, ses lumières s'éteignent (m)
 
 var delay := 0.15
 var dying := false
 
 var _kind := ""
+var _look: Dictionary
 var _rig: Node3D
 var _neck: Array[Node3D] = []
 var _head: Node3D
@@ -94,10 +127,13 @@ var _walk := 0.0
 var _bank := 0.0
 var _hurt := 0.0
 var _dead := 0.0
+var _shudder := 0.0           ## de combien il penche en tremblant (rad)
+var _lights := BodyLights.new()
 
 
 func setup(info: Dictionary) -> void:
 	_kind = info.kind
+	_look = LOOKS[_kind]
 	position = info.pos
 	_to = position
 	_turn = info.get("heading", 0.0)
@@ -189,6 +225,7 @@ func _process(delta: float) -> void:
 	var key := "fly" if _aloft else "stand"
 	var ease: float = EASE.rest
 	var mist := false
+	_shudder = 0.0
 	if dying:
 		_dead += delta
 		key = "dead"
@@ -209,6 +246,8 @@ func _process(delta: float) -> void:
 			key = gesture.strike if striking else gesture.wind
 			ease = EASE.strike if striking else EASE.wind
 			mist = striking and gesture.get("mist", false)
+			if _elapsed > _windup * SHUDDER_FROM:
+				_shudder = float(gesture.get("shudder", 0.0)) * sin(_elapsed * SHUDDER_RATE)
 			if _elapsed >= _windup + float(gesture.hold):
 				_gesture = ""
 				_pose.twist = fposmod(float(_pose.twist) + PI, TAU) - PI # le tour complet de la queue est fini
@@ -236,6 +275,7 @@ func _ground() -> float:
 
 
 func _show(delta: float) -> void:
+	_lights.update(delta)
 	var p := _pose
 	var flap: float = p.flap
 	_phase += delta * (FLAP if flap > 0.5 else 1.1)
@@ -243,7 +283,7 @@ func _show(delta: float) -> void:
 	var moving := clampf(_speed / 3.0, 0.0, 1.0) * (1.0 - flap)
 	_walk += delta * _speed * 1.1
 	_hurt = maxf(_hurt - delta, 0.0)
-	_rig.rotation = Vector3(p.pitch, p.twist, float(p.roll) - _bank * flap)
+	_rig.rotation = Vector3(p.pitch, p.twist, float(p.roll) - _bank * flap + _shudder)
 	_rig.position = Vector3(sin(_hurt * 90.0) * 0.12 if _hurt > 0.0 else 0.0,
 			float(p.rise) + (0.35 * -beat * flap) + 0.03 * sin(_phase) * (1.0 - flap), 0.0)
 	for i in _neck.size():
@@ -266,10 +306,13 @@ func _show(delta: float) -> void:
 
 func _part(parent: Node3D, piece: String, at := Vector3.ZERO) -> Node3D:
 	var node := MeshInstance3D.new()
-	node.mesh = Body.piece("dragon_" + piece)
-	node.material_override = Body.own_paint({}, PICTURE)
+	node.mesh = Body.piece("%s_%s" % [_look.model, piece])
+	node.material_override = Body.own_paint({}, _look.model)
 	node.position = at
 	parent.add_child(node)
+	for lamp: Dictionary in _look.lights:
+		if lamp.on == piece:
+			_lights.add(node, lamp)
 	return node
 
 
@@ -291,6 +334,7 @@ func _build() -> void:
 	_rig = Node3D.new()
 	_rig.scale = Vector3.ONE * float(SHAPE.size)
 	add_child(_rig)
+	_lights.start(true, LIGHT_FADE)
 	_part(_rig, "corps")
 	_neck = _chain("cou", SHAPE.neck, -1.0)
 	_head = _part(_neck[-1], "tete", Vector3(0, 0, -float(SHAPE.neck[2])))
@@ -311,7 +355,7 @@ func _build() -> void:
 	_head.add_child(mouth)
 	_mist = MistPuffs.new()
 	mouth.add_child(_mist)
-	_mist.setup(MIST)
+	_mist.setup(MIST.merged({"color": _look.mist}))
 	_bar = Label3D.new()
 	_bar.modulate = Color(0.75, 0.92, 1.0)
 	_bar.outline_size = 14
