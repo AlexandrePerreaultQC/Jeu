@@ -20,7 +20,6 @@ const Routine := preload("res://src/creatures/routine.gd")
 const Alarm := preload("res://src/creatures/alarm.gd")
 const Convoy := preload("res://src/creatures/convoy.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
-const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 
 const FIRST_ID := 1001
@@ -245,7 +244,7 @@ func _place_crews(sim: RefCounted) -> void:
 func _place_bosses(sim: RefCounted) -> void:
 	for k in sim.data.lairs.size():
 		var lair: Dictionary = sim.data.lairs[k]
-		var c := _add(sim, LairCatalog.LAIRS[lair.kind].boss, lair.pos, LAIR_GROUP + k, -1)
+		var c := _add(sim, lair.boss, lair.pos, LAIR_GROUP + k, -1)
 		c.steady_until = INF # rien ne le fait vaciller : ses coups vont au bout
 		bosses.append(c)
 		casters.append(c)

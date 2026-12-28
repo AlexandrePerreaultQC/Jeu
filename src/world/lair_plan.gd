@@ -8,6 +8,7 @@ const Catalog := preload("res://src/world/lair_catalog.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const Massif := preload("res://src/world/massif.gd")
 const Surroundings := preload("res://src/world/lair_surroundings.gd")
+const Versions := preload("res://src/world/boss_versions.gd")
 
 const CELL := IslandData.CELL
 const N := IslandData.N
@@ -34,8 +35,8 @@ static func place(d: IslandData) -> void:
 		_flatten(d, at, y, reach + 2.0)
 		_settle(d, at, reach + 3.0)
 		var turn := rng.randf() * TAU
-		d.lairs.append({"kind": kind, "spec": spec, "pos": at, "y": d.height_at(at.x, at.y),
-				"radius": float(spec.radius), "clear": reach, "rot": turn})
+		d.lairs.append({"kind": kind, "spec": spec, "boss": Versions.pick(d.seed_value, kind, spec.bosses),
+				"pos": at, "y": d.height_at(at.x, at.y), "radius": float(spec.radius), "clear": reach, "rot": turn})
 		build(d, rng, spec, at, turn)
 
 
@@ -57,8 +58,8 @@ static func _place_cave(d: IslandData, rng: RandomNumberGenerator, kind: String,
 	var at: Vector2 = site.pos
 	var turn: float = site.turn
 	Massif.raise(d, rng, spec.massif, at, site.y, turn)
-	d.lairs.append({"kind": kind, "spec": spec, "pos": at, "y": d.height_at(at.x, at.y),
-			"radius": float(spec.radius), "clear": outer_radius(spec), "rot": turn})
+	d.lairs.append({"kind": kind, "spec": spec, "boss": Versions.pick(d.seed_value, kind, spec.bosses),
+			"pos": at, "y": d.height_at(at.x, at.y), "radius": float(spec.radius), "clear": outer_radius(spec), "rot": turn})
 	Massif.register(d, d.lairs[-1])
 	build(d, rng, spec, at, turn)
 

@@ -1,8 +1,9 @@
 extends RefCounted
 ## Le Dragon de brume : tout ce qui se règle sur sa montagne, son énigme et son vol.
-## Lui-même : creature_catalog.gd (« mist_dragon ») ; ses attaques : creatures/boss_catalog.gd.
+## Lui-même : creature_catalog.gd ; ses attaques : creatures/boss_catalog.gd.
 
-const KIND := "mist_dragon"
+## Les dragons qui peuvent dormir sous la montagne : un seul par île (boss_versions.gd).
+const KINDS: Array[String] = ["mist_dragon", "aurora_dragon", "hill_dragon"]
 
 # --- La montagne (dragon_plan.gd) ---
 const PLATEAU := 24.0        ## rayon (m) du plateau du sommet, où se livre le combat

@@ -35,8 +35,25 @@ extends RefCounted
 ## blesse pas, et la frapper n'est pas un crime. still : ne se promène pas, attend à sa
 ## place. reset : secondes sans intrus après lesquelles elle reprend toute sa vie.
 ## boss : sa vie s'affiche au-dessus de lui ; `fallen` est annoncé à sa mort. fierce :
-## sous la moitié de sa vie, il accélère (boss_catalog.gd).
+## sous la moitié de sa vie, il accélère (boss_catalog.gd). own : ses attaques à lui, en plus de
+## celles de « moves » que d'autres versions du même boss partagent.
 const Language := preload("res://src/text/language.gd")
+
+## Attaques communes à toutes les versions d'un même boss (boss_catalog.gd) ; chacune y ajoute
+## les siennes dans « own ».
+const MAGE_MOVES: Array[String] = ["mage_blink", "mage_nova", "mage_embers", "mage_bolt", "mage_bolt2",
+		"mage_fan", "mage_cross", "mage_cage", "mage_comet", "mage_trail", "mage_hail", "mage_burst",
+		"mage_flames", "mage_spiral", "mage_checker", "mage_prison", "mage_ripples", "mage_sweeplight",
+		"mage_lattice", "mage_meteors", "mage_thorns", "mage_curtain"]
+const KNIGHT_MOVES: Array[String] = ["knight_charge", "knight_whirl", "knight_cleave", "knight_javelin",
+		"knight_thrust", "knight_backhand", "knight_leap", "knight_ward", "knight_cross", "knight_blades",
+		"knight_vault", "knight_combo", "knight_cyclone", "knight_judgment", "knight_phalanx",
+		"knight_graves", "knight_palisade", "knight_furrow", "knight_siege", "knight_scythe"]
+const DRAGON_MOVES: Array[String] = ["dragon_breath", "dragon_bite", "dragon_tail", "dragon_pounce",
+		"dragon_rain", "dragon_slam", "dragon_claw", "dragon_backclaw", "dragon_wings", "dragon_fork",
+		"dragon_stomp", "dragon_rift", "dragon_cage", "dragon_hail", "dragon_blizzard", "dragon_waves",
+		"dragon_sweepbreath", "dragon_glaciers", "dragon_crown", "dragon_encircle", "dragon_lash",
+		"dragon_avalanche"]
 
 const KINDS := {
 	"rabbit": {"name": "un lapin", "temper": "shy", "hp": 8.0, "pace": 1.12, "notice": 13.0,
@@ -219,61 +236,95 @@ const KINDS := {
 			"figure": "troll",
 			"sleep": {"how": "lying", "range": 14.0, "sneak": 2.5, "rise": 1.8},
 			"drops": [["weapon", "troll_club", 0, 1.0], ["potion", "", 2, 1.0], ["food", "", 3, 1.0]]},
-	"sorcerer": {"name": "le sorcier des pierres", "temper": "hunter", "boss": true,
-			"fallen": "Le sorcier des pierres est tombé !",
-			"moves": ["mage_blink", "mage_nova", "mage_embers", "mage_bolt", "mage_bolt2", "mage_fan",
-					"mage_cross", "mage_cage", "mage_comet", "mage_trail", "mage_hail", "mage_burst", "mage_flames",
-					"mage_spiral", "mage_checker", "mage_prison", "mage_ripples",
-					"mage_sweeplight", "mage_lattice", "mage_meteors", "mage_thorns",
-					"mage_curtain"],
+	# Un boss en plusieurs versions : mêmes attaques communes (« moves ») et même force, chacune
+	# avec ses attaques à elle (« own ») et son butin. Laquelle attend sur l'île : lair_plan.gd.
+	"sorcerer": {"name": "le porteur de menhirs", "temper": "hunter", "boss": true,
+			"fallen": "Le porteur de menhirs est tombé !",
+			"moves": MAGE_MOVES, "own": ["menhir_fall", "menhir_ring", "menhir_crush", "menhir_roll",
+					"menhir_roll2", "menhir_rows", "rune_wells", "rune_flood"],
 			"hp": 330.0, "pace": 0.68, "notice": 28.0, "roam": 5.0,
 			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 18.0, "keep": 9.0, "tall": 2.4, "girth": 0.2,
 			"figure": "sorcerer",
 			"sleep": {"how": "vanished", "range": 12.0, "sneak": 12.0, "rise": 2.0},
+			"drops": [["weapon", "menhir_hammer", 0, 1.0], ["potion", "", 2, 1.0]]},
+	"sorcerer_raven": {"name": "le sorcier-corbeau", "temper": "hunter", "boss": true,
+			"fallen": "Le sorcier-corbeau est tombé !",
+			"moves": MAGE_MOVES, "own": ["raven_dive", "raven_dive2", "raven_storm", "raven_feathers",
+					"raven_drain", "raven_wisps", "raven_eclipse"],
+			"hp": 330.0, "pace": 0.68, "notice": 28.0, "roam": 5.0,
+			"leash": 22.0, "pursuit": 60.0, "arena": 13.0, "den": 18.0, "keep": 9.0, "tall": 2.4, "girth": 0.2,
+			"figure": "raven",
+			"sleep": {"how": "vanished", "range": 12.0, "sneak": 12.0, "rise": 2.0},
 			"drops": [["weapon", "leech_blade", 0, 1.0], ["potion", "", 2, 1.0]]},
-	"cursed_knight": {"name": "le chevalier maudit", "temper": "hunter", "boss": true,
-			"fallen": "Le chevalier maudit est tombé !",
-			"moves": ["knight_charge", "knight_whirl", "knight_cleave", "knight_javelin", "knight_thrust",
-					"knight_backhand", "knight_leap", "knight_ward", "knight_cross", "knight_blades", "knight_vault",
-					"knight_combo", "knight_cyclone", "knight_judgment", "knight_phalanx",
-					"knight_graves", "knight_palisade", "knight_furrow", "knight_siege",
-					"knight_scythe"],
+	"cursed_knight": {"name": "le Gisant", "temper": "hunter", "boss": true,
+			"fallen": "Le Gisant est retombé !",
+			"moves": KNIGHT_MOVES, "own": ["tomb_slab", "tomb_shards", "tomb_shards2", "tomb_rays", "tomb_rows",
+					"tomb_light"],
 			"hp": 420.0, "pace": 0.78, "notice": 28.0, "armor": 2, "roam": 6.0,
 			"leash": 23.0, "pursuit": 60.0, "arena": 15.0, "den": 20.0, "keep": 2.5, "tall": 2.6, "girth": 0.45,
 			"figure": "knight",
 			"sleep": {"how": "buried", "range": 13.0, "sneak": 13.0, "rise": 2.6},
 			"drops": [["shield", "", 3, 1.0], ["armor", "", 3, 1.0], ["potion", "", 1, 1.0]]},
+	"knight_thorns": {"name": "le chevalier aux ronces", "temper": "hunter", "boss": true,
+			"fallen": "Le chevalier aux ronces est tombé !",
+			"moves": KNIGHT_MOVES, "own": ["thorn_snare", "thorn_hedge", "thorn_garden", "thorn_whip",
+					"thorn_bloom", "thorn_bloom2"],
+			"hp": 420.0, "pace": 0.78, "notice": 28.0, "armor": 2, "roam": 6.0,
+			"leash": 23.0, "pursuit": 60.0, "arena": 15.0, "den": 20.0, "keep": 2.5, "tall": 2.6, "girth": 0.45,
+			"figure": "thorns",
+			"sleep": {"how": "buried", "range": 13.0, "sneak": 13.0, "rise": 2.6},
+			"drops": [["weapon", "thorn_sword", 0, 1.0], ["armor", "", 3, 1.0], ["potion", "", 1, 1.0]]},
+	"knight_swords": {"name": "l'armure aux neuf épées", "temper": "hunter", "boss": true,
+			"fallen": "L'armure aux neuf épées s'est effondrée !",
+			"moves": KNIGHT_MOVES, "own": ["nine_fall", "nine_fan", "nine_wheel", "nine_vanish", "nine_backstab",
+					"nine_grid", "nine_fire"],
+			"hp": 420.0, "pace": 0.78, "notice": 28.0, "armor": 2, "roam": 6.0,
+			"leash": 23.0, "pursuit": 60.0, "arena": 15.0, "den": 20.0, "keep": 2.5, "tall": 2.6, "girth": 0.45,
+			"figure": "swords",
+			"sleep": {"how": "buried", "range": 13.0, "sneak": 13.0, "rise": 2.6},
+			"drops": [["weapon", "ninth_blade", 0, 1.0], ["armor", "", 3, 1.0], ["potion", "", 1, 1.0]]},
 
-	# Le golem de magma (game/meteor.gd) : il n'existe qu'une fois la météorite tombée.
+	# L'idole de la météorite (game/meteor.gd) : elle n'existe qu'une fois la météorite tombée.
 	# roams : sans repaire, son « chez-lui » le suit ; hunt : il marche vers qui est aussi
 	# près. monster : les gardes l'attaquent (et lui les frappe).
-	"magma_golem": {"name": "le golem de magma", "temper": "hunter", "boss": true,
-			"fallen": "Le golem de magma s'est effondré !", "monster": true, "roams": true, "summoned": true,
+	"magma_golem": {"name": "l'idole d'obsidienne", "temper": "hunter", "boss": true,
+			"fallen": "L'idole d'obsidienne s'est brisée !", "monster": true, "roams": true, "summoned": true,
 			"moves": ["magma_fist", "magma_sweep", "magma_backhand", "magma_stomp", "magma_shockwave",
 					"magma_charge", "magma_leap", "magma_boulder", "magma_eruption", "magma_fissure",
 					"magma_fan", "magma_breath", "magma_burst",
 					"magma_ripples", "magma_spiral", "magma_chain", "magma_ringfire",
 					"magma_rampart", "magma_hammer", "magma_geysers"],
+			"own": ["glass_rows", "glass_mane", "glass_mane2", "glass_tears", "glass_whorl", "glass_flood"],
 			"hp": 650.0, "pace": 0.8, "think": 2, "turn": 8.0, "notice": 60.0, "armor": 1, "roam": 6.0,
 			"leash": 60.0, "pursuit": 60.0, "hunt": 140.0, "arena": 30.0, "keep": 3.2, "tall": 4.4,
 			"girth": 1.0, "reset": 90.0, "figure": "magma",
-			"drops": [["armor", "", 3, 1.0], ["shield", "", 3, 1.0], ["potion", "", 3, 1.0], ["food", "", 3, 1.0]]},
+			"drops": [["weapon", "obsidian_axe", 0, 1.0], ["armor", "", 3, 1.0], ["potion", "", 3, 1.0],
+					["food", "", 3, 1.0]]},
 
 	# Le Dragon de brume, boss caché (world/dragon_catalog.gd) : il n'existe qu'une fois son
 	# œuf brisé (game/dragon_quest.gd). view : sa vue à part (creatures_view.gd). din : faux,
 	# les bots n'accourent pas à son combat. summoned : aucun au début de la partie. wingspan : pour l'affichage.
-	"mist_dragon": {"name": "le Dragon de brume", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
-			"summoned": true,
-			"fallen": "Le Dragon de brume est tombé !",
-			"moves": ["dragon_breath", "dragon_bite", "dragon_tail", "dragon_pounce", "dragon_rain", "dragon_slam",
-					"dragon_claw", "dragon_backclaw", "dragon_wings", "dragon_fork", "dragon_stomp", "dragon_rift",
-					"dragon_cage", "dragon_hail",
-					"dragon_blizzard", "dragon_waves", "dragon_sweepbreath", "dragon_glaciers",
-					"dragon_crown", "dragon_encircle", "dragon_lash", "dragon_avalanche"],
+	"mist_dragon": {"name": "le Vieux Roi des glaces", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
+			"summoned": true, "fallen": "Le Vieux Roi des glaces est tombé !",
+			"moves": DRAGON_MOVES, "own": ["king_harpoons", "king_ridges", "king_frost", "king_crystals", "king_roar"],
 			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,
 			"leash": 34.0, "pursuit": 70.0, "arena": 17.0, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
 			"reset": 40.0, "fierce": true, "still": true,
 			"drops": [["weapon", "frost_blade", 0, 1.0], ["potion", "", 2, 1.0], ["armor", "", 3, 1.0]]},
+	"aurora_dragon": {"name": "le Dragon des aurores", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
+			"summoned": true, "fallen": "Le Dragon des aurores est tombé !",
+			"moves": DRAGON_MOVES, "own": ["aurora_curtains", "aurora_stars", "aurora_whorl", "aurora_trail", "aurora_night"],
+			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,
+			"leash": 34.0, "pursuit": 70.0, "arena": 17.0, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
+			"reset": 40.0, "fierce": true, "still": true,
+			"drops": [["weapon", "aurora_spear", 0, 1.0], ["potion", "", 2, 1.0], ["armor", "", 3, 1.0]]},
+	"hill_dragon": {"name": "le Dormeur sous la colline", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
+			"summoned": true, "fallen": "Le Dormeur sous la colline est tombé !",
+			"moves": DRAGON_MOVES, "own": ["hill_rocks", "hill_pines", "hill_stones", "hill_crush", "hill_roots", "hill_bury"],
+			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,
+			"leash": 34.0, "pursuit": 70.0, "arena": 17.0, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
+			"reset": 40.0, "fierce": true, "still": true,
+			"drops": [["shield", "", 4, 1.0], ["potion", "", 2, 1.0], ["armor", "", 3, 1.0]]},
 
 	# Le convoi (convoy.gd) : sa charrette et ses gardes, en plus, le temps de l'événement.
 	"cart": {"name": "la charrette du convoi", "temper": "tame", "convoy": true, "driven": true,
@@ -408,6 +459,11 @@ const VILLAGE_LEASH := {"beyond": 40.0, "slack": 8.0, "contact": 2.5}
 
 static func is_resident(kind: String) -> bool:
 	return KINDS[kind].get("resident", false)
+
+
+## Toutes les attaques d'un boss : les communes, puis les siennes. stats : sa ligne de KINDS.
+static func moves_of(stats: Dictionary) -> Array:
+	return stats.get("moves", []) + stats.get("own", [])
 
 
 ## « Un loup » : pour commencer une phrase.

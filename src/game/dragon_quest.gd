@@ -144,7 +144,7 @@ func hatch(sim: RefCounted) -> void:
 		open(sim)
 	state = AWAKE
 	egg_hits = Catalog.EGG_HITS
-	beast = sim.population.add(sim, Catalog.KIND, _site.pos, Catalog.GROUP, -1)
+	beast = sim.population.add(sim, _site.kind, _site.pos, Catalog.GROUP, -1)
 	beast.steady_until = INF # rien ne le fait vaciller : ses coups vont au bout
 	sim.population.casters.append(beast)
 	_flights = 0

@@ -48,7 +48,7 @@ func think(c: Creature) -> void:
 		return
 	var ready: Array = []
 	var waits: Dictionary = m.get("ready", {})
-	for key: String in c.stats.moves:
+	for key: String in Catalog.moves_of(c.stats):
 		var move: Dictionary = Moves.MOVES[key]
 		if move.has("chain"):
 			continue
@@ -62,19 +62,18 @@ func think(c: Creature) -> void:
 				and (not move.get("sight", false) or _sim.ground.line_clear(c.pos + Vector3.UP, foe.pos + Vector3.UP)):
 			ready.append(key)
 	if not ready.is_empty() and _sim.time >= _sim.truce:
-		# La disparition passe avant tout : sinon il ne s'en servirait jamais à temps.
 		var first := ""
 		for key: String in ready:
 			var move: Dictionary = Moves.MOVES[key]
 			if move.has("cling") and _sim.time - float(m.get("close_since", INF)) >= float(move.cling):
 				first = key
-		if first == "" and "mage_blink" in ready:
-			first = "mage_blink"
+			elif first == "" and move.has("first"):
+				first = key
 		# Au sort, sans reprendre ses dernières attaques tant qu'il en a d'autres.
 		var recent: Array = m.get("recent", [])
 		var fresh: Array = ready.filter(func(k: String) -> bool: return not k in recent)
 		var pool: Array = ready if fresh.is_empty() else fresh
-		m.want = first if first != "" else _draw(pool, m)
+		m.want = first if first != "" else _draw(_favour(pool, c.stats.get("own", [])), m)
 
 
 ## Sans personne en vue, il marche vers le combattant le plus proche, qu'il sent de loin.
@@ -90,6 +89,13 @@ func _prowl(c: Creature) -> void:
 	if c.path_at >= c.path.size():
 		var pos := _flat(c.pos)
 		_go(c, pos + (_flat(near.pos) - pos).limit_length(float(c.stats.arena)))
+
+
+## Une fois sur OWN_SHARE, seulement ses attaques à lui : on le reconnaît vite des autres
+## versions du même boss.
+func _favour(pool: Array, own: Array) -> Array:
+	var mine := pool.filter(func(k: String) -> bool: return k in own)
+	return mine if not mine.is_empty() and _rng.randf() < Moves.OWN_SHARE else pool
 
 
 ## Au sort, les attaques pas encore montrées d'abord ; ensuite, plus une n'a pas servi depuis
