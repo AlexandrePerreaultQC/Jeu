@@ -23,7 +23,13 @@ simulation n'en savent rien. La musique du luth a son propre fabricant : voir `m
 - Substituts : le chevreuil est un aboiement, la cloche un gong et un tintement graves, le
   cor un effet de cor de cinéma.
 
-## Le Dragon de brume
+## Les boss en plusieurs versions
+
+Chaque version a ses cris (`ANIMAL_SOUNDS`) et ses pas (`BOSS_SOUNDS`) ; ses attaques à elle
+prennent des sons déjà au catalogue (`MOVE_SOUNDS`). Aucun n'a encore été écouté par un humain.
+Toutes gardent la musique choisie par Alexandre pour ce boss (`BOSS_TRACKS`).
+
+## Les dragons
 
 Cri d'arrivée et rugissements : `DRAGON_SOUNDS`. Blessure et mort : `ANIMAL_SOUNDS`. Souffle,
 morsure, queue, retombées : `MOVE_SOUNDS` (joués quand le coup porte). Battements d'ailes
