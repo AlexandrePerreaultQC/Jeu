@@ -17,6 +17,7 @@ const LairPlan := preload("res://src/world/lair_plan.gd")
 const CavePlan := preload("res://src/world/cave_plan.gd")
 const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const StartPlaces := preload("res://src/world/start_places.gd")
+const Countryside := preload("res://src/world/countryside.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -161,6 +162,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 		next = redone[1]
 	StartPlaces.place(self, ways, next) # tout à la fin : le reste de l'île ne change pas
 	ChurchPlan.place(self) # après tout : sans tirage
+	Countryside.place(self) # fermes et bosquets, dans la place qui reste, avec leur propre hasard
 	if not stop.is_empty():
 		return null
 	_mark_blocked()

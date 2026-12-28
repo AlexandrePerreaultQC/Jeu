@@ -35,6 +35,7 @@ const FoliageShader := preload("res://shaders/foliage.gdshader")
 const BladesShader := preload("res://shaders/blades.gdshader")
 const BushLeavesShader := preload("res://shaders/bush_leaves.gdshader")
 const Decor := preload("res://src/view/decor.gd")
+const CountrysideView := preload("res://src/view/countryside_view.gd")
 const ScreenEffects := preload("res://src/view/screen_effects.gd")
 const Sky3D := preload("res://src/view/sky_settings.gd")
 
@@ -192,6 +193,7 @@ func build(island) -> void:
 	_build_bushes()
 	_build_grass()
 	_build_crops()
+	CountrysideView.build(self, data, _solid)
 	_flush_chunks()
 	_flush_fine(_fine, FACADE_CHUNK, display.facade_range)
 	_flush_fine(_inner, INNER_CHUNK, display.interior_range)
@@ -382,6 +384,7 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 			c = c.lerp(blight[0], blight[1])
 			if blight[1] > 0.6:
 				kind = Style.KIND_DIRT
+		c = CountrysideView.ground(island, p, c)
 	var k := 0.97 + noise * 0.05
 	return Color(c.r * k, c.g * k, c.b * k, kind)
 
@@ -1234,6 +1237,10 @@ func _build_vegetation() -> void:
 		meshes[kind] = [Decor.tree(kind, false, _leaves), Decor.tree(kind, true, _leaves),
 				_plain_tree(kind) if kind != "palm" else Decor.tree(kind, true, _leaves)]
 		meshes[kind].append(meshes[kind][1])
+	# La campagne : deux formes par sorte, ombres comprises.
+	for kind: String in CountrysideView.KINDS:
+		var shapes := CountrysideView.meshes(kind, _leaves, _solid)
+		meshes[kind] = [shapes[0], shapes[0], shapes[1], shapes[0]]
 	# Bornes des trois formes ; palmiers et rochers n'en ont que deux. La quatrième ne
 	# sert qu'aux ombres, jusqu'où on les calcule : les feuilles et le tronc du modèle allégé, de
 	# même silhouette que le modèle de près et bien moins cher.
@@ -1248,7 +1255,7 @@ func _build_vegetation() -> void:
 		var centre := Vector3((cell.x + 0.5) * PROP_CHUNK, 0, (cell.y + 0.5) * PROP_CHUNK)
 		for t: Dictionary in list:
 			centre.y += t.pos.y / list.size()
-		var two: bool = kind == "palm" or kind == "rock"
+		var two: bool = kind == "palm" or kind == "rock" or kind in CountrysideView.KINDS
 		for level in 4:
 			if (two and level in [1, 3]) or (not two and level == 0 and not fine):
 				continue
@@ -1280,8 +1287,8 @@ func _build_vegetation() -> void:
 			var id := [kind, size]
 			if not trunk_shapes.has(id):
 				var shape := CylinderShape3D.new()
-				shape.radius = (IslandData.ROCK_RADIUS if kind == "rock" else IslandData.TRUNK_RADIUS) * size
-				shape.height = (2.0 if kind == "rock" else 4.0) * size
+				shape.radius = IslandData.trunk_radius(kind) * size
+				shape.height = IslandData.TRUNKS[kind][1] * size
 				trunk_shapes[id] = shape
 			var shape: CylinderShape3D = trunk_shapes[id]
 			var lift := 0.35 * size if kind == "rock" else shape.height * 0.5
@@ -1290,7 +1297,7 @@ func _build_vegetation() -> void:
 
 ## Teinte d'un arbre : celle de son bosquet, parfois la sienne, plus une clarté propre.
 static func _tree_tint(kind: String, t: Dictionary) -> Color:
-	var tints: Array = TREE_TINTS[kind]
+	var tints: Array = TREE_TINTS.get(kind, [Color.WHITE])
 	var grove := Vector2i((Vector2(t.pos.x, t.pos.z) / TREE_GROVE).floor())
 	var pick := hash(grove)
 	if fposmod(t.rot * 3.77, 1.0) < 0.3: # quelques isolés

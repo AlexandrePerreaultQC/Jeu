@@ -481,4 +481,24 @@ const VARIANTS := {
 			["barrel", Vector2(-1, 1), Vector2(0, -0.8), Vector3(0.75, 0.95, 0.75), 2],
 		],
 	},
+	# Les fermes (maquette 45.1) : la maison à colombages à étage et la grange rouge.
+	# Un seul coffre par ferme (celui du lieu, au rez-de-chaussée).
+	"farm_house": {"base": "house_two",
+			"above": [
+				["bed", Vector2(1, 1), Vector2(-1.1, -2.1), Vector3(1.1, 0.55, 2.1)],
+				["shelf", Vector2(-1, 1), Vector2(1.1, -0.45), Vector3(1.5, 1.8, 0.45)],
+				["barrel", Vector2(-1, 1), Vector2(0, -0.75), Vector3(0.7, 0.9, 0.7)],
+			],
+			"wall_colors": [Color(0.90, 0.83, 0.69), Color(0.86, 0.79, 0.62)],
+			"roof_colors": [Color(0.62, 0.28, 0.18), Color(0.54, 0.29, 0.20)]},
+	"farm_barn": {"base": "house_long", "facade": "boards", "cover": "shingle",
+			"furniture": [
+				["table", Vector2(1, -1), Vector2(-2.9, 0.5), Vector3(1.8, 0.8, 1.0)],
+				["shelf", Vector2(1, -1), Vector2(-1.9, 0), Vector3(1.8, 1.9, 0.45)],
+				["barrel", Vector2(-1, -1), Vector2(0.2, 0.2), Vector3(0.7, 0.9, 0.7)],
+				["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7)],
+			],
+			"wall_colors": [Color(0.55, 0.20, 0.14), Color(0.48, 0.19, 0.14)],
+			"roof_colors": [Color(0.30, 0.22, 0.18), Color(0.36, 0.27, 0.21)],
+			"trim": Color(0.29, 0.18, 0.10)},
 }

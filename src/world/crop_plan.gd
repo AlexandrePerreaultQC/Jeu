@@ -33,7 +33,7 @@ static func place(d: IslandData) -> void:
 		var b: Dictionary = d.buildings[index]
 		if b.kind != "field":
 			continue
-		var sort := sort_of(d, index)
+		var sort: String = b.get("crop", sort_of(d, index))
 		var across := maxi(int((b.size.x - EDGE * 2.0) / GAP), 1)
 		var along := maxi(int((b.size.z - EDGE * 2.0) / GAP), 1)
 		for ix in across:
