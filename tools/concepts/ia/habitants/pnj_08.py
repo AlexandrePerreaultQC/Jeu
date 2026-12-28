@@ -303,7 +303,7 @@ def soies(draft, out):
         'squint': 0.12, 'hood': 0.30, 'fold': 0.25, 'bag': 0.18}, 'mat', 83, draft)
     hd = h.head
     coiffe, cache = N.escoffion(h, 'soie_coiffe', gem='verre_emeraude', cell=22.5)
-    h.visage(low=1.310, wide=0.112, hide=cache, red=0.55, tired=0.15, makeup=0.60, lips=(132, 56, 52), brows=(46, 32, 26), brow_size=0.90, look=(0.10, 0.0), eyes=dict(iris=((92, 112, 76), (46, 60, 44), (142, 124, 72)), red=0.06))
+    h.visage(low=1.310, wide=0.150, hide=cache, red=0.55, tired=0.15, makeup=0.60, lips=(132, 56, 52), brows=(46, 32, 26), brow_size=0.90, look=(0.10, 0.0), eyes=dict(iris=((92, 112, 76), (46, 60, 44), (142, 124, 72)), red=0.06))
     h.hands('poing', 'poing', bar=0.0062, bar_left=0.0245, red=0.2)
     h.finger_ring('annulaire', stone='verre_emeraude', big=1.2)
     h.finger_ring('annulaire', left=True, stone='verre_emeraude', big=1.2)
@@ -311,7 +311,7 @@ def soies(draft, out):
 
     chemise = h.wear(1.486, 1.05, neck=E.neckline(-0.070, 0.004, sharp=1.2), fabric='lin', ease=0.08, stretch=1.02, flare=0.02, m=104, seed=210, frames=30, lift=0.004)
     robe = h.wear(1.474, 0.095, belt=(1.140, 0.046), neck=E.neckline(-0.150, -0.004, sharp=1.7), fabric='velours', ease=0.10, stretch=1.03, flare=0.190, m=140, seed=211, lift=0.010)
-    h.garment(chemise, 'soie_guimpe', (420, 0), name='chemise', collar=0.010, collar_mat='soie_galon', show=0, deep=1.280)
+    h.garment(chemise, 'soie_guimpe', (420, 0), name='chemise', collar=0.010, collar_mat='soie_galon', show=0, deep=1.280, plug=0.100)
     h.garment(robe, 'velours_robe', (1400, 2500), 0.965, 'robe', hem=0.014, collar=0.026, hem_mat='soie_galon', collar_mat='soie_revers')
     h.tuck(chemise)
     h.tuck(robe, 0.020, 0.040, 'torse', 'chemise_haut')

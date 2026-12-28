@@ -220,7 +220,7 @@ def harpiste(draft, out):
 
     chemise = h.wear(1.482, 1.05, neck=E.neckline(-0.040, 0.006), fabric='lin', ease=0.10, stretch=1.02, flare=0.02, m=104, seed=21, frames=30, lift=0.004)
     robe = h.wear(1.462, 0.185, belt=(1.015, 0.024), neck=E.neckline(-0.085, -0.010, sharp=1.2), fabric='laine', ease=0.12, stretch=1.03, flare=0.150, m=132, seed=22, lift=0.0125)
-    h.garment(chemise, 'lin_chemise', (360, 0), name='chemise', collar=0.012, show=0)
+    h.garment(chemise, 'lin_chemise', (420, 0), name='chemise', collar=0.012, show=0, deep=1.330)
     h.garment(robe, 'laine_robe', (1700, 2900), 1.000, 'robe', hem=0.012, collar=0.010)
     h.tuck(chemise)
     h.tuck(robe, 0.020, 0.040, 'torse', 'chemise_haut')
@@ -449,6 +449,7 @@ def bouffon(draft, out):
     h.recipes['drap_pourpoint'] = mi_parti(bleu, ocre, 71)
     h.recipes['drap_collet'] = mi_parti(ocre, bleu, 72)
     h.recipes['laine_bonnet'] = mi_parti(bleu, ocre, 73)
+    h.lift['laine_bonnet'] = 0.85                                            # son bas glisse sur les épaules quand la tête tourne
     h.recipes['drap_manche_d'] = diag(ocre, creme, 74)
     h.recipes['drap_manche_g'] = diag(bleu, creme, 75)
     h.recipes['laine_chausse_d'] = lambda t: Mt.cloth(t, ocre, (126, 94, 50), 'serge', 0.0024, wear=0.3, dirt=0.3, dirt_at=lambda P: np.full(len(P), 0.2, F), seed=76)

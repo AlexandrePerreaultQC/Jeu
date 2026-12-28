@@ -159,14 +159,14 @@ def shoe(h, mat, kind='soulier', shaft=0.12, tris=(900, 500), **more):
     return f
 
 
-def foot_sock(h, mat, r=0.0400, piece='pied_d', tris=320, instep=True):
+def foot_sock(h, mat, r=0.0400, piece='pied_d', tris=320, instep=True, z=0.012):
     """Le pied en bas ou en chaussette, vu par l'ouverture d'un sabot : cheville, talon, cou-de-pied.
-    r : rayon du bas à la cheville, que la cheville du pied continue. instep : le cou-de-pied aussi ;
-    dans un soulier fermé, il traverserait l'empeigne."""
+    r, z : rayon et milieu du bas à la cheville, que la cheville du pied continue. instep : le
+    cou-de-pied aussi ; dans un soulier fermé, il traverserait l'empeigne."""
     st = 0.0024 * h.step
     f = L.Field(L.ticks(-0.062, 0.062, st), L.ticks(GROUND + 0.016, ANKLE + 0.058, st), L.ticks(-0.140, 0.082, st))
-    f.ell((0.001, ANKLE, 0.012), np.array([0.965, 0.965, 0.965]) * r, 0.004)
-    f.path([(0.001, ANKLE - 0.002, 0.013), (0.002, GROUND + 0.044, 0.022)], np.array([0.95, 0.84]) * r, 0.012, 10)
+    f.ell((0.001, ANKLE, z), np.array([0.965, 0.965, 0.965]) * r, 0.004)
+    f.path([(0.001, ANKLE - 0.002, z + 0.001), (0.002, GROUND + 0.044, 0.022)], np.array([0.95, 0.84]) * r, 0.012, 10)
     if instep:
         f.path([(0.001, ANKLE - 0.004, 0.000), (0.003, GROUND + 0.062, -0.045), (0.003, GROUND + 0.046, -0.100)], np.array([0.84, 0.84, 0.72]) * r, 0.020, 14)
     h.pieces[piece].append(f.object('pied_en_bas', mat, tris))

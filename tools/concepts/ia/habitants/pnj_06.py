@@ -428,6 +428,7 @@ def elegant(draft, out):
         m = L.step(0.0125, 0.0110, cape.hem_at(t, 0.0) - t.S)               # le galon du bas
         return L.mix(c, np.asarray(or_, F) * (0.88 + 0.12 * np.sin(t.V * 2600))[:, None].astype(F), m), hh + 0.0008 * m
     h.recipes['velours_cape'] = cape_
+    h.lift['velours_cape'] = 0.80                                            # les manches bouffantes la touchent au repos, puis s'en écartent
     h.recipes['soie_doublure'] = lambda t: Mt.cloth(t, (150, 142, 122), (126, 120, 102), 'toile', 0.0016, seed=160)
     h.dense['soie_doublure'] = 0.4
     velours = lambda t: Mt.cloth(t, prune, (52, 34, 44), 'serge', 0.0022, wear=0.1, nap=0.9, seed=161)

@@ -197,7 +197,7 @@ def teinturiere(draft, out):
 def tailleur(draft, out):
     h = B.Habitant('05-artisan-2', {'muscle': 0.95, 'fat': 0.55, 'shoulders': 20, 'limb': 1.08, 'hand': 1.10}, {
         'age': 0.58, 'fat': 0.22, 'nose': 1.14, 'nose_wide': 1.28, 'crooked': 3.0, 'hump': 1.5, 'jaw': 6, 'chin': 2.0, 'brow': 1.30, 'squint': 0.30, 'fold': 0.55, 'bag': 0.5, 'neck': 1.18, 'cheekbone': 1.1, 'mouth': 26, 'wide': 1.03, 'ear': 1.08}, 'clair', 52, draft)
-    h.visage(low=1.385, red=1.0, tired=0.4, beard=0.55, beard_color=(92, 80, 68), brows=(98, 76, 56), brow_grey=0.35, brow_size=1.6, look=(0.02, -0.03), eyes=dict(iris=((98, 112, 118), (58, 70, 78), (128, 120, 90)), red=0.3))
+    h.visage(low=1.310, wide=0.150, red=1.0, tired=0.4, beard=0.55, beard_color=(92, 80, 68), brows=(98, 76, 56), brow_grey=0.35, brow_size=1.6, look=(0.02, -0.03), eyes=dict(iris=((98, 112, 118), (58, 70, 78), (128, 120, 90)), red=0.3))
     gris = ((86, 70, 56), (130, 110, 90), (166, 148, 124))
     Q.handlebar(h, 'moustache', gris, reach=60.0, rise=20.0, size=7.4, count=11, lift=6.0, grey=((176, 162, 140), 0.35))
     h.hands('poing', 'poing', bar=0.0165, bar_left=0.0108, red=0.8, hairy=0.4, veins=0.35)
