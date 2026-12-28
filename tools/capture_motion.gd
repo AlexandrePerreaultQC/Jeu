@@ -8,12 +8,21 @@ extends SceneTree
 ## --images=12 (sur --colonnes=6 : plusieurs lignes par geste), --pas=0.05, --tuile=320, --cadre=1.0 (plus grand : de plus loin), --film (une image par
 ## trentième de seconde dans <out>/film_<kind>/, à assembler avec ffmpeg), --seconds=3 (durée d'un geste filmé),
 ## --pente=20 (degrés, elle monte ; négatif : elle descend).
+## Un boss (« figure » de creature_catalog.gd) avance vraiment, une nouvelle tous les dixièmes de seconde comme en
+## partie, et la caméra le suit : pas, repos, tourne, virage, arret, touche, mort, reveil, essouffle, ou une
+## attaque de boss_catalog.gd par son nom ; --avant=0.4 : secondes montrées avant son annonce.
 
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const Manners := preload("res://src/view/beast_manners.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Rules := preload("res://src/game/rules.gd")
 const Footing := preload("res://src/view/footing.gd")
+const BossView := preload("res://src/view/boss_view.gd")
+const Moves := preload("res://src/creatures/boss_catalog.gd")
+const BossMoves := preload("res://src/creatures/boss_moves.gd")
+const Flat := preload("res://tools/capture_attaques.gd").Flat
+const Someone := preload("res://tools/capture_attaques.gd").Someone
 
 const STEP := 1.0 / 60.0
 const YAWS := {"profil": PI * 0.5, "face": PI * 0.86, "dos": 0.35, "trois": PI * 0.70, "gauche": -PI * 0.5}
@@ -24,11 +33,18 @@ var _view: SubViewport
 var _camera: Camera3D
 var _floor: ShaderMaterial
 var _asked := {"out": "captures", "kind": "wolf", "breed": "0", "gestes": "pas,trot,galop,repos,attaque,touche,mort", "vue": "profil",
-		"images": "12", "pas": "0.05", "tuile": "320", "cadre": "1.0", "seconds": "3", "pente": "0"}
+		"images": "12", "pas": "0.05", "tuile": "320", "cadre": "1.0", "seconds": "3", "pente": "0", "avant": "0.4", "loin": "9"}
 var _speed := 0.0
 var _turn := 0.0
 var _run_by := 0.0
 var _heading := 0.0
+var _place := Vector3.ZERO   ## boss : où la partie le met
+var _told := 0.0             ## … secondes depuis la dernière nouvelle
+var _warn := ""              ## … attaque à annoncer dans « _until »
+var _until := INF
+var _hop := Vector3.INF      ## … où elle le mène, à l'impact
+var _wake := 1.0
+var _eye := Vector3.ZERO
 
 
 func _initialize() -> void:
@@ -55,6 +71,8 @@ func _creature(kind: String) -> Node3D:
 	_view.add_child(view)
 	view.setup({"id": 3, "kind": kind, "breed": int(_asked.breed), "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0, "health": 1.0})
 	view.set_process(false)
+	if view is BossView:
+		view._bar.layers = 2 # son nom cacherait la rangée du dessus
 	return view
 
 
@@ -67,13 +85,20 @@ func _frame(kind: String) -> void:
 	var yaw: float = YAWS[_asked.vue]
 	_camera.position = at + Vector3(sin(yaw), 0.16, cos(yaw)) * 12.0
 	_camera.look_at(at)
+	_eye = _camera.position
 
 
 ## Met la créature dans l'état voulu au début d'un geste.
 func _begin(view: Node3D, act: String) -> void:
 	_speed = 0.0
 	_turn = 0.0
-	if act in PACES or act.begins_with("vitesse:"):
+	_place = Vector3.ZERO
+	_heading = 0.0
+	_until = INF
+	_hop = Vector3.INF
+	if view is BossView:
+		_begin_boss(view, act)
+	elif act in PACES or act.begins_with("vitesse:"):
 		_speed = PACES[act] if act in PACES else float(act.get_slice(":", 1))
 		_play(view, 2.5)
 	elif act == "virage":
@@ -113,7 +138,84 @@ func _begin(view: Node3D, act: String) -> void:
 				_play(view, 1.6)
 
 
+func _begin_boss(view: Node3D, act: String) -> void:
+	var pace := float(Catalog.KINDS[view._kind].pace) * Rules.WALK_SPEED
+	if Moves.MOVES.has(act):
+		_play(view, 1.0)
+		_warn = act
+		_until = float(_asked.avant)
+		return
+	match act:
+		"pas", "arret":
+			_speed = pace
+			_play(view, 2.0)
+			_speed = pace if act == "pas" else 0.0
+		"virage":
+			_speed = pace
+			_turn = 0.9
+			_play(view, 1.5)
+		"tourne":
+			_play(view, 1.0)
+			_turn = 1.4
+		"touche":
+			_play(view, 1.0)
+			view.play_hurt()
+		"essouffle":
+			_play(view, 1.0)
+			view.play_rest(4.0, true)
+		"reveil":
+			if not Catalog.KINDS[view._kind].has("sleep"):
+				return
+			view._woken = 0.0
+			_wake = 0.0
+			view.apply({"pos": _place, "wake": 0.0})
+			_play(view, 0.3)
+			_wake = 0.01
+		"mort":
+			_play(view, 0.5)
+			view.play_death()
+		_:
+			_play(view, 0.5 if act != "repos" else 1.0)
+
+
+## Ce que fait la partie : elle le déplace, donne de ses nouvelles, annonce ses attaques et ce qu'elles déplacent.
+func _drive(view: Node3D) -> void:
+	_heading += _turn * STEP
+	_place += Vector3(0, 0, -_speed * STEP).rotated(Vector3.UP, _heading)
+	_until -= STEP
+	if _wake < 1.0 and _wake > 0.0:
+		_wake = minf(_wake + STEP / float(Catalog.KINDS[view._kind].sleep.rise), 1.0)
+	if _until <= 0.0 and _hop.is_finite():
+		_place = _hop
+		_hop = Vector3.INF
+		_until = INF
+	elif _until <= 0.0:
+		var move: Dictionary = Moves.MOVES[_warn]
+		var way := Vector3.FORWARD.rotated(Vector3.UP, _heading)
+		var boss := Someone.new()
+		boss.stats = Catalog.KINDS[view._kind]
+		boss.pos = _place
+		var target := Someone.new()
+		target.pos = _place + way * float(_asked.loin)
+		view.play_warn(_warn, BossMoves.zones_for(Flat.new(), boss, move, target, Vector2(way.x, way.z)), move.windup)
+		_place += way * float(move.get("lunge", 0.0)) * 0.8
+		_until = move.windup
+		_hop = {"dash": _place + way * float(move.get("length", 0.0)), "leap": target.pos,
+				"retreat": _place - way * float(move.get("back", 0.0)), "blink": _place + way.rotated(Vector3.UP, 1.2) * 5.0,
+				"behind": target.pos + way * 2.0}.get(move.get("effect", ""), _place)
+	_told += STEP
+	if _told >= 0.1:
+		_told = 0.0
+		view.apply({"pos": _place, "heading": _heading, "wake": _wake})
+	view._process(STEP)
+	_camera.position = _eye + Vector3(view.position.x, 0, view.position.z)
+
+
 func _play(view: Node3D, seconds: float) -> void:
+	if view is BossView:
+		for k in maxi(roundi(seconds / STEP), 0):
+			_drive(view)
+		return
 	for k in maxi(roundi(seconds / STEP), 0):
 		_heading += _turn * STEP
 		_run_by += _speed * STEP
@@ -200,7 +302,7 @@ func _build() -> void:
 	_view.add_child(sun)
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(16, 16)
+	plane.size = Vector2.ONE * (60.0 if Catalog.KINDS[String(_asked.kind).get_slice(",", 0)].has("figure") else 16.0)
 	_floor = ShaderMaterial.new()
 	_floor.shader = Shader.new()
 	_floor.shader.code = """shader_type spatial;
@@ -222,5 +324,6 @@ void fragment() {
 	_view.add_child(ground)
 	_camera = Camera3D.new()
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_camera.cull_mask = 1
 	_view.add_child(_camera)
 	_camera.make_current()
