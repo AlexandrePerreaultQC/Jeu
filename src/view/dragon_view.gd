@@ -139,6 +139,7 @@ func setup(info: Dictionary) -> void:
 	_turn = info.get("heading", 0.0)
 	rotation.y = _turn
 	_build()
+	_marks.accent = _look.lights[0].color
 	add_child(_marks)
 	var tall := float(Catalog.KINDS[_kind].tall)
 	_winded.setup(Vector3(0, 2.0, -4.2), tall + 2.2, 3.0)

@@ -183,14 +183,14 @@ def lighten(surfaces, goal, keep=(), errors=None):
     at, normal, uv, tris, owner = _all(surfaces)
     extra = np.concatenate([normal, uv], 1)
     part, shares = np.full(len(tris), -1), []
-    for what, share, *most in keep:
+    for what, share, *near in keep:
         if isinstance(what, str):
             mine = np.isin(owner[tris[:, 0]], [k for k, s in enumerate(surfaces) if s['material'].startswith(what)])
         else:
             low, high = np.array(what[0], np.float32), np.array(what[1], np.float32)
             mine = ((at[tris] >= low) & (at[tris] <= high)).all((1, 2))
         part[mine & (part < 0)] = len(shares)
-        shares.append((share, most[0] if most else MOST_KEPT))
+        shares.append((share, near[0] if near else MOST_KEPT))
     # Les sommets partagés par deux parts ne bougent dans aucune : rien ne s'ouvre entre elles.
     _, spot = np.unique(np.round(at * 1e5).astype(np.int64), axis=0, return_inverse=True)
     spot = spot.ravel()
@@ -199,10 +199,10 @@ def lighten(surfaces, goal, keep=(), errors=None):
         users[spot[tris[:, k]], part + 1] = True
     lock = (users.sum(1) > 1)[spot].astype(np.uint8)
     kept, left = [], goal
-    for k, (share, most) in enumerate(shares):
+    for k, (share, near) in enumerate(shares):
         mine = tris[part == k].ravel()
         if len(mine):
-            out = _reduce(mine, at, extra, lock, len(mine) // 3 * share, most, errors)
+            out = _reduce(mine, at, extra, lock, len(mine) // 3 * share, near, errors)
             kept.append(out)
             left -= len(out) // 3
     kept.append(_reduce(tris[part < 0].ravel(), at, extra, lock, max(left, goal * 0.2), MOST, errors))

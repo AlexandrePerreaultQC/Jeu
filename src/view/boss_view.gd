@@ -8,6 +8,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
+const ZoneThings := preload("res://src/view/zone_things.gd")
 const Decor := preload("res://src/view/decor.gd")
 const Gestures := preload("res://src/view/boss_gestures.gd")
 const BossMotion := preload("res://src/view/boss_motion.gd")
@@ -74,6 +75,7 @@ const DASH_LEAN := 0.55      ## il fonce penché en avant (rad)
 const DASH_PACE := 2.2       ## il court à tant de fois son pas de marche
 const WAIST := 0.75          ## part d'une inclinaison du buste qui plie à la taille, le bassin restant sur les pieds
 const HAND := Vector3(0, -0.72, 0) ## la poignée de son arme, sous l'épaule (à sa taille 1)
+const OVERHEAD := Vector3(0, 2.35, 0) ## ce qu'il va lancer, tenu des deux mains
 const GRIP := 0.4            ## le poignet suit cette part du pli du coude
 const CROUCH := 0.6          ## genoux articulés : part du tassement d'un geste prise en pliant
 const STANCE := 0.5          ## … et part qui reste en fente, un pied devant
@@ -133,6 +135,7 @@ func setup(info: Dictionary) -> void:
 	_turn = info.get("heading", 0.0)
 	rotation.y = _turn
 	_build()
+	_marks.accent = _shape.lights[0].color
 	add_child(_marks)
 	var tall := float(Catalog.KINDS[_kind].tall)
 	_winded.setup(Vector3(0, tall * 0.66, -0.3 * float(_shape.size)), tall + 1.4, float(_shape.size))
@@ -199,6 +202,11 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 		_dash_due = seconds + DASH_LATE
 	_marks.show_zones(move, zones, seconds)
 	_winded.stop()
+	if Gestures.GESTURES.get(_gesture, {}).get("throws", false): # il soulève ce qu'il va lancer
+		var load := ZoneThings.held(Moves.MOVES[move])
+		_prop.mesh = load.mesh
+		_prop.material_override = load.paint
+		_prop.transform = Transform3D(Basis.IDENTITY, OVERHEAD) * (load.at as Transform3D)
 
 
 ## Il reprend son souffle, « seconds » durant ; spent : à bout.
@@ -325,7 +333,7 @@ func _animate(delta: float) -> void:
 	if _gesture != "":
 		_elapsed += delta
 		_pose = Gestures.sample(_gesture, _elapsed, _windup, _from)
-		prop = Gestures.GESTURES[_gesture].has("prop") \
+		prop = Gestures.GESTURES[_gesture].get("throws", false) \
 				and _elapsed < _windup - Gestures.swing_time(_gesture, _windup) * 0.5
 		if _elapsed >= _windup and not _slammed:
 			_slammed = true
@@ -520,8 +528,9 @@ func _build() -> void:
 		var bearers: Array = {"hands": _hands, "held": [_held]}.get(lamp.get("on", ""), [body])
 		for bearer: Node3D in bearers:
 			_lights.add(bearer, lamp)
-	_prop = _part(_rig, "rocher_lance", Vector3(0, 2.3, 0), "monstres")
+	_prop = MeshInstance3D.new()
 	_prop.visible = false
+	_rig.add_child(_prop)
 	_motion.start(Catalog.KINDS[_kind].figure, float(_shape.hip[1]) * float(_shape.size),
 			float(_shape.hip[0]) * float(_shape.size), float(hash(_kind) % 97))
 	_bar = Label3D.new()

@@ -12,6 +12,7 @@ import sys
 from PIL import Image
 
 import alleger
+import projectiles
 
 SIDE = 1024  # côté de l'image rangée dans les sources, celui du jeu (les modèles en ont une de 2048)
 
@@ -47,7 +48,7 @@ def main(models, game, wanted):
         if wanted and family not in wanted:
             continue
         source = os.path.join(models, spec['source'])
-        pieces = alleger.load(source + '.glb')
+        whole_model = pieces = alleger.load(source + '.glb')
         whole = sum(alleger.triangles(s) for s in pieces.values())
         # Un bras et une jambe plient : ce qu'ils cachent peut se montrer.
         pieces = {n: s if n.endswith(('_bras', '_jambe')) else alleger.seen(s) for n, s in pieces.items()}
@@ -58,6 +59,8 @@ def main(models, game, wanted):
                 raise ValueError('pièce inattendue : %s' % name)
             out[family + name[len(spec['piece']):]] = alleger.lighten(
                 surfaces, alleger.triangles(surfaces) * spec['goal'] / left, spec.get('keep', ()), errors)
+        for thing, form in projectiles.THINGS.get(family, {}).items(): # ce que lancent ses attaques
+            out['%s_%s' % (family, thing)] = projectiles.extract(whole_model, spec['piece'], form)
         alleger.save(os.path.join(style, family + '.glb'), out)
         side = spec.get('side', SIDE)
         Image.open(source + '.png').convert('RGB').resize((side, side), Image.LANCZOS).save(os.path.join(style, family + '.png'))

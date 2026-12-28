@@ -21,8 +21,8 @@ const LOAD_PART := 0.4       ## part de la levée passée à ramasser l'arme («
 const LEAD := {"lean": 0.72, "twist": 0.72, "dip": 0.80} ## la frappe : le corps part avant les bras (part de sa durée)
 const PANT_RATE := 1.3       ## halètements par seconde, essoufflé
 
-## raise : haut de l'élan ; strike : pose à l'impact. swing : frappe plus longue. prop :
-## objet tenu à deux mains au-dessus de la tête, lâché pendant la frappe.
+## raise : haut de l'élan ; strike : pose à l'impact. swing : frappe plus longue. throws :
+## ce que l'attaque lance (zone_things.gd), tenu à deux mains au-dessus de la tête, lâché pendant la frappe.
 ## load : pose d'où l'élan part (il ramasse son arme en bas avant de la lever), pendant
 ## LOAD_PART de l'élan ; hold : secondes gardées sur la frappe (FOLLOW sinon) ; slam : l'arme
 ## touche le sol à cette distance devant lui (m, à sa taille 1) : terre et éclats jaillissent.
@@ -43,7 +43,7 @@ const GESTURES := {
 		"strike": {"r": Vector3(1.45, 0, -0.35), "l": Vector3(-0.3, 0, -0.6), "wrist": -1.4,
 				"twist": 1.2, "lean": -0.2, "dip": 0.1, "elbow_r": 0.15, "elbow_l": 0.5}},
 	# Un rocher hissé des deux mains, puis projeté.
-	"hurl": {"swing": 0.45, "prop": "rock",
+	"hurl": {"swing": 0.45, "throws": true,
 		"raise": {"r": Vector3(3.05, 0, 0.05), "l": Vector3(3.05, 0, -0.05), "wrist": -1.6, "lean": 0.3, "elbow_r": 1.1, "elbow_l": 1.1},
 		"strike": {"r": Vector3(1.1, 0, -0.1), "l": Vector3(1.1, 0, 0.1), "wrist": -0.3,
 				"lean": -0.45, "dip": 0.12, "elbow_r": 0.15, "elbow_l": 0.15}},

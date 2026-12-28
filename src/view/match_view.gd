@@ -108,7 +108,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	var creatures := CreaturesView.new()
 	_creatures = creatures
 	add_child(creatures)
-	creatures.setup(client)
+	creatures.setup(client, data)
 	work = WorkView.new()
 	add_child(work)
 	work.setup(data, client, creatures)
