@@ -204,11 +204,12 @@ def tail(bag, mat, points, widths, up, seed=1, rows=7, thick=0.0022):
     bag.nappe(mat, top - N[:, None] * thick, np.repeat(S[:, None], 4, 1), V)
 
 
-def brimmed(h, mat, crown, brim, y=44.0, tilt=0.0, center=(0, -6), squash=(0.94, 1.10), wave=None, dent=None, under=None, name='chapeau', sides=34, band=None, thick=2.6, fray=0.0, seed=1, roll=0.0, turned=None):
+def brimmed(h, mat, crown, brim, y=44.0, tilt=0.0, center=(0, -6), squash=(0.94, 1.10), wave=None, dent=None, dint=None, under=None, name='chapeau', sides=34, band=None, thick=2.6, fray=0.0, seed=1, roll=0.0, turned=None):
     """Chapeau à bord, tourné puis déformé. crown : [(rayon, hauteur)...] du sommet au bas de la
     calotte (mm) ; brim : [(rayon, hauteur)...] de la calotte au bord ; wave(angle, part) : hauteur
-    en plus (mm) ; dent(angle, y) : creux de la calotte ; turned(angle) : de combien le bord se
-    relève contre la calotte (radians) ; under : matière du dessous ; band : (matière, hauteur mm).
+    en plus (mm) ; dent(angle, y) : creux du dessus de la calotte ; dint(angle, y) : creux de son
+    côté (mm) ; turned(angle) : de combien le bord se relève contre la calotte (radians) ; under :
+    matière du dessous ; band : (matière, hauteur mm).
     S descend du sommet au bord, V fait le tour (m)."""
     hd = h.head
     rnd = np.random.default_rng(seed)
@@ -228,6 +229,8 @@ def brimmed(h, mat, crown, brim, y=44.0, tilt=0.0, center=(0, -6), squash=(0.94,
         if part <= 0 and dent is not None:                                   # au centre, le creux est le même tout autour
             q = np.asarray(dent(a, z), float)
             zz = zz + q.mean() + (q - q.mean()) * min(r / 45.0, 1.0)
+        if part <= 0 and dint is not None and r > 1:
+            rr = rr - np.asarray(dint(a, z), float)
         if part > 0:                                                         # bord relevé, plié au pied de la calotte
             q = up * min(part * 1.6, 1.0)
             o, w = rr - r0, zz - z0
@@ -248,7 +251,8 @@ def brimmed(h, mat, crown, brim, y=44.0, tilt=0.0, center=(0, -6), squash=(0.94,
     bag.grid(mat, G, S, V, closed=True)
     low = [ringed(r, z - thick * (0.4 if k == len(brim) - 1 else 1.0), (k + 1) / len(brim)) for k, (r, z) in reversed(list(enumerate(brim)))]
     low.append(ringed(r0 - thick, z0 - thick, 0))
-    low.append(ringed(r0 - thick - 3, z0 + 22, 0))
+    inner = float(np.interp(z0 + 22, [z for _, z in crown[::-1]], [r for r, _ in crown[::-1]]))
+    low.append(ringed(min(r0 - thick - 3, inner - thick - 1.5), z0 + 22, 0))
     Gu = np.array([G[-1]] + low)
     Su = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Gu, axis=0), axis=2).mean(1))])
     bag.grid(under or mat, Gu, S[-1] + 0.001 + Su, V, closed=True)

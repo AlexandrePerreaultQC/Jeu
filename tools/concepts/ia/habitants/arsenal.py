@@ -4,6 +4,7 @@ Objet tenu : la poignée est à l'origine, le long de z, la pointe vers -z ; +y 
 from habitant import *  # noqa: F401,F403
 import coiffes as Q
 import colportage as CP
+import drapes as D
 import metiers as J
 import objets as O
 
@@ -86,9 +87,10 @@ def sword(bag, long=0.800, wide=0.0240, grip=0.104, guard=0.098, metal='metal_la
         O.lathe(bag, hilt, (0, 0, z1 - 0.002), (0, 0, 1.0), [(0.0095, 0.0), (0.0150, 0.006), (0.0200, 0.016), (0.0195, 0.024), (0.0130, 0.034), (0.0060, 0.038), (0.0050, 0.042), (0.0004, 0.044)], 10, (0, 1, 0), wobble=lambda t, k: 1 - 0.16 * np.abs(np.cos(t)))
 
 
-def scabbard(h, env, angle=-1.30, y=0.955, long=0.740, lean=0.34, leather='cuir_fourreau', metal='metal_garde', strap='cuir_ceinture', piece='bas', hilt=None, out=0.030, name='fourreau', wide=0.0285):
+def scabbard(h, env, angle=-1.30, y=0.955, long=0.740, lean=0.34, leather='cuir_fourreau', metal='metal_garde', strap='cuir_ceinture', piece='bas', hilt=None, out=0.030, name='fourreau', wide=0.0285, slings=True):
     """Fourreau pendu au ceinturon. angle : place autour de la taille (négatif : à sa gauche) ; lean :
-    la pointe part en arrière ; hilt : épée rengainée (kwargs de sword), sinon il est vide."""
+    la pointe part en arrière ; hilt : lame rengainée (kwargs de sword), sinon il est vide ; slings :
+    deux courroies, ou un simple passant (dague)."""
     n = np.array([math.sin(angle), 0, -math.cos(angle)])
     p = env.around(y, angle) + n * out
     way = L.unit(np.array([n[0] * 0.05, -1.0, lean]))
@@ -104,7 +106,9 @@ def scabbard(h, env, angle=-1.30, y=0.955, long=0.740, lean=0.34, leather='cuir_
     e = p + way * long
     J.section(bag, metal, [e - way * 0.110, e - way * 0.106, e - way * 0.02, e + way * 0.006, e + way * 0.014], np.array([0.72, 0.84, 0.58, 0.34, 0.10]) * wide, [0.0090, 0.0108, 0.0085, 0.0070, 0.0030], n, 10, power=2.6)
     side = L.unit(np.cross(n, way))
-    for f, reach in ((0.030, 0.050), (0.150, 0.120)):                        # deux courroies vers le ceinturon
+    if not slings:
+        L.tube(bag, strap, [p - way * 0.004 + n * wide * 0.52, p - way * 0.030 + n * wide * 0.30, p - way * 0.046 - n * wide * 0.30], 0.0036, 5, n=5, flat=2.6, up=tuple(side))
+    for f, reach in ((0.030, 0.050), (0.150, 0.120)) if slings else ():       # deux courroies vers le ceinturon
         a = p + way * f
         CP.lash(bag, strap, a, way, wide * 0.82, turns=2, cord=0.0070)
         s = 1 if side[2] < 0 else -1
@@ -115,7 +119,7 @@ def scabbard(h, env, angle=-1.30, y=0.955, long=0.740, lean=0.34, leather='cuir_
     if hilt is not None:
         held = L.Kitbag()
         sword(held, long=0.05, **hilt)
-        put(h, piece, held, 'epee', p - way * 0.052, -(-way), n)
+        put(h, piece, held, name + '_poignee', p - way * hilt.get('grip', 0.104) * 0.5, way, n)
     return p, way, n
 
 
@@ -139,7 +143,7 @@ def harpoon(bag, butt=0.90, tip=-1.12, r=0.0140, wood='bois_hampe', bone='os_har
     blade(bag, bone, (0, 0, tip + 0.300), (0, 0, -1.0), (0, 1.0, 0), prof + [(0.12, 0.0125, 1.1), (0.20, 0.0150, 0.95), (0.25, 0.0120, 0.8), (0.285, 0.0070, 0.55), (0.300, 0.0006, 0.2)], 0.0090)
     for k, (s, z) in enumerate(((1, 0.085), (-1, 0.118), (1, 0.150), (-1, 0.182))):       # barbelures, un côté puis l'autre
         p = np.array([s * 0.0085, 0, tip + z])
-        blade(bag, bone, p, (s * 0.62, 0, 0.80), (0, 1.0, 0), [(0, 0.0095, 1.0), (0.014, 0.0070, 0.8), (0.030, 0.0008, 0.3)], 0.0055)
+        blade(bag, bone, p, (s * 0.62, 0, 0.80), (0, 1.0, 0), [(0, 0.0120, 1.0), (0.018, 0.0090, 0.8), (0.040, 0.0008, 0.3)], 0.0062)
     if metal:
         blade(bag, metal, (0, 0, tip + 0.030), (0, 0, -1.0), (0, 1.0, 0), [(0, 0.0080, 1.2), (0.020, 0.0150, 0.9), (0.060, 0.0006, 0.2)], 0.0035)
     CP.lash(bag, cord, (0, 0, tip + 0.262), (0, 0, 1.0), r * 0.92, turns=7, cord=0.0036)
@@ -150,14 +154,18 @@ def harpoon(bag, butt=0.90, tip=-1.12, r=0.0140, wood='bois_hampe', bone='os_har
 
 # --- Boucliers -----------------------------------------------------------------------
 
+FACES = ('bois_bouclier', 'bois_ecu', 'bois_pavois', 'bois_dos', 'cuir_dos')       # nappes ouvertes, à donner à h.add(sheets=)
+
+
 def rim_of(bag, mat, line, r=0.006, sides=6):
     """Bordure ronde le long d'un contour fermé."""
     K.closed_tube(bag, mat, line, r, sides, None)
 
 
-def round_shield(bag, at, normal, up, r=0.290, bulge=0.12, face='bois_bouclier', boss='metal_umbo', rim='cuir_orle', back='bois_dos', nails=10, thick=0.011, grip=True, sides=26):
+def round_shield(bag, at, normal, up, r=0.290, bulge=0.12, face='bois_bouclier', boss='metal_umbo', rim='cuir_orle', back='bois_dos', studs='metal_umbo', nails=10, thick=0.011, grip=True, sides=26):
     """Bouclier rond en planches. Peinture de la face : S vers le bas, V à droite, centre en
-    (r, 0). Envers : traverse et poignée. Rend son repère (droite, haut, dehors)."""
+    (r, 0). boss : umbo (None : aucun) ; studs : clous du bord ; envers : traverses et poignée. Rend
+    son repère (droite, haut, dehors)."""
     n = L.unit(np.asarray(normal, float))
     v = np.asarray(up, float)
     v = L.unit(v - n * (v @ n))
@@ -187,14 +195,15 @@ def round_shield(bag, at, normal, up, r=0.290, bulge=0.12, face='bois_bouclier',
     plate(face, [(0, z(0)), (0.34, z(0.34)), (0.68, z(0.68)), (1.0, z(1.0))], n)
     plate(back, [(0, z(0) - thick), (0.5, z(0.5) - thick), (1.0, z(1.0) - thick)], -n)
     rim_of(bag, rim, ring(1.0, -thick * 0.5), thick * 0.78, 6)
-    O.lathe(bag, boss, C + n * (z(0.25) - 0.002), n, [(r * 0.300, 0.0), (r * 0.295, 0.0035), (r * 0.225, 0.0050), (r * 0.205, 0.010), (r * 0.190, 0.026), (r * 0.150, 0.043), (r * 0.080, 0.053), (0.0006, 0.056)], 18, tuple(v))
-    for b in np.arange(6) / 6 * math.tau + 0.26:
-        K.dome(bag, boss, C + n * (z(0.26) + 0.0020) + (math.cos(b) * s + math.sin(b) * v) * r * 0.262, n, 0.0052, 0.7, 6, 1)
+    if boss:
+        O.lathe(bag, boss, C + n * (z(0.25) - 0.002), n, [(r * 0.300, 0.0), (r * 0.295, 0.0035), (r * 0.225, 0.0050), (r * 0.205, 0.010), (r * 0.190, 0.026), (r * 0.150, 0.043), (r * 0.080, 0.053), (0.0006, 0.056)], 18, tuple(v))
+        for b in np.arange(6) / 6 * math.tau + 0.26:
+            K.dome(bag, boss, C + n * (z(0.26) + 0.0020) + (math.cos(b) * s + math.sin(b) * v) * r * 0.262, n, 0.0052, 0.7, 6, 1)
     for b in np.arange(nails) / nails * math.tau:
-        K.dome(bag, boss, C + n * z(0.90) + (math.cos(b) * s + math.sin(b) * v) * r * 0.90, n, 0.0056, 0.7, 6, 1)
+        K.dome(bag, studs, C + n * z(0.90) + (math.cos(b) * s + math.sin(b) * v) * r * 0.90, n, 0.0056, 0.7, 6, 1)
     if grip:
         for q in (-0.42, 0.42):
-            CP.box(bag, 'bois_poignee', C + v * r * q + n * (z(0.42) - thick - 0.007), (r * 0.84, 0.014, 0.006), (s, v, n))
+            CP.box(bag, 'bois_poignee', C + v * r * q + n * (z(0.75) - thick - 0.006), (r * 0.62, 0.014, 0.006), (s, v, n))
         J.section(bag, 'bois_poignee', [C + v * r * q + n * (z(q) - thick - 0.012) for q in (-0.55, -0.2, 0.0, 0.2, 0.55)], [0.014, 0.012, 0.012, 0.012, 0.014], 0.010, tuple(n), 8)
     return s, v, n
 
@@ -340,23 +349,28 @@ def quiver(h, env, angle=1.15, y=0.900, tall=0.250, leather='cuir_carquois', met
 
 # --- Casques -------------------------------------------------------------------------
 
-def kettle(h, mat='metal_casque', y=46.0, tilt=0.0, roll=0.0, size=1.0, center=(0, -6), under='cuir_coiffe', rivets=12, brim=34.0, drop=17.0, tall=84.0, dents=(), strap='cuir_jugulaire', name='casque', turn=0.4, hang=False, tuck=0.003):
+def kettle(h, mat='metal_casque', y=46.0, tilt=0.0, roll=0.0, size=1.0, center=(0, -5), under='cuir_coiffe', rivets=12, brim=34.0, drop=17.0, tall=84.0, dents=(), strap='cuir_jugulaire', name='casque', turn=0.4, hang=False, tuck=0.003, over=None):
     """Chapel de fer : timbre à arête, bord en pente, rivets, jugulaire. y : hauteur du bord (mm) ;
     brim, drop : largeur et pente du bord (mm) ; dents : [(angle, hauteur, creux mm)...] ; hang : la
-    jugulaire pend, défaite. Rend le Crown (peau et cheveux s'arrêtent dessous)."""
+    jugulaire pend, défaite ; over : volume de la barbe, si elle passe dessus. À poser après visage().
+    Rend le Crown (peau et cheveux s'arrêtent dessous)."""
     hd = h.head
     k = size
-    crown = [(12 * k, tall), (30 * k, tall - 5), (50 * k, tall - 18), (65 * k, tall - 38), (74 * k, tall - 60), (78 * k, 6), (79 * k, 1)]
+    crown = [(12 * k, tall), (32 * k, tall - 4), (54 * k, tall - 16), (71 * k, tall - 36), (81 * k, tall - 58), (86.5 * k, 6), (88 * k, 1)]
 
     def shape(a, z):
         q = 5.5 * np.exp(-(np.sin(a) / 0.16) ** 2) * np.clip((z - 6) / 30, 0, 1)              # l'arête, d'avant en arrière
+        return q - 0.5 * dint(a, z)
+
+    def dint(a, z):
+        q = np.zeros(np.shape(a))
         for b, y1, deep in dents:
-            q = q - deep * np.exp(-(((a - b + math.pi) % math.tau - math.pi) / 0.42) ** 2 - ((z - y1) / 15.0) ** 2)
+            q = q + deep * np.exp(-(((a - b + math.pi) % math.tau - math.pi) / 0.42) ** 2 - ((z - y1) / 15.0) ** 2)
         return q
-    edge = 79 * k
+    edge = 88 * k
     rows = [(edge + 2, -1.0), (edge + brim * 0.30, -drop * 0.30), (edge + brim * 0.72, -drop * 0.78), (edge + brim, -drop)]
     wave = lambda a, part: part * (1.6 * np.sin(2 * a + 0.6) + 1.0 * np.sin(3 * a + 2.0) + 2.5 * np.cos(2 * a) * turn)
-    G = Q.brimmed(h, mat, crown, rows, y=y, tilt=tilt, roll=roll, center=center, squash=(0.96 , 1.12), wave=wave, dent=shape, under=under, name=name, sides=36, thick=1.8)
+    G = Q.brimmed(h, mat, crown, rows, y=y, tilt=tilt, roll=roll, center=center, squash=(0.96, 1.16), wave=wave, dent=shape, dint=dint, under=under, name=name, sides=36, thick=1.8)
     cr = Q.Crown(h, G, 7)
     cr.trim(h, tuck)
     bag = L.Kitbag()
@@ -370,22 +384,21 @@ def kettle(h, mat='metal_casque', y=46.0, tilt=0.0, roll=0.0, size=1.0, center=(
         K.dome(bag, mat, p + n * 0.0006, n, 0.0046, 0.65, 6, 1)
     h.add('tete', bag, name + '_rivets', 50)
     if strap:
-        s = hd.scale / 1000.0
         bag = L.Kitbag()
         for side in (-1, 1):
-            pts = [(side * 86, y - 6, 4), (side * 84, 6, 16), (side * 76, -44, 34), (side * 58, -92, 48)] + ([] if hang else [(side * 26, -122, 58), (0, -128, 62)])
+            pts = [(side * 78, y - 3, 2), (side * 82, 6, 16), (side * 76, -44, 34), (side * 58, -92, 48)] + ([] if hang else [(side * 26, -122, 58), (0, -128, 62)])
             line = np.array([hd.at(*q) for q in pts])
             o = hd.at(0, -20, 0)
             fit = []
             for q in L.spline(line, 16):                                     # posée sur la joue (ou sur la barbe)
                 d = q - o
                 far = o + L.unit(d) * 0.22
-                hit = hd.field.cast(far, o - far)
-                fit.append(q if hit is None else hit + L.unit(d) * 0.0028)
+                hit = (over or hd.field).cast(far, o - far)
+                fit.append(q if hit is None else hit + L.unit(d) * (0.0068 if over else 0.0028))
             fit = np.array(fit)
             if hang:
                 fit = np.concatenate([fit[:9], [fit[8] + np.array([side * 0.004, -0.030 * j, -0.004 * j]) for j in range(1, 4)]])
-            L.tube(bag, strap, K.smooth_line(fit, 2), 0.0021, 6, flat=3.6 * s / 1.17, up=np.array([L.unit(q - o) for q in K.smooth_line(fit, 2)]))
+            L.tube(bag, strap, K.smooth_line(fit, 2), 0.0021, 6, flat=3.6, up=np.array([L.unit(q - o) for q in K.smooth_line(fit, 2)]))
             K.dome(bag, mat, fit[1], L.unit(fit[1] - o), 0.0050, 0.6, 7, 1)
         if not hang:
             K.buckle(bag, 'metal_boucle', fit[-5] + L.unit(fit[-5] - o) * 0.003, L.unit(fit[-5] - o), L.unit(fit[-4] - fit[-6]), 0.017, 0.020, 0.0016)
@@ -515,50 +528,81 @@ def poleyn(bag, mat, rim='metal_garde', strap='cuir_sangle', k=1.0, y=0.0, z=-0.
             L.tube(bag, strap, pts, 0.0032, 6, flat=2.8, up=np.array([L.unit((p - C) * np.array([1, 0, 1])) for p in pts]))
 
 
-def greave(bag, mat, field, y0=-0.085, y1=-0.330, half=1.55, rows=6, cols=9, lift=0.006, rim='metal_garde', keel=0.005, shift=0.0, straps='cuir_sangle'):
-    """Grève : plaque sur le devant du tibia, posée sur un volume (repère du genou droit)."""
+def on_cloth(cloth, shift=0.0, reach=2):
+    """Surface d'une manche ou d'une jambe d'étoffe, pour y poser du cuir ou du métal : point(hauteur,
+    angle, écart) ; angle 0 : devant, + : dehors. shift : hauteur du repère voulu dans celui de l'étoffe
+    (EL, KN) ; reach : rangs voisins, pour passer par-dessus les plis."""
+    axis, P = np.asarray(cloth.axis, float), np.asarray(cloth.P, float)
+    o = P - axis[:, None]
+    a, r = np.arctan2(o[:, :, 0], -o[:, :, 2]), np.hypot(o[:, :, 0], o[:, :, 2])
+    grid = np.linspace(-math.pi, math.pi, 48, endpoint=False)
+    R = np.array([np.interp(grid, np.sort(a[i]), r[i][np.argsort(a[i])], period=math.tau) for i in range(len(P))])
+    R = np.max([np.roll(R[np.clip(np.arange(len(R)) + d, 0, len(R) - 1)], e, 1) for d in range(-reach, reach + 1) for e in (-1, 0, 1)], 0)
+    R = (np.roll(R, 1, 1) + R + np.roll(R, -1, 1)) / 3
+    order = np.argsort(axis[:, 1])
+
+    def point(y, b, off=0.0):
+        k = np.interp(y + shift, axis[order, 1], order.astype(float))
+        i = int(np.clip(math.floor(k), 0, len(P) - 2))
+        f = k - i
+        rr = (1 - f) * np.interp(b, grid, R[i], period=math.tau) + f * np.interp(b, grid, R[i + 1], period=math.tau)
+        c = (1 - f) * axis[i] + f * axis[i + 1]
+        return c + np.array([math.sin(b), 0, -math.cos(b)]) * (rr + off) - [0, shift, 0]
+    return point
+
+
+def cinch(cloth, y0, y1, r0, r1, shift=0.0, soft=0.022):
+    """Serre une manche sous un brassard, avant h.sleeve : de y0 à y1 (repère voulu) son rayon tombe à
+    r0, r1 ; elle regonfle de part et d'autre, sur soft (m). Rend la surface où poser le cuir."""
+    axis = np.asarray(cloth.axis, float)
+    size = lambda y: np.interp(y, [y1, y0], [r1, r0])
+    for i, c in enumerate(axis):
+        y = float(c[1]) - shift
+        k = float(L.step(soft, 0.0, max(y - y0, y1 - y, 0.0)))
+        if k > 0:
+            o = np.asarray(cloth.P[i], float) - c
+            f = np.minimum(1.0, (size(y) - 0.0030) / np.maximum(np.hypot(o[:, 0], o[:, 2]), 1e-6))
+            cloth.P[i] = c + o * np.stack([1 - k + k * f, np.ones(len(o)), 1 - k + k * f], 1)
+    D.refresh(cloth)
+    order = np.argsort(axis[:, 1])
+
+    def point(y, b, off=0.0):
+        c = np.array([np.interp(y + shift, axis[order, 1], axis[order, k]) for k in range(3)])
+        return c + np.array([math.sin(b), 0, -math.cos(b)]) * (size(y) + off) - [0, shift, 0]
+    return point
+
+
+def on_field(field, z=0.004, far=0.13, back=0.050, shift=0.0):
+    """La même chose sur un volume (tige de botte, bras nu)."""
+    def point(y, b, off=0.0):
+        c, d = np.array([0.0, y + shift, z]), np.array([math.sin(b), 0, -math.cos(b)])
+        p = field.cast(c + d * far, -d)
+        return (c + d * back if p is None else np.asarray(p, float)) + d * off - [0, shift, 0]
+    return point
+
+
+def greave(bag, mat, surface, y0=-0.085, y1=-0.330, half=1.55, rows=6, cols=9, lift=0.006, rim='metal_garde', keel=0.005, straps='cuir_sangle'):
+    """Grève : plaque sur le devant du tibia, posée sur surface(y, angle) (repère du genou droit)."""
     a = np.linspace(-half, half, cols)
-    G = []
-    for y in np.linspace(y0, y1, rows):
-        c = np.array([0.0, y + shift, 0.004])
-        row = []
-        for b in a:
-            d = np.array([math.sin(b), 0, -math.cos(b)])
-            p = field.cast(c + d * 0.13, -d)
-            p = c + d * 0.050 if p is None else p
-            row.append(p + d * (lift + keel * math.exp(-(b / 0.22) ** 2)) - [0, shift, 0])
-        G.append(row)
-    G = np.array(G)
-    for i in range(cols):                                                    # la plaque file droit d'un pli à l'autre
-        G[1:-1, i] = G[1:-1, i] * 0.4 + (G[:-2, i] + G[2:, i]) * 0.3
+    G = np.array([[surface(y, b, lift + keel * math.exp(-(b / 0.22) ** 2)) for b in a] for y in np.linspace(y0, y1, rows)])
+    G[1:-1] = G[1:-1] * 0.4 + (G[:-2] + G[2:]) * 0.3                         # la plaque file droit d'un pli à l'autre
     shell(bag, mat, G, 0.0032, rim, 0.0030, G.mean((0, 1)) + np.array([0, 0, 0.05]))
     if straps:
         for i in (1, rows - 2):
-            c = G[i].mean(0) + np.array([0, 0, 0.018])
-            e0, e1 = G[i, 0], G[i, -1]
-            w = np.linalg.norm(e1 - e0) / 2
-            q = np.linspace(0, math.pi, 8)
-            pts = [np.array([(e0[0] + e1[0]) / 2 + (e0[0] - e1[0]) / 2 * math.cos(b), c[1], max(e0[2], e1[2]) - 0.004 + math.sin(b) * w * 0.95]) for b in q]
-            L.tube(bag, straps, pts, 0.0030, 6, flat=2.8, up=np.array([L.unit((p - np.array([0, p[1], e0[2]])) + 1e-6) for p in pts]))
+            y = float(G[i, :, 1].mean())
+            pts = np.array([surface(y, b, lift * 0.6) for b in np.linspace(half * 0.96, math.tau - half * 0.96, 10)])
+            c = pts.mean(0)
+            L.tube(bag, straps, pts, 0.0030, 6, flat=2.8, up=np.array([L.unit((p - c) * np.array([1, 0, 1]) + 1e-6) for p in pts]))
     return G
 
 
-def bracer(bag, mat, field, y0=-0.060, y1=-0.205, lift=0.006, rows=4, sides=14, rim=None, laces=None, seam=math.pi, gap=0.0):
-    """Brassard d'avant-bras, dans le repère du coude : un manchon posé sur un volume (repère de
-    l'épaule). laces : lacet croisé le long de la fente (seam : son angle, pi : dessous)."""
+def bracer(bag, mat, surface, y0=-0.060, y1=-0.205, lift=0.006, rows=5, sides=16, rim=None, laces=None, seam=math.pi):
+    """Brassard d'avant-bras, posé sur surface(y, angle) (repère du coude). laces : lacet croisé le
+    long de la fente (seam : son angle, pi : dessous)."""
     a = np.linspace(0, math.tau, sides, endpoint=False) + seam
-    G, C = [], []
-    for y in np.linspace(y0, y1, rows):
-        c = np.array([0.0, y + EL, float(np.interp(y, [-0.20, 0], [-0.023, 0.004]))])
-        row = []
-        for b in a:
-            d = np.array([math.sin(b), 0, -math.cos(b)])
-            p = field.cast(c + d * 0.10, -d)
-            row.append((c + d * 0.036 if p is None else p) + d * lift - [0, EL, 0])
-        G.append(row)
-        C.append(c - [0, EL, 0])
-    G, C = np.array(G), np.array(C)
-    n = np.concatenate([[G[0] + (C[0] - G[0]) * 0.16], G, [G[-1] + (C[-1] - G[-1]) * 0.16]])
+    G = np.array([[surface(y, b, lift) for b in a] for y in np.linspace(y0, y1, rows)])
+    c = G.mean(1, keepdims=True)
+    n = np.concatenate([G[:1] + (c[:1] - G[:1]) * 0.16, G, G[-1:] + (c[-1:] - G[-1:]) * 0.16])
     S = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(n, axis=0), axis=2).mean(1))])
     V = L.arc_length(np.vstack([G[rows // 2], G[rows // 2][:1]]))
     bag.grid(mat, n, S, V, closed=True)
@@ -568,10 +612,10 @@ def bracer(bag, mat, field, y0=-0.060, y1=-0.205, lift=0.006, rows=4, sides=14, 
     if laces:
         d = np.array([math.sin(seam), 0, -math.cos(seam)])
         e = np.cross([0, 1.0, 0], d)
-        line = np.array([[np.interp(t, np.linspace(0, 1, rows), G[:, 0, k]) for k in range(3)] for t in np.linspace(0.06, 0.94, 6)])
-        for i in range(5):
+        line = np.array([surface(y, seam, lift) for y in np.linspace(y0 - 0.010, y1 + 0.010, 6)])
+        for p, q in zip(line, line[1:]):
             for s in (-1, 1):
-                L.tube(bag, laces, [line[i] + e * s * 0.011 + d * 0.0014, (line[i] + line[i + 1]) / 2 + d * 0.0042, line[i + 1] - e * s * 0.011 + d * 0.0014], 0.0016, 4)
+                L.tube(bag, laces, [p + e * s * 0.011 + d * 0.0014, (p + q) / 2 + d * 0.0042, q - e * s * 0.011 + d * 0.0014], 0.0016, 4)
     return G
 
 
@@ -704,8 +748,9 @@ def field_of(paint_, wood=((92, 64, 42), (148, 108, 70)), plank=0.062, chip=0.32
     return paint
 
 
-def tower(x, y, size=0.10):
-    """Tour crénelée, pour les armes de la milice : 1 dedans, 0 dehors. Centre au milieu."""
+def tower(x, y, size=0.10, line=0.0):
+    """Tour crénelée, pour les armes de la milice : 1 dedans, 0 dehors. Centre au milieu. line :
+    épaisseur du trait (m), pour une tour dessinée plutôt que pleine."""
     x, y = x / size, y / size
     box = lambda x0, x1, y0, y1: np.maximum(np.maximum(x0 - x, x - x1), np.maximum(y0 - y, y - y1))
     body = np.maximum(np.abs(x) - (0.50 - 0.07 * np.clip(y, -1, 1)), np.abs(y + 0.10) - 0.90)
@@ -715,24 +760,58 @@ def tower(x, y, size=0.10):
     gate = np.minimum(np.maximum(np.abs(x) - 0.20, np.maximum(-1.1 - y, y + 0.52)), np.maximum(np.hypot(x, y + 0.52) - 0.20, -9))
     slit = np.maximum(np.abs(x) - 0.055, np.abs(y - 0.16) - 0.20)
     d = np.maximum(d, -np.minimum(gate, slit))
+    if line:
+        return L.step(line * 0.62, line * 0.38, np.abs(d) * size)
     return L.step(0.02, -0.02, d)
 
 
-def waves(x, y, size=0.10, count=3, gap=0.42, amp=0.10, thick=0.075, wide=1.4):
-    """Bandes de brume ondulées : 1 dedans, 0 dehors."""
-    x, y = x / size, y / size
-    d = np.full(np.shape(x), 9.0)
-    for k in range(count):
-        c = -(k - (count - 1) / 2) * gap
-        d = np.minimum(d, np.maximum(np.abs(y - c - amp * np.sin(x * 4.6 + k * 1.7)) - thick, np.abs(x) - wide + 0.16 * k))
-    return L.step(0.03, -0.02, d)
+def crest(x, y, size=0.20):
+    """L'emblème de la haute ville (montagne enneigée sur deux vagues) pour une face peinte : 1 dedans,
+    0 dehors. Le même dessin que pnj_01.crete, cousu sur les surcots."""
+    x, y = x / size, -y / size
+    peak = np.minimum(-0.46 + np.abs(x + 0.10) * 1.30, -0.22 + np.abs(x - 0.24) * 1.15)
+    snow = -0.24 + 0.055 * np.sign(np.sin(x * 34)) * np.abs(np.sin(x * 34))
+    d = np.maximum(np.maximum(peak - y, y - 0.10), 0.022 - np.abs(y - snow))
+    for k in (0.22, 0.36):
+        d = np.minimum(d, np.maximum(np.abs(y - k - 0.035 * np.sin(x * 15 + k * 9)) - 0.030, np.abs(x) - 0.50))
+    return L.step(0.012, -0.012, d)
 
 
-def mountain(x, y, size=0.10):
-    """L'emblème de la haute ville, pour une face peinte : (montagne, neige)."""
-    x, y = x / size, y / size
-    peak = np.minimum(0.92 - np.abs(x + 0.16) * 1.55, 0.50 - np.abs(x - 0.46) * 1.35)
-    d = np.maximum(y - peak, -0.42 - y)
-    line = 0.36 + 0.10 * np.abs(((x * 3.1) % 1) - 0.5) * 2
-    body = L.step(0.02, -0.02, d)
-    return body, body * L.step(-0.02, 0.02, y - line)
+# --- Recettes courantes --------------------------------------------------------------
+
+ACIER = ((78, 74, 70), (152, 144, 134))
+ROUILLE = (94, 60, 40)
+LAITON = ((112, 82, 40), (222, 178, 100))
+
+
+def forge(h, steel=ACIER, rust=0.40, clean=0.0, leather=((54, 36, 25), (108, 76, 50)), wood=((92, 66, 42), (160, 122, 80)), seed=0):
+    """Matières des armes et des plates, communes au milicien et au soldat. clean : acier poli (0 : fer
+    brut, 1 : acier de garnison) ; ce que le modèle donne déjà n'est pas touché."""
+    def fer(k, amount=rust, low=steel[0], high=steel[1]):
+        if clean:
+            return lambda t: Mt.metal(t, low, np.asarray(high) * (1 + 0.10 * clean), seed + k, polish=0.35 + 0.45 * clean, tarnish=ROUILLE, amount=amount * 0.8, hammered=0.5)
+        return lambda t: M.iron(t, low, high, rust=ROUILLE, amount=amount, seed=seed + k)
+    cuir = lambda k, width=0.0, f=1.0: (lambda t: Mt.leather(t, tuple(np.asarray(leather[0]) * f), tuple(np.asarray(leather[1]) * f), width, seed=seed + k))
+    bois = lambda k, axis=2, f=1.0, rings=130: (lambda t: M.timber(t, tuple(np.asarray(wood[0]) * f), tuple(np.asarray(wood[1]) * f), seed + k, axis=axis, rings=rings, crack=0.5))
+    table = {
+        'metal_casque': fer(1), 'metal_lance': fer(2, rust * 0.5), 'metal_lame': lambda t: Mt.metal(t, (96, 92, 88), (196, 190, 180), seed + 3, polish=0.75, tarnish=ROUILLE, amount=0.15),
+        'metal_couteau': fer(4, rust * 0.4), 'metal_umbo': fer(5, rust * 0.7), 'metal_arc': fer(6, rust * 0.4), 'metal_trait': fer(7), 'metal_plate': fer(8, rust * 0.5), 'metal_boucle': fer(9, 0.25),
+        'metal_garde': lambda t: Mt.metal(t, *LAITON, seed + 10), 'metal_maille': lambda t: Mt.mail(t, (124, 120, 114), rust=0.10 + rust * 0.25, seed=seed + 11),
+        'bois_hampe': bois(12), 'bois_manche': bois(13, 2, 0.72), 'bois_dos': bois(14, 1, 0.86, 80), 'bois_poignee': bois(15, 0, 0.7), 'bois_arbrier': bois(16, 2, 0.80), 'bois_trait': bois(17, 1, 1.12, 200),
+        'cuir_poignee': cuir(18), 'cuir_fourreau': cuir(19), 'cuir_orle': cuir(20), 'cuir_dos': cuir(21, 0.0, 1.35), 'cuir_enarmes': cuir(22), 'cuir_etrier': cuir(23), 'cuir_carquois': cuir(24),
+        'cuir_coiffe': cuir(25, 0.0, 1.1), 'cuir_jugulaire': cuir(26, 0.0, 0.9), 'cuir_sangle': cuir(27), 'cuir_ceinture': cuir(28, 0.044),
+        'plume_trait': lambda t: Mt.leather(t, (150, 138, 116), (206, 194, 170), 0.0, seed=seed + 29), 'os_noix': lambda t: ivory(t, seed + 30), 'os_harpon': lambda t: ivory(t, seed + 31),
+    }
+    for name, recipe in table.items():
+        h.recipes.setdefault(name, recipe)
+    for name in ('corde', 'corde_arc'):
+        if name not in h.recipes and name not in h.swatches:
+            h.cord_swatch(name, (84, 66, 44), (168, 142, 102)) if name == 'corde' else h.cord_swatch(name, (120, 104, 80), (206, 190, 158))
+
+
+def ivory(t, seed=0, low=(150, 126, 90), high=(214, 200, 168)):
+    """Os poli par les mains : jaune dans les creux, stries fines, éclats."""
+    a, b = Mt.noise(t, 14, 3, seed + 1), Mt.noise(t, 90, 3, seed + 2)
+    c = L.mix(low, high, np.clip(0.55 + 0.45 * a + 0.12 * b + np.clip(t.C1, -120, 120) * 0.0030, 0, 1))
+    n = L.step(0.55, 0.75, 0.5 + 0.5 * Mt.noise(t, 40, 2, seed + 3))
+    return L.mix(c, (108, 82, 54), n * 0.45), 0.0002 * b
