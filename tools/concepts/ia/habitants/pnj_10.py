@@ -84,7 +84,7 @@ def sentinelle(draft, out):
     f = C.shoe(h, 'cuir_botte', 'botte', 0.205, (880, 420), width=1.00, loose=0.003, cuff=0.0, heel=0.007)
     C.laces(h, f, 'lacet', count=4)
     bag = L.Kitbag()                                                        # genouillères et grèves
-    W.poleyn(bag, 'metal_plate', k=1.02)
+    W.poleyn(bag, 'metal_plate', W.on_cloth(braie, KN))
     W.greave(bag, 'metal_plate', W.on_cloth(braie, KN), y0=-0.095, y1=-0.290, half=1.45)
     h.add('tibia_d', bag, 'jambieres', 45)
 
@@ -269,7 +269,7 @@ def arbaletrier(draft, out):
     f = C.shoe(h, 'cuir_botte', 'botte', 0.235, (880, 520), width=1.06, loose=0.005, cuff=0.034, heel=0.006, calf=1.06)
     C.laces(h, f, 'lacet', count=4)
     bag = L.Kitbag()
-    W.poleyn(bag, 'metal_plate', k=1.08)
+    W.poleyn(bag, 'metal_plate', W.on_cloth(braie, KN), tall=0.060, half=1.0, wing=0.0)
     h.add('tibia_d', bag, 'genouilleres', 45)
 
     env = h.envelope([jaque])

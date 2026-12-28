@@ -613,7 +613,7 @@ class Habitant:
         if show is not None:                  # vêtement de dessous : seulement son col, et sa jupe sous show
             if show:
                 self.skirt(cloth, name, mat, tris[1], (cloth.row(show), n - 1), lined, deep_lining)
-                self.pieces['bas'] += maille.hemmed(self.made(cloth, 'bas'), cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside)) if hem else []
+                self.pieces['bas'] += maille.hemmed(self.made(cloth, 'bas'), cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside), self.linings(cloth, 'bas')) if hem else []
             if collar:
                 high = cloth.object(name + '_haut', mat, tris[0] or 420, rows=(0, cloth.row(deep)))
                 self.pieces['torse'] += high + maille.hemmed(high, cloth.hem(name + '_col', collar_mat or mat, 'high', collar, 0.018))
@@ -633,7 +633,7 @@ class Habitant:
         if plug:
             self.pieces[up] += cloth.plug(name + '_fond', 'fond_ombre')
         if hem:
-            self.pieces[down] += maille.hemmed(self.made(cloth, down), cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside))
+            self.pieces[down] += maille.hemmed(self.made(cloth, down), cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside), self.linings(cloth, down))
 
     def skirt(self, cloth, name, mat, tris, rows, lined=True, deep=0.24):
         """La jupe d'un vêtement. Son envers ne monte que de deep au-dessus de l'ourlet : plus haut,
@@ -718,6 +718,11 @@ class Habitant:
         same = (cloth, getattr(cloth, 'sewn', cloth))
         of = lambda ob: (lambda f: getattr(f, 'whole', f))(L.FIELDS.get(ob.name))
         return [ob for ob in self.pieces[piece] if any(of(ob) is c for c in same) and not ob.name.endswith('_envers')]
+
+    def linings(self, cloth, piece):
+        """L'envers de ces mailles."""
+        same = (cloth, getattr(cloth, 'sewn', cloth))
+        return [ob for ob in self.pieces[piece] if ob.name.endswith('_envers') and any(getattr(L.FIELDS.get(ob.name), 'cloth', None) is c for c in same)]
 
     def outside(self, cloth, piece):
         """Le dehors de ces mailles (sommets, triangles) : ni le dedans des ourlets, ni leur tranche."""
