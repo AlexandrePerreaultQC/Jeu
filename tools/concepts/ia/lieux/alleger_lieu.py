@@ -123,6 +123,11 @@ def distant(at, normal, layer, spot, index, most):
     return out[same].ravel()
 
 
+def faced(index):
+    """Godot voit l'avant d'une face dans l'autre sens que le format .glb."""
+    return np.ascontiguousarray(index.reshape(-1, 3)[:, (0, 2, 1)]).ravel().astype(np.int32)
+
+
 def build(family, glb, plan, out, back=0.0):
     names, cell = SETS[family], CELL
     at, normal, uv, tint, layer, tris = read_glb(glb, names)
@@ -177,8 +182,8 @@ def build(family, glb, plan, out, back=0.0):
         pieces.append(dict(
             name='%s_%d_%d' % (SORTS[sort], cx, cz), sort=SORTS[sort], count=len(order),
             at=store(a[order].astype(np.float32)), normal=store(n[order].astype(np.float32)), uv=store(u[order].astype(np.float32)),
-            color=store(color), index=store(turn[ordered].astype(np.int32)),
-            far=[[seen, *store(turn[shape].astype(np.int32))] for (seen, _), shape in zip(FAR, shapes[1:]) if len(shape)],
+            color=store(color), index=store(faced(turn[ordered])),
+            far=[[seen, *store(faced(turn[shape]))] for (seen, _), shape in zip(FAR, shapes[1:]) if len(shape)],
             gone=[seen for (seen, _), shape in zip(FAR, shapes[1:]) if len(shape) == 0][:1]))
     paints = []
     for n in names:

@@ -4,8 +4,8 @@ extends RefCounted
 ## tools/blender/graver_lieu.gd dans assets/decor/lieux. Repère d'un lieu : son centre au sol de la mer (y = 0
 ## au niveau de l'eau), x à droite, z vers la mer.
 ##
-## Interface : prepare(name) déplie d'avance, build(parent, name, xf) pose le modèle, fires(name) dit où sont
-## ses feux et ses lanternes, set_night(night) allume ce qui luit.
+## Interface : prepare(name) déplie d'avance, build(parent, name) pose le modèle, fires(name) dit où sont ses
+## feux et ses lanternes, set_night(night) allume ce qui luit.
 
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
 const FOLDER := "res://assets/decor/lieux/%s.res"
@@ -41,14 +41,13 @@ static func prepare(name: String) -> Dictionary:
 
 
 ## Pose le lieu dans parent. Ses pièces portent des ombres, sauf les filets.
-static func build(parent: Node3D, name: String, xf: Transform3D) -> void:
+static func build(parent: Node3D, name: String) -> void:
 	var place := prepare(name)
 	var paints := _family(place.family)
 	for cell: Dictionary in place.cells:
 		var node := MeshInstance3D.new()
 		node.mesh = cell.mesh
 		node.material_override = paints[cell.sort]
-		node.transform = xf
 		node.visibility_range_end = cell.end
 		if cell.sort == "filet":
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -461,6 +461,7 @@ def village(survey, P=None):
         d = np.maximum(np.abs(x - HALL[0]) / 12.0, np.abs(z - (HALL[1] - 5.0)) / 15.5)
         return h + 1.5 * (1 - step(0.86, 1.12, d))
     P.shape_ground(terrace)
+    P.mirror = lambda x, z: z > 66                                                    # les lanternes du ponton, dans l'eau
     g = lambda x, z: float(P.ground(x, z))
     P.clear_roads(75, lambda x, z: x > 46)
     P.lane([(58, 13), (44, 3), (24, 8), (12, 14), (3, 20), (2, 32), (2, 42)], 2.0)

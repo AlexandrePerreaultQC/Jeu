@@ -27,6 +27,11 @@ static func to_world(village: Dictionary, local: Vector2) -> Vector2:
 	return (village.pos as Vector2) + local.rotated(-rot_of(village))
 
 
+## Le repère du village, à hauteur de la mer.
+static func frame(village: Dictionary) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, rot_of(village)), Vector3(village.pos.x, 0.0, village.pos.y))
+
+
 static func to_local(village: Dictionary, p: Vector2) -> Vector2:
 	return (p - (village.pos as Vector2)).rotated(rot_of(village))
 

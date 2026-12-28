@@ -14,6 +14,8 @@ const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const DeckMesh := preload("res://src/world/deck_mesh.gd")
 const CoastPlan := preload("res://src/world/coast_plan.gd")
+const SiteModel := preload("res://src/view/site_model.gd")
+const SiteView := preload("res://src/view/site_view.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
@@ -115,6 +117,7 @@ var sun: DirectionalLight3D
 var environment: Environment
 var glow_material: StandardMaterial3D ## flammes et lanternes
 var water: WaterView                ## mer et rivières (reflets réglés par ambience.gd)
+var sites: Array[SiteView] = []     ## lieux au modèle d'un seul tenant (allumés par ambience.gd)
 var bush_material: ShaderMaterial
 var _bush_core: ShaderMaterial     ## le cœur plein, sous les feuilles
 var grass_material: ShaderMaterial
@@ -208,6 +211,7 @@ func build(island) -> void:
 	dressing.name = "Sol_bourgs"
 	add_child(dressing)
 	dressing.setup(data, _solid, display.dressing_range)
+	_build_sites()
 	_details = GroundDetails.new()
 	add_child(_details)
 	_details.bare = AltarView.clearings(data)
@@ -227,6 +231,25 @@ func build(island) -> void:
 	for pair in _bodies:
 		pair[0].add_child(pair[1])
 	_bodies.clear()
+
+
+## Les villages côtiers, au modèle d'un seul tenant.
+func _build_sites() -> void:
+	sites.clear()
+	for v in data.villages:
+		if v.has("coast"):
+			var site := SiteView.new()
+			add_child(site)
+			site.setup(v.coast, CoastPlan.frame(v), display)
+			sites.append(site)
+
+
+## À chaque image : night de 0 à 1 (weather.gd), eye la caméra.
+func light_sites(night: float, eye: Vector3, delta: float) -> void:
+	if not sites.is_empty():
+		SiteModel.set_night(night)
+	for site in sites:
+		site.update(night, eye, delta)
 
 
 func open_gates() -> void:
