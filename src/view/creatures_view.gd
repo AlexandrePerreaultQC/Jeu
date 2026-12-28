@@ -11,6 +11,7 @@ const BossView := preload("res://src/view/boss_view.gd")
 const CartView := preload("res://src/view/cart_view.gd")
 const DragonView := preload("res://src/view/dragon_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+const ZoneMarks := preload("res://src/view/zone_marks.gd")
 
 ## Vue d'une créature dont le catalogue nomme la sienne (« view »).
 const VIEWS := {"goblin": GoblinView, "dragon": DragonView}
@@ -23,8 +24,9 @@ var _missing := {}  ## numéro -> secondes d'absence
 var _applied := {}  ## numéro -> dernier état montré
 
 
-func setup(client: MatchClient) -> void:
+func setup(client: MatchClient, island: RefCounted = null) -> void:
 	_client = client
+	ZoneMarks.island = island
 	client.fighter_attacked.connect(func(id: int, weapon: String) -> void: _tell(id, "play_attack", [weapon]))
 	client.fighter_hurt.connect(func(id: int, _by: int, _amount: float) -> void: _tell(id, "play_hurt", []))
 	client.fighter_blocked.connect(func(id: int, _by: int, parry: bool, broken: bool) -> void:
