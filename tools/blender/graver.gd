@@ -50,6 +50,8 @@ const FOLK := {"pauvre_pecheur": 768, "pauvre_fagots": 768, "pauvre_veteran": 76
 		"fermier_semeur": 768, "artisan_pierre": 768, "artisan_souliers": 768, "bourgeois_notaire": 768,
 		"bourgeois_armatrice": 768, "bourgeois_elegant": 768, "colporteur_oiseleur": 768, "colporteur_herboriste": 768,
 		"marchand_epices": 768, "marchand_fourrures": 768, "marchand_soies": 768,
+		"milicien_sergent": 768, "milicien_recrue": 768,
+		"soldat_sentinelle": 768, "soldat_arbaletrier": 768,
 		"garde_braises": 768, "garde_routier": 768, "seigneur_noir": 768, "bandit_embusque": 768, "bandit_gibet": 768,
 		"chef_ronce": 768, "chef_suaire": 768, "naufrageur_feux": 768, "naufrageur_cloche": 768, "naufrageur_requins": 768,
 		"maitre_baudroie": 768, "maitre_baleinier": 768, "gobelin_houppe": 768, "gobelin_couteaux": 768,
@@ -114,10 +116,8 @@ const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) #
 ## modèles complets ont remplacés (FOLK) ; le butin de boss refait dans « reliques ».
 const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "sorcier_corps", "sorcier_bras",
 		"sorcier_jambe", "chevalier_corps", "chevalier_bras", "chevalier_jambe", "chauve_souris_", "araignee_",
-		"gobelin", "tenue_garde", "tenue_bandit", "tenue_chef", "tenue_seigneur", "heaume", "capuche",
-		"tenue_fermier", "tenue_villageois", "tenue_bourgeois", "tenue_pauvre", "tenue_marchand", "tenue_colporteur",
-		"tenue_musicien", "tenue_patron", "chapeau_paille", "chapeau_plume", "coiffe", "bonnet", "beret", "tete_barbe",
-		"lame_sangsue", "lame_givre", "bouclier_3"]
+		"gobelin", "tenue_", "heaume", "capuche", "chapeau_paille", "chapeau_plume", "chapel", "coiffe", "bonnet",
+		"beret", "tete_barbe", "lame_sangsue", "lame_givre", "bouclier_3"]
 
 
 var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent
@@ -244,6 +244,8 @@ func _dressed(name: String) -> void:
 				if FOLK.has(name):
 					arrays = SoftJoints.refined(arrays, piece.trim_prefix(name), mesh.surface_get_material(k).resource_name)
 				var color := Color(zone / 8.0, 1.0 if piece in PATTERNED else 0.0, 0.0)
+				if FOLK.has(name) and SoftJoints.is_stiff(mesh.surface_get_material(k).resource_name):
+					color.g = SoftJoints.STIFF_MARK
 				if (file == "capuchon" and zone == HAIR_ZONE) or (file == "meches" and zone != HAIR_ZONE):
 					continue
 				var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]

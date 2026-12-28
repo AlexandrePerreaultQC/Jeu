@@ -24,7 +24,7 @@ extends RefCounted
 ## frapper ou le tuer n'est pas un crime.
 ## livestock : bétail d'un lieu ; son nombre suit le réglage « animals ».
 ## Leur apparence : folk.gd pour les gens, breeds.gd pour les bêtes. scale : taille de la silhouette
-## d'un habitant ; look : sa tunique et son chapeau, tant que sa sorte n'a pas de modèle dans folk.gd.
+## d'un habitant.
 ## view : silhouette à part (creatures_view.gd). archer : tire avec cette arme (archery.gd) ; aim :
 ## ses propres réglages, par-dessus ceux de RANGED.
 ## domain : demi-côté de la salle gardée. entry : on ne la blesse qu'entré d'au moins tant de
@@ -163,8 +163,7 @@ const KINDS := {
 	"militia": {"name": "un milicien", "temper": "guard", "climbs": true, "resident": true, "hp": 80.0, "pace": 0.92,
 			"notice": 28.0, "weapon": "spear", "armor": 1, "strength": 0.6, "grace": 0.5, "block": 0.25,
 			"roam": 22.0, "leash": 90.0,
-			"drops": [["weapon", "spear", 0, 0.7], ["armor", "", 1, 0.5], ["bandage", "", 1, 0.5]],
-			"look": {"tunic": Color(0.38, 0.42, 0.48), "hat": "kettle"}},
+			"drops": [["weapon", "spear", 0, 0.7], ["armor", "", 1, 0.5], ["bandage", "", 1, 0.5]]},
 	"pedlar": {"name": "un colporteur", "temper": "meek", "resident": true, "hp": 60.0, "pace": 0.88,
 			"notice": 14.0, "roam": 10.0, "leash": 60.0, "stall": "pedlar",
 			"drops": [["bandage", "", 2, 1.0], ["food", "", 2, 0.8], ["arrows", "", 10, 0.5]]},
@@ -175,8 +174,7 @@ const KINDS := {
 			"notice": 34.0, "weapon": "sword", "armor": 2, "shield": 1, "strength": 0.75, "grace": 0.4,
 			"block": 0.45, "roam": 28.0, "leash": 110.0,
 			"drops": [["weapon", "sword", 0, 0.7], ["armor", "", 2, 0.5], ["shield", "", 1, 0.5],
-					["bandage", "", 1, 0.6]],
-			"look": {"tunic": Color(0.13, 0.24, 0.47), "hat": "kettle"}},
+					["bandage", "", 1, 0.6]]},
 
 	# Camps : réglés avec tools/bench_camps.gd (seul contre un camp au corps à corps, un
 	# joueur bien équipé gagne environ une fois sur deux, un joueur moyen une à trois sur dix).

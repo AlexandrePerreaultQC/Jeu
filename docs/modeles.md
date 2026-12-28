@@ -13,7 +13,7 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `photos.py` | photos de matières (à lancer après `textures.py`, dont il remplace huit images), puis `graver.gd` | `src/view/decor.gd` |
 | `nature.py`, `textures.py` | arbres, buissons, rochers, images du sol et des murs | `src/view/decor.gd` |
 | `corps.py` | corps en pièces articulées (buste, bassin, bras, avant-bras, cuisse, tibia, pied, poings), vêtements, tête | `src/view/body_parts.gd`, `body_rig.gd` |
-| `equipement.py` | armures, bottes, coiffures, tenues de métier | `body_parts.gd` (`ARMOR`, `BOOTS`), `resident_view.gd` (`HATS`, `TRADES`) |
+| `equipement.py` | armures, bottes, coiffures, carquois ; les tenues de métier ne sont plus rangées (`DROPPED` dans `graver.gd`) : chaque habitant a son modèle | `body_parts.gd` (`ARMOR`, `BOOTS`), `folk_looks.gd` (`packs`) |
 | `perso.py` | visage féminin, coiffures et barbes de la personnalisation (image `perso`) | `cosmetics.gd`, `body_rig.gd` |
 | `armes.py` | armes et boucliers (la lame-sangsue et l'écu maudit sont refaits avec le butin des boss, plus bas) | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
@@ -71,12 +71,12 @@ Les personnes choisies par Alexandre (`styles.md`) sont faites par `tools/concep
 Les habitants des villages (PNJ 1 à 10) viennent de `tools/concepts/ia/habitants/`, avec leurs propres outils : le corps et le visage sont sculptés (`anatomie.py`, `visage.py`), les étoffes sont simulées sur lui (`etoffe.py`, `drapes.py`), puis tout est peint et cuit dans une image (`peinture.py`). Python : `pip install bpy pillow scipy meshoptimizer`.
 
 1. `python tools/concepts/ia/habitants/pnj_04.py 1 <dossier>/04-fermier-1` : le modèle des planches (environ 45 000 triangles, image de 2 048 points), en deux à quatre minutes ; `brouillon` en plus : une minute, pour juger une forme.
-2. `python tools/concepts/ia/habitants/leger.py <dossier> <dossier 2> 04-fermier-1` : la version du jeu, 28 000 triangles dessinés. Elle amincit aussi les cuisses là où une jupe ou une tunique les cache, et écarte un peu la doublure de son étoffe : en pleine course, rien ne ressort.
+2. `python tools/concepts/ia/habitants/leger.py <dossier> <dossier 2> 04-fermier-1` : la version du jeu, 28 000 triangles dessinés. Elle amincit aussi les cuisses là où une jupe ou une tunique les cache, et écarte un peu la doublure de son étoffe : en pleine course, rien ne ressort. Un bouclier ou une arbalète y prend le repère du jeu (`TURNED`).
 3. `gens.py <dossier 2> <dossier 3> 4.1`, `graver.gd` et `capture_folk.gd`, comme ci-dessus. `--only=geste` montre ce qu'ils font de leurs mains.
 
 Ce que tiennent le forgeron et le pêcheur, et ce qui est posé devant eux : `python tools/concepts/ia/habitants/outils.py assets/style`, puis `graver.gd -- --seulement=outils,postes`.
 
-Relire de près la tête tournée, le bras levé et la jambe en pleine course : ce qu'un col, une manche ou un ourlet cache au repos se découvre dès que le corps bouge.
+Relire de près la tête tournée, le bras levé et la jambe en pleine course : ce qu'un col, une manche ou un ourlet cache au repos se découvre dès que le corps bouge. Pour une tête nue, `soft` (`hair`, dans `coiffes.py`) fait naître les cheveux de la peau ; sans lui, leur bord épais, qu'une coiffe cache, a l'air d'une coque.
 
 Les bras sont cousus au corps : manche et buste partagent la même emmanchure, en plusieurs anneaux, et `src/view/soft_joints.gd` partage chaque anneau entre les deux os. Le creux de l'aisselle change d'un corps à l'autre : le script l'écrit dans `corps.json`, à côté du modèle. Chaque maillage reçoit ses plis par des variables d'instance ; Godot n'en sert que 4096 maillages par défaut, `project.godot` double cette place (`global_shader_variables/buffer_size`). Au pire, une île en montre environ 2 300. Une pièce gauche absente est celle de droite dans un miroir (`packed_mesh.gd`).
 
@@ -112,6 +112,17 @@ Une personne pèse environ 340 Ko à télécharger, image et armes comprises. De
 Le zip Mac approche la limite de GitHub (104,8 Mo). `graver.gd` range donc chaque pièce tassée (`src/view/packed_mesh.gd`) : deux fois moins lourde que la ressource ordinaire, à moins d'un millimètre près. Le jeu les déplie toutes derrière l'écran de chargement, sur tous les cœurs (`Body.prepare()`). Les images des races, des trolls et des boss sont en WebP (`Decor.pack_picture`).
 
 Après avoir réuni une branche dont `graver.gd` range encore à l'ancienne : `godot --headless --path . -s tools/blender/tasser.gd`. Il ne touche pas aux pièces déjà tassées. Si git signale un conflit sur une pièce de `assets/decor/corps`, garder celle de la branche qui l'a refaite, puis lancer `tasser.gd`.
+
+## Godot et Unreal
+
+Règle d'Alexandre (28 déc. 2026) : un nouveau modèle 3D doit pouvoir servir dans Godot et dans Unreal. `tools/portable/exporter.sh <modèle> <dossier>` sort n'importe quelle personne de `folk.gd` telle que le jeu la montre, en une quinzaine de secondes :
+
+- `relever.gd` prend au jeu ses pièces, leurs parts de souplesse et ses gestes (repos, habitude, marche, course, garde, coups ou tir, mort), avec son allure et son maintien à elle ;
+- `rendre_portable.py` en fait un seul corps souple sur un squelette aux noms d'Unreal, des images PBR, un `.glb` (partout), un `.fbx` (Unreal) et un `LISEZ-MOI.md` avec la durée, la vitesse et l'instant d'impact de chaque geste.
+
+À faire quand le modèle est gravé et que ses tests passent. Il faut un Python avec `bpy` (Blender 5) ; `IMAGE=<image de gens.py>` garde l'image d'origine, plus fine que celle du jeu. Dans un modèle, ne rien faire faire au seul shader du jeu : ce qui bouge doit tenir à une articulation (ou pendre sous la ceinture, ce que l'outil rend par des os `skirt_…`).
+
+Vérifié : validateur glTF officiel sans erreur, `.glb` et `.fbx` relus dans un projet Godot vide. Jamais essayé dans Unreal. Pas encore rendus : les couleurs teintées par le jeu (`tunique`, `peau`…, l'outil le dit), les lumières portées, les bêtes, montures, trolls et boss, qui ont d'autres os.
 
 ## Outils communs
 
@@ -165,7 +176,6 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 - Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z, le fil selon x) et une entrée dans `WEAPONS`. Une lame à un seul tranchant le tourne vers +x (à ajouter à `ONE_EDGED`, `tests/gestures_test.gd`) ; un fer tourné vers -y, comme une hache, se déclare par `edge` dans `CARRY` (`gestures.gd`).
 - Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Seul le mouton est fait par le jeu (`built`, `sheep_mesh.gd`).
 - Une personne : une ligne dans `LOOKS` de `folk.gd` (`creatures.md`), son numéro dans `CHOSEN` de `gens.py`, sa taille d'image dans `FOLK` de `graver.gd`, et son script dans `tools/concepts/ia/`.
-- Une tenue de métier : `tenue_…` dans `equipement.py` et une entrée dans `TRADES`.
 
 ## Voir
 

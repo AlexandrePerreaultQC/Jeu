@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_facets()
 	_test_skirt()
 	_test_thighs()
+	_test_scabbard()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [_checks, _failures, _errors.count])
 	quit(0 if _checks > 0 and _failures == 0 and _errors.count == 0 else 1)
 
@@ -268,3 +269,14 @@ func _test_thighs() -> void:
 	_check(bent.left.x < -0.2 and bent.left.z < -0.5 and bent.sides.x < -0.2, "et l'emporte vers le côté avec elle (%s, %s)" % [bent.left, bent.sides])
 	var flats: Array = [Basis.IDENTITY, Basis(Vector3.RIGHT, PI / 2.0), Basis(Vector3.BACK, PI / 2.0)].map(func(way: Basis) -> float: return _hung(way, Vector2.ZERO).flat)
 	_check(flats[0] == 0.0 and flats[1] < 0.01 and flats[2] > 0.5, "l'étoffe ne se pose sur les jambes que couché sur le côté (%s)" % [flats])
+
+
+## Un long fourreau suit d'un seul élan le pan de derrière, garnitures comprises ; une dague pend comme l'étoffe.
+func _test_scabbard() -> void:
+	var sheath: Array[Vector3] = [Vector3(-0.2, 0.89, -0.02), Vector3(-0.2, 0.55, 0.02), Vector3(-0.2, 0.20, 0.2)]
+	var leather := _parts("bas", sheath, "cuir_fourreau_long")
+	_check(leather == _parts("bas", sheath, "metal_fourreau_long"), "sa pointe de métal le suit exactement")
+	_check(leather[0].y == 1.0 and leather[1].y == 1.0 and leather[2].y == 1.0 and is_equal_approx(leather[2].x, 0.70), "il pend derrière, sur toute sa longueur (%s)" % [leather])
+	_check(_parts("bas", sheath, "cuir_fourreau") == _parts("bas", sheath), "une dague pend comme l'étoffe")
+	_check(_numbers(FileAccess.get_file_as_string("res://shaders/body.gdshader"), "float STIFF = ([0-9.]+);") == [SoftJoints.STIFF_MARK],
+			"body.gdshader le reconnaît")

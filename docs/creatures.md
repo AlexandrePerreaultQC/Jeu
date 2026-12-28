@@ -23,7 +23,6 @@
 | Apparences d'une sorte de personne (garde, bandit, gobelin…), clans | `LOOKS` dans `src/creatures/folk.gd` |
 | Lumières qu'une personne porte, ses armes à elle, la longueur de ses bras | `LOOKS` dans `src/view/folk_looks.gd` |
 | Comment il tient ses affaires, le geste qu'il refait | `BEARINGS` dans `src/view/bearing.gd` (`modeles.md`) |
-| Tenue d'un habitant sans modèle à lui (milicien et soldat) | `look` dans le catalogue, et `src/view/resident_view.gd` pour un détail nouveau |
 
 Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES`, et ses races dans `BREEDS`. Ajouter un habitant : une ligne dans `KINDS` et son nombre dans `VILLAGERS`. Aucun code à écrire tant qu'un des six caractères convient.
 

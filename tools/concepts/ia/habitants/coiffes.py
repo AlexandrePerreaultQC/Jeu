@@ -593,26 +593,40 @@ def beard(h, name, colors, thick=6.0, long=0.0, wide=1.0, top=0.0, lips=(13.0, 1
     return vol
 
 
-def hair(h, name, colors, line=None, thick=6.0, length=0.075, gap=0.0165, size=0.0115, way=None, gravity=0.45, curl=0.0, sway=0.15, free=0.5, tris=1000, seed=8, ears=True, support=None, extra=None, keep=None, part=0.0, style='arriere', rows=5, want=None, hat=None, tuck=0.0, far=0.011, bald=None, loose=(), room=0.0, **more):
-    """Cheveux peignés. room : place en plus autour de la tête, pour un chignon (m). loose : mèches échappées, [(points en mm, demi-largeur mm)...]. bald : [(f, y)...] hauteur au-dessus de laquelle le crâne est nu. far : de combien une pointe peut quitter la tête ou la masse. tuck : de combien ils passent sous la coiffe (mm), s'ils sont plus minces qu'elle. hat : volume de la coiffe portée (scarf, beanie...) : rien ne dépasse dessous. line : [(f, y)...] ligne d'implantation sur le côté (mm), du dos au front ;
+def hair(h, name, colors, line=None, thick=6.0, length=0.075, gap=0.0165, size=0.0115, way=None, gravity=0.45, curl=0.0, sway=0.15, free=0.5, tris=1000, seed=8, ears=True, support=None, extra=None, keep=None, part=0.0, style='arriere', rows=5, want=None, hat=None, tuck=0.0, far=0.011, bald=None, loose=(), room=0.0, soft=0.0, **more):
+    """Cheveux peignés. soft : sur quelle largeur ils naissent de la peau, au front et aux tempes (mm) ; 0 : un bord épais, qu'une coiffe ou des mèches cachent. room : place en plus autour de la tête, pour un chignon (m). loose : mèches échappées, [(points en mm, demi-largeur mm)...]. bald : [(f, y)...] hauteur au-dessus de laquelle le crâne est nu. far : de combien une pointe peut quitter la tête ou la masse. tuck : de combien ils passent sous la coiffe (mm), s'ils sont plus minces qu'elle. hat : volume de la coiffe portée (scarf, beanie...) : rien ne dépasse dessous. line : [(f, y)...] ligne d'implantation sur le côté (mm), du dos au front ;
     way(point, normale), ou style et part (voir combed) ; ears : dégage les oreilles."""
     hd = h.head
     k = hd.scale / 1000.0
     line = line or [(-120, -84), (-60, -66), (-10, -30), (18, 6), (50, 44), (80, 74), (100, 80)]
     fs, ys = [p[0] for p in line], [p[1] for p in line]
+    slope = np.diff(ys) / np.diff(fs)
+
+    def ear(x, y, z):
+        return np.hypot((np.abs(x) - 71) * 0.9, (y + 4) * 0.9, dtype=F) + np.where(np.abs(x) < 50, 40, 0) + np.clip(np.abs(z + 14) - 18, 0, 40)
+
+    def within(x, y, z):
+        """Distance au bord des cheveux (mm), le coin de la tempe arrondi."""
+        a = (y - np.interp(z, fs, ys)) / np.sqrt(1 + np.interp(z, (np.array(fs[1:]) + fs[:-1]) / 2, slope) ** 2)
+        b = ear(x, y, z) - 29 if ears else a + 100
+        t = np.clip(0.5 + (b - a) / 32, 0, 1)
+        return b * (1 - t) + a * t - 16 * t * (1 - t)
 
     def mask(v):
         x, y, z = hd.local(v)
         edge = np.interp(z, fs, ys)
-        m = smooth(edge - 5, edge + 6, y)
+        m = smooth(-4, 5, within(x, y, z)) if soft else smooth(edge - 5, edge + 6, y)
         if bald:
             top = np.interp(z, [q[0] for q in bald], [q[1] for q in bald])
             m = m * smooth(top + 5, top - 7, y)
         if hat is not None:
             m = m * smooth(-1 + tuck, -7 + tuck, y - hat.rim(np.arctan2(x, z + 5.0)))
-        if ears:
-            m = m * smooth(25, 33, np.hypot((np.abs(x) - 71) * 0.9, (y + 4) * 0.9, dtype=F) + np.where(np.abs(x) < 50, 40, 0) + np.clip(np.abs(z + 14) - 18, 0, 40))
+        if ears and not soft:
+            m = m * smooth(25, 33, ear(x, y, z))
         return m
+    if soft:
+        full = thick * k
+        thick = lambda v: full * (0.16 + 0.84 * smooth(0, soft, within(*hd.local(v))))
     f = support or hd.field
     lo, hi = (np.array([a[0] for a in f.ax]), np.array([a[-1] for a in f.ax]) + [0, room, room * 0.5]) if room else (None, None)
     vol = H.under(f, mask, thick * k if not callable(thick) else thick, extra=extra, lo=lo, hi=hi, step=0.0018 * h.step if room else None)

@@ -68,6 +68,10 @@ const PANELS: Array[Array] = [[&"hang_front_left", &"hang_back_left"], [&"hang_f
 const HARD: Array[String] = ["metal", "os", "bois", "ecorce", "bouleau", "roche", "lueur", "bouclier", "corne", "ivoire", "boucle", "perle"]
 ## Sauf celles-ci : une cotte de mailles suit le bras comme une étoffe.
 const SUPPLE: Array[String] = ["metal_maille"]
+## Un long objet raide qui pend à la ceinture (un fourreau, ses garnitures et ses courroies) : il suit le pan de
+## derrière d'un seul élan, sans plier au genou. STIFF_MARK : le vert de ses sommets, pour body.gdshader.
+const STIFF := "fourreau_long"
+const STIFF_MARK := 0.5
 ## Une facette ne plie pas : plus longue que cela à la taille ou dessous (m), elle coupe au plus court quand la
 ## jambe pousse le tissu, et sa doublure ou la jupe du dessous sort au travers.
 const CREASE := 0.065
@@ -84,6 +88,7 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 		return PackedVector2Array()
 	var place: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var hard := _hard(material)
+	var rigid := is_stiff(material)
 	var loads: Array = joints.get("loads", []) if limb == "torse" else []
 	var middles := PackedVector3Array() # le milieu et le haut du morceau de chaque sommet
 	var tops := PackedFloat32Array()
@@ -112,11 +117,11 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 			"tete":
 				out[i] = Vector2(1.0 - smoothstep(joints.neck.x, joints.neck.y, p.y), 0.0)
 			"bas":
-				out[i] = _hung(p)
+				out[i] = _hung(p, rigid)
 			"torse":
 				if hard and tops[i] > WAIST.y and 2.0 * p.y - tops[i] < WAIST.y:
 					continue # une pièce dure qui monte jusqu'à la poitrine y tient d'un bloc
-				out[i] = _hung(p) if p.y < WAIST.y else Vector2(_carried(p - Body.SHOULDER, joints),
+				out[i] = _hung(p, rigid) if p.y < WAIST.y else Vector2(_carried(p - Body.SHOULDER, joints),
 						_carried(Vector3(-p.x, p.y, p.z) - Body.SHOULDER, joints))
 	return out
 
@@ -124,7 +129,7 @@ static func weights(arrays: Array, piece: String, material: String, joints := HU
 ## La même surface, dont ce qui pend a des facettes assez petites pour plier (CREASE). Deux facettes voisines
 ## coupent leur arête commune au même milieu : rien ne s'ouvre.
 static func refined(arrays: Array, piece: String, material: String) -> Array:
-	if not _limb(piece) in ["torse", "bas"] or _hard(material):
+	if not _limb(piece) in ["torse", "bas"] or _hard(material) or is_stiff(material):
 		return arrays
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
@@ -378,13 +383,13 @@ static func _hand_part(p: Vector3, joints: Dictionary) -> float:
 
 
 ## Ce qui pend : de combien sous la ceinture, et devant (0) ou derrière (1). Au-dessus : 0, et de combien le
-## bassin le tient encore.
-static func _hung(p: Vector3) -> Vector2:
+## bassin le tient encore. rigid : un fourreau, tout entier derrière.
+static func _hung(p: Vector3, rigid := false) -> Vector2:
 	var fall := float(SKIRT.top) - p.y
 	if fall < HEM:
 		return Vector2(0.0, 1.0 - smoothstep(WAIST.x, WAIST.y, p.y))
 	var side: float = SKIRT.back.x + SKIRT.back.y * fall
-	return Vector2(minf(fall, 1.0), smoothstep(-side, side, p.z))
+	return Vector2(minf(fall, 1.0), 1.0 if rigid else smoothstep(-side, side, p.z))
 
 
 ## L'angle d'une direction avec la verticale, vers l'avant du modèle.
@@ -421,7 +426,12 @@ static func _past(above: float, blend: float) -> float:
 ## Une matière dure, dont chaque morceau reste d'un bloc.
 static func _hard(material: String) -> bool:
 	var is_a := func(start: String) -> bool: return material.begins_with(start)
-	return HARD.any(is_a) and not SUPPLE.any(is_a)
+	return HARD.any(is_a) and not SUPPLE.any(is_a) and not is_stiff(material)
+
+
+## La matière d'un long objet raide (STIFF).
+static func is_stiff(material: String) -> bool:
+	return STIFF in material
 
 
 ## Le morceau d'un seul tenant auquel appartient chaque sommet : son milieu, puis la hauteur de son sommet.

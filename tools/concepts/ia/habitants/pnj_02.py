@@ -191,7 +191,7 @@ def harpiste(draft, out):
     roux = ((96, 46, 24), (156, 82, 42), (198, 120, 70))
     k = hd.scale / 1000
     masse = lambda g: g.ell(hd.at(0, -6, -72), np.array([56, 52, 40]) * k, 0.02)
-    tete = Q.hair(h, 'tete', roux, line=[(-120, -78), (-60, -70), (-10, -34), (16, 14), (46, 44), (74, 62), (100, 70)], thick=7.5, length=0.075, gap=0.012, size=0.0085, style='raie', smooth=True, tris=1500, extra=masse, ears=True)
+    tete = Q.hair(h, 'tete', roux, line=[(-120, -78), (-60, -70), (-10, -34), (16, 14), (46, 44), (74, 62), (100, 70)], thick=7.5, soft=34, length=0.075, gap=0.012, size=0.0085, style='raie', smooth=True, tris=1500, extra=masse, ears=True)
     # tresse en couronne, à demi enfoncée dans les cheveux
     ring = []
     for q in np.linspace(0, math.tau, 40, endpoint=False):

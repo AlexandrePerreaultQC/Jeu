@@ -140,7 +140,7 @@ def capitaine(draft, out):
              scars=[([(39, 38, 84), (36, 30, 88), (34, 24, 90)], 1.3), ([(37, -14, 84), (35, -24, 86), (32, -33, 88)], 1.2)], eyes=dict(iris=((104, 124, 134), (56, 72, 84), (138, 142, 120)), red=0.12))
     nuque = hd.at(0, -46, -92)
     masse = lambda g: [g.ell(hd.at(0, -10, -72), np.array([56, 52, 38]) * k, 0.02), g.ell(nuque, np.array([30, 26, 20]) * k, 0.010)]
-    tete = Q.hair(h, 'tete', cendre, line=[(-120, -78), (-60, -70), (-10, -34), (16, 12), (46, 38), (74, 55), (100, 63)], thick=7.5, length=0.112, gap=0.0105, size=0.0066, style='arriere', gravity=0.12, sway=0.05, smooth=True, tris=2300, extra=masse, ears=True)
+    tete = Q.hair(h, 'tete', cendre, line=[(-120, -78), (-60, -70), (-10, -34), (16, 12), (46, 38), (74, 55), (100, 63)], thick=7.5, soft=34, length=0.112, gap=0.0105, size=0.0066, style='arriere', gravity=0.12, sway=0.05, smooth=True, tris=2300, extra=masse, ears=True)
     for s in (-1, 1):                                                       # deux nattes serrées de chaque côté, de la tempe à la nuque
         for n_, (a, b) in enumerate(((60, 54), (30, 78))):
             way = [(s * a * 0.94, b, 54 - 18 * n_), (s * (a + 12), b + 2, 6), (s * (a + 4), b - 26, -48), (s * 34, b * 0.2 - 14, -84), (s * 10, -40, -98)]

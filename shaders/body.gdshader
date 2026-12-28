@@ -46,8 +46,10 @@ const float SEWN = 0.06; // plus près que ça de la ceinture (m), le tissu y es
 const float PRESS = 0.85; // … et de cette part au plus : deux tissus qu'elle pousse gardent ainsi leur ordre
 const float LEAD = 0.11; // la jambe qui pousse le plus écarte ce passage d'autant (m)
 const vec2 ROUND = vec2(0.05, 0.04); // arrondi du tissu à la ceinture et au pli (m)
-// De combien se déplace un point du tissu : x, sa place d'un côté à l'autre ; fall, de combien il pend.
-vec3 sway(float x, float fall, float back) {
+const float STIFF = 0.5; // le vert d'un long objet raide, comme un fourreau (STIFF_MARK, soft_joints.gd)
+// De combien se déplace un point du tissu : x, sa place d'un côté à l'autre ; fall, de combien il pend ; supple :
+// 1, ou 0 pour ce qui ne plie pas au genou.
+vec3 sway(float x, float fall, float back, float supple) {
 	vec2 lead = clamp(4.0 * vec2(hang_front_left.x - hang_front_right.x, hang_back_left.x - hang_back_right.x), -1.0, 1.0);
 	float edge = LEAD * mix(lead.x, lead.y, back);
 	float right = smoothstep(edge - HALF, edge + HALF, x);
@@ -59,7 +61,7 @@ vec3 sway(float x, float fall, float back) {
 	float knee = way.z / rise.x; // longueur du tissu jusqu'au pli
 	float high = fall * fall / (fall + ROUND.x);
 	float past = fall - knee;
-	float low = 0.5 * (past + sqrt(past * past + ROUND.y * ROUND.y) - sqrt(knee * knee + ROUND.y * ROUND.y) + knee);
+	float low = supple * 0.5 * (past + sqrt(past * past + ROUND.y * ROUND.y) - sqrt(knee * knee + ROUND.y * ROUND.y) + knee);
 	vec2 before = vec2(1.0 - rise.x * cos(way.x), -rise.x * sin(way.x));
 	vec2 after = vec2(1.0 - rise.y * cos(way.y), -rise.y * sin(way.y));
 	float spare = max(abs(x) - LEG, 0.0) * sign(x); // ce qui dépasse des jambes retombe dessus
@@ -75,11 +77,11 @@ vec3 pushed(vec3 place, vec4 thigh, float side) {
 // Redresse la normale d'un point du tissu, d'après trois autres points tout proches. Aucun calcul de la
 // place n'y sert : le moteur dessine d'abord la seule profondeur, sans normale, et un calcul partagé y
 // tomberait à peine à côté (le tissu se couvrirait de points de la couleur du ciel).
-vec3 swayed(float at_x, vec3 normal, float fall, float back) {
+vec3 swayed(float at_x, vec3 normal, float fall, float back, float supple) {
 	const float NEAR = 0.01;
-	vec3 low = sway(at_x + 0.1 * NEAR, fall - NEAR, back + 0.01);
-	vec3 right = sway(at_x + NEAR, fall + 0.5 * NEAR, back + 0.01) - low;
-	vec3 left = sway(at_x - NEAR, fall + 0.4 * NEAR, back + 0.01) - low;
+	vec3 low = sway(at_x + 0.1 * NEAR, fall - NEAR, back + 0.01, supple);
+	vec3 right = sway(at_x + NEAR, fall + 0.5 * NEAR, back + 0.01, supple) - low;
+	vec3 left = sway(at_x - NEAR, fall + 0.4 * NEAR, back + 0.01, supple) - low;
 	vec3 x = vec3(1.0, 0.0, 0.0) + (1.4 * right - 1.5 * left) / (2.91 * NEAR);
 	vec3 y = vec3(0.0, 1.0, 0.0) - (1.1 * right + 0.9 * left) / (2.91 * NEAR);
 	const vec3 Z = vec3(0.0, 0.0, 1.0);
@@ -97,12 +99,12 @@ vec2 hung(vec3 rest, vec2 kept) {
 }
 
 // Déplace ce qui pend, ou ce qui plie à la taille.
-void hang(inout vec3 place, inout vec3 normal, float fall, float back) {
+void hang(inout vec3 place, inout vec3 normal, float fall, float back, float supple) {
 	float held = fall > 0.0 ? 1.0 - smoothstep(BEND.x, BEND.y, TOP - fall) : back; // par le bassin
 	float other = hang_top > SKIRT ? 1.0 - held : held; // par l'os qui ne porte pas la pièce
-	normal = part_turn(fall > 0.0 ? swayed(place.x, normal, fall, back) : normal, waist_turn, other);
-	place += sway(place.x, fall, back);
-	place += (pushed(place, hang_thigh_left, -1.0) + pushed(place, hang_thigh_right, 1.0)) * smoothstep(0.0, SEWN, fall);
+	normal = part_turn(fall > 0.0 ? swayed(place.x, normal, fall, back, supple) : normal, waist_turn, other);
+	place += sway(place.x, fall, back, supple);
+	place += (pushed(place, hang_thigh_left, -1.0) + pushed(place, hang_thigh_right, 1.0)) * smoothstep(0.0, SEWN, fall) * supple;
 	place = WAIST + part_turn(place - WAIST, waist_turn, other);
 }
 // Rotation autour de l'axe des épaules, sur le plan (y, z).
@@ -123,7 +125,7 @@ void vertex() {
 	}
 	if (VERTEX.y < hang_top) {
 		vec2 parts = hung(VERTEX, vec2(COLOR.b, 1.0 - COLOR.a));
-		hang(VERTEX, NORMAL, parts.x, parts.y);
+		hang(VERTEX, NORMAL, parts.x, parts.y, step(0.1, abs(COLOR.g - STIFF)));
 	} else {
 		VERTEX = joint_next_at + part_turn(VERTEX - joint_next_at, joint_next, 1.0 - COLOR.a);
 		NORMAL = part_turn(NORMAL, joint_next, 1.0 - COLOR.a);
