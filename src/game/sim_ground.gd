@@ -271,6 +271,17 @@ func walk_y(from: Vector3, to: Vector3) -> float:
 	return y
 
 
+## Ce qui porte un joueur annoncé ici : le sol, ou un escalier ou un plancher sur le bord
+## duquel repose sa capsule, le centre au-dessus du vide (pile de caisses, par exemple).
+func support_y(x: float, z: float, from: float) -> float:
+	var best := ground_y(x, z, from)
+	for side: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		var deck := decks.height(x + side.x * Decks.BODY, z + side.y * Decks.BODY, from)
+		if not is_nan(deck):
+			best = maxf(best, deck)
+	return best
+
+
 ## y : hauteur des pieds ; sans elle, au niveau du sol.
 func is_free(x: float, z: float, y := NAN) -> bool:
 	var limit := IslandData.HALF - 4.0

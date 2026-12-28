@@ -81,14 +81,16 @@ func _test_combat() -> void:
 	_check(is_equal_approx(_of(f, "damage_dealt"), lost + 3.0), "dégâts au-delà de la vie comptés")
 	_check(_of(f, "kills") == 1.0, "élimination non comptée")
 	_check(is_equal_approx(_of(other, "survived"), sim.time), "survie du mort")
-	# Événements : tête et parade.
+	# Événements : tête et parade. Le carreau de tout à l'heure a pu toucher la tête, selon le
+	# terrain : on compte ce que ces événements ajoutent.
+	var heads := _of(f, "headshots")
 	sim.events.assign([{"t": "arrow_end", "by": f.id, "hit": true, "head": true},
 			{"t": "arrow_end", "arrow": 9, "pos": Vector3.ZERO},
 			{"t": "blocked", "id": f.id, "by": 2, "parry": true},
 			{"t": "blocked", "id": f.id, "by": 2, "parry": false},
 			{"t": "slain", "id": 1001, "by": f.id}])
 	Stats.read(sim)
-	_check(_of(f, "headshots") == 1.0 and _of(f, "parries") == 1.0 and _of(f, "creatures") == 1.0,
+	_check(_of(f, "headshots") == heads + 1.0 and _of(f, "parries") == 1.0 and _of(f, "creatures") == 1.0,
 			"tête %d, parades %d, créatures %d" % [_of(f, "headshots"), _of(f, "parries"),
 					_of(f, "creatures")])
 
