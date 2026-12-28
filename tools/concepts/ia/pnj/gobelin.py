@@ -178,7 +178,7 @@ def un():
     p.bag('tete', b, 46)
     # --- Peinture
     G.peindre(p, v, 'olive', (206, 142, 22), 18, 0.65)
-    cu = S.cuivre(4, 0.42, 0.62, 0.9)
+    cu = U.cuivre_noirci(4, 0.42, 0.50)
     p.paint(toile_sac=toile_de_sac((60, 47, 31), (132, 108, 74), 5, mud=(0.72, 0.56)), etoffe_torchon=U.torchon((166, 154, 126), (112, 30, 25), 0.0160, 4, 0.5, (0, -0.036), 0.15), etoffe_tablier=U.torchon((160, 148, 120), (110, 30, 25), 0.0160, 6, 0.7, plan=True),
             etoffe_chiffon=lambda t: E.drap(t, (66, 18, 16), (132, 44, 34), 7, dirt=0.5), toile_bande=bandelettes((78, 66, 50), (150, 134, 106), 0.030, 6, mud=(-0.20, -0.33)),
             metal_poele=U.sourire(U.fonte(3), 0.142, 1.044), metal_marmite=U.fonte(8, 0.35, 0.30), metal_passoire=U.percer(lambda t: E.acier(t, (44, 45, 48), (150, 152, 154), 0.72, 0.20, 5, scratch=0.8), U.trous_passoire((0.96, 1.02))),

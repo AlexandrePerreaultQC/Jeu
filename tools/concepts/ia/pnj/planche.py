@@ -71,6 +71,20 @@ FICHES = {
              tete=1.70, rayon=0.50, lampes='0,1.86,-0.62,3.0,2.6,0.30,0.72,1.0;0,1.17,-0.60,1.8,1.2,0.25,0.75,1.0'),
         dict(titre='Le vieux baleinier', mots="Il a tué la baleine et porte ses os : mâchoire dressée derrière lui, côtes pour cuirasse, dents pour couronne, et le feu Saint-Elme au bout.",
              tete=1.62, rayon=0.46, lampes='0,2.10,-0.35,3.2,2.2,0.52,0.42,1.0;-0.45,1.55,-0.60,2.0,1.1,0.55,0.50,1.0;0.45,1.55,-0.60,2.0,1.1,0.55,0.50,1.0'))),
+    18: dict(nom='Gobelin', type='goblin', kind='goblin', arme='dagger', decor='stalagmites', instant=2, choix=(
+        dict(titre='Le ferrailleur', mots="Il a vidé la cuisine d'une auberge et se bat dedans : passoire en casque, poêle en plastron, couverts en jupe, et une râpe à fromage pour lanterne.",
+             tete=1.58, rayon=0.42, lampes='-0.42,1.70,-0.34,2.8,2.1,1.0,0.64,0.26;0.75,1.30,-1.30,2.6,0.6,1.0,0.60,0.30'),
+        dict(titre='Le champignonneur', mots="Il cultive les champignons luisants des grottes, et ils poussent aussi sur lui : grand chapeau qui éclaire son visage, bocaux de spores, dague de silex.",
+             tete=1.60, rayon=0.44, lampes='0,1.48,-0.60,2.0,1.5,0.30,1.0,0.86;-0.42,0.85,-0.55,1.6,0.9,0.30,1.0,0.86;0.20,1.55,0.55,1.8,1.0,0.30,1.0,0.86'),
+        dict(titre='Le rat des galeries', mots="Il creuse la nuit sous le château et revend ce qui brille : chandelle à miroir sur le front, hotte pleine de cristaux, et son rat apprivoisé sur la tête.",
+             tete=1.60, rayon=0.42, lampes='-0.10,1.68,-0.60,2.4,1.7,1.0,0.68,0.30;0.10,1.60,0.48,2.0,1.6,0.62,0.34,1.0;-0.45,0.95,-0.60,1.5,0.9,0.62,0.34,1.0'))),
+    19: dict(nom='Gobelin archer', type='goblin', kind='goblin_archer', arme='bow', decor='stalagmites', instant=2, choix=(
+        dict(titre='Le tireur de fourchettes', mots="Arc en ressorts de charrette, fourchettes pour flèches, culs de bouteille devant les yeux. Une botte au pied, parce que l'autre lui sert de carquois.",
+             tete=1.62, rayon=0.44, lampes='0,1.98,-0.42,3.0,2.2,1.0,0.66,0.28;-0.70,1.20,-1.30,2.6,0.7,1.0,0.60,0.30'),
+        dict(titre='Le semeur de spores', mots="Coiffé d'un champignon qui fond en encre, il tire des vesses-de-loup luisantes. Bocaux de spores en bandoulière, arc de racines qui bourgeonne encore.",
+             tete=1.64, rayon=0.46, lampes='0,1.46,-0.62,1.9,1.4,0.30,1.0,0.86;-0.05,1.10,-0.62,1.7,1.0,0.30,1.0,0.86;-0.20,1.62,0.55,1.9,1.1,0.30,1.0,0.86'),
+        dict(titre='Le tireur aveugle', mots="Né au fond des galeries, il vise à l'oreille : cristaux cousus sur le bandeau, arc fait des os d'une aile, et ses chauves-souris dorment sur leur perchoir.",
+             tete=1.62, rayon=0.46, lampes='0,1.52,-0.66,2.1,1.6,0.64,0.36,1.0;-0.15,1.72,0.42,2.2,1.5,0.64,0.36,1.0;-0.80,1.70,-1.30,3.4,0.7,1.0,0.80,0.70'))),
 }
 
 

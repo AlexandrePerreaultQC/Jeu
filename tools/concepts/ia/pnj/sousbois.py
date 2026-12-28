@@ -517,3 +517,263 @@ def arc_racine(lueur=LUEUR):
     w.bag('fleche', b, 50)
     matieres(w, lueur)
     return w
+
+
+# --- La vieille Amanite -----------------------------------------------------------------------------
+
+TRAMETE = ((44, 28, 30), (104, 60, 40), (58, 62, 74), (146, 102, 60), (80, 44, 38), (96, 98, 100), (166, 128, 82), (66, 46, 44), (190, 176, 146))
+
+
+def eventail(bag, mat, at, dehors, r, ouvert=2.6, seed=1, cols=9, rows=4, ecart=0.34, onde=0.10, epais=0.0036, roulis=0.0):
+    """Chapeau de tramète en éventail, pendu par son pied : il s'écarte du corps et gondole.
+    Tuile : S du pied au bord, V d'un côté à l'autre."""
+    rnd = random.Random(seed)
+    w = L.unit(np.asarray(dehors, float) * (1, 0, 1))
+    s = np.cross((0, 1.0, 0), w)
+    o = np.asarray(at, float)
+    ph = rnd.uniform(0, 6)
+    A_, T_ = np.linspace(-ouvert / 2, ouvert / 2, cols), np.linspace(0.05, 1, rows)
+    G = np.zeros((rows, cols, 3))
+    for i, t in enumerate(T_):
+        for j, a in enumerate(A_):
+            q = r * t * (1 + 0.07 * math.sin(3 * a + ph) * t) * (1 - 0.12 * abs(2 * a / ouvert) ** 3)
+            out = 0.004 + ecart * q * math.cos(a * 0.55) + onde * r * t * t * math.sin(4.6 * a + ph)
+            G[i, j] = o + s * math.sin(a + roulis) * q - (0, math.cos(a + roulis) * q, 0) + w * out
+    n = np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1))
+    n = L.unit(n if (n * w).sum() > 0 else -n)
+    S_, V_ = np.repeat(T_[:, None], cols, 1), np.linspace(0, 1, cols)
+    for face in (1, -1):
+        Q = G + n * epais * 0.5 * face
+        way = np.cross(Q[1, 0] - Q[0, 0], Q[0, 1] - Q[0, 0]) @ n[0, 0] * face
+        if way > 0:
+            bag.nappe(mat, Q, S_, V_)
+        else:
+            bag.nappe(mat, Q[:, ::-1], S_[:, ::-1], V_[::-1])
+
+
+def tramete_tile(seed=3, zones=TRAMETE):
+    """Tramète versicolore : zones veloutées brunes, bleues, rousses, liseré crème."""
+    zones = np.asarray(zones, F)
+
+    def paint(u, v):
+        q = np.stack([u * 5.0, v * 5.0, u * 0], 1).astype(F)
+        n = L.fbm(q, 1.3, 3, seed)
+        m = L.gnoise(np.stack([u * 60, v * 9, u * 0], 1).astype(F), seed + 1)
+        w = np.clip(v + 0.05 * n + 0.010 * m, 0, 0.999) * len(zones)
+        k = w.astype(int)
+        f = w - k
+        c = L.mix(zones[k], zones[np.minimum(k + 1, len(zones) - 1)], L.step(0.55, 1.0, f))
+        c = c * (1 + 0.12 * m - 0.38 * np.exp(-(((f - 0.52) / 0.10) ** 2)))[:, None]
+        return c * (0.72 + 0.28 * L.step(0.0, 0.3, v))[:, None]
+    return paint
+
+
+def _alveoles(p, seed=7):
+    d1, d2, _ = L.cells(p * np.array([1.0, 0.68, 1.0], F), 18.5, seed, 0.70)
+    return d2 - d1
+
+
+def morille(name, at, r=0.118, haut=0.140, mat='lueur_morille', tris=3200, seed=7):
+    """Tête de morille : cône creusé d'alvéoles profondes, crêtes serrées. Rend l'objet."""
+    c = np.asarray(at, float)
+    f = L.Field(L.ticks(c[0] - r * 1.25, c[0] + r * 1.25, 0.0036 * STEP), L.ticks(c[1] - haut * 1.15, c[1] + haut * 1.55, 0.0036 * STEP), L.ticks(c[2] - r * 1.25, c[2] + r * 1.25, 0.0036 * STEP))
+    f.ell(c + (0, -0.18 * haut, 0), (r, haut * 0.80, r * 0.94), 0.02)
+    f.ell(c + (0, 0.45 * haut, 0), (r * 0.66, haut * 0.86, r * 0.62), 0.06)
+    f.ell(c + (0, -1.05 * haut, 0), (r * 0.62, haut * 0.32, r * 0.60), 0.015, None, 'cut')
+    f.push(lambda q, n: -0.0230 * L.step(0.06, 0.34, _alveoles(q, seed)) + 0.0018 * L.fbm(q, 60, 2, 3), None, None, 0.040)
+    return f.object(name, mat, tris, tidy=False)
+
+
+def morille_peau(lueur=LUEUR, seed=7, crete=((64, 46, 32), (150, 126, 88))):
+    """Crêtes brunes, fond des alvéoles qui luit."""
+    clair, milieu, creux = (np.asarray(k, F) for k in lueur)
+
+    def paint(t):
+        w = L.pmap(lambda q: _alveoles(q, seed), t.P)
+        n = L.pmap(lambda q: L.fbm(q, 50, 3, 4), t.P)
+        m = L.pmap(lambda q: L.gnoise(q * F(260), 5), t.P)
+        c = L.mix(crete[0], crete[1], np.clip(0.55 + 0.7 * n + 0.25 * m, 0, 1))
+        c = L.mix(c, creux, L.step(0.07, 0.17, w))
+        c = L.mix(c, milieu, L.step(0.15, 0.32, w + 0.05 * n))
+        return L.mix(c, clair, L.step(0.34, 0.66, w + 0.12 * n) * 0.9), 0.0004 * m
+    return paint
+
+
+def petit(bag, at, way, haut, r, regard=(0, 0, 1.0), seed=1, peau='chapeau_petit', chair='chair_petit', yeux='lueur_petit'):
+    """Un des petits de l'Amanite : un champignon dodu à deux yeux ronds et sa bouche en o."""
+    rnd = random.Random(seed)
+    o, w = np.asarray(at, float), L.unit(np.asarray(way, float))
+    g = np.asarray(regard, float)
+    g = L.unit(g - w * (g @ w))
+    s = np.cross(w, g)
+    q = r * 0.52
+    L.tube(bag, chair, [o - w * 0.02, o + w * haut * 0.35, o + w * haut * 0.72, o + w * haut], [q * 1.10, q * 1.16, q * 0.96, q * 0.80], 10, n=7)
+    M_ = np.stack([np.cross(w, -g) * -1, w, -g], 1)
+    c = L.Kitbag()
+    R.tourne(c, peau, [(0.0, r * 0.80), (r * 0.42, r * 0.72), (r * 0.80, r * 0.42), (r, r * 0.04), (r * 0.96, -r * 0.08), (r * 0.60, 0.0), (0.0, r * 0.04)], 14, inner=0.0, warp=lambda a, d, y: (0.03 * d * math.sin(3 * a + seed), 0.0))
+    H.fusionne(bag, c, o + w * haut, M_)
+    e = o + w * haut * 0.60
+    for k in (-1, 1):
+        K.ball(bag, yeux, e + g * q * 0.93 + s * k * q * 0.42, q * rnd.uniform(0.17, 0.23), tuple(g), 4, 7, 0.7)
+    K.ball(bag, 'noir_petit', e + g * q * 0.98 - w * q * 0.42, q * 0.13, tuple(g), 4, 6, 0.5)
+
+
+def berceau(bag, ecorce_, mousse, at, axe, r=0.112, long=0.225, seed=3):
+    """Écorce roulée en berceau, ouverte vers l'extérieur, au bord déchiré."""
+    s = L.Kitbag()
+    A_ = np.linspace(math.pi - 2.15, math.pi + 2.15, 15)
+    rnd = np.random.default_rng(seed)
+    haut_ = rnd.uniform(-0.030, 0.022, 15)
+    G = np.array([[(r * (1 + 0.10 * t) * math.sin(a), long * t + haut_[j] * (t > 0.99), r * 0.92 * (1 + 0.10 * t) * math.cos(a) * -1) for j, a in enumerate(A_)] for t in (0.0, 0.33, 0.66, 1.0)])
+    n = L.unit(G * (1, 0, 1))
+    H.coque(s, ecorce_, G[::-1], 0.013, n[::-1])
+    fond_ = np.array([[(r * q * math.sin(a), 0.006, -r * 0.92 * q * math.cos(a)) for a in np.linspace(-math.pi, math.pi, 13)] for q in (0.02, 1.0)])
+    H.coque(s, ecorce_, fond_, 0.012, np.broadcast_to(np.array([0, -1.0, 0]), fond_.shape))
+    K.closed_tube(s, mousse, [(r * 0.86 * math.sin(a), long * 0.40 + 0.006 * math.sin(5 * a), -r * 0.78 * math.cos(a)) for a in np.arange(18) / 18 * math.tau], [0.026 + 0.005 * math.sin(4 * a) for a in np.arange(18) / 18 * math.tau], 6, (0, 1.0, 0))
+    M_ = np.asarray(axe, float)
+    H.fusionne(bag, s, at, M_)
+    return lambda x, y, z: np.asarray(at, float) + M_ @ np.array([x, y, z], float)
+
+
+def masse_morille(lueur=LUEUR):
+    """Masse de l'Amanite : une morille grosse comme une tête, serrée dans trois racines griffues."""
+    regime(1.0)
+    w = Perso('arme')
+    c = np.array([0.0, 0.850, 0.0])
+    w.put('arme', morille('morille', c, 0.122, 0.142))
+    b = L.Kitbag()
+    for k in range(3):                                                    # racines torsadées, puis griffes
+        ph = k * math.tau / 3
+        P = [(0.0125 * math.cos(ph + y * 11), y, 0.0125 * math.sin(ph + y * 11)) for y in np.linspace(-0.165, 0.660, 12)]
+        d = np.array([math.cos(ph + 0.4), 0, math.sin(ph + 0.4)])
+        P += [d * 0.052 + (0, 0.712, 0), d * 0.118 + (0, 0.752, 0), d * 0.150 + (0, 0.835, 0), d * 0.152 + (0, 0.915, 0), d * 0.186 + (0, 0.985, 0)]
+        n = 44
+        Q = L.spline(np.array(P, float), n)
+        rr = np.interp(np.linspace(0, 1, n), [0, 0.62, 0.74, 0.90, 1.0], [0.0125, 0.0135, 0.0160, 0.0125, 0.0010]) * (1 + 0.12 * np.sin(np.arange(n) * 1.7 + k))
+        L.tube(b, 'racine_brune', Q, rr, 6)
+        for f, side in ((0.80, 1), (0.90, -1)):                             # épines des griffes
+            i = int(f * (n - 1))
+            L.tube(b, 'racine_brune', [Q[i], Q[i] + d * 0.026 + (0, 0.012 * side, 0), Q[i] + d * 0.050 + (0, 0.030 * side, 0)], [0.0100, 0.0062, 0.0008], 5, n=4)
+    a = np.linspace(0, 9 * math.tau, 72)
+    K.rope(b, 'corde', [(0.0275 * math.cos(q), 0.075 - 0.150 * k / 71, 0.0275 * math.sin(q)) for k, q in enumerate(a)], 0.0066, 72, sides=5)
+    bouquet(b, (0.020, 0.668, -0.018), (0.55, 0.75, -0.55), 4, 0.026, 8, 0.026)
+    bouquet(b, (-0.022, 0.560, 0.012), (-0.8, 0.6, 0.3), 3, 0.019, 12, 0.018)
+    bouquet(b, (0.016, 0.300, -0.018), (0.5, 0.5, -0.8), 2, 0.016, 15, 0.014)
+    for at, way, ln in (((0.018, 0.610, 0.010), (0.8, 0.5, 0.5), 0.085), ((-0.018, 0.640, -0.012), (-0.8, 0.4, -0.6), 0.075), ((0.0, 0.200, 0.022), (0.2, 0.6, 1.0), 0.060)):
+        feuille(b, 'feuille_0', at, way, np.array([-way[2], 0.6, way[0]]), ln, ln * 0.52)
+    K.snail(b, 'escargot_coquille', 'escargot_corps', (-0.024, 0.430, -0.010), (-0.8, 0.0, -0.5), (0.1, 1.0, 0.0), 0.020)
+    w.bag('arme', b, 50)
+    matieres(w, lueur)
+    w.paint(lueur_morille=morille_peau(lueur))
+    w.finesse('arme_lueur_morille', 1.2)
+    return w
+
+
+def dessin_oeil(x, y):
+    """Distance (m) au dessin gravé sur le bouclier : un œil qui voit tout, trois champignons."""
+    d = np.full(len(x), 1.0, F)
+
+    def trait(pts, w):
+        nonlocal d
+        P = np.asarray(pts, F)
+        for a, b in zip(P, P[1:]):
+            ab = b - a
+            k = np.clip(((x - a[0]) * ab[0] + (y - a[1]) * ab[1]) / F(ab @ ab + 1e-9), 0, 1)
+            d = np.minimum(d, np.hypot(x - a[0] - k * ab[0], y - a[1] - k * ab[1]) - F(w))
+    s = np.linspace(-1, 1, 17)
+    for e in (-1, 1):                                                     # paupières
+        trait([(0.188 * q, 0.020 + e * 0.098 * (1 - q * q) ** 0.8) for q in s], 0.0040)
+    trait([(0.205 * q, 0.026 + 0.128 * (1 - q * q) ** 0.8) for q in s[2:-2]], 0.0026)
+    for k in range(11):                                                   # cils en racines
+        a = -1.15 + 2.30 * k / 10
+        r0, r1 = 0.150, 0.198 + 0.020 * (k % 2)
+        trait([(1.05 * r0 * math.sin(a), 0.026 + r0 * math.cos(a)), (1.05 * r1 * math.sin(a + 0.05), 0.026 + r1 * math.cos(a + 0.05))], 0.0030)
+    for cx, cy, g in ((0.0, -0.212, 0.066), (-0.128, -0.150, 0.046), (0.130, -0.152, 0.048)):    # champignons
+        a = np.linspace(-math.pi / 2, math.pi / 2, 11)
+        trait([(cx + g * math.sin(q), cy + g * 0.80 * math.cos(q)) for q in a] + [(cx - g, cy)], 0.0032)
+        trait([(cx - g * 0.20, cy), (cx - g * 0.26, cy - g * 0.95), (cx + g * 0.26, cy - g * 0.95), (cx + g * 0.20, cy)], 0.0028)
+        for q in (-0.45, 0.05, 0.50):
+            trait([(cx + g * q, cy + g * 0.36), (cx + g * (q + 0.02), cy + g * 0.37)], g * 0.075)
+    return d
+
+
+def bouclier_grave(lueur=LUEUR):
+    """Bouclier de l'Amanite : un polypore plus large qu'elle. Sur sa face pâle, elle a gravé un œil
+    qui voit tout ; une vesse-de-loup luisante en fait la prunelle."""
+    regime(1.0)
+    w = Perso('bouclier')
+    tour = lambda a: 0.336 * (1 + 0.030 * np.sin(3 * a + 0.6) + 0.022 * np.sin(5 * a + 2.0) + 0.012 * np.sin(9 * a))
+    bord = lambda X_, Y: tour(np.arctan2(X_, Y + F(0.030))) * F(1.0) - np.hypot(X_, (Y + F(0.030)) * F(0.93))
+    creux = lambda X_, Y: -0.044 * (1 - np.clip((X_ / 0.35) ** 2 + ((Y + 0.03) / 0.38) ** 2, 0, 1))
+    f = L.Field(L.ticks(-0.385, 0.385, 0.0046 * STEP), L.ticks(-0.440, 0.395, 0.0046 * STEP), L.ticks(-0.104, 0.052, 0.0040 * STEP))
+
+    def dalle(X_, Y, Z):
+        e = bord(X_, Y)
+        gros = F(0.0085) + F(0.0155) * np.exp(-((e - F(0.016)) / F(0.022)) ** 2).astype(F)     # lèvre épaisse du bord
+        return np.maximum(-e, np.abs(Z - creux(X_, Y)) - gros).astype(F)
+    f.shape(dalle, [a[0] for a in f.ax], [a[-1] for a in f.ax], 0.004)
+    f.push(lambda q, n: 0.0016 * L.fbm(q, 16, 3, 5) + 0.0030 * np.sin(bord(q[:, 0], q[:, 1]) * 210 + 1.5 * L.gnoise(q * F(14), 3)) * L.step(0.075, 0.030, bord(q[:, 0], q[:, 1])), None, None, 0.03)
+    w.put('bouclier', f.object('conque', 'chair_polypore', 2700, tidy=False))
+    b = L.Kitbag()
+    z = lambda x, y: float(creux(F(x), F(y)))
+    centre = np.array([0.0, 0.018, z(0, 0.018) - 0.006])
+    s_ = L.Kitbag()
+    R.tourne(s_, 'lueur_prunelle', [(0.0, 0.038), (0.022, 0.034), (0.042, 0.022), (0.054, 0.006), (0.058, -0.004)], 22, inner=0.0)
+    H.fusionne(b, s_, centre, X_vers((0, 0, -1.0)))
+    K.closed_tube(b, 'racine_brune', [centre + (0.060 * math.sin(a), 0.060 * math.cos(a), 0.001) for a in np.arange(22) / 22 * math.tau], [0.0085 + 0.0018 * math.sin(5 * a) for a in np.arange(22) / 22 * math.tau], 6, (0, 0, 1.0))
+    au_bord = lambda a, k=0.97, out=0.0: np.array([tour(a) * k * math.sin(a), tour(a) * k * math.cos(a) / 0.93 - 0.030, z(tour(a) * k * math.sin(a), tour(a) * k * math.cos(a) / 0.93 - 0.030) - out])
+    for a, n_, size, seed in ((2.35, 5, 0.034, 3), (-2.75, 3, 0.027, 6), (-0.95, 4, 0.030, 9), (0.62, 3, 0.024, 12)):   # champignons du bord
+        q = au_bord(a, 0.95, 0.018)
+        bouquet(b, q, L.unit(np.array([math.sin(a) * 0.7, math.cos(a) * 0.5 + 0.5, -0.75])), n_, size, seed, 0.034)
+    K.snail(b, 'escargot_coquille', 'escargot_corps', au_bord(1.45, 0.86, 0.014), (0.1, 0.1, -1.0), (0.2, 1.0, 0.0), 0.034)
+    for s in (-1, 1):                                                     # les racines qui le portent débordent en haut
+        racine(b, 'racine_brune', [(s * 0.050, 0.10, 0.030), (s * 0.085, 0.27, 0.030), (s * 0.102, 0.348, 0.012), (s * 0.128, 0.346, -0.036), (s * 0.158, 0.285, -0.056), (s * 0.176, 0.225, -0.052)], 0.020, 0.005, 6, 24, 5 + s, 0.14, 2)
+        racine(b, 'racine_brune', [(s * 0.070, -0.12, 0.030), (s * 0.150, -0.28, 0.030), (s * 0.215, -0.335, 0.000), (s * 0.240, -0.285, -0.048)], 0.017, 0.005, 6, 18, 9 + s, 0.14, 2)
+    for y in (0.12, -0.12):                                               # énarmes
+        L.tube(b, 'racine_brune', [(-0.090, y, 0.012), (-0.062, y, 0.050), (0.0, y, 0.060), (0.062, y, 0.050), (0.090, y, 0.012)], [0.016] * 5, 6, n=9)
+    w.bag('bouclier', b, 50)
+
+    def chair(t):
+        x, y = t.P[:, 0], t.P[:, 1]
+        devant = (t.N[:, 2] < 0.15)
+        e = bord(x, y)
+        n = L.pmap(lambda q: L.fbm(q, 11, 4, 4), t.P)
+        m = L.pmap(lambda q: L.fbm(q, 48, 3, 5), t.P)
+        pores = L.pmap(lambda q: L.gnoise(q, 6), t.P * F(520)) * t.fine(0.0022)
+        c = L.mix((112, 98, 76), (172, 156, 126), np.clip(0.58 + 0.75 * n + 0.18 * m + 0.10 * pores, 0, 1))
+        c = L.mix(c, (96, 58, 40), np.clip(L.step(0.10, 0.55, n - 0.5 * m) * 0.45, 0, 1))
+        k = e + 0.006 * m                                                  # croûte brune zonée au bord
+        zone = 0.5 + 0.5 * np.sin(k * 420)
+        crust = L.mix((46, 29, 24), (126, 78, 46), np.clip(zone * 0.8 + 0.5 * m, 0, 1))
+        c = L.mix(c, crust, L.step(0.066, 0.052, k))
+        c = L.mix(c, (186, 168, 130), np.exp(-(((e - 0.004) / 0.006) ** 2)) * 0.6)
+        g = dessin_oeil(x, y) + 0.0010 * m
+        iris = np.abs(np.hypot(x, y - F(0.018)) - F(0.074)) - F(0.0022)
+        ligne = L.step(0.0009, -0.0009, np.minimum(g, iris)) * devant * L.step(0.062, 0.072, e)
+        c = L.mix(c, (118, 78, 52), np.exp(-((np.maximum(np.minimum(g, iris), 0) / 0.0042) ** 2)) * devant * L.step(0.062, 0.072, e) * 0.35)
+        c = L.mix(c, (42, 25, 20), ligne * (0.92 + 0.3 * m))
+        dos_ = L.mix((40, 27, 22), (92, 62, 42), np.clip(0.5 + 0.9 * n + 0.3 * np.sin(e * 260), 0, 1))
+        c = np.where(devant[:, None], c, dos_)
+        return c, 0.0006 * m - 0.0016 * ligne + 0.0003 * pores
+    matieres(w, lueur)
+
+    def prunelle(t):
+        x, y = t.P[:, 0], t.P[:, 1] - F(0.018)
+        q = np.hypot(x, y)
+        a = np.arctan2(x, y)
+        n = L.gnoise(np.stack([np.cos(a) * 9, np.sin(a) * 9, q * 30], 1).astype(F), 4)
+        c = L.mix(lueur[0], lueur[1], np.clip(L.step(0.010, 0.040, q) + 0.25 * n, 0, 1))
+        c = L.mix(c, lueur[2], L.step(0.038, 0.056, q))
+        fente = np.abs(x) - F(0.0100) * np.sqrt(np.maximum(1 - (y / F(0.044)) ** 2, 0))
+        return L.mix(c, (6, 10, 12), L.step(0.0012, -0.0008, fente)), np.zeros(len(t), F)
+    w.paint(chair_polypore=chair, lueur_prunelle=prunelle)
+    w.finesse('bouclier_lueur_prunelle', 1.5)
+    return w
+
+
+def X_vers(axe, haut=(0, 1, 0)):
+    """Comme cuisine.vers : l'axe y d'un objet tourné vers axe, son devant (-z) vers haut."""
+    n = L.unit(np.asarray(axe, float))
+    u = np.asarray(haut, float)
+    u = L.unit(u - n * (u @ n))
+    return np.stack([np.cross(n, -u), n, -u], 1)

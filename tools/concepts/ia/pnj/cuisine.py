@@ -675,7 +675,7 @@ def couronne_lustre(bag, laiton, cuivre, couvert, verre, cire, meche, flamme, at
         L.tube(s, laiton, [w * 0.188 + (0, 0.022, 0), w * 0.214 + (0, 0.004, 0), w * 0.246 + (0, -0.004, 0), w * 0.274 + (0, 0.012, 0), w * 0.280 + (0, 0.036, 0)], [0.0080, 0.0066, 0.0062, 0.0062, 0.0074], 6, n=10)
         L.tube(s, laiton, [w * 0.236 + (0, -0.002, 0), w * 0.232 + (0, 0.020, 0), w * 0.246 + (0, 0.026, 0), w * 0.250 + (0, 0.014, 0)], [0.0044, 0.0040, 0.0034, 0.0020], 5, n=7)
         cup = w * 0.280 + (0, 0.040, 0)
-        R.tourne(s, laiton, [(0.0265, 0.010), (0.0285, 0.008), (0.0225, 0.001), (0.0090, -0.005), (0.0, -0.007)], 12, cup, inner=0.0022)
+        R.tourne(s, laiton, [(0.0265, 0.010), (0.0285, 0.008), (0.0225, 0.001), (0.0090, -0.005), (0.0, -0.007)], 12, cup, inner=0.0)
         high = 0.050 + 0.022 * ((k * 5) % 3)
         lumieres.append(X.bougie(s, cire, meche, flamme, cup + (0, 0.004, 0), 0.0135, high, k + 2, size=1.75))
         for j, (r, y) in enumerate(((0.262, 0.000), (0.216, -0.002))):      # pendeloques
@@ -801,7 +801,7 @@ def plaque_foyer():
     for q in np.linspace(-0.10, 0.03, 8):
         f.path([(x * 0.94, y, q) for x, y in bouche], [0.012, 0.036, 0.043, 0.036, 0.012], 0.002, 30, 'cut')
     f.push(lambda q, n: 0.0016 * L.fbm(q, 20, 4, 5) + 0.0010 * L.gnoise(q * F(150), 6))
-    w.put('bouclier', f.object('plaque', 'metal_fonte', 4200, tidy=False))
+    w.put('bouclier', f.object('plaque', 'metal_fonte', 3300, tidy=False))
     b = L.Kitbag()
     feu = lambda pts, back: np.array([[(x, y, z(x, y) + back) for x, y in row] for row in pts])
     for s in (-1, 1):                                                     # braise derrière les yeux

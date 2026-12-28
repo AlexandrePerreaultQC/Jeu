@@ -70,7 +70,7 @@ def un():
     p = Perso('corps')
     rnd = random.Random(201)
     v = G.Tete(largeur=1.14, crane=0.98, machoire=1.26, menton=1.10, galoche=0.45, joues=1.45, pommettes=1.15, arcade=1.2, fronce=1.1, leve=0.16, tombe=0.30, oreille=0.94, oreille_haut=1.05, sourire=1.20, gueule=0.95, bouche=1.12, nez=0.95, nez_gros=1.55, crochu=0.5, bosse=0.8, oeil=0.98, verrues=10, gras=0.9, dechire=((-1, 0.66, 1.0, 0.017),), seed=201)
-    vol = G.nu(p, v, ventre=1.32, maigre=0.0, bosse=0.95, gros=1.26, carrure=1.10, dents=dict(haut=8, bas=8, crocs=(0.62, 0.052), seed=5, manque=0.10))
+    vol = G.nu(p, v, ventre=1.32, maigre=0.0, bosse=0.95, gros=1.26, carrure=1.10, dents=dict(haut=8, bas=8, crocs=(0.62, 0.052), seed=5, manque=0.10), tris=(1300, 900, 4300))
     trunk = vol['tronc']
     # Bassin : jupon de sac, plaques à four en tassettes, chapelets
     ob, sac = jupon(trunk, 0.585, (0.292, 0.262), 10, 0.013, 0.045, 23, mat='toile_sac', tris=1000, r0=(0.222, 0.196))
@@ -230,9 +230,9 @@ def un():
     p.bag('tete', b, 46)
     p.feux = feux
     # --- Peinture
-    G.peindre(p, v, 'mousse', (214, 96, 26), 41, 0.55)
+    G.peindre(p, v, 'marais', (214, 96, 26), 41, 0.55)
     cu = U.cuivre_noirci(4, 0.42, 0.60)
-    nappe = U.torchon((158, 146, 120), (100, 24, 22), 0.0340, 8, 0.62, plan=True)
+    nappe = U.torchon((136, 124, 100), (84, 22, 21), 0.0340, 8, 0.75, plan=True)
     p.paint(metal_cuivre=cu, metal_fers=acier(0.50, 0.6, 4), metal_plaque_four=U.fonte(9, 0.7, 0.42), metal_lame=acier(0.35, 1.0, 8), metal_laiton=lambda t: E.laiton(t, seed=5, verdigris=0.35), metal_or=lambda t: E.laiton(t, (120, 80, 24), (232, 184, 84), 7, 0.0, 0.9), metal_boucle=lambda t: E.laiton(t, seed=3),
             metal_couvert=lambda t: E.acier(t, (48, 47, 46), (156, 152, 144), 0.85, 0.14, 6, scratch=0.7), metal_gaufre=U.gaufre(U.fonte(5, 0.5, 0.30)), metal_verre=lambda t: (L.mix((56, 74, 84), (186, 204, 206), L.step(-0.3, 0.8, t.N[:, 1] + 0.3 * np.sin(t.V * 900))), np.zeros(len(t), F)),
             etoffe_nappe=armoiries(nappe), etoffe_serviette=U.torchon((160, 150, 124), (44, 60, 92), 0.0170, 5, 0.7, (0, -0.030), 0.155), etoffe_bavoir=U.torchon((160, 150, 124), (44, 60, 92), 0.0170, 6, 0.95, plan=True), etoffe_manique=U.torchon((128, 116, 92), (104, 58, 30), 0.0300, 7, 0.8, (0, -0.010), 0.060),
@@ -244,5 +244,175 @@ def un():
     return p, U.bassinoire(), U.plaque_foyer()
 
 
+
+def deux():
+    """La vieille Amanite : la mère de tout le sous-bois. Chapeau rouge grand comme un parapluie,
+    robe à volants de tramètes, épaules de fougères, collier d'escargots, pipe de racine ; ses
+    petits regardent derrière elle depuis leur berceau d'écorce."""
+    fresh()
+    regime(0.60)
+    p = Perso('corps')
+    rnd = random.Random(202)
+    v = G.Tete(largeur=1.06, crane=0.96, machoire=1.02, menton=1.40, galoche=1.0, joues=0.70, pommettes=1.28, arcade=1.15, fronce=0.3, leve=-0.66, tombe=0.95, oreille=1.10, oreille_haut=0.95, sourire=0.95, gueule=0.42, bouche=0.92, nez=1.22, nez_gros=1.25, crochu=1.6, bosse=1.4, oeil=1.06, ouvert=0.70, rides=1.35, verrues=15, seed=202)
+    vol = G.nu(p, v, ventre=1.15, maigre=0.25, bosse=1.22, gros=1.08, carrure=0.98, mamelles=0.85, dents=dict(haut=4, bas=4, crocs=(0.50, 0.030), seed=8, manque=0.35), tris=(1700, 1100, 4400))
+    trunk = vol['tronc']
+    # Robe : mousse dessous, quatre volants de tramètes
+    ob, robe = jupon(trunk, 0.490, (0.292, 0.268), 9, 0.012, 0.030, 9, name='robe', mat='mousse_masse', tris=1000, froisse=0.0090)
+    p.put('bassin', ob)
+    low, voile = L.Kitbag(), L.Kitbag()
+    bord = lambda a: 0.858 - 0.030 * math.cos(a)
+    for k, (dy, r, n) in enumerate(((0.246, 0.136, 14), (0.170, 0.132, 13), (0.094, 0.126, 13), (0.020, 0.118, 12))):
+        for j in range(n):
+            a = math.tau * (j + 0.5 * (k % 2) + rnd.uniform(-0.10, 0.10)) / n
+            q = np.asarray(H._around(robe, bord(a) - dy + rnd.uniform(-0.010, 0.010), a, VENTRE, 0.006 + 0.003 * k), float)
+            D.eventail(voile, 'tramete', q, (math.sin(a), 0, -math.cos(a)), r * rnd.uniform(0.94, 1.10), 2.95, 20 * k + j, 10, 4, 0.26, 0.075, 0.0036, rnd.uniform(-0.10, 0.10))
+    ring = np.array([H._around(robe, bord(a), a, VENTRE, 0.004) for a in np.arange(30) / 30 * math.tau], float)
+    D.tresse(low, 'racine_brune', ring, L.unit((ring - (0, 0, VENTRE[1])) * (1, 0, 1)), 0.0145, 11, 5, 66)
+    for a, n_, size in ((0.10, 5, 0.036), (1.75, 3, 0.028), (3.6, 4, 0.030)):
+        q = np.asarray(H._around(robe, bord(a) + 0.004, a, VENTRE, 0.022), float)
+        D.bouquet(low, q, L.unit(np.array([math.sin(a) * 0.8, 0.9, -math.cos(a) * 0.8])), n_, size, int(a * 10), 0.030)
+    for k, (a, drop) in enumerate(((-0.66, 0.030), (-0.98, 0.060), (0.86, 0.040))):     # bocaux de remèdes
+        q = np.asarray(H._around(robe, bord(a) - 0.010, a, VENTRE, 0.074), float)
+        D.bocal(low, q + (0, -drop, 0), 0.036 - 0.004 * k, 0.086 - 0.008 * k)
+        K.rope(low, 'corde', [q + (0, -drop, 0), q + (0, 0.012, 0) - np.array([math.sin(a), 0, -math.cos(a)]) * 0.030], 0.0032, 3, sides=4)
+    p.bag('bassin', low, 50)
+    p.bag('bassin', voile, 60, False)
+    # Corsage : écorce de bouleau noir lacée, mousse aux seins et aux épaules
+    bag = L.Kitbag()
+    mousse, ou = gilet(p, trunk, lambda q, n: 0.0060 * L.fbm(q, 42, 3, 5) + 0.0040 * L.gnoise(q * F(120), 6), 'mousse_masse', (1500, 420), 0.0110, bras=0.250, cou=(0.158, 0.146))
+    tour = lambda q: np.arctan2(q[:, 0], VENTRE[1] - q[:, 2])
+    haut_ = lambda a: 1.128 - 0.034 * np.cos(2 * a) - 0.020 * np.cos(a)
+    lattes = lambda q, n: 0.0036 * np.abs(np.sin(tour(q) * 8.5)) ** 0.6 + 0.0018 * L.gnoise(q * np.array([60, 160, 60], F), 7) - 0.0060 * np.exp(-(q[:, 0] / 0.0085) ** 2) * (q[:, 2] < 0)
+    ob, corset = H.couche(mousse, lambda q: np.minimum(q[:, 1] - 0.876, haut_(tour(q)) - q[:, 1]) / 0.006, 0.0090, 'corset', 'ecorce_corset', 1150, lattes, lo=(-0.33, 0.86, -0.38), hi=(0.33, 1.22, 0.30), cadre=True)
+    p.put('torse', ob)
+    p.cache('gilet_haut', lambda q: (q[:, 1] > 0.890) & (q[:, 1] < 1.055))
+    p.cache('gilet_bas', lambda q: q[:, 1] > 0.890)
+    for k in range(6):
+        y = 1.070 - 0.032 * k
+        for e in (-1, 1):
+            P = [np.asarray(corset.front(x, y + e * x * 0.40), float) for x in (-0.034, 0.0, 0.034)]
+            L.tube(bag, 'racine_brune', [P[0] + (0, 0, 0.001), P[1] + (0, 0, -0.009), P[2] + (0, 0, 0.001)], 0.0046, 4, n=5)
+    # Pèlerine de mousse et fougères en grand col
+    hem = lambda a: 1.330 - (0.070 if math.cos(a) > 0 else 0.130) * abs(math.cos(a)) ** 1.5
+    Gm, Nm = H.mantelet(bag, 'mousse_masse', mousse, hem, 0.52, 0.86, 1.462, 6, 25, 0.014, 0.012, folds=9, fold=0.010, jag=lambda u: 0.10 * math.sin(u * 40), seed=6)
+    for i, long in ((5, 0.075), (3, 0.060)):
+        row, nor = K.resample(Gm[i], 36), L.unit(K.resample(Nm[i], 36))
+        D.frange_mousse(bag, mousse, row + nor * 0.006, long, 10 + i, gap=0.023)
+    fern = L.Kitbag()
+    for k in range(7):                                                    # col de fougères, du côté gauche au côté droit par l'arrière
+        a = 1.45 + (math.tau - 2.90) * k / 6
+        w = np.array([math.sin(a), 0, -math.cos(a)])
+        q = np.asarray(H._around(mousse, 1.425, a, (0, 0.02), 0.004), float)
+        K.fern(fern, 'feuille_0', 'racine_brune', q, L.unit(w * 0.95 + (0, 0.62, 0)), 0.245 + 0.02 * (k % 2), 0.090, 9, 0.62, 30 + k)
+    p.bag('torse', fern, 60, False)
+    # Collier d'escargots, de glands et de rosée
+    neck = np.array([H._around(mousse, 1.322 - 0.115 * math.cos(a * 1.25), a, VENTRE, 0.016) for a in np.linspace(-0.98, 0.98, 21)], float)
+    K.rope(bag, 'corde', neck, 0.0046, 40, sides=4)
+    for k, i in enumerate((2, 5, 8, 10, 12, 15, 18)):
+        q = neck[i]
+        n = L.unit(q * (1, 0, 1) - (0, 0, VENTRE[1] + 0.03))
+        if k in (1, 3, 5):                                                # coquilles
+            r = 0.036 if k == 3 else 0.027
+            t = np.linspace(0, 1, 18)
+            a = t * math.tau * 2.1
+            rr = r * (0.10 + 0.78 * t ** 1.2)
+            s = np.cross((0, 1.0, 0), n)
+            P = q + (0, -r * 0.92, 0) + n * r * 0.30 + np.cos(a)[:, None] * rr[:, None] * s + np.sin(a)[:, None] * rr[:, None] * np.array([0, 1.0, 0]) + ((1 - t) * r * 0.45)[:, None] * n
+            L.tube(bag, 'escargot_coquille', P, r * (0.12 + 0.40 * t ** 1.1), 6, unit=True)
+        elif k in (0, 6):
+            K.ball(bag, 'lueur_spores', q + n * 0.012 + (0, -0.022, 0), 0.0135, tuple(n), 5, 8)
+        else:                                                             # glands
+            K.ball(bag, 'gland', q + n * 0.010 + (0, -0.024, 0), 0.0125, (0, 1.0, 0), 5, 8, 1.35)
+            K.dome(bag, 'gland_cupule', q + n * 0.010 + (0, -0.014, 0), (0, 1.0, 0), 0.0145, 0.7, 8, 2)
+    # Dans le dos : le berceau d'écorce et les trois petits
+    axe = X.repere((0, 0.0, 1.0), (0, 1.0, 0.16))
+    dans = D.berceau(bag, 'ecorce_souche', 'mousse_masse', (0.0, 0.985, 0.345), axe, 0.118, 0.215)
+    for k, (x, z, high, r, lean) in enumerate(((0.000, -0.020, 0.255, 0.066, 0.02), (-0.066, 0.012, 0.195, 0.052, -0.30), (0.062, 0.006, 0.170, 0.048, 0.34))):
+        D.petit(bag, dans(x, 0.060, z), (-lean, 1.0, 0.12), high, r, (-lean * 0.6, 0.0, 1.0), 3 + k)
+    for s in (-1, 1):
+        D.racine(bag, 'racine_brune', pousse(mousse, [(s * 0.105, 1.060, 0.235), (s * 0.160, 1.260, 0.225), (s * 0.180, 1.430, 0.100), (s * 0.160, 1.440, -0.050), (s * 0.130, 1.340, -0.130), (s * 0.150, 1.160, -0.170)], 0.024), 0.018, 0.008, 6, 26, 3 + s, 0.12, 3)
+        D.racine(bag, 'racine_brune', pousse(mousse, [(s * 0.100, 1.010, 0.230), (s * 0.200, 1.010, 0.120), (s * 0.225, 0.990, -0.020)], 0.026), 0.016, 0.007, 6, 16, 7 + s, 0.12, 2)
+    p.bag('torse', bag, 50)
+    # Bras : fougères qui retombent, manches de mousse, bracelets de racines
+    b, fern = L.Kitbag(), L.Kitbag()
+    arm = vol['bras']
+    for k, a in enumerate((0.55, 1.15, 1.75, 2.45)):
+        w = np.array([math.sin(a), 0, -math.cos(a)])
+        K.fern(fern, 'feuille_%d' % (0 if k != 2 else 1), 'racine_brune', np.array([0.010, 0.074, 0.0]) + w * 0.050, L.unit(w + (0, 0.30, 0)), 0.225, 0.084, 8, 1.05, 50 + k)
+    for y, long in ((0.030, 0.085), (-0.030, 0.085)):
+        D.frange_mousse(b, arm, np.array([H._around(arm, y, a, (0, 0), 0.004) for a in np.linspace(0.1, math.tau, 20)]), long, int(90 + y * 300), gap=0.023)
+    D.racines_bras(b, 'racine_brune', arm, -0.120, -0.210, 0.0088, 1.5, n=20, seed=3)
+    p.bag('bras_d', b, 50)
+    p.bag('bras_d', fern, 60, False)
+    b = L.Kitbag()
+    fore = vol['avant']
+    H.fut(b, 'ecorce_corset', fore, (-0.055, -0.110, -0.165, -0.210), 14, 0.010, (0, -0.010), 0.0050, 0.0044, 'racine_brune')
+    D.racines_bras(b, 'racine_brune', fore, -0.040, -0.228, 0.0078, 1.7, (0, -0.010), 24, 5, 0.016)
+    D.bouquet(b, H._around(fore, -0.115, 1.30, (0, -0.010), 0.014), (1.0, 0.45, -0.20), 4, 0.025, 4, 0.026)
+    G.deux_cotes(p, 'avant_bras', b, 50)
+    # Jambes
+    b = L.Kitbag()
+    shin = vol['tibia']
+    for y, long in ((-0.060, 0.080), (-0.125, 0.080), (-0.190, 0.080)):
+        D.frange_mousse(b, shin, np.array([H._around(shin, y, a, (0, 0), 0.006) for a in np.linspace(0, math.tau, 18)[:-1]]), long, int(-y * 400), gap=0.024, closed=True)
+    D.racines_bras(b, 'racine_brune', shin, -0.200, -0.300, 0.0088, 1.6, n=20, seed=9)
+    p.bag('tibia_d', b, 50)
+    # Tête : le grand chapeau, son voile dans la nuque, sa marmaille au sommet
+    b = L.Kitbag()
+    at, r, haut = (0.0, 1.586, -0.060), 0.372, 0.176
+    sur = D.chapeau(b, 'dessus_amanite', 'lueur_lamelles', at, r, haut, 8, 0.13, -0.05, 46, 0.040, 0.13, entaille=((2.0, 0.12, 0.13), (5.0, 0.16, 0.10)))
+    for k in range(24):
+        a, u = k * 2.399 + 0.9, 0.22 + 0.72 * math.sqrt((k + 0.5) / 24)
+        q, n = sur(a, u)
+        K.dome(b, 'verrue', q - n * 0.006, n, rnd.uniform(0.024, 0.044) * (1.20 - 0.5 * u), 0.52, 7, 2)
+    for k, (x, z, high, r_, lean) in enumerate(((0.010, -0.010, 0.120, 0.074, 0.05), (-0.072, 0.020, 0.074, 0.050, -0.40), (0.074, 0.034, 0.066, 0.046, 0.46))):    # trois jeunes amanites en couronne
+        q, _ = sur(math.atan2(x, -z), math.hypot(x, z) / r)
+        D.champignon(b, q - (0, 0.010, 0), (lean, 1.0, 0.04), high, r_, 70 + k, 'chapeau_petit', 'pied_champi', 18, True)
+    q, n = sur(-0.62, 0.72)
+    D.bouquet(b, q - n * 0.006, L.unit(n + (0, 0.5, 0)), 5, 0.028, 14, 0.034)
+    q, n = sur(0.80, 0.70)
+    K.snail(b, 'escargot_coquille', 'escargot_corps', q - n * 0.002, n, (-0.6, 0.0, -1.0), 0.036)
+    A_ = np.linspace(1.98, math.tau - 1.98, 21)                          # le voile
+    dent = [rnd.uniform(-0.030, 0.045) for _ in A_]
+    Gv = np.array([[(np.array(at) + (((0.262 + 0.050 * t + 0.010 * t * math.sin(9 * a)) * math.sin(a)), -0.004 - (0.165 + dent[j]) * t + 0.045 * math.cos(a) * -1 * 0.4, -(0.262 + 0.030 * t + 0.010 * t * math.sin(9 * a)) * math.cos(a))) for j, a in enumerate(A_)] for t in (0.0, 0.35, 0.7, 1.0)])
+    H.coque(b, 'voile_amanite', Gv, 0.0035, L.unit((Gv - np.array(at)) * (1, 0, 1)))
+    for j in range(1, 21, 3):                                             # gouttes de rosée au bord du voile
+        K.ball(b, 'lueur_spores', Gv[-1, j] + (0, -0.010, 0), 0.0085, (0, 1.0, 0), 4, 7, 1.2)
+    K.closed_tube(b, 'mousse_masse', [np.array([0.188 * math.sin(a), 1.574, -0.108 - 0.192 * math.cos(a)]) for a in np.arange(26) / 26 * math.tau], [0.022 + 0.004 * math.sin(5 * a) for a in np.arange(26) / 26 * math.tau], 6, (0, 1.0, 0))
+    roots = [np.asarray(v.sur(s * x, y, 0.004), float) for s in (-1, 1) for x, y in ((0.156, 0.078), (0.163, 0.062), (0.168, 0.044), (0.171, 0.026), (0.148, 0.090))]
+    K.hang(b, 'brins_mycelium', v.f, v.f.settle(np.array(roots), 0.004), 0.225, 0.017, 0.012, 6, 0.10, 0.30, 5, True, 0.30, 0.98)
+    chin = [v.at(x, -0.150 + 0.9 * x * x, 0.150 - 1.0 * x * x) for x in np.linspace(-0.040, 0.040, 6)]
+    K.hang(b, 'brins_mycelium', v.f, v.f.settle(np.array(chin, float), 0.002), 0.060, 0.013, 0.010, 4, 0.18, 0.55, 7, True, 0.30, 0.85)
+    # Pipe de racine : le fourneau luit
+    line = L.spline(np.array([v.at(*q) for q in v.fente], float), 61)
+    q = line[48] + (0, v.baille * 0.2, 0.012)
+    w = L.unit(np.array([0.66, -0.22, -0.72]))
+    P = [q, q + w * 0.060 + (0, -0.010, 0), q + w * 0.120 + (0, -0.020, 0), q + w * 0.150 + (0, -0.004, 0)]
+    L.tube(b, 'racine_brune', P, [0.0046, 0.0054, 0.0068, 0.0120], 7, n=10)
+    R.tourne(b, 'racine_brune', [(0.0165, 0.034), (0.0195, 0.030), (0.0185, 0.012), (0.0130, 0.000), (0.0, -0.005)], 12, P[-1], inner=0.0042)
+    K.dome(b, 'lueur_spores', P[-1] + (0, 0.024, 0), (0, 1.0, 0), 0.0142, 0.45, 9, 2)
+    tip = np.asarray(v.at(*v.nez[-2]), float)
+    D.champignon(b, tip + (0.006, 0.022, -0.004), (0.18, 1.0, -0.25), 0.030, 0.0160, 12, sides=12)
+    for s, part in ((1, 0.55), (-1, 0.40), (-1, 0.70)):
+        q = v.oreille(s, part, 0.86)
+        D.bouquet(b, q - (0, 0.004, 0), (0.2 * s, 1.0, -0.2), 2, 0.019, 30 + s, 0.014)
+    for s in (-1, 1):                                                     # escargots en boucles d'oreilles
+        q = v.oreille(s, 0.62, -0.86)
+        K.rope(b, 'corde', [q, q + (0, -0.026, 0)], 0.0028, 3, sides=4)
+        K.snail(b, 'escargot_coquille', 'escargot_corps', q + (0, -0.032, 0), (0, -1.0, 0), (0, 0, -1.0), 0.0165)
+    p.bag('tete', b, 50)
+    # --- Peinture
+    G.peindre(p, v, 'prune', (222, 178, 74), 42, 0.7)
+    D.matieres(p)
+    p.paint(dessus_amanite=D.peau_chapeau(at, r, (84, 14, 18), (112, 32, 24), (182, 168, 136), 5, 0.0, 0.35, (150, 84, 50)), lueur_lamelles=D.lamelles(at, r, nombre=72, force=0.88), verrue=lambda t: E.drap(t, (128, 114, 90), (190, 178, 148), 6, dirt=0.30),
+            ecorce_corset=D.ecorce((30, 24, 24), (92, 78, 68), 5, (70, 84, 44), 0.30), voile_amanite=lambda t: E.drap(t, (112, 102, 84), (188, 176, 150), 7, dirt=0.45, worn=0.4), gland=lambda t: M.timber(t, (70, 48, 26), (140, 104, 58), 5, rings=60.0), gland_cupule=lambda t: E.drap(t, (48, 36, 26), (104, 82, 58), 4, dirt=0.3),
+            chair_petit=lambda t: E.drap(t, (128, 112, 92), (182, 166, 140), 4, dirt=0.25), lueur_petit=lambda t: (np.full((len(t), 3), (250, 196, 84), F), np.zeros(len(t), F)), noir_petit=E.uni((22, 16, 18)))
+    p.tile(tramete=T.Swatch(D.tramete_tile(3), 0.150, 0.24, 1.2, unit=True),
+           chapeau_petit=T.Swatch(M.cap_tile((112, 20, 20), (134, 40, 28), (196, 184, 156), (40, 146, 128), 6, spots=0.62), 0.12, 0.20, 1.2, unit=True),
+           brins_mycelium=T.Swatch(M.strand_tile((104, 98, 84), (158, 152, 132), (194, 190, 170), 7, 26, wave=0.05, gap=0.5), 0.12, 0.05, 1.0, unit=True))
+    p.finesse('tete_dessus_amanite', 1.2)
+    return p, D.masse_morille(), D.bouclier_grave()
+
+
 if __name__ == '__main__':
-    B.finir(*{1: un}[CHOICE](), tete=1.50)
+    B.finir(*{1: un, 2: deux}[CHOICE](), tete=1.50)

@@ -166,7 +166,7 @@ def un():
     N.matieres(p)
     p.paint(etoffe_gilet=U.rapiece(pas, 3, 0.19, VENTRE), toile_sac=toile_de_sac((60, 47, 31), (128, 104, 72), 5, mud=(0.74, 0.58)), etoffe_torchon=U.torchon((142, 130, 104), (92, 26, 22), 0.0160, 4, 0.6, (0, -0.036), 0.15),
             torchon_0=U.torchon((142, 130, 104), (90, 26, 22), 0.0160, 6, 0.8, plan=True), torchon_1=U.torchon((126, 122, 110), (28, 38, 62), 0.0135, 8, 0.8, plan=True), torchon_2=U.torchon((130, 118, 90), (98, 64, 26), 0.0190, 9, 0.9, plan=True),
-            toile_bande=bandelettes((78, 66, 50), (150, 134, 106), 0.030, 6, mud=(-0.20, -0.33)), metal_couvert=lambda t: E.acier(t, (48, 47, 46), (164, 160, 150), 0.85, 0.10, 6, scratch=0.7), metal_cuivre=S.cuivre(4, 0.42, 0.62, 0.9), metal_entonnoir=S.cuivre(7, 0.52, 0.42, 1.1),
+            toile_bande=bandelettes((78, 66, 50), (150, 134, 106), 0.030, 6, mud=(-0.20, -0.33)), metal_couvert=lambda t: E.acier(t, (48, 47, 46), (164, 160, 150), 0.85, 0.10, 6, scratch=0.7), metal_cuivre=U.cuivre_noirci(4, 0.42, 0.55), metal_entonnoir=U.cuivre_noirci(7, 0.50, 0.62),
             metal_fers=acier(0.45, 0.6, 4), metal_fil=acier(0.25, 0.9, 6), metal_boucle=lambda t: E.laiton(t, seed=3), metal_laiton=lambda t: E.laiton(t, seed=5, verdigris=0.3), cuir_sangle=E.cuir((40, 28, 20), (98, 70, 46), width=0.034, seed=3), cuir_lacet=E.cuir((28, 21, 17), (76, 56, 40), seed=5), cuir_ceinture=E.cuir((36, 25, 18), (92, 64, 42), width=0.040, seed=5),
             cuir_botte=E.lisse(B.cuir_botte((36, 27, 22), (88, 64, 46)), 0.4), bois_manche=lambda t: M.timber(t, (70, 46, 28), (150, 110, 68), 4, rings=90.0), corde=lambda t: M.cord(t, (70, 56, 38), (150, 128, 90), 0.0075), lueur_loupe=U.loupe((190, 134, 28), (44, 78, 52)))
     p.finesse('tete_lueur_loupe', 1.8)
