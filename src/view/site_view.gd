@@ -3,7 +3,8 @@ extends Node3D
 ## lumières et les reflets de ses lanternes dans l'eau. Ses halos et ses lueurs au sol sont ceux de
 ## lights_view.gd (light_plan.gd les y met). Affichage seul : ni collision ni effet sur le jeu.
 ##
-## Interface : setup(name, xf, display), puis update(night, eye) à chaque image.
+## Interface : setup(name, xf, display), puis update(night, eye) à chaque image. sample() montre un peu de tout
+## derrière l'écran de chargement (warmup.gd), pour que rien ne s'arrête au premier regard.
 
 const SiteModel := preload("res://src/view/site_model.gd")
 const Settings := preload("res://src/view/site_settings.gd")
@@ -68,6 +69,24 @@ func update(night: float, eye: Vector3, delta: float) -> void:
 		paint.set_shader_parameter("force", lit * float(paint.get_meta("force")))
 	for lamp in _lamps:
 		lamp.light_energy = lit * float(lamp.get_meta("force", 0.0))
+
+
+static func sample(parent: Node3D, at: Vector3) -> void:
+	var paints: Array[Material] = []
+	for shader: Shader in [FireShader, SmokeShader, MirrorShader]:
+		paints.append(_paint(shader, [0.0, 0.0, 0.0], 1))
+	var pieces := SiteModel.samples()
+	for k in paints.size() + pieces.size():
+		var node := MeshInstance3D.new()
+		var made := k >= paints.size()
+		node.mesh = pieces[k - paints.size()].mesh if made else QuadMesh.new()
+		node.material_override = pieces[k - paints.size()].paint if made else paints[k]
+		parent.add_child(node)
+		node.global_position = at + Vector3.RIGHT * (k - 3.0) * 0.4
+		var box := node.mesh.get_aabb()
+		if made: # une case entière, ramenée à la taille d'une main
+			node.scale = Vector3.ONE * 0.2 / maxf(box.size.length(), 0.2)
+			node.global_position -= node.basis * box.get_center()
 
 
 ## Les vraies lumières vont aux lanternes les plus proches.

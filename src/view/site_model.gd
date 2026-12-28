@@ -5,7 +5,7 @@ extends RefCounted
 ## au niveau de l'eau), x à droite, z vers la mer.
 ##
 ## Interface : prepare(name) déplie d'avance, build(parent, name) pose le modèle, fires(name) dit où sont ses
-## feux et ses lanternes, set_night(night) allume ce qui luit.
+## feux et ses lanternes, set_night(night) allume ce qui luit, samples() donne une case de chaque sorte.
 
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
 const FOLDER := "res://assets/decor/lieux/%s.res"
@@ -59,6 +59,17 @@ static func set_night(night: float) -> void:
 	for family: Dictionary in _paints.values():
 		for material: ShaderMaterial in family.values():
 			material.set_shader_parameter("night", night)
+
+
+## Une case de chaque sorte, parmi les lieux déjà dépliés : {mesh, paint}.
+static func samples() -> Array[Dictionary]:
+	var out := {}
+	for place: Dictionary in _places.values():
+		for cell: Dictionary in place.cells:
+			out[place.family + cell.sort] = {"mesh": cell.mesh, "paint": _family(place.family)[cell.sort]}
+	var list: Array[Dictionary] = []
+	list.assign(out.values())
+	return list
 
 
 static func _family(family: String) -> Dictionary:

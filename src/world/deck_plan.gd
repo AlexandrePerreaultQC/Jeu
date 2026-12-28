@@ -99,8 +99,9 @@ static func make(b: Dictionary) -> Dictionary:
 	var plan := _house(b, home) if spec.has("upstairs") else _empty()
 	plan.roofs = home.roof
 	plan.wings = home.wings
-	for part: AABB in RoofPlan.chimney(home, b.size.y):
-		_rail(plan, part, "") # dessinée par home_mesh.gd
+	if not spec.get("made", false):
+		for part: AABB in RoofPlan.chimney(home, b.size.y):
+			_rail(plan, part, "") # dessinée par home_mesh.gd
 	if b.has("crates"):
 		CratePlan.build(plan, b, home)
 	return plan

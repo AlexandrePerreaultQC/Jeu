@@ -94,6 +94,17 @@ Comparer toujours les deux versions en gros plan (`photos.gd`) : la version du j
 
 Une personne pèse environ 340 Ko à télécharger, image et armes comprises. De près elle compte 20 000 à 40 000 triangles avec ses armes, à 10 m moitié moins, de 20 à 45 m 5 000 à 13 000, plus loin 2 500 à 8 000 ; son image de 768 points prend 3 Mo dans la carte graphique ; les affichages légers la réduisent de moitié (`people_pictures` dans `display_settings.gd`).
 
+## Les lieux d'un seul tenant
+
+Les villages côtiers (39.1 et 39.3) sont chacun un seul grand modèle, fait par les scripts de `tools/concepts/ia/lieux/` : 250 000 et 330 000 triangles, rangés dans `assets/decor/lieux/` (4 et 6 Mo, plus 1,6 Mo de matières pour les deux).
+
+1. `python jeu.py coques <images> <dossier>` (pour la baleine, ajouter le dossier des os) : le modèle, ses lanternes et ses boîtes, version du jeu : portes ouvertes et intérieurs. Les images de matières et les os se refont avec `matieres.py` et `ossements.py`.
+2. `python plans.py <dossier> <copie du jeu>/src/world/coast_layouts.gd` : maisons, murs, relief et chemins.
+3. `python alleger_lieu.py cote <dossier>/coques.glb <dossier>/coques.json <sortie>/coques 20` : recoupe le modèle en cases de 12 m et calcule trois formes lointaines (à 13, 30 et 70 m, chaque écart tient dans un point de l'écran). Une case est un seul dessin, quelles que soient ses matières.
+4. `godot --headless --path . -s tools/blender/graver_lieu.gd -- --lieu=<sortie>/coques [--images=<images>]` : range la ressource ; avec `--images`, refait aussi l'image des matières de la famille, une couche par matière (`shaders/site_common.gdshaderinc`).
+
+Une matière de plus : son image dans `matieres.py`, son nom à la fin de sa famille dans `SETS` (`alleger_lieu.py`), puis refaire tous les lieux de cette famille. Le modèle d'origine est un `.glb` ordinaire, avec des matières nommées : il s'ouvre aussi dans un autre moteur.
+
 ## Le poids des pièces
 
 Le zip Mac approche la limite de GitHub (104,8 Mo). `graver.gd` range donc chaque pièce tassée (`src/view/packed_mesh.gd`) : deux fois moins lourde que la ressource ordinaire, à moins d'un millimètre près. Le jeu les déplie toutes derrière l'écran de chargement, sur tous les cœurs (`Body.prepare()`). Les images des races, des trolls et des boss sont en WebP (`Decor.pack_picture`).

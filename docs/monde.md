@@ -259,6 +259,22 @@ son propre hasard) ; dessin : `src/view/countryside_view.gd`. Maquettes 44 et 45
   collision : on les enjambe, personne n'y reste coincé.
 - Images : `tools/capture_countryside.gd`.
 
+## Villages côtiers
+
+Chaque île a deux villages au bord de la mer, choisis par Alexandre le 28 décembre 2026 : 39.1 « Les Coques renversées » (`coques`) et 39.3 « La Grande Baleine » (`baleine`). Chacun prend la place du hameau le plus proche ; les autres ne bougent pas.
+
+| Quoi | Où |
+|---|---|
+| Choix du rivage, habitants, pontons et taverne-navire | `src/world/coast_catalog.gd` |
+| Maisons où l'on entre : pièces, meubles, porte | `src/world/coast_homes.gd` |
+| Relief, chemins, places des maisons, murs et arbres | `src/world/coast_layouts.gd`, écrit par `tools/concepts/ia/lieux/plans.py` : ne pas le changer à la main |
+| Pose sur l'île | `src/world/coast_plan.gd` |
+| Modèle, feux, fumées, reflets | `src/view/site_model.gd`, `site_view.gd`, `site_settings.gd` |
+
+Un village regarde le sud, l'est, le nord ou l'ouest, pour que sa grève suive la grille de l'île. Son modèle dessine tout, murs et toits compris (`"made": true` dans une maison ou un ouvrage) ; le jeu y ajoute les meubles, le puits, les coffres et les gens, et calcule murs, planchers et flèches avec ses propres boîtes. Ces boîtes viennent du même script que le modèle : les deux vont toujours ensemble.
+
+Changer un village : modifier `cote_1.py` ou `cote_3.py`, puis suivre « Les lieux d'un seul tenant » dans `docs/modeles.md`. En ajouter un : une entrée dans `VILLAGES` et son plan dans `coast_layouts.gd`.
+
 ## Écuries
 
 Une par ferme et par village (`src/world/stable_plan.gd`, réglages dans `stable_catalog.gd`, bâtiment
