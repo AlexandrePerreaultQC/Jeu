@@ -39,7 +39,7 @@ Une même bête vit sous une à trois apparences (`BREEDS`) : mêmes forces, mê
 
 Sur une île à plusieurs territoires, les races viennent à tour de rôle : on les voit toutes.
 
-Ajouter une race : une ligne dans `BREEDS`, son modèle (`modeles.md`), et une entrée dans `LOOKS` si elle porte une lumière ou si c'est une monture. L'écran de chargement, les tests et les planches la prennent sans rien changer d'autre. La voir seule : `tools/capture_breeds.gd` ; dans une vraie partie : `tools/capture_breeds_world.gd`.
+Ajouter une race : une ligne dans `BREEDS`, son modèle (`modeles.md`), et une entrée dans `LOOKS` si elle porte une lumière ou si c'est une monture. L'écran de chargement, les tests et les planches la prennent sans rien changer d'autre. La voir seule : `tools/capture_breeds.gd` ; dans une vraie partie : `tools/capture_breeds_world.gd` (photos) et `tools/film_breeds.gd` (elle marche, court et frappe ; `--pas=8` pour juger en une minute).
 
 ## Caractères
 

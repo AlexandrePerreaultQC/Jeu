@@ -5,26 +5,23 @@ extends "res://tools/capture_beauty.gd"
 const Breeds := preload("res://src/creatures/breeds.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 
-## Bêtes sauvages : image -> [bête, rang de sa race, combien, heure].
+## Bêtes sauvages : image -> [bête, rang de sa race, combien, heure, distance (m)].
 const WILD := {
-	"loups_gris": ["wolf", 0, 3, 16.5], "loups_enchaines": ["wolf", 1, 3, 23.0],
-	"ours": ["bear", 0, 1, 10.0], "ours_runes": ["bear", 1, 1, 21.5],
-	"cerfs": ["deer", 0, 2, 8.0], "sangliers": ["boar", 0, 2, 12.0],
-	"renard": ["fox", 0, 1, 18.0], "lapins": ["rabbit", 0, 3, 11.0],
+	"loups_gris": ["wolf", 0, 3, 16.5, 2.0], "loups_enchaines": ["wolf", 1, 3, 23.0, 2.0],
+	"ours": ["bear", 0, 1, 10.0, 2.0], "ours_runes": ["bear", 1, 1, 21.5, 2.0],
+	"cerfs": ["deer", 0, 2, 8.0, 2.4], "sangliers": ["boar", 0, 2, 12.0, 1.2],
+	"renard": ["fox", 0, 1, 18.0, 0.2], "lapins": ["rabbit", 0, 3, 11.0, 0.8],
 }
 const MOUNTS := [["pony", 0], ["pony", 1], ["horse", 0], ["horse", 1]]
-## Grottes : image -> [bête, rang, combien, distance].
+## Grottes : image -> [bête, rang, combien, distance (m)].
 const CAVES := {
-	"chauves_rousses": ["bat", 0, 3, 4.5], "chauves_vampires": ["bat", 1, 3, 4.5], "chauves_veilleuses": ["bat", 2, 3, 4.5],
-	"araignees_roches": ["spider", 0, 3, 4.5], "araignees_verre": ["spider", 1, 3, 4.5],
-	"mere_oeufs": ["brood_spider", 0, 1, 5.5], "mere_voilee": ["brood_spider", 1, 1, 5.5], "mere_champignons": ["brood_spider", 2, 1, 5.5],
+	"chauves_rousses": ["bat", 0, 3, 2.2], "chauves_vampires": ["bat", 1, 3, 2.2], "chauves_veilleuses": ["bat", 2, 3, 2.2],
+	"araignees_roches": ["spider", 0, 3, 2.4], "araignees_verre": ["spider", 1, 3, 2.4],
+	"mere_oeufs": ["brood_spider", 0, 1, 3.8], "mere_voilee": ["brood_spider", 1, 1, 3.8], "mere_champignons": ["brood_spider", 2, 1, 3.8],
 }
 
-## Le joueur à gauche de l'image, les bêtes au milieu : décalage de la caméra, dehors et sous la roche (m).
-const ASIDE := 1.7
-const ASIDE_IN := 1.2
-const NEAR := 3.4 ## du joueur aux bêtes sauvages (m)
-const CLEARING := 3.0 ## pas d'arbre si près de la ligne de vue (m)
+const ASIDE := 1.7 ## avec les cavaliers : la caméra à droite du joueur (m) ; ailleurs, on ne le voit pas
+const CLEARING := 3.0 ## ni arbre ni buisson si près de la ligne de vue (m)
 const TRIES := 900 ## places essayées autour de leur tanière
 
 var _extra: Array[RefCounted] = []
@@ -60,11 +57,11 @@ func _wild(shot: String, line: Array) -> void:
 	for k in TRIES:
 		ahead = Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 7.0)
 		from = _ground(den + Vector3.FORWARD.rotated(Vector3.UP, k * 2.4) * 1.5 * sqrt(k)) # de plus en plus loin
-		var side := ahead.cross(Vector3.UP)
+		var apart := 0.35 * (float(line[4]) + 2.6)
 		for c in pack.size():
-			_stand(pack[c], from + ahead * (NEAR + (c % 2) * 1.2) + side * (ASIDE_IN + (c - (pack.size() - 1) * 0.5) * 1.9),
+			_stand(pack[c], from + ahead * (float(line[4]) + (c % 2) * apart * 0.6) + ahead.cross(Vector3.UP) * (c - (pack.size() - 1) * 0.5) * apart,
 					atan2(ahead.x, ahead.z) + 0.7 - 0.5 * c, 1.4)
-		if _open(from - ahead * 2.6 + side * ASIDE_IN, pack):
+		if _open(from - ahead * 2.6, pack):
 			break
 	await _view(shot, from, ahead, -0.2, {"hour": line[3]}, true)
 	for c: RefCounted in pack:
@@ -80,7 +77,7 @@ func _open(from: Vector3, pack: Array) -> bool:
 		if _data.blocked[_data.index_at(b.x, b.y)] != 0 or _data.river_dist[_data.index_at(b.x, b.y)] < 12.0 \
 				or c.pos.y < 2.0 or absf(c.pos.y - eye.y + 2.2) > 1.0 or not _sim.ground.line_clear(eye, c.pos + Vector3.UP * 0.7):
 			return false
-		for t in _data.trees:
+		for t: Dictionary in _data.trees + _data.bushes:
 			var p := Vector2(t.pos.x, t.pos.z)
 			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)) < CLEARING:
 				return false
@@ -88,7 +85,8 @@ func _open(from: Vector3, pack: Array) -> bool:
 
 
 func _view(shot: String, spot: Vector3, ahead: Vector3, pitch := -0.14, sky := {}, indoors := false, move := true) -> void:
-	_main.player._pitch.position.x = (ASIDE_IN if indoors else ASIDE) if move else 0.0
+	_main.player.visible = not indoors
+	_main.player._pitch.position.x = ASIDE if move and not indoors else 0.0
 	await super(shot, spot, ahead, pitch, sky, indoors, move)
 	RenderingServer.render_loop_enabled = false
 
@@ -165,7 +163,7 @@ func _cave(shot: String, line: Array) -> void:
 	var from := _ground(Vector3(a.x, 0, a.y))
 	var ahead := Vector3(b.x - a.x, 0, b.y - a.y).normalized()
 	for k in line[2]:
-		var c := _new(line[0], line[1], from + ahead * (float(line[3]) + 1.0 * (k % 2)) + ahead.cross(Vector3.UP) * (ASIDE_IN + (k - (line[2] - 1) * 0.5) * 2.0))
+		var c := _new(line[0], line[1], from + ahead * (float(line[3]) + 1.0 * (k % 2)) + ahead.cross(Vector3.UP) * (k - (line[2] - 1) * 0.5) * 1.7)
 		c.heading = atan2(ahead.x, ahead.z) + 0.6 - 0.4 * k
 		c.speed = 1.0
 	await _view(shot, from, ahead, -0.12, {}, true)
