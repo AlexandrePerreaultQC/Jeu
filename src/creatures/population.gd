@@ -263,9 +263,10 @@ func _place_stabled(sim: RefCounted) -> void:
 		var count := roundi(rng.randi_range(StableCatalog.HORSES[0], StableCatalog.HORSES[1]) * share)
 		var first := rng.randi_range(0, StableCatalog.HITCH.size() - 1)
 		for k in mini(count, StableCatalog.HITCH.size()):
-			var local: Vector2 = StableCatalog.HITCH[(first + k) % StableCatalog.HITCH.size()]
+			var kind: String = kinds[rng.randi_range(0, kinds.size() - 1)]
+			var local: Vector2 = StableCatalog.HITCH[(first + k) % StableCatalog.HITCH.size()] + Vector2(0, StableCatalog.BACK[kind])
 			var p: Vector2 = stable.pos + local.rotated(-stable.rot)
-			var c := _add(sim, kinds[rng.randi_range(0, kinds.size() - 1)], p, STABLE_GROUP + n, -1)
+			var c := _add(sim, kind, p, STABLE_GROUP + n, -1)
 			c.roam_now = StableCatalog.TETHER
 			var to: Vector2 = stable.pos + Vector2(local.x, 0.0).rotated(-stable.rot) - p
 			c.heading = atan2(-to.x, -to.y)

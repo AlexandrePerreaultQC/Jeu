@@ -21,9 +21,11 @@ const RIVER_GAP := 6.0
 const SPREAD := 1.4          ## dénivelé toléré (m) avant d'aplanir
 const WAY_REACH := 200.0     ## m : longueur des chemins départ-butin qu'on laisse libres
 const SKIRT := 6.0           ## talus autour du replat
-## Chevaux attachés devant : places (repère de l'écurie), et [au moins, au plus].
-const HITCH := [Vector2(-3.6, 5.4), Vector2(3.6, 5.4)]
+## Chevaux attachés devant : les barres (repère de l'écurie), et [au moins, au plus].
+const HITCH := [Vector2(-3.6, 3.9), Vector2(3.6, 3.9)]
 const HORSES := [1, 2]
+## Recul (m) de chaque monture devant sa barre : assez pour brouter sans y passer la tête (test « races »).
+const BACK := {"pony": 1.5, "horse": 1.9, "courser": 1.95, "warhorse": 2.1}
 const TETHER := 0.0          ## promenade (m) d'un cheval attaché
 ## La monture selon la zone (« inland » jusqu'à « to »), comme les chevaux en liberté.
 const MOUNTS := [

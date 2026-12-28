@@ -16,6 +16,7 @@ const Body := preload("res://src/view/body_parts.gd")
 const Flex := preload("res://src/view/beast_flex.gd")
 const Looks := preload("res://src/view/breed_looks.gd")
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
+const StableCatalog := preload("res://src/world/stable_catalog.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const MOST_TRIANGLES := 28000 ## dessinés pour une bête entière, de près
@@ -28,6 +29,7 @@ const HOLE := -2 ## il n'en croise que l'intérieur, que le jeu ne dessine pas
 const EAR_TIP := 0.8 ## part de la hauteur d'une oreille qui doit plier
 const PIERCED := [0.03, 0.06, 0.15] ## part du harnais où la peau ou un trou peut se voir, dans chaque forme lointaine (maille_fine.gd)
 const LOOKS_AT := 40 ## regards par côté de la grille qui vise un tronc
+const BAR := Vector3(0.85, 1.05, 0.05) ## barre d'une écurie (home_mesh.gd) : bas, haut et demi-épaisseur (m)
 const CENTIMETRES := Transform3D(Vector3(100, 0, 0), Vector3(0, 100, 0), Vector3(0, 0, 100), Vector3.ZERO)
 
 var _errors := ErrorCounter.new()
@@ -57,6 +59,7 @@ func _run() -> void:
 	_test_tails()
 	_test_ears()
 	_test_covers()
+	_test_hitched()
 	_test_coats()
 	_test_lights()
 	_test_packing()
@@ -347,6 +350,30 @@ func _seen(arrays: Array, shape: PackedInt32Array) -> PackedInt32Array:
 					eye = hit.position + Vector3(-side * 0.01, 0, 0)
 				out.append(zone)
 	return out
+
+
+## Attachée devant une écurie, une monture broute sans passer la tête dans la barre.
+func _test_hitched() -> void:
+	for kind: String in StableCatalog.BACK:
+		for breed in Breeds.of(kind).size():
+			var view := _view(kind, breed)
+			var points: PackedVector3Array = view._mesh("tete").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			view.lead(0.0, 0.0)
+			view._motion._act = "graze"
+			view._motion._act_long = 10.0
+			var reach := 0.0 # du milieu de la bête au point le plus avancé, à hauteur de barre
+			var low := INF
+			for frame in 60: # la tête descend jusqu'au sol
+				view._animate(1.0 / 30.0)
+				for i in range(frame % 20, points.size(), 20):
+					var at: Vector3 = view._rig.transform * (view._head.transform * view._flex.neck_point(points[i]))
+					low = minf(low, at.y)
+					if at.y > BAR.x and at.y < BAR.y:
+						reach = maxf(reach, -at.z)
+			var model: String = Breeds.entry(kind, breed).model
+			_check(low < 0.15, "%s : le museau s'arrête à %.2f m du sol" % [model, low])
+			_check(reach + BAR.z < StableCatalog.BACK[kind], "%s : attachée, sa tête avance de %.2f m à hauteur de barre" % [model, reach])
+			view.free()
 
 
 ## Les robes du cavalier vont à toutes les montures, et « naturelle » rend la robe peinte.

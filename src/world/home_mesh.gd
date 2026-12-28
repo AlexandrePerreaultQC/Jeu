@@ -668,10 +668,9 @@ static func _furniture(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, item
 ## Les piquets où l'on attache les chevaux, devant l'écurie (sans collision, comme les clôtures).
 static func _hitch(mb: MeshBuilder, xf: Transform3D) -> void:
 	for spot: Vector2 in StableCatalog.HITCH:
-		var z := spot.y - 1.5
 		for x: float in [spot.x - 0.8, spot.x + 0.8]:
-			mb.box(xf, Vector3(x - 0.07, -0.1, z - 0.07), Vector3(x + 0.07, 1.05, z + 0.07), WOOD_DARK)
-		mb.box(xf, Vector3(spot.x - 0.95, 0.9, z - 0.05), Vector3(spot.x + 0.95, 1.0, z + 0.05), WOOD)
+			mb.box(xf, Vector3(x - 0.07, -0.1, spot.y - 0.07), Vector3(x + 0.07, 1.05, spot.y + 0.07), WOOD_DARK)
+		mb.box(xf, Vector3(spot.x - 0.95, 0.9, spot.y - 0.05), Vector3(spot.x + 0.95, 1.0, spot.y + 0.05), WOOD)
 
 
 ## Chope d'étain ou de bois, posée en « at ».
