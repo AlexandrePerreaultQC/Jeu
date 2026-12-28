@@ -33,7 +33,7 @@ PAINTS = dict(bois=dict(rough=0.86, bump=0.9), goudron=dict(rough=0.58, spec=0.5
               lueur=dict(rough=0.4, spec=0.3, glow=[0.9, 2.6]), verre=dict(rough=0.10, spec=0.8, glow=[0.30, 2.1], rim=0.35), terre=dict(rough=1.0, spec=0.1, bump=1.0),
               acier=dict(rough=0.42, metal=0.25, spec=0.6, bump=0.6), fossile=dict(rough=0.78, spec=0.35, bump=1.0), ecorce=dict(rough=0.95, spec=0.15, bump=1.3), falaise=dict(rough=0.92, spec=0.25, bump=1.2), neige=dict(rough=0.88, spec=0.3, bump=0.5),
               glace=dict(rough=0.16, spec=0.7, bump=0.6, glow=[0.20, 0.50]), givre=dict(rough=0.42, spec=0.5, bump=0.8, glow=[0.30, 0.42]), voile=dict(rough=0.34, spec=0.5, bump=0.7, glow=[0.36, 0.66]), basalte=dict(rough=0.66, spec=0.45, bump=1.0),
-              cristal=dict(rough=0.12, spec=0.8, bump=0.4, glow=[0.52, 1.45]))
+              cristal=dict(rough=0.12, spec=0.8, bump=0.4, glow=[0.85, 1.45]))
 
 
 # --- Bruits qui se referment sur eux-mêmes ---------------------------------------------------------

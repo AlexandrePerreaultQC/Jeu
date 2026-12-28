@@ -1168,6 +1168,10 @@ class Place:
     def person(self, kind, x, z, yaw=0.0, variant=0, work='', y=None):
         self.plan['people'].append([kind, float(x), float(z), float(yaw), int(variant), work] + ([float(y)] if y is not None else []))
 
+    def guest(self, kind, x, y, z, yaw=0.0, pose='bellow', **more):
+        """Un dragon du jeu, tourné vers yaw, dans une attitude de dragon_view.gd ; il ne paraît que sur les vues guest=True."""
+        self.plan.setdefault('guests', []).append(dict(kind=kind, at=[float(x), float(y), float(z)], yaw=float(yaw), pose=pose, more=more))
+
     def tree(self, kind, x, z, scale=1.0, yaw=0.0):
         self.plan['trees'].append([kind, float(x), float(z), float(yaw), float(scale)])
 

@@ -589,7 +589,9 @@ def mountain(survey, folder):
     frozen(M, cliffs, np.random.default_rng(72))
     wild(M, np.random.default_rng(73), g)
     at = lambda s, a, up: (float(M.path(s, a)[0]), float(M.path_y(s)) + up, float(M.path(s, a)[1]))
-    M.view('haut', (-70, 96, 124), (-5, 107, 14), 60, hour=7.0, cloud=0.25)
+    M.view('haut', (-50, 98, 98), (-8, 108, 14), 74, hour=8.3, cloud=0.25)
+    M.view('profil', (-50, 84, 112), (-11, 104, 28), 74, hour=8.3, cloud=0.25)
+    M.view('profil2', (-50, 84, 112), (-11, 104, 28), 74, hour=22.5, night=1.0)
     M.view('placette', (-1.5, 70.5, 99.0), (-2.2, 57.5, 72), 62, hour=8.3, cloud=0.25)
     M.view('porte', (2.6, 56.0, 78.8), (-12, 62.6, 71.8), 68, hour=8.3, cloud=0.25)
     M.view('gardiens', (-4.5, 55.9, 78.0), (6.4, 57.2, 76.4), 60, hour=14.5, cloud=0.25)
@@ -599,13 +601,14 @@ def mountain(survey, folder):
     M.view('montee2', at(30, 2.2, 2.2), at(62, 1.5, 1.0), 66, hour=9.0, cloud=0.25)
     M.view('chute', at(72.5, 4.5, 2.0), at(64, -6.0, 5.5), 70, hour=9.0, cloud=0.25)
     M.view('sommet', (11.4, 153.9, 6.6), (-3.0, 153.6, -4.0), 62, hour=8.3, cloud=0.25)
-    M.view('nuit', (-70, 96, 124), (-5, 107, 14), 60, hour=22.5, night=1.0)
+    M.view('nuit', (-50, 98, 98), (-8, 108, 14), 74, hour=22.5, night=1.0)
     M.view('nuit2', (-1.5, 70.5, 99.0), (-2.2, 57.5, 72), 62, hour=22.5, night=1.0)
     M.view('nuit3', (11.4, 153.9, 6.6), (-3.0, 153.6, -4.0), 62, hour=22.5, night=1.0)
     M.view('nuit4', (-46, 118, 62), (-16, 138, 26), 62, hour=22.5, night=1.0)
     M.view('nuit5', at(105, 1.5, 1.9), at(70, -1.5, 5.5), 68, hour=22.5, night=1.0)
-    for k, (a, b, f, h) in enumerate((((-62, 112, 92), (-4, 110, 12), 68, 8.3), ((-62, 112, 92), (-4, 110, 12), 68, 7.4), ((-50, 98, 98), (-8, 108, 14), 74, 8.3), ((-76, 116, 78), (-6, 112, 8), 66, 8.3))):
-        M.view('e%d' % k, a, b, f, hour=h, cloud=0.25)
+    M.host('hill_dragon')
+    M.person('militia', -7.5, 77.0, 234, 1)
+    M.person('militia', *map(float, M.path(97.0, 1.0)), float(np.degrees(np.arctan2(*-np.asarray(M.down(97.0))))), 4, y=float(M.path_y(97.0)) + 0.05)
     return M
 
 

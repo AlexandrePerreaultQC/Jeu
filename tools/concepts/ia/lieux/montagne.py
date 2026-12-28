@@ -113,3 +113,13 @@ class Mountain(Place):
     def spot(self, s, across=0.0, lift=0.0):
         x, z = self.path(s, across)
         return np.array((x, float(self.ground(x, z)) + lift, z))
+
+    def host(self, kind, ahead=4.8, aside=7.2, near=12.0, fov=56):
+        """Un des dragons du jeu dressé à côté de son nid, et ses deux photos : « dragon » le jour, « dragon2 » la nuit."""
+        look, side = unit(np.array((-0.70, -0.71))), unit(np.array((0.71, -0.70)))              # vers le fond ; vers la droite
+        at = lambda forth, right, up: (*(look * forth + side * right)[:1], self.top + up, (look * forth + side * right)[1])
+        way = -look * 0.88 - side * 0.40                                                        # il fait face, un peu tourné vers l'œuf
+        self.guest(kind, *at(ahead, aside, 0.15), np.degrees(np.arctan2(*way)), 'coil', lift=0.46, fold=0.16, tuck=-0.05, sweep=-0.05,
+                   pitch=0.12, neck=[0.52, 0.08, -0.62], head=-0.38, jaw=0.95, sway=0.5)
+        for name, sky in (('dragon', dict(hour=9.4, cloud=0.25)), ('dragon2', dict(hour=22.5, night=1.0))):
+            self.view(name, at(-near, 3.0, 1.6), at(0, 5.0, 4.0), fov, guest=len(self.plan['guests']), **sky)

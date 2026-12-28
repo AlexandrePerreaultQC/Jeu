@@ -14,7 +14,9 @@ extends SceneTree
 ##   smokes : [[x, y, z, largeur au pied, hauteur]] fumées des foyers ;
 ##   mirrors : [[x, y, z, couleur, force]] lanternes qui se reflètent dans l'eau, la nuit ;
 ##   trees : [[sorte, x, z, cap, taille]] ; people : [[sorte, x, z, cap, numéro, poste]] ;
-##   views : [{name, from, to, fov, hour, night, fog, cloud}] ; studio : sans l'île, sur un sol nu (essais rapides).
+##   guests : [{kind, at, yaw, pose, more}] dragons du jeu, dans une attitude de dragon_view.gd (more : ce qu'on y change),
+##   montré seulement sur les vues dont « guest » donne son rang (1, 2…) ; il faut une copie du jeu qui a ces dragons ;
+##   views : [{name, from, to, fov, hour, night, fog, cloud, guest}] ; studio : sans l'île, sur un sol nu (essais rapides).
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const IslandView := preload("res://src/world/island_view.gd")
@@ -180,6 +182,7 @@ var _ambience: Ambience
 var _night: Array[Node3D] = [] ## ce qui ne brille que la nuit
 var _lamps: Array[OmniLight3D] = []
 var _smokes: Array[ShaderMaterial] = []
+var _guests: Array[Node3D] = []
 
 
 func _initialize() -> void:
@@ -233,6 +236,12 @@ func _run() -> void:
 	var wanted: PackedStringArray = args.vues.split(",", false)
 	for view: Dictionary in _plan.views:
 		if wanted.is_empty() or wanted.has(view.name):
+			var guest := int(view.get("guest", 0))
+			if guest > 0 and _guests.is_empty():
+				_host()
+			for k in _guests.size():
+				_guests[k].visible = k == guest - 1
+				_guests[k]._show(0.1)
 			await _shot(view, "%s_%s.png" % [args.out, view.name])
 	quit()
 
@@ -460,6 +469,21 @@ func _people() -> void:
 			who.work(p[5], info.heading, 0.35 * int(p[4]))
 		for label: Node in who.find_children("*", "Label3D", true, false):
 			label.visible = false
+
+
+## Les dragons du plan, immobiles dans leur attitude.
+func _host() -> void:
+	for g: Dictionary in _plan.get("guests", []):
+		var who: Node3D = load("res://src/view/dragon_view.gd").new()
+		_vp.add_child(who)
+		who.setup({"kind": g.kind, "pos": _frame * Vector3(g.at[0], g.at[1], g.at[2]), "heading": float(_plan.turn) + deg_to_rad(g.yaw) + PI})
+		who.set_process(false)
+		var pose: Dictionary = who._wanted(g.pose)
+		pose.merge(g.get("more", {}), true)
+		who._pose = pose
+		for label: Node in who.find_children("*", "Label3D", true, false):
+			label.visible = false
+		_guests.append(who)
 
 
 func _lights() -> void:

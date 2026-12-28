@@ -1,8 +1,9 @@
 """47.3 Les Orgues de l'aurore : une montagne de basalte dont les colonnes montent comme des tuyaux d'orgue.
 
     python montagne_3.py <terrain-47.json> <images> <sortie> <mailles>
-Le sentier est une chaussée de colonnes usées, des cristaux percent la roche et rendent la lumière des
-aurores ; en haut, de grandes griffes noires se referment sur une géode où dort l'œuf.
+Le sentier est une chaussée de colonnes usées ; une grande faille de cristal fend la montagne du sommet à la
+placette et rend la lumière des aurores. Autour du sommet flottent des colonnes arrachées ; en haut, de grandes
+griffes noires se referment sur une géode où dort l'œuf.
 """
 import sys
 
@@ -18,6 +19,8 @@ GREEN, TEAL, VIOLET = np.array((0.36, 0.84, 0.60)), np.array((0.36, 0.74, 0.82))
 AURORA = (GREEN, TEAL, VIOLET)
 STONE = np.array((0.90, 0.90, 0.92))                  # colonnes
 WORN = np.array((0.74, 0.76, 0.82))                   # têtes usées, sous les pas
+CLIFF = np.array((0.76, 0.78, 0.86))                 # la montagne, plus sombre que ses éclats
+RIFT = [(-6, 23.5), (-13, 32), (-6, 41), (-13, 49), (-4, 56), (1.5, 61.5)]      # la faille, vue de dessus
 LIGHTS = {'vert': '58f0a8', 'violet': 'a878ff', 'bleu': '60d0ec'}
 
 
@@ -157,6 +160,9 @@ def crystals(M, cliffs, rng):
             b = Bag()
             burst(b, 'cristal', at, rng.uniform(0.9, 2.3), rng, int(rng.integers(5, 9)), tone, unit((o[0] * 0.55, 1, o[1] * 0.55)), 0.85)
             b.halos.append([*(at + UP * 0.8 + np.array((o[0], 0, o[1])) * 0.6), hexa(tone), rng.uniform(1.6, 2.6)])
+            M.pools.append([*(at + UP * 1.2 + np.array((o[0], 0, o[1])) * 1.6), hexa(tone), 4.6, 0.34, 0.95])
+            if k % 2 == 0 and side < 0:
+                M.lights.append([*(at + UP * 2.2 + np.array((o[0], 0, o[1])) * 2.2), hexa(tone), 12.0, 2.2])
             M.objects.setdefault('cristaux_%d' % (s // 25), Bag()).merge(b)
     top = np.nonzero(cliffs.rock & (np.linalg.norm(cliffs.p, axis=1) < 62) & ~cliffs.lip & (cliffs.h < 150))[0]
     free = [i for i in top if min(cliffs.h[i] - cliffs.h[j] for j, _, _ in cliffs.near[i] if cliffs.rock[j]) < -3.5]          # au pied d'une colonne plus haute
@@ -175,9 +181,110 @@ def crystals(M, cliffs, rng):
         M.objects.setdefault('veines_%d' % int((np.arctan2(p[2], p[0]) + np.pi) * 0.95), Bag()).merge(b)
         if len(used) > 34:
             break
-    vein(M, cliffs, rng, [(-9, 23), (-16, 29), (-17, 36), (-25, 40), (-27, 47)], (6.2, 3.6), 'grande_veine')
+    river(M, cliffs, rng, RIFT, (8.2, 6.4), 'faille')
+    vein(M, cliffs, rng, [(-24, 27), (-30, 34), (-33, 41)], (4.6, 3.0), 'veine_ouest')
     vein(M, cliffs, rng, [(-60, 22), (-61, 30), (-59, 35)], (3.8, 2.6), 'veine_tour')
-    vein(M, cliffs, rng, [(-2, 47), (1, 55), (7, 59)], (3.4, 2.2), 'veine_placette')
+    vein(M, cliffs, rng, [(20, 30), (24, 38), (22, 47)], (4.2, 2.6), 'veine_est')
+
+
+def skirting(M, cliffs, rng):
+    """Colonnes cassées au pied des parois : elles cachent la terre entre la roche et le dallage."""
+    b = Bag()
+    for k in range(66):
+        a = k * 2 * np.pi / 66 + rng.uniform(-0.03, 0.03)
+        d = np.array((np.sin(a), np.cos(a)))
+        s, ac = M.locate(*(M.court + d * (COURT + 0.8)))
+        if cliffs.surface((M.court + d * (COURT + 3.4))[None])[0] < M.court_y + 3.0 or (s >= 0 and abs(ac) < RAMP_HALF + 0.4):
+            continue
+        for off, high in ((0.75, rng.uniform(0.35, 1.3)), (1.75, rng.uniform(1.6, 3.6))):
+            q = M.court + d * (COURT + off + rng.uniform(-0.15, 0.15))
+            prism(b, (q[0], M.court_y - 0.8, q[1]), (q[0] + d[0] * 0.05, M.court_y + high, q[1] + d[1] * 0.05), rng.uniform(0.68, 0.80), rng, CLIFF, slant=0.24)
+    for s in np.arange(3.0, M.foot + 1.0, 1.25):
+        for a, high in ((-RAMP_HALF - 0.55, rng.uniform(0.25, 1.1)), (-RAMP_HALF - 1.55, rng.uniform(1.4, 3.0))):
+            q = M.path(s + rng.uniform(-0.2, 0.2), a)
+            if np.linalg.norm(q - M.court) < COURT + 0.2 or np.linalg.norm(q) < PLATEAU + 1.0:
+                continue
+            y = float(M.path_y(s))
+            white = high < 1.2 and rng.random() < step(80, 130, y)                                      # celles de derrière touchent la paroi : pas de neige
+            prism(b, (q[0], y - 1.6, q[1]), (q[0], y + high, q[1]), rng.uniform(0.66, 0.80), rng, CLIFF, slant=0.06 if white else 0.24, snow=0.12 if white else 0.0)
+    M.objects['pied_des_parois'] = b
+
+
+def split(cliffs, line, wide=3.2, rise=(1.5, 5.5)):
+    """Ouvre une faille : les colonnes qui la bordent montent d'un cran, celles du milieu restent."""
+    p = spline([(x, 0, z) for x, z in line], 80)[:, (0, 2)]
+    d = np.linalg.norm(cliffs.p[:, None] - p[None], axis=2).min(1)
+    side = cliffs.rock & ~cliffs.lip & ~cliffs.crown & (d > wide) & (d < wide + cliffs.size * 1.5)
+    cliffs.h[side] += cliffs.rng.uniform(*rise, side.sum())
+
+
+def river(M, cliffs, rng, line, big, name):
+    """La faille : un fleuve de cristal qui descend toute la falaise, parois comprises, du violet au vert."""
+    q = spline([(x, 0, z) for x, z in line], 260)
+    q[:, 1] = cliffs.surface(q[:, (0, 2)])
+    L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
+    n = int(L[-1] / 1.05)
+    P = np.stack([np.interp(np.linspace(0, L[-1], n), L, q[:, e]) for e in range(3)], 1)
+    parts = [Bag() for _ in range(3)]
+    for i in range(n):
+        t = i / (n - 1)
+        b = parts[min(int(t * 3), 2)]
+        run = P[min(i + 2, n - 1)] - P[max(i - 2, 0)]
+        o = unit((P[i][0], 0, P[i][2]))
+        side = np.cross(UP, o)
+        face = unit(o * abs(run[1]) + UP * np.hypot(run[0], run[2]) + UP * 0.35 * np.linalg.norm(run))                # ce qui regarde dehors, ici
+        size = mix(big[0], big[1], t) * rng.uniform(0.62, 1.12) * (1.55 if i % 9 == 4 else 1.0)
+        tone = aurora(np.clip(1 - 0.72 * t + rng.uniform(-0.10, 0.10), 0, 1))
+        at = P[i] + side * rng.uniform(-2.3, 2.3) - face * 0.4
+        burst(b, 'cristal', at, size, rng, 4 if size < 7 else 6, tone, unit(face + UP * 0.25 + side * rng.normal(0, 0.25)), 0.55, thin=0.092)
+        if i % 2 == 0:
+            b.halos.append([*(at + face * size * 0.45), hexa(tone), size * 0.85])
+        if i % 17 == 8:
+            M.lights.append([*(at + face * 5.0 + UP), hexa(tone), 19.0, 3.0])
+    for k, b in enumerate(parts):
+        M.objects['%s_%d' % (name, k)] = b
+    print('  %s : %d gerbes sur %.0f m' % (name, n, L[-1]))
+
+
+def drifting(M, cliffs, rng, count=15):
+    """Des colonnes arrachées flottent autour du sommet, portées par la lumière de leurs cristaux."""
+    ring = [(0, 0), (1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1), (2, -1), (1, 1), (-2, 1), (-1, 2), (1, -2)]
+    done, bags = [], [Bag() for _ in range(3)]
+    for _ in range(400):
+        if len(done) >= count:
+            break
+        phi, y = np.radians(rng.uniform(-105, 75)), rng.uniform(108, 188)
+        r = np.interp(y, (108, 150, 188), (50, 38, 25)) + rng.uniform(-2, 10)
+        p = np.array((np.sin(phi) * r, y, np.cos(phi) * r))
+        big = rng.uniform(0.95, 1.65) * np.interp(y, (108, 188), (1.15, 0.90))
+        if cliffs.surface(p[None, (0, 2)])[0] > y - 10 * big or any(np.linalg.norm(p - q) < 8 + 6 * (big + s) for q, s in done):
+            continue
+        done.append((p, big))
+        b = bags[len(done) % 3]
+        way = unit(UP + rng.normal(0, 0.17, 3))
+        m = basis(way)
+        rad = 1.02 * big
+        tone = aurora((y - 108) / 80 + rng.uniform(-0.15, 0.15))
+        n = int(rng.integers(4, 12))
+        for j, (u, v) in enumerate(ring[:n]):
+            c = m @ np.array(((u + v / 2) * np.sqrt(3) * rad, 0, v * 1.5 * rad))
+            far = np.hypot(u + v / 2, v * 0.87)
+            up, down = rng.uniform(0.3, 2.4) * big, rng.uniform(3.0, 7.0) * big * (1.15 - 0.30 * far)
+            prism(b, p + c, p + c + way * up, rad, rng, CLIFF, spin=np.pi / 6, slant=0.10, snow=0.14 if y > 118 else 0.0, rough=0.0)
+            prism(b, p + c, p + c - way * max(down, 1.2), rad, rng, CLIFF * 0.92, spin=np.pi / 6, slant=0.42, rough=0.0, cap_tint=WORN * 0.7)
+            if rng.random() < 0.6:                                                                    # la cassure s'est couverte de cristaux
+                burst(b, 'cristal', p + c - way * max(down, 1.2) * 0.96, rng.uniform(1.8, 3.4) * big, rng, 5, np.clip(tone * rng.uniform(1.0, 1.25), 0, 1), -way, 0.80)
+        for j in range(5):                                                                            # miettes
+            c = p + unit(rng.normal(size=3) * (1, 0.6, 1)) * rng.uniform(3.6, 6.5) * big - UP * 2.0
+            e = unit(UP + rng.normal(0, 0.5, 3)) * rng.uniform(0.5, 1.3)
+            if j % 2:
+                shard(b, 'cristal', c, e, 0.22, rng, tone, 5, 0.5)
+            else:
+                prism(b, c, c + e, 0.36, rng, CLIFF, rough=0.1), prism(b, c, c - e * 0.6, 0.36, rng, CLIFF, rough=0.1)
+        b.halos.append([*(p - way * 4.4 * big), hexa(tone), 4.6 * big])
+    for k, b in enumerate(bags):
+        M.objects['flottantes_%d' % k] = b
+    print('  colonnes flottantes : %d bouquets' % len(done))
 
 
 def vein(M, cliffs, rng, line, big, name):
@@ -335,24 +442,23 @@ def stele(M, rng, g, folder):
     y = g(x, z)
     yaw = float(np.degrees(np.arctan2(M.court[0] - x, M.court[1] - z)))
     b = Bag()
-    for k, (dx, dz, h, r) in enumerate(((0, -0.35, 5.4, 1.28), (-1.75, -0.55, 3.7, 0.86), (1.72, -0.60, 4.3, 0.86), (-0.95, -1.75, 2.7, 0.80), (0.9, -1.8, 3.2, 0.80), (-2.9, 0.0, 1.5, 0.62), (2.85, -0.1, 1.9, 0.62))):
-        prism(b, (dx, -0.8, dz), (dx * 1.02, h, dz - 0.10), r, rng, spin=np.pi / 6, slant=0.32 if k else 0.05, rough=0.015)
-    face = -0.35 + 1.28 * np.cos(np.pi / 6) + 0.012
-    ink = lambda pts, w, tone: line(b, np.array([(p[0], p[1], face) for p in pts]), w, tone)
+    # une face devant, sans quoi l'arête du milieu mange les traits ; les tuyaux voisins s'emboîtent derrière
+    for k, (dx, dz, h, r) in enumerate(((0, -0.35, 5.4, 1.28), (-1.60, -1.28, 3.7, 0.86), (1.60, -1.28, 4.3, 0.86), (-2.85, -1.99, 2.7, 0.80), (2.85, -1.99, 3.2, 0.80), (-2.72, -0.64, 1.5, 0.62), (2.72, -0.64, 1.9, 0.62))):
+        prism(b, (dx, -0.8, dz), (dx * 1.02, h, dz - 0.10), r, rng, spin=0, slant=0.32 if k else 0.05, rough=0.015)
+    face = lambda py: -0.35 - 0.10 * (py + 0.8) / 6.2 + 1.28 * np.cos(np.pi / 6) + 0.035
+    ink = lambda pts, w, tone: line(b, np.array([(p[0], p[1], face(p[1])) for p in pts]), w, tone)
     ink(spiral((0, 4.15), 0.55, 2.2), 0.055, GREEN)
     for s in (-1, 1):
         ink([(s * 0.10, 3.52), (s * 0.50, 3.10), (s * 0.50, 2.25), (s * 0.18, 1.85)], 0.045, TEAL)
-    ink([(-0.42, 1.55), (0.0, 1.32), (0.42, 1.55)], 0.045, VIOLET)
     for k, name in enumerate(('corbeau', 'renard', 'loup')):
-        px = (k - 1) * 1.38
-        prism(b, (px, -0.6, 1.62 - 0.12 * (k == 1)), (px, 0.82, 1.62 - 0.12 * (k == 1)), 0.62, rng, spin=np.pi / 6, slant=0, rough=0.01)
-        b.merge(beast(folder, name, 'roc', (0.98, 0.99, 1.0), (1, 1, 1), (0.52, 0.56, 0.66), mark=TEAL * 0.9, size=0.42, seed=k), (px, 0.82, 1.60 - 0.12 * (k == 1)))
-        zf = 1.62 - 0.12 * (k == 1) + 0.62 * np.cos(np.pi / 6) + 0.012
+        px, pz = (k - 1) * 1.42, 1.62 - 0.12 * (k == 1)
+        prism(b, (px, -0.6, pz), (px, 0.82, pz), 0.68, rng, spin=0, slant=0, rough=0.01)
+        b.merge(beast(folder, name, 'roc', (0.98, 0.99, 1.0), (1, 1, 1), (0.52, 0.56, 0.66), mark=TEAL * 0.9, size=0.42, seed=k), (px, 0.82, pz - 0.02))
         for q in range(k + 1):
-            dot = np.array((px + (q - k / 2) * 0.24, 0.50, zf))
+            dot = np.array((px + (q - k / 2) * 0.22, 0.50, pz + 0.68 * np.cos(np.pi / 6) + 0.02))
             v = np.vstack([dot + np.stack([np.cos(np.arange(6) * np.pi / 3), np.sin(np.arange(6) * np.pi / 3), np.zeros(6)], 1) * 0.078, [dot + (0, 0, 0.05)]])
             b.boxed('cristal', v, np.stack([np.arange(6), (np.arange(6) + 1) % 6, np.full(6, 6)], 1), np.clip(GREEN * 1.15, 0, 1), 0, rng)
-    b.halos.append([0, 2.6, face + 0.7, LIGHTS['bleu'], 2.0])
+    b.halos.append([0, 2.6, face(2.6) + 0.7, LIGHTS['bleu'], 2.0])
     M.put(b, x, z, yaw, y=y, name='stele')
     f = unit((M.court[0] - x, 0, M.court[1] - z))
     M.lights.append([x + f[0] * 2.9, y + 2.4, z + f[2] * 2.9, LIGHTS['bleu'], 7.5, 1.7])
@@ -399,10 +505,10 @@ def summit(M, rng, g):
         for q, (off, share) in enumerate(((0.0, 1.0), (1.25, 0.70), (-1.2, 0.60), (0.55, 0.44), (-2.2, 0.34), (2.3, 0.38))):
             if q > 3 and big < 1:
                 continue
-            H = 25.0 * big * share * rng.uniform(0.90, 1.10)
+            H = 30.0 * big * share * rng.uniform(0.90, 1.10)
             foot = d * (25.6 + rng.uniform(-0.4, 0.8) + 0.4 * (q % 2)) + side * off * 1.35
-            tip = d * (25.6 - 0.50 * H + rng.uniform(-0.6, 0.6)) + side * (off * 1.5 + rng.uniform(-0.8, 0.8))
-            claw(crown, foot + UP * (top - 2.4), tip + UP * (top + H), 1.62 * (0.50 + 0.50 * share) * (0.75 + 0.25 * big), rng, 0.34 + rng.uniform(-0.05, 0.08))
+            tip = d * (25.6 - 0.48 * H + rng.uniform(-0.6, 0.6)) + side * (off * 1.5 + rng.uniform(-0.8, 0.8))
+            claw(crown, foot + UP * (top - 2.4), tip + UP * (top + H), 1.85 * (0.50 + 0.50 * share) * (0.75 + 0.25 * big), rng, 0.34 + rng.uniform(-0.05, 0.08))
         tone = aurora(0.5 + 0.5 * np.sin(a * 2.0))
         p = d * 23.7 + UP * (top - 0.1)
         burst(crown, 'cristal', p, rng.uniform(1.4, 2.8) * (0.7 + 0.3 * big), rng, 8, tone, unit(-d * 0.55 + UP), 0.85)
@@ -499,9 +605,12 @@ def mountain(survey, folder):
     def veined(tone, c, top, rng):
         return tone * mix(1.0, 0.86 + 0.28 * (0.5 + 0.5 * wave(np.array([[c[0], top, c[1]]]), 24.0, 8)[0]), 1.0)
     cliffs = Cliffs(M, 2.5, 1, hexes=True, clump=9.0)
-    cliffs.build(lambda k: M.objects.setdefault('orgues_%d' % k, Bag()), 'basalte', base=STONE, rough=0.0, thick=0.35, bevel=0.07, paint=veined)
+    split(cliffs, RIFT)
+    cliffs.build(lambda k: M.objects.setdefault('orgues_%d' % k, Bag()), 'basalte', base=CLIFF, rough=0.0, thick=0.35, bevel=0.07, paint=veined)
     causeway(M, rng)
     crystals(M, cliffs, np.random.default_rng(31))
+    drifting(M, cliffs, np.random.default_rng(37))
+    skirting(M, cliffs, np.random.default_rng(38))
     court(M, np.random.default_rng(32), g)
     gate(M, np.random.default_rng(33), g)
     guardians(M, np.random.default_rng(34), g, folder)
@@ -516,20 +625,24 @@ def mountain(survey, folder):
     M.objects['verglas'] = ice
     sp = lambda s, a, up: (*M.path(s, a), up)
     at = lambda s, a, up: (float(M.path(s, a)[0]), float(M.path_y(s)) + up, float(M.path(s, a)[1]))
-    M.view('haut', (-112, 104, 118), (-6, 104, 14), 48, hour=8.6, cloud=0.25)
-    M.view('placette', (-1.5, 70.5, 99.0), (-2.2, 55.5, 72), 60, hour=8.6, cloud=0.25)
-    M.view('porte', (3.2, 56.4, 77.8), (-12, 61.6, 71.8), 66, hour=8.6, cloud=0.25)
-    M.view('gardiens', (-4.5, 55.7, 78.0), (6.4, 56.9, 76.4), 58, hour=8.6, cloud=0.25)
+    M.view('haut', (-50, 98, 98), (-8, 114, 14), 78, hour=8.3, cloud=0.25)
+    M.view('profil', (-50, 84, 112), (-11, 106, 28), 76, hour=8.3, cloud=0.25)
+    M.view('profil2', (-50, 84, 112), (-11, 106, 28), 76, hour=22.5, night=1.0)
+    M.view('placette', (-1.5, 70.5, 99.0), (-2.2, 55.5, 72), 60, hour=8.3, cloud=0.25)
+    M.view('porte', (3.2, 56.4, 77.8), (-12, 61.6, 71.8), 66, hour=8.3, cloud=0.25)
+    M.view('gardiens', (-4.5, 55.7, 78.0), (6.4, 56.9, 76.4), 58, hour=14.5, cloud=0.25)
+    M.view('stele', (-1.4, 55.9, 77.6), (-8.4, 56.6, 84.6), 58, hour=13.0, cloud=0.25)
     M.view('montee', at(101, 1.5, 1.9), at(66, -1.5, 4.5), 66, hour=9.0, cloud=0.25)
     M.view('montee2', at(30, 2.2, 2.2), at(62, 1.5, 1.0), 66, hour=9.0, cloud=0.25)
-    M.view('sommet', (-7.2, 153.1, 5.4), (1.0, 153.3, -0.9), 64, hour=9.4, cloud=0.25)
-    M.view('nuit', (-112, 104, 118), (-6, 104, 14), 48, hour=22.5, night=1.0)
+    M.view('sommet', (-12.0, 153.2, 9.0), (1.5, 156.6, -1.1), 74, hour=9.4, cloud=0.25)
+    M.view('nuit', (-50, 98, 98), (-8, 114, 14), 78, hour=22.5, night=1.0)
     M.view('nuit2', (-1.5, 70.5, 99.0), (-2.2, 55.5, 72), 60, hour=22.5, night=1.0)
-    M.view('nuit3', (-7.2, 153.1, 5.4), (1.0, 153.3, -0.9), 64, hour=22.5, night=1.0)
+    M.view('nuit3', (-12.0, 153.2, 9.0), (1.5, 156.6, -1.1), 74, hour=22.5, night=1.0)
     M.view('nuit4', (3.2, 56.4, 77.8), (-12, 61.6, 71.8), 66, hour=22.5, night=1.0)
-    M.view('stele', (-1.4, 55.9, 77.6), (-8.4, 56.6, 84.6), 58, hour=13.0, cloud=0.25)
-    for h in (10.0, 12.0, 14.0, 17.5):
-        M.view('h%d' % h, (-96, 104, 92), (-6, 106, 12), 56, hour=h, cloud=0.25)
+    M.view('nuit5', at(101, 1.5, 1.9), at(66, -1.5, 4.5), 66, hour=22.5, night=1.0)
+    M.host('aurora_dragon')
+    M.person('militia', -7.5, 77.0, 234, 1)
+    M.person('militia', *map(float, M.path(93.0, 1.0)), float(np.degrees(np.arctan2(*-np.asarray(M.down(93.0))))), 4, y=float(M.path_y(93.0)) + 0.05)
     return M
 
 

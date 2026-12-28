@@ -30,6 +30,25 @@ PLACES = {
              views=(('haut', "vue d'ensemble"), ('nef', 'la rue sous la colonne'), ('mer', 'la gueule, depuis la plage'), ('gueule', 'la taverne sous le palais'),
                     ('maison', 'les maisons de tourbe'), ('dos', 'la queue et la grande maison'), ('nuit', 'la nuit, depuis la plage'), ('nuit2', 'la nuit, dans la rue')),
              wide=('haut', 'nef', 'nuit2')))),
+    '47': dict(name='Montagne du dragon', old='actuel47', wide=('loin', 'placette', 'sommet'), old_text='dans le jeu', choices=(
+        dict(shots='m1', title="L'Escalier des géants",
+             pitch="Un escalier taillé pour des géants, qui gardent la porte et portent le sommet à bout de bras : feux, cascades gelées, pierres dressées.",
+             views=(('haut', "vue d'ensemble"), ('nuit', "vue d'ensemble, la nuit"), ('porte', 'la porte, sous les épées des gardiens'), ('nuit2', "la placette de l'énigme, la nuit"),
+                    ('gardiens', "les trois statues de l'énigme"), ('montee', 'en montant le grand escalier'), ('nuit4', 'les géants qui portent le sommet'),
+                    ('dragon', 'au sommet, le Dormeur sous la colline (25.3)')),
+             wide=('haut', 'porte', 'dragon2')),
+        dict(shots='m2', title='Le Glacier aux ossements',
+             pitch="La montagne a gelé autour d'un dragon ancêtre : son crâne ferme la porte, on monte entre ses côtes, sous son cœur de cristal.",
+             views=(('profil', "vue d'ensemble"), ('profil2', "vue d'ensemble, la nuit"), ('porte', 'la porte, dans la gueule du crâne'), ('nuit4', 'la porte, la nuit'),
+                    ('gardiens', "les trois statues de l'énigme"), ('coeur', 'en montant entre les côtes, la nuit'), ('aile', "l'aile de glace sur la falaise"),
+                    ('dragon', 'au sommet, le Vieux Roi des glaces (25.1)')),
+             wide=('profil', 'nuit4', 'dragon')),
+        dict(shots='m3', title="Les Orgues de l'aurore",
+             pitch="Des colonnes de basalte fendues par un cristal aux couleurs de l'aurore ; des blocs arrachés flottent autour du sommet.",
+             views=(('haut', "vue d'ensemble"), ('nuit', "vue d'ensemble, la nuit"), ('porte', 'la porte de cristal'), ('nuit2', "la placette de l'énigme, la nuit"),
+                    ('gardiens', "les trois statues de l'énigme"), ('nuit5', 'en montant le sentier, la nuit'), ('montee2', 'en redescendant du sommet'),
+                    ('dragon', 'au sommet, le Dragon des aurores (25.2)')),
+             wide=('nuit', 'porte', 'dragon')))),
 }
 
 

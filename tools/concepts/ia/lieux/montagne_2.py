@@ -8,6 +8,7 @@ import sys
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import ConvexHull, HalfspaceIntersection
 
 from chantier import TILE, UP, Bag, block, boulder, grid, mix, shield, spline, step, tints, tube, turn, unit
 from gardiens import beast, load
@@ -130,7 +131,7 @@ def carcass(M, rng, folder):
                 if r < 0.05:
                     continue
                 broken = 0.05 < r < (0.24 if side > 0 else 0.15)
-                pts = [(0.95, 0.15), (5.2, 0.35), (8.4 if side > 0 else 7.2, -3.4), (9.5 if side > 0 else 7.3, -8.4), (8.6 if side > 0 else 6.5, -13.4)]
+                pts = [(0.95, 0.15), (5.2 if side > 0 else 4.5, 0.35), (8.4 if side > 0 else 6.2, -3.4), (9.5 if side > 0 else 6.1, -8.4), (8.6 if side > 0 else 5.4, -13.4)]
                 q = []
                 for t, (a, h) in enumerate(pts):
                     lag = 0.55 * t + rng.uniform(-0.15, 0.15)                                         # les côtes partent vers la queue
@@ -194,16 +195,21 @@ def heart(M, rng, cage, P, S):
     M.pools.append([p[0], y + 1.0, p[1], GLOW, 10.0, 0.42])
 
 
-def facets(b, at, size, seed, tone, rng):
-    """Gros cristal taillé : chaque facette a sa clarté."""
-    one = Bag()
-    boulder(one, at, size, seed, 2, 'cristal', (1, 1, 1), cuts=18, rough=0.0, soft=0.0)
-    for part in one.mats['cristal']:
-        v, n = part[0], part[4]
-        k = np.round(n * 6).astype(int) @ (73, 151, 283)
-        light = 0.72 + 0.62 * (np.sin(k * 12.9898) * 43758.5453 % 1)
-        part[3][:] = np.clip(tone * light[:, None], 0, 1)
-        b.mats.setdefault('cristal', []).append(part)
+def facets(b, at, size, seed, tone, rng, planes=30):
+    """Gros cristal taillé : une trentaine de plans autour d'un ovoïde ; chaque facette a sa clarté."""
+    r = np.random.default_rng(seed)
+    k = np.arange(planes) + 0.5
+    y, a = 1 - 2 * k / planes, k * 2.39996
+    n = unit(np.stack([np.sqrt(1 - y * y) * np.cos(a), y, np.sqrt(1 - y * y) * np.sin(a)], 1) + r.normal(0, 0.16, (planes, 3)))
+    v = HalfspaceIntersection(np.column_stack([n, -r.uniform(0.82, 1.0, planes)]), np.zeros(3)).intersections * np.asarray(size, float) / 2
+    hull = ConvexHull(v)
+    keys = {}
+    for tri, eq in zip(hull.simplices, hull.equations):
+        side = keys.setdefault(tuple(np.round(eq, 3)), r.uniform(0.62, 1.40))
+        p = v[tri]
+        if np.cross(p[1] - p[0], p[2] - p[0]) @ eq[:3] < 0:
+            p = p[::-1]
+        b.boxed('cristal', p + np.asarray(at), [[0, 1, 2]], np.clip(tone * side * np.array((0.9, 1.0, 1.1))[:, None], 0, 1), 0.0, rng)
 
 
 def face(cliffs, phi, y):
@@ -510,10 +516,11 @@ def stele(M, rng, g, folder):
     for q, name in enumerate(('corbeau', 'renard', 'loup')):
         px = (q - 1) * 1.72
         pz = 1.75 - 0.25 * (q == 1)
-        b.merge(drum, (px, 0.52, pz), scale=1.12, matrix=up)
-        b.merge(beast(folder, name + '_petit', 'givre', (0.82, 0.93, 0.99), (1, 1, 1), (0.40, 0.62, 0.78), None, 0, BLUE * 0.8, size=0.46, seed=q), (px, 0.98, pz))
+        b.merge(drum, (px, 0.34, pz), scale=1.12, matrix=up)
+        boulder(b, (px, 1.10, pz - 0.02), (1.06, 0.26, 1.02), q, 2, 'neige', SNOW, cuts=2, rough=0.04, soft=1.0)                 # un coussin de neige comble le creux de l'os
+        b.merge(beast(folder, name + '_petit', 'givre', (0.82, 0.93, 0.99), (1, 1, 1), (0.40, 0.62, 0.78), None, 0, BLUE * 0.8, size=0.46, seed=q), (px, 1.20, pz))
         for t in range(q + 1):
-            c = np.array((px + (t - q / 2) * 0.24, 0.52, pz + 0.38))
+            c = np.array((px + (t - q / 2) * 0.24, 0.34, pz + 0.38))
             ring = np.array([c + (np.sin(e) * 0.085, np.cos(e) * 0.085, 0) for e in np.arange(8) * np.pi / 4])
             b.boxed('lueur', np.vstack([ring, [c + (0, 0, 0.06)]]), np.stack([np.arange(8), np.full(8, 8), (np.arange(8) + 1) % 8], 1), (0.45, 0.82, 1.0), 0, rng)
     for t in range(9):
@@ -683,20 +690,20 @@ def mountain(survey, folder):
     M.view('placette', (-1.5, 70.5, 99.0), (-2.2, 57.5, 72), 62, hour=8.3, cloud=0.25)
     M.view('porte', (2.6, 56.0, 78.8), (-12, 62.6, 71.8), 68, hour=8.3, cloud=0.25)
     M.view('gardiens', (-4.5, 55.9, 78.0), (6.4, 57.2, 76.4), 60, hour=14.5, cloud=0.25)
-    M.view('stele', (-4.4, 55.9, 76.2), (-8.3, 57.0, 84.6), 58, hour=13.0, cloud=0.25)
+    M.view('stele', (-6.2, 55.9, 76.2), (-8.0, 57.1, 84.6), 58, hour=13.0, cloud=0.25)
     M.view('aile', (-46, 118, 62), (-12, 128, 26), 66, hour=7.4, cloud=0.25)
-    M.view('montee', at(124, 1.5, 1.9), at(95, -0.5, 7.0), 72, hour=9.0, cloud=0.25)
+    M.view('montee', at(116, 2.5, 1.9), at(101, -0.3, 7.6), 74, hour=9.0, cloud=0.25)
     M.view('montee2', at(30, 2.2, 2.2), at(62, 1.5, 1.0), 66, hour=9.0, cloud=0.25)
     M.view('sommet', (11.4, 153.9, 6.6), (-3.0, 153.6, -4.0), 62, hour=8.3, cloud=0.25)
     M.view('nuit', (-50, 98, 98), (-8, 108, 14), 74, hour=22.5, night=1.0)
     M.view('nuit2', (-1.5, 70.5, 99.0), (-2.2, 57.5, 72), 62, hour=22.5, night=1.0)
     M.view('nuit3', (11.4, 153.9, 6.6), (-3.0, 153.6, -4.0), 62, hour=22.5, night=1.0)
     M.view('nuit4', (2.6, 56.0, 78.8), (-12, 62.6, 71.8), 68, hour=22.5, night=1.0)
-    M.view('nuit5', at(124, 1.5, 1.9), at(95, -0.5, 7.0), 72, hour=22.5, night=1.0)
-    M.view('profil', (-50, 84, 112), (-11, 94, 30), 70, hour=8.3, cloud=0.25)
+    M.view('profil', (-50, 84, 112), (-11, 94, 30), 70, hour=10.0, cloud=0.25)
     M.view('profil2', (-50, 84, 112), (-11, 94, 30), 70, hour=22.5, night=1.0)
     M.view('coeur', at(116, 2.5, 1.9), at(101, -0.3, 7.6), 74, hour=22.5, night=1.0)
-    M.person('militia', 1.4, 73.2, 262, 1)
+    M.host('mist_dragon')
+    M.person('militia', -7.5, 77.0, 234, 1)
     M.person('militia', *map(float, M.path(108.0, 1.2)), float(np.degrees(np.arctan2(*-np.asarray(M.down(108.0))))), 4, y=float(M.path_y(108.0)) + 0.05)
     return M
 
