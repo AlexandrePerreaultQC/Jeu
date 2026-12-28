@@ -875,7 +875,7 @@ def door(bag, at, normal, s0, s1, y0, y1, mat='bois', tint=(0.6, 0.5, 0.42), rng
     return bag
 
 
-def lantern(bag, at, scale=1.0, tone=(1.0, 0.72, 0.36), glow='ffb45a', force=1.0, reach=7.0, light=False, pool=2.6, ring=True, rng=None):
+def lantern(bag, at, scale=1.0, tone=(1.0, 0.56, 0.20), glow='ffa04a', force=1.0, reach=7.0, light=False, pool=2.6, ring=True, rng=None):
     """Lanterne de fer à six pans, suspendue par son anneau (at : le haut de l'anneau)."""
     b = Bag()
     lathe(b, 'lueur', [(0.062, -0.40), (0.078, -0.33), (0.078, -0.20), (0.060, -0.14)], 6, tint=tone, facets=True)
@@ -904,7 +904,7 @@ def barrel(bag, at, r=0.30, h=0.78, rng=None, tint=(0.72, 0.58, 0.44), lid=True,
     lathe(b, mat, prof, sides, per=tints(rng, tint, 0.09, 0.02, sides), rng=rng)
     for y in (0.10, 0.30, 0.70, 0.90):
         k = np.interp(y, (0, 0.25, 0.5, 0.75, 1), (0.84, 0.97, 1, 0.97, 0.84)) * r
-        lathe(b, 'fer', [(k + 0.004, h * y - 0.022), (k + 0.010, h * y - 0.022), (k + 0.010, h * y + 0.022), (k + 0.004, h * y + 0.022)], sides, tint=0.55)
+        lathe(b, 'fer', [(k + 0.009, h * y - 0.024), (k + 0.009, h * y + 0.024)], sides, tint=0.55)
     a = np.linspace(0, 2 * np.pi, sides, endpoint=False)
     top = np.stack([np.sin(a) * r * 0.80, np.full(sides, h * (0.95 if lid else 0.90)), np.cos(a) * r * 0.80], 1)
     b.add(mat if lid else 'poisson', top, [(0, i, i + 1) for i in range(1, sides - 1)], top[:, (0, 2)] / 0.6, 0.62 if lid else 0.75)
@@ -1025,8 +1025,9 @@ def strakes(bag, mat, S, count, lip=0.04, nt=22, tint=(0.95, 0.92, 0.9), rng=Non
             lo, hi = np.full(nt, edge[k]), np.full(nt, edge[k + 1])
             pl, ph = S(t, lo), S(t, hi)
             nl, nh = normal(t, lo), normal(t, hi)
-            a, b = (pl + nl * lip, ph + nh * 0.004) if down else (pl + nl * 0.004, ph + nh * lip)
-            under = (pl - nl * 0.02) if down else (ph - nh * 0.02)
+            thin = np.minimum(lip, np.linalg.norm(ph - pl, axis=1) * 0.22)[:, None]
+            a, b = (pl + nl * thin, ph + nh * 0.004) if down else (pl + nl * 0.004, ph + nh * thin)
+            under = (pl - nl * 0.4 * thin) if down else (ph - nh * 0.4 * thin)
             cuts = [0]
             while cuts[-1] < nt - 1:
                 cuts.append(min(nt - 1, cuts[-1] + max(2, int(rng.uniform(0.6, 1.3) * plank_len / length * nt / max(trange[1] - trange[0], 0.01)))))

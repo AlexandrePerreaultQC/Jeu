@@ -89,12 +89,12 @@ def boat(rng, L=5.2, half=0.82, deep=0.62, mat='goudron', tint=(1.0, 0.95, 0.9),
     for q in np.linspace(0.28, 0.72, thwarts):
         w = S(np.array(q), np.array(0.28))
         plank(b, 'bois', (-w[0] + 0.02, w[1], w[2]), (w[0] - 0.02, w[1], w[2]), 0.24, 0.035, UP, tints(rng, (0.80, 0.70, 0.58), 0.06), 0.008, rng, back=True)
-    keel = S(np.linspace(0, 1, 21), np.ones(21)) * (0, 1, 1) - UP * 0.03
-    sweep(b, 'goudron', keel, np.array(((-0.03, -0.05), (-0.03, 0.05), (0.03, 0.05), (0.03, -0.05))), np.array((0.0, 0, 1)), 0.9, rng, flat=True)
-    for q, way in ((0, 1), (1, -1)):
-        e = S(np.array(float(q)), np.array(0.0)) * (0, 1, 1)
-        low = S(np.array(float(q)), np.array(1.0)) * (0, 1, 1)
-        beam(b, 'goudron', low + (0, -0.05, way * 0.02), e + (0, 0.16, way * 0.10), 0.07, 0.12, (0, 0, 1), 1.0, rng=rng)
+    keel = S(np.linspace(0, 1, 33), np.ones(33)) * (0, 1, 1)
+    tip = [S(np.array(float(q)), np.array(0.0)) * (0, 1, 1) + (0, 0.20, way * 0.05) for q, way in ((0, 1), (1, -1))]
+    keel = np.vstack([tip[0], keel, tip[1]])
+    d = unit(np.gradient(keel, axis=0))
+    keel = keel + np.stack([0 * d[:, 0], d[:, 2], -d[:, 1]], 1) * 0.03                  # vers dehors : dessous au milieu, devant aux bouts
+    sweep(b, 'bois', keel, np.array(((-0.038, -0.06), (-0.038, 0.05), (0.038, 0.05), (0.038, -0.06))), np.array((0.0, -1.0, 0.001)), tints(rng, (0.62, 0.52, 0.42), 0.05), rng, flat=True)
     if oars:
         for s in (-1, 1):
             y = S(np.array(0.5), np.array(0.24))[1]

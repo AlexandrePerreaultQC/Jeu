@@ -5,10 +5,11 @@
 import sys
 
 import numpy as np
+from scipy import ndimage
 
-from chantier import (UP, Bag, Place, barrel, beam, block, boarding, boulder, coil, cord, crate, door, flags, flat_at, lantern, lashing, lathe,
+from chantier import (UP, Bag, Place, barrel, beam, block, boarding, boulder, coil, cord, crate, door, fish, flags, flat_at, lantern, lashing, lathe, lengths,
                       mix, oar, plank, quad, rope, rubble, sheet, shield, spline, step, strakes, sweep, tints, tube, tufts, turn, unit, window)
-from marine import beast, boat, capstan, curl, longship, mast, pennant, pier, pole_net, rack, sail, section
+from marine import beast, boat, capstan, curl, hull_shape, longship, mast, pier, pole_net, rack, section
 
 TAR = (1.0, 0.95, 0.90)
 SHIELDS = [((0.60, 0.20, 0.15), (0.88, 0.84, 0.74)), ((0.24, 0.36, 0.42), (0.86, 0.82, 0.72)), ((0.72, 0.53, 0.25), (0.24, 0.22, 0.21)), ((0.30, 0.40, 0.33), (0.88, 0.84, 0.74))]
@@ -42,12 +43,21 @@ def braid(bag, at, normal, s0, s1, y, wide=0.09, rng=None, tint=(1.0, 0.88, 0.66
 
 
 def nave(rng, L=11.5, B=3.05, H=3.7, W=1.25, porch=1.25, moss=0.35, head='curl', ports=3, opening=0.0, shutters='bleu', shields=0, rivets=0.0, chimney=True,
-         wide_door=False, rose=0.42, strake=9, nt=20, wall=(0.92, 0.83, 0.71), leaf=(0.50, 0.30, 0.22)):
+         wide_door=False, rose=0.42, strake=9, nt=20, wall=(0.92, 0.83, 0.71), leaf=(0.50, 0.30, 0.22), paint=None):
     """Maison sous une demi-coque : façade en ogive vers +z, hublots, quille sculptée. Rend (sac, coque)."""
     b = Bag()
     S = roof(L, B, H, W, porch)
     mossy = (lambda t, f: np.clip(moss * step(0.45, 1.0, f) * (0.55 + 0.45 * np.sin(t * 23 + f * 9) * np.sin(t * 7 + 2)) + 0.10 * step(0.6, 1, t), 0, 0.85)) if moss else None
-    strakes(b, 'goudron', S, strake, 0.050, nt, TAR, rng, 0.13, 3.4, L, down=True, rivets=rivets, mossy=mossy, inside=('bois', (0.42, 0.36, 0.30)))
+    if paint:                                                                    # œuvres vives peintes : elles sont en l'air
+        low = max(2, round(strake * 0.38))
+        cut = low / strake
+        strakes(b, 'goudron', S, low, 0.050, nt, TAR, rng, 0.13, 3.4, L, down=True, phi=(0, cut), inside=('bois', (0.42, 0.36, 0.30)))
+        strakes(b, paint[0], S, strake - low, 0.050, nt, paint[1], rng, 0.09, 3.4, L, down=True, phi=(cut, 1), mossy=mossy, inside=('bois', (0.42, 0.36, 0.30)))
+        line = S(np.linspace(0.01, 0.985, 24), np.full(24, cut))                       # ligne de flottaison blanche
+        for s in (-1, 1):
+            sweep(b, 'blanc', line * (s, 1, 1) + np.array((s * 0.035, 0.0, 0)), np.array(((-0.02, -0.055), (-0.02, 0.055), (0.02, 0.055), (0.02, -0.055))), UP, 0.86, rng, flat=True)
+    else:
+        strakes(b, 'goudron', S, strake, 0.050, nt, TAR, rng, 0.13, 3.4, L, down=True, rivets=rivets, mossy=mossy, inside=('bois', (0.42, 0.36, 0.30)))
     # Quille et étrave, puis la figure de proue au-dessus de la porte.
     t = np.linspace(0, 1, 22)
     ridge = S(t, np.ones(22)) * (0, 1, 1) + UP * 0.05
@@ -318,33 +328,154 @@ def string(P, a, b, rng, count=4, sag=0.9, name='guirlande', force=0.8):
     P.objects.setdefault(name, Bag()).merge(bag)
 
 
+def boardwalk(P, points, wide, rng, high=0.13, name='passerelle', tint=(0.86, 0.79, 0.69)):
+    """Chemin de planches posé sur le sable : il suit le relief."""
+    p = spline([(a, 0, b) for a, b in points], 200)
+    d = lengths(p)
+    n = int(d[-1] / 0.27)
+    s = (np.arange(n) + 0.5) * d[-1] / n
+    c = np.stack([np.interp(s, d, p[:, k]) for k in range(3)], 1)
+    way = unit(np.gradient(c, axis=0))
+    side = np.cross(UP, way)
+    y = P.ground(c[:, 0], c[:, 2])
+    y = ndimage.gaussian_filter1d(y, 3) + high
+    b = Bag()
+    for k in range(n):
+        if rng.random() < 0.02:
+            continue
+        w = wide / 2 + rng.uniform(-0.05, 0.12, 2)
+        q = c[k] + UP * (y[k] + rng.uniform(-0.012, 0.012))
+        t = unit(side[k] + way[k] * rng.uniform(-0.03, 0.03))
+        plank(b, 'bois', q - t * w[0], q + t * w[1], 0.25, 0.05, UP + way[k] * -np.gradient(y)[k] / 0.27, tints(rng, tint, 0.10, 0.012), 0.012, rng)
+    for e in (-1, 1):
+        q = c[::4] + side[::4] * e * wide * 0.33 + UP * (y[::4] - 0.11)[:, None]
+        sweep(b, 'bois', q, np.array(((-0.07, -0.07), (-0.07, 0.06), (0.07, 0.06), (0.07, -0.07))), UP, 0.62, rng, flat=True)
+    P.objects.setdefault(name, Bag()).merge(b)
+
+
+def lamp_post(P, x, z, yaw, rng, y=None, light=False, name='lampes', high=2.45):
+    l = Bag()
+    tube(l, 'bois', [(0, -0.4, 0), (rng.uniform(-0.05, 0.05), high, rng.uniform(-0.05, 0.05))], (0.07, 0.05), 7, tint=(0.84, 0.75, 0.63), rng=rng)
+    beam(l, 'bois', (-0.10, high - 0.16, 0), (0.62, high - 0.10, 0), 0.06, 0.08, tint=(0.80, 0.70, 0.58), rng=rng)
+    tube(l, 'bois', [(0.02, high - 0.62, 0), (0.42, high - 0.16, 0)], 0.026, 5, tint=0.72, rng=rng)
+    lashing(l, (0, high - 0.16, 0), UP, 0.06, width=0.12)
+    lantern(l, (0.52, high - 0.16, 0), 1.05, light=light, pool=2.6, reach=8)
+    P.put(l, x, z, yaw, y=y, name=name)
+
+
+def sentry(rng, paint='bleu', tint=(0.80, 0.86, 0.86)):
+    """Cabane de pêcheur : une barque coupée en deux, debout sur son maître-bau."""
+    S = hull_shape(6.4, 1.02, 0.95, (0.10, 0.42), 0.45)
+    h = Bag()
+    strakes(h, 'goudron', S, 2, 0.022, 15, TAR, rng, 0.10, 2.4, 6.4, down=False, phi=(0, 0.42), trange=(0.0, 0.5), inside=('bois', (0.40, 0.35, 0.30)))
+    strakes(h, paint, S, 3, 0.022, 15, tint, rng, 0.10, 2.4, 6.4, down=False, phi=(0.42, 1), trange=(0.0, 0.5), inside=('bois', (0.40, 0.35, 0.30)))
+    t = np.linspace(0.01, 0.5, 13)
+    for s in (-1, 1):
+        sweep(h, 'bois', S(t, 0 * t) * (s, 1, 1) + UP * 0.01, np.array(((-0.045, -0.04), (-0.045, 0.04), (0.045, 0.04), (0.045, -0.04))), UP, (0.90, 0.80, 0.66), rng, flat=True)
+    keel = S(np.linspace(0, 0.5, 17), np.ones(17)) * (0, 1, 1)
+    sweep(h, 'bois', np.vstack([S(np.array(0.0), np.array(0.0)) * (0, 1, 1) + (0, 0.22, 0.06), keel]), np.array(((-0.04, -0.06), (-0.04, 0.05), (0.04, 0.05), (0.04, -0.06))), np.array((0.0, -1.0, 0.001)), (0.66, 0.56, 0.45), rng, flat=True)
+    b = Bag()
+    deep = float(S(np.array(0.5), np.array(0.0))[1])
+    b.merge(h, (0, 0, -deep + 0.0), yaw=180, pitch=-90)
+    q = np.linspace(0, 0.5, 40)
+    e = S(q, 0 * q)
+    half = float(e[-1, 0]) - 0.03
+    at = flat_at((-half, 0, -0.10), (0, 0, 1))
+    top = lambda s: float(np.interp(-abs(s - half), -e[::-1, 0], e[::-1, 2]))
+    door_ = (half - 0.42, half + 0.42, -1, 1.80)
+    boarding(b, at, (0, 0, 1), top, 2 * half, [door_], 'bois', (0.92, 0.84, 0.72), 0.17, rng=rng, spread=0.10)
+    door(b, at, (0, 0, 1), half - 0.42, half + 0.42, 0.04, 1.78, 'bois', tints(rng, (0.62, 0.50, 0.38), 0.10), rng, 0, frame_tint=(0.88, 0.76, 0.58), wide=0.10)
+    lantern(b, (0, 2.42, 0.22), 0.8, pool=1.8, force=0.8)
+    coil(b, (half + 0.35, 0, 0.1))
+    return b
+
+
+def basket(b, at, rng, r=0.30, h=0.34, fill='poisson'):
+    lathe(b, 'corde', [(r * 0.72, 0), (r * 0.95, h * 0.55), (r, h)], 10, at, tint=tints(rng, (0.86, 0.72, 0.52), 0.08), rng=rng)
+    lathe(b, 'corde', [(r * 1.04, h - 0.02), (r * 1.04, h + 0.03), (r * 0.92, h + 0.03)], 10, at, tint=0.72)
+    if fill:
+        lathe(b, fill, [(r * 0.94, h * 0.80), (r * 0.55, h * 0.98), (0, h * 1.02)], 10, at, tint=0.92)
+
+
+def stall(rng, colors=(RED, CREAM), hang=True):
+    """Étal de poisson : table inclinée, caisses, jupe de toile, perche où pendent les prises."""
+    b = Bag()
+    front, back, y0, y1 = 0.48, -0.48, 0.74, 1.02
+    for k in range(5):
+        a = (k + 0.5) / 5
+        z, y = front + (back - front) * a, y0 + (y1 - y0) * a
+        plank(b, 'bois', (-1.5, y, z), (1.5, y, z), 0.20, 0.04, (0, 0.96, 0.28), tints(rng, (0.92, 0.82, 0.68), 0.08), 0.008, rng, back=True)
+    for x in (-1.35, 1.35):
+        beam(b, 'bois', (x, 0, front - 0.06), (x, y0, front - 0.06), 0.09, 0.09, tint=0.78, rng=rng)
+        beam(b, 'bois', (x, -0.1, back + 0.02), (x, 2.35, back + 0.02), 0.09, 0.09, tint=0.78, rng=rng)
+    n = 12
+    for k in range(n):                                                              # jupe rayée, à peine plissée
+        x0, x1 = -1.5 + 3.0 * k / n, -1.5 + 3.0 * (k + 1) / n
+        w0, w1 = 0.05 * np.sin(k * 1.9), 0.05 * np.sin((k + 1) * 1.9)
+        c = np.asarray(colors[k % 2])
+        quad(b, 'toile', (x0, 0.18, front + 0.03 + w0), (x1, 0.18, front + 0.03 + w1), (x1, y0 - 0.02, front + 0.02), (x0, y0 - 0.02, front + 0.02), c)
+    m = turn(0, np.degrees(np.arctan2(y1 - y0, front - back)))
+    for k, x in enumerate(np.linspace(-1.05, 1.05, 4)):
+        c = Bag()
+        crate(c, (0, 0, 0), (0.60, 0.14, 0.66), rng, (0.90, 0.80, 0.64), slats=1, fill='poisson')
+        for q in range(5):
+            f = Bag()
+            fish(f, (0, 0, 0), rng.uniform(0.46, 0.56), rng=rng, tint=((0.94, 0.95, 0.96), (0.95, 0.80, 0.70), (0.80, 0.88, 0.94), (0.96, 0.92, 0.80))[k])
+            c.merge(f, (-0.22 + q * 0.11, 0.165, -0.27 + rng.uniform(-0.03, 0.03)), pitch=-90, yaw=rng.uniform(-9, 9))
+        b.merge(c, (x, (y0 + y1) / 2 + 0.02, 0), matrix=m)
+    if hang:
+        tube(b, 'bois', [(-1.75, 2.30, back + 0.02), (1.75, 2.30, back + 0.02)], 0.04, 6, tint=0.85, rng=rng)
+        for x in np.arange(-1.25, 1.3, 0.25):
+            if abs(x) > 0.2:
+                fish(b, (x, 2.27, back + 0.08), rng.uniform(0.55, 0.75), yaw=rng.uniform(60, 120), rng=rng)
+        lantern(b, (0, 2.27, back + 0.12), 1.0, pool=2.4)
+    return b
+
+
+def grass(P, rng, n, spots, least=0.35):
+    """Touffes d'herbe et d'oyats là où l'on ne marche pas. spots : [x, z, rayon]."""
+    bag, points = Bag(), []
+    for _ in range(n):
+        x0, z0, r = spots[int(rng.integers(len(spots)))]
+        a, q = rng.uniform(0, 6.283), r * rng.random() ** 0.5
+        points.append((x0 + np.cos(a) * q, 0, z0 + np.sin(a) * q))
+    p = np.array(points)
+    p[:, 1] = P.ground(p[:, 0], p[:, 2])
+    dune = p[:, 2] > 36
+    for keep, tint in ((~dune, (0.80, 0.90, 0.70)), (dune, (0.98, 0.96, 0.78))):
+        tufts(bag, p[keep], (0.28, 0.62), rng, tint=tint)
+    P.objects.setdefault('herbes', Bag()).merge(bag)
+
+
 def village(survey):
     P = Place(survey, 'cote-1')
-    HALL, SQUARE = (1.5, -5.5), (1.5, 19.0)
+    HALL, SQUARE = (1.5, -5.5), (1.5, 18.5)
 
     def terrace(x, z, h):                                                            # la grande nef domine la place
-        d = np.maximum(np.abs(x - HALL[0]) / 13.0, np.abs(z - (HALL[1] - 5.0)) / 15.5)
+        d = np.maximum(np.abs(x - HALL[0]) / 12.0, np.abs(z - (HALL[1] - 5.0)) / 15.5)
         return h + 1.5 * (1 - step(0.86, 1.12, d))
     P.shape_ground(terrace)
     g = lambda x, z: float(P.ground(x, z))
     P.clear_roads(75, lambda x, z: x > 46)
-    P.lane([(58, 13), (44, 4), (27, 9.5), (14, 14), (3, 20), (2, 32), (2, 44)], 2.2)
-    P.lane([(3, 20), (-9, 19), (-19, 28), (-20, 44), (-20, 56)], 1.7)
+    P.lane([(58, 13), (44, 3), (24, 8), (12, 14), (3, 20), (2, 32), (2, 42)], 2.0)
     P.yard(*SQUARE, 9.5)
     rng = np.random.default_rng(39)
-    homes = [  # x, z, cap, longueur, demi-largeur, hauteur, proue, volets, porte ouverte, boucliers, porte
-        (-14.5, 4.5, 17, 11.0, 2.95, 3.6, 'curl', 'bleu', 0, 0, (0.50, 0.30, 0.22)), (-23.5, 15.0, 44, 12.5, 3.2, 3.9, 'beast', 'ocre', 64, 0, (0.40, 0.46, 0.44)), (-28.0, 29.0, 70, 10.5, 2.85, 3.5, 'curl', 'rouge', 0, 3, (0.44, 0.38, 0.30)),
-        (17.5, 4.5, -17, 11.5, 3.0, 3.7, 'curl', 'ocre', 0, 3, (0.34, 0.42, 0.48)), (26.5, 15.0, -44, 12.5, 3.25, 4.0, 'beast', 'bleu', 0, 0, (0.52, 0.34, 0.22)), (31.0, 29.5, -72, 10.5, 2.85, 3.4, 'curl', 'rouge', 58, 0, (0.42, 0.44, 0.36))]
-    walls = ((0.92, 0.83, 0.71), (0.84, 0.80, 0.74), (0.95, 0.84, 0.68), (0.86, 0.82, 0.75), (0.93, 0.84, 0.72), (0.88, 0.80, 0.68))
-    for k, (x, z, yaw, L, B, H, head, shut, opening, sh, leaf) in enumerate(homes):
-        h, _ = nave(np.random.default_rng(100 + k), L, B, H, head=head, shutters=shut, opening=opening, shields=sh, moss=(0.35, 0.60, 0.25, 0.5, 0.3, 0.55)[k], wall=walls[k], leaf=leaf)
+    homes = [  # x, z, cap, longueur, demi-largeur, hauteur, proue, volets, porte ouverte, boucliers, porte, dessous peint
+        (-13.2, 4.8, 19, 11.0, 2.95, 3.6, 'curl', 'bleu', 0, 0, (0.50, 0.30, 0.22), ('rouge', (0.92, 0.86, 0.80))), (-20.8, 15.2, 47, 12.5, 3.2, 3.9, 'beast', 'ocre', 62, 0, (0.40, 0.46, 0.44), ('bleu', (0.84, 0.92, 0.90))),
+        (-24.0, 28.2, 73, 10.5, 2.85, 3.5, 'curl', 'rouge', 0, 3, (0.44, 0.38, 0.30), None),
+        (16.0, 5.0, -19, 11.5, 3.0, 3.7, 'curl', 'ocre', 0, 3, (0.34, 0.42, 0.48), None), (23.6, 15.2, -46, 12.5, 3.25, 4.0, 'beast', 'bleu', 0, 0, (0.52, 0.34, 0.22), ('blanc', (0.80, 0.82, 0.80))),
+        (27.2, 28.2, -73, 10.5, 2.85, 3.4, 'curl', 'rouge', 58, 0, (0.42, 0.44, 0.36), ('rouge', (0.80, 0.84, 0.84)))]
+    walls = ((0.95, 0.87, 0.75), (0.90, 0.87, 0.81), (0.98, 0.88, 0.72), (0.92, 0.88, 0.80), (0.96, 0.88, 0.76), (0.93, 0.85, 0.73))
+    green = []
+    for k, (x, z, yaw, L, B, H, head, shut, opening, sh, leaf, paint) in enumerate(homes):
+        h, _ = nave(np.random.default_rng(100 + k), L, B, H, head=head, shutters=shut, opening=opening, shields=sh, moss=(0.45, 0.60, 0.35, 0.5, 0.40, 0.6)[k], wall=walls[k], leaf=leaf, paint=paint)
         name = 'nef_%d' % (k + 1)
         P.put(h, x, z, yaw, name=name, sink=0.02)
         m = turn(yaw)
         front = np.array((x, 0, z)) + m @ (0, 0, 2.8)
-        P.yard(front[0], front[2], 2.4)
+        P.yard(front[0], front[2], 2.2)
         f = Bag()
-        flags(f, P.ground, (front[0], front[2]), 2.4, 4.0, yaw, 0.62, rng, drop=0.10, edge=0.5)
+        flags(f, P.ground, (front[0], front[2]), 2.2, 4.0, yaw, 0.62, rng, drop=0.10, edge=0.5)
         P.objects[name].merge(f)
         side = Bag()                                                                  # au flanc : rames, tonneaux, bois fendu
         for q in range(3):
@@ -353,17 +484,20 @@ def village(survey):
         barrel(side, (-B - 0.80, 0, -0.35), 0.26, 0.66, rng=rng)
         logs(side, (B + 0.55, 0, -4.2), 2.2, 5, rng)
         P.put(side, x, z, yaw, name=name)
+        for q in ((B + 0.9, -3), (-B - 0.9, -3), (B + 0.9, -7), (-B - 0.9, -7), (0, -L - 0.5)):
+            e = np.array((x, 0, z)) + m @ (q[0], 0, q[1])
+            green.append((e[0], e[2], 2.2))
         if opening:                                                                  # le feu, derrière la porte ouverte
             q = np.array((x, 0, z)) + m @ (0, 0, -2.6)
             P.put(hearth(rng), q[0], q[2], name=name, y=g(x, z) + 0.08)
-    hall, S = nave(np.random.default_rng(77), 22.0, 5.2, 6.6, 1.9, 2.2, 0.32, 'beast', 5, 0, 'rouge', 7, chimney=True, wide_door=True, rose=0.80, strake=13, nt=30, wall=(0.92, 0.82, 0.68), leaf=(0.56, 0.24, 0.18))
+    hall, S = nave(np.random.default_rng(77), 22.0, 5.2, 6.6, 1.9, 2.2, 0.40, 'beast', 5, 0, 'rouge', 7, chimney=True, wide_door=True, rose=0.80, strake=13, nt=30, wall=(0.96, 0.87, 0.73), leaf=(0.56, 0.24, 0.18),
+                   paint=('rouge', (0.86, 0.82, 0.78)))
     P.put(hall, *HALL, 0, name='grande_nef', sink=0.02)
-    base = g(*HALL)
     court = Bag()
     flags(court, P.ground, (HALL[0], HALL[1] + 4.2), 6.0, 5.6, 0, 0.90, rng, drop=0.04, edge=0.6)
     y0, y1, zt = g(HALL[0], HALL[1] + 13.5), g(HALL[0], HALL[1] + 7.2), HALL[1] + 7.6
-    at = flat_at((HALL[0] - 12.5, y0 - 0.1, zt), (0, 0, 1))
-    for s0, s1 in ((0.0, 10.3), (14.7, 25.0)):                                         # soutènement de la terrasse
+    at = flat_at((HALL[0] - 11.5, y0 - 0.1, zt), (0, 0, 1))
+    for s0, s1 in ((0.0, 9.3), (13.7, 23.0)):                                          # soutènement de la terrasse
         rubble(court, lambda s, y, n, s0=s0: at(s + s0, y, n), s1 - s0, y1 - y0 + 0.22, (0.62, 0.34), rng, tint=stones_tint(rng), top=lambda s: y1 - y0 + 0.10 + 0.10 * np.sin(s * 2.1))
         for s in np.arange(s0 + 0.35, s1 - 0.2, 0.72):
             block(court, 'roc', at(s, y1 - y0 + 0.20, -0.16), (0.70, 0.17, 0.62), tints(rng, (0.84, 0.85, 0.86), 0.07, 0.008), turn(rng.uniform(-5, 5)), 0.045, 0.03, rng)
@@ -373,8 +507,11 @@ def village(survey):
             block(court, 'roc', (HALL[0] + s, y0 + h / 2 - 0.04, zt + 0.15 + k * 0.36), (1.08, h + 0.08, 0.40), tints(rng, (0.86, 0.87, 0.88), 0.06, 0.008), None, 0.04, 0.02, rng)
     for s in (-1, 1):
         block(court, 'roc', (HALL[0] + s * 2.5, y1 + 0.35, zt - 0.1), (0.75, 0.95, 0.75), 0.86, None, 0.06, 0.03, rng)
-        b = brazier(rng)
-        court.merge(b, (HALL[0] + s * 2.5, y1 + 0.82, zt - 0.1), scale=0.9)
+        court.merge(brazier(rng), (HALL[0] + s * 2.5, y1 + 0.82, zt - 0.1), scale=0.9)
+        m_, top_ = mast(rng, 7.4, 0.10, flag=np.array((0.76, 0.26, 0.21) if s < 0 else (0.44, 0.56, 0.60)), tint=(0.86, 0.77, 0.65), stones=False)
+        banner(m_, (s * 0.0, 6.6, 0.10), 1.15, 3.4, (np.array(RED) * 1.2, np.array(CREAM)) if s < 0 else ((0.40, 0.52, 0.57), np.array(CREAM)), rng)
+        court.merge(m_, (HALL[0] + s * 7.4, y1, zt - 0.9))
+    flags(court, P.ground, (HALL[0], zt + 6.5), 4.6, 8.0, 0, 0.80, rng, drop=0.05, edge=0.8)
     P.put(court, 0, 0, y=0, name='terrasse')
     # Le chantier naval, sur la cale qui descend à la mer.
     zc, xc = 50.0, 2.0
@@ -382,72 +519,93 @@ def village(survey):
     P.put(skeleton(np.random.default_rng(8)), xc, zc, y=g(xc, zc) + 0.66, pitch=slope, name='chantier')
     slip = Bag()
     for s in (-1, 1):
-        beam(slip, 'bois', (xc + s * 0.95, g(xc, 40) + 0.10, 40), (xc + s * 0.95, g(xc, 58) + 0.10, 58), 0.24, 0.24, tint=(0.72, 0.67, 0.60), rng=rng, seg=4)
-        beam(slip, 'bois', (xc + s * 0.95, g(xc, 58) + 0.10, 58), (xc + s * 0.95, -1.4, 80), 0.24, 0.24, tint=(0.52, 0.53, 0.46), rng=rng, seg=4)
+        beam(slip, 'bois', (xc + s * 0.95, g(xc, 40) + 0.10, 40), (xc + s * 0.95, g(xc, 58) + 0.10, 58), 0.24, 0.24, tint=(0.80, 0.73, 0.64), rng=rng, seg=4)
+        beam(slip, 'bois', (xc + s * 0.95, g(xc, 58) + 0.10, 58), (xc + s * 0.95, -1.4, 80), 0.24, 0.24, tint=(0.56, 0.57, 0.50), rng=rng, seg=4)
     for z in np.arange(40.5, 79, 1.5):
         y = np.interp(z, (40, 58, 80), (g(xc, 40) + 0.0, g(xc, 58) + 0.0, -1.5))
-        tube(slip, 'bois', [(xc - 1.7 + rng.uniform(-0.1, 0.1), y - 0.04, z), (xc + 1.7 + rng.uniform(-0.1, 0.1), y - 0.04, z)], 0.12, 7, tint=mix((0.72, 0.67, 0.60), (0.46, 0.48, 0.41), np.clip((z - 60) / 10, 0, 1)), rng=rng)
+        tube(slip, 'bois', [(xc - 1.7 + rng.uniform(-0.1, 0.1), y - 0.04, z), (xc + 1.7 + rng.uniform(-0.1, 0.1), y - 0.04, z)], 0.12, 7, tint=mix((0.80, 0.73, 0.64), (0.50, 0.52, 0.45), np.clip((z - 60) / 10, 0, 1)), rng=rng)
+    for k in range(16):                                                               # bois d'œuvre empilé
+        r, c = k // 6, k % 6
+        plank(slip, 'bois', (xc - 5.6 + c * 0.32 + 0.1 * r, g(xc - 5, 47) + 0.22 + 0.12 * r, 43.8 + rng.uniform(-0.2, 0.2)), (xc - 5.6 + c * 0.32 + 0.1 * r, g(xc - 5, 47) + 0.02 + 0.12 * r, 49.6 + rng.uniform(-0.3, 0.3)), 0.29, 0.09, UP, tints(rng, (0.96, 0.84, 0.64), 0.07), 0.01, rng, back=True)
     P.put(slip, 0, 0, y=0, name='cale')
     P.put(capstan(np.random.default_rng(3)), xc, 35.0, 20)
     r = Bag()
     rope(r, (xc, g(xc, 35) + 0.5, 35.5), (xc, g(xc, 42) + 0.65, 42.6), 0.12, 0.03)
     P.put(r, 0, 0, y=0, name='cale')
     # La taverne : un navire debout, calé sur le sable, une voile en guise de toit.
-    tavern(P, np.random.default_rng(17), 24.5, 47.0, -62)
-    # Ponton et navire long.
-    P.put(pier(P.ground, [(-20, 56), (-20, 92), (-12, 92)], 2.5, 1.25, np.random.default_rng(4)), 0, 0, y=0, name='ponton')
-    P.put(longship(np.random.default_rng(5), stripe=(0.74, 0.33, 0.27)), -25.2, 84, 5, y=0.0, name='navire')
-    P.put(boat(np.random.default_rng(6), 5.4), -16.4, 83, 170, y=-0.18, name='barque_1')
-    P.put(boat(np.random.default_rng(7), 4.6, 0.75, 0.55, 'bois', (0.66, 0.74, 0.76)), -16.2, 75, 184, y=-0.16, name='barque_2')
+    tavern(P, np.random.default_rng(17), 25.0, 45.0, -64)
+    # Ponton, navire long, barques.
+    P.put(pier(P.ground, [(-20, 55), (-20, 92)], 2.6, 1.25, np.random.default_rng(4)), 0, 0, y=0, name='ponton')
+    P.put(longship(np.random.default_rng(5), stripe=(0.74, 0.33, 0.27)), -15.6, 83, -3, y=0.0, name='navire')
+    P.put(boat(np.random.default_rng(6), 5.4), -23.6, 82, 176, y=-0.18, name='barque_1')
+    P.put(boat(np.random.default_rng(7), 4.6, 0.75, 0.55, 'bleu', (0.80, 0.88, 0.88)), -23.4, 74.5, 184, y=-0.16, name='barque_2')
     r = Bag()
-    for a, b_, s in (((-21.3, 1.7, 77), (-23.9, 1.1, 76.5), 0.25), ((-21.3, 1.7, 90.5), (-23.9, 1.5, 91), 0.25), ((-18.7, 1.7, 85), (-16.7, 0.35, 85.4), 0.2)):
+    for a, b_, s in (((-18.7, 1.7, 77), (-17.2, 1.1, 76.5), 0.25), ((-18.7, 1.7, 90.5), (-16.6, 1.5, 91), 0.25), ((-21.3, 1.7, 85), (-23.3, 0.35, 84.6), 0.2)):
         rope(r, a, b_, s, 0.022)
     P.put(r, 0, 0, y=0, name='ponton')
-    for z in (58, 68, 79, 91):
-        l = Bag()
-        tube(l, 'bois', [(0, -0.2, 0), (0, 2.35, 0)], (0.06, 0.045), 7, tint=0.8, rng=rng)
-        beam(l, 'bois', (0, 2.2, 0), (0.55, 2.2, 0), 0.06, 0.07, tint=0.8, rng=rng)
-        lantern(l, (0.48, 2.15, 0), 1.0, light=z in (68, 91), pool=2.2, reach=8)
-        P.put(l, -18.9, z, 180, y=1.25, name='ponton')
-    P.put(boat(np.random.default_rng(12), 5.6), 12.0, 60, 14, pitch=5, roll=9, name='barque_3', sink=0.06)
-    P.put(boat(np.random.default_rng(13), 5.0, 0.8, 0.6, 'bois', (0.70, 0.46, 0.38)), 16.4, 61.5, -8, pitch=4, roll=-8, name='barque_4', sink=0.05)
-    P.put(boat(np.random.default_rng(14), 5.0, 0.8, 0.6, oars=False), -10.5, 54.5, 62, y=g(-10.5, 54.5) + 0.78, roll=180, name='barque_5')
-    # Séchoirs, filets, mâts, voile et lanternes.
-    for k, (x, z, yaw, L) in enumerate(((-13, 43.5, -12, 8.0), (13.5, 40.5, 14, 7.0), (39.5, 40, 24, 7.5))):
+    for z in (57, 66, 78, 91):
+        lamp_post(P, -21.35, z, 0, rng, y=1.0, light=z in (66, 91), name='ponton')
+    boardwalk(P, [(-20, 55.5), (-19.5, 47), (-15, 38), (-9, 29), (-4, 23)], 2.0, rng)
+    for x, z, yaw in ((-21.6, 46.6, 20), (-14.8, 33.6, -40), (7.4, 33.5, 200), (15.0, 32.0, 160)):
+        lamp_post(P, x, z, yaw, rng, light=x < 0)
+    P.put(boat(np.random.default_rng(12), 5.6), 11.5, 62, 14, pitch=5, roll=9, name='barque_3', sink=0.06)
+    P.put(boat(np.random.default_rng(13), 5.0, 0.8, 0.6, 'rouge', (0.92, 0.88, 0.84)), 15.6, 63.5, -8, pitch=4, roll=-8, name='barque_4', sink=0.05)
+    P.put(boat(np.random.default_rng(14), 5.0, 0.8, 0.6, oars=False), -10.5, 52.5, 62, y=g(-10.5, 52.5) + 0.78, roll=180, name='barque_5')
+    # Cabanes debout, séchoirs, filets, mâts, voile et lanternes.
+    for x, z, yaw, c, t in ((-28.5, 37.5, 78, 'rouge', (0.90, 0.86, 0.82)), (-27.4, 41.2, 86, 'blanc', (0.84, 0.86, 0.84)), (-26.8, 44.9, 92, 'bleu', (0.82, 0.90, 0.90)), (9.6, 5.2, -6, 'ocre', (0.88, 0.86, 0.80)), (-6.8, 5.0, 8, 'bleu', (0.82, 0.90, 0.90))):
+        P.put(sentry(np.random.default_rng(int(abs(x * 10))), c, t), x, z, yaw, name='cabanes', scale=1.12)
+    for k, (x, z, yaw, L) in enumerate(((-9.5, 41.0, -16, 7.5), (12.5, 41.0, 12, 6.5), (38.5, 38, 24, 7.5))):
         P.put(rack(np.random.default_rng(20 + k), L), x, z, yaw, name='sechoir_%d' % (k + 1))
-    P.put(pole_net(np.random.default_rng(30), 4.0, 2.1, 7, 2), -29, 43, 28, name='filet_1')
-    P.put(pole_net(np.random.default_rng(31), 3.8, 1.9, 6, 2), -31, 53, 12, name='filet_2')
+    P.put(pole_net(np.random.default_rng(30), 4.0, 2.1, 7, 2), -32, 51, 28, name='filet_1')
+    P.put(pole_net(np.random.default_rng(31), 3.8, 1.9, 6, 2), -29, 59, 12, name='filet_2')
     tops = {}
-    for k, (x, z, high, yard, nest, steps, flag) in enumerate(((-8.5, 26, 11.0, (8.6, 2.6), False, 0, RED), (11.0, 26.5, 13.0, (10.0, 2.8), True, 21, (0.80, 0.64, 0.36)), (-8.0, 12.0, 9.5, None, False, 0, (0.36, 0.48, 0.52)),
-                                                               (11.5, 11.5, 9.8, None, False, 0, RED), (-17.5, 37, 9.5, (7.4, 2.1), False, 0, (0.36, 0.48, 0.52)), (22.5, 35, 9.5, (7.4, 2.1), False, 0, RED))):
-        m, top = mast(np.random.default_rng(40 + k), high, yard=yard, nest=nest, flag=np.asarray(flag) * 1.12, steps=steps, tint=(0.82, 0.73, 0.61))
+    for k, (x, z, high, yard, nest, steps, flag) in enumerate(((-7.4, 25.6, 10.4, (8.4, 2.4), False, 0, RED), (10.6, 25.6, 13.0, (10.0, 2.8), True, 21, (0.80, 0.64, 0.36)), (-7.0, 11.6, 9.2, None, False, 0, (0.36, 0.48, 0.52)),
+                                                               (10.4, 11.4, 9.4, None, False, 0, RED), (-16.5, 41, 9.5, (7.4, 2.1), False, 0, (0.36, 0.48, 0.52)), (19.0, 33.4, 9.5, (7.4, 2.1), False, 0, RED))):
+        m, top = mast(np.random.default_rng(40 + k), high, yard=yard, nest=nest, flag=np.asarray(flag) * 1.12, steps=steps, tint=(0.88, 0.79, 0.67))
         y = P.put(m, x, z, name='mat_%d' % k)
         tops[k] = np.array((x, y, z)) + top
     at = lambda k, share: np.array((tops[k][0], g(tops[k][0], tops[k][2]) + share, tops[k][2]))
-    awning(P, (at(2, 5.6), at(3, 5.8), at(1, 4.2), at(0, 3.8)), 0.9, (CREAM, np.array(RED) * 1.18), 7)
-    for a, b_, n in ((0, 1, 6), (0, 4, 3), (1, 5, 4), (2, 3, 5)):
-        string(P, at(a, 5.8 if a != 2 else 7.2), at(b_, 5.8 if a != 2 else 7.2), rng, n, 1.0, 'guirlande_%d%d' % (a, b_), 1.2)
+    awning(P, (at(2, 5.9), at(3, 6.1), at(1, 4.4), at(0, 4.0)), 0.9, (CREAM, np.array(RED) * 1.25), 7)
+    for a, b_, n in ((0, 1, 6), (0, 4, 4), (1, 5, 3), (2, 3, 5)):
+        string(P, at(a, 5.6 if a != 2 else 7.4), at(b_, 5.6 if a != 2 else 7.4), rng, n, 1.0, 'guirlande_%d%d' % (a, b_), 1.3)
+    string(P, at(4, 5.4), np.array((-20.6, 3.4, 57)), rng, 4, 0.9, 'guirlande_45', 1.2)
     market(P, rng, g)
     # Rochers, herbe et sapins.
     rocks = Bag()
-    for k in range(30):
+    for k in range(34):
         x = rng.uniform(-60, 48)
         z = 58 + rng.uniform(-4, 14) + max(0, x - 12) * 0.62
         s = rng.uniform(0.5, 1.9)
-        if abs(x - 2) < 6 or -30 < x < -10 or (14 < x < 34 and z < 58):
+        if abs(x - 2) < 6 or -30 < x < -11 or (9 < x < 34 and z < 68):
             continue
         boulder(rocks, (x, g(x, z) + s * 0.10, z), (s * 1.3, s * 0.85, s * 1.1), int(rng.integers(9999)), 2 if s > 1 else 1, tint=tints(rng, (0.80, 0.82, 0.84), 0.06, 0.01), top=(0.56, 0.62, 0.47) if z < 66 else None)
+        green.append((x, z, s * 1.6))
     P.put(rocks, 0, 0, y=0, name='rochers')
-    for x, z, s in ((-45, 12, 1.15), (-40, -2, 1.3), (-31, -8, 1.05), (-22, -14, 1.25), (-12, -27, 1.2), (3, -36, 1.4), (15, -28, 1.15), (26, -13, 1.3), (36, -6, 1.1), (47, 1, 1.3), (54, 24, 1.05), (-50, 26, 1.0), (58, 5, 1.2), (-22, -30, 1.0), (31, -26, 1.25), (-33, -20, 1.2)):
+    green += [(-9.6, 41, 4), (12.5, 41, 4), (-29, 41, 3), (38, 38, 4), (-11, 14, 3), (13.5, 16, 2.5), (-15, 26, 3), (17, 26, 3), (-9, 1, 3), (12, 0, 3), (-31, 50, 4), (33, 47, 5), (8, 47, 3), (-6, 49, 3)]
+    grass(P, rng, 620, green)
+    for x, z, s in ((-43, 12, 1.15), (-38, -2, 1.3), (-29, -6, 1.05), (-21, -12, 1.25), (-12, -25, 1.2), (3, -35, 1.4), (15, -26, 1.15), (25, -12, 1.3), (35, -5, 1.1), (46, 1, 1.3), (54, 24, 1.05), (-46, 26, 1.0), (58, 5, 1.2), (-22, -28, 1.0), (31, -24, 1.25), (-33, -18, 1.2), (-37, 33, 0.95), (45, 33, 1.0)):
         P.tree('pine', x, z, s, rng.uniform(0, 360))
     people(P)
-    P.view('haut', (36, 27, 77), (-1.0, 0.5, 20), 52, hour=11)
-    P.view('mer', (-3, 3.0, 122), (0, 6.2, 20), 32, hour=9.5)
-    P.view('rue', (-4.5, 1.75, 31.5), (2.6, 4.2, -4), 64, sol=True, hour=12)
-    P.view('maison', (-12.5, 1.9, 24.5), (-23.0, 2.7, 13.5), 54, sol=True, hour=14)
-    P.view('detail', (13.0, 2.2, 66), (0.0, 1.9, 46), 52, sol=True, hour=10.5)
-    P.view('nuit', (-13, 2.6, 36), (8.5, 3.2, 8), 66, sol=True, hour=22.5, night=1.0)
+    P.view('haut', (33, 25, 73), (-3.5, 0, 22), 45, hour=17.2)
+    P.view('mer', (13, 3.4, 121), (-3.5, 6.0, 30), 38, hour=17.4)
+    P.view('rue', (-7.2, 1.75, 30.2), (3.6, 3.9, 0), 56, sol=True, hour=17.4)
+    P.view('maison', (-10.4, 1.9, 19.4), (-22.0, 3.0, 13.2), 52, sol=True, hour=17.9)
+    P.view('taverne', (31, 1.9, 62.5), (24.0, 2.5, 44), 47, sol=True, hour=17.4)
+    P.view('chantier', (11.0, 2.0, 63.0), (0.2, 2.0, 47), 50, sol=True, hour=17.4)
+    P.view('nuit', (-18.6, 3.4, 71), (1.0, 4.8, 15), 50, hour=22.5, night=1.0)
+    P.view('nuit2', (-6.4, 1.8, 29.6), (4.6, 3.6, 0), 60, sol=True, hour=22.5, night=1.0)
     return P
+
+
+def banner(b, at, wide, high, colors, rng):
+    """Longue bannière pendue à sa traverse, le bas en deux pointes."""
+    x, y, z = at
+    beam(b, 'bois', (x - wide * 0.62, y, z), (x + wide * 0.62, y, z), 0.06, 0.06, tint=0.8, rng=rng)
+    u, v = np.linspace(-0.5, 0.5, 7), np.linspace(0, 1, 9)
+    U, V = np.meshgrid(u, v, indexing='ij')
+    point = np.where(V > 0.99, 0.55 * (1 - np.abs(np.abs(U) - 0.25) / 0.25), 0)
+    p = np.stack([x + U * wide, y - 0.04 - V * high - point, z + 0.05 + 0.09 * np.sin(V * 6 + 1) * V + 0.03 * np.sin(U * 9)], -1)
+    sheet(b, 'toile', p, columns=[np.asarray(colors[0] if k in (0, 1, 4, 5) else colors[1]) for k in range(6)])
 
 
 def logs(b, at, long, rows, rng):
@@ -531,24 +689,18 @@ def tavern(P, rng, x, z, yaw):
 
 def market(P, rng, g):
     """Les étals de poisson sous la voile, et ce qui traîne autour."""
-    stall = Bag()
-    for x, z, yaw in ((-3.6, 17.5, 14), (6.6, 17.0, -16), (1.6, 13.2, 2)):
-        t = Bag()
-        for k in range(5):
-            plank(t, 'bois', (-1.35, 0.86, -0.42 + k * 0.21), (1.35, 0.86, -0.42 + k * 0.21), 0.20, 0.04, UP, tints(rng, (0.84, 0.75, 0.63), 0.08), 0.008, rng, back=True)
-        for sx in (-1.1, 1.1):
-            for sz in (-0.35, 0.35):
-                beam(t, 'bois', (sx, 0, sz), (sx * 0.96, 0.84, sz * 0.9), 0.09, 0.09, tint=0.72, rng=rng)
-        for k in range(9):
-            t.merge(lay_fish(rng), (-1.12 + k * 0.28, 0.89, 0.32 + rng.uniform(-0.05, 0.05)), rng.uniform(-10, 10))
-        stall.merge(t, (x, g(x, z), z), yaw)
-    P.put(stall, 0, 0, y=0, name='marche')
-    for x, z in ((-6.2, 16.4), (-5.7, 15.5), (8.9, 15.8), (-10.0, 24.8), (12.4, 25.2), (5.2, 33.6), (-0.6, 33.2), (-22.6, 25.6), (26.0, 25.5), (-15.6, 11.8)):
-        barrel(stall, (x, g(x, z), z), rng=rng, lid=rng.random() < 0.7)
-    for x, z, f in ((9.2, 17.2, 'poisson'), (9.9, 16.4, None), (-6.6, 17.6, 'poisson'), (11.5, 38.4, 'poisson'), (16.4, 38.0, None), (-18.4, 57.5, None), (-21.4, 57.2, 'poisson'), (-9.8, 45.6, 'poisson'), (3.6, 13.8, None)):
-        crate(stall, (x, max(g(x, z), 1.27 if x < -17 and z > 56 else -9), z), rng=rng, yaw=rng.uniform(-30, 30), fill=f)
-    for x, z in ((0.4, 32.2), (-10.5, 40.6), (12.8, 57.8), (-20.6, 59.2)):
-        coil(stall, (x, max(g(x, z), 1.3 if z > 58 and x < -18 else -9), z))
+    b = Bag()
+    for k, (x, z, yaw) in enumerate(((-2.6, 16.6, 24), (5.9, 16.2, -22), (1.6, 13.4, 0))):
+        b.merge(stall(rng, ((RED, CREAM), ((0.40, 0.52, 0.57), CREAM), ((0.78, 0.60, 0.32), CREAM))[k]), (x, g(x, z), z), yaw)
+    P.put(b, 0, 0, y=0, name='marche')
+    for x, z in ((-5.6, 17.2), (-5.9, 16.3), (8.7, 15.2), (-9.0, 23.4), (12.2, 23.8), (5.2, 33.6), (-0.6, 33.2), (-18.4, 25.0), (21.2, 25.2), (-13.6, 12.0), (12.6, 13.0)):
+        barrel(b, (x, g(x, z), z), rng=rng, lid=rng.random() < 0.6)
+    for x, z, f in ((8.4, 16.6, 'poisson'), (9.2, 16.0, None), (-6.3, 18.4, 'poisson'), (10.5, 37.4, 'poisson'), (15.6, 37.4, None), (-18.0, 53.4, None), (-22.4, 53.6, 'poisson'), (-6.8, 43.6, 'poisson'), (4.0, 13.0, None), (-9.8, 22.6, None)):
+        crate(b, (x, g(x, z), z), rng=rng, yaw=rng.uniform(-30, 30), fill=f)
+    for x, z in ((-0.6, 18.0), (3.6, 17.6), (0.2, 17.4), (6.8, 18.2), (-3.8, 18.6), (9.4, 24.4), (-8.6, 24.6), (-6.2, 42.0)):
+        basket(b, (x, g(x, z), z), rng, rng.uniform(0.26, 0.34), fill='poisson' if rng.random() < 0.8 else None)
+    for x, z in ((0.4, 32.2), (-10.5, 38.6), (12.8, 59.8), (-17.6, 51.0)):
+        coil(b, (x, g(x, z), z))
 
 
 def lay_fish(rng):
@@ -559,9 +711,9 @@ def lay_fish(rng):
 
 
 def people(P):
-    for p in (('merchant', -3.4, 16.3, 10, 0), ('villager', -3.0, 19.4, 190, 1), ('villager', 6.2, 15.8, -10, 2), ('pauper', 7.4, 18.9, 200, 3), ('farmer', 1.4, 25.5, 185, 4), ('villager', 5.6, 47.5, 260, 5),
-              ('villager', -2.4, 52, 90, 6), ('militia', -1.6, 4.0, 0, 7), ('militia', 4.7, 4.0, 0, 8), ('villager', 14.4, 38.2, 0, 9), ('pedlar', -17.4, 20.0, 60, 10), ('burgher', -15.8, 21.4, 230, 11), ('villager', -20.0, 66, 180, 12),
-              ('musician', 15.6, 30.5, 230, 13), ('villager', 19.0, 21.5, 120, 14)):
+    for p in (('merchant', -3.0, 15.2, 24, 0), ('villager', -1.0, 19.4, 205, 1), ('villager', 6.4, 14.8, -22, 2), ('pauper', 4.6, 18.6, 160, 3), ('farmer', 8.2, 21.6, 230, 4), ('villager', 5.6, 47.5, 260, 5),
+              ('villager', -2.4, 53, 90, 6), ('militia', -1.6, 3.6, 0, 7), ('militia', 4.7, 3.6, 0, 8), ('villager', 13.4, 38.6, 0, 9), ('pedlar', -10.8, 31.4, 140, 10), ('burgher', -9.4, 32.8, 320, 11), ('villager', -19.6, 64, 180, 12),
+              ('musician', 28.6, 52.6, 20, 13), ('villager', 25.6, 54.2, 60, 14), ('villager', -16.6, 18.4, 47, 15)):
         P.person(*p, *(('', 1.27) if p[1] < -18 and p[2] > 58 else ()))
 
 

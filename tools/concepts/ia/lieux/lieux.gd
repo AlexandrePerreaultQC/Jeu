@@ -277,6 +277,9 @@ func _paint(name: String) -> Material:
 		m.normal_scale = float(set_up.get("bump", 1.0))
 	if set_up.get("two", false):
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if set_up.has("through"):                                       # toile : le soleil passe au travers
+		m.backlight_enabled = true
+		m.backlight = Color.WHITE * float(set_up.through)
 	if set_up.has("cut"):
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.alpha_scissor_threshold = float(set_up.cut)
@@ -369,7 +372,7 @@ func _pool(l: Array) -> void:
 	var floor_y := float(l[6]) if l.size() > 6 else INF
 	if floor_y == INF:
 		floor_y = _data.height_at(at.x, at.z) if _data != null else 0.0
-		if at.y - floor_y > 6.0:
+		if at.y - floor_y > 9.0:
 			return
 	var r := float(l[4])
 	var st := SurfaceTool.new()

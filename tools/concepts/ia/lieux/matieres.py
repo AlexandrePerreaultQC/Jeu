@@ -26,7 +26,7 @@ PAINTS = dict(bois=dict(rough=0.86, bump=0.9), goudron=dict(rough=0.58, spec=0.5
               ocre=dict(rough=0.80, bump=0.8), blanc=dict(rough=0.78, bump=0.8), bleu=dict(rough=0.80, bump=0.8),
               roc=dict(rough=0.93, spec=0.25, bump=1.1), ardoise=dict(rough=0.62, spec=0.5, bump=1.0),
               gazon=dict(rough=1.0, spec=0.1, bump=0.8), herbe=dict(rough=1.0, spec=0.1, two=True, cut=0.38),
-              toile=dict(rough=0.95, spec=0.15, two=True, bump=0.7), corde=dict(rough=0.95, spec=0.15, bump=1.0),
+              toile=dict(rough=0.95, spec=0.15, two=True, bump=0.7, through=0.55), corde=dict(rough=0.95, spec=0.15, bump=1.0),
               filet=dict(rough=0.95, spec=0.1, two=True, blend=True), os=dict(rough=0.72, spec=0.4, bump=0.9),
               fer=dict(rough=0.55, metal=0.55, spec=0.5, bump=0.9), cuir=dict(rough=0.80, spec=0.3, bump=0.9, two=True),
               poisson=dict(rough=0.5, spec=0.5, bump=0.6, two=True), vitre=dict(rough=0.3, spec=0.5, glow=[0.45, 1.15]),
