@@ -184,9 +184,13 @@ Loin de la caméra, les autres combattants ne refont leur pose qu'une image sur 
 chaque pied arrive où il doit. Le tronc et la tête sont d'un seul bloc : `beast_flex.gd` et
 `shaders/beast.gdshader` les plient (dos, encolure, queue, oreilles, côtes) et cousent les pattes
 au tronc. Un pied posé reste où il est dans le monde, même quand la bête tourne ; sur place, elle
-tourne à petits pas, assez courts pour que ses pattes ne se croisent pas (`TURN`). Sur une pente,
-le corps la suit (`footing.gd`) : elle raccourcit ses pas (`SLOPE`) et descend vers le pied qui va
-se poser (`TRUNK` : `ready`, `sag`), pour qu'il touche le sol même loin en contrebas.
+tourne à petits pas, assez courts pour que ses pattes ne se croisent pas (`TURN`). Un pied levé ne
+flotte jamais : lente, elle fait des pas plus courts et le garde plus longtemps au sol (`swing` dans
+`GAITS`). Au départ, à l'arrêt ou dans un changement d'allure, un pied resté trop loin de sa place ne
+porte plus et s'y hâte (`FOOT` : `lost`, `haste`). Sur une pente, le corps la suit (`footing.gd`) :
+elle raccourcit ses pas (`SLOPE`) et descend vers le pied qui va se poser (`TRUNK` : `ready`, `sag`,
+`most`), pour qu'il touche le sol même loin en contrebas. Tuée, elle tombe de la pose où elle est et
+se couche le long de la pente (`bed()`).
 
 Chaque patte a trois pièces (haut, bas, pied) sculptées par `tools/concepts/ia/betes/` : les cotes
 `LEG_PARTS` de `animal_view.gd` doivent rester égales à `LEG_SLACK` et `LEG_KNEE` de son `atelier.py`

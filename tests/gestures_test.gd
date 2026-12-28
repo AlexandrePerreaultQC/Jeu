@@ -104,6 +104,8 @@ func _run() -> void:
 	_beasts()
 	_hoofs()
 	_footholds()
+	_no_dive()
+	_fallen_beasts()
 	_crawlers()
 	_bosses()
 	_dragons()
@@ -1163,22 +1165,32 @@ func _hoofs() -> void:
 		view.free()
 
 
-## Une bête tourne sur place à petits pas : ses pattes ne se croisent pas, un pied posé ne glisse pas.
-## Sur une côte, montée ou descente, le bord d'un pied posé touche le sol.
+## Une bête debout, dont rien ne bouge sans advance().
+func _beast(kind: String, id := 4) -> AnimalView:
+	var view := AnimalView.new()
+	root.add_child(view)
+	view.setup({"id": id, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+	view.set_process(false)
+	return view
+
+
+func _quadrupeds() -> Array:
+	return AnimalView.SHAPES.keys().filter(func(kind: String) -> bool: return not AnimalView.SHAPES[kind].has("form"))
+
+
+## Une bête tourne sur place à petits pas : ses pattes ne se croisent pas, un pied posé ne glisse pas, un pied
+## levé ne flotte pas ; au pas lent non plus. Sur une côte, montée ou descente, un pied posé touche le sol.
 func _footholds() -> void:
 	const STEP := 1.0 / 60.0
-	for kind: String in AnimalView.SHAPES:
+	for kind: String in _quadrupeds():
 		var shape: Dictionary = AnimalView.SHAPES[kind]
-		if shape.has("form"):
-			continue
-		var view := AnimalView.new()
-		root.add_child(view)
-		view.setup({"id": 4, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
-		view.set_process(false)
+		var view := _beast(kind)
 		var motion: BeastMotion = view._motion
-		for turn: float in [0.6, 1.2, 2.5]: # rad/s
+		for turn: float in [0.4, 0.6, 1.2, 2.5]: # rad/s
 			var nearest := INF
 			var slid := 0.0
+			var aloft: Array[float] = [0.0, 0.0, 0.0, 0.0]
+			var longest := 0.0
 			for frame in 240:
 				var was := motion.feet.duplicate()
 				var held := motion._air.duplicate()
@@ -1190,8 +1202,11 @@ func _footholds() -> void:
 				for k in 4:
 					if motion._air[k] < 0.0 and held[k] < 0.0:
 						slid = maxf(slid, motion.feet[k].distance_to(was[k].rotated(Vector3.UP, -turn * STEP)))
+					aloft[k] = aloft[k] + STEP if motion._air[k] >= 0.0 else 0.0
+					longest = maxf(longest, aloft[k])
 			_check(nearest > 0.0, "%s qui tourne à %.1f rad/s : ses pattes se croisent de %.2f m" % [kind, turn, -nearest])
 			_check(slid < 0.004, "%s qui tourne à %.1f rad/s : un pied posé glisse de %.3f m" % [kind, turn, slid])
+			_check(longest < 0.55, "%s qui tourne à %.1f rad/s : un pied reste en l'air %.2f s" % [kind, turn, longest])
 		for slope: float in [-0.5, -0.25, 0.25, 0.5]:
 			for speed: float in [2.0, 5.0]:
 				var gap := 0.0
@@ -1212,6 +1227,62 @@ func _footholds() -> void:
 				_check(gap < 0.01 + 0.08 * float(shape.leg), "%s à %.0f m/s, pente %.2f : un pied posé à %.2f m du sol" % [
 						kind, speed, slope, gap])
 		view.free()
+
+
+## Une bête part en course puis s'arrête, à plusieurs moments de son pas, sur le plat et en montée : son corps
+## ne plonge pas vers un pied resté derrière, même si une image dure une seconde.
+func _no_dive() -> void:
+	const STEP := 1.0 / 60.0
+	for kind: String in _quadrupeds():
+		var bounds: bool = AnimalView.SHAPES[kind].get("pace", "") == "bound" # un lapin s'écrase à chaque bond
+		for slope: float in [0.0, -0.25, -0.5]:
+			var low := INF
+			for n in 6:
+				var view := _beast(kind, n)
+				var motion: BeastMotion = view._motion
+				var speed := 0.0
+				var late := 240 + n * 5
+				for frame in 420:
+					var wish := Rules.RUN_SPEED if frame > 60 and frame < 180 + n * 5 or frame > late else 0.0
+					speed = move_toward(speed, wish, 12.0 * STEP) if view._shape.has("mane") else wish
+					motion.ground = Vector3(0, slope, 0)
+					var span := 1.0 if frame == late + 60 else STEP
+					motion.advance(span, Vector3(0, 0, -speed * span), 0.0)
+					if motion._stand.x < 0.05 and motion._sit.x < 0.05:
+						low = minf(low, 1.0 + motion.body_at.y / view._roots[0].y)
+				view.free()
+			_check(low > (0.35 if bounds else 0.6), "%s, pente %.2f : au départ ou à l'arrêt, son corps plonge à %.2f de sa hauteur" % [
+					kind, slope, low])
+
+
+## Une bête tuée sur une côte tombe de la pose où elle est, sans sauter, et se couche le long de la pente.
+func _fallen_beasts() -> void:
+	const STEP := 1.0 / 60.0
+	for kind: String in _quadrupeds():
+		var shape: Dictionary = AnimalView.SHAPES[kind]
+		var mid := float(shape.leg) + float(shape.deep) * 0.5
+		for ground: Vector3 in [Vector3.ZERO, Vector3(0, 0.4, 0), Vector3(0, -0.4, 0), Vector3(0.3, 0.3, 0)]:
+			var view := _beast(kind)
+			for frame in 130: # elle court
+				view._motion.ground = ground
+				view._motion.advance(STEP, Vector3(0, 0, -5.0 * STEP), 0.0)
+				view._pose()
+			var was := [view._rig.transform]
+			view.play_death()
+			for frame in 110:
+				view._dead_time += STEP
+				view._animate_death(STEP)
+				if frame == 0:
+					was.append(view._rig.transform)
+			for end: float in [-0.45, 0.45]:
+				var at := Vector3(0, mid, end * float(shape.long))
+				var jump: float = (was[0] * at).distance_to(was[1] * at)
+				_check(jump < 0.03 + 0.04 * float(shape.leg), "%s tué, pente %s : son corps saute de %.2f m" % [kind, ground, jump])
+				at = view._rig.transform * at
+				var high := at.y - ground.x * at.x - ground.y * at.z
+				_check(absf(high - float(shape.wide) * 0.5) < 0.12 * float(shape.wide),
+						"%s mort, pente %s : couché à %.2f m du sol au lieu de %.2f" % [kind, ground, high, float(shape.wide) * 0.5])
+			view.free()
 
 
 ## Les araignées : un pied posé ne glisse pas, en ligne droite ou en tournant, la pointe de la patte

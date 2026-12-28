@@ -318,14 +318,21 @@ func _pose() -> void:
 	var basis := Basis.from_euler(m.body_turn)
 	var middle := Vector3(0, _roots[0].y, 0) # il tangue autour de ses hanches et de ses épaules
 	var body := Transform3D(basis, m.body_at + middle - basis * middle)
+	var core := Vector3(0, float(_shape.leg) + float(_shape.deep) * 0.5, 0)
 	if roll > 0.0: # elle s'abat sur le flanc, à côté de ses pieds
 		var angle := roll * PI * 0.5
-		var core := Vector3(0, float(_shape.leg) + float(_shape.deep) * 0.5, 0)
 		var at := body * core
 		at.x -= m.death_side() * sin(angle) * (float(_shape.deep) * 0.5 + float(BeastMotion.DEATH.aside) * float(_shape.leg))
 		at.y = lerpf(at.y, float(_shape.wide) * 0.5, sin(angle))
 		var tipped := Basis(Vector3.BACK, angle * m.death_side()) * body.basis
 		body = Transform3D(tipped, at - tipped * core)
+	if m.dead >= 0.0: # sur une côte, elle se couche le long de la pente, à la verticale de l'endroit où elle tombe
+		var bed := m.bed(roll)
+		var up := (body * middle.lerp(core, roll)).y
+		body.origin.y -= up
+		body = bed * body
+		body.origin.y += up * lerpf(1.0, 1.0 / bed.basis.y.y, roll)
+		basis = bed.basis * basis
 	_rig.transform = body
 	_head.transform = _flex.spine_at(_flex.neck.z).translated_local(_flex.neck)
 	for lamp in _lamps:
