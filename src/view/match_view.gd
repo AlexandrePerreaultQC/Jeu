@@ -26,6 +26,7 @@ const HitFeel := preload("res://src/view/hit_feel.gd")
 const HitBurst := preload("res://src/view/hit_burst.gd")
 const Rules := preload("res://src/game/rules.gd")
 const PowerView := preload("res://src/view/power_view.gd")
+const PowerRules := preload("res://src/powers/power_rules.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
@@ -91,6 +92,8 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	add_child(pings)
 	client.fighter_revived.connect(_on_revived)
 	var powers := PowerView.new()
+	powers.body_of = _body_of
+	powers.shaken.connect(_on_blast_near)
 	add_child(powers)
 	powers.setup(data, client, player)
 	mist = MistView.new()
@@ -129,6 +132,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	_anim.guard_x = -0.3 # sinon le corps le cache à la caméra
 	client.fighter_blocked.connect(_on_blocked)
 	client.fighter_rolled.connect(_on_rolled)
+	client.fighter_dashed.connect(_on_dashed)
 	if player.has_signal("action_requested"):
 		player.action_requested.connect(_on_action)
 	client.fighter_attacked.connect(_on_attacked)
@@ -276,12 +280,19 @@ func _on_blocked(id: int, by: int, parry: bool, broken: bool) -> void:
 	_feel("parry" if parry else "break" if broken else "block", id, by)
 
 
-## La roulade part tout de suite chez le joueur : son animation aussi. « v » est l'angle
-## en degrés ; sans assez d'endurance, la demande ne sert qu'à signaler la fatigue.
+## La roulade part tout de suite chez le joueur : son animation aussi, comme celle du Dash qui
+## la remplace. « value » est l'angle en degrés ; sans assez d'endurance, la demande ne sert
+## qu'à signaler la fatigue.
 func _on_action(action: String, value: int) -> void:
-	if action == "roll" and _client.me.get("power", "") != "dash" \
-			and _client.me.get("stamina", 0.0) >= Rules.ROLL_COST:
-		_anim.play_roll(Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(value)))
+	if action != "roll":
+		return
+	var dir := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(value))
+	var stamina: float = _client.me.get("stamina", 0.0)
+	if _client.me.get("power", "") == "dash":
+		if stamina >= PowerRules.POWERS.dash.cost:
+			_anim.powers.play_dash(Basis(Vector3.UP, -_player_yaw()) * dir)
+	elif stamina >= Rules.ROLL_COST:
+		_anim.play_roll(dir)
 		_predicted = Rules.ROLL_SECONDS + 0.3
 
 
@@ -291,6 +302,18 @@ func _on_rolled(id: int, dir: Vector3) -> void:
 			_anim.play_roll(dir)
 	elif _fighters.has(id):
 		_fighters[id].play_roll(dir)
+
+
+func _on_dashed(id: int, dir: Vector3) -> void:
+	if _fighters.has(id):
+		_fighters[id].play_dash(dir)
+
+
+## Le corps d'un combattant, pour les effets qui s'y accrochent ; null si on ne le voit pas.
+func _body_of(id: int) -> Node3D:
+	if id == _client.my_id:
+		return _player.body() if _player.has_method("body") else null
+	return _fighters[id].rig() if _fighters.has(id) else null
 
 
 func _on_hurt(id: int, by: int, _amount: float) -> void:
@@ -376,6 +399,14 @@ func _burst(kind: String, id: int, at: Vector3, from: Vector3) -> void:
 		toward = Vector3(from.x - at.x, 0, from.z - at.z).normalized() * HitFeel.BURST_FRONT
 	burst.position = at + toward + Vector3.UP * float(HitFeel.FEEL[kind].burst.height)
 	_bursts[id] = burst
+
+
+## Une boule de feu éclate : l'image tremble, de moins en moins avec la distance.
+func _on_blast_near(distance: float) -> void:
+	var near := 1.0 - clampf(distance / float(HitFeel.BLAST.far), 0.0, 1.0)
+	if near > 0.0:
+		_shake = maxf(_shake, float(HitFeel.BLAST.shake) * near * float(feel.shake))
+		_shake_time = 0.0
 
 
 ## Secousse : décale seulement l'image, ni la caméra ni la visée ne bougent.
@@ -533,6 +564,8 @@ func _update_player(delta: float) -> void:
 	_anim.stowed = stowed
 	_anim.charge = me.get("charge", -1.0)
 	_anim.playing = me.has("air")
+	_anim.powers.casting = float(me.get("cast_left", 0.0)) > 0.0
+	_anim.powers.praying = float(me.get("channel", -1.0)) >= 0.0
 	var pitch: Variant = _player.get("aim_pitch")
 	_anim.elevation = float(pitch) if pitch != null and (_anim.aiming or draw >= 0.0) else 0.0
 	_predicted = maxf(_predicted - delta, 0.0)

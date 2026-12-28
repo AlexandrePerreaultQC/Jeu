@@ -14,7 +14,7 @@ const PICTURES := "res://assets/decor/images/"
 const LARGE := 1024 ## côté à partir duquel une image est compressée (points)
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
-const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet", "perso", "golem", "barque",
+const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "dragon", "sommet", "perso", "golem", "barque", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers"]
 ## Familles très détaillées, rangées pour peser le moins possible dans le jeu (le zip Mac est près
@@ -71,6 +71,8 @@ const SHAPES := {"_f": {
 const WAIST := {"pieces": ["armure_", "tenue_"], "height": 0.915, "back": 0.25}
 ## Pièces du buste : le motif de la tenue s'y dessine (vert des sommets).
 const PATTERNED := ["buste", "pelerine"]
+## Modèles sans image : leurs sommets portent leur creux et leur usure (autels.py).
+const CARVED := ["autels"]
 const LOD_ANGLES := Vector2(60.0, 25.0) ## réunion et coupure des normales, en degrés
 const HEAVY_ANGLE := 90.0 ## réunion des normales quand on allège une maille très détaillée
 const HEAVY_NORMAL := 1.0 / 32.0 ## pas d'arrondi de ses normales
@@ -196,12 +198,15 @@ func _dressed(name: String) -> void:
 					continue
 				var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 				var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var worn: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if name in CARVED else PackedColorArray()
 				# Coudes et genoux (hinges.gd) : poids de pliage dans le bleu et l'alpha.
 				var bends := Hinges.weights(arrays, piece, mesh.surface_get_material(k).resource_name)
 				for t in range(0, index.size(), 3):
 					var middle := (at[index[t]] + at[index[t + 1]] + at[index[t + 2]]) / 3.0
 					var low := int(split and middle.y < float(WAIST.height) and middle.z < float(WAIST.back))
 					for i in index.slice(t, t + 3):
+						if not worn.is_empty():
+							color = Color(color.r, worn[i].g, worn[i].b)
 						tools[low].set_color(color if bends.is_empty() else Hinges.painted(color, bends[i]))
 						var vertex := at[i]
 						var normal: Vector3 = arrays[Mesh.ARRAY_NORMAL][i]

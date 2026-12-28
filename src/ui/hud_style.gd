@@ -11,6 +11,7 @@ const FONT_STRONG := "res://assets/fonts/barlow-condensed-latin-800-normal.woff2
 const ACCENT := Color("6ee1f0")             ## bleu givre (Brume nordique) : case en main, endurance
 const PLATE := Color(0.02, 0.04, 0.07, 0.45)  ## fond léger derrière ce qui doit se lire
 const PLATE_ACTIVE := Color(0.02, 0.04, 0.07, 0.68)
+const KEY_CAP := Color(0.05, 0.08, 0.12, 0.92) ## pastille d'une touche
 const SHADE := Color(0, 0, 0, 0.85)           ## contour des textes posés sur le décor
 const VEIL := Color(0.03, 0.05, 0.08, 0.34) ## sous le texte posé sur le décor
 const BAR_BACK := Color(0, 0, 0, 0.45)
@@ -70,6 +71,15 @@ static func plate(fill := PLATE, under := Color.TRANSPARENT, margin := Vector2(1
 	style.content_margin_right = margin.x
 	style.content_margin_top = margin.y
 	style.content_margin_bottom = margin.y
+	return style
+
+
+## Le fond d'une touche à presser, écrite seule : une petite pastille sombre au bord clair.
+static func key_cap() -> StyleBoxFlat:
+	var style := plate(KEY_CAP, Color.TRANSPARENT, Vector2(7, 0))
+	style.set_corner_radius_all(6)
+	style.set_border_width_all(1)
+	style.border_color = Color(MenuTheme.TEXT, 0.45)
 	return style
 
 
